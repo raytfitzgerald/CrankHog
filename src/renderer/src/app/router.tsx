@@ -13,6 +13,7 @@ import { FitnessPage } from '../features/fitness/FitnessPage'
 import { CoachChatPage } from '../features/ai/CoachChatPage'
 import { CalendarPage } from '../features/calendar/CalendarPage'
 import { RoutesPage } from '../features/routes/RoutesPage'
+import { CommunityPage } from '../features/community/CommunityPage'
 
 const rootRoute = createRootRoute({ component: AppShell })
 
@@ -47,6 +48,12 @@ const settingsRoute = createRoute({
 const calendarRoute = createRoute({ getParentRoute: () => rootRoute, path: '/calendar', component: CalendarPage })
 const fitnessRoute = createRoute({ getParentRoute: () => rootRoute, path: '/fitness', component: FitnessPage })
 const coachRoute = createRoute({ getParentRoute: () => rootRoute, path: '/coach', component: CoachChatPage })
+const communityRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/community',
+  validateSearch: (s: Record<string, unknown>): { tab?: string } => (typeof s.tab === 'string' ? { tab: s.tab } : {}),
+  component: CommunityPage,
+})
 
 const routeTree = rootRoute.addChildren([
   homeRoute,
@@ -59,6 +66,7 @@ const routeTree = rootRoute.addChildren([
   settingsRoute,
   fitnessRoute,
   coachRoute,
+  communityRoute,
   builderRoute,
   routesRoute,
 ])

@@ -135,6 +135,11 @@ export const CloudPrefsSchema = z.object({
   deviceId: z.string().max(64).default(''),
 })
 
+/** Community (src/core/community): whether friends see this rider's rides in their feed. */
+export const CommunityPrefsSchema = z.object({
+  shareRides: z.boolean().default(true),
+})
+
 export const AppSettingsSchema = z.object({
   version: z.literal(1).default(1),
   /** One remembered device per role, auto-selected on launch. */
@@ -183,6 +188,7 @@ export const AppSettingsSchema = z.object({
   updates: UpdatePrefsSchema.default(UpdatePrefsSchema.parse({})),
   groupRides: GroupRidePrefsSchema.default(GroupRidePrefsSchema.parse({})),
   cloud: CloudPrefsSchema.default(CloudPrefsSchema.parse({})),
+  community: CommunityPrefsSchema.default(CommunityPrefsSchema.parse({})),
 })
 
 export type AppSettings = z.infer<typeof AppSettingsSchema>
