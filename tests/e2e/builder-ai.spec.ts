@@ -12,6 +12,8 @@ let server: Server
 /** Every request the fake provider got: its system prompt and the rider's message. */
 const sent: { system: string; user: string }[] = []
 let reply: unknown = null
+/** While set, the fake provider waits for it before it answers, as a slow model does. */
+let hold: Promise<void> | null = null
 
 test.beforeAll(async () => {
   server = createServer((req, res) => {
@@ -22,7 +24,9 @@ test.beforeAll(async () => {
       if (req.url === '/api/chat') {
         const j = JSON.parse(body) as { model: string; messages: { role: string; content: string }[] }
         sent.push({ system: j.messages[0]!.content, user: j.messages.at(-1)!.content })
-        res.end(JSON.stringify({ model: j.model, created_at: new Date().toISOString(), message: { role: 'assistant', content: JSON.stringify(reply) }, done: true, done_reason: 'stop' }))
+        void (hold ?? Promise.resolve()).then(() =>
+          res.end(JSON.stringify({ model: j.model, created_at: new Date().toISOString(), message: { role: 'assistant', content: JSON.stringify(reply) }, done: true, done_reason: 'stop' })),
+        )
       } else if (req.url === '/api/tags') res.end(JSON.stringify({ models: [{ name: 'fake-coach' }] }))
       else {
         res.statusCode = 404
@@ -121,4 +125,23 @@ test('a bike workout still drafts into the bike builder', async () => {
   await expect(page.getByTestId('builder-name')).toHaveValue('Over-unders')
   expect(sent.at(-1)!.system).toContain('Design a structured indoor workout')
   expect(sent.at(-1)!.user).toBe("The rider's request: 45 min over-unders")
+})
+
+test('put back restores what was open when the draft came, edits made while it was drafting included', async () => {
+  const { page } = ctx
+  await page.getByRole('radio', { name: 'Run', exact: true }).click()
+  // the bike draft before is unsaved
+  await page.getByTestId('guard-discard').click()
+  await expect(page.getByTestId('session-builder-name')).toHaveValue('New run')
+  let release!: () => void
+  hold = new Promise<void>((resolve) => (release = resolve))
+  reply = { name: 'Tempo', notes: '', steps: '- 20m Z3 Pace' }
+  await ask(page, '20 min tempo')
+  await expect(page.getByTestId('builder-ai-draft')).toContainText('Drafting…')
+  await page.getByTestId('session-builder-name').fill('My long run')
+  release()
+  hold = null
+  await expect(page.getByTestId('session-builder-name')).toHaveValue('Tempo')
+  await page.getByTestId('builder-notice-action').click()
+  await expect(page.getByTestId('session-builder-name')).toHaveValue('My long run')
 })
