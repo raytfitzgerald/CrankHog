@@ -20,9 +20,12 @@ const act = (userId: string, startedAt: number, extra: Partial<FeedActivity> = {
   tss: 60,
   avgPower: 200,
   np: 210,
+  avgHr: 140,
   ftpW: 250,
   weightKg: 80,
   powerTrace: null,
+  hasDetail: false,
+  hasStreams: false,
   ...extra,
 })
 
@@ -38,9 +41,9 @@ describe('what goes to the feed', () => {
 
   it('makes a summary with no recording in it', () => {
     const ride = { id: 'r1', name: 'Sweet spot', kind: 'workout', startedAt: 1, movingS: 3600.4, distanceM: 30123.4, elevationGainM: 412.6, kj: 701.2, tss: 61.234, avgPower: 201.27, np: 210.04, athlete: { ftpW: 250, weightKg: 79.95 } } as unknown as RideSummary
-    expect(activityFromRide(ride, [1, 2])).toEqual({
-      rideId: 'r1', startedAt: 1, name: 'Sweet spot', kind: 'workout', movingS: 3600, distanceM: 30123, climbM: 413, kj: 701, tss: 61.2, avgPower: 201.3, np: 210, ftpW: 250, weightKg: 80, powerTrace: [1, 2],
-    })
+    expect(activityFromRide(ride, [1, 2])).toEqual(
+      expect.objectContaining({ rideId: 'r1', startedAt: 1, name: 'Sweet spot', kind: 'workout', movingS: 3600, distanceM: 30123, climbM: 413, kj: 701, tss: 61.2, avgPower: 201.3, np: 210, avgHr: null, ftpW: 250, weightKg: 80, powerTrace: [1, 2], streamsPath: null }),
+    )
     expect(activityWkg({ avgPower: 200, weightKg: 80 })).toBe(2.5)
     expect(activityWkg({ avgPower: 200, weightKg: null })).toBeNull()
   })

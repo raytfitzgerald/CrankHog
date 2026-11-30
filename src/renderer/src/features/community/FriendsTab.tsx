@@ -4,10 +4,10 @@ import { Check, Copy, UserPlus, X } from 'lucide-react'
 import { formatFriendCode } from '@core/community/boards'
 import type { AddFriendResult, FriendRow } from '@cloud/community'
 import { community } from '../../community/client'
-import { publishNow, refreshCommunity, useCommunity } from '../../community/runtime'
-import { patchSettings, useSettings } from '../../stores/settings'
+import { refreshCommunity, useCommunity } from '../../community/runtime'
+import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
-import { Field, Input, Section, Switch } from '../../ui/form'
+import { Field, Input, Section } from '../../ui/form'
 import { Empty, RiderFace } from './shared'
 
 const SAID: Record<AddFriendResult, string> = {
@@ -167,15 +167,13 @@ export function FriendsTab() {
         )}
       </Section>
 
-      <Section title="Sharing">
-        <Field label="Share my rides with friends" hint="Rides from the last five weeks, as a summary and a small power chart. Simulated rides never are. Off hides them from friends; your boards and challenges count them only while it’s on.">
-          <Switch
-            checked={share}
-            onChange={(v) => void patchSettings({ community: { shareRides: v } }).then(() => publishNow().catch(() => undefined))}
-            label={share ? 'On' : 'Off'}
-          />
-        </Field>
-      </Section>
+      <p className="text-sm text-ink-dim" data-testid="sharing-link">
+        {share ? 'Your friends see your rides as you do in History.' : 'Your rides are hidden from your friends.'}{' '}
+        <button type="button" className="text-accent underline underline-offset-2" onClick={() => void navigate({ to: '/settings', search: { tab: 'community' } })}>
+          Change what they see
+        </button>{' '}
+        in Settings → Community.
+      </p>
     </div>
   )
 }

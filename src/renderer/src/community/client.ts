@@ -1,6 +1,6 @@
 // The community calls, through the bridge: main relays them on the Mac, the
 // page makes them itself on the web and iPhone (platform/web-cloud.ts).
-import type { ActivityPush, FeedActivity } from '@core/community/activity'
+import type { ActivityPush, FeedActivity, SharedActivity } from '@core/community/activity'
 import type { AddFriendResult, Comment, Feed, FriendRow, MyProfile, ProfilePush } from '@cloud/community'
 import type { CommunityOp } from '@shared/ipc/contract'
 import { bridge } from '../platform/bridge'
@@ -22,6 +22,8 @@ export const community = {
   unpublish: (rideIds: string[]) => call<void>({ op: 'unpublish', rideIds }),
   activities: (from: number, to: number) => call<FeedActivity[]>({ op: 'activities', from, to }),
   feed: (limit = 30, before?: number) => call<Feed>({ op: 'feed', limit, ...(before !== undefined ? { before } : {}) }),
+  ride: (activityId: string) => call<SharedActivity | null>({ op: 'ride', activityId }),
+  rideStreams: (activityId: string) => call<Uint8Array | null>({ op: 'rideStreams', activityId }),
   kudos: (activityId: string, on: boolean) => call<void>({ op: 'kudos', activityId, on }),
   comment: (activityId: string, body: string) => call<Comment>({ op: 'comment', activityId, body }),
   deleteComment: (id: string) => call<void>({ op: 'deleteComment', id }),

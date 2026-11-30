@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import { useNow } from '../../ui/useNow'
 import { MessageCircle, ThumbsUp, Trash2 } from 'lucide-react'
 import { activityWkg, type FeedActivity } from '@core/community/activity'
@@ -73,7 +74,19 @@ function ActivityCard({
           <div className="text-xs text-ink-faint">{timeAgo(a.startedAt, now)}</div>
         </div>
       </header>
-      <h3 className="mt-3 font-display text-xl font-bold">{a.name}</h3>
+      <h3 className="mt-3 font-display text-xl font-bold">
+        {mine ? (
+          <Link to="/history/$rideId" params={{ rideId: a.rideId }} className="hover:text-accent" data-testid="feed-open">
+            {a.name}
+          </Link>
+        ) : a.hasDetail ? (
+          <Link to="/community/ride/$activityId" params={{ activityId: a.id }} className="hover:text-accent" data-testid="feed-open">
+            {a.name}
+          </Link>
+        ) : (
+          a.name
+        )}
+      </h3>
       <div className="mt-2 grid grid-cols-3 gap-3 sm:grid-cols-5">
         <Stat label="Time" value={formatDurationShort(a.movingS)} />
         <Stat label="Distance" value={`${formatLongDistance(a.distanceM, units)} ${distanceUnit(units)}`} />

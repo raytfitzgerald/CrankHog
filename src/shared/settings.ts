@@ -135,9 +135,19 @@ export const CloudPrefsSchema = z.object({
   deviceId: z.string().max(64).default(''),
 })
 
-/** Community (src/core/community): whether friends see this rider's rides in their feed. */
+/** What friends get when they open one of your rides (src/core/community/share.ts). Everything starts on. */
+export const SharePrefsSchema = z.object({
+  details: z.boolean().default(true),
+  charts: z.boolean().default(true),
+  heartRate: z.boolean().default(true),
+  ftpWeight: z.boolean().default(true),
+  notes: z.boolean().default(true),
+})
+
+/** Community (src/core/community): whether friends see this rider's rides, and how much of each (Settings → Community). */
 export const CommunityPrefsSchema = z.object({
   shareRides: z.boolean().default(true),
+  share: SharePrefsSchema.default(SharePrefsSchema.parse({})),
 })
 
 export const AppSettingsSchema = z.object({

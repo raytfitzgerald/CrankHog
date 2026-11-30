@@ -14,6 +14,7 @@ import { CoachChatPage } from '../features/ai/CoachChatPage'
 import { CalendarPage } from '../features/calendar/CalendarPage'
 import { RoutesPage } from '../features/routes/RoutesPage'
 import { CommunityPage } from '../features/community/CommunityPage'
+import { FriendRidePage } from '../features/community/FriendRidePage'
 
 const rootRoute = createRootRoute({ component: AppShell })
 
@@ -54,6 +55,7 @@ const communityRoute = createRoute({
   validateSearch: (s: Record<string, unknown>): { tab?: string } => (typeof s.tab === 'string' ? { tab: s.tab } : {}),
   component: CommunityPage,
 })
+const friendRideRoute = createRoute({ getParentRoute: () => rootRoute, path: '/community/ride/$activityId', component: FriendRidePage })
 
 const routeTree = rootRoute.addChildren([
   homeRoute,
@@ -67,6 +69,7 @@ const routeTree = rootRoute.addChildren([
   fitnessRoute,
   coachRoute,
   communityRoute,
+  friendRideRoute,
   builderRoute,
   routesRoute,
 ])

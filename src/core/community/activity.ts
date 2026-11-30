@@ -1,6 +1,7 @@
-// A ride as friends see it in the feed: a summary and a little power chart,
-// never the recording itself, and no heart rate (supabase/migrations/*_community.sql).
+// A ride as friends see it: a summary and a little power chart for the feed,
+// and (unless the rider turned it off, share.ts) the full ride page behind it.
 import type { RideSummary } from '../ride/types'
+import { DEFAULT_SHARE, sharedRide, type SharedRide, type SharePrefs } from './share'
 
 /** What this device sends for one of its rides. */
 export interface ActivityPush {
@@ -15,16 +16,30 @@ export interface ActivityPush {
   tss: number | null
   avgPower: number | null
   np: number | null
+  /** Null when heart rate isn't shared. */
+  avgHr: number | null
+  /** Null when FTP and weight aren't shared. */
   ftpW: number | null
   weightKg: number | null
   /** Average watts in up to TRACE_SLICES slices, for the chart. */
   powerTrace: number[] | null
+  /** The ride page; null when the rider shares the feed card only. */
+  detail: SharedRide | null
+  /** Where the ride's charts went in the rider's Storage folder (share.ts sharedStreamsPath); null when charts aren't shared. */
+  streamsPath: string | null
 }
 
-/** A ride in the feed, the rider's own or a friend's. */
-export interface FeedActivity extends ActivityPush {
+/** A ride in the feed, the rider's own or a friend's. Its page (detail and charts) is fetched on its own. */
+export interface FeedActivity extends Omit<ActivityPush, 'detail' | 'streamsPath'> {
   id: string
   userId: string
+  hasDetail: boolean
+  hasStreams: boolean
+}
+
+/** A friend's ride with its page. */
+export interface SharedActivity extends FeedActivity {
+  detail: SharedRide | null
 }
 
 /** Rides newer than this are shared: enough for this month's challenges, without flooding the feed with old imports. */
@@ -66,8 +81,8 @@ export function powerTrace(watts: ArrayLike<number | null>, slices = TRACE_SLICE
 
 const round1 = (x: number | null | undefined) => (x === null || x === undefined || !Number.isFinite(x) ? null : Math.round(x * 10) / 10)
 
-/** The feed's summary of a ride. */
-export function activityFromRide(ride: RideSummary, trace: number[] | null): ActivityPush {
+/** What a ride shares, with the rider's choices applied. `streamsPath` is set once the charts are uploaded. */
+export function activityFromRide(ride: RideSummary, trace: number[] | null, prefs: SharePrefs = DEFAULT_SHARE): ActivityPush {
   return {
     rideId: ride.id,
     startedAt: ride.startedAt,
@@ -80,9 +95,12 @@ export function activityFromRide(ride: RideSummary, trace: number[] | null): Act
     tss: round1(ride.tss),
     avgPower: round1(ride.avgPower),
     np: round1(ride.np),
-    ftpW: ride.athlete?.ftpW ?? null,
-    weightKg: round1(ride.athlete?.weightKg),
+    avgHr: prefs.heartRate ? round1(ride.avgHr) : null,
+    ftpW: prefs.ftpWeight ? (ride.athlete?.ftpW ?? null) : null,
+    weightKg: prefs.ftpWeight ? round1(ride.athlete?.weightKg) : null,
     powerTrace: trace,
+    detail: sharedRide(ride, prefs),
+    streamsPath: null,
   }
 }
 

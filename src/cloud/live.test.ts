@@ -198,19 +198,21 @@ describe.skipIf(!LIVE)('community, against a local Supabase', () => {
   let b: CloudApi
   let c: CloudApi
   const bStorage = memoryStorage()
+  const cStorage = memoryStorage()
+  const tokenOf = (s: ReturnType<typeof memoryStorage>) => (JSON.parse(s.getItem('crankhog-cloud')!) as { access_token: string }).access_token
   /** What B gets asking the profiles table directly, past my_friends(). */
   const profilesAsB = async () => {
     const token = (JSON.parse(bStorage.getItem('crankhog-cloud')!) as { access_token: string }).access_token
     const res = await fetch(`${cfg.url}/rest/v1/profiles?select=display_name,ftp_w,weight_kg`, { headers: { apikey: cfg.key, authorization: `Bearer ${token}` } })
     return ((await res.json()) as { display_name: string }[]).map((p) => p.display_name).sort()
   }
-  const ride = (rideId: string) => ({ rideId, startedAt: Date.now() - 3_600_000, name: 'Sweet spot', kind: 'workout', movingS: 3600, distanceM: 30_000, climbM: 200, kj: 700, tss: 60, avgPower: 200, np: 210, ftpW: 250, weightKg: 80, powerTrace: [180, 220, 200] })
+  const ride = (rideId: string) => ({ rideId, startedAt: Date.now() - 3_600_000, name: 'Sweet spot', kind: 'workout', movingS: 3600, distanceM: 30_000, climbM: 200, kj: 700, tss: 60, avgPower: 200, np: 210, avgHr: 140, ftpW: 250, weightKg: 80, powerTrace: [180, 220, 200], detail: null, streamsPath: null })
 
   beforeAll(async () => {
     cfg = localStack()
     a = await signUp(cfg, emails.a)
     b = await signUp(cfg, emails.b, bStorage)
-    c = await signUp(cfg, emails.c)
+    c = await signUp(cfg, emails.c, cStorage)
     await a.community.saveProfile({ displayName: 'Ray', photo: null, ftpW: 250, weightKg: 80, shareRides: true })
     await b.community.saveProfile({ displayName: 'Bo', photo: null, ftpW: 300, weightKg: 75, shareRides: true })
     await c.community.saveProfile({ displayName: 'Cy', photo: null, ftpW: null, weightKg: null, shareRides: true })
@@ -253,6 +255,31 @@ describe.skipIf(!LIVE)('community, against a local Supabase', () => {
     // the ride's owner may delete a friend's comment on it
     await a.community.deleteComment(said.id)
     expect((await a.community.feed()).comments).toEqual([])
+  })
+
+  it('lets a friend open the whole ride and its charts, and nobody else, and a ride points only at its own charts', async () => {
+    const charts = new Uint8Array([31, 139, 8, 0, 1, 2, 3])
+    await a.putBlob('community/r5.json.gz', charts)
+    await a.community.publish([{ ...ride('r5'), detail: { name: 'Sweet spot', laps: [{ index: 0 }], notes: 'legs ok' } as never, streamsPath: 'community/r5.json.gz' }])
+    const id = (await b.community.feed()).activities.find((x) => x.rideId === 'r5')!.id
+    expect((await b.community.feed()).activities.find((x) => x.rideId === 'r5')).toEqual(expect.objectContaining({ hasDetail: true, hasStreams: true }))
+    expect((await b.community.ride(id))?.detail).toEqual(expect.objectContaining({ notes: 'legs ok' }))
+    expect(await b.community.rideStreams(id)).toEqual(charts)
+
+    // a stranger: no ride, no charts, not even by the exact path
+    expect(await c.community.ride(id)).toBeNull()
+    expect(await c.community.rideStreams(id)).toBeNull()
+    const uidA = (await a.community.profile())!.userId
+    const res = await fetch(`${cfg.url}/storage/v1/object/crankhog/${uidA}/community/r5.json.gz`, { headers: { apikey: cfg.key, authorization: `Bearer ${tokenOf(cStorage)}` } })
+    expect(res.ok).toBe(false)
+    // and nothing else in A's folder opens up to B
+    await a.putBlob('streams/private.bin.gz', charts)
+    const own = await fetch(`${cfg.url}/storage/v1/object/crankhog/${uidA}/streams/private.bin.gz`, { headers: { apikey: cfg.key, authorization: `Bearer ${tokenOf(bStorage)}` } })
+    expect(own.ok).toBe(false)
+
+    // a ride can't point at another file, so it can't open one up to friends
+    await expect(a.community.publish([{ ...ride('r6'), streamsPath: 'community/r5.json.gz' }])).rejects.toThrow()
+    await a.community.unpublish(['r5'])
   })
 
   it('stops showing rides when sharing is off, and everything when the friendship ends', async () => {

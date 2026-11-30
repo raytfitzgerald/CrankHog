@@ -200,9 +200,13 @@ const ActivityPushSchema = z.object({
   tss: z.number().nullable(),
   avgPower: z.number().nullable(),
   np: z.number().nullable(),
+  avgHr: z.number().nullable(),
   ftpW: z.number().nullable(),
   weightKg: z.number().nullable(),
   powerTrace: z.array(z.number().int().min(0).max(32_767)).max(120).nullable(),
+  // the ride page (core/community/share.ts sharedRide): checked for size here, and by the database
+  detail: z.record(z.string(), z.unknown()).nullable().refine((d) => d === null || JSON.stringify(d).length <= 250_000, 'ride page too big'),
+  streamsPath: z.string().regex(/^community\/[A-Za-z0-9_.:-]{1,80}\.json\.gz$/).nullable(),
 })
 const Uuid = z.string().uuid()
 const ChallengeId = z.string().regex(/^\d{4}-\d{2}:[a-z0-9-]{1,40}$/)
@@ -220,6 +224,8 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('unpublish'), rideIds: z.array(z.string().min(1).max(80)).max(500) }),
   z.object({ op: z.literal('activities'), from: z.number(), to: z.number() }),
   z.object({ op: z.literal('feed'), limit: z.number().int().min(1).max(100), before: z.number().optional() }),
+  z.object({ op: z.literal('ride'), activityId: Uuid }),
+  z.object({ op: z.literal('rideStreams'), activityId: Uuid }),
   z.object({ op: z.literal('kudos'), activityId: Uuid, on: z.boolean() }),
   z.object({ op: z.literal('comment'), activityId: Uuid, body: z.string().trim().min(1).max(500) }),
   z.object({ op: z.literal('deleteComment'), id: Uuid }),

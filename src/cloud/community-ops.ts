@@ -2,6 +2,7 @@
 // cloud client. Main (the Mac) and the page (web, iPhone) both answer the
 // 'community' channel through here.
 import type { CommunityOp } from '@shared/ipc/contract'
+import type { ActivityPush } from '@core/community/activity'
 import type { CommunityApi } from './community'
 
 export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promise<unknown> {
@@ -19,13 +20,18 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
     case 'removeFriend':
       return api.removeFriend(op.other)
     case 'publish':
-      return api.publish(op.activities)
+      // the shape and size are checked by CommunityOpSchema; the ride page is the rider's own
+      return api.publish(op.activities as unknown as ActivityPush[])
     case 'unpublish':
       return api.unpublish(op.rideIds)
     case 'activities':
       return api.activities(op.from, op.to)
     case 'feed':
       return api.feed(op.limit, op.before)
+    case 'ride':
+      return api.ride(op.activityId)
+    case 'rideStreams':
+      return api.rideStreams(op.activityId)
     case 'kudos':
       return api.kudos(op.activityId, op.on)
     case 'comment':

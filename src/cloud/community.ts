@@ -2,7 +2,8 @@
 // (supabase/migrations/*_community.sql). Row-level security decides what a
 // rider can see: their own things, and their friends'.
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { ActivityPush, FeedActivity } from '@core/community/activity'
+import type { ActivityPush, FeedActivity, SharedActivity } from '@core/community/activity'
+import type { SharedRide } from '@core/community/share'
 
 export interface MyProfile {
   userId: string
@@ -47,7 +48,7 @@ export interface Feed {
   comments: Comment[]
 }
 
-const ACTIVITY_COLUMNS = 'id,user_id,ride_id,started_at,name,kind,moving_s,distance_m,climb_m,kj,tss,avg_power,np,ftp_w,weight_kg,power_trace'
+const ACTIVITY_COLUMNS = 'id,user_id,ride_id,started_at,name,kind,moving_s,distance_m,climb_m,kj,tss,avg_power,np,avg_hr,ftp_w,weight_kg,power_trace,has_detail,streams_path'
 
 interface ActivityRow {
   id: string
@@ -63,9 +64,12 @@ interface ActivityRow {
   tss: number | null
   avg_power: number | null
   np: number | null
+  avg_hr: number | null
   ftp_w: number | null
   weight_kg: number | null
   power_trace: number[] | null
+  has_detail: boolean
+  streams_path: string | null
 }
 
 const fromActivity = (r: ActivityRow): FeedActivity => ({
@@ -82,9 +86,12 @@ const fromActivity = (r: ActivityRow): FeedActivity => ({
   tss: r.tss,
   avgPower: r.avg_power,
   np: r.np,
+  avgHr: r.avg_hr,
   ftpW: r.ftp_w,
   weightKg: r.weight_kg,
   powerTrace: r.power_trace,
+  hasDetail: r.has_detail,
+  hasStreams: r.streams_path !== null,
 })
 
 const toActivity = (a: ActivityPush, userId: string) => ({
@@ -100,9 +107,13 @@ const toActivity = (a: ActivityPush, userId: string) => ({
   tss: a.tss,
   avg_power: a.avgPower,
   np: a.np,
+  avg_hr: a.avgHr,
   ftp_w: a.ftpW,
   weight_kg: a.weightKg,
   power_trace: a.powerTrace,
+  detail: a.detail,
+  // in the rider's own folder: the community migration lets friends read only this exact path
+  streams_path: a.streamsPath ? `${userId}/${a.streamsPath}` : null,
   updated_at: new Date().toISOString(),
 })
 
@@ -179,6 +190,22 @@ export class CommunityApi {
       this.client.from('activities').select(ACTIVITY_COLUMNS).gte('started_at', new Date(from).toISOString()).lt('started_at', new Date(to).toISOString()).order('started_at', { ascending: false }).limit(limit),
     )
     return (rows as ActivityRow[]).map(fromActivity)
+  }
+
+  /** One ride with its page, the rider's own or a friend's; null when it isn't there or isn't yours to see. */
+  async ride(activityId: string): Promise<SharedActivity | null> {
+    const rows = await this.check(this.client.from('activities').select(`${ACTIVITY_COLUMNS},detail`).eq('id', activityId).limit(1))
+    const r = (rows as (ActivityRow & { detail: SharedRide | null })[])[0]
+    return r ? { ...fromActivity(r), detail: r.detail } : null
+  }
+
+  /** A ride's charts (gzipped JSON, share.ts sharedStreams), or null when its rider doesn't share them. */
+  async rideStreams(activityId: string): Promise<Uint8Array<ArrayBuffer> | null> {
+    const rows = await this.check(this.client.from('activities').select('streams_path').eq('id', activityId).limit(1))
+    const path = (rows as { streams_path: string | null }[])[0]?.streams_path
+    if (!path) return null
+    const blob = await this.check(this.client.storage.from('crankhog').download(path))
+    return blob ? new Uint8Array(await blob.arrayBuffer()) : null
   }
 
   /** The newest rides (before `before`, for more), with their kudos and comments. */

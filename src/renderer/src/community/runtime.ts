@@ -6,7 +6,7 @@ import type { FriendRow, MyProfile, ProfilePush } from '@cloud/community'
 import { currentFtp, currentProfile } from '../db/athlete-repo'
 import { db } from '../db/db'
 import { readRider } from '../db/rider'
-import { afterEachSync, cloudStore } from '../cloud/runtime'
+import { afterEachSync, bridgeCloud, cloudStore } from '../cloud/runtime'
 import { settingsStore } from '../stores/settings'
 import { community } from './client'
 import { publishCommunity } from './publish'
@@ -26,8 +26,9 @@ const MAX_PHOTO = 60_000
 /** What friends see of this rider. */
 export async function myProfile(): Promise<ProfilePush> {
   const [rider, ftp, profile] = await Promise.all([readRider(), currentFtp(), currentProfile()])
-  const ftpW = ftp ? Math.round(ftp.ftpW) : null
-  const weightKg = profile?.weightKg ?? null
+  const show = settingsStore.getState().community.share.ftpWeight
+  const ftpW = ftp && show ? Math.round(ftp.ftpW) : null
+  const weightKg = show ? (profile?.weightKg ?? null) : null
   return {
     displayName: rider.name?.trim().slice(0, 40) || 'Rider',
     photo: rider.photo && rider.photo.length <= MAX_PHOTO ? rider.photo : null,
@@ -48,15 +49,25 @@ export async function refreshCommunity(): Promise<void> {
   }
 }
 
-/** Publishes now, then refreshes: after a change on the Friends tab, say. */
+const publish = () =>
+  publishCommunity({
+    db: db(),
+    client: community,
+    blobs: { put: bridgeCloud.putBlob, remove: bridgeCloud.removeBlobs },
+    profile: myProfile,
+    prefs: () => settingsStore.getState().community.share,
+  })
+
+/** Publishes now, then refreshes: after a change in Settings → Community, say. */
 export async function publishNow(): Promise<void> {
-  await publishCommunity({ db: db(), client: community, profile: myProfile })
+  if (!cloudStore.getState().status.signedIn) return
+  await publish()
   await refreshCommunity()
 }
 
 export function startCommunity(): void {
   afterEachSync(async () => {
-    await publishCommunity({ db: db(), client: community, profile: myProfile })
+    await publish()
     await refreshCommunity()
   })
   cloudStore.subscribe((s, prev) => {

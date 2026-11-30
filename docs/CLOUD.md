@@ -35,13 +35,20 @@ Nothing local changes. The app still reads and writes its own database, works si
 
 Signed-in riders get a **Community** page:
 - **Friends.** Add someone by their email or their 8-character friend code; they accept.
-- **Feed.** Friends' rides from the last five weeks: name, time, distance, watts, W/kg and TSS, a small power chart, kudos and comments.
+- **Feed.** Friends' rides from the last five weeks: name, time, distance, watts, W/kg and TSS, a small power chart, kudos and comments. Opening one shows the friend's ride the way they see it in History: every number, the charts, laps, zones, notes and the debrief.
 - **Leaderboards.** Time, distance, work and training load this week or month, and FTP W/kg.
 - **Challenges.** Three a month: 500 km, 20 hours and Everest's 8,849 m.
 
-A friend sees only a ride's summary, never its recording, and nothing at all before they accept. Turning off **Share my rides with friends** hides your rides from them. Simulated rides never go up. The schema is `supabase/migrations/*_community.sql`; shared workouts, group rides and friends' ghosts are planned in #92.
+What friends get is each rider's choice in **Settings → Community**. All of these start on:
+- the whole ride;
+- the charts;
+- heart rate;
+- FTP and weight;
+- notes and debrief.
 
-Each shared ride is under 1 KB, so community adds almost nothing to the database.
+Turning off **Share my rides with friends** hides your rides altogether. Nobody sees anything before accepting a friend request. Simulated rides, file paths and positions never go up. The schema is `supabase/migrations/*_community.sql` and `*_community_rides.sql`; shared workouts, group rides and friends' ghosts are planned in #92.
+
+**Size.** A shared ride's page is 5–20 KB in the database. Its chart copy is about 40 KB per hour of riding in Storage, roughly 80 MB a year for 10 riders.
 
 ## Free tier: what fits
 
@@ -67,7 +74,7 @@ A free project pauses after a week with no requests. Riders see "Couldn't reach 
    - host `smtp.resend.com`, port `465`, user `resend`, password: the Resend API key;
    - sender `riders@crankhog.app`, name `CrankHog`.
 4. **Email templates.** In Authentication → Emails, paste `supabase/templates/otp.html` into both **Confirm signup** and **Magic Link**, with the subject `Your CrankHog code`. The app signs in with the code; there are no links.
-5. **The schema.** Paste each file in `supabase/migrations/` into the SQL editor and run them in order (`*_cloud_sync.sql`, then `*_community.sql`), or:
+5. **The schema.** Paste each file in `supabase/migrations/` into the SQL editor and run them in order (`*_cloud_sync.sql`, `*_community.sql`, then `*_community_rides.sql`), or:
 
    ```bash
    npx supabase@3.4.0 link --project-ref <project-ref>
