@@ -10,6 +10,11 @@ describe('the release build’s cloud project', () => {
     expect(resolveCloudConfig({}, kc)).toEqual(expect.objectContaining({ ok: true, source: 'keychain' }))
   })
 
+  it('takes the REST endpoint the dashboard also offers, and a trailing newline from the keychain', () => {
+    const kc = (a: string) => ({ url: 'https://abcd.supabase.co/rest/v1/\n', key: 'sb_publishable_y\n' })[a] ?? null
+    expect(resolveCloudConfig({}, kc)).toEqual(expect.objectContaining({ ok: true, config: { url: 'https://abcd.supabase.co', key: 'sb_publishable_y' } }))
+  })
+
   it('is simply missing when neither has one, so the release builds without sync', () => {
     expect(resolveCloudConfig({}, none)).toEqual(expect.objectContaining({ ok: false, missing: true }))
   })

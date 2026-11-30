@@ -93,11 +93,14 @@ async function check<T>(p: PromiseLike<{ data: T; error: unknown }>): Promise<T>
   return res.data
 }
 
+/** The project URL as Supabase's client wants it: no stray spaces, no trailing slash, and not the REST endpoint (`…/rest/v1/`), which the dashboard also offers to copy. */
+export const projectUrl = (url: string) => url.trim().replace(/\/+$/, '').replace(/\/rest\/v1$/, '')
+
 export class CloudApi {
   private readonly client: SupabaseClient
 
   constructor(config: CloudConfig, storage: SupportedStorage) {
-    this.client = createClient(config.url, config.key, {
+    this.client = createClient(projectUrl(config.url), config.key.trim(), {
       auth: { storage, storageKey: STORAGE_KEY, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
       global: { headers: { 'x-client-info': 'crankhog' } },
     })
