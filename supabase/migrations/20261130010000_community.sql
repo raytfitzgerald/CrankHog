@@ -2,9 +2,11 @@
 -- monthly challenges.
 --
 -- Friends see each other's profile, ride summaries (never the recordings
--- themselves), kudos, comments and challenge entries. Someone who isn't a
--- friend sees nothing but a pending request's name and photo. Deleting an
--- account (delete_my_cloud_data) takes all of it with the auth user.
+-- themselves, nor heart rate), kudos, comments and challenge entries. Someone
+-- who isn't a friend sees nothing but a pending request's name and photo,
+-- through my_friends(); the profiles table itself is friends-only, so FTP and
+-- weight stay hidden until a request is accepted. Deleting an account
+-- (delete_my_cloud_data) takes all of it with the auth user.
 
 -- Friend codes: 8 characters, no 0/O or 1/I/L to misread ------------------------
 
@@ -59,15 +61,6 @@ language sql stable security definer set search_path = '' as $$
   )
 $$;
 
-/** Friends, or a request pending either way (so a request shows who sent it). */
-create function public.knows(a uuid, b uuid) returns boolean
-language sql stable security definer set search_path = '' as $$
-  select a = b or exists (
-    select 1 from public.friendships f
-    where (f.requester = a and f.addressee = b) or (f.requester = b and f.addressee = a)
-  )
-$$;
-
 -- Activities: a summary of each shared ride -----------------------------------------
 
 create table public.activities (
@@ -84,7 +77,6 @@ create table public.activities (
   tss         real,
   avg_power   real,
   np          real,
-  avg_hr      real,
   ftp_w       real,
   weight_kg   real,
   -- average watts across the ride, in up to 120 slices, for the little chart
@@ -131,8 +123,9 @@ alter table public.kudos enable row level security;
 alter table public.comments enable row level security;
 alter table public.challenge_entries enable row level security;
 
+-- yourself and accepted friends only; a pending request's name and photo come through my_friends()
 create policy profiles_read on public.profiles for select to authenticated
-  using (public.knows((select auth.uid()), user_id));
+  using (public.are_friends((select auth.uid()), user_id));
 create policy profiles_insert on public.profiles for insert to authenticated
   with check (user_id = (select auth.uid()));
 create policy profiles_update on public.profiles for update to authenticated
@@ -291,7 +284,6 @@ grant select, insert, delete on public.challenge_entries to authenticated;
 -- a new profile's default friend code runs as the signed-in rider
 revoke execute on function public.new_friend_code() from public, anon;
 revoke execute on function public.are_friends(uuid, uuid) from public, anon;
-revoke execute on function public.knows(uuid, uuid) from public, anon;
 revoke execute on function public.add_friend(text) from public, anon;
 revoke execute on function public.answer_friend(uuid, boolean) from public, anon;
 revoke execute on function public.remove_friend(uuid) from public, anon;
@@ -299,7 +291,6 @@ revoke execute on function public.my_friends() from public, anon;
 
 grant execute on function public.new_friend_code() to authenticated;
 grant execute on function public.are_friends(uuid, uuid) to authenticated;
-grant execute on function public.knows(uuid, uuid) to authenticated;
 grant execute on function public.add_friend(text) to authenticated;
 grant execute on function public.answer_friend(uuid, boolean) to authenticated;
 grant execute on function public.remove_friend(uuid) to authenticated;

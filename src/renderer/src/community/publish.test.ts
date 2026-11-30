@@ -9,7 +9,7 @@ import { publishCommunity } from './publish'
 
 const now = new Date(2026, 11, 10, 12).getTime()
 const ride = (id: string, extra: Record<string, unknown> = {}) => ({
-  id, name: `Ride ${id}`, kind: 'free', simulated: false, startedAt: now - 86_400_000, endedAt: now, movingS: 3600, elapsedS: 3600, distanceM: 30_000, elevationGainM: 120, kj: 700, tss: 60, avgPower: 200, np: 210, avgHr: 140, athlete: { ftpW: 250, weightKg: 80 }, createdAt: 1, updatedAt: 1, ...extra,
+  id, name: `Ride ${id}`, kind: 'free', simulated: false, startedAt: now - 86_400_000, endedAt: now, movingS: 3600, elapsedS: 3600, distanceM: 30_000, elevationGainM: 120, kj: 700, tss: 60, avgPower: 200, np: 210, athlete: { ftpW: 250, weightKg: 80 }, createdAt: 1, updatedAt: 1, ...extra,
 })
 const records = (n: number): RideRecord[] => Array.from({ length: n }, (_, t) => ({ t, ts: t * 1000, power: 100 + (t % 2) * 100, cadence: 90, hr: 140, speed: 9, distance: t * 9, altitude: null, grade: null, targetW: null, lrBalance: null, coreTemp: null, skinTemp: null, smo2: null, lap: 0, rr: [] }))
 

@@ -200,7 +200,6 @@ const ActivityPushSchema = z.object({
   tss: z.number().nullable(),
   avgPower: z.number().nullable(),
   np: z.number().nullable(),
-  avgHr: z.number().nullable(),
   ftpW: z.number().nullable(),
   weightKg: z.number().nullable(),
   powerTrace: z.array(z.number().int().min(0).max(32_767)).max(120).nullable(),

@@ -47,7 +47,7 @@ export interface Feed {
   comments: Comment[]
 }
 
-const ACTIVITY_COLUMNS = 'id,user_id,ride_id,started_at,name,kind,moving_s,distance_m,climb_m,kj,tss,avg_power,np,avg_hr,ftp_w,weight_kg,power_trace'
+const ACTIVITY_COLUMNS = 'id,user_id,ride_id,started_at,name,kind,moving_s,distance_m,climb_m,kj,tss,avg_power,np,ftp_w,weight_kg,power_trace'
 
 interface ActivityRow {
   id: string
@@ -63,7 +63,6 @@ interface ActivityRow {
   tss: number | null
   avg_power: number | null
   np: number | null
-  avg_hr: number | null
   ftp_w: number | null
   weight_kg: number | null
   power_trace: number[] | null
@@ -83,7 +82,6 @@ const fromActivity = (r: ActivityRow): FeedActivity => ({
   tss: r.tss,
   avgPower: r.avg_power,
   np: r.np,
-  avgHr: r.avg_hr,
   ftpW: r.ftp_w,
   weightKg: r.weight_kg,
   powerTrace: r.power_trace,
@@ -102,7 +100,6 @@ const toActivity = (a: ActivityPush, userId: string) => ({
   tss: a.tss,
   avg_power: a.avgPower,
   np: a.np,
-  avg_hr: a.avgHr,
   ftp_w: a.ftpW,
   weight_kg: a.weightKg,
   power_trace: a.powerTrace,

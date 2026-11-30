@@ -1,5 +1,5 @@
 // A ride as friends see it in the feed: a summary and a little power chart,
-// never the recording itself (supabase/migrations/*_community.sql).
+// never the recording itself, and no heart rate (supabase/migrations/*_community.sql).
 import type { RideSummary } from '../ride/types'
 
 /** What this device sends for one of its rides. */
@@ -15,7 +15,6 @@ export interface ActivityPush {
   tss: number | null
   avgPower: number | null
   np: number | null
-  avgHr: number | null
   ftpW: number | null
   weightKg: number | null
   /** Average watts in up to TRACE_SLICES slices, for the chart. */
@@ -81,7 +80,6 @@ export function activityFromRide(ride: RideSummary, trace: number[] | null): Act
     tss: round1(ride.tss),
     avgPower: round1(ride.avgPower),
     np: round1(ride.np),
-    avgHr: round1(ride.avgHr),
     ftpW: ride.athlete?.ftpW ?? null,
     weightKg: round1(ride.athlete?.weightKg),
     powerTrace: trace,

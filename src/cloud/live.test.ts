@@ -47,8 +47,8 @@ async function codeFor(mail: string, email: string, after: number): Promise<stri
   throw new Error(`no code arrived for ${email}`)
 }
 
-async function signUp(cfg: CloudConfig & { mail: string }, email: string): Promise<CloudApi> {
-  const api = new CloudApi(cfg, memoryStorage())
+async function signUp(cfg: CloudConfig & { mail: string }, email: string, storage = memoryStorage()): Promise<CloudApi> {
+  const api = new CloudApi(cfg, storage)
   const at = Date.now()
   await api.sendCode(email)
   await api.verifyCode(email, await codeFor(cfg.mail, email, at))
@@ -197,12 +197,19 @@ describe.skipIf(!LIVE)('community, against a local Supabase', () => {
   let a: CloudApi
   let b: CloudApi
   let c: CloudApi
-  const ride = (rideId: string) => ({ rideId, startedAt: Date.now() - 3_600_000, name: 'Sweet spot', kind: 'workout', movingS: 3600, distanceM: 30_000, climbM: 200, kj: 700, tss: 60, avgPower: 200, np: 210, avgHr: 140, ftpW: 250, weightKg: 80, powerTrace: [180, 220, 200] })
+  const bStorage = memoryStorage()
+  /** What B gets asking the profiles table directly, past my_friends(). */
+  const profilesAsB = async () => {
+    const token = (JSON.parse(bStorage.getItem('crankhog-cloud')!) as { access_token: string }).access_token
+    const res = await fetch(`${cfg.url}/rest/v1/profiles?select=display_name,ftp_w,weight_kg`, { headers: { apikey: cfg.key, authorization: `Bearer ${token}` } })
+    return ((await res.json()) as { display_name: string }[]).map((p) => p.display_name).sort()
+  }
+  const ride = (rideId: string) => ({ rideId, startedAt: Date.now() - 3_600_000, name: 'Sweet spot', kind: 'workout', movingS: 3600, distanceM: 30_000, climbM: 200, kj: 700, tss: 60, avgPower: 200, np: 210, ftpW: 250, weightKg: 80, powerTrace: [180, 220, 200] })
 
   beforeAll(async () => {
     cfg = localStack()
     a = await signUp(cfg, emails.a)
-    b = await signUp(cfg, emails.b)
+    b = await signUp(cfg, emails.b, bStorage)
     c = await signUp(cfg, emails.c)
     await a.community.saveProfile({ displayName: 'Ray', photo: null, ftpW: 250, weightKg: 80, shareRides: true })
     await b.community.saveProfile({ displayName: 'Bo', photo: null, ftpW: 300, weightKg: 75, shareRides: true })
@@ -219,12 +226,14 @@ describe.skipIf(!LIVE)('community, against a local Supabase', () => {
     const incoming = await b.community.friends()
     expect(incoming).toEqual([expect.objectContaining({ name: 'Ray', direction: 'incoming', ftpW: null })]) // no numbers before accepting
     expect((await b.community.feed()).activities).toEqual([]) // still pending
+    expect(await profilesAsB()).toEqual(['Bo']) // and Ray's FTP and weight stay hidden until B accepts
 
     const codeA = (await a.community.profile())!.friendCode
     expect(codeA).toMatch(/^[A-Z0-9]{8}$/)
     expect(await b.community.addFriend(`${codeA.slice(0, 4)}-${codeA.slice(4)}`)).toBe('accepted') // they'd asked already
     expect(await b.community.addFriend(emails.a)).toBe('already')
     expect((await a.community.friends())[0]).toEqual(expect.objectContaining({ name: 'Bo', direction: 'friend', ftpW: 300 }))
+    expect(await profilesAsB()).toEqual(['Bo', 'Ray'])
 
     const feed = await b.community.feed()
     expect(feed.activities.map((x) => [x.rideId, x.avgPower])).toEqual([['r1', 200]])
