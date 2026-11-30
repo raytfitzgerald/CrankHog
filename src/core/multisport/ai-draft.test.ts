@@ -76,10 +76,45 @@ describe('draftFromGenerated', () => {
     expect(yd.draft.sections[0]!.steps[0]).toMatchObject({ amount: '500', unit: 'y' })
   })
 
+  it('reads a repeat written another way, and two sets back to back, as the sets they are', () => {
+    const sets = (steps: string) => {
+      const r = draftFromGenerated({ name: 'Sets', notes: '', steps }, ask())
+      if (!('draft' in r)) throw new Error(r.error)
+      return r.draft.sections.map((s) => [s.title, s.repeat, s.steps.length])
+    }
+    for (const head of ['Main set (6x)', 'Main set x6', 'Main set 6x:', 'Main set 6 ×', 'Main set (x6)']) expect(sets(`${head}\n- 3m Z4 Pace\n- 2m easy`)).toEqual([['Main set', 6, 2]])
+    expect(sets('6x\n- 3m Z4 Pace')).toEqual([['', 6, 1]])
+    // a title that only ends in a number, or has an x in a word, isn't a repeat
+    expect(sets('Box 2\n- 3m easy')).toEqual([['Box 2', 1, 1]])
+    expect(sets('Main set 4x\n- 1m Z4 Pace\n- 1m easy\nStrides 4x\n- 20s Z5 Pace\n- 40s easy')).toEqual([
+      ['Main set', 4, 2],
+      ['Strides', 4, 2],
+    ])
+  })
+
+  it('reads "50m" and "400M" on a swim as lengths, and pace units it would otherwise drop', () => {
+    const r = draftFromGenerated({ name: 'Kick', notes: '', steps: 'Kick 8x\n- 50m kick\n- 10s rest\n\n- 400M 1:36/100yd Pace\n- 1m rest' }, ask({ sport: 'swim', pool: '25y' }))
+    if (!('draft' in r)) throw new Error(r.error)
+    expect(r.draft.sections[0]!.steps[0]).toMatchObject({ amount: '50', unit: 'y', note: 'kick' })
+    expect(r.draft.sections[1]!.steps[0]).toMatchObject({ amount: '400', unit: 'y', target: 'pace', value: '1:36' })
+    // a minute's rest is still a minute
+    expect(r.draft.sections[1]!.steps[1]).toMatchObject({ amount: '1', unit: 'min' })
+    const mile = draftFromGenerated({ name: 'Tempo', notes: '', steps: '- 20m 7:15/mile Pace' }, ask({ units: 'imperial' }))
+    if (!('draft' in mile)) throw new Error(mile.error)
+    expect(mile.draft.sections[0]!.steps[0]).toMatchObject({ target: 'pace', value: '7:15' })
+  })
+
+  it('cuts a long note at a word, where the parser would cut it mid-word', () => {
+    const r = draftFromGenerated({ name: 'Long', notes: 'steady '.repeat(60), steps: '- 30m Z2 HR' }, ask())
+    if (!('draft' in r)) throw new Error(r.error)
+    expect(r.draft.notes.length).toBeLessThanOrEqual(300)
+    expect(r.draft.notes).toMatch(/steady…$/)
+  })
+
   it("says why an answer can't be built, without the composed file's line numbers", () => {
     const bad = draftFromGenerated({ name: 'Broken', notes: '', steps: '- fast please' }, ask())
     expect('error' in bad && bad.error).toMatch(/^a step starts with its length/)
     const none = draftFromGenerated({ name: 'Nothing', notes: '', steps: 'Just run easy' }, ask())
-    expect(none).toEqual({ error: 'It has no steps.' })
+    expect(none).toEqual({ error: 'it has no steps.' })
   })
 })

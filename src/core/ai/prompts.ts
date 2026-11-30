@@ -107,7 +107,7 @@ A line ending in a count, like "Main set 4x" or "4x", repeats the step lines und
 export const SESSION_STEPS = `Run, swim and other steps are CrankHog session steps, one step a line: "- ", a length, at most one target, then any words.
   Lengths: time 30s, 10m, 1h, 1h20m (m is always minutes); distance 400mtr (metres), 1km, 1.5km, 1mi, 100y (yards).
   Targets: pace 4:30/km Pace, 7:15/mi Pace, 1:45/100m Pace, a range 4:20-4:40/km Pace; percent of threshold pace 95% Pace; pace zone Z3 Pace; heart rate Z2 HR, 75% LTHR, 140-150bpm; or none (easy; words like easy, drill, kick, pull stay as the step's note).
-  Rest: - 20s rest. Repeats and titles as for bike, one level of repeat only (write a set inside a set out).
+  Rest: - 20s rest. A line ending in a count, like "Main set 6x" or "6x", repeats the step lines under it, up to the next title or blank line: "Main set 6x", then "- 3m Z4 Pace" and "- 90s rest" on the lines under it, then a blank line. Leave a blank line after every set. Any other line is a section title. One level of repeat only (write a set inside a set out).
   A swim distance is always mtr or y, never m.`
 
 export const PLAN_IMPORT_SYSTEM = `${PRODUCT}

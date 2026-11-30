@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CircleAlert, Loader2, Sparkles } from 'lucide-react'
 import { bridge } from '../../platform/bridge'
 import { Button } from '../../ui/Button'
@@ -19,6 +19,11 @@ export function AiPanel<T>({ placeholder, ask, onDrafted }: { placeholder: strin
   const [request, setRequest] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // the answer can take a while, and the builder stays editable: hand it to the newest onDrafted, which knows what's open now
+  const latest = useRef(onDrafted)
+  useEffect(() => {
+    latest.current = onDrafted
+  })
 
   useEffect(() => {
     let live = true
@@ -43,7 +48,7 @@ export function AiPanel<T>({ placeholder, ask, onDrafted }: { placeholder: strin
     try {
       const r = await ask(text)
       if ('error' in r) setError(r.error)
-      else onDrafted(r.value, r.model)
+      else latest.current(r.value, r.model)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {

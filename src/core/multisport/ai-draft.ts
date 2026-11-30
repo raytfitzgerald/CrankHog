@@ -53,25 +53,43 @@ export function sessionRequest(a: SessionAsk): string {
 }
 
 /**
- * "- 400m" on a swim is 400 minutes. From 100 up it can only mean the pool's
- * unit, so it's written so; less stays as it is, with the parser's warning.
+ * "- 400m" on a swim is 400 minutes. From 100 up, and at a length or two of
+ * the pool (25, 50, 75), it can only mean the pool's unit, so it's written
+ * so; anything else stays as it is, with the parser's warning.
  */
 function swimLength(line: string, pool: PoolLength): string {
-  return line.replace(/^(\s*-\s*)(\d+)m(?=\s|$)/, (all, lead: string, n: string) => (Number(n) >= 100 ? `${lead}${n}${pool === '25y' ? 'y' : 'mtr'}` : all))
+  return line.replace(/^(\s*-\s*)(\d+)m(?=\s|$)/i, (all, lead: string, n: string) => (Number(n) >= 100 || [25, 50, 75].includes(Number(n)) ? `${lead}${n}${pool === '25y' ? 'y' : 'mtr'}` : all))
 }
+
+/** Pace units the parser doesn't know, written as the ones it does: "/100yd" is "/100y", "/mile" is "/mi". */
+const paceUnits = (line: string) => line.replace(/\/100\s*yds?(?=[\s-]|$)/gi, '/100y').replace(/\/miles?(?=[\s-]|$)/gi, '/mi')
+
+/** A repeat line written another way ("Main set (6x)", "Main set x6", "6 ×", "Kick 4x:"), as the parser reads one: "Main set 6x". */
+function repeatLine(line: string): string {
+  const t = line.trim().replace(/:$/, '').trim()
+  const m = /^(.*?)\s*\(?\s*(\d+)\s*[x×]\s*\)?$/i.exec(t) ?? /^(.*?)(?:^|[\s(])[x×]\s*(\d+)\s*\)?$/i.exec(t)
+  return m ? `${m[1] ? `${m[1].trim()} ` : ''}${m[2]}x` : line
+}
+const isRepeat = (line: string) => /^(.*?)\s*(\d+)\s*x$/i.test(line.trim())
+
+/** A note cut to the parser's 300 characters at a word, not mid-word. */
+const clip = (s: string, max = 300) => (s.length <= max ? s : `${s.slice(0, max - 1).replace(/\s+\S*$/, '')}…`)
 
 /** The AI's session as a builder draft, or why it can't be one. */
 export function draftFromGenerated(g: GeneratedSession, ask: Pick<SessionAsk, 'sport' | 'pool' | 'units'>): { draft: SessionDraft } | { error: string } {
-  const steps = g.steps
-    .replace(/\r\n/g, '\n')
-    .split('\n')
-    .filter((l) => !/^\s*```/.test(l) && !HEADER.test(l))
-    .map((l) => (ask.sport === 'swim' ? swimLength(l, ask.pool) : l))
-    .join('\n')
-    .trim()
+  const lines: string[] = []
+  for (const raw of g.steps.replace(/\r\n/g, '\n').split('\n')) {
+    if (/^\s*```/.test(raw) || HEADER.test(raw)) continue
+    const step = raw.trim().startsWith('-')
+    const line = step ? paceUnits(ask.sport === 'swim' ? swimLength(raw, ask.pool) : raw) : raw.trim() ? repeatLine(raw) : raw
+    // a set starts a new block: back to back with the last one's steps, the parser would read it as a set inside a set
+    if (!step && isRepeat(line) && lines.at(-1)?.trim().startsWith('-')) lines.push('')
+    lines.push(line)
+  }
+  const steps = lines.join('\n').trim()
   const head = [`sport: ${ask.sport}`, `name: ${oneLine(g.name)}`]
   if (ask.sport === 'swim') head.push(`pool: ${ask.pool}`)
-  if (g.notes.trim()) head.push(`notes: ${oneLine(g.notes)}`)
+  if (g.notes.trim()) head.push(`notes: ${clip(oneLine(g.notes))}`)
   const text = `${head.join('\n')}\n\n${steps}\n`
   const parsed = parseSession('Session.txt', text)
   // the parser's own words, without line numbers: they're the composed file's, not the AI's
@@ -79,7 +97,7 @@ export function draftFromGenerated(g: GeneratedSession, ask: Pick<SessionAsk, 's
   const onLines = parsed.errors.filter((e) => e.line !== undefined)
   if (onLines.length > 0) return say(onLines)
   // the parser would ask for a duration header, which is CrankHog's to write
-  if (!parsed.sections.some((s) => s.steps.length > 0)) return { error: 'It has no steps.' }
+  if (!parsed.sections.some((s) => s.steps.length > 0)) return { error: 'it has no steps.' }
   if (parsed.errors.length > 0) return say(parsed.errors)
   return draftFromText(text, runPer(ask.units))
 }
