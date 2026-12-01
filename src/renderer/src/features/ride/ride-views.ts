@@ -1,6 +1,6 @@
-// The ride screen's big panel: the coach's road (the ride-along), and on a
-// journey the map, flat or in 3D. One shows at a time, switched by tabs, and
-// the choice is kept in settings. Pure, so it is tested without a DOM.
+// The ride screen's big panel: on a journey the 3D view or the map, and the
+// coach's little flat road (the 2D ride-along). One shows at a time, switched
+// by tabs, and the choice is kept in settings. Pure, so it is tested without a DOM.
 import type { AppSettings } from '@shared/settings'
 
 export type PanelView = AppSettings['journeys']['view']
@@ -12,12 +12,12 @@ export function realMapAllowed(setting: RealMap, courseId: string): boolean {
   return setting === 'all' || !courseId.startsWith('route:')
 }
 
-/** The views this ride can show, in tab order. */
+/** The views this ride can show, in tab order: 3D first (the default), the map, then the 2D ride-along. */
 export function panelViews(o: { rideAlong: boolean; journey: boolean; tiles: boolean }): PanelView[] {
   const views: PanelView[] = []
-  if (o.rideAlong) views.push('road')
-  if (o.journey) views.push('map')
   if (o.journey && o.tiles) views.push('3d')
+  if (o.journey) views.push('map')
+  if (o.rideAlong) views.push('road')
   return views
 }
 
@@ -35,7 +35,7 @@ export function shownView(chosen: PanelView, views: readonly PanelView[]): Panel
 }
 
 export const VIEW_LABELS: Record<PanelView, { label: string; hint: string }> = {
-  road: { label: 'Ride-along', hint: 'You and your coach on the road' },
+  road: { label: '2D ride-along', hint: 'You and your coach on a little flat road' },
   map: { label: 'Map', hint: 'The journey on a map' },
   '3d': { label: '3D', hint: 'The journey in 3D, hills and all' },
 }

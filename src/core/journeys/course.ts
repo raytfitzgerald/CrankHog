@@ -50,10 +50,17 @@ export interface JourneyCourse {
   milestones: Milestone[]
 }
 
-// Shipped elevation is sparse (every 50 or 250 m), so smooth over a few samples
-// of it, not the 50 m the importers use on dense GPX tracks.
+// Shipped elevation is sparse (every 50 or 250 m), and on a road cut into a
+// steep hillside it carries the slope above and below the road: heights wobble
+// several metres from one sample to the next. So it's smoothed over a good few
+// samples, not the 50 m the importers use on dense GPX tracks, and the grade is
+// let change only as fast as a real road's does (4 % per 100 m). Measured on the
+// Stelvio, Alpe d'Huez, Ventoux, Big Sur and London to Box Hill: each kilometre's
+// average is unchanged, while the steepest moment went from 18-20 % (the real
+// roads top out at 12-14 %) to 10-13 %, and the grade on screen no longer jumps
+// 15 points in 100 m.
 const PROFILE: Record<'drop' | 'grand', ProfileOptions> = {
-  drop: { spacingM: 10, spikeWindowM: 0, smoothWindowM: 250, gradeBaselineM: 100 },
+  drop: { spacingM: 10, spikeWindowM: 0, smoothWindowM: 600, gradeBaselineM: 300, maxGradeChangePer10mPct: 0.4 },
   grand: { spacingM: 50, spikeWindowM: 0, smoothWindowM: 1000, gradeBaselineM: 500 },
 }
 

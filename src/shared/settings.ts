@@ -42,6 +42,12 @@ export const CoachPrefsSchema = z.object({
   useAi: z.boolean().default(false),
   /** The ride-along panel where the coach bikes next to you: open, folded to a strip, or off. */
   rideAlong: z.enum(['open', 'minimized', 'off']).default('open'),
+  /**
+   * Where the coach rides, on the 3D road and the ride-along: beside the rider, at the rider's own average power for
+   * the ride (so they pull ahead of the coach when above it), at the workout's target (an easy pace on a free ride),
+   * or (on the 3D road) not at all.
+   */
+  onRoad: z.enum(['alongside', 'average', 'target', 'off']).default('alongside'),
   /** What every coach should know, in the rider's words: sent with each chat, debrief and fitness overview, whoever the coach is. */
   notes: z.string().max(4000).default(''),
 })
@@ -69,11 +75,30 @@ export const FanPrefsSchema = z.object({
   powerFull: z.number().min(0.5).max(2).default(1.2),
 })
 
+/**
+ * The full-window ride view's cockpit (the bar along the bottom): the big number in the middle, up to three metrics
+ * either side of it (HUD widget ids; null = the built-in choice), and what floats over the road.
+ */
+export const CockpitPrefsSchema = z.object({
+  centre: z.string().max(40).default('power3s'),
+  left: z.array(z.string().max(40)).max(3).nullable().default(null),
+  right: z.array(z.string().max(40)).max(3).nullable().default(null),
+  /** On a journey: the next 2 km of road, top right. */
+  roadAhead: z.boolean().default(true),
+  /** On a workout: the interval now, top centre. */
+  interval: z.boolean().default(true),
+  /** What a ride starts in: the view the last one ended in (the whole window, if it was), or the ride screen. */
+  startIn: z.enum(['last', 'screen']).default('last'),
+  /** Whether the last ride was in the whole window when it ended (or the rider last left or opened it). */
+  lastExpanded: z.boolean().default(false),
+})
+
 /** HUD tile layouts per ride view; null = the built-in preset. */
 export const HudPrefsSchema = z.object({
   free: z.array(z.string().max(40)).max(24).nullable().default(null),
   workout: z.array(z.string().max(40)).max(24).nullable().default(null),
   route: z.array(z.string().max(40)).max(24).nullable().default(null),
+  cockpit: CockpitPrefsSchema.default(CockpitPrefsSchema.parse({})),
 })
 
 /** Journeys: free rides and workouts go somewhere real (see src/core/journeys). */
@@ -207,6 +232,7 @@ export type CoachPrefs = z.infer<typeof CoachPrefsSchema>
 export type FuelingPrefs = z.infer<typeof FuelingPrefsSchema>
 export type BeepPrefs = z.infer<typeof BeepPrefsSchema>
 export type HudPrefs = z.infer<typeof HudPrefsSchema>
+export type CockpitPrefs = z.infer<typeof CockpitPrefsSchema>
 export type FanPrefs = z.infer<typeof FanPrefsSchema>
 export type JourneyPrefs = z.infer<typeof JourneyPrefsSchema>
 export type UpdatePrefs = z.infer<typeof UpdatePrefsSchema>

@@ -44,8 +44,8 @@ test('a free ride dropped at the Eiffel Tower goes somewhere, and the FIT file h
 
   // one panel, two views: the coach's road behind its tab, and back to the map (3D needs the real map, off here)
   const views = () => page.getByRole('radiogroup', { name: 'Ride view' })
-  await expect(views().getByRole('radio')).toHaveText(['Ride-along', 'Map'])
-  await views().getByRole('radio', { name: 'Ride-along' }).click()
+  await expect(views().getByRole('radio')).toHaveText(['Map', '2D ride-along'])
+  await views().getByRole('radio', { name: '2D ride-along' }).click()
   await expect(page.getByTestId('ride-along')).toBeVisible()
   await expect(map).toBeHidden()
   await views().getByRole('radio', { name: 'Map' }).click()

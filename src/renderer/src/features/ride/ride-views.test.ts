@@ -9,10 +9,10 @@ describe('ride panel views', () => {
     expect(realMapAllowed('off', 'stelvio')).toBe(false)
   })
 
-  it('offers the coach’s road, then the map, then 3D when the real map is on', () => {
-    expect(panelViews({ rideAlong: true, journey: true, tiles: true })).toEqual(['road', 'map', '3d'])
-    expect(panelViews({ rideAlong: true, journey: true, tiles: false })).toEqual(['road', 'map'])
-    expect(panelViews({ rideAlong: false, journey: true, tiles: true })).toEqual(['map', '3d'])
+  it('offers 3D first when the real map is on, then the map, then the coach’s 2D road', () => {
+    expect(panelViews({ rideAlong: true, journey: true, tiles: true })).toEqual(['3d', 'map', 'road'])
+    expect(panelViews({ rideAlong: true, journey: true, tiles: false })).toEqual(['map', 'road'])
+    expect(panelViews({ rideAlong: false, journey: true, tiles: true })).toEqual(['3d', 'map'])
     // no journey: just the ride-along, or nothing at all
     expect(panelViews({ rideAlong: true, journey: false, tiles: true })).toEqual(['road'])
     expect(panelViews({ rideAlong: false, journey: false, tiles: false })).toEqual([])

@@ -68,7 +68,7 @@ export function JourneysSection() {
         </Field>
         <Field
           label="Real map"
-          hint="The ride screen shows the journey on a real map, with hills and a 3D view. The map comes from OpenFreeMap and the hills from AWS terrain tiles, so those services see which part of the world is on screen. Off: the road is drawn on its own, and nothing is downloaded."
+          hint="The ride screen shows the journey on a real map, with hills and a 3D view. The map comes from OpenFreeMap and the hills from AWS terrain tiles. In 3D, the aerial photos come from EOX and, where one publishes them, the mapping agency of the country or region you ride in (the map's credits name it). Those services see which part of the world is on screen. Off: the road is drawn on its own, and nothing is downloaded."
         >
           <Select value={prefs.realMap} onChange={(e) => setPrefs({ realMap: e.target.value as typeof prefs.realMap })} data-testid="journey-real-map">
             <option value="famous">For famous journeys</option>
