@@ -47,6 +47,39 @@ describe('buildBridge', () => {
     built.dispose()
   })
 
+  it('builds a long plain bridge only near the rider, its piers where they stand on the whole of it', () => {
+    const long: Bridge = { fromM: 0, toM: 6600, structure: 'truss' }
+    const near = buildBridge(
+      long,
+      road(() => 40, 0),
+      [],
+      [2000, 3000],
+    )
+    const further = buildBridge(
+      long,
+      road(() => 40, 0),
+      [],
+      [2250, 3250],
+    )
+    for (const m of near.piers) expect(m).toBeGreaterThanOrEqual(2000)
+    for (const m of near.piers) expect(m).toBeLessThanOrEqual(3000)
+    // the same piers where the two overlap
+    expect(near.piers.filter((m) => m >= 2250)).toEqual(further.piers.filter((m) => m <= 3000))
+    const ys = (built: typeof near) => {
+      const p = (built.group.children[0] as THREE.Mesh).geometry.getAttribute('position')
+      let min = Infinity
+      let max = -Infinity
+      for (let i = 0; i < p.count; i++) {
+        min = Math.min(min, -p.getZ(i))
+        max = Math.max(max, -p.getZ(i))
+      }
+      return [min, max]
+    }
+    const [south, north] = ys(near)
+    expect(south).toBeGreaterThan(1990)
+    expect(north).toBeLessThan(3010)
+  })
+
   it('builds no pier where the ground comes up under the deck, and says so where it is not known yet', () => {
     expect(
       buildBridge(

@@ -217,9 +217,16 @@ function plain(g: THREE.BufferGeometry): THREE.BufferGeometry {
   return out
 }
 
-/** Builds one bridge (`towers` from the map for a suspension bridge; see towersFrom). */
-export function buildBridge(b: Bridge, road: BridgeRoad, towers: readonly Tower[] = []): BuiltBridge {
+/**
+ * Builds one bridge (`towers` from the map for a suspension bridge; see towersFrom). A long plain one is built only
+ * `within` a stretch of the road (the Astoria-Megler Bridge is 6.6 km), its piers where they'd stand on the whole of it.
+ */
+export function buildBridge(b: Bridge, road: BridgeRoad, towers: readonly Tower[] = [], within?: readonly [number, number]): BuiltBridge {
   const hung = suspended(b, towers)
+  // a suspension or arch bridge's shape depends on all of it: built whole
+  const clip = hung || b.structure === 'arch' ? null : within
+  const from = Math.max(b.fromM, clip?.[0] ?? -Infinity)
+  const to = Math.max(from, Math.min(b.toM, clip?.[1] ?? Infinity))
   // towers where the map has none: a quarter of the way in from each end, as high over the deck as a span half the bridge needs
   const length = b.toM - b.fromM
   const held: Tower[] = hung
@@ -235,8 +242,8 @@ export function buildBridge(b: Bridge, road: BridgeRoad, towers: readonly Tower[
 
   // along the road: where, which way across, and the deck's top
   const ms: number[] = []
-  for (let m = b.fromM; m < b.toM; m += STEP_M) ms.push(m)
-  ms.push(b.toM)
+  for (let m = from; m < to; m += STEP_M) ms.push(m)
+  ms.push(to)
   const centre = ms.map((m) => {
     const [lon, lat] = road.at(m)
     return road.toLocal(lon, lat, road.deck(m) + LIFT_M)
@@ -263,9 +270,11 @@ export function buildBridge(b: Bridge, road: BridgeRoad, towers: readonly Tower[
   ]
   for (let i = 1; i < ms.length; i++) for (const [l, r, colour] of bands) top.quad(across(i - 1, l), across(i - 1, r), across(i, r), across(i, l), colour(ms[i - 1]!))
   // the dashed centre line, a hair above the tarmac
-  for (let d = b.fromM + DASH_GAP_M / 2; d < b.toM; d += DASH_M + DASH_GAP_M) {
-    const i0 = Math.min(ms.length - 1, Math.round((d - b.fromM) / STEP_M))
-    const i1 = Math.min(ms.length - 1, Math.round((Math.min(b.toM, d + DASH_M) - b.fromM) / STEP_M))
+  const indexAt = (m: number) => Math.max(0, Math.min(ms.length - 1, Math.round((m - from) / STEP_M)))
+  for (let d = b.fromM + DASH_GAP_M / 2; d < to; d += DASH_M + DASH_GAP_M) {
+    if (d + DASH_M < from) continue
+    const i0 = indexAt(d)
+    const i1 = indexAt(Math.min(to, d + DASH_M))
     if (i1 <= i0) continue
     top.quad(across(i0, -CENTRE_HALF_M, 0.01), across(i0, CENTRE_HALF_M, 0.01), across(i1, CENTRE_HALF_M, 0.01), across(i1, -CENTRE_HALF_M, 0.01), CENTRE)
   }
@@ -298,8 +307,9 @@ export function buildBridge(b: Bridge, road: BridgeRoad, towers: readonly Tower[
     }
     body.quad(across(i - 1, -sec.edge, -sec.depth), across(i - 1, sec.edge, -sec.depth), across(i, sec.edge, -sec.depth), across(i, -sec.edge, -sec.depth))
   }
-  // and its ends
-  for (const i of [0, ms.length - 1]) body.quad(across(i, -sec.edge, kerb), across(i, sec.edge, kerb), across(i, sec.edge, -sec.depth), across(i, -sec.edge, -sec.depth))
+  // and its ends (not where it's cut short near the rider)
+  for (const i of [...(from === b.fromM ? [0] : []), ...(to === b.toM ? [ms.length - 1] : [])])
+    body.quad(across(i, -sec.edge, kerb), across(i, sec.edge, kerb), across(i, sec.edge, -sec.depth), across(i, -sec.edge, -sec.depth))
 
   // railings: posts, a top rail and a middle one, along both edges
   const steel: THREE.BufferGeometry[] = []
@@ -318,8 +328,8 @@ export function buildBridge(b: Bridge, road: BridgeRoad, towers: readonly Tower[
         for (let k = 1; k < sq.length; k++) rail.quad(across(i - 1, sq[k - 1]![0], sq[k - 1]![1]), across(i - 1, sq[k]![0], sq[k]![1]), across(i, sq[k]![0], sq[k]![1]), across(i, sq[k - 1]![0], sq[k - 1]![1]))
       }
     }
-    for (let d = 0; d <= length; d += POST_M) {
-      const i = Math.min(ms.length - 1, Math.round(d / STEP_M))
+    for (let m = b.fromM + Math.ceil((from - b.fromM) / POST_M) * POST_M; m <= to; m += POST_M) {
+      const i = indexAt(m)
       steel.push(box(0.07, 1.16 - kerb, 0.07, across(i, o, kerb), rights[i]!))
     }
   }
@@ -335,7 +345,6 @@ export function buildBridge(b: Bridge, road: BridgeRoad, towers: readonly Tower[
     const [lon, lat] = road.at(m)
     return road.ground(lon, lat)
   }
-  const indexAt = (m: number) => Math.max(0, Math.min(ms.length - 1, Math.round((m - b.fromM) / STEP_M)))
   if (hung) {
     // towers: a leg either side of the deck, from the ground (or the water) to the top, with struts across under the deck,
     // over it with room to ride under, and at the top
@@ -390,13 +399,15 @@ export function buildBridge(b: Bridge, road: BridgeRoad, towers: readonly Tower[
         sec.depth,
       )
     // piers: closer together on a low bridge, up to 45 m apart on a high one; two columns and a cap under the deck
+    // (a long one cut short near the rider keeps 40 m spans, so its piers stay put as it's built again further on)
     const mid = (b.fromM + b.toM) / 2
-    const gMid = groundAt(mid)
+    const gMid = clip ? null : groundAt(mid)
     const high = gMid === null ? 20 : road.deck(mid) - gMid
-    const span = Math.max(18, Math.min(45, high * 1.2))
+    const span = clip ? 40 : Math.max(18, Math.min(45, high * 1.2))
     const n = Math.max(1, Math.round(length / span))
     for (let k = 1; k < n; k++) {
       const m = b.fromM + (length * k) / n
+      if (m < from || m > to) continue
       // the arch holds up its span
       if (arch && m > arch.fromM - 8 && m < arch.toM + 8) continue
       const g = groundAt(m)

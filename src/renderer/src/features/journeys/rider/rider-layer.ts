@@ -639,7 +639,7 @@ export function riderLayer(
       const first = towers[0]
       const lastTower = towers[towers.length - 1]
       const whole = extend(Math.max(plain, first && first.atM < b.fromM ? b.fromM - first.atM + anchorage : 0), Math.max(plain, lastTower && lastTower.atM > b.toM ? lastTower.atM - b.toM + anchorage : 0))
-      const built = buildBridge(whole, on, towers)
+      const built = buildBridge(whole, on, towers, [lo - 200, hi + 200])
       bridgeGroup.add(built.group)
       bridgesBuilt.push(built)
       if (built.missing) treesAgainAt = Math.min(treesAgainAt, performance.now() + RETRY_MS)

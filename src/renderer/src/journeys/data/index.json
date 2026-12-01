@@ -197,7 +197,7 @@
   "start": "Land’s End",
   "end": "John o’ Groats",
   "lengthM": 1597730,
-  "gainM": 9378
+  "gainM": 9366
  },
  {
   "id": "danube",
@@ -207,7 +207,7 @@
   "start": "Donaueschingen",
   "end": "Budapest",
   "lengthM": 1094041,
-  "gainM": 2746
+  "gainM": 2735
  },
  {
   "id": "pacific-coast",
@@ -217,7 +217,7 @@
   "start": "Seattle",
   "end": "Santa Monica Pier",
   "lengthM": 2409058,
-  "gainM": 20871
+  "gainM": 20655
  },
  {
   "id": "route-66",
@@ -227,7 +227,7 @@
   "start": "Chicago",
   "end": "Santa Monica Pier",
   "lengthM": 4065452,
-  "gainM": 17588
+  "gainM": 17570
  },
  {
   "id": "coast-to-coast",
@@ -237,7 +237,7 @@
   "start": "Golden Gate Bridge",
   "end": "Times Square",
   "lengthM": 5888824,
-  "gainM": 27430
+  "gainM": 27113
  },
  {
   "id": "tokyo-hiroshima",
@@ -247,6 +247,6 @@
   "start": "Nihonbashi, Tokyo",
   "end": "Hiroshima Peace Memorial",
   "lengthM": 989328,
-  "gainM": 3937
+  "gainM": 3929
  }
 ]
