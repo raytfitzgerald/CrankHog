@@ -314,7 +314,7 @@ export async function describeBridges(pts, bridges) {
   return bridges.map((bridge, k) => {
     const on = along[k]
     if (!on.length) return bridge
-    // the outline most of it is in
+    // the outline the most of it is in
     let best = null
     let most = 0
     for (const o of outlines) {
@@ -324,7 +324,8 @@ export async function describeBridges(pts, bridges) {
         best = o
       }
     }
-    if (!best || most < on.length * 0.5) return bridge
+    // a fifth will do: an outline often covers only the main span of a road that's on viaducts either side (Sydney's)
+    if (!best || most < on.length * 0.2) return bridge
     const name = best.tags.name ?? bridge.name
     const structure = best.tags['bridge:structure'] ?? bridge.structure
     return { m: bridge.m, ...(name ? { name } : {}), ...(structure ? { structure } : {}) }
