@@ -431,8 +431,9 @@ export function buildBridge(b: Bridge, road: BridgeRoad, towers: readonly Tower[
       const mid = (a + e) / 2
       const curve = (m: number) => spring + (crown - spring) * (1 - ((m - mid) / ((e - a) / 2)) ** 2)
       const off = through ? sec.half + 1.5 : sec.half - 1.2
-      // a long span's arch is a deep truss (Sydney's is 18 m at its crown): deeper with the span
-      const [w, h] = through ? [Math.min(4, Math.max(2.4, (e - a) * 0.006)), Math.min(14, Math.max(3.4, (e - a) * 0.025))] : [1.6, 2.4]
+      // a long span's arch is a deep truss (Sydney's is 18 m at its crown), a gorge's a heavy concrete rib (Bixby Creek's):
+      // deeper with the span
+      const [w, h] = through ? [Math.min(4, Math.max(2.4, (e - a) * 0.006)), Math.min(14, Math.max(3.4, (e - a) * 0.025))] : [2.4, Math.min(5, Math.max(2.6, (e - a) * 0.035))]
       // how far over (or under) the deck's top, at the road's sample i
       const rel = (i: number) => curve(ms[i]!) - road.deck(ms[i]!) - LIFT_M
       const rib = new Builder()
@@ -458,7 +459,7 @@ export function buildBridge(b: Bridge, road: BridgeRoad, towers: readonly Tower[
         const r = rel(i)
         for (const s of [-1, 1]) {
           if (r - h / 2 > 1.5) structure.push(box(0.2, r - h / 2 + 0.3, 0.2, across(i, s * off, -0.3), rights[i]!))
-          else if (r + h / 2 < -sec.depth - 1) structure.push(box(0.9, -sec.depth - (r + h / 2), 0.9, across(i, s * (sec.half - 1.2), r + h / 2), rights[i]!))
+          else if (r + h / 2 < -sec.depth - 1) structure.push(box(1.4, -sec.depth - (r + h / 2), 1.4, across(i, s * (sec.half - 1.2), r + h / 2), rights[i]!))
         }
       }
       // a through arch's feet stand in pylons either side of the deck

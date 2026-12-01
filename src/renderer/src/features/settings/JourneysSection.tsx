@@ -40,7 +40,7 @@ export function JourneysSection() {
     <>
       <Section
         title="Journeys"
-        description="Free rides and workouts go somewhere real: a dot moves along a real road at the speed your watts would take you, and the ride lands on Strava with a map. The trainer is never changed by a journey."
+        description="Free rides and workouts go somewhere real: a dot moves along a real road at the speed your watts would take you, and the ride lands on Strava with a map. The trainer is never changed by a journey. Off, a ride still goes somewhere at random for the view, and nothing of it is kept."
       >
         <Field label="Journeys">
           <Switch checked={prefs.enabled} onChange={(v) => setPrefs({ enabled: v })} label={prefs.enabled ? 'On' : 'Off'} />

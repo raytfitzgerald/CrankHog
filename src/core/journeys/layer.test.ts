@@ -43,6 +43,18 @@ describe('JourneyLayer', () => {
     expect(course.bridges).toEqual([])
   })
 
+  it('just for the view, moves along the road but writes nothing of where into the ride', () => {
+    const last = ride(plan({ scenery: true, gps: true, startM: 15_000 }), 0, 60, 200).at(-1)!
+    expect(last.journey!.positionM).toBeGreaterThan(15_100)
+    expect(last.journey!.gradePct).toBeGreaterThan(4)
+    expect(last.lat).toBeUndefined()
+    expect(last.lon).toBeUndefined()
+    expect(last.altitude).toBeUndefined()
+    expect(last.grade).toBeUndefined()
+    // the road's climb slows the rider all the same, as the view shows
+    expect(last.speed!).toBeLessThan(steadySpeedForPower(200, 0, DEFAULT_BIKE))
+  })
+
   it('moves at the physics speed for the power on the flat, and writes it as the ride speed and GPS', () => {
     const p = plan()
     const last = ride(p, 0, 300, 200).at(-1)!

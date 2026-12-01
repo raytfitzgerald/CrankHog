@@ -30,6 +30,11 @@ export interface JourneyLayerOptions {
   rider: JourneyRider
   /** Write the position into the ride (and so its FIT file). */
   gps: boolean
+  /**
+   * Just for the view (Journeys off: the rider is dropped somewhere at random to look at): the road moves the rider
+   * as any journey does, but nothing of where goes into the ride: no position, altitude or grade.
+   */
+  scenery?: boolean
 }
 
 /** Moving time standing still this long (a pause) means the dot has stopped. */
@@ -157,9 +162,9 @@ export class JourneyLayer implements PlanLayer {
       // the virtual road sets speed and distance, so the activity's numbers match its map
       speed: this.speedMps,
       freewheels: true,
-      ...(base.altitude === undefined || base.altitude === null ? { altitude: journey.ele } : {}),
-      ...(base.grade === undefined || base.grade === null ? { grade: gradePct } : {}),
-      ...(this.opts.gps ? { lat: here.lat, lon: here.lon } : {}),
+      ...(!this.opts.scenery && (base.altitude === undefined || base.altitude === null) ? { altitude: journey.ele } : {}),
+      ...(!this.opts.scenery && (base.grade === undefined || base.grade === null) ? { grade: gradePct } : {}),
+      ...(this.opts.gps && !this.opts.scenery ? { lat: here.lat, lon: here.lon } : {}),
       cue: base.cue ?? (milestone ? milestoneCue(milestone) : null),
       journey,
       milestone,

@@ -254,6 +254,12 @@ export async function findBridges(pts) {
   return out
 }
 
+/**
+ * Structures OpenStreetMap doesn't have (yet) for bridges the journeys cross, by name. Bixby Creek Bridge is one of the
+ * best-known concrete arches anywhere; its road and its outline say only bridge=yes.
+ */
+const STRUCTURES = { 'Bixby Creek Bridge': 'arch' }
+
 const samePoint = (a, b) => Math.abs(a.lat - b.lat) < 1e-7 && Math.abs(a.lon - b.lon) < 1e-7
 
 /** A multipolygon's outer ways, joined end to end into rings. */
@@ -311,8 +317,9 @@ export async function describeBridges(pts, bridges) {
     const rings = e.type === 'way' ? [e.geometry ?? []] : joinRings((e.members ?? []).filter((m) => m.role === 'outer' && m.geometry?.length > 1).map((m) => m.geometry))
     return rings.filter((r) => r.length > 3).map((ring) => ({ ring, tags: e.tags ?? {} }))
   })
-  return bridges.map((bridge, k) => {
-    const on = along[k]
+  const known = (b) => (b.name && !b.structure && STRUCTURES[b.name] ? { ...b, structure: STRUCTURES[b.name] } : b)
+  return bridges.map((bridge, k) => known(describeOne(bridge, along[k])))
+  function describeOne(bridge, on) {
     if (!on.length) return bridge
     // the outline the most of it is in
     let best = null
@@ -329,7 +336,7 @@ export async function describeBridges(pts, bridges) {
     const name = best.tags.name ?? bridge.name
     const structure = best.tags['bridge:structure'] ?? bridge.structure
     return { m: bridge.m, ...(name ? { name } : {}), ...(structure ? { structure } : {}) }
-  })
+  }
 }
 
 /** Elevation at `m` from evenly spaced samples, linearly interpolated (as course.ts reads them). */
