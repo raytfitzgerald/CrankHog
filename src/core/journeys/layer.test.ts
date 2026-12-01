@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_BIKE, steadySpeedForPower } from '../physics/bike'
 import { IDLE_TICK, type PlanInput, type PlanTick } from '../ride/plan'
-import { courseFromData, type JourneyData } from './course'
+import { bridgeAt, courseFromData, type JourneyData } from './course'
 import { encodePolyline } from './polyline'
 import { JourneyLayer, foldPosition, type JourneyLayerOptions } from './layer'
 
@@ -31,6 +31,16 @@ describe('JourneyLayer', () => {
     expect(course.lengthM).toBeGreaterThan(19_900)
     expect(course.lengthM).toBeLessThan(20_100)
     expect(course.milestones.map((m) => m.name)).toEqual(['Village', 'Halfway', 'Hilltop'])
+  })
+
+  it('keeps the bridges in order along the course, and finds the one under a spot', () => {
+    const withBridges = courseFromData({ ...data(), bridges: [{ m: [12_000, 12_400], name: 'High Bridge', structure: 'arch' }, { m: [2_000, 2_060] }] })
+    expect(withBridges.bridges.map((b) => Math.round(b.fromM / 10) * 10)).toEqual([2_000, 12_000])
+    expect(bridgeAt(withBridges.bridges, 12_200)?.name).toBe('High Bridge')
+    expect(bridgeAt(withBridges.bridges, 2_030)?.name).toBeUndefined()
+    expect(bridgeAt(withBridges.bridges, 2_030)).not.toBeNull()
+    expect(bridgeAt(withBridges.bridges, 5_000)).toBeNull()
+    expect(course.bridges).toEqual([])
   })
 
   it('moves at the physics speed for the power on the flat, and writes it as the ride speed and GPS', () => {

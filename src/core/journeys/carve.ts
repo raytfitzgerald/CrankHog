@@ -7,13 +7,16 @@
 // same data. To make what the rider sees match what they feel, the elevation
 // tiles for the 3D ground are pressed into the road's profile along it: flat at
 // the profile's height for a road's width or so either side, easing back into
-// the map's ground further out.
+// the map's ground further out. Not under a bridge: there the ground stays as
+// it is (the water, the valley), and the 3D view builds the bridge over it.
 
 /** A point on the road, with the profile's height there. */
 export interface CarvePoint {
   lon: number
   lat: number
   ele: number
+  /** On a bridge: the ground nearest this stretch of road is left alone. */
+  bridge?: boolean
 }
 
 export interface CarveOptions {
@@ -25,6 +28,13 @@ export interface CarveOptions {
 
 export const CARVE: CarveOptions = { coreM: 10, edgeM: 60 }
 
+/**
+ * Under a bridge the ground is left as it is, but never closer than this under its deck, m, across the
+ * deck (out to `halfM` from the road, easing back by `edgeM`): the banks at its ends come up to it, and
+ * would show through.
+ */
+export const UNDER_DECK = { clearM: 2, halfM: 5, edgeM: 9 }
+
 const M_PER_DEG = 111_319.49
 
 /** A map tile's corner in degrees: west edge's longitude, north edge's latitude, for tile (z, x, y) and a fraction across it. */
@@ -35,7 +45,8 @@ const rowAt = (z: number, lat: number) => ((1 - Math.log(Math.tan(Math.PI / 4 + 
 /**
  * Presses `line` into a square tile of heights (`size` × `size`, rows from the north, the map's tile z/x/y),
  * in place. Each height within `edgeM` of the line moves toward the line's height at its nearest point:
- * all the way within `coreM`, then less and less. Returns whether any height changed.
+ * all the way within `coreM`, then less and less, except where the nearest stretch of road is a bridge (both its
+ * ends marked). Returns whether any height changed.
  */
 export function carveHeights(heights: Float32Array, size: number, z: number, x: number, y: number, line: readonly CarvePoint[], opts: CarveOptions = CARVE): boolean {
   const west = lonAt(z, x)
@@ -53,6 +64,7 @@ export function carveHeights(heights: Float32Array, size: number, z: number, x: 
   for (let j = 0; j < size; j++) lats[j] = latAt(z, y + (j + 0.5) / size)
   const best = new Float32Array(size * size).fill(Infinity)
   const target = new Float32Array(size * size)
+  const underBridge = new Uint8Array(size * size)
   let any = false
   for (let k = 0; k < line.length - 1; k++) {
     const a = line[k]!
@@ -69,6 +81,7 @@ export function carveHeights(heights: Float32Array, size: number, z: number, x: 
     const bx = (b.lon - a.lon) * mx
     const by = (b.lat - a.lat) * M_PER_DEG
     const len2 = bx * bx + by * by
+    const bridge = a.bridge === true && b.bridge === true ? 1 : 0
     for (let j = j0; j <= j1; j++) {
       const py = (lats[j]! - a.lat) * M_PER_DEG
       for (let i = i0; i <= i1; i++) {
@@ -79,6 +92,7 @@ export function carveHeights(heights: Float32Array, size: number, z: number, x: 
         if (d < best[n]!) {
           best[n] = d
           target[n] = a.ele + (b.ele - a.ele) * t
+          underBridge[n] = bridge
           any = true
         }
       }
@@ -88,6 +102,17 @@ export function carveHeights(heights: Float32Array, size: number, z: number, x: 
   let changed = false
   for (let n = 0; n < heights.length; n++) {
     const d = best[n]!
+    if (underBridge[n]) {
+      if (d >= UNDER_DECK.edgeM) continue
+      const u = Math.max(0, Math.min(1, (d - UNDER_DECK.halfM) / (UNDER_DECK.edgeM - UNDER_DECK.halfM)))
+      const keep = u * u * (3 - 2 * u)
+      const under = target[n]! - UNDER_DECK.clearM
+      if (heights[n]! > under) {
+        heights[n] = under * (1 - keep) + heights[n]! * keep
+        changed = true
+      }
+      continue
+    }
     if (d >= opts.edgeM) continue
     // smoothstep from the core's edge out to the edge: no crease where it meets the map's ground
     const u = Math.max(0, Math.min(1, (d - opts.coreM) / (opts.edgeM - opts.coreM)))

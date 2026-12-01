@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CARVE, carveHeights, heightsToTerrarium, terrariumToHeights, type CarvePoint } from './carve'
+import { CARVE, carveHeights, heightsToTerrarium, terrariumToHeights, UNDER_DECK, type CarvePoint } from './carve'
 
 // a zoom-14 tile in Sydney (about 2 km across, 256 heights a side: ~7.7 m a pixel)
 const Z = 14
@@ -38,6 +38,27 @@ describe('carveHeights', () => {
     const mid = at(h, 0.3, rowsOut((CARVE.coreM + CARVE.edgeM) / 2))
     expect(mid).toBeGreaterThan(41)
     expect(mid).toBeLessThanOrEqual(75)
+  })
+
+  it('leaves the ground under a bridge as it is, and presses the road either side of it', () => {
+    const h = humpy()
+    const before = humpy()
+    // a road 60 m higher, the middle of it on a bridge
+    const bridged = road.map((p, k) => ({ ...p, ele: p.ele + 60, bridge: k >= 15 && k <= 25 }))
+    carveHeights(h, SIZE, Z, X, Y, bridged)
+    for (const fx of [0.45, 0.5, 0.55]) expect(at(h, fx, 0.5)).toBe(at(before, fx, 0.5))
+    for (const fx of [0.1, 0.9]) expect(at(h, fx, 0.5)).toBeCloseTo(100 + 4 * fx, 0)
+  })
+
+  it('keeps the ground under a bridge below its deck, where the banks come up to it', () => {
+    // a deck at 60 m over ground at 50 to 75 m
+    const h = humpy()
+    const high = road.map((p, k) => ({ ...p, ele: 60, bridge: k >= 10 && k <= 30 }))
+    carveHeights(h, SIZE, Z, X, Y, high)
+    for (const fx of [0.3, 0.4, 0.5, 0.6, 0.7]) expect(at(h, fx, 0.5)).toBeLessThanOrEqual(60 - UNDER_DECK.clearM + 1e-3)
+    // further out than the deck, as it was
+    const metresPerRow = (lat(0) - lat(1)) * 111_319.49
+    expect(at(h, 0.5, 0.5 + (UNDER_DECK.edgeM + 8) / metresPerRow)).toBe(at(humpy(), 0.5, 0.5 + (UNDER_DECK.edgeM + 8) / metresPerRow))
   })
 
   it('changes nothing in a tile the road misses', () => {

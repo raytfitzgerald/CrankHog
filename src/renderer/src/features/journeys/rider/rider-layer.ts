@@ -2,7 +2,9 @@ import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { MercatorCoordinate, type CustomLayerInterface, type Map as MapLibre, type MapSourceDataEvent } from 'maplibre-gl'
 import type { RoutePoint } from '@core/routes/model'
+import { bridgeAt, type Bridge } from '@core/journeys/course'
 import { headingAt, pointAt } from '@core/journeys/map'
+import { buildBridge, suspended, towersFrom, type BridgeRoad, type BuiltBridge, type Tower } from './bridges'
 import { buildingMaterials, buildTown, FACADES, footprintsIn, nearBuildings, type Footprint } from './buildings'
 import { RoadClearance } from './clearance'
 import { featuresNear } from './features'
@@ -37,6 +39,17 @@ export interface Placed {
   effort: number
   /** Leaning into a bend, degrees (positive: to the right). */
   lean: number
+  /** On a bridge's deck: set down at `ele` on its slope, not on the map's ground (the water or the valley under it). */
+  deck?: boolean
+}
+
+/** The journey's bridges, which the layer builds (bridges.ts). */
+export interface RiderLayerRoad {
+  bridges: readonly Bridge[]
+  /** A bridge's deck height at `m` along the road, m, as the map's terrain draws heights (exaggeration included). */
+  deckAt: (m: number) => number
+  /** The colour of the road's grade at `m`, as the map paints the stripes down its edges. */
+  stripeAt: (m: number) => string
 }
 
 export interface RiderLayerFrame {
@@ -64,6 +77,11 @@ const HEIGHT_SAMPLES = 48
 const HEIGHT_DRIFT_M = 0.5
 const REBASE_M = 600
 const TREES_EVERY_M = 250
+/** Bridges are built from this far behind the rider to this far ahead, m. */
+const BRIDGES_BEHIND_M = 1500
+const BRIDGES_AHEAD_M = 3000
+/** The map's shapes within this of a suspension bridge's road are its towers and the like, m: they're built here instead (bridges.ts). */
+const TOWER_REACH_M = 30
 const ID = 'ch-riders'
 
 const UP = new THREE.Vector3(0, 1, 0)
@@ -148,6 +166,7 @@ export function riderLayer(
   kits: { rider: Kit; coach: Kit },
   /** The coach's photo heads, for the coaches drawn from photos; the others ride in their kit's colours. */
   coachHeads: { personaId: string; heads: readonly ToonHead[] } | null = null,
+  journey: RiderLayerRoad = { bridges: [], deckAt: () => 0, stripeAt: () => '#8d887c' },
 ) {
   let map: MapLibre | null = null
   let renderer: THREE.WebGLRenderer | null = null
@@ -218,6 +237,16 @@ export function riderLayer(
     scene.add(m)
   }
 
+  // the bridges near the rider (bridges.ts), and along each suspension bridge the strip where the map's own shapes (its
+  // towers, which the map has as buildings) are left out for the towers built with it
+  const bridgeGroup = new THREE.Group()
+  scene.add(bridgeGroup)
+  let bridgesBuilt: BuiltBridge[] = []
+  let bridgesFrom: { lon: number; lat: number; ele: number } | null = null
+  let hungOver: RoadClearance[] = []
+  // a suspension bridge's towers once found: the map lets go of tiles the camera has left
+  const towersSeen = new Map<Bridge, Tower[]>()
+
   // detail on the ground over the blurry photos (see ground.ts): fine up close, bigger shapes further off
   const groundSource: GroundSource = {
     height: (lon, lat) => {
@@ -243,12 +272,20 @@ export function riderLayer(
       }
       return out
     },
-    // well along the route both ways, so the bends above and below a hairpin get their asphalt too
+    // well along the route both ways, so the bends above and below a hairpin get their asphalt too; not over a bridge
+    // (its road is on the deck, and the ground under it stays as it is)
     road: () => {
       if (!frame) return []
       const last = points[points.length - 1]?.distM ?? 0
-      const out: LonLat[] = []
-      for (let m = Math.max(0, frame.atM - 1500); m <= Math.min(last, frame.atM + 2500); m += 4) out.push(pointAt(points, m))
+      const out: LonLat[][] = []
+      let piece: LonLat[] = []
+      for (let m = Math.max(0, frame.atM - 1500); m <= Math.min(last, frame.atM + 2500); m += 4) {
+        if (bridgeAt(journey.bridges, m)) {
+          if (piece.length > 1) out.push(piece)
+          piece = []
+        } else piece.push(pointAt(points, m))
+      }
+      if (piece.length > 1) out.push(piece)
       return out
     },
   }
@@ -321,7 +358,7 @@ export function riderLayer(
     const [rearZ, frontZ] = rig.contacts
     const rear = groundAhead(p, rearZ)
     const front = groundAhead(p, frontZ)
-    const fits = rear !== null && front !== null
+    const fits = !p.deck && rear !== null && front !== null
     const pitch = fits ? Math.atan2(front - rear, frontZ - rearZ) : Math.atan(p.gradePct / 100)
     local(p.lon, p.lat, fits ? rear - rearZ * ((front - rear) / (frontZ - rearZ)) : p.ele, rig.root.position)
     // facing the bearing (the model faces +Z, which is south here), pitched up or down the grade, leaning into the bend
@@ -470,6 +507,8 @@ export function riderLayer(
     if (!map) return
     const found = footprintsIn(map, townBox(f))
     if (found && found.length > townCount * 1.1 + 5) growTown(f, roadNear(f), found)
+    // or a suspension bridge near the rider whose towers haven't been seen yet: built again, in case they've come in
+    else if (journey.bridges.some((b) => isHung(b) && b.toM > f.atM - BRIDGES_BEHIND_M && b.fromM < f.atM + BRIDGES_AHEAD_M && !towersSeen.get(b)?.length)) growBridges(f)
   }
 
   /** Whether the ground under the scenery has moved since it was set down (finer elevation tiles came in). */
@@ -482,9 +521,138 @@ export function riderLayer(
     })
   }
 
+  const isHung = (b: Bridge) => b.structure === 'suspension' || b.structure === 'simple-suspension'
+
+  /** Where the road is `d` along it, carried on straight past either end (for a bridge the journey starts or ends on). */
+  const roadAt = (d: number): [number, number] => {
+    const last = points[points.length - 1]?.distM ?? 0
+    if (d >= 0 && d <= last) return pointAt(points, d)
+    const end = d < 0 ? 0 : last
+    const brg = ((headingAt(points, d < 0 ? 0 : Math.max(0, last - 20), 20) + (d < 0 ? 180 : 0)) * Math.PI) / 180
+    const off = d < 0 ? -d : d - last
+    const [lon, lat] = pointAt(points, end)
+    return [lon + (Math.sin(brg) * off) / (M_PER_DEG * Math.cos((lat * Math.PI) / 180)), lat + (Math.cos(brg) * off) / M_PER_DEG]
+  }
+
+  /** A suspension bridge's towers, from the map's tall shapes along it (none while its tiles are still on the way). */
+  const towersOf = (b: Bridge): Tower[] => {
+    if (!map) return []
+    const along: { m: number; lon: number; lat: number }[] = []
+    for (let m = b.fromM; m <= b.toM + 4; m += 8) {
+      const [lon, lat] = roadAt(Math.min(m, b.toM))
+      along.push({ m: Math.min(m, b.toM), lon, lat })
+    }
+    const pad = 0.0006
+    const box: [number, number, number, number] = [
+      Math.min(...along.map((a) => a.lon)) - pad,
+      Math.min(...along.map((a) => a.lat)) - pad,
+      Math.max(...along.map((a) => a.lon)) + pad,
+      Math.max(...along.map((a) => a.lat)) + pad,
+    ]
+    const cos = Math.cos((along[0]!.lat * Math.PI) / 180)
+    const hits: { m: number; top: number; colour: string | null }[] = []
+    for (const f of featuresNear(map, 'building', box) ?? []) {
+      const h = Number(f.properties?.render_height)
+      if (!(h > 0)) continue
+      const g = f.geometry
+      const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []
+      for (const rings of polys) {
+        const ring = rings[0]
+        if (!ring?.length) continue
+        let cx = 0
+        let cy = 0
+        for (const [x = 0, y = 0] of ring) {
+          cx += x
+          cy += y
+        }
+        cx /= ring.length
+        cy /= ring.length
+        let best = Infinity
+        let at = 0
+        for (const a of along) {
+          const d = Math.hypot((cx - a.lon) * M_PER_DEG * cos, (cy - a.lat) * M_PER_DEG)
+          if (d < best) {
+            best = d
+            at = a.m
+          }
+        }
+        if (best > TOWER_REACH_M) continue
+        const base = naturalHeight(cx, cy) ?? map.queryTerrainElevation([cx, cy]) ?? 0
+        const colour = f.properties?.colour
+        hits.push({ m: at, top: base + h, colour: typeof colour === 'string' ? colour : null })
+      }
+    }
+    return towersFrom(hits, journey.deckAt)
+  }
+
+  /** The bridges from a little behind the rider to a good way ahead, built again with each pass (the ground under them comes in finer). */
+  const growBridges = (f: RiderLayerFrame) => {
+    if (!map) return
+    for (const b of bridgesBuilt) {
+      bridgeGroup.remove(b.group)
+      b.dispose()
+    }
+    bridgesBuilt = []
+    hungOver = []
+    const lo = Math.min(f.atM - f.dir * BRIDGES_BEHIND_M, f.atM + f.dir * BRIDGES_AHEAD_M)
+    const hi = Math.max(f.atM - f.dir * BRIDGES_BEHIND_M, f.atM + f.dir * BRIDGES_AHEAD_M)
+    const m = map
+    const last = points[points.length - 1]?.distM ?? 0
+    const on: BridgeRoad = {
+      at: roadAt,
+      deck: journey.deckAt,
+      // the ground under it as it is (not pressed up to the road). Where the map answers 0 it may not have loaded yet (or
+      // it's the sea): noted, so the bridge is built again once the ground there moves
+      ground: (lon, lat) => {
+        const natural = naturalHeight(lon, lat)
+        if (natural !== null) return natural
+        const e = m.queryTerrainElevation([lon, lat])
+        if (e !== null) noteHeight(lon, lat, e)
+        return e
+      },
+      toLocal: (lon, lat, ele) => local(lon, lat, ele),
+      stripe: journey.stripeAt,
+    }
+    for (const b of journey.bridges) {
+      if (b.toM < lo || b.fromM > hi) continue
+      const hangs = isHung(b)
+      // a bridge the journey starts or ends on carries on past it: a suspension bridge to its far tower and anchorage
+      // (the Golden Gate's journey starts in the middle of its main span), any other a little way
+      const reach = hangs ? (b.toM - b.fromM) * 1.35 : Math.min(b.toM - b.fromM, 150)
+      const startsOn = b.fromM <= 1
+      const endsOn = b.toM >= last - 1
+      const whole: Bridge = { ...b, fromM: startsOn ? b.fromM - reach : b.fromM, toM: endsOn ? b.toM + reach : b.toM }
+      let towers: Tower[] = []
+      if (hangs) {
+        const found = towersOf(whole)
+        const seen = towersSeen.get(b) ?? []
+        towers = found.length >= seen.length ? found : seen
+        towersSeen.set(b, towers)
+        // only the towers on the journey's side found (the map hasn't the rest): the far side mirrors them
+        if (towers.length && startsOn && !towers.some((t) => t.atM < b.fromM)) towers = [...towers.map((t) => ({ ...t, atM: 2 * b.fromM - t.atM })), ...towers]
+        if (towers.length && endsOn && !towers.some((t) => t.atM > b.toM)) towers = [...towers, ...towers.map((t) => ({ ...t, atM: 2 * b.toM - t.atM }))]
+      }
+      const built = buildBridge(whole, on, towers)
+      bridgeGroup.add(built.group)
+      bridgesBuilt.push(built)
+      if (built.missing) treesAgainAt = Math.min(treesAgainAt, performance.now() + RETRY_MS)
+      if (suspended(whole, towers)) {
+        const line: { x: number; z: number }[] = []
+        for (let d = whole.fromM - TOWER_REACH_M; d <= whole.toM + TOWER_REACH_M; d += 4) {
+          const [lon, lat] = roadAt(d)
+          const p = local(lon, lat, 0)
+          line.push({ x: p.x, z: p.z })
+        }
+        hungOver.push(new RoadClearance(line))
+      }
+    }
+    bridgesFrom = { ...anchor! }
+  }
+
   /** The buildings within a few hundred metres of the road from a little behind to a good way ahead. */
   const growTown = (f: RiderLayerFrame, road: RoadClearance, known?: Footprint[]) => {
     if (!map) return
+    growBridges(f)
     const found = known ?? footprintsIn(map, townBox(f))
     if (!found) {
       treesAgainAt = Math.min(treesAgainAt, performance.now() + RETRY_MS)
@@ -503,7 +671,7 @@ export function riderLayer(
         noteHeight(lon, lat, e)
         return e
       },
-      (ring) => road.blocks(ring, ROAD_HALF_M + BUILDING_SET_BACK_M),
+      (ring) => road.blocks(ring, ROAD_HALF_M + BUILDING_SET_BACK_M) || hungOver.some((c) => c.blocks(ring, TOWER_REACH_M)),
     )
     for (const w of townWalls) {
       w.mesh.geometry.dispose()
@@ -540,6 +708,7 @@ export function riderLayer(
     onRemove() {
       map?.off('sourcedata', onTile)
       for (const g of grounds) g.dispose()
+      for (const b of bridgesBuilt) b.dispose()
       coachFace?.dispose()
       renderer?.dispose()
       renderer = null
@@ -578,6 +747,7 @@ export function riderLayer(
       for (const g of grounds) g.update(pointAt(points, frame.atM + frame.dir * g.level.aheadM), r.ele, local, at)
       if (treesFrom) for (const m of [trunks, spruces, broadleaves]) local(treesFrom.lon, treesFrom.lat, treesFrom.ele, m.position)
       if (townFrom) for (const m of [...townWalls.map((w) => w.mesh), townRoofs]) local(townFrom.lon, townFrom.lat, townFrom.ele, m.position)
+      if (bridgesFrom) local(bridgesFrom.lon, bridgesFrom.lat, bridgesFrom.ele, bridgeGroup.position)
       const a = anchor!
       const mc = MercatorCoordinate.fromLngLat([a.lon, a.lat])
       const s = mc.meterInMercatorCoordinateUnits()

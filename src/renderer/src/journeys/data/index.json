@@ -7,7 +7,7 @@
   "start": "Eiffel Tower",
   "end": "Rambouillet",
   "lengthM": 50876,
-  "gainM": 277
+  "gainM": 266
  },
  {
   "id": "golden-gate",
@@ -17,7 +17,7 @@
   "start": "Golden Gate Bridge",
   "end": "Point Reyes Station",
   "lengthM": 54853,
-  "gainM": 476
+  "gainM": 416
  },
  {
   "id": "shibuya",
@@ -27,7 +27,7 @@
   "start": "Shibuya Crossing",
   "end": "Kamakura",
   "lengthM": 53566,
-  "gainM": 221
+  "gainM": 223
  },
  {
   "id": "colosseum",
@@ -47,7 +47,7 @@
   "start": "Table Mountain",
   "end": "Cape Point",
   "lengthM": 70988,
-  "gainM": 808
+  "gainM": 809
  },
  {
   "id": "stelvio",
@@ -67,7 +67,7 @@
   "start": "Le Bourg-d’Oisans",
   "end": "Le Bourg-d’Oisans",
   "lengthM": 60947,
-  "gainM": 2755
+  "gainM": 2739
  },
  {
   "id": "ventoux",
@@ -87,7 +87,7 @@
   "start": "Central Park",
   "end": "Nyack",
   "lengthM": 43882,
-  "gainM": 341
+  "gainM": 276
  },
  {
   "id": "sydney",
@@ -97,7 +97,7 @@
   "start": "Sydney Opera House",
   "end": "Palm Beach",
   "lengthM": 49664,
-  "gainM": 490
+  "gainM": 455
  },
  {
   "id": "tower-bridge",
@@ -107,7 +107,7 @@
   "start": "Tower Bridge",
   "end": "Box Hill",
   "lengthM": 48208,
-  "gainM": 331
+  "gainM": 330
  },
  {
   "id": "brandenburg-gate",
@@ -127,7 +127,7 @@
   "start": "Copacabana",
   "end": "Grumari",
   "lengthM": 46364,
-  "gainM": 260
+  "gainM": 244
  },
  {
   "id": "big-sur",
@@ -137,7 +137,7 @@
   "start": "Carmel-by-the-Sea",
   "end": "Nepenthe",
   "lengthM": 48905,
-  "gainM": 722
+  "gainM": 699
  },
  {
   "id": "banff",
@@ -187,7 +187,7 @@
   "start": "Notre-Dame, Paris",
   "end": "Colosseum, Rome",
   "lengthM": 1822447,
-  "gainM": 10294
+  "gainM": 10276
  },
  {
   "id": "lejog",

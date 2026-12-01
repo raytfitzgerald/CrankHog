@@ -3,10 +3,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { LngLat, Map as MapLibre, Marker, setWorkerUrl, type GeoJSONSource, type LngLatBoundsLike } from 'maplibre-gl'
 import { X } from 'lucide-react'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
-import type { JourneyCourse } from '@core/journeys/course'
+import { bridgeAt, type JourneyCourse } from '@core/journeys/course'
 import { damp, dampAngle, damped, leanInto, turnTo, type Damped } from '@core/journeys/chase'
 import { boundsOf, headingAt, lineBetween, mapWindow, pointAt, type LonLat, type MapZoom } from '@core/journeys/map'
 import type { JourneyTick } from '@core/journeys/types'
+import { sampleAt } from '@core/routes/lookup'
 import type { RoutePoint } from '@core/routes/model'
 import { ENGINE_TICK_MS } from '@core/ride/live-engine'
 import { MAP_STYLE_BASE, TERRAIN_ATTRIBUTION, TERRAIN_MAX_ZOOM, TERRAIN_TILES } from '@shared/map-tiles'
@@ -17,7 +18,7 @@ import { rideAlongGapM } from '../../coach/ride-along/RideAlong'
 import { toonFor } from '../../coach/toon/heads'
 import { coachPack, useCoachPack } from '../../coach/custom'
 import { gradeLines } from '../../routes/geometry'
-import { GRADE_CLASSES } from '../../routes/grade'
+import { GRADE_CLASSES, gradeClass } from '../../routes/grade'
 import { liveStore } from '../../stores/live'
 import { settingsStore, useSettings } from '../../stores/settings'
 import { cn } from '../../ui/cn'
@@ -142,6 +143,25 @@ const line = (coords: LonLat[], properties: Record<string, number> = {}): Line =
 
 const cssVar = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 
+/** The road's points from `fromM` to `toM`, cut exactly at both ends. */
+function pointsWithin(points: readonly RoutePoint[], fromM: number, toM: number): RoutePoint[] {
+  const cut = (m: number): RoutePoint => {
+    const [lon, lat] = pointAt(points, m)
+    return { lon, lat, ele: null, distM: m }
+  }
+  let lo = 0
+  let hi = points.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (points[mid]!.distM <= fromM) lo = mid + 1
+    else hi = mid
+  }
+  const out = [cut(fromM)]
+  for (let i = lo; i < points.length && points[i]!.distM < toM; i++) out.push(points[i]!)
+  out.push(cut(toM))
+  return out
+}
+
 /** A CSS colour (any syntax the page knows, oklch included) as rgb(), which three.js reads. */
 function rgb(value: string, fallback: string): string {
   const ctx = document.createElement('canvas').getContext('2d')
@@ -206,7 +226,12 @@ function addLayers(map: MapLibre, p: ReturnType<typeof palette>, lat: number, po
   // profile along its road, so the slopes drawn are the ones the grade readout and the trainer go by (terrain.ts)
   map.addSource('ch-dem-3d', {
     type: 'raster-dem',
-    tiles: [carvedTerrainTiles(`${course.id}:${Math.round(course.lengthM)}`, course.route.profile)],
+    tiles: [
+      carvedTerrainTiles(
+        `${course.id}:${Math.round(course.lengthM)}`,
+        course.route.profile.map((pt) => ({ lon: pt.lon, lat: pt.lat, ele: pt.ele, bridge: bridgeAt(course.bridges, pt.distM) !== null })),
+      ),
+    ],
     encoding: 'terrarium',
     tileSize: 256,
     maxzoom: TERRAIN_MAX_ZOOM,
@@ -242,6 +267,9 @@ function addLayers(map: MapLibre, p: ReturnType<typeof palette>, lat: number, po
   for (const id of ['ch-road', 'ch-done', 'ch-trail']) map.addSource(id, { type: 'geojson', data: EMPTY })
   const g = p.grades
   const layout = { 'line-join': 'round', 'line-cap': 'round' } as const
+  // up close in 3D, a bridge's road is on its deck (rider/bridges.ts), not draped over the water or the valley under it
+  const offBridges = (near: number, far: number) =>
+    p.tilt ? (['interpolate', ['linear'], ['zoom'], 16, far, 17, ['case', ['==', ['get', 'bridge'], 1], 0, near]] as unknown as number) : upClose(near, far)
   map.addLayer({
     id: 'ch-road-casing',
     type: 'line',
@@ -249,7 +277,7 @@ function addLayers(map: MapLibre, p: ReturnType<typeof palette>, lat: number, po
     layout,
     paint: {
       'line-color': p.casing,
-      'line-opacity': 0.9,
+      'line-opacity': offBridges(0.9, 0.9),
       'line-width': widthExpr([4, 9], ROAD_M + 1.2, lat),
     },
   })
@@ -260,6 +288,7 @@ function addLayers(map: MapLibre, p: ReturnType<typeof palette>, lat: number, po
     layout,
     paint: {
       'line-color': ['match', ['get', 'cls'], 0, g[0]!, 1, g[1]!, 2, g[2]!, 3, g[3]!, 4, g[4]!, g[5]!],
+      'line-opacity': offBridges(1, 1),
       'line-width': widthExpr([2.5, 5.5], ROAD_M, lat),
     },
   })
@@ -271,7 +300,7 @@ function addLayers(map: MapLibre, p: ReturnType<typeof palette>, lat: number, po
     layout,
     paint: {
       'line-color': '#4a4d52',
-      'line-opacity': upClose(1, 0),
+      'line-opacity': offBridges(1, 0),
       'line-width': widthExpr([2, 4], ROAD_M - 0.6, lat),
     },
   })
@@ -282,7 +311,7 @@ function addLayers(map: MapLibre, p: ReturnType<typeof palette>, lat: number, po
     layout: { 'line-join': 'round', 'line-cap': 'butt' },
     paint: {
       'line-color': '#f3f1e8',
-      'line-opacity': upClose(0.85, 0),
+      'line-opacity': offBridges(0.85, 0),
       'line-width': widthExpr([0.5, 0.5], 0.14, lat),
       'line-dasharray': [22, 34],
     },
@@ -518,7 +547,7 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
           'fog-color': '#e4ecf1',
           'sky-horizon-blend': 0.6,
           'horizon-fog-blend': 0.7,
-          'fog-ground-blend': 0.85,
+          'fog-ground-blend': 1,
           'atmosphere-blend': 0,
         })
       setReady((n) => n + 1)
@@ -543,14 +572,22 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [theme, tilt])
 
-  // the road, graded, at full detail
-  const road = useMemo<Lines>(
-    () => ({
-      type: 'FeatureCollection',
-      features: gradeLines(points, course.route.profile).map((l) => line(l.coords, { cls: l.cls })),
-    }),
-    [points, course.route.profile],
-  )
+  // the road, graded, at full detail; its bridges apart, which the 3D view leaves to their decks up close
+  const road = useMemo<Lines>(() => {
+    const features: Line[] = []
+    const add = (a: number, b: number, bridge: 0 | 1) => {
+      if (b - a < 0.5) return
+      for (const l of gradeLines(pointsWithin(points, a, b), course.route.profile)) features.push(line(l.coords, { cls: l.cls, bridge }))
+    }
+    let from = 0
+    for (const b of course.bridges) {
+      add(from, b.fromM, 0)
+      add(b.fromM, b.toM, 1)
+      from = b.toM
+    }
+    add(from, points[points.length - 1]?.distM ?? 0, 0)
+    return { type: 'FeatureCollection', features }
+  }, [points, course.route.profile, course.bridges])
   useEffect(() => {
     const map = loaded()
     if (map && ready) setLine(map, 'ch-road', road)
@@ -672,7 +709,11 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
     if (!map || !el || !ready || !chase) return
     const personaId = settingsStore.getState().coach.personaId
     const toon = toonFor(personaId)
-    const riders = riderLayer(points, kits(), toon && personaId ? { personaId, heads: toon.heads } : null)
+    // the bridges: their decks at the journey's own heights, the road painted on them as the map paints it elsewhere
+    const deckAt = (m: number) => sampleAt(course.route.profile, m).ele * CHASE_EXAGGERATION
+    const grades = GRADE_CLASSES.map((_, i) => rgb(cssVar(`--color-grade-${i}`), '#8d887c'))
+    const stripeAt = (m: number) => grades[gradeClass(sampleAt(course.route.profile, m).gradePct)] ?? '#8d887c'
+    const riders = riderLayer(points, kits(), toon && personaId ? { personaId, heads: toon.heads } : null, { bridges: course.bridges, deckAt, stripeAt })
     // the way in: from wherever the camera is (the journey overview, say) down to behind the rider. Its eye comes
     // down through the heights evenly (by ratio, so the last metres don't rush), and its gaze settles on the rider
     // early, so they're in the picture as the camera arrives
@@ -779,9 +820,11 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
       const heading = dampAngle(rider.heading, roadHeading(m, dir), 0.3, dt)
       const lean = damp(rider.lean, dt > 0 ? leanInto(speed, turnTo(before, heading) / dt) : 0, 0.3, dt)
       const here = along(pointAt(points, m), heading + 90, RIDER_LINE_M)
-      const ele = ground(here)
-      const ahead = ground(pointAt(points, m + dir * 4))
-      const behind = ground(pointAt(points, m - dir * 4))
+      // on a bridge, on its deck: the map's ground there is the water or the valley under it
+      const height = (at: number, p: LonLat) => (bridgeAt(course.bridges, at) ? deckAt(at) : ground(p))
+      const ele = height(m, here)
+      const ahead = height(m + dir * 4, pointAt(points, m + dir * 4))
+      const behind = height(m - dir * 4, pointAt(points, m - dir * 4))
       rider.grade += (((ahead - behind) / 8) * 100 - rider.grade) * Math.min(1, dt * 4)
       const live = liveStore.getState()
       const ftp = ftpRef.current
@@ -794,7 +837,7 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
         rider.gripWanted = wanted
         rider.gripSince = now
       } else if (wanted !== rider.grip && now - rider.gripSince > GRIP_HOLD_MS) rider.grip = wanted
-      const placed: Placed = { lon: here[0], lat: here[1], ele, heading, gradePct: rider.grade, speedMps: speed, cadence: live.cadence, standing: rider.standing, grip: rider.grip, effort, lean }
+      const placed: Placed = { lon: here[0], lat: here[1], ele, heading, gradePct: rider.grade, speedMps: speed, cadence: live.cadence, standing: rider.standing, grip: rider.grip, effort, lean, deck: !!bridgeAt(course.bridges, m) }
 
       let coach: Placed | null = null
       if (settingsStore.getState().coach.onRoad !== 'off') {
@@ -804,7 +847,7 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
         const ch = dampAngle(coachHeading.s, roadHeading(cm, dir), 0.3, dt)
         const c = along(pointAt(points, cm), ch + 90, COACH_LINE_M)
         const cLean = damp(coachHeading.lean, dt > 0 ? leanInto(speed, turnTo(cBefore, ch) / dt) : 0, 0.3, dt)
-        coach = { lon: c[0], lat: c[1], ele: ground(c), heading: ch, gradePct: rider.grade, speedMps: speed, cadence: 88, standing: false, grip: 'hoods', effort: 0.75, lean: cLean }
+        coach = { lon: c[0], lat: c[1], ele: height(cm, c), heading: ch, gradePct: rider.grade, speedMps: speed, cadence: 88, standing: false, grip: 'hoods', effort: 0.75, lean: cLean, deck: !!bridgeAt(course.bridges, cm) }
       }
       riders.set({ rider: placed, coach, atM: m, dir })
       // the coach's name tag over their head, where the last frame drew them

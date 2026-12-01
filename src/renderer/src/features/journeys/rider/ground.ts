@@ -22,8 +22,8 @@ export interface GroundSource {
   height(lon: number, lat: number): number | null
   /** The land cover around a box (west, south, east, north), or null while its tiles are still on the way. */
   cover(box: [number, number, number, number]): CoverPolygon[] | null
-  /** The journey's road through the patch, as a centre line. */
-  road(): LonLat[]
+  /** The journey's road through the patch, as centre lines (in pieces: a bridge's road is on its deck, not on the ground). */
+  road(): LonLat[][]
 }
 
 const M_PER_DEG = 111_319.49
@@ -630,7 +630,7 @@ export class GroundDetail {
       ctx.strokeStyle = colour
       ctx.lineWidth = width * px
       ctx.beginPath()
-      road.forEach(([lon, lat], i) => (i === 0 ? ctx.moveTo(x(lon), y(lat)) : ctx.lineTo(x(lon), y(lat))))
+      for (const piece of road) piece.forEach(([lon, lat], i) => (i === 0 ? ctx.moveTo(x(lon), y(lat)) : ctx.lineTo(x(lon), y(lat))))
       ctx.stroke()
     }
     const t = new THREE.CanvasTexture(canvas)
