@@ -15,6 +15,7 @@ import { registerUpdateHandlers } from './ipc/update-handlers'
 import { registerMcpHandlers } from './ipc/mcp-handlers'
 import { registerGroupRideHandlers } from './ipc/group-ride-handlers'
 import { registerCloudHandlers } from './ipc/cloud-handlers'
+import { registerVoiceHandlers } from './ipc/voice-handlers'
 import { CloudService } from './cloud/service'
 import { cloudConfig } from './cloud/config'
 import { SecretStore, type Cipher } from './secrets/secret-store'
@@ -116,6 +117,7 @@ void app.whenReady().then(() => {
       return service
     })
   registerUpdateHandlers(updates)
+  registerVoiceHandlers({ userData: app.getPath('userData'), onStatus: (status) => mainWindow && emit(mainWindow.webContents, 'voices.status', status) })
   mainWindow = createMainWindow(() => settings.get().appearance)
   chooser.attach(mainWindow.webContents)
   // A renderer that crashed or reloaded left its ride's journal open; close it
