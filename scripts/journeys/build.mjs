@@ -17,7 +17,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { decodePolyline, findBridges, gainOf, layBridges } from './bridges.mjs'
+import { decodePolyline, describeBridges, findBridges, gainOf, layBridges } from './bridges.mjs'
 import { DROPS, GRAND } from './catalogue.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
@@ -210,7 +210,10 @@ async function build(def, kind) {
   const cum = cumulative(line)
   const lengthM = cum.at(-1)
   // SRTM has no bridges (under one it reads the water or the valley floor): each is laid straight across (bridges.mjs)
-  const { ele, bridges } = layBridges(await elevations(resample(line, cum, stepM)), stepM, await findBridges(decodePolyline(encodePolyline(line))), lengthM)
+  const road = decodePolyline(encodePolyline(line))
+  const laid = layBridges(await elevations(resample(line, cum, stepM)), stepM, await findBridges(road), lengthM)
+  const { ele } = laid
+  const bridges = await describeBridges(road, laid.bridges)
   const gain = gainOf(ele, stepM)
   const data = {
     v: 1,

@@ -6,8 +6,9 @@
 // end to the other (what the deck does), and its stretch is kept in the journey file as `bridges`, so
 // the 3D view can build it over the water or valley instead of pressing the ground up to the deck.
 //
-//   node scripts/journeys/bridges.mjs            every shipped journey file
-//   node scripts/journeys/bridges.mjs stelvio    just one (by id)
+//   node scripts/journeys/bridges.mjs               every shipped journey file that hasn't its bridges yet
+//   node scripts/journeys/bridges.mjs stelvio       just one (by id)
+//   node scripts/journeys/bridges.mjs --describe    names and structures again, for the files that have them
 //
 // build.mjs runs the same thing on a fresh build. Responses are cached under scripts/journeys/.cache.
 import { createHash } from 'node:crypto'
@@ -234,7 +235,7 @@ export async function findBridges(pts) {
       for (const w of run.ways) counts.set(w, (counts.get(w) ?? 0) + 1)
       const way = [...counts].sort((a, b) => b[1] - a[1])[0][0]
       const t = way.tags ?? {}
-      const name = t.name ?? t['bridge:name']
+      const name = t['bridge:name'] ?? t.name
       const structure = t['bridge:structure'] ?? (t.bridge && t.bridge !== 'yes' ? t.bridge : undefined)
       out.push({ m: [Math.round(fromM), Math.round(toM)], ...(name ? { name } : {}), ...(structure ? { structure } : {}) })
     }
@@ -251,6 +252,83 @@ export async function findBridges(pts) {
   }
   close()
   return out
+}
+
+const samePoint = (a, b) => Math.abs(a.lat - b.lat) < 1e-7 && Math.abs(a.lon - b.lon) < 1e-7
+
+/** A multipolygon's outer ways, joined end to end into rings. */
+function joinRings(pieces) {
+  const left = pieces.map((p) => p.slice())
+  const rings = []
+  while (left.length) {
+    let ring = left.shift()
+    for (let grew = true; grew && !samePoint(ring[0], ring.at(-1)); ) {
+      grew = false
+      for (let i = 0; i < left.length; i++) {
+        const p = left[i]
+        if (samePoint(ring.at(-1), p[0])) ring = ring.concat(p.slice(1))
+        else if (samePoint(ring.at(-1), p.at(-1))) ring = ring.concat(p.slice(0, -1).reverse())
+        else continue
+        left.splice(i, 1)
+        grew = true
+        break
+      }
+    }
+    rings.push(ring)
+  }
+  return rings
+}
+
+/** Whether a point is inside a ring of {lat, lon} (ray casting). */
+function inside(lat, lon, ring) {
+  let yes = false
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i]
+    const b = ring[j]
+    if (a.lat > lat !== b.lat > lat && lon < ((b.lon - a.lon) * (lat - a.lat)) / (b.lat - a.lat) + a.lon) yes = !yes
+  }
+  return yes
+}
+
+/**
+ * Each bridge named and described from its own outline on the map (man_made=bridge), where it has one: OpenStreetMap
+ * keeps a bridge's name and structure there as often as on its roads (the Sydney Harbour Bridge's roads say only
+ * bridge=yes; its outline says arch).
+ */
+export async function describeBridges(pts, bridges) {
+  if (!bridges.length) return bridges
+  const { samples } = walk(pts)
+  const along = bridges.map(({ m: [a, b] }) => samples.filter((s) => s.m >= a && s.m <= b))
+  const boxes = along.map((on) => {
+    const lats = on.map((s) => s.lat)
+    const lons = on.map((s) => s.lon)
+    const pad = 0.0005
+    return `${(Math.min(...lats) - pad).toFixed(5)},${(Math.min(...lons) - pad).toFixed(5)},${(Math.max(...lats) + pad).toFixed(5)},${(Math.max(...lons) + pad).toFixed(5)}`
+  })
+  const json = await overpass(`[out:json][timeout:300];(${boxes.map((b) => `way[man_made=bridge](${b});relation[man_made=bridge](${b});`).join('')});out geom;`)
+  // each outline's rings: a way's own, or a relation's outer members joined end to end
+  const outlines = (json.elements ?? []).flatMap((e) => {
+    const rings = e.type === 'way' ? [e.geometry ?? []] : joinRings((e.members ?? []).filter((m) => m.role === 'outer' && m.geometry?.length > 1).map((m) => m.geometry))
+    return rings.filter((r) => r.length > 3).map((ring) => ({ ring, tags: e.tags ?? {} }))
+  })
+  return bridges.map((bridge, k) => {
+    const on = along[k]
+    if (!on.length) return bridge
+    // the outline most of it is in
+    let best = null
+    let most = 0
+    for (const o of outlines) {
+      const n = on.filter((s) => inside(s.lat, s.lon, o.ring)).length
+      if (n > most) {
+        most = n
+        best = o
+      }
+    }
+    if (!best || most < on.length * 0.5) return bridge
+    const name = best.tags.name ?? bridge.name
+    const structure = best.tags['bridge:structure'] ?? bridge.structure
+    return { m: bridge.m, ...(name ? { name } : {}), ...(structure ? { structure } : {}) }
+  })
 }
 
 /** Elevation at `m` from evenly spaced samples, linearly interpolated (as course.ts reads them). */
@@ -329,7 +407,8 @@ export function gainOf(ele, stepM) {
  * which bridges stand over anything (build.mjs starts from SRTM again).
  */
 async function main() {
-  const only = process.argv[2]
+  const describe = process.argv.includes('--describe')
+  const only = process.argv.slice(2).find((a) => !a.startsWith('--'))
   const indexFile = join(OUT, 'index.json')
   const index = JSON.parse(readFileSync(indexFile, 'utf8'))
   for (const entry of index) {
@@ -338,9 +417,21 @@ async function main() {
     const data = JSON.parse(readFileSync(file, 'utf8'))
     if (data.bridges) {
       entry.gainM = data.gainM
-      console.log(`${entry.id}: already has its bridges`)
+      // --describe: their names and structures from the bridges' own outlines, nothing else changed
+      if (describe && data.bridges.length) {
+        try {
+          data.bridges = await describeBridges(decodePolyline(data.line), data.bridges)
+        } catch (e) {
+          console.error(`${entry.id}: FAILED to describe (${e.message})`)
+          process.exitCode = 1
+          continue
+        }
+        writeFileSync(file, JSON.stringify(data))
+        console.log(`${entry.id}: ${data.bridges.map((b) => `${b.name ?? 'unnamed'}${b.structure ? ` [${b.structure}]` : ''}`).join(', ')}`)
+      } else console.log(`${entry.id}: already has its bridges`)
       continue
     }
+    if (describe) continue
     const pts = decodePolyline(data.line)
     const { lengthM } = walk(pts)
     let found
@@ -351,7 +442,9 @@ async function main() {
       process.exitCode = 1
       continue
     }
-    const { ele, bridges } = layBridges(data.ele.m, data.ele.stepM, found, lengthM)
+    const laid = layBridges(data.ele.m, data.ele.stepM, found, lengthM)
+    const { ele } = laid
+    const bridges = await describeBridges(pts, laid.bridges)
     const gainM = Math.round(gainOf(ele, data.ele.stepM))
     const { milestones, ...rest } = data
     writeFileSync(file, JSON.stringify({ ...rest, gainM, ele: { ...data.ele, m: ele }, bridges, milestones }))

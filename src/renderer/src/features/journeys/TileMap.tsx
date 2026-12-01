@@ -268,8 +268,7 @@ function addLayers(map: MapLibre, p: ReturnType<typeof palette>, lat: number, po
   const g = p.grades
   const layout = { 'line-join': 'round', 'line-cap': 'round' } as const
   // up close in 3D, a bridge's road is on its deck (rider/bridges.ts), not draped over the water or the valley under it
-  const offBridges = (near: number, far: number) =>
-    p.tilt ? (['interpolate', ['linear'], ['zoom'], 16, far, 17, ['case', ['==', ['get', 'bridge'], 1], 0, near]] as unknown as number) : upClose(near, far)
+  const offBridges = (near: number, far: number) => (p.tilt ? (['interpolate', ['linear'], ['zoom'], 16, far, 17, ['case', ['==', ['get', 'bridge'], 1], 0, near]] as unknown as number) : upClose(near, far))
   map.addLayer({
     id: 'ch-road-casing',
     type: 'line',
@@ -837,7 +836,20 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
         rider.gripWanted = wanted
         rider.gripSince = now
       } else if (wanted !== rider.grip && now - rider.gripSince > GRIP_HOLD_MS) rider.grip = wanted
-      const placed: Placed = { lon: here[0], lat: here[1], ele, heading, gradePct: rider.grade, speedMps: speed, cadence: live.cadence, standing: rider.standing, grip: rider.grip, effort, lean, deck: !!bridgeAt(course.bridges, m) }
+      const placed: Placed = {
+        lon: here[0],
+        lat: here[1],
+        ele,
+        heading,
+        gradePct: rider.grade,
+        speedMps: speed,
+        cadence: live.cadence,
+        standing: rider.standing,
+        grip: rider.grip,
+        effort,
+        lean,
+        deck: !!bridgeAt(course.bridges, m),
+      }
 
       let coach: Placed | null = null
       if (settingsStore.getState().coach.onRoad !== 'off') {
@@ -847,7 +859,20 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
         const ch = dampAngle(coachHeading.s, roadHeading(cm, dir), 0.3, dt)
         const c = along(pointAt(points, cm), ch + 90, COACH_LINE_M)
         const cLean = damp(coachHeading.lean, dt > 0 ? leanInto(speed, turnTo(cBefore, ch) / dt) : 0, 0.3, dt)
-        coach = { lon: c[0], lat: c[1], ele: height(cm, c), heading: ch, gradePct: rider.grade, speedMps: speed, cadence: 88, standing: false, grip: 'hoods', effort: 0.75, lean: cLean, deck: !!bridgeAt(course.bridges, cm) }
+        coach = {
+          lon: c[0],
+          lat: c[1],
+          ele: height(cm, c),
+          heading: ch,
+          gradePct: rider.grade,
+          speedMps: speed,
+          cadence: 88,
+          standing: false,
+          grip: 'hoods',
+          effort: 0.75,
+          lean: cLean,
+          deck: !!bridgeAt(course.bridges, cm),
+        }
       }
       riders.set({ rider: placed, coach, atM: m, dir })
       // the coach's name tag over their head, where the last frame drew them

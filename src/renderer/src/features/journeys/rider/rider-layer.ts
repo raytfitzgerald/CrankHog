@@ -616,22 +616,29 @@ export function riderLayer(
     for (const b of journey.bridges) {
       if (b.toM < lo || b.fromM > hi) continue
       const hangs = isHung(b)
-      // a bridge the journey starts or ends on carries on past it: a suspension bridge to its far tower and anchorage
-      // (the Golden Gate's journey starts in the middle of its main span), any other a little way
-      const reach = hangs ? (b.toM - b.fromM) * 1.35 : Math.min(b.toM - b.fromM, 150)
+      const len = b.toM - b.fromM
       const startsOn = b.fromM <= 1
       const endsOn = b.toM >= last - 1
-      const whole: Bridge = { ...b, fromM: startsOn ? b.fromM - reach : b.fromM, toM: endsOn ? b.toM + reach : b.toM }
+      // a bridge the journey starts or ends on carries on past it: a little way, or for a suspension bridge to its far tower
+      // and on to its anchorage
+      const extend = (before: number, after: number): Bridge => ({ ...b, fromM: startsOn ? b.fromM - before : b.fromM, toM: endsOn ? b.toM + after : b.toM })
       let towers: Tower[] = []
       if (hangs) {
-        const found = towersOf(whole)
+        const found = towersOf(extend(len * 1.5, len * 1.5))
         const seen = towersSeen.get(b) ?? []
         towers = found.length >= seen.length ? found : seen
         towersSeen.set(b, towers)
-        // only the towers on the journey's side found (the map hasn't the rest): the far side mirrors them
-        if (towers.length && startsOn && !towers.some((t) => t.atM < b.fromM)) towers = [...towers.map((t) => ({ ...t, atM: 2 * b.fromM - t.atM })), ...towers]
-        if (towers.length && endsOn && !towers.some((t) => t.atM > b.toM)) towers = [...towers, ...towers.map((t) => ({ ...t, atM: 2 * b.toM - t.atM }))]
+        // just the one tower found, on the journey's side (the Golden Gate's journey starts in the middle of its main span,
+        // and the map hasn't the far tower in yet): the far side mirrors it
+        const lone = towers[0]
+        if (towers.length === 1 && lone && startsOn && lone.atM > b.fromM) towers = [{ ...lone, atM: 2 * b.fromM - lone.atM }, lone]
+        else if (towers.length === 1 && lone && endsOn && lone.atM < b.toM) towers = [lone, { ...lone, atM: 2 * b.toM - lone.atM }]
       }
+      const plain = Math.min(len, 150)
+      const anchorage = len * 0.27
+      const first = towers[0]
+      const lastTower = towers[towers.length - 1]
+      const whole = extend(Math.max(plain, first && first.atM < b.fromM ? b.fromM - first.atM + anchorage : 0), Math.max(plain, lastTower && lastTower.atM > b.toM ? lastTower.atM - b.toM + anchorage : 0))
       const built = buildBridge(whole, on, towers)
       bridgeGroup.add(built.group)
       bridgesBuilt.push(built)
