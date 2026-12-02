@@ -51,6 +51,11 @@ test('a free ride dropped at the Eiffel Tower goes somewhere, and the FIT file h
   await views().getByRole('radio', { name: 'Map' }).click()
   await expect(map).toBeVisible()
   await expect(page.getByTestId('ride-along')).toBeHidden()
+  // the whole window is the real map: with it off, neither the button nor F opens it (nothing is downloaded)
+  await expect(page.getByTestId('ride-expand')).toHaveCount(0)
+  await page.locator('body').press('f')
+  await page.waitForTimeout(300)
+  await expect(page.getByTestId('ride-expanded')).toHaveCount(0)
 
   await page.getByTestId('finish-ride').click()
   await page.getByTestId('confirm-finish').click()

@@ -224,7 +224,7 @@ function addLayers(map: MapLibre, p: ReturnType<typeof palette>, lat: number, po
     attribution: TERRAIN_ATTRIBUTION,
   })
   // the 3D surface reads its own copy, as MapLibre recommends alongside hill shading: pressed into the journey's
-  // profile along its road, so the slopes drawn are the ones the grade readout and the trainer go by (terrain.ts)
+  // profile along its road, so the slopes drawn are the ones the grade readout goes by (terrain.ts)
   map.addSource('ch-dem-3d', {
     type: 'raster-dem',
     tiles: [

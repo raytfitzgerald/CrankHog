@@ -1,8 +1,10 @@
-// The grade a shipped journey shows (and sets on the trainer) has to look like the
-// real road. The shipped elevation comes from satellite data, which on a road cut
-// into a steep hillside picks up the slope above and below it, so before it was
-// smoothed for that the Stelvio read 18 % (the real road tops out at 12-14 %) and
-// the number on screen jumped 15 points within 100 m.
+// The grade a shipped journey shows (the readout, the road ahead, the grade in the
+// ride's file) has to look like the real road. (A journey never changes the
+// trainer: SIM mode keeps the slope the rider or the workout sets.) The shipped
+// elevation comes from satellite data, which on a road cut into a steep hillside
+// picks up the slope above and below it, so before it was smoothed for that the
+// Stelvio read 18 % (the real road tops out at 12-14 %) and the number on screen
+// jumped 15 points within 100 m.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'

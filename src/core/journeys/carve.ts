@@ -3,11 +3,11 @@
 // The map's elevation tiles are radar from space outside a few countries: it
 // measures the tops of buildings and trees, so a city street drawn on it climbs
 // over every block (20-30 m humps), while the journey's profile (what the grade
-// readout, the road ahead chart and the trainer go by) was smoothed out of the
-// same data. To make what the rider sees match what they feel, the elevation
-// tiles for the 3D ground are pressed into the road's profile along it: flat at
-// the profile's height for a road's width or so either side, easing back into
-// the map's ground further out. Not under a bridge: there the ground stays as
+// readout and the road ahead chart go by; a journey never changes the trainer)
+// was smoothed out of the same data. To make the road drawn match the numbers,
+// the elevation tiles for the 3D ground are pressed into the road's profile
+// along it: flat at the profile's height for a road's width or so either side,
+// easing back into the map's ground further out. Not under a bridge: there the ground stays as
 // it is (the water, the valley), and the 3D view builds the bridge over it.
 
 /** A point on the road, with the profile's height there. */
