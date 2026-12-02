@@ -3,18 +3,20 @@
 import * as THREE from 'three'
 
 /**
- * Frees every mesh under `root`: its geometry, its materials and their textures, and an instanced mesh's own
- * buffers. Anything under an object in `keep` is left alone (it belongs to something that frees it itself). A texture
- * shared with a layer still drawing is only uploaded again the next time that layer uses it.
+ * Frees every mesh, line and point cloud under `root`: its geometry, its materials and their textures, an instanced
+ * mesh's own buffers, and a skinned mesh's bone texture. Anything under an object in `keep` is left alone (it belongs
+ * to something that frees it itself). A texture shared with a layer still drawing is only uploaded again the next time
+ * that layer uses it.
  */
 export function disposeTree(root: THREE.Object3D, keep: readonly THREE.Object3D[] = []): void {
   const skip = new Set(keep)
   const visit = (o: THREE.Object3D) => {
     if (skip.has(o)) return
-    if (o instanceof THREE.Mesh) {
+    if (o instanceof THREE.Mesh || o instanceof THREE.Line || o instanceof THREE.Points) {
       o.geometry.dispose()
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) disposeMaterial(m)
       if (o instanceof THREE.InstancedMesh) o.dispose()
+      if (o instanceof THREE.SkinnedMesh) o.skeleton.dispose()
     }
     for (const c of o.children) visit(c)
   }

@@ -24,6 +24,22 @@ describe('disposeTree', () => {
     expect(freed).toEqual(new Set([texture, mat, geo, trees.geometry, ...(trees.material as THREE.Material[]), trees]))
   })
 
+  it('frees lines and points too (a wheel’s spokes), and a skinned body’s bone texture', () => {
+    const spokes = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial())
+    const dots = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial())
+    const bone = new THREE.Bone()
+    const body = new THREE.SkinnedMesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial())
+    body.add(bone)
+    body.bind(new THREE.Skeleton([bone]))
+    const bones = body.skeleton.computeBoneTexture().boneTexture!
+    const rig = new THREE.Group()
+    rig.add(spokes, dots, body)
+    const freed = watch(spokes.geometry, spokes.material, dots.geometry, dots.material, body.geometry, body.material, bones)
+    disposeTree(rig)
+    expect(freed).toEqual(new Set([spokes.geometry, spokes.material, dots.geometry, dots.material, body.geometry, body.material, bones]))
+    expect(body.skeleton.boneTexture).toBeNull()
+  })
+
   it('leaves alone what belongs to something else', () => {
     const face = new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial())
     const body = new THREE.Mesh(new THREE.SphereGeometry(), new THREE.MeshBasicMaterial())
