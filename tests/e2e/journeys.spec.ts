@@ -99,26 +99,9 @@ test('a grand journey started on a simulated ride is saved, but the simulator ne
 
 test('the page hears when its window is out of sight, so the 3D view can rest while the ride ticks on', async () => {
   const { app, page } = ctx
-  // background throttling is off, so the page itself always counts as visible: main has to say
-  await page.evaluate(() => {
-    const w = window as unknown as { __shown: boolean[]; crankhog: { on(e: 'window.shown', l: (p: { shown: boolean }) => void): void } }
-    w.__shown = []
-    w.crankhog.on('window.shown', (p) => w.__shown.push(p.shown))
-  })
-  const heard = () => page.evaluate(() => (window as unknown as { __shown: boolean[] }).__shown)
   const win = (what: 'show' | 'minimize' | 'restore' | 'hide') =>
     app.evaluate(({ BrowserWindow }, what) => BrowserWindow.getAllWindows().find((w) => !w.webContents.getURL().includes('minihud'))![what](), what)
-  await win('show')
-  await expect.poll(heard).toEqual([true])
-  await win('minimize')
-  await expect.poll(heard).toEqual([true, false])
-  await win('restore')
-  await expect.poll(heard).toEqual([true, false, true])
-  await win('hide')
-  await expect.poll(heard).toEqual([true, false, true, false])
-  expect(await page.evaluate(() => document.visibilityState)).toBe('visible')
-
-  // a page that loads while nobody can see it (or reloads after a crash) is told so at once, not on the next change
+  // background throttling is off, so the page itself always counts as visible: main has to say. What it says:
   await app.evaluate(({ BrowserWindow }) => {
     const wc = BrowserWindow.getAllWindows().find((w) => !w.webContents.getURL().includes('minihud'))!.webContents
     const g = globalThis as unknown as { __shownSent: boolean[] }
@@ -130,9 +113,33 @@ test('the page hears when its window is out of sight, so the 3D view can rest wh
     }
   })
   const sent = () => app.evaluate(() => (globalThis as unknown as { __shownSent: boolean[] }).__shownSent)
+
+  // a page that loads while nobody can see it (the specs' window starts hidden), or reloads after a crash, is told so
+  // at once, not on the next change
   await page.reload()
   await expect.poll(sent).toEqual([false])
+  // and what the page hears from then on
+  await page.evaluate(() => {
+    const w = window as unknown as { __shown: boolean[]; crankhog: { on(e: 'window.shown', l: (p: { shown: boolean }) => void): void } }
+    w.__shown = []
+    w.crankhog.on('window.shown', (p) => w.__shown.push(p.shown))
+  })
+  const heard = () => page.evaluate(() => (window as unknown as { __shown: boolean[] }).__shown)
   await win('show')
   await expect.poll(sent).toEqual([false, true])
-  await win('hide')
+  await expect.poll(heard).toEqual([true])
+
+  // minimizing and hiding need a window manager, which Linux CI's xvfb hasn't got (there the view just keeps drawing)
+  if (process.platform === 'darwin') {
+    await win('minimize')
+    await expect.poll(heard).toEqual([true, false])
+    await win('restore')
+    await expect.poll(heard).toEqual([true, false, true])
+    await win('hide')
+    await expect.poll(heard).toEqual([true, false, true, false])
+    // minimizing hides the window too: each change is told once
+    expect(await sent()).toEqual([false, true, false, true, false])
+    // all the while the page itself thought it was in plain sight
+    expect(await page.evaluate(() => document.visibilityState)).toBe('visible')
+  } else await win('hide')
 })
