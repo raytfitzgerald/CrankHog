@@ -5,6 +5,7 @@ import { env } from '../env'
 import { emit } from '../ipc/register'
 import { APP_ORIGIN, isAllowedNavigation } from './navigation'
 import { followTheme, windowBackground } from './theme'
+import { windowShownReporter } from './window-shown'
 
 export function createMainWindow(appearance: () => AppSettings['appearance']): BrowserWindow {
   const win = new BrowserWindow({
@@ -33,18 +34,15 @@ export function createMainWindow(appearance: () => AppSettings['appearance']): B
   win.on('closed', stopFollowing)
 
   // the page always counts as visible (backgroundThrottling), so it's told when nobody can see it: the 3D view rests
-  // (minimizing hides the window too: each change is sent once)
-  let wasShown: boolean | null = null
-  const shown = () => {
-    if (win.isDestroyed()) return
-    const now = win.isVisible() && !win.isMinimized()
-    if (now !== wasShown) emit(win.webContents, 'window.shown', { shown: now })
-    wasShown = now
-  }
-  win.on('minimize', shown)
-  win.on('restore', shown)
-  win.on('hide', shown)
-  win.on('show', shown)
+  const shown = windowShownReporter(
+    () => (win.isDestroyed() ? null : win.isVisible() && !win.isMinimized()),
+    (s) => emit(win.webContents, 'window.shown', { shown: s }),
+  )
+  win.on('minimize', shown.changed)
+  win.on('restore', shown.changed)
+  win.on('hide', shown.changed)
+  win.on('show', shown.changed)
+  win.webContents.on('did-finish-load', shown.loaded)
 
   win.once('ready-to-show', () => {
     if (!env.isTest || process.env.CRANKHOG_SHOW === '1') win.show()

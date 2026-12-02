@@ -9,6 +9,7 @@ import { startFanControl } from './runtime/fan'
 import { loadSettings } from './stores/settings'
 import { loadCustomCoaches } from './coach/custom'
 import { startUpdateStatus } from './stores/updates'
+import { startWindowShown } from './stores/window-shown'
 import { startWhatsNew } from './features/whats-new/whats-new'
 import { startActivitySync } from './plan/intervals-activities'
 import { startGoogleMirror } from './plan/google-mirror'
@@ -20,6 +21,8 @@ import { isNative } from './platform/native'
 import './styles.css'
 
 const bridge = ensureBridge()
+// before the first await: main says whether the window can be seen once the page loads, and on every change
+startWindowShown()
 const info = await bridge.invoke('app.info', {})
 await loadSettings()
 await loadCustomCoaches()

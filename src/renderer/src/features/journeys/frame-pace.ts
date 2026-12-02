@@ -2,7 +2,7 @@
 // sight (background throttling stays off so a ride keeps ticking). So the view rests while the window is minimized or
 // hidden (main says so) or the page is hidden (the web app), and draws at half the rate while another app is in use:
 // in front of it, a full-screen video say, or just beside it. Only the drawing slows; the ride ticks on as ever.
-import { bridge } from '../../platform/bridge'
+import { windowShown } from '../../stores/window-shown'
 
 /** Frames a second while the window isn't the one in use. */
 export const UNFOCUSED_FPS = 30
@@ -21,16 +21,7 @@ export function frameDue(pace: FramePace, now: number, lastDrawn: number): boole
   return pace === 'full' || now - lastDrawn >= 1000 / UNFOCUSED_FPS - 4
 }
 
-let shown = true
-let listening = false
-
 /** The pace for the window as it is now. */
 export function currentPace(): FramePace {
-  if (!listening) {
-    listening = true
-    bridge().on('window.shown', (w) => {
-      shown = w.shown
-    })
-  }
-  return framePace({ shown, hidden: document.hidden, focused: document.hasFocus() })
+  return framePace({ shown: windowShown(), hidden: document.hidden, focused: document.hasFocus() })
 }

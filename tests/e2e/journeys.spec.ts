@@ -117,4 +117,22 @@ test('the page hears when its window is out of sight, so the 3D view can rest wh
   await win('hide')
   await expect.poll(heard).toEqual([true, false, true, false])
   expect(await page.evaluate(() => document.visibilityState)).toBe('visible')
+
+  // a page that loads while nobody can see it (or reloads after a crash) is told so at once, not on the next change
+  await app.evaluate(({ BrowserWindow }) => {
+    const wc = BrowserWindow.getAllWindows().find((w) => !w.webContents.getURL().includes('minihud'))!.webContents
+    const g = globalThis as unknown as { __shownSent: boolean[] }
+    g.__shownSent = []
+    const send = wc.send.bind(wc)
+    wc.send = (channel: string, ...args: unknown[]) => {
+      if (channel === 'window.shown') g.__shownSent.push((args[0] as { shown: boolean }).shown)
+      send(channel, ...args)
+    }
+  })
+  const sent = () => app.evaluate(() => (globalThis as unknown as { __shownSent: boolean[] }).__shownSent)
+  await page.reload()
+  await expect.poll(sent).toEqual([false])
+  await win('show')
+  await expect.poll(sent).toEqual([false, true])
+  await win('hide')
 })
