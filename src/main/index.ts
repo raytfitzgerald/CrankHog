@@ -16,6 +16,7 @@ import { registerMcpHandlers } from './ipc/mcp-handlers'
 import { registerGroupRideHandlers } from './ipc/group-ride-handlers'
 import { registerCloudHandlers } from './ipc/cloud-handlers'
 import { registerVoiceHandlers } from './ipc/voice-handlers'
+import { holdForRide } from './voices/natural-voices'
 import { CloudService } from './cloud/service'
 import { cloudConfig } from './cloud/config'
 import { SecretStore, type Cipher } from './secrets/secret-store'
@@ -121,7 +122,7 @@ void app.whenReady().then(() => {
     userData: app.getPath('userData'),
     onStatus: (status) => mainWindow && emit(mainWindow.webContents, 'voices.status', status),
     // a ride's journal is open from its start to its finish (and closed if the page goes away)
-    riding: () => journal.riding,
+    hold: () => holdForRide(journal.riding, settings.get().coach),
   })
   mainWindow = createMainWindow(() => settings.get().appearance)
   chooser.attach(mainWindow.webContents)

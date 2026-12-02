@@ -17,6 +17,8 @@ export type ToWorker =
 
 export type FromWorker =
   | { type: 'ready' }
+  /** The engine has begun making this chunk (main times each chunk from here). */
+  | { type: 'started'; id: number }
   | { type: 'audio'; id: number; pcm: Float32Array; sampleRate: number }
   | { type: 'probe'; runtime: string }
   /** `id` null: the engine itself failed to load. */

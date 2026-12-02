@@ -1,4 +1,4 @@
-import { closeSync, cpSync, mkdirSync, mkdtempSync, openSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
+import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
@@ -78,6 +78,32 @@ test('voices swapped for files of the same size never load: Settings says so, an
     await page.getByTestId('voices-retry').click()
     await expect.poll(() => page.evaluate(() => (window as unknown as { voiceStates: string[] }).voiceStates), { timeout: 15_000 }).toEqual(['ready', 'error'])
     await expect(page.getByTestId('voices-error')).toBeVisible()
+  } finally {
+    await ctx.close()
+    rmSync(userData, { recursive: true, force: true })
+  }
+})
+
+test('a stopped download can be resumed, or deleted', async () => {
+  const userData = mkdtempSync(join(tmpdir(), 'crankhog-e2e-'))
+  const voices = join(userData, 'voices', KOKORO_FOLDER)
+  // what Stop leaves: the model part-downloaded
+  mkdirSync(voices, { recursive: true })
+  const part = join(voices, `${KOKORO_FILES[0]!.path}.part`)
+  closeSync(openSync(part, 'w'))
+  truncateSync(part, 42_000_000)
+  const ctx = await launchApp({ userData })
+  try {
+    const { page } = ctx
+    expect(await page.evaluate(() => window.crankhog.invoke('voices.status', {}))).toEqual({ state: 'absent', totalBytes: 179_179_843, receivedBytes: 42_000_000 })
+    await page.getByRole('link', { name: 'Settings', exact: true }).click()
+    await page.getByRole('tab', { name: 'Coach' }).click()
+    await page.getByRole('radio', { name: 'Natural voices' }).click()
+    await expect(page.getByTestId('voices-download')).toHaveText('Resume download (42 of 179 MB)')
+    await page.getByTestId('voices-remove').click()
+    await expect(page.getByTestId('voices-download')).toHaveText('Download natural voices (179 MB)')
+    await expect(page.getByTestId('voices-remove')).toHaveCount(0)
+    expect(existsSync(voices)).toBe(false)
   } finally {
     await ctx.close()
     rmSync(userData, { recursive: true, force: true })

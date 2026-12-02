@@ -53,6 +53,12 @@ function DownloadState({ status }: { status: Exclude<NaturalVoicesStatus, { stat
             <Download className="size-3.5" />
             {status.receivedBytes ? `Resume download (${mb(status.receivedBytes)} of ${size})` : `Download natural voices (${size})`}
           </Button>
+          {/* a stopped download keeps its files for the next one; this lets them go */}
+          {status.receivedBytes ? (
+            <Button size="sm" variant="ghost" onClick={() => void removeNaturalVoices()} aria-label="Delete the part-downloaded voices" data-testid="voices-remove">
+              <Trash2 className="size-3.5" /> Remove
+            </Button>
+          ) : null}
           <span className="text-xs text-ink-faint">Until they're here, the coach uses a Mac voice.</span>
         </div>
       )

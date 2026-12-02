@@ -94,6 +94,7 @@ async function pump(): Promise<void> {
     const e = await engine
     for (let job = queue.shift(); job; job = queue.shift()) {
       try {
+        port.postMessage({ type: 'started', id: job.id })
         const pcm = await synth(e, job.text, job.voice, job.speed)
         port.postMessage({ type: 'audio', id: job.id, pcm, sampleRate: KOKORO_SAMPLE_RATE })
       } catch (err) {

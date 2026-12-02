@@ -2,6 +2,7 @@
 // Settings), and the voice process that turns text into audio for the page.
 import { rm } from 'node:fs/promises'
 import type { NaturalVoicesStatus } from '@shared/ipc/contract'
+import type { CoachPrefs } from '@shared/settings'
 import { bytesOnDisk, downloadAll, hasAll, type DownloadFile, type Fetch } from './download'
 import type { FromWorker, ToWorker } from './protocol'
 
@@ -29,18 +30,28 @@ export interface NaturalVoicesDeps {
   timers?: Timers
   /** CPU threads for the engine. */
   threads?: number
-  /** True while a ride is on: the voice process stays loaded then, however long the coach is quiet. */
-  riding?: () => boolean
+  /** True while the process should stay loaded however quiet the coach is (see holdForRide). */
+  hold?: () => boolean
 }
 
-/** The voice process lets go of its memory (about 800 MB with the model loaded) after this long without a line, unless a ride is on. */
+/** The voice process lets go of its memory (about 800 MB with the model loaded) after this long without a line, unless held. */
 export const IDLE_STOP_MS = 5 * 60_000
 /**
- * A chunk that takes longer than this is given up on (the page says the line with a Mac voice, or drops it if
- * it's too late). An engine that had loaded is stuck, so the process is started afresh; one still loading by
- * then counts as failing to load.
+ * The engine gets this long for each chunk, from when it starts on it (chunks queued behind it aren't on the
+ * clock). Past it, the engine is stuck: the process is started afresh, and the chunk given up on (the page says
+ * the line with a Mac voice, or drops it if it's too late).
  */
 export const SAY_TIMEOUT_MS = 15_000
+/** An engine that hasn't loaded by this long after its process started counts as failing to load (it takes about 2 s). */
+export const LOAD_TIMEOUT_MS = 30_000
+
+/**
+ * Whether to keep the voice process loaded through a quiet stretch: a ride is on, and the coach is speaking in a
+ * natural voice. A ride with Mac voices, or with the coach or its voice off, lets it go after IDLE_STOP_MS.
+ */
+export function holdForRide(riding: boolean, coach: Pick<CoachPrefs, 'enabled' | 'voice' | 'voiceEngine'>): boolean {
+  return riding && coach.enabled && coach.voice && coach.voiceEngine === 'natural'
+}
 const PROGRESS_EVERY_MS = 250
 
 const realTimers: Timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (h) => clearTimeout(h as ReturnType<typeof setTimeout>) }
@@ -48,7 +59,6 @@ const realTimers: Timers = { set: (fn, ms) => setTimeout(fn, ms), clear: (h) => 
 interface Pending {
   resolve: (r: { pcm: Float32Array; sampleRate: number }) => void
   reject: (e: Error) => void
-  timer: unknown
 }
 
 interface Proc {
@@ -57,6 +67,9 @@ interface Proc {
   ready: Promise<void>
   loaded: boolean
   fail: (e: Error) => void
+  loadTimer: unknown
+  /** The chunk the engine is making, and its clock: kept even if the page let go of the chunk, so a stuck engine is still caught. */
+  working: { id: number; timer: unknown } | null
 }
 
 export class NaturalVoices {
@@ -68,6 +81,8 @@ export class NaturalVoices {
   private pending = new Map<number, Pending>()
   private nextId = 1
   private idle: unknown = null
+  /** Set while remove() runs: nothing new starts, so nothing outlives the voices it is deleting. */
+  private removing = false
 
   constructor(private readonly deps: NaturalVoicesDeps) {
     this.total = deps.files.reduce((n, f) => n + f.size, 0)
@@ -89,7 +104,7 @@ export class NaturalVoices {
 
   /** Starts or resumes the download; returns at once. */
   startDownload(): NaturalVoicesStatus {
-    if (this.status.state !== 'absent' && this.status.state !== 'failed') return this.status
+    if (this.removing || (this.status.state !== 'absent' && this.status.state !== 'failed')) return this.status
     const abort = new AbortController()
     let received = this.status.receivedBytes ?? 0
     let lastEmit = 0
@@ -131,24 +146,32 @@ export class NaturalVoices {
 
   /** Stops a download and deletes the voices, part-downloaded files and all. */
   async remove(): Promise<NaturalVoicesStatus> {
-    await this.cancelDownload()
-    this.stopProcess()
-    await rm(this.deps.dir, { recursive: true, force: true })
+    this.removing = true
+    try {
+      this.stopProcess()
+      await this.cancelDownload()
+      await rm(this.deps.dir, { recursive: true, force: true })
+    } finally {
+      this.removing = false
+    }
     this.set(this.absent(0))
     return this.status
   }
 
   /** Makes one chunk of a line. Chunks are made in the order asked. Refused at once unless the voices are ready (downloaded, and the engine hasn't failed). */
   say(text: string, voice: string, speed: number): Promise<{ pcm: Float32Array; sampleRate: number }> {
+    if (this.removing) return Promise.reject(new Error('The natural voices are being removed'))
     if (this.status.state !== 'ready') return Promise.reject(new Error(this.status.state === 'error' ? this.status.error : 'The natural voices aren’t downloaded'))
     const proc = this.ensureProcess()
     const id = this.nextId++
     return new Promise((resolve, reject) => {
-      const timer = this.timers.set(() => this.timedOut(id, proc), SAY_TIMEOUT_MS)
-      this.pending.set(id, { resolve, reject, timer })
-      // a line waits for the engine to load; one that fails to load fails every waiting line (see onExit)
+      this.pending.set(id, { resolve, reject })
+      // a line waits for the engine to load (one that fails to load fails every waiting line); a chunk hushed
+      // meanwhile is never sent, so the engine doesn't make it ahead of the next line's
       proc.ready.then(
-        () => proc.p.post({ type: 'say', id, text, voice, speed }),
+        () => {
+          if (this.pending.has(id) && this.proc === proc) proc.p.post({ type: 'say', id, text, voice, speed })
+        },
         (err: Error) => this.settle(id, err),
       )
     })
@@ -165,6 +188,7 @@ export class NaturalVoices {
    * (no new process per line) until `retry`: a ride is starting, or the rider pressed Try again.
    */
   warm(retry = false): boolean {
+    if (this.removing) return false
     if (retry && this.status.state === 'error') this.set({ state: 'ready', totalBytes: this.total })
     if (this.status.state !== 'ready') return false
     this.ensureProcess()
@@ -222,20 +246,31 @@ export class NaturalVoices {
     const ready = new Promise<void>((resolve, reject) => (settle = { resolve, reject }))
     // nobody may be waiting on it yet (warm)
     ready.catch(() => undefined)
-    const proc: Proc = { p, ready, loaded: false, fail: (e) => settle.reject(e) }
+    const proc: Proc = { p, ready, loaded: false, fail: (e) => settle.reject(e), loadTimer: null, working: null }
+    proc.loadTimer = this.timers.set(() => {
+      if (!proc.loaded) this.engineFailed(proc, 'The voice engine took too long to load')
+    }, LOAD_TIMEOUT_MS)
     p.onMessage((m) => {
       if (m.type === 'ready') {
         proc.loaded = true
+        this.timers.clear(proc.loadTimer)
         settle.resolve()
-      } else if (m.type === 'audio') this.settle(m.id, null, { pcm: m.pcm, sampleRate: m.sampleRate })
-      else if (m.type === 'error' && m.id === null) this.engineFailed(proc, m.message)
-      else if (m.type === 'error' && m.id !== null) this.settle(m.id, new Error(m.message))
+      } else if (m.type === 'started') this.startClock(proc, m.id)
+      else if (m.type === 'audio') {
+        this.stopClock(proc, m.id)
+        this.settle(m.id, null, { pcm: m.pcm, sampleRate: m.sampleRate })
+      } else if (m.type === 'error' && m.id === null) this.engineFailed(proc, m.message)
+      else if (m.type === 'error' && m.id !== null) {
+        this.stopClock(proc, m.id)
+        this.settle(m.id, new Error(m.message))
+      }
     })
     p.onExit(() => {
       if (this.proc !== proc) return
       if (!proc.loaded) return this.engineFailed(proc, 'The voice process quit while loading')
       // it crashed mid-line: the next line starts it again
       this.proc = null
+      this.clearClocks(proc)
       for (const id of [...this.pending.keys()]) this.settle(id, new Error('The voice process quit'))
     })
     p.post({ type: 'init', runtimeDir: this.deps.runtimeDir, voicesDir: this.deps.dir, threads: this.deps.threads ?? 4 })
@@ -253,12 +288,23 @@ export class NaturalVoices {
     this.set({ state: 'error', error: message, totalBytes: this.total })
   }
 
-  private timedOut(id: number, proc: Proc): void {
-    if (!this.pending.has(id)) return
-    if (this.proc === proc && !proc.loaded) return this.engineFailed(proc, 'The voice engine took too long to load')
+  /** The engine began a chunk: it has SAY_TIMEOUT_MS from now. */
+  private startClock(proc: Proc, id: number): void {
+    if (proc.working) this.timers.clear(proc.working.timer)
+    proc.working = { id, timer: this.timers.set(() => this.stuck(proc, id), SAY_TIMEOUT_MS) }
+  }
+
+  private stopClock(proc: Proc, id: number): void {
+    if (proc.working?.id !== id) return
+    this.timers.clear(proc.working.timer)
+    proc.working = null
+  }
+
+  private stuck(proc: Proc, id: number): void {
+    if (this.proc !== proc || proc.working?.id !== id) return
+    proc.working = null
     this.settle(id, new Error('The natural voice took too long'))
-    if (this.proc !== proc) return
-    // the engine is stuck on a line: start afresh, so the lines after it aren't stuck behind it
+    // start afresh, so the lines after it aren't stuck behind it
     this.stopProcess()
     this.ensureProcess()
   }
@@ -267,18 +313,17 @@ export class NaturalVoices {
     const job = this.pending.get(id)
     if (!job) return
     this.pending.delete(id)
-    this.timers.clear(job.timer)
     if (err) job.reject(err)
     else job.resolve(audio!)
     if (this.proc) this.touch()
   }
 
-  /** Restarts the idle clock: the process goes after a while without lines, once no ride is on. */
+  /** Restarts the idle clock: the process goes after a while without lines, unless it is held (a ride with natural voices). */
   private touch(): void {
     if (this.idle !== null) this.timers.clear(this.idle)
     this.idle = this.timers.set(() => {
       this.idle = null
-      if (this.pending.size === 0 && !this.deps.riding?.()) this.stopProcess()
+      if (this.pending.size === 0 && !this.deps.hold?.()) this.stopProcess()
       else this.touch()
     }, IDLE_STOP_MS)
   }
@@ -286,9 +331,16 @@ export class NaturalVoices {
   private stopProcess(): void {
     const proc = this.proc
     this.proc = null
+    if (proc) this.clearClocks(proc)
     for (const id of [...this.pending.keys()]) this.settle(id, new Error('The voice process stopped'))
     if (this.idle !== null) this.timers.clear(this.idle)
     this.idle = null
     proc?.p.kill()
+  }
+
+  private clearClocks(proc: Proc): void {
+    this.timers.clear(proc.loadTimer)
+    if (proc.working) this.timers.clear(proc.working.timer)
+    proc.working = null
   }
 }

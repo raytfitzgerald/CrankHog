@@ -21,7 +21,7 @@ function spawnVoiceProcess(): VoiceProcess {
   }
 }
 
-export function registerVoiceHandlers(opts: { userData: string; onStatus: (s: NaturalVoicesStatus) => void; riding: () => boolean }): NaturalVoices {
+export function registerVoiceHandlers(opts: { userData: string; onStatus: (s: NaturalVoicesStatus) => void; hold: () => boolean }): NaturalVoices {
   const voices = new NaturalVoices({
     files: KOKORO_FILES,
     dir: join(opts.userData, 'voices', KOKORO_FOLDER),
@@ -29,7 +29,7 @@ export function registerVoiceHandlers(opts: { userData: string; onStatus: (s: Na
     fetch: (url, init) => fetch(url, init),
     spawn: spawnVoiceProcess,
     onStatus: opts.onStatus,
-    riding: opts.riding,
+    hold: opts.hold,
   })
   const ready = voices.init().catch(() => voices.get())
 
