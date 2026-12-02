@@ -24,6 +24,7 @@ import { settingsStore, useSettings } from '../../stores/settings'
 import { cn } from '../../ui/cn'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
 import { keepCreditsFolded } from './credits'
+import { currentPace, frameDue } from './frame-pace'
 import { addPhotoLayers, regionalPhotosCover } from './photos'
 import { carvedTerrainTiles } from './terrain'
 import { tileBox, type Box } from './rider/features'
@@ -800,7 +801,14 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
     /** Which way the road runs at `m`, over the 10 m around it (so a single kink in the line doesn't turn the rider). */
     const roadHeading = (m: number, dir: 1 | -1) => headingAt(points, m - dir * 5, dir * 10)
 
+    let drawnAt = -Infinity
     const frame = (now: number) => {
+      // out of sight, or another app in use: fewer frames or none (only the drawing; the ride ticks on)
+      if (!frameDue(currentPace(), now, drawnAt)) {
+        raf = requestAnimationFrame(frame)
+        return
+      }
+      drawnAt = now
       const perf0 = performance.now()
       const dt = Math.min(0.1, (now - last) / 1000)
       last = now

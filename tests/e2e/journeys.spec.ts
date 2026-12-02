@@ -91,3 +91,25 @@ test('a grand journey started on a simulated ride is saved, but the simulator ne
   await expect(row).toContainText(/0(\.0)? km of 1,?\d{3} km · 0 rides/)
   await expect(row).toContainText('Next ride')
 })
+
+test('the page hears when its window is out of sight, so the 3D view can rest while the ride ticks on', async () => {
+  const { app, page } = ctx
+  // background throttling is off, so the page itself always counts as visible: main has to say
+  await page.evaluate(() => {
+    const w = window as unknown as { __shown: boolean[]; crankhog: { on(e: 'window.shown', l: (p: { shown: boolean }) => void): void } }
+    w.__shown = []
+    w.crankhog.on('window.shown', (p) => w.__shown.push(p.shown))
+  })
+  const heard = () => page.evaluate(() => (window as unknown as { __shown: boolean[] }).__shown)
+  const win = (what: 'show' | 'minimize' | 'restore' | 'hide') =>
+    app.evaluate(({ BrowserWindow }, what) => BrowserWindow.getAllWindows().find((w) => !w.webContents.getURL().includes('minihud'))![what](), what)
+  await win('show')
+  await expect.poll(heard).toEqual([true])
+  await win('minimize')
+  await expect.poll(heard).toEqual([true, false])
+  await win('restore')
+  await expect.poll(heard).toEqual([true, false, true])
+  await win('hide')
+  await expect.poll(heard).toEqual([true, false, true, false])
+  expect(await page.evaluate(() => document.visibilityState)).toBe('visible')
+})
