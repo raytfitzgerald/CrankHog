@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { Minimize2 } from 'lucide-react'
+import { isShortcut } from '../../app/hotkeys'
 import { useRide } from '../../stores/ride'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
@@ -34,10 +35,9 @@ export function ExpandedRide({ view, views, onView, onClose }: { view: 'map' | '
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target
-      if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || e.metaKey || e.ctrlKey || e.altKey) return
-      // Esc that closed the finish dialog (it marks the key handled), or a key pressed in it, stays with the dialog
-      if (e.defaultPrevented || (t instanceof Element && t.closest('[role="dialog"]'))) return
+      // Esc that closed the finish dialog (it marks the key handled), or a key pressed in it, stays with the dialog;
+      // a held F is one press, not open-close-open
+      if (e.defaultPrevented || !isShortcut(e)) return
       if (e.key === 'Escape' || e.key === 'f' || e.key === 'F') {
         e.preventDefault()
         onClose()

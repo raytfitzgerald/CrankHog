@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { panelViews, realMapAllowed, shownView } from './ride-views'
+import { canExpand, panelViews, realMapAllowed, shownView } from './ride-views'
 
 describe('ride panel views', () => {
   it('gives famous journeys the real map, and imported routes only when asked', () => {
@@ -28,5 +28,13 @@ describe('ride panel views', () => {
     expect(shownView('road', ['map', '3d'])).toBe('3d')
     expect(shownView('road', ['map'])).toBe('map')
     expect(shownView('map', [])).toBeNull()
+  })
+
+  it('opens the whole window only on the real map, so Real map off never downloads it', () => {
+    expect(canExpand('3d', ['3d', 'map', 'road'])).toBe(true)
+    expect(canExpand('map', ['3d', 'map', 'road'])).toBe(true)
+    expect(canExpand('map', ['map', 'road'])).toBe(false)
+    expect(canExpand('road', ['3d', 'map', 'road'])).toBe(false)
+    expect(canExpand(null, [])).toBe(false)
   })
 })

@@ -34,6 +34,14 @@ export function shownView(chosen: PanelView, views: readonly PanelView[]): Panel
   return STAND_INS[chosen].find((v) => views.includes(v)) ?? null
 }
 
+/**
+ * Whether the view on screen can open to the whole window. That's the real map, so only where the real map is allowed
+ * (with it off, or for a route kept offline, the map is drawn on its own and nothing is downloaded).
+ */
+export function canExpand(shown: PanelView | null, views: readonly PanelView[]): boolean {
+  return (shown === 'map' || shown === '3d') && views.includes('3d')
+}
+
 export const VIEW_LABELS: Record<PanelView, { label: string; hint: string }> = {
   road: { label: '2D ride-along', hint: 'You and your coach on a little flat road' },
   map: { label: 'Map', hint: 'The journey on a map' },

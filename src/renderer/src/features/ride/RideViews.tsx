@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
+import { isShortcut } from '../../app/hotkeys'
 import { RideAlong, RideAlongClock } from '../../coach/ride-along/RideAlong'
 import { useRide } from '../../stores/ride'
 import { patchSettings, settingsStore, useSettings } from '../../stores/settings'
 import { Segmented } from '../../ui/Segmented'
 import { JourneyMap } from '../journeys/JourneyMap'
 import { ExpandedRide } from './ExpandedRide'
-import { VIEW_LABELS, type PanelView } from './ride-views'
+import { canExpand, VIEW_LABELS, type PanelView } from './ride-views'
 import { usePanelView } from './use-panel-view'
 
 const choose = (view: PanelView) => void patchSettings({ journeys: { ...settingsStore.getState().journeys, view } })
@@ -30,8 +31,9 @@ export function RideViews() {
   const lastExpanded = useSettings((s) => s.hud.cockpit.lastExpanded)
   // the rider's own open or close this ride; until then, what the last ride ended in
   const [choice, setChoice] = useState<{ rideId: string | null; expanded: boolean } | null>(null)
-  const canExpand = shown === 'map' || shown === '3d'
-  const expanded = canExpand && (choice && choice.rideId === rideId ? choice.expanded : startIn === 'last' && lastExpanded)
+  // the whole window is the real map: with it off, the panel stays as it is
+  const expandable = canExpand(shown, views)
+  const expanded = expandable && (choice && choice.rideId === rideId ? choice.expanded : startIn === 'last' && lastExpanded)
   const setExpanded = useCallback(
     (open: boolean) => {
       setChoice({ rideId, expanded: open })
@@ -43,17 +45,15 @@ export function RideViews() {
 
   // F opens the expanded view (the expanded view closes itself)
   useEffect(() => {
-    if (!canExpand || expanded) return
+    if (!expandable || expanded) return
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target
-      if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || e.metaKey || e.ctrlKey || e.altKey) return
-      if (e.key !== 'f' && e.key !== 'F') return
+      if (!isShortcut(e) || (e.key !== 'f' && e.key !== 'F')) return
       e.preventDefault()
       setExpanded(true)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [canExpand, expanded, setExpanded])
+  }, [expandable, expanded, setExpanded])
 
   if (shown === null) return null
   const switcher = views.length > 1 ? <Segmented ariaLabel="Ride view" value={shown} onChange={choose} options={views.map((v) => ({ value: v, ...VIEW_LABELS[v] }))} /> : null
@@ -62,7 +62,7 @@ export function RideViews() {
     <>
       {/* the coach keeps their place on the road while the map or 3D has the panel */}
       <RideAlongClock />
-      {expanded ? <ExpandedRide view={shown} views={views} onView={choose} onClose={close} /> : <JourneyMap view={shown} switcher={switcher} onExpand={() => setExpanded(true)} />}
+      {expanded ? <ExpandedRide view={shown} views={views} onView={choose} onClose={close} /> : <JourneyMap view={shown} switcher={switcher} onExpand={expandable ? () => setExpanded(true) : undefined} />}
     </>
   )
 }
