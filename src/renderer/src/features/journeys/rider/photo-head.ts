@@ -97,5 +97,10 @@ export class PhotoHead {
     this.head.material.dispose()
     this.jaw.material.dispose()
     this.head.geometry.dispose()
+    // the photos stay loaded for the next ride-along, which uploads them again
+    for (const h of this.heads) {
+      texture(h.head).dispose()
+      texture(h.jaw).dispose()
+    }
   }
 }

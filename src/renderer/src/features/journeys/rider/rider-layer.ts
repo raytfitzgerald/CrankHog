@@ -6,6 +6,7 @@ import { bridgeAt, type Bridge } from '@core/journeys/course'
 import { headingAt, pointAt } from '@core/journeys/map'
 import { buildBridge, suspended, towersFrom, type BridgeRoad, type BuiltBridge, type Tower } from './bridges'
 import { buildingMaterials, buildTown, FACADES, footprintsIn, nearBuildings, type Footprint } from './buildings'
+import { disposeTree } from './dispose'
 import { RoadClearance } from './clearance'
 import { featuresNear } from './features'
 import { FAR_GROUND, FAR_WATER, GroundDetail, NEAR_GROUND, NEAR_WATER, type Cover, type CoverPolygon, type GroundSource, type LonLat } from './ground'
@@ -309,8 +310,11 @@ export function riderLayer(
   const grounds = [new GroundDetail(groundSource, NEAR_GROUND), new GroundDetail(groundSource, FAR_GROUND), new GroundDetail(waterSource, NEAR_WATER), new GroundDetail(waterSource, FAR_WATER)]
   for (const g of grounds) groundScene.add(g.mesh)
 
+  // taken off the map: a rig still being built is freed as soon as it's done
+  let removed = false
   RiderRig.create(kits.rider)
     .then((r) => {
+      if (removed) return r.dispose()
       rider = r
       scene.add(r.root)
     })
@@ -318,6 +322,7 @@ export function riderLayer(
   const coachFace = coachHeads && coachHeads.heads.length > 0 ? new PhotoHead(coachHeads.personaId, coachHeads.heads) : null
   RiderRig.create(kits.coach)
     .then((r) => {
+      if (removed) return r.dispose()
       coach = r
       if (coachFace) r.wearHead(coachFace.root)
       r.root.visible = false
@@ -713,10 +718,16 @@ export function riderLayer(
       renderer.autoClear = false
     },
     onRemove() {
+      removed = true
       map?.off('sourcedata', onTile)
       for (const g of grounds) g.dispose()
       for (const b of bridgesBuilt) b.dispose()
+      rider?.dispose()
+      coach?.dispose()
+      rider = coach = null
       coachFace?.dispose()
+      // the rest of the scene: the trees and the town (their geometry, materials and the facades' textures)
+      disposeTree(scene)
       renderer?.dispose()
       renderer = null
       map = null

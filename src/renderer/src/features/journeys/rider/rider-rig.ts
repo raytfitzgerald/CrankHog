@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import riderUrl from './rider.glb?url'
+import { disposeTree } from './dispose'
 
 // A rider on a road bike, in three.js, for the third-person view. The body is
 // Quaternius' Universal Base Character (CC0), painted in a kit by bone; the
@@ -577,6 +578,12 @@ export class RiderRig {
     this.bones('Head').scale.setScalar(0.01)
     this.face = face
     this.root.add(face)
+  }
+
+  /** Frees what the rig put on the GPU (its painted body, bike, helmet and shadow), and takes it out of the scene. A worn head is its owner's to free. */
+  dispose(): void {
+    this.root.removeFromParent()
+    disposeTree(this.root, this.face ? [this.face] : [])
   }
 
   /** Just over the top of the head (the helmet, or a worn cut-out), in the scene: where a name tag goes. */
