@@ -299,8 +299,9 @@ export function createCoachRuntime(
     onSpeaking,
     settings,
     voice: opts.speak && typeof speechSynthesis !== 'undefined' ? voice : null,
+    // a ride start is also when natural voices that failed to load get another go
     warmVoice: () => {
-      if (settings.get().coach.voiceEngine === 'natural') warmNaturalVoices()
+      if (settings.get().coach.voiceEngine === 'natural') warmNaturalVoices({ retry: true })
     },
     show: (session, text, from) => {
       if (session.currentState === 'finished') return

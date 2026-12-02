@@ -31,10 +31,24 @@ async function sizeOf(path: string): Promise<number | null> {
   }
 }
 
-/** Files are only moved into place once verified, so the right size there means a good file. */
+/**
+ * Whether every file is in place, by size alone: cheap enough for each launch.
+ * The size doesn't prove the content (anything can write to userData), so the
+ * voice process checks each file's SHA-256 when it reads it (readVerified).
+ */
 export async function hasAll(files: readonly DownloadFile[], dir: string): Promise<boolean> {
   for (const f of files) if ((await sizeOf(join(dir, f.path))) !== f.size) return false
   return true
+}
+
+/** Bytes already here: whole files, and what a stopped download left in `.part` files for the next one to pick up. */
+export async function bytesOnDisk(files: readonly DownloadFile[], dir: string): Promise<number> {
+  let n = 0
+  for (const f of files) {
+    const dest = join(dir, f.path)
+    n += (await sizeOf(dest)) === f.size ? f.size : Math.min(f.size, (await sizeOf(`${dest}.part`)) ?? 0)
+  }
+  return n
 }
 
 export async function downloadAll(files: readonly DownloadFile[], dir: string, opts: DownloadOpts): Promise<void> {

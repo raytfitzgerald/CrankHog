@@ -1,6 +1,10 @@
 // What the natural voices download: Kokoro-82M (Apache-2.0) from Hugging Face,
 // pinned to one revision, and the eSpeak NG phonemizer from npm's CDN. Every
-// file is checked against its SHA-256 before it is used.
+// file is checked against its SHA-256 as it downloads (download.ts), and again
+// each time the voice process reads it (kokoro-worker.ts, readVerified): the
+// files live in userData, where anything could replace them, and the
+// phonemizer is code that runs inside the app. At launch only their sizes are
+// looked at (hasAll).
 //
 // The phonemizer is eSpeak NG compiled to JavaScript, which is GPL-3. CrankHog
 // is MIT and ships no GPL code, so it is fetched with the model when the rider

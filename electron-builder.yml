@@ -38,6 +38,12 @@ extraResources:
       - package.json
       - dist/cjs/**/*.js
       - dist/cjs/package.json
+  # ONNX Runtime's MIT licence and third-party notices, next to the binary (the npm packages leave them out)
+  - from: licenses/onnxruntime
+    to: kokoro-runtime
+    filter:
+      - LICENSE
+      - ThirdPartyNotices.txt
 
 asar: true
 

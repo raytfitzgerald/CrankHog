@@ -60,7 +60,7 @@ export function AboutSection() {
       </Field>
       <Field label="Natural voices">
         <div className="pt-2 text-sm text-ink-dim">
-          Kokoro-82M (hexgrad, Apache-2.0), run with ONNX Runtime (Microsoft, MIT). eSpeak NG (GPL-3) is downloaded with the voices and is not part of CrankHog.
+          Kokoro-82M (hexgrad, Apache-2.0), run with ONNX Runtime (Microsoft, MIT), with text handling adapted from kokoro-js (hexgrad, Apache-2.0). eSpeak NG (GPL-3) is downloaded with the voices and is not part of CrankHog.
         </div>
       </Field>
     </Section>

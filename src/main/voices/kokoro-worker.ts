@@ -5,14 +5,16 @@
 //
 // It loads two things that aren't in the app bundle's JavaScript: ONNX Runtime
 // (a native module shipped in Resources/kokoro-runtime) and eSpeak NG's
-// phonemizer (downloaded with the voices; see kokoro-files.ts for why).
+// phonemizer (downloaded with the voices; see kokoro-files.ts for why). Every
+// downloaded file is checked against its SHA-256 as it is read, and the
+// phonemizer and the model are used from the bytes that were checked.
 import { createRequire } from 'node:module'
-import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type * as OrtTypes from 'onnxruntime-node'
 import { KOKORO_SAMPLE_RATE, KOKORO_STYLE_DIM, phonemesFor, styleOffset, tokenize, type Phonemize } from '@core/voice/kokoro-text'
-import { MODEL_FILE, PHONEMIZER_FILE } from './kokoro-files'
+import { KOKORO_FILES, MODEL_FILE, PHONEMIZER_FILE, type KokoroFile } from './kokoro-files'
 import type { FromWorker, ToWorker } from './protocol'
+import { evaluateCommonJs, readVerified } from './verified'
 
 type Ort = typeof OrtTypes
 
@@ -38,11 +40,20 @@ const styles = new Map<string, Float32Array>()
 let queue: Extract<ToWorker, { type: 'say' }>[] = []
 let busy = false
 
+function fileFor(path: string): KokoroFile {
+  const f = KOKORO_FILES.find((x) => x.path === path)
+  if (!f) throw new Error(`${path} isn't one of the natural voices' files`)
+  return f
+}
+
 async function load(msg: Extract<ToWorker, { type: 'init' }>): Promise<Engine> {
   const ort = loadOrt(msg.runtimeDir)
-  const phonemizerPath = join(msg.voicesDir, PHONEMIZER_FILE)
-  const { phonemize } = createRequire(phonemizerPath)(phonemizerPath) as { phonemize: Phonemize }
-  const session = await ort.InferenceSession.create(join(msg.voicesDir, MODEL_FILE), {
+  // the phonemizer first: it's small, and it's code
+  const phonemizer = await readVerified(msg.voicesDir, fileFor(PHONEMIZER_FILE))
+  const { phonemize } = evaluateCommonJs<{ phonemize: Phonemize }>(phonemizer.toString('utf8'), join(msg.voicesDir, PHONEMIZER_FILE))
+  // about 0.1 s to read and hash on an M4; the session is made from these bytes, not the file again
+  const model = await readVerified(msg.voicesDir, fileFor(MODEL_FILE))
+  const session = await ort.InferenceSession.create(model, {
     executionProviders: ['cpu'],
     graphOptimizationLevel: 'all',
     // enough to beat real time with room to spare; the rest of the Mac is busy with the ride
@@ -58,7 +69,7 @@ async function load(msg: Extract<ToWorker, { type: 'init' }>): Promise<Engine> {
 async function styleFor(e: Engine, voice: string): Promise<Float32Array> {
   const cached = styles.get(voice)
   if (cached) return cached
-  const bytes = await readFile(join(e.voicesDir, 'voices', `${voice}.bin`))
+  const bytes = await readVerified(e.voicesDir, fileFor(`voices/${voice}.bin`))
   const style = new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength))
   styles.set(voice, style)
   return style

@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, stat, writeFile, mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { downloadAll, hasAll, type DownloadFile, type Fetch } from './download'
+import { bytesOnDisk, downloadAll, hasAll, type DownloadFile, type Fetch } from './download'
 
 const bytes = (n: number, seed = 1) => Buffer.from(Array.from({ length: n }, (_, i) => (i * seed + 7) % 251))
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex')
@@ -89,6 +89,16 @@ describe('downloadAll', () => {
     const { fetch, calls } = server({})
     await downloadAll([file], dir, { fetch })
     expect(calls).toEqual([])
+  })
+
+  it('counts what is here: whole files, and what stopped downloads left', async () => {
+    const files = [fileOf('model.onnx', bytes(6000)), fileOf('voices/x.bin', bytes(1000)), fileOf('voices/y.bin', bytes(1000, 3))]
+    expect(await bytesOnDisk(files, dir)).toBe(0)
+    await mkdir(join(dir, 'voices'))
+    await writeFile(join(dir, 'model.onnx.part'), bytes(2500))
+    await writeFile(join(dir, 'voices/x.bin'), bytes(1000))
+    expect(await bytesOnDisk(files, dir)).toBe(3500)
+    expect(await hasAll(files, dir)).toBe(false)
   })
 
   it('says which file the server refused', async () => {

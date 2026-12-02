@@ -67,10 +67,13 @@ export type UpdateStatus = z.infer<typeof UpdateStatusSchema>
 export const NaturalVoicesStatusSchema = z.discriminatedUnion('state', [
   /** The web and iPhone builds: Mac voices only. */
   z.object({ state: z.literal('unsupported') }),
-  z.object({ state: z.literal('absent'), totalBytes: z.number() }),
+  /** `receivedBytes`: what a stopped download left, for the next one to pick up. */
+  z.object({ state: z.literal('absent'), totalBytes: z.number(), receivedBytes: z.number().optional() }),
   z.object({ state: z.literal('downloading'), receivedBytes: z.number(), totalBytes: z.number() }),
   z.object({ state: z.literal('ready'), totalBytes: z.number() }),
   z.object({ state: z.literal('failed'), error: z.string(), receivedBytes: z.number(), totalBytes: z.number() }),
+  /** Downloaded, but the engine failed to load: lines use a Mac voice until the next ride or Try again. */
+  z.object({ state: z.literal('error'), error: z.string(), totalBytes: z.number() }),
 ])
 export type NaturalVoicesStatus = z.infer<typeof NaturalVoicesStatusSchema>
 const NaturalVoiceId = z.string().regex(/^[ab][fm]_[a-z]{2,20}$/)
@@ -290,7 +293,9 @@ export const invoke = {
   'voices.status': { req: Empty, res: NaturalVoicesStatusSchema },
   /** Starts (or resumes) the download; progress comes as voices.status events. */
   'voices.download': { req: Empty, res: NaturalVoicesStatusSchema },
-  /** Stops a download, or deletes the downloaded voices. */
+  /** Stops a download, keeping what it got so far for the next one to pick up. */
+  'voices.stop': { req: Empty, res: NaturalVoicesStatusSchema },
+  /** Stops a download and deletes the voices, part-downloaded files and all. */
   'voices.remove': { req: Empty, res: NaturalVoicesStatusSchema },
   /** Says one chunk of a line (see speechChunks): mono audio at `sampleRate`. Chunks are made in the order asked. */
   'voices.say': {
@@ -299,8 +304,8 @@ export const invoke = {
   },
   /** Forgets every chunk still waiting to be made (the coach was cut off or muted). */
   'voices.hush': { req: Empty, res: Ok },
-  /** Starts the voice process and loads its engine, so the first line of a ride isn't slow. */
-  'voices.warm': { req: Empty, res: Ok },
+  /** Starts the voice process and loads its engine, so the first line of a ride isn't slow. `retry`: also after the engine failed to load (a ride is starting, or Try again). */
+  'voices.warm': { req: z.object({ retry: z.boolean().optional() }).strict(), res: Ok },
   /** Whether the voice engine loads in this build (the packaged-app self-test). */
   'voices.check': { req: Empty, res: z.object({ ok: z.boolean(), runtime: z.string().nullable(), error: z.string().nullable() }) },
 

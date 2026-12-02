@@ -1,10 +1,10 @@
 // Settings → Coach → Voice: the Mac's voices or the natural ones, and the
 // natural voices' download.
-import { Download, Trash2, X } from 'lucide-react'
+import { Download, RotateCcw, Trash2, X } from 'lucide-react'
 import { KOKORO_VOICES, kokoroVoice, resolveNaturalVoice, type KokoroVoice } from '@core/voice/kokoro-voices'
 import type { CoachPrefs } from '@shared/settings'
 import type { NaturalVoicesStatus } from '@shared/ipc/contract'
-import { downloadNaturalVoices, removeNaturalVoices } from '../../audio/natural-voices'
+import { downloadNaturalVoices, removeNaturalVoices, stopNaturalVoicesDownload, warmNaturalVoices } from '../../audio/natural-voices'
 import type { VoiceHintLike } from '../../audio/tts'
 import { Button } from '../../ui/Button'
 import { Field, Select } from '../../ui/form'
@@ -50,7 +50,8 @@ function DownloadState({ status }: { status: Exclude<NaturalVoicesStatus, { stat
       return (
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <Button size="sm" onClick={() => void downloadNaturalVoices()} data-testid="voices-download">
-            <Download className="size-3.5" /> Download natural voices ({size})
+            <Download className="size-3.5" />
+            {status.receivedBytes ? `Resume download (${mb(status.receivedBytes)} of ${size})` : `Download natural voices (${size})`}
           </Button>
           <span className="text-xs text-ink-faint">Until they're here, the coach uses a Mac voice.</span>
         </div>
@@ -72,7 +73,7 @@ function DownloadState({ status }: { status: Exclude<NaturalVoicesStatus, { stat
           <span className="font-display text-xs tabular-nums text-ink-dim">
             {mb(status.receivedBytes)} of {size}
           </span>
-          <Button size="sm" variant="ghost" onClick={() => void removeNaturalVoices()} aria-label="Stop the download">
+          <Button size="sm" variant="ghost" onClick={() => void stopNaturalVoicesDownload()} aria-label="Stop the download" data-testid="voices-stop">
             <X className="size-3.5" /> Stop
           </Button>
         </div>
@@ -85,6 +86,21 @@ function DownloadState({ status }: { status: Exclude<NaturalVoicesStatus, { stat
           <Button size="sm" onClick={() => void downloadNaturalVoices()}>
             <Download className="size-3.5" /> Try again
           </Button>
+        </div>
+      )
+    case 'error':
+      return (
+        <div className="mt-3 flex flex-col gap-2" data-testid="voices-error">
+          <span className="text-xs text-bad">The natural voices didn't load, so the coach is using a Mac voice.</span>
+          <span className="text-xs text-ink-faint">{status.error}</span>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button size="sm" onClick={() => warmNaturalVoices({ retry: true })} data-testid="voices-retry">
+              <RotateCcw className="size-3.5" /> Try again
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => void removeNaturalVoices()} data-testid="voices-remove">
+              <Trash2 className="size-3.5" /> Remove
+            </Button>
+          </div>
         </div>
       )
     case 'ready':

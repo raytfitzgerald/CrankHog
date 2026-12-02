@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CrankHogBridge } from '@shared/ipc/contract'
 import { naturalVoicesStore } from './natural-voices'
-import { speak, stopSpeaking, type SpeakOpts } from './tts'
+import { LATE_FALLBACK_MS, speak, stopSpeaking, type SpeakOpts } from './tts'
 
 /** Records what a line schedules: each chunk's source, when it starts, and whether it was stopped. */
 class FakeAudioContext {
@@ -50,10 +50,21 @@ function speechPcm(rate = 1000): Float32Array {
 let calls: { channel: string; req: unknown }[]
 let sayResult: (text: string) => unknown
 let macSaid: string[]
+/** Whether a Mac line ends by itself (a moment after it starts). */
+let macEnds: boolean
+let macCancels: number
+
+function deferred<T>() {
+  let resolve!: (v: T) => void
+  const promise = new Promise<T>((r) => (resolve = r))
+  return { promise, resolve }
+}
 
 function install() {
   calls = []
   macSaid = []
+  macEnds = true
+  macCancels = 0
   sayResult = () => ({ ok: true, pcm: speechPcm(), sampleRate: 1000 })
   const bridge = {
     platform: 'electron',
@@ -82,9 +93,11 @@ function install() {
     getVoices: () => [],
     speak: (u: Utterance) => {
       macSaid.push(u.text)
-      setTimeout(() => u.onend?.(), 0)
+      if (macEnds) setTimeout(() => u.onend?.(), 0)
     },
-    cancel: () => undefined,
+    cancel: () => {
+      macCancels++
+    },
     addEventListener: () => undefined,
     removeEventListener: () => undefined,
   })
@@ -107,6 +120,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   stopSpeaking()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
@@ -161,6 +175,76 @@ describe('speak with the natural voices', () => {
     expect(macSaid).toEqual([])
   })
 
+  it('tells the voice process to forget the rest of a failed line before the next line can start', async () => {
+    const second = deferred<unknown>()
+    sayResult = (text) => (text.startsWith('Let') ? second.promise : { ok: true, pcm: speechPcm(), sampleRate: 1000 })
+    const next = vi.fn()
+    speak('Here, in the half-light of the garage, a lone rider stirs. Let us watch quietly.', {
+      prefs: natural,
+      hint: fenrir,
+      // what the coach's queue does: start the next line as soon as this one ends
+      onEnd: () => speak('Go.', { prefs: natural, hint: fenrir, onEnd: next }),
+    })
+    await settle()
+    // the first chunk has played out by the time the second fails
+    FakeAudioContext.made.at(-1)!.currentTime += 10
+    second.resolve({ ok: false, error: 'The natural voice took too long' })
+    await settle()
+    const hush = calls.findIndex((c) => c.channel === 'voices.hush')
+    const go = calls.findIndex((c) => c.channel === 'voices.say' && (c.req as { text: string }).text === 'Go.')
+    expect(hush).toBeGreaterThan(-1)
+    expect(go).toBeGreaterThan(hush)
+  })
+
+  it('cuts off a natural line still playing when the next line starts, rather than talk over it', async () => {
+    const first = vi.fn()
+    const from = sourceCount()
+    speak('Here, in the half-light of the garage, a lone rider stirs. Let us watch quietly.', { prefs: natural, hint: fenrir, onEnd: first })
+    await settle()
+    const playing = sourcesSince(from)
+    expect(playing).toHaveLength(2)
+    // the coach's queue gave up waiting on it (its watchdog) and moves on
+    speak('Ten seconds.', { prefs: natural, hint: fenrir })
+    expect(playing.every((s) => s.stopped)).toBe(true)
+    expect(first).toHaveBeenCalledTimes(1)
+    const hush = calls.findIndex((c) => c.channel === 'voices.hush')
+    const ten = calls.findIndex((c) => c.channel === 'voices.say' && (c.req as { text: string }).text === 'Ten seconds.')
+    expect(ten).toBeGreaterThan(hush)
+    await settle()
+    expect(sourcesSince(from)).toHaveLength(3)
+  })
+
+  it('never says a replaced line with a Mac voice when it fails late', async () => {
+    const slow = deferred<unknown>()
+    sayResult = (text) => (text === 'Ten seconds.' ? slow.promise : { ok: true, pcm: speechPcm(), sampleRate: 1000 })
+    speak('Ten seconds.', { prefs: natural, hint: fenrir })
+    speak('Go.', { prefs: natural, hint: fenrir })
+    slow.resolve({ ok: false, error: 'hushed' })
+    await settle()
+    expect(macSaid).toEqual([])
+  })
+
+  it('drops a line that fails too late to be worth saying, rather than say it late with a Mac voice', async () => {
+    const slow = deferred<unknown>()
+    sayResult = () => slow.promise
+    const onEnd = vi.fn()
+    const t0 = Date.now()
+    speak('Ten seconds.', { prefs: natural, hint: fenrir, onEnd })
+    vi.spyOn(Date, 'now').mockReturnValue(t0 + LATE_FALLBACK_MS + 1)
+    slow.resolve({ ok: false, error: 'The natural voice took too long' })
+    await settle()
+    expect(macSaid).toEqual([])
+    expect(onEnd).toHaveBeenCalledTimes(1)
+  })
+
+  it('cuts off a Mac line still speaking when a natural line starts', async () => {
+    macEnds = false
+    speak('Ten seconds.', { prefs: { ...natural, voiceEngine: 'mac' }, hint: fenrir })
+    const before = macCancels
+    speak('Go.', { prefs: natural, hint: fenrir })
+    expect(macCancels).toBe(before + 1)
+  })
+
   it('cuts off, and tells the voice process to forget the rest', async () => {
     const onEnd = vi.fn()
     const from = sourceCount()
@@ -192,5 +276,20 @@ describe('speak keeps a Mac voice', () => {
 
   it('for a coach with a novelty voice Kokoro has nothing like', async () => {
     expect(await said({ hint: { rate: 1.15, pitch: 1.3, preferVoices: ['Bahh'], naturalVoice: null } })).toEqual({ mac: ['Ten seconds.'], natural: 0 })
+  })
+
+  it('once the natural voices failed to load (until the next ride or Try again)', async () => {
+    naturalVoicesStore.setState({ state: 'error', error: 'bad model', totalBytes: 1 }, true)
+    expect(await said({})).toEqual({ mac: ['Ten seconds.'], natural: 0 })
+  })
+
+  it('and a Mac line waits behind one still speaking, as Web Speech always did', async () => {
+    macEnds = false
+    const mac = { ...natural, voiceEngine: 'mac' } as const
+    speak('Ten seconds.', { prefs: mac, hint: fenrir })
+    const before = macCancels
+    speak('Go.', { prefs: mac, hint: fenrir })
+    expect(macCancels).toBe(before)
+    expect(macSaid).toEqual(['Ten seconds.', 'Go.'])
   })
 })

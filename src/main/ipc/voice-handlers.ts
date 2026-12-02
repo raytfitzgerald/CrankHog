@@ -21,7 +21,7 @@ function spawnVoiceProcess(): VoiceProcess {
   }
 }
 
-export function registerVoiceHandlers(opts: { userData: string; onStatus: (s: NaturalVoicesStatus) => void }): NaturalVoices {
+export function registerVoiceHandlers(opts: { userData: string; onStatus: (s: NaturalVoicesStatus) => void; riding: () => boolean }): NaturalVoices {
   const voices = new NaturalVoices({
     files: KOKORO_FILES,
     dir: join(opts.userData, 'voices', KOKORO_FOLDER),
@@ -29,6 +29,7 @@ export function registerVoiceHandlers(opts: { userData: string; onStatus: (s: Na
     fetch: (url, init) => fetch(url, init),
     spawn: spawnVoiceProcess,
     onStatus: opts.onStatus,
+    riding: opts.riding,
   })
   const ready = voices.init().catch(() => voices.get())
 
@@ -40,6 +41,7 @@ export function registerVoiceHandlers(opts: { userData: string; onStatus: (s: Na
     await ready
     return voices.startDownload()
   })
+  handle('voices.stop', () => voices.stopDownload())
   handle('voices.remove', () => voices.remove())
   handle('voices.say', async ({ text, voice, speed }) => {
     await ready
@@ -54,9 +56,9 @@ export function registerVoiceHandlers(opts: { userData: string; onStatus: (s: Na
     voices.hush()
     return { ok: true }
   })
-  handle('voices.warm', async () => {
+  handle('voices.warm', async ({ retry }) => {
     await ready
-    return { ok: voices.warm() }
+    return { ok: voices.warm(retry ?? false) }
   })
   handle('voices.check', () => voices.check())
   app.on('will-quit', () => voices.dispose())

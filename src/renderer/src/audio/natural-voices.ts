@@ -29,15 +29,27 @@ export async function downloadNaturalVoices(): Promise<void> {
   naturalVoicesStore.setState(await bridge().invoke('voices.download', {}), true)
 }
 
+/** Stops the download; what it got so far is kept, and the next download picks up from there. */
+export async function stopNaturalVoicesDownload(): Promise<void> {
+  naturalVoicesStore.setState(await bridge().invoke('voices.stop', {}), true)
+}
+
 export async function removeNaturalVoices(): Promise<void> {
   naturalVoicesStore.setState(await bridge().invoke('voices.remove', {}), true)
 }
 
 export const naturalVoicesReady = (): boolean => naturalVoicesStore.getState().state === 'ready'
 
-/** Loads the voice engine ahead of the first line (a ride is starting, or Settings wants a sample). */
-export function warmNaturalVoices(): void {
-  if (naturalVoicesReady()) void bridge().invoke('voices.warm', {}).catch(() => undefined)
+/**
+ * Loads the voice engine ahead of the first line (Settings wants a sample). `retry` (a ride is starting, or the
+ * rider pressed Try again) also tries again after the engine failed to load; until then lines use a Mac voice.
+ */
+export function warmNaturalVoices(opts: { retry?: boolean } = {}): void {
+  const state = naturalVoicesStore.getState().state
+  if (state !== 'ready' && !(opts.retry && state === 'error')) return
+  void bridge()
+    .invoke('voices.warm', opts.retry ? { retry: true } : {})
+    .catch(() => undefined)
 }
 
 let ctx: AudioContext | null = null
@@ -105,11 +117,12 @@ export function sayNatural(text: string, opts: SayNaturalOpts): NaturalLine | nu
       const res = await request.catch(() => ({ ok: false as const, pcm: undefined, sampleRate: undefined }))
       if (over) return
       if (!res.ok || !res.pcm || !res.sampleRate) {
+        // forget this line's other chunks first: finishing may start the next line, whose chunks must not be hushed
+        void bridge().invoke('voices.hush', {}).catch(() => undefined)
         // nothing said yet: let the caller use a Mac voice; mid-line: stop where it got to
         if (!started) finish('fail')
         else if (!lastEnd || ac.currentTime >= nextAt) finish('end')
         else lastEnd.onended = () => finish('end')
-        void bridge().invoke('voices.hush', {}).catch(() => undefined)
         return
       }
       const buffer = ac.createBuffer(1, res.pcm.length, res.sampleRate)

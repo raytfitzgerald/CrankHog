@@ -51,10 +51,16 @@ export function naturalVoiceFor(prefs: VoicePrefs, hint?: VoiceHintLike): string
   return resolveNaturalVoice(prefs.naturalVoice, hint)
 }
 
+/**
+ * A natural line that fails this long after it was asked for (a stuck voice process gives up after 15 s) is
+ * dropped, not said with a Mac voice instead: a coach line that late is worse than none.
+ */
+export const LATE_FALLBACK_MS = 5_000
+
 export interface SpeakOpts {
   prefs: VoicePrefs
   hint?: VoiceHintLike
-  /** Cut off whatever is being said first. */
+  /** Cut off whatever is being said first. Without it, a Mac line waits for a Mac line still speaking, but a natural line is always cut off (see speak). */
   interrupt?: boolean
   /** Called once when the line ends, fails or is cancelled. */
   onEnd?: () => void
@@ -65,9 +71,14 @@ export interface SpeakOpts {
 /** Speaks one line. Returns false when there is nothing to say or no way to say it. */
 export function speak(text: string, opts: SpeakOpts): boolean {
   if (!text.trim()) return false
-  if (opts.interrupt) stopSpeaking()
   const natural = naturalVoiceFor(opts.prefs, opts.hint)
+  // Web Speech queues a Mac line behind one still speaking. Natural lines have no queue, so a new line cuts off
+  // a natural one still playing or still being made rather than talk over it (the coach's queue only starts a
+  // line once it takes the one before to be over), and a natural line cuts off a Mac one the same way.
+  if (opts.interrupt || natural) stopSpeaking()
+  else stopNatural()
   if (natural) {
+    const askedAt = Date.now()
     const line = sayNatural(text, {
       voice: natural,
       speed: kokoroSpeed(opts.prefs.rate, opts.hint),
@@ -76,10 +87,12 @@ export function speak(text: string, opts: SpeakOpts): boolean {
         if (currentNatural === line) currentNatural = null
         opts.onEnd?.()
       },
-      // the voice process failed before a word came out: say it with a Mac voice instead
+      // the voice process failed before a word came out: say it with a Mac voice instead, unless a newer line
+      // has taken its place or it's too late to be worth saying
       onFail: () => {
-        if (currentNatural === line) currentNatural = null
-        if (!speakMac(text, opts)) opts.onEnd?.()
+        const replaced = currentNatural !== line
+        if (!replaced) currentNatural = null
+        if (replaced || Date.now() - askedAt > LATE_FALLBACK_MS || !speakMac(text, opts)) opts.onEnd?.()
       },
       ...(opts.onWord ? { onWord: opts.onWord } : {}),
     })
@@ -119,9 +132,13 @@ function speakMac(text: string, opts: SpeakOpts): boolean {
   return true
 }
 
-export function stopSpeaking(): void {
+function stopNatural(): void {
   const line = currentNatural
   currentNatural = null
   line?.cancel()
+}
+
+export function stopSpeaking(): void {
+  stopNatural()
   if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel()
 }

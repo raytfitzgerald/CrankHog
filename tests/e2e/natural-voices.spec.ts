@@ -1,7 +1,8 @@
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, cpSync, mkdirSync, mkdtempSync, openSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
+import { KOKORO_FILES, KOKORO_FOLDER } from '../../src/main/voices/kokoro-files'
 import { launchApp, openFreeRide } from './launch'
 
 // The natural coach voices (Kokoro). The voice process and its engine are
@@ -37,13 +38,59 @@ test('the voice process loads its engine, and Settings offers the download', asy
   }
 })
 
+test('voices swapped for files of the same size never load: Settings says so, and the coach keeps a Mac voice', async () => {
+  const userData = mkdtempSync(join(tmpdir(), 'crankhog-e2e-'))
+  // every file at its right size (all a launch looks at), none with the right contents
+  for (const f of KOKORO_FILES) {
+    const path = join(userData, 'voices', KOKORO_FOLDER, f.path)
+    mkdirSync(dirname(path), { recursive: true })
+    closeSync(openSync(path, 'w'))
+    truncateSync(path, f.size)
+  }
+  const seed = { version: 1, units: 'metric', speedUnit: 'kmh', weightUnit: 'kg', journeys: { realMap: 'off' }, coach: { personaId: 'bibi', voiceEngine: 'natural', volume: 0 } }
+  writeFileSync(join(userData, 'settings.json'), JSON.stringify(seed), 'utf8')
+  const ctx = await launchApp({ userData })
+  try {
+    const { page } = ctx
+    expect((await page.evaluate(() => window.crankhog.invoke('voices.status', {}))).state).toBe('ready')
+    // a ride start warms the engine, retrying if need be; the phonemizer fails its checksum before it can run
+    await page.evaluate(() => window.crankhog.invoke('voices.warm', { retry: true }))
+    await expect
+      .poll(() => page.evaluate(() => window.crankhog.invoke('voices.status', {})), { timeout: 15_000 })
+      .toMatchObject({ state: 'error', error: expect.stringContaining("phonemizer-1.2.1.cjs doesn't match its checksum") })
+    // lines are refused at once, with no new voice process for each
+    expect(await page.evaluate(() => window.crankhog.invoke('voices.say', { text: 'Go.', voice: 'am_fenrir', speed: 1 }))).toMatchObject({ ok: false })
+    expect((await page.evaluate(() => window.crankhog.invoke('voices.status', {}))).state).toBe('error')
+
+    await muteMacVoice(page)
+    await page.getByRole('link', { name: 'Settings', exact: true }).click()
+    await page.getByRole('tab', { name: 'Coach' }).click()
+    await expect(page.getByTestId('voices-error')).toContainText("The natural voices didn't load, so the coach is using a Mac voice")
+    await expect(page.getByTestId('voices-error')).toContainText('checksum')
+    await page.getByTestId('coach-preview').click()
+    await expect.poll(() => page.evaluate(() => (window as unknown as { macSpoke: string[] }).macSpoke.length)).toBe(1)
+    // Try again has another go, and fails the same way
+    await page.evaluate(() => {
+      const w = window as unknown as { voiceStates: string[] }
+      w.voiceStates = []
+      window.crankhog.on('voices.status', (s) => w.voiceStates.push(s.state))
+    })
+    await page.getByTestId('voices-retry').click()
+    await expect.poll(() => page.evaluate(() => (window as unknown as { voiceStates: string[] }).voiceStates), { timeout: 15_000 }).toEqual(['ready', 'error'])
+    await expect(page.getByTestId('voices-error')).toBeVisible()
+  } finally {
+    await ctx.close()
+    rmSync(userData, { recursive: true, force: true })
+  }
+})
+
 test.describe('with the natural voices downloaded', () => {
   const files = process.env.CRANKHOG_KOKORO_FILES
   test.skip(!files, 'set CRANKHOG_KOKORO_FILES to a folder holding the downloaded voices')
 
   test('a line comes back as speech, and the coach says its lines with its natural voice, in Settings and on a ride', async () => {
     const userData = mkdtempSync(join(tmpdir(), 'crankhog-e2e-'))
-    cpSync(files!, join(userData, 'voices', 'kokoro-1939ad2a'), { recursive: true })
+    cpSync(files!, join(userData, 'voices', KOKORO_FOLDER), { recursive: true })
     mkdirSync(userData, { recursive: true })
     // natural voices on, a coach with a caricature (Bibi), and quiet: the jaw follows the audio, not the volume
     const seed = { version: 1, units: 'metric', speedUnit: 'kmh', weightUnit: 'kg', journeys: { realMap: 'off' }, coach: { personaId: 'bibi', voiceEngine: 'natural', volume: 0 } }

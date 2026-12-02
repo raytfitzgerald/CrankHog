@@ -117,7 +117,12 @@ void app.whenReady().then(() => {
       return service
     })
   registerUpdateHandlers(updates)
-  registerVoiceHandlers({ userData: app.getPath('userData'), onStatus: (status) => mainWindow && emit(mainWindow.webContents, 'voices.status', status) })
+  registerVoiceHandlers({
+    userData: app.getPath('userData'),
+    onStatus: (status) => mainWindow && emit(mainWindow.webContents, 'voices.status', status),
+    // a ride's journal is open from its start to its finish (and closed if the page goes away)
+    riding: () => journal.riding,
+  })
   mainWindow = createMainWindow(() => settings.get().appearance)
   chooser.attach(mainWindow.webContents)
   // A renderer that crashed or reloaded left its ride's journal open; close it

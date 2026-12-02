@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto'
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NaturalVoicesStatus } from '@shared/ipc/contract'
 import type { DownloadFile, Fetch } from './download'
-import { IDLE_STOP_MS, NaturalVoices, type Timers, type VoiceProcess } from './natural-voices'
+import { IDLE_STOP_MS, NaturalVoices, SAY_TIMEOUT_MS, type NaturalVoicesDeps, type Timers, type VoiceProcess } from './natural-voices'
 import type { FromWorker, ToWorker } from './protocol'
 
 class FakeProcess implements VoiceProcess {
@@ -79,8 +79,8 @@ const fetch: Fetch = async () => ({
 let dir: string
 let statuses: NaturalVoicesStatus[]
 let timers: FakeTimers
-const make = () =>
-  new NaturalVoices({ files: [FILE], dir, runtimeDir: '/rt', fetch, spawn: () => new FakeProcess(), onStatus: (s) => statuses.push(s), timers })
+const make = (deps: Partial<NaturalVoicesDeps> = {}) =>
+  new NaturalVoices({ files: [FILE], dir, runtimeDir: '/rt', fetch, spawn: () => new FakeProcess(), onStatus: (s) => statuses.push(s), timers, ...deps })
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), 'crankhog-voices-'))
@@ -92,11 +92,36 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-async function readyVoices(): Promise<NaturalVoices> {
+async function readyVoices(deps: Partial<NaturalVoicesDeps> = {}): Promise<NaturalVoices> {
   await writeFile(join(dir, 'model.onnx'), body)
-  const v = make()
+  const v = make(deps)
   await v.init()
   return v
+}
+
+/** A bigger file, served in two halves: the first at once, the rest only to a request for it (a resume). */
+const BIG = Buffer.from(Array.from({ length: 4000 }, (_, i) => i % 251))
+const BIG_FILE: DownloadFile = { path: 'model.onnx', url: 'https://example.test/big.onnx', sha256: createHash('sha256').update(BIG).digest('hex'), size: BIG.length }
+function stallingServer() {
+  const ranges: (string | undefined)[] = []
+  const fetch: Fetch = async (_url, init) => {
+    ranges.push(init.headers['Range'])
+    const from = Number(/^bytes=(\d+)-$/.exec(init.headers['Range'] ?? '')?.[1] ?? 0)
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        if (from > 0) {
+          c.enqueue(new Uint8Array(BIG.subarray(from)))
+          c.close()
+          return
+        }
+        // half, then nothing until the download is stopped
+        c.enqueue(new Uint8Array(BIG.subarray(0, 1500)))
+        init.signal?.addEventListener('abort', () => c.error(new Error('aborted')))
+      },
+    })
+    return { ok: true, status: from > 0 ? 206 : 200, body }
+  }
+  return { fetch, ranges }
 }
 
 describe('NaturalVoices: the download', () => {
@@ -116,6 +141,31 @@ describe('NaturalVoices: the download', () => {
   it('removes them, folder and all', async () => {
     const v = await readyVoices()
     expect((await v.remove()).state).toBe('absent')
+    await expect(readdir(dir)).rejects.toThrow()
+  })
+
+  it('stops a download, keeping what it got, and the next one picks up from there', async () => {
+    const { fetch, ranges } = stallingServer()
+    const v = make({ files: [BIG_FILE], fetch })
+    await v.init()
+    v.startDownload()
+    await vi.waitFor(() => expect(v.get()).toMatchObject({ state: 'downloading', receivedBytes: 1500 }))
+    expect(await v.stopDownload()).toEqual({ state: 'absent', totalBytes: 4000, receivedBytes: 1500 })
+    expect((await stat(join(dir, 'model.onnx.part'))).size).toBe(1500)
+    // after a relaunch too
+    expect(await make({ files: [BIG_FILE], fetch }).init()).toEqual({ state: 'absent', totalBytes: 4000, receivedBytes: 1500 })
+    expect(v.startDownload()).toEqual({ state: 'downloading', receivedBytes: 1500, totalBytes: 4000 })
+    await vi.waitFor(() => expect(v.get()).toEqual({ state: 'ready', totalBytes: 4000 }))
+    expect(ranges).toEqual([undefined, 'bytes=1500-'])
+  })
+
+  it('removes a download under way, part-downloaded files and all', async () => {
+    const { fetch } = stallingServer()
+    const v = make({ files: [BIG_FILE], fetch })
+    await v.init()
+    v.startDownload()
+    await vi.waitFor(() => expect(v.get()).toMatchObject({ receivedBytes: 1500 }))
+    expect(await v.remove()).toEqual({ state: 'absent', totalBytes: 4000 })
     await expect(readdir(dir)).rejects.toThrow()
   })
 
@@ -153,21 +203,77 @@ describe('NaturalVoices: saying lines', () => {
     expect((await b).sampleRate).toBe(24000)
   })
 
-  it('fails every waiting line when the engine fails to load, and tries afresh next time', async () => {
+  it('fails every waiting line when the engine fails to load, says so, and stays off until a retry', async () => {
     const v = await readyVoices()
     const a = v.say('One.', 'am_fenrir', 1)
-    FakeProcess.made[0]!.reply({ type: 'error', id: null, message: 'bad model' })
-    await expect(a).rejects.toThrow()
+    FakeProcess.made[0]!.reply({ type: 'error', id: null, message: "phonemizer-1.2.1.cjs doesn't match its checksum" })
+    await expect(a).rejects.toThrow('checksum')
     expect(FakeProcess.made[0]!.killed).toBe(true)
+    expect(v.get()).toEqual({ state: 'error', error: "phonemizer-1.2.1.cjs doesn't match its checksum", totalBytes: body.length })
+    expect(statuses.at(-1)?.state).toBe('error')
+    // no new process for every line, nor for Settings warming up
+    await expect(v.say('Two.', 'am_fenrir', 1)).rejects.toThrow('checksum')
+    expect(v.warm()).toBe(false)
+    expect(FakeProcess.made).toHaveLength(1)
+    // a ride starting, or Try again
+    expect(v.warm(true)).toBe(true)
+    expect(v.get()).toEqual({ state: 'ready', totalBytes: body.length })
+    expect(FakeProcess.made).toHaveLength(2)
+  })
+
+  it('counts a process that quits while loading as the engine failing', async () => {
+    const v = await readyVoices()
+    const a = v.say('One.', 'am_fenrir', 1)
+    FakeProcess.made[0]!.quit()
+    await expect(a).rejects.toThrow('quit while loading')
+    expect(v.get().state).toBe('error')
+  })
+
+  it('fails a line the process dropped when it quit, and starts it again for the next', async () => {
+    const v = await readyVoices()
+    const a = v.say('One.', 'am_fenrir', 1)
+    FakeProcess.made[0]!.reply({ type: 'ready' })
+    await flush()
+    FakeProcess.made[0]!.quit()
+    await expect(a).rejects.toThrow(/quit/)
+    expect(v.get().state).toBe('ready')
     void v.say('Two.', 'am_fenrir', 1).catch(() => undefined)
     expect(FakeProcess.made).toHaveLength(2)
   })
 
-  it('fails a line the process dropped when it quit', async () => {
+  it('starts the process afresh when its engine gets stuck on a line', async () => {
     const v = await readyVoices()
     const a = v.say('One.', 'am_fenrir', 1)
-    FakeProcess.made[0]!.quit()
-    await expect(a).rejects.toThrow(/quit/)
+    const stuck = FakeProcess.made[0]!
+    stuck.reply({ type: 'ready' })
+    await flush()
+    const b = v.say('Two.', 'am_fenrir', 1)
+    timers.fire(SAY_TIMEOUT_MS)
+    await expect(a).rejects.toThrow('took too long')
+    await expect(b).rejects.toThrow()
+    expect(stuck.killed).toBe(true)
+    // loading again already, so the next line isn't slow
+    expect(FakeProcess.made).toHaveLength(2)
+    const fresh = FakeProcess.made[1]!
+    expect(fresh.sent[0]).toMatchObject({ type: 'init' })
+    expect(v.get().state).toBe('ready')
+    const c = v.say('Three.', 'am_fenrir', 1)
+    fresh.reply({ type: 'ready' })
+    await flush()
+    expect(stuck.says().map((m) => m.text)).toEqual(['One.', 'Two.'])
+    expect(fresh.says().map((m) => m.text)).toEqual(['Three.'])
+    fresh.reply({ type: 'audio', id: fresh.says()[0]!.id, pcm: new Float32Array([0.3]), sampleRate: 24000 })
+    expect((await c).pcm[0]).toBeCloseTo(0.3)
+  })
+
+  it('counts an engine still loading when a line gives up as failing to load', async () => {
+    const v = await readyVoices()
+    const a = v.say('One.', 'am_fenrir', 1)
+    timers.fire(SAY_TIMEOUT_MS)
+    await expect(a).rejects.toThrow('took too long to load')
+    expect(FakeProcess.made[0]!.killed).toBe(true)
+    expect(FakeProcess.made).toHaveLength(1)
+    expect(v.get()).toMatchObject({ state: 'error', error: 'The voice engine took too long to load' })
   })
 
   it('forgets waiting lines when hushed', async () => {
@@ -182,6 +288,19 @@ describe('NaturalVoices: saying lines', () => {
     const v = await readyVoices()
     const p = FakeProcess.made[0] ?? (v.warm(), FakeProcess.made[0]!)
     expect(p.killed).toBe(false)
+    timers.fire(IDLE_STOP_MS)
+    expect(p.killed).toBe(true)
+  })
+
+  it('keeps the process through a quiet stretch of a ride, and lets it go once the ride is over', async () => {
+    let riding = true
+    const v = await readyVoices({ riding: () => riding })
+    v.warm(true)
+    const p = FakeProcess.made[0]!
+    timers.fire(IDLE_STOP_MS)
+    timers.fire(IDLE_STOP_MS)
+    expect(p.killed).toBe(false)
+    riding = false
     timers.fire(IDLE_STOP_MS)
     expect(p.killed).toBe(true)
   })

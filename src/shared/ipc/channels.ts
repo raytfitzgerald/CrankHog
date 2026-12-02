@@ -11,6 +11,7 @@ export const INVOKE_CHANNELS = [
   'update.install',
   'voices.status',
   'voices.download',
+  'voices.stop',
   'voices.remove',
   'voices.say',
   'voices.hush',
