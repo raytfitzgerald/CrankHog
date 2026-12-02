@@ -11,7 +11,7 @@ You bought the smart trainer. You bought the bike. You turned a corner of the ga
 
 CrankHog is free. No subscription, no "Premium" tier, no annual plan with the cancel button hidden four menus deep, and no "your trial has ended" email on the morning of your FTP test. ERG, workouts, FTP tests, routes, the builder, the charts, a training calendar, a plan for your race and a coach who will call you a statue mid-interval, then rewrite your week when you whine about it: all of it, for the grand total of nothing. The only thing it charges is your legs.
 
-It's a data-obsessed indoor cycling trainer for macOS, and [for your phone](#on-your-phone). It drives your smart trainer in ERG, level, slope or heart-rate mode, plays and builds structured workouts, runs an FTP test that actually saves your FTP, rides real routes, and records every second on your Mac as a FIT file. Around the riding, it keeps a training calendar with your runs, swims and squash games next to your rides, builds plans that count back from race day, and, with an AI provider you pick, gives you a coach who rearranges your week when life gets in the way. Your rides stay yours.
+It's a data-obsessed indoor cycling trainer for macOS, and [for your phone or any browser](#on-your-phone-or-in-a-browser). It drives your smart trainer in ERG, level, slope or heart-rate mode, plays and builds structured workouts, runs an FTP test that actually saves your FTP, rides real routes, and records every second on your Mac as a FIT file. Around the riding, it keeps a training calendar with your runs, swims and squash games next to your rides, builds plans that count back from race day, and, with an AI provider you pick, gives you a coach who rearranges your week when life gets in the way. Your rides stay yours.
 
 <p align="center"><img src="docs/screenshots/home.png" alt="Home: a velodrome seen from above with this week's rides lapping it, the Drill Sergeant shouting from the infield through a megaphone, a headline that reads your week, a suggested workout and a countdown to the next race" width="900"></p>
 
@@ -173,7 +173,7 @@ It's a data-obsessed indoor cycling trainer for macOS, and [for your phone](#on-
 - **Spice** from 1 (gentle) to 5 (feral).
 - **Profanity** in three levels: **Clean**, **Mild** (damn, hell, bloody) and **Unhinged** (as much as the coach can manage).
 - **Mute** from the ride screen, or press `C`. Safety prompts still come through.
-- **Voice.** Lines are spoken with a macOS voice, and the music is lowered while the coach talks.
+- **Voice.** Lines are spoken with a macOS voice, or with natural voices that sound like people: a one-time 179 MB download in Settings → Coach (the Mac app only). Each coach has one of its own; the goose, Mr. Bananas, Slender Man and The Thing keep their Mac voices. Both are made on your Mac, and the music is lowered while the coach talks.
 - **Coach chat.** With an AI provider on, ask your coach about your training and they answer in character, at your spice and profanity levels.
   - **Ask for changes.** "Move Tuesday's ride to Thursday", "make me a 45-minute workout that hurts", "I'm sick till Friday", "log squash, 1 h, hard", "my FTP is 262 now", "I'm wrecked, lighten next week". The coach proposes, and you get a plain card: what changes and why, each session's time, distance and load before and after, and the calendar before and after. Say how you feel (tired, sore, short on time, fresh) and the coach may suggest changes of its own, as a card too. Nothing happens until you press **Apply**, and **Undo** puts it all back. A workout the coach makes lands in Custom workouts (runs and swims with your sessions), with **Open in the builder**.
   - **Ask for a plan.** "Make me a plan for a full Ironman in 36 weeks." The coach asks about you first: your volume per sport, hours a week, which days and how long, long ride and long run days, pool, injuries, other races, time away. It skips what CrankHog already knows. Then it drafts the plan for you to review: phases with recovery weeks, hours a week of each sport, key sessions, and every session week by week, steps and all. Say what to change ("less swimming", "long ride on Sunday", "I'm away weeks 12 to 13") and it revises. Accept it and every session goes on its day, bike workouts as ERG workouts, the race as an A event, and the plan counts back from the race if it moves. Later changes ("lighten next week") come as cards to apply.
@@ -234,9 +234,16 @@ From 0.5.0, the Mac app updates itself. It checks GitHub's releases a little aft
 
 0.4.0 and earlier can't update themselves: download 0.5.0 from [crankhog.app](https://crankhog.app) once, and it takes over from there.
 
-### On your phone
+### On your phone or in a browser
 
 CrankHog also runs as an app on your phone, no app store involved: open **[raytfitzgerald.github.io/CrankHog](https://raytfitzgerald.github.io/CrankHog/)** and add it to your home screen. It gets its own icon, opens full screen and works with no signal, which is handy, because the pain cave never has Wi-Fi.
+
+**Which browsers can connect your trainer.** Bluetooth in a browser needs Web Bluetooth, which only Chromium browsers have:
+
+- **Yes:** Chrome, Edge or Opera on a Mac, Windows, Linux or ChromeOS computer, and Chrome on Android.
+- **No:** Safari (on a Mac, iPhone or iPad), Firefox, and every iPhone and iPad browser. Everything else works in them; to ride with the trainer, switch to one of the browsers above or the Mac app.
+
+**On a computer.** Open the link in Chrome or Edge, open **Devices** and pick the trainer and the strap from the list the browser shows. A browser can't reconnect on its own, so pick them again each time you open it.
 
 **Android (Chrome).** This is the full experience, trainer included.
 
@@ -250,7 +257,7 @@ CrankHog also runs as an app on your phone, no app store involved: open **[raytf
 2. Tap **Share** (the square with the arrow), then **Add to Home Screen → Add**.
 3. Open CrankHog from your home screen.
 
-Apple doesn't let any iPhone browser use Bluetooth devices, so the iPhone app can't control your trainer or read your strap. Everything else works: the workout library, the builder, history, fitness and the coaches. To ride with the trainer, use the Mac app or an Android phone. To see how a ride looks, open the Devices page and tap *look around with simulated devices*.
+Apple doesn't let any iPhone browser use Bluetooth devices, so the iPhone app can't control your trainer or read your strap. Everything else works: the workout library, the builder, history, fitness and the coaches. To ride with the trainer, use the Mac app, Chrome or Edge on a computer, or an Android phone. To see how a ride looks, open the Devices page and tap *look around with simulated devices*.
 
 **Good to know**
 
@@ -328,7 +335,7 @@ Keys are encrypted with your macOS Keychain and never reach the app's UI process
 
 **Community (with an account).** The **Community** page adds friends, by email or friend code, and a feed of each other's rides with kudos and comments. It also has friends leaderboards for the week and month, and three monthly challenges: 500 km, 20 hours and Everest. Friends can open your rides and see them the way you do in History: every number, the charts, the laps and zones, and your notes. **Settings → Community** chooses what goes (the whole ride, charts, heart rate, FTP and weight, notes); simulated rides never show. How it works and what it costs to host: [docs/CLOUD.md](docs/CLOUD.md).
 
-Without an account, everything stays on this Mac. Rides live in the app's database, plus a FIT file per ride in `~/Documents/CrankHog/Rides`; you can change that folder, for example to one in iCloud Drive for free sync. **Settings → Data & backup** saves or restores a full backup zip, or scans the FIT folder to rebuild your history on a new Mac. Nothing leaves the machine unless you sign in to your account, connect Strava, intervals.icu or Google Calendar, turn on an AI provider, let Claude use CrankHog, ride a journey on the real map (which fetches map tiles for the place on screen), or send a bug report. Google Calendar gets only the name, day and description of each planned session. Your AI provider gets what's listed under [What the AI sees](#connecting-services-all-optional), and never your name or anything from Strava. The update check asks GitHub for the newest release and sends no data of yours.
+Without an account, everything stays on this Mac. Rides live in the app's database, plus a FIT file per ride in `~/Documents/CrankHog/Rides`; you can change that folder, for example to one in iCloud Drive for free sync. **Settings → Data & backup** saves or restores a full backup zip, or scans the FIT folder to rebuild your history on a new Mac. Nothing leaves the machine unless you sign in to your account, connect Strava, intervals.icu or Google Calendar, turn on an AI provider, let Claude use CrankHog, ride a journey on the real map (which fetches map tiles for the place on screen), download the natural voices (from Hugging Face and jsDelivr; nothing of yours goes with the request), or send a bug report. Google Calendar gets only the name, day and description of each planned session. Your AI provider gets what's listed under [What the AI sees](#connecting-services-all-optional), and never your name or anything from Strava. The update check asks GitHub for the newest release and sends no data of yours.
 
 ## Reporting a bug
 
@@ -413,5 +420,7 @@ CrankHog looks like a velodrome: Stayer Blue, midnight boards, four painted line
 [MIT](LICENSE). CI checks every shipped dependency for MIT compatibility. Garmin's FIT SDK is used only in the test suite, as a reference decoder, because its license forbids redistribution. The built-in workouts and every coaching line are original.
 
 The journey roads in [`src/renderer/src/journeys/data`](src/renderer/src/journeys/data/LICENSE.md) are © OpenStreetMap contributors under the Open Database License, routed with BRouter, with NASA SRTM elevation (public domain). The journey map is drawn with MapLibre GL JS from [OpenFreeMap](https://openfreemap.org) tiles (© OpenMapTiles, data © OpenStreetMap contributors), with terrain from the [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) open dataset (Mapzen; [sources](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)).
+
+The natural coach voices are [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache-2.0), run with ONNX Runtime (MIT), which ships in the app with its [licence and third-party notices](licenses/onnxruntime). CrankHog's text handling for them (numbers, phoneme fix-ups) is adapted from [kokoro-js](https://github.com/hexgrad/kokoro/tree/main/kokoro.js) (hexgrad, Apache-2.0). They need eSpeak NG to turn words into sounds; it is GPL-3, so CrankHog never ships it: it is downloaded with the voices, from npm's `phonemizer` package, when you ask for them.
 
 The typefaces, Saira and Atkinson Hyperlegible Next, are under the SIL Open Font License 1.1. The caricature photos are not covered by the MIT license: five are U.S. government works in the public domain, and one is under the Government Open Data License – India. Credits, sources and a list of changes are in [`src/renderer/src/coach/toon/heads/ATTRIBUTION.md`](src/renderer/src/coach/toon/heads/ATTRIBUTION.md). The India photo is courtesy of the Prime Minister's Office and the Press Information Bureau, Government of India.
