@@ -246,25 +246,30 @@ export const DEFAULT_SETTINGS: AppSettings = AppSettingsSchema.parse({})
  * before AppSettingsSchema parses it (the schema itself stays a plain object,
  * since AppSettingsPatchSchema is built from its shape).
  *
- * Two jobs:
+ * Three jobs:
  *  - settings saved before speed and weight had their own units get them from
  *    `units`, so an imperial rider keeps mph and lb;
  *  - settings saved before `units` existed at all are pinned to metric, which
  *    is what they were shown at the time. Without this they would inherit the
  *    schema's new imperial default, and a rider who never touched the setting
- *    would come back to a different app.
+ *    would come back to a different app;
+ *  - a coach saved before `coach.onRoad` existed keeps riding the ride-along at
+ *    the target pace, as it did then (a race to win); new installs get the
+ *    coach alongside.
  */
 export function migrateStoredSettings(raw: unknown): unknown {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return raw
   const r = raw as Record<string, unknown>
   const units = r.units === 'metric' || r.units === 'imperial' ? r.units : 'metric'
   const imperial = units === 'imperial'
+  const coach = r.coach !== null && typeof r.coach === 'object' && !Array.isArray(r.coach) ? (r.coach as Record<string, unknown>) : null
   return {
     ...r,
     units,
     // anything unrecognised falls back to the preset, rather than failing the whole file
     speedUnit: r.speedUnit === 'kmh' || r.speedUnit === 'mph' ? r.speedUnit : imperial ? 'mph' : 'kmh',
     weightUnit: r.weightUnit === 'kg' || r.weightUnit === 'lb' ? r.weightUnit : imperial ? 'lb' : 'kg',
+    ...(coach && coach.onRoad === undefined ? { coach: { ...coach, onRoad: 'target' } } : {}),
   }
 }
 
