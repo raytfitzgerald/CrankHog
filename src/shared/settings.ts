@@ -221,6 +221,8 @@ export const AppSettingsSchema = z.object({
     .default({ text: DEFAULT_RIDE_DESCRIPTION, stats: [...DEFAULT_DESCRIPTION_STATS] }),
   /** The version whose What's new the rider last saw: null on a new install, and in versions before What's new existed. */
   whatsNewSeen: z.string().max(40).nullable().default(null),
+  /** One-time changes an update has already made to this device's settings, by id (src/renderer/src/stores/settings-upgrades.ts). */
+  upgrades: z.array(z.string().max(80)).max(100).default([]),
   trainer: TrainerPrefsSchema.default(TrainerPrefsSchema.parse({})),
   coach: CoachPrefsSchema.default(CoachPrefsSchema.parse({})),
   fueling: FuelingPrefsSchema.default(FuelingPrefsSchema.parse({})),
