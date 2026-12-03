@@ -1,11 +1,11 @@
 import 'fake-indexeddb/auto'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { RideSummary } from '@core/ride/types'
 import { addDays, dateKey } from '@core/workout/schedule'
 import { db } from '../../db/db'
 import { TrainingCalendar } from './TrainingCalendar'
-import { calendarMonth, weekStart } from './calendar'
+import { calendarMonth, monthCursor, weekCursor, weekStart } from './calendar'
 import { hoursMinutes, workoutPreview } from './preview'
 import { BUILTINS } from '../../workouts/library'
 import { DEFAULT_FTP_W } from '../../db/athlete-repo'
@@ -201,7 +201,12 @@ describe('TrainingCalendar: a week at a time', () => {
 
   it('switches between the month and the week, and keeps the choice', async () => {
     localStorage.clear()
+    const before = window.crankhog
     window.crankhog = createWebShim()
+    onTestFinished(() => {
+      window.crankhog = before
+      localStorage.clear()
+    })
     render(<TrainingCalendar />)
     await appears(`[data-date="${today}"]`)
     expect(document.querySelector('[data-testid="ride-calendar"]')!.getAttribute('data-view')).toBe('month')
@@ -268,6 +273,37 @@ describe('TrainingCalendar: a week at a time', () => {
     fireEvent.click(screen.getByRole('button', { name: 'This week' }))
     await waitFor(() => expect(days()).toEqual(thisWeek()))
     expect(document.querySelector('[data-today]')!.getAttribute('data-date')).toBe(today)
+  })
+
+  it('stays near the same dates when the view changes: a week ahead shows its month, a month ahead its first week', async () => {
+    week()
+    const month = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' })
+    render(<TrainingCalendar />)
+    await waitFor(() => expect(days()).toEqual(thisWeek()))
+    for (let i = 0; i < 5; i++) fireEvent.click(screen.getByRole('button', { name: 'Next week' }))
+    const thursday = weekCursor(addDays(weekStart(today), 35), today)
+    await waitFor(() => expect(days()[0]).toBe(weekStart(thursday)))
+    act(() => settingsStore.setState({ ...settingsStore.getState(), calendar: { view: 'month' } }))
+    const at = new Date(dayMs(thursday))
+    expect(screen.getByTestId('calendar-month').textContent).toBe(month.format(at))
+    fireEvent.click(screen.getByRole('button', { name: 'Next month' }))
+    const next = new Date(at.getFullYear(), at.getMonth() + 1, 1)
+    act(() => settingsStore.setState({ ...settingsStore.getState(), calendar: { view: 'week' } }))
+    await waitFor(() => expect(days()[0]).toBe(weekStart(monthCursor(next.getFullYear(), next.getMonth(), today))))
+  })
+
+  it('moves on to the new week at midnight when it was showing today', () => {
+    // Sunday 6 December 2026, a minute before midnight; the page's clock ticks once a minute
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+    onTestFinished(() => void vi.useRealTimers())
+    vi.setSystemTime(new Date(2026, 11, 6, 23, 59, 30))
+    week()
+    render(<TrainingCalendar />)
+    expect(days()[0]).toBe('2026-11-30')
+    act(() => void vi.advanceTimersByTime(60_000))
+    expect(days()).toEqual(['2026-12-07', '2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13'])
+    expect(document.querySelector('[data-today]')!.getAttribute('data-date')).toBe('2026-12-07')
+    expect(screen.queryByRole('button', { name: 'This week' })).toBeNull()
   })
 
   it('opens a day from its number, as the month does', async () => {

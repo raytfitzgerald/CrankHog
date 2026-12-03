@@ -53,6 +53,12 @@ export function TrainingCalendar({ onDay }: { onDay?: (day: CalendarDay, mode?: 
   const today = dateKey(nowMs)
   // the day the calendar is on: the month view shows its month, the week view its week
   const [cursor, setCursor] = useState<DateKey>(today)
+  // on today at midnight (a week left open into Monday, say): stay on today
+  const [seenToday, setSeenToday] = useState(today)
+  if (seenToday !== today) {
+    setSeenToday(today)
+    if (cursor === seenToday) setCursor(today)
+  }
   const navigate = useNavigate()
   const [openPlanned, setOpenPlanned] = useState<PlannedOnDay | null>(null)
   const [openActivity, setOpenActivity] = useState<OtherActivity | null>(null)

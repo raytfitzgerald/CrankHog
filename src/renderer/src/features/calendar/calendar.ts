@@ -190,11 +190,13 @@ export const weekStart = (key: DateKey): DateKey => addDays(key, -weekdayOf(key)
 
 /**
  * The day the calendar is on after moving to a month: today in this month,
- * otherwise the 1st. The week view shows the week that day is in.
+ * otherwise its first Thursday, so the week view then shows its first week
+ * that is mostly in the month, not one that is mostly the month before.
  */
 export function monthCursor(year: number, month: number, today: DateKey): DateKey {
   const first = dateKey(new Date(year, month, 1).getTime())
-  return first.slice(0, 7) === today.slice(0, 7) ? today : first
+  if (first.slice(0, 7) === today.slice(0, 7)) return today
+  return addDays(first, (3 - weekdayOf(first) + 7) % 7)
 }
 
 /**

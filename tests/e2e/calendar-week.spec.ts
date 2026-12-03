@@ -50,7 +50,7 @@ test('the Calendar has a week view: every card in full, a week at a time, workou
   const { page, userData } = ctx
   const now = new Date()
   const nextMonday = key(fromMonday(now, 7))
-  const nextWednesday = key(fromMonday(now, 9))
+  const nextTuesday = key(fromMonday(now, 8))
   await seed(page, nextMonday)
   await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Calendar', exact: true }).click()
   const cal = page.getByTestId('ride-calendar')
@@ -77,18 +77,21 @@ test('the Calendar has a week view: every card in full, a week at a time, workou
   await cal.getByRole('button', { name: 'This week' }).click()
   await expect(cal.locator('[data-today]')).toHaveCount(1)
 
-  // next week: drag the planned workout from Monday to Wednesday
+  // next week: drag the planned workout from Monday to Tuesday
   await cal.getByRole('button', { name: 'Next week' }).click()
   const card = cal.locator(`[data-date="${nextMonday}"] [data-testid="calendar-planned"]`)
   await expect(card).toContainText('Sweet spot 3×12')
+  // raw mouse input doesn't scroll, and a pointer near the edge makes the drag scroll the page; on a narrower
+  // window the week is a row a day, so the card goes mid-screen and drops on the next row
+  await card.evaluate((el) => el.scrollIntoView({ block: 'center' }))
   const from = await card.boundingBox()
-  const to = await cal.locator(`[data-date="${nextWednesday}"]`).boundingBox()
+  const to = await cal.locator(`[data-date="${nextTuesday}"]`).boundingBox()
   if (!from || !to) throw new Error('the week is not laid out')
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
   await page.mouse.down()
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 12 })
   await page.mouse.up()
-  const moved = cal.locator(`[data-date="${nextWednesday}"] [data-testid="calendar-planned"]`)
+  const moved = cal.locator(`[data-date="${nextTuesday}"] [data-testid="calendar-planned"]`)
   await expect(moved).toContainText('Sweet spot 3×12')
   await expect(card).toHaveCount(0)
 
@@ -97,7 +100,7 @@ test('the Calendar has a week view: every card in full, a week at a time, workou
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await cal.locator(`[data-date="${nextWednesday}"] [data-testid="calendar-day-menu"]`).click()
+  await cal.locator(`[data-date="${nextTuesday}"] [data-testid="calendar-day-menu"]`).click()
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)

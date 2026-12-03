@@ -150,10 +150,22 @@ describe('calendarWeek', () => {
 describe('moving the calendar', () => {
   const today = '2026-12-02'
 
-  it('lands on today in this month, and on the 1st of any other', () => {
+  it('lands on today in this month, and on the first Thursday of any other, so its week is mostly that month', () => {
     expect(monthCursor(2026, 11, today)).toBe(today)
-    expect(monthCursor(2027, 0, today)).toBe('2027-01-01')
-    expect(monthCursor(2026, 10, today)).toBe('2026-11-01')
+    // 1 Jan 2027 is a Friday: the week with the 1st is mostly December
+    expect(monthCursor(2027, 0, today)).toBe('2027-01-07')
+    // 1 Nov 2026 is a Sunday, 1 Oct a Thursday, 1 Sep a Tuesday
+    expect(monthCursor(2026, 10, today)).toBe('2026-11-05')
+    expect(monthCursor(2026, 9, today)).toBe('2026-10-01')
+    expect(weekStart(monthCursor(2026, 8, today))).toBe('2026-08-31')
+  })
+
+  it('comes back to the same month after a week forward and back', () => {
+    const jan = monthCursor(2027, 0, today)
+    const next = weekCursor(addDays(weekStart(jan), 7), today)
+    const back = weekCursor(addDays(weekStart(next), -7), today)
+    expect(back.slice(0, 7)).toBe('2027-01')
+    expect(weekStart(back)).toBe(weekStart(jan))
   })
 
   it('lands on today in this week, and otherwise on the Thursday, so the month view shows the month most of the week is in', () => {
