@@ -38,3 +38,32 @@ export const COMMUNITY_TERMS: readonly string[] = [
 export function agreedToTerms(version: string | null | undefined): boolean {
   return version === COMMUNITY_TERMS_VERSION
 }
+
+/** The Community settings the terms touch (settings.community). */
+export interface TermsPrefs {
+  shareRides: boolean
+  termsAgreed: string | null
+  termsAsked: string | null
+  sharingPaused: boolean
+}
+
+/**
+ * Whether to put the terms to a signed-in rider when the app opens: once for
+ * each version, and never once they've agreed to it. New riders agree as they
+ * sign up, so only riders who were already signed in get asked.
+ */
+export function shouldAskTerms(p: TermsPrefs): boolean {
+  return !agreedToTerms(p.termsAgreed) && p.termsAsked !== COMMUNITY_TERMS_VERSION
+}
+
+/**
+ * The settings after a rider answers. Agreeing turns sharing back on if "Not
+ * now" turned it off; "Not now" stops sharing rides with friends until they
+ * agree (on the Community page), and remembers whether sharing was on.
+ */
+export function answerTerms<T extends TermsPrefs>(p: T, agree: boolean): T {
+  if (agree) {
+    return { ...p, termsAgreed: COMMUNITY_TERMS_VERSION, termsAsked: COMMUNITY_TERMS_VERSION, shareRides: p.shareRides || p.sharingPaused, sharingPaused: false }
+  }
+  return { ...p, termsAsked: COMMUNITY_TERMS_VERSION, shareRides: false, sharingPaused: p.sharingPaused || p.shareRides }
+}

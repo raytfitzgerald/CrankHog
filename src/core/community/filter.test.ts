@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cleanOptional, cleanText, hasBlockedWords } from './filter'
-import { agreedToTerms, COMMUNITY_TERMS, COMMUNITY_TERMS_VERSION } from './safety'
+import { agreedToTerms, answerTerms, COMMUNITY_TERMS, COMMUNITY_TERMS_VERSION, shouldAskTerms, type TermsPrefs } from './safety'
 import { activityFromRide } from './activity'
 import { DEFAULT_SHARE, sharedRide } from './share'
 import type { RideSummary } from '../ride/types'
@@ -106,6 +106,34 @@ describe('the Community terms', () => {
     expect(agreedToTerms('2020-01-01')).toBe(false)
     expect(agreedToTerms(null)).toBe(false)
     expect(agreedToTerms(undefined)).toBe(false)
+  })
+
+  const prefs = (p: Partial<TermsPrefs> = {}): TermsPrefs => ({ shareRides: true, termsAgreed: null, termsAsked: null, sharingPaused: false, ...p })
+  const V = COMMUNITY_TERMS_VERSION
+
+  it('are put once to a rider who hasn’t agreed, and again only when they change', () => {
+    expect(shouldAskTerms(prefs())).toBe(true)
+    expect(shouldAskTerms(prefs({ termsAgreed: V }))).toBe(false)
+    expect(shouldAskTerms(prefs({ termsAsked: V }))).toBe(false) // said "Not now": the Community page asks from here
+    expect(shouldAskTerms(prefs({ termsAgreed: '2020-01-01', termsAsked: '2020-01-01' }))).toBe(true)
+  })
+
+  it('"Not now" stops sharing, and agreeing later starts it again', () => {
+    const notNow = answerTerms(prefs(), false)
+    expect(notNow).toEqual({ shareRides: false, termsAgreed: null, termsAsked: V, sharingPaused: true })
+    expect(answerTerms(notNow, true)).toEqual({ shareRides: true, termsAgreed: V, termsAsked: V, sharingPaused: false })
+  })
+
+  it('leaves sharing off for a rider who had turned it off themselves', () => {
+    const notNow = answerTerms(prefs({ shareRides: false }), false)
+    expect(notNow).toEqual(expect.objectContaining({ shareRides: false, sharingPaused: false }))
+    expect(answerTerms(notNow, true)).toEqual(expect.objectContaining({ shareRides: false, termsAgreed: V }))
+  })
+
+  it('agreeing straight away (or at sign-up) keeps sharing as it was and asks no more', () => {
+    const agreed = answerTerms(prefs(), true)
+    expect(agreed).toEqual({ shareRides: true, termsAgreed: V, termsAsked: V, sharingPaused: false })
+    expect(shouldAskTerms(agreed)).toBe(false)
   })
 
   it('say zero tolerance, 24 hours and where to write, with no exclamation marks', () => {

@@ -94,6 +94,7 @@ function SafetySection() {
 export function CommunitySection() {
   const signedIn = useCloud((s) => s.status.signedIn)
   const prefs = useSettings((s) => s.community)
+  const agreed = agreedToTerms(prefs.termsAgreed)
   const [msg, setMsg] = useState<string | null>(null)
 
   const save = async (patch: Partial<typeof prefs>) => {
@@ -114,8 +115,16 @@ export function CommunitySection() {
         title="Sharing with friends"
         description="What your friends see of your rides on the Community page. Only friends, only rides from the last five weeks, and never simulated rides or where you rode. Changes reach your rides already shared within a minute."
       >
-        <Field label="Share my rides with friends" hint="Off: friends don’t see your rides at all, and you drop off their time, distance and challenge boards.">
-          <Switch checked={prefs.shareRides} onChange={(v) => void save({ shareRides: v })} label={prefs.shareRides ? 'On' : 'Off'} />
+        <Field
+          label="Share my rides with friends"
+          hint={
+            agreed || prefs.shareRides
+              ? 'Off: friends don’t see your rides at all, and you drop off their time, distance and challenge boards.'
+              : 'Agree to the Community terms on the Community page first.'
+          }
+        >
+          {/* off any time; back on only once the rider has agreed to the terms */}
+          <Switch checked={prefs.shareRides} disabled={!agreed && !prefs.shareRides} onChange={(v) => void save({ shareRides: v, sharingPaused: false })} label={prefs.shareRides ? 'On' : 'Off'} />
         </Field>
         {OPTIONS.map((o) => (
           <Field key={o.key} label={o.label} hint={o.hint}>
