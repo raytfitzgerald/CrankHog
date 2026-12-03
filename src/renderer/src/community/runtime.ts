@@ -1,8 +1,11 @@
 // Community for the life of the page: after each cloud sync, the profile and
 // recent rides go up (publish.ts) and the friends list is refreshed, so the
-// nav can show a request waiting. Nothing runs signed out.
+// nav can show a request waiting. Nothing runs signed out, and nothing goes up
+// before the rider agrees to the Community terms (features/community/TermsGate).
 import { createStore, useStore } from 'zustand'
 import type { FriendRow, MyProfile, ProfilePush } from '@cloud/community'
+import { cleanText } from '@core/community/filter'
+import { agreedToTerms } from '@core/community/safety'
 import { currentFtp, currentProfile } from '../db/athlete-repo'
 import { db } from '../db/db'
 import { readRider } from '../db/rider'
@@ -30,7 +33,7 @@ export async function myProfile(): Promise<ProfilePush> {
   const ftpW = ftp && show ? Math.round(ftp.ftpW) : null
   const weightKg = show ? (profile?.weightKg ?? null) : null
   return {
-    displayName: rider.name?.trim().slice(0, 40) || 'Rider',
+    displayName: cleanText(rider.name?.trim().slice(0, 40) ?? '') || 'Rider',
     photo: rider.photo && rider.photo.length <= MAX_PHOTO ? rider.photo : null,
     ftpW: ftpW !== null && ftpW >= 30 && ftpW <= 800 ? ftpW : null,
     weightKg: weightKg !== null && weightKg >= 25 && weightKg <= 250 ? Math.round(weightKg * 10) / 10 : null,
@@ -49,14 +52,16 @@ export async function refreshCommunity(): Promise<void> {
   }
 }
 
-const publish = () =>
-  publishCommunity({
+const publish = async () => {
+  if (!agreedToTerms(settingsStore.getState().community.termsAgreed)) return
+  await publishCommunity({
     db: db(),
     client: community,
     blobs: { put: bridgeCloud.putBlob, remove: bridgeCloud.removeBlobs },
     profile: myProfile,
     prefs: () => settingsStore.getState().community.share,
   })
+}
 
 /** Publishes now, then refreshes: after a change in Settings → Community, say. */
 export async function publishNow(): Promise<void> {

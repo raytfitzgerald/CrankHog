@@ -177,6 +177,8 @@ export const SharePrefsSchema = z.object({
 export const CommunityPrefsSchema = z.object({
   shareRides: z.boolean().default(true),
   share: SharePrefsSchema.default(SharePrefsSchema.parse({})),
+  /** The version of the Community terms this rider agreed to (core/community/safety.ts); null until they do. */
+  termsAgreed: z.string().max(20).nullable().default(null),
 })
 
 export const AppSettingsSchema = z.object({
