@@ -4,6 +4,7 @@ import { ArrowDownRight, ArrowRight, ArrowUpRight, ChevronsRight, MapPin, Rotate
 import { distanceUnit, elevationUnit, displayElevation, formatLongDistance } from '@core/units'
 import { shownGrade } from '@core/journeys/shown-grade'
 import { lookaheadGrade, sampleAt } from '@core/routes/lookup'
+import { ergOffEffort, shownTargetW } from '@core/ride/plan'
 import type { AthleteSnapshot } from '@core/ride/types'
 import { WorkoutChart } from '../../charts/WorkoutChart'
 import { formatGrade, gradeClass, gradeVar } from '../../routes/grade'
@@ -48,18 +49,20 @@ function Readout({ label, value, unit, sub, colour, testId }: { label: string; v
 
 /**
  * The middle of the cockpit, large: power in the form the rider chose (3 s by default), and where 3 s power sits
- * against the target: a meter whose middle is the target, ±50 % at its ends.
+ * against the target: a meter whose middle is the target, ±50 % at its ends. An FTP-test effort with ERG off has no
+ * target to sit against: the rider sets the pace, and the interval card shows how it's going.
  */
 function PowerPod({ centre, athlete }: { centre: string; athlete: AthleteSnapshot }) {
   const def = WIDGET_BY_ID.get(centre) ?? WIDGET_BY_ID.get('power3s')!
   const { value, unit } = useWidget(def, athlete)
   const p3 = useLive((f) => f.power3s)
-  const target = useRide((s) => s.plan?.targetW ?? null)
-  const range = useRide((s) => s.plan?.targetRangeW ?? null)
+  const target = useRide((s) => shownTargetW(s.plan))
+  const effort = useRide((s) => ergOffEffort(s.plan) !== null)
+  const range = useRide((s) => (shownTargetW(s.plan) === null ? null : (s.plan?.targetRangeW ?? null)))
   const d = target && p3 !== null ? (p3 - target) / target : null
   const tone = d === null ? null : Math.abs(d) <= 0.05 ? 'good' : d < 0 ? 'warn' : 'over'
   const toneVar = tone === 'good' ? 'var(--color-good)' : tone === 'warn' ? 'var(--color-warn)' : tone === 'over' ? 'var(--color-ink-dim)' : 'var(--color-power)'
-  const words = tone === 'good' ? 'On target' : tone === 'warn' ? 'Under' : tone === 'over' ? 'Over' : 'Free ride'
+  const words = tone === 'good' ? 'On target' : tone === 'warn' ? 'Under' : tone === 'over' ? 'Over' : effort ? 'Your pace' : 'Free ride'
   const at = d === null ? null : Math.max(0, Math.min(1, 0.5 + d))
   return (
     <div className="relative flex min-w-36 flex-col items-center px-4 pb-1.5 pt-1.5" data-testid="expanded-power">
@@ -236,8 +239,10 @@ export function IntervalCard() {
   const label = useRide((s) => s.plan?.segmentLabel ?? 'Interval')
   const left = useRide((s) => (s.plan?.segmentRemainingS == null ? null : Math.ceil(s.plan.segmentRemainingS)))
   const elapsed = useRide((s) => s.plan?.segmentElapsedS ?? null)
-  const target = useRide((s) => s.plan?.targetW ?? null)
+  const target = useRide((s) => shownTargetW(s.plan))
   const range = useRide((s) => s.plan?.targetRangeW ?? null)
+  // an FTP-test effort with ERG off: the average so far, which the FTP comes from, in place of a target
+  const effort = useRide((s) => ergOffEffort(s.plan))
   const next = useRide((s) => s.plan?.nextLabel ?? null)
   const share = left !== null && elapsed !== null && left + elapsed > 0 ? elapsed / (left + elapsed) : null
   const soon = left !== null && left <= 10
@@ -246,16 +251,28 @@ export function IntervalCard() {
       <div className="eyebrow truncate text-[10px] text-ink-faint">{label}</div>
       <div className="flex items-baseline justify-center gap-2">
         <span className={cn('tabular font-display text-3xl font-bold leading-none', soon && 'text-accent')}>{left === null ? '—' : formatDuration(left)}</span>
-        {target !== null && (
-          <span className="tabular font-display text-lg font-semibold leading-none" style={{ color: 'var(--color-power)' }}>
-            {range ? `${range[0]}–${range[1]}` : target}
-            <span className="ml-0.5 text-xs text-ink-dim">W</span>
+        {effort ? (
+          <span className="tabular font-display text-lg font-semibold leading-none" style={{ color: 'var(--color-power)' }} data-testid="expanded-effort-avg">
+            {effort.avgW ?? '—'}
+            <span className="ml-0.5 text-xs text-ink-dim">W avg</span>
           </span>
+        ) : (
+          target !== null && (
+            <span className="tabular font-display text-lg font-semibold leading-none" style={{ color: 'var(--color-power)' }}>
+              {range ? `${range[0]}–${range[1]}` : target}
+              <span className="ml-0.5 text-xs text-ink-dim">W</span>
+            </span>
+          )
         )}
       </div>
       {share !== null && (
         <div className="mx-auto mt-1 h-0.5 w-full rounded-full bg-panel-2" aria-hidden>
           <div className="h-0.5 rounded-full bg-accent" style={{ width: `${Math.min(1, share) * 100}%` }} />
+        </div>
+      )}
+      {effort && (
+        <div className="tabular mt-0.5 truncate text-[11px] text-ink-dim" data-testid="expanded-effort-projected">
+          Projected FTP <b className="text-ink">{effort.projectedFtpW ?? '—'} W</b>
         </div>
       )}
       {next && <div className="mt-0.5 truncate text-[11px] text-ink-dim">Next: {next}</div>}
