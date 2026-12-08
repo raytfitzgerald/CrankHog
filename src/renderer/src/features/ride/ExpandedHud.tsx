@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { memo, useMemo, type ReactNode } from 'react'
 import { ArrowDownRight, ArrowRight, ArrowUpRight, ChevronsRight, MapPin, RotateCcw } from 'lucide-react'
 import { distanceUnit, elevationUnit, displayElevation, formatLongDistance } from '@core/units'
+import { shownGrade } from '@core/journeys/shown-grade'
 import { lookaheadGrade, sampleAt } from '@core/routes/lookup'
 import type { AthleteSnapshot } from '@core/ride/types'
 import { WorkoutChart } from '../../charts/WorkoutChart'
@@ -92,10 +93,23 @@ const WidgetReadout = memo(function WidgetReadout({ def, athlete }: { def: Widge
   return <Readout label={def.label} value={value} unit={unit} sub={sub} colour={def.accent} testId={`cockpit-${def.id}`} />
 })
 
-/** The grade underfoot, in the map's grade colours, and the next kilometre's average beneath (on a journey; off one, the plain widget). */
-function GradeReadout() {
+/** Whether the journey's road is the one the rider rides right now (see shownGrade): not scenery, nor under a slope of the trainer's own. */
+function useJourneyRoad(): boolean {
+  const tick = useRide((s) => s.plan?.journey ?? null)
+  const trainer = useLive((f) => f.trainer.rawGradePct)
+  return tick !== null && shownGrade(tick, trainer).road
+}
+
+/**
+ * The grade underfoot, in the map's grade colours, and the next kilometre's average beneath, while the rider rides the
+ * journey's road; on scenery or a slope of the trainer's own, the plain widget, which shows the trainer's.
+ */
+function GradeReadout({ athlete }: { athlete: AthleteSnapshot }) {
   const course = useRide((s) => s.journeyCourse)
   const tick = useRide((s) => s.plan?.journey ?? null)
+  const road = useJourneyRoad()
+  const plain = WIDGET_BY_ID.get('grade')
+  if (!road) return plain ? <WidgetReadout def={plain} athlete={athlete} /> : null
   if (!course || !tick) return null
   const g = tick.gradePct
   const Icon = g > 0.5 ? ArrowUpRight : g < -0.5 ? ArrowDownRight : ArrowRight
@@ -118,7 +132,7 @@ function GradeReadout() {
 }
 
 function Slot({ id, athlete, journey }: { id: string; athlete: AthleteSnapshot; journey: boolean }) {
-  if (id === 'grade' && journey) return <GradeReadout />
+  if (id === 'grade' && journey) return <GradeReadout athlete={athlete} />
   const def = WIDGET_BY_ID.get(id)
   return def ? <WidgetReadout def={def} athlete={athlete} /> : null
 }
@@ -252,10 +266,14 @@ export function IntervalCard() {
 const AHEAD_M = 2_000
 const AHEAD_STEP_M = 25
 
-/** On a journey: the next 2 km of road as a profile in the map's grade colours, the grade now beside it. */
+/**
+ * On a journey: the next 2 km of road as a profile in the map's grade colours, the grade now beside it. Only while the
+ * rider rides that road: on scenery or a slope of the trainer's own, it isn't the road ahead.
+ */
 export function RoadAhead() {
   const course = useRide((s) => s.journeyCourse)
   const tick = useRide((s) => s.plan?.journey ?? null)
+  const road = useJourneyRoad()
   const units = useSettings((s) => s.units)
   // the profile is redrawn every 25 m, not every tick
   const step = tick ? Math.round(tick.positionM / AHEAD_STEP_M) : 0
@@ -273,7 +291,7 @@ export function RoadAhead() {
     }
     return out
   }, [course, step, reversed])
-  if (!course || !tick || pts.length < 2) return null
+  if (!road || !course || !tick || pts.length < 2) return null
   const W = 200
   const H = 40
   const lo = Math.min(...pts.map((p) => p.ele))
