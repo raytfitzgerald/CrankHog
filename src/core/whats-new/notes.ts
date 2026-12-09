@@ -18,6 +18,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '1.8.1',
+    title: 'Friend profiles show "Riding now" only while a friend is riding, and say which days were rides.',
+    points: [
+      '"Riding now" shows while a friend pedals and goes when they stop, pause for a few minutes, or close CrankHog mid-ride. It used to stay on for hours.',
+      'A year of training counts every sport. Days with a ride are orange, days with only runs, swims or other sports are blue, and each square says what was done.',
+    ],
+  },
+  {
     version: '1.8.0',
     title: 'Friends get profiles, duels and crews, and Claude moves to Integrations.',
     points: [
