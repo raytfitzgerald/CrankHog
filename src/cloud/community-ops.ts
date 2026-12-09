@@ -11,7 +11,8 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.profile()
     case 'saveProfile':
       // the card's shape is the rider's own (core/community/profile-card.ts); friends read it through readCard
-      return api.saveProfile({ ...op.profile, status: op.profile.status ?? null, card: (op.profile.card ?? null) as unknown as ProfilePush['card'] })
+      // (left out, the card already in the cloud stays as it is)
+      return api.saveProfile({ ...op.profile, status: op.profile.status ?? null, card: op.profile.card as unknown as ProfilePush['card'] })
     case 'friends':
       return api.friends()
     case 'addFriend':

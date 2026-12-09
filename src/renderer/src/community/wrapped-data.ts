@@ -14,8 +14,11 @@ export function wrappedYear(now: number): number | null {
   return wrappedYearAt(now, offsetAt(now))
 }
 
-/** The rider's year in review. `awardsThisYear` comes from the awards, when the caller has them. */
-export async function loadWrapped(year: number, awardsThisYear = 0): Promise<WrappedSummary> {
+/**
+ * The rider's year in review. `awardsThisYear` comes from the awards, when the caller has them. For the profile
+ * card (`forFriends`), journeys on imported routes are left out: friends never learn a route's name.
+ */
+export async function loadWrapped(year: number, awardsThisYear = 0, opts: { forFriends?: boolean } = {}): Promise<WrappedSummary> {
   // a day either side of the local year covers every time zone; core trims to the year
   const from = new Date(year, 0, 1).getTime() - DAY
   const to = new Date(year + 1, 0, 1).getTime() + DAY
@@ -32,7 +35,7 @@ export async function loadWrapped(year: number, awardsThisYear = 0): Promise<Wra
       rides: rides.map((r) => ({ ...r, utcOffsetMin: offsetAt(r.startedAt) })),
       activities: activities.map((a) => ({ ...a, utcOffsetMin: offsetAt(a.startedAt) })),
       ftp,
-      journeys,
+      journeys: opts.forFriends ? journeys.filter((j) => j.kind !== 'route') : journeys,
       coach: coach.enabled ? (coachPackOrNull(coach.personaId)?.meta.name ?? null) : null,
       awards: awardsThisYear,
     },

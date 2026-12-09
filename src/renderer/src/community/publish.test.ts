@@ -102,4 +102,25 @@ describe('publishing to the feed', () => {
     expect(f.blobs.has('community/b.json.gz')).toBe(false)
     expect(f.client.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ shareRides: false }))
   })
+
+  it('puts the rides up even when the cloud refuses the profile card, and tries the card again next time', async () => {
+    await db().rides.put(ride('a') as never)
+    const f = fakes()
+    const card = { v: 1 } as unknown as NonNullable<ProfilePush['card']>
+    f.client.saveProfile.mockImplementation(async (p: ProfilePush) => {
+      if (p.card) throw new Error('profile card too big')
+      return { ...p, userId: 'me', friendCode: 'ABCDEFGH' }
+    })
+    expect(await run(f, DEFAULT_SHARE, { ...profile, card })).toEqual({ published: 1, removed: 0 })
+    // the second try leaves the card out, so the one already up stays
+    expect(f.client.saveProfile).toHaveBeenLastCalledWith(expect.objectContaining({ displayName: 'Ray', card: undefined }))
+    expect(f.published.has('a')).toBe(true)
+    f.client.saveProfile.mockClear()
+    await run(f, DEFAULT_SHARE, { ...profile, card })
+    expect(f.client.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ card }))
+
+    // without a card to blame, a failure still stops the publish
+    f.client.saveProfile.mockRejectedValue(new Error('offline'))
+    await expect(run(f, DEFAULT_SHARE, { ...profile, shareRides: false })).rejects.toThrow('offline')
+  })
 })

@@ -8,6 +8,7 @@ import { timeAgo } from '@core/community/boards'
 import { FORM_DAYS, formWord, funFacts, type PassportEntry, type ProfileCard } from '@core/community/profile-card'
 import { distanceUnit, elevationUnit, displayElevation, formatLongDistance, type UnitSystem } from '@core/units'
 import { useCourseOutline } from '../../../community/course-outline'
+import { CATALOGUE } from '../../../journeys/catalogue'
 import { useSettings } from '../../../stores/settings'
 import { Card, CardBody, CardHeader } from '../../../ui/Card'
 import { formatDurationShort } from '../../../ui/format'
@@ -216,7 +217,11 @@ export function FormGauge({ form }: { form: NonNullable<ProfileCard['form']> }) 
   )
 }
 
-function PassportStamp({ p, units }: { p: PassportEntry; units: UnitSystem }) {
+/** A journey's name from the catalogue this build ships, not the card's copy: a rider can't put words on a friend's screen this way. */
+const journeyName = (p: PassportEntry) => CATALOGUE.find((c) => c.id === p.courseId)?.name ?? p.name
+
+function PassportStamp({ p: entry, units }: { p: PassportEntry; units: UnitSystem }) {
+  const p = { ...entry, name: journeyName(entry) }
   const outline = useCourseOutline(p.courseId)
   const share = Math.min(1, p.progressM / Math.max(1, p.lengthM))
   const cut = outline ? Math.max(1, Math.round(share * (outline.length - 1))) : 0

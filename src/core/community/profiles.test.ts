@@ -1,11 +1,46 @@
 import { describe, expect, it } from 'vitest'
 import type { FeedActivity } from './activity'
 import { sharedExtras } from './extras'
-import { CARD_MAX_BYTES, buildProfileCard, fitCard, formWord, funFacts, readCard, type CardInput } from './profile-card'
+import { CARD_DB_BYTES, CARD_MAX_BYTES, buildProfileCard, fitCard, formWord, funFacts, jsonbBytes, readCard, type CardInput } from './profile-card'
 import { coffeeOwed, duelOutcome, duelWeek, duelsWon, headToHead, hillBoard, hillsHeld, lastWeek, weekKey, weeklyRecap, type Duel, type DuelScore } from './social'
 
 const DAY = 86_400_000
 const NOW = new Date(2026, 11, 9, 12).getTime() // Wed 9 Dec 2026, noon local
+
+// The listed words are ROT13 here too, like the list (filter.ts says how to read them).
+const BAD = 'shpx'.replace(/[a-z]/g, (c) => String.fromCharCode(((c.charCodeAt(0) - 97 + 13) % 26) + 97))
+
+/** A value as Postgres writes jsonb out as text: a space after each ',' and ':' between items. */
+function pgText(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(pgText).join(', ')}]`
+  if (v && typeof v === 'object')
+    return `{${Object.entries(v)
+      .filter(([, x]) => x !== undefined)
+      .map(([k, x]) => `${JSON.stringify(k)}: ${pgText(x)}`)
+      .join(', ')}}`
+  return JSON.stringify(v)
+}
+
+const WRAPPED: NonNullable<CardInput['wrapped']> = {
+  year: 2026,
+  rides: 3,
+  distanceM: 1,
+  climbM: 1,
+  movingS: 1,
+  kj: 1,
+  topMonth: null,
+  longest: null,
+  biggestClimb: null,
+  bestPower: [],
+  ftp: { from: null, to: null },
+  streakDays: 1,
+  favouriteDay: null,
+  favouriteHour: null,
+  journeysFinished: [],
+  awards: 0,
+  coach: null,
+  otherSports: { run: 0, swim: 0, other: 0 },
+}
 
 const pmc = (days: number) =>
   Array.from({ length: days }, (_, i) => {
@@ -76,9 +111,39 @@ describe('buildProfileCard', () => {
     expect(c.form!.ctl.length).toBe(90)
   })
 
-  it('stays under the database’s size limit', () => {
-    const big = buildProfileCard(base({ awards: Array.from({ length: 400 }, (_, i) => ({ id: `challenge:2026-01:distance${i}`, tier: 1, at: i, label: 'x'.repeat(200) })) }))
-    expect(JSON.stringify(fitCard(big)).length).toBeLessThanOrEqual(CARD_MAX_BYTES)
+  it('stays under the database’s size limit, measured the way the database measures it', () => {
+    // labels beyond ASCII take more than one byte each, and jsonb puts a space after every ',' and ':'
+    const big = { ...buildProfileCard(base()), awards: Array.from({ length: 400 }, (_, i) => ({ id: `challenge:2026-01:distance${i}`, tier: 1, at: i, label: 'é'.repeat(120) })) }
+    expect(JSON.stringify(big).length).toBeLessThan(CARD_DB_BYTES)
+    expect(jsonbBytes(big)).toBeGreaterThan(CARD_DB_BYTES)
+    const fitted = fitCard(big)
+    expect(jsonbBytes(fitted)).toBeLessThanOrEqual(CARD_MAX_BYTES)
+    expect(new TextEncoder().encode(pgText(fitted)).length).toBe(jsonbBytes(fitted))
+  })
+
+  it('counts bytes as jsonb text does', () => {
+    for (const v of [null, 1.5, 'a', '', [], {}, [1, 2, 3], { a: 1, b: [true, null] }, { 'k,:"': 'v,: "x" \\ é 🐗 \n' }, [{ x: 'Côte d’Azur' }, 'naïve']]) {
+      expect(jsonbBytes(v)).toBe(new TextEncoder().encode(pgText(v)).length)
+    }
+  })
+
+  it('masks listed words in what the rider wrote, going up and coming down', () => {
+    const c = buildProfileCard(
+      base({
+        passport: [{ courseId: 'ventoux', name: `Mont ${BAD}`, kind: 'drop', lengthM: 21_000, progressM: 21_000, finishedAt: NOW, stamps: 3 }],
+        coach: { id: 'custom:abc', name: `Coach ${BAD}` },
+        wrapped: { ...WRAPPED, longest: { name: `Long ${BAD}`, distanceM: 1, movingS: 1, at: 1 }, biggestClimb: { name: `Up ${BAD}`, climbM: 1, at: 1 }, journeysFinished: [`Trip ${BAD}`], coach: `Coach ${BAD}` },
+      }),
+    )
+    expect(c.passport[0]!.name).toBe('Mont ****')
+    expect(c.coach!.name).toBe('Coach ****')
+    expect(c.wrapped).toEqual(expect.objectContaining({ longest: expect.objectContaining({ name: 'Long ****' }), biggestClimb: expect.objectContaining({ name: 'Up ****' }), journeysFinished: ['Trip ****'], coach: 'Coach ****' }))
+    // a card straight from the API, unmasked, is masked as it's read
+    const raw = { ...JSON.parse(JSON.stringify(c)), passport: [{ ...c.passport[0], name: `Mont ${BAD}` }], coach: { id: 'custom:abc', name: `Coach ${BAD}` }, wrapped: { ...c.wrapped, longest: { name: `Long ${BAD}`, distanceM: 1, movingS: 1, at: 1 } } }
+    const read = readCard(raw)!
+    expect(read.passport[0]!.name).toBe('Mont ****')
+    expect(read.coach!.name).toBe('Coach ****')
+    expect(read.wrapped!.longest!.name).toBe('Long ****')
   })
 
   it('reads a card back, and refuses junk', () => {
@@ -105,6 +170,11 @@ describe('sharedExtras', () => {
     )
     expect(x).toBeNull()
     expect(sharedExtras({ bridges: 3, shoutout: { coachId: 'c', coachName: 'C', text: 'Nice', for: 'ftp' } }, { shoutout: true })).toEqual({ bridges: 3, shoutout: { coachId: 'c', coachName: 'C', text: 'Nice', for: 'ftp' } })
+  })
+
+  it('masks listed words in the shout-out and the coach’s name on the way up', () => {
+    const x = sharedExtras({ shoutout: { coachId: 'custom:abc', coachName: `Coach ${BAD}`, text: `What a ${BAD} ride`, for: 'ftp' } }, { shoutout: true })
+    expect(x!.shoutout).toEqual(expect.objectContaining({ coachName: 'Coach ****', text: 'What a **** ride' }))
   })
 })
 

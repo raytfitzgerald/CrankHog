@@ -27,8 +27,11 @@ export interface MyProfile {
 }
 
 export type ProfilePush = Omit<MyProfile, 'friendCode' | 'userId'> & {
-  /** What friends see on the profile page (core/community/profile-card.ts); null when the rider hides it. */
-  card: ProfileCard | null
+  /**
+   * What friends see on the profile page (core/community/profile-card.ts); null when the rider hides it.
+   * Undefined leaves the card in the cloud as it is (publish.ts, when the cloud refused a new one).
+   */
+  card: ProfileCard | null | undefined
 }
 
 /** A friend's profile page (rider_profile()). */
@@ -323,7 +326,8 @@ export class CommunityApi {
             weight_kg: p.weightKg,
             share_rides: p.shareRides,
             status: p.status?.trim() || null,
-            card: p.card,
+            // left out of the row when undefined: the card already up stays
+            ...(p.card !== undefined ? { card: p.card } : {}),
             updated_at: new Date().toISOString(),
           },
           { onConflict: 'user_id' },

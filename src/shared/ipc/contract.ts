@@ -9,6 +9,7 @@
 // a unit test keeps that list identical to the keys of `invoke`.
 import { z } from 'zod'
 import { hasBlockedWords } from '@core/community/filter'
+import { CARD_DB_BYTES, jsonbBytes } from '@core/community/profile-card'
 import { REPORT_NOTE_MAX } from '@core/community/safety'
 import { AppSettingsPatchSchema, AppSettingsSchema, DeviceRoleSchema, type AppSettings } from '../settings'
 import { RideCommandSchema, type LiveBroadcast, type RideCommand } from '../live'
@@ -245,8 +246,13 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
       weightKg: z.number().min(25).max(250).nullable(),
       shareRides: z.boolean(),
       status: Said(80).nullable().optional(),
-      // the profile card (core/community/profile-card.ts): checked for size here, and by the database
-      card: Json(96_000).nullable().optional(),
+      // the profile card (core/community/profile-card.ts): checked for size here as the database counts it, and by the database.
+      // Left out, the card in the cloud stays as it is.
+      card: z
+        .record(z.string(), z.unknown())
+        .refine((x) => jsonbBytes(x) <= CARD_DB_BYTES, 'profile card too big')
+        .nullable()
+        .optional(),
     }),
   }),
   z.object({ op: z.literal('setRiding'), on: z.boolean() }),

@@ -2,6 +2,7 @@
 // on, Sir Loin's race, the bridges and climbs it crossed, and the coach's
 // shout-out for a best. Kept on the ride (RideSummary.extras), counted by the
 // awards, and shared with friends (minus anything about an imported route).
+import { cleanText } from './filter'
 
 /** A climb ridden from its foot to its top on a journey course (src/core/journeys/climbs.ts). */
 export interface ClimbTime {
@@ -53,6 +54,7 @@ export function sharedExtras(x: RideExtras | undefined, opts: { shoutout: boolea
   if (x.bridges) out.bridges = x.bridges
   const climbs = (x.climbs ?? []).filter((c) => !privateCourse(c.courseId)).slice(0, 20)
   if (climbs.length > 0) out.climbs = climbs.map((c) => ({ courseId: c.courseId, climbId: c.climbId.slice(0, 80), seconds: Math.round(c.seconds) }))
-  if (opts.shoutout && x.shoutout) out.shoutout = { ...x.shoutout, text: x.shoutout.text.slice(0, 280), coachName: x.shoutout.coachName.slice(0, 60) }
+  // the coach's name can be a custom coach's, which the rider wrote; the line is AI's: both are masked like anything a rider writes
+  if (opts.shoutout && x.shoutout) out.shoutout = { ...x.shoutout, text: cleanText(x.shoutout.text.slice(0, 280)), coachName: cleanText(x.shoutout.coachName.slice(0, 60)) }
   return Object.keys(out).length > 0 ? out : null
 }

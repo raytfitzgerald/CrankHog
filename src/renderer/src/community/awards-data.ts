@@ -165,7 +165,7 @@ export async function myCard(social: AwardSocial | null, now = Date.now(), statu
   const coachId = settingsStore.getState().coach.personaId
   const pack = coachPackOrNull(coachId)
   const year = wrappedYear(now)
-  const wrapped = year === null ? null : await loadWrapped(year, earned.filter((a) => new Date(a.at).getFullYear() === year).length).catch(() => null)
+  const wrapped = year === null ? null : await loadWrapped(year, earned.filter((a) => new Date(a.at).getFullYear() === year).length, { forFriends: true }).catch(() => null)
   return buildProfileCard({
     now,
     rides: rides.filter((r) => !r.simulated),

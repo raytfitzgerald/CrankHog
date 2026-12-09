@@ -49,8 +49,15 @@ export async function publishCommunity(deps: {
   // the card is worked out afresh each time: only a change in what it says sends it again
   const ph = hashValue(profile.card ? { ...profile, card: { ...profile.card, updatedAt: 0 } } : profile)
   if (state.get('profile')?.hash !== ph) {
-    await client.saveProfile(profile)
-    next.push({ id: stateId('profile'), kind: KIND, key: 'profile', hash: ph, rev: 0 })
+    try {
+      await client.saveProfile(profile)
+      next.push({ id: stateId('profile'), kind: KIND, key: 'profile', hash: ph, rev: 0 })
+    } catch (e) {
+      // a card the cloud won't take (too big, say) mustn't keep the rides back: the rest of the profile goes up,
+      // the card already there stays, and the new one is tried again next time (no hash saved)
+      if (!profile.card) throw e
+      await client.saveProfile({ ...profile, card: undefined })
+    }
   }
 
   const rides = await db.rides.toArray()

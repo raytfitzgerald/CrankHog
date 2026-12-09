@@ -33,7 +33,7 @@ async function call<T>(op: CommunityOp): Promise<T> {
 export const community = {
   profile: () => call<MyProfile | null>({ op: 'profile' }),
   // the card is checked for size by CommunityOpSchema and read back with readCard
-  saveProfile: (profile: ProfilePush) => call<MyProfile>({ op: 'saveProfile', profile: { ...profile, card: profile.card as unknown as Record<string, unknown> | null } }),
+  saveProfile: (profile: ProfilePush) => call<MyProfile>({ op: 'saveProfile', profile: { ...profile, card: profile.card as unknown as Record<string, unknown> | null | undefined } }),
   setRiding: (on: boolean) => call<void>({ op: 'setRiding', on }),
   riderProfile: (userId: string) => call<RiderProfile | null>({ op: 'riderProfile', userId }),
   friendsNow: () => call<FriendNow[]>({ op: 'friendsNow' }),

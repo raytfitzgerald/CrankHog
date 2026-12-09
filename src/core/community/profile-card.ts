@@ -11,8 +11,10 @@ import { cleanText } from './filter'
 import type { WrappedSummary } from './wrapped'
 
 export const CARD_VERSION = 1
-/** The database refuses bigger cards (supabase/migrations/*_community_profiles.sql). */
-export const CARD_MAX_BYTES = 96_000
+/** The database refuses a card whose jsonb text is bigger than this, in UTF-8 bytes (supabase/migrations/*_community_profiles.sql). */
+export const CARD_DB_BYTES = 98_304
+/** What a card is cut down to, as the database counts it (jsonbBytes), leaving a margin under CARD_DB_BYTES. */
+export const CARD_MAX_BYTES = 94_000
 export const CURVE_DURATIONS = [5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600] as const
 export const YEAR_DAYS = 53 * 7
 export const FORM_DAYS = 90
@@ -157,19 +159,63 @@ export function buildProfileCard(i: CardInput): ProfileCard {
     form,
     levels: i.levels,
     coach: i.coach ? { id: i.coach.id.slice(0, 80), name: cleanText(i.coach.name.slice(0, 60)) } : null,
-    passport: i.passport.filter((p) => !p.courseId.startsWith('route:')).slice(0, 60),
+    passport: i.passport
+      .filter((p) => !p.courseId.startsWith('route:'))
+      .slice(0, 60)
+      .map((p) => ({ ...p, name: cleanText(p.name.slice(0, 80)) })),
     awards: [...i.awards].slice(0, 400),
     pinned: i.pinned.filter((id) => i.awards.some((a) => a.id === id)).slice(0, 3),
     race: i.race ? { ...i.race, name: cleanText(i.race.name.slice(0, 80)) } : null,
-    wrapped: i.wrapped,
+    wrapped: i.wrapped ? cleanWrapped(i.wrapped) : null,
     hills: [...hills.values()].slice(0, 200),
   }
   return fitCard(card)
 }
 
+/** Wrapped's ride titles, journeys and coach as friends get them: with listed words masked. */
+function cleanWrapped(w: WrappedSummary): WrappedSummary {
+  return {
+    ...w,
+    longest: w.longest ? { ...w.longest, name: cleanText(String(w.longest.name)) } : null,
+    biggestClimb: w.biggestClimb ? { ...w.biggestClimb, name: cleanText(String(w.biggestClimb.name)) } : null,
+    journeysFinished: Array.isArray(w.journeysFinished) ? w.journeysFinished.map((n) => cleanText(String(n))) : [],
+    coach: typeof w.coach === 'string' ? cleanText(w.coach) : null,
+  }
+}
+
+/**
+ * The size the database checks a JSON value against: its jsonb text, which
+ * puts a space after every ',' and ':' between items, in UTF-8 bytes.
+ * JSON.stringify's length counts neither the spaces nor the extra bytes of
+ * anything beyond ASCII.
+ */
+export function jsonbBytes(value: unknown): number {
+  const s = JSON.stringify(value) ?? 'null'
+  let bytes = 0
+  let inString = false
+  let escaped = false
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i)
+    if (c >= 0xd800 && c <= 0xdbff) {
+      // a pair of surrogates: one character, four bytes
+      bytes += 4
+      i++
+      continue
+    }
+    bytes += c < 0x80 ? 1 : c < 0x800 ? 2 : 3
+    if (inString) {
+      if (escaped) escaped = false
+      else if (c === 0x5c) escaped = true
+      else if (c === 0x22) inString = false
+    } else if (c === 0x22) inString = true
+    else if (c === 0x2c || c === 0x3a) bytes += 1
+  }
+  return bytes
+}
+
 /** Keeps a card under the database's limit, dropping the bulkiest extras first. */
 export function fitCard(card: ProfileCard): ProfileCard {
-  const size = (c: ProfileCard) => JSON.stringify(c).length
+  const size = jsonbBytes
   let c = card
   if (size(c) <= CARD_MAX_BYTES) return c
   c = { ...c, wrapped: null }
@@ -212,9 +258,10 @@ export function readCard(raw: unknown): ProfileCard | null {
     ...(c as ProfileCard),
     awards: Array.isArray(c.awards) ? c.awards.filter((a) => a && typeof a.id === 'string' && typeof a.at === 'number') : [],
     pinned: Array.isArray(c.pinned) ? c.pinned.filter((p) => typeof p === 'string') : [],
-    passport: Array.isArray(c.passport) ? c.passport : [],
+    passport: Array.isArray(c.passport) ? c.passport.filter((p) => p && typeof p.courseId === 'string').map((p) => ({ ...p, name: cleanText(String(p.name ?? '')) })) : [],
     hills: Array.isArray(c.hills) ? c.hills : [],
     race: c.race && typeof c.race.name === 'string' ? { ...c.race, name: cleanText(c.race.name) } : null,
     coach: c.coach && typeof c.coach.name === 'string' ? { ...c.coach, name: cleanText(c.coach.name) } : null,
+    wrapped: c.wrapped && typeof c.wrapped === 'object' ? cleanWrapped(c.wrapped) : null,
   }
 }
