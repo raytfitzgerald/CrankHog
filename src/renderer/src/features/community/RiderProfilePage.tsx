@@ -329,7 +329,7 @@ function Header({
             seed={[...shown.userId].reduce((n, ch) => n * 31 + ch.charCodeAt(0), 7) >>> 0}
           />
           <p className="mt-1.5 text-xs text-ink-faint">
-            {riding ? 'Out riding now.' : form ? MOOD_LINE[form.word] : 'Tap to say hi.'}
+            {riding ? 'Out riding now.' : form ? MOOD_LINE[form.word] : 'Say hi with the mouse, or click for a trick.'}
             {!mine && avatar === null && ' They haven’t dressed up yet.'}
           </p>
         </div>

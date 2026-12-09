@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { AvatarClock, EMOTES, type Emote } from '@core/avatar/animate'
+import { AvatarClock, pickTrick, type Emote } from '@core/avatar/animate'
 import { AVATAR_H, AVATAR_W, drawAvatarScene, drawRidingScene, nightAt, RIDING_H, RIDING_W } from '@core/avatar/figure'
 import type { Look } from '@core/wardrobe'
 import { patchSettings, useSettings } from '../../stores/settings'
@@ -9,16 +9,18 @@ import { useReducedMotion } from '../../ui/use-reduced-motion'
 import type { AvatarScene } from './avatar-3d'
 
 // The rider's avatar: big, in their kit, beside their bike, alive like a Mii
-// (core/avatar). In pixels or in 3D, as this device last chose. A click or a
-// tap makes it do something; the chips below pick what. While the rider is
-// out riding it's on the bike, pedalling. Nothing animates off screen, with
-// the window hidden, or (but for the emote asked for) under Reduce Motion.
+// (core/avatar). In pixels or in 3D, as this device last chose. The mouse
+// coming over it gets a wave; a click sets off a trick (a jump, a flex, a
+// cheer or a spin; on a phone, with nothing to hover, a tap can wave too).
+// While the rider is out riding it's on the bike, pedalling. Nothing animates
+// off screen, with the window hidden, or (but for the emote asked for) under
+// Reduce Motion.
 
 /** Pixel art moves at the Pixel Road's pace, not the screen's. */
 const FRAME_MS = 80
 
-const EMOTE_LABEL: Record<Emote, string> = { wave: 'Wave', jump: 'Jump', flex: 'Flex', cheer: 'Cheer', spin: 'Spin', stretch: 'Stretch', yawn: 'Yawn' }
-const CHIPS: readonly Emote[] = ['wave', 'jump', 'flex', 'cheer', 'spin']
+/** Whether this device has a mouse (or pen) to hover with. */
+const canHover = () => typeof matchMedia !== 'undefined' && matchMedia('(hover: hover)').matches
 
 /** Runs `frame` on animation frames while the element is on screen and the window shown. */
 function useLiveLoop(el: React.RefObject<HTMLElement | null>, frame: (now: number) => void, on: boolean): void {
@@ -53,8 +55,6 @@ export interface AvatarStageProps {
   mood?: number
   /** Said in a bubble over their head: the rider's status line. */
   says?: string | null
-  /** The emote chips under the stage. */
-  chips?: boolean
   /** The 2D / 3D switch. */
   switcher?: boolean
   /** An emote asked for from outside (a wave sent): plays when this changes. */
@@ -64,7 +64,7 @@ export interface AvatarStageProps {
   label?: string
 }
 
-export function AvatarStage({ look, riding = false, mood = 0.6, says, chips = true, switcher = true, cue, seed = 7, className, label = 'Avatar' }: AvatarStageProps) {
+export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher = true, cue, seed = 7, className, label = 'Avatar' }: AvatarStageProps) {
   const view = useSettings((s) => s.avatar.view)
   const reduced = useReducedMotion()
   const [clock] = useState(() => new AvatarClock(seed, performance.now()))
@@ -72,7 +72,7 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, chips = tr
   const three = view === '3d' && !failed3d
   const box = useRef<HTMLDivElement>(null)
   const scene = useRef<AvatarScene | null>(null)
-  const [next, setNext] = useState(0)
+  const last = useRef<Emote | null>(null)
 
   useEffect(() => clock.setMood(mood), [clock, mood])
 
@@ -86,11 +86,15 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, chips = tr
     scene.current?.play(cue.emote)
   }, [cue, clock])
 
-  const tap = () => {
-    if (riding) return
-    // each tap the next trick: wave first, then round the rest
-    play(EMOTES[next % EMOTES.length]!)
-    setNext((n) => n + 1)
+  const trick = () => {
+    const e = pickTrick(last.current, Math.random(), canHover())
+    last.current = e
+    play(e)
+  }
+  // a hello when the mouse comes over them, unless they're in the middle of something
+  const hello = (e: React.PointerEvent) => {
+    if (e.pointerType === 'touch' || clock.playing(performance.now())) return
+    play('wave')
   }
 
   return (
@@ -100,7 +104,8 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, chips = tr
         className="relative aspect-square w-full select-none overflow-hidden rounded-xl bg-[#8fcaf2] [-webkit-touch-callout:none]"
         role="img"
         aria-label={`${label}${riding ? ', riding now' : ''}`}
-        onClick={tap}
+        onClick={trick}
+        onPointerEnter={hello}
         onContextMenu={(e) => e.preventDefault()}
       >
         {three ? (
@@ -115,36 +120,20 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, chips = tr
           </div>
         )}
       </div>
-      {(chips || switcher) && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {chips &&
-            !riding &&
-            CHIPS.map((e) => (
-              <button
-                key={e}
-                type="button"
-                onClick={() => play(e)}
-                className="no-drag rounded-full border border-line bg-panel-2 px-2.5 py-0.5 text-xs font-semibold text-ink-dim hover:border-line-strong hover:text-ink"
-                data-testid={`emote-${e}`}
-              >
-                {EMOTE_LABEL[e]}
-              </button>
-            ))}
-          {switcher && (
-            <Segmented
-              value={three ? '3d' : '2d'}
-              onChange={(v) => {
-                setFailed3d(false)
-                void patchSettings({ avatar: { view: v } })
-              }}
-              options={[
-                { value: '2d', label: '2D' },
-                { value: '3d', label: '3D', hint: failed3d ? 'This device couldn’t draw the 3D avatar' : undefined },
-              ]}
-              ariaLabel="Draw the avatar"
-              className="ml-auto"
-            />
-          )}
+      {switcher && (
+        <div className="flex justify-end">
+          <Segmented
+            value={three ? '3d' : '2d'}
+            onChange={(v) => {
+              setFailed3d(false)
+              void patchSettings({ avatar: { view: v } })
+            }}
+            options={[
+              { value: '2d', label: '2D' },
+              { value: '3d', label: '3D', hint: failed3d ? 'This device couldn’t draw the 3D avatar' : undefined },
+            ]}
+            ariaLabel="Draw the avatar"
+          />
         </div>
       )}
     </div>
@@ -202,10 +191,13 @@ function Avatar3D({
 }) {
   const holder = useRef<HTMLDivElement>(null)
   const scene = useRef<AvatarScene | null>(null)
-  const first = useRef({ look, riding, mood })
+  // what to draw as of the last render: a change that comes while the scene is still coming up (a friend's avatar
+  // arriving) is put on it once it's ready
+  const latest = useRef({ look, riding, mood })
   const told = useRef({ onReady, onFail })
   useLayoutEffect(() => {
     told.current = { onReady, onFail }
+    latest.current = { look, riding, mood }
   })
   useEffect(() => {
     let live = true
@@ -218,12 +210,16 @@ function Avatar3D({
     el.setAttribute('aria-hidden', 'true')
     box.appendChild(el)
     void import('./avatar-3d')
-      .then((m) => m.createAvatar3D(el, first.current.look, { reduceMotion: reduced }))
-      .then((s) => {
+      .then((m) => {
+        const drawn = latest.current.look
+        return m.createAvatar3D(el, drawn, { reduceMotion: reduced }).then((s) => ({ s, drawn }))
+      })
+      .then(({ s, drawn }) => {
         if (!live) return s.dispose()
         scene.current = s
-        s.setRiding(first.current.riding)
-        s.setMood(first.current.mood)
+        if (latest.current.look !== drawn) void s.setLook(latest.current.look)
+        s.setRiding(latest.current.riding)
+        s.setMood(latest.current.mood)
         told.current.onReady(s)
       })
       .catch((e: unknown) => {

@@ -8,6 +8,18 @@
 export type Emote = 'wave' | 'jump' | 'flex' | 'cheer' | 'spin' | 'stretch' | 'yawn'
 export const EMOTES: readonly Emote[] = ['wave', 'jump', 'flex', 'cheer', 'spin', 'stretch', 'yawn']
 
+/** What a click on the avatar can set off (a mouse over it waves instead). */
+export const TRICKS: readonly Emote[] = ['jump', 'flex', 'cheer', 'spin']
+
+/**
+ * The trick for a click: any of TRICKS but the one just done, picked by `r` (0..1). With no mouse to hover (a phone),
+ * a tap can wave too.
+ */
+export function pickTrick(last: Emote | null, r: number, canHover = true): Emote {
+  const pool = (canHover ? TRICKS : (['wave', ...TRICKS] as const)).filter((e) => e !== last)
+  return pool[Math.min(pool.length - 1, Math.floor(r * pool.length))]!
+}
+
 /** Where a hand is, with the elbow, for one arm (core/avatar/figure.ts has the shapes). */
 export type ArmPose = 'down' | 'rest' | 'hip' | 'wave1' | 'wave2' | 'up' | 'flex' | 'watch' | 'chin' | 'mouth' | 'stretch'
 

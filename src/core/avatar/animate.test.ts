@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { AvatarClock, EMOTE_MS, EMOTES, moodFromForm } from './animate'
+import { AvatarClock, EMOTE_MS, EMOTES, moodFromForm, pickTrick, TRICKS } from './animate'
 
 const run = (clock: AvatarClock, from: number, to: number, step = 80) => {
   const poses = []
@@ -60,6 +60,20 @@ describe('the avatar clock', () => {
     const f = run(fresh, 0, 120_000)
     expect(f.some((p) => p.lift > 0)).toBe(true)
     expect(f.some((p) => p.mouth === 'yawn')).toBe(false)
+  })
+
+  it('picks a trick for a click, never the one just done, and waves only on a tap with no mouse to hover', () => {
+    const seen = new Set<string>()
+    for (let i = 0; i < 40; i++) {
+      const t = pickTrick('flex', i / 40)
+      expect(t).not.toBe('flex')
+      expect(TRICKS).toContain(t)
+      seen.add(t)
+    }
+    expect([...seen].sort()).toEqual(['cheer', 'jump', 'spin'])
+    expect(pickTrick(null, 0.999)).toBe('spin')
+    const tapped = new Set(Array.from({ length: 50 }, (_, i) => pickTrick(null, i / 50, false)))
+    expect(tapped.has('wave')).toBe(true)
   })
 
   it('reads form as mood', () => {
