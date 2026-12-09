@@ -133,7 +133,7 @@ function Recap() {
           <div className="mt-1 font-display text-2xl font-bold tabular-nums">
             {formatLongDistance(r.distanceM, units, 0)} {distanceUnit(units)}
             <span className="ml-3 text-base font-semibold text-ink-dim">
-              {formatDurationShort(r.movingS)} · {Math.round(displayElevation(r.climbM, units)).toLocaleString()} {elevationUnit(units)} up · {r.rides} {r.rides === 1 ? 'ride' : 'rides'} by {r.riders}
+              {formatDurationShort(r.movingS)} · {Math.round(displayElevation(r.climbM, units)).toLocaleString()} {elevationUnit(units)} up · {r.rides} {r.rides === 1 ? 'ride' : 'rides'} by {r.riders} {r.riders === 1 ? 'rider' : 'riders'}
             </span>
           </div>
           {facts.length > 0 && <p className="mt-1 text-sm text-ink-dim">{facts.join(', ').replace(/^./, (c) => c.toUpperCase())}.</p>}

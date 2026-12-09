@@ -95,12 +95,17 @@ function SafetySection() {
   )
 }
 
+/** Saves a Community setting and puts it in front of friends; `say` hears how that went, `done` is what it says after. */
+type SaveCommunity = (patch: Partial<AppSettings['community']>, say?: (msg: string | null) => void, done?: string) => Promise<void>
+
 /** Your profile page: what's on it, your status line, your race, and the coach's shout-outs. */
-function ProfileSection({ save, signedIn }: { save: (patch: Partial<AppSettings['community']>) => Promise<void>; signedIn: boolean }) {
+function ProfileSection({ save, signedIn }: { save: SaveCommunity; signedIn: boolean }) {
   const prefs = useSettings((s) => s.community)
   const me = useCommunity((s) => s.profile?.userId ?? null)
   const [status, setStatus] = useState(prefs.status ?? '')
-  const [statusMsg, setStatusMsg] = useState<string | null>(null)
+  const [statusMsg, setStatusMsg] = useState<{ text: string; bad: boolean } | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
+  const saveProfile = (patch: Partial<AppSettings['community']>) => save(patch, setMsg, 'Your friends see your profile this way now.')
   const [ai, setAi] = useState<boolean | null>(null)
   useEffect(() => {
     let live = true
@@ -113,9 +118,10 @@ function ProfileSection({ save, signedIn }: { save: (patch: Partial<AppSettings[
   }, [])
   const saveStatus = async () => {
     const v = status.trim()
-    if (v && hasBlockedWords(v)) return setStatusMsg(WORDS_REFUSED)
+    if (v && hasBlockedWords(v)) return setStatusMsg({ text: WORDS_REFUSED, bad: true })
     setStatusMsg(null)
-    await save({ status: v || null })
+    // said beside the status line, not in Sharing with friends above
+    await save({ status: v || null }, (m) => setStatusMsg(m ? { text: m, bad: false } : null), v ? 'Your friends see your new status now.' : 'Your status line is gone for your friends too.')
   }
   return (
     <Section
@@ -136,10 +142,10 @@ function ProfileSection({ save, signedIn }: { save: (patch: Partial<AppSettings[
       }
     >
       <Field label="Show my awards and totals" hint="Off: friends see your name, photo and status, and your rides in the feed, but not your profile card. The power curve goes only with “The whole ride” on.">
-        <Switch checked={prefs.awards} onChange={(v) => void save({ awards: v })} label={prefs.awards ? 'On' : 'Off'} />
+        <Switch checked={prefs.awards} onChange={(v) => void saveProfile({ awards: v })} label={prefs.awards ? 'On' : 'Off'} />
       </Field>
       <Field label="My next race" hint="Your next A race (or the nearest race) from the calendar, with a countdown, on your profile. Friends can send you a cheer for it, which waits on your Home screen.">
-        <Switch checked={prefs.shareRace} disabled={!prefs.awards} onChange={(v) => void save({ shareRace: v })} label={prefs.shareRace ? 'On' : 'Off'} />
+        <Switch checked={prefs.shareRace} disabled={!prefs.awards} onChange={(v) => void saveProfile({ shareRace: v })} label={prefs.shareRace ? 'On' : 'Off'} />
       </Field>
       <Field label="Status line" hint="A few words under your name: what you’re training for, or why you’re quiet.">
         <div className="flex max-w-md gap-2 pt-1">
@@ -148,7 +154,11 @@ function ProfileSection({ save, signedIn }: { save: (patch: Partial<AppSettings[
             Save
           </Button>
         </div>
-        {statusMsg && <div className="pt-1 text-xs text-bad">{statusMsg}</div>}
+        {statusMsg && (
+          <div className={statusMsg.bad ? 'pt-1 text-xs text-bad' : 'pt-1 text-xs text-ink-dim'} role={statusMsg.bad ? 'alert' : 'status'}>
+            {statusMsg.text}
+          </div>
+        )}
       </Field>
       <Field
         label="Coach shout-outs"
@@ -158,8 +168,13 @@ function ProfileSection({ save, signedIn }: { save: (patch: Partial<AppSettings[
             : 'When you set a best (a power best, a new FTP, an award), your coach writes a line about it, in their own voice, and friends see it on the ride.'
         }
       >
-        <Switch checked={prefs.shoutouts} onChange={(v) => void save({ shoutouts: v })} label={prefs.shoutouts ? 'On' : 'Off'} />
+        <Switch checked={prefs.shoutouts} onChange={(v) => void saveProfile({ shoutouts: v })} label={prefs.shoutouts ? 'On' : 'Off'} />
       </Field>
+      {msg && (
+        <div className="py-2 text-sm text-ink-dim" role="status">
+          {msg}
+        </div>
+      )}
     </Section>
   )
 }
@@ -172,15 +187,15 @@ export function CommunitySection() {
   const agreed = agreedToTerms(prefs.termsAgreed)
   const [msg, setMsg] = useState<string | null>(null)
 
-  const save = async (patch: Partial<typeof prefs>) => {
+  const save: SaveCommunity = async (patch, say = setMsg, done = 'Your friends see your rides this way now.') => {
     await patchSettings({ community: { ...prefs, ...patch } })
     if (!signedIn) return
-    setMsg('Updating what your friends see…')
+    say('Updating what your friends see…')
     try {
       await publishNow()
-      setMsg('Your friends see your rides this way now.')
+      say(done)
     } catch {
-      setMsg('Saved. Your friends see the change after the next sync.')
+      say('Saved. Your friends see the change after the next sync.')
     }
   }
 
