@@ -306,6 +306,31 @@ like CrankHog's instrument panel. These are its rules.
   weather still update, once a second. It draws nothing at all while nobody can
   see the window.
 
+## The trophy case
+
+The medals riders earn are the Pixel Road's second exception: drawn 16-bit
+pixel art, not theme tokens (`src/core/awards/medal-art.ts`, checked by
+`medal-art.test.ts`). Each is a ribbon over a round disc with a milled rim, in
+its tier's metal, with a 12-pixel motif in the middle. The motifs are a few
+rows of ASCII each, so a change to one is easy to review.
+
+- **Their own metal palette.** Bronze, silver and gold, one blue ribbon and a
+  small set of motif inks, kept in `medal-art.ts`. Everything around a medal
+  (the card, the award's name, its tier, the progress to the next one) is
+  ordinary theme tokens.
+- **Nothing in Sir Loin's rose but Sir Loin.** No medal colour sits in his
+  rose or the coach's magenta (the same rules the Pixel Road's palettes pass).
+  His own colours, Hog, Hog Shade, Tusk and his Night outline, appear only on
+  the hog medal and on the hog tier, which is gold with his head on its
+  shoulder: heavy lids, and a tusk each side clear of the snout.
+- **Locked is grey.** An award not yet earned is a flat grey silhouette of its
+  medal. A secret one shows a question mark until it's earned.
+- **A journey's medal is its route.** The route motif draws the journey's own
+  outline, green at the start and red at the end; without one it shows a
+  winding road.
+- **Whole pixels.** The art is 24 × 28; `Medal` draws it as one crisp-edged
+  SVG, 48 px wide (2×) unless asked for another size.
+
 ## Imagery
 
 - **No stock photos, no illustrations of people, no generated art.** The interface is type, numbers and charts. The Pixel Road is drawn, not photographic, and has no people in it — the only figures are the coaches, the rider and the hog.

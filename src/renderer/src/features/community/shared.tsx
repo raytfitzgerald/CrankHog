@@ -12,10 +12,13 @@ const initials = (name: string) =>
     .join('') || '?'
 
 /** A rider's face: their photo, or their initials. */
-export function RiderFace({ rider, size = 'md' }: { rider: Pick<Rider, 'name' | 'photo'>; size?: 'sm' | 'md' }) {
+export function RiderFace({ rider, size = 'md' }: { rider: Pick<Rider, 'name' | 'photo'>; size?: 'sm' | 'md' | 'lg' }) {
   return (
     <span
-      className={cn('grid shrink-0 place-items-center overflow-hidden rounded-full border border-accent bg-panel-2 font-display font-bold text-ink', size === 'sm' ? 'size-7 text-[10px]' : 'size-10 text-sm')}
+      className={cn(
+        'grid shrink-0 place-items-center overflow-hidden rounded-full border border-accent bg-panel-2 font-display font-bold text-ink',
+        size === 'sm' ? 'size-7 text-[10px]' : size === 'lg' ? 'size-20 text-2xl' : 'size-10 text-sm',
+      )}
       aria-hidden
     >
       {rider.photo ? <img src={rider.photo} alt="" className="size-full object-cover" /> : initials(rider.name)}

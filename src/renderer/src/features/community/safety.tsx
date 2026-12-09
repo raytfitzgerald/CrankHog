@@ -18,6 +18,10 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 function titleFor(t: ReportTarget): string {
   if (t.kind === 'ride') return 'Report this ride'
   if (t.kind === 'comment') return 'Report this comment'
+  if (t.kind === 'cheer') return 'Report this cheer'
+  if (t.kind === 'gift') return 'Report this workout'
+  if (t.kind === 'crew') return 'Report this crew’s name'
+  if (t.kind === 'challenge') return 'Report this challenge’s name'
   return `Report ${t.rider.name}`
 }
 

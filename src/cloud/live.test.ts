@@ -213,9 +213,9 @@ describe.skipIf(!LIVE)('community, against a local Supabase', () => {
     a = await signUp(cfg, emails.a)
     b = await signUp(cfg, emails.b, bStorage)
     c = await signUp(cfg, emails.c, cStorage)
-    await a.community.saveProfile({ displayName: 'Ray', photo: null, ftpW: 250, weightKg: 80, shareRides: true })
-    await b.community.saveProfile({ displayName: 'Bo', photo: null, ftpW: 300, weightKg: 75, shareRides: true })
-    await c.community.saveProfile({ displayName: 'Cy', photo: null, ftpW: null, weightKg: null, shareRides: true })
+    await a.community.saveProfile({ displayName: 'Ray', photo: null, ftpW: 250, weightKg: 80, shareRides: true, status: null, card: null })
+    await b.community.saveProfile({ displayName: 'Bo', photo: null, ftpW: 300, weightKg: 75, shareRides: true, status: null, card: null })
+    await c.community.saveProfile({ displayName: 'Cy', photo: null, ftpW: null, weightKg: null, shareRides: true, status: null, card: null })
   }, 60_000)
 
   it('shows a ride only to friends, and kudos and comments only on rides you can see', async () => {
@@ -283,10 +283,10 @@ describe.skipIf(!LIVE)('community, against a local Supabase', () => {
   })
 
   it('stops showing rides when sharing is off, and everything when the friendship ends', async () => {
-    await a.community.saveProfile({ displayName: 'Ray', photo: null, ftpW: 250, weightKg: 80, shareRides: false })
+    await a.community.saveProfile({ displayName: 'Ray', photo: null, ftpW: 250, weightKg: 80, shareRides: false, status: null, card: null })
     expect((await b.community.feed()).activities).toEqual([])
     expect((await a.community.feed()).activities).toHaveLength(1) // still your own
-    await a.community.saveProfile({ displayName: 'Ray', photo: null, ftpW: 250, weightKg: 80, shareRides: true })
+    await a.community.saveProfile({ displayName: 'Ray', photo: null, ftpW: 250, weightKg: 80, shareRides: true, status: null, card: null })
     expect((await b.community.feed()).activities).toHaveLength(1)
 
     await a.community.join('2026-12:distance', true)
@@ -355,7 +355,7 @@ describe.skipIf(!LIVE)('community safety, against a local Supabase', () => {
     )
     for (const who of ['a', 'b', 'c', 'd'] as const) {
       api[who] = await signUp(cfg, emails[who], stores[who])
-      await api[who].community.saveProfile({ displayName: { a: 'Ann', b: 'Bea', c: 'Cal', d: 'Dot' }[who], photo: null, ftpW: 250, weightKg: 70, shareRides: true })
+      await api[who].community.saveProfile({ displayName: { a: 'Ann', b: 'Bea', c: 'Cal', d: 'Dot' }[who], photo: null, ftpW: 250, weightKg: 70, shareRides: true, status: null, card: null })
       uid[who] = (await api[who].community.profile())!.userId
     }
     // Ann, Bea and Cal are all friends; Dot is a stranger
@@ -444,7 +444,7 @@ describe.skipIf(!LIVE)('community safety, against a local Supabase', () => {
   })
 
   it('shows a reported rider as "Rider" with no photo until the moderator decides', async () => {
-    await api.c.community.saveProfile({ displayName: 'Cal', photo: 'data:image/jpeg;base64,AAAA', ftpW: 250, weightKg: 70, shareRides: true })
+    await api.c.community.saveProfile({ displayName: 'Cal', photo: 'data:image/jpeg;base64,AAAA', ftpW: 250, weightKg: 70, shareRides: true, status: null, card: null })
     await api.a.community.report('rider', uid.c, 'offensive', null)
     const cal = (await api.b.community.friends()).find((f) => f.userId === uid.c)!
     expect(cal).toEqual(expect.objectContaining({ name: 'Rider', photo: null }))

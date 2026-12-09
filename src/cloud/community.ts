@@ -6,9 +6,12 @@
 // text from an older app or straight from the API is masked the same.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ActivityPush, FeedActivity, SharedActivity } from '@core/community/activity'
+import type { RideExtras } from '@core/community/extras'
 import { cleanText, hasBlockedWords } from '@core/community/filter'
+import { readCard, type HillTime, type ProfileCard } from '@core/community/profile-card'
 import type { ReportKind, ReportReason } from '@core/community/safety'
 import type { SharedRide } from '@core/community/share'
+import type { Duel, DuelMetric, DuelScore, ReactionKind, SocialMetric } from '@core/community/social'
 
 export interface MyProfile {
   userId: string
@@ -18,9 +21,125 @@ export interface MyProfile {
   weightKg: number | null
   friendCode: string
   shareRides: boolean
+  /** The rider's status line ("Building for Leadville"). */
+  status: string | null
 }
 
-export type ProfilePush = Omit<MyProfile, 'friendCode' | 'userId'>
+export type ProfilePush = Omit<MyProfile, 'friendCode' | 'userId'> & {
+  /** What friends see on the profile page (core/community/profile-card.ts); null when the rider hides it. */
+  card: ProfileCard | null
+}
+
+/** A friend's profile page (rider_profile()). */
+export interface RiderProfile {
+  userId: string
+  name: string
+  photo: string | null
+  ftpW: number | null
+  weightKg: number | null
+  status: string | null
+  card: ProfileCard | null
+  /** When they started the ride they're on now, or null. */
+  ridingAt: number | null
+  shareRides: boolean
+  friendsSince: number | null
+}
+
+/** A friend's status line, whether they're riding now, and their climb times (friends_now()). */
+export interface FriendNow {
+  userId: string
+  status: string | null
+  ridingAt: number | null
+  hills: HillTime[]
+}
+
+export interface KudosCounts {
+  given: number
+  received: number
+  /** Riders who joined with this rider's friend code. */
+  recruits: number
+}
+
+export interface Reaction {
+  activityId: string
+  userId: string
+  kind: ReactionKind
+}
+
+export interface Cheer {
+  id: string
+  from: string
+  to: string
+  /** The race's day, YYYY-MM-DD. */
+  raceOn: string
+  raceName: string | null
+  body: string
+  at: number
+}
+
+export interface Gift {
+  id: string
+  from: string
+  to: string
+  /** The workout as the sender's library keeps it; checked again before it's saved. */
+  workout: unknown
+  name: string
+  note: string | null
+  status: 'pending' | 'accepted' | 'declined'
+  at: number
+}
+
+export interface Crew {
+  id: string
+  name: string
+  owner: string
+  journeyCourse: string | null
+  journeyStartedAt: number | null
+  myStatus: 'invited' | 'member'
+  members: number
+  /** Who asked this rider in (when it wasn't themselves). */
+  invitedBy: string | null
+}
+
+export interface CrewMember {
+  userId: string
+  name: string
+  photo: string | null
+  status: 'invited' | 'member'
+  rides: number
+  distanceM: number
+  movingS: number
+  kj: number
+  tss: number
+  climbM: number
+}
+
+export interface CustomChallenge {
+  id: string
+  title: string
+  metric: SocialMetric
+  goal: number
+  startsAt: number
+  endsAt: number
+  owner: string
+  ownerName: string
+  myStatus: 'invited' | 'joined'
+  members: number
+}
+
+export interface ChallengeRow {
+  userId: string
+  name: string
+  photo: string | null
+  status: 'invited' | 'joined'
+  value: number
+}
+
+/** Why a status, cheer, note or name with a listed word (core/community/filter.ts) isn't saved. */
+export const WORDS_REFUSED = 'Community doesn’t allow one of the words in that. Change it and try again.'
+const refuseWords = (...texts: (string | null | undefined)[]) => {
+  if (texts.some((t) => t && hasBlockedWords(t))) throw new Error(WORDS_REFUSED)
+}
 
 export interface FriendRow {
   userId: string
@@ -62,9 +181,10 @@ export interface Feed {
   activities: FeedActivity[]
   kudos: Kudos[]
   comments: Comment[]
+  reactions: Reaction[]
 }
 
-const ACTIVITY_COLUMNS = 'id,user_id,ride_id,started_at,name,kind,moving_s,distance_m,climb_m,kj,tss,avg_power,np,avg_hr,ftp_w,weight_kg,power_trace,has_detail,streams_path'
+const ACTIVITY_COLUMNS = 'id,user_id,ride_id,started_at,name,kind,moving_s,distance_m,climb_m,kj,tss,avg_power,np,avg_hr,ftp_w,weight_kg,power_trace,has_detail,streams_path,extras'
 
 interface ActivityRow {
   id: string
@@ -86,6 +206,14 @@ interface ActivityRow {
   power_trace: number[] | null
   has_detail: boolean
   streams_path: string | null
+  extras: RideExtras | null
+}
+
+/** A ride's extras with the coach's shout-out masked. */
+function cleanExtras(x: RideExtras | null | undefined): RideExtras | null {
+  if (!x || typeof x !== 'object') return null
+  if (!x.shoutout || typeof x.shoutout.text !== 'string') return x
+  return { ...x, shoutout: { ...x.shoutout, text: cleanText(x.shoutout.text), coachName: cleanText(String(x.shoutout.coachName ?? '')) } }
 }
 
 const fromActivity = (r: ActivityRow): FeedActivity => ({
@@ -108,6 +236,7 @@ const fromActivity = (r: ActivityRow): FeedActivity => ({
   powerTrace: r.power_trace,
   hasDetail: r.has_detail,
   hasStreams: r.streams_path !== null,
+  extras: cleanExtras(r.extras),
 })
 
 /** A shared ride page with what its rider wrote masked. */
@@ -141,8 +270,24 @@ const toActivity = (a: ActivityPush, userId: string) => ({
   detail: a.detail,
   // in the rider's own folder: the community migration lets friends read only this exact path
   streams_path: a.streamsPath ? `${userId}/${a.streamsPath}` : null,
+  extras: a.extras ?? null,
   updated_at: new Date().toISOString(),
 })
+
+const ms = (t: string | null | undefined) => (t ? Date.parse(t) : null)
+const iso = (t: number) => new Date(t).toISOString()
+
+interface DuelRow {
+  id: string
+  challenger: string
+  opponent: string
+  metric: DuelMetric
+  starts_at: string
+  ends_at: string
+  status: Duel['status']
+  created_at: string
+}
+const fromDuel = (r: DuelRow): Duel => ({ id: r.id, challenger: r.challenger, opponent: r.opponent, metric: r.metric, startsAt: Date.parse(r.starts_at), endsAt: Date.parse(r.ends_at), status: r.status, createdAt: Date.parse(r.created_at) })
 
 export class CommunityApi {
   constructor(
@@ -154,21 +299,92 @@ export class CommunityApi {
   /** This rider's own profile, or null before the app first made one. */
   async profile(): Promise<MyProfile | null> {
     const uid = await this.userId()
-    const rows = await this.check(this.client.from('profiles').select('display_name,photo,ftp_w,weight_kg,friend_code,share_rides').eq('user_id', uid).limit(1))
-    const r = (rows as { display_name: string; photo: string | null; ftp_w: number | null; weight_kg: number | null; friend_code: string; share_rides: boolean }[])[0]
-    return r ? { userId: uid, displayName: r.display_name, photo: r.photo, ftpW: r.ftp_w, weightKg: r.weight_kg, friendCode: r.friend_code, shareRides: r.share_rides } : null
+    const rows = await this.check(this.client.from('profiles').select('display_name,photo,ftp_w,weight_kg,friend_code,share_rides,status').eq('user_id', uid).limit(1))
+    const r = (rows as { display_name: string; photo: string | null; ftp_w: number | null; weight_kg: number | null; friend_code: string; share_rides: boolean; status: string | null }[])[0]
+    return r ? { userId: uid, displayName: r.display_name, photo: r.photo, ftpW: r.ftp_w, weightKg: r.weight_kg, friendCode: r.friend_code, shareRides: r.share_rides, status: r.status } : null
   }
 
   /** Makes or updates this rider's profile: what friends see. */
   async saveProfile(p: ProfilePush): Promise<MyProfile> {
+    refuseWords(p.status)
     const uid = await this.userId()
     const rows = await this.check(
       this.client
         .from('profiles')
-        .upsert({ user_id: uid, display_name: p.displayName, photo: p.photo, ftp_w: p.ftpW, weight_kg: p.weightKg, share_rides: p.shareRides, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
+        .upsert(
+          {
+            user_id: uid,
+            display_name: p.displayName,
+            photo: p.photo,
+            ftp_w: p.ftpW,
+            weight_kg: p.weightKg,
+            share_rides: p.shareRides,
+            status: p.status?.trim() || null,
+            card: p.card,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'user_id' },
+        )
         .select('friend_code'),
     )
-    return { ...p, userId: uid, friendCode: (rows as { friend_code: string }[])[0]?.friend_code ?? '' }
+    return {
+      userId: uid,
+      displayName: p.displayName,
+      photo: p.photo,
+      ftpW: p.ftpW,
+      weightKg: p.weightKg,
+      shareRides: p.shareRides,
+      status: p.status?.trim() || null,
+      friendCode: (rows as { friend_code: string }[])[0]?.friend_code ?? '',
+    }
+  }
+
+  /** Marks this rider as riding now (friends see a dot), or not. */
+  async setRiding(on: boolean): Promise<void> {
+    const uid = await this.userId()
+    await this.check(this.client.from('profiles').update({ riding_at: on ? new Date().toISOString() : null }).eq('user_id', uid))
+  }
+
+  /** A friend's profile page, or null when they aren't a friend (any more). */
+  async riderProfile(userId: string): Promise<RiderProfile | null> {
+    const rows = (await this.check(this.client.rpc('rider_profile', { p_user: userId }))) as {
+      user_id: string
+      display_name: string
+      photo: string | null
+      ftp_w: number | null
+      weight_kg: number | null
+      status: string | null
+      card: unknown
+      riding_at: string | null
+      share_rides: boolean
+      friends_since: string | null
+    }[]
+    const r = rows?.[0]
+    if (!r) return null
+    return {
+      userId: r.user_id,
+      name: cleanText(r.display_name),
+      photo: r.photo,
+      ftpW: r.ftp_w,
+      weightKg: r.weight_kg,
+      status: r.status ? cleanText(r.status) : null,
+      card: readCard(r.card),
+      ridingAt: ms(r.riding_at),
+      shareRides: r.share_rides,
+      friendsSince: ms(r.friends_since),
+    }
+  }
+
+  async friendsNow(): Promise<FriendNow[]> {
+    const rows = (await this.check(this.client.rpc('friends_now'))) as { user_id: string; status: string | null; riding_at: string | null; hills: unknown }[]
+    return (rows ?? []).map((r) => ({ userId: r.user_id, status: r.status ? cleanText(r.status) : null, ridingAt: ms(r.riding_at), hills: Array.isArray(r.hills) ? (r.hills as HillTime[]) : [] }))
+  }
+
+  /** Kudos given and received (everyone's, or between this rider and one friend), and riders recruited. */
+  async kudosCounts(other?: string): Promise<KudosCounts> {
+    const rows = (await this.check(this.client.rpc('kudos_counts', { p_other: other ?? null }))) as { given: number; received: number; recruits: number }[]
+    const r = rows?.[0]
+    return { given: r?.given ?? 0, received: r?.received ?? 0, recruits: r?.recruits ?? 0 }
   }
 
   async friends(): Promise<FriendRow[]> {
@@ -241,12 +457,15 @@ export class CommunityApi {
     if (before !== undefined) q = q.lt('started_at', new Date(before).toISOString())
     const activities = ((await this.check(q)) as ActivityRow[]).map(fromActivity)
     const ids = activities.map((a) => a.id)
-    if (ids.length === 0) return { activities, kudos: [], comments: [] }
-    const [kudos, comments] = await Promise.all([
+    if (ids.length === 0) return { activities, kudos: [], comments: [], reactions: [] }
+    const [kudos, comments, reactions] = await Promise.all([
       this.check(this.client.from('kudos').select('activity_id,user_id').in('activity_id', ids)),
       this.check(this.client.from('comments').select('id,activity_id,user_id,body,created_at').in('activity_id', ids).order('created_at', { ascending: true })),
+      // an older database without reactions still gives a feed
+      this.check(this.client.from('reactions').select('activity_id,user_id,kind').in('activity_id', ids)).catch(() => []),
     ])
     return {
+      reactions: (reactions as { activity_id: string; user_id: string; kind: ReactionKind }[]).map((r) => ({ activityId: r.activity_id, userId: r.user_id, kind: r.kind })),
       activities,
       kudos: (kudos as { activity_id: string; user_id: string }[]).map((k) => ({ activityId: k.activity_id, userId: k.user_id })),
       comments: (comments as { id: string; activity_id: string; user_id: string; body: string; created_at: string }[]).map((c) => ({ id: c.id, activityId: c.activity_id, userId: c.user_id, body: cleanText(c.body), at: Date.parse(c.created_at) })),
@@ -269,6 +488,230 @@ export class CommunityApi {
 
   async deleteComment(id: string): Promise<void> {
     await this.check(this.client.from('comments').delete().eq('id', id))
+  }
+
+  async react(activityId: string, kind: ReactionKind, on: boolean): Promise<void> {
+    const uid = await this.userId()
+    if (on) await this.check(this.client.from('reactions').upsert({ activity_id: activityId, user_id: uid, kind }, { onConflict: 'activity_id,user_id,kind', ignoreDuplicates: true }))
+    else await this.check(this.client.from('reactions').delete().eq('activity_id', activityId).eq('user_id', uid).eq('kind', kind))
+  }
+
+  // ---- duels ------------------------------------------------------------------------------
+
+  /** This rider's duels, and the accepted ones between their friends (for coffees owed), newest first. */
+  async duels(): Promise<Duel[]> {
+    const rows = await this.check(this.client.from('duels').select('id,challenger,opponent,metric,starts_at,ends_at,status,created_at').order('starts_at', { ascending: false }).limit(300))
+    return (rows as DuelRow[]).map(fromDuel)
+  }
+
+  async startDuel(opponent: string, metric: DuelMetric, startsAt: number, endsAt: number): Promise<Duel> {
+    const uid = await this.userId()
+    const rows = await this.check(
+      this.client.from('duels').insert({ challenger: uid, opponent, metric, starts_at: iso(startsAt), ends_at: iso(endsAt) }).select('id,challenger,opponent,metric,starts_at,ends_at,status,created_at'),
+    )
+    return fromDuel((rows as DuelRow[])[0]!)
+  }
+
+  async answerDuel(id: string, accept: boolean): Promise<void> {
+    await this.check(this.client.rpc('answer_duel', { p_id: id, p_accept: accept }))
+  }
+
+  async cancelDuel(id: string): Promise<void> {
+    await this.check(this.client.from('duels').delete().eq('id', id))
+  }
+
+  async duelScores(ids: readonly string[]): Promise<DuelScore[]> {
+    if (ids.length === 0) return []
+    const rows = (await this.check(this.client.rpc('duel_scores', { p_ids: [...ids] }))) as { id: string; challenger_total: number; opponent_total: number }[]
+    return (rows ?? []).map((r) => ({ id: r.id, challengerTotal: Number(r.challenger_total), opponentTotal: Number(r.opponent_total) }))
+  }
+
+  // ---- cheers -----------------------------------------------------------------------------
+
+  /** Cheers this rider sent and was sent, newest first. */
+  async cheers(): Promise<Cheer[]> {
+    const rows = await this.check(this.client.from('cheers').select('id,from_user,to_user,race_on,race_name,body,created_at').order('created_at', { ascending: false }).limit(200))
+    return (rows as { id: string; from_user: string; to_user: string; race_on: string; race_name: string | null; body: string; created_at: string }[]).map((r) => ({
+      id: r.id,
+      from: r.from_user,
+      to: r.to_user,
+      raceOn: r.race_on,
+      raceName: r.race_name ? cleanText(r.race_name) : null,
+      body: cleanText(r.body),
+      at: Date.parse(r.created_at),
+    }))
+  }
+
+  async sendCheer(to: string, raceOn: string, raceName: string | null, body: string): Promise<void> {
+    refuseWords(body)
+    const uid = await this.userId()
+    await this.check(this.client.from('cheers').insert({ from_user: uid, to_user: to, race_on: raceOn, race_name: raceName ? cleanText(raceName).slice(0, 80) : null, body: body.trim() }))
+  }
+
+  async deleteCheer(id: string): Promise<void> {
+    await this.check(this.client.from('cheers').delete().eq('id', id))
+  }
+
+  // ---- gifts ------------------------------------------------------------------------------
+
+  async gifts(): Promise<Gift[]> {
+    const rows = await this.check(this.client.from('gifts').select('id,from_user,to_user,workout,name,note,status,created_at').order('created_at', { ascending: false }).limit(100))
+    return (rows as { id: string; from_user: string; to_user: string; workout: unknown; name: string; note: string | null; status: Gift['status']; created_at: string }[]).map((r) => ({
+      id: r.id,
+      from: r.from_user,
+      to: r.to_user,
+      workout: r.workout,
+      name: cleanText(r.name),
+      note: r.note ? cleanText(r.note) : null,
+      status: r.status,
+      at: Date.parse(r.created_at),
+    }))
+  }
+
+  async sendGift(to: string, workout: Record<string, unknown>, name: string, note: string | null): Promise<void> {
+    refuseWords(note)
+    const uid = await this.userId()
+    await this.check(this.client.from('gifts').insert({ from_user: uid, to_user: to, workout, name: cleanText(name).slice(0, 120) || 'Workout', note: note?.trim() || null }))
+  }
+
+  async answerGift(id: string, accept: boolean): Promise<void> {
+    await this.check(this.client.rpc('answer_gift', { p_id: id, p_accept: accept }))
+  }
+
+  async deleteGift(id: string): Promise<void> {
+    await this.check(this.client.from('gifts').delete().eq('id', id))
+  }
+
+  // ---- crews ------------------------------------------------------------------------------
+
+  async crews(): Promise<Crew[]> {
+    const rows = (await this.check(this.client.rpc('my_crews'))) as {
+      id: string
+      name: string
+      owner: string
+      journey_course: string | null
+      journey_started_at: string | null
+      my_status: Crew['myStatus']
+      members: number
+      invited_by_name: string | null
+    }[]
+    return (rows ?? []).map((r) => ({
+      id: r.id,
+      name: cleanText(r.name),
+      owner: r.owner,
+      journeyCourse: r.journey_course,
+      journeyStartedAt: ms(r.journey_started_at),
+      myStatus: r.my_status,
+      members: r.members,
+      invitedBy: r.invited_by_name ? cleanText(r.invited_by_name) : null,
+    }))
+  }
+
+  async createCrew(name: string): Promise<string> {
+    refuseWords(name)
+    return (await this.check(this.client.rpc('create_crew', { p_name: name.trim() }))) as string
+  }
+
+  async inviteToCrew(crew: string, user: string): Promise<'invited' | 'already' | 'full' | 'not_friends'> {
+    return (await this.check(this.client.rpc('invite_to_crew', { p_crew: crew, p_user: user }))) as 'invited' | 'already' | 'full' | 'not_friends'
+  }
+
+  async answerCrew(crew: string, accept: boolean): Promise<void> {
+    await this.check(this.client.rpc('answer_crew', { p_crew: crew, p_accept: accept }))
+  }
+
+  async leaveCrew(crew: string): Promise<void> {
+    await this.check(this.client.rpc('leave_crew', { p_crew: crew }))
+  }
+
+  async renameCrew(crew: string, name: string): Promise<void> {
+    refuseWords(name)
+    await this.check(this.client.from('crews').update({ name: name.trim() }).eq('id', crew))
+  }
+
+  /** Sets the journey the crew rides together (from now), or clears it. */
+  async setCrewJourney(crew: string, courseId: string | null): Promise<void> {
+    await this.check(this.client.from('crews').update({ journey_course: courseId, journey_started_at: courseId ? new Date().toISOString() : null }).eq('id', crew))
+  }
+
+  async deleteCrew(crew: string): Promise<void> {
+    await this.check(this.client.from('crews').delete().eq('id', crew))
+  }
+
+  async crewBoard(crew: string, from: number, to: number): Promise<CrewMember[]> {
+    const rows = (await this.check(this.client.rpc('crew_board', { p_crew: crew, p_from: iso(from), p_to: iso(to) }))) as {
+      user_id: string
+      display_name: string
+      photo: string | null
+      status: CrewMember['status']
+      rides: number
+      distance_m: number
+      moving_s: number
+      kj: number
+      tss: number
+      climb_m: number
+    }[]
+    return (rows ?? []).map((r) => ({
+      userId: r.user_id,
+      name: cleanText(r.display_name),
+      photo: r.photo,
+      status: r.status,
+      rides: r.rides,
+      distanceM: Number(r.distance_m),
+      movingS: Number(r.moving_s),
+      kj: Number(r.kj),
+      tss: Number(r.tss),
+      climbM: Number(r.climb_m),
+    }))
+  }
+
+  // ---- custom challenges ---------------------------------------------------------------------
+
+  async challenges(): Promise<CustomChallenge[]> {
+    const rows = (await this.check(this.client.rpc('my_challenges'))) as {
+      id: string
+      title: string
+      metric: SocialMetric
+      goal: number
+      starts_at: string
+      ends_at: string
+      owner: string
+      owner_name: string
+      my_status: CustomChallenge['myStatus']
+      members: number
+    }[]
+    return (rows ?? []).map((r) => ({
+      id: r.id,
+      title: cleanText(r.title),
+      metric: r.metric,
+      goal: Number(r.goal),
+      startsAt: Date.parse(r.starts_at),
+      endsAt: Date.parse(r.ends_at),
+      owner: r.owner,
+      ownerName: cleanText(r.owner_name),
+      myStatus: r.my_status,
+      members: r.members,
+    }))
+  }
+
+  async createChallenge(c: { title: string; metric: SocialMetric; goal: number; startsAt: number; endsAt: number; invite: readonly string[] }): Promise<string> {
+    refuseWords(c.title)
+    return (await this.check(
+      this.client.rpc('create_challenge', { p_title: c.title.trim(), p_metric: c.metric, p_goal: c.goal, p_starts: iso(c.startsAt), p_ends: iso(c.endsAt), p_invite: [...c.invite] }),
+    )) as string
+  }
+
+  async answerChallenge(id: string, join: boolean): Promise<void> {
+    await this.check(this.client.rpc('answer_challenge', { p_challenge: id, p_join: join }))
+  }
+
+  async deleteChallenge(id: string): Promise<void> {
+    await this.check(this.client.from('custom_challenges').delete().eq('id', id))
+  }
+
+  async challengeBoard(id: string): Promise<ChallengeRow[]> {
+    const rows = (await this.check(this.client.rpc('challenge_board', { p_challenge: id }))) as { user_id: string; display_name: string; photo: string | null; status: ChallengeRow['status']; value: number }[]
+    return (rows ?? []).map((r) => ({ userId: r.user_id, name: cleanText(r.display_name), photo: r.photo, status: r.status, value: Number(r.value) }))
   }
 
   /** Who joined these challenges: this rider and their friends. */

@@ -11,6 +11,7 @@ import { RideSession, type JournalSink } from '@core/ride/session'
 import { rideName } from '@core/ride/upload-text'
 import { WorkoutPlan } from '@core/ride/workout-plan'
 import type { RideKind } from '@core/ride/types'
+import type { RideExtras } from '@core/community/extras'
 import type { LiveEngine } from '@core/ride/live-engine'
 import type { TrainerController } from '@core/control/trainer-controller'
 import type { SensorHub } from '@core/sensors/hub'
@@ -28,6 +29,8 @@ import { saveMoments } from '../moments/save'
 import { bridge } from '../platform/bridge'
 import { pushToast, rideStore } from '../stores/ride'
 import { settingsStore } from '../stores/settings'
+import { bindFriendGhost, releaseFriendGhost } from '../community/ghost'
+import { trackRideExtras, type RideExtrasTracker } from './ride-extras'
 
 const journal: JournalSink = {
   begin: async (rideId, meta) => {
@@ -54,6 +57,8 @@ export interface RideRunnerDeps {
 export class RideRunner {
   session: RideSession | null = null
   private journey: RideJourney | null = null
+  /** Watches the ride for its extras (journey stretch, bridges, climbs, Sir Loin's race) until it finishes. */
+  private extras: RideExtrasTracker | null = null
   private offTick: (() => void) | null = null
   private offSession: (() => void) | null = null
   private lastPublish = 0
@@ -122,6 +127,9 @@ export class RideRunner {
     )
     this.session = session
     this.journey = journey
+    // before the store takes the new ride's id, so Sir Loin's race is read as it stood
+    this.extras?.stop()
+    this.extras = trackRideExtras({ journey, movingS: () => session.movingSeconds })
     rideStore.setState({ journeyCourse: journey?.course ?? null })
     const workout = opts.plan instanceof WorkoutPlan ? opts.plan : null
     this.actualSeen = 0
@@ -162,6 +170,8 @@ export class RideRunner {
       planFinished: false,
       ftpTest: null,
     })
+    // a friend's ghost armed for the next ride races this one
+    bindFriendGhost(rideId)
     void bridge().invoke('power.keepAwake', { on: true })
   }
 
@@ -202,6 +212,7 @@ export class RideRunner {
     rideStore.setState({ saving: true })
     try {
       const { records } = await session.finish()
+      const extras = this.stopExtras()
       this.detach()
       if (records.length < MIN_RIDE_S) {
         dropMoments()
@@ -225,6 +236,7 @@ export class RideRunner {
         workoutId: plan?.workoutId,
         workoutName: plan?.kind === 'workout' || plan?.kind === 'ftp-test' ? plan.name : undefined,
         workoutJson: plan?.workoutJson,
+        ...(extras ? { extras } : {}),
       })
       await recordTestOnRide(session.rideId)
       const moments = await saveMoments(session.rideId, (saved.summary.fit?.fileName ?? saved.summary.name).replace(/\.fit$/i, ''))
@@ -254,6 +266,7 @@ export class RideRunner {
     } finally {
       this.session = null
       this.journey = null
+      releaseFriendGhost(session.rideId)
       void bridge().invoke('power.keepAwake', { on: false })
     }
   }
@@ -268,6 +281,7 @@ export class RideRunner {
     await bridge().invoke('journal.remove', { rideId: session.rideId })
     this.session = null
     this.journey = null
+    releaseFriendGhost(session.rideId)
     rideStore.setState({ active: false, rideId: null, snapshot: null, metrics: null, ...ENDED })
     void bridge().invoke('power.keepAwake', { on: false })
   }
@@ -336,10 +350,18 @@ export class RideRunner {
     rideStore.setState((s) => ({ recoveries: s.recoveries.filter((r) => r.rideId !== rideId) }))
   }
 
+  /** What the ride saw beyond its records, read as it ends (and before the store moves on). */
+  private stopExtras(): RideExtras | undefined {
+    const x = this.extras?.stop()
+    this.extras = null
+    return x
+  }
+
   private detach(): void {
     this.offTick?.()
     this.offSession?.()
     this.offTick = this.offSession = null
+    this.stopExtras()
   }
 }
 

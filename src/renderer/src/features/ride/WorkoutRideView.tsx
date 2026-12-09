@@ -16,6 +16,7 @@ import { HudGrid } from '../../hud/HudGrid'
 import { RideViews } from './RideViews'
 import { GuardBanner } from './GuardBanner'
 import { CueBanner } from './CueBanner'
+import { FriendGhostReadout } from './FriendGhostReadout'
 import { NowPlaying } from './NowPlaying'
 import { RecordingBar } from './RecordingBar'
 import { RescueBanner } from './RescueBanner'
@@ -69,6 +70,7 @@ export function WorkoutRideView() {
       <GuardBanner />
       <CueBanner />
       <RideViews />
+      <FriendGhostReadout />
       <RescueBanner />
       <FinishedBanner />
 
