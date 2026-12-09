@@ -94,6 +94,25 @@ describe('the pulled pork', () => {
     expect(screen.getByTestId('pulled-pork').dataset.settled).toBe('true')
   })
 
+  it('keeps Tab on the picture, and gives focus back to where it was asked for once it closes', async () => {
+    reduceMotion(true)
+    const chat = document.createElement('textarea')
+    document.body.append(chat)
+    chat.focus()
+    const { unmount } = render(<PulledPork onClose={() => undefined} />)
+    await loaded()
+    const pork = screen.getByRole('dialog', { name: 'Pulled pork' })
+    expect(document.activeElement).toBe(pork)
+    // nothing behind it gets Tab (on a workout, it skips an interval)
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })
+    window.dispatchEvent(tab)
+    expect(tab.defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(pork)
+    unmount()
+    expect(document.activeElement).toBe(chat)
+    chat.remove()
+  })
+
   it('closes on Esc, at any point', () => {
     reduceMotion(false)
     const onClose = vi.fn()

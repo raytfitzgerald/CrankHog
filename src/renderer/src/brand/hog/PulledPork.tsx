@@ -5,7 +5,9 @@
 // it lies flat and still, filling the screen (`porkWaveAt`). Once it has
 // settled, a click closes it, or Esc at any point. Clicks that are still part
 // of the run that smoked the board don't count (`WOLVES_CALM_MS`). Under
-// Reduce Motion nothing moves: the picture fades in.
+// Reduce Motion nothing moves: the picture fades in. Tab stays on it (on a
+// workout, Tab is the key that skips an interval), and once it closes, focus
+// goes back where it was: the chat box or the search field it was asked in.
 //
 // Nothing happens until the picture has loaded, so a slow or failed fetch can
 // never wash the app away into a broken image: if it can't load, it closes.
@@ -15,10 +17,11 @@ import { createPortal } from 'react-dom'
 import { WOLVES_CALM_MS } from '@core/mascot/crank'
 import { PORK_WAVE, porkWaveAt, PULLED_PORK, type WaveLayer } from '@core/pixel-road/smoker'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
+import { PULLED_PORK_FILTER, PULLED_PORK_TESTID } from './pulled-pork-on-page'
 import pulledPork from './pulled-pork.jpg'
 
-const APP_RIPPLE = 'pulled-pork-app-ripple'
-const PICTURE_RIPPLE = 'pulled-pork-picture-ripple'
+const APP_RIPPLE = `${PULLED_PORK_FILTER}app-ripple`
+const PICTURE_RIPPLE = `${PULLED_PORK_FILTER}picture-ripple`
 
 /** One SVG filter's moving parts: the swell, the ripple it pushes the pixels by, and the colour turn. */
 interface Ripple {
@@ -51,6 +54,14 @@ export function PulledPork({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     close.current = onClose
   })
+
+  // where focus was when it was asked for, to go back to however it closes
+  useEffect(() => {
+    const before = document.activeElement
+    return () => {
+      if (before instanceof HTMLElement && before !== document.body && before.isConnected) before.focus({ preventScroll: true })
+    }
+  }, [])
 
   useEffect(() => {
     let live = true
@@ -112,6 +123,12 @@ export function PulledPork({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // nothing behind it is in reach: Tab stays on the picture
+      if (e.key === 'Tab' && ref.current) {
+        e.preventDefault()
+        ref.current.focus()
+        return
+      }
       if (e.key !== 'Escape') return
       e.preventDefault()
       onClose()
@@ -143,7 +160,7 @@ export function PulledPork({ onClose }: { onClose: () => void }) {
       className="fixed inset-0 z-[100] cursor-pointer select-none overflow-hidden outline-none"
       onClick={onClick}
       data-settled={settled || undefined}
-      data-testid="pulled-pork"
+      data-testid={PULLED_PORK_TESTID}
     >
       {!reduced && (
         <svg aria-hidden width="0" height="0" className="absolute">
