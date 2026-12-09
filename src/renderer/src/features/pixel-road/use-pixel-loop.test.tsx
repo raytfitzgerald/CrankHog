@@ -209,7 +209,7 @@ describe('the Pixel Road loop', () => {
     inSight()
     // 10 m/s from the start: at 125 s it's at 1250 m, 250 m up the road from the rider's 1000 m (riding() is 8 m/s)
     armFriendGhost({ activityId: 'a1', riderName: 'Sam', rideName: 'Box Hill', samples: Array.from({ length: 2000 }, (_, t) => ({ tS: t, distM: t * 10 })) })
-    bindFriendGhost('ride-ghost')
+    bindFriendGhost('ride-ghost', 'free')
     riding('ride-ghost', 1000)
     const canvas = fakeCanvas()
     const { rerender } = renderHook(({ reduced }) => usePixelLoop(canvas.ref, pixelLayout(600, 1), { ...options, reduced }), { initialProps: { reduced: true } })

@@ -45,13 +45,21 @@ export function trackRideExtras(o: { journey: RideJourney | null; movingS: () =>
   let result: RideExtras | undefined
   let stopped = false
 
+  // this runs on every store change during the ride: a mistake here loses the extras, never the ride
+  let failed = false
   const off = rideStore.subscribe((s) => {
-    hog.sample(hogRaceState(), o.movingS())
-    if (!tally || s.plan === lastPlan) return
-    lastPlan = s.plan
-    const at = s.plan?.journey
-    if (!at || at.courseId !== course?.id || at.scenery) return
-    tally.update(at.positionM, at.reversed, at.rideM, o.movingS())
+    if (failed) return
+    try {
+      hog.sample(hogRaceState(), o.movingS())
+      if (!tally || s.plan === lastPlan) return
+      lastPlan = s.plan
+      const at = s.plan?.journey
+      if (!at || at.courseId !== course?.id || at.scenery) return
+      tally.update(at.positionM, at.reversed, at.rideM, o.movingS())
+    } catch (e) {
+      failed = true
+      console.warn('crankhog: ride extras stopped', e)
+    }
   })
 
   return {
@@ -59,9 +67,15 @@ export function trackRideExtras(o: { journey: RideJourney | null; movingS: () =>
       if (stopped) return result
       stopped = true
       off()
-      hog.sample(hogRaceState(), o.movingS())
-      const h = hog.result()
-      result = compactExtras({ ...tally?.result(), ...(h ? { hog: h } : {}) })
+      if (failed) return undefined
+      try {
+        hog.sample(hogRaceState(), o.movingS())
+        const h = hog.result()
+        result = compactExtras({ ...tally?.result(), ...(h ? { hog: h } : {}) })
+      } catch (e) {
+        console.warn('crankhog: ride extras lost', e)
+        result = undefined
+      }
       return result
     },
   }

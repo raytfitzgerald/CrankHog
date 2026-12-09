@@ -1,11 +1,13 @@
 // Racing a friend's ghost: their shared ride, ridden again beside yours. Armed
-// from their ride's page, it races the next ride that starts (any kind) and
-// goes when that ride is saved or thrown away. The Pixel Road draws it and the
-// ride screen shows the gap (features/ride/FriendGhostReadout.tsx); the maths
-// is core/community/ghost.ts.
+// from their ride's page, it races the next free ride or workout that starts
+// (the screens that show the gap) and goes when that ride is saved or thrown
+// away; a ride too short to keep leaves it armed for the next one. The Pixel
+// Road draws it and the ride screen shows the gap
+// (features/ride/FriendGhostReadout.tsx); the maths is core/community/ghost.ts.
 import { createStore, useStore } from 'zustand'
 import { gunzipSync, strFromU8 } from 'fflate'
 import { ghostFromAverage, ghostFromSpeed, ghostRaceable, type GhostSample } from '@core/community/ghost'
+import type { RideKind } from '@core/ride/types'
 import { decodeStreams } from '../db/backup'
 import { community } from './client'
 
@@ -33,15 +35,23 @@ export function useFriendGhost(): FriendGhost | null {
   return useStore(friendGhostStore, (s) => s.ghost)
 }
 
-/** A ride started (ride-runner.ts): a ghost waiting for one races it. */
-export function bindFriendGhost(rideId: string): void {
+/** The kinds of ride whose screen shows the race (FreeRidePage and WorkoutRideView): a route or an FTP test would use a ghost up unseen. */
+export const ghostRacesKind = (kind: RideKind): boolean => kind === 'free' || kind === 'workout'
+
+/** A ride started (ride-runner.ts): a ghost waiting for one races it, if it's a kind that shows the race. */
+export function bindFriendGhost(rideId: string, kind: RideKind): void {
   const g = friendGhostStore.getState().ghost
-  if (g && g.rideId === null) friendGhostStore.setState({ ghost: { ...g, rideId } })
+  if (g && g.rideId === null && ghostRacesKind(kind)) friendGhostStore.setState({ ghost: { ...g, rideId } })
 }
 
-/** A ride ended, saved or thrown away (ride-runner.ts): the ghost that raced it goes; one armed since waits for the next. */
-export function releaseFriendGhost(rideId: string): void {
-  if (friendGhostStore.getState().ghost?.rideId === rideId) friendGhostStore.setState({ ghost: null })
+/**
+ * A ride ended, saved or thrown away (ride-runner.ts): the ghost that raced it goes; one armed since waits for the
+ * next. With `keep` (a ride too short to save), the ghost that raced it waits for the next ride instead.
+ */
+export function releaseFriendGhost(rideId: string, opts: { keep?: boolean } = {}): void {
+  const g = friendGhostStore.getState().ghost
+  if (g?.rideId !== rideId) return
+  friendGhostStore.setState({ ghost: opts.keep ? { ...g, rideId: null } : null })
 }
 
 /** The ghost racing this ride, for code outside React (the Pixel Road's frame loop). */

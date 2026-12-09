@@ -33,10 +33,10 @@ describe('the friend ghost store', () => {
   it('races the next ride that starts, and goes when that ride ends', () => {
     armFriendGhost({ activityId: 'a1', riderName: 'Sam', rideName: 'Box Hill', samples: SAMPLES })
     expect(friendGhostFor('r1')).toBeNull()
-    bindFriendGhost('r1')
+    bindFriendGhost('r1', 'free')
     expect(friendGhostFor('r1')?.riderName).toBe('Sam')
     // a second ride starting doesn't take it over
-    bindFriendGhost('r2')
+    bindFriendGhost('r2', 'free')
     expect(friendGhostFor('r2')).toBeNull()
     releaseFriendGhost('r1')
     expect(friendGhostStore.getState().ghost).toBeNull()
@@ -44,11 +44,34 @@ describe('the friend ghost store', () => {
 
   it('keeps a ghost armed during a ride for the one after', () => {
     armFriendGhost({ activityId: 'a1', riderName: 'Sam', rideName: 'Box Hill', samples: SAMPLES })
-    bindFriendGhost('r1')
+    bindFriendGhost('r1', 'workout')
     armFriendGhost({ activityId: 'a2', riderName: 'Alex', rideName: 'Ventoux', samples: SAMPLES })
     releaseFriendGhost('r1')
     expect(friendGhostStore.getState().ghost?.riderName).toBe('Alex')
     clearFriendGhost()
+    expect(friendGhostStore.getState().ghost).toBeNull()
+  })
+
+  it('waits for a free ride or workout: a route or an FTP test doesn’t show the race, so doesn’t use it up', () => {
+    armFriendGhost({ activityId: 'a1', riderName: 'Sam', rideName: 'Box Hill', samples: SAMPLES })
+    bindFriendGhost('route', 'route')
+    bindFriendGhost('test', 'ftp-test')
+    expect(friendGhostStore.getState().ghost?.rideId).toBeNull()
+    releaseFriendGhost('route')
+    releaseFriendGhost('test')
+    expect(friendGhostStore.getState().ghost?.riderName).toBe('Sam')
+    bindFriendGhost('r1', 'workout')
+    expect(friendGhostFor('r1')?.riderName).toBe('Sam')
+  })
+
+  it('stays armed after a ride too short to keep', () => {
+    armFriendGhost({ activityId: 'a1', riderName: 'Sam', rideName: 'Box Hill', samples: SAMPLES })
+    bindFriendGhost('r1', 'free')
+    releaseFriendGhost('r1', { keep: true })
+    expect(friendGhostStore.getState().ghost).toMatchObject({ riderName: 'Sam', rideId: null })
+    bindFriendGhost('r2', 'free')
+    expect(friendGhostFor('r2')?.riderName).toBe('Sam')
+    releaseFriendGhost('r2')
     expect(friendGhostStore.getState().ghost).toBeNull()
   })
 })

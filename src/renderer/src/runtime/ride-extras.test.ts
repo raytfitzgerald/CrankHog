@@ -88,4 +88,23 @@ describe('trackRideExtras', () => {
     expect(x.hog).toMatchObject({ seconds: 30, waited: false })
     expect(x.hog!.gapM).toBe(hog.state.gapM)
   })
+
+  it('loses only the extras, never the ride, when watching for them goes wrong', () => {
+    const course = testCourse()
+    const clock = { s: 0 }
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const t = trackRideExtras({
+      journey: journeyOf(course),
+      movingS: () => {
+        if (clock.s > 3) throw new Error('boom')
+        return clock.s
+      },
+    })
+    // the store's other subscribers (the ride screen) still get every change
+    expect(() => ride(course, clock, 100)).not.toThrow()
+    expect(t.stop()).toBeUndefined()
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
+  })
 })
+

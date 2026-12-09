@@ -127,9 +127,15 @@ export class RideRunner {
     )
     this.session = session
     this.journey = journey
-    // before the store takes the new ride's id, so Sir Loin's race is read as it stood
-    this.extras?.stop()
-    this.extras = trackRideExtras({ journey, movingS: () => session.movingSeconds })
+    // before the store takes the new ride's id, so Sir Loin's race is read as it stood. Only extras:
+    // if watching for them fails, the ride goes on without them (like prepareRideJourney)
+    this.stopExtras()
+    try {
+      this.extras = trackRideExtras({ journey, movingS: () => session.movingSeconds })
+    } catch (e) {
+      console.warn('crankhog: ride extras not tracked', e)
+      this.extras = null
+    }
     rideStore.setState({ journeyCourse: journey?.course ?? null })
     const workout = opts.plan instanceof WorkoutPlan ? opts.plan : null
     this.actualSeen = 0
@@ -170,8 +176,8 @@ export class RideRunner {
       planFinished: false,
       ftpTest: null,
     })
-    // a friend's ghost armed for the next ride races this one
-    bindFriendGhost(rideId)
+    // a friend's ghost armed for the next ride races this one, if its screen shows the race
+    bindFriendGhost(rideId, session.kind)
     void bridge().invoke('power.keepAwake', { on: true })
   }
 
@@ -210,11 +216,14 @@ export class RideRunner {
     const session = this.session
     if (!session) return
     rideStore.setState({ saving: true })
+    // too short to keep: a friend's ghost that raced it waits for the next ride
+    let tooShort = false
     try {
       const { records } = await session.finish()
       const extras = this.stopExtras()
       this.detach()
       if (records.length < MIN_RIDE_S) {
+        tooShort = true
         dropMoments()
         await bridge().invoke('journal.remove', { rideId: session.rideId })
         rideStore.setState({ active: false, rideId: null, snapshot: null, metrics: null, saving: false, ...ENDED })
@@ -266,7 +275,7 @@ export class RideRunner {
     } finally {
       this.session = null
       this.journey = null
-      releaseFriendGhost(session.rideId)
+      releaseFriendGhost(session.rideId, { keep: tooShort })
       void bridge().invoke('power.keepAwake', { on: false })
     }
   }
@@ -350,11 +359,16 @@ export class RideRunner {
     rideStore.setState((s) => ({ recoveries: s.recoveries.filter((r) => r.rideId !== rideId) }))
   }
 
-  /** What the ride saw beyond its records, read as it ends (and before the store moves on). */
+  /** What the ride saw beyond its records, read as it ends (and before the store moves on). Never stops a save. */
   private stopExtras(): RideExtras | undefined {
-    const x = this.extras?.stop()
+    const tracker = this.extras
     this.extras = null
-    return x
+    try {
+      return tracker?.stop()
+    } catch (e) {
+      console.warn('crankhog: ride extras lost', e)
+      return undefined
+    }
   }
 
   private detach(): void {

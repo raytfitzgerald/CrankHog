@@ -32,7 +32,7 @@ describe('FriendGhostReadout', () => {
   })
 
   it('shows the gap in metres and seconds while racing, ahead or behind', () => {
-    bindFriendGhost('r1')
+    bindFriendGhost('r1', 'free')
     render(<FriendGhostReadout />)
     at(880, 100) // the ghost is at 1000 m
     const el = screen.getByTestId('friend-ghost')
@@ -49,14 +49,14 @@ describe('FriendGhostReadout', () => {
 
   it('uses the rider’s units', () => {
     settingsStore.setState({ ...SETTINGS, units: 'imperial' })
-    bindFriendGhost('r1')
+    bindFriendGhost('r1', 'free')
     render(<FriendGhostReadout />)
     at(900, 100)
     expect(screen.getByTestId('friend-ghost').textContent).toContain('328 ft ahead')
   })
 
   it('says when the ghost has finished, and when you’ve ridden past the end of its ride', () => {
-    bindFriendGhost('r1')
+    bindFriendGhost('r1', 'free')
     render(<FriendGhostReadout />)
     at(5000, 700)
     const el = screen.getByTestId('friend-ghost')
@@ -72,7 +72,7 @@ describe('FriendGhostReadout', () => {
     // armed while another ride is on: it waits for the next
     at(100, 10)
     expect(screen.queryByTestId('friend-ghost')).toBeNull()
-    bindFriendGhost('r1')
+    bindFriendGhost('r1', 'free')
     at(100, 10, 'finished')
     expect(screen.queryByTestId('friend-ghost')).toBeNull()
   })
