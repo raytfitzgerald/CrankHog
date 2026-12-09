@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { TrainerController } from '@core/control/trainer-controller'
 import { RideSession, type JournalSink } from '@core/ride/session'
 import { SensorHub } from '@core/sensors/hub'
@@ -9,7 +9,9 @@ import { bridge } from '../platform/bridge'
 import { createWebShim } from '../platform/web-shim'
 import { settingsStore } from '../stores/settings'
 import { db } from './db'
-import { pendingRecoveries, recoverRide } from './rides-repo'
+import { normalizeRide } from '@core/ride/normalize'
+import type { RideSummary } from '@core/ride/types'
+import { pendingRecoveries, recoverRide, sendRideToStrava } from './rides-repo'
 
 // the journal sink the ride runner uses, through the web shim's journal
 const journal: JournalSink = {
@@ -87,5 +89,77 @@ describe('uploading a saved ride', () => {
     settingsStore.setState({ autoUpload: { strava: true, intervals: false } })
     await crashedSpeedRide('r-off', 120)
     expect((await recoverRide('r-off'))!.uploads).toEqual([])
+  })
+})
+
+describe('sending a past ride to Strava', () => {
+  /** A ride saved on 1 December, before Strava was connected. */
+  const past = (extra: Partial<RideSummary> = {}): RideSummary =>
+    normalizeRide({
+      id: 'r-past',
+      name: 'Tempo with Jess',
+      kind: 'workout',
+      startedAt: Date.UTC(2026, 11, 1, 18),
+      movingS: 3600,
+      avgPower: 182,
+      np: 196,
+      kj: 655,
+      fit: { fileName: '2026-12-01-tempo.fit', path: '/Users/rider/Documents/CrankHog/2026-12-01-tempo.fit', bytes: 90_000 },
+      ...extra,
+    } as RideSummary)
+
+  /** Main as the Mac app has it: the queue takes the ride. */
+  const queue = (answer: { id: string; status: string } | Error = { id: 'strava:r-past', status: 'queued' }) => {
+    const shim = window.crankhog
+    const enqueue = vi.fn<(req: unknown) => Promise<{ id: string; status: string }>>(async () => {
+      if (answer instanceof Error) throw answer
+      return answer
+    })
+    const invoke: typeof shim.invoke = (channel, req) => (channel === 'uploads.enqueue' ? enqueue(req) : shim.invoke(channel, req)) as never
+    window.crankhog = { ...shim, invoke }
+    return enqueue
+  }
+
+  it('queues it for Strava with the name and description an automatic upload gets, and notes it on the ride', async () => {
+    settingsStore.setState({ rideDescription: { text: 'Evening session · {stats}\nRidden on crankhog.app', stats: ['avgPower', 'np'] } })
+    const ride = past()
+    await db().rides.put(ride)
+    const enqueue = queue()
+    expect(await sendRideToStrava(ride)).toEqual({ id: 'strava:r-past', status: 'queued' })
+    expect(enqueue).toHaveBeenCalledWith({
+      rideId: 'r-past',
+      provider: 'strava',
+      fitPath: '/Users/rider/Documents/CrankHog/2026-12-01-tempo.fit',
+      fileName: '2026-12-01-tempo.fit',
+      name: 'Tempo with Jess',
+      description: 'Evening session · Avg power 182 W · NP 196 W\nRidden on crankhog.app',
+    })
+    expect((await db().rides.get('r-past'))!.uploads).toEqual({ strava: { status: 'queued', at: expect.any(Number) } })
+  })
+
+  it('keeps an intervals.icu upload it already had', async () => {
+    const ride = past({ uploads: { intervals: { status: 'queued', at: 1 } } })
+    await db().rides.put(ride)
+    queue()
+    await sendRideToStrava(ride)
+    expect((await db().rides.get('r-past'))!.uploads).toEqual({ intervals: { status: 'queued', at: 1 }, strava: { status: 'queued', at: expect.any(Number) } })
+  })
+
+  it('leaves the ride as it was when the queue turns it down', async () => {
+    const ride = past()
+    await db().rides.put(ride)
+    // the web build's queue: it has nowhere to send it
+    expect(await sendRideToStrava(ride)).toEqual({ id: 'strava:r-past', status: 'error' })
+    queue(new Error("Error invoking remote method 'uploads.enqueue': Error: That FIT file isn’t in the CrankHog export folder."))
+    await expect(sendRideToStrava(ride)).rejects.toThrow(/export folder/)
+    expect((await db().rides.get('r-past'))!.uploads).toBeUndefined()
+  })
+
+  it('never sends a simulated or imported ride, or one without a FIT file', async () => {
+    const enqueue = queue()
+    await expect(sendRideToStrava(past({ simulated: true }))).rejects.toThrow()
+    await expect(sendRideToStrava(past({ imported: { fileName: 'garmin.fit' } }))).rejects.toThrow()
+    await expect(sendRideToStrava(past({ fit: undefined }))).rejects.toThrow()
+    expect(enqueue).not.toHaveBeenCalled()
   })
 })
