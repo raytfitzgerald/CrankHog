@@ -3,7 +3,7 @@
 // Off until the rider turns it on (Settings → Community), and only with AI set
 // up and the rider signed in. Never during a ride: it runs once the ride is saved.
 import { bestSet, cleanShoutOut } from '@core/community/shoutout'
-import { coachVoiceNow } from '../ai/client'
+import { coachVoiceForFriends } from '../ai/client'
 import { cloudStore } from '../cloud/runtime'
 import { coachPack } from '../coach/custom'
 import { aiReady } from '../coach/quips'
@@ -22,7 +22,8 @@ export async function shoutOutFor(rideId: string): Promise<void> {
   const best = bestSet(ride, earlier)
   if (!best || !(await aiReady())) return
   const pack = coachPack(prefs.coach.personaId)
-  const r = await bridge().invoke('ai.complete', { purpose: 'shout-out', input: `${coachVoiceNow()}\n\nThe best: ${best.fact}.` })
+  // friends read it: the coach's voice without the rider's private notes
+  const r = await bridge().invoke('ai.complete', { purpose: 'shout-out', input: `${coachVoiceForFriends()}\n\nThe best: ${best.fact}.` })
   const text = r.ok && r.text ? cleanShoutOut(r.text) : null
   if (!text) return
   const now = await db().rides.get(rideId)

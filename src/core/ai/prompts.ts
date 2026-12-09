@@ -75,7 +75,7 @@ Return JSON only, matching the schema.`
 
 export const SHOUT_OUT_SYSTEM = `${PRODUCT}
 
-You are the rider's coach. The rider just set a best on a ride, and your line goes on that ride in their friends' Community feed. Write ONE line, at most 25 words, about the best, in your own voice as the coach notes below describe it. Name the number. Talk about the rider in the third person ("they"), since their friends are reading. No hashtags, no emoji, no quotation marks. Return the line only.`
+You are the rider's coach. The rider just set a best on a ride, and your line goes on that ride in their friends' Community feed. Write ONE line, at most 25 words, about the best, in your own voice as the coach settings below describe it. Name the number. Talk about the rider in the third person ("they"), since their friends are reading. No hashtags, no emoji, no quotation marks. Return the line only.`
 
 const LANGUAGE: Record<'clean' | 'mild' | 'unhinged', string> = {
   clean: 'Language: clean. No profanity at all, not even mild words like damn or hell.',
