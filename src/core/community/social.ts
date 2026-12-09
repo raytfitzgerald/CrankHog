@@ -75,6 +75,16 @@ export function duelWeek(now: number): { startsAt: number; endsAt: number } {
   return { startsAt, endsAt: next.getTime() }
 }
 
+/**
+ * The duel between two riders that's on now, or waiting for an answer: one whose week isn't over. Not matched by
+ * Monday, since a friend in another time zone starts their week at another hour; the database allows one waiting
+ * between two riders, and one a week.
+ */
+export function currentDuel(duels: readonly Duel[], me: string, them: string, now: number): Duel | undefined {
+  const between = duels.filter((d) => d.status !== 'declined' && d.endsAt > now && ((d.challenger === me && d.opponent === them) || (d.challenger === them && d.opponent === me)))
+  return between.find((d) => d.status === 'accepted') ?? between[0]
+}
+
 export type DuelOutcome = { state: 'pending' | 'declined' } | { state: 'live' | 'won' | 'drawn'; leader: string | null; margin: number; mine: number; theirs: number }
 
 /** Where a duel stands for one of its riders ('won' once the week is over: the winner is `leader`). */

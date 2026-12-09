@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { FeedActivity } from './activity'
 import { sharedExtras } from './extras'
 import { CARD_DB_BYTES, CARD_MAX_BYTES, buildProfileCard, fitCard, formWord, funFacts, jsonbBytes, readCard, type CardInput } from './profile-card'
-import { coffeeOwed, duelOutcome, duelWeek, duelsWon, headToHead, hillBoard, hillsHeld, lastWeek, weekKey, weeklyRecap, type Duel, type DuelScore } from './social'
+import { coffeeOwed, currentDuel, duelOutcome, duelWeek, duelsWon, headToHead, hillBoard, hillsHeld, lastWeek, weekKey, weeklyRecap, type Duel, type DuelScore } from './social'
 
 const DAY = 86_400_000
 const NOW = new Date(2026, 11, 9, 12).getTime() // Wed 9 Dec 2026, noon local
@@ -195,6 +195,19 @@ const duel = (id: string, challenger: string, opponent: string, startsAt: number
 describe('duels', () => {
   const week = duelWeek(NOW)
   const lastMonday = week.startsAt - 7 * DAY
+
+  it('finds the duel on now between two riders, whatever hour their Monday started', () => {
+    // a friend nine hours ahead asked on their Monday, not this rider's
+    const theirs = duel('tz', 'bo', 'me', week.startsAt - 9 * 3600_000, { status: 'pending' })
+    expect(currentDuel([theirs], 'me', 'bo', NOW)?.id).toBe('tz')
+    expect(currentDuel([theirs], 'me', 'cy', NOW)).toBeUndefined()
+    // one that's over, or turned down, doesn't count; one on now comes before one waiting
+    const over = duel('old', 'me', 'bo', lastMonday - 7 * DAY)
+    const on = duel('on', 'me', 'bo', week.startsAt)
+    expect(currentDuel([over], 'me', 'bo', NOW)).toBeUndefined()
+    expect(currentDuel([duel('no', 'me', 'bo', week.startsAt, { status: 'declined' })], 'me', 'bo', NOW)).toBeUndefined()
+    expect(currentDuel([theirs, on, over], 'me', 'bo', NOW)?.id).toBe('on')
+  })
   const scores = new Map<string, DuelScore>([
     ['old', { id: 'old', challengerTotal: 100_000, opponentTotal: 80_000 }],
     ['now', { id: 'now', challengerTotal: 10_000, opponentTotal: 20_000 }],

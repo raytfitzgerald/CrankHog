@@ -157,6 +157,18 @@ export interface FriendRow {
   since: number
 }
 
+/**
+ * Why a duel didn't start, when the database's rules turned it down without saying why (a database before
+ * *_community_profiles_fixes.sql, or friends no longer). Newer databases say which rule it was.
+ */
+export const DUEL_REFUSED = 'That duel can’t start. There may be one between you already, on or waiting for an answer, or you’re no longer friends. Refresh Community and look.'
+
+/** A row the database's row-level security turned down: the app would otherwise read its code (42501) as being signed out. */
+const refusedByPolicy = (e: unknown) => {
+  const o = (e ?? {}) as { code?: string; message?: string }
+  return o.code === '42501' && /row-level security/i.test(String(o.message ?? ''))
+}
+
 /** Why a comment with a listed word (core/community/filter.ts) isn't posted. */
 export const COMMENT_REFUSED = 'Community doesn’t allow one of the words in that comment. Change it and post again.'
 
@@ -513,9 +525,9 @@ export class CommunityApi {
 
   async startDuel(opponent: string, metric: DuelMetric, startsAt: number, endsAt: number): Promise<Duel> {
     const uid = await this.userId()
-    const rows = await this.check(
-      this.client.from('duels').insert({ challenger: uid, opponent, metric, starts_at: iso(startsAt), ends_at: iso(endsAt) }).select('id,challenger,opponent,metric,starts_at,ends_at,status,created_at'),
-    )
+    const res = await this.client.from('duels').insert({ challenger: uid, opponent, metric, starts_at: iso(startsAt), ends_at: iso(endsAt) }).select('id,challenger,opponent,metric,starts_at,ends_at,status,created_at')
+    if (res.error && refusedByPolicy(res.error)) throw new Error(DUEL_REFUSED)
+    const rows = await this.check(Promise.resolve(res))
     return fromDuel((rows as DuelRow[])[0]!)
   }
 

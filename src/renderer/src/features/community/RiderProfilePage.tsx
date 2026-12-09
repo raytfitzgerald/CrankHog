@@ -9,7 +9,7 @@ import type { Levels } from '@core/progression/bands'
 import type { FeedActivity } from '@core/community/activity'
 import { hasBlockedWords } from '@core/community/filter'
 import { CURVE_DURATIONS, type ProfileCard } from '@core/community/profile-card'
-import { METRIC_LABEL, coffeeOwed, duelOutcome, duelWeek, headToHead, hillBoard, type Duel, type DuelScore } from '@core/community/social'
+import { METRIC_LABEL, coffeeOwed, currentDuel, duelOutcome, headToHead, hillBoard, type Duel, type DuelScore } from '@core/community/social'
 import { distanceUnit, displayElevation, elevationUnit, formatLongDistance, type UnitSystem } from '@core/units'
 import { WORDS_REFUSED } from '@cloud/community'
 import { useCloud } from '../../cloud/runtime'
@@ -243,10 +243,8 @@ function Header({ shown, mine, now, meId }: { shown: Shown; mine: boolean; now: 
   const card = shown.card
   const riding = ridingNow(shown.ridingAt, now)
   const coffee = coffeeOwed(state.duels, state.scores, shown.userId, now)
-  const week = duelWeek(now)
-  const thisWeek = state.duels.find(
-    (d) => d.status !== 'declined' && d.startsAt === week.startsAt && ((d.challenger === meId && d.opponent === shown.userId) || (d.challenger === shown.userId && d.opponent === meId)),
-  )
+  // whatever duel between you is on or waiting, whichever time zone's Monday it started on
+  const thisWeek = currentDuel(state.duels, meId, shown.userId, now)
   const race = card?.race ?? null
   const raceIn = race ? daysUntil(race.date, now) : null
   const wkg = shown.ftpW && shown.weightKg ? shown.ftpW / shown.weightKg : null
