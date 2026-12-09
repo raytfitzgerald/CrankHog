@@ -126,7 +126,7 @@ function FriendRide() {
     <div className="flex items-center gap-1">
       {back}
       {!mine && activity.distanceM > 0 && (
-        <Button size="sm" variant="secondary" disabled={racing} onClick={() => void race()} title={`Your next ride races ${name}’s ghost from this ride, second by second`} data-testid="race-ghost">
+        <Button size="sm" variant="secondary" disabled={racing} onClick={() => void race()} title={`Your next free ride or workout races ${name}’s ghost from this ride, second by second`} data-testid="race-ghost">
           <Ghost className="size-3.5" /> Race this ride
         </Button>
       )}

@@ -163,6 +163,15 @@ export function Inbox() {
             <Button size="sm" variant="secondary" onClick={() => void navigate({ to: '/community', search: { tab: 'challenges' } })}>
               See it
             </Button>
+            <button
+              type="button"
+              onClick={() => openReport({ kind: 'challenge', id: c.id, rider: { userId: c.owner, name: c.ownerName } }, () => void refreshCommunity())}
+              className="p-1 text-ink-faint hover:text-bad"
+              aria-label="Report this challenge’s name"
+              data-testid="challenge-invite-report"
+            >
+              <Flag className="size-3.5" />
+            </button>
           </li>
         ))}
       </ul>

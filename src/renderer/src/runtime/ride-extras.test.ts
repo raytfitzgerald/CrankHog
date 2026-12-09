@@ -100,8 +100,13 @@ describe('trackRideExtras', () => {
         return clock.s
       },
     })
-    // the store's other subscribers (the ride screen) still get every change
+    // the store's other subscribers (the ride screen), here one after the tracker's, still get every change
+    const seen: unknown[] = []
+    const off = rideStore.subscribe((st) => void seen.push(st.plan))
     expect(() => ride(course, clock, 100)).not.toThrow()
+    off()
+    expect(seen).toHaveLength(10)
+    expect(new Set(seen).size).toBe(10)
     expect(t.stop()).toBeUndefined()
     expect(warn).toHaveBeenCalled()
     warn.mockRestore()

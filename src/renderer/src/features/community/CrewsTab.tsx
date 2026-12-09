@@ -20,7 +20,9 @@ export function CrewsTab() {
   const [error, setError] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
+  // each said where it happened: starting a crew, or answering an invitation
   const [msg, setMsg] = useState<string | null>(null)
+  const [answerMsg, setAnswerMsg] = useState<string | null>(null)
 
   const load = () =>
     community
@@ -49,13 +51,13 @@ export function CrewsTab() {
   }
   const answer = async (c: Crew, accept: boolean) => {
     setBusy(true)
-    setMsg(null)
+    setAnswerMsg(null)
     try {
       await community.answerCrew(c.id, accept)
       // the badge and the inbox count the invitation until the store hears
       await Promise.all([load(), refreshCommunity()])
     } catch (e) {
-      setMsg(errorText(e))
+      setAnswerMsg(errorText(e))
     } finally {
       setBusy(false)
     }
@@ -99,9 +101,9 @@ export function CrewsTab() {
               </li>
             ))}
           </ul>
-          {msg && (
+          {answerMsg && (
             <p className="mt-2 text-sm text-bad" role="alert">
-              {msg}
+              {answerMsg}
             </p>
           )}
         </section>

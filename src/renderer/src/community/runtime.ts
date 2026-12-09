@@ -168,9 +168,10 @@ export function startCommunity(opts: { simulated?: boolean } = {}): void {
     else if (!s.active && prev.active) markRiding(false)
   })
   afterEachSync(async () => {
-    // the card counts kudos, recruits, duels won and climbs held, which only the cloud knows: after a launch, read
-    // them before the first publish, or the card would go up without those awards
-    if (!communityStore.getState().kudos) await refreshCommunity()
+    // the card counts kudos, recruits, duels won and climbs held, which only the cloud knows: after a launch (or a
+    // sign-in), read them once before the first publish, or the card would go up without those awards. Only once: a
+    // database without those counts would otherwise mean two refreshes every sync.
+    if (!communityStore.getState().loaded) await refreshCommunity()
     await publish()
     await refreshCommunity()
   })

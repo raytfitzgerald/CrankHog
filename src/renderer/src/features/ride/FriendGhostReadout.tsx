@@ -66,13 +66,13 @@ export function FriendGhostReadout({ className }: { className?: string }) {
     </span>
   )
 
-  // armed, waiting for the next ride
+  // armed, waiting for the next free ride or workout (community/ghost.ts ghostRacesKind)
   if (ghost.rideId === null && !recording) {
     return (
       <div className={shell} data-testid="friend-ghost" data-state="armed">
         {label}
         <span className="min-w-0 flex-1 truncate">
-          {ghost.riderName}’s ghost from {ghost.rideName} races your next ride.
+          {ghost.riderName}’s ghost from {ghost.rideName} races your next free ride or workout.
         </span>
         <Button size="sm" variant="ghost" onClick={clearFriendGhost} data-testid="friend-ghost-cancel">
           Don’t race

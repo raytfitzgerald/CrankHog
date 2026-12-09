@@ -175,6 +175,7 @@ function NewChallenge({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
     if (hasBlockedWords(t)) return setMsg(WORDS_REFUSED)
     if (!(g > 0)) return setMsg('Set a goal above zero.')
     if (!(endsAt > startsAt)) return setMsg('It has to end after it starts.')
+    if (endsAt <= Date.now()) return setMsg('It has to end today or later.')
     if (endsAt - startsAt > 93 * DAY) return setMsg('Three months is the longest a challenge can run.')
     setBusy(true)
     setMsg(null)

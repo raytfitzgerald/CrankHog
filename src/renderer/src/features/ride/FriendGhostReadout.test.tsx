@@ -25,7 +25,7 @@ describe('FriendGhostReadout', () => {
   it('says the ghost is waiting before the ride, and lets the rider call it off', () => {
     render(<FriendGhostReadout />)
     expect(screen.getByTestId('friend-ghost').dataset.state).toBe('armed')
-    expect(screen.getByText(/Sam’s ghost from Box Hill loop races your next ride/)).toBeTruthy()
+    expect(screen.getByText(/Sam’s ghost from Box Hill loop races your next free ride or workout/)).toBeTruthy()
     fireEvent.click(screen.getByTestId('friend-ghost-cancel'))
     expect(friendGhostStore.getState().ghost).toBeNull()
     expect(screen.queryByTestId('friend-ghost')).toBeNull()
