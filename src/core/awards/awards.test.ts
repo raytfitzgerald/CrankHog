@@ -181,4 +181,45 @@ describe('evaluateAwards', () => {
     expect(find(s, 'brick').at).toBe(MON + 3 * 3600_000)
     expect(find(s, 'tri-week').at).toBe(MON + 2 * DAY)
   })
+
+  describe('across a change of the clocks', () => {
+    // New York: UTC−4 in summer (EDT), UTC−5 in winter (EST); the trophy case is worked out in December
+    const EST = -300
+    const EDT = -240
+
+    it('reads each ride at its own offset, not today’s', () => {
+      // 06:15 EDT on Wed 15 July 2026 is 10:15 UTC; at today's EST offset it would look like 05:15
+      const july = Date.UTC(2026, 6, 15, 10, 15)
+      const s = evaluateAwards(input([ride(july, { utcOffsetMin: EDT })], { offsetMin: EST }))
+      expect(find(s, 'early-bird').tier).toBe(0)
+      // without its own offset the ride is read at the input's, which is the old mistake
+      expect(find(evaluateAwards(input([ride(july)], { offsetMin: EST })), 'early-bird').tier).toBe(1)
+      // 05:30 EDT is an early start whatever today's offset says
+      const early = Date.UTC(2026, 6, 16, 9, 30)
+      expect(find(evaluateAwards(input([ride(early, { utcOffsetMin: EDT })], { offsetMin: EST })), 'early-bird').tier).toBe(1)
+    })
+
+    it('puts a summer run on its own day for a brick, and in its own week for a tri week', () => {
+      // a ride at 19:00 EDT on Sun 12 July (23:00 UTC), a run at 23:30 EDT the same Sunday (03:30 UTC Monday),
+      // and a swim on Thursday 9 July: all one local week, the run and ride one local day
+      const ride1 = Date.UTC(2026, 6, 12, 23)
+      const run = Date.UTC(2026, 6, 13, 3, 30)
+      const swim = Date.UTC(2026, 6, 9, 16)
+      const activities = [
+        { startedAt: run, group: 'run' as const, distanceM: 5000, movingS: 1500, utcOffsetMin: EDT },
+        { startedAt: swim, group: 'swim' as const, distanceM: 1500, movingS: 1800, utcOffsetMin: EDT },
+      ]
+      const s = evaluateAwards(input([ride(ride1, { utcOffsetMin: EDT })], { offsetMin: EST, activities }))
+      expect(find(s, 'brick').at).toBe(run)
+      expect(find(s, 'tri-week').at).toBe(run)
+      // read at winter's offset the run would fall on Sunday 22:30 too, but a run at 00:30 EDT Monday is another day and week
+      const monday = Date.UTC(2026, 6, 13, 4, 30)
+      const apart = evaluateAwards(input([ride(ride1, { utcOffsetMin: EDT })], { offsetMin: EST, activities: [{ ...activities[0]!, startedAt: monday }, activities[1]!] }))
+      expect(find(apart, 'brick').tier).toBe(0)
+      expect(find(apart, 'tri-week').tier).toBe(0)
+      // the same run read at winter's offset (no offset of its own) lands back on Sunday: the old mistake
+      const old = evaluateAwards(input([ride(ride1, { utcOffsetMin: EDT })], { offsetMin: EST, activities: [{ startedAt: monday, group: 'run', distanceM: 5000, movingS: 1500 }, activities[1]!] }))
+      expect(find(old, 'brick').tier).toBe(1)
+    })
+  })
 })

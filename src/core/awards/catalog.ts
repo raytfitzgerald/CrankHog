@@ -143,7 +143,7 @@ export const AWARDS: readonly AwardDef[] = [
   { id: 'bridges', title: 'Bridge troll', description: 'Bridges crossed on journeys.', family: 'journeys', motif: 'bridge', tiers: [10, 50, 150, 500], unit: 'count', tierTitles: [null, 'Bridge troll', null, null], fromNow: true },
 
   // Sir Loin ------------------------------------------------------------------------------
-  { id: 'sir-loin', title: 'Beat Sir Loin', description: 'Finish a ride of 20 minutes or more ahead of Sir Loin.', family: 'sir-loin', motif: 'hog', tiers: [1, 10, 50, 100], unit: 'count', tierTitles: ['Beat Sir Loin', 'Hog wrangler', 'Hog whisperer', 'Hog tamer'], fromNow: true },
+  { id: 'sir-loin', title: 'Beat Sir Loin', description: 'Finish ahead of Sir Loin after racing him for 20 minutes or more with him on screen.', family: 'sir-loin', motif: 'hog', tiers: [1, 10, 50, 100], unit: 'count', tierTitles: ['Beat Sir Loin', 'Hog wrangler', 'Hog whisperer', 'Hog tamer'], fromNow: true },
 
   // friends -------------------------------------------------------------------------------
   { id: 'triple-crown', title: 'Triple crown', description: 'Reach all three of a month’s challenge goals.', family: 'social', motif: 'crown' },
@@ -160,7 +160,7 @@ export const AWARDS: readonly AwardDef[] = [
   { id: 'runner', title: 'Runner', description: 'Distance run, all told.', family: 'multisport', motif: 'shoe', tiers: [42_195, 200_000, 1_000_000, 2_000_000], unit: 'run', tierTitles: ['A marathon’s worth', null, null, null] },
 
   // odd hours -----------------------------------------------------------------------------
-  { id: 'early-bird', title: 'Early bird', description: 'Start a ride before 6 am.', family: 'quirky', motif: 'sunrise' },
+  { id: 'early-bird', title: 'Early bird', description: 'Start a ride between 3 and 6 am.', family: 'quirky', motif: 'sunrise' },
   { id: 'night-owl', title: 'Night owl', description: 'Start a ride after 9 pm.', family: 'quirky', motif: 'moon' },
   { id: 'christmas', title: 'Christmas legs', description: 'Ride on Christmas Day.', family: 'quirky', motif: 'tree' },
   { id: 'new-year', title: 'Resolution', description: 'Ride on New Year’s Day.', family: 'quirky', motif: 'firework' },
@@ -171,7 +171,7 @@ export const AWARDS: readonly AwardDef[] = [
   { id: 'midnight', title: 'Midnight rider', description: 'Ride through midnight.', family: 'secret', motif: 'twelve', secret: true, hint: 'Some rides start one day and end the next.' },
   { id: 'leap-day', title: 'Leap of faith', description: 'Ride on 29 February.', family: 'secret', motif: 'frog', secret: true, hint: 'Only some years have the day for it.' },
   { id: 'lunch-break', title: 'Lunch break', description: 'Fall so far behind Sir Loin that he stops for lunch while he waits.', family: 'secret', motif: 'sandwich', secret: true, hint: 'Sir Loin waits for no one. Almost.', fromNow: true },
-  { id: 'dead-heat', title: 'Dead heat', description: 'Finish a ride of 20 minutes or more within 5 m of Sir Loin.', family: 'secret', motif: 'tie', secret: true, hint: 'Too close to call.', fromNow: true },
+  { id: 'dead-heat', title: 'Dead heat', description: 'Finish within 5 m of Sir Loin after racing him for 20 minutes or more with him on screen.', family: 'secret', motif: 'tie', secret: true, hint: 'Too close to call.', fromNow: true },
 ]
 
 const BY_ID = new Map(AWARDS.map((a) => [a.id, a]))

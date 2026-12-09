@@ -41,6 +41,8 @@ export interface AwardActivity {
   group: 'run' | 'swim' | 'other'
   distanceM: number
   movingS: number
+  /** Minutes east of UTC where it was; the input's offset otherwise. */
+  utcOffsetMin?: number
 }
 
 export interface AwardJourney {
@@ -195,6 +197,7 @@ export function evaluateAwards(input: AwardInput): AwardStatus[] {
   const rides = [...input.rides].sort((a, b) => a.startedAt - b.startedAt)
   const acts = [...(input.activities ?? [])].sort((a, b) => a.startedAt - b.startedAt)
   const ftp = [...input.ftp].sort((a, b) => a.date - b.date)
+  // each ride and activity at its own offset, so a summer ride isn't read an hour out in winter
   const off = (r: { utcOffsetMin?: number }) => r.utcOffsetMin ?? input.offsetMin
   const lr = rides.map((r) => ({ r, l: local(r.startedAt, off(r)) }))
   const best5 = (r: AwardRide) => r.mmp.find((m) => m.durationS === 5)?.watts ?? 0
@@ -312,7 +315,7 @@ export function evaluateAwards(input: AwardInput): AwardStatus[] {
   // multisport
   const runDays = new Map<number, number>()
   for (const a of acts) if (a.group === 'run') {
-    const d = local(a.startedAt, input.offsetMin).day
+    const d = local(a.startedAt, off(a)).day
     runDays.set(d, Math.min(runDays.get(d) ?? Infinity, a.startedAt))
   }
   let brick: number | null = null
@@ -332,7 +335,7 @@ export function evaluateAwards(input: AwardInput): AwardStatus[] {
     weeks.set(w, e)
   }
   for (const r of rides) mark(r.startedAt, 'ride', off(r))
-  for (const a of acts) if (a.group !== 'other') mark(a.startedAt, a.group, input.offsetMin)
+  for (const a of acts) if (a.group !== 'other') mark(a.startedAt, a.group, off(a))
   let tri: number | null = null
   for (const e of weeks.values()) {
     if (e.ride !== undefined && e.run !== undefined && e.swim !== undefined) {

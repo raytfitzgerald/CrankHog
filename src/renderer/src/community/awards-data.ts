@@ -25,7 +25,8 @@ import { patchSettings, settingsStore } from '../stores/settings'
 import { loadWrapped, wrappedYear } from './wrapped-data'
 
 const DAY = 86_400_000
-const offsetNow = () => -new Date().getTimezoneOffset()
+/** Minutes east of UTC on this device at t: DST as it was then, not as it is today. */
+const offsetAt = (t: number) => -new Date(t).getTimezoneOffset()
 
 const courses = new Map<string, Promise<JourneyCourse | null>>()
 /** A built-in journey's course (cached); null for an imported route or one this version doesn't have. */
@@ -84,6 +85,7 @@ function awardRide(r: RideSummary, tooHard: Set<string>): AwardRide {
     vi: r.vi,
     decouplingPct: r.decouplingPct,
     avgCadence: r.avgCadence,
+    utcOffsetMin: offsetAt(r.startedAt),
     ...(r.extras ? { extras: r.extras } : {}),
     ...(tooHard.has(r.id) ? { tooHard: true } : {}),
   }
@@ -106,11 +108,13 @@ export async function awardInput(social: AwardSocial | null, now = Date.now()): 
   const done = completions(schedule, rides, acts)
   return {
     now,
-    offsetMin: offsetNow(),
+    offsetMin: offsetAt(now),
     rides: rides.map((r) => awardRide(r, tooHard)),
     ftp: ftp.map((f) => ({ date: f.date, ftpW: f.ftpW })),
     weightKg: profile?.weightKg ?? 75,
-    activities: acts.filter((a) => a.group !== 'ride').map((a) => ({ startedAt: a.startedAt, group: a.group as 'run' | 'swim' | 'other', distanceM: a.distanceM, movingS: a.movingS })),
+    activities: acts
+      .filter((a) => a.group !== 'ride')
+      .map((a) => ({ startedAt: a.startedAt, group: a.group as 'run' | 'swim' | 'other', distanceM: a.distanceM, movingS: a.movingS, utcOffsetMin: offsetAt(a.startedAt) })),
     journeys: await Promise.all(journeys.map(async (j) => ({ courseId: j.courseId, name: j.name, kind: j.kind, finishedAt: j.finishedAt, stamps: await journeyStamps(j) }))),
     planned: schedule.map((e) => ({ at: new Date(`${e.date}T12:00:00`).getTime(), done: done.has(e.id), ...(e.planId ? { planId: e.planId } : {}) })),
     social,
