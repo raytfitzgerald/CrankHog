@@ -18,9 +18,19 @@
 --   the moderator has decided, if it has changed since.
 -- - A gifted workout's report shows the moderator the workout file itself
 --   (its description and cues are what the friend's ride shows).
--- - Limits: a duel is for this week or next, one at a time between two
---   riders; ten challenges and ten crews a day, however many are deleted;
---   sixty invitations a day to each.
+-- - Limits: a duel is for this week or next and runs a whole week, one at
+--   a time between two riders, ten a day; ten challenges and ten crews a day,
+--   however many are deleted; sixty invitations a day to each; a custom
+--   challenge ends in the future. A refused duel, cheer or sent workout says
+--   why, rather than failing row-level security (which the app reads as
+--   being signed out), and cheers and workouts are counted by the database's
+--   clock, not the sender's.
+-- - Riders read only their own profiles row. Friends come through the
+--   functions (my_friends, rider_profile, friends_now), which hide what a
+--   report holds back; reading the table straight got round that.
+--
+-- Once, as it runs: a crew journey starting in the future starts now, and a
+-- duel waiting for an answer outside this week or next is dropped.
 
 -- The crew board ------------------------------------------------------------------------
 
@@ -30,8 +40,10 @@
  * the crew set off on its journey. The rider asking and their friends are
  * counted over that exact window: friends see those rides in the feed anyway.
  * Crew-mates who aren't friends are counted over the whole UTC week or month
- * the window stands for, so asking in another time zone, or for a narrower
- * window, can't single out one of their rides. Anything else is refused.
+ * the window stands for, or from the journey's start to now, so asking in
+ * another time zone, or for a narrower window, can't single out one of their
+ * rides afterwards. Anything else is refused. Riders asked in and not joined
+ * count nothing.
  */
 create or replace function public.crew_board(p_crew uuid, p_from timestamptz, p_to timestamptz)
 returns table (user_id uuid, display_name text, photo text, status text, rides integer, distance_m double precision, moving_s double precision, kj double precision, tss double precision, climb_m double precision)
@@ -49,9 +61,9 @@ begin
   end if;
   select c.journey_started_at into journey_at from public.crews c where c.id = p_crew;
   if journey_at is not null and abs(extract(epoch from p_from - journey_at)) < 1 and p_to >= now() - interval '1 hour' then
-    -- since the crew set off (always the database's clock: crews_before_update)
+    -- since the crew set off (always the database's clock: crews_before_update), to now
     even_from := journey_at;
-    even_to := p_to;
+    even_to := 'infinity';
   elsif span between interval '7 days' - interval '2 hours' and interval '7 days' + interval '2 hours' then
     -- a week from Monday 00:00 somewhere between UTC-12 and UTC+14
     anchor := date_trunc('week', (p_from + interval '14 hours') at time zone 'UTC');
@@ -76,17 +88,18 @@ begin
     raise exception 'The crew board adds up this week, this month or the crew''s journey.' using errcode = '22023';
   end if;
 
+  -- a rider asked in and not joined yet counts nothing, as on a challenge's board
   return query
     select m.user_id,
            case when m.user_id <> me and public.held_back('rider', m.user_id) then 'Rider' else p.display_name end,
            case when m.user_id <> me and public.held_back('rider', m.user_id) then null else p.photo end,
            m.status,
-           public.ride_total(m.user_id, 'rides', w.f, w.t)::int,
-           public.ride_total(m.user_id, 'distance', w.f, w.t),
-           public.ride_total(m.user_id, 'time', w.f, w.t),
-           public.ride_total(m.user_id, 'kj', w.f, w.t),
-           public.ride_total(m.user_id, 'tss', w.f, w.t),
-           public.ride_total(m.user_id, 'climb', w.f, w.t)
+           case when m.status = 'member' then public.ride_total(m.user_id, 'rides', w.f, w.t)::int else 0 end,
+           case when m.status = 'member' then public.ride_total(m.user_id, 'distance', w.f, w.t) else 0 end,
+           case when m.status = 'member' then public.ride_total(m.user_id, 'time', w.f, w.t) else 0 end,
+           case when m.status = 'member' then public.ride_total(m.user_id, 'kj', w.f, w.t) else 0 end,
+           case when m.status = 'member' then public.ride_total(m.user_id, 'tss', w.f, w.t) else 0 end,
+           case when m.status = 'member' then public.ride_total(m.user_id, 'climb', w.f, w.t) else 0 end
     from public.crew_members m
     join public.profiles p on p.user_id = m.user_id
     cross join lateral (
@@ -123,6 +136,9 @@ end $$;
 create trigger crankhog_crew_update
   before update on public.crews
   for each row execute function public.crews_before_update();
+
+-- once: a journey set off in the future (before the trigger) starts now
+update public.crews set journey_started_at = now() where journey_started_at > now();
 
 -- a crew or challenge whose name was taken down shows again, as "Crew" or "Challenge" (my_crews and
 -- my_challenges name it so while any report holds it back), now that its report stays "removed"
@@ -205,13 +221,17 @@ create policy duels_start on public.duels for insert to authenticated
     and not public.duel_waiting(challenger, opponent)
   );
 
+-- once: a duel waiting for an answer outside this week or next (before the rule) goes
+delete from public.duels
+  where status = 'pending' and starts_at not between now() - interval '8 days' and now() + interval '8 days';
+
 -- Daily limits ------------------------------------------------------------------------------
 
 -- What each rider started or sent, kept two days: the daily limits count it, so deleting
 -- a crew or challenge doesn't hand the allowance back. Only the functions below use it.
 create table public.community_limits (
   user_id uuid        not null references auth.users (id) on delete cascade,
-  what    text        not null check (what in ('crew', 'crew_invite', 'challenge', 'challenge_invite')),
+  what    text        not null check (what in ('crew', 'crew_invite', 'challenge', 'challenge_invite', 'duel')),
   n       integer     not null default 1 check (n > 0),
   at      timestamptz not null default now()
 );
@@ -232,16 +252,92 @@ begin
   if p_n <= 0 then
     return;
   end if;
+  -- one at a time per rider, so two at once can't both squeeze under the cap
+  perform pg_advisory_xact_lock(hashtext('crankhog.limits'), hashtext(p_user::text));
   delete from public.community_limits where user_id = p_user and at < now() - interval '2 days';
   if coalesce((select sum(l.n) from public.community_limits l where l.user_id = p_user and l.what = p_what and l.at > now() - interval '1 day'), 0) + p_n > p_cap then
     raise exception '%', case p_what
       when 'crew' then 'You''ve started ten crews today. Try again tomorrow.'
       when 'challenge' then 'You''ve set ten challenges today. Try again tomorrow.'
+      when 'duel' then 'You''ve started ten duels today. Try again tomorrow.'
       else 'That''s a lot of invitations for one day. Try again tomorrow.' end
       using errcode = '54000';
   end if;
   insert into public.community_limits (user_id, what, n) values (p_user, p_what, p_n);
 end $$;
+
+/**
+ * A duel as it's asked: the database's clock for when, and the rules said
+ * plainly (this week or next, a whole week, one at a time between two
+ * riders, ten a day) rather than as a row-level security failure, which the
+ * app would read as being signed out. Anything the policy turns down anyway
+ * (not this rider's, not friends, out of Community) is left to it.
+ */
+create function public.duels_before_insert() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := auth.uid();
+begin
+  new.created_at := now();
+  if me is null or new.challenger is distinct from me or new.opponent = me or not public.are_friends(me, new.opponent) or public.is_banned(me) then
+    return new;
+  end if;
+  -- one duel asked at a time per pair of riders
+  perform pg_advisory_xact_lock(hashtext('crankhog.duel'), hashtext(least(me, new.opponent)::text || greatest(me, new.opponent)::text));
+  if new.starts_at not between now() - interval '8 days' and now() + interval '8 days' then
+    raise exception 'A duel is for this week or next.';
+  end if;
+  if new.ends_at < new.starts_at + interval '7 days' - interval '2 hours' then
+    raise exception 'A duel runs a whole week, Monday to Monday.';
+  end if;
+  if exists (select 1 from public.duels d
+               where d.status = 'pending' and d.ends_at > now()
+                 and least(d.challenger, d.opponent) = least(me, new.opponent) and greatest(d.challenger, d.opponent) = greatest(me, new.opponent)) then
+    raise exception 'There''s a duel between you waiting for an answer already.';
+  end if;
+  if exists (select 1 from public.duels d
+               where d.status <> 'declined' and d.starts_at < new.ends_at and d.ends_at > new.starts_at
+                 and least(d.challenger, d.opponent) = least(me, new.opponent) and greatest(d.challenger, d.opponent) = greatest(me, new.opponent)) then
+    raise exception 'You have a duel on with them that week already.';
+  end if;
+  perform public.count_towards_limit(me, 'duel', 10);
+  return new;
+end $$;
+
+create trigger crankhog_duel_insert
+  before insert on public.duels
+  for each row execute function public.duels_before_insert();
+
+/**
+ * A cheer or a sent workout as it's sent: dated by the database's clock (the
+ * daily limits count by it, so a sender can't date one into the past), one at
+ * a time per sender, and over the limit said plainly. Anything the policy
+ * turns down anyway is left to it.
+ */
+create function public.sends_before_insert() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := auth.uid();
+begin
+  new.created_at := now();
+  if me is null or new.from_user is distinct from me then
+    return new;
+  end if;
+  perform pg_advisory_xact_lock(hashtext('crankhog.' || tg_table_name), hashtext(me::text));
+  if tg_table_name = 'cheers' and public.sent_today('cheers', me) >= 30 then
+    raise exception 'That''s a lot of cheers for one day. Try again tomorrow.';
+  elsif tg_table_name = 'gifts' and public.sent_today('gifts', me) >= 20 then
+    raise exception 'That''s a lot of workouts sent for one day. Try again tomorrow.';
+  end if;
+  return new;
+end $$;
+
+create trigger crankhog_cheer_insert
+  before insert on public.cheers
+  for each row execute function public.sends_before_insert();
+create trigger crankhog_gift_insert
+  before insert on public.gifts
+  for each row execute function public.sends_before_insert();
 
 /** As before, and ten new crews a day at most. */
 create or replace function public.create_crew(p_name text)
@@ -295,8 +391,8 @@ end $$;
 
 /**
  * As before, but ten challenges a day at most, counting every one set (not
- * just those still running, nor only those not deleted), and sixty friends
- * asked a day.
+ * just those still running, nor only those not deleted), sixty friends asked
+ * a day, and only a challenge that ends in the future.
  */
 create or replace function public.create_challenge(p_title text, p_metric text, p_goal real, p_starts timestamptz, p_ends timestamptz, p_invite uuid[])
 returns uuid
@@ -312,6 +408,9 @@ begin
   end if;
   if public.is_banned(me) then
     raise exception 'Your Community account was closed for breaking the Community terms.';
+  end if;
+  if p_ends <= now() then
+    raise exception 'A challenge has to end today or later.';
   end if;
   if (select count(*) from public.custom_challenges where owner = me and ends_at > now()) >= 10 then
     raise exception 'You have ten challenges running already.';
@@ -356,6 +455,28 @@ language sql stable security definer set search_path = '' as $$
   where p.user_id = p_user and public.are_friends((select auth.uid()), p.user_id)
 $$;
 
+/** Whether a rider shares their rides with friends: for the activities policy, now that riders read only their own profiles row. */
+create function public.shares_rides(u uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce((select p.share_rides from public.profiles p where p.user_id = u), false)
+$$;
+
+-- as before, with the profiles row read through shares_rides
+drop policy activities_read on public.activities;
+create policy activities_read on public.activities for select to authenticated
+  using (
+    user_id = (select auth.uid())
+    or (public.are_friends((select auth.uid()), user_id)
+        and public.shares_rides(user_id)
+        and not public.held_back('ride', id))
+  );
+
+-- a rider reads their own row; friends' names, photos, status lines and cards come through the functions above,
+-- which hide what a report holds back (the app has only ever read its own row; 1.7.3 too)
+drop policy profiles_read on public.profiles;
+create policy profiles_read on public.profiles for select to authenticated
+  using (user_id = (select auth.uid()));
+
 -- Reports ---------------------------------------------------------------------------------
 
 -- one open report per rider per thing; once the moderator has decided, it can be reported again
@@ -367,7 +488,10 @@ create unique index reports_once_open on public.reports (reporter, kind, target_
  * - a rider's own report waiting for the moderator is the only thing that
  *   makes a new one do nothing more; once it's decided, they can report it
  *   again, unless it's the same as what the moderator already found fine;
- * - something already taken down for good needs no new report;
+ * - something already taken down for good needs no new report (checked
+ *   only once it's something the reporter can see, so ids can't be probed);
+ * - a rider's report has a fingerprint of their photo, so a new photo can be
+ *   reported after an old one was found fine;
  * - a gifted workout's report has the workout file in it, and a rider's has
  *   their coach's name.
  */
@@ -385,10 +509,9 @@ begin
   new.status := 'open';
   new.created_at := now();
   new.resolved_at := null;
+  -- one at a time per reporter, so the daily limit holds
+  perform pg_advisory_xact_lock(hashtext('crankhog.reports'), hashtext(me::text));
   if exists (select 1 from public.reports where reporter = me and kind = new.kind and target_id = new.target_id and status = 'open') then
-    return null;
-  end if;
-  if exists (select 1 from public.reports where kind = new.kind and target_id = new.target_id and status = 'removed') then
     return null;
   end if;
   if (select count(*) from public.reports where reporter = me and created_at > now() - interval '1 day') >= 30 then
@@ -431,7 +554,8 @@ begin
       where c.id = new.target_id and public.in_challenge(c.id, me, true);
   else
     -- a friend, a request either way, someone you blocked, someone whose comment you can see, or a crew-mate
-    select p.user_id, 'Name: ' || p.display_name || case when p.photo is not null then E'\nPhoto: yes' else E'\nPhoto: none' end
+    -- the photo's fingerprint, so a new photo isn't taken for the one the moderator already found fine
+    select p.user_id, 'Name: ' || p.display_name || case when p.photo is not null then E'\nPhoto: yes (' || left(md5(p.photo), 8) || ')' else E'\nPhoto: none' end
         || coalesce(E'\nStatus: ' || p.status, '') || coalesce(E'\nRace: ' || (p.card #>> '{race,name}'), '')
         || coalesce(E'\nCoach: ' || (p.card #>> '{coach,name}'), '')
       into owner, body
@@ -450,6 +574,10 @@ begin
   end if;
   if owner is null or owner = me then
     raise exception 'That isn''t there to report any more.';
+  end if;
+  -- only now, once it's something this rider can see: already taken down for good needs no new report
+  if exists (select 1 from public.reports where kind = new.kind and target_id = new.target_id and status = 'removed') then
+    return null;
   end if;
   -- the moderator already found this, as it is now, fine
   if exists (select 1 from public.reports where reporter = me and kind = new.kind and target_id = new.target_id
@@ -498,10 +626,10 @@ begin
   elsif r.kind = 'rider' then
     update public.profiles set display_name = 'Rider', photo = null, status = null, card = card - 'race' - 'coach' - 'wrapped' where user_id = r.rider;
   end if;
-  -- it stays down; a crew or challenge shows again under its plain name
+  -- it stays down, even if an earlier report of it was dismissed; a crew or challenge shows again under its plain name
   update public.reports
     set status = 'removed', resolved_at = now()
-    where kind = r.kind and target_id = r.target_id and status = 'open';
+    where kind = r.kind and target_id = r.target_id and status <> 'removed';
   if p_action = 'ban' and r.rider is not null then
     perform public.ban_rider(r.rider, 'report ' || r.id);
     return 'Taken down, and the rider is out of Community.';
@@ -512,6 +640,11 @@ end $$;
 -- Who may call what -------------------------------------------------------------------------
 
 revoke execute on function public.crews_before_update() from public, anon, authenticated;
+revoke execute on function public.duels_before_insert() from public, anon, authenticated;
+revoke execute on function public.sends_before_insert() from public, anon, authenticated;
+revoke execute on function public.shares_rides(uuid) from public, anon;
+-- the activities policy calls it as the rider
+grant execute on function public.shares_rides(uuid) to authenticated;
 revoke execute on function public.count_towards_limit(uuid, text, integer, integer) from public, anon, authenticated;
 revoke execute on function public.duel_waiting(uuid, uuid) from public, anon;
 -- the duels policy calls it as the rider

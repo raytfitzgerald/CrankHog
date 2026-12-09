@@ -200,7 +200,7 @@ describe.skipIf(!LIVE)('community, against a local Supabase', () => {
   const bStorage = memoryStorage()
   const cStorage = memoryStorage()
   const tokenOf = (s: ReturnType<typeof memoryStorage>) => (JSON.parse(s.getItem('crankhog-cloud')!) as { access_token: string }).access_token
-  /** What B gets asking the profiles table directly, past my_friends(). */
+  /** What B gets asking the profiles table directly, past my_friends(): only B's own row (*_community_profiles_fixes.sql). */
   const profilesAsB = async () => {
     const token = (JSON.parse(bStorage.getItem('crankhog-cloud')!) as { access_token: string }).access_token
     const res = await fetch(`${cfg.url}/rest/v1/profiles?select=display_name,ftp_w,weight_kg`, { headers: { apikey: cfg.key, authorization: `Bearer ${token}` } })
@@ -235,7 +235,8 @@ describe.skipIf(!LIVE)('community, against a local Supabase', () => {
     expect(await b.community.addFriend(`${codeA.slice(0, 4)}-${codeA.slice(4)}`)).toBe('accepted') // they'd asked already
     expect(await b.community.addFriend(emails.a)).toBe('already')
     expect((await a.community.friends())[0]).toEqual(expect.objectContaining({ name: 'Bo', direction: 'friend', ftpW: 300 }))
-    expect(await profilesAsB()).toEqual(['Bo', 'Ray'])
+    // friends too come only through my_friends() and rider_profile(), which hide what a report holds back
+    expect(await profilesAsB()).toEqual(['Bo'])
 
     const feed = await b.community.feed()
     expect(feed.activities.map((x) => [x.rideId, x.avgPower])).toEqual([['r1', 200]])
@@ -608,8 +609,9 @@ describe.skipIf(!LIVE)('community profiles, duels, crews and challenges, against
   it('runs a weekly duel between friends, sums it from their rides, and shows it to a friend of either', async () => {
     const { startsAt, endsAt } = week()
     const d = await api.a.community.startDuel(uid.b, 'distance', startsAt, endsAt)
-    await expect(api.a.community.startDuel(uid.b, 'time', startsAt, endsAt)).rejects.toThrow()
-    await expect(api.d.community.startDuel(uid.a, 'distance', startsAt, endsAt)).rejects.toThrow()
+    await expect(api.a.community.startDuel(uid.b, 'time', startsAt, endsAt)).rejects.toThrow(/waiting for an answer already/)
+    // not friends: turned down with a reason, never "Signed out of the cloud"
+    await expect(api.d.community.startDuel(uid.a, 'distance', startsAt, endsAt)).rejects.toThrow(/can’t start/)
     expect((await api.b.community.duels()).find((x) => x.id === d.id)?.status).toBe('pending')
     // Cat is Ada's friend, not Ben's: she sees the duel once it's on, not before
     expect((await api.c.community.duels()).map((x) => x.id)).not.toContain(d.id)
@@ -830,16 +832,60 @@ describe.skipIf(!LIVE)('community review fixes, against a local Supabase', () =>
     await api.b.community.cancelDuel(d.id)
   })
 
-  it('starts a duel only for this week or next, and one waiting for an answer at a time', async () => {
+  it('starts a duel only for a whole week, this one or next, one at a time and ten a day, and says why not', async () => {
     const monday = utcMonday()
-    await expect(api.a.community.startDuel(uid.c, 'time', monday + 35 * DAY, monday + 42 * DAY)).rejects.toThrow()
+    await expect(api.a.community.startDuel(uid.c, 'time', monday + 35 * DAY, monday + 42 * DAY)).rejects.toThrow('A duel is for this week or next.')
+    await expect(api.a.community.startDuel(uid.c, 'time', monday, monday + DAY)).rejects.toThrow('A duel runs a whole week, Monday to Monday.')
     const first = await api.a.community.startDuel(uid.c, 'time', monday, monday + 7 * DAY)
-    await expect(api.a.community.startDuel(uid.c, 'time', monday + 7 * DAY, monday + 14 * DAY)).rejects.toThrow()
-    await expect(api.c.community.startDuel(uid.a, 'time', monday + 7 * DAY, monday + 14 * DAY)).rejects.toThrow()
-    // answered, the next one can be asked
+    await expect(api.a.community.startDuel(uid.c, 'time', monday + 7 * DAY, monday + 14 * DAY)).rejects.toThrow(/waiting for an answer already/)
+    await expect(api.c.community.startDuel(uid.a, 'time', monday + 7 * DAY, monday + 14 * DAY)).rejects.toThrow(/waiting for an answer already/)
+    // answered, the next week's can be asked, but not another that overlaps this one
     await api.c.community.answerDuel(first.id, true)
+    await expect(api.a.community.startDuel(uid.c, 'time', monday + 9 * 3_600_000, monday + 7 * DAY + 9 * 3_600_000)).rejects.toThrow(/on with them that week/)
     const next = await api.a.community.startDuel(uid.c, 'time', monday + 7 * DAY, monday + 14 * DAY)
     for (const x of [first, next]) await api.a.community.cancelDuel(x.id)
+    // its date is the database's
+    expect(Number(sql(`select count(*) from public.duels where challenger = '${uid.a}' and created_at < now() - interval '1 hour'`))).toBe(0)
+    // ten asked today (two above), whatever became of them
+    for (let i = 0; i < 8; i++) await api.a.community.cancelDuel((await api.a.community.startDuel(uid.c, 'time', monday, monday + 7 * DAY)).id)
+    await expect(api.a.community.startDuel(uid.c, 'time', monday, monday + 7 * DAY)).rejects.toThrow("You've started ten duels today. Try again tomorrow.")
+  })
+
+  it('dates cheers and sent workouts by the database’s clock, and says when there have been too many', async () => {
+    const back = await rest('b', 'cheers', { method: 'POST', body: JSON.stringify({ from_user: uid.b, to_user: uid.a, race_on: '2027-04-24', body: 'Back-dated', created_at: '2020-01-01T00:00:00Z' }) })
+    expect(back.status).toBeLessThan(300)
+    expect(sql(`select created_at > now() - interval '1 hour' from public.cheers where from_user = '${uid.b}' and body = 'Back-dated'`)).toBe('t')
+    for (let i = 0; i < 29; i++) await api.b.community.sendCheer(uid.a, '2027-04-24', null, `Go ${i}`)
+    await expect(api.b.community.sendCheer(uid.a, '2027-04-24', null, 'One more')).rejects.toThrow(/a lot of cheers for one day/)
+  })
+
+  it('lets a rider read only their own profiles row, and friends still see each other’s rides', async () => {
+    const direct = await rest('a', `profiles?select=user_id,display_name,status,card`)
+    expect(((await direct.json()) as { user_id: string }[]).map((r) => r.user_id)).toEqual([uid.a])
+    await api.b.community.publish([ride('seen', Date.now() - H, 1_000)])
+    expect((await api.a.community.feed()).activities.map((x) => x.rideId)).toContain('seen')
+    await profile('b', { shareRides: false })
+    expect((await api.a.community.feed()).activities.map((x) => x.rideId)).not.toContain('seen')
+    await profile('b')
+  })
+
+  it('counts nothing for a rider asked into a crew and not joined yet', async () => {
+    const monday = utcMonday()
+    const crew = await api.a.community.createCrew('Not yet')
+    await api.a.community.inviteToCrew(crew, uid.b)
+    await api.a.community.inviteToCrew(crew, uid.c)
+    await api.c.community.answerCrew(crew, true)
+    // Fay has rides this week; asked in and not joined, she counts nothing, to Gus (not her friend) or anyone
+    for (const w of ['a', 'c'] as const) {
+      const fay = (await api[w].community.crewBoard(crew, monday, monday + 7 * DAY)).find((m) => m.userId === uid.b)!
+      expect(fay).toEqual(expect.objectContaining({ status: 'invited', rides: 0, distanceM: 0, movingS: 0, kj: 0, tss: 0, climbM: 0 }))
+    }
+    await api.a.community.deleteCrew(crew)
+  })
+
+  it('refuses a custom challenge that has already ended', async () => {
+    const now = Date.now()
+    await expect(api.d.community.createChallenge({ title: 'Last month', metric: 'rides', goal: 1, startsAt: now - 40 * DAY, endsAt: now - 30 * DAY, invite: [] })).rejects.toThrow('A challenge has to end today or later.')
   })
 
   it('holds a custom coach’s name back with the rider, shows it to the moderator, and takes it down', async () => {
@@ -887,6 +933,20 @@ describe.skipIf(!LIVE)('community review fixes, against a local Supabase', () =>
     expect(reportCount(uid.c)).toBe(2)
     expect(sql(`select status from public.reports where target_id = '${uid.c}' order by created_at desc limit 1`)).toBe('open')
     sql(`select public.moderate('${reportOf(uid.c)}', 'dismiss')`)
+
+    // a new photo can be reported once an old one was found fine
+    await profile('c', { status: 'Something worse', photo: 'data:image/jpeg;base64,AAAA' })
+    await api.a.community.report('rider', uid.c, 'sexual', null)
+    sql(`select public.moderate('${reportOf(uid.c)}', 'dismiss')`)
+    await profile('c', { status: 'Something worse', photo: 'data:image/jpeg;base64,BBBB' })
+    await api.a.community.report('rider', uid.c, 'sexual', null)
+    expect(reportCount(uid.c)).toBe(4)
+    expect(sql(`select content from public.reports where id = '${reportOf(uid.c)}'`)).toMatch(/Photo: yes \([0-9a-f]{8}\)/)
+
+    // taking it down after it was dismissed takes it down: every report of it is removed, and it's held back
+    sql(`select public.moderate('${reportOf(uid.c)}', 'remove')`)
+    expect(sql(`select string_agg(distinct status, ',') from public.reports where target_id = '${uid.c}'`)).toBe('removed')
+    expect((await api.a.community.riderProfile(uid.c))!.name).toBe('Rider')
   })
 
   it('shows the moderator a gifted workout’s file', async () => {
@@ -899,7 +959,7 @@ describe.skipIf(!LIVE)('community review fixes, against a local Supabase', () =>
   it('counts every crew and challenge started in a day, and caps invitations', async () => {
     const now = Date.now()
     for (let i = 0; i < 10; i++) {
-      const id = await api.c.community.createChallenge({ title: `Past ${i}`, metric: 'rides', goal: 1, startsAt: now - 40 * DAY, endsAt: now - 30 * DAY, invite: [] })
+      const id = await api.c.community.createChallenge({ title: `Week ${i}`, metric: 'rides', goal: 1, startsAt: now, endsAt: now + 7 * DAY, invite: [] })
       await api.c.community.deleteChallenge(id)
     }
     await expect(api.c.community.createChallenge({ title: 'One more', metric: 'rides', goal: 1, startsAt: now, endsAt: now + DAY, invite: [] })).rejects.toThrow(/ten challenges today/)
