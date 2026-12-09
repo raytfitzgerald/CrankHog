@@ -16,7 +16,10 @@ test.afterAll(async () => {
 async function seed(page: Page) {
   await page.evaluate(async () => {
     const DAY = 86_400_000
-    const at = Date.now() - 10 * DAY
+    // at midday, so neither the early-bird nor the night-owl jersey opens with them, whatever time the test runs
+    const noon = new Date(Date.now() - 10 * DAY)
+    noon.setHours(12, 0, 0, 0)
+    const at = noon.getTime()
     const ride = (id: string, kind: string, startedAt: number) => ({
       id, name: id, kind, simulated: false, startedAt, endedAt: startedAt + 3_600_000, movingS: 3600, elapsedS: 3600, distanceM: 30_000, elevationGainM: 200,
       kj: 600, tss: 60, intensityFactor: 0.75, np: 190, avgPower: 180, mmp: [], laps: [], powerZonesS: [], hrZonesS: [], athlete: { ftpW: 250, weightKg: 72 }, createdAt: startedAt, updatedAt: startedAt,
