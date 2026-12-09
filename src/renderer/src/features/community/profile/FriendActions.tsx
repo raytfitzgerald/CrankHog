@@ -3,9 +3,9 @@
 import { useEffect, useState } from 'react'
 import { Gift, Megaphone, Swords } from 'lucide-react'
 import { hasBlockedWords } from '@core/community/filter'
-import { giftPayload } from '@core/community/gift'
+import { giftPayload, workoutHasBlockedWords } from '@core/community/gift'
 import { DUEL_METRICS, METRIC_LABEL, duelWeek, type DuelMetric } from '@core/community/social'
-import { WORDS_REFUSED } from '@cloud/community'
+import { GIFT_WORDS_REFUSED, WORDS_REFUSED } from '@cloud/community'
 import { community } from '../../../community/client'
 import { refreshCommunity } from '../../../community/runtime'
 import { currentFtp } from '../../../db/athlete-repo'
@@ -162,6 +162,8 @@ export function GiftDialog({ open, onOpenChange, friend }: { open: boolean; onOp
   const send = async () => {
     if (!chosen) return
     if (hasBlockedWords(note)) return setMsg(WORDS_REFUSED)
+    // its description, step names and cues show and speak on the friend's ride
+    if (workoutHasBlockedWords(chosen.workout)) return setMsg(GIFT_WORDS_REFUSED)
     setBusy(true)
     setMsg(null)
     try {

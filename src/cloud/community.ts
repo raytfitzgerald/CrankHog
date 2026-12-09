@@ -8,6 +8,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ActivityPush, FeedActivity, SharedActivity } from '@core/community/activity'
 import type { RideExtras } from '@core/community/extras'
 import { cleanText, hasBlockedWords } from '@core/community/filter'
+import { giftTexts } from '@core/community/gift'
 import { readCard, type HillTime, type ProfileCard } from '@core/community/profile-card'
 import type { ReportKind, ReportReason } from '@core/community/safety'
 import type { SharedRide } from '@core/community/share'
@@ -137,6 +138,8 @@ export interface ChallengeRow {
 
 /** Why a status, cheer, note or name with a listed word (core/community/filter.ts) isn't saved. */
 export const WORDS_REFUSED = 'Community doesn’t allow one of the words in that. Change it and try again.'
+/** Why a workout with a listed word in its description, step names or cues isn't sent. */
+export const GIFT_WORDS_REFUSED = 'Community doesn’t allow one of the words in that workout’s description, step names or cues. Change them in the workout and send it again.'
 const refuseWords = (...texts: (string | null | undefined)[]) => {
   if (texts.some((t) => t && hasBlockedWords(t))) throw new Error(WORDS_REFUSED)
 }
@@ -570,6 +573,8 @@ export class CommunityApi {
 
   async sendGift(to: string, workout: Record<string, unknown>, name: string, note: string | null): Promise<void> {
     refuseWords(note)
+    // the description, step names and cues show and speak on the friend's ride
+    if (giftTexts(workout).some(hasBlockedWords)) throw new Error(GIFT_WORDS_REFUSED)
     const uid = await this.userId()
     await this.check(this.client.from('gifts').insert({ from_user: uid, to_user: to, workout, name: cleanText(name).slice(0, 120) || 'Workout', note: note?.trim() || null }))
   }
