@@ -9,9 +9,9 @@ import { hasBlockedWords } from '@core/community/filter'
 import { formatElevation, formatLongDistance, distanceUnit } from '@core/units'
 import { COMMENT_REFUSED, type Comment, type Feed, type Kudos, type Reaction } from '@cloud/community'
 import { HogHead } from '../../brand/hog/HogHead'
-import { PersonaAvatar } from '../../coach/PersonaAvatar'
 import { RideSnapshot } from '../pixel-road/RideSnapshot'
 import { community } from '../../community/client'
+import { friendCoach } from '../../community/friend-coach'
 import { namesOf } from '../../community/riders'
 import { useCommunity } from '../../community/runtime'
 import { useSettings } from '../../stores/settings'
@@ -20,7 +20,7 @@ import { Input } from '../../ui/form'
 import { formatDurationShort } from '../../ui/format'
 import { cn } from '../../ui/cn'
 import { ReportCommentButton, SafetyMenu } from './safety'
-import { Empty, PowerSpark, RiderFace } from './shared'
+import { Empty, FriendCoachAvatar, PowerSpark, RiderFace } from './shared'
 
 const unknown = (userId: string): Rider => ({ userId, name: 'A friend', photo: null, ftpW: null, weightKg: null })
 
@@ -190,9 +190,9 @@ function ActivityCard({
       )}
       {a.extras?.shoutout && (
         <div className="mt-3 flex items-start gap-2 rounded-xl bg-panel-2 px-3 py-2 text-sm" data-testid="shoutout">
-          <PersonaAvatar persona={{ id: a.extras.shoutout.coachId, name: a.extras.shoutout.coachName }} />
+          <FriendCoachAvatar coach={{ id: a.extras.shoutout.coachId, name: a.extras.shoutout.coachName }} />
           <div className="min-w-0">
-            <div className="eyebrow">{a.extras.shoutout.coachName}</div>
+            <div className="eyebrow">{friendCoach({ id: a.extras.shoutout.coachId, name: a.extras.shoutout.coachName }).label}</div>
             <p>{a.extras.shoutout.text}</p>
           </div>
         </div>

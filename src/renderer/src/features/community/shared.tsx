@@ -1,4 +1,6 @@
 import type { Rider } from '@core/community/boards'
+import { PersonaAvatar } from '../../coach/PersonaAvatar'
+import { friendCoach } from '../../community/friend-coach'
 import { cn } from '../../ui/cn'
 
 /** "Ray Fitzgerald" → "RF". */
@@ -49,4 +51,9 @@ export function Empty({ title, children }: { title: string; children?: React.Rea
       {children && <div className="mx-auto mt-2 max-w-md text-sm text-ink-dim">{children}</div>}
     </div>
   )
+}
+
+/** A friend's coach's face: their head or face, or a monogram where this build doesn't offer that coach. */
+export function FriendCoachAvatar({ coach }: { coach: { id: string; name: string } }) {
+  return <PersonaAvatar persona={friendCoach(coach).avatar} />
 }

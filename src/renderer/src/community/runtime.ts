@@ -168,6 +168,9 @@ export function startCommunity(opts: { simulated?: boolean } = {}): void {
     else if (!s.active && prev.active) markRiding(false)
   })
   afterEachSync(async () => {
+    // the card counts kudos, recruits, duels won and climbs held, which only the cloud knows: after a launch, read
+    // them before the first publish, or the card would go up without those awards
+    if (!communityStore.getState().kudos) await refreshCommunity()
     await publish()
     await refreshCommunity()
   })

@@ -12,12 +12,13 @@ import { CURVE_DURATIONS, type ProfileCard } from '@core/community/profile-card'
 import { METRIC_LABEL, coffeeOwed, duelOutcome, duelWeek, headToHead, hillBoard, type Duel, type DuelScore } from '@core/community/social'
 import { distanceUnit, displayElevation, elevationUnit, formatLongDistance, type UnitSystem } from '@core/units'
 import { WORDS_REFUSED } from '@cloud/community'
-import { PersonaAvatar } from '../../coach/PersonaAvatar'
+import { useCloud } from '../../cloud/runtime'
 import { myAwards, myCard } from '../../community/awards-data'
 import { community } from '../../community/client'
+import { friendCoach } from '../../community/friend-coach'
 import { climbInfo } from '../../community/course-outline'
 import { namesOf } from '../../community/riders'
-import { myHillTimes, publishNow, ridingNow, socialCounts, useCommunity } from '../../community/runtime'
+import { communityStore, myHillTimes, publishNow, refreshCommunity, ridingNow, socialCounts, useCommunity } from '../../community/runtime'
 import { wrappedYear } from '../../community/wrapped-data'
 import { powerCurve } from '../../db/fitness'
 import { LevelBars } from '../progression/LevelBars'
@@ -31,7 +32,7 @@ import { CheerDialog, DuelDialog, GiftDialog } from './profile/FriendActions'
 import { CurveCompare, FormGauge, Passport, RecentRides, Totals, YearSquares } from './profile/sections'
 import { TrophyCase } from './profile/TrophyCase'
 import { SafetyDialogs, SafetyMenu } from './safety'
-import { Empty, RiderFace } from './shared'
+import { Empty, FriendCoachAvatar, RiderFace } from './shared'
 import { TermsGate } from './TermsGate'
 import { WrappedCard } from './WrappedCard'
 
@@ -39,10 +40,21 @@ const DAY = 86_400_000
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const daysUntil = (date: string, now: number) => Math.round((new Date(`${date}T12:00:00`).getTime() - new Date(new Date(now).setHours(12, 0, 0, 0)).getTime()) / DAY)
 
+/** The way back to Community, above everything on the page. */
+function BackLink() {
+  return (
+    <Button asChild size="sm" variant="ghost" className="-ml-2">
+      <Link to="/community" search={{ tab: 'friends' }} data-testid="back-to-community">
+        <ArrowLeft className="size-3.5" /> Community
+      </Link>
+    </Button>
+  )
+}
+
 export function RiderProfilePage() {
   const { userId } = useParams({ from: '/community/rider/$userId' })
   return (
-    <TermsGate>
+    <TermsGate back={<BackLink />}>
       {/* a new rider starts the page afresh */}
       <Profile key={userId} userId={userId} />
       <SafetyDialogs />
@@ -65,61 +77,91 @@ interface Shown {
 
 function Profile({ userId }: { userId: string }) {
   const state = useCommunity((s) => s)
+  const signedIn = useCloud((s) => s.status.signedIn)
   const me = state.profile?.userId ?? null
   const mine = me !== null && userId === me
   const now = useNow(60_000)
   const units = useSettings((s) => s.units)
+  const cardOn = useSettings((s) => s.community.awards)
+  const pinned = useSettings((s) => s.community.pinned)
+  const myStatus = useSettings((s) => s.community.status)
   const [friend, setFriend] = useState<RiderProfile | null | undefined>(undefined)
-  const [mineCard, setMineCard] = useState<ProfileCard | null>(null)
+  // undefined while it's being worked out; null when there isn't one
+  const [mineCard, setMineCard] = useState<ProfileCard | null | undefined>(undefined)
   const [statuses, setStatuses] = useState<AwardStatus[] | null>(null)
   const [rides, setRides] = useState<FeedActivity[]>([])
   const [myCurve, setMyCurve] = useState<{ s: number; w: number }[] | null>(null)
   const [kudos, setKudos] = useState<KudosCounts | null>(null)
   const [error, setError] = useState<string | null>(null)
 
+  // a friend's profile: their card, their recent rides and yours, and your power curve beside theirs
   useEffect(() => {
+    if (me === null || mine) return
     let live = true
     void powerCurve().then((c) => {
       if (!live) return
       const pts = CURVE_DURATIONS.map((s) => ({ s, w: Math.round(c.last365.find((m) => m.durationS === s)?.watts ?? 0) })).filter((p) => p.w > 0)
       setMyCurve(pts.length > 1 ? pts : null)
     })
-    void community.activities(Date.now() - 36 * DAY, Date.now() + DAY).then((a) => live && setRides(a))
-    if (mine) {
-      void myHillTimes()
-        .then((hills) => myAwards(socialCounts(state, hills)).then((s) => ({ s, social: socialCounts(state, hills) })))
-        .then(async ({ s, social }) => {
-          if (!live) return
-          setStatuses(s)
-          setMineCard(await myCard(social, Date.now(), s).catch(() => null))
-        })
-        .catch((e: unknown) => live && setError(errorText(e)))
-    } else if (me !== null) {
-      void community
-        .riderProfile(userId)
-        .then((p) => live && setFriend(p))
-        .catch((e: unknown) => live && setError(errorText(e)))
-      void community.kudosCounts(userId).then((k) => live && setKudos(k)).catch(() => undefined)
-    }
+    void community
+      .activities(Date.now() - 36 * DAY, Date.now() + DAY)
+      .then((a) => live && setRides(a))
+      .catch(() => undefined)
+    void community
+      .riderProfile(userId)
+      .then((p) => live && setFriend(p))
+      .catch((e: unknown) => live && setError(errorText(e)))
+    void community.kudosCounts(userId).then((k) => live && setKudos(k)).catch(() => undefined)
     return () => {
       live = false
     }
-    // the community store changes often; the page loads once per rider
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId, mine, me])
+
+  // your own: worked out here, and again once the cloud's counts come in (kudos, recruits, duels won, climbs held),
+  // which the first refresh after launch may not have had yet
+  useEffect(() => {
+    if (!mine) return
+    let live = true
+    void myHillTimes()
+      .then(async (hills) => {
+        const social = socialCounts(communityStore.getState(), hills)
+        const s = await myAwards(social)
+        if (!live) return
+        setStatuses(s)
+        const c = await myCard(social, Date.now(), s).catch(() => null)
+        if (live) setMineCard(c)
+      })
+      .catch((e: unknown) => live && setError(errorText(e)))
+    return () => {
+      live = false
+    }
+  }, [mine, cardOn, state.kudos, state.duels, state.scores, state.now])
 
   const back = (
     // below the window's drag strip (AppShell), which would swallow the click
     <div className="pt-12 md:pt-14">
-      <Button asChild size="sm" variant="ghost" className="-ml-2">
-        <Link to="/community" search={{ tab: 'friends' }} data-testid="back-to-community">
-          <ArrowLeft className="size-3.5" /> Community
-        </Link>
-      </Button>
+      <BackLink />
     </div>
   )
 
-  if (error) return <Page back={back}><Empty title="Couldn’t load this profile">{error}</Empty></Page>
+  if (!signedIn)
+    return (
+      <Page back={back}>
+        <Empty title="Sign in to see profiles">Friends’ profiles come with a CrankHog account. Sign in under Settings → Account.</Empty>
+      </Page>
+    )
+  if (error || (state.loaded && state.error && !state.profile))
+    return (
+      <Page back={back}>
+        <Empty title="Couldn’t load this profile">{error ?? state.error}</Empty>
+      </Page>
+    )
+  if (state.loaded && !state.profile)
+    return (
+      <Page back={back}>
+        <Empty title="Your profile isn’t up yet">It goes up with your next sync. Come back in a minute.</Empty>
+      </Page>
+    )
   if (!state.loaded || (!mine && friend === undefined)) return <Page back={back}><div className="py-16 text-center text-sm text-ink-dim">Loading…</div></Page>
   if (!mine && friend === null)
     return (
@@ -130,7 +172,7 @@ function Profile({ userId }: { userId: string }) {
 
   const p = state.profile!
   const shown: Shown = mine
-    ? { userId: p.userId, name: p.displayName, photo: p.photo, ftpW: p.ftpW, weightKg: p.weightKg, status: settingsStore.getState().community.status, ridingAt: null, card: mineCard, friendsSince: null }
+    ? { userId: p.userId, name: p.displayName, photo: p.photo, ftpW: p.ftpW, weightKg: p.weightKg, status: myStatus, ridingAt: null, card: mineCard ?? null, friendsSince: null }
     : { userId: friend!.userId, name: friend!.name, photo: friend!.photo, ftpW: friend!.ftpW, weightKg: friend!.weightKg, status: friend!.status, ridingAt: friend!.ridingAt, card: friend!.card, friendsSince: friend!.friendsSince }
   const card = shown.card
   const theirRides = rides.filter((a) => a.userId === shown.userId)
@@ -139,29 +181,17 @@ function Profile({ userId }: { userId: string }) {
     <Page back={back}>
       <Header shown={shown} mine={mine} now={now} meId={p.userId} />
       <div className="mt-4 space-y-4">
-        {!card && (
-          <Empty title={mine ? 'Your profile card is off' : `${shown.name} keeps their awards and totals to themselves`}>
-            {mine ? (
-              <>
-                Turn on “Show my awards and totals” in{' '}
-                <Link to="/settings" search={{ tab: 'community' }} className="text-accent underline underline-offset-2">
-                  Settings → Community
-                </Link>{' '}
-                for friends to see your trophy case.
-              </>
-            ) : (
-              'Their rides still show in the feed.'
-            )}
+        {mine && !cardOn && (
+          <Empty title="Your profile card is off">
+            Turn on “Show my awards and totals” in{' '}
+            <Link to="/settings" search={{ tab: 'community' }} className="text-accent underline underline-offset-2">
+              Settings → Community
+            </Link>{' '}
+            for friends to see your trophy case.
           </Empty>
         )}
-        {mine && statuses && (
-          <TrophyCase
-            statuses={statuses}
-            pinned={settingsStore.getState().community.pinned}
-            name={shown.name}
-            onPin={(id, on) => void pin(id, on)}
-          />
-        )}
+        {!mine && !card && <Empty title={`${shown.name} keeps their awards and totals to themselves`}>Their rides still show in the feed.</Empty>}
+        {mine && statuses && <TrophyCase statuses={statuses} pinned={pinned} name={shown.name} onPin={(id, on) => void pin(id, on)} />}
         {!mine && card && <TrophyCase earned={card.awards} pinned={card.pinned} name={shown.name} />}
         {!mine && <Versus me={p.userId} them={shown} rides={rides} duels={state.duels} scores={state.scores} kudos={kudos} units={units} now={now} />}
         {card && <Totals card={card} units={units} />}
@@ -222,6 +252,23 @@ function Header({ shown, mine, now, meId }: { shown: Shown; mine: boolean; now: 
   const wkg = shown.ftpW && shown.weightKg ? shown.ftpW / shown.weightKg : null
   const year = wrappedYear(now)
   const friendRef = { userId: shown.userId, name: shown.name }
+  const coach = card?.coach ? friendCoach(card.coach) : null
+  const [msg, setMsg] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const callOff = async (id: string) => {
+    setBusy(true)
+    setMsg(null)
+    try {
+      await community.cancelDuel(id)
+      await refreshCommunity()
+    } catch (e) {
+      setMsg(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  // once they're reported or blocked, their profile is no place to stay
+  const leave = () => void navigate({ to: '/community', search: { tab: 'friends' } })
 
   return (
     <Card className="mt-4 overflow-hidden" data-testid="profile-header">
@@ -249,13 +296,17 @@ function Header({ shown, mine, now, meId }: { shown: Shown; mine: boolean; now: 
             </div>
           )}
         </div>
-        {card?.coach && (
-          <div className="flex items-center gap-2 text-sm text-ink-dim">
-            <PersonaAvatar persona={{ id: card.coach.id, name: card.coach.name }} />
-            <div>
-              <div className="eyebrow">Coach</div>
-              <div className="font-semibold text-ink">{card.coach.name}</div>
-            </div>
+        {card?.coach && coach && (
+          <div className="flex items-center gap-2 text-sm text-ink-dim" data-testid="profile-coach">
+            <FriendCoachAvatar coach={card.coach} />
+            {coach.hidden ? (
+              <div className="eyebrow">{coach.label}</div>
+            ) : (
+              <div>
+                <div className="eyebrow">Coach</div>
+                <div className="font-semibold text-ink">{coach.label}</div>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -299,13 +350,23 @@ function Header({ shown, mine, now, meId }: { shown: Shown; mine: boolean; now: 
                 <Swords className="size-3.5" /> {thisWeek ? (thisWeek.status === 'pending' ? 'Duel asked' : 'Duelling this week') : 'Duel this week'}
               </Button>
             )}
+            {thisWeek?.status === 'pending' && thisWeek.challenger === meId && (
+              <Button size="sm" variant="ghost" disabled={busy} onClick={() => void callOff(thisWeek.id)} data-testid="duel-call-off">
+                Call off the duel
+              </Button>
+            )}
             <Button size="sm" variant="secondary" onClick={() => setGift(true)} data-testid="gift-open">
               <Gift className="size-3.5" /> Send a workout
             </Button>
-            <SafetyMenu rider={friendRef} className="ml-auto" />
+            <SafetyMenu rider={friendRef} className="ml-auto" onReported={leave} onBlocked={leave} />
           </>
         )}
       </div>
+      {msg && (
+        <p className="border-t border-line px-5 py-2 text-sm text-bad" role="alert">
+          {msg}
+        </p>
+      )}
       {!mine && (
         <>
           <DuelDialog open={duel} onOpenChange={setDuel} friend={friendRef} />
@@ -332,6 +393,11 @@ function StatusEditor() {
     setMsg(null)
     await publishNow().catch(() => undefined)
   }
+  const cancel = () => {
+    setDraft(saved ?? '')
+    setEditing(false)
+    setMsg(null)
+  }
   if (!editing)
     return (
       <button type="button" onClick={() => setEditing(true)} className="mt-0.5 text-left text-ink-dim hover:text-ink" data-testid="status-edit">
@@ -339,19 +405,31 @@ function StatusEditor() {
       </button>
     )
   return (
-    <div className="mt-1 flex max-w-md gap-2">
-      <Input
-        value={draft}
-        onChange={(e) => setDraft(e.target.value.slice(0, 80))}
-        onKeyDown={(e) => e.key === 'Enter' && void save()}
-        placeholder="Building for Leadville"
-        aria-label="Status line"
-        autoFocus
-      />
-      <Button size="md" variant="primary" onClick={() => void save()}>
-        Save
-      </Button>
-      {msg && <span className="text-xs text-bad">{msg}</span>}
+    <div className="mt-1 max-w-md">
+      <div className="flex gap-2">
+        <Input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value.slice(0, 80))}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') void save()
+            else if (e.key === 'Escape') cancel()
+          }}
+          placeholder="Building for Leadville"
+          aria-label="Status line"
+          autoFocus
+        />
+        <Button size="md" variant="primary" onClick={() => void save()}>
+          Save
+        </Button>
+        <Button size="md" variant="ghost" onClick={cancel}>
+          Cancel
+        </Button>
+      </div>
+      {msg && (
+        <p className="mt-1 text-xs text-bad" role="alert">
+          {msg}
+        </p>
+      )}
     </div>
   )
 }
