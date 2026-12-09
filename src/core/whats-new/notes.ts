@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '1.8.2',
+    title: 'Dress your rider: helmets, jerseys, bibs and bikes that open as you ride.',
+    points: [
+      'Wardrobe, in the sidebar (under More on the iPhone): pick a helmet, jersey, pants and bike, and your rider wears them on the Pixel Road and in 3D.',
+      'Plain colours open over your first rides. The rest come with hours, distance, 4 W/kg, a finished journey, seven days in a row and the monthly challenges.',
+      'A locked item says how to earn it and how far along you are. A saved ride lists what it opened, and Wardrobe shows how many are new.',
+      'Signed in, your outfit goes to every device.',
+    ],
+  },
+  {
     version: '1.8.1',
     title: 'Friend profiles show "Riding now" only while a friend is riding, and say which days were rides.',
     points: [
