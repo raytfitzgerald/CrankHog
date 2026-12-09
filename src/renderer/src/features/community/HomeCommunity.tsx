@@ -112,11 +112,19 @@ function Recap() {
     const c = settingsStore.getState().community
     await patchSettings({ community: { ...c, recapSeen: key } })
   }
-  const facts = [
-    r.top.distance && `${nameOf(r.top.distance)} rode furthest`,
-    r.top.climb && `${nameOf(r.top.climb)} climbed most`,
-    r.top.time && r.top.time.userId !== r.top.distance?.userId && `${nameOf(r.top.time)} spent longest in the saddle`,
-  ].filter(Boolean)
+  // one clause per rider: "Ben rode furthest and climbed most, Cat spent longest in the saddle"
+  const did = new Map<string, { name: string; what: string[] }>()
+  for (const [x, what] of [
+    [r.top.distance, 'rode furthest'],
+    [r.top.climb, 'climbed most'],
+    [r.top.time, 'spent longest in the saddle'],
+  ] as const) {
+    if (!x) continue
+    const e = did.get(x.userId) ?? { name: nameOf(x)!, what: [] }
+    e.what.push(what)
+    did.set(x.userId, e)
+  }
+  const facts = [...did.values()].map((e) => `${e.name} ${e.what.length > 1 ? `${e.what.slice(0, -1).join(', ')} and ${e.what.at(-1)}` : e.what[0]}`)
   return (
     <section className="mt-4 rounded-2xl border border-line bg-panel px-5 py-4" aria-label="Last week" data-testid="home-recap">
       <div className="flex items-start justify-between gap-3">

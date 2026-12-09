@@ -39,3 +39,11 @@ export async function loadWrapped(year: number, awardsThisYear = 0): Promise<Wra
     year,
   )
 }
+
+/** Awards (each tier counts) first reached in a year, from the trophy case (core/awards). */
+export async function awardsEarnedIn(year: number): Promise<number> {
+  const { evaluateAwards } = await import('@core/awards/evaluate')
+  const { awardInput } = await import('./awards-data')
+  const statuses = evaluateAwards(await awardInput(null))
+  return statuses.reduce((n, s) => n + s.steps.filter((at) => at !== null && new Date(at).getFullYear() === year).length, 0)
+}

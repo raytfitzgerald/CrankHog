@@ -166,7 +166,7 @@ function Profile({ userId }: { userId: string }) {
           {card?.form && <FormGauge form={card.form} />}
           {card?.levels && (
             <Card>
-              <CardHeader title="Training levels" subtitle="From the rides they’ve done" />
+              <CardHeader title="Training levels" subtitle={mine ? 'From the rides you’ve done' : 'From the rides they’ve done'} />
               <CardBody>
                 <LevelBars levels={card.levels as Levels} compact />
               </CardBody>
@@ -200,6 +200,7 @@ function Page({ back, children }: { back: React.ReactNode; children: React.React
 }
 
 function Header({ shown, mine, now, meId }: { shown: Shown; mine: boolean; now: number; meId: string }) {
+  const navigate = useNavigate()
   const state = useCommunity((s) => s)
   const names = namesOf(state)
   const [duel, setDuel] = useState(false)
@@ -285,9 +286,15 @@ function Header({ shown, mine, now, meId }: { shown: Shown; mine: boolean; now: 
           </>
         ) : (
           <>
-            <Button size="sm" variant="secondary" disabled={!!thisWeek} onClick={() => setDuel(true)} data-testid="duel-open">
-              <Swords className="size-3.5" /> {thisWeek ? (thisWeek.status === 'pending' ? 'Duel asked' : 'Duelling this week') : 'Duel this week'}
-            </Button>
+            {thisWeek?.status === 'pending' && thisWeek.challenger !== meId ? (
+              <Button size="sm" variant="primary" onClick={() => void navigate({ to: '/community', search: { tab: 'friends' } })}>
+                <Swords className="size-3.5" /> Answer their duel
+              </Button>
+            ) : (
+              <Button size="sm" variant="secondary" disabled={!!thisWeek} onClick={() => setDuel(true)} data-testid="duel-open">
+                <Swords className="size-3.5" /> {thisWeek ? (thisWeek.status === 'pending' ? 'Duel asked' : 'Duelling this week') : 'Duel this week'}
+              </Button>
+            )}
             <Button size="sm" variant="secondary" onClick={() => setGift(true)} data-testid="gift-open">
               <Gift className="size-3.5" /> Send a workout
             </Button>

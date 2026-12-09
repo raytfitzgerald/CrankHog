@@ -17,7 +17,7 @@ import {
   type WrappedSummary,
 } from '@core/community/wrapped'
 import type { UnitSystem } from '@core/units'
-import { loadWrapped, wrappedYear } from '../../community/wrapped-data'
+import { awardsEarnedIn, loadWrapped, wrappedYear } from '../../community/wrapped-data'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { cn } from '../../ui/cn'
@@ -41,7 +41,7 @@ export function WrappedPage() {
   const [now] = useState(() => Date.now())
   const year = parseYear(search.year) ?? wrappedYear(now) ?? new Date(now).getFullYear()
   const units = useSettings((s) => s.units)
-  const summary = useLiveQuery(() => loadWrapped(year), [year])
+  const summary = useLiveQuery(async () => loadWrapped(year, await awardsEarnedIn(year).catch(() => 0)), [year])
 
   return (
     <div className="mx-auto max-w-5xl px-4 pb-12 md:px-8" data-testid="wrapped-page">

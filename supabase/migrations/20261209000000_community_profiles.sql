@@ -128,7 +128,7 @@ create policy duels_start on public.duels for insert to authenticated
 create policy duels_call_off on public.duels for delete to authenticated
   using ((select auth.uid()) in (challenger, opponent));
 
-/** The opponent takes a duel on, or turns it down. */
+/** The opponent takes a duel on, or turns it down (which deletes it, so either can start another that week). */
 create function public.answer_duel(p_id uuid, p_accept boolean)
 returns void
 language plpgsql security definer set search_path = '' as $$
@@ -138,10 +138,12 @@ begin
   if me is null then
     raise exception 'not signed in' using errcode = '42501';
   end if;
-  update public.duels
-    set status = case when p_accept then 'accepted' else 'declined' end, answered_at = now()
-    where id = p_id and opponent = me and status = 'pending'
-      and (not p_accept or not public.kept_apart(challenger, opponent));
+  if p_accept then
+    update public.duels set status = 'accepted', answered_at = now()
+      where id = p_id and opponent = me and status = 'pending' and not public.kept_apart(challenger, opponent);
+  else
+    delete from public.duels where id = p_id and opponent = me and status = 'pending';
+  end if;
 end $$;
 
 /**
@@ -185,6 +187,19 @@ $$;
 
 -- Cheers ----------------------------------------------------------------------------------
 
+/** How many cheers or gifts a rider sent in the last day: the rate limits below (a policy can't count its own table). */
+create function public.sent_today(p_what text, p_user uuid) returns integer
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  -- plpgsql, so it can be made before the gifts table it counts
+  if p_what = 'cheers' then
+    return (select count(*)::int from public.cheers c where c.from_user = p_user and c.created_at > now() - interval '1 day');
+  elsif p_what = 'gifts' then
+    return (select count(*)::int from public.gifts g where g.from_user = p_user and g.created_at > now() - interval '1 day');
+  end if;
+  return 0;
+end $$;
+
 create table public.cheers (
   id         uuid        primary key default gen_random_uuid(),
   from_user  uuid        not null default auth.uid() references public.profiles (user_id) on delete cascade,
@@ -212,7 +227,7 @@ create policy cheers_send on public.cheers for insert to authenticated
     and not public.is_banned((select auth.uid()))
     and public.are_friends(from_user, to_user)
     and from_user <> to_user
-    and (select count(*) from public.cheers c where c.from_user = (select auth.uid()) and c.created_at > now() - interval '1 day') < 30
+    and public.sent_today('cheers', (select auth.uid())) < 30
   );
 create policy cheers_delete on public.cheers for delete to authenticated
   using ((select auth.uid()) in (from_user, to_user));
@@ -250,7 +265,7 @@ create policy gifts_send on public.gifts for insert to authenticated
     and not public.is_banned((select auth.uid()))
     and public.are_friends(from_user, to_user)
     and from_user <> to_user
-    and (select count(*) from public.gifts g where g.from_user = (select auth.uid()) and g.created_at > now() - interval '1 day') < 20
+    and public.sent_today('gifts', (select auth.uid())) < 20
   );
 create policy gifts_delete on public.gifts for delete to authenticated
   using ((select auth.uid()) in (from_user, to_user));
@@ -985,6 +1000,7 @@ grant select on public.custom_challenge_members to authenticated;
 revoke execute on function public.ride_total(uuid, text, timestamptz, timestamptz) from public, anon, authenticated;
 
 revoke execute on function public.under_review(text, uuid) from public, anon;
+revoke execute on function public.sent_today(text, uuid) from public, anon;
 revoke execute on function public.in_crew(uuid, uuid, boolean) from public, anon;
 revoke execute on function public.in_challenge(uuid, uuid, boolean) from public, anon;
 revoke execute on function public.answer_duel(uuid, boolean) from public, anon;
@@ -1005,6 +1021,7 @@ revoke execute on function public.friends_now() from public, anon;
 revoke execute on function public.kudos_counts(uuid) from public, anon;
 
 grant execute on function public.under_review(text, uuid) to authenticated;
+grant execute on function public.sent_today(text, uuid) to authenticated;
 grant execute on function public.in_crew(uuid, uuid, boolean) to authenticated;
 grant execute on function public.in_challenge(uuid, uuid, boolean) to authenticated;
 grant execute on function public.answer_duel(uuid, boolean) to authenticated;

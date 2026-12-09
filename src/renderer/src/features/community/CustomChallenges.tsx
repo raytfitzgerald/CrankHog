@@ -13,13 +13,24 @@ import { openReport } from '../../community/safety'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
-import { Field, Input, Select } from '../../ui/form'
+import { Input, Select } from '../../ui/form'
 import { useNow } from '../../ui/useNow'
 import { formatMetric, goalUnit, goalValue } from './metric'
 import { RiderFace } from './shared'
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const DAY = 86_400_000
+
+/** A label over its control: the dialog is too narrow for Settings' side-by-side fields. */
+function Stacked({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <label className="block min-w-0">
+      <span className="mb-1 block text-sm font-medium">{label}</span>
+      {children}
+      {hint && <span className="mt-1 block text-xs text-ink-faint">{hint}</span>}
+    </label>
+  )
+}
 
 function Bar({ value, goal }: { value: number; goal: number }) {
   const pct = Math.min(100, (value / goal) * 100)
@@ -129,7 +140,8 @@ function ChallengeCard({ c, me }: { c: CustomChallenge; me: string }) {
 
 function NewChallenge({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
   const units = useSettings((s) => s.units)
-  const friends = useCommunity((s) => s.friends.filter((f) => f.direction === 'friend'))
+  const everyone = useCommunity((s) => s.friends)
+  const friends = everyone.filter((f) => f.direction === 'friend')
   const now = useNow(60_000)
   const [title, setTitle] = useState('')
   const [metric, setMetric] = useState<SocialMetric>('distance')
@@ -181,11 +193,11 @@ function NewChallenge({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
       }
     >
       <div className="space-y-3">
-        <Field label="Name">
+        <Stacked label="Name">
           <Input value={title} onChange={(e) => setTitle(e.target.value.slice(0, 60))} placeholder="Festive 500" aria-label="Challenge name" />
-        </Field>
+        </Stacked>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="What counts">
+          <Stacked label="What counts">
             <Select value={metric} onChange={(e) => setMetric(e.target.value as SocialMetric)} aria-label="What counts">
               {CHALLENGE_METRICS.map((m) => (
                 <option key={m} value={m}>
@@ -193,18 +205,18 @@ function NewChallenge({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
                 </option>
               ))}
             </Select>
-          </Field>
-          <Field label={`Goal (${goalUnit(metric, units)})`}>
+          </Stacked>
+          <Stacked label={`Goal (${goalUnit(metric, units)})`}>
             <Input type="number" min={1} value={goal} onChange={(e) => setGoal(e.target.value)} aria-label="Goal" />
-          </Field>
-          <Field label="From">
+          </Stacked>
+          <Stacked label="From">
             <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From" />
-          </Field>
-          <Field label="To (the whole day)">
+          </Stacked>
+          <Stacked label="To (the whole day)">
             <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="To" />
-          </Field>
+          </Stacked>
         </div>
-        <Field label="Ask friends" hint={friends.length === 0 ? 'Add friends first, from the Friends tab.' : undefined}>
+        <Stacked label="Ask friends" {...(friends.length === 0 ? { hint: 'Add friends first, from the Friends tab.' } : {})}>
           <div className="flex flex-wrap gap-2 pt-1">
             {friends.map((f) => {
               const on = invite.includes(f.userId)
@@ -221,7 +233,7 @@ function NewChallenge({ open, onOpenChange }: { open: boolean; onOpenChange: (o:
               )
             })}
           </div>
-        </Field>
+        </Stacked>
         {msg && (
           <p className="text-sm text-bad" role="alert">
             {msg}

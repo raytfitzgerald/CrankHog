@@ -106,6 +106,7 @@ export function TrophyCase({
   const held = slots.filter((s) => s.tier > 0)
   const [open, setOpen] = useState<string | null>(null)
   const [showLocked, setShowLocked] = useState(false)
+  const [allMonths, setAllMonths] = useState(false)
   const front = pinned.map((id) => held.find((s) => s.def.id === id)).filter((s): s is Slot => !!s)
   const shown = mine && showLocked ? slots : held
   const selected = slots.find((s) => s.def.id === open) ?? null
@@ -139,7 +140,11 @@ export function TrophyCase({
           <p className="text-sm text-ink-dim">{mine ? 'Nothing yet. Your first ride earns your first medal.' : `${name} hasn’t earned an award yet.`}</p>
         )}
         {FAMILIES.map((f) => {
-          const inFamily = shown.filter((s) => s.def.family === f.id)
+          const all = shown.filter((s) => s.def.family === f.id)
+          // a medal a month adds up: the newest six show until the rider asks for the rest
+          const months = all.filter((s) => s.def.id.startsWith('challenge:')).sort((a, b) => (b.at ?? 0) - (a.at ?? 0))
+          const hidden = !allMonths && months.length > 6 ? new Set(months.slice(6).map((s) => s.def.id)) : new Set<string>()
+          const inFamily = all.filter((s) => !hidden.has(s.def.id))
           if (inFamily.length === 0) return null
           return (
             <section key={f.id}>
@@ -165,6 +170,11 @@ export function TrophyCase({
                   )
                 })}
               </ul>
+              {months.length > 6 && (
+                <Button size="sm" variant="ghost" className="mt-2" onClick={() => setAllMonths((v) => !v)}>
+                  {allMonths ? 'Fewer monthly medals' : `All ${months.length} monthly challenge medals`}
+                </Button>
+              )}
             </section>
           )
         })}

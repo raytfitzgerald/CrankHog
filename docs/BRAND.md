@@ -274,7 +274,8 @@ like CrankHog's instrument panel. These are its rules.
   stripes, the flat lid, a monocle glint, a tusk up in clear air that never
   touches the snout, and a Night outline.
 - **No people but the cast.** The tram is empty; the city has lit windows, not
-  passers-by. The coach wears a jersey in their own hue, kept clear of his rose
+  passers-by. A friend's ghost, when you race one, is the rider's sprite in
+  colourless greys, see-through, never a face or a name in the scene. The coach wears a jersey in their own hue, kept clear of his rose
   and magenta (a test checks every coach), never a pixelated face.
 - **Nothing flashes.** No lightning, no blinking lamps or antenna lights; the
   lighthouse sweeps a slow beam. Weather fades over 20 seconds and a sunset over
