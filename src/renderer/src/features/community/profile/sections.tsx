@@ -5,7 +5,7 @@ import { Link } from '@tanstack/react-router'
 import { Stamp } from 'lucide-react'
 import type { FeedActivity } from '@core/community/activity'
 import { timeAgo } from '@core/community/boards'
-import { FORM_DAYS, formWord, funFacts, type PassportEntry, type ProfileCard } from '@core/community/profile-card'
+import { FORM_DAYS, SPORT_BIT, formWord, funFacts, yearDays, type PassportEntry, type ProfileCard } from '@core/community/profile-card'
 import { distanceUnit, elevationUnit, displayElevation, formatLongDistance, type UnitSystem } from '@core/units'
 import { useCourseOutline } from '../../../community/course-outline'
 import { CATALOGUE } from '../../../journeys/catalogue'
@@ -74,31 +74,62 @@ export function Totals({ card, units }: { card: ProfileCard; units: UnitSystem }
   )
 }
 
-/** Every day of the last 53 weeks as a square, darker for more training load. */
+/** What a day's squares say it had, for its tooltip. */
+const SPORT_NAMES: [number, string][] = [
+  [SPORT_BIT.ride, 'ride'],
+  [SPORT_BIT.run, 'run'],
+  [SPORT_BIT.swim, 'swim'],
+  [SPORT_BIT.other, 'other sport'],
+]
+
+function yearSubtitle({ days, rideDays, otherDays }: ReturnType<typeof yearDays>): string {
+  // a card from 1.8.0 doesn't say which days were rides; the squares are every sport all the same
+  if (rideDays === null || otherDays === null) return `${days} ${plural(days, 'day')} with training in the last year, rides and other sports`
+  if (days === 0) return 'No training in the last year'
+  const parts = [
+    rideDays > 0 && `${rideDays} ${plural(rideDays, 'day')} with a ride`,
+    otherDays > 0 && `${otherDays} ${plural(otherDays, 'day')} of other sports`,
+  ].filter(Boolean)
+  return `${parts.join(' and ')} in the last year`
+}
+
+/**
+ * Every day of the last 53 weeks as a square, darker for more training load: power's colour for a day with a ride,
+ * cadence's for one with only other sports (runs, swims, anything else).
+ */
 export function YearSquares({ year }: { year: NonNullable<ProfileCard['year']> }) {
   const loads = year.load
+  const sports = year.sports
   const max = Math.max(1, ...loads)
   const level = (v: number) => (v <= 0 ? 0 : v < max * 0.25 ? 1 : v < max * 0.5 ? 2 : v < max * 0.75 ? 3 : 4)
   const cell = 11
   const gap = 2
   const weeks = Math.ceil(loads.length / 7)
-  const days = loads.filter((v) => v > 0).length
+  const count = yearDays(year)
+  const hasOther = (count.otherDays ?? 0) > 0
   const from = new Date(`${year.from}T12:00:00`)
+  const fill = (l: number, ride: boolean) => ({ fill: ride ? 'var(--color-power)' : 'var(--color-cadence)', opacity: 0.25 + l * 0.1875 })
   return (
     <Card>
-      <CardHeader title="A year of training" subtitle={`${days} ${plural(days, 'day')} with training in the last year`} />
+      <CardHeader title="A year of training" subtitle={yearSubtitle(count)} />
       <CardBody>
         <div className="overflow-x-auto">
           <svg
             viewBox={`0 0 ${weeks * (cell + gap)} ${7 * (cell + gap)}`}
             className="h-auto w-full min-w-[520px]"
             role="img"
-            aria-label={`Training on ${days} of the last ${loads.length} days`}
+            aria-label={`Training on ${count.days} of the last ${loads.length} days`}
           >
             {loads.map((v, i) => {
-              const l = level(v)
+              const bits = sports?.[i] ?? 0
+              // a day with an activity but no load still shows, at the lightest
+              const l = Math.max(level(v), bits > 0 ? 1 : 0)
+              // without sports (a card from 1.8.0) every day is drawn as before
+              const ride = !sports || (bits & SPORT_BIT.ride) !== 0
+              const what = SPORT_NAMES.filter(([b]) => bits & b).map(([, name]) => name)
               const d = new Date(from)
               d.setDate(d.getDate() + i)
+              const label = l === 0 ? 'rest' : [what.join(' and '), v > 0 && `${v} TSS`].filter(Boolean).join(', ')
               return (
                 <rect
                   key={i}
@@ -108,20 +139,34 @@ export function YearSquares({ year }: { year: NonNullable<ProfileCard['year']> }
                   height={cell}
                   rx={2}
                   className={l === 0 ? 'fill-panel-3' : undefined}
-                  style={l === 0 ? undefined : { fill: 'var(--color-power)', opacity: 0.25 + l * 0.1875 }}
+                  style={l === 0 ? undefined : fill(l, ride)}
                 >
-                  <title>{`${d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}: ${v > 0 ? `${v} TSS` : 'rest'}`}</title>
+                  <title>{`${d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}: ${label}`}</title>
                 </rect>
               )
             })}
           </svg>
         </div>
-        <div className="mt-2 flex items-center justify-end gap-1 text-[11px] text-ink-faint">
-          Less
-          {[0, 1, 2, 3, 4].map((l) => (
-            <span key={l} className={cn('inline-block size-2.5 rounded-sm', l === 0 && 'bg-panel-3')} style={l === 0 ? undefined : { background: 'var(--color-power)', opacity: 0.25 + l * 0.1875 }} />
-          ))}
-          More
+        <div className="mt-2 flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-[11px] text-ink-faint">
+          {hasOther && (
+            <span className="flex items-center gap-3" data-testid="year-key">
+              <span className="flex items-center gap-1">
+                <span className="inline-block size-2.5 rounded-sm" style={{ background: 'var(--color-power)' }} />
+                Ride
+              </span>
+              <span className="flex items-center gap-1">
+                <span className="inline-block size-2.5 rounded-sm" style={{ background: 'var(--color-cadence)' }} />
+                Other sports
+              </span>
+            </span>
+          )}
+          <span className="flex items-center gap-1">
+            Less
+            {[0, 1, 2, 3, 4].map((l) => (
+              <span key={l} className={cn('inline-block size-2.5 rounded-sm', l === 0 && 'bg-panel-3')} style={l === 0 ? undefined : { background: 'var(--color-power)', opacity: 0.25 + l * 0.1875 }} />
+            ))}
+            More
+          </span>
         </div>
       </CardBody>
     </Card>

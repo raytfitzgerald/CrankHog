@@ -6,6 +6,7 @@
 // and the next race only with "My next race".
 import type { EarnedAward } from '../awards/evaluate'
 import type { PmcRow } from '../metrics/pmc'
+import { dateKey } from '../workout/schedule'
 import type { RideExtras } from './extras'
 import { cleanText } from './filter'
 import type { WrappedSummary } from './wrapped'
@@ -18,6 +19,8 @@ export const CARD_MAX_BYTES = 94_000
 export const CURVE_DURATIONS = [5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600] as const
 export const YEAR_DAYS = 53 * 7
 export const FORM_DAYS = 90
+/** Which sports a day in the year of squares had, as bits in `year.sports`. */
+export const SPORT_BIT = { ride: 1, run: 2, swim: 4, other: 8 } as const
 
 export interface PassportEntry {
   courseId: string
@@ -45,8 +48,11 @@ export interface ProfileCard {
   totals: { rides: number; distanceM: number; climbM: number; movingS: number; kj: number; longestM: number; longestS: number }
   /** Hours in the last 365 days by sport. */
   sports: { ride: number; run: number; swim: number; other: number }
-  /** Training load each day for 53 weeks, oldest first, starting on a Monday (`from`, YYYY-MM-DD). */
-  year: { from: string; load: number[] } | null
+  /**
+   * Training load each day for 53 weeks, every sport, oldest first, starting on a Monday (`from`, YYYY-MM-DD), and
+   * which sports each day had (SPORT_BIT; cards from 1.8.0 don't have it).
+   */
+  year: { from: string; load: number[]; sports?: number[] } | null
   /** Best power at CURVE_DURATIONS over the last 365 days; null when not shared. */
   curve: { s: number; w: number }[] | null
   /** Fitness (CTL) and fatigue (ATL) for the last 90 days, from `from`. */
@@ -124,7 +130,15 @@ export function buildProfileCard(i: CardInput): ProfileCard {
     const dow = (new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7 // 0 = Monday
     const take = Math.min(i.pmc.length, YEAR_DAYS - 6 + dow)
     const rows = i.pmc.slice(-take)
-    year = { from: rows[0]!.date, load: rows.map((r) => Math.max(0, Math.min(999, Math.round(r.tss)))) }
+    // the PMC's days are local calendar dates (core/sport/daily-load.ts), so these line up with it
+    const bits = new Map<string, number>()
+    const mark = (at: number, bit: number) => {
+      const day = dateKey(at)
+      bits.set(day, (bits.get(day) ?? 0) | bit)
+    }
+    for (const r of rides) mark(r.startedAt, SPORT_BIT.ride)
+    for (const a of i.activities) mark(a.startedAt, SPORT_BIT[a.group])
+    year = { from: rows[0]!.date, load: rows.map((r) => Math.max(0, Math.min(999, Math.round(r.tss)))), sports: rows.map((r) => bits.get(r.date) ?? 0) }
   }
 
   let curve: ProfileCard['curve'] = null
@@ -251,6 +265,25 @@ export function funFacts(t: Pick<ProfileCard['totals'], 'distanceM' | 'climbM' |
 }
 
 /** A card from the cloud, checked enough to draw: anything malformed is null. */
+/** Days in the year of squares with training, with a ride, and with other sports only (null on a card without `sports`). */
+export function yearDays(year: NonNullable<ProfileCard['year']>): { days: number; rideDays: number | null; otherDays: number | null } {
+  const { load, sports } = year
+  const trained = load.map((v, i) => v > 0 || (sports?.[i] ?? 0) > 0)
+  const days = trained.filter(Boolean).length
+  if (!sports) return { days, rideDays: null, otherDays: null }
+  const rideDays = trained.filter((t, i) => t && (sports[i]! & SPORT_BIT.ride) !== 0).length
+  return { days, rideDays, otherDays: days - rideDays }
+}
+
+function readYear(y: unknown): ProfileCard['year'] {
+  if (!y || typeof y !== 'object') return null
+  const { from, load, sports } = y as { from?: unknown; load?: unknown; sports?: unknown }
+  if (typeof from !== 'string' || !Array.isArray(load)) return null
+  const loads = load.map((v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0))
+  if (!Array.isArray(sports) || sports.length !== loads.length) return { from, load: loads }
+  return { from, load: loads, sports: sports.map((v) => (typeof v === 'number' && Number.isInteger(v) ? v & 15 : 0)) }
+}
+
 export function readCard(raw: unknown): ProfileCard | null {
   if (!raw || typeof raw !== 'object') return null
   const c = raw as Partial<ProfileCard>
@@ -261,6 +294,7 @@ export function readCard(raw: unknown): ProfileCard | null {
       ? c.awards.filter((a) => a && typeof a.id === 'string' && typeof a.at === 'number').map((a) => (a.label === undefined ? a : { ...a, label: cleanText(String(a.label)) }))
       : [],
     pinned: Array.isArray(c.pinned) ? c.pinned.filter((p) => typeof p === 'string') : [],
+    year: readYear(c.year),
     passport: Array.isArray(c.passport) ? c.passport.filter((p) => p && typeof p.courseId === 'string').map((p) => ({ ...p, name: cleanText(String(p.name ?? '')) })) : [],
     hills: Array.isArray(c.hills) ? c.hills : [],
     race: c.race && typeof c.race.name === 'string' ? { ...c.race, name: cleanText(c.race.name) } : null,

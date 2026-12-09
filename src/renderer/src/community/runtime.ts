@@ -5,6 +5,7 @@ import { createStore, useStore } from 'zustand'
 import type { Crew, CustomChallenge, FriendNow, FriendRow, Gift, KudosCounts, MyProfile, ProfilePush } from '@cloud/community'
 import type { AwardSocial } from '@core/awards/evaluate'
 import { cleanText } from '@core/community/filter'
+import { ridingBeat, type RidingTold } from '@core/community/riding'
 import { answerTerms, COMMUNITY_TERMS_VERSION } from '@core/community/safety'
 import { duelsWon, hillBoard, hillsHeld, type Duel, type DuelScore } from '@core/community/social'
 import { currentFtp, currentProfile } from '../db/athlete-repo'
@@ -55,9 +56,7 @@ export const useCommunity = <T>(selector: (s: CommunityState) => T): T => useSto
 
 const MAX_PHOTO = 60_000
 
-/** A rider is riding now while their dot is less than six hours old. */
-export const RIDING_STALE_MS = 6 * 3600_000
-export const ridingNow = (ridingAt: number | null, now: number) => ridingAt !== null && now - ridingAt < RIDING_STALE_MS
+export { ridingNow } from '@core/community/riding'
 
 /** What the cloud counts towards the friends awards, from the last refresh; null before one. */
 export function socialCounts(s: CommunityState, myHills: Parameters<typeof hillBoard>[0][number]['hills'], now = Date.now()): AwardSocial | null {
@@ -158,21 +157,51 @@ export async function answerCommunityTerms(agree: boolean): Promise<void> {
   await publishNow().catch(() => undefined)
 }
 
-/** Tells friends this rider is riding now (a dot on their Friends list), or not. Real rides only, and only when sharing. */
+let riding: Promise<void> = Promise.resolve()
+
+/**
+ * Tells friends this rider is riding now (a dot on their Friends list), or not. Only when sharing. One at a time, in
+ * order: a short ride's "riding" must never land after its "stopped".
+ */
 function markRiding(on: boolean): void {
   if (!cloudStore.getState().status.signedIn) return
   if (on && !settingsStore.getState().community.shareRides) return
-  void community.setRiding(on).catch(() => undefined)
+  riding = riding.then(() => community.setRiding(on)).catch(() => undefined)
+}
+
+/** Keeps friends' "Riding now" true to the ride: a stamp while pedalling, renewed each beat, cleared when it stops. */
+function trackRiding(): void {
+  let told: RidingTold | null = null
+  let idleSince: number | null = null
+  const check = () => {
+    const s = rideStore.getState()
+    const now = Date.now()
+    const pedalling = s.active && s.snapshot?.state === 'riding'
+    idleSince = pedalling ? null : (idleSince ?? now)
+    const next = ridingBeat(told, { recording: s.active, pedalling, idleSince }, now)
+    if (next === null) return
+    told = { on: next, at: now }
+    markRiding(next)
+  }
+  rideStore.subscribe((s, prev) => {
+    if (s.active !== prev.active || s.snapshot?.state !== prev.snapshot?.state) check()
+  })
+  // beats, and a ride left paused, happen with nothing changing in the store
+  setInterval(check, 30_000)
 }
 
 export function startCommunity(opts: { simulated?: boolean } = {}): void {
   startShoutOuts()
-  rideStore.subscribe((s, prev) => {
-    if (s.active === prev.active || opts.simulated) return
-    if (s.active) markRiding(true)
-    else if (!s.active && prev.active) markRiding(false)
-  })
+  // simulated rides never say a rider is riding
+  if (!opts.simulated) trackRiding()
+  let launched = false
   afterEachSync(async () => {
+    // a ride the app never got to end (quit, crash, the Mac asleep on the trainer) left a stamp: clear it on the
+    // first sync after launch, unless a ride has started since
+    if (!launched && !opts.simulated) {
+      launched = true
+      if (!rideStore.getState().active) markRiding(false)
+    }
     // the card counts kudos, recruits, duels won and climbs held, which only the cloud knows: after a launch (or a
     // sign-in), read them once before the first publish, or the card would go up without those awards. Only once: a
     // database without those counts would otherwise mean two refreshes every sync.
