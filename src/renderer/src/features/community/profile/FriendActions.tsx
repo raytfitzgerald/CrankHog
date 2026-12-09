@@ -162,7 +162,7 @@ export function GiftDialog({ open, onOpenChange, friend }: { open: boolean; onOp
   const send = async () => {
     if (!chosen) return
     if (hasBlockedWords(note)) return setMsg(WORDS_REFUSED)
-    // its description, step names and cues show and speak on the friend's ride
+    // its name, description, tags, step names and cues show (and the cues speak) on the friend's ride
     if (workoutHasBlockedWords(chosen.workout)) return setMsg(GIFT_WORDS_REFUSED)
     setBusy(true)
     setMsg(null)

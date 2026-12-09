@@ -188,11 +188,12 @@ function ActivityCard({
             .join(' · ')}
         </p>
       )}
-      {a.extras?.shoutout && (
+      {/* a coach this build leaves out (the iPhone's parodies of real people) doesn't speak here either, not even as "Their coach" */}
+      {a.extras?.shoutout && !friendCoach({ id: a.extras.shoutout.coachId, name: a.extras.shoutout.coachName }).hidden && (
         <div className="mt-3 flex items-start gap-2 rounded-xl bg-panel-2 px-3 py-2 text-sm" data-testid="shoutout">
           <FriendCoachAvatar coach={{ id: a.extras.shoutout.coachId, name: a.extras.shoutout.coachName }} />
           <div className="min-w-0">
-            <div className="eyebrow">{friendCoach({ id: a.extras.shoutout.coachId, name: a.extras.shoutout.coachName }).label}</div>
+            <div className="eyebrow">{a.extras.shoutout.coachName}</div>
             <p>{a.extras.shoutout.text}</p>
           </div>
         </div>

@@ -163,7 +163,8 @@ export function buildProfileCard(i: CardInput): ProfileCard {
       .filter((p) => !p.courseId.startsWith('route:'))
       .slice(0, 60)
       .map((p) => ({ ...p, name: cleanText(p.name.slice(0, 80)) })),
-    awards: [...i.awards].slice(0, 400),
+    // a journey award's label is the journey's name as the rider's library keeps it
+    awards: [...i.awards].slice(0, 400).map((a) => (a.label ? { ...a, label: cleanText(a.label.slice(0, 80)) } : a)),
     pinned: i.pinned.filter((id) => i.awards.some((a) => a.id === id)).slice(0, 3),
     race: i.race ? { ...i.race, name: cleanText(i.race.name.slice(0, 80)) } : null,
     wrapped: i.wrapped ? cleanWrapped(i.wrapped) : null,
@@ -256,7 +257,9 @@ export function readCard(raw: unknown): ProfileCard | null {
   if (c.v !== CARD_VERSION || !c.totals || typeof c.totals.distanceM !== 'number') return null
   return {
     ...(c as ProfileCard),
-    awards: Array.isArray(c.awards) ? c.awards.filter((a) => a && typeof a.id === 'string' && typeof a.at === 'number') : [],
+    awards: Array.isArray(c.awards)
+      ? c.awards.filter((a) => a && typeof a.id === 'string' && typeof a.at === 'number').map((a) => (a.label === undefined ? a : { ...a, label: cleanText(String(a.label)) }))
+      : [],
     pinned: Array.isArray(c.pinned) ? c.pinned.filter((p) => typeof p === 'string') : [],
     passport: Array.isArray(c.passport) ? c.passport.filter((p) => p && typeof p.courseId === 'string').map((p) => ({ ...p, name: cleanText(String(p.name ?? '')) })) : [],
     hills: Array.isArray(c.hills) ? c.hills : [],

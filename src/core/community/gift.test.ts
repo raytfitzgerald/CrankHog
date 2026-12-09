@@ -47,9 +47,14 @@ describe('gifted workouts', () => {
 
     it('is found wherever a friend would read or hear it', () => {
       const texts = workoutTexts(rude)
-      expect(texts).toEqual(expect.arrayContaining([`A ${BAD} hard one`, `Warm ${BAD}`, `Go ${BAD} go`, `${BAD} on`, 'Clean cue']))
+      expect(texts).toEqual(expect.arrayContaining([rude.name, `A ${BAD} hard one`, `Warm ${BAD}`, `Go ${BAD} go`, `${BAD} on`, 'Clean cue']))
       expect(workoutHasBlockedWords(rude)).toBe(true)
       expect(workoutHasBlockedWords(w)).toBe(false)
+      // the name and tags count the same, here and as the friend's app reads the file
+      for (const named of [{ ...w, name: `The ${BAD} one` }, { ...w, tags: [...w.tags, BAD] }]) {
+        expect(workoutHasBlockedWords(named)).toBe(true)
+        expect(giftTexts(giftPayload(named, 600)).some(hasBlockedWords)).toBe(true)
+      }
       // read back from the .zwo, the way the friend's app reads it, so sending refuses it
       expect(giftTexts(giftPayload(rude, 600)).some(hasBlockedWords)).toBe(true)
       expect(giftTexts(giftPayload(w, 600)).some(hasBlockedWords)).toBe(false)

@@ -136,12 +136,14 @@ describe('buildProfileCard', () => {
       }),
     )
     expect(c.passport[0]!.name).toBe('Mont ****')
+    expect(buildProfileCard(base({ awards: [{ id: 'journey:ventoux', tier: 1, at: 1, label: `Mont ${BAD}` }] })).awards[0]!.label).toBe('Mont ****')
     expect(c.coach!.name).toBe('Coach ****')
     expect(c.wrapped).toEqual(expect.objectContaining({ longest: expect.objectContaining({ name: 'Long ****' }), biggestClimb: expect.objectContaining({ name: 'Up ****' }), journeysFinished: ['Trip ****'], coach: 'Coach ****' }))
     // a card straight from the API, unmasked, is masked as it's read
-    const raw = { ...JSON.parse(JSON.stringify(c)), passport: [{ ...c.passport[0], name: `Mont ${BAD}` }], coach: { id: 'custom:abc', name: `Coach ${BAD}` }, wrapped: { ...c.wrapped, longest: { name: `Long ${BAD}`, distanceM: 1, movingS: 1, at: 1 } } }
+    const raw = { ...JSON.parse(JSON.stringify(c)), awards: [{ id: 'journey:ventoux', tier: 1, at: 1, label: `Mont ${BAD}` }], passport: [{ ...c.passport[0], name: `Mont ${BAD}` }], coach: { id: 'custom:abc', name: `Coach ${BAD}` }, wrapped: { ...c.wrapped, longest: { name: `Long ${BAD}`, distanceM: 1, movingS: 1, at: 1 } } }
     const read = readCard(raw)!
     expect(read.passport[0]!.name).toBe('Mont ****')
+    expect(read.awards[0]!.label).toBe('Mont ****')
     expect(read.coach!.name).toBe('Coach ****')
     expect(read.wrapped!.longest!.name).toBe('Long ****')
   })

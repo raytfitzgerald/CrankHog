@@ -25,9 +25,9 @@ export function giftPayload(w: Workout, durationS: number): GiftPayload {
   return { v: 1, format: 'zwo', zwo: toZwo(w), minutes: Math.round(durationS / 60) }
 }
 
-/** Everything a rider wrote in a workout that a friend would see or hear: its description, tags, step labels and cues. */
+/** Everything a rider wrote in a workout that a friend would see or hear: its name, description, tags, step labels and cues. */
 export function workoutTexts(w: Workout): string[] {
-  const out: string[] = []
+  const out: string[] = [w.name]
   if (w.description) out.push(w.description)
   out.push(...w.tags)
   for (const s of w.segments) {
@@ -50,7 +50,7 @@ export function giftTexts(raw: unknown): string[] {
   if (!g || typeof g.zwo !== 'string') return []
   try {
     const w = parseZwo(g.zwo, { source: 'import', newId: () => 'gift-check' })
-    return [w.name, ...workoutTexts(w)]
+    return workoutTexts(w)
   } catch {
     return []
   }

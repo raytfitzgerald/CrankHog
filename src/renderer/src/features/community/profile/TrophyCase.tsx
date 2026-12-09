@@ -6,8 +6,10 @@ import { useState } from 'react'
 import { Pin, PinOff } from 'lucide-react'
 import { FAMILIES, TIER_NAMES, awardDef, awardTitle, medalTier, type AwardDef } from '@core/awards/catalog'
 import type { AwardStatus, EarnedAward } from '@core/awards/evaluate'
+import { cleanText } from '@core/community/filter'
 import type { UnitSystem } from '@core/units'
 import { useCourseOutline } from '../../../community/course-outline'
+import { CATALOGUE } from '../../../journeys/catalogue'
 import { useSettings } from '../../../stores/settings'
 import { Button } from '../../../ui/Button'
 import { Card, CardBody, CardHeader } from '../../../ui/Card'
@@ -24,9 +26,20 @@ interface Slot {
   progress: { value: number; target: number } | null
 }
 
+/**
+ * What a friend's card calls an award: a journey's name from this build's catalogue, never the card's copy (a rider
+ * can't put words on a friend's screen that way); the card's label, masked, only for a journey this build doesn't have.
+ */
+function earnedLabel(e: EarnedAward): string | undefined {
+  const journey = /^journey:(.+)$/.exec(e.id)?.[1]
+  const known = journey ? CATALOGUE.find((c) => c.id === journey)?.name : undefined
+  return known ?? (e.label ? cleanText(e.label) : undefined)
+}
+
 const fromEarned = (e: EarnedAward): Slot | null => {
-  const def = awardDef(e.id, e.label)
-  return def ? { def, tier: e.tier, at: e.at, ...(e.label ? { label: e.label } : {}), progress: null } : null
+  const label = earnedLabel(e)
+  const def = awardDef(e.id, label)
+  return def ? { def, tier: e.tier, at: e.at, ...(label ? { label } : {}), progress: null } : null
 }
 
 const fromStatus = (s: AwardStatus): Slot => ({ def: s.def, tier: s.tier, at: s.at, ...(s.label ? { label: s.label } : {}), progress: s.progress })
