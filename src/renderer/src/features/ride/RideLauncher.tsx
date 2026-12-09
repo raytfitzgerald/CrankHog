@@ -265,7 +265,7 @@ function PickerSearch({ value, onChange, label }: { value: string; onChange: (v:
   const pork = usePulledPork(clear)
   const search = (v: string) => {
     onChange(v)
-    if (pork.allowed && asksForPulledPork(v)) pork.show()
+    if (pork.allowed && asksForPulledPork(v, 'search')) pork.show()
   }
   return (
     <label className="flex h-10 items-center gap-2 rounded-xl border border-line bg-panel-2 px-3 focus-within:border-accent">

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { CRANK_DECAY_PER_S, CRANK_FIRES_AT, WOLVES_CALM_MS } from '../mascot/crank'
 import { START_SLOT, type BoardInView } from './billboards'
-import { asksForPulledPork, hogBoardAt, PORK_WAVE, porkWaveAt, smokeClick, SMOKER_IDLE, smokeOn, type Smoker } from './smoker'
+import type { Rect } from './layout'
+import { asksForPulledPork, hogBoardAt, onARider, PORK_WAVE, porkWaveAt, RIDER_MARGIN, smokeClick, SMOKER_IDLE, smokeOn, type Smoker } from './smoker'
 
 const board = (n: number, id: BoardInView['id'], x: number): BoardInView => ({ n, id, x: x + 44, rect: { x, y: 93, w: 88, h: 48 } })
 const RIDER = board(3, 'day-6', 100)
@@ -9,11 +10,11 @@ const JOKE = board(4, 'rather-be', 300)
 const ON_RIDER = [140, 120] as const
 const MISS = [20, 200] as const
 
-function clicks(s: Smoker, boards: readonly BoardInView[], at: readonly (readonly [number, number])[], t0 = 1000, gapMs = 150) {
+function clicks(s: Smoker, boards: readonly BoardInView[], at: readonly (readonly [number, number])[], t0 = 1000, gapMs = 150, riders: readonly Rect[] = []) {
   let smoker = s
   const fired: boolean[] = []
   at.forEach(([x, y], i) => {
-    const r = smokeClick(smoker, boards, x, y, t0 + i * gapMs)
+    const r = smokeClick(smoker, boards, x, y, t0 + i * gapMs, riders)
     smoker = r.smoker
     fired.push(r.fired)
   })
@@ -66,9 +67,33 @@ describe('smoking a hog', () => {
     expect(smokeOn(SMOKER_IDLE, START_SLOT, 1300)).toBe(0)
   })
 
-  it('answers its own question, asked any way, and nothing else', () => {
-    for (const q of ['pulled pork?', 'Pulled pork', 'PULLED PORK??', ' pulled  pork ? ', 'pulledpork']) expect(asksForPulledPork(q), q).toBe(true)
-    for (const q of ['pork', 'pulled', 'pulled pork recipe', 'is pulled pork ok before a ride?', '']) expect(asksForPulledPork(q), q).toBe(false)
+  it('never smokes the board behind a rider: a click on Sir Loin is a click on him', () => {
+    // Sir Loin, in the far lane, standing in front of the bottom of the board
+    const hog: Rect = { x: 120, y: 130, w: 30, h: 44 }
+    const ON_HOG = [135, 138] as const
+    expect(hogBoardAt([RIDER], ...ON_HOG)).toBe(RIDER)
+    expect(smokeClick(SMOKER_IDLE, [RIDER], ...ON_HOG, 1000, [hog])).toEqual({ smoker: SMOKER_IDLE, fired: false })
+    // nor just round his outline
+    expect(onARider([hog], hog.x - RIDER_MARGIN, hog.y)).toBe(true)
+    expect(onARider([hog], hog.x + hog.w + RIDER_MARGIN - 1, hog.y - RIDER_MARGIN)).toBe(true)
+    expect(onARider([hog], hog.x - RIDER_MARGIN - 1, hog.y)).toBe(false)
+    // a board already smoking doesn't fill from clicks on him either, however many
+    const run = clicks(SMOKER_IDLE, [RIDER], [ON_RIDER, ...Array.from({ length: 20 }, () => ON_HOG)], 1000, 150, [hog])
+    expect(run.fired).not.toContain(true)
+    expect(smokeOn(run.smoker, RIDER.n, 1000)).toBeCloseTo(1 / CRANK_FIRES_AT)
+    // the board round him still smokes
+    expect(smokeClick(SMOKER_IDLE, [RIDER], ...ON_RIDER, 1000, [hog]).smoker.n).toBe(RIDER.n)
+  })
+
+  it('answers its own question in the chat, only asked as one', () => {
+    for (const q of ['pulled pork?', 'Pulled pork?', 'PULLED PORK??', ' pulled  pork ? ', 'pulledpork?']) expect(asksForPulledPork(q, 'chat'), q).toBe(true)
+    // "what did you eat?" "pulled pork": an answer, for the coach
+    for (const q of ['pulled pork', 'Pulled Pork', 'pork?', 'pulled?', 'pulled pork recipe?', 'is pulled pork ok before a ride?', '?', '']) expect(asksForPulledPork(q, 'chat'), q).toBe(false)
+  })
+
+  it('answers a search for it, with or without the question mark, and nothing else', () => {
+    for (const q of ['pulled pork?', 'Pulled pork', 'PULLED PORK??', ' pulled  pork ? ', 'pulledpork']) expect(asksForPulledPork(q, 'search'), q).toBe(true)
+    for (const q of ['pork', 'pulled', 'pulled pork recipe', 'is pulled pork ok before a ride?', '']) expect(asksForPulledPork(q, 'search'), q).toBe(false)
   })
 
   it('washes in with the picture coming up before the app has gone, and settles after the clicking that set it off', () => {

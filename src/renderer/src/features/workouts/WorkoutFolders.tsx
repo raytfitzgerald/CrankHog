@@ -85,7 +85,7 @@ export function WorkoutFilterBar({
   const pork = usePulledPork(clear)
   const search = (q: string) => {
     onQuery(q)
-    if (pork.allowed && asksForPulledPork(q)) pork.show()
+    if (pork.allowed && asksForPulledPork(q, 'search')) pork.show()
   }
   return (
     <div className={cn('mb-5 flex flex-wrap items-center gap-2', className)}>

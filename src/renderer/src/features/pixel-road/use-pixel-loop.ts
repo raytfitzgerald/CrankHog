@@ -8,7 +8,6 @@ import {
   ART_H,
   BIOMES,
   biomeAt,
-  boardsInView,
   castScreenX,
   createWorld,
   describeWeather,
@@ -36,6 +35,7 @@ import {
   type BillboardContext,
   type CastInput,
   type CastKind,
+  type FrameShown,
   type PixelLayout,
   type Smoker,
   type WeatherKind,
@@ -79,17 +79,20 @@ const view = {
   /** A hog rider's board being smoked (`@core/pixel-road/smoker`). */
   smoker: SMOKER_IDLE as Smoker,
   /** What the last frame showed, for working out what a click landed on. */
-  shown: null as { world: World; artW: number; riderX: number; cameraM: number; night: number; billboards: BillboardContext } | null,
+  shown: null as (FrameShown & { billboards: BillboardContext }) | null,
+  /** The boards it showed, by stretch, so a board never changes while it's on screen (`BillboardContext.keep`). */
+  kept: new Map() as NonNullable<BillboardContext['keep']>,
 }
 
 /**
- * A click on the road at (x, y), art px: it smokes the hog rider's board it lands on, or keeps one smoking. True on
- * the click that fills a board. Only where the joke boards are (never the iPhone build).
+ * A click on the road at (x, y), art px: it smokes the hog rider's board it lands on, or keeps one smoking, unless it
+ * lands on a rider in front of it. True on the click that fills a board. Only where the joke boards are (never the
+ * iPhone build).
  */
 export function smokeHogAt(x: number, y: number): boolean {
   const s = view.shown
   if (!s || s.billboards.set !== 'all') return false
-  const r = smokeClick(view.smoker, boardsInView(s.world, s.artW, s.riderX, s.cameraM, s.night, s.billboards), x, y, performance.now())
+  const r = smokeClick(view.smoker, s.boards, x, y, performance.now(), s.cast)
   view.smoker = r.smoker
   return r.fired
 }
@@ -123,6 +126,7 @@ function forRide(rideId: string, distanceM: number): void {
   view.cameraM = distanceM
   view.animS = 0
   view.smoker = SMOKER_IDLE
+  view.kept = new Map()
 }
 
 /** The world the ride screen shows before recording starts. */
@@ -237,7 +241,7 @@ export function usePixelLoop(
 
       const imperial = settingsStore.getState().units === 'imperial'
       const boards = view.rideId === PREVIEW_RIDE ? billboards.before : billboards.riding
-      renderFrame(
+      const shown = renderFrame(
         raster,
         {
           world,
@@ -251,12 +255,13 @@ export function usePixelLoop(
           // a board stuck on a still screen would soon say the wrong distance
           boards: reduced ? null : imperial ? { unitM: 1609.344, label: 'mi' } : { unitM: 1000, label: 'km' },
           road,
-          billboards: boards,
+          billboards: { ...boards, keep: view.kept },
           smoke: view.smoker.n !== null ? { n: view.smoker.n, amount: smokeOn(view.smoker, view.smoker.n, now) } : null,
         },
         view.caches,
       )
-      view.shown = { world, artW: layout.artW, riderX: layout.riderX, cameraM: view.cameraM, night, billboards: boards }
+      view.shown = { ...shown, billboards: boards }
+      view.kept = new Map(shown.boards.map((b) => [b.n, b.id]))
       ctx.putImageData(image, 0, 0)
 
       // where the coach's head is on screen, in CSS px, for their speech bubble to ride over

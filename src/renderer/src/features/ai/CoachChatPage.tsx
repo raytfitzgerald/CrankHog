@@ -185,7 +185,7 @@ export function CoachChatPage() {
     if (!text.trim() || busy.current) return
     setDraft('')
     // asked its own question, the pulled pork answers, and it never goes to the coach
-    if (pork.allowed && asksForPulledPork(text)) return pork.show()
+    if (pork.allowed && asksForPulledPork(text, 'chat')) return pork.show()
     void ask(messages, { role: 'user', content: text.trim() })
   }
 

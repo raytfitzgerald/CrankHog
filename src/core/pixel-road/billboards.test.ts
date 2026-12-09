@@ -7,7 +7,8 @@ import { hasGlyph, textWidth } from './font'
 import { renderFrame, type SceneInput } from './frame'
 import { ART_H, pixelLayout } from './layout'
 import { Raster } from './raster'
-import { PX_PER_M } from './road'
+import { PX_PER_M, ROAD_HEIGHT_MAX, type RoadShape } from './road'
+import { smokeClick, SMOKER_IDLE } from './smoker'
 import { SpriteCache } from './sprites'
 import { CLEAR } from './weather'
 
@@ -193,6 +194,8 @@ describe('a billboard in the frame', () => {
     renderFrame(r, s, { sprites: new SpriteCache(), sky: new Map() })
     return r
   }
+  /** The camera that puts stretch `i`'s board in the middle of the screen. */
+  const centred = (i: number) => (boardCentreM(seed, i) * PX_PER_M * 0.55 - artW / 2) / (PX_PER_M * 0.55) + riderX / PX_PER_M
 
   it('stands only when asked for, and draws nothing else differently', () => {
     expect(biomeAt(world, boardCentreM(seed, n)).a).toBeDefined()
@@ -244,6 +247,56 @@ describe('a billboard in the frame', () => {
     const little = changed(draw(scene({ billboards: ALL, smoke: { n, amount: 0.125 } })).px, top)
     const full = changed(draw(scene({ billboards: ALL, smoke: { n, amount: 1 } })).px, top)
     expect(full).toBeGreaterThan(little * 2 + 50)
+  })
+
+  it('tells a click which riders stand in front of it, so a click on Sir Loin never smokes the board behind him', () => {
+    // the road at its highest, so Sir Loin stands well up over the bottom of the board
+    const high: RoadShape = { height: () => ROAD_HEIGHT_MAX, bridge: () => 0, poseGradePct: () => 0 }
+    const hog = { kind: 'hog' as const, x: artW / 2 - 10, crankRad: 1, wheelM: cameraM, standing: false }
+    const base = scene({ billboards: ALL, road: high })
+    const out = new Raster(artW, ART_H)
+    const shown = renderFrame(out, { ...base, cast: [...base.cast, hog] }, { sprites: new SpriteCache(), sky: new Map() })
+    expect(shown.boards).toEqual(boardsInView(world, artW, riderX, cameraM, 0, ALL))
+    expect(shown.cast).toHaveLength(2)
+    const [b] = shown.boards
+    expect(LIMELIGHT).toContain(b?.id)
+    if (!b) return
+    const without = draw(base).px
+    let onHim = 0
+    let offHim = 0
+    for (let y = b.rect.y; y < b.rect.y + b.rect.h; y++)
+      for (let x = b.rect.x; x < b.rect.x + b.rect.w; x++) {
+        const click = smokeClick(SMOKER_IDLE, shown.boards, x, y, 1000, shown.cast)
+        if (out.px[y * artW + x] !== without[y * artW + x]) {
+          // a pixel of his over the board
+          onHim++
+          expect(click.smoker, `${x},${y}`).toBe(SMOKER_IDLE)
+        } else if (click.smoker.n === b.n) offHim++
+      }
+    expect(onHim).toBeGreaterThan(100)
+    expect(offHim).toBeGreaterThan(b.rect.w * b.rect.h * 0.6)
+  })
+
+  it('keeps a board as it was while it is on screen, so dusk or the clock never changes one in front of you', () => {
+    const biome = (i: number) => {
+      const m = biomeAt(world, boardCentreM(seed, i))
+      return m.t < 0.5 ? m.a : m.b
+    }
+    // a stretch with a hog rider by day and the after-dark board by night
+    const k = Array.from({ length: 2000 }, (_, i) => i).find((i) => LIMELIGHT.some((id) => id === boardFor(seed, i, biome(i), false, ALL)) && boardFor(seed, i, biome(i), true, ALL) === 'rather-be')
+    expect(k).toBeDefined()
+    if (k === undefined) return
+    const at = (night: number, ctx: BillboardContext) => boardsInView(world, artW, riderX, centred(k), night, ctx).find((b) => b.n === k)?.id
+    const day = at(0, ALL)
+    expect(day).toBeDefined()
+    expect(at(1, ALL)).toBe('rather-be')
+    const keep = new Map([[k, day!]])
+    expect(at(1, { ...ALL, keep })).toBe(day)
+    // what a frame draws is what it keeps
+    const shown = renderFrame(new Raster(artW, ART_H), { ...scene({ cameraM: centred(k), night: 1 }), billboards: { ...ALL, keep } }, { sprites: new SpriteCache(), sky: new Map() })
+    expect(shown.boards.find((b) => b.n === k)?.id).toBe(day)
+    // and a joke board is never kept in the tame set
+    expect(at(1, { set: 'tame', onTheClock: false, keep: new Map([[k, 'rather-be']]) })).not.toBe('rather-be')
   })
 
   it('is lit after dark and draws the same pixels for the same input', () => {

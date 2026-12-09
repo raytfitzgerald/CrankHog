@@ -41,6 +41,11 @@ export interface BillboardContext {
    * there's always one about to smoke off the bike, even while the rider warms up and the road scrolls.
    */
   start?: boolean
+  /**
+   * The boards on screen in the last frame, by stretch, kept as they were: the clock or the dusk changing which board
+   * stands in a stretch only shows on the next one to come into view, never as a board changing in front of you.
+   */
+  keep?: ReadonlyMap<number, BoardId>
 }
 
 /** Where the first board stands on the road before recording, m: whole on screen at the start, at any panel width. */
@@ -114,7 +119,9 @@ export function boardsInView(world: World, artW: number, riderX: number, cameraM
     const x = L - off
     if (x < -BOARD_REACH || x > artW + BOARD_REACH) continue
     const m = biomeAt(world, L / BOARD_PARALLAX / PX_PER_M)
-    const id = boardFor(seed, n, m.t < 0.5 ? m.a : m.b, dark, ctx)
+    const kept = ctx.keep?.get(n)
+    // a kept board is never a joke board in the tame set
+    const id = kept && (ctx.set === 'all' || LIMELIGHT.includes(kept)) ? kept : boardFor(seed, n, m.t < 0.5 ? m.a : m.b, dark, ctx)
     if (id) place(n, id, x)
   }
   return out

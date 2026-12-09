@@ -4,11 +4,11 @@
 // foreground, then weather.
 // Pure: the same input always draws the same pixels.
 import { BOARD_H, BOARD_W, boardPicture, pipeExit, type BoardId } from './billboard-art'
-import { BOARD_LEGS, boardsInView, type BillboardContext } from './billboards'
+import { BOARD_LEGS, boardsInView, type BillboardContext, type BoardInView } from './billboards'
 import { BIOMES, biomeAt, weightOf, type BiomeId, type BiomeMix, type World } from './biomes'
 import { hex, mix, type Pixel } from './color'
 import { drawText, textWidth } from './font'
-import { BAND, HORIZON, LANE, MID_BASE, OBJ_BASE, ROAD_BASE } from './layout'
+import { BAND, castBox, HORIZON, LANE, MID_BASE, OBJ_BASE, ROAD_BASE, type Rect } from './layout'
 import { bayer, clamp, fbm, hash, lerp, mod, smooth, vnoise } from './noise'
 import { BRAND, paletteFor, type Palette } from './palettes'
 import type { Raster } from './raster'
@@ -51,6 +51,13 @@ export interface SceneInput {
   billboards?: BillboardContext | null
   /** A board being smoked (`smoker.ts`): its stretch (the start board's is START_SLOT), and how full of smoke it is, 0 to 1. */
   smoke?: { n: number; amount: number } | null
+}
+
+/** What a frame drew that a click can land on: the billboards, and the riders in front of them. */
+export interface FrameShown {
+  boards: BoardInView[]
+  /** The rectangles the riders' pixels cover, art px. */
+  cast: Rect[]
 }
 
 export interface FrameCaches {
@@ -292,7 +299,8 @@ function skyRows(c: FrameCaches, key: string, w: number, p: Palette): Uint32Arra
   return rows
 }
 
-export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): void {
+export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShown {
+  const shown: FrameShown = { boards: [], cast: [] }
   const { world, artW: AW, animS: t, weather: wv } = s
   const road = s.road ?? hillsRoad(world)
   const AH = r.h
@@ -586,6 +594,7 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): void {
     if (s.billboards) {
       const frame = Math.floor(t * 4)
       for (const b of boardsInView(world, AW, s.riderX, s.cameraM, s.night, s.billboards)) {
+        shown.boards.push(b)
         const m = mixAtLayer(b.x + off, pL)
         billboard(r, b.x, OBJ_BASE, b.id, frame, P(m.t < 0.5 ? m.a : m.b), nt >= 2)
         if (s.smoke && s.smoke.n === b.n && s.smoke.amount > 0) smokeOver(r, b.x, OBJ_BASE, b.id, s.smoke.amount, t)
@@ -739,6 +748,7 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): void {
       standing: k.standing,
       jerseyHue: k.jerseyHue,
     })
+    shown.cast.push(castBox(k.kind, k.x, road.height(m), sprite, k.bob ?? 0))
     const bob = k.bob ?? 0
     const X = Math.round(k.x)
     const Y = Math.round(ROAD_BASE - road.height(m) + LANE[k.kind])
@@ -780,6 +790,7 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): void {
   }
 
   drawWeather(r, s, road, mAt)
+  return shown
 }
 
 /** A see-through layer of fog or haze, in eighths, the way 16-bit colour maths blended. */
