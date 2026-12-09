@@ -5,7 +5,8 @@
 import { MIN_RIDE_S, finalizeRide, type FinalizeInput } from '@core/ride/finalize'
 import { parseJournal } from '@core/ride/journal'
 import type { RideSummary } from '@core/ride/types'
-import { MIN_UPLOAD_S, uploadSkipReason, type UploadSkip } from '@core/ride/upload-policy'
+import { normalizeRide } from '@core/ride/normalize'
+import { MIN_UPLOAD_S, STRAVA_BACKFILL_DAYS, stravaBackfill, uploadSkipReason, type UploadSkip } from '@core/ride/upload-policy'
 import { uploadDescription } from '@core/ride/upload-text'
 import type { Journey } from '@core/journeys/progress'
 import type { SavedJourney } from '../journeys/ride'
@@ -101,6 +102,33 @@ export async function sendRideToStrava(ride: RideSummary): Promise<InvokeRes<'up
   const res = await bridge().invoke('uploads.enqueue', uploadRequest(ride, 'strava', fitPath, rideUploadDescription(ride)))
   if (res.status !== 'error') await db().rides.update(ride.id, { uploads: { ...ride.uploads, strava: { status: 'queued', at: Date.now() } }, updatedAt: Date.now() })
   return res
+}
+
+/** The rides to offer for Strava right after it's connected, newest first (`stravaBackfill`). */
+export async function stravaBackfillRides(now = Date.now()): Promise<RideSummary[]> {
+  const rides = (await db().rides.where('startedAt').aboveOrEqual(now - STRAVA_BACKFILL_DAYS * 86_400_000).toArray()).map(normalizeRide)
+  const { items } = await bridge()
+    .invoke('uploads.list', {})
+    .catch(() => ({ items: [] }))
+  const queuedHere = new Set(items.filter((i) => i.provider === 'strava').map((i) => i.rideId))
+  const candidates = rides.map((r) => ({ id: r.id, startedAt: r.startedAt, simulated: r.simulated, imported: !!r.imported, hasFit: !!r.fit?.path, movingS: r.movingS, queuedForStrava: !!r.uploads?.strava }))
+  const byId = new Map(rides.map((r) => [r.id, r]))
+  return stravaBackfill(candidates, queuedHere, now).map((id) => byId.get(id)!)
+}
+
+/** Sends rides to Strava one after another; one the queue won't take doesn't stop the rest. */
+export async function sendRidesToStrava(rides: readonly RideSummary[]): Promise<{ queued: number; failed: number }> {
+  let queued = 0
+  let failed = 0
+  for (const ride of rides) {
+    const ok = await sendRideToStrava(ride).then(
+      (r) => r.status !== 'error',
+      () => false,
+    )
+    if (ok) queued++
+    else failed++
+  }
+  return { queued, failed }
 }
 
 export interface PendingRecovery {

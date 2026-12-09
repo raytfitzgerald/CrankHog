@@ -73,3 +73,31 @@ export function stravaSendState(r: {
   if (u?.status === 'error') return { kind: 'error', reason: u.lastError ?? null }
   return { kind: 'send' }
 }
+
+/** How far back the offer made right after connecting Strava looks. */
+export const STRAVA_BACKFILL_DAYS = 30
+
+export interface BackfillCandidate {
+  id: string
+  startedAt: number
+  simulated: boolean
+  imported: boolean
+  hasFit: boolean
+  movingS: number
+  /** CrankHog queued it for Strava once, on this device or another (the ride's `uploads.strava`). */
+  queuedForStrava: boolean
+}
+
+/**
+ * The rides offered for Strava right after it's connected: what auto-upload
+ * would have sent (real, recorded here, a FIT file, a minute of riding) from
+ * the last 30 days, that never went to Strava's queue, here (`queuedHere`, the
+ * ride ids this Mac's queue holds for Strava) or anywhere. Newest first.
+ */
+export function stravaBackfill(rides: readonly BackfillCandidate[], queuedHere: ReadonlySet<string>, now: number): string[] {
+  const from = now - STRAVA_BACKFILL_DAYS * 86_400_000
+  return rides
+    .filter((r) => r.startedAt >= from && r.startedAt <= now && !r.simulated && !r.imported && r.hasFit && r.movingS >= MIN_UPLOAD_S && !r.queuedForStrava && !queuedHere.has(r.id))
+    .sort((a, b) => b.startedAt - a.startedAt)
+    .map((r) => r.id)
+}

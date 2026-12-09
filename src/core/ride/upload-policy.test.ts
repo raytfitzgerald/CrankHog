@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MIN_UPLOAD_S, stravaSendState, uploadSkipReason, uploadSkipText } from './upload-policy'
+import { MIN_UPLOAD_S, STRAVA_BACKFILL_DAYS, stravaBackfill, stravaSendState, uploadSkipReason, uploadSkipText, type BackfillCandidate } from './upload-policy'
 
 const ride = { simulated: false, movingS: 3600, hasFit: true, autoOn: true, connected: true }
 
@@ -75,5 +75,45 @@ describe('sending a ride to Strava from History', () => {
 
   it('goes back to the manual upload when a failed send has lost its connection', () => {
     expect(stravaSendState({ ...past, connected: false, upload: { status: 'error', attempts: 8, lastError: 'Not connected' } })).toEqual({ kind: 'manual' })
+  })
+})
+
+describe('the rides offered right after Strava is connected', () => {
+  const now = Date.UTC(2026, 11, 8, 20)
+  const day = 86_400_000
+  const ride = (id: string, daysAgo: number, extra: Partial<BackfillCandidate> = {}): BackfillCandidate => ({
+    id,
+    startedAt: now - daysAgo * day,
+    simulated: false,
+    imported: false,
+    hasFit: true,
+    movingS: 3600,
+    queuedForStrava: false,
+    ...extra,
+  })
+
+  it('offers the last 30 days of real rides that never went, newest first', () => {
+    const rides = [ride('a', 6), ride('b', 1), ride('c', STRAVA_BACKFILL_DAYS - 0.5), ride('old', STRAVA_BACKFILL_DAYS + 0.5)]
+    expect(stravaBackfill(rides, new Set(), now)).toEqual(['b', 'a', 'c'])
+  })
+
+  it('leaves out what auto-upload would have left out', () => {
+    const rides = [
+      ride('sim', 1, { simulated: true }),
+      ride('garmin', 1, { imported: true }),
+      ride('no-file', 1, { hasFit: false }),
+      ride('blip', 1, { movingS: MIN_UPLOAD_S - 1 }),
+      ride('minute', 1, { movingS: MIN_UPLOAD_S }),
+    ]
+    expect(stravaBackfill(rides, new Set(), now)).toEqual(['minute'])
+  })
+
+  it('never offers a ride already queued for Strava, here or on another device', () => {
+    const rides = [ride('elsewhere', 2, { queuedForStrava: true }), ride('here', 3), ride('never', 4)]
+    expect(stravaBackfill(rides, new Set(['here']), now)).toEqual(['never'])
+  })
+
+  it('ignores a ride dated in the future (a clock that was wrong)', () => {
+    expect(stravaBackfill([ride('ahead', -1)], new Set(), now)).toEqual([])
   })
 })

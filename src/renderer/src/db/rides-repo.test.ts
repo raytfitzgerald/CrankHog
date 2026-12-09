@@ -11,7 +11,7 @@ import { settingsStore } from '../stores/settings'
 import { db } from './db'
 import { normalizeRide } from '@core/ride/normalize'
 import type { RideSummary } from '@core/ride/types'
-import { pendingRecoveries, recoverRide, sendRideToStrava } from './rides-repo'
+import { pendingRecoveries, recoverRide, sendRideToStrava, sendRidesToStrava, stravaBackfillRides } from './rides-repo'
 
 // the journal sink the ride runner uses, through the web shim's journal
 const journal: JournalSink = {
@@ -161,5 +161,61 @@ describe('sending a past ride to Strava', () => {
     await expect(sendRideToStrava(past({ imported: { fileName: 'garmin.fit' } }))).rejects.toThrow()
     await expect(sendRideToStrava(past({ fit: undefined }))).rejects.toThrow()
     expect(enqueue).not.toHaveBeenCalled()
+  })
+})
+
+describe('offering earlier rides once Strava is connected', () => {
+  const now = Date.UTC(2026, 11, 8, 20)
+  const day = 86_400_000
+  const ride = (id: string, daysAgo: number, extra: Partial<RideSummary> = {}): RideSummary =>
+    normalizeRide({
+      id,
+      name: id,
+      startedAt: now - daysAgo * day,
+      movingS: 2400,
+      fit: { fileName: `${id}.fit`, path: `/Users/rider/Documents/CrankHog/${id}.fit`, bytes: 60_000 },
+      ...extra,
+    } as RideSummary)
+
+  /** This Mac's queue holds `items`; enqueue answers `answer(rideId)`. */
+  const queue = (items: { rideId: string; provider: string }[], answer: (rideId: string) => string | Error = () => 'queued') => {
+    const shim = window.crankhog
+    const enqueued: string[] = []
+    const invoke: typeof shim.invoke = (channel, req) => {
+      if (channel === 'uploads.list') return Promise.resolve({ items }) as never
+      if (channel === 'uploads.enqueue') {
+        const id = (req as { rideId: string }).rideId
+        enqueued.push(id)
+        const a = answer(id)
+        return (a instanceof Error ? Promise.reject(a) : Promise.resolve({ id: `strava:${id}`, status: a })) as never
+      }
+      return shim.invoke(channel, req)
+    }
+    window.crankhog = { ...shim, invoke }
+    return enqueued
+  }
+
+  it('finds the real rides of the last 30 days that never went to Strava, newest first', async () => {
+    await db().rides.bulkPut([
+      ride('tue', 6),
+      ride('sat', 2),
+      ride('old', 31),
+      ride('sim', 1, { simulated: true }),
+      ride('garmin', 1, { imported: { fileName: 'garmin.fit' } }),
+      ride('sent-elsewhere', 3, { uploads: { strava: { status: 'queued', at: 1 } } }),
+      ride('in-queue', 4),
+    ])
+    queue([{ rideId: 'in-queue', provider: 'strava' }])
+    expect((await stravaBackfillRides(now)).map((r) => r.id)).toEqual(['sat', 'tue'])
+  })
+
+  it('sends each ride, and one the queue turns down doesn’t stop the rest', async () => {
+    const rides = [ride('a', 1), ride('b', 2), ride('c', 3)]
+    await db().rides.bulkPut(rides)
+    const enqueued = queue([], (id) => (id === 'b' ? new Error('That FIT file isn’t in the CrankHog export folder.') : 'queued'))
+    expect(await sendRidesToStrava(rides)).toEqual({ queued: 2, failed: 1 })
+    expect(enqueued).toEqual(['a', 'b', 'c'])
+    expect((await db().rides.get('c'))!.uploads?.strava?.status).toBe('queued')
+    expect((await db().rides.get('b'))!.uploads).toBeUndefined()
   })
 })
