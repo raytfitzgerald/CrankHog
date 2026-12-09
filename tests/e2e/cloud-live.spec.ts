@@ -4,48 +4,13 @@
 //   npx supabase start
 //   npm run build
 //   CRANKHOG_LIVE_SUPABASE=1 npx playwright test tests/e2e/cloud-live.spec.ts
-import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test } from '@playwright/test'
 import { launchApp, type Launched } from './launch'
+import { signIn, stack } from './local-supabase'
 
 test.skip(!process.env.CRANKHOG_LIVE_SUPABASE, 'opt-in: needs a local Supabase (npx supabase start)')
-
-function stack(): { url: string; key: string; mail: string } {
-  const out = execFileSync('npx', ['-y', 'supabase@3.4.0', 'status', '-o', 'json'], { encoding: 'utf8' })
-  const s = JSON.parse(out.slice(out.indexOf('{'))) as Record<string, string>
-  return { url: s.API_URL!, key: s.PUBLISHABLE_KEY!, mail: s.MAILPIT_URL! }
-}
-
-async function codeFor(mail: string, email: string, after: number): Promise<string> {
-  for (let i = 0; i < 60; i++) {
-    const list = (await (await fetch(`${mail}/api/v1/search?query=${encodeURIComponent(`to:${email}`)}`)).json()) as { messages?: { ID: string; Created: string }[] }
-    const m = (list.messages ?? []).find((x) => Date.parse(x.Created) >= after - 1000)
-    if (m) {
-      const msg = (await (await fetch(`${mail}/api/v1/message/${m.ID}`)).json()) as { Text?: string }
-      const code = /\b(\d{6})\b/.exec(msg.Text ?? '')?.[1]
-      if (code) return code
-    }
-    await new Promise((r) => setTimeout(r, 250))
-  }
-  throw new Error(`no code for ${email}`)
-}
-
-async function signIn(page: Page, mail: string, email: string): Promise<void> {
-  await page.getByRole('link', { name: 'Settings', exact: true }).click()
-  await page.getByRole('tab', { name: 'Account' }).click()
-  await page.getByLabel('Email').fill(email)
-  // signing up agrees to the Community terms (asked only on a device that hasn't agreed yet)
-  const terms = page.getByTestId('cloud-agree-terms')
-  if (await terms.count()) await terms.check()
-  const at = Date.now()
-  await page.getByTestId('cloud-send-code').click()
-  await page.getByLabel('Code').fill(await codeFor(mail, email, at))
-  await page.getByTestId('cloud-verify').click()
-  await expect(page.getByTestId('cloud-signed-in')).toContainText(email)
-  await expect(page.getByTestId('cloud-sync-status')).toContainText('Up to date', { timeout: 30_000 })
-}
 
 const ride = {
   id: 'cloud-e2e-1',
