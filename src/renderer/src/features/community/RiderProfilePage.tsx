@@ -64,7 +64,6 @@ interface Shown {
 }
 
 function Profile({ userId }: { userId: string }) {
-  const navigate = useNavigate()
   const state = useCommunity((s) => s)
   const me = state.profile?.userId ?? null
   const mine = me !== null && userId === me
@@ -110,9 +109,14 @@ function Profile({ userId }: { userId: string }) {
   }, [userId, mine, me])
 
   const back = (
-    <button type="button" onClick={() => void navigate({ to: '/community', search: { tab: 'friends' } })} className="mt-6 flex items-center gap-1 text-sm text-ink-dim hover:text-ink">
-      <ArrowLeft className="size-4" /> Community
-    </button>
+    // below the window's drag strip (AppShell), which would swallow the click
+    <div className="pt-12 md:pt-14">
+      <Button asChild size="sm" variant="ghost" className="-ml-2">
+        <Link to="/community" search={{ tab: 'friends' }} data-testid="back-to-community">
+          <ArrowLeft className="size-3.5" /> Community
+        </Link>
+      </Button>
+    </div>
   )
 
   if (error) return <Page back={back}><Empty title="Couldn’t load this profile">{error}</Empty></Page>

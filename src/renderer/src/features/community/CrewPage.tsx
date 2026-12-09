@@ -99,9 +99,14 @@ function CrewView() {
   }
 
   const back = (
-    <button type="button" onClick={() => void navigate({ to: '/community', search: { tab: 'crews' } })} className="mt-6 flex items-center gap-1 text-sm text-ink-dim hover:text-ink">
-      <ArrowLeft className="size-4" /> Crews
-    </button>
+    // below the window's drag strip (AppShell), which would swallow the click
+    <div className="pt-12 md:pt-14">
+      <Button asChild size="sm" variant="ghost" className="-ml-2">
+        <Link to="/community" search={{ tab: 'crews' }} data-testid="back-to-community">
+          <ArrowLeft className="size-3.5" /> Crews
+        </Link>
+      </Button>
+    </div>
   )
   const wrap = (body: React.ReactNode) => (
     <div className="mx-auto max-w-5xl px-4 pb-12 md:px-8">
