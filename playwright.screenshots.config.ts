@@ -4,7 +4,7 @@ import { defineConfig, devices } from '@playwright/test'
 // `npm run e2e` never rewrites docs/, and so these can take their time: some
 // of them ride a simulated workout first.
 //
-//   readme    — the Electron app, into docs/screenshots
+//   readme    — the Electron app, into docs/screenshots (Community with a local Supabase)
 //   app-store — the production web build in demo mode, into docs/app-store
 export default defineConfig({
   testDir: 'tests/screenshots',
@@ -15,7 +15,8 @@ export default defineConfig({
   retries: 0,
   reporter: [['list']],
   projects: [
-    { name: 'readme', testMatch: /capture\.spec\.ts/ },
+    // community.spec.ts runs only with a local Supabase (CRANKHOG_LIVE_SUPABASE=1); without one it skips
+    { name: 'readme', testMatch: /(capture|community)\.spec\.ts/ },
     {
       name: 'app-store',
       testMatch: /app-store\.spec\.ts/,

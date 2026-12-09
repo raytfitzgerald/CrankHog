@@ -91,6 +91,24 @@ It's a data-obsessed indoor cycling trainer for macOS, and [for your phone or an
 
 <p align="center"><img src="docs/screenshots/group-ride.png" alt="Herne Hill Velodrome on Ride with others (beta): every rider a dot on the track, and On the track listing Marta and Kofi on OpenRadlr and Ines on CrankHog, each with the gap, their speed and their watts, above you" width="900"></p>
 
+**Bring your friends.** With an account, friends' rides come into a feed: the numbers, the power trace and a Pixel Road still of where each ride ended, with kudos, comments and reactions. Turn on shout-outs and your coach writes a line under a new best.
+
+<p align="center"><img src="docs/screenshots/community-feed.png" alt="The Community feed: Marta's ride over the Stelvio this morning, with its numbers, power trace and a Pixel Road still of the pines where it ended, Beat Sir Loin, her coach Angry Goose's line about a twenty-minute best, three kudos, reactions and two comments from friends" width="900"></p>
+
+**Every friend gets a trophy case.** Pixel-art medals for milestones, streaks, bests, journeys and Sir Loin, lifetime totals, a year of training, their form and training levels, and their power curve beside yours. Their next race has a countdown you can cheer.
+
+<p align="center">
+  <img src="docs/screenshots/community-profile.png" alt="Marta's profile: her coach, FTP and W/kg, the Lakes Spring Classic in 101 days with Send a cheer, a duel this week, Send a workout, and her trophy case of pixel-art medals for milestones, consistency, performance and journeys" width="440">
+  <img src="docs/screenshots/community-profile-stats.png" alt="Further down Marta's profile: all told since December 2025, a year of training as squares, her form, her training levels, and her power curve over the last year beside yours" width="440">
+</p>
+
+**Crews, duels and Wrapped.** Duel a friend for the week (the loser owes a coffee), send them a workout, or race the ghost of one of their rides. Make a crew with its own board and a journey you ride together. In December, CrankHog Wrapped is your year in review.
+
+<p align="center">
+  <img src="docs/screenshots/community-crew.png" alt="A crew, Lakeside Wheelers: the Pacific Coast from Seattle to Los Angeles ridden together, 60 % of the way, and this week's board of four members, with one friend asked and not joined yet" width="440">
+  <img src="docs/screenshots/community-wrapped.png" alt="CrankHog Wrapped, your 2026 in review: 4,594 miles in 160 rides, 245 hours on the bike, 94,596 feet of climbing, the work in kilojoules and pizzas, and May as the top month" width="440">
+</p>
+
 **Light mode, for the sunny garage.**
 
 <p align="center"><img src="docs/screenshots/home-light.png" alt="Home in the light theme" width="700"></p>
