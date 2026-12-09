@@ -163,11 +163,17 @@ export interface FriendRow {
  */
 export const DUEL_REFUSED = 'That duel can’t start. There may be one between you already, on or waiting for an answer, or you’re no longer friends. Refresh Community and look.'
 
+/** Why a cheer or a sent workout didn't go, when the database's rules turned it down without saying why. */
+export const CHEER_REFUSED = 'That cheer didn’t go. You may no longer be friends, or you’ve sent a lot today. Refresh Community and try again later.'
+export const GIFT_REFUSED = 'That workout didn’t go. You may no longer be friends, or you’ve sent a lot today. Refresh Community and try again later.'
+
 /** A row the database's row-level security turned down: the app would otherwise read its code (42501) as being signed out. */
 const refusedByPolicy = (e: unknown) => {
   const o = (e ?? {}) as { code?: string; message?: string }
   return o.code === '42501' && /row-level security/i.test(String(o.message ?? ''))
 }
+/** A duel already there for that week (duels_one_a_week): what a database before the fixes migration says instead of why. */
+const duplicateDuel = (e: unknown) => ((e ?? {}) as { code?: string }).code === '23505'
 
 /** Why a comment with a listed word (core/community/filter.ts) isn't posted. */
 export const COMMENT_REFUSED = 'Community doesn’t allow one of the words in that comment. Change it and post again.'
@@ -526,7 +532,7 @@ export class CommunityApi {
   async startDuel(opponent: string, metric: DuelMetric, startsAt: number, endsAt: number): Promise<Duel> {
     const uid = await this.userId()
     const res = await this.client.from('duels').insert({ challenger: uid, opponent, metric, starts_at: iso(startsAt), ends_at: iso(endsAt) }).select('id,challenger,opponent,metric,starts_at,ends_at,status,created_at')
-    if (res.error && refusedByPolicy(res.error)) throw new Error(DUEL_REFUSED)
+    if (res.error && (refusedByPolicy(res.error) || duplicateDuel(res.error))) throw new Error(DUEL_REFUSED)
     const rows = await this.check(Promise.resolve(res))
     return fromDuel((rows as DuelRow[])[0]!)
   }
@@ -564,7 +570,9 @@ export class CommunityApi {
   async sendCheer(to: string, raceOn: string, raceName: string | null, body: string): Promise<void> {
     refuseWords(body)
     const uid = await this.userId()
-    await this.check(this.client.from('cheers').insert({ from_user: uid, to_user: to, race_on: raceOn, race_name: raceName ? cleanText(raceName).slice(0, 80) : null, body: body.trim() }))
+    const res = await this.client.from('cheers').insert({ from_user: uid, to_user: to, race_on: raceOn, race_name: raceName ? cleanText(raceName).slice(0, 80) : null, body: body.trim() })
+    if (res.error && refusedByPolicy(res.error)) throw new Error(CHEER_REFUSED)
+    await this.check(Promise.resolve(res))
   }
 
   async deleteCheer(id: string): Promise<void> {
@@ -592,7 +600,9 @@ export class CommunityApi {
     // the name, description, tags, step names and cues show (and the cues speak) on the friend's ride
     if ([name, ...giftTexts(workout)].some(hasBlockedWords)) throw new Error(GIFT_WORDS_REFUSED)
     const uid = await this.userId()
-    await this.check(this.client.from('gifts').insert({ from_user: uid, to_user: to, workout, name: cleanText(name).slice(0, 120) || 'Workout', note: note?.trim() || null }))
+    const res = await this.client.from('gifts').insert({ from_user: uid, to_user: to, workout, name: cleanText(name).slice(0, 120) || 'Workout', note: note?.trim() || null })
+    if (res.error && refusedByPolicy(res.error)) throw new Error(GIFT_REFUSED)
+    await this.check(Promise.resolve(res))
   }
 
   async answerGift(id: string, accept: boolean): Promise<void> {

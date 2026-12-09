@@ -32,10 +32,12 @@ export interface CommunityState {
   crews: Crew[]
   challenges: CustomChallenge[]
   loaded: boolean
+  /** The cloud's counts (kudos, duels, friends' climbs) have come in at least once since sign-in: `loaded` comes first. */
+  counted: boolean
   error: string | null
 }
 
-const EMPTY: CommunityState = { profile: null, friends: [], now: [], duels: [], scores: new Map(), kudos: null, gifts: [], crews: [], challenges: [], loaded: false, error: null }
+const EMPTY: CommunityState = { profile: null, friends: [], now: [], duels: [], scores: new Map(), kudos: null, gifts: [], crews: [], challenges: [], loaded: false, counted: false, error: null }
 
 /** Things waiting on this rider: friend requests, duels, gifts, crew and challenge invitations. */
 export function waitingCount(s: CommunityState): number {
@@ -84,7 +86,10 @@ export async function myProfile(): Promise<ProfilePush> {
   const [rider, ftp, profile] = await Promise.all([readRider(), currentFtp(), currentProfile()])
   const prefs = settingsStore.getState().community
   const show = prefs.share.ftpWeight
-  const card = await myCard(socialCounts(communityStore.getState(), await myHillTimes())).catch(() => null)
+  // until the cloud's counts are in, the card would go up without the friends awards: leave the one up there as it is
+  // (a card turned off goes at once)
+  const counted = communityStore.getState().counted
+  const card = !prefs.awards ? null : counted ? await myCard(socialCounts(communityStore.getState(), await myHillTimes())).catch(() => null) : undefined
   const ftpW = ftp && show ? Math.round(ftp.ftpW) : null
   const weightKg = show ? (profile?.weightKg ?? null) : null
   return {
@@ -118,7 +123,7 @@ export async function refreshCommunity(): Promise<void> {
       .duelScores(duels.filter((d) => d.status === 'accepted').map((d) => d.id))
       .then((ss) => new Map(ss.map((x) => [x.id, x])))
       .catch(() => communityStore.getState().scores)
-    communityStore.setState({ now, duels, kudos, scores, gifts, crews, challenges })
+    communityStore.setState({ now, duels, kudos, scores, gifts, crews, challenges, counted: true })
   } catch (e) {
     communityStore.setState({ loaded: true, error: e instanceof Error ? e.message : String(e) })
   }
