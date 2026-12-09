@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { FeedActivity } from './activity'
 import { sharedExtras } from './extras'
-import { CARD_DB_BYTES, CARD_MAX_BYTES, buildProfileCard, fitCard, formWord, funFacts, jsonbBytes, readCard, type CardInput } from './profile-card'
+import { CARD_DB_BYTES, CARD_MAX_BYTES, SPORT_BIT, buildProfileCard, fitCard, formWord, funFacts, jsonbBytes, readCard, yearDays, type CardInput } from './profile-card'
 import { coffeeOwed, currentDuel, duelOutcome, duelWeek, duelsWon, headToHead, hillBoard, hillsHeld, lastWeek, weekKey, weeklyRecap, type Duel, type DuelScore } from './social'
 
 const DAY = 86_400_000
@@ -93,6 +93,30 @@ describe('buildProfileCard', () => {
     expect(new Date(`${c.year!.from}T12:00:00Z`).getUTCDay()).toBe(1)
     expect(c.year!.load.length).toBe(53 * 7 - 6 + 2) // a Wednesday
     expect(c.year!.load.every((x) => Number.isInteger(x))).toBe(true)
+  })
+
+  it('marks which days had a ride and which only other sports', () => {
+    const c = buildProfileCard(base())
+    const { sports } = c.year!
+    expect(sports!.length).toBe(c.year!.load.length)
+    // today is the last square: yesterday and the day before had rides, the day before that a run
+    expect(sports!.slice(-4)).toEqual([SPORT_BIT.run, SPORT_BIT.ride, SPORT_BIT.ride, 0])
+    expect(sports!.filter((b) => b !== 0).length).toBe(3)
+  })
+
+  it('counts days with a ride apart from days with other sports only', () => {
+    const year = { from: '2026-12-07', load: [40, 30, 0, 55, 0], sports: [SPORT_BIT.ride | SPORT_BIT.run, SPORT_BIT.run, SPORT_BIT.swim, SPORT_BIT.other, 0] }
+    // a day with an activity but no load still counts
+    expect(yearDays(year)).toEqual({ days: 4, rideDays: 1, otherDays: 3 })
+    // a card from 1.8.0 can't say
+    expect(yearDays({ from: '2026-12-07', load: [40, 0, 10] })).toEqual({ days: 2, rideDays: null, otherDays: null })
+  })
+
+  it('reads the year from a card, dropping sports that don’t line up', () => {
+    const c = buildProfileCard(base())
+    expect(readCard(c)!.year).toEqual(c.year)
+    expect(readCard({ ...c, year: { ...c.year, sports: [1, 2] } })!.year).toEqual({ from: c.year!.from, load: c.year!.load })
+    expect(readCard({ ...c, year: { from: 3, load: [] } })!.year).toBeNull()
   })
 
   it('keeps the last year’s bests at the standard durations, only when the whole ride is shared', () => {
