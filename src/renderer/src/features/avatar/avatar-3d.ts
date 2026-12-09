@@ -109,6 +109,17 @@ const ease = (v: number, to: number, rate: number, dt: number) => v + (to - v) *
 const easeV = (v: THREE.Vector3, to: THREE.Vector3, rate: number, dt: number) => v.lerp(to, Math.min(1, dt * rate))
 const smooth = (t: number) => t * t * (3 - 2 * t)
 
+/**
+ * Which way the rider faces (radians about Y, 0 to the camera): right round once through a spin, ending exactly where it
+ * began; otherwise back to facing out by the short way, eased, so a spin cut short never leaves them looking away.
+ */
+export function facing(turn: number, spinning: boolean, u: number, dt: number): number {
+  if (spinning) return smooth(Math.min(1, Math.max(0, u / 0.95))) * Math.PI * 2
+  const short = Math.atan2(Math.sin(turn), Math.cos(turn))
+  const next = ease(short, 0, 10, dt)
+  return Math.abs(next) < 1e-3 ? 0 : next
+}
+
 /** The face the rig doesn't have: eyes (each in a lid that blinks), brows and a mouth that changes shape, on the head bone. */
 class Face {
   readonly root = new THREE.Group()
@@ -507,8 +518,8 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
         // a fresh rider bounces a little on their toes
         const bounce = e > 0.75 && !still && !m ? Math.max(0, Math.sin(now / 260)) * 0.012 * (e - 0.75) * 4 : 0
         s.lift = jump ? lift * LIFT_PER_PX : ease(s.lift, lift * LIFT_PER_PX + bounce, 12, r)
-        // a spin: right round once
-        s.turn = m?.kind === 'spin' && !still ? smooth(Math.min(1, u / 0.95)) * TAU : 0
+        // a spin: right round once, and never left facing away
+        s.turn = facing(s.turn, m?.kind === 'spin' && !still, u, r)
         // now and then, with nothing else going on, a roll of the shoulders
         if (!still && !m && now > nextRoll) {
           rollAt = now

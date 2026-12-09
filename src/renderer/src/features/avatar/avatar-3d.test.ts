@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ARM_POSES, fitDistance } from './avatar-3d'
+import { ARM_POSES, facing, fitDistance } from './avatar-3d'
 
 describe('the avatar’s camera', () => {
   it('stands far enough back to fit the box both ways', () => {
@@ -28,5 +28,28 @@ describe('the avatar’s arm poses', () => {
       const along = Math.abs(hx * ex + hy * ey + hz * ez) / (len * Math.hypot(ex, ey, ez))
       expect(along, name).toBeLessThan(0.95)
     }
+  })
+})
+
+describe('the 3D avatar turning round', () => {
+  it('spins right round once and ends facing out', () => {
+    expect(facing(0, true, 0, 0.03)).toBe(0)
+    expect(facing(0, true, 0.5, 0.03)).toBeCloseTo(Math.PI, 0)
+    const end = facing(0, true, 0.97, 0.03)
+    expect(Math.cos(end)).toBeCloseTo(1, 6)
+    // and once it's over, stays that way
+    expect(facing(end, false, 0, 0.03)).toBe(0)
+  })
+
+  it('comes back to facing out the short way when a spin is cut short, never stuck looking away', () => {
+    for (const cut of [0.3, 0.5, 0.7, 0.9]) {
+      let turn = facing(0, true, cut, 0.03)
+      for (let i = 0; i < 120; i++) turn = facing(turn, false, 0, 1 / 30)
+      expect(turn).toBe(0)
+    }
+    // three quarters of the way round, it finishes the turn rather than unwinding it
+    const next = facing(facing(0, true, 0.75, 0.03), false, 0, 1 / 30)
+    expect(next).toBeLessThan(0)
+    expect(next).toBeGreaterThan(-Math.PI / 2)
   })
 })

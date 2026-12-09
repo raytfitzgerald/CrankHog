@@ -41,6 +41,17 @@ describe('the avatar clock', () => {
     expect(Math.min(...run(spin, 0, 1100, 20).map((p) => p.turn))).toBeLessThan(-0.9)
   })
 
+  it('ends a spin facing out, and faces out again whatever cuts one short', () => {
+    const c = new AvatarClock(2, 0)
+    c.play('spin', 0)
+    expect(c.pose(EMOTE_MS.spin - 40).turn).toBeGreaterThan(0.95)
+    expect(c.pose(EMOTE_MS.spin + 1).turn).toBe(1)
+    c.play('spin', 10_000)
+    expect(c.pose(10_000 + EMOTE_MS.spin / 2).turn).toBeLessThan(-0.9)
+    c.play('jump', 10_000 + EMOTE_MS.spin / 2)
+    expect(c.pose(10_000 + EMOTE_MS.spin / 2 + 1).turn).toBe(1)
+  })
+
   it('holds still under Reduce Motion, but for an emote asked for', () => {
     const c = new AvatarClock(1, 0)
     const still = run(c, 0, 20_000).map((_, i) => c.pose(i * 80, true))

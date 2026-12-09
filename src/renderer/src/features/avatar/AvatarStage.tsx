@@ -87,6 +87,8 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
   }, [cue, clock])
 
   const trick = () => {
+    // a spin isn't cut short: they'd be left turned away
+    if (clock.playing(performance.now()) === 'spin') return
     const e = pickTrick(last.current, Math.random(), canHover())
     last.current = e
     play(e)
