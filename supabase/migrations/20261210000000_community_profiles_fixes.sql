@@ -295,8 +295,11 @@ begin
                  and least(d.challenger, d.opponent) = least(me, new.opponent) and greatest(d.challenger, d.opponent) = greatest(me, new.opponent)) then
     raise exception 'There''s a duel between you waiting for an answer already.';
   end if;
+  -- the same week, that is: two riders' Mondays can be up to 26 hours apart (UTC-12 to UTC+14), so a week that
+  -- follows on from the other rider's can overlap it by that much
   if exists (select 1 from public.duels d
-               where d.status <> 'declined' and d.starts_at < new.ends_at and d.ends_at > new.starts_at
+               where d.status <> 'declined'
+                 and d.starts_at < new.ends_at - interval '26 hours' and d.ends_at > new.starts_at + interval '26 hours'
                  and least(d.challenger, d.opponent) = least(me, new.opponent) and greatest(d.challenger, d.opponent) = greatest(me, new.opponent)) then
     raise exception 'You have a duel on with them that week already.';
   end if;
@@ -455,10 +458,14 @@ language sql stable security definer set search_path = '' as $$
   where p.user_id = p_user and public.are_friends((select auth.uid()), p.user_id)
 $$;
 
-/** Whether a rider shares their rides with friends: for the activities policy, now that riders read only their own profiles row. */
+/**
+ * Whether a rider shares their rides with friends: for the activities policy, now that riders read only their own
+ * profiles row. It answers only for the rider asking and their friends.
+ */
 create function public.shares_rides(u uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select coalesce((select p.share_rides from public.profiles p where p.user_id = u), false)
+  select public.are_friends((select auth.uid()), u)
+     and coalesce((select p.share_rides from public.profiles p where p.user_id = u), false)
 $$;
 
 -- as before, with the profiles row read through shares_rides

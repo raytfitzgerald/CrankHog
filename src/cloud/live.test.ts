@@ -27,6 +27,12 @@ function sql(query: string): string {
   return execFileSync('docker', ['exec', DB_CONTAINER, 'psql', '-U', 'postgres', '-d', 'postgres', '-tA', '-c', query], { encoding: 'utf8' }).trim()
 }
 
+/**
+ * Whether the stack has *_community_profiles_fixes.sql. The checks run against the five migrations hosted had
+ * before it (the app must work there) and against all six; the review fixes' own checks need the sixth.
+ */
+const FIXES = LIVE && sql(`select to_regclass('public.community_limits') is not null`) === 't'
+
 const memoryStorage = () => {
   const m = new Map<string, string>()
   return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }
@@ -235,8 +241,8 @@ describe.skipIf(!LIVE)('community, against a local Supabase', () => {
     expect(await b.community.addFriend(`${codeA.slice(0, 4)}-${codeA.slice(4)}`)).toBe('accepted') // they'd asked already
     expect(await b.community.addFriend(emails.a)).toBe('already')
     expect((await a.community.friends())[0]).toEqual(expect.objectContaining({ name: 'Bo', direction: 'friend', ftpW: 300 }))
-    // friends too come only through my_friends() and rider_profile(), which hide what a report holds back
-    expect(await profilesAsB()).toEqual(['Bo'])
+    // with the fixes, friends too come only through my_friends() and rider_profile(), which hide what a report holds back
+    expect(await profilesAsB()).toEqual(FIXES ? ['Bo'] : ['Bo', 'Ray'])
 
     const feed = await b.community.feed()
     expect(feed.activities.map((x) => [x.rideId, x.avgPower])).toEqual([['r1', 200]])
@@ -609,7 +615,8 @@ describe.skipIf(!LIVE)('community profiles, duels, crews and challenges, against
   it('runs a weekly duel between friends, sums it from their rides, and shows it to a friend of either', async () => {
     const { startsAt, endsAt } = week()
     const d = await api.a.community.startDuel(uid.b, 'distance', startsAt, endsAt)
-    await expect(api.a.community.startDuel(uid.b, 'time', startsAt, endsAt)).rejects.toThrow(/waiting for an answer already/)
+    // the fixes say which rule; before them the app says it can't start, never the raw duplicate-key text
+    await expect(api.a.community.startDuel(uid.b, 'time', startsAt, endsAt)).rejects.toThrow(FIXES ? /waiting for an answer already/ : /can’t start/)
     // not friends: turned down with a reason, never "Signed out of the cloud"
     await expect(api.d.community.startDuel(uid.a, 'distance', startsAt, endsAt)).rejects.toThrow(/can’t start/)
     expect((await api.b.community.duels()).find((x) => x.id === d.id)?.status).toBe('pending')
@@ -664,11 +671,12 @@ describe.skipIf(!LIVE)('community profiles, duels, crews and challenges, against
     await api.c.community.answerCrew(crew, true)
     const { startsAt, endsAt } = week()
     const board = await api.c.community.crewBoard(crew, startsAt, endsAt)
-    // Ben isn't Cat's friend: he's counted over the UTC week this one stands for (*_community_profiles_fixes.sql)
+    // Ben isn't Cat's friend: with the fixes he's counted over the UTC week this one stands for, before them over hers
+    const localWeek = Number(sql(`select coalesce(sum(distance_m), 0) from public.activities where user_id = '${uid.b}' and started_at >= to_timestamp(${startsAt / 1000}) and started_at < to_timestamp(${endsAt / 1000})`))
     const utcWeek = Number(sql(`select coalesce(sum(distance_m), 0) from public.activities where user_id = '${uid.b}' and started_at >= date_trunc('week', (to_timestamp(${startsAt / 1000}) + interval '14 hours') at time zone 'UTC') at time zone 'UTC' and started_at < (date_trunc('week', (to_timestamp(${startsAt / 1000}) + interval '14 hours') at time zone 'UTC') + interval '7 days') at time zone 'UTC'`))
     expect(board.map((m) => [m.name, m.distanceM]).sort()).toEqual([
       ['Ada', 40_000],
-      ['Ben', utcWeek],
+      ['Ben', FIXES ? utcWeek : localWeek],
       ['Cat', 20_000],
     ])
     // Cat still can't see Ben's rides
@@ -727,7 +735,7 @@ describe.skipIf(!LIVE)('community profiles, duels, crews and challenges, against
   })
 })
 
-describe.skipIf(!LIVE)('community review fixes, against a local Supabase', () => {
+describe.skipIf(!LIVE || !FIXES)('community review fixes, against a local Supabase', () => {
   let cfg: CloudConfig & { mail: string }
   const run = `f${Date.now().toString(36)}`
   const who = ['a', 'b', 'c', 'd'] as const
@@ -842,7 +850,8 @@ describe.skipIf(!LIVE)('community review fixes, against a local Supabase', () =>
     // answered, the next week's can be asked, but not another that overlaps this one
     await api.c.community.answerDuel(first.id, true)
     await expect(api.a.community.startDuel(uid.c, 'time', monday + 9 * 3_600_000, monday + 7 * DAY + 9 * 3_600_000)).rejects.toThrow(/on with them that week/)
-    const next = await api.a.community.startDuel(uid.c, 'time', monday + 7 * DAY, monday + 14 * DAY)
+    // the week after, from a Monday nine hours earlier (a friend's time zone): it overlaps the last by nine hours, and that's allowed
+    const next = await api.a.community.startDuel(uid.c, 'time', monday + 7 * DAY - 9 * 3_600_000, monday + 14 * DAY - 9 * 3_600_000)
     for (const x of [first, next]) await api.a.community.cancelDuel(x.id)
     // its date is the database's
     expect(Number(sql(`select count(*) from public.duels where challenger = '${uid.a}' and created_at < now() - interval '1 hour'`))).toBe(0)
