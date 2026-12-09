@@ -12,7 +12,7 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
     case 'saveProfile':
       // the card's shape is the rider's own (core/community/profile-card.ts); friends read it through readCard
       // (left out, the card already in the cloud stays as it is)
-      return api.saveProfile({ ...op.profile, status: op.profile.status ?? null, card: op.profile.card as unknown as ProfilePush['card'] })
+      return api.saveProfile({ ...op.profile, status: op.profile.status ?? null, card: op.profile.card as unknown as ProfilePush['card'], avatar: op.profile.avatar as unknown as ProfilePush['avatar'] })
     case 'friends':
       return api.friends()
     case 'addFriend':
@@ -58,6 +58,12 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.setRiding(op.on)
     case 'riderProfile':
       return api.riderProfile(op.userId)
+    case 'riderAvatar':
+      return api.riderAvatar(op.userId)
+    case 'wave':
+      return api.wave(op.to, op.back)
+    case 'waves':
+      return api.waves(op.since)
     case 'friendsNow':
       return api.friendsNow()
     case 'kudosCounts':

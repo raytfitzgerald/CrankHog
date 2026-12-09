@@ -9,6 +9,10 @@ export type Unlock =
   /** Moving time, ever. */
   | { kind: 'hours'; hours: number }
   | { kind: 'distance'; km: number }
+  /** Climbing, ever, m. */
+  | { kind: 'climb'; m: number }
+  /** Journeys ridden to the end, ever. */
+  | { kind: 'journeys'; count: number }
   /** Every one of these achievements (ids from core/metrics/achievements). */
   | { kind: 'achievement'; ids: readonly string[] }
   /** One of the monthly challenge goals, met with the rider's own rides in a calendar month. */

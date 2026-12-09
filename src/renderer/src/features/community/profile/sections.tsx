@@ -1,6 +1,7 @@
 // The parts of a rider's profile page that draw their card
-// (core/community/profile-card.ts): lifetime totals, the year of training, the
-// power curve beside yours, the passport, form, and training levels.
+// (core/community/profile-card.ts): lifetime totals and form (in the header,
+// beside the avatar), the year of training, the power curve beside yours, and
+// the passport.
 import { Link } from '@tanstack/react-router'
 import { Stamp } from 'lucide-react'
 import type { FeedActivity } from '@core/community/activity'
@@ -17,11 +18,11 @@ import { useNow } from '../../../ui/useNow'
 
 const big = (n: number, dp = 0) => n.toLocaleString(undefined, { maximumFractionDigits: dp, minimumFractionDigits: dp })
 
-function Figure({ label, value, unit, note }: { label: string; value: string; unit?: string; note?: string }) {
+function Figure({ label, value, unit, note, small }: { label: string; value: string; unit?: string; note?: string; small?: boolean }) {
   return (
     <div className="min-w-0">
       <div className="eyebrow">{label}</div>
-      <div className="font-display text-2xl font-bold tabular-nums">
+      <div className={cn('font-display font-bold tabular-nums', small ? 'text-xl' : 'text-2xl')}>
         {value}
         {unit && <span className="ml-1 text-sm font-semibold text-ink-dim">{unit}</span>}
       </div>
@@ -32,34 +33,38 @@ function Figure({ label, value, unit, note }: { label: string; value: string; un
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n === 1 ? one : many}`
 
-/** Lifetime totals, each with something to picture it by. */
-export function Totals({ card, units }: { card: ProfileCard; units: UnitSystem }) {
+/**
+ * Lifetime totals and form, small, for the profile's header beside the avatar: each total with something to picture it
+ * by, and how the rider is going with fitness and fatigue drawn under it.
+ */
+export function HeaderTotals({ card, units }: { card: ProfileCard; units: UnitSystem }) {
   const t = card.totals
   const f = funFacts(t)
   const hours = t.movingS / 3600
+  const form = card.form && card.form.ctl.length > 0 ? card.form : null
   return (
-    <Card>
-      <CardHeader title="All told" subtitle={card.since ? `Since ${new Date(card.since).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}` : undefined} />
-      <CardBody className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-        <Figure label="Rides" value={big(t.rides)} />
+    <div className="space-y-2" data-testid="profile-totals">
+      <div className="grid grid-cols-2 gap-x-5 gap-y-3 sm:grid-cols-3">
+        <Figure small label="Rides" value={big(t.rides)} />
         <Figure
+          small
           label="Distance"
           value={big(Number(formatLongDistance(t.distanceM, units, 0)))}
           unit={distanceUnit(units)}
           note={f.earthLaps >= 0.1 ? `${big(f.earthLaps, f.earthLaps < 10 ? 1 : 0)} × round the world` : f.moonShare > 0 ? `${big(f.moonShare * 100, 2)} % of the way to the moon` : undefined}
         />
-        <Figure label="Climbed" value={big(Math.round(displayElevation(t.climbM, units)))} unit={elevationUnit(units)} note={f.everests >= 0.1 ? `${big(f.everests, 1)} ${plural(Math.round(f.everests * 10) / 10, 'Everest')}` : undefined} />
-        <Figure label="Saddle time" value={big(Math.round(hours))} unit="h" note={hours >= 48 ? `${big(hours / 24, 1)} days without stopping` : undefined} />
-        <Figure label="Work" value={big(Math.round(t.kj))} unit="kJ" note={f.pizzas >= 1 ? `About ${big(Math.round(f.pizzas))} ${plural(Math.round(f.pizzas), 'pizza')} burned` : undefined} />
-      </CardBody>
-      {(t.longestM > 0 || card.sports.run > 0 || card.sports.swim > 0) && (
-        <div className="flex flex-wrap gap-x-6 gap-y-1 border-t border-line px-5 py-3 text-xs text-ink-dim">
+        <Figure small label="Climbed" value={big(Math.round(displayElevation(t.climbM, units)))} unit={elevationUnit(units)} note={f.everests >= 0.1 ? `${big(f.everests, 1)} ${plural(Math.round(f.everests * 10) / 10, 'Everest')}` : undefined} />
+        <Figure small label="Saddle time" value={big(Math.round(hours))} unit="h" note={hours >= 48 ? `${big(hours / 24, 1)} days without stopping` : undefined} />
+        <Figure small label="Work" value={big(Math.round(t.kj))} unit="kJ" note={f.pizzas >= 1 ? `About ${big(Math.round(f.pizzas))} ${plural(Math.round(f.pizzas), 'pizza')} burned` : undefined} />
+        {form && <FormFigure form={form} />}
+      </div>
+      {(t.longestM > 0 || card.sports.run > 0 || card.sports.swim > 0 || card.sports.other > 0) && (
+        <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-ink-faint">
           {t.longestM > 0 && (
             <span>
               Longest ride {formatLongDistance(t.longestM, units)} {distanceUnit(units)}, longest time {formatDurationShort(t.longestS)}
             </span>
           )}
-          {f.houseDays >= 1 && <span>Enough work to run a house for {big(Math.floor(f.houseDays))} {plural(Math.floor(f.houseDays), 'day')}</span>}
           {(card.sports.run > 0 || card.sports.swim > 0 || card.sports.other > 0) && (
             <span>
               This year: {big(card.sports.ride, 0)} h riding
@@ -70,7 +75,36 @@ export function Totals({ card, units }: { card: ProfileCard; units: UnitSystem }
           )}
         </div>
       )}
-    </Card>
+    </div>
+  )
+}
+
+/** Form as one of the header's figures: the word, the numbers, and fitness over fatigue as two small lines. */
+function FormFigure({ form }: { form: NonNullable<ProfileCard['form']> }) {
+  const ctl = form.ctl.at(-1) ?? 0
+  const atl = form.atl.at(-1) ?? 0
+  const { word, tsb } = formWord(ctl, atl)
+  const w = 120
+  const h = 20
+  const max = Math.max(1, ...form.ctl, ...form.atl)
+  const line = (xs: number[]) => xs.map((v, i) => `${i ? 'L' : 'M'}${((i / Math.max(1, xs.length - 1)) * w).toFixed(1)},${(h - (v / max) * (h - 2)).toFixed(1)}`).join(' ')
+  return (
+    <div className="min-w-0" title={`Fitness ${Math.round(ctl)}, fatigue ${Math.round(atl)}, over ${FORM_DAYS} days`}>
+      <div className="eyebrow">Form</div>
+      <div className="font-display text-xl font-bold">
+        {word}
+        <span className="ml-1 text-sm font-semibold tabular-nums text-ink-dim">
+          {tsb > 0 ? '+' : ''}
+          {Math.round(tsb)}
+        </span>
+      </div>
+      {form.ctl.length > 1 && (
+        <svg viewBox={`0 0 ${w} ${h}`} className="h-5 w-28" role="img" aria-label="Fitness and fatigue">
+          <path d={line(form.atl)} fill="none" className="stroke-ink-faint" strokeWidth={1.2} />
+          <path d={line(form.ctl)} fill="none" stroke="var(--color-cadence)" strokeWidth={1.6} />
+        </svg>
+      )}
+    </div>
   )
 }
 
@@ -227,35 +261,6 @@ export function CurveCompare({ theirs, mine, name }: { theirs: { s: number; w: n
               <title>{`${DUR_LABEL[p.s] ?? `${p.s} s`}: ${p.w} W${mine?.find((m) => m.s === p.s) ? ` (you: ${mine.find((m) => m.s === p.s)!.w} W)` : ''}`}</title>
             </circle>
           ))}
-        </svg>
-      </CardBody>
-    </Card>
-  )
-}
-
-/** How fresh or tired the rider is, with the last 90 days of fitness and fatigue. */
-export function FormGauge({ form }: { form: NonNullable<ProfileCard['form']> }) {
-  const ctl = form.ctl.at(-1) ?? 0
-  const atl = form.atl.at(-1) ?? 0
-  const { word, tsb } = formWord(ctl, atl)
-  const w = 240
-  const h = 48
-  const max = Math.max(1, ...form.ctl, ...form.atl)
-  const line = (xs: number[]) => xs.map((v, i) => `${i ? 'L' : 'M'}${((i / Math.max(1, xs.length - 1)) * w).toFixed(1)},${(h - (v / max) * (h - 4)).toFixed(1)}`).join(' ')
-  return (
-    <Card>
-      <CardHeader title="Form" subtitle={`Fitness and fatigue over ${FORM_DAYS} days`} />
-      <CardBody className="flex items-end justify-between gap-4">
-        <div>
-          <div className="font-display text-3xl font-bold">{word}</div>
-          <div className="text-xs text-ink-dim">
-            Fitness {Math.round(ctl)}, fatigue {Math.round(atl)}, form {tsb > 0 ? '+' : ''}
-            {Math.round(tsb)}
-          </div>
-        </div>
-        <svg viewBox={`0 0 ${w} ${h}`} className="h-12 w-48 shrink-0" role="img" aria-label="Fitness and fatigue">
-          <path d={line(form.atl)} fill="none" className="stroke-ink-faint" strokeWidth={1.5} />
-          <path d={line(form.ctl)} fill="none" stroke="var(--color-cadence)" strokeWidth={2} />
         </svg>
       </CardBody>
     </Card>

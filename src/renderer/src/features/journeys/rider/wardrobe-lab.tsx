@@ -1,21 +1,28 @@
 import { StrictMode, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { CATALOG, DEFAULT_OUTFIT, itemById, resolveLook, unlockLabel, type Outfit, type Slot, type WardrobeItem } from '@core/wardrobe'
+import { CATALOG, DEFAULT_OUTFIT, itemById, resolveBody, resolveLook, unlockLabel, type Outfit, type Slot, type WardrobeItem } from '@core/wardrobe'
+import type { Emote } from '@core/avatar/animate'
 import '../../../styles.css'
 import { PixelScene, PixelSprite } from '../../wardrobe/pixel'
 import { renderStills, type Still } from '../../wardrobe/rider-still'
 import { WARDROBE_ACCENT } from '../../../wardrobe/store'
+import type { AvatarScene } from '../../avatar/avatar-3d'
 
 // The wardrobe lab (wardrobe-lab.html, dev only): every item in the wardrobe
 // on the default rider, on the Pixel Road by day and by night and as its
 // sprite blown up, and in 3D from three sides, with its draft unlock rule.
-// `?only=<slot>` shows one section.
+// `?only=<slot>` shows one section; `?sex=female&skin=<id>&hair=<id>` dresses
+// another body (core/wardrobe/body.ts ids). `?avatar` shows the profile's 3D
+// avatar instead, standing and riding, with its emotes (`window.avatarLab`).
+
+const params = new URLSearchParams(location.search)
+const BODY = resolveBody({ sex: params.get('sex') === 'female' ? 'female' : 'male', skin: params.get('skin') ?? undefined, hair: params.get('hair') ?? undefined })
 
 const looks = new Map<string, ReturnType<typeof resolveLook>>()
 /** One look object per outfit, so the pixel views draw once. */
 const lookOf = (o: Partial<Outfit>) => {
   const key = JSON.stringify(o)
-  if (!looks.has(key)) looks.set(key, resolveLook(o, WARDROBE_ACCENT))
+  if (!looks.has(key)) looks.set(key, resolveLook(o, WARDROBE_ACCENT, BODY))
   return looks.get(key)!
 }
 
@@ -72,15 +79,18 @@ function Swatches({ slot, stills }: { slot: 'jersey' | 'pants'; stills: Record<s
   )
 }
 
-const SLOT_TITLE: Record<Slot, string> = { helmet: 'Helmets', jersey: 'Jerseys', pants: 'Pants', bike: 'Bikes' }
+const SLOT_TITLE: Record<Slot, string> = { helmet: 'Helmets', jersey: 'Jerseys', pants: 'Pants', bike: 'Bikes', eyewear: 'Eyewear' }
 
 const OUTFITS: { title: string; outfit: Outfit }[] = [
   { title: 'Default', outfit: DEFAULT_OUTFIT },
-  { title: 'Climber', outfit: { helmet: 'helmet.climber', jersey: 'jersey.dots', pants: 'pants.bibs-black', bike: 'bike.steel' } },
-  { title: 'Time trial', outfit: { helmet: 'helmet.aero', jersey: 'jersey.lanes', pants: 'pants.tights', bike: 'bike.tt' } },
-  { title: 'Track sprinter', outfit: { helmet: 'helmet.visor', jersey: 'jersey.hoops', pants: 'pants.panel', bike: 'bike.track' } },
-  { title: 'Retro', outfit: { helmet: 'helmet.leather', jersey: 'jersey.sash', pants: 'pants.knickers', bike: 'bike.steel' } },
-  { title: 'The Roman set', outfit: { helmet: 'helmet.crested', jersey: 'jersey.cuirass', pants: 'pants.greaves', bike: 'bike.chariot' } },
+  { title: 'Climber', outfit: { helmet: 'helmet.climber', jersey: 'jersey.dots', pants: 'pants.bibs-black', bike: 'bike.steel', eyewear: 'eyewear.classic' } },
+  { title: 'Time trial', outfit: { helmet: 'helmet.aero', jersey: 'jersey.lanes', pants: 'pants.tights', bike: 'bike.tt', eyewear: 'eyewear.shield' } },
+  { title: 'Track sprinter', outfit: { helmet: 'helmet.visor', jersey: 'jersey.hoops', pants: 'pants.panel', bike: 'bike.track', eyewear: 'eyewear.none' } },
+  { title: 'Retro', outfit: { helmet: 'helmet.leather', jersey: 'jersey.sash', pants: 'pants.knickers', bike: 'bike.steel', eyewear: 'eyewear.goggles' } },
+  { title: 'Trail', outfit: { helmet: 'helmet.trail', jersey: 'jersey.halves', pants: 'pants.trail', bike: 'bike.mtb', eyewear: 'eyewear.mirror-blue' } },
+  { title: 'Weekend', outfit: { helmet: 'helmet.cap', jersey: 'jersey.stripes', pants: 'pants.jeans', bike: 'bike.steel-green', eyewear: 'eyewear.round' } },
+  { title: 'Show-off', outfit: { helmet: 'helmet.propeller', jersey: 'jersey.flames', pants: 'pants.trail', bike: 'bike.mtb', eyewear: 'eyewear.mirror-gold' } },
+  { title: 'The Roman set', outfit: { helmet: 'helmet.crested', jersey: 'jersey.cuirass', pants: 'pants.greaves', bike: 'bike.chariot', eyewear: 'eyewear.none' } },
 ]
 
 const itemOutfit = (i: WardrobeItem): Outfit => ({ ...DEFAULT_OUTFIT, [i.slot]: i.id })
@@ -94,8 +104,69 @@ function allOutfits(only: string | null): Outfit[] {
   return list.filter((o) => !seen.has(JSON.stringify(o)) && seen.add(JSON.stringify(o)))
 }
 
+/** The profile's 3D avatar, a few at once: standing, waving and riding, on the stage's sky and grass. */
+function AvatarLab() {
+  // `items=<id>,<id>…` stands each item on the default outfit instead; `ride` puts them all on their bikes
+  const items = params.get('items')?.split(',') ?? null
+  const outfits: { title: string; outfit: Outfit; riding: boolean; emote: Emote | null }[] = items
+    ? items.map((id) => ({ title: itemById(id)?.name ?? id, outfit: { ...DEFAULT_OUTFIT, [itemById(id)?.slot ?? 'helmet']: id }, riding: params.has('ride'), emote: null }))
+    : [
+        { title: 'Standing', outfit: DEFAULT_OUTFIT, riding: false, emote: null },
+        { title: 'Waving', outfit: OUTFITS[5]!.outfit, riding: false, emote: 'wave' },
+        { title: 'Riding', outfit: OUTFITS[2]!.outfit, riding: true, emote: null },
+        { title: 'Show-off', outfit: OUTFITS[7]!.outfit, riding: false, emote: null },
+      ]
+  const canvases = useRef<(HTMLCanvasElement | null)[]>([])
+  useEffect(() => {
+    const scenes: AvatarScene[] = []
+    let live = true
+    void import('../../avatar/avatar-3d').then(async ({ createAvatar3D }) => {
+      for (const [i, o] of outfits.entries()) {
+        const c = canvases.current[i]
+        if (!c || !live) continue
+        const s = await createAvatar3D(c, lookOf(o.outfit), { reduceMotion: params.has('still') })
+        s.setRiding(o.riding)
+        s.setMood(Number(params.get('mood') ?? 0.6))
+        scenes.push(s)
+      }
+      Object.assign(window, { avatarLab: { scenes } })
+      document.body.setAttribute('data-avatars', 'ready')
+    })
+    return () => {
+      live = false
+      for (const s of scenes) s.dispose()
+    }
+    // the lab builds its scenes once
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  return (
+    <div className="grid grid-cols-4 gap-3">
+      {outfits.map((o, i) => (
+        <section key={o.title} className="rounded-2xl border border-line bg-panel p-3">
+          <h3 className="font-display mb-2 text-lg font-semibold">{o.title}</h3>
+          <div className={`relative ${params.has('square') ? 'aspect-square' : 'aspect-[3/4]'} w-full overflow-hidden rounded-xl bg-gradient-to-b from-[#6fb7ec] via-[#b2dcf6] to-[#d4ecfa]`}>
+            <div className="absolute inset-x-0 bottom-0 h-[22%] bg-gradient-to-b from-[#6aae4c] to-[#5a9a42]" />
+            <canvas ref={(el) => void (canvases.current[i] = el)} className="relative block size-full" data-avatar={i} />
+          </div>
+        </section>
+      ))}
+    </div>
+  )
+}
+
 function Lab() {
-  const only = new URLSearchParams(location.search).get('only')
+  const only = params.get('only')
+  if (params.has('avatar'))
+    return (
+      <div className="min-h-screen bg-bg p-6 text-ink">
+        <h1 className="font-display mb-4 text-3xl font-semibold">Avatar study</h1>
+        <AvatarLab />
+      </div>
+    )
+  return <Study only={only} />
+}
+
+function Study({ only }: { only: string | null }) {
   const [stills, setStills] = useState<Record<string, Still> | null>(null)
   const started = useRef(false)
   useEffect(() => {
@@ -112,7 +183,7 @@ function Lab() {
       {children}
     </div>
   )
-  const slots = (['helmet', 'jersey', 'pants', 'bike'] as const).filter((s) => !only || s === only)
+  const slots = (['helmet', 'jersey', 'pants', 'bike', 'eyewear'] as const).filter((s) => !only || s === only)
   return (
     <div className="min-h-screen bg-bg p-6 text-ink">
       <h1 className="font-display mb-1 text-3xl font-semibold">Wardrobe study</h1>

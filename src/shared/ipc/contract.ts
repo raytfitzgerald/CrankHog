@@ -253,10 +253,19 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
         .refine((x) => jsonbBytes(x) <= CARD_DB_BYTES, 'profile card too big')
         .nullable()
         .optional(),
+      // the avatar (core/avatar/card.ts): item and colour ids. Left out, the avatar in the cloud stays as it is.
+      avatar: z
+        .record(z.string(), z.unknown())
+        .refine((x) => jsonbBytes(x) <= 2048, 'avatar too big')
+        .nullable()
+        .optional(),
     }),
   }),
   z.object({ op: z.literal('setRiding'), on: z.boolean() }),
   z.object({ op: z.literal('riderProfile'), userId: Uuid }),
+  z.object({ op: z.literal('riderAvatar'), userId: Uuid }),
+  z.object({ op: z.literal('wave'), to: Uuid, back: z.boolean() }),
+  z.object({ op: z.literal('waves'), since: z.number().finite() }),
   z.object({ op: z.literal('friendsNow') }),
   z.object({ op: z.literal('kudosCounts'), other: Uuid.optional() }),
   z.object({ op: z.literal('react'), activityId: Uuid, kind: z.enum(['fire', 'strong', 'chapeau', 'hog']), on: z.boolean() }),

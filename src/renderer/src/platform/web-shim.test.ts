@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { invoke as contract } from '@shared/ipc/contract'
-import { AppSettingsPatchSchema, type AppSettingsPatch } from '@shared/settings'
+import { AppSettingsPatchSchema, DEFAULT_SETTINGS, type AppSettingsPatch } from '@shared/settings'
 import { createWebShim } from './web-shim'
 
 const outfit = { helmet: 'helmet.aero', jersey: 'jersey.hoops', pants: 'pants.tights', bike: 'bike.track' }
@@ -18,7 +18,7 @@ describe('settings in the web and iPhone apps', () => {
     const odd = { units: 'metric', wardrobe: { secrets: 'spqr', seen: ['jersey.hoops'], outfit: { ...outfit, helmet: `helmet.${'x'.repeat(40)}` } } }
     let s = await shim.invoke('settings.patch', odd as unknown as AppSettingsPatch)
     expect(s.units).toBe('metric')
-    expect(s.wardrobe).toEqual({ outfit, secrets: ['spqr'], seen: ['jersey.hoops'] })
+    expect(s.wardrobe).toEqual({ ...DEFAULT_SETTINGS.wardrobe, outfit, secrets: ['spqr'], seen: ['jersey.hoops'] })
     // nine secrets aren't cut to eight, and a wardrobe that isn't one doesn't reset it
     s = await shim.invoke('settings.patch', { wardrobe: { secrets: Array.from({ length: 9 }, (_, i) => `s${i}`) } })
     expect(s.wardrobe.secrets).toEqual(['spqr'])
@@ -26,7 +26,7 @@ describe('settings in the web and iPhone apps', () => {
     expect(s.speedUnit).toBe('kmh')
     expect(s.wardrobe.outfit).toEqual(outfit)
     // and what was kept is what comes back after a reload
-    expect((await createWebShim().invoke('settings.get', {})).wardrobe).toEqual({ outfit, secrets: ['spqr'], seen: ['jersey.hoops'] })
+    expect((await createWebShim().invoke('settings.get', {})).wardrobe).toEqual({ ...DEFAULT_SETTINGS.wardrobe, outfit, secrets: ['spqr'], seen: ['jersey.hoops'] })
   })
 
   it('refuses a patch the schema refuses, and changes nothing', async () => {

@@ -58,7 +58,7 @@ and these start off:
 - my next race;
 - coach shout-outs (they need AI set up).
 
-Turning off **Share my rides with friends** hides your rides altogether. Nobody sees anything before accepting a friend request. Simulated rides, file paths and positions never go up, and nothing about an imported route (its id or where on it a ride went). The schema is `supabase/migrations/*_community.sql`, `*_community_rides.sql`, `*_community_profiles.sql` and `*_community_profiles_fixes.sql`; shared workouts and group rides are planned in #92.
+Turning off **Share my rides with friends** hides your rides altogether. Nobody sees anything before accepting a friend request. Simulated rides, file paths and positions never go up, and nothing about an imported route (its id or where on it a ride went). The schema is `supabase/migrations/*_community.sql`, `*_community_rides.sql`, `*_community_profiles.sql`, `*_community_profiles_fixes.sql` and `*_avatars_and_waves.sql` (the avatar friends see, and waves); shared workouts and group rides are planned in #92.
 
 ### Keeping it safe
 
@@ -129,7 +129,7 @@ A free project pauses after a week with no requests. Riders see "Couldn't reach 
    - host `smtp.resend.com`, port `465`, user `resend`, password: the Resend API key;
    - sender `riders@crankhog.app`, name `CrankHog`.
 4. **Email templates.** In Authentication → Emails, paste `supabase/templates/otp.html` into both **Confirm signup** and **Magic Link**, with the subject `Your CrankHog code`. The app signs in with the code; there are no links.
-5. **The schema.** Paste each file in `supabase/migrations/` into the SQL editor and run them in order (`*_cloud_sync.sql`, `*_community.sql`, `*_community_rides.sql`, `*_community_safety.sql`, `*_community_profiles.sql`, then `*_community_profiles_fixes.sql`), or:
+5. **The schema.** Paste each file in `supabase/migrations/` into the SQL editor and run them in order (`*_cloud_sync.sql`, `*_community.sql`, `*_community_rides.sql`, `*_community_safety.sql`, `*_community_profiles.sql`, `*_community_profiles_fixes.sql`, then `*_avatars_and_waves.sql`), or:
 
    ```bash
    npx supabase@3.4.0 link --project-ref <project-ref>

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { SKIN, type Look } from '@core/wardrobe'
+import type { Look } from '@core/wardrobe'
 import { disposeTree } from '../journeys/rider/dispose'
 import { RiderRig } from '../journeys/rider/rider-rig'
 
@@ -57,7 +57,7 @@ function setUp(): Stage {
 export function riderStills<V extends StillView>(look: Look, views: readonly V[]): Promise<Record<V, string>> {
   const next = queue.then(async () => {
     const { renderer, scene, camera } = setUp()
-    const rig = await RiderRig.create({ jersey: look.jersey.base, shorts: look.pants.base, skin: SKIN, helmet: look.helmet.shell, frame: look.bike.colour }, look)
+    const rig = await RiderRig.create({ jersey: look.jersey.base, shorts: look.pants.base, skin: look.body.skin, helmet: look.helmet.shell, frame: look.bike.colour }, look)
     try {
       scene.add(rig.root)
       // mid-stroke, with the near (left) pedal coming over the top

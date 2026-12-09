@@ -52,8 +52,8 @@ test('rides open the wardrobe, the rider dresses, SPQR brings out the Roman set,
   const { page } = ctx
   await seed(page)
   const nav = page.getByRole('navigation', { name: 'Main' })
-  // four rides opened seven items, counted on the nav until they're seen
-  await expect(nav.getByLabel('7 new')).toBeVisible()
+  // four rides opened ten items (the first colours, the hairnet, two pairs of shades, the jeans), counted on the nav until they're seen
+  await expect(nav.getByLabel('10 new')).toBeVisible()
   await nav.getByRole('link', { name: /Wardrobe/ }).click()
   const wardrobe = page.getByTestId('wardrobe-page')
   await expect(wardrobe.getByRole('heading', { name: 'Wardrobe' })).toBeVisible()
@@ -88,6 +88,9 @@ test('rides open the wardrobe, the rider dresses, SPQR brings out the Roman set,
   await expect(tab('Bike')).toHaveAccessibleName(/^Bike$/)
   await tab('Pants').click()
   await expect(tab('Pants')).toHaveAccessibleName(/^Pants$/)
+  await expect(tab('Shades')).toHaveAccessibleName(/^Shades \(new\)$/)
+  await tab('Shades').click()
+  await expect(tab('Shades')).toHaveAccessibleName(/^Shades$/)
 
   // once the rider leaves, what they saw in each tab stops counting as new
   await openFreeRide(page)

@@ -80,6 +80,7 @@ export function computeUnlocks(input: UnlockInput): Unlocks {
     rides: rides.length,
     hours: rides.reduce((s, r) => s + r.movingS, 0) / H,
     km: rides.reduce((s, r) => s + r.distanceM, 0) / 1000,
+    climbM: rides.reduce((s, r) => s + (r.climbM ?? 0), 0),
   }
   const month = { distance: bestMonth(rides, 'distance'), time: bestMonth(rides, 'time'), climb: bestMonth(rides, 'climb') }
   const solo = {
@@ -102,6 +103,10 @@ export function computeUnlocks(input: UnlockInput): Unlocks {
         return at(totals.hours, u.hours)
       case 'distance':
         return at(totals.km, u.km)
+      case 'climb':
+        return at(totals.climbM, u.m)
+      case 'journeys':
+        return at(input.journeysFinished, u.count)
       case 'achievement':
         return { open: u.ids.every((id) => input.achievements.has(id)), progress: null }
       case 'month-goal': {
@@ -131,7 +136,7 @@ export function wornOutfit(chosen: Partial<Outfit>, unlocked: ReadonlySet<string
     const id = chosen[slot]
     return id && itemById(id)?.slot === slot && unlocked.has(id) ? id : DEFAULT_OUTFIT[slot]
   }
-  return { helmet: pick('helmet'), jersey: pick('jersey'), pants: pick('pants'), bike: pick('bike') }
+  return { helmet: pick('helmet'), jersey: pick('jersey'), pants: pick('pants'), bike: pick('bike'), eyewear: pick('eyewear') }
 }
 
 /** The items open in `after` and not in `before`, in catalogue order. */

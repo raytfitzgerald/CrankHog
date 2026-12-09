@@ -1,52 +1,72 @@
-// What the rider wears on the road, as data both riders draw from: the 2D
-// ride-along cyclist and the 3D one. Each piece names a shape or a pattern
-// and its colours; the renderers know how to draw every shape and pattern, so
-// the two can't drift apart. Colours are #rrggbb, or ACCENT for the theme's
-// accent (today's jersey), swapped in by resolveLook.
+// What the rider wears on the road, as data every rider draws from: the 2D
+// ride-along cyclist, the 3D one, and the avatar on the profile. Each piece
+// names a shape or a pattern and its colours; the renderers know how to draw
+// every shape and pattern, so they can't drift apart. Colours are #rrggbb, or
+// ACCENT for the theme's accent (today's jersey), swapped in by resolveLook.
+// The body (sex, skin, hair) isn't worn: it's chosen, all of it free.
 
-export type Slot = 'helmet' | 'jersey' | 'pants' | 'bike'
-export const SLOTS: readonly Slot[] = ['helmet', 'jersey', 'pants', 'bike']
+export type Slot = 'helmet' | 'jersey' | 'pants' | 'bike' | 'eyewear'
+export const SLOTS: readonly Slot[] = ['helmet', 'jersey', 'pants', 'bike', 'eyewear']
 
 /** Stands for the theme accent until resolveLook swaps it for a colour. */
 export const ACCENT = 'accent'
 
-/** The rider's skin, the same on both riders (not part of the wardrobe). */
+/** The rider's skin before they choose one (body.ts has the rest), the same on every rider. */
 export const SKIN = '#efb98f'
 /** Mitts, the same with every kit (bare hands under armour). */
 export const GLOVES = '#17191e'
 
 export interface HelmetLook {
-  shape: 'road' | 'aero' | 'leather' | 'visor' | 'crested'
+  /**
+   * cap is a cotton cycling cap, its short peak flipped up; mtb is a trail helmet with a visor peak over the eyes;
+   * propeller is a beanie with a propeller on top that spins with speed.
+   */
+  shape: 'road' | 'aero' | 'leather' | 'visor' | 'crested' | 'cap' | 'mtb' | 'propeller'
   shell: string
-  /** The stripe on a road helmet, the straps on a leather one, the visor's lens, the crested helm's rims. */
+  /**
+   * The stripe on a road helmet, the straps on a leather one, the visor's lens, the crested helm's rims, the band
+   * round a cap (and its peak), a trail helmet's peak, the propeller beanie's button and stripe.
+   */
   trim: string
-  /** The crested helm's plume, front to back over the top. */
+  /** The crested helm's plume, front to back over the top; the propeller's blades. */
   crest?: string
   /** Dots of the trim colour all over the shell. */
   dots?: boolean
 }
 
 export interface JerseyLook {
-  /** cuirass is a bronze breastplate, sculpted like a chest, with bare arms. */
-  pattern: 'plain' | 'band' | 'hoops' | 'sash' | 'dots' | 'lanes' | 'cuirass'
+  /**
+   * cuirass is a bronze breastplate, sculpted like a chest, with bare arms. stripes run up and down, thin; chevron is a
+   * V across the chest, point down; halves splits the jersey down the middle (front and back from the side); fade runs
+   * from the base at the waist to the trim at the shoulders; checker is a chequered flag; flames lick up from the hem.
+   */
+  pattern: 'plain' | 'band' | 'hoops' | 'sash' | 'dots' | 'lanes' | 'cuirass' | 'stripes' | 'chevron' | 'halves' | 'fade' | 'checker' | 'flames'
   base: string
-  /** The pattern's colours, in order (lanes use four: top to bottom, like the track). */
+  /**
+   * The pattern's colours, in order (lanes use four: top to bottom, like the track). halves: the back (or right) half;
+   * fade: the shoulders' colour; checker: the other squares; flames: the outer flame, then its hot middle.
+   */
   trim: readonly string[]
   /** A cape from the shoulders, streaming behind. */
   cape?: string
 }
 
 export interface PantsLook {
-  /** bibs stop above the knee; tights reach the ankle; warmers cover the knee; knickers stop below it, over long socks; greaves are bronze shin guards. */
-  pattern: 'bibs' | 'panel' | 'tights' | 'knickers' | 'warmers' | 'greaves'
+  /**
+   * bibs stop above the knee; tights reach the ankle; warmers cover the knee; knickers stop below it, over long socks;
+   * greaves are bronze shin guards; baggies are loose trail shorts to just below the knee; jeans reach the ankle with
+   * the cuff rolled up, the socks showing under it.
+   */
+  pattern: 'bibs' | 'panel' | 'tights' | 'knickers' | 'warmers' | 'greaves' | 'baggies' | 'jeans'
   base: string
-  /** The side panel, the argyle on knicker socks, the greaves' bronze. */
+  /** The side panel, the argyle on knicker socks, the greaves' bronze, the baggies' side pocket, the jeans' rolled cuff. */
   trim: string
   socks: string
 }
 
 export interface BikeLook {
-  frame: 'road' | 'steel' | 'aero' | 'track' | 'tt' | 'gravel' | 'chariot'
+  /** mtb is a mountain bike: flat bars, a suspension fork and fat knobbly tyres. */
+  frame: 'road' | 'steel' | 'aero' | 'track' | 'tt' | 'gravel' | 'chariot' | 'mtb'
   colour: string
   /** Lugs, decals, the chariot's bronze. */
   trim: string
@@ -55,11 +75,27 @@ export interface BikeLook {
   spokes?: string
 }
 
+export interface EyewearLook {
+  /** none is bare eyes; wrap is sports shades round the face; round is small round specs; shield one wide lens; goggles old racing goggles on a strap. */
+  shape: 'none' | 'wrap' | 'round' | 'shield' | 'goggles'
+  frame: string
+  lens: string
+}
+
+/** The rider's own body: chosen, not earned (body.ts). Colours here are always #rrggbb. */
+export interface BodyLook {
+  sex: 'male' | 'female'
+  skin: string
+  hair: string
+}
+
 export interface Look {
   helmet: HelmetLook
   jersey: JerseyLook
   pants: PantsLook
   bike: BikeLook
+  eyewear: EyewearLook
+  body: BodyLook
 }
 
 export type LookOf<S extends Slot> = Look[S]

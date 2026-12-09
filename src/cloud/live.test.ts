@@ -589,6 +589,41 @@ describe.skipIf(!LIVE)('community profiles, duels, crews and challenges, against
     expect((await api.b.community.friendsNow())[0]!.ridingAt).toBeNull()
   })
 
+  it('shows a friend your avatar, and nobody else, and keeps it when a save leaves it out', async () => {
+    const avatar = { v: 1, outfit: { helmet: 'helmet.propeller', jersey: 'jersey.flames', eyewear: 'eyewear.classic' }, sex: 'female', skin: 'umber', hair: 'auburn' }
+    await api.a.community.saveProfile({ displayName: 'Ada', photo: null, ftpW: 250, weightKg: 75, shareRides: true, status: 'Building for Mallorca', card: undefined, avatar: avatar as never })
+    expect(await api.b.community.riderAvatar(uid.a)).toEqual(avatar)
+    expect(await api.a.community.riderAvatar(uid.a)).toEqual(expect.objectContaining({ sex: 'female' }))
+    expect(await api.b.community.riderAvatar(uid.c)).toBeNull()
+    expect(await api.d.community.riderAvatar(uid.a)).toBeNull()
+    await api.a.community.saveProfile({ displayName: 'Ada', photo: null, ftpW: 250, weightKg: 75, shareRides: true, status: 'Building for Mallorca', card: undefined })
+    expect((await api.b.community.riderAvatar(uid.a))!.skin).toBe('umber')
+    // too big, or not an object at all, and the database says no
+    for (const bad of [{ v: 1, junk: 'x'.repeat(3000) }, ['helmet.aero']]) {
+      const res = await rest('a', `profiles?user_id=eq.${uid.a}`, { method: 'PATCH', body: JSON.stringify({ avatar: bad }) })
+      expect(res.status).toBeGreaterThanOrEqual(400)
+    }
+  })
+
+  it('passes a wave to a friend with the sender’s name and avatar, and a wave back, and nobody else', async () => {
+    const since = Date.now() - 60_000
+    await api.b.community.wave(uid.a, false)
+    expect(await api.a.community.waves(since)).toEqual([expect.objectContaining({ from: uid.b, name: 'Ben', back: false, avatar: null, at: expect.any(Number) })])
+    await api.a.community.wave(uid.b, true)
+    expect((await api.b.community.waves(since)).map((w) => ({ from: w.from, back: w.back, skin: w.avatar?.skin }))).toEqual([{ from: uid.a, back: true, skin: 'umber' }])
+    // never to someone who isn't a friend, and only the rider waved at reads them
+    await expect(api.b.community.wave(uid.c, false)).rejects.toThrow()
+    expect(await api.c.community.waves(since)).toEqual([])
+    // once every 20 seconds to the same friend, dated by the database's clock whatever the sender says
+    await expect(api.b.community.wave(uid.a, false)).rejects.toThrow(/You just waved/)
+    const dated = await rest('c', 'waves', { method: 'POST', body: JSON.stringify({ from_user: uid.c, to_user: uid.a, created_at: '2020-01-01T00:00:00Z' }) })
+    expect(dated.status).toBeLessThan(300)
+    expect(sql(`select created_at > now() - interval '1 hour' from public.waves where from_user = '${uid.c}'`)).toBe('t')
+    // nothing after the newest one seen
+    const newest = Math.max(...(await api.a.community.waves(since)).map((w) => w.at))
+    expect(await api.a.community.waves(newest)).toEqual([])
+  })
+
   it('counts kudos either way and the riders a friend code brought in', async () => {
     const id = (await api.b.community.feed()).activities.find((x) => x.rideId === 'a1')!.id
     await api.b.community.kudos(id, true)

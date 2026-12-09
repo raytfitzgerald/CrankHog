@@ -66,6 +66,10 @@ export function unlockLabel(rule: Unlock, units: UnitSystem): string {
       return `Ride ${up(rule.hours)} h in total`
     case 'distance':
       return `Ride ${km(rule.km, units)} in total`
+    case 'climb':
+      return `Climb ${metres(rule.m, units)} in total`
+    case 'journeys':
+      return rule.count === 1 ? 'Finish a journey' : `Finish ${up(rule.count)} journeys`
     case 'achievement':
       return achievementsLabel(rule.ids)
     case 'month-goal':
@@ -91,6 +95,10 @@ export function progressLabel(rule: Unlock, p: Progress, units: UnitSystem): str
       return of(down(p.value), up(p.target), 'h')
     case 'distance':
       return dist()
+    case 'climb':
+      return climb()
+    case 'journeys':
+      return of(down(p.value), up(p.target), 'journeys')
     case 'month-goal':
       if (rule.goal === 'distance') return `Best month ${dist()}`
       if (rule.goal === 'time') return `Best month ${of(down(p.value), up(p.target), 'h')}`

@@ -4,6 +4,7 @@
 import { createStore, useStore } from 'zustand'
 import type { Crew, CustomChallenge, FriendNow, FriendRow, Gift, KudosCounts, MyProfile, ProfilePush } from '@cloud/community'
 import type { AwardSocial } from '@core/awards/evaluate'
+import { avatarCard } from '@core/avatar/card'
 import { cleanText } from '@core/community/filter'
 import { ridingBeat, type RidingTold } from '@core/community/riding'
 import { answerTerms, COMMUNITY_TERMS_VERSION } from '@core/community/safety'
@@ -18,6 +19,8 @@ import { community } from './client'
 import { myCard } from './awards-data'
 import { publishCommunity } from './publish'
 import { startShoutOuts } from './shoutout'
+import { wardrobeStore } from '../wardrobe/store'
+import { startWaves } from './waves'
 
 export interface CommunityState {
   profile: MyProfile | null
@@ -91,6 +94,10 @@ export async function myProfile(): Promise<ProfilePush> {
   const card = !prefs.awards ? null : counted ? await myCard(socialCounts(communityStore.getState(), await myHillTimes())).catch(() => null) : undefined
   const ftpW = ftp && show ? Math.round(ftp.ftpW) : null
   const weightKg = show ? (profile?.weightKg ?? null) : null
+  // the avatar once the wardrobe has read the rides (before that it would put up the default rider over theirs)
+  const wardrobe = wardrobeStore.getState()
+  const w = settingsStore.getState().wardrobe
+  const avatar = wardrobe.data ? avatarCard(wardrobe.worn, { sex: wardrobe.look.body.sex, skin: w.skin, hair: w.hair }) : undefined
   return {
     displayName: cleanText(rider.name?.trim().slice(0, 40) ?? '') || 'Rider',
     photo: rider.photo && rider.photo.length <= MAX_PHOTO ? rider.photo : null,
@@ -99,6 +106,7 @@ export async function myProfile(): Promise<ProfilePush> {
     shareRides: prefs.shareRides,
     status: cleanText(prefs.status?.trim() ?? '').slice(0, 80) || null,
     card,
+    avatar,
   }
 }
 
@@ -192,6 +200,7 @@ function trackRiding(): void {
 
 export function startCommunity(opts: { simulated?: boolean } = {}): void {
   startShoutOuts()
+  startWaves()
   // simulated rides never say a rider is riding
   if (!opts.simulated) trackRiding()
   let launched = false

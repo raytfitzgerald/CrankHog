@@ -1,0 +1,296 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { AvatarClock, EMOTES, type Emote } from '@core/avatar/animate'
+import { AVATAR_H, AVATAR_W, drawAvatarScene, drawRidingScene, nightAt, RIDING_H, RIDING_W } from '@core/avatar/figure'
+import type { Look } from '@core/wardrobe'
+import { patchSettings, useSettings } from '../../stores/settings'
+import { cn } from '../../ui/cn'
+import { Segmented } from '../../ui/Segmented'
+import { useReducedMotion } from '../../ui/use-reduced-motion'
+import type { AvatarScene } from './avatar-3d'
+
+// The rider's avatar: big, in their kit, beside their bike, alive like a Mii
+// (core/avatar). In pixels or in 3D, as this device last chose. A click or a
+// tap makes it do something; the chips below pick what. While the rider is
+// out riding it's on the bike, pedalling. Nothing animates off screen, with
+// the window hidden, or (but for the emote asked for) under Reduce Motion.
+
+/** Pixel art moves at the Pixel Road's pace, not the screen's. */
+const FRAME_MS = 80
+
+const EMOTE_LABEL: Record<Emote, string> = { wave: 'Wave', jump: 'Jump', flex: 'Flex', cheer: 'Cheer', spin: 'Spin', stretch: 'Stretch', yawn: 'Yawn' }
+const CHIPS: readonly Emote[] = ['wave', 'jump', 'flex', 'cheer', 'spin']
+
+/** Runs `frame` on animation frames while the element is on screen and the window shown. */
+function useLiveLoop(el: React.RefObject<HTMLElement | null>, frame: (now: number) => void, on: boolean): void {
+  const cb = useRef(frame)
+  useLayoutEffect(() => {
+    cb.current = frame
+  })
+  useEffect(() => {
+    const node = el.current
+    if (!node || !on) return
+    let visible = true
+    let raf = 0
+    const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(([e]) => (visible = !!e?.isIntersecting)) : null
+    io?.observe(node)
+    const loop = (t: number) => {
+      if (visible && document.visibilityState !== 'hidden') cb.current(t)
+      raf = requestAnimationFrame(loop)
+    }
+    raf = requestAnimationFrame(loop)
+    return () => {
+      cancelAnimationFrame(raf)
+      io?.disconnect()
+    }
+  }, [el, on])
+}
+
+export interface AvatarStageProps {
+  look: Look
+  /** Out riding now: on the bike, pedalling. */
+  riding?: boolean
+  /** 0 worn out .. 1 fresh (core/avatar/animate.ts moodFromForm). */
+  mood?: number
+  /** Said in a bubble over their head: the rider's status line. */
+  says?: string | null
+  /** The emote chips under the stage. */
+  chips?: boolean
+  /** The 2D / 3D switch. */
+  switcher?: boolean
+  /** An emote asked for from outside (a wave sent): plays when this changes. */
+  cue?: { emote: Emote; at: number } | null
+  seed?: number
+  className?: string
+  label?: string
+}
+
+export function AvatarStage({ look, riding = false, mood = 0.6, says, chips = true, switcher = true, cue, seed = 7, className, label = 'Avatar' }: AvatarStageProps) {
+  const view = useSettings((s) => s.avatar.view)
+  const reduced = useReducedMotion()
+  const [clock] = useState(() => new AvatarClock(seed, performance.now()))
+  const [failed3d, setFailed3d] = useState(false)
+  const three = view === '3d' && !failed3d
+  const box = useRef<HTMLDivElement>(null)
+  const scene = useRef<AvatarScene | null>(null)
+  const [next, setNext] = useState(0)
+
+  useEffect(() => clock.setMood(mood), [clock, mood])
+
+  const play = (emote: Emote) => {
+    clock.play(emote, performance.now())
+    scene.current?.play(emote)
+  }
+  useEffect(() => {
+    if (!cue) return
+    clock.play(cue.emote, performance.now())
+    scene.current?.play(cue.emote)
+  }, [cue, clock])
+
+  const tap = () => {
+    if (riding) return
+    // each tap the next trick: wave first, then round the rest
+    play(EMOTES[next % EMOTES.length]!)
+    setNext((n) => n + 1)
+  }
+
+  return (
+    <div className={cn('flex flex-col gap-2', className)} data-testid="avatar-stage">
+      <div
+        ref={box}
+        className="relative aspect-square w-full select-none overflow-hidden rounded-xl bg-[#8fcaf2] [-webkit-touch-callout:none]"
+        role="img"
+        aria-label={`${label}${riding ? ', riding now' : ''}`}
+        onClick={tap}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        {three ? (
+          <Avatar3D look={look} riding={riding} mood={mood} reduced={reduced} onReady={(s) => (scene.current = s)} onFail={() => setFailed3d(true)} boxRef={box} />
+        ) : (
+          <Avatar2D look={look} riding={riding} clock={clock} reduced={reduced} boxRef={box} />
+        )}
+        {says && !riding && (
+          <div className="pointer-events-none absolute left-3 right-[30%] top-3 rounded-xl bg-white/95 px-3 py-1.5 text-sm font-semibold leading-snug text-[#111d36] shadow" data-testid="avatar-says">
+            {says}
+            <span className="absolute -bottom-1.5 right-6 size-3 rotate-45 bg-white/95" aria-hidden />
+          </div>
+        )}
+      </div>
+      {(chips || switcher) && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {chips &&
+            !riding &&
+            CHIPS.map((e) => (
+              <button
+                key={e}
+                type="button"
+                onClick={() => play(e)}
+                className="no-drag rounded-full border border-line bg-panel-2 px-2.5 py-0.5 text-xs font-semibold text-ink-dim hover:border-line-strong hover:text-ink"
+                data-testid={`emote-${e}`}
+              >
+                {EMOTE_LABEL[e]}
+              </button>
+            ))}
+          {switcher && (
+            <Segmented
+              value={three ? '3d' : '2d'}
+              onChange={(v) => {
+                setFailed3d(false)
+                void patchSettings({ avatar: { view: v } })
+              }}
+              options={[
+                { value: '2d', label: '2D' },
+                { value: '3d', label: '3D', hint: failed3d ? 'This device couldn’t draw the 3D avatar' : undefined },
+              ]}
+              ariaLabel="Draw the avatar"
+              className="ml-auto"
+            />
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Avatar2D({ look, riding, clock, reduced, boxRef }: { look: Look; riding: boolean; clock: AvatarClock; reduced: boolean; boxRef: React.RefObject<HTMLDivElement | null> }) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const last = useRef(-Infinity)
+  const [night] = useState(() => nightAt(new Date()))
+  const draw = useCallback(
+    (now: number) => {
+    const el = canvas.current
+    // no canvas to draw on (tests, or a browser that won't give one)
+    const ctx = el?.getContext('2d')
+    if (!el || !ctx) return
+    if (now - last.current < FRAME_MS) return
+    last.current = now
+    const art = riding ? drawRidingScene(look, reduced ? 0 : now, night) : drawAvatarScene(look, clock.pose(now, reduced), { night })
+    if (el.width !== art.w) {
+      el.width = art.w
+      el.height = art.h
+    }
+    const img = new ImageData(art.w, art.h)
+    new Uint32Array(img.data.buffer).set(art.px)
+    ctx.putImageData(img, 0, 0)
+    },
+    [look, riding, reduced, night, clock],
+  )
+  // a first frame at once, and again whenever the look or the ride changes
+  useEffect(() => {
+    last.current = -Infinity
+    draw(performance.now())
+  }, [draw])
+  useLiveLoop(boxRef, draw, true)
+  return <canvas ref={canvas} width={riding ? RIDING_W : AVATAR_W} height={riding ? RIDING_H : AVATAR_H} className="block size-full" style={{ imageRendering: 'pixelated' }} aria-hidden />
+}
+
+function Avatar3D({
+  look,
+  riding,
+  mood,
+  reduced,
+  onReady,
+  onFail,
+  boxRef,
+}: {
+  look: Look
+  riding: boolean
+  mood: number
+  reduced: boolean
+  onReady: (s: AvatarScene | null) => void
+  onFail: () => void
+  boxRef: React.RefObject<HTMLDivElement | null>
+}) {
+  const holder = useRef<HTMLDivElement>(null)
+  const scene = useRef<AvatarScene | null>(null)
+  const first = useRef({ look, riding, mood })
+  const told = useRef({ onReady, onFail })
+  useLayoutEffect(() => {
+    told.current = { onReady, onFail }
+  })
+  useEffect(() => {
+    let live = true
+    const box = holder.current
+    if (!box) return
+    // a canvas of its own for each scene: disposing one forces its WebGL context lost, and a scene still coming up on
+    // the same canvas (React mounts twice in development) would be left drawing into a dead one
+    const el = document.createElement('canvas')
+    el.className = 'relative block size-full'
+    el.setAttribute('aria-hidden', 'true')
+    box.appendChild(el)
+    void import('./avatar-3d')
+      .then((m) => m.createAvatar3D(el, first.current.look, { reduceMotion: reduced }))
+      .then((s) => {
+        if (!live) return s.dispose()
+        scene.current = s
+        s.setRiding(first.current.riding)
+        s.setMood(first.current.mood)
+        told.current.onReady(s)
+      })
+      .catch((e: unknown) => {
+        console.error('[avatar] the 3D avatar could not be drawn', e)
+        if (live) told.current.onFail()
+      })
+    return () => {
+      live = false
+      scene.current?.dispose()
+      scene.current = null
+      told.current.onReady(null)
+      el.remove()
+    }
+  }, [reduced])
+  useEffect(() => void scene.current?.setLook(look), [look])
+  useEffect(() => scene.current?.setRiding(riding), [riding])
+  useEffect(() => scene.current?.setMood(mood), [mood])
+  // the scene runs its own loop: stop it off screen and with the window hidden
+  useEffect(() => {
+    const node = boxRef.current
+    if (!node) return
+    let visible = true
+    const apply = () => scene.current?.setPaused(!visible || document.visibilityState === 'hidden')
+    const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(([e]) => ((visible = !!e?.isIntersecting), apply())) : null
+    io?.observe(node)
+    document.addEventListener('visibilitychange', apply)
+    return () => {
+      io?.disconnect()
+      document.removeEventListener('visibilitychange', apply)
+    }
+  }, [boxRef])
+  return (
+    <div ref={holder} className="absolute inset-0 bg-gradient-to-b from-[#6fb7ec] via-[#b2dcf6] to-[#d4ecfa]">
+      <div className="absolute inset-x-0 bottom-0 h-[22%] bg-gradient-to-b from-[#6aae4c] to-[#5a9a42]" />
+    </div>
+  )
+}
+
+/** A friend's little avatar waving, for the wave toast. */
+export function WavingAvatar({ look, className }: { look: Look; className?: string }) {
+  const box = useRef<HTMLDivElement>(null)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const [clock] = useState(() => new AvatarClock(3, performance.now()))
+  const [night] = useState(() => nightAt(new Date()))
+  const last = useRef(-Infinity)
+  const reduced = useReducedMotion()
+  useLiveLoop(
+    box,
+    (now) => {
+      const el = canvas.current
+      const ctx = el?.getContext('2d')
+      if (!el || !ctx || now - last.current < FRAME_MS) return
+      last.current = now
+      if (!clock.playing(now) && !reduced) clock.play('wave', now)
+      const art = drawAvatarScene(look, clock.pose(now), { night, bike: false })
+      // the head and shoulders
+      const crop = new ImageData(56, 56)
+      const src = new Uint32Array(art.px.buffer)
+      const dst = new Uint32Array(crop.data.buffer)
+      for (let y = 0; y < 56; y++) for (let x = 0; x < 56; x++) dst[y * 56 + x] = src[(y + 26) * AVATAR_W + x + 54]!
+      ctx.putImageData(crop, 0, 0)
+    },
+    true,
+  )
+  return (
+    <div ref={box} className={cn('overflow-hidden rounded-lg', className)}>
+      <canvas ref={canvas} width={56} height={56} className="block size-full" style={{ imageRendering: 'pixelated' }} aria-hidden />
+    </div>
+  )
+}

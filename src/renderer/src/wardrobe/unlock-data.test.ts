@@ -39,7 +39,8 @@ describe('the wardrobe’s unlock data', () => {
 
   it('says what one ride unlocked, by taking it back out', () => {
     const d = data([ride('a'), ride('b'), ride('c')])
-    expect(newlyUnlocked(unlocksOf(d, 'c'), unlocksOf(d))).toEqual(['jersey.plain-blue', 'pants.plain-white'])
+    // the third ride opens the third-ride colours, and the jeans (three rides in a week)
+    expect(newlyUnlocked(unlocksOf(d, 'c'), unlocksOf(d))).toEqual(['jersey.plain-blue', 'pants.jeans', 'pants.plain-white'])
   })
 
   it('lists the FTP a ride set and the journey it finished on that ride, and only there', () => {

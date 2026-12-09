@@ -53,10 +53,11 @@ export async function publishCommunity(deps: {
       await client.saveProfile(profile)
       next.push({ id: stateId('profile'), kind: KIND, key: 'profile', hash: ph, rev: 0 })
     } catch (e) {
-      // a card the cloud won't take (too big, say) mustn't keep the rides back: the rest of the profile goes up,
-      // the card already there stays, and the new one is tried again next time (no hash saved)
-      if (!profile.card) throw e
-      await client.saveProfile({ ...profile, card: undefined })
+      // a card the cloud won't take (too big, say), or an avatar a database without its column turns down, mustn't
+      // keep the rides back: the rest of the profile goes up, the card and avatar already there stay, and the new
+      // ones are tried again next time (no hash saved)
+      if (!profile.card && profile.avatar === undefined) throw e
+      await client.saveProfile({ ...profile, card: undefined, avatar: undefined })
     }
   }
 

@@ -18,7 +18,9 @@ import type {
   MyProfile,
   ProfilePush,
   RiderProfile,
+  Wave,
 } from '@cloud/community'
+import type { AvatarCard } from '@core/avatar/card'
 import type { ReportKind, ReportReason } from '@core/community/safety'
 import type { Duel, DuelMetric, DuelScore, ReactionKind, SocialMetric } from '@core/community/social'
 import type { CommunityOp } from '@shared/ipc/contract'
@@ -33,9 +35,16 @@ async function call<T>(op: CommunityOp): Promise<T> {
 export const community = {
   profile: () => call<MyProfile | null>({ op: 'profile' }),
   // the card is checked for size by CommunityOpSchema and read back with readCard
-  saveProfile: (profile: ProfilePush) => call<MyProfile>({ op: 'saveProfile', profile: { ...profile, card: profile.card as unknown as Record<string, unknown> | null | undefined } }),
+  saveProfile: (profile: ProfilePush) =>
+    call<MyProfile>({
+      op: 'saveProfile',
+      profile: { ...profile, card: profile.card as unknown as Record<string, unknown> | null | undefined, avatar: profile.avatar as unknown as Record<string, unknown> | null | undefined },
+    }),
   setRiding: (on: boolean) => call<void>({ op: 'setRiding', on }),
   riderProfile: (userId: string) => call<RiderProfile | null>({ op: 'riderProfile', userId }),
+  riderAvatar: (userId: string) => call<AvatarCard | null>({ op: 'riderAvatar', userId }),
+  wave: (to: string, back = false) => call<void>({ op: 'wave', to, back }),
+  waves: (since: number) => call<Wave[]>({ op: 'waves', since }),
   friendsNow: () => call<FriendNow[]>({ op: 'friendsNow' }),
   kudosCounts: (other?: string) => call<KudosCounts>({ op: 'kudosCounts', ...(other ? { other } : {}) }),
   react: (activityId: string, kind: ReactionKind, on: boolean) => call<void>({ op: 'react', activityId, kind, on }),

@@ -1,0 +1,643 @@
+import * as THREE from 'three'
+import { AvatarClock, EMOTE_MS, type ArmPose, type Emote, type Pose } from '@core/avatar/animate'
+import type { Look } from '@core/wardrobe'
+import { disposeTree } from '../journeys/rider/dispose'
+import { EYES, RiderRig, type Kit } from '../journeys/rider/rider-rig'
+
+export type { Emote }
+
+// The profile's avatar in 3D: the rider, big, standing beside their parked
+// bike and alive like a Mii, or on it pedalling while they're out riding.
+// The body, kit and bike are the road's own RiderRig; this adds a face (eyes
+// that blink, brows, a mouth) and poses the body standing. What it does and
+// when comes from the same clock as the pixel avatar (core/avatar/animate.ts),
+// so the two behave alike: breathing, weight shifts, glances, fidgets and the
+// emotes asked for. The pixel pose is coarse (a pixel this way or that); here
+// every part eases toward it, so it moves smoothly.
+//
+// Scene space: metres, Y up, the rider at the origin facing +Z. The screen's
+// left is the rider's right (-X), where the bike stands; the pixel pose's
+// `armL` is that arm, resting on the saddle.
+
+export interface AvatarScene {
+  setLook(look: Look): Promise<void>
+  /** On the bike pedalling (they're riding now), or standing beside it. */
+  setRiding(on: boolean): void
+  /** 0 worn out .. 1 fresh: how lively the idle is (yawns and slumps when low, bounces when high). */
+  setMood(energy: number): void
+  play(emote: Emote): void
+  /** Stops the render loop while off screen or hidden; resumes. */
+  setPaused(paused: boolean): void
+  dispose(): void
+}
+
+const X = new THREE.Vector3(1, 0, 0)
+const Y = new THREE.Vector3(0, 1, 0)
+const Z = new THREE.Vector3(0, 0, 1)
+const TAU = Math.PI * 2
+const deg = (d: number) => (d * Math.PI) / 180
+
+/** The camera's lens, degrees up and down. */
+const FOV = 24
+/** Where the camera looks from, standing: a little to the rider's left, so they're turned a touch toward the bike. */
+const STAND_AZIMUTH = deg(16)
+/** Riding: three-quarter from the front, on the chain's side. */
+const RIDE_AZIMUTH = deg(-48)
+/** How much of the picture's height the ground and the top of the helmet leave, as shares from the bottom and top. */
+const STAND_FRAME = { ground: 0.1, top: 0.08, height: 1.86, width: 1.95 }
+const RIDE_FRAME = { ground: 0.14, top: 0.12, height: 1.62, width: 2.0 }
+/** The pedalling on show: a steady 85 rpm at an easy pace, wheels turning, going nowhere. */
+const RIDING = { cadence: 85, speedMps: 8.3, standing: false, grip: 'hoods' as const, effort: 0.65 }
+/** The time between frames drawn, ms (a little under 1/30 s, so a 60 Hz screen draws every other one). */
+const FRAME_MS = 30
+/** A jump at its highest, m: the pixel pose's 9 px. */
+const LIFT_PER_PX = 0.035
+
+/** How far the camera stands back so a box `height` tall and `width` wide fills the picture at this aspect, m. */
+export function fitDistance(fovDeg: number, aspect: number, height: number, width: number): number {
+  const t = Math.tan(deg(fovDeg) / 2)
+  return Math.max(height / (2 * t), width / (2 * t * aspect))
+}
+
+export interface ArmTarget {
+  /** The wrist, from the shoulder, in the chest's frame (+X the rider's left, +Z forward), m, for the left arm; the right mirrors x. */
+  hand: [number, number, number]
+  /** Which way the elbow bends. */
+  elbow: [number, number, number]
+  /** Which way the fingers point from the wrist. */
+  fingers: [number, number, number]
+}
+
+/**
+ * Each of the pixel figure's arm poses, as a reach from the shoulder (left arm; x mirrors for the right). Sized for an
+ * arm of the male body's length (0.49 m), scaled to the rider's own. 'rest' is the hand on the saddle, found from the bike.
+ */
+export const ARM_POSES: Record<Exclude<ArmPose, 'rest'>, ArmTarget> = {
+  down: { hand: [0.055, -0.47, 0.05], elbow: [0.35, 0, -1], fingers: [0.0, -1, 0.15] },
+  hip: { hand: [0.03, -0.42, 0.06], elbow: [1, -0.1, -0.6], fingers: [-0.4, -0.3, 0.6] },
+  wave1: { hand: [0.21, 0.17, 0.1], elbow: [1, -0.8, 0.1], fingers: [0.3, 1, 0.1] },
+  wave2: { hand: [0.08, 0.2, 0.12], elbow: [1, -0.8, 0.1], fingers: [-0.25, 1, 0.1] },
+  up: { hand: [0.14, 0.44, 0.06], elbow: [1, 0, -0.3], fingers: [0.1, 1, 0] },
+  flex: { hand: [0.2, 0.2, 0.02], elbow: [0.4, -1, -0.2], fingers: [-0.5, 0.6, 0.1] },
+  watch: { hand: [-0.17, -0.18, 0.3], elbow: [0.6, -1, 0], fingers: [-1, 0.05, 0.15] },
+  chin: { hand: [-0.17, 0.08, 0.17], elbow: [0.5, -1, 0.2], fingers: [-0.3, 0.8, 0.2] },
+  mouth: { hand: [-0.16, 0.12, 0.2], elbow: [0.5, -1, 0.3], fingers: [-0.3, 0.6, 0.4] },
+  stretch: { hand: [-0.15, 0.47, 0.03], elbow: [1, 0, -0.2], fingers: [-0.1, 1, 0] },
+}
+
+/** The male body's arm, shoulder to wrist, m: what ARM_POSES were laid out for. */
+const ARM_M = 0.4945
+
+type MouthShape = Pose['mouth']
+
+/** A blob shadow's picture: soft and round. */
+function blobTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = c.height = 64
+  const g = c.getContext('2d')!
+  const grad = g.createRadialGradient(32, 32, 1, 32, 32, 32)
+  grad.addColorStop(0, 'rgba(20,30,20,0.6)')
+  grad.addColorStop(0.5, 'rgba(20,30,20,0.32)')
+  grad.addColorStop(1, 'rgba(20,30,20,0)')
+  g.fillStyle = grad
+  g.fillRect(0, 0, 64, 64)
+  return new THREE.CanvasTexture(c)
+}
+
+/** Eases `v` toward `to` at `rate` per second. */
+const ease = (v: number, to: number, rate: number, dt: number) => v + (to - v) * Math.min(1, dt * rate)
+const easeV = (v: THREE.Vector3, to: THREE.Vector3, rate: number, dt: number) => v.lerp(to, Math.min(1, dt * rate))
+const smooth = (t: number) => t * t * (3 - 2 * t)
+
+/** The face the rig doesn't have: eyes (each in a lid that blinks), brows and a mouth that changes shape, on the head bone. */
+class Face {
+  readonly root = new THREE.Group()
+  private readonly lids: THREE.Group[] = []
+  private readonly mouths = new Map<MouthShape, THREE.Object3D>()
+  private shown: MouthShape = 'smile'
+  private open = 1
+
+  constructor(rig: RiderRig, hair: string) {
+    const eyes = EYES[rig.sex]
+    const dark = new THREE.MeshStandardMaterial({ color: '#1b1c21', roughness: 0.25 })
+    const glint = new THREE.MeshBasicMaterial({ color: '#ffffff' })
+    for (const sx of [-1, 1]) {
+      const lid = new THREE.Group()
+      lid.position.set(sx * (eyes.x - 0.002), eyes.y + 0.002, eyes.z + 0.0005)
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), dark)
+      eye.scale.set(0.0074, 0.0104, 0.0044)
+      const shine = new THREE.Mesh(new THREE.SphereGeometry(0.0019, 8, 6), glint)
+      shine.position.set(sx * -0.0022 + 0.0012, 0.0035, 0.0035)
+      lid.add(eye, shine)
+      this.lids.push(lid)
+      // a short brow over each eye, tipped down toward the nose
+      const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.0022, 0.017, 3, 8), new THREE.MeshStandardMaterial({ color: new THREE.Color(hair).multiplyScalar(0.8), roughness: 0.8 }))
+      brow.rotation.z = Math.PI / 2 + sx * 0.12
+      brow.position.set(sx * (eyes.x + 0.001), eyes.y + 0.022, eyes.z + 0.004)
+      this.root.add(lid, brow)
+    }
+    // the mouth, under the nose: a smile, a grin, an O, a yawn or a line
+    const lip = new THREE.MeshStandardMaterial({ color: '#5a2a24', roughness: 0.6 })
+    const inside = new THREE.MeshStandardMaterial({ color: '#3a1512', roughness: 0.7 })
+    const at = new THREE.Vector3(0, eyes.y - 0.071, eyes.z + 0.013)
+    const arc = (r: number, a: number, t: number) => {
+      const m = new THREE.Mesh(new THREE.TorusGeometry(r, t, 6, 18, a), lip)
+      m.rotation.z = Math.PI + (Math.PI - a) / 2
+      m.position.copy(at).add(new THREE.Vector3(0, r * 0.75, 0))
+      m.scale.z = 0.5
+      return m
+    }
+    const oval = (w: number, h: number) => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(1, 14, 10), inside)
+      m.scale.set(w, h, 0.004)
+      m.position.copy(at)
+      return m
+    }
+    const flat = new THREE.Mesh(new THREE.CapsuleGeometry(0.0018, 0.014, 3, 6), lip)
+    flat.rotation.z = Math.PI / 2
+    flat.position.copy(at)
+    this.mouths.set('smile', arc(0.011, Math.PI * 0.62, 0.0019))
+    this.mouths.set('grin', arc(0.014, Math.PI * 0.75, 0.0026))
+    this.mouths.set('open', oval(0.0075, 0.009))
+    this.mouths.set('yawn', oval(0.01, 0.016))
+    this.mouths.set('flat', flat)
+    for (const [k, m] of this.mouths) {
+      m.visible = k === this.shown
+      this.root.add(m)
+    }
+    // put on while the head is where it was modelled (the rig comes posed on the bike)
+    rig.posed(() => {
+      rig.toRest()
+      rig.root.add(this.root)
+      rig.bone('Head').attach(this.root)
+    })
+  }
+
+  /** Eyes open, half shut or closed, eased; the mouth's shape at once. */
+  set(eyes: Pose['eyes'], mouth: MouthShape, dt: number): void {
+    const want = eyes === 'closed' ? 0.1 : eyes === 'half' ? 0.55 : 1
+    // shutting is quicker than opening
+    this.open = ease(this.open, want, want < this.open ? 40 : 18, dt)
+    for (const l of this.lids) l.scale.y = this.open
+    if (mouth !== this.shown) {
+      this.mouths.get(this.shown)!.visible = false
+      this.mouths.get(mouth)!.visible = true
+      this.shown = mouth
+    }
+  }
+}
+
+interface Arm {
+  sx: 1 | -1
+  side: 'l' | 'r'
+  /** Where the wrist is, the elbow's bend and the fingers' way, eased, in the chest's frame (scaled to this rider's arm). */
+  hand: THREE.Vector3
+  elbow: THREE.Vector3
+  fingers: THREE.Vector3
+}
+
+/** A rider in the scene: their rig, their face, and how they're posed. */
+class Figure {
+  readonly face: Face
+  /** Spine_03 as modelled, in the rig: the chest's frame turns from it. */
+  private readonly chestRest = new THREE.Quaternion()
+  private readonly arms: Arm[]
+  private readonly armScale: number
+  private readonly feet: { side: 'l' | 'r'; sx: number; ankle: THREE.Vector3; ball: THREE.Vector3 }[] = []
+
+  constructor(
+    readonly rig: RiderRig,
+    look: Look,
+  ) {
+    this.face = new Face(rig, look.body.hair)
+    let scale = 1
+    rig.posed(() => {
+      rig.toRest()
+      rig.bone('spine_03').getWorldQuaternion(this.chestRest)
+      for (const side of ['l', 'r'] as const) {
+        const ankle = rig.bone(`foot_${side}`).getWorldPosition(new THREE.Vector3())
+        const ball = rig.bone(`ball_${side}`).getWorldPosition(new THREE.Vector3())
+        const sx = Math.sign(ankle.x) || (side === 'l' ? 1 : -1)
+        // the feet a touch apart and turned out, as people stand
+        const out = new THREE.Quaternion().setFromAxisAngle(Y, sx * deg(12))
+        ankle.x += sx * 0.015
+        this.feet.push({ side, sx, ankle, ball: ankle.clone().add(ball.sub(rig.bone(`foot_${side}`).getWorldPosition(new THREE.Vector3())).applyQuaternion(out)) })
+      }
+      const sh = rig.bone('upperarm_l').getWorldPosition(new THREE.Vector3())
+      const wrist = rig.bone('hand_l').getWorldPosition(new THREE.Vector3())
+      scale = sh.distanceTo(wrist) / ARM_M
+    })
+    this.armScale = scale
+    const down = ARM_POSES.down
+    this.arms = (['l', 'r'] as const).map((side) => {
+      const sx = side === 'l' ? 1 : -1
+      return { sx, side, hand: new THREE.Vector3(...down.hand).multiply(new THREE.Vector3(sx, 1, 1)).multiplyScalar(this.armScale), elbow: new THREE.Vector3(...down.elbow).multiply(new THREE.Vector3(sx, 1, 1)), fingers: new THREE.Vector3(...down.fingers).multiply(new THREE.Vector3(sx, 1, 1)) }
+    })
+  }
+
+  /** The chest's turn from how it was modelled, in the rig. */
+  private chest(out: THREE.Quaternion): THREE.Quaternion {
+    return this.rig.bone('spine_03').getWorldQuaternion(out).multiply(this.chestRest.clone().invert())
+  }
+
+  /**
+   * Stands the rider (the rig at the origin, see RiderRig.posed): hips shifted and lowered, the back bent and turned, the
+   * head turned, feet planted where they stand, each arm reaching for its target. `rest` is where a hand on the saddle
+   * goes (rig space), when it can get there.
+   */
+  stand(s: StandPose, rest: THREE.Vector3 | null, dt: number): void {
+    const rig = this.rig
+    rig.toRest()
+    rig.model.position.set(s.sway * 0.032, -0.012 - s.crouch * 0.17 - s.slump * 0.012, 0)
+    rig.root.updateMatrixWorld(true)
+    rig.turnBone('pelvis', Z, s.sway * 3.2)
+    rig.turnBone('pelvis', X, s.crouch * 12)
+    rig.turnBone('spine_01', X, s.slump * 5 + s.crouch * 8)
+    rig.turnBone('spine_02', X, s.slump * 6 + s.breath * 0.8)
+    rig.turnBone('spine_03', X, s.slump * 4 - s.breath * 1.6)
+    // the shoulders level again over the tilted hips, and the chest turned with a look
+    rig.turnBone('spine_02', Z, -s.sway * 2.2)
+    rig.turnBone('spine_03', Z, -s.sway * 1.4)
+    rig.turnBone('spine_02', Y, s.twist * 0.5)
+    rig.turnBone('spine_03', Y, s.twist * 0.5)
+    // a breath in lifts the shoulders; a shoulder roll circles them
+    for (const [side, sx] of [
+      ['l', 1],
+      ['r', -1],
+    ] as const) {
+      rig.turnBone(`clavicle_${side}`, Z, sx * (s.breath * 1.2 + s.shrug * 7) - sx * s.slump * 3)
+      rig.turnBone(`clavicle_${side}`, Y, sx * s.roll * 6)
+    }
+    rig.turnBone('neck_01', X, s.pitch * 0.4 + s.slump * 7)
+    rig.turnBone('Head', X, s.pitch * 0.6 + s.slump * 4)
+    rig.turnBone('neck_01', Y, s.yaw * 0.4)
+    rig.turnBone('Head', Y, s.yaw * 0.6)
+    rig.turnBone('Head', Z, s.tilt)
+
+    for (const f of this.feet) rig.reach('leg', f.side, f.ankle, new THREE.Vector3(f.sx * 0.12, 0, 1), f.ball)
+
+    const chest = this.chest(new THREE.Quaternion())
+    const inChest = chest.clone().invert()
+    for (const a of this.arms) {
+      const pose = s.arms[a.side]
+      const sh = rig.bone(`upperarm_${a.side}`).getWorldPosition(new THREE.Vector3())
+      let hand: THREE.Vector3
+      let elbow: THREE.Vector3
+      let fingers: THREE.Vector3
+      const mirror = new THREE.Vector3(a.sx, 1, 1)
+      if (pose === 'rest' && rest) {
+        // the hand on the saddle, wherever the body has moved: its reach in the chest's frame this frame
+        hand = rest.clone().sub(sh).applyQuaternion(inChest)
+        elbow = new THREE.Vector3(a.sx * 1, -0.2, -0.6)
+        fingers = new THREE.Vector3(0, -0.7, 0.5).applyQuaternion(inChest)
+      } else {
+        const t = ARM_POSES[pose === 'rest' ? 'down' : pose]
+        hand = new THREE.Vector3(...t.hand).multiply(mirror).multiplyScalar(this.armScale)
+        elbow = new THREE.Vector3(...t.elbow).multiply(mirror)
+        fingers = new THREE.Vector3(...t.fingers).multiply(mirror)
+      }
+      const rate = pose === 'wave1' || pose === 'wave2' ? 14 : 8
+      easeV(a.hand, hand, rate, dt)
+      easeV(a.elbow, elbow, rate, dt)
+      easeV(a.fingers, fingers, rate, dt)
+      const target = sh.clone().add(a.hand.clone().applyQuaternion(chest))
+      rig.reach('arm', a.side, target, a.elbow.clone().applyQuaternion(chest), target.clone().addScaledVector(a.fingers.clone().normalize().applyQuaternion(chest), 0.1))
+    }
+  }
+
+  /** On the bike, after the rig's own pedalling: an arm off the bars for an emote, `w` of the way to its target. */
+  offTheBars(arms: { l: ArmPose; r: ArmPose }, w: number): void {
+    if (w <= 0.001) return
+    const rig = this.rig
+    for (const a of this.arms) {
+      const pose = arms[a.side]
+      if (pose === 'rest' || pose === 'down') continue
+      const t = ARM_POSES[pose]
+      const mirror = new THREE.Vector3(a.sx, 1, 1)
+      const sh = rig.bone(`upperarm_${a.side}`).getWorldPosition(new THREE.Vector3())
+      const onBar = rig.bone(`hand_${a.side}`).getWorldPosition(new THREE.Vector3())
+      // on the bike the body leans forward: hold the reach upright, as if sitting up to do it
+      const want = sh.clone().add(new THREE.Vector3(...t.hand).multiply(mirror).multiplyScalar(this.armScale))
+      const target = onBar.lerp(want, w)
+      const elbow = new THREE.Vector3(...t.elbow).multiply(mirror)
+      rig.reach('arm', a.side, target, elbow, target.clone().addScaledVector(new THREE.Vector3(...t.fingers).multiply(mirror).normalize(), 0.1))
+    }
+  }
+
+  /** Where the saddle's top is, for a hand resting on it, in the rig's space. */
+  restOnSaddle(bike: THREE.Object3D, out: THREE.Vector3): THREE.Vector3 {
+    bike.updateMatrixWorld(true)
+    out.copy(this.rig.saddle).add(new THREE.Vector3(0, 0.07, 0.03))
+    bike.localToWorld(out)
+    return this.rig.root.worldToLocal(out)
+  }
+}
+
+/** Every eased part of a standing pose. */
+interface StandPose {
+  sway: number
+  crouch: number
+  slump: number
+  breath: number
+  twist: number
+  shrug: number
+  roll: number
+  yaw: number
+  pitch: number
+  tilt: number
+  lift: number
+  turn: number
+  arms: { l: ArmPose; r: ArmPose }
+}
+
+/** The pixel pose's arms by the rider's own sides: its left of the screen (armL, beside the bike) is the rider's right arm. */
+const armsOf = (p: Pose): { l: ArmPose; r: ArmPose } => ({ r: p.armL, l: p.armR })
+
+const kitOf = (look: Look): Kit => ({ jersey: look.jersey.base, shorts: look.pants.base, skin: look.body.skin, helmet: look.helmet.shell, frame: look.bike.colour })
+
+/** Draws into `canvas` (sized by CSS; follows devicePixelRatio, capped at 2), transparent background. */
+export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts: { reduceMotion?: boolean } = {}): Promise<AvatarScene> {
+  const still = opts.reduceMotion === true
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' })
+  renderer.setClearColor(0x000000, 0)
+  const scene = new THREE.Scene()
+  scene.add(new THREE.HemisphereLight('#eef4ff', '#58683f', 2.0))
+  const key = new THREE.DirectionalLight('#fff3df', 2.5)
+  key.position.set(1.2, 2.6, 2.4)
+  const rim = new THREE.DirectionalLight('#d6e8ff', 1.1)
+  rim.position.set(-1.5, 1.8, -2.2)
+  scene.add(key, rim)
+  const camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 60)
+
+  // soft shadows on the grass under the rider and under the parked bike
+  const blob = blobTexture()
+  const shadowMat = new THREE.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false })
+  const riderShadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), shadowMat)
+  riderShadow.rotation.x = -Math.PI / 2
+  riderShadow.scale.set(0.62, 0.42, 1)
+  riderShadow.position.y = 0.002
+  const bikeShadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), shadowMat)
+  bikeShadow.rotation.x = -Math.PI / 2
+  bikeShadow.position.y = 0.001
+  scene.add(riderShadow, bikeShadow)
+
+  let figure: Figure | null = null
+  let riding = false
+  let paused = false
+  let disposed = false
+  let raf = 0
+  let last = performance.now()
+  // each avatar on its own clock, so a page of them doesn't fidget in step
+  const clock = new AvatarClock(1 + Math.floor(Math.random() * 1e6), last)
+  /** The emote asked for and when, for the parts the pixel pose only hints at (a spin's angle, a jump's arc). */
+  let emote: { kind: Emote; at: number } | null = null
+  /** Until when a Reduce Motion render loop runs (an emote playing, then settling). */
+  let busyUntil = 0
+  /** The next frame jumps straight to the pose rather than easing into it. */
+  let snap = true
+  /** The camera between standing and riding: 0 standing, 1 riding, eased. */
+  let ride = 0
+  const s: StandPose = { sway: 0, crouch: 0, slump: 0, breath: 0, twist: 0, shrug: 0, roll: 0, yaw: 0, pitch: 0, tilt: 0, lift: 0, turn: 0, arms: { l: 'rest', r: 'down' } }
+  const rollEvery = () => 9000 + Math.random() * 8000
+  let nextRoll = last + rollEvery()
+  let rollAt = -Infinity
+
+  /** Where the parked bike stands: behind the rider's right hand, side on to the camera, its front wheel off to the left. */
+  const parkBike = (rig: RiderRig) => {
+    const b = rig.bikeGroup
+    // coasting to a stop leaves the cranks level, as a bike is parked (the body is stood up again after)
+    mountBike(rig)
+    for (let i = 0; i < 3; i++) rig.update(1, { cadence: 0, speedMps: 0, standing: false, grip: 'hoods', effort: 0 })
+    b.quaternion.identity()
+    scene.attach(b)
+    b.quaternion.setFromAxisAngle(Y, STAND_AZIMUTH - Math.PI / 2)
+    // the saddle where the right hand hangs, a little behind the rider so the back wheel passes behind their legs
+    const saddle = rig.saddle.clone().applyQuaternion(b.quaternion)
+    b.position.set(-0.27 - saddle.x, 0, -0.27 - saddle.z)
+    b.updateMatrixWorld(true)
+    const mid = new THREE.Vector3(0, 0, (rig.contacts[0] + rig.contacts[1]) / 2)
+    b.localToWorld(mid)
+    bikeShadow.position.set(mid.x, 0.001, mid.z)
+    bikeShadow.rotation.z = STAND_AZIMUTH - Math.PI / 2
+    bikeShadow.scale.set(0.42, rig.contacts[1] - rig.contacts[0] + 0.75, 1)
+    if (rig.shadow) rig.shadow.visible = false
+  }
+  /** Back on its wheels under the rider, for riding. */
+  const mountBike = (rig: RiderRig) => {
+    const b = rig.bikeGroup
+    rig.root.add(b)
+    b.position.set(0, 0, 0)
+    b.quaternion.identity()
+    if (rig.shadow) rig.shadow.visible = true
+  }
+
+  const size = () => {
+    const w = Math.max(1, canvas.clientWidth)
+    const h = Math.max(1, canvas.clientHeight)
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1))
+    renderer.setSize(w, h, false)
+    camera.aspect = w / h
+    camera.updateProjectionMatrix()
+  }
+  size()
+  const resize = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => (size(), kick())) : null
+  resize?.observe(canvas)
+
+  /** The camera for standing (0) or riding (1), and between. */
+  const place = (t: number) => {
+    const k = smooth(Math.min(1, Math.max(0, t)))
+    const view = (az: number, f: typeof STAND_FRAME, cx: number, cz: number) => {
+      const d = fitDistance(FOV, camera.aspect, f.height / (1 - f.ground - f.top), f.width)
+      // look at the height that puts the ground and the helmet where the frame wants them
+      const y = (f.height * (0.5 - f.ground)) / (1 - f.ground - f.top)
+      return { pos: new THREE.Vector3(cx + Math.sin(az) * d, y + 0.25, cz + Math.cos(az) * d), at: new THREE.Vector3(cx, y, cz) }
+    }
+    const a = view(STAND_AZIMUTH, STAND_FRAME, -0.42, -0.1)
+    const b = view(RIDE_AZIMUTH, RIDE_FRAME, 0, 0.08)
+    camera.position.copy(a.pos.lerp(b.pos, k))
+    camera.lookAt(a.at.lerp(b.at, k))
+  }
+
+  const frame = (now: number) => {
+    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000))
+    last = now
+    const f = figure
+    // everything eases into place, but for the first frame of a new rider or a ride, and under Reduce Motion but for an
+    // emote playing (a single gentle move)
+    const r = snap || (still && now >= busyUntil) ? 1 : dt
+    snap = false
+    ride = ease(ride, riding ? 1 : 0, 5, still ? 1 : dt)
+    place(ride)
+    if (f) {
+      const rig = f.rig
+      const p = clock.pose(now, still)
+      const m = emote && now - emote.at < EMOTE_MS[emote.kind] ? emote : null
+      if (!m) emote = null
+      f.face.set(p.eyes, p.mouth, r)
+      if (riding) {
+        const playing = m
+        rig.update(still ? 0 : dt, still ? { ...RIDING, cadence: 0, speedMps: 0 } : RIDING)
+        // an emote on the bike: a hand (or two) off the bars, eased in and out; a jump is a little hop of the whole bike
+        const u = playing ? (now - playing.at) / EMOTE_MS[playing.kind] : 1
+        const w = playing ? smooth(Math.min(1, u / 0.2, (1 - u) / 0.2)) : 0
+        // (a jump is a hop with both hands kept on the bars)
+        if (playing?.kind !== 'jump') rig.posed(() => f.offTheBars(armsOf(p), w))
+        rig.root.position.y = playing?.kind === 'jump' ? Math.max(0, Math.sin(Math.min(1, u / 0.7) * Math.PI)) * 0.12 : 0
+        rig.root.rotation.y = 0
+      } else {
+        // the pixel pose, eased into place
+        const e = clock.mood
+        const breathing = still ? 0 : Math.sin((now / (3200 + (1 - e) * 1600)) * TAU) * (0.6 + 0.6 * (1 - e))
+        s.breath = breathing
+        s.sway = ease(s.sway, p.sway, 2.2, r)
+        s.slump = ease(s.slump, p.slump ? 1 : 0, 2, r)
+        s.yaw = ease(s.yaw, p.look * 30, 4, r)
+        s.pitch = ease(s.pitch, p.lookDown ? 22 : 0, 4, r)
+        s.tilt = ease(s.tilt, p.look * -4 + (e > 0.75 && !still ? Math.sin(now / 900) * 2 : 0), 3, r)
+        s.twist = ease(s.twist, p.look * 8, 3, r)
+        s.arms = armsOf(p)
+        // under Reduce Motion a wave is the hand raised and held, not waved
+        if (still) for (const k of ['l', 'r'] as const) if (s.arms[k] === 'wave2') s.arms[k] = 'wave1'
+        // a jump: down into a crouch, up, and down again
+        const u = m ? (now - m.at) / EMOTE_MS[m.kind] : 0
+        const jump = m?.kind === 'jump' && !still
+        const crouch = jump ? Math.max(0, 1 - Math.abs(u - 0.08) / 0.1) * 0.9 + Math.max(0, 1 - Math.abs(u - 0.9) / 0.1) * 0.7 : p.slump && !m ? 0.08 : 0
+        s.crouch = ease(s.crouch, crouch, 14, r)
+        const lift = jump ? (u > 0.15 && u < 0.8 ? Math.sin(((u - 0.15) / 0.65) * Math.PI) * 9 : 0) : still ? 0 : p.lift
+        // a fresh rider bounces a little on their toes
+        const bounce = e > 0.75 && !still && !m ? Math.max(0, Math.sin(now / 260)) * 0.012 * (e - 0.75) * 4 : 0
+        s.lift = jump ? lift * LIFT_PER_PX : ease(s.lift, lift * LIFT_PER_PX + bounce, 12, r)
+        // a spin: right round once
+        s.turn = m?.kind === 'spin' && !still ? smooth(Math.min(1, u / 0.95)) * TAU : 0
+        // now and then, with nothing else going on, a roll of the shoulders
+        if (!still && !m && now > nextRoll) {
+          rollAt = now
+          nextRoll = now + rollEvery()
+        }
+        const ru = (now - rollAt) / 1400
+        const rolling = ru >= 0 && ru < 1
+        s.shrug = rolling ? Math.max(0, Math.sin(ru * TAU - 1)) * 0.9 : m?.kind === 'cheer' ? 0.4 : 0
+        s.roll = rolling ? Math.sin(ru * TAU) * Math.sin(ru * Math.PI) : 0
+        const rest = rig.bikeGroup.parent === scene ? f.restOnSaddle(rig.bikeGroup, new THREE.Vector3()) : null
+        rig.posed(() => f.stand(s, rest, r))
+        rig.root.position.y = s.lift
+        rig.root.rotation.y = s.turn
+        rig.root.updateMatrixWorld(true)
+        rig.animateExtras(still ? 0 : dt, 0, (p.swing + s.sway) * 0.3)
+        riderShadow.scale.set(0.62 - s.lift * 0.6, 0.42 - s.lift * 0.4, 1)
+      }
+    }
+    riderShadow.visible = !riding
+    bikeShadow.visible = !riding
+    renderer.render(scene, camera)
+  }
+
+  /** When the last frame was drawn: the idle is drawn at about 30 frames a second, which is plenty for it and half the GPU's work. */
+  let drawn = -Infinity
+  const loop = (now: number) => {
+    raf = 0
+    if (disposed || paused) return
+    if (now - drawn < FRAME_MS && !snap) {
+      raf = requestAnimationFrame(loop)
+      return
+    }
+    drawn = now
+    frame(now)
+    // under Reduce Motion the picture only moves while something asked for plays, and the camera settles
+    if (!still || now < busyUntil || Math.abs(ride - (riding ? 1 : 0)) > 0.002) raf = requestAnimationFrame(loop)
+  }
+  /** Draws again: the loop if it's stopped and should run, or one frame under Reduce Motion. */
+  function kick(): void {
+    if (disposed || paused || raf) return
+    last = performance.now()
+    raf = requestAnimationFrame(loop)
+  }
+
+  /** Builds the rig for a look; the newest look asked for wins. */
+  let wanted = 0
+  const build = async (l: Look) => {
+    const ticket = ++wanted
+    const rig = await RiderRig.create(kitOf(l), l, { closeUp: true })
+    if (disposed || ticket !== wanted) {
+      rig.dispose()
+      return
+    }
+    const next = new Figure(rig, l)
+    if (figure) {
+      const old = figure.rig
+      mountBike(old)
+      old.dispose()
+    }
+    figure = next
+    scene.add(rig.root)
+    if (riding) mountBike(rig)
+    else parkBike(rig)
+    snap = true
+    kick()
+  }
+  try {
+    await build(look)
+  } catch (e) {
+    // no rider, no scene: let the context go before saying so
+    disposed = true
+    resize?.disconnect()
+    disposeTree(scene)
+    renderer.dispose()
+    renderer.forceContextLoss()
+    throw e
+  }
+
+  return {
+    // a look that can't be built leaves the rider as they were
+    setLook: (l) => build(l).catch((e: unknown) => console.error('[avatar] the look could not be built', e)),
+    setRiding(on) {
+      if (on === riding) return
+      riding = on
+      snap = true
+      const f = figure
+      if (f) {
+        if (on) mountBike(f.rig)
+        else {
+          f.rig.root.position.set(0, 0, 0)
+          f.rig.root.rotation.set(0, 0, 0)
+          parkBike(f.rig)
+        }
+      }
+      kick()
+    },
+    setMood(energy) {
+      clock.setMood(energy)
+      kick()
+    },
+    play(kind) {
+      // under Reduce Motion, the moves that throw the whole body about are left out
+      if (still && (kind === 'jump' || kind === 'spin')) return
+      const now = performance.now()
+      clock.play(kind, now)
+      emote = { kind, at: now }
+      busyUntil = now + EMOTE_MS[kind] + 700
+      kick()
+    },
+    setPaused(p) {
+      paused = p
+      if (p && raf) {
+        cancelAnimationFrame(raf)
+        raf = 0
+      }
+      kick()
+    },
+    dispose() {
+      if (disposed) return
+      disposed = true
+      if (raf) cancelAnimationFrame(raf)
+      resize?.disconnect()
+      if (figure) mountBike(figure.rig)
+      figure?.rig.dispose()
+      figure = null
+      disposeTree(scene)
+      blob.dispose()
+      renderer.dispose()
+      renderer.forceContextLoss()
+    },
+  }
+}

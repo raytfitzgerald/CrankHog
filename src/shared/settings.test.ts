@@ -161,7 +161,7 @@ describe('the wardrobe setting', () => {
     const patch = AppSettingsPatchSchema.parse({ units: 'metric', wardrobe: { secrets: 'spqr', seen: ['jersey.hoops', 'z'.repeat(41)], outfit: { ...outfit, jersey: 'jersey.sash' } } })
     const next = mergeSettings(current, patch)
     expect(next.units).toBe('metric')
-    expect(next.wardrobe).toEqual({ outfit: { ...outfit, jersey: 'jersey.sash' }, secrets: ['spqr'], seen: ['jersey.hoops'] })
+    expect(next.wardrobe).toEqual({ ...DEFAULT_SETTINGS.wardrobe, outfit: { ...outfit, jersey: 'jersey.sash' }, secrets: ['spqr'], seen: ['jersey.hoops'] })
     const odd = AppSettingsPatchSchema.parse({ speedUnit: 'kmh', wardrobe: 42 })
     expect(mergeSettings(current, odd)).toEqual({ ...current, speedUnit: 'kmh' })
   })
@@ -180,6 +180,17 @@ describe('the wardrobe setting', () => {
     const outfit = { helmet: 'helmet.aero', jersey: 'jersey.hoops', pants: 'pants.tights', bike: 'bike.track' }
     const current = mergeSettings(DEFAULT_SETTINGS, { wardrobe: { outfit, secrets: ['spqr'] } })
     const next = mergeSettings(current, AppSettingsPatchSchema.parse({ wardrobe: { seen: ['jersey.hoops'] } }))
-    expect(next.wardrobe).toEqual({ outfit, secrets: ['spqr'], seen: ['jersey.hoops'] })
+    expect(next.wardrobe).toEqual({ ...DEFAULT_SETTINGS.wardrobe, outfit, secrets: ['spqr'], seen: ['jersey.hoops'] })
+  })
+
+  it('keeps the shades and the body apart from the outfit, so an older patch with only four slots never drops them', () => {
+    const outfit = { helmet: 'helmet.aero', jersey: 'jersey.hoops', pants: 'pants.tights', bike: 'bike.track' }
+    const current = mergeSettings(DEFAULT_SETTINGS, { wardrobe: { outfit, eyewear: 'eyewear.classic', sex: 'female', skin: 'umber', hair: 'auburn' } })
+    // what 1.8 sends: the whole outfit, its four slots
+    const next = mergeSettings(current, AppSettingsPatchSchema.parse({ wardrobe: { outfit: { ...outfit, jersey: 'jersey.sash' } } }))
+    expect(next.wardrobe).toMatchObject({ outfit: { ...outfit, jersey: 'jersey.sash' }, eyewear: 'eyewear.classic', sex: 'female', skin: 'umber', hair: 'auburn' })
+    // a body this version can't hold falls back field by field on load
+    const odd = AppSettingsSchema.parse(migrateStoredSettings({ wardrobe: { ...next.wardrobe, sex: 'robot', skin: 'x'.repeat(40) } }))
+    expect(odd.wardrobe).toMatchObject({ sex: null, skin: 'peach', hair: 'auburn', eyewear: 'eyewear.classic' })
   })
 })

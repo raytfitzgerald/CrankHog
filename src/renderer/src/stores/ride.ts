@@ -11,10 +11,12 @@ import type { LiveRide } from '@shared/live'
 
 export interface Toast {
   id: number
-  tone: 'pr' | 'fuel' | 'info'
+  tone: 'pr' | 'fuel' | 'info' | 'wave'
   title: string
   body?: string
   at: number
+  /** A friend's wave: who, to wave back, and their avatar (core/avatar/card.ts) to wave on the toast. */
+  wave?: { from: string; avatar: unknown; back: boolean }
 }
 
 export interface FtpTestOutcome {
