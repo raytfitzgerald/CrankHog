@@ -16,6 +16,7 @@ import { Dialog } from '../../ui/Dialog'
 import { Input, Select } from '../../ui/form'
 import { useNow } from '../../ui/useNow'
 import { formatMetric, goalUnit, goalValue } from './metric'
+import { SafetyMenu } from './safety'
 import { RiderFace } from './shared'
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -47,6 +48,10 @@ function ChallengeCard({ c, me }: { c: CustomChallenge; me: string }) {
   const [board, setBoard] = useState<ChallengeRow[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+  // after a report or a block from the board
+  const [bump, setBump] = useState(0)
+  // again after joining or leaving, or anyone else's coming or going
   useEffect(() => {
     let live = true
     community
@@ -56,16 +61,20 @@ function ChallengeCard({ c, me }: { c: CustomChallenge; me: string }) {
     return () => {
       live = false
     }
-  }, [c.id])
+  }, [c.id, c.myStatus, c.members, bump])
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true)
+    setMsg(null)
     try {
       await fn()
       await refreshCommunity()
+    } catch (e) {
+      setMsg(errorText(e))
     } finally {
       setBusy(false)
     }
   }
+  const reload = () => setBump((b) => b + 1)
   const joined = (board ?? []).filter((r) => r.status === 'joined').sort((a, b) => b.value - a.value)
   const started = now >= c.startsAt
   const over = now >= c.endsAt
@@ -98,6 +107,7 @@ function ChallengeCard({ c, me }: { c: CustomChallenge; me: string }) {
               </div>
               <Bar value={r.value} goal={c.goal} />
             </div>
+            {r.userId !== me && <SafetyMenu rider={{ userId: r.userId, name: r.name }} onReported={reload} onBlocked={reload} />}
           </li>
         ))}
       </ul>
@@ -134,6 +144,11 @@ function ChallengeCard({ c, me }: { c: CustomChallenge; me: string }) {
           )
         )}
       </div>
+      {msg && (
+        <p className="pt-2 text-sm text-bad" role="alert">
+          {msg}
+        </p>
+      )}
     </section>
   )
 }

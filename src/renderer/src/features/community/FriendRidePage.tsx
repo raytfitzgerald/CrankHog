@@ -47,7 +47,15 @@ function TheirNotes({ r, name }: { r: RideSummary; name: string }) {
 /** A friend's ride, the way they see it in their History: whatever they share of it. */
 export function FriendRidePage() {
   return (
-    <TermsGate>
+    <TermsGate
+      back={
+        <Button asChild size="sm" variant="ghost" className="-ml-2">
+          <Link to="/community" search={{ tab: 'feed' }}>
+            <ArrowLeft className="size-3.5" /> Community
+          </Link>
+        </Button>
+      }
+    >
       <FriendRide />
       <SafetyDialogs />
     </TermsGate>

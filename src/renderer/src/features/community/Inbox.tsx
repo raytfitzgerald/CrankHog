@@ -49,9 +49,12 @@ function GiftLine({ g, from }: { g: Gift; from: { userId: string; name: string; 
   }
   const decline = async () => {
     setBusy(true)
+    setMsg(null)
     try {
       await community.answerGift(g.id, false)
       await refreshCommunity()
+    } catch (e) {
+      setMsg(errorText(e))
     } finally {
       setBusy(false)
     }
@@ -93,6 +96,7 @@ export function Inbox() {
   const me = state.profile?.userId
   const now = useNow(60_000)
   const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
   const duels = state.duels.filter((d) => d.status === 'pending' && d.opponent === me && d.endsAt > now)
   const gifts = state.gifts.filter((g) => g.status === 'pending' && g.to === me)
   const crews = state.crews.filter((c) => c.myStatus === 'invited')
@@ -101,9 +105,12 @@ export function Inbox() {
   const who = (id: string) => names.get(id) ?? { userId: id, name: 'A friend', photo: null, ftpW: null, weightKg: null }
   const answer = async (fn: () => Promise<unknown>) => {
     setBusy(true)
+    setMsg(null)
     try {
       await fn()
       await refreshCommunity()
+    } catch (e) {
+      setMsg(errorText(e))
     } finally {
       setBusy(false)
     }
@@ -137,6 +144,14 @@ export function Inbox() {
             <Button size="sm" variant="secondary" onClick={() => void navigate({ to: '/community', search: { tab: 'crews' } })}>
               See it
             </Button>
+            <button
+              type="button"
+              onClick={() => openReport({ kind: 'crew', id: c.id, rider: { userId: c.owner, name: 'the crew’s founder' } }, () => void refreshCommunity())}
+              className="p-1 text-ink-faint hover:text-bad"
+              aria-label="Report this crew’s name"
+            >
+              <Flag className="size-3.5" />
+            </button>
           </li>
         ))}
         {challenges.map((c) => (
@@ -151,6 +166,11 @@ export function Inbox() {
           </li>
         ))}
       </ul>
+      {msg && (
+        <p className="pt-1 text-sm text-bad" role="alert">
+          {msg}
+        </p>
+      )}
       {gifts.length > 0 && (
         <p className="pt-1 text-xs text-ink-faint">
           <GiftIcon className="mr-1 inline size-3" />A gifted workout goes into your library under Custom, tagged “gift”.

@@ -2,10 +2,12 @@
 // board, and a journey they can ride together. A member asks their friends in.
 import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Check, Plus, Users, X } from 'lucide-react'
+import { Check, Flag, Plus, Users, X } from 'lucide-react'
 import { hasBlockedWords } from '@core/community/filter'
 import { WORDS_REFUSED, type Crew } from '@cloud/community'
 import { community } from '../../community/client'
+import { refreshCommunity } from '../../community/runtime'
+import { openReport } from '../../community/safety'
 import { Button } from '../../ui/Button'
 import { Input } from '../../ui/form'
 import { Empty } from './shared'
@@ -47,13 +49,18 @@ export function CrewsTab() {
   }
   const answer = async (c: Crew, accept: boolean) => {
     setBusy(true)
+    setMsg(null)
     try {
       await community.answerCrew(c.id, accept)
-      await load()
+      // the badge and the inbox count the invitation until the store hears
+      await Promise.all([load(), refreshCommunity()])
+    } catch (e) {
+      setMsg(errorText(e))
     } finally {
       setBusy(false)
     }
   }
+  const reported = () => void Promise.all([load(), refreshCommunity()])
 
   if (error) return <Empty title="Couldn’t load your crews">{error}</Empty>
   if (!crews) return <div className="py-10 text-center text-sm text-ink-dim">Loading…</div>
@@ -80,9 +87,23 @@ export function CrewsTab() {
                 <Button size="sm" variant="ghost" disabled={busy} onClick={() => void answer(c, false)} aria-label={`Turn down ${c.name}`}>
                   <X className="size-3.5" />
                 </Button>
+                <button
+                  type="button"
+                  onClick={() => openReport({ kind: 'crew', id: c.id, rider: { userId: c.owner, name: 'the crew’s founder' } }, reported)}
+                  className="p-1 text-ink-faint hover:text-bad"
+                  aria-label="Report this crew’s name"
+                  data-testid="crew-invite-report"
+                >
+                  <Flag className="size-3.5" />
+                </button>
               </li>
             ))}
           </ul>
+          {msg && (
+            <p className="mt-2 text-sm text-bad" role="alert">
+              {msg}
+            </p>
+          )}
         </section>
       )}
       {mine.length === 0 ? (

@@ -19,7 +19,7 @@ import { Input, Select } from '../../ui/form'
 import { Segmented } from '../../ui/Segmented'
 import { useNow } from '../../ui/useNow'
 import { formatMetric } from './metric'
-import { SafetyDialogs } from './safety'
+import { SafetyDialogs, SafetyMenu } from './safety'
 import { Empty, RiderFace } from './shared'
 import { TermsGate } from './TermsGate'
 
@@ -27,9 +27,20 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 type Period = 'week' | 'month' | 'journey'
 const BOARD: SocialMetric[] = ['distance', 'time', 'climb', 'tss']
 
+/** The way back to the Crews tab, above everything on the page. */
+function BackLink() {
+  return (
+    <Button asChild size="sm" variant="ghost" className="-ml-2">
+      <Link to="/community" search={{ tab: 'crews' }} data-testid="back-to-community">
+        <ArrowLeft className="size-3.5" /> Crews
+      </Link>
+    </Button>
+  )
+}
+
 export function CrewPage() {
   return (
-    <TermsGate>
+    <TermsGate back={<BackLink />}>
       <CrewView />
       <SafetyDialogs />
     </TermsGate>
@@ -101,13 +112,11 @@ function CrewView() {
   const back = (
     // below the window's drag strip (AppShell), which would swallow the click
     <div className="pt-12 md:pt-14">
-      <Button asChild size="sm" variant="ghost" className="-ml-2">
-        <Link to="/community" search={{ tab: 'crews' }} data-testid="back-to-community">
-          <ArrowLeft className="size-3.5" /> Crews
-        </Link>
-      </Button>
+      <BackLink />
     </div>
   )
+  // after a report or a block from a row: a reported crew-mate shows as "Rider" now, a blocked one not at all
+  const reload = () => setBump((b) => b + 1)
   const wrap = (body: React.ReactNode) => (
     <div className="mx-auto max-w-5xl px-4 pb-12 md:px-8">
       {back}
@@ -251,11 +260,24 @@ function CrewView() {
                       {m.rides} {m.rides === 1 ? 'ride' : 'rides'}
                     </span>
                     <span className="w-24 text-right font-display tabular-nums">{formatMetric(metric, valueOf(m), units)}</span>
+                    {m.userId === me ? <span className="w-8" aria-hidden /> : <SafetyMenu rider={{ userId: m.userId, name: m.name }} onReported={reload} onBlocked={reload} />}
                   </li>
                 ))}
               </ol>
             )}
-            {invited.length > 0 && <p className="mt-3 text-xs text-ink-faint">Asked and not joined yet: {invited.map((m) => m.name).join(', ')}</p>}
+            {invited.length > 0 && (
+              <div className="mt-3">
+                <div className="text-xs text-ink-faint">Asked and not joined yet</div>
+                <ul className="mt-1 flex flex-wrap gap-2">
+                  {invited.map((m) => (
+                    <li key={m.userId} className="flex items-center gap-1 rounded-full border border-line py-0.5 pl-2.5 pr-0.5 text-xs text-ink-dim" data-testid="crew-invited">
+                      {m.userId === me ? 'You' : m.name}
+                      {m.userId !== me && <SafetyMenu rider={{ userId: m.userId, name: m.name }} onReported={reload} onBlocked={reload} />}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </CardBody>
         </Card>
 
