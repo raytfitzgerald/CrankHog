@@ -32,6 +32,16 @@ function ReportForm({ target, onClose }: { target: ReportTarget & { onDone?: (bl
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<string | null>(null)
+  // whether the rider was blocked too, once the report is in
+  const [sent, setSent] = useState<{ blocked: boolean } | null>(null)
+  /**
+   * Closes the form, then hides what was reported. In that order: `onDone` can leave the page (a profile goes back
+   * to Community), and the page it lands on mounts its own dialogs, which would show a form still in the store.
+   */
+  const close = () => {
+    onClose()
+    if (sent) target.onDone?.(sent.blocked)
+  }
 
   const send = async () => {
     if (!reason) return
@@ -42,7 +52,8 @@ function ReportForm({ target, onClose }: { target: ReportTarget & { onDone?: (bl
       if (alsoBlock) await community.block(target.rider.userId)
       // friends and names again: a reported rider shows as "Rider" now, a blocked one not at all
       await refreshCommunity()
-      target.onDone?.(alsoBlock)
+      // what was reported is hidden once the rider has read this and closed it (close)
+      setSent({ blocked: alsoBlock })
       setDone(
         alsoBlock
           ? `Thanks. It’s hidden, ${target.rider.name} is blocked, and the developer will act on your report within 24 hours.`
@@ -58,12 +69,12 @@ function ReportForm({ target, onClose }: { target: ReportTarget & { onDone?: (bl
   return (
     <Dialog
       open
-      onOpenChange={(o) => !o && onClose()}
+      onOpenChange={(o) => !o && close()}
       title={titleFor(target)}
       description={done ? undefined : REPORT_PROMISE}
       footer={
         done ? (
-          <Button variant="primary" onClick={onClose}>
+          <Button variant="primary" onClick={close} data-testid="report-close">
             Done
           </Button>
         ) : (
@@ -132,8 +143,9 @@ function BlockQuestion({ rider, onClose }: { rider: RiderRef & { onDone?: () => 
     try {
       await community.block(rider.userId)
       await refreshCommunity()
-      rider.onDone?.()
+      // closed first: onDone can leave the page, and the next page's dialogs read the same store
       onClose()
+      rider.onDone?.()
     } catch (e) {
       setError(errorText(e))
     } finally {
