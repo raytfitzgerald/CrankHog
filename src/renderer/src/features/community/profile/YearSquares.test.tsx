@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { SPORT_BIT } from '@core/community/profile-card'
 import { YearSquares } from './sections'
@@ -14,13 +14,26 @@ describe('YearSquares', () => {
     const { container } = render(<YearSquares year={{ from: '2026-11-30', load, sports }} />)
     expect(screen.getByText('1 day with a ride and 6 days of other sports in the last year')).toBeTruthy()
     expect(screen.getByTestId('year-key').textContent).toContain('Other sports')
-    const titles = [...container.querySelectorAll('rect title')].map((t) => t.textContent)
-    expect(titles[8]).toMatch(/: ride, 45 TSS$/)
-    expect(titles[0]).toMatch(/: run, 30 TSS$/)
-    expect(titles[2]).toMatch(/: rest$/)
     const fills = [...container.querySelectorAll('rect')].map((r) => (r as SVGRectElement).style.fill)
     expect(fills[8]).toBe('var(--color-power)')
     expect(fills[0]).toBe('var(--color-cadence)')
+  })
+
+  it('says on hover what a day was, for how long and how hard', () => {
+    const minutes = [30, 40, 0, 35, 25, 0, 45, 20, 95, 0]
+    const { container } = render(<YearSquares year={{ from: '2026-11-30', load, sports, minutes }} />)
+    const hover = (i: number) => {
+      fireEvent.pointerEnter(container.querySelector(`rect[data-day="${i}"]`)!)
+      return screen.getByTestId('year-day').textContent
+    }
+    expect(hover(8)).toBe('Tue, Dec 8Ride · 1h 35m · 45 TSS')
+    expect(hover(0)).toBe('Mon, Nov 30Run · 30m · 30 TSS')
+    expect(hover(2)).toBe('Wed, Dec 2Rest day')
+    // a card from before the minutes says the rest
+    cleanup()
+    const older = render(<YearSquares year={{ from: '2026-11-30', load, sports }} />)
+    fireEvent.pointerEnter(older.container.querySelector('rect[data-day="8"]')!)
+    expect(screen.getByTestId('year-day').textContent).toBe('Tue, Dec 8Ride · 45 TSS')
   })
 
   it('on a card from 1.8.0, says the squares are every sport', () => {

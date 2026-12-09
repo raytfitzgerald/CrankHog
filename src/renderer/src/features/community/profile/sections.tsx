@@ -2,6 +2,7 @@
 // (core/community/profile-card.ts): lifetime totals and form (in the header,
 // beside the avatar), the year of training, the power curve beside yours, and
 // the passport.
+import { useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Stamp } from 'lucide-react'
 import type { FeedActivity } from '@core/community/activity'
@@ -131,6 +132,14 @@ function yearSubtitle({ days, rideDays, otherDays }: ReturnType<typeof yearDays>
  * Every day of the last 53 weeks as a square, darker for more training load: power's colour for a day with a ride,
  * cadence's for one with only other sports (runs, swims, anything else).
  */
+/** What a day's square says when it's hovered or tapped: what was done, for how long, and how hard. */
+function dayLabel(bits: number, load: number, minutes: number | undefined): string {
+  const what = SPORT_NAMES.filter(([b]) => bits & b).map(([, name]) => name)
+  if (what.length === 0 && load <= 0 && !minutes) return 'Rest day'
+  const sport = what.length > 0 ? what.join(' and ') : 'Training'
+  return [sport.charAt(0).toUpperCase() + sport.slice(1), minutes ? formatDurationShort(minutes * 60) : null, load > 0 ? `${load} TSS` : null].filter(Boolean).join(' · ')
+}
+
 export function YearSquares({ year }: { year: NonNullable<ProfileCard['year']> }) {
   const loads = year.load
   const sports = year.sports
@@ -143,43 +152,66 @@ export function YearSquares({ year }: { year: NonNullable<ProfileCard['year']> }
   const hasOther = (count.otherDays ?? 0) > 0
   const from = new Date(`${year.from}T12:00:00`)
   const fill = (l: number, ride: boolean) => ({ fill: ride ? 'var(--color-power)' : 'var(--color-cadence)', opacity: 0.25 + l * 0.1875 })
+  const box = useRef<HTMLDivElement>(null)
+  // the square under the pointer (or last tapped) and where it sits in the card, for its label
+  const [hover, setHover] = useState<{ i: number; x: number; y: number } | null>(null)
+  const show = (i: number, el: SVGRectElement) => {
+    const outer = box.current?.getBoundingClientRect()
+    const r = el.getBoundingClientRect()
+    // kept inside the card at either end of the year
+    if (outer) setHover({ i, x: Math.max(70, Math.min(outer.width - 70, r.left + r.width / 2 - outer.left)), y: r.top - outer.top })
+  }
+  const dayOf = (i: number) => {
+    const d = new Date(from)
+    d.setDate(d.getDate() + i)
+    return d
+  }
   return (
     <Card>
       <CardHeader title="A year of training" subtitle={yearSubtitle(count)} />
       <CardBody>
-        <div className="overflow-x-auto">
-          <svg
-            viewBox={`0 0 ${weeks * (cell + gap)} ${7 * (cell + gap)}`}
-            className="h-auto w-full min-w-[520px]"
-            role="img"
-            aria-label={`Training on ${count.days} of the last ${loads.length} days`}
-          >
-            {loads.map((v, i) => {
-              const bits = sports?.[i] ?? 0
-              // a day with an activity but no load still shows, at the lightest
-              const l = Math.max(level(v), bits > 0 ? 1 : 0)
-              // without sports (a card from 1.8.0) every day is drawn as before
-              const ride = !sports || (bits & SPORT_BIT.ride) !== 0
-              const what = SPORT_NAMES.filter(([b]) => bits & b).map(([, name]) => name)
-              const d = new Date(from)
-              d.setDate(d.getDate() + i)
-              const label = l === 0 ? 'rest' : [what.join(' and '), v > 0 && `${v} TSS`].filter(Boolean).join(', ')
-              return (
-                <rect
-                  key={i}
-                  x={Math.floor(i / 7) * (cell + gap)}
-                  y={(i % 7) * (cell + gap)}
-                  width={cell}
-                  height={cell}
-                  rx={2}
-                  className={l === 0 ? 'fill-panel-3' : undefined}
-                  style={l === 0 ? undefined : fill(l, ride)}
-                >
-                  <title>{`${d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}: ${label}`}</title>
-                </rect>
-              )
-            })}
-          </svg>
+        <div ref={box} className="relative" onPointerLeave={() => setHover(null)}>
+          <div className="overflow-x-auto">
+            <svg
+              viewBox={`0 0 ${weeks * (cell + gap)} ${7 * (cell + gap)}`}
+              className="h-auto w-full min-w-[520px]"
+              role="img"
+              aria-label={`Training on ${count.days} of the last ${loads.length} days`}
+            >
+              {loads.map((v, i) => {
+                const bits = sports?.[i] ?? 0
+                // a day with an activity but no load still shows, at the lightest
+                const l = Math.max(level(v), bits > 0 ? 1 : 0)
+                // without sports (a card from 1.8.0) every day is drawn as before
+                const ride = !sports || (bits & SPORT_BIT.ride) !== 0
+                return (
+                  <rect
+                    key={i}
+                    x={Math.floor(i / 7) * (cell + gap)}
+                    y={(i % 7) * (cell + gap)}
+                    width={cell}
+                    height={cell}
+                    rx={2}
+                    className={cn(l === 0 ? 'fill-panel-3' : undefined, hover?.i === i && 'stroke-ink stroke-[1.5]')}
+                    style={l === 0 ? undefined : fill(l, ride)}
+                    onPointerEnter={(e) => show(i, e.currentTarget)}
+                    data-day={i}
+                  />
+                )
+              })}
+            </svg>
+          </div>
+          {hover && (
+            <div
+              className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-lg border border-line-strong bg-panel-2 px-2.5 py-1.5 text-xs shadow-lg"
+              style={{ left: hover.x, top: hover.y - 6 }}
+              role="status"
+              data-testid="year-day"
+            >
+              <div className="font-semibold">{dayOf(hover.i).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</div>
+              <div className="text-ink-dim">{dayLabel(sports?.[hover.i] ?? 0, loads[hover.i] ?? 0, year.minutes?.[hover.i])}</div>
+            </div>
+          )}
         </div>
         <div className="mt-2 flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-[11px] text-ink-faint">
           {hasOther && (
