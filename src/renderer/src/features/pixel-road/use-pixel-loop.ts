@@ -8,6 +8,7 @@ import {
   ART_H,
   BIOMES,
   biomeAt,
+  boardsInView,
   castScreenX,
   createWorld,
   describeWeather,
@@ -16,11 +17,15 @@ import {
   hillsRoad,
   HOG_IN_SHOT_M,
   nightAmount,
+  onTheClock,
   placeForZone,
   Raster,
   reliefRoad,
   renderFrame,
   seedFromId,
+  smokeClick,
+  smokeOn,
+  SMOKER_IDLE,
   SpriteCache,
   standingNext,
   weatherNow,
@@ -28,14 +33,17 @@ import {
   PX_PER_M,
   LANE,
   ROAD_BASE,
+  type BillboardContext,
   type CastInput,
   type CastKind,
   type PixelLayout,
+  type Smoker,
   type WeatherKind,
   type World,
   type WeatherTimeline,
 } from '@core/pixel-road'
 import { advanceHogRace } from '../../brand/hog/useHogRace'
+import { isNative } from '../../platform/native'
 import { currentPace } from '../journeys/frame-pace'
 import { advanceRideAlong } from '../../coach/ride-along/race'
 import { liveStore } from '../../stores/live'
@@ -44,7 +52,7 @@ import { settingsStore } from '../../stores/settings'
 import { rideRise } from './ride-relief'
 
 const FRAME_MS = 1000 / 30
-/** How often to ask the clock whether it is night: a sunset fades over DUSK_S either side, in five palette steps. */
+/** How often to ask the clock whether it is night (a sunset fades over DUSK_S either side, in five palette steps), and whether the rider is on the clock. */
 const NIGHT_CHECK_MS = 5_000
 const COACH_RPM = 88
 const HOG_RPM = 94
@@ -68,6 +76,27 @@ const view = {
   crank: { rider: 0, coach: 0, hog: 0 } as Record<CastKind, number>,
   standing: { rider: false, coach: false, hog: false } as Record<CastKind, boolean>,
   caches: { sprites: new SpriteCache(), sky: new Map<string, Uint32Array>() },
+  /** A hog rider's board being smoked (`@core/pixel-road/smoker`). */
+  smoker: SMOKER_IDLE as Smoker,
+  /** What the last frame showed, for working out what a click landed on. */
+  shown: null as { world: World; artW: number; riderX: number; cameraM: number; night: number; billboards: BillboardContext } | null,
+}
+
+/**
+ * A click on the road at (x, y), art px: it smokes the hog rider's board it lands on, or keeps one smoking. True on
+ * the click that fills a board. Only where the joke boards are (never the iPhone build).
+ */
+export function smokeHogAt(x: number, y: number): boolean {
+  const s = view.shown
+  if (!s || s.billboards.set !== 'all') return false
+  const r = smokeClick(view.smoker, boardsInView(s.world, s.artW, s.riderX, s.cameraM, s.night, s.billboards), x, y, performance.now())
+  view.smoker = r.smoker
+  return r.fired
+}
+
+/** The smoke clears (once the pulled pork has been seen). */
+export function clearSmoke(): void {
+  view.smoker = SMOKER_IDLE
 }
 
 /**
@@ -93,6 +122,21 @@ function forRide(rideId: string, distanceM: number): void {
   view.weather = weatherTimeline(seed)
   view.cameraM = distanceM
   view.animS = 0
+  view.smoker = SMOKER_IDLE
+}
+
+/** The world the ride screen shows before recording starts. */
+const PREVIEW_RIDE = 'preview'
+
+/**
+ * Which billboards stand by the road: the hog riders everywhere, and the boards that are only the joke everywhere
+ * but the App Store build, like the two wolves on Home. The company truck comes out on a weekday between nine and five.
+ * Before recording, a hog rider's board also stands at the start of the road, so there's one to smoke off the bike.
+ */
+function billboardsNow(): { riding: BillboardContext; before: BillboardContext } {
+  const now = new Date()
+  const riding: BillboardContext = { set: isNative() ? 'tame' : 'all', onTheClock: onTheClock(now.getDay(), now.getHours()) }
+  return { riding, before: { ...riding, start: true } }
 }
 
 function clockNight(): number {
@@ -122,6 +166,7 @@ export function usePixelLoop(
     const image = new ImageData(layout.artW, ART_H)
     const raster = new Raster(layout.artW, ART_H, new Uint32Array(image.data.buffer))
     let night = clockNight()
+    let billboards = billboardsNow()
     let lastNightCheck = performance.now()
     let last = 0
     let lastPlace = ''
@@ -131,13 +176,14 @@ export function usePixelLoop(
     const draw = (now: number) => {
       const ride = rideStore.getState()
       const live = liveStore.getState()
-      forRide(ride.rideId ?? 'preview', ride.snapshot?.distanceM ?? 0)
+      forRide(ride.rideId ?? PREVIEW_RIDE, ride.snapshot?.distanceM ?? 0)
       const world = view.world!
       const dt = last === 0 ? 0 : Math.min(0.5, (now - last) / 1000)
       last = now
       // often enough that a sunset fades through all its steps rather than jumping
       if (now - lastNightCheck > NIGHT_CHECK_MS) {
         night = clockNight()
+        billboards = billboardsNow()
         lastNightCheck = now
       }
 
@@ -190,6 +236,7 @@ export function usePixelLoop(
       add('rider', 0)
 
       const imperial = settingsStore.getState().units === 'imperial'
+      const boards = view.rideId === PREVIEW_RIDE ? billboards.before : billboards.riding
       renderFrame(
         raster,
         {
@@ -204,9 +251,12 @@ export function usePixelLoop(
           // a board stuck on a still screen would soon say the wrong distance
           boards: reduced ? null : imperial ? { unitM: 1609.344, label: 'mi' } : { unitM: 1000, label: 'km' },
           road,
+          billboards: boards,
+          smoke: view.smoker.n !== null ? { n: view.smoker.n, amount: smokeOn(view.smoker, view.smoker.n, now) } : null,
         },
         view.caches,
       )
+      view.shown = { world, artW: layout.artW, riderX: layout.riderX, cameraM: view.cameraM, night, billboards: boards }
       ctx.putImageData(image, 0, 0)
 
       // where the coach's head is on screen, in CSS px, for their speech bubble to ride over
