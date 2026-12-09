@@ -1019,3 +1019,74 @@ describe.skipIf(!LIVE || !FIXES)('community review fixes, against a local Supaba
     await api.d.community.deleteCrew(crew)
   }, 60_000)
 })
+
+const WAVE_FIXES = LIVE && sql(`select to_regclass('public.waves_at') is not null`) === 't'
+
+describe.skipIf(!LIVE || !WAVE_FIXES)('waves and limits after review, against a local Supabase', () => {
+  let cfg: CloudConfig & { mail: string }
+  const run = `w${Date.now().toString(36)}`
+  const who = ['a', 'b', 'c'] as const
+  type Who = (typeof who)[number]
+  const emails = { a: `ivy-${run}@crankhog.test`, b: `jon-${run}@crankhog.test`, c: `kim-${run}@crankhog.test` }
+  const stores = { a: memoryStorage(), b: memoryStorage(), c: memoryStorage() }
+  const api: Record<Who, CloudApi> = {} as never
+  const uid: Record<Who, string> = {} as never
+  const token = (w: Who) => (JSON.parse(stores[w].getItem('crankhog-cloud')!) as { access_token: string }).access_token
+  const rest = (w: Who | null, path: string, init: RequestInit = {}) =>
+    fetch(`${cfg.url}/rest/v1/${path}`, { ...init, headers: { apikey: cfg.key, ...(w ? { authorization: `Bearer ${token(w)}` } : {}), 'content-type': 'application/json', prefer: 'return=representation', ...init.headers } })
+
+  beforeAll(async () => {
+    cfg = localStack()
+    for (const w of who) {
+      api[w] = await signUp(cfg, emails[w], stores[w])
+      await api[w].community.saveProfile({ displayName: { a: 'Ivy', b: 'Jon', c: 'Kim' }[w], photo: null, ftpW: 250, weightKg: 75, shareRides: true, status: null, card: null })
+      uid[w] = (await api[w].community.profile())!.userId
+    }
+    // Ivy is friends with Jon and Kim
+    for (const y of ['b', 'c'] as const) {
+      expect(await api.a.community.addFriend(emails[y])).toBe('requested')
+      expect(await api[y].community.addFriend(emails.a)).toBe('accepted')
+    }
+  }, 90_000)
+
+  it('lets nobody delete a wave, so the 20-second gap holds, and lets no one signed out near the table', async () => {
+    await api.a.community.wave(uid.b, false)
+    const gone = await rest('a', `waves?from_user=eq.${uid.a}`, { method: 'DELETE' })
+    expect(gone.status).toBeGreaterThanOrEqual(400)
+    expect(sql(`select count(*) from public.waves where from_user = '${uid.a}'`)).toBe('1')
+    await expect(api.a.community.wave(uid.b, false)).rejects.toThrow(/You just waved/)
+    expect((await rest(null, 'waves?select=id')).status).toBeGreaterThanOrEqual(400)
+    expect((await rest(null, 'waves', { method: 'POST', body: JSON.stringify({ from_user: uid.a, to_user: uid.b }) })).status).toBeGreaterThanOrEqual(400)
+  })
+
+  it('clears everyone’s waves from before yesterday as any wave is sent', async () => {
+    // (inserting dates it now, whatever it says: the trigger. So it's dated back after)
+    sql(`insert into public.waves (from_user, to_user) values ('${uid.c}', '${uid.a}'); update public.waves set created_at = now() - interval '3 days' where from_user = '${uid.c}'`)
+    expect(sql(`select count(*) from public.waves where from_user = '${uid.c}'`)).toBe('1')
+    await api.b.community.wave(uid.a, false)
+    expect(sql(`select count(*) from public.waves where from_user = '${uid.c}'`)).toBe('0')
+  })
+
+  it('never passes a wave between riders kept apart, or from a banned rider', async () => {
+    await api.c.community.block(uid.a)
+    await expect(api.a.community.wave(uid.c, false)).rejects.toThrow()
+    await expect(api.c.community.wave(uid.a, false)).rejects.toThrow()
+    await api.c.community.unblock(uid.a)
+    sql(`insert into public.community_bans (user_id, reason) values ('${uid.b}', 'test') on conflict do nothing`)
+    try {
+      sql(`delete from public.waves where from_user = '${uid.b}'`)
+      await expect(api.b.community.wave(uid.a, false)).rejects.toThrow()
+    } finally {
+      sql(`delete from public.community_bans where user_id = '${uid.b}'`)
+    }
+  })
+
+  it('gives no allowance back for a deleted cheer', async () => {
+    for (let i = 0; i < 30; i++) {
+      await api.a.community.sendCheer(uid.b, '2027-04-24', null, `Go ${i}`)
+      const mine = (await api.a.community.cheers()).filter((x) => x.from === uid.a)
+      for (const c of mine) await api.a.community.deleteCheer(c.id)
+    }
+    await expect(api.a.community.sendCheer(uid.b, '2027-04-24', null, 'One more')).rejects.toThrow(/a lot of cheers for one day/)
+  }, 60_000)
+})

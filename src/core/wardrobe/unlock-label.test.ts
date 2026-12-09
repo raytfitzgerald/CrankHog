@@ -16,12 +16,26 @@ describe('unlockLabel', () => {
     expect(unlockLabel({ kind: 'month-goal', goal: 'climb' }, 'metric')).toBe('Climb 8,849 m in a month')
     expect(unlockLabel({ kind: 'month-goal', goal: 'distance' }, 'imperial')).toBe('Ride 311 mi in a month')
     expect(unlockLabel({ kind: 'secret', id: 'spqr' }, 'metric')).toBe('Hidden')
+    expect(unlockLabel({ kind: 'climb', m: 10_000 }, 'metric')).toBe('Climb 10,000 m in total')
+    expect(unlockLabel({ kind: 'climb', m: 10_000 }, 'imperial')).toBe('Climb 32,809 ft in total')
+    expect(unlockLabel({ kind: 'journeys', count: 1 }, 'metric')).toBe('Finish a journey')
+    expect(unlockLabel({ kind: 'journeys', count: 5 }, 'metric')).toBe('Finish 5 journeys')
+  })
+
+  it('says how far along climbing and journeys are, in the rider’s units', () => {
+    expect(progressLabel({ kind: 'climb', m: 10_000 }, { value: 3400, target: 10_000 }, 'metric')).toBe('3,400 of 10,000 m')
+    expect(progressLabel({ kind: 'climb', m: 10_000 }, { value: 3400, target: 10_000 }, 'imperial')).toBe('11,154 of 32,809 ft')
+    expect(progressLabel({ kind: 'journeys', count: 5 }, { value: 2, target: 5 }, 'metric')).toBe('2 of 5 journeys')
   })
 
   it('says what the achievements behind an item ask, in their own words', () => {
     expect(unlockLabel({ kind: 'achievement', ids: ['early-bird', 'night-owl'] }, 'metric')).toBe('Start a ride before 6 am, and one after 9 pm')
     expect(unlockLabel({ kind: 'achievement', ids: ['ftp-test'] }, 'metric')).toBe('Finish an FTP test')
     expect(unlockLabel({ kind: 'achievement', ids: ['wkg-4'] }, 'metric')).toBe('Reach 4 W/kg')
+    expect(unlockLabel({ kind: 'achievement', ids: ['wkg-4.5'] }, 'metric')).toBe('Reach 4.5 W/kg')
+    expect(unlockLabel({ kind: 'achievement', ids: ['wkg-3.5'] }, 'metric')).toBe('Reach 3.5 W/kg')
+    expect(unlockLabel({ kind: 'achievement', ids: ['week-3'] }, 'metric')).toBe('Ride three times in seven days')
+    expect(unlockLabel({ kind: 'achievement', ids: ['week-5'] }, 'metric')).toBe('Ride five times in seven days')
   })
 
   it('has a label for every rule in the catalogue', () => {

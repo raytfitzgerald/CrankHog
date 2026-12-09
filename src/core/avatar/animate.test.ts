@@ -55,7 +55,8 @@ describe('the avatar clock', () => {
   it('holds still under Reduce Motion, but for an emote asked for', () => {
     const c = new AvatarClock(1, 0)
     const still = run(c, 0, 20_000).map((_, i) => c.pose(i * 80, true))
-    expect(new Set(still.map((p) => JSON.stringify({ ...p, swing: 0, spin: 0 }))).size).toBe(1)
+    // the ponytail and the propeller rest too
+    expect(new Set(still.map((p) => JSON.stringify(p))).size).toBe(1)
     c.play('wave', 30_000)
     expect(c.pose(30_100, true).armR).toMatch(/wave/)
   })
@@ -83,8 +84,30 @@ describe('the avatar clock', () => {
     }
     expect([...seen].sort()).toEqual(['cheer', 'jump', 'spin'])
     expect(pickTrick(null, 0.999)).toBe('spin')
-    const tapped = new Set(Array.from({ length: 50 }, (_, i) => pickTrick(null, i / 50, false)))
+    const tapped = new Set(Array.from({ length: 50 }, (_, i) => pickTrick(null, i / 50, { canHover: false })))
     expect(tapped.has('wave')).toBe(true)
+    // Reduce Motion: no jumping or spinning
+    const calm = new Set(Array.from({ length: 50 }, (_, i) => pickTrick(i % 2 ? 'flex' : 'cheer', i / 50, { reduced: true })))
+    expect([...calm].sort()).toEqual(['cheer', 'flex'])
+  })
+
+  it('never fidgets the same way twice running', () => {
+    for (const mood of [0.1, 0.6, 0.95]) {
+      const c = new AvatarClock(6, 0)
+      c.setMood(mood)
+      const seen = c as unknown as { fidget: { kind: string; at: number } | null }
+      const kinds: string[] = []
+      let at = -1
+      for (let t = 0; t < 900_000; t += 80) {
+        c.pose(t)
+        if (seen.fidget && seen.fidget.at !== at) {
+          at = seen.fidget.at
+          kinds.push(seen.fidget.kind)
+        }
+      }
+      expect(kinds.length).toBeGreaterThan(20)
+      for (let i = 1; i < kinds.length; i++) expect(kinds[i], `${mood} #${i}`).not.toBe(kinds[i - 1])
+    }
   })
 
   it('reads form as mood', () => {

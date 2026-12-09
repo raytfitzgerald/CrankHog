@@ -25,7 +25,9 @@ export function avatarCard(worn: Outfit, body: { sex: Sex; skin: string; hair: s
 export function readAvatar(raw: unknown): AvatarCard | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const r = raw as Record<string, unknown>
-  if (r.v !== 1) return null
+  // a later version's card still has the fields this one knows: read those, so a friend on a newer app isn't drawn
+  // as the default rider
+  if (typeof r.v !== 'number' || !(r.v >= 1)) return null
   const outfit: Partial<Outfit> = {}
   const o = r.outfit && typeof r.outfit === 'object' && !Array.isArray(r.outfit) ? (r.outfit as Record<string, unknown>) : {}
   for (const s of SLOTS) {

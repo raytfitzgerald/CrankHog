@@ -22,7 +22,7 @@ export function WardrobeUnlocksLine({ rideId }: { rideId: string }) {
   return (
     <p className="mt-2 text-sm text-ink-dim" data-testid="wardrobe-unlocks-line">
       New in your wardrobe: {opened.map(itemTitle).join(', ')}.{' '}
-      <Link to="/wardrobe" className="font-semibold text-accent hover:underline">
+      <Link to="/you" search={{ tab: 'wardrobe' }} className="font-semibold text-accent hover:underline">
         Open the wardrobe
       </Link>
     </p>

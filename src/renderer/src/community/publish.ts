@@ -53,11 +53,23 @@ export async function publishCommunity(deps: {
       await client.saveProfile(profile)
       next.push({ id: stateId('profile'), kind: KIND, key: 'profile', hash: ph, rev: 0 })
     } catch (e) {
-      // a card the cloud won't take (too big, say), or an avatar a database without its column turns down, mustn't
-      // keep the rides back: the rest of the profile goes up, the card and avatar already there stay, and the new
-      // ones are tried again next time (no hash saved)
-      if (!profile.card && profile.avatar === undefined) throw e
-      await client.saveProfile({ ...profile, card: undefined, avatar: undefined })
+      // an avatar a database without its column turns down, or a card the cloud won't take (too big, say), mustn't
+      // keep the rides back. First without the avatar: the card (or the card taken down, with awards off) still goes,
+      // and with a database that only lacks avatars that's the whole profile, so its hash is kept and it isn't sent
+      // twice on every pass. Then without either: the rest goes up, what's there stays, both are tried again next time.
+      if (profile.avatar !== undefined) {
+        try {
+          await client.saveProfile({ ...profile, avatar: undefined })
+          next.push({ id: stateId('profile'), kind: KIND, key: 'profile', hash: ph, rev: 0 })
+          // (the avatar is tried again when anything in the profile changes)
+        } catch (again) {
+          if (!profile.card) throw again
+          await client.saveProfile({ ...profile, card: undefined, avatar: undefined })
+        }
+      } else {
+        if (!profile.card) throw e
+        await client.saveProfile({ ...profile, card: undefined })
+      }
     }
   }
 

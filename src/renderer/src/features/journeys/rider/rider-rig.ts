@@ -173,6 +173,10 @@ function chinStrap(eyes: EyeLine): THREE.Group {
 // ---- small helpers, all in the rig's own space (the rig root sits at identity while it is posed) ----
 
 const _a = new THREE.Vector3()
+const _tailWant = new THREE.Vector3()
+const _tailInRig = new THREE.Quaternion()
+const _tailRig = new THREE.Quaternion()
+const _tailParent = new THREE.Quaternion()
 const _b = new THREE.Vector3()
 const _q = new THREE.Quaternion()
 const _pq = new THREE.Quaternion()
@@ -696,12 +700,13 @@ export class RiderRig {
     const tail = this.ponytail
     if (!tail?.parent) return
     const wind = Math.min(1, speedMps / 7)
-    const want = new THREE.Vector3(sway * 0.35, -(1 - 0.6 * wind), -(0.12 + 1.1 * wind)).normalize()
+    // every frame, for every rider with a ponytail: scratch objects, never new ones
+    const want = _tailWant.set(sway * 0.35, -(1 - 0.6 * wind), -(0.12 + 1.1 * wind)).normalize()
     this.hang.lerp(want, Math.min(1, dt * 7)).normalize()
     // the tail's own frame turned so it hangs along `hang` in the rig, then as seen from the head it's tied to
-    const inRig = new THREE.Quaternion().setFromUnitVectors(HANG, this.hang)
-    const rig = this.root.getWorldQuaternion(new THREE.Quaternion())
-    const parent = tail.parent.getWorldQuaternion(new THREE.Quaternion())
+    const inRig = _tailInRig.setFromUnitVectors(HANG, this.hang)
+    const rig = this.root.getWorldQuaternion(_tailRig)
+    const parent = tail.parent.getWorldQuaternion(_tailParent)
     tail.quaternion.copy(parent.invert().multiply(rig).multiply(inRig))
     tail.updateMatrixWorld(true)
   }

@@ -170,7 +170,7 @@ function ProfileSection({ save, signedIn }: { save: SaveCommunity; signedIn: boo
       >
         <Switch checked={prefs.shoutouts} onChange={(v) => void saveProfile({ shoutouts: v })} label={prefs.shoutouts ? 'On' : 'Off'} />
       </Field>
-      <Field label="Waves" hint="While you ride, friends can wave at you from your profile or their Friends list. A note pops up with a wave back. Off, waves don’t show here.">
+      <Field label="Waves" hint="While you ride, friends can wave at you from your profile or their Friends list, and a note pops up with a wave back. Off, waves don’t show on any of your devices.">
         <Switch checked={prefs.waves} onChange={(v) => void patchSettings({ community: { waves: v } })} label={prefs.waves ? 'On' : 'Off'} />
       </Field>
       {msg && (

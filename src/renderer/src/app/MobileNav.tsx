@@ -6,9 +6,10 @@ import { DeviceStatusBar } from '../features/devices/DeviceStatusBar'
 import { openBugReport } from '../features/support/open'
 import { hasBikeFund } from '@core/support/bike-fund'
 import { BikeFundDialog } from '../features/support/BikeFund'
-import { AccountDialog, AccountRow } from '../features/account/AccountButton'
+import { AccountRow } from '../features/account/AccountButton'
 import { chooseRide } from '../features/ride/setup'
 import { useRide } from '../stores/ride'
+import { useWardrobe } from '../wardrobe/store'
 import { Dialog } from '../ui/Dialog'
 import { cn } from '../ui/cn'
 import { badgeText, NAV } from './nav'
@@ -58,15 +59,13 @@ function MobileRideTab() {
 export function MobileTabBar() {
   const [more, setMore] = useState(false)
   const [fund, setFund] = useState(false)
-  const [account, setAccount] = useState(false)
   const path = useRouterState({ select: (s) => s.location.pathname })
   const MORE = useNavItems().filter((n) => !TABS.has(n.to))
-  const waiting = MORE.reduce((n, m) => n + m.badge, 0)
-  // what the dot stands for, item by item ("7 new, 2 waiting")
-  const waitingLabel = MORE.filter((m) => m.badge > 0)
-    .map((m) => m.badgeLabel)
-    .join(', ')
-  const inMore = MORE.some((n) => path.startsWith(n.to))
+  const fresh = useWardrobe((s) => s.fresh.length)
+  const waiting = MORE.reduce((n, m) => n + m.badge, 0) + fresh
+  // what the dot stands for, item by item ("7 new, 2 waiting"): the wardrobe's new things are on the rider's tile
+  const waitingLabel = [...(fresh > 0 ? [`${fresh} new`] : []), ...MORE.filter((m) => m.badge > 0).map((m) => m.badgeLabel)].join(', ')
+  const inMore = MORE.some((n) => path.startsWith(n.to)) || path.startsWith('/you')
   const tab = ({ to, label, icon: Icon }: (typeof NAV)[number]) => (
     <Link key={to} to={to} activeOptions={{ exact: to === '/' }} className={tabClass} activeProps={tabActive}>
       <Icon className="size-5" aria-hidden />
@@ -128,17 +127,10 @@ export function MobileTabBar() {
               <Bike className="size-4" aria-hidden /> Bike fund
             </button>
           )}
-          <AccountRow
-            onClick={() => {
-              setMore(false)
-              setAccount(true)
-            }}
-            className="col-span-2 rounded-xl border border-line bg-panel-2 px-3 py-3"
-          />
+          <AccountRow onClick={() => setMore(false)} className="col-span-2 rounded-xl border border-line bg-panel-2 px-3 py-3" />
         </div>
       </Dialog>
       <BikeFundDialog open={fund} onOpenChange={setFund} />
-      <AccountDialog open={account} onOpenChange={setAccount} />
     </>
   )
 }

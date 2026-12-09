@@ -16,6 +16,7 @@ import { Card, CardBody, CardHeader } from '../../../ui/Card'
 import { cn } from '../../../ui/cn'
 import { Medal } from '../Medal'
 import { amountOf } from '../metric'
+import { useReducedMotion } from '../../../ui/use-reduced-motion'
 
 /** One medal in the case: earned (with its tier), or locked. */
 interface Slot {
@@ -202,6 +203,7 @@ export function TrophyCase({
  * goes down to the trophy case.
  */
 export function FrontMedals({ earned, statuses, pinned }: { earned?: readonly EarnedAward[]; statuses?: readonly AwardStatus[]; pinned: readonly string[] }) {
+  const reduced = useReducedMotion()
   const slots: Slot[] = statuses ? statuses.map(fromStatus) : (earned ?? []).map(fromEarned).filter((s): s is Slot => s !== null)
   const held = slots.filter((s) => s.tier > 0)
   const front = pinned.map((id) => held.find((s) => s.def.id === id)).filter((s): s is Slot => !!s)
@@ -212,7 +214,16 @@ export function FrontMedals({ earned, statuses, pinned }: { earned?: readonly Ea
       <div className="eyebrow">{front.length > 0 ? 'Pinned medals' : 'Newest medals'}</div>
       <div className="mt-1 flex flex-wrap gap-3">
         {shown.map((s) => (
-          <a key={s.def.id} href="#trophy-case" className="flex w-20 flex-col items-center gap-0.5 text-center hover:text-accent" onClick={(e) => { e.preventDefault(); document.getElementById('trophy-case')?.scrollIntoView({ behavior: 'smooth' }) }}>
+          <a
+            key={s.def.id}
+            href="#trophy-case"
+            className="flex w-20 flex-col items-center gap-0.5 text-center hover:text-accent"
+            onClick={(e) => {
+              e.preventDefault()
+              // straight there when the Mac asks for less motion
+              document.getElementById('trophy-case')?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' })
+            }}
+          >
             <MedalFor slot={s} size={48} locked={false} />
             <span className="text-[11px] font-semibold leading-tight">{awardTitle(s.def, s.tier)}</span>
           </a>

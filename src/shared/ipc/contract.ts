@@ -265,7 +265,8 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('riderProfile'), userId: Uuid }),
   z.object({ op: z.literal('riderAvatar'), userId: Uuid }),
   z.object({ op: z.literal('wave'), to: Uuid, back: z.boolean() }),
-  z.object({ op: z.literal('waves'), since: z.number().finite() }),
+  // ms since 1970: within what a date can hold, so it always makes a timestamp
+  z.object({ op: z.literal('waves'), since: z.number().min(0).max(8.64e15) }),
   z.object({ op: z.literal('friendsNow') }),
   z.object({ op: z.literal('kudosCounts'), other: Uuid.optional() }),
   z.object({ op: z.literal('react'), activityId: Uuid, kind: z.enum(['fire', 'strong', 'chapeau', 'hog']), on: z.boolean() }),

@@ -21,7 +21,11 @@ const metres = (n: number, u: UnitSystem): string => `${up(toFt(n, u))} ${elevat
 
 /** Achievements whose own description doesn't read as something to do. */
 const ACHIEVEMENT_LABEL: Record<string, string> = {
+  'wkg-3.5': 'Reach 3.5 W/kg',
   'wkg-4': 'Reach 4 W/kg',
+  'wkg-4.5': 'Reach 4.5 W/kg',
+  'week-3': 'Ride three times in seven days',
+  'week-5': 'Ride five times in seven days',
 }
 
 /** The leading words two lines share ("Start a ride"). */

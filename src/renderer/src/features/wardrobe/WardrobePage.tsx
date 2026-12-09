@@ -12,7 +12,6 @@ import { Segmented } from '../../ui/Segmented'
 import { cn } from '../../ui/cn'
 import { AvatarStage } from '../avatar/AvatarStage'
 import { PixelScene, PixelSprite } from './pixel'
-import { releaseStills } from './rider-still'
 
 // The Wardrobe: what the rider wears on the road, the same on the Pixel Road
 // and in 3D. Items open as they ride (worked out from their rides, never
@@ -101,7 +100,8 @@ function ItemTile({ item, worn, open, fresh, note, onWear, compact }: { item: Wa
   )
 }
 
-export function WardrobePage() {
+/** The Wardrobe, on the You page beside your profile (`embedded`: no page title or margins of its own). */
+export function WardrobePage({ embedded = false }: { embedded?: boolean }) {
   const [tab, setTab] = useState<Tab>('helmet')
   const slot: Slot = tab === 'you' ? 'helmet' : tab
   const [inscribing, setInscribing] = useState(false)
@@ -146,8 +146,6 @@ export function WardrobePage() {
       flush()
     }
   }, [])
-  // the 3D still's renderer goes with the page
-  useEffect(() => () => void releaseStills(), [])
   const freshSlots = new Set(fresh.map(slotOf))
   const tabs = SLOTS.map((t) => (t.value !== 'you' && freshSlots.has(t.value) && !viewed.includes(t.value) ? { ...t, dot: 'new' } : t))
 
@@ -207,8 +205,12 @@ export function WardrobePage() {
   const fallback = tab !== 'you' && chose !== worn[slot]
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-12 md:px-8" data-testid="wardrobe-page">
-      <PageHeader title="Wardrobe" subtitle="What you wear on the road, on the Pixel Road and in 3D. Ride to earn more." />
+    <div className={embedded ? undefined : 'mx-auto max-w-7xl px-4 pb-12 md:px-8'} data-testid="wardrobe-page">
+      {embedded ? (
+        <p className="mb-4 text-sm text-ink-dim">What you wear on the road, on the Pixel Road and in 3D, and on your profile. Ride to earn more.</p>
+      ) : (
+        <PageHeader title="Wardrobe" subtitle="What you wear on the road, on the Pixel Road and in 3D. Ride to earn more." />
+      )}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
         <div className="flex flex-col gap-3">
           <Card

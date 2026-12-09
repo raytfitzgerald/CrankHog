@@ -82,7 +82,8 @@ interface Shown {
   friendsSince: number | null
 }
 
-function Profile({ userId }: { userId: string }) {
+/** A rider's profile; `embedded` (your own, on the You page) leaves out the way back to Community and the page's margins. */
+export function Profile({ userId, embedded = false }: { userId: string; embedded?: boolean }) {
   const state = useCommunity((s) => s)
   const signedIn = useCloud((s) => s.status.signedIn)
   const me = state.profile?.userId ?? null
@@ -150,7 +151,7 @@ function Profile({ userId }: { userId: string }) {
     }
   }, [mine, cardOn, state.kudos, state.duels, state.scores, state.now])
 
-  const back = (
+  const back = embedded ? null : (
     // below the window's drag strip (AppShell), which would swallow the click
     <div className="pt-12 md:pt-14">
       <BackLink />
@@ -245,6 +246,8 @@ async function pin(id: string, on: boolean) {
 }
 
 function Page({ back, children }: { back: React.ReactNode; children: React.ReactNode }) {
+  // on the You page, which has its own margins
+  if (back === null) return <>{children}</>
   return (
     <div className="mx-auto max-w-5xl px-4 pb-12 md:px-8">
       {back}
@@ -281,6 +284,7 @@ function Header({
   const navigate = useNavigate()
   const units = useSettings((s) => s.units)
   const look = useProfileLook(mine, avatar)
+  const [canHover] = useState(() => typeof matchMedia !== 'undefined' && matchMedia('(hover: hover)').matches)
   const recording = useRide((s) => s.active && s.snapshot?.state === 'riding')
   const state = useCommunity((s) => s)
   const names = namesOf(state)
@@ -326,10 +330,10 @@ function Header({
             mood={moodFromForm(form?.tsb)}
             says={shown.status}
             label={mine ? 'You' : shown.name}
-            seed={[...shown.userId].reduce((n, ch) => n * 31 + ch.charCodeAt(0), 7) >>> 0}
+            seed={[...shown.userId].reduce((n, ch) => (Math.imul(n, 31) + ch.charCodeAt(0)) | 0, 7) >>> 0}
           />
           <p className="mt-1.5 text-xs text-ink-faint">
-            {riding ? 'Out riding now.' : form ? MOOD_LINE[form.word] : 'Say hi with the mouse, or click for a trick.'}
+            {riding ? 'Out riding now.' : form ? MOOD_LINE[form.word] : canHover ? 'Hover to say hi, or click for a trick.' : 'Tap for a trick.'}
             {!mine && avatar === null && ' They haven’t dressed up yet.'}
           </p>
         </div>
@@ -395,7 +399,7 @@ function Header({
         {mine ? (
           <>
             <Button size="sm" variant="ghost" asChild>
-              <Link to="/wardrobe" data-testid="profile-wardrobe">
+              <Link to="/you" search={{ tab: 'wardrobe' }} data-testid="profile-wardrobe">
                 <Shirt className="size-3.5" /> Change your look
               </Link>
             </Button>

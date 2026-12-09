@@ -123,4 +123,24 @@ describe('publishing to the feed', () => {
     f.client.saveProfile.mockRejectedValue(new Error('offline'))
     await expect(run(f, DEFAULT_SHARE, { ...profile, shareRides: false })).rejects.toThrow('offline')
   })
+
+  it('on a database without avatars, still puts the card up (or takes it down) without the avatar, once', async () => {
+    const f = fakes()
+    const avatar = { v: 1, outfit: {}, sex: 'male', skin: 'peach', hair: 'brown' } as unknown as NonNullable<ProfilePush['avatar']>
+    const card = { v: 1 } as unknown as NonNullable<ProfilePush['card']>
+    f.client.saveProfile.mockImplementation(async (p: ProfilePush) => {
+      if (p.avatar !== undefined) throw new Error('column "avatar" does not exist')
+      return { ...p, userId: 'me', friendCode: 'ABCDEFGH' }
+    })
+    await run(f, DEFAULT_SHARE, { ...profile, card, avatar })
+    expect(f.client.saveProfile).toHaveBeenLastCalledWith(expect.objectContaining({ card, avatar: undefined }))
+    // awards turned off: the card still comes down
+    f.client.saveProfile.mockClear()
+    await run(f, DEFAULT_SHARE, { ...profile, card: null, avatar })
+    expect(f.client.saveProfile).toHaveBeenLastCalledWith(expect.objectContaining({ card: null, avatar: undefined }))
+    // and nothing changed, nothing is sent again
+    f.client.saveProfile.mockClear()
+    await run(f, DEFAULT_SHARE, { ...profile, card: null, avatar })
+    expect(f.client.saveProfile).not.toHaveBeenCalled()
+  })
 })

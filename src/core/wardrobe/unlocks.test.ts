@@ -79,6 +79,18 @@ describe('computeUnlocks', () => {
     expect(computeUnlocks(input({ rides: gap })).progress['pants.warmers']).toEqual({ value: 6, target: 7 })
   })
 
+  it('opens items for climbing in total and journeys finished, and says how far along they are', () => {
+    const climb = (m: number) => ({ id: `c${m}`, startedAt: Date.UTC(2026, 0, 5, 9), movingS: 3600, distanceM: 20_000, climbM: m, kind: 'free', simulated: false, utcOffsetMin: 0 })
+    const some = computeUnlocks({ rides: [climb(4000), climb(5000), { ...climb(9000), simulated: true }], achievements: new Set(), journeysFinished: 4, secrets: [] })
+    expect(some.unlocked.has('bike.mtb')).toBe(false)
+    expect(some.progress['bike.mtb']).toEqual({ value: 9000, target: 10_000 })
+    expect(some.progress['jersey.checker']).toEqual({ value: 4, target: 5 })
+    const all = computeUnlocks({ rides: [climb(4000), climb(6000)], achievements: new Set(), journeysFinished: 10, secrets: [] })
+    expect(all.unlocked.has('bike.mtb')).toBe(true)
+    expect(all.unlocked.has('jersey.checker')).toBe(true)
+    expect(all.unlocked.has('bike.track-gold')).toBe(true)
+  })
+
   it('opens the whole Roman set with the secret, and nothing else', () => {
     const u = computeUnlocks(input({ secrets: ['spqr'] }))
     for (const id of ['helmet.crested', 'jersey.cuirass', 'pants.greaves', 'bike.chariot']) expect(u.unlocked.has(id)).toBe(true)

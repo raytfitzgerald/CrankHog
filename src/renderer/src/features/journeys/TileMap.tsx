@@ -394,7 +394,8 @@ function kits(): { rider: Kit; coach: Kit; look: Look } {
   const personaId = settingsStore.getState().coach.personaId
   const colours = avatarColors(personaId)
   const hue = /hsl\((\d+)/.exec(colours.background)?.[1] ?? '200'
-  // the rider wears their wardrobe, the same look the Pixel Road draws; the kit gives only the skin
+  // the rider wears their wardrobe and their own body (skin, hair), the same look the Pixel Road draws; the kit's
+  // colours are left to looks made from a kit (the coach's)
   const look = wardrobeStore.getState().look
   return {
     look,

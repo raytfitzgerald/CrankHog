@@ -54,10 +54,12 @@ const pixelsOf = (page: Page, rgb: [number, number, number]) =>
 test('rides open the wardrobe, the rider dresses, SPQR brings out the Roman set, and the Pixel Road wears it', async () => {
   const { page } = ctx
   await seed(page)
-  const nav = page.getByRole('navigation', { name: 'Main' })
-  // four rides opened ten items (the first colours, the hairnet, two pairs of shades, the jeans), counted on the nav until they're seen
-  await expect(nav.getByLabel('10 new')).toBeVisible()
-  await nav.getByRole('link', { name: /Wardrobe/ }).click()
+  // four rides opened ten items (the first colours, the hairnet, two pairs of shades, the jeans), counted on the
+  // rider's name at the foot of the sidebar until they're seen; it opens the You page, the Wardrobe a tab of it
+  const you = page.getByTestId('account-button')
+  await expect(you.getByLabel('10 new')).toBeVisible()
+  await you.click()
+  await page.getByRole('radio', { name: /^Wardrobe/ }).click()
   const wardrobe = page.getByTestId('wardrobe-page')
   await expect(wardrobe.getByRole('heading', { name: 'Wardrobe' })).toBeVisible()
   // a tab with new items has a dot until the rider has looked at it
@@ -97,7 +99,7 @@ test('rides open the wardrobe, the rider dresses, SPQR brings out the Roman set,
 
   // once the rider leaves, what they saw in each tab stops counting as new
   await openFreeRide(page)
-  await expect(nav.getByLabel(/new$/)).toHaveCount(0)
+  await expect(you.getByLabel(/new$/)).toHaveCount(0)
 
   // the cape's red on the Pixel Road, where the plain rider has none
   await showWindow()

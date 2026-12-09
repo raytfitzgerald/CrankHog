@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { AvatarClock, EMOTE_MS, type ArmPose, type Emote, type Pose } from '@core/avatar/animate'
 import type { Look } from '@core/wardrobe'
+import { currentPace } from '../journeys/frame-pace'
 import { disposeTree } from '../journeys/rider/dispose'
 import { EYES, RiderRig, type Kit } from '../journeys/rider/rider-rig'
 
@@ -545,12 +546,19 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
 
   /** When the last frame was drawn: the idle is drawn at about 30 frames a second, which is plenty for it and half the GPU's work. */
   let drawn = -Infinity
+  /** The screen's pixel density as last sized for: a move to another screen sizes again. */
+  let dpr = window.devicePixelRatio || 1
   const loop = (now: number) => {
     raf = 0
     if (disposed || paused) return
-    if (now - drawn < FRAME_MS && !snap) {
+    // nothing drawn while the window is minimized or hidden (the Mac app's page can't tell by itself), the loop waiting
+    if ((now - drawn < FRAME_MS && !snap) || currentPace() === 'paused') {
       raf = requestAnimationFrame(loop)
       return
+    }
+    if ((window.devicePixelRatio || 1) !== dpr) {
+      dpr = window.devicePixelRatio || 1
+      size()
     }
     drawn = now
     frame(now)

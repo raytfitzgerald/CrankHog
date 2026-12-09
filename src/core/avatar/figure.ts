@@ -269,9 +269,12 @@ export function drawFigure(look: Look, pose: Pose, g: number, opts: FigureOption
     body.rect(cx - 2, U(46), 5, 1, shade(body.get(cx - 2, U(46)), 0.3))
   }
   if (!back) face(body, look, pose, hx, hy)
+  // shades go on under the helmet's details: a track visor's lens over them, and none under the helm's cheek guards
+  // (as on the Pixel Road)
+  if (!back && look.helmet.shape !== 'crested') eyewear(body, look.eyewear, hx, hy)
+  // from behind, goggles show only their strap
+  else if (back && look.eyewear.shape === 'goggles') body.rect(hx - faceRx, hy, faceRx * 2 + 1, 2, shade(hex(look.eyewear.frame), 0.2))
   helmetDetails(body, look.helmet, hx, hy, back, hair, skin)
-  if (!back) eyewear(body, look.eyewear, hx, hy)
-  else if (look.eyewear.shape === 'goggles') body.rect(hx - faceRx, hy, faceRx * 2 + 1, 2, shade(hex(look.eyewear.frame), 0.2))
 
   // ---- arms, on a layer of their own so an arm across the body keeps its outline
   for (const side of [-1, 1] as const) {

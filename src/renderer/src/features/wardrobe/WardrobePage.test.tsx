@@ -28,7 +28,6 @@ vi.mock('../../stores/settings', async (importOriginal) => {
 })
 // no canvas or WebGL here
 vi.mock('./pixel', () => ({ PixelScene: () => null, PixelSprite: () => null }))
-vi.mock('./rider-still', () => ({ riderStills: () => new Promise(() => undefined), releaseStills: vi.fn(async () => undefined) }))
 
 /** Three new unlocks, one each under Helmet, Jersey and Pants. */
 const FRESH = ['helmet.leather', 'jersey.plain-red', 'pants.plain-grey']

@@ -11,12 +11,17 @@ export const EMOTES: readonly Emote[] = ['wave', 'jump', 'flex', 'cheer', 'spin'
 /** What a click on the avatar can set off (a mouse over it waves instead). */
 export const TRICKS: readonly Emote[] = ['jump', 'flex', 'cheer', 'spin']
 
+/** The moves that throw the whole body about, left out under Reduce Motion. */
+export const BIG_MOVES: readonly Emote[] = ['jump', 'spin']
+
 /**
  * The trick for a click: any of TRICKS but the one just done, picked by `r` (0..1). With no mouse to hover (a phone),
- * a tap can wave too.
+ * a tap can wave too; under Reduce Motion there's no jumping or spinning.
  */
-export function pickTrick(last: Emote | null, r: number, canHover = true): Emote {
-  const pool = (canHover ? TRICKS : (['wave', ...TRICKS] as const)).filter((e) => e !== last)
+export function pickTrick(last: Emote | null, r: number, o: { canHover?: boolean; reduced?: boolean } = {}): Emote {
+  const all = o.canHover === false ? (['wave', ...TRICKS] as Emote[]) : [...TRICKS]
+  const allowed = all.filter((e) => !(o.reduced && BIG_MOVES.includes(e)))
+  const pool = allowed.length > 1 ? allowed.filter((e) => e !== last) : allowed
   return pool[Math.min(pool.length - 1, Math.floor(r * pool.length))]!
 }
 
@@ -78,6 +83,7 @@ export class AvatarClock {
   private energy = 0.6
   private emote: Event<Emote> | null = null
   private fidget: Event<Fidget> | null = null
+  private lastFidget: Fidget | null = null
   private glance: Event<'look'> | null = null
   private nextBlink: number
   private nextGlance: number
@@ -116,9 +122,11 @@ export class AvatarClock {
   /** The pose at `now`; `still` (Reduce Motion) holds the idle still, and only an emote asked for moves it. */
   pose(now: number, still = false): Pose {
     if (still) {
-      const p = this.base(now, 0, 'open')
       const m = this.emote && now < this.emote.until ? this.emote : null
-      if (m) this.emotePose(p, m, now)
+      const p = this.base(now, 0, 'open')
+      // the ponytail hangs and the propeller rests, unless something asked for is playing
+      if (!m) return { ...p, swing: 0, spin: 0 }
+      this.emotePose(p, m, now)
       return p
     }
     this.schedule(now)
@@ -173,8 +181,11 @@ export class AvatarClock {
     if (now >= this.nextFidget) {
       if (!this.emote || now >= this.emote.until) {
         const e = this.energy
-        const pool: Fidget[] = ['watch', 'chin', 'look-bike', ...(e > 0.6 ? (['hop', 'hop'] as const) : []), ...(e < 0.35 ? (['yawn', 'yawn'] as const) : [])]
+        const all: Fidget[] = ['watch', 'chin', 'look-bike', ...(e > 0.6 ? (['hop', 'hop'] as const) : []), ...(e < 0.35 ? (['yawn', 'yawn'] as const) : [])]
+        // never the same one twice running
+        const pool = all.filter((k) => k !== this.lastFidget)
         const kind = pool[Math.floor(r() * pool.length)]!
+        this.lastFidget = kind
         this.fidget = { kind, at: now, until: now + FIDGET_MS[kind], dir: 1 }
       }
       this.nextFidget = now + 7000 + r() * 7000 + (1 - this.energy) * 4000

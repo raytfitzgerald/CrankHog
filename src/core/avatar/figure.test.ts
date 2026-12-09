@@ -35,6 +35,13 @@ describe('the avatar in pixels', () => {
     expect(count(female.px, '#d8b25a')).toBeGreaterThan(count(male.px, '#d8b25a') + 30)
   })
 
+  it('keeps a track visor’s lens over shades, and no shades under the helm, as the Pixel Road does', () => {
+    const lens = (o: Partial<Outfit>) => count(figure(look(o)).px, '#2a2f3c')
+    // the classic shades' dark lens hides under the visor's
+    expect(lens({ helmet: 'helmet.visor', eyewear: 'eyewear.classic' })).toBe(lens({ helmet: 'helmet.visor' }))
+    expect(figure(look({ helmet: 'helmet.crested', eyewear: 'eyewear.mirror-gold' })).px.join()).toBe(figure(look({ helmet: 'helmet.crested' })).px.join())
+  })
+
   it('shows its back, jersey pockets and no face, when it turns round', () => {
     const front = figure()
     const back = figure(look(), true)

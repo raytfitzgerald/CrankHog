@@ -115,7 +115,7 @@ function join(remote: unknown, local: unknown, fallback: unknown): { value: unkn
  * removed or moved to the device. A device on a newer shape puts back what an older one left out of the account's copy
  * (its schema drops settings it doesn't know); an older one never pushes back over a newer copy, so two versions never
  * push back and forth. Copies from before the wardrobe say no shape, and count as older. 2: the wardrobe's shades and
- * body (eyewear, sex, skin, hair).
+ * body (eyewear, sex, skin, hair), and Community's waves switch (community.waves).
  */
 export const RIDER_SETTINGS_VERSION = 2
 

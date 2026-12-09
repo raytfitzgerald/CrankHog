@@ -16,7 +16,9 @@ describe('the avatar friends get', () => {
     const card = readAvatar({ v: 1, outfit: { helmet: 'helmet.from-2027', jersey: 42, bike: 'bike.mtb', hat: 'x' }, sex: 'robot', skin: 'green', hair: 'auburn' })!
     expect(card).toEqual({ v: 1, outfit: { helmet: 'helmet.from-2027', bike: 'bike.mtb' }, sex: 'male', skin: 'peach', hair: 'auburn' })
     expect(cardLook(card, '#1e59cd').helmet).toEqual(resolveLook({}, '#1e59cd').helmet)
-    for (const bad of [null, 'avatar', [1], { v: 2, outfit: {} }]) expect(readAvatar(bad)).toBeNull()
+    for (const bad of [null, 'avatar', [1], { v: 0, outfit: {} }, { outfit: {} }]) expect(readAvatar(bad)).toBeNull()
+    // a later version's card: what this one knows is read, the rest left
+    expect(readAvatar({ v: 2, outfit: { bike: 'bike.mtb' }, sex: 'female', skin: 'tan', hair: 'grey', aura: 'glow' })).toEqual({ v: 1, outfit: { bike: 'bike.mtb' }, sex: 'female', skin: 'tan', hair: 'grey' })
   })
 
   it('draws the default rider for no avatar at all', () => {

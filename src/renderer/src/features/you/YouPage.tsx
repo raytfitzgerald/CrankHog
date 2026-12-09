@@ -1,0 +1,111 @@
+import { useState } from 'react'
+import { useNavigate, useSearch } from '@tanstack/react-router'
+import { UserRound } from 'lucide-react'
+import { useCloud } from '../../cloud/runtime'
+import { useCommunity } from '../../community/runtime'
+import { useRider } from '../../db/rider'
+import { useWardrobe } from '../../wardrobe/store'
+import { Button } from '../../ui/Button'
+import { Card } from '../../ui/Card'
+import { Segmented } from '../../ui/Segmented'
+import { AccountDialog, TierBadge } from '../account/AccountButton'
+import { useTier } from '../account/tier'
+import { AvatarStage } from '../avatar/AvatarStage'
+import { Profile } from '../community/RiderProfilePage'
+import { TermsGate } from '../community/TermsGate'
+import { WardrobePage } from '../wardrobe/WardrobePage'
+
+// You: your own profile, as friends see it, and your wardrobe, from your name
+// at the foot of the sidebar (on a phone, in More). Signed out (or before the
+// profile is up) the profile is your avatar, with the way to put it up for
+// friends. The account itself is a button away.
+
+export type YouTab = 'profile' | 'wardrobe'
+
+export function YouPage() {
+  const { tab = 'profile' } = useSearch({ from: '/you' })
+  const navigate = useNavigate()
+  const fresh = useWardrobe((s) => s.fresh.length)
+  const [account, setAccount] = useState(false)
+  return (
+    <div className="mx-auto max-w-7xl px-4 pb-12 md:px-8" data-testid="you-page">
+      {/* below the window's drag strip (AppShell), which would swallow the clicks */}
+      <div className="flex flex-wrap items-center gap-3 pb-2 pt-12 md:pt-14">
+        <Segmented<YouTab>
+          value={tab}
+          onChange={(t) => void navigate({ to: '/you', search: { tab: t } })}
+          options={[
+            { value: 'profile', label: 'Profile' },
+            { value: 'wardrobe', label: 'Wardrobe', ...(fresh > 0 ? { dot: `${fresh} new` } : {}) },
+          ]}
+          ariaLabel="You"
+        />
+        <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setAccount(true)} data-testid="you-account">
+          <UserRound className="size-3.5" /> Account
+        </Button>
+      </div>
+      {tab === 'wardrobe' ? <WardrobePage embedded /> : <MyProfile onAccount={() => setAccount(true)} />}
+      <AccountDialog open={account} onOpenChange={setAccount} />
+    </div>
+  )
+}
+
+/** Your Community profile, or, signed out, your avatar and the way to put it up for friends. */
+function MyProfile({ onAccount }: { onAccount: () => void }) {
+  const signedIn = useCloud((s) => s.status.signedIn)
+  const me = useCommunity((s) => s.profile?.userId ?? null)
+  if (signedIn && me)
+    return (
+      <div className="max-w-5xl">
+        <TermsGate>
+          <Profile userId={me} embedded />
+        </TermsGate>
+      </div>
+    )
+  return <LocalProfile signedIn={signedIn} onAccount={onAccount} />
+}
+
+function LocalProfile({ signedIn, onAccount }: { signedIn: boolean; onAccount: () => void }) {
+  const rider = useRider()
+  const tier = useTier()
+  const look = useWardrobe((s) => s.look)
+  const available = useCloud((s) => s.status.available)
+  const navigate = useNavigate()
+  return (
+    <Card className="mt-4 max-w-5xl overflow-hidden" data-testid="you-local">
+      <div className="flex flex-col gap-5 p-5 md:flex-row md:items-start">
+        <div className="w-full shrink-0 md:w-96 lg:w-[28rem]">
+          <AvatarStage look={look} label="You" />
+        </div>
+        <div className="min-w-0 flex-1 space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-display text-3xl font-bold">{rider.name ?? 'You'}</h1>
+            <TierBadge tier={tier} />
+          </div>
+          {signedIn ? (
+            <p className="text-ink-dim">Your profile goes up for friends with your next sync. Come back in a minute.</p>
+          ) : available ? (
+            <>
+              <p className="text-ink-dim">Sign in for a profile your friends can see: your avatar, your totals and your medals, with waves, duels and crews in Community.</p>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="primary" onClick={() => void navigate({ to: '/settings', search: { tab: 'account' } })}>
+                  Sign in or sign up
+                </Button>
+                <Button size="sm" variant="ghost" onClick={onAccount}>
+                  Account and athlete
+                </Button>
+              </div>
+            </>
+          ) : (
+            <Button size="sm" variant="ghost" onClick={onAccount}>
+              Account and athlete
+            </Button>
+          )}
+          <Button size="sm" variant="secondary" onClick={() => void navigate({ to: '/you', search: { tab: 'wardrobe' } })}>
+            Change your look
+          </Button>
+        </div>
+      </div>
+    </Card>
+  )
+}

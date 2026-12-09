@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { RefreshCw } from 'lucide-react'
 import { formatWeight, weightUnit } from '@core/units'
@@ -13,6 +13,8 @@ import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
 import { cn } from '../../ui/cn'
 import { useTier, type Tier } from './tier'
+import { badgeText } from '../../app/nav'
+import { useWardrobe } from '../../wardrobe/store'
 
 // Who's riding, at the foot of the sidebar (and in More on a phone): the
 // rider's face and name, and which kind of CrankHog they have. Both are free.
@@ -167,26 +169,37 @@ export function AccountDialog({ open, onOpenChange }: { open: boolean; onOpenCha
   )
 }
 
-/** The rider and their tier, as a row: the sidebar's foot, or a tile in More. */
-export function AccountRow({ onClick, className }: { onClick: () => void; className?: string }) {
+/**
+ * The rider and their tier, as a row: the sidebar's foot, or a tile in More. It opens the You page (their profile and
+ * the Wardrobe), with a count of wardrobe unlocks they haven't looked at yet.
+ */
+export function AccountRow({ onClick, className }: { onClick?: () => void; className?: string }) {
   const rider = useRider()
   const tier = useTier()
+  const fresh = useWardrobe((s) => s.fresh.length)
+  const here = useRouterState({ select: (s) => s.location.pathname.startsWith('/you') })
   return (
-    <button type="button" onClick={onClick} className={cn('flex min-w-0 items-center gap-2 text-left', className)} data-testid="account-button">
+    <Link
+      to="/you"
+      onClick={onClick}
+      className={cn('flex min-w-0 items-center gap-2 text-left', here && 'bg-panel-3', className)}
+      aria-label={`${rider.name ?? 'You'}: your profile and wardrobe`}
+      data-testid="account-button"
+    >
       <Face size="sm" />
       <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">{rider.name ?? 'You'}</span>
-      <TierBadge tier={tier} />
-    </button>
+      {fresh > 0 ? (
+        <span className="rounded-full bg-accent px-1.5 text-[10px] font-semibold leading-4 text-on-accent" aria-label={`${fresh} new`}>
+          {badgeText(fresh)}
+        </span>
+      ) : (
+        <TierBadge tier={tier} />
+      )}
+    </Link>
   )
 }
 
 /** At the foot of the sidebar, under Report a bug and Bike fund. */
 export function AccountLink() {
-  const [open, setOpen] = useState(false)
-  return (
-    <>
-      <AccountRow onClick={() => setOpen(true)} className="no-drag mx-2 mb-3 rounded-lg border border-line px-3 py-2 hover:bg-panel-2" />
-      <AccountDialog open={open} onOpenChange={setOpen} />
-    </>
-  )
+  return <AccountRow className="no-drag mx-2 mb-3 rounded-lg border border-line px-3 py-2 hover:bg-panel-2" />
 }

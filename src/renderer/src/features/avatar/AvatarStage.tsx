@@ -6,6 +6,7 @@ import { patchSettings, useSettings } from '../../stores/settings'
 import { cn } from '../../ui/cn'
 import { Segmented } from '../../ui/Segmented'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
+import { currentPace } from '../journeys/frame-pace'
 import type { AvatarScene } from './avatar-3d'
 
 // The rider's avatar: big, in their kit, beside their bike, alive like a Mii
@@ -35,8 +36,10 @@ function useLiveLoop(el: React.RefObject<HTMLElement | null>, frame: (now: numbe
     let raf = 0
     const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(([e]) => (visible = !!e?.isIntersecting)) : null
     io?.observe(node)
+    // the Mac app never lets the page see it's hidden (background throttling is off), so main's word is asked
+    // (frame-pace.ts): nothing is drawn while the window is minimized or hidden, and the loop waits for it
     const loop = (t: number) => {
-      if (visible && document.visibilityState !== 'hidden') cb.current(t)
+      if (visible && currentPace() !== 'paused') cb.current(t)
       raf = requestAnimationFrame(loop)
     }
     raf = requestAnimationFrame(loop)
@@ -89,13 +92,13 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
   const trick = () => {
     // a spin isn't cut short: they'd be left turned away
     if (clock.playing(performance.now()) === 'spin') return
-    const e = pickTrick(last.current, Math.random(), canHover())
+    const e = pickTrick(last.current, Math.random(), { canHover: canHover(), reduced })
     last.current = e
     play(e)
   }
-  // a hello when the mouse comes over them, unless they're in the middle of something
+  // a hello when the mouse comes over them, unless they're in the middle of something (or the Mac asks for less motion)
   const hello = (e: React.PointerEvent) => {
-    if (e.pointerType === 'touch' || clock.playing(performance.now())) return
+    if (reduced || e.pointerType === 'touch' || clock.playing(performance.now())) return
     play('wave')
   }
 
@@ -103,10 +106,16 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
     <div className={cn('flex flex-col gap-2', className)} data-testid="avatar-stage">
       <div
         ref={box}
-        className="relative aspect-square w-full select-none overflow-hidden rounded-xl bg-[#8fcaf2] [-webkit-touch-callout:none]"
-        role="img"
-        aria-label={`${label}${riding ? ', riding now' : ''}`}
+        className="relative aspect-square w-full cursor-pointer select-none overflow-hidden rounded-xl bg-[#8fcaf2] outline-none ring-accent [-webkit-touch-callout:none] focus-visible:ring-2"
+        role="button"
+        tabIndex={0}
+        aria-label={`${label}${riding ? ', riding now' : ''}: press for a trick`}
         onClick={trick}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return
+          e.preventDefault()
+          trick()
+        }}
         onPointerEnter={hello}
         onContextMenu={(e) => e.preventDefault()}
       >
@@ -116,9 +125,9 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
           <Avatar2D look={look} riding={riding} clock={clock} reduced={reduced} boxRef={box} />
         )}
         {says && !riding && (
-          <div className="pointer-events-none absolute left-3 right-[30%] top-3 rounded-xl bg-white/95 px-3 py-1.5 text-sm font-semibold leading-snug text-[#111d36] shadow" data-testid="avatar-says">
+          <div className="pointer-events-none absolute left-3 right-[30%] top-3 rounded-xl border border-line bg-panel px-3 py-1.5 text-sm font-semibold leading-snug text-ink shadow-md" data-testid="avatar-says">
             {says}
-            <span className="absolute -bottom-1.5 right-6 size-3 rotate-45 bg-white/95" aria-hidden />
+            <span className="absolute -bottom-1.5 right-6 size-3 rotate-45 border-b border-r border-line bg-panel" aria-hidden />
           </div>
         )}
       </div>
@@ -193,6 +202,8 @@ function Avatar3D({
 }) {
   const holder = useRef<HTMLDivElement>(null)
   const scene = useRef<AvatarScene | null>(null)
+  /** On screen, as last seen: a scene that comes up off screen starts paused. */
+  const onScreen = useRef(true)
   // what to draw as of the last render: a change that comes while the scene is still coming up (a friend's avatar
   // arriving) is put on it once it's ready
   const latest = useRef({ look, riding, mood })
@@ -219,6 +230,7 @@ function Avatar3D({
       .then(({ s, drawn }) => {
         if (!live) return s.dispose()
         scene.current = s
+        s.setPaused(!onScreen.current)
         if (latest.current.look !== drawn) void s.setLook(latest.current.look)
         s.setRiding(latest.current.riding)
         s.setMood(latest.current.mood)
@@ -239,19 +251,16 @@ function Avatar3D({
   useEffect(() => void scene.current?.setLook(look), [look])
   useEffect(() => scene.current?.setRiding(riding), [riding])
   useEffect(() => scene.current?.setMood(mood), [mood])
-  // the scene runs its own loop: stop it off screen and with the window hidden
+  // the scene runs its own loop: stopped off screen (it rests by itself while the window is hidden, frame-pace.ts)
   useEffect(() => {
     const node = boxRef.current
-    if (!node) return
-    let visible = true
-    const apply = () => scene.current?.setPaused(!visible || document.visibilityState === 'hidden')
-    const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(([e]) => ((visible = !!e?.isIntersecting), apply())) : null
-    io?.observe(node)
-    document.addEventListener('visibilitychange', apply)
-    return () => {
-      io?.disconnect()
-      document.removeEventListener('visibilitychange', apply)
-    }
+    if (!node || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver(([e]) => {
+      onScreen.current = !!e?.isIntersecting
+      scene.current?.setPaused(!onScreen.current)
+    })
+    io.observe(node)
+    return () => io.disconnect()
   }, [boxRef])
   return (
     <div ref={holder} className="absolute inset-0 bg-gradient-to-b from-[#6fb7ec] via-[#b2dcf6] to-[#d4ecfa]">
@@ -276,7 +285,7 @@ export function WavingAvatar({ look, className }: { look: Look; className?: stri
       if (!el || !ctx || now - last.current < FRAME_MS) return
       last.current = now
       if (!clock.playing(now) && !reduced) clock.play('wave', now)
-      const art = drawAvatarScene(look, clock.pose(now), { night, bike: false })
+      const art = drawAvatarScene(look, clock.pose(now, reduced), { night, bike: false })
       // the head and shoulders
       const crop = new ImageData(56, 56)
       const src = new Uint32Array(art.px.buffer)
