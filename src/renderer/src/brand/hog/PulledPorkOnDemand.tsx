@@ -1,7 +1,8 @@
 // The pulled pork, fetched only once it's shown (`use-pulled-pork`).
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
+import { onDemand } from './on-demand'
 
-const PulledPork = lazy(() => import('./PulledPork').then((m) => ({ default: m.PulledPork })))
+const PulledPork = onDemand(() => import('./PulledPork').then((m) => m.PulledPork))
 
 export function PulledPorkOnDemand({ onClose }: { onClose: () => void }) {
   return (
