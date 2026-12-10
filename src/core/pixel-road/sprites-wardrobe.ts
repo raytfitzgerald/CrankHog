@@ -368,8 +368,9 @@ export function costumeColour(pattern: CostumePattern, x: number, y: number, sh:
     case 'surcoat': {
       const u = (x - SEATED_HIP[0]) * 0.78 - (y - SEATED_HIP[1]) * 0.625
       if (x >= 6 && y > -30) return (x + y) % 2 ? '#8d949c' : '#b9c0c8'
-      if (Math.abs(d) < 0.8 || Math.abs(u - 7) < 1) return '#e0383b'
-      return sh ? '#b9b6ad' : '#eceae2'
+      // a gold chevron, point down at the chest, rising round the side to the back (never a cross: Ray's call)
+      if (Math.abs(u - (5.5 - d * 1.2)) < 0.9) return sh ? '#c9a227' : '#f2c230'
+      return sh ? '#5c1723' : '#7a1f2e'
     }
   }
 }

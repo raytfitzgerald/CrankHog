@@ -394,8 +394,8 @@ const COSTUME_GLSL: Record<CostumePattern, string> = {
   surcoat: `vec3 costume(vec3 p){ float ax = abs(p.x);
     if (ax > 0.21) { vec2 q = fract(vec2(ax * 60.0, p.y * 60.0 + floor(ax * 60.0) * 0.5)); return length(q - 0.5) < 0.32 ? ${lin('#b9c0c8')} : ${lin('#6d747c')}; }
     if (p.y > 0.99 && p.y < 1.03) return ${lin('#5a3a1e')};
-    if (ax < 0.035 || (abs(p.y - 1.28) < 0.035 && ax < 0.17)) return ${lin('#c8102e')};
-    return ${lin('#eceae2')}; }`,
+    if (ax < 0.19 && abs(p.y - (1.16 + ax * 0.9)) < 0.03) return ${lin('#f2c230')};
+    return ${lin('#7a1f2e')}; }`,
 }
 
 /** The costume's paint, as GLSL: a `costume(vRest)` for the jersey's pixels, with the hash it scatters flowers by. */

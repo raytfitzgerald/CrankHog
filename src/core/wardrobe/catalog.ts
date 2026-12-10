@@ -157,7 +157,8 @@ const costumes: WardrobeItem<'jersey'>[] = [
   rung('jersey', 'hawaiian', 'Hawaiian shirt', { pattern: 'hawaiian', base: '#127f86', trim: ['#f2c230', '#f4f4f0', '#e0383b', '#2fa35a'] }, 4500, 'Loud flowers on a teal shirt. Recovery rides only, by law.'),
   rung('jersey', 'muscles', 'Muscle suit', { pattern: 'muscles', base: '#efb98f', trim: ['#d9a07a'] }, 9999, 'Painted-on abs and pecs. Velcro at the back. Fools nobody.'),
   rung('jersey', 'tux', 'Tuxedo', { pattern: 'tux', base: '#15161a', trim: ['#f4f4f0', '#c8102e'] }, 11_000, 'Black jacket, white shirt, bow tie. For racing at weddings.'),
-  rung('jersey', 'knight', "Knight's surcoat", { pattern: 'surcoat', base: '#eceae2', trim: ['#e0383b', '#8d949c', '#b9c0c8'] }, 32_000, 'White over chainmail, with a red cross. Wear it with the sword.'),
+  // a gold chevron on burgundy (never a cross: no flag, no emblem; Ray's call)
+  rung('jersey', 'knight', "Knight's surcoat", { pattern: 'surcoat', base: '#7a1f2e', trim: ['#f2c230', '#8d949c', '#b9c0c8'] }, 32_000, 'Burgundy over chainmail, with a gold chevron. Wear it with the sword.'),
 ]
 
 const hats: WardrobeItem<'hat'>[] = [

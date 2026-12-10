@@ -62,7 +62,7 @@ export interface JerseyLook {
 
 /**
  * The costumes from the minutes ladder, each with its own drawing: a hi-vis vest with silver bands, a Hawaiian shirt,
- * a muscle suit (painted abs, bare-looking arms), a tuxedo with a bow tie, and a knight's surcoat with a red cross over
+ * a muscle suit (painted abs, bare-looking arms), a tuxedo with a bow tie, and a knight's surcoat with a gold chevron over
  * chainmail sleeves.
  */
 export type CostumePattern = 'hivis' | 'hawaiian' | 'muscles' | 'tux' | 'surcoat'

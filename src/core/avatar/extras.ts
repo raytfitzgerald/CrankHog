@@ -368,8 +368,9 @@ export function costumeAt(j: JerseyLook, x: number, o: number, arm: boolean, ski
     case 'surcoat':
       if (arm) return (x + o) % 2 ? P('#b9c0c8') : P('#6d747c')
       if (o === 26 || o === 27) return P('#5a3a1e')
-      if (X <= 1 || (o >= 37 && o <= 39 && X <= 6)) return P('#c8102e')
-      return P('#eceae2')
+      // a gold chevron, point down at the middle (never a cross: Ray's call)
+      if (X <= 9 && Math.abs(o - (32 + X * 0.9)) < 1.3) return P('#f2c230')
+      return P('#7a1f2e')
     default:
       return null
   }
