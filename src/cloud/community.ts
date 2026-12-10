@@ -697,6 +697,34 @@ export class CommunityApi {
     return (await this.check(this.client.rpc('invite_to_crew', { p_crew: crew, p_user: user }))) as 'invited' | 'already' | 'full' | 'not_friends'
   }
 
+  /** The crew's invite code, for anyone in it. */
+  async crewCode(crew: string): Promise<string | null> {
+    return ((await this.check(this.client.rpc('crew_code', { p_crew: crew }))) as string | null) ?? null
+  }
+
+  /** A new invite code, from the captain: the old link stops working. */
+  async resetCrewCode(crew: string): Promise<string> {
+    return (await this.check(this.client.rpc('reset_crew_code', { p_crew: crew }))) as string
+  }
+
+  /** Joins the crew whose code this is; its id. A refusal comes back from the database as words, not an error (so its count stays), and is thrown here. */
+  async joinCrewByCode(code: string): Promise<string> {
+    const r = (await this.check(this.client.rpc('join_crew_by_code', { p_code: code }))) as { crew: string | null; problem: string | null } | { crew: string | null; problem: string | null }[]
+    const row = Array.isArray(r) ? r[0] : r
+    if (!row?.crew) throw new Error(row?.problem ?? 'That code isn’t a crew’s. Check it with whoever sent it.')
+    return row.crew
+  }
+
+  /** Takes someone out of the crew (or takes back an ask), from the captain. */
+  async removeFromCrew(crew: string, user: string): Promise<void> {
+    await this.check(this.client.rpc('remove_from_crew', { p_crew: crew, p_user: user }))
+  }
+
+  /** Hands the captaincy to a crew-mate, from the captain. */
+  async makeCrewCaptain(crew: string, user: string): Promise<void> {
+    await this.check(this.client.rpc('make_crew_captain', { p_crew: crew, p_user: user }))
+  }
+
   async answerCrew(crew: string, accept: boolean): Promise<void> {
     await this.check(this.client.rpc('answer_crew', { p_crew: crew, p_accept: accept }))
   }

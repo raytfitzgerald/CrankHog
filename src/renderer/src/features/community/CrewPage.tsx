@@ -1,11 +1,13 @@
 // One crew: the wire across the top (the latest from the crew, on a loop), its
 // banner, and four tabs: Home (the race it trains for: countdown, lists,
 // predictions, training hours, results), the book, its board (this week,
-// this month, or since its journey began, who's in it, asking friends in, and
-// the journey it rides together), and its smack board.
+// this month, or since its journey began, who's in it, and the journey it
+// rides together), and its smack board. Whoever started the crew is its
+// captain, until they hand it on: they run its race, pick the bookie, and take
+// people out. Anyone in it adds people, from every tab.
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
-import { ArrowLeft, Flag, LogOut, MapPinned, Pencil, Trash2, UserPlus } from 'lucide-react'
+import { ArrowLeft, Crown, Flag, LogOut, MapPinned, Pencil, Trash2, UserMinus, UserPlus } from 'lucide-react'
 import { periodWindow } from '@core/community/boards'
 import { hasBlockedWords } from '@core/community/filter'
 import { METRIC_LABEL, type SocialMetric } from '@core/community/social'
@@ -22,6 +24,7 @@ import { Segmented } from '../../ui/Segmented'
 import { useNow } from '../../ui/useNow'
 import { formatMetric } from './metric'
 import { SafetyDialogs, SafetyMenu } from './safety'
+import { AddPeople } from './crew/AddPeople'
 import { BookTab } from './crew/Book'
 import { CrewBanner } from './crew/CrewBanner'
 import { CrewTabs } from './crew/CrewTabs'
@@ -75,8 +78,10 @@ function CrewView() {
   const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [renaming, setRenaming] = useState<string | null>(null)
-  const [invite, setInvite] = useState('')
-  const [confirm, setConfirm] = useState<'leave' | 'delete' | null>(null)
+  const [adding, setAdding] = useState(false)
+  // each press of "Add people" brings the panel into view, open or not
+  const [addFocus, setAddFocus] = useState(0)
+  const [confirm, setConfirm] = useState<'leave' | 'delete' | { act: 'remove' | 'withdraw' | 'captain'; userId: string; name: string } | null>(null)
   const search = useSearch({ from: '/community/crew/$crewId' })
   // ?tab=race is what links said before the Race tab became Home
   const linked: Tab = search.tab === 'board' || search.tab === 'smack' || (search.tab === 'book' && bookShown()) ? search.tab : 'home'
@@ -165,6 +170,7 @@ function CrewView() {
   const invited = (board ?? []).filter((m) => m.status === 'invited')
   const inCrew = new Set((board ?? []).map((m) => m.userId))
   const canInvite = friends.filter((f) => !inCrew.has(f.userId))
+  const captainName = crew.owner === me ? 'You' : ((board ?? []).find((m) => m.userId === crew.owner)?.name ?? null)
   const valueOf = (m: CrewMember) => (metric === 'distance' ? m.distanceM : metric === 'time' ? m.movingS : metric === 'climb' ? m.climbM : metric === 'tss' ? m.tss : metric === 'kj' ? m.kj : m.rides)
   const ranked = [...members].sort((a, b) => valueOf(b) - valueOf(a))
   const total = members.reduce((s, m) => s + valueOf(m), 0)
@@ -198,19 +204,22 @@ function CrewView() {
               </Button>
             </div>
           ) : null}
-          <p className="text-sm text-ink-dim">
+          <p className="text-sm text-ink-dim" data-testid="crew-captain">
             {crew.members} {crew.members === 1 ? 'member' : 'members'}
-            {owner ? ' · you started it' : ''}
+            {owner ? ' · you’re the captain' : captainName ? ` · ${captainName} is captain` : ''}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant={adding ? 'secondary' : 'ghost'} className="pointer-coarse:min-h-11" onClick={() => setAdding((a) => !a)} aria-expanded={adding} data-testid="crew-add-people-open">
+            <UserPlus className="size-3.5" /> Add people
+          </Button>
           {owner && renaming === null && (
             <Button size="sm" variant="ghost" onClick={() => setRenaming(crew.name)}>
               <Pencil className="size-3.5" /> Rename
             </Button>
           )}
           {!owner && (
-            <Button size="sm" variant="ghost" onClick={() => openReport({ kind: 'crew', id: crew.id, rider: { userId: crew.owner, name: 'the crew’s founder' } }, () => void navigate({ to: '/community', search: { tab: 'crews' } }))}>
+            <Button size="sm" variant="ghost" onClick={() => openReport({ kind: 'crew', id: crew.id, rider: { userId: crew.owner, name: 'the crew’s captain' } }, () => void navigate({ to: '/community', search: { tab: 'crews' } }))}>
               <Flag className="size-3.5" /> Report name
             </Button>
           )}
@@ -225,16 +234,54 @@ function CrewView() {
         </div>
       </header>
       {confirm && (
-        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-panel p-4 text-sm" role="alertdialog">
-          <span className="flex-1">{confirm === 'leave' ? (owner ? 'Leave the crew? The longest-standing member takes it over.' : 'Leave the crew?') : 'Delete the crew for everyone in it?'}</span>
-          <Button
-            size="sm"
-            variant="danger"
-            disabled={busy}
-            onClick={() => void act(() => (confirm === 'leave' ? community.leaveCrew(crew.id) : community.deleteCrew(crew.id)), () => void navigate({ to: '/community', search: { tab: 'crews' } }))}
-          >
-            {confirm === 'leave' ? 'Leave crew' : 'Delete crew'}
-          </Button>
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-panel p-4 text-sm pointer-coarse:[&_button]:min-h-11" role="alertdialog" aria-label="Are you sure?">
+          <span className="flex-1">
+            {confirm === 'leave'
+              ? owner
+                ? 'Leave the crew? Whoever’s been in longest becomes captain.'
+                : 'Leave the crew?'
+              : confirm === 'delete'
+                ? 'Delete the crew for everyone in it?'
+                : confirm.act === 'captain'
+                  ? `Make ${confirm.name} the captain? They’ll run the crew: its race${bookShown() ? ', the bookie' : ''}, and who’s in it.`
+                  : confirm.act === 'withdraw'
+                    ? `Take back the ask to ${confirm.name}? They can still join with the crew’s link.`
+                    : `Take ${confirm.name} out of the crew? The link won’t let them back in; a friend of theirs in the crew can ask them back.`}
+          </span>
+          {typeof confirm === 'object' ? (
+            <Button
+              size="sm"
+              variant={confirm.act === 'captain' ? 'primary' : 'danger'}
+              autoFocus
+              disabled={busy}
+              onClick={() =>
+                void act(
+                  () =>
+                    (confirm.act === 'captain' ? community.makeCrewCaptain(crew.id, confirm.userId) : community.removeFromCrew(crew.id, confirm.userId)).catch((e: unknown) => {
+                      // where the book is left out, its refusal says nothing about bets
+                      if (!bookShown() && errorText(e).includes('bets on the crew')) throw new Error('Something in the crew’s race still involves them, so they stay in the crew until a month after race day.')
+                      throw e
+                    }),
+                  () => {
+                    setConfirm(null)
+                    setBump((b) => b + 1)
+                  },
+                )
+              }
+              data-testid="crew-member-confirm"
+            >
+              {confirm.act === 'captain' ? 'Make captain' : confirm.act === 'withdraw' ? 'Take back the ask' : 'Take them out'}
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              variant="danger"
+              disabled={busy}
+              onClick={() => void act(() => (confirm === 'leave' ? community.leaveCrew(crew.id) : community.deleteCrew(crew.id)), () => void navigate({ to: '/community', search: { tab: 'crews' } }))}
+            >
+              {confirm === 'leave' ? 'Leave crew' : 'Delete crew'}
+            </Button>
+          )}
           <Button size="sm" variant="ghost" onClick={() => setConfirm(null)}>
             Keep it
           </Button>
@@ -245,6 +292,7 @@ function CrewView() {
           {msg}
         </p>
       )}
+      {adding && <AddPeople crew={crew} captain={owner} friends={canInvite} focusKey={addFocus} onAsked={() => setBump((b) => b + 1)} />}
 
       <CrewTabs
         value={tab}
@@ -314,12 +362,32 @@ function CrewView() {
                       ) : (
                         m.name
                       )}
+                      {m.userId === crew.owner && <span className="ml-2 rounded-full border border-line px-1.5 py-0.5 text-[11px] text-ink-dim">Captain</span>}
                     </span>
-                    <span className="text-xs text-ink-faint">
+                    {/* the rides count gives way to the name on a phone */}
+                    <span className="hidden text-xs text-ink-faint sm:inline">
                       {m.rides} {m.rides === 1 ? 'ride' : 'rides'}
                     </span>
-                    <span className="w-24 text-right font-display tabular-nums">{formatMetric(metric, valueOf(m), units)}</span>
-                    {m.userId === me ? <span className="w-8" aria-hidden /> : <SafetyMenu rider={{ userId: m.userId, name: m.name }} onReported={reload} onBlocked={reload} />}
+                    <span className="w-20 text-right font-display tabular-nums sm:w-24">{formatMetric(metric, valueOf(m), units)}</span>
+                    {m.userId === me ? (
+                      // as wide as the menu on the rows around it, so the totals line up
+                      <span className="w-8 shrink-0 pointer-coarse:w-11" aria-hidden />
+                    ) : (
+                      <SafetyMenu
+                        rider={{ userId: m.userId, name: m.name }}
+                        onReported={reload}
+                        onBlocked={reload}
+                        // the captain's choices in the same menu: one control on a row, so a phone keeps the name
+                        choices={
+                          owner
+                            ? [
+                                { label: `Make ${m.name} captain`, icon: <Crown className="size-4 text-ink-faint" />, onSelect: () => setConfirm({ act: 'captain', userId: m.userId, name: m.name }), testId: 'make-captain' },
+                                { label: `Take ${m.name} out of the crew`, icon: <UserMinus className="size-4" />, danger: true, onSelect: () => setConfirm({ act: 'remove', userId: m.userId, name: m.name }), testId: 'remove-from-crew' },
+                              ]
+                            : []
+                        }
+                      />
+                    )}
                   </li>
                 ))}
               </ol>
@@ -331,7 +399,14 @@ function CrewView() {
                   {invited.map((m) => (
                     <li key={m.userId} className="flex items-center gap-1 rounded-full border border-line py-0.5 pl-2.5 pr-0.5 text-xs text-ink-dim" data-testid="crew-invited">
                       {m.userId === me ? 'You' : m.name}
-                      {m.userId !== me && <SafetyMenu rider={{ userId: m.userId, name: m.name }} onReported={reload} onBlocked={reload} />}
+                      {m.userId !== me && (
+                        <SafetyMenu
+                          rider={{ userId: m.userId, name: m.name }}
+                          onReported={reload}
+                          onBlocked={reload}
+                          choices={owner ? [{ label: 'Take back the ask', icon: <UserMinus className="size-4" />, danger: true, onSelect: () => setConfirm({ act: 'withdraw', userId: m.userId, name: m.name }), testId: 'withdraw-ask' }] : []}
+                        />
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -340,42 +415,9 @@ function CrewView() {
           </CardBody>
         </Card>
 
-        <Card>
-          <CardHeader title="Ask a friend in" subtitle="Anyone in the crew can ask their friends. Crew-mates who aren’t friends see each other’s name, photo and totals, never their rides." />
-          <CardBody className="flex flex-wrap gap-2">
-            {canInvite.length === 0 ? (
-              <p className="text-sm text-ink-dim">All your friends are in already, or asked.</p>
-            ) : (
-              <>
-                <Select value={invite} onChange={(e) => setInvite(e.target.value)} aria-label="Friend" className="w-auto min-w-48">
-                  <option value="">Choose a friend</option>
-                  {canInvite.map((f) => (
-                    <option key={f.userId} value={f.userId}>
-                      {f.name}
-                    </option>
-                  ))}
-                </Select>
-                <Button
-                  size="md"
-                  variant="primary"
-                  disabled={busy || !invite}
-                  onClick={() =>
-                    void act(
-                      async () => {
-                        const r = await community.inviteToCrew(crew.id, invite)
-                        if (r === 'full') throw new Error('The crew is full: twenty is the most.')
-                      },
-                      () => setInvite(''),
-                    ).then(() => setBump((b) => b + 1))
-                  }
-                  data-testid="crew-invite-send"
-                >
-                  <UserPlus className="size-4" /> Ask them in
-                </Button>
-              </>
-            )}
-          </CardBody>
-        </Card>
+        <p className="text-sm text-ink-dim">
+          Getting more people in: <button type="button" className="text-accent underline-offset-2 hover:underline" onClick={() => (setAdding(true), setAddFocus((n) => n + 1))}>Add people</button>, at the top of the page.
+        </p>
       </div>
     </>,
   )

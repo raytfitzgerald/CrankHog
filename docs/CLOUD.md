@@ -136,7 +136,7 @@ A free project pauses after a week with no requests. Riders see "Couldn't reach 
    - host `smtp.resend.com`, port `465`, user `resend`, password: the Resend API key;
    - sender `riders@crankhog.app`, name `CrankHog`.
 4. **Email templates.** In Authentication → Emails, paste `supabase/templates/otp.html` into both **Confirm signup** and **Magic Link**, with the subject `Your CrankHog code`. The app signs in with the code; there are no links.
-5. **The schema.** Paste each file in `supabase/migrations/` into the SQL editor and run them in order (`*_cloud_sync.sql`, `*_community.sql`, `*_community_rides.sql`, `*_community_safety.sql`, `*_community_profiles.sql`, `*_community_profiles_fixes.sql`, `*_avatars_and_waves.sql`, `*_waves_fixes.sql`, `*_crew_races.sql`, `*_crew_race_lists.sql`, then `*_crew_race_fixes.sql`), or:
+5. **The schema.** Paste each file in `supabase/migrations/` into the SQL editor and run them in order (`*_cloud_sync.sql`, `*_community.sql`, `*_community_rides.sql`, `*_community_safety.sql`, `*_community_profiles.sql`, `*_community_profiles_fixes.sql`, `*_avatars_and_waves.sql`, `*_waves_fixes.sql`, `*_crew_races.sql`, `*_crew_race_lists.sql`, `*_crew_race_fixes.sql`, then `*_crew_captains.sql`), or:
 
    ```bash
    npx supabase@3.4.0 link --project-ref <project-ref>
@@ -146,7 +146,7 @@ A free project pauses after a week with no requests. Riders see "Couldn't reach 
    npx supabase@3.4.0 db push
    ```
 
-   The hosted project already has an early draft of `*_crew_races.sql` (crews, part two), so for it `20261212010000_crew_race_lists.sql` brought that draft up to date (run 2026-12-10), and `*_crew_races.sql` stays as that draft was. Then run `20261212020000_crew_race_fixes.sql`; it can run again safely. A migration hosted has run is never edited: a change goes in a new one.
+   The hosted project already has an early draft of `*_crew_races.sql` (crews, part two), so for it `20261212010000_crew_race_lists.sql` brought that draft up to date (run 2026-12-10), and `*_crew_races.sql` stays as that draft was. Then run `20261212020000_crew_race_fixes.sql` (run 2026-12-10), and `20261213000000_crew_captains.sql` (crews' captains and invite links); each can run again safely. A migration hosted has run is never edited: a change goes in a new one.
 
 6. **Your new-rider email.** In the SQL editor, put your Resend key and your own address into Vault (never into the repo):
 

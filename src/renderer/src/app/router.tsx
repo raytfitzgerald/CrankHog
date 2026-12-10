@@ -17,6 +17,7 @@ import { CommunityPage } from '../features/community/CommunityPage'
 import { FriendRidePage } from '../features/community/FriendRidePage'
 import { RiderProfilePage } from '../features/community/RiderProfilePage'
 import { CrewPage } from '../features/community/CrewPage'
+import { JoinCrewPage } from '../features/community/JoinCrewPage'
 import { WrappedPage } from '../features/community/WrappedPage'
 import { YouPage, type YouTab } from '../features/you/YouPage'
 
@@ -82,6 +83,8 @@ const crewRoute = createRoute({
   validateSearch: (s: Record<string, unknown>): { tab?: string } => (typeof s.tab === 'string' ? { tab: s.tab } : {}),
   component: CrewPage,
 })
+// where a crew's link lands (the site's join page opens it): join, then the crew
+const joinCrewRoute = createRoute({ getParentRoute: () => rootRoute, path: '/community/join/$code', component: JoinCrewPage })
 const wrappedRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/community/wrapped',
@@ -106,6 +109,7 @@ const routeTree = rootRoute.addChildren([
   friendRideRoute,
   riderRoute,
   crewRoute,
+  joinCrewRoute,
   wrappedRoute,
   builderRoute,
   routesRoute,

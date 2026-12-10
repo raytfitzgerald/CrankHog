@@ -110,6 +110,16 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.inviteToCrew(op.crew, op.user)
     case 'answerCrew':
       return api.answerCrew(op.crew, op.accept)
+    case 'crewCode':
+      return api.crewCode(op.crew)
+    case 'resetCrewCode':
+      return api.resetCrewCode(op.crew)
+    case 'joinCrewByCode':
+      return api.joinCrewByCode(op.code)
+    case 'removeFromCrew':
+      return api.removeFromCrew(op.crew, op.user)
+    case 'makeCrewCaptain':
+      return api.makeCrewCaptain(op.crew, op.user)
     case 'leaveCrew':
       return api.leaveCrew(op.crew)
     case 'renameCrew':
