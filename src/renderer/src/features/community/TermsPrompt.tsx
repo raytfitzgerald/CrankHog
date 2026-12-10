@@ -22,6 +22,8 @@ export function TermsPrompt() {
   const synced = useCloud((s) => s.lastSyncAt !== null)
   const ask = useSettings((s) => shouldAskTerms(s.community))
   const sharing = useSettings((s) => s.community.shareRides)
+  // a rider who agreed to an earlier version is told they changed, not that there are terms now
+  const changed = useSettings((s) => s.community.termsAgreed !== null)
   const riding = useStore(rideStore, (s) => s.active)
   const whatsNew = useStore(whatsNewStore, (s) => s.entries.length > 0)
   const [closed, setClosed] = useState(false)
@@ -47,11 +49,7 @@ export function TermsPrompt() {
       open
       onOpenChange={(open) => !open && setClosed(true)}
       title="Community terms"
-      description={
-        sharing
-          ? 'Community now has terms. Agree to keep sharing your rides with your friends.'
-          : 'Community now has terms. Agree to them to keep using Community.'
-      }
+      description={`${changed ? 'The Community terms have changed.' : 'Community now has terms.'} ${sharing ? 'Agree to keep sharing your rides with your friends.' : 'Agree to them to keep using Community.'}`}
       footer={
         <>
           <Button variant="ghost" disabled={busy} onClick={() => void answer(false)} data-testid="terms-not-now">
