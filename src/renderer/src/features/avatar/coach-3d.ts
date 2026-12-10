@@ -11,7 +11,10 @@ import { EYES, type RiderRig } from '../journeys/rider/rider-rig'
 // Built in the rig's rest pose (standing as modelled, +Z forward, Y up,
 // metres) round the head and the eyes, then put on the bone it moves with.
 
-/** How the rig paints the head: the coach's hair, or none under a hat that covers it. */
+/**
+ * How the rig paints the head: a full head of hair, a bald top with a fringe, or none. A hat goes on over the hair. In
+ * 3D a buzz, a parting and a tidy cut are the same painted hair; only the pixel avatar draws them apart.
+ */
 export function bareHeadFor(f: CoachFace): 'hair' | 'bald' | 'none' {
   return f.hair === 'none' ? 'none' : f.hair === 'bald' ? 'bald' : 'hair'
 }
@@ -20,6 +23,80 @@ const felt = (color: string) => new THREE.MeshStandardMaterial({ color, roughnes
 const shiny = (color: string) => new THREE.MeshStandardMaterial({ color, roughness: 0.3, metalness: 0.65 })
 const matte = (color: string, roughness = 0.6) => new THREE.MeshStandardMaterial({ color, roughness })
 const deg = (d: number) => (d * Math.PI) / 180
+
+/** How much a wide coach's waist grows at its widest: across, out in front, and out behind (shares of its own size). */
+export const BELLY = { across: 0.4, front: 1.3, back: 0.15 }
+
+/**
+ * How much of the belly a point `y` up the body gets, from nothing at the hips (`hip`) to all of it a little below the
+ * middle of the waist, and back to nothing at the chest (`chest`).
+ */
+export function bellyAt(y: number, hip: number, chest: number): number {
+  if (y <= hip || y >= chest) return 0
+  const u = (y - hip) / (chest - hip)
+  // the most just under halfway, so it sits low, as a belly does
+  return Math.sin(Math.PI * Math.pow(u, 0.85)) ** 2
+}
+
+/**
+ * Gives a wide coach a belly by moving the body's own vertices, in the copy of its geometry each rig paints
+ * (kit-paint.ts): those of the hips, waist and chest, out from the middle of the body at their height, most at the
+ * waist and nothing at the hips or the chest. The skeleton is untouched, so the head, arms and everything worn on them
+ * stay exactly where they are. The jersey's pattern keeps to the body as modelled (its `rest` attribute).
+ */
+function widenWaist(rig: RiderRig): void {
+  let mesh: THREE.SkinnedMesh | null = null
+  rig.model.traverse((o) => {
+    if ((o as THREE.SkinnedMesh).isSkinnedMesh) mesh = o as THREE.SkinnedMesh
+  })
+  if (!mesh) return
+  const m: THREE.SkinnedMesh = mesh
+  rig.posed(() => {
+    rig.toRest()
+    const y = (n: string) => rig.bone(n).getWorldPosition(new THREE.Vector3()).y
+    const hip = y('thigh_l')
+    const chest = y('spine_03')
+    const pos = m.geometry.getAttribute('position')
+    const idx = m.geometry.getAttribute('skinIndex')
+    const wt = m.geometry.getAttribute('skinWeight')
+    const names = m.skeleton.bones.map((b) => b.name)
+    const toWorld = m.matrixWorld
+    const toLocal = toWorld.clone().invert()
+    const v = new THREE.Vector3()
+    // the torso only: the vertices that move mostly with the hips or the spine (never an arm, whatever its rest pose)
+    const torso: number[] = []
+    for (let i = 0; i < pos.count; i++) {
+      let best = 0
+      for (let k = 1; k < 4; k++) if (wt.getComponent(i, k) > wt.getComponent(i, best)) best = k
+      const bone = names[idx.getComponent(i, best)] ?? ''
+      if (bone === 'pelvis' || bone.startsWith('spine_')) torso.push(i)
+    }
+    // the middle of the body front to back, a centimetre band at a time
+    const band = (h: number) => Math.round(h * 100)
+    const span = new Map<number, [number, number]>()
+    for (const i of torso) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(toWorld)
+      if (Math.abs(v.x) > 0.05) continue
+      const b = band(v.y)
+      const [lo, hi] = span.get(b) ?? [Infinity, -Infinity]
+      span.set(b, [Math.min(lo, v.z), Math.max(hi, v.z)])
+    }
+    for (const i of torso) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(toWorld)
+      const w = bellyAt(v.y, hip, chest)
+      if (w === 0) continue
+      const [lo, hi] = span.get(band(v.y)) ?? [v.z, v.z]
+      const mid = (lo + hi) / 2
+      v.x *= 1 + BELLY.across * w
+      v.z = mid + (v.z - mid) * (1 + (v.z > mid ? BELLY.front : BELLY.back) * w)
+      v.applyMatrix4(toLocal)
+      pos.setXYZ(i, v.x, v.y, v.z)
+    }
+    pos.needsUpdate = true
+    m.geometry.computeBoundingBox()
+    m.geometry.computeBoundingSphere()
+  })
+}
 
 /** The front of the body down its middle at height `y`, standing as modelled (rig space, m). */
 function frontAt(rig: RiderRig, y: number): number {
@@ -285,23 +362,6 @@ export function dressCoach(rig: RiderRig, f: CoachFace, look: Look): void {
     }
   })
 
-  if (f.wide) {
-    // a belly: the waist grows across and front to back (each spine bone runs along its own Y, so it gets no taller),
-    // and the chest and everything above it stays as it was
-    const [w1, d1, w2, d2] = [1.2, 1.3, 1.3, 1.45]
-    rig.posed(() => {
-      rig.toRest()
-      // and round out front, in the jersey
-      const low = rig.bone('spine_01').getWorldPosition(new THREE.Vector3())
-      const mid = rig.bone('spine_02').getWorldPosition(new THREE.Vector3())
-      const belly = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 20), new THREE.MeshStandardMaterial({ color: look.jersey.base, roughness: 0.72 }))
-      belly.scale.set(0.16, 0.155, 0.13)
-      belly.position.set(0, (low.y + mid.y) / 2 + 0.02, mid.z + 0.06)
-      rig.root.add(belly)
-      rig.bone('spine_01').attach(belly)
-    })
-    rig.bone('spine_01').scale.set(w1, 1, d1)
-    rig.bone('spine_02').scale.set(w2 / w1, 1, d2 / d1)
-    rig.bone('spine_03').scale.set(1 / w2, 1, 1 / d2)
-  }
+  // a belly: the body's own shape, never its bones (they're tilted at rest, and scaling one shears all above it)
+  if (f.wide) widenWaist(rig)
 }

@@ -86,16 +86,9 @@ describe('a coach in 3D', () => {
     expect(on(dressed(coachAvatar('data-nerd')!), 'spine_03')).toBe(0)
   })
 
-  it('gives the wide ones a belly, and leaves the chest and the head their own size', () => {
+  it('never scales or adds a bone for a belly (the body’s shape changes instead: coach-3d.rig.test.ts)', () => {
     const rig = dressed(coachAvatar('fat-guy')!)
-    expect(on(rig, 'spine_01')).toBe(1)
-    const s = new THREE.Vector3()
-    rig.bones.spine_02!.getWorldScale(s)
-    expect(s.x).toBeGreaterThan(1.2)
-    rig.root.updateMatrixWorld(true)
-    rig.bones.spine_03!.getWorldScale(s)
-    expect(s.x).toBeCloseTo(1, 6)
-    expect(s.z).toBeCloseTo(1, 6)
-    expect(on(dressed(coachAvatar('data-nerd')!), 'spine_01')).toBe(0)
+    for (const b of Object.values(rig.bones)) expect(b.scale.toArray(), b.name).toEqual([1, 1, 1])
+    expect(on(rig, 'spine_01')).toBe(0)
   })
 })

@@ -171,8 +171,8 @@ class Face {
       for (const sx of [-1, 1] as const) {
         const lid = new THREE.Group()
         lid.position.set(sx * (eyes.x - 0.002), eyes.y + 0.002, eyes.z + 0.0005)
-        // odd eyes: one big and staring, one small
-        const size = coach?.eyes === 'mismatched' ? (sx > 0 ? 1.7 : 0.6) : 1
+        // odd eyes: one big and staring, one small; the big one on the left as we look at them, as in 2D
+        const size = coach?.eyes === 'mismatched' ? (sx < 0 ? 1.7 : 0.6) : 1
         if (size > 1) {
           const white = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshStandardMaterial({ color: '#f4f1ea', roughness: 0.3 }))
           white.scale.set(0.0125 * size, 0.0125 * size, 0.004)

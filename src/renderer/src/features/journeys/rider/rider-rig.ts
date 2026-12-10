@@ -420,8 +420,8 @@ export class RiderRig {
       rig.root.add(glasses)
       head.attach(glasses)
     }
-    // her ponytail, out from under the back of the helmet
-    if (sex === 'female') {
+    // her ponytail, out from under the back of the helmet (none on a bald or hairless head)
+    if (sex === 'female' && bare !== 'bald' && bare !== 'none') {
       const tie = new THREE.Vector3(0, eyes.y - TIE_BELOW_EYES, 0)
       tie.z = backOfHead(skinned, tie.y) - 0.006
       const tail = buildPonytail(wear.body.hair)
