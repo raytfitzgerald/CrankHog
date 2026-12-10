@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { alpha, hex } from '../pixel-road/color'
 import { resolveBody, resolveLook } from '../wardrobe'
-import { drawRacer, RACER_FRAMES, RACER_H, RACER_W, ROLL_LAP_MS, rollingShares, skylineSpot, STAGE_TIME, triathlonSpot } from './racers'
+import { crewOnCourse, drawRacer, MAX_RACERS, RACER_FRAMES, RACER_H, RACER_W, ROLL_LAP_MS, rollingShares, skylineSpot, STAGE_TIME, triathlonSpot } from './racers'
 import { skylineYs, stripLayout, stripMarks, stripSpansFrom } from './scenes'
 
 const look = resolveLook({ helmet: 'helmet.road-red' }, '#3d7fc4', resolveBody({ sex: 'female', skin: 'tan', hair: 'blonde' }))
@@ -28,6 +28,30 @@ describe('a racer', () => {
       expect(drawRacer(look, leg, RACER_FRAMES).px.join()).toBe(frames[0])
       expect(drawRacer(look, leg, -1).px.join()).toBe(frames[RACER_FRAMES - 1])
     }
+  })
+})
+
+describe('a swimmer at night', () => {
+  it('dims the white water and the body under it as the lake is dimmed, and nothing above it', () => {
+    const day = drawRacer(look, 'swim', 0, 0)
+    const night = drawRacer(look, 'swim', 0, 1)
+    const below = (a: typeof day) => Array.from(a.px.slice(15 * RACER_W))
+    expect(below(night)).not.toEqual(below(day))
+    // the cap, the face and the arm keep their own colours
+    expect(has(night.px, look.helmet.shell)).toBe(true)
+    expect(Array.from(drawRacer(look, 'bike', 0, 1).px)).toEqual(Array.from(drawRacer(look, 'bike', 0, 0).px))
+  })
+})
+
+describe('who’s out on the course', () => {
+  const crew = Array.from({ length: 15 }, (_, i) => ({ userId: `u${i}` }))
+  it('takes the first twelve to join, and always the rider, however late they joined', () => {
+    expect(crewOnCourse(crew, null).map((e) => e.userId)).toEqual(crew.slice(0, MAX_RACERS).map((e) => e.userId))
+    const withMe = crewOnCourse(crew, 'u14')
+    expect(withMe).toHaveLength(MAX_RACERS)
+    expect(withMe[0]!.userId).toBe('u14')
+    expect(withMe.filter((e) => e.userId === 'u14')).toHaveLength(1)
+    expect(crewOnCourse(crew.slice(0, 3), 'u1').map((e) => e.userId)).toEqual(['u1', 'u0', 'u2'])
   })
 })
 

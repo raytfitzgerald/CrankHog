@@ -21,9 +21,12 @@ export const RACER_FOOT = { x: 9, y: 14 } as const
 export const RACER_FRAMES = 4
 
 const NIGHT = hex(BRAND.night)
-const FOAM = hex('#e8f4ff')
+/** The kick's white water: the Board white the landscape's road dashes use. */
+const FOAM = hex(BRAND.board)
+/** The lake's top, as the landscape paints it (scenes.ts). */
 const WATER = hex('#3d7fc4')
-const SHOE = hex('#20242c')
+/** Shoes the mitts' black, as every kit has. */
+const SHOE = hex(GLOVES)
 
 const darker = (c: Pixel, t = 0.3) => mix(c, NIGHT, t)
 
@@ -42,15 +45,18 @@ function edge(art: Art): void {
     }
 }
 
-/** One frame of a racer in `look` on `leg`, facing the finish (right). The foot (RACER_FOOT) goes on the ground's top row. */
-export function drawRacer(look: Look, leg: RacerLeg, frame: number): Art {
+/**
+ * One frame of a racer in `look` on `leg`, facing the finish (right). The foot (RACER_FOOT) goes on the ground's top
+ * row. `night` (0 day .. 1 night) dims what's the lake's (the body under it, the white water) as the landscape dims it.
+ */
+export function drawRacer(look: Look, leg: RacerLeg, frame: number, night = 0): Art {
   const f = ((frame % RACER_FRAMES) + RACER_FRAMES) % RACER_FRAMES
-  if (leg === 'swim') return swimmer(look, f)
+  if (leg === 'swim') return swimmer(look, f, night >= 0.75 ? (c: Pixel) => mix(c, NIGHT, 0.35) : (c: Pixel) => c)
   if (leg === 'bike') return cyclist(look, f)
   return runner(look, f)
 }
 
-function swimmer(look: Look, f: number): Art {
+function swimmer(look: Look, f: number, dim: (c: Pixel) => Pixel): Art {
   // the water line is the foot's row: above it the cap, the face and the arm coming over; under it a hint of the body
   const W = RACER_FOOT.y
   const top = new Art(RACER_W, RACER_H)
@@ -71,13 +77,13 @@ function swimmer(look: Look, f: number): Art {
   edge(top)
   const art = new Art(RACER_W, RACER_H)
   // the body just under the surface, the jersey through the water
-  art.rect(4, W + 1, 7, 1, mix(hex(look.jersey.base), WATER, 0.6))
-  art.dot(3, W + 1, mix(skin, WATER, 0.6))
+  art.rect(4, W + 1, 7, 1, dim(mix(hex(look.jersey.base), WATER, 0.6)))
+  art.dot(3, W + 1, dim(mix(skin, WATER, 0.6)))
   art.paste(top)
   // the kick's white water, and a splash where the hand goes in
   const kick = f % 2 === 0 ? [2, 4] : [1, 3, 5]
-  for (const x of kick) art.dot(x, W - ((x + f) % 2), FOAM)
-  if (f === 3) art.dot(16, W - 1, FOAM)
+  for (const x of kick) art.dot(x, W - ((x + f) % 2), dim(FOAM))
+  if (f === 3) art.dot(16, W - 1, dim(FOAM))
   return art
 }
 
@@ -175,6 +181,15 @@ function runner(look: Look, f: number): Art {
 
 /** Each stage's share of a triathlon's time, start to finish (an Ironman-ish day; a shorter race keeps about the same shape). */
 export const STAGE_TIME = { swim: 0.1, t1: 0.015, bike: 0.51, t2: 0.01, run: 0.365 } as const
+
+/** At most this many racers on the course, as the banner stands twelve: more would crowd it. */
+export const MAX_RACERS = 12
+
+/** Who's out on the course: the rider first, whenever they joined, then everyone else in the order they joined, up to MAX_RACERS. */
+export function crewOnCourse<T extends { userId: string }>(entries: readonly T[], me: string | null): T[] {
+  const mine = entries.filter((e) => e.userId === me)
+  return [...mine, ...entries.filter((e) => e.userId !== me)].slice(0, MAX_RACERS)
+}
 
 /** How long a lap of the whole day takes on the poster, ms: an easy pace, so the picture moves without busying the page. */
 export const ROLL_LAP_MS = 60_000

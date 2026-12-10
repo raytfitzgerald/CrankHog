@@ -110,6 +110,15 @@ export class Art {
    */
   paste(src: Art, dx = 0, dy = 0, sx = 1, about = 0): void {
     if (Math.abs(sx) < 0.04) return
+    if (sx === 1 && Number.isInteger(dx) && Number.isInteger(dy)) {
+      // straight across: only the rows and columns the source covers (a racer is 18 by 17 on a 480 by 72 landscape)
+      for (let fy = Math.max(0, -dy); fy < Math.min(src.h, this.h - dy); fy++)
+        for (let fx = Math.max(0, -dx); fx < Math.min(src.w, this.w - dx); fx++) {
+          const c = src.px[fy * src.w + fx]!
+          if (alpha(c)) this.px[(fy + dy) * this.w + fx + dx] = c
+        }
+      return
+    }
     for (let y = 0; y < this.h; y++)
       for (let x = 0; x < this.w; x++) {
         const fx = sx === 1 ? x - dx : Math.floor((x - dx - about) / sx + about + 0.5)

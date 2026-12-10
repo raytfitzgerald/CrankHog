@@ -23,6 +23,15 @@ const pct = (x: number, of: number) => `${(x / of) * 100}%`
 /** How long a name stays up after a tap (a phone has no hover to leave), as long as the wave. */
 const TAG_MS = 2000
 
+/** Whether an element's focus came from the keyboard (a browser that can't say counts as yes, so the name still shows). */
+function byKeyboard(el: Element): boolean {
+  try {
+    return el.matches(':focus-visible')
+  } catch {
+    return true
+  }
+}
+
 export function CrewBanner({
   name,
   riders,
@@ -55,13 +64,14 @@ export function CrewBanner({
   }
   // whose name is up: pointed at or focused, or tapped a moment ago
   const [pointed, setPointed] = useState<string | null>(null)
-  const [tapped, setTapped] = useState<string | null>(null)
+  // a tap's name, stamped so a second tap on the same rider starts its two seconds again
+  const [tapped, setTapped] = useState<{ id: string; at: number } | null>(null)
   useEffect(() => {
     if (!tapped) return
     const t = setTimeout(() => setTapped(null), TAG_MS)
     return () => clearTimeout(t)
   }, [tapped])
-  const named = pointed ?? tapped
+  const named = pointed ?? tapped?.id ?? null
 
   // alive at the Pixel Road's pace while the banner is on screen: breathing, blinking, glancing about, and a wave
   // when clicked (under Reduce Motion they stand still, but a wave asked for still plays)
@@ -126,11 +136,15 @@ export function CrewBanner({
             if (!reduced && c.playing(at) !== 'wave') c.play('wave', at)
           }}
           onPointerLeave={() => setPointed((p) => (p === r.userId ? null : p))}
-          onFocus={() => setPointed(r.userId)}
+          // focus from the keyboard names them; a tap focuses the button too, and that shouldn't keep the name up
+          onFocus={(e) => {
+            if (byKeyboard(e.currentTarget)) setPointed(r.userId)
+          }}
           onBlur={() => setPointed((p) => (p === r.userId ? null : p))}
           onClick={() => {
-            clockFor(r.userId).play('wave', performance.now())
-            setTapped(r.userId)
+            const at = performance.now()
+            clockFor(r.userId).play('wave', at)
+            setTapped({ id: r.userId, at })
           }}
           data-testid="crew-banner-rider"
         />
@@ -141,7 +155,8 @@ export function CrewBanner({
             // the race clock's own Night and Board, edged so it shows against the beam it sits on
             <div
               key={r.userId}
-              className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-md border border-board/30 bg-night px-2 py-0.5 text-xs font-semibold leading-tight text-board sm:text-sm"
+              // no wider than twice the room to the banner's nearer edge (the outermost riders stand 46 of its 320 in)
+              className="pointer-events-none absolute z-10 max-w-[28%] -translate-x-1/2 -translate-y-full truncate rounded-md border border-board/30 bg-night px-2 py-0.5 text-xs font-semibold leading-tight text-board sm:text-sm"
               style={{ left: pct(spots[i]!, BANNER_W), top: pct(BANNER_HEAD_TOP, BANNER_H) }}
               data-testid="crew-banner-name"
               aria-hidden

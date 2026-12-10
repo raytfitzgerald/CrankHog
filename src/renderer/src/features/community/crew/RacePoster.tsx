@@ -12,7 +12,7 @@ import { ArrowUpRight, Bike, ChevronDown, Clock, Droplets, Flag, Footprints, Inf
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
 import { cardLook } from '@core/avatar/card'
 import { nightAt } from '@core/avatar/figure'
-import { skylineSpot, triathlonSpot } from '@core/crew-race/racers'
+import { crewOnCourse, skylineSpot, triathlonSpot } from '@core/crew-race/racers'
 import { drawRaceStrip, drawSkyline, skylineYs, stripLayout, stripSpansFrom, type StripSpans } from '@core/crew-race/scenes'
 import { websiteHost } from '@core/crew-race/info'
 import { isTriathlon, RACE_KIND_LABEL } from '@core/crew-race/types'
@@ -212,9 +212,6 @@ function measureSpans(poster: HTMLElement): StripSpans | null {
 
 const sameSpans = (a: StripSpans | null, b: StripSpans | null) => JSON.stringify(a) === JSON.stringify(b)
 
-/** At most this many racers on the course, as the banner stands twelve: more would crowd it. */
-const MAX_RACERS = 12
-
 export function RacePoster({ race, entries, me, now }: { race: CrewRace; entries: readonly RaceEntry[]; me: string | null; now: number }) {
   const poster = useRef<HTMLDivElement | null>(null)
   const night = nightAt(new Date(now))
@@ -240,25 +237,27 @@ export function RacePoster({ race, entries, me, now }: { race: CrewRace; entries
     for (const box of el.querySelectorAll('[data-leg]')) watch.observe(box)
     return () => watch.disconnect()
   }, [tri, swimM, bikeM, runM])
-  const aid = race.info.bike?.aidStationsKm
+  // by value: each poll brings the race back as new arrays, and the landscape needn't be drawn again for that
+  const aidKey = (race.info.bike?.aidStationsKm ?? []).join(',')
   const used = route && tri ? (spans ?? stripSpansFrom({ swim: swimM, bike: route.distanceM, run: runM })) : null
   // the landscape, and where a share of the day puts a racer on it
   const course = useMemo(() => {
     if (!route) return null
+    const aid = aidKey ? aidKey.split(',').map(Number) : []
     if (used) {
       const layout = stripLayout(route.profile, run?.profile ?? null, used)
-      return { art: drawRaceStrip(route.profile, run?.profile ?? null, used, night, aid ?? []), place: (s: number) => triathlonSpot(layout, s) }
+      return { art: drawRaceStrip(route.profile, run?.profile ?? null, used, night, aid), place: (s: number) => triathlonSpot(layout, s) }
     }
     const ys = skylineYs(route.profile)
-    return { art: drawSkyline(route.profile, night, aid ?? []), place: ys ? (s: number) => skylineSpot(ys, s) : null }
-  }, [route, run, used?.swim[0], used?.swim[1], used?.bike[0], used?.bike[1], used?.run[0], used?.run[1], night, aid]) // eslint-disable-line react-hooks/exhaustive-deps
-  // everyone who's in, in their own kit, the line the crew can see setting where they start
-  const crew = entries
-    .slice(0, MAX_RACERS)
+    return { art: drawSkyline(route.profile, night, aid), place: ys ? (s: number) => skylineSpot(ys, s) : null }
+  }, [route, run, used?.swim[0], used?.swim[1], used?.bike[0], used?.bike[1], used?.run[0], used?.run[1], night, aidKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  // everyone who's in (you always among them), in their own kit, the line the crew can see setting where they start
+  const onCourse = crewOnCourse(entries, me)
+  const crew = onCourse
     .map((e) => `${e.userId}:${e.userId === me ? '' : e.name}:${JSON.stringify(e.avatar)}:${e.card?.line?.centerS ?? ''}`)
     .join('|')
   const racers = useMemo<CourseRacer[]>(
-    () => entries.slice(0, MAX_RACERS).map((e) => ({ id: e.userId, name: e.userId === me ? 'You' : e.name, look: cardLook(e.avatar, WARDROBE_ACCENT), lineS: e.card?.line?.centerS ?? null })),
+    () => onCourse.map((e) => ({ id: e.userId, name: e.userId === me ? 'You' : e.name, look: cardLook(e.avatar, WARDROBE_ACCENT), lineS: e.card?.line?.centerS ?? null })),
     [crew], // eslint-disable-line react-hooks/exhaustive-deps
   )
   // the day as the race has it, and its start in the race's own time (from its facts) rather than this rider's clock
@@ -268,7 +267,7 @@ export function RacePoster({ race, entries, me, now }: { race: CrewRace; entries
   const when = `${day} · ${start} start`
   return (
     <div ref={poster} className="relative isolate overflow-hidden rounded-2xl border border-line bg-panel-2" data-testid="race-poster">
-      {course && <CourseRacers art={course.art} place={course.place} racers={racers} />}
+      {course && <CourseRacers art={course.art} place={course.place} racers={racers} night={night} />}
       <div className={cn('relative space-y-4 p-5', route && 'pb-[max(5rem,15%)]')}>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
