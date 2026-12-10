@@ -5,6 +5,7 @@ import type { Look } from '@core/wardrobe'
 import { currentPace } from '../journeys/frame-pace'
 import { disposeTree } from '../journeys/rider/dispose'
 import { EYES, RiderRig, type Kit } from '../journeys/rider/rider-rig'
+import { Extras3D, extraIds, setParticleViewport } from '../journeys/rider/wardrobe/extras-3d/frame'
 import { bareHeadFor, dressCoach } from './coach-3d'
 
 export type { Emote }
@@ -476,6 +477,9 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
   scene.add(riderShadow, bikeShadow)
 
   let figure: Figure | null = null
+  // the minutes ladder's hat, face and back pieces (pets, trails and auras stay on the road)
+  let extras: Extras3D | null = null
+  const drawing = new THREE.Vector2()
   let riding = false
   let talking = false
   let paused = false
@@ -700,7 +704,10 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     }
     riderShadow.visible = !riding
     bikeShadow.visible = !riding
+    extras?.update(still ? 0 : dt, { speedMps: riding ? RIDING.speedMps : 0, effort: 0, gradePct: 0, moving: riding, still, preview: true })
+    setParticleViewport(renderer.getDrawingBufferSize(drawing).y)
     renderer.render(scene, camera)
+    extras?.drawPasses(renderer, scene, camera)
   }
 
   /** When the last frame was drawn: the idle is drawn at about 30 frames a second, which is plenty for it and half the GPU's work. */
@@ -742,12 +749,17 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     }
     if (coach) dressCoach(rig, coach, wear)
     const next = new Figure(rig, wear, coach)
+    const worn: Look = { ...wear, pet: { kind: 'none' }, trail: { kind: 'none' }, aura: { kind: 'none' } }
+    const nextExtras = !coach && extraIds(worn).length > 0 ? new Extras3D(rig) : null
+    nextExtras?.wear(worn)
     if (figure) {
       const old = figure.rig
+      extras?.dispose()
       mountBike(old)
       old.dispose()
     }
     figure = next
+    extras = nextExtras
     scene.add(rig.root)
     if (riding) mountBike(rig)
     else parkBike(rig)
@@ -821,6 +833,8 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
       resize?.disconnect()
       window.removeEventListener('resize', onWindowResize)
       if (figure) mountBike(figure.rig)
+      extras?.dispose()
+      extras = null
       figure?.rig.dispose()
       figure = null
       disposeTree(scene)

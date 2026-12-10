@@ -3,5 +3,5 @@
 // the rider's sprite in layers. The costumes are jerseys, and the sprite draws
 // those itself (sprites-wardrobe.ts).
 export { AFTERIMAGES, drawExtras, layBehind, layInFront, trailShows, wearsExtras, type ExtrasPose } from './compose'
-export { EXTENT, Pen } from './pen'
+export { EXTENT, layOver, Pen } from './pen'
 export { previewMoment, type Moment } from './shared'

@@ -19,8 +19,9 @@ describe('the avatar in pixels', () => {
   it('draws every item in the catalogue, each differently from the default', () => {
     const plain = figure().px.join()
     const plainBike = drawAvatarScene(look(), still, { night: 0 }).px.join()
-    // the minutes ladder's extras (hats, pets…) aren't on the avatar yet
-    for (const i of CATALOG.filter((x) => !Object.values(DEFAULT_OUTFIT).includes(x.id) && !(EXTRA_SLOTS as readonly string[]).includes(x.slot))) {
+    // of the minutes ladder's extras, the avatar wears the hats, faces and backs (the rest are on the road)
+    const onRoad: readonly string[] = EXTRA_SLOTS.filter((s) => s !== 'hat' && s !== 'face' && s !== 'back')
+    for (const i of CATALOG.filter((x) => !Object.values(DEFAULT_OUTFIT).includes(x.id) && !onRoad.includes(x.slot))) {
       const l = look({ [i.slot]: i.id })
       const drawn = i.slot === 'bike' ? drawAvatarScene(l, still, { night: 0 }).px.join() : figure(l).px.join()
       expect(drawn, i.id).not.toBe(i.slot === 'bike' ? plainBike : plain)

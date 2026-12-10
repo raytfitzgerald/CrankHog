@@ -13,8 +13,8 @@ export const EMOTES: readonly Emote[] = ['wave', 'jump', 'flex', 'cheer', 'spin'
 export type AvatarFocus = 'all' | 'head' | 'eyes' | 'torso' | 'legs' | 'bike'
 
 /**
- * What the Wardrobe's tabs close in on. The minutes ladder's extras show the whole fit: the avatar doesn't wear them
- * yet, and the road under it does.
+ * What the Wardrobe's tabs close in on. The avatar wears the minutes ladder's hats, faces and backs; its bike bits,
+ * wheels, pets, trails and auras are on the road under it, so those show the whole fit.
  */
 export const SLOT_FOCUS: Record<'you' | Slot, AvatarFocus> = {
   you: 'all',
@@ -23,9 +23,9 @@ export const SLOT_FOCUS: Record<'you' | Slot, AvatarFocus> = {
   jersey: 'torso',
   pants: 'legs',
   bike: 'bike',
-  hat: 'all',
-  face: 'all',
-  back: 'all',
+  hat: 'head',
+  face: 'eyes',
+  back: 'torso',
   bits: 'all',
   wheels: 'all',
   trail: 'all',
