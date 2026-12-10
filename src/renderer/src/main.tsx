@@ -21,8 +21,11 @@ import { startCommunity } from './community/runtime'
 import './brand/fonts'
 import { isNative } from './platform/native'
 import { startRot } from './rot/start'
+import { startStaleBuildRecovery } from './app/stale-build'
 import './styles.css'
 
+// first, before anything loads a part on first use: the web app reloads for a new build when a deploy removed a file
+startStaleBuildRecovery()
 const bridge = ensureBridge()
 // before the first await: main says whether the window can be seen once the page loads, and on every change
 startWindowShown()
