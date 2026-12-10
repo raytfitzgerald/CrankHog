@@ -25,10 +25,10 @@ export const REPORT_PROMISE = 'It disappears for you straight away. The develope
  * riders must agree again, and change the site's terms page (crankhog.app/terms)
  * to match.
  */
-export const COMMUNITY_TERMS_VERSION = '2026-12-02'
+export const COMMUNITY_TERMS_VERSION = '2026-12-09'
 
 export const COMMUNITY_TERMS: readonly string[] = [
-  'No hate, harassment, threats, bullying, sexual content or spam: not in comments, names, photos, ride titles or notes. CrankHog has zero tolerance for objectionable content and abusive riders.',
+  'No hate, harassment, threats, bullying, sexual content or spam: not in comments, smack board posts, stickers or pictures, names, photos, race names, ride titles or notes. CrankHog has zero tolerance for objectionable content and abusive riders.',
   'Report anything that breaks these rules. It disappears for you at once, and the developer acts on every report within 24 hours: content that breaks them is removed, and so is the rider who posted it.',
   'Block anyone, any time. You stop seeing each other’s rides and comments, and they can’t find or add you again.',
   `Questions or problems: ${CONTACT_EMAIL}.`,
