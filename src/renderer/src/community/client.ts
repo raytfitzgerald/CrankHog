@@ -21,7 +21,9 @@ import type {
   Wave,
 } from '@cloud/community'
 import type { AvatarCard } from '@core/avatar/card'
-import type { BookieAsk, CrewMention, CrewPost, CrewRace, CrewRacePatch, NewPost, RaceEntry, Square } from '@cloud/crew-race'
+import type { BookieAsk, CrewMention, CrewPost, CrewRace, CrewRacePatch, ListAsk, NewPost, RaceEntry, Square } from '@cloud/crew-race'
+import type { CrewLine, ListName } from '@core/crew-race/lists'
+import type { WeekHours } from '@core/crew-race/road'
 import type { RaceCard } from '@core/crew-race/card'
 import type { Bet, Leg, RaceResult } from '@core/crew-race/types'
 import type { ReportKind, ReportReason } from '@core/community/safety'
@@ -118,6 +120,12 @@ export const community = {
   raceBets: (race: string) => call<Bet[]>({ op: 'raceBets', race }),
   markSquare: (race: string, payer: string, amount: number, on: boolean) => call<void>({ op: 'markSquare', race, payer, amount, on }),
   raceSquares: (race: string) => call<Square[]>({ op: 'raceSquares', race }),
+  raceHours: (race: string) => call<WeekHours[]>({ op: 'raceHours', race }),
+  raceList: (race: string) => call<CrewLine[]>({ op: 'raceList', race }),
+  addRaceListItem: (race: string, list: ListName, slot: string | null, body: string) => call<string>({ op: 'addRaceListItem', race, list, slot, body }),
+  answerRaceListItem: (id: string, accept: boolean) => call<void>({ op: 'answerRaceListItem', id, accept }),
+  dropRaceListItem: (id: string) => call<void>({ op: 'dropRaceListItem', id }),
+  raceListAsks: () => call<ListAsk[]>({ op: 'raceListAsks' }),
   crewPost: (crew: string, post: NewPost) => call<string>({ op: 'crewPost', crew, post }),
   deleteCrewPost: (id: string) => call<void>({ op: 'deleteCrewPost', id }),
   reactCrewPost: (id: string, kind: ReactionKind, on: boolean) => call<void>({ op: 'reactCrewPost', id, kind, on }),

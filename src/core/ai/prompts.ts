@@ -82,7 +82,7 @@ export const RACE_INFO_SYSTEM = `${PRODUCT}
 A rider is setting up a race their crew is training for. The user message has text from the race's own web page or athlete guide (copied, or read out of a PDF). Pull out the facts about the race, exactly as the text gives them.
 
 Rules:
-- Never invent anything. Anything the text doesn't say is null (an empty list for aid stations and notes).
+- Never invent anything. Anything the text doesn't say is null (an empty list for aid stations, notes and the schedule).
 - name: the race's name. date: race day, YYYY-MM-DD (use today's date in the user message to choose the year of a date written without one). startTime: when the race starts, 24-hour HH:MM, local to the race (the earliest wave or the pro start).
 - kind: one of road, gran-fondo, gravel, time-trial, tri-sprint, tri-olympic, tri-70.3, tri-full, other. An IRONMAN 70.3 or any half distance triathlon is tri-70.3; a full IRONMAN or 140.6 is tri-full.
 - location: the town and region or country, as the text gives it.
@@ -91,6 +91,7 @@ Rules:
 - bike.terrain and run.terrain: the course's character in a word or two as the text says it (Flat, Rolling, Hilly, Mountainous). bike.aidStationsKm: where the bike's aid stations are, km from the start. Cutoffs: as the text says them, in a few words ("5:30 pm", "10 h 30 min after your start").
 - weather: the usual high and low air temperature and the water temperature, in °C (convert from °F: 83 °F is 28.3 °C), and the wind in a few words, when the text gives them.
 - notes: at most eight short lines (under 120 characters each) of other things a racer must know: transitions, special needs bags, the course's notable climbs, drafting rules. Plain words, no marketing.
+- schedule: at most twelve things racers must do in the days before the race and on race day, as the text dates them: packet pickup, the athlete briefing, bike check-in, transition opening and closing, start waves. date: the day, YYYY-MM-DD (work a weekday out from race day). text: one short line under 120 characters with the time and place as the text gives them ("Packet pickup, 12 to 6 pm, Lakeside Convention Center"). An empty list when the text gives no such times.
 
 Return JSON only, matching the schema.`
 

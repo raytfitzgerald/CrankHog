@@ -5,7 +5,8 @@ import { useState } from 'react'
 import { FileUp, Sparkles } from 'lucide-react'
 import type { CrewRace, CrewRacePatch } from '@cloud/crew-race'
 import { COURSE_DB_BYTES, shareCourse, type SharedCourse } from '@core/crew-race/course'
-import { EMPTY_INFO, infoHasBlockedWords, type RaceInfo } from '@core/crew-race/info'
+import { EMPTY_INFO, infoHasBlockedWords, MAX_SCHEDULE, type RaceInfo } from '@core/crew-race/info'
+import { readScheduleLine, scheduleLine } from '@core/crew-race/lists'
 import { isTriathlon, RACE_KIND_LABEL, RACE_KINDS, type RaceKind } from '@core/crew-race/types'
 import { hasBlockedWords } from '@core/community/filter'
 import { jsonbBytes } from '@core/community/profile-card'
@@ -76,6 +77,8 @@ interface Draft {
   water: string
   wind: string
   notes: string
+  /** Race week, a line each: "Thu: Packet pickup, 12 to 6 pm" (core/crew-race/lists.ts). */
+  schedule: string
 }
 
 type RaceBits = Pick<CrewRace, 'name' | 'raceOn' | 'kind' | 'bunch' | 'info'> & { startsAt: number | null }
@@ -104,8 +107,16 @@ function draftFrom(race: RaceBits | null, units: UnitSystem): Draft {
     water: fromC(i.weather?.waterC, units),
     wind: i.weather?.wind ?? '',
     notes: i.notes.join('\n'),
+    schedule: i.schedule.map((e) => scheduleLine(e, race?.raceOn || null)).join('\n'),
   }
 }
+
+/** The race week lines that don't start with a day, so they'd be lost. */
+const unreadSchedule = (d: Draft): string[] =>
+  d.schedule
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l && !readScheduleLine(l, d.raceOn || null))
 
 function infoFrom(d: Draft, units: UnitSystem): RaceInfo {
   const t = (s: string) => s.trim().slice(0, 120) || null
@@ -128,6 +139,12 @@ function infoFrom(d: Draft, units: UnitSystem): RaceInfo {
       .map((n) => n.trim().slice(0, 120))
       .filter(Boolean)
       .slice(0, 8),
+    schedule: d.schedule
+      .split('\n')
+      .map((l) => readScheduleLine(l, d.raceOn || null))
+      .filter((e): e is { on: string; text: string } => e !== null)
+      .sort((a, b) => a.on.localeCompare(b.on))
+      .slice(0, MAX_SCHEDULE),
   }
 }
 
@@ -190,6 +207,7 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
     setMsg(null)
     const info = infoFrom(d, units)
     if (!d.name.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(d.raceOn)) return setMsg('The race needs a name and a day.')
+    if (unreadSchedule(d).length) return setMsg(`Start each race week line with its day, like “Thu: Packet pickup, 12 to 6 pm”: ${unreadSchedule(d)[0]}`)
     if (hasBlockedWords(d.name) || infoHasBlockedWords(info)) return setMsg('Community doesn’t allow one of the words in that. Change it and try again.')
     const startsAt = new Date(`${d.raceOn}T${/^\d{2}:\d{2}$/.test(d.start) ? d.start : '00:00'}:00`).getTime()
     const patch: CrewRacePatch = { name: d.name.trim(), raceOn: d.raceOn, startsAt, kind: d.kind, bunch: !tri && d.bunch, info }
@@ -370,6 +388,10 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
 
         <F label="Worth knowing" hint="A line each: transitions, special needs bags, the big climbs">
           <textarea value={d.notes} onChange={(e) => set({ notes: e.target.value })} rows={3} className="w-full rounded-xl border border-line bg-panel px-3 py-2 text-sm" />
+        </F>
+
+        <F label="Race week" hint="A line each, starting with the day: “Thu: Packet pickup, 12 to 6 pm”, “Race day: Transition opens 5:15 am”">
+          <textarea value={d.schedule} onChange={(e) => set({ schedule: e.target.value })} rows={4} className="w-full rounded-xl border border-line bg-panel px-3 py-2 text-sm" data-testid="race-setup-schedule" />
         </F>
 
         <div className="space-y-2 rounded-2xl border border-line p-3">

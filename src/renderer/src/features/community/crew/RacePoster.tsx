@@ -3,7 +3,8 @@
 // counting down to the start, the legs as one bar (swim, bike, run, each as
 // long as it is, give or take, so a swim still shows), the day's weather and
 // the faces of everyone who's in. Under it, the race briefing: cutoffs, the
-// wetsuit rule, aid stations and what's worth knowing.
+// wetsuit rule, aid stations and what's worth knowing (with the race week and
+// packing lists after them, crew/RaceLists.tsx).
 import { useEffect, useRef } from 'react'
 import { Bike, Clock, Droplets, Flag, Footprints, Info, Moon, Sun, Waves, Wind } from 'lucide-react'
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
@@ -61,19 +62,22 @@ function LegsBar({ race }: { race: CrewRace }) {
   const total = legs.reduce((s, l) => s + l.m, 0)
   if (legs.every((l) => l.m === 0) && legs.length === 1) return null
   return (
-    <div className="flex items-stretch gap-1" data-testid="race-legs">
-      {legs.map((l, n) => (
-        <div key={l.key} className="flex min-w-0 items-stretch gap-1" style={{ flexGrow: total > 0 ? Math.max(0.2, l.m / total) : 1, flexBasis: 0 }}>
-          {n > 0 && <span className="w-1 shrink-0 rounded-full bg-line-strong" title={`T${n}`} aria-hidden />}
-          <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-line bg-panel-2/80 px-3 py-2 backdrop-blur-sm">
-            <span className="text-ink-dim">{l.icon}</span>
-            <div className="min-w-0">
-              <div className="truncate font-display text-lg font-semibold leading-tight tabular-nums">{l.m > 0 ? dist(l.m, units) : l.label}</div>
-              <div className="truncate text-xs text-ink-dim">{[l.m > 0 ? l.label : null, l.sub].filter(Boolean).join(' · ')}</div>
+    // a container: side by side where there's room for each leg's words, one over the other on a phone
+    <div className="@container">
+      <div className="flex flex-col gap-1 @lg:flex-row @lg:items-stretch" data-testid="race-legs">
+        {legs.map((l, n) => (
+          <div key={l.key} className="flex min-w-0 items-stretch gap-1" style={{ flexGrow: total > 0 ? Math.max(0.2, l.m / total) : 1, flexBasis: 0 }}>
+            {n > 0 && <span className="hidden w-1 shrink-0 rounded-full bg-line-strong @lg:block" title={`T${n}`} aria-hidden />}
+            <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-line bg-panel-2/80 px-3 py-2 backdrop-blur-sm">
+              <span className="text-ink-dim">{l.icon}</span>
+              <div className="min-w-0">
+                <div className="truncate font-display text-lg font-semibold leading-tight tabular-nums">{l.m > 0 ? dist(l.m, units) : l.label}</div>
+                <div className="truncate text-xs text-ink-dim">{[l.m > 0 ? l.label : null, l.sub].filter(Boolean).join(' · ')}</div>
+              </div>
             </div>
           </div>
-        </div>
-      ))}
+        ))}
+      </div>
     </div>
   )
 }
@@ -166,8 +170,8 @@ export function RacePoster({ race, entries, me, now }: { race: CrewRace; entries
   )
 }
 
-/** The race briefing: cutoffs, the wetsuit rule, aid stations, and what's worth knowing. */
-export function Briefing({ race }: { race: CrewRace }) {
+/** The race briefing: cutoffs, the wetsuit rule, aid stations, and what's worth knowing; `extra` tiles go after them. */
+export function Briefing({ race, extra = [] }: { race: CrewRace; extra?: React.ReactNode[] }) {
   const units = useSettings((s) => s.units)
   const i = race.info
   const items = [
@@ -179,7 +183,7 @@ export function Briefing({ race }: { race: CrewRace }) {
       : null,
     ...i.notes.map((n) => ({ icon: <Info className="size-4" />, text: n })),
   ].filter((x): x is { icon: React.ReactElement; text: string } => x !== null)
-  if (items.length === 0) return null
+  if (items.length === 0 && extra.length === 0) return null
   return (
     <ul className="grid gap-2 sm:grid-cols-2" data-testid="race-briefing">
       {items.map((x) => (
@@ -188,6 +192,7 @@ export function Briefing({ race }: { race: CrewRace }) {
           <span>{x.text}</span>
         </li>
       ))}
+      {extra}
     </ul>
   )
 }

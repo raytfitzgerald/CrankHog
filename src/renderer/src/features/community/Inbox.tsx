@@ -3,7 +3,7 @@
 // in their own list below it.
 import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { AtSign, Check, Flag, Gift as GiftIcon, HandCoins, Swords, Trophy, Users, X } from 'lucide-react'
+import { AtSign, Check, Flag, Gift as GiftIcon, HandCoins, ListPlus, Swords, Trophy, Users, X } from 'lucide-react'
 import type { Gift } from '@cloud/community'
 import { giftMinutes, workoutFromGift } from '@core/community/gift'
 import { METRIC_LABEL } from '@core/community/social'
@@ -103,12 +103,13 @@ export function Inbox() {
   const challenges = state.challenges.filter((c) => c.myStatus === 'invited' && c.endsAt > now)
   const asks = state.bookieAsks
   const mentions = state.mentions
+  const listAsks = state.listAsks
   // shown here, they no longer count as waiting
   const newest = mentions[0]?.at ?? 0
   useEffect(() => {
     if (newest) markMentionsSeen(newest)
   }, [newest])
-  if (duels.length + gifts.length + crews.length + challenges.length + asks.length + mentions.length === 0) return null
+  if (duels.length + gifts.length + crews.length + challenges.length + asks.length + mentions.length + listAsks.length === 0) return null
   const who = (id: string) => names.get(id) ?? { userId: id, name: 'A friend', photo: null, ftpW: null, weightKg: null }
   const answer = async (fn: () => Promise<unknown>) => {
     setBusy(true)
@@ -173,6 +174,28 @@ export function Inbox() {
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => void answer(() => community.answerBookie(a.raceId, false))} aria-label="Turn it down">
               <X className="size-3.5" />
             </Button>
+          </li>
+        ))}
+        {listAsks.map((a) => (
+          <li key={a.id} className="flex items-center gap-3 py-3 text-sm" data-testid="race-list-ask">
+            <ListPlus className="size-4 shrink-0 text-ink-faint" />
+            <span className="min-w-0 flex-1">
+              <span className="font-semibold">{a.authorName}</span> asked to add “{a.body}” to the {a.list === 'week' ? 'race week list' : 'packing list'} for <span className="font-semibold">{a.raceName}</span> ({a.crewName}).
+            </span>
+            <Button size="sm" variant="primary" disabled={busy} onClick={() => void answer(() => community.answerRaceListItem(a.id, true))}>
+              <Check className="size-3.5" /> Add it
+            </Button>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void answer(() => community.answerRaceListItem(a.id, false))} aria-label="Say no">
+              <X className="size-3.5" />
+            </Button>
+            <button
+              type="button"
+              onClick={() => openReport({ kind: 'crew_list_item', id: a.id, rider: { userId: a.author, name: a.authorName } }, () => void refreshCommunity())}
+              className="p-1 text-ink-faint hover:text-bad"
+              aria-label="Report this line"
+            >
+              <Flag className="size-3.5" />
+            </button>
           </li>
         ))}
         {mentions.map((m) => (

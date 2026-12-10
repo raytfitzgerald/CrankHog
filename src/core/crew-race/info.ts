@@ -15,15 +15,19 @@ export interface RaceInfo {
   weather: { highC: number | null; lowC: number | null; waterC: number | null; wind: string | null } | null
   /** Anything else worth knowing, a short line each. */
   notes: string[]
+  /** What racers do on the days before and on race day (packet pickup, bike check-in, the briefing), by date. */
+  schedule: { on: string; text: string }[]
 }
 
 /** What the database takes for the facts, bytes of jsonb text (supabase/migrations/*_crew_races.sql). */
 export const RACE_INFO_DB_BYTES = 16_384
 
-export const EMPTY_INFO: RaceInfo = { location: null, startTime: null, swim: null, bike: null, run: null, weather: null, notes: [] }
+export const EMPTY_INFO: RaceInfo = { location: null, startTime: null, swim: null, bike: null, run: null, weather: null, notes: [], schedule: [] }
 
 const MAX_TEXT = 120
 const MAX_NOTES = 8
+export const MAX_SCHEDULE = 16
+const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 const text = (x: unknown): string | null => (typeof x === 'string' && x.trim() ? x.trim().slice(0, MAX_TEXT) : null)
 const num = (x: unknown, lo: number, hi: number): number | null => (typeof x === 'number' && Number.isFinite(x) && x >= lo && x <= hi ? Math.round(x * 10) / 10 : null)
@@ -47,12 +51,24 @@ export function readInfo(raw: unknown): RaceInfo {
     run: run ? { distanceM: num(run.distanceM, 0, 200_000), terrain: text(run.terrain), cutoff: text(run.cutoff) } : null,
     weather: weather ? { highC: num(weather.highC, -40, 60), lowC: num(weather.lowC, -40, 60), waterC: num(weather.waterC, -5, 40), wind: text(weather.wind) } : null,
     notes: Array.isArray(o.notes) ? o.notes.map(text).filter((n): n is string => n !== null).slice(0, MAX_NOTES) : [],
+    schedule: Array.isArray(o.schedule)
+      ? o.schedule
+          .map((x) => {
+            const e = obj(x)
+            const on = typeof e?.on === 'string' && DAY.test(e.on) ? e.on : typeof e?.date === 'string' && DAY.test(e.date) ? e.date : null
+            const t = text(e?.text)
+            return on && t ? { on, text: t } : null
+          })
+          .filter((e): e is { on: string; text: string } => e !== null)
+          .sort((a, b) => a.on.localeCompare(b.on))
+          .slice(0, MAX_SCHEDULE)
+      : [],
   }
 }
 
 /** Every piece of text in the facts: what the word filter checks before they go up. */
 export function infoTexts(i: RaceInfo): string[] {
-  return [i.location, i.swim?.venue, i.swim?.wetsuit, i.bike?.terrain, i.bike?.cutoff, i.run?.terrain, i.run?.cutoff, i.weather?.wind, ...i.notes].filter((t): t is string => !!t)
+  return [i.location, i.swim?.venue, i.swim?.wetsuit, i.bike?.terrain, i.bike?.cutoff, i.run?.terrain, i.run?.cutoff, i.weather?.wind, ...i.notes, ...i.schedule.map((e) => e.text)].filter((t): t is string => !!t)
 }
 
 export const infoHasBlockedWords = (i: RaceInfo): boolean => infoTexts(i).some(hasBlockedWords)
@@ -68,6 +84,7 @@ export function cleanInfo(i: RaceInfo): RaceInfo {
     run: i.run && { ...i.run, terrain: c(i.run.terrain), cutoff: c(i.run.cutoff) },
     weather: i.weather && { ...i.weather, wind: c(i.weather.wind) },
     notes: i.notes.map(cleanText),
+    schedule: i.schedule.map((e) => ({ on: e.on, text: cleanText(e.text) })),
   }
 }
 

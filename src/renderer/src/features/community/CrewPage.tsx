@@ -1,7 +1,8 @@
-// One crew, in three tabs: the race it trains for (countdown, predictions,
-// the book, results), its board (this week, this month, or since its journey
-// began), who's in it, asking friends in, and the journey it rides together,
-// every member's distance counting towards one shared dot; and its smack board.
+// One crew: the wire across the top (the latest from the crew, on a loop), its
+// banner, and four tabs: Home (the race it trains for: countdown, lists,
+// predictions, training hours, results), the book, its board (this week,
+// this month, or since its journey began, who's in it, asking friends in, and
+// the journey it rides together), and its smack board.
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { ArrowLeft, Flag, LogOut, MapPinned, Pencil, Trash2, UserPlus } from 'lucide-react'
@@ -23,6 +24,8 @@ import { formatMetric } from './metric'
 import { SafetyDialogs, SafetyMenu } from './safety'
 import { BookTab } from './crew/Book'
 import { CrewBanner } from './crew/CrewBanner'
+import { CrewTabs, type CrewTab } from './crew/CrewTabs'
+import { CrewWire } from './crew/CrewWire'
 import { RaceTab } from './crew/RaceTab'
 import { useCrewAvatars } from './crew/use-crew-avatars'
 import { bookShown, useCrewRace } from './crew/use-crew-race'
@@ -32,7 +35,7 @@ import { TermsGate } from './TermsGate'
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 type Period = 'week' | 'month' | 'journey'
-type Tab = 'home' | 'book' | 'board' | 'smack'
+type Tab = CrewTab
 const BOARD: SocialMetric[] = ['distance', 'time', 'climb', 'tss']
 
 /** The way back to the Crews tab, above everything on the page. */
@@ -158,12 +161,15 @@ function CrewView() {
   const ranked = [...members].sort((a, b) => valueOf(b) - valueOf(a))
   const total = members.reduce((s, m) => s + valueOf(m), 0)
   const isFriend = (id: string) => friends.some((f) => f.userId === id) || id === me
+  const race = raceData.state?.race ?? null
+  const openBets = raceData.state?.bets.length ?? 0
   // crew-mates' names for the race, the book and the smack board
   const people = new Map<string, string>((board ?? []).filter((m) => m.status === 'member').map((m) => [m.userId, m.userId === me ? myName : m.name]))
 
   return wrap(
     <>
-      <div className="pt-4">
+      <div className="space-y-3 pt-4">
+        <CrewWire crewId={crew.id} me={me} people={people} race={raceData.state} />
         <CrewBanner name={crew.name} riders={members.map((m) => ({ userId: m.userId, name: m.userId === me ? myName : m.name }))} avatars={avatars} race={raceData.state?.race ?? null} me={me} />
       </div>
       <header className="flex flex-wrap items-end justify-between gap-3 pb-4 pt-3">
@@ -232,15 +238,15 @@ function CrewView() {
         </p>
       )}
 
-      <Segmented
-        ariaLabel="Crew"
+      <CrewTabs
         value={tab}
         onChange={setTab}
+        racing={!!race}
         options={[
-          { value: 'home', label: 'Home' },
-          ...(bookShown() ? [{ value: 'book' as const, label: 'Book' }] : []),
-          { value: 'board', label: 'Board' },
-          { value: 'smack', label: 'Smack board' },
+          { value: 'home', label: 'Home', hint: race ? race.name : 'How the week’s going' },
+          ...(bookShown() ? [{ value: 'book' as const, label: 'Book', hint: openBets > 0 ? `${openBets} ${openBets === 1 ? 'bet' : 'bets'} on the race` : race ? 'Odds on the bike splits' : 'Opens with a race' }] : []),
+          { value: 'board', label: 'Board', hint: 'Who’s riding most' },
+          { value: 'smack', label: 'Smack board', hint: 'Posts, stickers and trash talk' },
         ]}
       />
       <div className="mt-4" hidden={tab !== 'home'}>

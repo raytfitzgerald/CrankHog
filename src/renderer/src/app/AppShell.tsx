@@ -1,5 +1,5 @@
 import { Fragment } from 'react'
-import { Link, Outlet } from '@tanstack/react-router'
+import { Link, Outlet, useRouterState } from '@tanstack/react-router'
 import { Wordmark } from '../brand/Wordmark'
 import { RideButton } from './RideButton'
 import { cn } from '../ui/cn'
@@ -18,6 +18,7 @@ import { MobileTabBar, MobileTopBar } from './MobileNav'
 import { badgeText, GROUP_LABEL } from './nav'
 import { useNavItems } from './use-nav'
 import { WardrobeSync } from '../wardrobe/WardrobeSync'
+import { useCommunity } from '../community/runtime'
 
 export function AppShell() {
   useGlobalHotkeys()
@@ -40,6 +41,7 @@ export function AppShell() {
                 {/* a group's label over its first tab */}
                 {GROUP_LABEL[n.group] && all[i - 1]?.group !== n.group && <div className="eyebrow px-3 pb-0.5 pt-3 text-ink-faint [@media(max-height:820px)]:pt-1.5">{GROUP_LABEL[n.group]}</div>}
                 <NavLink item={n} />
+                {n.to === '/community' && <CrewLinks />}
               </Fragment>
             ))}
         </nav>
@@ -98,5 +100,29 @@ function NavLink({ item: { to, label, icon: Icon, badge, badgeLabel } }: { item:
         </span>
       )}
     </Link>
+  )
+}
+
+/** While Community is open, the rider's crews under it, each a way to its Home tab. */
+function CrewLinks() {
+  const path = useRouterState({ select: (s) => s.location.pathname })
+  const crews = useCommunity((s) => s.crews).filter((c) => c.myStatus === 'member')
+  if (!path.startsWith('/community') || crews.length === 0) return null
+  return (
+    <div className="ml-5 flex flex-col gap-0.5 border-l border-line py-0.5 pl-2" aria-label="Your crews" role="group" data-testid="sidebar-crews">
+      {crews.map((c) => (
+        <Link
+          key={c.id}
+          to="/community/crew/$crewId"
+          params={{ crewId: c.id }}
+          search={{ tab: 'home' }}
+          className="no-drag truncate rounded-md px-2 py-1 text-xs text-ink-dim transition-colors hover:bg-panel-2 hover:text-ink [@media(max-height:820px)]:py-0.5"
+          activeOptions={{ includeSearch: false }}
+          activeProps={{ className: 'bg-panel-2 font-semibold text-ink' }}
+        >
+          {c.name}
+        </Link>
+      ))}
+    </div>
   )
 }

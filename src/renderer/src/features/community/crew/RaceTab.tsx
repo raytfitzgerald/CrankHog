@@ -1,6 +1,7 @@
 // The crew's Home tab. With a race: its poster (countdown, legs, weather),
-// joining it, the briefing, the line-up of everyone's predicted bike splits,
-// this rider's own pacing plan, the race run on the course, the courses, and
+// joining it, the briefing with the race week and packing lists, the line-up
+// of everyone's predicted bike splits, this rider's own pacing plan, Road to
+// race day (everyone's training hours beside their lines), the courses, and
 // after the race the results and the podium. Without one: how the crew's week
 // is going, the latest from the smack board, and the way to set a race.
 import { lazy, Suspense, useEffect, useState } from 'react'
@@ -27,10 +28,11 @@ import { ElevationChart } from '../../routes/ElevationChart'
 import { RouteOutline } from '../../routes/RouteOutline'
 import { Empty } from '../shared'
 import { CrewPulse } from './CrewPulse'
-import { Briefing, RacePoster } from './RacePoster'
+import { RacePoster } from './RacePoster'
+import { RaceLists } from './RaceLists'
 import { RaceSetup } from './RaceSetup'
 import { Podium, PredictionList, ProjectedLine, ResultsList } from './RaceStandings'
-import { RaceRun } from './RaceRun'
+import { RoadToRaceDay } from './RoadToRaceDay'
 import { bookShown, type useCrewRace } from './use-crew-race'
 
 const CourseMap = lazy(() => import('./CourseMap').then((m) => ({ default: m.CourseMap })))
@@ -229,7 +231,7 @@ export function RaceTab({
           <div>
             <div className="font-semibold">Training for something?</div>
             <p className="text-sm text-ink-dim">
-              {owner ? 'Set the crew’s race: everyone gets a countdown, a predicted bike split, the race run on its course and a book to bet on.' : 'Whoever runs the crew can set the race you’re all training for.'}
+              {owner ? 'Set the crew’s race: everyone gets a countdown, a predicted bike split, race week and packing lists, and a book to bet on.' : 'Whoever runs the crew can set the race you’re all training for.'}
             </p>
           </div>
           {owner && (
@@ -314,7 +316,7 @@ export function RaceTab({
           )}
           {msg && <p className="text-sm text-bad">{msg}</p>}
           {!mine && !raced && <JoinRace race={race} me={me} onJoined={() => void reload()} />}
-          <Briefing race={race} />
+          <RaceLists race={race} me={me} owner={owner} lines={state!.list} bikeS={mine?.card?.line?.centerS ?? null} onChanged={() => void reload()} />
         </CardBody>
       </Card>
 
@@ -340,15 +342,14 @@ export function RaceTab({
         </Card>
       )}
 
-      {race.bikeCourse && entries.some((e) => e.card?.line) && (
+      {entries.length > 0 && (
         <Card>
-          <CardHeader title="Run the race" subtitle="Everyone on the bike course at their predicted pace" />
+          <CardHeader title="Road to race day" subtitle="The hours everyone’s putting in, and what it’s doing to their lines" />
           <CardBody>
-            <RaceRun race={race} entries={entries} me={me} />
+            <RoadToRaceDay raceOn={race.raceOn} entries={entries} hours={state!.hours} me={me} />
           </CardBody>
         </Card>
       )}
-
 
       {(race.bikeCourse || race.runCourse || race.swimCourse) && (
         <Card>

@@ -3,7 +3,7 @@
 // nav can show a request waiting. Nothing runs signed out.
 import { createStore, useStore } from 'zustand'
 import type { Crew, CustomChallenge, FriendNow, FriendRow, Gift, KudosCounts, MyProfile, ProfilePush } from '@cloud/community'
-import type { BookieAsk, CrewMention } from '@cloud/crew-race'
+import type { BookieAsk, CrewMention, ListAsk } from '@cloud/crew-race'
 import type { AwardSocial } from '@core/awards/evaluate'
 import { avatarCard } from '@core/avatar/card'
 import { cleanText } from '@core/community/filter'
@@ -41,13 +41,15 @@ export interface CommunityState {
   bookieAsks: BookieAsk[]
   /** Smack board posts that mention this rider, from the last week. */
   mentions: CrewMention[]
+  /** Lines crew-mates asked to add to the race lists of crews this rider runs. */
+  listAsks: ListAsk[]
   loaded: boolean
   /** The cloud's counts (kudos, duels, friends' climbs) have come in at least once since sign-in: `loaded` comes first. */
   counted: boolean
   error: string | null
 }
 
-const EMPTY: CommunityState = { profile: null, friends: [], now: [], duels: [], scores: new Map(), kudos: null, gifts: [], crews: [], challenges: [], bookieAsks: [], mentions: [], loaded: false, counted: false, error: null }
+const EMPTY: CommunityState = { profile: null, friends: [], now: [], duels: [], scores: new Map(), kudos: null, gifts: [], crews: [], challenges: [], bookieAsks: [], mentions: [], listAsks: [], loaded: false, counted: false, error: null }
 
 /** Things waiting on this rider: friend requests, duels, gifts, crew and challenge invitations. */
 export function waitingCount(s: CommunityState): number {
@@ -59,6 +61,7 @@ export function waitingCount(s: CommunityState): number {
     s.crews.filter((c) => c.myStatus === 'invited').length +
     s.challenges.filter((c) => c.myStatus === 'invited' && c.endsAt > Date.now()).length +
     s.bookieAsks.length +
+    s.listAsks.length +
     s.mentions.filter((m) => m.at > mentionsSeenAt()).length
   )
 }
@@ -146,7 +149,7 @@ export async function refreshCommunity(): Promise<void> {
     communityStore.setState({ profile, friends, loaded: true, error: null })
     // the newer parts each come on their own, so one failing (an older database, say) leaves the rest
     const was = communityStore.getState()
-    const [now, duels, kudos, gifts, crews, challenges, bookieAsks, mentions] = await Promise.all([
+    const [now, duels, kudos, gifts, crews, challenges, bookieAsks, mentions, listAsks] = await Promise.all([
       community.friendsNow().catch(() => was.now),
       community.duels().catch(() => was.duels),
       community.kudosCounts().catch(() => was.kudos),
@@ -155,12 +158,13 @@ export async function refreshCommunity(): Promise<void> {
       community.challenges().catch(() => was.challenges),
       bookShown() ? community.bookieAsks().catch(() => was.bookieAsks) : Promise.resolve([]),
       community.crewMentions(Date.now() - MENTIONS_WINDOW_MS).catch(() => was.mentions),
+      community.raceListAsks().catch(() => was.listAsks),
     ])
     const scores = await community
       .duelScores(duels.filter((d) => d.status === 'accepted').map((d) => d.id))
       .then((ss) => new Map(ss.map((x) => [x.id, x])))
       .catch(() => communityStore.getState().scores)
-    communityStore.setState({ now, duels, kudos, scores, gifts, crews, challenges, bookieAsks, mentions, counted: true })
+    communityStore.setState({ now, duels, kudos, scores, gifts, crews, challenges, bookieAsks, mentions, listAsks, counted: true })
   } catch (e) {
     communityStore.setState({ loaded: true, error: e instanceof Error ? e.message : String(e) })
   }

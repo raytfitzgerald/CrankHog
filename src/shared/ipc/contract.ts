@@ -346,6 +346,18 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('raceBets'), race: Uuid }),
   z.object({ op: z.literal('markSquare'), race: Uuid, payer: Uuid, amount: z.number().positive().max(9_999_999), on: z.boolean() }),
   z.object({ op: z.literal('raceSquares'), race: Uuid }),
+  z.object({ op: z.literal('raceHours'), race: Uuid }),
+  z.object({ op: z.literal('raceList'), race: Uuid }),
+  z.object({
+    op: z.literal('addRaceListItem'),
+    race: Uuid,
+    list: z.enum(['week', 'pack']),
+    slot: z.string().regex(/^(\d{4}-\d{2}-\d{2}|swim|bike|run|morning)$/).nullable(),
+    body: Said(120),
+  }),
+  z.object({ op: z.literal('answerRaceListItem'), id: Uuid, accept: z.boolean() }),
+  z.object({ op: z.literal('dropRaceListItem'), id: Uuid }),
+  z.object({ op: z.literal('raceListAsks') }),
   z.object({
     op: z.literal('crewPost'),
     crew: Uuid,
@@ -386,7 +398,7 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   // reporting and blocking (core/community/safety.ts)
   z.object({
     op: z.literal('report'),
-    kind: z.enum(['ride', 'comment', 'rider', 'cheer', 'gift', 'crew', 'challenge', 'crew_post', 'crew_race']),
+    kind: z.enum(['ride', 'comment', 'rider', 'cheer', 'gift', 'crew', 'challenge', 'crew_post', 'crew_race', 'crew_list_item']),
     targetId: Uuid,
     reason: z.enum(['offensive', 'harassment', 'sexual', 'spam', 'other']),
     note: z.string().trim().max(REPORT_NOTE_MAX).nullable(),

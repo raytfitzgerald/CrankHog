@@ -173,6 +173,9 @@ function ProfileSection({ save, signedIn }: { save: SaveCommunity; signedIn: boo
       <Field label="Waves" hint="While you ride, friends can wave at you from your profile or their Friends list, and a note pops up with a wave back. Off, waves don’t show on any of your devices.">
         <Switch checked={prefs.waves} onChange={(v) => void patchSettings({ community: { waves: v } })} label={prefs.waves ? 'On' : 'Off'} />
       </Field>
+      <Field label="The wire" hint="The latest from your crew running across the top of a crew’s page: bets, results, posts and lines on the move. Hidden there, it comes back here.">
+        <Switch checked={prefs.wire} onChange={(v) => void patchSettings({ community: { wire: v } })} label={prefs.wire ? 'On' : 'Off'} />
+      </Field>
       {msg && (
         <div className="py-2 text-sm text-ink-dim" role="status">
           {msg}

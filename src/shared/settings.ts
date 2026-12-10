@@ -217,6 +217,10 @@ export const CommunityPrefsSchema = z.object({
   recapSeen: z.string().max(10).nullable().default(null),
   /** Friends can wave at this rider (core/community/waves.ts): a note pops up, with a wave back. */
   waves: z.boolean().default(true),
+  /** What this rider ticked off on a crew race's race week and packing lists, by race (core/crew-race/lists.ts keys). */
+  raceTicks: z.record(z.string().max(40), z.array(z.string().max(80)).max(300)).default({}),
+  /** The wire across the top of a crew's page: the latest from the crew, on a loop. */
+  wire: z.boolean().default(true),
 })
 
 /** An outfit slot: an id this version can't hold (a later version's, or a bad value) is worn as the slot's default. */

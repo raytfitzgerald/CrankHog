@@ -83,7 +83,7 @@ describe.skipIf(!LIVE)('crew races, the book and the smack board, against a loca
   }, 90_000)
 
   it('sets a race only for whoever runs the crew, and shows it only to the crew', async () => {
-    const patch = { name: 'Hogback 70.3', raceOn: '2027-03-14', startsAt: Date.parse('2027-03-14T13:00:00Z'), kind: 'tri-70.3' as const, bunch: false, bikeCourse: course, swimCourse: course, info: { location: 'Dallas, TX', startTime: '07:00', swim: { distanceM: 1931, venue: 'Lake', wetsuit: null }, bike: { distanceM: 90_123, terrain: 'Rolling', aidStationsKm: [25], cutoff: null }, run: null, weather: { highC: 28, lowC: 17, waterC: 19, wind: null }, notes: [] } }
+    const patch = { name: 'Hogback 70.3', raceOn: '2027-03-14', startsAt: Date.parse('2027-03-14T13:00:00Z'), kind: 'tri-70.3' as const, bunch: false, bikeCourse: course, swimCourse: course, info: { location: 'Dallas, TX', startTime: '07:00', swim: { distanceM: 1931, venue: 'Lake', wetsuit: null }, bike: { distanceM: 90_123, terrain: 'Rolling', aidStationsKm: [25], cutoff: null }, run: null, weather: { highC: 28, lowC: 17, waterC: 19, wind: null }, notes: [], schedule: [{ on: '2027-03-12', text: 'Packet pickup, 12 to 6 pm' }] } }
     await expect(api.b.community.race.setRace(crew, patch)).rejects.toThrow(/Only whoever runs the crew/)
     race = await api.a.community.race.setRace(crew, patch)
     const seen = await api.c.community.race.race(crew)
@@ -91,6 +91,7 @@ describe.skipIf(!LIVE)('crew races, the book and the smack board, against a loca
     expect(seen!.bikeCourse!.pts.length).toBe(course.pts.length)
     expect(seen!.swimCourse!.pts.length).toBe(course.pts.length)
     expect(seen!.info.swim?.venue).toBe('Lake')
+    expect(seen!.info.schedule).toEqual([{ on: '2027-03-12', text: 'Packet pickup, 12 to 6 pm' }])
     expect(await api.d.community.race.race(crew)).toBeNull()
     // what everyone wears, for the banner: the crew only
     expect((await api.c.community.race.avatars(crew)).map((r) => r.userId).sort()).toEqual([uid.a, uid.b, uid.c].sort())
@@ -115,6 +116,60 @@ describe.skipIf(!LIVE)('crew races, the book and the smack board, against a loca
     expect(await api.d.community.race.entries(race)).toEqual([])
     // joining went on the smack board
     expect((await api.c.community.race.posts(crew, null, 50)).filter((p) => p.kind === 'joined')).toHaveLength(3)
+  })
+
+  it('counts everyone’s hours in the race by whole UTC week, from shared rides, for the crew only', async () => {
+    const ride = (rideId: string, startedAt: number, movingS: number) => ({ rideId, startedAt, name: 'Endurance', kind: 'workout', movingS, distanceM: 30_000, climbM: 100, kj: 600, tss: 50, avgPower: 180, np: 190, avgHr: 135, ftpW: 250, weightKg: 75, powerTrace: [180, 190], detail: null, streamsPath: null })
+    const now = new Date()
+    const monday = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - ((now.getUTCDay() + 6) % 7))
+    const mondayKey = new Date(monday).toISOString().slice(0, 10)
+    // Ben, who isn't Cat's friend, rides this week and last
+    await api.b.community.publish([ride('h1', monday + Math.min(3_600_000, (Date.now() - monday) / 2), 5_400), ride('h2', monday - 6 * 86_400_000, 3_600)])
+    const ben = (await api.c.community.race.hours(race)).filter((r) => r.userId === uid.b).sort((x, y) => x.week.localeCompare(y.week))
+    expect(ben).toHaveLength(12)
+    expect(ben.at(-1)).toEqual({ userId: uid.b, week: mondayKey, movingS: 5_400 })
+    expect(ben.at(-2)!.movingS).toBe(3_600)
+    expect(ben[0]!.movingS).toBe(0)
+    // everyone in the race, and nobody outside the crew
+    expect(new Set((await api.c.community.race.hours(race)).map((r) => r.userId))).toEqual(new Set([uid.a, uid.b, uid.c]))
+    expect(await api.d.community.race.hours(race)).toEqual([])
+    // a rider who stops sharing rides counts nothing
+    await api.b.community.saveProfile({ displayName: 'Ben', photo: null, ftpW: 250, weightKg: 75, shareRides: false, status: null, card: null })
+    expect((await api.c.community.race.hours(race)).filter((r) => r.userId === uid.b).every((r) => r.movingS === 0)).toBe(true)
+    await api.b.community.saveProfile({ displayName: 'Ben', photo: null, ftpW: 250, weightKg: 75, shareRides: true, status: null, card: null })
+  })
+
+  it('adds lines to the race lists for whoever runs the crew, and lets anyone else ask', async () => {
+    const cleats = await api.a.community.race.addListItem(race, 'pack', 'bike', 'Spare cleats')
+    const dinner = await api.c.community.race.addListItem(race, 'week', '2027-03-13', 'Crew dinner, 7 pm')
+    // what's added, everyone sees; an ask, only its asker and whoever runs the crew
+    expect((await api.b.community.race.list(race)).map((l) => l.body)).toEqual(['Spare cleats'])
+    expect((await api.c.community.race.list(race)).find((l) => l.id === dinner)).toMatchObject({ status: 'asked', authorName: 'Cat', slot: '2027-03-13' })
+    expect((await api.a.community.race.listAsks()).map((x) => x.id)).toEqual([dinner])
+    expect(await api.b.community.race.listAsks()).toEqual([])
+    await expect(api.b.community.race.answerListItem(dinner, true)).rejects.toThrow(/Only whoever runs the crew/)
+    await api.a.community.race.answerListItem(dinner, true)
+    expect((await api.b.community.race.list(race)).map((l) => l.body).sort()).toEqual(['Crew dinner, 7 pm', 'Spare cleats'])
+    expect(await api.a.community.race.listAsks()).toEqual([])
+    // only whoever runs the crew takes a line off; anyone takes back their own ask
+    await api.b.community.race.dropListItem(cleats)
+    expect(await api.b.community.race.list(race)).toHaveLength(2)
+    const glide = await api.b.community.race.addListItem(race, 'pack', null, 'Anti-chafe')
+    await api.b.community.race.dropListItem(glide)
+    expect((await api.a.community.race.list(race)).some((l) => l.id === glide)).toBe(false)
+    const no = await api.b.community.race.addListItem(race, 'pack', 'run', 'A second pair of shoes')
+    await api.a.community.race.answerListItem(no, false)
+    expect((await api.b.community.race.list(race)).some((l) => l.id === no)).toBe(false)
+    // nobody outside the crew adds or reads
+    await expect(api.d.community.race.addListItem(race, 'pack', null, 'Gels')).rejects.toThrow()
+    expect(await api.d.community.race.list(race)).toEqual([])
+    // a reported line is held back from everyone but whoever wrote it, and goes once the moderator takes it down
+    await api.b.community.report('crew_list_item', dinner, 'offensive', null)
+    expect((await api.b.community.race.list(race)).some((l) => l.id === dinner)).toBe(false)
+    expect((await api.a.community.race.list(race)).some((l) => l.id === dinner)).toBe(false)
+    expect((await api.c.community.race.list(race)).some((l) => l.id === dinner)).toBe(true)
+    sql(`select public.moderate((select id from public.reports where kind = 'crew_list_item' and target_id = '${dinner}'), 'remove')`)
+    expect((await api.c.community.race.list(race)).some((l) => l.id === dinner)).toBe(false)
   })
 
   it('never pays anyone for their own slow ride, and puts bets on the smack board', async () => {

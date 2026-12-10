@@ -8,12 +8,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AtSign, Flag, Smile, Trash2 } from 'lucide-react'
 import type { Crew } from '@cloud/community'
 import type { AvatarCard } from '@core/avatar/card'
-import { POST_REFUSED, readLegs, type CrewPost } from '@cloud/crew-race'
+import { POST_REFUSED, type CrewPost } from '@cloud/crew-race'
 import { timeAgo } from '@core/community/boards'
 import { hasBlockedWords } from '@core/community/filter'
 import { REACTION_KINDS, REACTION_LABEL, type ReactionKind } from '@core/community/social'
-import { describeBet, formatSplit } from '@core/crew-race/book'
-import { formatOdds } from '@core/crew-race/odds'
 import { community } from '../../../community/client'
 import { openReport } from '../../../community/safety'
 import { Button } from '../../../ui/Button'
@@ -24,7 +22,7 @@ import { useNow } from '../../../ui/useNow'
 import { ReactionIcon } from '../reaction-icons'
 import { SafetyMenu } from '../safety'
 import { Empty } from '../shared'
-import { money } from './format'
+import { BOOK_LINES, postLine } from './format'
 import { Sticker, StickerPicker } from './Sticker'
 import { LiveFigure } from './LiveFigure'
 import { bookShown } from './use-crew-race'
@@ -32,8 +30,6 @@ import { bookShown } from './use-crew-race'
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const POST_MAX = 280
 const PAGE = 40
-/** Lines about the book: left off where the book is (the iPhone build). */
-const BOOK_LINES: ReadonlySet<CrewPost['kind']> = new Set(['bet', 'took', 'bookie', 'square'])
 
 /** A post's picture, fetched when it comes into view. */
 function PostPicture({ path }: { path: string }) {
@@ -86,25 +82,6 @@ function Head({ card, seed }: { card: AvatarCard | null; seed: string }) {
     <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl border border-line bg-panel-2">
       <LiveFigure card={card} seed={seed} crop="head" style={{ width: 40, height: 40 }} />
     </span>
-  )
-}
-
-/** The wire: the app's latest lines (bets, results, the bookie) running across the top of the board. Still under Reduce Motion. */
-function Wire({ lines }: { lines: readonly string[] }) {
-  if (lines.length === 0) return null
-  const run = lines.join('   ·   ')
-  return (
-    <div className="flex items-center overflow-hidden rounded-xl border border-line-strong bg-night text-board" data-testid="smack-wire">
-      <span className="eyebrow shrink-0 border-r border-board/20 px-3 py-2 text-board/70">The wire</span>
-      <div className="min-w-0 flex-1 overflow-hidden">
-        <div className="flex w-max gap-12 whitespace-nowrap py-2 pl-4 text-sm motion-safe:animate-[crew-wire_45s_linear_infinite] motion-safe:hover:[animation-play-state:paused] motion-reduce:w-auto motion-reduce:overflow-x-auto">
-          <span>{run}</span>
-          <span className="motion-reduce:hidden" aria-hidden>
-            {run}
-          </span>
-        </div>
-      </div>
-    </div>
   )
 }
 
@@ -189,35 +166,7 @@ export function SmackBoard({ crew, me, people, avatars }: { crew: Crew; me: stri
   }
 
   /** What an app line says. */
-  const lineText = (p: CrewPost): string | null => {
-    const d = p.data ?? {}
-    const who = p.author === me ? 'You' : p.name
-    switch (p.kind) {
-      case 'joined':
-        return `${who} joined the race.`
-      case 'result': {
-        const s = d.status
-        if (s === 'finished' && typeof d.seconds === 'number') return `${who} ${d.changed ? 'changed their result to' : 'finished with'} a ${formatSplit(d.seconds, true)} bike split.`
-        return `${who} ${s === 'dnf' ? 'didn’t finish' : 'didn’t start'}.`
-      }
-      case 'bet': {
-        const legs = readLegs(d.legs)
-        if (!legs.length || typeof d.stake !== 'number' || typeof d.odds !== 'number') return null
-        return `${who} put ${money(d.stake)} on ${describeBet({ legs }, name)} (${formatOdds(d.odds)})${d.via === 'book' ? ' with the book' : ''}.`
-      }
-      case 'took': {
-        const legs = readLegs(d.legs)
-        if (!legs.length || typeof d.bettor !== 'string') return null
-        return `${who} took ${name(d.bettor)}’s bet on ${describeBet({ legs }, name)}.`
-      }
-      case 'bookie':
-        return `${who} ${p.author === me ? 'run' : 'runs'} the book.`
-      case 'square':
-        return typeof d.payer === 'string' && typeof d.amount === 'number' ? `${d.payer === me ? 'You' : name(d.payer)} paid ${p.author === me ? 'you' : p.name} ${money(d.amount)}. Square.` : null
-      default:
-        return null
-    }
-  }
+  const lineText = (p: CrewPost) => postLine(p, me, name)
 
   const crewMates = useMemo(() => [...people.entries()].filter(([id]) => id !== me), [people, me])
   const shown = (posts ?? []).filter((p) => !(BOOK_LINES.has(p.kind) && !bookShown()))
@@ -282,7 +231,6 @@ export function SmackBoard({ crew, me, people, avatars }: { crew: Crew; me: stri
 
       {error && <Empty title="Couldn’t load the smack board">{error}</Empty>}
       {posts && shown.length === 0 && <Empty title="Nothing said yet">Start it off.</Empty>}
-      <Wire lines={shown.filter((p) => p.kind !== 'post').slice(0, 10).map(lineText).filter((t): t is string => !!t)} />
       <ul className="space-y-3">
         {shown.map((p) => {
           if (p.kind !== 'post') {

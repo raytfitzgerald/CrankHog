@@ -7,6 +7,8 @@ import { readAvatar, type AvatarCard } from '@core/avatar/card'
 import { readRaceCard, type RaceCard } from '@core/crew-race/card'
 import { readCourse, type SharedCourse } from '@core/crew-race/course'
 import { cleanInfo, readInfo, type RaceInfo } from '@core/crew-race/info'
+import type { CrewLine, ListName } from '@core/crew-race/lists'
+import type { WeekHours } from '@core/crew-race/road'
 import { RACE_KINDS, type Bet, type Leg, type RaceKind, type RaceResult } from '@core/crew-race/types'
 import { cleanText, hasBlockedWords } from '@core/community/filter'
 import type { ReactionKind } from '@core/community/social'
@@ -92,6 +94,23 @@ export interface BookieAsk {
   raceName: string
   raceOn: string
 }
+
+/** A line a crew-mate asked to add to a race's lists, waiting for whoever runs the crew (them). */
+export interface ListAsk {
+  id: string
+  raceId: string
+  crewId: string
+  crewName: string
+  raceName: string
+  list: ListName
+  body: string
+  author: string
+  authorName: string
+  at: number
+}
+
+/** Why a line with a listed word (core/community/filter.ts) isn't added. */
+export const LINE_REFUSED = 'Community doesn’t allow one of the words in that line. Change it and try again.'
 
 export interface Square {
   payer: string
@@ -283,6 +302,51 @@ export class CrewRaceApi {
   async squares(race: string): Promise<Square[]> {
     const rows = await this.rpc<{ payer: string; payee: string; amount: number | string; at: string }[]>('crew_race_squares', { p_race: race })
     return (rows ?? []).map((r) => ({ payer: r.payer, payee: r.payee, amount: Number(r.amount), at: ms(r.at) }))
+  }
+
+  // ---- training hours and the lists ------------------------------------------------------------
+
+  /** The hours everyone in the race rode each UTC week up to it (core/crew-race/road.ts). */
+  async hours(race: string): Promise<WeekHours[]> {
+    const rows = await this.rpc<{ user_id: string; week: string; moving_s: number }[]>('crew_race_hours', { p_race: race })
+    return (rows ?? []).map((r) => ({ userId: r.user_id, week: r.week, movingS: Number(r.moving_s) || 0 }))
+  }
+
+  /** The lines the crew added to the race's lists, and asks waiting (to whoever asked and whoever runs the crew). */
+  async list(race: string): Promise<CrewLine[]> {
+    const rows = await this.rpc<{ id: string; list: ListName; slot: string | null; body: string; author: string; author_name: string; status: CrewLine['status'] }[]>('crew_race_list', { p_race: race })
+    return (rows ?? []).map((r) => ({ id: r.id, list: r.list, slot: r.slot, body: cleanText(r.body), author: r.author, authorName: cleanText(r.author_name), status: r.status }))
+  }
+
+  /** Adds a line (whoever runs the crew) or asks to (anyone else). */
+  async addListItem(race: string, list: ListName, slot: string | null, body: string): Promise<string> {
+    if (hasBlockedWords(body)) throw new Error(LINE_REFUSED)
+    return this.rpc<string>('add_race_list_item', { p_race: race, p_list: list, p_slot: slot, p_body: body.trim() })
+  }
+
+  async answerListItem(id: string, accept: boolean): Promise<void> {
+    await this.rpc('answer_race_list_item', { p_item: id, p_accept: accept })
+  }
+
+  async dropListItem(id: string): Promise<void> {
+    await this.rpc('drop_race_list_item', { p_item: id })
+  }
+
+  /** Lines crew-mates asked to add to the lists of races in crews this rider runs. */
+  async listAsks(): Promise<ListAsk[]> {
+    const rows = await this.rpc<{ id: string; race_id: string; crew_id: string; crew_name: string; race_name: string; list: ListName; body: string; author: string; author_name: string; created_at: string }[]>('my_race_list_asks', {})
+    return (rows ?? []).map((r) => ({
+      id: r.id,
+      raceId: r.race_id,
+      crewId: r.crew_id,
+      crewName: cleanText(r.crew_name),
+      raceName: cleanText(r.race_name),
+      list: r.list,
+      body: cleanText(r.body),
+      author: r.author,
+      authorName: cleanText(r.author_name),
+      at: ms(r.created_at),
+    }))
   }
 
   /** What each crew-mate wears, for the crew's banner and the smack board. */

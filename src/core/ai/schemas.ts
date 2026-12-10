@@ -173,6 +173,7 @@ export const RaceInfoAiSchema = z.object({
   run: z.object({ distanceM: z.number().nullable(), terrain: z.string().nullable(), cutoff: z.string().nullable() }).nullable(),
   weather: z.object({ highC: z.number().nullable(), lowC: z.number().nullable(), waterC: z.number().nullable(), wind: z.string().nullable() }).nullable(),
   notes: z.array(z.string()),
+  schedule: z.array(z.object({ date: z.string().describe('YYYY-MM-DD'), text: z.string() })),
 })
 export type RaceInfoAiOutput = z.infer<typeof RaceInfoAiSchema>
 

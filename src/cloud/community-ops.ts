@@ -180,6 +180,18 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.race.markSquare(op.race, op.payer, op.amount, op.on)
     case 'raceSquares':
       return api.race.squares(op.race)
+    case 'raceHours':
+      return api.race.hours(op.race)
+    case 'raceList':
+      return api.race.list(op.race)
+    case 'addRaceListItem':
+      return api.race.addListItem(op.race, op.list, op.slot, op.body)
+    case 'answerRaceListItem':
+      return api.race.answerListItem(op.id, op.accept)
+    case 'dropRaceListItem':
+      return api.race.dropListItem(op.id)
+    case 'raceListAsks':
+      return api.race.listAsks()
     case 'crewPost':
       return api.race.post(op.crew, op.post)
     case 'deleteCrewPost':
