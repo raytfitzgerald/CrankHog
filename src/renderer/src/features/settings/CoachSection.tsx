@@ -158,7 +158,7 @@ export function CoachSection() {
                 label={`${meta.name}, riding a bike`}
               />
             ) : drawn ? (
-              <AvatarStage key={meta.id} look={drawn.look} face={drawn.face} talking={!!shown?.line && (talk?.speaking ?? false)} switcher={false} seed={avatarHue(meta.id)} label={meta.name} className="w-28 shrink-0" />
+              <AvatarStage key={meta.id} look={drawn.look} face={drawn.face} talking={!!shown?.line && (talk?.speaking ?? false)} seed={avatarHue(meta.id)} label={meta.name} className="w-32 shrink-0" />
             ) : (
               <PersonaAvatar persona={meta} size="lg" />
             )}

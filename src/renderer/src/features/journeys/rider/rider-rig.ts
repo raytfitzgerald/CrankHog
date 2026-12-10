@@ -140,6 +140,11 @@ export interface RigOptions {
    * chin strap, and the helmet worn up off the brow so the eyes show (see HELMET_UP).
    */
   closeUp?: boolean
+  /**
+   * Off the bike with no helmet (a coach standing, features/avatar/coach-3d.ts): a full head of hair, a bald top with a
+   * fringe round the back and sides, or no hair at all.
+   */
+  bareHead?: 'hair' | 'bald' | 'none'
 }
 
 /**
@@ -310,6 +315,9 @@ export class RiderRig {
   shadow: THREE.Object3D | null = null
   /** The top of the saddle, in the bike's frame: where a hand rests on a parked bike. */
   readonly saddle = new THREE.Vector3()
+  /** The middle of the head, where a helmet goes, and the top of the head, standing as modelled (rig space, m). */
+  readonly headCentre = new THREE.Vector3()
+  headTop = 0
   private propeller: THREE.Object3D | null = null
   private ponytail: THREE.Object3D | null = null
   /** The way the ponytail hangs (rig space), eased toward where gravity and the wind take it. */
@@ -379,22 +387,28 @@ export class RiderRig {
       shoulderX: Math.abs(at(bone('upperarm_l')).x),
     }
     const eyes = EYES[sex]
-    const hair = sex === 'female' || opts.closeUp ? { colour: wear.body.hair, eyes, long: sex === 'female' } : null
+    const bare = opts.bareHead
+    const hair =
+      bare === 'none' ? null : sex === 'female' || opts.closeUp || bare ? { colour: wear.body.hair, eyes, long: sex === 'female', bald: bare === 'bald' } : null
     paintLook(skinned, wear, wear.body.skin, { frame: paintFrame(landmarks), hair })
 
-    // the helmet, on the head bone while the body still stands as modelled
+    // the helmet, on the head bone while the body still stands as modelled (none on a bare head)
     const head = bone('Head')
-    const helmet = buildHelmet(wear.helmet)
-    helmet.position.set(0, top - 0.098, at(head).z + 0.01)
-    if ((opts.closeUp || wear.eyewear.shape !== 'none') && wear.helmet.shape !== 'crested') {
-      helmet.position.y += HELMET_UP.up
-      helmet.rotation.x = -deg(HELMET_UP.back)
+    rig.headCentre.set(0, top - 0.098, at(head).z + 0.01)
+    rig.headTop = top
+    if (!bare) {
+      const helmet = buildHelmet(wear.helmet)
+      helmet.position.copy(rig.headCentre)
+      if ((opts.closeUp || wear.eyewear.shape !== 'none') && wear.helmet.shape !== 'crested') {
+        helmet.position.y += HELMET_UP.up
+        helmet.rotation.x = -deg(HELMET_UP.back)
+      }
+      rig.root.add(helmet)
+      head.attach(helmet)
+      rig.helmet = helmet
+      rig.propeller = helmet.getObjectByName(PROPELLER) ?? null
     }
-    rig.root.add(helmet)
-    head.attach(helmet)
-    rig.helmet = helmet
-    rig.propeller = helmet.getObjectByName(PROPELLER) ?? null
-    if (opts.closeUp && STRAPPED.has(wear.helmet.shape)) {
+    if (opts.closeUp && !bare && STRAPPED.has(wear.helmet.shape)) {
       const strap = chinStrap(eyes)
       rig.root.add(strap)
       head.attach(strap)

@@ -116,14 +116,13 @@ describe('CoachSection', () => {
     expect(screen.getByTestId('persona-bibi')).toBeTruthy()
   })
 
-  it('stands a coach drawn as an avatar on the card, in pixels', async () => {
+  it('stands a coach drawn as an avatar on the card, in 2D or 3D', async () => {
     render(<CoachSection />)
     await flush()
     await pick('the-overlord')
     expect(within(screen.getByTestId('coach-current')).getByTestId('avatar-stage')).toBeTruthy()
     expect(screen.queryByTestId('coach-toon')).toBeNull()
-    // pixels only: no 2D / 3D switch
-    expect(screen.queryByRole('radiogroup', { name: 'Draw the avatar' })).toBeNull()
+    expect(within(screen.getByTestId('coach-current')).getByRole('radiogroup', { name: 'Draw the avatar' })).toBeTruthy()
   })
 
   it('previews a sample line in the chosen persona', async () => {

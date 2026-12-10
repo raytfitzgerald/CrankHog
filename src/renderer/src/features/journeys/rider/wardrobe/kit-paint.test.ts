@@ -207,6 +207,15 @@ describe('hair', () => {
     expect(hairAt({ x: 0, y: 1.62, z: 0.09 }, eyes, false)).toBe(false)
   })
 
+  it('leaves a bald head bare on top, with a fringe round the back and sides', () => {
+    const top = { x: 0, y: 1.78, z: 0.05 }
+    const back = { x: 0, y: 1.66, z: -0.09 }
+    expect(hairAt(top, eyes, false, true)).toBe(false)
+    expect(hairAt(back, eyes, false, true)).toBe(true)
+    // nothing new on the face
+    expect(hairAt({ x: 0.03, y: 1.7, z: 0.08 }, eyes, false, true)).toBe(false)
+  })
+
   it('comes lower at the nape when it’s long', () => {
     const nape = { x: 0, y: eyes.y - 0.075, z: -0.08 }
     expect(hairAt(nape, eyes, false)).toBe(false)

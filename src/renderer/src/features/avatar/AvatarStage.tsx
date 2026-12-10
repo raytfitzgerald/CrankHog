@@ -72,7 +72,7 @@ export interface AvatarStageProps {
   seed?: number
   className?: string
   label?: string
-  /** A coach off the bike (core/avatar/coaches.ts): their own face and hat, in pixels only. */
+  /** A coach off the bike (core/avatar/coaches.ts): their own face and hat, in pixels or in 3D. */
   face?: CoachFace
   /** Saying a line: the mouth moves. */
   talking?: boolean
@@ -85,8 +85,7 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
   const reduced = useReducedMotion()
   const [clock] = useState(() => new AvatarClock(seed, performance.now()))
   const [failed3d, setFailed3d] = useState(false)
-  // a coach's face is drawn in pixels only
-  const three = view === '3d' && !failed3d && !face
+  const three = view === '3d' && !failed3d
   const box = useRef<HTMLDivElement>(null)
   const scene = useRef<AvatarScene | null>(null)
   const last = useRef<Emote | null>(null)
@@ -135,7 +134,7 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
           onContextMenu={(e) => e.preventDefault()}
         >
           {three ? (
-            <Avatar3D look={look} riding={riding} mood={mood} focus={shown} reduced={reduced} onReady={(s) => (scene.current = s)} onFail={() => setFailed3d(true)} boxRef={box} />
+            <Avatar3D look={look} face={face} talking={talking} riding={riding} mood={mood} focus={shown} reduced={reduced} onReady={(s) => (scene.current = s)} onFail={() => setFailed3d(true)} boxRef={box} />
           ) : (
             <Avatar2D look={look} riding={riding} focus={shown} clock={clock} reduced={reduced} boxRef={box} face={face} talking={talking} />
           )}
@@ -161,7 +160,7 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
           </button>
         )}
       </div>
-      {switcher && !face && (
+      {switcher && (
         <div className="flex justify-end">
           <Segmented
             value={three ? '3d' : '2d'}
@@ -255,8 +254,12 @@ function Avatar3D({
   onReady,
   onFail,
   boxRef,
+  face,
+  talking = false,
 }: {
   look: Look
+  face?: CoachFace
+  talking?: boolean
   riding: boolean
   mood: number
   focus: AvatarFocus
@@ -271,11 +274,11 @@ function Avatar3D({
   const onScreen = useRef(true)
   // what to draw as of the last render: a change that comes while the scene is still coming up (a friend's avatar
   // arriving) is put on it once it's ready
-  const latest = useRef({ look, riding, mood, focus })
+  const latest = useRef({ look, riding, mood, focus, talking })
   const told = useRef({ onReady, onFail })
   useLayoutEffect(() => {
     told.current = { onReady, onFail }
-    latest.current = { look, riding, mood, focus }
+    latest.current = { look, riding, mood, focus, talking }
   })
   useEffect(() => {
     let live = true
@@ -290,7 +293,7 @@ function Avatar3D({
     void import('./avatar-3d')
       .then((m) => {
         const drawn = latest.current.look
-        return m.createAvatar3D(el, drawn, { reduceMotion: reduced }).then((s) => ({ s, drawn }))
+        return m.createAvatar3D(el, drawn, { reduceMotion: reduced, face }).then((s) => ({ s, drawn }))
       })
       .then(({ s, drawn }) => {
         if (!live) return s.dispose()
@@ -300,6 +303,7 @@ function Avatar3D({
         s.setRiding(latest.current.riding)
         s.setMood(latest.current.mood)
         s.setFocus(latest.current.focus)
+        s.setTalking(latest.current.talking)
         told.current.onReady(s)
       })
       .catch((e: unknown) => {
@@ -313,11 +317,12 @@ function Avatar3D({
       told.current.onReady(null)
       el.remove()
     }
-  }, [reduced])
+  }, [reduced, face])
   useEffect(() => void scene.current?.setLook(look), [look])
   useEffect(() => scene.current?.setRiding(riding), [riding])
   useEffect(() => scene.current?.setMood(mood), [mood])
   useEffect(() => scene.current?.setFocus(focus), [focus])
+  useEffect(() => scene.current?.setTalking(talking), [talking])
   // the scene runs its own loop: stopped off screen (it rests by itself while the window is hidden, frame-pace.ts)
   useEffect(() => {
     const node = boxRef.current
