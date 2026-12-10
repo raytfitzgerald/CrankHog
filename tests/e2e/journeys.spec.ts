@@ -19,16 +19,11 @@ test.afterAll(async () => {
 
 test('a free ride dropped at the Eiffel Tower goes somewhere, and the FIT file has the map', async () => {
   const { page } = ctx
-  // off by default: the ride screen offers to turn it on
+  // on by default: a rider who doesn't choose is dropped somewhere famous at random
   await openFreeRide(page)
-  await expect(page.getByTestId('where-to-off')).toBeVisible()
-  await page.getByRole('link', { name: 'Turn on Journeys' }).click()
-  const panel = page.getByRole('tabpanel')
-  await expect(panel.getByRole('heading', { name: 'Journeys', exact: true })).toBeVisible()
-  await panel.getByRole('switch').first().click()
-  await expect(panel.getByRole('switch').first()).toHaveAttribute('data-state', 'checked')
+  await expect(page.getByTestId('where-to-select')).toHaveValue('drop:*')
+  await expect(page.getByTestId('where-to')).toContainText('A famous start, picked at random')
 
-  await openFreeRide(page)
   await page.getByTestId('where-to-select').selectOption('drop:eiffel-tower')
   await expect(page.getByTestId('where-to')).toContainText('Versailles')
   await page.getByTestId('start-ride').click()

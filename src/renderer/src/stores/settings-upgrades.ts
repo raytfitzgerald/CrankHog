@@ -40,6 +40,13 @@ export const SETTINGS_UPGRADES: readonly SettingsUpgrade[] = [
     id: 'intervals-activities-on',
     patch: onWithIntervalsKey((s) => s.intervalsSync.activities, { intervalsSync: { activities: true } }),
   },
+  {
+    // December 2026, Ray's decision: Journeys went on by default, so a ride nobody chose a road for is dropped somewhere
+    // famous for the whole ride and lands on Strava with a map, and riders who have it off get it switched on once too.
+    // "Unless I pick" stays as it was: a rider who chose No map keeps every ride map-free (it reads No journey now).
+    id: 'journeys-on',
+    patch: async (s) => (s.journeys.enabled ? null : { journeys: { enabled: true } }),
+  },
 ]
 
 /** Runs every upgrade this device hasn't had yet, in order. */

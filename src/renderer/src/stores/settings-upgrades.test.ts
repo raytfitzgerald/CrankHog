@@ -18,6 +18,8 @@ async function olderInstall() {
 }
 
 const BOTH = ['intervals-auto-upload-on', 'intervals-activities-on']
+/** Every upgrade there is, in order. */
+const ALL = [...BOTH, 'journeys-on']
 
 beforeEach(() => {
   localStorage.clear()
@@ -31,7 +33,7 @@ describe('switching intervals.icu auto-upload and Completed activities on once',
     await runSettingsUpgrades()
     expect(settingsStore.getState().autoUpload).toEqual({ strava: true, intervals: true })
     expect(settingsStore.getState().intervalsSync.activities).toBe(true)
-    expect(settingsStore.getState().upgrades).toEqual(BOTH)
+    expect(settingsStore.getState().upgrades).toEqual(ALL)
 
     await patchSettings({ autoUpload: { intervals: false }, intervalsSync: { activities: false } })
     await runSettingsUpgrades()
@@ -47,7 +49,7 @@ describe('switching intervals.icu auto-upload and Completed activities on once',
     // the rider turned auto-upload off after 1.6.3 switched it on: that stays
     expect(settingsStore.getState().autoUpload.intervals).toBe(false)
     expect(settingsStore.getState().intervalsSync.activities).toBe(true)
-    expect(settingsStore.getState().upgrades).toEqual(BOTH)
+    expect(settingsStore.getState().upgrades).toEqual(ALL)
   })
 
   it('leaves them alone without a key, and saving one later is what turns them on (main does that)', async () => {
@@ -56,7 +58,7 @@ describe('switching intervals.icu auto-upload and Completed activities on once',
     await runSettingsUpgrades()
     expect(settingsStore.getState().autoUpload.intervals).toBe(false)
     expect(settingsStore.getState().intervalsSync.activities).toBe(false)
-    expect(settingsStore.getState().upgrades).toEqual(BOTH)
+    expect(settingsStore.getState().upgrades).toEqual(ALL)
   })
 
   it('has nothing to change on a new install without a key', async () => {
@@ -64,7 +66,19 @@ describe('switching intervals.icu auto-upload and Completed activities on once',
     await runSettingsUpgrades()
     expect(settingsStore.getState().autoUpload.intervals).toBe(true)
     expect(settingsStore.getState().intervalsSync.activities).toBe(false)
-    expect(settingsStore.getState().upgrades).toEqual(BOTH)
+    expect(settingsStore.getState().upgrades).toEqual(ALL)
+  })
+
+  it('switches Journeys on once for a rider who had it off, keeps their No map, and leaves it off once they turn it off again', async () => {
+    withIntervals(false)
+    settingsStore.setState(await patchSettings({ journeys: { enabled: false, mode: 'none', view: 'road' } }), true)
+    await runSettingsUpgrades()
+    expect(settingsStore.getState().journeys).toMatchObject({ enabled: true, mode: 'none', view: 'road', gps: true })
+    expect(settingsStore.getState().upgrades).toEqual(ALL)
+
+    await patchSettings({ journeys: { enabled: false } })
+    await runSettingsUpgrades()
+    expect(settingsStore.getState().journeys.enabled).toBe(false)
   })
 
   it('tries a step again next launch when it fails, and still runs the ones after it', async () => {

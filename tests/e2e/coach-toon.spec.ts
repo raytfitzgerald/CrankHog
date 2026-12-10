@@ -67,7 +67,7 @@ test('ride: Bibi says his lines with his talking head over the Pixel Road, and s
   const { page } = ctx
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await openFreeRide(page)
-  // Journeys off would still drop the ride somewhere for the view, and show the map: this one stays on the Pixel Road
+  // a ride nobody chose for is dropped somewhere, and shows the map: this one stays on the Pixel Road
   await page.getByTestId('where-to-select').selectOption('none')
   await page.getByTestId('start-ride').click()
   const road = page.getByTestId('pixel-road-panel')

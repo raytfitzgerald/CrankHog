@@ -81,7 +81,7 @@ npm run ios:release
 
 Paste this into **App Review Information → Notes**:
 
-> CrankHog controls Bluetooth smart bike trainers (FTMS, e.g. Wahoo KICKR) and reads heart-rate straps. To try it without a trainer, open the Devices tab (More → Devices) and tap **Try demo mode**: a simulated trainer and heart-rate strap connect. Then tap **Ride → Workout**, pick any workout and tap **Ride it**. The workout plays, the coach rides alongside, and the journey map moves (turn on journeys in Settings → Journeys first). No account or sign-in is needed. An optional account (Settings → Account, sign-in by emailed code) syncs the rider's own data between their devices; the app works the same without one, and Settings → Account → Delete my account deletes it.
+> CrankHog controls Bluetooth smart bike trainers (FTMS, e.g. Wahoo KICKR) and reads heart-rate straps. To try it without a trainer, open the Devices tab (More → Devices) and tap **Try demo mode**: a simulated trainer and heart-rate strap connect. Then tap **Ride → Workout**, pick any workout and tap **Ride it**. The workout plays, the coach rides alongside, and the journey map moves. No account or sign-in is needed. An optional account (Settings → Account, sign-in by emailed code) syncs the rider's own data between their devices; the app works the same without one, and Settings → Account → Delete my account deletes it.
 
 ### Listing
 
