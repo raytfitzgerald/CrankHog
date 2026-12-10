@@ -4,7 +4,7 @@
 // masked by the word filter on its way down too.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { readAvatar, type AvatarCard } from '@core/avatar/card'
-import { readRaceCard, type RaceCard } from '@core/crew-race/card'
+import { readRaceCard, type HeldLine, type RaceCard } from '@core/crew-race/card'
 import { readCourse, type SharedCourse } from '@core/crew-race/course'
 import { cleanInfo, readInfo, type RaceInfo } from '@core/crew-race/info'
 import type { CrewLine, ListName } from '@core/crew-race/lists'
@@ -33,6 +33,8 @@ export interface CrewRace {
   bookieName: string | null
   setBy: string | null
   updatedAt: number
+  /** When the parts lines ride on (day, kind, bunch, bike course) last changed: every line set before it is stale. */
+  basisAt: number | null
 }
 
 /** What the owner sends to set or change the race: keys left out stay as they are. */
@@ -59,6 +61,8 @@ export interface RaceEntry {
   card: RaceCard | null
   result: RaceResult | null
   joinedAt: number
+  /** The rider's own last line as the database keeps it, which the next is held to (only on their own entry; null when the race changed since). */
+  lastLine: HeldLine | null
 }
 
 export type PostKind = 'post' | 'joined' | 'bet' | 'took' | 'result' | 'bookie' | 'square'
@@ -209,6 +213,7 @@ export class CrewRaceApi {
         bookie_name: string | null
         set_by: string | null
         updated_at: string
+        basis_at?: string | null
       }[]
     >('crew_race', { p_crew: crew })
     const r = rows?.[0]
@@ -230,6 +235,7 @@ export class CrewRaceApi {
       bookieName: r.bookie_name ? cleanText(r.bookie_name) : null,
       setBy: r.set_by,
       updatedAt: ms(r.updated_at),
+      basisAt: r.basis_at ? ms(r.basis_at) : null,
     }
   }
 
@@ -282,7 +288,20 @@ export class CrewRaceApi {
 
   async entries(race: string): Promise<RaceEntry[]> {
     const rows = await this.rpc<
-      { user_id: string; display_name: string; photo: string | null; avatar: unknown; shares: boolean; in_book?: boolean; card: unknown; result_status: RaceResult['status'] | null; result_s: number | null; joined_at: string }[]
+      {
+        user_id: string
+        display_name: string
+        photo: string | null
+        avatar: unknown
+        shares: boolean
+        in_book?: boolean
+        card: unknown
+        result_status: RaceResult['status'] | null
+        result_s: number | null
+        joined_at: string
+        last_center_s?: number | null
+        last_set_at?: string | null
+      }[]
     >('crew_race_entries', { p_race: race })
     return (rows ?? []).map((r) => {
       const card = readRaceCard(r.card)
@@ -296,6 +315,7 @@ export class CrewRaceApi {
         inBook: r.in_book ?? r.shares,
         result: r.result_status ? { userId: r.user_id, status: r.result_status, seconds: r.result_s } : null,
         joinedAt: ms(r.joined_at),
+        lastLine: typeof r.last_center_s === 'number' && r.last_set_at ? { centerS: r.last_center_s, at: ms(r.last_set_at) } : null,
       }
     })
   }
@@ -423,15 +443,17 @@ export class CrewRaceApi {
     if (!uid) return 0
     const keep = new Set((await this.rpc<string[] | { my_crew_pictures: string }[]>('my_crew_pictures', {})).map((r) => (typeof r === 'string' ? r : r.my_crew_pictures)))
     const gone: string[] = []
-    // a picture goes up a moment before its post (on this device or another): one younger than this is left alone
-    const settled = Date.now() - 10 * 60_000
-    for (let offset = 0; ; offset += 1000) {
+    // a picture goes up a moment before its post (on this device or another): one younger than ten minutes is left
+    // alone, by Storage's clock, so half an hour more for this device's clock being out
+    const settled = Date.now() - 40 * 60_000
+    for (let offset = 0; ; ) {
       const { data, error } = await this.client.storage.from('crankhog').list(`${uid}/crew`, { limit: 1000, offset })
       if (error || !data || data.length === 0) break
       for (const f of data) {
         const made = Date.parse(f.created_at ?? f.updated_at ?? '')
         if (f.id && !keep.has(`${uid}/crew/${f.name}`) && Number.isFinite(made) && made < settled) gone.push(`${uid}/crew/${f.name}`)
       }
+      offset += data.length
     }
     if (gone.length) await this.client.storage.from('crankhog').remove(gone)
     return gone.length

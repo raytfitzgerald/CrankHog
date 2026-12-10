@@ -9,10 +9,31 @@ import { ZONE_ANCHORS } from './zone-anchors'
 const ZONE_NAME = /^[A-Za-z][A-Za-z0-9_+-]*(\/[A-Za-z0-9_+-]+){0,2}$/
 /** The table's main names (a continent or an ocean, then a city), not its old aliases ('HST', 'US/Hawaii') or its local sub-zones ('America/Kentucky/Monticello'). */
 const MAIN_ZONE = /^(Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific)\/[A-Za-z_-]+$/
-/** Main-looking names that are aliases, research stations or disputed ground: never a guess, and not in the picker. */
-export const ODD_ZONES: ReadonlySet<string> = new Set(['Europe/Busingen', 'Antarctica/South_Pole', 'America/Creston', 'Africa/El_Aaiun', 'Antarctica/McMurdo', 'Arctic/Longyearbyen', 'Atlantic/Jan_Mayen', 'America/Coral_Harbour'])
-/** How near a zone's main city must be, km, to count as a neighbour of the course. */
-const NEAR_KM = 800
+/** Main-looking names that are aliases of a zone always listed under its own name, research stations or disputed ground: never a guess, and not in the picker. */
+export const ODD_ZONES: ReadonlySet<string> = new Set([
+  'Europe/Busingen', 'Antarctica/South_Pole', 'America/Creston', 'Africa/El_Aaiun', 'Antarctica/McMurdo', 'Arctic/Longyearbyen',
+  'Atlantic/Jan_Mayen', 'Europe/Guernsey', 'Europe/Jersey', 'Europe/Isle_of_Man', 'Europe/Belfast', 'Europe/Mariehamn', 'Europe/Tiraspol',
+  'Australia/ACT', 'Australia/NSW', 'Australia/North', 'Australia/Queensland', 'Australia/South', 'Australia/Tasmania', 'Australia/Victoria',
+  'Australia/West', 'Australia/Canberra', 'Australia/LHI', 'Australia/Yancowinna', 'America/Montreal', 'America/Shiprock', 'America/Ensenada',
+  'America/Santa_Isabel', 'America/Fort_Wayne', 'America/Knox_IN', 'America/Atka', 'America/Virgin', 'America/Porto_Acre', 'America/Rosario',
+  'Pacific/Samoa', 'Pacific/Johnston', 'Pacific/Yap', 'Asia/Chungking', 'Asia/Chongqing', 'Asia/Harbin', 'Asia/Kashgar', 'Asia/Tel_Aviv',
+  'Asia/Istanbul', 'Africa/Timbuktu',
+])
+/**
+ * Zones renamed in the tz table, old name first. Engines differ in which they list (Node lists Asia/Calcutta, Safari
+ * may list Asia/Kolkata, some both), so the picker keeps whichever is there, the new one when both are.
+ */
+export const RENAMED_ZONES: readonly (readonly [old: string, now: string])[] = [
+  ['Asia/Calcutta', 'Asia/Kolkata'], ['Asia/Katmandu', 'Asia/Kathmandu'], ['Asia/Rangoon', 'Asia/Yangon'], ['Asia/Saigon', 'Asia/Ho_Chi_Minh'],
+  ['Asia/Ulan_Bator', 'Asia/Ulaanbaatar'], ['Asia/Thimbu', 'Asia/Thimphu'], ['Asia/Dacca', 'Asia/Dhaka'], ['Asia/Ujung_Pandang', 'Asia/Makassar'],
+  ['Asia/Macao', 'Asia/Macau'], ['Europe/Kiev', 'Europe/Kyiv'], ['Atlantic/Faeroe', 'Atlantic/Faroe'], ['Africa/Asmera', 'Africa/Asmara'],
+  ['Pacific/Ponape', 'Pacific/Pohnpei'], ['Pacific/Truk', 'Pacific/Chuuk'], ['America/Coral_Harbour', 'America/Atikokan'],
+  ['America/Godthab', 'America/Nuuk'], ['America/Indianapolis', 'America/Indiana/Indianapolis'], ['America/Louisville', 'America/Kentucky/Louisville'],
+  ['America/Buenos_Aires', 'America/Argentina/Buenos_Aires'], ['America/Catamarca', 'America/Argentina/Catamarca'],
+  ['America/Cordoba', 'America/Argentina/Cordoba'], ['America/Jujuy', 'America/Argentina/Jujuy'], ['America/Mendoza', 'America/Argentina/Mendoza'],
+]
+/** How near a place on the owner's clock must be, km, beside the nearest place's distance (×1.5), to keep the owner's zone. */
+const SAME_PLACE_KM = 10
 
 const isMain = (tz: string): boolean => MAIN_ZONE.test(tz) && !ODD_ZONES.has(tz)
 
@@ -66,10 +87,10 @@ export function zonedStart(day: string, time: string, tz: string): number {
 }
 
 /**
- * The zone to set a race's start in by default. The owner's own when the clock of any of the few main cities within
- * a few hundred km of the course agrees with it on race day (most crews race near home, and the zone lines run
- * between cities: north Florida's nearest is on Eastern time, but Central's is in reach); otherwise the main zone
- * nearest the course. A guess: the setup shows the start in the owner's own time beside it, so a wrong one shows.
+ * The zone to set a race's start in by default: the place nearest the course (the tz table's main cities and the
+ * towns near zone lines); but the owner's own zone when a place on the owner's clock is about as near as that, no more
+ * than half as far again (or 10 km: a course right at a town). Most crews race near home, and the owner knows their
+ * zone's name. A guess: the setup names the zone and shows the start in the owner's own time beside it.
  */
 export function raceZone(own: string, first: { lat: number; lon: number } | null, day: string): string {
   if (!first) return own
@@ -77,11 +98,18 @@ export function raceZone(own: string, first: { lat: number; lon: number } | null
   if (near.length === 0) return own
   if (!knownZone(own)) return near[0]!.tz
   const mine = zonedStart(day, '12:00', own)
-  const close = near.filter((z) => z.km <= NEAR_KM).slice(0, 4)
-  return close.some((z) => zonedStart(day, '12:00', z.tz) === mine) ? own : near[0]!.tz
+  const reach = Math.max(near[0]!.km * 1.5, SAME_PLACE_KM)
+  return near.some((z) => z.km <= reach && zonedStart(day, '12:00', z.tz) === mine) ? own : near[0]!.tz
 }
 
-/** The zones the setup offers: the main ones this engine knows, by name. */
+const REGION = /^(Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific)\//
+
+/**
+ * The zones the setup offers, from the engine's own list: every region's zones, the sub-zones too
+ * (America/Indiana/…), each place once: no aliases, and a renamed zone under one name.
+ */
 export function pickableZones(all: readonly string[]): string[] {
-  return all.filter((tz) => isMain(tz) || tz === 'UTC')
+  const listed = new Set(all)
+  const dropped = new Set(RENAMED_ZONES.filter(([old, now]) => listed.has(old) && listed.has(now)).map(([old]) => old))
+  return all.filter((tz) => (tz === 'UTC' || REGION.test(tz)) && !ODD_ZONES.has(tz) && !dropped.has(tz))
 }

@@ -39,6 +39,19 @@ const CourseMap = lazy(() => import('./CourseMap').then((m) => ({ default: m.Cou
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /**
+ * A refusal in words fit for where it's shown: where the book is left out (the iPhone), the database's reasons that
+ * talk about bets are said without them. Anything else (a network failure, say) as it is.
+ */
+function plainRefusal(e: unknown, clearsOnText?: string): string {
+  const text = errorText(e)
+  if (bookShown()) return text
+  if (text.includes('There are bets on you, so you stay in the book')) return 'Your prediction stays with the crew until the race.'
+  if (text.includes('There are bets on you, so you stay in the race')) return 'You stay in the race until it’s run.'
+  if (text.includes('The race has bets on it')) return clearsOnText ? `The race stays until ${clearsOnText}.` : 'The race stays up a month after race day.'
+  return text
+}
+
+/**
  * Joining: share the prediction or not, be in the book or not (its own choice, and only where the book is: a device
  * without it never puts a rider in it), and what kind of race it is for this rider.
  */
@@ -58,7 +71,7 @@ function JoinRace({ race, me, onJoined }: { race: CrewRace; me: string | null; o
       if (mine) await publishRaceCard(race, mine).catch(() => undefined)
       onJoined()
     } catch (e) {
-      setMsg(errorText(e))
+      setMsg(plainRefusal(e))
     } finally {
       setBusy(false)
     }
@@ -284,7 +297,7 @@ export function RaceTab({
   const anyResults = entries.some((e) => e.result)
   // a race with bets taken stays a month after race day, for everyone to settle up (supabase clear_crew_race)
   const clearsOn = addDays(race.raceOn, 31)
-  const betsTaken = state!.bets.some((b) => b.counter !== null)
+  const betsTaken = state!.betsTaken
   const clearLocked = raced && dateKey(now) < clearsOn
   const clearsOnText = new Date(`${clearsOn}T12:00:00`).toLocaleDateString(undefined, { month: 'long', day: 'numeric' })
   const act = async (fn: () => Promise<unknown>) => {
@@ -294,7 +307,7 @@ export function RaceTab({
       await fn()
       await reload()
     } catch (e) {
-      setMsg(errorText(e))
+      setMsg(plainRefusal(e, clearsOnText))
     } finally {
       setBusy(false)
     }
@@ -352,7 +365,7 @@ export function RaceTab({
             )}
           </div>
           {leaving && (
-            <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-panel p-3 text-sm" role="alertdialog">
+            <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-panel p-3 text-sm pointer-coarse:[&_button]:min-h-11" role="alertdialog">
               <span className="flex-1">Leave the race? Your prediction comes off the board and the race off your calendar.</span>
               <Button size="sm" variant="danger" autoFocus disabled={busy} onClick={() => void act(async () => (await community.leaveCrewRace(race.id), await removeMark(raceMarkId(race.id)))).then(() => setLeaving(false))}>
                 Leave the race
@@ -363,21 +376,14 @@ export function RaceTab({
             </div>
           )}
           {confirm && (
-            <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-panel p-3 text-sm" role="alertdialog">
+            <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-panel p-3 text-sm pointer-coarse:[&_button]:min-h-11" role="alertdialog">
               <span className="flex-1">Clear the race for everyone? Its predictions{bookShown() ? ', bets' : ''} and results go with it.</span>
               <Button
                 size="sm"
                 variant="danger"
                 autoFocus
                 disabled={busy}
-                onClick={() =>
-                  void act(() =>
-                    // where the book is left out, the month it stays is said without it
-                    community.clearCrewRace(crew.id).catch((e: unknown) => {
-                      throw bookShown() ? e : new Error(`The race stays until ${clearsOnText}.`)
-                    }),
-                  ).then(() => setConfirm(false))
-                }
+                onClick={() => void act(() => community.clearCrewRace(crew.id)).then(() => setConfirm(false))}
               >
                 Clear the race
               </Button>
@@ -389,8 +395,10 @@ export function RaceTab({
           {msg && <p className="text-sm text-bad">{msg}</p>}
           {owner && now > resultsDueAt(race.raceOn) && (
             <p className="text-sm text-ink-dim">
-              {bookShown() && betsTaken && clearLocked
-                ? `The race is over. You can clear it from ${clearsOnText}, once everyone has settled up, and set the next one.`
+              {betsTaken && clearLocked
+                ? bookShown()
+                  ? `The race is over. You can clear it from ${clearsOnText}, once everyone has settled up, and set the next one.`
+                  : `The race is over. You can clear it from ${clearsOnText} and set the next one.`
                 : 'The race is over. Clear it when you’re ready, and set the next one.'}
             </p>
           )}

@@ -97,6 +97,12 @@ function startHere(d: Pick<Draft, 'raceOn' | 'start' | 'timeZone'>): string | nu
   return `That’s ${there} ${day} where you are`
 }
 
+/** A zone as the setup names it: its place, 'Europe/Lisbon' as Lisbon, 'America/Indiana/Knox' as Knox, Indiana. */
+const zonePlace = (tz: string): string => {
+  const parts = tz.split('/').map((p) => p.replace(/_/g, ' '))
+  return parts.length === 3 ? `${parts[2]}, ${parts[1]}` : (parts[1] ?? parts[0]!)
+}
+
 /** Every zone this engine knows, for the picker. */
 const allZones = (): string[] => (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.('timeZone') ?? []
 
@@ -344,10 +350,10 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
           <F label="Race day">
             <Input type="date" value={d.raceOn} disabled={started} onChange={(e) => set({ raceOn: e.target.value })} data-testid="race-day" />
           </F>
-          <F label="Start" hint={bookShown() ? 'Betting closes then' : undefined}>
+          <F label="Start" hint={`On ${zonePlace(d.timeZone)} time${bookShown() ? '; betting closes then' : ''}`}>
             <Input type="time" value={d.start} disabled={started} onChange={(e) => set({ start: e.target.value })} />
           </F>
-          <F label="Time zone" hint={startHere(d) ?? 'Where the race is: the start is its time there'}>
+          <F label="Time zone" hint={startHere(d) ?? 'Where the race is, and your own zone too'}>
             <Select value={d.timeZone} disabled={started} onChange={(e) => (setZoneTouched(true), set({ timeZone: e.target.value }))} data-testid="race-zone">
               {[...new Set([d.timeZone, ...pickableZones(allZones())])].map((z) => (
                 <option key={z} value={z}>

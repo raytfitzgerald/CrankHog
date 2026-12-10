@@ -201,13 +201,13 @@ export function SmackBoard({ crew, me, people, avatars }: { crew: Crew; me: stri
           {sticker && (
             <div className="flex items-center gap-2">
               <Sticker id={sticker} size={64} />
-              <Button size="sm" variant="ghost" onClick={() => setSticker(null)}>
+              <Button size="sm" variant="ghost" className="pointer-coarse:min-h-11" onClick={() => setSticker(null)}>
                 Take it off
               </Button>
             </div>
           )}
           {picking && <StickerPicker onPick={(id) => (setSticker(id), setPicking(false))} />}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 pointer-coarse:[&_button]:min-h-11">
             <Button size="sm" variant="ghost" onClick={() => setPicking((p) => !p)} aria-pressed={picking} data-testid="smack-sticker">
               <Smile className="size-3.5" /> Sticker
             </Button>
@@ -279,8 +279,8 @@ export function SmackBoard({ crew, me, people, avatars }: { crew: Crew; me: stri
                   )}
                   {p.picture && <PostPicture path={p.picture} />}
                 </div>
-                <div className={cn('flex items-center gap-1', mine && 'flex-row-reverse')}>
-                  <div className="flex items-center gap-0.5" role="group" aria-label="Reactions">
+                <div className={cn('flex flex-wrap items-center gap-1', mine && 'flex-row-reverse')}>
+                  <div className="flex flex-wrap items-center gap-0.5" role="group" aria-label="Reactions">
                     {REACTION_KINDS.map((k) => {
                       const these = p.reactions.filter((r) => r.kind === k)
                       const gave = these.some((r) => r.userId === me)
@@ -340,7 +340,7 @@ export function SmackBoard({ crew, me, people, avatars }: { crew: Crew; me: stri
       </ul>
       {posts && posts.length >= PAGE && more && (
         <div className="text-center">
-          <Button size="sm" variant="ghost" onClick={() => void older()}>
+          <Button size="sm" variant="ghost" className="pointer-coarse:min-h-11" onClick={() => void older()}>
             Older posts
           </Button>
         </div>

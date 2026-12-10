@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkBet, describeBet, describeLeg, FASTEST_ALONE, formatSplit, gradeBet, gradeLeg, gradeLegFor, ledger, legRiders, paysIfSlow, withMissingAsDns, type BetToCheck } from './book'
+import { bookCapProblem, checkBet, describeBet, describeLeg, FASTEST_ALONE, formatSplit, gradeBet, gradeLeg, gradeLegFor, ledger, legRiders, paysIfSlow, withMissingAsDns, type BetToCheck } from './book'
 import { parlayOdds } from './odds'
 import type { Bet, Leg, RaceResult } from './types'
 
@@ -258,5 +258,31 @@ describe('a bet on yourself', () => {
     expect(gradeLegFor(under('stranger'), { bettor: 'ray', counter: 'jack' }, results(done('stranger', H3 - 60)), field, true)).toBe('void')
     expect(gradeLegFor(fastest('jack'), { bettor: 'ray', counter: 'kim' }, results(...field.map((id) => done(id, H3))), field, true)).toBe('void')
     expect(gradeLegFor(fastest('jack'), { bettor: 'fan', counter: 'kim' }, results(done('ray', H3 + 9), done('jack', H3), done('kim', H3 + 5), done('boss', H3 + 7)), field, true)).toBe('won')
+  })
+
+  it('loses a party’s leg before it looks at the field, and voids a head-to-head both of them left', () => {
+    // the bettor left the field before the gun and didn't ride: their own leg is still lost
+    expect(gradeLegFor(under('stranger'), { bettor: 'stranger', counter: 'jack' }, results(out('stranger', 'dns')), field, true)).toBe('lost')
+    // nor does the taker get out of it that way
+    expect(gradeLegFor(over('stranger'), { bettor: 'ray', counter: 'stranger' }, results(out('stranger', 'dns')), field, true)).toBe('won')
+    // bettor and taker against each other, both out: nobody won it
+    expect(gradeLegFor(beats('ray', 'jack'), { bettor: 'ray', counter: 'jack' }, results(out('ray'), out('jack', 'dns')), field, true)).toBe('void')
+  })
+})
+
+describe('the book’s caps', () => {
+  const book = (legs: Leg[], stake: number, odds: number): Bet => ({ id: 'b', bettor: 'fan', counter: 'boss', via: 'book', legs, odds, stake, at: 0 })
+  it('pays $500 at most on a bet', () => {
+    expect(bookCapProblem([under('jack', H3, 400)], 400, 100, [])).toBeNull()
+    expect(bookCapProblem([under('jack', H3, 600)], 600, 100, [])).toMatch(/500 at most/)
+  })
+
+  it('owes $1,000 at most on any one rider, counting only the book’s bets', () => {
+    const taken = [book([under('jack', H3, 450)], 100, 450), book([over('jack', H3, 450)], 100, 450)]
+    // $900 on Jack already: another $100 fits, $150 doesn't
+    expect(bookCapProblem([beats('kim', 'jack', 100)], 100, 100, taken)).toBeNull()
+    expect(bookCapProblem([beats('kim', 'jack', 150)], 150, 100, taken)).toMatch(/taken all it will/)
+    // bets offered to the crew aren't the book's
+    expect(bookCapProblem([beats('kim', 'jack', 150)], 150, 100, taken.map((b) => ({ ...b, via: 'offer' as const })))).toBeNull()
   })
 })

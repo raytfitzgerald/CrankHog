@@ -75,15 +75,20 @@ export function shouldAskTerms(p: TermsPrefs): boolean {
 }
 
 /**
- * What to put back when a 2.0 device's copy (which knows nothing of `termsAccepted`) has lowered 2.0's own fields
- * below its version for a rider who agreed on a newer one: they go back up, so 2.0 doesn't ask again (and its "Not
- * now" never turns sharing off on every device). Null when nothing needs it.
+ * What to put back for a rider who agreed on a newer version when a 2.0 device (which knows nothing of
+ * `termsAccepted`) got in the way: 2.0's own fields back up to its version, so it doesn't ask again; and sharing back
+ * on, if that device's "Not now" paused it (nothing else can pause sharing for a rider who has agreed). Null when
+ * nothing needs it.
  */
-export function termsRepair(p: TermsPrefs): Pick<TermsPrefs, 'termsAgreed' | 'termsAsked'> | null {
+export function termsRepair(p: TermsPrefs): Partial<TermsPrefs> | null {
   if (!(p.termsAccepted && p.termsAccepted >= COMMUNITY_TERMS_VERSION)) return null
   const agreed = newest(p.termsAgreed, LEGACY_TERMS_VERSION)
   const asked = newest(p.termsAsked, LEGACY_TERMS_VERSION)
-  return agreed === p.termsAgreed && asked === p.termsAsked ? null : { termsAgreed: agreed, termsAsked: asked }
+  const fix: Partial<TermsPrefs> = {}
+  if (agreed !== p.termsAgreed) fix.termsAgreed = agreed
+  if (asked !== p.termsAsked) fix.termsAsked = asked
+  if (p.sharingPaused) Object.assign(fix, { shareRides: true, sharingPaused: false })
+  return Object.keys(fix).length ? fix : null
 }
 
 /**

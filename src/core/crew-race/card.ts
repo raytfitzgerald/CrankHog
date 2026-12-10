@@ -18,9 +18,23 @@ export const RACE_CARD_VERSION = 1
 export const CARD_WEEKS = 16
 /** The database takes a card up to this, bytes of jsonb text (supabase/migrations/*_crew_races.sql). */
 export const RACE_CARD_DB_BYTES = 16_384
-/** How far a line may move in a new week, and within a week for the coach's take (a little under the database's 10 % and 5 %). */
+/**
+ * How far a line may move six days or more after it was set (a new week), and sooner (the coach's take in the same
+ * week): a little under the database's 10 % and 5 %, which it holds every line to (supabase save_race_card).
+ */
 export const WEEKLY_MOVE = 0.099
 export const RETAKE_MOVE = 0.049
+/** Six days: a line set this long ago may move by WEEKLY_MOVE. */
+export const WEEK_GAP_MS = 6 * 86_400_000
+
+/** A rider's last line as the database keeps it: its centre, s, and when it was set, ms. */
+export interface HeldLine {
+  centerS: number
+  at: number
+}
+
+/** Whether two instants fall in the same Monday-to-Sunday week on this device. */
+export const sameWeek = (a: number, b: number): boolean => mondayOf(dateKey(a)) === mondayOf(dateKey(b))
 /** How long a take carries over to a device without AI. */
 const TAKE_KEEP_MS = 14 * 86_400_000
 /** The most the coach may move the model's prediction, %, and widen or narrow its spread. */
@@ -176,7 +190,7 @@ export function takeDue(card: RaceCard | null, now: number): boolean {
  * word changes. No prediction (no course yet) drops the line.
  *
  * `coach` is this device's take; a device without AI passes null and keeps the last take there was (an iPhone
- * syncing first on a Monday doesn't wipe the Mac's coach). `retake` replaces this week's line with one that has this
+ * syncing first on a Monday doesn't wipe the Mac's coach). With no prediction, the last line on the same race holds. `retake` replaces this week's line with one that has this
  * device's take, keeping the line before it: a device with AI coming in after one without.
  */
 export function nextRaceCard(
@@ -184,20 +198,34 @@ export function nextRaceCard(
   model: { seconds: number; sigmaS: number } | null,
   status: TrainingStatus | null,
   coach: CoachTake | null,
-  at: { today: DateKey; now: number; basis: string; retake?: boolean },
+  at: {
+    today: DateKey
+    now: number
+    basis: string
+    retake?: boolean
+    /** The database's record of this rider's last line on this race as it is now (it outlasts a card with no line, and leaving), which the next one is held to. */
+    last?: HeldLine | null
+  },
 ): RaceCard {
-  if (!model) return { v: RACE_CARD_VERSION, at: at.now, line: null, weeks: prev?.weeks ?? [], status, coach: prev?.coach ?? null, basis: at.basis }
+  if (!model) {
+    // no prediction now (the FTP or weight gone from this device): the last line on the same race holds, as it does
+    // all week (the database keeps a rider with bets on them in the book); none to hold, or the race changed: no line
+    if (prev?.line && prev.basis === at.basis) return { ...prev, at: at.now, status }
+    return { v: RACE_CARD_VERSION, at: at.now, line: null, weeks: prev?.weeks ?? [], status, coach: prev?.coach ?? null, basis: at.basis }
+  }
   const retake = !!(at.retake && coach && prev?.line && prev.basis === at.basis && takeDue(prev, at.now))
   if (prev?.line && !retake && !lineDue(prev, at.now, at.basis)) return { ...prev, at: at.now, status }
   // a take carries over from a device with AI for two weeks at most: after that the line goes on the model alone
   const kept = prev?.coach && at.now - prev.coach.at <= TAKE_KEEP_MS ? prev.coach : null
   const used = coach ?? kept
   const take = used ? boundTake(used) : { shiftPct: 0, spread: 1 }
-  // on the same race a line moves by a tenth at most in a week, and by the coach's take within one (the database holds
-  // it to that: supabase/migrations/*_crew_race_fixes.sql save_race_card)
-  const was = prev?.line && prev.basis === at.basis ? prev.line.centerS : null
-  const most = retake ? RETAKE_MOVE : WEEKLY_MOVE
-  const centerS = Math.round(was === null ? model.seconds * (1 + take.shiftPct / 100) : clamp(model.seconds * (1 + take.shiftPct / 100), was * (1 - most), was * (1 + most)))
+  // on the same race a line moves by a tenth at most six days or more after it was set, by the coach's take before
+  // then (the database holds it to that, from its own record of the last line: supabase/migrations/
+  // *_crew_race_fixes.sql save_race_card); in whole seconds inside the bounds, so rounding never takes it past them
+  const held = at.last ?? (prev?.line && prev.basis === at.basis ? { centerS: prev.line.centerS, at: prev.line.at } : null)
+  const most = held && at.now - held.at >= WEEK_GAP_MS ? WEEKLY_MOVE : RETAKE_MOVE
+  const target = Math.round(model.seconds * (1 + take.shiftPct / 100))
+  const centerS = held === null ? target : clamp(target, Math.ceil(held.centerS * (1 - most)), Math.floor(held.centerS * (1 + most)))
   const week = mondayOf(at.today)
   const weeks = [...(prev?.weeks ?? []).filter((w) => w.week !== week), { week, s: centerS }].sort((a, b) => a.week.localeCompare(b.week)).slice(-CARD_WEEKS)
   // a retake replaces this week's line, so it moved from the one before that

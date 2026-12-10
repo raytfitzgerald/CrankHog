@@ -48,6 +48,24 @@ export interface BetToCheck {
   inBook: ReadonlySet<string>
 }
 
+/** The most the book (the bookie, matched without asking) pays on a bet, and owes on any one rider: the database's caps. */
+export const BOOK_MAX_PAYOUT = 500
+export const BOOK_MAX_ON_RIDER = 1000
+
+/**
+ * Why the book won't take this bet for its size (place_bet's caps), or null. `bets` is the book's bets this rider can
+ * see; the database counts every one, so this is the app saying so first, not the last word.
+ */
+export function bookCapProblem(legs: readonly Leg[], odds: number, stake: number, bets: readonly Bet[]): string | null {
+  const wins = profit(stake, odds)
+  if (wins > BOOK_MAX_PAYOUT) return 'The book pays $500 at most on a bet. Stake less, or offer it to the crew.'
+  for (const rider of new Set(legs.flatMap(legRiders))) {
+    const owed = bets.filter((b) => b.via === 'book' && b.legs.some((l) => legRiders(l).includes(rider))).reduce((sum, b) => sum + profit(b.stake, b.odds), 0)
+    if (owed + wins > BOOK_MAX_ON_RIDER) return 'The book has taken all it will on one of those riders. Offer it to the crew.'
+  }
+  return null
+}
+
 /** Why a fastest bike split can't go in a parlay: the legs aren't independent, so multiplying them pays too much. */
 export const FASTEST_ALONE = 'A fastest bike split bet goes on its own, not in a parlay.'
 
@@ -133,17 +151,22 @@ export interface BetGrade {
 
 /**
  * How a leg came out for this bet's two sides. Beyond gradeLeg:
- * - once the field is closed (written down at the start), a leg naming a rider outside it is void, and so is a
- *   fastest leg from a bettor inside it (they could win it by riding slowly);
  * - a rider who is a party to the bet and didn't finish, didn't start or never gave a result loses the leg that names
- *   them: the bettor's leg is lost, the other side's is won. Nobody gets out of a bet on themselves by not reporting.
+ *   them: the bettor's leg is lost, the other side's is won (both out: void). Nobody gets out of a bet on themselves
+ *   by not reporting;
+ * - then, once the field is closed (written down at the start), a leg naming a rider outside it is void, and so is a
+ *   fastest leg from a bettor inside it (they could win it by riding slowly).
  */
 export function gradeLegFor(leg: Leg, bet: Pick<Bet, 'bettor' | 'counter'>, results: ReadonlyMap<string, RaceResult>, field: readonly string[], closed: boolean): Outcome {
   const named = legRiders(leg)
+  // a party's own non-finish first: nobody gets out of a bet on themselves by leaving the field either
+  const bettorOut = named.includes(bet.bettor) && split(results.get(bet.bettor)) === 'out'
+  const counterOut = !!bet.counter && named.includes(bet.counter) && split(results.get(bet.counter)) === 'out'
+  if (bettorOut && counterOut) return 'void'
+  if (bettorOut) return 'lost'
+  if (counterOut) return 'won'
   if (closed && !named.every((r) => field.includes(r))) return 'void'
   if (leg.market === 'fastest' && closed && field.includes(bet.bettor)) return 'void'
-  if (named.includes(bet.bettor) && split(results.get(bet.bettor)) === 'out') return 'lost'
-  if (bet.counter && named.includes(bet.counter) && split(results.get(bet.counter)) === 'out') return 'won'
   return gradeLeg(leg, results, field)
 }
 

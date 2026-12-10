@@ -200,7 +200,8 @@ export class CloudApi {
     const uid = await this.userId()
     const out: string[] = []
     const walk = async (dir: string): Promise<void> => {
-      for (let offset = 0; ; offset += 1000) {
+      // by what each page held, not what was asked for: a store that pages smaller never skips any
+      for (let offset = 0; ; ) {
         const data = await check(this.client.storage.from(BUCKET).list(dir, { limit: 1000, offset }))
         const page = (data ?? []) as { name: string; id: string | null }[]
         if (page.length === 0) break
@@ -208,6 +209,7 @@ export class CloudApi {
           if (f.id) out.push(`${dir}/${f.name}`)
           else await walk(`${dir}/${f.name}`)
         }
+        offset += page.length
       }
     }
     await walk(uid)

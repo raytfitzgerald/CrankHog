@@ -22,7 +22,9 @@ export interface CrewRaceState {
   hours: WeekHours[]
   /** The crew's lines on the race week and packing lists, and asks waiting. */
   list: CrewLine[]
-  /** The field the book grades against, from the start; null before it. */
+  /** Whether anyone has taken a bet on the race (known where the book is left out too: it keeps the race up a month). */
+  betsTaken: boolean
+  /** The book as the database prices it: before the start, everyone in it now; from the start, the field it grades against. Null without the book, or when it didn't load. */
   field: RaceField | null
 }
 
@@ -34,17 +36,18 @@ export const onScreen = (): boolean => windowShown() && !(typeof document !== 'u
 /** The race and everything on its tab, from the cloud; the hours are kept from `hadHours` when they're for the same race. */
 async function fetchRace(crewId: string, hadHours: { raceId: string; hours: WeekHours[] } | null): Promise<CrewRaceState> {
   const race = await community.crewRace(crewId)
-  if (!race) return { race: null, entries: [], bets: [], squares: [], hours: [], list: [], field: null }
-  const started = Date.now() >= race.startsAt
+  if (!race) return { race: null, entries: [], bets: [], betsTaken: false, squares: [], hours: [], list: [], field: null }
   const [entries, bets, squares, hours, list, field] = await Promise.all([
     community.raceEntries(race.id),
-    bookShown() ? community.raceBets(race.id).catch(() => []) : Promise.resolve([]),
+    // fetched where the book is left out too, only to know whether any bet was taken; never shown there
+    community.raceBets(race.id).catch(() => []),
     bookShown() ? community.raceSquares(race.id).catch(() => []) : Promise.resolve([]),
     hadHours?.raceId === race.id ? Promise.resolve(hadHours.hours) : community.raceHours(race.id).catch(() => []),
     community.raceList(race.id).catch(() => []),
-    started && bookShown() ? community.raceField(race.id).catch(() => null) : Promise.resolve(null),
+    // the book's lines as the database prices them before the start, and the field from it
+    bookShown() ? community.raceField(race.id).catch(() => null) : Promise.resolve(null),
   ])
-  return { race, entries, bets, squares, hours, list, field }
+  return { race, entries, bets: bookShown() ? bets : [], betsTaken: bets.some((b) => b.counter !== null), squares, hours, list, field }
 }
 
 /** The crew's race; `active` false (not this rider's crew) fetches nothing. */

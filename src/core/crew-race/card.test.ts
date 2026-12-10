@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PmcRow } from '../metrics/pmc'
-import { boundTake, clipNote, lineDue, lineMove, lineOf, nextRaceCard, previousLine, readRaceCard, takeDue, trainingStatus, WEEKLY_MOVE, type CoachTake } from './card'
+import { boundTake, clipNote, lineDue, lineMove, lineOf, nextRaceCard, previousLine, readRaceCard, RETAKE_MOVE, takeDue, trainingStatus, WEEKLY_MOVE, type CoachTake } from './card'
 import { dateKeyToMs } from '../workout/schedule'
 import { courseRoute, readCourse, shareCourse } from './course'
 import { cleanInfo, infoHasBlockedWords, readInfo } from './info'
@@ -66,8 +66,43 @@ describe('nextRaceCard', () => {
     expect(back).toEqual(c)
     expect(lineOf('u1', back)).toEqual({ userId: 'u1', centerS: 10_000, sigmaS: 500 })
     expect(readRaceCard({ v: 99 })).toBeNull()
-    // no course: no line, the history kept
-    expect(nextRaceCard(c, null, null, null, on('2026-12-10')).line).toBeNull()
+    // no prediction on the same race (the FTP gone from this device): the line holds
+    expect(nextRaceCard(c, null, null, null, on('2026-12-14')).line!.centerS).toBe(10_000)
+    // no course any more (the race changed): no line, the history kept
+    const none = nextRaceCard(c, null, null, null, on('2026-12-10', 'no course'))
+    expect(none.line).toBeNull()
+    expect(none.weeks).toEqual(c.weeks)
+  })
+})
+
+describe('how far a line may move', () => {
+  const on = (day: string, hour = 12) => ({ today: day, now: dateKeyToMs(day) + hour * 3_600_000, basis: 'race' })
+  const model = (seconds: number) => ({ seconds, sigmaS: 500 })
+
+  it('moves a tenth six days or more after it was set, a twentieth sooner, as the database does', () => {
+    // set on a Tuesday: the next Monday is six days on
+    const tue = nextRaceCard(null, model(10_000), null, null, on('2026-12-01'))
+    expect(nextRaceCard(tue, model(12_000), null, null, on('2026-12-07')).line!.centerS).toBe(Math.floor(10_000 * (1 + WEEKLY_MOVE)))
+    // set on a Wednesday: five days to Monday, so only the smaller move
+    const wed = nextRaceCard(null, model(10_000), null, null, on('2026-12-02'))
+    expect(nextRaceCard(wed, model(12_000), null, null, on('2026-12-07')).line!.centerS).toBe(Math.floor(10_000 * (1 + RETAKE_MOVE)))
+    expect(nextRaceCard(wed, model(8_000), null, null, on('2026-12-07')).line!.centerS).toBe(Math.ceil(10_000 * (1 - RETAKE_MOVE)))
+  })
+
+  it('stays inside the bounds in whole seconds, however small the line', () => {
+    const c = nextRaceCard(null, model(109), null, null, on('2026-12-01'))
+    const next = nextRaceCard(c, model(200), null, null, on('2026-12-08')).line!.centerS
+    expect(next).toBe(119)
+    expect(Math.abs(next - 109)).toBeLessThanOrEqual(109 * 0.1)
+  })
+
+  it('holds the line to the database’s record of the last one, through a card with no line and leaving', () => {
+    // the card has no line (left and joined again, or a week with no FTP), but the database kept 10,000 s from Thursday
+    const last = { centerS: 10_000, at: on('2026-12-03').now }
+    const back = nextRaceCard(null, model(13_000), null, null, { ...on('2026-12-07'), last })
+    expect(back.line!.centerS).toBe(Math.floor(10_000 * (1 + RETAKE_MOVE)))
+    // a week on from it, the bigger move
+    expect(nextRaceCard(null, model(13_000), null, null, { ...on('2026-12-10'), last }).line!.centerS).toBe(Math.floor(10_000 * (1 + WEEKLY_MOVE)))
   })
 })
 

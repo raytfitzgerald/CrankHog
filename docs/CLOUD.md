@@ -63,6 +63,8 @@ Always shared with friends, whatever the switches: the avatar (`profiles.avatar`
 
 Turning off **Share my rides with friends** hides your rides altogether. Nobody sees anything before accepting a friend request. Simulated rides, file paths and positions never go up, and nothing about an imported route (its id or where on it a ride went). The schema is `supabase/migrations/*_community.sql`, `*_community_rides.sql`, `*_community_profiles.sql`, `*_community_profiles_fixes.sql`, `*_avatars_and_waves.sql` (the avatar friends see, and waves) and `*_waves_fixes.sql`; crews' races, the book and the smack board are `*_crew_races.sql`, `*_crew_race_lists.sql` and `*_crew_race_fixes.sql`; shared workouts and group rides are planned in #92.
 
+Deleting an account takes the rider's part in crew races with it, by the database's cascades: their entries and last lines, every bet they placed or took (so a crew-mate's side of it goes too, and leaves their book's ledger), and their row in a race's field. A race they set stays with the crew.
+
 ### Keeping it safe
 
 What App Review asks of an app where riders post for each other (guideline 1.2), and where each piece lives. Schema: `*_community_safety.sql`.

@@ -13,6 +13,10 @@ export const ZONE_ANCHORS: readonly (readonly [lat: number, lon: number, tz: str
   [33.52, -86.8, 'America/Chicago'], // Birmingham
   [36.16, -86.78, 'America/Chicago'], // Nashville
   [35.15, -90.05, 'America/Chicago'], // Memphis
+  [34.73, -86.59, 'America/Chicago'], // Huntsville, Alabama
+  [35.95, -85.03, 'America/Chicago'], // Crossville, Tennessee
+  [37.97, -87.57, 'America/Chicago'], // Evansville, Indiana
+  [29.73, -84.98, 'America/New_York'], // Apalachicola
   [30.44, -84.28, 'America/New_York'], // Tallahassee
   [30.33, -81.66, 'America/New_York'], // Jacksonville
   [27.95, -82.46, 'America/New_York'], // Tampa
@@ -51,6 +55,11 @@ export const ZONE_ANCHORS: readonly (readonly [lat: number, lon: number, tz: str
   [43.55, -96.73, 'America/Chicago'], // Sioux Falls
   [46.81, -100.78, 'America/Chicago'], // Bismarck
   [46.88, -96.79, 'America/Chicago'], // Fargo
+  [41.12, -100.77, 'America/Chicago'], // North Platte, Nebraska
+  [40.81, -96.7, 'America/Chicago'], // Lincoln, Nebraska
+  [41.13, -103.32, 'America/Denver'], // Sidney, Nebraska
+  [37.97, -100.87, 'America/Chicago'], // Garden City, Kansas
+  [39.35, -101.71, 'America/Denver'], // Goodland, Kansas
   [31.76, -106.49, 'America/Denver'], // El Paso
   [35.08, -106.65, 'America/Denver'], // Albuquerque
   [35.69, -105.94, 'America/Denver'], // Santa Fe
@@ -66,8 +75,13 @@ export const ZONE_ANCHORS: readonly (readonly [lat: number, lon: number, tz: str
   [33.43, -111.94, 'America/Phoenix'], // Tempe
   [32.22, -110.97, 'America/Phoenix'], // Tucson
   [35.2, -111.65, 'America/Phoenix'], // Flagstaff
+  [35.19, -114.05, 'America/Phoenix'], // Kingman
+  [36.91, -111.46, 'America/Phoenix'], // Page (off the Navajo Nation: Arizona's time)
+  [36.13, -111.24, 'America/Denver'], // Tuba City (the Navajo Nation keeps daylight time)
+  [34.48, -114.32, 'America/Phoenix'], // Lake Havasu City
   // the west: Pacific, with the Idaho panhandle on it
   [36.17, -115.14, 'America/Los_Angeles'], // Las Vegas
+  [36.81, -114.07, 'America/Los_Angeles'], // Mesquite, Nevada
   [47.68, -116.78, 'America/Los_Angeles'], // Coeur d'Alene
   [47.66, -117.43, 'America/Los_Angeles'], // Spokane
   [44.06, -121.31, 'America/Los_Angeles'], // Bend
@@ -87,6 +101,7 @@ export const ZONE_ANCHORS: readonly (readonly [lat: number, lon: number, tz: str
   // Australia and New Zealand
   [-16.92, 145.77, 'Australia/Brisbane'], // Cairns
   [-28.0, 153.43, 'Australia/Brisbane'], // Gold Coast
+  [-28.17, 153.54, 'Australia/Sydney'], // Tweed Heads
   [-31.43, 152.91, 'Australia/Sydney'], // Port Macquarie
   [-35.28, 149.13, 'Australia/Sydney'], // Canberra
   [-38.15, 144.36, 'Australia/Melbourne'], // Geelong

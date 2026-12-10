@@ -6,7 +6,7 @@
 // on their calendar too, so Home counts it down and a plan can build to it.
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
 import { RaceOddsSchema } from '@core/ai/schemas'
-import { boundTake, clipNote, daysOut, lineDue, nextRaceCard, NOTE_MAX, takeDue, trainingStatus, weeksOut, type CoachTake, type RaceCard } from '@core/crew-race/card'
+import { boundTake, clipNote, daysOut, lineDue, nextRaceCard, NOTE_MAX, sameWeek, takeDue, trainingStatus, weeksOut, type CoachTake, type RaceCard } from '@core/crew-race/card'
 import { courseRoute } from '@core/crew-race/course'
 import { predictionSpread, predictSplit, type Prediction, type RiderModel } from '@core/crew-race/predict'
 import { RACE_KIND_LABEL } from '@core/crew-race/types'
@@ -111,11 +111,16 @@ export function noteFit(note: string | null): note is string {
 
 /** When each race's take last failed: tried again a day later, not every sync. */
 const takeFailedAt = new Map<string, number>()
+/** This week's take for each race: one AI call a week, whatever happens to the card it went on. */
+const takes = new Map<string, CoachTake>()
 
 /** The coach's take on the line (AI), or null without AI or when it fails. The rider's name never goes. */
 async function coachTake(race: CrewRace, model: { seconds: number; sigmaS: number }, now: number): Promise<CoachTake | null> {
   const prefs = settingsStore.getState()
   if (!(await canTake())) return null
+  const had = takes.get(race.id)
+  // (a new coach chosen since gets their own say)
+  if (had && sameWeek(had.at, now) && (!had.note || had.coachId === prefs.coach.personaId)) return had
   if (now - (takeFailedAt.get(race.id) ?? -Infinity) < DAY) return null
   const failed = (): null => (takeFailedAt.set(race.id, now), null)
   const route = bikeRoute(race)
@@ -142,7 +147,9 @@ async function coachTake(race: CrewRace, model: { seconds: number; sigmaS: numbe
     const bounded = boundTake(parsed.data)
     const tidy = cleanShoutOut(parsed.data.note)
     const note = noteFit(tidy) ? clipNote(tidy, NOTE_MAX) : null
-    return { ...bounded, note, coachName: note ? coachPack(prefs.coach.personaId).meta.name : null, coachId: note ? prefs.coach.personaId : null, at: now }
+    const take: CoachTake = { ...bounded, note, coachName: note ? coachPack(prefs.coach.personaId).meta.name : null, coachId: note ? prefs.coach.personaId : null, at: now }
+    takes.set(race.id, take)
+    return take
   } catch {
     return failed()
   }
@@ -163,9 +170,13 @@ function courseHash(pts: readonly (number | null)[]): string {
   return (h >>> 0).toString(36)
 }
 
-/** What a rider's line is set against: the parts of the race the prediction rides on. Changing any sets a fresh line. */
+/**
+ * What a rider's line is set against: the parts of the race the prediction rides on, as the database counts them
+ * (day, kind, bunch, the bike course's points), and when it last saw one change (`basisAt`, which makes older lines
+ * stale). Changing any sets a fresh line at once; the heat moves the model but waits for Monday, as the database does.
+ */
 export const raceBasis = (race: CrewRace): string =>
-  [race.kind, race.bunch ? 'bunch' : 'alone', race.raceOn, race.info.weather?.highC ?? '', race.bikeCourse ? `${race.bikeCourse.pts.length}:${courseHash(race.bikeCourse.pts)}` : 'none'].join('|')
+  [race.kind, race.bunch ? 'bunch' : 'alone', race.raceOn, race.bikeCourse ? `${race.bikeCourse.pts.length}:${courseHash(race.bikeCourse.pts)}` : 'none', race.basisAt ?? ''].join('|')
 
 /**
  * Works out this rider's card for one race and puts it up when it changed. The line moves on Mondays (with the
@@ -187,7 +198,7 @@ export async function publishRaceCard(race: CrewRace, mine: RaceEntry, now = Dat
     const model = await myPrediction(race, now)
     const seconds = model ? { seconds: model.prediction.seconds, sigmaS: model.sigmaS } : null
     const coach = seconds && mine.shares ? await coachTake(race, seconds, now) : null
-    card = nextRaceCard(mine.card, seconds, status, coach, { today, now, basis, retake })
+    card = nextRaceCard(mine.card, seconds, status, coach, { today, now, basis, retake, last: mine.lastLine })
   }
   if (changed(mine.card, card)) await community.saveRaceCard(race.id, card, mine.shares)
   return card

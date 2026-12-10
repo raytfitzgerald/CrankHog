@@ -146,6 +146,14 @@ describe('the Community terms', () => {
     expect(termsRepair(prefs({ termsAgreed: null }))).toBeNull()
   })
 
+  it('turn sharing back on when an older copy’s "Not now" paused it for a rider who agreed on this version', () => {
+    expect(termsRepair(prefs({ termsAccepted: V, termsAgreed: L, termsAsked: L, shareRides: false, sharingPaused: true }))).toEqual({ shareRides: true, sharingPaused: false })
+    // sharing a rider turned off themselves stays off
+    expect(termsRepair(prefs({ termsAccepted: V, termsAgreed: L, termsAsked: L, shareRides: false, sharingPaused: false }))).toBeNull()
+    // and a rider who hasn't agreed on this version stays paused
+    expect(termsRepair(prefs({ termsAgreed: L, termsAsked: L, shareRides: false, sharingPaused: true }))).toBeNull()
+  })
+
   it('leave a 2.0 device seeing the version it knows, and never lower a version', () => {
     // agreeing on this version: 2.0 reads termsAgreed and wants exactly its own version there
     const agreed = answerTerms(prefs({ termsAgreed: L, termsAsked: L }), true)

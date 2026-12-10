@@ -264,7 +264,7 @@ describe.skipIf(!LIVE)('crew races, the book and the smack board, against a loca
   it('holds lines to the app’s rules: once a week, a tenth at most, and stale once the race changes', async () => {
     const card = (seconds: number) => nextRaceCard(null, { seconds, sigmaS: 500 }, 'building', null, { today: today(), now: Date.now(), basis: 'live' })
     // the same week, a line moves only by the coach's take
-    await expect(api.c.community.race.saveCard(race, card(LINE_S.c * 1.2), true)).rejects.toThrow(/once a week/)
+    await expect(api.c.community.race.saveCard(race, card(LINE_S.c * 1.2), true)).rejects.toThrow(/tenth at most/)
     await api.c.community.race.saveCard(race, card(LINE_S.c * 1.03), true)
     await api.c.community.race.saveCard(race, card(LINE_S.c), true)
     // the owner changes what lines ride on: every line is stale, and off the board, until its rider's app sets a new one
@@ -275,6 +275,64 @@ describe.skipIf(!LIVE)('crew races, the book and the smack board, against a loca
     for (const w of ['a', 'b', 'c'] as const) await api[w].community.race.saveCard(race, card(LINE_S[w]), true)
     const offer = await api.b.community.race.placeBet(race, 'offer', [ou('c', 'under')], ou('c', 'under').odds, 5)
     await api.b.community.race.cancelBet(offer)
+  })
+
+  it('keeps each rider’s last line through a card with no line and leaving, and moves it a tenth only after six days', async () => {
+    const card = (seconds: number | null) => nextRaceCard(null, seconds === null ? null : { seconds, sigmaS: 500 }, 'building', null, { today: today(), now: Date.now(), basis: 'live' })
+    const lastOf = async (w: Who, of: Who) => (await api[w].community.race.entries(race)).find((e) => e.userId === uid[of])!.lastLine
+    // the database tells a rider their own last line, and nobody else
+    expect(await lastOf('b', 'b')).toEqual(expect.objectContaining({ centerS: LINE_S.b }))
+    expect(await lastOf('c', 'b')).toBeNull()
+    // a card with no line doesn't clear it: the next line is held to it
+    await api.b.community.race.saveCard(race, card(null), true)
+    await expect(api.b.community.race.saveCard(race, card(LINE_S.b * 1.2), true)).rejects.toThrow(/tenth at most/)
+    // nor does leaving and joining again
+    await api.b.community.race.leave(race)
+    await api.b.community.race.join(race, true, true)
+    expect(await lastOf('b', 'b')).toEqual(expect.objectContaining({ centerS: LINE_S.b }))
+    await expect(api.b.community.race.saveCard(race, card(LINE_S.b * 1.2), true)).rejects.toThrow(/tenth at most/)
+    await api.b.community.race.saveCard(race, card(LINE_S.b), true)
+    // six days after a line was set it may move a tenth; then a twentieth until six more days have gone
+    const sixDaysOn = () => sql(`update public.crew_race_lines set set_at = now() - interval '6 days' where race_id = '${race}' and user_id = '${uid.c}'`)
+    await expect(api.c.community.race.saveCard(race, card(Math.floor(LINE_S.c * 1.099)), true)).rejects.toThrow(/tenth at most/)
+    sixDaysOn()
+    await api.c.community.race.saveCard(race, card(Math.floor(LINE_S.c * 1.099)), true)
+    await expect(api.c.community.race.saveCard(race, card(LINE_S.c), true)).rejects.toThrow(/tenth at most/)
+    sixDaysOn()
+    await api.c.community.race.saveCard(race, card(LINE_S.c), true)
+    // with a taken bet on her (Cat's, with the book), Ada can't stop sharing or put up a card with no line
+    await expect(api.a.community.race.saveCard(race, card(LINE_S.a), false)).rejects.toThrow(/bets on you/)
+    await expect(api.a.community.race.saveCard(race, card(null), true)).rejects.toThrow(/bets on you/)
+  })
+
+  it('stores its own price on each leg, and caps what the book pays on a bet and owes on a rider', async () => {
+    // a price a step from the fair one is taken, and the bet keeps the fair one
+    const fair = ou('a', 'under')
+    const asked = fair.odds > 0 ? fair.odds + 5 : fair.odds - 5
+    const id = await api.c.community.race.placeBet(race, 'offer', [{ ...fair, odds: asked }], asked, 1)
+    expect(sql(`select (legs -> 0 ->> 'odds') || ' ' || odds from public.crew_bets where id = '${id}'`)).toBe(`${fair.odds} ${fair.odds}`)
+    await api.c.community.race.cancelBet(id)
+    // the book (Ben) pays $500 at most on a bet
+    const long = ou('a', 'under', 8_400)
+    expect(long.odds * 100).toBeGreaterThan(50_000)
+    await expect(api.c.community.race.placeBet(race, 'book', [long], long.odds, 100)).rejects.toThrow(/\$500 at most/)
+    // and owes $1,000 at most on Ada across its bets (Cat's $10 at evens was on her already)
+    const stake = Math.floor(50_000 / long.odds)
+    await api.c.community.race.placeBet(race, 'book', [long], long.odds, stake)
+    await api.c.community.race.placeBet(race, 'book', [long], long.odds, stake)
+    await expect(api.c.community.race.placeBet(race, 'book', [fair], fair.odds, 50)).rejects.toThrow(/taken all it will/)
+    // offered to the crew, it can go
+    await api.c.community.race.cancelBet(await api.c.community.race.placeBet(race, 'offer', [fair], fair.odds, 50))
+  })
+
+  it('writes every rider a taken bet names into the field at the gun, with their last line', async () => {
+    // even a rider out of the book by then (here by hand, in a transaction that's rolled back)
+    const named = sql(
+      `begin; update public.crew_race_entries set in_book = false where race_id = '${race}' and user_id = '${uid.a}'; ` +
+        `update public.crew_races set starts_at = now() - interval '1 hour', race_on = current_date where id = '${race}'; ` +
+        `select public.crew_close_field('${race}'); select center_s from public.crew_race_field where race_id = '${race}' and user_id = '${uid.a}'; rollback;`,
+    )
+    expect(named.split('\n')).toContain(String(LINE_S.a))
   })
 
   it('drops a rider who leaves the crew out of its race: their card, hours and result, and any new bet on them', async () => {

@@ -12,7 +12,7 @@ import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronUp, HandCoins, Plus, X } from 'lucide-react'
 import type { Crew } from '@cloud/community'
 import type { CrewRace } from '@cloud/crew-race'
-import { checkBet, describeBet, describeLeg, formatSplit, gradeBet, ledger, legRiders, withMissingAsDns } from '@core/crew-race/book'
+import { bookCapProblem, checkBet, describeBet, describeLeg, formatSplit, gradeBet, ledger, legRiders, withMissingAsDns } from '@core/crew-race/book'
 import { lineMove, lineOf, previousLine, resultsDueAt } from '@core/crew-race/card'
 import { americanFromProb, fastestOdds, formatOdds, h2hOdds, lineMenu, parlayOdds, probUnder, profit, type Offer } from '@core/crew-race/odds'
 import type { Bet, Leg, Line, Outcome, RaceResult } from '@core/crew-race/types'
@@ -108,12 +108,22 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
   const [askWho, setAskWho] = useState('')
 
   const entries = state.entries
-  // in the book: sharing the prediction and in it by choice, with a line
-  const lines = useMemo(() => entries.map((e) => lineOf(e.userId, e.shares && e.inBook ? e.card : null)).filter((l): l is Line => l !== null), [entries])
-  // from the start, the field written down at the gun, the same for everyone; before it, the book as it is now
-  const fieldIds = useMemo(() => (state.field?.closed ? state.field.riders.map((r) => r.userId) : lines.map((l) => l.userId)), [state.field, lines])
+  // the book's lines as the database prices them (crew_race_field): before the start, everyone in the book now with
+  // a line that isn't stale, riders kept apart from this one too; from the start, the field written down at the gun,
+  // the same for everyone. Without it (not loaded yet), the lines on the cards
+  const bookLines = useMemo(
+    () =>
+      state.field
+        ? state.field.riders.map((r): Line => ({ userId: r.userId, centerS: r.centerS, sigmaS: r.sigmaS }))
+        : entries.map((e) => lineOf(e.userId, e.shares && e.inBook ? e.card : null)).filter((l): l is Line => l !== null),
+    [state.field, entries],
+  )
+  // the rows: the riders on this rider's page
+  const lines = useMemo(() => bookLines.filter((l) => entries.some((e) => e.userId === l.userId)), [bookLines, entries])
+  const fieldIds = useMemo(() => bookLines.map((l) => l.userId), [bookLines])
   const inBook = useMemo(() => new Set(fieldIds), [fieldIds])
-  const fastestAll = useMemo(() => fastestOdds(lines), [lines])
+  // who's fastest is priced over the whole book, as the database prices it
+  const fastestAll = useMemo(() => fastestOdds(bookLines), [bookLines])
   const name = (id: string) => (id === me ? 'You' : (entries.find((e) => e.userId === id)?.name ?? people.get(id) ?? 'Rider'))
   /** A rider's name inside a sentence. */
   const inner = (id: string) => (id === me ? 'you' : name(id))
@@ -164,7 +174,10 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
   const stakeN = Math.round(Number(stake))
   const odds = slip.length > 0 ? parlayOdds(slip.map((l) => l.odds)) : 0
   const win = slip.length > 0 && stakeN >= 1 ? profit(stakeN, odds) : 0
-  const slipProblem = me && slip.length > 0 ? checkBet({ legs: slip, bettor: me, via: usingVia, counter: null, bookie, inBook }) : null
+  const slipProblem =
+    me && slip.length > 0
+      ? (checkBet({ legs: slip, bettor: me, via: usingVia, counter: null, bookie, inBook }) ?? (usingVia === 'book' && stakeN >= 1 ? bookCapProblem(slip, odds, stakeN, state.bets) : null))
+      : null
 
   const act = async (fn: () => Promise<unknown>, after?: () => void) => {
     setBusy(true)
@@ -436,7 +449,13 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
           </div>
         )}
 
-        {!open && owed.length > 0 && (
+        {!open && !closedField && matched.length > 0 && (
+          <p className="text-sm text-ink-dim" data-testid="settle-waits">
+            Settling up opens once the field from the start is in.
+          </p>
+        )}
+
+        {!open && closedField && owed.length > 0 && (
           <div className="space-y-2 rounded-2xl border border-line p-3" data-testid="settle-up">
             <div className="eyebrow">Settle up{allIn ? '' : ' (so far: some results aren’t in)'}</div>
             <ul className="space-y-2 text-sm">

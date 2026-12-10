@@ -60,13 +60,20 @@ function Line({ line, ticked, onTick, me, owner, busy, act }: { line: ListLine; 
           <Button size="sm" variant="primary" className="pointer-coarse:min-h-11" disabled={busy} onClick={() => act(() => community.answerRaceListItem(c.id, true))}>
             <Check className="size-3.5" /> Add it
           </Button>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => act(() => community.answerRaceListItem(c.id, false))} aria-label="Say no">
+          <Button size="sm" variant="ghost" className="pointer-coarse:min-h-11 pointer-coarse:min-w-11" disabled={busy} onClick={() => act(() => community.answerRaceListItem(c.id, false))} aria-label="Say no">
             <X className="size-3.5" />
           </Button>
         </>
       )}
       {c && (owner ? c.status === 'added' : c.author === me && c.status === 'asked') && (
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => act(() => community.dropRaceListItem(c.id))} aria-label={owner ? 'Take it off the list' : 'Take back your ask'}>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+          disabled={busy}
+          onClick={() => act(() => community.dropRaceListItem(c.id))}
+          aria-label={owner ? 'Take it off the list' : 'Take back your ask'}
+        >
           <Trash2 className="size-3.5" />
         </Button>
       )}
