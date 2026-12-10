@@ -1,15 +1,16 @@
 // The crew's race as a poster across the top of the Home tab: the bike
-// course drawn along its foot as a pixel skyline, the name big, a flip clock
+// course drawn along its foot as a pixel skyline (a triathlon's whole day, the
+// lake, the bike's hills and the run's path, each under its own leg's box), the name big, a flip clock
 // counting down to the start, the legs as one bar (swim, bike, run, each as
 // long as it is, give or take, so a swim still shows), the day's weather and
 // the faces of everyone who's in. Under it, the race briefing: cutoffs, the
 // wetsuit rule, aid stations and what's worth knowing (with the race week and
 // packing lists after them, crew/RaceLists.tsx).
-import { useEffect, useRef } from 'react'
-import { Bike, Clock, Droplets, Flag, Footprints, Info, Moon, Sun, Waves, Wind } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Bike, ChevronDown, Clock, Droplets, Flag, Footprints, Info, Moon, Sun, Waves, Wind } from 'lucide-react'
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
 import { nightAt } from '@core/avatar/figure'
-import { drawSkyline, SKYLINE_H, SKYLINE_W } from '@core/crew-race/scenes'
+import { drawRaceStrip, drawSkyline, SKYLINE_H, SKYLINE_W, stripSpansFrom, type StripSpans } from '@core/crew-race/scenes'
 import { isTriathlon, RACE_KIND_LABEL } from '@core/crew-race/types'
 import { displayTempC, distanceUnit, formatLongDistance, tempUnit, type UnitSystem } from '@core/units'
 import { bikeRoute, runRoute, swimRoute } from '../../../community/crew-race'
@@ -69,7 +70,7 @@ function LegsBar({ race }: { race: CrewRace }) {
         {legs.map((l, n) => (
           <div key={l.key} className="flex min-w-0 items-stretch gap-1" style={{ flexGrow: total > 0 ? Math.max(0.2, l.m / total) : 1, flexBasis: 0 }}>
             {n > 0 && <span className="hidden w-1 shrink-0 rounded-full bg-line-strong @lg:block" title={`T${n}`} aria-hidden />}
-            <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-line bg-panel px-3 py-2">
+            <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-line bg-panel px-3 py-2" data-leg={l.key}>
               <span className="text-ink-dim">{l.icon}</span>
               <div className="min-w-0">
                 <div className="truncate font-display text-lg font-semibold leading-tight tabular-nums">{l.m > 0 ? (l.key === 'swim' ? swimDistance(l.m, units === 'imperial') : dist(l.m, units)) : l.label}</div>
@@ -122,20 +123,60 @@ function WhoIsIn({ entries, me }: { entries: readonly RaceEntry[]; me: string | 
   )
 }
 
+/**
+ * Where the legs' boxes sit across the poster, as shares of its width, while they stand side by side; null while they
+ * don't (one over the other on a phone), when the landscape goes by the legs' lengths instead.
+ */
+function measureSpans(poster: HTMLElement): StripSpans | null {
+  const box = poster.getBoundingClientRect()
+  const at = (key: string) => poster.querySelector(`[data-leg="${key}"]`)?.getBoundingClientRect() ?? null
+  const swim = at('swim')
+  const bike = at('bike')
+  const run = at('run')
+  if (!swim || !bike || !run || box.width <= 0) return null
+  if (bike.left < swim.right - 1 || run.left < bike.right - 1) return null
+  const share = (x: number) => Math.round(((x - box.left) / box.width) * 1000) / 1000
+  return { swim: [share(swim.left), share(swim.right)], bike: [share(bike.left), share(bike.right)], run: [share(run.left), share(run.right)] }
+}
+
+const sameSpans = (a: StripSpans | null, b: StripSpans | null) => JSON.stringify(a) === JSON.stringify(b)
+
 export function RacePoster({ race, entries, me, now }: { race: CrewRace; entries: readonly RaceEntry[]; me: string | null; now: number }) {
   const canvas = useRef<HTMLCanvasElement | null>(null)
+  const poster = useRef<HTMLDivElement | null>(null)
   const night = nightAt(new Date(now))
   const route = bikeRoute(race)
+  const tri = isTriathlon(race.kind)
+  const run = tri ? runRoute(race) : null
+  const swimM = tri ? (swimRoute(race)?.distanceM ?? race.info.swim?.distanceM ?? 0) : 0
+  const runM = run?.distanceM ?? race.info.run?.distanceM ?? 0
+  // a triathlon's landscape lines up under the legs' boxes, wherever the page has laid them out
+  const [spans, setSpans] = useState<StripSpans | null>(null)
+  useLayoutEffect(() => {
+    const el = poster.current
+    if (!tri || !el) return
+    const measure = () => {
+      const next = measureSpans(el)
+      setSpans((was) => (sameSpans(was, next) ? was : next))
+    }
+    measure()
+    const watch = new ResizeObserver(measure)
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [tri])
   useEffect(() => {
-    if (route) paintArt(canvas.current, drawSkyline(route.profile, night, race.info.bike?.aidStationsKm ?? []))
-  }, [route, night, race.info.bike?.aidStationsKm])
+    if (!route) return
+    const aid = race.info.bike?.aidStationsKm ?? []
+    const art = tri ? drawRaceStrip(route.profile, run?.profile ?? null, spans ?? stripSpansFrom({ swim: swimM, bike: route.distanceM, run: runM }), night, aid) : drawSkyline(route.profile, night, aid)
+    paintArt(canvas.current, art)
+  }, [route, run, tri, spans, swimM, runM, night, race.info.bike?.aidStationsKm])
   // the day as the race has it, and its start in the race's own time (from its facts) rather than this rider's clock
   const day = new Date(`${race.raceOn}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
   // where the race is, with its zone named (a race without a zone kept its start in its owner's)
   const start = new Date(race.startsAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', timeZone: race.info.timeZone ?? undefined, timeZoneName: 'short' })
   const when = `${day} · ${start} start`
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-line bg-panel-2" data-testid="race-poster">
+    <div ref={poster} className="relative overflow-hidden rounded-2xl border border-line bg-panel-2" data-testid="race-poster">
       {route && (
         <canvas
           ref={canvas}
@@ -170,9 +211,34 @@ export function RacePoster({ race, entries, me, now }: { race: CrewRace; entries
   )
 }
 
-/** The race briefing: cutoffs, the wetsuit rule, aid stations, and what's worth knowing; `extra` tiles go after them. */
+/** Whether the race info is open on this device (a convenience: a private window just forgets it). */
+const BRIEFING_KEY = 'freegaz.web.crew.briefingOpen'
+function useBriefingOpen(): [boolean, (open: boolean) => void] {
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem(BRIEFING_KEY) !== 'no'
+    } catch {
+      return true
+    }
+  })
+  const set = (v: boolean) => {
+    setOpen(v)
+    try {
+      localStorage.setItem(BRIEFING_KEY, v ? 'yes' : 'no')
+    } catch {
+      // kept for this visit only
+    }
+  }
+  return [open, set]
+}
+
+/**
+ * The race briefing: cutoffs, the wetsuit rule, aid stations, and what's worth knowing, folded away under "Race info"
+ * when the rider likes; `extra` tiles (the race week and packing lists) go after them and stay out either way.
+ */
 export function Briefing({ race, extra = [] }: { race: CrewRace; extra?: React.ReactNode[] }) {
   const units = useSettings((s) => s.units)
+  const [open, setOpen] = useBriefingOpen()
   const i = race.info
   const items = [
     i.swim?.wetsuit ? { icon: <Waves className="size-4" />, text: `Wetsuit: ${i.swim.wetsuit}` } : null,
@@ -185,14 +251,33 @@ export function Briefing({ race, extra = [] }: { race: CrewRace; extra?: React.R
   ].filter((x): x is { icon: React.ReactElement; text: string } => x !== null)
   if (items.length === 0 && extra.length === 0) return null
   return (
-    <ul className="grid gap-2 sm:grid-cols-2" data-testid="race-briefing">
-      {items.map((x) => (
-        <li key={x.text} className="flex items-start gap-2 rounded-xl border border-line bg-panel-2/60 px-3 py-2 text-sm">
-          <span className="mt-0.5 text-ink-dim">{x.icon}</span>
-          <span>{x.text}</span>
-        </li>
-      ))}
-      {extra}
-    </ul>
+    <div className="space-y-2">
+      {items.length > 0 && (
+        <button
+          type="button"
+          onClick={() => setOpen(!open)}
+          aria-expanded={open}
+          aria-controls="race-briefing"
+          className="flex min-h-11 w-full items-center gap-2 rounded-lg text-left pointer-fine:min-h-0"
+          data-testid="race-briefing-toggle"
+        >
+          <span className="font-semibold">Race info</span>
+          <span className="text-xs text-ink-faint">
+            {items.length} {items.length === 1 ? 'thing' : 'things'} to know
+          </span>
+          <ChevronDown className={cn('ml-auto size-4 text-ink-dim transition-transform', open && 'rotate-180')} aria-hidden />
+        </button>
+      )}
+      <ul id="race-briefing" className="grid gap-2 sm:grid-cols-2" data-testid="race-briefing">
+        {open &&
+          items.map((x) => (
+            <li key={x.text} className="flex items-start gap-2 rounded-xl border border-line bg-panel-2/60 px-3 py-2 text-sm">
+              <span className="mt-0.5 text-ink-dim">{x.icon}</span>
+              <span>{x.text}</span>
+            </li>
+          ))}
+        {extra}
+      </ul>
+    </div>
   )
 }

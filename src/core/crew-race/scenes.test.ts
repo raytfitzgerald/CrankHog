@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BANNER_W, bannerSpots, CLOCK_HALF, lineupSpots, LINEUP_FINISH, LINEUP_W } from './scenes'
+import { BANNER_W, bannerSpots, CLOCK_HALF, drawRaceStrip, lineupSpots, LINEUP_FINISH, LINEUP_W, SKYLINE_H, SKYLINE_W, stripLayout, stripSpansFrom } from './scenes'
 
 describe('the line-up', () => {
   it('pins the fastest under the arch and the slowest on the left, and spaces the rest by their times', () => {
@@ -25,5 +25,38 @@ describe('the banner', () => {
     expect(spots).toHaveLength(5)
     expect(spots.every((x) => Math.abs(x - BANNER_W / 2) > CLOCK_HALF)).toBe(true)
     expect(bannerSpots(30)).toHaveLength(12)
+  })
+})
+
+describe('a triathlon’s day along the poster', () => {
+  // a 90 km bike with two climbs, ending where it started, and a flat-ish run lower down
+  const pt = (distM: number, ele: number) => ({ distM, ele, gradePct: 0, lat: 0, lon: 0 })
+  const bike = Array.from({ length: 900 }, (_, i) => pt(i * 100, 165 + 30 * Math.sin((i / 900) * Math.PI * 2) ** 2 + 20 * Math.sin(i / 40)))
+  const run = Array.from({ length: 211 }, (_, i) => pt(i * 100, 150 + 2 * Math.sin(i / 10)))
+  const spans = stripSpansFrom({ swim: 1900, bike: 90_000, run: 21_100 })
+
+  it('lays the legs out as the bar does, a swim never thinner than a fifth', () => {
+    expect(spans.swim[1]).toBeCloseTo(0.2 / 1.2, 2)
+    expect(spans.run[0]).toBeCloseTo(1 - 0.2 / 1.2, 2)
+  })
+
+  it('runs from the lake to the finish on one line, with no wall between the legs', () => {
+    const { t1, t2, ys } = stripLayout(bike, run, spans)
+    expect(t1).toBeGreaterThan(SKYLINE_W * 0.1)
+    expect(t2).toBeGreaterThan(SKYLINE_W * 0.75)
+    for (let x = t1 - 6; x < SKYLINE_W - 1; x++) expect(Math.abs(ys[x + 1]! - ys[x]!)).toBeLessThanOrEqual(3)
+  })
+
+  it('draws the lake with its buoys on the left and the finish arch on the right', () => {
+    const art = drawRaceStrip(bike, run, spans, 0, [30, 60])
+    const { waterY } = stripLayout(bike, run, spans)
+    const at = (x: number, y: number) => art.px[y * SKYLINE_W + x]!
+    // water under the swim
+    expect(at(20, Math.min(SKYLINE_H - 1, waterY + 6))).not.toBe(0)
+    // a buoy on it
+    expect(at(9, waterY - 2)).not.toBe(0)
+    // something stands at the finish
+    const finish = Array.from({ length: 22 }, (_, k) => at(SKYLINE_W - 16, SKYLINE_H - 30 + k)).filter((p) => p !== 0)
+    expect(finish.length).toBeGreaterThan(0)
   })
 })

@@ -10,6 +10,9 @@ import type { Crew } from '@cloud/community'
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
 import type { AvatarCard } from '@core/avatar/card'
 import { daysOut, resultsDueAt } from '@core/crew-race/card'
+import { hasHeights, type CourseHeights } from '@core/crew-race/info'
+import type { Route } from '@core/routes/model'
+import { displayElevation, elevationUnit, type UnitSystem } from '@core/units'
 import type { Prediction } from '@core/crew-race/predict'
 import type { DayMark } from '@core/workout/plan'
 import { addDays, dateKey } from '@core/workout/schedule'
@@ -169,6 +172,34 @@ type CourseLeg = 'swim' | 'bike' | 'run'
 const COURSE_LABEL: Record<CourseLeg, string> = { swim: 'Swim', bike: 'Bike', run: 'Run' }
 
 /** The race's courses: the map (or the outline drawn offline), and the climbing (not for the swim: water is flat). */
+/**
+ * A course's start, finish and gain, as the guide gives them (its numbers are the race's own), or as the course file
+ * has them where the guide says nothing.
+ */
+function Heights({ guide, route, units }: { guide: CourseHeights | null | undefined; route: Route; units: UnitSystem }) {
+  const fromGuide = hasHeights(guide)
+  const stat = (label: string, m: number | null | undefined) =>
+    m == null ? null : (
+      <div key={label}>
+        <span className="text-ink-dim">{label} </span>
+        <span className="font-display font-semibold tabular-nums">
+          {Math.round(displayElevation(m, units)).toLocaleString()} {elevationUnit(units)}
+        </span>
+      </div>
+    )
+  const start = fromGuide ? guide?.startElevM : (route.profile[0]?.ele ?? null)
+  const finish = fromGuide ? guide?.finishElevM : (route.profile.at(-1)?.ele ?? null)
+  const gain = fromGuide ? guide?.gainM : route.elevationGainM
+  const shown = [stat('Start', start), stat('Finish', finish), stat('Gain', gain)].filter(Boolean)
+  if (shown.length === 0) return null
+  return (
+    <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-sm" data-testid="course-heights">
+      {shown}
+      <span className="text-xs text-ink-faint">{fromGuide ? 'From the race’s guide' : 'From the course file'}</span>
+    </div>
+  )
+}
+
 function Courses({ race }: { race: CrewRace }) {
   const units = useSettings((s) => s.units)
   const routes = { swim: swimRoute(race), bike: bikeRoute(race), run: runRoute(race) }
@@ -198,7 +229,10 @@ function Courses({ race }: { race: CrewRace }) {
           {race.info.swim?.venue ? ` in the ${race.info.swim.venue.toLowerCase()}` : ''}.
         </p>
       ) : (
-        <ElevationChart route={route} height={140} title={`${COURSE_LABEL[leg]} course elevation`} />
+        <>
+          <Heights guide={leg === 'bike' ? race.info.bike : race.info.run} route={route} units={units} />
+          <ElevationChart route={route} height={140} title={`${COURSE_LABEL[leg]} course elevation`} />
+        </>
       )}
     </div>
   )

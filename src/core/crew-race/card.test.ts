@@ -3,7 +3,7 @@ import type { PmcRow } from '../metrics/pmc'
 import { boundTake, clipNote, lineDue, lineMove, lineOf, nextRaceCard, previousLine, readRaceCard, RETAKE_MOVE, SPREAD_MAX, SPREAD_MIN, SPREAD_MOVE, takeDue, trainingStatus, WEEKLY_MOVE, type CoachTake } from './card'
 import { dateKeyToMs } from '../workout/schedule'
 import { courseRoute, readCourse, shareCourse } from './course'
-import { cleanInfo, infoHasBlockedWords, readInfo } from './info'
+import { cleanInfo, hasHeights, infoHasBlockedWords, readInfo } from './info'
 import { syntheticPoints } from '../routes/synthetic'
 
 const pmc = (ctls: number[], atl = (c: number) => c, tsb = 0): PmcRow[] => ctls.map((ctl, i) => ({ date: `2026-11-${String(i + 1).padStart(2, '0')}`, tss: 50, ctl, atl: atl(ctl), tsb }))
@@ -172,6 +172,14 @@ describe('race facts', () => {
     expect(i.notes).toEqual(['Two transitions'])
     expect(i.startTime).toBe('07:00')
     expect(readInfo({ startTime: '25:00' }).startTime).toBeNull()
+  })
+
+  it('keeps the bike’s and run’s heights when they’re on the earth, and drops the rest', () => {
+    const i = readInfo({ bike: { distanceM: 90_000, startElevM: 165.2, finishElevM: 165.2, gainM: 441.4 }, run: { distanceM: 21_100, startElevM: 99_999, gainM: -3 } })
+    expect(i.bike).toEqual(expect.objectContaining({ startElevM: 165.2, finishElevM: 165.2, gainM: 441.4 }))
+    expect(i.run).toEqual(expect.objectContaining({ startElevM: null, finishElevM: null, gainM: null }))
+    expect(hasHeights(i.bike)).toBe(true)
+    expect(hasHeights(i.run)).toBe(false)
   })
 
   it('checks and masks listed words', () => {
