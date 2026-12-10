@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.2.1',
+    title: '68 new things to wear as your minutes add up, pets to name, and your crew out on the course.',
+    points: [
+      'The Wardrobe opens 68 new items as your riding minutes add up, from 30 to 200,000: hats, faces, backs, wheels, trails, auras, costumes and pets.',
+      'Some grow as you ride: the duck family, the wizard beard, and a mysterious egg that hatches on a big ride. Name any pet; only you see the name.',
+      'Point at a crew-mate on the crew banner to see them wave, with their name over them.',
+      'Your crew swims, rides and runs the course on the race poster.',
+    ],
+  },
+  {
     version: '2.2.0',
     title: 'Crews get a captain and an invite link, and the race clock counts the seconds.',
     points: [
