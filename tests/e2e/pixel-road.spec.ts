@@ -60,7 +60,7 @@ test('a free ride opens on the Pixel Road: the world scrolls, the boxes float, t
   const { page } = ctx
   await mainWindow('show')
   await openFreeRide(page)
-  // Journeys off would still drop the ride somewhere for the view, and show the map: this one stays on the Pixel Road
+  // a ride nobody chose for is dropped somewhere, and shows the map: this one stays on the Pixel Road
   await page.getByTestId('where-to-select').selectOption('none')
   await page.getByTestId('start-ride').click()
 

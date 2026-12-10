@@ -173,10 +173,14 @@ describe('JourneyLayer', () => {
     expect(foldPosition(500, 1000)).toEqual({ positionM: 500, reversed: false })
     expect(foldPosition(1200, 1000)).toEqual({ positionM: 800, reversed: true })
     expect(foldPosition(2300, 1000)).toEqual({ positionM: 300, reversed: false })
-    const t = ride(plan({ startM: 19_990 }), 0, 30, 250).at(-1)!
+    const ticks = ride(plan({ startM: 19_990 }), 0, 30, 250)
+    const t = ticks.at(-1)!
     expect(t.journey!.reversed).toBe(true)
     expect(t.journey!.finished).toBe(true)
     expect(t.journey!.progressM).toBeCloseTo(course.lengthM, 0)
+    // and the map goes on for the whole ride: every second still has a place, now heading back south
+    expect(ticks.every((k) => typeof k.lat === 'number' && typeof k.lon === 'number')).toBe(true)
+    expect(t.lat).toBeLessThan(48.8584 + 20_000 / 111_195)
   })
 
   it('leaves the trainer, the target and the cues to the ride underneath', () => {

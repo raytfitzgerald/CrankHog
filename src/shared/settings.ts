@@ -108,7 +108,11 @@ export const HudPrefsSchema = z.object({
 
 /** Journeys: free rides and workouts go somewhere real (see src/core/journeys). */
 export const JourneyPrefsSchema = z.object({
-  enabled: z.boolean().default(false),
+  /**
+   * On by default since December 2026 (Ray's decision): a rider who never chooses is dropped somewhere famous at
+   * random (`mode` 'drop'), for the whole ride, and the ride lands on Strava with a map. Off is scenery only.
+   */
+  enabled: z.boolean().default(true),
   /** What a free ride or workout does when the rider doesn't choose: carry on the active journey, drop somewhere, or nothing. */
   mode: z.enum(['continue', 'drop', 'none']).default('drop'),
   /** Real terrain slows you on climbs; flat is watts to distance only. The trainer is never changed by a journey. */

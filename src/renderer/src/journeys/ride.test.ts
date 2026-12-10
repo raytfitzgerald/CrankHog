@@ -10,6 +10,18 @@ const journeys = (p: Partial<JourneyPrefs>) => settingsStore.setState({ ...DEFAU
 
 beforeEach(() => chooseJourney(null))
 
+describe('prepareRideJourney with the defaults', () => {
+  it('drops a ride nobody chose for somewhere famous, as a real journey with GPS, so Strava draws the map', async () => {
+    settingsStore.setState(DEFAULT_SETTINGS, true)
+    expect(DEFAULT_SETTINGS.journeys).toMatchObject({ enabled: true, mode: 'drop', gps: true })
+    const rj = await prepareRideJourney({ athlete })
+    expect(rj?.scenery).toBe(false)
+    expect(rj?.journey).toBeNull()
+    expect(rj?.course.kind).toBe('drop')
+    expect(rj?.layer.opts).toMatchObject({ scenery: false, gps: true, startM: 0 })
+  })
+})
+
 describe('prepareRideJourney with Journeys off', () => {
   it('goes somewhere at random just for the view, with nothing of where in the ride', async () => {
     journeys({ enabled: false, mode: 'drop', gps: true })

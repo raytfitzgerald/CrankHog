@@ -17,8 +17,15 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('JourneysSection', () => {
+  it('starts on, dropping a ride nobody chose for somewhere famous', () => {
+    expect(settingsStore.getState().journeys).toMatchObject({ enabled: true, mode: 'drop' })
+    render(<JourneysSection />)
+    expect(screen.getByTestId<HTMLSelectElement>('journey-mode').value).toBe('drop')
+    expect(options()).toEqual(['Drop me somewhere famous', 'Carry on my journey', 'No journey'])
+  })
+
   it('lets a rider with Journeys off keep every ride map-free, and back', async () => {
-    expect(settingsStore.getState().journeys.enabled).toBe(false)
+    settingsStore.setState({ ...DEFAULT_SETTINGS, journeys: { ...DEFAULT_SETTINGS.journeys, enabled: false } }, true)
     render(<JourneysSection />)
     const mode = screen.getByTestId<HTMLSelectElement>('journey-mode')
     expect(mode.disabled).toBe(false)
