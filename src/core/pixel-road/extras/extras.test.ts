@@ -156,6 +156,18 @@ describe("what's on the road behind the rider", () => {
     expect(drawn(pen)).toBeLessThan(before)
     for (let y = 120; y < 150; y++) for (let x = 60; x < 80; x++) expect(pen.layers.backfx[(y - 150 + pen.oy) * pen.w + (x - 100 + pen.ox)]).toBe(0)
   })
+
+  it('never runs along the road under their wheels either', () => {
+    const pen = new Pen()
+    drawExtras(pen, look({ trail: 'trail.flames' }), SEATED, riding())
+    // a box ending above the road: the flames on the road below it go as well
+    pen.clearIn('backfx', [{ x: 60, y: 110, w: 20, h: 20 }], 100, 150, true)
+    const px = pen.layers.backfx
+    for (let y = 110 - 150 + pen.oy; y < pen.h; y++) for (let x = 60 - 100 + pen.ox; x < 80 - 100 + pen.ox; x++) expect(px[y * pen.w + x]).toBe(0)
+    // and the trail either side of the column is still there
+    const left = Array.from({ length: pen.h }, (_, y) => px[y * pen.w + (59 - 100 + pen.ox)]!).some((p) => p >>> 24)
+    expect(left).toBe(true)
+  })
 })
 
 describe('the egg hatching on the road', () => {

@@ -210,7 +210,16 @@ export class Extras3D {
    * moves the worn extras on by `dt` seconds.
    */
   update(dt: number, ride: Ride3D, follow = true): void {
-    Object.assign(this.k.ride, ride)
+    // every field, the ones left out too (copying `ride` over would leave the Wardrobe's preview on for a ride)
+    const r = this.k.ride
+    r.speedMps = ride.speedMps
+    r.effort = ride.effort
+    r.gradePct = ride.gradePct
+    r.moving = ride.moving
+    r.still = ride.still
+    r.preview = ride.preview
+    r.noFire = ride.noFire
+    r.overFtp = ride.overFtp
     // (the avatar places the group itself: its pet stands beside it)
     if (follow) {
       const root = this.k.rig.root
@@ -221,9 +230,13 @@ export class Extras3D {
     }
     if (!ride.still) this.clock += dt
     if (ride.moving && !ride.still) this.rolled += dt
-    // held still (Reduce Motion), everything is drawn once as it is and then left alone
-    const frozen = ride.still && this.posed
+    // held still (Reduce Motion), everything is drawn once as it is and then left alone, but drawn once more when
+    // what the ride sets off changes: going over FTP or back under (lasers, fire, smoke), or a climb starting or
+    // ending (the elder's fire)
+    const cue = ((ride.overFtp ?? ride.effort >= 1) ? 1 : 0) + (ride.gradePct >= 3 ? 2 : 0)
+    const frozen = ride.still && this.posed && cue === this.cue
     this.posed = true
+    this.cue = cue
     for (const id of this.worn) {
       const b = this.built.get(id)
       if (!b) continue
@@ -243,6 +256,8 @@ export class Extras3D {
 
   /** Whether the worn extras have been moved on at least once (so a still frame has something to hold). */
   private posed = false
+  /** What the ride was setting off when they were last moved on: over FTP (1), climbing (2). */
+  private cue = 0
 
   /** Whether the rider needs drawing again after the scene: fading copies behind, or a glowing shell. */
   get passes(): { ghosts: boolean; aura: boolean } {

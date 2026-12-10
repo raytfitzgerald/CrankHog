@@ -90,7 +90,7 @@ const DRAW: Record<PetId, (g: Pen, x: number, y: number, t: number, o: DrawOpts)
   },
   ufo(g, x, y, t, o) {
     const b = Math.round(Math.sin(t * 0.4) * 1.5)
-    g.use('front').art(ART.ufo, { ...PAL.ufo, y: Math.floor(t / 9) % 2 ? C.gold : '#fff3b0' }, x, y + b, 6, 4, false, o.k)
+    g.use('front').art(ART.ufo, { ...PAL.ufo, y: Math.floor(t / 13) % 2 ? C.gold : '#fff3b0' }, x, y + b, 6, 4, false, o.k)
   },
   drake: (g, x, y, t, o) => dragon(g, x, y + Math.round(Math.sin(t * 0.3) * 1.5), o.s ?? 0.5, DRAGON, t, { speed: 0.9 }),
   geese(g, x, y, t, o) {

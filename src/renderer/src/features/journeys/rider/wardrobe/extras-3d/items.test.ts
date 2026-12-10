@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { CATALOG, EXTRA_SLOTS, resolveLook } from '@core/wardrobe'
 import { extraIds, type Kx, type Ride3D } from './frame'
 import { ITEMS } from './items'
+import { crPoint, retaper, taper } from './kit'
 
 // A 2D context that takes any drawing (happy-dom has none), for the items painted on canvases.
 const anything: ProxyHandler<object> = {
@@ -92,5 +93,63 @@ describe('the extras in 3D', () => {
     expect(fireOf('pet.dragon', { effort: 0.8 })).toBe(false)
     expect(fireOf('pet.elder', { gradePct: 4 })).toBe(true)
     expect(fireOf('pet.elder', { gradePct: 1 })).toBe(false)
+  })
+})
+
+describe('the tubes (tails, horns, hair)', () => {
+  /** A tube three's own way: points evenly along the curve, Frenet frames, all made afresh. */
+  function threeTube(pts: THREE.Vector3[], segs: number, radial: number, rf: (u: number) => number): number[] {
+    const curve = new THREE.CatmullRomCurve3(pts)
+    const frames = curve.computeFrenetFrames(segs, false)
+    const out: number[] = []
+    for (let i = 0; i <= segs; i++) {
+      const p = curve.getPointAt(i / segs)
+      const n = frames.normals[i]!
+      const b = frames.binormals[i]!
+      const r = rf(i / segs)
+      for (let j = 0; j <= radial; j++) {
+        const a = (j / radial) * Math.PI * 2
+        out.push(p.x + r * (Math.cos(a) * n.x + Math.sin(a) * b.x), p.y + r * (Math.cos(a) * n.y + Math.sin(a) * b.y), p.z + r * (Math.cos(a) * n.z + Math.sin(a) * b.z))
+      }
+    }
+    return out
+  }
+
+  it('puts every point where three would, frame after frame, without its garbage', () => {
+    const pts = [v(0, 0.1, -1.7), v(0, 0.18, -1.2), v(0, 0.05, -0.75), v(0, 0, -0.35), v(0, 0, 0), v(0, 0.06, 0.3), v(0, 0.3, 0.52), v(0, 0.58, 0.66), v(0, 0.72, 0.8)]
+    const base = pts.map((q) => q.clone())
+    const rf = (u: number) => 0.02 + 0.2 * Math.sin(u * Math.PI)
+    const g = taper(pts, 0, 0, { radial: 8, segs: 40, rf })
+    const curve = new THREE.CatmullRomCurve3(pts)
+    for (const t of [0, 0.7, 1.9, 3.3]) {
+      // the tail wags
+      for (let i = 0; i < 4; i++) pts[i]!.set(base[i]!.x + Math.sin(t * 1.3 - i * 0.9) * 0.12 * (4 - i), base[i]!.y + Math.sin(t * 0.9 - i) * 0.05 * (4 - i), base[i]!.z)
+      retaper(g, pts)
+      const want = threeTube(pts, 40, 8, rf)
+      const got = g.getAttribute('position').array
+      for (let i = 0; i < want.length; i++) expect(got[i]).toBeCloseTo(want[i]!, 5)
+      for (const u of [0, 0.13, 0.5, 0.99, 1]) expect(crPoint(pts, u, v()).distanceTo(curve.getPoint(u))).toBeLessThan(1e-12)
+    }
+  })
+})
+
+describe('the lightning trail', () => {
+  it('keeps its bolts lit and its light steady, reshaping under twice a second', () => {
+    const k = kx()
+    const built = ITEMS['trail.lightning']!.build(k)
+    const group = built.objs.find((o) => !(o instanceof THREE.Light))!
+    const light = built.objs.find((o) => o instanceof THREE.Light) as THREE.PointLight
+    let shapes = 0
+    let last = ''
+    for (let f = 0; f <= 600; f++) {
+      built.update?.(f / 60, 1 / 60)
+      expect(group.children.length).toBeGreaterThan(0)
+      expect(light.intensity).toBe(3)
+      const shape = (group.children[0] as THREE.Mesh).position.toArray().join()
+      if (shape !== last) shapes++
+      last = shape
+    }
+    // ten seconds: no more than 2 shapes a second (and the first)
+    expect(shapes).toBeLessThanOrEqual(21)
   })
 })

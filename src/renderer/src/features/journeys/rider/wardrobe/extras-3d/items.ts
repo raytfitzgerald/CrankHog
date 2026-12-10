@@ -286,7 +286,7 @@ export const ITEMS: Record<string, Item3> = {
       objs: back(k, g, strapAcross(k)).concat(world(k, p.obj)),
       update(t) {
         flames.forEach((f, i) => f.scale.set(1, 0.8 + 0.35 * Math.sin(t * 40 + i * 2), 1))
-        ;(led.material as THREE.MeshStandardMaterial).emissiveIntensity = Math.sin(t * 5) > 0 ? 2 : 0.2
+        ;(led.material as THREE.MeshStandardMaterial).emissiveIntensity = t % 2 < 1 ? 2 : 0.2 // half a hertz, as on the Pixel Road
         for (let i = 0; i < 80; i++) { const age = (t * 2.2 + hash(i, 1)) % 1; const sx = i % 2 ? 1 : -1; w.set(sx * 0.075 + (hash(i, 2) - 0.5) * 0.05 * age, -0.42 - age * 0.5, (hash(i, 3) - 0.5) * 0.05 * age); k.toRider(g, w); p.set(i, w.x, w.y, w.z - age * 0.4, FIRE(age), 1 - age, 0.08 + age * 0.12) }
         p.done()
       },
@@ -447,7 +447,7 @@ export const ITEMS: Record<string, Item3> = {
       update(t) {
         const beat = Math.max(0, Math.sin(t * 9.4))
         cones.forEach((c) => c.scale.set(1 + beat * 0.15, 1, 1 + beat * 0.15))
-        ;(led.material as THREE.MeshStandardMaterial).emissiveIntensity = beat > 0.5 ? 2.5 : 0.3
+        ;(led.material as THREE.MeshStandardMaterial).emissiveIntensity = t % 2 < 1 ? 2.5 : 0.3 // half a hertz, not the beat
         notes.forEach((n, i) => { const age = (t * 0.5 + i / notes.length) % 1; n.position.set(Math.sin(t * 2 + i) * 0.2, top + 0.3 + age * 0.7, k.rear.z - 0.1 - age * 1.6); n.material.opacity = 1 - age })
       },
     }
@@ -558,20 +558,21 @@ export const ITEMS: Record<string, Item3> = {
     const g = new THREE.Group()
     const core = mat('#f4fbff', { additive: true })
     const glow = mat('#8fdcff', { additive: true, opacity: 0.45 })
-    const light = new THREE.PointLight('#8fdcff', 0, 6)
+    // a steady light, and bolts that stay lit, reshaping under twice a second
+    // as the Pixel Road's do (nothing the rider wears flashes)
+    const light = new THREE.PointLight('#8fdcff', 3, 6)
     light.position.set(0, 0.5, -1.5)
     let last = -1
     return {
       objs: world(k, g, light),
       update(t) {
-        const step = Math.floor(t * 9)
+        // (back on after the frame dims it for a stop)
+        light.intensity = 3
+        const step = Math.floor(t * 1.8)
         if (step === last) return
         last = step
         for (const c of g.children) (c as THREE.Mesh).geometry.dispose()
         g.clear()
-        const on = step % 3 !== 2
-        light.intensity = on ? 3 : 0
-        if (!on) return
         for (let b = 0; b < 3; b++) {
           let p = v((b - 1) * 0.08, 0.3 + b * 0.08, -0.75)
           for (let i = 0; i < 9; i++) {
@@ -667,11 +668,11 @@ export const ITEMS: Record<string, Item3> = {
         g.position.set(-0.5 + Math.sin(t * 0.5) * 0.1, 1.5 + Math.sin(t * 1.4) * 0.06, -1.3)
         g.lookAt(0, 1.2, 0.2)
         rotors.forEach((r) => (r.rotation.y = t * 60))
-        // a flash now and then off the bike, and in a sprint on it; never held on under Reduce Motion
-        const f = !k.ride.still && t > 0 && (k.ride.preview ? t % 2.5 > 1.2 && t % 2.5 < 1.32 : k.ride.effort >= 1.5 && t % 1.2 < 0.12)
+        // a flash now and then off the bike, and one every few seconds in a sprint on it, as on the Pixel Road; never
+        // held on under Reduce Motion (its light stays lit: nothing blinks)
+        const f = !k.ride.still && t > 0 && (k.ride.preview ? t % 2.5 > 1.2 && t % 2.5 < 1.32 : k.ride.effort >= 1.5 && t % 3 < 0.12)
         flash.intensity = f ? 6 : 0
         glow.scale.setScalar(f ? 0.8 : 0.001)
-        ;(led.material as THREE.MeshStandardMaterial).emissiveIntensity = t % 1 < 0.5 ? 2.5 : 0.2
       },
     }
   } },
@@ -708,7 +709,8 @@ export const ITEMS: Record<string, Item3> = {
         const y = 3.0 + Math.sin(t * 1.2) * 0.06
         g.position.set(0, y, 0.1)
         g.rotation.y = t * 1.5
-        lights.forEach((l, i) => ((l.material as THREE.MeshStandardMaterial).emissiveIntensity = (i + Math.floor(t * 6)) % 3 === 0 ? 3 : 0.4))
+        // the lights walk round a step a second (nothing blinks)
+        lights.forEach((l, i) => ((l.material as THREE.MeshStandardMaterial).emissiveIntensity = (i + Math.floor(t)) % 3 === 0 ? 3 : 0.4))
         beam.scale.set(1, y - 0.05, 1)
         beam.position.set(0, (y - 0.05) / 2, 0.1)
         ;(beam.material as THREE.MeshBasicMaterial).opacity = 0.13 + 0.05 * Math.sin(t * 3)
@@ -743,10 +745,10 @@ export const ITEMS: Record<string, Item3> = {
   } },
   'pet.elder': { build(k) {
     const d = dragon(ELDER, 2.2)
-    d.g.scale.setScalar(2.6)
+    d.g.scale.setScalar(1.7)
     const fire = breath(7, 140)
     const light = new THREE.PointLight('#ff9a3a', 0, 14)
-    return { objs: world(k, d.g, fire.p.obj, light), update(t) { d.update(t); d.g.position.set(3.6, 3.4 + Math.sin(t * 0.7) * 0.25, 0.5); d.g.rotation.x = -0.06; const m = k.toRider(d.mouth, v()); const on = !k.ride.noFire && (k.ride.preview || k.ride.gradePct >= 3); fire.p.obj.visible = on; fire.update(t, m, v(-0.15, -0.12, 1).normalize()); light.position.copy(m).add(v(0, 0, 2)); light.intensity = on && (t % 4.5) / 4.5 < 0.45 ? 8 : 0 } }
+    return { objs: world(k, d.g, fire.p.obj, light), update(t) { d.update(t); d.g.position.set(1.0, 4.0 + Math.sin(t * 0.7) * 0.2, 0.5); d.g.rotation.x = -0.06; const m = k.toRider(d.mouth, v()); const on = !k.ride.noFire && (k.ride.preview || k.ride.gradePct >= 3); fire.p.obj.visible = on; fire.update(t, m, v(-0.15, -0.12, 1).normalize()); light.position.copy(m).add(v(0, 0, 2)); light.intensity = on && (t % 4.5) / 4.5 < 0.45 ? 8 : 0 } }
   } },
   'pet.phoenix': { build(k) {
     const g = new THREE.Group()

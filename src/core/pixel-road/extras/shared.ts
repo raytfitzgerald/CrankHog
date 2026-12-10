@@ -125,7 +125,7 @@ export const ART = {
   ],
   drone: [
     ['gggg...gggg', '.g...k...g.', '...kkkkk...', '..kkcckkk..', '...kkkkk.r.', '....k.k....'],
-    ['.gg.....gg.', '.g...k...g.', '...kkkkk...', '..kkcckkk..', '...kkkkk...', '....k.k....'],
+    ['.gg.....gg.', '.g...k...g.', '...kkkkk...', '..kkcckkk..', '...kkkkk.r.', '....k.k....'],
   ],
   ghost: [
     ['...wwwww...', '..wwwwwww..', '.wwwwwkwwk.', '.wwwwwwwww.', '.wwwwwwoww.', '.wwwwwwwww.', '.wwwwwwwww.', '.w.ww.ww.w.'],

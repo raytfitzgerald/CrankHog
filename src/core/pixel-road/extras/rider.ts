@@ -363,7 +363,8 @@ export const BACKS: Readonly<Record<Exclude<BackKind, 'none'>, Draw>> = {
     g.use('fx')
     for (let k = 0; k < 8; k++) {
       const p = lerp(s.G, s.T, 0.12 + k / 10)
-      g.dot(p[0], p[1], (k + m.t) % 4 === 0 ? C.white : '#5ff2ff')
+      // the runes' light walks up the blade a step a second
+      g.dot(p[0], p[1], (k + Math.floor(m.t / 9)) % 4 === 0 ? C.white : '#5ff2ff')
     }
     for (let k = 0; k < 10; k++) {
       const p = lerp(s.G, s.T, k / 9)

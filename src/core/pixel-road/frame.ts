@@ -813,8 +813,9 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
       }
       extras.ground = (dx) => road.height(mAt(k.x + dx)) - road.height(m)
       drawExtras(extras, k.look, { standing: k.standing, tilt: (tiltStep(shapeSlope(road, m)) * TILT_DEG * Math.PI) / 180, bob }, moment, sprite)
-      // a trail on the road behind never goes over the coach or Sir Loin riding through it (he's never cooked)
-      extras.clearIn('backfx', shown.cast.slice(0, -1), X, Y)
+      // a trail on the road behind never goes over the coach or Sir Loin riding through it, nor along the road under
+      // their wheels (he's never cooked)
+      extras.clearIn('backfx', shown.cast.slice(0, -1), X, Y, true)
       layBehind(r, extras, X, Y)
       if (k.look.trail.kind === 'afterimage' && trailShows(k.look, moment)) {
         for (const a of AFTERIMAGES) {

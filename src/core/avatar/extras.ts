@@ -70,7 +70,8 @@ function sword(a: Art, o: Sword, s: 1 | -1, cx: number, U: (o: number) => number
       const h = 2 + Math.floor(mhash(k, t) * 4)
       a.line(x, tip[1] - 1, x, tip[1] - 1 - h, k % 2 ? C.yellow : C.orange, 1)
     }
-  if (o === SWORDS.legend) for (let k = 0; k < 3; k++) a.dot(tip[0] + s * (k * 3 + 2), tip[1] - k * 3 - 2, (k + t) % 2 ? C.white : C.cyan)
+  // (the avatar ticks 12.5 times a second: its lights change about once a second, as nothing flashes)
+  if (o === SWORDS.legend) for (let k = 0; k < 3; k++) a.dot(tip[0] + s * (k * 3 + 2), tip[1] - k * 3 - 2, (k + Math.floor(t / 13)) % 2 ? C.white : C.cyan)
 }
 
 /** What's on the back, behind the body face on (drawn first), or over the back when the avatar has turned round. */
@@ -326,7 +327,7 @@ export function drawFaceExtra(a: Art, look: Look, hx: number, hy: number, t = 0)
     case 'lasers':
       for (const d of [-1, 1]) {
         a.rect(hx + d * 4 - (d > 0 ? 1 : 0), hy - 1, 2, 3, P('#e8231f'))
-        a.dot(hx + d * 4 - (d > 0 ? 1 : 0), hy - 1, t % 4 < 2 ? P('#fff6e8') : C.red)
+        a.dot(hx + d * 4 - (d > 0 ? 1 : 0), hy - 1, Math.floor(t / 13) % 2 === 0 ? P('#fff6e8') : C.red)
       }
       return
     default:

@@ -29,7 +29,7 @@ const NATIVE: Record<string, readonly [number, number, number]> = {
   'pet.ufo': [0, 3.0, 0.1],
   'pet.drake': [1.5, 1.2, -0.8],
   'pet.dragon': [2.2, 2.6, -0.5],
-  'pet.elder': [3.6, 3.4, 0.5],
+  'pet.elder': [1.0, 4.0, 0.5],
   'pet.phoenix': [2.0, 2.4, -0.6],
 }
 
@@ -47,7 +47,7 @@ const BESIDE: Record<string, Spot> = {
   'pet.ufo': { at: [0, 1.95, -0.2], s: 0.65, ry: 0 },
   'pet.drake': { at: [-0.85, 1.25, -0.3], s: 0.6, ry: 0.9 },
   'pet.dragon': { at: [-1.0, 1.62, -0.9], s: 0.3, ry: 0.9 },
-  'pet.elder': { at: [-0.95, 1.55, -1.4], s: 0.21, ry: 0.9 },
+  'pet.elder': { at: [-0.95, 1.55, -1.4], s: 0.32, ry: 0.9 },
   'pet.phoenix': { at: [-0.9, 1.6, -0.5], s: 0.4, ry: 0.9 },
 }
 
