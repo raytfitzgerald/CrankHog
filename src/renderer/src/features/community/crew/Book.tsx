@@ -25,7 +25,8 @@ import { useNow } from '../../../ui/useNow'
 import { RiderFace } from '../shared'
 import { headImage } from './avatar-image'
 import { changeTone, money, signedTime } from './format'
-import type { CrewRaceState } from './use-crew-race'
+import { Empty } from '../shared'
+import type { CrewRaceState, useCrewRace } from './use-crew-race'
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -458,4 +459,13 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
       </CardBody>
     </Card>
   )
+}
+
+/** The Book tab: the crew's book on its race, or why there isn't one yet. */
+export function BookTab({ crew, me, people, data }: { crew: Crew; me: string | null; people: ReadonlyMap<string, string>; data: ReturnType<typeof useCrewRace> }) {
+  const { state, error, reload } = data
+  if (error) return <Empty title="Couldn’t load the book">{error}</Empty>
+  if (state === undefined) return <div className="py-16 text-center text-sm text-ink-dim">Loading…</div>
+  if (!state?.race) return <Empty title="No race, no book">The book opens on the crew’s race. {crew.owner === me ? 'Set one on the Home tab.' : 'Whoever runs the crew sets it on the Home tab.'}</Empty>
+  return <Book crew={crew} race={state.race} state={state} me={me} people={people} reload={reload} />
 }

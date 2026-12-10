@@ -258,6 +258,7 @@ const CrewRacePatchSchema = z.object({
   info: DbJson(RACE_INFO_DB_BYTES).nullable().optional(),
   bikeCourse: DbJson(COURSE_DB_BYTES).nullable().optional(),
   runCourse: DbJson(COURSE_DB_BYTES).nullable().optional(),
+  swimCourse: DbJson(COURSE_DB_BYTES).nullable().optional(),
 })
 export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('profile') }),

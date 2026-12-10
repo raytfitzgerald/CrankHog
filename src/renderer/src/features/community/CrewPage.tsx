@@ -21,17 +21,18 @@ import { Segmented } from '../../ui/Segmented'
 import { useNow } from '../../ui/useNow'
 import { formatMetric } from './metric'
 import { SafetyDialogs, SafetyMenu } from './safety'
+import { BookTab } from './crew/Book'
 import { CrewBanner } from './crew/CrewBanner'
 import { RaceTab } from './crew/RaceTab'
 import { useCrewAvatars } from './crew/use-crew-avatars'
-import { useCrewRace } from './crew/use-crew-race'
+import { bookShown, useCrewRace } from './crew/use-crew-race'
 import { SmackBoard } from './crew/SmackBoard'
 import { Empty, RiderFace } from './shared'
 import { TermsGate } from './TermsGate'
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 type Period = 'week' | 'month' | 'journey'
-type Tab = 'race' | 'board' | 'smack'
+type Tab = 'home' | 'book' | 'board' | 'smack'
 const BOARD: SocialMetric[] = ['distance', 'time', 'climb', 'tss']
 
 /** The way back to the Crews tab, above everything on the page. */
@@ -73,7 +74,8 @@ function CrewView() {
   const [invite, setInvite] = useState('')
   const [confirm, setConfirm] = useState<'leave' | 'delete' | null>(null)
   const search = useSearch({ from: '/community/crew/$crewId' })
-  const linked: Tab = search.tab === 'board' || search.tab === 'smack' ? search.tab : 'race'
+  // ?tab=race is what links said before the Race tab became Home
+  const linked: Tab = search.tab === 'board' || search.tab === 'smack' || (search.tab === 'book' && bookShown()) ? search.tab : 'home'
   const [tab, setTab] = useState<Tab>(linked)
   // a link to another tab of the crew already open (a mention in the Inbox) switches to it
   const [followed, setFollowed] = useState(linked)
@@ -235,13 +237,17 @@ function CrewView() {
         value={tab}
         onChange={setTab}
         options={[
-          { value: 'race', label: 'Race' },
+          { value: 'home', label: 'Home' },
+          ...(bookShown() ? [{ value: 'book' as const, label: 'Book' }] : []),
           { value: 'board', label: 'Board' },
           { value: 'smack', label: 'Smack board' },
         ]}
       />
-      <div className="mt-4" hidden={tab !== 'race'}>
-        {tab === 'race' && <RaceTab crew={crew} me={me} people={people} data={raceData} />}
+      <div className="mt-4" hidden={tab !== 'home'}>
+        {tab === 'home' && <RaceTab crew={crew} me={me} avatars={avatars} data={raceData} onTab={setTab} />}
+      </div>
+      <div className="mt-4" hidden={tab !== 'book'}>
+        {tab === 'book' && <BookTab crew={crew} me={me} people={people} data={raceData} />}
       </div>
       <div className="mt-4" hidden={tab !== 'smack'}>
         {tab === 'smack' && <SmackBoard crew={crew} me={me} people={people} avatars={avatars} />}

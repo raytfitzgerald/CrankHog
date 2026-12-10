@@ -24,6 +24,7 @@ export interface CrewRace {
   info: RaceInfo
   bikeCourse: SharedCourse | null
   runCourse: SharedCourse | null
+  swimCourse: SharedCourse | null
   bookie: string | null
   bookieStatus: 'asked' | 'accepted' | null
   bookieName: string | null
@@ -41,6 +42,7 @@ export interface CrewRacePatch {
   info?: RaceInfo | null
   bikeCourse?: SharedCourse | null
   runCourse?: SharedCourse | null
+  swimCourse?: SharedCourse | null
 }
 
 export interface RaceEntry {
@@ -150,6 +152,7 @@ export class CrewRaceApi {
         info: unknown
         bike_course: unknown
         run_course: unknown
+        swim_course: unknown
         bookie: string | null
         bookie_status: CrewRace['bookieStatus']
         bookie_name: string | null
@@ -170,6 +173,7 @@ export class CrewRaceApi {
       info: cleanInfo(readInfo(r.info)),
       bikeCourse: readCourse(r.bike_course),
       runCourse: readCourse(r.run_course),
+      swimCourse: readCourse(r.swim_course),
       bookie: r.bookie,
       bookieStatus: r.bookie_status,
       bookieName: r.bookie_name ? cleanText(r.bookie_name) : null,
@@ -179,7 +183,7 @@ export class CrewRaceApi {
   }
 
   async setRace(crew: string, p: CrewRacePatch): Promise<string> {
-    if ((p.name && hasBlockedWords(p.name)) || (p.bikeCourse && hasBlockedWords(p.bikeCourse.name)) || (p.runCourse && hasBlockedWords(p.runCourse.name))) {
+    if ((p.name && hasBlockedWords(p.name)) || (p.bikeCourse && hasBlockedWords(p.bikeCourse.name)) || (p.runCourse && hasBlockedWords(p.runCourse.name)) || (p.swimCourse && hasBlockedWords(p.swimCourse.name))) {
       throw new Error('Community doesn’t allow one of the words in that. Change it and try again.')
     }
     const body: Record<string, unknown> = {}
@@ -191,6 +195,7 @@ export class CrewRaceApi {
     if (p.info !== undefined) body.info = p.info
     if (p.bikeCourse !== undefined) body.bike_course = p.bikeCourse
     if (p.runCourse !== undefined) body.run_course = p.runCourse
+    if (p.swimCourse !== undefined) body.swim_course = p.swimCourse
     return this.rpc<string>('set_crew_race', { p_crew: crew, p: body })
   }
 

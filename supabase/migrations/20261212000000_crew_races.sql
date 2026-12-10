@@ -4,7 +4,7 @@
 -- The crew race. Whoever runs the crew sets one race at a time: its name,
 -- day and start, what kind of race, the facts about it (swim, terrain,
 -- weather, cutoffs, aid stations: read from the race's own page by the
--- owner's AI, checked by them), and its bike and run courses as the race
+-- owner's AI, checked by them), and its swim, bike and run courses as the race
 -- publishes them. A race course is a public route, so its points go up,
 -- thinned and without times; a rider's own positions still never do.
 -- Riders join it (their app puts it on their calendar), and each rider's own
@@ -89,6 +89,7 @@ create table public.crew_races (
   -- the race's own courses, thinned, without times (src/core/crew-race/course.ts)
   bike_course    jsonb       check (bike_course is null or (jsonb_typeof(bike_course) = 'object' and octet_length(bike_course::text) <= 196608)),
   run_course     jsonb       check (run_course is null or (jsonb_typeof(run_course) = 'object' and octet_length(run_course::text) <= 196608)),
+  swim_course    jsonb       check (swim_course is null or (jsonb_typeof(swim_course) = 'object' and octet_length(swim_course::text) <= 196608)),
   -- the crew-mate the owner asked to run the book, and whether they said yes
   bookie         uuid        references public.profiles (user_id) on delete set null,
   bookie_status  text        check (bookie_status is null or bookie_status in ('asked', 'accepted')),
@@ -227,7 +228,7 @@ $$;
 
 /**
  * Sets the crew's race (or changes it): whoever runs the crew. `p` has name, race_on (YYYY-MM-DD), starts_at, kind,
- * bunch, info, bike_course and run_course; a key left out keeps what's there (a new race needs name, race_on,
+ * bunch, info, bike_course, run_course and swim_course; a key left out keeps what's there (a new race needs name, race_on,
  * starts_at and kind). A name the moderator took down can't come back.
  */
 create function public.set_crew_race(p_crew uuid, p jsonb)
@@ -244,9 +245,9 @@ begin
   select * into r from public.crew_races where crew_id = p_crew;
   if r.id is null then
     perform public.count_towards_limit(me, 'crew_race', 20);
-    insert into public.crew_races (crew_id, name, race_on, starts_at, kind, bunch, info, bike_course, run_course, set_by)
+    insert into public.crew_races (crew_id, name, race_on, starts_at, kind, bunch, info, bike_course, run_course, swim_course, set_by)
       values (p_crew, left(trim(p ->> 'name'), 80), (p ->> 'race_on')::date, (p ->> 'starts_at')::timestamptz, p ->> 'kind',
-              coalesce((p ->> 'bunch')::boolean, false), p -> 'info', p -> 'bike_course', p -> 'run_course', me)
+              coalesce((p ->> 'bunch')::boolean, false), p -> 'info', p -> 'bike_course', p -> 'run_course', p -> 'swim_course', me)
       returning id into race;
     return race;
   end if;
@@ -263,6 +264,7 @@ begin
     info = case when p ? 'info' then nullif(p -> 'info', 'null'::jsonb) else info end,
     bike_course = case when p ? 'bike_course' then nullif(p -> 'bike_course', 'null'::jsonb) else bike_course end,
     run_course = case when p ? 'run_course' then nullif(p -> 'run_course', 'null'::jsonb) else run_course end,
+    swim_course = case when p ? 'swim_course' then nullif(p -> 'swim_course', 'null'::jsonb) else swim_course end,
     set_by = case when p ? 'name' or p ? 'info' then me else set_by end,
     updated_at = now()
   where id = r.id;
@@ -285,13 +287,13 @@ end $$;
 /** The crew's race, for a member: its name and facts held back while reported (but from whoever set them). */
 create function public.crew_race(p_crew uuid)
 returns table (id uuid, name text, race_on date, starts_at timestamptz, kind text, bunch boolean, info jsonb,
-               bike_course jsonb, run_course jsonb, bookie uuid, bookie_status text, bookie_name text, set_by uuid, updated_at timestamptz)
+               bike_course jsonb, run_course jsonb, swim_course jsonb, bookie uuid, bookie_status text, bookie_name text, set_by uuid, updated_at timestamptz)
 language sql stable security definer set search_path = '' as $$
   select r.id,
          case when r.set_by is distinct from (select auth.uid()) and (public.held_back('crew_race', r.id) or public.under_review('crew_race', r.id)) then 'Race' else r.name end,
          r.race_on, r.starts_at, r.kind, r.bunch,
          case when r.set_by is distinct from (select auth.uid()) and (public.held_back('crew_race', r.id) or public.under_review('crew_race', r.id)) then null else r.info end,
-         r.bike_course, r.run_course, r.bookie, r.bookie_status,
+         r.bike_course, r.run_course, r.swim_course, r.bookie, r.bookie_status,
          (select case when public.held_back('rider', p.user_id) then 'Rider' else p.display_name end from public.profiles p where p.user_id = r.bookie),
          r.set_by, r.updated_at
   from public.crew_races r

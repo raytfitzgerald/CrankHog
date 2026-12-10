@@ -83,12 +83,13 @@ describe.skipIf(!LIVE)('crew races, the book and the smack board, against a loca
   }, 90_000)
 
   it('sets a race only for whoever runs the crew, and shows it only to the crew', async () => {
-    const patch = { name: 'Hogback 70.3', raceOn: '2027-03-14', startsAt: Date.parse('2027-03-14T13:00:00Z'), kind: 'tri-70.3' as const, bunch: false, bikeCourse: course, info: { location: 'Dallas, TX', startTime: '07:00', swim: { distanceM: 1931, venue: 'Lake', wetsuit: null }, bike: { distanceM: 90_123, terrain: 'Rolling', aidStationsKm: [25], cutoff: null }, run: null, weather: { highC: 28, lowC: 17, waterC: 19, wind: null }, notes: [] } }
+    const patch = { name: 'Hogback 70.3', raceOn: '2027-03-14', startsAt: Date.parse('2027-03-14T13:00:00Z'), kind: 'tri-70.3' as const, bunch: false, bikeCourse: course, swimCourse: course, info: { location: 'Dallas, TX', startTime: '07:00', swim: { distanceM: 1931, venue: 'Lake', wetsuit: null }, bike: { distanceM: 90_123, terrain: 'Rolling', aidStationsKm: [25], cutoff: null }, run: null, weather: { highC: 28, lowC: 17, waterC: 19, wind: null }, notes: [] } }
     await expect(api.b.community.race.setRace(crew, patch)).rejects.toThrow(/Only whoever runs the crew/)
     race = await api.a.community.race.setRace(crew, patch)
     const seen = await api.c.community.race.race(crew)
     expect(seen).toEqual(expect.objectContaining({ name: 'Hogback 70.3', kind: 'tri-70.3', raceOn: '2027-03-14' }))
     expect(seen!.bikeCourse!.pts.length).toBe(course.pts.length)
+    expect(seen!.swimCourse!.pts.length).toBe(course.pts.length)
     expect(seen!.info.swim?.venue).toBe('Lake')
     expect(await api.d.community.race.race(crew)).toBeNull()
     // what everyone wears, for the banner: the crew only

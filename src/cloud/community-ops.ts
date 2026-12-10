@@ -136,12 +136,13 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
     case 'crewAvatars':
       return api.race.avatars(op.crew)
     case 'setCrewRace': {
-      const { info, bikeCourse, runCourse, ...rest } = op.patch
+      const { info, bikeCourse, runCourse, swimCourse, ...rest } = op.patch
       return api.race.setRace(op.crew, {
         ...rest,
         ...(info !== undefined ? { info: info === null ? null : readInfo(info) } : {}),
         ...(bikeCourse !== undefined ? { bikeCourse: bikeCourse === null ? null : refuseCourse(readCourse(bikeCourse)) } : {}),
         ...(runCourse !== undefined ? { runCourse: runCourse === null ? null : refuseCourse(readCourse(runCourse)) } : {}),
+        ...(swimCourse !== undefined ? { swimCourse: swimCourse === null ? null : refuseCourse(readCourse(swimCourse)) } : {}),
       })
     }
     case 'clearCrewRace':

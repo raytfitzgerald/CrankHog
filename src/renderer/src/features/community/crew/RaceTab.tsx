@@ -1,17 +1,20 @@
-// The crew's race: the countdown, joining it, the race's facts and courses,
-// the projected line of everyone's predicted bike splits, this rider's own
-// pacing plan, the book, and after the race the results and the podium.
+// The crew's Home tab. With a race: its poster (countdown, legs, weather),
+// joining it, the briefing, the line-up of everyone's predicted bike splits,
+// this rider's own pacing plan, the race run on the course, the courses, and
+// after the race the results and the podium. Without one: how the crew's week
+// is going, the latest from the smack board, and the way to set a race.
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { CalendarDays, Flag, LogOut, Pencil, Trash2 } from 'lucide-react'
+import { CalendarDays, Flag, HandCoins, LogOut, Pencil, Trash2 } from 'lucide-react'
 import type { Crew } from '@cloud/community'
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
+import type { AvatarCard } from '@core/avatar/card'
 import { daysOut } from '@core/crew-race/card'
-import { RACE_KIND_LABEL } from '@core/crew-race/types'
 import type { Prediction } from '@core/crew-race/predict'
 import type { DayMark } from '@core/workout/plan'
 import { dateKey } from '@core/workout/schedule'
 import { community } from '../../../community/client'
-import { bikeRoute, keepRaceOnCalendar, myPrediction, publishRaceCard, raceMarkId, runRoute } from '../../../community/crew-race'
+import { bikeRoute, keepRaceOnCalendar, myPrediction, publishRaceCard, raceMarkId, runRoute, swimRoute } from '../../../community/crew-race'
+import { distanceUnit, formatLongDistance } from '@core/units'
 import { openReport } from '../../../community/safety'
 import { removeMark } from '../../../plan/day-marks-repo'
 import { Button } from '../../../ui/Button'
@@ -23,8 +26,8 @@ import { useSettings } from '../../../stores/settings'
 import { ElevationChart } from '../../routes/ElevationChart'
 import { RouteOutline } from '../../routes/RouteOutline'
 import { Empty } from '../shared'
-import { Book } from './Book'
-import { RaceFacts } from './RaceFacts'
+import { CrewPulse } from './CrewPulse'
+import { Briefing, RacePoster } from './RacePoster'
 import { RaceSetup } from './RaceSetup'
 import { Podium, PredictionList, ProjectedLine, ResultsList } from './RaceStandings'
 import { RaceRun } from './RaceRun'
@@ -32,18 +35,6 @@ import { bookShown, type useCrewRace } from './use-crew-race'
 
 const CourseMap = lazy(() => import('./CourseMap').then((m) => ({ default: m.CourseMap })))
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
-
-function Countdown({ race, now }: { race: CrewRace; now: number }) {
-  const days = daysOut(dateKey(now), race.raceOn)
-  const when = new Date(`${race.raceOn}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
-  return (
-    <div className="text-right" data-testid="race-countdown">
-      <div className="font-display text-5xl font-bold leading-none tabular-nums">{days > 0 ? days : days === 0 ? 'Today' : 'Raced'}</div>
-      <div className="mt-1 text-sm text-ink-dim">{days > 1 ? 'days to go' : days === 1 ? 'day to go' : days === 0 ? 'race day' : `${-days} ${days === -1 ? 'day' : 'days'} ago`}</div>
-      <div className="text-xs text-ink-faint">{when}</div>
-    </div>
-  )
-}
 
 /** Joining: share the prediction (and so be in the book) or not, and what kind of race it is for this rider. */
 function JoinRace({ race, me, onJoined }: { race: CrewRace; me: string | null; onJoined: () => void }) {
@@ -144,31 +135,26 @@ function ResultEntry({ race, mine, onSaved }: { race: CrewRace; mine: RaceEntry;
   )
 }
 
-/** The race's courses: the map (or the outline drawn offline), and the climbing. */
+type CourseLeg = 'swim' | 'bike' | 'run'
+const COURSE_LABEL: Record<CourseLeg, string> = { swim: 'Swim', bike: 'Bike', run: 'Run' }
+
+/** The race's courses: the map (or the outline drawn offline), and the climbing (not for the swim: water is flat). */
 function Courses({ race }: { race: CrewRace }) {
-  const bike = bikeRoute(race)
-  const run = runRoute(race)
-  const [leg, setLeg] = useState<'bike' | 'run'>('bike')
+  const units = useSettings((s) => s.units)
+  const routes = { swim: swimRoute(race), bike: bikeRoute(race), run: runRoute(race) }
+  const legs = (['swim', 'bike', 'run'] as const).filter((l) => routes[l])
+  const [picked, setPicked] = useState<CourseLeg>('bike')
   const [failed, setFailed] = useState(false)
   // Settings → Journeys → Real map, off: no tile server is asked, here either (a race course is a public route, so
   // the other two settings both show it)
   const realMap = useSettings((s) => s.journeys.realMap)
   const offline = failed || realMap === 'off'
-  const route = leg === 'run' && run ? run : bike
+  const leg: CourseLeg = routes[picked] ? picked : (legs[0] ?? 'bike')
+  const route = routes[leg]
   if (!route) return null
   return (
     <div className="space-y-3">
-      {run && bike && (
-        <Segmented
-          ariaLabel="Course"
-          value={leg}
-          onChange={setLeg}
-          options={[
-            { value: 'bike', label: 'Bike course' },
-            { value: 'run', label: 'Run course' },
-          ]}
-        />
-      )}
+      {legs.length > 1 && <Segmented ariaLabel="Course" value={leg} onChange={setPicked} options={legs.map((l) => ({ value: l, label: `${COURSE_LABEL[l]} course` }))} />}
       {offline ? (
         <RouteOutline route={route} height={260} title={route.name} />
       ) : (
@@ -176,7 +162,14 @@ function Courses({ race }: { race: CrewRace }) {
           <CourseMap key={route.id} route={route} onFail={() => setFailed(true)} />
         </Suspense>
       )}
-      <ElevationChart route={route} height={140} title={`${leg === 'run' && run ? 'Run' : 'Bike'} course elevation`} />
+      {leg === 'swim' ? (
+        <p className="text-sm text-ink-dim">
+          {route.name}: {formatLongDistance(route.distanceM, units)} {distanceUnit(units)}
+          {race.info.swim?.venue ? ` in the ${race.info.swim.venue.toLowerCase()}` : ''}.
+        </p>
+      ) : (
+        <ElevationChart route={route} height={140} title={`${COURSE_LABEL[leg]} course elevation`} />
+      )}
     </div>
   )
 }
@@ -203,7 +196,19 @@ function MyPlan({ race }: { race: CrewRace }) {
   )
 }
 
-export function RaceTab({ crew, me, people, data }: { crew: Crew; me: string | null; people: ReadonlyMap<string, string>; data: ReturnType<typeof useCrewRace> }) {
+export function RaceTab({
+  crew,
+  me,
+  avatars,
+  data,
+  onTab,
+}: {
+  crew: Crew
+  me: string | null
+  avatars: ReadonlyMap<string, AvatarCard | null>
+  data: ReturnType<typeof useCrewRace>
+  onTab: (tab: 'book' | 'smack' | 'board') => void
+}) {
   const { state, error, reload } = data
   const now = useNow(60_000)
   const [setup, setSetup] = useState(false)
@@ -218,19 +223,23 @@ export function RaceTab({ crew, me, people, data }: { crew: Crew; me: string | n
 
   if (!race)
     return (
-      <>
-        <Empty title="No race yet">
-          {owner ? 'Set the race the crew is training for: everyone gets a countdown, a predicted bike split and a book to bet on.' : 'Whoever runs the crew sets the race it trains for.'}
+      <div className="space-y-4" data-testid="race-tab">
+        <CrewPulse crew={crew} me={me} avatars={avatars} onTab={onTab} />
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-line-strong p-4">
+          <div>
+            <div className="font-semibold">Training for something?</div>
+            <p className="text-sm text-ink-dim">
+              {owner ? 'Set the crew’s race: everyone gets a countdown, a predicted bike split, the race run on its course and a book to bet on.' : 'Whoever runs the crew can set the race you’re all training for.'}
+            </p>
+          </div>
           {owner && (
-            <div className="mt-4">
-              <Button variant="primary" onClick={() => setSetup(true)} data-testid="race-set">
-                <Flag className="size-4" /> Set the crew’s race
-              </Button>
-            </div>
+            <Button variant="primary" onClick={() => setSetup(true)} data-testid="race-set">
+              <Flag className="size-4" /> Set the crew’s race
+            </Button>
           )}
-        </Empty>
+        </div>
         {setup && <RaceSetup crewId={crew.id} race={null} open={setup} onOpenChange={setSetup} onSaved={() => void reload()} />}
-      </>
+      </div>
     )
 
   const entries = state!.entries
@@ -256,21 +265,13 @@ export function RaceTab({ crew, me, people, data }: { crew: Crew; me: string | n
     <div className="space-y-4" data-testid="race-tab">
       <Card>
         <CardBody className="space-y-4">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="min-w-0">
-              <div className="eyebrow">{RACE_KIND_LABEL[race.kind]}</div>
-              <h2 className="font-display text-3xl font-bold leading-tight" data-testid="race-name-shown">
-                {race.name}
-              </h2>
-              <div className="text-sm text-ink-dim">
-                {race.info.location ?? ''}
-                {race.info.location ? ' · ' : ''}
-                {entries.length} {entries.length === 1 ? 'rider' : 'riders'} in
-              </div>
-            </div>
-            <Countdown race={race} now={now} />
-          </div>
+          <RacePoster race={race} entries={entries} me={me} now={now} />
           <div className="flex flex-wrap gap-2">
+            {bookShown() && !raced && (
+              <Button size="sm" variant="ghost" onClick={() => onTab('book')}>
+                <HandCoins className="size-3.5" /> Open the book
+              </Button>
+            )}
             {owner && (
               <>
                 <Button size="sm" variant="ghost" onClick={() => setSetup(true)}>
@@ -313,7 +314,7 @@ export function RaceTab({ crew, me, people, data }: { crew: Crew; me: string | n
           )}
           {msg && <p className="text-sm text-bad">{msg}</p>}
           {!mine && !raced && <JoinRace race={race} me={me} onJoined={() => void reload()} />}
-          <RaceFacts race={race} bike={bikeRoute(race)} run={runRoute(race)} />
+          <Briefing race={race} />
         </CardBody>
       </Card>
 
@@ -348,9 +349,8 @@ export function RaceTab({ crew, me, people, data }: { crew: Crew; me: string | n
         </Card>
       )}
 
-      {bookShown() && <Book crew={crew} race={race} state={state!} me={me} people={people} reload={reload} />}
 
-      {(race.bikeCourse || race.runCourse) && (
+      {(race.bikeCourse || race.runCourse || race.swimCourse) && (
         <Card>
           <CardHeader title="The course" />
           <CardBody>

@@ -54,6 +54,18 @@ export function bikeRoute(race: CrewRace): Route | null {
   return r
 }
 
+/** The race's swim course as a Route (cached per race and change): no heights, just where it goes. */
+export function swimRoute(race: CrewRace): Route | null {
+  if (!race.swimCourse) return null
+  const key = `${race.id}|${race.updatedAt}|swim`
+  let r = routes.get(key)
+  if (!r) {
+    r = courseRoute(race.swimCourse, `crew-race-${race.id}-swim`)
+    routes.set(key, r)
+  }
+  return r
+}
+
 export function runRoute(race: CrewRace): Route | null {
   if (!race.runCourse) return null
   const key = `${race.id}|${race.updatedAt}|run`

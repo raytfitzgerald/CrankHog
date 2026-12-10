@@ -131,6 +131,14 @@ function infoFrom(d: Draft, units: UnitSystem): RaceInfo {
   }
 }
 
+type Leg = 'swim' | 'bike' | 'run'
+const LEG_LABEL: Record<Leg, string> = { swim: 'Swim', bike: 'Bike', run: 'Run' }
+interface Picked {
+  course: SharedCourse | null
+  distanceM?: number
+  climbM?: number
+}
+
 /** A course file from the race, read here; null and a reason when it can't be. */
 async function courseFromFile(file: File): Promise<{ course: SharedCourse; distanceM: number; climbM: number }> {
   const bytes = new Uint8Array(await file.arrayBuffer())
@@ -147,8 +155,8 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
   const [reading, setReading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
-  const [bike, setBike] = useState<{ course: SharedCourse | null; distanceM?: number; climbM?: number } | undefined>(undefined)
-  const [run, setRun] = useState<{ course: SharedCourse | null; distanceM?: number; climbM?: number } | undefined>(undefined)
+  // each leg's course as picked here (undefined: left as it is, a null course: taken off)
+  const [picked, setPicked] = useState<Partial<Record<Leg, Picked>>>({})
   const set = (patch: Partial<Draft>) => setD((x) => ({ ...x, ...patch }))
   const tri = isTriathlon(d.kind)
 
@@ -167,12 +175,12 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
     }
   }
 
-  const pickCourse = async (file: File | undefined, which: 'bike' | 'run') => {
+  const pickCourse = async (file: File | undefined, which: Leg) => {
     if (!file) return
     setMsg(null)
     try {
       const c = await courseFromFile(file)
-      ;(which === 'bike' ? setBike : setRun)(c)
+      setPicked((p) => ({ ...p, [which]: c }))
     } catch (e) {
       setMsg(errorText(e))
     }
@@ -185,8 +193,9 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
     if (hasBlockedWords(d.name) || infoHasBlockedWords(info)) return setMsg('Community doesn’t allow one of the words in that. Change it and try again.')
     const startsAt = new Date(`${d.raceOn}T${/^\d{2}:\d{2}$/.test(d.start) ? d.start : '00:00'}:00`).getTime()
     const patch: CrewRacePatch = { name: d.name.trim(), raceOn: d.raceOn, startsAt, kind: d.kind, bunch: !tri && d.bunch, info }
-    if (bike !== undefined) patch.bikeCourse = bike.course
-    if (run !== undefined) patch.runCourse = run.course
+    if (picked.swim !== undefined) patch.swimCourse = picked.swim.course
+    if (picked.bike !== undefined) patch.bikeCourse = picked.bike.course
+    if (picked.run !== undefined) patch.runCourse = picked.run.course
     setBusy(true)
     try {
       await community.setCrewRace(crewId, patch)
@@ -199,8 +208,15 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
     }
   }
 
-  const courseLine = (c: typeof bike, had: SharedCourse | null | undefined) =>
-    c === undefined ? (had ? `${had.name}: set` : 'None yet') : c.course ? `${c.course.name}: ${formatLongDistance(c.distanceM ?? 0, units)} ${distanceUnit(units)}, ${formatElevation(c.climbM ?? 0, units)} up` : 'Taken off'
+  const had = (which: Leg) => (which === 'swim' ? race?.swimCourse : which === 'bike' ? race?.bikeCourse : race?.runCourse) ?? null
+  const courseLine = (which: Leg) => {
+    const c = picked[which]
+    if (c === undefined) return had(which) ? `${had(which)!.name}: set` : 'None yet'
+    if (!c.course) return 'Taken off'
+    const dist = `${formatLongDistance(c.distanceM ?? 0, units)} ${distanceUnit(units)}`
+    return which === 'swim' ? `${c.course.name}: ${dist}` : `${c.course.name}: ${dist}, ${formatElevation(c.climbM ?? 0, units)} up`
+  }
+  const legs: readonly Leg[] = tri ? ['swim', 'bike', 'run'] : ['bike']
   const du = units === 'imperial' ? 'mi' : 'km'
   const tu = tempUnit(units)
 
@@ -358,16 +374,19 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
 
         <div className="space-y-2 rounded-2xl border border-line p-3">
           <div className="text-sm font-semibold">Courses</div>
-          <p className="text-xs text-ink-dim">Use the race’s own course files (GPX, TCX or FIT, from its website), never a ride of yours: the crew sees the map.</p>
-          {(['bike', ...(tri ? (['run'] as const) : [])] as const).map((which) => (
+          <p className="text-xs text-ink-dim">
+            Use the race’s own course files (GPX or TCX), never a ride of yours: the crew sees the map. On Strava, open the race’s route and choose Export GPX (or the ⋯ menu on an activity of the course), then choose the file here. A swim course
+            has no heights; that’s fine.
+          </p>
+          {legs.map((which) => (
             <div key={which} className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="w-10 font-semibold">{which === 'bike' ? 'Bike' : 'Run'}</span>
-              <span className="min-w-0 flex-1 truncate text-ink-dim">{courseLine(which === 'bike' ? bike : run, which === 'bike' ? race?.bikeCourse : race?.runCourse)}</span>
+              <span className="w-10 font-semibold">{LEG_LABEL[which]}</span>
+              <span className="min-w-0 flex-1 truncate text-ink-dim">{courseLine(which)}</span>
               <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-line px-3 py-1 hover:bg-panel-2">
                 <FileUp className="size-3.5" /> Choose a file
                 <input
                   type="file"
-                  accept=".gpx,.tcx,.fit"
+                  accept=".gpx,.tcx"
                   className="sr-only"
                   data-testid={`race-${which}-course`}
                   onChange={(e) => {
@@ -377,8 +396,8 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
                   }}
                 />
               </label>
-              {(which === 'bike' ? (bike?.course ?? race?.bikeCourse) : (run?.course ?? race?.runCourse)) && (
-                <Button size="sm" variant="ghost" onClick={() => (which === 'bike' ? setBike : setRun)({ course: null })}>
+              {(picked[which] === undefined ? had(which) : picked[which]!.course) && (
+                <Button size="sm" variant="ghost" onClick={() => setPicked((p) => ({ ...p, [which]: { course: null } }))}>
                   Take off
                 </Button>
               )}
