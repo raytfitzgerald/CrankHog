@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.1.1',
+    title: 'A triathlon poster with the whole course on it, and course heights you can check.',
+    points: [
+      "A triathlon's race poster shows the course as one pixel landscape: the lake and its buoys, the bike hills, the run path, and the arches between them.",
+      "The course card shows each leg's start and finish height and its climbing, from the race's guide or the course file, and says which.",
+      "The race poster links to the race's own homepage, and the race info folds away.",
+      'Your line-up always has its road under it now.',
+    ],
+  },
+  {
     version: '2.1.0',
     title: "Train for a race together: your crew's countdown, predicted splits and a smack board.",
     points: [
