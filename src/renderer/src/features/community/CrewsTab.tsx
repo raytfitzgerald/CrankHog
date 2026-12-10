@@ -82,17 +82,21 @@ export function CrewsTab() {
     setAnswerMsg(null)
     try {
       await community.answerCrew(c.id, accept)
-      // the badge and the inbox count the invitation until the store hears
-      const [fresh] = await Promise.all([community.crews(), refreshCommunity()])
-      setCrews(fresh)
-      // in: straight to the crew's page, as a code does, where its race asks them in too; but only once the list says
-      // they're in (an ask taken back meanwhile, or a ban, answers without an error and leaves them out)
-      if (accept && fresh.some((x) => x.id === c.id && x.myStatus === 'member')) void navigate({ to: '/community/crew/$crewId', params: { crewId: c.id } })
     } catch (e) {
       setAnswerMsg(errorText(e))
-    } finally {
       setBusy(false)
+      return
     }
+    // the answer went through; the badge and the inbox count the invitation until the store hears
+    void refreshCommunity().catch(() => undefined)
+    // the list again, to see whether they're in: a failure here isn't a failed answer, so it isn't said as one
+    const fresh = await community.crews().catch(() => null)
+    if (fresh) setCrews(fresh)
+    setBusy(false)
+    // in: straight to the crew's page, as a code does, where its race asks them in too; but only once the list says
+    // they're in (an ask taken back meanwhile, or a ban, answers without an error and leaves them out). With no list,
+    // go anyway: the crew's page loads its own and says so if they aren't in.
+    if (accept && (fresh === null || fresh.some((x) => x.id === c.id && x.myStatus === 'member'))) void navigate({ to: '/community/crew/$crewId', params: { crewId: c.id } })
   }
   const reported = () => void Promise.all([load(), refreshCommunity()])
 

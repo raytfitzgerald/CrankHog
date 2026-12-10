@@ -189,7 +189,7 @@ export interface PosterRider {
  */
 function WhoIsIn({ entries, me, crew, avatars }: { entries: readonly RaceEntry[]; me: string | null; crew: readonly PosterRider[] | null; avatars: ReadonlyMap<string, AvatarCard | null> }) {
   if (entries.length === 0) return <span className="text-sm text-ink-dim">Nobody’s in yet.</span>
-  const out = crew ? notInRace(crew, entries) : []
+  const out = crew ? notInRace(crew, entries, me) : []
   const shownIn = entries.slice(0, 10)
   return (
     // ten heads take most of a phone's width: the words go under them there rather than being cut off

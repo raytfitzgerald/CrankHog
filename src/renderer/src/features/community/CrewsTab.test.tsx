@@ -34,6 +34,23 @@ describe('answering a crew’s ask', () => {
     expect(answerCrew).toHaveBeenCalledWith('c1', true)
   })
 
+  it('says nothing went wrong when the answer went through but the list didn’t reload, and opens the crew', async () => {
+    crews.mockResolvedValueOnce([crew('invited')]).mockRejectedValueOnce(new Error('Failed to fetch'))
+    render(<CrewsTab />)
+    fireEvent.click(within(await screen.findByTestId('crew-invite')).getByRole('button', { name: 'Join' }))
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith({ to: '/community/crew/$crewId', params: { crewId: 'c1' } }))
+    expect(screen.queryByText('Failed to fetch')).toBeNull()
+  })
+
+  it('says so when the answer itself fails, and stays', async () => {
+    crews.mockResolvedValueOnce([crew('invited')])
+    answerCrew.mockRejectedValueOnce(new Error('That ask isn’t there any more.'))
+    render(<CrewsTab />)
+    fireEvent.click(within(await screen.findByTestId('crew-invite')).getByRole('button', { name: 'Join' }))
+    expect(await screen.findByText('That ask isn’t there any more.')).toBeTruthy()
+    expect(navigate).not.toHaveBeenCalled()
+  })
+
   it('stays on the list when the ask was taken back meanwhile (no error, but not in)', async () => {
     crews.mockResolvedValueOnce([crew('invited')]).mockResolvedValueOnce([])
     render(<CrewsTab />)

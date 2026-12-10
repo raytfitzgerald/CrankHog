@@ -105,6 +105,13 @@ describe('who’s in', () => {
     expect(screen.getByTitle('You · not in yet')).toBeTruthy()
   })
 
+  it('keeps the rider’s own faded head among the ten, however late they joined the crew', () => {
+    const twelve = Array.from({ length: 12 }, (_, i) => ({ userId: `u${i}`, name: `Rider ${i}` }))
+    render(<RacePoster race={race({})} entries={[entry('u0', 'Rider 0')]} me="u11" now={before} crewMates={twelve} />)
+    expect(screen.getByTitle('You · not in yet')).toBeTruthy()
+    expect(screen.getByTestId('race-who-is-in').textContent).toContain('1 of 12 in · 10 others and you aren’t in yet')
+  })
+
   it('lets the words go under the heads rather than be cut off, with a big crew on a phone', () => {
     const twelve = Array.from({ length: 12 }, (_, i) => ({ userId: `u${i}`, name: `Rider ${i}` }))
     render(<RacePoster race={race({})} entries={[entry('u0', 'Rider 0')]} me="u0" now={before} crewMates={twelve} />)

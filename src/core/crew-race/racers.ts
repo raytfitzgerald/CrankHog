@@ -192,12 +192,14 @@ export function crewOnCourse<T extends { userId: string }>(entries: readonly T[]
 }
 
 /**
- * Everyone in the crew who hasn't joined the race, in the crew's order, the rider too. The banner stands the whole
- * crew under the arch, so the poster says who of them isn't in.
+ * Everyone in the crew who hasn't joined the race, the rider (`me`) first when they're one of them, so the poster's
+ * ten heads never leave them off; then the rest in the crew's order. The banner stands the whole crew under the
+ * arch, so the poster says who of them isn't in.
  */
-export function notInRace<T extends { userId: string }>(crew: readonly T[], entries: readonly { userId: string }[]): T[] {
+export function notInRace<T extends { userId: string }>(crew: readonly T[], entries: readonly { userId: string }[], me: string | null = null): T[] {
   const ins = new Set(entries.map((e) => e.userId))
-  return crew.filter((m) => !ins.has(m.userId))
+  const out = crew.filter((m) => !ins.has(m.userId))
+  return [...out.filter((m) => m.userId === me), ...out.filter((m) => m.userId !== me)]
 }
 
 /**
@@ -227,7 +229,9 @@ export function whoIsInWords(entries: readonly { userId: string }[], crew: reado
       ? 'you aren’t in yet'
       : others.length === 1
         ? `${others[0]} and you aren’t in yet`
-        : `${others.length} others and you aren’t in yet`
+        : others.length === 2
+          ? `${others[0]}, ${others[1]} and you aren’t in yet`
+          : `${others.length} others and you aren’t in yet`
     : others.length === 1
       ? `${others[0]} isn’t in yet`
       : others.length === 2
