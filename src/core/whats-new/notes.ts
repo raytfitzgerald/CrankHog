@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.2.0',
+    title: 'Crews get a captain and an invite link, and the race clock counts the seconds.',
+    points: [
+      'Add people to a crew with its link or code. Anyone signed in who has it can join, no friendship needed, and Crews → Join with a code takes either.',
+      'Each crew has a captain, who can hand the role on, take someone out, or make a new link so the old one stops working.',
+      "The race poster's countdown now shows the seconds.",
+    ],
+  },
+  {
     version: '2.1.1',
     title: 'A triathlon poster with the whole course on it, and course heights you can check.',
     points: [
