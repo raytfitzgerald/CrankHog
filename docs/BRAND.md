@@ -332,8 +332,11 @@ like CrankHog's instrument panel. These are its rules.
   road are never cut off: at most the top of the sky goes over the top, and
   where the art can't be any bigger, the room above it is the sky's own
   colour. The numbers there are the full-window view's cockpit, on a bar of
-  its own under the picture rather than over the riders, and the cue banner
-  sits in the sky under the controls.
+  its own under the picture rather than over the riders; the cue banner sits
+  in the sky under the controls on a solid box (its tint mixed into `panel`,
+  never see-through over the art), and the coach's bubble stays under both.
+  The gap to the coach and the place and weather go in solid `panel` boxes
+  in the picture's bottom corners, over the ground in front of the road.
 - **The coach talks in a speech bubble** over their sprite, drawn like a
   16-bit game's: a square `panel` box, a notched two-pixel `ink` outline and a
   stepped tail. Workout cues, notices and safety prompts

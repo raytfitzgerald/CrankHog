@@ -62,7 +62,7 @@ export interface PixelLayout {
    * bigger (positive).
    */
   offsetY: number
-  /** The band the metric boxes float in, art px; filling a window, the one its controls cover. The coach's bubble stays under it. */
+  /** The band the metric boxes float in, art px (none filling a window, which has its own numbers). The coach's bubble stays under it. */
   hud: Rect
   hudCss: { inset: number; boxH: number; gap: number }
   /** Where the rider rides, art px from the left. */
@@ -113,10 +113,10 @@ export const SKY_CROP_MAX = 24
  * big enough to cover its height, unless that would put more than the top of the sky over the top (SKY_CROP_MAX): then
  * it's a size smaller, with room above it that the page fills with sky. Its width is the box's, to under one art
  * pixel, as on the ride screen; a box too narrow for the narrowest art at that size gets smaller art, as wide as the
- * box, with room above it too. `topCss` is how far down the box the view's controls reach: the coach's bubble stays
- * under them.
+ * box, with room above it too. There are no metric boxes: the full window has its own numbers, and keeps the coach's
+ * bubble under its controls itself (BubbleFloor).
  */
-export function pixelFillLayout(cssW: number, cssH: number, dpr: number, topCss = 0): PixelLayout {
+export function pixelFillLayout(cssW: number, cssH: number, dpr: number): PixelLayout {
   const w = Math.max(1, cssW)
   const h = Math.max(1, cssH)
   const d = dpr > 0 ? dpr : 1
@@ -145,7 +145,7 @@ export function pixelFillLayout(cssW: number, cssH: number, dpr: number, topCss 
     canvasCssW,
     offsetX: (w - canvasCssW) / 2,
     offsetY,
-    hud: { x: 0, y: 0, w: artW, h: Math.max(0, topCss - offsetY) / cssPerArt },
+    hud: { x: 0, y: 0, w: artW, h: 0 },
     hudCss: w < HUD_CSS.narrowBelowCssW ? HUD_CSS.narrow : HUD_CSS.wide,
     riderX: riderXFor(artW),
   }

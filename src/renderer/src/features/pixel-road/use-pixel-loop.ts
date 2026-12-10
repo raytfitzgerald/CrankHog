@@ -11,6 +11,7 @@ import {
   BIOMES,
   biomeAt,
   castScreenX,
+  commonColour,
   createWorld,
   describeWeather,
   FLAT_ROAD,
@@ -30,6 +31,7 @@ import {
   SMOKER_IDLE,
   SpriteCache,
   standingNext,
+  toHex,
   weatherNow,
   weatherTimeline,
   PX_PER_M,
@@ -69,6 +71,8 @@ const TAU = Math.PI * 2
 export interface Place {
   biome: string
   weather: WeatherKind
+  /** The sky along the art's top row, its most common colour (#rrggbb): the full window carries it on above art too narrow to fill it. */
+  sky: string
 }
 
 /**
@@ -300,10 +304,11 @@ export function usePixelLoop(
       }
 
       const here = mix.t < 0.5 ? mix.a : mix.b
-      const place = `${here}|${describeWeather(weather)}`
+      const sky = toHex(commonColour(raster.px, 0, layout.artW))
+      const place = `${here}|${describeWeather(weather)}|${sky}`
       if (place !== lastPlace) {
         lastPlace = place
-        onPlace({ biome: BIOMES[here].name, weather: describeWeather(weather) })
+        onPlace({ biome: BIOMES[here].name, weather: describeWeather(weather), sky })
       }
     }
 

@@ -84,19 +84,15 @@ describe('the Pixel Road filling a window', () => {
     expect(Number.isInteger(scale(l, 3))).toBe(true)
   })
 
-  it('keeps the coach’s bubble under the window’s controls', () => {
+  it('has no metric boxes of its own: the full window brings its numbers, and keeps the bubble under its controls', () => {
     for (const { w, h, dpr } of [
       { w: 1512, h: 760, dpr: 2 },
       { w: 1280, h: 620, dpr: 1 },
       { w: 390, h: 500, dpr: 3 },
-    ])
-      for (const topCss of [0, 56, 140]) {
-        const l = pixelFillLayout(w, h, dpr, topCss)
-        expect(l.hud.y).toBe(0)
-        expect(l.hud.w).toBe(l.artW)
-        // the band reaches, in the art's own pixels, to where the controls end on screen
-        expect(l.offsetY + l.hud.h * l.cssPerArt).toBeCloseTo(Math.max(topCss, l.offsetY))
-      }
+    ]) {
+      const l = pixelFillLayout(w, h, dpr)
+      expect(l.hud).toEqual({ x: 0, y: 0, w: l.artW, h: 0 })
+    }
   })
 
   it('leaves the ride screen’s panel as it was: the art at its top', () => {
@@ -104,9 +100,9 @@ describe('the Pixel Road filling a window', () => {
   })
 
   it('takes a resize that changes nothing as the same layout, and one that moves anything as new', () => {
-    expect(sameLayout(pixelFillLayout(1200, 700, 2, 60), pixelFillLayout(1200, 700, 2, 60))).toBe(true)
-    expect(sameLayout(pixelFillLayout(1200, 700, 2, 60), pixelFillLayout(1200, 640, 2, 60))).toBe(false)
-    expect(sameLayout(pixelFillLayout(1200, 700, 2, 60), pixelFillLayout(1200, 700, 2, 120))).toBe(false)
+    expect(sameLayout(pixelFillLayout(1200, 700, 2), pixelFillLayout(1200, 700, 2))).toBe(true)
+    expect(sameLayout(pixelFillLayout(1200, 700, 2), pixelFillLayout(1200, 640, 2))).toBe(false)
+    expect(sameLayout(pixelFillLayout(1200, 700, 2), pixelFillLayout(1200, 700, 3))).toBe(false)
     expect(sameLayout(pixelLayout(900, 2), pixelLayout(900, 2))).toBe(true)
     expect(sameLayout(pixelLayout(900, 2), pixelLayout(900, 1))).toBe(false)
   })

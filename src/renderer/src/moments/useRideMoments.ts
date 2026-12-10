@@ -25,7 +25,8 @@ export const TOON_SETTLE_MS = ENTER_MS + 150
 const LOOK_EVERY_MS = 150
 export const GIVE_UP_MS = 4000
 
-const roadOpen = () => document.querySelector('[data-testid="pixel-road-panel"][data-mode="open"]') !== null
+/** The Pixel Road is on screen: open on the ride screen, or filling the full window. */
+export const roadOpen = () => document.querySelector('[data-testid="pixel-road-panel"][data-mode="open"], [data-testid="pixel-road-fill"]') !== null
 
 /** The line is on screen: in the bubble, placed over the coach (use-bubble-place), or in a caricature coach's banner. */
 const shown = (lineId: number, toon: boolean) =>

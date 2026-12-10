@@ -6,7 +6,8 @@
 // takes that banner too (data-snap-toon). Controls inside a section
 // (data-snap-hide) are trimmed off when they sit along its bottom edge, or
 // painted over with the panel colour. Needs the Mac
-// app's window capture; the web build gets null.
+// app's window capture; the web build gets null. While the full-window view is
+// up, only its own marked sections count (snapSelector).
 import { pulledPorkOnPage } from '../brand/hog/pulled-pork-on-page'
 import { bridge } from '../platform/bridge'
 
@@ -49,10 +50,19 @@ function visibleSections(selector: string): Section[] {
     .filter(({ rect: r }) => r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth)
 }
 
+/**
+ * The sections a moment is made of: the full-window view's own while it's up, never the ride screen's under it, which
+ * a picture of the window would show the full window over. The map and 3D mark none there, so take no moments.
+ */
+export function snapSelector(toonBanner = false): string {
+  const within = document.querySelector('[data-testid="ride-expanded"]') ? '[data-testid="ride-expanded"] ' : ''
+  return (toonBanner ? ['[data-snap]', '[data-snap-toon]'] : ['[data-snap]']).map((k) => within + k).join(', ')
+}
+
 /** The moment's picture; `toonBanner` takes a caricature coach's banner with the rest. */
 export async function composeMoment(title: string, caption: string, o: { toonBanner?: boolean } = {}): Promise<Uint8Array | null> {
   if (document.hidden) return null
-  const selector = o.toonBanner ? '[data-snap], [data-snap-toon]' : '[data-snap]'
+  const selector = snapSelector(o.toonBanner)
   const rects = visibleSections(selector)
   if (rects.length === 0) return null
   if (pulledPorkOnPage()) return null

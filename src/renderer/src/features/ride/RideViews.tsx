@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { isShortcut } from '../../app/hotkeys'
+import { dialogOpen, isShortcut } from '../../app/hotkeys'
+import { pulledPorkOnPage } from '../../brand/hog/pulled-pork-on-page'
 import { RideAlongClock } from '../../coach/ride-along/GapReadout'
 import { useRide } from '../../stores/ride'
 import { patchSettings, settingsStore, useSettings } from '../../stores/settings'
@@ -52,7 +53,8 @@ export function RideViews() {
   useEffect(() => {
     if (!expandable || expanded) return
     const onKey = (e: KeyboardEvent) => {
-      if (!isShortcut(e) || (e.key !== 'f' && e.key !== 'F')) return
+      // not with a dialog up, nor while the pulled pork comes out: it would take the board's smoke with it
+      if (!isShortcut(e) || (e.key !== 'f' && e.key !== 'F') || dialogOpen() || pulledPorkOnPage()) return
       e.preventDefault()
       setExpanded(true)
     }
