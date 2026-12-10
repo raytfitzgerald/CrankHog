@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.2.2',
+    title: 'In 3D, trails follow the road behind you, and the glows are calmer.',
+    points: [
+      'Trails and afterimages follow the road you have just ridden, over its dips and round its bends, instead of running straight back.',
+      "The greatsword's light and the laser eyes pulse gently now, slower than once a second.",
+      'The mullet, the beards, the dragons and the lightning ask less of your Mac in 3D.',
+    ],
+  },
+  {
     version: '2.2.1',
     title: '68 new things to wear as your minutes add up, pets to name, and your crew out on the course.',
     points: [
