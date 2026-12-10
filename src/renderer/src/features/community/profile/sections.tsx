@@ -1,6 +1,8 @@
 // The parts of a rider's profile page that draw their card
-// (core/community/profile-card.ts): lifetime totals, the year of training, the
-// power curve beside yours, the passport, form, and training levels.
+// (core/community/profile-card.ts): lifetime totals and form (in the header,
+// beside the avatar), the year of training, the power curve beside yours, and
+// the passport.
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Stamp } from 'lucide-react'
 import type { FeedActivity } from '@core/community/activity'
@@ -17,11 +19,11 @@ import { useNow } from '../../../ui/useNow'
 
 const big = (n: number, dp = 0) => n.toLocaleString(undefined, { maximumFractionDigits: dp, minimumFractionDigits: dp })
 
-function Figure({ label, value, unit, note }: { label: string; value: string; unit?: string; note?: string }) {
+function Figure({ label, value, unit, note, small }: { label: string; value: string; unit?: string; note?: string; small?: boolean }) {
   return (
     <div className="min-w-0">
       <div className="eyebrow">{label}</div>
-      <div className="font-display text-2xl font-bold tabular-nums">
+      <div className={cn('font-display font-bold tabular-nums', small ? 'text-xl' : 'text-2xl')}>
         {value}
         {unit && <span className="ml-1 text-sm font-semibold text-ink-dim">{unit}</span>}
       </div>
@@ -32,34 +34,38 @@ function Figure({ label, value, unit, note }: { label: string; value: string; un
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n === 1 ? one : many}`
 
-/** Lifetime totals, each with something to picture it by. */
-export function Totals({ card, units }: { card: ProfileCard; units: UnitSystem }) {
+/**
+ * Lifetime totals and form, small, for the profile's header beside the avatar: each total with something to picture it
+ * by, and how the rider is going with fitness and fatigue drawn under it.
+ */
+export function HeaderTotals({ card, units }: { card: ProfileCard; units: UnitSystem }) {
   const t = card.totals
   const f = funFacts(t)
   const hours = t.movingS / 3600
+  const form = card.form && card.form.ctl.length > 0 ? card.form : null
   return (
-    <Card>
-      <CardHeader title="All told" subtitle={card.since ? `Since ${new Date(card.since).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}` : undefined} />
-      <CardBody className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-        <Figure label="Rides" value={big(t.rides)} />
+    <div className="space-y-2" data-testid="profile-totals">
+      <div className="grid grid-cols-2 gap-x-5 gap-y-3 sm:grid-cols-3">
+        <Figure small label="Rides" value={big(t.rides)} />
         <Figure
+          small
           label="Distance"
           value={big(Number(formatLongDistance(t.distanceM, units, 0)))}
           unit={distanceUnit(units)}
           note={f.earthLaps >= 0.1 ? `${big(f.earthLaps, f.earthLaps < 10 ? 1 : 0)} × round the world` : f.moonShare > 0 ? `${big(f.moonShare * 100, 2)} % of the way to the moon` : undefined}
         />
-        <Figure label="Climbed" value={big(Math.round(displayElevation(t.climbM, units)))} unit={elevationUnit(units)} note={f.everests >= 0.1 ? `${big(f.everests, 1)} ${plural(Math.round(f.everests * 10) / 10, 'Everest')}` : undefined} />
-        <Figure label="Saddle time" value={big(Math.round(hours))} unit="h" note={hours >= 48 ? `${big(hours / 24, 1)} days without stopping` : undefined} />
-        <Figure label="Work" value={big(Math.round(t.kj))} unit="kJ" note={f.pizzas >= 1 ? `About ${big(Math.round(f.pizzas))} ${plural(Math.round(f.pizzas), 'pizza')} burned` : undefined} />
-      </CardBody>
-      {(t.longestM > 0 || card.sports.run > 0 || card.sports.swim > 0) && (
-        <div className="flex flex-wrap gap-x-6 gap-y-1 border-t border-line px-5 py-3 text-xs text-ink-dim">
+        <Figure small label="Climbed" value={big(Math.round(displayElevation(t.climbM, units)))} unit={elevationUnit(units)} note={f.everests >= 0.1 ? `${big(f.everests, 1)} ${plural(Math.round(f.everests * 10) / 10, 'Everest')}` : undefined} />
+        <Figure small label="Saddle time" value={big(Math.round(hours))} unit="h" note={hours >= 48 ? `${big(hours / 24, 1)} days without stopping` : undefined} />
+        <Figure small label="Work" value={big(Math.round(t.kj))} unit="kJ" note={f.pizzas >= 1 ? `About ${big(Math.round(f.pizzas))} ${plural(Math.round(f.pizzas), 'pizza')} burned` : undefined} />
+        {form && <FormFigure form={form} />}
+      </div>
+      {(t.longestM > 0 || card.sports.run > 0 || card.sports.swim > 0 || card.sports.other > 0) && (
+        <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-ink-faint">
           {t.longestM > 0 && (
             <span>
               Longest ride {formatLongDistance(t.longestM, units)} {distanceUnit(units)}, longest time {formatDurationShort(t.longestS)}
             </span>
           )}
-          {f.houseDays >= 1 && <span>Enough work to run a house for {big(Math.floor(f.houseDays))} {plural(Math.floor(f.houseDays), 'day')}</span>}
           {(card.sports.run > 0 || card.sports.swim > 0 || card.sports.other > 0) && (
             <span>
               This year: {big(card.sports.ride, 0)} h riding
@@ -70,7 +76,36 @@ export function Totals({ card, units }: { card: ProfileCard; units: UnitSystem }
           )}
         </div>
       )}
-    </Card>
+    </div>
+  )
+}
+
+/** Form as one of the header's figures: the word, the numbers, and fitness over fatigue as two small lines. */
+function FormFigure({ form }: { form: NonNullable<ProfileCard['form']> }) {
+  const ctl = form.ctl.at(-1) ?? 0
+  const atl = form.atl.at(-1) ?? 0
+  const { word, tsb } = formWord(ctl, atl)
+  const w = 120
+  const h = 20
+  const max = Math.max(1, ...form.ctl, ...form.atl)
+  const line = (xs: number[]) => xs.map((v, i) => `${i ? 'L' : 'M'}${((i / Math.max(1, xs.length - 1)) * w).toFixed(1)},${(h - (v / max) * (h - 2)).toFixed(1)}`).join(' ')
+  return (
+    <div className="min-w-0" title={`Fitness ${Math.round(ctl)}, fatigue ${Math.round(atl)}, over ${FORM_DAYS} days`}>
+      <div className="eyebrow">Form</div>
+      <div className="font-display text-xl font-bold">
+        {word}
+        <span className="ml-1 text-sm font-semibold tabular-nums text-ink-dim">
+          {tsb > 0 ? '+' : ''}
+          {Math.round(tsb)}
+        </span>
+      </div>
+      {form.ctl.length > 1 && (
+        <svg viewBox={`0 0 ${w} ${h}`} className="h-5 w-28" role="img" aria-label="Fitness and fatigue">
+          <path d={line(form.atl)} fill="none" className="stroke-ink-faint" strokeWidth={1.2} />
+          <path d={line(form.ctl)} fill="none" stroke="var(--color-cadence)" strokeWidth={1.6} />
+        </svg>
+      )}
+    </div>
   )
 }
 
@@ -93,9 +128,18 @@ function yearSubtitle({ days, rideDays, otherDays }: ReturnType<typeof yearDays>
   return `${parts.join(' and ')} in the last year`
 }
 
+/** What a day's square says when it's hovered or tapped: what was done, for how long, and how hard. */
+function dayLabel(bits: number, load: number, minutes: number | undefined): string {
+  const what = SPORT_NAMES.filter(([b]) => bits & b).map(([, name]) => name)
+  if (what.length === 0 && load <= 0 && !minutes) return 'Rest day'
+  const sport = what.length > 0 ? what.join(' and ') : 'Training'
+  return [sport.charAt(0).toUpperCase() + sport.slice(1), minutes ? formatDurationShort(minutes * 60) : null, load > 0 ? `${load} TSS` : null].filter(Boolean).join(' · ')
+}
+
 /**
  * Every day of the last 53 weeks as a square, darker for more training load: power's colour for a day with a ride,
- * cadence's for one with only other sports (runs, swims, anything else).
+ * cadence's for one with only other sports (runs, swims, anything else). A mouse over a square, or a tap on or near
+ * one, says what that day was.
  */
 export function YearSquares({ year }: { year: NonNullable<ProfileCard['year']> }) {
   const loads = year.load
@@ -109,43 +153,101 @@ export function YearSquares({ year }: { year: NonNullable<ProfileCard['year']> }
   const hasOther = (count.otherDays ?? 0) > 0
   const from = new Date(`${year.from}T12:00:00`)
   const fill = (l: number, ride: boolean) => ({ fill: ride ? 'var(--color-power)' : 'var(--color-cadence)', opacity: 0.25 + l * 0.1875 })
+  const box = useRef<HTMLDivElement>(null)
+  const svg = useRef<SVGSVGElement>(null)
+  const label = useRef<HTMLDivElement>(null)
+  // the square under the mouse (or last tapped) and where its middle sits in the card, for its label
+  const [hover, setHover] = useState<{ i: number; x: number; y: number } | null>(null)
+  const show = (i: number) => {
+    const outer = box.current?.getBoundingClientRect()
+    const r = svg.current?.querySelector(`rect[data-day="${i}"]`)?.getBoundingClientRect()
+    if (outer && r) setHover({ i, x: r.left + r.width / 2 - outer.left, y: r.top - outer.top })
+  }
+  // a tap finds the nearest day (the squares are a few pixels across on a phone)
+  const tap = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.pointerType === 'mouse') return
+    const r = e.currentTarget.getBoundingClientRect()
+    const step = cell + gap
+    const vx = ((e.clientX - r.left) / r.width) * weeks * step
+    const vy = ((e.clientY - r.top) / r.height) * 7 * step
+    const i = Math.min(weeks - 1, Math.max(0, Math.floor(vx / step))) * 7 + Math.min(6, Math.max(0, Math.floor(vy / step)))
+    if (i < loads.length) show(i)
+  }
+  // the label stays on the card, measured, however wide what it says
+  useLayoutEffect(() => {
+    const el = label.current
+    const width = box.current?.clientWidth ?? 0
+    if (!el || !hover) return
+    const half = el.offsetWidth / 2
+    el.style.left = `${Math.max(half + 2, Math.min(width - half - 2, hover.x))}px`
+  }, [hover])
+  // a tapped day's label goes with a tap anywhere else, or a scroll
+  useEffect(() => {
+    if (!hover) return
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setHover(null)
+    }
+    const scrolled = () => setHover(null)
+    document.addEventListener('pointerdown', away)
+    window.addEventListener('scroll', scrolled, true)
+    return () => {
+      document.removeEventListener('pointerdown', away)
+      window.removeEventListener('scroll', scrolled, true)
+    }
+  }, [hover])
+  const dayOf = (i: number) => {
+    const d = new Date(from)
+    d.setDate(d.getDate() + i)
+    return d
+  }
   return (
     <Card>
       <CardHeader title="A year of training" subtitle={yearSubtitle(count)} />
       <CardBody>
-        <div className="overflow-x-auto">
-          <svg
-            viewBox={`0 0 ${weeks * (cell + gap)} ${7 * (cell + gap)}`}
-            className="h-auto w-full min-w-[520px]"
-            role="img"
-            aria-label={`Training on ${count.days} of the last ${loads.length} days`}
-          >
-            {loads.map((v, i) => {
-              const bits = sports?.[i] ?? 0
-              // a day with an activity but no load still shows, at the lightest
-              const l = Math.max(level(v), bits > 0 ? 1 : 0)
-              // without sports (a card from 1.8.0) every day is drawn as before
-              const ride = !sports || (bits & SPORT_BIT.ride) !== 0
-              const what = SPORT_NAMES.filter(([b]) => bits & b).map(([, name]) => name)
-              const d = new Date(from)
-              d.setDate(d.getDate() + i)
-              const label = l === 0 ? 'rest' : [what.join(' and '), v > 0 && `${v} TSS`].filter(Boolean).join(', ')
-              return (
-                <rect
-                  key={i}
-                  x={Math.floor(i / 7) * (cell + gap)}
-                  y={(i % 7) * (cell + gap)}
-                  width={cell}
-                  height={cell}
-                  rx={2}
-                  className={l === 0 ? 'fill-panel-3' : undefined}
-                  style={l === 0 ? undefined : fill(l, ride)}
-                >
-                  <title>{`${d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}: ${label}`}</title>
-                </rect>
-              )
-            })}
-          </svg>
+        <div ref={box} className="relative" onPointerLeave={(e) => e.pointerType === 'mouse' && setHover(null)}>
+          <div className="overflow-x-auto">
+            <svg
+              ref={svg}
+              onPointerUp={tap}
+              viewBox={`0 0 ${weeks * (cell + gap)} ${7 * (cell + gap)}`}
+              className="h-auto w-full min-w-[520px]"
+              role="img"
+              aria-label={`Training on ${count.days} of the last ${loads.length} days`}
+            >
+              {loads.map((v, i) => {
+                const bits = sports?.[i] ?? 0
+                // a day with an activity but no load still shows, at the lightest
+                const l = Math.max(level(v), bits > 0 ? 1 : 0)
+                // without sports (a card from 1.8.0) every day is drawn as before
+                const ride = !sports || (bits & SPORT_BIT.ride) !== 0
+                return (
+                  <rect
+                    key={i}
+                    x={Math.floor(i / 7) * (cell + gap)}
+                    y={(i % 7) * (cell + gap)}
+                    width={cell}
+                    height={cell}
+                    rx={2}
+                    className={cn(l === 0 ? 'fill-panel-3' : undefined, hover?.i === i && 'stroke-ink stroke-[1.5]')}
+                    style={l === 0 ? undefined : fill(l, ride)}
+                    onPointerEnter={(e) => e.pointerType === 'mouse' && show(i)}
+                    data-day={i}
+                  />
+                )
+              })}
+            </svg>
+          </div>
+          {hover && (
+            <div
+              ref={label}
+              className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-lg border border-line-strong bg-panel-2 px-2.5 py-1.5 text-xs shadow-lg"
+              style={{ left: hover.x, top: hover.y - 6 }}
+              data-testid="year-day"
+            >
+              <div className="font-semibold">{dayOf(hover.i).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</div>
+              <div className="text-ink-dim">{dayLabel(sports?.[hover.i] ?? 0, loads[hover.i] ?? 0, year.minutes?.[hover.i])}</div>
+            </div>
+          )}
         </div>
         <div className="mt-2 flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-[11px] text-ink-faint">
           {hasOther && (
@@ -227,35 +329,6 @@ export function CurveCompare({ theirs, mine, name }: { theirs: { s: number; w: n
               <title>{`${DUR_LABEL[p.s] ?? `${p.s} s`}: ${p.w} W${mine?.find((m) => m.s === p.s) ? ` (you: ${mine.find((m) => m.s === p.s)!.w} W)` : ''}`}</title>
             </circle>
           ))}
-        </svg>
-      </CardBody>
-    </Card>
-  )
-}
-
-/** How fresh or tired the rider is, with the last 90 days of fitness and fatigue. */
-export function FormGauge({ form }: { form: NonNullable<ProfileCard['form']> }) {
-  const ctl = form.ctl.at(-1) ?? 0
-  const atl = form.atl.at(-1) ?? 0
-  const { word, tsb } = formWord(ctl, atl)
-  const w = 240
-  const h = 48
-  const max = Math.max(1, ...form.ctl, ...form.atl)
-  const line = (xs: number[]) => xs.map((v, i) => `${i ? 'L' : 'M'}${((i / Math.max(1, xs.length - 1)) * w).toFixed(1)},${(h - (v / max) * (h - 4)).toFixed(1)}`).join(' ')
-  return (
-    <Card>
-      <CardHeader title="Form" subtitle={`Fitness and fatigue over ${FORM_DAYS} days`} />
-      <CardBody className="flex items-end justify-between gap-4">
-        <div>
-          <div className="font-display text-3xl font-bold">{word}</div>
-          <div className="text-xs text-ink-dim">
-            Fitness {Math.round(ctl)}, fatigue {Math.round(atl)}, form {tsb > 0 ? '+' : ''}
-            {Math.round(tsb)}
-          </div>
-        </div>
-        <svg viewBox={`0 0 ${w} ${h}`} className="h-12 w-48 shrink-0" role="img" aria-label="Fitness and fatigue">
-          <path d={line(form.atl)} fill="none" className="stroke-ink-faint" strokeWidth={1.5} />
-          <path d={line(form.ctl)} fill="none" stroke="var(--color-cadence)" strokeWidth={2} />
         </svg>
       </CardBody>
     </Card>

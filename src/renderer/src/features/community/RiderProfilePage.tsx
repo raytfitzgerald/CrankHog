@@ -1,14 +1,16 @@
 // A rider's profile: a friend's, from the card their own device put up, or
 // your own, worked out here (with what's left to earn, pins and your status).
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
-import { ArrowLeft, Coffee, Flag, Gift, Megaphone, Settings2, Sparkles, Swords } from 'lucide-react'
+import { ArrowLeft, Coffee, Flag, Gift, Megaphone, Settings2, Shirt, Sparkles, Swords } from 'lucide-react'
 import type { FriendNow, KudosCounts, RiderProfile } from '@cloud/community'
 import type { AwardStatus } from '@core/awards/evaluate'
 import type { Levels } from '@core/progression/bands'
 import type { FeedActivity } from '@core/community/activity'
 import { hasBlockedWords } from '@core/community/filter'
-import { CURVE_DURATIONS, type ProfileCard } from '@core/community/profile-card'
+import { moodFromForm } from '@core/avatar/animate'
+import { cardLook, type AvatarCard } from '@core/avatar/card'
+import { CURVE_DURATIONS, formWord, type ProfileCard } from '@core/community/profile-card'
 import { METRIC_LABEL, coffeeOwed, currentDuel, duelOutcome, headToHead, hillBoard, type Duel, type DuelScore } from '@core/community/social'
 import { distanceUnit, displayElevation, elevationUnit, formatLongDistance, type UnitSystem } from '@core/units'
 import { WORDS_REFUSED } from '@cloud/community'
@@ -25,12 +27,18 @@ import { LevelBars } from '../progression/LevelBars'
 import { patchSettings, settingsStore, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Card, CardBody, CardHeader } from '../../ui/Card'
+import { cn } from '../../ui/cn'
 import { Input } from '../../ui/form'
 import { formatDurationShort } from '../../ui/format'
 import { useNow } from '../../ui/useNow'
+import { useReducedMotion } from '../../ui/use-reduced-motion'
+import { useRide } from '../../stores/ride'
+import { useWardrobe, WARDROBE_ACCENT } from '../../wardrobe/store'
+import { AvatarStage } from '../avatar/AvatarStage'
+import { WaveButton } from './WaveButton'
 import { CheerDialog, DuelDialog, GiftDialog } from './profile/FriendActions'
-import { CurveCompare, FormGauge, Passport, RecentRides, Totals, YearSquares } from './profile/sections'
-import { TrophyCase } from './profile/TrophyCase'
+import { CurveCompare, HeaderTotals, Passport, RecentRides, YearSquares } from './profile/sections'
+import { FrontMedals, TrophyCase } from './profile/TrophyCase'
 import { SafetyDialogs, SafetyMenu } from './safety'
 import { Empty, FriendCoachAvatar, RiderFace } from './shared'
 import { TermsGate } from './TermsGate'
@@ -75,7 +83,8 @@ interface Shown {
   friendsSince: number | null
 }
 
-function Profile({ userId }: { userId: string }) {
+/** A rider's profile; `embedded` (your own, on the You page) leaves out the way back to Community and the page's margins. */
+export function Profile({ userId, embedded = false }: { userId: string; embedded?: boolean }) {
   const state = useCommunity((s) => s)
   const signedIn = useCloud((s) => s.status.signedIn)
   const me = state.profile?.userId ?? null
@@ -92,6 +101,8 @@ function Profile({ userId }: { userId: string }) {
   const [rides, setRides] = useState<FeedActivity[]>([])
   const [myCurve, setMyCurve] = useState<{ s: number; w: number }[] | null>(null)
   const [kudos, setKudos] = useState<KudosCounts | null>(null)
+  // undefined while it comes; null when they haven't one up (an older app, or before the database has avatars)
+  const [avatar, setAvatar] = useState<AvatarCard | null | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
 
   // a friend's profile: their card, their recent rides and yours, and your power curve beside theirs
@@ -112,6 +123,10 @@ function Profile({ userId }: { userId: string }) {
       .then((p) => live && setFriend(p))
       .catch((e: unknown) => live && setError(errorText(e)))
     void community.kudosCounts(userId).then((k) => live && setKudos(k)).catch(() => undefined)
+    void community
+      .riderAvatar(userId)
+      .then((a) => live && setAvatar(a))
+      .catch(() => live && setAvatar(null))
     return () => {
       live = false
     }
@@ -137,7 +152,7 @@ function Profile({ userId }: { userId: string }) {
     }
   }, [mine, cardOn, state.kudos, state.duels, state.scores, state.now])
 
-  const back = (
+  const back = embedded ? null : (
     // below the window's drag strip (AppShell), which would swallow the click
     <div className="pt-12 md:pt-14">
       <BackLink />
@@ -179,7 +194,7 @@ function Profile({ userId }: { userId: string }) {
 
   return (
     <Page back={back}>
-      <Header shown={shown} mine={mine} now={now} meId={p.userId} />
+      <Header shown={shown} mine={mine} now={now} meId={p.userId} avatar={mine ? undefined : avatar} statuses={mine ? statuses : null} pinned={mine ? pinned : (card?.pinned ?? [])} />
       <div className="mt-4 space-y-4">
         {mine && !cardOn && (
           <Empty title="Your profile card is off">
@@ -191,13 +206,10 @@ function Profile({ userId }: { userId: string }) {
           </Empty>
         )}
         {!mine && !card && <Empty title={`${shown.name} keeps their awards and totals to themselves`}>Their rides still show in the feed.</Empty>}
-        {mine && statuses && <TrophyCase statuses={statuses} pinned={pinned} name={shown.name} onPin={(id, on) => void pin(id, on)} />}
-        {!mine && card && <TrophyCase earned={card.awards} pinned={card.pinned} name={shown.name} />}
         {!mine && <Versus me={p.userId} them={shown} rides={rides} duels={state.duels} scores={state.scores} kudos={kudos} units={units} now={now} />}
-        {card && <Totals card={card} units={units} />}
         {card?.year && <YearSquares year={card.year} />}
-        <div className="grid gap-4 lg:grid-cols-2">
-          {card?.form && <FormGauge form={card.form} />}
+        {/* the totals and form are up in the header, beside the avatar; training levels and the power curve side by side */}
+        <div className={cn('grid gap-4', card?.levels && card.curve && card.curve.length > 1 && 'lg:grid-cols-2')}>
           {card?.levels && (
             <Card>
               <CardHeader title="Training levels" subtitle={mine ? 'From the rides you’ve done' : 'From the rides they’ve done'} />
@@ -206,15 +218,25 @@ function Profile({ userId }: { userId: string }) {
               </CardBody>
             </Card>
           )}
+          {card?.curve && card.curve.length > 1 && <CurveCompare theirs={card.curve} mine={mine ? null : myCurve} name={mine ? 'You' : shown.name} />}
         </div>
-        {card?.curve && card.curve.length > 1 && <CurveCompare theirs={card.curve} mine={mine ? null : myCurve} name={mine ? 'You' : shown.name} />}
         {card && card.passport.length > 0 && <Passport entries={card.passport} units={units} />}
         <HillsHeld userId={shown.userId} name={mine ? 'You' : shown.name} card={card} now={state.now} />
         {card?.wrapped && <WrappedCard summary={card.wrapped} name={mine ? 'You' : shown.name} />}
         {!mine && <RecentRides rides={theirRides} />}
+        {mine && statuses && <TrophyCase statuses={statuses} pinned={pinned} name={shown.name} onPin={(id, on) => void pin(id, on)} />}
+        {!mine && card && <TrophyCase earned={card.awards} pinned={card.pinned} name={shown.name} />}
       </div>
     </Page>
   )
+}
+
+/** What the avatar's mood says, from the rider's form. */
+const MOOD_LINE: Record<ReturnType<typeof formWord>['word'], string> = {
+  Fresh: 'Fresh legs: full of beans.',
+  Steady: 'Steady: ready to ride.',
+  Building: 'Building: a little tired.',
+  Cooked: 'Cooked: yawning a lot.',
 }
 
 async function pin(id: string, on: boolean) {
@@ -225,6 +247,8 @@ async function pin(id: string, on: boolean) {
 }
 
 function Page({ back, children }: { back: React.ReactNode; children: React.ReactNode }) {
+  // on the You page, which has its own margins
+  if (back === null) return <>{children}</>
   return (
     <div className="mx-auto max-w-5xl px-4 pb-12 md:px-8">
       {back}
@@ -233,15 +257,46 @@ function Page({ back, children }: { back: React.ReactNode; children: React.React
   )
 }
 
-function Header({ shown, mine, now, meId }: { shown: Shown; mine: boolean; now: number; meId: string }) {
+/** The look to draw for this profile: your own as you wear it now, a friend's from the avatar they put up. */
+function useProfileLook(mine: boolean, avatar: AvatarCard | null | undefined) {
+  const myLook = useWardrobe((s) => s.look)
+  const theirs = useMemo(() => cardLook(avatar ?? null, WARDROBE_ACCENT), [avatar])
+  return mine ? myLook : theirs
+}
+
+function Header({
+  shown,
+  mine,
+  now,
+  meId,
+  avatar,
+  statuses,
+  pinned,
+}: {
+  shown: Shown
+  mine: boolean
+  now: number
+  meId: string
+  avatar: AvatarCard | null | undefined
+  /** Your own awards, for the medals at the front; a friend's come on their card. */
+  statuses: AwardStatus[] | null
+  pinned: readonly string[]
+}) {
   const navigate = useNavigate()
+  const units = useSettings((s) => s.units)
+  const look = useProfileLook(mine, avatar)
+  const [canHover] = useState(() => typeof matchMedia !== 'undefined' && matchMedia('(hover: hover)').matches)
+  // under Reduce Motion, a mouse over the avatar doesn't wave
+  const reduced = useReducedMotion()
+  const recording = useRide((s) => s.active && s.snapshot?.state === 'riding')
   const state = useCommunity((s) => s)
   const names = namesOf(state)
   const [duel, setDuel] = useState(false)
   const [cheer, setCheer] = useState(false)
   const [gift, setGift] = useState(false)
   const card = shown.card
-  const riding = ridingNow(shown.ridingAt, now)
+  const riding = mine ? recording : ridingNow(shown.ridingAt, now)
+  const form = card?.form && card.form.ctl.length > 0 ? formWord(card.form.ctl.at(-1)!, card.form.atl.at(-1)!) : null
   const coffee = coffeeOwed(state.duels, state.scores, shown.userId, now)
   // whatever duel between you is on or waiting, whichever time zone's Monday it started on
   const thisWeek = currentDuel(state.duels, meId, shown.userId, now)
@@ -270,43 +325,65 @@ function Header({ shown, mine, now, meId }: { shown: Shown; mine: boolean; now: 
 
   return (
     <Card className="mt-4 overflow-hidden" data-testid="profile-header">
-      <div className="flex flex-wrap items-start gap-4 p-5">
-        <div className="relative">
-          <RiderFace rider={shown} size="lg" />
-          {riding && <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded-full bg-good px-2 text-[10px] font-semibold uppercase leading-5 text-on-accent">Riding</span>}
+      <div className="flex flex-col gap-5 p-5 md:flex-row md:items-start">
+        <div className="w-full shrink-0 md:w-96 lg:w-[28rem]" data-testid="profile-avatar">
+          <AvatarStage
+            look={look}
+            riding={riding}
+            mood={moodFromForm(form?.tsb)}
+            says={shown.status}
+            label={mine ? 'You' : shown.name}
+            seed={[...shown.userId].reduce((n, ch) => (Math.imul(n, 31) + ch.charCodeAt(0)) | 0, 7) >>> 0}
+          />
+          <p className="mt-1.5 text-xs text-ink-faint">
+            {riding ? 'Out riding now.' : form ? MOOD_LINE[form.word] : canHover && !reduced ? 'Hover to say hi, or click for a trick.' : canHover ? 'Click for a trick.' : 'Tap for a trick.'}
+            {!mine && avatar === null && ' They haven’t dressed up yet.'}
+          </p>
         </div>
-        <div className="min-w-0 flex-1">
-          <h1 className="font-display text-3xl font-bold">{mine ? `${shown.name} (you)` : shown.name}</h1>
-          {mine ? <StatusEditor /> : shown.status && <p className="mt-0.5 text-ink-dim">{shown.status}</p>}
-          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-faint">
-            {card?.since && <span>Riding with CrankHog since {new Date(card.since).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</span>}
-            {shown.friendsSince && <span>Friends since {new Date(shown.friendsSince).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</span>}
-            {shown.ftpW && (
-              <span>
-                FTP {shown.ftpW} W{wkg ? `, ${wkg.toFixed(2)} W/kg` : ''}
-              </span>
-            )}
-            {riding && <span className="text-good">Riding now</span>}
+        <div className="flex min-w-0 flex-1 flex-wrap items-start gap-4">
+          <div className="relative">
+            <RiderFace rider={shown} size="lg" />
+            {riding && <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded-full bg-good px-2 text-[10px] font-semibold uppercase leading-5 text-on-accent">Riding</span>}
           </div>
-          {coffee && (
-            <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-line px-2.5 py-0.5 text-xs text-ink-dim" data-testid="coffee-owed">
-              <Coffee className="size-3.5" /> {mine ? 'You owe' : 'Owes'} {coffee.to === meId ? 'you' : (names.get(coffee.to)?.name ?? 'a friend')} a coffee
+          <div className="min-w-0 flex-1">
+            <h1 className="font-display text-3xl font-bold">{mine ? `${shown.name} (you)` : shown.name}</h1>
+            {mine ? <StatusEditor /> : shown.status && <p className="mt-0.5 text-ink-dim">{shown.status}</p>}
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-faint">
+              {card?.since && <span>Riding with CrankHog since {new Date(card.since).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</span>}
+              {shown.friendsSince && <span>Friends since {new Date(shown.friendsSince).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</span>}
+              {shown.ftpW && (
+                <span>
+                  FTP {shown.ftpW} W{wkg ? `, ${wkg.toFixed(2)} W/kg` : ''}
+                </span>
+              )}
+              {riding && <span className="text-good">Riding now</span>}
             </div>
-          )}
-        </div>
-        {card?.coach && coach && (
-          <div className="flex items-center gap-2 text-sm text-ink-dim" data-testid="profile-coach">
-            <FriendCoachAvatar coach={card.coach} />
-            {coach.hidden ? (
-              <div className="eyebrow">{coach.label}</div>
-            ) : (
-              <div>
-                <div className="eyebrow">Coach</div>
-                <div className="font-semibold text-ink">{coach.label}</div>
+            {coffee && (
+              <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-line px-2.5 py-0.5 text-xs text-ink-dim" data-testid="coffee-owed">
+                <Coffee className="size-3.5" /> {mine ? 'You owe' : 'Owes'} {coffee.to === meId ? 'you' : (names.get(coffee.to)?.name ?? 'a friend')} a coffee
               </div>
             )}
           </div>
-        )}
+          {card?.coach && coach && (
+            <div className="flex items-center gap-2 text-sm text-ink-dim" data-testid="profile-coach">
+              <FriendCoachAvatar coach={card.coach} />
+              {coach.hidden ? (
+                <div className="eyebrow">{coach.label}</div>
+              ) : (
+                <div>
+                  <div className="eyebrow">Coach</div>
+                  <div className="font-semibold text-ink">{coach.label}</div>
+                </div>
+              )}
+            </div>
+          )}
+          {card && (
+            <div className="w-full space-y-4 border-t border-line pt-4">
+              <HeaderTotals card={card} units={units} />
+              {mine ? statuses && <FrontMedals statuses={statuses} pinned={pinned} /> : <FrontMedals earned={card.awards} pinned={pinned} />}
+            </div>
+          )}
+        </div>
       </div>
       {race && raceIn !== null && raceIn >= 0 && (
         <div className="flex flex-wrap items-center gap-3 border-t border-line px-5 py-3 text-sm">
@@ -325,6 +402,11 @@ function Header({ shown, mine, now, meId }: { shown: Shown; mine: boolean; now: 
         {mine ? (
           <>
             <Button size="sm" variant="ghost" asChild>
+              <Link to="/you" search={{ tab: 'wardrobe' }} data-testid="profile-wardrobe">
+                <Shirt className="size-3.5" /> Change your look
+              </Link>
+            </Button>
+            <Button size="sm" variant="ghost" asChild>
               <Link to="/settings" search={{ tab: 'community' }}>
                 <Settings2 className="size-3.5" /> What friends see
               </Link>
@@ -339,6 +421,7 @@ function Header({ shown, mine, now, meId }: { shown: Shown; mine: boolean; now: 
           </>
         ) : (
           <>
+            {riding && <WaveButton userId={shown.userId} name={shown.name} variant="primary" />}
             {thisWeek?.status === 'pending' && thisWeek.challenger !== meId ? (
               <Button size="sm" variant="primary" onClick={() => void navigate({ to: '/community', search: { tab: 'friends' } })}>
                 <Swords className="size-3.5" /> Answer their duel

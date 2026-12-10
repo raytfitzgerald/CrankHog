@@ -16,7 +16,10 @@ test.afterAll(async () => {
 async function seed(page: Page) {
   await page.evaluate(async () => {
     const DAY = 86_400_000
-    const at = Date.now() - 10 * DAY
+    // at midday, so neither the early-bird nor the night-owl jersey opens with them, whatever time the test runs
+    const noon = new Date(Date.now() - 10 * DAY)
+    noon.setHours(12, 0, 0, 0)
+    const at = noon.getTime()
     const ride = (id: string, kind: string, startedAt: number) => ({
       id, name: id, kind, simulated: false, startedAt, endedAt: startedAt + 3_600_000, movingS: 3600, elapsedS: 3600, distanceM: 30_000, elevationGainM: 200,
       kj: 600, tss: 60, intensityFactor: 0.75, np: 190, avgPower: 180, mmp: [], laps: [], powerZonesS: [], hrZonesS: [], athlete: { ftpW: 250, weightKg: 72 }, createdAt: startedAt, updatedAt: startedAt,
@@ -51,18 +54,21 @@ const pixelsOf = (page: Page, rgb: [number, number, number]) =>
 test('rides open the wardrobe, the rider dresses, SPQR brings out the Roman set, and the Pixel Road wears it', async () => {
   const { page } = ctx
   await seed(page)
-  const nav = page.getByRole('navigation', { name: 'Main' })
-  // four rides opened seven items, counted on the nav until they're seen
-  await expect(nav.getByLabel('7 new')).toBeVisible()
-  await nav.getByRole('link', { name: /Wardrobe/ }).click()
-  const wardrobe = page.getByTestId('wardrobe-page')
-  await expect(wardrobe.getByRole('heading', { name: 'Wardrobe' })).toBeVisible()
+  // four rides opened ten items (the first colours, the hairnet, two pairs of shades, the jeans), counted on the
+  // rider's name at the foot of the sidebar until they're seen; it opens the You page, the Wardrobe a tab of it
+  const you = page.getByTestId('account-button')
+  await expect(you.getByLabel('10 new')).toBeVisible()
+  await you.click()
+  await page.getByRole('radio', { name: /^Wardrobe/ }).click()
+  await expect(page.getByTestId('wardrobe-page')).toBeVisible()
   // a tab with new items has a dot until the rider has looked at it
   const tab = (name: string) => page.getByRole('radio', { name })
   await expect(tab('Pants')).toHaveAccessibleName(/^Pants \(new\)$/)
   await expect(tab('Bike')).toHaveAccessibleName(/^Bike$/)
 
-  // open items can be worn; locked ones say how to earn them and how far along the rider is
+  // it opens on You (the body); open items can be worn, and locked ones say how to earn them and how far along the rider is
+  await expect(tab('You')).toHaveAttribute('aria-checked', 'true')
+  await tab('Helmet').click()
   const leather = page.locator('[data-item="helmet.leather"]')
   await expect(leather).toBeEnabled()
   await expect(leather).toContainText('New')
@@ -88,10 +94,13 @@ test('rides open the wardrobe, the rider dresses, SPQR brings out the Roman set,
   await expect(tab('Bike')).toHaveAccessibleName(/^Bike$/)
   await tab('Pants').click()
   await expect(tab('Pants')).toHaveAccessibleName(/^Pants$/)
+  await expect(tab('Shades')).toHaveAccessibleName(/^Shades \(new\)$/)
+  await tab('Shades').click()
+  await expect(tab('Shades')).toHaveAccessibleName(/^Shades$/)
 
   // once the rider leaves, what they saw in each tab stops counting as new
   await openFreeRide(page)
-  await expect(nav.getByLabel(/new$/)).toHaveCount(0)
+  await expect(you.getByLabel(/new$/)).toHaveCount(0)
 
   // the cape's red on the Pixel Road, where the plain rider has none
   await showWindow()

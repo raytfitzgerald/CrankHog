@@ -49,10 +49,11 @@ export interface ProfileCard {
   /** Hours in the last 365 days by sport. */
   sports: { ride: number; run: number; swim: number; other: number }
   /**
-   * Training load each day for 53 weeks, every sport, oldest first, starting on a Monday (`from`, YYYY-MM-DD), and
-   * which sports each day had (SPORT_BIT; cards from 1.8.0 don't have it).
+   * Training load each day for 53 weeks, every sport, oldest first, starting on a Monday (`from`, YYYY-MM-DD), which
+   * sports each day had (SPORT_BIT; cards from 1.8.0 don't have it), and the minutes trained (moving time, every sport;
+   * cards from before 1.9 don't have it).
    */
-  year: { from: string; load: number[]; sports?: number[] } | null
+  year: { from: string; load: number[]; sports?: number[]; minutes?: number[] } | null
   /** Best power at CURVE_DURATIONS over the last 365 days; null when not shared. */
   curve: { s: number; w: number }[] | null
   /** Fitness (CTL) and fatigue (ATL) for the last 90 days, from `from`. */
@@ -132,13 +133,20 @@ export function buildProfileCard(i: CardInput): ProfileCard {
     const rows = i.pmc.slice(-take)
     // the PMC's days are local calendar dates (core/sport/daily-load.ts), so these line up with it
     const bits = new Map<string, number>()
-    const mark = (at: number, bit: number) => {
+    const seconds = new Map<string, number>()
+    const mark = (at: number, bit: number, movingS: number) => {
       const day = dateKey(at)
       bits.set(day, (bits.get(day) ?? 0) | bit)
+      seconds.set(day, (seconds.get(day) ?? 0) + Math.max(0, movingS))
     }
-    for (const r of rides) mark(r.startedAt, SPORT_BIT.ride)
-    for (const a of i.activities) mark(a.startedAt, SPORT_BIT[a.group])
-    year = { from: rows[0]!.date, load: rows.map((r) => Math.max(0, Math.min(999, Math.round(r.tss)))), sports: rows.map((r) => bits.get(r.date) ?? 0) }
+    for (const r of rides) mark(r.startedAt, SPORT_BIT.ride, r.movingS)
+    for (const a of i.activities) mark(a.startedAt, SPORT_BIT[a.group], a.movingS)
+    year = {
+      from: rows[0]!.date,
+      load: rows.map((r) => Math.max(0, Math.min(999, Math.round(r.tss)))),
+      sports: rows.map((r) => bits.get(r.date) ?? 0),
+      minutes: rows.map((r) => Math.min(1440, Math.round((seconds.get(r.date) ?? 0) / 60))),
+    }
   }
 
   let curve: ProfileCard['curve'] = null
@@ -277,11 +285,17 @@ export function yearDays(year: NonNullable<ProfileCard['year']>): { days: number
 
 function readYear(y: unknown): ProfileCard['year'] {
   if (!y || typeof y !== 'object') return null
-  const { from, load, sports } = y as { from?: unknown; load?: unknown; sports?: unknown }
+  const { from, load, sports, minutes } = y as { from?: unknown; load?: unknown; sports?: unknown; minutes?: unknown }
   if (typeof from !== 'string' || !Array.isArray(load)) return null
   const loads = load.map((v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0))
-  if (!Array.isArray(sports) || sports.length !== loads.length) return { from, load: loads }
-  return { from, load: loads, sports: sports.map((v) => (typeof v === 'number' && Number.isInteger(v) ? v & 15 : 0)) }
+  // each of the newer lists only when it lines up with the days
+  const sameLength = (xs: unknown): xs is unknown[] => Array.isArray(xs) && xs.length === loads.length
+  return {
+    from,
+    load: loads,
+    ...(sameLength(sports) ? { sports: sports.map((v) => (typeof v === 'number' && Number.isInteger(v) ? v & 15 : 0)) } : {}),
+    ...(sameLength(minutes) ? { minutes: minutes.map((v) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1440, Math.round(v))) : 0)) } : {}),
+  }
 }
 
 export function readCard(raw: unknown): ProfileCard | null {

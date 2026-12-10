@@ -1,0 +1,825 @@
+// The avatar in pixels: the rider standing face on, big-headed like a Mii,
+// in their kit, beside their bike, on a little backdrop of the Pixel Road's
+// sky and grass. Every piece of the wardrobe is drawn here face on (the
+// Pixel Road draws it side on, sprites-wardrobe.ts), from the same look, so
+// the avatar is always dressed as the rider rides. The pose (animate.ts)
+// moves it; turning round shows its back, jersey pockets and all.
+//
+// Coordinates: art px, y down. The feet stand on row `g`; heights up the
+// body are counted from there (`o`, up).
+import { GLOVES, type BikeLook, type EyewearLook, type HelmetLook, type JerseyLook, type Look, type PantsLook } from '../wardrobe'
+import { hex, mix, type Pixel } from '../pixel-road/color'
+import { BRAND } from '../pixel-road/palettes'
+import { pedalFrame, SpriteCache, spokeFrame } from '../pixel-road/sprites'
+import type { ArmPose, AvatarFocus, Pose } from './animate'
+import { Art } from './art'
+
+export const AVATAR_W = 120
+export const AVATAR_H = 120
+/** The row the feet stand on. */
+const GROUND = 113
+/** Across the middle of the figure. */
+const CX = 80
+
+const NIGHT = hex(BRAND.night)
+const WHITE = hex('#ffffff')
+const EYE = hex('#1b1d22')
+const MOUTH = hex('#7a3b2e')
+const SHOE = hex('#1a2034')
+const SADDLE = hex('#1b1d22')
+const TAPE = hex('#2a2f3c')
+const TYRE = hex('#171b26')
+const RIM = hex('#3b4252')
+const DISC = hex('#2a2f3c')
+const HUB = hex('#c8cfdb')
+const STEEL = hex('#c9ccd1')
+
+const shade = (c: Pixel, t = 0.28): Pixel => mix(c, NIGHT, t)
+const light = (c: Pixel, t = 0.35): Pixel => mix(c, WHITE, t)
+
+type Vec = readonly [number, number]
+
+/** The torso's half-width at height `o` (the hem is 25, the shoulders 46). */
+function halfWidth(o: number, female: boolean): number {
+  if (female) return o <= 26 ? 9 : o <= 29 ? 8 : o <= 33 ? 7 : o <= 37 ? 8 : 9
+  return o <= 26 ? 8 : o <= 31 ? 7 : o <= 35 ? 8 : o <= 38 ? 9 : 10
+}
+
+/** Hand and elbow from the shoulder of the arm on the right of the screen (x outward); the left arm mirrors it. */
+const ARMS: Record<ArmPose, { e: Vec; h: Vec }> = {
+  down: { e: [1, 10], h: [2, 19] },
+  rest: { e: [3, 9], h: [8, 16] },
+  hip: { e: [6, 8], h: [0, 15] },
+  wave1: { e: [6, -4], h: [9, -12] },
+  wave2: { e: [6, -4], h: [4, -13] },
+  up: { e: [3, -9], h: [5, -18] },
+  flex: { e: [8, 2], h: [7, -7] },
+  watch: { e: [2, 10], h: [-7, 12] },
+  chin: { e: [5, 6], h: [-4, -6] },
+  mouth: { e: [5, 7], h: [-7, -8] },
+  stretch: { e: [10, -1], h: [19, -3] },
+}
+
+const BAYER = [
+  [0, 8, 2, 10],
+  [12, 4, 14, 6],
+  [3, 11, 1, 9],
+  [15, 7, 13, 5],
+]
+
+/** The jersey's colour at (x across from the middle, o up from the feet); `arm` for a sleeve. */
+function jerseyAt(j: JerseyLook, x: number, o: number, arm: boolean): Pixel {
+  const base = hex(j.base)
+  const t = j.trim.map(hex)
+  const v = (o - 25) / 21
+  const X = x + 40
+  switch (j.pattern) {
+    case 'band':
+      return !arm && v > 0.5 && v < 0.78 ? t[0]! : base
+    case 'hoops':
+      return Math.floor(o / 2) % 2 === 1 ? t[0]! : base
+    case 'sash':
+      return !arm && Math.abs(x - (-9 + (1 - v) * 17)) < 1.8 ? t[0]! : base
+    case 'dots': {
+      const row = Math.floor(o / 4)
+      return o % 4 < 2 && (X + (row % 2) * 2) % 4 < 2 ? t[0]! : base
+    }
+    case 'lanes': {
+      const i = 43 - o
+      return !arm && i >= 0 && i < 4 ? (t[i] ?? base) : base
+    }
+    case 'cuirass':
+      return base
+    case 'stripes':
+      return X % 3 === 0 ? t[0]! : base
+    case 'chevron':
+      return !arm && Math.abs(o - (34 + Math.abs(x) * 0.9)) < 1.6 ? t[0]! : base
+    case 'halves':
+      return x >= 0 ? t[0]! : base
+    case 'fade':
+      return (BAYER[o % 4]![X % 4]! + 0.5) / 16 < Math.max(0, Math.min(1, arm ? 0.85 : v * 1.15 - 0.05)) ? t[0]! : base
+    case 'checker':
+      return (Math.floor(X / 3) + Math.floor(o / 3)) % 2 === 1 ? t[0]! : base
+    case 'flames': {
+      if (arm) return base
+      const h = 4 + 3 * Math.abs(Math.sin(x * 0.8)) + 2.5 * Math.abs(Math.sin(x * 0.33 + 1.3))
+      const up = o - 25
+      return up < h - 2.5 ? (t[1] ?? t[0]!) : up < h ? t[0]! : base
+    }
+    default:
+      return base
+  }
+}
+
+/** Where the pants stop and the skin, socks and shoes take over, up the leg (o from the ground). */
+function legAt(p: PantsLook, o: number, skin: Pixel): Pixel {
+  const base = hex(p.base)
+  const socks = hex(p.socks)
+  if (o <= 3) return p.pattern === 'greaves' ? skin : SHOE
+  switch (p.pattern) {
+    case 'tights':
+      return base
+    case 'warmers':
+      return o >= 11 ? base : o >= 8 ? skin : socks
+    case 'knickers':
+      return o >= 12 ? base : socks
+    case 'greaves':
+      return o >= 18 ? base : skin
+    case 'baggies':
+      return o >= 12 ? base : o >= 8 ? skin : socks
+    case 'jeans':
+      return o >= 6 ? base : socks
+    default:
+      return o >= 16 ? base : o >= 8 ? skin : socks
+  }
+}
+
+export interface FigureOptions {
+  /** Its back to us (turning round). */
+  back?: boolean
+}
+
+/** The rider standing, face on (or from behind), feet on `g`, in `look`. */
+export function drawFigure(look: Look, pose: Pose, g: number, opts: FigureOptions = {}): Art {
+  const back = !!opts.back
+  const female = look.body.sex === 'female'
+  const skin = hex(look.body.skin)
+  const hair = hex(look.body.hair)
+  const j = look.jersey
+  const p = look.pants
+  const body = new Art(AVATAR_W, AVATAR_H)
+  const arms = new Art(AVATAR_W, AVATAR_H)
+  const cx = CX + pose.sway
+  const lift = pose.breath
+  /** A row on the upper body: lifted by the breath. */
+  const U = (o: number) => g - o - lift
+  const bare = j.pattern === 'cuirass'
+  const pantsBase = hex(p.base)
+
+  // ---- behind everything: a cape, a ponytail
+  if (j.cape) {
+    const c = hex(j.cape)
+    body.poly(
+      [
+        [cx - 9, U(45)],
+        [cx + 9, U(45)],
+        [cx + 13, g - 5],
+        [cx + 6, g - 7],
+        [cx, g - 5],
+        [cx - 6, g - 7],
+        [cx - 13, g - 5],
+      ],
+      back ? c : shade(c, 0.35),
+    )
+  }
+  const hx = cx
+  const hy = U(60) + (pose.slump ? 1 : 0)
+  if (female && !back) {
+    // the ponytail out the back of the helmet, swinging behind the head
+    const s = pose.swing
+    body.line(hx + 8, hy - 6, hx + 13 + s, hy + 1, hair, 4)
+    body.line(hx + 13 + s, hy + 1, hx + 12 + s * 2, hy + 8, hair, 3)
+    body.dot(hx + 11 + s * 2, hy + 10, hair)
+  }
+
+  // ---- legs, feet first
+  const legW = p.pattern === 'baggies' ? 7 : 5
+  for (const side of [-1, 1] as const) {
+    const lx = cx - pose.sway + side * 4
+    for (let o = 0; o <= 24; o++) {
+      const c = legAt(p, o, skin)
+      const w = o <= 3 ? 6 : o > 11 || p.pattern !== 'baggies' ? legW : 5
+      const x0 = o <= 3 ? (side < 0 ? lx - 4 : lx - 1) : lx - Math.floor(w / 2)
+      body.rect(x0, g - o, w, 1, c)
+      // each leg's right-hand edge a shade darker, lit from the left
+      body.dot(x0 + w - 1, g - o, shade(c, 0.18))
+    }
+    // the hips join over the crotch
+    for (let o = 21; o <= 24; o++) body.rect(cx - halfWidth(25, female), g - o, halfWidth(25, female) * 2 + 1, 1, pantsBase)
+    if (p.pattern === 'panel') for (let o = 16; o <= 23; o++) body.dot(lx + side * 2, g - o, hex(p.trim))
+    if (p.pattern === 'baggies') body.rect(side < 0 ? lx - 3 : lx + 2, g - 19, 2, 4, hex(p.trim))
+    if (p.pattern === 'jeans') {
+      body.rect(lx - 3, g - 7, 7, 2, hex(p.trim))
+      body.dot(lx + side, g - 15, shade(pantsBase, 0.35))
+    }
+    if (p.pattern === 'knickers')
+      for (const [dx, o] of [
+        [0, 6],
+        [-1, 9],
+        [1, 9],
+      ] as const)
+        body.dot(lx + dx, g - o, hex(p.trim))
+    if (p.pattern === 'greaves') {
+      body.rect(lx - 2, g - 13, 5, 8, hex(p.trim))
+      body.rect(lx - 2, g - 13, 1, 8, light(hex(p.trim)))
+      body.rect(lx - 2, g - 3, 5, 1, hex(p.socks))
+      body.rect(lx - 1, g - 1, 3, 1, hex(p.socks))
+    }
+    if (p.pattern !== 'greaves') body.rect(side < 0 ? lx - 3 : lx, g - 2, 3, 1, hex('#3a4256'))
+  }
+
+  // ---- the torso
+  for (let o = 25; o <= 46; o++) {
+    const hw = halfWidth(o, female)
+    for (let x = -hw; x <= hw; x++) body.dot(cx + x, U(o), jerseyAt(j, back ? -x : x, o, false))
+    body.dot(cx + hw, U(o), shade(body.get(cx + hw, U(o)), 0.2))
+  }
+  if (p.pattern === 'greaves') {
+    // the tunic's skirt flares out under the breastplate, its hem in scallops
+    for (let o = 17; o <= 26; o++) {
+      const hw = halfWidth(26, female) + Math.round((26 - o) * 0.35)
+      for (let x = -hw; x <= hw; x++) if (o > 17 || (x + 40) % 3 !== 0) body.dot(cx + x, U(o), pantsBase)
+    }
+  }
+  if (bare) cuirass(body, j, cx, U, back)
+  if (back) {
+    // three pockets across the back of the jersey
+    const hw = halfWidth(28, female)
+    for (let x = -hw + 1; x <= hw - 1; x++) body.dot(cx + x, U(30), shade(body.get(cx + x, U(30)), 0.3))
+    for (const x of [-hw + 1 + Math.round((2 * hw - 2) / 3), -hw + 1 + Math.round((2 * (2 * hw - 2)) / 3)]) for (let o = 26; o <= 30; o++) body.dot(cx + x, U(o), shade(body.get(cx + x, U(o)), 0.3))
+  }
+  if (j.cape && back) body.poly([[cx - 9, U(45)], [cx + 9, U(45)], [cx + 12, U(20)], [cx - 12, U(20)]], hex(j.cape))
+
+  // ---- neck and head
+  body.rect(hx - 3, U(49), 7, 4, shade(skin, 0.22))
+  const faceRx = female ? 10 : 11
+  body.ellipse(hx, hy, faceRx, 11, skin)
+  for (const s of [-1, 1] as const) body.rect(s < 0 ? hx - faceRx - 1 : hx + faceRx, hy - 1, 2, 4, shade(skin, 0.15))
+  if (back) {
+    // the back of the head under the helmet: short hair, or long down to the collar
+    body.ellipse(hx, hy - 1, faceRx, female ? 10 : 8, hair, (_x, y) => y <= hy + (female ? 9 : 5))
+    if (female) {
+      body.line(hx + pose.swing, hy - 3, hx + pose.swing * 2, hy + 14, hair, 4)
+      body.dot(hx + pose.swing * 2, hy + 16, hair)
+    }
+  } else if (female) {
+    // hair down past the ears
+    for (const s of [-1, 1] as const) body.rect(s < 0 ? hx - faceRx - 2 : hx + faceRx - 1, hy - 5, 3, 11, hair)
+  } else {
+    for (const s of [-1, 1] as const) body.rect(s < 0 ? hx - faceRx : hx + faceRx - 1, hy - 5, 2, 3, hair)
+  }
+
+  helmetShape(body, look.helmet, hx, hy, hair, back, pose)
+  body.outline(NIGHT)
+
+  // ---- details inside the outline
+  if (!bare && !back) {
+    // the collar and the zip
+    for (let o = 37; o <= 46; o++) body.dot(cx, U(o), shade(body.get(cx, U(o)), 0.25))
+    body.rect(cx - 2, U(46), 5, 1, shade(body.get(cx - 2, U(46)), 0.3))
+  }
+  if (!back) face(body, look, pose, hx, hy)
+  // shades go on under the helmet's details: a track visor's lens over them, and none under the helm's cheek guards
+  // (as on the Pixel Road)
+  if (!back && look.helmet.shape !== 'crested') eyewear(body, look.eyewear, hx, hy)
+  // from behind, goggles show only their strap
+  else if (back && look.eyewear.shape === 'goggles') body.rect(hx - faceRx, hy, faceRx * 2 + 1, 2, shade(hex(look.eyewear.frame), 0.2))
+  helmetDetails(body, look.helmet, hx, hy, back, hair, skin)
+
+  // ---- arms, on a layer of their own so an arm across the body keeps its outline
+  for (const side of [-1, 1] as const) {
+    const pose1 = back ? (side < 0 ? pose.armR : pose.armL) : side < 0 ? pose.armL : pose.armR
+    const a = ARMS[pose1]
+    const hw = halfWidth(46, female)
+    const sh: Vec = [cx + side * (hw - 1), U(45)]
+    const el: Vec = [sh[0] + side * a.e[0], sh[1] + a.e[1]]
+    const hand: Vec = [sh[0] + side * a.h[0], sh[1] + a.h[1]]
+    arms.line(sh[0], sh[1], el[0], el[1], skin, 3)
+    arms.line(el[0], el[1], hand[0], hand[1], skin, 3)
+    if (bare) {
+      // a bronze bracer on the forearm
+      arms.line(el[0] + (hand[0] - el[0]) * 0.3, el[1] + (hand[1] - el[1]) * 0.3, el[0] + (hand[0] - el[0]) * 0.75, el[1] + (hand[1] - el[1]) * 0.75, hex(j.base), 3)
+    } else {
+      // the short sleeve, in the jersey's pattern
+      const sx = sh[0] + (el[0] - sh[0]) * 0.5
+      const sy = sh[1] + (el[1] - sh[1]) * 0.5
+      arms.line(sh[0], sh[1], sx, sy, WHITE, 4)
+      arms.each(
+        (_x, _y, c) => c === WHITE >>> 0,
+        (x, y) => jerseyAt(j, (back ? -1 : 1) * (x - cx), g - y - lift, true),
+      )
+    }
+    if (pose1 === 'flex') arms.rect(Math.round(el[0] - side * 3), Math.round(el[1] - 3), 3, 2, skin)
+    arms.rect(Math.round(hand[0]) - 1, Math.round(hand[1]) - 1, 3, 3, hex(GLOVES))
+  }
+  arms.outline(NIGHT)
+  body.paste(arms)
+  return body
+}
+
+/** The breastplate's sculpting, a shine down one side, bare shoulders. */
+function cuirass(body: Art, j: JerseyLook, cx: number, U: (o: number) => number, back: boolean): void {
+  const shadow = hex(j.trim[0] ?? '#7a5a1e')
+  const shine = hex(j.trim[1] ?? '#e8c374')
+  if (back) {
+    for (let o = 28; o <= 44; o++) body.dot(cx, U(o), shine)
+    return
+  }
+  for (let x = -6; x <= 6; x++) body.dot(cx + x, U(39 - Math.round(x * x * 0.08)), shadow)
+  for (let o = 29; o <= 38; o++) body.dot(cx, U(o), shadow)
+  for (const o of [31, 34]) body.rect(cx - 3, U(o), 7, 1, shadow)
+  body.rect(cx - 7, U(26), 15, 1, shadow)
+  for (let o = 40; o <= 44; o++) body.dot(cx - 6, U(o), shine)
+  body.dot(cx - 5, U(44), shine)
+}
+
+function face(body: Art, look: Look, pose: Pose, hx: number, hy: number): void {
+  const lx = pose.look
+  const dy = pose.lookDown ? 1 : 0
+  const female = look.body.sex === 'female'
+  const hair = hex(look.body.hair)
+  const skin = hex(look.body.skin)
+  for (const s of [-1, 1] as const) {
+    const ex = hx + s * 4 + lx - (s > 0 ? 1 : 0)
+    const ey = hy - 1 + dy
+    // brows, then the eye: open with a glint, half shut, or shut
+    body.rect(ex - (s < 0 ? 1 : 0), ey - 3, 3, 1, hair)
+    if (pose.eyes === 'open') {
+      body.rect(ex, ey, 2, 3, EYE)
+      body.dot(ex, ey, WHITE)
+      if (female) body.dot(s < 0 ? ex - 1 : ex + 2, ey - 1, EYE)
+    } else if (pose.eyes === 'half') {
+      body.rect(ex, ey + 1, 2, 2, EYE)
+      body.rect(ex - 1, ey + 1, 4, 1, shade(skin, 0.3))
+    } else {
+      body.rect(ex - (s < 0 ? 1 : 0), ey + 2, 3, 1, EYE)
+    }
+  }
+  body.dot(hx + lx, hy + 4 + dy, shade(skin, 0.25))
+  const my = hy + 7 + dy
+  const mx = hx + lx
+  switch (pose.mouth) {
+    case 'smile':
+      body.dot(mx - 2, my - 1, MOUTH)
+      body.dot(mx + 2, my - 1, MOUTH)
+      body.rect(mx - 1, my, 3, 1, MOUTH)
+      break
+    case 'grin':
+      body.rect(mx - 2, my - 1, 5, 1, MOUTH)
+      body.rect(mx - 1, my, 3, 1, MOUTH)
+      body.rect(mx - 1, my - 1, 3, 1, WHITE)
+      break
+    case 'open':
+      body.rect(mx - 1, my - 1, 3, 2, MOUTH)
+      body.dot(mx, my, shade(MOUTH, 0.4))
+      break
+    case 'yawn':
+      body.ellipse(mx, my, 1.4, 2, MOUTH)
+      body.dot(mx, my + 1, shade(MOUTH, 0.5))
+      break
+    case 'flat':
+      body.rect(mx - 1, my, 3, 1, MOUTH)
+      break
+  }
+}
+
+/** The helmet's outline shape: everything that changes the silhouette (the plume, a peak, the propeller), before the outline. */
+function helmetShape(body: Art, h: HelmetLook, hx: number, hy: number, hair: Pixel, back: boolean, pose: Pose): void {
+  const shell = hex(h.shell)
+  const trim = hex(h.trim)
+  const under = (rim: number) => (_x: number, y: number) => y <= rim
+  switch (h.shape) {
+    case 'aero':
+      body.ellipse(hx, hy - 7, 12, 12, shell, under(hy - 5))
+      break
+    case 'leather':
+      // a hairnet: the hair shows between leather strips
+      body.ellipse(hx, hy - 6, 12, 10, hair, under(hy - 5))
+      break
+    case 'crested':
+      body.ellipse(hx, hy - 5, 13, 11, shell, under(hy - 3))
+      body.ellipse(hx, hy - 20, 3.5, 6.5, hex(h.crest ?? h.trim))
+      if (!back)
+        for (const s of [-1, 1] as const)
+          body.poly(
+            [
+              [hx + s * 12, hy - 4],
+              [hx + s * 8, hy - 4],
+              [hx + s * 8, hy + 5],
+              [hx + s * 11, hy + 4],
+            ],
+            shell,
+          )
+      break
+    case 'cap':
+      // a cotton cap sits lower than a helmet, hair at the temples; the short peak flipped up at the front
+      body.ellipse(hx, hy - 6, 11.5, 8, shell, under(hy - 5))
+      if (!back)
+        body.poly(
+          [
+            [hx - 6, hy - 8],
+            [hx + 6, hy - 8],
+            [hx + 5, hy - 13],
+            [hx - 5, hy - 13],
+          ],
+          trim,
+        )
+      break
+    case 'propeller': {
+      body.ellipse(hx, hy - 6, 12, 9.5, shell, under(hy - 5))
+      body.rect(hx - 1, hy - 18, 3, 2, trim)
+      body.rect(hx, hy - 21, 1, 3, TAPE)
+      const half = [6, 3, 0, 3][pose.spin % 4]!
+      body.rect(hx - half, hy - 22, half * 2 + 1, 2, hex(h.crest ?? h.trim))
+      break
+    }
+    case 'mtb':
+      body.ellipse(hx, hy - 6, 13, 11, shell, under(hy - 5))
+      if (!back)
+        body.poly(
+          [
+            [hx - 12, hy - 7],
+            [hx + 12, hy - 7],
+            [hx + 13, hy - 4],
+            [hx - 13, hy - 4],
+          ],
+          trim,
+        )
+      break
+    default:
+      // road and visor
+      body.ellipse(hx, hy - 6, 13, 11, shell, under(hy - 5))
+  }
+  // straps down to the chin (caps and the helm don't have them)
+  if (!back && (h.shape === 'road' || h.shape === 'aero' || h.shape === 'visor' || h.shape === 'mtb' || h.shape === 'leather'))
+    for (const s of [-1, 1] as const) body.line(hx + s * 10, hy - 4, hx + s * 6, hy + 9, h.shape === 'leather' ? shell : TAPE)
+}
+
+/** Vents, stripes, bands, the lens: inside the helmet, after the outline. */
+function helmetDetails(body: Art, h: HelmetLook, hx: number, hy: number, back: boolean, hair: Pixel, skin: Pixel): void {
+  const shell = hex(h.shell)
+  const trim = hex(h.trim)
+  const vents = (ys: readonly [number, number][]) => {
+    for (const [dx, dy] of ys) body.rect(hx + dx, hy + dy, 2, 3, shade(shell, 0.55))
+  }
+  const shine = () => {
+    body.rect(hx - 8, hy - 13, 2, 1, light(shell, 0.55))
+    body.rect(hx - 9, hy - 12, 1, 2, light(shell, 0.45))
+  }
+  switch (h.shape) {
+    case 'road':
+      if (h.dots) for (const [dx, dy] of [[-7, -10], [-2, -14], [3, -11], [7, -8], [-4, -7], [1, -8]] as const) body.rect(hx + dx, hy + dy, 2, 2, trim)
+      else body.rect(hx - 1, hy - 16, 2, 11, trim)
+      vents([
+        [-7, -13],
+        [5, -13],
+        [-5, -16],
+        [3, -16],
+      ])
+      shine()
+      return
+    case 'aero':
+      body.rect(hx - 11, hy - 6, 23, 1, trim)
+      shine()
+      return
+    case 'leather':
+      for (const dx of [-8, -3, 2, 7]) for (let y = hy - 16; y <= hy - 5; y++) if (body.get(hx + dx, y) === hair >>> 0) body.rect(hx + dx, y, 2, 1, shell)
+      body.rect(hx - 11, hy - 6, 23, 1, shell)
+      return
+    case 'visor':
+      if (!back) {
+        body.poly(
+          [
+            [hx - 11, hy - 4],
+            [hx + 11, hy - 4],
+            [hx + 10, hy + 3],
+            [hx - 10, hy + 3],
+          ],
+          trim,
+        )
+        body.line(hx - 6, hy + 2, hx - 2, hy - 3, light(trim, 0.5))
+      }
+      shine()
+      return
+    case 'crested':
+      body.rect(hx - 12, hy - 5, 25, 1, trim)
+      body.dot(hx - 6, hy - 12, hex('#e8c374'))
+      body.dot(hx - 5, hy - 13, hex('#e8c374'))
+      return
+    case 'cap':
+      body.rect(hx - 11, hy - 7, 23, 2, trim)
+      return
+    case 'propeller':
+      body.rect(hx - 11, hy - 9, 23, 2, trim)
+      return
+    case 'mtb':
+      vents([
+        [-6, -14],
+        [4, -14],
+      ])
+      // the peak's shadow on the brow
+      if (!back) for (let x = hx - 9; x <= hx + 9; x++) if (body.get(x, hy - 3) === skin >>> 0) body.dot(x, hy - 3, shade(skin, 0.3))
+      shine()
+      return
+  }
+}
+
+function eyewear(body: Art, e: EyewearLook, hx: number, hy: number): void {
+  if (e.shape === 'none') return
+  const frame = hex(e.frame)
+  const lens = hex(e.lens)
+  const ey = hy - 1
+  switch (e.shape) {
+    case 'wrap':
+      body.rect(hx - 11, ey - 1, 23, 1, frame)
+      for (const s of [-1, 1] as const) {
+        body.rect(s < 0 ? hx - 10 : hx + 1, ey, 10, 3, lens)
+        body.rect(s < 0 ? hx - 9 : hx + 2, ey, 2, 1, light(lens, 0.5))
+      }
+      body.dot(hx, ey, frame)
+      return
+    case 'shield':
+      body.rect(hx - 11, ey - 2, 23, 1, frame)
+      body.rect(hx - 11, ey - 1, 23, 4, lens)
+      body.rect(hx - 10, ey + 3, 21, 1, lens)
+      body.line(hx - 8, ey + 2, hx - 5, ey - 1, light(lens, 0.5))
+      return
+    case 'round':
+    case 'goggles': {
+      const r = e.shape === 'round' ? 2.5 : 3
+      for (const s of [-1, 1] as const) {
+        const ex = hx + s * 4 + (s < 0 ? 0 : -1) + 0.5
+        body.each(
+          (x, y) => Math.hypot(x - ex, y - (ey + 1)) <= r - 0.3,
+          (_x, _y, c) => mix(c, lens, 0.5),
+        )
+        body.ring(ex, ey + 1, r, frame, e.shape === 'goggles' ? 2 : 1)
+      }
+      body.rect(hx - 1, ey + 1, 2, 1, frame)
+      if (e.shape === 'goggles') for (const s of [-1, 1] as const) body.rect(s < 0 ? hx - 12 : hx + 9, ey, 4, 2, shade(frame, 0.2))
+      return
+    }
+  }
+}
+
+// ---------- the bike, side on, facing left, its saddle where the rider's hand rests ----------
+
+export function drawBike(b: BikeLook, g: number): Art {
+  const art = new Art(AVATAR_W, AVATAR_H)
+  const frame = hex(b.colour)
+  const trim = hex(b.trim)
+  const Sx = CX - 18
+  const R: Vec = [Sx + 5, g - 12]
+  const F: Vec = [Sx - 34, g - 12]
+  const BB: Vec = [Sx - 6, g - 11]
+  const T: Vec = [Sx + 1, b.frame === 'mtb' ? g - 23 : g - 26]
+  const H1: Vec = [Sx - 26, b.frame === 'steel' || b.frame === 'track' ? g - 26 : g - 28]
+  const H2: Vec = [Sx - 28, g - 21]
+  const th = b.frame === 'aero' || b.frame === 'tt' ? 3 : 2
+
+  if (b.frame === 'chariot') return chariot(art, b, g)
+
+  for (const [c, rear] of [
+    [F, false],
+    [R, true],
+  ] as const)
+    wheel(art, b, c[0], c[1], rear)
+  // the frame
+  const L = (a: Vec, z: Vec, c = frame, t = 2) => art.line(a[0], a[1], z[0], z[1], c, t)
+  L(R, T, shade(frame, 0.15))
+  L(R, BB, shade(frame, 0.15))
+  L(BB, T, frame, th)
+  L(BB, H2, frame, th)
+  L(T, H1, frame, b.frame === 'tt' || b.frame === 'aero' ? 3 : 2)
+  L(H1, H2, frame, 2)
+  if (b.frame === 'mtb') {
+    // a suspension fork: the stanchions in the frame's colour, fat lowers in the trim
+    L(H2, [F[0] + 1, g - 19 + 4], STEEL, 2)
+    L([F[0] + 1, g - 15], F, trim, 3)
+  } else L(H2, F, frame, 2)
+  if (b.frame === 'steel') for (const [x, y] of [T, H1, H2, BB]) art.rect(x - 1, y - 1, 2, 2, trim)
+  else if (b.frame !== 'mtb') art.line(BB[0] + 3, BB[1] - 3, BB[0] + 10, BB[1] - 9, trim, 1)
+  // the saddle and its post
+  art.line(T[0], T[1], Sx, g - 28, STEEL, 1)
+  art.rect(Sx - 4, g - 30, 9, 2, SADDLE)
+  // the cranks
+  art.ring(BB[0], BB[1], 2.5, STEEL)
+  art.line(BB[0], BB[1], BB[0] + 3, BB[1] + 4, STEEL, 1)
+  art.rect(BB[0] + 2, BB[1] + 4, 3, 1, TAPE)
+  // the stem and bars
+  const stem: Vec = [H1[0] - 3, H1[1] - 2]
+  L(H1, stem, TAPE, 2)
+  switch (b.frame) {
+    case 'mtb':
+      L([stem[0] - 3, stem[1] - 1], [stem[0] + 3, stem[1] - 1], TAPE, 2)
+      break
+    case 'tt':
+      L(stem, [stem[0] - 4, stem[1]], TAPE, 2)
+      L([stem[0] - 4, stem[1]], [stem[0] - 5, stem[1] - 3], TAPE, 2)
+      L([stem[0], stem[1] - 2], [stem[0] - 9, stem[1] - 2], TAPE, 1)
+      break
+    case 'track':
+      L(stem, [stem[0] - 3, stem[1]], TAPE, 2)
+      L([stem[0] - 3, stem[1]], [stem[0] - 4, stem[1] + 4], TAPE, 2)
+      L([stem[0] - 4, stem[1] + 4], [stem[0] - 1, stem[1] + 5], TAPE, 2)
+      break
+    default: {
+      const flare = b.frame === 'gravel' ? 1 : 0
+      L(stem, [stem[0] - 3, stem[1]], TAPE, 2)
+      L([stem[0] - 3, stem[1]], [stem[0] - 4 - flare, stem[1] + 3], TAPE, 2)
+      L([stem[0] - 4 - flare, stem[1] + 3], [stem[0] - 2, stem[1] + 5], TAPE, 2)
+    }
+  }
+  art.outline(NIGHT)
+  return art
+}
+
+function wheel(art: Art, b: BikeLook, cx: number, cy: number, rear: boolean): void {
+  const r = 12
+  const fat = b.frame === 'mtb' || b.frame === 'gravel'
+  if (b.wheels === 'disc' && rear) {
+    art.ellipse(cx, cy, r - 1, r - 1, DISC)
+    for (const a of [-2.3, -1.9, -1.5]) art.rect(cx + Math.cos(a) * 7, cy + Math.sin(a) * 7, 2, 2, hex(b.trim))
+  } else {
+    const spokes = hex(b.spokes ?? '#8a94a8')
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI + 0.3
+      art.line(cx - Math.cos(a) * (r - 2), cy - Math.sin(a) * (r - 2), cx + Math.cos(a) * (r - 2), cy + Math.sin(a) * (r - 2), spokes, 1)
+    }
+    if (b.wheels === 'deep' || b.wheels === 'disc') {
+      art.ring(cx, cy, r - 2, RIM, 3)
+      art.rect(cx - 1, cy - r + 2, 3, 1, hex(b.trim))
+    }
+  }
+  art.ring(cx, cy, r, TYRE, fat ? 3 : 2)
+  if (b.frame === 'mtb') for (let i = 0; i < 16; i++) art.dot(cx + Math.cos((i / 16) * Math.PI * 2) * (r + 1), cy + Math.sin((i / 16) * Math.PI * 2) * (r + 1), TYRE)
+  art.rect(cx - 1, cy - 1, 2, 2, HUB)
+}
+
+/** The Roman set's chariot: a bronze car over one big wheel, a red rail, a horse's head out front. */
+function chariot(art: Art, b: BikeLook, g: number): Art {
+  const bronze = hex(b.trim)
+  const red = hex(b.spokes ?? '#a8212b')
+  const wood = hex(b.colour)
+  const cx = CX - 16
+  const cy = g - 13
+  const spokes = red
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI + 0.4
+    art.line(cx - Math.cos(a) * 11, cy - Math.sin(a) * 11, cx + Math.cos(a) * 11, cy + Math.sin(a) * 11, spokes, 1)
+  }
+  art.ring(cx, cy, 13, wood, 2)
+  art.ring(cx, cy, 11, bronze, 1)
+  art.rect(cx - 1, cy - 1, 3, 3, bronze)
+  art.poly(
+    [
+      [cx - 14, cy - 2],
+      [cx - 14, cy - 13],
+      [cx - 10, cy - 17],
+      [cx + 6, cy - 17],
+      [cx + 6, cy - 2],
+    ],
+    bronze,
+  )
+  art.rect(cx - 13, cy - 14, 18, 1, red)
+  // the pole out to the horse
+  art.line(cx - 14, cy - 4, cx - 40, cy - 10, wood, 2)
+  art.poly(
+    [
+      [cx - 40, cy - 8],
+      [cx - 44, cy - 20],
+      [cx - 50, cy - 18],
+      [cx - 52, cy - 14],
+      [cx - 46, cy - 12],
+      [cx - 44, cy - 6],
+    ],
+    bronze,
+  )
+  art.line(cx - 41, cy - 9, cx - 42, cy - 21, red, 2)
+  art.outline(NIGHT)
+  art.dot(cx - 48, cy - 16, NIGHT)
+  return art
+}
+
+// ---------- the backdrop ----------
+
+const SKY = {
+  day: ['#6fb7ec', '#8fcaf2', '#b2dcf6', '#d4ecfa'],
+  dusk: ['#3b4a8c', '#7a5a9a', '#d77a6a', '#f2b06a'],
+  night: ['#0d1730', '#14223f', '#1b2c4f', '#24365e'],
+}
+
+/** A little stretch of the Pixel Road's world behind the avatar: sky by the time of day (0 day, 0.5 dusk, 1 night), hills, grass. */
+export function drawBackdrop(art: Art, night: number, g: number, scroll = 0): void {
+  const sky = night < 0.25 ? SKY.day : night < 0.75 ? SKY.dusk : SKY.night
+  const horizon = g - 34
+  // four bands, dithered into each other over the last rows of each
+  for (let y = 0; y < horizon; y++) {
+    const band = Math.min(3, Math.floor((y / horizon) * 4))
+    const t = (y / horizon) * 4 - band
+    for (let x = 0; x < art.w; x++) {
+      const into = band < 3 && (BAYER[y % 4]![x % 4]! + 0.5) / 16 < (t - 0.6) * 2.5
+      art.dot(x, y, hex(sky[into ? band + 1 : band]!))
+    }
+  }
+  if (night >= 0.75) {
+    // stars that stay put, and a moon
+    let s = 7
+    for (let i = 0; i < 26; i++) {
+      s = (s * 1103515245 + 12345) & 0x7fffffff
+      const x = s % art.w
+      const y = (s >> 8) % (horizon - 6)
+      art.dot(x, y, hex(i % 5 === 0 ? '#ffffff' : '#9fb0d0'))
+    }
+    art.ellipse(18, 16, 5, 5, hex('#eef2f7'))
+    art.ellipse(20, 14, 4, 4, hex(sky[0]!))
+  } else art.ellipse(20, 18, 6, 6, hex(night >= 0.25 ? '#ffd08a' : '#fff2b0'))
+  const dim = (c: string) => (night >= 0.75 ? mix(hex(c), hex('#0d1730'), 0.55) : night >= 0.25 ? mix(hex(c), hex('#3b2a4a'), 0.25) : hex(c))
+  // far hills, then near ones, rolling by when the scene moves
+  for (let x = 0; x < art.w; x++) {
+    const X = x + scroll * 0.25
+    const far = Math.round(horizon - 6 - 5 * Math.sin(X * 0.05) - 3 * Math.sin(X * 0.13 + 1))
+    art.rect(x, far, 1, horizon - far + 8, dim('#8fb7a0'))
+    const X2 = x + scroll * 0.5
+    const near = Math.round(horizon + 2 - 4 * Math.sin(X2 * 0.07 + 2) - 2 * Math.sin(X2 * 0.19))
+    art.rect(x, near, 1, art.h - near, dim('#5f9a55'))
+  }
+  // the grass the rider stands on, and tufts
+  for (let y = g - 14; y < art.h; y++) art.rect(0, y, art.w, 1, dim(y < g - 11 ? '#6aae4c' : '#62a245'))
+  for (let x = 3; x < art.w; x += 9) {
+    const X = (((x + Math.round(scroll)) % art.w) + art.w) % art.w
+    art.dot(X, g - 2, dim('#7cc25a'))
+    art.dot(X + 1, g - 3, dim('#7cc25a'))
+  }
+}
+
+/** The shadow under the rider, smaller as they leave the ground. */
+export function drawShadow(art: Art, lift: number, g: number): void {
+  const rx = Math.max(6, 13 - lift)
+  for (let y = g - 1; y <= g + 1; y++)
+    for (let x = CX - rx; x <= CX + rx; x++) {
+      const u = (x - CX) / (rx + 0.3)
+      const v = (y - g) / 1.6
+      if (u * u + v * v <= 1) art.dot(x, y, mix(art.get(x, y), NIGHT, 0.35))
+    }
+}
+
+/** 0 by day, 0.5 at dusk or dawn, 1 at night, by the local hour. */
+export function nightAt(d: Date): number {
+  const h = d.getHours()
+  return h >= 7 && h < 18 ? 0 : (h >= 18 && h < 20) || (h >= 5 && h < 7) ? 0.5 : 1
+}
+
+/**
+ * Where the picture closes in for a focus, as a CSS zoom of the whole picture: the scale, and the shift (shares of
+ * its size) that brings the part to the middle without showing past an edge.
+ */
+export function focusZoom(focus: AvatarFocus): { scale: number; x: number; y: number } {
+  const at: Record<typeof focus, [number, number, number]> = {
+    all: [1, 0.5, 0.5],
+    head: [2.6, CX / AVATAR_W, 46 / AVATAR_H],
+    eyes: [3.2, CX / AVATAR_W, 52 / AVATAR_H],
+    torso: [2, CX / AVATAR_W, 78 / AVATAR_H],
+    legs: [2, CX / AVATAR_W, 101 / AVATAR_H],
+    bike: [1.4, 47 / AVATAR_W, 92 / AVATAR_H],
+  }
+  const [scale, fx, fy] = at[focus]
+  const room = (scale - 1) / (2 * scale)
+  const clamp = (f: number) => Math.min(0.5 + room, Math.max(0.5 - room, f))
+  return { scale, x: -scale * (clamp(fx) - 0.5), y: -scale * (clamp(fy) - 0.5) }
+}
+
+export interface SceneOptions {
+  /** 0 day .. 1 night. */
+  night: number
+  bike?: boolean
+}
+
+/** The whole picture: backdrop, bike, shadow and the rider in their pose. */
+export function drawAvatarScene(look: Look, pose: Pose, opts: SceneOptions): Art {
+  const art = new Art(AVATAR_W, AVATAR_H)
+  drawBackdrop(art, opts.night, GROUND)
+  if (opts.bike !== false) art.paste(drawBike(look.bike, GROUND))
+  drawShadow(art, pose.lift, GROUND)
+  const turn = Math.abs(pose.turn) < 0.18 ? Math.sign(pose.turn || 1) * 0.18 : pose.turn
+  const figure = drawFigure(look, { ...pose, armL: opts.bike === false && pose.armL === 'rest' ? 'down' : pose.armL }, GROUND - pose.lift, { back: turn < 0 })
+  art.paste(figure, 0, 0, Math.abs(turn), CX)
+  return art
+}
+
+// ---------- riding now: the Pixel Road's own rider, pedalling on a little road ----------
+
+export const RIDING_W = 64
+export const RIDING_H = 64
+const RIDING_GROUND = 55
+const sprites = new SpriteCache(96)
+
+/** The rider on their bike, pedalling at 85 rpm along a road that rolls by: half the avatar's resolution, so the road's sprite fills it. */
+export function drawRidingScene(look: Look, ms: number, night: number): Art {
+  const art = new Art(RIDING_W, RIDING_H)
+  const metres = (ms / 1000) * 8.5
+  drawBackdrop(art, night, RIDING_GROUND, metres * 6)
+  // the road, its dashes rolling by
+  const road = hex(night >= 0.75 ? '#2b2f3a' : '#4a4e58')
+  art.rect(0, RIDING_GROUND - 3, art.w, art.h - RIDING_GROUND + 3, road)
+  art.rect(0, RIDING_GROUND - 4, art.w, 1, shade(road, 0.35))
+  const dash = hex(BRAND.board)
+  const off = Math.floor(metres * 6) % 16
+  for (let x = -off; x < art.w; x += 16) art.rect(x, RIDING_GROUND + 3, 7, 1, dash)
+  const crank = (ms / 1000) * ((85 / 60) * Math.PI * 2)
+  const s = sprites.get({ kind: 'rider', frame: pedalFrame(crank), spoke: spokeFrame(metres), tilt: 0, standing: false, look })
+  const sprite = new Art(s.w, s.h)
+  sprite.px.set(s.px)
+  art.paste(sprite, 30 - s.ox, RIDING_GROUND + 1 - s.oy)
+  return art
+}

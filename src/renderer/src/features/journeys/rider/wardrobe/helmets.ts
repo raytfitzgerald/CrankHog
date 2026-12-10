@@ -2,12 +2,17 @@ import * as THREE from 'three'
 import type { HelmetLook } from '@core/wardrobe'
 
 // The helmet in each shape, built round its own centre (the middle of the
-// head, +Z forward, Y up); the rig puts it on the head bone.
+// head, +Z forward, Y up); the rig puts it on the head bone. A propeller cap's
+// blades are the object named PROPELLER, for the rig to spin.
 
 const SHELL_R = 0.118
 const SHELL_SCALE = new THREE.Vector3(1, 0.88, 1.26)
 
+/** The name of the propeller cap's blades, which the rig turns. */
+export const PROPELLER = 'propeller'
+
 const plastic = (color: string, roughness = 0.35) => new THREE.MeshStandardMaterial({ color, roughness })
+const cloth = (color: string) => new THREE.MeshStandardMaterial({ color, roughness: 0.95, side: THREE.DoubleSide })
 const bronze = (color: string) => new THREE.MeshStandardMaterial({ color, roughness: 0.38, metalness: 0.4 })
 
 /** The road helmet's dome. */
@@ -49,6 +54,51 @@ function dots(color: string): THREE.Group {
     g.add(d)
   }
   return g
+}
+
+/** A cloth crown snug over the head: a half dome a little deeper than wide. */
+function crown(mat: THREE.Material, deep = 0.5): THREE.Mesh {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(0.1, 32, 14, 0, Math.PI * 2, 0, Math.PI * deep), mat)
+  m.scale.set(0.92, 1, 1.06)
+  return m
+}
+
+/** A band round a crown's edge, `h` tall, its bottom at `y`. */
+function band(mat: THREE.Material, y: number, h: number, grow = 1.012): THREE.Mesh {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, h, 40, 1, true), mat)
+  m.scale.set(0.092 * grow, 1, 0.106 * grow)
+  m.position.y = y + h / 2
+  return m
+}
+
+/** A flipped-up peak: a strip round the front of the head, tallest in the middle, `h` at most. */
+function flippedPeak(mat: THREE.Material, h: number): THREE.Mesh {
+  const half = 0.62
+  const geo = new THREE.CylinderGeometry(1, 1, 1, 20, 1, true, -half, half * 2)
+  const p = geo.getAttribute('position')
+  for (let i = 0; i < p.count; i++) {
+    if (p.getY(i) < 0) {
+      p.setY(i, 0)
+      continue
+    }
+    // round the top edge off toward the sides
+    const t = Math.atan2(p.getX(i), p.getZ(i)) / half
+    p.setY(i, h * Math.sqrt(Math.max(0.05, 1 - t * t)))
+  }
+  geo.computeVertexNormals()
+  const m = new THREE.Mesh(geo, mat)
+  m.scale.set(0.097, 1, 0.111)
+  return m
+}
+
+/** Small things on the shell's surface, `n` pointing out at (polar `phi` from the top, `theta` round from the front), turned to lie on it. */
+function onShell(mesh: THREE.Mesh, theta: number, phi: number, scale: THREE.Vector3, r: number): THREE.Mesh {
+  const n = new THREE.Vector3(Math.sin(phi) * Math.sin(theta), Math.cos(phi), Math.sin(phi) * Math.cos(theta))
+  mesh.position.copy(n).multiplyScalar(r).multiply(scale)
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), n.clone().divide(scale).normalize())
+  // then along the head, front to back
+  mesh.rotateY(theta)
+  return mesh
 }
 
 export function buildHelmet(h: HelmetLook): THREE.Group {
@@ -139,6 +189,93 @@ export function buildHelmet(h: HelmetLook): THREE.Group {
       crest.rotation.y = Math.PI / 2
       crest.position.set(0, 0.01, -0.01)
       g.add(brow, nose, nape, stalk, crest)
+      break
+    }
+    case 'cap': {
+      // a cotton cap, pulled down a little at the back, the band round it and the short peak flipped up against the front
+      const cap = new THREE.Group()
+      const trim = cloth(h.trim)
+      const top = crown(cloth(h.shell))
+      top.position.y = 0.004
+      const button = new THREE.Mesh(new THREE.SphereGeometry(0.008, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), cloth(h.shell))
+      button.position.y = 0.104
+      // the seams between its panels, front to back and side to side
+      const seam = new THREE.MeshStandardMaterial({ color: h.trim, roughness: 0.9 })
+      for (const turn of [0, Math.PI / 2]) {
+        const s = new THREE.Mesh(new THREE.TorusGeometry(0.1015, 0.0012, 4, 40, Math.PI), seam)
+        s.scale.set(0.92, 1, 1.06)
+        s.position.y = 0.004
+        s.rotation.y = turn + Math.PI / 2
+        cap.add(s)
+      }
+      const peak = flippedPeak(trim, 0.042)
+      peak.position.set(0, 0.024, 0.004)
+      peak.rotation.x = 0.12
+      cap.add(top, button, band(trim, 0, 0.026), peak)
+      cap.rotation.x = -0.12
+      g.add(cap)
+      break
+    }
+    case 'mtb': {
+      // a trail helmet: deeper at the back, vents over the top, and a visor peak over the eyes
+      const shell = plastic(h.shell, 0.45)
+      const back = new THREE.Mesh(new THREE.SphereGeometry(SHELL_R, 28, 6, Math.PI, Math.PI, Math.PI * 0.55, Math.PI * 0.13), shell)
+      back.scale.copy(SHELL_SCALE)
+      g.add(dome(shell), back)
+      const vent = new THREE.MeshStandardMaterial({ color: '#16171a', roughness: 0.9 })
+      for (const [theta, phi] of [
+        [0, 0.35],
+        [0.5, 0.42],
+        [-0.5, 0.42],
+        [0.95, 0.62],
+        [-0.95, 0.62],
+        [0, 0.75],
+        [Math.PI, 0.55],
+      ] as const)
+        g.add(onShell(new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.006, 0.045), vent), theta, phi, SHELL_SCALE, SHELL_R))
+      // the peak: a crescent out past the brow, tipped down a little
+      const peak = new THREE.Shape()
+      const [a, b] = [1.05, -1.05]
+      const outer = (t: number) => [0.128 * Math.sin(t), 0.205 * Math.cos(t)] as const
+      const inner = (t: number) => [0.115 * Math.sin(t), 0.142 * Math.cos(t)] as const
+      peak.moveTo(...inner(b))
+      for (let i = 0; i <= 16; i++) peak.lineTo(...outer(b + ((a - b) * i) / 16))
+      for (let i = 16; i >= 0; i--) peak.lineTo(...inner(b + ((a - b) * i) / 16))
+      const visor = new THREE.Mesh(new THREE.ExtrudeGeometry(peak, { depth: 0.005, bevelEnabled: false, curveSegments: 4 }), plastic(h.trim, 0.4))
+      visor.rotation.x = Math.PI / 2 + 0.2
+      visor.position.set(0, 0.006, -0.002)
+      g.add(visor)
+      break
+    }
+    case 'propeller': {
+      // a beanie, its turned-up cuff the stripe, a button on top, and a propeller on a stalk that spins
+      const hat = new THREE.Group()
+      const knit = cloth(h.shell)
+      const trim = plastic(h.trim, 0.6)
+      hat.add(crown(knit, 0.56), band(cloth(h.trim), -0.017, 0.028, 1.03))
+      const button = new THREE.Mesh(new THREE.SphereGeometry(0.012, 14, 8), trim)
+      button.position.y = 0.1
+      button.scale.y = 0.6
+      const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.005, 0.04, 8), trim)
+      stalk.position.y = 0.12
+      const prop = new THREE.Group()
+      prop.name = PROPELLER
+      prop.position.y = 0.142
+      const blade = plastic(h.crest ?? h.trim, 0.4)
+      for (const sx of [-1, 1]) {
+        const b = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 8), blade)
+        b.scale.set(0.075, 0.004, 0.017)
+        b.position.x = sx * 0.07
+        // pitched like a fan's blades
+        b.rotation.x = sx * 0.35
+        prop.add(b)
+      }
+      const hub = new THREE.Mesh(new THREE.SphereGeometry(0.009, 12, 8), trim)
+      prop.add(hub)
+      hat.add(button, stalk, prop)
+      // pulled down at the back so it sits above the brow in front
+      hat.rotation.x = -0.24
+      g.add(hat)
       break
     }
   }

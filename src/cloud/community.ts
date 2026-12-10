@@ -9,6 +9,7 @@ import type { ActivityPush, FeedActivity, SharedActivity } from '@core/community
 import type { RideExtras } from '@core/community/extras'
 import { cleanText, hasBlockedWords } from '@core/community/filter'
 import { giftTexts } from '@core/community/gift'
+import { readAvatar, type AvatarCard } from '@core/avatar/card'
 import { readCard, type HillTime, type ProfileCard } from '@core/community/profile-card'
 import type { ReportKind, ReportReason } from '@core/community/safety'
 import type { SharedRide } from '@core/community/share'
@@ -32,6 +33,20 @@ export type ProfilePush = Omit<MyProfile, 'friendCode' | 'userId'> & {
    * Undefined leaves the card in the cloud as it is (publish.ts, when the cloud refused a new one).
    */
   card: ProfileCard | null | undefined
+  /** What the rider wears, for their avatar (core/avatar/card.ts). Undefined leaves the one in the cloud as it is. */
+  avatar?: AvatarCard | null
+}
+
+/** A friend waving at this rider (or waving back), with their name and avatar (waves_since()). */
+export interface Wave {
+  id: string
+  from: string
+  name: string
+  avatar: AvatarCard | null
+  /** Waving back at a wave of this rider's. */
+  back: boolean
+  /** When it was sent, by the database's clock, ms. */
+  at: number
 }
 
 /** A friend's profile page (rider_profile()). */
@@ -163,6 +178,8 @@ export interface FriendRow {
  */
 export const DUEL_REFUSED = 'That duel can’t start. There may be one between you already, on or waiting for an answer, or you’re no longer friends. Refresh Community and look.'
 
+/** Why a wave didn't go, when the database's rules turned it down without saying why. */
+export const WAVE_REFUSED = 'That wave didn’t go. You may no longer be friends. Refresh Community and try again.'
 /** Why a cheer or a sent workout didn't go, when the database's rules turned it down without saying why. */
 export const CHEER_REFUSED = 'That cheer didn’t go. You may no longer be friends, or you’ve sent a lot today. Refresh Community and try again later.'
 export const GIFT_REFUSED = 'That workout didn’t go. You may no longer be friends, or you’ve sent a lot today. Refresh Community and try again later.'
@@ -344,8 +361,9 @@ export class CommunityApi {
             weight_kg: p.weightKg,
             share_rides: p.shareRides,
             status: p.status?.trim() || null,
-            // left out of the row when undefined: the card already up stays
+            // left out of the row when undefined: the card (or avatar) already up stays
             ...(p.card !== undefined ? { card: p.card } : {}),
+            ...(p.avatar !== undefined ? { avatar: p.avatar } : {}),
             updated_at: new Date().toISOString(),
           },
           { onConflict: 'user_id' },
@@ -398,6 +416,32 @@ export class CommunityApi {
       shareRides: r.share_rides,
       friendsSince: ms(r.friends_since),
     }
+  }
+
+  /** A friend's avatar (or this rider's own), or null when they have none up or aren't a friend. */
+  async riderAvatar(userId: string): Promise<AvatarCard | null> {
+    return readAvatar(await this.check(this.client.rpc('rider_avatar', { p_user: userId })))
+  }
+
+  /** Waves at a friend (or back at one). The database says plainly when it's too soon or too many. */
+  async wave(to: string, back: boolean): Promise<void> {
+    const uid = await this.userId()
+    const res = await this.client.from('waves').insert({ from_user: uid, to_user: to, back })
+    if (res.error && refusedByPolicy(res.error)) throw new Error(WAVE_REFUSED)
+    await this.check(Promise.resolve(res))
+  }
+
+  /** Waves to this rider after `since` (ms, the database's clock) and in the last half hour, oldest first. */
+  async waves(since: number): Promise<Wave[]> {
+    const rows = (await this.check(this.client.rpc('waves_since', { p_since: new Date(since).toISOString() }))) as {
+      id: string
+      from_user: string
+      display_name: string
+      avatar: unknown
+      back: boolean
+      created_at: string
+    }[]
+    return (rows ?? []).map((r) => ({ id: r.id, from: r.from_user, name: cleanText(r.display_name), avatar: readAvatar(r.avatar), back: r.back, at: Date.parse(r.created_at) }))
   }
 
   async friendsNow(): Promise<FriendNow[]> {

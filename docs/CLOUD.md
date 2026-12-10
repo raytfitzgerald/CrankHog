@@ -44,6 +44,7 @@ Signed-in riders get a **Community** page:
 - **Crews.** Small groups a member asks their friends into, with their own board and a journey the crew rides together. Crew-mates who aren't friends see each other's name, photo and totals, never their rides. The database adds a board up only over this week, this month or the crew's journey (which starts by the database's clock, and runs to now), and counts crew-mates who aren't friends over the whole UTC week or month, so nobody can go back and narrow a window down to one of their rides; near the start of a week those totals can be a few hours out from the local week. A crew-mate who keeps the board open does see each total go up as a ride comes in, so they can tell what that ride added. Riders asked in and not joined yet count nothing.
 - **With a friend.** A weekly duel (one metric, Monday to Monday; the loser owes a coffee, and their profile says so until the next duel), a cheer for their race (it waits on their Home screen), a workout sent to them (it goes into their library and calendar once they take it), and racing the ghost of one of their rides. Duel, crew and challenge totals are summed in the database from shared rides (`ride_total`), so nobody's rides are shown to anyone who isn't their friend.
 - **On the feed.** Reactions beside kudos, a still of the Pixel Road where the ride ended (drawn on each device from the ride's id, nothing uploaded), Sir Loin's race, bridges and climbs from the ride, and, if the rider turns it on, their coach's shout-out for a best.
+- **Avatar and waves.** Every profile has the rider's avatar: them standing in their wardrobe beside their bike, in pixels or 3D, on the bike while they're riding now. While a friend is riding, a **Wave** button pops a note up on their screen with a wave back (in the Mac app also a macOS notification when CrankHog isn't in front; the web and iPhone apps show only the note). Their app asks for waves every 15 seconds while they ride, every minute otherwise while it's on screen.
 - **Home.** Cheers for your next race, a recap of last week with your friends on Mondays to Wednesdays, and CrankHog Wrapped (your year in review, `/community/wrapped`) from 1 December to 14 January.
 
 What friends get is each rider's choice in **Settings → Community**. All of these start on:
@@ -58,7 +59,9 @@ and these start off:
 - my next race;
 - coach shout-outs (they need AI set up).
 
-Turning off **Share my rides with friends** hides your rides altogether. Nobody sees anything before accepting a friend request. Simulated rides, file paths and positions never go up, and nothing about an imported route (its id or where on it a ride went). The schema is `supabase/migrations/*_community.sql`, `*_community_rides.sql`, `*_community_profiles.sql` and `*_community_profiles_fixes.sql`; shared workouts and group rides are planned in #92.
+Always shared with friends, whatever the switches: the avatar (`profiles.avatar`: the items worn and the body chosen on the Wardrobe page, as ids: sex, skin tone and hair colour; with sex left to the athlete profile, the profile's sex goes up as the avatar's). **Waves** (on) only decides whether friends' waves show on your devices.
+
+Turning off **Share my rides with friends** hides your rides altogether. Nobody sees anything before accepting a friend request. Simulated rides, file paths and positions never go up, and nothing about an imported route (its id or where on it a ride went). The schema is `supabase/migrations/*_community.sql`, `*_community_rides.sql`, `*_community_profiles.sql`, `*_community_profiles_fixes.sql`, `*_avatars_and_waves.sql` (the avatar friends see, and waves) and `*_waves_fixes.sql`; shared workouts and group rides are planned in #92.
 
 ### Keeping it safe
 
@@ -72,8 +75,8 @@ What App Review asks of an app where riders post for each other (guideline 1.2),
 - **Report.** A ride, a comment or a rider (name, photo, status line and race), from the menu by it; a cheer or a sent workout, by the flag on it; a crew's or custom challenge's name, from the crew page or the challenge card. The report is stored, and the content disappears at once: from the reporter, and from everyone else except its owner, until the moderator decides. The moderator is emailed.
 - **Block.** From the same menu. It ends the friendship, takes the blocked rider's comments, kudos and reactions off the blocker's rides, deletes cheers, sent workouts and duels between them, and hides each rider's things from the other everywhere, on a friend they share too. The blocked rider can't find or add the blocker again. Row-level security and the friend functions enforce it, not only the app. Riders see and undo blocks in Settings → Community.
 - **Contact.** `crankhogapp@gmail.com`, in Settings → About, Settings → Community, the report form, and on the site.
-- **Limits.** A duel is for this week or next and runs a whole week, one waiting for an answer between two riders at a time, ten a day; ten crews and ten challenges started a day (deleting them doesn't give the allowance back), sixty invitations a day to each, thirty cheers and twenty sent workouts a day (by the database's clock), thirty reports a day. A custom challenge ends today or later.
-- **Profiles.** A rider reads only their own row of `profiles`. Friends' names, photos, status lines and profile cards come through `my_friends`, `rider_profile` and `friends_now`, which hide what a report holds back.
+- **Limits.** A duel is for this week or next and runs a whole week, one waiting for an answer between two riders at a time, ten a day; ten crews and ten challenges started a day (deleting them doesn't give the allowance back), sixty invitations a day to each, thirty cheers and twenty sent workouts a day, two hundred waves a day and one to the same friend every 20 seconds (all by the database's clock, and deleting a cheer or workout doesn't give the allowance back; nobody deletes a wave), thirty reports a day. A custom challenge ends today or later. Waves are kept two days.
+- **Profiles.** A rider reads only their own row of `profiles`. Friends' names, photos, status lines and profile cards come through `my_friends`, `rider_profile` and `friends_now`, which hide what a report holds back; their avatars through `rider_avatar`, and waves (with the waver's name, held back the same way, and avatar) through `waves_since`. A block keeps both apart.
 
 **Size.** A shared ride's page is 5–20 KB in the database. Its chart copy is about 40 KB per hour of riding in Storage, roughly 80 MB a year for 10 riders.
 
@@ -129,7 +132,7 @@ A free project pauses after a week with no requests. Riders see "Couldn't reach 
    - host `smtp.resend.com`, port `465`, user `resend`, password: the Resend API key;
    - sender `riders@crankhog.app`, name `CrankHog`.
 4. **Email templates.** In Authentication → Emails, paste `supabase/templates/otp.html` into both **Confirm signup** and **Magic Link**, with the subject `Your CrankHog code`. The app signs in with the code; there are no links.
-5. **The schema.** Paste each file in `supabase/migrations/` into the SQL editor and run them in order (`*_cloud_sync.sql`, `*_community.sql`, `*_community_rides.sql`, `*_community_safety.sql`, `*_community_profiles.sql`, then `*_community_profiles_fixes.sql`), or:
+5. **The schema.** Paste each file in `supabase/migrations/` into the SQL editor and run them in order (`*_cloud_sync.sql`, `*_community.sql`, `*_community_rides.sql`, `*_community_safety.sql`, `*_community_profiles.sql`, `*_community_profiles_fixes.sql`, `*_avatars_and_waves.sql`, then `*_waves_fixes.sql`), or:
 
    ```bash
    npx supabase@3.4.0 link --project-ref <project-ref>

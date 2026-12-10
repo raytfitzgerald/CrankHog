@@ -369,19 +369,19 @@ test('the feed, with reactions and a Pixel Road still', async () => {
   await shot(page, 'community-feed')
 })
 
-test('a friend’s profile: trophy case, totals and power curve', async () => {
+test('a friend’s profile: avatar, totals, trophy case and power curve', async () => {
   const page = you!.page
   await page.getByTestId('feed-card').first().getByTestId('feed-rider').click()
   await expect(page.getByTestId('profile-header')).toContainText('Marta Lindqvist')
   await expect(page.getByTestId('profile-header')).toContainText('Lakes Spring Classic')
   await shot(page, 'community-profile')
-  // further down: her totals, a year of training, her form and levels, and her power curve beside yours. All of
+  // further down (her totals and form are up top, beside her avatar): a year of training, her levels, and her power curve beside yours. All of
   // it is taller than the window, which can't be taller than the screen, so the page gets a taller viewport
   // (through CDP: Playwright's setViewportSize would also drop the screen's scale the other pictures have)
   const scale = await page.evaluate(() => window.devicePixelRatio)
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: WIDTH, height: STATS_HEIGHT, deviceScaleFactor: scale, mobile: false })
-  await scrollToTop(page.getByText('All told', { exact: true }))
+  await scrollToTop(page.getByText('A year of training', { exact: true }))
   await shot(page, 'community-profile-stats', STATS_HEIGHT)
   await cdp.send('Emulation.clearDeviceMetricsOverride')
   await cdp.detach()

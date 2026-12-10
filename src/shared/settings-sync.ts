@@ -22,6 +22,8 @@ export const SETTINGS_SYNC: Record<keyof AppSettings, Where> = {
   rideSnapshots: 'device',
   // Month or week suits the screen: a week on the iPhone needn't turn the Mac's calendar into one.
   calendar: 'device',
+  // pixels or 3D suits the screen and the machine drawing it
+  avatar: 'device',
   // The Claude add-on is installed per Mac; two Macs mirroring one Google calendar would race.
   claude: 'device',
   googleCalendar: 'device',
@@ -112,9 +114,10 @@ function join(remote: unknown, local: unknown, fallback: unknown): { value: unkn
  * The shape of the rider settings this version puts in the account's copy. Bump it whenever a rider setting is added,
  * removed or moved to the device. A device on a newer shape puts back what an older one left out of the account's copy
  * (its schema drops settings it doesn't know); an older one never pushes back over a newer copy, so two versions never
- * push back and forth. Copies from before the wardrobe say no shape, and count as older.
+ * push back and forth. Copies from before the wardrobe say no shape, and count as older. 2: the wardrobe's shades and
+ * body (eyewear, sex, skin, hair), and Community's waves switch (community.waves).
  */
-export const RIDER_SETTINGS_VERSION = 1
+export const RIDER_SETTINGS_VERSION = 2
 
 /** Where the account's copy says its shape. Not a setting: every version's settings schema drops it from a patch. */
 const SHAPE_KEY = '#version'

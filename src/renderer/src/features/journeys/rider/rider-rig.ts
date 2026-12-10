@@ -1,20 +1,24 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
+import riderFemaleUrl from './rider-female.glb?url'
 import riderUrl from './rider.glb?url'
-import type { BikeLook, Look } from '@core/wardrobe'
+import type { BikeLook, BodyLook, Look } from '@core/wardrobe'
 import { disposeTree } from './dispose'
-import { buildArmour } from './wardrobe/armour'
-import { TUBE_SCALE, barCurve, buildChariot, buildWheel, dropsGrip, hasDrops } from './wardrobe/bikes'
-import { buildHelmet } from './wardrobe/helmets'
-import { paintLook } from './wardrobe/kit-paint'
+import { buildArmour, type Joints } from './wardrobe/armour'
+import { TUBE_SCALE, barClamp, barCurve, buildChariot, buildSuspensionFork, buildWheel, dropsGrip, gripHalfWidth, hasDrops, isFlatBar } from './wardrobe/bikes'
+import { buildEyewear } from './wardrobe/eyewear'
+import { HANG, buildPonytail } from './wardrobe/hair'
+import { PROPELLER, buildHelmet } from './wardrobe/helmets'
+import { MALE_LANDMARKS, paintFrame, paintLook, type EyeLine, type Landmarks } from './wardrobe/kit-paint'
 
-// A rider on a road bike, in three.js, for the third-person view. The body is
-// Quaternius' Universal Base Character (CC0), painted in a kit by bone; the
-// bike is built here, around the rider, so it always fits. The rider wears
-// their wardrobe (a look); a coach's plain kit is worn as a look too. The legs are
-// solved every frame (two-bone IK) so the feet stay on pedals that turn at
-// the rider's cadence. Rig space: metres, Y up, facing +Z, ground at y = 0.
+// A rider on a road bike, in three.js, for the third-person view and the
+// profile's avatar. The body is one of Quaternius' Universal Base Characters
+// (CC0), male or female, painted in a kit by bone; the bike is built here,
+// around the rider, so it always fits. The rider wears their wardrobe (a
+// look); a coach's plain kit is worn as a look too. The legs are solved every
+// frame (two-bone IK) so the feet stay on pedals that turn at the rider's
+// cadence. Rig space: metres, Y up, facing +Z, ground at y = 0.
 
 /** Where the hands are on the bars. */
 export type Grip = 'hoods' | 'drops' | 'tops'
@@ -94,22 +98,85 @@ const X = new THREE.Vector3(1, 0, 0)
 const Y = new THREE.Vector3(0, 1, 0)
 const deg = (d: number) => (d * Math.PI) / 180
 
-let template: Promise<THREE.Object3D> | null = null
-const loadTemplate = () => (template ??= new GLTFLoader().loadAsync(riderUrl).then((g) => g.scene))
+type Sex = BodyLook['sex']
+const TEMPLATE_URL: Record<Sex, string> = { male: riderUrl, female: riderFemaleUrl }
+/** Each body is loaded once and cloned for every rider; a failed load is tried again next time. */
+const templates = new Map<Sex, Promise<THREE.Object3D>>()
+function loadTemplate(sex: Sex): Promise<THREE.Object3D> {
+  let t = templates.get(sex)
+  if (!t) {
+    t = new GLTFLoader().loadAsync(TEMPLATE_URL[sex]).then((g) => g.scene)
+    t.catch(() => templates.delete(sex))
+    templates.set(sex, t)
+  }
+  return t
+}
 
-/** A plain kit as a look: road helmet with a jersey stripe, plain jersey, bibs, the road bike. */
+/**
+ * Where the eyes are in each body's rest pose, m: either side of the middle, and the front of the face there (from
+ * the source pack's own eye meshes, which the repacked bodies leave out).
+ */
+export const EYES: Record<Sex, EyeLine> = { male: { x: 0.033, y: 1.699, z: 0.084 }, female: { x: 0.033, y: 1.656, z: 0.077 } }
+
+/** The ponytail's tie, below the eyes at the back of the head: low enough to come out under any helmet, m. */
+const TIE_BELOW_EYES = 0.03
+
+/** A plain kit as a look: road helmet with a jersey stripe, plain jersey, bibs, the road bike, bare eyes, the default body in the kit's skin. */
 export function lookFromKit(kit: Kit): Look {
   return {
     helmet: { shape: 'road', shell: kit.helmet, trim: kit.jersey },
     jersey: { pattern: 'plain', base: kit.jersey, trim: [] },
     pants: { pattern: 'bibs', base: kit.shorts, trim: kit.shorts, socks: '#f1f1ee' },
     bike: { frame: 'road', colour: kit.frame, trim: kit.frame, wheels: 'spoked' },
+    eyewear: { shape: 'none', frame: '#1b1d22', lens: '#1b1d22' },
+    body: { sex: 'male', skin: kit.skin, hair: '#3b2518' },
   }
+}
+
+/** What a rig is built for beyond the look. */
+export interface RigOptions {
+  /**
+   * Seen up close, face on (the avatar): hair painted on a man's head too (a woman's always is, for her ponytail), a
+   * chin strap, and the helmet worn up off the brow so the eyes show (see HELMET_UP).
+   */
+  closeUp?: boolean
+}
+
+/**
+ * Worn up off the brow, the helmet sits this much higher, m, and tipped back this far, degrees, so its front edge
+ * clears the eyes: up close, and over glasses (on the road it otherwise sits low, as the chase camera has always seen
+ * it, and the default look is unchanged). Not the centurion's helm, which has its own eye slot.
+ */
+const HELMET_UP = { up: 0.012, back: 13 }
+/** Helmets with a chin strap, seen up close. */
+const STRAPPED: ReadonlySet<Look['helmet']['shape']> = new Set(['road', 'aero', 'visor', 'mtb'])
+
+/** A helmet's straps, from in front of each ear down under the chin, for a face with these eyes (rest pose, rig space). */
+function chinStrap(eyes: EyeLine): THREE.Group {
+  const g = new THREE.Group()
+  const mat = new THREE.MeshStandardMaterial({ color: '#1b1d22', roughness: 0.7 })
+  for (const sx of [-1, 1]) {
+    const path = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(sx * 0.074, eyes.y + 0.01, eyes.z - 0.085),
+      new THREE.Vector3(sx * 0.07, eyes.y - 0.04, eyes.z - 0.07),
+      new THREE.Vector3(sx * 0.05, eyes.y - 0.095, eyes.z - 0.045),
+      new THREE.Vector3(sx * 0.012, eyes.y - 0.118, eyes.z - 0.03),
+    ])
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(path, 16, 0.0028, 5), mat))
+  }
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.008, 0.01), mat)
+  buckle.position.set(0, eyes.y - 0.12, eyes.z - 0.03)
+  g.add(buckle)
+  return g
 }
 
 // ---- small helpers, all in the rig's own space (the rig root sits at identity while it is posed) ----
 
 const _a = new THREE.Vector3()
+const _tailWant = new THREE.Vector3()
+const _tailInRig = new THREE.Quaternion()
+const _tailRig = new THREE.Quaternion()
+const _tailParent = new THREE.Quaternion()
 const _b = new THREE.Vector3()
 const _q = new THREE.Quaternion()
 const _pq = new THREE.Quaternion()
@@ -214,6 +281,9 @@ const GLANCE_EVERY_S = [7, 15] as const
 
 const Z = new THREE.Vector3(0, 0, 1)
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
+/** How fast the propeller turns, rad/s: idly in a breeze standing still, faster with speed. */
+const PROP_IDLE = 2.2
+const PROP_PER_MPS = 3.2
 
 /** From the head bone (the top of the neck) to the middle of a worn cut-out head, m: up, and a touch forward. */
 const FACE_FROM_HEAD = new THREE.Vector3(0, 0.19, 0.04)
@@ -230,12 +300,23 @@ export class RiderRig {
   /** How much of each grip the hands are in, easing from one to the next. */
   private grip: Record<Grip, number> = { hoods: 1, drops: 0, tops: 0 }
   private bar = new THREE.Vector3()
-  /** The bike's frame, for its bars: on bullhorns (track, TT) there are no drops, so the hands stay on the hoods. */
+  /** The bike's frame, for its bars: on bullhorns (track, TT) there are no drops, so the hands stay on the hoods; on a flat bar, on the grips. */
   private frame: BikeLook['frame'] = 'road'
+  /** Which body this is. */
+  sex: Sex = 'male'
+  /** The bike and everything on it (not the shadow): the avatar stands it beside the rider. */
+  bikeGroup = new THREE.Group()
+  /** The soft shadow under the bike. */
+  shadow: THREE.Object3D | null = null
+  /** The top of the saddle, in the bike's frame: where a hand rests on a parked bike. */
+  readonly saddle = new THREE.Vector3()
+  private propeller: THREE.Object3D | null = null
+  private ponytail: THREE.Object3D | null = null
+  /** The way the ponytail hangs (rig space), eased toward where gravity and the wind take it. */
+  private readonly hang = HANG.clone()
   private clock = 0
   private glanceAt = GLANCE_EVERY_S[0] + Math.random() * 6
   private glanceSide = 1
-  private bike = new THREE.Group()
   private readonly cranks = new THREE.Group()
   private readonly wheels: THREE.Group[] = []
   private readonly legs: Leg[] = []
@@ -255,11 +336,16 @@ export class RiderRig {
     return [this.wheels[0]?.position.z ?? REAR_AXLE.z, this.wheels[1]?.position.z ?? -REAR_AXLE.z]
   }
 
-  /** A rider in `kit`, wearing `look` if given (the kit's colours then only give the skin and the back patch). */
-  static async create(kit: Kit, look?: Look): Promise<RiderRig> {
+  /**
+   * A rider in `kit`, wearing `look` if given: the body (sex, skin, hair) then comes from the look, and the kit's colours
+   * only give the back patch. Without one, the kit is worn as a plain look on the default body in the kit's skin.
+   */
+  static async create(kit: Kit, look?: Look, opts: RigOptions = {}): Promise<RiderRig> {
     const wear = look ?? lookFromKit(kit)
     const rig = new RiderRig()
-    const body = cloneSkinned(await loadTemplate())
+    const sex: Sex = wear.body.sex === 'female' ? 'female' : 'male'
+    rig.sex = sex
+    const body = cloneSkinned(await loadTemplate(sex))
     rig.body = body
     rig.root.add(body)
     let mesh: THREE.SkinnedMesh | null = null
@@ -268,7 +354,6 @@ export class RiderRig {
     })
     if (!mesh) throw new Error('rider model has no skinned mesh')
     const skinned: THREE.SkinnedMesh = mesh
-    paintLook(skinned, wear, kit.skin)
     rig.root.updateMatrixWorld(true)
     const bone = (n: string) => {
       const b = skinned.skeleton.bones.find((x) => x.name === n)
@@ -278,16 +363,66 @@ export class RiderRig {
     rig.bones = bone
     for (const b of skinned.skeleton.bones) rig.rest.set(b, b.quaternion.clone())
 
-    // the helmet, on the head bone while the body still stands as modelled
+    // painted while the body still stands as modelled; a body other than the male's through its own landmarks
     const top = new THREE.Box3().setFromObject(skinned).max.y
+    const y = (n: string) => at(bone(n)).y
+    const landmarks: Landmarks = {
+      ankle: y('foot_l'),
+      knee: y('calf_l'),
+      hip: y('thigh_l'),
+      waist: y('spine_01'),
+      chest: y('spine_03'),
+      shoulder: y('upperarm_l'),
+      neck: y('neck_01'),
+      head: y('Head'),
+      top,
+      shoulderX: Math.abs(at(bone('upperarm_l')).x),
+    }
+    const eyes = EYES[sex]
+    const hair = sex === 'female' || opts.closeUp ? { colour: wear.body.hair, eyes, long: sex === 'female' } : null
+    paintLook(skinned, wear, wear.body.skin, { frame: paintFrame(landmarks), hair })
+
+    // the helmet, on the head bone while the body still stands as modelled
     const head = bone('Head')
     const helmet = buildHelmet(wear.helmet)
     helmet.position.set(0, top - 0.098, at(head).z + 0.01)
+    if ((opts.closeUp || wear.eyewear.shape !== 'none') && wear.helmet.shape !== 'crested') {
+      helmet.position.y += HELMET_UP.up
+      helmet.rotation.x = -deg(HELMET_UP.back)
+    }
     rig.root.add(helmet)
     head.attach(helmet)
     rig.helmet = helmet
-    // armour that moves with a bone (greaves, shoulder plates), placed while the body still stands as modelled
-    for (const piece of buildArmour(wear)) {
+    rig.propeller = helmet.getObjectByName(PROPELLER) ?? null
+    if (opts.closeUp && STRAPPED.has(wear.helmet.shape)) {
+      const strap = chinStrap(eyes)
+      rig.root.add(strap)
+      head.attach(strap)
+    }
+    // eyewear in front of the eyes
+    if (wear.eyewear.shape !== 'none') {
+      const glasses = buildEyewear(wear.eyewear)
+      glasses.position.set(0, eyes.y, eyes.z)
+      rig.root.add(glasses)
+      head.attach(glasses)
+    }
+    // her ponytail, out from under the back of the helmet
+    if (sex === 'female') {
+      const tie = new THREE.Vector3(0, eyes.y - TIE_BELOW_EYES, 0)
+      tie.z = backOfHead(skinned, tie.y) - 0.006
+      const tail = buildPonytail(wear.body.hair)
+      tail.position.copy(tie)
+      rig.root.add(tail)
+      head.attach(tail)
+      rig.ponytail = tail
+    }
+    // armour that moves with a bone (greaves, shoulder plates, hems), placed while the body still stands as modelled;
+    // on a body other than the male's, at its own joints
+    const joints: Joints | undefined =
+      paintFrame(landmarks) === null
+        ? undefined
+        : { knee: at(bone('calf_l')), ankle: at(bone('foot_l')).add(new THREE.Vector3(0, 0.1 - MALE_LANDMARKS.ankle, 0)), shoulder: at(bone('upperarm_l')) }
+    for (const piece of buildArmour(wear, joints)) {
       rig.root.add(piece.mesh)
       bone(piece.bone).attach(piece.mesh)
     }
@@ -330,11 +465,14 @@ export class RiderRig {
 
     // seated, the hands fall a little ahead of and below the shoulders: the bars are built to meet them there
     rig.holdBody(0, 0)
+    const flat = isFlatBar(wear.bike.frame)
     for (const s of ['l', 'r'] as const) {
       const sh = at(bone(`upperarm_${s}`))
       const sx = Math.sign(sh.x) || (s === 'l' ? 1 : -1)
       const hood = sh.clone().addScaledVector(new THREE.Vector3(0, -0.78, 0.63).normalize(), 0.93 * arm)
-      hood.x = sx * 0.2
+      // a flat bar is held wide, and a little higher and nearer: a mountain bike sits the rider up
+      if (flat) hood.add(new THREE.Vector3(0, 0.05, -0.04))
+      hood.x = sx * gripHalfWidth(wear.bike.frame)
       rig.arms.push({
         sx,
         upper: bone(`upperarm_${s}`),
@@ -369,12 +507,17 @@ export class RiderRig {
     return rig
   }
 
-  /** The body from the waist up, leaning onto the bars, its hips at the saddle (or above the pedals, standing). */
-  private holdBody(stand: number, sway: number, extra: { lean: number; nod: number; yaw: number } = { lean: 0, nod: 0, yaw: 0 }): void {
-    const bone = this.bones
+  /** Every bone back as modelled (standing, arms out in a T), the body where it was loaded. */
+  toRest(): void {
     for (const [b, q] of this.rest) b.quaternion.copy(q)
     this.body.position.set(0, 0, 0)
     this.root.updateMatrixWorld(true)
+  }
+
+  /** The body from the waist up, leaning onto the bars, its hips at the saddle (or above the pedals, standing). */
+  private holdBody(stand: number, sway: number, extra: { lean: number; nod: number; yaw: number } = { lean: 0, nod: 0, yaw: 0 }): void {
+    const bone = this.bones
+    this.toRest()
     const lean = (n: string, d: number) => turn(bone(n), _q.setFromAxisAngle(X, deg(d)))
     lean('pelvis', mix(SEATED.pelvis, STANDING.pelvis, stand) + extra.lean * 0.4)
     turn(bone('pelvis'), _q.setFromAxisAngle(Z, deg(sway)))
@@ -418,11 +561,11 @@ export class RiderRig {
     const bike = new THREE.Group()
     const add = (...o: THREE.Object3D[]) => bike.add(...o)
 
-    // the front end, worked back from the hoods
-    const hoodZ = (hoods[0]!.z + hoods[1]!.z) / 2
-    const hoodY = (hoods[0]!.y + hoods[1]!.y) / 2
-    const bar = new THREE.Vector3(0, hoodY - 0.01, hoodZ - 0.085)
-    const htTop = bar.clone().add(new THREE.Vector3(0, -0.035, -0.1))
+    // the front end, worked back from the hoods (or a flat bar's grips)
+    const flat = isFlatBar(look.frame)
+    const bar = barClamp(look.frame, hoods[0]!.clone().add(hoods[1]!).multiplyScalar(0.5))
+    // a mountain bike's stem is short
+    const htTop = bar.clone().add(new THREE.Vector3(0, -0.035, flat ? -0.065 : -0.1))
     const steer = new THREE.Vector3(0, -Math.sin(HEAD_ANGLE), Math.cos(HEAD_ANGLE))
     const htBot = htTop.clone().addScaledVector(steer, 0.15)
     const front = htTop
@@ -456,8 +599,9 @@ export class RiderRig {
           frame,
         ),
       )
-      add(tube(htBot.clone().setX(sx * 0.035), front.clone().setX(sx * 0.05), 0.011 * k, frame, 0.016 * k))
+      if (!flat) add(tube(htBot.clone().setX(sx * 0.035), front.clone().setX(sx * 0.05), 0.011 * k, frame, 0.016 * k))
     }
+    if (flat) add(buildSuspensionFork(htBot, front, look, { black, metal }))
     // a steel frame's lugs, and the decal down an aero or TT frame's down tube
     if (look.frame === 'steel') {
       const lug = new THREE.MeshStandardMaterial({ color: look.trim, roughness: 0.2, metalness: 0.9 })
@@ -475,6 +619,7 @@ export class RiderRig {
     // saddle, stem, bars (drops, bullhorns, or bullhorns with TT extensions) and hoods
     const seat = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.035, 0.27), black)
     seat.position.copy(saddle).add(new THREE.Vector3(0, -0.005, 0.025))
+    this.saddle.copy(seat.position).add(new THREE.Vector3(0, 0.0175, 0))
     add(seat, tube(htTop, bar, 0.016, black))
     add(tube(bar.clone().setX(-0.2), bar.clone().setX(0.2), 0.012, black))
     const drops = hasDrops(look.frame)
@@ -486,6 +631,14 @@ export class RiderRig {
         const hood = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, 0.07), black)
         hood.position.set(sx * 0.2, bar.y + 0.02, bar.z + 0.075)
         add(hood)
+      }
+      if (flat) {
+        // rubber grips at the ends, and a brake lever reaching forward of each
+        const [end] = path.getPoints(1).slice(-1)
+        const inner = path.getPointAt(0.55)
+        const grip = tube(inner, end!, 0.016, black)
+        const lever = tube(inner.clone().add(new THREE.Vector3(-sx * 0.01, 0, 0)), inner.clone().add(new THREE.Vector3(sx * 0.07, -0.01, 0.045)), 0.0045, metal)
+        add(grip, lever)
       }
       if (look.frame === 'tt') {
         add(tube(new THREE.Vector3(sx * 0.06, bar.y + 0.04, bar.z - 0.02), new THREE.Vector3(sx * 0.06, bar.y + 0.06, bar.z + 0.3), 0.011, black))
@@ -534,10 +687,74 @@ export class RiderRig {
     shadow.scale.set(0.75, 1.75, 1)
     shadow.position.set(0, 0.03, (REAR_AXLE.z + front.z) / 2)
     this.root.add(shadow)
+    this.shadow = shadow
 
-    this.bike = bike
+    this.bikeGroup = bike
     this.root.add(bike)
     return { pedals }
+  }
+
+  /** The ponytail hanging with gravity and streaming back with speed (`sway` swings it side to side), and the propeller turning. */
+  animateExtras(dt: number, speedMps: number, sway = 0): void {
+    if (this.propeller) this.propeller.rotation.y = (this.propeller.rotation.y + (PROP_IDLE + PROP_PER_MPS * speedMps) * dt) % TAU
+    const tail = this.ponytail
+    if (!tail?.parent) return
+    const wind = Math.min(1, speedMps / 7)
+    // every frame, for every rider with a ponytail: scratch objects, never new ones
+    const want = _tailWant.set(sway * 0.35, -(1 - 0.6 * wind), -(0.12 + 1.1 * wind)).normalize()
+    this.hang.lerp(want, Math.min(1, dt * 7)).normalize()
+    // the tail's own frame turned so it hangs along `hang` in the rig, then as seen from the head it's tied to
+    const inRig = _tailInRig.setFromUnitVectors(HANG, this.hang)
+    const rig = this.root.getWorldQuaternion(_tailRig)
+    const parent = tail.parent.getWorldQuaternion(_tailParent)
+    tail.quaternion.copy(parent.invert().multiply(rig).multiply(inRig))
+    tail.updateMatrixWorld(true)
+  }
+
+  /** A bone by name. */
+  bone(name: string): THREE.Bone {
+    return this.bones(name)
+  }
+
+  /** The loaded body (the skeleton's root object), which the rig moves to place the hips. */
+  get model(): THREE.Object3D {
+    return this.body
+  }
+
+  /** Turns a bone by `degrees` about an axis given in rig space (pose with the rig at the origin, see `posed`). */
+  turnBone(name: string, axis: THREE.Vector3, degrees: number): void {
+    turn(this.bones(name), _q.setFromAxisAngle(axis, deg(degrees)))
+  }
+
+  /**
+   * Reaches an arm's hand (or a leg's ankle) to `target`, the elbow or knee bent toward `hint`, all in rig space; an
+   * arm's hand then points its fingers at `fingers`, a leg's foot its ball at `fingers`.
+   */
+  reach(limb: 'arm' | 'leg', side: 'l' | 'r', target: THREE.Vector3, hint: THREE.Vector3, fingers?: THREE.Vector3): void {
+    const b = this.bones
+    const [upper, lower, end, tip] = limb === 'arm' ? [b(`upperarm_${side}`), b(`lowerarm_${side}`), b(`hand_${side}`), b(`middle_01_${side}`)] : [b(`thigh_${side}`), b(`calf_${side}`), b(`foot_${side}`), b(`ball_${side}`)]
+    const l1 = at(upper).distanceTo(at(lower, _b))
+    const l2 = at(lower).distanceTo(at(end, _b))
+    const mid = joint(at(upper), target, l1, l2, hint)
+    aim(upper, lower, mid)
+    aim(lower, end, target)
+    if (fingers) aim(end, tip, fingers)
+  }
+
+  /** Poses the rig with `fn` as update does: at the origin, facing +Z, then put back where it stands. */
+  posed(fn: () => void): void {
+    const p = this.root.position.clone()
+    const q = this.root.quaternion.clone()
+    const s = this.root.scale.clone()
+    this.root.position.set(0, 0, 0)
+    this.root.quaternion.identity()
+    this.root.scale.set(1, 1, 1)
+    this.root.updateMatrixWorld(true)
+    fn()
+    this.root.position.copy(p)
+    this.root.quaternion.copy(q)
+    this.root.scale.copy(s)
+    this.root.updateMatrixWorld(true)
   }
 
   /** Where a hand goes on the bars in each grip, in the bike's frame. */
@@ -586,7 +803,7 @@ export class RiderRig {
     } else this.crank = (this.crank + this.crankRate * dt) % TAU
     this.stand += ((m.standing ? 1 : 0) - this.stand) * ease(2.5)
     this.effort += (Math.min(1.8, Math.max(0, m.effort)) - this.effort) * ease(1)
-    const grip: Grip = this.stand > 0.5 || (m.grip === 'drops' && !hasDrops(this.frame)) ? 'hoods' : m.grip
+    const grip: Grip = this.stand > 0.5 || (m.grip === 'drops' && !hasDrops(this.frame)) || (m.grip === 'tops' && isFlatBar(this.frame)) ? 'hoods' : m.grip
     let total = 0
     for (const g of GRIPS) total += this.grip[g] += ((g === grip ? 1 : 0) - this.grip[g]) * ease(2.2)
     for (const g of GRIPS) this.grip[g] /= total
@@ -614,9 +831,9 @@ export class RiderRig {
 
     // pushing down on the right pedal (the first half-turn) rocks the bike to the left, and the hips go with the stroke
     const push = Math.sin(this.crank) * Math.min(1, this.crankRate / 3)
-    this.bike.quaternion.setFromAxisAngle(Z, deg(-push * ROCK * this.stand))
+    this.bikeGroup.quaternion.setFromAxisAngle(Z, deg(-push * ROCK * this.stand))
     this.holdBody(this.stand, push * mix(mix(SWAY_EASY, SWAY_HARD, hard), SWAY_STANDING, this.stand), { lean: gripLean + hard * 4 + breath * 0.4, nod, yaw })
-    const onBike = (v: THREE.Vector3) => v.clone().applyQuaternion(this.bike.quaternion)
+    const onBike = (v: THREE.Vector3) => v.clone().applyQuaternion(this.bikeGroup.quaternion)
 
     for (const a of this.arms) {
       const sh = at(a.upper)
@@ -628,7 +845,9 @@ export class RiderRig {
       const elbow = joint(sh, hand, a.l1, a.l2, onBike(hint))
       aim(a.upper, a.lower, elbow)
       aim(a.lower, a.hand, hand)
-      aim(a.hand, a.finger, hand.clone().add(onBike(new THREE.Vector3(0, -0.02 - 0.05 * this.grip.drops, 0.1))))
+      // round a flat bar's grip the fingers curl down over it
+      const flat = isFlatBar(this.frame) ? 1 : 0
+      aim(a.hand, a.finger, hand.clone().add(onBike(new THREE.Vector3(0, -0.02 - 0.05 * this.grip.drops - 0.04 * flat, 0.1 - 0.02 * flat))))
     }
     for (const s of this.legs) {
       // the right foot (the chainring side, -X) leads; the left is half a turn behind
@@ -651,6 +870,15 @@ export class RiderRig {
     this.root.position.copy(p)
     this.root.quaternion.copy(q)
     this.root.updateMatrixWorld(true)
+    this.animateExtras(dt, m.speedMps, push * (0.5 + this.stand))
     if (this.face) this.root.worldToLocal(this.bones('Head').getWorldPosition(this.face.position)).add(FACE_FROM_HEAD)
   }
+}
+
+/** How far back the back of the head is at height `y` (rest pose, near the middle), m. */
+function backOfHead(mesh: THREE.SkinnedMesh, y: number): number {
+  const pos = mesh.geometry.getAttribute('position')
+  let back = 0
+  for (let i = 0; i < pos.count; i++) if (Math.abs(pos.getX(i)) < 0.025 && Math.abs(pos.getY(i) - y) < 0.012) back = Math.min(back, pos.getZ(i))
+  return back
 }

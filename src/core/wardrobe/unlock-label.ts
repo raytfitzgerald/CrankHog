@@ -21,7 +21,11 @@ const metres = (n: number, u: UnitSystem): string => `${up(toFt(n, u))} ${elevat
 
 /** Achievements whose own description doesn't read as something to do. */
 const ACHIEVEMENT_LABEL: Record<string, string> = {
+  'wkg-3.5': 'Reach 3.5 W/kg',
   'wkg-4': 'Reach 4 W/kg',
+  'wkg-4.5': 'Reach 4.5 W/kg',
+  'week-3': 'Ride three times in seven days',
+  'week-5': 'Ride five times in seven days',
 }
 
 /** The leading words two lines share ("Start a ride"). */
@@ -66,6 +70,10 @@ export function unlockLabel(rule: Unlock, units: UnitSystem): string {
       return `Ride ${up(rule.hours)} h in total`
     case 'distance':
       return `Ride ${km(rule.km, units)} in total`
+    case 'climb':
+      return `Climb ${metres(rule.m, units)} in total`
+    case 'journeys':
+      return rule.count === 1 ? 'Finish a journey' : `Finish ${up(rule.count)} journeys`
     case 'achievement':
       return achievementsLabel(rule.ids)
     case 'month-goal':
@@ -91,6 +99,10 @@ export function progressLabel(rule: Unlock, p: Progress, units: UnitSystem): str
       return of(down(p.value), up(p.target), 'h')
     case 'distance':
       return dist()
+    case 'climb':
+      return climb()
+    case 'journeys':
+      return of(down(p.value), up(p.target), 'journeys')
     case 'month-goal':
       if (rule.goal === 'distance') return `Best month ${dist()}`
       if (rule.goal === 'time') return `Best month ${of(down(p.value), up(p.target), 'h')}`

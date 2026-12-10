@@ -162,7 +162,7 @@ export function rasterSprite(key: SpriteKey): Sprite {
     const [cx, cy] = P(hx, -7)
     wheels.circle(cx, cy, r, K.tire, PART.wheel)
     wheels.circle(cx, cy, r - 1, K.tire, PART.wheel)
-    if (look && Wd.wheelExtras(wheels, cx, cy, r, look.bike, hx < 0, K.tire)) continue
+    if (look && Wd.wheelExtras(wheels, cx, cy, r, look.bike, hx < 0, K.tire, sa)) continue
     for (const a of [sa, sa + Math.PI / 2]) {
       const dx = Math.cos(a) * (r - 1.5)
       const dy = Math.sin(a) * (r - 1.5)
@@ -208,6 +208,7 @@ export function rasterSprite(key: SpriteKey): Sprite {
   L(BB, headBot, K.frame, tube)
   L(headTop, headBot, K.frame)
   L(headBot, [11, -7], K.frame)
+  if (look) Wd.fork(pen, look.bike, headBot, [11, -7])
   L(BB, [-11, -7], K.frame, 1)
   L(seatTop, [-11, -7], K.frame, 1)
   L([-8, -21], [-3, -21], K.shorts)
@@ -252,14 +253,17 @@ export function rasterSprite(key: SpriteKey): Sprite {
   if (K.head === 'human') {
     const hr = 3.6
     body.disc(X, Y, hr, K.skin)
-    for (let dy = -Math.ceil(hr + 1); dy <= 0; dy++) {
-      const q = (hr + 1) * (hr + 1) - dy * dy
-      if (q < 0) continue
-      const w = Math.round(Math.sqrt(q))
-      body.rect(X - w, Y + dy - 1, 2 * w + 1, 1, K.helmet)
+    if (look) Wd.hair(body, look.body, X, Y)
+    if (!look || !Wd.dome(body, look.helmet, X, Y)) {
+      for (let dy = -Math.ceil(hr + 1); dy <= 0; dy++) {
+        const q = (hr + 1) * (hr + 1) - dy * dy
+        if (q < 0) continue
+        const w = Math.round(Math.sqrt(q))
+        body.rect(X - w, Y + dy - 1, 2 * w + 1, 1, K.helmet)
+      }
+      body.rect(Math.round(X + hr), Y - 2, 2, 1, K.helmet)
     }
-    body.rect(Math.round(X + hr), Y - 2, 2, 1, K.helmet)
-    if (look) Wd.helmet(body, look.helmet, X, Y)
+    if (look) Wd.helmet(body, look.helmet, X, Y, key.spoke)
   } else {
     const hr = 6
     body.disc(X, Y, hr, K.skin)
@@ -290,7 +294,7 @@ export function rasterSprite(key: SpriteKey): Sprite {
 
   // details after the outline, so they stay crisp
   if (look) {
-    Wd.helmetDetails(body, look.helmet, X, Y, K)
+    Wd.helmetDetails(body, look.helmet, X, Y, K, look.eyewear)
     if (look.bike.frame === 'chariot') Wd.horseEye(pen)
   } else if (K.head === 'human') {
     body.rect(X - 2, Y - 4, 3, 1, K.stripe)

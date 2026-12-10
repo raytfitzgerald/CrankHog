@@ -1,4 +1,4 @@
-import { createHashHistory, createRootRoute, createRoute, createRouter } from '@tanstack/react-router'
+import { createHashHistory, createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router'
 import { AppShell } from './AppShell'
 import { HomePage } from '../features/home/HomePage'
 import { DevicesPage } from '../features/devices/DevicesPage'
@@ -18,7 +18,7 @@ import { FriendRidePage } from '../features/community/FriendRidePage'
 import { RiderProfilePage } from '../features/community/RiderProfilePage'
 import { CrewPage } from '../features/community/CrewPage'
 import { WrappedPage } from '../features/community/WrappedPage'
-import { WardrobePage } from '../features/wardrobe/WardrobePage'
+import { YouPage, type YouTab } from '../features/you/YouPage'
 
 const rootRoute = createRootRoute({ component: AppShell })
 
@@ -53,7 +53,20 @@ const settingsRoute = createRoute({
 const calendarRoute = createRoute({ getParentRoute: () => rootRoute, path: '/calendar', component: CalendarPage })
 const fitnessRoute = createRoute({ getParentRoute: () => rootRoute, path: '/fitness', component: FitnessPage })
 const coachRoute = createRoute({ getParentRoute: () => rootRoute, path: '/coach', component: CoachChatPage })
-const wardrobeRoute = createRoute({ getParentRoute: () => rootRoute, path: '/wardrobe', component: WardrobePage })
+const youRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/you',
+  validateSearch: (s: Record<string, unknown>): { tab?: YouTab } => (s.tab === 'profile' || s.tab === 'wardrobe' ? { tab: s.tab } : {}),
+  component: YouPage,
+})
+// the Wardrobe lives on the You page now; old links (and muscle memory) still get there
+const wardrobeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/wardrobe',
+  beforeLoad: () => {
+    throw redirect({ to: '/you', search: { tab: 'wardrobe' } })
+  },
+})
 const communityRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/community',
@@ -81,6 +94,7 @@ const routeTree = rootRoute.addChildren([
   settingsRoute,
   fitnessRoute,
   coachRoute,
+  youRoute,
   wardrobeRoute,
   communityRoute,
   friendRideRoute,

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Check, Lock } from 'lucide-react'
-import { DEFAULT_OUTFIT, inscribes, itemById, itemsFor, keyMatcher, progressLabel, resolveLook, ROMAN_SECRET, unlockLabel, type Look, type Slot, type WardrobeItem } from '@core/wardrobe'
+import { DEFAULT_OUTFIT, HAIR_COLOURS, inscribes, itemById, itemsFor, keyMatcher, progressLabel, resolveLook, ROMAN_SECRET, SKIN_TONES, unlockLabel, type Look, type Slot, type Swatch, type WardrobeItem } from '@core/wardrobe'
 import { dialogOpen, isShortcut } from '../../app/hotkeys'
 import type { AppSettings } from '@shared/settings'
 import { patchSettings, settingsStore, useSettings } from '../../stores/settings'
@@ -10,6 +10,8 @@ import { Card } from '../../ui/Card'
 import { PageHeader } from '../../ui/PageHeader'
 import { Segmented } from '../../ui/Segmented'
 import { cn } from '../../ui/cn'
+import { SLOT_FOCUS } from '@core/avatar/animate'
+import { AvatarStage } from '../avatar/AvatarStage'
 import { PixelScene, PixelSprite } from './pixel'
 import { releaseStills, riderStills } from './rider-still'
 
@@ -19,11 +21,15 @@ import { releaseStills, riderStills } from './rider-still'
 // Roman set isn't listed until it's found: SPQR typed on this page, or written
 // into the field a long press on the rider brings up (the iPhone has no keys).
 
-const SLOTS: { value: Slot; label: string }[] = [
+type Tab = Slot | 'you'
+// You first: the body comes before what's worn on it, and it's where the page opens
+const SLOTS: { value: Tab; label: string }[] = [
+  { value: 'you', label: 'You' },
   { value: 'helmet', label: 'Helmet' },
   { value: 'jersey', label: 'Jersey' },
   { value: 'pants', label: 'Pants' },
   { value: 'bike', label: 'Bike' },
+  { value: 'eyewear', label: 'Shades' },
 ]
 /** How long a press on the rider takes to bring up the inscription, ms. */
 const LONG_PRESS_MS = 700
@@ -33,8 +39,8 @@ const LONG_PRESS_MS = 700
  */
 const SEEN_AFTER_MS = 500
 
-/** The default rider in one item, for its tile. */
-const itemLook = (item: WardrobeItem): Look => resolveLook({ ...DEFAULT_OUTFIT, [item.slot]: item.id }, WARDROBE_ACCENT)
+/** The rider in one item, for its tile, on their own body. */
+const itemLook = (item: WardrobeItem, body: Look['body']): Look => resolveLook({ ...DEFAULT_OUTFIT, [item.slot]: item.id }, WARDROBE_ACCENT, body)
 
 const slotOf = (id: string): Slot | undefined => itemById(id)?.slot
 
@@ -69,23 +75,33 @@ async function markSeen(slots: readonly Slot[]): Promise<string[]> {
 /** Adds the secret to the rider's wardrobe settings; false when it was already found. */
 const findSecret = (): Promise<boolean> => patchWardrobe((w) => (w.secrets.includes(ROMAN_SECRET) ? null : { secrets: [...w.secrets, ROMAN_SECRET] }))
 
-function RiderStill({ look }: { look: Look }) {
+/**
+ * The rider on the bike in 3D, as a still: the page keeps one live 3D scene (the avatar above), so this is drawn once
+ * per look and its renderer let go straight after.
+ */
+function RidingStill({ look }: { look: Look }) {
   const [src, setSrc] = useState<string | null>(null)
   useEffect(() => {
     let live = true
     riderStills(look, ['three'])
       .then((s) => live && setSrc(s.three))
       .catch((e: unknown) => console.error('[wardrobe] the 3D rider could not be drawn', e))
+      .finally(() => void releaseStills())
     return () => {
       live = false
     }
   }, [look])
   // not draggable and not a target, so a long press on the iPhone stays the card's (no image callout to cancel it)
-  return src ? <img src={src} alt="" draggable={false} className="pointer-events-none h-auto w-full rounded-lg" /> : <div className="aspect-[4/3] w-full rounded-lg bg-panel-2" />
+  return src ? (
+    <img src={src} alt="You on the bike" draggable={false} className="pointer-events-none mt-3 h-auto w-full rounded-lg" data-testid="wardrobe-ride-still" />
+  ) : (
+    <div className="mt-3 aspect-[4/3] w-full rounded-lg bg-panel-2" />
+  )
 }
 
 function ItemTile({ item, worn, open, fresh, note, onWear, compact }: { item: WardrobeItem; worn: boolean; open: boolean; fresh: boolean; note: string; onWear: () => void; compact?: boolean }) {
-  const look = useMemo(() => itemLook(item), [item])
+  const body = useWardrobe((s) => s.look.body)
+  const look = useMemo(() => itemLook(item, body), [item, body])
   return (
     <button
       type="button"
@@ -111,8 +127,11 @@ function ItemTile({ item, worn, open, fresh, note, onWear, compact }: { item: Wa
   )
 }
 
-export function WardrobePage() {
-  const [slot, setSlot] = useState<Slot>('helmet')
+/** The Wardrobe, on the You page beside your profile (`embedded`: no page title or margins of its own). */
+export function WardrobePage({ embedded = false }: { embedded?: boolean }) {
+  const [tab, setTab] = useState<Tab>('you')
+  const view = useSettings((s) => s.avatar.view)
+  const slot: Slot = tab === 'you' ? 'helmet' : tab
   const [inscribing, setInscribing] = useState(false)
   const [inscription, setInscription] = useState('')
   const [notice, setNotice] = useState<string | null>(null)
@@ -126,21 +145,21 @@ export function WardrobePage() {
 
   // New unlocks stay marked "New" while the rider is here. Those in the tabs they looked at count as seen once they
   // leave, or put the app away (the badge clears then); a tab with new items they haven't looked at yet has a dot.
-  const [viewed, setViewed] = useState<readonly Slot[]>([])
-  const viewedRef = useRef<readonly Slot[]>([])
+  const [viewed, setViewed] = useState<readonly Tab[]>([])
+  const viewedRef = useRef<readonly Tab[]>([])
   const [seenHere, setSeenHere] = useState<readonly string[]>([])
   const newHere = useMemo(() => new Set([...fresh, ...seenHere]), [fresh, seenHere])
   useEffect(() => {
     const t = window.setTimeout(() => {
-      if (viewedRef.current.includes(slot)) return
-      viewedRef.current = [...viewedRef.current, slot]
+      if (viewedRef.current.includes(tab)) return
+      viewedRef.current = [...viewedRef.current, tab]
       setViewed(viewedRef.current)
     }, SEEN_AFTER_MS)
     return () => window.clearTimeout(t)
-  }, [slot])
+  }, [tab])
   useEffect(() => {
     const flush = () => {
-      void markSeen(viewedRef.current).then((ids) => {
+      void markSeen(viewedRef.current.filter((t): t is Slot => t !== 'you')).then((ids) => {
         if (ids.length > 0) setSeenHere((s) => [...s, ...ids])
       })
     }
@@ -155,10 +174,8 @@ export function WardrobePage() {
       flush()
     }
   }, [])
-  // the 3D still's renderer goes with the page
-  useEffect(() => () => void releaseStills(), [])
   const freshSlots = new Set(fresh.map(slotOf))
-  const tabs = SLOTS.map((t) => (freshSlots.has(t.value) && !viewed.includes(t.value) ? { ...t, dot: 'new' } : t))
+  const tabs = SLOTS.map((t) => (t.value !== 'you' && freshSlots.has(t.value) && !viewed.includes(t.value) ? { ...t, dot: 'new' } : t))
 
   const reveal = async () => {
     setInscribing(false)
@@ -197,7 +214,8 @@ export function WardrobePage() {
     }
   }
 
-  const wear = (item: WardrobeItem) => void patchWardrobe((w) => ({ outfit: { ...w.outfit, [item.slot]: item.id } }))
+  // shades came after the outfit and are kept on their own (settings.ts says why)
+  const wear = (item: WardrobeItem) => void patchWardrobe((w) => (item.slot === 'eyewear' ? { eyewear: item.id } : { outfit: { ...w.outfit, [item.slot]: item.id } }))
 
   const items = itemsFor(slot).filter((i) => i.unlock.kind !== 'secret' || unlocks.unlocked.has(i.id))
   const designs = items.filter((i) => !i.swatch)
@@ -211,12 +229,19 @@ export function WardrobePage() {
   const tile = (i: WardrobeItem, compact?: boolean) => (
     <ItemTile key={i.id} item={i} worn={worn[i.slot] === i.id} open={unlocks.unlocked.has(i.id)} fresh={newHere.has(i.id)} note={note(i)} onWear={() => wear(i)} compact={compact} />
   )
-  const chose = wardrobe.outfit[slot]
-  const fallback = chose !== worn[slot]
+  const chose = slot === 'eyewear' ? wardrobe.eyewear : wardrobe.outfit[slot]
+  const fallback = tab !== 'you' && chose !== worn[slot]
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-12 md:px-8" data-testid="wardrobe-page">
-      <PageHeader title="Wardrobe" subtitle="What you wear on the road, on the Pixel Road and in 3D. Ride to earn more." />
+    <div className={embedded ? undefined : 'mx-auto max-w-7xl px-4 pb-12 md:px-8'} data-testid="wardrobe-page">
+      {embedded ? (
+        <>
+          <h1 className="sr-only">Wardrobe</h1>
+          <p className="mb-4 text-sm text-ink-dim">What you wear on the road, on the Pixel Road and in 3D, and on your profile. Ride to earn more.</p>
+        </>
+      ) : (
+        <PageHeader title="Wardrobe" subtitle="What you wear on the road, on the Pixel Road and in 3D. Ride to earn more." />
+      )}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
         <div className="flex flex-col gap-3">
           <Card
@@ -228,10 +253,13 @@ export function WardrobePage() {
             onContextMenu={(e) => e.preventDefault()}
             data-testid="wardrobe-preview"
           >
-            <PixelScene look={look} night={0} scale={3} className="w-full" />
-            <div className="mt-3">
-              <RiderStill look={look} />
-            </div>
+            {/* closes in on what the tab changes; below, the rider on the bike: on the Pixel Road, or in 3D when that's chosen */}
+            <AvatarStage look={look} label="You" focus={SLOT_FOCUS[tab]} />
+            {view === '3d' ? (
+              <RidingStill look={look} />
+            ) : (
+              <PixelScene look={look} night={0} scale={3} className="mt-3 w-full" />
+            )}
           </Card>
           {inscribing && (
             <form onSubmit={inscribe} className="flex items-end gap-2">
@@ -258,17 +286,72 @@ export function WardrobePage() {
           )}
         </div>
         <div className="flex min-w-0 flex-col gap-4">
-          <Segmented value={slot} onChange={setSlot} options={tabs} ariaLabel="What to change" className="self-start" />
+          <Segmented value={tab} onChange={setTab} options={tabs} ariaLabel="What to change" className="self-start" />
           {fallback && loaded && <p className="text-sm text-ink-dim">Your choice here isn't open on this device yet, so you're wearing the default until it is.</p>}
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3">{designs.map((i) => tile(i))}</div>
-          {colours.length > 0 && (
+          {tab === 'you' ? (
+            <BodyPicker />
+          ) : (
             <>
-              <h2 className="font-display text-lg font-semibold">Colours</h2>
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-3">{colours.map((i) => tile(i, true))}</div>
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3">{designs.map((i) => tile(i))}</div>
+              {colours.length > 0 && (
+                <>
+                  <h2 className="font-display text-lg font-semibold">Colours</h2>
+                  <div className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-3">{colours.map((i) => tile(i, true))}</div>
+                </>
+              )}
             </>
           )}
         </div>
       </div>
+    </div>
+  )
+}
+
+/** The rider's own body: all of it free, and the same on the road, in 3D and on the profile friends see. */
+function BodyPicker() {
+  const w = useSettings((s) => s.wardrobe)
+  const sex = useWardrobe((s) => s.look.body.sex)
+  const swatches = (label: string, list: readonly Swatch[], chosen: string, field: 'skin' | 'hair') => (
+    <section className="flex flex-col gap-2">
+      <h2 className="font-display text-lg font-semibold">{label}</h2>
+      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={label}>
+        {list.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            role="radio"
+            aria-checked={chosen === s.id}
+            title={s.name}
+            aria-label={s.name}
+            onClick={() => void patchWardrobe(() => ({ [field]: s.id }))}
+            className={cn('no-drag size-10 rounded-full border-2 transition-transform hover:scale-105', chosen === s.id ? 'border-accent ring-2 ring-accent' : 'border-line')}
+            style={{ background: s.colour }}
+            data-testid={`${field}-${s.id}`}
+          />
+        ))}
+      </div>
+    </section>
+  )
+  return (
+    <div className="flex flex-col gap-5" data-testid="wardrobe-you">
+      <section className="flex flex-col gap-2">
+        <h2 className="font-display text-lg font-semibold">Body</h2>
+        <Segmented
+          value={w.sex ?? 'profile'}
+          onChange={(v) => void patchWardrobe(() => ({ sex: v === 'profile' ? null : v }))}
+          options={[
+            { value: 'profile', label: 'As my profile', hint: 'The sex in Settings → Profile' },
+            { value: 'male', label: 'Male' },
+            { value: 'female', label: 'Female' },
+          ]}
+          ariaLabel="Body"
+          className="self-start"
+        />
+        {w.sex === null && <p className="text-sm text-ink-dim">From your profile: {sex === 'female' ? 'female' : 'male'}.</p>}
+      </section>
+      {swatches('Skin', SKIN_TONES, w.skin, 'skin')}
+      {swatches('Hair', HAIR_COLOURS, w.hair, 'hair')}
+      <p className="text-sm text-ink-dim">Friends see you like this on your profile, and you ride like this on the Pixel Road and in 3D.</p>
     </div>
   )
 }

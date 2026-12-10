@@ -16,6 +16,7 @@ import { Card, CardBody, CardHeader } from '../../../ui/Card'
 import { cn } from '../../../ui/cn'
 import { Medal } from '../Medal'
 import { amountOf } from '../metric'
+import { useReducedMotion } from '../../../ui/use-reduced-motion'
 
 /** One medal in the case: earned (with its tier), or locked. */
 interface Slot {
@@ -126,7 +127,7 @@ export function TrophyCase({
   const total = mine ? slots.filter((s) => !s.def.id.includes(':')).length : null
 
   return (
-    <Card>
+    <Card id="trophy-case">
       <CardHeader
         title="Trophy case"
         subtitle={mine ? `${held.length} earned of ${total} (plus a medal for every journey and challenge)` : `${held.length} ${held.length === 1 ? 'award' : 'awards'}`}
@@ -194,5 +195,40 @@ export function TrophyCase({
         {selected && <Detail slot={selected} units={units} mine={mine} pinned={pinned.includes(selected.def.id)} {...(onPin ? { onPin: (on: boolean) => onPin(selected.def.id, on) } : {})} />}
       </CardBody>
     </Card>
+  )
+}
+
+/**
+ * The medals at the front, small, for the profile's header: the ones pinned, or the three newest when none are. A click
+ * goes down to the trophy case.
+ */
+export function FrontMedals({ earned, statuses, pinned }: { earned?: readonly EarnedAward[]; statuses?: readonly AwardStatus[]; pinned: readonly string[] }) {
+  const reduced = useReducedMotion()
+  const slots: Slot[] = statuses ? statuses.map(fromStatus) : (earned ?? []).map(fromEarned).filter((s): s is Slot => s !== null)
+  const held = slots.filter((s) => s.tier > 0)
+  const front = pinned.map((id) => held.find((s) => s.def.id === id)).filter((s): s is Slot => !!s)
+  const shown = front.length > 0 ? front : [...held].sort((a, b) => (b.at ?? 0) - (a.at ?? 0)).slice(0, 3)
+  if (shown.length === 0) return null
+  return (
+    <div data-testid="front-medals">
+      <div className="eyebrow">{front.length > 0 ? 'Pinned medals' : 'Newest medals'}</div>
+      <div className="mt-1 flex flex-wrap gap-3">
+        {shown.map((s) => (
+          <a
+            key={s.def.id}
+            href="#trophy-case"
+            className="flex w-20 flex-col items-center gap-0.5 text-center hover:text-accent"
+            onClick={(e) => {
+              e.preventDefault()
+              // straight there when the Mac asks for less motion
+              document.getElementById('trophy-case')?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' })
+            }}
+          >
+            <MedalFor slot={s} size={48} locked={false} />
+            <span className="text-[11px] font-semibold leading-tight">{awardTitle(s.def, s.tier)}</span>
+          </a>
+        ))}
+      </div>
+    </div>
   )
 }

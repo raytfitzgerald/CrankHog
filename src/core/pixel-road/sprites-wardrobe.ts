@@ -6,8 +6,9 @@
 // Everything is in the rider's own space (x forward, y up the screen negative,
 // the road contact at 0) through `pen.P`, which tilts it with the road, except
 // the helmet, which is drawn round the head's pixel like the head itself.
-import { SKIN, type BikeLook, type HelmetLook, type JerseyLook, type Look, type PantsLook } from '../wardrobe'
+import type { BikeLook, BodyLook, EyewearLook, HelmetLook, JerseyLook, Look, PantsLook } from '../wardrobe'
 import { hex, mix, type Pixel } from './color'
+import { bayer, mod } from './noise'
 import { BRAND } from './palettes'
 import { H, PART, W, type Canvas, type Kit } from './sprite-parts'
 
@@ -52,8 +53,8 @@ export function lookKit(look: Look): Kit {
     jerseyShade: shade(j.base),
     shorts: hex(p.base),
     shortsFar: shade(p.base),
-    skin: hex(SKIN),
-    skinFar: shade(SKIN),
+    skin: hex(look.body.skin),
+    skinFar: shade(look.body.skin),
     shoe: hex('#1a2034'),
     frame: hex(b.colour),
     frameFar: shade(b.colour),
@@ -84,8 +85,18 @@ function fill(pen: Pen, pts: readonly Vec[], c: Pixel): void {
 // ---------- the bike ----------
 
 /** Draws what a look changes about a wheel at (cx, cy); returns whether the spokes are hidden (a disc). */
-export function wheelExtras(wheels: Canvas, cx: number, cy: number, r: number, b: BikeLook, rear: boolean, tire: Pixel): boolean {
-  if (b.frame === 'gravel') wheels.circle(cx, cy, r + 1, tire, PART.wheel)
+export function wheelExtras(wheels: Canvas, cx: number, cy: number, r: number, b: BikeLook, rear: boolean, tire: Pixel, spin = 0): boolean {
+  if (b.frame === 'gravel' || b.frame === 'mtb') wheels.circle(cx, cy, r + 1, tire, PART.wheel)
+  if (b.frame === 'mtb') {
+    // a fat tyre: thicker inward too, and knobs round the tread that turn with the spokes (none under the
+    // wheel, so it still sits on the road and doesn't sink into it)
+    wheels.circle(cx, cy, r - 2, tire, PART.wheel)
+    for (let k = 0; k < 8; k++) {
+      const a = spin + (k * Math.PI) / 4
+      if (Math.sin(a) > 0.6) continue
+      wheels.dot(cx + Math.cos(a) * (r + 2), cy + Math.sin(a) * (r + 2), tire, PART.wheel)
+    }
+  }
   if (b.wheels === 'disc' && rear) {
     wheels.disc(cx, cy, r - 2, DISC, PART.wheel)
     for (const a of [-2.2, -1.8, -1.4]) wheels.dot(cx + Math.cos(a) * (r - 3), cy + Math.sin(a) * (r - 3), hex(b.trim), PART.wheel)
@@ -111,10 +122,21 @@ export function bars(pen: Pen, b: BikeLook, c: Pixel): void {
     L([9, -20], [12, -21], c, 1)
     L([9, -21], [16, -21], c, 1)
     L([10, -22], [12, -22], c, 1)
+  } else if (b.frame === 'mtb') {
+    // a flat bar seen end on is just its riser and the grip, with a brake lever down off the front: no drop
+    L([9, -20], [12, -21], c, 1)
+    L([12, -21], [13, -19], c, 1)
   } else {
     L([9, -20], [12, -20], c, 1)
     L([12, -20], b.frame === 'gravel' ? [13, -17] : [12, -17], c, 1)
   }
+}
+
+/** A suspension fork over the plain one, from the head tube's foot to the axle: thin steel stanchions into fat lower legs in the trim. */
+export function fork(pen: Pen, b: BikeLook, top: Vec, axle: Vec): void {
+  if (b.frame !== 'mtb') return
+  pen.L(top, lerp(top, axle, 0.45), STEEL, 2)
+  pen.L(lerp(top, axle, 0.4), axle, hex(b.trim), 3)
 }
 
 /** A steel frame's lugs, in its trim, at the joints. */
@@ -186,9 +208,33 @@ export function jerseyPattern(pen: Pen, j: JerseyLook, kit: Kit, hip: Vec, shoul
   const d = [(B[0] - A[0]) / len, (B[1] - A[1]) / len] as const
   const n = [-d[1], d[0]] as const
   const trim = j.trim.map(hex)
-  const at = (along: number, across: number): Pixel | null => {
+  const at = (along: number, across: number, x: number, y: number): Pixel | null => {
     const u = along / len
     switch (j.pattern) {
+      case 'stripes':
+        // thin lines up and down, on the screen's columns: lines along the leaning spine, 2 px apart, alias into a checker
+        return mod(x, 3) === 0 ? trim[0]! : null
+      case 'chevron': {
+        // a V pointing down to the waist, its arms out to the back and the chest
+        const v = along - len * 0.3 - Math.abs(across - 0.5) * 1.2
+        return v >= 0 && v < 2.2 ? trim[0]! : null
+      }
+      case 'halves':
+        // seen from the side, the back half in the trim and the chest half the base
+        return across < 0.5 ? trim[0]! : null
+      case 'fade': {
+        // the base at the waist turning to the trim at the shoulders, dithered on the screen's grid so it holds still
+        const t = (u - 0.2) / 0.6
+        return t > bayer(x, y) ? trim[0]! : null
+      }
+      case 'checker':
+        // 2 px squares on the screen's grid: any finer greys out, and squares turned with the torso break up
+        return ((x >> 1) + (y >> 1)) % 2 === 1 ? trim[0]! : null
+      case 'flames': {
+        // tongues up from the hem, uneven across the jersey, each with a hot middle
+        const tip = len * 0.55 + 3 * Math.sin(across * 1.9 + 0.6)
+        return along < tip - 3 ? (trim[1] ?? trim[0]!) : along < tip ? trim[0]! : null
+      }
       case 'band':
         return u > 0.5 && u < 0.75 ? trim[0]! : null
       case 'hoops':
@@ -216,7 +262,7 @@ export function jerseyPattern(pen: Pen, j: JerseyLook, kit: Kit, hip: Vec, shoul
       if (body.px[y * W + x] !== kit.jersey >>> 0) continue
       const vx = x - A[0]
       const vy = y - A[1]
-      const c = at(vx * d[0] + vy * d[1], vx * n[0] + vy * n[1])
+      const c = at(vx * d[0] + vy * d[1], vx * n[0] + vy * n[1], x, y)
       if (c !== null) body.dot(x, y, c)
     }
 }
@@ -243,6 +289,18 @@ export function leg(pen: Pen, p: PantsLook, kit: Kit, hip: Vec, knee: Vec, pedal
     L(lerp(knee, pedal, 0.82), lerp(knee, pedal, 0.98), tone(p.socks), 2)
     L(lerp(knee, pedal, 0.08), lerp(knee, pedal, 0.78), tone(p.trim), 3)
     L(knee, lerp(knee, pedal, 0.12), tone(p.trim), 3)
+  } else if (p.pattern === 'baggies') {
+    // a pixel wider than bibs all the way down, past the knee, with a pocket on the side of the thigh
+    L(knee, pedal, skin, 2)
+    L(hip, knee, shorts, 4)
+    L(knee, lerp(knee, pedal, 0.25), shorts, 3)
+    L(lerp(hip, knee, 0.45), lerp(hip, knee, 0.7), tone(p.trim), 2)
+  } else if (p.pattern === 'jeans') {
+    // denim to the ankle, the cuff rolled up thick over a strip of sock
+    L(hip, knee, shorts, 3)
+    L(knee, lerp(knee, pedal, 0.66), shorts, 2)
+    L(lerp(knee, pedal, 0.66), lerp(knee, pedal, 0.8), tone(p.trim), 3)
+    L(lerp(knee, pedal, 0.86), pedal, tone(p.socks), 2)
   } else {
     L(hip, knee, shorts, 3)
     if (p.pattern === 'panel') L(lerp(hip, knee, 0.1), lerp(hip, knee, 0.9), tone(p.trim), 1)
@@ -269,9 +327,64 @@ export function tunic(pen: Pen, p: PantsLook, hip: Vec): void {
 
 // ---------- the helmet, round the head's pixel (X, Y), radius 3.6 ----------
 
-/** What the shape adds to the plain dome, before the outline. */
-export function helmet(body: Canvas, h: HelmetLook, X: number, Y: number): void {
+/** A ponytail out the back, drawn before the helmet so its back edge sits over where it's tied. Male riders draw no hair: it's all under the helmet. */
+export function hair(body: Canvas, b: BodyLook, X: number, Y: number): void {
+  if (b.sex !== 'female') return
+  const c = hex(b.hair)
+  for (const [dx, dy] of PONYTAIL) body.dot(X + dx, Y + dy, c)
+}
+const PONYTAIL = [[-5, -1], [-5, 0], [-6, 0], [-6, 1], [-7, 1]] as const
+
+/**
+ * A cotton cap or a beanie, drawn in place of the helmet's dome: snug on the head, no brim. Returns false for a
+ * helmet, whose dome sprites.ts draws as it always has.
+ */
+export function dome(body: Canvas, h: HelmetLook, X: number, Y: number): boolean {
+  if (h.shape !== 'cap' && h.shape !== 'propeller') return false
   const shell = hex(h.shell)
+  const trim = hex(h.trim)
+  // half widths from the crown down to the band, a pixel proud of the head where the helmet stands two off it
+  const rows = h.shape === 'cap' ? [2, 3, 4, 4] : [2, 3, 4, 4, 4]
+  rows.forEach((w, i) => body.rect(X - w, Y - rows.length + i, 2 * w + 1, 1, shell))
+  if (h.shape === 'cap') {
+    // the band round the bottom, and the short peak flipped up off its front
+    body.rect(X - 4, Y - 1, 9, 1, trim)
+    body.rect(X + 5, Y - 2, 1, 2, trim)
+    body.dot(X + 6, Y - 3, trim)
+  } else {
+    // a stripe round the beanie
+    body.rect(X - 4, Y - 3, 9, 1, trim)
+  }
+  return true
+}
+
+/** What the shape adds to the plain dome, before the outline. `spin` turns the propeller (a frame counter that runs with speed). */
+export function helmet(body: Canvas, h: HelmetLook, X: number, Y: number, spin = 0): void {
+  const shell = hex(h.shell)
+  if (h.shape === 'mtb') {
+    // the visor peak out over the eyes, a thin plate stepping down (any thicker and it reads as a beak), and the
+    // shell down lower round the back of the head
+    const trim = hex(h.trim)
+    body.rect(X + 1, Y - 3, 4, 1, trim)
+    body.rect(X + 5, Y - 2, 3, 1, trim)
+    body.rect(X - 5, Y, 2, 1, shell)
+  }
+  if (h.shape === 'propeller') {
+    // a button and stalk on the crown, and two blades seen from just above, a third of a half turn each frame
+    const trim = hex(h.trim)
+    const blade = hex(h.crest ?? h.trim)
+    body.rect(X, Y - 7, 1, 2, trim)
+    const hub = Y - 8
+    const pose = mod(spin, 3)
+    if (pose === 0) body.rect(X - 4, hub, 9, 1, blade)
+    else
+      for (let i = 1; i <= 3; i++) {
+        const dy = i === 1 ? 0 : pose === 1 ? 1 : -1
+        body.dot(X - i, hub + dy, blade)
+        body.dot(X + i, hub - dy, blade)
+      }
+    body.dot(X, hub, trim)
+  }
   if (h.shape === 'aero') {
     body.rect(X - 7, Y - 2, 3, 1, shell)
     body.rect(X - 6, Y - 3, 2, 1, shell)
@@ -290,25 +403,34 @@ export function helmet(body: Canvas, h: HelmetLook, X: number, Y: number): void 
   }
 }
 
-/** What the shape adds after the outline: the stripe or dots, the strips, the lens, the eye slot. */
-export function helmetDetails(body: Canvas, h: HelmetLook, X: number, Y: number, kit: Kit): void {
+/**
+ * What the shape adds after the outline: the stripe or dots, the strips, the lens, the eye slot. Then the eyewear over
+ * the eye, under a track visor's lens, and none behind the crested helm's face.
+ */
+export function helmetDetails(body: Canvas, h: HelmetLook, X: number, Y: number, kit: Kit, e?: EyewearLook): void {
   const trim = hex(h.trim)
+  const eye = () => {
+    body.rect(X + 1, Y, 3, 1, NIGHT)
+    if (e) eyewear(body, e, X, Y)
+  }
   switch (h.shape) {
     case 'road':
       if (h.dots) for (const [dx, dy] of [[-3, -3], [0, -5], [2, -3], [-1, -2]] as const) body.dot(X + dx, Y + dy, trim)
       else body.rect(X - 2, Y - 4, 3, 1, kit.stripe)
-      body.rect(X + 1, Y, 3, 1, NIGHT)
-      return
+      return eye()
     case 'aero':
       body.rect(X - 5, Y - 4, 5, 1, trim)
-      body.rect(X + 1, Y, 3, 1, NIGHT)
-      return
+      return eye()
     case 'leather':
       body.rect(X - 3, Y - 5, 6, 1, trim)
       body.rect(X - 4, Y - 3, 8, 1, trim)
-      body.rect(X + 1, Y, 3, 1, NIGHT)
-      return
+      return eye()
+    case 'cap':
+    case 'mtb':
+    case 'propeller':
+      return eye()
     case 'visor':
+      if (e) eyewear(body, e, X, Y)
       body.rect(X + 1, Y - 1, 4, 2, trim)
       return
     case 'crested':
@@ -316,6 +438,46 @@ export function helmetDetails(body: Canvas, h: HelmetLook, X: number, Y: number,
       body.rect(X + 1, Y - 1, 4, 1, NIGHT)
       body.rect(X + 3, Y, 1, 3, NIGHT)
       body.dot(X - 1, Y - 3, hex('#e8c374'))
+      return
+  }
+}
+
+// ---------- eyewear, at the eye: the dark 3 px slot at (X + 1..X + 3, Y), the face's front at X + 4 ----------
+
+/** Glasses over the eye, after the outline so they stay crisp; each has an arm back to the ear in the frame's colour. */
+export function eyewear(body: Canvas, e: EyewearLook, X: number, Y: number): void {
+  if (e.shape === 'none') return
+  const frame = hex(e.frame)
+  const lens = hex(e.lens)
+  switch (e.shape) {
+    case 'wrap':
+      // one lens from the temple round past the front of the face, deeper at the front, with a glint so dark
+      // lenses read as glass and not as a long eye
+      body.rect(X - 1, Y, 2, 1, frame)
+      body.rect(X + 1, Y, 5, 1, lens)
+      body.rect(X + 3, Y + 1, 2, 1, lens)
+      body.dot(X + 4, Y, mix(lens, hex(BRAND.board), 0.45))
+      return
+    case 'round':
+      // a small ring round a glint of glass, the eye just behind it
+      body.rect(X - 1, Y, 2, 1, frame)
+      body.dot(X + 3, Y - 1, frame)
+      body.dot(X + 2, Y, frame)
+      body.dot(X + 4, Y, frame)
+      body.dot(X + 3, Y + 1, frame)
+      body.dot(X + 3, Y, lens)
+      return
+    case 'shield':
+      // one wide lens under a rim, out past the face
+      body.rect(X - 1, Y - 1, 7, 1, frame)
+      body.rect(X + 1, Y, 5, 1, lens)
+      body.rect(X + 1, Y + 1, 4, 1, lens)
+      return
+    case 'goggles':
+      // a strap round the helmet to a round cup over the eye, its glass in the middle
+      body.rect(X - 4, Y - 2, 5, 1, frame)
+      body.rect(X + 1, Y - 1, 4, 3, frame)
+      body.rect(X + 2, Y, 2, 1, lens)
       return
   }
 }

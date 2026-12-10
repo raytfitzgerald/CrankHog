@@ -1,14 +1,31 @@
 import { describe, expect, it } from 'vitest'
-import { CATALOG, DEFAULT_OUTFIT, resolveLook, type Look, type Outfit } from '../wardrobe'
-import { hex, type Pixel } from './color'
+import { CATALOG, DEFAULT_BODY, DEFAULT_OUTFIT, HAIR_COLOURS, SKIN_TONES, itemsFor, resolveLook, type BodyLook, type Look, type Outfit } from '../wardrobe'
+import { blue, green, hex, red, type Pixel } from './color'
 import { BRAND } from './palettes'
-import { PEDAL_FRAMES, SPOKE_FRAMES, SpriteCache, TILT_MAX, rasterSprite, type Sprite } from './sprites'
+import { OX, OY, PART } from './sprite-parts'
+import { PEDAL_FRAMES, SPOKE_FRAMES, SpriteCache, TILT_DEG, TILT_MAX, rasterSprite, type Sprite } from './sprites'
+import { lookKit } from './sprites-wardrobe'
 
 const look = (o: Partial<Outfit> = {}) => resolveLook({ ...DEFAULT_OUTFIT, ...o }, BRAND.stayer)
 type Pose = { frame?: number; spoke?: number; tilt?: number; standing?: boolean }
 const dressed = (l: Look | undefined, pose: Pose = {}): Sprite =>
   rasterSprite({ kind: 'rider', frame: pose.frame ?? 2, spoke: pose.spoke ?? 0, tilt: pose.tilt ?? 0, standing: pose.standing ?? false, look: l })
 const rider = (o?: Partial<Outfit>, pose: Pose = {}): Sprite => dressed(o ? look(o) : undefined, pose)
+/** A look on a body other than the default rider's. */
+const bodied = (b: Partial<BodyLook>, o: Partial<Outfit> = {}): Look => resolveLook({ ...DEFAULT_OUTFIT, ...o }, BRAND.stayer, { ...DEFAULT_BODY, ...b })
+/** The head's pixel in a pose, as sprites.ts places it: the helmet and the eye are drawn round it. */
+function headAt(pose: Pose): { X: number; Y: number } {
+  const t = ((pose.tilt ?? 0) * TILT_DEG * Math.PI) / 180
+  const [x, y] = pose.standing ? [12, -34] : [9, -34]
+  return { X: Math.round(OX + x * Math.cos(t) - y * Math.sin(t)), Y: Math.round(OY + x * Math.sin(t) + y * Math.cos(t)) }
+}
+/** The pixels where two sprites differ, as x, y and both colours. */
+function changed(a: Sprite, b: Sprite): { x: number; y: number; was: number; now: number }[] {
+  const out: { x: number; y: number; was: number; now: number }[] = []
+  for (let i = 0; i < a.px.length; i++) if (a.px[i] !== b.px[i]) out.push({ x: i % a.w, y: Math.floor(i / a.w), was: a.px[i]!, now: b.px[i]! })
+  return out
+}
+const NIGHT = hex(BRAND.night) >>> 0
 /** Every pose the road draws: each pedal and spoke frame, every tilt, seated and standing. */
 const POSES: Pose[] = []
 for (let frame = 0; frame < PEDAL_FRAMES; frame++)
@@ -94,5 +111,124 @@ describe('the rider in a look', () => {
     const coach = rasterSprite({ kind: 'coach', frame: 0, spoke: 0, tilt: 0, standing: false, jerseyHue: 120 })
     const dressed = rasterSprite({ kind: 'coach', frame: 0, spoke: 0, tilt: 0, standing: false, jerseyHue: 120, look: look({ jersey: 'jersey.hoops' }) })
     expect(dressed.px.join()).toBe(coach.px.join())
+  })
+})
+
+describe('the rider in the newer things to wear', () => {
+  it('gives a female rider a short ponytail out the back of the helmet, and nothing else', () => {
+    const blonde = '#d8b25a'
+    for (const pose of POSES.filter((p) => p.frame === 2)) {
+      const at = JSON.stringify(pose)
+      const { X, Y } = headAt(pose)
+      const diff = changed(rider({}, pose), dressed(bodied({ sex: 'female', hair: blonde }), pose))
+      const hair = diff.filter((d) => d.now === hex(blonde) >>> 0)
+      expect(hair.length, at).toBeGreaterThanOrEqual(2)
+      expect(hair.length, at).toBeLessThanOrEqual(5)
+      // behind the head, from under the helmet's back edge
+      for (const d of hair) {
+        expect(d.x, at).toBeLessThanOrEqual(X - 5)
+        expect(d.y, at).toBeGreaterThanOrEqual(Y - 1)
+        expect(d.y, at).toBeLessThanOrEqual(Y + 2)
+      }
+      // the rest is the outline round it
+      for (const d of diff) expect([hex(blonde) >>> 0, NIGHT], at).toContain(d.now)
+    }
+    // and under every helmet some of it shows
+    for (const h of itemsFor('helmet')) expect(count(dressed(bodied({ sex: 'female', hair: blonde }, { helmet: h.id })), hex(blonde)), h.id).toBeGreaterThanOrEqual(2)
+  })
+
+  it('draws a male rider no hair, whatever its colour', () => {
+    for (const { colour } of HAIR_COLOURS) expect(dressed(bodied({ hair: colour })).px.join(), colour).toBe(rider({}).px.join())
+  })
+
+  it('changes only the skin with a different skin, everywhere it shows', () => {
+    const base = lookKit(look())
+    const skin = [base.skin >>> 0, base.skinFar >>> 0]
+    for (const tone of SKIN_TONES.filter((t) => t.colour !== DEFAULT_BODY.skin)) {
+      const kit = lookKit(bodied({ skin: tone.colour }))
+      const swap = new Map([[skin[0], kit.skin >>> 0], [skin[1], kit.skinFar >>> 0]])
+      for (const pose of POSES.filter((p) => p.spoke === 0 && (p.frame ?? 0) % 2 === 0 && (p.tilt ?? 0) % 5 === 0)) {
+        const [a, b] = [rider({}, pose), dressed(bodied({ skin: tone.colour }), pose)]
+        const at = `${tone.id} ${JSON.stringify(pose)}`
+        expect(b.px.join(), at).toBe(a.px.map((p) => swap.get(p) ?? p).join())
+        expect(b.part.join(), at).toBe(a.part.join())
+        expect(count(b, kit.skin), at).toBe(count(a, base.skin))
+      }
+    }
+  })
+
+  it('draws each pair of eyewear at the eye, and nothing anywhere else', () => {
+    for (const e of itemsFor('eyewear').filter((i) => i.look.shape !== 'none'))
+      for (const pose of POSES.filter((p) => p.frame === 2 && p.spoke === 0)) {
+        const at = `${e.id} ${JSON.stringify(pose)}`
+        const { X, Y } = headAt(pose)
+        const diff = changed(rider({}, pose), rider({ eyewear: e.id }, pose))
+        expect(diff.some((d) => d.now === hex(e.look.lens) >>> 0 || d.now === hex(e.look.frame) >>> 0), at).toBe(true)
+        // round the eye (X + 1..X + 3, Y): back to the temple, a goggle strap up the helmet, out past the face
+        for (const d of diff) {
+          expect(d.x - X, at).toBeGreaterThanOrEqual(-4)
+          expect(d.x - X, at).toBeLessThanOrEqual(5)
+          expect(d.y - Y, at).toBeGreaterThanOrEqual(-2)
+          expect(d.y - Y, at).toBeLessThanOrEqual(1)
+        }
+      }
+  })
+
+  it("keeps a track visor's lens over eyewear, and none shows behind the crested helm's face", () => {
+    for (const e of itemsFor('eyewear')) {
+      expect(rider({ helmet: 'helmet.crested', eyewear: e.id }).px.join(), e.id).toBe(rider({ helmet: 'helmet.crested' }).px.join())
+      const visor = rider({ helmet: 'helmet.visor', eyewear: e.id })
+      const { X, Y } = headAt({})
+      for (let y = Y - 1; y <= Y; y++) for (let x = X + 1; x <= X + 4; x++) expect(visor.px[y * visor.w + x], `${e.id} ${x},${y}`).toBe(hex('#3a8fd6') >>> 0)
+    }
+  })
+
+  it('puts fatter, knobbly tyres on the mountain bike, still standing on the road', () => {
+    const tyre = (s: Sprite) => s.px.reduce((n, p, i) => n + (p === hex('#171b26') >>> 0 && s.part[i] === PART.wheel ? 1 : 0), 0)
+    for (let spoke = 0; spoke < SPOKE_FRAMES; spoke++) {
+      const [road, gravel, mtb] = ['bike.road', 'bike.gravel', 'bike.mtb'].map((bike) => rider({ bike }, { spoke }))
+      expect(tyre(gravel!)).toBeGreaterThan(tyre(road!))
+      expect(tyre(mtb!)).toBeGreaterThan(tyre(gravel!) + 20)
+      // the knobs are never under the wheel, so it sinks no further into the road than a gravel tyre
+      expect(mtb!.box.y1).toBe(gravel!.box.y1)
+    }
+  })
+
+  it('spins the propeller with the wheels, a different pose each spoke frame, all above the beanie', () => {
+    const blade = hex(itemsFor('helmet').find((i) => i.id === 'helmet.propeller')!.look.crest!) >>> 0
+    const poses = new Set<string>()
+    for (let spoke = 0; spoke < SPOKE_FRAMES; spoke++) {
+      const s = rider({ helmet: 'helmet.propeller' }, { spoke })
+      const { Y } = headAt({})
+      const blades: number[] = []
+      s.px.forEach((p, i) => {
+        if (p !== blade) return
+        blades.push(i)
+        expect(Math.floor(i / s.w)).toBeLessThan(Y - 5)
+      })
+      expect(blades.length).toBeGreaterThan(4)
+      poses.add(blades.join())
+    }
+    expect(poses.size).toBe(SPOKE_FRAMES)
+  })
+
+  it('wears nothing pink, on any body: Sir Loin is the only pink thing on the road', () => {
+    const pink = (c: number) => {
+      const [r, g, b] = [red(c), green(c), blue(c)].map((v) => v / 255) as [number, number, number]
+      const max = Math.max(r, g, b)
+      const min = Math.min(r, g, b)
+      const l = (max + min) / 2
+      const d = max - min
+      if (d === 0) return false
+      const s = d / (1 - Math.abs(2 * l - 1))
+      const h = (max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60
+      return s > 0.25 && l > 0.55 && (h >= 300 || h <= 15)
+    }
+    const bodies: Partial<BodyLook>[] = [...SKIN_TONES.map((t) => ({ skin: t.colour })), ...HAIR_COLOURS.map((h) => ({ sex: 'female' as const, hair: h.colour }))]
+    for (const i of CATALOG)
+      for (const b of bodies) {
+        const s = dressed(bodied(b, { [i.slot]: i.id }))
+        for (const c of new Set(s.px)) expect(pink(c), `${i.id} ${JSON.stringify(b)}`).toBe(false)
+      }
   })
 })

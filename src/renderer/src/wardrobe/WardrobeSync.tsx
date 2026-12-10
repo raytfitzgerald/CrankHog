@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { resolveLook, wornOutfit } from '@core/wardrobe'
+import { resolveBody, resolveLook, wornOutfit } from '@core/wardrobe'
 import { currentProfile, DEFAULT_WEIGHT_KG, ftpHistory } from '../db/athlete-repo'
 import { db } from '../db/db'
 import { useSettings } from '../stores/settings'
@@ -14,17 +14,20 @@ export function WardrobeSync() {
   const wardrobe = useSettings((s) => s.wardrobe)
   const base = useLiveQuery(async () => {
     const [rides, ftp, profile, finished] = await Promise.all([db().rides.toArray(), ftpHistory(), currentProfile(), db().journeys.filter((j) => j.finishedAt !== null).toArray()])
-    return { rides, ftp, weightKg: profile?.weightKg ?? DEFAULT_WEIGHT_KG, journeysFinishedBy: finished.map(finishingRide) }
+    return { rides, ftp, weightKg: profile?.weightKg ?? DEFAULT_WEIGHT_KG, sex: profile?.sex ?? null, journeysFinishedBy: finished.map(finishingRide) }
   }, [])
 
   useEffect(() => {
     if (!base) return
-    const data = { ...base, secrets: wardrobe.secrets }
+    const { sex: profileSex, ...rest } = base
+    const data = { ...rest, secrets: wardrobe.secrets }
     const unlocks = unlocksOf(data)
-    const worn = wornOutfit(wardrobe.outfit, unlocks.unlocked)
+    const worn = wornOutfit({ ...wardrobe.outfit, eyewear: wardrobe.eyewear }, unlocks.unlocked)
+    const body = resolveBody(wardrobe, profileSex)
     const prev = wardrobeStore.getState()
     // the same look object while nothing changes, so nothing downstream redraws for nothing
-    const look = JSON.stringify(worn) === JSON.stringify(prev.worn) ? prev.look : resolveLook(worn, WARDROBE_ACCENT)
+    const same = JSON.stringify(worn) === JSON.stringify(prev.worn) && JSON.stringify(body) === JSON.stringify(prev.look.body)
+    const look = same ? prev.look : resolveLook(worn, WARDROBE_ACCENT, body)
     wardrobeStore.setState({ data, unlocks, worn, look, fresh: freshUnlocks(unlocks, wardrobe.seen) })
   }, [base, wardrobe])
 

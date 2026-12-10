@@ -12,6 +12,7 @@ import { ContactEmail } from '../support/ContactEmail'
 import { useNow } from '../../ui/useNow'
 import { Inbox } from './Inbox'
 import { SafetyMenu } from './safety'
+import { WaveButton } from './WaveButton'
 import { Empty, RiderFace } from './shared'
 
 const SAID: Record<AddFriendResult, string> = {
@@ -61,6 +62,7 @@ function FriendLine({ f, children }: { f: FriendRow; children: React.ReactNode }
         who
       )}
       <div className="flex shrink-0 items-center gap-1">
+        {friend && riding && <WaveButton userId={f.userId} name={f.name} variant="ghost" />}
         {children}
         <SafetyMenu rider={{ userId: f.userId, name: f.name }} />
       </div>
@@ -111,7 +113,7 @@ export function FriendsTab() {
   return (
     <div className="space-y-6">
       {profile && (
-        <Link to="/community/rider/$userId" params={{ userId: profile.userId }} className="flex items-center gap-3 rounded-2xl border border-line bg-panel px-4 py-3 hover:border-line-strong" data-testid="my-profile">
+        <Link to="/you" className="flex items-center gap-3 rounded-2xl border border-line bg-panel px-4 py-3 hover:border-line-strong" data-testid="my-profile">
           <RiderFace rider={{ name: profile.displayName, photo: profile.photo }} />
           <div className="min-w-0 flex-1">
             <div className="text-sm font-semibold">Your profile</div>

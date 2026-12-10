@@ -9,33 +9,41 @@ import {
   MessageSquare,
   Mountain,
   Settings,
-  Shirt,
   Users,
   type LucideIcon,
 } from 'lucide-react'
 
+/**
+ * Where a tab sits in the sidebar: Home on its own at the top; what's coming (plan), what's been done (progress) and
+ * who's with you (people) under their labels; setting up the app at the foot.
+ */
+export type NavGroup = 'top' | 'plan' | 'progress' | 'people' | 'setup'
+
 export interface NavItem {
-  to: '/' | '/ride' | '/workouts' | '/calendar' | '/builder' | '/routes' | '/history' | '/fitness' | '/coach' | '/wardrobe' | '/community' | '/devices' | '/settings'
+  to: '/' | '/ride' | '/workouts' | '/calendar' | '/builder' | '/routes' | '/history' | '/fitness' | '/coach' | '/community' | '/devices' | '/settings'
   label: string
   icon: LucideIcon
+  group: NavGroup
   /** Only in builds with a cloud project (accounts). */
   cloud?: boolean
 }
 
-/** The sidebar tabs. Ride isn't one: it's the big button above them (RideButton). */
+/** The labels over the sidebar's groups (top and setup have none). */
+export const GROUP_LABEL: Partial<Record<NavGroup, string>> = { plan: 'Plan', progress: 'Progress', people: 'People' }
+
+/** The sidebar tabs, in order. Ride isn't one: it's the big button above them (RideButton); the Wardrobe is on the You page, from the rider's name at the foot. */
 export const NAV: NavItem[] = [
-  { to: '/', label: 'Home', icon: LayoutDashboard },
-  { to: '/workouts', label: 'Workouts', icon: ListChecks },
-  { to: '/calendar', label: 'Calendar', icon: CalendarDays },
-  { to: '/builder', label: 'Builder', icon: Hammer },
-  { to: '/routes', label: 'Routes', icon: Mountain },
-  { to: '/history', label: 'History', icon: History },
-  { to: '/fitness', label: 'Fitness', icon: Activity },
-  { to: '/coach', label: 'Coach', icon: MessageSquare },
-  { to: '/wardrobe', label: 'Wardrobe', icon: Shirt },
-  { to: '/community', label: 'Community', icon: Users, cloud: true },
-  { to: '/devices', label: 'Devices', icon: Bluetooth },
-  { to: '/settings', label: 'Settings', icon: Settings },
+  { to: '/', label: 'Home', icon: LayoutDashboard, group: 'top' },
+  { to: '/calendar', label: 'Calendar', icon: CalendarDays, group: 'plan' },
+  { to: '/workouts', label: 'Workouts', icon: ListChecks, group: 'plan' },
+  { to: '/builder', label: 'Builder', icon: Hammer, group: 'plan' },
+  { to: '/routes', label: 'Routes', icon: Mountain, group: 'plan' },
+  { to: '/history', label: 'History', icon: History, group: 'progress' },
+  { to: '/fitness', label: 'Fitness', icon: Activity, group: 'progress' },
+  { to: '/coach', label: 'Coach', icon: MessageSquare, group: 'people' },
+  { to: '/community', label: 'Community', icon: Users, group: 'people', cloud: true },
+  { to: '/devices', label: 'Devices', icon: Bluetooth, group: 'setup' },
+  { to: '/settings', label: 'Settings', icon: Settings, group: 'setup' },
 ]
 
 /** A count on a nav item, short enough for its pill: above 9 it shows "9+" (its label still says the whole number). */

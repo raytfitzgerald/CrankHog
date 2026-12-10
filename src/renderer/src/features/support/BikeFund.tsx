@@ -4,6 +4,7 @@ import { BIKE_FUND_BLURB, BIKE_FUND_TITLE, bikeFundLinks, hasBikeFund } from '@c
 import { bridge } from '../../platform/bridge'
 import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
+import { HoverLabel } from '../../ui/HoverLabel'
 
 // "Contribute to the developer's bike fund": optional tip links, opened in the
 // browser. Nothing is unlocked by tipping. Hidden until a handle is set in
@@ -38,14 +39,17 @@ export function BikeFundLink() {
   if (!hasBikeFund()) return null
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="no-drag mx-2 -mt-2 mb-3 flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-ink-faint hover:bg-panel-2 hover:text-ink"
-        data-testid="bike-fund"
-      >
-        <Bike className="size-3.5" aria-hidden /> Bike fund
-      </button>
+      <HoverLabel label="Bike fund">
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="no-drag grid size-8 place-items-center rounded-lg text-ink-faint hover:bg-panel-2 hover:text-ink"
+          aria-label="Bike fund"
+          data-testid="bike-fund"
+        >
+          <Bike className="size-4" aria-hidden />
+        </button>
+      </HoverLabel>
       <BikeFundDialog open={open} onOpenChange={setOpen} />
     </>
   )

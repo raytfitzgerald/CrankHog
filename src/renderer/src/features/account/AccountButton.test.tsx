@@ -8,10 +8,20 @@ import { saveRider } from '../../db/rider'
 import { recordFtp, updateProfile } from '../../db/athlete-repo'
 import { cloudStore } from '../../cloud/runtime'
 import { settingsStore } from '../../stores/settings'
+import { wardrobeStore } from '../../wardrobe/store'
 import { AccountDialog, AccountRow } from './AccountButton'
 
 const navigate = vi.fn()
-vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate }))
+vi.mock('@tanstack/react-router', () => ({
+  useNavigate: () => navigate,
+  useRouterState: () => false,
+  // the rider's name is a link to the You page
+  Link: ({ children, to, onClick, ...rest }: { children: React.ReactNode; to: string; onClick?: () => void; [k: string]: unknown }) => (
+    <a href={`#${to}`} onClick={onClick} data-testid={rest['data-testid'] as string} aria-label={rest['aria-label'] as string}>
+      {children}
+    </a>
+  ),
+}))
 
 const invoke = vi.fn(async () => ({ ok: true }))
 const status = (patch: Partial<CloudStatus>): CloudStatus => ({ available: true, signedIn: false, email: null, syncing: false, lastSyncAt: null, lastError: null, held: [], ...patch })
@@ -40,6 +50,15 @@ describe('the account button', () => {
   it('says You before the rider has a name', () => {
     render(<AccountRow onClick={() => undefined} />)
     expect(screen.getAllByText('You')).toHaveLength(2) // the initials in the face, and the name
+  })
+
+  it('opens the You page, and carries the count of wardrobe unlocks not seen in place of the tier', () => {
+    render(<AccountRow />)
+    expect(screen.getByTestId('account-button').getAttribute('href')).toBe('#/you')
+    act(() => wardrobeStore.setState({ fresh: ['helmet.leather', 'jersey.plain-red'] }))
+    expect(screen.getByLabelText('2 new').textContent).toBe('2')
+    expect(screen.queryByTestId('tier-badge')).toBeNull()
+    act(() => wardrobeStore.setState({ fresh: [] }))
   })
 })
 

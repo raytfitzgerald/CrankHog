@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { GLOVES, SKIN, type JerseyLook, type Look, type PantsLook } from '@core/wardrobe'
+import { GLOVES, type JerseyLook, type Look, type PantsLook } from '@core/wardrobe'
 
 // Paints the rider's body in a look. The model has no texture coordinates, so
 // each vertex gets its kit region from the bone that moves it most and its
@@ -7,13 +7,19 @@ import { GLOVES, SKIN, type JerseyLook, type Look, type PantsLook } from '@core/
 // shader from the rest-pose position (so they stay put however the body is
 // posed). jerseyPatternAt is the same pattern in TypeScript, for the tests.
 // Rest pose: metres, Y up, facing +Z; knee at 0.54, ankle 0.09, shoulder joint at x 0.21.
+// Those heights are the male body's. Another body is painted through a paint
+// frame (paintFrame) that maps its own landmarks onto these, so a band sits
+// across her chest and her socks stop where his do, without stretching the
+// patterns sideways.
 
 export type Region = 'jersey' | 'shorts' | 'skin' | 'gloves' | 'shoes' | 'socks'
 
 /** How high up the calf each pattern's pants come down to, m (bibs stop at the knee). */
-const CALF_PANTS: Record<PantsLook['pattern'], number> = { bibs: 9, panel: 9, tights: 0.11, warmers: 0.36, knickers: 0.44, greaves: 9 }
+const CALF_PANTS: Record<PantsLook['pattern'], number> = { bibs: 9, panel: 9, tights: 0.11, warmers: 0.36, knickers: 0.44, greaves: 9, baggies: 0.45, jeans: 0.13 }
 /** Where the socks reach up to, m. */
-const SOCKS_TOP: Record<PantsLook['pattern'], number> = { bibs: 0.2, panel: 0.2, tights: 0.2, warmers: 0.2, knickers: 0.44, greaves: 0.13 }
+const SOCKS_TOP: Record<PantsLook['pattern'], number> = { bibs: 0.2, panel: 0.2, tights: 0.2, warmers: 0.2, knickers: 0.44, greaves: 0.13, baggies: 0.22, jeans: 0.2 }
+/** How deep the jeans' rolled cuff is, m up from their hem. */
+export const CUFF_M = 0.045
 
 /** Which part of the kit a vertex wears, from the bone that moves it most and how high it is. */
 export function regionOf(bone: string, y: number, pants: PantsLook['pattern'] = 'bibs'): Region {
@@ -29,6 +35,103 @@ export function regionOf(bone: string, y: number, pants: PantsLook['pattern'] = 
   return 'skin'
 }
 
+/** In the pants' trim rather than their base: the side panel and the jeans' rolled cuff (the baggies' pocket is sewn on, armour.ts). */
+export function pantsTrimAt(p: { x: number; y: number }, bone: string, pants: PantsLook['pattern']): boolean {
+  if (pants === 'panel') return /^thigh/.test(bone) && Math.abs(p.x) > 0.178
+  if (pants === 'jeans') return /^calf/.test(bone) && p.y < CALF_PANTS.jeans + CUFF_M
+  return false
+}
+
+// ---- the paint frame: another body's landmarks onto the male's ----
+
+/** Rest-pose landmarks, m: heights up the body, and how far out the shoulder joint is. */
+export interface Landmarks {
+  ankle: number
+  knee: number
+  hip: number
+  waist: number
+  chest: number
+  shoulder: number
+  neck: number
+  head: number
+  top: number
+  shoulderX: number
+}
+
+/** The male body's landmarks (rider.glb), the ones every threshold here was tuned to. */
+export const MALE_LANDMARKS: Landmarks = {
+  ankle: 0.0865,
+  knee: 0.5424,
+  hip: 0.9712,
+  waist: 1.072,
+  chest: 1.3109,
+  shoulder: 1.4555,
+  neck: 1.5205,
+  head: 1.5998,
+  top: 1.8101,
+  shoulderX: 0.212,
+}
+
+const HEIGHTS = ['ankle', 'knee', 'hip', 'waist', 'chest', 'shoulder', 'neck', 'head', 'top'] as const
+
+/** How a body's rest pose maps onto the male's for painting: heights piece by piece between landmarks, arms moved out to his shoulders. */
+export interface PaintFrame {
+  from: readonly number[]
+  to: readonly number[]
+  /** How far out to move an arm, m, so its shoulder joint lands on his. */
+  armShift: number
+}
+
+/** The frame for a body with these landmarks; null when they're the male's (within a millimetre), which paints as always. */
+export function paintFrame(l: Landmarks): PaintFrame | null {
+  const same = [...HEIGHTS, 'shoulderX' as const].every((k) => Math.abs(l[k] - MALE_LANDMARKS[k]) < 1e-3)
+  if (same) return null
+  return { from: [0, ...HEIGHTS.map((k) => l[k])], to: [0, ...HEIGHTS.map((k) => MALE_LANDMARKS[k])], armShift: MALE_LANDMARKS.shoulderX - l.shoulderX }
+}
+
+/** A height on this body as the matching height on the male's: straight lines between landmarks, carried on past the last. */
+export function referenceHeight(y: number, f: PaintFrame): number {
+  const { from, to } = f
+  let i = 1
+  while (i < from.length - 1 && y > from[i]!) i++
+  const [a, b, c, d] = [from[i - 1]!, from[i]!, to[i - 1]!, to[i]!]
+  return c + ((y - a) * (d - c)) / (b - a)
+}
+
+/** Whether a bone is the arm's own (it moves out with the shoulder), not the torso's. */
+const isArm = (bone: string) => /^(upperarm|lowerarm|hand|index|middle|ring|pinky|thumb)/.test(bone)
+
+/** A rest-pose point on this body where the same point is on the male's, for the patterns. */
+export function toReference(p: { x: number; y: number; z: number }, bone: string, f: PaintFrame | null): { x: number; y: number; z: number } {
+  if (!f) return p
+  const x = isArm(bone) ? p.x + Math.sign(p.x) * f.armShift : p.x
+  return { x, y: referenceHeight(p.y, f), z: p.z }
+}
+
+// ---- hair, painted on the scalp under the helmet ----
+
+/** Where the eyes are in a body's rest pose: either side of the middle, at the front of the face. */
+export interface EyeLine {
+  x: number
+  y: number
+  z: number
+}
+
+/**
+ * Hair on the head (rest pose): above the forehead, back from the temples, and behind the ears down to the nape
+ * (lower when `long`, gathered into a ponytail). Under a helmet only the edges show.
+ */
+export function hairAt(p: { x: number; y: number; z: number }, eyes: EyeLine, long: boolean): boolean {
+  const up = p.y - eyes.y
+  if (up > 0.05) return true
+  // the temples, back from the brow
+  if (up > 0.012 && p.z < eyes.z - 0.045) return true
+  // round the back, from behind the ears down to the nape
+  return p.z < -0.035 && up > (long ? -0.085 : -0.065)
+}
+
+// ---- the jersey's patterns ----
+
 /** Arm, not torso: past the shoulder joint, in the rest pose's T. */
 const ARM_X = 0.21
 const HOOP = 0.07
@@ -43,13 +146,50 @@ const PEC_Y = 1.34
 const PEC_K = 1.6
 const ABS = [1.12, 1.19]
 const LINE = 0.0055
+/** The middle of the torso, front to back (z), m: angles round the body are taken about it. */
+const TORSO_Z = -0.01
+/** The arm's axis in the T: its height and depth, m. Angles round a sleeve are taken about it. */
+const ARM_Y = 1.4555
+const ARM_Z = -0.065
+/** Pinstripes: their spacing across the torso, m, how many round a sleeve, and how much of each step is the stripe. */
+const STRIPE_STEP = 0.036
+const SLEEVE_STRIPES = 8
+const STRIPE_W = 0.2
+/** The chevron: the point's height, how steeply its arms rise (m up per m out) and half its thickness, m. */
+const CHEVRON = { y: 1.2, k: 0.95, half: 0.04 }
+/** The fade: base up to the waist, all trim from the shoulders. */
+const FADE = [1.0, 1.42] as const
+/** Checks: how many round a sleeve, and their size, m. */
+const SLEEVE_CHECKS = 4
+const CHECK_M = 0.075
+/** Flames: the hem they rise from, their tongues round the body, the lowest and tallest licks, and the hot middle's share of each. */
+const FLAMES = { hem: 0.96, tongues: 7, low: 0.09, high: 0.25, wobble: 0.04, hot: 0.55 }
 /** The jersey's colours, in the order the pattern indexes them: base, the trims, then skin (a bare arm under a breastplate). */
 export const PALETTE_SIZE = 6
 const SKIN_I = 5
 
+const TAU = Math.PI * 2
 const fract = (n: number) => n - Math.floor(n)
+/** GLSL's mod: never negative for a positive divisor, unlike %. */
+const mod = (n: number, m: number) => n - m * Math.floor(n / m)
+const smoothstep = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
+  return t * t * (3 - 2 * t)
+}
+/** How far round the torso a point is, 0..1 from the front, about its middle. */
+const roundTorso = (p: { x: number; z: number }) => fract(Math.atan2(p.x, p.z - TORSO_Z) / TAU)
+/** How far round its sleeve a point on an arm is, 0..1. */
+const roundSleeve = (p: { y: number; z: number }) => fract(Math.atan2(p.y - ARM_Y, p.z - ARM_Z) / TAU)
+/** The flames' height above the hem, m, a share `u` of the way round the body. */
+const flameTip = (u: number) => {
+  const c = 0.5 + 0.5 * Math.cos(TAU * FLAMES.tongues * u)
+  return FLAMES.low + FLAMES.high * c * c * c + FLAMES.wobble * Math.sin(TAU * 3 * u + 1)
+}
 
-/** Which palette colour a jersey point (rest pose) wears: 0 is the base, 1.. the trims, 5 skin. */
+/**
+ * Which palette colour a jersey point (rest pose, on the male's frame) wears: 0 is the base, 1.. the trims, 5 skin.
+ * A fade is the one in between: its share of the way from the base (0) to the first trim (1).
+ */
 export function jerseyPatternAt(p: { x: number; y: number; z: number }, j: JerseyLook): number {
   const arm = Math.abs(p.x) > ARM_X
   switch (j.pattern) {
@@ -58,7 +198,7 @@ export function jerseyPatternAt(p: { x: number; y: number; z: number }, j: Jerse
     case 'band':
       return !arm && p.y > BAND[0] && p.y < BAND[1] ? 1 : 0
     case 'hoops':
-      return Math.floor((arm ? Math.abs(p.x) - ARM_X : p.y - 0.9) / HOOP) % 2 === 1 ? 1 : 0
+      return mod(Math.floor((arm ? Math.abs(p.x) - ARM_X : p.y - 0.9) / HOOP), 2) === 1 ? 1 : 0
     case 'sash':
       return !arm && Math.abs(p.y - 1.2 - 1.1 * p.x) < 0.05 ? 1 : 0
     case 'dots': {
@@ -80,89 +220,159 @@ export function jerseyPatternAt(p: { x: number; y: number; z: number }, j: Jerse
       if (ax < 0.09 && ABS.some((y) => Math.abs(p.y - y) < LINE * 0.8)) return 1
       return 0
     }
+    case 'stripes':
+      // straight up and down the torso, front and back, one down the middle (taken round the body they'd fan in to the
+      // neck); along the sleeves
+      return fract((arm ? roundSleeve(p) * SLEEVE_STRIPES : p.x / STRIPE_STEP) + STRIPE_W / 2) < STRIPE_W ? 1 : 0
+    case 'chevron':
+      return !arm && Math.abs(p.y - CHEVRON.y - CHEVRON.k * Math.abs(p.x)) < CHEVRON.half ? 1 : 0
+    case 'halves':
+      // the rider's right (-x) in the trim
+      return p.x < 0 ? 1 : 0
+    case 'fade':
+      return smoothstep(FADE[0], FADE[1], p.y)
+    case 'checker': {
+      const across = arm ? Math.floor(roundSleeve(p) * SLEEVE_CHECKS) + Math.floor((Math.abs(p.x) - ARM_X) / CHECK_M) : Math.floor(p.x / CHECK_M + 0.5) + Math.floor(p.y / CHECK_M)
+      return mod(across, 2) === 1 ? 1 : 0
+    }
+    case 'flames': {
+      if (arm) return 0
+      const h = p.y - FLAMES.hem
+      const tip = flameTip(roundTorso(p))
+      return h < tip * FLAMES.hot ? 2 : h < tip ? 1 : 0
+    }
   }
 }
 
-const PATTERN_ID: Record<JerseyLook['pattern'], number> = { plain: 0, band: 1, hoops: 2, sash: 3, dots: 4, lanes: 5, cuirass: 6 }
-const f = (n: number) => n.toFixed(4)
+const PATTERN_ID: Record<JerseyLook['pattern'], number> = { plain: 0, band: 1, hoops: 2, sash: 3, dots: 4, lanes: 5, cuirass: 6, stripes: 7, chevron: 8, halves: 9, fade: 10, checker: 11, flames: 12 }
+/** The pattern's number in the shader. */
+export const patternId = (p: JerseyLook['pattern']): number => PATTERN_ID[p]
+const f = (n: number) => n.toFixed(6)
 
-/** jerseyPatternAt, in GLSL. */
+/**
+ * jerseyPatternAt, in GLSL: `kitShade` is its number (a whole palette index, or the fade's share). Written in a plain
+ * subset (no vector maths, every helper a function) so the test can run it as JavaScript and hold the two in step.
+ */
+export const KIT_SHADE_GLSL = /* glsl */ `
+float kitRoundTorso(vec3 p) { return fract(atan(p.x, p.z - ${f(TORSO_Z)}) / ${f(TAU)}); }
+float kitRoundSleeve(vec3 p) { return fract(atan(p.y - ${f(ARM_Y)}, p.z - ${f(ARM_Z)}) / ${f(TAU)}); }
+float kitFlameTip(float u) {
+  float c = 0.5 + 0.5 * cos(${f(TAU * FLAMES.tongues)} * u);
+  return ${f(FLAMES.low)} + ${f(FLAMES.high)} * c * c * c + ${f(FLAMES.wobble)} * sin(${f(TAU * 3)} * u + 1.0);
+}
+float kitShade(vec3 p, int pattern) {
+  bool arm = abs(p.x) > ${f(ARM_X)};
+  float ax = abs(p.x);
+  if (pattern == 1) return (!arm && p.y > ${f(BAND[0])} && p.y < ${f(BAND[1])}) ? 1.0 : 0.0;
+  if (pattern == 2) return mod(floor((arm ? ax - ${f(ARM_X)} : p.y - 0.9) / ${f(HOOP)}), 2.0) == 1.0 ? 1.0 : 0.0;
+  if (pattern == 3) return (!arm && abs(p.y - 1.2 - 1.1 * p.x) < 0.05) ? 1.0 : 0.0;
+  if (pattern == 4) return length(vec3(fract(p.x / ${f(DOT_CELL)}) - 0.5, fract(p.y / ${f(DOT_CELL)}) - 0.5, fract(p.z / ${f(DOT_CELL)}) - 0.5)) * ${f(DOT_CELL)} < ${f(DOT_R)} ? 1.0 : 0.0;
+  if (pattern == 5) {
+    if (arm) return 0.0;
+    ${LANES.map((y, i) => `if (abs(p.y - ${f(y)}) < ${f(LANE_HALF)}) return ${f(i + 1)};`).join('\n    ')}
+    return 0.0;
+  }
+  if (pattern == 6) {
+    if (ax > 0.23) return ${f(SKIN_I)};
+    if (p.y > ${f(RIM[0])} && p.y < ${f(RIM[1])}) return 1.0;
+    if (p.z <= 0.0) return (ax < 0.03 && p.y > 1.05 && p.y < 1.42) ? 2.0 : 0.0;
+    if (ax < 0.17 && abs(p.y - (${f(PEC_Y)} - ${f(PEC_K)} * p.x * p.x)) < ${f(LINE)}) return 1.0;
+    if (ax < ${f(LINE)} && p.y > 1.05 && p.y < ${f(PEC_Y)}) return 1.0;
+    if (ax < 0.09 && (${ABS.map((y) => `abs(p.y - ${f(y)}) < ${f(LINE * 0.8)}`).join(' || ')})) return 1.0;
+    return 0.0;
+  }
+  if (pattern == 7) return fract((arm ? kitRoundSleeve(p) * ${f(SLEEVE_STRIPES)} : p.x / ${f(STRIPE_STEP)}) + ${f(STRIPE_W / 2)}) < ${f(STRIPE_W)} ? 1.0 : 0.0;
+  if (pattern == 8) return (!arm && abs(p.y - ${f(CHEVRON.y)} - ${f(CHEVRON.k)} * ax) < ${f(CHEVRON.half)}) ? 1.0 : 0.0;
+  if (pattern == 9) return p.x < 0.0 ? 1.0 : 0.0;
+  if (pattern == 10) return smoothstep(${f(FADE[0])}, ${f(FADE[1])}, p.y);
+  if (pattern == 11) {
+    float across = arm ? floor(kitRoundSleeve(p) * ${f(SLEEVE_CHECKS)}) + floor((ax - ${f(ARM_X)}) / ${f(CHECK_M)}) : floor(p.x / ${f(CHECK_M)} + 0.5) + floor(p.y / ${f(CHECK_M)});
+    return mod(across, 2.0) == 1.0 ? 1.0 : 0.0;
+  }
+  if (pattern == 12) {
+    if (arm) return 0.0;
+    float h = p.y - ${f(FLAMES.hem)};
+    float tip = kitFlameTip(kitRoundTorso(p));
+    return h < tip * ${f(FLAMES.hot)} ? 2.0 : h < tip ? 1.0 : 0.0;
+  }
+  return 0.0;
+}
+`
+
+/** The colour from the shade: the palette entry it names, or for a fade, the base mixed toward the first trim. */
 const GLSL = /* glsl */ `
 uniform vec3 uKit[${PALETTE_SIZE}];
 uniform int uKitPattern;
 varying vec3 vRest;
 varying float vKitJersey;
-int kitIndex(vec3 p) {
-  bool arm = abs(p.x) > ${f(ARM_X)};
-  if (uKitPattern == 1) return (!arm && p.y > ${f(BAND[0])} && p.y < ${f(BAND[1])}) ? 1 : 0;
-  if (uKitPattern == 2) return int(mod(floor((arm ? abs(p.x) - ${f(ARM_X)} : p.y - 0.9) / ${f(HOOP)}), 2.0)) == 1 ? 1 : 0;
-  if (uKitPattern == 3) return (!arm && abs(p.y - 1.2 - 1.1 * p.x) < 0.05) ? 1 : 0;
-  if (uKitPattern == 4) return length(fract(p / ${f(DOT_CELL)}) - 0.5) * ${f(DOT_CELL)} < ${f(DOT_R)} ? 1 : 0;
-  if (uKitPattern == 5) {
-    if (arm) return 0;
-    ${LANES.map((y, i) => `if (abs(p.y - ${f(y)}) < ${f(LANE_HALF)}) return ${i + 1};`).join('\n    ')}
-    return 0;
-  }
-  if (uKitPattern == 6) {
-    float ax = abs(p.x);
-    if (ax > 0.23) return ${SKIN_I};
-    if (p.y > ${f(RIM[0])} && p.y < ${f(RIM[1])}) return 1;
-    if (p.z <= 0.0) return (ax < 0.03 && p.y > 1.05 && p.y < 1.42) ? 2 : 0;
-    if (ax < 0.17 && abs(p.y - (${f(PEC_Y)} - ${f(PEC_K)} * p.x * p.x)) < ${f(LINE)}) return 1;
-    if (ax < ${f(LINE)} && p.y > 1.05 && p.y < ${f(PEC_Y)}) return 1;
-    if (ax < 0.09 && (${ABS.map((y) => `abs(p.y - ${f(y)}) < ${f(LINE * 0.8)}`).join(' || ')})) return 1;
-    return 0;
-  }
-  return 0;
-}
+${KIT_SHADE_GLSL}
 vec3 kitColour(vec3 p) {
-  int i = kitIndex(p);
+  float s = kitShade(p, uKitPattern);
+  if (uKitPattern == ${PATTERN_ID.fade}) return mix(uKit[0], uKit[1], s);
+  int i = int(s + 0.5);
   ${Array.from({ length: PALETTE_SIZE }, (_, i) => `if (i == ${i}) return uKit[${i}];`).join('\n  ')}
   return uKit[0];
 }
 `
 
 /** The jersey's palette for the shader: base, up to four trims (missing ones repeat the base), skin. */
-function palette(j: JerseyLook): THREE.Color[] {
-  const out = [j.base, ...[0, 1, 2, 3].map((i) => j.trim[i] ?? j.trim[0] ?? j.base), SKIN].map((c) => new THREE.Color(c))
+function palette(j: JerseyLook, skin: string): THREE.Color[] {
+  const out = [j.base, ...[0, 1, 2, 3].map((i) => j.trim[i] ?? j.trim[0] ?? j.base), skin].map((c) => new THREE.Color(c))
   return out
 }
 
+export interface PaintOptions {
+  /** Maps this body onto the male's for the patterns (paintFrame); none for the male. */
+  frame?: PaintFrame | null
+  /** Paints hair on the scalp in this colour, round these eyes (`long` gathers it lower at the nape). */
+  hair?: { colour: string; eyes: EyeLine; long: boolean } | null
+}
+
 /** Paints the skinned body in the look, with a jersey shader when the jersey has a pattern. */
-export function paintLook(mesh: THREE.SkinnedMesh, look: Look, skin: string): void {
+export function paintLook(mesh: THREE.SkinnedMesh, look: Look, skin: string, opts: PaintOptions = {}): void {
   const g = mesh.geometry.clone()
   const pos = g.getAttribute('position')
   const idx = g.getAttribute('skinIndex')
   const wt = g.getAttribute('skinWeight')
   const names = mesh.skeleton.bones.map((b) => b.name)
   const pants = look.pants
+  const frame = opts.frame ?? null
   const pal: Record<Region, THREE.Color> = {
     jersey: new THREE.Color(look.jersey.base),
     shorts: new THREE.Color(pants.base),
     skin: new THREE.Color(skin),
     gloves: new THREE.Color(pants.pattern === 'greaves' ? skin : GLOVES),
-    shoes: new THREE.Color(pants.pattern === 'greaves' ? pants.socks : '#f1f1ee'),
+    // navy like the Pixel Road's: white ones read as bare feet on a rider standing
+    shoes: new THREE.Color(pants.pattern === 'greaves' ? pants.socks : '#1a2034'),
     socks: new THREE.Color(pants.socks),
   }
+  const trim = new THREE.Color(pants.trim)
+  const hair = opts.hair ? new THREE.Color(opts.hair.colour) : null
   const colors = new Float32Array(pos.count * 3)
   const jersey = new Float32Array(pos.count)
+  // the rest pose as the patterns see it: the body itself for the male, mapped onto his for anyone else
+  const rest = frame ? new Float32Array(pos.count * 3) : null
+  const v = { x: 0, y: 0, z: 0 }
   for (let i = 0; i < pos.count; i++) {
     let best = 0
     for (let k = 1; k < 4; k++) if (wt.getComponent(i, k) > wt.getComponent(i, best)) best = k
     const bone = names[idx.getComponent(i, best)] ?? ''
-    const region = regionOf(bone, pos.getY(i), pants.pattern)
-    // the side panel: a stripe down the outside of the thigh
-    const panel = pants.pattern === 'panel' && region === 'shorts' && /^thigh/.test(bone) && Math.abs(pos.getX(i)) > 0.178
-    const c = panel ? new THREE.Color(pants.trim) : pal[region]
+    v.x = pos.getX(i)
+    v.y = pos.getY(i)
+    v.z = pos.getZ(i)
+    const p = toReference(v, bone, frame)
+    if (rest) rest.set([p.x, p.y, p.z], i * 3)
+    const region = regionOf(bone, p.y, pants.pattern)
+    const c = hair && opts.hair && region === 'skin' && bone === 'Head' && hairAt(v, opts.hair.eyes, opts.hair.long) ? hair : region === 'shorts' && pantsTrimAt(p, bone, pants.pattern) ? trim : pal[region]
     colors.set([c.r, c.g, c.b], i * 3)
     jersey[i] = region === 'jersey' ? 1 : 0
   }
   g.setAttribute('color', new THREE.BufferAttribute(colors, 3))
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0 })
   if (look.jersey.pattern !== 'plain') {
-    g.setAttribute('rest', pos.clone())
+    g.setAttribute('rest', rest ? new THREE.BufferAttribute(rest, 3) : pos.clone())
     g.setAttribute('kitJersey', new THREE.BufferAttribute(jersey, 1))
-    const uniforms = { uKit: { value: palette(look.jersey) }, uKitPattern: { value: PATTERN_ID[look.jersey.pattern] } }
+    const uniforms = { uKit: { value: palette(look.jersey, skin) }, uKitPattern: { value: PATTERN_ID[look.jersey.pattern] } }
     mat.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, uniforms)
       shader.vertexShader = shader.vertexShader

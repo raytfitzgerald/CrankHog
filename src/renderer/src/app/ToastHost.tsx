@@ -1,19 +1,23 @@
-import { useEffect } from 'react'
-import { CupSoda, Trophy, X, Info } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { CupSoda, Hand, Info, Trophy, X } from 'lucide-react'
+import { cardLook, readAvatar } from '@core/avatar/card'
+import { sendWave } from '../community/waves'
 import { dismissToast, useRide, type Toast } from '../stores/ride'
+import { WavingAvatar } from '../features/avatar/AvatarStage'
+import { WARDROBE_ACCENT } from '../wardrobe/store'
 import { cn } from '../ui/cn'
 
 const SHOW_MS = 8000
-const ICONS = { pr: Trophy, fuel: CupSoda, info: Info } as const
+/** A wave stays up a little longer: there's a wave back to give. */
+const WAVE_MS = 14_000
+const ICONS = { pr: Trophy, fuel: CupSoda, info: Info, wave: Hand } as const
 
-/** Bottom-right stack of ride toasts (PRs, fueling). */
+/** Bottom-right stack of toasts (PRs, fueling, friends' waves), over the full-window ride too. */
 export function ToastHost() {
   const toasts = useRide((s) => s.toasts)
   return (
-    <div className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-80 flex-col gap-2" aria-live="polite" role="status">
-      {toasts.map((t) => (
-        <ToastCard key={t.id} toast={t} />
-      ))}
+    <div className="pointer-events-none fixed bottom-4 right-4 z-[70] flex w-80 flex-col gap-2" aria-live="polite" role="status">
+      {toasts.map((t) => (t.wave ? <WaveCard key={t.id} toast={t} /> : <ToastCard key={t.id} toast={t} />))}
     </div>
   )
 }
@@ -35,6 +39,50 @@ function ToastCard({ toast }: { toast: Toast }) {
         {toast.body && <div className="mt-0.5 text-xs text-ink-dim">{toast.body}</div>}
       </div>
       <button type="button" className="text-ink-faint hover:text-ink" aria-label="Dismiss" onClick={() => dismissToast(toast.id)}>
+        <X className="size-4" />
+      </button>
+    </div>
+  )
+}
+
+/** A friend waving: their avatar waving too, and a wave back. */
+function WaveCard({ toast }: { toast: Toast }) {
+  const wave = toast.wave!
+  const look = useMemo(() => cardLook(readAvatar(wave.avatar), WARDROBE_ACCENT), [wave.avatar])
+  const [state, setState] = useState<'idle' | 'sending' | 'sent' | string>('idle')
+  useEffect(() => {
+    const id = setTimeout(() => dismissToast(toast.id), WAVE_MS)
+    return () => clearTimeout(id)
+  }, [toast.id])
+  const back = async () => {
+    setState('sending')
+    try {
+      await sendWave(wave.from, true)
+      setState('sent')
+      setTimeout(() => dismissToast(toast.id), 1500)
+    } catch (e) {
+      setState(e instanceof Error ? e.message : 'That wave didn’t go.')
+    }
+  }
+  return (
+    <div className="pointer-events-auto flex items-center gap-3 rounded-xl border border-accent/60 bg-panel-2 py-2 pl-2 pr-3 shadow-xl" data-testid="toast-wave">
+      <WavingAvatar look={look} className="size-14 shrink-0" />
+      <div className="min-w-0 flex-1">
+        <div className="text-sm font-semibold">{toast.title}</div>
+        {state !== 'idle' && state !== 'sending' && state !== 'sent' && <div className="mt-0.5 text-xs text-bad">{state}</div>}
+        {!wave.back && (
+          <button
+            type="button"
+            disabled={state === 'sending' || state === 'sent'}
+            onClick={() => void back()}
+            className="mt-1 inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-0.5 text-xs font-semibold text-on-accent disabled:opacity-60"
+            data-testid="wave-back"
+          >
+            <Hand className="size-3.5" /> {state === 'sent' ? 'Waved back' : 'Wave back'}
+          </button>
+        )}
+      </div>
+      <button type="button" className="self-start text-ink-faint hover:text-ink" aria-label="Dismiss" onClick={() => dismissToast(toast.id)}>
         <X className="size-4" />
       </button>
     </div>
