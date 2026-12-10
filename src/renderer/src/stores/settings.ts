@@ -34,7 +34,9 @@ export async function toggleSpeedUnit(): Promise<AppSettings> {
 }
 
 export async function patchSettings(patch: AppSettingsPatch): Promise<AppSettings> {
-  const s = await bridge().invoke('settings.patch', patch)
+  // as on load: a coach this build doesn't offer (one synced from the Mac to the iPhone) never shows here; what's stored
+  // keeps it, for the devices that do offer it
+  const s = withAvailableCoach(await bridge().invoke('settings.patch', patch))
   settingsStore.setState(s, true)
   return s
 }

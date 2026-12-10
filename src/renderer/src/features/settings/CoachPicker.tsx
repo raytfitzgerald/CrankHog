@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState, type RefObject } from 'react'
 import { Check, Pencil, Plus, Search } from 'lucide-react'
 import { MAX_CUSTOM_COACHES, customCoachMeta, type CustomCoach } from '@core/coach'
 import type { PersonaMeta, PersonaPack } from '@core/persona'
@@ -14,7 +14,8 @@ import { Input } from '../../ui/form'
 // coach", so the section itself stays one card long however many coaches
 // there are: the characters, the famous faces (left out of the iPhone build)
 // and the rider's own, with a search over names and styles. Picking one
-// chooses it and closes.
+// chooses it and closes. Only the list scrolls: the title, the close button
+// and the search stay put (the iPhone has no Escape).
 
 /** Whether a coach answers to what's typed in the search box: their name or their style. */
 function coachMatches(meta: Pick<PersonaMeta, 'name' | 'tagline'>, query: string): boolean {
@@ -29,6 +30,7 @@ export function CoachPicker({
   onPick,
   onEdit,
   onAdd,
+  returnFocus,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -37,7 +39,11 @@ export function CoachPicker({
   onPick: (personaId: string) => void
   onEdit: (coach: CustomCoach) => void
   onAdd: () => void
+  /** The button that opened it, which focus goes back to as it closes. */
+  returnFocus?: RefObject<HTMLElement | null>
 }) {
+  const search = useRef<HTMLInputElement>(null)
+  const list = useRef<HTMLDivElement>(null)
   const [query, setQuery] = useState('')
   // it opens on everyone, however it was closed last time (a pick, Escape, the add tile)
   const [wasOpen, setWasOpen] = useState(open)
@@ -53,15 +59,33 @@ export function CoachPicker({
   const mine = customs.filter((c) => coachMatches(customCoachMeta(c), query))
   const canAdd = customs.length < MAX_CUSTOM_COACHES && query.trim() === ''
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Choose your coach" description="Who rides with you and talks you through it." className="h-[min(720px,calc(100dvh-32px))] w-[min(760px,calc(100vw-32px))]">
-      {/* the search stays at the top while the list scrolls under it; the dialog keeps its height as the list narrows */}
-      <div className="sticky -top-6 z-10 -mx-6 bg-panel px-6 py-2">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint" aria-hidden />
-          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name or style" aria-label="Search coaches" className="pl-9" data-testid="coach-search" />
-        </div>
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Choose your coach"
+      description="Who rides with you and talks you through it."
+      // it keeps its height as the list narrows, and only the list scrolls
+      className="flex h-[min(720px,calc(100dvh-32px))] w-[min(760px,calc(100vw-32px))] flex-col overflow-hidden"
+      onOpenAutoFocus={(e) => {
+        e.preventDefault()
+        const current = list.current?.querySelector<HTMLElement>('[aria-pressed="true"]')
+        // the coach chosen now in view; with a keyboard, straight into the search, and on a phone (no keyboard popping
+        // up) on the chosen coach
+        current?.scrollIntoView?.({ block: 'center' })
+        if (typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches) current?.focus()
+        else search.current?.focus()
+      }}
+      onCloseAutoFocus={(e) => {
+        if (!returnFocus?.current) return
+        e.preventDefault()
+        returnFocus.current.focus()
+      }}
+    >
+      <div className="relative shrink-0">
+        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-faint" aria-hidden />
+        <Input ref={search} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name or style" aria-label="Search coaches" className="pl-9" data-testid="coach-search" />
       </div>
-      <div className="mt-2 space-y-5" data-testid="coach-picker">
+      <div ref={list} className="-mx-1 mt-4 min-h-0 flex-1 space-y-5 overflow-y-auto px-1 pb-1" data-testid="coach-picker">
         <Group label="Characters" packs={characters} selected={selected} onPick={onPick} />
         <Group label="Famous faces" packs={famous} selected={selected} onPick={onPick} />
         {(mine.length > 0 || canAdd) && (
@@ -148,7 +172,7 @@ function CustomTile({ coach, selected, onPick, onEdit }: { coach: CustomCoach; s
   return (
     <div className="relative min-w-0">
       <PersonaTile meta={meta} selected={selected} onPick={onPick} sub={status === 'writing' ? 'Writing their lines…' : undefined} />
-      <Button size="iconSm" variant="ghost" className="absolute right-1 top-1" aria-label={`Edit ${coach.name}`} onClick={onEdit} data-testid={`persona-edit-${coach.id}`}>
+      <Button size="iconSm" variant="ghost" className="absolute right-1 top-1 pointer-coarse:size-11" aria-label={`Edit ${coach.name}`} onClick={onEdit} data-testid={`persona-edit-${coach.id}`}>
         <Pencil className="size-3.5" />
       </Button>
     </div>

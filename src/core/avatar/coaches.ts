@@ -6,8 +6,9 @@ import type { BikeLook, BodyLook, EyewearLook, HelmetLook, JerseyLook, Look, Pan
 // the Pixel Road and in 3D in the avatar's style; off it, in their icon and
 // standing, their own hat and the face that makes them who they are.
 //
-// Their colours are their own and never the rider's Stayer Blue or pink (the
-// coach never looks like you, and pink is Sir Loin's).
+// Their colours are their own and keep the rule for whoever rides beside you
+// (pixel-road/colour-rules.ts): never the rider's Stayer Blue (the coach never
+// looks like you), and nothing pink or red that leans pink (that's Sir Loin's).
 
 export type CoachHat = 'none' | 'campaign' | 'crown' | 'sweatband' | 'safari' | 'bucket'
 
@@ -53,7 +54,7 @@ export const COACH_AVATARS = {
     face: { hat: 'campaign', hatColour: '#a58a4f', hatTrim: '#5c4a26', hair: 'buzz', brows: 'scowl', eyes: 'open', mouth: 'bellow' },
   },
   'roast-comic': {
-    look: { helmet: helmet('#1b1d22', '#d7263d'), jersey: jersey('band', '#1b1d22', ['#d7263d']), pants: pants('bibs', '#17191e'), bike: bike('road', '#d7263d', '#1b1d22'), eyewear: NO_SHADES, body: body('male', '#f1c6a6', '#3b2518') },
+    look: { helmet: helmet('#1b1d22', '#f2c230'), jersey: jersey('band', '#1b1d22', ['#f2c230']), pants: pants('bibs', '#17191e'), bike: bike('road', '#1b1d22', '#f2c230'), eyewear: NO_SHADES, body: body('male', '#f1c6a6', '#3b2518') },
     face: { hat: 'none', hair: 'tidy', brows: 'one-up', eyes: 'open', mouth: 'smirk', neck: { kind: 'bowtie', colour: '#d7263d' } },
   },
   'disappointed-dad': {
@@ -81,7 +82,7 @@ export const COACH_AVATARS = {
     face: { hat: 'none', hair: 'tidy', brows: 'flat', eyes: 'open', mouth: 'straight' },
   },
   'fat-guy': {
-    look: { helmet: helmet('#d7263d', '#f2f2ee'), jersey: jersey('plain', '#d7263d'), pants: pants('bibs', '#17191e'), bike: bike('road', '#5b616b', '#c9ccd1'), eyewear: NO_SHADES, body: body('male', '#efb98f', '#6b4226') },
+    look: { helmet: helmet('#e2611f', '#f2f2ee'), jersey: jersey('plain', '#e2611f'), pants: pants('bibs', '#17191e'), bike: bike('road', '#5b616b', '#c9ccd1'), eyewear: NO_SHADES, body: body('male', '#efb98f', '#6b4226') },
     face: { hat: 'none', hair: 'tidy', brows: 'flat', eyes: 'open', mouth: 'grin', chins: true, sweat: true, wide: true },
   },
   shrek: {
@@ -97,7 +98,7 @@ export const COACH_AVATARS = {
     face: { hat: 'none', hair: 'none', brows: 'none', eyes: 'mismatched', mouth: 'scream', spikes: '#3a1f5c' },
   },
   'linkedin-guy': {
-    look: { helmet: helmet('#f2f2ee', '#2e3a5c'), jersey: jersey('plain', '#2e3a5c'), pants: pants('bibs', '#2e3238'), bike: bike('road', '#f2f2ee', '#2e3a5c'), eyewear: NO_SHADES, body: body('male', '#f1c6a6', '#6b4226') },
+    look: { helmet: helmet('#f2f2ee', '#454a52'), jersey: jersey('plain', '#454a52'), pants: pants('bibs', '#2e3238'), bike: bike('road', '#f2f2ee', '#454a52'), eyewear: NO_SHADES, body: body('male', '#f1c6a6', '#6b4226') },
     face: { hat: 'none', hair: 'parting', brows: 'flat', eyes: 'open', mouth: 'grin', neck: { kind: 'collar', colour: '#f2f2ee' } },
   },
   'infomercial-host': {
@@ -109,7 +110,7 @@ export const COACH_AVATARS = {
     face: { hat: 'safari', hatColour: '#c2b280', hatTrim: '#6b4a2e', hair: 'tidy', brows: 'flat', eyes: 'half', mouth: 'smile' },
   },
   'gen-z-intern': {
-    look: { helmet: helmet('#1b1d22', '#9fd8b8'), jersey: jersey('fade', '#6b3fb3', ['#4fb3d9']), pants: pants('jeans', '#2e4a7a', '#9fb4d0', '#f2f2ee'), bike: bike('track', '#f2f2ee', '#1b1d22', 'deep'), eyewear: NO_SHADES, body: body('female', '#5a3520', '#1d1a18') },
+    look: { helmet: helmet('#1b1d22', '#9fd8b8'), jersey: jersey('fade', '#6b3fb3', ['#4fb3d9']), pants: pants('jeans', '#2b2d33', '#6b6f78', '#f2f2ee'), bike: bike('track', '#f2f2ee', '#1b1d22', 'deep'), eyewear: NO_SHADES, body: body('female', '#5a3520', '#1d1a18') },
     face: { hat: 'bucket', hatColour: '#f2c230', hatTrim: '#1b1d22', hair: 'tidy', brows: 'flat', eyes: 'half', mouth: 'straight' },
   },
 } as const satisfies Record<string, CoachAvatar>
@@ -118,5 +119,6 @@ export type CoachAvatarId = keyof typeof COACH_AVATARS
 
 /** A coach drawn as an avatar, or null for one with a photo caricature, a custom coach or none. */
 export function coachAvatar(personaId: string | null | undefined): CoachAvatar | null {
-  return personaId && personaId in COACH_AVATARS ? (COACH_AVATARS[personaId as CoachAvatarId] as CoachAvatar) : null
+  // own keys only: a friend's coach id comes from their profile, and 'constructor' isn't a coach
+  return personaId && Object.hasOwn(COACH_AVATARS, personaId) ? (COACH_AVATARS[personaId as CoachAvatarId] as CoachAvatar) : null
 }

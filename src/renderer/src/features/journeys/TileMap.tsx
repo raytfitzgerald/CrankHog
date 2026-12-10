@@ -410,12 +410,13 @@ function kits(): { rider: Kit; coach: Kit; look: Look; coachLook?: Look } {
       helmet: look.helmet.shell,
       frame: look.bike.colour,
     },
+    // a coach drawn as an avatar wears `coachLook`, and the rig then takes only the back patch from this kit
     coach: {
-      jersey: coachLook?.jersey.base ?? `hsl(${hue}, 62%, 44%)`,
-      shorts: coachLook?.pants.base ?? '#17191e',
-      skin: coachLook?.body.skin ?? '#c99272',
-      helmet: coachLook?.helmet.shell ?? '#1e2128',
-      frame: coachLook?.bike.colour ?? '#ecebe6',
+      jersey: `hsl(${hue}, 62%, 44%)`,
+      shorts: '#17191e',
+      skin: '#c99272',
+      helmet: '#1e2128',
+      frame: '#ecebe6',
       // their monogram on the back, as on their avatar
       badge: { text: monogram(coachPack(personaId).meta.name), background: colours.background, color: colours.color },
     },

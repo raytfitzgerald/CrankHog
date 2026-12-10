@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Pencil, Volume2 } from 'lucide-react'
 import { coachAvatar } from '@core/avatar/coaches'
 import { instructionsProblem, isCustomCoachId, previewLine, type CustomCoach } from '@core/coach'
 import { PROFESSIONAL, type CoachLine, type CoachTrigger } from '@core/persona'
 import type { BeepPrefs, CoachPrefs, FuelingPrefs } from '@shared/settings'
 import { kokoroVoice } from '@core/voice/kokoro-voices'
-import { listVoices, naturalVoiceFor, onVoicesChanged, resolveVoice, speak } from '../../audio/tts'
+import { listVoices, naturalVoiceFor, onVoicesChanged, resolveVoice, speak, stopSpeaking } from '../../audio/tts'
 import { useNaturalVoices, warmNaturalVoices } from '../../audio/natural-voices'
 import { avatarHue } from '../../coach/avatar'
 import { PersonaAvatar } from '../../coach/PersonaAvatar'
@@ -109,8 +109,11 @@ export function CoachSection() {
   const customs = useCustomCoaches()
   // null: closed; 'new', or the coach being edited
   const [editing, setEditing] = useState<CustomCoach | 'new' | null>(null)
-  // the coach picker, open
+  // the coach picker, open, and the button that opens it (focus goes back there)
   const [picking, setPicking] = useState(false)
+  const pickButton = useRef<HTMLButtonElement>(null)
+  // the coach stands in 2D unless the rider switches them to 3D here (Ray's call), apart from their own avatar's view
+  const [coachView, setCoachView] = useState<'2d' | '3d'>('2d')
   const meta = persona.meta
   const personaVoice = resolveVoice(voices, null, meta.voiceHint)
   const naturalVoice = naturalOn ? naturalVoiceFor(c, meta.voiceHint) : null
@@ -158,7 +161,7 @@ export function CoachSection() {
                 label={`${meta.name}, riding a bike`}
               />
             ) : drawn ? (
-              <AvatarStage key={meta.id} look={drawn.look} face={drawn.face} talking={!!shown?.line && (talk?.speaking ?? false)} seed={avatarHue(meta.id)} label={meta.name} className="w-32 shrink-0" />
+              <AvatarStage key={meta.id} look={drawn.look} face={drawn.face} talking={!!shown?.line && (talk?.speaking ?? false)} view={coachView} onViewChange={setCoachView} seed={avatarHue(meta.id)} label={meta.name} className="w-30 shrink-0" />
             ) : (
               <PersonaAvatar persona={meta} size="lg" />
             )}
@@ -169,14 +172,14 @@ export function CoachSection() {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {custom && (
-                <Button size="sm" variant="ghost" onClick={() => setEditing(custom)} data-testid={`persona-edit-${custom.id}`}>
+                <Button size="sm" variant="ghost" className="pointer-coarse:min-h-11" onClick={() => setEditing(custom)} data-testid="coach-edit">
                   <Pencil className="size-3.5" /> Edit
                 </Button>
               )}
-              <Button size="sm" variant="secondary" onClick={() => setPicking(true)} data-testid="coach-change">
+              <Button ref={pickButton} size="sm" variant="secondary" className="pointer-coarse:min-h-11" onClick={() => setPicking(true)} data-testid="coach-pick">
                 Change coach
               </Button>
-              <Button size="sm" onClick={preview} data-testid="coach-preview">
+              <Button size="sm" className="pointer-coarse:min-h-11" onClick={preview} data-testid="coach-preview">
                 <Volume2 className="size-3.5" /> Hear a sample
               </Button>
             </div>
@@ -196,7 +199,11 @@ export function CoachSection() {
             open={picking}
             onOpenChange={setPicking}
             selected={meta.id}
+            returnFocus={pickButton}
             onPick={(personaId) => {
+              // the last coach's sample stops: the new one hasn't said anything yet
+              if (talk?.speaking) stopSpeaking()
+              setTalk(null)
               set({ personaId })
               setPicking(false)
             }}

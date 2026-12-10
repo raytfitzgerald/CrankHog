@@ -34,7 +34,7 @@ test('Settings: Bibi is a caricature that swaps photos with every sample', async
   await silenceVoice(page)
   await page.getByRole('link', { name: 'Settings', exact: true }).click()
   await page.getByRole('tab', { name: 'Coach' }).click()
-  await page.getByTestId('coach-change').click()
+  await page.getByTestId('coach-pick').click()
   // every photo layer of Bibi's icon in the picker actually loads
   await expect(page.getByTestId('persona-bibi')).toBeVisible()
   const loaded = await page.evaluate(async () => {
@@ -114,7 +114,7 @@ test('Settings: The Donald has his own caricature, four photos and a long red ti
   await silenceVoice(page)
   await page.getByRole('link', { name: 'Settings', exact: true }).click()
   await page.getByRole('tab', { name: 'Coach' }).click()
-  await page.getByTestId('coach-change').click()
+  await page.getByTestId('coach-pick').click()
   await page.getByTestId('persona-trump').click()
   const toon = page.getByRole('img', { name: /The Donald, riding a bike/ })
   await expect(toon).toBeVisible()

@@ -6,26 +6,14 @@ import { DUSK_S, nightAmount, placeForZone, sunTimes } from './daylight'
 import { BRAND, paletteFor, ROLES } from './palettes'
 import { CLEAR, FADE_S, describeWeather, effectOf, localKind, weatherNow, weatherTimeline, WEATHER_KINDS } from './weather'
 import { ZONES } from './zones'
+import { hslOf, pinkJersey } from './colour-rules'
 import { coachJersey, GHOST_KIT, rasterSprite } from './sprites'
 
-function hsl(c: number): { h: number; s: number; l: number } {
-  const [r, g, b] = [c & 255, (c >>> 8) & 255, (c >>> 16) & 255].map((v) => v / 255) as [number, number, number]
-  const max = Math.max(r, g, b)
-  const min = Math.min(r, g, b)
-  const l = (max + min) / 2
-  const s = max === min ? 0 : (max - min) / (1 - Math.abs(2 * l - 1))
-  const h = max === min ? 0 : max === r ? (60 * ((g - b) / (max - min)) + 360) % 360 : max === g ? 60 * ((b - r) / (max - min)) + 120 : 60 * ((r - g) / (max - min)) + 240
-  return { h, s, l }
-}
+const hsl = hslOf
 /** Sir Loin's own pink: a light, fairly saturated rose (hue about 350°). No scenery colour is that. */
 function hogPink(c: number): boolean {
   const { h, s, l } = hsl(c)
   return s >= 0.3 && l >= 0.6 && (h >= 325 || h <= 5)
-}
-/** Anything a rider could wear that reads as pink beside him: rose, magenta or hot pink, at any lightness that shows. */
-function pinkJersey(c: number): boolean {
-  const { h, s, l } = hsl(c)
-  return s >= 0.3 && l >= 0.35 && (h >= 290 || h <= 15)
 }
 
 const steady = (b: BiomeId) => ({ a: b, b, t: 0 })

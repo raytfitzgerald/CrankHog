@@ -76,10 +76,17 @@ export interface AvatarStageProps {
   face?: CoachFace
   /** Saying a line: the mouth moves. */
   talking?: boolean
+  /**
+   * 2D or 3D, and what the switch does, when it isn't this device's choice for avatars (`avatar.view`): the coach card
+   * keeps its own, starting in 2D.
+   */
+  view?: '2d' | '3d'
+  onViewChange?: (view: '2d' | '3d') => void
 }
 
-export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher = true, cue, focus = 'all', seed = 7, className, label = 'Avatar', face, talking = false }: AvatarStageProps) {
-  const view = useSettings((s) => s.avatar.view)
+export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher = true, cue, focus = 'all', seed = 7, className, label = 'Avatar', face, talking = false, view: ownView, onViewChange }: AvatarStageProps) {
+  const deviceView = useSettings((s) => s.avatar.view)
+  const view = ownView ?? deviceView
   const closeUp = useSettings((s) => s.avatar.closeUp)
   const shown: AvatarFocus = closeUp && !riding ? focus : 'all'
   const reduced = useReducedMotion()
@@ -166,7 +173,8 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
             value={three ? '3d' : '2d'}
             onChange={(v) => {
               setFailed3d(false)
-              void patchSettings({ avatar: { view: v } })
+              if (onViewChange) onViewChange(v)
+              else void patchSettings({ avatar: { view: v } })
             }}
             options={[
               { value: '2d', label: '2D' },

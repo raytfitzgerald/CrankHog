@@ -268,7 +268,8 @@ class Face {
     // shutting is quicker than opening
     this.open = ease(this.open, want, want < this.open ? 40 : 18, dt)
     for (const l of this.lids) l.scale.y = this.open
-    const shape: FaceMouth | null = this.own === undefined || mouth === 'open' || mouth === 'yawn' ? mouth : this.own
+    // a coach's own mouth, unless the pose opens it; one with no mouth (Slender Man) never gets one, talking or yawning
+    const shape: FaceMouth | null = this.own === undefined ? mouth : this.own === null ? null : mouth === 'open' || mouth === 'yawn' ? mouth : this.own
     if (shape !== this.shown) {
       if (this.shown) this.mouths.get(this.shown)!.visible = false
       if (shape) this.mouths.get(shape)!.visible = true

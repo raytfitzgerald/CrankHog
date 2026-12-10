@@ -55,6 +55,11 @@ describe('the rider in a look', () => {
     expect(digest((pose) => rider(undefined, pose))).toBe('53b30597')
   })
 
+  it('leaves the coach in a hue jersey (the photo coaches) as the Pixel Road drew them before, in every pose', () => {
+    // recorded from main at f67a9be, before the coaches drawn as avatars
+    expect(digest((pose) => rasterSprite({ kind: 'coach', frame: pose.frame ?? 2, spoke: pose.spoke ?? 0, tilt: pose.tilt ?? 0, standing: pose.standing ?? false, jerseyHue: 40 }))).toBe('2c4af473')
+  })
+
   it('in the default outfit is pixel for pixel the Pixel Road rider, in every pose', () => {
     for (const pose of POSES) {
       const [a, b] = [rider({}, pose), rider(undefined, pose)]

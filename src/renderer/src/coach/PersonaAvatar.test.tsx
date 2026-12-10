@@ -42,6 +42,14 @@ describe('PersonaAvatar', () => {
     }
   })
 
+  it('draws a monogram for a made-up coach id, even one named like a built-in of every object', () => {
+    for (const id of ['constructor', 'toString', '__proto__']) {
+      render(<PersonaAvatar persona={{ id, name: 'Odd One' }} />)
+      expect(screen.getByRole('img', { name: 'Odd One avatar' }).textContent, id).toBe('OO')
+      cleanup()
+    }
+  })
+
   it('falls back to a monogram for a custom persona', () => {
     render(<PersonaAvatar persona={{ id: 'my-coach', name: 'Grumpy Uncle' }} />)
     expect(screen.getByRole('img', { name: 'Grumpy Uncle avatar' }).textContent).toBe('GU')

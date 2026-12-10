@@ -23,9 +23,10 @@ export function coachHead(body: Art, f: CoachFace, hx: number, hy: number, rx: n
   const under = (rim: number) => (_x: number, y: number) => y <= rim
   if (f.chins && !back) body.ellipse(hx, hy + 9, 7, 3, skin)
   if (f.ears === 'trumpet')
+    // low enough that the round icon keeps their outline
     for (const s of [-1, 1] as const) {
-      body.rect(s < 0 ? hx - rx - 2 : hx + rx, hy - 9, 3, 3, skin)
-      body.rect(s < 0 ? hx - rx - 4 : hx + rx + 2, hy - 12, 3, 3, skin)
+      body.rect(s < 0 ? hx - rx - 2 : hx + rx, hy - 7, 3, 3, skin)
+      body.rect(s < 0 ? hx - rx - 4 : hx + rx + 2, hy - 10, 3, 3, skin)
     }
   // the hair on top, unless a hat sits there
   if (f.hat === 'none' || f.hat === 'sweatband' || f.hat === 'crown') {
@@ -198,8 +199,8 @@ export function coachDetails(body: Art, f: CoachFace, pose: Pose, hx: number, hy
   const my = hy + 7 + dy
   if (f.mouth !== 'none') body.dot(hx + lx, hy + 4 + dy, shade(skin, 0.25))
   if (f.moustache) body.rect(mx - 3, my - 2, 7, 2, hex(f.moustache))
-  // an emote's mouth (a yawn, a shout of joy) wins over their own
-  const mouth = pose.mouth === 'yawn' || pose.mouth === 'open' ? pose.mouth : f.mouth
+  // an emote's mouth (a yawn, a shout of joy) wins over their own, but a coach with no mouth never gets one
+  const mouth = f.mouth === 'none' ? 'none' : pose.mouth === 'yawn' || pose.mouth === 'open' ? pose.mouth : f.mouth
   switch (mouth) {
     case 'smile':
       body.dot(mx - 2, my - 1, MOUTH)

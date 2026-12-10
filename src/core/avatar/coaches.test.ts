@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { hex } from '../pixel-road/color'
+import { pinkJersey, riderBlue } from '../pixel-road/colour-rules'
 import { BRAND } from '../pixel-road/palettes'
 import { packById } from '../persona'
 import type { Pose } from './animate'
@@ -31,8 +32,23 @@ describe('the coaches drawn as avatars', () => {
     expect(coachAvatar('bibi')).toBeNull()
   })
 
-  it("never ride in the rider's Stayer Blue or Sir Loin's pink", () => {
-    for (const [id, c] of all) for (const colour of [c.look.jersey.base, ...c.look.jersey.trim]) expect([BRAND.stayer, BRAND.hog].map((b) => b.toLowerCase()), id).not.toContain(colour.toLowerCase())
+  it("never wear the rider's Stayer Blue or anything pink, anywhere in their look (the coach rule, colour-rules.ts)", () => {
+    const colours = (o: unknown, path: string, out: [string, string][]) => {
+      if (typeof o === 'string' && o.startsWith('#')) out.push([path, o])
+      else if (o && typeof o === 'object') for (const [k, v] of Object.entries(o)) colours(v, `${path}.${k}`, out)
+      return out
+    }
+    expect(pinkJersey(hex(BRAND.hog))).toBe(true)
+    expect(riderBlue(hex(BRAND.stayer))).toBe(true)
+    for (const [id, c] of all)
+      for (const [path, colour] of colours(c.look, id, [])) {
+        expect(pinkJersey(hex(colour)), `${path} ${colour}`).toBe(false)
+        expect(riderBlue(hex(colour)), `${path} ${colour}`).toBe(false)
+      }
+  })
+
+  it('answers to its own keys only, so a made-up id from a friend’s profile is no coach', () => {
+    for (const id of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) expect(coachAvatar(id), id).toBeNull()
   })
 
   it('draw their own face, hat and hair in place of the helmet and the rider’s face', () => {
@@ -51,14 +67,29 @@ describe('the coaches drawn as avatars', () => {
     }
   })
 
+  it('keep everything inside the round icon, outlines and all', () => {
+    const half = PORTRAIT / 2
+    for (const [id, c] of all) {
+      const p = drawCoachPortrait(c.look, c.face)
+      let out = 0
+      // the shoulders run off the bottom on purpose; above them, nothing past the circle
+      for (let y = 0; y < half; y++) for (let x = 0; x < PORTRAIT; x++) if (p.px[y * PORTRAIT + x] !== 0 && Math.hypot(x + 0.5 - half, y + 0.5 - half) > half) out++
+      expect(out, id).toBe(0)
+    }
+  })
+
   it('put a hat, a crown or spikes up above the head, where a bare head has nothing', () => {
     const above = (id: string) => count(figure(coach(id)).px, 120, [60, 100], [HY - 18, HY - 15], (p) => p !== 0)
     expect(above('linkedin-guy')).toBe(0)
     for (const id of ['drill-sergeant', 'the-overlord', 'the-thing']) expect(above(id), id).toBeGreaterThan(10)
   })
 
-  it('give Slender Man no face at all, and blink like anyone else', () => {
+  it('give Slender Man no face at all, not even a mouth when he talks or yawns, and blink like anyone else', () => {
     expect(eyes(coach('slender-man'))).toBe(0)
+    const slender = figure(coach('slender-man')).px.join()
+    for (const mouth of ['open', 'yawn'] as const) expect(figure(coach('slender-man'), { pose: { mouth } }).px.join(), mouth).toBe(slender)
+    // anyone else opens theirs
+    expect(figure(coach('linkedin-guy'), { pose: { mouth: 'open' } }).px.join()).not.toBe(figure(coach('linkedin-guy')).px.join())
     const sergeant = coach('drill-sergeant')
     expect(eyes(sergeant)).toBeGreaterThan(4)
     expect(figure(sergeant, { pose: { eyes: 'closed' } }).px.join()).not.toBe(figure(sergeant).px.join())
