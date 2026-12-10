@@ -3,11 +3,13 @@
 // signed in straight in; or asking a friend, who answers in the Inbox. The
 // captain can make a new link, and the old one stops working
 // (supabase/migrations/*_crew_captains.sql).
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, Copy, RefreshCw, UserPlus } from 'lucide-react'
 import type { Crew } from '@cloud/community'
 import { crewJoinLink, formatCrewCode } from '@core/community/crew-code'
 import { community } from '../../../community/client'
+import { isNative } from '../../../platform/native'
+import { useReducedMotion } from '../../../ui/use-reduced-motion'
 import { Button } from '../../../ui/Button'
 import { Input, Select } from '../../../ui/form'
 
@@ -20,6 +22,21 @@ export function AddPeople({ crew, captain, friends, onAsked }: { crew: Crew; cap
   const [friend, setFriend] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
+  const panel = useRef<HTMLDivElement | null>(null)
+  const reduced = useReducedMotion()
+
+  // opened from the foot of a long tab too: brought into view, with the focus on it
+  useEffect(() => {
+    panel.current?.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' })
+    panel.current?.focus({ preventScroll: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  // "Copied" for a moment
+  useEffect(() => {
+    if (!copied) return
+    const t = setTimeout(() => setCopied(false), 3000)
+    return () => clearTimeout(t)
+  }, [copied])
 
   useEffect(() => {
     let live = true
@@ -44,24 +61,41 @@ export function AddPeople({ crew, captain, friends, onAsked }: { crew: Crew; cap
     }
   }
   const link = code ? crewJoinLink(code) : null
-  const copy = () =>
-    link &&
-    void navigator.clipboard.writeText(link).then(
-      () => setCopied(true),
-      () => setMsg('Couldn’t copy it: select the link and copy it yourself.'),
-    )
+  const copy = async () => {
+    if (!link) return
+    // the iPhone: the share sheet (Messages, Mail, a copy)
+    if (isNative()) {
+      try {
+        const { Share } = await import('@capacitor/share')
+        await Share.share({ title: crew.name, text: `Join ${crew.name} on CrankHog`, url: link })
+        return
+      } catch {
+        // no share sheet: copy it instead
+      }
+    }
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('no clipboard')
+      await navigator.clipboard.writeText(link)
+      setCopied(true)
+    } catch {
+      setMsg('Couldn’t copy it: select the link and copy it yourself.')
+    }
+  }
 
   return (
-    <div className="mb-4 space-y-4 rounded-2xl border border-line bg-panel p-4" data-testid="crew-add-people">
+    <div ref={panel} tabIndex={-1} aria-label="Add people" className="mb-4 space-y-4 rounded-2xl border border-line bg-panel p-4 outline-none" data-testid="crew-add-people">
       <div className="space-y-2">
         <div className="font-semibold">Send them the crew’s link</div>
-        <p className="text-sm text-ink-dim">Anyone signed in to CrankHog who opens it joins the crew, up to twenty of you. Friends or not: crew-mates who aren’t friends see each other’s names, photos and totals, never their rides.</p>
+        <p className="text-sm text-ink-dim">Anyone signed in to CrankHog can join with it, up to twenty of you. Friends or not: crew-mates who aren’t friends see what’s on the crew page (names, photos, avatars, weekly totals, posts and race predictions), never each other’s rides.</p>
         <div className="flex flex-wrap gap-2">
           <Input readOnly value={link ?? 'Loading…'} onFocus={(e) => e.currentTarget.select()} aria-label="The crew’s link" className="min-w-0 flex-1 font-mono text-xs" data-testid="crew-link" />
-          <Button size="md" variant="primary" disabled={!link} onClick={copy} data-testid="crew-link-copy">
-            {copied ? <Check className="size-4" /> : <Copy className="size-4" />} {copied ? 'Copied' : 'Copy link'}
+          <Button size="md" variant="primary" disabled={!link} onClick={() => void copy()} data-testid="crew-link-copy">
+            {copied ? <Check className="size-4" /> : <Copy className="size-4" />} {isNative() ? 'Share link' : copied ? 'Copied' : 'Copy link'}
           </Button>
         </div>
+        <span className="sr-only" role="status" aria-live="polite">
+          {copied ? 'The link is copied' : ''}
+        </span>
         {code && (
           <p className="text-sm text-ink-dim">
             Or the code <span className="font-display font-semibold tracking-wider text-ink" data-testid="crew-code">{formatCrewCode(code)}</span>, under Crews → Join with a code in the Mac or iPhone app.

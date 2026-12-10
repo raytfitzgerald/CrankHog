@@ -44,6 +44,8 @@ export function CrewsTab() {
       await refreshCommunity()
       void navigate({ to: '/community/crew/$crewId', params: { crewId: id } })
     } catch (e) {
+      // a code that didn't work isn't offered again
+      forgetJoinCode()
       setJoinMsg(errorText(e))
     } finally {
       setBusy(false)
@@ -156,11 +158,18 @@ export function CrewsTab() {
         <div className="flex gap-2">
           <Input
             value={joinCode}
-            onChange={(e) => setJoinCode(e.target.value.slice(0, 120))}
+            onChange={(e) => {
+              const v = e.target.value.slice(0, 300)
+              setJoinCode(v)
+              if (!v.trim()) forgetJoinCode()
+            }}
             onKeyDown={(e) => e.key === 'Enter' && void join()}
             placeholder="ABCD-2345, or the link"
             aria-label="Crew code or link"
             autoCapitalize="characters"
+            autoCorrect="off"
+            autoComplete="off"
+            spellCheck={false}
             data-testid="crew-join-code"
           />
           <Button size="md" variant="primary" disabled={busy || !joinCode.trim()} onClick={() => void join()} data-testid="crew-join">

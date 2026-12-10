@@ -43,9 +43,9 @@ async function codeFor(mail: string, email: string, after: number): Promise<stri
 describe.skipIf(!LIVE)('a crew’s captain and its invite code, against a local Supabase', () => {
   let cfg: CloudConfig & { mail: string }
   const run = `k${Date.now().toString(36)}`
-  const who = ['a', 'b', 'c', 'd'] as const
+  const who = ['a', 'b', 'c', 'd', 'e'] as const
   type Who = (typeof who)[number]
-  const emails = { a: `ana-${run}@crankhog.test`, b: `bo-${run}@crankhog.test`, c: `cy-${run}@crankhog.test`, d: `di-${run}@crankhog.test` }
+  const emails = { a: `ana-${run}@crankhog.test`, b: `bo-${run}@crankhog.test`, c: `cy-${run}@crankhog.test`, d: `di-${run}@crankhog.test`, e: `ed-${run}@crankhog.test` }
   const api: Record<Who, CloudApi> = {} as never
   const uid: Record<Who, string> = {} as never
   let crew = ''
@@ -64,7 +64,7 @@ describe.skipIf(!LIVE)('a crew’s captain and its invite code, against a local 
       await a.sendCode(emails[w])
       await a.verifyCode(emails[w], await codeFor(cfg.mail, emails[w], at))
       api[w] = a
-      await a.community.saveProfile({ displayName: { a: 'Ana', b: 'Bo', c: 'Cy', d: 'Di' }[w], photo: null, ftpW: 250, weightKg: 75, shareRides: true, status: null, card: null })
+      await a.community.saveProfile({ displayName: { a: 'Ana', b: 'Bo', c: 'Cy', d: 'Di', e: 'Ed' }[w], photo: null, ftpW: 250, weightKg: 75, shareRides: true, status: null, card: null })
       uid[w] = (await a.community.profile())!.userId
     }
     // Ana and Bo are friends; Cy and Di are strangers to everyone
@@ -136,5 +136,60 @@ describe.skipIf(!LIVE)('a crew’s captain and its invite code, against a local 
     sql(`delete from public.community_limits where user_id = '${uid.d}'`)
     for (let i = 0; i < 20; i++) await api.d.community.joinCrewByCode('ZZZZ2345').catch(() => undefined)
     await expect(api.d.community.joinCrewByCode('ZZZZ2345')).rejects.toThrow(/crew codes tried/)
+  })
+
+  const removals = (w: Who) => sql(`select count(*) from public.crew_removals where crew_id = '${crew}' and user_id = '${uid[w]}'`)
+
+  it('keeps out anyone kept apart from anyone in the crew, captain or not', async () => {
+    // Cy, a plain member, has blocked Ed
+    await api.c.community.block(uid.e)
+    await expect(api.e.community.joinCrewByCode(code)).rejects.toThrow(/isn.t a crew.s/)
+    await api.c.community.unblock(uid.e)
+    expect(await api.e.community.joinCrewByCode(code)).toBe(crew)
+  })
+
+  it('takes back an ask without locking them out, clears a removal on a yes, and lets nobody kept apart say yes', async () => {
+    // an ask taken back records nothing: the code still works
+    expect(await api.a.community.inviteToCrew(crew, uid.b)).toBe('invited')
+    await api.a.community.removeFromCrew(crew, uid.b)
+    expect(removals('b')).toBe('0')
+    expect(await api.b.community.joinCrewByCode(code)).toBe(crew)
+    // taken out, asked back by a friend, saying yes clears it
+    await api.a.community.removeFromCrew(crew, uid.b)
+    expect(removals('b')).toBe('1')
+    expect(await api.a.community.inviteToCrew(crew, uid.b)).toBe('invited')
+    await api.b.community.answerCrew(crew, true)
+    expect(await members('a')).toContain(uid.b)
+    expect(removals('b')).toBe('0')
+    // asked in while someone in the crew is kept apart from them: no yes
+    await api.b.community.leaveCrew(crew)
+    await api.e.community.block(uid.b)
+    expect(await api.a.community.inviteToCrew(crew, uid.b)).toBe('invited')
+    await expect(api.b.community.answerCrew(crew, true)).rejects.toThrow(/can.t join this crew/)
+    await api.e.community.unblock(uid.b)
+    await api.b.community.answerCrew(crew, false)
+  })
+
+  it('keeps someone with taken bets on the crew’s race in the crew until a week after race day', async () => {
+    const race = sql(`insert into public.crew_races (crew_id, name, race_on, starts_at, kind) values ('${crew}', 'Test race', current_date, now() + interval '1 day', 'road') returning id`).split('\n')[0]!
+    const legs = JSON.stringify([{ market: 'ou', rider: uid.c, side: 'under', lineS: 9000, odds: 110 }])
+    sql(`insert into public.crew_bets (race_id, bettor, counter, via, legs, odds, stake, taken_at) values ('${race}', '${uid.c}', '${uid.a}', 'offer', '${legs}'::jsonb, 110, 10, now())`)
+    await expect(api.a.community.removeFromCrew(crew, uid.c)).rejects.toThrow(/bets on the crew/)
+    expect(await members('a')).toContain(uid.c)
+    // a week after race day, the bets are settled
+    sql(`update public.crew_races set race_on = current_date - 8, starts_at = now() - interval '8 days' where id = '${race}'`)
+    await api.a.community.removeFromCrew(crew, uid.c)
+    expect(await members('a')).not.toContain(uid.c)
+    sql(`delete from public.crew_races where id = '${race}'`)
+  })
+
+  it('never hands the captaincy to someone kept apart or banned, and a banned rider can’t join', async () => {
+    await api.a.community.block(uid.e)
+    await expect(api.a.community.makeCrewCaptain(crew, uid.e)).rejects.toThrow(/someone in the crew/)
+    await api.a.community.unblock(uid.e)
+    sql(`insert into public.community_bans (user_id, reason) values ('${uid.e}', 'live test')`)
+    await expect(api.a.community.makeCrewCaptain(crew, uid.e)).rejects.toThrow(/someone in the crew/)
+    await expect(api.e.community.joinCrewByCode(code)).rejects.toThrow(/can.t join a crew/)
+    sql(`delete from public.community_bans where user_id = '${uid.e}'`)
   })
 })

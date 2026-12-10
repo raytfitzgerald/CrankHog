@@ -9,6 +9,16 @@ describe('a crew’s code', () => {
     expect(crewCodeFrom('https://crankhog.app/join/?code=ABCD2345')).toBe('ABCD2345')
     expect(crewCodeFrom('https://crankhog.app/join/?code=abcd-2345&from=text')).toBe('ABCD2345')
     expect(crewCodeFrom('https://raytfitzgerald.github.io/CrankHog/#/community/join/ABCD2345')).toBe('ABCD2345')
+    // any dash, any space: an en dash, a non-breaking hyphen, a thin space
+    expect(crewCodeFrom('ABCD\u20132345')).toBe('ABCD2345')
+    expect(crewCodeFrom('ABCD\u20112345')).toBe('ABCD2345')
+    expect(crewCodeFrom('ABCD\u20092345')).toBe('ABCD2345')
+  })
+
+  it('takes a code only from our own links', () => {
+    expect(crewCodeFrom('https://evil.example/join/?code=ABCD2345')).toBeNull()
+    expect(crewCodeFrom('https://crankhog.app/elsewhere?code=ABCD2345')).toBeNull()
+    expect(crewCodeFrom('https://www.crankhog.app/join/?code=ABCD-2345')).toBe('ABCD2345')
   })
 
   it('refuses what can’t be a code', () => {

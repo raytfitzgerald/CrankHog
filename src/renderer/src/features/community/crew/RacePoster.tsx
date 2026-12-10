@@ -17,7 +17,8 @@ import { displayTempC, distanceUnit, formatLongDistance, tempUnit, type UnitSyst
 import { bikeRoute, runRoute, swimRoute } from '../../../community/crew-race'
 import { isNative, openUrl } from '../../../platform/native'
 import { useSettings } from '../../../stores/settings'
-import { useNow } from '../../../ui/useNow'
+import { useReducedMotion } from '../../../ui/use-reduced-motion'
+import { onScreen } from './use-crew-race'
 import { cn } from '../../../ui/cn'
 import { LiveFigure } from './LiveFigure'
 import { paintArt } from './figure-loop'
@@ -36,11 +37,34 @@ function Tile({ value, label }: { value: string; label: string }) {
 }
 
 /**
+ * The time, ticking on the whole step (a second, a minute) so it never drifts, and only while the page is on screen
+ * (`onScreen`: not with the window hidden or minimised).
+ */
+function useClock(stepMs: number): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>
+    const next = () => {
+      timer = setTimeout(tick, stepMs - (Date.now() % stepMs) + 5)
+    }
+    const tick = () => {
+      if (onScreen()) setNow(Date.now())
+      next()
+    }
+    next()
+    return () => clearTimeout(timer)
+  }, [stepMs])
+  return now
+}
+
+/**
  * Days, hours, minutes and seconds to the start, as flip tiles; "Race day" and "Raced" once it's on or gone. It keeps
- * its own second's tick, so only the clock draws again each second, not the poster.
+ * its own tick, so only the clock draws again each second, not the poster. Under Reduce Motion there are no seconds,
+ * and it moves once a minute.
  */
 function FlipClock({ startsAt }: { startsAt: number }) {
-  const now = useNow(1000)
+  const reduced = useReducedMotion()
+  const now = useClock(reduced ? 60_000 : 1000)
   const left = startsAt - now
   if (left <= 0) return <div className="rounded-lg bg-night px-3 py-2 font-display text-3xl font-bold text-board">{left > -12 * 3_600_000 ? 'Race day' : 'Raced'}</div>
   const days = Math.floor(left / 86_400_000)
@@ -55,8 +79,12 @@ function FlipClock({ startsAt }: { startsAt: number }) {
       <Tile value={String(hours).padStart(2, '0')} label="hrs" />
       <span className="pt-2 font-display text-2xl text-ink-faint">:</span>
       <Tile value={String(minutes).padStart(2, '0')} label="min" />
-      <span className="pt-2 font-display text-2xl text-ink-faint">:</span>
-      <Tile value={String(seconds).padStart(2, '0')} label="sec" />
+      {!reduced && (
+        <>
+          <span className="pt-2 font-display text-2xl text-ink-faint">:</span>
+          <Tile value={String(seconds).padStart(2, '0')} label="sec" />
+        </>
+      )}
     </div>
   )
 }

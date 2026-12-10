@@ -1,9 +1,10 @@
 // Where a crew's link lands in the web app (/community/join/<code>, from the
-// site's join page): signed in, it joins the crew and opens it; signed out, it
-// keeps the code for the Crews tab's "Join with a code" and says to sign in.
+// site's join page). The code is kept first (before the terms, before signing
+// in), then the rider says whether to join: a link opened by accident, or
+// posted somewhere, never puts anyone in a crew by itself.
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, LogIn } from 'lucide-react'
 import { crewCodeFrom, formatCrewCode } from '@core/community/crew-code'
 import { useCloud } from '../../cloud/runtime'
 import { community } from '../../community/client'
@@ -26,46 +27,50 @@ function Back() {
 }
 
 export function JoinCrewPage() {
+  const { code: typed } = useParams({ from: '/community/join/$code' })
+  const code = crewCodeFrom(typed)
+  // kept before anything else: a new rider meets the terms and the sign-in first, and comes back to it under Crews
+  useEffect(() => {
+    if (code) keepJoinCode(code)
+  }, [code])
   return (
     <TermsGate back={<Back />}>
-      <JoinCrew />
+      <JoinCrew code={code} />
     </TermsGate>
   )
 }
 
-function JoinCrew() {
-  const { code: typed } = useParams({ from: '/community/join/$code' })
-  const code = crewCodeFrom(typed)
-  const signedIn = useCloud((s) => s.status.signedIn)
+function JoinCrew({ code }: { code: string | null }) {
+  const status = useCloud((s) => s.status)
   const navigate = useNavigate()
+  const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
 
-  useEffect(() => {
+  const join = async () => {
     if (!code) return
-    if (!signedIn) {
-      keepJoinCode(code)
-      return
+    setBusy(true)
+    setMsg(null)
+    try {
+      const id = await community.joinCrewByCode(code)
+      forgetJoinCode()
+      void refreshCommunity()
+      void navigate({ to: '/community/crew/$crewId', params: { crewId: id }, replace: true })
+    } catch (e) {
+      // a code that didn't work isn't kept for the Crews tab either
+      forgetJoinCode()
+      setMsg(errorText(e))
+    } finally {
+      setBusy(false)
     }
-    let live = true
-    community.joinCrewByCode(code).then(
-      (id) => {
-        if (!live) return
-        forgetJoinCode()
-        void refreshCommunity()
-        void navigate({ to: '/community/crew/$crewId', params: { crewId: id }, replace: true })
-      },
-      (e: unknown) => live && setMsg(errorText(e)),
-    )
-    return () => {
-      live = false
-    }
-  }, [code, signedIn, navigate])
+  }
 
   const body = !code ? (
     <Empty title="That isn’t a crew’s link">Check it with whoever sent it, or ask them for the crew’s code.</Empty>
-  ) : !signedIn ? (
+  ) : !status.available ? (
+    <div className="py-16 text-center text-sm text-ink-dim">Loading…</div>
+  ) : !status.signedIn ? (
     <Empty title={`Join crew ${formatCrewCode(code)}`}>
-      Sign in to CrankHog first, in Settings → Account; the code waits for you under Crews → Join with a code.
+      Sign in to CrankHog first, in Settings → Account. The code waits for you under Crews → Join with a code.
       <div className="mt-3">
         <Button asChild size="md" variant="primary">
           <Link to="/settings" search={{ tab: 'account' }}>
@@ -77,9 +82,14 @@ function JoinCrew() {
   ) : msg ? (
     <Empty title="Couldn’t join the crew">{msg}</Empty>
   ) : (
-    <div className="py-16 text-center text-sm text-ink-dim" data-testid="crew-joining">
-      Joining the crew…
-    </div>
+    <Empty title={`Join crew ${formatCrewCode(code)}?`}>
+      Someone sent you this crew’s link. Crew-mates see your name, photo, avatar, weekly totals and hours, and what you post there; friends of yours see your rides as they always do.
+      <div className="mt-3">
+        <Button size="md" variant="primary" disabled={busy} onClick={() => void join()} data-testid="crew-join-confirm">
+          <LogIn className="size-4" /> Join the crew
+        </Button>
+      </div>
+    </Empty>
   )
   return (
     // below the window's drag strip (AppShell)

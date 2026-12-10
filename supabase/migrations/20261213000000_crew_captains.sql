@@ -6,13 +6,20 @@
 --   to whoever has been in longest (leave_crew, as before).
 -- - Every crew has a code (eight letters and digits nobody misreads), and a
 --   link built from it (crankhog.app/join/?code=…): anyone in the crew can
---   pass it on, and anyone signed in who has it joins at once, no friendship
---   needed (crew-mates who aren't friends still see only each other's names,
---   photos and totals). The captain can make a new code, and the old one stops
---   working. Twenty in a crew at most, as before; twenty codes tried a day.
--- - Someone the captain takes out can't come back with the code. A crew-mate
---   can still ask them back in (they must be friends), and the captain sees it
---   on the board like any other ask; accepting clears it.
+--   pass it on, and anyone signed in who has it can join, no friendship
+--   needed. Crew-mates who aren't friends see what's on the crew page (names,
+--   photos, avatars, weekly totals and hours, posts and pictures, race cards
+--   and results), never each other's rides. Nobody kept apart from anyone in
+--   the crew (a block either way, a ban) gets in by the code or by saying yes
+--   to an ask. The captain can make a new code, and the old one stops working.
+--   Twenty in a crew at most, as before; twenty codes tried a day.
+-- - Someone the captain takes out can't come back with the code (who took
+--   whom out, and when, is kept). A friend of theirs in the crew can still ask
+--   them back in, and the captain sees it on the board like any other ask;
+--   saying yes clears it. Taking back an ask records nothing. Nobody with taken
+--   bets on the crew's race (a party to one, or named in one) is taken out
+--   until a week after race day, so nobody loses a bet by being made unable to
+--   give a result.
 -- Run once over the schema; it can run again safely.
 
 -- a crew's code: read and changed only through the functions below, never the table
@@ -71,8 +78,9 @@ begin
 end $$;
 
 /**
- * A fresh crew code: eight from 31 letters and digits (no 0, O, 1, I or L), from the random bits of a version 4 uuid
- * (about 40 bits a code), not one any crew has.
+ * A fresh crew code: eight from 31 letters and digits (no 0, O, 1, I or L), from the random bytes of version 4 uuids
+ * (their version and variant bytes left out), each byte used only below 248 (8 × 31) so every character is as likely,
+ * not one any crew has.
  */
 create or replace function public.crew_new_code() returns text
 language plpgsql volatile set search_path = '' as $$
@@ -81,13 +89,18 @@ declare
   bits bytea;
   c text;
   i integer;
+  b integer;
 begin
   loop
-    bits := decode(replace(gen_random_uuid()::text, '-', ''), 'hex');
     c := '';
-    -- bytes 0 to 5, 9 and 10: bytes 6 and 8 carry the uuid's version and variant, so 6 to 8 are skipped
-    foreach i in array array[0, 1, 2, 3, 4, 5, 9, 10] loop
-      c := c || substr(alphabet, 1 + get_byte(bits, i) % 31, 1);
+    while length(c) < 8 loop
+      bits := decode(replace(gen_random_uuid()::text, '-', ''), 'hex');
+      foreach i in array array[0, 1, 2, 3, 4, 5, 9, 10, 11, 12, 13, 14, 15] loop
+        b := get_byte(bits, i);
+        if b < 248 and length(c) < 8 then
+          c := c || substr(alphabet, 1 + b % 31, 1);
+        end if;
+      end loop;
     end loop;
     exit when not exists (select 1 from public.crew_codes where code = c);
   end loop;
@@ -102,7 +115,7 @@ insert into public.crew_codes (crew_id, code)
 create or replace function public.crews_after_insert() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  insert into public.crew_codes (crew_id, code) values (new.id, public.crew_new_code()) on conflict do nothing;
+  insert into public.crew_codes (crew_id, code) values (new.id, public.crew_new_code()) on conflict (crew_id) do nothing;
   return null;
 end $$;
 
@@ -148,12 +161,18 @@ end $$;
 -- an earlier draft of this file raised its refusals, which rolled back the count with them
 drop function if exists public.join_crew_by_code(text);
 
+/** Whether anyone in the crew (or asked into it) is kept apart from this rider: a block either way, or a ban. */
+create or replace function public.crew_keeps_apart(p_crew uuid, p_user uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.crew_members m where m.crew_id = p_crew and m.user_id <> p_user and public.kept_apart(p_user, m.user_id))
+$$;
+
 /**
- * Joins the crew whose code this is (in any case, with or without its dash or spaces): at once, no friendship needed.
+ * Joins the crew whose code this is (in any case, with or without its dash or spaces): no friendship needed.
  * Counted before it's looked up, so codes can't be guessed; a refusal comes back as `problem` rather than an error,
  * so the count stays (an error would roll it back). Someone already asked in joins as if they'd said yes; someone the
- * captain took out can't, until a crew-mate asks them back. A code that isn't a crew's, or is the crew of someone kept
- * apart from this rider, says the same.
+ * captain took out can't, until a friend of theirs in the crew asks them back. A code that isn't a crew's, or is the
+ * crew of anyone kept apart from this rider, says the same.
  */
 create or replace function public.join_crew_by_code(p_code text, out crew uuid, out problem text)
 language plpgsql security definer set search_path = '' as $$
@@ -161,7 +180,6 @@ declare
   me uuid := auth.uid();
   typed text := upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'));
   found_crew uuid;
-  captain uuid;
   st text;
 begin
   if me is null then
@@ -172,20 +190,27 @@ begin
   end if;
   perform public.count_towards_limit(me, 'crew_join', 20);
   select x.crew_id into found_crew from public.crew_codes x where x.code = typed;
-  select c.owner into captain from public.crews c where c.id = found_crew;
-  if found_crew is null or public.kept_apart(me, captain) then
+  if found_crew is null then
     problem := 'That code isn''t a crew''s. Check it with whoever sent it.';
     return;
   end if;
-  -- one join at a time per crew, so two at once can't both squeeze in at twenty
+  -- one join (or ask) at a time per crew, so two at once can't both squeeze in at twenty
   perform pg_advisory_xact_lock(hashtext('crankhog.crew_join'), hashtext(found_crew::text));
+  if public.crew_keeps_apart(found_crew, me) then
+    problem := 'That code isn''t a crew''s. Check it with whoever sent it.';
+    return;
+  end if;
   select m.status into st from public.crew_members m where m.crew_id = found_crew and m.user_id = me;
   if st = 'invited' then
-    update public.crew_members set status = 'member', joined_at = now() where crew_id = found_crew and user_id = me;
+    update public.crew_members set status = 'member', joined_at = now() where crew_id = found_crew and user_id = me and status = 'invited';
+    if not found then
+      problem := 'That code isn''t a crew''s. Check it with whoever sent it.';
+      return;
+    end if;
     delete from public.crew_removals where crew_id = found_crew and user_id = me;
   elsif st is null then
     if exists (select 1 from public.crew_removals r where r.crew_id = found_crew and r.user_id = me) then
-      problem := 'The captain took you out of this crew. Someone in it can ask you back in.';
+      problem := 'The captain took you out of this crew. A friend of yours in it can ask you back in.';
       return;
     end if;
     if (select count(*) from public.crew_members m where m.crew_id = found_crew) >= 20 then
@@ -198,13 +223,17 @@ begin
 end $$;
 
 /**
- * Takes someone out of the crew (or takes back an ask), from its captain. The code won't let them back in; a crew-mate
- * can ask them back. In a race, it's as if they'd left the crew (crew_member_leaving).
+ * Takes someone out of the crew, from its captain: the code won't let them back (crew_removals keeps who, by whom and
+ * when), until a friend of theirs in the crew asks them back. Not while they have taken bets on the crew's race (a
+ * party to one, or named in one) until a week after race day: out of the crew they couldn't give a result, and would
+ * lose every leg naming them. In a race, it's as if they'd left the crew (crew_member_leaving). Taking back an ask
+ * records nothing.
  */
 create or replace function public.remove_from_crew(p_crew uuid, p_user uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   me uuid := auth.uid();
+  st text;
 begin
   if me is null then
     raise exception 'not signed in' using errcode = '42501';
@@ -215,11 +244,27 @@ begin
   if p_user = me then
     raise exception 'Hand the captaincy on first, or leave the crew.';
   end if;
-  delete from public.crew_members where crew_id = p_crew and user_id = p_user;
-  if found then
-    insert into public.crew_removals (crew_id, user_id, removed_by) values (p_crew, p_user, me)
-      on conflict (crew_id, user_id) do update set removed_by = excluded.removed_by, removed_at = now();
+  perform pg_advisory_xact_lock(hashtext('crankhog.crew_join'), hashtext(p_crew::text));
+  select m.status into st from public.crew_members m where m.crew_id = p_crew and m.user_id = p_user for update;
+  if st is null then
+    return;
   end if;
+  if st = 'invited' then
+    delete from public.crew_members where crew_id = p_crew and user_id = p_user and status = 'invited';
+    return;
+  end if;
+  if exists (
+    select 1 from public.crew_races r
+    join public.crew_bets b on b.race_id = r.id
+    where r.crew_id = p_crew and b.counter is not null and current_date <= r.race_on + 7
+      and (b.bettor = p_user or b.counter = p_user
+           or exists (select 1 from jsonb_array_elements(b.legs) l where l ->> 'rider' = p_user::text or l ->> 'other' = p_user::text))
+  ) then
+    raise exception 'They have bets on the crew''s race, so they stay in the crew until a week after race day.';
+  end if;
+  delete from public.crew_members where crew_id = p_crew and user_id = p_user;
+  insert into public.crew_removals (crew_id, user_id, removed_by) values (p_crew, p_user, me)
+    on conflict (crew_id, user_id) do update set removed_by = excluded.removed_by, removed_at = now();
 end $$;
 
 /** Makes a crew-mate the captain, from the captain: someone in the crew (not only asked), in Community, not kept apart. */
@@ -231,20 +276,25 @@ begin
   if me is null then
     raise exception 'not signed in' using errcode = '42501';
   end if;
-  if not exists (select 1 from public.crews x where x.id = p_crew and x.owner = me) then
+  perform 1 from public.crews x where x.id = p_crew and x.owner = me for update;
+  if not found then
     raise exception 'Only the captain can hand on the captaincy.';
   end if;
   if p_user = me then
     return;
   end if;
-  if not exists (select 1 from public.crew_members m where m.crew_id = p_crew and m.user_id = p_user and m.status = 'member')
-     or public.is_banned(p_user) or public.kept_apart(me, p_user) then
+  -- held while the captaincy moves, so they can't leave in between
+  perform 1 from public.crew_members m where m.crew_id = p_crew and m.user_id = p_user and m.status = 'member' for share;
+  if not found or public.is_banned(p_user) or public.kept_apart(me, p_user) then
     raise exception 'The captain has to be someone in the crew.';
   end if;
   update public.crews set owner = p_user where id = p_crew;
 end $$;
 
-/** Answers an ask into a crew (as before); saying yes clears a captain having taken them out. */
+/**
+ * Answers an ask into a crew (as before); saying yes clears a captain having taken them out. Nobody kept apart from
+ * anyone in the crew says yes.
+ */
 create or replace function public.answer_crew(p_crew uuid, p_accept boolean)
 returns void
 language plpgsql security definer set search_path = '' as $$
@@ -255,6 +305,10 @@ begin
     raise exception 'not signed in' using errcode = '42501';
   end if;
   if p_accept and not public.is_banned(me) then
+    perform pg_advisory_xact_lock(hashtext('crankhog.crew_join'), hashtext(p_crew::text));
+    if public.crew_keeps_apart(p_crew, me) then
+      raise exception 'You can''t join this crew.';
+    end if;
     update public.crew_members set status = 'member', joined_at = now()
       where crew_id = p_crew and user_id = me and status = 'invited';
     if found then
@@ -265,7 +319,36 @@ begin
   end if;
 end $$;
 
+/** Asks a friend into a crew (as in *_community_profiles_fixes.sql), under the crew's lock, so an ask and a code can't make it twenty-one. */
+create or replace function public.invite_to_crew(p_crew uuid, p_user uuid)
+returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := auth.uid();
+begin
+  if me is null then
+    raise exception 'not signed in' using errcode = '42501';
+  end if;
+  if not public.in_crew(p_crew, me) or public.is_banned(me) then
+    raise exception 'You''re not in that crew.';
+  end if;
+  if not public.are_friends(me, p_user) or me = p_user then
+    return 'not_friends';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('crankhog.crew_join'), hashtext(p_crew::text));
+  if exists (select 1 from public.crew_members where crew_id = p_crew and user_id = p_user) then
+    return 'already';
+  end if;
+  if (select count(*) from public.crew_members where crew_id = p_crew) >= 20 then
+    return 'full';
+  end if;
+  perform public.count_towards_limit(me, 'crew_invite', 60);
+  insert into public.crew_members (crew_id, user_id, invited_by) values (p_crew, p_user, me);
+  return 'invited';
+end $$;
+
 revoke execute on function public.crew_new_code() from public, anon, authenticated;
+revoke execute on function public.crew_keeps_apart(uuid, uuid) from public, anon, authenticated;
 revoke execute on function public.crews_after_insert() from public, anon, authenticated;
 revoke execute on function public.crew_code(uuid) from public, anon;
 revoke execute on function public.reset_crew_code(uuid) from public, anon;

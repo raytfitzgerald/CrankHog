@@ -203,15 +203,27 @@ const item = 'flex cursor-default select-none items-center gap-2 rounded-lg px-3
  * The "…" menu by another rider's ride, name or request: report the ride (when
  * there is one), report the rider, block them.
  */
+/** A choice the page adds above reporting and blocking (the crew captain's, say). */
+export interface MenuChoice {
+  label: string
+  icon: React.ReactNode
+  onSelect: () => void
+  danger?: boolean
+  testId?: string
+}
+
 export function SafetyMenu({
   rider,
   activityId,
   onReported,
   onBlocked,
   className,
+  choices = [],
 }: {
   rider: RiderRef
   activityId?: string
+  /** Shown first, in the same menu (one menu on a row, not two). */
+  choices?: readonly MenuChoice[]
   /** After a report (and not a block): hide what was reported. */
   onReported?: (kind: 'ride' | 'rider') => void
   /** After a block, from the menu or the report form: hide everything of theirs. */
@@ -234,12 +246,24 @@ export function SafetyMenu({
   return (
     <DropdownMenu.Root modal={false}>
       <DropdownMenu.Trigger asChild>
-        <Button size="iconSm" variant="ghost" className={className} aria-label={`Report or block ${rider.name}`} data-testid="safety-menu">
+        <Button
+          size="iconSm"
+          variant="ghost"
+          className={cn('pointer-coarse:size-11', className)}
+          aria-label={choices.length ? `Choices for ${rider.name}` : `Report or block ${rider.name}`}
+          data-testid="safety-menu"
+        >
           <MoreHorizontal className="size-4" />
         </Button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content align="end" sideOffset={4} onCloseAutoFocus={afterClose} className="z-50 min-w-52 rounded-xl border border-line-strong bg-panel p-1 shadow-xl">
+          {choices.map((c) => (
+            <DropdownMenu.Item key={c.label} className={cn(item, c.danger && 'text-bad')} onSelect={() => choose(c.onSelect)} data-testid={c.testId}>
+              {c.icon} {c.label}
+            </DropdownMenu.Item>
+          ))}
+          {choices.length > 0 && <DropdownMenu.Separator className="my-1 h-px bg-line" />}
           {activityId && (
             <DropdownMenu.Item className={item} onSelect={() => choose(() => openReport({ kind: 'ride', id: activityId, rider }, (blocked) => (blocked ? onBlocked?.() : onReported?.('ride'))))} data-testid="report-ride">
               <Flag className="size-4 text-ink-faint" /> Report this ride

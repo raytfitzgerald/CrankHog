@@ -10,13 +10,34 @@ export const CREW_JOIN_PAGE = 'https://crankhog.app/join/'
 
 const CODE = /^[A-HJKMNP-Z2-9]{8}$/
 
-/** A crew code as the database keeps it, from what someone typed or pasted (a code with or without its dash, or a whole link); null when there's none in it. */
+/** The code in one of our own links: the site's join page (?code=), or the web app's join screen (#/community/join/…). */
+function linkedCode(t: string): string | null {
+  let u: URL
+  try {
+    u = new URL(t)
+  } catch {
+    return null
+  }
+  if (/^(www\.)?crankhog\.app$/i.test(u.hostname) && u.pathname.startsWith('/join')) return /[?&]code=([^&#]*)/.exec(u.search)?.[1] ?? ''
+  return /^#\/community\/join\/([^/?#]*)/.exec(u.hash)?.[1] ?? ''
+}
+
+/**
+ * A crew code as the database keeps it, from what someone typed or pasted: a code with or without its dash (any dash,
+ * any spaces), or a whole link of ours; null when there's none in it (a link to anywhere else has none).
+ */
 export function crewCodeFrom(text: string): string | null {
   const t = text.trim()
-  // a link: the code is its ?code= (the site's page) or the end of its path (the web app's join screen)
-  const linked = /[?&]code=([A-Za-z0-9-]{8,9})\b/.exec(t)?.[1] ?? /\/join\/([A-Za-z0-9-]{8,9})\/?$/.exec(t)?.[1]
-  const raw = (linked ?? t).replace(/[\s-]/g, '').toUpperCase()
-  return CODE.test(raw) ? raw : null
+  const raw = /^[a-z][a-z0-9+.-]*:\/\//i.test(t) ? linkedCode(t) : t
+  if (raw === null) return null
+  let decoded = raw
+  try {
+    decoded = decodeURIComponent(raw)
+  } catch {
+    // as it came
+  }
+  const code = decoded.replace(/[^A-Za-z0-9]/g, '').toUpperCase()
+  return CODE.test(code) ? code : null
 }
 
 /** A code as people read it: "ABCD-2345". */
