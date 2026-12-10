@@ -79,6 +79,8 @@ function CrewView() {
   const [busy, setBusy] = useState(false)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  // each press of "Add people" brings the panel into view, open or not
+  const [addFocus, setAddFocus] = useState(0)
   const [confirm, setConfirm] = useState<'leave' | 'delete' | { act: 'remove' | 'withdraw' | 'captain'; userId: string; name: string } | null>(null)
   const search = useSearch({ from: '/community/crew/$crewId' })
   // ?tab=race is what links said before the Race tab became Home
@@ -257,7 +259,7 @@ function CrewView() {
                   () =>
                     (confirm.act === 'captain' ? community.makeCrewCaptain(crew.id, confirm.userId) : community.removeFromCrew(crew.id, confirm.userId)).catch((e: unknown) => {
                       // where the book is left out, its refusal says nothing about bets
-                      if (!bookShown() && errorText(e).includes('bets on the crew')) throw new Error('They’re in the crew’s race, so they stay in the crew until a week after race day.')
+                      if (!bookShown() && errorText(e).includes('bets on the crew')) throw new Error('Something in the crew’s race still involves them, so they stay in the crew until a month after race day.')
                       throw e
                     }),
                   () => {
@@ -290,7 +292,7 @@ function CrewView() {
           {msg}
         </p>
       )}
-      {adding && <AddPeople crew={crew} captain={owner} friends={canInvite} onAsked={() => setBump((b) => b + 1)} />}
+      {adding && <AddPeople crew={crew} captain={owner} friends={canInvite} focusKey={addFocus} onAsked={() => setBump((b) => b + 1)} />}
 
       <CrewTabs
         value={tab}
@@ -362,12 +364,14 @@ function CrewView() {
                       )}
                       {m.userId === crew.owner && <span className="ml-2 rounded-full border border-line px-1.5 py-0.5 text-[11px] text-ink-dim">Captain</span>}
                     </span>
-                    <span className="text-xs text-ink-faint">
+                    {/* the rides count gives way to the name on a phone */}
+                    <span className="hidden text-xs text-ink-faint sm:inline">
                       {m.rides} {m.rides === 1 ? 'ride' : 'rides'}
                     </span>
-                    <span className="w-24 text-right font-display tabular-nums">{formatMetric(metric, valueOf(m), units)}</span>
+                    <span className="w-20 text-right font-display tabular-nums sm:w-24">{formatMetric(metric, valueOf(m), units)}</span>
                     {m.userId === me ? (
-                      <span className="w-8" aria-hidden />
+                      // as wide as the menu on the rows around it, so the totals line up
+                      <span className="w-8 shrink-0 pointer-coarse:w-11" aria-hidden />
                     ) : (
                       <SafetyMenu
                         rider={{ userId: m.userId, name: m.name }}
@@ -412,7 +416,7 @@ function CrewView() {
         </Card>
 
         <p className="text-sm text-ink-dim">
-          Getting more people in: <button type="button" className="text-accent underline-offset-2 hover:underline" onClick={() => setAdding(true)}>Add people</button>, at the top of the page.
+          Getting more people in: <button type="button" className="text-accent underline-offset-2 hover:underline" onClick={() => (setAdding(true), setAddFocus((n) => n + 1))}>Add people</button>, at the top of the page.
         </p>
       </div>
     </>,

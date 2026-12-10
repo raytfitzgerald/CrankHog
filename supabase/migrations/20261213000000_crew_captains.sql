@@ -18,8 +18,10 @@
 --   them back in, and the captain sees it on the board like any other ask;
 --   saying yes clears it. Taking back an ask records nothing. Nobody with taken
 --   bets on the crew's race (a party to one, or named in one) is taken out
---   until a week after race day, so nobody loses a bet by being made unable to
---   give a result.
+--   until a month after race day (when the race can be cleared), so nobody
+--   loses a bet by being made unable to give a result, or to settle up.
+-- - Someone asked into a crew no longer reads the crew_members rows of anyone
+--   kept apart from them.
 -- Run once over the schema; it can run again safely.
 
 -- a crew's code: read and changed only through the functions below, never the table
@@ -161,7 +163,10 @@ end $$;
 -- an earlier draft of this file raised its refusals, which rolled back the count with them
 drop function if exists public.join_crew_by_code(text);
 
-/** Whether anyone in the crew (or asked into it) is kept apart from this rider: a block either way, or a ban. */
+/**
+ * Whether anyone in the crew (or asked into it) is kept apart from this rider: a block either way, or a ban. Asked
+ * only about the rider calling (p_user is always auth.uid() where it's used); granted to nobody.
+ */
 create or replace function public.crew_keeps_apart(p_crew uuid, p_user uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.crew_members m where m.crew_id = p_crew and m.user_id <> p_user and public.kept_apart(p_user, m.user_id))
@@ -225,9 +230,9 @@ end $$;
 /**
  * Takes someone out of the crew, from its captain: the code won't let them back (crew_removals keeps who, by whom and
  * when), until a friend of theirs in the crew asks them back. Not while they have taken bets on the crew's race (a
- * party to one, or named in one) until a week after race day: out of the crew they couldn't give a result, and would
- * lose every leg naming them. In a race, it's as if they'd left the crew (crew_member_leaving). Taking back an ask
- * records nothing.
+ * party to one, or named in one) until a month after race day, when the race can be cleared: out of the crew they
+ * couldn't give a result (and would lose every leg naming them) or settle up. In a race, it's as if they'd left the
+ * crew (crew_member_leaving). Taking back an ask records nothing.
  */
 create or replace function public.remove_from_crew(p_crew uuid, p_user uuid) returns void
 language plpgsql security definer set search_path = '' as $$
@@ -238,7 +243,9 @@ begin
   if me is null then
     raise exception 'not signed in' using errcode = '42501';
   end if;
-  if not exists (select 1 from public.crews x where x.id = p_crew and x.owner = me) then
+  -- the crew's row held, as make_crew_captain holds it, so a hand-over can't cross a removal
+  perform 1 from public.crews x where x.id = p_crew and x.owner = me for update;
+  if not found then
     raise exception 'Only the captain can take someone out of the crew.';
   end if;
   if p_user = me then
@@ -256,11 +263,11 @@ begin
   if exists (
     select 1 from public.crew_races r
     join public.crew_bets b on b.race_id = r.id
-    where r.crew_id = p_crew and b.counter is not null and current_date <= r.race_on + 7
+    where r.crew_id = p_crew and b.counter is not null and current_date <= r.race_on + 31
       and (b.bettor = p_user or b.counter = p_user
            or exists (select 1 from jsonb_array_elements(b.legs) l where l ->> 'rider' = p_user::text or l ->> 'other' = p_user::text))
   ) then
-    raise exception 'They have bets on the crew''s race, so they stay in the crew until a week after race day.';
+    raise exception 'They have bets on the crew''s race, so they stay in the crew until a month after race day.';
   end if;
   delete from public.crew_members where crew_id = p_crew and user_id = p_user;
   insert into public.crew_removals (crew_id, user_id, removed_by) values (p_crew, p_user, me)
@@ -335,6 +342,8 @@ begin
   if not public.are_friends(me, p_user) or me = p_user then
     return 'not_friends';
   end if;
+  -- the rider's limits first, then the crew's, the order join_crew_by_code takes them in
+  perform pg_advisory_xact_lock(hashtext('crankhog.limits'), hashtext(me::text));
   perform pg_advisory_xact_lock(hashtext('crankhog.crew_join'), hashtext(p_crew::text));
   if exists (select 1 from public.crew_members where crew_id = p_crew and user_id = p_user) then
     return 'already';
@@ -346,6 +355,12 @@ begin
   insert into public.crew_members (crew_id, user_id, invited_by) values (p_crew, p_user, me);
   return 'invited';
 end $$;
+
+-- someone asked into a crew reads its rows, but not those of anyone kept apart from them
+drop policy if exists crew_members_read on public.crew_members;
+create policy crew_members_read on public.crew_members for select to authenticated
+  using (user_id = (select auth.uid())
+         or (public.in_crew(crew_id, (select auth.uid()), true) and not public.kept_apart((select auth.uid()), user_id)));
 
 revoke execute on function public.crew_new_code() from public, anon, authenticated;
 revoke execute on function public.crew_keeps_apart(uuid, uuid) from public, anon, authenticated;

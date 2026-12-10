@@ -45,6 +45,12 @@ function JoinCrew({ code }: { code: string | null }) {
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
+  // the cloud's first answer takes a moment; one that never comes says so
+  const [waited, setWaited] = useState(false)
+  useEffect(() => {
+    const t = setTimeout(() => setWaited(true), 8000)
+    return () => clearTimeout(t)
+  }, [])
 
   const join = async () => {
     if (!code) return
@@ -67,7 +73,11 @@ function JoinCrew({ code }: { code: string | null }) {
   const body = !code ? (
     <Empty title="That isn’t a crew’s link">Check it with whoever sent it, or ask them for the crew’s code.</Empty>
   ) : !status.available ? (
-    <div className="py-16 text-center text-sm text-ink-dim">Loading…</div>
+    waited ? (
+      <Empty title="Couldn’t reach CrankHog’s cloud">Check the connection and open the link again. The code waits for you under Crews → Join with a code.</Empty>
+    ) : (
+      <div className="py-16 text-center text-sm text-ink-dim">Loading…</div>
+    )
   ) : !status.signedIn ? (
     <Empty title={`Join crew ${formatCrewCode(code)}`}>
       Sign in to CrankHog first, in Settings → Account. The code waits for you under Crews → Join with a code.
@@ -85,7 +95,7 @@ function JoinCrew({ code }: { code: string | null }) {
     <Empty title={`Join crew ${formatCrewCode(code)}?`}>
       Someone sent you this crew’s link. Crew-mates see your name, photo, avatar, weekly totals and hours, and what you post there; friends of yours see your rides as they always do.
       <div className="mt-3">
-        <Button size="md" variant="primary" disabled={busy} onClick={() => void join()} data-testid="crew-join-confirm">
+        <Button size="md" variant="primary" className="pointer-coarse:min-h-11" disabled={busy} onClick={() => void join()} data-testid="crew-join-confirm">
           <LogIn className="size-4" /> Join the crew
         </Button>
       </div>

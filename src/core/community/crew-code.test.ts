@@ -15,7 +15,14 @@ describe('a crew’s code', () => {
     expect(crewCodeFrom('ABCD\u20092345')).toBe('ABCD2345')
   })
 
+  it('finds the link in a whole message, the app’s own share text too', () => {
+    expect(crewCodeFrom('Join Tuesday lot on CrankHog https://crankhog.app/join/?code=ABCD2345')).toBe('ABCD2345')
+    expect(crewCodeFrom('crankhog.app/join/?code=abcd-2345')).toBe('ABCD2345')
+    expect(crewCodeFrom('come ride: https://crankhog.app/join/?code=ABCD2345.')).toBe('ABCD2345')
+  })
+
   it('takes a code only from our own links', () => {
+    expect(crewCodeFrom('https://evil.example/#/community/join/ABCD2345')).toBeNull()
     expect(crewCodeFrom('https://evil.example/join/?code=ABCD2345')).toBeNull()
     expect(crewCodeFrom('https://crankhog.app/elsewhere?code=ABCD2345')).toBeNull()
     expect(crewCodeFrom('https://www.crankhog.app/join/?code=ABCD-2345')).toBe('ABCD2345')

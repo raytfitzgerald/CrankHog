@@ -10,6 +10,9 @@ export const CREW_JOIN_PAGE = 'https://crankhog.app/join/'
 
 const CODE = /^[A-HJKMNP-Z2-9]{8}$/
 
+/** Where the web app lives: its join screen's links come from here (and nowhere else). */
+const WEB_APP_HOST = /^raytfitzgerald\.github\.io$/i
+
 /** The code in one of our own links: the site's join page (?code=), or the web app's join screen (#/community/join/…). */
 function linkedCode(t: string): string | null {
   let u: URL
@@ -19,16 +22,22 @@ function linkedCode(t: string): string | null {
     return null
   }
   if (/^(www\.)?crankhog\.app$/i.test(u.hostname) && u.pathname.startsWith('/join')) return /[?&]code=([^&#]*)/.exec(u.search)?.[1] ?? ''
-  return /^#\/community\/join\/([^/?#]*)/.exec(u.hash)?.[1] ?? ''
+  if (WEB_APP_HOST.test(u.hostname)) return /^#\/community\/join\/([^/?#]*)/.exec(u.hash)?.[1] ?? ''
+  return ''
 }
+
+/** A link somewhere in what was pasted: a web address, or the site's join page written without its https://. */
+const LINK_IN = /https?:\/\/\S+|(?:www\.)?crankhog\.app\/join\/\S*/i
 
 /**
  * A crew code as the database keeps it, from what someone typed or pasted: a code with or without its dash (any dash,
- * any spaces), or a whole link of ours; null when there's none in it (a link to anywhere else has none).
+ * any spaces), a link of ours, or a whole message with one in it (the app's own "Join … on CrankHog https://…"); null
+ * when there's none (a link to anywhere else has none).
  */
 export function crewCodeFrom(text: string): string | null {
   const t = text.trim()
-  const raw = /^[a-z][a-z0-9+.-]*:\/\//i.test(t) ? linkedCode(t) : t
+  const link = LINK_IN.exec(t)?.[0]
+  const raw = link ? linkedCode(/^https?:\/\//i.test(link) ? link : `https://${link}`) : t
   if (raw === null) return null
   let decoded = raw
   try {

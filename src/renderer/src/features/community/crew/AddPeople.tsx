@@ -4,7 +4,7 @@
 // captain can make a new link, and the old one stops working
 // (supabase/migrations/*_crew_captains.sql).
 import { useEffect, useRef, useState } from 'react'
-import { Check, Copy, RefreshCw, UserPlus } from 'lucide-react'
+import { Check, Copy, RefreshCw, Share2, UserPlus } from 'lucide-react'
 import type { Crew } from '@cloud/community'
 import { crewJoinLink, formatCrewCode } from '@core/community/crew-code'
 import { community } from '../../../community/client'
@@ -15,7 +15,20 @@ import { Input, Select } from '../../../ui/form'
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-export function AddPeople({ crew, captain, friends, onAsked }: { crew: Crew; captain: boolean; friends: readonly { userId: string; name: string }[]; onAsked: () => void }) {
+/** `focusKey` changes each time someone asks for the panel (it's brought into view and focused again, open or not). */
+export function AddPeople({
+  crew,
+  captain,
+  friends,
+  onAsked,
+  focusKey = 0,
+}: {
+  crew: Crew
+  captain: boolean
+  friends: readonly { userId: string; name: string }[]
+  onAsked: () => void
+  focusKey?: number
+}) {
   const [code, setCode] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [resetting, setResetting] = useState(false)
@@ -25,12 +38,12 @@ export function AddPeople({ crew, captain, friends, onAsked }: { crew: Crew; cap
   const panel = useRef<HTMLDivElement | null>(null)
   const reduced = useReducedMotion()
 
-  // opened from the foot of a long tab too: brought into view, with the focus on it
+  // asked for from the foot of a long tab too: brought into view, with the focus on it, each time
   useEffect(() => {
     panel.current?.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' })
     panel.current?.focus({ preventScroll: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [focusKey])
   // "Copied" for a moment
   useEffect(() => {
     if (!copied) return
@@ -63,14 +76,17 @@ export function AddPeople({ crew, captain, friends, onAsked }: { crew: Crew; cap
   const link = code ? crewJoinLink(code) : null
   const copy = async () => {
     if (!link) return
-    // the iPhone: the share sheet (Messages, Mail, a copy)
+    // the iPhone: the share sheet (Messages, Mail, a copy). Closing it is the rider's choice, not a failure; the
+    // clipboard is only for a device with no share sheet
     if (isNative()) {
-      try {
-        const { Share } = await import('@capacitor/share')
-        await Share.share({ title: crew.name, text: `Join ${crew.name} on CrankHog`, url: link })
+      const { Share } = await import('@capacitor/share')
+      const can = await Share.canShare().then(
+        (r) => r.value,
+        () => false,
+      )
+      if (can) {
+        await Share.share({ title: crew.name, text: `Join ${crew.name} on CrankHog`, url: link }).catch(() => undefined)
         return
-      } catch {
-        // no share sheet: copy it instead
       }
     }
     try {
@@ -83,14 +99,14 @@ export function AddPeople({ crew, captain, friends, onAsked }: { crew: Crew; cap
   }
 
   return (
-    <div ref={panel} tabIndex={-1} aria-label="Add people" className="mb-4 space-y-4 rounded-2xl border border-line bg-panel p-4 outline-none" data-testid="crew-add-people">
+    <div ref={panel} tabIndex={-1} role="region" aria-label="Add people" className="mb-4 space-y-4 rounded-2xl border border-line bg-panel p-4 outline-none" data-testid="crew-add-people">
       <div className="space-y-2">
         <div className="font-semibold">Send them the crew’s link</div>
         <p className="text-sm text-ink-dim">Anyone signed in to CrankHog can join with it, up to twenty of you. Friends or not: crew-mates who aren’t friends see what’s on the crew page (names, photos, avatars, weekly totals, posts and race predictions), never each other’s rides.</p>
         <div className="flex flex-wrap gap-2">
           <Input readOnly value={link ?? 'Loading…'} onFocus={(e) => e.currentTarget.select()} aria-label="The crew’s link" className="min-w-0 flex-1 font-mono text-xs" data-testid="crew-link" />
           <Button size="md" variant="primary" disabled={!link} onClick={() => void copy()} data-testid="crew-link-copy">
-            {copied ? <Check className="size-4" /> : <Copy className="size-4" />} {isNative() ? 'Share link' : copied ? 'Copied' : 'Copy link'}
+            {isNative() ? <Share2 className="size-4" /> : copied ? <Check className="size-4" /> : <Copy className="size-4" />} {isNative() ? 'Share link' : copied ? 'Copied' : 'Copy link'}
           </Button>
         </div>
         <span className="sr-only" role="status" aria-live="polite">
