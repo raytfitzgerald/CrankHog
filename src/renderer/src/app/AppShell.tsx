@@ -1,5 +1,5 @@
 import { Fragment } from 'react'
-import { Link, Outlet } from '@tanstack/react-router'
+import { Link, Outlet, useRouterState } from '@tanstack/react-router'
 import { Wordmark } from '../brand/Wordmark'
 import { RideButton } from './RideButton'
 import { cn } from '../ui/cn'
@@ -18,6 +18,7 @@ import { MobileTabBar, MobileTopBar } from './MobileNav'
 import { badgeText, GROUP_LABEL } from './nav'
 import { useNavItems } from './use-nav'
 import { WardrobeSync } from '../wardrobe/WardrobeSync'
+import { useCommunity } from '../community/runtime'
 
 export function AppShell() {
   useGlobalHotkeys()
@@ -40,6 +41,7 @@ export function AppShell() {
                 {/* a group's label over its first tab */}
                 {GROUP_LABEL[n.group] && all[i - 1]?.group !== n.group && <div className="eyebrow px-3 pb-0.5 pt-3 text-ink-faint [@media(max-height:820px)]:pt-1.5">{GROUP_LABEL[n.group]}</div>}
                 <NavLink item={n} />
+                {n.to === '/community' && <CrewLinks />}
               </Fragment>
             ))}
         </nav>
@@ -98,5 +100,40 @@ function NavLink({ item: { to, label, icon: Icon, badge, badgeLabel } }: { item:
         </span>
       )}
     </Link>
+  )
+}
+
+/** The most crews listed under Community before the rest are left to the Crews tab. */
+const SIDEBAR_CREWS = 3
+
+/** While Community is open, the rider's crews under it, each a way to its Home tab (the first few, and the way to the rest). */
+function CrewLinks() {
+  const path = useRouterState({ select: (s) => s.location.pathname })
+  const all = useCommunity((s) => s.crews).filter((c) => c.myStatus === 'member')
+  if (!path.startsWith('/community') || all.length === 0) return null
+  // the crew open now always shows, even past the first few
+  const open = all.find((c) => path === `/community/crew/${c.id}`)
+  const crews = [...all.slice(0, SIDEBAR_CREWS), ...(open && !all.slice(0, SIDEBAR_CREWS).includes(open) ? [open] : [])]
+  return (
+    <div className="ml-5 flex flex-col gap-0.5 border-l border-line py-0.5 pl-2" aria-label="Your crews" role="group" data-testid="sidebar-crews">
+      {crews.map((c) => (
+        <Link
+          key={c.id}
+          to="/community/crew/$crewId"
+          params={{ crewId: c.id }}
+          search={{ tab: 'home' }}
+          className="no-drag truncate rounded-md px-2 py-1 text-xs text-ink-dim transition-colors hover:bg-panel-2 hover:text-ink [@media(max-height:820px)]:py-0.5"
+          activeOptions={{ includeSearch: false }}
+          activeProps={{ className: 'bg-panel-2 font-semibold text-ink' }}
+        >
+          {c.name}
+        </Link>
+      ))}
+      {all.length > crews.length && (
+        <Link to="/community" search={{ tab: 'crews' }} className="no-drag rounded-md px-2 py-1 text-xs text-ink-faint transition-colors hover:bg-panel-2 hover:text-ink [@media(max-height:820px)]:py-0.5">
+          All {all.length} crews
+        </Link>
+      )}
+    </div>
   )
 }

@@ -199,6 +199,10 @@ export const CommunityPrefsSchema = z.object({
   termsAgreed: z.string().max(20).nullable().default(null),
   /** The terms version the question at launch asked about, answered either way: it asks once per version. */
   termsAsked: z.string().max(20).nullable().default(null),
+  /** The newest terms version agreed to by 2.1 or later (core/community/safety.ts): 2.0 reads only termsAgreed. */
+  termsAccepted: z.string().max(20).nullable().default(null),
+  /** The newest terms version asked about by 2.1 or later. */
+  termsAskedLatest: z.string().max(20).nullable().default(null),
   /** "Not now" to the terms turned sharing off; agreeing later turns it back on. */
   sharingPaused: z.boolean().default(false),
   /** The profile card friends see: lifetime totals, awards, the year of training, form, journeys (core/community/profile-card.ts). */
@@ -217,6 +221,10 @@ export const CommunityPrefsSchema = z.object({
   recapSeen: z.string().max(10).nullable().default(null),
   /** Friends can wave at this rider (core/community/waves.ts): a note pops up, with a wave back. */
   waves: z.boolean().default(true),
+  /** What this rider ticked off on a crew race's race week and packing lists, by race (core/crew-race/lists.ts keys). */
+  raceTicks: z.record(z.string().max(40), z.array(z.string().max(80)).max(300)).default({}),
+  /** The wire across the top of a crew's page: the latest from the crew, on a loop. */
+  wire: z.boolean().default(true),
 })
 
 /** An outfit slot: an id this version can't hold (a later version's, or a bad value) is worn as the slot's default. */

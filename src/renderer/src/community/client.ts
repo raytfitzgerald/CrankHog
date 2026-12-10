@@ -21,6 +21,11 @@ import type {
   Wave,
 } from '@cloud/community'
 import type { AvatarCard } from '@core/avatar/card'
+import type { BookieAsk, CrewMention, CrewPost, CrewRace, CrewRacePatch, ListAsk, NewPost, RaceEntry, RaceField, Square } from '@cloud/crew-race'
+import type { CrewLine, ListName } from '@core/crew-race/lists'
+import type { WeekHours } from '@core/crew-race/road'
+import type { RaceCard } from '@core/crew-race/card'
+import type { Bet, Leg, RaceResult } from '@core/crew-race/types'
 import type { ReportKind, ReportReason } from '@core/community/safety'
 import type { Duel, DuelMetric, DuelScore, ReactionKind, SocialMetric } from '@core/community/social'
 import type { CommunityOp } from '@shared/ipc/contract'
@@ -94,6 +99,41 @@ export const community = {
   unblock: (other: string) => call<void>({ op: 'unblock', other }),
   blocks: () => call<BlockedRider[]>({ op: 'blocks' }),
   agreeToTerms: (version: string) => call<void>({ op: 'agreeToTerms', version }),
+  // a crew's race, its book and its smack board
+  crewRace: (crew: string) => call<CrewRace | null>({ op: 'crewRace', crew }),
+  crewAvatars: (crew: string) => call<{ userId: string; avatar: AvatarCard | null }[]>({ op: 'crewAvatars', crew }),
+  // the facts and courses are checked for size by CommunityOpSchema and read again before they go up
+  setCrewRace: (crew: string, patch: CrewRacePatch) => call<string>({ op: 'setCrewRace', crew, patch: patch as unknown as Extract<CommunityOp, { op: 'setCrewRace' }>['patch'] }),
+  clearCrewRace: (crew: string) => call<void>({ op: 'clearCrewRace', crew }),
+  joinCrewRace: (race: string, shares: boolean, inBook: boolean) => call<void>({ op: 'joinCrewRace', race, shares, inBook }),
+  raceField: (race: string) => call<RaceField>({ op: 'raceField', race }),
+  sweepCrewPictures: () => call<number>({ op: 'sweepCrewPictures' }),
+  leaveCrewRace: (race: string) => call<void>({ op: 'leaveCrewRace', race }),
+  saveRaceCard: (race: string, card: RaceCard, shares: boolean) => call<void>({ op: 'saveRaceCard', race, card: card as unknown as Record<string, unknown>, shares }),
+  saveRaceResult: (race: string, status: RaceResult['status'], seconds: number | null) => call<void>({ op: 'saveRaceResult', race, status, seconds }),
+  raceEntries: (race: string) => call<RaceEntry[]>({ op: 'raceEntries', race }),
+  askBookie: (race: string, user: string) => call<void>({ op: 'askBookie', race, user }),
+  answerBookie: (race: string, accept: boolean) => call<void>({ op: 'answerBookie', race, accept }),
+  dropBookie: (race: string) => call<void>({ op: 'dropBookie', race }),
+  bookieAsks: () => call<BookieAsk[]>({ op: 'bookieAsks' }),
+  placeBet: (race: string, via: Bet['via'], legs: Leg[], odds: number, stake: number) => call<string>({ op: 'placeBet', race, via, legs, odds, stake }),
+  takeBet: (id: string) => call<void>({ op: 'takeBet', id }),
+  cancelBet: (id: string) => call<void>({ op: 'cancelBet', id }),
+  raceBets: (race: string) => call<Bet[]>({ op: 'raceBets', race }),
+  markSquare: (race: string, payer: string, amount: number, on: boolean) => call<void>({ op: 'markSquare', race, payer, amount, on }),
+  raceSquares: (race: string) => call<Square[]>({ op: 'raceSquares', race }),
+  raceHours: (race: string) => call<WeekHours[]>({ op: 'raceHours', race }),
+  raceList: (race: string) => call<CrewLine[]>({ op: 'raceList', race }),
+  addRaceListItem: (race: string, list: ListName, slot: string | null, body: string) => call<string>({ op: 'addRaceListItem', race, list, slot, body }),
+  answerRaceListItem: (id: string, accept: boolean) => call<void>({ op: 'answerRaceListItem', id, accept }),
+  dropRaceListItem: (id: string) => call<void>({ op: 'dropRaceListItem', id }),
+  raceListAsks: () => call<ListAsk[]>({ op: 'raceListAsks' }),
+  crewPost: (crew: string, post: NewPost) => call<string>({ op: 'crewPost', crew, post }),
+  deleteCrewPost: (id: string) => call<void>({ op: 'deleteCrewPost', id }),
+  reactCrewPost: (id: string, kind: ReactionKind, on: boolean) => call<void>({ op: 'reactCrewPost', id, kind, on }),
+  crewPosts: (crew: string, before: number | null = null, limit = 40) => call<CrewPost[]>({ op: 'crewPosts', crew, before, limit }),
+  crewMentions: (since: number) => call<CrewMention[]>({ op: 'crewMentions', since }),
+  crewPicture: (path: string) => call<Uint8Array | null>({ op: 'crewPicture', path }),
 }
 
 export type CommunityClient = typeof community

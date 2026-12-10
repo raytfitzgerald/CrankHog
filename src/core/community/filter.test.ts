@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cleanOptional, cleanText, hasBlockedWords } from './filter'
-import { agreedToTerms, answerTerms, COMMUNITY_TERMS, COMMUNITY_TERMS_VERSION, shouldAskTerms, type TermsPrefs } from './safety'
+import { agreedToTerms, answerTerms, COMMUNITY_TERMS, COMMUNITY_TERMS_VERSION, LEGACY_TERMS_VERSION, shouldAskTerms, termsRepair, type TermsPrefs } from './safety'
 import { activityFromRide } from './activity'
 import { DEFAULT_SHARE, sharedRide } from './share'
 import type { RideSummary } from '../ride/types'
@@ -101,39 +101,69 @@ describe('what friends see is filtered', () => {
 })
 
 describe('the Community terms', () => {
-  it('count as agreed only for the current version', () => {
-    expect(agreedToTerms(COMMUNITY_TERMS_VERSION)).toBe(true)
-    expect(agreedToTerms('2020-01-01')).toBe(false)
-    expect(agreedToTerms(null)).toBe(false)
-    expect(agreedToTerms(undefined)).toBe(false)
+  it('count as agreed for the current version or a newer one, in either field', () => {
+    expect(agreedToTerms({ termsAgreed: null, termsAccepted: COMMUNITY_TERMS_VERSION })).toBe(true)
+    expect(agreedToTerms({ termsAgreed: '2099-01-01' })).toBe(true)
+    expect(agreedToTerms({ termsAgreed: LEGACY_TERMS_VERSION, termsAccepted: null })).toBe(false)
+    expect(agreedToTerms({ termsAgreed: null })).toBe(false)
   })
 
   const prefs = (p: Partial<TermsPrefs> = {}): TermsPrefs => ({ shareRides: true, termsAgreed: null, termsAsked: null, sharingPaused: false, ...p })
   const V = COMMUNITY_TERMS_VERSION
+  const L = LEGACY_TERMS_VERSION
 
   it('are put once to a rider who hasn’t agreed, and again only when they change', () => {
     expect(shouldAskTerms(prefs())).toBe(true)
-    expect(shouldAskTerms(prefs({ termsAgreed: V }))).toBe(false)
-    expect(shouldAskTerms(prefs({ termsAsked: V }))).toBe(false) // said "Not now": the Community page asks from here
+    expect(shouldAskTerms(prefs({ termsAccepted: V }))).toBe(false)
+    expect(shouldAskTerms(prefs({ termsAskedLatest: V }))).toBe(false) // said "Not now": the Community page asks from here
     expect(shouldAskTerms(prefs({ termsAgreed: '2020-01-01', termsAsked: '2020-01-01' }))).toBe(true)
+    // agreed on 2.0 only: asked again for the new terms
+    expect(shouldAskTerms(prefs({ termsAgreed: L, termsAsked: L }))).toBe(true)
   })
 
   it('"Not now" stops sharing, and agreeing later starts it again', () => {
     const notNow = answerTerms(prefs(), false)
-    expect(notNow).toEqual({ shareRides: false, termsAgreed: null, termsAsked: V, sharingPaused: true })
-    expect(answerTerms(notNow, true)).toEqual({ shareRides: true, termsAgreed: V, termsAsked: V, sharingPaused: false })
+    expect(notNow).toEqual({ shareRides: false, termsAgreed: null, termsAsked: null, termsAskedLatest: V, sharingPaused: true })
+    expect(answerTerms(notNow, true)).toEqual({ shareRides: true, termsAgreed: L, termsAsked: L, termsAccepted: V, termsAskedLatest: V, sharingPaused: false })
   })
 
   it('leaves sharing off for a rider who had turned it off themselves', () => {
     const notNow = answerTerms(prefs({ shareRides: false }), false)
     expect(notNow).toEqual(expect.objectContaining({ shareRides: false, sharingPaused: false }))
-    expect(answerTerms(notNow, true)).toEqual(expect.objectContaining({ shareRides: false, termsAgreed: V }))
+    expect(answerTerms(notNow, true)).toEqual(expect.objectContaining({ shareRides: false, termsAccepted: V }))
   })
 
   it('agreeing straight away (or at sign-up) keeps sharing as it was and asks no more', () => {
     const agreed = answerTerms(prefs(), true)
-    expect(agreed).toEqual({ shareRides: true, termsAgreed: V, termsAsked: V, sharingPaused: false })
+    expect(agreed).toEqual({ shareRides: true, termsAgreed: L, termsAsked: L, termsAccepted: V, termsAskedLatest: V, sharingPaused: false })
     expect(shouldAskTerms(agreed)).toBe(false)
+  })
+
+  it('put 2.0’s fields back when an old copy lowered them for a rider who agreed on a newer version', () => {
+    expect(termsRepair(prefs({ termsAccepted: V, termsAgreed: null, termsAsked: null }))).toEqual({ termsAgreed: L, termsAsked: L })
+    expect(termsRepair(prefs({ termsAccepted: V, termsAgreed: L, termsAsked: L }))).toBeNull()
+    // nothing to repair for a rider who hasn't agreed on this version
+    expect(termsRepair(prefs({ termsAgreed: null }))).toBeNull()
+  })
+
+  it('turn sharing back on when an older copy’s "Not now" paused it for a rider who agreed on this version', () => {
+    expect(termsRepair(prefs({ termsAccepted: V, termsAgreed: L, termsAsked: L, shareRides: false, sharingPaused: true }))).toEqual({ shareRides: true, sharingPaused: false })
+    // sharing a rider turned off themselves stays off
+    expect(termsRepair(prefs({ termsAccepted: V, termsAgreed: L, termsAsked: L, shareRides: false, sharingPaused: false }))).toBeNull()
+    // and a rider who hasn't agreed on this version stays paused
+    expect(termsRepair(prefs({ termsAgreed: L, termsAsked: L, shareRides: false, sharingPaused: true }))).toBeNull()
+  })
+
+  it('leave a 2.0 device seeing the version it knows, and never lower a version', () => {
+    // agreeing on this version: 2.0 reads termsAgreed and wants exactly its own version there
+    const agreed = answerTerms(prefs({ termsAgreed: L, termsAsked: L }), true)
+    expect(agreed.termsAgreed).toBe(L)
+    expect(agreed.termsAsked).toBe(L)
+    // "Not now" here leaves 2.0's fields as they were: it doesn't ask that device again
+    const notNow = answerTerms(prefs({ termsAgreed: L, termsAsked: L }), false)
+    expect(notNow).toEqual(expect.objectContaining({ termsAgreed: L, termsAsked: L, termsAskedLatest: V }))
+    // a later version's answer stays
+    expect(answerTerms(prefs({ termsAccepted: '2099-01-01', termsAgreed: '2099-01-01' }), true)).toEqual(expect.objectContaining({ termsAccepted: '2099-01-01', termsAgreed: '2099-01-01' }))
   })
 
   it('say zero tolerance, 24 hours and where to write, with no exclamation marks', () => {

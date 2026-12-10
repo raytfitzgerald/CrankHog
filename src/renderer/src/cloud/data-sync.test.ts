@@ -5,7 +5,7 @@ import { recordId, type CloudRecord, type RecordPush } from '@core/cloud/records
 import { recordsToStreams } from '@core/ride/streams'
 import type { RideRecord } from '@core/ride/recorder'
 import { DEFAULT_SETTINGS, mergeSettings, type AppSettings, type AppSettingsPatch } from '@shared/settings'
-import { recordSettings } from '@shared/settings-sync'
+import { recordSettings, RIDER_SETTINGS_VERSION } from '@shared/settings-sync'
 import { CrankHogDb } from '../db/db'
 import { DataSync, LOCAL_ONLY_TABLES, SYNCED_TABLES, type DataCloud } from './data-sync'
 
@@ -417,7 +417,7 @@ describe('cloud data sync between two devices', () => {
     await mac.sync.touchSettings(500)
     await mac.sync.pass()
     // a later version that moved the wardrobe off the account's copy (say) makes a change
-    const later = new Device('later', cloud, { version: 2, drop: noWardrobe })
+    const later = new Device('later', cloud, { version: RIDER_SETTINGS_VERSION + 1, drop: noWardrobe })
     await later.sync.ensureAccount('ray@example.test')
     await later.sync.pass()
     later.settings = mergeSettings(later.settings, { units: 'metric' })

@@ -3,11 +3,12 @@
 // nav can show a request waiting. Nothing runs signed out.
 import { createStore, useStore } from 'zustand'
 import type { Crew, CustomChallenge, FriendNow, FriendRow, Gift, KudosCounts, MyProfile, ProfilePush } from '@cloud/community'
+import type { BookieAsk, CrewMention, ListAsk } from '@cloud/crew-race'
 import type { AwardSocial } from '@core/awards/evaluate'
 import { avatarCard } from '@core/avatar/card'
 import { cleanText } from '@core/community/filter'
 import { ridingBeat, type RidingTold } from '@core/community/riding'
-import { answerTerms, COMMUNITY_TERMS_VERSION } from '@core/community/safety'
+import { answerTerms, COMMUNITY_TERMS_VERSION, termsRepair } from '@core/community/safety'
 import { duelsWon, hillBoard, hillsHeld, type Duel, type DuelScore } from '@core/community/social'
 import { currentFtp, currentProfile } from '../db/athlete-repo'
 import { db } from '../db/db'
@@ -17,6 +18,7 @@ import { rideStore } from '../stores/ride'
 import { patchSettings, settingsStore } from '../stores/settings'
 import { community } from './client'
 import { myCard } from './awards-data'
+import { bookShown, publishCrewRaces } from './crew-race'
 import { publishCommunity } from './publish'
 import { startShoutOuts } from './shoutout'
 import { wardrobeStore } from '../wardrobe/store'
@@ -35,13 +37,19 @@ export interface CommunityState {
   gifts: Gift[]
   crews: Crew[]
   challenges: CustomChallenge[]
+  /** Crew races whose owner asked this rider to run the book. */
+  bookieAsks: BookieAsk[]
+  /** Smack board posts that mention this rider, from the last week. */
+  mentions: CrewMention[]
+  /** Lines crew-mates asked to add to the race lists of crews this rider runs. */
+  listAsks: ListAsk[]
   loaded: boolean
   /** The cloud's counts (kudos, duels, friends' climbs) have come in at least once since sign-in: `loaded` comes first. */
   counted: boolean
   error: string | null
 }
 
-const EMPTY: CommunityState = { profile: null, friends: [], now: [], duels: [], scores: new Map(), kudos: null, gifts: [], crews: [], challenges: [], loaded: false, counted: false, error: null }
+const EMPTY: CommunityState = { profile: null, friends: [], now: [], duels: [], scores: new Map(), kudos: null, gifts: [], crews: [], challenges: [], bookieAsks: [], mentions: [], listAsks: [], loaded: false, counted: false, error: null }
 
 /** Things waiting on this rider: friend requests, duels, gifts, crew and challenge invitations. */
 export function waitingCount(s: CommunityState): number {
@@ -51,10 +59,39 @@ export function waitingCount(s: CommunityState): number {
     s.duels.filter((d) => d.status === 'pending' && d.opponent === me && d.endsAt > Date.now()).length +
     s.gifts.filter((g) => g.status === 'pending' && g.to === me).length +
     s.crews.filter((c) => c.myStatus === 'invited').length +
-    s.challenges.filter((c) => c.myStatus === 'invited' && c.endsAt > Date.now()).length
+    s.challenges.filter((c) => c.myStatus === 'invited' && c.endsAt > Date.now()).length +
+    s.bookieAsks.length +
+    s.listAsks.length +
+    s.mentions.filter((m) => m.at > mentionsSeenAt()).length
   )
 }
+
+const MENTIONS_SEEN = 'crankhog.crew.mentionsSeenAt'
+/** How often the leftover smack board pictures are cleared from this rider's folder. */
+const SWEEP_EVERY_MS = 6 * 3_600_000
+let lastSweep = 0
+const MENTIONS_WINDOW_MS = 7 * 86_400_000
+
+/** When this device last showed the rider their mentions (they count as waiting until then). */
+export function mentionsSeenAt(): number {
+  try {
+    return Number(localStorage.getItem(MENTIONS_SEEN)) || 0
+  } catch {
+    return 0
+  }
+}
+
 export const communityStore = createStore<CommunityState>(() => ({ ...EMPTY }))
+
+export function markMentionsSeen(at = Date.now()): void {
+  try {
+    if (at > mentionsSeenAt()) localStorage.setItem(MENTIONS_SEEN, String(at))
+  } catch {
+    // a device that keeps nothing counts them again next time
+  }
+  // the count of what's waiting is worked out from the store: a new copy makes the badge look again
+  communityStore.setState((s) => ({ ...s }))
+}
 export const useCommunity = <T>(selector: (s: CommunityState) => T): T => useStore(communityStore, selector)
 
 const MAX_PHOTO = 60_000
@@ -118,19 +155,22 @@ export async function refreshCommunity(): Promise<void> {
     communityStore.setState({ profile, friends, loaded: true, error: null })
     // the newer parts each come on their own, so one failing (an older database, say) leaves the rest
     const was = communityStore.getState()
-    const [now, duels, kudos, gifts, crews, challenges] = await Promise.all([
+    const [now, duels, kudos, gifts, crews, challenges, bookieAsks, mentions, listAsks] = await Promise.all([
       community.friendsNow().catch(() => was.now),
       community.duels().catch(() => was.duels),
       community.kudosCounts().catch(() => was.kudos),
       community.gifts().catch(() => was.gifts),
       community.crews().catch(() => was.crews),
       community.challenges().catch(() => was.challenges),
+      bookShown() ? community.bookieAsks().catch(() => was.bookieAsks) : Promise.resolve([]),
+      community.crewMentions(Date.now() - MENTIONS_WINDOW_MS).catch(() => was.mentions),
+      community.raceListAsks().catch(() => was.listAsks),
     ])
     const scores = await community
       .duelScores(duels.filter((d) => d.status === 'accepted').map((d) => d.id))
       .then((ss) => new Map(ss.map((x) => [x.id, x])))
       .catch(() => communityStore.getState().scores)
-    communityStore.setState({ now, duels, kudos, scores, gifts, crews, challenges, counted: true })
+    communityStore.setState({ now, duels, kudos, scores, gifts, crews, challenges, bookieAsks, mentions, listAsks, counted: true })
   } catch (e) {
     communityStore.setState({ loaded: true, error: e instanceof Error ? e.message : String(e) })
   }
@@ -199,6 +239,14 @@ function trackRiding(): void {
 }
 
 export function startCommunity(opts: { simulated?: boolean } = {}): void {
+  // an old copy from a 2.0 device can lower 2.0's terms fields for a rider who agreed here: put them back (and so push
+  // them), or the 2.0 device asks again and its "Not now" turns sharing off everywhere
+  const mendTerms = () => {
+    const fix = termsRepair(settingsStore.getState().community)
+    if (fix) void patchSettings({ community: fix })
+  }
+  mendTerms()
+  settingsStore.subscribe(mendTerms)
   startShoutOuts()
   startWaves()
   // simulated rides never say a rider is riding
@@ -217,6 +265,14 @@ export function startCommunity(opts: { simulated?: boolean } = {}): void {
     if (!communityStore.getState().loaded) await refreshCommunity()
     await publish()
     await refreshCommunity()
+    // the crew races this rider is in: their card, and the race on their calendar
+    const s = communityStore.getState()
+    if (s.profile) await publishCrewRaces(s.profile.userId, s.crews.filter((c) => c.myStatus === 'member').map((c) => c.id)).catch(() => undefined)
+    // now and then, this rider's smack board pictures whose posts are gone (taken down, say) come out of their folder
+    if (s.profile && Date.now() - lastSweep > SWEEP_EVERY_MS) {
+      lastSweep = Date.now()
+      await community.sweepCrewPictures().catch(() => undefined)
+    }
   })
   cloudStore.subscribe((s, prev) => {
     if (prev.status.signedIn && !s.status.signedIn) communityStore.setState({ ...EMPTY, scores: new Map() })

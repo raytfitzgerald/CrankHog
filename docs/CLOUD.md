@@ -61,7 +61,11 @@ and these start off:
 
 Always shared with friends, whatever the switches: the avatar (`profiles.avatar`: the items worn and the body chosen on the Wardrobe page, as ids: sex, skin tone and hair colour; with sex left to the athlete profile, the profile's sex goes up as the avatar's). **Waves** (on) only decides whether friends' waves show on your devices.
 
-Turning off **Share my rides with friends** hides your rides altogether. Nobody sees anything before accepting a friend request. Simulated rides, file paths and positions never go up, and nothing about an imported route (its id or where on it a ride went). The schema is `supabase/migrations/*_community.sql`, `*_community_rides.sql`, `*_community_profiles.sql`, `*_community_profiles_fixes.sql`, `*_avatars_and_waves.sql` (the avatar friends see, and waves) and `*_waves_fixes.sql`; shared workouts and group rides are planned in #92.
+Turning off **Share my rides with friends** hides your rides altogether. Nobody sees anything before accepting a friend request. Simulated rides, file paths and positions never go up, and nothing about an imported route (its id or where on it a ride went). The schema is `supabase/migrations/*_community.sql`, `*_community_rides.sql`, `*_community_profiles.sql`, `*_community_profiles_fixes.sql`, `*_avatars_and_waves.sql` (the avatar friends see, and waves) and `*_waves_fixes.sql`; crews' races, the book and the smack board are `*_crew_races.sql`, `*_crew_race_lists.sql` and `*_crew_race_fixes.sql`; shared workouts and group rides are planned in #92.
+
+Deleting an account takes the rider's part in crew races with it, by the database's cascades: their entries and last lines, every bet they placed or took (so a crew-mate's side of it goes too, and leaves their book's ledger), and their row in a race's field. A race they set stays with the crew.
+
+A rider who leaves a crew before its race starts but is named on a bet someone took is still written into that race's field at the start (their id, last line and result, the field's usual three), and the crew sees that row through `crew_race_field`, so the bets on them are graded like any other.
 
 ### Keeping it safe
 
@@ -72,7 +76,7 @@ What App Review asks of an app where riders post for each other (guideline 1.2),
   - **Riders already signed in** are asked once, the next time the app opens: after the first sync, never during a ride or over What's new. Their rides keep going to friends until they answer. "Not now" turns off Share my rides with friends, and Community shows the terms until they agree, which turns sharing back on.
   - The agreement is a rider setting (`community.termsAgreed`), and the cloud records it in `community_terms`. Changing the terms means bumping `COMMUNITY_TERMS_VERSION`, which asks everyone again.
 - **Filter.** Comments with a listed word aren't posted. Ride titles, workout names, notes, debriefs and display names have listed words masked (`****`) as they go up, and again on every device as they come down (`src/core/community/filter.ts`).
-- **Report.** A ride, a comment or a rider (name, photo, status line and race), from the menu by it; a cheer or a sent workout, by the flag on it; a crew's or custom challenge's name, from the crew page or the challenge card. The report is stored, and the content disappears at once: from the reporter, and from everyone else except its owner, until the moderator decides. The moderator is emailed.
+- **Report.** A ride, a comment or a rider (name, photo, status line and race), from the menu by it; a cheer or a sent workout, by the flag on it; a crew's or custom challenge's name, from the crew page or the challenge card; a smack board post, a crew race's name and facts, or a line someone added to a race's race week or packing list, by the flag on it. The report is stored, and the content disappears at once: from the reporter, and from everyone else except its owner, until the moderator decides. The moderator is emailed.
 - **Block.** From the same menu. It ends the friendship, takes the blocked rider's comments, kudos and reactions off the blocker's rides, deletes cheers, sent workouts and duels between them, and hides each rider's things from the other everywhere, on a friend they share too. The blocked rider can't find or add the blocker again. Row-level security and the friend functions enforce it, not only the app. Riders see and undo blocks in Settings → Community.
 - **Contact.** `crankhogapp@gmail.com`, in Settings → About, Settings → Community, the report form, and on the site.
 - **Limits.** A duel is for this week or next and runs a whole week, one waiting for an answer between two riders at a time, ten a day; ten crews and ten challenges started a day (deleting them doesn't give the allowance back), sixty invitations a day to each, thirty cheers and twenty sent workouts a day, two hundred waves a day and one to the same friend every 20 seconds (all by the database's clock, and deleting a cheer or workout doesn't give the allowance back; nobody deletes a wave), thirty reports a day. A custom challenge ends today or later. Waves are kept two days.
@@ -92,7 +96,7 @@ select public.moderate('<report id>', 'dismiss');  -- nothing wrong: friends see
 select public.moderate('<report id>', 'ban');      -- take it down, and the rider out of Community
 ```
 
-- **remove:** a comment, cheer or sent workout is deleted. A ride stays in its rider's own feed and stays hidden from everyone else, even when their app sends it again. A rider's name and photo go back to "Rider" and none, for everyone, and their status line, race, coach and year in review go. A crew's or challenge's name goes back to "Crew" or "Challenge", and it shows again (while a report waits, its members see the plain name); the crew's owner can't rename it after that, unless you dismiss the report.
+- **remove:** a comment, cheer, sent workout, smack board post or line on a race's lists is deleted (a post's picture, at the path in the email, can't be read once its post is gone; delete it in Storage if you like). A ride stays in its rider's own feed and stays hidden from everyone else, even when their app sends it again. A rider's name and photo go back to "Rider" and none, for everyone, and their status line, race, coach and year in review go. A crew race's name goes back to "Race" and its facts go, and the owner can't rename it after that. A rider taken down also loses their coach's notes on their race lines. A crew's or challenge's name goes back to "Crew" or "Challenge", and it shows again (while a report waits, its members see the plain name); the crew's owner can't rename it after that, unless you dismiss the report.
 - **ban:** as remove, and the rider is out of Community: their friendships, comments, kudos, reactions, cheers, sent workouts, duels and challenge places go, their crews pass to another member (or end), nobody sees their rides, and nobody can add them. Their own data and cloud sync carry on. To let them back: `select public.ban_rider('<user id>', null, false);`. To shut an account out altogether, ban it in **Authentication → Users**.
 - Each action applies to every report of the same thing.
 - Once you've decided, a rider can report the same thing again if it has changed since (a new status line or photo, say); the same thing as you found it fine does nothing. Something taken down needs no new report.
@@ -132,7 +136,7 @@ A free project pauses after a week with no requests. Riders see "Couldn't reach 
    - host `smtp.resend.com`, port `465`, user `resend`, password: the Resend API key;
    - sender `riders@crankhog.app`, name `CrankHog`.
 4. **Email templates.** In Authentication → Emails, paste `supabase/templates/otp.html` into both **Confirm signup** and **Magic Link**, with the subject `Your CrankHog code`. The app signs in with the code; there are no links.
-5. **The schema.** Paste each file in `supabase/migrations/` into the SQL editor and run them in order (`*_cloud_sync.sql`, `*_community.sql`, `*_community_rides.sql`, `*_community_safety.sql`, `*_community_profiles.sql`, `*_community_profiles_fixes.sql`, `*_avatars_and_waves.sql`, then `*_waves_fixes.sql`), or:
+5. **The schema.** Paste each file in `supabase/migrations/` into the SQL editor and run them in order (`*_cloud_sync.sql`, `*_community.sql`, `*_community_rides.sql`, `*_community_safety.sql`, `*_community_profiles.sql`, `*_community_profiles_fixes.sql`, `*_avatars_and_waves.sql`, `*_waves_fixes.sql`, `*_crew_races.sql`, `*_crew_race_lists.sql`, then `*_crew_race_fixes.sql`), or:
 
    ```bash
    npx supabase@3.4.0 link --project-ref <project-ref>
@@ -141,6 +145,8 @@ A free project pauses after a week with no requests. Riders see "Couldn't reach 
    ```bash
    npx supabase@3.4.0 db push
    ```
+
+   The hosted project already has an early draft of `*_crew_races.sql` (crews, part two), so for it `20261212010000_crew_race_lists.sql` brought that draft up to date (run 2026-12-10), and `*_crew_races.sql` stays as that draft was. Then run `20261212020000_crew_race_fixes.sql`; it can run again safely. A migration hosted has run is never edited: a change goes in a new one.
 
 6. **Your new-rider email.** In the SQL editor, put your Resend key and your own address into Vault (never into the repo):
 

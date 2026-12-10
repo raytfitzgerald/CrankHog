@@ -75,7 +75,13 @@ const communityRoute = createRoute({
 })
 const friendRideRoute = createRoute({ getParentRoute: () => rootRoute, path: '/community/ride/$activityId', component: FriendRidePage })
 const riderRoute = createRoute({ getParentRoute: () => rootRoute, path: '/community/rider/$userId', component: RiderProfilePage })
-const crewRoute = createRoute({ getParentRoute: () => rootRoute, path: '/community/crew/$crewId', component: CrewPage })
+const crewRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/community/crew/$crewId',
+  // the tab: the race, the board or the smack board
+  validateSearch: (s: Record<string, unknown>): { tab?: string } => (typeof s.tab === 'string' ? { tab: s.tab } : {}),
+  component: CrewPage,
+})
 const wrappedRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/community/wrapped',

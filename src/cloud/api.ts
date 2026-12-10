@@ -190,7 +190,30 @@ export class CloudApi {
 
   async putBlob(path: string, bytes: Uint8Array): Promise<void> {
     const uid = await this.userId()
-    await check(this.client.storage.from(BUCKET).upload(`${uid}/${path}`, bytes, { upsert: true, contentType: 'application/octet-stream' }))
+    // a smack board picture goes up once, as a JPEG: the crew may only read it as it was when posted
+    const picture = /^crew\/[0-9a-f-]{36}\.jpg$/.test(path)
+    await check(this.client.storage.from(BUCKET).upload(`${uid}/${path}`, bytes, { upsert: !picture, contentType: picture ? 'image/jpeg' : 'application/octet-stream' }))
+  }
+
+  /** Every file under this rider's own folder, at any depth (Storage lists one level at a time). */
+  private async allBlobs(): Promise<string[]> {
+    const uid = await this.userId()
+    const out: string[] = []
+    const walk = async (dir: string): Promise<void> => {
+      // by what each page held, not what was asked for: a store that pages smaller never skips any
+      for (let offset = 0; ; ) {
+        const data = await check(this.client.storage.from(BUCKET).list(dir, { limit: 1000, offset }))
+        const page = (data ?? []) as { name: string; id: string | null }[]
+        if (page.length === 0) break
+        for (const f of page) {
+          if (f.id) out.push(`${dir}/${f.name}`)
+          else await walk(`${dir}/${f.name}`)
+        }
+        offset += page.length
+      }
+    }
+    await walk(uid)
+    return out
   }
 
   async getBlob(path: string): Promise<Uint8Array<ArrayBuffer>> {
@@ -235,6 +258,10 @@ export class CloudApi {
       if (page.length < 1000) break
     }
     await this.removeBlobs(paths)
+    // and everything else in the rider's folder: the charts friends read, smack board pictures, anything not in a record
+    const uid = await this.userId()
+    const rest = (await this.allBlobs()).map((p) => p.slice(uid.length + 1))
+    await this.removeBlobs(rest)
     await check(this.client.rpc('delete_my_cloud_data'))
     await this.client.auth.signOut({ scope: 'local' }).catch(() => undefined)
   }

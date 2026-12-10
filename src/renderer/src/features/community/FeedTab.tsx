@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useNow } from '../../ui/useNow'
-import { BicepsFlexed, Flame, MessageCircle, ThumbsUp, Trash2, Crown } from 'lucide-react'
+import { MessageCircle, ThumbsUp, Trash2 } from 'lucide-react'
 import { activityWkg, type FeedActivity } from '@core/community/activity'
 import { REACTION_KINDS, REACTION_LABEL, type ReactionKind } from '@core/community/social'
 import { timeAgo, type Rider } from '@core/community/boards'
 import { hasBlockedWords } from '@core/community/filter'
 import { formatElevation, formatLongDistance, distanceUnit } from '@core/units'
 import { COMMENT_REFUSED, type Comment, type Feed, type Kudos, type Reaction } from '@cloud/community'
-import { HogHead } from '../../brand/hog/HogHead'
 import { RideSnapshot } from '../pixel-road/RideSnapshot'
 import { community } from '../../community/client'
 import { friendCoach } from '../../community/friend-coach'
@@ -19,26 +18,11 @@ import { Button } from '../../ui/Button'
 import { Input } from '../../ui/form'
 import { formatDurationShort } from '../../ui/format'
 import { cn } from '../../ui/cn'
+import { ReactionIcon } from './reaction-icons'
 import { ReportCommentButton, SafetyMenu } from './safety'
 import { Empty, FriendCoachAvatar, PowerSpark, RiderFace } from './shared'
 
 const unknown = (userId: string): Rider => ({ userId, name: 'A friend', photo: null, ftpW: null, weightKg: null })
-
-/** Sir Loin's head as a reaction icon: his colours, his only pink. */
-function HogGlyph({ className }: { className?: string }) {
-  return (
-    <svg viewBox="-13 -13 26 26" className={className} aria-hidden>
-      <HogHead cap={false} />
-    </svg>
-  )
-}
-
-const REACTION_ICON: Record<ReactionKind, (p: { className?: string }) => React.ReactNode> = {
-  fire: (p) => <Flame {...p} />,
-  strong: (p) => <BicepsFlexed {...p} />,
-  chapeau: (p) => <Crown {...p} />,
-  hog: (p) => <HogGlyph {...p} />,
-}
 
 /** Reactions beside kudos: one of each per rider, on anyone's ride but your own. */
 function Reactions({ reactions, me, mine, names, onReact }: { reactions: Reaction[]; me: string | null; mine: boolean; names: Map<string, Rider>; onReact: (kind: ReactionKind, on: boolean) => void }) {
@@ -61,7 +45,7 @@ function Reactions({ reactions, me, mine, names, onReact }: { reactions: Reactio
             className={cn('flex items-center gap-1 rounded-lg px-1.5 py-1 text-xs text-ink-dim hover:bg-panel-2 disabled:hover:bg-transparent', gave && 'bg-panel-3 text-ink')}
             data-testid={`react-${k}`}
           >
-            {REACTION_ICON[k]({ className: cn('size-3.5', gave && k !== 'hog' && 'text-accent') })}
+            <ReactionIcon kind={k} className={cn('size-3.5', gave && k !== 'hog' && 'text-accent')} />
             {these.length > 0 && <span className="tabular-nums">{these.length}</span>}
           </button>
         )

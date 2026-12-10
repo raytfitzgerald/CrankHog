@@ -1,0 +1,102 @@
+// The facts about a crew race: what the swim is, the terrain, the weather to
+// expect, cutoffs and aid stations. The owner's AI reads them from the race's
+// own page or athlete guide (src/renderer/src/community/race-info.ts), the
+// owner checks them, and the crew sees them on the Race tab. Heights come from
+// the courses themselves (course.ts), which are more exact than any page.
+import { cleanText, hasBlockedWords } from '../community/filter'
+import { knownZone } from './zone'
+
+export interface RaceInfo {
+  location: string | null
+  /** When the race starts, local to it: 'HH:MM'. */
+  startTime: string | null
+  /** The race's time zone ('America/Chicago'): the start is that wall-clock time there (core/crew-race/zone.ts). */
+  timeZone?: string | null
+  swim: { distanceM: number | null; venue: string | null; wetsuit: string | null } | null
+  bike: { distanceM: number | null; terrain: string | null; aidStationsKm: number[]; cutoff: string | null } | null
+  run: { distanceM: number | null; terrain: string | null; cutoff: string | null } | null
+  weather: { highC: number | null; lowC: number | null; waterC: number | null; wind: string | null } | null
+  /** Anything else worth knowing, a short line each. */
+  notes: string[]
+  /** What racers do on the days before and on race day (packet pickup, bike check-in, the briefing), by date. */
+  schedule: { on: string; text: string }[]
+}
+
+/** What the database takes for the facts, bytes of jsonb text (supabase/migrations/*_crew_races.sql). */
+export const RACE_INFO_DB_BYTES = 16_384
+
+export const EMPTY_INFO: RaceInfo = { location: null, startTime: null, swim: null, bike: null, run: null, weather: null, notes: [], schedule: [] }
+
+const MAX_TEXT = 120
+const MAX_NOTES = 8
+export const MAX_SCHEDULE = 16
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+
+const text = (x: unknown): string | null => (typeof x === 'string' && x.trim() ? x.trim().slice(0, MAX_TEXT) : null)
+const num = (x: unknown, lo: number, hi: number): number | null => (typeof x === 'number' && Number.isFinite(x) && x >= lo && x <= hi ? Math.round(x * 10) / 10 : null)
+/** A distance, m: none at all is no distance, not one of 0. */
+const dist = (x: unknown, hi: number): number | null => {
+  const m = num(x, 0, hi)
+  return m && m > 0 ? m : null
+}
+const obj = (x: unknown): Record<string, unknown> | null => (x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, unknown>) : null)
+const time = (x: unknown): string | null => (typeof x === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(x.trim()) ? x.trim() : null)
+
+/** Race facts from anywhere (the database, an AI's answer), with anything out of shape left out. */
+export function readInfo(raw: unknown): RaceInfo {
+  const o = obj(raw)
+  if (!o) return { ...EMPTY_INFO }
+  const swim = obj(o.swim)
+  const bike = obj(o.bike)
+  const run = obj(o.run)
+  const weather = obj(o.weather)
+  const aid = Array.isArray(bike?.aidStationsKm) ? bike.aidStationsKm.map((k) => num(k, 0, 1000)).filter((k): k is number => k !== null) : []
+  return {
+    location: text(o.location),
+    startTime: time(o.startTime),
+    timeZone: knownZone(o.timeZone) ? o.timeZone : null,
+    swim: swim ? { distanceM: dist(swim.distanceM, 20_000), venue: text(swim.venue), wetsuit: text(swim.wetsuit) } : null,
+    bike: bike ? { distanceM: dist(bike.distanceM, 1_000_000), terrain: text(bike.terrain), aidStationsKm: [...new Set(aid)].sort((a, b) => a - b).slice(0, 30), cutoff: text(bike.cutoff) } : null,
+    run: run ? { distanceM: dist(run.distanceM, 200_000), terrain: text(run.terrain), cutoff: text(run.cutoff) } : null,
+    weather: weather ? { highC: num(weather.highC, -40, 60), lowC: num(weather.lowC, -40, 60), waterC: num(weather.waterC, -5, 40), wind: text(weather.wind) } : null,
+    notes: Array.isArray(o.notes) ? o.notes.map(text).filter((n): n is string => n !== null).slice(0, MAX_NOTES) : [],
+    schedule: Array.isArray(o.schedule)
+      ? o.schedule
+          .map((x) => {
+            const e = obj(x)
+            const on = typeof e?.on === 'string' && DAY.test(e.on) ? e.on : typeof e?.date === 'string' && DAY.test(e.date) ? e.date : null
+            const t = text(e?.text)
+            return on && t ? { on, text: t } : null
+          })
+          .filter((e): e is { on: string; text: string } => e !== null)
+          .sort((a, b) => a.on.localeCompare(b.on))
+          .slice(0, MAX_SCHEDULE)
+      : [],
+  }
+}
+
+/** Every piece of text in the facts: what the word filter checks before they go up. */
+export function infoTexts(i: RaceInfo): string[] {
+  return [i.location, i.swim?.venue, i.swim?.wetsuit, i.bike?.terrain, i.bike?.cutoff, i.run?.terrain, i.run?.cutoff, i.weather?.wind, ...i.notes, ...i.schedule.map((e) => e.text)].filter((t): t is string => !!t)
+}
+
+export const infoHasBlockedWords = (i: RaceInfo): boolean => infoTexts(i).some(hasBlockedWords)
+
+/** The facts with listed words masked, as they come down. */
+export function cleanInfo(i: RaceInfo): RaceInfo {
+  const c = (t: string | null) => (t === null ? null : cleanText(t))
+  return {
+    location: c(i.location),
+    startTime: i.startTime,
+    timeZone: i.timeZone ?? null,
+    swim: i.swim && { ...i.swim, venue: c(i.swim.venue), wetsuit: c(i.swim.wetsuit) },
+    bike: i.bike && { ...i.bike, terrain: c(i.bike.terrain), cutoff: c(i.bike.cutoff) },
+    run: i.run && { ...i.run, terrain: c(i.run.terrain), cutoff: c(i.run.cutoff) },
+    weather: i.weather && { ...i.weather, wind: c(i.weather.wind) },
+    notes: i.notes.map(cleanText),
+    schedule: i.schedule.map((e) => ({ on: e.on, text: cleanText(e.text) })),
+  }
+}
+
+/** True when the facts say nothing at all. */
+export const infoEmpty = (i: RaceInfo): boolean => infoTexts(i).length === 0 && !i.startTime && !i.swim?.distanceM && !i.bike?.distanceM && !i.run?.distanceM && i.weather?.highC == null && i.weather?.lowC == null && i.weather?.waterC == null && !i.bike?.aidStationsKm.length

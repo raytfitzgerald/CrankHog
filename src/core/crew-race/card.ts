@@ -1,0 +1,288 @@
+// A rider's card in a crew race: what their own device puts up for the crew
+// after each sync. Their line (the predicted bike split the book's odds come
+// from), how training's going, and the lines before it. Never their rides,
+// power, FTP or weight.
+//
+// The line moves once a week, on Monday, like a book's: the model's
+// prediction from the rider's training that day, with their AI coach's take
+// on it when they have one. Between Mondays it stays put, so the projected
+// line, the odds and the bets placed on them all move together. A change to
+// the race itself (its course, its kind) sets a fresh line at once.
+import type { PmcRow } from '../metrics/pmc'
+import { mondayOf } from '../plan-import/model'
+import { addDays, dateKey, dateKeyToMs, type DateKey } from '../workout/schedule'
+import type { Line } from './types'
+
+export const RACE_CARD_VERSION = 1
+/** How many weeks of lines the card keeps. */
+export const CARD_WEEKS = 16
+/** The database takes a card up to this, bytes of jsonb text (supabase/migrations/*_crew_races.sql). */
+export const RACE_CARD_DB_BYTES = 16_384
+/**
+ * How far a line may move from its anchor (the line a week's move set) six days or more after it, and sooner (the
+ * coach's take in the same week): a little under the database's 10 % and 5 %, which it holds every line to (supabase
+ * save_race_card).
+ */
+export const WEEKLY_MOVE = 0.099
+export const RETAKE_MOVE = 0.049
+/** How far a line's spread may move from the anchor's within the week: a little under the database's quarter. */
+export const SPREAD_MOVE = 0.24
+/** A line's spread, as a share of its centre: a little inside the database's 2 % to 16 %. */
+export const SPREAD_MIN = 0.021
+export const SPREAD_MAX = 0.159
+/** The lines the database takes, s. */
+export const LINE_MIN_S = 60
+export const LINE_MAX_S = 172_800
+/** Six days: an anchor this old lets the line move by WEEKLY_MOVE, and the line then is the new anchor. */
+export const WEEK_GAP_MS = 6 * 86_400_000
+
+/** A rider's anchor as the database keeps it: the line a week's move set, s, and when, ms. */
+export interface HeldLine {
+  centerS: number
+  sigmaS: number
+  at: number
+}
+
+/** Whether two instants fall in the same Monday-to-Sunday week on this device. */
+export const sameWeek = (a: number, b: number): boolean => mondayOf(dateKey(a)) === mondayOf(dateKey(b))
+/** How long a take carries over to a device without AI. */
+const TAKE_KEEP_MS = 14 * 86_400_000
+/** The most the coach may move the model's prediction, %, and widen or narrow its spread. */
+export const AI_SHIFT_MAX_PCT = 5
+export const AI_SPREAD = { min: 0.8, max: 1.5 } as const
+export const NOTE_MAX = 160
+
+export type TrainingStatus = 'building' | 'on-track' | 'behind' | 'tapering' | 'fresh' | 'raced'
+
+export const STATUS_LABEL: Record<TrainingStatus, string> = {
+  building: 'Building',
+  'on-track': 'On track',
+  behind: 'Behind',
+  tapering: 'Tapering',
+  fresh: 'Fresh',
+  raced: 'Raced',
+}
+
+/** The coach's view of the line, from the Monday they looked. */
+export interface CoachTake {
+  /** How far the coach moved the model's prediction, % (+ slower). */
+  shiftPct: number
+  /** What the coach did to the spread (×). */
+  spread: number
+  note: string | null
+  coachName: string | null
+  /** The coach's persona id, so a build that leaves a coach out (the iPhone's parodies) shows "Their coach" instead. */
+  coachId: string | null
+  at: number
+}
+
+export interface RaceLine {
+  centerS: number
+  sigmaS: number
+  note: string | null
+  coachName: string | null
+  coachId: string | null
+  /** When it was set, ms. */
+  at: number
+  /** The line before it, s (null for the first): how far it moved. */
+  prevS: number | null
+}
+
+export interface RaceCard {
+  v: typeof RACE_CARD_VERSION
+  at: number
+  line: RaceLine | null
+  /** The line each week, by the week's Monday, oldest first. */
+  weeks: { week: DateKey; s: number }[]
+  status: TrainingStatus | null
+  /** The coach's last look. */
+  coach: CoachTake | null
+  /** What the line was set against (the race as it was then): a change to the race sets a fresh line. */
+  basis: string | null
+}
+
+const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x))
+
+/** How training's going, from the fitness chart (CTL, ATL, TSB) up to today, with the race `days` away. */
+export function trainingStatus(pmc: readonly PmcRow[], days: number): TrainingStatus | null {
+  if (days < 0) return 'raced'
+  const now = pmc.at(-1)
+  if (!now) return null
+  const then = pmc.at(-29) ?? pmc[0]!
+  const week = pmc.at(-8) ?? pmc[0]!
+  const rampPerWeek = (now.ctl - then.ctl) / 4
+  if (days <= 3 && now.tsb >= 0) return 'fresh'
+  // fatigue coming down ahead of the race while fitness holds
+  if (days <= 21 && now.atl < week.atl - 3 && now.ctl >= week.ctl - 3) return 'tapering'
+  if (rampPerWeek >= 2.5) return 'building'
+  if (rampPerWeek >= -1) return 'on-track'
+  return 'behind'
+}
+
+const num = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) ? x : null)
+const str = (x: unknown, max: number): string | null => (typeof x === 'string' && x.trim() ? x.trim().slice(0, max) : null)
+
+/** A note cut to the card's length at a word, with an ellipsis when it was cut. */
+export function clipNote(note: string, max = NOTE_MAX): string {
+  const t = note.trim()
+  if (t.length <= max) return t
+  const cut = t.slice(0, max - 1)
+  const space = cut.lastIndexOf(' ')
+  return `${(space > max * 0.6 ? cut.slice(0, space) : cut).replace(/[\s,;:.]+$/, '')}…`
+}
+
+/** The coach's take as a card carries it, with anything out of shape dropped. */
+function readTake(x: unknown): CoachTake | null {
+  if (!x || typeof x !== 'object') return null
+  const c = x as Record<string, unknown>
+  const shiftPct = num(c.shiftPct)
+  const spread = num(c.spread)
+  if (shiftPct === null || spread === null) return null
+  const note = str(c.note, NOTE_MAX * 2)
+  return { ...boundTake({ shiftPct, spread }), note: note ? clipNote(note) : null, coachName: str(c.coachName, 60), coachId: str(c.coachId, 80), at: num(c.at) ?? 0 }
+}
+
+/** A card read back from the database, or null. */
+export function readRaceCard(raw: unknown): RaceCard | null {
+  if (!raw || typeof raw !== 'object') return null
+  const c = raw as Partial<RaceCard> & { line?: Partial<RaceLine> | null }
+  if (c.v !== RACE_CARD_VERSION) return null
+  const l = c.line
+  const center = num(l?.centerS)
+  const sigma = num(l?.sigmaS)
+  const line: RaceLine | null =
+    l && center !== null && sigma !== null && center > 0 && sigma > 0
+      ? {
+          centerS: center,
+          sigmaS: sigma,
+          note: typeof l.note === 'string' && l.note.trim() ? clipNote(l.note) : null,
+          coachName: str(l.coachName, 60),
+          coachId: str(l.coachId, 80),
+          at: num(l.at) ?? 0,
+          prevS: num(l.prevS),
+        }
+      : null
+  const weeks = Array.isArray(c.weeks) ? c.weeks.filter((w) => w && typeof w.week === 'string' && typeof w.s === 'number').slice(-CARD_WEEKS) : []
+  return {
+    v: RACE_CARD_VERSION,
+    at: num(c.at) ?? 0,
+    line,
+    weeks,
+    status: typeof c.status === 'string' && c.status in STATUS_LABEL ? c.status : null,
+    coach: readTake(c.coach),
+    basis: typeof c.basis === 'string' ? c.basis : null,
+  }
+}
+
+/** The coach's numbers kept inside their bounds. */
+export function boundTake(t: { shiftPct: number; spread: number }): { shiftPct: number; spread: number } {
+  return { shiftPct: clamp(Number.isFinite(t.shiftPct) ? t.shiftPct : 0, -AI_SHIFT_MAX_PCT, AI_SHIFT_MAX_PCT), spread: clamp(Number.isFinite(t.spread) ? t.spread : 1, AI_SPREAD.min, AI_SPREAD.max) }
+}
+
+/** Whether the line moves now: none yet, a new week since it was set (lines move on Mondays), or a changed race. */
+export function lineDue(card: RaceCard | null, now: number, basis: string): boolean {
+  if (!card?.line) return true
+  if (card.basis !== basis) return true
+  return mondayOf(dateKey(now)) !== mondayOf(dateKey(card.line.at))
+}
+
+/** Whether this week's line went up without a take from this week's coach: a device with AI may still give one. */
+export function takeDue(card: RaceCard | null, now: number): boolean {
+  const l = card?.line
+  if (!l) return false
+  const week = mondayOf(dateKey(now))
+  return mondayOf(dateKey(l.at)) === week && (!card.coach || mondayOf(dateKey(card.coach.at)) !== week)
+}
+
+/**
+ * The card after this sync. When the line is due (`lineDue`), a new line from the model's prediction with the coach's
+ * take, noting the line before it and this week's value; otherwise the line stays as it is and only the training
+ * word changes. No prediction (no course yet) drops the line.
+ *
+ * `coach` is this device's take; a device without AI passes null and keeps the last take there was (an iPhone
+ * syncing first on a Monday doesn't wipe the Mac's coach). With no prediction, the last line on the same race holds. `retake` replaces this week's line with one that has this
+ * device's take, keeping the line before it: a device with AI coming in after one without.
+ */
+export function nextRaceCard(
+  prev: RaceCard | null,
+  model: { seconds: number; sigmaS: number } | null,
+  status: TrainingStatus | null,
+  coach: CoachTake | null,
+  at: {
+    today: DateKey
+    now: number
+    basis: string
+    retake?: boolean
+    /** The database's record of this rider's anchor on this race as it is now (it outlasts a card with no line, and leaving), which the next line is held to. */
+    last?: HeldLine | null
+    /** Hold to the in-week band whatever the clocks say (after the database refused a week's move, a device clock being fast). */
+    tight?: boolean
+  },
+): RaceCard {
+  const hold = (): RaceCard =>
+    prev?.line && prev.basis === at.basis
+      ? { ...prev, at: at.now, status }
+      : { v: RACE_CARD_VERSION, at: at.now, line: null, weeks: prev?.weeks ?? [], status, coach: prev?.coach ?? null, basis: at.basis }
+  // no prediction now (the FTP or weight gone from this device): the last line on the same race holds, as it does
+  // all week (the database keeps a rider with bets on them in the book); none to hold, or the race changed: no line
+  if (!model) return hold()
+  const retake = !!(at.retake && coach && prev?.line && prev.basis === at.basis && takeDue(prev, at.now))
+  if (prev?.line && !retake && !lineDue(prev, at.now, at.basis)) return { ...prev, at: at.now, status }
+  // a take carries over from a device with AI for two weeks at most: after that the line goes on the model alone
+  const kept = prev?.coach && at.now - prev.coach.at <= TAKE_KEEP_MS ? prev.coach : null
+  const used = coach ?? kept
+  const take = used ? boundTake(used) : { shiftPct: 0, spread: 1 }
+  // on the same race a line moves from its anchor by a tenth at most six days or more after the anchor was set, by
+  // the coach's take before then, its spread by a quarter (the database holds it to that, from its own record:
+  // supabase/migrations/*_crew_race_fixes.sql save_race_card); in whole seconds inside the bounds, so rounding never
+  // takes it past them
+  const held = at.last ?? (prev?.line && prev.basis === at.basis ? { centerS: prev.line.centerS, sigmaS: prev.line.sigmaS, at: prev.line.at } : null)
+  const weekly = !!held && !at.tight && at.now - held.at >= WEEK_GAP_MS
+  const most = weekly ? WEEKLY_MOVE : RETAKE_MOVE
+  const target = Math.round(model.seconds * (1 + take.shiftPct / 100))
+  const centerS = held === null ? target : clamp(target, Math.ceil(held.centerS * (1 - most)), Math.floor(held.centerS * (1 + most)))
+  // a line the database wouldn't take (a course a few hundred metres long) isn't put up: the last one holds
+  if (!(centerS >= LINE_MIN_S && centerS <= LINE_MAX_S)) return hold()
+  const spread = model.sigmaS * take.spread
+  const inWeek = held && !weekly ? clamp(spread, held.sigmaS * (1 - SPREAD_MOVE), held.sigmaS * (1 + SPREAD_MOVE)) : spread
+  const sigmaS = Math.max(1, Math.round(clamp(inWeek, centerS * SPREAD_MIN, centerS * SPREAD_MAX)))
+  const week = mondayOf(at.today)
+  const weeks = [...(prev?.weeks ?? []).filter((w) => w.week !== week), { week, s: centerS }].sort((a, b) => a.week.localeCompare(b.week)).slice(-CARD_WEEKS)
+  // a retake replaces this week's line, so it moved from the one before that
+  const prevS = retake ? (prev?.line?.prevS ?? null) : (prev?.line?.centerS ?? null)
+  return {
+    v: RACE_CARD_VERSION,
+    at: at.now,
+    line: { centerS, sigmaS, note: used?.note ?? null, coachName: used?.coachName ?? null, coachId: used?.coachId ?? null, at: at.now, prevS },
+    weeks,
+    status,
+    coach: used,
+    basis: at.basis,
+  }
+}
+
+/** How far the line moved when it was last set, s (negative is faster), or null for a first line. */
+export function lineMove(card: RaceCard | null): number | null {
+  const l = card?.line
+  return l && l.prevS !== null ? l.centerS - l.prevS : null
+}
+
+/** The line as it was before its last move, for the odds it had then; null for a first line. */
+export function previousLine(userId: string, card: RaceCard | null): Line | null {
+  const l = card?.line
+  return l && l.prevS !== null ? { userId, centerS: l.prevS, sigmaS: l.sigmaS } : null
+}
+
+/** The book's line from a rider's card, or null when they aren't in the book. */
+export function lineOf(userId: string, card: RaceCard | null): Line | null {
+  return card?.line ? { userId, centerS: card.line.centerS, sigmaS: card.line.sigmaS } : null
+}
+
+/** Whole weeks from today to the race, never negative. */
+export const weeksOut = (today: DateKey, raceOn: DateKey): number => Math.max(0, Math.floor((dateKeyToMs(raceOn) - dateKeyToMs(today)) / (7 * 86_400_000)))
+
+/** Days from today to the race (negative once it's gone). */
+export const daysOut = (today: DateKey, raceOn: DateKey): number => Math.round((dateKeyToMs(raceOn) - dateKeyToMs(today)) / 86_400_000)
+
+/** When results are due: a week after the race. A rider with no result by then counts as not starting. */
+export const resultsDueAt = (raceOn: DateKey): number => dateKeyToMs(addDays(raceOn, 8))

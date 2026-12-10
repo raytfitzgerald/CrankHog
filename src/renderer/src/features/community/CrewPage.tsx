@@ -1,8 +1,10 @@
-// One crew: its board (this week, this month, or since its journey began),
-// who's in it, asking friends in, and the journey it rides together, every
-// member's distance counting towards one shared dot.
+// One crew: the wire across the top (the latest from the crew, on a loop), its
+// banner, and four tabs: Home (the race it trains for: countdown, lists,
+// predictions, training hours, results), the book, its board (this week,
+// this month, or since its journey began, who's in it, asking friends in, and
+// the journey it rides together), and its smack board.
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from '@tanstack/react-router'
+import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { ArrowLeft, Flag, LogOut, MapPinned, Pencil, Trash2, UserPlus } from 'lucide-react'
 import { periodWindow } from '@core/community/boards'
 import { hasBlockedWords } from '@core/community/filter'
@@ -20,11 +22,21 @@ import { Segmented } from '../../ui/Segmented'
 import { useNow } from '../../ui/useNow'
 import { formatMetric } from './metric'
 import { SafetyDialogs, SafetyMenu } from './safety'
+import { BookTab } from './crew/Book'
+import { CrewBanner } from './crew/CrewBanner'
+import { CrewTabs } from './crew/CrewTabs'
+import { crewPanelId, type CrewTab } from './crew/format'
+import { CrewWire } from './crew/CrewWire'
+import { RaceTab } from './crew/RaceTab'
+import { useCrewAvatars } from './crew/use-crew-avatars'
+import { bookShown, useCrewRace } from './crew/use-crew-race'
+import { SmackBoard } from './crew/SmackBoard'
 import { Empty, RiderFace } from './shared'
 import { TermsGate } from './TermsGate'
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 type Period = 'week' | 'month' | 'journey'
+type Tab = CrewTab
 const BOARD: SocialMetric[] = ['distance', 'time', 'climb', 'tss']
 
 /** The way back to the Crews tab, above everything on the page. */
@@ -65,6 +77,27 @@ function CrewView() {
   const [renaming, setRenaming] = useState<string | null>(null)
   const [invite, setInvite] = useState('')
   const [confirm, setConfirm] = useState<'leave' | 'delete' | null>(null)
+  const search = useSearch({ from: '/community/crew/$crewId' })
+  // ?tab=race is what links said before the Race tab became Home
+  const linked: Tab = search.tab === 'board' || search.tab === 'smack' || (search.tab === 'book' && bookShown()) ? search.tab : 'home'
+  const [tab, setTab] = useState<Tab>(linked)
+  // a link to another tab of the crew already open (a mention in the Inbox) switches to it
+  const [followed, setFollowed] = useState(linked)
+  if (followed !== linked) {
+    setFollowed(linked)
+    setTab(linked)
+  }
+  // the tab goes in the address too (replacing it, so Back leaves the crew rather than stepping through tabs)
+  const pickTab = (t: Tab) => {
+    setTab(t)
+    setFollowed(t)
+    void navigate({ to: '/community/crew/$crewId', params: { crewId }, search: { tab: t }, replace: true })
+  }
+  const myName = useCommunity((s) => s.profile?.displayName ?? 'You')
+  // the race (for the banner's clock and the Race tab) and what everyone wears (the banner, the smack board)
+  // nothing to fetch for a crew this rider isn't in (crew === null, once it's known)
+  const raceData = useCrewRace(crewId, crew !== null)
+  const avatars = useCrewAvatars(crewId)
 
   const loadCrew = () =>
     community
@@ -136,10 +169,18 @@ function CrewView() {
   const ranked = [...members].sort((a, b) => valueOf(b) - valueOf(a))
   const total = members.reduce((s, m) => s + valueOf(m), 0)
   const isFriend = (id: string) => friends.some((f) => f.userId === id) || id === me
+  const race = raceData.state?.race ?? null
+  const openBets = raceData.state?.bets.length ?? 0
+  // crew-mates' names for the race, the book and the smack board
+  const people = new Map<string, string>((board ?? []).filter((m) => m.status === 'member').map((m) => [m.userId, m.userId === me ? myName : m.name]))
 
   return wrap(
     <>
-      <header className="flex flex-wrap items-end justify-between gap-3 pb-4 pt-6">
+      <div className="space-y-3 pt-4">
+        <CrewWire crewId={crew.id} me={me} people={people} race={raceData.state} />
+        <CrewBanner name={crew.name} riders={members.map((m) => ({ userId: m.userId, name: m.userId === me ? myName : m.name }))} avatars={avatars} race={raceData.state?.race ?? null} me={me} />
+      </div>
+      <header className="flex flex-wrap items-end justify-between gap-3 pb-4 pt-3">
         <div>
           {renaming !== null ? (
             <div className="flex gap-2">
@@ -156,9 +197,7 @@ function CrewView() {
                 Cancel
               </Button>
             </div>
-          ) : (
-            <h1 className="font-display text-3xl font-bold">{crew.name}</h1>
-          )}
+          ) : null}
           <p className="text-sm text-ink-dim">
             {crew.members} {crew.members === 1 ? 'member' : 'members'}
             {owner ? ' · you started it' : ''}
@@ -207,7 +246,27 @@ function CrewView() {
         </p>
       )}
 
-      <div className="space-y-4">
+      <CrewTabs
+        value={tab}
+        onChange={pickTab}
+        racing={!!race}
+        options={[
+          { value: 'home', label: 'Home', hint: race ? race.name : 'How the week’s going' },
+          ...(bookShown() ? [{ value: 'book' as const, label: 'Book', hint: openBets > 0 ? `${openBets} ${openBets === 1 ? 'bet' : 'bets'} on the race` : race ? 'Odds on the bike splits' : 'Opens with a race' }] : []),
+          { value: 'board', label: 'Board', hint: 'Who’s riding most' },
+          { value: 'smack', label: 'Smack board', hint: 'Posts, stickers and trash talk' },
+        ]}
+      />
+      <div className="mt-4" hidden={tab !== 'home'} role="tabpanel" id={crewPanelId('home')} aria-labelledby="crew-tab-home">
+        {tab === 'home' && <RaceTab crew={crew} me={me} avatars={avatars} data={raceData} onTab={pickTab} />}
+      </div>
+      <div className="mt-4" hidden={tab !== 'book'} role="tabpanel" id={crewPanelId('book')} aria-labelledby="crew-tab-book">
+        {tab === 'book' && <BookTab crew={crew} me={me} people={people} data={raceData} />}
+      </div>
+      <div className="mt-4" hidden={tab !== 'smack'} role="tabpanel" id={crewPanelId('smack')} aria-labelledby="crew-tab-smack">
+        {tab === 'smack' && <SmackBoard crew={crew} me={me} people={people} avatars={avatars} />}
+      </div>
+      <div className="mt-4 space-y-4" hidden={tab !== 'board'} role="tabpanel" id={crewPanelId('board')} aria-labelledby="crew-tab-board">
         <CrewJourney crew={crew} owner={owner} busy={busy} onSet={(id) => void act(() => community.setCrewJourney(crew.id, id), () => setPeriod(id ? 'journey' : 'week'))} />
 
         <Card>

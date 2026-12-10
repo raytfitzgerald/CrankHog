@@ -1,0 +1,226 @@
+import { describe, expect, it } from 'vitest'
+import type { PmcRow } from '../metrics/pmc'
+import { boundTake, clipNote, lineDue, lineMove, lineOf, nextRaceCard, previousLine, readRaceCard, RETAKE_MOVE, SPREAD_MAX, SPREAD_MIN, SPREAD_MOVE, takeDue, trainingStatus, WEEKLY_MOVE, type CoachTake } from './card'
+import { dateKeyToMs } from '../workout/schedule'
+import { courseRoute, readCourse, shareCourse } from './course'
+import { cleanInfo, infoHasBlockedWords, readInfo } from './info'
+import { syntheticPoints } from '../routes/synthetic'
+
+const pmc = (ctls: number[], atl = (c: number) => c, tsb = 0): PmcRow[] => ctls.map((ctl, i) => ({ date: `2026-11-${String(i + 1).padStart(2, '0')}`, tss: 50, ctl, atl: atl(ctl), tsb }))
+
+describe('trainingStatus', () => {
+  it('says building when fitness climbs, behind when it falls', () => {
+    expect(trainingStatus(pmc(Array.from({ length: 30 }, (_, i) => 40 + i * 0.6)), 60)).toBe('building')
+    expect(trainingStatus(pmc(Array.from({ length: 30 }, (_, i) => 60 - i * 0.4)), 60)).toBe('behind')
+    expect(trainingStatus(pmc(Array.from({ length: 30 }, () => 55)), 60)).toBe('on-track')
+  })
+
+  it('says fresh in race week with positive form, raced after it', () => {
+    expect(trainingStatus(pmc(Array.from({ length: 30 }, () => 55), (c) => c, 5), 2)).toBe('fresh')
+    expect(trainingStatus(pmc([50]), -1)).toBe('raced')
+    expect(trainingStatus([], 30)).toBeNull()
+  })
+})
+
+describe('nextRaceCard', () => {
+  const take: CoachTake = { shiftPct: 2, spread: 1.2, note: 'Long rides fading.', coachName: 'Coach', coachId: 'sergeant', at: 1 }
+  /** Noon on a day, so the day is the same in any time zone the tests run in. */
+  const on = (day: string, basis = 'race') => ({ today: day, now: dateKeyToMs(day) + 12 * 3_600_000, basis })
+  const model = (seconds: number) => ({ seconds, sigmaS: 500 })
+
+  it('moves the model by the coach’s take and keeps the week’s value', () => {
+    const c = nextRaceCard(null, model(10_000), 'building', take, on('2026-12-09'))
+    expect(c.line).toEqual({ centerS: 10_200, sigmaS: 600, note: 'Long rides fading.', coachName: 'Coach', coachId: 'sergeant', at: on('2026-12-09').now, prevS: null })
+    expect(c.weeks).toEqual([{ week: '2026-12-07', s: 10_200 }])
+    expect(lineMove(c)).toBeNull()
+  })
+
+  it('holds the line all week, whatever the model says, and moves it on Monday', () => {
+    const tue = nextRaceCard(null, model(10_000), 'building', null, on('2026-12-01'))
+    expect(lineDue(tue, on('2026-12-03').now, 'race')).toBe(false)
+    const thu = nextRaceCard(tue, model(9_800), 'on-track', null, on('2026-12-03'))
+    expect(thu.line!.centerS).toBe(10_000)
+    expect(thu.status).toBe('on-track')
+    expect(lineDue(thu, on('2026-12-07').now, 'race')).toBe(true)
+    const mon = nextRaceCard(thu, model(9_870), 'on-track', null, on('2026-12-07'))
+    expect(mon.line).toEqual(expect.objectContaining({ centerS: 9_870, prevS: 10_000 }))
+    expect(lineMove(mon)).toBe(-130)
+    expect(previousLine('u1', mon)).toEqual({ userId: 'u1', centerS: 10_000, sigmaS: 500 })
+    expect(mon.weeks.map((w) => w.week)).toEqual(['2026-11-30', '2026-12-07'])
+  })
+
+  it('sets a fresh line at once when the race changes', () => {
+    const c = nextRaceCard(null, model(10_000), null, null, on('2026-12-08'))
+    expect(lineDue(c, on('2026-12-09').now, 'new course')).toBe(true)
+    expect(nextRaceCard(c, model(11_000), null, null, on('2026-12-09', 'new course')).line!.centerS).toBe(11_000)
+  })
+
+  it('keeps the coach inside their bounds', () => {
+    expect(boundTake({ shiftPct: 40, spread: 9 })).toEqual({ shiftPct: 5, spread: 1.5 })
+    expect(boundTake({ shiftPct: Number.NaN, spread: 0 })).toEqual({ shiftPct: 0, spread: 0.8 })
+  })
+
+  it('reads a card back, and makes a line from it', () => {
+    const c = nextRaceCard(null, model(10_000), 'on-track', null, on('2026-12-09'))
+    const back = readRaceCard(JSON.parse(JSON.stringify(c)))
+    expect(back).toEqual(c)
+    expect(lineOf('u1', back)).toEqual({ userId: 'u1', centerS: 10_000, sigmaS: 500 })
+    expect(readRaceCard({ v: 99 })).toBeNull()
+    // no prediction on the same race (the FTP gone from this device): the line holds
+    expect(nextRaceCard(c, null, null, null, on('2026-12-14')).line!.centerS).toBe(10_000)
+    // no course any more (the race changed): no line, the history kept
+    const none = nextRaceCard(c, null, null, null, on('2026-12-10', 'no course'))
+    expect(none.line).toBeNull()
+    expect(none.weeks).toEqual(c.weeks)
+  })
+})
+
+describe('how far a line may move', () => {
+  const on = (day: string, hour = 12) => ({ today: day, now: dateKeyToMs(day) + hour * 3_600_000, basis: 'race' })
+  const model = (seconds: number) => ({ seconds, sigmaS: 500 })
+
+  it('moves a tenth six days or more after it was set, a twentieth sooner, as the database does', () => {
+    // set on a Tuesday: the next Monday is six days on
+    const tue = nextRaceCard(null, model(10_000), null, null, on('2026-12-01'))
+    expect(nextRaceCard(tue, model(12_000), null, null, on('2026-12-07')).line!.centerS).toBe(Math.floor(10_000 * (1 + WEEKLY_MOVE)))
+    // set on a Wednesday: five days to Monday, so only the smaller move
+    const wed = nextRaceCard(null, model(10_000), null, null, on('2026-12-02'))
+    expect(nextRaceCard(wed, model(12_000), null, null, on('2026-12-07')).line!.centerS).toBe(Math.floor(10_000 * (1 + RETAKE_MOVE)))
+    expect(nextRaceCard(wed, model(8_000), null, null, on('2026-12-07')).line!.centerS).toBe(Math.ceil(10_000 * (1 - RETAKE_MOVE)))
+  })
+
+  it('stays inside the bounds in whole seconds, however small the line', () => {
+    const c = nextRaceCard(null, model(109), null, null, on('2026-12-01'))
+    const next = nextRaceCard(c, model(200), null, null, on('2026-12-08')).line!.centerS
+    expect(next).toBe(119)
+    expect(Math.abs(next - 109)).toBeLessThanOrEqual(109 * 0.1)
+  })
+
+  it('holds the line to the database’s record of the last one, through a card with no line and leaving', () => {
+    // the card has no line (left and joined again, or a week with no FTP), but the database kept 10,000 s from Thursday
+    const last = { centerS: 10_000, sigmaS: 500, at: on('2026-12-03').now }
+    const back = nextRaceCard(null, model(13_000), null, null, { ...on('2026-12-07'), last })
+    expect(back.line!.centerS).toBe(Math.floor(10_000 * (1 + RETAKE_MOVE)))
+    // a week on from it, the bigger move
+    expect(nextRaceCard(null, model(13_000), null, null, { ...on('2026-12-10'), last }).line!.centerS).toBe(Math.floor(10_000 * (1 + WEEKLY_MOVE)))
+  })
+
+  it('holds every line in the week to the anchor, not the last line, so small moves never add up', () => {
+    const anchor = { centerS: 10_000, sigmaS: 500, at: on('2026-12-07').now }
+    const tue = nextRaceCard(null, model(12_000), null, null, { ...on('2026-12-08'), last: anchor, retake: false })
+    expect(tue.line!.centerS).toBe(Math.floor(10_000 * (1 + RETAKE_MOVE)))
+    // the next try the same week starts from the anchor again, not from Tuesday's line
+    const wed = nextRaceCard({ ...tue, line: { ...tue.line!, at: 0 } }, model(13_000), null, null, { ...on('2026-12-09'), last: anchor })
+    expect(wed.line!.centerS).toBe(Math.floor(10_000 * (1 + RETAKE_MOVE)))
+  })
+
+  it('keeps the spread within a quarter of the anchor’s in the week, and always 2 % to 16 % of the centre', () => {
+    const anchor = { centerS: 10_000, sigmaS: 500, at: on('2026-12-07').now }
+    const wide = nextRaceCard(null, { seconds: 10_000, sigmaS: 2_000 }, null, null, { ...on('2026-12-08'), last: anchor })
+    expect(wide.line!.sigmaS).toBe(Math.round(500 * (1 + SPREAD_MOVE)))
+    // six days on, only the share of the centre holds it
+    const later = nextRaceCard(null, { seconds: 10_000, sigmaS: 2_000 }, null, null, { ...on('2026-12-14'), last: anchor })
+    expect(later.line!.sigmaS).toBe(Math.round(later.line!.centerS * SPREAD_MAX))
+    const first = nextRaceCard(null, { seconds: 10_000, sigmaS: 10 }, null, null, on('2026-12-08'))
+    expect(first.line!.sigmaS).toBe(Math.round(10_000 * SPREAD_MIN))
+  })
+
+  it('keeps to the in-week band when told the database refused a week’s move', () => {
+    const anchor = { centerS: 10_000, sigmaS: 500, at: on('2026-12-01').now }
+    expect(nextRaceCard(null, model(12_000), null, null, { ...on('2026-12-07'), last: anchor }).line!.centerS).toBe(Math.floor(10_000 * (1 + WEEKLY_MOVE)))
+    expect(nextRaceCard(null, model(12_000), null, null, { ...on('2026-12-07'), last: anchor, tight: true }).line!.centerS).toBe(Math.floor(10_000 * (1 + RETAKE_MOVE)))
+  })
+
+  it('puts up no line the database wouldn’t take, holding the last one', () => {
+    const c = nextRaceCard(null, model(62), null, null, on('2026-12-01'))
+    expect(nextRaceCard(null, model(40), null, null, on('2026-12-01')).line).toBeNull()
+    // a tenth down from 62 s is under a minute: the 62 s line holds
+    expect(nextRaceCard(c, model(40), null, null, on('2026-12-08')).line!.centerS).toBe(62)
+  })
+})
+
+describe('the shared course', () => {
+  it('thins a long course, keeps its ends, and leaves times behind', () => {
+    const points = syntheticPoints({ segments: [{ kind: 'climb', lengthM: 100_000, gradePct: 1 }], spacingM: 5, speedKmh: 30 })
+    const c = shareCourse('Big day', points)
+    expect(c.pts.length / 3).toBeLessThanOrEqual(4000)
+    expect(JSON.stringify(c)).not.toContain('"t"')
+    const back = readCourse(JSON.parse(JSON.stringify(c)))!
+    const route = courseRoute(back, 'x')
+    expect(route.distanceM).toBeGreaterThan(99_000)
+    expect(route.elevationGainM).toBeGreaterThan(900)
+  })
+
+  it('refuses what isn’t a course', () => {
+    expect(readCourse({ v: 1, pts: [1, 2] })).toBeNull()
+    expect(readCourse({ v: 1, pts: [100, 0, 0, 1, 1, 1] })).toBeNull()
+    expect(readCourse('nope')).toBeNull()
+  })
+})
+
+describe('race facts', () => {
+  it('keeps what’s in shape and drops the rest', () => {
+    const i = readInfo({
+      location: 'Dallas, TX',
+      startTime: '07:00',
+      swim: { distanceM: 1931, venue: 'Lake', wetsuit: 'Legal under 76.1 °F' },
+      bike: { distanceM: 90_123, terrain: 'Rolling', aidStationsKm: [50, 25, 25, -3, 'x'], cutoff: null },
+      weather: { highC: 28.3, lowC: 17.2, waterC: 19, wind: null },
+      notes: ['Two transitions', 42],
+    })
+    expect(i.bike?.aidStationsKm).toEqual([25, 50])
+    expect(i.notes).toEqual(['Two transitions'])
+    expect(i.startTime).toBe('07:00')
+    expect(readInfo({ startTime: '25:00' }).startTime).toBeNull()
+  })
+
+  it('checks and masks listed words', () => {
+    const i = readInfo({ location: 'Somewhere', notes: ['A fine race'] })
+    expect(infoHasBlockedWords(i)).toBe(false)
+    expect(cleanInfo(i)).toEqual(i)
+  })
+})
+
+describe('the coach’s take across devices', () => {
+  const take: CoachTake = { shiftPct: -3, spread: 0.9, note: 'Long rides are back.', coachName: 'Coach', coachId: 'sergeant', at: 0 }
+  const on = (day: string) => ({ today: day, now: dateKeyToMs(day) + 12 * 3_600_000, basis: 'race' })
+  const model = { seconds: 10_000, sigmaS: 500 }
+
+  it('keeps last week’s take when a device without AI moves the line', () => {
+    const lastWeek = nextRaceCard(null, model, null, { ...take, at: on('2026-11-30').now }, on('2026-11-30'))
+    const mon = nextRaceCard(lastWeek, model, null, null, on('2026-12-07'))
+    expect(mon.line!.centerS).toBe(9_700)
+    expect(mon.coach?.note).toBe('Long rides are back.')
+  })
+
+  it('lets a device with AI give this week’s take after one without set the line', () => {
+    const iphone = nextRaceCard(null, model, null, null, on('2026-12-07'))
+    expect(takeDue(iphone, on('2026-12-07').now)).toBe(true)
+    const mac = nextRaceCard(iphone, model, null, { ...take, at: on('2026-12-07').now }, { ...on('2026-12-07'), retake: true })
+    expect(mac.line).toEqual(expect.objectContaining({ centerS: 9_700, prevS: null, note: 'Long rides are back.' }))
+    expect(mac.weeks).toEqual([{ week: '2026-12-07', s: 9_700 }])
+    expect(takeDue(mac, on('2026-12-08').now)).toBe(false)
+    // once the week has its take, another retake changes nothing
+    expect(nextRaceCard(mac, model, null, { ...take, shiftPct: 4, at: on('2026-12-08').now }, { ...on('2026-12-08'), retake: true }).line!.centerS).toBe(9_700)
+  })
+
+  it('reads a take back cleaned and bounded, and cuts a long note at a word', () => {
+    const card = readRaceCard({ v: 1, at: 1, line: null, weeks: [], status: null, basis: null, coach: { shiftPct: 30, spread: 1, note: 'x', coachName: 7, at: 2 } })
+    expect(card!.coach).toEqual({ shiftPct: 5, spread: 1, note: 'x', coachName: null, coachId: null, at: 2 })
+    expect(readRaceCard({ v: 1, at: 1, line: null, weeks: [], status: null, basis: null, coach: { note: 'no numbers' } })!.coach).toBeNull()
+    const long = 'Steady miles all month and the long rides are finally sticking, so the under looks fair to me, though the heat on race day could still bite hard'
+    expect(clipNote(long, 60)).toBe('Steady miles all month and the long rides are finally…')
+  })
+})
+
+describe('how far a line moves', () => {
+  const on = (day: string, basis = 'race') => ({ today: day, now: dateKeyToMs(day) + 12 * 3_600_000, basis })
+  it('by a tenth at most a week on the same race, and freely when the race changes', () => {
+    const first = nextRaceCard(null, { seconds: 10_000, sigmaS: 500 }, null, null, on('2026-11-30'))
+    // a big FTP jump: the line comes down by a tenth this week, and the rest next week
+    const jump = nextRaceCard(first, { seconds: 8_000, sigmaS: 500 }, null, null, on('2026-12-07'))
+    expect(jump.line!.centerS).toBe(Math.round(10_000 * (1 - WEEKLY_MOVE)))
+    // the race's course changed: a fresh line, wherever the model puts it
+    expect(nextRaceCard(first, { seconds: 8_000, sigmaS: 500 }, null, null, on('2026-12-02', 'new course')).line!.centerS).toBe(8_000)
+  })
+})

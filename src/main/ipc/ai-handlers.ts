@@ -9,6 +9,8 @@ import {
   PLAN_OUTLINE_SYSTEM,
   PLAN_WEEKS_SYSTEM,
   QUIP_PACK_SYSTEM,
+  RACE_INFO_SYSTEM,
+  RACE_ODDS_SYSTEM,
   RIDE_TITLE_SYSTEM,
   SHOUT_OUT_SYSTEM,
   SESSION_WORKOUT_SYSTEM,
@@ -37,6 +39,8 @@ const SYSTEM: Record<AiPurpose, string> = {
   'plan-import': PLAN_IMPORT_SYSTEM,
   'plan-outline': PLAN_OUTLINE_SYSTEM,
   'plan-weeks': PLAN_WEEKS_SYSTEM,
+  'race-info': RACE_INFO_SYSTEM,
+  'race-odds': RACE_ODDS_SYSTEM,
 }
 
 function configStore(secrets: SecretStore): AiConfigStore {
