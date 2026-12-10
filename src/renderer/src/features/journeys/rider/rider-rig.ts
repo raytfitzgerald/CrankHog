@@ -726,6 +726,21 @@ export class RiderRig {
     tail.updateMatrixWorld(true)
   }
 
+  /** The helmet worn (null for none, or a worn head), for the wardrobe's extras to sit over. */
+  get helmetObject(): THREE.Object3D | null {
+    return this.helmet
+  }
+
+  /** The wheels, rear then front, in the bike's frame. */
+  get wheelGroups(): THREE.Group[] {
+    return this.wheels
+  }
+
+  /** The middle of the bars, in the bike's frame. */
+  get barPoint(): THREE.Vector3 {
+    return this.bar
+  }
+
   /** A bone by name. */
   bone(name: string): THREE.Bone {
     return this.bones(name)

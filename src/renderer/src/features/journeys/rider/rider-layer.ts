@@ -14,6 +14,7 @@ import { FAR_GROUND, FAR_WATER, GroundDetail, NEAR_GROUND, NEAR_WATER, type Cove
 import { naturalHeight } from '../terrain'
 import { PhotoHead } from './photo-head'
 import { RiderRig, type Grip, type Kit } from './rider-rig'
+import { Extras3D, extraIds, setParticleViewport } from './wardrobe/extras-3d/frame'
 import type { ToonHead } from '../../../coach/toon/heads'
 
 // The riders on the 3D map: a MapLibre custom layer that draws a three.js
@@ -63,6 +64,8 @@ export interface RiderLayerFrame {
 }
 
 const M_PER_DEG = 111_319.49
+/** Reduce Motion, as the OS has it now: the wardrobe's pets stand still and its trails are off. */
+const reducedMotion = (): boolean => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 /** Half the drawn road with its verge (TileMap draws it 5 m wide, plus a little either side), m. */
 const ROAD_HALF_M = 3.1
 /** How far back from the verge a building has to stand, m: a wall nearer than that is in the way. */
@@ -191,6 +194,9 @@ export function riderLayer(
   let townFrom: { lon: number; lat: number; ele: number } | null = null
   let rider: RiderRig | null = null
   let coach: RiderRig | null = null
+  // the rider's wardrobe extras (a hat, a pet, a trail), when they wear any
+  let riderExtras: Extras3D | null = null
+  const drawing = new THREE.Vector2()
   let last = performance.now()
   let treesAtM = -Infinity
   let treesAgainAt = Infinity
@@ -319,6 +325,11 @@ export function riderLayer(
       if (removed) return r.dispose()
       rider = r
       scene.add(r.root)
+      if (kits.look && extraIds(kits.look).length > 0) {
+        riderExtras = new Extras3D(r)
+        riderExtras.wear(kits.look)
+        scene.add(riderExtras.group)
+      }
     })
     .catch((e: unknown) => console.error('[riders] the rider could not be built', e))
   const coachFace = coachHeads && coachHeads.heads.length > 0 ? new PhotoHead(coachHeads.personaId, coachHeads.heads) : null
@@ -724,6 +735,8 @@ export function riderLayer(
       map?.off('sourcedata', onTile)
       for (const g of grounds) g.dispose()
       for (const b of bridgesBuilt) b.dispose()
+      riderExtras?.dispose()
+      riderExtras = null
       rider?.dispose()
       coach?.dispose()
       rider = coach = null
@@ -759,6 +772,7 @@ export function riderLayer(
         checkTown(frame)
       }
       if (rider) place(rider, r, dt)
+      riderExtras?.update(dt, { speedMps: r.speedMps, effort: r.effort, gradePct: r.gradePct, moving: r.speedMps > 0.2, still: reducedMotion() })
       if (coach) {
         coach.root.visible = !!frame.coach
         if (frame.coach) place(coach, frame.coach, dt)
@@ -800,7 +814,9 @@ export function riderLayer(
         }
       }
       renderer.render(groundScene, camera)
+      setParticleViewport(renderer.getDrawingBufferSize(drawing).y)
       renderer.render(scene, camera)
+      riderExtras?.drawPasses(renderer, scene, camera)
       if (import.meta.env.DEV) Object.assign(window, { __layerMs: Math.round(performance.now() - perf0) })
     },
   }
