@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.1.0',
+    title: "Train for a race together: your crew's countdown, predicted splits and a smack board.",
+    points: [
+      'A crew can set one race to train for. Its Home shows a countdown, the course and weather, race-week and packing lists, and everyone in it with a predicted bike split.',
+      "Road to race day shows the crew's hours week by week, and each rider's line moves on Mondays as their training does.",
+      'The smack board: posts, stickers, @mentions and reactions for the whole crew, and from the Mac, a ride moment to post.',
+      "On a phone held sideways, the Pixel Road's full window keeps your interval and the coach's lines clear of the riders.",
+    ],
+  },
+  {
     version: '2.0.0',
     title: 'Wave at a friend out riding, meet your rider on your profile, and coaches with new faces.',
     points: [
