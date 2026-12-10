@@ -84,6 +84,8 @@ export function CrewsTab() {
       await community.answerCrew(c.id, accept)
       // the badge and the inbox count the invitation until the store hears
       await Promise.all([load(), refreshCommunity()])
+      // in: straight to the crew's page, as a code does, where its race asks them in too
+      if (accept) void navigate({ to: '/community/crew/$crewId', params: { crewId: c.id } })
     } catch (e) {
       setAnswerMsg(errorText(e))
     } finally {

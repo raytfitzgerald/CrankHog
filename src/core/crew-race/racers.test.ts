@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { alpha, hex } from '../pixel-road/color'
 import { resolveBody, resolveLook } from '../wardrobe'
-import { crewOnCourse, drawRacer, MAX_RACERS, RACER_FRAMES, RACER_H, RACER_W, ROLL_LAP_MS, rollingShares, skylineSpot, STAGE_TIME, triathlonSpot } from './racers'
+import { asksToJoin, crewOnCourse, drawRacer, MAX_RACERS, notInRace, RACER_FRAMES, RACER_H, RACER_W, ROLL_LAP_MS, rollingShares, skylineSpot, STAGE_TIME, triathlonSpot, whoIsInWords } from './racers'
 import { skylineYs, stripLayout, stripMarks, stripSpansFrom } from './scenes'
 
 const look = resolveLook({ helmet: 'helmet.road-red' }, '#3d7fc4', resolveBody({ sex: 'female', skin: 'tan', hair: 'blonde' }))
@@ -52,6 +52,56 @@ describe('who’s out on the course', () => {
     expect(withMe[0]!.userId).toBe('u14')
     expect(withMe.filter((e) => e.userId === 'u14')).toHaveLength(1)
     expect(crewOnCourse(crew.slice(0, 3), 'u1').map((e) => e.userId)).toEqual(['u1', 'u0', 'u2'])
+  })
+})
+
+describe('who of the crew isn’t in', () => {
+  const crew = [
+    { userId: 'ray', name: 'Ray' },
+    { userId: 'jax', name: 'Jax' },
+  ]
+  const ray = { userId: 'ray' }
+
+  it('names the crew-mates who haven’t joined, never the rider', () => {
+    // the crew page's case: the banner stands two, one of them joined
+    expect(notInRace(crew, [ray], 'ray').map((m) => m.name)).toEqual(['Jax'])
+    expect(whoIsInWords([ray], crew, ['Jax'])).toBe('1 of 2 in · Jax isn’t in yet')
+    // the rider out, a crew-mate in: the join box under the poster is theirs, so only the count
+    expect(notInRace(crew, [{ userId: 'jax' }], 'ray')).toEqual([])
+    expect(whoIsInWords([{ userId: 'jax' }], crew, [])).toBe('1 of 2 in')
+  })
+
+  it('says how many with everyone in, or the crew not known', () => {
+    expect(whoIsInWords([ray, { userId: 'jax' }], crew, [])).toBe('2 riders in')
+    expect(whoIsInWords([ray], null, [])).toBe('1 rider in')
+  })
+
+  it('names two, counts more, and never says more are in than the crew has', () => {
+    const big = ['a', 'b', 'c', 'd'].map((id) => ({ userId: id, name: id.toUpperCase() }))
+    expect(whoIsInWords([{ userId: 'a' }, { userId: 'b' }], big, ['C', 'D'])).toBe('2 of 4 in · C and D aren’t in yet')
+    expect(whoIsInWords([{ userId: 'a' }], big, ['B', 'C', 'D'])).toBe('1 of 4 in · 3 aren’t in yet')
+    // someone in the race the crew list hasn't caught up with yet
+    expect(whoIsInWords([ray, { userId: 'new' }], crew, ['Jax'])).toBe('2 of 3 in · Jax isn’t in yet')
+  })
+})
+
+describe('asking a crew-mate into the race', () => {
+  const race = { startsAt: Date.parse('2027-07-25T10:18:00Z') }
+  const before = Date.parse('2026-12-10T12:00:00Z')
+  const ray = { userId: 'ray' }
+
+  it('asks a rider in the crew who isn’t in the race', () => {
+    // the Lake Placid crew: Ray in, Jax not
+    expect(asksToJoin(race, [ray], 'jax', before)).toBe(true)
+    expect(asksToJoin(race, [], 'jax', before)).toBe(true)
+  })
+
+  it('never asks a rider who’s in, with no race, before the entries load, signed out, or from the start', () => {
+    expect(asksToJoin(race, [ray], 'ray', before)).toBe(false)
+    expect(asksToJoin(null, [], 'jax', before)).toBe(false)
+    expect(asksToJoin(race, null, 'jax', before)).toBe(false)
+    expect(asksToJoin(race, [], null, before)).toBe(false)
+    expect(asksToJoin(race, [ray], 'jax', race.startsAt)).toBe(false)
   })
 })
 

@@ -10,9 +10,9 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, Bike, ChevronDown, Clock, Droplets, Flag, Footprints, Info, Moon, Sun, Waves, Wind } from 'lucide-react'
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
-import { cardLook } from '@core/avatar/card'
+import { cardLook, type AvatarCard } from '@core/avatar/card'
 import { nightAt } from '@core/avatar/figure'
-import { crewOnCourse, skylineSpot, triathlonSpot } from '@core/crew-race/racers'
+import { crewOnCourse, notInRace, skylineSpot, triathlonSpot, whoIsInWords } from '@core/crew-race/racers'
 import { drawRaceStrip, drawSkyline, skylineYs, stripLayout, stripSpansFrom, type StripSpans } from '@core/crew-race/scenes'
 import { websiteHost } from '@core/crew-race/info'
 import { isTriathlon, RACE_KIND_LABEL } from '@core/crew-race/types'
@@ -177,18 +177,44 @@ function Weather({ race, night }: { race: CrewRace; night: number }) {
   )
 }
 
-/** Everyone who's in, as a row of pixel heads. */
-function WhoIsIn({ entries, me }: { entries: readonly RaceEntry[]; me: string | null }) {
+/** A crew-mate, as the crew page has them (their avatar comes from the crew's avatars). */
+export interface PosterRider {
+  userId: string
+  name: string
+}
+
+/**
+ * Everyone who's in, as a row of pixel heads, then (until the start) the crew-mates who aren't, faded, so the poster
+ * and the banner over it tell the same story.
+ */
+function WhoIsIn({ entries, me, crew, avatars }: { entries: readonly RaceEntry[]; me: string | null; crew: readonly PosterRider[] | null; avatars: ReadonlyMap<string, AvatarCard | null> }) {
   if (entries.length === 0) return <span className="text-sm text-ink-dim">Nobody’s in yet.</span>
+  const out = crew ? notInRace(crew, entries, me) : []
+  const shownIn = entries.slice(0, 10)
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-2" data-testid="race-who-is-in">
       <div className="flex -space-x-2">
-        {entries.slice(0, 10).map((e) => (
+        {shownIn.map((e) => (
           <LiveFigure key={e.userId} card={e.avatar} seed={e.userId} crop="head" title={e.userId === me ? 'You' : e.name} className="rounded-lg border-2 border-panel bg-panel-2" style={{ width: 32, height: 32 }} />
+        ))}
+        {out.slice(0, 10 - shownIn.length).map((m) => (
+          <LiveFigure
+            key={m.userId}
+            card={avatars.get(m.userId) ?? null}
+            seed={m.userId}
+            crop="head"
+            title={`${m.name} · not in yet`}
+            className="rounded-lg border-2 border-dashed border-line-strong bg-panel-2 opacity-40 grayscale"
+            style={{ width: 32, height: 32 }}
+          />
         ))}
       </div>
       <span className="text-sm text-ink-dim">
-        {entries.length} {entries.length === 1 ? 'rider' : 'riders'} in
+        {whoIsInWords(
+          entries,
+          crew,
+          out.map((m) => m.name),
+        )}
       </span>
     </div>
   )
@@ -212,7 +238,24 @@ function measureSpans(poster: HTMLElement): StripSpans | null {
 
 const sameSpans = (a: StripSpans | null, b: StripSpans | null) => JSON.stringify(a) === JSON.stringify(b)
 
-export function RacePoster({ race, entries, me, now }: { race: CrewRace; entries: readonly RaceEntry[]; me: string | null; now: number }) {
+const NO_AVATARS: ReadonlyMap<string, AvatarCard | null> = new Map()
+
+export function RacePoster({
+  race,
+  entries,
+  me,
+  now,
+  crewMates = null,
+  avatars = NO_AVATARS,
+}: {
+  race: CrewRace
+  entries: readonly RaceEntry[]
+  me: string | null
+  now: number
+  /** Everyone in the crew (null while it loads): until the start, who of them isn't in shows beside who is. */
+  crewMates?: readonly PosterRider[] | null
+  avatars?: ReadonlyMap<string, AvatarCard | null>
+}) {
   const poster = useRef<HTMLDivElement | null>(null)
   const night = nightAt(new Date(now))
   const route = bikeRoute(race)
@@ -293,7 +336,8 @@ export function RacePoster({ race, entries, me, now }: { race: CrewRace; entries
         <LegsBar race={race} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Weather race={race} night={night} />
-          <WhoIsIn entries={entries} me={me} />
+          {/* from the start nobody joins, so who stayed out is no longer worth saying */}
+          <WhoIsIn entries={entries} me={me} crew={now < race.startsAt ? crewMates : null} avatars={avatars} />
         </div>
       </div>
     </div>

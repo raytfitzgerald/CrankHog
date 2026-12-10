@@ -4,7 +4,7 @@
 // race day (everyone's training hours beside their lines), the courses, and
 // after the race the results and the podium. Without one: how the crew's week
 // is going, the latest from the smack board, and the way to set a race.
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { CalendarDays, Flag, HandCoins, LogOut, Pencil, Trash2 } from 'lucide-react'
 import type { Crew } from '@cloud/community'
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
@@ -27,11 +27,12 @@ import { Input, Select } from '../../../ui/form'
 import { Segmented } from '../../../ui/Segmented'
 import { useNow } from '../../../ui/useNow'
 import { useSettings } from '../../../stores/settings'
+import { useReducedMotion } from '../../../ui/use-reduced-motion'
 import { ElevationChart } from '../../routes/ElevationChart'
 import { RouteOutline } from '../../routes/RouteOutline'
 import { Empty } from '../shared'
 import { CrewPulse } from './CrewPulse'
-import { RacePoster } from './RacePoster'
+import { RacePoster, type PosterRider } from './RacePoster'
 import { RaceLists } from './RaceLists'
 import { RaceSetup } from './RaceSetup'
 import { Podium, PredictionList, ProjectedLine, ResultsList } from './RaceStandings'
@@ -56,9 +57,20 @@ function plainRefusal(e: unknown, clearsOnText?: string): string {
 
 /**
  * Joining: share the prediction or not, be in the book or not (its own choice, and only where the book is: a device
- * without it never puts a rider in it), and what kind of race it is for this rider.
+ * without it never puts a rider in it), and what kind of race it is for this rider. Asked for from the call-out under
+ * the banner (`focusKey` above 0), it's brought into view with the focus on it, once each time.
  */
-function JoinRace({ race, me, onJoined }: { race: CrewRace; me: string | null; onJoined: () => void }) {
+function JoinRace({ race, me, onJoined, focusKey = 0, onFocused }: { race: CrewRace; me: string | null; onJoined: () => void; focusKey?: number; onFocused?: () => void }) {
+  const box = useRef<HTMLDivElement | null>(null)
+  const reduced = useReducedMotion()
+  useEffect(() => {
+    if (focusKey <= 0) return
+    box.current?.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' })
+    box.current?.focus({ preventScroll: true })
+    // handled: coming back to Home later doesn't jump to it again
+    onFocused?.()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusKey])
   const [shares, setShares] = useState(true)
   const [inBook, setInBook] = useState(bookShown())
   const [priority, setPriority] = useState<NonNullable<DayMark['priority']>>('A')
@@ -80,7 +92,7 @@ function JoinRace({ race, me, onJoined }: { race: CrewRace; me: string | null; o
     }
   }
   return (
-    <div className="space-y-3 rounded-2xl border border-accent/40 bg-accent/5 p-4" data-testid="race-join">
+    <div ref={box} tabIndex={-1} aria-label="Join the race" className="space-y-3 rounded-2xl border border-accent/40 bg-accent/5 p-4 outline-none focus-visible:ring-2 focus-visible:ring-accent" data-testid="race-join">
       <div className="font-semibold">Join the race</div>
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" className="mt-1" checked={shares} onChange={(e) => setShares(e.target.checked)} />
@@ -285,12 +297,20 @@ export function RaceTab({
   crew,
   me,
   avatars,
+  riders = null,
+  joinFocus = 0,
+  onJoinFocused,
   data,
   onTab,
 }: {
   crew: Crew
   me: string | null
   avatars: ReadonlyMap<string, AvatarCard | null>
+  /** Everyone in the crew, as the banner stands them (null while the board loads). */
+  riders?: readonly PosterRider[] | null
+  /** Above 0 when the call-out under the banner asks for the join box (see JoinRace). */
+  joinFocus?: number
+  onJoinFocused?: () => void
   data: ReturnType<typeof useCrewRace>
   onTab: (tab: 'book' | 'smack' | 'board') => void
 }) {
@@ -358,7 +378,9 @@ export function RaceTab({
     <div className="space-y-4" data-testid="race-tab">
       <Card>
         <CardBody className="space-y-4">
-          <RacePoster race={race} entries={entries} me={me} now={now} />
+          <RacePoster race={race} entries={entries} me={me} now={now} crewMates={riders} avatars={avatars} />
+          {/* straight under the poster: in the crew but not the race is the easy step to miss */}
+          {!mine && !raced && <JoinRace race={race} me={me} onJoined={() => void reload()} focusKey={joinFocus} onFocused={onJoinFocused} />}
           <div className="flex flex-wrap gap-2 pointer-coarse:[&_button]:min-h-11">
             {bookShown() && !raced && (
               <Button size="sm" variant="ghost" onClick={() => onTab('book')}>
@@ -443,7 +465,6 @@ export function RaceTab({
                 : 'The race is over. Clear it when you’re ready, and set the next one.'}
             </p>
           )}
-          {!mine && !raced && <JoinRace race={race} me={me} onJoined={() => void reload()} />}
           <RaceLists race={race} me={me} owner={owner} lines={state!.list} bikeS={mine?.card?.line?.centerS ?? null} onChanged={() => void reload()} />
         </CardBody>
       </Card>

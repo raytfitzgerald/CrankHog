@@ -191,6 +191,37 @@ export function crewOnCourse<T extends { userId: string }>(entries: readonly T[]
   return [...mine, ...entries.filter((e) => e.userId !== me)].slice(0, MAX_RACERS)
 }
 
+/**
+ * Crew-mates who haven't joined the race, in the crew's order, the rider left out (the join box under the poster is
+ * theirs). The banner stands the whole crew under the arch, so the poster says who of them isn't in.
+ */
+export function notInRace<T extends { userId: string }>(crew: readonly T[], entries: readonly { userId: string }[], me: string | null): T[] {
+  const ins = new Set(entries.map((e) => e.userId))
+  return crew.filter((m) => m.userId !== me && !ins.has(m.userId))
+}
+
+/**
+ * Whether the crew page asks this rider into the race (JoinRaceNudge): a race that hasn't started, its entries known,
+ * and the rider not among them.
+ */
+export function asksToJoin<R extends { startsAt: number }>(race: R | null, entries: readonly { userId: string }[] | null, me: string | null, now: number): race is R {
+  return !!race && !!entries && !!me && now < race.startsAt && !entries.some((e) => e.userId === me)
+}
+
+/**
+ * The line beside the faces on the poster: "2 riders in" with everyone in (or the crew not known), and "1 of 2 in ·
+ * Jax isn't in yet" while some aren't. `crew` is everyone in the crew, the rider too (null: not known, or past the
+ * start, when nobody can join); `out` names who isn't in, the rider left out.
+ */
+export function whoIsInWords(entries: readonly { userId: string }[], crew: readonly { userId: string }[] | null, out: readonly string[]): string {
+  const inCount = entries.length
+  // anyone in the race the crew list doesn't have yet (it loads on its own) still counts, so it's never "3 of 2"
+  const all = crew ? new Set([...crew.map((m) => m.userId), ...entries.map((e) => e.userId)]).size : inCount
+  if (all <= inCount) return `${inCount} ${inCount === 1 ? 'rider' : 'riders'} in`
+  const names = out.length === 1 ? `${out[0]} isn’t in yet` : out.length === 2 ? `${out[0]} and ${out[1]} aren’t in yet` : out.length > 2 ? `${out.length} aren’t in yet` : null
+  return names ? `${inCount} of ${all} in · ${names}` : `${inCount} of ${all} in`
+}
+
 /** How long a lap of the whole day takes on the poster, ms: an easy pace, so the picture moves without busying the page. */
 export const ROLL_LAP_MS = 60_000
 

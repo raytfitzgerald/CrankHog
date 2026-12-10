@@ -11,6 +11,7 @@ import { ArrowLeft, Crown, Flag, LogOut, MapPinned, Pencil, Trash2, UserMinus, U
 import { periodWindow } from '@core/community/boards'
 import { hasBlockedWords } from '@core/community/filter'
 import { METRIC_LABEL, type SocialMetric } from '@core/community/social'
+import { asksToJoin } from '@core/crew-race/racers'
 import { WORDS_REFUSED, type Crew, type CrewMember } from '@cloud/community'
 import { community } from '../../community/client'
 import { JOURNEY_CHOICES, useCourseOutline } from '../../community/course-outline'
@@ -31,6 +32,7 @@ import { CrewTabs } from './crew/CrewTabs'
 import { crewPanelId, type CrewTab } from './crew/format'
 import { CrewWire } from './crew/CrewWire'
 import { RaceTab } from './crew/RaceTab'
+import { JoinRaceNudge } from './crew/JoinRaceNudge'
 import { useCrewAvatars } from './crew/use-crew-avatars'
 import { bookShown, useCrewRace } from './crew/use-crew-race'
 import { SmackBoard } from './crew/SmackBoard'
@@ -81,6 +83,8 @@ function CrewView() {
   const [adding, setAdding] = useState(false)
   // each press of "Add people" brings the panel into view, open or not
   const [addFocus, setAddFocus] = useState(0)
+  // a press of the call-out's "Join the race" brings Home's join box into view (0 once it has)
+  const [joinFocus, setJoinFocus] = useState(0)
   const [confirm, setConfirm] = useState<'leave' | 'delete' | { act: 'remove' | 'withdraw' | 'captain'; userId: string; name: string } | null>(null)
   const search = useSearch({ from: '/community/crew/$crewId' })
   // ?tab=race is what links said before the Race tab became Home
@@ -179,12 +183,23 @@ function CrewView() {
   const openBets = raceData.state?.bets.length ?? 0
   // crew-mates' names for the race, the book and the smack board
   const people = new Map<string, string>((board ?? []).filter((m) => m.status === 'member').map((m) => [m.userId, m.userId === me ? myName : m.name]))
+  // everyone under the banner's arch, who the race poster counts its riders against (not yet known while the board loads)
+  const riders = members.map((m) => ({ userId: m.userId, name: m.userId === me ? myName : m.name }))
 
   return wrap(
     <>
       <div className="space-y-3 pt-4">
         <CrewWire crewId={crew.id} me={me} people={people} race={raceData.state} />
-        <CrewBanner name={crew.name} riders={members.map((m) => ({ userId: m.userId, name: m.userId === me ? myName : m.name }))} avatars={avatars} race={raceData.state?.race ?? null} me={me} />
+        <CrewBanner name={crew.name} riders={riders} avatars={avatars} race={raceData.state?.race ?? null} me={me} />
+        {asksToJoin(race, raceData.state?.entries ?? null, me, now) && (
+          <JoinRaceNudge
+            race={race}
+            onJoin={() => {
+              pickTab('home')
+              setJoinFocus((k) => k + 1)
+            }}
+          />
+        )}
       </div>
       <header className="flex flex-wrap items-end justify-between gap-3 pb-4 pt-3">
         <div>
@@ -306,7 +321,7 @@ function CrewView() {
         ]}
       />
       <div className="mt-4" hidden={tab !== 'home'} role="tabpanel" id={crewPanelId('home')} aria-labelledby="crew-tab-home">
-        {tab === 'home' && <RaceTab crew={crew} me={me} avatars={avatars} data={raceData} onTab={pickTab} />}
+        {tab === 'home' && <RaceTab crew={crew} me={me} avatars={avatars} riders={board ? riders : null} joinFocus={joinFocus} onJoinFocused={() => setJoinFocus(0)} data={raceData} onTab={pickTab} />}
       </div>
       <div className="mt-4" hidden={tab !== 'book'} role="tabpanel" id={crewPanelId('book')} aria-labelledby="crew-tab-book">
         {tab === 'book' && <BookTab crew={crew} me={me} people={people} data={raceData} />}
