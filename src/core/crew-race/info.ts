@@ -9,6 +9,8 @@ import { knownZone } from './zone'
 
 export interface RaceInfo {
   location: string | null
+  /** The race's own web page, https only (`raceWebsite`): the poster links to it. */
+  website?: string | null
   /** When the race starts, local to it: 'HH:MM'. */
   startTime: string | null
   /** The race's time zone ('America/Chicago'): the start is that wall-clock time there (core/crew-race/zone.ts). */
@@ -60,6 +62,26 @@ const heights = (o: Record<string, unknown>): Required<CourseHeights> => ({
 /** Whether the guide gave any of a leg's heights. */
 export const hasHeights = (h: CourseHeights | null | undefined): boolean => h?.startElevM != null || h?.finishElevM != null || h?.gainM != null
 
+/**
+ * A race's web page as the crew may follow it: an https address with a real host name, no login in it, not over 300
+ * characters, written out in full ('ironman.com/race' becomes 'https://ironman.com/race'); anything else is none.
+ */
+export function raceWebsite(x: unknown): string | null {
+  if (typeof x !== 'string') return null
+  const typed = x.trim()
+  if (!typed || typed.length > 300 || /\s/.test(typed)) return null
+  try {
+    const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(typed) ? typed : `https://${typed}`)
+    if (u.protocol !== 'https:' || u.username || u.password || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(u.hostname)) return null
+    return u.href
+  } catch {
+    return null
+  }
+}
+
+/** A race's web page as its link shows it: the host name alone ('ironman.com'). */
+export const websiteHost = (url: string): string => new URL(url).hostname.replace(/^www\./, '')
+
 /** Race facts from anywhere (the database, an AI's answer), with anything out of shape left out. */
 export function readInfo(raw: unknown): RaceInfo {
   const o = obj(raw)
@@ -71,6 +93,7 @@ export function readInfo(raw: unknown): RaceInfo {
   const aid = Array.isArray(bike?.aidStationsKm) ? bike.aidStationsKm.map((k) => num(k, 0, 1000)).filter((k): k is number => k !== null) : []
   return {
     location: text(o.location),
+    website: raceWebsite(o.website),
     startTime: time(o.startTime),
     timeZone: knownZone(o.timeZone) ? o.timeZone : null,
     swim: swim ? { distanceM: dist(swim.distanceM, 20_000), venue: text(swim.venue), wetsuit: text(swim.wetsuit) } : null,
@@ -97,7 +120,7 @@ export function readInfo(raw: unknown): RaceInfo {
 
 /** Every piece of text in the facts: what the word filter checks before they go up. */
 export function infoTexts(i: RaceInfo): string[] {
-  return [i.location, i.swim?.venue, i.swim?.wetsuit, i.bike?.terrain, i.bike?.cutoff, i.run?.terrain, i.run?.cutoff, i.weather?.wind, ...i.notes, ...i.schedule.map((e) => e.text)].filter((t): t is string => !!t)
+  return [i.location, i.website, i.swim?.venue, i.swim?.wetsuit, i.bike?.terrain, i.bike?.cutoff, i.run?.terrain, i.run?.cutoff, i.weather?.wind, ...i.notes, ...i.schedule.map((e) => e.text)].filter((t): t is string => !!t)
 }
 
 export const infoHasBlockedWords = (i: RaceInfo): boolean => infoTexts(i).some(hasBlockedWords)
@@ -107,6 +130,8 @@ export function cleanInfo(i: RaceInfo): RaceInfo {
   const c = (t: string | null) => (t === null ? null : cleanText(t))
   return {
     location: c(i.location),
+    // an address can't be masked and still go anywhere: one with a listed word goes
+    website: i.website && !hasBlockedWords(i.website) ? i.website : null,
     startTime: i.startTime,
     timeZone: i.timeZone ?? null,
     swim: i.swim && { ...i.swim, venue: c(i.swim.venue), wetsuit: c(i.swim.wetsuit) },

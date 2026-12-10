@@ -20,6 +20,16 @@ declare const console: {
 
 declare const performance: { now(): number }
 
+/** The WHATWG URL parser, for checking an address (core/crew-race/info.ts raceWebsite). */
+declare class URL {
+  constructor(url: string, base?: string)
+  readonly href: string
+  readonly protocol: string
+  readonly username: string
+  readonly password: string
+  readonly hostname: string
+}
+
 declare class TextEncoder {
   encode(input?: string): Uint8Array
 }

@@ -8,7 +8,7 @@ import { COURSE_DB_BYTES, coursePoints, shareCourse, type SharedCourse } from '@
 import { pickableZones, raceZone, zonedStart } from '@core/crew-race/zone'
 import { swimDistance } from './format'
 import { bookShown } from '../../../community/crew-race'
-import { EMPTY_INFO, infoHasBlockedWords, MAX_SCHEDULE, type RaceInfo } from '@core/crew-race/info'
+import { EMPTY_INFO, infoHasBlockedWords, MAX_SCHEDULE, raceWebsite, type RaceInfo } from '@core/crew-race/info'
 import { readScheduleLine, scheduleLine } from '@core/crew-race/lists'
 import { isTriathlon, RACE_KIND_LABEL, RACE_KINDS, type RaceKind } from '@core/crew-race/types'
 import { hasBlockedWords } from '@core/community/filter'
@@ -71,6 +71,8 @@ interface Draft {
   kind: RaceKind
   bunch: boolean
   location: string
+  /** The race's web page, as typed. */
+  website: string
   swimVenue: string
   swimDist: string
   wetsuit: string
@@ -130,6 +132,7 @@ function draftFrom(race: RaceBits | null, units: UnitSystem): Draft {
     kind: race?.kind ?? 'tri-70.3',
     bunch: race?.bunch ?? false,
     location: i.location ?? '',
+    website: i.website ?? '',
     swimVenue: i.swim?.venue ?? '',
     swimDist: fromM(i.swim?.distanceM, units, true),
     wetsuit: i.swim?.wetsuit ?? '',
@@ -174,6 +177,7 @@ function infoFrom(d: Draft, units: UnitSystem): RaceInfo {
   const weather = { highC: toC(d.high, units), lowC: toC(d.low, units), waterC: toC(d.water, units), wind: t(d.wind) }
   return {
     location: t(d.location),
+    website: raceWebsite(d.website),
     startTime: /^\d{2}:\d{2}$/.test(d.start) ? d.start : null,
     timeZone: d.timeZone,
     swim: tri ? { distanceM: toM(d.swimDist, units, true), venue: t(d.swimVenue), wetsuit: t(d.wetsuit) } : null,
@@ -401,6 +405,9 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
           </F>
           <F label="Where">
             <Input value={d.location} onChange={(e) => set({ location: e.target.value })} />
+          </F>
+          <F label="Race website" hint={d.website.trim() && !raceWebsite(d.website) ? 'An https address, like ironman.com/races/im703-dallas' : 'The poster links to it'}>
+            <Input inputMode="url" value={d.website} placeholder="https://" onChange={(e) => set({ website: e.target.value })} data-testid="race-website" />
           </F>
           {!tri && (
             <F label="Ridden in a bunch" hint="Drafting makes everyone faster">

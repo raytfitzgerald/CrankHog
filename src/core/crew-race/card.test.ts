@@ -3,7 +3,7 @@ import type { PmcRow } from '../metrics/pmc'
 import { boundTake, clipNote, lineDue, lineMove, lineOf, nextRaceCard, previousLine, readRaceCard, RETAKE_MOVE, SPREAD_MAX, SPREAD_MIN, SPREAD_MOVE, takeDue, trainingStatus, WEEKLY_MOVE, type CoachTake } from './card'
 import { dateKeyToMs } from '../workout/schedule'
 import { courseRoute, readCourse, shareCourse } from './course'
-import { cleanInfo, hasHeights, infoHasBlockedWords, readInfo } from './info'
+import { cleanInfo, hasHeights, infoHasBlockedWords, raceWebsite, readInfo, websiteHost } from './info'
 import { syntheticPoints } from '../routes/synthetic'
 
 const pmc = (ctls: number[], atl = (c: number) => c, tsb = 0): PmcRow[] => ctls.map((ctl, i) => ({ date: `2026-11-${String(i + 1).padStart(2, '0')}`, tss: 50, ctl, atl: atl(ctl), tsb }))
@@ -180,6 +180,15 @@ describe('race facts', () => {
     expect(i.run).toEqual(expect.objectContaining({ startElevM: null, finishElevM: null, gainM: null }))
     expect(hasHeights(i.bike)).toBe(true)
     expect(hasHeights(i.run)).toBe(false)
+  })
+
+  it('keeps a race’s web page only as a plain https address', () => {
+    expect(raceWebsite('ironman.com/races/im703-dallas')).toBe('https://ironman.com/races/im703-dallas')
+    expect(raceWebsite('https://www.ironman.com/im703-dallas')).toBe('https://www.ironman.com/im703-dallas')
+    for (const bad of ['http://ironman.com', 'javascript:alert(1)', 'https://user:pw@ironman.com', 'localhost', 'https://ironman', 'iron man.com', 7, null, `https://x.com/${'a'.repeat(300)}`]) expect(raceWebsite(bad)).toBeNull()
+    expect(readInfo({ website: 'ironman.com' }).website).toBe('https://ironman.com/')
+    expect(readInfo({ website: 'ftp://ironman.com' }).website).toBeNull()
+    expect(websiteHost('https://www.ironman.com/im703-dallas')).toBe('ironman.com')
   })
 
   it('checks and masks listed words', () => {

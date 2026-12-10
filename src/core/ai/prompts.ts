@@ -85,7 +85,7 @@ Rules:
 - Never invent anything. Anything the text doesn't say is null (an empty list for aid stations, notes and the schedule).
 - name: the race's name. date: race day, YYYY-MM-DD (use today's date in the user message to choose the year of a date written without one). startTime: when the race starts, 24-hour HH:MM, local to the race (the earliest wave or the pro start).
 - kind: one of road, gran-fondo, gravel, time-trial, tri-sprint, tri-olympic, tri-70.3, tri-full, other. An IRONMAN 70.3 or any half distance triathlon is tri-70.3; a full IRONMAN or 140.6 is tri-full.
-- location: the town and region or country, as the text gives it.
+- location: the town and region or country, as the text gives it. website: the race's own web page (https://…) when the text gives its address; never make one up.
 - Distances in metres. A swim of 1.2 miles is 1931 m; a bike of 56 miles is 90123 m; a run of 13.1 miles is 21082 m.
 - swim.venue: what kind of water, in a word or two as the text says it (Lake, Ocean, River, Bay, Reservoir, Pool). swim.wetsuit: the wetsuit rule in a few words.
 - bike.terrain and run.terrain: the course's character in a word or two as the text says it (Flat, Rolling, Hilly, Mountainous). startElevM, finishElevM and gainM on the bike and the run: the course's start and finish elevation and its total elevation gain, in metres, when the text gives them (often over the course's elevation chart: "Start Elevation: 542 ft", "Gain: 1,448 ft"; convert from feet: 542 ft is 165.2 m). bike.aidStationsKm: where the bike's aid stations are, km from the start. Cutoffs: as the text says them, in a few words ("5:30 pm", "10 h 30 min after your start").

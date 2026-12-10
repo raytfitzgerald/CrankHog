@@ -7,13 +7,15 @@
 // wetsuit rule, aid stations and what's worth knowing (with the race week and
 // packing lists after them, crew/RaceLists.tsx).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Bike, ChevronDown, Clock, Droplets, Flag, Footprints, Info, Moon, Sun, Waves, Wind } from 'lucide-react'
+import { ArrowUpRight, Bike, ChevronDown, Clock, Droplets, Flag, Footprints, Info, Moon, Sun, Waves, Wind } from 'lucide-react'
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
 import { nightAt } from '@core/avatar/figure'
 import { drawRaceStrip, drawSkyline, SKYLINE_H, SKYLINE_W, stripSpansFrom, type StripSpans } from '@core/crew-race/scenes'
+import { websiteHost } from '@core/crew-race/info'
 import { isTriathlon, RACE_KIND_LABEL } from '@core/crew-race/types'
 import { displayTempC, distanceUnit, formatLongDistance, tempUnit, type UnitSystem } from '@core/units'
 import { bikeRoute, runRoute, swimRoute } from '../../../community/crew-race'
+import { isNative, openUrl } from '../../../platform/native'
 import { useSettings } from '../../../stores/settings'
 import { cn } from '../../../ui/cn'
 import { LiveFigure } from './LiveFigure'
@@ -51,6 +53,32 @@ function FlipClock({ startsAt, now }: { startsAt: number; now: number }) {
 }
 
 const dist = (m: number, units: UnitSystem) => `${formatLongDistance(m, units)} ${distanceUnit(units)}`
+
+/**
+ * The race's own web page, out in the browser: on the Mac the window hands an https link to the system browser
+ * (main-window.ts), on the web it's a new tab, and on the iPhone a Safari sheet. Its host shows on hover, so nobody
+ * follows it blind.
+ */
+function RaceHomepage({ url }: { url: string }) {
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={websiteHost(url)}
+      onClick={(e) => {
+        if (!isNative()) return
+        e.preventDefault()
+        void openUrl(url)
+      }}
+      className="inline-flex items-center gap-0.5 text-accent underline-offset-2 hover:underline"
+      data-testid="race-homepage"
+    >
+      Race homepage
+      <ArrowUpRight className="size-3.5" aria-hidden />
+    </a>
+  )
+}
 
 /** The legs as one bar, each as long as its share of the race (a swim never thinner than a fifth). */
 function LegsBar({ race }: { race: CrewRace }) {
@@ -197,7 +225,15 @@ export function RacePoster({ race, entries, me, now }: { race: CrewRace; entries
             <h2 className="font-display text-4xl font-bold leading-none sm:text-5xl" data-testid="race-name-shown">
               {race.name}
             </h2>
-            <div className="mt-1 text-sm text-ink-dim">{when}</div>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-ink-dim">
+              <span>{when}</span>
+              {race.info.website && (
+                <>
+                  <span aria-hidden>·</span>
+                  <RaceHomepage url={race.info.website} />
+                </>
+              )}
+            </div>
           </div>
           <FlipClock startsAt={race.startsAt} now={now} />
         </div>
