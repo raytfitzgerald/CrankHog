@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { AvatarClock, EMOTE_MS, type ArmPose, type Emote, type Pose } from '@core/avatar/animate'
+import { AvatarClock, EMOTE_MS, type ArmPose, type AvatarFocus, type Emote, type Pose } from '@core/avatar/animate'
 import type { Look } from '@core/wardrobe'
 import { currentPace } from '../journeys/frame-pace'
 import { disposeTree } from '../journeys/rider/dispose'
@@ -24,6 +24,8 @@ export interface AvatarScene {
   setLook(look: Look): Promise<void>
   /** On the bike pedalling (they're riding now), or standing beside it. */
   setRiding(on: boolean): void
+  /** Closes in on a part of the rider standing (the Wardrobe's tab), or shows the whole fit. */
+  setFocus(focus: AvatarFocus): void
   /** 0 worn out .. 1 fresh: how lively the idle is (yawns and slumps when low, bounces when high). */
   setMood(energy: number): void
   play(emote: Emote): void
@@ -455,7 +457,38 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
   const resize = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => (size(), kick())) : null
   resize?.observe(canvas)
 
-  /** The camera for standing (0) or riding (1), and between. */
+  /** Where the camera closes in (the Wardrobe's tab), and how far it has got there, 0 the whole fit .. 1 close. */
+  let focus: AvatarFocus = 'all'
+  let zoom = 0
+  /** The part closed in on, where it is now (it moves with the rider), and how tall a box round it the picture shows, m. */
+  const focusAt = (f: AvatarFocus, out: THREE.Vector3): number => {
+    const rig = figure?.rig
+    if (!rig || f === 'all') return 0
+    const bone = (n: string) => rig.bone(n).getWorldPosition(out)
+    switch (f) {
+      case 'head':
+        bone('Head').y += 0.1
+        return 0.5
+      case 'eyes':
+        bone('Head').y += 0.07
+        return 0.32
+      case 'torso':
+        bone('spine_02')
+        return 0.85
+      case 'legs': {
+        const l = rig.bone('calf_l').getWorldPosition(new THREE.Vector3())
+        out.copy(rig.bone('calf_r').getWorldPosition(new THREE.Vector3())).add(l).multiplyScalar(0.5)
+        out.y += 0.05
+        return 1.05
+      }
+      case 'bike':
+        new THREE.Box3().setFromObject(rig.bikeGroup).getCenter(out)
+        return 1.25
+    }
+  }
+  const _focus = new THREE.Vector3()
+
+  /** The camera for standing (0) or riding (1), and between, closed in on the focus by `zoom` (standing only). */
   const place = (t: number) => {
     const k = smooth(Math.min(1, Math.max(0, t)))
     const view = (az: number, f: typeof STAND_FRAME, cx: number, cz: number) => {
@@ -465,6 +498,15 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
       return { pos: new THREE.Vector3(cx + Math.sin(az) * d, y + 0.25, cz + Math.cos(az) * d), at: new THREE.Vector3(cx, y, cz) }
     }
     const a = view(STAND_AZIMUTH, STAND_FRAME, -0.42, -0.1)
+    const size = zoom > 0.001 ? focusAt(focus, _focus) : 0
+    if (size > 0) {
+      // the same side as the whole fit, near enough for the part to fill the picture, looking a touch down at it
+      const d = fitDistance(FOV, camera.aspect, size, size * 1.1)
+      const close = { pos: new THREE.Vector3(_focus.x + Math.sin(STAND_AZIMUTH) * d, _focus.y + 0.08, _focus.z + Math.cos(STAND_AZIMUTH) * d), at: _focus.clone() }
+      const z = smooth(zoom)
+      a.pos.lerp(close.pos, z)
+      a.at.lerp(close.at, z)
+    }
     const b = view(RIDE_AZIMUTH, RIDE_FRAME, 0, 0.08)
     camera.position.copy(a.pos.lerp(b.pos, k))
     camera.lookAt(a.at.lerp(b.at, k))
@@ -479,6 +521,7 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     const r = snap || (still && now >= busyUntil) ? 1 : dt
     snap = false
     ride = ease(ride, riding ? 1 : 0, 5, still ? 1 : dt)
+    zoom = ease(zoom, focus !== 'all' && !riding ? 1 : 0, 4, still ? 1 : dt)
     place(ride)
     if (f) {
       const rig = f.rig
@@ -563,7 +606,7 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     drawn = now
     frame(now)
     // under Reduce Motion the picture only moves while something asked for plays, and the camera settles
-    if (!still || now < busyUntil || Math.abs(ride - (riding ? 1 : 0)) > 0.002) raf = requestAnimationFrame(loop)
+    if (!still || now < busyUntil || Math.abs(ride - (riding ? 1 : 0)) > 0.002 || Math.abs(zoom - (focus !== 'all' && !riding ? 1 : 0)) > 0.002) raf = requestAnimationFrame(loop)
   }
   /** Draws again: the loop if it's stopped and should run, or one frame under Reduce Motion. */
   function kick(): void {
@@ -626,6 +669,11 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     },
     setMood(energy) {
       clock.setMood(energy)
+      kick()
+    },
+    setFocus(f) {
+      if (f === focus) return
+      focus = f
       kick()
     },
     play(kind) {

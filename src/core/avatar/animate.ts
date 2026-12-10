@@ -8,6 +8,12 @@
 export type Emote = 'wave' | 'jump' | 'flex' | 'cheer' | 'spin' | 'stretch' | 'yawn'
 export const EMOTES: readonly Emote[] = ['wave', 'jump', 'flex', 'cheer', 'spin', 'stretch', 'yawn']
 
+/** Where the picture closes in, on the Wardrobe: the part being changed, or the whole fit. */
+export type AvatarFocus = 'all' | 'head' | 'eyes' | 'torso' | 'legs' | 'bike'
+
+/** What the Wardrobe's tabs close in on. */
+export const SLOT_FOCUS: Record<'you' | 'helmet' | 'eyewear' | 'jersey' | 'pants' | 'bike', AvatarFocus> = { you: 'all', helmet: 'head', eyewear: 'eyes', jersey: 'torso', pants: 'legs', bike: 'bike' }
+
 /** What a click on the avatar can set off (a mouse over it waves instead). */
 export const TRICKS: readonly Emote[] = ['jump', 'flex', 'cheer', 'spin']
 

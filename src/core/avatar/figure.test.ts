@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { alpha, hex } from '../pixel-road/color'
 import { CATALOG, DEFAULT_OUTFIT, resolveBody, resolveLook, type Outfit } from '../wardrobe'
 import { AvatarClock, EMOTES } from './animate'
-import { AVATAR_H, AVATAR_W, drawAvatarScene, drawFigure, drawRidingScene, RIDING_W } from './figure'
+import { AVATAR_H, AVATAR_W, drawAvatarScene, drawFigure, drawRidingScene, focusZoom, RIDING_W } from './figure'
 
 const look = (o: Partial<Outfit> = {}, body = {}) => resolveLook({ ...DEFAULT_OUTFIT, ...o }, '#1e59cd', resolveBody(body))
 const still = new AvatarClock(1, 0).pose(0, true)
@@ -65,5 +65,20 @@ describe('the avatar in pixels', () => {
     expect(a.px.join()).not.toBe(b.px.join())
     // the jersey's blue is on the rider
     expect(count(a.px, '#1e59cd')).toBeGreaterThan(5)
+  })
+})
+
+describe('closing in on the part being changed', () => {
+  it('shows the whole picture for the whole fit, and keeps every close-up inside it', () => {
+    expect(focusZoom('all')).toEqual({ scale: 1, x: -0, y: -0 })
+    for (const f of ['head', 'eyes', 'torso', 'legs', 'bike'] as const) {
+      const { scale, x, y } = focusZoom(f)
+      expect(scale, f).toBeGreaterThan(1)
+      // the zoomed picture still covers the frame: its edges never come inside it
+      for (const shift of [x, y]) expect(Math.abs(shift), f).toBeLessThanOrEqual((scale - 1) / 2 + 1e-9)
+    }
+    // the head is closer than the legs, the shades closer still
+    expect(focusZoom('eyes').scale).toBeGreaterThan(focusZoom('head').scale)
+    expect(focusZoom('head').scale).toBeGreaterThan(focusZoom('legs').scale)
   })
 })

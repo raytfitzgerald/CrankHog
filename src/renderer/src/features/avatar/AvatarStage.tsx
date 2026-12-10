@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { AvatarClock, pickTrick, type Emote } from '@core/avatar/animate'
-import { AVATAR_H, AVATAR_W, drawAvatarScene, drawRidingScene, nightAt, RIDING_H, RIDING_W } from '@core/avatar/figure'
+import { ZoomIn, ZoomOut } from 'lucide-react'
+import { AvatarClock, pickTrick, type AvatarFocus, type Emote } from '@core/avatar/animate'
+import { AVATAR_H, AVATAR_W, drawAvatarScene, drawRidingScene, focusZoom, nightAt, RIDING_H, RIDING_W } from '@core/avatar/figure'
 import type { Look } from '@core/wardrobe'
 import { patchSettings, useSettings } from '../../stores/settings'
 import { cn } from '../../ui/cn'
@@ -62,13 +63,20 @@ export interface AvatarStageProps {
   switcher?: boolean
   /** An emote asked for from outside (a wave sent): plays when this changes. */
   cue?: { emote: Emote; at: number } | null
+  /**
+   * The part being changed (the Wardrobe's tab): the picture closes in on it, unless the rider has asked for the whole
+   * fit with the button in the corner (remembered on this device).
+   */
+  focus?: AvatarFocus
   seed?: number
   className?: string
   label?: string
 }
 
-export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher = true, cue, seed = 7, className, label = 'Avatar' }: AvatarStageProps) {
+export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher = true, cue, focus = 'all', seed = 7, className, label = 'Avatar' }: AvatarStageProps) {
   const view = useSettings((s) => s.avatar.view)
+  const closeUp = useSettings((s) => s.avatar.closeUp)
+  const shown: AvatarFocus = closeUp && !riding ? focus : 'all'
   const reduced = useReducedMotion()
   const [clock] = useState(() => new AvatarClock(seed, performance.now()))
   const [failed3d, setFailed3d] = useState(false)
@@ -120,9 +128,27 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
         onContextMenu={(e) => e.preventDefault()}
       >
         {three ? (
-          <Avatar3D look={look} riding={riding} mood={mood} reduced={reduced} onReady={(s) => (scene.current = s)} onFail={() => setFailed3d(true)} boxRef={box} />
+          <Avatar3D look={look} riding={riding} mood={mood} focus={shown} reduced={reduced} onReady={(s) => (scene.current = s)} onFail={() => setFailed3d(true)} boxRef={box} />
         ) : (
-          <Avatar2D look={look} riding={riding} clock={clock} reduced={reduced} boxRef={box} />
+          <Avatar2D look={look} riding={riding} focus={shown} clock={clock} reduced={reduced} boxRef={box} />
+        )}
+        {focus !== 'all' && !riding && (
+          // the close-up or the whole fit: the part being changed, or how it goes with the rest
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              void patchSettings({ avatar: { closeUp: !closeUp } })
+            }}
+            onKeyDown={(e) => e.stopPropagation()}
+            className="no-drag absolute bottom-2 right-2 flex items-center gap-1 rounded-full border border-line bg-panel/90 px-2.5 py-1 text-xs font-semibold text-ink shadow hover:bg-panel"
+            aria-pressed={closeUp}
+            title={closeUp ? 'Show the whole fit' : 'Close in on what you’re changing'}
+            data-testid="avatar-zoom"
+          >
+            {closeUp ? <ZoomOut className="size-3.5" /> : <ZoomIn className="size-3.5" />}
+            {closeUp ? 'Whole fit' : 'Close up'}
+          </button>
         )}
         {says && !riding && (
           <div className="pointer-events-none absolute left-3 right-[30%] top-3 rounded-xl border border-line bg-panel px-3 py-1.5 text-sm font-semibold leading-snug text-ink shadow-md" data-testid="avatar-says">
@@ -151,7 +177,21 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
   )
 }
 
-function Avatar2D({ look, riding, clock, reduced, boxRef }: { look: Look; riding: boolean; clock: AvatarClock; reduced: boolean; boxRef: React.RefObject<HTMLDivElement | null> }) {
+function Avatar2D({
+  look,
+  riding,
+  focus,
+  clock,
+  reduced,
+  boxRef,
+}: {
+  look: Look
+  riding: boolean
+  focus: AvatarFocus
+  clock: AvatarClock
+  reduced: boolean
+  boxRef: React.RefObject<HTMLDivElement | null>
+}) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const last = useRef(-Infinity)
   const [night] = useState(() => nightAt(new Date()))
@@ -180,13 +220,26 @@ function Avatar2D({ look, riding, clock, reduced, boxRef }: { look: Look; riding
     draw(performance.now())
   }, [draw])
   useLiveLoop(boxRef, draw, true)
-  return <canvas ref={canvas} width={riding ? RIDING_W : AVATAR_W} height={riding ? RIDING_H : AVATAR_H} className="block size-full" style={{ imageRendering: 'pixelated' }} aria-hidden />
+  // closing in is a zoom of the whole picture: pixel art stays sharp however big it's drawn
+  const z = focusZoom(focus)
+  return (
+    <canvas
+      ref={canvas}
+      width={riding ? RIDING_W : AVATAR_W}
+      height={riding ? RIDING_H : AVATAR_H}
+      className={cn('block size-full', !reduced && 'transition-transform duration-500 ease-out')}
+      style={{ imageRendering: 'pixelated', transform: `translate(${z.x * 100}%, ${z.y * 100}%) scale(${z.scale})` }}
+      data-focus={focus}
+      aria-hidden
+    />
+  )
 }
 
 function Avatar3D({
   look,
   riding,
   mood,
+  focus,
   reduced,
   onReady,
   onFail,
@@ -195,6 +248,7 @@ function Avatar3D({
   look: Look
   riding: boolean
   mood: number
+  focus: AvatarFocus
   reduced: boolean
   onReady: (s: AvatarScene | null) => void
   onFail: () => void
@@ -206,11 +260,11 @@ function Avatar3D({
   const onScreen = useRef(true)
   // what to draw as of the last render: a change that comes while the scene is still coming up (a friend's avatar
   // arriving) is put on it once it's ready
-  const latest = useRef({ look, riding, mood })
+  const latest = useRef({ look, riding, mood, focus })
   const told = useRef({ onReady, onFail })
   useLayoutEffect(() => {
     told.current = { onReady, onFail }
-    latest.current = { look, riding, mood }
+    latest.current = { look, riding, mood, focus }
   })
   useEffect(() => {
     let live = true
@@ -234,6 +288,7 @@ function Avatar3D({
         if (latest.current.look !== drawn) void s.setLook(latest.current.look)
         s.setRiding(latest.current.riding)
         s.setMood(latest.current.mood)
+        s.setFocus(latest.current.focus)
         told.current.onReady(s)
       })
       .catch((e: unknown) => {
@@ -251,6 +306,7 @@ function Avatar3D({
   useEffect(() => void scene.current?.setLook(look), [look])
   useEffect(() => scene.current?.setRiding(riding), [riding])
   useEffect(() => scene.current?.setMood(mood), [mood])
+  useEffect(() => scene.current?.setFocus(focus), [focus])
   // the scene runs its own loop: stopped off screen (it rests by itself while the window is hidden, frame-pace.ts)
   useEffect(() => {
     const node = boxRef.current

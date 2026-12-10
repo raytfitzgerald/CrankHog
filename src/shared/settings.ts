@@ -136,6 +136,8 @@ export const CalendarPrefsSchema = z.object({
 /** The avatar on profiles and the Wardrobe (features/avatar): drawn in pixels or in 3D, as this device last showed it. */
 export const AvatarPrefsSchema = z.object({
   view: z.enum(['2d', '3d']).default('2d').catch('2d'),
+  /** On the Wardrobe, the picture closes in on the part being changed; off, it always shows the whole fit. */
+  closeUp: z.boolean().default(true).catch(true),
 })
 
 /** In-app updates of the signed Mac app (electron-updater, from GitHub releases). */

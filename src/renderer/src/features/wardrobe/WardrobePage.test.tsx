@@ -55,10 +55,15 @@ afterEach(() => {
 })
 
 describe('the Wardrobe page', () => {
-  it('counts as seen only the new items in the tabs the rider looked at, when they leave', async () => {
+  it('opens on You, and counts as seen only the new items in the tabs the rider looked at, when they leave', async () => {
     const { unmount } = render(<WardrobePage />)
+    expect(tab('You').getAttribute('aria-checked')).toBe('true')
     expect(tab('Jersey').textContent).toContain('(new)')
     expect(tab('Helmet').textContent).toContain('(new)')
+    act(() => vi.advanceTimersByTime(600))
+    // You has nothing to earn; nothing is seen until a tab with things in it is looked at
+    expect(tab('Helmet').textContent).toContain('(new)')
+    fireEvent.click(tab('Helmet'))
     act(() => vi.advanceTimersByTime(600))
     // the open tab has been looked at: its dot goes; the others keep theirs
     expect(tab('Helmet').textContent).not.toContain('(new)')
@@ -77,6 +82,7 @@ describe('the Wardrobe page', () => {
 
   it('counts them as seen when the app is put away, and keeps them marked New while the rider is still here', async () => {
     render(<WardrobePage />)
+    fireEvent.click(tab('Helmet'))
     act(() => vi.advanceTimersByTime(600))
     Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
     act(() => {
@@ -98,6 +104,7 @@ describe('the Wardrobe page', () => {
     )
     await settle()
     expect(seen()).toEqual([])
+    fireEvent.click(tab('Helmet'))
     act(() => vi.advanceTimersByTime(600))
     unmount()
     await settle()
@@ -106,6 +113,7 @@ describe('the Wardrobe page', () => {
 
   it('never puts the old outfit back when the rider wears something and leaves at once', async () => {
     const { unmount } = render(<WardrobePage />)
+    fireEvent.click(tab('Helmet'))
     act(() => vi.advanceTimersByTime(600))
     fireEvent.click(document.querySelector('[data-item="helmet.leather"]')!)
     // gone before the patch has come back

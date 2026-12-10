@@ -10,6 +10,7 @@ import { Card } from '../../ui/Card'
 import { PageHeader } from '../../ui/PageHeader'
 import { Segmented } from '../../ui/Segmented'
 import { cn } from '../../ui/cn'
+import { SLOT_FOCUS } from '@core/avatar/animate'
 import { AvatarStage } from '../avatar/AvatarStage'
 import { PixelScene, PixelSprite } from './pixel'
 
@@ -20,13 +21,14 @@ import { PixelScene, PixelSprite } from './pixel'
 // into the field a long press on the rider brings up (the iPhone has no keys).
 
 type Tab = Slot | 'you'
+// You first: the body comes before what's worn on it, and it's where the page opens
 const SLOTS: { value: Tab; label: string }[] = [
+  { value: 'you', label: 'You' },
   { value: 'helmet', label: 'Helmet' },
   { value: 'jersey', label: 'Jersey' },
   { value: 'pants', label: 'Pants' },
   { value: 'bike', label: 'Bike' },
   { value: 'eyewear', label: 'Shades' },
-  { value: 'you', label: 'You' },
 ]
 /** How long a press on the rider takes to bring up the inscription, ms. */
 const LONG_PRESS_MS = 700
@@ -102,7 +104,8 @@ function ItemTile({ item, worn, open, fresh, note, onWear, compact }: { item: Wa
 
 /** The Wardrobe, on the You page beside your profile (`embedded`: no page title or margins of its own). */
 export function WardrobePage({ embedded = false }: { embedded?: boolean }) {
-  const [tab, setTab] = useState<Tab>('helmet')
+  const [tab, setTab] = useState<Tab>('you')
+  const view = useSettings((s) => s.avatar.view)
   const slot: Slot = tab === 'you' ? 'helmet' : tab
   const [inscribing, setInscribing] = useState(false)
   const [inscription, setInscription] = useState('')
@@ -222,8 +225,13 @@ export function WardrobePage({ embedded = false }: { embedded?: boolean }) {
             onContextMenu={(e) => e.preventDefault()}
             data-testid="wardrobe-preview"
           >
-            <AvatarStage look={look} label="You" />
-            <PixelScene look={look} night={0} scale={3} className="mt-3 w-full" />
+            {/* closes in on what the tab changes; below, the rider on the bike: on the Pixel Road, or in 3D when that's chosen */}
+            <AvatarStage look={look} label="You" focus={SLOT_FOCUS[tab]} />
+            {view === '3d' ? (
+              <AvatarStage look={look} riding switcher={false} label="You on the bike" className="mt-3" seed={11} />
+            ) : (
+              <PixelScene look={look} night={0} scale={3} className="mt-3 w-full" />
+            )}
           </Card>
           {inscribing && (
             <form onSubmit={inscribe} className="flex items-end gap-2">

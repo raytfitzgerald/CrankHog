@@ -11,7 +11,7 @@ import { GLOVES, type BikeLook, type EyewearLook, type HelmetLook, type JerseyLo
 import { hex, mix, type Pixel } from '../pixel-road/color'
 import { BRAND } from '../pixel-road/palettes'
 import { pedalFrame, SpriteCache, spokeFrame } from '../pixel-road/sprites'
-import type { ArmPose, Pose } from './animate'
+import type { ArmPose, AvatarFocus, Pose } from './animate'
 import { Art } from './art'
 
 export const AVATAR_W = 120
@@ -758,6 +758,25 @@ export function drawShadow(art: Art, lift: number, g: number): void {
 export function nightAt(d: Date): number {
   const h = d.getHours()
   return h >= 7 && h < 18 ? 0 : (h >= 18 && h < 20) || (h >= 5 && h < 7) ? 0.5 : 1
+}
+
+/**
+ * Where the picture closes in for a focus, as a CSS zoom of the whole picture: the scale, and the shift (shares of
+ * its size) that brings the part to the middle without showing past an edge.
+ */
+export function focusZoom(focus: AvatarFocus): { scale: number; x: number; y: number } {
+  const at: Record<typeof focus, [number, number, number]> = {
+    all: [1, 0.5, 0.5],
+    head: [2.6, CX / AVATAR_W, 46 / AVATAR_H],
+    eyes: [3.2, CX / AVATAR_W, 52 / AVATAR_H],
+    torso: [2, CX / AVATAR_W, 78 / AVATAR_H],
+    legs: [2, CX / AVATAR_W, 101 / AVATAR_H],
+    bike: [1.4, 47 / AVATAR_W, 92 / AVATAR_H],
+  }
+  const [scale, fx, fy] = at[focus]
+  const room = (scale - 1) / (2 * scale)
+  const clamp = (f: number) => Math.min(0.5 + room, Math.max(0.5 - room, f))
+  return { scale, x: -scale * (clamp(fx) - 0.5), y: -scale * (clamp(fy) - 0.5) }
 }
 
 export interface SceneOptions {

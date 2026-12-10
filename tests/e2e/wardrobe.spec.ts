@@ -60,14 +60,15 @@ test('rides open the wardrobe, the rider dresses, SPQR brings out the Roman set,
   await expect(you.getByLabel('10 new')).toBeVisible()
   await you.click()
   await page.getByRole('radio', { name: /^Wardrobe/ }).click()
-  const wardrobe = page.getByTestId('wardrobe-page')
-  await expect(wardrobe.getByRole('heading', { name: 'Wardrobe' })).toBeVisible()
+  await expect(page.getByTestId('wardrobe-page')).toBeVisible()
   // a tab with new items has a dot until the rider has looked at it
   const tab = (name: string) => page.getByRole('radio', { name })
   await expect(tab('Pants')).toHaveAccessibleName(/^Pants \(new\)$/)
   await expect(tab('Bike')).toHaveAccessibleName(/^Bike$/)
 
-  // open items can be worn; locked ones say how to earn them and how far along the rider is
+  // it opens on You (the body); open items can be worn, and locked ones say how to earn them and how far along the rider is
+  await expect(tab('You')).toHaveAttribute('aria-checked', 'true')
+  await tab('Helmet').click()
   const leather = page.locator('[data-item="helmet.leather"]')
   await expect(leather).toBeEnabled()
   await expect(leather).toContainText('New')
