@@ -28,6 +28,8 @@ export function onFrame(draw: Draw): () => void {
     if (drawers.size === 0 && raf) {
       cancelAnimationFrame(raf)
       raf = 0
+      // a loop started afresh keeps its own time
+      last = 0
     }
   }
 }

@@ -419,8 +419,9 @@ smack board's bubbles) is ordinary theme tokens.
 
 - **The scenes.** The crew's banner (everyone in their kit under a start arch,
   the crew's name on the beam), the race poster's skyline (the bike course's
-  hills along its foot) and the line-up (everyone on the road to the finish
-  arch) are pixel art, day or night by the rider's local time, drawn at whole
+  hills along its foot, with the crew out on it as little racers in their own
+  kit, swimming, riding and running) and the line-up (everyone on the road to
+  the finish arch) are pixel art, day or night by the rider's local time, drawn at whole
   pixels and scaled up crisp. The riders are the avatars themselves, alive as
   they are on a profile; under Reduce Motion they stand still and are drawn
   once.
@@ -428,7 +429,8 @@ smack board's bubbles) is ordinary theme tokens.
   race official would put up, it uses the Pixel Road's Night (`bg-night`)
   with Board text (`text-board`), the same in both themes: the wire running
   across the top, the flip-clock tiles of the countdown, the clock hanging
-  from the banner's beam, the line-up's name tags, and the bookie's board with
+  from the banner's beam, the name tags (the line-up's, and the one over a
+  crew-mate pointed at on the banner or the course), and the bookie's board with
   its odds buttons and its "Most money" tag (Board on Night, never the accent,
   which stays for what you can press). They are flat: no gradient, no glass,
   no shadow.

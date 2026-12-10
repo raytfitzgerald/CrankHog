@@ -1,16 +1,19 @@
 // The crew's race as a poster across the top of the Home tab: the bike
 // course drawn along its foot as a pixel skyline (a triathlon's whole day, the
-// lake, the bike's hills and the run's path, each under its own leg's box), the name big, a flip clock
+// lake, the bike's hills and the run's path, each under its own leg's box),
+// with everyone who's in out on it as a little racer (crew/CourseRacers.tsx), the name big, a flip clock
 // counting down to the start, the legs as one bar (swim, bike, run, each as
 // long as it is, give or take, so a swim still shows), the day's weather and
 // the faces of everyone who's in. Under it, the race briefing: cutoffs, the
 // wetsuit rule, aid stations and what's worth knowing (with the race week and
 // packing lists after them, crew/RaceLists.tsx).
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, Bike, ChevronDown, Clock, Droplets, Flag, Footprints, Info, Moon, Sun, Waves, Wind } from 'lucide-react'
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
+import { cardLook } from '@core/avatar/card'
 import { nightAt } from '@core/avatar/figure'
-import { drawRaceStrip, drawSkyline, SKYLINE_H, SKYLINE_W, stripSpansFrom, type StripSpans } from '@core/crew-race/scenes'
+import { crewOnCourse, skylineSpot, triathlonSpot } from '@core/crew-race/racers'
+import { drawRaceStrip, drawSkyline, skylineYs, stripLayout, stripSpansFrom, type StripSpans } from '@core/crew-race/scenes'
 import { websiteHost } from '@core/crew-race/info'
 import { isTriathlon, RACE_KIND_LABEL } from '@core/crew-race/types'
 import { displayTempC, distanceUnit, formatLongDistance, tempUnit, type UnitSystem } from '@core/units'
@@ -20,8 +23,9 @@ import { useSettings } from '../../../stores/settings'
 import { useReducedMotion } from '../../../ui/use-reduced-motion'
 import { onScreen } from './use-crew-race'
 import { cn } from '../../../ui/cn'
+import { WARDROBE_ACCENT } from '../../../wardrobe/store'
+import { CourseRacers, type CourseRacer } from './CourseRacers'
 import { LiveFigure } from './LiveFigure'
-import { paintArt } from './figure-loop'
 import { swimDistance } from './format'
 
 function Tile({ value, label }: { value: string; label: string }) {
@@ -209,7 +213,6 @@ function measureSpans(poster: HTMLElement): StripSpans | null {
 const sameSpans = (a: StripSpans | null, b: StripSpans | null) => JSON.stringify(a) === JSON.stringify(b)
 
 export function RacePoster({ race, entries, me, now }: { race: CrewRace; entries: readonly RaceEntry[]; me: string | null; now: number }) {
-  const canvas = useRef<HTMLCanvasElement | null>(null)
   const poster = useRef<HTMLDivElement | null>(null)
   const night = nightAt(new Date(now))
   const route = bikeRoute(race)
@@ -234,29 +237,37 @@ export function RacePoster({ race, entries, me, now }: { race: CrewRace; entries
     for (const box of el.querySelectorAll('[data-leg]')) watch.observe(box)
     return () => watch.disconnect()
   }, [tri, swimM, bikeM, runM])
-  useEffect(() => {
-    if (!route) return
-    const aid = race.info.bike?.aidStationsKm ?? []
-    const art = tri ? drawRaceStrip(route.profile, run?.profile ?? null, spans ?? stripSpansFrom({ swim: swimM, bike: route.distanceM, run: runM }), night, aid) : drawSkyline(route.profile, night, aid)
-    paintArt(canvas.current, art)
-  }, [route, run, tri, spans, swimM, runM, night, race.info.bike?.aidStationsKm])
+  // by value: each poll brings the race back as new arrays, and the landscape needn't be drawn again for that
+  const aidKey = (race.info.bike?.aidStationsKm ?? []).join(',')
+  const used = route && tri ? (spans ?? stripSpansFrom({ swim: swimM, bike: route.distanceM, run: runM })) : null
+  // the landscape, and where a share of the day puts a racer on it
+  const course = useMemo(() => {
+    if (!route) return null
+    const aid = aidKey ? aidKey.split(',').map(Number) : []
+    if (used) {
+      const layout = stripLayout(route.profile, run?.profile ?? null, used)
+      return { art: drawRaceStrip(route.profile, run?.profile ?? null, used, night, aid), place: (s: number) => triathlonSpot(layout, s) }
+    }
+    const ys = skylineYs(route.profile)
+    return { art: drawSkyline(route.profile, night, aid), place: ys ? (s: number) => skylineSpot(ys, s) : null }
+  }, [route, run, used?.swim[0], used?.swim[1], used?.bike[0], used?.bike[1], used?.run[0], used?.run[1], night, aidKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  // everyone who's in (you always among them), in their own kit, the line the crew can see setting where they start
+  const onCourse = crewOnCourse(entries, me)
+  const crew = onCourse
+    .map((e) => `${e.userId}:${e.userId === me ? '' : e.name}:${JSON.stringify(e.avatar)}:${e.card?.line?.centerS ?? ''}`)
+    .join('|')
+  const racers = useMemo<CourseRacer[]>(
+    () => onCourse.map((e) => ({ id: e.userId, name: e.userId === me ? 'You' : e.name, look: cardLook(e.avatar, WARDROBE_ACCENT), lineS: e.card?.line?.centerS ?? null })),
+    [crew], // eslint-disable-line react-hooks/exhaustive-deps
+  )
   // the day as the race has it, and its start in the race's own time (from its facts) rather than this rider's clock
   const day = new Date(`${race.raceOn}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
   // where the race is, with its zone named (a race without a zone kept its start in its owner's)
   const start = new Date(race.startsAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', timeZone: race.info.timeZone ?? undefined, timeZoneName: 'short' })
   const when = `${day} · ${start} start`
   return (
-    <div ref={poster} className="relative overflow-hidden rounded-2xl border border-line bg-panel-2" data-testid="race-poster">
-      {route && (
-        <canvas
-          ref={canvas}
-          width={SKYLINE_W}
-          height={SKYLINE_H}
-          className="pointer-events-none absolute inset-x-0 bottom-0 w-full"
-          style={{ imageRendering: 'pixelated', aspectRatio: `${SKYLINE_W} / ${SKYLINE_H}` }}
-          aria-hidden
-        />
-      )}
+    <div ref={poster} className="relative isolate overflow-hidden rounded-2xl border border-line bg-panel-2" data-testid="race-poster">
+      {course && <CourseRacers art={course.art} place={course.place} racers={racers} night={night} />}
       <div className={cn('relative space-y-4 p-5', route && 'pb-[max(5rem,15%)]')}>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">

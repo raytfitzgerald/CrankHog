@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { CrewRace } from '@cloud/crew-race'
+import type { CrewRace, RaceEntry } from '@cloud/crew-race'
 import { EMPTY_INFO } from '@core/crew-race/info'
 import { Briefing, RacePoster } from './RacePoster'
 
@@ -59,6 +59,29 @@ describe('the race poster', () => {
   it('shows no link without a website', () => {
     render(<RacePoster race={race({})} entries={[]} me={null} now={0} />)
     expect(screen.queryByTestId('race-homepage')).toBeNull()
+  })
+})
+
+describe('the crew out on the course', () => {
+  // a 40 km out-and-back over a hill, as a race course's flattened lat, lon, elevation
+  const pts = Array.from({ length: 401 }, (_, i) => [45 + i * 0.0009, -73.9, 500 + 100 * Math.sin((i / 400) * Math.PI)]).flat()
+  const withCourse = { ...race({}), bikeCourse: { v: 1 as const, name: 'Bike', pts } }
+  const entry = (userId: string, name: string): RaceEntry => ({ userId, name, photo: null, avatar: null, shares: true, inBook: false, card: null, result: null, joinedAt: 0, lastLine: null })
+
+  it('puts everyone who’s in on the course, and lets a pointer reach them', () => {
+    render(<RacePoster race={withCourse} entries={[entry('u1', 'Priya'), entry('u2', 'Marco')]} me="u1" now={0} />)
+    const course = screen.getByTestId('race-course')
+    expect(course.className).not.toContain('pointer-events-none')
+    // nobody named until someone's pointed at
+    expect((screen.getByTestId('race-course-name') as HTMLElement).hidden).toBe(true)
+  })
+
+  it('leaves the course to itself with nobody in, and has none without a bike course', () => {
+    render(<RacePoster race={withCourse} entries={[]} me={null} now={0} />)
+    expect(screen.getByTestId('race-course').className).toContain('pointer-events-none')
+    cleanup()
+    render(<RacePoster race={race({})} entries={[entry('u1', 'Priya')]} me={null} now={0} />)
+    expect(screen.queryByTestId('race-course')).toBeNull()
   })
 })
 
