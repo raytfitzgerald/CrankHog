@@ -12,7 +12,9 @@ export function disposeTree(root: THREE.Object3D, keep: readonly THREE.Object3D[
   const skip = new Set(keep)
   const visit = (o: THREE.Object3D) => {
     if (skip.has(o)) return
-    if (o instanceof THREE.Mesh || o instanceof THREE.Line || o instanceof THREE.Points) {
+    // a sprite's quad is three's own, shared by every sprite: only its material and texture are its own
+    if (o instanceof THREE.Sprite) disposeMaterial(o.material)
+    else if (o instanceof THREE.Mesh || o instanceof THREE.Line || o instanceof THREE.Points) {
       o.geometry.dispose()
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) disposeMaterial(m)
       if (o instanceof THREE.InstancedMesh) o.dispose()
@@ -24,6 +26,7 @@ export function disposeTree(root: THREE.Object3D, keep: readonly THREE.Object3D[
 }
 
 function disposeMaterial(m: THREE.Material): void {
-  for (const v of Object.values(m)) if (v instanceof THREE.Texture) v.dispose()
+  // a texture marked shared (the extras' soft dot) stays for the rest still using it
+  for (const v of Object.values(m)) if (v instanceof THREE.Texture && !(v.userData as { shared?: boolean }).shared) v.dispose()
   m.dispose()
 }

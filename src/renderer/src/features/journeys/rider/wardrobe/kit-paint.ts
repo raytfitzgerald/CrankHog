@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { GLOVES, type JerseyLook, type Look, type PantsLook } from '@core/wardrobe'
+import { COSTUME_PATTERNS, darken, GLOVES, type CostumePattern, type JerseyLook, type Look, type PantsLook } from '@core/wardrobe'
 
 // Paints the rider's body in a look. The model has no texture coordinates, so
 // each vertex gets its kit region from the bone that moves it most and its
@@ -246,10 +246,37 @@ export function jerseyPatternAt(p: { x: number; y: number; z: number }, j: Jerse
       const tip = flameTip(roundTorso(p))
       return h < tip * FLAMES.hot ? 2 : h < tip ? 1 : 0
     }
+    // the minutes ladder's costumes are their base colour in 3D for now (their own drawings come with the 3D extras)
+    case 'hivis':
+    case 'hawaiian':
+    case 'muscles':
+    case 'tux':
+    case 'surcoat':
+      return 0
   }
 }
 
-const PATTERN_ID: Record<JerseyLook['pattern'], number> = { plain: 0, band: 1, hoops: 2, sash: 3, dots: 4, lanes: 5, cuirass: 6, stripes: 7, chevron: 8, halves: 9, fade: 10, checker: 11, flames: 12 }
+const PATTERN_ID: Record<JerseyLook['pattern'], number> = {
+  plain: 0,
+  band: 1,
+  hoops: 2,
+  sash: 3,
+  dots: 4,
+  lanes: 5,
+  cuirass: 6,
+  stripes: 7,
+  chevron: 8,
+  halves: 9,
+  fade: 10,
+  checker: 11,
+  flames: 12,
+  // plain until the 3D costumes come
+  hivis: 0,
+  hawaiian: 0,
+  muscles: 0,
+  tux: 0,
+  surcoat: 0,
+}
 /** The pattern's number in the shader. */
 export const patternId = (p: JerseyLook['pattern']): number => PATTERN_ID[p]
 const f = (n: number) => n.toFixed(6)
@@ -336,6 +363,46 @@ export interface PaintOptions {
   hair?: { colour: string; eyes: EyeLine; long: boolean; bald?: boolean } | null
 }
 
+// ---------- the minutes ladder's costumes ----------
+// Their own paints over the jersey, in the same rest-pose frame (the approved 3D mockups' shaders): a hi-vis vest over
+// the rider's blue sleeves, a Hawaiian shirt, a muscle suit, a tuxedo, and a knight's surcoat over chainmail.
+
+/** The rider's own blue, under the hi-vis vest. */
+const BRAND_STAYER = '#1e59cd'
+const lin = (hex: string): string => {
+  const c = new THREE.Color(hex)
+  return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`
+}
+const COSTUME_GLSL: Record<CostumePattern, string> = {
+  hivis: `vec3 costume(vec3 p){ bool arm = abs(p.x) > 0.21; if (arm) return ${lin(BRAND_STAYER)};
+    if ((p.y > 1.12 && p.y < 1.16) || (p.y > 1.30 && p.y < 1.34) || (abs(p.x) > 0.075 && abs(p.x) < 0.105 && p.y > 1.16)) return ${lin('#e3e8ee')};
+    return ${lin('#c8f02a')}; }`,
+  hawaiian: `vec3 costume(vec3 p){ vec2 q = vec2(abs(p.x) > 0.21 ? abs(p.x) * 1.0 + p.z : atan(p.x, p.z + 0.01) * 0.25, p.y) * 14.0; vec2 c = floor(q); vec2 f = fract(q) - 0.5; float h = jh(c); float d = length(f);
+    if (h < 0.42) { float pet = d - 0.28 - 0.1 * cos(atan(f.y, f.x) * 5.0); if (d < 0.1) return ${lin('#f2c230')}; if (pet < 0.0) return h < 0.14 ? ${lin('#f4f4f0')} : h < 0.28 ? ${lin('#e0383b')} : ${lin('#ffb347')}; }
+    else if (h < 0.62 && abs(f.x * 0.8 - f.y) < 0.09 && d < 0.42) return ${lin('#2fa35a')};
+    return ${lin('#127f86')}; }`,
+  muscles: `vec3 costume(vec3 p){ vec3 skin = SKIN_TONE; vec3 line = SKIN_LINE; float ax = abs(p.x);
+    if (ax > 0.21) { return (abs(ax - 0.33) < 0.006) ? line : skin; }
+    if (p.z > 0.0) { if (ax < 0.17 && abs(p.y - (1.34 - 1.6 * p.x * p.x)) < 0.006) return line; if (ax < 0.006 && p.y > 1.05 && p.y < 1.34) return line;
+      if (ax < 0.09 && (abs(p.y - 1.12) < 0.005 || abs(p.y - 1.19) < 0.005 || abs(p.y - 1.26) < 0.005)) return line; }
+    else if (p.y > 1.18 && p.y < 1.21 && ax < 0.16) return ${lin('#2a2f3c')};
+    return skin; }`,
+  tux: `vec3 costume(vec3 p){ float ax = abs(p.x); vec3 jacket = ${lin('#15161a')};
+    if (ax > 0.21) return ax > 0.6 ? ${lin('#f4f4f0')} : jacket;
+    if (p.z > 0.02 && p.y > 1.0 && ax < max(0.012, (p.y - 1.0) * 0.27)) { if (p.y > 1.43 && ax < 0.05) return ${lin('#c8102e')}; if (ax < 0.008 && fract(p.y * 18.0) < 0.3) return ${lin('#1b1d22')}; return ${lin('#f4f4f0')}; }
+    return jacket; }`,
+  surcoat: `vec3 costume(vec3 p){ float ax = abs(p.x);
+    if (ax > 0.21) { vec2 q = fract(vec2(ax * 60.0, p.y * 60.0 + floor(ax * 60.0) * 0.5)); return length(q - 0.5) < 0.32 ? ${lin('#b9c0c8')} : ${lin('#6d747c')}; }
+    if (p.y > 0.99 && p.y < 1.03) return ${lin('#5a3a1e')};
+    if (ax < 0.19 && abs(p.y - (1.16 + ax * 0.9)) < 0.03) return ${lin('#f2c230')};
+    return ${lin('#7a1f2e')}; }`,
+}
+
+/** The costume's paint, as GLSL: a `costume(vRest)` for the jersey's pixels, with the hash it scatters flowers by. */
+/** The costume's paint, as GLSL (the muscle suit painted in the rider's own skin, a shade darker for its lines). */
+export const costumeGlsl = (p: CostumePattern, skin = '#efb98f'): string =>
+  `#define SKIN_TONE ${lin(skin)}\n#define SKIN_LINE ${lin(darken(skin, 0.82))}\nfloat jh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n${COSTUME_GLSL[p]}`
+
 /** Paints the skinned body in the look, with a jersey shader when the jersey has a pattern. */
 export function paintLook(mesh: THREE.SkinnedMesh, look: Look, skin: string, opts: PaintOptions = {}): void {
   const g = mesh.geometry.clone()
@@ -381,16 +448,18 @@ export function paintLook(mesh: THREE.SkinnedMesh, look: Look, skin: string, opt
     g.setAttribute('rest', rest ? new THREE.BufferAttribute(rest, 3) : pos.clone())
     g.setAttribute('kitJersey', new THREE.BufferAttribute(jersey, 1))
     const uniforms = { uKit: { value: palette(look.jersey, skin) }, uKitPattern: { value: PATTERN_ID[look.jersey.pattern] } }
+    // a costume paints itself; every other pattern is the kit shader's
+    const dressed = (COSTUME_PATTERNS as readonly string[]).includes(look.jersey.pattern) ? (look.jersey.pattern as CostumePattern) : null
     mat.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, uniforms)
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nattribute vec3 rest;\nattribute float kitJersey;\nvarying vec3 vRest;\nvarying float vKitJersey;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = rest;\nvKitJersey = kitJersey;')
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\n${GLSL}`)
-        .replace('#include <color_fragment>', '#include <color_fragment>\nif (vKitJersey > 0.5) diffuseColor.rgb = kitColour(vRest);')
+        .replace('#include <common>', `#include <common>\n${dressed ? `varying vec3 vRest;\nvarying float vKitJersey;\n${costumeGlsl(dressed, skin)}` : GLSL}`)
+        .replace('#include <color_fragment>', `#include <color_fragment>\nif (vKitJersey > 0.5) diffuseColor.rgb = ${dressed ? 'costume' : 'kitColour'}(vRest);`)
     }
-    mat.customProgramCacheKey = () => 'crankhog-kit-jersey'
+    mat.customProgramCacheKey = () => (dressed ? `crankhog-kit-costume-${dressed}${dressed === 'muscles' ? `-${skin}` : ''}` : 'crankhog-kit-jersey')
   }
   mesh.geometry = g
   mesh.material = mat

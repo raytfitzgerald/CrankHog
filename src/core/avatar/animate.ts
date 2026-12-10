@@ -4,6 +4,7 @@
 // is asked for. Mood (0 worn out .. 1 fresh, from the rider's form) sets the
 // pace: a tired rider breathes slowly, slumps and yawns; a fresh one bounces.
 // Everything comes from the time and a seed, so it's the same every run.
+import type { Slot } from '../wardrobe'
 
 export type Emote = 'wave' | 'jump' | 'flex' | 'cheer' | 'spin' | 'stretch' | 'yawn'
 export const EMOTES: readonly Emote[] = ['wave', 'jump', 'flex', 'cheer', 'spin', 'stretch', 'yawn']
@@ -11,8 +12,26 @@ export const EMOTES: readonly Emote[] = ['wave', 'jump', 'flex', 'cheer', 'spin'
 /** Where the picture closes in, on the Wardrobe: the part being changed, or the whole fit. */
 export type AvatarFocus = 'all' | 'head' | 'eyes' | 'torso' | 'legs' | 'bike'
 
-/** What the Wardrobe's tabs close in on. */
-export const SLOT_FOCUS: Record<'you' | 'helmet' | 'eyewear' | 'jersey' | 'pants' | 'bike', AvatarFocus> = { you: 'all', helmet: 'head', eyewear: 'eyes', jersey: 'torso', pants: 'legs', bike: 'bike' }
+/**
+ * What the Wardrobe's tabs close in on. The avatar wears the minutes ladder's hats, faces and backs; its bike bits,
+ * wheels, pets, trails and auras are on the road under it, so those show the whole fit.
+ */
+export const SLOT_FOCUS: Record<'you' | Slot, AvatarFocus> = {
+  you: 'all',
+  helmet: 'head',
+  eyewear: 'eyes',
+  jersey: 'torso',
+  pants: 'legs',
+  bike: 'bike',
+  hat: 'head',
+  face: 'eyes',
+  back: 'torso',
+  bits: 'all',
+  wheels: 'all',
+  trail: 'all',
+  pet: 'all',
+  aura: 'all',
+}
 
 /** What a click on the avatar can set off (a mouse over it waves instead). */
 export const TRICKS: readonly Emote[] = ['jump', 'flex', 'cheer', 'spin']

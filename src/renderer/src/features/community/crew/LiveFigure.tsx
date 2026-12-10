@@ -7,7 +7,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AvatarClock, type Emote } from '@core/avatar/animate'
 import { cardLook, type AvatarCard } from '@core/avatar/card'
-import { drawFigure } from '@core/avatar/figure'
+import { drawFigure, drawPodiumFigure } from '@core/avatar/figure'
+import { PODIUM_CROP } from '@core/avatar/pets'
 import { useReducedMotion } from '../../../ui/use-reduced-motion'
 import { WARDROBE_ACCENT } from '../../../wardrobe/store'
 import { onFrame, seedOf } from './figure-loop'
@@ -34,18 +35,21 @@ export interface LiveFigureProps {
   emote?: Emote | null
   /** Played once when this changes (a click: a wave). */
   cue?: { emote: Emote; at: number } | null
+  /** On a podium: the rider's pet beside them (the whole figure only, never a head and shoulders). */
+  pet?: boolean
   className?: string
   style?: React.CSSProperties
   title?: string
 }
 
-export function LiveFigure({ card, seed, crop = 'figure', mood = 0.6, emote = null, cue = null, className, style, title }: LiveFigureProps) {
+export function LiveFigure({ card, seed, crop = 'figure', mood = 0.6, emote = null, cue = null, pet = false, className, style, title }: LiveFigureProps) {
   const canvas = useRef<HTMLCanvasElement | null>(null)
   const reduced = useReducedMotion()
   const look = useMemo(() => cardLook(card, WARDROBE_ACCENT), [card])
   // its own clock for the life of the figure (the seed is the rider's id, which a figure keeps)
   const [clock] = useState(() => new AvatarClock(seedOf(seed), performance.now()))
-  const box = CROPS[crop]
+  const withPet = pet && crop === 'figure' && look.pet.kind !== 'none'
+  const box = withPet ? PODIUM_CROP : CROPS[crop]
 
   useEffect(() => clock.setMood(mood), [clock, mood])
   useEffect(() => {
@@ -75,7 +79,8 @@ export function LiveFigure({ card, seed, crop = 'figure', mood = 0.6, emote = nu
       const playing = clock.playing(now) !== null
       if (reduced && still && !playing) return
       still = reduced && !playing
-      const art = drawFigure(look, clock.pose(now, reduced), GROUND)
+      const pose = clock.pose(now, reduced)
+      const art = withPet ? drawPodiumFigure(look, pose, reduced ? 0 : Math.floor(now / 110)) : drawFigure(look, pose, GROUND)
       out.fill(0)
       for (let y = 0; y < box.h; y++) {
         const sy = box.y + y
@@ -90,7 +95,7 @@ export function LiveFigure({ card, seed, crop = 'figure', mood = 0.6, emote = nu
       off()
       io?.disconnect()
     }
-  }, [clock, look, reduced, emote, seed, box])
+  }, [clock, look, reduced, emote, seed, box, withPet])
 
   return (
     <canvas

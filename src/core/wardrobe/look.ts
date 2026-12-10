@@ -4,9 +4,18 @@
 // every shape and pattern, so they can't drift apart. Colours are #rrggbb, or
 // ACCENT for the theme's accent (today's jersey), swapped in by resolveLook.
 // The body (sex, skin, hair) isn't worn: it's chosen, all of it free.
+//
+// The extras (December 2026: a hat over the helmet, something on the face or
+// the back, bits on the bike, the wheels, a trail, a pet and an aura) are one
+// drawing each, so their looks are just which one, and a number for the three
+// that grow with the minutes trained (the ducklings, the beard, the egg's
+// cracks). Each has a 'none' that draws nothing.
 
-export type Slot = 'helmet' | 'jersey' | 'pants' | 'bike' | 'eyewear'
-export const SLOTS: readonly Slot[] = ['helmet', 'jersey', 'pants', 'bike', 'eyewear']
+export type Slot = 'helmet' | 'jersey' | 'pants' | 'bike' | 'eyewear' | ExtraSlot
+/** The slots that came with the minutes ladder, each kept as its own field of `settings.wardrobe`. */
+export type ExtraSlot = 'hat' | 'face' | 'back' | 'bits' | 'wheels' | 'trail' | 'pet' | 'aura'
+export const EXTRA_SLOTS: readonly ExtraSlot[] = ['hat', 'face', 'back', 'bits', 'wheels', 'trail', 'pet', 'aura']
+export const SLOTS: readonly Slot[] = ['helmet', 'jersey', 'pants', 'bike', 'eyewear', ...EXTRA_SLOTS]
 
 /** Stands for the theme accent until resolveLook swaps it for a colour. */
 export const ACCENT = 'accent'
@@ -40,7 +49,7 @@ export interface JerseyLook {
    * V across the chest, point down; halves splits the jersey down the middle (front and back from the side); fade runs
    * from the base at the waist to the trim at the shoulders; checker is a chequered flag; flames lick up from the hem.
    */
-  pattern: 'plain' | 'band' | 'hoops' | 'sash' | 'dots' | 'lanes' | 'cuirass' | 'stripes' | 'chevron' | 'halves' | 'fade' | 'checker' | 'flames'
+  pattern: 'plain' | 'band' | 'hoops' | 'sash' | 'dots' | 'lanes' | 'cuirass' | 'stripes' | 'chevron' | 'halves' | 'fade' | 'checker' | 'flames' | CostumePattern
   base: string
   /**
    * The pattern's colours, in order (lanes use four: top to bottom, like the track). halves: the back (or right) half;
@@ -50,6 +59,14 @@ export interface JerseyLook {
   /** A cape from the shoulders, streaming behind. */
   cape?: string
 }
+
+/**
+ * The costumes from the minutes ladder, each with its own drawing: a hi-vis vest with silver bands, a Hawaiian shirt,
+ * a muscle suit (painted abs, bare-looking arms), a tuxedo with a bow tie, and a knight's surcoat with a gold chevron over
+ * chainmail sleeves.
+ */
+export type CostumePattern = 'hivis' | 'hawaiian' | 'muscles' | 'tux' | 'surcoat'
+export const COSTUME_PATTERNS: readonly CostumePattern[] = ['hivis', 'hawaiian', 'muscles', 'tux', 'surcoat']
 
 export interface PantsLook {
   /**
@@ -82,6 +99,32 @@ export interface EyewearLook {
   lens: string
 }
 
+export type HatKind = 'none' | 'party' | 'cone' | 'foil' | 'viking' | 'mullet' | 'chef' | 'devil' | 'top' | 'unicorn' | 'wizard' | 'crown' | 'halo'
+export type FaceKind = 'none' | 'handlebar' | '3d' | 'monocle' | 'beard' | 'lasers'
+export type BackKind = 'none' | 'baguette' | 'shell' | 'sword-wood' | 'sword' | 'cape' | 'jetpack' | 'twin' | 'egg' | 'greatsword' | 'wings' | 'legend'
+export type BitsKind = 'none' | 'streamers' | 'card' | 'flag' | 'balloon' | 'chicken' | 'cat' | 'stabilisers' | 'boombox' | 'pirate'
+export type WheelsKind = 'none' | 'neon' | 'flames' | 'hover'
+export type TrailKind = 'none' | 'dust' | 'bubbles' | 'rainbow' | 'flames' | 'lightning' | 'afterimage'
+export type PetKind = 'none' | 'pigeon' | 'dog' | 'crab' | 'goose' | 'ducks' | 'drone' | 'ghost' | 'hatchling' | 'ufo' | 'drake' | 'geese' | 'dragon' | 'elder' | 'phoenix'
+export type AuraKind = 'none' | 'raincloud' | 'gold' | 'ascended'
+
+/** One of the extras: which drawing, and for the few that grow with the minutes trained, how far (0 when just earned). */
+export interface ExtraLook<K extends string> {
+  kind: K
+  grow?: number
+}
+export type HatLook = ExtraLook<HatKind>
+/** The beard grows: `grow` is the pixels it's gained. */
+export type FaceLook = ExtraLook<FaceKind>
+/** The egg cracks: `grow` is how many cracks it has. */
+export type BackLook = ExtraLook<BackKind>
+export type BitsLook = ExtraLook<BitsKind>
+export type WheelsLook = ExtraLook<WheelsKind>
+export type TrailLook = ExtraLook<TrailKind>
+/** The ducks: `grow` is the ducklings behind their mother. */
+export type PetLook = ExtraLook<PetKind>
+export type AuraLook = ExtraLook<AuraKind>
+
 /** The rider's own body: chosen, not earned (body.ts). Colours here are always #rrggbb. */
 export interface BodyLook {
   sex: 'male' | 'female'
@@ -95,7 +138,27 @@ export interface Look {
   pants: PantsLook
   bike: BikeLook
   eyewear: EyewearLook
+  hat: HatLook
+  face: FaceLook
+  back: BackLook
+  bits: BitsLook
+  wheels: WheelsLook
+  trail: TrailLook
+  pet: PetLook
+  aura: AuraLook
   body: BodyLook
 }
 
 export type LookOf<S extends Slot> = Look[S]
+
+/** Nothing in any of the extra slots: for a look built by hand (a drawn coach's), never from the catalogue. */
+export const NO_EXTRAS: Pick<Look, ExtraSlot> = {
+  hat: { kind: 'none' },
+  face: { kind: 'none' },
+  back: { kind: 'none' },
+  bits: { kind: 'none' },
+  wheels: { kind: 'none' },
+  trail: { kind: 'none' },
+  pet: { kind: 'none' },
+  aura: { kind: 'none' },
+}

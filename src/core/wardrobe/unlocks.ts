@@ -1,8 +1,8 @@
 import { challengesFor } from '../community/boards'
 import { CATALOG, itemById } from './catalog'
-import { type SLOTS } from './look'
+import { SLOTS, type Slot } from './look'
 import { DEFAULT_OUTFIT, type Outfit } from './outfit'
-import type { Unlock } from './unlock'
+import { MINUTES_FROM, type Unlock } from './unlock'
 
 // What a rider has earned, worked out from their rides every time (nothing is
 // stored but the secrets they've found). Simulated rides never count. Times
@@ -28,6 +28,10 @@ export interface UnlockInput {
   journeysFinished: number
   /** Secrets found, like 'spqr'. */
   secrets: readonly string[]
+  /** Minutes of the other sports (runs, swims and the rest), counted on the minutes ladder when MINUTES_FROM says so. */
+  otherMinutes?: number
+  /** Which minutes the ladder counts (MINUTES_FROM unless a test says otherwise). */
+  minutesFrom?: 'rides' | 'all'
 }
 
 export interface Progress {
@@ -39,6 +43,10 @@ export interface Unlocks {
   unlocked: ReadonlySet<string>
   /** How far along a locked item is, where that can be counted. */
   progress: Readonly<Record<string, Progress>>
+  /** Minutes trained, as the minutes ladder counts them (the ducklings, the beard and the egg grow with them). */
+  minutes: number
+  /** Minutes ridden: the egg hatches on a ride, so it's counted in these alone, whatever else the ladder counts. */
+  rideMinutes: number
 }
 
 const DAY = 86_400_000
@@ -62,6 +70,24 @@ function bestMonth(rides: readonly UnlockRide[], kind: 'distance' | 'time' | 'cl
   return Math.max(0, ...sums.values())
 }
 
+/** Whether the egg has hatched: on a ride of `rideMin` or more, by the end of which `min` minutes were in. */
+function hatched(rides: readonly UnlockRide[], u: Extract<Unlock, { kind: 'hatch' }>): boolean {
+  let prior = 0
+  for (const r of [...rides].sort((a, b) => a.startedAt - b.startedAt)) {
+    if (hatchAtS(prior, u) <= r.movingS) return true
+    prior += r.movingS / 60
+  }
+  return false
+}
+
+/**
+ * How far into a ride the egg hatches, s, for a rider with `priorMin` minutes in before it: at `rideMin` minutes, or
+ * later if the ride is what takes them past `min`.
+ */
+export function hatchAtS(priorMin: number, u: { min: number; rideMin: number }): number {
+  return Math.max(u.rideMin, u.min - priorMin) * 60
+}
+
 /** The longest run of consecutive days with a ride. */
 function bestStreak(rides: readonly UnlockRide[]): number {
   const days = [...new Set(rides.map(localDay))].sort((a, b) => a - b)
@@ -82,6 +108,8 @@ export function computeUnlocks(input: UnlockInput): Unlocks {
     km: rides.reduce((s, r) => s + r.distanceM, 0) / 1000,
     climbM: rides.reduce((s, r) => s + (r.climbM ?? 0), 0),
   }
+  const rideMinutes = totals.hours * 60
+  const minutes = rideMinutes + ((input.minutesFrom ?? MINUTES_FROM) === 'all' ? Math.max(0, input.otherMinutes ?? 0) : 0)
   const month = { distance: bestMonth(rides, 'distance'), time: bestMonth(rides, 'time'), climb: bestMonth(rides, 'climb') }
   const solo = {
     journey: input.journeysFinished,
@@ -101,6 +129,11 @@ export function computeUnlocks(input: UnlockInput): Unlocks {
         return at(totals.rides, u.count)
       case 'hours':
         return at(totals.hours, u.hours)
+      case 'minutes':
+        return at(minutes, u.min)
+      case 'hatch':
+        // until it hatches, how far toward the minutes (all of them in: it's waiting for a long enough ride)
+        return hatched(rides, u) ? { open: true, progress: null } : { open: false, progress: { value: Math.floor(Math.min(rideMinutes, u.min) * 10) / 10, target: u.min } }
       case 'distance':
         return at(totals.km, u.km)
       case 'climb':
@@ -127,16 +160,16 @@ export function computeUnlocks(input: UnlockInput): Unlocks {
     if (s.open) unlocked.add(item.id)
     else if (s.progress) progress[item.id] = s.progress
   }
-  return { unlocked, progress }
+  return { unlocked, progress, minutes: Math.floor(minutes), rideMinutes: rideMinutes }
 }
 
 /** What the rider actually wears: their choice where it's open and in the right slot, else that slot's default. */
 export function wornOutfit(chosen: Partial<Outfit>, unlocked: ReadonlySet<string>): Outfit {
-  const pick = (slot: (typeof SLOTS)[number]): string => {
+  const pick = (slot: Slot): string => {
     const id = chosen[slot]
     return id && itemById(id)?.slot === slot && unlocked.has(id) ? id : DEFAULT_OUTFIT[slot]
   }
-  return { helmet: pick('helmet'), jersey: pick('jersey'), pants: pick('pants'), bike: pick('bike'), eyewear: pick('eyewear') }
+  return Object.fromEntries(SLOTS.map((s) => [s, pick(s)])) as Outfit
 }
 
 /** The items open in `after` and not in `before`, in catalogue order. */

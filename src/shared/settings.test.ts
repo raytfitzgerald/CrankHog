@@ -193,4 +193,27 @@ describe('the wardrobe setting', () => {
     const odd = AppSettingsSchema.parse(migrateStoredSettings({ wardrobe: { ...next.wardrobe, sex: 'robot', skin: 'x'.repeat(40) } }))
     expect(odd.wardrobe).toMatchObject({ sex: null, skin: 'peach', hair: 'auburn', eyewear: 'eyewear.classic' })
   })
+
+  it('keeps each of the minutes ladder’s slots on its own, so a patch from before them never drops them', () => {
+    expect(DEFAULT_SETTINGS.wardrobe).toMatchObject({ hat: 'hat.none', face: 'face.none', back: 'back.none', bits: 'bits.none', wheels: 'wheels.none', trail: 'trail.none', pet: 'pet.none', aura: 'aura.none' })
+    const current = mergeSettings(DEFAULT_SETTINGS, { wardrobe: { hat: 'hat.crown', pet: 'pet.dragon', back: 'back.sword' } })
+    // what 2.1 sends: the outfit and the shades, and none of the new slots
+    const next = mergeSettings(current, AppSettingsPatchSchema.parse({ wardrobe: { outfit: current.wardrobe.outfit, eyewear: 'eyewear.round' } }))
+    expect(next.wardrobe).toMatchObject({ hat: 'hat.crown', pet: 'pet.dragon', back: 'back.sword', eyewear: 'eyewear.round' })
+    // one slot at a time, and a bad one left out of the patch without touching the rest
+    const one = mergeSettings(next, AppSettingsPatchSchema.parse({ wardrobe: { pet: 'pet.goose', trail: 'x'.repeat(60) } }))
+    expect(one.wardrobe).toMatchObject({ hat: 'hat.crown', pet: 'pet.goose', trail: 'trail.none' })
+    // a value this version can't hold falls back on load, on its own
+    const odd = AppSettingsSchema.parse(migrateStoredSettings({ wardrobe: { ...one.wardrobe, aura: 42 } }))
+    expect(odd.wardrobe).toMatchObject({ aura: 'aura.none', pet: 'pet.goose' })
+  })
+
+  it('keeps the pets’ names, and drops them all for a value this version can’t hold', () => {
+    expect(DEFAULT_SETTINGS.wardrobe.petNames).toEqual({})
+    const named = mergeSettings(DEFAULT_SETTINGS, AppSettingsPatchSchema.parse({ wardrobe: { petNames: { 'pet.dragon': 'Smaug' } } }))
+    expect(named.wardrobe.petNames).toEqual({ 'pet.dragon': 'Smaug' })
+    // a patch without them (an older version's) leaves them be
+    expect(mergeSettings(named, AppSettingsPatchSchema.parse({ wardrobe: { pet: 'pet.dragon' } })).wardrobe.petNames).toEqual({ 'pet.dragon': 'Smaug' })
+    expect(AppSettingsSchema.parse(migrateStoredSettings({ wardrobe: { ...named.wardrobe, petNames: { 'pet.dragon': 'x'.repeat(99) } } })).wardrobe.petNames).toEqual({})
+  })
 })

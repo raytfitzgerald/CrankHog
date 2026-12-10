@@ -11,8 +11,11 @@ import { GLOVES, type BikeLook, type EyewearLook, type HelmetLook, type JerseyLo
 import { hex, mix, type Pixel } from '../pixel-road/color'
 import { BRAND } from '../pixel-road/palettes'
 import { pedalFrame, SpriteCache, spokeFrame } from '../pixel-road/sprites'
+import { drawExtras, layOver, Pen, previewMoment, wearsExtras } from '../pixel-road/extras'
 import type { ArmPose, AvatarFocus, Pose } from './animate'
 import { Art } from './art'
+import { costumeAt, drawBackExtra, drawFaceExtra, drawFaceShape, drawHatExtra } from './extras'
+import { layHazed, layPet, layPetBehind, petLayers, PODIUM_W } from './pets'
 import { coachDetails, coachHasHair, coachHead } from './coach-face'
 import type { CoachFace } from './coaches'
 
@@ -70,7 +73,9 @@ const BAYER = [
 ]
 
 /** The jersey's colour at (x across from the middle, o up from the feet); `arm` for a sleeve. */
-function jerseyAt(j: JerseyLook, x: number, o: number, arm: boolean): Pixel {
+function jerseyAt(j: JerseyLook, x: number, o: number, arm: boolean, skin?: string): Pixel {
+  const dressed = costumeAt(j, x, o, arm, skin)
+  if (dressed !== null) return dressed
   const base = hex(j.base)
   const t = j.trim.map(hex)
   const v = (o - 25) / 21
@@ -163,7 +168,8 @@ export function drawFigure(look: Look, pose: Pose, g: number, opts: FigureOption
   const bare = j.pattern === 'cuirass'
   const pantsBase = hex(p.base)
 
-  // ---- behind everything: a cape, a ponytail
+  // ---- behind everything: what's strapped to the back (face on), a cape, a ponytail
+  if (!back && !coach) drawBackExtra(body, look, cx, U, false)
   if (j.cape) {
     const c = hex(j.cape)
     body.poly(
@@ -228,7 +234,7 @@ export function drawFigure(look: Look, pose: Pose, g: number, opts: FigureOption
   // ---- the torso
   for (let o = 25; o <= 46; o++) {
     const hw = hwAt(o)
-    for (let x = -hw; x <= hw; x++) body.dot(cx + x, U(o), jerseyAt(j, back ? -x : x, o, false))
+    for (let x = -hw; x <= hw; x++) body.dot(cx + x, U(o), jerseyAt(j, back ? -x : x, o, false, look.body.skin))
     body.dot(cx + hw, U(o), shade(body.get(cx + hw, U(o)), 0.2))
   }
   if (p.pattern === 'greaves') {
@@ -272,8 +278,14 @@ export function drawFigure(look: Look, pose: Pose, g: number, opts: FigureOption
     for (const s of [-1, 1] as const) body.rect(s < 0 ? hx - faceRx : hx + faceRx - 1, hy - 5, 2, 3, hair)
   }
 
+  if (back && !coach) drawBackExtra(body, look, cx, U, true)
   if (coach) coachHead(body, coach, hx, hy, faceRx, skin, hair, back)
-  else helmetShape(body, look.helmet, hx, hy, hair, back, pose)
+  else {
+    helmetShape(body, look.helmet, hx, hy, hair, back, pose)
+    // the minutes ladder's hat over the helmet, and a beard under the chin
+    drawHatExtra(body, look, hx, hy)
+    if (!back) drawFaceShape(body, look, hx, hy)
+  }
   body.outline(NIGHT)
 
   // ---- details inside the outline
@@ -285,6 +297,7 @@ export function drawFigure(look: Look, pose: Pose, g: number, opts: FigureOption
   if (coach) coachDetails(body, coach, pose, hx, hy, faceRx, skin, hair, U(46), back)
   else {
     if (!back) face(body, look, pose, hx, hy)
+    if (!back) drawFaceExtra(body, look, hx, hy)
     // shades go on under the helmet's details: a track visor's lens over them, and none under the helm's cheek guards
     // (as on the Pixel Road)
     if (!back && look.helmet.shape !== 'crested') eyewear(body, look.eyewear, hx, hy)
@@ -313,7 +326,7 @@ export function drawFigure(look: Look, pose: Pose, g: number, opts: FigureOption
       arms.line(sh[0], sh[1], sx, sy, WHITE, 4)
       arms.each(
         (_x, _y, c) => c === WHITE >>> 0,
-        (x, y) => jerseyAt(j, (back ? -1 : 1) * (x - cx), g - y - lift, true),
+        (x, y) => jerseyAt(j, (back ? -1 : 1) * (x - cx), g - y - lift, true, look.body.skin),
       )
     }
     if (pose1 === 'flex') arms.rect(Math.round(el[0] - side * 3), Math.round(el[1] - 3), 3, 2, skin)
@@ -802,17 +815,35 @@ export interface SceneOptions {
   bike?: boolean
   /** A coach, off the bike: their face and hat (FigureOptions.face). */
   face?: CoachFace
+  /** Animation ticks (about nine a second) for the pet; 0 holds it still. */
+  t?: number
+  /** The pet beside the rider (left out of the wave toast). */
+  pets?: boolean
 }
 
 /** The whole picture: backdrop, bike, shadow and the rider in their pose. */
 export function drawAvatarScene(look: Look, pose: Pose, opts: SceneOptions): Art {
   const art = new Art(AVATAR_W, AVATAR_H)
   drawBackdrop(art, opts.night, GROUND)
+  // the pet beside the rider (pets.ts): the goose gang's other two back in the scenery, the rest in front of everything
+  const pet = opts.pets === false || opts.face ? null : petLayers(look.pet, 'avatar', opts.t ?? 0, AVATAR_W, AVATAR_H)
+  if (pet?.far) layHazed(art, pet.far, opts.night)
   if (opts.bike !== false) art.paste(drawBike(look.bike, GROUND))
   drawShadow(art, pose.lift, GROUND)
   const turn = Math.abs(pose.turn) < 0.18 ? Math.sign(pose.turn || 1) * 0.18 : pose.turn
   const figure = drawFigure(look, { ...pose, armL: opts.bike === false && pose.armL === 'rest' ? 'down' : pose.armL }, GROUND - pose.lift, { back: turn < 0, face: opts.face })
   art.paste(figure, 0, 0, Math.abs(turn), CX)
+  if (pet) layPet(art, pet.pen)
+  return art
+}
+
+/** The figure alone (as a crew podium shows it), widened to PODIUM_W with the rider's pet beside them, behind the figure. */
+export function drawPodiumFigure(look: Look, pose: Pose, t: number): Art {
+  const fig = drawFigure(look, pose, GROUND)
+  const art = new Art(PODIUM_W, AVATAR_H)
+  art.paste(fig)
+  const pet = petLayers(look.pet, 'podium', t, PODIUM_W, AVATAR_H)
+  if (pet) layPetBehind(art, pet.pen)
   return art
 }
 
@@ -858,6 +889,24 @@ export function drawRidingScene(look: Look, ms: number, night: number): Art {
   const s = sprites.get({ kind: 'rider', frame: pedalFrame(crank), spoke: spokeFrame(metres), tilt: 0, standing: false, look })
   const sprite = new Art(s.w, s.h)
   sprite.px.set(s.px)
-  art.paste(sprite, 30 - s.ox, RIDING_GROUND + 1 - s.oy)
+  // the minutes ladder's extras that go on the rider and the bike (pets, trails and auras stay on the road)
+  const worn: Look = { ...look, pet: { kind: 'none' }, trail: { kind: 'none' }, aura: { kind: 'none' } }
+  const X = 30
+  const Y = RIDING_GROUND + 1
+  const extras = wearsExtras(worn) ? (ridingPen ??= new Pen()) : null
+  if (extras) {
+    drawExtras(extras, worn, { standing: false, tilt: 0, bob: 0 }, previewMoment(Math.floor(ms / 110)), s)
+    layOver(art.px, art.w, art.h, extras, 'back', X, Y)
+    layOver(art.px, art.w, art.h, extras, 'backfx', X, Y)
+  }
+  art.paste(sprite, X - s.ox, Y - s.oy)
+  if (extras) {
+    layOver(art.px, art.w, art.h, extras, 'front', X, Y)
+    layOver(art.px, art.w, art.h, extras, 'fx', X, Y)
+  }
+  // the pet follows on the road behind, at the road's own size
+  const pet = petLayers(look.pet, 'riding', Math.floor(ms / 110), RIDING_W, RIDING_H)
+  if (pet) layPet(art, pet.pen)
   return art
 }
+let ridingPen: Pen | null = null

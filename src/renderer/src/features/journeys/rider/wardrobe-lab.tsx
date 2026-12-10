@@ -1,8 +1,9 @@
 import { StrictMode, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { CATALOG, DEFAULT_OUTFIT, itemById, resolveBody, resolveLook, unlockLabel, type Outfit, type Slot, type WardrobeItem } from '@core/wardrobe'
+import { CATALOG, DEFAULT_OUTFIT, itemById, resolveBody, resolveLook, SLOTS, unlockLabel, type Look, type Outfit, type Slot, type WardrobeItem } from '@core/wardrobe'
 import type { Emote } from '@core/avatar/animate'
 import '../../../styles.css'
+import { FAR_CROP, NEAR_CROP } from '../../wardrobe/crops'
 import { PixelScene, PixelSprite } from '../../wardrobe/pixel'
 import { renderStills, type Still } from '../../wardrobe/rider-still'
 import { WARDROBE_ACCENT } from '../../../wardrobe/store'
@@ -30,6 +31,9 @@ function Img({ src, w }: { src: string | undefined; w: number }) {
   return src ? <img src={src} width={w} style={{ borderRadius: 6, display: 'block' }} /> : <div className="bg-panel-2" style={{ width: w, height: w * 0.75, borderRadius: 6 }} />
 }
 
+/** Whether a look needs the wide picture: a pet, a trail or an aura rides along. */
+const wideLook = (l: Look): boolean => l.pet.kind !== 'none' || l.trail.kind !== 'none' || l.aura.kind !== 'none'
+
 function Card({ title, sub, outfit, stills }: { title: string; sub: string; outfit: Partial<Outfit>; stills: Record<string, Still> | null }) {
   const key = JSON.stringify(outfit)
   const look = lookOf(outfit)
@@ -40,9 +44,9 @@ function Card({ title, sub, outfit, stills }: { title: string; sub: string; outf
         <span className="text-xs text-ink-dim">{sub}</span>
       </div>
       <div className="flex items-end gap-2">
-        <div className="flex flex-col gap-2">
-          <PixelScene look={look} night={0} />
-          <PixelScene look={look} night={1} />
+        <div className={`flex shrink-0 flex-col gap-2 ${wideLook(look) ? 'w-[440px]' : 'w-[300px]'}`}>
+          <PixelScene look={look} night={0} crop={wideLook(look) ? FAR_CROP : NEAR_CROP} animate />
+          <PixelScene look={look} night={1} crop={wideLook(look) ? FAR_CROP : NEAR_CROP} />
         </div>
         <PixelSprite look={look} />
         <Img src={stills?.[key]?.side} w={260} />
@@ -79,18 +83,32 @@ function Swatches({ slot, stills }: { slot: 'jersey' | 'pants'; stills: Record<s
   )
 }
 
-const SLOT_TITLE: Record<Slot, string> = { helmet: 'Helmets', jersey: 'Jerseys', pants: 'Pants', bike: 'Bikes', eyewear: 'Eyewear' }
+const SLOT_TITLE: Record<Slot, string> = {
+  helmet: 'Helmets',
+  jersey: 'Jerseys',
+  pants: 'Pants',
+  bike: 'Bikes',
+  eyewear: 'Eyewear',
+  hat: 'Hats',
+  face: 'Faces',
+  back: 'Backs',
+  bits: 'Bike bits',
+  wheels: 'Wheels',
+  trail: 'Trails',
+  pet: 'Pets',
+  aura: 'Auras',
+}
 
 const OUTFITS: { title: string; outfit: Outfit }[] = [
   { title: 'Default', outfit: DEFAULT_OUTFIT },
-  { title: 'Climber', outfit: { helmet: 'helmet.climber', jersey: 'jersey.dots', pants: 'pants.bibs-black', bike: 'bike.steel', eyewear: 'eyewear.classic' } },
-  { title: 'Time trial', outfit: { helmet: 'helmet.aero', jersey: 'jersey.lanes', pants: 'pants.tights', bike: 'bike.tt', eyewear: 'eyewear.shield' } },
-  { title: 'Track sprinter', outfit: { helmet: 'helmet.visor', jersey: 'jersey.hoops', pants: 'pants.panel', bike: 'bike.track', eyewear: 'eyewear.none' } },
-  { title: 'Retro', outfit: { helmet: 'helmet.leather', jersey: 'jersey.sash', pants: 'pants.knickers', bike: 'bike.steel', eyewear: 'eyewear.goggles' } },
-  { title: 'Trail', outfit: { helmet: 'helmet.trail', jersey: 'jersey.halves', pants: 'pants.trail', bike: 'bike.mtb', eyewear: 'eyewear.mirror-blue' } },
-  { title: 'Weekend', outfit: { helmet: 'helmet.cap', jersey: 'jersey.stripes', pants: 'pants.jeans', bike: 'bike.steel-green', eyewear: 'eyewear.round' } },
-  { title: 'Show-off', outfit: { helmet: 'helmet.propeller', jersey: 'jersey.flames', pants: 'pants.trail', bike: 'bike.mtb', eyewear: 'eyewear.mirror-gold' } },
-  { title: 'The Roman set', outfit: { helmet: 'helmet.crested', jersey: 'jersey.cuirass', pants: 'pants.greaves', bike: 'bike.chariot', eyewear: 'eyewear.none' } },
+  { title: 'Climber', outfit: { ...DEFAULT_OUTFIT, helmet: 'helmet.climber', jersey: 'jersey.dots', pants: 'pants.bibs-black', bike: 'bike.steel', eyewear: 'eyewear.classic' } },
+  { title: 'Time trial', outfit: { ...DEFAULT_OUTFIT, helmet: 'helmet.aero', jersey: 'jersey.lanes', pants: 'pants.tights', bike: 'bike.tt', eyewear: 'eyewear.shield' } },
+  { title: 'Track sprinter', outfit: { ...DEFAULT_OUTFIT, helmet: 'helmet.visor', jersey: 'jersey.hoops', pants: 'pants.panel', bike: 'bike.track', eyewear: 'eyewear.none' } },
+  { title: 'Retro', outfit: { ...DEFAULT_OUTFIT, helmet: 'helmet.leather', jersey: 'jersey.sash', pants: 'pants.knickers', bike: 'bike.steel', eyewear: 'eyewear.goggles' } },
+  { title: 'Trail', outfit: { ...DEFAULT_OUTFIT, helmet: 'helmet.trail', jersey: 'jersey.halves', pants: 'pants.trail', bike: 'bike.mtb', eyewear: 'eyewear.mirror-blue' } },
+  { title: 'Weekend', outfit: { ...DEFAULT_OUTFIT, helmet: 'helmet.cap', jersey: 'jersey.stripes', pants: 'pants.jeans', bike: 'bike.steel-green', eyewear: 'eyewear.round' } },
+  { title: 'Show-off', outfit: { ...DEFAULT_OUTFIT, helmet: 'helmet.propeller', jersey: 'jersey.flames', pants: 'pants.trail', bike: 'bike.mtb', eyewear: 'eyewear.mirror-gold' } },
+  { title: 'The Roman set', outfit: { ...DEFAULT_OUTFIT, helmet: 'helmet.crested', jersey: 'jersey.cuirass', pants: 'pants.greaves', bike: 'bike.chariot', eyewear: 'eyewear.none' } },
 ]
 
 const itemOutfit = (i: WardrobeItem): Outfit => ({ ...DEFAULT_OUTFIT, [i.slot]: i.id })
@@ -183,7 +201,7 @@ function Study({ only }: { only: string | null }) {
       {children}
     </div>
   )
-  const slots = (['helmet', 'jersey', 'pants', 'bike', 'eyewear'] as const).filter((s) => !only || s === only)
+  const slots = SLOTS.filter((s) => !only || s === only)
   return (
     <div className="min-h-screen bg-bg p-6 text-ink">
       <h1 className="font-display mb-1 text-3xl font-semibold">Wardrobe study</h1>

@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import riderFemaleUrl from './rider-female.glb?url'
 import riderUrl from './rider.glb?url'
-import type { BikeLook, BodyLook, Look } from '@core/wardrobe'
+import { NO_EXTRAS, type BikeLook, type BodyLook, type Look } from '@core/wardrobe'
 import { disposeTree } from './dispose'
 import { buildArmour, type Joints } from './wardrobe/armour'
 import { TUBE_SCALE, barClamp, barCurve, buildChariot, buildSuspensionFork, buildWheel, dropsGrip, gripHalfWidth, hasDrops, isFlatBar } from './wardrobe/bikes'
@@ -129,6 +129,7 @@ export function lookFromKit(kit: Kit): Look {
     pants: { pattern: 'bibs', base: kit.shorts, trim: kit.shorts, socks: '#f1f1ee' },
     bike: { frame: 'road', colour: kit.frame, trim: kit.frame, wheels: 'spoked' },
     eyewear: { shape: 'none', frame: '#1b1d22', lens: '#1b1d22' },
+    ...NO_EXTRAS,
     body: { sex: 'male', skin: kit.skin, hair: '#3b2518' },
   }
 }
@@ -402,6 +403,7 @@ export class RiderRig {
       if ((opts.closeUp || wear.eyewear.shape !== 'none') && wear.helmet.shape !== 'crested') {
         helmet.position.y += HELMET_UP.up
         helmet.rotation.x = -deg(HELMET_UP.back)
+        rig.helmetLifted = true
       }
       rig.root.add(helmet)
       head.attach(helmet)
@@ -723,6 +725,24 @@ export class RiderRig {
     const parent = tail.parent.getWorldQuaternion(_tailParent)
     tail.quaternion.copy(parent.invert().multiply(rig).multiply(inRig))
     tail.updateMatrixWorld(true)
+  }
+
+  /** Whether the helmet is worn up off the brow already (HELMET_UP: shades, or up close). */
+  helmetLifted = false
+
+  /** The helmet worn (null for none, or a worn head), for the wardrobe's extras to sit over. */
+  get helmetObject(): THREE.Object3D | null {
+    return this.helmet
+  }
+
+  /** The wheels, rear then front, in the bike's frame. */
+  get wheelGroups(): THREE.Group[] {
+    return this.wheels
+  }
+
+  /** The middle of the bars, in the bike's frame. */
+  get barPoint(): THREE.Vector3 {
+    return this.bar
   }
 
   /** A bone by name. */

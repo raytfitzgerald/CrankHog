@@ -1,0 +1,363 @@
+// The minutes ladder's extras on a 3D rider (the ride view's, and the avatar's):
+// frames on the head, the spine and the pelvis, placed in the rest pose (a
+// bone's attach turns a position into the bone's own, so the rest positions are
+// taken first, and the rig goes back to the pose it was in), the bike, and a group that follows the rider down the road for
+// pets, trails and auras. Each worn item is built the first time it's worn, then
+// shown, moved on and freed with the rider.
+import * as THREE from 'three'
+import { EXTRA_SLOTS, type Look } from '@core/wardrobe'
+import { disposeTree } from '../../dispose'
+import { EYES, type RiderRig } from '../../rider-rig'
+import { ITEMS } from './items'
+import { Particles } from './kit'
+
+type V3 = THREE.Vector3
+
+/** How the ride is going, for the extras that react to it. */
+export interface Ride3D {
+  speedMps: number
+  /** Power over FTP (0 when it isn't known or the rider isn't pedalling). */
+  effort: number
+  gradePct: number
+  /** Rolling: pets walk and trails stream. */
+  moving: boolean
+  /** Reduce Motion: nothing moves, and the trails are off. */
+  still: boolean
+  /** Off the bike (the Wardrobe, a profile): nothing to react to, so everything shows what it does on a loop. */
+  preview?: boolean
+  /** No dragon fire (an avatar standing for its picture). */
+  noFire?: boolean
+  /** Over FTP, with some give (core/pixel-road/extras/latch.ts); left out, from `effort` alone. */
+  overFtp?: boolean
+}
+
+/** What an item gets to build with. */
+export interface Kx {
+  rig: RiderRig
+  /** The rider's own frame, following them down the road (facing +Z, the road under the wheels at y 0). */
+  scene: THREE.Group
+  /** Rest axes, origin at the head's middle. */
+  head: THREE.Group
+  /** Rest axes, origin at spine_03. */
+  back: THREE.Group
+  pelvis: THREE.Group
+  bike: THREE.Group
+  /** The eyes in the head's frame, the helmet's top over the head's middle, the back's surface in the spine's frame. */
+  eyes: V3
+  helmTop: number
+  helmet: THREE.Object3D | null
+  backZ: number
+  saddle: V3
+  bar: V3
+  rear: V3
+  front: V3
+  wheels: THREE.Group[]
+  /** How the ride is going, as of this frame. */
+  ride: Ride3D
+  /** A point in `obj`'s frame, in the rider's own (`scene`): where world-space effects are worked out. */
+  toRider: (obj: THREE.Object3D, p: V3) => V3
+}
+
+export interface Built {
+  objs: THREE.Object3D[]
+  update?: (t: number, dt: number) => void
+  show?: () => void
+  hide?: () => void
+  /** Draw the rider again behind them, fading (the afterimages). */
+  ghosts?: boolean
+  /** Draw a glowing shell round the rider (the golden aura, ascended). */
+  aura?: boolean
+}
+
+export interface Item3 {
+  build: (k: Kx) => Built
+}
+
+const STILL_RIDE: Ride3D = { speedMps: 0, effort: 0, gradePct: 0, moving: false, still: false, preview: true }
+
+/** The ids of the extras a look wears (none of the Nones). */
+export function extraIds(look: Look): string[] {
+  return EXTRA_SLOTS.map((s) => look[s].kind)
+    .map((kind, i) => `${EXTRA_SLOTS[i]}.${kind}`)
+    .filter((id) => !id.endsWith('.none') && id in ITEMS)
+}
+
+/** Whether an item walks or streams: it moves only while the rider rolls. */
+const rolls = (id: string): boolean => id.startsWith('pet.') || id.startsWith('trail.')
+
+export class Extras3D {
+  readonly k: Kx
+  private readonly built = new Map<string, Built>()
+  private worn: string[] = []
+  /** Seconds of animation, and of rolling (pets walk and trails stream by it). */
+  private clock = 0
+  private rolled = 0
+  private readonly glow: THREE.MeshBasicMaterial
+  private readonly ghost: THREE.MeshBasicMaterial
+
+  constructor(rig: RiderRig) {
+    const follow = new THREE.Group()
+    const headF = new THREE.Group()
+    const backF = new THREE.Group()
+    const pelF = new THREE.Group()
+    let skinned: THREE.SkinnedMesh | null = null
+    rig.root.traverse((o) => {
+      if ((o as THREE.SkinnedMesh).isSkinnedMesh) skinned ??= o as THREE.SkinnedMesh
+    })
+    let backZ = -0.12
+    let helmTop = 0.105
+    let eyes = new THREE.Vector3()
+    // the pose it's in now, to put it back in once the frames are on (the avatar poses it its own way)
+    const bones: THREE.Bone[] = []
+    rig.root.traverse((o) => {
+      if ((o as THREE.Bone).isBone) bones.push(o as THREE.Bone)
+    })
+    const pose = bones.map((b) => b.quaternion.clone())
+    const body = rig.model.position.clone()
+    rig.posed(() => {
+      rig.toRest()
+      headF.position.copy(rig.headCentre)
+      const spine = rig.bone('spine_03')
+      spine.getWorldPosition(backF.position)
+      rig.bone('pelvis').getWorldPosition(pelF.position)
+      const chest = backF.position.clone()
+      // the back's surface at the chest, from the body's own shape
+      if (skinned) {
+        const s: THREE.SkinnedMesh = skinned
+        s.updateMatrixWorld(true)
+        const pos = s.geometry.getAttribute('position')
+        const p = new THREE.Vector3()
+        let z = Infinity
+        for (let i = 0; i < pos.count; i++) {
+          p.fromBufferAttribute(pos, i).applyMatrix4(s.matrixWorld)
+          if (Math.abs(p.x) < 0.05 && Math.abs(p.y - chest.y) < 0.05) z = Math.min(z, p.z)
+        }
+        if (Number.isFinite(z)) backZ = z - chest.z
+      }
+      const e = EYES[rig.sex]
+      eyes = new THREE.Vector3(e.x, e.y, e.z).sub(rig.headCentre).setX(e.x)
+      if (rig.helmetObject) helmTop = new THREE.Box3().setFromObject(rig.helmetObject).max.y - rig.headCentre.y
+      rig.root.add(headF, backF, pelF)
+      rig.bone('Head').attach(headF)
+      spine.attach(backF)
+      rig.bone('pelvis').attach(pelF)
+      bones.forEach((b, i) => b.quaternion.copy(pose[i]!))
+      rig.model.position.copy(body)
+      rig.root.updateMatrixWorld(true)
+    })
+    const wheels = rig.wheelGroups
+    this.k = {
+      rig,
+      scene: follow,
+      head: headF,
+      back: backF,
+      pelvis: pelF,
+      bike: rig.bikeGroup,
+      eyes,
+      helmTop,
+      helmet: rig.helmetObject,
+      backZ,
+      saddle: rig.saddle.clone(),
+      bar: rig.barPoint.clone(),
+      rear: wheels[0]?.position.clone() ?? new THREE.Vector3(0, 0.34, -0.5),
+      front: wheels[1]?.position.clone() ?? new THREE.Vector3(0, 0.34, 0.5),
+      wheels,
+      ride: { ...STILL_RIDE },
+      toRider: (obj, p) => follow.worldToLocal(obj.localToWorld(p)),
+    }
+    this.glow = new THREE.MeshBasicMaterial({ color: '#ffd34a', transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide })
+    this.glow.onBeforeCompile = (s) => {
+      s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normalize(normal) * 0.035;')
+    }
+    this.glow.customProgramCacheKey = () => 'crankhog-extras-aura'
+    this.ghost = new THREE.MeshBasicMaterial({ color: '#8fd0ff', transparent: true, opacity: 0.22, depthWrite: false })
+  }
+
+  /** The group that follows the rider: its owner puts it in the scene and places it each frame (`follow`). */
+  get group(): THREE.Group {
+    return this.k.scene
+  }
+
+  /** Wears what `look` has in the extra slots: anything else worn before comes off. */
+  wear(look: Look): void {
+    const ids = extraIds(look)
+    for (const id of this.worn)
+      if (!ids.includes(id)) {
+        const b = this.built.get(id)
+        if (!b) continue
+        for (const o of b.objs) o.visible = false
+        b.hide?.()
+      }
+    for (const id of ids) {
+      let b = this.built.get(id)
+      if (!b) {
+        b = ITEMS[id]!.build(this.k)
+        this.built.set(id, b)
+      }
+      for (const o of b.objs) o.visible = true
+      b.show?.()
+    }
+    this.worn = ids
+  }
+
+  /** Whether anything is worn. */
+  get wearing(): boolean {
+    return this.worn.length > 0
+  }
+
+  /**
+   * Places the following group where the rider is (their position, heading and the road's grade, not their lean), and
+   * moves the worn extras on by `dt` seconds.
+   */
+  update(dt: number, ride: Ride3D, follow = true): void {
+    // every field, the ones left out too (copying `ride` over would leave the Wardrobe's preview on for a ride)
+    const r = this.k.ride
+    r.speedMps = ride.speedMps
+    r.effort = ride.effort
+    r.gradePct = ride.gradePct
+    r.moving = ride.moving
+    r.still = ride.still
+    r.preview = ride.preview
+    r.noFire = ride.noFire
+    r.overFtp = ride.overFtp
+    // (the avatar places the group itself: its pet stands beside it)
+    if (follow) {
+      const root = this.k.rig.root
+      const group = this.k.scene
+      group.position.copy(root.position)
+      group.rotation.set(root.rotation.x, root.rotation.y, 0, 'YXZ')
+      group.updateMatrixWorld(true)
+    }
+    if (!ride.still) this.clock += dt
+    if (ride.moving && !ride.still) this.rolled += dt
+    // held still (Reduce Motion), everything is drawn once as it is and then left alone, but drawn once more when
+    // what the ride sets off changes: going over FTP or back under (lasers, fire, smoke), or a climb starting or
+    // ending (the elder's fire)
+    const cue = ((ride.overFtp ?? ride.effort >= 1) ? 1 : 0) + (ride.gradePct >= 3 ? 2 : 0)
+    const frozen = ride.still && this.posed && cue === this.cue
+    this.posed = true
+    this.cue = cue
+    for (const id of this.worn) {
+      const b = this.built.get(id)
+      if (!b) continue
+      if (!frozen) b.update?.(rolls(id) ? this.rolled : this.clock, ride.still ? 0 : dt)
+      // a trail streams only while rolling, and never under Reduce Motion; its light stays in the scene at nothing, as
+      // a light coming and going makes every lit material in the scene build its shader again
+      if (id.startsWith('trail.')) {
+        const on = ride.moving && !ride.still
+        for (const o of b.objs) {
+          if (o instanceof THREE.Light) {
+            if (!on) o.intensity = 0
+          } else o.visible = on
+        }
+      }
+    }
+  }
+
+  /** Whether the worn extras have been moved on at least once (so a still frame has something to hold). */
+  private posed = false
+  /** What the ride was setting off when they were last moved on: over FTP (1), climbing (2). */
+  private cue = 0
+
+  /** Whether the rider needs drawing again after the scene: fading copies behind, or a glowing shell. */
+  get passes(): { ghosts: boolean; aura: boolean } {
+    const bs = this.worn.map((id) => this.built.get(id))
+    return { ghosts: bs.some((b) => b?.ghosts) && this.k.ride.moving && !this.k.ride.still, aura: bs.some((b) => b?.aura) }
+  }
+
+  /**
+   * Draws the rider alone again over what's drawn (the scene's other things hidden, no clearing): the afterimages a
+   * bike length apart behind them, and the aura's shell.
+   */
+  drawPasses(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
+    const { ghosts, aura } = this.passes
+    if (!ghosts && !aura) return
+    // whatever happens, the scene and the renderer go back as they were
+    const restore: (() => void)[] = []
+    try {
+      this.passesOf(renderer, scene, camera, ghosts, aura, restore)
+    } finally {
+      for (const r of restore.reverse()) r()
+    }
+  }
+
+  private passesOf(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, ghosts: boolean, aura: boolean, restore: (() => void)[]): void {
+    const root = this.k.rig.root
+    const autoClear = renderer.autoClear
+    renderer.autoClear = false
+    restore.push(() => (renderer.autoClear = autoClear))
+    const bg = scene.background
+    const fog = scene.fog
+    scene.background = null
+    scene.fog = null
+    restore.push(() => {
+      scene.background = bg
+      scene.fog = fog
+      scene.overrideMaterial = null
+    })
+    const hidden: THREE.Object3D[] = []
+    for (const c of scene.children)
+      if (c !== root && c.visible && !(c instanceof THREE.Light)) {
+        c.visible = false
+        hidden.push(c)
+      }
+    restore.push(() => {
+      for (const o of hidden) o.visible = true
+    })
+    const shadow = this.k.rig.shadow
+    const shadowWas = shadow?.visible ?? false
+    if (shadow) shadow.visible = false
+    restore.push(() => {
+      if (shadow) shadow.visible = shadowWas
+    })
+    if (ghosts) {
+      scene.overrideMaterial = this.ghost
+      const at = root.position.clone()
+      restore.push(() => {
+        root.position.copy(at)
+        root.updateMatrixWorld(true)
+      })
+      for (const [dz, a] of [
+        [-0.95, 0.3],
+        [-1.9, 0.18],
+        [-2.85, 0.1],
+      ] as const) {
+        this.ghost.opacity = a
+        root.position.copy(at)
+        root.translateZ(dz)
+        root.updateMatrixWorld(true)
+        renderer.render(scene, camera)
+      }
+      root.position.copy(at)
+      root.updateMatrixWorld(true)
+    }
+    if (aura) {
+      scene.overrideMaterial = this.glow
+      this.glow.opacity = 0.45 + 0.15 * Math.sin(this.clock * 3)
+      renderer.render(scene, camera)
+    }
+  }
+
+  /** Frees everything built, and takes it out of the rider and the scene. Their rig is its owner's to free. */
+  dispose(): void {
+    const k = this.k
+    for (const b of this.built.values()) {
+      b.hide?.()
+      for (const o of b.objs) {
+        o.removeFromParent()
+        disposeTree(o)
+      }
+    }
+    this.built.clear()
+    for (const f of [k.head, k.back, k.pelvis]) f.removeFromParent()
+    k.scene.removeFromParent()
+    disposeTree(k.scene)
+    this.glow.dispose()
+    this.ghost.dispose()
+  }
+}
+
+/** How big the soft particles are drawn: the drawing buffer's height, px. Set by whoever renders, before each frame. */
+export function setParticleViewport(heightPx: number): void {
+  Particles.viewH.value = heightPx
+}

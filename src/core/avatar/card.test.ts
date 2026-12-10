@@ -13,12 +13,19 @@ describe('the avatar friends get', () => {
   })
 
   it('wears the default for a newer item it doesn’t know, and drops what isn’t an avatar', () => {
-    const card = readAvatar({ v: 1, outfit: { helmet: 'helmet.from-2027', jersey: 42, bike: 'bike.mtb', hat: 'x' }, sex: 'robot', skin: 'green', hair: 'auburn' })!
+    const card = readAvatar({ v: 1, outfit: { helmet: 'helmet.from-2027', jersey: 42, bike: 'bike.mtb', cape: 'x', hat: 'Not An Id' }, sex: 'robot', skin: 'green', hair: 'auburn' })!
     expect(card).toEqual({ v: 1, outfit: { helmet: 'helmet.from-2027', bike: 'bike.mtb' }, sex: 'male', skin: 'peach', hair: 'auburn' })
     expect(cardLook(card, '#1e59cd').helmet).toEqual(resolveLook({}, '#1e59cd').helmet)
     for (const bad of [null, 'avatar', [1], { v: 0, outfit: {} }, { outfit: {} }]) expect(readAvatar(bad)).toBeNull()
     // a later version's card: what this one knows is read, the rest left
     expect(readAvatar({ v: 2, outfit: { bike: 'bike.mtb' }, sex: 'female', skin: 'tan', hair: 'grey', aura: 'glow' })).toEqual({ v: 1, outfit: { bike: 'bike.mtb' }, sex: 'female', skin: 'tan', hair: 'grey' })
+  })
+
+  it("never carries a pet's name: it stays on the rider's own devices, out of reach of reports", () => {
+    const worn = { ...DEFAULT_OUTFIT, pet: 'pet.dragon' }
+    const body = { sex: 'male' as const, skin: 'peach', hair: 'auburn' }
+    expect(JSON.stringify(avatarCard(worn, body))).not.toMatch(/name/i)
+    expect(readAvatar({ ...avatarCard(worn, body), petName: 'Smaug' })).toEqual(avatarCard(worn, body))
   })
 
   it('draws the default rider for no avatar at all', () => {

@@ -54,15 +54,17 @@ const pixelsOf = (page: Page, rgb: [number, number, number]) =>
 test('rides open the wardrobe, the rider dresses, SPQR brings out the Roman set, and the Pixel Road wears it', async () => {
   const { page } = ctx
   await seed(page)
-  // four rides opened ten items (the first colours, the hairnet, two pairs of shades, the jeans), counted on the
+  // four rides opened fifteen items (the first colours, the hairnet, two pairs of shades, the jeans, and the minutes
+  // ladder's first five: dust puffs, bar streamers, a moustache, a party hat, a card in the spokes), counted on the
   // rider's name at the foot of the sidebar until they're seen; it opens the You page, the Wardrobe a tab of it
   const you = page.getByTestId('account-button')
-  await expect(you.getByLabel('10 new')).toBeVisible()
+  await expect(you.getByLabel('15 new')).toBeVisible()
   await you.click()
   await page.getByRole('radio', { name: /^Wardrobe/ }).click()
   await expect(page.getByTestId('wardrobe-page')).toBeVisible()
   // a tab with new items has a dot until the rider has looked at it
-  const tab = (name: string) => page.getByRole('radio', { name })
+  // the whole name, so Bike is never Bike bits
+  const tab = (name: string) => page.getByRole('radio', { name: new RegExp(`^${name}( \\(new\\))?$`) })
   await expect(tab('Pants')).toHaveAccessibleName(/^Pants \(new\)$/)
   await expect(tab('Bike')).toHaveAccessibleName(/^Bike$/)
 
@@ -97,6 +99,16 @@ test('rides open the wardrobe, the rider dresses, SPQR brings out the Roman set,
   await expect(tab('Shades')).toHaveAccessibleName(/^Shades \(new\)$/)
   await tab('Shades').click()
   await expect(tab('Shades')).toHaveAccessibleName(/^Shades$/)
+  // the minutes ladder: four hours on the bike earn a party hat, which goes on over the helmet
+  for (const t of ['Face', 'Bike bits', 'Trail', 'Hat']) {
+    await expect(tab(t)).toHaveAccessibleName(new RegExp(`^${t} \\(new\\)$`))
+    await tab(t).click()
+    await expect(tab(t)).toHaveAccessibleName(new RegExp(`^${t}$`))
+  }
+  const party = page.locator('[data-item="hat.party"]')
+  await party.click()
+  await expect(party).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('[data-item="hat.cone"]')).toContainText('Ride 1,000 min in total. 240 of 1,000 min')
 
   // once the rider leaves, what they saw in each tab stops counting as new
   await openFreeRide(page)

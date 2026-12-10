@@ -2,15 +2,23 @@ import { useEffect, useRef } from 'react'
 import { ART_H, CLEAR, Raster, renderFrame, SpriteCache, type FrameCaches } from '@core/pixel-road'
 import { snapshotLayout, snapshotScene } from '@core/pixel-road/snapshot'
 import { rasterSprite } from '@core/pixel-road/sprites'
+import { wearsExtras } from '@core/pixel-road/extras'
 import type { Look } from '@core/wardrobe'
+import { useReducedMotion } from '../../ui/use-reduced-motion'
+import { NEAR_CROP, type Crop } from './crops'
 
 // The Pixel Road's rider in a look, for the Wardrobe page and the wardrobe
-// lab: on the real road, by day or by night, cropped round the rider; or the
-// sprite alone, blown up, to see every pixel.
+// lab: on the real road, by day or by night, cropped round the rider (and
+// their pet and trail); or the sprite alone, blown up, to see every pixel.
 
 const caches: FrameCaches = { sprites: new SpriteCache(512), sky: new Map() }
-/** The crop round the rider, art px. */
-const CROP = { w: 150, h: 84, before: 70 }
+
+/** The art's width the scenes are drawn at: wide enough for any crop. */
+const SCENE_W = 600
+/** Where the rider's wheels touch the road in the snapshot, art px down the frame. */
+const WHEELS_Y = 184
+/** The extras' animation tick, s (frame.ts counts the same). */
+const TICK_S = 0.11
 
 /** Draws `src` (art px) into the canvas at a whole-number scale, without smoothing. */
 function blit(el: HTMLCanvasElement, src: ImageData, scale: number): void {
@@ -25,24 +33,50 @@ function blit(el: HTMLCanvasElement, src: ImageData, scale: number): void {
   ctx.drawImage(off, 0, 0, el.width, el.height)
 }
 
-/** The rider in `look` on a stretch of the Pixel Road, `night` 0 by day to 1. */
-export function PixelScene({ look, night, scale = 2, className }: { look: Look; night: number; scale?: number; className?: string }) {
+/** One frame of the rider in `look` on the study stretch of road, cropped. */
+function sceneImage(look: Look, night: number, crop: Crop, tick: number): ImageData {
+  const layout = snapshotLayout(SCENE_W, ART_H, 1)
+  const { scene } = snapshotScene({ rideId: 'wardrobe-study', distanceM: 3_400, movingS: 0, endedAt: 0 }, layout, { timeZone: 'UTC', offsetMin: 0 })
+  const image = new ImageData(layout.artW, ART_H)
+  const raster = new Raster(layout.artW, ART_H, new Uint32Array(image.data.buffer))
+  renderFrame(raster, { ...scene, night, animS: tick * TICK_S, weather: CLEAR, cast: scene.cast.map((c) => (c.kind === 'rider' ? { ...c, look } : c)) }, caches)
+  const w = crop.x1 - crop.x0
+  const h = crop.y1 - crop.y0
+  const out = new ImageData(w, h)
+  const x0 = layout.riderX + crop.x0
+  const y0 = WHEELS_Y + crop.y0
+  for (let y = 0; y < h; y++) out.data.set(image.data.subarray(((y0 + y) * layout.artW + x0) * 4, ((y0 + y) * layout.artW + x0 + w) * 4), y * w * 4)
+  return out
+}
+
+/**
+ * The rider in `look` on a stretch of the Pixel Road, `night` 0 by day to 1, cropped to `crop`. `animate` plays the
+ * wardrobe's extras (a pet walking, a cape in the wind) where Reduce Motion allows; otherwise it's a still.
+ */
+export function PixelScene({ look, night, scale = 2, crop = NEAR_CROP, animate = false, className }: { look: Look; night: number; scale?: number; crop?: Crop; animate?: boolean; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null)
+  const reduced = useReducedMotion()
+  const moving = animate && !reduced && wearsExtras(look)
   useEffect(() => {
     const el = ref.current
     if (!el) return
-    const layout = snapshotLayout(288, ART_H, 1)
-    const { scene } = snapshotScene({ rideId: 'wardrobe-study', distanceM: 3_400, movingS: 0, endedAt: 0 }, layout, { timeZone: 'UTC', offsetMin: 0 })
-    const image = new ImageData(layout.artW, ART_H)
-    const raster = new Raster(layout.artW, ART_H, new Uint32Array(image.data.buffer))
-    renderFrame(raster, { ...scene, night, weather: CLEAR, cast: scene.cast.map((c) => (c.kind === 'rider' ? { ...c, look } : c)) }, caches)
-    // the rider's wheels are about 184 px down the frame: crop round them
-    const crop = new ImageData(CROP.w, CROP.h)
-    const x0 = layout.riderX - CROP.before
-    const y0 = 190 - CROP.h
-    for (let y = 0; y < CROP.h; y++) crop.data.set(image.data.subarray(((y0 + y) * layout.artW + x0) * 4, ((y0 + y) * layout.artW + x0 + CROP.w) * 4), y * CROP.w * 4)
-    blit(el, crop, scale)
-  }, [look, night, scale])
+    let tick = 5
+    blit(el, sceneImage(look, night, crop, tick), scale)
+    if (!moving) return
+    // drawn only while it's on screen and the window is up
+    let visible = true
+    const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(([e]) => (visible = !!e?.isIntersecting)) : null
+    io?.observe(el)
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'hidden' || !visible) return
+      tick++
+      blit(el, sceneImage(look, night, crop, tick), scale)
+    }, TICK_S * 1000)
+    return () => {
+      window.clearInterval(timer)
+      io?.disconnect()
+    }
+  }, [look, night, scale, crop, moving])
   return <canvas ref={ref} className={className} style={{ borderRadius: 6, display: 'block', imageRendering: 'pixelated', maxWidth: '100%', height: 'auto' }} aria-hidden />
 }
 

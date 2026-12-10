@@ -1,6 +1,29 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Check, Lock } from 'lucide-react'
-import { DEFAULT_OUTFIT, HAIR_COLOURS, inscribes, itemById, itemsFor, keyMatcher, progressLabel, resolveLook, ROMAN_SECRET, SKIN_TONES, unlockLabel, type Look, type Slot, type Swatch, type WardrobeItem } from '@core/wardrobe'
+import {
+  DEFAULT_OUTFIT,
+  EXTRA_SLOTS,
+  HAIR_COLOURS,
+  inscribes,
+  itemById,
+  itemsFor,
+  keyMatcher,
+  PET_NAME_MAX,
+  petCalled,
+  petNameProblem,
+  petNoun,
+  progressLabel,
+  resolveLook,
+  ROMAN_SECRET,
+  SKIN_TONES,
+  tidyPetName,
+  unlockLabel,
+  type ExtraSlot,
+  type Look,
+  type Slot,
+  type Swatch,
+  type WardrobeItem,
+} from '@core/wardrobe'
 import { dialogOpen, isShortcut } from '../../app/hotkeys'
 import type { AppSettings } from '@shared/settings'
 import { patchSettings, settingsStore, useSettings } from '../../stores/settings'
@@ -12,6 +35,7 @@ import { Segmented } from '../../ui/Segmented'
 import { cn } from '../../ui/cn'
 import { SLOT_FOCUS } from '@core/avatar/animate'
 import { AvatarStage } from '../avatar/AvatarStage'
+import { FAR_CROP, NEAR_CROP, type Crop } from './crops'
 import { PixelScene, PixelSprite } from './pixel'
 import { releaseStills, riderStills } from './rider-still'
 
@@ -22,15 +46,35 @@ import { releaseStills, riderStills } from './rider-still'
 // into the field a long press on the rider brings up (the iPhone has no keys).
 
 type Tab = Slot | 'you'
-// You first: the body comes before what's worn on it, and it's where the page opens
+// You first: the body comes before what's worn on it, and it's where the page opens; then head to toe, the bike, and
+// what comes along for the ride
 const SLOTS: { value: Tab; label: string }[] = [
   { value: 'you', label: 'You' },
   { value: 'helmet', label: 'Helmet' },
+  { value: 'hat', label: 'Hat' },
+  { value: 'eyewear', label: 'Shades' },
+  { value: 'face', label: 'Face' },
   { value: 'jersey', label: 'Jersey' },
+  { value: 'back', label: 'Back' },
   { value: 'pants', label: 'Pants' },
   { value: 'bike', label: 'Bike' },
-  { value: 'eyewear', label: 'Shades' },
+  { value: 'bits', label: 'Bike bits' },
+  { value: 'wheels', label: 'Wheels' },
+  { value: 'trail', label: 'Trail' },
+  { value: 'pet', label: 'Pet' },
+  { value: 'aura', label: 'Aura' },
 ]
+
+const isExtra = (slot: Slot): slot is ExtraSlot => (EXTRA_SLOTS as readonly Slot[]).includes(slot)
+/** Slots kept as fields of their own in the settings, outside the outfit (settings.ts says why). */
+const ownField = (slot: Slot): slot is ExtraSlot | 'eyewear' => slot === 'eyewear' || isExtra(slot)
+/** The extras that need the road behind and the sky above to be seen: pets, trails, auras, and the tall bike bits. */
+const WIDE: ReadonlySet<string> = new Set(['bits.flag', 'bits.pirate', 'bits.balloon', 'back.wings'])
+const wide = (item: WardrobeItem): boolean => item.slot === 'pet' || item.slot === 'trail' || item.slot === 'aura' || WIDE.has(item.id)
+/** How the road picture is cropped round a look: wide when something rides along behind or above. */
+const cropFor = (look: Look): Crop => (look.pet.kind !== 'none' || look.trail.kind !== 'none' || look.aura.kind !== 'none' || ['flag', 'pirate', 'balloon'].includes(look.bits.kind) || look.back.kind === 'wings' ? FAR_CROP : NEAR_CROP)
+/** A tile's picture of an extra: the whole scene for what's wide, round the rider for the rest. */
+const TILE_NEAR: Crop = { x0: -38, x1: 34, y0: -64, y1: 6 }
 /** How long a press on the rider takes to bring up the inscription, ms. */
 const LONG_PRESS_MS = 700
 /**
@@ -99,9 +143,10 @@ function RidingStill({ look }: { look: Look }) {
   )
 }
 
-function ItemTile({ item, worn, open, fresh, note, onWear, compact }: { item: WardrobeItem; worn: boolean; open: boolean; fresh: boolean; note: string; onWear: () => void; compact?: boolean }) {
+function ItemTile({ item, worn, open, fresh, note, onWear, compact, nickname }: { item: WardrobeItem; worn: boolean; open: boolean; fresh: boolean; note: string; onWear: () => void; compact?: boolean; nickname?: string }) {
   const body = useWardrobe((s) => s.look.body)
   const look = useMemo(() => itemLook(item, body), [item, body])
+  const dim = !open && 'opacity-40 grayscale'
   return (
     <button
       type="button"
@@ -115,13 +160,19 @@ function ItemTile({ item, worn, open, fresh, note, onWear, compact }: { item: Wa
         !open && 'cursor-default',
       )}
     >
-      <PixelSprite look={look} scale={compact ? 1 : 2} className={cn(!open && 'opacity-40 grayscale')} />
+      {isExtra(item.slot) ? (
+        <PixelScene look={look} night={0} scale={wide(item) ? 1 : 2} crop={wide(item) ? FAR_CROP : TILE_NEAR} className={cn('w-full', dim)} />
+      ) : (
+        <PixelSprite look={look} scale={compact ? 1 : 2} className={cn(dim)} />
+      )}
       <span className="flex w-full items-center gap-1.5 text-sm font-semibold">
         {!open && <Lock className="size-3.5 shrink-0 text-ink-faint" aria-hidden />}
-        <span className="truncate">{item.name}</span>
+        <span className="truncate">{nickname ? petCalled(item.id, nickname) : item.name}</span>
         {worn && <Check className="ml-auto size-4 shrink-0 text-accent" aria-label="Wearing" />}
         {fresh && !worn && <span className="eyebrow ml-auto rounded-sm bg-accent px-1 text-on-accent">New</span>}
       </span>
+      {item.line && <span className="eyebrow w-full text-ink-faint">{`${item.line.name} ${item.line.step} of 5`}</span>}
+      {item.blurb && <span className="w-full text-xs leading-snug text-ink-dim">{item.blurb}</span>}
       {note && <span className="w-full text-xs leading-snug text-ink-faint">{note}</span>}
     </button>
   )
@@ -214,8 +265,8 @@ export function WardrobePage({ embedded = false }: { embedded?: boolean }) {
     }
   }
 
-  // shades came after the outfit and are kept on their own (settings.ts says why)
-  const wear = (item: WardrobeItem) => void patchWardrobe((w) => (item.slot === 'eyewear' ? { eyewear: item.id } : { outfit: { ...w.outfit, [item.slot]: item.id } }))
+  // shades and the minutes ladder's slots came after the outfit and are kept on their own (settings.ts says why)
+  const wear = (item: WardrobeItem) => void patchWardrobe((w) => (ownField(item.slot) ? { [item.slot]: item.id } : { outfit: { ...w.outfit, [item.slot]: item.id } }))
 
   const items = itemsFor(slot).filter((i) => i.unlock.kind !== 'secret' || unlocks.unlocked.has(i.id))
   const designs = items.filter((i) => !i.swatch)
@@ -227,9 +278,19 @@ export function WardrobePage({ embedded = false }: { embedded?: boolean }) {
     return p && p.value > 0 ? `${how}. ${progressLabel(i.unlock, p, units)}` : how
   }
   const tile = (i: WardrobeItem, compact?: boolean) => (
-    <ItemTile key={i.id} item={i} worn={worn[i.slot] === i.id} open={unlocks.unlocked.has(i.id)} fresh={newHere.has(i.id)} note={note(i)} onWear={() => wear(i)} compact={compact} />
+    <ItemTile
+      key={i.id}
+      item={i}
+      worn={worn[i.slot] === i.id}
+      open={unlocks.unlocked.has(i.id)}
+      fresh={newHere.has(i.id)}
+      note={note(i)}
+      onWear={() => wear(i)}
+      compact={compact}
+      nickname={i.slot === 'pet' ? wardrobe.petNames[i.id] : undefined}
+    />
   )
-  const chose = slot === 'eyewear' ? wardrobe.eyewear : wardrobe.outfit[slot]
+  const chose = ownField(slot) ? wardrobe[slot] : wardrobe.outfit[slot]
   const fallback = tab !== 'you' && chose !== worn[slot]
 
   return (
@@ -258,7 +319,7 @@ export function WardrobePage({ embedded = false }: { embedded?: boolean }) {
             {view === '3d' ? (
               <RidingStill look={look} />
             ) : (
-              <PixelScene look={look} night={0} scale={3} className="mt-3 w-full" />
+              <PixelScene look={look} night={0} scale={cropFor(look) === FAR_CROP ? 2 : 3} crop={cropFor(look)} animate className="mt-3 w-full" />
             )}
           </Card>
           {inscribing && (
@@ -286,13 +347,16 @@ export function WardrobePage({ embedded = false }: { embedded?: boolean }) {
           )}
         </div>
         <div className="flex min-w-0 flex-col gap-4">
-          <Segmented value={tab} onChange={setTab} options={tabs} ariaLabel="What to change" className="self-start" />
+          <Segmented value={tab} onChange={setTab} options={tabs} ariaLabel="What to change" className="flex-wrap self-start" />
           {fallback && loaded && <p className="text-sm text-ink-dim">Your choice here isn't open on this device yet, so you're wearing the default until it is.</p>}
+          {tab === 'pet' && worn.pet !== 'pet.none' && <PetNamer key={worn.pet} id={worn.pet} />}
           {tab === 'you' ? (
             <BodyPicker />
           ) : (
             <>
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] gap-3">{designs.map((i) => tile(i))}</div>
+              <div className={cn('grid gap-3', ['pet', 'trail', 'aura'].includes(slot) ? 'grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(10rem,1fr))]')}>
+                {designs.map((i) => tile(i))}
+              </div>
               {colours.length > 0 && (
                 <>
                   <h2 className="font-display text-lg font-semibold">Colours</h2>
@@ -304,6 +368,53 @@ export function WardrobePage({ embedded = false }: { embedded?: boolean }) {
         </div>
       </div>
     </div>
+  )
+}
+
+/** A name for the pet the rider has with them, which friends see with the avatar: held to the word filter. */
+function PetNamer({ id }: { id: string }) {
+  const saved = useSettings((s) => s.wardrobe.petNames[id] ?? '')
+  const [name, setName] = useState(saved)
+  const [problem, setProblem] = useState<string | null>(null)
+  const pet = petNoun(id)
+  const save = (e: FormEvent) => {
+    e.preventDefault()
+    const p = petNameProblem(name)
+    setProblem(p)
+    if (p) return
+    const tidy = tidyPetName(name)
+    setName(tidy)
+    void patchWardrobe((w) => {
+      const { [id]: _old, ...rest } = w.petNames
+      return { petNames: tidy ? { ...rest, [id]: tidy } : rest }
+    })
+  }
+  return (
+    <form onSubmit={save} className="flex flex-col gap-1.5" data-testid="pet-namer">
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="eyebrow text-ink-faint">Name your {pet}</span>
+        <span className="flex items-center gap-2">
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={PET_NAME_MAX}
+            autoComplete="off"
+            className="w-56 rounded-lg border border-line-strong bg-panel-2 px-3 py-1.5"
+            data-testid="pet-name"
+          />
+          <Button type="submit" disabled={tidyPetName(name) === saved}>
+            Save
+          </Button>
+        </span>
+      </label>
+      {problem ? (
+        <p className="text-sm text-ink-dim" role="alert">
+          {problem}
+        </p>
+      ) : (
+        <p className="text-xs text-ink-faint">Only you see it.</p>
+      )}
+    </form>
   )
 }
 

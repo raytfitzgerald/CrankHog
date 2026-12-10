@@ -13,9 +13,10 @@ import { bayer, clamp, fbm, hash, lerp, mod, smooth, vnoise } from './noise'
 import { BRAND, paletteFor, type Palette } from './palettes'
 import type { Raster } from './raster'
 import { hillsRoad, PX_PER_M, shapeSlope, type RoadShape } from './road'
-import { pedalFrame, spokeFrame, tiltStep, type CastKind, type SpriteCache } from './sprites'
+import { pedalFrame, spokeFrame, TILT_DEG, tiltStep, type CastKind, type SpriteCache } from './sprites'
 import type { WeatherNow } from './weather'
 import type { Look } from '../wardrobe'
+import { AFTERIMAGES, drawExtras, layBehind, layInFront, Pen, trailShows, wearsExtras, type Moment } from './extras'
 
 export interface CastInput {
   kind: CastKind
@@ -30,6 +31,25 @@ export interface CastInput {
   jerseyHue?: number
   /** A wardrobe: the rider's, or a drawn coach's (core/avatar/coaches.ts); Sir Loin and the ghost ride as they are. */
   look?: Look
+  /**
+   * How the ride is going, for the wardrobe's extras that react to it (a dragon breathing fire over FTP, a goose
+   * honking when you ease off). Left out, as on the Wardrobe page, they show off what they do on a loop.
+   */
+  ride?: CastRide
+  /** Seconds since the rider's egg hatched on this ride (the hatchling follows from then on); left out when it hasn't. */
+  hatchS?: number
+}
+
+export interface CastRide {
+  /** Power over FTP, or null when either isn't known. */
+  effort: number | null
+  speedKmh: number
+  /** Rolling: pets walk and trails stream. */
+  moving: boolean
+  /** Reduce Motion: pets stand still and the trails are off. */
+  still: boolean
+  /** Over FTP, with some give (extras/latch.ts), for lasers, fire and smoke. */
+  overFtp?: boolean
 }
 
 export interface SceneInput {
@@ -66,7 +86,14 @@ export interface FrameShown {
 export interface FrameCaches {
   sprites: SpriteCache
   sky: Map<string, Uint32Array>
+  /** The wardrobe extras' layers, made the first time someone wears one. */
+  extras?: Pen
 }
+
+/** Animation ticks a second for the wardrobe's extras: the pace the mockups were approved at. */
+const EXTRAS_TICK_S = 0.11
+/** Metres a walking pet takes a step in. */
+const PET_STEP_M = 1.1
 
 const SKY_CACHE_MAX = 16
 const NIGHT_PX = hex(BRAND.night)
@@ -766,7 +793,38 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
     r.rect(X - 12, Y, 24, 1, P(biomeAt(world, m).a).roadShade)
     const lights = s.night > 0.3 && k.kind !== 'hog'
     if (lights) for (let q = 0; q < 46; q++) r.blendRect(X + 13 + q, Y - 18 + q * 0.37 - q * 0.11, 1, q * 0.22 + 1, LAMP, Math.round(0.2 * s.night * 8) / 8)
+    // the wardrobe's extras (hats, swords, pets, trails), in layers behind and in front of the sprite
+    const extras = k.look && wearsExtras(k.look, { hatchS: k.hatchS ?? null }) ? (c.extras ??= new Pen()) : null
+    if (extras && k.look) {
+      const ride = k.ride
+      const moment: Moment = {
+        t: Math.floor(s.animS / EXTRAS_TICK_S),
+        stroke: pedalFrame(k.crankRad),
+        step: Math.floor(k.wheelM / PET_STEP_M),
+        night: s.night,
+        moving: ride?.moving ?? true,
+        speedKmh: ride?.speedKmh ?? 0,
+        effort: ride?.effort ?? null,
+        gradePct: road.poseGradePct(m),
+        still: ride?.still ?? false,
+        preview: !ride,
+        hatchS: k.hatchS ?? null,
+        overFtp: ride?.overFtp,
+      }
+      extras.ground = (dx) => road.height(mAt(k.x + dx)) - road.height(m)
+      drawExtras(extras, k.look, { standing: k.standing, tilt: (tiltStep(shapeSlope(road, m)) * TILT_DEG * Math.PI) / 180, bob }, moment, sprite)
+      // a trail on the road behind never goes over the coach or Sir Loin riding through it (he's never cooked)
+      extras.clearIn('backfx', shown.cast.slice(0, -1), X, Y)
+      layBehind(r, extras, X, Y)
+      if (k.look.trail.kind === 'afterimage' && trailShows(k.look, moment)) {
+        for (const a of AFTERIMAGES) {
+          const ghost = c.sprites.get({ kind: k.kind, frame: (pedalFrame(k.crankRad) + a.frame) % 8, spoke: spokeFrame(k.wheelM), tilt: tiltStep(shapeSlope(road, m)), standing: k.standing, jerseyHue: k.jerseyHue, look: k.look })
+          r.blendBlit(ghost, X - a.dx - ghost.ox, Y - ghost.oy - bob, a.alpha)
+        }
+      }
+    }
     r.blit(sprite, X - sprite.ox, Y - sprite.oy - bob)
+    if (extras) layInFront(r, extras, X, Y)
     if (lights) {
       r.set(X + 12, Y - 19 - bob, FRONT_LIGHT)
       r.set(X - 9, Y - 18 - bob, REAR_LIGHT)

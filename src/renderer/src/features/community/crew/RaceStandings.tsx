@@ -140,7 +140,7 @@ export function Podium({ entries, me }: { entries: readonly RaceEntry[]; me: str
         const place = (top.indexOf(e) + 1) as 1 | 2 | 3
         return (
           <div key={e.userId} className="flex w-28 flex-col items-center">
-            <LiveFigure card={e.avatar} seed={e.userId} mood={0.8} emote={place === 1 ? 'cheer' : null} style={{ height: place === 1 ? 88 : 72 }} />
+            <LiveFigure card={e.avatar} seed={e.userId} mood={0.8} emote={place === 1 ? 'cheer' : null} pet style={{ height: place === 1 ? 88 : 72 }} />
             <div className="mt-1 max-w-full truncate text-sm font-semibold">{e.userId === me ? 'You' : e.name}</div>
             <div className="font-display text-sm tabular-nums text-ink-dim">{formatSplit(e.result!.seconds!, true)}</div>
             <div className={cn('mt-1 grid w-full place-items-center rounded-t-lg border border-b-0 border-line bg-panel-2 font-display text-2xl font-bold', BLOCK[place])}>{place}</div>

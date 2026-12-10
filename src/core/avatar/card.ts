@@ -1,7 +1,8 @@
 import { HAIR_COLOURS, resolveBody, resolveLook, SKIN_TONES, SLOTS, type BodyLook, type Look, type Outfit, type Sex } from '../wardrobe'
 
 // The avatar as friends get it: what the rider wears and their body, as the
-// ids the wardrobe keeps (never colours or words), so a friend's app draws it
+// ids the wardrobe keeps (never colours or words: a pet's name stays on the
+// rider's own devices, out of reach of reports and moderation), so a friend's app draws it
 // from its own catalogue. An id that app doesn't know yet (a newer item) is
 // worn as that slot's default there. Put up with the profile; read back on a
 // friend's profile page and with their waves.
