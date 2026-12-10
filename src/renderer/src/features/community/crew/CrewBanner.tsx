@@ -1,10 +1,10 @@
 // The crew's banner across the top of its page: everyone standing in their
 // kit under a start arch, the crew's name on the beam and, with a race set,
 // the race clock hanging from it. Day or night as it is where the rider is.
-// Clicking a crew-mate makes them wave (even under Reduce Motion: it was
-// asked for, as on the avatar).
+// Everyone's alive, as the avatar is on a profile; clicking a crew-mate makes
+// them wave (even under Reduce Motion: it was asked for, as on the avatar).
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Art } from '@core/avatar/art'
+import { AvatarClock } from '@core/avatar/animate'
 import { cardLook, type AvatarCard } from '@core/avatar/card'
 import { nightAt } from '@core/avatar/figure'
 import { daysOut } from '@core/crew-race/card'
@@ -13,20 +13,10 @@ import { dateKey } from '@core/workout/schedule'
 import { useNow } from '../../../ui/useNow'
 import { useReducedMotion } from '../../../ui/use-reduced-motion'
 import { WARDROBE_ACCENT } from '../../../wardrobe/store'
+import { onFrame, paintArt, seedOf } from './figure-loop'
 
-/** Paints a piece of pixel art into a canvas of its own size (the page scales it up, pixelated). */
-export function paintArt(canvas: HTMLCanvasElement | null, art: Art): void {
-  const ctx = canvas?.getContext('2d')
-  if (!canvas || !ctx) return
-  if (canvas.width !== art.w) canvas.width = art.w
-  if (canvas.height !== art.h) canvas.height = art.h
-  const img = new ImageData(art.w, art.h)
-  new Uint32Array(img.data.buffer).set(art.px)
-  ctx.putImageData(img, 0, 0)
-}
 
 const pct = (x: number, of: number) => `${(x / of) * 100}%`
-const WAVE_MS = 1600
 
 export function CrewBanner({
   name,
@@ -44,28 +34,41 @@ export function CrewBanner({
   const canvas = useRef<HTMLCanvasElement | null>(null)
   const now = useNow(60_000)
   const reduced = useReducedMotion()
-  const [wave, setWave] = useState<{ index: number; at: number } | null>(null)
-  const [tick, setTick] = useState(0)
   const shown = riders.slice(0, 12)
-  const looks = useMemo(() => shown.map((r) => cardLook(avatars.get(r.userId) ?? null, WARDROBE_ACCENT)), [shown, avatars])
+  const ids = shown.map((r) => r.userId).join('|')
+  const looks = useMemo(() => shown.map((r) => cardLook(avatars.get(r.userId) ?? null, WARDROBE_ACCENT)), [ids, avatars]) // eslint-disable-line react-hooks/exhaustive-deps
   const night = nightAt(new Date(now))
+  // each crew-mate's own avatar clock (core/avatar/animate.ts), kept by id as the crew changes
+  const [clocks] = useState(() => new Map<string, AvatarClock>())
+  const clockFor = (id: string) => {
+    let c = clocks.get(id)
+    if (!c) {
+      c = new AvatarClock(seedOf(id), performance.now())
+      clocks.set(id, c)
+    }
+    return c
+  }
 
-  // the wave's two halves, every 220 ms (one still frame under Reduce Motion), until it's done
+  // alive at the Pixel Road's pace while the banner is on screen: breathing, blinking, glancing about, and a wave
+  // when clicked (under Reduce Motion they stand still, but a wave asked for still plays)
   useEffect(() => {
-    if (!wave) return
-    const t = setInterval(() => {
-      if (Date.now() - wave.at > WAVE_MS) {
-        setWave(null)
-        clearInterval(t)
-      } else setTick((n) => n + 1)
-    }, 220)
-    return () => clearInterval(t)
-  }, [wave])
-
-  useEffect(() => {
-    const frame: 0 | 1 = reduced ? 0 : ((tick % 2) as 0 | 1)
-    paintArt(canvas.current, drawCrewBanner(looks, night, wave ? { index: wave.index, frame } : null, !!race))
-  }, [looks, night, wave, tick, reduced, race])
+    const el = canvas.current
+    if (!el) return
+    let visible = true
+    const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(([e]) => (visible = !!e?.isIntersecting)) : null
+    io?.observe(el)
+    const ids = shown.map((r) => r.userId)
+    const draw = (t: number) => {
+      if (!visible) return
+      paintArt(canvas.current, drawCrewBanner(looks, night, ids.map((id) => clockFor(id).pose(t, reduced)), !!race))
+    }
+    draw(performance.now())
+    const off = onFrame(draw)
+    return () => {
+      off()
+      io?.disconnect()
+    }
+  }, [looks, night, reduced, race, ids]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const spots = bannerSpots(shown.length, !!race)
   const days = race ? daysOut(dateKey(now), race.raceOn) : null
@@ -95,7 +98,7 @@ export function CrewBanner({
           style={{ left: pct(spots[i]!, BANNER_W), width: pct(26, BANNER_W), height: '62%' }}
           title={r.userId === me ? 'You' : r.name}
           aria-label={`Wave at ${r.userId === me ? 'yourself' : r.name}`}
-          onClick={() => setWave({ index: i, at: Date.now() })}
+          onClick={() => clockFor(r.userId).play('wave', performance.now())}
         />
       ))}
       <h1 className="sr-only">{name}</h1>

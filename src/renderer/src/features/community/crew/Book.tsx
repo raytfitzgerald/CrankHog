@@ -22,8 +22,7 @@ import { Card, CardBody, CardHeader } from '../../../ui/Card'
 import { cn } from '../../../ui/cn'
 import { Input, Select } from '../../../ui/form'
 import { useNow } from '../../../ui/useNow'
-import { RiderFace } from '../shared'
-import { headImage } from './avatar-image'
+import { LiveFigure } from './LiveFigure'
 import { changeTone, money, signedTime } from './format'
 import { Empty } from '../shared'
 import type { CrewRaceState, useCrewRace } from './use-crew-race'
@@ -256,7 +255,6 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
               const e = entries.find((x) => x.userId === l.userId)!
               const prev = previousLine(l.userId, e.card)
               const move = lineMove(e.card)
-              const head = headImage(e.avatar)
               const opened = more.has(l.userId)
               // this rider against each of the others, and their chance of the fastest split
               const rivals = lines
@@ -272,7 +270,7 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
               return (
                 <div key={l.userId} className="space-y-2 border-t border-board/15 pt-3" data-testid="book-rider">
                   <div className="flex flex-wrap items-center gap-2">
-                    {head ? <img src={head} alt="" width={28} height={28} className="rounded-md bg-board/10" style={{ imageRendering: 'pixelated' }} /> : <RiderFace rider={e} size="sm" />}
+                    <LiveFigure card={e.avatar} seed={e.userId} crop="head" className="rounded-md bg-board/10" style={{ width: 28, height: 28 }} />
                     <span className="font-semibold">{name(l.userId)}</span>
                     <span className="text-sm text-board/60">predicted {formatSplit(l.centerS, true)}</span>
                     {move !== null && (

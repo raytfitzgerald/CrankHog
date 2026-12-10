@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { syntheticRoute } from '../routes/synthetic'
-import { BANNER_W, bannerSpots, cameraWindow, CLOCK_HALF, courseHeights, distanceAt, lineupScale, lineupSpots, LINEUP_FINISH, LINEUP_W, roadWindow, timeAt } from './scenes'
+import { BANNER_W, bannerSpots, cameraWindow, CLOCK_HALF, courseHeights, distanceAt, lineupSpots, LINEUP_FINISH, LINEUP_W, roadWindow, timeAt } from './scenes'
 
 const timeline = [
   { distM: 0, s: 0 },
@@ -40,24 +40,19 @@ describe('running the race', () => {
 })
 
 describe('the line-up', () => {
-  it('stands the fastest under the arch and the slowest on the left', () => {
-    const spots = lineupSpots([9000, 9600, 12_000])
-    expect(spots[0]!.x).toBeCloseTo(LINEUP_FINISH / LINEUP_W)
-    expect(spots[2]!.x).toBeCloseTo(0.07)
-    expect(spots.every((s) => s.row === 0)).toBe(true)
+  it('pins the fastest under the arch and the slowest on the left, and spaces the rest by their times', () => {
+    const spots = lineupSpots([9000, 9300, 12_000])
+    expect(spots[0]).toBeCloseTo(LINEUP_FINISH / LINEUP_W)
+    expect(spots[2]).toBeCloseTo(0.08)
+    // 300 s of the 3000 between them is a tenth of the way
+    expect(spots[1]).toBeCloseTo(spots[0]! - (spots[0]! - spots[2]!) * 0.1)
+    expect(lineupSpots([9000])).toEqual([LINEUP_FINISH / LINEUP_W])
+    expect(lineupSpots([])).toEqual([])
   })
 
-  it('steps riders too close to share a spot back a row, the faster keeping the front', () => {
-    const spots = lineupSpots([9000, 9010, 9020, 12_000])
-    expect(spots[0]!.row).toBe(0)
-    expect(spots[1]!.row).toBe(1)
-    expect(spots[2]!.row).toBe(2)
-  })
-
-  it('fits last Monday’s places on the same scale', () => {
-    const xOf = lineupScale([9000, 12_000, 13_000])
-    expect(xOf(13_000)).toBeCloseTo(0.07)
-    expect(lineupSpots([9000, 12_000], [13_000])[1]!.x).toBeCloseTo(xOf(12_000))
+  it('spreads a dead heat evenly', () => {
+    const spots = lineupSpots([9000, 9000, 9000])
+    expect(spots[0]! - spots[1]!).toBeCloseTo(spots[1]! - spots[2]!)
   })
 })
 

@@ -48,10 +48,10 @@ export function bannerSpots(n: number, clock = false): number[] {
 
 /**
  * The crew under a start arch: sky by the time of day (0 day .. 1 night), the arch with its beam (the page writes the
- * name on it) and a race clock hanging from it, and the riders standing in a row. `waving` is the rider waving and
- * which half of the wave they're in.
+ * name on it) and a race clock hanging from it, and the riders standing in a row, each in their pose (their own
+ * avatar clock's, so they breathe, blink and wave; standing still when none is given).
  */
-export function drawCrewBanner(looks: readonly Look[], night: number, waving: { index: number; frame: 0 | 1 } | null = null, clock = false): Art {
+export function drawCrewBanner(looks: readonly Look[], night: number, poses: readonly (Pose | null)[] = [], clock = false): Art {
   const art = new Art(BANNER_W, BANNER_H)
   drawBackdrop(art, night, BANNER_G)
   // the posts, a shadow side each, feet on the grass
@@ -71,8 +71,7 @@ export function drawCrewBanner(looks: readonly Look[], night: number, waving: { 
   const spots = bannerSpots(looks.length, clock)
   const order = spots.map((x, i) => ({ x, i })).sort((a, b) => Math.abs(b.x - BANNER_W / 2) - Math.abs(a.x - BANNER_W / 2))
   for (const { x, i } of order) {
-    const wave = waving?.index === i
-    const pose: Pose = wave ? { ...STAND, mouth: 'grin', armR: waving.frame === 0 ? 'wave1' : 'wave2' } : STAND
+    const pose = poses[i] ?? STAND
     const fig = drawFigure(looks[i]!, pose, BANNER_G)
     // the figure's middle is at x 80 of its own picture
     art.paste(fig, x - 80, 0)
@@ -317,33 +316,19 @@ export function drawLineup(night: number): Art {
 }
 
 /**
- * Where each rider stands in the line-up, as shares of its width (0..1, the fastest under the finish arch) and a row
- * (0 at the front): riders too close to stand side by side step back a row, up to three rows.
+ * Where each rider stands in the line-up, as shares of its width: the fastest pinned under the finish arch, the
+ * slowest pinned on the left, and everyone between where their predicted time puts them. All the same time: evenly
+ * spaced, in the order given.
  */
-export function lineupSpots(timesS: readonly number[], alsoFit: readonly number[] = [], finishShare = LINEUP_FINISH / LINEUP_W): { x: number; row: number }[] {
-  if (timesS.length === 0) return []
-  const xOf = lineupScale([...timesS, ...alsoFit], finishShare)
-  const rows: number[][] = [[], [], []]
-  // the fastest placed first, so they keep the front row
-  const order = timesS.map((t, i) => ({ t, i })).sort((a, b) => a.t - b.t)
-  const out: { x: number; row: number }[] = new Array(timesS.length)
-  for (const { t, i } of order) {
-    const x = xOf(t)
-    let row = rows.findIndex((r) => r.every((o) => Math.abs(o - x) >= 0.085))
-    if (row < 0) row = rows.length - 1
-    rows[row]!.push(x)
-    out[i] = { x, row }
-  }
-  return out
-}
-
-/** Where a predicted time stands across the line-up (a share of its width), for every time in `timesS` to fit. */
-export function lineupScale(timesS: readonly number[], finishShare = LINEUP_FINISH / LINEUP_W): (t: number) => number {
+export function lineupSpots(timesS: readonly number[], finishShare = LINEUP_FINISH / LINEUP_W): number[] {
+  const n = timesS.length
+  if (n === 0) return []
+  if (n === 1) return [finishShare]
+  const left = 0.08
   const lo = Math.min(...timesS)
   const hi = Math.max(...timesS)
-  const span = Math.max(hi - lo, 300)
-  const left = 0.07
-  return (t) => finishShare - ((t - lo) / span) * (finishShare - left)
+  if (hi - lo < 1) return timesS.map((_, i) => finishShare - (i / (n - 1)) * (finishShare - left))
+  return timesS.map((t) => finishShare - ((t - lo) / (hi - lo)) * (finishShare - left))
 }
 
 

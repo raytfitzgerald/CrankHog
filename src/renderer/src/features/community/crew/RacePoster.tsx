@@ -14,9 +14,8 @@ import { displayTempC, distanceUnit, formatLongDistance, tempUnit, type UnitSyst
 import { bikeRoute, runRoute, swimRoute } from '../../../community/crew-race'
 import { useSettings } from '../../../stores/settings'
 import { cn } from '../../../ui/cn'
-import { RiderFace } from '../shared'
-import { headImage } from './avatar-image'
-import { paintArt } from './CrewBanner'
+import { LiveFigure } from './LiveFigure'
+import { paintArt } from './figure-loop'
 
 function Tile({ value, label }: { value: string; label: string }) {
   return (
@@ -107,16 +106,9 @@ function WhoIsIn({ entries, me }: { entries: readonly RaceEntry[]; me: string | 
   return (
     <div className="flex items-center gap-2">
       <div className="flex -space-x-2">
-        {entries.slice(0, 10).map((e) => {
-          const url = headImage(e.avatar)
-          return url ? (
-            <img key={e.userId} src={url} alt="" title={e.userId === me ? 'You' : e.name} width={32} height={32} className="rounded-lg border-2 border-panel bg-panel-2" style={{ imageRendering: 'pixelated' }} />
-          ) : (
-            <span key={e.userId} title={e.name}>
-              <RiderFace rider={e} size="sm" />
-            </span>
-          )
-        })}
+        {entries.slice(0, 10).map((e) => (
+          <LiveFigure key={e.userId} card={e.avatar} seed={e.userId} crop="head" title={e.userId === me ? 'You' : e.name} className="rounded-lg border-2 border-panel bg-panel-2" style={{ width: 32, height: 32 }} />
+        ))}
       </div>
       <span className="text-sm text-ink-dim">
         {entries.length} {entries.length === 1 ? 'rider' : 'riders'} in

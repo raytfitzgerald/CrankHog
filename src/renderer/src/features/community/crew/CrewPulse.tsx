@@ -12,7 +12,7 @@ import { Card, CardBody, CardHeader } from '../../../ui/Card'
 import { useNow } from '../../../ui/useNow'
 import { formatMetric } from '../metric'
 import { RiderFace } from '../shared'
-import { figureImage } from './avatar-image'
+import { LiveFigure } from './LiveFigure'
 import { Sticker } from './Sticker'
 
 export function CrewPulse({ crew, me, avatars, onTab }: { crew: Crew; me: string | null; avatars: ReadonlyMap<string, AvatarCard | null>; onTab: (tab: 'smack' | 'board') => void }) {
@@ -51,10 +51,9 @@ export function CrewPulse({ crew, me, avatars, onTab }: { crew: Crew; me: string
             <div className="flex items-end justify-center gap-3">
               {steps.map((m) => {
                 const place = top.indexOf(m) + 1
-                const img = figureImage(avatars.get(m.userId) ?? null, place === 1 ? 'cheer' : 'stand')
                 return (
                   <div key={m.userId} className="flex w-24 flex-col items-center text-center">
-                    {img ? <img src={img.url} alt="" height={place === 1 ? 72 : 60} width={(img.w * (place === 1 ? 72 : 60)) / img.h} style={{ imageRendering: 'pixelated' }} /> : <RiderFace rider={m} size="md" />}
+                    <LiveFigure card={avatars.get(m.userId) ?? null} seed={m.userId} mood={0.8} emote={place === 1 ? 'cheer' : null} style={{ height: place === 1 ? 72 : 60 }} />
                     <div className="mt-1 max-w-full truncate text-sm font-semibold">{m.userId === me ? 'You' : m.name}</div>
                     <div className="font-display text-sm tabular-nums text-ink-dim">{formatMetric('distance', m.distanceM, units)}</div>
                     <div className={`mt-1 grid w-full place-items-center rounded-t-lg border border-b-0 border-line bg-panel-2 font-display text-xl font-bold ${place === 1 ? 'h-14' : place === 2 ? 'h-10' : 'h-7'}`}>{place}</div>

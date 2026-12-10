@@ -23,10 +23,10 @@ import { Select } from '../../../ui/form'
 import { useNow } from '../../../ui/useNow'
 import { ReactionIcon } from '../reaction-icons'
 import { SafetyMenu } from '../safety'
-import { Empty, RiderFace } from '../shared'
+import { Empty } from '../shared'
 import { money } from './format'
 import { Sticker, StickerPicker } from './Sticker'
-import { headImage } from './avatar-image'
+import { LiveFigure } from './LiveFigure'
 import { bookShown } from './use-crew-race'
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -80,13 +80,11 @@ function Body({ text, mentioned }: { text: string; mentioned: readonly string[] 
   )
 }
 
-/** A crew-mate's pixel head in their helmet, or their photo or initial while the avatars load. */
-function Head({ card, rider }: { card: AvatarCard | null; rider: { name: string; photo: string | null } }) {
-  const url = headImage(card)
-  if (!url) return <RiderFace rider={rider} size="md" />
+/** A crew-mate's pixel head in their helmet, alive (blinking, glancing about). */
+function Head({ card, seed }: { card: AvatarCard | null; seed: string }) {
   return (
     <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl border border-line bg-panel-2">
-      <img src={url} alt="" width={40} height={40} style={{ imageRendering: 'pixelated' }} draggable={false} />
+      <LiveFigure card={card} seed={seed} crop="head" style={{ width: 40, height: 40 }} />
     </span>
   )
 }
@@ -304,7 +302,7 @@ export function SmackBoard({ crew, me, people, avatars }: { crew: Crew; me: stri
           const mentioned = p.mentions.map((id) => people.get(id)).filter((n): n is string => !!n)
           return (
             <li key={p.id} className={cn('group flex items-end gap-2', mine && 'flex-row-reverse')} data-testid="smack-post-row">
-              <Head card={avatars.get(p.author) ?? null} rider={p} />
+              <Head card={avatars.get(p.author) ?? null} seed={p.author} />
               <div className={cn('flex min-w-0 max-w-[80%] flex-col gap-1', mine && 'items-end')}>
                 <div className={cn('flex items-baseline gap-2 px-1 text-xs', mine && 'flex-row-reverse')}>
                   <span className="font-semibold">{mine ? 'You' : p.name}</span>

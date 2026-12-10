@@ -22,8 +22,8 @@ import { Button } from '../../../ui/Button'
 import { cn } from '../../../ui/cn'
 import { useReducedMotion } from '../../../ui/use-reduced-motion'
 import { WARDROBE_ACCENT } from '../../../wardrobe/store'
-import { figureImage } from './avatar-image'
-import { paintArt } from './CrewBanner'
+import { LiveFigure } from './LiveFigure'
+import { paintArt } from './figure-loop'
 import { signedTime } from './format'
 
 /** A whole race plays in this long. */
@@ -183,10 +183,9 @@ export function RaceRun({ race, entries, me }: { race: CrewRace; entries: readon
         <div className="flex flex-wrap items-end gap-4 rounded-xl border border-line bg-panel-2 px-3 py-2" data-testid="race-run-pen">
           <span className="eyebrow text-ink-faint">At the finish</span>
           {finished.map((r, i) => {
-            const img = figureImage(r.avatar, i === 0 ? 'cheer' : 'stand')
             return (
               <div key={r.id} className="flex flex-col items-center text-center motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-left-4">
-                {img && <img src={img.url} alt="" height={i === 0 ? 52 : 44} width={(img.w * (i === 0 ? 52 : 44)) / img.h} style={{ imageRendering: 'pixelated' }} />}
+                <LiveFigure card={r.avatar} seed={r.id} mood={0.8} emote={i === 0 ? 'cheer' : null} style={{ height: i === 0 ? 52 : 44 }} />
                 <span className="text-xs font-semibold">
                   {i + 1}. {r.name}
                 </span>
