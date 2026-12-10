@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { ChevronDown, ChevronUp, Volume2, VolumeX } from 'lucide-react'
+import { coachAvatar } from '@core/avatar/coaches'
 import { ART_H, pixelLayout, SMOKE_HOLD_MS, type PixelLayout } from '@core/pixel-road'
 import { usePulledPork } from '../../brand/hog/use-pulled-pork'
 import { avatarHue } from '../../coach/avatar'
@@ -94,7 +95,9 @@ function Scene({ ftpW, coachHue, personaId, coachOn, muted }: { ftpW: number; co
 
   // the bubble rides over the coach's head, and a new one starts there
   const { bubbleRef, onCoachHead } = useBubblePlace(layout)
-  usePixelLoop(canvas, layout, { ftpW, coachHue, reduced, onPlace, onCoachHead })
+  // a coach drawn as an avatar rides in their own kit; the others in a jersey of their colour
+  const coachLook = coachAvatar(personaId)?.look
+  usePixelLoop(canvas, layout, { ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead })
   const { onRoadClick, reveal } = useSmoker(canvas, layout)
 
   return (

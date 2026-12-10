@@ -34,16 +34,18 @@ test('Settings: Bibi is a caricature that swaps photos with every sample', async
   await silenceVoice(page)
   await page.getByRole('link', { name: 'Settings', exact: true }).click()
   await page.getByRole('tab', { name: 'Coach' }).click()
-  await page.getByTestId('persona-bibi').click()
-  const toon = page.getByRole('img', { name: /Bibi, riding a bike/ })
-  await expect(toon).toBeVisible()
-  // every photo layer actually loads
+  await page.getByTestId('coach-change').click()
+  // every photo layer of Bibi's icon in the picker actually loads
+  await expect(page.getByTestId('persona-bibi')).toBeVisible()
   const loaded = await page.evaluate(async () => {
     const imgs = [...document.querySelectorAll('[data-testid="persona-bibi"] img')] as HTMLImageElement[]
     await Promise.all(imgs.map((i) => i.decode()))
     return imgs.map((i) => i.naturalWidth)
   })
   expect(loaded).toEqual([288, 288])
+  await page.getByTestId('persona-bibi').click()
+  const toon = page.getByRole('img', { name: /Bibi, riding a bike/ })
+  await expect(toon).toBeVisible()
 
   const heads = [await toon.getAttribute('data-head')]
   for (let i = 0; i < 3; i++) {
@@ -112,6 +114,7 @@ test('Settings: The Donald has his own caricature, four photos and a long red ti
   await silenceVoice(page)
   await page.getByRole('link', { name: 'Settings', exact: true }).click()
   await page.getByRole('tab', { name: 'Coach' }).click()
+  await page.getByTestId('coach-change').click()
   await page.getByTestId('persona-trump').click()
   const toon = page.getByRole('img', { name: /The Donald, riding a bike/ })
   await expect(toon).toBeVisible()

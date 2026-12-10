@@ -13,6 +13,8 @@ import { BRAND } from '../pixel-road/palettes'
 import { pedalFrame, SpriteCache, spokeFrame } from '../pixel-road/sprites'
 import type { ArmPose, AvatarFocus, Pose } from './animate'
 import { Art } from './art'
+import { coachDetails, coachHasHair, coachHead } from './coach-face'
+import type { CoachFace } from './coaches'
 
 export const AVATAR_W = 120
 export const AVATAR_H = 120
@@ -137,12 +139,17 @@ function legAt(p: PantsLook, o: number, skin: Pixel): Pixel {
 export interface FigureOptions {
   /** Its back to us (turning round). */
   back?: boolean
+  /** A coach off the bike (core/avatar/coaches.ts): their hat or hair and their own face, in place of the helmet, the rider's face and the shades. */
+  face?: CoachFace
 }
 
 /** The rider standing, face on (or from behind), feet on `g`, in `look`. */
 export function drawFigure(look: Look, pose: Pose, g: number, opts: FigureOptions = {}): Art {
   const back = !!opts.back
+  const coach = opts.face
   const female = look.body.sex === 'female'
+  /** The torso's half-width: a build wider than most for some coaches. */
+  const hwAt = (o: number) => halfWidth(o, female) + (coach?.wide ? 2 : 0)
   const skin = hex(look.body.skin)
   const hair = hex(look.body.hair)
   const j = look.jersey
@@ -174,7 +181,7 @@ export function drawFigure(look: Look, pose: Pose, g: number, opts: FigureOption
   }
   const hx = cx
   const hy = U(60) + (pose.slump ? 1 : 0)
-  if (female && !back) {
+  if (female && !back && (!coach || coachHasHair(coach))) {
     // the ponytail out the back of the helmet, swinging behind the head
     const s = pose.swing
     body.line(hx + 8, hy - 6, hx + 13 + s, hy + 1, hair, 4)
@@ -195,7 +202,7 @@ export function drawFigure(look: Look, pose: Pose, g: number, opts: FigureOption
       body.dot(x0 + w - 1, g - o, shade(c, 0.18))
     }
     // the hips join over the crotch
-    for (let o = 21; o <= 24; o++) body.rect(cx - halfWidth(25, female), g - o, halfWidth(25, female) * 2 + 1, 1, pantsBase)
+    for (let o = 21; o <= 24; o++) body.rect(cx - hwAt(25), g - o, hwAt(25) * 2 + 1, 1, pantsBase)
     if (p.pattern === 'panel') for (let o = 16; o <= 23; o++) body.dot(lx + side * 2, g - o, hex(p.trim))
     if (p.pattern === 'baggies') body.rect(side < 0 ? lx - 3 : lx + 2, g - 19, 2, 4, hex(p.trim))
     if (p.pattern === 'jeans') {
@@ -220,21 +227,21 @@ export function drawFigure(look: Look, pose: Pose, g: number, opts: FigureOption
 
   // ---- the torso
   for (let o = 25; o <= 46; o++) {
-    const hw = halfWidth(o, female)
+    const hw = hwAt(o)
     for (let x = -hw; x <= hw; x++) body.dot(cx + x, U(o), jerseyAt(j, back ? -x : x, o, false))
     body.dot(cx + hw, U(o), shade(body.get(cx + hw, U(o)), 0.2))
   }
   if (p.pattern === 'greaves') {
     // the tunic's skirt flares out under the breastplate, its hem in scallops
     for (let o = 17; o <= 26; o++) {
-      const hw = halfWidth(26, female) + Math.round((26 - o) * 0.35)
+      const hw = hwAt(26) + Math.round((26 - o) * 0.35)
       for (let x = -hw; x <= hw; x++) if (o > 17 || (x + 40) % 3 !== 0) body.dot(cx + x, U(o), pantsBase)
     }
   }
   if (bare) cuirass(body, j, cx, U, back)
   if (back) {
     // three pockets across the back of the jersey
-    const hw = halfWidth(28, female)
+    const hw = hwAt(28)
     for (let x = -hw + 1; x <= hw - 1; x++) body.dot(cx + x, U(30), shade(body.get(cx + x, U(30)), 0.3))
     for (const x of [-hw + 1 + Math.round((2 * hw - 2) / 3), -hw + 1 + Math.round((2 * (2 * hw - 2)) / 3)]) for (let o = 26; o <= 30; o++) body.dot(cx + x, U(o), shade(body.get(cx + x, U(o)), 0.3))
   }
@@ -245,7 +252,13 @@ export function drawFigure(look: Look, pose: Pose, g: number, opts: FigureOption
   const faceRx = female ? 10 : 11
   body.ellipse(hx, hy, faceRx, 11, skin)
   for (const s of [-1, 1] as const) body.rect(s < 0 ? hx - faceRx - 1 : hx + faceRx, hy - 1, 2, 4, shade(skin, 0.15))
-  if (back) {
+  if (coach && !coachHasHair(coach)) {
+    // bald (a fringe of hair round the back and sides), or no hair at all
+    if (coach.hair === 'bald') {
+      if (back) body.ellipse(hx, hy - 1, faceRx, 8, hair, (_x, y) => y >= hy - 3 && y <= hy + 4)
+      else for (const s of [-1, 1] as const) body.rect(s < 0 ? hx - faceRx : hx + faceRx - 1, hy - 4, 2, 4, hair)
+    }
+  } else if (back) {
     // the back of the head under the helmet: short hair, or long down to the collar
     body.ellipse(hx, hy - 1, faceRx, female ? 10 : 8, hair, (_x, y) => y <= hy + (female ? 9 : 5))
     if (female) {
@@ -259,7 +272,8 @@ export function drawFigure(look: Look, pose: Pose, g: number, opts: FigureOption
     for (const s of [-1, 1] as const) body.rect(s < 0 ? hx - faceRx : hx + faceRx - 1, hy - 5, 2, 3, hair)
   }
 
-  helmetShape(body, look.helmet, hx, hy, hair, back, pose)
+  if (coach) coachHead(body, coach, hx, hy, faceRx, skin, hair, back)
+  else helmetShape(body, look.helmet, hx, hy, hair, back, pose)
   body.outline(NIGHT)
 
   // ---- details inside the outline
@@ -268,19 +282,22 @@ export function drawFigure(look: Look, pose: Pose, g: number, opts: FigureOption
     for (let o = 37; o <= 46; o++) body.dot(cx, U(o), shade(body.get(cx, U(o)), 0.25))
     body.rect(cx - 2, U(46), 5, 1, shade(body.get(cx - 2, U(46)), 0.3))
   }
-  if (!back) face(body, look, pose, hx, hy)
-  // shades go on under the helmet's details: a track visor's lens over them, and none under the helm's cheek guards
-  // (as on the Pixel Road)
-  if (!back && look.helmet.shape !== 'crested') eyewear(body, look.eyewear, hx, hy)
-  // from behind, goggles show only their strap
-  else if (back && look.eyewear.shape === 'goggles') body.rect(hx - faceRx, hy, faceRx * 2 + 1, 2, shade(hex(look.eyewear.frame), 0.2))
-  helmetDetails(body, look.helmet, hx, hy, back, hair, skin)
+  if (coach) coachDetails(body, coach, pose, hx, hy, faceRx, skin, hair, U(46), back)
+  else {
+    if (!back) face(body, look, pose, hx, hy)
+    // shades go on under the helmet's details: a track visor's lens over them, and none under the helm's cheek guards
+    // (as on the Pixel Road)
+    if (!back && look.helmet.shape !== 'crested') eyewear(body, look.eyewear, hx, hy)
+    // from behind, goggles show only their strap
+    else if (back && look.eyewear.shape === 'goggles') body.rect(hx - faceRx, hy, faceRx * 2 + 1, 2, shade(hex(look.eyewear.frame), 0.2))
+    helmetDetails(body, look.helmet, hx, hy, back, hair, skin)
+  }
 
   // ---- arms, on a layer of their own so an arm across the body keeps its outline
   for (const side of [-1, 1] as const) {
     const pose1 = back ? (side < 0 ? pose.armR : pose.armL) : side < 0 ? pose.armL : pose.armR
     const a = ARMS[pose1]
-    const hw = halfWidth(46, female)
+    const hw = hwAt(46)
     const sh: Vec = [cx + side * (hw - 1), U(45)]
     const el: Vec = [sh[0] + side * a.e[0], sh[1] + a.e[1]]
     const hand: Vec = [sh[0] + side * a.h[0], sh[1] + a.h[1]]
@@ -783,6 +800,8 @@ export interface SceneOptions {
   /** 0 day .. 1 night. */
   night: number
   bike?: boolean
+  /** A coach, off the bike: their face and hat (FigureOptions.face). */
+  face?: CoachFace
 }
 
 /** The whole picture: backdrop, bike, shadow and the rider in their pose. */
@@ -792,8 +811,27 @@ export function drawAvatarScene(look: Look, pose: Pose, opts: SceneOptions): Art
   if (opts.bike !== false) art.paste(drawBike(look.bike, GROUND))
   drawShadow(art, pose.lift, GROUND)
   const turn = Math.abs(pose.turn) < 0.18 ? Math.sign(pose.turn || 1) * 0.18 : pose.turn
-  const figure = drawFigure(look, { ...pose, armL: opts.bike === false && pose.armL === 'rest' ? 'down' : pose.armL }, GROUND - pose.lift, { back: turn < 0 })
+  const figure = drawFigure(look, { ...pose, armL: opts.bike === false && pose.armL === 'rest' ? 'down' : pose.armL }, GROUND - pose.lift, { back: turn < 0, face: opts.face })
   art.paste(figure, 0, 0, Math.abs(turn), CX)
+  return art
+}
+
+// ---------- a coach's portrait: head and shoulders, for their icon ----------
+
+/** The portrait's size, art px (square). */
+export const PORTRAIT = 40
+/** Standing still, arms down, smiling: the portrait's pose. */
+const STILL: Pose = { lift: 0, breath: 0, sway: 0, look: 0, lookDown: false, eyes: 'open', mouth: 'smile', armL: 'down', armR: 'down', turn: 1, slump: false, swing: 0, spin: 0 }
+
+/** A coach's head and shoulders, hat and all, on nothing (the icon puts their colour behind). */
+export function drawCoachPortrait(look: Look, face: CoachFace): Art {
+  const figure = drawFigure(look, STILL, GROUND, { face })
+  const art = new Art(PORTRAIT, PORTRAIT)
+  // the head's middle is 60 up from the feet; a crown's points and a campaign hat go up 18 above it (40 px is twice
+  // over in a 40 px icon on a Retina screen)
+  const x0 = CX - PORTRAIT / 2
+  const y0 = GROUND - 60 - 20
+  for (let y = 0; y < PORTRAIT; y++) art.px.set(figure.px.subarray((y0 + y) * AVATAR_W + x0, (y0 + y) * AVATAR_W + x0 + PORTRAIT), y * PORTRAIT)
   return art
 }
 

@@ -107,10 +107,21 @@ describe('the rider in a look', () => {
     expect(cache.get({ ...key, look: look() })).toBe(a)
   })
 
-  it('never dresses anyone but the rider', () => {
-    const coach = rasterSprite({ kind: 'coach', frame: 0, spoke: 0, tilt: 0, standing: false, jerseyHue: 120 })
-    const dressed = rasterSprite({ kind: 'coach', frame: 0, spoke: 0, tilt: 0, standing: false, jerseyHue: 120, look: look({ jersey: 'jersey.hoops' }) })
-    expect(dressed.px.join()).toBe(coach.px.join())
+  it('dresses a drawn coach in their own look, and never Sir Loin or the ghost', () => {
+    const key = { frame: 0, spoke: 0, tilt: 0, standing: false }
+    const coach = rasterSprite({ kind: 'coach', ...key, jerseyHue: 120 })
+    const dressed = rasterSprite({ kind: 'coach', ...key, jerseyHue: 120, look: look({ jersey: 'jersey.hoops' }) })
+    expect(dressed.px.join()).not.toBe(coach.px.join())
+    // the coach in a look is drawn as the rider in it would be
+    expect(dressed.px.join()).toBe(rasterSprite({ kind: 'rider', ...key, look: look({ jersey: 'jersey.hoops' }) }).px.join())
+    for (const kind of ['hog', 'ghost'] as const) expect(rasterSprite({ kind, ...key, look: look({ jersey: 'jersey.hoops' }) }).px.join(), kind).toBe(rasterSprite({ kind, ...key }).px.join())
+  })
+
+  it('keeps a coach in a look apart from the rider in the cache', () => {
+    const cache = new SpriteCache()
+    const key = { frame: 0, spoke: 0, tilt: 0, standing: false, look: look() }
+    expect(cache.get({ kind: 'coach', ...key })).not.toBe(cache.get({ kind: 'rider', ...key }))
+    expect(cache.get({ kind: 'coach', ...key, jerseyHue: 40 })).not.toBe(cache.get({ kind: 'coach', ...key, look: look({ jersey: 'jersey.hoops' }) }))
   })
 })
 

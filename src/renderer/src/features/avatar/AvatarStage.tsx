@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { ZoomIn, ZoomOut } from 'lucide-react'
 import { AvatarClock, pickTrick, type AvatarFocus, type Emote } from '@core/avatar/animate'
 import { AVATAR_H, AVATAR_W, drawAvatarScene, drawRidingScene, focusZoom, nightAt, RIDING_H, RIDING_W } from '@core/avatar/figure'
+import type { CoachFace } from '@core/avatar/coaches'
 import type { Look } from '@core/wardrobe'
 import { patchSettings, useSettings } from '../../stores/settings'
 import { cn } from '../../ui/cn'
@@ -71,16 +72,21 @@ export interface AvatarStageProps {
   seed?: number
   className?: string
   label?: string
+  /** A coach off the bike (core/avatar/coaches.ts): their own face and hat, in pixels only. */
+  face?: CoachFace
+  /** Saying a line: the mouth moves. */
+  talking?: boolean
 }
 
-export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher = true, cue, focus = 'all', seed = 7, className, label = 'Avatar' }: AvatarStageProps) {
+export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher = true, cue, focus = 'all', seed = 7, className, label = 'Avatar', face, talking = false }: AvatarStageProps) {
   const view = useSettings((s) => s.avatar.view)
   const closeUp = useSettings((s) => s.avatar.closeUp)
   const shown: AvatarFocus = closeUp && !riding ? focus : 'all'
   const reduced = useReducedMotion()
   const [clock] = useState(() => new AvatarClock(seed, performance.now()))
   const [failed3d, setFailed3d] = useState(false)
-  const three = view === '3d' && !failed3d
+  // a coach's face is drawn in pixels only
+  const three = view === '3d' && !failed3d && !face
   const box = useRef<HTMLDivElement>(null)
   const scene = useRef<AvatarScene | null>(null)
   const last = useRef<Emote | null>(null)
@@ -131,7 +137,7 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
           {three ? (
             <Avatar3D look={look} riding={riding} mood={mood} focus={shown} reduced={reduced} onReady={(s) => (scene.current = s)} onFail={() => setFailed3d(true)} boxRef={box} />
           ) : (
-            <Avatar2D look={look} riding={riding} focus={shown} clock={clock} reduced={reduced} boxRef={box} />
+            <Avatar2D look={look} riding={riding} focus={shown} clock={clock} reduced={reduced} boxRef={box} face={face} talking={talking} />
           )}
           {says && !riding && (
             <div className="pointer-events-none absolute left-3 right-[30%] top-3 rounded-xl border border-line bg-panel px-3 py-1.5 text-sm font-semibold leading-snug text-ink shadow-md" data-testid="avatar-says">
@@ -155,7 +161,7 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
           </button>
         )}
       </div>
-      {switcher && (
+      {switcher && !face && (
         <div className="flex justify-end">
           <Segmented
             value={three ? '3d' : '2d'}
@@ -175,7 +181,25 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
   )
 }
 
-function Avatar2D({ look, riding, focus, clock, reduced, boxRef }: { look: Look; riding: boolean; focus: AvatarFocus; clock: AvatarClock; reduced: boolean; boxRef: React.RefObject<HTMLDivElement | null> }) {
+function Avatar2D({
+  look,
+  riding,
+  focus,
+  clock,
+  reduced,
+  boxRef,
+  face,
+  talking = false,
+}: {
+  look: Look
+  riding: boolean
+  focus: AvatarFocus
+  clock: AvatarClock
+  reduced: boolean
+  boxRef: React.RefObject<HTMLDivElement | null>
+  face?: CoachFace
+  talking?: boolean
+}) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const last = useRef(-Infinity)
   const [night] = useState(() => nightAt(new Date()))
@@ -187,7 +211,10 @@ function Avatar2D({ look, riding, focus, clock, reduced, boxRef }: { look: Look;
       if (!el || !ctx) return
       if (now - last.current < FRAME_MS) return
       last.current = now
-      const art = riding ? drawRidingScene(look, reduced ? 0 : now, night) : drawAvatarScene(look, clock.pose(now, reduced), { night })
+      const pose = clock.pose(now, reduced)
+      // talking: the mouth opens and shuts as the line is said (held still under Reduce Motion)
+      if (talking && !reduced && Math.floor(now / 160) % 2 === 1) pose.mouth = 'open'
+      const art = riding ? drawRidingScene(look, reduced ? 0 : now, night) : drawAvatarScene(look, pose, { night, face })
       if (el.width !== art.w) {
         el.width = art.w
         el.height = art.h
@@ -196,7 +223,7 @@ function Avatar2D({ look, riding, focus, clock, reduced, boxRef }: { look: Look;
       new Uint32Array(img.data.buffer).set(art.px)
       ctx.putImageData(img, 0, 0)
     },
-    [look, riding, reduced, night, clock],
+    [look, riding, reduced, night, clock, face, talking],
   )
   // a first frame at once, and again whenever the look or the ride changes
   useEffect(() => {

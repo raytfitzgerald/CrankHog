@@ -28,7 +28,7 @@ export interface CastInput {
   /** Art px a standing rider rises on the down stroke (0 under Reduce Motion). */
   bob?: number
   jerseyHue?: number
-  /** The rider's wardrobe; the rider wears it, nobody else. */
+  /** A wardrobe: the rider's, or a drawn coach's (core/avatar/coaches.ts); Sir Loin and the ghost ride as they are. */
   look?: Look
 }
 

@@ -6,19 +6,10 @@ import { PACKS, type PersonaPack } from '@core/persona'
 import { DEFAULT_SETTINGS, type AppSettings } from '@shared/settings'
 import { isNative } from '../platform/native'
 
-export const HIDDEN_ON_PHONE: ReadonlySet<string> = new Set([
-  'trump',
-  'bibi',
-  'hillary',
-  'barack',
-  'charlie-kirk',
-  'elizabeth-holmes',
-  'iron-mike',
-  'eric-andre',
-  'dj-khaled',
-  'shrek',
-  'slender-man',
-])
+/** The coaches who parody real people (the Famous faces in the coach picker). */
+export const PARODIES: ReadonlySet<string> = new Set(['trump', 'bibi', 'hillary', 'barack', 'charlie-kirk', 'elizabeth-holmes', 'iron-mike', 'eric-andre', 'dj-khaled'])
+
+export const HIDDEN_ON_PHONE: ReadonlySet<string> = new Set([...PARODIES, 'shrek', 'slender-man'])
 
 export const personaHidden = (id: string): boolean => isNative() && HIDDEN_ON_PHONE.has(id)
 

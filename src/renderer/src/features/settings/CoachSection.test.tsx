@@ -11,6 +11,12 @@ import { settingsStore } from '../../stores/settings'
 import { CoachSection } from './CoachSection'
 
 const flush = () => act(() => new Promise<void>((r) => setTimeout(r, 0)))
+/** Opens the coach picker and picks one. */
+const pick = async (id: string) => {
+  fireEvent.click(screen.getByTestId('coach-change'))
+  fireEvent.click(screen.getByTestId(`persona-${id}`))
+  await flush()
+}
 
 beforeEach(() => {
   localStorage.clear()
@@ -27,7 +33,10 @@ describe('CoachSection', () => {
     await db().open()
     render(<CoachSection />)
     await flush()
+    fireEvent.click(screen.getByTestId('coach-change'))
     fireEvent.click(screen.getByTestId('persona-add-custom'))
+    await flush()
+    expect(screen.queryByTestId('coach-picker')).toBeNull()
     const save = screen.getByTestId('custom-coach-save')
     expect((save as HTMLButtonElement).disabled).toBe(true) // no name yet
     fireEvent.change(screen.getByTestId('custom-coach-name'), { target: { value: 'Uncle Rog' } })
@@ -45,13 +54,23 @@ describe('CoachSection', () => {
     const [coach] = customCoachStore.getState().coaches
     expect(coach).toMatchObject({ name: 'Uncle Rog', phrases: [{ text: 'Right then. Legs on.', moment: 'any' }] })
     expect(settingsStore.getState().coach.personaId).toBe(coach!.id)
+    // the card shows them, with a way to edit them
+    expect(screen.getByTestId('coach-current').textContent).toContain('Uncle Rog')
+    expect(screen.getByTestId(`persona-edit-${coach!.id}`)).toBeTruthy()
+    fireEvent.click(screen.getByTestId('coach-change'))
     expect(screen.getByTestId(`persona-${coach!.id}`).getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByTestId(`persona-${coach!.id}`).textContent).toContain('A retired domestique.')
   })
 
-  it('lists every persona with its style', async () => {
+  it('keeps the list in the picker, every persona with its style, grouped', async () => {
     render(<CoachSection />)
     await flush()
+    expect(screen.queryByTestId('persona-bibi')).toBeNull()
+    fireEvent.click(screen.getByTestId('coach-change'))
+    const picker = screen.getByTestId('coach-picker')
+    expect([...picker.querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Characters', 'Famous faces', 'Your coaches'])
+    expect(within(screen.getByRole('region', { name: 'Famous faces' })).queryByTestId('persona-drill-sergeant')).toBeNull()
+    expect(within(screen.getByRole('region', { name: 'Famous faces' })).getByTestId('persona-trump')).toBeTruthy()
     for (const p of PACKS) {
       const card = screen.getByTestId(`persona-${p.meta.id}`)
       expect(card.textContent).toContain(p.meta.name)
@@ -59,13 +78,52 @@ describe('CoachSection', () => {
     }
   })
 
-  it('selects Bibi when that card is picked', async () => {
+  it('selects Bibi when that card is picked, and closes', async () => {
     render(<CoachSection />)
     await flush()
-    fireEvent.click(screen.getByTestId('persona-bibi'))
-    await flush()
+    await pick('bibi')
     expect(settingsStore.getState().coach.personaId).toBe('bibi')
+    expect(screen.queryByTestId('coach-picker')).toBeNull()
+    expect(screen.getByTestId('coach-current').textContent).toContain('Bibi')
+    fireEvent.click(screen.getByTestId('coach-change'))
     expect(screen.getByTestId('persona-bibi').getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('finds a coach by name or style, and says so when nobody fits', async () => {
+    render(<CoachSection />)
+    await flush()
+    fireEvent.click(screen.getByTestId('coach-change'))
+    const search = screen.getByRole('textbox', { name: 'Search coaches' })
+    fireEvent.change(search, { target: { value: 'HONKS' } })
+    const tiles = () => [...screen.getByTestId('coach-picker').querySelectorAll('[data-testid^="persona-"]')].map((t) => t.getAttribute('data-testid'))
+    expect(tiles()).toEqual(['persona-angry-goose'])
+    fireEvent.change(search, { target: { value: 'sergeant' } })
+    expect(tiles()).toEqual(['persona-drill-sergeant'])
+    fireEvent.change(search, { target: { value: 'nobody at all' } })
+    expect(tiles()).toEqual([])
+    expect(screen.getByTestId('coach-search-none')).toBeTruthy()
+  })
+
+  it('opens on everyone again after a pick made from a search', async () => {
+    render(<CoachSection />)
+    await flush()
+    fireEvent.click(screen.getByTestId('coach-change'))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search coaches' }), { target: { value: 'ruler' } })
+    fireEvent.click(screen.getByTestId('persona-the-overlord'))
+    await flush()
+    fireEvent.click(screen.getByTestId('coach-change'))
+    expect((screen.getByRole('textbox', { name: 'Search coaches' }) as HTMLInputElement).value).toBe('')
+    expect(screen.getByTestId('persona-bibi')).toBeTruthy()
+  })
+
+  it('stands a coach drawn as an avatar on the card, in pixels', async () => {
+    render(<CoachSection />)
+    await flush()
+    await pick('the-overlord')
+    expect(within(screen.getByTestId('coach-current')).getByTestId('avatar-stage')).toBeTruthy()
+    expect(screen.queryByTestId('coach-toon')).toBeNull()
+    // pixels only: no 2D / 3D switch
+    expect(screen.queryByRole('radiogroup', { name: 'Draw the avatar' })).toBeNull()
   })
 
   it('previews a sample line in the chosen persona', async () => {
@@ -79,9 +137,8 @@ describe('CoachSection', () => {
     resetHeadCycles()
     render(<CoachSection />)
     await flush()
-    expect(screen.queryByTestId('coach-toon')).toBeNull() // the drill sergeant is a monogram
-    fireEvent.click(screen.getByTestId('persona-bibi'))
-    await flush()
+    expect(screen.queryByTestId('coach-toon')).toBeNull() // the drill sergeant is drawn in pixels
+    await pick('bibi')
     const toon = screen.getByRole('img', { name: /Bibi, riding a bike/ })
     const heads = [toon.dataset.head]
     for (let i = 0; i < 3; i++) {
@@ -97,8 +154,7 @@ describe('CoachSection', () => {
     resetHeadCycles()
     render(<CoachSection />)
     await flush()
-    fireEvent.click(screen.getByTestId('persona-trump'))
-    await flush()
+    await pick('trump')
     const toon = screen.getByRole('img', { name: /The Donald, riding a bike/ })
     expect(toon.querySelector('[data-part="tie"]')?.getAttribute('fill')).toBe('#d7263d')
     const heads = [toon.dataset.head]
@@ -156,7 +212,9 @@ describe('a custom coach\'s master prompt', () => {
     await db().open()
     render(<CoachSection />)
     await flush()
+    fireEvent.click(screen.getByTestId('coach-change'))
     fireEvent.click(screen.getByTestId('persona-add-custom'))
+    await flush()
     fireEvent.change(screen.getByTestId('custom-coach-name'), { target: { value: 'Coach K' } })
     fireEvent.change(screen.getByTestId('custom-coach-instructions'), { target: { value: 'Half Ironman on 14 June. Keep runs under 90 minutes.' } })
     expect(screen.getByTestId('custom-coach-editor').textContent).toMatch(/52 \/ 8,?000/)

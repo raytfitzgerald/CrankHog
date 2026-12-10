@@ -165,8 +165,8 @@ const hash = (n: number) => {
 
 export function riderLayer(
   points: readonly RoutePoint[],
-  /** The rider's and coach's kits; the rider wears `look` (their wardrobe) when given. */
-  kits: { rider: Kit; coach: Kit; look?: Look },
+  /** The rider's and coach's kits; the rider wears `look` (their wardrobe) when given, a drawn coach `coachLook`. */
+  kits: { rider: Kit; coach: Kit; look?: Look; coachLook?: Look },
   /** The coach's photo heads, for the coaches drawn from photos; the others ride in their kit's colours. */
   coachHeads: { personaId: string; heads: readonly ToonHead[] } | null = null,
   journey: RiderLayerRoad = { bridges: [], deckAt: () => 0, stripeAt: () => '#8d887c' },
@@ -322,7 +322,7 @@ export function riderLayer(
     })
     .catch((e: unknown) => console.error('[riders] the rider could not be built', e))
   const coachFace = coachHeads && coachHeads.heads.length > 0 ? new PhotoHead(coachHeads.personaId, coachHeads.heads) : null
-  RiderRig.create(kits.coach)
+  RiderRig.create(kits.coach, kits.coachLook)
     .then((r) => {
       if (removed) return r.dispose()
       coach = r
