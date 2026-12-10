@@ -81,14 +81,21 @@ alter table public.crew_race_lines alter column anchor_center_s set not null, al
 
 -- lines already up when this runs (hosted had races before it): each card's line becomes its rider's anchor, now, so
 -- the first move after this is held to it like any other; its spread brought inside the band. Harmless on a database
--- with no races, and when run again (a rider who has a line keeps it)
+-- with no races, and when run again (a rider who has a line keeps it). Everything is worked in numeric and clamped
+-- before it's made an integer, so no number an early draft let in (any size at all) can stop the migration
 insert into public.crew_race_lines (race_id, user_id, center_s, sigma_s, set_at, anchor_center_s, anchor_sigma_s, anchor_at)
-  select e.race_id, e.user_id, x.c, y.s, now(), x.c, y.s, now()
-  from public.crew_race_entries e
-  cross join lateral (select round((e.card #>> '{line,centerS}')::numeric)::integer as c) x
-  cross join lateral (select least(greatest(round((e.card #>> '{line,sigmaS}')::numeric)::integer, ceil(x.c * 0.02)::integer), floor(x.c * 0.16)::integer) as s) y
-  where jsonb_typeof(e.card #> '{line,centerS}') = 'number' and jsonb_typeof(e.card #> '{line,sigmaS}') = 'number'
-    and x.c between 60 and 172800
+  select y.race_id, y.user_id, y.c::integer, y.s::integer, now(), y.c::integer, y.s::integer, now()
+  from (
+    select x.race_id, x.user_id, x.c,
+           least(greatest(coalesce(x.sn, 0), ceil(x.c * 0.02)), floor(x.c * 0.16)) as s
+    from (
+      select e.race_id, e.user_id,
+             case when jsonb_typeof(e.card #> '{line,centerS}') = 'number' then round((e.card #>> '{line,centerS}')::numeric) end as c,
+             case when jsonb_typeof(e.card #> '{line,sigmaS}') = 'number' then round((e.card #>> '{line,sigmaS}')::numeric) end as sn
+      from public.crew_race_entries e
+    ) x
+    where x.c between 60 and 172800
+  ) y
 on conflict (race_id, user_id) do nothing;
 
 alter table public.crew_race_lines enable row level security;
@@ -271,15 +278,24 @@ end $$;
 /** A rider's line in the book now: in the race and the crew, sharing it, in the book, not out of Community, not stale. */
 create or replace function public.crew_book_line(p_race uuid, p_user uuid, out center_s double precision, out sigma_s double precision)
 language sql stable security definer set search_path = '' as $$
-  select (e.card #>> '{line,centerS}')::double precision, greatest((e.card #>> '{line,sigmaS}')::double precision, 1)
+  -- the spread brought into the band the app keeps to (2 % to 16 % of the centre): a card from before the band is
+  -- priced as if it were inside it, until its rider's app puts up a new one
+  select x.c, greatest(least(x.s, x.c * 0.16), x.c * 0.02, 1)
   from public.crew_race_entries e
+  -- read only when they're numbers of a sane size (an early draft took any card)
+  cross join lateral (
+    select case when jsonb_typeof(e.card #> '{line,centerS}') = 'number' and (e.card #>> '{line,centerS}')::numeric between 0 and 1e9
+                then (e.card #>> '{line,centerS}')::double precision end as c,
+           case when jsonb_typeof(e.card #> '{line,sigmaS}') = 'number' and (e.card #>> '{line,sigmaS}')::numeric between 0 and 1e9
+                then (e.card #>> '{line,sigmaS}')::double precision end as s
+  ) x
   join public.crew_races r on r.id = e.race_id
   left join public.crew_race_lines l on l.race_id = e.race_id and l.user_id = e.user_id
   where e.race_id = p_race and e.user_id = p_user and e.shares and e.in_book
     and public.in_crew(r.crew_id, p_user) and not public.is_banned(p_user)
     -- set since the race last changed what lines ride on (a line from before then is stale until the rider's app moves it)
     and (r.basis_at is null or l.set_at >= r.basis_at)
-    and jsonb_typeof(e.card #> '{line,centerS}') = 'number' and jsonb_typeof(e.card #> '{line,sigmaS}') = 'number'
+    and x.c is not null and x.s is not null
 $$;
 
 /** American odds from decimal odds, as core/crew-race/odds.ts americanFromDecimal gives them (whole numbers). */
