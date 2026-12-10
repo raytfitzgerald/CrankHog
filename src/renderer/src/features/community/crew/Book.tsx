@@ -90,7 +90,15 @@ function Stamp({ outcome, profit: won, open }: { outcome: Outcome; profit: numbe
 
 export function Book({ crew, race, state, me, people, reload }: { crew: Crew; race: CrewRace; state: CrewRaceState; me: string | null; people: ReadonlyMap<string, string>; reload: () => Promise<void> }) {
   const now = useNow(30_000)
-  const [more, setMore] = useState(false)
+  /** The riders whose extra lines are open. */
+  const [more, setMore] = useState<ReadonlySet<string>>(new Set())
+  const toggleMore = (id: string) =>
+    setMore((m) => {
+      const next = new Set(m)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
   const [slip, setSlip] = useState<Leg[]>([])
   const [stake, setStake] = useState('10')
   const [via, setVia] = useState<Bet['via'] | null>(null)
@@ -248,6 +256,18 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
               const prev = previousLine(l.userId, e.card)
               const move = lineMove(e.card)
               const head = headImage(e.avatar)
+              const opened = more.has(l.userId)
+              // this rider against each of the others, and their chance of the fastest split
+              const rivals = lines
+                .filter((b) => b.userId !== l.userId)
+                .map((b) => {
+                  const h = h2hOdds(l, b)
+                  return h ? ({ market: 'h2h', rider: l.userId, other: b.userId, odds: h.a } satisfies Leg) : null
+                })
+                .filter((x): x is Extract<Leg, { market: 'h2h' }> => x !== null)
+              const fastest = fastestOdds(lines).find((f) => f.userId === l.userId)
+              const fastestLeg: Leg | null = fastest ? { market: 'fastest', rider: l.userId, odds: fastest.odds } : null
+              const extras = menu.more.length > 0 || rivals.length > 0 || fastestLeg !== null
               return (
                 <div key={l.userId} className="space-y-2 border-t border-board/15 pt-3" data-testid="book-rider">
                   <div className="flex flex-wrap items-center gap-2">
@@ -259,48 +279,45 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
                         {signedTime(move)}
                       </span>
                     )}
+                    {extras && (
+                      <button
+                        type="button"
+                        className="ml-auto inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-board/80 hover:bg-board/10"
+                        onClick={() => toggleMore(l.userId)}
+                        aria-expanded={opened}
+                        aria-label={`${opened ? 'Fewer' : 'More'} lines on ${name(l.userId)}`}
+                        data-testid="book-more"
+                      >
+                        {opened ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />} {opened ? 'Fewer lines' : 'More lines'}
+                      </button>
+                    )}
                     {e.card?.line?.note && <span className="w-full text-xs italic text-board/70">{(e.card.line.coachName ? `${e.card.line.coachName}: ` : '') + e.card.line.note}</span>}
                   </div>
                   {menu.main && offerRow(menu.main, l, prev)}
-                  {more && menu.more.length > 0 && <div className="space-y-1.5 border-t border-dashed border-board/15 pt-2">{nearest(menu.more, menu.main?.lineS ?? l.centerS).map((o) => offerRow(o, l, prev))}</div>}
+                  {opened && (
+                    <div className="space-y-3 border-t border-dashed border-board/15 pt-2" data-testid="book-more-lines">
+                      {menu.more.length > 0 && <div className="space-y-1.5">{nearest(menu.more, menu.main?.lineS ?? l.centerS).map((o) => offerRow(o, l, prev))}</div>}
+                      {rivals.length > 0 && (
+                        <div className="space-y-1.5">
+                          <div className="eyebrow text-board/60">Head to head</div>
+                          <div className="flex flex-wrap gap-2">
+                            {rivals.map((leg) => (
+                              <OddsButton key={leg.other} leg={leg} label={`To beat ${name(leg.other)}`} slip={slip} onToggle={toggle} blocked={open ? blockedFor(leg) : closed} hot={hot === legKey(leg)} />
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      {fastestLeg && (
+                        <div className="space-y-1.5">
+                          <div className="eyebrow text-board/60">Fastest bike split</div>
+                          <OddsButton leg={fastestLeg} label="Fastest of all" slip={slip} onToggle={toggle} blocked={open ? blockedFor(fastestLeg) : closed} hot={hot === legKey(fastestLeg)} />
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )
             })}
-            {more && lines.length > 1 && (
-              <>
-                <div className="space-y-2 border-t border-board/15 pt-3">
-                  <div className="text-sm font-semibold">Head to head</div>
-                  <div className="space-y-1.5">
-                    {lines.flatMap((a, i) =>
-                      lines.slice(i + 1).map((b) => {
-                        const h = h2hOdds(a, b)
-                        if (!h) return null
-                        const la: Leg = { market: 'h2h', rider: a.userId, other: b.userId, odds: h.a }
-                        const lb: Leg = { market: 'h2h', rider: b.userId, other: a.userId, odds: h.b }
-                        return (
-                          <div key={`${a.userId}-${b.userId}`} className="flex flex-wrap gap-2">
-                            <OddsButton leg={la} label={`${name(a.userId)} to beat ${name(b.userId)}`} slip={slip} onToggle={toggle} blocked={open ? blockedFor(la) : closed} hot={hot === legKey(la)} />
-                            <OddsButton leg={lb} label={`${name(b.userId)} to beat ${name(a.userId)}`} slip={slip} onToggle={toggle} blocked={open ? blockedFor(lb) : closed} hot={hot === legKey(lb)} />
-                          </div>
-                        )
-                      }),
-                    )}
-                  </div>
-                </div>
-                <div className="space-y-2 border-t border-board/15 pt-3">
-                  <div className="text-sm font-semibold">Fastest bike split</div>
-                  <div className="flex flex-wrap gap-2">
-                    {fastestOdds(lines).map((f) => {
-                      const leg: Leg = { market: 'fastest', rider: f.userId, odds: f.odds }
-                      return <OddsButton key={f.userId} leg={leg} label={name(f.userId)} slip={slip} onToggle={toggle} blocked={open ? blockedFor(leg) : closed} hot={hot === legKey(leg)} />
-                    })}
-                  </div>
-                </div>
-              </>
-            )}
-            <button type="button" className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm text-board/80 hover:bg-board/10" onClick={() => setMore((m) => !m)} data-testid="book-more">
-              {more ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />} {more ? 'Fewer lines' : 'More lines'}
-            </button>
           </div>
         )}
 
