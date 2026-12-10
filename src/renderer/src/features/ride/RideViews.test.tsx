@@ -25,6 +25,7 @@ vi.mock('./ExpandedHud', () => ({
   glass: '',
   Cockpit: () => <div data-testid="cockpit" />,
   IntervalCard: () => <div data-testid="interval" />,
+  IntervalChip: () => null,
   RoadAhead: () => <div data-testid="road-ahead" />,
 }))
 vi.mock('./RideButtons', () => ({ RideButtons: () => <div data-testid="ride-buttons" /> }))

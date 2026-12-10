@@ -333,8 +333,17 @@ like CrankHog's instrument panel. These are its rules.
   where the art can't be any bigger, the room above it is the sky's own
   colour. The numbers there are the full-window view's cockpit, on a bar of
   its own under the picture rather than over the riders; the cue banner sits
-  in the sky under the controls on a solid box (its tint mixed into `panel`,
-  never see-through over the art), and the coach's bubble stays under both.
+  in the sky under the title and the interval, beside the road ahead, on a
+  solid box (its tint mixed into `panel`, never see-through over the art), and
+  the coach's bubble stays under the controls and the banner while there's sky
+  over the coach. It never comes down onto the coach: in a window too short for
+  both, it stays over their head and goes in front of what's above. Nothing
+  over the picture ever covers the riders, or the bar's numbers and buttons:
+  where the sky is short (a phone held sideways), the coach says their lines in
+  the banner, with no bubble, and a banner that would reach the riders goes up
+  over the title and the interval card instead, carrying the interval's time
+  left at its right; the coach's lines wait through an interval's last seconds
+  there. The bubble, when it has to overlap anything, is in front of it all.
   The gap to the coach and the place and weather go in solid `panel` boxes
   in the picture's bottom corners, over the ground in front of the road.
 - **The coach talks in a speech bubble** over their sprite, drawn like a

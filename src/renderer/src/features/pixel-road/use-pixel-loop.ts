@@ -35,6 +35,7 @@ import {
   weatherNow,
   weatherTimeline,
   PX_PER_M,
+  BUBBLE_TIP,
   LANE,
   ROAD_BASE,
   type BillboardContext,
@@ -300,7 +301,7 @@ export function usePixelLoop(
       if (onCoachHead && coach) {
         const s = layout.cssPerArt
         const m = view.cameraM + (coach.x - layout.riderX) / PX_PER_M
-        onCoachHead({ x: layout.offsetX + (coach.x + 6) * s, y: (ROAD_BASE - road.height(m) + LANE.coach - 48) * s })
+        onCoachHead({ x: layout.offsetX + (coach.x + 6) * s, y: (ROAD_BASE - road.height(m) + LANE.coach - BUBBLE_TIP) * s })
       }
 
       const here = mix.t < 0.5 ? mix.a : mix.b

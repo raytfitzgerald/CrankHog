@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { ART_H, ART_W_MAX, ART_W_MIN, HIGHEST_CONTACT, pixelFillLayout, pixelLayout, sameLayout, SKY_CROP_MAX, type PixelLayout } from './layout'
+import { COACH_AVATARS } from '../avatar/coaches'
+import { resolveLook } from '../wardrobe'
+import { itemsFor } from '../wardrobe/catalog'
+import { SLOTS, type Look } from '../wardrobe/look'
+import { ART_H, ART_W_MAX, ART_W_MIN, BUBBLE_GIVE, BUBBLE_TIP, CAST_REACH, castTopCss, HIGHEST_CONTACT, LANE, pixelFillLayout, pixelLayout, sameLayout, SKY_CROP_MAX, type PixelLayout } from './layout'
+import { CAST_KINDS, PEDAL_FRAMES, rasterSprite, TILT_MAX, type CastKind } from './sprites'
 
-// The full-window Pixel Road: the art filling a window at a whole number of device pixels per art pixel.
+// The full-window Pixel Road: the art filling a window at a whole number of device pixels per art pixel; and where the
+// coach's bubble points.
 
 const DPRS = [1, 1.25, 1.5, 2, 2.5, 3]
 
@@ -113,5 +119,37 @@ describe('the Pixel Road filling a window', () => {
     expect(l.cssPerArt).toBeCloseTo(200 / ART_W_MIN)
     expect(l.canvasCssW).toBeCloseTo(200)
     expect(l.offsetY + l.cssH).toBeCloseTo(400)
+  })
+})
+
+describe('the coach’s speech bubble and the riders’ reach', () => {
+  /** The highest a kind's pixels go over the far lane's wheels, art px, over every look, tilt and stance, with a standing bob. */
+  function tallest(kind: CastKind, looks: (Look | undefined)[]): number {
+    let top = 0
+    for (const look of looks)
+      for (let tilt = -TILT_MAX; tilt <= TILT_MAX; tilt++)
+        for (const standing of [false, true])
+          for (const frame of [0, PEDAL_FRAMES / 2]) {
+            const box = rasterSprite({ kind, frame, spoke: 0, tilt, standing, jerseyHue: 120, look }).box
+            top = Math.max(top, -box.y0 + (standing ? 1 : 0) - (LANE[kind] - LANE.coach))
+          }
+    return top
+  }
+
+  it('points into the sky over every coach’s head, with room to come down BUBBLE_GIVE and leave the coach whole', () => {
+    const coach = tallest('coach', [undefined, ...Object.values(COACH_AVATARS).map((c) => c.look)])
+    expect(coach).toBeGreaterThan(30)
+    expect(BUBBLE_TIP - BUBBLE_GIVE).toBeGreaterThan(coach)
+  })
+
+  it('puts the top of every rider, Sir Loin and a ghost under castTopCss, on the highest road, in any window', () => {
+    // every item the rider can wear, one at a time
+    const wardrobe = [undefined, ...SLOTS.flatMap((slot) => itemsFor(slot).map((item) => resolveLook({ [slot]: item.id }, '#77c3ff')))]
+    const reach = Math.max(...CAST_KINDS.map((kind) => tallest(kind, kind === 'rider' ? wardrobe : [undefined])))
+    expect(reach).toBe(CAST_REACH)
+    // in pixels on the screen: a phone held sideways, and a laptop's window
+    const phone = pixelFillLayout(844, 186, 3)
+    expect(castTopCss(phone)).toBe(phone.offsetY + HIGHEST_CONTACT + LANE.coach - CAST_REACH)
+    expect(castTopCss(pixelFillLayout(1100, 484, 2))).toBeCloseTo(-56 + 113 * 2.5)
   })
 })

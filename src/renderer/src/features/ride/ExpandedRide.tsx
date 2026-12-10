@@ -1,6 +1,8 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Minimize2 } from 'lucide-react'
+import { castTopCss, pixelFillLayout } from '@core/pixel-road'
+import { ergOffEffort } from '@core/ride/plan'
 import { isShortcut } from '../../app/hotkeys'
 import { pulledPorkOnPage } from '../../brand/hog/pulled-pork-on-page'
 import { useRide } from '../../stores/ride'
@@ -12,7 +14,7 @@ import { formatDuration } from '../../ui/format'
 import { CueBanner } from './CueBanner'
 import { RideButtons } from './RideButtons'
 import { useIdle } from '../../ui/use-idle'
-import { Cockpit, glass, IntervalCard, RoadAhead } from './ExpandedHud'
+import { Cockpit, glass, IntervalCard, IntervalChip, RoadAhead } from './ExpandedHud'
 import { VIEW_LABELS, type PanelView } from './ride-views'
 import { PixelRoadFill } from '../pixel-road/PixelRoad'
 import { BubbleFloor } from '../pixel-road/use-bubble-place'
@@ -30,7 +32,17 @@ const TileMap = lazy(() => import('../journeys/TileMap').then((m) => ({ default:
 // The Pixel Road's riders ride low in its frame, where the cockpit would cover
 // them, so there the cockpit has a bar of its own under the picture, as a
 // 16-bit game's numbers do, and the cue banner goes up in the sky, on a solid
-// box. The coach's bubble stays under the controls and the banner.
+// box, under the title and the interval: beside the road ahead, not under it,
+// so it stays high. The coach's bubble stays under the controls and the banner
+// while there's room over the coach (use-bubble-place). Nothing over the
+// picture covers the riders or the bar's numbers and buttons, so where the
+// picture has little sky (a phone held sideways), worked out from where its
+// riders can reach (useSky): with no room for a bubble, the coach says their
+// lines in the banner, as on the map and in 3D, and holds them through an
+// interval's last seconds and a test effort; a banner that would reach the
+// riders goes up over the title and the interval instead, carrying the
+// interval's time left; and with little room, the banner is smaller and the
+// interval card drops its last line.
 //
 // A ride moment taken while it's up is of its own sections (data-snap): on the
 // Pixel Road the picture below everything over it, and the cockpit; the map
@@ -44,17 +56,19 @@ export function ExpandedRide({ view, views, onView, onClose }: { view: PanelView
   const idle = useIdle(3_000)
   const [controls, controlsH] = useHeight()
   const road = view === 'road'
-  const { layer, floor, snap } = useBands(view)
-  const self = useRef<HTMLDivElement>(null)
+  const { layer, scene, floor, snap, roomy, compact } = useSky(road || (course !== null && tick !== null), road, `${view} ${prefs.roadAhead}`)
+  const hold = useRide((s) => s.workout !== null && ((s.plan?.segmentRemainingS ?? Infinity) <= HOLD_LAST_S || ergOffEffort(s.plan) !== null))
 
-  // focus comes into the window as it opens, and goes back to the expand button as it closes
-  useEffect(() => {
-    self.current?.focus({ preventScroll: true })
-    return () => {
+  // focus comes into the window as it appears, which on the map and in 3D can be after the first render (once the
+  // journey's first tick is in), and goes back to the expand button as it closes
+  const into = useCallback((el: HTMLDivElement | null) => el?.focus({ preventScroll: true }), [])
+  useEffect(
+    () => () => {
       if (document.activeElement && document.activeElement !== document.body) return
       document.querySelector<HTMLElement>('[data-testid="ride-expand"]')?.focus({ preventScroll: true })
-    }
-  }, [])
+    },
+    [],
+  )
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -79,7 +93,7 @@ export function ExpandedRide({ view, views, onView, onClose }: { view: PanelView
   )
   return createPortal(
     <div
-      ref={self}
+      ref={into}
       tabIndex={-1}
       className={cn('fixed inset-0 z-50 flex flex-col bg-bg text-ink outline-none', idle && 'cursor-none')}
       role="region"
@@ -88,10 +102,10 @@ export function ExpandedRide({ view, views, onView, onClose }: { view: PanelView
       data-view={view}
       data-idle={idle || undefined}
     >
-      <div className="relative min-h-0 flex-1">
+      <div ref={scene} className="relative min-h-0 flex-1">
         {road ? (
           <BubbleFloor.Provider value={floor}>
-            <PixelRoadFill />
+            <PixelRoadFill bubble={roomy} />
             {/* a ride moment's picture of the road: everything below the controls, the cue banner and the road ahead */}
             <div ref={snap} className="pointer-events-none absolute inset-x-0 bottom-0" data-snap data-testid="expanded-snap" />
           </BubbleFloor.Provider>
@@ -107,19 +121,23 @@ export function ExpandedRide({ view, views, onView, onClose }: { view: PanelView
         </div>
       )}
 
-      {/* on the Pixel Road, the cue banner under the controls, in the sky; otherwise the cockpit, along the bottom */}
+      {/* on the Pixel Road, the cue banner up in the sky with the controls; otherwise the cockpit, along the bottom */}
       <div ref={layer} className={cn('pointer-events-none absolute inset-0 flex flex-col gap-2', SAFE, road ? 'justify-start' : 'justify-between')}>
-        {/* a phone: the title and the controls on one row, the interval under them; wider: the interval between them */}
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-3">
-          <div className="flex min-w-0 flex-col items-start gap-2" data-band>
+        {/* a phone: the title and the controls on one row, the interval under them, then the cue banner; wider: the
+            interval between them, and the banner under those two, while the controls and the road ahead go down the
+            right (two rows, the second sized only by what's left of them, so the banner comes straight under the first) */}
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:grid-rows-[auto_1fr] sm:gap-3">
+          {/* the title, the interval and the banner placed, not left to flow: grid items left to flow are moved off any
+              cell another holds, so a banner over them would push them aside (or itself into a column of its own) */}
+          <div className="col-start-1 row-start-1 flex min-w-0 flex-col items-start gap-2" data-band="title">
             <TitleChip />
           </div>
-          <div className="col-span-2 row-start-2 flex justify-center sm:col-span-1 sm:col-start-2 sm:row-start-1" data-band>
-            {workout && prefs.interval && <IntervalCard />}
+          <div className="col-span-2 col-start-1 row-start-2 flex justify-center data-[under=banner]:invisible sm:col-span-1 sm:col-start-2 sm:row-start-1" data-band="interval">
+            {workout && prefs.interval && <IntervalCard compact={compact} />}
           </div>
-          <div className="col-start-2 row-start-1 flex flex-col items-end gap-2 sm:col-start-3">
+          <div className="col-start-2 row-start-1 flex flex-col items-end gap-2 sm:col-start-3 sm:row-span-2 sm:row-start-1">
             {/* the view switcher and the ride's buttons: they fade when the mouse is still, and the road ahead slides up into the corner */}
-            <div ref={controls} className={cn('flex flex-col items-end gap-2 transition-opacity duration-500', idle ? 'pointer-events-none opacity-0' : 'pointer-events-auto')} data-band>
+            <div ref={controls} className={cn('flex flex-col items-end gap-2 transition-opacity duration-500', idle ? 'pointer-events-none opacity-0' : 'pointer-events-auto')} data-band="controls">
               <div className="flex items-center gap-2">
                 {views.length > 1 && (
                   <div className="rounded-xl bg-panel/85 shadow-lg backdrop-blur-sm">
@@ -162,14 +180,29 @@ export function ExpandedRide({ view, views, onView, onClose }: { view: PanelView
               </div>
             )}
           </div>
+          {road && (
+            // under the title and the interval, or over them (data-slot="top", set by useSky: on a phone held upright, over
+            // the interval only, never the controls), stacked over their glass, and under the bubble's front (FRONT_Z)
+            <div
+              className="group/banner pointer-events-auto relative z-10 col-span-2 col-start-1 row-start-3 mx-auto w-full max-w-3xl data-[slot=top]:row-start-2 sm:col-span-2 sm:col-start-1 sm:row-start-2 sm:data-[slot=top]:row-start-1"
+              data-band="banner"
+            >
+              <CueBanner
+                solid
+                coachLines={!roomy}
+                holdLines={!roomy && hold}
+                compact={compact}
+                // over the interval card, what can't wait of it
+                aside={
+                  <span className="hidden group-data-[slot=top]/banner:flex">
+                    <IntervalChip />
+                  </span>
+                }
+              />
+            </div>
+          )}
         </div>
-        {road ? (
-          <div className="pointer-events-auto mx-auto w-full max-w-3xl" data-band>
-            <CueBanner solid />
-          </div>
-        ) : (
-          cockpit
-        )}
+        {!road && cockpit}
       </div>
     </div>,
     // in the app's root, whatever the view, so switching views keeps the same elements; and the pulled pork's ripple,
@@ -177,6 +210,13 @@ export function ExpandedRide({ view, views, onView, onClose }: { view: PanelView
     document.getElementById('root') ?? document.body,
   )
 }
+
+/** A coach's bubble of two lines and its tail, px: the room it needs over the riders, under the controls. */
+const BUBBLE_ROOM = 61
+/** A one-line banner at full size, px: with no room for it under the first rows, the banner and the interval card go compact. */
+const BANNER_LINE = 50
+/** With the coach's lines in the banner, they wait through an interval's last this many seconds. */
+const HOLD_LAST_S = 15
 
 /** The window's edges, clear of a phone's notch and home indicator. */
 const SAFE = 'pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))]'
@@ -200,29 +240,79 @@ function useHeight(): [(el: HTMLElement | null) => void, number] {
 const reach = (el: HTMLElement): number => (el.offsetHeight > 0 ? el.offsetTop + el.offsetHeight : 0)
 
 /**
- * Measures, as they come and go, how far down the window the controls and the cue banner reach (`data-band`, in the
- * layer over the picture), which the coach's bubble stays under (`floor`), and with the road ahead too (`data-clear`),
- * where a ride moment's picture of the road starts (`snap`'s top). By layout, not on screen, so the road ahead sliding
- * up as the controls fade changes nothing. Measured again when the view changes, which changes what's in the layer.
+ * Lays out the sky over the Pixel Road from where its riders can reach (castTopCss, on the highest road the picture
+ * draws) and what's over them (`data-band`, in the layer), as they come and go. By layout, not on screen, so the road
+ * ahead sliding up as the controls fade changes nothing; never in the ride tick, and state only for what changes the page.
+ * - `floor`: how far down the controls and the banner reach, which the coach's bubble stays under;
+ * - `snap`'s top: where a ride moment's picture of the road starts, under the road ahead too (`data-clear`);
+ * - `roomy`: a bubble fits between the controls and the riders; if not, the coach says their lines in the banner;
+ * - `compact`: no room for a one-line banner under the first rows at full size, so the banner is smaller and the
+ *   interval card drops its last line (worked out from the card's full height, so going compact can't undo itself);
+ * - the banner's slot: under the first rows, or, where it would reach the riders there, over the title and the interval
+ *   (on a phone held upright, over the interval only: the controls share the title's row).
+ * Laid out in the commit the window first shows in (`showing`), before it's painted, and again when what's in the layer
+ * changes (`shape`).
  */
-function useBands(view: PanelView) {
-  const [layer, setLayer] = useState<HTMLElement | null>(null)
+function useSky(showing: boolean, road: boolean, shape: string) {
+  const layerRef = useRef<HTMLDivElement>(null)
+  const sceneRef = useRef<HTMLDivElement>(null)
+  const [roomy, setRoomy] = useState(true)
+  const [compact, setCompact] = useState(false)
   const floor = useRef(0)
   const snap = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!layer) return
-    const band = [...layer.querySelectorAll<HTMLElement>('[data-band]')]
+  // the interval card's height at full size, as last seen so
+  const full = useRef({ compact: false, interval: 0 })
+  useLayoutEffect(() => {
+    const layer = layerRef.current
+    const scene = sceneRef.current
+    if (!showing || !layer || !scene) return
+    const band = (name: string) => layer.querySelector<HTMLElement>(`[data-band="${name}"]`)
+    const bands = [...layer.querySelectorAll<HTMLElement>('[data-band]')]
     const clear = [...layer.querySelectorAll<HTMLElement>('[data-clear]')]
+    const reachOf = (name: string) => {
+      const el = band(name)
+      return el ? reach(el) : 0
+    }
     const measure = () => {
-      const under = Math.max(0, ...band.map(reach))
+      const w = Math.round(scene.clientWidth)
+      const h = Math.round(scene.clientHeight)
+      const art = road && w > 0 && h > 0 ? pixelFillLayout(w, h, window.devicePixelRatio || 1) : null
+      const riders = art ? castTopCss(art) : Infinity
+      const wide = window.innerWidth >= 640
+      const interval = band('interval')
+      if (interval && !full.current.compact && interval.offsetHeight > 0) full.current.interval = interval.offsetHeight
+      // where the sky under the first rows starts with the interval card this tall: wide, under the title and the
+      // interval (gap-3); upright, under the interval, its own row under the title's and the controls' (gap-2)
+      const skyTop = (intervalH: number) => {
+        const card = interval ? interval.offsetTop + intervalH : 0
+        return wide ? Math.max(reachOf('title'), intervalH > 0 ? card : 0) + 12 : card + 8
+      }
+      const shown = interval ? interval.offsetHeight : 0
+      const next = skyTop(shown > 0 ? full.current.interval : 0) + BANNER_LINE + 6 > riders
+      full.current.compact = next
+      setCompact(next)
+      setRoomy(Math.max(reachOf('title'), reachOf('interval'), reachOf('controls')) + 6 + BUBBLE_ROOM <= riders)
+      const banner = band('banner')
+      if (banner) {
+        const slot = skyTop(shown) + banner.offsetHeight + 6 <= riders ? 'sky' : 'top'
+        if (banner.dataset.slot !== slot) banner.dataset.slot = slot
+        // over the first row, it takes the interval card's place while it shows, rather than leaving its foot peeking out
+        const hide = slot === 'top' && banner.offsetHeight > 0
+        if (interval && (interval.dataset.under === 'banner') !== hide) {
+          if (hide) interval.dataset.under = 'banner'
+          else delete interval.dataset.under
+        }
+      }
+      const under = Math.max(0, ...bands.map(reach))
       floor.current = under
       if (snap.current) snap.current.style.top = `${Math.max(under, ...clear.map(reach))}px`
     }
+    measure()
     const watch = new ResizeObserver(measure)
-    for (const el of [layer, ...band, ...clear]) watch.observe(el)
+    for (const el of [layer, scene, ...bands, ...clear]) watch.observe(el)
     return () => watch.disconnect()
-  }, [layer, view])
-  return { layer: setLayer, floor, snap }
+  }, [showing, road, shape])
+  return { layer: layerRef, scene: sceneRef, floor, snap, roomy, compact }
 }
 
 function TitleChip() {

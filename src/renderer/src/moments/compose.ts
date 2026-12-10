@@ -3,9 +3,12 @@
 // coach's bubble, the big tiles, the chart) are cut out and stacked under a
 // title, leaving out banners and the small tiles. A caricature coach says their
 // lines in the banner instead, with their talking head, so their line's moment
-// takes that banner too (data-snap-toon). Controls inside a section
-// (data-snap-hide) are trimmed off when they sit along its bottom edge, or
-// painted over with the panel colour. Needs the Mac
+// takes that banner too (data-snap-toon). Sections go in the order they're
+// seen, top to bottom. Controls inside a section (data-snap-hide) are trimmed
+// off when they sit along its bottom edge, or painted over with the panel
+// colour; controls with other things beside them (data-snap-hide="cover") are
+// always painted over, in the colour just beside them, so a card that isn't
+// solid panel (the full window's glass cockpit) shows no patch. Needs the Mac
 // app's window capture; the web build gets null. While the full-window view is
 // up, only its own marked sections count (snapSelector).
 import { pulledPorkOnPage } from '../brand/hog/pulled-pork-on-page'
@@ -24,30 +27,41 @@ const TRIM_WITHIN = 24
 /** The bottom strip of a card (padding, border, corners) redrawn under a trimmed section. */
 const EDGE = 16
 
-interface Section {
+export interface Section {
   rect: DOMRect
   /** Height kept after trimming controls off the bottom (the full height when nothing is trimmed). */
   height: number
-  /** Controls to paint over, relative to the section's top-left. */
-  cover: { x: number; y: number; w: number; h: number }[]
+  /** Controls to paint over, relative to the section's top-left; `beside` in the colour next to them, else the panel's. */
+  cover: { x: number; y: number; w: number; h: number; beside: boolean }[]
+  /** Controls cut off with the bottom, relative to the section's top-left. */
+  cut: { x: number; y: number; w: number; h: number }[]
 }
 
-/** Marked sections that are fully on screen, in page order. */
-function visibleSections(selector: string): Section[] {
+/**
+ * Marked sections that are fully on screen, in the order they're seen, top to bottom: in the full window a caricature
+ * coach's banner is over the picture, though it comes after it in the page.
+ */
+export function visibleSections(selector: string): Section[] {
   return [...document.querySelectorAll<HTMLElement>(selector)]
     .map((el) => {
       const rect = el.getBoundingClientRect()
       let height = rect.height
       const cover: Section['cover'] = []
+      const cut: Section['cut'] = []
       for (const c of el.querySelectorAll<HTMLElement>('[data-snap-hide]')) {
         const r = c.getBoundingClientRect()
         if (r.width === 0 || r.height === 0) continue
-        if (rect.bottom - r.bottom <= TRIM_WITHIN) height = Math.min(height, r.top - rect.top)
-        else cover.push({ x: r.left - rect.left, y: r.top - rect.top, w: r.width, h: r.height })
+        const beside = c.dataset.snapHide === 'cover'
+        const box = { x: r.left - rect.left, y: r.top - rect.top, w: r.width, h: r.height }
+        if (!beside && rect.bottom - r.bottom <= TRIM_WITHIN) {
+          height = Math.min(height, r.top - rect.top)
+          cut.push(box)
+        } else cover.push({ ...box, beside })
       }
-      return { rect, height, cover }
+      return { rect, height, cover, cut }
     })
     .filter(({ rect: r }) => r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth)
+    .sort((a, b) => a.rect.top - b.rect.top)
 }
 
 /**
@@ -57,6 +71,34 @@ function visibleSections(selector: string): Section[] {
 export function snapSelector(toonBanner = false): string {
   const within = document.querySelector('[data-testid="ride-expanded"]') ? '[data-testid="ride-expanded"] ' : ''
   return (toonBanner ? ['[data-snap]', '[data-snap-toon]'] : ['[data-snap]']).map((k) => within + k).join(', ')
+}
+
+/**
+ * What to paint over in a section's picture, relative to its top-left, after its bottom strip is drawn: on a section
+ * kept whole, that strip is its own bottom, controls and all, so covers go down into it; on one trimmed, the strip is
+ * the card's edge put back under the cut, so covers stop at the cut, and what of the cut-off controls that edge
+ * carries is painted out too, in the colour beside it.
+ */
+export function paintOver({ rect, height, cover, cut }: Section): Section['cover'] {
+  const trimmed = height < rect.height
+  const room = trimmed ? height : rect.height
+  const covers = cover.filter((c) => c.y < room).map((c) => ({ ...c, h: Math.min(c.h, room - c.y) }))
+  if (!trimmed) return covers
+  // the strip is the section's last EDGE px, drawn from the cut down
+  const from = rect.height - EDGE
+  const inStrip = cut
+    .filter((c) => c.y + c.h > from)
+    .map((c) => {
+      const top = Math.max(c.y, from)
+      return { x: c.x, y: height + top - from, w: c.w, h: c.y + c.h - top, beside: true }
+    })
+  return [...covers, ...inStrip]
+}
+
+/** The colour of the picture just left of a point, canvas px: the card's own, behind a control painted over. */
+function besideColour(ctx: CanvasRenderingContext2D, x: number, y: number): string {
+  const [r, g, b] = ctx.getImageData(Math.max(0, Math.round(x) - 3), Math.round(y), 1, 1).data
+  return `rgb(${r ?? 0} ${g ?? 0} ${b ?? 0})`
 }
 
 /** The moment's picture; `toonBanner` takes a caricature coach's banner with the rest. */
@@ -97,13 +139,16 @@ export async function composeMoment(title: string, caption: string, o: { toonBan
 
   const panel = cssVar('--color-panel', '#182740')
   let y = PAD + HEAD
-  for (const { rect: r, height, cover } of rects) {
+  for (const section of rects) {
+    const { rect: r, height } = section
     const keep = height < r.height ? height : r.height - EDGE
     ctx.drawImage(bmp, r.left * s, r.top * s, r.width * s, keep * s, PAD * s, y * s, r.width * s, keep * s)
     // the card's own bottom padding, border and rounded corners close it, trimmed or not
     ctx.drawImage(bmp, r.left * s, (r.bottom - EDGE) * s, r.width * s, EDGE * s, PAD * s, (y + keep) * s, r.width * s, EDGE * s)
-    ctx.fillStyle = panel
-    for (const c of cover) if (c.y < keep) ctx.fillRect((PAD + c.x) * s, (y + c.y) * s, c.w * s, Math.min(c.h, keep - c.y) * s)
+    for (const c of paintOver(section)) {
+      ctx.fillStyle = c.beside ? besideColour(ctx, (PAD + c.x) * s, (y + c.y + c.h / 2) * s) : panel
+      ctx.fillRect((PAD + c.x) * s, (y + c.y) * s, c.w * s, c.h * s)
+    }
     y += keep + EDGE + GAP
   }
   bmp.close()

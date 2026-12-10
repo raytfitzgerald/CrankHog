@@ -183,3 +183,25 @@ export function intersects(a: Rect, b: Rect): boolean {
 
 /** The highest the road can put a rider's wheels, art px from the top (for reasoning about the HUD band). */
 export const HIGHEST_CONTACT = ROAD_BASE - ROAD_HEIGHT_MAX
+
+/**
+ * The tip of the coach's speech bubble, art px over their wheels: a little sky over the tallest coach's head. When
+ * something above pushes the bubble down, BUBBLE_GIVE art px of that sky may close up and the coach still shows whole;
+ * past that the bubble stays where it is (a test checks every coach, tilted, standing and bobbing).
+ */
+export const BUBBLE_TIP = 48
+export const BUBBLE_GIVE = 4
+
+/**
+ * The tallest of the cast over the far lane's wheels, art px: Sir Loin standing, cap and all (a test checks every rider,
+ * in every look, and the coaches, Sir Loin and a ghost).
+ */
+export const CAST_REACH = 46
+
+/**
+ * Filling a window (pixelFillLayout): the highest any rider's pixels can reach, CSS px down the box, on the highest road
+ * the scene draws. Nothing over the picture that ends above it ever covers a rider.
+ */
+export function castTopCss(l: PixelLayout): number {
+  return l.offsetY + (HIGHEST_CONTACT + LANE.coach - CAST_REACH) * l.cssPerArt
+}

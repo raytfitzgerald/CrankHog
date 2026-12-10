@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { MessageSquareText } from 'lucide-react'
 import { PRIORITY, packById } from '@core/persona'
 import { useCoachTalk, type TalkLine } from '../../coach/talk'
@@ -22,9 +22,24 @@ const SOLID = { background: 'color-mix(in srgb, var(--color-accent) 10%, var(--c
 
 /**
  * The latest workout cue or coach line, shown for ~10 s. A persona with a caricature says its own lines. `solid` puts
- * it on an opaque box, for over a picture.
+ * it on an opaque box, for over a picture. `coachLines` says the coach's lines here even with the Pixel Road showing:
+ * in a full window too short for their bubble, as on the map and in 3D. `compact` sets it smaller, for a sky with little
+ * room over the riders. `holdLines` keeps the coach's own lines back (cues, notices and safety still come) until it's
+ * lifted, when one still current shows. `aside` goes at its right, while it shows.
  */
-export function CueBanner({ solid = false }: { solid?: boolean }) {
+export function CueBanner({
+  solid = false,
+  coachLines = false,
+  compact = false,
+  holdLines = false,
+  aside,
+}: {
+  solid?: boolean
+  coachLines?: boolean
+  compact?: boolean
+  holdLines?: boolean
+  aside?: ReactNode
+}) {
   const cue = useRide((s) => s.cue)
   const coach = useRide((s) => s.snapshot?.coachLine ?? null)
   const talk = useCoachTalk((s) => s.line)
@@ -32,7 +47,7 @@ export function CueBanner({ solid = false }: { solid?: boolean }) {
   // and the lines of a coach with a caricature, who says them here with their own talking head.
   // On a journey with the map or 3D showing instead, the banner says them all.
   const onRoad = usePanelView().shown === 'road'
-  const alongside = useSettings((s) => s.coach.rideAlong === 'open' && s.coach.enabled) && onRoad
+  const alongside = useSettings((s) => s.coach.rideAlong === 'open' && s.coach.enabled) && onRoad && !coachLines
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000)
@@ -40,22 +55,25 @@ export function CueBanner({ solid = false }: { solid?: boolean }) {
   }, [])
   const showCue = cue !== null && now - cue.at < SHOW_MS
   const inBubble = alongside && !showCue && coach !== null && talk?.text === coach && talk.personaId !== null && talk.priority < PRIORITY.safety && !toonFor(talk.personaId)
-  const text = showCue ? cue.text : inBubble ? null : coach
+  const held = holdLines && !showCue && coach !== null && talk?.text === coach && talk.personaId !== null && talk.priority < PRIORITY.safety
+  const text = showCue ? cue.text : inBubble || held ? null : coach
   // safety prompts stay plain, whoever's pack they came from
-  const toonLine = !showCue && !inBubble && coach !== null && talk?.text === coach && talk.priority < PRIORITY.safety && toonFor(talk.personaId) ? talk : null
+  const toonLine = !showCue && !inBubble && !held && coach !== null && talk?.text === coach && talk.priority < PRIORITY.safety && toonFor(talk.personaId) ? talk : null
   const stage = useToonStage(toonLine, text !== null)
-  if (stage.line) return <ToonBanner line={stage.line} leaving={stage.leaving} solid={solid} />
+  if (stage.line) return <ToonBanner line={stage.line} leaving={stage.leaving} solid={solid} compact={compact} aside={aside} />
   if (!text) return null
   return (
     <div
-      className="flex items-center gap-3 rounded-2xl border border-accent/40 bg-accent/10 px-5 py-3 text-base font-medium"
+      className={cn('flex items-center gap-3 rounded-2xl border border-accent/40 bg-accent/10 font-medium', compact ? 'px-4 py-2 text-sm' : 'px-5 py-3 text-base')}
       style={solid ? SOLID : undefined}
       role="status"
       aria-live="polite"
       data-testid="cue"
       data-solid={solid || undefined}
     >
-      <MessageSquareText className="size-5 shrink-0 text-accent" /> {text}
+      <MessageSquareText className={cn('shrink-0 text-accent', compact ? 'size-4' : 'size-5')} />
+      <span className="min-w-0 flex-1">{text}</span>
+      {aside}
     </div>
   )
 }
@@ -83,7 +101,7 @@ function useToonStage(line: TalkLine | null, otherText: boolean): { line: TalkLi
   return { line: line ?? (leaving ? shown : null), leaving }
 }
 
-function ToonBanner({ line, leaving, solid }: { line: TalkLine; leaving: boolean; solid: boolean }) {
+function ToonBanner({ line, leaving, solid, compact, aside }: { line: TalkLine; leaving: boolean; solid: boolean; compact: boolean; aside?: ReactNode }) {
   const speaking = useCoachTalk((s) => s.speaking)
   const words = useCoachTalk((s) => s.words)
   const toon = toonFor(line.personaId)
@@ -113,10 +131,11 @@ function ToonBanner({ line, leaving, solid }: { line: TalkLine; leaving: boolean
         enter
         leaving={leaving}
         cadence={riderCadence}
-        height={76}
+        height={compact ? 46 : 76}
         label={`${name}, riding a bike`}
       />
-      <p className="min-w-0 text-base font-medium">{line.text}</p>
+      <p className={cn('min-w-0 flex-1 font-medium', compact ? 'text-sm' : 'text-base')}>{line.text}</p>
+      {aside}
     </div>
   )
 }
