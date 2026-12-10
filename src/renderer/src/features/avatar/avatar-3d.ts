@@ -487,8 +487,26 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     }
   }
   const _focus = new THREE.Vector3()
+  /**
+   * What the close-up looks at and how tall a box it shows, eased toward the part asked for, so going from the helmet
+   * to the jersey glides down the rider rather than cutting (as the pixel picture's zoom does); and it follows the part
+   * as the rider breathes and fidgets.
+   */
+  const aim = new THREE.Vector3()
+  let aimSize = 0
+  const steer = (dt: number, snapTo: boolean) => {
+    const size = focusAt(focus, _focus)
+    if (size <= 0) return
+    if (aimSize === 0 || snapTo || zoom < 0.01) {
+      aim.copy(_focus)
+      aimSize = size
+      return
+    }
+    aim.lerp(_focus, Math.min(1, dt * 4))
+    aimSize = ease(aimSize, size, 4, dt)
+  }
 
-  /** The camera for standing (0) or riding (1), and between, closed in on the focus by `zoom` (standing only). */
+  /** The camera for standing (0) or riding (1), and between, closed in on the aim by `zoom` (standing only). */
   const place = (t: number) => {
     const k = smooth(Math.min(1, Math.max(0, t)))
     const view = (az: number, f: typeof STAND_FRAME, cx: number, cz: number) => {
@@ -498,11 +516,10 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
       return { pos: new THREE.Vector3(cx + Math.sin(az) * d, y + 0.25, cz + Math.cos(az) * d), at: new THREE.Vector3(cx, y, cz) }
     }
     const a = view(STAND_AZIMUTH, STAND_FRAME, -0.42, -0.1)
-    const size = zoom > 0.001 ? focusAt(focus, _focus) : 0
-    if (size > 0) {
+    if (zoom > 0.001 && aimSize > 0) {
       // the same side as the whole fit, near enough for the part to fill the picture, looking a touch down at it
-      const d = fitDistance(FOV, camera.aspect, size, size * 1.1)
-      const close = { pos: new THREE.Vector3(_focus.x + Math.sin(STAND_AZIMUTH) * d, _focus.y + 0.08, _focus.z + Math.cos(STAND_AZIMUTH) * d), at: _focus.clone() }
+      const d = fitDistance(FOV, camera.aspect, aimSize, aimSize * 1.1)
+      const close = { pos: new THREE.Vector3(aim.x + Math.sin(STAND_AZIMUTH) * d, aim.y + 0.08, aim.z + Math.cos(STAND_AZIMUTH) * d), at: aim.clone() }
       const z = smooth(zoom)
       a.pos.lerp(close.pos, z)
       a.at.lerp(close.at, z)
@@ -521,6 +538,8 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     const r = snap || (still && now >= busyUntil) ? 1 : dt
     snap = false
     ride = ease(ride, riding ? 1 : 0, 5, still ? 1 : dt)
+    // the aim first (from where it was), then how close: so a close-up starts on the right part
+    steer(still ? 1 : dt, still)
     zoom = ease(zoom, focus !== 'all' && !riding ? 1 : 0, 4, still ? 1 : dt)
     place(ride)
     if (f) {
