@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { COACH_AVATARS } from '../avatar/coaches'
-import { resolveLook } from '../wardrobe'
+import { EXTRA_SLOTS, resolveLook } from '../wardrobe'
 import { itemsFor } from '../wardrobe/catalog'
 import { SLOTS, type Look } from '../wardrobe/look'
 import { ART_H, ART_W_MAX, ART_W_MIN, BUBBLE_GIVE, BUBBLE_TIP, CAST_REACH, castTopCss, HIGHEST_CONTACT, LANE, pixelFillLayout, pixelLayout, sameLayout, SKY_CROP_MAX, type PixelLayout } from './layout'
@@ -143,8 +143,10 @@ describe('the coach’s speech bubble and the riders’ reach', () => {
   })
 
   it('puts the top of every rider, Sir Loin and a ghost under castTopCss, on the highest road, in any window', () => {
-    // every item the rider can wear, one at a time
-    const wardrobe = [undefined, ...SLOTS.flatMap((slot) => itemsFor(slot).map((item) => resolveLook({ [slot]: item.id }, '#77c3ff')))]
+    // every item the rider can wear, one at a time (but the minutes ladder's extras, which go round the sprite: a hat's
+    // tip or a dragon in the sky can go under the banner)
+    const inSprite = SLOTS.filter((s) => !(EXTRA_SLOTS as readonly string[]).includes(s))
+    const wardrobe = [undefined, ...inSprite.flatMap((slot) => itemsFor(slot).map((item) => resolveLook({ [slot]: item.id }, '#77c3ff')))]
     const reach = Math.max(...CAST_KINDS.map((kind) => tallest(kind, kind === 'rider' ? wardrobe : [undefined])))
     expect(reach).toBe(CAST_REACH)
     // in pixels on the screen: a phone held sideways, and a laptop's window

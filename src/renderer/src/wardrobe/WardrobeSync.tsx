@@ -1,10 +1,10 @@
 import { useEffect } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { resolveBody, resolveLook, wornOutfit } from '@core/wardrobe'
+import { MINUTES_FROM, resolveBody, resolveLook, wornOutfit } from '@core/wardrobe'
 import { currentProfile, DEFAULT_WEIGHT_KG, ftpHistory } from '../db/athlete-repo'
 import { db } from '../db/db'
 import { useSettings } from '../stores/settings'
-import { freshUnlocks, WARDROBE_ACCENT, wardrobeStore } from './store'
+import { chosenOutfit, freshUnlocks, WARDROBE_ACCENT, wardrobeStore } from './store'
 import { finishingRide, unlocksOf } from './unlock-data'
 
 // Keeps the wardrobe store in step with the rider's rides, journeys and
@@ -13,8 +13,16 @@ import { finishingRide, unlocksOf } from './unlock-data'
 export function WardrobeSync() {
   const wardrobe = useSettings((s) => s.wardrobe)
   const base = useLiveQuery(async () => {
-    const [rides, ftp, profile, finished] = await Promise.all([db().rides.toArray(), ftpHistory(), currentProfile(), db().journeys.filter((j) => j.finishedAt !== null).toArray()])
-    return { rides, ftp, weightKg: profile?.weightKg ?? DEFAULT_WEIGHT_KG, sex: profile?.sex ?? null, journeysFinishedBy: finished.map(finishingRide) }
+    const [rides, ftp, profile, finished, others] = await Promise.all([
+      db().rides.toArray(),
+      ftpHistory(),
+      currentProfile(),
+      db().journeys.filter((j) => j.finishedAt !== null).toArray(),
+      // the other sports only count on the minutes ladder when they're meant to (core/wardrobe/unlock.ts)
+      MINUTES_FROM === 'all' ? db().activities.toArray() : Promise.resolve([]),
+    ])
+    const otherMinutes = others.reduce((s, a) => s + (Number.isFinite(a.movingS) ? Math.max(0, a.movingS) : 0), 0) / 60
+    return { rides, ftp, weightKg: profile?.weightKg ?? DEFAULT_WEIGHT_KG, sex: profile?.sex ?? null, journeysFinishedBy: finished.map(finishingRide), otherMinutes }
   }, [])
 
   useEffect(() => {
@@ -22,12 +30,13 @@ export function WardrobeSync() {
     const { sex: profileSex, ...rest } = base
     const data = { ...rest, secrets: wardrobe.secrets }
     const unlocks = unlocksOf(data)
-    const worn = wornOutfit({ ...wardrobe.outfit, eyewear: wardrobe.eyewear }, unlocks.unlocked)
+    const worn = wornOutfit(chosenOutfit(wardrobe), unlocks.unlocked)
     const body = resolveBody(wardrobe, profileSex)
     const prev = wardrobeStore.getState()
-    // the same look object while nothing changes, so nothing downstream redraws for nothing
-    const same = JSON.stringify(worn) === JSON.stringify(prev.worn) && JSON.stringify(body) === JSON.stringify(prev.look.body)
-    const look = same ? prev.look : resolveLook(worn, WARDROBE_ACCENT, body)
+    // the same look object while nothing changes, so nothing downstream redraws for nothing (the minutes trained grow
+    // the ducklings, the beard and the egg's crack, so they're in it too)
+    const next = resolveLook(worn, WARDROBE_ACCENT, body, unlocks.minutes)
+    const look = JSON.stringify(next) === JSON.stringify(prev.look) ? prev.look : next
     wardrobeStore.setState({ data, unlocks, worn, look, fresh: freshUnlocks(unlocks, wardrobe.seen) })
   }, [base, wardrobe])
 

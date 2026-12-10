@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CATALOG, DEFAULT_BODY, DEFAULT_OUTFIT, HAIR_COLOURS, SKIN_TONES, itemsFor, resolveLook, type BodyLook, type Look, type Outfit } from '../wardrobe'
+import { CATALOG, DEFAULT_BODY, DEFAULT_OUTFIT, EXTRA_SLOTS, HAIR_COLOURS, SKIN_TONES, itemsFor, resolveLook, type BodyLook, type Look, type Outfit } from '../wardrobe'
 import { blue, green, hex, red, type Pixel } from './color'
 import { BRAND } from './palettes'
 import { OX, OY, PART } from './sprite-parts'
@@ -85,7 +85,9 @@ describe('the rider in a look', () => {
 
   it('draws every item differently from the default', () => {
     const plain = rider({}).px.join()
-    for (const i of CATALOG.filter((i) => !Object.values(DEFAULT_OUTFIT).includes(i.id))) expect(rider({ [i.slot]: i.id }).px.join(), i.id).not.toBe(plain)
+    // the minutes ladder's extras are drawn round the sprite, not in it (extras/)
+    const inSprite = CATALOG.filter((i) => !Object.values(DEFAULT_OUTFIT).includes(i.id) && !(EXTRA_SLOTS as readonly string[]).includes(i.slot))
+    for (const i of inSprite) expect(rider({ [i.slot]: i.id }).px.join(), i.id).not.toBe(plain)
   })
 
   it('wears the colours it names', () => {

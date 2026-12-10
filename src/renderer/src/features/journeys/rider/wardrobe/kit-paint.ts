@@ -246,10 +246,37 @@ export function jerseyPatternAt(p: { x: number; y: number; z: number }, j: Jerse
       const tip = flameTip(roundTorso(p))
       return h < tip * FLAMES.hot ? 2 : h < tip ? 1 : 0
     }
+    // the minutes ladder's costumes are their base colour in 3D for now (their own drawings come with the 3D extras)
+    case 'hivis':
+    case 'hawaiian':
+    case 'muscles':
+    case 'tux':
+    case 'surcoat':
+      return 0
   }
 }
 
-const PATTERN_ID: Record<JerseyLook['pattern'], number> = { plain: 0, band: 1, hoops: 2, sash: 3, dots: 4, lanes: 5, cuirass: 6, stripes: 7, chevron: 8, halves: 9, fade: 10, checker: 11, flames: 12 }
+const PATTERN_ID: Record<JerseyLook['pattern'], number> = {
+  plain: 0,
+  band: 1,
+  hoops: 2,
+  sash: 3,
+  dots: 4,
+  lanes: 5,
+  cuirass: 6,
+  stripes: 7,
+  chevron: 8,
+  halves: 9,
+  fade: 10,
+  checker: 11,
+  flames: 12,
+  // plain until the 3D costumes come
+  hivis: 0,
+  hawaiian: 0,
+  muscles: 0,
+  tux: 0,
+  surcoat: 0,
+}
 /** The pattern's number in the shader. */
 export const patternId = (p: JerseyLook['pattern']): number => PATTERN_ID[p]
 const f = (n: number) => n.toFixed(6)

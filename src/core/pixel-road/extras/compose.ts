@@ -1,0 +1,112 @@
+// Putting the extras round the rider's sprite, the way the approved mockups
+// did: every worn extra drawn into the pen's layers in slot order (auras at the
+// back, hats on top), the solid layers outlined in Night, then laid over the
+// frame in two goes, behind the sprite and in front of it. With nothing extra
+// worn nothing is drawn, so the default rider is the road's old rider.
+import type { Look } from '../../wardrobe'
+import { alpha } from '../color'
+import type { Raster } from '../raster'
+import type { Sprite } from '../sprites'
+import { layOver, type Pen } from './pen'
+import { BACKS, BITS, FACES, HATS, WHEELS } from './rider'
+import { STAND_BACK, STAND_HEAD, type Moment } from './shared'
+import { AURAS, PETS, TRAILS } from './world'
+
+export interface ExtrasPose {
+  standing: boolean
+  /** The road's tilt, radians (nose up is negative). */
+  tilt: number
+  /** Art px a standing rider rises on the down stroke. */
+  bob: number
+}
+
+/** Whether a look wears anything the sprite doesn't draw itself. */
+export function wearsExtras(look: Look): boolean {
+  return (
+    look.hat.kind !== 'none' ||
+    look.face.kind !== 'none' ||
+    look.back.kind !== 'none' ||
+    look.bits.kind !== 'none' ||
+    look.wheels.kind !== 'none' ||
+    look.trail.kind !== 'none' ||
+    look.pet.kind !== 'none' ||
+    look.aura.kind !== 'none'
+  )
+}
+
+/** Whether the trail shows now: only while the rider rolls, and never under Reduce Motion. */
+export const trailShows = (look: Look, m: Moment): boolean => look.trail.kind !== 'none' && (m.preview || (m.moving && !m.still))
+
+/** Draws every extra in `look` into the pen (cleared first), ready to lay over a frame. */
+export function drawExtras(pen: Pen, look: Look, pose: ExtrasPose, m: Moment, sprite?: Sprite): void {
+  pen.reset(pose.tilt, pose.bob)
+  const head = pose.standing ? STAND_HEAD : ([0, 0] as const)
+  const back = pose.standing ? STAND_BACK : ([0, 0] as const)
+  const { aura, trail, pet, wheels, bits, face, hat } = look
+  // back to front, the order the mockups were approved in
+  pen.world()
+  if (aura.kind !== 'none') AURAS[aura.kind](pen, m, aura.grow ?? 0)
+  if (aura.kind === 'gold' && sprite) auraGlow(pen, sprite, pose.bob, m.t)
+  if (trailShows(look, m) && trail.kind !== 'none' && trail.kind !== 'afterimage') TRAILS[trail.kind](pen, m, trail.grow ?? 0)
+  if (pet.kind !== 'none') PETS[pet.kind](pen, m, pet.grow ?? 0)
+  pen.attach(back[0], back[1])
+  if (look.back.kind !== 'none') BACKS[look.back.kind](pen, m, look.back.grow ?? 0)
+  pen.attach()
+  if (wheels.kind !== 'none') WHEELS[wheels.kind](pen, m, wheels.grow ?? 0)
+  if (bits.kind !== 'none') BITS[bits.kind](pen, m, bits.grow ?? 0)
+  pen.attach(head[0], head[1])
+  if (face.kind !== 'none') FACES[face.kind](pen, m, face.grow ?? 0)
+  if (hat.kind !== 'none') HATS[hat.kind](pen, m, hat.grow ?? 0)
+  pen.outline()
+}
+
+/** The layers that go behind the rider, laid over a frame with the rider's wheels touching at (X, Y). */
+export function layBehind(r: Raster, pen: Pen, X: number, Y: number): void {
+  layOver(r.px, r.w, r.h, pen, 'back', X, Y)
+  layOver(r.px, r.w, r.h, pen, 'backfx', X, Y)
+}
+
+/** The layers that go in front of the rider. */
+export function layInFront(r: Raster, pen: Pen, X: number, Y: number): void {
+  layOver(r.px, r.w, r.h, pen, 'front', X, Y)
+  layOver(r.px, r.w, r.h, pen, 'fx', X, Y)
+}
+
+/** The afterimages: three fading copies of the rider behind, a bike length apart (in eighths, as the road blends). */
+export const AFTERIMAGES: readonly { dx: number; alpha: number; frame: number }[] = [
+  { dx: 42, alpha: 1 / 8, frame: 5 },
+  { dx: 28, alpha: 2 / 8, frame: 6 },
+  { dx: 14, alpha: 3 / 8, frame: 7 },
+]
+
+/** How far each pixel round a sprite is from it (up to 3), worked out once per sprite. */
+const AURA_REACH = 3
+const reach = new WeakMap<Sprite, Float32Array>()
+function distances(s: Sprite): Float32Array {
+  let d = reach.get(s)
+  if (d) return d
+  d = new Float32Array(s.w * s.h).fill(9)
+  const solid = (x: number, y: number) => x >= 0 && y >= 0 && x < s.w && y < s.h && alpha(s.px[y * s.w + x] ?? 0) > 0
+  for (let y = 0; y < s.h; y++)
+    for (let x = 0; x < s.w; x++) {
+      if (solid(x, y)) continue
+      let best = 9
+      for (let dy = -AURA_REACH; dy <= AURA_REACH; dy++) for (let dx = -AURA_REACH; dx <= AURA_REACH; dx++) if (solid(x + dx, y + dy)) best = Math.min(best, Math.hypot(dx, dy))
+      d[y * s.w + x] = best
+    }
+  reach.set(s, d)
+  return d
+}
+
+/** The golden aura's glow, hugging the rider's own outline. */
+function auraGlow(pen: Pen, s: Sprite, bob: number, t: number): void {
+  const d = distances(s)
+  const pulse = 0.8 + 0.2 * Math.sin(t * 0.5)
+  pen.use('backfx')
+  for (let y = 0; y < s.h; y++)
+    for (let x = 0; x < s.w; x++) {
+      const best = d[y * s.w + x] ?? 9
+      if (best > AURA_REACH) continue
+      pen.soft(x - s.ox, y - s.oy - bob, best <= 1.5 ? '#ffe27a' : '#f2c230', (0.85 - best * 0.22) * pulse)
+    }
+}

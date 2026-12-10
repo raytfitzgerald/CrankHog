@@ -263,6 +263,8 @@ export function usePixelLoop(
           // the rider in their wardrobe, a drawn coach in theirs (the sprites are cached by look, so this costs nothing
           // per frame)
           look: kind === 'rider' ? wardrobeStore.getState().look : kind === 'coach' ? coachLook : undefined,
+          // how the ride is going, for the wardrobe's extras that react to it (fire over FTP, a honk when you ease off)
+          ride: kind === 'rider' ? { effort: ftpW > 0 ? power / ftpW : null, speedKmh: speedMps * 3.6, moving: moving && speedMps > 0, still: reduced } : undefined,
         })
       }
       // the far lane first, so you ride in front of them

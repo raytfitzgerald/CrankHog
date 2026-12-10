@@ -1,6 +1,7 @@
 import { createStore, useStore } from 'zustand'
 import { BRAND_COLORS } from '@shared/brand'
-import { CATALOG, computeUnlocks, DEFAULT_OUTFIT, resolveLook, type Look, type Outfit, type Unlocks } from '@core/wardrobe'
+import { CATALOG, computeUnlocks, DEFAULT_OUTFIT, EXTRA_SLOTS, resolveLook, type Look, type Outfit, type Unlocks } from '@core/wardrobe'
+import type { AppSettings } from '@shared/settings'
 import type { UnlockData } from './unlock-data'
 
 // The rider's wardrobe as the app sees it right now: what's open, what they
@@ -38,4 +39,9 @@ export const wardrobeStore = createStore<WardrobeState>(() => ({
 
 export function useWardrobe<T>(selector: (s: WardrobeState) => T): T {
   return useStore(wardrobeStore, selector)
+}
+
+/** What the rider chose in every slot: the outfit's first four, and the slots kept as fields of their own. */
+export function chosenOutfit(w: AppSettings['wardrobe']): Partial<Outfit> {
+  return { ...w.outfit, eyewear: w.eyewear, ...Object.fromEntries(EXTRA_SLOTS.map((s) => [s, w[s]])) }
 }

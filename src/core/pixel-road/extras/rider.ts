@@ -1,0 +1,543 @@
+// The extras on the rider and the bike: hats over the helmet, things on the
+// face and the back, bits on the bike and the wheels. Drawn on the seated
+// skeleton the mockups were approved on (compose.ts moves them for a rider
+// standing on the pedals), each reacting to the ride where its card says so.
+import type { BackKind, BitsKind, FaceKind, HatKind, WheelsKind } from '../../wardrobe'
+import { bez, fade, lerp, mhash, rad, type Pen, type Vec } from './pen'
+import { ART, BACK_N, BACK_U, C, FRONT, REAR, SWORD_DIR, SWORD_G, backAt, strap, sword, wing, type Moment } from './shared'
+
+type Draw = (g: Pen, m: Moment, grow: number) => void
+
+const over = (m: Moment, at: number): boolean => m.preview || (m.effort ?? 0) >= at
+const descending = (m: Moment): boolean => !m.preview && m.gradePct <= -2
+
+export const HATS: Readonly<Record<Exclude<HatKind, 'none'>, Draw>> = {
+  party(g) {
+    g.use('front')
+    g.poly(
+      [
+        [5.5, -38.5],
+        [12.5, -38.5],
+        [8.5, -50],
+      ],
+      (x, y) => (Math.floor((y + x * 0.6) / 2) % 2 ? C.gold : C.red),
+    )
+    g.disc(8.5, -51, 1.3, C.white)
+  },
+  cone(g) {
+    g.use('front')
+    g.art(ART.cone, { o: '#ff7a1a', w: C.white, d: '#c45a10' }, 9, -37, 5, 9)
+  },
+  foil(g) {
+    g.use('front')
+    g.art(ART.foil, { s: '#c9ccd1', w: '#f4f4f0', g: '#8a94a8' }, 9, -38, 4, 6)
+  },
+  viking(g) {
+    g.use('front')
+    g.taper(bez([12, -37], [17, -38], [16, -46], 8), '#efe6cf', 2.4, 1)
+    g.taper(bez([6, -37], [1, -38], [2, -46], 8), '#d9ccaa', 2.4, 1)
+    g.use('fx')
+    g.dot(16, -46, '#c9b37a')
+    g.dot(2, -46, '#b8a888')
+  },
+  mullet(g, m) {
+    const w = Math.sin(m.t * 0.8) * 1
+    g.use('front')
+    g.poly(
+      [
+        [6, -37],
+        [4, -36],
+        [2, -33],
+        [0, -30],
+        [-3, -27 + w],
+        [0, -27],
+        [2, -28 + w * 0.5],
+        [4, -30],
+        [6, -32],
+      ],
+      '#3b2518',
+    )
+    g.use('fx')
+    g.line(4, -34, 1, -30, '#5a3a28', 1)
+    g.line(5, -33, 2, -29, '#5a3a28', 1)
+  },
+  chef(g) {
+    g.use('front')
+    g.art(ART.chef, { w: C.white, s: C.shade }, 9, -38, 5, 8)
+  },
+  devil(g) {
+    g.use('front')
+    g.art(ART.devil, { r: '#d7263d', d: '#8f0b20' }, 9, -38, 4, 3)
+  },
+  top(g) {
+    g.use('front')
+    g.art(ART.top, { k: C.ink, g: '#3a3d44', r: C.red }, 9, -38, 5, 9)
+  },
+  unicorn(g) {
+    g.use('front')
+    g.taper(
+      [
+        [12, -38],
+        [15, -42.5],
+        [18, -47],
+      ],
+      '#f4f1e6',
+      2.6,
+      1,
+    )
+    g.use('fx')
+    for (let i = 0; i < 4; i++) {
+      const p = lerp([12.5, -39], [17, -45.5], i / 4)
+      g.dot(p[0], p[1], C.gold)
+    }
+  },
+  wizard(g, m) {
+    const f = Math.sin(m.t * 0.6) * 0.8
+    g.use('front')
+    g.rect(2, -39, 15, 1, '#3b2a7a')
+    g.poly(
+      [
+        [5, -39],
+        [13, -39],
+        [11, -46],
+        [8, -51],
+        [4, -54 + f],
+        [1, -53 + f],
+        [5, -49],
+        [6, -44],
+      ],
+      '#3b2a7a',
+    )
+    g.use('fx')
+    g.rect(5, -40, 8, 1, C.gold)
+    g.dot(9, -44, C.gold)
+    g.dot(7, -48, C.gold)
+    g.dot(11, -42, '#fff3b0')
+    g.dot(3, -53 + f, C.gold)
+  },
+  crown(g) {
+    g.use('front')
+    g.art(ART.crown, { y: C.gold, o: C.goldD, r: C.red, b: '#2997fe' }, 9, -38, 4, 4)
+  },
+  halo(g, m) {
+    const b = Math.round(Math.sin(m.t * 0.4))
+    g.use('fx')
+    g.ring(9, -45 + b, 5, 1.4, C.yellow, 0.05)
+    g.ring(9, -45 + b, 5.6, 1.9, fade(C.goldD, 0.7), 0.05)
+    g.glow(9, -45 + b, 8, C.yellow, 0.32)
+  },
+}
+
+export const FACES: Readonly<Record<Exclude<FaceKind, 'none'>, Draw>> = {
+  handlebar(g) {
+    g.use('fx')
+    const h = '#3b2518'
+    g.rect(11, -32, 4, 1, h)
+    g.dot(15, -33, h)
+    g.dot(16, -34, h)
+    g.dot(10, -33, h)
+    g.dot(12, -31, h)
+    g.dot(13, -31, h)
+  },
+  '3d'(g) {
+    g.use('fx')
+    g.rect(6, -35, 2, 1, C.white)
+    g.rect(8, -35, 6, 1, C.white)
+    g.rect(10, -34, 2, 1, C.red)
+    g.rect(12, -34, 2, 1, '#2fc4e8')
+    g.dot(9, -34, C.white)
+  },
+  monocle(g) {
+    g.use('fx')
+    g.ring(12, -34, 1.6, 1.6, C.gold)
+    g.soft(12, -34, '#cfe8ff', 0.6)
+    const chain = bez([12, -32], [11, -27], [6, -28], 7)
+    for (let i = 0; i < 7; i += 2) g.dot(chain[i]![0], chain[i]![1], C.goldD)
+  },
+  beard(g, m, grow) {
+    // a pixel longer, back over the shoulder, for every 1,000 minutes since it came
+    const w = Math.sin(m.t * 0.8) * 1.2
+    const L = grow * 0.8
+    g.use('front')
+    g.poly(
+      [
+        [14, -33],
+        [13, -30],
+        [10, -27],
+        [6 - L * 0.6, -24 + w + L * 0.25],
+        [1 - L, -23 + w + L * 0.3],
+        [4 - L * 0.6, -26 + w * 0.5 + L * 0.2],
+        [7, -29],
+        [10, -32],
+      ],
+      '#eef1f5',
+    )
+    g.use('fx')
+    g.line(11, -30, 6 - L * 0.5, -26 + w + L * 0.2, C.shade, 1)
+  },
+  lasers(g, m) {
+    // red beams down the road above threshold; under it, just a glint in the eyes
+    g.use('fx')
+    if (!over(m, 1)) {
+      g.dot(13, -34, '#e8231f')
+      return
+    }
+    const wide = m.t % 4 < 2
+    for (let x = 13; x < 84; x++) {
+      g.soft(x, -34, '#fff6e8', 0.95)
+      g.soft(x, -35, '#e8231f', 0.75)
+      g.soft(x, -33, '#e8231f', 0.75)
+      if (wide) {
+        g.soft(x, -36, '#e8231f', 0.3)
+        g.soft(x, -32, '#e8231f', 0.3)
+      }
+    }
+    g.glow(13, -34, 4, '#e0383b', 0.6)
+  },
+}
+
+/** The egg's crack, a step longer for every 1,000 minutes, from a hairline to the edge of hatching. */
+const CRACK: readonly Vec[] = [
+  [1, -4],
+  [2, -3],
+  [1, -2],
+  [3, -1],
+  [2, 1],
+  [3, 2],
+]
+
+export const BACKS: Readonly<Record<Exclude<BackKind, 'none'>, Draw>> = {
+  baguette(g) {
+    const G = backAt(1.02, 3.2)
+    const T = backAt(-0.6, 3.2)
+    g.use('front')
+    g.line(G[0], G[1], T[0], T[1], '#d9a050', 3)
+    g.use('fx')
+    for (let s = 0.1; s < 0.95; s += 0.2) {
+      const p = lerp(G, T, s)
+      g.dot(p[0] - 1, p[1] - 1, '#f2d29b')
+      g.dot(p[0], p[1] - 1, '#f2d29b')
+    }
+    strap(g, 0.35)
+    strap(g, 0.78)
+  },
+  shell(g) {
+    const pts: Vec[] = []
+    for (let i = 0; i <= 12; i++) {
+      const s = -0.1 + (i / 12) * 1.1
+      const b = backAt(s, 1.2)
+      const h = Math.sin((i / 12) * Math.PI) * 6.5
+      pts.push([b[0] + BACK_N[0] * h, b[1] + BACK_N[1] * h])
+    }
+    g.use('front')
+    g.poly(pts, '#4f7a3a')
+    g.use('fx')
+    for (let i = 1; i < 12; i += 3) {
+      const s = -0.1 + (i / 12) * 1.1
+      const a = backAt(s, 2)
+      const b = backAt(s, 1.2 + Math.sin((i / 12) * Math.PI) * 5.5)
+      g.line(a[0], a[1], b[0], b[1], '#2f4f24', 1)
+    }
+    for (let i = 0; i <= 12; i++) {
+      const b = backAt(-0.1 + (i / 12) * 1.1, 1.2)
+      g.dot(b[0], b[1], '#c9b37a')
+    }
+  },
+  'sword-wood'(g) {
+    sword(g, { G: SWORD_G, dir: SWORD_DIR, len: 15, w: 2, blade: C.wood, edge: '#d9a46a', grip: 3, gripC: '#e8ecf0', pommel: C.woodD, guard: 2.2, guardC: C.woodD, gth: 2 })
+    strap(g, 0.4)
+  },
+  sword(g) {
+    sword(g, { G: SWORD_G, dir: SWORD_DIR, len: 22, w: 2, blade: C.steel, edge: C.white, grip: 4, gripC: C.leather, pommel: C.gold, guard: 3, guardC: C.goldD, gth: 1 })
+    strap(g, 0.3)
+    strap(g, 0.75)
+  },
+  cape(g, m) {
+    const w = (k: number) => Math.sin(m.t * 0.7 - k * 0.9) * 1.6
+    g.use('back')
+    g.poly(
+      [
+        [4, -32],
+        [-6, -31 + w(1)],
+        [-16, -29 + w(2)],
+        [-27, -27 + w(3)],
+        [-25, -17 + w(3)],
+        [-14, -18 + w(2)],
+        [-4, -21 + w(1)],
+        [-1, -24],
+      ],
+      (x, y) => (y > -24 + w(Math.round(-x / 9)) ? '#8f0b20' : '#c8102e'),
+    )
+    g.use('fx')
+    g.disc(4, -31, 0.8, C.gold)
+  },
+  jetpack(g, m) {
+    const c = backAt(0.42, 4.4)
+    const a = BACK_U
+    const n = BACK_N
+    const P = (u: number, v: number): Vec => [c[0] + a[0] * u + n[0] * v, c[1] + a[1] * u + n[1] * v]
+    g.use('front')
+    g.poly([P(-6, -3), P(6, -3), P(6, 3), P(-6, 3)], '#c9ccd1')
+    g.poly([P(-6, -0.5), P(6, -0.5), P(6, 0.8), P(-6, 0.8)], C.red)
+    g.poly([P(-8, -2), P(-6, -2), P(-6, 2), P(-8, 2)], C.dark)
+    g.use('fx')
+    g.dot(...P(4, 2), m.t % 6 < 3 ? C.green : '#1d6b3f')
+    for (let k = 0; k < 14; k++) {
+      const age = (m.t * 1.5 + k * 2.3) % 12
+      const base = P(-8.5, k % 2 ? 1 : -1)
+      const x = base[0] - a[0] * age * 0.9 + (mhash(k, m.t) - 0.5) * 1.5
+      const y = base[1] - a[1] * age * 0.9 + age * 0.35
+      g.soft(x, y, age < 3 ? C.yellow : age < 7 ? '#ff9a3a' : C.red, 1 - age / 13)
+    }
+  },
+  twin(g) {
+    sword(g, { G: [-8, -35], dir: [0.62, 0.78], len: 20, w: 2, blade: C.steel, grip: 4, gripC: C.leather, pommel: C.gold, guard: 2.5, guardC: C.goldD, layer: 'back' })
+    sword(g, { G: SWORD_G, dir: SWORD_DIR, len: 22, w: 2, blade: C.steel, edge: C.white, grip: 4, gripC: C.leather, pommel: C.gold, guard: 3, guardC: C.goldD })
+    strap(g, 0.3)
+    strap(g, 0.75)
+  },
+  egg(g, m, grow) {
+    // it wobbles through an interval (on the Wardrobe, every so often)
+    const wobbling = m.preview ? m.t % 32 < 16 : (m.effort ?? 0) >= 0.9
+    const wob = [0, 0, 1, 0, 0, 0, -1, 0][m.t % 8]! * (wobbling ? 1 : 0)
+    const c = backAt(0.5, 6.3)
+    const x = c[0] + wob * 0.6
+    g.use('front')
+    g.ell(x, c[1], 3.7, 5, '#efe6cf')
+    g.use('fx')
+    for (const [dx, dy] of [
+      [-1, -3],
+      [1, -1],
+      [-2, 1],
+      [2, 2],
+      [0, 3],
+      [1, -4],
+    ] as const)
+      g.dot(x + dx, c[1] + dy, '#5f8f4a')
+    // a crack that grows with every 1,000 minutes: two steps when it comes, all six just before it hatches
+    const crack = CRACK.slice(0, 2 + Math.min(4, grow)).map(([dx, dy]): Vec => [x + dx, c[1] + dy])
+    g.path(crack, '#6b5a3a', 1)
+    if (m.t % 40 < 6) g.glow(c[0], c[1], 8, '#9ff2a8', 0.35)
+    strap(g, 0.32)
+    strap(g, 0.7)
+  },
+  greatsword(g, m) {
+    const s = sword(g, { G: [3.5, -34.5], dir: SWORD_DIR, len: 27, w: 3, blade: '#4a4f5c', edge: '#ff8a3a', grip: 5, gripC: C.ink, pommel: C.red, pr: 1.3, guard: 4, guardC: '#7a1520', gth: 2 })
+    // burns brighter the harder you push
+    const heat = m.preview ? 1 : Math.max(0.35, Math.min(1.6, m.effort ?? 0.35))
+    g.use('fx')
+    for (let k = 0; k < 14; k++) {
+      const p = lerp(s.G, s.T, 0.1 + k / 15)
+      const h = Math.round((2 + Math.floor(mhash(k, m.t) * 5)) * heat)
+      for (let y = 0; y < h; y++) g.soft(p[0] + (mhash(k, y + m.t) - 0.5), p[1] - 2 - y, y < 2 ? C.yellow : y < 4 ? '#ff9a3a' : C.red, 1 - y / (h + 1))
+    }
+    strap(g, 0.3)
+    strap(g, 0.75)
+  },
+  wings(g, m) {
+    // a slow beat, faster down a hill
+    const f = Math.sin(m.t * (descending(m) ? 0.7 : 0.35))
+    const lift = f * 0.22 + 0.4
+    g.use('back')
+    wing(g, [1.5, -33], backAt(0.05, 1), 24, lift, '#c9d1dc', null, 1, { dth: -0.14, scallops: 5, feather: true })
+    wing(g, [2.5, -32], backAt(0.1, 1.5), 25, lift, '#f4f4f0', null, 1, { scallops: 5, feather: true })
+    g.use('backfx')
+    const t0 = rad(-160 + 52 * lift)
+    const tip: Vec = [2.5 + 25 * Math.cos(t0), -32 + 25 * Math.sin(t0)]
+    for (let i = 1; i <= 4; i++) {
+      const q = lerp(tip, backAt(0.1, 1.5), i / 5)
+      g.line(2.5, -32, q[0], q[1], fade(C.shade, 0.9), 1)
+    }
+  },
+  legend(g, m) {
+    const s = sword(g, { G: [3.5, -34.5], dir: SWORD_DIR, len: 29, w: 3, blade: '#e8fbff', grip: 5, gripC: '#2a2f3c', pommel: '#5ff2ff', pr: 1.4, guard: 4, guardC: C.gold, gth: 2 })
+    const n = s.n
+    g.use('front')
+    g.poly(
+      [
+        [s.G[0] + n[0] * 4, s.G[1] + n[1] * 4],
+        [s.G[0] + n[0] * 7 - s.d[0] * 3, s.G[1] + n[1] * 7 - s.d[1] * 3],
+        [s.G[0] + n[0] * 3 - s.d[0] * 1, s.G[1] + n[1] * 3 - s.d[1] * 1],
+      ],
+      C.gold,
+    )
+    g.use('fx')
+    for (let k = 0; k < 8; k++) {
+      const p = lerp(s.G, s.T, 0.12 + k / 10)
+      g.dot(p[0], p[1], (k + m.t) % 4 === 0 ? C.white : '#5ff2ff')
+    }
+    for (let k = 0; k < 10; k++) {
+      const p = lerp(s.G, s.T, k / 9)
+      g.glow(p[0], p[1], 4.5, '#7fe8ff', 0.22)
+    }
+    for (let k = 0; k < 4; k++) {
+      const a = m.t * 0.15 + k * 1.57
+      const p = lerp(s.G, s.T, 0.5)
+      const x = p[0] + Math.cos(a) * 12
+      const y = p[1] + Math.sin(a) * 9
+      if ((m.t + k * 3) % 8 < 5) {
+        g.soft(x, y, C.white, 0.95)
+        for (const [dx, dy] of [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ] as const)
+          g.soft(x + dx, y + dy, '#bff4ff', 0.6)
+      }
+    }
+    strap(g, 0.3)
+    strap(g, 0.75)
+  },
+}
+
+export const BITS: Readonly<Record<Exclude<BitsKind, 'none'>, Draw>> = {
+  streamers(g, m) {
+    // they flap harder the faster you go
+    const k = m.preview ? 1 : Math.max(0.3, Math.min(1.6, m.speedKmh / 30))
+    g.use('fx')
+    const cols = [C.red, C.gold, C.blue, C.white]
+    cols.forEach((c, i) => {
+      const w = Math.sin(m.t * 0.9 * Math.max(0.6, k) + i * 1.3) * k
+      g.path(
+        [
+          [12, -20],
+          [10, -19 + i * 0.6],
+          [8 + w * 0.6, -18.5 + i * 0.8 + w * 0.5],
+          [6, -18 + i + w],
+        ],
+        c,
+        1,
+      )
+    })
+  },
+  card(g, m) {
+    g.use('front')
+    g.rect(-9, -12, 3, 4, C.white)
+    g.use('fx')
+    g.dot(-8, -10, C.red)
+    g.dot(-8, -11, C.red)
+    if (!m.moving) return
+    g.use('backfx')
+    const k = m.t % 3
+    for (let i = 0; i < 3; i++) {
+      const x = -21 - i * 3 - k
+      g.soft(x, -12 + i, C.white, 0.7 - i * 0.2)
+      g.soft(x - 1, -8 + i, C.white, 0.6 - i * 0.2)
+    }
+  },
+  flag(g, m) {
+    g.use('fx')
+    g.line(-11, -7, -15, -62, '#e8ecf0', 1)
+    g.use('front')
+    const pts: Vec[] = []
+    const wave = (i: number) => Math.sin(m.t * 0.8 - i * 0.6) * 1.1
+    for (let i = 0; i <= 12; i++) pts.push([-15 - i, -62 + i * 0.32 + wave(i)])
+    for (let i = 12; i >= 0; i--) pts.push([-15 - i, -54 - i * 0.32 + wave(i)])
+    g.poly(pts, '#ff7a1a')
+  },
+  balloon(g, m) {
+    // bobs with each pedal stroke
+    const b = Math.sin((m.stroke / 8) * Math.PI * 2) * 1.2
+    g.use('fx')
+    g.path(bez([-6, -19], [-8, -34], [-18, -45 + b], 8), '#e8ecf0', 1)
+    g.use('front')
+    g.ell(-19, -51 + b, 4, 5, C.red)
+    g.dot(-19, -45 + b, C.redD)
+    g.use('fx')
+    g.dot(-20, -54 + b, C.white)
+    g.dot(-21, -53 + b, '#f6d7c0')
+  },
+  chicken(g, m) {
+    // swings with each pedal stroke
+    const sw = [0, 1, 1, 0, 0, -1, -1, 0][m.stroke % 8]!
+    g.use('front')
+    g.art(ART.chicken, { o: C.orange, y: '#f5d33a', r: C.red }, -8 + sw * 0.6, -19, 2, 0)
+  },
+  cat(g, m) {
+    const tail = m.t % 6 < 3
+    const rows = (descending(m) ? ART.catFlat : ART.cat).map((r, i) => ((i === 4 || i === 5) && !tail ? r.slice(0, 8) + '.' : r))
+    g.use('front')
+    g.art(rows, { o: '#e8923a', k: C.ink, n: '#c0604a', t: '#e8923a', b: '#8a6a3a', w: '#c9a46a' }, 16, -15, 4, 9)
+  },
+  stabilisers(g) {
+    g.use('back')
+    g.line(-11, -7, -15, -3, '#9aa3ad', 1)
+    g.disc(-15, -3, 2.6, '#3a3d44')
+    g.use('front')
+    g.line(-11, -7, -17, -3, C.steelD, 1)
+    g.disc(-17, -3, 2.6, '#171b26')
+    g.use('fx')
+    g.dot(-17, -3, '#c8cfdb')
+  },
+  boombox(g, m) {
+    g.use('front')
+    g.line(-17, -17, -6, -17, C.steelD, 1)
+    g.line(-14, -17, -11, -7, C.steelD, 1)
+    g.art(ART.boombox, { k: C.dark, g: '#8a94a8', r: m.t % 4 < 2 ? C.red : '#5b1520' }, -12, -18, 5, 6)
+    const cols = [C.gold, C.azure, C.white]
+    for (let k = 0; k < 3; k++) {
+      const age = (m.t + k * 8) % 24
+      g.art(ART.note, { c: cols[k]! }, -20 - age * 1.4, -24 - age * 0.9 + Math.round(Math.sin(age * 0.6)), 1, 4)
+    }
+  },
+  pirate(g, m) {
+    g.use('fx')
+    g.line(-7, -19, -12, -60, '#c9ccd1', 1)
+    const W = (i: number) => Math.round(Math.sin(m.t * 0.8 - i * 0.55) * 1.2 * (i / 14))
+    g.use('front')
+    for (let i = 0; i < 15; i++) for (let j = 0; j < 10; j++) g.dot(-13 - i, -60 + j + W(i), C.ink)
+    g.use('fx')
+    const skull = ['.www.', 'wwwww', 'wkwkw', '.www.', '.w.w.']
+    skull.forEach((r, j) => {
+      for (let i = 0; i < r.length; i++) {
+        const ch = r[i]
+        if (ch !== '.') g.dot(-24 + i, -59 + j + W(11 - i), ch === 'w' ? C.white : C.ink)
+      }
+    })
+    for (let k = 0; k < 5; k++) {
+      g.dot(-25 + k, -53 + k + W(12 - k), '#c9ccd1')
+      g.dot(-21 - k, -53 + k + W(8 + k), '#c9ccd1')
+    }
+  },
+}
+
+export const WHEELS: Readonly<Record<Exclude<WheelsKind, 'none'>, Draw>> = {
+  neon(g, m) {
+    // brighter by night
+    const p = (0.75 + 0.25 * Math.sin(m.t * 0.6)) * (1 + 0.35 * m.night)
+    for (const w of [REAR, FRONT]) {
+      g.use('fx')
+      g.ring(w[0], w[1], 6, 6, '#5ff2ff')
+      for (let r = 7.5; r <= 10; r += 1) g.ring(w[0], w[1], r, r, fade('#5ff2ff', p * (0.5 - (r - 7.5) * 0.17)), 0.06)
+      g.use('backfx')
+      for (let x = -9; x <= 9; x++) g.soft(w[0] + x, 1, '#5ff2ff', p * 0.6 * (1 - Math.abs(x) / 10))
+    }
+  },
+  flames(g, m) {
+    g.use('fx')
+    for (const w of [REAR, FRONT])
+      for (let k = 0; k < 18; k++) {
+        const ang = rad(-90 - 10 + k * 13)
+        const len = 2 + mhash(k + w[0], m.t) * 5 * (Math.sin(ang) < 0 ? 1.4 : 0.6)
+        for (let s = 0; s < len; s++) {
+          const x = w[0] + Math.cos(ang) * (7.5 + s * 0.4) - s * 0.9
+          const y = w[1] + Math.sin(ang) * (7.5 + s * 0.4) - s * 0.3
+          g.soft(x, y, s < 1.5 ? C.yellow : s < 3.5 ? '#ff9a3a' : C.red, 1 - s / (len + 1))
+        }
+      }
+  },
+  hover(g, m) {
+    const p = 0.7 + 0.3 * Math.sin(m.t * 0.8)
+    for (const w of [REAR, FRONT]) {
+      g.use('front')
+      g.disc(w[0], w[1], 8, '#222833')
+      g.use('fx')
+      g.ring(w[0], w[1], 6, 6, '#5ff2ff')
+      g.ring(w[0], w[1], 3, 3, fade('#5ff2ff', 0.7))
+      g.dot(w[0], w[1], C.white)
+      g.use('backfx')
+      for (let x = -9; x <= 9; x++) for (let y = 0; y < 3; y++) g.soft(w[0] + x, y, '#5ff2ff', p * 0.55 * (1 - Math.abs(x) / 10) * (1 - y / 3))
+    }
+  },
+}

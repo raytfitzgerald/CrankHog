@@ -13,7 +13,7 @@ describe('the avatar friends get', () => {
   })
 
   it('wears the default for a newer item it doesn’t know, and drops what isn’t an avatar', () => {
-    const card = readAvatar({ v: 1, outfit: { helmet: 'helmet.from-2027', jersey: 42, bike: 'bike.mtb', hat: 'x' }, sex: 'robot', skin: 'green', hair: 'auburn' })!
+    const card = readAvatar({ v: 1, outfit: { helmet: 'helmet.from-2027', jersey: 42, bike: 'bike.mtb', cape: 'x', hat: 'Not An Id' }, sex: 'robot', skin: 'green', hair: 'auburn' })!
     expect(card).toEqual({ v: 1, outfit: { helmet: 'helmet.from-2027', bike: 'bike.mtb' }, sex: 'male', skin: 'peach', hair: 'auburn' })
     expect(cardLook(card, '#1e59cd').helmet).toEqual(resolveLook({}, '#1e59cd').helmet)
     for (const bad of [null, 'avatar', [1], { v: 0, outfit: {} }, { outfit: {} }]) expect(readAvatar(bad)).toBeNull()

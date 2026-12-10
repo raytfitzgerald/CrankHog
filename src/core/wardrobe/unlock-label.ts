@@ -1,7 +1,7 @@
 import { challengesFor } from '../community/boards'
 import { achievementDescription } from '../metrics/achievements'
 import { distanceUnit, elevationUnit, type UnitSystem } from '../units'
-import type { Unlock } from './unlock'
+import { MINUTES_FROM, type Unlock } from './unlock'
 import type { Progress } from './unlocks'
 
 // How to earn an item, in a line, for its card.
@@ -68,6 +68,8 @@ export function unlockLabel(rule: Unlock, units: UnitSystem): string {
       return rule.count === 1 ? 'Finish your first ride' : `Finish ${up(rule.count)} rides`
     case 'hours':
       return `Ride ${up(rule.hours)} h in total`
+    case 'minutes':
+      return `${MINUTES_FROM === 'all' ? 'Train' : 'Ride'} ${up(rule.min)} min in total`
     case 'distance':
       return `Ride ${km(rule.km, units)} in total`
     case 'climb':
@@ -97,6 +99,8 @@ export function progressLabel(rule: Unlock, p: Progress, units: UnitSystem): str
       return of(down(p.value), up(p.target), 'rides')
     case 'hours':
       return of(down(p.value), up(p.target), 'h')
+    case 'minutes':
+      return of(down(p.value), up(p.target), 'min')
     case 'distance':
       return dist()
     case 'climb':

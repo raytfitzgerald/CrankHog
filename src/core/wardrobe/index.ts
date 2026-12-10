@@ -3,9 +3,45 @@
 export { CATALOG, itemById, itemsFor, type WardrobeItem } from './catalog'
 export { DEFAULT_BODY, DEFAULT_BODY_CHOICE, HAIR_COLOURS, resolveBody, SKIN_TONES, type BodyChoice, type Sex, type Swatch } from './body'
 export { EARLY_COLOURS } from './colours'
-export { ACCENT, GLOVES, SKIN, SLOTS, type BikeLook, type BodyLook, type EyewearLook, type HelmetLook, type JerseyLook, type Look, type LookOf, type PantsLook, type Slot } from './look'
-export { DEFAULT_OUTFIT, resolveLook, type Outfit } from './outfit'
-export type { Unlock } from './unlock'
+export {
+  ACCENT,
+  COSTUME_PATTERNS,
+  EXTRA_SLOTS,
+  GLOVES,
+  NO_EXTRAS,
+  SKIN,
+  SLOTS,
+  type AuraKind,
+  type AuraLook,
+  type BackKind,
+  type BackLook,
+  type BikeLook,
+  type BitsKind,
+  type BitsLook,
+  type BodyLook,
+  type CostumePattern,
+  type ExtraLook,
+  type ExtraSlot,
+  type EyewearLook,
+  type FaceKind,
+  type FaceLook,
+  type HatKind,
+  type HatLook,
+  type HelmetLook,
+  type JerseyLook,
+  type Look,
+  type LookOf,
+  type PantsLook,
+  type PetKind,
+  type PetLook,
+  type Slot,
+  type TrailKind,
+  type TrailLook,
+  type WheelsKind,
+  type WheelsLook,
+} from './look'
+export { DEFAULT_OUTFIT, grownBy, resolveLook, type Outfit } from './outfit'
+export { MINUTES_FROM, type Unlock } from './unlock'
 export { progressLabel, unlockLabel } from './unlock-label'
 export { inscribes, keyMatcher, ROMAN_SECRET } from './secret'
 export { computeUnlocks, newlyUnlocked, wornOutfit, type Progress, type UnlockInput, type UnlockRide, type Unlocks } from './unlocks'

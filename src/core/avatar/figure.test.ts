@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { alpha, hex } from '../pixel-road/color'
-import { CATALOG, DEFAULT_OUTFIT, resolveBody, resolveLook, type Outfit } from '../wardrobe'
+import { CATALOG, DEFAULT_OUTFIT, EXTRA_SLOTS, resolveBody, resolveLook, type Outfit } from '../wardrobe'
 import { AvatarClock, EMOTES } from './animate'
 import { AVATAR_H, AVATAR_W, drawAvatarScene, drawFigure, drawRidingScene, focusZoom, RIDING_W } from './figure'
 
@@ -19,7 +19,8 @@ describe('the avatar in pixels', () => {
   it('draws every item in the catalogue, each differently from the default', () => {
     const plain = figure().px.join()
     const plainBike = drawAvatarScene(look(), still, { night: 0 }).px.join()
-    for (const i of CATALOG.filter((x) => !Object.values(DEFAULT_OUTFIT).includes(x.id))) {
+    // the minutes ladder's extras (hats, pets…) aren't on the avatar yet
+    for (const i of CATALOG.filter((x) => !Object.values(DEFAULT_OUTFIT).includes(x.id) && !(EXTRA_SLOTS as readonly string[]).includes(x.slot))) {
       const l = look({ [i.slot]: i.id })
       const drawn = i.slot === 'bike' ? drawAvatarScene(l, still, { night: 0 }).px.join() : figure(l).px.join()
       expect(drawn, i.id).not.toBe(i.slot === 'bike' ? plainBike : plain)

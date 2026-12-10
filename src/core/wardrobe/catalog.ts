@@ -1,5 +1,5 @@
 import { EARLY_COLOURS } from './colours'
-import { ACCENT, type LookOf, type Slot } from './look'
+import { ACCENT, type ExtraSlot, type LookOf, type Slot } from './look'
 import type { Unlock } from './unlock'
 
 // Everything there is to wear. Free items first in each slot; the first free
@@ -17,6 +17,12 @@ export interface WardrobeItem<S extends Slot = Slot> {
   unlock: Unlock
   /** One of the early plain colours, shown as a swatch rather than a card. */
   swatch?: true
+  /** A line about it, for its card (the minutes ladder's items have one). */
+  blurb?: string
+  /** One step of a line that grows up as the rider trains: the five swords, the egg to the elder dragon. */
+  line?: { name: 'Sword' | 'Dragon'; step: number }
+  /** It grows with the minutes trained after `from`: one step every `per`, up to `max` (the look's `grow`). */
+  grows?: { from: number; per: number; max: number }
 }
 
 type AnyItem = { [S in Slot]: WardrobeItem<S> }[Slot]
@@ -126,6 +132,132 @@ const eyewear: WardrobeItem<'eyewear'>[] = [
   item('eyewear', 'shield', 'Shield', { shape: 'shield', frame: '#f2f2ee', lens: '#ec7a1c' }, achievement('two-hours')),
 ]
 
+// ---------- the minutes ladder ----------
+// Unlocked by minutes trained, from half an hour to 200,000 minutes, getting
+// cooler and sillier the further up it goes (Ray's ladder, December 2026: all
+// 68 approved as drawn). Six tiers: Fresh legs (to 1,000), Regular (to 5,500),
+// Habit (to 15,000), Obsessed (to 40,000), Unhinged (to 90,000) and Mythic.
+
+const minutes = (min: number): Unlock => ({ kind: 'minutes', min })
+
+/** An item on the minutes ladder; extras name their drawing, jerseys their costume pattern. */
+function rung<S extends Slot>(slot: S, name: string, label: string, look: LookOf<S>, min: number, blurb: string, more: Pick<WardrobeItem<S>, 'line' | 'grows'> = {}): WardrobeItem<S> {
+  return { ...item(slot, name, label, look, minutes(min)), blurb, ...more }
+}
+const extra = <S extends ExtraSlot>(slot: S, kind: LookOf<S>['kind'], label: string, min: number, blurb: string, more: Pick<WardrobeItem<S>, 'line' | 'grows'> = {}): WardrobeItem<S> =>
+  rung(slot, kind, label, { kind } as LookOf<S>, min, blurb, more)
+const none = <S extends ExtraSlot>(slot: S, label = 'None'): WardrobeItem<S> => item(slot, 'none', label, { kind: 'none' } as LookOf<S>, FREE)
+const sword = (step: number) => ({ line: { name: 'Sword', step } }) as const
+const dragon = (step: number) => ({ line: { name: 'Dragon', step } }) as const
+
+const costumes: WardrobeItem<'jersey'>[] = [
+  rung('jersey', 'hivis', 'Hi-vis vest', { pattern: 'hivis', base: '#c8f02a', trim: ['#e8ecf0'] }, 600, 'Ten hours in, and safety first. Two silver bands, visible from space.'),
+  rung('jersey', 'hawaiian', 'Hawaiian shirt', { pattern: 'hawaiian', base: '#127f86', trim: ['#f2c230', '#f4f4f0', '#e0383b', '#2fa35a'] }, 4500, 'Loud flowers on a teal shirt. Recovery rides only, by law.'),
+  rung('jersey', 'muscles', 'Muscle suit', { pattern: 'muscles', base: '#efb98f', trim: ['#d9a07a'] }, 9999, 'Painted-on abs and pecs. Velcro at the back. Fools nobody.'),
+  rung('jersey', 'tux', 'Tuxedo', { pattern: 'tux', base: '#15161a', trim: ['#f4f4f0', '#c8102e'] }, 11_000, 'Black jacket, white shirt, bow tie. For racing at weddings.'),
+  rung('jersey', 'knight', "Knight's surcoat", { pattern: 'surcoat', base: '#eceae2', trim: ['#e0383b', '#8d949c', '#b9c0c8'] }, 32_000, 'White over chainmail, with a red cross. Wear it with the sword.'),
+]
+
+const hats: WardrobeItem<'hat'>[] = [
+  none('hat'),
+  extra('hat', 'party', 'Party hat', 120, "Two hours in. Somebody should celebrate, and the coach won't."),
+  extra('hat', 'cone', 'Traffic cone', 1000, 'For your first thousand minutes. You are now a road hazard, officially.'),
+  extra('hat', 'foil', 'Tin foil hat', 1111, 'They track your power anyway. At least this keeps the watts in.'),
+  extra('hat', 'viking', 'Viking horns', 3500, 'Bolted onto the helmet. Raid the café stop.'),
+  extra('hat', 'mullet', 'Mullet', 4000, 'Business up front, party out the back of the helmet. Flows in the wind.'),
+  extra('hat', 'chef', "Chef's hat", 6000, "You're cooking now. Tall, white and slightly floppy."),
+  extra('hat', 'devil', 'Devil horns', 6666, 'Unlocks at exactly 6,666 minutes. Of course it does.'),
+  extra('hat', 'top', 'Top hat', 9000, 'Very tall. Costs you aero, earns you respect.'),
+  extra('hat', 'unicorn', 'Unicorn horn', 12_345, 'Pearl and gold, out the front of the helmet. Unlocks at 12,345 minutes, obviously.'),
+  extra('hat', 'wizard', 'Wizard hat', 22_000, 'Midnight blue with gold stars, the tip flopping back in the wind.'),
+  extra('hat', 'crown', 'Crown', 35_000, 'Gold, with three jewels. King of nothing in particular.'),
+  extra('hat', 'halo', 'Halo', 65_000, "A gold ring floating over the helmet. You've earned it, whatever the coach says."),
+]
+
+const faces: WardrobeItem<'face'>[] = [
+  none('face'),
+  extra('face', 'handlebar', 'Handlebar moustache', 90, 'The only handlebar upgrade that saves no watts. Curled at both ends.'),
+  extra('face', '3d', '3D glasses', 3000, 'Red and blue cardboard specs. The Pixel Road is 2D, so this does nothing at all.'),
+  extra('face', 'monocle', 'Monocle', 8000, "A gold monocle on a chain. Pairs with the top hat for a gentleman's tempo."),
+  extra('face', 'beard', 'Wizard beard', 21_000, 'Long, white and blowing back over your shoulder. Grows another pixel every 1,000 minutes.', { grows: { from: 21_000, per: 1000, max: 12 } }),
+  extra('face', 'lasers', 'Laser eyes', 70_000, 'Two red beams straight down the road. Switch on above threshold.'),
+]
+
+const backs: WardrobeItem<'back'>[] = [
+  none('back'),
+  extra('back', 'baguette', 'Baguette', 300, 'Strapped to your back like a sword. It is not a sword. Yet.'),
+  extra('back', 'shell', 'Turtle shell', 1250, 'Slow and steady. Coaches who roast you get a new line about it.'),
+  extra('back', 'sword-wood', 'Wooden sword', 2500, 'The first of five swords. Splintery. You have to start somewhere.', sword(1)),
+  extra('back', 'sword', 'The sword', 10_000, 'A real longsword across your back, hilt over the shoulder. 10,000 minutes earns steel.', sword(2)),
+  extra('back', 'cape', 'Hero cape', 15_000, 'Streams out behind you. Does nothing for your drag numbers. Looks incredible.'),
+  extra('back', 'jetpack', 'Jetpack', 18_000, 'Two tanks and a pair of nozzles. Purely decorative. The flames are real.'),
+  extra('back', 'twin', 'Twin swords', 20_000, 'Two blades, crossed in an X. Twice the sword, same FTP.', sword(3)),
+  extra('back', 'egg', 'Mysterious egg', 25_000, 'Strapped to your back. It is warm. It wobbles when you do intervals. It cracks a little more every 1,000 minutes.', {
+    ...dragon(1),
+    grows: { from: 25_000, per: 1000, max: 5 },
+  }),
+  extra('back', 'greatsword', 'Flaming greatsword', 50_000, 'Bigger, darker, and on fire. Burns brighter the harder you push.', sword(4)),
+  extra('back', 'wings', 'Angel wings', 80_000, 'Big feathered wings that beat slowly as you ride. They flap faster on descents.'),
+  extra('back', 'legend', 'The legendary blade', 110_000, 'Glowing runes, a winged guard, light pouring off the edge. The last sword. 1,833 hours.', sword(5)),
+]
+
+const bits: WardrobeItem<'bits'>[] = [
+  none('bits'),
+  extra('bits', 'streamers', 'Bar streamers', 60, 'Tassels on the grips, like the bike you had at seven. They flap harder the faster you go.'),
+  extra('bits', 'card', 'Card in the spokes', 200, 'A playing card pegged to the seat stay. Brrrrrap, all the way round.'),
+  extra('bits', 'flag', 'Safety flag', 420, "The tall orange flag off a kid's bike. Nobody will ever lose you in the bunch."),
+  extra('bits', 'balloon', 'Balloon', 750, 'A red balloon tied to the saddle. Bobs on every pedal stroke, never pops.'),
+  extra('bits', 'chicken', 'Rubber chicken', 2000, 'Hangs from the saddle by its feet and swings on every stroke. Squeaks on bumps.'),
+  extra('bits', 'cat', 'Cat in the basket', 5000, 'A front basket with a cat in it. Unimpressed, ears back on descents.'),
+  extra('bits', 'stabilisers', 'Stabilisers', 13_000, 'Training wheels, at 216 hours of training. Earned, not needed.'),
+  extra('bits', 'boombox', 'Boombox', 27_000, "On a rear rack, notes trailing behind. Your playlist, made everyone's problem."),
+  extra('bits', 'pirate', 'Pirate flag', 38_000, 'Skull and crossed crank arms, on a pole off the saddle. Take no prisoners on the club ride.'),
+]
+
+const wheels: WardrobeItem<'wheels'>[] = [
+  none('wheels', 'Standard'),
+  extra('wheels', 'neon', 'Neon rims', 40_000, 'Both wheels glow cyan and light the road under you. Best at night.'),
+  extra('wheels', 'flames', 'Flame wheels', 62_000, "Both tyres on fire, flames licking back off the top. Your tyres are fine. Don't ask."),
+  extra('wheels', 'hover', 'Hover conversion', 90_000, 'The wheels become glowing hover rings. Still counts as a bike for Strava, somehow.'),
+]
+
+const trails: WardrobeItem<'trail'>[] = [
+  none('trail'),
+  extra('trail', 'dust', 'Dust puffs', 30, 'Little clouds off the back wheel. Proof you went somewhere.'),
+  extra('trail', 'bubbles', 'Bubbles', 1500, 'Soap bubbles stream off the back wheel and drift up behind you.'),
+  extra('trail', 'rainbow', 'Rainbow', 12_000, 'Six bands streaming off the back wheel, the full width of the road behind you.'),
+  extra('trail', 'flames', 'Flame trail', 28_000, 'The road behind you catches fire. Goes out by itself. Probably.'),
+  extra('trail', 'lightning', 'Lightning', 55_000, 'Bolts crackle off the back wheel and earth themselves in the road behind.'),
+  extra('trail', 'afterimage', 'Afterimages', 75_000, 'Fading copies of you, a bike length apart. You are going so fast you left yourself behind.'),
+]
+
+const pets: WardrobeItem<'pet'>[] = [
+  none('pet'),
+  extra('pet', 'pigeon', 'Pigeon', 500, 'Your first follower. Walks most of the way, flaps when you sprint, judges your form.'),
+  extra('pet', 'dog', 'Sausage dog', 2750, 'Tiny legs, absolute blur. Somehow always right behind you, tongue out.'),
+  extra('pet', 'crab', 'Crab', 5500, 'Only moves sideways. Keeps up anyway. Nobody knows how.'),
+  extra('pet', 'goose', 'The goose', 7500, 'It is not following you. It is chasing you. Honks when you ease off.'),
+  extra('pet', 'ducks', 'Duck family', 14_000, 'Mum and a line of ducklings, waddling behind in single file. One duckling per 1,000 minutes after this.', {
+    grows: { from: 14_000, per: 1000, max: 4 },
+  }),
+  extra('pet', 'drone', 'Paparazzi drone', 16_000, 'Hovers behind and films you for content. Flashes when you sprint.'),
+  extra('pet', 'ghost', 'Friendly ghost', 23_000, 'Floats along behind you. Brighter at night. Says nothing, which is more than the coach manages.'),
+  extra('pet', 'hatchling', 'Hatchling', 30_000, 'The egg hatches. A tiny dragon with a bit of shell still on its head, hopping along behind you.', dragon(2)),
+  extra('pet', 'ufo', 'UFO', 33_333, 'Hovers right over you, beaming you up a little on every climb. The aliens are just here for the watts.'),
+  extra('pet', 'drake', 'Drake', 45_000, 'It can fly now, low behind your back wheel. Puffs smoke when you nail an interval.', dragon(3)),
+  extra('pet', 'geese', 'Goose gang', 48_000, 'The goose brought friends. Three of them now, in formation, very angry.'),
+  extra('pet', 'dragon', 'Dragon', 60_000, 'Full grown, flying above and behind you, wings beating with your cadence. Breathes fire whenever you go over your FTP.', dragon(4)),
+  extra('pet', 'elder', 'Elder dragon', 100_000, 'At 100,000 minutes it turns gold and gets huge. The road shakes. Breathes fire on every climb.', dragon(5)),
+  extra('pet', 'phoenix', 'Phoenix', 150_000, 'A bird made of fire, trailing flame across the sky. Burns up when the ride ends and is reborn at the next one.'),
+]
+
+const auras: WardrobeItem<'aura'>[] = [
+  none('aura'),
+  extra('aura', 'raincloud', 'Personal rain cloud', 4200, "A small grey cloud that rains on you and only you. For the days it isn't going well."),
+  extra('aura', 'gold', 'Golden aura', 125_000, 'You glow. Sparks lift off you as you ride. 2,083 hours on the bike will do that.'),
+  extra('aura', 'ascended', 'Ascended', 200_000, 'The very top: a column of light from the sky that follows you down the road. 3,333 hours. Frame it.'),
+]
+
 const swatches = <S extends 'jersey' | 'pants'>(slot: S): WardrobeItem<S>[] =>
   EARLY_COLOURS.map(({ unlock, ...c }) => {
     const { id, name, colour } = c[slot]
@@ -133,7 +265,24 @@ const swatches = <S extends 'jersey' | 'pants'>(slot: S): WardrobeItem<S>[] =>
     return { id, slot, name, look, unlock, swatch: true as const }
   })
 
-export const CATALOG: readonly AnyItem[] = [...helmets, ...jerseys, ...swatches('jersey'), ...pants, ...swatches('pants'), ...bikes, ...eyewear]
+export const CATALOG: readonly AnyItem[] = [
+  ...helmets,
+  ...jerseys,
+  ...swatches('jersey'),
+  ...costumes,
+  ...pants,
+  ...swatches('pants'),
+  ...bikes,
+  ...eyewear,
+  ...hats,
+  ...faces,
+  ...backs,
+  ...bits,
+  ...wheels,
+  ...trails,
+  ...pets,
+  ...auras,
+]
 
 export function itemsFor<S extends Slot>(slot: S): WardrobeItem<S>[] {
   return CATALOG.filter((i): i is WardrobeItem<S> & AnyItem => i.slot === slot)

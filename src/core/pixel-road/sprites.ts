@@ -149,8 +149,10 @@ function kit(k: SpriteKey): Kit {
 }
 
 export function rasterSprite(key: SpriteKey): Sprite {
-  const K = kit(key)
   const look = wearsLook(key.kind) ? key.look : undefined
+  // a costume is drawn in stand-in colours, then painted over them (Wd.costume)
+  const dressed = look && Wd.isCostume(look.jersey) ? look.jersey.pattern : null
+  const K = dressed ? { ...kit(key), jersey: Wd.COSTUME_STAND_IN.jersey, jerseyShade: Wd.COSTUME_STAND_IN.shade } : kit(key)
   const tilt = (key.tilt * TILT_DEG * Math.PI) / 180
   const cs = Math.cos(tilt)
   const sn = Math.sin(tilt)
@@ -291,6 +293,16 @@ export function rasterSprite(key: SpriteKey): Sprite {
     // the tusk, up from the jaw into clear air: a row of air between it and the snout
     body.rect(X + 7, Y - 2, 1, 2, hex(BRAND.tusk), PART.tusk)
     body.dot(X + 8, Y - 3, hex(BRAND.tusk), PART.tusk)
+  }
+
+  if (dressed) {
+    // the canvas pixel's centre back to rider space, untilted
+    const toRider = (px: number, py: number): Vec => {
+      const dx = px - OX
+      const dy = py - OY
+      return [dx * cs + dy * sn, -dx * sn + dy * cs]
+    }
+    Wd.costume(body, dressed, toRider, hip, shoulder)
   }
 
   body.outline(NIGHT)

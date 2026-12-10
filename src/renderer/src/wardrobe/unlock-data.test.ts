@@ -75,7 +75,8 @@ describe('the wardrobe’s unlock data', () => {
 
   it('counts as fresh only earned items the rider has not seen, never the free ones', () => {
     const u = unlocksOf(data([ride('a')]))
-    expect(freshUnlocks(u, [])).toEqual(['jersey.plain-red', 'pants.plain-grey'])
-    expect(freshUnlocks(u, ['jersey.plain-red'])).toEqual(['pants.plain-grey'])
+    // an hour's ride: the first rung of the minutes ladder too
+    expect(freshUnlocks(u, [])).toEqual(['jersey.plain-red', 'pants.plain-grey', 'bits.streamers', 'trail.dust'])
+    expect(freshUnlocks(u, ['jersey.plain-red', 'trail.dust'])).toEqual(['pants.plain-grey', 'bits.streamers'])
   })
 })

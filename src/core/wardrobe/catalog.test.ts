@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CATALOG, itemById, itemsFor } from './catalog'
-import { SLOTS, type Look } from './look'
+import { EXTRA_SLOTS, SLOTS, type Look } from './look'
 
 const hexes = (look: Look[keyof Look]): string[] =>
   Object.values(look).flatMap((v) => (Array.isArray(v) ? v : [v])).filter((v): v is string => typeof v === 'string' && v.startsWith('#'))
@@ -32,7 +32,7 @@ describe('the wardrobe catalogue', () => {
   it('has exactly one Roman item in each of the four first slots (the Romans wore no shades), all behind the one secret', () => {
     const roman = CATALOG.filter((i) => i.unlock.kind === 'secret')
     expect(roman.map((i) => i.id).sort()).toEqual(['bike.chariot', 'helmet.crested', 'jersey.cuirass', 'pants.greaves'])
-    for (const s of SLOTS) expect(roman.filter((i) => i.slot === s)).toHaveLength(s === 'eyewear' ? 0 : 1)
+    for (const s of SLOTS) expect(roman.filter((i) => i.slot === s)).toHaveLength(s === 'eyewear' || (EXTRA_SLOTS as readonly string[]).includes(s) ? 0 : 1)
     for (const i of roman) expect(i.unlock).toEqual({ kind: 'secret', id: 'spqr' })
   })
 

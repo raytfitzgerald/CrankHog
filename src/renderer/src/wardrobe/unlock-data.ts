@@ -15,6 +15,8 @@ export interface UnlockData {
   /** The ride that finished each finished journey, or null where that isn't known. */
   journeysFinishedBy: readonly (string | null)[]
   secrets: readonly string[]
+  /** Minutes of the other sports (runs, swims and the rest), for the minutes ladder when they count (MINUTES_FROM). */
+  otherMinutes?: number
 }
 
 /** The ride that took a finished journey to its end: the first to reach it, or the one that ended when it finished. */
@@ -48,6 +50,7 @@ export function unlockInput(data: UnlockData, withoutRideId?: string): UnlockInp
     achievements: new Set(achievements.filter((a) => a.unlockedAt !== null).map((a) => a.id)),
     journeysFinished: data.journeysFinishedBy.filter(notIt).length,
     secrets: data.secrets,
+    otherMinutes: data.otherMinutes ?? 0,
   }
 }
 

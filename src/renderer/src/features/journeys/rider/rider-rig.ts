@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import riderFemaleUrl from './rider-female.glb?url'
 import riderUrl from './rider.glb?url'
-import type { BikeLook, BodyLook, Look } from '@core/wardrobe'
+import { NO_EXTRAS, type BikeLook, type BodyLook, type Look } from '@core/wardrobe'
 import { disposeTree } from './dispose'
 import { buildArmour, type Joints } from './wardrobe/armour'
 import { TUBE_SCALE, barClamp, barCurve, buildChariot, buildSuspensionFork, buildWheel, dropsGrip, gripHalfWidth, hasDrops, isFlatBar } from './wardrobe/bikes'
@@ -129,6 +129,7 @@ export function lookFromKit(kit: Kit): Look {
     pants: { pattern: 'bibs', base: kit.shorts, trim: kit.shorts, socks: '#f1f1ee' },
     bike: { frame: 'road', colour: kit.frame, trim: kit.frame, wheels: 'spoked' },
     eyewear: { shape: 'none', frame: '#1b1d22', lens: '#1b1d22' },
+    ...NO_EXTRAS,
     body: { sex: 'male', skin: kit.skin, hair: '#3b2518' },
   }
 }

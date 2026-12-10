@@ -1,0 +1,7 @@
+// The wardrobe's extras on the Pixel Road (the minutes ladder, December 2026):
+// hats, faces, backs, bike bits, wheels, trails, pets and auras, drawn round
+// the rider's sprite in layers. The costumes are jerseys, and the sprite draws
+// those itself (sprites-wardrobe.ts).
+export { AFTERIMAGES, drawExtras, layBehind, layInFront, trailShows, wearsExtras, type ExtrasPose } from './compose'
+export { EXTENT, Pen } from './pen'
+export { previewMoment, type Moment } from './shared'
