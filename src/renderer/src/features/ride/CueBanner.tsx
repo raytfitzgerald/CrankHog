@@ -22,9 +22,10 @@ const SOLID = { background: 'color-mix(in srgb, var(--color-accent) 10%, var(--c
 
 /**
  * The latest workout cue or coach line, shown for ~10 s. A persona with a caricature says its own lines. `solid` puts
- * it on an opaque box, for over a picture.
+ * it on an opaque box, for over a picture. `coachLines` says the coach's lines here even with the Pixel Road showing:
+ * in a full window too short for their bubble, as on the map and in 3D.
  */
-export function CueBanner({ solid = false }: { solid?: boolean }) {
+export function CueBanner({ solid = false, coachLines = false }: { solid?: boolean; coachLines?: boolean }) {
   const cue = useRide((s) => s.cue)
   const coach = useRide((s) => s.snapshot?.coachLine ?? null)
   const talk = useCoachTalk((s) => s.line)
@@ -32,7 +33,7 @@ export function CueBanner({ solid = false }: { solid?: boolean }) {
   // and the lines of a coach with a caricature, who says them here with their own talking head.
   // On a journey with the map or 3D showing instead, the banner says them all.
   const onRoad = usePanelView().shown === 'road'
-  const alongside = useSettings((s) => s.coach.rideAlong === 'open' && s.coach.enabled) && onRoad
+  const alongside = useSettings((s) => s.coach.rideAlong === 'open' && s.coach.enabled) && onRoad && !coachLines
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000)

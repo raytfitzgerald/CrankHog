@@ -32,7 +32,10 @@ const TileMap = lazy(() => import('../journeys/TileMap').then((m) => ({ default:
 // 16-bit game's numbers do, and the cue banner goes up in the sky, on a solid
 // box, under the title and the interval: beside the road ahead, not under it,
 // so it stays high. The coach's bubble stays under the controls and the banner
-// while there's room over the coach (use-bubble-place).
+// while there's room over the coach (use-bubble-place). A picture too short to
+// spare any sky (a phone held sideways) has the riders up among the controls:
+// there the banner goes over the foot of the bar instead, and the coach says
+// their lines in it, as on the map and in 3D, with no bubble.
 //
 // A ride moment taken while it's up is of its own sections (data-snap): on the
 // Pixel Road the picture below everything over it, and the cockpit; the map
@@ -46,7 +49,9 @@ export function ExpandedRide({ view, views, onView, onClose }: { view: PanelView
   const idle = useIdle(3_000)
   const [controls, controlsH] = useHeight()
   const road = view === 'road'
-  const { layer, floor, snap } = useBands(view, prefs.roadAhead)
+  const [scene, sceneH] = useHeight()
+  const short = road && sceneH > 0 && sceneH < SHORT_PICTURE
+  const { layer, floor, snap } = useBands(`${view} ${prefs.roadAhead} ${short}`)
 
   // focus comes into the window as it appears, which on the map and in 3D can be after the first render (once the
   // journey's first tick is in), and goes back to the expand button as it closes
@@ -91,10 +96,10 @@ export function ExpandedRide({ view, views, onView, onClose }: { view: PanelView
       data-view={view}
       data-idle={idle || undefined}
     >
-      <div className="relative min-h-0 flex-1">
+      <div ref={scene} className="relative min-h-0 flex-1">
         {road ? (
           <BubbleFloor.Provider value={floor}>
-            <PixelRoadFill />
+            <PixelRoadFill bubble={!short} />
             {/* a ride moment's picture of the road: everything below the controls, the cue banner and the road ahead */}
             <div ref={snap} className="pointer-events-none absolute inset-x-0 bottom-0" data-snap data-testid="expanded-snap" />
           </BubbleFloor.Provider>
@@ -105,8 +110,17 @@ export function ExpandedRide({ view, views, onView, onClose }: { view: PanelView
         )}
       </div>
       {road && (
-        <div className={cn('border-t border-line bg-bg pt-3', SAFE_BAR)} data-testid="expanded-bar">
+        <div className={cn('relative border-t border-line bg-bg pt-3', SAFE_BAR)} data-testid="expanded-bar">
           {cockpit}
+          {short && (
+            // over the foot of the cockpit (the workout's profile, or the journey line): never the riders, nor the numbers;
+            // stacked over it, or Chrome paints the cockpit's backdrop blur on top
+            <div className={cn('pointer-events-none absolute inset-x-0 bottom-0 z-10', SAFE_BAR)}>
+              <div className="pointer-events-auto mx-auto w-full max-w-3xl" data-testid="bar-cue">
+                <CueBanner solid coachLines />
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -167,7 +181,7 @@ export function ExpandedRide({ view, views, onView, onClose }: { view: PanelView
               </div>
             )}
           </div>
-          {road && (
+          {road && !short && (
             <div className="pointer-events-auto col-span-2 row-start-3 mx-auto w-full max-w-3xl sm:col-span-2 sm:col-start-1 sm:row-start-2" data-band>
               <CueBanner solid />
             </div>
@@ -181,6 +195,12 @@ export function ExpandedRide({ view, views, onView, onClose }: { view: PanelView
     document.getElementById('root') ?? document.body,
   )
 }
+
+/**
+ * A picture shorter than this, px, has no sky to spare: drawn at one CSS pixel per art pixel (a phone held sideways),
+ * the riders come up among the controls and the interval, with no room for the banner or the bubble between.
+ */
+const SHORT_PICTURE = 260
 
 /** The window's edges, clear of a phone's notch and home indicator. */
 const SAFE = 'pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(0.75rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))]'
@@ -207,10 +227,10 @@ const reach = (el: HTMLElement): number => (el.offsetHeight > 0 ? el.offsetTop +
  * Measures, as they come and go, how far down the window the controls and the cue banner reach (`data-band`, in the
  * layer over the picture), which the coach's bubble stays under (`floor`), and with the road ahead too (`data-clear`),
  * where a ride moment's picture of the road starts (`snap`'s top). By layout, not on screen, so the road ahead sliding
- * up as the controls fade changes nothing. Found again when what's in the layer changes: the view, or the road ahead
- * turned on or off.
+ * up as the controls fade changes nothing. Found again when what's in the layer changes (`shape`): the view, the road
+ * ahead turned on or off, or the banner moving to the bar.
  */
-function useBands(view: PanelView, roadAhead: boolean) {
+function useBands(shape: string) {
   const [layer, setLayer] = useState<HTMLElement | null>(null)
   const floor = useRef(0)
   const snap = useRef<HTMLDivElement>(null)
@@ -226,7 +246,7 @@ function useBands(view: PanelView, roadAhead: boolean) {
     const watch = new ResizeObserver(measure)
     for (const el of [layer, ...band, ...clear]) watch.observe(el)
     return () => watch.disconnect()
-  }, [layer, view, roadAhead])
+  }, [layer, shape])
   return { layer: setLayer, floor, snap }
 }
 

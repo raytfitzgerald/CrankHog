@@ -75,10 +75,11 @@ export function PixelRoad({ switcher = null, onExpand }: { switcher?: ReactNode;
 
 /**
  * The Pixel Road filling the full-window view (features/ride/ExpandedRide), which brings its own numbers, buttons and
- * cue banner in place of the panel's, and keeps the coach's bubble under them (BubbleFloor). The gap to the coach and
- * the place go in the picture's bottom corners.
+ * cue banner in place of the panel's, and keeps the coach's bubble under them (BubbleFloor), or, in a picture too
+ * short for it (`bubble` false), says the coach's lines in the banner. The gap to the coach and the place go in the
+ * picture's bottom corners.
  */
-export function PixelRoadFill() {
+export function PixelRoadFill({ bubble = true }: { bubble?: boolean }) {
   const coachOn = useSettings((s) => s.coach.enabled)
   const personaId = useSettings((s) => s.coach.personaId)
   const muted = useCoachTalk((s) => s.muted)
@@ -86,7 +87,7 @@ export function PixelRoadFill() {
   const meta = useCoachPack(personaId).meta
   return (
     <>
-      <Scene ftpW={ftpW} coachHue={avatarHue(meta.id)} personaId={meta.id} coachOn={coachOn} muted={muted} fill />
+      <Scene ftpW={ftpW} coachHue={avatarHue(meta.id)} personaId={meta.id} coachOn={coachOn} muted={muted} fill bubble={bubble} />
       <GapTag name={meta.name} ftpW={ftpW} />
     </>
   )
@@ -96,7 +97,23 @@ export function PixelRoadFill() {
  * The scene: on the ride screen, as tall as the panel's width calls for, with its metric boxes; filling a window
  * (`fill`), as big as the box it's put in.
  */
-function Scene({ ftpW, coachHue, personaId, coachOn, muted, fill = false }: { ftpW: number; coachHue: number; personaId: string; coachOn: boolean; muted: boolean; fill?: boolean }) {
+function Scene({
+  ftpW,
+  coachHue,
+  personaId,
+  coachOn,
+  muted,
+  fill = false,
+  bubble = true,
+}: {
+  ftpW: number
+  coachHue: number
+  personaId: string
+  coachOn: boolean
+  muted: boolean
+  fill?: boolean
+  bubble?: boolean
+}) {
   const wrap = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const reduced = useReducedMotion()
@@ -163,7 +180,7 @@ function Scene({ ftpW, coachHue, personaId, coachOn, muted, fill = false }: { ft
           />
           {!fill && <PixelHud layout={layout} place={place} />}
           {fill && place && <PlaceTag place={place} />}
-          <PixelBubble ref={bubbleRef} personaId={personaId} coachOn={coachOn} muted={muted} />
+          {bubble && <PixelBubble ref={bubbleRef} personaId={personaId} coachOn={coachOn} muted={muted} />}
         </div>
       )}
       {reveal}

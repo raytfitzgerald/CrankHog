@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { snapSelector, visibleSections } from './compose'
+import { paintOver, snapSelector, visibleSections } from './compose'
 
 // What a ride moment is cut from: the ride screen's marked sections, or the full window's own while it's up.
 
@@ -62,6 +62,19 @@ describe('a ride moment’s sections', () => {
     // plain controls along a card's bottom edge are still cut off
     expect(top!.height).toBe(270)
     expect(top!.cover).toEqual([])
+  })
+
+  it('paint the cockpit’s buttons out all the way down, into the bottom strip put back from the picture', () => {
+    // the full window's cockpit: its buttons end 6 px over its foot, inside the 16 px strip that closes a section
+    document.body.innerHTML =
+      '<div data-snap data-box="166 496 768 190"><div data-snap-hide="cover" data-box="176 652 160 32"></div></div>' +
+      '<div data-snap data-box="166 20 768 300"><div data-snap-hide data-box="176 120 160 28"></div><div data-snap-hide data-box="176 290 160 28"></div></div>'
+    boxes()
+    const [card, cockpit] = visibleSections(snapSelector())
+    expect(paintOver(cockpit!)).toEqual([{ x: 10, y: 156, w: 160, h: 32, beside: true }])
+    // a card cut under its middle controls: the one above the cut painted, nothing past it
+    expect(card!.height).toBe(270)
+    expect(paintOver(card!)).toEqual([{ x: 10, y: 100, w: 160, h: 28, beside: false }])
   })
 
   it('are none in a full window that marks none, the map’s and 3D’s', () => {

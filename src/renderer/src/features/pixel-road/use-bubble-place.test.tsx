@@ -103,8 +103,8 @@ describe('the speech bubble’s place', () => {
 
   it('never pushes it down onto the coach: past the sky over their head it stays, in front of the banner instead', () => {
     const fill = pixelFillLayout(1100, 484, 2)
-    // the banner reaching as far as it did under the road ahead
-    const floor = { current: 255 }
+    // a two-line banner under the interval, reaching 183 px down
+    const floor = { current: 183 }
     let frame: (h: Head) => void = () => undefined
     render(
       <BubbleFloor.Provider value={floor}>
@@ -122,6 +122,10 @@ describe('the speech bubble’s place', () => {
     // the tail ends above the tallest coach's head (42 art px over the wheels, and a pixel's bob standing)
     const coachTop = (ROAD_BASE - ROAD_HEIGHT_MAX + LANE.coach - 43) * fill.cssPerArt
     expect(lowest + 51 + 10).toBeLessThan(coachTop)
+    // reaching further, as far as it did under the road ahead: still no further down
+    floor.current = 255
+    act(() => frame(high))
+    expect(bubble.style.transform).toBe(`translate(378px, ${Math.round(lowest)}px)`)
     // the banner goes: back under it, and behind the window's controls again
     floor.current = 97
     act(() => frame(high))

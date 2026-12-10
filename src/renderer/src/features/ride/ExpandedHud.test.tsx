@@ -1,14 +1,21 @@
+import 'fake-indexeddb/auto'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { IDLE_TICK } from '@core/ride/plan'
+import { WorkoutPlan } from '@core/ride/workout-plan'
+import { EIGHT_MIN_TEST } from '@core/workout/ftp-tests'
 import { rideStore } from '../../stores/ride'
-import { IntervalCard } from './ExpandedHud'
+import { settingsStore } from '../../stores/settings'
+import { Cockpit, IntervalCard } from './ExpandedHud'
 
 const effort = { label: '20-min test effort', elapsedS: 35, remainingS: 1165, avgW: 185, targetW: 211, projectedFtpW: 176 }
 
+const SETTINGS = settingsStore.getState()
+
 afterEach(() => {
   cleanup()
-  rideStore.setState({ plan: null })
+  rideStore.setState({ plan: null, workout: null, journeyCourse: null })
+  settingsStore.setState(SETTINGS)
 })
 
 describe('the full-window interval card', () => {
@@ -29,5 +36,23 @@ describe('the full-window interval card', () => {
     render(<IntervalCard />)
     expect(screen.getByTestId('expanded-interval').textContent).toContain('240W')
     expect(screen.queryByTestId('expanded-effort-avg')).toBeNull()
+  })
+})
+
+describe('the full-window cockpit in a ride moment', () => {
+  it('paints out the interval buttons beside the journey line, and cuts them off with nothing beside them', () => {
+    // numbers that need nothing of a real journey's road
+    settingsStore.setState({ hud: { ...SETTINGS.hud, cockpit: { ...SETTINGS.hud.cockpit, left: ['speed'], right: ['cadence'] } } })
+    const workout = { plan: new WorkoutPlan(EIGHT_MIN_TEST, { ftpW: 250 }), rev: 0 }
+    const journey = { progressM: 100, lengthM: 1000, positionM: 100, next: null, finished: false, reversed: false, gradePct: 0 }
+    act(() => rideStore.setState({ workout, journeyCourse: { id: 'c', name: 'Course', start: 'Here', end: 'There' } as never, plan: { ...IDLE_TICK, journey } as never }))
+    render(<Cockpit idle={false} />)
+    expect(screen.getByTestId('expanded-track-buttons').dataset.snapHide).toBe('cover')
+    expect(screen.getByTestId('expanded-workout').textContent).toContain('Course')
+    cleanup()
+    // a workout with no journey: nothing beside them, so the row comes off rather than leaving a blank band
+    act(() => rideStore.setState({ journeyCourse: null, plan: IDLE_TICK }))
+    render(<Cockpit idle={false} />)
+    expect(screen.getByTestId('expanded-track-buttons').dataset.snapHide).toBe('trim')
   })
 })

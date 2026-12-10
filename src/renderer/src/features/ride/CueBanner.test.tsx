@@ -138,6 +138,13 @@ describe('CueBanner', () => {
     expect(screen.getByTestId('cue').textContent).toContain('Coach muted')
   })
 
+  it('says the coach’s lines here, with the Pixel Road open, when asked to: a full window too short for their bubble', () => {
+    rideAlong('open')
+    render(<CueBanner solid coachLines />)
+    say('Hold it. Hold it.', 'drill-sergeant')
+    expect(screen.getByTestId('cue').textContent).toContain('Hold it.')
+  })
+
   it('keeps a caricature coach’s lines here, with their talking head, even with the Pixel Road open', () => {
     rideAlong('open')
     render(<CueBanner />)

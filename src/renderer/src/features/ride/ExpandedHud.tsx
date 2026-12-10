@@ -173,6 +173,8 @@ export function Cockpit({ idle }: { idle: boolean }) {
 /** The workout under the cockpit, with your power drawn over it, and the interval controls (which fade when still). */
 function WorkoutTrack({ idle }: { idle: boolean }) {
   const workout = useRide((s) => s.workout)!
+  // with a journey, its line goes beside the buttons, so a ride moment paints them out rather than cutting the row off
+  const beside = useRide((s) => s.journeyCourse !== null && (s.plan?.journey ?? null) !== null)
   const actual = useRide((s) => s.actual)
   const cursor = useRide((s) => s.plan?.positionS ?? null)
   const ftpW = useRide((s) => s.workout?.plan.ftpW ?? 0)
@@ -181,8 +183,8 @@ function WorkoutTrack({ idle }: { idle: boolean }) {
     <div data-testid="expanded-workout">
       <WorkoutChart blocks={blocks} durationS={workout.plan.timeline.durationS} ftpW={ftpW} actual={actual ?? undefined} cursorS={cursor} height={44} compact title="Workout profile with your power" />
       <div className="flex flex-wrap items-center gap-1">
-        {/* buttons, painted out of a ride moment's picture of the cockpit, the journey line beside them kept */}
-        <div className={cn('flex items-center gap-1 transition-opacity duration-500', idle && 'opacity-0')} data-snap-hide="cover">
+        {/* buttons, left out of a ride moment's picture of the cockpit: cut off, or painted out beside the journey line */}
+        <div className={cn('flex items-center gap-1 transition-opacity duration-500', idle && 'opacity-0')} data-snap-hide={beside ? 'cover' : 'trim'} data-testid="expanded-track-buttons">
           <Button size="sm" variant="ghost" onClick={() => command({ type: 'back' })} title="Back: restart this interval, or go to the previous one (B)">
             <RotateCcw className="size-3.5" /> Back
           </Button>

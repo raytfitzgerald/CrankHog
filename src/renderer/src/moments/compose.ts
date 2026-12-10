@@ -27,7 +27,7 @@ const TRIM_WITHIN = 24
 /** The bottom strip of a card (padding, border, corners) redrawn under a trimmed section. */
 const EDGE = 16
 
-interface Section {
+export interface Section {
   rect: DOMRect
   /** Height kept after trimming controls off the bottom (the full height when nothing is trimmed). */
   height: number
@@ -65,6 +65,16 @@ export function visibleSections(selector: string): Section[] {
 export function snapSelector(toonBanner = false): string {
   const within = document.querySelector('[data-testid="ride-expanded"]') ? '[data-testid="ride-expanded"] ' : ''
   return (toonBanner ? ['[data-snap]', '[data-snap-toon]'] : ['[data-snap]']).map((k) => within + k).join(', ')
+}
+
+/**
+ * What to paint over in a section's picture, relative to its top-left, after its bottom strip is drawn: on a section
+ * kept whole, that strip is its own bottom, controls and all, so covers go down into it; on one trimmed, the strip is
+ * the card's edge put back under the cut, and covers stop at the cut.
+ */
+export function paintOver({ rect, height, cover }: Section): Section['cover'] {
+  const room = height < rect.height ? height : rect.height
+  return cover.filter((c) => c.y < room).map((c) => ({ ...c, h: Math.min(c.h, room - c.y) }))
 }
 
 /** The colour of the picture just left of a point, canvas px: the card's own, behind a control painted over. */
@@ -111,15 +121,15 @@ export async function composeMoment(title: string, caption: string, o: { toonBan
 
   const panel = cssVar('--color-panel', '#182740')
   let y = PAD + HEAD
-  for (const { rect: r, height, cover } of rects) {
+  for (const section of rects) {
+    const { rect: r, height } = section
     const keep = height < r.height ? height : r.height - EDGE
     ctx.drawImage(bmp, r.left * s, r.top * s, r.width * s, keep * s, PAD * s, y * s, r.width * s, keep * s)
     // the card's own bottom padding, border and rounded corners close it, trimmed or not
     ctx.drawImage(bmp, r.left * s, (r.bottom - EDGE) * s, r.width * s, EDGE * s, PAD * s, (y + keep) * s, r.width * s, EDGE * s)
-    for (const c of cover) {
-      if (c.y >= keep) continue
+    for (const c of paintOver(section)) {
       ctx.fillStyle = c.beside ? besideColour(ctx, (PAD + c.x) * s, (y + c.y + c.h / 2) * s) : panel
-      ctx.fillRect((PAD + c.x) * s, (y + c.y) * s, c.w * s, Math.min(c.h, keep - c.y) * s)
+      ctx.fillRect((PAD + c.x) * s, (y + c.y) * s, c.w * s, c.h * s)
     }
     y += keep + EDGE + GAP
   }

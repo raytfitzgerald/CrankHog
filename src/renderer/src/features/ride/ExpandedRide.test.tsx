@@ -12,10 +12,12 @@ import type { PanelView } from './ride-views'
 
 // The full-window view: its parts are stood in for, so this is about where they go and what it measures.
 let floorSeen: { current: number } | null = null
+let bubbleSeen: boolean | null = null
 let cueShows = false
 vi.mock('../pixel-road/PixelRoad', () => ({
-  PixelRoadFill: () => {
+  PixelRoadFill: ({ bubble = true }: { bubble?: boolean }) => {
     floorSeen = useContext(BubbleFloor)
+    bubbleSeen = bubble
     return <div data-testid="road-fill" />
   },
 }))
@@ -27,7 +29,10 @@ vi.mock('./ExpandedHud', () => ({
   RoadAhead: () => <div data-testid="road-ahead" />,
 }))
 vi.mock('./RideButtons', () => ({ RideButtons: () => <div data-testid="ride-buttons" /> }))
-vi.mock('./CueBanner', () => ({ CueBanner: ({ solid }: { solid?: boolean }) => (cueShows ? <div data-testid="cue" data-solid={solid || undefined} /> : null) }))
+vi.mock('./CueBanner', () => ({
+  CueBanner: ({ solid, coachLines }: { solid?: boolean; coachLines?: boolean }) =>
+    cueShows ? <div data-testid="cue" data-solid={solid || undefined} data-coach-lines={coachLines || undefined} /> : null,
+}))
 
 const INITIAL = rideStore.getState()
 const SETTINGS = settingsStore.getState()
@@ -37,35 +42,56 @@ const tellAll = () => act(() => observers.forEach((o) => o.tell()))
 
 /**
  * Where things sit, as the browser lays them out. Sizes measured in the web build in a 1100×700 window (@2), on a
- * workout across a journey: inside the window's 12 px edge, the title (26 px), the interval (85) and the controls (82)
- * along the top, the road ahead under the controls (8 px down, 95 tall), and the cue banner (50) wherever the markup
- * puts it. In the grid (row 2, beside the road ahead) it comes under the title and the interval (a 12 px row gap);
- * after the grid, under all of it, road ahead and all (8 px). Empty things have no height.
+ * workout across a journey: a picture 484 px tall over the bar; inside the window's 12 px edge, the title (26 px), the
+ * interval (85) and the controls (82) along the top, the road ahead under the controls (8 px down, 95 tall), and the
+ * cue banner (50, or 74 on two lines) wherever the markup puts it.
  */
 const EDGE = 12
-const SIZE = { title: 26, interval: 85, controls: 82, roadAhead: 95, cue: 50 }
-/** The bar under the picture in that window, so the picture is 1100 × 484. */
+const SIZE = { title: 26, interval: 85, controls: 82, roadAhead: 95 }
+/** The bar under the picture in that window. */
 const BAR_H = 216
+let sceneH = 700 - BAR_H
+let cueH = 50
+
+/**
+ * The grid's rows, as CSS grid sizes them (checked in the browser): the first holds the title and the interval, and the
+ * right column (the controls and the road ahead) too, unless it spans both rows (`sm:row-span-2`). Spanning them, what
+ * it needs past the rows' own content is shared between the two, unless the second is `1fr`
+ * (`sm:grid-rows-[auto_1fr]`), which takes it all. A banner in the second row starts under the first (a 12 px gap);
+ * one after the grid, under all of it (8 px).
+ */
+function bannerTop(el: HTMLElement): number {
+  const on = (id: string) => document.querySelector(`[data-testid="${id}"]`) !== null
+  const own = Math.max(SIZE.title, on('interval') ? SIZE.interval : 0)
+  const right = SIZE.controls + (on('road-ahead') ? 8 + SIZE.roadAhead : 0)
+  const grid = el.parentElement!
+  if (!grid.classList.contains('grid')) return EDGE + Math.max(own, right) + 8
+  const column = [...grid.children].find((c) => c.querySelector('[data-testid="ride-collapse"]'))!
+  const spans = column.classList.contains('sm:row-span-2')
+  const fr = grid.classList.contains('sm:grid-rows-[auto_1fr]')
+  const first = !spans ? Math.max(own, right) : fr ? own : own + Math.max(0, right - (own + 12 + cueH)) / 2
+  return el.classList.contains('sm:row-start-2') ? EDGE + first + 12 : EDGE + Math.max(own, right) + 12
+}
 
 function boxOf(el: HTMLElement): { top: number; h: number } {
   if (!el.isConnected) return { top: 0, h: 0 }
-  const on = (id: string) => document.querySelector(`[data-testid="${id}"]`) !== null
   const has = (id: string) => el.querySelector(`[data-testid="${id}"]`) !== null
-  const firstRow = Math.max(SIZE.title, on('interval') ? SIZE.interval : 0)
-  const roadAhead = on('road-ahead') ? SIZE.roadAhead : 0
-  if (el.dataset.testid === 'road-ahead-slot') return { top: EDGE + SIZE.controls + 8, h: roadAhead }
+  if (el.querySelector(':scope > [data-testid="road-fill"]')) return { top: 0, h: sceneH }
+  if (el.dataset.testid === 'road-ahead-slot') return { top: EDGE + SIZE.controls + 8, h: has('road-ahead') ? SIZE.roadAhead : 0 }
   if (el.dataset.band === undefined) return { top: 0, h: 0 }
   if (has('expanded-title')) return { top: EDGE, h: SIZE.title }
   if (has('interval')) return { top: EDGE, h: SIZE.interval }
   if (has('ride-collapse')) return { top: EDGE, h: SIZE.controls }
   if (!has('cue')) return { top: 0, h: 0 }
-  if (el.parentElement?.classList.contains('grid')) return { top: EDGE + firstRow + 12, h: SIZE.cue }
-  return { top: EDGE + Math.max(firstRow, SIZE.controls + (roadAhead ? 8 + roadAhead : 0)) + 8, h: SIZE.cue }
+  return { top: bannerTop(el), h: cueH }
 }
 
 beforeEach(() => {
   floorSeen = null
+  bubbleSeen = null
   cueShows = false
+  sceneH = 700 - BAR_H
+  cueH = 50
   observers = []
   settingsStore.setState(SETTINGS)
   rideStore.setState({
@@ -155,6 +181,39 @@ describe('the Pixel Road in the whole window', () => {
     open()
     expect(within(screen.getByTestId('expanded-bar')).queryByTestId('cue')).toBeNull()
     expect(screen.getByTestId('cue').dataset.solid).toBe('true')
+    // the coach's lines go in their bubble, not here
+    expect(screen.getByTestId('cue').dataset.coachLines).toBeUndefined()
+    expect(bubbleSeen).toBe(true)
+  })
+
+  it('keeps a two-line banner (a long cue, in the banner narrower beside the road ahead) under the first row too', () => {
+    cueShows = true
+    cueH = 74
+    open()
+    tellAll()
+    expect(floorSeen!.current).toBe(97 + 12 + 74)
+  })
+
+  it('in a picture too short to spare any sky (a phone held sideways), puts the banner over the foot of the bar, with the coach’s lines, and no bubble', () => {
+    // 844 × 390 on a workout: the picture is under 200 px, the riders up among the controls and the interval
+    sceneH = 177
+    cueShows = true
+    open()
+    tellAll()
+    const cue = screen.getByTestId('cue')
+    expect(within(screen.getByTestId('expanded-bar')).getByTestId('cue')).toBe(cue)
+    expect(within(screen.getByTestId('expanded-bar')).getByTestId('bar-cue').parentElement!.className).toContain('bottom-0')
+    expect(cue.dataset.coachLines).toBe('true')
+    expect(bubbleSeen).toBe(false)
+    // nothing in the sky past the controls and the interval
+    expect(floorSeen!.current).toBe(97)
+    // a taller picture (the window turned, or made bigger): back up in the sky, and the bubble back
+    sceneH = 484
+    tellAll()
+    expect(within(screen.getByTestId('expanded-bar')).queryByTestId('cue')).toBeNull()
+    expect(bubbleSeen).toBe(true)
+    tellAll()
+    expect(floorSeen!.current).toBe(97 + 12 + 50)
   })
 
   it('keeps the banner beside the road ahead, not under it, so a cue and a coach line together leave the coach in sight', () => {
