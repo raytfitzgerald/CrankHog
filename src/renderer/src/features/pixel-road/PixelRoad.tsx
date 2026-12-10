@@ -17,16 +17,21 @@ import { PixelBubble } from './PixelBubble'
 import { PixelHud } from './PixelHud'
 import { useBubblePlace } from './use-bubble-place'
 import { clearSmoke, smokeHogAt, usePixelLoop, type Place } from './use-pixel-loop'
+import { pixelFillLayout, sameLayout } from '@core/pixel-road/layout'
+import { ExpandButton } from '../ride/ExpandButton'
+import { useSkyAbove } from './use-sky-above'
 
 // The Pixel Road: you, your coach and Sir Loin on an endless 16-bit road
 // through five biomes, under weather from the ride's seed and the sky your own
 // clock says it is. It is the ride screen's 2D view: the coach rides along and
 // says their lines in a speech bubble, and like the rest of the panel it never
-// touches the trainer: the hills are drawn for looks.
+// touches the trainer: the hills are drawn for looks. During a ride it opens
+// to the whole window (the expand button, or F; PixelRoadFill).
 
 const toggleMute = () => getRuntime().rides.command({ type: 'muteCoach' })
 
-export function PixelRoad({ switcher = null }: { switcher?: ReactNode }) {
+/** The ride screen's panel; `onExpand`, when given, opens it to the whole window. */
+export function PixelRoad({ switcher = null, onExpand }: { switcher?: ReactNode; onExpand?: () => void }) {
   const mode = useSettings((s) => s.coach.rideAlong)
   const coachOn = useSettings((s) => s.coach.enabled)
   const personaId = useSettings((s) => s.coach.personaId)
@@ -51,6 +56,7 @@ export function PixelRoad({ switcher = null }: { switcher?: ReactNode }) {
               Mute coach
             </Button>
           )}
+          {onExpand && <ExpandButton onExpand={onExpand} />}
           <Button
             size="iconSm"
             variant="ghost"
@@ -68,30 +74,51 @@ export function PixelRoad({ switcher = null }: { switcher?: ReactNode }) {
   )
 }
 
-function Scene({ ftpW, coachHue, personaId, coachOn, muted }: { ftpW: number; coachHue: number; personaId: string; coachOn: boolean; muted: boolean }) {
+/**
+ * The Pixel Road filling the full-window view (features/ride/ExpandedRide), which brings its own numbers, buttons and
+ * cue banner in place of the panel's; `topCss` is how far down it they reach.
+ */
+export function PixelRoadFill({ topCss }: { topCss: number }) {
+  const coachOn = useSettings((s) => s.coach.enabled)
+  const personaId = useSettings((s) => s.coach.personaId)
+  const muted = useCoachTalk((s) => s.muted)
+  const { ftpW } = useFtp()
+  const meta = useCoachPack(personaId).meta
+  return <Scene ftpW={ftpW} coachHue={avatarHue(meta.id)} personaId={meta.id} coachOn={coachOn} muted={muted} fill={{ topCss }} />
+}
+
+/**
+ * The scene: on the ride screen, as tall as the panel's width calls for, with its metric boxes; filling a window
+ * (`fill`), as big as the box it's put in, under the window's controls.
+ */
+function Scene({ ftpW, coachHue, personaId, coachOn, muted, fill = null }: { ftpW: number; coachHue: number; personaId: string; coachOn: boolean; muted: boolean; fill?: { topCss: number } | null }) {
   const wrap = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const reduced = useReducedMotion()
   const [layout, setLayout] = useState<PixelLayout | null>(null)
   const [place, setPlace] = useState<Place | null>(null)
   const onPlace = useCallback((p: Place) => setPlace(p), [])
+  const topCss = fill ? fill.topCss : null
 
   useEffect(() => {
     const el = wrap.current
     if (!el) return
     const measure = () => {
       const w = Math.round(el.clientWidth)
-      if (w <= 0) return
+      const h = Math.round(el.clientHeight)
+      if (w <= 0 || (topCss !== null && h <= 0)) return
+      const dpr = window.devicePixelRatio || 1
       setLayout((prev) => {
-        const next = pixelLayout(w, window.devicePixelRatio || 1)
-        return prev && prev.artW === next.artW && prev.cssW === next.cssW ? prev : next
+        const next = topCss === null ? pixelLayout(w, dpr) : pixelFillLayout(w, h, dpr, topCss)
+        return prev && sameLayout(prev, next) ? prev : next
       })
     }
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [])
+  }, [topCss])
+  const sky = useSkyAbove(canvas, layout !== null && layout.offsetY > 0)
 
   // the bubble rides over the coach's head, and a new one starts there
   const { bubbleRef, onCoachHead } = useBubblePlace(layout)
@@ -101,9 +128,15 @@ function Scene({ ftpW, coachHue, personaId, coachOn, muted }: { ftpW: number; co
   const { onRoadClick, reveal } = useSmoker(canvas, layout)
 
   return (
-    <div ref={wrap} className="relative overflow-hidden rounded-b-2xl" style={{ height: layout ? layout.cssH : 216 }}>
+    <div
+      ref={wrap}
+      className={fill ? 'absolute inset-0 overflow-hidden' : 'relative overflow-hidden rounded-b-2xl'}
+      style={fill ? { background: sky } : { height: layout ? layout.cssH : 216 }}
+      data-testid={fill ? 'pixel-road-fill' : undefined}
+    >
       {layout && (
-        <>
+        // the art's own box: the panel itself, or filling a window, the art standing on its bottom edge
+        <div className="absolute inset-x-0" style={{ top: layout.offsetY, height: layout.cssH }}>
           <canvas
             ref={canvas}
             width={layout.artW}
@@ -119,9 +152,9 @@ function Scene({ ftpW, coachHue, personaId, coachOn, muted }: { ftpW: number; co
             // quick clicks would select the page's text
             onMouseDown={(e) => e.detail > 1 && e.preventDefault()}
           />
-          <PixelHud layout={layout} place={place} />
+          {!fill && <PixelHud layout={layout} place={place} />}
           <PixelBubble ref={bubbleRef} personaId={personaId} coachOn={coachOn} muted={muted} />
-        </>
+        </div>
       )}
       {reveal}
     </div>

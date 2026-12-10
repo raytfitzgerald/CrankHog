@@ -40,11 +40,19 @@ export function shownView(chosen: PanelView, views: readonly PanelView[]): Panel
 }
 
 /**
- * Whether the view on screen can open to the whole window. That's the real map, so only where the real map is allowed
- * (with it off, or for a route kept offline, the map is drawn on its own and nothing is downloaded).
+ * Whether the view on screen can open to the whole window. For the map and 3D that's the real map, so only where the
+ * real map is allowed (with it off, or for a route kept offline, the map is drawn on its own and nothing is
+ * downloaded). The Pixel Road needs nothing downloaded, so it opens on any ride, while it's riding and open on the ride
+ * screen (`roadReady`): folded, there's no picture to blow up.
  */
-export function canExpand(shown: PanelView | null, views: readonly PanelView[]): boolean {
+export function canExpand(shown: PanelView | null, views: readonly PanelView[], roadReady = false): boolean {
+  if (shown === 'road') return roadReady && views.includes('road')
   return (shown === 'map' || shown === '3d') && views.includes('3d')
+}
+
+/** The views the whole window can switch between: those of this ride's views that can open to it, in tab order. */
+export function expandableViews(views: readonly PanelView[], roadReady = false): PanelView[] {
+  return views.filter((v) => canExpand(v, views, roadReady))
 }
 
 export const VIEW_LABELS: Record<PanelView, { label: string; hint: string }> = {

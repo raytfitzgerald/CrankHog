@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { MapPin, Maximize2 } from 'lucide-react'
+import { MapPin } from 'lucide-react'
 import type { JourneyCourse } from '@core/journeys/course'
 import { gridLines, mapFrame, mapWindow, niceStepM, pointsBetween, type MapFrame, type MapZoom } from '@core/journeys/map'
 import { sampleAt } from '@core/routes/lookup'
@@ -9,9 +9,9 @@ import { distanceUnit, formatElevation, formatLongDistance, formatSpan, scaleSte
 import { useLive } from '../../stores/live'
 import { useRide } from '../../stores/ride'
 import { useSettings } from '../../stores/settings'
-import { Button } from '../../ui/Button'
 import { Segmented } from '../../ui/Segmented'
 import { useIdle } from '../../ui/use-idle'
+import { ExpandButton } from '../ride/ExpandButton'
 import { realMapAllowed } from '../ride/ride-views'
 
 const TileMap = lazy(() => import('./TileMap').then((m) => ({ default: m.TileMap })))
@@ -88,11 +88,7 @@ function JourneyMapCard({ course, tick, view, switcher, onExpand }: { course: Jo
               { value: 'journey', label: 'Journey' },
             ]}
           />
-          {onExpand && (
-            <Button size="iconSm" variant="ghost" onClick={onExpand} aria-label="Expand to the whole window" title="Expand to the whole window (F)" data-testid="ride-expand">
-              <Maximize2 className="size-4" />
-            </Button>
-          )}
+          {onExpand && <ExpandButton onExpand={onExpand} />}
         </div>
       </div>
       <div className="mt-1 w-full">

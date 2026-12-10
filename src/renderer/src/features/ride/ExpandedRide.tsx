@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from 'rea
 import { createPortal } from 'react-dom'
 import { Minimize2 } from 'lucide-react'
 import { isShortcut } from '../../app/hotkeys'
+import { pulledPorkOnPage } from '../../brand/hog/pulled-pork-on-page'
 import { useRide } from '../../stores/ride'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
@@ -13,18 +14,23 @@ import { RideButtons } from './RideButtons'
 import { useIdle } from '../../ui/use-idle'
 import { Cockpit, glass, IntervalCard, RoadAhead } from './ExpandedHud'
 import { VIEW_LABELS, type PanelView } from './ride-views'
+import { PixelRoadFill } from '../pixel-road/PixelRoad'
 
 const TileMap = lazy(() => import('../journeys/TileMap').then((m) => ({ default: m.TileMap })))
 
 // The ride panel blown up to the whole window: the map, or in 3D the rider
-// (and the coach, where Settings → Coach puts them) seen from behind, with the
-// instruments over it (ExpandedHud.tsx): a cockpit
+// (and the coach, where Settings → Coach puts them) seen from behind, or the
+// Pixel Road, with the instruments over it (ExpandedHud.tsx): a cockpit
 // along the bottom, the interval top centre on a workout, the road ahead top
 // right on a journey. What they show is the rider's choice (Settings → Full-window
 // view). Mute, lap, pause and finish sit under the view switcher, fading with
 // it when the mouse is still. Esc or F goes back to the ride screen.
+//
+// The Pixel Road's riders ride low in its frame, where the cockpit would cover
+// them, so there the cockpit has a bar of its own under the picture, as a
+// 16-bit game's numbers do, and the cue banner goes up in the sky.
 
-export function ExpandedRide({ view, views, onView, onClose }: { view: 'map' | '3d'; views: PanelView[]; onView: (v: PanelView) => void; onClose: () => void }) {
+export function ExpandedRide({ view, views, onView, onClose }: { view: PanelView; views: PanelView[]; onView: (v: PanelView) => void; onClose: () => void }) {
   const course = useRide((s) => s.journeyCourse)
   const tick = useRide((s) => s.plan?.journey ?? null)
   const workout = useRide((s) => s.workout !== null)
@@ -32,12 +38,15 @@ export function ExpandedRide({ view, views, onView, onClose }: { view: 'map' | '
   const idle = useIdle(3_000)
   const controls = useRef<HTMLDivElement>(null)
   const controlsH = useHeight(controls)
+  const top = useRef<HTMLDivElement>(null)
+  const topH = useHeight(top)
+  const road = view === 'road'
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // Esc that closed the finish dialog (it marks the key handled), or a key pressed in it, stays with the dialog;
-      // a held F is one press, not open-close-open
-      if (e.defaultPrevented || !isShortcut(e)) return
+      // Esc that closed the finish dialog (it marks the key handled), or a key pressed in it, stays with the dialog,
+      // as Esc that closes the pulled pork stays with that; a held F is one press, not open-close-open
+      if (e.defaultPrevented || !isShortcut(e) || pulledPorkOnPage()) return
       if (e.key === 'Escape' || e.key === 'f' || e.key === 'F') {
         e.preventDefault()
         onClose()
@@ -47,17 +56,35 @@ export function ExpandedRide({ view, views, onView, onClose }: { view: 'map' | '
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  if (!course || !tick) return null
-  const mapViews = views.filter((v): v is 'map' | '3d' => v === 'map' || v === '3d')
+  if (!road && (!course || !tick)) return null
+  const cockpit = (
+    <div className="pointer-events-auto mx-auto flex w-full max-w-3xl flex-col gap-1.5">
+      {!road && <CueBanner />}
+      <Cockpit idle={idle} />
+    </div>
+  )
   return createPortal(
-    <div className={cn('fixed inset-0 z-50 bg-bg text-ink', idle && 'cursor-none')} data-testid="ride-expanded" data-idle={idle || undefined}>
-      <Suspense fallback={<div className="size-full bg-panel-2" />}>
-        <TileMap course={course} tick={tick} zoom="today" tilt={view === '3d'} height={0} fill labels={!idle} onFail={onClose} />
-      </Suspense>
+    <div className={cn('fixed inset-0 z-50 flex flex-col bg-bg text-ink', idle && 'cursor-none')} data-testid="ride-expanded" data-view={view} data-idle={idle || undefined}>
+      <div className="relative min-h-0 flex-1">
+        {road ? (
+          // laid out once the controls over it have been measured, so the coach's bubble starts under them
+          topH > 0 && <PixelRoadFill topCss={topH + PAD} />
+        ) : (
+          <Suspense fallback={<div className="size-full bg-panel-2" />}>
+            <TileMap course={course!} tick={tick!} zoom="today" tilt={view === '3d'} height={0} fill labels={!idle} onFail={onClose} />
+          </Suspense>
+        )}
+      </div>
+      {road && (
+        <div className="border-t border-line bg-bg p-3" data-testid="expanded-bar">
+          {cockpit}
+        </div>
+      )}
 
-      <div className="pointer-events-none absolute inset-0 flex flex-col justify-between gap-2 p-3">
+      {/* on the Pixel Road, the cue banner under the controls, in the sky; otherwise the cockpit, along the bottom */}
+      <div className={cn('pointer-events-none absolute inset-0 flex flex-col gap-2 p-3', road ? 'justify-start' : 'justify-between')}>
         {/* a phone: the title and the controls on one row, the interval under them; wider: the interval between them */}
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-3">
+        <div ref={top} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-3">
           <div className="flex min-w-0 flex-col items-start gap-2">
             <TitleChip />
           </div>
@@ -66,13 +93,13 @@ export function ExpandedRide({ view, views, onView, onClose }: { view: 'map' | '
             {/* the view switcher and the ride's buttons: they fade when the mouse is still, and the road ahead slides up into the corner */}
             <div ref={controls} className={cn('flex flex-col items-end gap-2 transition-opacity duration-500', idle ? 'pointer-events-none opacity-0' : 'pointer-events-auto')}>
               <div className="flex items-center gap-2">
-                {mapViews.length > 1 && (
+                {views.length > 1 && (
                   <div className="rounded-xl bg-panel/85 shadow-lg backdrop-blur-sm">
                     <Segmented
                       ariaLabel="Ride view"
                       value={view}
                       onChange={onView}
-                      options={mapViews.map((v) => ({
+                      options={views.map((v) => ({
                         value: v,
                         ...VIEW_LABELS[v],
                       }))}
@@ -107,16 +134,22 @@ export function ExpandedRide({ view, views, onView, onClose }: { view: 'map' | '
             )}
           </div>
         </div>
-
-        <div className="pointer-events-auto mx-auto flex w-full max-w-3xl flex-col gap-1.5">
-          <CueBanner />
-          <Cockpit idle={idle} />
-        </div>
+        {road ? (
+          <div className="pointer-events-auto mx-auto w-full max-w-3xl">
+            <CueBanner />
+          </div>
+        ) : (
+          cockpit
+        )}
       </div>
     </div>,
-    document.body,
+    // the Pixel Road's goes in the app's root, so the pulled pork's ripple, which washes over the app, takes it too
+    (road && document.getElementById('root')) || document.body,
   )
 }
+
+/** The padding around the window's edge (p-3), px. */
+const PAD = 12
 
 /** An element's height as it changes, px. */
 function useHeight(ref: RefObject<HTMLElement | null>): number {
