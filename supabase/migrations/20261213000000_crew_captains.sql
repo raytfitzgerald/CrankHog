@@ -243,8 +243,9 @@ begin
   if me is null then
     raise exception 'not signed in' using errcode = '42501';
   end if;
-  -- the crew's row held, as make_crew_captain holds it, so a hand-over can't cross a removal
-  perform 1 from public.crews x where x.id = p_crew and x.owner = me for update;
+  -- the crew's row held, as make_crew_captain holds it, so a hand-over can't cross a removal; "no key" so a join's
+  -- foreign-key check on it (under the crew's join lock) isn't blocked, and the two can't deadlock
+  perform 1 from public.crews x where x.id = p_crew and x.owner = me for no key update;
   if not found then
     raise exception 'Only the captain can take someone out of the crew.';
   end if;
@@ -283,7 +284,7 @@ begin
   if me is null then
     raise exception 'not signed in' using errcode = '42501';
   end if;
-  perform 1 from public.crews x where x.id = p_crew and x.owner = me for update;
+  perform 1 from public.crews x where x.id = p_crew and x.owner = me for no key update;
   if not found then
     raise exception 'Only the captain can hand on the captaincy.';
   end if;

@@ -26,18 +26,27 @@ function linkedCode(t: string): string | null {
   return ''
 }
 
-/** A link somewhere in what was pasted: a web address, or the site's join page written without its https://. */
-const LINK_IN = /https?:\/\/\S+|(?:www\.)?crankhog\.app\/join\/\S*/i
+/** Links somewhere in what was pasted: web addresses, and our own pages written without their https://. */
+const LINKS_IN = /https?:\/\/\S+|\b(?:www\.)?crankhog\.app\/join\/\S*|\braytfitzgerald\.github\.io\/\S*/gi
 
 /**
  * A crew code as the database keeps it, from what someone typed or pasted: a code with or without its dash (any dash,
- * any spaces), a link of ours, or a whole message with one in it (the app's own "Join … on CrankHog https://…"); null
- * when there's none (a link to anywhere else has none).
+ * any spaces), a link of ours, or a whole message with one in it (the app's own "Join … on CrankHog https://…", or one
+ * with someone else's link before ours); null when there's none (a link to anywhere else has none).
  */
 export function crewCodeFrom(text: string): string | null {
   const t = text.trim()
-  const link = LINK_IN.exec(t)?.[0]
-  const raw = link ? linkedCode(/^https?:\/\//i.test(link) ? link : `https://${link}`) : t
+  const links = t.match(LINKS_IN)
+  if (!links) return codeIn(t)
+  for (const link of links) {
+    const code = codeIn(linkedCode(/^https?:\/\//i.test(link) ? link : `https://${link}`))
+    if (code) return code
+  }
+  return null
+}
+
+/** The code in what a link or a person gave, as the database keeps it, or null. */
+function codeIn(raw: string | null): string | null {
   if (raw === null) return null
   let decoded = raw
   try {
