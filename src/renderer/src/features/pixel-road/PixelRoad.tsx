@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { ChevronDown, ChevronUp, Volume2, VolumeX } from 'lucide-react'
 import { coachAvatar } from '@core/avatar/coaches'
-import { ART_H, pixelLayout, SMOKE_HOLD_MS, type PixelLayout } from '@core/pixel-road'
+import { ART_H, pixelFillLayout, pixelLayout, sameLayout, SMOKE_HOLD_MS, type PixelLayout } from '@core/pixel-road'
 import { usePulledPork } from '../../brand/hog/use-pulled-pork'
 import { avatarHue } from '../../coach/avatar'
 import { useCoachPack } from '../../coach/custom'
@@ -16,17 +16,21 @@ import { useReducedMotion } from '../../ui/use-reduced-motion'
 import { PixelBubble } from './PixelBubble'
 import { PixelHud } from './PixelHud'
 import { useBubblePlace } from './use-bubble-place'
+import { ExpandButton } from '../ride/ExpandButton'
+import { GapTag, PlaceTag } from './FillTags'
 import { clearSmoke, smokeHogAt, usePixelLoop, type Place } from './use-pixel-loop'
 
 // The Pixel Road: you, your coach and Sir Loin on an endless 16-bit road
 // through five biomes, under weather from the ride's seed and the sky your own
 // clock says it is. It is the ride screen's 2D view: the coach rides along and
 // says their lines in a speech bubble, and like the rest of the panel it never
-// touches the trainer: the hills are drawn for looks.
+// touches the trainer: the hills are drawn for looks. During a ride it opens
+// to the whole window (the expand button, or F; PixelRoadFill).
 
 const toggleMute = () => getRuntime().rides.command({ type: 'muteCoach' })
 
-export function PixelRoad({ switcher = null }: { switcher?: ReactNode }) {
+/** The ride screen's panel; `onExpand`, when given, opens it to the whole window. */
+export function PixelRoad({ switcher = null, onExpand }: { switcher?: ReactNode; onExpand?: () => void }) {
   const mode = useSettings((s) => s.coach.rideAlong)
   const coachOn = useSettings((s) => s.coach.enabled)
   const personaId = useSettings((s) => s.coach.personaId)
@@ -51,6 +55,7 @@ export function PixelRoad({ switcher = null }: { switcher?: ReactNode }) {
               Mute coach
             </Button>
           )}
+          {onExpand && <ExpandButton onExpand={onExpand} />}
           <Button
             size="iconSm"
             variant="ghost"
@@ -68,7 +73,30 @@ export function PixelRoad({ switcher = null }: { switcher?: ReactNode }) {
   )
 }
 
-function Scene({ ftpW, coachHue, personaId, coachOn, muted }: { ftpW: number; coachHue: number; personaId: string; coachOn: boolean; muted: boolean }) {
+/**
+ * The Pixel Road filling the full-window view (features/ride/ExpandedRide), which brings its own numbers, buttons and
+ * cue banner in place of the panel's, and keeps the coach's bubble under them (BubbleFloor). The gap to the coach and
+ * the place go in the picture's bottom corners.
+ */
+export function PixelRoadFill() {
+  const coachOn = useSettings((s) => s.coach.enabled)
+  const personaId = useSettings((s) => s.coach.personaId)
+  const muted = useCoachTalk((s) => s.muted)
+  const { ftpW } = useFtp()
+  const meta = useCoachPack(personaId).meta
+  return (
+    <>
+      <Scene ftpW={ftpW} coachHue={avatarHue(meta.id)} personaId={meta.id} coachOn={coachOn} muted={muted} fill />
+      <GapTag name={meta.name} ftpW={ftpW} />
+    </>
+  )
+}
+
+/**
+ * The scene: on the ride screen, as tall as the panel's width calls for, with its metric boxes; filling a window
+ * (`fill`), as big as the box it's put in.
+ */
+function Scene({ ftpW, coachHue, personaId, coachOn, muted, fill = false }: { ftpW: number; coachHue: number; personaId: string; coachOn: boolean; muted: boolean; fill?: boolean }) {
   const wrap = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const reduced = useReducedMotion()
@@ -81,17 +109,24 @@ function Scene({ ftpW, coachHue, personaId, coachOn, muted }: { ftpW: number; co
     if (!el) return
     const measure = () => {
       const w = Math.round(el.clientWidth)
-      if (w <= 0) return
+      const h = Math.round(el.clientHeight)
+      if (w <= 0 || (fill && h <= 0)) return
+      const dpr = window.devicePixelRatio || 1
       setLayout((prev) => {
-        const next = pixelLayout(w, window.devicePixelRatio || 1)
-        return prev && prev.artW === next.artW && prev.cssW === next.cssW ? prev : next
+        const next = fill ? pixelFillLayout(w, h, dpr) : pixelLayout(w, dpr)
+        return prev && sameLayout(prev, next) ? prev : next
       })
     }
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
+    // a move to a screen of another pixel density resizes nothing, so it's listened for on its own
+    const density = onDensityChange(measure)
+    return () => {
+      ro.disconnect()
+      density()
+    }
+  }, [fill])
 
   // the bubble rides over the coach's head, and a new one starts there
   const { bubbleRef, onCoachHead } = useBubblePlace(layout)
@@ -101,9 +136,16 @@ function Scene({ ftpW, coachHue, personaId, coachOn, muted }: { ftpW: number; co
   const { onRoadClick, reveal } = useSmoker(canvas, layout)
 
   return (
-    <div ref={wrap} className="relative overflow-hidden rounded-b-2xl" style={{ height: layout ? layout.cssH : 216 }}>
+    <div
+      ref={wrap}
+      className={fill ? 'absolute inset-0 overflow-hidden' : 'relative overflow-hidden rounded-b-2xl'}
+      // above art too narrow to fill the window, the sky carries on
+      style={fill ? { background: place?.sky } : { height: layout ? layout.cssH : 216 }}
+      data-testid={fill ? 'pixel-road-fill' : undefined}
+    >
       {layout && (
-        <>
+        // the art's own box: the panel itself, or filling a window, the art standing on its bottom edge
+        <div className="absolute inset-x-0" style={fill ? { bottom: 0, height: layout.cssH } : { top: 0, height: layout.cssH }}>
           <canvas
             ref={canvas}
             width={layout.artW}
@@ -119,9 +161,10 @@ function Scene({ ftpW, coachHue, personaId, coachOn, muted }: { ftpW: number; co
             // quick clicks would select the page's text
             onMouseDown={(e) => e.detail > 1 && e.preventDefault()}
           />
-          <PixelHud layout={layout} place={place} />
+          {!fill && <PixelHud layout={layout} place={place} />}
+          {fill && place && <PlaceTag place={place} />}
           <PixelBubble ref={bubbleRef} personaId={personaId} coachOn={coachOn} muted={muted} />
-        </>
+        </div>
       )}
       {reveal}
     </div>
@@ -136,7 +179,15 @@ function useSmoker(canvas: RefObject<HTMLCanvasElement | null>, layout: PixelLay
   // from the click that fills a board until the pulled pork is closed, so it can't go off twice
   const going = useRef(false)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
+  // going away (into or out of the full window, or the ride ending) with a board full of smoke: it clears, rather than
+  // staying smoked with the pulled pork never coming
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current)
+      if (going.current) clearSmoke()
+    },
+    [],
+  )
   const closed = useCallback(() => {
     going.current = false
     clearSmoke()
@@ -158,4 +209,22 @@ function useSmoker(canvas: RefObject<HTMLCanvasElement | null>, layout: PixelLay
   )
 
   return { onRoadClick, reveal }
+}
+
+/** Calls `on` when the window moves to a screen of another pixel density; returns the way to stop listening. */
+function onDensityChange(on: () => void): () => void {
+  if (typeof window.matchMedia !== 'function') return () => undefined
+  let query: MediaQueryList | null = null
+  const changed = () => {
+    on()
+    watch()
+  }
+  // a query for this density, asked again at each new one
+  function watch() {
+    query?.removeEventListener('change', changed)
+    query = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`)
+    query.addEventListener('change', changed)
+  }
+  watch()
+  return () => query?.removeEventListener('change', changed)
 }

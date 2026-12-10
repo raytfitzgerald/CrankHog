@@ -6,8 +6,8 @@ import { Button } from '../../ui/Button'
 import { Field, Section, Select, Switch } from '../../ui/form'
 
 // What the full-window ride view shows (the expand button on the ride screen's
-// map, or F): the big number in the cockpit's middle, the three either side of
-// it, and what floats over the road.
+// map, 3D view or Pixel Road, or F): the big number in the cockpit's middle,
+// the three either side of it, and what floats over the road.
 
 const SLOTS = 3
 
@@ -57,7 +57,7 @@ export function FullWindowSection() {
   const left = prefs.left ?? COCKPIT_DEFAULT.left
   const right = prefs.right ?? COCKPIT_DEFAULT.right
   return (
-    <Section title="Full-window view" description="The ride screen's map and 3D view filling the window (the expand button, or F), with a cockpit along the bottom. Choose what it shows.">
+    <Section title="Full-window view" description="The ride screen's map, 3D view or Pixel Road filling the window (the expand button, or F), with a cockpit along the bottom. Choose what it shows.">
       <Field label="In the middle" hint="Shown largest, with how it sits against a workout's target.">
         <Select value={prefs.centre} onChange={(e) => setCockpit({ centre: e.target.value })} data-testid="cockpit-centre">
           {COCKPIT_CENTRES.map((id) => (

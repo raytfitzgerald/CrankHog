@@ -43,6 +43,22 @@ describe('CueBanner', () => {
     expect(screen.queryByTestId('coach-toon')).toBeNull()
   })
 
+  it('sits on a solid box over a picture (the full window), its tint mixed into the panel, plain or with a talking head', () => {
+    const { unmount } = render(<CueBanner solid />)
+    say('Hold it. Hold it.', 'drill-sergeant')
+    expect(screen.getByTestId('cue').dataset.solid).toBe('true')
+    unmount()
+    render(<CueBanner solid />)
+    say('Let me be very clear: this interval is historic.', 'bibi')
+    expect(screen.getByTestId('cue').dataset.solid).toBe('true')
+    cleanup()
+    // on the ride screen, the tint over the page as before
+    render(<CueBanner />)
+    say('Again.', 'drill-sergeant')
+    expect(screen.getByTestId('cue').dataset.solid).toBeUndefined()
+    expect(screen.getByTestId('cue').getAttribute('style')).toBeNull()
+  })
+
   it('lets Bibi say his own lines', () => {
     render(<CueBanner />)
     say('Let me be very clear: this interval is historic.', 'bibi')

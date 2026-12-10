@@ -123,6 +123,16 @@ describe('ride moments: a coach line', () => {
     expect(composeMoment).toHaveBeenCalledOnce()
   })
 
+  it('takes a bubble coach’s line from the Pixel Road filling the whole window, where the panel isn’t on the page', async () => {
+    document.body.innerHTML = '<div data-testid="ride-expanded"><div data-testid="pixel-road-fill"></div></div>'
+    start()
+    const id = say('Hold it.', 'drill-sergeant')
+    show(`<div data-testid="pixel-bubble" data-placed="true" data-line="${id}"></div>`)
+    act(() => vi.advanceTimersByTime(BUBBLE_SETTLE_MS + 200))
+    await flush()
+    expect(composeMoment).toHaveBeenCalledOnce()
+  })
+
   it('takes none with the Pixel Road folded', async () => {
     document.querySelector('[data-testid="pixel-road-panel"]')!.setAttribute('data-mode', 'minimized')
     start()

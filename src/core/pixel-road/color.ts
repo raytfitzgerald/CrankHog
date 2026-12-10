@@ -47,3 +47,31 @@ export function hsl(h: number, s: number, l: number): Pixel {
   const f = (n: number) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))
   return pack(Math.round(f(0) * 255), Math.round(f(8) * 255), Math.round(f(4) * 255))
 }
+
+/** Scratch space for commonColour: the distinct colours it has met, and how often. */
+const SEEN = new Uint32Array(8)
+const TIMES = new Uint32Array(8)
+
+/**
+ * The most common colour among `count` pixels from `from`: the sky along the art's top row, whatever cloud or raindrop
+ * crosses it. Only the first eight colours it meets are counted, which is plenty for a row of sky; it allocates
+ * nothing, so it can run every frame.
+ */
+export function commonColour(px: Uint32Array, from: number, count: number): Pixel {
+  let kinds = 0
+  const end = Math.min(px.length, from + count)
+  for (let i = Math.max(0, from); i < end; i++) {
+    const p = px[i]!
+    let k = 0
+    while (k < kinds && SEEN[k] !== p) k++
+    if (k < kinds) TIMES[k]!++
+    else if (kinds < SEEN.length) {
+      SEEN[kinds] = p
+      TIMES[kinds] = 1
+      kinds++
+    }
+  }
+  let best = 0
+  for (let k = 1; k < kinds; k++) if (TIMES[k]! > TIMES[best]!) best = k
+  return kinds === 0 ? 0 : SEEN[best]!
+}

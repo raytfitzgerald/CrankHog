@@ -13,7 +13,7 @@ describe('the Pixel Road boxes', () => {
 
   it('show the ride’s real grade, whatever hill is drawn', () => {
     act(() => rideStore.setState({ plan: { grade: 2 } as PlanTick }))
-    render(<PixelHud layout={pixelLayout(1000, 1)} place={{ biome: 'Mountains', weather: 'snow' }} athlete={athlete} />)
+    render(<PixelHud layout={pixelLayout(1000, 1)} place={{ biome: 'Mountains', weather: 'snow', sky: '#8fb4d8' }} athlete={athlete} />)
     expect(screen.getByTestId('pixel-hud-grade').textContent).toContain('2.0')
     expect(screen.getByTestId('pixel-place').textContent).toBe('Mountains · Snow')
   })
@@ -30,7 +30,7 @@ describe('the Pixel Road boxes', () => {
   })
 
   it('drop boxes from the end on a narrow panel, never wrapping', () => {
-    render(<PixelHud layout={pixelLayout(360, 3)} place={{ biome: 'City', weather: 'rain' }} athlete={athlete} />)
+    render(<PixelHud layout={pixelLayout(360, 3)} place={{ biome: 'City', weather: 'rain', sky: '#5d6b7c' }} athlete={athlete} />)
     const hud = screen.getByTestId('pixel-hud')
     expect(hud.querySelectorAll('[data-testid^="pixel-hud-"]').length).toBeLessThan(5)
     expect(screen.getByTestId('pixel-hud-power3s')).toBeTruthy()

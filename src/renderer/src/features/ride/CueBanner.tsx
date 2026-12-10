@@ -14,8 +14,17 @@ import { usePanelView } from './use-panel-view'
 const SHOW_MS = 10_000
 const riderCadence = () => liveStore.getState().cadence
 
-/** The latest workout cue or coach line, shown for ~10 s. A persona with a caricature says its own lines. */
-export function CueBanner() {
+/**
+ * Over a picture (the full window's Pixel Road and map), the banner's accent tint is mixed into the panel's colour
+ * rather than laid over whatever is behind it, so its words stay as readable as on the ride screen.
+ */
+const SOLID = { background: 'color-mix(in srgb, var(--color-accent) 10%, var(--color-panel))' }
+
+/**
+ * The latest workout cue or coach line, shown for ~10 s. A persona with a caricature says its own lines. `solid` puts
+ * it on an opaque box, for over a picture.
+ */
+export function CueBanner({ solid = false }: { solid?: boolean }) {
   const cue = useRide((s) => s.cue)
   const coach = useRide((s) => s.snapshot?.coachLine ?? null)
   const talk = useCoachTalk((s) => s.line)
@@ -35,10 +44,17 @@ export function CueBanner() {
   // safety prompts stay plain, whoever's pack they came from
   const toonLine = !showCue && !inBubble && coach !== null && talk?.text === coach && talk.priority < PRIORITY.safety && toonFor(talk.personaId) ? talk : null
   const stage = useToonStage(toonLine, text !== null)
-  if (stage.line) return <ToonBanner line={stage.line} leaving={stage.leaving} />
+  if (stage.line) return <ToonBanner line={stage.line} leaving={stage.leaving} solid={solid} />
   if (!text) return null
   return (
-    <div className="flex items-center gap-3 rounded-2xl border border-accent/40 bg-accent/10 px-5 py-3 text-base font-medium" role="status" aria-live="polite" data-testid="cue">
+    <div
+      className="flex items-center gap-3 rounded-2xl border border-accent/40 bg-accent/10 px-5 py-3 text-base font-medium"
+      style={solid ? SOLID : undefined}
+      role="status"
+      aria-live="polite"
+      data-testid="cue"
+      data-solid={solid || undefined}
+    >
       <MessageSquareText className="size-5 shrink-0 text-accent" /> {text}
     </div>
   )
@@ -67,7 +83,7 @@ function useToonStage(line: TalkLine | null, otherText: boolean): { line: TalkLi
   return { line: line ?? (leaving ? shown : null), leaving }
 }
 
-function ToonBanner({ line, leaving }: { line: TalkLine; leaving: boolean }) {
+function ToonBanner({ line, leaving, solid }: { line: TalkLine; leaving: boolean; solid: boolean }) {
   const speaking = useCoachTalk((s) => s.speaking)
   const words = useCoachTalk((s) => s.words)
   const toon = toonFor(line.personaId)
@@ -77,9 +93,11 @@ function ToonBanner({ line, leaving }: { line: TalkLine; leaving: boolean }) {
   return (
     <div
       className={cn('flex items-center gap-3 overflow-x-clip rounded-2xl border border-accent/40 bg-accent/10 py-1.5 pl-3 pr-5 transition-opacity duration-500', leaving && 'opacity-0')}
+      style={solid ? SOLID : undefined}
       role="status"
       aria-live="polite"
       data-testid="cue"
+      data-solid={solid || undefined}
       // the line's ride moment takes this banner, talking head and all (moments/compose.ts)
       data-snap-toon={leaving ? undefined : true}
       data-line={line.id}

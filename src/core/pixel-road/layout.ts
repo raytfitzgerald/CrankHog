@@ -2,7 +2,8 @@
 // tall and as wide as the panel needs, scaled by a whole number of device
 // pixels so every art pixel is the same size. The metric boxes float in a band
 // across the top of the sky; the riders live in the lower part of the frame,
-// and the tests prove the two never meet.
+// and the tests prove the two never meet. In the full-window view the art
+// fills the window instead (pixelFillLayout), at the same whole-pixel scale.
 import { MAX_GAP_M } from '../coach/ride-along'
 import { clamp } from './noise'
 import { ROAD_HEIGHT_MAX } from './road'
@@ -47,6 +48,7 @@ export interface PixelLayout {
   artW: number
   /** The panel's width, CSS px. */
   cssW: number
+  /** The art's height, CSS px: the panel's, on the ride screen. */
   cssH: number
   /** CSS pixels per art pixel: a whole number of device pixels, except on panels past the art's width limits. */
   cssPerArt: number
@@ -54,7 +56,13 @@ export interface PixelLayout {
   canvasCssW: number
   /** Where the canvas's left edge sits in the panel, CSS px (zero or a little negative). */
   offsetX: number
-  /** The band the metric boxes float in, art px. */
+  /**
+   * Where the canvas's top edge sits in the panel, CSS px: zero on the ride screen. Filling a window, the art stands on
+   * its bottom edge, so this is the sky going over the top (negative), or the room left above art too narrow to be any
+   * bigger (positive).
+   */
+  offsetY: number
+  /** The band the metric boxes float in, art px (none filling a window, which has its own numbers). The coach's bubble stays under it. */
   hud: Rect
   hudCss: { inset: number; boxH: number; gap: number }
   /** Where the rider rides, art px from the left. */
@@ -84,10 +92,73 @@ export function pixelLayout(cssW: number, dpr: number): PixelLayout {
     cssPerArt,
     canvasCssW,
     offsetX: (w - canvasCssW) / 2,
+    offsetY: 0,
     hud: { x: 0, y: 0, w: artW, h: (hudCss.inset + hudCss.boxH) / cssPerArt },
     hudCss,
-    riderX: Math.round(clamp(artW * 0.32, 96, 260)),
+    riderX: riderXFor(artW),
   }
+}
+
+/**
+ * Filling a window, at most this many rows off the top of the sky go over the top: above the sun, the moon and the
+ * stars. Rather than lose more, the art is a size smaller, with sky above it, unless that size is too small or too
+ * wide (a short, wide window on a screen of big pixels).
+ */
+export const SKY_CROP_MAX = 24
+
+/**
+ * Lays the scene out to fill a box `cssW` by `cssH` (the full-window view), every art pixel still a whole number of
+ * device pixels. The art stands on the box's bottom edge, so the riders and the road are never cut off (in any box up
+ * to four times as wide as it is tall: past that, the art's widest is too tall for it), and is made
+ * big enough to cover its height, unless that would put more than the top of the sky over the top (SKY_CROP_MAX): then
+ * it's a size smaller, with room above it that the page fills with sky. Its width is the box's, to under one art
+ * pixel, as on the ride screen; a box too narrow for the narrowest art at that size gets smaller art, as wide as the
+ * box, with room above it too. There are no metric boxes: the full window has its own numbers, and keeps the coach's
+ * bubble under its controls itself (BubbleFloor).
+ */
+export function pixelFillLayout(cssW: number, cssH: number, dpr: number): PixelLayout {
+  const w = Math.max(1, cssW)
+  const h = Math.max(1, cssH)
+  const d = dpr > 0 ? dpr : 1
+  const least = Math.max(1, Math.ceil(d * 0.95))
+  // device pixels per art pixel: enough to cover the height, never much under one CSS pixel, and big enough that the
+  // art never needs to be wider than its widest
+  let k = Math.max(least, Math.ceil((d * h) / ART_H), Math.ceil((d * w) / ART_W_MAX))
+  // covering it would lose more than the top of the sky: a size smaller, if that's allowed
+  if ((k * ART_H - d * h) / k > SKY_CROP_MAX && k - 1 >= least && Math.ceil((d * w) / (k - 1)) <= ART_W_MAX) k -= 1
+  // a tall, narrow box: the narrowest art must fit across it (overhanging by under one art pixel), the riders spread
+  // over all of it
+  if (Math.ceil((w * d) / k) < ART_W_MIN) k = Math.max(least, Math.ceil((d * w) / (ART_W_MIN - 1)) - 1)
+  const exact = k / d
+  const fit = Math.ceil(w / exact)
+  const artW = clamp(fit, ART_W_MIN, ART_W_MAX)
+  // only a box too narrow for the narrowest art even at one CSS pixel stretches, as on the ride screen
+  const cssPerArt = artW === fit ? exact : w / artW
+  const canvasCssW = artW * cssPerArt
+  const artH = ART_H * cssPerArt
+  const offsetY = h - artH
+  return {
+    artW,
+    cssW: w,
+    cssH: artH,
+    cssPerArt,
+    canvasCssW,
+    offsetX: (w - canvasCssW) / 2,
+    offsetY,
+    hud: { x: 0, y: 0, w: artW, h: 0 },
+    hudCss: w < HUD_CSS.narrowBelowCssW ? HUD_CSS.narrow : HUD_CSS.wide,
+    riderX: riderXFor(artW),
+  }
+}
+
+/** Whether two layouts put everything in the same place, so a resize that changes nothing redraws nothing. */
+export function sameLayout(a: PixelLayout, b: PixelLayout): boolean {
+  return a.artW === b.artW && a.cssW === b.cssW && a.cssPerArt === b.cssPerArt && a.offsetY === b.offsetY && a.hud.h === b.hud.h
+}
+
+/** Where the rider rides, art px from the left: a third of the way across, so there's road ahead to see. */
+function riderXFor(artW: number): number {
+  return Math.round(clamp(artW * 0.32, 96, 260))
 }
 
 /** Where a rider sits across the screen, art px, from their gap to you in metres (positive is ahead). */

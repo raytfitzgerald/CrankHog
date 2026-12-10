@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canExpand, panelViews, realMapAllowed, shownView, VIEW_LABELS } from './ride-views'
+import { canExpand, expandableViews, panelViews, realMapAllowed, shownView, VIEW_LABELS } from './ride-views'
 
 describe('ride panel views', () => {
   it('gives famous journeys the real map, and imported routes only when asked', () => {
@@ -35,11 +35,31 @@ describe('ride panel views', () => {
     expect(shownView('road', ['3d', 'map', 'road'])).toBe('road')
   })
 
-  it('opens the whole window only on the real map, so Real map off never downloads it', () => {
+  it('opens the map and 3D to the whole window only on the real map, so Real map off never downloads it', () => {
     expect(canExpand('3d', ['3d', 'map', 'road'])).toBe(true)
     expect(canExpand('map', ['3d', 'map', 'road'])).toBe(true)
     expect(canExpand('map', ['map', 'road'])).toBe(false)
-    expect(canExpand('road', ['3d', 'map', 'road'])).toBe(false)
+    expect(canExpand('map', ['map', 'road'], true)).toBe(false)
     expect(canExpand(null, [])).toBe(false)
+    expect(canExpand(null, [], true)).toBe(false)
+  })
+
+  it('opens the Pixel Road to the whole window on any ride, while it’s riding and open on the ride screen', () => {
+    // nothing to download, so with the real map off too
+    expect(canExpand('road', ['map', 'road'], true)).toBe(true)
+    expect(canExpand('road', ['road'], true)).toBe(true)
+    // before the ride, after it, or folded away
+    expect(canExpand('road', ['3d', 'map', 'road'])).toBe(false)
+    expect(canExpand('road', ['road'], false)).toBe(false)
+    // with the coach's road off, there's no Pixel Road to open
+    expect(canExpand('road', ['3d', 'map'], true)).toBe(false)
+  })
+
+  it('switches the whole window between the views that can open to it, in tab order', () => {
+    expect(expandableViews(['3d', 'map', 'road'], true)).toEqual(['3d', 'map', 'road'])
+    expect(expandableViews(['3d', 'map', 'road'], false)).toEqual(['3d', 'map'])
+    // with the real map off, only the Pixel Road: no switcher
+    expect(expandableViews(['map', 'road'], true)).toEqual(['road'])
+    expect(expandableViews(['road'], true)).toEqual(['road'])
   })
 })
