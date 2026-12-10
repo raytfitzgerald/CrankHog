@@ -1,0 +1,24 @@
+import { describe, expect, it } from 'vitest'
+import { crewCodeFrom, crewJoinLink, formatCrewCode } from './crew-code'
+
+describe('a crew’s code', () => {
+  it('reads a code however it’s typed, or out of a link', () => {
+    expect(crewCodeFrom('ABCD2345')).toBe('ABCD2345')
+    expect(crewCodeFrom(' abcd-2345 ')).toBe('ABCD2345')
+    expect(crewCodeFrom('abcd 2345')).toBe('ABCD2345')
+    expect(crewCodeFrom('https://crankhog.app/join/?code=ABCD2345')).toBe('ABCD2345')
+    expect(crewCodeFrom('https://crankhog.app/join/?code=abcd-2345&from=text')).toBe('ABCD2345')
+    expect(crewCodeFrom('https://raytfitzgerald.github.io/CrankHog/#/community/join/ABCD2345')).toBe('ABCD2345')
+  })
+
+  it('refuses what can’t be a code', () => {
+    // 0, O, 1, I and L are never in one
+    for (const bad of ['ABCD234', 'ABCD23450', 'ABCD-0OIL', 'hello there', '', 'https://crankhog.app/join/']) expect([bad, crewCodeFrom(bad)]).toEqual([bad, null])
+  })
+
+  it('writes it for people, and as the link the crew passes on', () => {
+    expect(formatCrewCode('ABCD2345')).toBe('ABCD-2345')
+    expect(crewJoinLink('ABCD2345')).toBe('https://crankhog.app/join/?code=ABCD2345')
+    expect(crewCodeFrom(crewJoinLink('ABCD2345'))).toBe('ABCD2345')
+  })
+})

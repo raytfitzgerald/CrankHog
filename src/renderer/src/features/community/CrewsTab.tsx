@@ -1,11 +1,14 @@
 // Crews: small groups (a family, a team, the Tuesday lot) with their own
-// board, and a journey they can ride together. A member asks their friends in.
+// board, and a journey they can ride together. Anyone in a crew passes on its
+// link or code, or asks their friends in; here a rider joins with a code.
 import { useEffect, useState } from 'react'
-import { Link } from '@tanstack/react-router'
-import { Check, Flag, Plus, Users, X } from 'lucide-react'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { Check, Flag, LogIn, Plus, Users, X } from 'lucide-react'
+import { crewCodeFrom, formatCrewCode } from '@core/community/crew-code'
 import { hasBlockedWords } from '@core/community/filter'
 import { WORDS_REFUSED, type Crew } from '@cloud/community'
 import { community } from '../../community/client'
+import { forgetJoinCode, pendingJoinCode } from '../../community/crew-join'
 import { refreshCommunity } from '../../community/runtime'
 import { openReport } from '../../community/safety'
 import { Button } from '../../ui/Button'
@@ -23,6 +26,29 @@ export function CrewsTab() {
   // each said where it happened: starting a crew, or answering an invitation
   const [msg, setMsg] = useState<string | null>(null)
   const [answerMsg, setAnswerMsg] = useState<string | null>(null)
+  // a code from a link opened before signing in waits here
+  const [joinCode, setJoinCode] = useState(() => {
+    const kept = pendingJoinCode()
+    return kept ? formatCrewCode(kept) : ''
+  })
+  const [joinMsg, setJoinMsg] = useState<string | null>(null)
+  const navigate = useNavigate()
+  const join = async () => {
+    const code = crewCodeFrom(joinCode)
+    if (!code) return setJoinMsg('That isn’t a crew code: eight letters and numbers, like ABCD-2345, or the whole link.')
+    setBusy(true)
+    setJoinMsg(null)
+    try {
+      const id = await community.joinCrewByCode(code)
+      forgetJoinCode()
+      await refreshCommunity()
+      void navigate({ to: '/community/crew/$crewId', params: { crewId: id } })
+    } catch (e) {
+      setJoinMsg(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
 
   const load = () =>
     community
@@ -109,7 +135,7 @@ export function CrewsTab() {
         </section>
       )}
       {mine.length === 0 ? (
-        <Empty title="Ride as a crew">A crew is a small group with its own board and a journey you ride together. Start one and ask your friends in.</Empty>
+        <Empty title="Ride as a crew">A crew is a small group with its own board, a race to train for and a journey you ride together. Start one and send people its link, or join one with its code.</Empty>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2">
           {mine.map((c) => (
@@ -125,6 +151,28 @@ export function CrewsTab() {
           ))}
         </ul>
       )}
+      <section className="rounded-2xl border border-line bg-panel p-5">
+        <div className="eyebrow mb-2">Join with a code</div>
+        <div className="flex gap-2">
+          <Input
+            value={joinCode}
+            onChange={(e) => setJoinCode(e.target.value.slice(0, 120))}
+            onKeyDown={(e) => e.key === 'Enter' && void join()}
+            placeholder="ABCD-2345, or the link"
+            aria-label="Crew code or link"
+            autoCapitalize="characters"
+            data-testid="crew-join-code"
+          />
+          <Button size="md" variant="primary" disabled={busy || !joinCode.trim()} onClick={() => void join()} data-testid="crew-join">
+            <LogIn className="size-4" /> Join
+          </Button>
+        </div>
+        {joinMsg && (
+          <p className="mt-2 text-sm text-bad" role="alert">
+            {joinMsg}
+          </p>
+        )}
+      </section>
       <section className="rounded-2xl border border-line bg-panel p-5">
         <div className="eyebrow mb-2">Start a crew</div>
         <div className="flex gap-2">
