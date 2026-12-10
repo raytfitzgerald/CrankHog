@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AtSign, Flag, Smile, Trash2 } from 'lucide-react'
 import type { Crew } from '@cloud/community'
+import type { AvatarCard } from '@core/avatar/card'
 import { POST_REFUSED, readLegs, type CrewPost } from '@cloud/crew-race'
 import { timeAgo } from '@core/community/boards'
 import { hasBlockedWords } from '@core/community/filter'
@@ -25,6 +26,7 @@ import { SafetyMenu } from '../safety'
 import { Empty, RiderFace } from '../shared'
 import { money } from './format'
 import { Sticker, StickerPicker } from './Sticker'
+import { headImage } from './avatar-image'
 import { bookShown } from './use-crew-race'
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -78,7 +80,37 @@ function Body({ text, mentioned }: { text: string; mentioned: readonly string[] 
   )
 }
 
-export function SmackBoard({ crew, me, people }: { crew: Crew; me: string | null; people: ReadonlyMap<string, string> }) {
+/** A crew-mate's pixel head in their helmet, or their photo or initial while the avatars load. */
+function Head({ card, rider }: { card: AvatarCard | null; rider: { name: string; photo: string | null } }) {
+  const url = headImage(card)
+  if (!url) return <RiderFace rider={rider} size="md" />
+  return (
+    <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl border border-line bg-panel-2">
+      <img src={url} alt="" width={40} height={40} style={{ imageRendering: 'pixelated' }} draggable={false} />
+    </span>
+  )
+}
+
+/** The wire: the app's latest lines (bets, results, the bookie) running across the top of the board. Still under Reduce Motion. */
+function Wire({ lines }: { lines: readonly string[] }) {
+  if (lines.length === 0) return null
+  const run = lines.join('   ·   ')
+  return (
+    <div className="flex items-center overflow-hidden rounded-xl border border-line-strong bg-night text-board" data-testid="smack-wire">
+      <span className="eyebrow shrink-0 border-r border-board/20 px-3 py-2 text-board/70">The wire</span>
+      <div className="min-w-0 flex-1 overflow-hidden">
+        <div className="flex w-max gap-12 whitespace-nowrap py-2 pl-4 text-sm motion-safe:animate-[crew-wire_45s_linear_infinite] motion-safe:hover:[animation-play-state:paused] motion-reduce:w-auto motion-reduce:overflow-x-auto">
+          <span>{run}</span>
+          <span className="motion-reduce:hidden" aria-hidden>
+            {run}
+          </span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export function SmackBoard({ crew, me, people, avatars }: { crew: Crew; me: string | null; people: ReadonlyMap<string, string>; avatars: ReadonlyMap<string, AvatarCard | null> }) {
   const now = useNow(60_000)
   const [posts, setPosts] = useState<CrewPost[] | null>(null)
   const [more, setMore] = useState(true)
@@ -252,33 +284,42 @@ export function SmackBoard({ crew, me, people }: { crew: Crew; me: string | null
 
       {error && <Empty title="Couldn’t load the smack board">{error}</Empty>}
       {posts && shown.length === 0 && <Empty title="Nothing said yet">Start it off.</Empty>}
-      <ul className="space-y-2">
+      <Wire lines={shown.filter((p) => p.kind !== 'post').slice(0, 10).map(lineText).filter((t): t is string => !!t)} />
+      <ul className="space-y-3">
         {shown.map((p) => {
           if (p.kind !== 'post') {
             const t = lineText(p)
             if (!t) return null
             return (
-              <li key={p.id} className="flex items-center gap-2 px-2 text-sm text-ink-dim" data-testid="smack-line">
-                <RiderFace rider={p} size="sm" />
-                <span className="flex-1">{t}</span>
-                <span className="text-xs text-ink-faint">{timeAgo(p.at, now)}</span>
+              <li key={p.id} className="flex items-center justify-center gap-2 px-2 text-center text-xs text-ink-faint" data-testid="smack-line">
+                <span className="h-px w-6 bg-line" aria-hidden />
+                <span>{t}</span>
+                <span aria-hidden>·</span>
+                <span>{timeAgo(p.at, now)}</span>
+                <span className="h-px w-6 bg-line" aria-hidden />
               </li>
             )
           }
           const mine = p.author === me
           const mentioned = p.mentions.map((id) => people.get(id)).filter((n): n is string => !!n)
           return (
-            <li key={p.id} className="rounded-2xl border border-line bg-panel p-3" data-testid="smack-post-row">
-              <div className="flex items-start gap-3">
-                <RiderFace rider={p} size="md" />
-                <div className="min-w-0 flex-1 space-y-2">
-                  <div className="flex items-baseline gap-2">
-                    <span className="font-semibold">{mine ? 'You' : p.name}</span>
-                    <span className="text-xs text-ink-faint">{timeAgo(p.at, now)}</span>
-                  </div>
+            <li key={p.id} className={cn('group flex items-end gap-2', mine && 'flex-row-reverse')} data-testid="smack-post-row">
+              <Head card={avatars.get(p.author) ?? null} rider={p} />
+              <div className={cn('flex min-w-0 max-w-[80%] flex-col gap-1', mine && 'items-end')}>
+                <div className={cn('flex items-baseline gap-2 px-1 text-xs', mine && 'flex-row-reverse')}>
+                  <span className="font-semibold">{mine ? 'You' : p.name}</span>
+                  <span className="text-ink-faint">{timeAgo(p.at, now)}</span>
+                </div>
+                <div className={cn('space-y-2 rounded-2xl px-3 py-2', mine ? 'rounded-br-md bg-accent/15' : 'rounded-bl-md border border-line bg-panel')}>
                   {p.body && <Body text={p.body} mentioned={mentioned} />}
-                  {p.sticker && <Sticker id={p.sticker} size={96} />}
+                  {p.sticker && (
+                    <div className="motion-safe:animate-in motion-safe:zoom-in-50 motion-safe:fade-in motion-safe:duration-300">
+                      <Sticker id={p.sticker} size={96} />
+                    </div>
+                  )}
                   {p.picture && <PostPicture path={p.picture} />}
+                </div>
+                <div className={cn('flex items-center gap-1', mine && 'flex-row-reverse')}>
                   <div className="flex items-center gap-0.5" role="group" aria-label="Reactions">
                     {REACTION_KINDS.map((k) => {
                       const these = p.reactions.filter((r) => r.kind === k)
@@ -299,8 +340,7 @@ export function SmackBoard({ crew, me, people }: { crew: Crew; me: string | null
                       )
                     })}
                   </div>
-                </div>
-                <div className="flex items-center">
+                  <div className="flex items-center opacity-60 transition-opacity group-hover:opacity-100">
                   {(mine || owner) && (
                     <button type="button" className="p-1 text-ink-faint hover:text-bad" aria-label={mine ? 'Delete your post' : 'Take this post down'} title={mine ? 'Delete' : 'Take it down'} onClick={() => void remove(p)}>
                       <Trash2 className="size-3.5" />
@@ -320,6 +360,7 @@ export function SmackBoard({ crew, me, people }: { crew: Crew; me: string | null
                       <SafetyMenu rider={{ userId: p.author, name: p.name }} onReported={() => void load()} onBlocked={() => void load()} />
                     </>
                   )}
+                  </div>
                 </div>
               </div>
             </li>

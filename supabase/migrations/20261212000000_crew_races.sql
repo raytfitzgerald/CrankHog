@@ -679,6 +679,22 @@ language sql stable security definer set search_path = '' as $$
   where s.race_id = p_race and public.in_crew(r.crew_id, (select auth.uid())) and not public.is_banned((select auth.uid()))
 $$;
 
+/**
+ * What each crew-mate wears (their avatar: item and colour ids, as on a friend's profile), for the crew's banner and
+ * the smack board. Anyone kept apart from the rider asking is left out; a rider a report holds back has none.
+ */
+create function public.crew_avatars(p_crew uuid)
+returns table (user_id uuid, avatar jsonb)
+language sql stable security definer set search_path = '' as $$
+  select m.user_id, case when m.user_id <> (select auth.uid()) and public.held_back('rider', m.user_id) then null else p.avatar end
+  from public.crew_members m
+  join public.profiles p on p.user_id = m.user_id
+  where m.crew_id = p_crew and m.status = 'member'
+    and public.in_crew(p_crew, (select auth.uid())) and not public.is_banned((select auth.uid()))
+    and not public.is_banned(m.user_id)
+    and (m.user_id = (select auth.uid()) or not public.kept_apart((select auth.uid()), m.user_id))
+$$;
+
 -- The smack board ------------------------------------------------------------------------
 
 /**
@@ -993,6 +1009,7 @@ revoke execute on function public.delete_crew_post(uuid) from public, anon;
 revoke execute on function public.react_crew_post(uuid, text, boolean) from public, anon;
 revoke execute on function public.crew_posts_page(uuid, timestamptz, integer) from public, anon;
 revoke execute on function public.my_crew_mentions(timestamptz) from public, anon;
+revoke execute on function public.crew_avatars(uuid) from public, anon;
 
 grant execute on function public.set_crew_race(uuid, jsonb) to authenticated;
 grant execute on function public.clear_crew_race(uuid) to authenticated;
@@ -1017,3 +1034,4 @@ grant execute on function public.delete_crew_post(uuid) to authenticated;
 grant execute on function public.react_crew_post(uuid, text, boolean) to authenticated;
 grant execute on function public.crew_posts_page(uuid, timestamptz, integer) to authenticated;
 grant execute on function public.my_crew_mentions(timestamptz) to authenticated;
+grant execute on function public.crew_avatars(uuid) to authenticated;

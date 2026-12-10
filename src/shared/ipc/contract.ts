@@ -327,6 +327,7 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('challengeBoard'), id: Uuid }),
   // a crew's race, its book and its smack board (cloud/crew-race.ts)
   z.object({ op: z.literal('crewRace'), crew: Uuid }),
+  z.object({ op: z.literal('crewAvatars'), crew: Uuid }),
   z.object({ op: z.literal('setCrewRace'), crew: Uuid, patch: CrewRacePatchSchema }),
   z.object({ op: z.literal('clearCrewRace'), crew: Uuid }),
   z.object({ op: z.literal('joinCrewRace'), race: Uuid, shares: z.boolean() }),

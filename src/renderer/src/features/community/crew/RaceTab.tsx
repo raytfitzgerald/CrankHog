@@ -19,6 +19,7 @@ import { Card, CardBody, CardHeader } from '../../../ui/Card'
 import { Input, Select } from '../../../ui/form'
 import { Segmented } from '../../../ui/Segmented'
 import { useNow } from '../../../ui/useNow'
+import { useSettings } from '../../../stores/settings'
 import { ElevationChart } from '../../routes/ElevationChart'
 import { RouteOutline } from '../../routes/RouteOutline'
 import { Empty } from '../shared'
@@ -26,7 +27,8 @@ import { Book } from './Book'
 import { RaceFacts } from './RaceFacts'
 import { RaceSetup } from './RaceSetup'
 import { Podium, PredictionList, ProjectedLine, ResultsList } from './RaceStandings'
-import { bookShown, useCrewRace } from './use-crew-race'
+import { RaceRun } from './RaceRun'
+import { bookShown, type useCrewRace } from './use-crew-race'
 
 const CourseMap = lazy(() => import('./CourseMap').then((m) => ({ default: m.CourseMap })))
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -147,7 +149,11 @@ function Courses({ race }: { race: CrewRace }) {
   const bike = bikeRoute(race)
   const run = runRoute(race)
   const [leg, setLeg] = useState<'bike' | 'run'>('bike')
-  const [offline, setOffline] = useState(false)
+  const [failed, setFailed] = useState(false)
+  // Settings → Journeys → Real map, off: no tile server is asked, here either (a race course is a public route, so
+  // the other two settings both show it)
+  const realMap = useSettings((s) => s.journeys.realMap)
+  const offline = failed || realMap === 'off'
   const route = leg === 'run' && run ? run : bike
   if (!route) return null
   return (
@@ -167,7 +173,7 @@ function Courses({ race }: { race: CrewRace }) {
         <RouteOutline route={route} height={260} title={route.name} />
       ) : (
         <Suspense fallback={<div className="h-[280px] rounded-2xl border border-line" />}>
-          <CourseMap key={route.id} route={route} onFail={() => setOffline(true)} />
+          <CourseMap key={route.id} route={route} onFail={() => setFailed(true)} />
         </Suspense>
       )}
       <ElevationChart route={route} height={140} title={`${leg === 'run' && run ? 'Run' : 'Bike'} course elevation`} />
@@ -197,8 +203,8 @@ function MyPlan({ race }: { race: CrewRace }) {
   )
 }
 
-export function RaceTab({ crew, me, people }: { crew: Crew; me: string | null; people: ReadonlyMap<string, string> }) {
-  const { state, error, reload } = useCrewRace(crew.id)
+export function RaceTab({ crew, me, people, data }: { crew: Crew; me: string | null; people: ReadonlyMap<string, string>; data: ReturnType<typeof useCrewRace> }) {
+  const { state, error, reload } = data
   const now = useNow(60_000)
   const [setup, setSetup] = useState(false)
   const [confirm, setConfirm] = useState(false)
@@ -324,11 +330,20 @@ export function RaceTab({ crew, me, people }: { crew: Crew; me: string | null; p
 
       {!raced && (
         <Card>
-          <CardHeader title="The projected line" subtitle="Everyone’s predicted bike split, and how it moved since last week" />
+          <CardHeader title="The projected line" subtitle="Everyone’s predicted bike split. Lines move on Mondays: the change is the last move." />
           <CardBody className="space-y-4">
             {race.bikeCourse ? <ProjectedLine entries={entries} me={me} /> : <p className="text-sm text-ink-dim">Predictions come once the race has a bike course.</p>}
             <PredictionList entries={entries} me={me} />
             {mine && race.bikeCourse && <MyPlan race={race} />}
+          </CardBody>
+        </Card>
+      )}
+
+      {race.bikeCourse && entries.some((e) => e.card?.line) && (
+        <Card>
+          <CardHeader title="Run the race" subtitle="Everyone on the bike course at their predicted pace" />
+          <CardBody>
+            <RaceRun race={race} entries={entries} me={me} />
           </CardBody>
         </Card>
       )}

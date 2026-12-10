@@ -91,6 +91,9 @@ describe.skipIf(!LIVE)('crew races, the book and the smack board, against a loca
     expect(seen!.bikeCourse!.pts.length).toBe(course.pts.length)
     expect(seen!.info.swim?.venue).toBe('Lake')
     expect(await api.d.community.race.race(crew)).toBeNull()
+    // what everyone wears, for the banner: the crew only
+    expect((await api.c.community.race.avatars(crew)).map((r) => r.userId).sort()).toEqual([uid.a, uid.b, uid.c].sort())
+    expect(await api.d.community.race.avatars(crew)).toEqual([])
     // nobody reads the tables themselves
     expect(await (await rest('b', 'crew_races?select=id')).json()).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: race })]))
   })
@@ -98,7 +101,7 @@ describe.skipIf(!LIVE)('crew races, the book and the smack board, against a loca
   it('shows a crew-mate who isn’t a friend the card only while it’s shared, and never anything else', async () => {
     for (const w of ['a', 'b', 'c'] as const) {
       await api[w].community.race.join(race, true)
-      const card = nextRaceCard(null, { seconds: { a: 9_000, b: 9_600, c: 10_200 }[w], sigmaS: 500 }, 'building', null, today(), Date.now())
+      const card = nextRaceCard(null, { seconds: { a: 9_000, b: 9_600, c: 10_200 }[w], sigmaS: 500 }, 'building', null, { today: today(), now: Date.now(), basis: 'live' })
       await api[w].community.race.saveCard(race, card, true)
     }
     const fromCat = await api.c.community.race.entries(race)

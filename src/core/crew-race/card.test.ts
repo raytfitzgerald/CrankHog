@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { PmcRow } from '../metrics/pmc'
-import { boundTake, coachDue, lineOf, nextRaceCard, readRaceCard, trainingStatus, weekChange, type CoachTake } from './card'
+import { boundTake, lineDue, lineMove, lineOf, nextRaceCard, previousLine, readRaceCard, trainingStatus, type CoachTake } from './card'
+import { dateKeyToMs } from '../workout/schedule'
 import { courseRoute, readCourse, shareCourse } from './course'
 import { cleanInfo, infoHasBlockedWords, readInfo } from './info'
 import { syntheticPoints } from '../routes/synthetic'
@@ -23,24 +24,35 @@ describe('trainingStatus', () => {
 
 describe('nextRaceCard', () => {
   const take: CoachTake = { shiftPct: 2, spread: 1.2, note: 'Long rides fading.', coachName: 'Coach', at: 1 }
+  /** Noon on a day, so the day is the same in any time zone the tests run in. */
+  const on = (day: string, basis = 'race') => ({ today: day, now: dateKeyToMs(day) + 12 * 3_600_000, basis })
+  const model = (seconds: number) => ({ seconds, sigmaS: 500 })
 
-  it('moves the model by the coach’s take and keeps a week’s value', () => {
-    const c = nextRaceCard(null, { seconds: 10_000, sigmaS: 500 }, 'building', take, '2026-12-09', 100)
-    expect(c.line).toEqual({ centerS: 10_200, sigmaS: 600, note: 'Long rides fading.', coachName: 'Coach' })
+  it('moves the model by the coach’s take and keeps the week’s value', () => {
+    const c = nextRaceCard(null, model(10_000), 'building', take, on('2026-12-09'))
+    expect(c.line).toEqual({ centerS: 10_200, sigmaS: 600, note: 'Long rides fading.', coachName: 'Coach', at: on('2026-12-09').now, prevS: null })
     expect(c.weeks).toEqual([{ week: '2026-12-07', s: 10_200 }])
+    expect(lineMove(c)).toBeNull()
   })
 
-  it('replaces this week’s value and says how far it moved since last week', () => {
-    const lastWeek = nextRaceCard(null, { seconds: 10_000, sigmaS: 500 }, null, null, '2026-12-02', 1)
-    const now = nextRaceCard(lastWeek, { seconds: 9_870, sigmaS: 500 }, null, null, '2026-12-09', 2)
-    const again = nextRaceCard(now, { seconds: 9_860, sigmaS: 500 }, null, null, '2026-12-10', 3)
-    expect(again.weeks).toHaveLength(2)
-    expect(weekChange(again)).toBe(-140)
+  it('holds the line all week, whatever the model says, and moves it on Monday', () => {
+    const tue = nextRaceCard(null, model(10_000), 'building', null, on('2026-12-01'))
+    expect(lineDue(tue, on('2026-12-03').now, 'race')).toBe(false)
+    const thu = nextRaceCard(tue, model(9_800), 'on-track', null, on('2026-12-03'))
+    expect(thu.line!.centerS).toBe(10_000)
+    expect(thu.status).toBe('on-track')
+    expect(lineDue(thu, on('2026-12-07').now, 'race')).toBe(true)
+    const mon = nextRaceCard(thu, model(9_870), 'on-track', null, on('2026-12-07'))
+    expect(mon.line).toEqual(expect.objectContaining({ centerS: 9_870, prevS: 10_000 }))
+    expect(lineMove(mon)).toBe(-130)
+    expect(previousLine('u1', mon)).toEqual({ userId: 'u1', centerS: 10_000, sigmaS: 500 })
+    expect(mon.weeks.map((w) => w.week)).toEqual(['2026-11-30', '2026-12-07'])
   })
 
-  it('says nothing about last week across a gap of weeks', () => {
-    const old = nextRaceCard(null, { seconds: 10_000, sigmaS: 500 }, null, null, '2026-11-02', 1)
-    expect(weekChange(nextRaceCard(old, { seconds: 9_000, sigmaS: 500 }, null, null, '2026-12-09', 2))).toBeNull()
+  it('sets a fresh line at once when the race changes', () => {
+    const c = nextRaceCard(null, model(10_000), null, null, on('2026-12-08'))
+    expect(lineDue(c, on('2026-12-09').now, 'new course')).toBe(true)
+    expect(nextRaceCard(c, model(11_000), null, null, on('2026-12-09', 'new course')).line!.centerS).toBe(11_000)
   })
 
   it('keeps the coach inside their bounds', () => {
@@ -49,12 +61,13 @@ describe('nextRaceCard', () => {
   })
 
   it('reads a card back, and makes a line from it', () => {
-    const c = nextRaceCard(null, { seconds: 10_000, sigmaS: 500 }, 'on-track', null, '2026-12-09', 100)
+    const c = nextRaceCard(null, model(10_000), 'on-track', null, on('2026-12-09'))
     const back = readRaceCard(JSON.parse(JSON.stringify(c)))
     expect(back).toEqual(c)
     expect(lineOf('u1', back)).toEqual({ userId: 'u1', centerS: 10_000, sigmaS: 500 })
     expect(readRaceCard({ v: 99 })).toBeNull()
-    expect(coachDue(back, 100 + 8 * 86_400_000)).toBe(true)
+    // no course: no line, the history kept
+    expect(nextRaceCard(c, null, null, null, on('2026-12-10')).line).toBeNull()
   })
 })
 

@@ -1,12 +1,12 @@
 // A crew race on this device: after each sync, for every crew race this rider
 // is in, their card goes up (core/crew-race/card.ts): the predicted bike split
 // from their own FTP, weight and bike on the race's course, how sure it is,
-// a word on their training, and once a week their AI coach's take on it.
+// a word on their training; their line moves on Mondays, with their AI coach's take.
 // Their rides, power, FTP and weight never leave the device. The race is kept
 // on their calendar too, so Home counts it down and a plan can build to it.
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
 import { RaceOddsSchema } from '@core/ai/schemas'
-import { boundTake, coachDue, daysOut, nextRaceCard, NOTE_MAX, trainingStatus, weeksOut, type CoachTake, type RaceCard } from '@core/crew-race/card'
+import { boundTake, daysOut, lineDue, nextRaceCard, NOTE_MAX, trainingStatus, weeksOut, type CoachTake, type RaceCard } from '@core/crew-race/card'
 import { courseRoute } from '@core/crew-race/course'
 import { predictionSpread, predictSplit, type Prediction, type RiderModel } from '@core/crew-race/predict'
 import { RACE_KIND_LABEL } from '@core/crew-race/types'
@@ -114,16 +114,28 @@ async function coachTake(race: CrewRace, model: { seconds: number; sigmaS: numbe
 const changed = (a: RaceCard | null, b: RaceCard) =>
   !a || a.line?.centerS !== b.line?.centerS || a.line?.sigmaS !== b.line?.sigmaS || a.line?.note !== b.line?.note || a.status !== b.status || a.weeks.length !== b.weeks.length || b.at - a.at > DAY
 
-/** Works out this rider's card for one race and puts it up when it changed. */
+/** What a rider's line is set against: the parts of the race the prediction rides on. Changing any sets a fresh line. */
+export const raceBasis = (race: CrewRace): string =>
+  [race.kind, race.bunch ? 'bunch' : 'alone', race.raceOn, race.info.weather?.highC ?? '', race.bikeCourse ? `${race.bikeCourse.pts.length}:${race.bikeCourse.pts.slice(0, 3).join(',')}` : 'none'].join('|')
+
+/**
+ * Works out this rider's card for one race and puts it up when it changed. The line moves on Mondays (with the
+ * coach's take, when they have AI) or when the race changes, and never once the race has started: bets stand on it.
+ */
 export async function publishRaceCard(race: CrewRace, mine: RaceEntry, now = Date.now()): Promise<RaceCard> {
   const today = dateKey(now)
-  const model = await myPrediction(race, now)
   const pmc = await pmcSeries(60).catch(() => [])
   const status = trainingStatus(pmc, daysOut(today, race.raceOn))
-  let coach = mine.card?.coach ?? null
-  // the coach looks again once a week, and only while the book is open
-  if (model && mine.shares && now < race.startsAt && coachDue(mine.card, now)) coach = (await coachTake(race, { seconds: model.prediction.seconds, sigmaS: model.sigmaS }, now)) ?? coach
-  const card = nextRaceCard(mine.card, model ? { seconds: model.prediction.seconds, sigmaS: model.sigmaS } : null, status, coach, today, now)
+  const basis = raceBasis(race)
+  let card: RaceCard
+  if (mine.card?.line && (now >= race.startsAt || !lineDue(mine.card, now, basis))) {
+    card = { ...mine.card, at: now, status }
+  } else {
+    const model = await myPrediction(race, now)
+    const seconds = model ? { seconds: model.prediction.seconds, sigmaS: model.sigmaS } : null
+    const coach = seconds && mine.shares ? await coachTake(race, seconds, now) : null
+    card = nextRaceCard(mine.card, seconds, status, coach, { today, now, basis })
+  }
   if (changed(mine.card, card)) await community.saveRaceCard(race.id, card, mine.shares)
   return card
 }

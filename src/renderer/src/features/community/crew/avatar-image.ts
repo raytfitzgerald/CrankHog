@@ -71,3 +71,30 @@ export function figureImage(card: AvatarCard | null, pose: FigurePose = 'stand')
   made.set(key, result)
   return result
 }
+
+const heads = new Map<string, string | null>()
+/** HEAD art px square: head and shoulders, as a coach's portrait is cut. */
+const HEAD = 40
+
+/** A crew-mate's head and shoulders in their helmet, as an image (the smack board's faces), or null with no canvas. */
+export function headImage(card: AvatarCard | null): string | null {
+  const key = card ? JSON.stringify(card) : 'default'
+  const known = heads.get(key)
+  if (known !== undefined) return known
+  if (typeof document === 'undefined') return null
+  const art = drawFigure(cardLook(card, WARDROBE_ACCENT), POSES.stand, GROUND)
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = HEAD
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  const img = new ImageData(HEAD, HEAD)
+  const out = new Uint32Array(img.data.buffer)
+  // the head's middle is 60 up from the feet, the figure's middle at x 80 (core/avatar/figure.ts drawCoachPortrait)
+  const x0 = 80 - HEAD / 2
+  const y0 = GROUND - 60 - 20
+  for (let y = 0; y < HEAD; y++) out.set(art.px.subarray((y0 + y) * art.w + x0, (y0 + y) * art.w + x0 + HEAD), y * HEAD)
+  ctx.putImageData(img, 0, 0)
+  const url = canvas.toDataURL('image/png')
+  heads.set(key, url)
+  return url
+}

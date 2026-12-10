@@ -133,6 +133,8 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
     // a crew's race, its book and its smack board: shapes checked by CommunityOpSchema, read again by the readers
     case 'crewRace':
       return api.race.race(op.crew)
+    case 'crewAvatars':
+      return api.race.avatars(op.crew)
     case 'setCrewRace': {
       const { info, bikeCourse, runCourse, ...rest } = op.patch
       return api.race.setRace(op.crew, {

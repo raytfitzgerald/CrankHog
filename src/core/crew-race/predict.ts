@@ -46,6 +46,8 @@ export interface Prediction {
   pacing: { upW: number | null; flatW: number | null; downW: number | null }
   /** Average speed, m/s. */
   speedMps: number
+  /** Seconds into the race at points along the course (every few hundred metres), for running the race on the page. */
+  timeline: { distM: number; s: number }[]
 }
 
 /** Pieces of course the model rides at one power and speed, m. */
@@ -175,12 +177,23 @@ export function predictSplit(profile: readonly ProfilePoint[], rider: RiderModel
     return s > 60 ? Math.round(w / s) : null
   }
   const avgPowerW = watts.reduce((s, w, i) => s + w * times[i]!, 0) / t
+  // the time at each piece's end, kept to about 300 points
+  const every = Math.max(1, Math.ceil(pieces.length / 300))
+  const timeline: { distM: number; s: number }[] = [{ distM: 0, s: 0 }]
+  let at = 0
+  let d = 0
+  pieces.forEach((p, i) => {
+    at += times[i]!
+    d += p.lengthM
+    if ((i + 1) % every === 0 || i === pieces.length - 1) timeline.push({ distM: Math.round(d), s: Math.round(at * 10) / 10 })
+  })
   return {
     seconds: Math.round(t),
     avgPowerW: Math.round(avgPowerW),
     intensity: Math.round((avgPowerW / rider.ftpW) * 100) / 100,
     pacing: { upW: band((g) => g >= 3), flatW: band((g) => g > -3 && g < 3), downW: band((g) => g <= -3) },
     speedMps: distance / t,
+    timeline,
   }
 }
 

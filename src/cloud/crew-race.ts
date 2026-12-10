@@ -280,6 +280,12 @@ export class CrewRaceApi {
     return (rows ?? []).map((r) => ({ payer: r.payer, payee: r.payee, amount: Number(r.amount), at: ms(r.at) }))
   }
 
+  /** What each crew-mate wears, for the crew's banner and the smack board. */
+  async avatars(crew: string): Promise<{ userId: string; avatar: AvatarCard | null }[]> {
+    const rows = await this.rpc<{ user_id: string; avatar: unknown }[]>('crew_avatars', { p_crew: crew })
+    return (rows ?? []).map((r) => ({ userId: r.user_id, avatar: readAvatar(r.avatar) }))
+  }
+
   // ---- the smack board --------------------------------------------------------------------
 
   async post(crew: string, p: NewPost): Promise<string> {

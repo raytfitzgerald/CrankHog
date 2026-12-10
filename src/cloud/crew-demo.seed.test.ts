@@ -116,7 +116,7 @@ describe.skipIf(!SEED)('a made-up crew race', () => {
       const today = new Date().toISOString().slice(0, 10)
       let card: RaceCard | null = null
       for (const [w, drift] of [[-14, 240], [-7, [90, -60, 150, 30][i]!], [0, 0]] as const) {
-        card = nextRaceCard(card, { seconds: p.seconds + drift, sigmaS: sigma }, (['building', 'behind', 'building', 'on-track'] as const)[i]!, { shiftPct: 0, spread: 1, note: notes[i]!, coachName: ['Drill sergeant', 'Zen master', 'Sir Loin', 'The professor'][i]!, at: Date.now() }, addDays(today, w), Date.now())
+        card = nextRaceCard(card, { seconds: p.seconds + drift, sigmaS: sigma }, (['building', 'behind', 'building', 'on-track'] as const)[i]!, { shiftPct: 0, spread: 1, note: notes[i]!, coachName: ['Drill sergeant', 'Zen master', 'Sir Loin', 'The professor'][i]!, at: Date.now() }, { today: addDays(today, w), now: Date.now() + w * 86_400_000, basis: 'seed' })
       }
       await api[i]!.community.race.join(race, true)
       await api[i]!.community.race.saveCard(race, card!, true)

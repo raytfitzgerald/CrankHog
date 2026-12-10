@@ -316,3 +316,13 @@
 .journey-tiles .maplibregl-ctrl-attrib a {
   color: inherit;
 }
+
+/* the smack board's wire: two copies of the lines side by side, slid left by one copy, so it loops without a jump */
+@keyframes crew-wire {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(calc(-50% - 1.5rem));
+  }
+}

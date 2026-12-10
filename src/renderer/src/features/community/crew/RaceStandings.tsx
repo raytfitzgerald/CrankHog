@@ -5,11 +5,11 @@
 // against what was predicted.
 import type { RaceEntry } from '@cloud/crew-race'
 import { formatSplit } from '@core/crew-race/book'
-import { STATUS_LABEL, weekChange } from '@core/crew-race/card'
+import { lineMove, STATUS_LABEL } from '@core/crew-race/card'
 import { cn } from '../../../ui/cn'
 import { RiderFace } from '../shared'
 import { figureImage, type FigurePose } from './avatar-image'
-import { changeText } from './format'
+import { changeTone, signedTime } from './format'
 
 /** How big one art pixel is drawn. */
 const SCALE = 1
@@ -27,10 +27,11 @@ export function ProjectedLine({ entries, me }: { entries: readonly RaceEntry[]; 
   const lo = Math.min(...times)
   const hi = Math.max(...times)
   const span = Math.max(hi - lo, 300)
-  // each rider's place along the line (8 % to 92 %), lifted to a second or third row when they'd stand on someone
+  // each rider's place along the line (8 % to 92 %, the fastest on the right), lifted to a second or third row when
+  // they'd stand on someone
   const rows: number[][] = [[], [], []]
   const placed = lined.map((e) => {
-    const x = 8 + ((e.card!.line!.centerS - lo) / span) * 84
+    const x = 92 - ((e.card!.line!.centerS - lo) / span) * 84
     let row = rows.findIndex((r) => r.every((other) => Math.abs(other - x) >= 11))
     if (row < 0) row = 0
     rows[row]!.push(x)
@@ -40,16 +41,20 @@ export function ProjectedLine({ entries, me }: { entries: readonly RaceEntry[]; 
   return (
     <div className="relative w-full" style={{ height: 40 + depth * 118 }} data-testid="projected-line" aria-label="The projected line">
       <div className="absolute inset-x-0 bottom-6 h-px bg-line-strong" />
-      <div className="absolute bottom-0 left-0 font-display text-xs text-ink-faint">Faster</div>
-      <div className="absolute bottom-0 right-0 font-display text-xs text-ink-faint">Slower</div>
+      <div className="absolute bottom-0 left-0 font-display text-xs text-ink-faint">Slower</div>
+      <div className="absolute bottom-0 right-0 font-display text-xs text-ink-faint">Faster</div>
       {placed.map(({ e, x, row }) => {
-        const ch = weekChange(e.card)
+        const ch = lineMove(e.card)
         return (
           <div key={e.userId} className="absolute flex w-24 -translate-x-1/2 flex-col items-center text-center" style={{ left: `${x}%`, bottom: 28 + row * 118 }} data-testid="projected-rider">
             <Figure entry={e} pose={ch !== null && ch > 30 ? 'glum' : 'stand'} height={64 * SCALE} />
             <div className={cn('mt-1 max-w-full truncate text-xs font-semibold', e.userId === me && 'text-accent')}>{e.userId === me ? 'You' : e.name}</div>
             <div className="font-display text-sm tabular-nums">{formatSplit(e.card!.line!.centerS, true)}</div>
-            {ch !== null && <div className={cn('text-[11px] tabular-nums', ch < -4 ? 'text-good' : ch > 4 ? 'text-bad' : 'text-ink-faint')}>{changeText(ch)}</div>}
+            {ch !== null && (
+              <div className={cn('font-display text-[10px] tabular-nums', changeTone(ch))} title="How far the line moved on Monday">
+                {signedTime(ch)}
+              </div>
+            )}
           </div>
         )
       })}
@@ -64,7 +69,7 @@ export function PredictionList({ entries, me }: { entries: readonly RaceEntry[];
     <ol className="divide-y divide-line" data-testid="prediction-list">
       {sorted.map((e, i) => {
         const line = e.card?.line
-        const ch = weekChange(e.card)
+        const ch = lineMove(e.card)
         return (
           <li key={e.userId} className="flex flex-wrap items-center gap-3 py-2">
             <span className="w-5 text-right font-display text-sm text-ink-faint">{line ? i + 1 : ''}</span>
@@ -80,7 +85,11 @@ export function PredictionList({ entries, me }: { entries: readonly RaceEntry[];
               {!line && <div className="text-xs text-ink-faint">{e.shares ? 'No prediction yet: it comes with the next sync, once there’s a bike course.' : 'Keeps their prediction to themselves.'}</div>}
             </div>
             {e.card?.status && <span className="rounded-full border border-line px-2 py-0.5 text-xs text-ink-dim">{STATUS_LABEL[e.card.status]}</span>}
-            {ch !== null && <span className={cn('w-24 text-right text-xs tabular-nums', ch < -4 ? 'text-good' : ch > 4 ? 'text-bad' : 'text-ink-faint')}>{changeText(ch)}</span>}
+            {ch !== null && (
+              <span className={cn('w-20 text-right font-display text-[11px] tabular-nums', changeTone(ch))} title="How far the line moved on Monday">
+                {signedTime(ch)}
+              </span>
+            )}
             <span className="w-20 text-right font-display tabular-nums">{line ? formatSplit(line.centerS, true) : '–'}</span>
           </li>
         )
@@ -131,7 +140,11 @@ export function ResultsList({ entries, me }: { entries: readonly RaceEntry[]; me
             <RiderFace rider={e} size="sm" />
             <span className="min-w-0 flex-1 truncate text-sm">{e.userId === me ? 'You' : e.name}</span>
             {calledIt && <span className="rounded-full bg-accent/15 px-2 py-0.5 text-xs text-accent">Called it</span>}
-            {diff !== null && <span className="w-48 text-right text-xs tabular-nums text-ink-dim">{Math.abs(diff) < 5 ? 'as predicted' : `${changeText(diff).replace('faster', 'under').replace('slower', 'over')} the prediction`}</span>}
+            {diff !== null && (
+              <span className={cn('w-20 text-right font-display text-[11px] tabular-nums', changeTone(diff))} title="Against the prediction">
+                {signedTime(diff)}
+              </span>
+            )}
             <span className="w-20 text-right font-display tabular-nums">{!r ? 'Waiting' : r.status === 'finished' ? formatSplit(r.seconds!, true) : r.status.toUpperCase()}</span>
           </li>
         )

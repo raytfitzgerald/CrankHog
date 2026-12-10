@@ -1,19 +1,21 @@
 // The crew's book on the race's bike splits. Play money: CrankHog never holds
 // or moves any, and riders settle up between themselves. The odds come from
-// each rider's line (their own device's prediction and their coach's take);
-// a bet goes to the crew's bookie when there is one, or is offered to the
-// crew for anyone to take. Nobody is paid by their own slow ride on a line
-// that names them (core/crew-race/book.ts checkBet, and the database again).
-// After the race the app grades every bet and nets what each pair owes;
-// whoever is owed marks it settled.
+// each rider's line (their own device's prediction and their coach's take),
+// which moves on Mondays; the board shows what each price was before the
+// move, and where the most money is. A bet goes to the crew's bookie when
+// there is one, or is offered to the crew for anyone to take. Nobody is paid
+// by their own slow ride on a line that names them (core/crew-race/book.ts
+// checkBet, and the database again). After the race the app grades every bet
+// (a stamp on each) and nets what each pair owes; whoever is owed marks it
+// settled.
 import { useMemo, useState } from 'react'
-import { Check, ChevronDown, ChevronUp, HandCoins, Plus, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, HandCoins, Plus, X } from 'lucide-react'
 import type { Crew } from '@cloud/community'
 import type { CrewRace } from '@cloud/crew-race'
 import { checkBet, describeBet, describeLeg, formatSplit, gradeBet, ledger, withMissingAsDns } from '@core/crew-race/book'
-import { lineOf, resultsDueAt } from '@core/crew-race/card'
-import { fastestOdds, formatOdds, h2hOdds, lineMenu, parlayOdds, profit, type Offer } from '@core/crew-race/odds'
-import type { Bet, Leg, Line, RaceResult } from '@core/crew-race/types'
+import { lineMove, lineOf, previousLine, resultsDueAt } from '@core/crew-race/card'
+import { americanFromProb, fastestOdds, formatOdds, h2hOdds, lineMenu, parlayOdds, probUnder, profit, type Offer } from '@core/crew-race/odds'
+import type { Bet, Leg, Line, Outcome, RaceResult } from '@core/crew-race/types'
 import { community } from '../../../community/client'
 import { Button } from '../../../ui/Button'
 import { Card, CardBody, CardHeader } from '../../../ui/Card'
@@ -21,7 +23,8 @@ import { cn } from '../../../ui/cn'
 import { Input, Select } from '../../../ui/form'
 import { useNow } from '../../../ui/useNow'
 import { RiderFace } from '../shared'
-import { money } from './format'
+import { headImage } from './avatar-image'
+import { changeTone, money, signedTime } from './format'
 import type { CrewRaceState } from './use-crew-race'
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -36,8 +39,12 @@ const nearest = (offers: readonly Offer[], mainS: number) => {
 /** Two legs are the same bet line (to swap one for the other on the slip). */
 const sameLine = (a: Leg, b: Leg) => JSON.stringify({ ...a, odds: 0 }) === JSON.stringify({ ...b, odds: 0 })
 
-function OddsButton({ leg, label, slip, onToggle, blocked }: { leg: Leg; label: string; slip: readonly Leg[]; onToggle: (l: Leg) => void; blocked: string | null }) {
+/** A bet line's key, whatever its odds: where the money on it is added up. */
+const legKey = (l: Leg) => (l.market === 'ou' ? `ou|${l.rider}|${l.side}|${l.lineS}` : l.market === 'h2h' ? `h2h|${l.rider}|${l.other}` : `fastest|${l.rider}`)
+
+function OddsButton({ leg, label, slip, onToggle, blocked, was = null, hot = false }: { leg: Leg; label: string; slip: readonly Leg[]; onToggle: (l: Leg) => void; blocked: string | null; was?: number | null; hot?: boolean }) {
   const on = slip.some((l) => sameLine(l, leg))
+  const moved = was !== null && was !== leg.odds
   return (
     <button
       type="button"
@@ -45,15 +52,40 @@ function OddsButton({ leg, label, slip, onToggle, blocked }: { leg: Leg; label: 
       title={blocked ?? undefined}
       onClick={() => onToggle(leg)}
       className={cn(
-        'flex min-w-[7.5rem] items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-40',
-        on ? 'border-accent bg-accent/15 text-ink' : 'border-line hover:bg-panel-2',
+        'relative flex min-w-[7.5rem] items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-sm transition-colors disabled:cursor-not-allowed disabled:opacity-35',
+        on ? 'border-board bg-board text-night' : 'border-board/25 text-board hover:bg-board/10',
       )}
       aria-pressed={on}
     >
       <span className="truncate">{label}</span>
-      <span className="font-display tabular-nums">{formatOdds(leg.odds)}</span>
+      <span className="flex flex-col items-end leading-tight">
+        <span className="font-display tabular-nums">{formatOdds(leg.odds)}</span>
+        {moved && (
+          <span className={cn('text-[9px] tabular-nums', on ? 'text-night/60' : 'text-board/55')} title="The price before Monday’s move">
+            was {formatOdds(was)}
+          </span>
+        )}
+      </span>
+      {hot && <span className="absolute -right-1.5 -top-2 rounded bg-accent px-1 text-[9px] font-bold uppercase tracking-wide text-on-accent">Most money</span>}
     </button>
   )
+}
+
+/** A bet's outcome, stamped on it. */
+function Stamp({ outcome, profit: won, open }: { outcome: Outcome; profit: number; open: boolean }) {
+  const [text, tone] =
+    outcome === 'won'
+      ? [`Won ${money(won)}`, 'border-good text-good']
+      : outcome === 'lost'
+        ? ['Lost', 'border-bad text-bad']
+        : outcome === 'push'
+          ? ['Push', 'border-ink-faint text-ink-faint']
+          : outcome === 'void'
+            ? ['Void', 'border-ink-faint text-ink-faint']
+            : open
+              ? ['On', 'border-accent text-accent']
+              : ['Waiting', 'border-ink-faint text-ink-faint']
+  return <span className={cn('inline-block -rotate-3 rounded border-2 px-1.5 py-0.5 font-display text-[11px] font-bold uppercase tracking-wider', tone)}>{text}</span>
 }
 
 export function Book({ crew, race, state, me, people, reload }: { crew: Crew; race: CrewRace; state: CrewRaceState; me: string | null; people: ReadonlyMap<string, string>; reload: () => Promise<void> }) {
@@ -84,6 +116,16 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
   }, [entries, inBook, now, race.raceOn])
   const field = useMemo(() => [...inBook], [inBook])
   const grade = (b: Bet) => gradeBet(b, results, field, { now, closesAt: race.startsAt })
+
+  // where the money is: every stake on a line, single bets and parlay legs alike
+  const bets = state.bets
+  const hot = useMemo(() => {
+    const sums = new Map<string, number>()
+    for (const b of bets) for (const l of b.legs) sums.set(legKey(l), (sums.get(legKey(l)) ?? 0) + b.stake)
+    let best: string | null = null
+    for (const [k, v] of sums) if (v > 0 && (best === null || v > sums.get(best)!)) best = k
+    return best
+  }, [bets])
 
   const blockedFor = (leg: Leg): string | null => (me ? checkBet({ legs: [leg], bettor: me, via: 'offer', counter: null, bookie, inBook }) : 'Sign in to bet.')
   const toggle = (leg: Leg) => {
@@ -122,21 +164,26 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
     void act(() => community.placeBet(race.id, usingVia, slip, odds, stakeN), () => setSlip([]))
   }
 
-  const bets = state.bets
   const offers = bets.filter((b) => b.via === 'offer' && b.counter === null && open)
   const matched = bets.filter((b) => b.counter !== null)
   const owed = ledger(matched, grade)
   const squared = (from: string, to: string) => state.squares.find((s) => s.payer === from && s.payee === to)
   const allIn = matched.length > 0 && matched.every((b) => grade(b).outcome !== 'pending')
   const crewIds = [...new Set([...entries.map((e) => e.userId), ...people.keys()])]
+  const closed = 'Betting closed when the race started.'
 
-  const offerRow = (o: Offer, l: Line) => (
-    <div key={o.lineS} className="flex flex-wrap items-center gap-2">
-      <span className="w-14 font-display text-sm tabular-nums text-ink-dim">{formatSplit(o.lineS)}</span>
-      <OddsButton leg={{ market: 'ou', rider: l.userId, side: 'under', lineS: o.lineS, odds: o.under }} label="Under" slip={slip} onToggle={toggle} blocked={open ? blockedFor({ market: 'ou', rider: l.userId, side: 'under', lineS: o.lineS, odds: o.under }) : 'Betting closed when the race started.'} />
-      <OddsButton leg={{ market: 'ou', rider: l.userId, side: 'over', lineS: o.lineS, odds: o.over }} label="Over" slip={slip} onToggle={toggle} blocked={open ? blockedFor({ market: 'ou', rider: l.userId, side: 'over', lineS: o.lineS, odds: o.over }) : 'Betting closed when the race started.'} />
-    </div>
-  )
+  const offerRow = (o: Offer, l: Line, prev: Line | null) => {
+    const under: Leg = { market: 'ou', rider: l.userId, side: 'under', lineS: o.lineS, odds: o.under }
+    const over: Leg = { market: 'ou', rider: l.userId, side: 'over', lineS: o.lineS, odds: o.over }
+    const p = prev ? probUnder(prev, o.lineS) : null
+    return (
+      <div key={o.lineS} className="flex flex-wrap items-center gap-2">
+        <span className="w-14 font-display text-sm tabular-nums text-board/70">{formatSplit(o.lineS)}</span>
+        <OddsButton leg={under} label="Under" slip={slip} onToggle={toggle} blocked={open ? blockedFor(under) : closed} was={p === null ? null : americanFromProb(p)} hot={hot === legKey(under)} />
+        <OddsButton leg={over} label="Over" slip={slip} onToggle={toggle} blocked={open ? blockedFor(over) : closed} was={p === null ? null : americanFromProb(1 - p)} hot={hot === legKey(over)} />
+      </div>
+    )
+  }
 
   return (
     <Card data-testid="race-book">
@@ -186,31 +233,43 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
         )}
 
         {!open ? (
-          <p className="text-sm text-ink-dim">Betting closed when the race started.</p>
+          <p className="text-sm text-ink-dim">{closed}</p>
         ) : lines.length === 0 ? (
           <p className="text-sm text-ink-dim">Nothing to bet on yet: lines open once riders who share their prediction have one.</p>
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-3 rounded-2xl border border-line-strong bg-night p-4 text-board" data-testid="book-board">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="eyebrow text-board/70">The board</span>
+              <span className="text-xs text-board/60">Lines move on Mondays</span>
+            </div>
             {lines.map((l) => {
               const menu = lineMenu(l)
               const e = entries.find((x) => x.userId === l.userId)!
+              const prev = previousLine(l.userId, e.card)
+              const move = lineMove(e.card)
+              const head = headImage(e.avatar)
               return (
-                <div key={l.userId} className="rounded-2xl border border-line p-3" data-testid="book-rider">
-                  <div className="mb-2 flex flex-wrap items-center gap-2">
-                    <RiderFace rider={e} size="sm" />
+                <div key={l.userId} className="space-y-2 border-t border-board/15 pt-3" data-testid="book-rider">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {head ? <img src={head} alt="" width={28} height={28} className="rounded-md bg-board/10" style={{ imageRendering: 'pixelated' }} /> : <RiderFace rider={e} size="sm" />}
                     <span className="font-semibold">{name(l.userId)}</span>
-                    <span className="text-sm text-ink-dim">predicted {formatSplit(l.centerS, true)}</span>
-                    {e.card?.line?.note && <span className="w-full text-xs text-ink-dim">{(e.card.line.coachName ? `${e.card.line.coachName}: ` : '') + e.card.line.note}</span>}
+                    <span className="text-sm text-board/60">predicted {formatSplit(l.centerS, true)}</span>
+                    {move !== null && (
+                      <span className={cn('font-display text-[11px] tabular-nums', changeTone(move).replace('text-ink-faint', 'text-board/50'))} title="How far the line moved on Monday">
+                        {signedTime(move)}
+                      </span>
+                    )}
+                    {e.card?.line?.note && <span className="w-full text-xs italic text-board/70">{(e.card.line.coachName ? `${e.card.line.coachName}: ` : '') + e.card.line.note}</span>}
                   </div>
-                  {menu.main && offerRow(menu.main, l)}
-                  {more && menu.more.length > 0 && <div className="mt-2 space-y-1.5 border-t border-line pt-2">{nearest(menu.more, menu.main?.lineS ?? l.centerS).map((o) => offerRow(o, l))}</div>}
+                  {menu.main && offerRow(menu.main, l, prev)}
+                  {more && menu.more.length > 0 && <div className="space-y-1.5 border-t border-dashed border-board/15 pt-2">{nearest(menu.more, menu.main?.lineS ?? l.centerS).map((o) => offerRow(o, l, prev))}</div>}
                 </div>
               )
             })}
             {more && lines.length > 1 && (
               <>
-                <div className="rounded-2xl border border-line p-3">
-                  <div className="mb-2 text-sm font-semibold">Head to head</div>
+                <div className="space-y-2 border-t border-board/15 pt-3">
+                  <div className="text-sm font-semibold">Head to head</div>
                   <div className="space-y-1.5">
                     {lines.flatMap((a, i) =>
                       lines.slice(i + 1).map((b) => {
@@ -220,69 +279,78 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
                         const lb: Leg = { market: 'h2h', rider: b.userId, other: a.userId, odds: h.b }
                         return (
                           <div key={`${a.userId}-${b.userId}`} className="flex flex-wrap gap-2">
-                            <OddsButton leg={la} label={`${name(a.userId)} to beat ${name(b.userId)}`} slip={slip} onToggle={toggle} blocked={open ? blockedFor(la) : 'Betting closed.'} />
-                            <OddsButton leg={lb} label={`${name(b.userId)} to beat ${name(a.userId)}`} slip={slip} onToggle={toggle} blocked={open ? blockedFor(lb) : 'Betting closed.'} />
+                            <OddsButton leg={la} label={`${name(a.userId)} to beat ${name(b.userId)}`} slip={slip} onToggle={toggle} blocked={open ? blockedFor(la) : closed} hot={hot === legKey(la)} />
+                            <OddsButton leg={lb} label={`${name(b.userId)} to beat ${name(a.userId)}`} slip={slip} onToggle={toggle} blocked={open ? blockedFor(lb) : closed} hot={hot === legKey(lb)} />
                           </div>
                         )
                       }),
                     )}
                   </div>
                 </div>
-                <div className="rounded-2xl border border-line p-3">
-                  <div className="mb-2 text-sm font-semibold">Fastest bike split</div>
+                <div className="space-y-2 border-t border-board/15 pt-3">
+                  <div className="text-sm font-semibold">Fastest bike split</div>
                   <div className="flex flex-wrap gap-2">
                     {fastestOdds(lines).map((f) => {
                       const leg: Leg = { market: 'fastest', rider: f.userId, odds: f.odds }
-                      return <OddsButton key={f.userId} leg={leg} label={name(f.userId)} slip={slip} onToggle={toggle} blocked={open ? blockedFor(leg) : 'Betting closed.'} />
+                      return <OddsButton key={f.userId} leg={leg} label={name(f.userId)} slip={slip} onToggle={toggle} blocked={open ? blockedFor(leg) : closed} hot={hot === legKey(leg)} />
                     })}
                   </div>
                 </div>
               </>
             )}
-            <Button size="sm" variant="ghost" onClick={() => setMore((m) => !m)} data-testid="book-more">
+            <button type="button" className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm text-board/80 hover:bg-board/10" onClick={() => setMore((m) => !m)} data-testid="book-more">
               {more ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />} {more ? 'Fewer lines' : 'More lines'}
-            </Button>
+            </button>
           </div>
         )}
 
-        {/* the bet slip */}
+        {/* the bet slip, as a ticket */}
         {slip.length > 0 && open && (
-          <div className="space-y-3 rounded-2xl border border-accent/50 bg-accent/5 p-3" data-testid="bet-slip">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold">{slip.length > 1 ? `Parlay, ${slip.length} legs` : 'Bet slip'}</span>
-              <span className="font-display text-lg tabular-nums">{formatOdds(odds)}</span>
+          <div className="relative mx-auto max-w-md rounded-xl border border-line-strong bg-panel-2 shadow-sm" data-testid="bet-slip">
+            <div className="space-y-2 p-4">
+              <div className="flex items-baseline justify-between">
+                <span className="eyebrow">{slip.length > 1 ? `Parlay · ${slip.length} legs` : 'Bet slip'}</span>
+                <span className="font-display text-2xl font-bold tabular-nums">{formatOdds(odds)}</span>
+              </div>
+              <ul className="space-y-1 text-sm">
+                {slip.map((l) => (
+                  <li key={JSON.stringify(l)} className="flex items-center gap-2">
+                    <span className="flex-1">{describeLeg(l, name)}</span>
+                    <span className="font-display tabular-nums text-ink-dim">{formatOdds(l.odds)}</span>
+                    <button type="button" className="p-1 text-ink-faint hover:text-ink" aria-label="Take it off the slip" onClick={() => toggle(l)}>
+                      <X className="size-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
             </div>
-            <ul className="space-y-1 text-sm">
-              {slip.map((l) => (
-                <li key={JSON.stringify(l)} className="flex items-center gap-2">
-                  <span className="flex-1">{describeLeg(l, name)}</span>
-                  <span className="font-display tabular-nums text-ink-dim">{formatOdds(l.odds)}</span>
-                  <button type="button" className="p-1 text-ink-faint hover:text-ink" aria-label="Take it off the slip" onClick={() => toggle(l)}>
-                    <X className="size-3.5" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span>Stake $</span>
-              <Input className="w-20 tabular-nums" inputMode="numeric" value={stake} onChange={(e) => setStake(e.target.value.replace(/\D/g, '').slice(0, 3))} aria-label="Stake in dollars" data-testid="bet-stake" />
-              {stakeN >= 1 && (
-                <span className="text-ink-dim">
-                  wins <span className="font-semibold text-ink">{money(win)}</span> · you get back <span className="font-semibold text-ink">{money(stakeN + win)}</span>
-                </span>
-              )}
+            {/* the tear line, with a notch either side */}
+            <div className="relative border-t-2 border-dashed border-line-strong" aria-hidden>
+              <span className="absolute -left-2.5 -top-2.5 size-5 rounded-full border border-line-strong bg-panel" />
+              <span className="absolute -right-2.5 -top-2.5 size-5 rounded-full border border-line-strong bg-panel" />
             </div>
-            <div className="flex flex-wrap items-center gap-2 text-sm">
-              {bookie && bookie !== me && (
-                <Select value={usingVia} onChange={(e) => setVia(e.target.value as Bet['via'])} aria-label="Who takes it" className="w-auto">
-                  <option value="book">With the bookie ({name(bookie)})</option>
-                  <option value="offer">Offer it to the crew</option>
-                </Select>
-              )}
-              <Button variant="primary" disabled={busy || !!slipProblem || !(stakeN >= 1 && stakeN <= 100)} onClick={place} data-testid="place-bet">
-                <Plus className="size-4" /> Place bet
-              </Button>
-              {slipProblem && <span className="text-bad">{slipProblem}</span>}
+            <div className="space-y-3 p-4">
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <span>Stake $</span>
+                <Input className="w-20 tabular-nums" inputMode="numeric" value={stake} onChange={(e) => setStake(e.target.value.replace(/\D/g, '').slice(0, 3))} aria-label="Stake in dollars" data-testid="bet-stake" />
+                {stakeN >= 1 && (
+                  <span className="text-ink-dim">
+                    wins <span className="font-semibold text-ink">{money(win)}</span> · back <span className="font-semibold text-ink">{money(stakeN + win)}</span>
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                {bookie && bookie !== me && (
+                  <Select value={usingVia} onChange={(e) => setVia(e.target.value as Bet['via'])} aria-label="Who takes it" className="w-auto">
+                    <option value="book">With the bookie ({name(bookie)})</option>
+                    <option value="offer">Offer it to the crew</option>
+                  </Select>
+                )}
+                <Button variant="primary" disabled={busy || !!slipProblem || !(stakeN >= 1 && stakeN <= 100)} onClick={place} data-testid="place-bet">
+                  <Plus className="size-4" /> Place bet
+                </Button>
+              </div>
+              {slipProblem && <p className="text-sm text-bad">{slipProblem}</p>}
             </div>
           </div>
         )}
@@ -290,7 +358,7 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
 
         {offers.length > 0 && (
           <div className="space-y-2">
-            <div className="text-sm font-semibold">Waiting for a taker</div>
+            <div className="eyebrow">Waiting for a taker</div>
             <ul className="divide-y divide-line">
               {offers.map((b) => {
                 const takeProblem = me && b.bettor !== me ? checkBet({ legs: b.legs, bettor: b.bettor, via: 'offer', counter: me, bookie, inBook }) : null
@@ -318,20 +386,18 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
 
         {matched.length > 0 && (
           <div className="space-y-2">
-            <div className="text-sm font-semibold">Bets on</div>
+            <div className="eyebrow">Bets on</div>
             <ul className="divide-y divide-line">
               {[...matched]
                 .sort((a, b) => Number(b.bettor === me || b.counter === me) - Number(a.bettor === me || a.counter === me) || b.at - a.at)
                 .map((b) => {
                   const g = grade(b)
                   return (
-                    <li key={b.id} className="flex flex-wrap items-center gap-2 py-2 text-sm" data-testid="bet-matched">
+                    <li key={b.id} className="flex flex-wrap items-center gap-3 py-2 text-sm" data-testid="bet-matched">
                       <span className="flex-1">
                         {name(b.bettor)} put {money(b.stake)} on {describeBet(b, inner)} ({formatOdds(b.odds)}) · {b.via === 'book' ? 'with the book' : `taken by ${inner(b.counter!)}`}
                       </span>
-                      <span className={cn('text-xs', g.outcome === 'won' ? 'text-good' : g.outcome === 'lost' ? 'text-bad' : 'text-ink-faint')}>
-                        {g.outcome === 'pending' ? (open ? 'On' : 'Waiting for results') : g.outcome === 'won' ? `Won ${money(g.profit)}` : g.outcome === 'lost' ? 'Lost' : g.outcome === 'push' ? 'Push' : 'Void'}
-                      </span>
+                      <Stamp outcome={g.outcome} profit={g.profit} open={open} />
                     </li>
                   )
                 })}
@@ -341,20 +407,20 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
 
         {!open && owed.length > 0 && (
           <div className="space-y-2 rounded-2xl border border-line p-3" data-testid="settle-up">
-            <div className="text-sm font-semibold">Settle up{allIn ? '' : ' (so far: some results aren’t in)'}</div>
-            <ul className="space-y-1.5 text-sm">
+            <div className="eyebrow">Settle up{allIn ? '' : ' (so far: some results aren’t in)'}</div>
+            <ul className="space-y-2 text-sm">
               {owed.map((o) => {
                 const sq = squared(o.from, o.to)
                 return (
-                  <li key={`${o.from}-${o.to}`} className="flex flex-wrap items-center gap-2">
+                  <li key={`${o.from}-${o.to}`} className="flex flex-wrap items-center gap-3">
                     <span className="flex-1">
                       {o.from === me ? `You owe ${inner(o.to)}` : o.to === me ? `${name(o.from)} owes you` : `${name(o.from)} owes ${inner(o.to)}`} <span className="font-semibold">{money(o.amount)}</span>
                     </span>
                     {sq ? (
-                      <span className="inline-flex items-center gap-1 text-xs text-good">
-                        <Check className="size-3.5" /> Settled
+                      <span className="inline-flex items-center gap-2">
+                        <span className="inline-block -rotate-3 rounded border-2 border-good px-1.5 py-0.5 font-display text-[11px] font-bold uppercase tracking-wider text-good">Settled</span>
                         {o.to === me && (
-                          <button type="button" className="ml-1 text-ink-faint underline" onClick={() => void act(() => community.markSquare(race.id, o.from, o.amount, false))}>
+                          <button type="button" className="text-xs text-ink-faint underline" onClick={() => void act(() => community.markSquare(race.id, o.from, o.amount, false))}>
                             Undo
                           </button>
                         )}

@@ -21,7 +21,10 @@ import { Segmented } from '../../ui/Segmented'
 import { useNow } from '../../ui/useNow'
 import { formatMetric } from './metric'
 import { SafetyDialogs, SafetyMenu } from './safety'
+import { CrewBanner } from './crew/CrewBanner'
 import { RaceTab } from './crew/RaceTab'
+import { useCrewAvatars } from './crew/use-crew-avatars'
+import { useCrewRace } from './crew/use-crew-race'
 import { SmackBoard } from './crew/SmackBoard'
 import { Empty, RiderFace } from './shared'
 import { TermsGate } from './TermsGate'
@@ -70,8 +73,18 @@ function CrewView() {
   const [invite, setInvite] = useState('')
   const [confirm, setConfirm] = useState<'leave' | 'delete' | null>(null)
   const search = useSearch({ from: '/community/crew/$crewId' })
-  const [tab, setTab] = useState<Tab>(search.tab === 'board' || search.tab === 'smack' ? search.tab : 'race')
+  const linked: Tab = search.tab === 'board' || search.tab === 'smack' ? search.tab : 'race'
+  const [tab, setTab] = useState<Tab>(linked)
+  // a link to another tab of the crew already open (a mention in the Inbox) switches to it
+  const [followed, setFollowed] = useState(linked)
+  if (followed !== linked) {
+    setFollowed(linked)
+    setTab(linked)
+  }
   const myName = useCommunity((s) => s.profile?.displayName ?? 'You')
+  // the race (for the banner's clock and the Race tab) and what everyone wears (the banner, the smack board)
+  const raceData = useCrewRace(crewId)
+  const avatars = useCrewAvatars(crewId)
 
   const loadCrew = () =>
     community
@@ -148,7 +161,10 @@ function CrewView() {
 
   return wrap(
     <>
-      <header className="flex flex-wrap items-end justify-between gap-3 pb-4 pt-6">
+      <div className="pt-4">
+        <CrewBanner name={crew.name} riders={members.map((m) => ({ userId: m.userId, name: m.userId === me ? myName : m.name }))} avatars={avatars} race={raceData.state?.race ?? null} me={me} />
+      </div>
+      <header className="flex flex-wrap items-end justify-between gap-3 pb-4 pt-3">
         <div>
           {renaming !== null ? (
             <div className="flex gap-2">
@@ -165,9 +181,7 @@ function CrewView() {
                 Cancel
               </Button>
             </div>
-          ) : (
-            <h1 className="font-display text-3xl font-bold">{crew.name}</h1>
-          )}
+          ) : null}
           <p className="text-sm text-ink-dim">
             {crew.members} {crew.members === 1 ? 'member' : 'members'}
             {owner ? ' · you started it' : ''}
@@ -227,10 +241,10 @@ function CrewView() {
         ]}
       />
       <div className="mt-4" hidden={tab !== 'race'}>
-        {tab === 'race' && <RaceTab crew={crew} me={me} people={people} />}
+        {tab === 'race' && <RaceTab crew={crew} me={me} people={people} data={raceData} />}
       </div>
       <div className="mt-4" hidden={tab !== 'smack'}>
-        {tab === 'smack' && <SmackBoard crew={crew} me={me} people={people} />}
+        {tab === 'smack' && <SmackBoard crew={crew} me={me} people={people} avatars={avatars} />}
       </div>
       <div className="mt-4 space-y-4" hidden={tab !== 'board'}>
         <CrewJourney crew={crew} owner={owner} busy={busy} onSet={(id) => void act(() => community.setCrewJourney(crew.id, id), () => setPeriod(id ? 'journey' : 'week'))} />
