@@ -56,6 +56,8 @@ export function checkBet(b: BetToCheck): string | null {
   if (b.legs.length < 1 || b.legs.length > MAX_LEGS) return 'A bet has one to six legs.'
   if (b.via === 'book' && !b.bookie) return 'This crew has no bookie, so bets go person to person.'
   if (b.via === 'book' && b.bettor === b.bookie) return 'The bookie bets person to person.'
+  // a rider's own line is theirs to set, so the book never takes a bet on them from them
+  if (b.via === 'book' && b.legs.some((l) => legRiders(l).includes(b.bettor))) return 'A bet on yourself goes person to person, not to the book.'
   const named = b.legs.flatMap(legRiders)
   if (!named.every((r) => b.inBook.has(r))) return 'One of those riders isn’t in the book.'
   if (b.legs.some((l) => l.market === 'h2h' && l.rider === l.other)) return 'A head-to-head needs two different riders.'
@@ -130,14 +132,31 @@ export interface BetGrade {
 }
 
 /**
+ * How a leg came out for this bet's two sides. Beyond gradeLeg:
+ * - once the field is closed (written down at the start), a leg naming a rider outside it is void, and so is a
+ *   fastest leg from a bettor inside it (they could win it by riding slowly);
+ * - a rider who is a party to the bet and didn't finish, didn't start or never gave a result loses the leg that names
+ *   them: the bettor's leg is lost, the other side's is won. Nobody gets out of a bet on themselves by not reporting.
+ */
+export function gradeLegFor(leg: Leg, bet: Pick<Bet, 'bettor' | 'counter'>, results: ReadonlyMap<string, RaceResult>, field: readonly string[], closed: boolean): Outcome {
+  const named = legRiders(leg)
+  if (closed && !named.every((r) => field.includes(r))) return 'void'
+  if (leg.market === 'fastest' && closed && field.includes(bet.bettor)) return 'void'
+  if (named.includes(bet.bettor) && split(results.get(bet.bettor)) === 'out') return 'lost'
+  if (bet.counter && named.includes(bet.counter) && split(results.get(bet.counter)) === 'out') return 'won'
+  return gradeLeg(leg, results, field)
+}
+
+/**
  * Grades a bet. An offer nobody took is pending until betting closes and void from then on. Any leg lost loses the
  * bet; otherwise it waits for every leg. Legs that pushed or were void drop out of a parlay and the legs that won set
- * the odds (a single one keeps its own); with none won the bet is a push if a leg pushed, void if not.
+ * the odds (a single one keeps its own); with none won the bet is a push if a leg pushed, void if not. `closed` says
+ * the field is the one written down at the start (see gradeLegFor).
  */
-export function gradeBet(bet: Bet, results: ReadonlyMap<string, RaceResult>, field: readonly string[], at: { now: number; closesAt: number }): BetGrade {
+export function gradeBet(bet: Bet, results: ReadonlyMap<string, RaceResult>, field: readonly string[], at: { now: number; closesAt: number; closed?: boolean }): BetGrade {
   const flat = (outcome: Outcome): BetGrade => ({ outcome, odds: bet.odds, profit: 0 })
   if (bet.counter === null) return flat(at.now < at.closesAt ? 'pending' : 'void')
-  const outcomes = bet.legs.map((leg) => gradeLeg(leg, results, field))
+  const outcomes = bet.legs.map((leg) => gradeLegFor(leg, bet, results, field, !!at.closed))
   if (outcomes.includes('lost')) return { outcome: 'lost', odds: bet.odds, profit: -bet.stake }
   if (outcomes.includes('pending')) return flat('pending')
   const won = bet.legs.filter((_, i) => outcomes[i] === 'won').map((leg) => leg.odds)

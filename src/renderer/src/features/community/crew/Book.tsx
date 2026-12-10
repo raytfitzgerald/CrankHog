@@ -125,17 +125,17 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
   const usingVia: Bet['via'] = via ?? (bookie && bookie !== me ? 'book' : 'offer')
 
   const bets = state.bets
+  const closedField = !!state.field?.closed
   const results = useMemo(() => {
     const m = new Map<string, RaceResult>()
-    // the field's results come with it, the same for everyone; anyone else's from the entries
-    for (const e of entries) if (e.result) m.set(e.userId, e.result)
+    // only the field's results, the same for every viewer: a rider kept apart from this one still counts
     for (const r of state.field?.riders ?? []) if (r.result) m.set(r.userId, r.result)
     // every rider in the field or named on a bet: one who never gave a result counts as not starting once results are due
     const named = new Set([...fieldIds, ...bets.flatMap((b) => b.legs.flatMap(legRiders))])
     return withMissingAsDns(m, [...named], now, resultsDueAt(race.raceOn))
-  }, [entries, state.field, fieldIds, bets, now, race.raceOn])
+  }, [state.field, fieldIds, bets, now, race.raceOn])
   const field = fieldIds
-  const grade = (b: Bet) => gradeBet(b, results, field, { now, closesAt: race.startsAt })
+  const grade = (b: Bet) => gradeBet(b, results, field, { now, closesAt: race.startsAt, closed: closedField })
 
   // where the money is: every stake on a line, single bets and parlay legs alike
   const hot = useMemo(() => {
@@ -305,7 +305,7 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
                         {opened ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />} {opened ? 'Fewer lines' : 'More lines'}
                       </button>
                     )}
-                    {e.card?.line?.note && <span className="w-full text-xs italic text-board/70">{coachSays(e.card.line)}</span>}
+                    {e.card?.line && coachSays(e.card.line) && <span className="w-full text-xs italic text-board/70">{coachSays(e.card.line)}</span>}
                   </div>
                   {menu.main && offerRow(menu.main, l, prev)}
                   {opened && (

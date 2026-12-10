@@ -70,7 +70,7 @@ export function CrewPulse({ crew, me, avatars, onTab }: { crew: Crew; me: string
               })}
             </div>
           )}
-          <Button size="sm" variant="ghost" className="mt-3" onClick={() => onTab('board')}>
+          <Button size="sm" variant="ghost" className="mt-3 pointer-coarse:min-h-11" onClick={() => onTab('board')}>
             The whole board
           </Button>
         </CardBody>
@@ -94,7 +94,7 @@ export function CrewPulse({ crew, me, avatars, onTab }: { crew: Crew; me: string
               </div>
             ))
           )}
-          <Button size="sm" variant="ghost" onClick={() => onTab('smack')}>
+          <Button size="sm" variant="ghost" className="pointer-coarse:min-h-11" onClick={() => onTab('smack')}>
             Have your say
           </Button>
         </CardBody>

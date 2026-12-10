@@ -8,7 +8,7 @@ import type { AwardSocial } from '@core/awards/evaluate'
 import { avatarCard } from '@core/avatar/card'
 import { cleanText } from '@core/community/filter'
 import { ridingBeat, type RidingTold } from '@core/community/riding'
-import { answerTerms, COMMUNITY_TERMS_VERSION } from '@core/community/safety'
+import { answerTerms, COMMUNITY_TERMS_VERSION, termsRepair } from '@core/community/safety'
 import { duelsWon, hillBoard, hillsHeld, type Duel, type DuelScore } from '@core/community/social'
 import { currentFtp, currentProfile } from '../db/athlete-repo'
 import { db } from '../db/db'
@@ -239,6 +239,14 @@ function trackRiding(): void {
 }
 
 export function startCommunity(opts: { simulated?: boolean } = {}): void {
+  // an old copy from a 2.0 device can lower 2.0's terms fields for a rider who agreed here: put them back (and so push
+  // them), or the 2.0 device asks again and its "Not now" turns sharing off everywhere
+  const mendTerms = () => {
+    const fix = termsRepair(settingsStore.getState().community)
+    if (fix) void patchSettings({ community: fix })
+  }
+  mendTerms()
+  settingsStore.subscribe(mendTerms)
   startShoutOuts()
   startWaves()
   // simulated rides never say a rider is riding

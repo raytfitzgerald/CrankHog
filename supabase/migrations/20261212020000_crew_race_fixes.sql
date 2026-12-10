@@ -4,18 +4,26 @@
 --
 -- - The database prices every bet itself. A leg is rebuilt from its checked
 --   fields; odds are whole numbers from 100 to 5000 either way; an over/under
---   line is one on the rider's board, and every leg's odds are near the fair
---   price from the riders' current lines (the same normal curves the app uses;
---   for the fastest bike split, between the bounds its head to heads set); a
+--   line is one on the rider's board, and every leg's odds are the fair price
+--   from the riders' current lines, to the app's rounding step (the same normal
+--   curves, and for the fastest bike split the same integral the app takes); a
 --   parlay's odds are its legs' multiplied. A fastest bet goes on its own, and
---   never from a rider who is in the book themselves.
+--   never from a rider who is in the book themselves. A bet on yourself goes
+--   person to person, never to the book: your own line is yours to set.
+-- - Lines move as the app moves them, and the database holds them to it:
+--   once a UTC week and by a tenth at most, or by the coach's take within the
+--   week; a change to what lines ride on (day, kind, bunch, bike course, heat)
+--   makes every older line stale until the rider's app sets a new one. A rider
+--   with taken bets on them stays in the book and in the race.
 -- - Once the race starts it's set: its day, start, kind and courses stay as
 --   they are; nobody joins, leaves, stops sharing or puts up a new line; and
 --   the field the book grades against is written down then (crew_race_field),
 --   the same for every rider. Bets close at the start, or at the first result
 --   if one comes in early; results go in from the start to a week after race
 --   day, when a missing one counts as not starting. A race day is never in the
---   past when it's set.
+--   past when it's set, and its start is on it. The field is also written
+--   down when a rider leaves the crew or is banned after the start, before
+--   they've gone from it.
 -- - A rider who leaves the crew drops out of its race: their card, hours and
 --   result go from crew-mates' view, and nobody can bet on them.
 -- - A rider joining from a device without the book (the iPhone) isn't put in
@@ -35,8 +43,50 @@
 
 -- Tables -----------------------------------------------------------------------------------
 
--- when the field was written down: at the first look after the start
+-- when the field was written down: at the first look after the start (or a rider leaving the crew after it)
 alter table public.crew_races add column if not exists field_closed_at timestamptz;
+-- when the parts of the race a line rides on last changed (day, kind, bunch, bike course, heat): older lines are stale
+alter table public.crew_races add column if not exists basis_at timestamptz;
+-- when this rider's line was last set: lines move once a week, and must be newer than the race's basis
+alter table public.crew_race_entries add column if not exists line_set_at timestamptz;
+
+-- a rider's own lines, counted for the app's daily cap (crew_line)
+create index if not exists crew_posts_author_time on public.crew_posts (author, created_at desc);
+
+-- settling up has its own daily count, apart from bets
+alter table public.community_limits drop constraint if exists community_limits_what_check;
+alter table public.community_limits add constraint community_limits_what_check
+  check (what in ('crew', 'crew_invite', 'challenge', 'challenge_invite', 'duel', 'cheer', 'gift', 'wave', 'crew_post', 'crew_bet', 'crew_race', 'crew_list', 'crew_square'));
+
+/** As before, with settling up said plainly when there has been too much of it. */
+create or replace function public.count_towards_limit(p_user uuid, p_what text, p_cap integer, p_n integer default 1)
+returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if p_n <= 0 then
+    return;
+  end if;
+  -- one at a time per rider, so two at once can't both squeeze under the cap
+  perform pg_advisory_xact_lock(hashtext('crankhog.limits'), hashtext(p_user::text));
+  delete from public.community_limits where user_id = p_user and at < now() - interval '2 days';
+  if coalesce((select sum(l.n) from public.community_limits l where l.user_id = p_user and l.what = p_what and l.at > now() - interval '1 day'), 0) + p_n > p_cap then
+    raise exception '%', case p_what
+      when 'crew' then 'You''ve started ten crews today. Try again tomorrow.'
+      when 'challenge' then 'You''ve set ten challenges today. Try again tomorrow.'
+      when 'duel' then 'You''ve started ten duels today. Try again tomorrow.'
+      when 'cheer' then 'That''s a lot of cheers for one day. Try again tomorrow.'
+      when 'gift' then 'That''s a lot of workouts sent for one day. Try again tomorrow.'
+      when 'wave' then 'That''s a lot of waving for one day. Try again tomorrow.'
+      when 'crew_post' then 'That''s a lot of posts for one day. Try again tomorrow.'
+      when 'crew_bet' then 'That''s a lot of bets for one day. Try again tomorrow.'
+      when 'crew_race' then 'That''s a lot of races set for one day. Try again tomorrow.'
+      when 'crew_list' then 'That''s a lot added to the lists for one day. Try again tomorrow.'
+      when 'crew_square' then 'That''s a lot of settling up for one day. Try again tomorrow.'
+      else 'That''s a lot of invitations for one day. Try again tomorrow.' end
+      using errcode = '54000';
+  end if;
+  insert into public.community_limits (user_id, what, n) values (p_user, p_what, p_n);
+end $$;
 
 -- in the book: the rider's choice, apart from sharing their prediction (a device without the book never sets it)
 alter table public.crew_race_entries add column if not exists in_book boolean not null default true;
@@ -98,13 +148,79 @@ language sql immutable set search_path = '' as $$
   select case when center < 3600 then 60 when center < 7200 then 120 else 300 end
 $$;
 
-/** Whether American odds stand for a chance near `p` (within a tenth of the nearer tail, and a little for rounding). */
-create or replace function public.crew_near_price(o numeric, lo double precision, hi double precision) returns boolean
-language sql immutable set search_path = '' as $$
-  select 1 / public.crew_decimal(o) between lo - (0.1 * least(lo, 1 - lo) + 0.003) and hi + (0.1 * least(hi, 1 - hi) + 0.003)
-$$;
+-- an earlier draft's loose band, no longer used
+drop function if exists public.crew_near_price(numeric, double precision, double precision);
 
-/** A rider's line in the book now: in the race and the crew, sharing it, in the book, not out of Community. */
+/**
+ * Fair American odds for a chance, as core/crew-race/odds.ts americanFromProb gives them: rounded to the nearest 5,
+ * never strictly between −100 and +100 (even money is +100), no longer than ±5000.
+ */
+create or replace function public.crew_american(p double precision) returns integer
+language plpgsql immutable set search_path = '' as $$
+declare
+  raw double precision;
+  o integer;
+begin
+  if p is null or not p > 0 then
+    return 5000;
+  end if;
+  if p >= 1 then
+    return -5000;
+  end if;
+  raw := case when p >= 0.5 then -100 * p / (1 - p) else 100 * (1 - p) / p end;
+  o := (sign(raw) * floor(abs(raw) / 5 + 0.5) * 5)::integer;
+  if o = -100 then
+    o := 100;
+  end if;
+  return least(5000, greatest(-5000, o));
+end $$;
+
+/**
+ * A rider's chance of the fastest bike split among the book's field, as core/crew-race/odds.ts works it out: their
+ * density times everyone else being slower, over their centre ± 6 sigma by Simpson's rule in 400 steps.
+ */
+create or replace function public.crew_fastest_chance(p_race uuid, p_rider uuid) returns double precision
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  rc double precision;
+  rs double precision;
+  centers double precision[];
+  sigmas double precision[];
+  h double precision;
+  x double precision;
+  z double precision;
+  prod double precision;
+  total double precision := 0;
+  n integer;
+  i integer;
+  j integer;
+begin
+  select l.center_s, l.sigma_s into rc, rs from public.crew_book_line(p_race, p_rider) l;
+  if rc is null then
+    return 0;
+  end if;
+  select coalesce(array_agg(x2.center_s), '{}'), coalesce(array_agg(x2.sigma_s), '{}') into centers, sigmas
+    from public.crew_race_entries e
+    cross join lateral public.crew_book_line(p_race, e.user_id) x2
+    where e.race_id = p_race and e.user_id <> p_rider and x2.center_s is not null;
+  n := coalesce(array_length(centers, 1), 0);
+  if n = 0 then
+    return 1;
+  end if;
+  h := 12 * rs / 400;
+  for i in 0..400 loop
+    x := rc - 6 * rs + i * h;
+    z := (x - rc) / rs;
+    prod := exp(-z * z / 2) / (2.506628274631000502 * rs);
+    for j in 1..n loop
+      prod := prod * public.crew_norm_cdf((centers[j] - x) / sigmas[j]);
+    end loop;
+    total := total + prod * case when i = 0 or i = 400 then 1 when i % 2 = 1 then 4 else 2 end;
+  end loop;
+  return total * h / 3;
+end $$;
+
+/** A rider's line in the book now: in the race and the crew, sharing it, in the book, not out of Community, not stale. */
 create or replace function public.crew_book_line(p_race uuid, p_user uuid, out center_s double precision, out sigma_s double precision)
 language sql stable security definer set search_path = '' as $$
   select (e.card #>> '{line,centerS}')::double precision, greatest((e.card #>> '{line,sigmaS}')::double precision, 1)
@@ -112,6 +228,8 @@ language sql stable security definer set search_path = '' as $$
   join public.crew_races r on r.id = e.race_id
   where e.race_id = p_race and e.user_id = p_user and e.shares and e.in_book
     and public.in_crew(r.crew_id, p_user) and not public.is_banned(p_user)
+    -- set since the race last changed what lines ride on (a line from before then is stale until the rider's app moves it)
+    and (r.basis_at is null or e.line_set_at >= r.basis_at)
     and jsonb_typeof(e.card #> '{line,centerS}') = 'number' and jsonb_typeof(e.card #> '{line,sigmaS}') = 'number'
 $$;
 
@@ -124,9 +242,11 @@ drop function if exists public.crew_bet_problem(uuid, jsonb, uuid, text, uuid);
  * Why a bet can't stand, or null when it can (core/crew-race/book.ts checkBet says the same). Every leg is well formed
  * (whole odds from 100 to 5000 either way, an over/under on a whole second); every rider it names is in the book;
  * no rider twice; a fastest bike split goes on its own, never from a rider in the book; nobody is paid by their own
- * slow ride on a line that names them; a bettor kept apart from the bookie can't bet with the book. Priced (placing a
- * bet, not taking an offer someone placed earlier): an over/under is on the rider's board, each leg's odds are near
- * the fair price from the current lines, and the bet's odds are its legs' multiplied.
+ * slow ride on a line that names them; a bet on yourself goes person to person, never to the book (your own line is
+ * yours to set, so the book never takes it on); the bookie is in the crew and Community and not kept apart from the
+ * bettor. Priced (placing a bet, not taking an offer someone placed earlier): an over/under is on the rider's board,
+ * each leg's odds are the fair price from the current lines (to the nearest 5, as the app rounds), and the bet's odds
+ * are its legs' multiplied.
  */
 create or replace function public.crew_bet_problem(p_race uuid, p_legs jsonb, p_odds integer, p_bettor uuid, p_via text, p_counter uuid, p_priced boolean)
 returns text
@@ -143,9 +263,7 @@ declare
   ol record;
   fl record;
   p double precision;
-  lo double precision;
-  hi double precision;
-  q double precision;
+  fair integer;
   named uuid[] := '{}';
   b uuid;
   b_status text;
@@ -167,9 +285,17 @@ begin
     if p_bettor = b then
       return 'The bookie bets person to person.';
     end if;
-    if exists (select 1 from public.blocks k where (k.blocker = p_bettor and k.blocked = b) or (k.blocker = b and k.blocked = p_bettor)) then
+    if not public.in_crew((select x.crew_id from public.crew_races x where x.id = p_race), b) or public.is_banned(b) then
+      return 'This crew has no bookie, so bets go person to person.';
+    end if;
+    if public.kept_apart(p_bettor, b) then
       return 'The bookie can''t take your bets. Offer it to the crew instead.';
     end if;
+    for leg in select value from jsonb_array_elements(p_legs) loop
+      if leg ->> 'rider' = p_bettor::text or leg ->> 'other' = p_bettor::text then
+        return 'A bet on yourself goes person to person, not to the book.';
+      end if;
+    end loop;
     other_side := b;
   elsif p_via = 'offer' then
     other_side := p_counter;
@@ -247,34 +373,20 @@ begin
         if side = 'over' then
           p := 1 - p;
         end if;
-        lo := p;
-        hi := p;
       elsif market = 'h2h' then
         p := public.crew_norm_cdf((ol.center_s - rl.center_s) / sqrt(rl.sigma_s ^ 2 + ol.sigma_s ^ 2));
         if p < 0.03 or p > 0.97 then
           return 'That head to head isn''t on the board any more. Look again.';
         end if;
-        lo := p;
-        hi := p;
       else
-        -- the fastest split's chance lies between everyone else being slower taken one at a time as if independent
-        -- (they're positively linked through this rider's time) and the hardest single head to head
-        lo := 1;
-        hi := 1;
-        for fl in
-          select x.center_s, x.sigma_s from public.crew_race_entries e
-            cross join lateral public.crew_book_line(p_race, e.user_id) x
-            where e.race_id = p_race and e.user_id <> r and x.center_s is not null
-        loop
-          q := public.crew_norm_cdf((fl.center_s - rl.center_s) / sqrt(rl.sigma_s ^ 2 + fl.sigma_s ^ 2));
-          lo := lo * q;
-          hi := least(hi, q);
-        end loop;
-        if hi < 0.03 or lo > 0.97 then
+        p := public.crew_fastest_chance(p_race, r);
+        if p < 0.03 or p > 0.97 then
           return 'That rider isn''t on the fastest board any more. Look again.';
         end if;
       end if;
-      if not public.crew_near_price(odds, lo, hi) then
+      -- the app's own price from the same curves, to the rounding step either way
+      fair := public.crew_american(p);
+      if abs(odds - fair) > 5 then
         return 'The odds have moved. Look again.';
       end if;
     end if;
@@ -444,7 +556,7 @@ begin
   if most is null or p_amount > most then
     raise exception 'That isn''t a debt to settle.';
   end if;
-  perform public.count_towards_limit(me, 'crew_bet', 100);
+  perform public.count_towards_limit(me, 'crew_square', 100);
   insert into public.crew_squares (race_id, payer, payee, amount) values (p_race, p_payer, me, round(p_amount, 2))
     on conflict (race_id, payer, payee) do update set amount = excluded.amount, at = now();
   perform public.crew_line(crew, me, 'square', jsonb_build_object('race', p_race, 'payer', p_payer, 'amount', round(p_amount, 2)));
@@ -490,9 +602,19 @@ begin
   if p ? 'race_on' and (p ->> 'race_on' is null or (p ->> 'race_on') !~ '^\d{4}-\d{2}-\d{2}$') then
     raise exception 'The race needs a day.';
   end if;
+  -- a real calendar day, and a start that's a real time
+  begin
+    perform (p ->> 'race_on')::date, (p ->> 'starts_at')::timestamptz;
+  exception when others then
+    raise exception 'The race needs a real day and start.';
+  end;
   select * into r from public.crew_races where crew_id = p_crew;
   if p ? 'race_on' and (r.id is null or (p ->> 'race_on')::date is distinct from r.race_on) and (p ->> 'race_on')::date < current_date - 1 then
     raise exception 'The race day has to be today or later.';
+  end if;
+  -- the start is on race day where the race is (a day either way for time zones)
+  if abs(coalesce((p ->> 'starts_at')::timestamptz, r.starts_at)::date - coalesce((p ->> 'race_on')::date, r.race_on)) > 1 then
+    raise exception 'The start has to be on race day.';
   end if;
   if r.id is null then
     if coalesce(trim(p ->> 'name'), '') = '' or p ->> 'race_on' is null or p ->> 'starts_at' is null or p ->> 'kind' is null then
@@ -533,6 +655,13 @@ begin
     run_course = case when p ? 'run_course' then nullif(p -> 'run_course', 'null'::jsonb) else run_course end,
     swim_course = case when p ? 'swim_course' then nullif(p -> 'swim_course', 'null'::jsonb) else swim_course end,
     set_by = case when p ? 'name' or p ? 'info' or p ? 'bike_course' or p ? 'run_course' or p ? 'swim_course' then me else set_by end,
+    -- what lines ride on (the app's raceBasis): a change makes every line set before it stale
+    basis_at = case when (p ? 'race_on' and (p ->> 'race_on')::date is distinct from r.race_on)
+                      or (p ? 'kind' and p ->> 'kind' is distinct from r.kind)
+                      or (p ? 'bunch' and coalesce((p ->> 'bunch')::boolean, false) is distinct from r.bunch)
+                      or (p ? 'bike_course' and nullif(p -> 'bike_course', 'null'::jsonb) is distinct from r.bike_course)
+                      or (p ? 'info' and (p #> '{info,weather,highC}') is distinct from (r.info #> '{weather,highC}'))
+                    then now() else basis_at end,
     updated_at = now()
   where id = r.id;
   return r.id;
@@ -600,6 +729,12 @@ begin
   if now() >= (select r.starts_at from public.crew_races r where r.id = p_race) then
     raise exception 'The race has started, so the field is set.';
   end if;
+  if not (coalesce(p_shares, false) and coalesce(p_in_book, false))
+     and exists (select 1 from public.crew_race_entries e where e.race_id = p_race and e.user_id = me and e.shares and e.in_book)
+     and exists (select 1 from public.crew_bets b where b.race_id = p_race and b.counter is not null
+                   and exists (select 1 from jsonb_array_elements(b.legs) l where l ->> 'rider' = me::text or l ->> 'other' = me::text)) then
+    raise exception 'There are bets on you, so you stay in the book until the race.';
+  end if;
   insert into public.crew_race_entries (race_id, user_id, shares, in_book) values (p_race, me, coalesce(p_shares, false), coalesce(p_in_book, false))
     on conflict (race_id, user_id) do update set shares = excluded.shares, in_book = excluded.in_book
     returning (xmax = 0) into made;
@@ -608,7 +743,7 @@ begin
   end if;
 end $$;
 
-/** Leaves the race, before it starts (once it has, a rider is in it until it's over). */
+/** Leaves the race, before it starts (once it has, a rider is in it until it's over), and not while bets name them. */
 create or replace function public.leave_crew_race(p_race uuid)
 returns void
 language plpgsql security definer set search_path = '' as $$
@@ -618,20 +753,53 @@ begin
   if now() >= (select r.starts_at from public.crew_races r where r.id = p_race) then
     raise exception 'The race has started, so you''re in it until it''s over.';
   end if;
+  if exists (select 1 from public.crew_bets b where b.race_id = p_race and b.counter is not null
+               and exists (select 1 from jsonb_array_elements(b.legs) l where l ->> 'rider' = me::text or l ->> 'other' = me::text)) then
+    raise exception 'There are bets on you, so you stay in the race.';
+  end if;
   delete from public.crew_race_entries where race_id = p_race and user_id = me;
 end $$;
 
-/** This rider's card (src/core/crew-race/card.ts), from their own device, and whether the crew sees it: before the start. */
+/**
+ * This rider's card (src/core/crew-race/card.ts), from their own device, and whether the crew sees it: before the
+ * start. A line moves as the app moves it (core/crew-race/card.ts), and the database holds it to that: once a UTC week
+ * and by a tenth at most, or by the coach's take (a twentieth) within the week; a first line, or the first since the
+ * race changed what lines ride on, can be anything.
+ */
 create or replace function public.save_race_card(p_race uuid, p_card jsonb, p_shares boolean)
 returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   me uuid := public.crew_me();
+  r public.crew_races;
+  e public.crew_race_entries;
+  new_c numeric;
+  old_c numeric;
+  moved boolean;
 begin
-  if now() >= (select r.starts_at from public.crew_races r where r.id = p_race) then
+  select * into r from public.crew_races x where x.id = p_race;
+  if now() >= r.starts_at then
     raise exception 'The race has started, so lines stay as they are.';
   end if;
-  update public.crew_race_entries set card = p_card, shares = coalesce(p_shares, shares) where race_id = p_race and user_id = me;
+  select * into e from public.crew_race_entries x where x.race_id = p_race and x.user_id = me;
+  if e.user_id is null then
+    return;
+  end if;
+  new_c := case when jsonb_typeof(p_card #> '{line,centerS}') = 'number' then (p_card #>> '{line,centerS}')::numeric end;
+  old_c := case when jsonb_typeof(e.card #> '{line,centerS}') = 'number' then (e.card #>> '{line,centerS}')::numeric end;
+  moved := new_c is not null and (old_c is null or new_c <> old_c or (p_card #> '{line,at}') is distinct from (e.card #> '{line,at}'));
+  if moved and old_c is not null and e.line_set_at is not null and (r.basis_at is null or e.line_set_at >= r.basis_at) then
+    if date_trunc('week', now()) = date_trunc('week', e.line_set_at) then
+      if abs(new_c - old_c) > old_c * 0.05 then
+        raise exception 'A line moves once a week.';
+      end if;
+    elsif abs(new_c - old_c) > old_c * 0.10 then
+      raise exception 'A line moves by a tenth at most in a week.';
+    end if;
+  end if;
+  update public.crew_race_entries
+    set card = p_card, shares = coalesce(p_shares, shares), line_set_at = case when moved then now() else line_set_at end
+    where race_id = p_race and user_id = me;
 end $$;
 
 /**
@@ -657,6 +825,43 @@ begin
     on conflict do nothing;
   end if;
 end $$;
+
+/** Closes the field of every started race in a crew a rider is leaving, before they've gone (crew_members). */
+create or replace function public.crew_member_leaving() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  race uuid;
+begin
+  -- not while the crew itself, or the rider's whole account, is being deleted: nothing is left to grade then
+  if not exists (select 1 from public.crews c where c.id = old.crew_id) or not exists (select 1 from public.profiles p where p.user_id = old.user_id) then
+    return old;
+  end if;
+  for race in select r.id from public.crew_races r where r.crew_id = old.crew_id and now() >= r.starts_at and r.field_closed_at is null loop
+    perform public.crew_close_field(race);
+  end loop;
+  return old;
+end $$;
+
+drop trigger if exists crew_member_leaving on public.crew_members;
+create trigger crew_member_leaving before delete on public.crew_members
+  for each row execute function public.crew_member_leaving();
+
+/** Closes the field of every started race a rider is in, before a ban takes them out of it (community_bans). */
+create or replace function public.crew_rider_banned() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  race uuid;
+begin
+  for race in select r.id from public.crew_races r join public.crew_race_entries e on e.race_id = r.id
+              where e.user_id = new.user_id and now() >= r.starts_at and r.field_closed_at is null loop
+    perform public.crew_close_field(race);
+  end loop;
+  return new;
+end $$;
+
+drop trigger if exists crew_rider_banned on public.community_bans;
+create trigger crew_rider_banned before insert on public.community_bans
+  for each row execute function public.crew_rider_banned();
 
 /**
  * The field the book grades against, the same for everyone in the crew (riders' ids, lines and results, and nothing
@@ -1008,6 +1213,7 @@ begin
                     || (select string_agg(concat_ws(' / ', e.card #>> '{line,note}', e.card #>> '{coach,note}'), ' / ')
                           from public.crew_race_entries e join public.crew_races cr on cr.id = e.race_id
                           where e.user_id = p.user_id and e.shares and public.in_crew(cr.crew_id, me)
+                            and public.in_crew(cr.crew_id, p.user_id) and not public.held_back('rider', p.user_id)
                             and coalesce(e.card #>> '{line,note}', e.card #>> '{coach,note}') is not null), '')
       into owner, body
       from public.profiles p
@@ -1101,8 +1307,11 @@ end $$;
 
 revoke execute on function public.crew_norm_cdf(double precision) from public, anon, authenticated;
 revoke execute on function public.crew_decimal(numeric) from public, anon, authenticated;
+revoke execute on function public.crew_american(double precision) from public, anon, authenticated;
+revoke execute on function public.crew_fastest_chance(uuid, uuid) from public, anon, authenticated;
+revoke execute on function public.crew_member_leaving() from public, anon, authenticated;
+revoke execute on function public.crew_rider_banned() from public, anon, authenticated;
 revoke execute on function public.crew_line_step(double precision) from public, anon, authenticated;
-revoke execute on function public.crew_near_price(numeric, double precision, double precision) from public, anon, authenticated;
 revoke execute on function public.crew_book_line(uuid, uuid) from public, anon, authenticated;
 revoke execute on function public.crew_bet_problem(uuid, jsonb, integer, uuid, text, uuid, boolean) from public, anon, authenticated;
 revoke execute on function public.crew_clean_legs(jsonb) from public, anon, authenticated;

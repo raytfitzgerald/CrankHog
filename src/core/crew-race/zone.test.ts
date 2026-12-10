@@ -12,6 +12,18 @@ describe('a race’s time zone', () => {
     expect(new Date(zonedStart('2027-06-01', '06:30', 'Australia/Sydney')).toISOString()).toBe('2027-05-31T20:30:00.000Z')
   })
 
+  it('gets the clock right on the days it changes, and doesn’t lose a start in the skipped hour', () => {
+    // the clocks go forward at 2:00 on 14 March 2027 in Chicago: a 7:00 start is on daylight time
+    expect(new Date(zonedStart('2027-03-14', '07:00', 'America/Chicago')).toISOString()).toBe('2027-03-14T12:00:00.000Z')
+    // and back on 7 November
+    expect(new Date(zonedStart('2027-11-07', '07:00', 'America/Chicago')).toISOString()).toBe('2027-11-07T13:00:00.000Z')
+    // 2:30 never happens on the 14th: the start lands within the hour around it, never a day out
+    const skipped = zonedStart('2027-03-14', '02:30', 'America/Chicago')
+    expect(Math.abs(skipped - Date.parse('2027-03-14T08:00:00Z'))).toBeLessThanOrEqual(3_600_000)
+    // Europe's change, the last Sunday in March
+    expect(new Date(zonedStart('2027-03-28', '09:00', 'Europe/Berlin')).toISOString()).toBe('2027-03-28T07:00:00.000Z')
+  })
+
   it('guesses the zone from the course', () => {
     expect(guessZone(19.64, -155.99)).toBe('Pacific/Honolulu')
     // north Texas: the nearest main city may be over the border, but the clock is Chicago's

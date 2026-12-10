@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkBet, describeBet, describeLeg, FASTEST_ALONE, formatSplit, gradeBet, gradeLeg, ledger, legRiders, paysIfSlow, withMissingAsDns, type BetToCheck } from './book'
+import { checkBet, describeBet, describeLeg, FASTEST_ALONE, formatSplit, gradeBet, gradeLeg, gradeLegFor, ledger, legRiders, paysIfSlow, withMissingAsDns, type BetToCheck } from './book'
 import { parlayOdds } from './odds'
 import type { Bet, Leg, RaceResult } from './types'
 
@@ -38,10 +38,10 @@ describe('the book’s rules', () => {
 
   it('lets a fair bet stand', () => {
     expect(check({})).toBeNull()
-    expect(check({ legs: [under('jack'), beats('kim', 'boss'), under('ray')] })).toBeNull()
+    expect(check({ legs: [under('jack'), beats('kim', 'boss'), under('ray')], via: 'offer' })).toBeNull()
     expect(check({ via: 'offer', counter: 'kim' })).toBeNull()
-    // betting on yourself going faster is fine
-    expect(check({ legs: [under('ray')] })).toBeNull()
+    // betting on yourself going faster is fine, person to person
+    expect(check({ legs: [under('ray')], via: 'offer' })).toBeNull()
   })
 
   it('takes one to six legs', () => {
@@ -77,8 +77,8 @@ describe('the book’s rules', () => {
   })
 
   it('never pays a rider for going slower', () => {
-    expect(check({ legs: [over('ray')] })).toBe('You can’t bet on yourself going slower.')
-    expect(check({ legs: [beats('jack', 'ray')] })).toBe('You can’t bet on yourself going slower.')
+    expect(check({ legs: [over('ray')], via: 'offer' })).toBe('You can’t bet on yourself going slower.')
+    expect(check({ legs: [beats('jack', 'ray')], via: 'offer' })).toBe('You can’t bet on yourself going slower.')
     // a bookie racer can't stand against a bet they'd win by going slower
     expect(check({ legs: [under('boss')] })).toBe('That bet names the bookie, so it has to go person to person.')
     // (a bettor out of the book backing the bookie to be fastest)
@@ -133,7 +133,8 @@ describe('grading a leg', () => {
 })
 
 describe('grading a bet', () => {
-  const bet = (legs: Leg[], b: Partial<Bet> = {}): Bet => ({ id: 'b1', bettor: 'kim', counter: 'boss', via: 'book', legs, odds: legs.length === 1 ? legs[0]!.odds : parlayOdds(legs.map((l) => l.odds)), stake: 10, at: 0, ...b })
+  // two sides who aren't racing, so only the riders' results matter here (a bet on yourself: below)
+  const bet = (legs: Leg[], b: Partial<Bet> = {}): Bet => ({ id: 'b1', bettor: 'fan', counter: 'bank', via: 'book', legs, odds: legs.length === 1 ? legs[0]!.odds : parlayOdds(legs.map((l) => l.odds)), stake: 10, at: 0, ...b })
   const at = { now: 2000, closesAt: 1000 }
   const race = results(done('ray', H3 - 60), done('jack', H3 + 60), done('kim', H3 + 300), out('boss'))
   const grade = (b: Bet, rs = race, when = at) => gradeBet(b, rs, field, when)
@@ -228,5 +229,34 @@ describe('writing it down', () => {
     expect(describeLeg(beats('ray', 'jack'), name)).toBe('Ray to beat Jack')
     expect(describeLeg(fastest('ray'), name)).toBe('Ray fastest bike split')
     expect(describeBet({ legs: [under('ray', 52 * 60), beats('jack', 'kim')] }, name)).toBe('Ray under 0:52, Jack to beat Kim')
+  })
+})
+
+describe('a bet on yourself', () => {
+  const field = ['ray', 'jack', 'kim', 'boss']
+  const base: BetToCheck = { legs: [under('ray')], bettor: 'ray', via: 'book', counter: null, bookie: 'boss', inBook: new Set(field) }
+  it('goes person to person, never to the book', () => {
+    expect(checkBet(base)).toBe('A bet on yourself goes person to person, not to the book.')
+    expect(checkBet({ ...base, via: 'offer' })).toBeNull()
+  })
+
+  const bet = (legs: Leg[], bettor = 'ray', counter: string | null = 'jack'): Bet => ({ id: 'b', bettor, counter, via: 'offer', legs, odds: legs[0]!.odds, stake: 10, at: 0 })
+  const closed = { now: 1, closesAt: 0, closed: true }
+  it('is lost by not finishing, not starting or never reporting, and the other side’s is won', () => {
+    expect(gradeBet(bet([under('ray')]), results(out('ray'), done('jack', H3)), field, closed).outcome).toBe('lost')
+    // the taker named on a leg loses it the same way
+    expect(gradeBet(bet([over('jack')]), results(done('ray', H3), out('jack')), field, closed).outcome).toBe('won')
+    // missing once results are due: not starting, so lost
+    const due = withMissingAsDns(results(done('jack', H3)), field, 10, 5)
+    expect(gradeBet(bet([under('ray')]), due, field, closed).outcome).toBe('lost')
+    // a rider who isn't a party still voids their leg
+    expect(gradeBet(bet([under('kim')]), results(out('kim')), field, closed).outcome).toBe('void')
+  })
+
+  it('grades only against the field written down at the start', () => {
+    // a leg naming a rider outside the field is void, and a fastest leg from a bettor inside it
+    expect(gradeLegFor(under('stranger'), { bettor: 'ray', counter: 'jack' }, results(done('stranger', H3 - 60)), field, true)).toBe('void')
+    expect(gradeLegFor(fastest('jack'), { bettor: 'ray', counter: 'kim' }, results(...field.map((id) => done(id, H3))), field, true)).toBe('void')
+    expect(gradeLegFor(fastest('jack'), { bettor: 'fan', counter: 'kim' }, results(done('ray', H3 + 9), done('jack', H3), done('kim', H3 + 5), done('boss', H3 + 7)), field, true)).toBe('won')
   })
 })

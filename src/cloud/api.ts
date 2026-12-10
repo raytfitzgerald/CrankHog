@@ -203,11 +203,11 @@ export class CloudApi {
       for (let offset = 0; ; offset += 1000) {
         const data = await check(this.client.storage.from(BUCKET).list(dir, { limit: 1000, offset }))
         const page = (data ?? []) as { name: string; id: string | null }[]
+        if (page.length === 0) break
         for (const f of page) {
           if (f.id) out.push(`${dir}/${f.name}`)
           else await walk(`${dir}/${f.name}`)
         }
-        if (page.length < 1000) break
       }
     }
     await walk(uid)

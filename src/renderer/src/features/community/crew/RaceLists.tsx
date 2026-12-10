@@ -45,19 +45,19 @@ function useTicks(raceId: string): [ReadonlySet<string>, (key: string, on: boole
 function Line({ line, ticked, onTick, me, owner, busy, act }: { line: ListLine; ticked: boolean; onTick: (on: boolean) => void; me: string | null; owner: boolean; busy: boolean; act: (fn: () => Promise<unknown>) => void }) {
   const c = line.crew
   return (
-    <li className={cn('flex items-start gap-3 border-t border-line py-2 text-sm first:border-t-0', line.asked && 'opacity-80')} data-testid="race-list-line">
+    <li className={cn('flex items-start gap-3 border-t border-line text-sm first:border-t-0', line.asked && 'opacity-80')} data-testid="race-list-line">
       {line.asked ? (
-        <span className="mt-0.5 size-4 shrink-0 rounded border border-dashed border-line-strong" aria-hidden />
+        <span className="mt-2.5 size-4 shrink-0 rounded border border-dashed border-line-strong" aria-hidden />
       ) : (
-        <input id={`tick-${line.key}`} type="checkbox" className="mt-0.5 size-5 shrink-0 pointer-fine:size-4" checked={ticked} onChange={(e) => onTick(e.target.checked)} />
+        <input id={`tick-${line.key}`} type="checkbox" className="mt-2.5 size-5 shrink-0 pointer-fine:size-4" checked={ticked} onChange={(e) => onTick(e.target.checked)} />
       )}
-      <label htmlFor={line.asked ? undefined : `tick-${line.key}`} className="min-w-0 flex-1 cursor-pointer">
+      <label htmlFor={line.asked ? undefined : `tick-${line.key}`} className="min-w-0 flex-1 cursor-pointer py-2">
         <span className={cn(ticked && 'text-ink-faint line-through')}>{line.text}</span>
         {line.sub && <span className="block text-xs text-ink-faint">{line.sub}</span>}
       </label>
       {c && owner && c.status === 'asked' && (
         <>
-          <Button size="sm" variant="primary" disabled={busy} onClick={() => act(() => community.answerRaceListItem(c.id, true))}>
+          <Button size="sm" variant="primary" className="pointer-coarse:min-h-11" disabled={busy} onClick={() => act(() => community.answerRaceListItem(c.id, true))}>
             <Check className="size-3.5" /> Add it
           </Button>
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => act(() => community.answerRaceListItem(c.id, false))} aria-label="Say no">
@@ -71,7 +71,7 @@ function Line({ line, ticked, onTick, me, owner, busy, act }: { line: ListLine; 
         </Button>
       )}
       {c && c.author !== me && (
-        <button type="button" className="grid min-h-9 min-w-9 place-items-center rounded-lg text-ink-faint hover:text-bad pointer-fine:min-h-0 pointer-fine:min-w-0 pointer-fine:p-1" onClick={() => openReport({ kind: 'crew_list_item', id: c.id, rider: { userId: c.author, name: c.authorName } }, () => act(async () => undefined))} aria-label="Report this line">
+        <button type="button" className="grid min-h-11 min-w-11 place-items-center rounded-lg text-ink-faint hover:text-bad pointer-fine:min-h-0 pointer-fine:min-w-0 pointer-fine:p-1" onClick={() => openReport({ kind: 'crew_list_item', id: c.id, rider: { userId: c.author, name: c.authorName } }, () => act(async () => undefined))} aria-label="Report this line">
           <Flag className="size-3.5" />
         </button>
       )}
@@ -205,7 +205,7 @@ export function RaceLists({ race, me, owner, lines, bikeS, onChanged }: { race: 
         <div className="space-y-3 rounded-2xl border border-line p-4" data-testid="race-list-panel">
           <div className="flex items-center justify-between gap-2">
             <div className="font-semibold">{TITLE[open]}</div>
-            <button type="button" className="p-1 text-ink-dim hover:text-ink" onClick={() => setOpen(null)} aria-label={`Close the ${TITLE[open].toLowerCase()}`}>
+            <button type="button" className="grid min-h-11 min-w-11 place-items-center rounded-lg text-ink-dim hover:text-ink pointer-fine:min-h-0 pointer-fine:min-w-0 pointer-fine:p-1" onClick={() => setOpen(null)} aria-label={`Close the ${TITLE[open].toLowerCase()}`}>
               <X className="size-4" />
             </button>
           </div>

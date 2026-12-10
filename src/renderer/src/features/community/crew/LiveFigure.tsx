@@ -59,17 +59,18 @@ export function LiveFigure({ card, seed, crop = 'figure', mood = 0.6, emote = nu
     let visible = true
     const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(([e]) => (visible = !!e?.isIntersecting)) : null
     io?.observe(el)
-    let nextEmote = performance.now() + 1500 + (seedOf(seed) % 3000)
+    // a winner's cheer comes by itself only with motion on; under Reduce Motion only an emote asked for plays
+    let nextEmote = reduced ? Infinity : performance.now() + 1500 + (seedOf(seed) % 3000)
     const img = new ImageData(box.w, box.h)
     const out = new Uint32Array(img.data.buffer)
     // under Reduce Motion the figure stands still: drawn once, and again only while an emote plays (and once after)
     let still = false
     const draw = (now: number) => {
       if (!visible) return
-      // a winner's cheer, every few seconds (once only under Reduce Motion)
+      // a winner's cheer, every few seconds
       if (emote && now >= nextEmote) {
         clock.play(emote, now)
-        nextEmote = reduced ? Infinity : now + 5000 + (seedOf(seed) % 4000)
+        nextEmote = now + 5000 + (seedOf(seed) % 4000)
       }
       const playing = clock.playing(now) !== null
       if (reduced && still && !playing) return

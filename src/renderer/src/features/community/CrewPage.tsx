@@ -95,7 +95,8 @@ function CrewView() {
   }
   const myName = useCommunity((s) => s.profile?.displayName ?? 'You')
   // the race (for the banner's clock and the Race tab) and what everyone wears (the banner, the smack board)
-  const raceData = useCrewRace(crewId)
+  // nothing to fetch for a crew this rider isn't in (crew === null, once it's known)
+  const raceData = useCrewRace(crewId, crew !== null)
   const avatars = useCrewAvatars(crewId)
 
   const loadCrew = () =>

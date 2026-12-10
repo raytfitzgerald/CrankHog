@@ -47,7 +47,8 @@ async function fetchRace(crewId: string, hadHours: { raceId: string; hours: Week
   return { race, entries, bets, squares, hours, list, field }
 }
 
-export function useCrewRace(crewId: string) {
+/** The crew's race; `active` false (not this rider's crew) fetches nothing. */
+export function useCrewRace(crewId: string, active = true) {
   const [state, setState] = useState<CrewRaceState | null | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
   // the hours fetched this visit, for the race they're for
@@ -70,6 +71,7 @@ export function useCrewRace(crewId: string) {
   )
 
   useEffect(() => {
+    if (!active) return
     let live = true
     hours.current = null
     const once = () =>
@@ -89,7 +91,7 @@ export function useCrewRace(crewId: string) {
       live = false
       clearInterval(t)
     }
-  }, [crewId])
+  }, [crewId, active])
 
   return { state, error, reload: load }
 }

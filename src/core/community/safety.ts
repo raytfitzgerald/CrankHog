@@ -75,6 +75,18 @@ export function shouldAskTerms(p: TermsPrefs): boolean {
 }
 
 /**
+ * What to put back when a 2.0 device's copy (which knows nothing of `termsAccepted`) has lowered 2.0's own fields
+ * below its version for a rider who agreed on a newer one: they go back up, so 2.0 doesn't ask again (and its "Not
+ * now" never turns sharing off on every device). Null when nothing needs it.
+ */
+export function termsRepair(p: TermsPrefs): Pick<TermsPrefs, 'termsAgreed' | 'termsAsked'> | null {
+  if (!(p.termsAccepted && p.termsAccepted >= COMMUNITY_TERMS_VERSION)) return null
+  const agreed = newest(p.termsAgreed, LEGACY_TERMS_VERSION)
+  const asked = newest(p.termsAsked, LEGACY_TERMS_VERSION)
+  return agreed === p.termsAgreed && asked === p.termsAsked ? null : { termsAgreed: agreed, termsAsked: asked }
+}
+
+/**
  * The settings after a rider answers. Agreeing turns sharing back on if "Not
  * now" turned it off; "Not now" stops sharing rides with friends until they
  * agree (on the Community page), and remembers whether sharing was on. No

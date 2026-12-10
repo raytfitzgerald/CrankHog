@@ -109,10 +109,15 @@ export function noteFit(note: string | null): note is string {
   return !!note && !/\d/.test(note) && !hasBlockedWords(note)
 }
 
+/** When each race's take last failed: tried again a day later, not every sync. */
+const takeFailedAt = new Map<string, number>()
+
 /** The coach's take on the line (AI), or null without AI or when it fails. The rider's name never goes. */
 async function coachTake(race: CrewRace, model: { seconds: number; sigmaS: number }, now: number): Promise<CoachTake | null> {
   const prefs = settingsStore.getState()
   if (!(await canTake())) return null
+  if (now - (takeFailedAt.get(race.id) ?? -Infinity) < DAY) return null
+  const failed = (): null => (takeFailedAt.set(race.id, now), null)
   const route = bikeRoute(race)
   const h = (s: number) => {
     const m = Math.round(s / 60)
@@ -133,13 +138,13 @@ async function coachTake(race: CrewRace, model: { seconds: number; sigmaS: numbe
   try {
     const r = await bridge().invoke('ai.structured', { purpose: 'race-odds', input: input.slice(0, 38_000) })
     const parsed = r.ok ? RaceOddsSchema.safeParse(r.value) : null
-    if (!parsed?.success) return null
+    if (!parsed?.success) return failed()
     const bounded = boundTake(parsed.data)
     const tidy = cleanShoutOut(parsed.data.note)
     const note = noteFit(tidy) ? clipNote(tidy, NOTE_MAX) : null
     return { ...bounded, note, coachName: note ? coachPack(prefs.coach.personaId).meta.name : null, coachId: note ? prefs.coach.personaId : null, at: now }
   } catch {
-    return null
+    return failed()
   }
 }
 

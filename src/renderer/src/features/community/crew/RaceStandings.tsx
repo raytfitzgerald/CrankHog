@@ -102,12 +102,12 @@ export function PredictionList({ entries, me }: { entries: readonly RaceEntry[];
             <RiderFace rider={e} size="sm" />
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm">{e.userId === me ? 'You' : e.name}</div>
-              {line?.note && (
+              {line && coachSays(line) && (
                 <div className="truncate text-xs text-ink-dim" title={coachSays(line)}>
                   {coachSays(line)}
                 </div>
               )}
-              {!line && <div className="text-xs text-ink-faint">{e.shares ? 'No prediction yet: it comes with the next sync, once there’s a bike course.' : 'Keeps their prediction to themselves.'}</div>}
+              {!line && <div className="text-xs text-ink-faint">{e.shares ? 'No prediction yet: it comes once there’s a bike course and their FTP and weight are in.' : 'Keeps their prediction to themselves.'}</div>}
             </div>
             {e.card?.status && <span className="rounded-full border border-line px-2 py-0.5 text-xs text-ink-dim">{STATUS_LABEL[e.card.status]}</span>}
             {ch !== null && (

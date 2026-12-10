@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PmcRow } from '../metrics/pmc'
-import { boundTake, clipNote, lineDue, lineMove, lineOf, nextRaceCard, previousLine, readRaceCard, takeDue, trainingStatus, type CoachTake } from './card'
+import { boundTake, clipNote, lineDue, lineMove, lineOf, nextRaceCard, previousLine, readRaceCard, takeDue, trainingStatus, WEEKLY_MOVE, type CoachTake } from './card'
 import { dateKeyToMs } from '../workout/schedule'
 import { courseRoute, readCourse, shareCourse } from './course'
 import { cleanInfo, infoHasBlockedWords, readInfo } from './info'
@@ -142,5 +142,17 @@ describe('the coach’s take across devices', () => {
     expect(readRaceCard({ v: 1, at: 1, line: null, weeks: [], status: null, basis: null, coach: { note: 'no numbers' } })!.coach).toBeNull()
     const long = 'Steady miles all month and the long rides are finally sticking, so the under looks fair to me, though the heat on race day could still bite hard'
     expect(clipNote(long, 60)).toBe('Steady miles all month and the long rides are finally…')
+  })
+})
+
+describe('how far a line moves', () => {
+  const on = (day: string, basis = 'race') => ({ today: day, now: dateKeyToMs(day) + 12 * 3_600_000, basis })
+  it('by a tenth at most a week on the same race, and freely when the race changes', () => {
+    const first = nextRaceCard(null, { seconds: 10_000, sigmaS: 500 }, null, null, on('2026-11-30'))
+    // a big FTP jump: the line comes down by a tenth this week, and the rest next week
+    const jump = nextRaceCard(first, { seconds: 8_000, sigmaS: 500 }, null, null, on('2026-12-07'))
+    expect(jump.line!.centerS).toBe(Math.round(10_000 * (1 - WEEKLY_MOVE)))
+    // the race's course changed: a fresh line, wherever the model puts it
+    expect(nextRaceCard(first, { seconds: 8_000, sigmaS: 500 }, null, null, on('2026-12-02', 'new course')).line!.centerS).toBe(8_000)
   })
 })

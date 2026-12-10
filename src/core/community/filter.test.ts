@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cleanOptional, cleanText, hasBlockedWords } from './filter'
-import { agreedToTerms, answerTerms, COMMUNITY_TERMS, COMMUNITY_TERMS_VERSION, LEGACY_TERMS_VERSION, shouldAskTerms, type TermsPrefs } from './safety'
+import { agreedToTerms, answerTerms, COMMUNITY_TERMS, COMMUNITY_TERMS_VERSION, LEGACY_TERMS_VERSION, shouldAskTerms, termsRepair, type TermsPrefs } from './safety'
 import { activityFromRide } from './activity'
 import { DEFAULT_SHARE, sharedRide } from './share'
 import type { RideSummary } from '../ride/types'
@@ -137,6 +137,13 @@ describe('the Community terms', () => {
     const agreed = answerTerms(prefs(), true)
     expect(agreed).toEqual({ shareRides: true, termsAgreed: L, termsAsked: L, termsAccepted: V, termsAskedLatest: V, sharingPaused: false })
     expect(shouldAskTerms(agreed)).toBe(false)
+  })
+
+  it('put 2.0’s fields back when an old copy lowered them for a rider who agreed on a newer version', () => {
+    expect(termsRepair(prefs({ termsAccepted: V, termsAgreed: null, termsAsked: null }))).toEqual({ termsAgreed: L, termsAsked: L })
+    expect(termsRepair(prefs({ termsAccepted: V, termsAgreed: L, termsAsked: L }))).toBeNull()
+    // nothing to repair for a rider who hasn't agreed on this version
+    expect(termsRepair(prefs({ termsAgreed: null }))).toBeNull()
   })
 
   it('leave a 2.0 device seeing the version it knows, and never lower a version', () => {

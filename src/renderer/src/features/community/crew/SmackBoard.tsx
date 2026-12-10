@@ -292,7 +292,7 @@ export function SmackBoard({ crew, me, people, avatars }: { crew: Crew; me: stri
                           aria-pressed={gave}
                           title={REACTION_LABEL[k]}
                           aria-label={REACTION_LABEL[k]}
-                          className={cn('flex min-h-9 min-w-9 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs text-ink-dim hover:bg-panel-2 pointer-fine:min-h-0 pointer-fine:min-w-0 pointer-fine:px-1.5 pointer-fine:py-1', gave && 'bg-panel-3 text-ink')}
+                          className={cn('flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs text-ink-dim hover:bg-panel-2 pointer-fine:min-h-0 pointer-fine:min-w-0 pointer-fine:px-1.5 pointer-fine:py-1', gave && 'bg-panel-3 text-ink')}
                         >
                           <ReactionIcon kind={k} className={cn('size-4 pointer-fine:size-3.5', gave && k !== 'hog' && 'text-accent')} />
                           {these.length > 0 && <span className="tabular-nums">{these.length}</span>}
@@ -305,15 +305,15 @@ export function SmackBoard({ crew, me, people, avatars }: { crew: Crew; me: stri
                   {(mine || owner) &&
                     (removing === p.id ? (
                       <span className="flex items-center gap-1 text-xs">
-                        <button type="button" className="rounded-lg px-2 py-1.5 font-semibold text-bad hover:bg-panel-2" onClick={() => void remove(p)} data-testid="confirm-remove-post">
+                        <button type="button" autoFocus className="min-h-11 rounded-lg px-3 py-1.5 font-semibold text-bad hover:bg-panel-2 pointer-fine:min-h-0 pointer-fine:px-2" onClick={() => void remove(p)} data-testid="confirm-remove-post">
                           {mine ? 'Delete' : 'Take it down'}
                         </button>
-                        <button type="button" className="rounded-lg px-2 py-1.5 text-ink-dim hover:bg-panel-2" onClick={() => setRemoving(null)}>
+                        <button type="button" className="min-h-11 rounded-lg px-3 py-1.5 text-ink-dim hover:bg-panel-2 pointer-fine:min-h-0 pointer-fine:px-2" onClick={() => setRemoving(null)}>
                           Keep
                         </button>
                       </span>
                     ) : (
-                      <button type="button" className="grid min-h-9 min-w-9 place-items-center rounded-lg text-ink-faint hover:text-bad pointer-fine:min-h-0 pointer-fine:min-w-0 pointer-fine:p-1" aria-label={mine ? 'Delete your post' : 'Take this post down'} title={mine ? 'Delete' : 'Take it down'} onClick={() => setRemoving(p.id)}>
+                      <button type="button" className="grid min-h-11 min-w-11 place-items-center rounded-lg text-ink-faint hover:text-bad pointer-fine:min-h-0 pointer-fine:min-w-0 pointer-fine:p-1" aria-label={mine ? 'Delete your post' : 'Take this post down'} title={mine ? 'Delete' : 'Take it down'} onClick={() => setRemoving(p.id)}>
                         <Trash2 className="size-4 pointer-fine:size-3.5" />
                       </button>
                     ))}
@@ -321,14 +321,14 @@ export function SmackBoard({ crew, me, people, avatars }: { crew: Crew; me: stri
                     <>
                       <button
                         type="button"
-                        className="grid min-h-9 min-w-9 place-items-center rounded-lg text-ink-faint hover:text-bad pointer-fine:min-h-0 pointer-fine:min-w-0 pointer-fine:p-1"
+                        className="grid min-h-11 min-w-11 place-items-center rounded-lg text-ink-faint hover:text-bad pointer-fine:min-h-0 pointer-fine:min-w-0 pointer-fine:p-1"
                         aria-label="Report this post"
                         data-testid="report-post"
                         onClick={() => openReport({ kind: 'crew_post', id: p.id, rider: { userId: p.author, name: p.name } }, () => void load())}
                       >
                         <Flag className="size-4 pointer-fine:size-3.5" />
                       </button>
-                      <SafetyMenu rider={{ userId: p.author, name: p.name }} onReported={() => void load()} onBlocked={() => void load()} />
+                      <SafetyMenu rider={{ userId: p.author, name: p.name }} onReported={() => void load()} onBlocked={() => void load()} className="pointer-coarse:size-11" />
                     </>
                   )}
                   </div>

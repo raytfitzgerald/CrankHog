@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { FileUp, Sparkles } from 'lucide-react'
 import type { CrewRace, CrewRacePatch } from '@cloud/crew-race'
 import { COURSE_DB_BYTES, coursePoints, shareCourse, type SharedCourse } from '@core/crew-race/course'
-import { raceZone, zonedStart } from '@core/crew-race/zone'
+import { pickableZones, raceZone, zonedStart } from '@core/crew-race/zone'
 import { swimDistance } from './format'
 import { bookShown } from '../../../community/crew-race'
 import { EMPTY_INFO, infoHasBlockedWords, MAX_SCHEDULE, type RaceInfo } from '@core/crew-race/info'
@@ -88,6 +88,15 @@ interface Draft {
 
 /** This device's time zone: where a race without one has always had its start set. */
 const ownZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+/** The start in this device's own time, when the race's zone isn't this device's: a wrong zone shows at once. */
+function startHere(d: Pick<Draft, 'raceOn' | 'start' | 'timeZone'>): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d.raceOn) || !/^\d{2}:\d{2}$/.test(d.start) || d.timeZone === ownZone()) return null
+  const at = new Date(zonedStart(d.raceOn, d.start, d.timeZone))
+  const there = at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  const day = at.toLocaleDateString(undefined, { weekday: 'short' })
+  return `That’s ${there} ${day} where you are`
+}
+
 /** Every zone this engine knows, for the picker. */
 const allZones = (): string[] => (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.('timeZone') ?? []
 
@@ -200,7 +209,8 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
     try {
       const r = await readRaceFacts(text)
       const next = draftFrom({ name: d.name || r.name || '', raceOn: d.raceOn || r.raceOn || '', kind: r.kind ?? d.kind, bunch: d.bunch, info: r.info, startsAt: null }, units)
-      setD({ ...next, start: r.info.startTime ?? d.start })
+      // the AI never says a time zone: the one chosen here stays
+      setD({ ...next, start: r.info.startTime ?? d.start, timeZone: d.timeZone })
       setMsg('Read. Check the facts below before you save.')
     } catch (e) {
       setMsg(errorText(e))
@@ -317,6 +327,7 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
           </div>
         </div>
 
+        {started && <p className="rounded-xl border border-line bg-panel-2 px-3 py-2 text-sm text-ink-dim">The race has started, so its day, start, kind and courses stay as they are. Its name and facts can still change.</p>}
         <div className="grid gap-3 sm:grid-cols-2">
           <F label="Name">
             <Input value={d.name} maxLength={80} onChange={(e) => set({ name: e.target.value })} data-testid="race-name" />
@@ -336,9 +347,9 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
           <F label="Start" hint={bookShown() ? 'Betting closes then' : undefined}>
             <Input type="time" value={d.start} disabled={started} onChange={(e) => set({ start: e.target.value })} />
           </F>
-          <F label="Time zone" hint="Where the race is: the start is its time there">
+          <F label="Time zone" hint={startHere(d) ?? 'Where the race is: the start is its time there'}>
             <Select value={d.timeZone} disabled={started} onChange={(e) => (setZoneTouched(true), set({ timeZone: e.target.value }))} data-testid="race-zone">
-              {[...new Set([d.timeZone, ...allZones()])].map((z) => (
+              {[...new Set([d.timeZone, ...pickableZones(allZones())])].map((z) => (
                 <option key={z} value={z}>
                   {z.replace(/_/g, ' ')}
                 </option>

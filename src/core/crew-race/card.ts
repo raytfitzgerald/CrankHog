@@ -18,6 +18,11 @@ export const RACE_CARD_VERSION = 1
 export const CARD_WEEKS = 16
 /** The database takes a card up to this, bytes of jsonb text (supabase/migrations/*_crew_races.sql). */
 export const RACE_CARD_DB_BYTES = 16_384
+/** How far a line may move in a new week, and within a week for the coach's take (a little under the database's 10 % and 5 %). */
+export const WEEKLY_MOVE = 0.099
+export const RETAKE_MOVE = 0.049
+/** How long a take carries over to a device without AI. */
+const TAKE_KEEP_MS = 14 * 86_400_000
 /** The most the coach may move the model's prediction, %, and widen or narrow its spread. */
 export const AI_SHIFT_MAX_PCT = 5
 export const AI_SPREAD = { min: 0.8, max: 1.5 } as const
@@ -184,9 +189,15 @@ export function nextRaceCard(
   if (!model) return { v: RACE_CARD_VERSION, at: at.now, line: null, weeks: prev?.weeks ?? [], status, coach: prev?.coach ?? null, basis: at.basis }
   const retake = !!(at.retake && coach && prev?.line && prev.basis === at.basis && takeDue(prev, at.now))
   if (prev?.line && !retake && !lineDue(prev, at.now, at.basis)) return { ...prev, at: at.now, status }
-  const used = coach ?? prev?.coach ?? null
+  // a take carries over from a device with AI for two weeks at most: after that the line goes on the model alone
+  const kept = prev?.coach && at.now - prev.coach.at <= TAKE_KEEP_MS ? prev.coach : null
+  const used = coach ?? kept
   const take = used ? boundTake(used) : { shiftPct: 0, spread: 1 }
-  const centerS = Math.round(model.seconds * (1 + take.shiftPct / 100))
+  // on the same race a line moves by a tenth at most in a week, and by the coach's take within one (the database holds
+  // it to that: supabase/migrations/*_crew_race_fixes.sql save_race_card)
+  const was = prev?.line && prev.basis === at.basis ? prev.line.centerS : null
+  const most = retake ? RETAKE_MOVE : WEEKLY_MOVE
+  const centerS = Math.round(was === null ? model.seconds * (1 + take.shiftPct / 100) : clamp(model.seconds * (1 + take.shiftPct / 100), was * (1 - most), was * (1 + most)))
   const week = mondayOf(at.today)
   const weeks = [...(prev?.weeks ?? []).filter((w) => w.week !== week), { week, s: centerS }].sort((a, b) => a.week.localeCompare(b.week)).slice(-CARD_WEEKS)
   // a retake replaces this week's line, so it moved from the one before that

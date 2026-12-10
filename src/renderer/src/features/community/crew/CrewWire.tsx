@@ -69,6 +69,17 @@ export function CrewWire({ crewId, me, people, race }: { crewId: string; me: str
   const on = useSettings((s) => s.community.wire)
   const now = useNow(60_000)
   const [posts, setPosts] = useState<CrewPost[]>([])
+  // whether anyone can see it: the Mac never says the page is hidden, so this is asked now and then
+  const [awake, setAwake] = useState(true)
+  useEffect(() => {
+    const look = () => setAwake(onScreen())
+    const t = setInterval(look, 5_000)
+    document.addEventListener('visibilitychange', look)
+    return () => {
+      clearInterval(t)
+      document.removeEventListener('visibilitychange', look)
+    }
+  }, [])
   useEffect(() => {
     if (!on) return
     let live = true
@@ -96,7 +107,7 @@ export function CrewWire({ crewId, me, people, race }: { crewId: string; me: str
         {/* the speed follows the length, so a long wire doesn't race past */}
         <div
           className="flex w-max gap-12 whitespace-nowrap py-2 pl-4 text-sm motion-safe:animate-[crew-wire_45s_linear_infinite] motion-safe:hover:[animation-play-state:paused] motion-reduce:w-auto motion-reduce:overflow-x-auto"
-          style={{ animationDuration: `${Math.max(30, Math.round(run.length / 7))}s` }}
+          style={{ animationDuration: `${Math.max(30, Math.round(run.length / 7))}s`, animationPlayState: awake ? undefined : 'paused' }}
         >
           <span>{run}</span>
           <span className="motion-reduce:hidden" aria-hidden>

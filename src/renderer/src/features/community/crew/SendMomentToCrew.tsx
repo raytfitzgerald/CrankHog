@@ -4,7 +4,7 @@
 // pixels), goes into the rider's own Storage folder, and the crew can see it
 // while the post is up.
 import { useState } from 'react'
-import { Users } from 'lucide-react'
+import { Check, Users } from 'lucide-react'
 import { agreedToTerms } from '@core/community/safety'
 import { bridgeCloud, useCloud } from '../../../cloud/runtime'
 import { community } from '../../../community/client'
@@ -46,7 +46,10 @@ export function SendMomentToCrew({ url, caption }: { url: string; caption: strin
     setMsg(null)
     const id = crypto.randomUUID()
     try {
-      await bridgeCloud.putBlob(`crew/${id}.jpg`, await pictureBytes(url))
+      const bytes = await pictureBytes(url)
+      // the crew can read a picture of 2 MB or less (supabase crew_picture_visible): say so before it goes up
+      if (bytes.length > 2_000_000) throw new Error('That picture is too big to post: 2 MB at most.')
+      await bridgeCloud.putBlob(`crew/${id}.jpg`, bytes)
       await community.crewPost(to, { id, body: caption.slice(0, 280) || null, sticker: null, picture: true, mentions: [] })
       setState('sent')
     } catch (e) {
@@ -55,7 +58,12 @@ export function SendMomentToCrew({ url, caption }: { url: string; caption: strin
       setState('idle')
     }
   }
-  if (state === 'sent') return <span className="text-xs text-good">On the smack board</span>
+  if (state === 'sent')
+    return (
+      <span className="inline-flex items-center gap-1 text-xs text-good">
+        <Check className="size-3.5" aria-hidden /> On the smack board
+      </span>
+    )
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
       {crews.length > 1 && (

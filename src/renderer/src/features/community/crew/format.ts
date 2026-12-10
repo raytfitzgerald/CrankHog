@@ -10,8 +10,8 @@ export const swimDistance = (m: number, imperial: boolean): string => (imperial 
 /** A line's coach's note as the crew reads it, with the coach's name as this build may show it (friend-coach.ts). */
 export function coachSays(line: { note: string | null; coachName: string | null; coachId?: string | null }): string {
   if (!line.note) return ''
-  const label = line.coachName ? (line.coachId ? friendCoach({ id: line.coachId, name: line.coachName }).label : line.coachName) : null
-  return label ? `${label}: ${line.note}` : line.note
+  if (line.coachId && line.coachName && friendCoach({ id: line.coachId, name: line.coachName }).hidden) return ''
+  return line.coachName ? `${line.coachName}: ${line.note}` : line.note
 }
 
 /** The crew page's tabs. */

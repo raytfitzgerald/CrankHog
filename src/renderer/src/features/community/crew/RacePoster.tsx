@@ -131,9 +131,8 @@ export function RacePoster({ race, entries, me, now }: { race: CrewRace; entries
   }, [route, night, race.info.bike?.aidStationsKm])
   // the day as the race has it, and its start in the race's own time (from its facts) rather than this rider's clock
   const day = new Date(`${race.raceOn}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
-  const start = race.info.startTime
-    ? new Date(`2000-01-01T${race.info.startTime}:00`).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-    : new Date(race.startsAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  // where the race is, with its zone named (a race without a zone kept its start in its owner's)
+  const start = new Date(race.startsAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit', timeZone: race.info.timeZone ?? undefined, timeZoneName: 'short' })
   const when = `${day} · ${start} start`
   return (
     <div className="relative overflow-hidden rounded-2xl border border-line bg-panel-2" data-testid="race-poster">

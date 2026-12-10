@@ -225,13 +225,16 @@ describe.skipIf(!LIVE)('crew races, the book and the smack board, against a loca
     const id = await api.c.community.race.placeBet(race, 'offer', [{ ...ou('a', 'under'), note: 'x' } as unknown as Leg], ou('a', 'under').odds, 1)
     expect(sql(`select legs::text from public.crew_bets where id = '${id}'`)).not.toContain('note')
     await api.c.community.race.cancelBet(id)
-    // out of the book, Cat can back the fastest at a price between its head to heads' bounds
-    await api.c.community.race.join(race, true, false)
-    const field = [lineOfRider('a'), lineOfRider('b')]
+    // out of the book (no taken bets name him), Ben can back the fastest, at the fair price
+    await api.b.community.race.join(race, true, false)
+    const field = [lineOfRider('a'), lineOfRider('c')]
     const fast = fastestOdds(field).find((f) => f.userId === uid.a)!
-    const f = await api.c.community.race.placeBet(race, 'offer', [{ market: 'fastest', rider: uid.a, odds: fast.odds }], fast.odds, 1)
-    await api.c.community.race.cancelBet(f)
-    await api.c.community.race.join(race, true, true)
+    // a longer price than the fair one is refused: the database works the chance out as the app does
+    const longer = fast.odds > 0 ? Math.round((fast.odds * 1.25) / 5) * 5 : -100
+    await expect(api.b.community.race.placeBet(race, 'offer', [{ market: 'fastest', rider: uid.a, odds: longer }], longer, 1)).rejects.toThrow(/odds have moved/)
+    const f = await api.b.community.race.placeBet(race, 'offer', [{ market: 'fastest', rider: uid.a, odds: fast.odds }], fast.odds, 1)
+    await api.b.community.race.cancelBet(f)
+    await api.b.community.race.join(race, true, true)
   })
 
   it('asks a bookie, who says yes, and keeps the bookie out of bets that name them', async () => {
@@ -247,10 +250,31 @@ describe.skipIf(!LIVE)('crew races, the book and the smack board, against a loca
     await expect(api.b.community.race.placeBet(race, 'book', [ou('c', 'under')], ou('c', 'under').odds, 10)).rejects.toThrow(/bookie bets person to person/)
     await expect(api.a.community.race.askBookie(race, uid.c)).rejects.toThrow(/stays until the race is over/)
     await expect(api.b.community.race.dropBookie(race)).rejects.toThrow(/stays until the race is over/)
+    // a bet on yourself goes person to person: the book never takes on a line you set yourself
+    await expect(api.c.community.race.placeBet(race, 'book', [ou('c', 'under')], ou('c', 'under').odds, 10)).rejects.toThrow(/person to person, not to the book/)
+    // with a taken bet on her (Cat's booked under), Ada stays in the book and in the race
+    await expect(api.a.community.race.join(race, true, false)).rejects.toThrow(/bets on you/)
+    await expect(api.a.community.race.leave(race)).rejects.toThrow(/bets on you/)
     // a bettor and a bookie kept apart don't bet with each other
     await api.c.community.block(uid.b)
     await expect(api.c.community.race.placeBet(race, 'book', [ou('a', 'under')], ou('a', 'under').odds, 10)).rejects.toThrow(/bookie can.t take your bets/)
     await api.c.community.unblock(uid.b)
+  })
+
+  it('holds lines to the app’s rules: once a week, a tenth at most, and stale once the race changes', async () => {
+    const card = (seconds: number) => nextRaceCard(null, { seconds, sigmaS: 500 }, 'building', null, { today: today(), now: Date.now(), basis: 'live' })
+    // the same week, a line moves only by the coach's take
+    await expect(api.c.community.race.saveCard(race, card(LINE_S.c * 1.2), true)).rejects.toThrow(/once a week/)
+    await api.c.community.race.saveCard(race, card(LINE_S.c * 1.03), true)
+    await api.c.community.race.saveCard(race, card(LINE_S.c), true)
+    // the owner changes what lines ride on: every line is stale, and off the board, until its rider's app sets a new one
+    await api.a.community.race.setRace(crew, { bunch: true })
+    await expect(api.b.community.race.placeBet(race, 'offer', [ou('c', 'under')], ou('c', 'under').odds, 5)).rejects.toThrow(/isn.t in the book/)
+    for (const w of ['a', 'b', 'c'] as const) await api[w].community.race.saveCard(race, card(LINE_S[w]), true)
+    await api.a.community.race.setRace(crew, { bunch: false })
+    for (const w of ['a', 'b', 'c'] as const) await api[w].community.race.saveCard(race, card(LINE_S[w]), true)
+    const offer = await api.b.community.race.placeBet(race, 'offer', [ou('c', 'under')], ou('c', 'under').odds, 5)
+    await api.b.community.race.cancelBet(offer)
   })
 
   it('drops a rider who leaves the crew out of its race: their card, hours and result, and any new bet on them', async () => {
@@ -273,6 +297,9 @@ describe.skipIf(!LIVE)('crew races, the book and the smack board, against a loca
     await expect(api.c.community.race.saveResult(race, 'finished', 9_500)).rejects.toThrow(/from the start/)
     await expect(api.a.community.race.setRace(crew, { raceOn: '2020-01-01' })).rejects.toThrow(/today or later/)
     sql(`update public.crew_races set starts_at = now() - interval '1 hour', race_on = current_date where id = '${race}'`)
+    // a rider leaving the crew before anyone has looked still leaves the field as it was at the gun
+    const left = sql(`begin; delete from public.crew_members where crew_id = '${crew}' and user_id = '${uid.c}'; select count(*) from public.crew_race_field where race_id = '${race}' and user_id = '${uid.c}'; rollback;`)
+    expect(left.split('\n')).toContain('1')
     await expect(api.c.community.race.placeBet(race, 'offer', [ou('a', 'under')], ou('a', 'under').odds, 5)).rejects.toThrow(/Betting closed/)
     // the day, start, kind and courses stay; the name can still change
     await expect(api.a.community.race.setRace(crew, { kind: 'road' })).rejects.toThrow(/has started/)
@@ -339,6 +366,10 @@ describe.skipIf(!LIVE)('crew races, the book and the smack board, against a loca
     const path = `${uid.b}/crew/${id}.jpg`
     expect(Array.from((await api.c.community.race.picture(path)) ?? [])).toEqual(Array.from(jpeg))
     expect(await api.d.community.race.picture(path)).toBeNull()
+    // a report names the picture's eTag, so a picture swapped since (were it possible) is a new report
+    await api.c.community.report('crew_post', id, 'offensive', null)
+    expect(sql(`select content from public.reports where kind = 'crew_post' and target_id = '${id}'`)).toMatch(/eTag/)
+    sql(`select public.moderate((select id from public.reports where kind = 'crew_post' and target_id = '${id}'), 'dismiss')`)
     // a picture goes up once: it can't be swapped for another under the same post
     await expect(api.b.putBlob(`crew/${id}.jpg`, new Uint8Array([0xff, 0xd8, 9, 9, 0xff, 0xd9]))).rejects.toThrow()
     await api.b.community.race.deletePost(id)

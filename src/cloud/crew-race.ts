@@ -408,6 +408,9 @@ export class CrewRaceApi {
   /** Takes a post down; this rider's own picture goes from Storage with it (and any left over from posts gone). */
   async deletePost(id: string): Promise<void> {
     await this.rpc('delete_crew_post', { p_post: id })
+    // a picture is named for its post: this rider's goes at once (someone else's post, taken down, goes on their sweep)
+    const uid = (await this.client.auth.getUser()).data.user?.id
+    if (uid) await this.client.storage.from('crankhog').remove([`${uid}/crew/${id}.jpg`]).catch(() => undefined)
     await this.sweepPictures().catch(() => undefined)
   }
 
@@ -420,11 +423,15 @@ export class CrewRaceApi {
     if (!uid) return 0
     const keep = new Set((await this.rpc<string[] | { my_crew_pictures: string }[]>('my_crew_pictures', {})).map((r) => (typeof r === 'string' ? r : r.my_crew_pictures)))
     const gone: string[] = []
+    // a picture goes up a moment before its post (on this device or another): one younger than this is left alone
+    const settled = Date.now() - 10 * 60_000
     for (let offset = 0; ; offset += 1000) {
       const { data, error } = await this.client.storage.from('crankhog').list(`${uid}/crew`, { limit: 1000, offset })
-      if (error || !data) break
-      for (const f of data) if (f.id && !keep.has(`${uid}/crew/${f.name}`)) gone.push(`${uid}/crew/${f.name}`)
-      if (data.length < 1000) break
+      if (error || !data || data.length === 0) break
+      for (const f of data) {
+        const made = Date.parse(f.created_at ?? f.updated_at ?? '')
+        if (f.id && !keep.has(`${uid}/crew/${f.name}`) && Number.isFinite(made) && made < settled) gone.push(`${uid}/crew/${f.name}`)
+      }
     }
     if (gone.length) await this.client.storage.from('crankhog').remove(gone)
     return gone.length
