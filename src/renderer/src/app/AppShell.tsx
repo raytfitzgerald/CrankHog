@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import { Link, Outlet } from '@tanstack/react-router'
 import { Wordmark } from '../brand/Wordmark'
 import { RideButton } from './RideButton'
@@ -14,7 +15,7 @@ import { WhatsNewDialog } from '../features/whats-new/WhatsNewDialog'
 import { useGlobalHotkeys } from './hotkeys'
 import { ToastHost } from './ToastHost'
 import { MobileTabBar, MobileTopBar } from './MobileNav'
-import { badgeText } from './nav'
+import { badgeText, GROUP_LABEL } from './nav'
 import { useNavItems } from './use-nav'
 import { WardrobeSync } from '../wardrobe/WardrobeSync'
 
@@ -31,28 +32,25 @@ export function AppShell() {
           <Wordmark className="h-9 w-auto text-ink" />
         </div>
         <RideButton />
-        <nav className="flex flex-1 flex-col gap-0.5 px-2" aria-label="Main">
-          {nav.map(({ to, label, icon: Icon, badge, badgeLabel }) => (
-            <Link
-              key={to}
-              to={to}
-              activeOptions={{ exact: to === '/' }}
-              className={cn(
-                'no-drag group flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-ink-dim transition-colors',
-                'hover:bg-panel-2 hover:text-ink',
-              )}
-              activeProps={{ className: 'bg-panel-3 text-ink [&>svg]:text-accent [&>svg]:opacity-100' }}
-            >
-              <Icon className="size-4 shrink-0 opacity-80 group-hover:opacity-100" aria-hidden />
-              {label}
-              {badge > 0 && (
-                <span className="ml-auto rounded-full bg-accent px-1.5 text-[10px] font-semibold leading-4 text-on-accent" aria-label={badgeLabel}>
-                  {badgeText(badge)}
-                </span>
-              )}
-            </Link>
-          ))}
+        <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-2" aria-label="Main">
+          {nav
+            .filter((n) => n.group !== 'setup')
+            .map((n, i, all) => (
+              <Fragment key={n.to}>
+                {/* a group's label over its first tab */}
+                {GROUP_LABEL[n.group] && all[i - 1]?.group !== n.group && <div className="eyebrow px-3 pb-0.5 pt-3 text-ink-faint">{GROUP_LABEL[n.group]}</div>}
+                <NavLink item={n} />
+              </Fragment>
+            ))}
         </nav>
+        {/* setting the app up: at the foot, out of the way of the pages ridden from every day */}
+        <div className="flex flex-col gap-0.5 border-t border-line px-2 pb-1 pt-2">
+          {nav
+            .filter((n) => n.group === 'setup')
+            .map((n) => (
+              <NavLink key={n.to} item={n} />
+            ))}
+        </div>
         <UpdateReadyLink />
         <ReportBugLink />
         <BikeFundLink />
@@ -78,3 +76,23 @@ export function AppShell() {
   )
 }
 
+
+/** One of the sidebar's tabs, with its count when something's waiting there. */
+function NavLink({ item: { to, label, icon: Icon, badge, badgeLabel } }: { item: ReturnType<typeof useNavItems>[number] }) {
+  return (
+    <Link
+      to={to}
+      activeOptions={{ exact: to === '/' }}
+      className={cn('no-drag group flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-ink-dim transition-colors', 'hover:bg-panel-2 hover:text-ink')}
+      activeProps={{ className: 'bg-panel-3 text-ink [&>svg]:text-accent [&>svg]:opacity-100' }}
+    >
+      <Icon className="size-4 shrink-0 opacity-80 group-hover:opacity-100" aria-hidden />
+      {label}
+      {badge > 0 && (
+        <span className="ml-auto rounded-full bg-accent px-1.5 text-[10px] font-semibold leading-4 text-on-accent" aria-label={badgeLabel}>
+          {badgeText(badge)}
+        </span>
+      )}
+    </Link>
+  )
+}
