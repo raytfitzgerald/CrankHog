@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.0.0',
+    title: 'Wave at a friend out riding, meet your rider on your profile, and coaches with new faces.',
+    points: [
+      'Wave at a friend who is riding now, from their profile or the Friends list. They see your rider wave, and can wave back.',
+      'Your rider stands on your profile in 2D or 3D. Your name at the foot of the sidebar opens it, with the Wardrobe: shades, a body to choose and 39 more things to earn.',
+      'The cartoon coaches are drawn in the same style, in 2D and 3D, and ride in their own kit. Change coach in Settings → Coach opens a list you can search.',
+      "Journeys are on: a ride you don't pick a road for goes somewhere famous, with a map on Strava. The Pixel Road can fill the whole window too.",
+    ],
+  },
+  {
     version: '1.8.2',
     title: 'Dress your rider: helmets, jerseys, bibs and bikes that open as you ride.',
     points: [
