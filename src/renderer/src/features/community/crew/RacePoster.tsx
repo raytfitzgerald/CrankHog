@@ -189,11 +189,12 @@ export interface PosterRider {
  */
 function WhoIsIn({ entries, me, crew, avatars }: { entries: readonly RaceEntry[]; me: string | null; crew: readonly PosterRider[] | null; avatars: ReadonlyMap<string, AvatarCard | null> }) {
   if (entries.length === 0) return <span className="text-sm text-ink-dim">Nobody’s in yet.</span>
-  const out = crew ? notInRace(crew, entries, me) : []
+  const out = crew ? notInRace(crew, entries) : []
   const shownIn = entries.slice(0, 10)
   return (
-    <div className="flex items-center gap-2" data-testid="race-who-is-in">
-      <div className="flex -space-x-2">
+    // ten heads take most of a phone's width: the words go under them there rather than being cut off
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1" data-testid="race-who-is-in">
+      <div className="flex shrink-0 -space-x-2">
         {shownIn.map((e) => (
           <LiveFigure key={e.userId} card={e.avatar} seed={e.userId} crop="head" title={e.userId === me ? 'You' : e.name} className="rounded-lg border-2 border-panel bg-panel-2" style={{ width: 32, height: 32 }} />
         ))}
@@ -203,19 +204,13 @@ function WhoIsIn({ entries, me, crew, avatars }: { entries: readonly RaceEntry[]
             card={avatars.get(m.userId) ?? null}
             seed={m.userId}
             crop="head"
-            title={`${m.name} · not in yet`}
+            title={m.userId === me ? 'You · not in yet' : `${m.name} · not in yet`}
             className="rounded-lg border-2 border-dashed border-line-strong bg-panel-2 opacity-40 grayscale"
             style={{ width: 32, height: 32 }}
           />
         ))}
       </div>
-      <span className="text-sm text-ink-dim">
-        {whoIsInWords(
-          entries,
-          crew,
-          out.map((m) => m.name),
-        )}
-      </span>
+      <span className="min-w-0 text-sm text-ink-dim">{whoIsInWords(entries, crew, me)}</span>
     </div>
   )
 }

@@ -99,6 +99,20 @@ describe('who’s in', () => {
     expect(screen.getByTitle('Jax · not in yet')).toBeTruthy()
   })
 
+  it('counts the rider who hasn’t joined as “you”, with their own faded head', () => {
+    render(<RacePoster race={race({})} entries={[entry('ray', 'Ray')]} me="jax" now={before} crewMates={crew} />)
+    expect(screen.getByTestId('race-who-is-in').textContent).toContain('1 of 2 in · you aren’t in yet')
+    expect(screen.getByTitle('You · not in yet')).toBeTruthy()
+  })
+
+  it('lets the words go under the heads rather than be cut off, with a big crew on a phone', () => {
+    const twelve = Array.from({ length: 12 }, (_, i) => ({ userId: `u${i}`, name: `Rider ${i}` }))
+    render(<RacePoster race={race({})} entries={[entry('u0', 'Rider 0')]} me="u0" now={before} crewMates={twelve} />)
+    const row = screen.getByTestId('race-who-is-in')
+    expect(row.className).toContain('flex-wrap')
+    expect(row.textContent).toContain('1 of 12 in · 11 aren’t in yet')
+  })
+
   it('counts only who’s in while the crew loads, and from the start, when nobody can join', () => {
     render(<RacePoster race={race({})} entries={[entry('ray', 'Ray')]} me="ray" now={before} crewMates={null} />)
     expect(screen.getByTestId('race-who-is-in').textContent).toContain('1 rider in')

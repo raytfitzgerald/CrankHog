@@ -83,8 +83,8 @@ function CrewView() {
   const [adding, setAdding] = useState(false)
   // each press of "Add people" brings the panel into view, open or not
   const [addFocus, setAddFocus] = useState(0)
-  // a press of the call-out's "Join the race" brings Home's join box into view (0 once it has)
-  const [joinFocus, setJoinFocus] = useState(0)
+  // when the call-out's "Join the race" was pressed, which brings Home's join box into view (0 once it has, or on leaving Home)
+  const [joinAskedAt, setJoinAskedAt] = useState(0)
   const [confirm, setConfirm] = useState<'leave' | 'delete' | { act: 'remove' | 'withdraw' | 'captain'; userId: string; name: string } | null>(null)
   const search = useSearch({ from: '/community/crew/$crewId' })
   // ?tab=race is what links said before the Race tab became Home
@@ -98,6 +98,7 @@ function CrewView() {
   }
   // the tab goes in the address too (replacing it, so Back leaves the crew rather than stepping through tabs)
   const pickTab = (t: Tab) => {
+    if (t !== 'home') setJoinAskedAt(0)
     setTab(t)
     setFollowed(t)
     void navigate({ to: '/community/crew/$crewId', params: { crewId }, search: { tab: t }, replace: true })
@@ -191,12 +192,13 @@ function CrewView() {
       <div className="space-y-3 pt-4">
         <CrewWire crewId={crew.id} me={me} people={people} race={raceData.state} />
         <CrewBanner name={crew.name} riders={riders} avatars={avatars} race={raceData.state?.race ?? null} me={me} />
-        {asksToJoin(race, raceData.state?.entries ?? null, me, now) && (
+        {/* not while the race failed to load: Home has no join box to take them to then */}
+        {!raceData.error && asksToJoin(race, raceData.state?.entries ?? null, me, now) && (
           <JoinRaceNudge
             race={race}
             onJoin={() => {
               pickTab('home')
-              setJoinFocus((k) => k + 1)
+              setJoinAskedAt(Date.now())
             }}
           />
         )}
@@ -321,7 +323,7 @@ function CrewView() {
         ]}
       />
       <div className="mt-4" hidden={tab !== 'home'} role="tabpanel" id={crewPanelId('home')} aria-labelledby="crew-tab-home">
-        {tab === 'home' && <RaceTab crew={crew} me={me} avatars={avatars} riders={board ? riders : null} joinFocus={joinFocus} onJoinFocused={() => setJoinFocus(0)} data={raceData} onTab={pickTab} />}
+        {tab === 'home' && <RaceTab crew={crew} me={me} avatars={avatars} riders={board ? riders : null} joinAskedAt={joinAskedAt} onJoinAsked={() => setJoinAskedAt(0)} data={raceData} onTab={pickTab} />}
       </div>
       <div className="mt-4" hidden={tab !== 'book'} role="tabpanel" id={crewPanelId('book')} aria-labelledby="crew-tab-book">
         {tab === 'book' && <BookTab crew={crew} me={me} people={people} data={raceData} />}

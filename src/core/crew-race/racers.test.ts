@@ -61,27 +61,35 @@ describe('who of the crew isn’t in', () => {
     { userId: 'jax', name: 'Jax' },
   ]
   const ray = { userId: 'ray' }
+  const jax = { userId: 'jax' }
 
-  it('names the crew-mates who haven’t joined, never the rider', () => {
+  it('names the crew-mates who haven’t joined', () => {
     // the crew page's case: the banner stands two, one of them joined
-    expect(notInRace(crew, [ray], 'ray').map((m) => m.name)).toEqual(['Jax'])
-    expect(whoIsInWords([ray], crew, ['Jax'])).toBe('1 of 2 in · Jax isn’t in yet')
-    // the rider out, a crew-mate in: the join box under the poster is theirs, so only the count
-    expect(notInRace(crew, [{ userId: 'jax' }], 'ray')).toEqual([])
-    expect(whoIsInWords([{ userId: 'jax' }], crew, [])).toBe('1 of 2 in')
+    expect(notInRace(crew, [ray]).map((m) => m.name)).toEqual(['Jax'])
+    expect(whoIsInWords([ray], crew, 'ray')).toBe('1 of 2 in · Jax isn’t in yet')
+  })
+
+  it('counts the rider among those out, as “you”, so the names add up to the count', () => {
+    expect(notInRace(crew, [jax]).map((m) => m.name)).toEqual(['Ray'])
+    expect(whoIsInWords([jax], crew, 'ray')).toBe('1 of 2 in · you aren’t in yet')
+    const three = [...crew, { userId: 'sam', name: 'Sam' }]
+    expect(whoIsInWords([ray], three, 'jax')).toBe('1 of 3 in · Sam and you aren’t in yet')
+    // a crew of five, one other in, the rider out: four aren't in, three of them others
+    const five = [...three, { userId: 'lee', name: 'Lee' }, { userId: 'kim', name: 'Kim' }]
+    expect(whoIsInWords([ray], five, 'jax')).toBe('1 of 5 in · 3 others and you aren’t in yet')
   })
 
   it('says how many with everyone in, or the crew not known', () => {
-    expect(whoIsInWords([ray, { userId: 'jax' }], crew, [])).toBe('2 riders in')
-    expect(whoIsInWords([ray], null, [])).toBe('1 rider in')
+    expect(whoIsInWords([ray, jax], crew, 'ray')).toBe('2 riders in')
+    expect(whoIsInWords([ray], null, 'ray')).toBe('1 rider in')
   })
 
   it('names two, counts more, and never says more are in than the crew has', () => {
     const big = ['a', 'b', 'c', 'd'].map((id) => ({ userId: id, name: id.toUpperCase() }))
-    expect(whoIsInWords([{ userId: 'a' }, { userId: 'b' }], big, ['C', 'D'])).toBe('2 of 4 in · C and D aren’t in yet')
-    expect(whoIsInWords([{ userId: 'a' }], big, ['B', 'C', 'D'])).toBe('1 of 4 in · 3 aren’t in yet')
+    expect(whoIsInWords([{ userId: 'a' }, { userId: 'b' }], big, 'a')).toBe('2 of 4 in · C and D aren’t in yet')
+    expect(whoIsInWords([{ userId: 'a' }], big, 'a')).toBe('1 of 4 in · 3 aren’t in yet')
     // someone in the race the crew list hasn't caught up with yet
-    expect(whoIsInWords([ray, { userId: 'new' }], crew, ['Jax'])).toBe('2 of 3 in · Jax isn’t in yet')
+    expect(whoIsInWords([ray, { userId: 'new' }], crew, 'ray')).toBe('2 of 3 in · Jax isn’t in yet')
   })
 })
 

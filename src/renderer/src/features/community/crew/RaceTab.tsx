@@ -55,22 +55,29 @@ function plainRefusal(e: unknown, clearsOnText?: string): string {
   return text
 }
 
+/** How long a press of the call-out's "Join the race" still brings the join box into view, ms. */
+const JOIN_ASK_FRESH_MS = 3000
+
 /**
  * Joining: share the prediction or not, be in the book or not (its own choice, and only where the book is: a device
  * without it never puts a rider in it), and what kind of race it is for this rider. Asked for from the call-out under
- * the banner (`focusKey` above 0), it's brought into view with the focus on it, once each time.
+ * the banner (`askedAt`, when it was pressed), it's brought into view with the focus on it, once, and only straight
+ * after the press: a box that turns up later (the race failed to load, then a poll brought it) never jumps the page.
  */
-function JoinRace({ race, me, onJoined, focusKey = 0, onFocused }: { race: CrewRace; me: string | null; onJoined: () => void; focusKey?: number; onFocused?: () => void }) {
+export function JoinRace({ race, me, onJoined, askedAt = 0, onAsked }: { race: CrewRace; me: string | null; onJoined: () => void; askedAt?: number; onAsked?: () => void }) {
   const box = useRef<HTMLDivElement | null>(null)
   const reduced = useReducedMotion()
   useEffect(() => {
-    if (focusKey <= 0) return
-    box.current?.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' })
-    box.current?.focus({ preventScroll: true })
-    // handled: coming back to Home later doesn't jump to it again
-    onFocused?.()
+    if (askedAt <= 0) return
+    if (Date.now() - askedAt <= JOIN_ASK_FRESH_MS) {
+      // optional calls: jsdom has neither
+      box.current?.scrollIntoView?.({ block: 'center', behavior: reduced ? 'auto' : 'smooth' })
+      box.current?.focus?.({ preventScroll: true })
+    }
+    // handled, or too late: coming back to Home later doesn't jump to it
+    onAsked?.()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusKey])
+  }, [askedAt])
   const [shares, setShares] = useState(true)
   const [inBook, setInBook] = useState(bookShown())
   const [priority, setPriority] = useState<NonNullable<DayMark['priority']>>('A')
@@ -92,7 +99,7 @@ function JoinRace({ race, me, onJoined, focusKey = 0, onFocused }: { race: CrewR
     }
   }
   return (
-    <div ref={box} tabIndex={-1} aria-label="Join the race" className="space-y-3 rounded-2xl border border-accent/40 bg-accent/5 p-4 outline-none focus-visible:ring-2 focus-visible:ring-accent" data-testid="race-join">
+    <div ref={box} tabIndex={-1} role="group" aria-label="Join the race" className="space-y-3 rounded-2xl border border-accent/40 bg-accent/5 p-4 outline-none focus-visible:ring-2 focus-visible:ring-accent" data-testid="race-join">
       <div className="font-semibold">Join the race</div>
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" className="mt-1" checked={shares} onChange={(e) => setShares(e.target.checked)} />
@@ -298,8 +305,8 @@ export function RaceTab({
   me,
   avatars,
   riders = null,
-  joinFocus = 0,
-  onJoinFocused,
+  joinAskedAt = 0,
+  onJoinAsked,
   data,
   onTab,
 }: {
@@ -308,9 +315,9 @@ export function RaceTab({
   avatars: ReadonlyMap<string, AvatarCard | null>
   /** Everyone in the crew, as the banner stands them (null while the board loads). */
   riders?: readonly PosterRider[] | null
-  /** Above 0 when the call-out under the banner asks for the join box (see JoinRace). */
-  joinFocus?: number
-  onJoinFocused?: () => void
+  /** When the call-out under the banner asked for the join box (0: it hasn't; see JoinRace). */
+  joinAskedAt?: number
+  onJoinAsked?: () => void
   data: ReturnType<typeof useCrewRace>
   onTab: (tab: 'book' | 'smack' | 'board') => void
 }) {
@@ -380,7 +387,7 @@ export function RaceTab({
         <CardBody className="space-y-4">
           <RacePoster race={race} entries={entries} me={me} now={now} crewMates={riders} avatars={avatars} />
           {/* straight under the poster: in the crew but not the race is the easy step to miss */}
-          {!mine && !raced && <JoinRace race={race} me={me} onJoined={() => void reload()} focusKey={joinFocus} onFocused={onJoinFocused} />}
+          {!mine && !raced && <JoinRace race={race} me={me} onJoined={() => void reload()} askedAt={joinAskedAt} onAsked={onJoinAsked} />}
           <div className="flex flex-wrap gap-2 pointer-coarse:[&_button]:min-h-11">
             {bookShown() && !raced && (
               <Button size="sm" variant="ghost" onClick={() => onTab('book')}>
