@@ -337,10 +337,11 @@ like CrankHog's instrument panel. These are its rules.
   solid box (its tint mixed into `panel`, never see-through over the art), and
   the coach's bubble stays under the controls and the banner while there's sky
   over the coach. It never comes down onto the coach: in a window too short for
-  both, it stays over their head and goes in front of what's above. A picture
-  with no sky to spare at all (a phone held sideways) keeps the riders clear
-  another way: the banner goes over the foot of the bar, below the numbers,
-  and the coach says their lines in it, with no bubble.
+  both, it stays over their head and goes in front of what's above. Nothing
+  over the picture ever covers the riders, or the bar's numbers and buttons:
+  where the sky is short (a phone held sideways), the coach says their lines in
+  the banner, with no bubble, and a banner that would reach the riders goes up
+  over the title and the interval card instead.
   The gap to the coach and the place and weather go in solid `panel` boxes
   in the picture's bottom corners, over the ground in front of the road.
 - **The coach talks in a speech bubble** over their sprite, drawn like a

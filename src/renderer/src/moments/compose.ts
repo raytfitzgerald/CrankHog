@@ -33,6 +33,8 @@ export interface Section {
   height: number
   /** Controls to paint over, relative to the section's top-left; `beside` in the colour next to them, else the panel's. */
   cover: { x: number; y: number; w: number; h: number; beside: boolean }[]
+  /** Controls cut off with the bottom, relative to the section's top-left. */
+  cut: { x: number; y: number; w: number; h: number }[]
 }
 
 /**
@@ -45,14 +47,18 @@ export function visibleSections(selector: string): Section[] {
       const rect = el.getBoundingClientRect()
       let height = rect.height
       const cover: Section['cover'] = []
+      const cut: Section['cut'] = []
       for (const c of el.querySelectorAll<HTMLElement>('[data-snap-hide]')) {
         const r = c.getBoundingClientRect()
         if (r.width === 0 || r.height === 0) continue
         const beside = c.dataset.snapHide === 'cover'
-        if (!beside && rect.bottom - r.bottom <= TRIM_WITHIN) height = Math.min(height, r.top - rect.top)
-        else cover.push({ x: r.left - rect.left, y: r.top - rect.top, w: r.width, h: r.height, beside })
+        const box = { x: r.left - rect.left, y: r.top - rect.top, w: r.width, h: r.height }
+        if (!beside && rect.bottom - r.bottom <= TRIM_WITHIN) {
+          height = Math.min(height, r.top - rect.top)
+          cut.push(box)
+        } else cover.push({ ...box, beside })
       }
-      return { rect, height, cover }
+      return { rect, height, cover, cut }
     })
     .filter(({ rect: r }) => r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth)
     .sort((a, b) => a.rect.top - b.rect.top)
@@ -70,11 +76,23 @@ export function snapSelector(toonBanner = false): string {
 /**
  * What to paint over in a section's picture, relative to its top-left, after its bottom strip is drawn: on a section
  * kept whole, that strip is its own bottom, controls and all, so covers go down into it; on one trimmed, the strip is
- * the card's edge put back under the cut, and covers stop at the cut.
+ * the card's edge put back under the cut, so covers stop at the cut, and what of the cut-off controls that edge
+ * carries is painted out too, in the colour beside it.
  */
-export function paintOver({ rect, height, cover }: Section): Section['cover'] {
-  const room = height < rect.height ? height : rect.height
-  return cover.filter((c) => c.y < room).map((c) => ({ ...c, h: Math.min(c.h, room - c.y) }))
+export function paintOver({ rect, height, cover, cut }: Section): Section['cover'] {
+  const trimmed = height < rect.height
+  const room = trimmed ? height : rect.height
+  const covers = cover.filter((c) => c.y < room).map((c) => ({ ...c, h: Math.min(c.h, room - c.y) }))
+  if (!trimmed) return covers
+  // the strip is the section's last EDGE px, drawn from the cut down
+  const from = rect.height - EDGE
+  const inStrip = cut
+    .filter((c) => c.y + c.h > from)
+    .map((c) => {
+      const top = Math.max(c.y, from)
+      return { x: c.x, y: height + top - from, w: c.w, h: c.y + c.h - top, beside: true }
+    })
+  return [...covers, ...inStrip]
 }
 
 /** The colour of the picture just left of a point, canvas px: the card's own, behind a control painted over. */

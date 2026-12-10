@@ -191,3 +191,17 @@ export const HIGHEST_CONTACT = ROAD_BASE - ROAD_HEIGHT_MAX
  */
 export const BUBBLE_TIP = 48
 export const BUBBLE_GIVE = 4
+
+/**
+ * The tallest of the cast over the far lane's wheels, art px: Sir Loin standing, cap and all (a test checks every rider,
+ * in every look, and the coaches, Sir Loin and a ghost).
+ */
+export const CAST_REACH = 46
+
+/**
+ * Filling a window (pixelFillLayout): the highest any rider's pixels can reach, CSS px down the box, on the highest road
+ * the scene draws. Nothing over the picture that ends above it ever covers a rider.
+ */
+export function castTopCss(l: PixelLayout): number {
+  return l.offsetY + (HIGHEST_CONTACT + LANE.coach - CAST_REACH) * l.cssPerArt
+}

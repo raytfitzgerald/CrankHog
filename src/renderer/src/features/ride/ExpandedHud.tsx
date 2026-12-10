@@ -237,8 +237,11 @@ function JourneyLine({ className }: { className?: string }) {
   )
 }
 
-/** On a workout: the interval now, large, top centre, with its target and the time left. */
-export function IntervalCard() {
+/**
+ * On a workout: the interval now, large, top centre, with its target and the time left. `compact` leaves off what's
+ * next, for a picture whose riders ride up near it (a phone held sideways).
+ */
+export function IntervalCard({ compact = false }: { compact?: boolean }) {
   const label = useRide((s) => s.plan?.segmentLabel ?? 'Interval')
   const left = useRide((s) => (s.plan?.segmentRemainingS == null ? null : Math.ceil(s.plan.segmentRemainingS)))
   const elapsed = useRide((s) => s.plan?.segmentElapsedS ?? null)
@@ -278,7 +281,7 @@ export function IntervalCard() {
           Projected FTP <b className="text-ink">{effort.projectedFtpW ?? '—'} W</b>
         </div>
       )}
-      {next && <div className="mt-0.5 truncate text-[11px] text-ink-dim">Next: {next}</div>}
+      {next && !compact && <div className="mt-0.5 truncate text-[11px] text-ink-dim">Next: {next}</div>}
     </div>
   )
 }

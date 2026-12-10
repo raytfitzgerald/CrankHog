@@ -72,9 +72,22 @@ describe('a ride moment’s sections', () => {
     boxes()
     const [card, cockpit] = visibleSections(snapSelector())
     expect(paintOver(cockpit!)).toEqual([{ x: 10, y: 156, w: 160, h: 32, beside: true }])
-    // a card cut under its middle controls: the one above the cut painted, nothing past it
+    // a card cut at its bottom controls: the one above the cut painted, and of the one cut off, what's in the strip
     expect(card!.height).toBe(270)
-    expect(paintOver(card!)).toEqual([{ x: 10, y: 100, w: 160, h: 28, beside: false }])
+    expect(paintOver(card!)).toEqual([
+      { x: 10, y: 100, w: 160, h: 28, beside: false },
+      { x: 10, y: 270, w: 160, h: 14, beside: true },
+    ])
+  })
+
+  it('paint out what the strip put back under a cut still carries of the controls cut off', () => {
+    // a workout with no journey: the cockpit's buttons, cut off, end 2 px over its foot, inside its last 16 px
+    document.body.innerHTML = '<div data-snap data-box="166 496 768 190"><div data-snap-hide="trim" data-box="176 652 160 32"></div></div>'
+    boxes()
+    const [cockpit] = visibleSections(snapSelector())
+    expect(cockpit!.height).toBe(156)
+    // the strip is the card's last 16 px (174 to 190), drawn from the cut: the buttons' 174 to 188 in it, from 156 down
+    expect(paintOver(cockpit!)).toEqual([{ x: 10, y: 156, w: 160, h: 14, beside: true }])
   })
 
   it('are none in a full window that marks none, the map’s and 3D’s', () => {

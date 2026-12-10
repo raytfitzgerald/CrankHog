@@ -31,6 +31,15 @@ describe('the full-window interval card', () => {
     expect(screen.getByTestId('expanded-interval').textContent).not.toContain('211')
   })
 
+  it('leaves off what’s next when compact, for a picture whose riders ride up near it', () => {
+    act(() => rideStore.setState({ plan: { ...IDLE_TICK, segmentLabel: 'Threshold', segmentRemainingS: 60, segmentElapsedS: 0, targetW: 240, nextLabel: 'Recovery' } }))
+    const { rerender } = render(<IntervalCard />)
+    expect(screen.getByTestId('expanded-interval').textContent).toContain('Next: Recovery')
+    rerender(<IntervalCard compact />)
+    expect(screen.getByTestId('expanded-interval').textContent).not.toContain('Next')
+    expect(screen.getByTestId('expanded-interval').textContent).toContain('240W')
+  })
+
   it('shows an ERG step’s target', () => {
     act(() => rideStore.setState({ plan: { ...IDLE_TICK, segmentLabel: 'Threshold', segmentRemainingS: 60, segmentElapsedS: 0, targetW: 240 } }))
     render(<IntervalCard />)

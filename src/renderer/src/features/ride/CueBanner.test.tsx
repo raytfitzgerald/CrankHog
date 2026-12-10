@@ -145,6 +145,12 @@ describe('CueBanner', () => {
     expect(screen.getByTestId('cue').textContent).toContain('Hold it.')
   })
 
+  it('sets itself smaller when compact, for over a picture drawn small', () => {
+    render(<CueBanner solid compact />)
+    act(() => rideStore.setState({ cue: { text: 'Stand up for 10 seconds', at: Date.now() } }))
+    expect(screen.getByTestId('cue').className).toContain('text-sm')
+  })
+
   it('keeps a caricature coach’s lines here, with their talking head, even with the Pixel Road open', () => {
     rideAlong('open')
     render(<CueBanner />)
