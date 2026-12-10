@@ -51,8 +51,34 @@ export function bannerSpots(n: number, clock = false): number[] {
  * name on it) and a race clock hanging from it, and the riders standing in a row, each in their pose (their own
  * avatar clock's, so they breathe, blink and wave; standing still when none is given).
  */
+// the banner's stage (sky, hills, posts, beam), drawn once for each light of day and kept: only the riders move
+const stages = new Map<number, Art>()
+function bannerStage(night: number): Art {
+  let art = stages.get(night)
+  if (art) return art
+  art = new Art(BANNER_W, BANNER_H)
+  drawStage(art, night)
+  if (stages.size >= 8) stages.clear()
+  stages.set(night, art)
+  return art
+}
+
 export function drawCrewBanner(looks: readonly Look[], night: number, poses: readonly (Pose | null)[] = [], clock = false): Art {
   const art = new Art(BANNER_W, BANNER_H)
+  art.px.set(bannerStage(night).px)
+  // the riders, the middle ones in front
+  const spots = bannerSpots(looks.length, clock)
+  const order = spots.map((x, i) => ({ x, i })).sort((a, b) => Math.abs(b.x - BANNER_W / 2) - Math.abs(a.x - BANNER_W / 2))
+  for (const { x, i } of order) {
+    const pose = poses[i] ?? STAND
+    const fig = drawFigure(looks[i]!, pose, BANNER_G)
+    // the figure's middle is at x 80 of its own picture
+    art.paste(fig, x - 80, 0)
+  }
+  return art
+}
+
+function drawStage(art: Art, night: number): void {
   drawBackdrop(art, night, BANNER_G)
   // the posts, a shadow side each, feet on the grass
   for (const x of [10, BANNER_W - 18]) {
@@ -67,16 +93,6 @@ export function drawCrewBanner(looks: readonly Look[], night: number, poses: rea
   // checkered flags at its ends
   for (const x0 of [BEAM_BOX.x - 4, BEAM_BOX.x + BEAM_BOX.w - 4])
     for (let y = 0; y < 4; y++) for (let x = 0; x < 8; x++) art.dot(x0 + x, BEAM_BOX.y + 1 + y * 3, (x + y) % 2 ? NIGHT : hex(BRAND.board))
-  // the riders, the middle ones in front
-  const spots = bannerSpots(looks.length, clock)
-  const order = spots.map((x, i) => ({ x, i })).sort((a, b) => Math.abs(b.x - BANNER_W / 2) - Math.abs(a.x - BANNER_W / 2))
-  for (const { x, i } of order) {
-    const pose = poses[i] ?? STAND
-    const fig = drawFigure(looks[i]!, pose, BANNER_G)
-    // the figure's middle is at x 80 of its own picture
-    art.paste(fig, x - 80, 0)
-  }
-  return art
 }
 
 // ---------- the race poster's skyline ----------

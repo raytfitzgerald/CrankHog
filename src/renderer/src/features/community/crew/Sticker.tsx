@@ -1,5 +1,6 @@
 import { medalRuns } from '@core/awards/medal-art'
-import { STICKER_H, STICKER_W, STICKERS, stickerGrid, stickerLabel } from '@core/crew-race/stickers'
+import { BOOK_STICKERS, STICKER_H, STICKER_W, STICKERS, stickerGrid, stickerLabel } from '@core/crew-race/stickers'
+import { bookShown } from '../../../community/crew-race'
 
 interface Layer {
   fill: string
@@ -54,7 +55,8 @@ export function Sticker({ id, size = 48, className }: { id: string; size?: numbe
 export function StickerPicker({ onPick }: { onPick: (id: string) => void }) {
   return (
     <div role="group" aria-label="Stickers" className="grid grid-cols-6 gap-1">
-      {STICKERS.map((s) => (
+      {/* where the book is left out, so are its stickers (one a crew-mate sent still shows) */}
+      {STICKERS.filter((s) => bookShown() || !BOOK_STICKERS.has(s.id)).map((s) => (
         <button
           key={s.id}
           type="button"

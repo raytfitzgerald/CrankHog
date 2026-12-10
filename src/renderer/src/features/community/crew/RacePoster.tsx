@@ -17,11 +17,12 @@ import { useSettings } from '../../../stores/settings'
 import { cn } from '../../../ui/cn'
 import { LiveFigure } from './LiveFigure'
 import { paintArt } from './figure-loop'
+import { swimDistance } from './format'
 
 function Tile({ value, label }: { value: string; label: string }) {
   return (
     <div className="flex flex-col items-center gap-1">
-      <div className="relative min-w-[2.6ch] rounded-lg bg-night px-2 py-1 text-center font-display text-3xl font-bold tabular-nums text-board shadow-sm sm:text-4xl">
+      <div className="relative min-w-[2.6ch] rounded-lg bg-night px-2 py-1 text-center font-display text-3xl font-bold tabular-nums text-board sm:text-4xl">
         {value}
         <span className="absolute inset-x-0 top-1/2 h-px bg-board/25" aria-hidden />
       </div>
@@ -38,7 +39,7 @@ function FlipClock({ startsAt, now }: { startsAt: number; now: number }) {
   const hours = Math.floor((left % 86_400_000) / 3_600_000)
   const minutes = Math.floor((left % 3_600_000) / 60_000)
   return (
-    <div className="flex items-start gap-1.5" data-testid="race-countdown" aria-label={`${days} days, ${hours} hours and ${minutes} minutes to the start`}>
+    <div className="flex items-start gap-1.5" data-testid="race-countdown" role="timer" aria-live="off" aria-label={`${days} days, ${hours} hours and ${minutes} minutes to the start`}>
       <Tile value={String(days)} label="days" />
       <span className="pt-2 font-display text-2xl text-ink-faint">:</span>
       <Tile value={String(hours).padStart(2, '0')} label="hrs" />
@@ -68,10 +69,10 @@ function LegsBar({ race }: { race: CrewRace }) {
         {legs.map((l, n) => (
           <div key={l.key} className="flex min-w-0 items-stretch gap-1" style={{ flexGrow: total > 0 ? Math.max(0.2, l.m / total) : 1, flexBasis: 0 }}>
             {n > 0 && <span className="hidden w-1 shrink-0 rounded-full bg-line-strong @lg:block" title={`T${n}`} aria-hidden />}
-            <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-line bg-panel-2/80 px-3 py-2 backdrop-blur-sm">
+            <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-line bg-panel px-3 py-2">
               <span className="text-ink-dim">{l.icon}</span>
               <div className="min-w-0">
-                <div className="truncate font-display text-lg font-semibold leading-tight tabular-nums">{l.m > 0 ? dist(l.m, units) : l.label}</div>
+                <div className="truncate font-display text-lg font-semibold leading-tight tabular-nums">{l.m > 0 ? (l.key === 'swim' ? swimDistance(l.m, units === 'imperial') : dist(l.m, units)) : l.label}</div>
                 <div className="truncate text-xs text-ink-dim">{[l.m > 0 ? l.label : null, l.sub].filter(Boolean).join(' · ')}</div>
               </div>
             </div>
@@ -95,7 +96,7 @@ function Weather({ race, night }: { race: CrewRace; night: number }) {
   return (
     <div className="flex flex-wrap gap-2">
       {chips.map((c) => (
-        <span key={c.text} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-panel/80 px-2.5 py-1 text-xs backdrop-blur-sm">
+        <span key={c.text} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-panel px-2.5 py-1 text-xs">
           {c.icon}
           {c.text}
         </span>
@@ -135,7 +136,7 @@ export function RacePoster({ race, entries, me, now }: { race: CrewRace; entries
     : new Date(race.startsAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
   const when = `${day} · ${start} start`
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-line bg-gradient-to-b from-panel-2 to-panel" data-testid="race-poster">
+    <div className="relative overflow-hidden rounded-2xl border border-line bg-panel-2" data-testid="race-poster">
       {route && (
         <canvas
           ref={canvas}

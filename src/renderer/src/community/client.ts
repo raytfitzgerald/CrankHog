@@ -21,7 +21,7 @@ import type {
   Wave,
 } from '@cloud/community'
 import type { AvatarCard } from '@core/avatar/card'
-import type { BookieAsk, CrewMention, CrewPost, CrewRace, CrewRacePatch, ListAsk, NewPost, RaceEntry, Square } from '@cloud/crew-race'
+import type { BookieAsk, CrewMention, CrewPost, CrewRace, CrewRacePatch, ListAsk, NewPost, RaceEntry, RaceField, Square } from '@cloud/crew-race'
 import type { CrewLine, ListName } from '@core/crew-race/lists'
 import type { WeekHours } from '@core/crew-race/road'
 import type { RaceCard } from '@core/crew-race/card'
@@ -105,7 +105,9 @@ export const community = {
   // the facts and courses are checked for size by CommunityOpSchema and read again before they go up
   setCrewRace: (crew: string, patch: CrewRacePatch) => call<string>({ op: 'setCrewRace', crew, patch: patch as unknown as Extract<CommunityOp, { op: 'setCrewRace' }>['patch'] }),
   clearCrewRace: (crew: string) => call<void>({ op: 'clearCrewRace', crew }),
-  joinCrewRace: (race: string, shares: boolean) => call<void>({ op: 'joinCrewRace', race, shares }),
+  joinCrewRace: (race: string, shares: boolean, inBook: boolean) => call<void>({ op: 'joinCrewRace', race, shares, inBook }),
+  raceField: (race: string) => call<RaceField>({ op: 'raceField', race }),
+  sweepCrewPictures: () => call<number>({ op: 'sweepCrewPictures' }),
   leaveCrewRace: (race: string) => call<void>({ op: 'leaveCrewRace', race }),
   saveRaceCard: (race: string, card: RaceCard, shares: boolean) => call<void>({ op: 'saveRaceCard', race, card: card as unknown as Record<string, unknown>, shares }),
   saveRaceResult: (race: string, status: RaceResult['status'], seconds: number | null) => call<void>({ op: 'saveRaceResult', race, status, seconds }),

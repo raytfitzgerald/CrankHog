@@ -9,6 +9,7 @@ import type { AppSettings } from '@shared/settings'
 import type { SharePrefs } from '@core/community/share'
 import { TERMS_URL } from '@core/support/contact'
 import { community } from '../../community/client'
+import { bookShown } from '../../community/crew-race'
 import { publishNow, refreshCommunity, useCommunity } from '../../community/runtime'
 import { aiReady } from '../../coach/quips'
 import { useCloud } from '../../cloud/runtime'
@@ -75,13 +76,13 @@ function BlockedRiders() {
 /** Blocked riders, the terms, and how to report something. */
 function SafetySection() {
   const signedIn = useCloud((s) => s.status.signedIn)
-  const agreed = useSettings((s) => s.community.termsAgreed)
+  const agreed = useSettings((s) => agreedToTerms(s.community))
   return (
     <Section title="Blocking and reporting" description="Report a ride, comment or rider from the menu by it in Community. It disappears for you at once, and the developer acts on every report within 24 hours.">
       <Field label="Blocked riders" hint="They can’t see your rides or comments, or find or add you. Unblocking doesn’t make you friends again.">
         {signedIn ? <BlockedRiders /> : <div className="pt-2 text-sm text-ink-dim">Sign in to see them.</div>}
       </Field>
-      <Field label="Community terms" hint={agreedToTerms(agreed) ? 'You agreed to these.' : 'You’ll be asked to agree when you open Community.'}>
+      <Field label="Community terms" hint={agreed ? 'You agreed to these.' : 'You’ll be asked to agree when you open Community.'}>
         <button type="button" className="inline-flex items-center gap-1 pt-2 text-sm text-accent underline underline-offset-2" onClick={() => void bridge().invoke('files.openUrl', { url: TERMS_URL })}>
           Read the terms <ExternalLink className="size-3.5" />
         </button>
@@ -173,7 +174,7 @@ function ProfileSection({ save, signedIn }: { save: SaveCommunity; signedIn: boo
       <Field label="Waves" hint="While you ride, friends can wave at you from your profile or their Friends list, and a note pops up with a wave back. Off, waves don’t show on any of your devices.">
         <Switch checked={prefs.waves} onChange={(v) => void patchSettings({ community: { waves: v } })} label={prefs.waves ? 'On' : 'Off'} />
       </Field>
-      <Field label="The wire" hint="The latest from your crew running across the top of a crew’s page: bets, results, posts and lines on the move. Hidden there, it comes back here.">
+      <Field label="The wire" hint={`The latest from your crew running across the top of a crew’s page: ${bookShown() ? 'bets, ' : ''}results, posts and lines on the move. Hidden there, it comes back here.`}>
         <Switch checked={prefs.wire} onChange={(v) => void patchSettings({ community: { wire: v } })} label={prefs.wire ? 'On' : 'Off'} />
       </Field>
       {msg && (
@@ -190,7 +191,7 @@ function ProfileSection({ save, signedIn }: { save: SaveCommunity; signedIn: boo
 export function CommunitySection() {
   const signedIn = useCloud((s) => s.status.signedIn)
   const prefs = useSettings((s) => s.community)
-  const agreed = agreedToTerms(prefs.termsAgreed)
+  const agreed = agreedToTerms(prefs)
   const [msg, setMsg] = useState<string | null>(null)
 
   const save: SaveCommunity = async (patch, say = setMsg, done = 'Your friends see your rides this way now.') => {

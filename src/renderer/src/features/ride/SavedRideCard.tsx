@@ -131,9 +131,12 @@ function Moments({ rideId, moments }: { rideId: string; moments: SavedMoment[] }
                 <FolderOpen className="size-3.5" /> Show
               </Button>
             </div>
-            <div className="mt-1">
-              <SendMomentToCrew url={m.url} caption={m.caption} />
-            </div>
+            {/* a coach moment can carry a caricature coach's photo head, which the iPhone build leaves out: not for crews */}
+            {m.kind !== 'coach' && (
+              <div className="mt-1">
+                <SendMomentToCrew url={m.url} caption={m.caption} />
+              </div>
+            )}
           </figure>
         ))}
       </div>

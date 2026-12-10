@@ -34,17 +34,34 @@ export const COMMUNITY_TERMS: readonly string[] = [
   `Questions or problems: ${CONTACT_EMAIL}.`,
 ]
 
-/** Whether a rider has agreed to the terms as they are now. */
-export function agreedToTerms(version: string | null | undefined): boolean {
-  return version === COMMUNITY_TERMS_VERSION
-}
+/**
+ * The version CrankHog 2.0 asks about. It reads only `termsAgreed` and `termsAsked`, and wants exactly this there, so
+ * newer versions keep their own answers in `termsAccepted` and `termsAskedLatest` and only ever raise the old pair to
+ * this: a rider with a 2.0 device and a newer one is never asked back and forth, and never has sharing turned off by
+ * the older one.
+ */
+export const LEGACY_TERMS_VERSION = '2026-12-02'
 
 /** The Community settings the terms touch (settings.community). */
 export interface TermsPrefs {
   shareRides: boolean
+  /** What 2.0 reads: raised to LEGACY_TERMS_VERSION when a newer version agrees, never lowered. */
   termsAgreed: string | null
   termsAsked: string | null
+  /** The newest version agreed to, by a version newer than 2.0. */
+  termsAccepted?: string | null
+  /** The newest version asked about, by a version newer than 2.0. */
+  termsAskedLatest?: string | null
   sharingPaused: boolean
+}
+
+/** The newest of some versions (dates sort as text), or null with none. */
+const newest = (...versions: (string | null | undefined)[]): string | null => versions.filter((v): v is string => !!v).sort().at(-1) ?? null
+
+/** Whether a rider has agreed to the terms as they are now (or newer ones). */
+export function agreedToTerms(p: Pick<TermsPrefs, 'termsAgreed' | 'termsAccepted'>): boolean {
+  const v = newest(p.termsAgreed, p.termsAccepted)
+  return v !== null && v >= COMMUNITY_TERMS_VERSION
 }
 
 /**
@@ -53,17 +70,28 @@ export interface TermsPrefs {
  * sign up, so only riders who were already signed in get asked.
  */
 export function shouldAskTerms(p: TermsPrefs): boolean {
-  return !agreedToTerms(p.termsAgreed) && p.termsAsked !== COMMUNITY_TERMS_VERSION
+  const asked = newest(p.termsAsked, p.termsAskedLatest)
+  return !agreedToTerms(p) && !(asked !== null && asked >= COMMUNITY_TERMS_VERSION)
 }
 
 /**
  * The settings after a rider answers. Agreeing turns sharing back on if "Not
  * now" turned it off; "Not now" stops sharing rides with friends until they
- * agree (on the Community page), and remembers whether sharing was on.
+ * agree (on the Community page), and remembers whether sharing was on. No
+ * version is ever lowered.
  */
 export function answerTerms<T extends TermsPrefs>(p: T, agree: boolean): T {
+  const askedLatest = newest(p.termsAskedLatest, COMMUNITY_TERMS_VERSION)
   if (agree) {
-    return { ...p, termsAgreed: COMMUNITY_TERMS_VERSION, termsAsked: COMMUNITY_TERMS_VERSION, shareRides: p.shareRides || p.sharingPaused, sharingPaused: false }
+    return {
+      ...p,
+      termsAccepted: newest(p.termsAccepted, COMMUNITY_TERMS_VERSION),
+      termsAskedLatest: askedLatest,
+      termsAgreed: newest(p.termsAgreed, LEGACY_TERMS_VERSION),
+      termsAsked: newest(p.termsAsked, LEGACY_TERMS_VERSION),
+      shareRides: p.shareRides || p.sharingPaused,
+      sharingPaused: false,
+    }
   }
-  return { ...p, termsAsked: COMMUNITY_TERMS_VERSION, shareRides: false, sharingPaused: p.sharingPaused || p.shareRides }
+  return { ...p, termsAskedLatest: askedLatest, shareRides: false, sharingPaused: p.sharingPaused || p.shareRides }
 }

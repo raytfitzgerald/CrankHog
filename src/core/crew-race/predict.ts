@@ -117,16 +117,21 @@ export function gradeFactor(gradePct: number): number {
   return Math.max(0.15, 1 + 0.12 * (gradePct + 2) - 0.06)
 }
 
+/** A good position on aero bars, m²: the lowest a road CdA is brought down to for a time trial or triathlon. */
+export const AERO_CDA = 0.24
+
 /** The bike and air for this rider in this race. */
 export function raceBike(rider: RiderModel, setup: RaceSetup, meanEleM: number): BikeParams {
-  // a CdA that looks like a road position (on the hoods) goes onto aero bars for a time trial or a triathlon
-  const aero = (setup.kind === 'time-trial' || isTriathlon(setup.kind)) && rider.cda >= 0.3 ? 0.8 : 1
+  // a time trial or a triathlon is ridden on aero bars: a road CdA comes down by up to a fifth, but never below a good
+  // aero position (0.24), and never up; smoothly, so 0.29 and 0.30 come out next to each other
+  const tt = setup.kind === 'time-trial' || isTriathlon(setup.kind)
+  const cda = tt ? Math.min(rider.cda, Math.max(0.8 * rider.cda, AERO_CDA)) : rider.cda
   const draft = setup.bunch && !isTriathlon(setup.kind) ? 0.7 : 1
   return {
     ...DEFAULT_BIKE,
     riderKg: rider.weightKg,
     bikeKg: rider.bikeKg,
-    cda: rider.cda * aero * draft,
+    cda: cda * draft,
     crr: setup.kind === 'gravel' ? GRAVEL_CRR : DEFAULT_BIKE.crr,
     airDensity: airDensity(setup.tempC ?? 20, undefined, Math.max(0, meanEleM)),
   }

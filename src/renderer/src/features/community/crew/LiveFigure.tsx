@@ -62,6 +62,8 @@ export function LiveFigure({ card, seed, crop = 'figure', mood = 0.6, emote = nu
     let nextEmote = performance.now() + 1500 + (seedOf(seed) % 3000)
     const img = new ImageData(box.w, box.h)
     const out = new Uint32Array(img.data.buffer)
+    // under Reduce Motion the figure stands still: drawn once, and again only while an emote plays (and once after)
+    let still = false
     const draw = (now: number) => {
       if (!visible) return
       // a winner's cheer, every few seconds (once only under Reduce Motion)
@@ -69,6 +71,9 @@ export function LiveFigure({ card, seed, crop = 'figure', mood = 0.6, emote = nu
         clock.play(emote, now)
         nextEmote = reduced ? Infinity : now + 5000 + (seedOf(seed) % 4000)
       }
+      const playing = clock.playing(now) !== null
+      if (reduced && still && !playing) return
+      still = reduced && !playing
       const art = drawFigure(look, clock.pose(now, reduced), GROUND)
       out.fill(0)
       for (let y = 0; y < box.h; y++) {

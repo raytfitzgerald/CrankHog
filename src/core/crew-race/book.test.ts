@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkBet, describeBet, describeLeg, formatSplit, gradeBet, gradeLeg, ledger, legRiders, paysIfSlow, withMissingAsDns, type BetToCheck } from './book'
+import { checkBet, describeBet, describeLeg, FASTEST_ALONE, formatSplit, gradeBet, gradeLeg, ledger, legRiders, paysIfSlow, withMissingAsDns, type BetToCheck } from './book'
 import { parlayOdds } from './odds'
 import type { Bet, Leg, RaceResult } from './types'
 
@@ -68,12 +68,21 @@ describe('the book’s rules', () => {
     expect(check({ legs: [under('jack'), fastest('jack')] })).toBe('Each leg of a parlay has to be about a different rider.')
   })
 
+  it('keeps a fastest bike split bet on its own, away from riders in the book, and parlays under the cap', () => {
+    expect(check({ bettor: 'fan', legs: [fastest('jack'), under('kim')] })).toBe(FASTEST_ALONE)
+    // a rider in the book backing someone else to be fastest would win by riding slowly
+    expect(check({ legs: [fastest('jack')] })).toBe('You’re in the book yourself, so you can’t bet on who’s fastest.')
+    expect(check({ bettor: 'fan', via: 'offer', legs: [fastest('jack')] })).toBeNull()
+    expect(check({ legs: [under('jack', H3, 5000), under('kim', H3, 5000), under('boss', H3, 5000)], via: 'offer' })).toBe('That pays more than the book takes. Take a leg off.')
+  })
+
   it('never pays a rider for going slower', () => {
     expect(check({ legs: [over('ray')] })).toBe('You can’t bet on yourself going slower.')
     expect(check({ legs: [beats('jack', 'ray')] })).toBe('You can’t bet on yourself going slower.')
     // a bookie racer can't stand against a bet they'd win by going slower
     expect(check({ legs: [under('boss')] })).toBe('That bet names the bookie, so it has to go person to person.')
-    expect(check({ legs: [fastest('boss')] })).toBe('That bet names the bookie, so it has to go person to person.')
+    // (a bettor out of the book backing the bookie to be fastest)
+    expect(check({ bettor: 'fan', legs: [fastest('boss')] })).toBe('That bet names the bookie, so it has to go person to person.')
     expect(check({ legs: [over('boss')] })).toBeNull()
     // nor can a crew-mate take one
     expect(check({ via: 'offer', counter: 'jack' })).toBe('You can’t take a bet you’d win by riding slower.')

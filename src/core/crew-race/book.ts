@@ -3,7 +3,7 @@
 // stand to be paid for riding slowly (the slow-ride rule below). Once the
 // results are in, each leg is graded, a bet stands or falls on its legs, and
 // what each pair of riders won off each other is netted into one sum owed.
-import { parlayOdds, profit } from './odds'
+import { PARLAY_CAP, parlayOdds, profit } from './odds'
 import type { Bet, Leg, Outcome, Owed, RaceResult } from './types'
 
 const MAX_LEGS = 6
@@ -48,6 +48,9 @@ export interface BetToCheck {
   inBook: ReadonlySet<string>
 }
 
+/** Why a fastest bike split can't go in a parlay: the legs aren't independent, so multiplying them pays too much. */
+export const FASTEST_ALONE = 'A fastest bike split bet goes on its own, not in a parlay.'
+
 /** Null when the bet may stand, or why not in plain words. */
 export function checkBet(b: BetToCheck): string | null {
   if (b.legs.length < 1 || b.legs.length > MAX_LEGS) return 'A bet has one to six legs.'
@@ -57,6 +60,10 @@ export function checkBet(b: BetToCheck): string | null {
   if (!named.every((r) => b.inBook.has(r))) return 'One of those riders isn’t in the book.'
   if (b.legs.some((l) => l.market === 'h2h' && l.rider === l.other)) return 'A head-to-head needs two different riders.'
   if (new Set(named).size < named.length) return 'Each leg of a parlay has to be about a different rider.'
+  if (b.legs.length > 1 && b.legs.some((l) => l.market === 'fastest')) return FASTEST_ALONE
+  // a rider in the book backing someone else to be fastest wins by riding slowly themselves
+  if (b.legs.some((l) => l.market === 'fastest') && b.inBook.has(b.bettor)) return 'You’re in the book yourself, so you can’t bet on who’s fastest.'
+  if (parlayOdds(b.legs.map((l) => l.odds)) > PARLAY_CAP) return 'That pays more than the book takes. Take a leg off.'
   const slow = b.legs.map(paysIfSlow)
   if (slow.some((s) => s.bettor.includes(b.bettor))) return 'You can’t bet on yourself going slower.'
   const other = b.via === 'book' ? b.bookie : b.counter
@@ -104,11 +111,14 @@ export function gradeLeg(leg: Leg, results: ReadonlyMap<string, RaceResult>, fie
   }
 }
 
-/** From `dueAt` (ms) on, riders in the field who never gave a result count as not starting, so the book can settle. */
-export function withMissingAsDns(results: ReadonlyMap<string, RaceResult>, field: readonly string[], now: number, dueAt: number): ReadonlyMap<string, RaceResult> {
+/**
+ * From `dueAt` (ms) on, every rider in the field or named on a bet who never gave a result counts as not starting, so
+ * the book can settle (a leg on a rider who has gone is void, not pending forever).
+ */
+export function withMissingAsDns(results: ReadonlyMap<string, RaceResult>, riders: readonly string[], now: number, dueAt: number): ReadonlyMap<string, RaceResult> {
   if (now < dueAt) return results
   const all = new Map(results)
-  for (const id of field) if (!all.has(id)) all.set(id, { userId: id, status: 'dns', seconds: null })
+  for (const id of riders) if (!all.has(id)) all.set(id, { userId: id, status: 'dns', seconds: null })
   return all
 }
 

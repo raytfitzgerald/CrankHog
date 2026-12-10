@@ -136,7 +136,7 @@ describe.skipIf(!SEED)('a made-up crew race', () => {
       let card: RaceCard | null = null
       for (const [k, off] of offsets.entries()) {
         const w = -7 * (offsets.length - 1 - k)
-        card = nextRaceCard(card, { seconds: p.seconds + off, sigmaS: sigma }, (['building', 'behind', 'building', 'on-track'] as const)[i]!, { shiftPct: 0, spread: 1, note: notes[i]!, coachName: ['Drill sergeant', 'Zen master', 'Sir Loin', 'The professor'][i]!, at: Date.now() }, { today: addDays(today, w), now: Date.now() + w * 86_400_000, basis: 'seed' })
+        card = nextRaceCard(card, { seconds: p.seconds + off, sigmaS: sigma }, (['building', 'behind', 'building', 'on-track'] as const)[i]!, { shiftPct: 0, spread: 1, note: notes[i]!, coachName: ['Drill sergeant', 'Zen master', 'Sir Loin', 'The professor'][i]!, coachId: null, at: Date.now() }, { today: addDays(today, w), now: Date.now() + w * 86_400_000, basis: 'seed' })
       }
       // and the rides behind those hours, each week's split into rides of an hour and a half or so
       const now = new Date()
@@ -167,7 +167,7 @@ describe.skipIf(!SEED)('a made-up crew race', () => {
         }))
       })
       await api[i]!.community.publish(rides)
-      await api[i]!.community.race.join(race, true)
+      await api[i]!.community.race.join(race, true, true)
       await api[i]!.community.race.saveCard(race, card!, true)
       cards.push(card!)
     }

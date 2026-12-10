@@ -33,13 +33,13 @@ async function pictureBytes(url: string): Promise<Uint8Array<ArrayBuffer>> {
 
 export function SendMomentToCrew({ url, caption }: { url: string; caption: string }) {
   const signedIn = useCloud((s) => s.status.signedIn)
-  const agreed = useSettings((s) => s.community.termsAgreed)
+  const agreed = useSettings((s) => agreedToTerms(s.community))
   const all = useCommunity((s) => s.crews)
   const crews = all.filter((c) => c.myStatus === 'member')
   const [crew, setCrew] = useState('')
   const [state, setState] = useState<'idle' | 'busy' | 'sent'>('idle')
   const [msg, setMsg] = useState<string | null>(null)
-  if (!signedIn || !agreedToTerms(agreed) || crews.length === 0) return null
+  if (!signedIn || !agreed || crews.length === 0) return null
   const send = async () => {
     const to = crew || crews[0]!.id
     setState('busy')

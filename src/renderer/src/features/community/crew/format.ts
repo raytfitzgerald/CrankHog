@@ -2,6 +2,22 @@
 import { readLegs, type CrewPost } from '@cloud/crew-race'
 import { describeBet, formatSplit } from '@core/crew-race/book'
 import { formatOdds } from '@core/crew-race/odds'
+import { friendCoach } from '../../../community/friend-coach'
+
+/** A swim as swimmers say it: metres, or yards in imperial units. */
+export const swimDistance = (m: number, imperial: boolean): string => (imperial ? `${Math.round(m / 0.9144).toLocaleString()} yd` : `${Math.round(m).toLocaleString()} m`)
+
+/** A line's coach's note as the crew reads it, with the coach's name as this build may show it (friend-coach.ts). */
+export function coachSays(line: { note: string | null; coachName: string | null; coachId?: string | null }): string {
+  if (!line.note) return ''
+  const label = line.coachName ? (line.coachId ? friendCoach({ id: line.coachId, name: line.coachName }).label : line.coachName) : null
+  return label ? `${label}: ${line.note}` : line.note
+}
+
+/** The crew page's tabs. */
+export type CrewTab = 'home' | 'book' | 'board' | 'smack'
+/** The id of a tab's panel, for aria-controls (CrewPage gives its panels these ids). */
+export const crewPanelId = (t: CrewTab) => `crew-panel-${t}`
 
 /** Play money: "$10", "$13.50". */
 export const money = (x: number) => `$${Number.isInteger(x) ? x : x.toFixed(2)}`

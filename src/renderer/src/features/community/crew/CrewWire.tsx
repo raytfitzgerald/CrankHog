@@ -8,14 +8,15 @@
 import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import type { CrewPost } from '@cloud/crew-race'
-import { lineMove } from '@core/crew-race/card'
+import { daysOut, lineMove } from '@core/crew-race/card'
+import { dateKey } from '@core/workout/schedule'
 import { formatSplit } from '@core/crew-race/book'
 import { hoursByWeek } from '@core/crew-race/road'
 import { community } from '../../../community/client'
 import { patchSettings, useSettings } from '../../../stores/settings'
 import { useNow } from '../../../ui/useNow'
 import { BOOK_LINES, money, postLine, signedShort } from './format'
-import { bookShown, type CrewRaceState } from './use-crew-race'
+import { bookShown, onScreen, type CrewRaceState } from './use-crew-race'
 
 const DAY = 86_400_000
 /** How much of a post the wire quotes. */
@@ -28,8 +29,9 @@ function wireLines(state: CrewRaceState | null | undefined, posts: readonly Crew
   const out: string[] = []
   const race = state?.race
   if (race && now < race.startsAt) {
-    const days = Math.ceil((race.startsAt - now) / DAY)
-    out.push(days <= 1 ? `${race.name} is ${new Date(race.startsAt).toDateString() === new Date(now).toDateString() ? 'today' : 'tomorrow'}.` : `${race.name} in ${days} days.`)
+    // counted as the banner counts it, by the day
+    const days = daysOut(dateKey(now), race.raceOn)
+    out.push(days <= 0 ? `${race.name} is today.` : days === 1 ? `${race.name} is tomorrow.` : `${race.name} in ${days} days.`)
   }
   for (const e of state?.entries ?? []) {
     const move = lineMove(e.card)
@@ -76,7 +78,7 @@ export function CrewWire({ crewId, me, people, race }: { crewId: string; me: str
         .then((p) => live && setPosts(p))
         .catch(() => undefined)
     void once()
-    const t = setInterval(() => document.visibilityState === 'visible' && void once(), 60_000)
+    const t = setInterval(() => onScreen() && void once(), 60_000)
     return () => {
       live = false
       clearInterval(t)

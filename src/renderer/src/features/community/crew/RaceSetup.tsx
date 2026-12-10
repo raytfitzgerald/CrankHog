@@ -4,7 +4,10 @@
 import { useState } from 'react'
 import { FileUp, Sparkles } from 'lucide-react'
 import type { CrewRace, CrewRacePatch } from '@cloud/crew-race'
-import { COURSE_DB_BYTES, shareCourse, type SharedCourse } from '@core/crew-race/course'
+import { COURSE_DB_BYTES, coursePoints, shareCourse, type SharedCourse } from '@core/crew-race/course'
+import { raceZone, zonedStart } from '@core/crew-race/zone'
+import { swimDistance } from './format'
+import { bookShown } from '../../../community/crew-race'
 import { EMPTY_INFO, infoHasBlockedWords, MAX_SCHEDULE, type RaceInfo } from '@core/crew-race/info'
 import { readScheduleLine, scheduleLine } from '@core/crew-race/lists'
 import { isTriathlon, RACE_KIND_LABEL, RACE_KINDS, type RaceKind } from '@core/crew-race/types'
@@ -79,7 +82,14 @@ interface Draft {
   notes: string
   /** Race week, a line each: "Thu: Packet pickup, 12 to 6 pm" (core/crew-race/lists.ts). */
   schedule: string
+  /** Where the start time is a wall-clock time (core/crew-race/zone.ts). */
+  timeZone: string
 }
+
+/** This device's time zone: where a race without one has always had its start set. */
+const ownZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+/** Every zone this engine knows, for the picker. */
+const allZones = (): string[] => (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.('timeZone') ?? []
 
 type RaceBits = Pick<CrewRace, 'name' | 'raceOn' | 'kind' | 'bunch' | 'info'> & { startsAt: number | null }
 
@@ -108,6 +118,7 @@ function draftFrom(race: RaceBits | null, units: UnitSystem): Draft {
     wind: i.weather?.wind ?? '',
     notes: i.notes.join('\n'),
     schedule: i.schedule.map((e) => scheduleLine(e, race?.raceOn || null)).join('\n'),
+    timeZone: i.timeZone ?? ownZone(),
   }
 }
 
@@ -130,6 +141,7 @@ function infoFrom(d: Draft, units: UnitSystem): RaceInfo {
   return {
     location: t(d.location),
     startTime: /^\d{2}:\d{2}$/.test(d.start) ? d.start : null,
+    timeZone: d.timeZone,
     swim: tri ? { distanceM: toM(d.swimDist, units, true), venue: t(d.swimVenue), wetsuit: t(d.wetsuit) } : null,
     bike: { distanceM: toM(d.bikeDist, units), terrain: t(d.bikeTerrain), aidStationsKm: aid, cutoff: t(d.bikeCutoff) },
     run: tri ? { distanceM: toM(d.runDist, units), terrain: t(d.runTerrain), cutoff: t(d.runCutoff) } : null,
@@ -176,6 +188,11 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
   const [picked, setPicked] = useState<Partial<Record<Leg, Picked>>>({})
   const set = (patch: Partial<Draft>) => setD((x) => ({ ...x, ...patch }))
   const tri = isTriathlon(d.kind)
+  // once it has started, its day, start, kind and courses stay as they are: bets and results stand on them
+  const [opened] = useState(() => Date.now())
+  const started = !!race && opened >= race.startsAt
+  // the zone picked by hand stays; otherwise the course's first point suggests one
+  const [zoneTouched, setZoneTouched] = useState(!!race?.info.timeZone)
 
   const read = async (text: string) => {
     setReading(true)
@@ -198,6 +215,8 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
     try {
       const c = await courseFromFile(file)
       setPicked((p) => ({ ...p, [which]: c }))
+      const first = coursePoints(c.course)[0]
+      if (!zoneTouched && first) set({ timeZone: raceZone(ownZone(), first, d.raceOn || new Date().toISOString().slice(0, 10)) })
     } catch (e) {
       setMsg(errorText(e))
     }
@@ -207,13 +226,18 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
     setMsg(null)
     const info = infoFrom(d, units)
     if (!d.name.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(d.raceOn)) return setMsg('The race needs a name and a day.')
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
+    if ((!race || d.raceOn !== race.raceOn) && d.raceOn < yesterday) return setMsg('The race day has to be today or later.')
     if (unreadSchedule(d).length) return setMsg(`Start each race week line with its day, like “Thu: Packet pickup, 12 to 6 pm”: ${unreadSchedule(d)[0]}`)
     if (hasBlockedWords(d.name) || infoHasBlockedWords(info)) return setMsg('Community doesn’t allow one of the words in that. Change it and try again.')
-    const startsAt = new Date(`${d.raceOn}T${/^\d{2}:\d{2}$/.test(d.start) ? d.start : '00:00'}:00`).getTime()
-    const patch: CrewRacePatch = { name: d.name.trim(), raceOn: d.raceOn, startsAt, kind: d.kind, bunch: !tri && d.bunch, info }
-    if (picked.swim !== undefined) patch.swimCourse = picked.swim.course
-    if (picked.bike !== undefined) patch.bikeCourse = picked.bike.course
-    if (picked.run !== undefined) patch.runCourse = picked.run.course
+    // the start is a wall-clock time where the race is, whatever zone this device is in
+    const startsAt = zonedStart(d.raceOn, /^\d{2}:\d{2}$/.test(d.start) ? d.start : '00:00', d.timeZone)
+    const patch: CrewRacePatch = started ? { name: d.name.trim(), info } : { name: d.name.trim(), raceOn: d.raceOn, startsAt, kind: d.kind, bunch: !tri && d.bunch, info }
+    if (!started) {
+      if (picked.swim !== undefined) patch.swimCourse = picked.swim.course
+      if (picked.bike !== undefined) patch.bikeCourse = picked.bike.course
+      if (picked.run !== undefined) patch.runCourse = picked.run.course
+    }
     setBusy(true)
     try {
       await community.setCrewRace(crewId, patch)
@@ -232,7 +256,7 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
     if (c === undefined) return had(which) ? `${had(which)!.name}: set` : 'None yet'
     if (!c.course) return 'Taken off'
     const dist = `${formatLongDistance(c.distanceM ?? 0, units)} ${distanceUnit(units)}`
-    return which === 'swim' ? `${c.course.name}: ${dist}` : `${c.course.name}: ${dist}, ${formatElevation(c.climbM ?? 0, units)} up`
+    return which === 'swim' ? `${c.course.name}: ${swimDistance(c.distanceM ?? 0, units === 'imperial')}` : `${c.course.name}: ${dist}, ${formatElevation(c.climbM ?? 0, units)} up`
   }
   const legs: readonly Leg[] = tri ? ['swim', 'bike', 'run'] : ['bike']
   const du = units === 'imperial' ? 'mi' : 'km'
@@ -298,7 +322,7 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
             <Input value={d.name} maxLength={80} onChange={(e) => set({ name: e.target.value })} data-testid="race-name" />
           </F>
           <F label="Kind of race">
-            <Select value={d.kind} onChange={(e) => set({ kind: e.target.value as RaceKind })}>
+            <Select value={d.kind} disabled={started} onChange={(e) => set({ kind: e.target.value as RaceKind })}>
               {RACE_KINDS.map((k) => (
                 <option key={k} value={k}>
                   {RACE_KIND_LABEL[k]}
@@ -307,17 +331,26 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
             </Select>
           </F>
           <F label="Race day">
-            <Input type="date" value={d.raceOn} onChange={(e) => set({ raceOn: e.target.value })} data-testid="race-day" />
+            <Input type="date" value={d.raceOn} disabled={started} onChange={(e) => set({ raceOn: e.target.value })} data-testid="race-day" />
           </F>
-          <F label="Start" hint="Betting closes then">
-            <Input type="time" value={d.start} onChange={(e) => set({ start: e.target.value })} />
+          <F label="Start" hint={bookShown() ? 'Betting closes then' : undefined}>
+            <Input type="time" value={d.start} disabled={started} onChange={(e) => set({ start: e.target.value })} />
+          </F>
+          <F label="Time zone" hint="Where the race is: the start is its time there">
+            <Select value={d.timeZone} disabled={started} onChange={(e) => (setZoneTouched(true), set({ timeZone: e.target.value }))} data-testid="race-zone">
+              {[...new Set([d.timeZone, ...allZones()])].map((z) => (
+                <option key={z} value={z}>
+                  {z.replace(/_/g, ' ')}
+                </option>
+              ))}
+            </Select>
           </F>
           <F label="Where">
             <Input value={d.location} onChange={(e) => set({ location: e.target.value })} />
           </F>
           {!tri && (
             <F label="Ridden in a bunch" hint="Drafting makes everyone faster">
-              <Switch checked={d.bunch} onChange={(v) => set({ bunch: v })} />
+              <Switch checked={d.bunch} disabled={started} onChange={(v) => set({ bunch: v })} />
             </F>
           )}
         </div>
@@ -400,10 +433,12 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
             Use the race’s own course files (GPX or TCX), never a ride of yours: the crew sees the map. On Strava, open the race’s route and choose Export GPX (or the ⋯ menu on an activity of the course), then choose the file here. A swim course
             has no heights; that’s fine.
           </p>
+          {started && <p className="text-xs text-ink-dim">The race has started, so its day, start, kind and courses stay as they are.</p>}
           {legs.map((which) => (
             <div key={which} className="flex flex-wrap items-center gap-2 text-sm">
               <span className="w-10 font-semibold">{LEG_LABEL[which]}</span>
               <span className="min-w-0 flex-1 truncate text-ink-dim">{courseLine(which)}</span>
+              {!started && (
               <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-line px-3 py-1 hover:bg-panel-2">
                 <FileUp className="size-3.5" /> Choose a file
                 <input
@@ -418,7 +453,8 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
                   }}
                 />
               </label>
-              {(picked[which] === undefined ? had(which) : picked[which]!.course) && (
+              )}
+              {!started && (picked[which] === undefined ? had(which) : picked[which]!.course) && (
                 <Button size="sm" variant="ghost" onClick={() => setPicked((p) => ({ ...p, [which]: { course: null } }))}>
                   Take off
                 </Button>

@@ -23,7 +23,7 @@ export function TermsPrompt() {
   const ask = useSettings((s) => shouldAskTerms(s.community))
   const sharing = useSettings((s) => s.community.shareRides)
   // a rider who agreed to an earlier version is told they changed, not that there are terms now
-  const changed = useSettings((s) => s.community.termsAgreed !== null)
+  const changed = useSettings((s) => s.community.termsAgreed !== null || s.community.termsAccepted !== null)
   const riding = useStore(rideStore, (s) => s.active)
   const whatsNew = useStore(whatsNewStore, (s) => s.entries.length > 0)
   const [closed, setClosed] = useState(false)

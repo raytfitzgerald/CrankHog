@@ -4,11 +4,14 @@
 // owner checks them, and the crew sees them on the Race tab. Heights come from
 // the courses themselves (course.ts), which are more exact than any page.
 import { cleanText, hasBlockedWords } from '../community/filter'
+import { knownZone } from './zone'
 
 export interface RaceInfo {
   location: string | null
   /** When the race starts, local to it: 'HH:MM'. */
   startTime: string | null
+  /** The race's time zone ('America/Chicago'): the start is that wall-clock time there (core/crew-race/zone.ts). */
+  timeZone?: string | null
   swim: { distanceM: number | null; venue: string | null; wetsuit: string | null } | null
   bike: { distanceM: number | null; terrain: string | null; aidStationsKm: number[]; cutoff: string | null } | null
   run: { distanceM: number | null; terrain: string | null; cutoff: string | null } | null
@@ -31,6 +34,11 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 const text = (x: unknown): string | null => (typeof x === 'string' && x.trim() ? x.trim().slice(0, MAX_TEXT) : null)
 const num = (x: unknown, lo: number, hi: number): number | null => (typeof x === 'number' && Number.isFinite(x) && x >= lo && x <= hi ? Math.round(x * 10) / 10 : null)
+/** A distance, m: none at all is no distance, not one of 0. */
+const dist = (x: unknown, hi: number): number | null => {
+  const m = num(x, 0, hi)
+  return m && m > 0 ? m : null
+}
 const obj = (x: unknown): Record<string, unknown> | null => (x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, unknown>) : null)
 const time = (x: unknown): string | null => (typeof x === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(x.trim()) ? x.trim() : null)
 
@@ -46,9 +54,10 @@ export function readInfo(raw: unknown): RaceInfo {
   return {
     location: text(o.location),
     startTime: time(o.startTime),
-    swim: swim ? { distanceM: num(swim.distanceM, 0, 20_000), venue: text(swim.venue), wetsuit: text(swim.wetsuit) } : null,
-    bike: bike ? { distanceM: num(bike.distanceM, 0, 1_000_000), terrain: text(bike.terrain), aidStationsKm: [...new Set(aid)].sort((a, b) => a - b).slice(0, 30), cutoff: text(bike.cutoff) } : null,
-    run: run ? { distanceM: num(run.distanceM, 0, 200_000), terrain: text(run.terrain), cutoff: text(run.cutoff) } : null,
+    timeZone: knownZone(o.timeZone) ? o.timeZone : null,
+    swim: swim ? { distanceM: dist(swim.distanceM, 20_000), venue: text(swim.venue), wetsuit: text(swim.wetsuit) } : null,
+    bike: bike ? { distanceM: dist(bike.distanceM, 1_000_000), terrain: text(bike.terrain), aidStationsKm: [...new Set(aid)].sort((a, b) => a - b).slice(0, 30), cutoff: text(bike.cutoff) } : null,
+    run: run ? { distanceM: dist(run.distanceM, 200_000), terrain: text(run.terrain), cutoff: text(run.cutoff) } : null,
     weather: weather ? { highC: num(weather.highC, -40, 60), lowC: num(weather.lowC, -40, 60), waterC: num(weather.waterC, -5, 40), wind: text(weather.wind) } : null,
     notes: Array.isArray(o.notes) ? o.notes.map(text).filter((n): n is string => n !== null).slice(0, MAX_NOTES) : [],
     schedule: Array.isArray(o.schedule)
@@ -79,6 +88,7 @@ export function cleanInfo(i: RaceInfo): RaceInfo {
   return {
     location: c(i.location),
     startTime: i.startTime,
+    timeZone: i.timeZone ?? null,
     swim: i.swim && { ...i.swim, venue: c(i.swim.venue), wetsuit: c(i.swim.wetsuit) },
     bike: i.bike && { ...i.bike, terrain: c(i.bike.terrain), cutoff: c(i.bike.cutoff) },
     run: i.run && { ...i.run, terrain: c(i.run.terrain), cutoff: c(i.run.cutoff) },

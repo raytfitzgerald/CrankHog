@@ -11,6 +11,7 @@ import type { CrewLine, ListName } from '@core/crew-race/lists'
 import type { WeekHours } from '@core/crew-race/road'
 import { RACE_KINDS, type Bet, type Leg, type RaceKind, type RaceResult } from '@core/crew-race/types'
 import { cleanText, hasBlockedWords } from '@core/community/filter'
+import { legOddsOk } from '@core/crew-race/odds'
 import type { ReactionKind } from '@core/community/social'
 
 export interface CrewRace {
@@ -53,6 +54,8 @@ export interface RaceEntry {
   photo: string | null
   avatar: AvatarCard | null
   shares: boolean
+  /** In the book (its own choice from sharing the prediction; never set from a device without the book). */
+  inBook: boolean
   card: RaceCard | null
   result: RaceResult | null
   joinedAt: number
@@ -112,6 +115,20 @@ export interface ListAsk {
 /** Why a line with a listed word (core/community/filter.ts) isn't added. */
 export const LINE_REFUSED = 'Community doesn’t allow one of the words in that line. Change it and try again.'
 
+/** One rider in the field the book grades against: the same for everyone in the crew (crew_race_field). */
+export interface FieldRider {
+  userId: string
+  centerS: number
+  sigmaS: number
+  result: RaceResult | null
+}
+
+/** The field, and whether it was written down at the start (from then on it never changes). */
+export interface RaceField {
+  closed: boolean
+  riders: FieldRider[]
+}
+
 export interface Square {
   payer: string
   payee: string
@@ -134,16 +151,31 @@ export const POST_REFUSED = 'Community doesn’t allow one of the words in that 
 const ms = (t: string | null | undefined) => (t ? Date.parse(t) : 0)
 const PICTURE_PATH = /^[0-9a-f-]{36}\/crew\/[0-9a-f-]{36}\.jpg$/
 
-/** A leg as the database keeps it, read back with anything out of shape dropped. */
+/** A leg as the database keeps it, read back with anything out of shape dropped (odds whole, 100 to 5000 either way). */
 function readLeg(x: unknown): Leg | null {
   if (!x || typeof x !== 'object') return null
   const l = x as Record<string, unknown>
-  if (typeof l.rider !== 'string' || typeof l.odds !== 'number') return null
-  if (l.market === 'ou' && (l.side === 'under' || l.side === 'over') && typeof l.lineS === 'number') return { market: 'ou', rider: l.rider, side: l.side, lineS: l.lineS, odds: l.odds }
+  if (typeof l.rider !== 'string' || typeof l.odds !== 'number' || !legOddsOk(l.odds)) return null
+  if (l.market === 'ou' && (l.side === 'under' || l.side === 'over') && typeof l.lineS === 'number' && Number.isInteger(l.lineS) && l.lineS >= 60 && l.lineS <= 172_800)
+    return { market: 'ou', rider: l.rider, side: l.side, lineS: l.lineS, odds: l.odds }
   if (l.market === 'h2h' && typeof l.other === 'string') return { market: 'h2h', rider: l.rider, other: l.other, odds: l.odds }
   if (l.market === 'fastest') return { market: 'fastest', rider: l.rider, odds: l.odds }
   return null
 }
+
+/** A card with what riders wrote (the coach's notes and name) masked by the word filter, as it comes down. */
+function cleanCard(card: RaceCard | null): RaceCard | null {
+  if (!card) return null
+  const c = (t: string | null) => (t === null ? null : cleanText(t))
+  return {
+    ...card,
+    line: card.line && { ...card.line, note: c(card.line.note), coachName: c(card.line.coachName) },
+    coach: card.coach && { ...card.coach, note: c(card.coach.note), coachName: c(card.coach.coachName) },
+  }
+}
+
+/** A course with its name masked by the word filter, as it comes down. */
+const cleanCourse = (c: SharedCourse | null): SharedCourse | null => (c ? { ...c, name: cleanText(c.name) } : null)
 
 export const readLegs = (x: unknown): Leg[] => (Array.isArray(x) ? x.map(readLeg).filter((l): l is Leg => l !== null) : [])
 
@@ -190,9 +222,9 @@ export class CrewRaceApi {
       kind: (RACE_KINDS as readonly string[]).includes(r.kind) ? (r.kind as RaceKind) : 'other',
       bunch: r.bunch,
       info: cleanInfo(readInfo(r.info)),
-      bikeCourse: readCourse(r.bike_course),
-      runCourse: readCourse(r.run_course),
-      swimCourse: readCourse(r.swim_course),
+      bikeCourse: cleanCourse(readCourse(r.bike_course)),
+      runCourse: cleanCourse(readCourse(r.run_course)),
+      swimCourse: cleanCourse(readCourse(r.swim_course)),
       bookie: r.bookie,
       bookieStatus: r.bookie_status,
       bookieName: r.bookie_name ? cleanText(r.bookie_name) : null,
@@ -222,8 +254,18 @@ export class CrewRaceApi {
     await this.rpc('clear_crew_race', { p_crew: crew })
   }
 
-  async join(race: string, shares: boolean): Promise<void> {
-    await this.rpc('join_crew_race', { p_race: race, p_shares: shares })
+  /** Joins (or changes how): sharing the prediction, and in the book or not. */
+  async join(race: string, shares: boolean, inBook: boolean): Promise<void> {
+    await this.rpc('join_crew_race', { p_race: race, p_shares: shares, p_in_book: inBook })
+  }
+
+  /** The field the book grades against, the same for everyone: from the start, as it was at the gun. */
+  async field(race: string): Promise<RaceField> {
+    const rows = await this.rpc<{ user_id: string; center_s: number; sigma_s: number; result_status: RaceResult['status'] | null; result_s: number | null; closed: boolean }[]>('crew_race_field', { p_race: race })
+    return {
+      closed: (rows ?? []).some((r) => r.closed),
+      riders: (rows ?? []).map((r) => ({ userId: r.user_id, centerS: r.center_s, sigmaS: r.sigma_s, result: r.result_status ? { userId: r.user_id, status: r.result_status, seconds: r.result_s } : null })),
+    }
   }
 
   async leave(race: string): Promise<void> {
@@ -240,7 +282,7 @@ export class CrewRaceApi {
 
   async entries(race: string): Promise<RaceEntry[]> {
     const rows = await this.rpc<
-      { user_id: string; display_name: string; photo: string | null; avatar: unknown; shares: boolean; card: unknown; result_status: RaceResult['status'] | null; result_s: number | null; joined_at: string }[]
+      { user_id: string; display_name: string; photo: string | null; avatar: unknown; shares: boolean; in_book?: boolean; card: unknown; result_status: RaceResult['status'] | null; result_s: number | null; joined_at: string }[]
     >('crew_race_entries', { p_race: race })
     return (rows ?? []).map((r) => {
       const card = readRaceCard(r.card)
@@ -250,7 +292,8 @@ export class CrewRaceApi {
         photo: r.photo,
         avatar: readAvatar(r.avatar),
         shares: r.shares,
-        card: card?.line?.note ? { ...card, line: { ...card.line, note: cleanText(card.line.note) } } : card,
+        card: cleanCard(card),
+        inBook: r.in_book ?? r.shares,
         result: r.result_status ? { userId: r.user_id, status: r.result_status, seconds: r.result_s } : null,
         joinedAt: ms(r.joined_at),
       }
@@ -362,8 +405,29 @@ export class CrewRaceApi {
     return this.rpc<string>('post_to_crew', { p_crew: crew, p_id: p.id, p_body: p.body?.trim() || null, p_sticker: p.sticker, p_picture: p.picture, p_mentions: p.mentions })
   }
 
+  /** Takes a post down; this rider's own picture goes from Storage with it (and any left over from posts gone). */
   async deletePost(id: string): Promise<void> {
     await this.rpc('delete_crew_post', { p_post: id })
+    await this.sweepPictures().catch(() => undefined)
+  }
+
+  /**
+   * Removes this rider's smack board pictures whose posts are gone (deleted, taken down by whoever runs the crew or
+   * the moderator, or never posted). Returns how many went.
+   */
+  async sweepPictures(): Promise<number> {
+    const uid = (await this.client.auth.getUser()).data.user?.id
+    if (!uid) return 0
+    const keep = new Set((await this.rpc<string[] | { my_crew_pictures: string }[]>('my_crew_pictures', {})).map((r) => (typeof r === 'string' ? r : r.my_crew_pictures)))
+    const gone: string[] = []
+    for (let offset = 0; ; offset += 1000) {
+      const { data, error } = await this.client.storage.from('crankhog').list(`${uid}/crew`, { limit: 1000, offset })
+      if (error || !data) break
+      for (const f of data) if (f.id && !keep.has(`${uid}/crew/${f.name}`)) gone.push(`${uid}/crew/${f.name}`)
+      if (data.length < 1000) break
+    }
+    if (gone.length) await this.client.storage.from('crankhog').remove(gone)
+    return gone.length
   }
 
   async react(post: string, kind: ReactionKind, on: boolean): Promise<void> {

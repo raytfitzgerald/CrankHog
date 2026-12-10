@@ -8,8 +8,13 @@ import type { Line } from './types'
 /** An outcome less likely than this (or more likely than 1 − this) isn't offered: the odds would be silly. */
 export const OFFER_MIN_PROB = 0.03
 
-/** The longest odds the book quotes, either way. */
-const ODDS_CAP = 5000
+/** The longest odds the book quotes on a leg, either way (the database refuses longer: supabase/migrations/*_crew_race_fixes.sql). */
+export const ODDS_CAP = 5000
+/** The longest a parlay pays, as American odds: beyond it the database (and the IPC contract) refuse the bet. */
+export const PARLAY_CAP = 100_000
+
+/** Whether these are odds a leg can carry: whole, from 100 to the cap either way. */
+export const legOddsOk = (o: number): boolean => Number.isInteger(o) && Math.abs(o) >= 100 && Math.abs(o) <= ODDS_CAP
 /** A line with no spread is taken as this sure instead, s, so nothing divides by zero. */
 const MIN_SIGMA_S = 0.001
 /** Simpson steps across the fastest bike split's integral (even). A few hundred is plenty for a normal curve. */
@@ -111,8 +116,9 @@ export function americanFromDecimal(d: number): number {
   return d >= 2 ? Math.round((d - 1) * 100) : -Math.round(100 / (d - 1))
 }
 
-/** What a winning stake earns on top of getting the stake back, to the cent. */
+/** What a winning stake earns on top of getting the stake back, to the cent; nothing for odds that can't be (under 100 either way). */
 export function profit(stake: number, odds: number): number {
+  if (!Number.isFinite(odds) || Math.abs(odds) < 100) return 0
   const won = odds > 0 ? (stake * odds) / 100 : (stake * 100) / Math.abs(odds)
   return Math.round(won * 100) / 100
 }

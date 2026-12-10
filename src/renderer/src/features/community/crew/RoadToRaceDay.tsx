@@ -146,7 +146,7 @@ export function RoadToRaceDay({ raceOn, entries, hours, me }: { raceOn: string; 
         <p className="py-8 text-center text-sm text-ink-dim">Nobody’s line has been set yet.</p>
       ) : (
         <div className="relative">
-          <svg viewBox={`0 0 ${W} ${H}`} className="block w-full touch-none select-none" role="img" aria-label={`${MODE_NOTE[mode]} Hover a week to see its hours and how each line moved.`} onPointerMove={point} onPointerDown={point} onPointerLeave={() => setAt(null)}>
+          <svg viewBox={`0 0 ${W} ${H}`} className="block w-full touch-pan-y select-none" role="img" aria-label={`${MODE_NOTE[mode]} Hover a week to see its hours and how each line moved.`} onPointerMove={point} onPointerDown={point} onPointerLeave={() => setAt(null)}>
             {ticks.map((t) => (
               <g key={t}>
                 <line x1={L} x2={L + PLOT_W} y1={y(t)} y2={y(t)} stroke="var(--color-line)" strokeWidth={mode === 'line' && t === 0 ? 1.2 : 0.6} />

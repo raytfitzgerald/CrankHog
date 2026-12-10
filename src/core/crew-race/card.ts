@@ -42,6 +42,8 @@ export interface CoachTake {
   spread: number
   note: string | null
   coachName: string | null
+  /** The coach's persona id, so a build that leaves a coach out (the iPhone's parodies) shows "Their coach" instead. */
+  coachId: string | null
   at: number
 }
 
@@ -50,6 +52,7 @@ export interface RaceLine {
   sigmaS: number
   note: string | null
   coachName: string | null
+  coachId: string | null
   /** When it was set, ms. */
   at: number
   /** The line before it, s (null for the first): how far it moved. */
@@ -88,6 +91,27 @@ export function trainingStatus(pmc: readonly PmcRow[], days: number): TrainingSt
 }
 
 const num = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) ? x : null)
+const str = (x: unknown, max: number): string | null => (typeof x === 'string' && x.trim() ? x.trim().slice(0, max) : null)
+
+/** A note cut to the card's length at a word, with an ellipsis when it was cut. */
+export function clipNote(note: string, max = NOTE_MAX): string {
+  const t = note.trim()
+  if (t.length <= max) return t
+  const cut = t.slice(0, max - 1)
+  const space = cut.lastIndexOf(' ')
+  return `${(space > max * 0.6 ? cut.slice(0, space) : cut).replace(/[\s,;:.]+$/, '')}…`
+}
+
+/** The coach's take as a card carries it, with anything out of shape dropped. */
+function readTake(x: unknown): CoachTake | null {
+  if (!x || typeof x !== 'object') return null
+  const c = x as Record<string, unknown>
+  const shiftPct = num(c.shiftPct)
+  const spread = num(c.spread)
+  if (shiftPct === null || spread === null) return null
+  const note = str(c.note, NOTE_MAX * 2)
+  return { ...boundTake({ shiftPct, spread }), note: note ? clipNote(note) : null, coachName: str(c.coachName, 60), coachId: str(c.coachId, 80), at: num(c.at) ?? 0 }
+}
 
 /** A card read back from the database, or null. */
 export function readRaceCard(raw: unknown): RaceCard | null {
@@ -102,8 +126,9 @@ export function readRaceCard(raw: unknown): RaceCard | null {
       ? {
           centerS: center,
           sigmaS: sigma,
-          note: typeof l.note === 'string' ? l.note.slice(0, NOTE_MAX) : null,
-          coachName: typeof l.coachName === 'string' ? l.coachName.slice(0, 60) : null,
+          note: typeof l.note === 'string' && l.note.trim() ? clipNote(l.note) : null,
+          coachName: str(l.coachName, 60),
+          coachId: str(l.coachId, 80),
           at: num(l.at) ?? 0,
           prevS: num(l.prevS),
         }
@@ -115,7 +140,7 @@ export function readRaceCard(raw: unknown): RaceCard | null {
     line,
     weeks,
     status: typeof c.status === 'string' && c.status in STATUS_LABEL ? c.status : null,
-    coach: c.coach && typeof c.coach.shiftPct === 'number' && typeof c.coach.spread === 'number' ? c.coach : null,
+    coach: readTake(c.coach),
     basis: typeof c.basis === 'string' ? c.basis : null,
   }
 }
@@ -132,31 +157,47 @@ export function lineDue(card: RaceCard | null, now: number, basis: string): bool
   return mondayOf(dateKey(now)) !== mondayOf(dateKey(card.line.at))
 }
 
+/** Whether this week's line went up without a take from this week's coach: a device with AI may still give one. */
+export function takeDue(card: RaceCard | null, now: number): boolean {
+  const l = card?.line
+  if (!l) return false
+  const week = mondayOf(dateKey(now))
+  return mondayOf(dateKey(l.at)) === week && (!card.coach || mondayOf(dateKey(card.coach.at)) !== week)
+}
+
 /**
  * The card after this sync. When the line is due (`lineDue`), a new line from the model's prediction with the coach's
- * take (if any), noting the line before it and this week's value; otherwise the line stays as it is and only the
- * training word changes. No prediction (no course yet) drops the line.
+ * take, noting the line before it and this week's value; otherwise the line stays as it is and only the training
+ * word changes. No prediction (no course yet) drops the line.
+ *
+ * `coach` is this device's take; a device without AI passes null and keeps the last take there was (an iPhone
+ * syncing first on a Monday doesn't wipe the Mac's coach). `retake` replaces this week's line with one that has this
+ * device's take, keeping the line before it: a device with AI coming in after one without.
  */
 export function nextRaceCard(
   prev: RaceCard | null,
   model: { seconds: number; sigmaS: number } | null,
   status: TrainingStatus | null,
   coach: CoachTake | null,
-  at: { today: DateKey; now: number; basis: string },
+  at: { today: DateKey; now: number; basis: string; retake?: boolean },
 ): RaceCard {
   if (!model) return { v: RACE_CARD_VERSION, at: at.now, line: null, weeks: prev?.weeks ?? [], status, coach: prev?.coach ?? null, basis: at.basis }
-  if (prev?.line && !lineDue(prev, at.now, at.basis)) return { ...prev, at: at.now, status }
-  const take = coach ? boundTake(coach) : { shiftPct: 0, spread: 1 }
+  const retake = !!(at.retake && coach && prev?.line && prev.basis === at.basis && takeDue(prev, at.now))
+  if (prev?.line && !retake && !lineDue(prev, at.now, at.basis)) return { ...prev, at: at.now, status }
+  const used = coach ?? prev?.coach ?? null
+  const take = used ? boundTake(used) : { shiftPct: 0, spread: 1 }
   const centerS = Math.round(model.seconds * (1 + take.shiftPct / 100))
   const week = mondayOf(at.today)
   const weeks = [...(prev?.weeks ?? []).filter((w) => w.week !== week), { week, s: centerS }].sort((a, b) => a.week.localeCompare(b.week)).slice(-CARD_WEEKS)
+  // a retake replaces this week's line, so it moved from the one before that
+  const prevS = retake ? (prev?.line?.prevS ?? null) : (prev?.line?.centerS ?? null)
   return {
     v: RACE_CARD_VERSION,
     at: at.now,
-    line: { centerS, sigmaS: Math.round(model.sigmaS * take.spread), note: coach?.note ?? null, coachName: coach?.coachName ?? null, at: at.now, prevS: prev?.line?.centerS ?? null },
+    line: { centerS, sigmaS: Math.round(model.sigmaS * take.spread), note: used?.note ?? null, coachName: used?.coachName ?? null, coachId: used?.coachId ?? null, at: at.now, prevS },
     weeks,
     status,
-    coach,
+    coach: used,
     basis: at.basis,
   }
 }

@@ -847,6 +847,9 @@ export const STICKERS: readonly StickerDef[] = [
   { id: 'handshake', label: 'Settled up' },
 ]
 
+/** Stickers about the book (money, debts, settling up): a build without the book leaves them out of its picker. */
+export const BOOK_STICKERS: ReadonlySet<string> = new Set(['money-bag', 'iou', 'handshake'])
+
 const BY_ID = new Map(STICKERS.map((s) => [s.id, s]))
 
 /** Whether `id` is a sticker this version knows. */

@@ -104,19 +104,22 @@ function useJourneyRoad(): boolean {
 }
 
 /**
- * The grade underfoot, in the map's grade colours, and the next kilometre's average beneath, while the rider rides the
+ * The grade underfoot, in the map's grade colours, and the next kilometre's (or mile's) average beneath, while the rider rides the
  * journey's road; on scenery or a slope of the trainer's own, the plain widget, which shows the trainer's.
  */
 function GradeReadout({ athlete }: { athlete: AthleteSnapshot }) {
   const course = useRide((s) => s.journeyCourse)
   const tick = useRide((s) => s.plan?.journey ?? null)
   const road = useJourneyRoad()
+  // the next kilometre, or the next mile in imperial units
+  const imperial = useSettings((s) => s.units) === 'imperial'
+  const span = imperial ? 1609.344 : 1000
   const plain = WIDGET_BY_ID.get('grade')
   if (!road) return plain ? <WidgetReadout def={plain} athlete={athlete} /> : null
   if (!course || !tick) return null
   const g = tick.gradePct
   const Icon = g > 0.5 ? ArrowUpRight : g < -0.5 ? ArrowDownRight : ArrowRight
-  const ahead = tick.reversed ? -lookaheadGrade(course.route.profile, Math.max(0, tick.positionM - 1000), 1000) : lookaheadGrade(course.route.profile, tick.positionM, 1000)
+  const ahead = tick.reversed ? -lookaheadGrade(course.route.profile, Math.max(0, tick.positionM - span), span) : lookaheadGrade(course.route.profile, tick.positionM, span)
   return (
     <Readout
       label="Grade"
@@ -128,7 +131,7 @@ function GradeReadout({ athlete }: { athlete: AthleteSnapshot }) {
       }
       unit="%"
       colour={gradeVar(gradeClass(g))}
-      sub={`Next km ${formatGrade(ahead)}`}
+      sub={`Next ${imperial ? 'mi' : 'km'} ${formatGrade(ahead)}`}
       testId="cockpit-grade"
     />
   )

@@ -77,7 +77,7 @@ function GiftLine({ g, from }: { g: Gift; from: { userId: string; name: string; 
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => void decline()}>
               No thanks
             </Button>
-            <button type="button" onClick={() => openReport({ kind: 'gift', id: g.id, rider: { userId: from.userId, name: from.name } }, () => void refreshCommunity())} className="p-1 text-ink-faint hover:text-bad" aria-label="Report this workout">
+            <button type="button" onClick={() => openReport({ kind: 'gift', id: g.id, rider: { userId: from.userId, name: from.name } }, () => void refreshCommunity())} className="grid min-h-9 min-w-9 place-items-center rounded-lg text-ink-faint hover:text-bad pointer-fine:min-h-0 pointer-fine:min-w-0 pointer-fine:p-1" aria-label="Report this workout">
               <Flag className="size-3.5" />
             </button>
           </div>
@@ -155,7 +155,7 @@ export function Inbox() {
             <button
               type="button"
               onClick={() => openReport({ kind: 'crew', id: c.id, rider: { userId: c.owner, name: 'the crew’s founder' } }, () => void refreshCommunity())}
-              className="p-1 text-ink-faint hover:text-bad"
+              className="grid min-h-9 min-w-9 place-items-center rounded-lg text-ink-faint hover:text-bad pointer-fine:min-h-0 pointer-fine:min-w-0 pointer-fine:p-1"
               aria-label="Report this crew’s name"
             >
               <Flag className="size-3.5" />
@@ -191,7 +191,7 @@ export function Inbox() {
             <button
               type="button"
               onClick={() => openReport({ kind: 'crew_list_item', id: a.id, rider: { userId: a.author, name: a.authorName } }, () => void refreshCommunity())}
-              className="p-1 text-ink-faint hover:text-bad"
+              className="grid min-h-9 min-w-9 place-items-center rounded-lg text-ink-faint hover:text-bad pointer-fine:min-h-0 pointer-fine:min-w-0 pointer-fine:p-1"
               aria-label="Report this line"
             >
               <Flag className="size-3.5" />
@@ -221,7 +221,7 @@ export function Inbox() {
             <button
               type="button"
               onClick={() => openReport({ kind: 'challenge', id: c.id, rider: { userId: c.owner, name: c.ownerName } }, () => void refreshCommunity())}
-              className="p-1 text-ink-faint hover:text-bad"
+              className="grid min-h-9 min-w-9 place-items-center rounded-lg text-ink-faint hover:text-bad pointer-fine:min-h-0 pointer-fine:min-w-0 pointer-fine:p-1"
               aria-label="Report this challenge’s name"
               data-testid="challenge-invite-report"
             >

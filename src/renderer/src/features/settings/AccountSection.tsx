@@ -43,7 +43,7 @@ export function AccountSection() {
   const [msg, setMsg] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   // signing up agrees to the Community terms (a rider who already agreed on this device isn't asked again)
-  const agreedBefore = useSettings((s) => agreedToTerms(s.community.termsAgreed))
+  const agreedBefore = useSettings((s) => agreedToTerms(s.community))
   const [agree, setAgree] = useState(false)
   const termsOk = agreedBefore || agree
 

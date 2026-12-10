@@ -9,13 +9,13 @@ import { CalendarDays, Flag, HandCoins, LogOut, Pencil, Trash2 } from 'lucide-re
 import type { Crew } from '@cloud/community'
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
 import type { AvatarCard } from '@core/avatar/card'
-import { daysOut } from '@core/crew-race/card'
+import { daysOut, resultsDueAt } from '@core/crew-race/card'
 import type { Prediction } from '@core/crew-race/predict'
 import type { DayMark } from '@core/workout/plan'
 import { dateKey } from '@core/workout/schedule'
 import { community } from '../../../community/client'
-import { bikeRoute, keepRaceOnCalendar, myPrediction, publishRaceCard, raceMarkId, runRoute, swimRoute } from '../../../community/crew-race'
-import { distanceUnit, formatLongDistance } from '@core/units'
+import { bikeRoute, keepRaceOnCalendar, myPrediction, publishRaceCard, raceBasis, raceMarkId, runRoute, swimRoute } from '../../../community/crew-race'
+import { swimDistance } from './format'
 import { openReport } from '../../../community/safety'
 import { removeMark } from '../../../plan/day-marks-repo'
 import { Button } from '../../../ui/Button'
@@ -38,9 +38,13 @@ import { bookShown, type useCrewRace } from './use-crew-race'
 const CourseMap = lazy(() => import('./CourseMap').then((m) => ({ default: m.CourseMap })))
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-/** Joining: share the prediction (and so be in the book) or not, and what kind of race it is for this rider. */
+/**
+ * Joining: share the prediction or not, be in the book or not (its own choice, and only where the book is: a device
+ * without it never puts a rider in it), and what kind of race it is for this rider.
+ */
 function JoinRace({ race, me, onJoined }: { race: CrewRace; me: string | null; onJoined: () => void }) {
   const [shares, setShares] = useState(true)
+  const [inBook, setInBook] = useState(bookShown())
   const [priority, setPriority] = useState<NonNullable<DayMark['priority']>>('A')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
@@ -48,7 +52,7 @@ function JoinRace({ race, me, onJoined }: { race: CrewRace; me: string | null; o
     setBusy(true)
     setMsg(null)
     try {
-      await community.joinCrewRace(race.id, shares)
+      await community.joinCrewRace(race.id, shares, shares && inBook && bookShown())
       await keepRaceOnCalendar(race, priority)
       const mine = (await community.raceEntries(race.id)).find((e) => e.userId === me)
       if (mine) await publishRaceCard(race, mine).catch(() => undefined)
@@ -65,10 +69,21 @@ function JoinRace({ race, me, onJoined }: { race: CrewRace; me: string | null; o
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" className="mt-1" checked={shares} onChange={(e) => setShares(e.target.checked)} />
         <span>
-          Share my predicted bike split with the crew{bookShown() ? ', and open a book on me' : ''}.
-          <span className="block text-xs text-ink-dim">They see the prediction, how it moves each week and a word on how training’s going. Never your rides, power, FTP or weight.</span>
+          Share my predicted bike split with the crew.
+          <span className="block text-xs text-ink-dim">
+            They see the prediction, how it moves each week, a word on how training’s going and, if you have AI, a weekly note from your coach with no numbers in it. Never your rides, power, FTP or weight. Everyone in the race also sees the hours you ride each week.
+          </span>
         </span>
       </label>
+      {bookShown() && shares && (
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-1" checked={inBook} onChange={(e) => setInBook(e.target.checked)} />
+          <span>
+            Open a book on me.
+            <span className="block text-xs text-ink-dim">The crew can bet on your bike split, with odds from your prediction.</span>
+          </span>
+        </label>
+      )}
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="text-ink-dim">On my calendar as</span>
         <Select value={priority} onChange={(e) => setPriority(e.target.value as 'A' | 'B' | 'C')} aria-label="Race priority" className="w-auto">
@@ -77,7 +92,7 @@ function JoinRace({ race, me, onJoined }: { race: CrewRace; me: string | null; o
           <option value="C">a C race</option>
         </Select>
         <Button variant="primary" disabled={busy} onClick={() => void join()} data-testid="race-join-button">
-          I’m in
+          Join the race
         </Button>
       </div>
       {msg && <p className="text-sm text-bad">{msg}</p>}
@@ -166,7 +181,7 @@ function Courses({ race }: { race: CrewRace }) {
       )}
       {leg === 'swim' ? (
         <p className="text-sm text-ink-dim">
-          {route.name}: {formatLongDistance(route.distanceM, units)} {distanceUnit(units)}
+          {route.name}: {swimDistance(route.distanceM, units === 'imperial')}
           {race.info.swim?.venue ? ` in the ${race.info.swim.venue.toLowerCase()}` : ''}.
         </p>
       ) : (
@@ -178,13 +193,22 @@ function Courses({ race }: { race: CrewRace }) {
 
 function MyPlan({ race }: { race: CrewRace }) {
   const [p, setP] = useState<{ prediction: Prediction; sigmaS: number } | null | undefined>(undefined)
+  // worked out again only when what it rides on changes, not every time the race is fetched
+  const basis = `${race.id}|${raceBasis(race)}`
   useEffect(() => {
     let live = true
     void myPrediction(race).then((r) => live && setP(r))
     return () => {
       live = false
     }
-  }, [race])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [basis])
+  if (p === null)
+    return (
+      <p className="rounded-2xl border border-line p-3 text-sm text-ink-dim" data-testid="race-my-plan">
+        Your prediction and pacing plan need your FTP and weight: add them in Settings → Athlete &amp; FTP.
+      </p>
+    )
   if (!p) return null
   const { pacing, avgPowerW, intensity } = p.prediction
   const bits = [pacing.upW ? `${pacing.upW} W up the climbs` : null, pacing.flatW ? `${pacing.flatW} W on the flat and rollers` : null, pacing.downW ? `${pacing.downW} W down the descents` : null].filter(Boolean)
@@ -215,6 +239,7 @@ export function RaceTab({
   const now = useNow(60_000)
   const [setup, setSetup] = useState(false)
   const [confirm, setConfirm] = useState(false)
+  const [leaving, setLeaving] = useState(false)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const owner = crew.owner === me
@@ -231,7 +256,9 @@ export function RaceTab({
           <div>
             <div className="font-semibold">Training for something?</div>
             <p className="text-sm text-ink-dim">
-              {owner ? 'Set the crew’s race: everyone gets a countdown, a predicted bike split, race week and packing lists, and a book to bet on.' : 'Whoever runs the crew can set the race you’re all training for.'}
+              {owner
+                ? `Set the crew’s race: everyone gets a countdown, a predicted bike split, and race week and packing lists${bookShown() ? ', and a book to bet on' : ''}.`
+                : 'Whoever runs the crew can set the race you’re all training for.'}
             </p>
           </div>
           {owner && (
@@ -286,12 +313,21 @@ export function RaceTab({
             )}
             {mine && (
               <>
-                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act(() => community.joinCrewRace(race.id, !mine.shares).then(() => publishRaceCard(race, { ...mine, shares: !mine.shares })))}>
-                  {mine.shares ? 'Keep my prediction to myself' : 'Share my prediction'}
-                </Button>
-                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act(async () => (await community.leaveCrewRace(race.id), await removeMark(raceMarkId(race.id))))}>
-                  <LogOut className="size-3.5" /> Leave the race
-                </Button>
+                {!raced && (
+                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act(() => community.joinCrewRace(race.id, !mine.shares, !mine.shares && mine.inBook).then(() => publishRaceCard(race, { ...mine, shares: !mine.shares })))}>
+                    {mine.shares ? 'Keep my prediction to myself' : 'Share my prediction'}
+                  </Button>
+                )}
+                {!raced && bookShown() && mine.shares && (
+                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act(() => community.joinCrewRace(race.id, true, !mine.inBook))}>
+                    {mine.inBook ? 'Close the book on me' : 'Open a book on me'}
+                  </Button>
+                )}
+                {!raced && (
+                  <Button size="sm" variant="ghost" disabled={busy} onClick={() => setLeaving(true)}>
+                    <LogOut className="size-3.5" /> Leave the race
+                  </Button>
+                )}
                 <span className="inline-flex items-center gap-1 text-xs text-ink-faint">
                   <CalendarDays className="size-3.5" /> On your calendar
                 </span>
@@ -303,9 +339,20 @@ export function RaceTab({
               </Button>
             )}
           </div>
+          {leaving && (
+            <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-panel p-3 text-sm" role="alertdialog">
+              <span className="flex-1">Leave the race? Your prediction comes off the board and the race off your calendar.</span>
+              <Button size="sm" variant="danger" disabled={busy} onClick={() => void act(async () => (await community.leaveCrewRace(race.id), await removeMark(raceMarkId(race.id)))).then(() => setLeaving(false))}>
+                Leave the race
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setLeaving(false)}>
+                Stay in
+              </Button>
+            </div>
+          )}
           {confirm && (
             <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-panel p-3 text-sm" role="alertdialog">
-              <span className="flex-1">Clear the race for everyone? Its predictions, bets and results go with it.</span>
+              <span className="flex-1">Clear the race for everyone? Its predictions{bookShown() ? ', bets' : ''} and results go with it.</span>
               <Button size="sm" variant="danger" disabled={busy} onClick={() => void act(() => community.clearCrewRace(crew.id)).then(() => setConfirm(false))}>
                 Clear the race
               </Button>
@@ -315,6 +362,9 @@ export function RaceTab({
             </div>
           )}
           {msg && <p className="text-sm text-bad">{msg}</p>}
+          {owner && now > resultsDueAt(race.raceOn) && (
+            <p className="text-sm text-ink-dim">The race is over. Clear it once everyone has settled up, and set the next one.</p>
+          )}
           {!mine && !raced && <JoinRace race={race} me={me} onJoined={() => void reload()} />}
           <RaceLists race={race} me={me} owner={owner} lines={state!.list} bikeS={mine?.card?.line?.centerS ?? null} onChanged={() => void reload()} />
         </CardBody>
@@ -324,8 +374,8 @@ export function RaceTab({
         <Card>
           <CardHeader title="Results" subtitle="Bike splits, as each rider gave theirs" />
           <CardBody className="space-y-4">
-            {mine && days >= -14 && days <= 1 && <ResultEntry race={race} mine={mine} onSaved={() => void reload()} />}
-            <Podium entries={entries} />
+            {mine && raced && days >= -7 && <ResultEntry race={race} mine={mine} onSaved={() => void reload()} />}
+            <Podium entries={entries} me={me} />
             <ResultsList entries={entries} me={me} />
           </CardBody>
         </Card>

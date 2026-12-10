@@ -35,8 +35,8 @@ export function TermsList() {
  * start below the window's drag strip, and have the way back above them.
  */
 export function TermsGate({ children, back }: { children: ReactNode; back?: ReactNode }) {
-  const agreed = useSettings((s) => s.community.termsAgreed)
-  if (agreedToTerms(agreed)) return <>{children}</>
+  const agreed = useSettings((s) => agreedToTerms(s.community))
+  if (agreed) return <>{children}</>
   if (back === undefined) return <CommunityTerms />
   return (
     // below the window's drag strip (AppShell), which would swallow the clicks

@@ -400,6 +400,42 @@ rows of ASCII each, so a change to one is easy to review.
 - **Whole pixels.** The art is 24 × 28; `Medal` draws it as one crisp-edged
   SVG, 48 px wide (2×) unless asked for another size.
 
+## Crews
+
+A crew's page is the Pixel Road's third exception: its scenes are the road's
+own 16-bit world and palette (`src/core/crew-race/scenes.ts`), and a few
+pieces of its chrome wear the road's Night and Board colours rather than the
+theme. Everything else on the page (cards, buttons, text, the lists, the
+smack board's bubbles) is ordinary theme tokens.
+
+- **The scenes.** The crew's banner (everyone in their kit under a start arch,
+  the crew's name on the beam), the race poster's skyline (the bike course's
+  hills along its foot) and the line-up (everyone on the road to the finish
+  arch) are pixel art, day or night by the rider's local time, drawn at whole
+  pixels and scaled up crisp. The riders are the avatars themselves, alive as
+  they are on a profile; under Reduce Motion they stand still and are drawn
+  once.
+- **Night and Board, the race-day colours.** Where the page shows something a
+  race official would put up, it uses the Pixel Road's Night (`bg-night`)
+  with Board text (`text-board`), the same in both themes: the wire running
+  across the top, the flip-clock tiles of the countdown, the clock hanging
+  from the banner's beam, the line-up's name tags, and the bookie's board with
+  its odds buttons and its "Most money" tag (Board on Night, never the accent,
+  which stays for what you can press). They are flat: no gradient, no glass,
+  no shadow.
+- **The stickers.** The smack board's 22 stickers (`stickers.ts`) are pixel
+  art in the road's palette, drawn from layered shapes, never photos. Their
+  ids are persisted keys. The book's own stickers (the money bag, the IOU,
+  settled up) stay out of the picker where the book is left out (the iPhone
+  build), though one a crew-mate sent still shows.
+- **Charts are data colours.** Road to race day gives each rider the series
+  colours (power, HR, cadence, speed, W′bal, in that checked order) in the
+  order they joined, a sixth rider on in plain ink, with every rider named at
+  the end of their line and in a legend.
+- **No floating, no decoration.** The crew tabs, the bet slip and the lists sit
+  on the page and separate by tone and a line, not shadow; the selected tab is
+  `panel-3` with a `line-strong` ring and its icon on the accent.
+
 ## Imagery
 
 - **No stock photos, no illustrations of people, no generated art.** The interface is type, numbers and charts. The Pixel Road is drawn, not photographic, and has no people in it — the only figures are the coaches, the rider and the hog, a friend's ghost when you race one (the rider's own sprite in faceless grey), and the drawn bikers on its billboards.

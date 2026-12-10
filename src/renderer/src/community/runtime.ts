@@ -67,6 +67,9 @@ export function waitingCount(s: CommunityState): number {
 }
 
 const MENTIONS_SEEN = 'crankhog.crew.mentionsSeenAt'
+/** How often the leftover smack board pictures are cleared from this rider's folder. */
+const SWEEP_EVERY_MS = 6 * 3_600_000
+let lastSweep = 0
 const MENTIONS_WINDOW_MS = 7 * 86_400_000
 
 /** When this device last showed the rider their mentions (they count as waiting until then). */
@@ -78,14 +81,17 @@ export function mentionsSeenAt(): number {
   }
 }
 
+export const communityStore = createStore<CommunityState>(() => ({ ...EMPTY }))
+
 export function markMentionsSeen(at = Date.now()): void {
   try {
     if (at > mentionsSeenAt()) localStorage.setItem(MENTIONS_SEEN, String(at))
   } catch {
     // a device that keeps nothing counts them again next time
   }
+  // the count of what's waiting is worked out from the store: a new copy makes the badge look again
+  communityStore.setState((s) => ({ ...s }))
 }
-export const communityStore = createStore<CommunityState>(() => ({ ...EMPTY }))
 export const useCommunity = <T>(selector: (s: CommunityState) => T): T => useStore(communityStore, selector)
 
 const MAX_PHOTO = 60_000
@@ -254,6 +260,11 @@ export function startCommunity(opts: { simulated?: boolean } = {}): void {
     // the crew races this rider is in: their card, and the race on their calendar
     const s = communityStore.getState()
     if (s.profile) await publishCrewRaces(s.profile.userId, s.crews.filter((c) => c.myStatus === 'member').map((c) => c.id)).catch(() => undefined)
+    // now and then, this rider's smack board pictures whose posts are gone (taken down, say) come out of their folder
+    if (s.profile && Date.now() - lastSweep > SWEEP_EVERY_MS) {
+      lastSweep = Date.now()
+      await community.sweepCrewPictures().catch(() => undefined)
+    }
   })
   cloudStore.subscribe((s, prev) => {
     if (prev.status.signedIn && !s.status.signedIn) communityStore.setState({ ...EMPTY, scores: new Map() })

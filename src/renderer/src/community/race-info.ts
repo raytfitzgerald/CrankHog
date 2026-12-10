@@ -30,7 +30,7 @@ export async function textOfFile(file: File): Promise<string> {
 export async function readRaceFacts(text: string, now = Date.now()): Promise<ReadRace> {
   const trimmed = text.trim()
   if (trimmed.length < 40) throw new Error('Paste more of the race’s page: the part with the swim, bike and run, and the weather.')
-  if (!(await aiReady())) throw new Error('Reading a race page needs AI. Set it up in Settings → Coach, or fill the facts in yourself.')
+  if (!(await aiReady())) throw new Error('Reading a race page needs AI. Set it up in Settings → AI, or fill the facts in yourself.')
   const input = `Today's date: ${dateKey(now)}\n\n<race>\n${trimmed.slice(0, INPUT_MAX)}\n</race>`
   const r = await bridge().invoke('ai.structured', { purpose: 'race-info', input })
   if (!r.ok) throw new Error(r.error ?? 'The AI couldn’t read that page.')

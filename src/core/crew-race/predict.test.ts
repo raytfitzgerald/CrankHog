@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { syntheticRoute } from '../routes/synthetic'
-import { coursePieces, gradeFactor, powerForDuration, predictionSpread, predictSplit, raceIntensity, type RiderModel } from './predict'
+import { coursePieces, gradeFactor, powerForDuration, predictionSpread, predictSplit, raceBike, raceIntensity, type RiderModel } from './predict'
 
 const rider: RiderModel = { ftpW: 250, weightKg: 75, bikeKg: 8.5, cda: 0.35 }
 const flat = (km: number) => syntheticRoute({ segments: [{ kind: 'flat', lengthM: km * 1000 }], spacingM: 25 }).profile
@@ -83,5 +83,17 @@ describe('the parts', () => {
     expect(far).toBeGreaterThan(near)
     expect(predictionSpread(10_000, { weeksOut: 99, ftpAgeWeeks: 99, kind: 'road', bunch: true })).toBeLessThanOrEqual(1000)
     expect(near).toBeGreaterThanOrEqual(300)
+  })
+})
+
+describe('aero bars', () => {
+  it('bring a road CdA down smoothly, never below a good aero position', () => {
+    const at = (cda: number) => raceBike({ ftpW: 250, weightKg: 75, bikeKg: 8.5, cda }, { kind: 'tri-70.3', bunch: false, tempC: null }, 0).cda
+    expect(at(0.29)).toBeCloseTo(0.24)
+    expect(at(0.3)).toBeCloseTo(0.24)
+    expect(at(0.4)).toBeCloseTo(0.32)
+    // already aero: left as it is
+    expect(at(0.22)).toBeCloseTo(0.22)
+    expect(raceBike({ ftpW: 250, weightKg: 75, bikeKg: 8.5, cda: 0.3 }, { kind: 'road', bunch: false, tempC: null }, 0).cda).toBeCloseTo(0.3)
   })
 })

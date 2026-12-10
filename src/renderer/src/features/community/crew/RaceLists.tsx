@@ -49,12 +49,12 @@ function Line({ line, ticked, onTick, me, owner, busy, act }: { line: ListLine; 
       {line.asked ? (
         <span className="mt-0.5 size-4 shrink-0 rounded border border-dashed border-line-strong" aria-hidden />
       ) : (
-        <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={ticked} onChange={(e) => onTick(e.target.checked)} aria-label={line.text} />
+        <input id={`tick-${line.key}`} type="checkbox" className="mt-0.5 size-5 shrink-0 pointer-fine:size-4" checked={ticked} onChange={(e) => onTick(e.target.checked)} />
       )}
-      <span className="min-w-0 flex-1">
+      <label htmlFor={line.asked ? undefined : `tick-${line.key}`} className="min-w-0 flex-1 cursor-pointer">
         <span className={cn(ticked && 'text-ink-faint line-through')}>{line.text}</span>
         {line.sub && <span className="block text-xs text-ink-faint">{line.sub}</span>}
-      </span>
+      </label>
       {c && owner && c.status === 'asked' && (
         <>
           <Button size="sm" variant="primary" disabled={busy} onClick={() => act(() => community.answerRaceListItem(c.id, true))}>
@@ -71,7 +71,7 @@ function Line({ line, ticked, onTick, me, owner, busy, act }: { line: ListLine; 
         </Button>
       )}
       {c && c.author !== me && (
-        <button type="button" className="p-1 text-ink-faint hover:text-bad" onClick={() => openReport({ kind: 'crew_list_item', id: c.id, rider: { userId: c.author, name: c.authorName } }, () => act(async () => undefined))} aria-label="Report this line">
+        <button type="button" className="grid min-h-9 min-w-9 place-items-center rounded-lg text-ink-faint hover:text-bad pointer-fine:min-h-0 pointer-fine:min-w-0 pointer-fine:p-1" onClick={() => openReport({ kind: 'crew_list_item', id: c.id, rider: { userId: c.author, name: c.authorName } }, () => act(async () => undefined))} aria-label="Report this line">
           <Flag className="size-3.5" />
         </button>
       )}

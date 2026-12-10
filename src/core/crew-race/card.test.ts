@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PmcRow } from '../metrics/pmc'
-import { boundTake, lineDue, lineMove, lineOf, nextRaceCard, previousLine, readRaceCard, trainingStatus, type CoachTake } from './card'
+import { boundTake, clipNote, lineDue, lineMove, lineOf, nextRaceCard, previousLine, readRaceCard, takeDue, trainingStatus, type CoachTake } from './card'
 import { dateKeyToMs } from '../workout/schedule'
 import { courseRoute, readCourse, shareCourse } from './course'
 import { cleanInfo, infoHasBlockedWords, readInfo } from './info'
@@ -23,14 +23,14 @@ describe('trainingStatus', () => {
 })
 
 describe('nextRaceCard', () => {
-  const take: CoachTake = { shiftPct: 2, spread: 1.2, note: 'Long rides fading.', coachName: 'Coach', at: 1 }
+  const take: CoachTake = { shiftPct: 2, spread: 1.2, note: 'Long rides fading.', coachName: 'Coach', coachId: 'sergeant', at: 1 }
   /** Noon on a day, so the day is the same in any time zone the tests run in. */
   const on = (day: string, basis = 'race') => ({ today: day, now: dateKeyToMs(day) + 12 * 3_600_000, basis })
   const model = (seconds: number) => ({ seconds, sigmaS: 500 })
 
   it('moves the model by the coach’s take and keeps the week’s value', () => {
     const c = nextRaceCard(null, model(10_000), 'building', take, on('2026-12-09'))
-    expect(c.line).toEqual({ centerS: 10_200, sigmaS: 600, note: 'Long rides fading.', coachName: 'Coach', at: on('2026-12-09').now, prevS: null })
+    expect(c.line).toEqual({ centerS: 10_200, sigmaS: 600, note: 'Long rides fading.', coachName: 'Coach', coachId: 'sergeant', at: on('2026-12-09').now, prevS: null })
     expect(c.weeks).toEqual([{ week: '2026-12-07', s: 10_200 }])
     expect(lineMove(c)).toBeNull()
   })
@@ -110,5 +110,37 @@ describe('race facts', () => {
     const i = readInfo({ location: 'Somewhere', notes: ['A fine race'] })
     expect(infoHasBlockedWords(i)).toBe(false)
     expect(cleanInfo(i)).toEqual(i)
+  })
+})
+
+describe('the coach’s take across devices', () => {
+  const take: CoachTake = { shiftPct: -3, spread: 0.9, note: 'Long rides are back.', coachName: 'Coach', coachId: 'sergeant', at: 0 }
+  const on = (day: string) => ({ today: day, now: dateKeyToMs(day) + 12 * 3_600_000, basis: 'race' })
+  const model = { seconds: 10_000, sigmaS: 500 }
+
+  it('keeps last week’s take when a device without AI moves the line', () => {
+    const lastWeek = nextRaceCard(null, model, null, { ...take, at: on('2026-11-30').now }, on('2026-11-30'))
+    const mon = nextRaceCard(lastWeek, model, null, null, on('2026-12-07'))
+    expect(mon.line!.centerS).toBe(9_700)
+    expect(mon.coach?.note).toBe('Long rides are back.')
+  })
+
+  it('lets a device with AI give this week’s take after one without set the line', () => {
+    const iphone = nextRaceCard(null, model, null, null, on('2026-12-07'))
+    expect(takeDue(iphone, on('2026-12-07').now)).toBe(true)
+    const mac = nextRaceCard(iphone, model, null, { ...take, at: on('2026-12-07').now }, { ...on('2026-12-07'), retake: true })
+    expect(mac.line).toEqual(expect.objectContaining({ centerS: 9_700, prevS: null, note: 'Long rides are back.' }))
+    expect(mac.weeks).toEqual([{ week: '2026-12-07', s: 9_700 }])
+    expect(takeDue(mac, on('2026-12-08').now)).toBe(false)
+    // once the week has its take, another retake changes nothing
+    expect(nextRaceCard(mac, model, null, { ...take, shiftPct: 4, at: on('2026-12-08').now }, { ...on('2026-12-08'), retake: true }).line!.centerS).toBe(9_700)
+  })
+
+  it('reads a take back cleaned and bounded, and cuts a long note at a word', () => {
+    const card = readRaceCard({ v: 1, at: 1, line: null, weeks: [], status: null, basis: null, coach: { shiftPct: 30, spread: 1, note: 'x', coachName: 7, at: 2 } })
+    expect(card!.coach).toEqual({ shiftPct: 5, spread: 1, note: 'x', coachName: null, coachId: null, at: 2 })
+    expect(readRaceCard({ v: 1, at: 1, line: null, weeks: [], status: null, basis: null, coach: { note: 'no numbers' } })!.coach).toBeNull()
+    const long = 'Steady miles all month and the long rides are finally sticking, so the under looks fair to me, though the heat on race day could still bite hard'
+    expect(clipNote(long, 60)).toBe('Steady miles all month and the long rides are finally…')
   })
 })

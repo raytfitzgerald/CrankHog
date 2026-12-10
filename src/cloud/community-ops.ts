@@ -148,7 +148,11 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
     case 'clearCrewRace':
       return api.race.clearRace(op.crew)
     case 'joinCrewRace':
-      return api.race.join(op.race, op.shares)
+      return api.race.join(op.race, op.shares, op.inBook)
+    case 'raceField':
+      return api.race.field(op.race)
+    case 'sweepCrewPictures':
+      return api.race.sweepPictures()
     case 'leaveCrewRace':
       return api.race.leave(op.race)
     case 'saveRaceCard': {

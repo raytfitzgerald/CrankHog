@@ -58,8 +58,13 @@ export function CrewBanner({
     const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(([e]) => (visible = !!e?.isIntersecting)) : null
     io?.observe(el)
     const ids = shown.map((r) => r.userId)
+    // under Reduce Motion: drawn once, and again only while a wave plays (and once after)
+    let still = false
     const draw = (t: number) => {
       if (!visible) return
+      const playing = ids.some((id) => clockFor(id).playing(t) !== null)
+      if (reduced && still && !playing) return
+      still = reduced && !playing
       paintArt(canvas.current, drawCrewBanner(looks, night, ids.map((id) => clockFor(id).pose(t, reduced)), !!race))
     }
     draw(performance.now())
@@ -72,7 +77,8 @@ export function CrewBanner({
 
   const spots = bannerSpots(shown.length, !!race)
   const days = race ? daysOut(dateKey(now), race.raceOn) : null
-  const clock = !race ? null : now >= race.startsAt ? 'Raced' : days === 0 ? 'Race day' : `${days} ${days === 1 ? 'day' : 'days'}`
+  // as the poster's flip clock says it: race day from the day itself (or the gun, in another time zone) to twelve hours after the start
+  const clock = !race ? null : now >= race.startsAt + 12 * 3_600_000 ? 'Raced' : now >= race.startsAt || (days ?? 1) <= 0 ? 'Race day' : `${days} ${days === 1 ? 'day' : 'days'}`
 
   return (
     <div className="relative w-full overflow-hidden rounded-2xl border border-line" style={{ aspectRatio: `${BANNER_W} / ${BANNER_H}` }} data-testid="crew-banner">
@@ -85,7 +91,7 @@ export function CrewBanner({
         <span className="max-w-full truncate">{name}</span>
       </div>
       {clock && race && (
-        <div className="absolute left-1/2 -translate-x-1/2 rounded-md border border-board/30 bg-night/90 px-3 py-1 text-center text-board shadow-sm" style={{ top: pct(BEAM_BOX.y + BEAM_BOX.h + 4, BANNER_H) }} data-testid="crew-race-clock">
+        <div className="absolute left-1/2 -translate-x-1/2 rounded-md border border-board/30 bg-night px-3 py-1 text-center text-board" style={{ top: pct(BEAM_BOX.y + BEAM_BOX.h + 4, BANNER_H) }} data-testid="crew-race-clock">
           <div className="font-display text-lg font-bold leading-tight tabular-nums sm:text-2xl">{clock}</div>
           <div className="max-w-48 truncate text-[10px] uppercase tracking-wider text-board/70">{race.name}</div>
         </div>
@@ -95,7 +101,7 @@ export function CrewBanner({
           key={r.userId}
           type="button"
           className="absolute bottom-0 -translate-x-1/2 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-board"
-          style={{ left: pct(spots[i]!, BANNER_W), width: pct(26, BANNER_W), height: '62%' }}
+          style={{ left: pct(spots[i]!, BANNER_W), width: `max(${pct(26, BANNER_W)}, 40px)`, height: '62%' }}
           title={r.userId === me ? 'You' : r.name}
           aria-label={`Wave at ${r.userId === me ? 'yourself' : r.name}`}
           onClick={() => clockFor(r.userId).play('wave', performance.now())}

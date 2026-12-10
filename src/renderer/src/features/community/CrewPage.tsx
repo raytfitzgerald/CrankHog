@@ -24,7 +24,8 @@ import { formatMetric } from './metric'
 import { SafetyDialogs, SafetyMenu } from './safety'
 import { BookTab } from './crew/Book'
 import { CrewBanner } from './crew/CrewBanner'
-import { CrewTabs, type CrewTab } from './crew/CrewTabs'
+import { CrewTabs } from './crew/CrewTabs'
+import { crewPanelId, type CrewTab } from './crew/format'
 import { CrewWire } from './crew/CrewWire'
 import { RaceTab } from './crew/RaceTab'
 import { useCrewAvatars } from './crew/use-crew-avatars'
@@ -85,6 +86,12 @@ function CrewView() {
   if (followed !== linked) {
     setFollowed(linked)
     setTab(linked)
+  }
+  // the tab goes in the address too (replacing it, so Back leaves the crew rather than stepping through tabs)
+  const pickTab = (t: Tab) => {
+    setTab(t)
+    setFollowed(t)
+    void navigate({ to: '/community/crew/$crewId', params: { crewId }, search: { tab: t }, replace: true })
   }
   const myName = useCommunity((s) => s.profile?.displayName ?? 'You')
   // the race (for the banner's clock and the Race tab) and what everyone wears (the banner, the smack board)
@@ -240,7 +247,7 @@ function CrewView() {
 
       <CrewTabs
         value={tab}
-        onChange={setTab}
+        onChange={pickTab}
         racing={!!race}
         options={[
           { value: 'home', label: 'Home', hint: race ? race.name : 'How the week’s going' },
@@ -249,16 +256,16 @@ function CrewView() {
           { value: 'smack', label: 'Smack board', hint: 'Posts, stickers and trash talk' },
         ]}
       />
-      <div className="mt-4" hidden={tab !== 'home'}>
-        {tab === 'home' && <RaceTab crew={crew} me={me} avatars={avatars} data={raceData} onTab={setTab} />}
+      <div className="mt-4" hidden={tab !== 'home'} role="tabpanel" id={crewPanelId('home')} aria-labelledby="crew-tab-home">
+        {tab === 'home' && <RaceTab crew={crew} me={me} avatars={avatars} data={raceData} onTab={pickTab} />}
       </div>
-      <div className="mt-4" hidden={tab !== 'book'}>
+      <div className="mt-4" hidden={tab !== 'book'} role="tabpanel" id={crewPanelId('book')} aria-labelledby="crew-tab-book">
         {tab === 'book' && <BookTab crew={crew} me={me} people={people} data={raceData} />}
       </div>
-      <div className="mt-4" hidden={tab !== 'smack'}>
+      <div className="mt-4" hidden={tab !== 'smack'} role="tabpanel" id={crewPanelId('smack')} aria-labelledby="crew-tab-smack">
         {tab === 'smack' && <SmackBoard crew={crew} me={me} people={people} avatars={avatars} />}
       </div>
-      <div className="mt-4 space-y-4" hidden={tab !== 'board'}>
+      <div className="mt-4 space-y-4" hidden={tab !== 'board'} role="tabpanel" id={crewPanelId('board')} aria-labelledby="crew-tab-board">
         <CrewJourney crew={crew} owner={owner} busy={busy} onSet={(id) => void act(() => community.setCrewJourney(crew.id, id), () => setPeriod(id ? 'journey' : 'week'))} />
 
         <Card>

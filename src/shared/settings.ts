@@ -199,6 +199,10 @@ export const CommunityPrefsSchema = z.object({
   termsAgreed: z.string().max(20).nullable().default(null),
   /** The terms version the question at launch asked about, answered either way: it asks once per version. */
   termsAsked: z.string().max(20).nullable().default(null),
+  /** The newest terms version agreed to by 2.1 or later (core/community/safety.ts): 2.0 reads only termsAgreed. */
+  termsAccepted: z.string().max(20).nullable().default(null),
+  /** The newest terms version asked about by 2.1 or later. */
+  termsAskedLatest: z.string().max(20).nullable().default(null),
   /** "Not now" to the terms turned sharing off; agreeing later turns it back on. */
   sharingPaused: z.boolean().default(false),
   /** The profile card friends see: lifetime totals, awards, the year of training, form, journeys (core/community/profile-card.ts). */

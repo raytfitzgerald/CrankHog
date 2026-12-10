@@ -56,7 +56,7 @@ export function startWaves(): void {
     const riding = rideStore.getState().active
     const c = settingsStore.getState().community
     if (busy || now < quietUntil) return
-    if (!cloudStore.getState().status.signedIn || !c.waves || !c.termsAgreed) return
+    if (!cloudStore.getState().status.signedIn || !c.waves || !(c.termsAgreed || c.termsAccepted)) return
     // out of sight and not riding, nobody's there to see a wave (main says when the Mac app's window is minimized or
     // hidden: its page can't tell, frame-pace.ts)
     if (!riding && (!windowShown() || (typeof document !== 'undefined' && document.hidden))) return

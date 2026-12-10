@@ -6,7 +6,7 @@
 // on their calendar too, so Home counts it down and a plan can build to it.
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
 import { RaceOddsSchema } from '@core/ai/schemas'
-import { boundTake, daysOut, lineDue, nextRaceCard, NOTE_MAX, trainingStatus, weeksOut, type CoachTake, type RaceCard } from '@core/crew-race/card'
+import { boundTake, clipNote, daysOut, lineDue, nextRaceCard, NOTE_MAX, takeDue, trainingStatus, weeksOut, type CoachTake, type RaceCard } from '@core/crew-race/card'
 import { courseRoute } from '@core/crew-race/course'
 import { predictionSpread, predictSplit, type Prediction, type RiderModel } from '@core/crew-race/predict'
 import { RACE_KIND_LABEL } from '@core/crew-race/types'
@@ -18,7 +18,7 @@ import { dateKey } from '@core/workout/schedule'
 import { coachContext, coachVoiceForFriends } from '../ai/client'
 import { coachPack } from '../coach/custom'
 import { aiReady } from '../coach/quips'
-import { currentFtp, currentProfile, DEFAULT_FTP_W, DEFAULT_WEIGHT_KG, ftpHistory } from '../db/athlete-repo'
+import { currentFtp, currentProfile, ftpHistory } from '../db/athlete-repo'
 import { db } from '../db/db'
 import { pmcSeries } from '../db/fitness'
 import { removeMarks, restoreMark } from '../plan/day-marks-repo'
@@ -34,11 +34,15 @@ export const bookShown = (): boolean => !isNative()
 /** The calendar mark a crew race keeps on this rider's calendar. */
 export const raceMarkId = (raceId: string) => `crew-race-${raceId}`
 
-/** This rider's numbers for the model: never sent anywhere. */
-export async function myRiderModel(now = Date.now()): Promise<RiderModel> {
+/**
+ * This rider's numbers for the model: never sent anywhere. Null without a real FTP and weight: a line from the app's
+ * defaults would be a guess the crew bets on.
+ */
+export async function myRiderModel(now = Date.now()): Promise<RiderModel | null> {
   const [ftp, profile] = await Promise.all([currentFtp(now), currentProfile(now)])
+  if (!ftp?.ftpW || !profile?.weightKg) return null
   const trainer = settingsStore.getState().trainer
-  return { ftpW: ftp?.ftpW ?? DEFAULT_FTP_W, weightKg: profile?.weightKg ?? DEFAULT_WEIGHT_KG, bikeKg: trainer.bikeKg, cda: trainer.cda }
+  return { ftpW: ftp.ftpW, weightKg: profile.weightKg, bikeKg: trainer.bikeKg, cda: trainer.cda }
 }
 
 const routes = new Map<string, Route>()
@@ -82,6 +86,7 @@ export async function myPrediction(race: CrewRace, now = Date.now()): Promise<{ 
   const route = bikeRoute(race)
   if (!route) return null
   const rider = await myRiderModel(now)
+  if (!rider) return null
   const prediction = predictSplit(route.profile, rider, { kind: race.kind, bunch: race.bunch, tempC: race.info.weather?.highC ?? null })
   if (!prediction) return null
   const ftps = await ftpHistory()
@@ -91,12 +96,28 @@ export async function myPrediction(race: CrewRace, now = Date.now()): Promise<{ 
   return { prediction, sigmaS }
 }
 
+/** Whether this device can give the coach's take: AI set up and the coach on. */
+async function canTake(): Promise<boolean> {
+  return settingsStore.getState().coach.enabled && (await aiReady())
+}
+
+/**
+ * Whether a coach's note is fit for crew-mates who aren't friends: no figures at all (no watts, kilos, FTP, dates or
+ * times), whatever the prompt said, and no listed word.
+ */
+export function noteFit(note: string | null): note is string {
+  return !!note && !/\d/.test(note) && !hasBlockedWords(note)
+}
+
 /** The coach's take on the line (AI), or null without AI or when it fails. The rider's name never goes. */
 async function coachTake(race: CrewRace, model: { seconds: number; sigmaS: number }, now: number): Promise<CoachTake | null> {
   const prefs = settingsStore.getState()
-  if (!prefs.coach.enabled || !(await aiReady())) return null
+  if (!(await canTake())) return null
   const route = bikeRoute(race)
-  const h = (s: number) => `${Math.floor(s / 3600)}:${String(Math.round((s % 3600) / 60)).padStart(2, '0')}`
+  const h = (s: number) => {
+    const m = Math.round(s / 60)
+    return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`
+  }
   const input = [
     coachVoiceForFriends(),
     `The race: ${RACE_KIND_LABEL[race.kind]}, on ${race.raceOn} (${daysOut(dateKey(now), race.raceOn)} days away)${race.bunch ? ', ridden in a bunch' : ''}.`,
@@ -115,8 +136,8 @@ async function coachTake(race: CrewRace, model: { seconds: number; sigmaS: numbe
     if (!parsed?.success) return null
     const bounded = boundTake(parsed.data)
     const tidy = cleanShoutOut(parsed.data.note)
-    const note = tidy && !hasBlockedWords(tidy) ? tidy.slice(0, NOTE_MAX) : null
-    return { ...bounded, note, coachName: note ? coachPack(prefs.coach.personaId).meta.name : null, at: now }
+    const note = noteFit(tidy) ? clipNote(tidy, NOTE_MAX) : null
+    return { ...bounded, note, coachName: note ? coachPack(prefs.coach.personaId).meta.name : null, coachId: note ? prefs.coach.personaId : null, at: now }
   } catch {
     return null
   }
@@ -126,27 +147,42 @@ async function coachTake(race: CrewRace, model: { seconds: number; sigmaS: numbe
 const changed = (a: RaceCard | null, b: RaceCard) =>
   !a || a.line?.centerS !== b.line?.centerS || a.line?.sigmaS !== b.line?.sigmaS || a.line?.note !== b.line?.note || a.status !== b.status || a.weeks.length !== b.weeks.length || b.at - a.at > DAY
 
+/** A short fingerprint of a whole course: any change to any point changes it. */
+function courseHash(pts: readonly (number | null)[]): string {
+  let h = 2166136261
+  for (const p of pts) {
+    const s = String(p)
+    for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
+    h = Math.imul(h ^ 44, 16777619)
+  }
+  return (h >>> 0).toString(36)
+}
+
 /** What a rider's line is set against: the parts of the race the prediction rides on. Changing any sets a fresh line. */
 export const raceBasis = (race: CrewRace): string =>
-  [race.kind, race.bunch ? 'bunch' : 'alone', race.raceOn, race.info.weather?.highC ?? '', race.bikeCourse ? `${race.bikeCourse.pts.length}:${race.bikeCourse.pts.slice(0, 3).join(',')}` : 'none'].join('|')
+  [race.kind, race.bunch ? 'bunch' : 'alone', race.raceOn, race.info.weather?.highC ?? '', race.bikeCourse ? `${race.bikeCourse.pts.length}:${courseHash(race.bikeCourse.pts)}` : 'none'].join('|')
 
 /**
  * Works out this rider's card for one race and puts it up when it changed. The line moves on Mondays (with the
- * coach's take, when they have AI) or when the race changes, and never once the race has started: bets stand on it.
+ * coach's take, when they have AI; a device without AI keeps the last take, and one with AI can still give this week's
+ * later in the week) or when the race changes. Nothing goes up once the race has started: the field is set and bets
+ * stand on it.
  */
-export async function publishRaceCard(race: CrewRace, mine: RaceEntry, now = Date.now()): Promise<RaceCard> {
+export async function publishRaceCard(race: CrewRace, mine: RaceEntry, now = Date.now()): Promise<RaceCard | null> {
+  if (now >= race.startsAt) return mine.card
   const today = dateKey(now)
   const pmc = await pmcSeries(60).catch(() => [])
   const status = trainingStatus(pmc, daysOut(today, race.raceOn))
   const basis = raceBasis(race)
+  const retake = mine.shares && takeDue(mine.card, now) && mine.card?.basis === basis && (await canTake())
   let card: RaceCard
-  if (mine.card?.line && (now >= race.startsAt || !lineDue(mine.card, now, basis))) {
+  if (mine.card?.line && !retake && !lineDue(mine.card, now, basis)) {
     card = { ...mine.card, at: now, status }
   } else {
     const model = await myPrediction(race, now)
     const seconds = model ? { seconds: model.prediction.seconds, sigmaS: model.sigmaS } : null
     const coach = seconds && mine.shares ? await coachTake(race, seconds, now) : null
-    card = nextRaceCard(mine.card, seconds, status, coach, { today, now, basis })
+    card = nextRaceCard(mine.card, seconds, status, coach, { today, now, basis, retake })
   }
   if (changed(mine.card, card)) await community.saveRaceCard(race.id, card, mine.shares)
   return card

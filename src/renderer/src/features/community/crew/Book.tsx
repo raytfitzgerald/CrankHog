@@ -12,7 +12,7 @@ import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronUp, HandCoins, Plus, X } from 'lucide-react'
 import type { Crew } from '@cloud/community'
 import type { CrewRace } from '@cloud/crew-race'
-import { checkBet, describeBet, describeLeg, formatSplit, gradeBet, ledger, withMissingAsDns } from '@core/crew-race/book'
+import { checkBet, describeBet, describeLeg, formatSplit, gradeBet, ledger, legRiders, withMissingAsDns } from '@core/crew-race/book'
 import { lineMove, lineOf, previousLine, resultsDueAt } from '@core/crew-race/card'
 import { americanFromProb, fastestOdds, formatOdds, h2hOdds, lineMenu, parlayOdds, probUnder, profit, type Offer } from '@core/crew-race/odds'
 import type { Bet, Leg, Line, Outcome, RaceResult } from '@core/crew-race/types'
@@ -23,7 +23,7 @@ import { cn } from '../../../ui/cn'
 import { Input, Select } from '../../../ui/form'
 import { useNow } from '../../../ui/useNow'
 import { LiveFigure } from './LiveFigure'
-import { changeTone, money, signedTime } from './format'
+import { changeTone, coachSays, money, signedTime } from './format'
 import { Empty } from '../shared'
 import type { CrewRaceState, useCrewRace } from './use-crew-race'
 
@@ -42,7 +42,7 @@ const sameLine = (a: Leg, b: Leg) => JSON.stringify({ ...a, odds: 0 }) === JSON.
 /** A bet line's key, whatever its odds: where the money on it is added up. */
 const legKey = (l: Leg) => (l.market === 'ou' ? `ou|${l.rider}|${l.side}|${l.lineS}` : l.market === 'h2h' ? `h2h|${l.rider}|${l.other}` : `fastest|${l.rider}`)
 
-function OddsButton({ leg, label, slip, onToggle, blocked, was = null, hot = false }: { leg: Leg; label: string; slip: readonly Leg[]; onToggle: (l: Leg) => void; blocked: string | null; was?: number | null; hot?: boolean }) {
+function OddsButton({ leg, label, said, slip, onToggle, blocked, was = null, hot = false }: { leg: Leg; label: string; said: string; slip: readonly Leg[]; onToggle: (l: Leg) => void; blocked: string | null; was?: number | null; hot?: boolean }) {
   const on = slip.some((l) => sameLine(l, leg))
   const moved = was !== null && was !== leg.odds
   return (
@@ -56,6 +56,7 @@ function OddsButton({ leg, label, slip, onToggle, blocked, was = null, hot = fal
         on ? 'border-board bg-board text-night' : 'border-board/25 text-board hover:bg-board/10',
       )}
       aria-pressed={on}
+      aria-label={`${said} at ${formatOdds(leg.odds)}${moved ? `, was ${formatOdds(was)}` : ''}${hot ? ', most money' : ''}${blocked ? `. ${blocked}` : ''}`}
     >
       <span className="truncate">{label}</span>
       <span className="flex flex-col items-end leading-tight">
@@ -66,7 +67,7 @@ function OddsButton({ leg, label, slip, onToggle, blocked, was = null, hot = fal
           </span>
         )}
       </span>
-      {hot && <span className="absolute -right-1.5 -top-2 rounded bg-accent px-1 text-[9px] font-bold uppercase tracking-wide text-on-accent">Most money</span>}
+      {hot && <span className="absolute -right-1.5 -top-2 rounded border border-night bg-board px-1 text-[9px] font-bold uppercase tracking-wide text-night">Most money</span>}
     </button>
   )
 }
@@ -107,26 +108,36 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
   const [askWho, setAskWho] = useState('')
 
   const entries = state.entries
-  const lines = useMemo(() => entries.map((e) => lineOf(e.userId, e.shares ? e.card : null)).filter((l): l is Line => l !== null), [entries])
-  const inBook = useMemo(() => new Set(lines.map((l) => l.userId)), [lines])
+  // in the book: sharing the prediction and in it by choice, with a line
+  const lines = useMemo(() => entries.map((e) => lineOf(e.userId, e.shares && e.inBook ? e.card : null)).filter((l): l is Line => l !== null), [entries])
+  // from the start, the field written down at the gun, the same for everyone; before it, the book as it is now
+  const fieldIds = useMemo(() => (state.field?.closed ? state.field.riders.map((r) => r.userId) : lines.map((l) => l.userId)), [state.field, lines])
+  const inBook = useMemo(() => new Set(fieldIds), [fieldIds])
+  const fastestAll = useMemo(() => fastestOdds(lines), [lines])
   const name = (id: string) => (id === me ? 'You' : (entries.find((e) => e.userId === id)?.name ?? people.get(id) ?? 'Rider'))
   /** A rider's name inside a sentence. */
   const inner = (id: string) => (id === me ? 'you' : name(id))
-  const open = now < race.startsAt
+  // betting closes at the start, or at the first result if one comes in early
+  const anyResult = entries.some((e) => e.result) || !!state.field?.riders.some((r) => r.result)
+  const open = now < race.startsAt && !anyResult
   const bookie = race.bookieStatus === 'accepted' ? race.bookie : null
   const owner = crew.owner === me
   const usingVia: Bet['via'] = via ?? (bookie && bookie !== me ? 'book' : 'offer')
 
+  const bets = state.bets
   const results = useMemo(() => {
     const m = new Map<string, RaceResult>()
+    // the field's results come with it, the same for everyone; anyone else's from the entries
     for (const e of entries) if (e.result) m.set(e.userId, e.result)
-    return withMissingAsDns(m, [...inBook], now, resultsDueAt(race.raceOn))
-  }, [entries, inBook, now, race.raceOn])
-  const field = useMemo(() => [...inBook], [inBook])
+    for (const r of state.field?.riders ?? []) if (r.result) m.set(r.userId, r.result)
+    // every rider in the field or named on a bet: one who never gave a result counts as not starting once results are due
+    const named = new Set([...fieldIds, ...bets.flatMap((b) => b.legs.flatMap(legRiders))])
+    return withMissingAsDns(m, [...named], now, resultsDueAt(race.raceOn))
+  }, [entries, state.field, fieldIds, bets, now, race.raceOn])
+  const field = fieldIds
   const grade = (b: Bet) => gradeBet(b, results, field, { now, closesAt: race.startsAt })
 
   // where the money is: every stake on a line, single bets and parlay legs alike
-  const bets = state.bets
   const hot = useMemo(() => {
     const sums = new Map<string, number>()
     for (const b of bets) for (const l of b.legs) sums.set(legKey(l), (sums.get(legKey(l)) ?? 0) + b.stake)
@@ -140,6 +151,9 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
     setMsg(null)
     setSlip((s) => {
       if (s.some((l) => sameLine(l, leg))) return s.filter((l) => !sameLine(l, leg))
+      // a fastest bike split goes on its own: it replaces the slip, and anything added after replaces it
+      if (leg.market === 'fastest') return [leg]
+      s = s.filter((l) => l.market !== 'fastest')
       // a rider's line replaces any other leg about them: a parlay's legs are each about a different rider
       const riders = new Set([leg.rider, ...(leg.market === 'h2h' ? [leg.other] : [])])
       const kept = s.filter((l) => !riders.has(l.rider) && !(l.market === 'h2h' && riders.has(l.other)))
@@ -175,10 +189,11 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
   const offers = bets.filter((b) => b.via === 'offer' && b.counter === null && open)
   const matched = bets.filter((b) => b.counter !== null)
   const owed = ledger(matched, grade)
-  const squared = (from: string, to: string) => state.squares.find((s) => s.payer === from && s.payee === to)
+  // settled only for the amount owed now: a result changed since makes it a new debt
+  const squared = (from: string, to: string, amount: number) => state.squares.find((s) => s.payer === from && s.payee === to && Math.abs(s.amount - amount) < 0.005)
   const allIn = matched.length > 0 && matched.every((b) => grade(b).outcome !== 'pending')
   const crewIds = [...new Set([...entries.map((e) => e.userId), ...people.keys()])]
-  const closed = 'Betting closed when the race started.'
+  const closed = now < race.startsAt ? 'Betting closed when the first result came in.' : 'Betting closed when the race started.'
 
   const offerRow = (o: Offer, l: Line, prev: Line | null) => {
     const under: Leg = { market: 'ou', rider: l.userId, side: 'under', lineS: o.lineS, odds: o.under }
@@ -187,8 +202,8 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
     return (
       <div key={o.lineS} className="flex flex-wrap items-center gap-2">
         <span className="w-14 font-display text-sm tabular-nums text-board/70">{formatSplit(o.lineS)}</span>
-        <OddsButton leg={under} label="Under" slip={slip} onToggle={toggle} blocked={open ? blockedFor(under) : closed} was={p === null ? null : americanFromProb(p)} hot={hot === legKey(under)} />
-        <OddsButton leg={over} label="Over" slip={slip} onToggle={toggle} blocked={open ? blockedFor(over) : closed} was={p === null ? null : americanFromProb(1 - p)} hot={hot === legKey(over)} />
+        <OddsButton leg={under} label="Under" said={describeLeg(under, name)} slip={slip} onToggle={toggle} blocked={open ? blockedFor(under) : closed} was={p === null ? null : americanFromProb(p)} hot={hot === legKey(under)} />
+        <OddsButton leg={over} label="Over" said={describeLeg(over, name)} slip={slip} onToggle={toggle} blocked={open ? blockedFor(over) : closed} was={p === null ? null : americanFromProb(1 - p)} hot={hot === legKey(over)} />
       </div>
     )
   }
@@ -264,7 +279,7 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
                   return h ? ({ market: 'h2h', rider: l.userId, other: b.userId, odds: h.a } satisfies Leg) : null
                 })
                 .filter((x): x is Extract<Leg, { market: 'h2h' }> => x !== null)
-              const fastest = fastestOdds(lines).find((f) => f.userId === l.userId)
+              const fastest = fastestAll.find((f) => f.userId === l.userId)
               const fastestLeg: Leg | null = fastest ? { market: 'fastest', rider: l.userId, odds: fastest.odds } : null
               const extras = menu.more.length > 0 || rivals.length > 0 || fastestLeg !== null
               return (
@@ -290,7 +305,7 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
                         {opened ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />} {opened ? 'Fewer lines' : 'More lines'}
                       </button>
                     )}
-                    {e.card?.line?.note && <span className="w-full text-xs italic text-board/70">{(e.card.line.coachName ? `${e.card.line.coachName}: ` : '') + e.card.line.note}</span>}
+                    {e.card?.line?.note && <span className="w-full text-xs italic text-board/70">{coachSays(e.card.line)}</span>}
                   </div>
                   {menu.main && offerRow(menu.main, l, prev)}
                   {opened && (
@@ -301,7 +316,7 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
                           <div className="eyebrow text-board/60">Head to head</div>
                           <div className="flex flex-wrap gap-2">
                             {rivals.map((leg) => (
-                              <OddsButton key={leg.other} leg={leg} label={`To beat ${name(leg.other)}`} slip={slip} onToggle={toggle} blocked={open ? blockedFor(leg) : closed} hot={hot === legKey(leg)} />
+                              <OddsButton key={leg.other} leg={leg} label={`To beat ${name(leg.other)}`} said={describeLeg(leg, name)} slip={slip} onToggle={toggle} blocked={open ? blockedFor(leg) : closed} hot={hot === legKey(leg)} />
                             ))}
                           </div>
                         </div>
@@ -309,7 +324,7 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
                       {fastestLeg && (
                         <div className="space-y-1.5">
                           <div className="eyebrow text-board/60">Fastest bike split</div>
-                          <OddsButton leg={fastestLeg} label="Fastest of all" slip={slip} onToggle={toggle} blocked={open ? blockedFor(fastestLeg) : closed} hot={hot === legKey(fastestLeg)} />
+                          <OddsButton leg={fastestLeg} label="Fastest of all" said={describeLeg(fastestLeg, name)} slip={slip} onToggle={toggle} blocked={open ? blockedFor(fastestLeg) : closed} hot={hot === legKey(fastestLeg)} />
                         </div>
                       )}
                     </div>
@@ -322,7 +337,7 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
 
         {/* the bet slip, as a ticket */}
         {slip.length > 0 && open && (
-          <div className="relative mx-auto max-w-md rounded-xl border border-line-strong bg-panel-2 shadow-sm" data-testid="bet-slip">
+          <div className="relative mx-auto max-w-md rounded-xl border border-line-strong bg-panel-2" data-testid="bet-slip">
             <div className="space-y-2 p-4">
               <div className="flex items-baseline justify-between">
                 <span className="eyebrow">{slip.length > 1 ? `Parlay · ${slip.length} legs` : 'Bet slip'}</span>
@@ -426,7 +441,7 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
             <div className="eyebrow">Settle up{allIn ? '' : ' (so far: some results aren’t in)'}</div>
             <ul className="space-y-2 text-sm">
               {owed.map((o) => {
-                const sq = squared(o.from, o.to)
+                const sq = squared(o.from, o.to, o.amount)
                 return (
                   <li key={`${o.from}-${o.to}`} className="flex flex-wrap items-center gap-3">
                     <span className="flex-1">

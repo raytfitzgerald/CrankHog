@@ -4,7 +4,7 @@
 // takes a bet, gives a result, runs the book or settles up. Everything goes
 // through the word filter, can be reported and is reached by blocks and bans;
 // whoever runs the crew can take any post down.
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AtSign, Flag, Smile, Trash2 } from 'lucide-react'
 import type { Crew } from '@cloud/community'
 import type { AvatarCard } from '@core/avatar/card'
@@ -25,7 +25,7 @@ import { Empty } from '../shared'
 import { BOOK_LINES, postLine } from './format'
 import { Sticker, StickerPicker } from './Sticker'
 import { LiveFigure } from './LiveFigure'
-import { bookShown } from './use-crew-race'
+import { bookShown, onScreen } from './use-crew-race'
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const POST_MAX = 280
@@ -34,7 +34,19 @@ const PAGE = 40
 /** A post's picture, fetched when it comes into view. */
 function PostPicture({ path }: { path: string }) {
   const [url, setUrl] = useState<string | null | undefined>(undefined)
+  // without an observer to ask (an old engine), it's in view at once
+  const [seen, setSeen] = useState(() => typeof IntersectionObserver === 'undefined')
+  const box = useRef<HTMLDivElement | null>(null)
+  // fetched only once it scrolls near the screen: a long board doesn't download every picture at once
   useEffect(() => {
+    const el = box.current
+    if (!el || seen) return
+    const io = new IntersectionObserver(([e]) => e?.isIntersecting && setSeen(true), { rootMargin: '400px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [seen])
+  useEffect(() => {
+    if (!seen) return
     let live = true
     let made: string | null = null
     void community
@@ -50,9 +62,9 @@ function PostPicture({ path }: { path: string }) {
       live = false
       if (made) URL.revokeObjectURL(made)
     }
-  }, [path])
+  }, [path, seen])
   if (url === null) return <div className="text-xs text-ink-faint">The picture isn’t there any more.</div>
-  if (!url) return <div className="aspect-video w-full max-w-md animate-pulse rounded-xl bg-panel-2" />
+  if (!url) return <div ref={box} className="aspect-video w-full max-w-md rounded-xl bg-panel-2 motion-safe:animate-pulse" />
   return <img src={url} alt="A ride picture" className="max-h-96 w-full max-w-md rounded-xl border border-line object-contain" />
 }
 
@@ -118,7 +130,7 @@ export function SmackBoard({ crew, me, people, avatars }: { crew: Crew; me: stri
         (e: unknown) => live && setError(errorText(e)),
       )
     void once()
-    const t = setInterval(() => document.visibilityState === 'visible' && void once(), 30_000)
+    const t = setInterval(() => onScreen() && void once(), 30_000)
     return () => {
       live = false
       clearInterval(t)
@@ -160,7 +172,9 @@ export function SmackBoard({ crew, me, people, avatars }: { crew: Crew; me: stri
     await community.reactCrewPost(p.id, kind, on).catch(() => void load())
   }
 
+  const [removing, setRemoving] = useState<string | null>(null)
   const remove = async (p: CrewPost) => {
+    setRemoving(null)
     setPosts((ps) => (ps ?? []).filter((x) => x.id !== p.id))
     await community.deleteCrewPost(p.id).catch(() => void load())
   }
@@ -278,30 +292,41 @@ export function SmackBoard({ crew, me, people, avatars }: { crew: Crew; me: stri
                           aria-pressed={gave}
                           title={REACTION_LABEL[k]}
                           aria-label={REACTION_LABEL[k]}
-                          className={cn('flex items-center gap-1 rounded-lg px-1.5 py-1 text-xs text-ink-dim hover:bg-panel-2', gave && 'bg-panel-3 text-ink')}
+                          className={cn('flex min-h-9 min-w-9 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-xs text-ink-dim hover:bg-panel-2 pointer-fine:min-h-0 pointer-fine:min-w-0 pointer-fine:px-1.5 pointer-fine:py-1', gave && 'bg-panel-3 text-ink')}
                         >
-                          <ReactionIcon kind={k} className={cn('size-3.5', gave && k !== 'hog' && 'text-accent')} />
+                          <ReactionIcon kind={k} className={cn('size-4 pointer-fine:size-3.5', gave && k !== 'hog' && 'text-accent')} />
                           {these.length > 0 && <span className="tabular-nums">{these.length}</span>}
                         </button>
                       )
                     })}
                   </div>
-                  <div className="flex items-center opacity-60 transition-opacity group-hover:opacity-100">
-                  {(mine || owner) && (
-                    <button type="button" className="p-1 text-ink-faint hover:text-bad" aria-label={mine ? 'Delete your post' : 'Take this post down'} title={mine ? 'Delete' : 'Take it down'} onClick={() => void remove(p)}>
-                      <Trash2 className="size-3.5" />
-                    </button>
-                  )}
+                  {/* faint until hovered with a mouse; on a touch screen, where nothing hovers, at full strength and full size */}
+                  <div className="flex items-center pointer-fine:opacity-60 pointer-fine:transition-opacity pointer-fine:group-hover:opacity-100">
+                  {(mine || owner) &&
+                    (removing === p.id ? (
+                      <span className="flex items-center gap-1 text-xs">
+                        <button type="button" className="rounded-lg px-2 py-1.5 font-semibold text-bad hover:bg-panel-2" onClick={() => void remove(p)} data-testid="confirm-remove-post">
+                          {mine ? 'Delete' : 'Take it down'}
+                        </button>
+                        <button type="button" className="rounded-lg px-2 py-1.5 text-ink-dim hover:bg-panel-2" onClick={() => setRemoving(null)}>
+                          Keep
+                        </button>
+                      </span>
+                    ) : (
+                      <button type="button" className="grid min-h-9 min-w-9 place-items-center rounded-lg text-ink-faint hover:text-bad pointer-fine:min-h-0 pointer-fine:min-w-0 pointer-fine:p-1" aria-label={mine ? 'Delete your post' : 'Take this post down'} title={mine ? 'Delete' : 'Take it down'} onClick={() => setRemoving(p.id)}>
+                        <Trash2 className="size-4 pointer-fine:size-3.5" />
+                      </button>
+                    ))}
                   {!mine && (
                     <>
                       <button
                         type="button"
-                        className="p-1 text-ink-faint hover:text-bad"
+                        className="grid min-h-9 min-w-9 place-items-center rounded-lg text-ink-faint hover:text-bad pointer-fine:min-h-0 pointer-fine:min-w-0 pointer-fine:p-1"
                         aria-label="Report this post"
                         data-testid="report-post"
                         onClick={() => openReport({ kind: 'crew_post', id: p.id, rider: { userId: p.author, name: p.name } }, () => void load())}
                       >
-                        <Flag className="size-3.5" />
+                        <Flag className="size-4 pointer-fine:size-3.5" />
                       </button>
                       <SafetyMenu rider={{ userId: p.author, name: p.name }} onReported={() => void load()} onBlocked={() => void load()} />
                     </>

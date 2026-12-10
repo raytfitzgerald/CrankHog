@@ -14,7 +14,7 @@ import { cn } from '../../../ui/cn'
 import { RiderFace } from '../shared'
 import { useNow } from '../../../ui/useNow'
 import { paintArt } from './figure-loop'
-import { changeTone, signedTime } from './format'
+import { changeTone, coachSays, signedTime } from './format'
 import { LiveFigure } from './LiveFigure'
 
 /** Moved this much slower on Monday, a rider looks it. */
@@ -103,9 +103,8 @@ export function PredictionList({ entries, me }: { entries: readonly RaceEntry[];
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm">{e.userId === me ? 'You' : e.name}</div>
               {line?.note && (
-                <div className="truncate text-xs text-ink-dim" title={line.note}>
-                  {line.coachName ? `${line.coachName}: ` : ''}
-                  {line.note}
+                <div className="truncate text-xs text-ink-dim" title={coachSays(line)}>
+                  {coachSays(line)}
                 </div>
               )}
               {!line && <div className="text-xs text-ink-faint">{e.shares ? 'No prediction yet: it comes with the next sync, once there’s a bike course.' : 'Keeps their prediction to themselves.'}</div>}
@@ -127,7 +126,7 @@ export function PredictionList({ entries, me }: { entries: readonly RaceEntry[];
 const BLOCK = { 1: 'h-24', 2: 'h-16', 3: 'h-10' } as const
 
 /** The three fastest bike splits on their blocks, second, first, third. */
-export function Podium({ entries }: { entries: readonly RaceEntry[] }) {
+export function Podium({ entries, me }: { entries: readonly RaceEntry[]; me: string | null }) {
   const finished = entries.filter((e) => e.result?.status === 'finished' && e.result.seconds !== null).sort((a, b) => a.result!.seconds! - b.result!.seconds!)
   const top = finished.slice(0, 3)
   if (top.length === 0) return null
@@ -139,7 +138,7 @@ export function Podium({ entries }: { entries: readonly RaceEntry[] }) {
         return (
           <div key={e.userId} className="flex w-28 flex-col items-center">
             <LiveFigure card={e.avatar} seed={e.userId} mood={0.8} emote={place === 1 ? 'cheer' : null} style={{ height: place === 1 ? 88 : 72 }} />
-            <div className="mt-1 max-w-full truncate text-sm font-semibold">{e.name}</div>
+            <div className="mt-1 max-w-full truncate text-sm font-semibold">{e.userId === me ? 'You' : e.name}</div>
             <div className="font-display text-sm tabular-nums text-ink-dim">{formatSplit(e.result!.seconds!, true)}</div>
             <div className={cn('mt-1 grid w-full place-items-center rounded-t-lg border border-b-0 border-line bg-panel-2 font-display text-2xl font-bold', BLOCK[place])}>{place}</div>
           </div>
@@ -151,8 +150,9 @@ export function Podium({ entries }: { entries: readonly RaceEntry[] }) {
 
 /** Everyone's result against their prediction, fastest first; DNF and DNS at the foot. */
 export function ResultsList({ entries, me }: { entries: readonly RaceEntry[]; me: string | null }) {
-  const rank = (e: RaceEntry) => (e.result?.status === 'finished' ? e.result.seconds! : e.result ? Infinity : Infinity - 1)
-  const sorted = [...entries].sort((a, b) => rank(a) - rank(b))
+  // finished by time, then did not finish or start, then waiting
+  const rank = (e: RaceEntry): [number, number] => (e.result?.status === 'finished' ? [0, e.result.seconds!] : e.result ? [1, 0] : [2, 0])
+  const sorted = [...entries].sort((a, b) => rank(a)[0] - rank(b)[0] || rank(a)[1] - rank(b)[1])
   return (
     <ol className="divide-y divide-line" data-testid="results-list">
       {sorted.map((e, i) => {

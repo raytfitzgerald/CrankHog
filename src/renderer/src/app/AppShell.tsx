@@ -103,11 +103,17 @@ function NavLink({ item: { to, label, icon: Icon, badge, badgeLabel } }: { item:
   )
 }
 
-/** While Community is open, the rider's crews under it, each a way to its Home tab. */
+/** The most crews listed under Community before the rest are left to the Crews tab. */
+const SIDEBAR_CREWS = 3
+
+/** While Community is open, the rider's crews under it, each a way to its Home tab (the first few, and the way to the rest). */
 function CrewLinks() {
   const path = useRouterState({ select: (s) => s.location.pathname })
-  const crews = useCommunity((s) => s.crews).filter((c) => c.myStatus === 'member')
-  if (!path.startsWith('/community') || crews.length === 0) return null
+  const all = useCommunity((s) => s.crews).filter((c) => c.myStatus === 'member')
+  if (!path.startsWith('/community') || all.length === 0) return null
+  // the crew open now always shows, even past the first few
+  const open = all.find((c) => path === `/community/crew/${c.id}`)
+  const crews = [...all.slice(0, SIDEBAR_CREWS), ...(open && !all.slice(0, SIDEBAR_CREWS).includes(open) ? [open] : [])]
   return (
     <div className="ml-5 flex flex-col gap-0.5 border-l border-line py-0.5 pl-2" aria-label="Your crews" role="group" data-testid="sidebar-crews">
       {crews.map((c) => (
@@ -123,6 +129,11 @@ function CrewLinks() {
           {c.name}
         </Link>
       ))}
+      {all.length > crews.length && (
+        <Link to="/community" search={{ tab: 'crews' }} className="no-drag rounded-md px-2 py-1 text-xs text-ink-faint transition-colors hover:bg-panel-2 hover:text-ink [@media(max-height:820px)]:py-0.5">
+          All {all.length} crews
+        </Link>
+      )}
     </div>
   )
 }

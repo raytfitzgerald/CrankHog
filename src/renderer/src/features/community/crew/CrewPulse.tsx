@@ -12,6 +12,9 @@ import { Card, CardBody, CardHeader } from '../../../ui/Card'
 import { useNow } from '../../../ui/useNow'
 import { formatMetric } from '../metric'
 import { RiderFace } from '../shared'
+import { Button } from '../../../ui/Button'
+import { bookShown } from '../../../community/crew-race'
+import { BOOK_LINES, postLine } from './format'
 import { LiveFigure } from './LiveFigure'
 import { Sticker } from './Sticker'
 
@@ -29,13 +32,18 @@ export function CrewPulse({ crew, me, avatars, onTab }: { crew: Crew; me: string
       .then((b) => live && setWeek(b.filter((m) => m.status === 'member')))
       .catch(() => live && setWeek([]))
     community
-      .crewPosts(crew.id, null, 12)
-      .then((p) => live && setPosts(p.filter((x) => x.kind === 'post').slice(0, 3)))
+      .crewPosts(crew.id, null, 40)
+      .then((p) => {
+        if (!live) return
+        // the latest posts; with none, the latest of the app's lines (joins, bets, results), so a busy board isn't "quiet"
+        const said = p.filter((x) => x.kind === 'post')
+        setPosts((said.length ? said : p.filter((x) => postLine(x, me, (id) => (id === me ? 'you' : 'a crew-mate')) !== null && (bookShown() || !BOOK_LINES.has(x.kind)))).slice(0, 3))
+      })
       .catch(() => live && setPosts([]))
     return () => {
       live = false
     }
-  }, [crew.id, from])
+  }, [crew.id, from, me])
   const top = [...(week ?? [])].sort((a, b) => b.distanceM - a.distanceM).slice(0, 3)
   const total = (week ?? []).reduce((s, m) => s + m.distanceM, 0)
   // second, first, third, as on a podium
@@ -62,9 +70,9 @@ export function CrewPulse({ crew, me, avatars, onTab }: { crew: Crew; me: string
               })}
             </div>
           )}
-          <button type="button" className="mt-3 text-sm text-accent hover:underline" onClick={() => onTab('board')}>
+          <Button size="sm" variant="ghost" className="mt-3" onClick={() => onTab('board')}>
             The whole board
-          </button>
+          </Button>
         </CardBody>
       </Card>
       <Card>
@@ -80,15 +88,15 @@ export function CrewPulse({ crew, me, avatars, onTab }: { crew: Crew; me: string
                 <RiderFace rider={p} size="sm" />
                 <div className="min-w-0 flex-1">
                   <span className="font-semibold">{p.author === me ? 'You' : p.name}</span> <span className="text-xs text-ink-faint">{timeAgo(p.at, now)}</span>
-                  {p.body && <p className="line-clamp-2 text-ink-dim">{p.body}</p>}
+                  {p.kind === 'post' ? p.body && <p className="line-clamp-2 text-ink-dim">{p.body}</p> : <p className="line-clamp-2 text-ink-dim">{postLine(p, me, (id) => (id === me ? 'you' : 'a crew-mate'))}</p>}
                 </div>
                 {p.sticker && <Sticker id={p.sticker} size={40} />}
               </div>
             ))
           )}
-          <button type="button" className="text-sm text-accent hover:underline" onClick={() => onTab('smack')}>
+          <Button size="sm" variant="ghost" onClick={() => onTab('smack')}>
             Have your say
-          </button>
+          </Button>
         </CardBody>
       </Card>
     </div>

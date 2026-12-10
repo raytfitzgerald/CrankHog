@@ -8,8 +8,9 @@ import { execFileSync } from 'node:child_process'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { shareCourse } from '@core/crew-race/course'
 import { nextRaceCard } from '@core/crew-race/card'
+import { fastestOdds, h2hOdds, lineMenu, parlayOdds } from '@core/crew-race/odds'
 import { syntheticPoints } from '@core/routes/synthetic'
-import type { Leg } from '@core/crew-race/types'
+import type { Leg, Line } from '@core/crew-race/types'
 import { CloudApi, type CloudConfig } from './api'
 
 const LIVE = !!process.env.CRANKHOG_LIVE_SUPABASE
@@ -102,17 +103,17 @@ describe.skipIf(!LIVE)('crew races, the book and the smack board, against a loca
 
   it('shows a crew-mate who isn’t a friend the card only while it’s shared, and never anything else', async () => {
     for (const w of ['a', 'b', 'c'] as const) {
-      await api[w].community.race.join(race, true)
+      await api[w].community.race.join(race, true, true)
       const card = nextRaceCard(null, { seconds: { a: 9_000, b: 9_600, c: 10_200 }[w], sigmaS: 500 }, 'building', null, { today: today(), now: Date.now(), basis: 'live' })
       await api[w].community.race.saveCard(race, card, true)
     }
     const fromCat = await api.c.community.race.entries(race)
     expect(fromCat.map((e) => e.name).sort()).toEqual(['Ada', 'Ben', 'Cat'])
     expect(fromCat.find((e) => e.userId === uid.b)!.card!.line!.centerS).toBe(9_600)
-    await api.b.community.race.join(race, false)
+    await api.b.community.race.join(race, false, true)
     expect((await api.c.community.race.entries(race)).find((e) => e.userId === uid.b)!.card).toBeNull()
     expect((await api.b.community.race.entries(race)).find((e) => e.userId === uid.b)!.card).not.toBeNull()
-    await api.b.community.race.join(race, true)
+    await api.b.community.race.join(race, true, true)
     expect(await api.d.community.race.entries(race)).toEqual([])
     // joining went on the smack board
     expect((await api.c.community.race.posts(crew, null, 50)).filter((p) => p.kind === 'joined')).toHaveLength(3)
@@ -172,57 +173,136 @@ describe.skipIf(!LIVE)('crew races, the book and the smack board, against a loca
     expect((await api.c.community.race.list(race)).some((l) => l.id === dinner)).toBe(false)
   })
 
+  // the riders' lines as their cards set them (Ada 2:30, Ben 2:40, Cat 2:50, give or take 500 s), and legs priced off them
+  const LINE_S = { a: 9_000, b: 9_600, c: 10_200 } as const
+  const lineOfRider = (w: 'a' | 'b' | 'c'): Line => ({ userId: uid[w], centerS: LINE_S[w], sigmaS: 500 })
+  const ou = (w: 'a' | 'b' | 'c', side: 'under' | 'over', lineS: number = LINE_S[w]): Extract<Leg, { market: 'ou' }> => {
+    const menu = lineMenu(lineOfRider(w))
+    const o = [menu.main, ...menu.more].find((x) => x?.lineS === lineS)!
+    return { market: 'ou', rider: uid[w], side, lineS, odds: side === 'under' ? o.under : o.over }
+  }
+  const h2h = (w: 'a' | 'b' | 'c', other: 'a' | 'b' | 'c'): Leg => ({ market: 'h2h', rider: uid[w], other: uid[other], odds: h2hOdds(lineOfRider(w), lineOfRider(other))!.a })
+
   it('never pays anyone for their own slow ride, and puts bets on the smack board', async () => {
-    const over = (rider: string): Leg => ({ market: 'ou', rider, side: 'over', lineS: 9_600, odds: 100 })
-    const under = (rider: string): Leg => ({ market: 'ou', rider, side: 'under', lineS: 10_200, odds: 100 })
-    await expect(api.b.community.race.placeBet(race, 'offer', [over(uid.b)], 100, 10)).rejects.toThrow(/betting on yourself going slower|bet on yourself going slower/)
-    await expect(api.b.community.race.placeBet(race, 'offer', [{ market: 'h2h', rider: uid.a, other: uid.b, odds: 150 }], 150, 10)).rejects.toThrow(/yourself going slower/)
-    await expect(api.b.community.race.placeBet(race, 'offer', [under(uid.c), under(uid.c)], 300, 10)).rejects.toThrow(/different rider/)
-    await expect(api.b.community.race.placeBet(race, 'offer', [under(uid.c)], 100, 101)).rejects.toThrow(/\$1 to \$100/)
-    const offer = await api.b.community.race.placeBet(race, 'offer', [under(uid.c)], 120, 10)
+    await expect(api.b.community.race.placeBet(race, 'offer', [ou('b', 'over')], ou('b', 'over').odds, 10)).rejects.toThrow(/bet on yourself going slower/)
+    await expect(api.b.community.race.placeBet(race, 'offer', [h2h('a', 'b')], h2h('a', 'b').odds, 10)).rejects.toThrow(/yourself going slower/)
+    await expect(api.b.community.race.placeBet(race, 'offer', [ou('c', 'under'), ou('c', 'under')], 300, 10)).rejects.toThrow(/different rider/)
+    await expect(api.b.community.race.placeBet(race, 'offer', [ou('c', 'under')], ou('c', 'under').odds, 101)).rejects.toThrow(/\$1 to \$100/)
+    const offer = await api.b.community.race.placeBet(race, 'offer', [ou('c', 'under')], ou('c', 'under').odds, 10)
     await expect(api.c.community.race.takeBet(offer)).rejects.toThrow(/win by riding slower/)
     await expect(api.b.community.race.takeBet(offer)).rejects.toThrow(/your own bet/)
     await expect(api.d.community.race.takeBet(offer)).rejects.toThrow()
     await api.a.community.race.takeBet(offer)
     await expect(api.a.community.race.takeBet(offer)).rejects.toThrow(/took that bet already/)
     const bets = await api.c.community.race.bets(race)
-    expect(bets.find((x) => x.id === offer)).toEqual(expect.objectContaining({ bettor: uid.b, counter: uid.a, via: 'offer', stake: 10, odds: 120 }))
+    expect(bets.find((x) => x.id === offer)).toEqual(expect.objectContaining({ bettor: uid.b, counter: uid.a, via: 'offer', stake: 10, odds: ou('c', 'under').odds }))
     const lines = (await api.c.community.race.posts(crew, null, 50)).map((p) => p.kind)
     expect(lines).toContain('bet')
     expect(lines).toContain('took')
-    // a parlay of two riders
-    await api.c.community.race.placeBet(race, 'offer', [under(uid.a), over(uid.b)], 300, 5)
+    // a parlay of two riders, at its legs' odds multiplied
+    const legs = [ou('a', 'under'), ou('b', 'over')]
+    await api.c.community.race.placeBet(race, 'offer', legs, parlayOdds(legs.map((l) => l.odds)), 5)
+  })
+
+  it('prices every bet itself: whole odds near the fair price, lines on the board, a parlay its legs multiplied', async () => {
+    const fair = ou('a', 'under')
+    const refused = (legs: Leg[], odds: number, why: RegExp) => expect(api.c.community.race.placeBet(race, 'offer', legs, odds, 100)).rejects.toThrow(why)
+    // a million to one on a sure thing, odds that can't be, or not whole: none of them is a bet the book offers
+    await refused([{ ...fair, odds: 1_000_000 }], 1_000_000, /isn.t a bet the book offers/)
+    await refused([{ ...fair, odds: 0 }], 100, /isn.t a bet the book offers/)
+    await refused([{ ...fair, odds: -1 }], 100, /isn.t a bet the book offers/)
+    await refused([{ ...fair, odds: 150.5 }], 150, /isn.t a bet the book offers/)
+    // a line that isn't on the board, a time no line is near, and odds far from the fair price
+    await refused([{ ...fair, lineS: 9_001 }], fair.odds, /isn.t on the board/)
+    await refused([{ ...fair, lineS: 48 * 3600 }], fair.odds, /isn.t on the board/)
+    await refused([{ ...fair, odds: fair.odds > 0 ? fair.odds * 3 : 300 }], fair.odds > 0 ? fair.odds * 3 : 300, /odds have moved/)
+    // a parlay's odds are its legs' multiplied, and a fastest bet goes on its own
+    await refused([ou('a', 'under'), ou('b', 'over')], 5000, /don.t match its legs/)
+    await refused([{ market: 'fastest', rider: uid.a, odds: 150 }, ou('c', 'over')], 400, /on its own/)
+    // a rider in the book can't back anyone to be fastest
+    await refused([{ market: 'fastest', rider: uid.a, odds: 150 }], 150, /in the book yourself/)
+    // a leg goes in as its checked fields, nothing else
+    const id = await api.c.community.race.placeBet(race, 'offer', [{ ...ou('a', 'under'), note: 'x' } as unknown as Leg], ou('a', 'under').odds, 1)
+    expect(sql(`select legs::text from public.crew_bets where id = '${id}'`)).not.toContain('note')
+    await api.c.community.race.cancelBet(id)
+    // out of the book, Cat can back the fastest at a price between its head to heads' bounds
+    await api.c.community.race.join(race, true, false)
+    const field = [lineOfRider('a'), lineOfRider('b')]
+    const fast = fastestOdds(field).find((f) => f.userId === uid.a)!
+    const f = await api.c.community.race.placeBet(race, 'offer', [{ market: 'fastest', rider: uid.a, odds: fast.odds }], fast.odds, 1)
+    await api.c.community.race.cancelBet(f)
+    await api.c.community.race.join(race, true, true)
   })
 
   it('asks a bookie, who says yes, and keeps the bookie out of bets that name them', async () => {
     await expect(api.b.community.race.askBookie(race, uid.c)).rejects.toThrow(/picks the bookie/)
     await api.a.community.race.askBookie(race, uid.b)
     expect((await api.b.community.race.bookieAsks()).map((x) => x.raceId)).toContain(race)
-    await expect(api.c.community.race.placeBet(race, 'book', [under(uid.a)], 100, 10)).rejects.toThrow(/no bookie/)
+    await expect(api.c.community.race.placeBet(race, 'book', [ou('a', 'under')], ou('a', 'under').odds, 10)).rejects.toThrow(/no bookie/)
     await api.b.community.race.answerBookie(race, true)
     expect((await api.c.community.race.race(crew))!.bookieStatus).toBe('accepted')
-    const booked = await api.c.community.race.placeBet(race, 'book', [under(uid.a)], 100, 10)
+    const booked = await api.c.community.race.placeBet(race, 'book', [ou('a', 'under')], ou('a', 'under').odds, 10)
     expect((await api.a.community.race.bets(race)).find((x) => x.id === booked)!.counter).toBe(uid.b)
-    await expect(api.c.community.race.placeBet(race, 'book', [under(uid.b)], 100, 10)).rejects.toThrow(/names the bookie/)
-    await expect(api.b.community.race.placeBet(race, 'book', [under(uid.c)], 100, 10)).rejects.toThrow(/bookie bets person to person/)
+    await expect(api.c.community.race.placeBet(race, 'book', [ou('b', 'under')], ou('b', 'under').odds, 10)).rejects.toThrow(/names the bookie/)
+    await expect(api.b.community.race.placeBet(race, 'book', [ou('c', 'under')], ou('c', 'under').odds, 10)).rejects.toThrow(/bookie bets person to person/)
     await expect(api.a.community.race.askBookie(race, uid.c)).rejects.toThrow(/stays until the race is over/)
     await expect(api.b.community.race.dropBookie(race)).rejects.toThrow(/stays until the race is over/)
-
-    function under(rider: string): Leg {
-      return { market: 'ou', rider, side: 'under', lineS: 10_200, odds: 100 }
-    }
+    // a bettor and a bookie kept apart don't bet with each other
+    await api.c.community.block(uid.b)
+    await expect(api.c.community.race.placeBet(race, 'book', [ou('a', 'under')], ou('a', 'under').odds, 10)).rejects.toThrow(/bookie can.t take your bets/)
+    await api.c.community.unblock(uid.b)
   })
 
-  it('closes betting at the start, takes results from race day, and lets whoever is owed mark it settled', async () => {
-    await expect(api.c.community.race.saveResult(race, 'finished', 9_500)).rejects.toThrow(/race day/)
+  it('drops a rider who leaves the crew out of its race: their card, hours and result, and any new bet on them', async () => {
+    await api.a.community.addFriend(emails.d)
+    await api.d.community.addFriend(emails.a)
+    await api.a.community.inviteToCrew(crew, uid.d)
+    await api.d.community.answerCrew(crew, true)
+    await api.d.community.race.join(race, true, true)
+    await api.d.community.race.saveCard(race, nextRaceCard(null, { seconds: 9_900, sigmaS: 500 }, 'building', null, { today: today(), now: Date.now(), basis: 'live' }), true)
+    expect((await api.c.community.race.entries(race)).map((e) => e.userId)).toContain(uid.d)
+    await api.d.community.leaveCrew(crew)
+    expect((await api.c.community.race.entries(race)).map((e) => e.userId)).not.toContain(uid.d)
+    expect((await api.c.community.race.hours(race)).map((h) => h.userId)).not.toContain(uid.d)
+    const dLine: Line = { userId: uid.d, centerS: 9_900, sigmaS: 500 }
+    const m = lineMenu(dLine).main!
+    await expect(api.c.community.race.placeBet(race, 'offer', [{ market: 'ou', rider: uid.d, side: 'under', lineS: m.lineS, odds: m.under }], m.under, 5)).rejects.toThrow(/isn.t in the book/)
+  })
+
+  it('sets the race at the start: no changes, joins or new lines, the field written down, results only from then', async () => {
+    await expect(api.c.community.race.saveResult(race, 'finished', 9_500)).rejects.toThrow(/from the start/)
+    await expect(api.a.community.race.setRace(crew, { raceOn: '2020-01-01' })).rejects.toThrow(/today or later/)
     sql(`update public.crew_races set starts_at = now() - interval '1 hour', race_on = current_date where id = '${race}'`)
-    await expect(api.c.community.race.placeBet(race, 'offer', [{ market: 'fastest', rider: uid.a, odds: 150 }], 150, 5)).rejects.toThrow(/Betting closed/)
+    await expect(api.c.community.race.placeBet(race, 'offer', [ou('a', 'under')], ou('a', 'under').odds, 5)).rejects.toThrow(/Betting closed/)
+    // the day, start, kind and courses stay; the name can still change
+    await expect(api.a.community.race.setRace(crew, { kind: 'road' })).rejects.toThrow(/has started/)
+    await expect(api.a.community.race.setRace(crew, { startsAt: Date.now() + 86_400_000 })).rejects.toThrow(/has started/)
+    await api.a.community.race.setRace(crew, { name: 'Hogback 70.3' })
+    // nobody joins, leaves, stops sharing or puts up a new line
+    await expect(api.c.community.race.join(race, false, false)).rejects.toThrow(/field is set/)
+    await expect(api.c.community.race.leave(race)).rejects.toThrow(/in it until it.s over/)
+    await expect(api.c.community.race.saveCard(race, nextRaceCard(null, { seconds: 1_000, sigmaS: 50 }, null, null, { today: today(), now: Date.now(), basis: 'x' }), true)).rejects.toThrow(/lines stay as they are/)
+    // the field as it was at the gun, the same for everyone (kept-apart or not)
+    const fromCat = await api.c.community.race.field(race)
+    const fromAda = await api.a.community.race.field(race)
+    expect(fromCat.closed).toBe(true)
+    expect(fromCat.riders.map((r) => r.userId).sort()).toEqual([uid.a, uid.b, uid.c].sort())
+    expect(fromAda.riders.map((r) => r.userId).sort()).toEqual(fromCat.riders.map((r) => r.userId).sort())
+    expect(fromCat.riders.find((r) => r.userId === uid.a)).toEqual(expect.objectContaining({ centerS: 9_000, sigmaS: 500 }))
     await api.c.community.race.saveResult(race, 'finished', 9_500)
     await api.b.community.race.saveResult(race, 'dnf', null)
     expect((await api.a.community.race.entries(race)).find((e) => e.userId === uid.c)!.result).toEqual({ userId: uid.c, status: 'finished', seconds: 9_500 })
+    expect((await api.a.community.race.field(race)).riders.find((r) => r.userId === uid.c)!.result).toEqual({ userId: uid.c, status: 'finished', seconds: 9_500 })
+    // settling up: only with a crew-mate there's a taken bet with, for no more than it could pay
     await expect(api.c.community.race.markSquare(race, uid.c, 10, true)).rejects.toThrow()
-    await api.c.community.race.markSquare(race, uid.a, 22, true)
-    expect(await api.a.community.race.squares(race)).toEqual([expect.objectContaining({ payer: uid.a, payee: uid.c, amount: 22 })])
+    await expect(api.c.community.race.markSquare(race, uid.a, 22, true)).rejects.toThrow(/debt to settle/)
+    await expect(api.c.community.race.markSquare(race, uid.b, 9_999, true)).rejects.toThrow(/debt to settle/)
+    await api.c.community.race.markSquare(race, uid.b, 10, true)
+    expect(await api.a.community.race.squares(race)).toEqual([expect.objectContaining({ payer: uid.b, payee: uid.c, amount: 10 })])
+    // marking it again, or off and on, adds no more lines
+    await api.c.community.race.markSquare(race, uid.b, 10, false)
+    await api.c.community.race.markSquare(race, uid.b, 10, true)
+    expect((await api.a.community.race.posts(crew, null, 100)).filter((p) => p.kind === 'square')).toHaveLength(1)
     expect((await api.a.community.race.posts(crew, null, 50)).map((p) => p.kind)).toEqual(expect.arrayContaining(['result', 'square']))
   })
 
@@ -259,8 +339,12 @@ describe.skipIf(!LIVE)('crew races, the book and the smack board, against a loca
     const path = `${uid.b}/crew/${id}.jpg`
     expect(Array.from((await api.c.community.race.picture(path)) ?? [])).toEqual(Array.from(jpeg))
     expect(await api.d.community.race.picture(path)).toBeNull()
+    // a picture goes up once: it can't be swapped for another under the same post
+    await expect(api.b.putBlob(`crew/${id}.jpg`, new Uint8Array([0xff, 0xd8, 9, 9, 0xff, 0xd9]))).rejects.toThrow()
     await api.b.community.race.deletePost(id)
     expect(await api.c.community.race.picture(path)).toBeNull()
+    // and it goes from Storage with its post
+    expect(sql(`select count(*) from storage.objects where name = '${path}'`)).toBe('0')
   })
 
   it('hides a blocked rider’s posts, card and bets', async () => {
@@ -280,7 +364,10 @@ describe.skipIf(!LIVE)('crew races, the book and the smack board, against a loca
     sql(`select public.moderate((select id from public.reports where kind = 'crew_race' and target_id = '${race}'), 'remove')`)
     expect((await api.b.community.race.race(crew))!.name).toBe('Race')
     await expect(api.a.community.race.setRace(crew, { name: 'Hogback again' })).rejects.toThrow(/taken down/)
-    // clearing the race takes its entries and bets with it
+    // a race with bets taken stays for a month after race day, for everyone to settle up; then clearing it takes its
+    // entries and bets with it
+    await expect(api.a.community.race.clearRace(crew)).rejects.toThrow(/settle up/)
+    sql(`update public.crew_races set race_on = current_date - 40 where id = '${race}'`)
     await api.a.community.race.clearRace(crew)
     expect(await api.b.community.race.race(crew)).toBeNull()
     expect(sql(`select count(*) from public.crew_bets where race_id = '${race}'`)).toBe('0')
