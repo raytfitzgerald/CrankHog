@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { hex } from '../pixel-road/color'
-import { BANNER_W, bannerSpots, CLOCK_HALF, drawRaceStrip, lineupSpots, LINEUP_FINISH, LINEUP_W, SKYLINE_H, SKYLINE_W, stripLayout, stripSpansFrom } from './scenes'
+import { resolveLook } from '../wardrobe'
+import { alpha, hex } from '../pixel-road/color'
+import { BANNER_H, BANNER_HEAD_TOP, BANNER_W, bannerSpots, CLOCK_HALF, drawCrewBanner, drawRaceStrip, lineupSpots, LINEUP_FINISH, LINEUP_W, SKYLINE_H, SKYLINE_W, stripLayout, stripSpansFrom } from './scenes'
 
 describe('the line-up', () => {
   it('pins the fastest under the arch and the slowest on the left, and spaces the rest by their times', () => {
@@ -26,6 +27,19 @@ describe('the banner', () => {
     expect(spots).toHaveLength(5)
     expect(spots.every((x) => Math.abs(x - BANNER_W / 2) > CLOCK_HALF)).toBe(true)
     expect(bannerSpots(30)).toHaveLength(12)
+  })
+
+  it('hangs a pointed-at rider’s name just over their helmet', () => {
+    // the rider drawn over the bare stage: the first row down their middle that changed is the helmet's top
+    const look = resolveLook({}, '#3d7fc4')
+    const bare = drawCrewBanner([], 0)
+    const one = drawCrewBanner([look], 0)
+    const x = bannerSpots(1)[0]!
+    let top = -1
+    for (let y = 0; y < BANNER_H && top < 0; y++) for (let dx = -8; dx <= 8; dx++) if (alpha(one.get(x + dx, y)) && one.get(x + dx, y) !== bare.get(x + dx, y) && top < 0) top = y
+    expect(top).toBeGreaterThan(0)
+    expect(BANNER_HEAD_TOP).toBeLessThanOrEqual(top)
+    expect(top - BANNER_HEAD_TOP).toBeLessThanOrEqual(3)
   })
 })
 

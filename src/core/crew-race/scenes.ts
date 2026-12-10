@@ -25,6 +25,8 @@ export const BANNER_H = 104
 const BANNER_G = 98
 /** The arch's beam, where the page writes the crew's name. */
 export const BEAM_BOX = { x: 22, y: 4, w: BANNER_W - 44, h: 14 } as const
+/** Just over a rider's helmet on the banner, art px down: where the page hangs their name when they're pointed at. */
+export const BANNER_HEAD_TOP = BANNER_G - 79
 
 const STAND: Pose = { lift: 0, breath: 0, sway: 0, look: 0, lookDown: false, eyes: 'open', mouth: 'smile', armL: 'down', armR: 'down', turn: 1, slump: false, swing: 0, spin: 0 }
 
@@ -108,7 +110,32 @@ export const SKYLINE_H = 72
 export function drawSkyline(profile: readonly ProfilePoint[], night: number, aidKm: readonly number[] = []): Art {
   const art = new Art(SKYLINE_W, SKYLINE_H)
   const lengthM = profile.at(-1)?.distM ?? 0
-  if (profile.length < 2 || lengthM <= 0) return art
+  const ys = skylineYs(profile)
+  if (!ys) return art
+  const cols = SKYLINE_W
+  const dim = (c: string) => (night >= 0.75 ? mix(hex(c), NIGHT, 0.35) : hex(c))
+  for (let x = 0; x < cols; x++) {
+    const y = ys[x]!
+    art.rect(x, y + 1, 1, SKYLINE_H - y - 1, dim('#6aae4c'))
+    art.rect(x, y + 6, 1, SKYLINE_H - y - 6, dim('#5f9a55'))
+    art.rect(x, y + 14, 1, SKYLINE_H - y - 14, dim('#4f8547'))
+    art.rect(x, y - 1, 1, 2, dim('#6b6f7a'))
+    if (x % 9 < 3) art.dot(x, y - 1, hex(BRAND.board))
+  }
+  for (const km of aidKm) {
+    const x = Math.round(((km * 1000) / lengthM) * cols)
+    if (x <= 0 || x >= cols) continue
+    const y = ys[x]!
+    art.rect(x, y - 10, 1, 10, dim('#d9dee6'))
+    art.rect(x + 1, y - 10, 4, 3, hex('#e0383b'))
+  }
+  return art
+}
+
+/** The skyline's ground down every column (art px; the road runs along the row above), or null for a course too short to draw. */
+export function skylineYs(profile: readonly ProfilePoint[]): number[] | null {
+  const lengthM = profile.at(-1)?.distM ?? 0
+  if (profile.length < 2 || lengthM <= 0) return null
   const cols = SKYLINE_W
   const perCol = lengthM / cols
   const eles = new Float64Array(cols)
@@ -130,24 +157,7 @@ export function drawSkyline(profile: readonly ProfilePoint[], night: number, aid
   const lo = Math.min(...smooth)
   const span = Math.max(Math.max(...smooth) - lo, 80)
   const top = 14
-  const ys = smooth.map((e) => Math.round(SKYLINE_H - 6 - ((e - lo) / span) * (SKYLINE_H - 6 - top)))
-  const dim = (c: string) => (night >= 0.75 ? mix(hex(c), NIGHT, 0.35) : hex(c))
-  for (let x = 0; x < cols; x++) {
-    const y = ys[x]!
-    art.rect(x, y + 1, 1, SKYLINE_H - y - 1, dim('#6aae4c'))
-    art.rect(x, y + 6, 1, SKYLINE_H - y - 6, dim('#5f9a55'))
-    art.rect(x, y + 14, 1, SKYLINE_H - y - 14, dim('#4f8547'))
-    art.rect(x, y - 1, 1, 2, dim('#6b6f7a'))
-    if (x % 9 < 3) art.dot(x, y - 1, hex(BRAND.board))
-  }
-  for (const km of aidKm) {
-    const x = Math.round(((km * 1000) / lengthM) * cols)
-    if (x <= 0 || x >= cols) continue
-    const y = ys[x]!
-    art.rect(x, y - 10, 1, 10, dim('#d9dee6'))
-    art.rect(x + 1, y - 10, 4, 3, hex('#e0383b'))
-  }
-  return art
+  return smooth.map((e) => Math.round(SKYLINE_H - 6 - ((e - lo) / span) * (SKYLINE_H - 6 - top)))
 }
 
 // ---------- a triathlon's day as one landscape along the poster's foot ----------
@@ -238,9 +248,7 @@ export function drawRaceStrip(bike: readonly ProfilePoint[], run: readonly Profi
   for (let x = 0; x < SKYLINE_W; x++) {
     if (x < landFrom) {
       // the lake, and the beach running up out of it
-      const t = x < shoreFrom ? 0 : (x - shoreFrom) / Math.max(1, landFrom - shoreFrom)
-      const s = t * t * (3 - 2 * t)
-      const sandY = Math.round(SKYLINE_H + (ys[landFrom]! - SKYLINE_H) * s)
+      const sandY = sandTop(ys, t1, x)
       if (sandY < SKYLINE_H) art.rect(x, sandY, 1, SKYLINE_H - sandY, dim('#d8c38a'))
       for (let y = waterY; y < Math.min(sandY, SKYLINE_H); y++) art.dot(x, y, y < waterY + 5 ? dim('#3d7fc4') : y < waterY + 12 ? dim('#3470b0') : dim('#2b5f98'))
       if (x < shoreFrom - 2 && (x + Math.floor(x / 7)) % 6 === 0) art.rect(x, waterY + 2 + (x % 3), 2, 1, dim('#9cc8f0'))
@@ -285,6 +293,33 @@ export function drawRaceStrip(bike: readonly ProfilePoint[], run: readonly Profi
   arch(t2 - T_HALF, SWIM_ARCH, 12)
   arch(SKYLINE_W - 16, FINISH_ARCH, 14)
   return art
+}
+
+/** The top of the beach's sand at column `x` (it runs up out of the lake to T1), art px down; SKYLINE_H where there's none yet. */
+function sandTop(ys: readonly number[], t1: number, x: number): number {
+  const landFrom = t1 - T_HALF
+  const shoreFrom = Math.max(0, landFrom - SHORE)
+  const t = x < shoreFrom ? 0 : (x - shoreFrom) / Math.max(1, landFrom - shoreFrom)
+  const s = t * t * (3 - 2 * t)
+  return Math.round(SKYLINE_H + (ys[landFrom]! - SKYLINE_H) * s)
+}
+
+/**
+ * Where the day's stages stand along the landscape, art px across: the swim from the lake's far side to the shallows,
+ * up the beach through the swim exit's arch to T1, the bike between the transition areas, and the run from T2 to the
+ * finish arch's middle.
+ */
+export function stripMarks(layout: { t1: number; t2: number }): { swimFrom: number; swimTo: number; bikeFrom: number; bikeTo: number; runFrom: number; finish: number } {
+  const shoreFrom = Math.max(0, layout.t1 - T_HALF - SHORE)
+  return { swimFrom: 6, swimTo: Math.max(8, shoreFrom - 4), bikeFrom: layout.t1 + T_HALF, bikeTo: layout.t2 - T_HALF, runFrom: layout.t2 + T_HALF, finish: SKYLINE_W - 9 }
+}
+
+/** The ground's top at column `x` (the beach's sand, or the land under the road), art px down, and whether it's still the lake there. */
+export function stripGround(layout: { t1: number; ys: readonly number[]; waterY: number }, x: number): { y: number; water: boolean } {
+  const X = Math.max(0, Math.min(SKYLINE_W - 1, Math.round(x)))
+  if (X >= layout.t1 - T_HALF) return { y: layout.ys[X]! - 1, water: false }
+  const sand = sandTop(layout.ys, layout.t1, X)
+  return sand <= layout.waterY ? { y: sand, water: false } : { y: layout.waterY, water: true }
 }
 
 /** Where each leg's box sits across the bar when it's laid out side by side, from the legs' lengths (a leg never thinner than a fifth). */
