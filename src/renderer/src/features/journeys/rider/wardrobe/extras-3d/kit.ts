@@ -42,8 +42,14 @@ export function rod(a: V3, b: V3, r: number, m: THREE.Material, r2 = r, seg = 10
   o.quaternion.setFromUnitVectors(Y, d.normalize())
   return o
 }
-/** A tube along points whose radius runs from r0 to r1 (or follows `rf(u)`), with optional per-vertex colour. */
-export function taper(pts: V3[], r0: number, r1: number, opts: { radial?: number; segs?: number; rf?: (u: number) => number; colour?: (u: number, ang: number) => THREE.Color } = {}): THREE.BufferGeometry {
+/** How finely a tube's length is measured: three's default for a curve. */
+const ARC = 200
+/**
+ * A tube along points whose radius runs from r0 to r1 (or follows `rf(u)`), with optional per-vertex colour. `arc` is
+ * how many steps its length is measured in to space the rings evenly (three's 200 by default): a short tube laid
+ * again every frame can do with far fewer.
+ */
+export function taper(pts: V3[], r0: number, r1: number, opts: { radial?: number; segs?: number; arc?: number; rf?: (u: number) => number; colour?: (u: number, ang: number) => THREE.Color } = {}): THREE.BufferGeometry {
   const radial = opts.radial ?? 8
   const segs = opts.segs ?? Math.max(8, pts.length * 4)
   const g = new THREE.BufferGeometry()
@@ -54,28 +60,18 @@ export function taper(pts: V3[], r0: number, r1: number, opts: { radial?: number
   g.setIndex(idx)
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
   if (col) g.setAttribute('color', new THREE.BufferAttribute(col, 3))
-  ;g.userData = { segs, radial, r0, r1, rf: opts.rf, colour: opts.colour }
+  ;g.userData = { segs, radial, r0, r1, arc: Math.max(1, Math.round(opts.arc ?? ARC)), rf: opts.rf, colour: opts.colour }
   retaper(g, pts)
   return g
 }
 export const _t = v(), _n = v(), _b = v(), _p = v()
 const _t0 = v(), _ax = v(), _q1 = v(), _q2 = v(), _e0 = v(), _e3 = v(), _rot = new THREE.Matrix4()
-/** One coordinate of a centripetal Catmull-Rom span at `w`, worked as three's CatmullRomCurve3 works it. */
-function crAxis(x0: number, x1: number, x2: number, x3: number, dt0: number, dt1: number, dt2: number, w: number): number {
-  let t1 = (x1 - x0) / dt0 - (x2 - x0) / (dt0 + dt1) + (x2 - x1) / dt1
-  let t2 = (x2 - x1) / dt1 - (x3 - x1) / (dt1 + dt2) + (x3 - x2) / dt2
-  t1 *= dt1
-  t2 *= dt1
-  const c2 = -3 * x1 + 3 * x2 - 2 * t1 - t2
-  const c3 = 2 * x1 - 2 * x2 + t1 + t2
-  const w2 = w * w
-  const w3 = w2 * w
-  return x1 + t1 * w + c2 * w2 + c3 * w3
-}
 /**
  * The point at parameter `t` on the centripetal Catmull-Rom curve through
  * `pts`: what three's CatmullRomCurve3.getPoint gives, without the garbage its
- * polynomials make on every call.
+ * polynomials make on every call. Each axis is worked out inline, as three
+ * works it: as a function of its own, called for each axis, its doubles were
+ * boxed on the way in and out (about 160 bytes of garbage a point).
  */
 export function crPoint(pts: V3[], t: number, out: V3): V3 {
   const l = pts.length
@@ -96,11 +92,30 @@ export function crPoint(pts: V3[], t: number, out: V3): V3 {
   if (dt1 < 1e-4) dt1 = 1.0
   if (dt0 < 1e-4) dt0 = dt1
   if (dt2 < 1e-4) dt2 = dt1
-  return out.set(crAxis(p0.x, p1.x, p2.x, p3.x, dt0, dt1, dt2, w), crAxis(p0.y, p1.y, p2.y, p3.y, dt0, dt1, dt2, w), crAxis(p0.z, p1.z, p2.z, p3.z, dt0, dt1, dt2, w))
+  const w2 = w * w
+  const w3 = w2 * w
+  // per axis: the span's tangents at p1 and p2, scaled to it, then the cubic at w
+  let x0 = p0.x, x1 = p1.x, x2 = p2.x, x3 = p3.x
+  let t1 = ((x1 - x0) / dt0 - (x2 - x0) / (dt0 + dt1) + (x2 - x1) / dt1) * dt1
+  let t2 = ((x2 - x1) / dt1 - (x3 - x1) / (dt1 + dt2) + (x3 - x2) / dt2) * dt1
+  const x = x1 + t1 * w + (-3 * x1 + 3 * x2 - 2 * t1 - t2) * w2 + (2 * x1 - 2 * x2 + t1 + t2) * w3
+  x0 = p0.y
+  x1 = p1.y
+  x2 = p2.y
+  x3 = p3.y
+  t1 = ((x1 - x0) / dt0 - (x2 - x0) / (dt0 + dt1) + (x2 - x1) / dt1) * dt1
+  t2 = ((x2 - x1) / dt1 - (x3 - x1) / (dt1 + dt2) + (x3 - x2) / dt2) * dt1
+  const y = x1 + t1 * w + (-3 * x1 + 3 * x2 - 2 * t1 - t2) * w2 + (2 * x1 - 2 * x2 + t1 + t2) * w3
+  x0 = p0.z
+  x1 = p1.z
+  x2 = p2.z
+  x3 = p3.z
+  t1 = ((x1 - x0) / dt0 - (x2 - x0) / (dt0 + dt1) + (x2 - x1) / dt1) * dt1
+  t2 = ((x2 - x1) / dt1 - (x3 - x1) / (dt1 + dt2) + (x3 - x2) / dt2) * dt1
+  const z = x1 + t1 * w + (-3 * x1 + 3 * x2 - 2 * t1 - t2) * w2 + (2 * x1 - 2 * x2 + t1 + t2) * w3
+  return out.set(x, y, z)
 }
-/** How finely a tube's length is measured: three's default for a curve. */
-const ARC = 200
-/** The curve parameter `u` of the way along it, from lengths measured at ARC + 1 even steps (three's getUtoTmapping). */
+/** The curve parameter `u` of the way along it, from lengths measured at even steps (three's getUtoTmapping). */
 function arcToT(len: Float64Array, u: number): number {
   const il = len.length
   const target = u * len[il - 1]!
@@ -126,13 +141,13 @@ function arcToT(len: Float64Array, u: number): number {
  * out here because three's curve allocates on every point it's asked for.
  */
 export function retaper(g: THREE.BufferGeometry, pts: V3[]): void {
-  const d = g.userData as { segs: number; radial: number; r0: number; r1: number; rf?: (u: number) => number; colour?: (u: number, ang: number) => THREE.Color; len?: Float64Array }
-  const { segs, radial, r0, r1, rf, colour } = d
-  const len = (d.len ??= new Float64Array(ARC + 1))
+  const d = g.userData as { segs: number; radial: number; r0: number; r1: number; arc: number; rf?: (u: number) => number; colour?: (u: number, ang: number) => THREE.Color; len?: Float64Array }
+  const { segs, radial, r0, r1, arc, rf, colour } = d
+  const len = (d.len ??= new Float64Array(arc + 1))
   crPoint(pts, 0, _q1)
   let sum = 0
-  for (let k = 1; k <= ARC; k++) {
-    crPoint(pts, k / ARC, _q2)
+  for (let k = 1; k <= arc; k++) {
+    crPoint(pts, k / arc, _q2)
     sum += _q2.distanceTo(_q1)
     len[k] = sum
     _q1.copy(_q2)

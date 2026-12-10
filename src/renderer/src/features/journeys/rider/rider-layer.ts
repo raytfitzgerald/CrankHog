@@ -761,8 +761,16 @@ export function riderLayer(
       const far = anchor ? Math.hypot((r.lon - anchor.lon) * M_PER_DEG * Math.cos((r.lat * Math.PI) / 180), (r.lat - anchor.lat) * M_PER_DEG) : Infinity
       // moved on when far from the rider, or when it was set before the ground under it had a height
       if (far > REBASE_M || (anchor && anchor.ele === 0 && r.ele !== 0)) {
+        const was = anchor
         anchor = { lon: r.lon, lat: r.lat, ele: r.ele }
         treesAtM = -Infinity
+        // the road the rider has ridden, which their trail follows, moves over with everything else
+        if (was)
+          riderExtras?.rebase((p) => {
+            const lat = was.lat - p.z / M_PER_DEG
+            const lon = was.lon + p.x / (M_PER_DEG * Math.cos((was.lat * Math.PI) / 180))
+            local(lon, lat, p.y + was.ele, p)
+          })
       }
       // the terrain loads after the first frames, so the trees are grown again until they all have somewhere to stand
       if (now > groundCheckAt) {
