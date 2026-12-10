@@ -1,0 +1,71 @@
+import * as THREE from 'three'
+
+// Where the rider's pet stands with the 3D avatar (the placement mockup's
+// default, Ray's call): walkers beside the rider's left hand or in front of the
+// bike, flyers over it, each at its own size. A pet's model is built for the
+// ride view (the rider at the origin facing +Z, the pet behind), so it's moved
+// from where it was built (`NATIVE`) to its spot; riding, it's left where it
+// was built, following behind.
+
+interface Spot {
+  at: readonly [number, number, number]
+  /** Its size here. */
+  s: number
+  /** Turned about the vertical, radians. */
+  ry: number
+}
+
+/** Where each pet's model puts it, built for the ride view. */
+const NATIVE: Record<string, readonly [number, number, number]> = {
+  'pet.pigeon': [0.1, 0, -1.7],
+  'pet.dog': [0.1, 0, -1.8],
+  'pet.crab': [0.1, 0, -1.7],
+  'pet.goose': [0.15, 0, -1.9],
+  'pet.ducks': [0.1, 0, -1.7],
+  'pet.hatchling': [0.15, 0, -1.6],
+  'pet.geese': [0.15, 0, -2.6],
+  'pet.drone': [-0.5, 1.5, -1.3],
+  'pet.ghost': [0.25, 0.6, -1.7],
+  'pet.ufo': [0, 3.0, 0.1],
+  'pet.drake': [0.5, 0.95, -2.1],
+  'pet.dragon': [1.0, 2.3, -2.7],
+  'pet.elder': [2.2, 3.8, -6.5],
+  'pet.phoenix': [0.9, 2.4, -2.6],
+}
+
+/** Beside the standing avatar. */
+const BESIDE: Record<string, Spot> = {
+  'pet.pigeon': { at: [0.5, 0, 0.25], s: 1.3, ry: -0.6 },
+  'pet.dog': { at: [0.55, 0, 0.3], s: 1.0, ry: -0.7 },
+  'pet.crab': { at: [0.5, 0, 0.3], s: 1.3, ry: -0.6 },
+  'pet.goose': { at: [0.62, 0, 0.15], s: 0.6, ry: -0.6 },
+  'pet.ducks': { at: [0.62, 0, 0.45], s: 0.9, ry: -1.4 },
+  'pet.hatchling': { at: [0.55, 0, 0.3], s: 1.3, ry: -0.6 },
+  'pet.geese': { at: [0.66, 0, -0.1], s: 0.5, ry: -0.6 },
+  'pet.drone': { at: [0.5, 1.72, 0.2], s: 0.8, ry: 0 },
+  'pet.ghost': { at: [0.6, 0.9, 0.1], s: 0.8, ry: -0.5 },
+  'pet.ufo': { at: [0, 1.95, -0.2], s: 0.65, ry: 0 },
+  'pet.drake': { at: [-0.85, 1.25, -0.3], s: 0.6, ry: 0.9 },
+  'pet.dragon': { at: [-1.0, 1.62, -0.9], s: 0.3, ry: 0.9 },
+  'pet.elder': { at: [-0.95, 1.55, -1.4], s: 0.21, ry: 0.9 },
+  'pet.phoenix': { at: [-0.9, 1.6, -0.5], s: 0.4, ry: 0.9 },
+}
+
+const UP = new THREE.Vector3(0, 1, 0)
+
+/** Puts the group the pet was built in where it goes: beside the standing avatar, or as built while riding. */
+export function placePet3d(group: THREE.Object3D, petId: string, riding: boolean): void {
+  const spot = BESIDE[petId]
+  const native = NATIVE[petId]
+  if (riding || !spot || !native) {
+    group.position.set(0, 0, 0)
+    group.rotation.set(0, 0, 0)
+    group.scale.setScalar(1)
+  } else {
+    const off = new THREE.Vector3(...native).multiplyScalar(spot.s).applyAxisAngle(UP, spot.ry)
+    group.position.set(spot.at[0] - off.x, spot.at[1] - off.y, spot.at[2] - off.z)
+    group.rotation.set(0, spot.ry, 0)
+    group.scale.setScalar(spot.s)
+  }
+  group.updateMatrixWorld(true)
+}

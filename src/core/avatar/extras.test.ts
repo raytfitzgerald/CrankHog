@@ -12,9 +12,10 @@ describe("the minutes ladder's extras on the avatar", () => {
     for (const o of [{ hat: 'hat.crown' }, { face: 'face.handlebar' }, { back: 'back.sword' }, { bits: 'bits.flag' }]) expect(riding(o), JSON.stringify(o)).not.toBe(plain)
   })
 
-  it('leaves pets, trails and auras on the road, for now', () => {
+  it('takes the pet along, and leaves trails and auras on the road', () => {
     const plain = riding()
-    for (const o of [{ pet: 'pet.dragon' }, { trail: 'trail.rainbow' }, { aura: 'aura.ascended' }]) expect(riding(o), JSON.stringify(o)).toBe(plain)
+    expect(riding({ pet: 'pet.dragon' })).not.toBe(plain)
+    for (const o of [{ trail: 'trail.rainbow' }, { aura: 'aura.ascended' }]) expect(riding(o), JSON.stringify(o)).toBe(plain)
   })
 
   it('paints only the costumes', () => {

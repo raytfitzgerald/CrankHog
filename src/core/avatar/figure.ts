@@ -15,6 +15,7 @@ import { drawExtras, layOver, Pen, previewMoment, wearsExtras } from '../pixel-r
 import type { ArmPose, AvatarFocus, Pose } from './animate'
 import { Art } from './art'
 import { costumeAt, drawBackExtra, drawFaceExtra, drawFaceShape, drawHatExtra } from './extras'
+import { layHazed, layPet, layPetBehind, petLayers, PODIUM_W } from './pets'
 import { coachDetails, coachHasHair, coachHead } from './coach-face'
 import type { CoachFace } from './coaches'
 
@@ -814,17 +815,35 @@ export interface SceneOptions {
   bike?: boolean
   /** A coach, off the bike: their face and hat (FigureOptions.face). */
   face?: CoachFace
+  /** Animation ticks (about nine a second) for the pet; 0 holds it still. */
+  t?: number
+  /** The pet beside the rider (left out of the wave toast). */
+  pets?: boolean
 }
 
 /** The whole picture: backdrop, bike, shadow and the rider in their pose. */
 export function drawAvatarScene(look: Look, pose: Pose, opts: SceneOptions): Art {
   const art = new Art(AVATAR_W, AVATAR_H)
   drawBackdrop(art, opts.night, GROUND)
+  // the pet beside the rider (pets.ts): the goose gang's other two back in the scenery, the rest in front of everything
+  const pet = opts.pets === false || opts.face ? null : petLayers(look.pet, 'avatar', opts.t ?? 0, AVATAR_W, AVATAR_H)
+  if (pet?.far) layHazed(art, pet.far, opts.night)
   if (opts.bike !== false) art.paste(drawBike(look.bike, GROUND))
   drawShadow(art, pose.lift, GROUND)
   const turn = Math.abs(pose.turn) < 0.18 ? Math.sign(pose.turn || 1) * 0.18 : pose.turn
   const figure = drawFigure(look, { ...pose, armL: opts.bike === false && pose.armL === 'rest' ? 'down' : pose.armL }, GROUND - pose.lift, { back: turn < 0, face: opts.face })
   art.paste(figure, 0, 0, Math.abs(turn), CX)
+  if (pet) layPet(art, pet.pen)
+  return art
+}
+
+/** The figure alone (as a crew podium shows it), widened to PODIUM_W with the rider's pet beside them, behind the figure. */
+export function drawPodiumFigure(look: Look, pose: Pose, t: number): Art {
+  const fig = drawFigure(look, pose, GROUND)
+  const art = new Art(PODIUM_W, AVATAR_H)
+  art.paste(fig)
+  const pet = petLayers(look.pet, 'podium', t, PODIUM_W, AVATAR_H)
+  if (pet) layPetBehind(art, pet.pen)
   return art
 }
 
@@ -885,6 +904,9 @@ export function drawRidingScene(look: Look, ms: number, night: number): Art {
     layOver(art.px, art.w, art.h, extras, 'front', X, Y)
     layOver(art.px, art.w, art.h, extras, 'fx', X, Y)
   }
+  // the pet follows on the road behind, at the road's own size
+  const pet = petLayers(look.pet, 'riding', Math.floor(ms / 110), RIDING_W, RIDING_H)
+  if (pet) layPet(art, pet.pen)
   return art
 }
 let ridingPen: Pen | null = null

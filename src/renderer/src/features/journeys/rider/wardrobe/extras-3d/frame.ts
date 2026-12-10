@@ -25,6 +25,8 @@ export interface Ride3D {
   still: boolean
   /** Off the bike (the Wardrobe, a profile): nothing to react to, so everything shows what it does on a loop. */
   preview?: boolean
+  /** No dragon fire (an avatar standing for its picture). */
+  noFire?: boolean
 }
 
 /** What an item gets to build with. */
@@ -205,13 +207,16 @@ export class Extras3D {
    * Places the following group where the rider is (their position, heading and the road's grade, not their lean), and
    * moves the worn extras on by `dt` seconds.
    */
-  update(dt: number, ride: Ride3D): void {
+  update(dt: number, ride: Ride3D, follow = true): void {
     Object.assign(this.k.ride, ride)
-    const root = this.k.rig.root
-    const follow = this.k.scene
-    follow.position.copy(root.position)
-    follow.rotation.set(root.rotation.x, root.rotation.y, 0, 'YXZ')
-    follow.updateMatrixWorld(true)
+    // (the avatar places the group itself: its pet stands beside it)
+    if (follow) {
+      const root = this.k.rig.root
+      const group = this.k.scene
+      group.position.copy(root.position)
+      group.rotation.set(root.rotation.x, root.rotation.y, 0, 'YXZ')
+      group.updateMatrixWorld(true)
+    }
     if (!ride.still) this.clock += dt
     if (ride.moving && !ride.still) this.rolled += dt
     for (const id of this.worn) {

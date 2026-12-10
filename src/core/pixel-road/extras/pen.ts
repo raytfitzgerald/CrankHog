@@ -53,11 +53,11 @@ interface Box {
 }
 
 export class Pen {
-  readonly w = EXTENT.x1 - EXTENT.x0
-  readonly h = EXTENT.y1 - EXTENT.y0
+  readonly w: number
+  readonly h: number
   /** Where the rider's anchor sits in the layers. */
-  readonly ox = -EXTENT.x0
-  readonly oy = -EXTENT.y0
+  readonly ox: number
+  readonly oy: number
   readonly layers: Record<Layer, Uint32Array>
   /** What each layer has drawn on, so clearing, outlining and copying stay small. */
   readonly drawn: Record<Layer, Box>
@@ -74,7 +74,12 @@ export class Pen {
   /** Every colour drawn, for the tests (null when nobody's asking). */
   inks: Set<number> | null = null
 
-  constructor() {
+  /** `extent` is the space the layers cover, in the pen's own coordinates (a picture's own pixels, for the avatar). */
+  constructor(extent: { x0: number; x1: number; y0: number; y1: number } = EXTENT) {
+    this.w = extent.x1 - extent.x0
+    this.h = extent.y1 - extent.y0
+    this.ox = -extent.x0
+    this.oy = -extent.y0
     this.layers = { back: new Uint32Array(this.w * this.h), backfx: new Uint32Array(this.w * this.h), front: new Uint32Array(this.w * this.h), fx: new Uint32Array(this.w * this.h) }
     this.drawn = { back: empty(), backfx: empty(), front: empty(), fx: empty() }
     this.cur = this.layers.front
@@ -296,9 +301,10 @@ export class Pen {
 
   /**
    * Pixel art from rows of characters: (x, y) is where the art's (ax, ay) lands, '.' is clear, and `pal` names each
-   * character's colour. Square to the screen; `flip` mirrors it.
+   * character's colour. Square to the screen; `flip` mirrors it; `k` draws each of its pixels k across (the avatar's
+   * pets are twice the road's size).
    */
-  art(rows: readonly string[], pal: Readonly<Record<string, Ink>>, x: number, y: number, ax: number, ay: number, flip = false): void {
+  art(rows: readonly string[], pal: Readonly<Record<string, Ink>>, x: number, y: number, ax: number, ay: number, flip = false, k = 1): void {
     const [X, Y] = this.at(x, y)
     const x0 = Math.round(X)
     const y0 = Math.round(Y)
@@ -309,7 +315,10 @@ export class Pen {
         if (ch === '.' || ch === ' ') continue
         const c = pal[ch]
         if (c === undefined) continue
-        this.put(x0 + (flip ? ax - i : i - ax), y0 + (j - ay), ink(c))
+        const v = ink(c)
+        const px = x0 + (flip ? ax - i : i - ax) * k
+        const py = y0 + (j - ay) * k
+        for (let dy = 0; dy < k; dy++) for (let dx = 0; dx < k; dx++) this.put(px + dx, py + dy, v)
       }
     }
   }

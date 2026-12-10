@@ -630,7 +630,7 @@ export const ITEMS: Record<string, Item3> = {
     b.g.position.set(0.15, 0, -1.9)
     const honk = textSprite('HONK', '#ffffff', 0.22)
     honk.position.set(0.15, 1.25, -1.7)
-    return { objs: world(k, b.g, honk), update(t) { b.legs.forEach((l, i) => (l.rotation.x = Math.sin(t * 14 + i * Math.PI) * 0.6)); b.wings.forEach((w, i) => (w.rotation.z = (i ? 1 : -1) * (0.35 + Math.sin(t * 10) * 0.25))); b.headG.rotation.x = Math.sin(t * 7) * 0.15; honk.visible = (k.ride.preview || k.ride.effort < 0.5) && t % 2 < 0.9; b.g.position.y = Math.abs(Math.sin(t * 14)) * 0.03 } }
+    return { objs: world(k, b.g, honk), update(t) { b.legs.forEach((l, i) => (l.rotation.x = Math.sin(t * 14 + i * Math.PI) * 0.6)); b.wings.forEach((w, i) => (w.rotation.z = (i ? 1 : -1) * (0.35 + Math.sin(t * 10) * 0.25))); b.headG.rotation.x = Math.sin(t * 7) * 0.15; honk.visible = !k.ride.still && (k.ride.preview || k.ride.effort < 0.5) && t % 2 < 0.9; b.g.position.y = Math.abs(Math.sin(t * 14)) * 0.03 } }
   } },
   'pet.ducks': { build(k) {
     const mum = bird({ body: '#8a6a4a', belly: '#a8875f', head: '#6b4f33', beak: C.orange, legs: C.orange, size: 0.4 })
@@ -667,7 +667,8 @@ export const ITEMS: Record<string, Item3> = {
         g.position.set(-0.5 + Math.sin(t * 0.5) * 0.1, 1.5 + Math.sin(t * 1.4) * 0.06, -1.3)
         g.lookAt(0, 1.2, 0.2)
         rotors.forEach((r) => (r.rotation.y = t * 60))
-        const f = (t % 2.5) < 0.12
+        // a flash now and then off the bike, and in a sprint on it; never held on under Reduce Motion
+        const f = !k.ride.still && t > 0 && (k.ride.preview ? t % 2.5 > 1.2 && t % 2.5 < 1.32 : k.ride.effort >= 1.5 && t % 1.2 < 0.12)
         flash.intensity = f ? 6 : 0
         glow.scale.setScalar(f ? 0.8 : 0.001)
         ;(led.material as THREE.MeshStandardMaterial).emissiveIntensity = t % 1 < 0.5 ? 2.5 : 0.2
@@ -720,7 +721,7 @@ export const ITEMS: Record<string, Item3> = {
     const flock = [0, 1, 2].map((i) => { const b = bird({ body: '#f4f4f0', belly: '#e2e4e8', head: '#f4f4f0', beak: C.orange, legs: C.orange, size: 0.6, longNeck: true }); b.g.position.set(-0.25 + i * 0.4, 0, -1.9 - i * 0.7); return b })
     const honk = textSprite('HONK', '#ffffff', 0.24)
     honk.position.set(0.15, 1.35, -2.3)
-    return { objs: world(k, ...flock.map((b) => b.g), honk), update(t) { flock.forEach((b, i) => { b.legs.forEach((l, j) => (l.rotation.x = Math.sin(t * 14 + j * Math.PI + i) * 0.6)); b.wings.forEach((w, j) => (w.rotation.z = (j ? 1 : -1) * (0.4 + Math.sin(t * 10 + i) * 0.3))); b.g.position.y = Math.abs(Math.sin(t * 14 + i)) * 0.03 }); honk.visible = (k.ride.preview || k.ride.effort < 0.5) && t % 1.4 < 0.7 } }
+    return { objs: world(k, ...flock.map((b) => b.g), honk), update(t) { flock.forEach((b, i) => { b.legs.forEach((l, j) => (l.rotation.x = Math.sin(t * 14 + j * Math.PI + i) * 0.6)); b.wings.forEach((w, j) => (w.rotation.z = (j ? 1 : -1) * (0.4 + Math.sin(t * 10 + i) * 0.3))); b.g.position.y = Math.abs(Math.sin(t * 14 + i)) * 0.03 }); honk.visible = !k.ride.still && (k.ride.preview || k.ride.effort < 0.5) && t % 1.4 < 0.7 } }
   } },
   'pet.hatchling': { build(k) {
     const d = dragon(DRAGON, 9, { walk: true, shell: true, wingK: 0.45 })
@@ -738,14 +739,14 @@ export const ITEMS: Record<string, Item3> = {
     d.g.scale.setScalar(1.05)
     const fire = breath(3.2)
     const light = new THREE.PointLight('#ff8a2a', 0, 8)
-    return { objs: world(k, d.g, fire.p.obj, light), update(t) { d.update(t); d.g.position.set(1.0, 2.3 + Math.sin(t * 1.0) * 0.15, -2.7); d.g.rotation.x = -0.08; const m = k.toRider(d.mouth, v()); const on = k.ride.preview || k.ride.effort >= 1; fire.p.obj.visible = on; fire.update(t, m, v(-0.12, -0.18, 1).normalize()); light.position.copy(m).add(v(0, 0, 1)); light.intensity = on && (t % 4.5) / 4.5 < 0.45 ? 4 : 0 } }
+    return { objs: world(k, d.g, fire.p.obj, light), update(t) { d.update(t); d.g.position.set(1.0, 2.3 + Math.sin(t * 1.0) * 0.15, -2.7); d.g.rotation.x = -0.08; const m = k.toRider(d.mouth, v()); const on = !k.ride.noFire && (k.ride.preview || k.ride.effort >= 1); fire.p.obj.visible = on; fire.update(t, m, v(-0.12, -0.18, 1).normalize()); light.position.copy(m).add(v(0, 0, 1)); light.intensity = on && (t % 4.5) / 4.5 < 0.45 ? 4 : 0 } }
   } },
   'pet.elder': { build(k) {
     const d = dragon(ELDER, 2.2)
     d.g.scale.setScalar(2.6)
     const fire = breath(7, 140)
     const light = new THREE.PointLight('#ff9a3a', 0, 14)
-    return { objs: world(k, d.g, fire.p.obj, light), update(t) { d.update(t); d.g.position.set(2.2, 3.8 + Math.sin(t * 0.7) * 0.25, -6.5); d.g.rotation.x = -0.06; const m = k.toRider(d.mouth, v()); const on = k.ride.preview || k.ride.gradePct >= 3; fire.p.obj.visible = on; fire.update(t, m, v(-0.15, -0.12, 1).normalize()); light.position.copy(m).add(v(0, 0, 2)); light.intensity = on && (t % 4.5) / 4.5 < 0.45 ? 8 : 0 } }
+    return { objs: world(k, d.g, fire.p.obj, light), update(t) { d.update(t); d.g.position.set(2.2, 3.8 + Math.sin(t * 0.7) * 0.25, -6.5); d.g.rotation.x = -0.06; const m = k.toRider(d.mouth, v()); const on = !k.ride.noFire && (k.ride.preview || k.ride.gradePct >= 3); fire.p.obj.visible = on; fire.update(t, m, v(-0.15, -0.12, 1).normalize()); light.position.copy(m).add(v(0, 0, 2)); light.intensity = on && (t % 4.5) / 4.5 < 0.45 ? 8 : 0 } }
   } },
   'pet.phoenix': { build(k) {
     const g = new THREE.Group()

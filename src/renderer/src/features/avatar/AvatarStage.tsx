@@ -221,7 +221,7 @@ function Avatar2D({
       const pose = clock.pose(now, reduced)
       // talking: the mouth opens and shuts as the line is said (held still under Reduce Motion)
       if (talking && !reduced && Math.floor(now / 160) % 2 === 1) pose.mouth = 'open'
-      const art = riding ? drawRidingScene(look, reduced ? 0 : now, night) : drawAvatarScene(look, pose, { night, face })
+      const art = riding ? drawRidingScene(look, reduced ? 0 : now, night) : drawAvatarScene(look, pose, { night, face, t: reduced ? 0 : Math.floor(now / 110) })
       if (el.width !== art.w) {
         el.width = art.w
         el.height = art.h
@@ -365,7 +365,7 @@ export function WavingAvatar({ look, className }: { look: Look; className?: stri
       if (!el || !ctx || now - last.current < FRAME_MS) return
       last.current = now
       if (!clock.playing(now) && !reduced) clock.play('wave', now)
-      const art = drawAvatarScene(look, clock.pose(now, reduced), { night, bike: false })
+      const art = drawAvatarScene(look, clock.pose(now, reduced), { night, bike: false, pets: false })
       // the head and shoulders
       const crop = new ImageData(56, 56)
       const src = new Uint32Array(art.px.buffer)

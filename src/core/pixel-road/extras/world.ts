@@ -181,7 +181,7 @@ export const PETS: Readonly<Record<Exclude<PetKind, 'none'>, Draw>> = {
     g.use('front')
     g.art(ART.goose[Math.floor(pace(m) / 2) % 2]!, GOOSE, x, floor(g, x), 7, 10)
     // it honks when you ease off
-    if (easing(m) && m.t % 16 < 7) tinyText(g, 'HONK', -40, floor(g, x) - 24, C.white)
+    if (easing(m) && !m.still && m.t % 16 < 7) tinyText(g, 'HONK', -40, floor(g, x) - 24, C.white)
   },
   ducks(g, m, grow) {
     const p = pace(m)
@@ -250,7 +250,7 @@ export const PETS: Readonly<Record<Exclude<PetKind, 'none'>, Draw>> = {
     const p = pace(m)
     g.use('front')
     ;[-34, -52, -70].forEach((x, i) => g.art(ART.goose[(Math.floor(p / 2) + i) % 2]!, GOOSE, x, floor(g, x), 7, 10))
-    if (easing(m) && m.t % 12 < 6) tinyText(g, 'HONK', -46, floor(g, -52) - 26, C.white)
+    if (easing(m) && !m.still && m.t % 12 < 6) tinyText(g, 'HONK', -46, floor(g, -52) - 26, C.white)
   },
   dragon(g, m) {
     // fire over FTP
