@@ -246,11 +246,13 @@ async function clearToasts(page: Page): Promise<void> {
   }
 }
 
-async function shot(page: Page, name: string, opts: { fullPage?: boolean } = {}): Promise<void> {
+/** `jpeg` for the 3D view and the map: aerial photos and terrain, a quarter of the size of a PNG. */
+async function shot(page: Page, name: string, opts: { fullPage?: boolean; jpeg?: boolean } = {}): Promise<void> {
   await clearToasts(page)
   // Let the velodrome, charts and caricatures settle before the shutter.
   await page.waitForTimeout(600)
-  await page.screenshot({ path: join(OUT, `${name}.png`), fullPage: opts.fullPage ?? false })
+  const file = opts.jpeg ? { path: join(OUT, `${name}.jpg`), type: 'jpeg' as const, quality: 85 } : { path: join(OUT, `${name}.png`) }
+  await page.screenshot({ ...file, fullPage: opts.fullPage ?? false })
 }
 
 const nav = (page: Page, name: string) => page.getByRole('link', { name, exact: true }).click()
@@ -779,7 +781,7 @@ test('a workout across the Golden Gate in 3D, the whole window, and the map', as
   await page.locator('body').press('f')
   await expect(page.getByTestId('ride-expanded')).toBeVisible()
   await page.waitForTimeout(8_000)
-  await shot(page, 'ride-3d')
+  await shot(page, 'ride-3d', { jpeg: true })
   await page.locator('body').press('f')
   await expect(page.getByTestId('ride-expanded')).toHaveCount(0)
 
@@ -787,7 +789,7 @@ test('a workout across the Golden Gate in 3D, the whole window, and the map', as
   await page.locator('body').press('f')
   await expect(page.getByTestId('ride-expanded')).toBeVisible()
   await page.waitForTimeout(8_000)
-  await shot(page, 'ride-map')
+  await shot(page, 'ride-map', { jpeg: true })
   await page.locator('body').press('f')
   await page.getByTestId('finish-ride').click()
   await page.getByRole('button', { name: 'Discard' }).click()
@@ -798,6 +800,8 @@ test('Herne Hill with riders of other apps', async () => {
   await otherRider('openradlr', '0.2.0', 'u-marta', 'Marta', 60, 11.4, 262, 94)
   await otherRider('openradlr', '0.2.0', 'u-kofi', 'Kofi', 20, 10.6, 228, 88)
   await otherRider('crankhog', '1.6.2', 'u-ines', 'Ines', 430, 10.9, 214, 91)
+  // the Pixel Road folded to its strip, so the track's name, the track and who's on it all fit in the window
+  await page.evaluate(() => window.crankhog.invoke('settings.patch', { coach: { rideAlong: 'minimized' } }))
   await nav(page, 'Routes')
   await page.getByTestId('shared-tracks').getByTestId('route-card').filter({ hasText: 'Herne Hill Velodrome' }).filter({ hasNotText: '(clockwise)' }).click()
   await expect(page.getByTestId('track-riders-list')).toContainText('Marta')
@@ -808,7 +812,7 @@ test('Herne Hill with riders of other apps', async () => {
   await expect(panel.getByTestId('track-rider')).toHaveCount(3)
   await expect(page.getByTestId('route-map').getByTestId('map-other')).toHaveCount(3)
   // a lap or so in, so everyone has a gap and a speed; then down to the track
-  // and who's on it, which sit under the Pixel Road and the road ahead
+  // and who's on it, which sit under the Pixel Road's strip and the road ahead
   await page.waitForTimeout(25_000)
   await panel.evaluate((el) => el.scrollIntoView({ block: 'end' }))
   await shot(page, 'group-ride')
