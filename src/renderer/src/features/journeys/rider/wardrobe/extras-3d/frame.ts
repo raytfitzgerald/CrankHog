@@ -10,6 +10,7 @@ import { disposeTree } from '../../dispose'
 import { EYES, type RiderRig } from '../../rider-rig'
 import { ITEMS } from './items'
 import { Particles } from './kit'
+import { RoadBehind } from './road-behind'
 
 type V3 = THREE.Vector3
 
@@ -56,6 +57,11 @@ export interface Kx {
   ride: Ride3D
   /** A point in `obj`'s frame, in the rider's own (`scene`): where world-space effects are worked out. */
   toRider: (obj: THREE.Object3D, p: V3) => V3
+  /**
+   * A point in the rider's own frame, laid as if the road ran straight back from them (down -Z), taken onto the road
+   * behind as they really rode it, its dips, rises and bends (in place): what the trails stream along.
+   */
+  onRoad: (p: V3) => V3
 }
 
 export interface Built {
@@ -67,6 +73,8 @@ export interface Built {
   ghosts?: boolean
   /** Draw a glowing shell round the rider (the golden aura, ascended). */
   aura?: boolean
+  /** Frees what it keeps off `objs` (materials for parts it makes again, which may be on nothing when it goes). */
+  dispose?: () => void
 }
 
 export interface Item3 {
@@ -74,6 +82,16 @@ export interface Item3 {
 }
 
 const STILL_RIDE: Ride3D = { speedMps: 0, effort: 0, gradePct: 0, moving: false, still: false, preview: true }
+
+/** Takes a built item off the rider and out of the scene, and frees it: its objects, and what it keeps off them. */
+export function freeBuilt(b: Built): void {
+  b.hide?.()
+  for (const o of b.objs) {
+    o.removeFromParent()
+    disposeTree(o)
+  }
+  b.dispose?.()
+}
 
 /** The ids of the extras a look wears (none of the Nones). */
 export function extraIds(look: Look): string[] {
@@ -94,6 +112,8 @@ export class Extras3D {
   private rolled = 0
   private readonly glow: THREE.MeshBasicMaterial
   private readonly ghost: THREE.MeshBasicMaterial
+  /** Where the rider has been, for the trails to follow (only while the group follows them). */
+  private readonly road = new RoadBehind()
 
   constructor(rig: RiderRig) {
     const follow = new THREE.Group()
@@ -164,6 +184,7 @@ export class Extras3D {
       wheels,
       ride: { ...STILL_RIDE },
       toRider: (obj, p) => follow.worldToLocal(obj.localToWorld(p)),
+      onRoad: (p) => this.road.bend(p),
     }
     this.glow = new THREE.MeshBasicMaterial({ color: '#ffd34a', transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide })
     this.glow.onBeforeCompile = (s) => {
@@ -227,6 +248,8 @@ export class Extras3D {
       group.position.copy(root.position)
       group.rotation.set(root.rotation.x, root.rotation.y, 0, 'YXZ')
       group.updateMatrixWorld(true)
+      this.road.track(group.position)
+      this.road.measure(group)
     }
     if (!ride.still) this.clock += dt
     if (ride.moving && !ride.still) this.rolled += dt
@@ -252,6 +275,14 @@ export class Extras3D {
         }
       }
     }
+  }
+
+  /**
+   * The scene the rider is placed in moved its origin (the map's anchor moved on): `move` takes a point from the old
+   * frame to the new, so the road they've ridden, which the trails follow, moves with it.
+   */
+  rebase(move: (p: V3) => void): void {
+    this.road.rebase(move)
   }
 
   /** Whether the worn extras have been moved on at least once (so a still frame has something to hold). */
@@ -313,10 +344,14 @@ export class Extras3D {
     if (ghosts) {
       scene.overrideMaterial = this.ghost
       const at = root.position.clone()
+      const facing = root.quaternion.clone()
+      const lean = root.rotation.z
       restore.push(() => {
         root.position.copy(at)
+        root.quaternion.copy(facing)
         root.updateMatrixWorld(true)
       })
+      const group = this.k.scene
       for (const [dz, a] of [
         [-0.95, 0.3],
         [-1.9, 0.18],
@@ -324,11 +359,18 @@ export class Extras3D {
       ] as const) {
         this.ghost.opacity = a
         root.position.copy(at)
-        root.translateZ(dz)
+        root.quaternion.copy(facing)
+        // on the road behind, as the trails are (straight back from the rider is the follow group's -Z), and facing
+        // the way it ran there, leaning as the rider does
+        if (this.road.following) {
+          root.position.copy(this.road.bend(ghostAt.set(0, 0, dz)).applyMatrix4(group.matrix))
+          root.quaternion.copy(group.quaternion).multiply(ghostTurn.setFromAxisAngle(Y_AXIS, this.road.turnAt(dz))).multiply(ghostLean.setFromAxisAngle(Z_AXIS, lean))
+        } else root.translateZ(dz)
         root.updateMatrixWorld(true)
         renderer.render(scene, camera)
       }
       root.position.copy(at)
+      root.quaternion.copy(facing)
       root.updateMatrixWorld(true)
     }
     if (aura) {
@@ -341,13 +383,7 @@ export class Extras3D {
   /** Frees everything built, and takes it out of the rider and the scene. Their rig is its owner's to free. */
   dispose(): void {
     const k = this.k
-    for (const b of this.built.values()) {
-      b.hide?.()
-      for (const o of b.objs) {
-        o.removeFromParent()
-        disposeTree(o)
-      }
-    }
+    for (const b of this.built.values()) freeBuilt(b)
     this.built.clear()
     for (const f of [k.head, k.back, k.pelvis]) f.removeFromParent()
     k.scene.removeFromParent()
@@ -356,6 +392,12 @@ export class Extras3D {
     this.ghost.dispose()
   }
 }
+
+const ghostAt = new THREE.Vector3()
+const ghostTurn = new THREE.Quaternion()
+const ghostLean = new THREE.Quaternion()
+const Y_AXIS = new THREE.Vector3(0, 1, 0)
+const Z_AXIS = new THREE.Vector3(0, 0, 1)
 
 /** How big the soft particles are drawn: the drawing buffer's height, px. Set by whoever renders, before each frame. */
 export function setParticleViewport(heightPx: number): void {

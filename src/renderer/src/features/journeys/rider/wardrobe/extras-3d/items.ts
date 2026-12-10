@@ -47,15 +47,28 @@ export const ITEMS: Record<string, Item3> = {
   'hat.mullet': { build(k) {
     const g = new THREE.Group()
     const hm = mat(C.hair, { rough: 0.9 })
-    const strands: { geo: THREE.BufferGeometry; x: number }[] = []
+    // nine strands laid again every frame: each keeps its own points, and its length is measured in 24 steps, not
+    // three's 200 (its rings move by under a tenth of a millimetre), so swinging makes next to no garbage
+    const strands: { geo: THREE.BufferGeometry; x: number; pts: V3[] }[] = []
     for (let i = 0; i < 9; i++) {
       const x = -0.07 + i * 0.0175
       const pts = [v(x, -0.01, -0.09), v(x * 1.1, -0.08, -0.13), v(x * 1.2, -0.16, -0.17), v(x * 1.25, -0.23, -0.23)]
-      const geo = taper(pts, 0.022, 0.006, { radial: 6, segs: 12 })
-      strands.push({ geo, x })
+      const geo = taper(pts, 0.022, 0.006, { radial: 6, segs: 12, arc: 24 })
+      strands.push({ geo, x, pts })
       g.add(new THREE.Mesh(geo, hm))
     }
-    return { objs: head(k, g), update(t) { strands.forEach(({ geo, x }, i) => retaper(geo, [v(x, -0.01, -0.09), v(x * 1.1, -0.08, -0.13 - 0.01 * Math.sin(t * 6 + i)), v(x * 1.2, -0.15, -0.19 - 0.02 * Math.sin(t * 6 + i + 1)), v(x * 1.25 + 0.01 * Math.sin(t * 5 + i), -0.2, -0.27 - 0.03 * Math.sin(t * 6 + i + 2))])) } }
+    return {
+      objs: head(k, g),
+      update(t) {
+        for (let i = 0; i < strands.length; i++) {
+          const { geo, x, pts } = strands[i]!
+          pts[1]!.set(x * 1.1, -0.08, -0.13 - 0.01 * Math.sin(t * 6 + i))
+          pts[2]!.set(x * 1.2, -0.15, -0.19 - 0.02 * Math.sin(t * 6 + i + 1))
+          pts[3]!.set(x * 1.25 + 0.01 * Math.sin(t * 5 + i), -0.2, -0.27 - 0.03 * Math.sin(t * 6 + i + 2))
+          retaper(geo, pts)
+        }
+      },
+    }
   } },
   'hat.chef': { build(k) {
     const g = new THREE.Group()
@@ -170,7 +183,7 @@ export const ITEMS: Record<string, Item3> = {
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: soft(), color: '#ff4a4a', blending: THREE.AdditiveBlending, depthWrite: false }))
       s.position.copy(a); s.scale.set(0.09, 0.09, 1); g.add(s)
     }
-    return { objs: head(k, g), ...helmetUp(k), update(t) { const on = k.ride.preview || (k.ride.overFtp ?? k.ride.effort >= 1); g.children.forEach((c, i) => { c.visible = on || i % 3 === 2; if (i % 3 === 1) c.scale.set(1 + Math.sin(t * 30) * 0.25, 1, 1 + Math.sin(t * 30) * 0.25) }) } }
+    return { objs: head(k, g), ...helmetUp(k), update(t) { const on = k.ride.preview || (k.ride.overFtp ?? k.ride.effort >= 1); g.children.forEach((c, i) => { c.visible = on || i % 3 === 2; if (i % 3 === 1) c.scale.set(1 + Math.sin(t * 5) * 0.12, 1, 1 + Math.sin(t * 5) * 0.12) }) } }
   } },
 
   // ---- back (spine frame: rest axes, origin at spine_03; the back's surface at backZ) ----
@@ -228,7 +241,8 @@ export const ITEMS: Record<string, Item3> = {
           p.set(i, w.x + (hash(i, 3) - 0.5) * 0.04, w.y + age * 0.28, w.z - age * 0.15, FIRE(age), 1 - age, 0.05 + (1 - age) * 0.05)
         }
         p.done()
-        light.intensity = 1 + Math.sin(t * 20) * 0.3
+        // a slow glow under once a second, not a flicker over a big patch of road (nothing flashes)
+        light.intensity = 1 + Math.sin(t * 6) * 0.15
       },
     }
   } },
@@ -522,10 +536,11 @@ export const ITEMS: Record<string, Item3> = {
     }
   } },
 
-  // ---- trails (the world, behind the back wheel at z ≈ -0.75) ----
+  // ---- trails (the world, behind the back wheel at z ≈ -0.75, laid straight back and taken onto the road behind) ----
   'trail.dust': { build(k) {
     const p = new Particles(60, false)
-    return { objs: world(k, p.obj), update(t) { for (let i = 0; i < 60; i++) { const age = (t * 0.7 + hash(i, 1)) % 1; p.set(i, (hash(i, 2) - 0.5) * 0.3 * (1 + age * 3), 0.05 + age * 0.5 * hash(i, 3), -0.8 - age * 4, '#d8c7a0', 0.65 * (1 - age), 0.15 + age * 0.5) } p.done() } }
+    const w = v()
+    return { objs: world(k, p.obj), update(t) { for (let i = 0; i < 60; i++) { const age = (t * 0.7 + hash(i, 1)) % 1; k.onRoad(w.set((hash(i, 2) - 0.5) * 0.3 * (1 + age * 3), 0.05 + age * 0.5 * hash(i, 3), -0.8 - age * 4)); p.set(i, w.x, w.y, w.z, '#d8c7a0', 0.65 * (1 - age), 0.15 + age * 0.5) } p.done() } }
   } },
   'trail.bubbles': { build(k) {
     const n = 26
@@ -533,8 +548,8 @@ export const ITEMS: Record<string, Item3> = {
     const m = new THREE.MeshStandardMaterial({ color: '#cfefff', transparent: true, opacity: 0.35, roughness: 0.05, metalness: 0.3, emissive: '#2a4a6a', depthWrite: false })
     const inst = new THREE.InstancedMesh(geo, m, n)
     inst.frustumCulled = false
-    const mtx = new THREE.Matrix4(), q = new THREE.Quaternion()
-    return { objs: world(k, inst), update(t) { for (let i = 0; i < n; i++) { const age = (t * 0.35 + hash(i, 1)) % 1; const r = 0.05 + hash(i, 2) * 0.08; mtx.compose(v((hash(i, 3) - 0.5) * 0.8 + Math.sin(t * 2 + i) * 0.1, 0.3 + age * 1.8, -0.9 - age * 5), q, v(r, r, r)); inst.setMatrixAt(i, mtx) } inst.instanceMatrix.needsUpdate = true } }
+    const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), w = v(), s = v()
+    return { objs: world(k, inst), update(t) { for (let i = 0; i < n; i++) { const age = (t * 0.35 + hash(i, 1)) % 1; const r = 0.05 + hash(i, 2) * 0.08; mtx.compose(k.onRoad(w.set((hash(i, 3) - 0.5) * 0.8 + Math.sin(t * 2 + i) * 0.1, 0.3 + age * 1.8, -0.9 - age * 5)), q, s.set(r, r, r)); inst.setMatrixAt(i, mtx) } inst.instanceMatrix.needsUpdate = true } }
   } },
   'trail.rainbow': { build(k) {
     const cols = ['#e0383b', '#ec7a1c', '#f2c230', '#37b858', '#2997fe', '#7a4bd1']
@@ -543,16 +558,33 @@ export const ITEMS: Record<string, Item3> = {
       geo.rotateX(-Math.PI / 2)
       geo.translate(0, 0, -7.6)
       const m = mesh(geo, mat(c, { side: THREE.DoubleSide, emissive: c, ei: 0.5, rough: 0.6 }), [0, 0.12 + i * 0.075, 0], [0, 0, Math.PI / 2])
-      return { m, base: (geo.getAttribute('position') as THREE.BufferAttribute).array.slice(), i }
+      // (bent along the road behind, it can leave the box three would cull it by)
+      m.frustumCulled = false
+      m.updateMatrix()
+      return { m, base: (geo.getAttribute('position') as THREE.BufferAttribute).array.slice(), i, inv: m.matrix.clone().invert() }
     })
+    const w = v()
     return {
       objs: world(k, ...strips.map((s) => s.m)),
-      update(t) { for (const s of strips) { const pos = s.m.geometry.getAttribute('position') as THREE.BufferAttribute; for (let j = 0; j < pos.count; j++) { const z = s.base[j * 3 + 2]!; pos.setY(j, s.base[j * 3 + 1]! + Math.sin(z * 0.9 + t * 5) * 0.12 * Math.min(1, -z / 3)) } pos.needsUpdate = true } },
+      update(t) {
+        for (const s of strips) {
+          const pos = s.m.geometry.getAttribute('position') as THREE.BufferAttribute
+          for (let j = 0; j < pos.count; j++) {
+            const z = s.base[j * 3 + 2]!
+            // waved, out into the rider's frame, onto the road behind, and back into the strip's
+            w.set(s.base[j * 3]!, s.base[j * 3 + 1]! + Math.sin(z * 0.9 + t * 5) * 0.12 * Math.min(1, -z / 3), z).applyMatrix4(s.m.matrix)
+            k.onRoad(w).applyMatrix4(s.inv)
+            pos.setXYZ(j, w.x, w.y, w.z)
+          }
+          pos.needsUpdate = true
+        }
+      },
     }
   } },
   'trail.flames': { build(k) {
     const p = new Particles(240)
-    return { objs: world(k, p.obj), update(t) { for (let i = 0; i < 240; i++) { const age = (t * 1.3 + hash(i, 1)) % 1; const z = -0.85 - hash(i, 2) * 7; const fade = 1 - (-z - 0.85) / 7.5; p.set(i, (hash(i, 3) - 0.5) * 0.5, age * (0.6 + 0.6 * fade), z - age * 0.3, FIRE(age), (1 - age) * fade, 0.18 + (1 - age) * 0.18 * fade) } p.done() } }
+    const w = v()
+    return { objs: world(k, p.obj), update(t) { for (let i = 0; i < 240; i++) { const age = (t * 1.3 + hash(i, 1)) % 1; const z = -0.85 - hash(i, 2) * 7; const fade = 1 - (-z - 0.85) / 7.5; k.onRoad(w.set((hash(i, 3) - 0.5) * 0.5, age * (0.6 + 0.6 * fade), z - age * 0.3)); p.set(i, w.x, w.y, w.z, FIRE(age), (1 - age) * fade, 0.18 + (1 - age) * 0.18 * fade) } p.done() } }
   } },
   'trail.lightning': { build(k) {
     const g = new THREE.Group()
@@ -563,6 +595,7 @@ export const ITEMS: Record<string, Item3> = {
     const light = new THREE.PointLight('#8fdcff', 3, 6)
     light.position.set(0, 0.5, -1.5)
     let last = -1
+    const from = v(), to = v()
     return {
       objs: world(k, g, light),
       update(t) {
@@ -579,10 +612,18 @@ export const ITEMS: Record<string, Item3> = {
             const n = v((hash(step * 7 + b, i) - 0.5) * 0.7, (hash(step * 3 + b, i + 9) - 0.5) * 0.6, -0.4 - hash(step + b, i + 20) * 0.5)
             const q = p.clone().add(n)
             q.y = Math.max(0.02, Math.min(1.4, q.y))
-            g.add(rod(p, q, 0.008, core, 0.008, 5), rod(p, q, 0.03, glow, 0.03, 6))
+            // each bolt on the road behind as it was when it struck
+            k.onRoad(from.copy(p))
+            k.onRoad(to.copy(q))
+            g.add(rod(from, to, 0.008, core, 0.008, 5), rod(from, to, 0.03, glow, 0.03, 6))
             p = q
           }
         }
+      },
+      // the rods are made again for each bolt, so when it goes its two materials may be on none of them
+      dispose() {
+        core.dispose()
+        glow.dispose()
       },
     }
   } },

@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
 import { CATALOG, EXTRA_SLOTS, resolveLook } from '@core/wardrobe'
-import { extraIds, type Kx, type Ride3D } from './frame'
+import { extraIds, freeBuilt, type Kx, type Ride3D } from './frame'
 import { ITEMS } from './items'
 import { crPoint, retaper, taper } from './kit'
 
@@ -42,6 +42,7 @@ function kx(ride: Partial<Ride3D> = {}): Kx {
     wheels,
     ride: { speedMps: 8, effort: 0.7, gradePct: 0, moving: true, still: false, ...ride },
     toRider: (obj, p) => scene.worldToLocal(obj.localToWorld(p)),
+    onRoad: (p) => p,
   }
 }
 
@@ -151,5 +152,37 @@ describe('the lightning trail', () => {
     }
     // ten seconds: no more than 2 shapes a second (and the first)
     expect(shapes).toBeLessThanOrEqual(21)
+  })
+
+  it('frees both its materials when it goes, with a bolt up or before its first', () => {
+    for (const moved of [false, true]) {
+      const built = ITEMS['trail.lightning']!.build(kx())
+      if (moved) built.update?.(0.3, 1 / 60)
+      const freed = new Set<THREE.Material>()
+      const spy = vi.spyOn(THREE.Material.prototype, 'dispose').mockImplementation(function (this: THREE.Material) {
+        freed.add(this)
+      })
+      try {
+        freeBuilt(built)
+      } finally {
+        spy.mockRestore()
+      }
+      expect([...freed].filter((m) => m.blending === THREE.AdditiveBlending), `moved: ${moved}`).toHaveLength(2)
+    }
+  })
+})
+
+describe('the trails', () => {
+  it('lay every point on the road behind the rider, as it ran', () => {
+    // a road 100 m up from where the trails are laid: every last point of every trail goes there
+    const up = (p: THREE.Vector3) => p.setY(p.y + 100)
+    for (const id of Object.keys(ITEMS).filter((i) => i.startsWith('trail.'))) {
+      const built = ITEMS[id]!.build({ ...kx(), onRoad: up })
+      built.update?.(0.5, 1 / 30)
+      const box = new THREE.Box3()
+      for (const o of built.objs) if (!(o instanceof THREE.Light)) box.expandByObject(o, true)
+      // (the afterimages are the rider drawn again, Extras3D.drawPasses, with nothing of their own)
+      if (id !== 'trail.afterimage') expect(box.min.y, id).toBeGreaterThan(99)
+    }
   })
 })
