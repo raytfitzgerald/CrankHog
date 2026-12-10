@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { ART_H, ART_W_MAX, ART_W_MIN, HIGHEST_CONTACT, pixelFillLayout, pixelLayout, sameLayout, SKY_CROP_MAX, type PixelLayout } from './layout'
+import { COACH_AVATARS } from '../avatar/coaches'
+import { ART_H, ART_W_MAX, ART_W_MIN, BUBBLE_GIVE, BUBBLE_TIP, HIGHEST_CONTACT, pixelFillLayout, pixelLayout, sameLayout, SKY_CROP_MAX, type PixelLayout } from './layout'
+import { PEDAL_FRAMES, rasterSprite, TILT_MAX } from './sprites'
 
-// The full-window Pixel Road: the art filling a window at a whole number of device pixels per art pixel.
+// The full-window Pixel Road: the art filling a window at a whole number of device pixels per art pixel; and where the
+// coach's bubble points.
 
 const DPRS = [1, 1.25, 1.5, 2, 2.5, 3]
 
@@ -113,5 +116,22 @@ describe('the Pixel Road filling a window', () => {
     expect(l.cssPerArt).toBeCloseTo(200 / ART_W_MIN)
     expect(l.canvasCssW).toBeCloseTo(200)
     expect(l.offsetY + l.cssH).toBeCloseTo(400)
+  })
+})
+
+describe('the coach’s speech bubble', () => {
+  it('points into the sky over every coach’s head, with room to come down BUBBLE_GIVE and leave the coach whole', () => {
+    const looks = [undefined, ...Object.values(COACH_AVATARS).map((c) => c.look)]
+    let tallest = 0
+    for (const look of looks)
+      for (let tilt = -TILT_MAX; tilt <= TILT_MAX; tilt++)
+        for (const standing of [false, true])
+          for (const frame of [0, PEDAL_FRAMES / 2]) {
+            // a standing rider bobs a pixel up (use-pixel-loop)
+            const top = -rasterSprite({ kind: 'coach', frame, spoke: 0, tilt, standing, jerseyHue: 120, look }).box.y0 + (standing ? 1 : 0)
+            tallest = Math.max(tallest, top)
+          }
+    expect(tallest).toBeGreaterThan(30)
+    expect(BUBBLE_TIP - BUBBLE_GIVE).toBeGreaterThan(tallest)
   })
 })

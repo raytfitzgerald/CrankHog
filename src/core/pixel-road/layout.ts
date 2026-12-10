@@ -183,3 +183,11 @@ export function intersects(a: Rect, b: Rect): boolean {
 
 /** The highest the road can put a rider's wheels, art px from the top (for reasoning about the HUD band). */
 export const HIGHEST_CONTACT = ROAD_BASE - ROAD_HEIGHT_MAX
+
+/**
+ * The tip of the coach's speech bubble, art px over their wheels: a little sky over the tallest coach's head. When
+ * something above pushes the bubble down, BUBBLE_GIVE art px of that sky may close up and the coach still shows whole;
+ * past that the bubble stays where it is (a test checks every coach, tilted, standing and bobbing).
+ */
+export const BUBBLE_TIP = 48
+export const BUBBLE_GIVE = 4

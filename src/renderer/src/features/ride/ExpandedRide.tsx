@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Minimize2 } from 'lucide-react'
 import { isShortcut } from '../../app/hotkeys'
@@ -30,7 +30,9 @@ const TileMap = lazy(() => import('../journeys/TileMap').then((m) => ({ default:
 // The Pixel Road's riders ride low in its frame, where the cockpit would cover
 // them, so there the cockpit has a bar of its own under the picture, as a
 // 16-bit game's numbers do, and the cue banner goes up in the sky, on a solid
-// box. The coach's bubble stays under the controls and the banner.
+// box, under the title and the interval: beside the road ahead, not under it,
+// so it stays high. The coach's bubble stays under the controls and the banner
+// while there's room over the coach (use-bubble-place).
 //
 // A ride moment taken while it's up is of its own sections (data-snap): on the
 // Pixel Road the picture below everything over it, and the cockpit; the map
@@ -44,17 +46,18 @@ export function ExpandedRide({ view, views, onView, onClose }: { view: PanelView
   const idle = useIdle(3_000)
   const [controls, controlsH] = useHeight()
   const road = view === 'road'
-  const { layer, floor, snap } = useBands(view)
-  const self = useRef<HTMLDivElement>(null)
+  const { layer, floor, snap } = useBands(view, prefs.roadAhead)
 
-  // focus comes into the window as it opens, and goes back to the expand button as it closes
-  useEffect(() => {
-    self.current?.focus({ preventScroll: true })
-    return () => {
+  // focus comes into the window as it appears, which on the map and in 3D can be after the first render (once the
+  // journey's first tick is in), and goes back to the expand button as it closes
+  const into = useCallback((el: HTMLDivElement | null) => el?.focus({ preventScroll: true }), [])
+  useEffect(
+    () => () => {
       if (document.activeElement && document.activeElement !== document.body) return
       document.querySelector<HTMLElement>('[data-testid="ride-expand"]')?.focus({ preventScroll: true })
-    }
-  }, [])
+    },
+    [],
+  )
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -79,7 +82,7 @@ export function ExpandedRide({ view, views, onView, onClose }: { view: PanelView
   )
   return createPortal(
     <div
-      ref={self}
+      ref={into}
       tabIndex={-1}
       className={cn('fixed inset-0 z-50 flex flex-col bg-bg text-ink outline-none', idle && 'cursor-none')}
       role="region"
@@ -107,17 +110,19 @@ export function ExpandedRide({ view, views, onView, onClose }: { view: PanelView
         </div>
       )}
 
-      {/* on the Pixel Road, the cue banner under the controls, in the sky; otherwise the cockpit, along the bottom */}
+      {/* on the Pixel Road, the cue banner up in the sky with the controls; otherwise the cockpit, along the bottom */}
       <div ref={layer} className={cn('pointer-events-none absolute inset-0 flex flex-col gap-2', SAFE, road ? 'justify-start' : 'justify-between')}>
-        {/* a phone: the title and the controls on one row, the interval under them; wider: the interval between them */}
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-3">
+        {/* a phone: the title and the controls on one row, the interval under them, then the cue banner; wider: the
+            interval between them, and the banner under those two, while the controls and the road ahead go down the
+            right (two rows, the second sized only by what's left of them, so the banner comes straight under the first) */}
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:grid-rows-[auto_1fr] sm:gap-3">
           <div className="flex min-w-0 flex-col items-start gap-2" data-band>
             <TitleChip />
           </div>
           <div className="col-span-2 row-start-2 flex justify-center sm:col-span-1 sm:col-start-2 sm:row-start-1" data-band>
             {workout && prefs.interval && <IntervalCard />}
           </div>
-          <div className="col-start-2 row-start-1 flex flex-col items-end gap-2 sm:col-start-3">
+          <div className="col-start-2 row-start-1 flex flex-col items-end gap-2 sm:col-start-3 sm:row-span-2 sm:row-start-1">
             {/* the view switcher and the ride's buttons: they fade when the mouse is still, and the road ahead slides up into the corner */}
             <div ref={controls} className={cn('flex flex-col items-end gap-2 transition-opacity duration-500', idle ? 'pointer-events-none opacity-0' : 'pointer-events-auto')} data-band>
               <div className="flex items-center gap-2">
@@ -162,14 +167,13 @@ export function ExpandedRide({ view, views, onView, onClose }: { view: PanelView
               </div>
             )}
           </div>
+          {road && (
+            <div className="pointer-events-auto col-span-2 row-start-3 mx-auto w-full max-w-3xl sm:col-span-2 sm:col-start-1 sm:row-start-2" data-band>
+              <CueBanner solid />
+            </div>
+          )}
         </div>
-        {road ? (
-          <div className="pointer-events-auto mx-auto w-full max-w-3xl" data-band>
-            <CueBanner solid />
-          </div>
-        ) : (
-          cockpit
-        )}
+        {!road && cockpit}
       </div>
     </div>,
     // in the app's root, whatever the view, so switching views keeps the same elements; and the pulled pork's ripple,
@@ -203,9 +207,10 @@ const reach = (el: HTMLElement): number => (el.offsetHeight > 0 ? el.offsetTop +
  * Measures, as they come and go, how far down the window the controls and the cue banner reach (`data-band`, in the
  * layer over the picture), which the coach's bubble stays under (`floor`), and with the road ahead too (`data-clear`),
  * where a ride moment's picture of the road starts (`snap`'s top). By layout, not on screen, so the road ahead sliding
- * up as the controls fade changes nothing. Measured again when the view changes, which changes what's in the layer.
+ * up as the controls fade changes nothing. Found again when what's in the layer changes: the view, or the road ahead
+ * turned on or off.
  */
-function useBands(view: PanelView) {
+function useBands(view: PanelView, roadAhead: boolean) {
   const [layer, setLayer] = useState<HTMLElement | null>(null)
   const floor = useRef(0)
   const snap = useRef<HTMLDivElement>(null)
@@ -221,7 +226,7 @@ function useBands(view: PanelView) {
     const watch = new ResizeObserver(measure)
     for (const el of [layer, ...band, ...clear]) watch.observe(el)
     return () => watch.disconnect()
-  }, [layer, view])
+  }, [layer, view, roadAhead])
   return { layer: setLayer, floor, snap }
 }
 

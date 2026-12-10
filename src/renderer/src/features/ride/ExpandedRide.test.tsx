@@ -2,7 +2,10 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { useContext, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PULLED_PORK_TESTID } from '../../brand/hog/pulled-pork-on-page'
+import { LANE, pixelFillLayout, ROAD_BASE } from '@core/pixel-road'
+import { ROAD_HEIGHT_MAX } from '@core/pixel-road/road'
 import { rideStore } from '../../stores/ride'
+import { settingsStore } from '../../stores/settings'
 import { BubbleFloor } from '../pixel-road/use-bubble-place'
 import { ExpandedRide } from './ExpandedRide'
 import type { PanelView } from './ride-views'
@@ -27,27 +30,50 @@ vi.mock('./RideButtons', () => ({ RideButtons: () => <div data-testid="ride-butt
 vi.mock('./CueBanner', () => ({ CueBanner: ({ solid }: { solid?: boolean }) => (cueShows ? <div data-testid="cue" data-solid={solid || undefined} /> : null) }))
 
 const INITIAL = rideStore.getState()
+const SETTINGS = settingsStore.getState()
 /** Every ResizeObserver's callback, to tell them all something changed, as the browser would. */
 let observers: { tell: () => void; els: Element[] }[] = []
 const tellAll = () => act(() => observers.forEach((o) => o.tell()))
 
 /**
- * Where things sit, as a browser would lay them out: the title and the controls along the top (to 60 px), the cue
- * banner under them (to 114), the road ahead under the controls on the right (to 170); empty things have no height.
+ * Where things sit, as the browser lays them out. Sizes measured in the web build in a 1100×700 window (@2), on a
+ * workout across a journey: inside the window's 12 px edge, the title (26 px), the interval (85) and the controls (82)
+ * along the top, the road ahead under the controls (8 px down, 95 tall), and the cue banner (50) wherever the markup
+ * puts it. In the grid (row 2, beside the road ahead) it comes under the title and the interval (a 12 px row gap);
+ * after the grid, under all of it, road ahead and all (8 px). Empty things have no height.
  */
+const EDGE = 12
+const SIZE = { title: 26, interval: 85, controls: 82, roadAhead: 95, cue: 50 }
+/** The bar under the picture in that window, so the picture is 1100 × 484. */
+const BAR_H = 216
+
 function boxOf(el: HTMLElement): { top: number; h: number } {
   if (!el.isConnected) return { top: 0, h: 0 }
-  if (el.dataset.testid === 'road-ahead-slot') return { top: 70, h: el.childElementCount ? 100 : 0 }
-  if (el.dataset.band !== undefined && el.querySelector('[data-testid="cue"]')) return { top: 70, h: 44 }
-  if (el.dataset.band !== undefined && el.childElementCount === 0) return { top: 0, h: 0 }
-  return { top: 12, h: 48 }
+  const on = (id: string) => document.querySelector(`[data-testid="${id}"]`) !== null
+  const has = (id: string) => el.querySelector(`[data-testid="${id}"]`) !== null
+  const firstRow = Math.max(SIZE.title, on('interval') ? SIZE.interval : 0)
+  const roadAhead = on('road-ahead') ? SIZE.roadAhead : 0
+  if (el.dataset.testid === 'road-ahead-slot') return { top: EDGE + SIZE.controls + 8, h: roadAhead }
+  if (el.dataset.band === undefined) return { top: 0, h: 0 }
+  if (has('expanded-title')) return { top: EDGE, h: SIZE.title }
+  if (has('interval')) return { top: EDGE, h: SIZE.interval }
+  if (has('ride-collapse')) return { top: EDGE, h: SIZE.controls }
+  if (!has('cue')) return { top: 0, h: 0 }
+  if (el.parentElement?.classList.contains('grid')) return { top: EDGE + firstRow + 12, h: SIZE.cue }
+  return { top: EDGE + Math.max(firstRow, SIZE.controls + (roadAhead ? 8 + roadAhead : 0)) + 8, h: SIZE.cue }
 }
 
 beforeEach(() => {
   floorSeen = null
   cueShows = false
   observers = []
-  rideStore.setState({ ...INITIAL, journeyCourse: { id: 'c', name: 'Course' } as never, plan: { journey: { progressM: 0, lengthM: 1000 } } as never })
+  settingsStore.setState(SETTINGS)
+  rideStore.setState({
+    ...INITIAL,
+    journeyCourse: { id: 'c', name: 'Course' } as never,
+    plan: { journey: { progressM: 0, lengthM: 1000 } } as never,
+    workout: { plan: { name: 'Endurance with Surges' } } as never,
+  })
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -109,25 +135,40 @@ describe('the Pixel Road in the whole window', () => {
 
   it('keeps the coach’s bubble under the controls, and under the cue banner while it shows, but not the road ahead', () => {
     const { rerender } = render(<ExpandedRide view="road" views={['road']} onView={vi.fn()} onClose={vi.fn()} />)
-    expect(floorSeen!.current).toBe(60)
+    // the interval card reaches lowest
+    expect(floorSeen!.current).toBe(97)
     // a cue comes: the banner grows, and the browser says so
     cueShows = true
     rerender(<ExpandedRide view="road" views={['road']} onView={vi.fn()} onClose={vi.fn()} />)
     tellAll()
     expect(screen.getAllByTestId('ride-expanded')).toHaveLength(1)
-    expect(floorSeen!.current).toBe(114)
+    expect(floorSeen!.current).toBe(97 + 12 + 50)
     // and goes
     cueShows = false
     rerender(<ExpandedRide view="road" views={['road']} onView={vi.fn()} onClose={vi.fn()} />)
     tellAll()
-    expect(floorSeen!.current).toBe(60)
+    expect(floorSeen!.current).toBe(97)
   })
 
-  it('puts the cue banner up in the sky under the controls, on a solid box, not in the bar', () => {
+  it('puts the cue banner up in the sky under the title and the interval, on a solid box, not in the bar', () => {
     cueShows = true
     open()
     expect(within(screen.getByTestId('expanded-bar')).queryByTestId('cue')).toBeNull()
     expect(screen.getByTestId('cue').dataset.solid).toBe('true')
+  })
+
+  it('keeps the banner beside the road ahead, not under it, so a cue and a coach line together leave the coach in sight', () => {
+    // an interval change on a journey: a workout cue and a coach line at once
+    cueShows = true
+    open()
+    tellAll()
+    // the picture in that 1100 × 700 window, and where the tallest coach's head is on the highest road drawn (42 art
+    // px over the wheels, and a pixel's bob standing)
+    const fill = pixelFillLayout(1100, 700 - BAR_H, 2)
+    const coachTop = fill.offsetY + (ROAD_BASE - ROAD_HEIGHT_MAX + LANE.coach - 43) * fill.cssPerArt
+    // a two-line bubble (51 px) kept under the banner, its tail and all, ends above the coach's head
+    const bubbleBottom = floorSeen!.current + 6 + 51 + 10
+    expect(bubbleBottom).toBeLessThanOrEqual(coachTop)
   })
 
   it('takes a ride moment of the road below everything over it, and of the cockpit, never of the ride screen under it', () => {
@@ -136,7 +177,7 @@ describe('the Pixel Road in the whole window', () => {
     const sections = [...view.querySelectorAll('[data-snap]')]
     expect(sections.map((s) => (s as HTMLElement).dataset.testid ?? 'cockpit')).toEqual(['expanded-snap', 'cockpit'])
     // under the road ahead too, not just the controls
-    expect(screen.getByTestId('expanded-snap').style.top).toBe('170px')
+    expect(screen.getByTestId('expanded-snap').style.top).toBe('197px')
     expect(within(sections[1] as HTMLElement).getByTestId('cockpit')).toBeTruthy()
   })
 
@@ -182,6 +223,24 @@ describe('the Pixel Road in the whole window', () => {
     rerender(<Panel expanded={false} />)
     expect(document.activeElement).toBe(screen.getByTestId('ride-expand'))
   })
+
+  it('takes focus when it first shows, even after an empty first render (the map, before the journey’s first tick)', () => {
+    rideStore.setState({ plan: null })
+    render(<ExpandedRide view="map" views={['3d', 'map', 'road']} onView={vi.fn()} onClose={vi.fn()} />)
+    expect(screen.queryByTestId('ride-expanded')).toBeNull()
+    act(() => rideStore.setState({ plan: { journey: { progressM: 0, lengthM: 1000 } } as never }))
+    expect(document.activeElement).toBe(screen.getByTestId('ride-expanded'))
+  })
+
+  it('measures the road ahead again when it’s turned on or off with the window up', () => {
+    settingsStore.setState({ hud: { ...SETTINGS.hud, cockpit: { ...SETTINGS.hud.cockpit, roadAhead: false } } })
+    open()
+    expect(screen.getByTestId('expanded-snap').style.top).toBe('97px')
+    // turned on (on another device, say): the picture for a moment starts under it
+    act(() => settingsStore.setState({ hud: SETTINGS.hud }))
+    tellAll()
+    expect(screen.getByTestId('expanded-snap').style.top).toBe('197px')
+  })
 })
 
 describe('switching views inside the whole window', () => {
@@ -193,8 +252,8 @@ describe('switching views inside the whole window', () => {
     tellAll()
     expect(screen.getByTestId('ride-expanded')).toBe(before)
     expect(screen.getByTestId('road-fill')).toBeTruthy()
-    expect(floorSeen!.current).toBe(60)
-    expect(screen.getByTestId('expanded-snap').style.top).toBe('170px')
+    expect(floorSeen!.current).toBe(97)
+    expect(screen.getByTestId('expanded-snap').style.top).toBe('197px')
   })
 
   it('still slides the road ahead up by the controls’ height when they fade, after switching from the Pixel Road to the map', async () => {
@@ -203,7 +262,7 @@ describe('switching views inside the whole window', () => {
     pick('Map')
     tellAll()
     await act(async () => vi.advanceTimersByTime(3_100))
-    expect(screen.getByTestId('road-ahead-slot').style.transform).toBe('translateY(-56px)')
+    expect(screen.getByTestId('road-ahead-slot').style.transform).toBe('translateY(-90px)')
   })
 })
 

@@ -1,7 +1,8 @@
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { pixelFillLayout, pixelLayout, type PixelLayout } from '@core/pixel-road'
+import { BUBBLE_GIVE, BUBBLE_TIP, LANE, pixelFillLayout, pixelLayout, ROAD_BASE, type PixelLayout } from '@core/pixel-road'
+import { ROAD_HEIGHT_MAX } from '@core/pixel-road/road'
 import { PRIORITY } from '@core/persona'
 import { BUBBLE_MS } from '../../coach/ride-along/use-bubble'
 import { coachTalkStore, markLine } from '../../coach/talk'
@@ -15,7 +16,14 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
+  vi.restoreAllMocks()
 })
+
+/** Gives the bubble the size the browser would: jsdom lays nothing out. */
+function sized(el: HTMLElement, w: number, h: number) {
+  vi.spyOn(el, 'offsetWidth', 'get').mockReturnValue(w)
+  vi.spyOn(el, 'offsetHeight', 'get').mockReturnValue(h)
+}
 
 const layout = pixelLayout(600, 1)
 const PARKED = 'translate(-9999px, 0)'
@@ -64,28 +72,59 @@ describe('the speech bubble’s place', () => {
     expect(bubble.style.transform).toBe(`translate(8px, ${Math.round(top)}px)`)
   })
 
-  it('keeps it under the full window’s controls and cue banner, however far they reach as they come and go', () => {
-    // a window whose art's sky goes 20 px over the top
-    const fill = pixelFillLayout(1280, 643, 1)
-    expect(fill.offsetY).toBeLessThan(0)
-    const floor = { current: 60 }
+  it('keeps it under the full window’s controls and cue banner while there’s room over the coach, however far they reach', () => {
+    // a 1100 × 700 window over its bar: the art's sky goes 56 px over the top
+    const fill = pixelFillLayout(1100, 484, 2)
+    expect(fill.offsetY).toBe(-56)
+    const floor = { current: 97 }
     let frame: (h: Head) => void = () => undefined
     render(
       <BubbleFloor.Provider value={floor}>
         <Scene at={fill} onFrames={(f) => (frame = f)} />
       </BubbleFloor.Provider>,
     )
-    say('Hold it.')
+    say('Hit it, recruit. Thirty seconds, then you can cry about it.')
     const bubble = screen.getByTestId('pixel-bubble')
-    // the coach high on a hill: the bubble would go up under the controls, so it stops under them, in the art's own px
-    act(() => frame({ x: 400, y: 40 }))
-    expect(bubble.style.transform).toBe(`translate(378px, ${Math.round(60 - fill.offsetY + 6)}px)`)
-    // a cue banner comes under the controls: the next frame puts it under that
-    floor.current = 114
-    act(() => frame({ x: 400, y: 40 }))
-    expect(bubble.style.transform).toBe(`translate(378px, ${Math.round(114 - fill.offsetY + 6)}px)`)
+    sized(bubble, 200, 51)
+    // the coach on the highest road drawn: the bubble right over their head, well under the controls
+    const high = { x: 400, y: (ROAD_BASE - ROAD_HEIGHT_MAX + LANE.coach - BUBBLE_TIP) * fill.cssPerArt }
+    const over = high.y - 51 - 10
+    act(() => frame(high))
+    expect(bubble.style.transform).toBe(`translate(378px, ${Math.round(over)}px)`)
+    // a cue banner comes under the controls: the next frame puts it under that, into the sky over their head
+    floor.current = 159
+    act(() => frame(high))
+    expect(bubble.style.transform).toBe(`translate(378px, ${Math.round(159 - fill.offsetY + 6)}px)`)
+    expect(bubble.style.zIndex).toBe('')
     // the coach low on the road, well under both: right over their head
     act(() => frame({ x: 400, y: 500 }))
-    expect(bubble.style.transform).toMatch(/^translate\(378px, 4\d\dpx\)$/)
+    expect(bubble.style.transform).toBe(`translate(378px, ${500 - 51 - 10}px)`)
+  })
+
+  it('never pushes it down onto the coach: past the sky over their head it stays, in front of the banner instead', () => {
+    const fill = pixelFillLayout(1100, 484, 2)
+    // the banner reaching as far as it did under the road ahead
+    const floor = { current: 255 }
+    let frame: (h: Head) => void = () => undefined
+    render(
+      <BubbleFloor.Provider value={floor}>
+        <Scene at={fill} onFrames={(f) => (frame = f)} />
+      </BubbleFloor.Provider>,
+    )
+    say('Hit it, recruit. Thirty seconds, then you can cry about it.')
+    const bubble = screen.getByTestId('pixel-bubble')
+    sized(bubble, 200, 51)
+    const high = { x: 400, y: (ROAD_BASE - ROAD_HEIGHT_MAX + LANE.coach - BUBBLE_TIP) * fill.cssPerArt }
+    act(() => frame(high))
+    const lowest = high.y - 51 - 10 + BUBBLE_GIVE * fill.cssPerArt
+    expect(bubble.style.transform).toBe(`translate(378px, ${Math.round(lowest)}px)`)
+    expect(bubble.style.zIndex).toBe('1')
+    // the tail ends above the tallest coach's head (42 art px over the wheels, and a pixel's bob standing)
+    const coachTop = (ROAD_BASE - ROAD_HEIGHT_MAX + LANE.coach - 43) * fill.cssPerArt
+    expect(lowest + 51 + 10).toBeLessThan(coachTop)
+    // the banner goes: back under it, and behind the window's controls again
+    floor.current = 97
+    act(() => frame(high))
+    expect(bubble.style.zIndex).toBe('')
   })
 })

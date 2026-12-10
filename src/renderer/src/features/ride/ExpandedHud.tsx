@@ -181,8 +181,8 @@ function WorkoutTrack({ idle }: { idle: boolean }) {
     <div data-testid="expanded-workout">
       <WorkoutChart blocks={blocks} durationS={workout.plan.timeline.durationS} ftpW={ftpW} actual={actual ?? undefined} cursorS={cursor} height={44} compact title="Workout profile with your power" />
       <div className="flex flex-wrap items-center gap-1">
-        {/* buttons, left out of a ride moment's picture of the cockpit */}
-        <div className={cn('flex items-center gap-1 transition-opacity duration-500', idle && 'opacity-0')} data-snap-hide>
+        {/* buttons, painted out of a ride moment's picture of the cockpit, the journey line beside them kept */}
+        <div className={cn('flex items-center gap-1 transition-opacity duration-500', idle && 'opacity-0')} data-snap-hide="cover">
           <Button size="sm" variant="ghost" onClick={() => command({ type: 'back' })} title="Back: restart this interval, or go to the previous one (B)">
             <RotateCcw className="size-3.5" /> Back
           </Button>
