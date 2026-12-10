@@ -13,7 +13,7 @@ import type { CloudStatus } from '@shared/ipc/contract'
 import { riderSettings } from '@shared/settings-sync'
 import { db } from '../db/db'
 import { bridge } from '../platform/bridge'
-import { patchSettings, settingsStore } from '../stores/settings'
+import { patchSettings, settingsStore, storedSettings } from '../stores/settings'
 import { rideStore } from '../stores/ride'
 import { DataSync, SYNCED_TABLES, type DataCloud } from './data-sync'
 
@@ -162,7 +162,8 @@ export async function startCloudSync(): Promise<void> {
   set(await bridge().invoke('cloud.status', {}))
   if (!cloudStore.getState().status.available) return
 
-  sync = new DataSync(db(), bridgeCloud, { get: () => settingsStore.getState(), patch: patchSettings }, () => settingsStore.getState().cloud.deviceId)
+  // the settings as stored, not as shown: a coach the iPhone hides is still the Mac's choice (stores/settings.ts)
+  sync = new DataSync(db(), bridgeCloud, { get: () => storedSettings.getState(), patch: patchSettings }, () => settingsStore.getState().cloud.deviceId)
 
   // anything written to the database marks its table for the next pass
   const name = db().name
@@ -177,8 +178,8 @@ export async function startCloudSync(): Promise<void> {
     if (any) schedule(AFTER_CHANGE_MS)
   })
   // in place before startCloudSync resolves: the one-time settings upgrades run then (main.tsx) and count on it
-  let riderHash = hashValue(riderSettings(settingsStore.getState()))
-  settingsStore.subscribe((s) => {
+  let riderHash = hashValue(riderSettings(storedSettings.getState()))
+  storedSettings.subscribe((s) => {
     const h = hashValue(riderSettings(s))
     if (h === riderHash) return
     riderHash = h

@@ -1,9 +1,11 @@
 import * as THREE from 'three'
 import { AvatarClock, EMOTE_MS, type ArmPose, type AvatarFocus, type Emote, type Pose } from '@core/avatar/animate'
+import type { CoachFace } from '@core/avatar/coaches'
 import type { Look } from '@core/wardrobe'
 import { currentPace } from '../journeys/frame-pace'
 import { disposeTree } from '../journeys/rider/dispose'
 import { EYES, RiderRig, type Kit } from '../journeys/rider/rider-rig'
+import { bareHeadFor, dressCoach } from './coach-3d'
 
 export type { Emote }
 
@@ -28,6 +30,8 @@ export interface AvatarScene {
   setFocus(focus: AvatarFocus): void
   /** 0 worn out .. 1 fresh: how lively the idle is (yawns and slumps when low, bounces when high). */
   setMood(energy: number): void
+  /** Saying a line: the mouth opens and shuts (held still under Reduce Motion). */
+  setTalking(on: boolean): void
   play(emote: Emote): void
   /** Stops the render loop while off screen or hidden; resumes. */
   setPaused(paused: boolean): void
@@ -123,41 +127,88 @@ export function facing(turn: number, spinning: boolean, u: number, dt: number): 
   return Math.abs(next) < 1e-3 ? 0 : next
 }
 
-/** The face the rig doesn't have: eyes (each in a lid that blinks), brows and a mouth that changes shape, on the head bone. */
+/** A coach's own mouth, as the face draws it (a rider's comes from the pose). */
+type FaceMouth = MouthShape | 'frown' | 'smirk' | 'beam' | 'bellow' | 'scream' | 'snaggle'
+const COACH_MOUTH: Record<CoachFace['mouth'], FaceMouth | null> = {
+  smile: 'smile',
+  grin: 'grin',
+  beam: 'beam',
+  bellow: 'bellow',
+  smirk: 'smirk',
+  frown: 'frown',
+  straight: 'flat',
+  scream: 'scream',
+  snaggle: 'snaggle',
+  none: null,
+}
+/** How open a coach's eyes are at most (a blink still shuts them). */
+const COACH_EYES: Record<CoachFace['eyes'], number> = { open: 1, closed: 0.1, half: 0.55, slit: 0.3, mismatched: 1, none: 1 }
+
+/**
+ * The face the rig doesn't have: eyes (each in a lid that blinks), brows and a mouth that changes shape, on the head
+ * bone. A coach (core/avatar/coaches.ts) gets their own: their eyes, brows and mouth, or none at all.
+ */
 class Face {
   readonly root = new THREE.Group()
   private readonly lids: THREE.Group[] = []
-  private readonly mouths = new Map<MouthShape, THREE.Object3D>()
-  private shown: MouthShape = 'smile'
+  private readonly mouths = new Map<FaceMouth, THREE.Object3D>()
+  private shown: FaceMouth | null = null
   private open = 1
+  /** The coach's own mouth when the pose isn't asking for an open one; null for no mouth. */
+  private readonly own: FaceMouth | null | undefined
+  /** As open as these eyes get. */
+  private readonly widest: number
 
-  constructor(rig: RiderRig, hair: string) {
+  constructor(rig: RiderRig, look: Look, coach?: CoachFace) {
     const eyes = EYES[rig.sex]
+    this.own = coach ? COACH_MOUTH[coach.mouth] : undefined
+    this.widest = coach ? COACH_EYES[coach.eyes] : 1
     const dark = new THREE.MeshStandardMaterial({ color: '#1b1c21', roughness: 0.25 })
     const glint = new THREE.MeshBasicMaterial({ color: '#ffffff' })
-    for (const sx of [-1, 1]) {
-      const lid = new THREE.Group()
-      lid.position.set(sx * (eyes.x - 0.002), eyes.y + 0.002, eyes.z + 0.0005)
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), dark)
-      eye.scale.set(0.0074, 0.0104, 0.0044)
-      const shine = new THREE.Mesh(new THREE.SphereGeometry(0.0019, 8, 6), glint)
-      shine.position.set(sx * -0.0022 + 0.0012, 0.0035, 0.0035)
-      lid.add(eye, shine)
-      this.lids.push(lid)
-      // a short brow over each eye, tipped down toward the nose
-      const brow = new THREE.Mesh(new THREE.CapsuleGeometry(0.0022, 0.017, 3, 8), new THREE.MeshStandardMaterial({ color: new THREE.Color(hair).multiplyScalar(0.8), roughness: 0.8 }))
-      brow.rotation.z = Math.PI / 2 + sx * 0.12
-      brow.position.set(sx * (eyes.x + 0.001), eyes.y + 0.022, eyes.z + 0.004)
-      this.root.add(lid, brow)
-    }
-    // the mouth, under the nose: a smile, a grin, an O, a yawn or a line
+    const bareTop = coach && (coach.hair === 'bald' || coach.hair === 'none')
+    const browMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(bareTop ? look.body.skin : look.body.hair).multiplyScalar(bareTop ? 0.62 : 0.8), roughness: 0.8 })
+    if (coach?.eyes !== 'none')
+      for (const sx of [-1, 1] as const) {
+        const lid = new THREE.Group()
+        lid.position.set(sx * (eyes.x - 0.002), eyes.y + 0.002, eyes.z + 0.0005)
+        // odd eyes: one big and staring, one small; the big one on the left as we look at them, as in 2D
+        const size = coach?.eyes === 'mismatched' ? (sx < 0 ? 1.7 : 0.6) : 1
+        if (size > 1) {
+          const white = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), new THREE.MeshStandardMaterial({ color: '#f4f1ea', roughness: 0.3 }))
+          white.scale.set(0.0125 * size, 0.0125 * size, 0.004)
+          white.position.z = -0.0008
+          lid.add(white)
+        }
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), dark)
+        eye.scale.set(0.0074 * Math.min(size, 1.2), 0.0104 * Math.min(size, 1.2), 0.0044)
+        const shine = new THREE.Mesh(new THREE.SphereGeometry(0.0019, 8, 6), glint)
+        shine.position.set(sx * -0.0022 + 0.0012, 0.0035, 0.0035)
+        lid.add(eye, shine)
+        this.lids.push(lid)
+        this.root.add(lid)
+      }
+    // a short brow over each eye: tipped down toward the nose, or as the coach wears theirs
+    const brows = coach?.brows ?? 'rider'
+    if (brows !== 'none')
+      for (const sx of [-1, 1] as const) {
+        const heavy = brows === 'heavy'
+        const brow = new THREE.Mesh(new THREE.CapsuleGeometry(heavy ? 0.0036 : 0.0022, heavy ? 0.021 : 0.017, 3, 8), browMat)
+        const raised = brows === 'up' || (brows === 'one-up' && sx > 0)
+        const tip = brows === 'rider' ? 0.12 : brows === 'scowl' ? 0.5 : raised ? -0.18 : 0
+        brow.rotation.z = Math.PI / 2 + sx * tip
+        brow.position.set(sx * (eyes.x + 0.001), eyes.y + (raised ? 0.031 : brows === 'scowl' ? 0.018 : heavy ? 0.02 : 0.022), eyes.z + 0.004)
+        this.root.add(brow)
+      }
+    // the mouth, under the nose: a smile, a grin, an O, a yawn or a line, and the coaches' own
     const lip = new THREE.MeshStandardMaterial({ color: '#5a2a24', roughness: 0.6 })
     const inside = new THREE.MeshStandardMaterial({ color: '#3a1512', roughness: 0.7 })
+    const tooth = new THREE.MeshStandardMaterial({ color: '#f4f1ea', roughness: 0.4 })
     const at = new THREE.Vector3(0, eyes.y - 0.071, eyes.z + 0.013)
-    const arc = (r: number, a: number, t: number) => {
+    /** An arc of lip `a` radians round: curving up at the ends (a smile), or down (a frown). */
+    const arc = (r: number, a: number, t: number, down = false) => {
       const m = new THREE.Mesh(new THREE.TorusGeometry(r, t, 6, 18, a), lip)
-      m.rotation.z = Math.PI + (Math.PI - a) / 2
-      m.position.copy(at).add(new THREE.Vector3(0, r * 0.75, 0))
+      m.rotation.z = (down ? 0 : Math.PI) + (Math.PI - a) / 2
+      m.position.copy(at).add(new THREE.Vector3(0, (down ? -1 : 1) * r * 0.75, 0))
       m.scale.z = 0.5
       return m
     }
@@ -167,16 +218,40 @@ class Face {
       m.position.copy(at)
       return m
     }
-    const flat = new THREE.Mesh(new THREE.CapsuleGeometry(0.0018, 0.014, 3, 6), lip)
-    flat.rotation.z = Math.PI / 2
-    flat.position.copy(at)
+    const line = (w: number) => {
+      const m = new THREE.Mesh(new THREE.CapsuleGeometry(0.0018, w, 3, 6), lip)
+      m.rotation.z = Math.PI / 2
+      m.position.copy(at)
+      return m
+    }
+    const teeth = (w: number, h: number, dx: number, dy: number) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.003), tooth)
+      m.position.copy(at).add(new THREE.Vector3(dx, dy, 0.003))
+      return m
+    }
+    const both = (...parts: THREE.Object3D[]) => {
+      const g = new THREE.Group()
+      g.add(...parts)
+      return g
+    }
     this.mouths.set('smile', arc(0.011, Math.PI * 0.62, 0.0019))
     this.mouths.set('grin', arc(0.014, Math.PI * 0.75, 0.0026))
     this.mouths.set('open', oval(0.0075, 0.009))
     this.mouths.set('yawn', oval(0.01, 0.016))
-    this.mouths.set('flat', flat)
-    for (const [k, m] of this.mouths) {
-      m.visible = k === this.shown
+    this.mouths.set('flat', line(0.014))
+    if (coach) {
+      this.mouths.set('frown', arc(0.011, Math.PI * 0.55, 0.0021, true))
+      const smirk = arc(0.009, Math.PI * 0.5, 0.0019)
+      smirk.rotation.z += 0.45
+      smirk.position.x += 0.006
+      this.mouths.set('smirk', smirk)
+      this.mouths.set('beam', both(oval(0.016, 0.01), teeth(0.022, 0.005, 0, 0.004)))
+      this.mouths.set('bellow', oval(0.012, 0.014))
+      this.mouths.set('scream', both(oval(0.013, 0.02), teeth(0.004, 0.006, -0.006, 0.013), teeth(0.004, 0.006, 0.006, 0.013)))
+      this.mouths.set('snaggle', both(line(0.026), teeth(0.005, 0.007, 0.007, 0.005)))
+    }
+    for (const m of this.mouths.values()) {
+      m.visible = false
       this.root.add(m)
     }
     // put on while the head is where it was modelled (the rig comes posed on the bike)
@@ -187,16 +262,18 @@ class Face {
     })
   }
 
-  /** Eyes open, half shut or closed, eased; the mouth's shape at once. */
+  /** Eyes open, half shut or closed, eased; the mouth's shape at once (a coach's own, unless the pose opens it). */
   set(eyes: Pose['eyes'], mouth: MouthShape, dt: number): void {
-    const want = eyes === 'closed' ? 0.1 : eyes === 'half' ? 0.55 : 1
+    const want = Math.min(this.widest, eyes === 'closed' ? 0.1 : eyes === 'half' ? 0.55 : 1)
     // shutting is quicker than opening
     this.open = ease(this.open, want, want < this.open ? 40 : 18, dt)
     for (const l of this.lids) l.scale.y = this.open
-    if (mouth !== this.shown) {
-      this.mouths.get(this.shown)!.visible = false
-      this.mouths.get(mouth)!.visible = true
-      this.shown = mouth
+    // a coach's own mouth, unless the pose opens it; one with no mouth (Slender Man) never gets one, talking or yawning
+    const shape: FaceMouth | null = this.own === undefined ? mouth : this.own === null ? null : mouth === 'open' || mouth === 'yawn' ? mouth : this.own
+    if (shape !== this.shown) {
+      if (this.shown) this.mouths.get(this.shown)!.visible = false
+      if (shape) this.mouths.get(shape)!.visible = true
+      this.shown = shape
     }
   }
 }
@@ -222,8 +299,9 @@ class Figure {
   constructor(
     readonly rig: RiderRig,
     look: Look,
+    coach?: CoachFace,
   ) {
-    this.face = new Face(rig, look.body.hair)
+    this.face = new Face(rig, look, coach)
     let scale = 1
     rig.posed(() => {
       rig.toRest()
@@ -370,8 +448,10 @@ const armsOf = (p: Pose): { l: ArmPose; r: ArmPose } => ({ r: p.armL, l: p.armR 
 const kitOf = (look: Look): Kit => ({ jersey: look.jersey.base, shorts: look.pants.base, skin: look.body.skin, helmet: look.helmet.shell, frame: look.bike.colour })
 
 /** Draws into `canvas` (sized by CSS; follows devicePixelRatio, capped at 2), transparent background. */
-export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts: { reduceMotion?: boolean } = {}): Promise<AvatarScene> {
+export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts: { reduceMotion?: boolean; face?: CoachFace } = {}): Promise<AvatarScene> {
   const still = opts.reduceMotion === true
+  /** A coach standing, bare-headed in their own hat and face (coach-3d.ts), rather than a rider in a helmet. */
+  const coach = opts.face
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' })
   renderer.setClearColor(0x000000, 0)
   const scene = new THREE.Scene()
@@ -397,6 +477,7 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
 
   let figure: Figure | null = null
   let riding = false
+  let talking = false
   let paused = false
   let disposed = false
   let raf = 0
@@ -563,7 +644,7 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
       const p = clock.pose(now, still)
       const m = emote && now - emote.at < EMOTE_MS[emote.kind] ? emote : null
       if (!m) emote = null
-      f.face.set(p.eyes, p.mouth, r)
+      f.face.set(p.eyes, talking && !still && Math.floor(now / 160) % 2 === 1 ? 'open' : p.mouth, r)
       if (riding) {
         const playing = m
         rig.update(still ? 0 : dt, still ? { ...RIDING, cadence: 0, speedMps: 0 } : RIDING)
@@ -652,12 +733,15 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
   let wanted = 0
   const build = async (l: Look) => {
     const ticket = ++wanted
-    const rig = await RiderRig.create(kitOf(l), l, { closeUp: true })
+    // a coach's specs are their own (coach-3d.ts), not the shades they ride in
+    const wear: Look = coach ? { ...l, eyewear: { ...l.eyewear, shape: 'none' } } : l
+    const rig = await RiderRig.create(kitOf(wear), wear, { closeUp: true, bareHead: coach ? bareHeadFor(coach) : undefined })
     if (disposed || ticket !== wanted) {
       rig.dispose()
       return
     }
-    const next = new Figure(rig, l)
+    if (coach) dressCoach(rig, coach, wear)
+    const next = new Figure(rig, wear, coach)
     if (figure) {
       const old = figure.rig
       mountBike(old)
@@ -702,6 +786,10 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     },
     setMood(energy) {
       clock.setMood(energy)
+      kick()
+    },
+    setTalking(on) {
+      talking = on
       kick()
     },
     setFocus(f) {

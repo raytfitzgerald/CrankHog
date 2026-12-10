@@ -46,6 +46,7 @@ import {
   type WeatherTimeline,
 } from '@core/pixel-road'
 import { ghostDistAt } from '@core/community/ghost'
+import type { Look } from '@core/wardrobe'
 import { advanceHogRace } from '../../brand/hog/useHogRace'
 import { friendGhostFor } from '../../community/ghost'
 import { isNative } from '../../platform/native'
@@ -165,9 +166,9 @@ function clockNight(): number {
 export function usePixelLoop(
   canvas: RefObject<HTMLCanvasElement | null>,
   layout: PixelLayout | null,
-  o: { ftpW: number; coachHue: number; reduced: boolean; onPlace: (p: Place) => void; onCoachHead?: (head: { x: number; y: number }) => void },
+  o: { ftpW: number; coachHue: number; coachLook?: Look; reduced: boolean; onPlace: (p: Place) => void; onCoachHead?: (head: { x: number; y: number }) => void },
 ): void {
-  const { ftpW, coachHue, reduced, onPlace, onCoachHead } = o
+  const { ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead } = o
   useEffect(() => {
     const el = canvas.current
     if (!el || !layout) return
@@ -254,8 +255,9 @@ export function usePixelLoop(
           standing: view.standing[kind],
           bob: view.standing[kind] && !reduced && Math.sin(crank * 2) > 0 ? 1 : 0,
           jerseyHue: kind === 'coach' ? coachHue : undefined,
-          // the rider in their wardrobe (the sprites are cached by look, so this costs nothing per frame)
-          look: kind === 'rider' ? wardrobeStore.getState().look : undefined,
+          // the rider in their wardrobe, a drawn coach in theirs (the sprites are cached by look, so this costs nothing
+          // per frame)
+          look: kind === 'rider' ? wardrobeStore.getState().look : kind === 'coach' ? coachLook : undefined,
         })
       }
       // the far lane first, so you ride in front of them
@@ -335,7 +337,7 @@ export function usePixelLoop(
       if (timer) clearInterval(timer)
       clearInterval(races)
     }
-  }, [canvas, layout, ftpW, coachHue, reduced, onPlace, onCoachHead])
+  }, [canvas, layout, ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead])
 
   // the view closing lets its drawn sprites and skies go
   useEffect(() => releasePixelCaches, [])

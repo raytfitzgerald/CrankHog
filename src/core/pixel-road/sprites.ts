@@ -66,7 +66,7 @@ export interface SpriteKey {
   standing: boolean
   /** The coach's jersey, from the persona's hue. */
   jerseyHue?: number
-  /** The rider's wardrobe (core/wardrobe); anyone else ignores it. */
+  /** The rider's wardrobe (core/wardrobe), or a drawn coach's (core/avatar/coaches.ts); Sir Loin and the ghost ignore it. */
   look?: Look
 }
 
@@ -127,6 +127,9 @@ export const GHOST_KIT = {
   stripe: '#babdc2',
 } as const
 
+/** Who rides in a look: the rider, and a coach drawn as an avatar. */
+const wearsLook = (kind: CastKind): boolean => kind === 'rider' || kind === 'coach'
+
 function kit(k: SpriteKey): Kit {
   if (k.kind === 'ghost') {
     const g = GHOST_KIT
@@ -135,7 +138,7 @@ function kit(k: SpriteKey): Kit {
       frame: hex(g.frame), frameFar: hex(g.frameFar), tire: hex(g.tire), spoke: hex(g.spoke), hub: hex(g.hub), helmet: hex(g.helmet), stripe: hex(g.stripe), head: 'human',
     }
   }
-  if (k.kind === 'rider' && k.look) return Wd.lookKit(k.look)
+  if (wearsLook(k.kind) && k.look) return Wd.lookKit(k.look)
   if (k.kind === 'rider')
     return { ...BASE, jersey: hex(BRAND.stayer), jerseyShade: hex('#153f99'), skin: hex('#efb98f'), skinFar: hex('#c9906a'), shoe: hex('#1a2034'), frame: hex('#dfe5ee'), frameFar: hex('#9aa6b8'), helmet: hex('#f2f6fb'), stripe: hex(BRAND.azure), head: 'human' }
   if (k.kind === 'coach') {
@@ -147,7 +150,7 @@ function kit(k: SpriteKey): Kit {
 
 export function rasterSprite(key: SpriteKey): Sprite {
   const K = kit(key)
-  const look = key.kind === 'rider' ? key.look : undefined
+  const look = wearsLook(key.kind) ? key.look : undefined
   const tilt = (key.tilt * TILT_DEG * Math.PI) / 180
   const cs = Math.cos(tilt)
   const sn = Math.sin(tilt)
@@ -350,7 +353,7 @@ export class SpriteCache {
     this.map.clear()
   }
   get(k: SpriteKey): Sprite {
-    const key = `${k.kind}|${k.frame}|${k.spoke}|${k.tilt}|${k.standing ? 1 : 0}|${k.kind === 'coach' ? Math.round(k.jerseyHue ?? 40) : ''}|${k.kind === 'rider' && k.look ? Wd.lookKey(k.look) : ''}`
+    const key = `${k.kind}|${k.frame}|${k.spoke}|${k.tilt}|${k.standing ? 1 : 0}|${k.kind === 'coach' ? Math.round(k.jerseyHue ?? 40) : ''}|${wearsLook(k.kind) && k.look ? Wd.lookKey(k.look) : ''}`
     let s = this.map.get(key)
     if (s) {
       this.map.delete(key)

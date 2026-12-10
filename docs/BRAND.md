@@ -172,8 +172,10 @@ Both are under the SIL Open Font License 1.1. They're bundled, so the app looks 
   - 120–150 ms for hover and press;
   - 200 ms for things arriving;
   - ease-out.
-- **Bibi and The Donald are the only characters that move.** They ride in, wiggle while talking and ride off.
-- **Reduce Motion stops all of it.** With macOS's Reduce Motion on, the caricatures stand still and nothing slides.
+- **Only characters move.**
+  - The photo caricatures (Bibi, The Donald and the other real people and animals) ride in, wiggle while talking and ride off.
+  - The avatars (yours, your friends', and the coaches drawn as avatars) breathe, blink and fidget like a Mii, and do a trick when asked.
+- **Reduce Motion stops all of it.** With macOS's Reduce Motion on, the caricatures and avatars stand still and nothing slides.
 
 ## Voice and writing
 
@@ -277,8 +279,11 @@ like CrankHog's instrument panel. These are its rules.
   touches the snout, and a Night outline.
 - **No people but the cast.** The tram is empty; the city has lit windows, not
   passers-by. A friend's ghost, when you race one, is the rider's sprite in
-  colourless greys, see-through, never a face or a name in the scene. The coach wears a jersey in their own hue, kept clear of his rose
-  and magenta (a test checks every coach), never a pixelated face.
+  colourless greys, see-through, never a face or a name in the scene. A coach rides in a jersey in their own hue, or, for the
+  coaches drawn as avatars, in their own look. Either way it's kept clear of his rose and
+  magenta and of the rider's Stayer Blue (`colour-rules.ts`; a test checks every coach).
+  On the road the coach is a sprite the size of the rider's. Their pixel faces, with
+  hats and all, are for their icon and for standing in Settings → Coach.
 - **Billboards are the one place a picture of anyone else goes,** besides a
   friend's ghost, which is only the rider's own sprite in faceless grey (December
   2026, Ray's idea: the hog riders, as a city screensaver hides posters in its
@@ -388,7 +393,10 @@ rows of ASCII each, so a change to one is easy to review.
 ## Imagery
 
 - **No stock photos, no illustrations of people, no generated art.** The interface is type, numbers and charts. The Pixel Road is drawn, not photographic, and has no people in it — the only figures are the coaches, the rider and the hog, a friend's ghost when you race one (the rider's own sprite in faceless grey), and the drawn bikers on its billboards.
-- **The exceptions are Sir Loin,** who is drawn, **and Bibi and The Donald:** photo heads on a cartoon bike.
+- **The exceptions:**
+  - **Sir Loin**, who is drawn.
+  - **The avatars**: the rider's, friends', and the coaches drawn as avatars (`src/core/avatar/`), in the Pixel Road's pixels and in 3D on the road's own rider.
+  - **The photo caricatures**: Bibi, The Donald and the other real people and animals, photo heads on a cartoon bike.
   - Only public-domain or openly licensed photos, approved file by file.
   - Cut to the head, never distorted.
   - Credited in `src/renderer/src/coach/toon/heads/ATTRIBUTION.md`.

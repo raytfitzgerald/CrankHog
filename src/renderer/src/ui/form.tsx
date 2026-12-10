@@ -1,5 +1,5 @@
 import { Slider as RSlider, Switch as RSwitch } from 'radix-ui'
-import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react'
+import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type Ref } from 'react'
 import { cn } from './cn'
 
 export function Field({ label, hint, children, className }: { label: ReactNode; hint?: ReactNode; children: ReactNode; className?: string }) {
@@ -14,7 +14,8 @@ export function Field({ label, hint, children, className }: { label: ReactNode; 
   )
 }
 
-export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
+/** A text box; `ref` reaches the input (React 19 passes it as a prop). */
+export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) {
   return (
     <input
       className={cn(

@@ -1,15 +1,51 @@
 import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
-import { packById } from '@core/persona'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { coachAvatar, COACH_AVATARS } from '@core/avatar/coaches'
+import { packById, PACKS } from '@core/persona'
 import { PersonaAvatar } from './PersonaAvatar'
+import { toonFor } from './toon/heads'
 
 afterEach(cleanup)
 
 describe('PersonaAvatar', () => {
-  it('draws a cartoon face for every built-in coach without a photo caricature', () => {
-    for (const id of ['drill-sergeant', 'roast-comic', 'disappointed-dad', 'the-overlord', 'hype-coach', 'data-nerd', 'zen', 'professional']) {
+  it('draws every built-in coach without a photo caricature as a pixel portrait', () => {
+    for (const id of Object.keys(COACH_AVATARS)) {
       const { container } = render(<PersonaAvatar persona={packById(id)!.meta} />)
-      expect(container.querySelector(`[data-face="${id}"]`)).not.toBeNull()
+      expect(container.querySelector(`[data-face="${id}"]`), id).not.toBeNull()
+      cleanup()
+    }
+  })
+
+  it('gives every built-in coach a face: a photo caricature or an avatar, never both', () => {
+    for (const p of PACKS) expect(!!toonFor(p.meta.id) !== !!coachAvatar(p.meta.id), p.meta.id).toBe(true)
+  })
+
+  it('shows the portrait, when there is a canvas to draw it on', () => {
+    const ctx = { putImageData: vi.fn() }
+    const get = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as unknown as CanvasRenderingContext2D)
+    const url = vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,AAAA')
+    vi.stubGlobal('ImageData', class {
+      data: Uint8ClampedArray
+      constructor(readonly width: number, readonly height: number) {
+        this.data = new Uint8ClampedArray(width * height * 4)
+      }
+    })
+    try {
+      render(<PersonaAvatar persona={packById('shrek')!.meta} />)
+      const img = screen.getByRole('img', { name: 'Shrek avatar' }).querySelector('img')
+      expect(img?.getAttribute('src')).toBe('data:image/png;base64,AAAA')
+      expect(ctx.putImageData).toHaveBeenCalledTimes(1)
+    } finally {
+      get.mockRestore()
+      url.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('draws a monogram for a made-up coach id, even one named like a built-in of every object', () => {
+    for (const id of ['constructor', 'toString', '__proto__']) {
+      render(<PersonaAvatar persona={{ id, name: 'Odd One' }} />)
+      expect(screen.getByRole('img', { name: 'Odd One avatar' }).textContent, id).toBe('OO')
       cleanup()
     }
   })

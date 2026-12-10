@@ -1,14 +1,13 @@
 import { useId } from 'react'
 import { avatarColors, monogram } from './avatar'
 import { coachPackOrNull, useCustomCoach } from './custom'
-import { hasFace } from './face-ids'
-import { CoachFace } from './faces'
+import { coachPortrait } from './portrait'
 import { toonFor } from './toon/heads'
 
 // Round heads for the little SVG riders (Sir Loin's stunt bikes, the home
 // velodrome), all drawn round (0, 0) at radius 12.
 
-/** The coach: their photo caricature, their cartoon face, a custom coach's photo, or a monogram. */
+/** The coach: their photo caricature, their pixel portrait, a custom coach's photo, or a monogram. */
 export function CoachHead({ personaId }: { personaId: string }) {
   const clip = useId()
   const toon = toonFor(personaId)?.heads[0]
@@ -38,7 +37,19 @@ export function CoachHead({ personaId }: { personaId: string }) {
       </g>
     )
   }
-  if (hasFace(personaId)) return <CoachFace personaId={personaId} />
+  const portrait = coachPortrait(personaId)
+  if (portrait) {
+    const { background } = avatarColors(personaId)
+    return (
+      <g>
+        <clipPath id={clip}>
+          <circle r={12} />
+        </clipPath>
+        <circle r={12} fill={background} />
+        <image href={portrait} x={-12} y={-12} width={24} height={24} clipPath={`url(#${clip})`} style={{ imageRendering: 'pixelated' }} />
+      </g>
+    )
+  }
   const colors = avatarColors(personaId)
   return <Initials text={monogram(coachPackOrNull(personaId)?.meta.name ?? '?')} {...colors} />
 }

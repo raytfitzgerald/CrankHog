@@ -110,6 +110,9 @@ export function toReference(p: { x: number; y: number; z: number }, bone: string
 
 // ---- hair, painted on the scalp under the helmet ----
 
+/** How far above the eyes a bald head is bare, m. */
+const BALD_ABOVE = 0.045
+
 /** Where the eyes are in a body's rest pose: either side of the middle, at the front of the face. */
 export interface EyeLine {
   x: number
@@ -119,10 +122,12 @@ export interface EyeLine {
 
 /**
  * Hair on the head (rest pose): above the forehead, back from the temples, and behind the ears down to the nape
- * (lower when `long`, gathered into a ponytail). Under a helmet only the edges show.
+ * (lower when `long`, gathered into a ponytail). Under a helmet only the edges show. A `bald` head keeps only the
+ * fringe round the back and sides.
  */
-export function hairAt(p: { x: number; y: number; z: number }, eyes: EyeLine, long: boolean): boolean {
+export function hairAt(p: { x: number; y: number; z: number }, eyes: EyeLine, long: boolean, bald = false): boolean {
   const up = p.y - eyes.y
+  if (bald && up > BALD_ABOVE) return false
   if (up > 0.05) return true
   // the temples, back from the brow
   if (up > 0.012 && p.z < eyes.z - 0.045) return true
@@ -324,8 +329,11 @@ function palette(j: JerseyLook, skin: string): THREE.Color[] {
 export interface PaintOptions {
   /** Maps this body onto the male's for the patterns (paintFrame); none for the male. */
   frame?: PaintFrame | null
-  /** Paints hair on the scalp in this colour, round these eyes (`long` gathers it lower at the nape). */
-  hair?: { colour: string; eyes: EyeLine; long: boolean } | null
+  /**
+   * Paints hair on the scalp in this colour, round these eyes (`long` gathers it lower at the nape; `bald` leaves the top
+   * of the head bare, a fringe round the back and sides).
+   */
+  hair?: { colour: string; eyes: EyeLine; long: boolean; bald?: boolean } | null
 }
 
 /** Paints the skinned body in the look, with a jersey shader when the jersey has a pattern. */
@@ -363,7 +371,7 @@ export function paintLook(mesh: THREE.SkinnedMesh, look: Look, skin: string, opt
     const p = toReference(v, bone, frame)
     if (rest) rest.set([p.x, p.y, p.z], i * 3)
     const region = regionOf(bone, p.y, pants.pattern)
-    const c = hair && opts.hair && region === 'skin' && bone === 'Head' && hairAt(v, opts.hair.eyes, opts.hair.long) ? hair : region === 'shorts' && pantsTrimAt(p, bone, pants.pattern) ? trim : pal[region]
+    const c = hair && opts.hair && region === 'skin' && bone === 'Head' && hairAt(v, opts.hair.eyes, opts.hair.long, opts.hair.bald) ? hair : region === 'shorts' && pantsTrimAt(p, bone, pants.pattern) ? trim : pal[region]
     colors.set([c.r, c.g, c.b], i * 3)
     jersey[i] = region === 'jersey' ? 1 : 0
   }

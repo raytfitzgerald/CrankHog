@@ -136,7 +136,7 @@ const TOONS: Readonly<Record<string, Toon>> = {
   'mr-bananas': { heads: MR_BANANAS_HEADS, tie: { color: '#ffd23f', length: 1 } },
 }
 
-/** A persona's caricature, or null for the personas drawn as monograms. */
+/** A persona's caricature, or null for the personas drawn otherwise. Own keys only: a friend's coach id comes from their profile. */
 export function toonFor(personaId: string | null | undefined): Toon | null {
-  return (personaId && TOONS[personaId]) || null
+  return (personaId && Object.hasOwn(TOONS, personaId) && TOONS[personaId]) || null
 }

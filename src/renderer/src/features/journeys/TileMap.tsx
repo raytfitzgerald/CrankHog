@@ -1,5 +1,6 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { SKIN, type Look } from '@core/wardrobe'
+import { coachAvatar } from '@core/avatar/coaches'
 import { wardrobeStore } from '../../wardrobe/store'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { LngLat, Map as MapLibre, Marker, setWorkerUrl, type GeoJSONSource, type LngLatBoundsLike } from 'maplibre-gl'
@@ -390,15 +391,18 @@ function gripFor(standing: boolean, effort: number, speedMps: number, gradePct: 
   return 'hoods'
 }
 
-function kits(): { rider: Kit; coach: Kit; look: Look } {
+function kits(): { rider: Kit; coach: Kit; look: Look; coachLook?: Look } {
   const personaId = settingsStore.getState().coach.personaId
   const colours = avatarColors(personaId)
+  // a coach drawn as an avatar (core/avatar/coaches.ts) rides in their own look, as on the Pixel Road
+  const coachLook = coachAvatar(personaId)?.look
   const hue = /hsl\((\d+)/.exec(colours.background)?.[1] ?? '200'
   // the rider wears their wardrobe and their own body (skin, hair), the same look the Pixel Road draws; the kit's
   // colours are left to looks made from a kit (the coach's)
   const look = wardrobeStore.getState().look
   return {
     look,
+    ...(coachLook ? { coachLook } : {}),
     rider: {
       jersey: look.jersey.base,
       shorts: look.pants.base,
@@ -406,6 +410,7 @@ function kits(): { rider: Kit; coach: Kit; look: Look } {
       helmet: look.helmet.shell,
       frame: look.bike.colour,
     },
+    // a coach drawn as an avatar wears `coachLook`, and the rig then takes only the back patch from this kit
     coach: {
       jersey: `hsl(${hue}, 62%, 44%)`,
       shorts: '#17191e',

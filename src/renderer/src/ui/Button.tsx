@@ -1,6 +1,6 @@
 import { cva, type VariantProps } from 'class-variance-authority'
 import { Slot } from 'radix-ui'
-import type { ButtonHTMLAttributes } from 'react'
+import type { ButtonHTMLAttributes, Ref } from 'react'
 import { cn } from './cn'
 
 const button = cva(
@@ -27,6 +27,8 @@ const button = cva(
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof button> {
   asChild?: boolean
+  /** Reaches the button (React 19 passes it as a prop). */
+  ref?: Ref<HTMLButtonElement>
 }
 
 export function Button({ className, variant, size, asChild, type = 'button', ...props }: ButtonProps) {

@@ -51,7 +51,7 @@ export interface ProfileCard {
   /**
    * Training load each day for 53 weeks, every sport, oldest first, starting on a Monday (`from`, YYYY-MM-DD), which
    * sports each day had (SPORT_BIT; cards from 1.8.0 don't have it), and the minutes trained (moving time, every sport;
-   * cards from before 1.9 don't have it).
+   * cards from before 2.0 don't have it).
    */
   year: { from: string; load: number[]; sports?: number[]; minutes?: number[] } | null
   /** Best power at CURVE_DURATIONS over the last 365 days; null when not shared. */
