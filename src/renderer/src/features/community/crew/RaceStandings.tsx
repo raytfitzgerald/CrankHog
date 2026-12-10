@@ -29,7 +29,9 @@ export function ProjectedLine({ entries, me }: { entries: readonly RaceEntry[]; 
   const night = nightAt(new Date(now))
   // painted whenever the canvas comes (it isn't there until someone has a line, which can be a sync after the page
   // opened) and again when day turns to night
-  const paint = useCallback((el: HTMLCanvasElement | null) => paintArt(el, drawLineup(night)), [night])
+  const paint = useCallback((el: HTMLCanvasElement | null) => {
+    if (el) paintArt(el, drawLineup(night))
+  }, [night])
   const lined = entries.filter((e) => e.card?.line).sort((a, b) => a.card!.line!.centerS - b.card!.line!.centerS)
   if (lined.length === 0) return null
   const spots = lineupSpots(lined.map((e) => e.card!.line!.centerS))

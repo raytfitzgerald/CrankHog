@@ -6,7 +6,7 @@
 // the faces of everyone who's in. Under it, the race briefing: cutoffs, the
 // wetsuit rule, aid stations and what's worth knowing (with the race week and
 // packing lists after them, crew/RaceLists.tsx).
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Bike, ChevronDown, Clock, Droplets, Flag, Footprints, Info, Moon, Sun, Waves, Wind } from 'lucide-react'
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
 import { nightAt } from '@core/avatar/figure'
@@ -76,6 +76,8 @@ function RaceHomepage({ url }: { url: string }) {
     >
       Race homepage
       <ArrowUpRight className="size-3.5" aria-hidden />
+      {/* where it goes, always in view: a phone has no hover, and a look-alike shows itself */}
+      <span className="ml-1 text-ink-faint">{websiteHost(url)}</span>
     </a>
   )
 }
@@ -180,6 +182,7 @@ export function RacePoster({ race, entries, me, now }: { race: CrewRace; entries
   const runM = run?.distanceM ?? race.info.run?.distanceM ?? 0
   // a triathlon's landscape lines up under the legs' boxes, wherever the page has laid them out
   const [spans, setSpans] = useState<StripSpans | null>(null)
+  const bikeM = route?.distanceM ?? 0
   useLayoutEffect(() => {
     const el = poster.current
     if (!tri || !el) return
@@ -188,10 +191,12 @@ export function RacePoster({ race, entries, me, now }: { race: CrewRace; entries
       setSpans((was) => (sameSpans(was, next) ? was : next))
     }
     measure()
+    // the poster and each leg's box: a leg's length changing (a run course added, a distance fixed) moves the boxes
     const watch = new ResizeObserver(measure)
     watch.observe(el)
+    for (const box of el.querySelectorAll('[data-leg]')) watch.observe(box)
     return () => watch.disconnect()
-  }, [tri])
+  }, [tri, swimM, bikeM, runM])
   useEffect(() => {
     if (!route) return
     const aid = race.info.bike?.aidStationsKm ?? []
@@ -275,6 +280,7 @@ function useBriefingOpen(): [boolean, (open: boolean) => void] {
 export function Briefing({ race, extra = [] }: { race: CrewRace; extra?: React.ReactNode[] }) {
   const units = useSettings((s) => s.units)
   const [open, setOpen] = useBriefingOpen()
+  const listId = useId()
   const i = race.info
   const items = [
     i.swim?.wetsuit ? { icon: <Waves className="size-4" />, text: `Wetsuit: ${i.swim.wetsuit}` } : null,
@@ -293,7 +299,7 @@ export function Briefing({ race, extra = [] }: { race: CrewRace; extra?: React.R
           type="button"
           onClick={() => setOpen(!open)}
           aria-expanded={open}
-          aria-controls="race-briefing"
+          aria-controls={listId}
           className="flex min-h-11 w-full items-center gap-2 rounded-lg text-left pointer-fine:min-h-0"
           data-testid="race-briefing-toggle"
         >
@@ -304,7 +310,7 @@ export function Briefing({ race, extra = [] }: { race: CrewRace; extra?: React.R
           <ChevronDown className={cn('ml-auto size-4 text-ink-dim transition-transform', open && 'rotate-180')} aria-hidden />
         </button>
       )}
-      <ul id="race-briefing" className="grid gap-2 sm:grid-cols-2" data-testid="race-briefing">
+      <ul id={listId} className="grid gap-2 sm:grid-cols-2" data-testid="race-briefing">
         {open &&
           items.map((x) => (
             <li key={x.text} className="flex items-start gap-2 rounded-xl border border-line bg-panel-2/60 px-3 py-2 text-sm">

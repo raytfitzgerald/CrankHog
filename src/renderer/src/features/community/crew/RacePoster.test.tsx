@@ -45,6 +45,8 @@ describe('the race poster', () => {
     expect(link.getAttribute('rel')).toContain('noopener')
     expect(link.getAttribute('title')).toBe('ironman.com')
     expect(link.textContent).toContain('Race homepage')
+    // where it goes, in view on a phone with no hover
+    expect(link.textContent).toContain('ironman.com')
   })
 
   it('opens it in a Safari sheet on the iPhone', () => {

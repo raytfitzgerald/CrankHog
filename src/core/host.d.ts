@@ -28,6 +28,7 @@ declare class URL {
   readonly username: string
   readonly password: string
   readonly hostname: string
+  readonly host: string
 }
 
 declare class TextEncoder {

@@ -163,8 +163,10 @@ export interface StripSpans {
 const T_HALF = 6
 /** How far the beach runs up from the lake to T1, art px. */
 const SHORE = 26
-const SWIM_ARCH = hex('#2f6fd6')
-const FINISH_ARCH = hex('#e0383b')
+const SWIM_ARCH = '#2f6fd6'
+const FINISH_ARCH = '#e0383b'
+/** How tall an arch stands over the ground, art px (posts, then its beam): the highest ground keeps room for it. */
+const ARCH_H = 22
 
 /** A profile's heights at `n` evenly spaced points along it, m. */
 function sampled(profile: readonly ProfilePoint[], n: number): number[] {
@@ -215,7 +217,8 @@ export function stripLayout(bike: readonly ProfilePoint[], run: readonly Profile
   const span = Math.max(Math.max(...land) - Math.min(...land), 80)
   // the lowest ground stands a little way up, so the lake under the swim has some depth
   const lo = Math.min(...land) - span * 0.3
-  const top = 16
+  // the highest ground leaves room for an arch standing on it (a summit finish, a bike starting at its top)
+  const top = ARCH_H + 2
   const ys = smooth.map((e) => Math.round(SKYLINE_H - 4 - ((e - lo) / (span * 1.3)) * (SKYLINE_H - 4 - top)))
   return { t1, t2, ys, waterY: (ys[t1] ?? SKYLINE_H - 8) + 3 }
 }
@@ -255,8 +258,8 @@ export function drawRaceStrip(bike: readonly ProfilePoint[], run: readonly Profi
   }
   // the swim's buoys
   for (let x = 8; x < shoreFrom - 6; x += 18) {
-    art.rect(x, waterY - 3, 3, 3, hex('#f08a2c'))
-    art.dot(x + 1, waterY - 4, hex('#ffd08a'))
+    art.rect(x, waterY - 3, 3, 3, dim('#f08a2c'))
+    art.dot(x + 1, waterY - 4, dim('#ffd08a'))
   }
   // the bike's aid stations
   const lengthM = bike.at(-1)?.distM ?? 0
@@ -266,17 +269,21 @@ export function drawRaceStrip(bike: readonly ProfilePoint[], run: readonly Profi
     if (x <= t1 + T_HALF || x >= t2 - T_HALF) continue
     const y = ys[x]!
     art.rect(x, y - 10, 1, 10, dim('#d9dee6'))
-    art.rect(x + 1, y - 10, 4, 3, FINISH_ARCH)
+    art.rect(x + 1, y - 10, 4, 3, dim(FINISH_ARCH))
   }
-  const arch = (x: number, y: number, color: number, w: number) => {
-    art.rect(x, y - 20, 2, 20, color)
-    art.rect(x + w - 2, y - 20, 2, 20, color)
-    art.rect(x, y - 22, w, 3, color)
-    art.rect(x + 2, y - 21, w - 4, 1, hex('#f7f0e0'))
+  // an arch: each post down to its own ground (on a slope neither floats), the beam level over the higher one
+  const arch = (x: number, color: string, w: number) => {
+    const left = ys[x]!
+    const right = ys[Math.min(SKYLINE_W - 1, x + w - 1)]!
+    const beam = Math.max(0, Math.min(left, right) - (ARCH_H - 2))
+    art.rect(x, beam, 2, left - beam, dim(color))
+    art.rect(x + w - 2, beam, 2, right - beam, dim(color))
+    art.rect(x, Math.max(0, beam - 2), w, 3, dim(color))
+    art.rect(x + 2, Math.max(0, beam - 1), w - 4, 1, dim('#f7f0e0'))
   }
-  arch(t1 - T_HALF, ys[t1]!, SWIM_ARCH, 12)
-  arch(t2 - T_HALF, ys[t2]!, SWIM_ARCH, 12)
-  arch(SKYLINE_W - 16, ys[SKYLINE_W - 9]!, FINISH_ARCH, 14)
+  arch(t1 - T_HALF, SWIM_ARCH, 12)
+  arch(t2 - T_HALF, SWIM_ARCH, 12)
+  arch(SKYLINE_W - 16, FINISH_ARCH, 14)
   return art
 }
 

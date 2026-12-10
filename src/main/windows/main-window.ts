@@ -54,7 +54,13 @@ export function createMainWindow(appearance: () => AppSettings['appearance']): B
 
   // No in-app navigation away from the app; external links open in the browser.
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//.test(url)) void shell.openExternal(url)
+    // parsed, not matched as text: only a well-formed web address goes to the browser
+    try {
+      const u = new URL(url)
+      if ((u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password) void shell.openExternal(u.href)
+    } catch {
+      // not an address: nothing opens
+    }
     return { action: 'deny' }
   })
   win.webContents.on('will-navigate', (event, url) => {

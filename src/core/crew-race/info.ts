@@ -62,25 +62,35 @@ const heights = (o: Record<string, unknown>): Required<CourseHeights> => ({
 /** Whether the guide gave any of a leg's heights. */
 export const hasHeights = (h: CourseHeights | null | undefined): boolean => h?.startElevM != null || h?.finishElevM != null || h?.gainM != null
 
+/** Host names that only mean something on someone's own network: never a race's page. */
+const LOCAL_NAMES = /\.(local|lan|internal|localhost|home\.arpa)$/i
+/** How long a race's address may be, characters, as stored (written out in full, with anything non-ASCII encoded). */
+const MAX_WEBSITE = 300
+
 /**
- * A race's web page as the crew may follow it: an https address with a real host name, no login in it, not over 300
- * characters, written out in full ('ironman.com/race' becomes 'https://ironman.com/race'); anything else is none.
+ * A race's web page as the crew may follow it: an https address on a real host name (not an IP address, not a name
+ * from a home network), no login in it, not over 300 characters as stored, written out in full ('ironman.com/race'
+ * becomes 'https://ironman.com/race'; a look-alike name in another script becomes its punycode); anything else is
+ * none.
  */
 export function raceWebsite(x: unknown): string | null {
   if (typeof x !== 'string') return null
   const typed = x.trim()
-  if (!typed || typed.length > 300 || /\s/.test(typed)) return null
+  if (!typed || typed.length > MAX_WEBSITE || /\s/.test(typed)) return null
   try {
     const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(typed) ? typed : `https://${typed}`)
-    if (u.protocol !== 'https:' || u.username || u.password || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(u.hostname)) return null
+    if (u.protocol !== 'https:' || u.username || u.password || u.href.length > MAX_WEBSITE) return null
+    if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(u.hostname)) return null
+    // an IP address in any spelling (the parser writes 0x7f000001 and 127.1 as 127.0.0.1) ends in a number
+    if (/^\d+$/.test(u.hostname.split('.').at(-1)!) || LOCAL_NAMES.test(u.hostname)) return null
     return u.href
   } catch {
     return null
   }
 }
 
-/** A race's web page as its link shows it: the host name alone ('ironman.com'). */
-export const websiteHost = (url: string): string => new URL(url).hostname.replace(/^www\./, '')
+/** A race's web page as its link shows it: the host (with a port it names), without a leading www ('ironman.com'). */
+export const websiteHost = (url: string): string => new URL(url).host.replace(/^www\./, '')
 
 /** Race facts from anywhere (the database, an AI's answer), with anything out of shape left out. */
 export function readInfo(raw: unknown): RaceInfo {

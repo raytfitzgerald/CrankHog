@@ -171,67 +171,74 @@ function ResultEntry({ race, mine, onSaved }: { race: CrewRace; mine: RaceEntry;
 type CourseLeg = 'swim' | 'bike' | 'run'
 const COURSE_LABEL: Record<CourseLeg, string> = { swim: 'Swim', bike: 'Bike', run: 'Run' }
 
-/** The race's courses: the map (or the outline drawn offline), and the climbing (not for the swim: water is flat). */
 /**
- * A course's start, finish and gain, as the guide gives them (its numbers are the race's own), or as the course file
- * has them where the guide says nothing.
+ * A course's start, finish and gain, each as the race's facts give it (the guide's, or the owner's), or as the course
+ * file has it where they say nothing. A file with no heights in it (every point at 0 m) gives none.
  */
-function Heights({ guide, route, units }: { guide: CourseHeights | null | undefined; route: Route; units: UnitSystem }) {
-  const fromGuide = hasHeights(guide)
-  const stat = (label: string, m: number | null | undefined) =>
-    m == null ? null : (
-      <div key={label}>
-        <span className="text-ink-dim">{label} </span>
-        <span className="font-display font-semibold tabular-nums">
-          {Math.round(displayElevation(m, units)).toLocaleString()} {elevationUnit(units)}
-        </span>
-      </div>
-    )
-  const start = fromGuide ? guide?.startElevM : (route.profile[0]?.ele ?? null)
-  const finish = fromGuide ? guide?.finishElevM : (route.profile.at(-1)?.ele ?? null)
-  const gain = fromGuide ? guide?.gainM : route.elevationGainM
-  const shown = [stat('Start', start), stat('Finish', finish), stat('Gain', gain)].filter(Boolean)
-  if (shown.length === 0) return null
+function Heights({ facts, route, units }: { facts: CourseHeights | null | undefined; route: Route | null; units: UnitSystem }) {
+  const file = route && route.profile.some((p) => p.ele !== 0) ? route : null
+  const pick = (f: number | null | undefined, c: number | null | undefined) => (f != null ? { m: f, from: 'facts' } : c != null ? { m: c, from: 'file' } : null)
+  const values = [
+    { label: 'Start', v: pick(facts?.startElevM, file?.profile[0]?.ele) },
+    { label: 'Finish', v: pick(facts?.finishElevM, file?.profile.at(-1)?.ele) },
+    { label: 'Gain', v: pick(facts?.gainM, file?.elevationGainM) },
+  ].filter((x): x is { label: string; v: { m: number; from: string } } => x.v !== null)
+  if (values.length === 0) return null
+  const from = new Set(values.map((x) => x.v.from))
   return (
     <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-sm" data-testid="course-heights">
-      {shown}
-      <span className="text-xs text-ink-faint">{fromGuide ? 'From the race’s guide' : 'From the course file'}</span>
+      {values.map(({ label, v }) => (
+        <div key={label}>
+          <span className="text-ink-dim">{label} </span>
+          <span className="font-display font-semibold tabular-nums">
+            {/* no −0 on a course at sea level */}
+            {(Math.round(displayElevation(v.m, units)) || 0).toLocaleString()} {elevationUnit(units)}
+          </span>
+        </div>
+      ))}
+      <span className="text-xs text-ink-faint">{from.size > 1 ? 'From the race’s facts and the course file' : from.has('facts') ? 'From the race’s facts' : 'From the course file'}</span>
     </div>
   )
 }
 
+/** The race's courses: the map (or the outline drawn offline), and the climbing (not for the swim: water is flat). */
 function Courses({ race }: { race: CrewRace }) {
   const units = useSettings((s) => s.units)
   const routes = { swim: swimRoute(race), bike: bikeRoute(race), run: runRoute(race) }
-  const legs = (['swim', 'bike', 'run'] as const).filter((l) => routes[l])
+  const facts = { swim: null, bike: race.info.bike, run: race.info.run }
+  // a leg with a course file, or with heights in the race's facts (the guide's numbers show without a file)
+  const legs = (['swim', 'bike', 'run'] as const).filter((l) => routes[l] || hasHeights(facts[l]))
   const [picked, setPicked] = useState<CourseLeg>('bike')
   const [failed, setFailed] = useState(false)
   // Settings → Journeys → Real map, off: no tile server is asked, here either (a race course is a public route, so
   // the other two settings both show it)
   const realMap = useSettings((s) => s.journeys.realMap)
   const offline = failed || realMap === 'off'
-  const leg: CourseLeg = routes[picked] ? picked : (legs[0] ?? 'bike')
+  const leg: CourseLeg = legs.includes(picked) ? picked : (legs[0] ?? 'bike')
   const route = routes[leg]
-  if (!route) return null
+  if (legs.length === 0) return null
   return (
     <div className="space-y-3">
       {legs.length > 1 && <Segmented ariaLabel="Course" value={leg} onChange={setPicked} options={legs.map((l) => ({ value: l, label: `${COURSE_LABEL[l]} course` }))} />}
-      {offline ? (
-        <RouteOutline route={route} height={260} title={route.name} />
-      ) : (
-        <Suspense fallback={<div className="h-[280px] rounded-2xl border border-line" />}>
-          <CourseMap key={route.id} route={route} onFail={() => setFailed(true)} />
-        </Suspense>
-      )}
+      {route &&
+        (offline ? (
+          <RouteOutline route={route} height={260} title={route.name} />
+        ) : (
+          <Suspense fallback={<div className="h-[280px] rounded-2xl border border-line" />}>
+            <CourseMap key={route.id} route={route} onFail={() => setFailed(true)} />
+          </Suspense>
+        ))}
       {leg === 'swim' ? (
-        <p className="text-sm text-ink-dim">
-          {route.name}: {swimDistance(route.distanceM, units === 'imperial')}
-          {race.info.swim?.venue ? ` in the ${race.info.swim.venue.toLowerCase()}` : ''}.
-        </p>
+        route && (
+          <p className="text-sm text-ink-dim">
+            {route.name}: {swimDistance(route.distanceM, units === 'imperial')}
+            {race.info.swim?.venue ? ` in the ${race.info.swim.venue.toLowerCase()}` : ''}.
+          </p>
+        )
       ) : (
         <>
-          <Heights guide={leg === 'bike' ? race.info.bike : race.info.run} route={route} units={units} />
-          <ElevationChart route={route} height={140} title={`${COURSE_LABEL[leg]} course elevation`} />
+          <Heights facts={facts[leg]} route={route} units={units} />
+          {route && <ElevationChart route={route} height={140} title={`${COURSE_LABEL[leg]} course elevation`} />}
         </>
       )}
     </div>
@@ -472,7 +479,7 @@ export function RaceTab({
         </Card>
       )}
 
-      {(race.bikeCourse || race.runCourse || race.swimCourse) && (
+      {(race.bikeCourse || race.runCourse || race.swimCourse || hasHeights(race.info.bike) || hasHeights(race.info.run)) && (
         <Card>
           <CardHeader title="The course" />
           <CardBody>

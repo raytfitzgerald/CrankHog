@@ -57,10 +57,14 @@ const toC = (typed: string, units: UnitSystem) => {
   return Math.round((units === 'imperial' ? ((v - 32) * 5) / 9 : v) * 10) / 10
 }
 const fromC = (c: number | null | undefined, units: UnitSystem) => (c == null ? '' : String(Math.round(displayTempC(c, units))))
-/** A height as typed (ft or m, as the rider's units), m; blank is none. */
+/**
+ * A height as typed (ft or m, as the rider's units), m; blank is none. "165,2" is a decimal comma; "1,448" is
+ * thousands.
+ */
 const toElevM = (typed: string, units: UnitSystem): number | null => {
-  const v = Number(typed.replace(/,/g, '').trim())
-  return typed.trim() && Number.isFinite(v) ? Math.round((units === 'imperial' ? v * 0.3048 : v) * 10) / 10 : null
+  const t = typed.trim().replace(/^[−–]/, '-')
+  const v = Number(/^-?\d+,\d{1,2}$/.test(t) ? t.replace(',', '.') : t.replace(/,/g, ''))
+  return t && Number.isFinite(v) ? Math.round((units === 'imperial' ? v * 0.3048 : v) * 10) / 10 : null
 }
 const fromElevM = (m: number | null | undefined, units: UnitSystem) => (m == null ? '' : String(Math.round(displayElevation(m, units))))
 
@@ -256,7 +260,8 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
       const r = await readRaceFacts(text)
       const next = draftFrom({ name: d.name || r.name || '', raceOn: d.raceOn || r.raceOn || '', kind: r.kind ?? d.kind, bunch: d.bunch, info: r.info, startsAt: null }, units)
       // the AI never says a time zone: the one chosen here stays
-      setD({ ...next, start: r.info.startTime ?? d.start, timeZone: d.timeZone })
+      // the AI never says a time zone, and keeps a website typed here when the page gives none
+      setD({ ...next, start: r.info.startTime ?? d.start, timeZone: d.timeZone, website: next.website || d.website })
       setMsg('Read. Check the facts below before you save.')
     } catch (e) {
       setMsg(errorText(e))
@@ -284,6 +289,7 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
     if (!d.name.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(d.raceOn)) return setMsg('The race needs a name and a day.')
     const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
     if ((!race || d.raceOn !== race.raceOn) && d.raceOn < yesterday) return setMsg('The race day has to be today or later.')
+    if (d.website.trim() && !raceWebsite(d.website)) return setMsg('The race website needs to be an https address, like ironman.com/races/im703-dallas.')
     if (unreadSchedule(d).length) return setMsg(`Start each race week line with its day, like “Thu: Packet pickup, 12 to 6 pm”: ${unreadSchedule(d)[0]}`)
     if (hasBlockedWords(d.name) || infoHasBlockedWords(info)) return setMsg('Community doesn’t allow one of the words in that. Change it and try again.')
     // the start is a wall-clock time where the race is, whatever zone this device is in
@@ -446,10 +452,10 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
             <Input value={d.aid} placeholder="25, 50, 75" onChange={(e) => set({ aid: e.target.value })} />
           </F>
           <F label={`Start elevation (${eu})`}>
-            <Input inputMode="decimal" value={d.bikeStart} onChange={(e) => set({ bikeStart: e.target.value })} />
+            <Input inputMode="text" value={d.bikeStart} onChange={(e) => set({ bikeStart: e.target.value })} />
           </F>
           <F label={`Finish elevation (${eu})`}>
-            <Input inputMode="decimal" value={d.bikeFinish} onChange={(e) => set({ bikeFinish: e.target.value })} />
+            <Input inputMode="text" value={d.bikeFinish} onChange={(e) => set({ bikeFinish: e.target.value })} />
           </F>
           <F label={`Elevation gain (${eu})`}>
             <Input inputMode="decimal" value={d.bikeGain} onChange={(e) => set({ bikeGain: e.target.value })} />
@@ -469,10 +475,10 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
               <Input value={d.runCutoff} onChange={(e) => set({ runCutoff: e.target.value })} />
             </F>
             <F label={`Start elevation (${eu})`}>
-              <Input inputMode="decimal" value={d.runStart} onChange={(e) => set({ runStart: e.target.value })} />
+              <Input inputMode="text" value={d.runStart} onChange={(e) => set({ runStart: e.target.value })} />
             </F>
             <F label={`Finish elevation (${eu})`}>
-              <Input inputMode="decimal" value={d.runFinish} onChange={(e) => set({ runFinish: e.target.value })} />
+              <Input inputMode="text" value={d.runFinish} onChange={(e) => set({ runFinish: e.target.value })} />
             </F>
             <F label={`Elevation gain (${eu})`}>
               <Input inputMode="decimal" value={d.runGain} onChange={(e) => set({ runGain: e.target.value })} />

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { hex } from '../pixel-road/color'
 import { BANNER_W, bannerSpots, CLOCK_HALF, drawRaceStrip, lineupSpots, LINEUP_FINISH, LINEUP_W, SKYLINE_H, SKYLINE_W, stripLayout, stripSpansFrom } from './scenes'
 
 describe('the line-up', () => {
@@ -55,8 +56,21 @@ describe('a triathlon’s day along the poster', () => {
     expect(at(20, Math.min(SKYLINE_H - 1, waterY + 6))).not.toBe(0)
     // a buoy on it
     expect(at(9, waterY - 2)).not.toBe(0)
-    // something stands at the finish
-    const finish = Array.from({ length: 22 }, (_, k) => at(SKYLINE_W - 16, SKYLINE_H - 30 + k)).filter((p) => p !== 0)
-    expect(finish.length).toBeGreaterThan(0)
+    // the finish arch: a whole post and the beam over it, in its own red
+    const red = hex('#e0383b') >>> 0
+    const post = Array.from({ length: SKYLINE_H }, (_, y) => at(SKYLINE_W - 16, y)).filter((p) => p === red)
+    expect(post.length).toBeGreaterThanOrEqual(22)
+  })
+
+  it('keeps every arch whole on high ground: a summit finish, a bike that starts at its top', () => {
+    const summit = Array.from({ length: 211 }, (_, i) => pt(i * 100, 150 + i * 4))
+    const downhill = Array.from({ length: 900 }, (_, i) => pt(i * 100, 900 - i * 0.8))
+    const art = drawRaceStrip(downhill, summit, spans, 0)
+    const { t1, t2 } = stripLayout(downhill, summit, spans)
+    const count = (x: number, color: string) => Array.from({ length: SKYLINE_H }, (_, y) => art.px[y * SKYLINE_W + x]!).filter((p) => p === hex(color) >>> 0).length
+    // each arch's left post runs from its beam to the ground: at least the arch's height, beam included
+    expect(count(t1 - 6, '#2f6fd6')).toBeGreaterThanOrEqual(22)
+    expect(count(t2 - 6, '#2f6fd6')).toBeGreaterThanOrEqual(22)
+    expect(count(SKYLINE_W - 16, '#e0383b')).toBeGreaterThanOrEqual(22)
   })
 })
