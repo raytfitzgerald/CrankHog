@@ -19,17 +19,27 @@ export const CARD_WEEKS = 16
 /** The database takes a card up to this, bytes of jsonb text (supabase/migrations/*_crew_races.sql). */
 export const RACE_CARD_DB_BYTES = 16_384
 /**
- * How far a line may move six days or more after it was set (a new week), and sooner (the coach's take in the same
- * week): a little under the database's 10 % and 5 %, which it holds every line to (supabase save_race_card).
+ * How far a line may move from its anchor (the line a week's move set) six days or more after it, and sooner (the
+ * coach's take in the same week): a little under the database's 10 % and 5 %, which it holds every line to (supabase
+ * save_race_card).
  */
 export const WEEKLY_MOVE = 0.099
 export const RETAKE_MOVE = 0.049
-/** Six days: a line set this long ago may move by WEEKLY_MOVE. */
+/** How far a line's spread may move from the anchor's within the week: a little under the database's quarter. */
+export const SPREAD_MOVE = 0.24
+/** A line's spread, as a share of its centre: a little inside the database's 2 % to 16 %. */
+export const SPREAD_MIN = 0.021
+export const SPREAD_MAX = 0.159
+/** The lines the database takes, s. */
+export const LINE_MIN_S = 60
+export const LINE_MAX_S = 172_800
+/** Six days: an anchor this old lets the line move by WEEKLY_MOVE, and the line then is the new anchor. */
 export const WEEK_GAP_MS = 6 * 86_400_000
 
-/** A rider's last line as the database keeps it: its centre, s, and when it was set, ms. */
+/** A rider's anchor as the database keeps it: the line a week's move set, s, and when, ms. */
 export interface HeldLine {
   centerS: number
+  sigmaS: number
   at: number
 }
 
@@ -203,29 +213,39 @@ export function nextRaceCard(
     now: number
     basis: string
     retake?: boolean
-    /** The database's record of this rider's last line on this race as it is now (it outlasts a card with no line, and leaving), which the next one is held to. */
+    /** The database's record of this rider's anchor on this race as it is now (it outlasts a card with no line, and leaving), which the next line is held to. */
     last?: HeldLine | null
+    /** Hold to the in-week band whatever the clocks say (after the database refused a week's move, a device clock being fast). */
+    tight?: boolean
   },
 ): RaceCard {
-  if (!model) {
-    // no prediction now (the FTP or weight gone from this device): the last line on the same race holds, as it does
-    // all week (the database keeps a rider with bets on them in the book); none to hold, or the race changed: no line
-    if (prev?.line && prev.basis === at.basis) return { ...prev, at: at.now, status }
-    return { v: RACE_CARD_VERSION, at: at.now, line: null, weeks: prev?.weeks ?? [], status, coach: prev?.coach ?? null, basis: at.basis }
-  }
+  const hold = (): RaceCard =>
+    prev?.line && prev.basis === at.basis
+      ? { ...prev, at: at.now, status }
+      : { v: RACE_CARD_VERSION, at: at.now, line: null, weeks: prev?.weeks ?? [], status, coach: prev?.coach ?? null, basis: at.basis }
+  // no prediction now (the FTP or weight gone from this device): the last line on the same race holds, as it does
+  // all week (the database keeps a rider with bets on them in the book); none to hold, or the race changed: no line
+  if (!model) return hold()
   const retake = !!(at.retake && coach && prev?.line && prev.basis === at.basis && takeDue(prev, at.now))
   if (prev?.line && !retake && !lineDue(prev, at.now, at.basis)) return { ...prev, at: at.now, status }
   // a take carries over from a device with AI for two weeks at most: after that the line goes on the model alone
   const kept = prev?.coach && at.now - prev.coach.at <= TAKE_KEEP_MS ? prev.coach : null
   const used = coach ?? kept
   const take = used ? boundTake(used) : { shiftPct: 0, spread: 1 }
-  // on the same race a line moves by a tenth at most six days or more after it was set, by the coach's take before
-  // then (the database holds it to that, from its own record of the last line: supabase/migrations/
-  // *_crew_race_fixes.sql save_race_card); in whole seconds inside the bounds, so rounding never takes it past them
-  const held = at.last ?? (prev?.line && prev.basis === at.basis ? { centerS: prev.line.centerS, at: prev.line.at } : null)
-  const most = held && at.now - held.at >= WEEK_GAP_MS ? WEEKLY_MOVE : RETAKE_MOVE
+  // on the same race a line moves from its anchor by a tenth at most six days or more after the anchor was set, by
+  // the coach's take before then, its spread by a quarter (the database holds it to that, from its own record:
+  // supabase/migrations/*_crew_race_fixes.sql save_race_card); in whole seconds inside the bounds, so rounding never
+  // takes it past them
+  const held = at.last ?? (prev?.line && prev.basis === at.basis ? { centerS: prev.line.centerS, sigmaS: prev.line.sigmaS, at: prev.line.at } : null)
+  const weekly = !!held && !at.tight && at.now - held.at >= WEEK_GAP_MS
+  const most = weekly ? WEEKLY_MOVE : RETAKE_MOVE
   const target = Math.round(model.seconds * (1 + take.shiftPct / 100))
   const centerS = held === null ? target : clamp(target, Math.ceil(held.centerS * (1 - most)), Math.floor(held.centerS * (1 + most)))
+  // a line the database wouldn't take (a course a few hundred metres long) isn't put up: the last one holds
+  if (!(centerS >= LINE_MIN_S && centerS <= LINE_MAX_S)) return hold()
+  const spread = model.sigmaS * take.spread
+  const inWeek = held && !weekly ? clamp(spread, held.sigmaS * (1 - SPREAD_MOVE), held.sigmaS * (1 + SPREAD_MOVE)) : spread
+  const sigmaS = Math.max(1, Math.round(clamp(inWeek, centerS * SPREAD_MIN, centerS * SPREAD_MAX)))
   const week = mondayOf(at.today)
   const weeks = [...(prev?.weeks ?? []).filter((w) => w.week !== week), { week, s: centerS }].sort((a, b) => a.week.localeCompare(b.week)).slice(-CARD_WEEKS)
   // a retake replaces this week's line, so it moved from the one before that
@@ -233,7 +253,7 @@ export function nextRaceCard(
   return {
     v: RACE_CARD_VERSION,
     at: at.now,
-    line: { centerS, sigmaS: Math.round(model.sigmaS * take.spread), note: used?.note ?? null, coachName: used?.coachName ?? null, coachId: used?.coachId ?? null, at: at.now, prevS },
+    line: { centerS, sigmaS, note: used?.note ?? null, coachName: used?.coachName ?? null, coachId: used?.coachId ?? null, at: at.now, prevS },
     weeks,
     status,
     coach: used,

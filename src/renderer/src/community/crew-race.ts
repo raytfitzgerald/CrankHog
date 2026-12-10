@@ -198,7 +198,19 @@ export async function publishRaceCard(race: CrewRace, mine: RaceEntry, now = Dat
     const model = await myPrediction(race, now)
     const seconds = model ? { seconds: model.prediction.seconds, sigmaS: model.sigmaS } : null
     const coach = seconds && mine.shares ? await coachTake(race, seconds, now) : null
-    card = nextRaceCard(mine.card, seconds, status, coach, { today, now, basis, retake, last: mine.lastLine })
+    const at = { today, now, basis, retake, last: mine.lastLine }
+    card = nextRaceCard(mine.card, seconds, status, coach, at)
+    if (changed(mine.card, card)) {
+      try {
+        await community.saveRaceCard(race.id, card, mine.shares)
+      } catch (e) {
+        // a week's move the database says came too soon (this device's clock ahead of it): the in-week band instead
+        if (!/tenth at most|spread moves/.test(e instanceof Error ? e.message : String(e))) throw e
+        card = nextRaceCard(mine.card, seconds, status, coach, { ...at, tight: true })
+        if (changed(mine.card, card)) await community.saveRaceCard(race.id, card, mine.shares)
+      }
+    }
+    return card
   }
   if (changed(mine.card, card)) await community.saveRaceCard(race.id, card, mine.shares)
   return card
@@ -228,7 +240,9 @@ export async function publishCrewRaces(me: string, crewIds: readonly string[], n
       await keepRaceOnCalendar(race)
       // a week after the race the card has nothing more to say
       if (now > race.startsAt + 7 * DAY) continue
-      await publishRaceCard(race, mine, now)
+      // a card the database won't take this time (a line held while bets name the rider, say) tries again next sync,
+      // and never keeps the calendar from being tidied
+      await publishRaceCard(race, mine, now).catch(() => undefined)
     } catch {
       // one crew's race failing (an older database, say) leaves the others, and every calendar mark as it is
       heardAll = false

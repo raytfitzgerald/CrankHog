@@ -12,7 +12,7 @@ import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronUp, HandCoins, Plus, X } from 'lucide-react'
 import type { Crew } from '@cloud/community'
 import type { CrewRace } from '@cloud/crew-race'
-import { bookCapProblem, checkBet, describeBet, describeLeg, formatSplit, gradeBet, ledger, legRiders, withMissingAsDns } from '@core/crew-race/book'
+import { BOOK_MAX_ON_RIDER, BOOK_MAX_PAYOUT, bookCapProblem, checkBet, describeBet, describeLeg, formatSplit, gradeBet, ledger, legRiders, withMissingAsDns } from '@core/crew-race/book'
 import { lineMove, lineOf, previousLine, resultsDueAt } from '@core/crew-race/card'
 import { americanFromProb, fastestOdds, formatOdds, h2hOdds, lineMenu, parlayOdds, probUnder, profit, type Offer } from '@core/crew-race/odds'
 import type { Bet, Leg, Line, Outcome, RaceResult } from '@core/crew-race/types'
@@ -105,6 +105,8 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
   const [via, setVia] = useState<Bet['via'] | null>(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
+  /** The bet just placed, and the odds the slip showed: the database stores its own price, which can be a step off. */
+  const [placed, setPlaced] = useState<{ id: string; shown: number } | null>(null)
   const [askWho, setAskWho] = useState('')
 
   const entries = state.entries
@@ -159,6 +161,7 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
   const blockedFor = (leg: Leg): string | null => (me ? checkBet({ legs: [leg], bettor: me, via: 'offer', counter: null, bookie, inBook }) : 'Sign in to bet.')
   const toggle = (leg: Leg) => {
     setMsg(null)
+    setPlaced(null)
     setSlip((s) => {
       if (s.some((l) => sameLine(l, leg))) return s.filter((l) => !sameLine(l, leg))
       // a fastest bike split goes on its own: it replaces the slip, and anything added after replaces it
@@ -196,9 +199,14 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
   const place = () => {
     if (!(stakeN >= 1 && stakeN <= 100)) return setMsg('A bet is $1 to $100.')
     if (slipProblem) return setMsg(slipProblem)
-    void act(() => community.placeBet(race.id, usingVia, slip, odds, stakeN), () => setSlip([]))
+    setPlaced(null)
+    void act(
+      async () => setPlaced({ id: await community.placeBet(race.id, usingVia, slip, odds, stakeN), shown: odds }),
+      () => setSlip([]),
+    )
   }
 
+  const placedBet = placed ? (bets.find((b) => b.id === placed.id) ?? null) : null
   const offers = bets.filter((b) => b.via === 'offer' && b.counter === null && open)
   const matched = bets.filter((b) => b.counter !== null)
   const owed = ledger(matched, grade)
@@ -394,11 +402,23 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
                   <Plus className="size-4" /> Place bet
                 </Button>
               </div>
+              {usingVia === 'book' && !slipProblem && (
+                <p className="text-xs text-ink-faint">
+                  The book pays up to {money(BOOK_MAX_PAYOUT)} on a bet, and takes up to {money(BOOK_MAX_ON_RIDER)} on any one rider.
+                </p>
+              )}
               {slipProblem && <p className="text-sm text-bad">{slipProblem}</p>}
             </div>
           </div>
         )}
         {msg && <p className="text-sm text-bad">{msg}</p>}
+        {placedBet && (
+          <p className="text-sm text-ink-dim" data-testid="bet-placed">
+            {placedBet.odds === placed!.shown
+              ? `Placed at ${formatOdds(placedBet.odds)}.`
+              : `Placed at ${formatOdds(placedBet.odds)}, the book’s own price for it (the slip showed ${formatOdds(placed!.shown)}).`}
+          </p>
+        )}
 
         {offers.length > 0 && (
           <div className="space-y-2">

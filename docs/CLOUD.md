@@ -65,6 +65,8 @@ Turning off **Share my rides with friends** hides your rides altogether. Nobody 
 
 Deleting an account takes the rider's part in crew races with it, by the database's cascades: their entries and last lines, every bet they placed or took (so a crew-mate's side of it goes too, and leaves their book's ledger), and their row in a race's field. A race they set stays with the crew.
 
+A rider who leaves a crew before its race starts but is named on a bet someone took is still written into that race's field at the start (their id, last line and result, the field's usual three), and the crew sees that row through `crew_race_field`, so the bets on them are graded like any other.
+
 ### Keeping it safe
 
 What App Review asks of an app where riders post for each other (guideline 1.2), and where each piece lives. Schema: `*_community_safety.sql`.

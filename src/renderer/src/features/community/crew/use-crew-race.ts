@@ -39,15 +39,15 @@ async function fetchRace(crewId: string, hadHours: { raceId: string; hours: Week
   if (!race) return { race: null, entries: [], bets: [], betsTaken: false, squares: [], hours: [], list: [], field: null }
   const [entries, bets, squares, hours, list, field] = await Promise.all([
     community.raceEntries(race.id),
-    // fetched where the book is left out too, only to know whether any bet was taken; never shown there
-    community.raceBets(race.id).catch(() => []),
+    // where the book is left out, the race itself says whether any bet was taken (betsTaken)
+    bookShown() ? community.raceBets(race.id).catch(() => []) : Promise.resolve([]),
     bookShown() ? community.raceSquares(race.id).catch(() => []) : Promise.resolve([]),
     hadHours?.raceId === race.id ? Promise.resolve(hadHours.hours) : community.raceHours(race.id).catch(() => []),
     community.raceList(race.id).catch(() => []),
     // the book's lines as the database prices them before the start, and the field from it
     bookShown() ? community.raceField(race.id).catch(() => null) : Promise.resolve(null),
   ])
-  return { race, entries, bets: bookShown() ? bets : [], betsTaken: bets.some((b) => b.counter !== null), squares, hours, list, field }
+  return { race, entries, bets, betsTaken: race.betsTaken || bets.some((b) => b.counter !== null), squares, hours, list, field }
 }
 
 /** The crew's race; `active` false (not this rider's crew) fetches nothing. */

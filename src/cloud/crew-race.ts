@@ -35,6 +35,8 @@ export interface CrewRace {
   updatedAt: number
   /** When the parts lines ride on (day, kind, bunch, bike course) last changed: every line set before it is stale. */
   basisAt: number | null
+  /** Whether anyone has taken a bet on it (it then stays a month after race day): what a device without the book needs. */
+  betsTaken: boolean
 }
 
 /** What the owner sends to set or change the race: keys left out stay as they are. */
@@ -61,7 +63,7 @@ export interface RaceEntry {
   card: RaceCard | null
   result: RaceResult | null
   joinedAt: number
-  /** The rider's own last line as the database keeps it, which the next is held to (only on their own entry; null when the race changed since). */
+  /** The rider's own anchor as the database keeps it, which their lines are held to (only on their own entry; null when the race changed since). */
   lastLine: HeldLine | null
 }
 
@@ -214,6 +216,7 @@ export class CrewRaceApi {
         set_by: string | null
         updated_at: string
         basis_at?: string | null
+        bets_taken?: boolean | null
       }[]
     >('crew_race', { p_crew: crew })
     const r = rows?.[0]
@@ -236,6 +239,7 @@ export class CrewRaceApi {
       setBy: r.set_by,
       updatedAt: ms(r.updated_at),
       basisAt: r.basis_at ? ms(r.basis_at) : null,
+      betsTaken: r.bets_taken === true,
     }
   }
 
@@ -299,8 +303,9 @@ export class CrewRaceApi {
         result_status: RaceResult['status'] | null
         result_s: number | null
         joined_at: string
-        last_center_s?: number | null
-        last_set_at?: string | null
+        anchor_center_s?: number | null
+        anchor_sigma_s?: number | null
+        anchor_at?: string | null
       }[]
     >('crew_race_entries', { p_race: race })
     return (rows ?? []).map((r) => {
@@ -315,7 +320,10 @@ export class CrewRaceApi {
         inBook: r.in_book ?? r.shares,
         result: r.result_status ? { userId: r.user_id, status: r.result_status, seconds: r.result_s } : null,
         joinedAt: ms(r.joined_at),
-        lastLine: typeof r.last_center_s === 'number' && r.last_set_at ? { centerS: r.last_center_s, at: ms(r.last_set_at) } : null,
+        lastLine:
+          typeof r.anchor_center_s === 'number' && typeof r.anchor_sigma_s === 'number' && r.anchor_at
+            ? { centerS: r.anchor_center_s, sigmaS: r.anchor_sigma_s, at: ms(r.anchor_at) }
+            : null,
       }
     })
   }

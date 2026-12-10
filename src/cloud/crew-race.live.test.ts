@@ -292,8 +292,8 @@ describe.skipIf(!LIVE)('crew races, the book and the smack board, against a loca
     expect(await lastOf('b', 'b')).toEqual(expect.objectContaining({ centerS: LINE_S.b }))
     await expect(api.b.community.race.saveCard(race, card(LINE_S.b * 1.2), true)).rejects.toThrow(/tenth at most/)
     await api.b.community.race.saveCard(race, card(LINE_S.b), true)
-    // six days after a line was set it may move a tenth; then a twentieth until six more days have gone
-    const sixDaysOn = () => sql(`update public.crew_race_lines set set_at = now() - interval '6 days' where race_id = '${race}' and user_id = '${uid.c}'`)
+    // six days after the anchor was set a line may move a tenth, and sets a new one; then a twentieth until six more days
+    const sixDaysOn = () => sql(`update public.crew_race_lines set anchor_at = now() - interval '6 days' where race_id = '${race}' and user_id = '${uid.c}'`)
     await expect(api.c.community.race.saveCard(race, card(Math.floor(LINE_S.c * 1.099)), true)).rejects.toThrow(/tenth at most/)
     sixDaysOn()
     await api.c.community.race.saveCard(race, card(Math.floor(LINE_S.c * 1.099)), true)
@@ -303,6 +303,24 @@ describe.skipIf(!LIVE)('crew races, the book and the smack board, against a loca
     // with a taken bet on her (Cat's, with the book), Ada can't stop sharing or put up a card with no line
     await expect(api.a.community.race.saveCard(race, card(LINE_S.a), false)).rejects.toThrow(/bets on you/)
     await expect(api.a.community.race.saveCard(race, card(null), true)).rejects.toThrow(/bets on you/)
+  })
+
+  it('holds every line in the week to the anchor, so small moves never add up, and keeps the spread in its bands', async () => {
+    const card = (seconds: number, sigmaS = 500) => {
+      const c = nextRaceCard(null, { seconds, sigmaS: 500 }, 'building', null, { today: today(), now: Date.now(), basis: 'live' })
+      return { ...c, line: { ...c.line!, sigmaS } }
+    }
+    // a twentieth up is fine; another twentieth on top of it isn't, however soon after
+    await api.b.community.race.saveCard(race, card(Math.floor(LINE_S.b * 1.049)), true)
+    await expect(api.b.community.race.saveCard(race, card(Math.floor(LINE_S.b * 1.049 * 1.049)), true)).rejects.toThrow(/tenth at most/)
+    // a spread outside 2 % to 16 % of the centre is never one the app sets, and in the week it moves a quarter at most
+    await expect(api.b.community.race.saveCard(race, card(LINE_S.b, Math.round(LINE_S.b * 0.3)), true)).rejects.toThrow(/isn.t one the app sets/)
+    await expect(api.b.community.race.saveCard(race, card(LINE_S.b, 800), true)).rejects.toThrow(/spread moves/)
+    await api.b.community.race.saveCard(race, card(LINE_S.b), true)
+    // the race says whether a bet was taken, for a device without the book
+    expect((await api.b.community.race.race(crew))!.betsTaken).toBe(true)
+    // no chance to price is never a price
+    expect(() => sql('select public.crew_american(null)')).toThrow()
   })
 
   it('stores its own price on each leg, and caps what the book pays on a bet and owes on a rider', async () => {

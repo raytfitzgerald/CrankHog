@@ -217,7 +217,7 @@ export function SmackBoard({ crew, me, people, avatars }: { crew: Crew; me: stri
                 <Select
                   value=""
                   aria-label="Mention a crew-mate"
-                  className="w-auto py-1 text-sm"
+                  className="w-auto py-1 text-sm pointer-coarse:min-h-11"
                   onChange={(e) => {
                     const id = e.target.value
                     if (!id) return

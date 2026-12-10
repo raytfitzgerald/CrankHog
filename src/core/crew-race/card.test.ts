@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PmcRow } from '../metrics/pmc'
-import { boundTake, clipNote, lineDue, lineMove, lineOf, nextRaceCard, previousLine, readRaceCard, RETAKE_MOVE, takeDue, trainingStatus, WEEKLY_MOVE, type CoachTake } from './card'
+import { boundTake, clipNote, lineDue, lineMove, lineOf, nextRaceCard, previousLine, readRaceCard, RETAKE_MOVE, SPREAD_MAX, SPREAD_MIN, SPREAD_MOVE, takeDue, trainingStatus, WEEKLY_MOVE, type CoachTake } from './card'
 import { dateKeyToMs } from '../workout/schedule'
 import { courseRoute, readCourse, shareCourse } from './course'
 import { cleanInfo, infoHasBlockedWords, readInfo } from './info'
@@ -98,11 +98,44 @@ describe('how far a line may move', () => {
 
   it('holds the line to the database’s record of the last one, through a card with no line and leaving', () => {
     // the card has no line (left and joined again, or a week with no FTP), but the database kept 10,000 s from Thursday
-    const last = { centerS: 10_000, at: on('2026-12-03').now }
+    const last = { centerS: 10_000, sigmaS: 500, at: on('2026-12-03').now }
     const back = nextRaceCard(null, model(13_000), null, null, { ...on('2026-12-07'), last })
     expect(back.line!.centerS).toBe(Math.floor(10_000 * (1 + RETAKE_MOVE)))
     // a week on from it, the bigger move
     expect(nextRaceCard(null, model(13_000), null, null, { ...on('2026-12-10'), last }).line!.centerS).toBe(Math.floor(10_000 * (1 + WEEKLY_MOVE)))
+  })
+
+  it('holds every line in the week to the anchor, not the last line, so small moves never add up', () => {
+    const anchor = { centerS: 10_000, sigmaS: 500, at: on('2026-12-07').now }
+    const tue = nextRaceCard(null, model(12_000), null, null, { ...on('2026-12-08'), last: anchor, retake: false })
+    expect(tue.line!.centerS).toBe(Math.floor(10_000 * (1 + RETAKE_MOVE)))
+    // the next try the same week starts from the anchor again, not from Tuesday's line
+    const wed = nextRaceCard({ ...tue, line: { ...tue.line!, at: 0 } }, model(13_000), null, null, { ...on('2026-12-09'), last: anchor })
+    expect(wed.line!.centerS).toBe(Math.floor(10_000 * (1 + RETAKE_MOVE)))
+  })
+
+  it('keeps the spread within a quarter of the anchor’s in the week, and always 2 % to 16 % of the centre', () => {
+    const anchor = { centerS: 10_000, sigmaS: 500, at: on('2026-12-07').now }
+    const wide = nextRaceCard(null, { seconds: 10_000, sigmaS: 2_000 }, null, null, { ...on('2026-12-08'), last: anchor })
+    expect(wide.line!.sigmaS).toBe(Math.round(500 * (1 + SPREAD_MOVE)))
+    // six days on, only the share of the centre holds it
+    const later = nextRaceCard(null, { seconds: 10_000, sigmaS: 2_000 }, null, null, { ...on('2026-12-14'), last: anchor })
+    expect(later.line!.sigmaS).toBe(Math.round(later.line!.centerS * SPREAD_MAX))
+    const first = nextRaceCard(null, { seconds: 10_000, sigmaS: 10 }, null, null, on('2026-12-08'))
+    expect(first.line!.sigmaS).toBe(Math.round(10_000 * SPREAD_MIN))
+  })
+
+  it('keeps to the in-week band when told the database refused a week’s move', () => {
+    const anchor = { centerS: 10_000, sigmaS: 500, at: on('2026-12-01').now }
+    expect(nextRaceCard(null, model(12_000), null, null, { ...on('2026-12-07'), last: anchor }).line!.centerS).toBe(Math.floor(10_000 * (1 + WEEKLY_MOVE)))
+    expect(nextRaceCard(null, model(12_000), null, null, { ...on('2026-12-07'), last: anchor, tight: true }).line!.centerS).toBe(Math.floor(10_000 * (1 + RETAKE_MOVE)))
+  })
+
+  it('puts up no line the database wouldn’t take, holding the last one', () => {
+    const c = nextRaceCard(null, model(62), null, null, on('2026-12-01'))
+    expect(nextRaceCard(null, model(40), null, null, on('2026-12-01')).line).toBeNull()
+    // a tenth down from 62 s is under a minute: the 62 s line holds
+    expect(nextRaceCard(c, model(40), null, null, on('2026-12-08')).line!.centerS).toBe(62)
   })
 })
 
