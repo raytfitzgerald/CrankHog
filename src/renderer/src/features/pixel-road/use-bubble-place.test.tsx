@@ -7,7 +7,7 @@ import { PRIORITY } from '@core/persona'
 import { BUBBLE_MS } from '../../coach/ride-along/use-bubble'
 import { coachTalkStore, markLine } from '../../coach/talk'
 import { PixelBubble } from './PixelBubble'
-import { BubbleFloor, useBubblePlace, type Head } from './use-bubble-place'
+import { BubbleFloor, FRONT_Z, useBubblePlace, type Head } from './use-bubble-place'
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -118,7 +118,7 @@ describe('the speech bubble’s place', () => {
     act(() => frame(high))
     const lowest = high.y - 51 - 10 + BUBBLE_GIVE * fill.cssPerArt
     expect(bubble.style.transform).toBe(`translate(378px, ${Math.round(lowest)}px)`)
-    expect(bubble.style.zIndex).toBe('1')
+    expect(bubble.style.zIndex).toBe(String(FRONT_Z))
     // the tail ends above the tallest coach's head (42 art px over the wheels, and a pixel's bob standing)
     const coachTop = (ROAD_BASE - ROAD_HEIGHT_MAX + LANE.coach - 43) * fill.cssPerArt
     expect(lowest + 51 + 10).toBeLessThan(coachTop)

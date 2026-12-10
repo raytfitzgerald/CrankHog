@@ -341,7 +341,9 @@ like CrankHog's instrument panel. These are its rules.
   over the picture ever covers the riders, or the bar's numbers and buttons:
   where the sky is short (a phone held sideways), the coach says their lines in
   the banner, with no bubble, and a banner that would reach the riders goes up
-  over the title and the interval card instead.
+  over the title and the interval card instead, carrying the interval's time
+  left at its right; the coach's lines wait through an interval's last seconds
+  there. The bubble, when it has to overlap anything, is in front of it all.
   The gap to the coach and the place and weather go in solid `panel` boxes
   in the picture's bottom corners, over the ground in front of the road.
 - **The coach talks in a speech bubble** over their sprite, drawn like a

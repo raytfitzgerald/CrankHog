@@ -14,6 +14,9 @@ export interface Head {
  */
 export const BubbleFloor = createContext<{ current: number } | null>(null)
 
+/** The bubble's place in the stack when it goes in front: over the full window's banner (z-10) and controls. */
+export const FRONT_Z = 20
+
 /**
  * Keeps the coach's speech bubble over their head, under the metric boxes (or the full window's controls) and inside
  * the panel. The frame loop says
@@ -41,7 +44,7 @@ export function useBubblePlace(layout: PixelLayout | null): { bubbleRef: (el: HT
     const lowest = floor ? over + BUBBLE_GIVE * layout.cssPerArt : Infinity
     const top = Math.max(over, Math.min(under, lowest))
     // over what it couldn't keep under, it's in front: the line being said
-    const front = top < under ? '1' : ''
+    const front = top < under ? String(FRONT_Z) : ''
     if (b.style.zIndex !== front) b.style.zIndex = front
     b.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`
     b.dataset.placed = 'true'

@@ -238,8 +238,8 @@ function JourneyLine({ className }: { className?: string }) {
 }
 
 /**
- * On a workout: the interval now, large, top centre, with its target and the time left. `compact` leaves off what's
- * next, for a picture whose riders ride up near it (a phone held sideways).
+ * On a workout: the interval now, large, top centre, with its target and the time left. `compact` is a little smaller
+ * and leaves off what's next, for a picture whose riders ride up near it (a phone held sideways).
  */
 export function IntervalCard({ compact = false }: { compact?: boolean }) {
   const label = useRide((s) => s.plan?.segmentLabel ?? 'Interval')
@@ -256,7 +256,7 @@ export function IntervalCard({ compact = false }: { compact?: boolean }) {
     <div className={cn(glass, 'pointer-events-auto min-w-48 overflow-hidden px-4 pb-1.5 pt-1.5 text-center transition-colors', soon && 'border-accent')} data-testid="expanded-interval">
       <div className="eyebrow truncate text-[10px] text-ink-faint">{label}</div>
       <div className="flex items-baseline justify-center gap-2">
-        <span className={cn('tabular font-display text-3xl font-bold leading-none', soon && 'text-accent')}>{left === null ? '—' : formatDuration(left)}</span>
+        <span className={cn('tabular font-display font-bold', compact ? 'text-2xl' : 'text-3xl', 'leading-none', soon && 'text-accent')}>{left === null ? '—' : formatDuration(left)}</span>
         {effort ? (
           <span className="tabular font-display text-lg font-semibold leading-none" style={{ color: 'var(--color-power)' }} data-testid="expanded-effort-avg">
             {effort.avgW ?? '—'}
@@ -282,6 +282,32 @@ export function IntervalCard({ compact = false }: { compact?: boolean }) {
         </div>
       )}
       {next && !compact && <div className="mt-0.5 truncate text-[11px] text-ink-dim">Next: {next}</div>}
+    </div>
+  )
+}
+
+/**
+ * What can't wait while the cue banner covers the interval card and the title (a sky with little room): the interval's
+ * time left, and on a free-pace test effort the average so far and the FTP it projects, which show nowhere else; and
+ * Paused. Nothing on a ride with none of them.
+ */
+export function IntervalChip() {
+  const workout = useRide((s) => s.workout !== null)
+  const left = useRide((s) => (s.plan?.segmentRemainingS == null ? null : Math.ceil(s.plan.segmentRemainingS)))
+  const effort = useRide((s) => ergOffEffort(s.plan))
+  const paused = useRide((s) => s.active && s.snapshot?.state === 'paused')
+  if (!workout && !paused) return null
+  // narrow, a word or two a line, so it takes little of the banner's width
+  return (
+    <div className="flex shrink-0 flex-col items-end justify-center border-l border-accent/30 pl-2 text-right leading-tight" data-testid="banner-interval">
+      {paused && <span className="text-[11px] font-semibold text-warn">Paused</span>}
+      {workout && <span className="tabular font-display text-lg font-bold leading-none">{left === null ? '—' : formatDuration(left)}</span>}
+      {effort && (
+        <>
+          <span className="tabular mt-0.5 text-[11px] text-ink-dim">{effort.avgW ?? '—'} W avg</span>
+          <span className="tabular text-[11px] text-ink-dim">FTP {effort.projectedFtpW ?? '—'} W</span>
+        </>
+      )}
     </div>
   )
 }

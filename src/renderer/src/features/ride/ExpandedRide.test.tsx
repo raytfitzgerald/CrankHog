@@ -1,12 +1,12 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { useContext, useState } from 'react'
+import { useContext, useEffect, useState, type ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PULLED_PORK_TESTID } from '../../brand/hog/pulled-pork-on-page'
 import { castTopCss, LANE, pixelFillLayout, ROAD_BASE } from '@core/pixel-road'
 import { ROAD_HEIGHT_MAX } from '@core/pixel-road/road'
 import { rideStore } from '../../stores/ride'
 import { settingsStore } from '../../stores/settings'
-import { BubbleFloor } from '../pixel-road/use-bubble-place'
+import { BubbleFloor, FRONT_Z } from '../pixel-road/use-bubble-place'
 import { ExpandedRide } from './ExpandedRide'
 import type { PanelView } from './ride-views'
 
@@ -14,12 +14,17 @@ import type { PanelView } from './ride-views'
 let floorSeen: { current: number } | null = null
 let bubbleSeen: boolean | null = null
 let fillRenders = 0
+/** The banner's slot when the road's own passive effects first ran: after every layout effect of that commit. */
+let slotAtFirstEffect: string | null = null
 let cueShows = false
 vi.mock('../pixel-road/PixelRoad', () => ({
   PixelRoadFill: ({ bubble = true }: { bubble?: boolean }) => {
     floorSeen = useContext(BubbleFloor)
     bubbleSeen = bubble
     fillRenders += 1
+    useEffect(() => {
+      if (slotAtFirstEffect === null) slotAtFirstEffect = document.querySelector<HTMLElement>('[data-band="banner"]')?.dataset.slot ?? 'none'
+    }, [])
     return <div data-testid="road-fill" />
   },
 }))
@@ -28,18 +33,25 @@ vi.mock('./ExpandedHud', () => ({
   glass: '',
   Cockpit: () => <div data-testid="cockpit" />,
   IntervalCard: ({ compact }: { compact?: boolean }) => <div data-testid="interval" data-compact={compact || undefined} />,
+  IntervalChip: () => <div data-testid="banner-interval" />,
   RoadAhead: () => <div data-testid="road-ahead" />,
 }))
 vi.mock('./RideButtons', () => ({ RideButtons: () => <div data-testid="ride-buttons" /> }))
 vi.mock('./CueBanner', () => ({
-  CueBanner: ({ solid, coachLines, compact }: { solid?: boolean; coachLines?: boolean; compact?: boolean }) =>
-    cueShows ? <div data-testid="cue" data-solid={solid || undefined} data-coach-lines={coachLines || undefined} data-compact={compact || undefined} /> : null,
+  CueBanner: ({ solid, coachLines, compact, holdLines, aside }: { solid?: boolean; coachLines?: boolean; compact?: boolean; holdLines?: boolean; aside?: ReactNode }) =>
+    cueShows ? (
+      <div data-testid="cue" data-solid={solid || undefined} data-coach-lines={coachLines || undefined} data-compact={compact || undefined} data-hold={holdLines || undefined}>
+        {aside}
+      </div>
+    ) : null,
 }))
 
 const INITIAL = rideStore.getState()
 const SETTINGS = settingsStore.getState()
 /** Every ResizeObserver's callback, to tell them all something changed, as the browser would. */
 let observers: { tell: () => void; els: Element[] }[] = []
+/** A ResizeObserver that says nothing as it starts watching: only a first measurement of the code's own lays anything out. */
+let quiet = false
 const tellAll = () => act(() => observers.forEach((o) => o.tell()))
 
 /**
@@ -50,7 +62,7 @@ const tellAll = () => act(() => observers.forEach((o) => o.tell()))
  * window (@2) by default.
  */
 const EDGE = 12
-const SIZE = { title: 26, interval: 85, compact: 66, controls: 82, roadAhead: 95 }
+const SIZE = { title: 26, interval: 85, compact: 60, controls: 82, roadAhead: 95 }
 /** The bar under the picture in that window. */
 const BAR_H = 216
 let scene = { w: 1100, h: 700 - BAR_H, dpr: 2 }
@@ -73,10 +85,21 @@ function bannerTop(el: HTMLElement): number {
   const spans = column.classList.contains('sm:row-span-2')
   const fr = grid.classList.contains('sm:grid-rows-[auto_1fr]')
   const first = !spans ? Math.max(own, right) : fr ? own : own + Math.max(0, right - (own + 12 + cueH)) / 2
+  if (!wide()) {
+    // upright: its own row under the interval's (gap-2), or over the interval, where useSky says so
+    if (el.dataset.slot === 'top' && el.classList.contains('data-[slot=top]:row-start-2') && el.classList.contains('col-start-1')) return intervalTop()
+    return intervalTop() + intervalH() + 8
+  }
   // over the first row, where useSky says so
   if (el.dataset.slot === 'top' && el.classList.contains('sm:data-[slot=top]:row-start-1')) return EDGE
   return el.classList.contains('sm:row-start-2') ? EDGE + first + 12 : EDGE + Math.max(own, right) + 12
 }
+
+/** A window from `sm` up lays the first rows out across; narrower, the interval gets a row of its own. */
+const wide = () => window.innerWidth >= 640
+
+/** The interval's row: the first, across; upright, under the title's and the controls' (gap-2). */
+const intervalTop = () => (wide() ? EDGE : EDGE + Math.max(SIZE.title, SIZE.controls) + 8)
 
 /** The interval card's height: none without one, shorter without its last line. */
 function intervalH(): number {
@@ -92,7 +115,7 @@ function boxOf(el: HTMLElement): { top: number; h: number } {
     case 'title':
       return { top: EDGE, h: SIZE.title }
     case 'interval':
-      return { top: EDGE, h: intervalH() }
+      return { top: intervalTop(), h: intervalH() }
     case 'controls':
       return { top: EDGE, h: SIZE.controls }
     case 'banner':
@@ -114,6 +137,8 @@ function bannerAndRiders(): { bottom: number; riders: number } {
 beforeEach(() => {
   floorSeen = null
   bubbleSeen = null
+  slotAtFirstEffect = null
+  quiet = false
   cueShows = false
   scene = { w: 1100, h: 700 - BAR_H, dpr: 2 }
   cueH = 50
@@ -135,7 +160,7 @@ beforeEach(() => {
       }
       observe(el: Element) {
         this.rec.els.push(el)
-        this.rec.tell()
+        if (!quiet) this.rec.tell()
       }
       disconnect() {
         this.rec.els = []
@@ -283,7 +308,8 @@ describe('the Pixel Road in the whole window', () => {
     open()
     tellAll()
     expect(bubbleSeen).toBe(false)
-    expect(screen.getByTestId('interval').dataset.compact).toBeUndefined()
+    // by the room, not the scale (2 CSS px per art px here): none under the interval card for a banner at full size
+    expect(screen.getByTestId('interval').dataset.compact).toBe('true')
     expect(screen.getByTestId('cue').parentElement!.dataset.slot).toBe('top')
     expect(bannerAndRiders().bottom).toBeLessThanOrEqual(bannerAndRiders().riders)
     // made bigger: the bubble back, the banner back under the interval
@@ -293,6 +319,84 @@ describe('the Pixel Road in the whole window', () => {
     expect(bubbleSeen).toBe(true)
     expect(screen.getByTestId('cue').dataset.coachLines).toBeUndefined()
     expect(screen.getByTestId('cue').parentElement!.dataset.slot).toBe('sky')
+    expect(screen.getByTestId('interval').dataset.compact).toBeUndefined()
+  })
+
+  it('lays the sky out in the commit the window first shows in, before it’s painted: by its own first measurement', () => {
+    // nothing from the ResizeObserver as it starts watching; the road's own effects run after every layout effect
+    quiet = true
+    scene = { w: 844, h: 177, dpr: 3 }
+    vi.stubGlobal('devicePixelRatio', 3)
+    open()
+    expect(slotAtFirstEffect).toBe('top')
+  })
+
+  it('stacks the banner over the glass under it, and the bubble’s front over the banner', () => {
+    cueShows = true
+    open()
+    const banner = screen.getByTestId('cue').parentElement!
+    expect(banner.className).toMatch(/\brelative z-10\b/)
+    expect(FRONT_Z).toBeGreaterThan(10)
+  })
+
+  it('over the interval card, carries what can’t wait of it, and nothing of it under the first rows', () => {
+    scene = { w: 844, h: 177, dpr: 3 }
+    vi.stubGlobal('devicePixelRatio', 3)
+    cueShows = true
+    open()
+    tellAll()
+    const chip = within(screen.getByTestId('cue')).getByTestId('banner-interval')
+    // shown by the banner's slot, by CSS: hidden, but for over the first rows
+    expect(chip.parentElement!.className).toBe('hidden group-data-[slot=top]/banner:flex')
+    expect(screen.getByTestId('cue').parentElement!.className).toContain('group/banner')
+  })
+
+  it('holds the coach’s lines through an interval’s last 15 s and a test effort, where they go in the banner over it', () => {
+    scene = { w: 844, h: 177, dpr: 3 }
+    vi.stubGlobal('devicePixelRatio', 3)
+    cueShows = true
+    rideStore.setState({ plan: { journey: { progressM: 0, lengthM: 1000 }, segmentRemainingS: 40 } as never })
+    open()
+    tellAll()
+    expect(screen.getByTestId('cue').dataset.hold).toBeUndefined()
+    act(() => rideStore.setState({ plan: { journey: { progressM: 0, lengthM: 1000 }, segmentRemainingS: 15 } as never }))
+    expect(screen.getByTestId('cue').dataset.hold).toBe('true')
+    // with room for the bubble (a laptop's window), its lines never come here, so none are held
+    cleanup()
+    scene = { w: 1100, h: 484, dpr: 2 }
+    vi.stubGlobal('devicePixelRatio', 2)
+    open()
+    tellAll()
+    expect(screen.getByTestId('cue').dataset.hold).toBeUndefined()
+  })
+
+  it('on a phone held upright with little room, puts the banner over the interval card only, never the controls, clear of the riders', () => {
+    // an iPhone SE upright (375 × 667 @2), on a workout: a 296 px picture under a taller bar
+    vi.stubGlobal('innerWidth', 375)
+    scene = { w: 375, h: 296, dpr: 2 }
+    vi.stubGlobal('devicePixelRatio', 2)
+    cueShows = true
+    open()
+    tellAll()
+    const banner = screen.getByTestId('cue').parentElement!
+    expect(banner.dataset.slot).toBe('top')
+    expect(banner.className).toMatch(/\bcol-span-2 col-start-1\b/)
+    expect(screen.getByTestId('interval').parentElement!.className).toMatch(/\bcol-span-2 col-start-1 row-start-2\b/)
+    expect(boxOf(banner).top).toBe(EDGE + SIZE.controls + 8)
+    expect(bannerAndRiders().bottom).toBeLessThanOrEqual(bannerAndRiders().riders)
+  })
+
+  it('goes compact by the room, not the scale: an iPhone upright, at 1⅓ CSS px per art px, has room to spare', () => {
+    vi.stubGlobal('innerWidth', 390)
+    scene = { w: 390, h: 452, dpr: 3 }
+    vi.stubGlobal('devicePixelRatio', 3)
+    cueShows = true
+    open()
+    tellAll()
+    expect(screen.getByTestId('interval').dataset.compact).toBeUndefined()
+    expect(screen.getByTestId('cue').dataset.compact).toBeUndefined()
+    expect(screen.getByTestId('cue').parentElement!.dataset.slot).toBe('sky')
+    expect(bubbleSeen).toBe(true)
   })
 
   it('draws nothing again for a resize that changes none of that', () => {

@@ -145,6 +145,34 @@ describe('CueBanner', () => {
     expect(screen.getByTestId('cue').textContent).toContain('Hold it.')
   })
 
+  it('holds the coach’s own lines back while asked to, cues, notices and safety still coming, and says one still current after', () => {
+    rideAlong('open')
+    const { rerender } = render(<CueBanner solid coachLines holdLines />)
+    say('Hold it. Hold it.', 'drill-sergeant')
+    expect(screen.queryByTestId('cue')).toBeNull()
+    say('Weeks away.', 'bibi')
+    expect(screen.queryByTestId('coach-toon')).toBeNull()
+    say('Ease off and take a breather.', 'drill-sergeant', PRIORITY.safety)
+    expect(screen.getByTestId('cue').textContent).toContain('Ease off')
+    say('Coach muted. Press C to unmute.', null, PRIORITY.cue)
+    expect(screen.getByTestId('cue').textContent).toContain('Coach muted')
+    say('Hold it. Hold it.', 'drill-sergeant')
+    act(() => rideStore.setState({ cue: { text: 'Stand up for 10 seconds', at: Date.now() } }))
+    expect(screen.getByTestId('cue').textContent).toContain('Stand up')
+    act(() => rideStore.setState({ cue: null }))
+    expect(screen.queryByTestId('cue')).toBeNull()
+    rerender(<CueBanner solid coachLines />)
+    expect(screen.getByTestId('cue').textContent).toContain('Hold it.')
+  })
+
+  it('puts what it’s given beside it at its right, only while it shows', () => {
+    const { rerender } = render(<CueBanner solid aside={<span data-testid="aside">0:42</span>} />)
+    expect(screen.queryByTestId('aside')).toBeNull()
+    act(() => rideStore.setState({ cue: { text: 'Stand up for 10 seconds', at: Date.now() } }))
+    rerender(<CueBanner solid aside={<span data-testid="aside">0:42</span>} />)
+    expect(screen.getByTestId('cue').lastElementChild).toBe(screen.getByTestId('aside'))
+  })
+
   it('sets itself smaller when compact, for over a picture drawn small', () => {
     render(<CueBanner solid compact />)
     act(() => rideStore.setState({ cue: { text: 'Stand up for 10 seconds', at: Date.now() } }))
