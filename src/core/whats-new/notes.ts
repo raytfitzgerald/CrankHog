@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.2.3',
+    title: "Your crew's race poster says who hasn't joined the race yet, and there's a way in from every tab.",
+    points: [
+      'Until the start, crew-mates not yet in the race show as faded heads on the poster, and the line under it names them.',
+      'In a crew but not its race? A call-out under the crew banner, on every tab, takes you straight to the join box.',
+      'The join box now sits right under the poster.',
+      'Accepting a crew invite on the Crews tab opens the crew straight away.',
+    ],
+  },
+  {
     version: '2.2.2',
     title: 'In 3D, trails follow the road behind you, and the glows are calmer.',
     points: [
