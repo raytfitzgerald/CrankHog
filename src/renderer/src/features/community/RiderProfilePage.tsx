@@ -31,6 +31,7 @@ import { cn } from '../../ui/cn'
 import { Input } from '../../ui/form'
 import { formatDurationShort } from '../../ui/format'
 import { useNow } from '../../ui/useNow'
+import { useReducedMotion } from '../../ui/use-reduced-motion'
 import { useRide } from '../../stores/ride'
 import { useWardrobe, WARDROBE_ACCENT } from '../../wardrobe/store'
 import { AvatarStage } from '../avatar/AvatarStage'
@@ -285,6 +286,8 @@ function Header({
   const units = useSettings((s) => s.units)
   const look = useProfileLook(mine, avatar)
   const [canHover] = useState(() => typeof matchMedia !== 'undefined' && matchMedia('(hover: hover)').matches)
+  // under Reduce Motion, a mouse over the avatar doesn't wave
+  const reduced = useReducedMotion()
   const recording = useRide((s) => s.active && s.snapshot?.state === 'riding')
   const state = useCommunity((s) => s)
   const names = namesOf(state)
@@ -333,7 +336,7 @@ function Header({
             seed={[...shown.userId].reduce((n, ch) => (Math.imul(n, 31) + ch.charCodeAt(0)) | 0, 7) >>> 0}
           />
           <p className="mt-1.5 text-xs text-ink-faint">
-            {riding ? 'Out riding now.' : form ? MOOD_LINE[form.word] : canHover ? 'Hover to say hi, or click for a trick.' : 'Tap for a trick.'}
+            {riding ? 'Out riding now.' : form ? MOOD_LINE[form.word] : canHover && !reduced ? 'Hover to say hi, or click for a trick.' : canHover ? 'Click for a trick.' : 'Tap for a trick.'}
             {!mine && avatar === null && ' They haven’t dressed up yet.'}
           </p>
         </div>

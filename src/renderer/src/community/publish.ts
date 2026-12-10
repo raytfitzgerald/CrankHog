@@ -28,6 +28,9 @@ export interface ChartBlobs {
   remove(paths: string[]): Promise<void>
 }
 
+/** What PostgREST and Postgres say for a profiles table with no avatar column. */
+const NO_AVATAR_COLUMN = /PGRST204|42703|avatar/i
+
 export async function publishCommunity(deps: {
   db: CrankHogDb
   client: Pick<CommunityClient, 'saveProfile' | 'publish' | 'unpublish'>
@@ -53,15 +56,14 @@ export async function publishCommunity(deps: {
       await client.saveProfile(profile)
       next.push({ id: stateId('profile'), kind: KIND, key: 'profile', hash: ph, rev: 0 })
     } catch (e) {
-      // an avatar a database without its column turns down, or a card the cloud won't take (too big, say), mustn't
-      // keep the rides back. First without the avatar: the card (or the card taken down, with awards off) still goes,
-      // and with a database that only lacks avatars that's the whole profile, so its hash is kept and it isn't sent
-      // twice on every pass. Then without either: the rest goes up, what's there stays, both are tried again next time.
-      if (profile.avatar !== undefined) {
+      // A database from before avatars turns the avatar down: the rest of the profile goes without it, card and all
+      // (or the card taken down, with awards off), and its hash is kept so it isn't sent twice on every pass; the
+      // avatar goes when anything in the profile changes. Anything else (no network, a card the cloud won't take)
+      // keeps no hash, so the next pass sends the whole profile again; a card too big mustn't keep the rides back.
+      if (profile.avatar !== undefined && NO_AVATAR_COLUMN.test(e instanceof Error ? e.message : String(e))) {
         try {
           await client.saveProfile({ ...profile, avatar: undefined })
           next.push({ id: stateId('profile'), kind: KIND, key: 'profile', hash: ph, rev: 0 })
-          // (the avatar is tried again when anything in the profile changes)
         } catch (again) {
           if (!profile.card) throw again
           await client.saveProfile({ ...profile, card: undefined, avatar: undefined })

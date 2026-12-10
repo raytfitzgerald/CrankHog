@@ -13,6 +13,7 @@ import { cn } from '../../ui/cn'
 import { SLOT_FOCUS } from '@core/avatar/animate'
 import { AvatarStage } from '../avatar/AvatarStage'
 import { PixelScene, PixelSprite } from './pixel'
+import { releaseStills, riderStills } from './rider-still'
 
 // The Wardrobe: what the rider wears on the road, the same on the Pixel Road
 // and in 3D. Items open as they ride (worked out from their rides, never
@@ -73,6 +74,30 @@ async function markSeen(slots: readonly Slot[]): Promise<string[]> {
 
 /** Adds the secret to the rider's wardrobe settings; false when it was already found. */
 const findSecret = (): Promise<boolean> => patchWardrobe((w) => (w.secrets.includes(ROMAN_SECRET) ? null : { secrets: [...w.secrets, ROMAN_SECRET] }))
+
+/**
+ * The rider on the bike in 3D, as a still: the page keeps one live 3D scene (the avatar above), so this is drawn once
+ * per look and its renderer let go straight after.
+ */
+function RidingStill({ look }: { look: Look }) {
+  const [src, setSrc] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    riderStills(look, ['three'])
+      .then((s) => live && setSrc(s.three))
+      .catch((e: unknown) => console.error('[wardrobe] the 3D rider could not be drawn', e))
+      .finally(() => void releaseStills())
+    return () => {
+      live = false
+    }
+  }, [look])
+  // not draggable and not a target, so a long press on the iPhone stays the card's (no image callout to cancel it)
+  return src ? (
+    <img src={src} alt="You on the bike" draggable={false} className="pointer-events-none mt-3 h-auto w-full rounded-lg" data-testid="wardrobe-ride-still" />
+  ) : (
+    <div className="mt-3 aspect-[4/3] w-full rounded-lg bg-panel-2" />
+  )
+}
 
 function ItemTile({ item, worn, open, fresh, note, onWear, compact }: { item: WardrobeItem; worn: boolean; open: boolean; fresh: boolean; note: string; onWear: () => void; compact?: boolean }) {
   const body = useWardrobe((s) => s.look.body)
@@ -210,7 +235,10 @@ export function WardrobePage({ embedded = false }: { embedded?: boolean }) {
   return (
     <div className={embedded ? undefined : 'mx-auto max-w-7xl px-4 pb-12 md:px-8'} data-testid="wardrobe-page">
       {embedded ? (
-        <p className="mb-4 text-sm text-ink-dim">What you wear on the road, on the Pixel Road and in 3D, and on your profile. Ride to earn more.</p>
+        <>
+          <h1 className="sr-only">Wardrobe</h1>
+          <p className="mb-4 text-sm text-ink-dim">What you wear on the road, on the Pixel Road and in 3D, and on your profile. Ride to earn more.</p>
+        </>
       ) : (
         <PageHeader title="Wardrobe" subtitle="What you wear on the road, on the Pixel Road and in 3D. Ride to earn more." />
       )}
@@ -228,7 +256,7 @@ export function WardrobePage({ embedded = false }: { embedded?: boolean }) {
             {/* closes in on what the tab changes; below, the rider on the bike: on the Pixel Road, or in 3D when that's chosen */}
             <AvatarStage look={look} label="You" focus={SLOT_FOCUS[tab]} />
             {view === '3d' ? (
-              <AvatarStage look={look} riding switcher={false} label="You on the bike" className="mt-3" seed={11} />
+              <RidingStill look={look} />
             ) : (
               <PixelScene look={look} night={0} scale={3} className="mt-3 w-full" />
             )}

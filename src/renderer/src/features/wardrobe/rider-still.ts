@@ -3,11 +3,12 @@ import type { Look } from '@core/wardrobe'
 import { disposeTree } from '../journeys/rider/dispose'
 import { RiderRig } from '../journeys/rider/rider-rig'
 
-// Stills of the 3D rider in a look: for the Wardrobe page's preview, and the
-// wardrobe lab. One renderer, built on first use and kept until the page lets
-// it go (releaseStills); one rig at a time, posed mid-stroke and photographed
-// from the side, three-quarter front or behind (the chase camera's view on the
-// road).
+// Stills of the 3D rider in a look: the Wardrobe's picture of the rider on the
+// bike with 3D on (the page keeps one live 3D scene, the avatar, so this one
+// is a still, its renderer released after each), and the wardrobe lab. One
+// renderer, built on first use and kept until let go (releaseStills); one rig
+// at a time, posed mid-stroke and photographed from the side, three-quarter
+// front or behind (the chase camera's view on the road).
 
 export type StillView = 'side' | 'three' | 'chase'
 

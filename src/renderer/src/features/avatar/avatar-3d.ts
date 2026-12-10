@@ -416,6 +416,8 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
   let nextRoll = last + rollEvery()
   let rollAt = -Infinity
 
+  /** The parked bike's middle, worked out as it's parked. */
+  const bikeMiddle = new THREE.Vector3(-0.6, 0.55, 0)
   /** Where the parked bike stands: behind the rider's right hand, side on to the camera, its front wheel off to the left. */
   const parkBike = (rig: RiderRig) => {
     const b = rig.bikeGroup
@@ -432,6 +434,8 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     const mid = new THREE.Vector3(0, 0, (rig.contacts[0] + rig.contacts[1]) / 2)
     b.localToWorld(mid)
     bikeShadow.position.set(mid.x, 0.001, mid.z)
+    // where the parked bike's middle is, for a close-up on it: it doesn't move while parked
+    new THREE.Box3().setFromObject(b).getCenter(bikeMiddle)
     bikeShadow.rotation.z = STAND_AZIMUTH - Math.PI / 2
     bikeShadow.scale.set(0.42, rig.contacts[1] - rig.contacts[0] + 0.75, 1)
     if (rig.shadow) rig.shadow.visible = false
@@ -456,11 +460,23 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
   size()
   const resize = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => (size(), kick())) : null
   resize?.observe(canvas)
+  /** The screen's pixel density as last sized for: a move to another screen sizes again. */
+  let dpr = window.devicePixelRatio || 1
+  // a move to a screen of another pixel density sizes again and draws, even with the loop stopped (Reduce Motion)
+  const onWindowResize = () => {
+    if ((window.devicePixelRatio || 1) === dpr) return
+    dpr = window.devicePixelRatio || 1
+    size()
+    kick()
+  }
+  window.addEventListener('resize', onWindowResize)
 
   /** Where the camera closes in (the Wardrobe's tab), and how far it has got there, 0 the whole fit .. 1 close. */
   let focus: AvatarFocus = 'all'
   let zoom = 0
   /** The part closed in on, where it is now (it moves with the rider), and how tall a box round it the picture shows, m. */
+  /** Every frame while closed in: scratch objects, never new ones. */
+  const _calf = new THREE.Vector3()
   const focusAt = (f: AvatarFocus, out: THREE.Vector3): number => {
     const rig = figure?.rig
     if (!rig || f === 'all') return 0
@@ -476,13 +492,13 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
         bone('spine_02')
         return 0.85
       case 'legs': {
-        const l = rig.bone('calf_l').getWorldPosition(new THREE.Vector3())
-        out.copy(rig.bone('calf_r').getWorldPosition(new THREE.Vector3())).add(l).multiplyScalar(0.5)
+        rig.bone('calf_l').getWorldPosition(_calf)
+        bone('calf_r').add(_calf).multiplyScalar(0.5)
         out.y += 0.05
         return 1.05
       }
       case 'bike':
-        new THREE.Box3().setFromObject(rig.bikeGroup).getCenter(out)
+        out.copy(bikeMiddle)
         return 1.25
     }
   }
@@ -608,8 +624,6 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
 
   /** When the last frame was drawn: the idle is drawn at about 30 frames a second, which is plenty for it and half the GPU's work. */
   let drawn = -Infinity
-  /** The screen's pixel density as last sized for: a move to another screen sizes again. */
-  let dpr = window.devicePixelRatio || 1
   const loop = (now: number) => {
     raf = 0
     if (disposed || paused) return
@@ -717,6 +731,7 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
       disposed = true
       if (raf) cancelAnimationFrame(raf)
       resize?.disconnect()
+      window.removeEventListener('resize', onWindowResize)
       if (figure) mountBike(figure.rig)
       figure?.rig.dispose()
       figure = null

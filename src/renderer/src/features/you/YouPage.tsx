@@ -23,14 +23,16 @@ import { WardrobePage } from '../wardrobe/WardrobePage'
 export type YouTab = 'profile' | 'wardrobe'
 
 export function YouPage() {
-  const { tab = 'profile' } = useSearch({ from: '/you' })
+  const search = useSearch({ from: '/you' })
+  // anything but the Wardrobe is the profile
+  const tab: YouTab = search.tab === 'wardrobe' ? 'wardrobe' : 'profile'
   const navigate = useNavigate()
   const fresh = useWardrobe((s) => s.fresh.length)
   const [account, setAccount] = useState(false)
   return (
     <div className="mx-auto max-w-7xl px-4 pb-12 md:px-8" data-testid="you-page">
       {/* below the window's drag strip (AppShell), which would swallow the clicks */}
-      <div className="flex flex-wrap items-center gap-3 pb-2 pt-12 md:pt-14">
+      <div className="flex flex-wrap items-center gap-3 pb-2 pt-6 md:pt-14">
         <Segmented<YouTab>
           value={tab}
           onChange={(t) => void navigate({ to: '/you', search: { tab: t } })}
@@ -44,16 +46,21 @@ export function YouPage() {
           <UserRound className="size-3.5" /> Account
         </Button>
       </div>
-      {tab === 'wardrobe' ? <WardrobePage embedded /> : <MyProfile onAccount={() => setAccount(true)} />}
+      {tab === 'wardrobe' ? <WardrobePage embedded /> : <MyProfile />}
       <AccountDialog open={account} onOpenChange={setAccount} />
     </div>
   )
 }
 
-/** Your Community profile, or, signed out, your avatar and the way to put it up for friends. */
-function MyProfile({ onAccount }: { onAccount: () => void }) {
+/**
+ * Your Community profile; signed in but not loaded yet (or not loading: offline), saying so; signed out, your avatar
+ * and the way to put it up for friends.
+ */
+function MyProfile() {
   const signedIn = useCloud((s) => s.status.signedIn)
   const me = useCommunity((s) => s.profile?.userId ?? null)
+  const loaded = useCommunity((s) => s.loaded)
+  const error = useCommunity((s) => s.error)
   if (signedIn && me)
     return (
       <div className="max-w-5xl">
@@ -62,10 +69,13 @@ function MyProfile({ onAccount }: { onAccount: () => void }) {
         </TermsGate>
       </div>
     )
-  return <LocalProfile signedIn={signedIn} onAccount={onAccount} />
+  if (signedIn && !loaded) return <div className="py-16 text-center text-sm text-ink-dim">Loading…</div>
+  if (signedIn && error) return <LocalProfile note={`Your profile couldn’t load: ${error}`} />
+  return <LocalProfile note={signedIn ? 'Your profile goes up for friends with your next sync. Come back in a minute.' : null} />
 }
 
-function LocalProfile({ signedIn, onAccount }: { signedIn: boolean; onAccount: () => void }) {
+/** Your avatar, name and tier, with the way to sign in or the reason the profile isn't here (`note`). */
+function LocalProfile({ note }: { note: string | null }) {
   const rider = useRider()
   const tier = useTier()
   const look = useWardrobe((s) => s.look)
@@ -82,24 +92,17 @@ function LocalProfile({ signedIn, onAccount }: { signedIn: boolean; onAccount: (
             <h1 className="font-display text-3xl font-bold">{rider.name ?? 'You'}</h1>
             <TierBadge tier={tier} />
           </div>
-          {signedIn ? (
-            <p className="text-ink-dim">Your profile goes up for friends with your next sync. Come back in a minute.</p>
-          ) : available ? (
-            <>
-              <p className="text-ink-dim">Sign in for a profile your friends can see: your avatar, your totals and your medals, with waves, duels and crews in Community.</p>
-              <div className="flex flex-wrap gap-2">
+          {note ? (
+            <p className="text-ink-dim">{note}</p>
+          ) : (
+            available && (
+              <>
+                <p className="text-ink-dim">Sign in for a profile your friends can see: your avatar, your totals and your medals, with waves, duels and crews in Community.</p>
                 <Button size="sm" variant="primary" onClick={() => void navigate({ to: '/settings', search: { tab: 'account' } })}>
                   Sign in or sign up
                 </Button>
-                <Button size="sm" variant="ghost" onClick={onAccount}>
-                  Account and athlete
-                </Button>
-              </div>
-            </>
-          ) : (
-            <Button size="sm" variant="ghost" onClick={onAccount}>
-              Account and athlete
-            </Button>
+              </>
+            )
           )}
           <Button size="sm" variant="secondary" onClick={() => void navigate({ to: '/you', search: { tab: 'wardrobe' } })}>
             Change your look

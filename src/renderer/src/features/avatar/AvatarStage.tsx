@@ -112,49 +112,47 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
 
   return (
     <div className={cn('flex flex-col gap-2', className)} data-testid="avatar-stage">
-      <div
-        ref={box}
-        className="relative aspect-square w-full cursor-pointer select-none overflow-hidden rounded-xl bg-[#8fcaf2] outline-none ring-accent [-webkit-touch-callout:none] focus-visible:ring-2"
-        role="button"
-        tabIndex={0}
-        aria-label={`${label}${riding ? ', riding now' : ''}: press for a trick`}
-        onClick={trick}
-        onKeyDown={(e) => {
-          if (e.key !== 'Enter' && e.key !== ' ') return
-          e.preventDefault()
-          trick()
-        }}
-        onPointerEnter={hello}
-        onContextMenu={(e) => e.preventDefault()}
-      >
-        {three ? (
-          <Avatar3D look={look} riding={riding} mood={mood} focus={shown} reduced={reduced} onReady={(s) => (scene.current = s)} onFail={() => setFailed3d(true)} boxRef={box} />
-        ) : (
-          <Avatar2D look={look} riding={riding} focus={shown} clock={clock} reduced={reduced} boxRef={box} />
-        )}
+      <div className="relative">
+        <div
+          ref={box}
+          className="relative aspect-square w-full cursor-pointer select-none overflow-hidden rounded-xl bg-[#8fcaf2] outline-none ring-accent [-webkit-touch-callout:none] focus-visible:ring-2"
+          role="button"
+          tabIndex={0}
+          aria-label={`${label}${riding ? ', riding now' : ''}: press for a trick`}
+          onClick={trick}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return
+            e.preventDefault()
+            trick()
+          }}
+          onPointerEnter={hello}
+          onContextMenu={(e) => e.preventDefault()}
+        >
+          {three ? (
+            <Avatar3D look={look} riding={riding} mood={mood} focus={shown} reduced={reduced} onReady={(s) => (scene.current = s)} onFail={() => setFailed3d(true)} boxRef={box} />
+          ) : (
+            <Avatar2D look={look} riding={riding} focus={shown} clock={clock} reduced={reduced} boxRef={box} />
+          )}
+          {says && !riding && (
+            <div className="pointer-events-none absolute left-3 right-[30%] top-3 rounded-xl border border-line bg-panel px-3 py-1.5 text-sm font-semibold leading-snug text-ink shadow-md" data-testid="avatar-says">
+              {says}
+              <span className="absolute -bottom-1.5 right-6 size-3 rotate-45 border-b border-r border-line bg-panel" aria-hidden />
+            </div>
+          )}
+        </div>
         {focus !== 'all' && !riding && (
-          // the close-up or the whole fit: the part being changed, or how it goes with the rest
+          // the close-up or the whole fit: beside the stage, not in it (a button in a button is lost to screen readers),
+          // named for what it does, and a finger's width on a touch screen
           <button
             type="button"
-            onClick={(e) => {
-              e.stopPropagation()
-              void patchSettings({ avatar: { closeUp: !closeUp } })
-            }}
-            onKeyDown={(e) => e.stopPropagation()}
-            className="no-drag absolute bottom-2 right-2 flex items-center gap-1 rounded-full border border-line bg-panel/90 px-2.5 py-1 text-xs font-semibold text-ink shadow hover:bg-panel"
-            aria-pressed={closeUp}
+            onClick={() => void patchSettings({ avatar: { closeUp: !closeUp } })}
+            className="no-drag absolute bottom-2 right-2 flex items-center justify-center gap-1 rounded-full border border-line bg-panel/90 px-2.5 py-1 text-xs font-semibold text-ink shadow hover:bg-panel pointer-coarse:min-h-11 pointer-coarse:px-3.5"
             title={closeUp ? 'Show the whole fit' : 'Close in on what you’re changing'}
             data-testid="avatar-zoom"
           >
-            {closeUp ? <ZoomOut className="size-3.5" /> : <ZoomIn className="size-3.5" />}
+            {closeUp ? <ZoomOut className="size-3.5" aria-hidden /> : <ZoomIn className="size-3.5" aria-hidden />}
             {closeUp ? 'Whole fit' : 'Close up'}
           </button>
-        )}
-        {says && !riding && (
-          <div className="pointer-events-none absolute left-3 right-[30%] top-3 rounded-xl border border-line bg-panel px-3 py-1.5 text-sm font-semibold leading-snug text-ink shadow-md" data-testid="avatar-says">
-            {says}
-            <span className="absolute -bottom-1.5 right-6 size-3 rotate-45 border-b border-r border-line bg-panel" aria-hidden />
-          </div>
         )}
       </div>
       {switcher && (
@@ -177,40 +175,26 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
   )
 }
 
-function Avatar2D({
-  look,
-  riding,
-  focus,
-  clock,
-  reduced,
-  boxRef,
-}: {
-  look: Look
-  riding: boolean
-  focus: AvatarFocus
-  clock: AvatarClock
-  reduced: boolean
-  boxRef: React.RefObject<HTMLDivElement | null>
-}) {
+function Avatar2D({ look, riding, focus, clock, reduced, boxRef }: { look: Look; riding: boolean; focus: AvatarFocus; clock: AvatarClock; reduced: boolean; boxRef: React.RefObject<HTMLDivElement | null> }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const last = useRef(-Infinity)
   const [night] = useState(() => nightAt(new Date()))
   const draw = useCallback(
     (now: number) => {
-    const el = canvas.current
-    // no canvas to draw on (tests, or a browser that won't give one)
-    const ctx = el?.getContext('2d')
-    if (!el || !ctx) return
-    if (now - last.current < FRAME_MS) return
-    last.current = now
-    const art = riding ? drawRidingScene(look, reduced ? 0 : now, night) : drawAvatarScene(look, clock.pose(now, reduced), { night })
-    if (el.width !== art.w) {
-      el.width = art.w
-      el.height = art.h
-    }
-    const img = new ImageData(art.w, art.h)
-    new Uint32Array(img.data.buffer).set(art.px)
-    ctx.putImageData(img, 0, 0)
+      const el = canvas.current
+      // no canvas to draw on (tests, or a browser that won't give one)
+      const ctx = el?.getContext('2d')
+      if (!el || !ctx) return
+      if (now - last.current < FRAME_MS) return
+      last.current = now
+      const art = riding ? drawRidingScene(look, reduced ? 0 : now, night) : drawAvatarScene(look, clock.pose(now, reduced), { night })
+      if (el.width !== art.w) {
+        el.width = art.w
+        el.height = art.h
+      }
+      const img = new ImageData(art.w, art.h)
+      new Uint32Array(img.data.buffer).set(art.px)
+      ctx.putImageData(img, 0, 0)
     },
     [look, riding, reduced, night, clock],
   )

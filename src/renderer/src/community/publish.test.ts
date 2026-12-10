@@ -143,4 +143,19 @@ describe('publishing to the feed', () => {
     await run(f, DEFAULT_SHARE, { ...profile, card: null, avatar })
     expect(f.client.saveProfile).not.toHaveBeenCalled()
   })
+
+  it('after a blip, sends the whole profile again next time, avatar and all', async () => {
+    const f = fakes()
+    const avatar = { v: 1, outfit: { jersey: 'jersey.flames' }, sex: 'male', skin: 'peach', hair: 'brown' } as unknown as NonNullable<ProfilePush['avatar']>
+    const card = { v: 1 } as unknown as NonNullable<ProfilePush['card']>
+    f.client.saveProfile.mockImplementationOnce(async () => {
+      throw new Error('fetch failed')
+    })
+    await run(f, DEFAULT_SHARE, { ...profile, card, avatar })
+    // the second try left the card out, never the avatar
+    expect(f.client.saveProfile).toHaveBeenLastCalledWith(expect.objectContaining({ card: undefined, avatar }))
+    f.client.saveProfile.mockClear()
+    await run(f, DEFAULT_SHARE, { ...profile, card, avatar })
+    expect(f.client.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ card, avatar }))
+  })
 })

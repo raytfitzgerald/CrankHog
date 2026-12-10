@@ -28,7 +28,7 @@ export function AppShell() {
       <aside className="hidden md:flex w-[208px] shrink-0 flex-col border-r border-line bg-panel">
         {/* traffic-light gutter + window drag area */}
         <div className="drag-region h-11" />
-        <div className="px-5 pb-5 pt-1">
+        <div className="px-5 pb-5 pt-1 [@media(max-height:820px)]:pb-2">
           <Wordmark className="h-9 w-auto text-ink" />
         </div>
         <RideButton />
@@ -38,22 +38,25 @@ export function AppShell() {
             .map((n, i, all) => (
               <Fragment key={n.to}>
                 {/* a group's label over its first tab */}
-                {GROUP_LABEL[n.group] && all[i - 1]?.group !== n.group && <div className="eyebrow px-3 pb-0.5 pt-3 text-ink-faint">{GROUP_LABEL[n.group]}</div>}
+                {GROUP_LABEL[n.group] && all[i - 1]?.group !== n.group && <div className="eyebrow px-3 pb-0.5 pt-3 text-ink-faint [@media(max-height:820px)]:pt-1.5">{GROUP_LABEL[n.group]}</div>}
                 <NavLink item={n} />
               </Fragment>
             ))}
         </nav>
+        {/* reporting a bug and the bike fund, as two icons spread across above the line */}
+        <div className="flex items-center justify-evenly px-2 pb-1">
+          <ReportBugLink />
+          <BikeFundLink />
+        </div>
         {/* setting the app up: at the foot, out of the way of the pages ridden from every day */}
-        <div className="flex flex-col gap-0.5 border-t border-line px-2 pb-1 pt-2">
+        <nav className="flex flex-col gap-0.5 border-t border-line px-2 pb-1 pt-2" aria-label="Setup">
           {nav
             .filter((n) => n.group === 'setup')
             .map((n) => (
               <NavLink key={n.to} item={n} />
             ))}
-        </div>
+        </nav>
         <UpdateReadyLink />
-        <ReportBugLink />
-        <BikeFundLink />
         <AccountLink />
       </aside>
       <main className="relative flex min-h-0 min-w-0 flex-1 flex-col">
@@ -83,7 +86,8 @@ function NavLink({ item: { to, label, icon: Icon, badge, badgeLabel } }: { item:
     <Link
       to={to}
       activeOptions={{ exact: to === '/' }}
-      className={cn('no-drag group flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-ink-dim transition-colors', 'hover:bg-panel-2 hover:text-ink')}
+      // a little tighter on a short window (the smallest the Mac app goes is 700 px), so every tab fits without scrolling
+      className={cn('no-drag group flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-ink-dim transition-colors [@media(max-height:820px)]:py-1', 'hover:bg-panel-2 hover:text-ink')}
       activeProps={{ className: 'bg-panel-3 text-ink [&>svg]:text-accent [&>svg]:opacity-100' }}
     >
       <Icon className="size-4 shrink-0 opacity-80 group-hover:opacity-100" aria-hidden />

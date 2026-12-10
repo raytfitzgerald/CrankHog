@@ -7,6 +7,7 @@ import { Button } from '../../ui/Button'
 import { Dialog } from '../../ui/Dialog'
 import { Input } from '../../ui/form'
 import { bugReportStore as store, openBugReport } from './open'
+import { HoverLabel } from '../../ui/HoverLabel'
 
 // Report a bug: a short form that opens a pre-filled GitHub issue in the
 // browser. GitHub emails the maintainer; the reporter reviews everything on
@@ -109,10 +110,19 @@ export function ReportBugDialog() {
 }
 
 /** The sidebar's quiet entry point. */
+/** At the foot of the sidebar, an icon beside the bike fund's: named for screen readers, and in a label on hover. */
 export function ReportBugLink() {
   return (
-    <button type="button" onClick={openBugReport} className="no-drag mx-2 mb-3 flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-ink-faint hover:bg-panel-2 hover:text-ink" data-testid="report-bug">
-      <Bug className="size-3.5" aria-hidden /> Report a bug
-    </button>
+    <HoverLabel label="Report a bug">
+      <button
+        type="button"
+        onClick={openBugReport}
+        className="no-drag grid size-8 place-items-center rounded-lg text-ink-faint hover:bg-panel-2 hover:text-ink"
+        aria-label="Report a bug"
+        data-testid="report-bug"
+      >
+        <Bug className="size-4" aria-hidden />
+      </button>
+    </HoverLabel>
   )
 }

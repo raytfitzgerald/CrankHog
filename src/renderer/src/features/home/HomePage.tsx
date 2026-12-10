@@ -137,7 +137,7 @@ export function HomePage() {
               {meId && (
                 <>
                   {' · '}
-                  <Link to="/community/rider/$userId" params={{ userId: meId }} className="text-accent underline underline-offset-2" data-testid="trophy-case-link">
+                  <Link to="/you" className="text-accent underline underline-offset-2" data-testid="trophy-case-link">
                     Your trophy case
                   </Link>
                 </>

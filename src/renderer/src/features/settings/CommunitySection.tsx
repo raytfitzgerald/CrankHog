@@ -132,7 +132,7 @@ function ProfileSection({ save, signedIn }: { save: SaveCommunity; signedIn: boo
           {signedIn && me && (
             <>
               {' '}
-              <Link to="/community/rider/$userId" params={{ userId: me }} className="text-accent underline underline-offset-2">
+              <Link to="/you" className="text-accent underline underline-offset-2">
                 See your profile
               </Link>
               .

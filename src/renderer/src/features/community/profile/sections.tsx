@@ -2,7 +2,7 @@
 // (core/community/profile-card.ts): lifetime totals and form (in the header,
 // beside the avatar), the year of training, the power curve beside yours, and
 // the passport.
-import { useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Stamp } from 'lucide-react'
 import type { FeedActivity } from '@core/community/activity'
@@ -128,10 +128,6 @@ function yearSubtitle({ days, rideDays, otherDays }: ReturnType<typeof yearDays>
   return `${parts.join(' and ')} in the last year`
 }
 
-/**
- * Every day of the last 53 weeks as a square, darker for more training load: power's colour for a day with a ride,
- * cadence's for one with only other sports (runs, swims, anything else).
- */
 /** What a day's square says when it's hovered or tapped: what was done, for how long, and how hard. */
 function dayLabel(bits: number, load: number, minutes: number | undefined): string {
   const what = SPORT_NAMES.filter(([b]) => bits & b).map(([, name]) => name)
@@ -140,6 +136,11 @@ function dayLabel(bits: number, load: number, minutes: number | undefined): stri
   return [sport.charAt(0).toUpperCase() + sport.slice(1), minutes ? formatDurationShort(minutes * 60) : null, load > 0 ? `${load} TSS` : null].filter(Boolean).join(' · ')
 }
 
+/**
+ * Every day of the last 53 weeks as a square, darker for more training load: power's colour for a day with a ride,
+ * cadence's for one with only other sports (runs, swims, anything else). A mouse over a square, or a tap on or near
+ * one, says what that day was.
+ */
 export function YearSquares({ year }: { year: NonNullable<ProfileCard['year']> }) {
   const loads = year.load
   const sports = year.sports
@@ -153,14 +154,47 @@ export function YearSquares({ year }: { year: NonNullable<ProfileCard['year']> }
   const from = new Date(`${year.from}T12:00:00`)
   const fill = (l: number, ride: boolean) => ({ fill: ride ? 'var(--color-power)' : 'var(--color-cadence)', opacity: 0.25 + l * 0.1875 })
   const box = useRef<HTMLDivElement>(null)
-  // the square under the pointer (or last tapped) and where it sits in the card, for its label
+  const svg = useRef<SVGSVGElement>(null)
+  const label = useRef<HTMLDivElement>(null)
+  // the square under the mouse (or last tapped) and where its middle sits in the card, for its label
   const [hover, setHover] = useState<{ i: number; x: number; y: number } | null>(null)
-  const show = (i: number, el: SVGRectElement) => {
+  const show = (i: number) => {
     const outer = box.current?.getBoundingClientRect()
-    const r = el.getBoundingClientRect()
-    // kept inside the card at either end of the year
-    if (outer) setHover({ i, x: Math.max(70, Math.min(outer.width - 70, r.left + r.width / 2 - outer.left)), y: r.top - outer.top })
+    const r = svg.current?.querySelector(`rect[data-day="${i}"]`)?.getBoundingClientRect()
+    if (outer && r) setHover({ i, x: r.left + r.width / 2 - outer.left, y: r.top - outer.top })
   }
+  // a tap finds the nearest day (the squares are a few pixels across on a phone)
+  const tap = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (e.pointerType === 'mouse') return
+    const r = e.currentTarget.getBoundingClientRect()
+    const step = cell + gap
+    const vx = ((e.clientX - r.left) / r.width) * weeks * step
+    const vy = ((e.clientY - r.top) / r.height) * 7 * step
+    const i = Math.min(weeks - 1, Math.max(0, Math.floor(vx / step))) * 7 + Math.min(6, Math.max(0, Math.floor(vy / step)))
+    if (i < loads.length) show(i)
+  }
+  // the label stays on the card, measured, however wide what it says
+  useLayoutEffect(() => {
+    const el = label.current
+    const width = box.current?.clientWidth ?? 0
+    if (!el || !hover) return
+    const half = el.offsetWidth / 2
+    el.style.left = `${Math.max(half + 2, Math.min(width - half - 2, hover.x))}px`
+  }, [hover])
+  // a tapped day's label goes with a tap anywhere else, or a scroll
+  useEffect(() => {
+    if (!hover) return
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setHover(null)
+    }
+    const scrolled = () => setHover(null)
+    document.addEventListener('pointerdown', away)
+    window.addEventListener('scroll', scrolled, true)
+    return () => {
+      document.removeEventListener('pointerdown', away)
+      window.removeEventListener('scroll', scrolled, true)
+    }
+  }, [hover])
   const dayOf = (i: number) => {
     const d = new Date(from)
     d.setDate(d.getDate() + i)
@@ -170,9 +204,11 @@ export function YearSquares({ year }: { year: NonNullable<ProfileCard['year']> }
     <Card>
       <CardHeader title="A year of training" subtitle={yearSubtitle(count)} />
       <CardBody>
-        <div ref={box} className="relative" onPointerLeave={() => setHover(null)}>
+        <div ref={box} className="relative" onPointerLeave={(e) => e.pointerType === 'mouse' && setHover(null)}>
           <div className="overflow-x-auto">
             <svg
+              ref={svg}
+              onPointerUp={tap}
               viewBox={`0 0 ${weeks * (cell + gap)} ${7 * (cell + gap)}`}
               className="h-auto w-full min-w-[520px]"
               role="img"
@@ -194,7 +230,7 @@ export function YearSquares({ year }: { year: NonNullable<ProfileCard['year']> }
                     rx={2}
                     className={cn(l === 0 ? 'fill-panel-3' : undefined, hover?.i === i && 'stroke-ink stroke-[1.5]')}
                     style={l === 0 ? undefined : fill(l, ride)}
-                    onPointerEnter={(e) => show(i, e.currentTarget)}
+                    onPointerEnter={(e) => e.pointerType === 'mouse' && show(i)}
                     data-day={i}
                   />
                 )
@@ -203,9 +239,9 @@ export function YearSquares({ year }: { year: NonNullable<ProfileCard['year']> }
           </div>
           {hover && (
             <div
+              ref={label}
               className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-lg border border-line-strong bg-panel-2 px-2.5 py-1.5 text-xs shadow-lg"
               style={{ left: hover.x, top: hover.y - 6 }}
-              role="status"
               data-testid="year-day"
             >
               <div className="font-semibold">{dayOf(hover.i).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</div>

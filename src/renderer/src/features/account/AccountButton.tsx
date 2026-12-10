@@ -182,8 +182,9 @@ export function AccountRow({ onClick, className }: { onClick?: () => void; class
     <Link
       to="/you"
       onClick={onClick}
-      className={cn('flex min-w-0 items-center gap-2 text-left', here && 'bg-panel-3', className)}
-      aria-label={`${rider.name ?? 'You'}: your profile and wardrobe`}
+      // the page's own background last, so it shows the rider is there whatever the row's resting one
+      className={cn('flex min-w-0 items-center gap-2 text-left', className, here && 'bg-panel-3')}
+      aria-label={`${rider.name ?? 'You'}: your profile and wardrobe${fresh > 0 ? `, ${fresh} new` : ''}, ${TIER_TEXT[tier].label}`}
       data-testid="account-button"
     >
       <Face size="sm" />

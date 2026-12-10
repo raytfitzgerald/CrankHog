@@ -23,7 +23,7 @@ describe('YearSquares', () => {
     const minutes = [30, 40, 0, 35, 25, 0, 45, 20, 95, 0]
     const { container } = render(<YearSquares year={{ from: '2026-11-30', load, sports, minutes }} />)
     const hover = (i: number) => {
-      fireEvent.pointerEnter(container.querySelector(`rect[data-day="${i}"]`)!)
+      fireEvent.pointerEnter(container.querySelector(`rect[data-day="${i}"]`)!, { pointerType: 'mouse' })
       return screen.getByTestId('year-day').textContent
     }
     expect(hover(8)).toBe('Tue, Dec 8Ride · 1h 35m · 45 TSS')
@@ -32,8 +32,28 @@ describe('YearSquares', () => {
     // a card from before the minutes says the rest
     cleanup()
     const older = render(<YearSquares year={{ from: '2026-11-30', load, sports }} />)
-    fireEvent.pointerEnter(older.container.querySelector('rect[data-day="8"]')!)
+    fireEvent.pointerEnter(older.container.querySelector('rect[data-day="8"]')!, { pointerType: 'mouse' })
     expect(screen.getByTestId('year-day').textContent).toBe('Tue, Dec 8Ride · 45 TSS')
+  })
+
+  it('on a touch screen, a tap says what the nearest day was, until a tap elsewhere', () => {
+    const { container } = render(
+      <div>
+        <YearSquares year={{ from: '2026-11-30', load, sports }} />
+        <button type="button">elsewhere</button>
+      </div>,
+    )
+    const svg = container.querySelector('svg')!
+    // two columns of 7 days (10 days), 13 px a step: the svg's box in jsdom is set by hand
+    svg.getBoundingClientRect = () => ({ left: 0, top: 0, width: 26, height: 91, right: 26, bottom: 91, x: 0, y: 0, toJSON: () => ({}) })
+    // a finger a little off Tuesday 8th's square (the second column, second row)
+    fireEvent.pointerUp(svg, { pointerType: 'touch', clientX: 20, clientY: 18 })
+    expect(screen.getByTestId('year-day').textContent).toBe('Tue, Dec 8Ride · 45 TSS')
+    // the finger lifting off the card doesn't clear it; a tap elsewhere does
+    fireEvent.pointerLeave(container.querySelector('.relative')!, { pointerType: 'touch' })
+    expect(screen.queryByTestId('year-day')).not.toBeNull()
+    fireEvent.pointerDown(screen.getByText('elsewhere'))
+    expect(screen.queryByTestId('year-day')).toBeNull()
   })
 
   it('on a card from 1.8.0, says the squares are every sport', () => {

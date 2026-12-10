@@ -113,7 +113,7 @@ export function FriendsTab() {
   return (
     <div className="space-y-6">
       {profile && (
-        <Link to="/community/rider/$userId" params={{ userId: profile.userId }} className="flex items-center gap-3 rounded-2xl border border-line bg-panel px-4 py-3 hover:border-line-strong" data-testid="my-profile">
+        <Link to="/you" className="flex items-center gap-3 rounded-2xl border border-line bg-panel px-4 py-3 hover:border-line-strong" data-testid="my-profile">
           <RiderFace rider={{ name: profile.displayName, photo: profile.photo }} />
           <div className="min-w-0 flex-1">
             <div className="text-sm font-semibold">Your profile</div>
