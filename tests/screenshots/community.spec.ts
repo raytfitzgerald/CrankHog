@@ -8,7 +8,8 @@ import { activityRow, seedRider, type Rider, type Seeded } from './community-see
 
 /**
  * The README's Community pictures, into docs/screenshots/: the feed, a
- * friend's profile, a crew and Wrapped. Part of `npm run screenshots`, but
+ * friend's profile, the same friend out riding with a wave from her, a crew
+ * and Wrapped. Part of `npm run screenshots`, but
  * only when a Supabase stack runs on this machine, never the hosted project:
  *
  *   npx supabase start -x studio,edge-runtime,logflare,vector,supavisor,imgproxy,realtime,postgres-meta
@@ -261,7 +262,14 @@ test('Marta: a year of rides, signed in, her profile card up', async () => {
   try {
     const email = `marta-${run}@crankhog.test`
     // her coach, her next race on her profile, and the coach's shout-outs going with her rides
-    await marta.page.evaluate(() => window.crankhog.invoke('settings.patch', { coach: { personaId: 'angry-goose' }, community: { shareRace: true, shoutouts: true } }))
+    // and what her rider wears, all of it opened by her year of riding
+    await marta.page.evaluate(() =>
+      window.crankhog.invoke('settings.patch', {
+        coach: { personaId: 'angry-goose' },
+        community: { shareRace: true, shoutouts: true },
+        wardrobe: { outfit: { helmet: 'helmet.cap', jersey: 'jersey.hoops-green', pants: 'pants.bibs-black', bike: 'bike.steel-green' }, eyewear: 'eyewear.classic', hair: 'auburn' },
+      }),
+    )
     const race = new Date(Date.now() + 101 * DAY)
     const raceKey = `${race.getFullYear()}-${String(race.getMonth() + 1).padStart(2, '0')}-${String(race.getDate()).padStart(2, '0')}`
     await seedProfile(marta.page, seeded, { name: 'Marta Lindqvist', weightKg: MARTA.weightKg, sex: 'female', lthr: MARTA.lthr, race: { date: raceKey, name: 'Lakes Spring Classic' } })
@@ -286,7 +294,10 @@ test('Kofi, Ines and Tom: friends who only exist in the database', async () => {
       skip: 0.25,
       week: { 0: { session: 'endurance', hour: 7 }, 2: { session: ['threshold', 'vo2'], hour: 19 }, 4: { session: 'sweetspot', hour: 7 }, 5: { session: 'long', hour: 9 } },
     })
-    const last5 = seeded.rides.filter((r) => r.startedAt >= Date.now() - 35 * DAY)
+    // nothing from today, so Marta's Stelvio this morning tops the feed whatever time the pictures are taken
+    const today = new Date()
+    today.setHours(0, 0, 0, 0)
+    const last5 = seeded.rides.filter((r) => r.startedAt >= Date.now() - 35 * DAY && r.startedAt < today.getTime())
     await insert('activities', last5.map((r) => activityRow(ids[o.key]!, r, seeded.streams.get(r.id)?.power)))
   }
 })
@@ -385,6 +396,29 @@ test('a friend’s profile: avatar, totals, trophy case and power curve', async 
   await shot(page, 'community-profile-stats', STATS_HEIGHT)
   await cdp.send('Emulation.clearDeviceMetricsOverride')
   await cdp.detach()
+})
+
+test('a friend out riding now, and a wave from her', async () => {
+  test.setTimeout(180_000)
+  const page = you!.page
+  // Marta's out riding: the stamp her app renews every five minutes while she pedals
+  await admin(`/rest/v1/profiles?user_id=eq.${ids.marta}`, { method: 'PATCH', body: { riding_at: new Date().toISOString() } })
+  await page.reload()
+  await page.waitForLoadState('domcontentloaded')
+  await nav(page, 'Community')
+  await page.getByTestId('feed-card').first().getByTestId('feed-rider').click()
+  const header = page.getByTestId('profile-header')
+  await expect(header).toContainText('Riding now', { timeout: 30_000 })
+  await expect(header.getByTestId('wave-open')).toBeVisible()
+  // and she waves first: the app asks every minute while it's on screen and nobody here is riding
+  await insert('waves', { from_user: ids.marta, to_user: ids.sam })
+  await expect(page.getByTestId('toast-wave')).toBeVisible({ timeout: 90_000 })
+  // the wave stays up for its note: no clearing the toasts for this one
+  await page.mouse.move(WIDTH - 10, HEIGHT - 10)
+  await page.waitForTimeout(1200)
+  await page.screenshot({ path: join(OUT, 'community-wave.png'), clip: { x: 0, y: 0, width: WIDTH, height: HEIGHT } })
+  await clearToasts(page)
+  await admin(`/rest/v1/profiles?user_id=eq.${ids.marta}`, { method: 'PATCH', body: { riding_at: null } })
 })
 
 test('a crew, on a journey together', async () => {
