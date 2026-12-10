@@ -7,6 +7,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { WebSocket } from 'ws'
 import { StandInServer } from '../../src/main/group-ride/stand-in-server'
 import { launchApp, type Launched } from '../e2e/launch'
+import { WARDROBE_SEED, wardrobeRides } from './wardrobe-seed'
 
 /**
  * Captures the README tour into docs/screenshots/. Not part of `npm run e2e`;
@@ -20,6 +21,10 @@ import { launchApp, type Launched } from '../e2e/launch'
  * tests/e2e/coach-actions.spec.ts, so the change card and the plan the coach
  * drafts are the app's own, drawn from a scripted conversation. The plan it
  * builds is what fills the calendar, Home's countdown and the Training plan tab.
+ *
+ * The Wardrobe's pictures need more riding than a 30x morning can give, so the
+ * made-up rides of wardrobe-seed.ts go into the profile for them (some items
+ * open, some part of the way) and come out again before the next picture.
  *
  * The last pictures come from a second, fresh profile at real speed, because a
  * 30x ride crosses the Golden Gate in four seconds, before its map has loaded:
@@ -577,11 +582,110 @@ test('a route ride', async () => {
   await page.getByRole('button', { name: 'Discard' }).click()
 })
 
-test('coach settings', async () => {
+test('coach settings, and the coach picker', async () => {
   const { page } = ctx
   await nav(page, 'Settings')
   await page.getByRole('tab', { name: 'Coach' }).click()
+  await expect(page.getByTestId('coach-current')).toBeVisible()
   await shot(page, 'coach')
+  // every coach, drawn: the picker the card's Change coach opens
+  await page.getByTestId('coach-pick').click()
+  const picker = page.getByRole('dialog')
+  await expect(picker.getByTestId('coach-picker')).toBeVisible()
+  await page.mouse.move(WIDTH - 10, HEIGHT - 10)
+  await page.waitForTimeout(800)
+  await picker.screenshot({ path: join(OUT, 'coach-picker.png') })
+  await page.keyboard.press('Escape')
+  await expect(picker).toHaveCount(0)
+})
+
+/** Puts the made-up rides of wardrobe-seed.ts in this profile's database (`back` true) or takes them out again. */
+async function wardrobeRidesIn(page: Page, back: boolean): Promise<void> {
+  await page.evaluate(
+    ({ rides, prefix, back }) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('freegaz')
+        open.onerror = () => reject(open.error)
+        open.onsuccess = () => {
+          const database = open.result
+          const tx = database.transaction(['rides', 'rideScores'], 'readwrite')
+          const seeded = IDBKeyRange.bound(prefix, `${prefix}￿`)
+          if (back) for (const r of rides) tx.objectStore('rides').put(r)
+          else for (const store of ['rides', 'rideScores']) tx.objectStore(store).delete(seeded)
+          tx.oncomplete = () => {
+            database.close()
+            resolve()
+          }
+          tx.onerror = () => reject(tx.error)
+        }
+      }),
+    { rides: back ? wardrobeRides() : [], prefix: WARDROBE_SEED, back },
+  )
+  await page.reload()
+  await page.waitForLoadState('domcontentloaded')
+}
+
+/** The Wardrobe: a tab of the You page, which the rider's name at the foot of the sidebar opens. */
+async function openWardrobe(page: Page): Promise<void> {
+  await page.getByTestId('account-button').click()
+  await page.getByRole('radiogroup', { name: 'You' }).getByRole('radio', { name: /^Wardrobe/ }).click()
+  await expect(page.getByTestId('wardrobe-page')).toBeVisible()
+}
+
+/** A kit to show off: the climber's dots and the polka dot jersey (a month over Everest), the side panel, the time trial bike, blue mirrored shades. */
+const KIT = ['helmet.climber', 'jersey.dots', 'pants.panel', 'bike.tt', 'eyewear.mirror-blue']
+const SLOT_TAB: Record<string, string> = { helmet: 'Helmet', jersey: 'Jersey', pants: 'Pants', bike: 'Bike', eyewear: 'Shades' }
+
+test('the wardrobe, with a kit earned on made-up rides', async () => {
+  const { page } = ctx
+  await wardrobeRidesIn(page, true)
+  await openWardrobe(page)
+  const slots = page.getByRole('radiogroup', { name: 'What to change' })
+  for (const id of KIT) {
+    await slots.getByRole('radio', { name: new RegExp(`^${SLOT_TAB[id.split('.')[0]!]}`) }).click()
+    const tile = page.locator(`[data-item="${id}"]`)
+    await tile.click()
+    await expect(tile).toHaveAttribute('aria-pressed', 'true')
+    // a tab counts as looked at after half a second on screen
+    await page.waitForTimeout(800)
+  }
+  // away and back, so what's new has been seen and the page is the one a rider comes back to
+  await nav(page, 'Home')
+  await openWardrobe(page)
+  await slots.getByRole('radio', { name: /^Jersey/ }).click()
+  await expect(page.locator('[data-item="jersey.dots"]')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('wardrobe-preview')).toBeVisible()
+  await page.mouse.move(WIDTH / 2, 20)
+  await page.waitForTimeout(1200)
+  await shot(page, 'wardrobe')
+})
+
+test('the Pixel Road filling the window, the kit on', async () => {
+  const { page } = ctx
+  await noJourney(page)
+  await nav(page, 'Workouts')
+  await page.getByPlaceholder('Search workouts').fill('Race Openers')
+  await page.getByTestId('workout-card').filter({ hasText: 'Race Openers' }).first().click()
+  await page.getByTestId('ride-workout').click()
+  await expect(page.getByTestId('interval-remaining')).toBeVisible()
+  const road = page.getByTestId('pixel-road-panel')
+  await expect(road).toBeVisible()
+  // as the coach's opening line goes up, like the Pixel Road's own picture: at 30x there's a line up all the time
+  // after, and the coach riding alongside soon covers you
+  await expect(page.getByTestId('pixel-bubble')).not.toHaveText(/^\s*$/, { timeout: 20_000 })
+  await clearToasts(page)
+  await page.mouse.move(WIDTH / 2, 20)
+  // F: the Pixel Road fills the window, the numbers in a bar of their own under it
+  await page.locator('body').press('f')
+  await expect(page.getByTestId('ride-expanded')).toBeVisible()
+  await page.waitForTimeout(1500)
+  await shot(page, 'pixel-road-full')
+  await page.locator('body').press('f')
+  await expect(page.getByTestId('ride-expanded')).toHaveCount(0)
+  await page.getByTestId('finish-ride').click()
+  await page.getByRole('button', { name: 'Discard' }).click()
+  // the made-up rides go again, so nothing after this picture sees them
+  await wardrobeRidesIn(page, false)
 })
 
 test('home in the light theme, last so the rest stay dark', async () => {
