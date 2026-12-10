@@ -344,8 +344,11 @@ export class Extras3D {
     if (ghosts) {
       scene.overrideMaterial = this.ghost
       const at = root.position.clone()
+      const facing = root.quaternion.clone()
+      const lean = root.rotation.z
       restore.push(() => {
         root.position.copy(at)
+        root.quaternion.copy(facing)
         root.updateMatrixWorld(true)
       })
       const group = this.k.scene
@@ -356,13 +359,18 @@ export class Extras3D {
       ] as const) {
         this.ghost.opacity = a
         root.position.copy(at)
-        // on the road behind, as the trails are (straight back from the rider is the follow group's -Z)
-        if (this.road.following) root.position.copy(this.road.bend(ghostAt.set(0, 0, dz)).applyMatrix4(group.matrix))
-        else root.translateZ(dz)
+        root.quaternion.copy(facing)
+        // on the road behind, as the trails are (straight back from the rider is the follow group's -Z), and facing
+        // the way it ran there, leaning as the rider does
+        if (this.road.following) {
+          root.position.copy(this.road.bend(ghostAt.set(0, 0, dz)).applyMatrix4(group.matrix))
+          root.quaternion.copy(group.quaternion).multiply(ghostTurn.setFromAxisAngle(Y_AXIS, this.road.turnAt(dz))).multiply(ghostLean.setFromAxisAngle(Z_AXIS, lean))
+        } else root.translateZ(dz)
         root.updateMatrixWorld(true)
         renderer.render(scene, camera)
       }
       root.position.copy(at)
+      root.quaternion.copy(facing)
       root.updateMatrixWorld(true)
     }
     if (aura) {
@@ -386,6 +394,10 @@ export class Extras3D {
 }
 
 const ghostAt = new THREE.Vector3()
+const ghostTurn = new THREE.Quaternion()
+const ghostLean = new THREE.Quaternion()
+const Y_AXIS = new THREE.Vector3(0, 1, 0)
+const Z_AXIS = new THREE.Vector3(0, 0, 1)
 
 /** How big the soft particles are drawn: the drawing buffer's height, px. Set by whoever renders, before each frame. */
 export function setParticleViewport(heightPx: number): void {

@@ -1,7 +1,8 @@
 // The road behind the rider, for the trails to stream along: where the rider has really been (a crumb every half
 // metre ridden), measured back from where they are now into the frame that follows them. A trail is drawn as if the
 // road ran straight back from the rider (down -Z), and `bend` then takes each of its points onto the road as it ran,
-// through its dips, rises and bends. Until the rider has ridden a metre, or after a jump, it leaves them straight.
+// through its dips, rises and bends. Until the rider has ridden a metre (at the start, after a jump, or after turning
+// round), it leaves them straight, and past what they've ridden it goes on straight back from where that ends.
 import * as THREE from 'three'
 
 type V3 = THREE.Vector3
@@ -15,6 +16,11 @@ const CRUMB_M = 0.5
 const CRUMBS = 48
 /** Further than this in one frame is a jump (a new stretch of road, the scene moved without saying): it starts again. */
 const JUMP_M = 20
+/**
+ * Up or down this much more than the distance ridden, in one frame, is the ground being set again (finer terrain
+ * coming in, a bridge's deck taking over), not road: the road behind moves up or down with it.
+ */
+const LEVEL_M = 0.25
 
 const _inv = new THREE.Matrix4()
 const _v = new THREE.Vector3()
@@ -42,7 +48,12 @@ export class RoadBehind {
   /** The rider is at `p` now (in the frame the follow group sits in). */
   track(p: V3): void {
     const n = this.now
-    if (this.tracked && Math.hypot(p.x - n[0]!, p.y - n[1]!, p.z - n[2]!) > JUMP_M) this.forget()
+    if (this.tracked) {
+      const rise = p.y - n[1]!
+      const ground = Math.hypot(p.x - n[0]!, p.z - n[2]!)
+      if (Math.hypot(ground, rise) > JUMP_M) this.forget()
+      else if (Math.abs(rise) > ground + LEVEL_M) this.relevel(rise)
+    }
     n[0] = p.x
     n[1] = p.y
     n[2] = p.z
@@ -50,6 +61,17 @@ export class RoadBehind {
     const c = this.crumbs
     const h = this.head * 3
     if (this.count === 0 || Math.hypot(p.x - c[h]!, p.y - c[h + 1]!, p.z - c[h + 2]!) >= CRUMB_M) {
+      // turned round (a ride longer than its route folds back along it, or a scrub back): what they rode is now ahead
+      // of them, so the road behind starts again from here
+      if (this.count >= 2) {
+        const g = ((this.head - 1 + CRUMBS) % CRUMBS) * 3
+        const sx = p.x - c[h]!, sy = p.y - c[h + 1]!, sz = p.z - c[h + 2]!
+        const tx = c[h]! - c[g]!, ty = c[h + 1]! - c[g + 1]!, tz = c[h + 2]! - c[g + 2]!
+        if (sx * tx + sy * ty + sz * tz < -0.5 * Math.hypot(sx, sy, sz) * Math.hypot(tx, ty, tz)) {
+          this.head = -1
+          this.count = 0
+        }
+      }
       this.head = (this.head + 1) % CRUMBS
       c[this.head * 3] = p.x
       c[this.head * 3 + 1] = p.y
@@ -64,6 +86,15 @@ export class RoadBehind {
     this.count = 0
     this.tracked = false
     this.bent = false
+  }
+
+  /** Moves the road behind up or down by `rise`, m: the ground under the rider was set again, so all of it was. */
+  private relevel(rise: number): void {
+    const c = this.crumbs
+    for (let i = 0; i < this.count; i++) {
+      const j = ((this.head - i + CRUMBS) % CRUMBS) * 3 + 1
+      c[j] = c[j]! + rise
+    }
   }
 
   /** The frame the rider is tracked in moved (the scene's origin moved on): `move` takes a point from the old to the new. */
@@ -98,15 +129,12 @@ export class RoadBehind {
     at[2] = az
     let k = 1
     let walked = 0
-    let dx = 0, dy = 0, dz = 0
     for (let i = 0; i < this.count && k < SAMPLES; i++) {
       const j = ((this.head - i + CRUMBS) % CRUMBS) * 3
       const bx = c[j]! - ax, by = c[j + 1]! - ay, bz = c[j + 2]! - az
       const len = Math.hypot(bx, by, bz)
       if (len < 1e-6) continue
-      dx = bx / len
-      dy = by / len
-      dz = bz / len
+      const dx = bx / len, dy = by / len, dz = bz / len
       for (; k < SAMPLES && k * STEP_M <= walked + len; k++) {
         const f = k * STEP_M - walked
         at[k * 3] = ax + dx * f
@@ -120,20 +148,24 @@ export class RoadBehind {
     }
     // too little road yet: the trails go straight back, as they're laid
     if (walked < STEP_M) return
-    // further back than they've been: on along the way they came
-    for (; k < SAMPLES; k++) {
-      const f = k * STEP_M - walked
-      at[k * 3] = ax + dx * f
-      at[k * 3 + 1] = ay + dy * f
-      at[k * 3 + 2] = az + dz * f
-    }
     // into the follow group's frame
     _inv.copy(group.matrix).invert()
-    for (let i = 0; i < SAMPLES; i++) {
+    for (let i = 0; i < k; i++) {
       _v.set(at[i * 3]!, at[i * 3 + 1]!, at[i * 3 + 2]!).applyMatrix4(_inv)
       at[i * 3] = _v.x
       at[i * 3 + 1] = _v.y
       at[i * 3 + 2] = _v.z
+    }
+    // the metre behind them ahead of them, or off to the side: not the road they came along (they've just turned
+    // round, and haven't dropped a crumb since), so straight back it is
+    if (at[5]! > -0.5) return
+    // further back than they've ridden: on straight back from where that ends, as the trails were laid before they
+    // followed the road (the rider's own heading and grade, not the last few centimetres of the track)
+    _v.set(ax, ay, az).applyMatrix4(_inv)
+    for (; k < SAMPLES; k++) {
+      at[k * 3] = _v.x
+      at[k * 3 + 1] = _v.y
+      at[k * 3 + 2] = _v.z - (k * STEP_M - walked)
     }
     // across and up at each sample, from the way back through it (the samples either side): across is level, up
     // square to the road
@@ -179,5 +211,22 @@ export class RoadBehind {
       at[a + 1]! + (at[b + 1]! - at[a + 1]!) * f + (across[a + 1]! + (across[b + 1]! - across[a + 1]!) * f) * x + (up[a + 1]! + (up[b + 1]! - up[a + 1]!) * f) * y,
       at[a + 2]! + (at[b + 2]! - at[a + 2]!) * f + (across[a + 2]! + (across[b + 2]! - across[a + 2]!) * f) * x + (up[a + 2]! + (up[b + 2]! - up[a + 2]!) * f) * y,
     )
+  }
+
+  /**
+   * How far the road `-z` m behind the rider (z < 0) turns from the way they face now, radians about the follow
+   * group's Y (as a rotation.y turns the model): what the afterimages face. Nothing until there's road to follow.
+   */
+  turnAt(z: number): number {
+    if (!this.bent || z >= 0) return 0
+    const d = -z / STEP_M
+    const i = Math.min(Math.floor(d), SAMPLES - 2)
+    const f = d - i
+    const a = i * 3, b = a + 3
+    const across = this.across
+    const sx = across[a]! + (across[b]! - across[a]!) * f
+    const sz = across[a + 2]! + (across[b + 2]! - across[a + 2]!) * f
+    // across is (cos, 0, -sin) of the turn: square to the way back, level
+    return Math.atan2(-sz, sx)
   }
 }
