@@ -412,7 +412,7 @@ function PetNamer({ id }: { id: string }) {
           {problem}
         </p>
       ) : (
-        <p className="text-xs text-ink-faint">Friends see it with your avatar.</p>
+        <p className="text-xs text-ink-faint">Only you see it.</p>
       )}
     </form>
   )

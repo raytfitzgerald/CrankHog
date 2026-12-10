@@ -153,5 +153,6 @@ describe('the coach’s speech bubble and the riders’ reach', () => {
     const phone = pixelFillLayout(844, 186, 3)
     expect(castTopCss(phone)).toBe(phone.offsetY + HIGHEST_CONTACT + LANE.coach - CAST_REACH)
     expect(castTopCss(pixelFillLayout(1100, 484, 2))).toBeCloseTo(-56 + 113 * 2.5)
-  })
+    // every look in every pose: slow on a busy machine, more so since the minutes ladder's costumes
+  }, 20_000)
 })

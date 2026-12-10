@@ -1,9 +1,9 @@
 import { hasBlockedWords } from '../community/filter'
 import type { PetKind } from './look'
 
-// A pet's name (Ray's call, December 2026: any pet, pigeon to dragon). It goes
-// to friends with the avatar, so it's held to Community's word filter like
-// everything else riders write.
+// A pet's name (Ray's call, December 2026: any pet, pigeon to dragon). It stays
+// on the rider's own devices (never on the avatar card friends get), and is
+// held to Community's word filter anyway, like everything else riders write.
 
 export const PET_NAME_MAX = 20
 

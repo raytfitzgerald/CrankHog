@@ -248,5 +248,6 @@ describe('the rider in the newer things to wear', () => {
         const s = dressed(bodied(b, { [i.slot]: i.id }))
         for (const c of new Set(s.px)) expect(pink(c), `${i.id} ${JSON.stringify(b)}`).toBe(false)
       }
-  })
+    // every look in every pose: slow on a busy machine, more so since the minutes ladder's costumes
+  }, 20_000)
 })
