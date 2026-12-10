@@ -5,7 +5,7 @@
 // rider rolls, and never under Reduce Motion.
 import type { AuraKind, PetKind, TrailKind } from '../../wardrobe'
 import { bez, fade, mhash, type Pen, type Vec } from './pen'
-import { ART, C, DRAGON, ELDER, dragon, tinyText, wing, type Moment } from './shared'
+import { ART, C, DRAGON, ELDER, HATCH_S, dragon, tinyText, wing, type Moment } from './shared'
 
 type Draw = (g: Pen, m: Moment, grow: number) => void
 
@@ -95,6 +95,59 @@ export const TRAILS: Readonly<Record<Exclude<TrailKind, 'none' | 'afterimage'>, 
       }
     }
   },
+}
+
+/** The egg hatching on the road behind the rider, `s` seconds in: shaking, cracking, then the shell flying apart. */
+export function hatching(g: Pen, s: number): void {
+  const x = -30
+  const y0 = floor(g, x) - 5
+  g.world()
+  if (s < HATCH_S * 0.8) {
+    const q = s / (HATCH_S * 0.8)
+    const wob = Math.round(Math.sin(s * (8 + q * 22)) * (0.5 + q * 1.5))
+    g.use('front')
+    g.ell(x + wob, y0, 3.7, 5, '#efe6cf')
+    g.use('fx')
+    for (const [dx, dy] of [
+      [-1, -3],
+      [1, -1],
+      [-2, 1],
+      [2, 2],
+    ] as const)
+      g.dot(x + wob + dx, y0 + dy, '#5f8f4a')
+    const crack: Vec[] = [
+      [1, -4],
+      [2, -3],
+      [1, -2],
+      [3, -1],
+      [2, 1],
+      [3, 2],
+      [1, 3],
+    ]
+    g.path(
+      crack.slice(0, 2 + Math.floor(q * 5)).map(([dx, dy]): Vec => [x + wob + dx, y0 + dy]),
+      '#6b5a3a',
+      1,
+    )
+    g.use('backfx')
+    g.glow(x, y0, 6 + q * 6, '#9ff2a8', 0.2 + 0.4 * q * (0.5 + 0.5 * Math.sin(s * 14)))
+    return
+  }
+  // the shell flies apart, with a flash
+  const k = Math.min(1, (s - HATCH_S * 0.8) / (HATCH_S * 0.5))
+  g.use('front')
+  for (const d of [-1, 1]) {
+    const hx = x + d * (2 + k * 9)
+    const hy = y0 - 2 - Math.sin(k * Math.PI) * 6 + k * 5
+    if (k < 1) g.art(d < 0 ? ['w.w.', 'www.', '.ww.'] : ['.w.w', '.www', '.ww.'], { w: '#efe6cf' }, hx, hy, 2, 1)
+  }
+  g.use('fx')
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2
+    g.soft(x + Math.cos(a) * (3 + k * 12), y0 + Math.sin(a) * (3 + k * 8), i % 2 ? C.white : '#9ff2a8', 1 - k)
+  }
+  g.use('backfx')
+  g.glow(x, y0, 10, '#f4fbff', 0.6 * (1 - k))
 }
 
 const PIGEON = { g: '#8a94a8', w: '#c9d1dc', n: '#3f8f86', o: C.orange, b: C.dark, f: '#c0604a', d: '#5b616b' }

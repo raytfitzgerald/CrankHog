@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { CATALOG, itemById, itemsFor } from './catalog'
+import { CATALOG, HATCH, itemById, itemsFor } from './catalog'
 import { EXTRA_SLOTS, SLOTS } from './look'
 import { DEFAULT_OUTFIT, grownBy, resolveLook } from './outfit'
 import { MINUTES_FROM } from './unlock'
 import { progressLabel, unlockLabel } from './unlock-label'
-import { computeUnlocks, wornOutfit, type UnlockInput, type UnlockRide } from './unlocks'
+import { computeUnlocks, hatchAtS, wornOutfit, type UnlockInput, type UnlockRide } from './unlocks'
 
 // The minutes ladder as Ray approved it (December 2026): every id (a persisted key, never to change) and the minutes
 // it opens at, in order up the ladder.
@@ -24,12 +24,12 @@ const APPROVED: readonly (readonly [string, number])[] = [
 
 const ride = (movingS: number, over: Partial<UnlockRide> = {}): UnlockRide => ({ id: `r${movingS}`, startedAt: Date.UTC(2026, 0, 5, 9), movingS, distanceM: 30_000, climbM: 200, kind: 'free', simulated: false, utcOffsetMin: 0, ...over })
 const input = (rides: UnlockRide[], over: Partial<UnlockInput> = {}): UnlockInput => ({ rides, achievements: new Set(), journeysFinished: 0, secrets: [], ...over })
-const ladder = () => CATALOG.filter((i) => i.unlock.kind === 'minutes')
+const ladder = () => CATALOG.filter((i) => i.unlock.kind === 'minutes' || i.unlock.kind === 'hatch')
 
 describe('the minutes ladder', () => {
   it('has the 68 approved items, with their ids and minutes', () => {
     const got = ladder()
-      .map((i) => [i.id, i.unlock.kind === 'minutes' ? i.unlock.min : -1] as const)
+      .map((i) => [i.id, i.unlock.kind === 'minutes' || i.unlock.kind === 'hatch' ? i.unlock.min : -1] as const)
       .sort((a, b) => a[1] - b[1])
     expect(got).toEqual(APPROVED)
     for (const i of ladder()) expect(i.blurb, i.id).toBeTruthy()
@@ -83,6 +83,27 @@ describe('the minutes ladder', () => {
     const verb = MINUTES_FROM === 'all' ? 'Train' : 'Ride'
     expect(unlockLabel(rule, 'metric')).toBe(`${verb} 10,000 min in total`)
     expect(progressLabel(rule, { value: 9999.9, target: 10_000 }, 'imperial')).toBe('9,999 of 10,000 min')
+  })
+
+  it('hatches the egg on the first ride of 90 minutes or more once 30,000 minutes are in', () => {
+    const at = (h: number) => Date.UTC(2026, 0, 1) + h * 3_600_000
+    const long = (min: number, i: number) => ride(min * 60, { id: `l${i}`, startedAt: at(i) })
+    // 29,950 minutes in 60-minute rides, then an hour: past 30,000, but no long ride yet
+    const base = Array.from({ length: 499 }, (_, i) => long(60, i)).concat(long(70, 499))
+    const waiting = computeUnlocks(input(base))
+    expect(waiting.minutes).toBe(30_010)
+    expect(waiting.unlocked.has('pet.hatchling')).toBe(false)
+    expect(progressLabel(HATCH, waiting.progress['pet.hatchling']!, 'metric')).toBe('Ready to hatch on a ride of 90 min or more')
+    expect(computeUnlocks(input([...base, long(89, 500)])).unlocked.has('pet.hatchling')).toBe(false)
+    expect(computeUnlocks(input([...base, long(90, 500)])).unlocked.has('pet.hatchling')).toBe(true)
+    // a long ride before the 30,000 doesn't count; the one that takes the rider past it does, once it's 90 minutes in
+    expect(computeUnlocks(input([long(120, 0)])).unlocked.has('pet.hatchling')).toBe(false)
+    expect(computeUnlocks(input([...base.slice(0, 498), long(150, 600)])).unlocked.has('pet.hatchling')).toBe(true)
+    expect(computeUnlocks(input([...base, long(200, 501)].map((r) => ({ ...r, simulated: r.id === 'l501' })))).unlocked.has('pet.hatchling')).toBe(false)
+    // when in the ride: at 90 minutes, or later if the ride is what takes the rider past 30,000
+    expect(hatchAtS(30_500, HATCH)).toBe(90 * 60)
+    expect(hatchAtS(29_850, HATCH)).toBe(150 * 60)
+    expect(unlockLabel(HATCH, 'metric')).toBe('Ride 30,000 min in total, then a ride of 90 min or more')
   })
 
   it('wears a locked extra as None', () => {

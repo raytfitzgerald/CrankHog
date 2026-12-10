@@ -4,4 +4,4 @@
 // those itself (sprites-wardrobe.ts).
 export { AFTERIMAGES, drawExtras, layBehind, layInFront, trailShows, wearsExtras, type ExtrasPose } from './compose'
 export { EXTENT, layOver, Pen } from './pen'
-export { previewMoment, type Moment } from './shared'
+export { HATCH_S, previewMoment, type Moment } from './shared'

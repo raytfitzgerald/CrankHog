@@ -130,6 +130,27 @@ describe("the wardrobe's extras on the Pixel Road", () => {
   })
 })
 
+describe('the egg hatching on the road', () => {
+  it('shakes, bursts, and the hatchling follows from then on, in place of the egg on the back and any other pet', () => {
+    const l = look({ back: 'back.egg', pet: 'pet.goose' })
+    const at = (hatchS: number | null) => {
+      const pen = new Pen()
+      drawExtras(pen, l, SEATED, riding({ hatchS }))
+      return pixels(pen)
+    }
+    const dragonOnly = (() => {
+      const pen = new Pen()
+      drawExtras(pen, look({ pet: 'pet.hatchling' }), SEATED, riding())
+      return pixels(pen)
+    })()
+    expect(wearsExtras(look(), { hatchS: 0 })).toBe(true)
+    expect(at(0)).not.toBe(at(null))
+    expect(at(1)).not.toBe(at(0))
+    // long after: just the hatchling, as if it were worn
+    expect(at(60)).toBe(dragonOnly)
+  })
+})
+
 describe('the costumes', () => {
   it('paints every costume over its stand-in colours, in every pose', () => {
     const stand = [COSTUME_STAND_IN.jersey >>> 0, COSTUME_STAND_IN.shade >>> 0]

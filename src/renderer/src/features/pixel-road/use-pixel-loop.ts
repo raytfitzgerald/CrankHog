@@ -49,7 +49,9 @@ import {
   type WeatherTimeline,
 } from '@core/pixel-road'
 import { ghostDistAt } from '@core/community/ghost'
-import type { Look } from '@core/wardrobe'
+import { HATCH, hatchAtS, type Look } from '@core/wardrobe'
+import { HATCH_S } from '@core/pixel-road/extras'
+import { getRuntime } from '../../runtime/composition'
 import { advanceHogRace } from '../../brand/hog/useHogRace'
 import { friendGhostFor } from '../../community/ghost'
 import { isNative } from '../../platform/native'
@@ -168,6 +170,15 @@ function clockNight(): number {
   return nightAmount(now, placeForZone(zone, new Date(now).getTimezoneOffset()))
 }
 
+/** A ride on simulated devices: it never counts, so the egg never hatches on one. */
+function simulatedRide(): boolean {
+  try {
+    return getRuntime().info.sim
+  } catch {
+    return true
+  }
+}
+
 export function usePixelLoop(
   canvas: RefObject<HTMLCanvasElement | null>,
   layout: PixelLayout | null,
@@ -246,6 +257,16 @@ export function usePixelLoop(
       const mix = biomeAt(world, view.cameraM)
       const weather = weatherNow(view.weather!, ride.snapshot?.movingS ?? 0, mix)
 
+      // the rider's egg hatching on this ride: on the first real ride of 90 minutes or more once 30,000 are in (shown
+      // done at once under Reduce Motion)
+      const w = wardrobeStore.getState()
+      let hatchS: number | undefined
+      if (ride.active && ride.snapshot && w.data && !w.unlocks.unlocked.has('pet.hatchling') && !simulatedRide()) {
+        const at = hatchAtS(w.unlocks.minutes, HATCH)
+        const t = movingS + (moving && !reduced ? Math.min(1, (now - clock.at) / 1000) : 0)
+        if (t >= at) hatchS = reduced ? HATCH_S * 2 : t - at
+      }
+
       const cast: CastInput[] = []
       const add = (kind: CastKind, gapM: number) => {
         const x = castScreenX(layout, kind, gapM)
@@ -265,6 +286,7 @@ export function usePixelLoop(
           look: kind === 'rider' ? wardrobeStore.getState().look : kind === 'coach' ? coachLook : undefined,
           // how the ride is going, for the wardrobe's extras that react to it (fire over FTP, a honk when you ease off)
           ride: kind === 'rider' ? { effort: ftpW > 0 ? power / ftpW : null, speedKmh: speedMps * 3.6, moving: moving && speedMps > 0, still: reduced } : undefined,
+          hatchS: kind === 'rider' ? hatchS : undefined,
         })
       }
       // the far lane first, so you ride in front of them

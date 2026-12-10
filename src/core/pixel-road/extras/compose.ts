@@ -9,8 +9,8 @@ import type { Raster } from '../raster'
 import type { Sprite } from '../sprites'
 import { layOver, type Pen } from './pen'
 import { BACKS, BITS, FACES, HATS, WHEELS } from './rider'
-import { STAND_BACK, STAND_HEAD, type Moment } from './shared'
-import { AURAS, PETS, TRAILS } from './world'
+import { HATCH_S, STAND_BACK, STAND_HEAD, type Moment } from './shared'
+import { AURAS, hatching, PETS, TRAILS } from './world'
 
 export interface ExtrasPose {
   standing: boolean
@@ -21,8 +21,9 @@ export interface ExtrasPose {
 }
 
 /** Whether a look wears anything the sprite doesn't draw itself. */
-export function wearsExtras(look: Look): boolean {
+export function wearsExtras(look: Look, m?: Pick<Moment, 'hatchS'>): boolean {
   return (
+    (m?.hatchS !== undefined && m.hatchS !== null) ||
     look.hat.kind !== 'none' ||
     look.face.kind !== 'none' ||
     look.back.kind !== 'none' ||
@@ -48,9 +49,14 @@ export function drawExtras(pen: Pen, look: Look, pose: ExtrasPose, m: Moment, sp
   if (aura.kind !== 'none') AURAS[aura.kind](pen, m, aura.grow ?? 0)
   if (aura.kind === 'gold' && sprite) auraGlow(pen, sprite, pose.bob, m.t)
   if (trailShows(look, m) && trail.kind !== 'none' && trail.kind !== 'afterimage') TRAILS[trail.kind](pen, m, trail.grow ?? 0)
-  if (pet.kind !== 'none') PETS[pet.kind](pen, m, pet.grow ?? 0)
+  // the egg hatching on this ride: the hatchling hops out of it and follows from then on, whatever else was following
+  const hatch = m.hatchS ?? null
+  if (hatch !== null && hatch < HATCH_S * 1.3) hatching(pen, hatch)
+  if (hatch !== null && hatch >= HATCH_S * 0.8) PETS.hatchling(pen, m, 0)
+  else if (pet.kind !== 'none') PETS[pet.kind](pen, m, pet.grow ?? 0)
   pen.attach(back[0], back[1])
-  if (look.back.kind !== 'none') BACKS[look.back.kind](pen, m, look.back.grow ?? 0)
+  // an egg worn on the back is the one that hatched
+  if (look.back.kind !== 'none' && !(hatch !== null && look.back.kind === 'egg')) BACKS[look.back.kind](pen, m, look.back.grow ?? 0)
   pen.attach()
   if (wheels.kind !== 'none') WHEELS[wheels.kind](pen, m, wheels.grow ?? 0)
   if (bits.kind !== 'none') BITS[bits.kind](pen, m, bits.grow ?? 0)

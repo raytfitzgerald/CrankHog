@@ -118,9 +118,10 @@ function join(remote: unknown, local: unknown, fallback: unknown): { value: unkn
  * body (eyewear, sex, skin, hair), and Community's waves switch (community.waves). 3: a crew race's ticked lists
  * (community.raceTicks) and the crew page's wire (community.wire). 4: the terms as newer versions record them
  * (community.termsAccepted, community.termsAskedLatest), so a 2.0 device never sees its own fields lowered. 5: the
- * wardrobe's minutes-ladder slots (wardrobe.hat, face, back, bits, wheels, trail, pet, aura).
+ * wardrobe's minutes-ladder slots (wardrobe.hat, face, back, bits, wheels, trail, pet, aura). 6: the pets' names
+ * (wardrobe.petNames).
  */
-export const RIDER_SETTINGS_VERSION = 5
+export const RIDER_SETTINGS_VERSION = 6
 
 /** Where the account's copy says its shape. Not a setting: every version's settings schema drops it from a patch. */
 const SHAPE_KEY = '#version'

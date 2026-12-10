@@ -66,6 +66,24 @@ function bestMonth(rides: readonly UnlockRide[], kind: 'distance' | 'time' | 'cl
   return Math.max(0, ...sums.values())
 }
 
+/** Whether the egg has hatched: on a ride of `rideMin` or more, by the end of which `min` minutes were in. */
+function hatched(rides: readonly UnlockRide[], u: Extract<Unlock, { kind: 'hatch' }>): boolean {
+  let prior = 0
+  for (const r of [...rides].sort((a, b) => a.startedAt - b.startedAt)) {
+    if (hatchAtS(prior, u) <= r.movingS) return true
+    prior += r.movingS / 60
+  }
+  return false
+}
+
+/**
+ * How far into a ride the egg hatches, s, for a rider with `priorMin` minutes in before it: at `rideMin` minutes, or
+ * later if the ride is what takes them past `min`.
+ */
+export function hatchAtS(priorMin: number, u: { min: number; rideMin: number }): number {
+  return Math.max(u.rideMin, u.min - priorMin) * 60
+}
+
 /** The longest run of consecutive days with a ride. */
 function bestStreak(rides: readonly UnlockRide[]): number {
   const days = [...new Set(rides.map(localDay))].sort((a, b) => a - b)
@@ -108,6 +126,9 @@ export function computeUnlocks(input: UnlockInput): Unlocks {
         return at(totals.hours, u.hours)
       case 'minutes':
         return at(minutes, u.min)
+      case 'hatch':
+        // until it hatches, how far toward the minutes (all of them in: it's waiting for a long enough ride)
+        return hatched(rides, u) ? { open: true, progress: null } : { open: false, progress: { value: Math.floor(Math.min(minutes, u.min) * 10) / 10, target: u.min } }
       case 'distance':
         return at(totals.km, u.km)
       case 'climb':

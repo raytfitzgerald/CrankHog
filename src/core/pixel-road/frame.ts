@@ -36,6 +36,8 @@ export interface CastInput {
    * honking when you ease off). Left out, as on the Wardrobe page, they show off what they do on a loop.
    */
   ride?: CastRide
+  /** Seconds since the rider's egg hatched on this ride (the hatchling follows from then on); left out when it hasn't. */
+  hatchS?: number
 }
 
 export interface CastRide {
@@ -790,7 +792,7 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
     const lights = s.night > 0.3 && k.kind !== 'hog'
     if (lights) for (let q = 0; q < 46; q++) r.blendRect(X + 13 + q, Y - 18 + q * 0.37 - q * 0.11, 1, q * 0.22 + 1, LAMP, Math.round(0.2 * s.night * 8) / 8)
     // the wardrobe's extras (hats, swords, pets, trails), in layers behind and in front of the sprite
-    const extras = k.look && wearsExtras(k.look) ? (c.extras ??= new Pen()) : null
+    const extras = k.look && wearsExtras(k.look, { hatchS: k.hatchS ?? null }) ? (c.extras ??= new Pen()) : null
     if (extras && k.look) {
       const ride = k.ride
       const moment: Moment = {
@@ -804,6 +806,7 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
         gradePct: road.poseGradePct(m),
         still: ride?.still ?? false,
         preview: !ride,
+        hatchS: k.hatchS ?? null,
       }
       extras.ground = (dx) => road.height(mAt(k.x + dx)) - road.height(m)
       drawExtras(extras, k.look, { standing: k.standing, tilt: (tiltStep(shapeSlope(road, m)) * TILT_DEG * Math.PI) / 180, bob }, moment, sprite)

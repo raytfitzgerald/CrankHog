@@ -70,6 +70,8 @@ export function unlockLabel(rule: Unlock, units: UnitSystem): string {
       return `Ride ${up(rule.hours)} h in total`
     case 'minutes':
       return `${MINUTES_FROM === 'all' ? 'Train' : 'Ride'} ${up(rule.min)} min in total`
+    case 'hatch':
+      return `Ride ${up(rule.min)} min in total, then a ride of ${rule.rideMin} min or more`
     case 'distance':
       return `Ride ${km(rule.km, units)} in total`
     case 'climb':
@@ -101,6 +103,8 @@ export function progressLabel(rule: Unlock, p: Progress, units: UnitSystem): str
       return of(down(p.value), up(p.target), 'h')
     case 'minutes':
       return of(down(p.value), up(p.target), 'min')
+    case 'hatch':
+      return p.value >= p.target ? `Ready to hatch on a ride of ${rule.rideMin} min or more` : of(down(p.value), up(p.target), 'min')
     case 'distance':
       return dist()
     case 'climb':

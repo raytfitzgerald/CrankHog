@@ -8,10 +8,13 @@ import {
   itemById,
   itemsFor,
   keyMatcher,
+  PET_NAME_MAX,
+  petNameProblem,
   progressLabel,
   resolveLook,
   ROMAN_SECRET,
   SKIN_TONES,
+  tidyPetName,
   unlockLabel,
   type ExtraSlot,
   type Look,
@@ -138,7 +141,7 @@ function RidingStill({ look }: { look: Look }) {
   )
 }
 
-function ItemTile({ item, worn, open, fresh, note, onWear, compact }: { item: WardrobeItem; worn: boolean; open: boolean; fresh: boolean; note: string; onWear: () => void; compact?: boolean }) {
+function ItemTile({ item, worn, open, fresh, note, onWear, compact, nickname }: { item: WardrobeItem; worn: boolean; open: boolean; fresh: boolean; note: string; onWear: () => void; compact?: boolean; nickname?: string }) {
   const body = useWardrobe((s) => s.look.body)
   const look = useMemo(() => itemLook(item, body), [item, body])
   const dim = !open && 'opacity-40 grayscale'
@@ -162,7 +165,7 @@ function ItemTile({ item, worn, open, fresh, note, onWear, compact }: { item: Wa
       )}
       <span className="flex w-full items-center gap-1.5 text-sm font-semibold">
         {!open && <Lock className="size-3.5 shrink-0 text-ink-faint" aria-hidden />}
-        <span className="truncate">{item.name}</span>
+        <span className="truncate">{nickname ? `${nickname} the ${item.name.toLowerCase()}` : item.name}</span>
         {worn && <Check className="ml-auto size-4 shrink-0 text-accent" aria-label="Wearing" />}
         {fresh && !worn && <span className="eyebrow ml-auto rounded-sm bg-accent px-1 text-on-accent">New</span>}
       </span>
@@ -273,7 +276,17 @@ export function WardrobePage({ embedded = false }: { embedded?: boolean }) {
     return p && p.value > 0 ? `${how}. ${progressLabel(i.unlock, p, units)}` : how
   }
   const tile = (i: WardrobeItem, compact?: boolean) => (
-    <ItemTile key={i.id} item={i} worn={worn[i.slot] === i.id} open={unlocks.unlocked.has(i.id)} fresh={newHere.has(i.id)} note={note(i)} onWear={() => wear(i)} compact={compact} />
+    <ItemTile
+      key={i.id}
+      item={i}
+      worn={worn[i.slot] === i.id}
+      open={unlocks.unlocked.has(i.id)}
+      fresh={newHere.has(i.id)}
+      note={note(i)}
+      onWear={() => wear(i)}
+      compact={compact}
+      nickname={i.slot === 'pet' ? wardrobe.petNames[i.id] : undefined}
+    />
   )
   const chose = ownField(slot) ? wardrobe[slot] : wardrobe.outfit[slot]
   const fallback = tab !== 'you' && chose !== worn[slot]
@@ -334,6 +347,7 @@ export function WardrobePage({ embedded = false }: { embedded?: boolean }) {
         <div className="flex min-w-0 flex-col gap-4">
           <Segmented value={tab} onChange={setTab} options={tabs} ariaLabel="What to change" className="flex-wrap self-start" />
           {fallback && loaded && <p className="text-sm text-ink-dim">Your choice here isn't open on this device yet, so you're wearing the default until it is.</p>}
+          {tab === 'pet' && worn.pet !== 'pet.none' && <PetNamer key={worn.pet} id={worn.pet} />}
           {tab === 'you' ? (
             <BodyPicker />
           ) : (
@@ -352,6 +366,53 @@ export function WardrobePage({ embedded = false }: { embedded?: boolean }) {
         </div>
       </div>
     </div>
+  )
+}
+
+/** A name for the pet the rider has with them, which friends see with the avatar: held to the word filter. */
+function PetNamer({ id }: { id: string }) {
+  const saved = useSettings((s) => s.wardrobe.petNames[id] ?? '')
+  const [name, setName] = useState(saved)
+  const [problem, setProblem] = useState<string | null>(null)
+  const pet = itemById(id)?.name.toLowerCase() ?? 'pet'
+  const save = (e: FormEvent) => {
+    e.preventDefault()
+    const p = petNameProblem(name)
+    setProblem(p)
+    if (p) return
+    const tidy = tidyPetName(name)
+    setName(tidy)
+    void patchWardrobe((w) => {
+      const { [id]: _old, ...rest } = w.petNames
+      return { petNames: tidy ? { ...rest, [id]: tidy } : rest }
+    })
+  }
+  return (
+    <form onSubmit={save} className="flex flex-col gap-1.5" data-testid="pet-namer">
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="eyebrow text-ink-faint">Name your {pet}</span>
+        <span className="flex items-center gap-2">
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={PET_NAME_MAX}
+            autoComplete="off"
+            className="w-56 rounded-lg border border-line-strong bg-panel-2 px-3 py-1.5"
+            data-testid="pet-name"
+          />
+          <Button type="submit" disabled={tidyPetName(name) === saved}>
+            Save
+          </Button>
+        </span>
+      </label>
+      {problem ? (
+        <p className="text-sm text-ink-dim" role="alert">
+          {problem}
+        </p>
+      ) : (
+        <p className="text-xs text-ink-faint">Friends see it with your avatar.</p>
+      )}
+    </form>
   )
 }
 

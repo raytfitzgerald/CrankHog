@@ -10,6 +10,11 @@ export type Unlock =
   | { kind: 'hours'; hours: number }
   /** Minutes trained, ever: the minutes ladder (MINUTES_FROM says which sports count). */
   | { kind: 'minutes'; min: number }
+  /**
+   * The egg hatching (Ray's call, December 2026): `min` minutes trained, then a ride of `rideMin` or more, on which it
+   * hatches the moment both are true (the Pixel Road shows it happen, hatch.ts).
+   */
+  | { kind: 'hatch'; min: number; rideMin: number }
   | { kind: 'distance'; km: number }
   /** Climbing, ever, m. */
   | { kind: 'climb'; m: number }

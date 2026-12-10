@@ -24,7 +24,12 @@ export interface Moment {
   still: boolean
   /** The Wardrobe's picture, off the bike: everything shows what it does on a loop, the way the mockups did. */
   preview: boolean
+  /** Seconds since the egg hatched on this ride (hatch.ts), or null: the hatchling follows from then on. */
+  hatchS?: number | null
 }
+
+/** How long the egg takes to hatch on the road, s: it shakes, cracks, then bursts and the hatchling hops out. */
+export const HATCH_S = 3
 
 /** A moment on the Wardrobe page at tick `t`: nothing to react to, so everything shows off. */
 export const previewMoment = (t: number, still = false): Moment => ({

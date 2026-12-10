@@ -139,6 +139,8 @@ const eyewear: WardrobeItem<'eyewear'>[] = [
 // Habit (to 15,000), Obsessed (to 40,000), Unhinged (to 90,000) and Mythic.
 
 const minutes = (min: number): Unlock => ({ kind: 'minutes', min })
+/** The egg hatches on the first ride of 90 minutes or more once 30,000 minutes are in. */
+export const HATCH = { kind: 'hatch', min: 30_000, rideMin: 90 } as const satisfies Unlock
 
 /** An item on the minutes ladder; extras name their drawing, jerseys their costume pattern. */
 function rung<S extends Slot>(slot: S, name: string, label: string, look: LookOf<S>, min: number, blurb: string, more: Pick<WardrobeItem<S>, 'line' | 'grows'> = {}): WardrobeItem<S> {
@@ -242,7 +244,10 @@ const pets: WardrobeItem<'pet'>[] = [
   }),
   extra('pet', 'drone', 'Paparazzi drone', 16_000, 'Hovers behind and films you for content. Flashes when you sprint.'),
   extra('pet', 'ghost', 'Friendly ghost', 23_000, 'Floats along behind you. Brighter at night. Says nothing, which is more than the coach manages.'),
-  extra('pet', 'hatchling', 'Hatchling', 30_000, 'The egg hatches. A tiny dragon with a bit of shell still on its head, hopping along behind you.', dragon(2)),
+  {
+    ...extra('pet', 'hatchling', 'Hatchling', 30_000, 'The egg hatches. A tiny dragon with a bit of shell still on its head, hopping along behind you. You get to name it.', dragon(2)),
+    unlock: HATCH,
+  },
   extra('pet', 'ufo', 'UFO', 33_333, 'Hovers right over you, beaming you up a little on every climb. The aliens are just here for the watts.'),
   extra('pet', 'drake', 'Drake', 45_000, 'It can fly now, low behind your back wheel. Puffs smoke when you nail an interval.', dragon(3)),
   extra('pet', 'geese', 'Goose gang', 48_000, 'The goose brought friends. Three of them now, in formation, very angry.'),

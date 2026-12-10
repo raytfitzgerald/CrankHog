@@ -2,7 +2,7 @@
 // Rides, workouts, the athlete profile and FTP history live in the renderer's
 // IndexedDB; this file holds what main needs at startup or across windows.
 import { z } from 'zod'
-import { DEFAULT_BODY_CHOICE, DEFAULT_OUTFIT } from '@core/wardrobe'
+import { DEFAULT_BODY_CHOICE, DEFAULT_OUTFIT, PET_NAME_MAX } from '@core/wardrobe'
 
 export const DeviceRoleSchema = z.enum(['trainer', 'hr', 'power', 'cadence', 'coreTemp', 'smo2', 'fan'])
 
@@ -267,6 +267,8 @@ export const WardrobePrefsSchema = z.object({
   trail: outfitSlot(DEFAULT_OUTFIT.trail).default(DEFAULT_OUTFIT.trail),
   pet: outfitSlot(DEFAULT_OUTFIT.pet).default(DEFAULT_OUTFIT.pet),
   aura: outfitSlot(DEFAULT_OUTFIT.aura).default(DEFAULT_OUTFIT.aura),
+  /** The rider's names for their pets, by item id (any pet; held to the word filter as they're given, core/wardrobe/pet-name.ts). */
+  petNames: z.record(z.string().max(40), z.string().max(PET_NAME_MAX)).default({}).catch({}),
   /** Null follows the athlete profile's sex. */
   sex: z.enum(['male', 'female']).nullable().default(null).catch(null),
   skin: z.string().max(24).default(DEFAULT_BODY_CHOICE.skin).catch(DEFAULT_BODY_CHOICE.skin),

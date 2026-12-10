@@ -207,4 +207,13 @@ describe('the wardrobe setting', () => {
     const odd = AppSettingsSchema.parse(migrateStoredSettings({ wardrobe: { ...one.wardrobe, aura: 42 } }))
     expect(odd.wardrobe).toMatchObject({ aura: 'aura.none', pet: 'pet.goose' })
   })
+
+  it('keeps the pets’ names, and drops them all for a value this version can’t hold', () => {
+    expect(DEFAULT_SETTINGS.wardrobe.petNames).toEqual({})
+    const named = mergeSettings(DEFAULT_SETTINGS, AppSettingsPatchSchema.parse({ wardrobe: { petNames: { 'pet.dragon': 'Smaug' } } }))
+    expect(named.wardrobe.petNames).toEqual({ 'pet.dragon': 'Smaug' })
+    // a patch without them (an older version's) leaves them be
+    expect(mergeSettings(named, AppSettingsPatchSchema.parse({ wardrobe: { pet: 'pet.dragon' } })).wardrobe.petNames).toEqual({ 'pet.dragon': 'Smaug' })
+    expect(AppSettingsSchema.parse(migrateStoredSettings({ wardrobe: { ...named.wardrobe, petNames: { 'pet.dragon': 'x'.repeat(99) } } })).wardrobe.petNames).toEqual({})
+  })
 })
