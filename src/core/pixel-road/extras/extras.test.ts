@@ -3,7 +3,7 @@ import { CATALOG, DEFAULT_OUTFIT, EXTRA_SLOTS, resolveLook, type Look, type Outf
 import { BRAND } from '../palettes'
 import { rasterSprite } from '../sprites'
 import { COSTUME_STAND_IN } from '../sprites-wardrobe'
-import { drawExtras, Pen, previewMoment, trailShows, wearsExtras, type Moment } from './index'
+import { drawExtras, OverFtp, Pen, previewMoment, trailShows, wearsExtras, type Moment } from './index'
 import { LAYERS } from './pen'
 
 const look = (o: Partial<Outfit> = {}, minutes = 0): Look => resolveLook({ ...DEFAULT_OUTFIT, ...o }, BRAND.stayer, undefined, minutes)
@@ -46,15 +46,9 @@ describe("the wardrobe's extras on the Pixel Road", () => {
       const pen = new Pen()
       const l = look({ [item.slot]: item.id })
       expect(wearsExtras(l), item.id).toBe(true)
-      // over a couple of ticks: the lightning flickers
-      const sprite = rasterSprite({ kind: 'rider', frame: 5, spoke: 0, tilt: 0, standing: false, look: l })
-      const most = Math.max(
-        ...[5, 6].map((t) => {
-          drawExtras(pen, l, SEATED, previewMoment(t), sprite)
-          return drawn(pen)
-        }),
-      )
-      expect(most, item.id).toBeGreaterThan(0)
+      // the still a Wardrobe tile and a Reduce Motion preview show (tick 5) has the item in it
+      drawExtras(pen, l, SEATED, previewMoment(5), rasterSprite({ kind: 'rider', frame: 5, spoke: 0, tilt: 0, standing: false, look: l }))
+      expect(drawn(pen), item.id).toBeGreaterThan(0)
     }
   })
 
@@ -127,6 +121,40 @@ describe("the wardrobe's extras on the Pixel Road", () => {
       return pen.drawn.front.x0
     }
     expect(left(true) - left(false)).toBe(3)
+  })
+})
+
+describe('over FTP, with some give', () => {
+  it('comes on at FTP, holds 2 s, and goes off only below 95 %', () => {
+    const o = new OverFtp()
+    expect(o.update(0.99, 0)).toBe(false)
+    expect(o.update(1.0, 1)).toBe(true)
+    expect(o.update(0.9, 2)).toBe(true)
+    expect(o.update(0.96, 4)).toBe(true)
+    expect(o.update(0.94, 4)).toBe(false)
+    expect(o.update(null, 5)).toBe(false)
+  })
+
+  it('switches the laser eyes by it, not by the second', () => {
+    const lasers = (m: Moment) => {
+      const pen = new Pen()
+      drawExtras(pen, look({ face: 'face.lasers' }), SEATED, m)
+      return drawn(pen)
+    }
+    expect(lasers(riding({ effort: 0.97, overFtp: true }))).toBe(lasers(riding({ effort: 1.2, overFtp: true })))
+    expect(lasers(riding({ effort: 1.02, overFtp: false }))).toBeLessThan(lasers(riding({ effort: 1.2, overFtp: true })))
+  })
+})
+
+describe("what's on the road behind the rider", () => {
+  it('never goes over someone riding there', () => {
+    const pen = new Pen()
+    drawExtras(pen, look({ trail: 'trail.flames' }), SEATED, riding())
+    const before = drawn(pen)
+    // a rider's box in the frame, 40 to 20 px behind the anchor at (100, 150)
+    pen.clearIn('backfx', [{ x: 60, y: 120, w: 20, h: 30 }], 100, 150)
+    expect(drawn(pen)).toBeLessThan(before)
+    for (let y = 120; y < 150; y++) for (let x = 60; x < 80; x++) expect(pen.layers.backfx[(y - 150 + pen.oy) * pen.w + (x - 100 + pen.ox)]).toBe(0)
   })
 })
 

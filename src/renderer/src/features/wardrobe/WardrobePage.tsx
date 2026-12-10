@@ -9,7 +9,9 @@ import {
   itemsFor,
   keyMatcher,
   PET_NAME_MAX,
+  petCalled,
   petNameProblem,
+  petNoun,
   progressLabel,
   resolveLook,
   ROMAN_SECRET,
@@ -165,7 +167,7 @@ function ItemTile({ item, worn, open, fresh, note, onWear, compact, nickname }: 
       )}
       <span className="flex w-full items-center gap-1.5 text-sm font-semibold">
         {!open && <Lock className="size-3.5 shrink-0 text-ink-faint" aria-hidden />}
-        <span className="truncate">{nickname ? `${nickname} the ${item.name.toLowerCase()}` : item.name}</span>
+        <span className="truncate">{nickname ? petCalled(item.id, nickname) : item.name}</span>
         {worn && <Check className="ml-auto size-4 shrink-0 text-accent" aria-label="Wearing" />}
         {fresh && !worn && <span className="eyebrow ml-auto rounded-sm bg-accent px-1 text-on-accent">New</span>}
       </span>
@@ -374,7 +376,7 @@ function PetNamer({ id }: { id: string }) {
   const saved = useSettings((s) => s.wardrobe.petNames[id] ?? '')
   const [name, setName] = useState(saved)
   const [problem, setProblem] = useState<string | null>(null)
-  const pet = itemById(id)?.name.toLowerCase() ?? 'pet'
+  const pet = petNoun(id)
   const save = (e: FormEvent) => {
     e.preventDefault()
     const p = petNameProblem(name)

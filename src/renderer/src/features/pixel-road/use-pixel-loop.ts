@@ -47,10 +47,11 @@ import {
   type WeatherKind,
   type World,
   type WeatherTimeline,
+  type FrameCaches,
 } from '@core/pixel-road'
 import { ghostDistAt } from '@core/community/ghost'
 import { HATCH, hatchAtS, type Look } from '@core/wardrobe'
-import { HATCH_S } from '@core/pixel-road/extras'
+import { HATCH_S, OverFtp } from '@core/pixel-road/extras'
 import { getRuntime } from '../../runtime/composition'
 import { advanceHogRace } from '../../brand/hog/useHogRace'
 import { friendGhostFor } from '../../community/ghost'
@@ -90,7 +91,7 @@ const view = {
   animS: 0,
   crank: { rider: 0, coach: 0, hog: 0, ghost: 0 } as Record<CastKind, number>,
   standing: { rider: false, coach: false, hog: false, ghost: false } as Record<CastKind, boolean>,
-  caches: { sprites: new SpriteCache(), sky: new Map<string, Uint32Array>() },
+  caches: { sprites: new SpriteCache(), sky: new Map<string, Uint32Array>() } as FrameCaches,
   /** A hog rider's board being smoked (`@core/pixel-road/smoker`). */
   smoker: SMOKER_IDLE as Smoker,
   /** What the last frame showed, for working out what a click landed on. */
@@ -124,6 +125,8 @@ export function clearSmoke(): void {
 export function releasePixelCaches(): void {
   view.caches.sprites.clear()
   view.caches.sky.clear()
+  // the wardrobe extras' layers too (about half a megabyte), made again the next time someone wears one
+  delete view.caches.extras
 }
 
 /** How much the caches hold right now (for tests). */
@@ -200,6 +203,8 @@ export function usePixelLoop(
     let lastPlace = ''
     // when the ride's distance last changed: it comes about once a second, and the camera aims past it by the time since
     let reading: { m: number | null; at: number } = { m: null, at: 0 }
+    // over FTP with some give, so laser eyes and fire don't flicker at FTP in ERG
+    const over = new OverFtp()
     // and its moving time, which a friend's ghost is placed by, the same way
     let clock: { s: number; at: number } = { s: 0, at: 0 }
 
@@ -262,10 +267,13 @@ export function usePixelLoop(
       const w = wardrobeStore.getState()
       let hatchS: number | undefined
       if (ride.active && ride.snapshot && w.data && !w.unlocks.unlocked.has('pet.hatchling') && !simulatedRide()) {
-        const at = hatchAtS(w.unlocks.minutes, HATCH)
+        const at = hatchAtS(w.unlocks.rideMinutes, HATCH)
         const t = movingS + (moving && !reduced ? Math.min(1, (now - clock.at) / 1000) : 0)
         if (t >= at) hatchS = reduced ? HATCH_S * 2 : t - at
       }
+
+      const effort = ftpW > 0 ? power / ftpW : null
+      const overFtp = over.update(effort, now / 1000)
 
       const cast: CastInput[] = []
       const add = (kind: CastKind, gapM: number) => {
@@ -285,7 +293,7 @@ export function usePixelLoop(
           // per frame)
           look: kind === 'rider' ? wardrobeStore.getState().look : kind === 'coach' ? coachLook : undefined,
           // how the ride is going, for the wardrobe's extras that react to it (fire over FTP, a honk when you ease off)
-          ride: kind === 'rider' ? { effort: ftpW > 0 ? power / ftpW : null, speedKmh: speedMps * 3.6, moving: moving && speedMps > 0, still: reduced } : undefined,
+          ride: kind === 'rider' ? { effort, speedKmh: speedMps * 3.6, moving: moving && speedMps > 0, still: reduced, overFtp } : undefined,
           hatchS: kind === 'rider' ? hatchS : undefined,
         })
       }

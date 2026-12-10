@@ -403,6 +403,7 @@ export class RiderRig {
       if ((opts.closeUp || wear.eyewear.shape !== 'none') && wear.helmet.shape !== 'crested') {
         helmet.position.y += HELMET_UP.up
         helmet.rotation.x = -deg(HELMET_UP.back)
+        rig.helmetLifted = true
       }
       rig.root.add(helmet)
       head.attach(helmet)
@@ -725,6 +726,9 @@ export class RiderRig {
     tail.quaternion.copy(parent.invert().multiply(rig).multiply(inRig))
     tail.updateMatrixWorld(true)
   }
+
+  /** Whether the helmet is worn up off the brow already (HELMET_UP: shades, or up close). */
+  helmetLifted = false
 
   /** The helmet worn (null for none, or a worn head), for the wardrobe's extras to sit over. */
   get helmetObject(): THREE.Object3D | null {

@@ -59,7 +59,7 @@ and these start off:
 - my next race;
 - coach shout-outs (they need AI set up).
 
-Always shared with friends, whatever the switches: the avatar (`profiles.avatar`: the items worn and the body chosen on the Wardrobe page, as ids: sex, skin tone and hair colour; with sex left to the athlete profile, the profile's sex goes up as the avatar's). **Waves** (on) only decides whether friends' waves show on your devices.
+Always shared with friends, whatever the switches: the avatar (`profiles.avatar`: the items worn and the body chosen on the Wardrobe page, as ids, never words (a pet's name stays on the rider's own devices): sex, skin tone and hair colour; with sex left to the athlete profile, the profile's sex goes up as the avatar's). **Waves** (on) only decides whether friends' waves show on your devices.
 
 Turning off **Share my rides with friends** hides your rides altogether. Nobody sees anything before accepting a friend request. Simulated rides, file paths and positions never go up, and nothing about an imported route (its id or where on it a ride went). The schema is `supabase/migrations/*_community.sql`, `*_community_rides.sql`, `*_community_profiles.sql`, `*_community_profiles_fixes.sql`, `*_avatars_and_waves.sql` (the avatar friends see, and waves) and `*_waves_fixes.sql`; crews' races, the book and the smack board are `*_crew_races.sql`, `*_crew_race_lists.sql` and `*_crew_race_fixes.sql`; shared workouts and group rides are planned in #92.
 

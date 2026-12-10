@@ -90,7 +90,7 @@ const DRAW: Record<PetId, (g: Pen, x: number, y: number, t: number, o: DrawOpts)
   },
   ufo(g, x, y, t, o) {
     const b = Math.round(Math.sin(t * 0.4) * 1.5)
-    g.use('front').art(ART.ufo, { ...PAL.ufo, y: t % 2 ? C.gold : '#fff3b0' }, x, y + b, 6, 4, false, o.k)
+    g.use('front').art(ART.ufo, { ...PAL.ufo, y: Math.floor(t / 9) % 2 ? C.gold : '#fff3b0' }, x, y + b, 6, 4, false, o.k)
   },
   drake: (g, x, y, t, o) => dragon(g, x, y + Math.round(Math.sin(t * 0.3) * 1.5), o.s ?? 0.5, DRAGON, t, { speed: 0.9 }),
   geese(g, x, y, t, o) {
@@ -144,7 +144,7 @@ const RIDING: Partial<Record<PetId, Spot>> = {
   elder: [18, 16, 0.55, 1],
   phoenix: [13, 15, 0.42, 1],
   ducks: [16, 56, 0, 1],
-  geese: [12, 56, 0, 1],
+  geese: [16, 56, 0, 1],
 }
 const RIDING_GROUND: Spot = [10, 56, 0.4, 1]
 /** On a podium (the figure's picture widened to PODIUM_W): at the feet, or over the shoulder. */
@@ -165,7 +165,7 @@ const PODIUM_FEET: Spot = [108, 113, 0, 2]
 /** The podium's picture: the avatar's, widened on the right for the pet. */
 export const PODIUM_W = 144
 /** What a podium shows of it: the whole figure, and the pet beside it. */
-export const PODIUM_CROP = { x: 50, y: 13, w: 82, h: 102 } as const
+export const PODIUM_CROP = { x: 50, y: 13, w: PODIUM_W - 50, h: 104 } as const
 
 export type PetPlace = 'avatar' | 'riding' | 'podium'
 
@@ -180,20 +180,26 @@ export function petLayers(pet: PetLook, place: PetPlace, t: number, w: number, h
   if (pet.kind === 'none') return null
   const id = pet.kind
   const spot = place === 'avatar' ? BESIDE[id] : place === 'riding' ? (RIDING[id] ?? RIDING_GROUND) : (PODIUM[id] ?? PODIUM_FEET)
-  const box = { x0: 0, x1: w, y0: 0, y1: h }
-  const pen = new Pen(box)
-  pen.reset()
-  pen.world()
-  const far = place === 'avatar' && id === 'geese' ? new Pen(box) : null
-  if (far) {
-    far.reset()
-    far.world()
-  }
+  const pen = penFor(`${place}:${w}x${h}`, w, h)
+  const far = place === 'avatar' && id === 'geese' ? penFor(`${place}:${w}x${h}:far`, w, h) : null
   const [x, y, s, k] = spot
   DRAW[id](pen, x, y, Math.max(0, Math.floor(t)), { s: s || undefined, k, quiet: place !== 'avatar', gang: far ? { pen: far, ...GANG } : undefined })
   pen.outline()
   far?.outline()
   return { pen, far }
+}
+
+/** One pen per picture a pet goes in, cleared and drawn again each frame (a podium redraws every 80 ms). */
+const pens = new Map<string, Pen>()
+function penFor(key: string, w: number, h: number): Pen {
+  let pen = pens.get(key)
+  if (!pen) {
+    pen = new Pen({ x0: 0, x1: w, y0: 0, y1: h })
+    pens.set(key, pen)
+  }
+  pen.reset()
+  pen.world()
+  return pen
 }
 
 /** Lays a pet's layers over a picture: in front of everything there. */

@@ -323,6 +323,21 @@ export class Pen {
     }
   }
 
+  /**
+   * Clears a layer inside rectangles of the frame (art px), for the rider's anchor at (X, Y): what's on the road behind
+   * the rider never goes over someone else riding there.
+   */
+  clearIn(l: Layer, rects: readonly { x: number; y: number; w: number; h: number }[], X: number, Y: number): void {
+    const px = this.layers[l]
+    for (const r of rects) {
+      const x0 = Math.max(0, Math.floor(r.x - X + this.ox))
+      const y0 = Math.max(0, Math.floor(r.y - Y + this.oy))
+      const x1 = Math.min(this.w, Math.ceil(r.x + r.w - X + this.ox))
+      const y1 = Math.min(this.h, Math.ceil(r.y + r.h - Y + this.oy))
+      for (let y = y0; y < y1; y++) px.fill(0, y * this.w + x0, Math.max(y * this.w + x0, y * this.w + x1))
+    }
+  }
+
   /** The Night outline round every solid shape on the outlined layers. */
   outline(): void {
     for (const l of OUTLINED) {

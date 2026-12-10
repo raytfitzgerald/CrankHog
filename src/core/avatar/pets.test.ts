@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CATALOG, DEFAULT_OUTFIT, resolveLook, type Outfit } from '../wardrobe'
 import { AvatarClock } from './animate'
 import { AVATAR_H, AVATAR_W, drawAvatarScene, drawFigure, drawPodiumFigure } from './figure'
-import { PODIUM_CROP, PODIUM_W } from './pets'
+import { petLayers, PODIUM_CROP, PODIUM_W } from './pets'
 
 const look = (o: Partial<Outfit> = {}) => resolveLook({ ...DEFAULT_OUTFIT, ...o }, '#1e59cd')
 const pose = new AvatarClock(7, 0).pose(1000, true)
@@ -33,6 +33,17 @@ describe('the pet with the avatar', () => {
           else if (v >>> 24 && x >= PODIUM_CROP.x && x < PODIUM_CROP.x + PODIUM_CROP.w && y >= PODIUM_CROP.y && y < PODIUM_CROP.y + PODIUM_CROP.h) added++
         }
       expect(added, id).toBeGreaterThan(0)
+    }
+  })
+
+  it('fits the whole pet in what a podium shows', () => {
+    for (const id of pets) {
+      const pet = petLayers(look({ pet: id }).pet, 'podium', 5, PODIUM_W, AVATAR_H)!
+      for (const l of ['back', 'front', 'backfx', 'fx'] as const) {
+        const b = pet.pen.drawn[l]
+        if (b.x1 < b.x0) continue
+        expect(b.x0 >= PODIUM_CROP.x && b.x1 < PODIUM_CROP.x + PODIUM_CROP.w && b.y0 >= PODIUM_CROP.y && b.y1 < PODIUM_CROP.y + PODIUM_CROP.h, `${id} ${l} ${JSON.stringify(b)}`).toBe(true)
+      }
     }
   })
 

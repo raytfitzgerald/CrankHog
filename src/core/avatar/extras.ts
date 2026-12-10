@@ -8,7 +8,7 @@
 // (hx, hy) is the middle of the face (it's 11 across each way, the helmet's top
 // 19 above); `U(o)` is the row `o` up the body from the feet (shoulders 46, the
 // hem 25).
-import type { JerseyLook, Look } from '../wardrobe'
+import { darken, type JerseyLook, type Look } from '../wardrobe'
 import { hex, type Pixel } from '../pixel-road/color'
 import { mhash } from '../pixel-road/extras/pen'
 import type { Art } from './art'
@@ -335,7 +335,7 @@ export function drawFaceExtra(a: Art, look: Look, hx: number, hy: number, t = 0)
 }
 
 /** A costume's colour on the avatar's jersey at (x across from the middle, o up from the feet), or null for another jersey. */
-export function costumeAt(j: JerseyLook, x: number, o: number, arm: boolean): Pixel | null {
+export function costumeAt(j: JerseyLook, x: number, o: number, arm: boolean, skin = '#efb98f'): Pixel | null {
   const X = Math.abs(x)
   switch (j.pattern) {
     case 'hivis':
@@ -351,12 +351,14 @@ export function costumeAt(j: JerseyLook, x: number, o: number, arm: boolean): Pi
       return P('#127f86')
     }
     case 'muscles': {
-      const line = P('#c48a62')
-      if (arm) return o % 5 === 0 ? line : P('#efb98f')
+      // painted on, in the rider's own skin
+      const base = P(skin)
+      const line = P(darken(skin, 0.82))
+      if (arm) return o % 5 === 0 ? line : base
       if (o === 39 - (X > 4 ? 1 : 0) && X < 8) return line
       if (x === 0 && o >= 28 && o < 39) return line
       if ((o === 31 || o === 34) && X <= 3) return line
-      return P('#efb98f')
+      return base
     }
     case 'tux':
       if (arm) return P('#15161a')

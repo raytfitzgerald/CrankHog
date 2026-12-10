@@ -48,6 +48,8 @@ export interface CastRide {
   moving: boolean
   /** Reduce Motion: pets stand still and the trails are off. */
   still: boolean
+  /** Over FTP, with some give (extras/latch.ts), for lasers, fire and smoke. */
+  overFtp?: boolean
 }
 
 export interface SceneInput {
@@ -807,9 +809,12 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
         still: ride?.still ?? false,
         preview: !ride,
         hatchS: k.hatchS ?? null,
+        overFtp: ride?.overFtp,
       }
       extras.ground = (dx) => road.height(mAt(k.x + dx)) - road.height(m)
       drawExtras(extras, k.look, { standing: k.standing, tilt: (tiltStep(shapeSlope(road, m)) * TILT_DEG * Math.PI) / 180, bob }, moment, sprite)
+      // a trail on the road behind never goes over the coach or Sir Loin riding through it (he's never cooked)
+      extras.clearIn('backfx', shown.cast.slice(0, -1), X, Y)
       layBehind(r, extras, X, Y)
       if (k.look.trail.kind === 'afterimage' && trailShows(k.look, moment)) {
         for (const a of AFTERIMAGES) {

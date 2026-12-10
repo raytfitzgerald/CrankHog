@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { COSTUME_PATTERNS, GLOVES, type CostumePattern, type JerseyLook, type Look, type PantsLook } from '@core/wardrobe'
+import { COSTUME_PATTERNS, darken, GLOVES, type CostumePattern, type JerseyLook, type Look, type PantsLook } from '@core/wardrobe'
 
 // Paints the rider's body in a look. The model has no texture coordinates, so
 // each vertex gets its kit region from the bone that moves it most and its
@@ -381,7 +381,7 @@ const COSTUME_GLSL: Record<CostumePattern, string> = {
     if (h < 0.42) { float pet = d - 0.28 - 0.1 * cos(atan(f.y, f.x) * 5.0); if (d < 0.1) return ${lin('#f2c230')}; if (pet < 0.0) return h < 0.14 ? ${lin('#f4f4f0')} : h < 0.28 ? ${lin('#e0383b')} : ${lin('#ffb347')}; }
     else if (h < 0.62 && abs(f.x * 0.8 - f.y) < 0.09 && d < 0.42) return ${lin('#2fa35a')};
     return ${lin('#127f86')}; }`,
-  muscles: `vec3 costume(vec3 p){ vec3 skin = ${lin('#efb98f')}; vec3 line = ${lin('#c48a62')}; float ax = abs(p.x);
+  muscles: `vec3 costume(vec3 p){ vec3 skin = SKIN_TONE; vec3 line = SKIN_LINE; float ax = abs(p.x);
     if (ax > 0.21) { return (abs(ax - 0.33) < 0.006) ? line : skin; }
     if (p.z > 0.0) { if (ax < 0.17 && abs(p.y - (1.34 - 1.6 * p.x * p.x)) < 0.006) return line; if (ax < 0.006 && p.y > 1.05 && p.y < 1.34) return line;
       if (ax < 0.09 && (abs(p.y - 1.12) < 0.005 || abs(p.y - 1.19) < 0.005 || abs(p.y - 1.26) < 0.005)) return line; }
@@ -399,7 +399,9 @@ const COSTUME_GLSL: Record<CostumePattern, string> = {
 }
 
 /** The costume's paint, as GLSL: a `costume(vRest)` for the jersey's pixels, with the hash it scatters flowers by. */
-export const costumeGlsl = (p: CostumePattern): string => `float jh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n${COSTUME_GLSL[p]}`
+/** The costume's paint, as GLSL (the muscle suit painted in the rider's own skin, a shade darker for its lines). */
+export const costumeGlsl = (p: CostumePattern, skin = '#efb98f'): string =>
+  `#define SKIN_TONE ${lin(skin)}\n#define SKIN_LINE ${lin(darken(skin, 0.82))}\nfloat jh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n${COSTUME_GLSL[p]}`
 
 /** Paints the skinned body in the look, with a jersey shader when the jersey has a pattern. */
 export function paintLook(mesh: THREE.SkinnedMesh, look: Look, skin: string, opts: PaintOptions = {}): void {
@@ -454,10 +456,10 @@ export function paintLook(mesh: THREE.SkinnedMesh, look: Look, skin: string, opt
         .replace('#include <common>', '#include <common>\nattribute vec3 rest;\nattribute float kitJersey;\nvarying vec3 vRest;\nvarying float vKitJersey;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest = rest;\nvKitJersey = kitJersey;')
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', `#include <common>\n${dressed ? `varying vec3 vRest;\nvarying float vKitJersey;\n${costumeGlsl(dressed)}` : GLSL}`)
+        .replace('#include <common>', `#include <common>\n${dressed ? `varying vec3 vRest;\nvarying float vKitJersey;\n${costumeGlsl(dressed, skin)}` : GLSL}`)
         .replace('#include <color_fragment>', `#include <color_fragment>\nif (vKitJersey > 0.5) diffuseColor.rgb = ${dressed ? 'costume' : 'kitColour'}(vRest);`)
     }
-    mat.customProgramCacheKey = () => (dressed ? `crankhog-kit-costume-${dressed}` : 'crankhog-kit-jersey')
+    mat.customProgramCacheKey = () => (dressed ? `crankhog-kit-costume-${dressed}${dressed === 'muscles' ? `-${skin}` : ''}` : 'crankhog-kit-jersey')
   }
   mesh.geometry = g
   mesh.material = mat

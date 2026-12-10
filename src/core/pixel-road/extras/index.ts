@@ -5,3 +5,4 @@
 export { AFTERIMAGES, drawExtras, layBehind, layInFront, trailShows, wearsExtras, type ExtrasPose } from './compose'
 export { EXTENT, layOver, Pen } from './pen'
 export { HATCH_S, previewMoment, type Moment } from './shared'
+export { OverFtp, OVER_HOLD_S, OVER_OFF, OVER_ON } from './latch'

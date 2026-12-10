@@ -188,7 +188,7 @@ const faces: WardrobeItem<'face'>[] = [
 const backs: WardrobeItem<'back'>[] = [
   none('back'),
   extra('back', 'baguette', 'Baguette', 300, 'Strapped to your back like a sword. It is not a sword. Yet.'),
-  extra('back', 'shell', 'Turtle shell', 1250, 'Slow and steady. Coaches who roast you get a new line about it.'),
+  extra('back', 'shell', 'Turtle shell', 1250, 'Slow and steady. Mostly slow.'),
   extra('back', 'sword-wood', 'Wooden sword', 2500, 'The first of five swords. Splintery. You have to start somewhere.', sword(1)),
   extra('back', 'sword', 'The sword', 10_000, 'A real longsword across your back, hilt over the shoulder. 10,000 minutes earns steel.', sword(2)),
   extra('back', 'cape', 'Hero cape', 15_000, 'Streams out behind you. Does nothing for your drag numbers. Looks incredible.'),
@@ -220,7 +220,7 @@ const wheels: WardrobeItem<'wheels'>[] = [
   none('wheels', 'Standard'),
   extra('wheels', 'neon', 'Neon rims', 40_000, 'Both wheels glow cyan and light the road under you. Best at night.'),
   extra('wheels', 'flames', 'Flame wheels', 62_000, "Both tyres on fire, flames licking back off the top. Your tyres are fine. Don't ask."),
-  extra('wheels', 'hover', 'Hover conversion', 90_000, 'The wheels become glowing hover rings. Still counts as a bike for Strava, somehow.'),
+  extra('wheels', 'hover', 'Hover conversion', 90_000, 'The wheels become glowing hover rings. Still counts as a bike, somehow.'),
 ]
 
 const trails: WardrobeItem<'trail'>[] = [

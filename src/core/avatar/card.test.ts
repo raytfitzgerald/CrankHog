@@ -21,13 +21,11 @@ describe('the avatar friends get', () => {
     expect(readAvatar({ v: 2, outfit: { bike: 'bike.mtb' }, sex: 'female', skin: 'tan', hair: 'grey', aura: 'glow' })).toEqual({ v: 1, outfit: { bike: 'bike.mtb' }, sex: 'female', skin: 'tan', hair: 'grey' })
   })
 
-  it("carries the worn pet's name, masked by the word filter both ways, and none without a pet", () => {
+  it("never carries a pet's name: it stays on the rider's own devices, out of reach of reports", () => {
     const worn = { ...DEFAULT_OUTFIT, pet: 'pet.dragon' }
     const body = { sex: 'male' as const, skin: 'peach', hair: 'auburn' }
-    expect(avatarCard(worn, body, '  Smaug ').petName).toBe('Smaug')
-    expect(avatarCard(DEFAULT_OUTFIT, body, 'Smaug').petName).toBeUndefined()
-    expect(readAvatar({ ...avatarCard(worn, body), petName: 'shit lord' })?.petName).toMatch(/^\*+ lord$/)
-    expect(readAvatar({ ...avatarCard(worn, body), petName: 42 })?.petName).toBeUndefined()
+    expect(JSON.stringify(avatarCard(worn, body))).not.toMatch(/name/i)
+    expect(readAvatar({ ...avatarCard(worn, body), petName: 'Smaug' })).toEqual(avatarCard(worn, body))
   })
 
   it('draws the default rider for no avatar at all', () => {

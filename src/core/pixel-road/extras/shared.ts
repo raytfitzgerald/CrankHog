@@ -26,7 +26,12 @@ export interface Moment {
   preview: boolean
   /** Seconds since the egg hatched on this ride (hatch.ts), or null: the hatchling follows from then on. */
   hatchS?: number | null
+  /** Over FTP, with some give (latch.ts); left out, worked out from `effort` alone. */
+  overFtp?: boolean
 }
+
+/** Over FTP now: what lasers, fire and smoke switch on at (on the Wardrobe, always). */
+export const overFtp = (m: Moment): boolean => m.preview || (m.overFtp ?? (m.effort ?? 0) >= 1)
 
 /** How long the egg takes to hatch on the road, s: it shakes, cracks, then bursts and the hatchling hops out. */
 export const HATCH_S = 3

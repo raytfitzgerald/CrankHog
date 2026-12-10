@@ -6,7 +6,7 @@
 // Everything is in the rider's own space (x forward, y up the screen negative,
 // the road contact at 0) through `pen.P`, which tilts it with the road, except
 // the helmet, which is drawn round the head's pixel like the head itself.
-import { COSTUME_PATTERNS, type BikeLook, type BodyLook, type CostumePattern, type EyewearLook, type HelmetLook, type JerseyLook, type Look, type PantsLook } from '../wardrobe'
+import { COSTUME_PATTERNS, darken, type BikeLook, type BodyLook, type CostumePattern, type EyewearLook, type HelmetLook, type JerseyLook, type Look, type PantsLook } from '../wardrobe'
 import { mhash } from './extras/pen'
 import { hex, mix, type Pixel } from './color'
 import { bayer, mod } from './noise'
@@ -341,7 +341,7 @@ const SEATED_HIP: Vec = [-5, -23]
 const SEATED_SHOULDER: Vec = [5, -31]
 
 /** A costume's colour at a pixel of the seated rider (rider space), on the shade line or not: the mockups' own rules. */
-export function costumeColour(pattern: CostumePattern, x: number, y: number, sh: boolean): string {
+export function costumeColour(pattern: CostumePattern, x: number, y: number, sh: boolean, skin = '#efb98f'): string {
   const d = (x - SEATED_HIP[0]) * 0.62 + (y - SEATED_HIP[1]) * 0.78
   switch (pattern) {
     case 'hivis':
@@ -356,10 +356,11 @@ export function costumeColour(pattern: CostumePattern, x: number, y: number, sh:
       return sh ? '#0c5d62' : '#127f86'
     }
     case 'muscles':
-      if (sh) return '#c9906a'
-      if (y <= -29 && x >= 2) return '#d9a07a'
-      if ((x + y) % 3 === 0 && d > 0) return '#d9a07a'
-      return '#efb98f'
+      // painted on, in the rider's own skin
+      if (sh) return darken(skin, 0.84)
+      if (y <= -29 && x >= 2) return darken(skin, 0.91)
+      if ((x + y) % 3 === 0 && d > 0) return darken(skin, 0.91)
+      return skin
     case 'tux':
       if ((x === 4 || x === 5) && (y === -30 || y === -29)) return x === 4 ? '#1b1d22' : '#c8102e'
       if (d > 0.9 && y < -24 && x > -3) return '#f4f4f0'
@@ -377,7 +378,7 @@ export function costumeColour(pattern: CostumePattern, x: number, y: number, sh:
  * Paints a costume over the stand-in pixels. `toRider` takes a canvas pixel to rider space; a rider standing on the
  * pedals is mapped onto the seated torso the costumes were drawn on, so the bands and the bow tie stay where they go.
  */
-export function costume(body: Canvas, pattern: CostumePattern, toRider: (px: number, py: number) => Vec, hip: Vec, shoulder: Vec): void {
+export function costume(body: Canvas, pattern: CostumePattern, toRider: (px: number, py: number) => Vec, hip: Vec, shoulder: Vec, skin?: string): void {
   const len = Math.hypot(shoulder[0] - hip[0], shoulder[1] - hip[1])
   const u: Vec = [(shoulder[0] - hip[0]) / len, (shoulder[1] - hip[1]) / len]
   const n: Vec = [-u[1], u[0]]
@@ -399,7 +400,7 @@ export function costume(body: Canvas, pattern: CostumePattern, toRider: (px: num
       x = SEATED_HIP[0] + along * su[0] + across * sn[0]
       y = SEATED_HIP[1] + along * su[1] + across * sn[1]
     }
-    body.px[i] = hex(costumeColour(pattern, Math.round(x), Math.round(y), v === shade)) >>> 0
+    body.px[i] = hex(costumeColour(pattern, Math.round(x), Math.round(y), v === shade, skin)) >>> 0
   }
 }
 

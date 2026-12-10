@@ -30,6 +30,8 @@ export interface UnlockInput {
   secrets: readonly string[]
   /** Minutes of the other sports (runs, swims and the rest), counted on the minutes ladder when MINUTES_FROM says so. */
   otherMinutes?: number
+  /** Which minutes the ladder counts (MINUTES_FROM unless a test says otherwise). */
+  minutesFrom?: 'rides' | 'all'
 }
 
 export interface Progress {
@@ -43,6 +45,8 @@ export interface Unlocks {
   progress: Readonly<Record<string, Progress>>
   /** Minutes trained, as the minutes ladder counts them (the ducklings, the beard and the egg grow with them). */
   minutes: number
+  /** Minutes ridden: the egg hatches on a ride, so it's counted in these alone, whatever else the ladder counts. */
+  rideMinutes: number
 }
 
 const DAY = 86_400_000
@@ -104,7 +108,8 @@ export function computeUnlocks(input: UnlockInput): Unlocks {
     km: rides.reduce((s, r) => s + r.distanceM, 0) / 1000,
     climbM: rides.reduce((s, r) => s + (r.climbM ?? 0), 0),
   }
-  const minutes = totals.hours * 60 + (MINUTES_FROM === 'all' ? Math.max(0, input.otherMinutes ?? 0) : 0)
+  const rideMinutes = totals.hours * 60
+  const minutes = rideMinutes + ((input.minutesFrom ?? MINUTES_FROM) === 'all' ? Math.max(0, input.otherMinutes ?? 0) : 0)
   const month = { distance: bestMonth(rides, 'distance'), time: bestMonth(rides, 'time'), climb: bestMonth(rides, 'climb') }
   const solo = {
     journey: input.journeysFinished,
@@ -128,7 +133,7 @@ export function computeUnlocks(input: UnlockInput): Unlocks {
         return at(minutes, u.min)
       case 'hatch':
         // until it hatches, how far toward the minutes (all of them in: it's waiting for a long enough ride)
-        return hatched(rides, u) ? { open: true, progress: null } : { open: false, progress: { value: Math.floor(Math.min(minutes, u.min) * 10) / 10, target: u.min } }
+        return hatched(rides, u) ? { open: true, progress: null } : { open: false, progress: { value: Math.floor(Math.min(rideMinutes, u.min) * 10) / 10, target: u.min } }
       case 'distance':
         return at(totals.km, u.km)
       case 'climb':
@@ -155,7 +160,7 @@ export function computeUnlocks(input: UnlockInput): Unlocks {
     if (s.open) unlocked.add(item.id)
     else if (s.progress) progress[item.id] = s.progress
   }
-  return { unlocked, progress, minutes: Math.floor(minutes) }
+  return { unlocked, progress, minutes: Math.floor(minutes), rideMinutes: rideMinutes }
 }
 
 /** What the rider actually wears: their choice where it's open and in the right slot, else that slot's default. */

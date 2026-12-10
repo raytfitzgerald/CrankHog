@@ -27,10 +27,10 @@ const NATIVE: Record<string, readonly [number, number, number]> = {
   'pet.drone': [-0.5, 1.5, -1.3],
   'pet.ghost': [0.25, 0.6, -1.7],
   'pet.ufo': [0, 3.0, 0.1],
-  'pet.drake': [0.5, 0.95, -2.1],
-  'pet.dragon': [1.0, 2.3, -2.7],
-  'pet.elder': [2.2, 3.8, -6.5],
-  'pet.phoenix': [0.9, 2.4, -2.6],
+  'pet.drake': [1.5, 1.2, -0.8],
+  'pet.dragon': [2.2, 2.6, -0.5],
+  'pet.elder': [3.6, 3.4, 0.5],
+  'pet.phoenix': [2.0, 2.4, -0.6],
 }
 
 /** Beside the standing avatar. */

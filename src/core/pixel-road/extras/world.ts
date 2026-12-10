@@ -5,7 +5,7 @@
 // rider rolls, and never under Reduce Motion.
 import type { AuraKind, PetKind, TrailKind } from '../../wardrobe'
 import { bez, fade, mhash, type Pen, type Vec } from './pen'
-import { ART, C, DRAGON, ELDER, HATCH_S, dragon, tinyText, wing, type Moment } from './shared'
+import { ART, C, DRAGON, ELDER, HATCH_S, dragon, overFtp, tinyText, wing, type Moment } from './shared'
 
 type Draw = (g: Pen, m: Moment, grow: number) => void
 
@@ -13,8 +13,7 @@ type Draw = (g: Pen, m: Moment, grow: number) => void
 const floor = (g: Pen, x: number): number => -g.ground(x)
 /** A walker's step: its legs move as the rider rolls, and stop with them. */
 const pace = (m: Moment): number => (m.moving && !m.still ? m.step : 0)
-const over = (m: Moment, at: number): boolean => m.preview || (m.effort ?? 0) >= at
-const easing = (m: Moment): boolean => m.preview || (m.effort ?? 0) < 0.5
+const easing = (m: Moment): boolean => m.preview || (m.effort !== null && m.effort < 0.5)
 const climbing = (m: Moment, at: number): boolean => m.preview || m.gradePct >= at
 /** The wings beat with the cadence while pedalling, and glide slowly otherwise. */
 const beat = (m: Moment, speed: number): number => (m.preview || !m.moving || m.effort === 0 ? Math.sin(m.t * speed) : Math.sin((m.stroke / 8) * Math.PI * 2))
@@ -67,13 +66,13 @@ export const TRAILS: Readonly<Record<Exclude<TrailKind, 'none' | 'afterimage'>, 
     }
   },
   lightning(g, m) {
-    if (m.t % 3 === 2) return
+    // always on, the bolts reshaping under twice a second (nothing on the road flashes)
     g.use('backfx')
     for (let b = 0; b < 3; b++) {
       let x = -18
       let y = -7 + b * 2
       const pts: Vec[] = [[x, y]]
-      const seed = Math.floor(m.t / 2) * 7 + b
+      const seed = Math.floor(m.t / 5) * 7 + b
       for (let i = 0; i < 9; i++) {
         x -= 4 + mhash(seed, i) * 5
         y += (mhash(seed + 3, i) - 0.5) * 9
@@ -198,7 +197,8 @@ export const PETS: Readonly<Record<Exclude<PetKind, 'none'>, Draw>> = {
     g.use('front')
     g.art(ART.drone[m.t % 2]!, { g: '#8a94a8', k: C.dark, c: C.azure, r: C.red }, -26, -50 + b, 5, 3)
     // a flash when you sprint (on the Wardrobe, now and then)
-    const flash = m.preview ? m.t % 20 < 2 : (m.effort ?? 0) >= 1.5 && m.t % 6 < 2
+    // one flash every few seconds (nothing on the road blinks)
+    const flash = m.preview ? m.t % 20 < 2 : (m.effort ?? 0) >= 1.5 && m.t % 27 < 2
     if (flash) {
       g.use('fx')
       g.glow(-25, -50 + b, 9, C.white, 0.95)
@@ -239,11 +239,11 @@ export const PETS: Readonly<Record<Exclude<PetKind, 'none'>, Draw>> = {
       }
     }
     g.use('front')
-    g.art(ART.ufo, { c: C.azure, w: C.white, s: '#c9ccd1', d: '#8a94a8', y: m.t % 2 ? C.gold : '#fff3b0' }, 9, -71 + b, 6, 4)
+    g.art(ART.ufo, { c: C.azure, w: C.white, s: '#c9ccd1', d: '#8a94a8', y: Math.floor(m.t / 9) % 2 ? C.gold : '#fff3b0' }, 9, -71 + b, 6, 4)
   },
   drake(g, m) {
     // puffs smoke when you nail an interval
-    const smoke = m.preview ? m.t % 30 < 12 : (m.effort ?? 0) >= 0.95
+    const smoke = m.preview ? m.t % 30 < 12 : overFtp(m)
     dragon(g, -40, -17 + Math.round(Math.sin(m.t * 0.3) * 1.5), 0.82, DRAGON, m.t, { speed: 0.9, smoke, flap: beat(m, 0.9) })
   },
   geese(g, m) {
@@ -254,7 +254,7 @@ export const PETS: Readonly<Record<Exclude<PetKind, 'none'>, Draw>> = {
   },
   dragon(g, m) {
     // fire over FTP
-    dragon(g, -58, -50 + Math.round(Math.sin(m.t * 0.25) * 2), 1.15, DRAGON, m.t, { flap: beat(m, 0.5), fire: over(m, 1) ? 34 : 0 })
+    dragon(g, -58, -50 + Math.round(Math.sin(m.t * 0.25) * 2), 1.15, DRAGON, m.t, { flap: beat(m, 0.5), fire: overFtp(m) ? 34 : 0 })
   },
   elder(g, m) {
     // fire on every climb

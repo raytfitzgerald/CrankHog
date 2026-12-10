@@ -106,6 +106,16 @@ describe('the minutes ladder', () => {
     expect(unlockLabel(HATCH, 'metric')).toBe('Ride 30,000 min in total, then a ride of 90 min or more')
   })
 
+  it('counts the hatch in ride minutes alone, even when the ladder counts other sports', () => {
+    const rides = Array.from({ length: 29 }, (_, i) => ride(60_000, { id: `h${i}`, startedAt: Date.UTC(2026, 0, 1) + i * 86_400_000 }))
+    const u = computeUnlocks(input(rides, { otherMinutes: 2000, minutesFrom: 'all' }))
+    expect(u.minutes).toBe(31_000)
+    expect(u.rideMinutes).toBe(29_000)
+    expect(u.progress['pet.hatchling']).toEqual({ value: 29_000, target: 30_000 })
+    expect(progressLabel(HATCH, u.progress['pet.hatchling']!, 'metric')).toBe('29,000 of 30,000 min')
+    expect(hatchAtS(u.rideMinutes, HATCH)).toBe(1000 * 60)
+  })
+
   it('wears a locked extra as None', () => {
     const unlocked = computeUnlocks(input([ride(60 * 200)])).unlocked
     const worn = wornOutfit({ ...DEFAULT_OUTFIT, hat: 'hat.party', pet: 'pet.dragon', trail: 'hat.cone' }, unlocked)

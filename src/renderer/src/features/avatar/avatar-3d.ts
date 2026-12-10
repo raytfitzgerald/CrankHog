@@ -707,7 +707,7 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     riderShadow.visible = !riding
     bikeShadow.visible = !riding
     if (extras) placePet3d(extras.group, petId, riding)
-    extras?.update(still ? 0 : dt, { speedMps: riding ? RIDING.speedMps : 0, effort: 0, gradePct: 0, moving: riding, still, preview: true, noFire: true }, false)
+    extras?.update(still ? 0 : dt, { speedMps: riding ? RIDING.speedMps : 0, effort: 0, gradePct: 0, moving: !still, still, preview: true, noFire: true }, false)
     setParticleViewport(renderer.getDrawingBufferSize(drawing).y)
     renderer.render(scene, camera)
     extras?.drawPasses(renderer, scene, camera)

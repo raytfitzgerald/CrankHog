@@ -10,7 +10,7 @@ import type { FeedActivity } from '@core/community/activity'
 import { hasBlockedWords } from '@core/community/filter'
 import { moodFromForm } from '@core/avatar/animate'
 import { cardLook, type AvatarCard } from '@core/avatar/card'
-import { itemById } from '@core/wardrobe'
+import { petCalled } from '@core/wardrobe'
 import { CURVE_DURATIONS, formWord, type ProfileCard } from '@core/community/profile-card'
 import { METRIC_LABEL, coffeeOwed, currentDuel, duelOutcome, headToHead, hillBoard, type Duel, type DuelScore } from '@core/community/social'
 import { distanceUnit, displayElevation, elevationUnit, formatLongDistance, type UnitSystem } from '@core/units'
@@ -286,10 +286,10 @@ function Header({
   const navigate = useNavigate()
   const units = useSettings((s) => s.units)
   const look = useProfileLook(mine, avatar)
-  // the pet with them, by its name when they gave it one (a friend's comes masked by the word filter)
+  // your own pet, by the name you gave it (names stay on your own devices: friends never get them)
   const myPetNames = useSettings((s) => s.wardrobe.petNames)
-  const petItem = look.pet.kind === 'none' ? undefined : itemById(`pet.${look.pet.kind}`)
-  const petName = petItem ? (mine ? myPetNames[petItem.id] : avatar?.petName) : undefined
+  const petId = look.pet.kind === 'none' ? null : `pet.${look.pet.kind}`
+  const petName = mine && petId ? myPetNames[petId] : undefined
   const [canHover] = useState(() => typeof matchMedia !== 'undefined' && matchMedia('(hover: hover)').matches)
   // under Reduce Motion, a mouse over the avatar doesn't wave
   const reduced = useReducedMotion()
@@ -343,7 +343,7 @@ function Header({
           <p className="mt-1.5 text-xs text-ink-faint">
             {riding ? 'Out riding now.' : form ? MOOD_LINE[form.word] : canHover && !reduced ? 'Hover to say hi, or click for a trick.' : canHover ? 'Click for a trick.' : 'Tap for a trick.'}
             {!mine && avatar === null && ' They haven’t dressed up yet.'}
-            {petItem && petName && ` With ${petName} the ${petItem.name.toLowerCase()}.`}
+            {petId && petName && ` With ${petCalled(petId, petName)}.`}
           </p>
         </div>
         <div className="flex min-w-0 flex-1 flex-wrap items-start gap-4">

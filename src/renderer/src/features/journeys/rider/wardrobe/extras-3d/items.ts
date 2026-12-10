@@ -170,7 +170,7 @@ export const ITEMS: Record<string, Item3> = {
       const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: soft(), color: '#ff4a4a', blending: THREE.AdditiveBlending, depthWrite: false }))
       s.position.copy(a); s.scale.set(0.09, 0.09, 1); g.add(s)
     }
-    return { objs: head(k, g), ...helmetUp(k), update(t) { const on = k.ride.preview || k.ride.effort >= 1; g.children.forEach((c, i) => { c.visible = on || i % 3 === 2; if (i % 3 === 1) c.scale.set(1 + Math.sin(t * 30) * 0.25, 1, 1 + Math.sin(t * 30) * 0.25) }) } }
+    return { objs: head(k, g), ...helmetUp(k), update(t) { const on = k.ride.preview || (k.ride.overFtp ?? k.ride.effort >= 1); g.children.forEach((c, i) => { c.visible = on || i % 3 === 2; if (i % 3 === 1) c.scale.set(1 + Math.sin(t * 30) * 0.25, 1, 1 + Math.sin(t * 30) * 0.25) }) } }
   } },
 
   // ---- back (spine frame: rest axes, origin at spine_03; the back's surface at backZ) ----
@@ -732,21 +732,21 @@ export const ITEMS: Record<string, Item3> = {
     const d = dragon(DRAGON, 5)
     d.g.scale.setScalar(0.55)
     const smoke = new Particles(30, false)
-    return { objs: world(k, d.g, smoke.obj), update(t) { d.update(t); d.g.position.set(0.5, 0.95 + Math.sin(t * 1.5) * 0.08, -2.1); const m = k.toRider(d.mouth, v()); for (let i = 0; i < 30; i++) { const age = (t * 0.8 + hash(i, 1)) % 1; smoke.set(i, m.x + (hash(i, 2) - 0.5) * 0.2 * age, m.y + age * 0.5, m.z + age * 0.4, '#c9ccd1', ((k.ride.preview ? t % 6 < 2.5 : k.ride.effort >= 0.95) ? 0.7 : 0) * (1 - age), 0.08 + age * 0.25) } smoke.done() } }
+    return { objs: world(k, d.g, smoke.obj), update(t) { d.update(t); d.g.position.set(1.5, 1.2 + Math.sin(t * 1.5) * 0.08, -0.8); const m = k.toRider(d.mouth, v()); for (let i = 0; i < 30; i++) { const age = (t * 0.8 + hash(i, 1)) % 1; smoke.set(i, m.x + (hash(i, 2) - 0.5) * 0.2 * age, m.y + age * 0.5, m.z + age * 0.4, '#c9ccd1', ((k.ride.preview ? t % 6 < 2.5 : (k.ride.overFtp ?? k.ride.effort >= 1)) ? 0.7 : 0) * (1 - age), 0.08 + age * 0.25) } smoke.done() } }
   } },
   'pet.dragon': { build(k) {
     const d = dragon(DRAGON, 3.2)
     d.g.scale.setScalar(1.05)
     const fire = breath(3.2)
     const light = new THREE.PointLight('#ff8a2a', 0, 8)
-    return { objs: world(k, d.g, fire.p.obj, light), update(t) { d.update(t); d.g.position.set(1.0, 2.3 + Math.sin(t * 1.0) * 0.15, -2.7); d.g.rotation.x = -0.08; const m = k.toRider(d.mouth, v()); const on = !k.ride.noFire && (k.ride.preview || k.ride.effort >= 1); fire.p.obj.visible = on; fire.update(t, m, v(-0.12, -0.18, 1).normalize()); light.position.copy(m).add(v(0, 0, 1)); light.intensity = on && (t % 4.5) / 4.5 < 0.45 ? 4 : 0 } }
+    return { objs: world(k, d.g, fire.p.obj, light), update(t) { d.update(t); d.g.position.set(2.2, 2.6 + Math.sin(t * 1.0) * 0.15, -0.5); d.g.rotation.x = -0.08; const m = k.toRider(d.mouth, v()); const on = !k.ride.noFire && (k.ride.preview || (k.ride.overFtp ?? k.ride.effort >= 1)); fire.p.obj.visible = on; fire.update(t, m, v(-0.12, -0.18, 1).normalize()); light.position.copy(m).add(v(0, 0, 1)); light.intensity = on && (t % 4.5) / 4.5 < 0.45 ? 4 : 0 } }
   } },
   'pet.elder': { build(k) {
     const d = dragon(ELDER, 2.2)
     d.g.scale.setScalar(2.6)
     const fire = breath(7, 140)
     const light = new THREE.PointLight('#ff9a3a', 0, 14)
-    return { objs: world(k, d.g, fire.p.obj, light), update(t) { d.update(t); d.g.position.set(2.2, 3.8 + Math.sin(t * 0.7) * 0.25, -6.5); d.g.rotation.x = -0.06; const m = k.toRider(d.mouth, v()); const on = !k.ride.noFire && (k.ride.preview || k.ride.gradePct >= 3); fire.p.obj.visible = on; fire.update(t, m, v(-0.15, -0.12, 1).normalize()); light.position.copy(m).add(v(0, 0, 2)); light.intensity = on && (t % 4.5) / 4.5 < 0.45 ? 8 : 0 } }
+    return { objs: world(k, d.g, fire.p.obj, light), update(t) { d.update(t); d.g.position.set(3.6, 3.4 + Math.sin(t * 0.7) * 0.25, 0.5); d.g.rotation.x = -0.06; const m = k.toRider(d.mouth, v()); const on = !k.ride.noFire && (k.ride.preview || k.ride.gradePct >= 3); fire.p.obj.visible = on; fire.update(t, m, v(-0.15, -0.12, 1).normalize()); light.position.copy(m).add(v(0, 0, 2)); light.intensity = on && (t % 4.5) / 4.5 < 0.45 ? 8 : 0 } }
   } },
   'pet.phoenix': { build(k) {
     const g = new THREE.Group()
@@ -778,7 +778,7 @@ export const ITEMS: Record<string, Item3> = {
     return {
       objs: world(k, g, p.obj),
       update(t) {
-        g.position.set(0.9, 2.4 + Math.sin(t * 1.2) * 0.15, -2.6)
+        g.position.set(2.0, 2.4 + Math.sin(t * 1.2) * 0.15, -0.6)
         const f = Math.sin(t * 3.4)
         wings[0]!.rotation.set(0, 0, -0.8 * f)
         wings[1]!.rotation.set(0, 0, 0.8 * f)

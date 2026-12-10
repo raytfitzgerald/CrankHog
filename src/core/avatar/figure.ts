@@ -73,8 +73,8 @@ const BAYER = [
 ]
 
 /** The jersey's colour at (x across from the middle, o up from the feet); `arm` for a sleeve. */
-function jerseyAt(j: JerseyLook, x: number, o: number, arm: boolean): Pixel {
-  const dressed = costumeAt(j, x, o, arm)
+function jerseyAt(j: JerseyLook, x: number, o: number, arm: boolean, skin?: string): Pixel {
+  const dressed = costumeAt(j, x, o, arm, skin)
   if (dressed !== null) return dressed
   const base = hex(j.base)
   const t = j.trim.map(hex)
@@ -234,7 +234,7 @@ export function drawFigure(look: Look, pose: Pose, g: number, opts: FigureOption
   // ---- the torso
   for (let o = 25; o <= 46; o++) {
     const hw = hwAt(o)
-    for (let x = -hw; x <= hw; x++) body.dot(cx + x, U(o), jerseyAt(j, back ? -x : x, o, false))
+    for (let x = -hw; x <= hw; x++) body.dot(cx + x, U(o), jerseyAt(j, back ? -x : x, o, false, look.body.skin))
     body.dot(cx + hw, U(o), shade(body.get(cx + hw, U(o)), 0.2))
   }
   if (p.pattern === 'greaves') {
@@ -326,7 +326,7 @@ export function drawFigure(look: Look, pose: Pose, g: number, opts: FigureOption
       arms.line(sh[0], sh[1], sx, sy, WHITE, 4)
       arms.each(
         (_x, _y, c) => c === WHITE >>> 0,
-        (x, y) => jerseyAt(j, (back ? -1 : 1) * (x - cx), g - y - lift, true),
+        (x, y) => jerseyAt(j, (back ? -1 : 1) * (x - cx), g - y - lift, true, look.body.skin),
       )
     }
     if (pose1 === 'flex') arms.rect(Math.round(el[0] - side * 3), Math.round(el[1] - 3), 3, 2, skin)

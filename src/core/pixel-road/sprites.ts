@@ -302,7 +302,7 @@ export function rasterSprite(key: SpriteKey): Sprite {
       const dy = py - OY
       return [dx * cs + dy * sn, -dx * sn + dy * cs]
     }
-    Wd.costume(body, dressed, toRider, hip, shoulder)
+    Wd.costume(body, dressed, toRider, hip, shoulder, look?.body.skin)
   }
 
   body.outline(NIGHT)

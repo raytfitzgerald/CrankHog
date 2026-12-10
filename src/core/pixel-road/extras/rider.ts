@@ -4,11 +4,10 @@
 // standing on the pedals), each reacting to the ride where its card says so.
 import type { BackKind, BitsKind, FaceKind, HatKind, WheelsKind } from '../../wardrobe'
 import { bez, fade, lerp, mhash, rad, type Pen, type Vec } from './pen'
-import { ART, BACK_N, BACK_U, C, FRONT, REAR, SWORD_DIR, SWORD_G, backAt, strap, sword, wing, type Moment } from './shared'
+import { ART, BACK_N, BACK_U, C, FRONT, overFtp, REAR, SWORD_DIR, SWORD_G, backAt, strap, sword, wing, type Moment } from './shared'
 
 type Draw = (g: Pen, m: Moment, grow: number) => void
 
-const over = (m: Moment, at: number): boolean => m.preview || (m.effort ?? 0) >= at
 const descending = (m: Moment): boolean => !m.preview && m.gradePct <= -2
 
 export const HATS: Readonly<Record<Exclude<HatKind, 'none'>, Draw>> = {
@@ -178,11 +177,11 @@ export const FACES: Readonly<Record<Exclude<FaceKind, 'none'>, Draw>> = {
   lasers(g, m) {
     // red beams down the road above threshold; under it, just a glint in the eyes
     g.use('fx')
-    if (!over(m, 1)) {
+    if (!overFtp(m)) {
       g.dot(13, -34, '#e8231f')
       return
     }
-    const wide = m.t % 4 < 2
+    const wide = Math.floor(m.t / 9) % 2 === 0
     for (let x = 13; x < 84; x++) {
       g.soft(x, -34, '#fff6e8', 0.95)
       g.soft(x, -35, '#e8231f', 0.75)
@@ -281,7 +280,7 @@ export const BACKS: Readonly<Record<Exclude<BackKind, 'none'>, Draw>> = {
     g.poly([P(-6, -0.5), P(6, -0.5), P(6, 0.8), P(-6, 0.8)], C.red)
     g.poly([P(-8, -2), P(-6, -2), P(-6, 2), P(-8, 2)], C.dark)
     g.use('fx')
-    g.dot(...P(4, 2), m.t % 6 < 3 ? C.green : '#1d6b3f')
+    g.dot(...P(4, 2), m.t % 18 < 9 ? C.green : '#1d6b3f')
     for (let k = 0; k < 14; k++) {
       const age = (m.t * 1.5 + k * 2.3) % 12
       const base = P(-8.5, k % 2 ? 1 : -1)
@@ -474,7 +473,7 @@ export const BITS: Readonly<Record<Exclude<BitsKind, 'none'>, Draw>> = {
     g.use('front')
     g.line(-17, -17, -6, -17, C.steelD, 1)
     g.line(-14, -17, -11, -7, C.steelD, 1)
-    g.art(ART.boombox, { k: C.dark, g: '#8a94a8', r: m.t % 4 < 2 ? C.red : '#5b1520' }, -12, -18, 5, 6)
+    g.art(ART.boombox, { k: C.dark, g: '#8a94a8', r: m.t % 18 < 9 ? C.red : '#5b1520' }, -12, -18, 5, 6)
     const cols = [C.gold, C.azure, C.white]
     for (let k = 0; k < 3; k++) {
       const age = (m.t + k * 8) % 24

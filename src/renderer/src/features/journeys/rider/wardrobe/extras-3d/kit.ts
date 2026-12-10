@@ -61,7 +61,10 @@ export function taper(pts: V3[], r0: number, r1: number, opts: { radial?: number
 export const _t = v(), _n = v(), _b = v(), _p = v()
 export function retaper(g: THREE.BufferGeometry, pts: V3[]): void {
   const { segs, radial, r0, r1, rf, colour } = g.userData as { segs: number; radial: number; r0: number; r1: number; rf?: (u: number) => number; colour?: (u: number, ang: number) => THREE.Color }
-  const curve = new THREE.CatmullRomCurve3(pts)
+  // one curve per tube, its points swapped each frame (a new curve every frame was most of a dragon's cost)
+  const curve = (g.userData.curve ??= new THREE.CatmullRomCurve3()) as THREE.CatmullRomCurve3
+  curve.points = pts
+  curve.updateArcLengths()
   const frames = curve.computeFrenetFrames(segs, false)
   const pos = g.getAttribute('position') as THREE.BufferAttribute
   const col = g.getAttribute('color') as THREE.BufferAttribute | undefined
@@ -94,7 +97,14 @@ export function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext
   return t
 }
 export let softTex: THREE.Texture | null = null
-export const soft = () => (softTex ??= canvasTex(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.35, 'rgba(255,255,255,0.75)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64) }))
+/** The soft dot every glow and particle shares: marked shared, so freeing one item never frees it from the rest. */
+export const soft = () => {
+  if (!softTex) {
+    softTex = canvasTex(64, 64, (g) => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.35, 'rgba(255,255,255,0.75)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64) })
+    softTex.userData.shared = true
+  }
+  return softTex
+}
 
 // ---------------- particles: points with their own size and alpha ----------------
 export class Particles {
@@ -104,6 +114,7 @@ export class Particles {
   private size: Float32Array
   /** The drawing buffer's height, px (frame.ts setParticleViewport): a particle's size is its world size projected. */
   static viewH = { value: 800 }
+  private static readonly colours = new Map<string, readonly [number, number, number]>()
   constructor(
     readonly n: number,
     additive = true,
@@ -133,8 +144,18 @@ export class Particles {
     this.pos[i * 3] = x
     this.pos[i * 3 + 1] = y
     this.pos[i * 3 + 2] = z
-    this.c.set(hex)
-    this.col.set([this.c.r, this.c.g, this.c.b, Math.max(0, Math.min(1, a))], i * 4)
+    // colours parsed once each, not per particle per frame
+    let c = Particles.colours.get(hex)
+    if (!c) {
+      this.c.set(hex)
+      c = [this.c.r, this.c.g, this.c.b]
+      Particles.colours.set(hex, c)
+    }
+    const j = i * 4
+    this.col[j] = c[0]
+    this.col[j + 1] = c[1]
+    this.col[j + 2] = c[2]
+    this.col[j + 3] = Math.max(0, Math.min(1, a))
     this.size[i] = s
   }
   done(): void {
@@ -367,7 +388,8 @@ export function bird(o: { body: string; belly?: string; head?: string; neck?: st
 
 /** Glasses go under a helmet worn up off the brow, as the rig does for shades (HELMET_UP). */
 export function helmetUp(k: Kx): Pick<Built, 'show' | 'hide'> {
-  const h = k.helmet
+  // (the rig wears it up already for shades and up close: once is enough)
+  const h = k.rig.helmetLifted ? null : k.helmet
   const y0 = h?.position.y ?? 0, r0 = h?.rotation.x ?? 0
   return { show() { if (h) { h.position.y = y0 + 0.012; h.rotation.x = r0 - (13 * Math.PI) / 180 } }, hide() { if (h) { h.position.y = y0; h.rotation.x = r0 } } }
 }

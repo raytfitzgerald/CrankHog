@@ -52,8 +52,9 @@ export function drawExtras(pen: Pen, look: Look, pose: ExtrasPose, m: Moment, sp
   // the egg hatching on this ride: the hatchling hops out of it and follows from then on, whatever else was following
   const hatch = m.hatchS ?? null
   if (hatch !== null && hatch < HATCH_S * 1.3) hatching(pen, hatch)
-  if (hatch !== null && hatch >= HATCH_S * 0.8) PETS.hatchling(pen, m, 0)
-  else if (pet.kind !== 'none') PETS[pet.kind](pen, m, pet.grow ?? 0)
+  if (hatch !== null) {
+    if (hatch >= HATCH_S * 0.8) PETS.hatchling(pen, m, 0)
+  } else if (pet.kind !== 'none') PETS[pet.kind](pen, m, pet.grow ?? 0)
   pen.attach(back[0], back[1])
   // an egg worn on the back is the one that hatched
   if (look.back.kind !== 'none' && !(hatch !== null && look.back.kind === 'egg')) BACKS[look.back.kind](pen, m, look.back.grow ?? 0)

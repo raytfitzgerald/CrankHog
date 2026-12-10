@@ -63,12 +63,19 @@ export function PixelScene({ look, night, scale = 2, crop = NEAR_CROP, animate =
     let tick = 5
     blit(el, sceneImage(look, night, crop, tick), scale)
     if (!moving) return
+    // drawn only while it's on screen and the window is up
+    let visible = true
+    const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(([e]) => (visible = !!e?.isIntersecting)) : null
+    io?.observe(el)
     const timer = window.setInterval(() => {
-      if (document.visibilityState === 'hidden') return
+      if (document.visibilityState === 'hidden' || !visible) return
       tick++
       blit(el, sceneImage(look, night, crop, tick), scale)
     }, TICK_S * 1000)
-    return () => window.clearInterval(timer)
+    return () => {
+      window.clearInterval(timer)
+      io?.disconnect()
+    }
   }, [look, night, scale, crop, moving])
   return <canvas ref={ref} className={className} style={{ borderRadius: 6, display: 'block', imageRendering: 'pixelated', maxWidth: '100%', height: 'auto' }} aria-hidden />
 }

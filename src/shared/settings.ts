@@ -268,7 +268,7 @@ export const WardrobePrefsSchema = z.object({
   pet: outfitSlot(DEFAULT_OUTFIT.pet).default(DEFAULT_OUTFIT.pet),
   aura: outfitSlot(DEFAULT_OUTFIT.aura).default(DEFAULT_OUTFIT.aura),
   /** The rider's names for their pets, by item id (any pet; held to the word filter as they're given, core/wardrobe/pet-name.ts). */
-  petNames: z.record(z.string().max(40), z.string().max(PET_NAME_MAX)).default({}).catch({}),
+  petNames: z.record(z.string().max(40), z.string().max(PET_NAME_MAX * 2)).default({}).catch({}),
   /** Null follows the athlete profile's sex. */
   sex: z.enum(['male', 'female']).nullable().default(null).catch(null),
   skin: z.string().max(24).default(DEFAULT_BODY_CHOICE.skin).catch(DEFAULT_BODY_CHOICE.skin),

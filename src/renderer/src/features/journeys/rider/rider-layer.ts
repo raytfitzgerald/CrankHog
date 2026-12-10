@@ -14,6 +14,7 @@ import { FAR_GROUND, FAR_WATER, GroundDetail, NEAR_GROUND, NEAR_WATER, type Cove
 import { naturalHeight } from '../terrain'
 import { PhotoHead } from './photo-head'
 import { RiderRig, type Grip, type Kit } from './rider-rig'
+import { OverFtp } from '@core/pixel-road/extras'
 import { Extras3D, extraIds, setParticleViewport } from './wardrobe/extras-3d/frame'
 import type { ToonHead } from '../../../coach/toon/heads'
 
@@ -65,7 +66,8 @@ export interface RiderLayerFrame {
 
 const M_PER_DEG = 111_319.49
 /** Reduce Motion, as the OS has it now: the wardrobe's pets stand still and its trails are off. */
-const reducedMotion = (): boolean => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+const REDUCE_MOTION = typeof matchMedia !== 'undefined' ? matchMedia('(prefers-reduced-motion: reduce)') : null
+const reducedMotion = (): boolean => REDUCE_MOTION?.matches ?? false
 /** Half the drawn road with its verge (TileMap draws it 5 m wide, plus a little either side), m. */
 const ROAD_HALF_M = 3.1
 /** How far back from the verge a building has to stand, m: a wall nearer than that is in the way. */
@@ -196,6 +198,8 @@ export function riderLayer(
   let coach: RiderRig | null = null
   // the rider's wardrobe extras (a hat, a pet, a trail), when they wear any
   let riderExtras: Extras3D | null = null
+  // over FTP with some give, so laser eyes and a dragon's fire don't flicker at FTP in ERG
+  const overFtp = new OverFtp()
   const drawing = new THREE.Vector2()
   let last = performance.now()
   let treesAtM = -Infinity
@@ -772,7 +776,7 @@ export function riderLayer(
         checkTown(frame)
       }
       if (rider) place(rider, r, dt)
-      riderExtras?.update(dt, { speedMps: r.speedMps, effort: r.effort, gradePct: r.gradePct, moving: r.speedMps > 0.2, still: reducedMotion() })
+      riderExtras?.update(dt, { speedMps: r.speedMps, effort: r.effort, gradePct: r.gradePct, moving: r.speedMps > 0.2, still: reducedMotion(), overFtp: overFtp.update(r.effort, now / 1000) })
       if (coach) {
         coach.root.visible = !!frame.coach
         if (frame.coach) place(coach, frame.coach, dt)

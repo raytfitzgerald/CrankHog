@@ -27,6 +27,8 @@ export interface Ride3D {
   preview?: boolean
   /** No dragon fire (an avatar standing for its picture). */
   noFire?: boolean
+  /** Over FTP, with some give (core/pixel-road/extras/latch.ts); left out, from `effort` alone. */
+  overFtp?: boolean
 }
 
 /** What an item gets to build with. */
@@ -219,14 +221,28 @@ export class Extras3D {
     }
     if (!ride.still) this.clock += dt
     if (ride.moving && !ride.still) this.rolled += dt
+    // held still (Reduce Motion), everything is drawn once as it is and then left alone
+    const frozen = ride.still && this.posed
+    this.posed = true
     for (const id of this.worn) {
       const b = this.built.get(id)
       if (!b) continue
-      // a trail streams only while rolling, and never under Reduce Motion
-      if (id.startsWith('trail.')) for (const o of b.objs) o.visible = ride.moving && !ride.still
-      b.update?.(rolls(id) ? this.rolled : this.clock, ride.still ? 0 : dt)
+      if (!frozen) b.update?.(rolls(id) ? this.rolled : this.clock, ride.still ? 0 : dt)
+      // a trail streams only while rolling, and never under Reduce Motion; its light stays in the scene at nothing, as
+      // a light coming and going makes every lit material in the scene build its shader again
+      if (id.startsWith('trail.')) {
+        const on = ride.moving && !ride.still
+        for (const o of b.objs) {
+          if (o instanceof THREE.Light) {
+            if (!on) o.intensity = 0
+          } else o.visible = on
+        }
+      }
     }
   }
+
+  /** Whether the worn extras have been moved on at least once (so a still frame has something to hold). */
+  private posed = false
 
   /** Whether the rider needs drawing again after the scene: fading copies behind, or a glowing shell. */
   get passes(): { ghosts: boolean; aura: boolean } {
@@ -241,25 +257,51 @@ export class Extras3D {
   drawPasses(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
     const { ghosts, aura } = this.passes
     if (!ghosts && !aura) return
+    // whatever happens, the scene and the renderer go back as they were
+    const restore: (() => void)[] = []
+    try {
+      this.passesOf(renderer, scene, camera, ghosts, aura, restore)
+    } finally {
+      for (const r of restore.reverse()) r()
+    }
+  }
+
+  private passesOf(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, ghosts: boolean, aura: boolean, restore: (() => void)[]): void {
     const root = this.k.rig.root
     const autoClear = renderer.autoClear
     renderer.autoClear = false
+    restore.push(() => (renderer.autoClear = autoClear))
     const bg = scene.background
     const fog = scene.fog
     scene.background = null
     scene.fog = null
+    restore.push(() => {
+      scene.background = bg
+      scene.fog = fog
+      scene.overrideMaterial = null
+    })
     const hidden: THREE.Object3D[] = []
     for (const c of scene.children)
       if (c !== root && c.visible && !(c instanceof THREE.Light)) {
         c.visible = false
         hidden.push(c)
       }
+    restore.push(() => {
+      for (const o of hidden) o.visible = true
+    })
     const shadow = this.k.rig.shadow
     const shadowWas = shadow?.visible ?? false
     if (shadow) shadow.visible = false
+    restore.push(() => {
+      if (shadow) shadow.visible = shadowWas
+    })
     if (ghosts) {
       scene.overrideMaterial = this.ghost
       const at = root.position.clone()
+      restore.push(() => {
+        root.position.copy(at)
+        root.updateMatrixWorld(true)
+      })
       for (const [dz, a] of [
         [-0.95, 0.3],
         [-1.9, 0.18],
@@ -279,12 +321,6 @@ export class Extras3D {
       this.glow.opacity = 0.45 + 0.15 * Math.sin(this.clock * 3)
       renderer.render(scene, camera)
     }
-    scene.overrideMaterial = null
-    scene.background = bg
-    scene.fog = fog
-    for (const o of hidden) o.visible = true
-    if (shadow) shadow.visible = shadowWas
-    renderer.autoClear = autoClear
   }
 
   /** Frees everything built, and takes it out of the rider and the scene. Their rig is its owner's to free. */
