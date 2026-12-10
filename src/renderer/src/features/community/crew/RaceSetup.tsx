@@ -8,13 +8,13 @@ import { COURSE_DB_BYTES, coursePoints, shareCourse, type SharedCourse } from '@
 import { pickableZones, raceZone, zonedStart } from '@core/crew-race/zone'
 import { swimDistance } from './format'
 import { bookShown } from '../../../community/crew-race'
-import { EMPTY_INFO, infoHasBlockedWords, MAX_SCHEDULE, type RaceInfo } from '@core/crew-race/info'
+import { EMPTY_INFO, infoHasBlockedWords, MAX_SCHEDULE, raceWebsite, type RaceInfo } from '@core/crew-race/info'
 import { readScheduleLine, scheduleLine } from '@core/crew-race/lists'
 import { isTriathlon, RACE_KIND_LABEL, RACE_KINDS, type RaceKind } from '@core/crew-race/types'
 import { hasBlockedWords } from '@core/community/filter'
 import { jsonbBytes } from '@core/community/profile-card'
 import { routeFromFile } from '@core/routes/route'
-import { displayTempC, distanceUnit, formatElevation, formatLongDistance, tempUnit, type UnitSystem } from '@core/units'
+import { displayElevation, displayTempC, distanceUnit, elevationUnit, formatElevation, formatLongDistance, tempUnit, type UnitSystem } from '@core/units'
 import { community } from '../../../community/client'
 import { readRaceFacts, textOfFile } from '../../../community/race-info'
 import { useSettings } from '../../../stores/settings'
@@ -57,6 +57,16 @@ const toC = (typed: string, units: UnitSystem) => {
   return Math.round((units === 'imperial' ? ((v - 32) * 5) / 9 : v) * 10) / 10
 }
 const fromC = (c: number | null | undefined, units: UnitSystem) => (c == null ? '' : String(Math.round(displayTempC(c, units))))
+/**
+ * A height as typed (ft or m, as the rider's units), m; blank is none. "165,2" is a decimal comma; "1,448" is
+ * thousands.
+ */
+const toElevM = (typed: string, units: UnitSystem): number | null => {
+  const t = typed.trim().replace(/^[−–]/, '-')
+  const v = Number(/^-?\d+,\d{1,2}$/.test(t) ? t.replace(',', '.') : t.replace(/,/g, ''))
+  return t && Number.isFinite(v) ? Math.round((units === 'imperial' ? v * 0.3048 : v) * 10) / 10 : null
+}
+const fromElevM = (m: number | null | undefined, units: UnitSystem) => (m == null ? '' : String(Math.round(displayElevation(m, units))))
 
 interface Draft {
   name: string
@@ -65,6 +75,8 @@ interface Draft {
   kind: RaceKind
   bunch: boolean
   location: string
+  /** The race's web page, as typed. */
+  website: string
   swimVenue: string
   swimDist: string
   wetsuit: string
@@ -72,9 +84,16 @@ interface Draft {
   bikeDist: string
   aid: string
   bikeCutoff: string
+  /** The bike's start and finish elevation and its gain, in the rider's units (ft or m). */
+  bikeStart: string
+  bikeFinish: string
+  bikeGain: string
   runTerrain: string
   runDist: string
   runCutoff: string
+  runStart: string
+  runFinish: string
+  runGain: string
   high: string
   low: string
   water: string
@@ -117,6 +136,7 @@ function draftFrom(race: RaceBits | null, units: UnitSystem): Draft {
     kind: race?.kind ?? 'tri-70.3',
     bunch: race?.bunch ?? false,
     location: i.location ?? '',
+    website: i.website ?? '',
     swimVenue: i.swim?.venue ?? '',
     swimDist: fromM(i.swim?.distanceM, units, true),
     wetsuit: i.swim?.wetsuit ?? '',
@@ -124,9 +144,15 @@ function draftFrom(race: RaceBits | null, units: UnitSystem): Draft {
     bikeDist: fromM(i.bike?.distanceM, units),
     aid: (i.bike?.aidStationsKm ?? []).map((k) => (units === 'imperial' ? Math.round((k / 1.609344) * 10) / 10 : k)).join(', '),
     bikeCutoff: i.bike?.cutoff ?? '',
+    bikeStart: fromElevM(i.bike?.startElevM, units),
+    bikeFinish: fromElevM(i.bike?.finishElevM, units),
+    bikeGain: fromElevM(i.bike?.gainM, units),
     runTerrain: i.run?.terrain ?? '',
     runDist: fromM(i.run?.distanceM, units),
     runCutoff: i.run?.cutoff ?? '',
+    runStart: fromElevM(i.run?.startElevM, units),
+    runFinish: fromElevM(i.run?.finishElevM, units),
+    runGain: fromElevM(i.run?.gainM, units),
     high: fromC(i.weather?.highC, units),
     low: fromC(i.weather?.lowC, units),
     water: fromC(i.weather?.waterC, units),
@@ -155,11 +181,29 @@ function infoFrom(d: Draft, units: UnitSystem): RaceInfo {
   const weather = { highC: toC(d.high, units), lowC: toC(d.low, units), waterC: toC(d.water, units), wind: t(d.wind) }
   return {
     location: t(d.location),
+    website: raceWebsite(d.website),
     startTime: /^\d{2}:\d{2}$/.test(d.start) ? d.start : null,
     timeZone: d.timeZone,
     swim: tri ? { distanceM: toM(d.swimDist, units, true), venue: t(d.swimVenue), wetsuit: t(d.wetsuit) } : null,
-    bike: { distanceM: toM(d.bikeDist, units), terrain: t(d.bikeTerrain), aidStationsKm: aid, cutoff: t(d.bikeCutoff) },
-    run: tri ? { distanceM: toM(d.runDist, units), terrain: t(d.runTerrain), cutoff: t(d.runCutoff) } : null,
+    bike: {
+      distanceM: toM(d.bikeDist, units),
+      terrain: t(d.bikeTerrain),
+      aidStationsKm: aid,
+      cutoff: t(d.bikeCutoff),
+      startElevM: toElevM(d.bikeStart, units),
+      finishElevM: toElevM(d.bikeFinish, units),
+      gainM: toElevM(d.bikeGain, units),
+    },
+    run: tri
+      ? {
+          distanceM: toM(d.runDist, units),
+          terrain: t(d.runTerrain),
+          cutoff: t(d.runCutoff),
+          startElevM: toElevM(d.runStart, units),
+          finishElevM: toElevM(d.runFinish, units),
+          gainM: toElevM(d.runGain, units),
+        }
+      : null,
     weather: Object.values(weather).some((v) => v !== null) ? weather : null,
     notes: d.notes
       .split('\n')
@@ -216,7 +260,8 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
       const r = await readRaceFacts(text)
       const next = draftFrom({ name: d.name || r.name || '', raceOn: d.raceOn || r.raceOn || '', kind: r.kind ?? d.kind, bunch: d.bunch, info: r.info, startsAt: null }, units)
       // the AI never says a time zone: the one chosen here stays
-      setD({ ...next, start: r.info.startTime ?? d.start, timeZone: d.timeZone })
+      // the AI never says a time zone, and keeps a website typed here when the page gives none
+      setD({ ...next, start: r.info.startTime ?? d.start, timeZone: d.timeZone, website: next.website || d.website })
       setMsg('Read. Check the facts below before you save.')
     } catch (e) {
       setMsg(errorText(e))
@@ -244,6 +289,7 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
     if (!d.name.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(d.raceOn)) return setMsg('The race needs a name and a day.')
     const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)
     if ((!race || d.raceOn !== race.raceOn) && d.raceOn < yesterday) return setMsg('The race day has to be today or later.')
+    if (d.website.trim() && !raceWebsite(d.website)) return setMsg('The race website needs to be an https address, like ironman.com/races/im703-dallas.')
     if (unreadSchedule(d).length) return setMsg(`Start each race week line with its day, like “Thu: Packet pickup, 12 to 6 pm”: ${unreadSchedule(d)[0]}`)
     if (hasBlockedWords(d.name) || infoHasBlockedWords(info)) return setMsg('Community doesn’t allow one of the words in that. Change it and try again.')
     // the start is a wall-clock time where the race is, whatever zone this device is in
@@ -277,6 +323,7 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
   const legs: readonly Leg[] = tri ? ['swim', 'bike', 'run'] : ['bike']
   const du = units === 'imperial' ? 'mi' : 'km'
   const tu = tempUnit(units)
+  const eu = elevationUnit(units)
 
   return (
     <Dialog
@@ -365,6 +412,9 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
           <F label="Where">
             <Input value={d.location} onChange={(e) => set({ location: e.target.value })} />
           </F>
+          <F label="Race website" hint={d.website.trim() && !raceWebsite(d.website) ? 'An https address, like ironman.com/races/im703-dallas' : 'The poster links to it'}>
+            <Input inputMode="url" value={d.website} placeholder="https://" onChange={(e) => set({ website: e.target.value })} data-testid="race-website" />
+          </F>
           {!tri && (
             <F label="Ridden in a bunch" hint="Drafting makes everyone faster">
               <Switch checked={d.bunch} disabled={started} onChange={(v) => set({ bunch: v })} />
@@ -401,6 +451,15 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
           <F label={`Aid stations (${du} from the start)`} className="sm:col-span-3">
             <Input value={d.aid} placeholder="25, 50, 75" onChange={(e) => set({ aid: e.target.value })} />
           </F>
+          <F label={`Start elevation (${eu})`}>
+            <Input inputMode="text" value={d.bikeStart} onChange={(e) => set({ bikeStart: e.target.value })} />
+          </F>
+          <F label={`Finish elevation (${eu})`}>
+            <Input inputMode="text" value={d.bikeFinish} onChange={(e) => set({ bikeFinish: e.target.value })} />
+          </F>
+          <F label={`Elevation gain (${eu})`}>
+            <Input inputMode="decimal" value={d.bikeGain} onChange={(e) => set({ bikeGain: e.target.value })} />
+          </F>
         </fieldset>
 
         {tri && (
@@ -414,6 +473,15 @@ export function RaceSetup({ crewId, race, open, onOpenChange, onSaved }: { crewI
             </F>
             <F label="Cutoff">
               <Input value={d.runCutoff} onChange={(e) => set({ runCutoff: e.target.value })} />
+            </F>
+            <F label={`Start elevation (${eu})`}>
+              <Input inputMode="text" value={d.runStart} onChange={(e) => set({ runStart: e.target.value })} />
+            </F>
+            <F label={`Finish elevation (${eu})`}>
+              <Input inputMode="text" value={d.runFinish} onChange={(e) => set({ runFinish: e.target.value })} />
+            </F>
+            <F label={`Elevation gain (${eu})`}>
+              <Input inputMode="decimal" value={d.runGain} onChange={(e) => set({ runGain: e.target.value })} />
             </F>
           </fieldset>
         )}

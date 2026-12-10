@@ -3,7 +3,7 @@ import type { PmcRow } from '../metrics/pmc'
 import { boundTake, clipNote, lineDue, lineMove, lineOf, nextRaceCard, previousLine, readRaceCard, RETAKE_MOVE, SPREAD_MAX, SPREAD_MIN, SPREAD_MOVE, takeDue, trainingStatus, WEEKLY_MOVE, type CoachTake } from './card'
 import { dateKeyToMs } from '../workout/schedule'
 import { courseRoute, readCourse, shareCourse } from './course'
-import { cleanInfo, infoHasBlockedWords, readInfo } from './info'
+import { cleanInfo, hasHeights, infoHasBlockedWords, raceWebsite, readInfo, websiteHost } from './info'
 import { syntheticPoints } from '../routes/synthetic'
 
 const pmc = (ctls: number[], atl = (c: number) => c, tsb = 0): PmcRow[] => ctls.map((ctl, i) => ({ date: `2026-11-${String(i + 1).padStart(2, '0')}`, tss: 50, ctl, atl: atl(ctl), tsb }))
@@ -172,6 +172,64 @@ describe('race facts', () => {
     expect(i.notes).toEqual(['Two transitions'])
     expect(i.startTime).toBe('07:00')
     expect(readInfo({ startTime: '25:00' }).startTime).toBeNull()
+  })
+
+  it('keeps the bike’s and run’s heights when they’re on the earth, and drops the rest', () => {
+    const i = readInfo({ bike: { distanceM: 90_000, startElevM: 165.2, finishElevM: 165.2, gainM: 441.4 }, run: { distanceM: 21_100, startElevM: 99_999, gainM: -3 } })
+    expect(i.bike).toEqual(expect.objectContaining({ startElevM: 165.2, finishElevM: 165.2, gainM: 441.4 }))
+    expect(i.run).toEqual(expect.objectContaining({ startElevM: null, finishElevM: null, gainM: null }))
+    expect(hasHeights(i.bike)).toBe(true)
+    expect(hasHeights(i.run)).toBe(false)
+  })
+
+  it('keeps a race’s web page only as a plain https address', () => {
+    expect(raceWebsite('ironman.com/races/im703-dallas')).toBe('https://ironman.com/races/im703-dallas')
+    expect(raceWebsite('https://www.ironman.com/im703-dallas')).toBe('https://www.ironman.com/im703-dallas')
+    for (const bad of ['http://ironman.com', 'javascript:alert(1)', 'https://user:pw@ironman.com', 'localhost', 'https://ironman', 'iron man.com', 7, null, `https://x.com/${'a'.repeat(300)}`]) expect(raceWebsite(bad)).toBeNull()
+    expect(readInfo({ website: 'ironman.com' }).website).toBe('https://ironman.com/')
+    expect(readInfo({ website: 'ftp://ironman.com' }).website).toBeNull()
+    expect(websiteHost('https://www.ironman.com/im703-dallas')).toBe('ironman.com')
+    expect(websiteHost('https://ironman.com:8443/x')).toBe('ironman.com:8443')
+  })
+
+  it('never keeps another kind of address, an IP address or a name from a home network', () => {
+    for (const bad of [
+      'data:text/html,<b>hi</b>',
+      'file:///etc/passwd',
+      'https://127.0.0.1/',
+      'https://0x7f000001/',
+      '2130706433',
+      'https://127.1/',
+      '192.168.1.1/admin',
+      'https://169.254.169.254/latest',
+      'printer.local',
+      'https://router.lan/',
+      'https://db.internal/',
+      'https://[::1]/',
+    ])
+      expect([bad, raceWebsite(bad)]).toEqual([bad, null])
+  })
+
+  it('writes an address out the way the parser does, and checks its length as stored', () => {
+    // a backslash or a doubled slash is the same address
+    expect(raceWebsite('https:\\ironman.com\\race')).toBe('https://ironman.com/race')
+    expect(raceWebsite('//ironman.com/race')).toBe('https://ironman.com/race')
+    // a look-alike name in another script shows as its punycode
+    const lookalike = raceWebsite('https://ironm\u0430n.com/')
+    expect(lookalike).toMatch(/^https:\/\/xn--/)
+    expect(websiteHost(lookalike!)).toMatch(/^xn--/)
+    // 112 characters typed, over 600 once encoded
+    expect(raceWebsite(`ironman.com/${'\u00e9'.repeat(100)}`)).toBeNull()
+  })
+
+  it('drops a website with a listed word on the way down, and refuses it going up', () => {
+    // the listed words are ROT13 (core/community/filter.ts)
+    const word = 'shpx'.replace(/[a-z]/g, (c) => String.fromCharCode(((c.charCodeAt(0) - 97 + 13) % 26) + 97))
+    const info = readInfo({ website: `https://${word}.com/race` })
+    expect(info.website).toBe(`https://${word}.com/race`)
+    expect(infoHasBlockedWords(info)).toBe(true)
+    expect(cleanInfo(info).website).toBeNull()
+    expect(cleanInfo(readInfo({ website: 'https://ironman.com/' })).website).toBe('https://ironman.com/')
   })
 
   it('checks and masks listed words', () => {

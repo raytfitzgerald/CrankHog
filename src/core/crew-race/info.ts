@@ -1,25 +1,35 @@
 // The facts about a crew race: what the swim is, the terrain, the weather to
 // expect, cutoffs and aid stations. The owner's AI reads them from the race's
 // own page or athlete guide (src/renderer/src/community/race-info.ts), the
-// owner checks them, and the crew sees them on the Race tab. Heights come from
-// the courses themselves (course.ts), which are more exact than any page.
+// owner checks them, and the crew sees them on the Race tab. The bike's and
+// run's heights (start, finish, climbing) are the guide's when it gives them;
+// otherwise The course card works them out from the course itself (course.ts).
 import { cleanText, hasBlockedWords } from '../community/filter'
 import { knownZone } from './zone'
 
 export interface RaceInfo {
   location: string | null
+  /** The race's own web page, https only (`raceWebsite`): the poster links to it. */
+  website?: string | null
   /** When the race starts, local to it: 'HH:MM'. */
   startTime: string | null
   /** The race's time zone ('America/Chicago'): the start is that wall-clock time there (core/crew-race/zone.ts). */
   timeZone?: string | null
   swim: { distanceM: number | null; venue: string | null; wetsuit: string | null } | null
-  bike: { distanceM: number | null; terrain: string | null; aidStationsKm: number[]; cutoff: string | null } | null
-  run: { distanceM: number | null; terrain: string | null; cutoff: string | null } | null
+  bike: ({ distanceM: number | null; terrain: string | null; aidStationsKm: number[]; cutoff: string | null } & CourseHeights) | null
+  run: ({ distanceM: number | null; terrain: string | null; cutoff: string | null } & CourseHeights) | null
   weather: { highC: number | null; lowC: number | null; waterC: number | null; wind: string | null } | null
   /** Anything else worth knowing, a short line each. */
   notes: string[]
   /** What racers do on the days before and on race day (packet pickup, bike check-in, the briefing), by date. */
   schedule: { on: string; text: string }[]
+}
+
+/** A leg's heights as the race's guide gives them, m: where it starts and finishes, and how much it climbs. */
+export interface CourseHeights {
+  startElevM?: number | null
+  finishElevM?: number | null
+  gainM?: number | null
 }
 
 /** What the database takes for the facts, bytes of jsonb text (supabase/migrations/*_crew_races.sql). */
@@ -42,6 +52,46 @@ const dist = (x: unknown, hi: number): number | null => {
 const obj = (x: unknown): Record<string, unknown> | null => (x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, unknown>) : null)
 const time = (x: unknown): string | null => (typeof x === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(x.trim()) ? x.trim() : null)
 
+/** A leg's heights from anywhere, m: on the earth (the Dead Sea to the high passes), and climbing no more than 20 km. */
+const heights = (o: Record<string, unknown>): Required<CourseHeights> => ({
+  startElevM: num(o.startElevM, -500, 9000),
+  finishElevM: num(o.finishElevM, -500, 9000),
+  gainM: num(o.gainM, 0, 20_000),
+})
+
+/** Whether the guide gave any of a leg's heights. */
+export const hasHeights = (h: CourseHeights | null | undefined): boolean => h?.startElevM != null || h?.finishElevM != null || h?.gainM != null
+
+/** Host names that only mean something on someone's own network: never a race's page. */
+const LOCAL_NAMES = /\.(local|lan|internal|localhost|home\.arpa)$/i
+/** How long a race's address may be, characters, as stored (written out in full, with anything non-ASCII encoded). */
+const MAX_WEBSITE = 300
+
+/**
+ * A race's web page as the crew may follow it: an https address on a real host name (not an IP address, not a name
+ * from a home network), no login in it, not over 300 characters as stored, written out in full ('ironman.com/race'
+ * becomes 'https://ironman.com/race'; a look-alike name in another script becomes its punycode); anything else is
+ * none.
+ */
+export function raceWebsite(x: unknown): string | null {
+  if (typeof x !== 'string') return null
+  const typed = x.trim()
+  if (!typed || typed.length > MAX_WEBSITE || /\s/.test(typed)) return null
+  try {
+    const u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(typed) ? typed : `https://${typed}`)
+    if (u.protocol !== 'https:' || u.username || u.password || u.href.length > MAX_WEBSITE) return null
+    if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(u.hostname)) return null
+    // an IP address in any spelling (the parser writes 0x7f000001 and 127.1 as 127.0.0.1) ends in a number
+    if (/^\d+$/.test(u.hostname.split('.').at(-1)!) || LOCAL_NAMES.test(u.hostname)) return null
+    return u.href
+  } catch {
+    return null
+  }
+}
+
+/** A race's web page as its link shows it: the host (with a port it names), without a leading www ('ironman.com'). */
+export const websiteHost = (url: string): string => new URL(url).host.replace(/^www\./, '')
+
 /** Race facts from anywhere (the database, an AI's answer), with anything out of shape left out. */
 export function readInfo(raw: unknown): RaceInfo {
   const o = obj(raw)
@@ -53,11 +103,14 @@ export function readInfo(raw: unknown): RaceInfo {
   const aid = Array.isArray(bike?.aidStationsKm) ? bike.aidStationsKm.map((k) => num(k, 0, 1000)).filter((k): k is number => k !== null) : []
   return {
     location: text(o.location),
+    website: raceWebsite(o.website),
     startTime: time(o.startTime),
     timeZone: knownZone(o.timeZone) ? o.timeZone : null,
     swim: swim ? { distanceM: dist(swim.distanceM, 20_000), venue: text(swim.venue), wetsuit: text(swim.wetsuit) } : null,
-    bike: bike ? { distanceM: dist(bike.distanceM, 1_000_000), terrain: text(bike.terrain), aidStationsKm: [...new Set(aid)].sort((a, b) => a - b).slice(0, 30), cutoff: text(bike.cutoff) } : null,
-    run: run ? { distanceM: dist(run.distanceM, 200_000), terrain: text(run.terrain), cutoff: text(run.cutoff) } : null,
+    bike: bike
+      ? { distanceM: dist(bike.distanceM, 1_000_000), terrain: text(bike.terrain), aidStationsKm: [...new Set(aid)].sort((a, b) => a - b).slice(0, 30), cutoff: text(bike.cutoff), ...heights(bike) }
+      : null,
+    run: run ? { distanceM: dist(run.distanceM, 200_000), terrain: text(run.terrain), cutoff: text(run.cutoff), ...heights(run) } : null,
     weather: weather ? { highC: num(weather.highC, -40, 60), lowC: num(weather.lowC, -40, 60), waterC: num(weather.waterC, -5, 40), wind: text(weather.wind) } : null,
     notes: Array.isArray(o.notes) ? o.notes.map(text).filter((n): n is string => n !== null).slice(0, MAX_NOTES) : [],
     schedule: Array.isArray(o.schedule)
@@ -77,7 +130,7 @@ export function readInfo(raw: unknown): RaceInfo {
 
 /** Every piece of text in the facts: what the word filter checks before they go up. */
 export function infoTexts(i: RaceInfo): string[] {
-  return [i.location, i.swim?.venue, i.swim?.wetsuit, i.bike?.terrain, i.bike?.cutoff, i.run?.terrain, i.run?.cutoff, i.weather?.wind, ...i.notes, ...i.schedule.map((e) => e.text)].filter((t): t is string => !!t)
+  return [i.location, i.website, i.swim?.venue, i.swim?.wetsuit, i.bike?.terrain, i.bike?.cutoff, i.run?.terrain, i.run?.cutoff, i.weather?.wind, ...i.notes, ...i.schedule.map((e) => e.text)].filter((t): t is string => !!t)
 }
 
 export const infoHasBlockedWords = (i: RaceInfo): boolean => infoTexts(i).some(hasBlockedWords)
@@ -87,6 +140,8 @@ export function cleanInfo(i: RaceInfo): RaceInfo {
   const c = (t: string | null) => (t === null ? null : cleanText(t))
   return {
     location: c(i.location),
+    // an address can't be masked and still go anywhere: one with a listed word goes
+    website: i.website && !hasBlockedWords(i.website) ? i.website : null,
     startTime: i.startTime,
     timeZone: i.timeZone ?? null,
     swim: i.swim && { ...i.swim, venue: c(i.swim.venue), wetsuit: c(i.swim.wetsuit) },

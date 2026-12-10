@@ -168,9 +168,29 @@ export const RaceInfoAiSchema = z.object({
   startTime: z.string().nullable().describe('HH:MM, 24-hour, local to the race'),
   kind: z.string().nullable().describe('road, gran-fondo, gravel, time-trial, tri-sprint, tri-olympic, tri-70.3, tri-full or other'),
   location: z.string().nullable(),
+  website: z.string().nullable().describe('the race’s own web page, https://…, only when the text gives its address'),
   swim: z.object({ distanceM: z.number().nullable(), venue: z.string().nullable(), wetsuit: z.string().nullable() }).nullable(),
-  bike: z.object({ distanceM: z.number().nullable(), terrain: z.string().nullable(), aidStationsKm: z.array(z.number()), cutoff: z.string().nullable() }).nullable(),
-  run: z.object({ distanceM: z.number().nullable(), terrain: z.string().nullable(), cutoff: z.string().nullable() }).nullable(),
+  bike: z
+    .object({
+      distanceM: z.number().nullable(),
+      terrain: z.string().nullable(),
+      aidStationsKm: z.array(z.number()),
+      cutoff: z.string().nullable(),
+      startElevM: z.number().nullable().describe('metres'),
+      finishElevM: z.number().nullable().describe('metres'),
+      gainM: z.number().nullable().describe('metres of climbing'),
+    })
+    .nullable(),
+  run: z
+    .object({
+      distanceM: z.number().nullable(),
+      terrain: z.string().nullable(),
+      cutoff: z.string().nullable(),
+      startElevM: z.number().nullable().describe('metres'),
+      finishElevM: z.number().nullable().describe('metres'),
+      gainM: z.number().nullable().describe('metres of climbing'),
+    })
+    .nullable(),
   weather: z.object({ highC: z.number().nullable(), lowC: z.number().nullable(), waterC: z.number().nullable(), wind: z.string().nullable() }).nullable(),
   notes: z.array(z.string()),
   schedule: z.array(z.object({ date: z.string().describe('YYYY-MM-DD'), text: z.string() })),

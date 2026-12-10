@@ -4,7 +4,7 @@
 // far their line moved on Monday. After it, the podium: the three fastest
 // bike splits standing on their blocks, then everyone's result against what
 // was predicted.
-import { useEffect, useRef } from 'react'
+import { useCallback } from 'react'
 import type { RaceEntry } from '@cloud/crew-race'
 import { nightAt } from '@core/avatar/figure'
 import { drawLineup, LINEUP_FEET, LINEUP_H, LINEUP_W, lineupSpots } from '@core/crew-race/scenes'
@@ -25,10 +25,13 @@ const SLOWER_S = 30
  * under the arch on the right cheering now and then, each with their time and how far their line moved on Monday.
  */
 export function ProjectedLine({ entries, me }: { entries: readonly RaceEntry[]; me: string | null }) {
-  const canvas = useRef<HTMLCanvasElement | null>(null)
   const now = useNow(60_000)
   const night = nightAt(new Date(now))
-  useEffect(() => paintArt(canvas.current, drawLineup(night)), [night])
+  // painted whenever the canvas comes (it isn't there until someone has a line, which can be a sync after the page
+  // opened) and again when day turns to night
+  const paint = useCallback((el: HTMLCanvasElement | null) => {
+    if (el) paintArt(el, drawLineup(night))
+  }, [night])
   const lined = entries.filter((e) => e.card?.line).sort((a, b) => a.card!.line!.centerS - b.card!.line!.centerS)
   if (lined.length === 0) return null
   const spots = lineupSpots(lined.map((e) => e.card!.line!.centerS))
@@ -45,7 +48,7 @@ export function ProjectedLine({ entries, me }: { entries: readonly RaceEntry[]; 
   return (
     <div className="space-y-1">
       <div className="relative w-full overflow-hidden rounded-2xl border border-line" style={{ aspectRatio: `${LINEUP_W} / ${LINEUP_H}` }} data-testid="projected-line" aria-label="The line-up">
-        <canvas ref={canvas} width={LINEUP_W} height={LINEUP_H} className="absolute inset-0 size-full" style={{ imageRendering: 'pixelated' }} aria-hidden />
+        <canvas ref={paint} width={LINEUP_W} height={LINEUP_H} className="absolute inset-0 size-full" style={{ imageRendering: 'pixelated' }} aria-hidden />
         {lined.map((e, place) => {
           const x = spots[place]!
           const move = lineMove(e.card)

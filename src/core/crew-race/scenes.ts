@@ -1,7 +1,8 @@
 // The crew page's pixel scenes, in the Pixel Road's world and palette
 // (BRAND.md, "The Pixel Road"): the crew's banner, everyone standing in their
-// kit under a start arch; the race poster's skyline, the bike course's hills;
-// and the line-up, everyone on the road to the finish arch in the order of
+// kit under a start arch; the race poster's skyline, the bike course's hills
+// (a triathlon's whole day as one landscape: the lake, the bike's hills, the
+// run's path, each under its leg in the poster's bar); and the line-up, everyone on the road to the finish arch in the order of
 // their predicted bike splits. Pure: the page blits the art
 // (features/community/crew/).
 import { Art } from '../avatar/art'
@@ -147,6 +148,155 @@ export function drawSkyline(profile: readonly ProfilePoint[], night: number, aid
     art.rect(x + 1, y - 10, 4, 3, hex('#e0383b'))
   }
   return art
+}
+
+// ---------- a triathlon's day as one landscape along the poster's foot ----------
+
+/** Where each leg's box sits across the poster, as shares of its width (the legs bar's own layout). */
+export interface StripSpans {
+  swim: readonly [number, number]
+  bike: readonly [number, number]
+  run: readonly [number, number]
+}
+
+/** Half a transition area's width, art px: T1 and T2 stand on the line between two legs' boxes. */
+const T_HALF = 6
+/** How far the beach runs up from the lake to T1, art px. */
+const SHORE = 26
+const SWIM_ARCH = '#2f6fd6'
+const FINISH_ARCH = '#e0383b'
+/** How tall an arch stands over the ground, art px (posts, then its beam): the highest ground keeps room for it. */
+const ARCH_H = 22
+
+/** A profile's heights at `n` evenly spaced points along it, m. */
+function sampled(profile: readonly ProfilePoint[], n: number): number[] {
+  const lengthM = profile.at(-1)?.distM ?? 0
+  if (n <= 0) return []
+  if (profile.length < 2 || lengthM <= 0) return Array.from({ length: n }, () => profile[0]?.ele ?? 0)
+  const out: number[] = []
+  let k = 0
+  for (let c = 0; c < n; c++) {
+    const d = ((c + 0.5) / n) * lengthM
+    while (k < profile.length - 1 && profile[k + 1]!.distM < d) k++
+    out.push(profile[k]!.ele)
+  }
+  return out
+}
+
+/**
+ * The landscape's layout: where T1 and T2 stand (art px across), the ground's height down every column (art px; the
+ * bike's hills, the run's path and the flat transition areas, one line with no step anywhere), and the lake's
+ * surface. Heights share one scale, so a run lower than the bike sits lower.
+ */
+export function stripLayout(bike: readonly ProfilePoint[], run: readonly ProfilePoint[] | null, spans: StripSpans): { t1: number; t2: number; ys: number[]; waterY: number } {
+  const w = SKYLINE_W
+  const t1 = Math.round(((spans.swim[1] + spans.bike[0]) / 2) * w)
+  const t2 = Math.round(((spans.bike[1] + spans.run[0]) / 2) * w)
+  const b = sampled(bike, Math.max(1, t2 - T_HALF - (t1 + T_HALF)))
+  const bikeStart = b[0] ?? 0
+  const bikeEnd = b.at(-1) ?? bikeStart
+  const r = run && run.length > 1 ? sampled(run, Math.max(1, w - (t2 + T_HALF))) : Array.from({ length: Math.max(1, w - (t2 + T_HALF)) }, () => bikeEnd)
+  const eles = new Array<number>(w)
+  for (let x = 0; x < w; x++) {
+    if (x <= t1 + T_HALF) eles[x] = bikeStart
+    else if (x < t2 - T_HALF) eles[x] = b[x - (t1 + T_HALF)] ?? bikeEnd
+    else if (x < t2 + T_HALF) eles[x] = (bikeEnd + (r[0] ?? bikeEnd)) / 2
+    else eles[x] = r[x - (t2 + T_HALF)] ?? r.at(-1) ?? bikeEnd
+  }
+  // smoothed across everything, so the legs run into each other with no wall
+  const smooth = eles.map((_, c) => {
+    let s = 0
+    let n = 0
+    for (let j = Math.max(0, c - 4); j <= Math.min(w - 1, c + 4); j++) {
+      s += eles[j]!
+      n++
+    }
+    return s / n
+  })
+  const land = smooth.slice(Math.max(0, t1 - T_HALF))
+  const span = Math.max(Math.max(...land) - Math.min(...land), 80)
+  // the lowest ground stands a little way up, so the lake under the swim has some depth
+  const lo = Math.min(...land) - span * 0.3
+  // the highest ground leaves room for an arch standing on it (a summit finish, a bike starting at its top)
+  const top = ARCH_H + 2
+  const ys = smooth.map((e) => Math.round(SKYLINE_H - 4 - ((e - lo) / (span * 1.3)) * (SKYLINE_H - 4 - top)))
+  return { t1, t2, ys, waterY: (ys[t1] ?? SKYLINE_H - 8) + 3 }
+}
+
+/**
+ * A triathlon's day along the foot of its poster, one landscape under the legs bar: the lake under the swim with its
+ * buoys, the beach running up to the swim exit's arch at T1, the bike course's hills with the road along their top
+ * and its aid stations' flags, the T2 arch, the run's path, and the finish arch at the end.
+ */
+export function drawRaceStrip(bike: readonly ProfilePoint[], run: readonly ProfilePoint[] | null, spans: StripSpans, night: number, aidKm: readonly number[] = []): Art {
+  const art = new Art(SKYLINE_W, SKYLINE_H)
+  if (bike.length < 2) return art
+  const { t1, t2, ys, waterY } = stripLayout(bike, run, spans)
+  const dim = (c: string) => (night >= 0.75 ? mix(hex(c), NIGHT, 0.35) : hex(c))
+  const landFrom = t1 - T_HALF
+  const shoreFrom = Math.max(0, landFrom - SHORE)
+  for (let x = 0; x < SKYLINE_W; x++) {
+    if (x < landFrom) {
+      // the lake, and the beach running up out of it
+      const t = x < shoreFrom ? 0 : (x - shoreFrom) / Math.max(1, landFrom - shoreFrom)
+      const s = t * t * (3 - 2 * t)
+      const sandY = Math.round(SKYLINE_H + (ys[landFrom]! - SKYLINE_H) * s)
+      if (sandY < SKYLINE_H) art.rect(x, sandY, 1, SKYLINE_H - sandY, dim('#d8c38a'))
+      for (let y = waterY; y < Math.min(sandY, SKYLINE_H); y++) art.dot(x, y, y < waterY + 5 ? dim('#3d7fc4') : y < waterY + 12 ? dim('#3470b0') : dim('#2b5f98'))
+      if (x < shoreFrom - 2 && (x + Math.floor(x / 7)) % 6 === 0) art.rect(x, waterY + 2 + (x % 3), 2, 1, dim('#9cc8f0'))
+      continue
+    }
+    const y = ys[x]!
+    art.rect(x, y + 1, 1, SKYLINE_H - y - 1, dim('#6aae4c'))
+    art.rect(x, y + 6, 1, SKYLINE_H - y - 6, dim('#5f9a55'))
+    art.rect(x, y + 14, 1, SKYLINE_H - y - 14, dim('#4f8547'))
+    if (x < t2) {
+      // the bike's road, with its dashes
+      art.rect(x, y - 1, 1, 2, dim('#6b6f7a'))
+      if (x % 9 < 3) art.dot(x, y - 1, hex(BRAND.board))
+    } else art.rect(x, y - 1, 1, 2, dim('#c9a46a'))
+  }
+  // the swim's buoys
+  for (let x = 8; x < shoreFrom - 6; x += 18) {
+    art.rect(x, waterY - 3, 3, 3, dim('#f08a2c'))
+    art.dot(x + 1, waterY - 4, dim('#ffd08a'))
+  }
+  // the bike's aid stations
+  const lengthM = bike.at(-1)?.distM ?? 0
+  for (const km of aidKm) {
+    if (lengthM <= 0) break
+    const x = Math.round(t1 + T_HALF + ((km * 1000) / lengthM) * (t2 - T_HALF - (t1 + T_HALF)))
+    if (x <= t1 + T_HALF || x >= t2 - T_HALF) continue
+    const y = ys[x]!
+    art.rect(x, y - 10, 1, 10, dim('#d9dee6'))
+    art.rect(x + 1, y - 10, 4, 3, dim(FINISH_ARCH))
+  }
+  // an arch: each post down to its own ground (on a slope neither floats), the beam level over the higher one
+  const arch = (x: number, color: string, w: number) => {
+    const left = ys[x]!
+    const right = ys[Math.min(SKYLINE_W - 1, x + w - 1)]!
+    const beam = Math.max(0, Math.min(left, right) - (ARCH_H - 2))
+    art.rect(x, beam, 2, left - beam, dim(color))
+    art.rect(x + w - 2, beam, 2, right - beam, dim(color))
+    art.rect(x, Math.max(0, beam - 2), w, 3, dim(color))
+    art.rect(x + 2, Math.max(0, beam - 1), w - 4, 1, dim('#f7f0e0'))
+  }
+  arch(t1 - T_HALF, SWIM_ARCH, 12)
+  arch(t2 - T_HALF, SWIM_ARCH, 12)
+  arch(SKYLINE_W - 16, FINISH_ARCH, 14)
+  return art
+}
+
+/** Where each leg's box sits across the bar when it's laid out side by side, from the legs' lengths (a leg never thinner than a fifth). */
+export function stripSpansFrom(m: { swim: number; bike: number; run: number }): StripSpans {
+  const grow = [m.swim, m.bike, m.run].map((x, _, all) => {
+    const total = all.reduce((s, v) => s + v, 0)
+    return total > 0 ? Math.max(0.2, x / total) : 1
+  })
+  const sum = grow[0]! + grow[1]! + grow[2]!
+  const a = grow[0]! / sum
+  const b = a + grow[1]! / sum
+  return { swim: [0, a], bike: [a, b], run: [b, 1] }
 }
 
 // ---------- the line-up: everyone's predicted finish, on the road to the line ----------
