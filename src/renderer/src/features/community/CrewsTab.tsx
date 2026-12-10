@@ -83,7 +83,11 @@ export function CrewsTab() {
     try {
       await community.answerCrew(c.id, accept)
       // the badge and the inbox count the invitation until the store hears
-      await Promise.all([load(), refreshCommunity()])
+      const [fresh] = await Promise.all([community.crews(), refreshCommunity()])
+      setCrews(fresh)
+      // in: straight to the crew's page, as a code does, where its race asks them in too; but only once the list says
+      // they're in (an ask taken back meanwhile, or a ban, answers without an error and leaves them out)
+      if (accept && fresh.some((x) => x.id === c.id && x.myStatus === 'member')) void navigate({ to: '/community/crew/$crewId', params: { crewId: c.id } })
     } catch (e) {
       setAnswerMsg(errorText(e))
     } finally {

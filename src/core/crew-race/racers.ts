@@ -191,6 +191,51 @@ export function crewOnCourse<T extends { userId: string }>(entries: readonly T[]
   return [...mine, ...entries.filter((e) => e.userId !== me)].slice(0, MAX_RACERS)
 }
 
+/**
+ * Everyone in the crew who hasn't joined the race, in the crew's order, the rider too. The banner stands the whole
+ * crew under the arch, so the poster says who of them isn't in.
+ */
+export function notInRace<T extends { userId: string }>(crew: readonly T[], entries: readonly { userId: string }[]): T[] {
+  const ins = new Set(entries.map((e) => e.userId))
+  return crew.filter((m) => !ins.has(m.userId))
+}
+
+/**
+ * Whether the crew page asks this rider into the race (JoinRaceNudge): a race that hasn't started, its entries known,
+ * and the rider not among them.
+ */
+export function asksToJoin<R extends { startsAt: number }>(race: R | null, entries: readonly { userId: string }[] | null, me: string | null, now: number): race is R {
+  return !!race && !!entries && !!me && now < race.startsAt && !entries.some((e) => e.userId === me)
+}
+
+/**
+ * The line beside the faces on the poster: "2 riders in" with everyone in (or the crew not known), and "1 of 2 in ·
+ * Jax isn't in yet" while some aren't, the rider named as "you" when they're one of them ("Jax and you aren't in
+ * yet"), so the names always add up to the count. `crew` is everyone in the crew, the rider too (null: not known, or
+ * past the start, when nobody can join).
+ */
+export function whoIsInWords(entries: readonly { userId: string }[], crew: readonly { userId: string; name: string }[] | null, me: string | null): string {
+  const inCount = entries.length
+  // anyone in the race the crew list doesn't have yet (it loads on its own) still counts, so it's never "3 of 2"
+  const all = crew ? new Set([...crew.map((m) => m.userId), ...entries.map((e) => e.userId)]).size : inCount
+  if (!crew || all <= inCount) return `${inCount} ${inCount === 1 ? 'rider' : 'riders'} in`
+  const out = notInRace(crew, entries)
+  const youOut = out.some((m) => m.userId === me)
+  const others = out.filter((m) => m.userId !== me).map((m) => m.name)
+  const who = youOut
+    ? others.length === 0
+      ? 'you aren’t in yet'
+      : others.length === 1
+        ? `${others[0]} and you aren’t in yet`
+        : `${others.length} others and you aren’t in yet`
+    : others.length === 1
+      ? `${others[0]} isn’t in yet`
+      : others.length === 2
+        ? `${others[0]} and ${others[1]} aren’t in yet`
+        : `${others.length} aren’t in yet`
+  return `${inCount} of ${all} in · ${who}`
+}
+
 /** How long a lap of the whole day takes on the poster, ms: an easy pace, so the picture moves without busying the page. */
 export const ROLL_LAP_MS = 60_000
 
