@@ -13,10 +13,6 @@
 -- training's going, and the line the book uses. Never their rides, power,
 -- FTP or weight. A rider who doesn't share their prediction is in the race
 -- but not in the book. After the race each rider gives their bike split.
--- Everyone in the race sees the hours each of them rode each UTC week up to
--- it, totals from shared rides as the crew board counts them. The race week
--- list and the packing list are made on each rider's device; whoever runs
--- the crew can add lines to them for everyone, and anyone else can ask to.
 --
 -- The book. Play money, settled between riders outside the app: CrankHog
 -- never holds or moves money. A bet is placed with the crew's bookie (a
@@ -36,21 +32,16 @@
 -- readable by the crew while its post is there.
 --
 -- Every table here is read and written only through the functions below.
---
--- It can run again over itself, or over any earlier draft of itself (the
--- hosted project had one): tables and indexes only if missing, columns added
--- later added if missing, every function replaced, the picture policy made
--- again. It adds no rows.
 
 -- Reports and limits: the new things riders write ----------------------------------------
 
-alter table public.reports drop constraint if exists reports_kind_check;
+alter table public.reports drop constraint reports_kind_check;
 alter table public.reports add constraint reports_kind_check
-  check (kind in ('ride', 'comment', 'rider', 'cheer', 'gift', 'crew', 'challenge', 'crew_post', 'crew_race', 'crew_list_item'));
+  check (kind in ('ride', 'comment', 'rider', 'cheer', 'gift', 'crew', 'challenge', 'crew_post', 'crew_race'));
 
-alter table public.community_limits drop constraint if exists community_limits_what_check;
+alter table public.community_limits drop constraint community_limits_what_check;
 alter table public.community_limits add constraint community_limits_what_check
-  check (what in ('crew', 'crew_invite', 'challenge', 'challenge_invite', 'duel', 'cheer', 'gift', 'wave', 'crew_post', 'crew_bet', 'crew_race', 'crew_list'));
+  check (what in ('crew', 'crew_invite', 'challenge', 'challenge_invite', 'duel', 'cheer', 'gift', 'wave', 'crew_post', 'crew_bet', 'crew_race'));
 
 /** As before, with posts, bets and races, each said plainly when there have been too many. */
 create or replace function public.count_towards_limit(p_user uuid, p_what text, p_cap integer, p_n integer default 1)
@@ -74,7 +65,6 @@ begin
       when 'crew_post' then 'That''s a lot of posts for one day. Try again tomorrow.'
       when 'crew_bet' then 'That''s a lot of bets for one day. Try again tomorrow.'
       when 'crew_race' then 'That''s a lot of races set for one day. Try again tomorrow.'
-      when 'crew_list' then 'That''s a lot added to the lists for one day. Try again tomorrow.'
       else 'That''s a lot of invitations for one day. Try again tomorrow.' end
       using errcode = '54000';
   end if;
@@ -83,7 +73,7 @@ end $$;
 
 -- Tables ---------------------------------------------------------------------------------
 
-create table if not exists public.crew_races (
+create table public.crew_races (
   id             uuid        primary key default gen_random_uuid(),
   -- one race at a time per crew
   crew_id        uuid        not null unique references public.crews (id) on delete cascade,
@@ -110,11 +100,7 @@ create table if not exists public.crew_races (
   check ((bookie is null) = (bookie_status is null))
 );
 
--- added after the first draft
-alter table public.crew_races add column if not exists swim_course jsonb
-  check (swim_course is null or (jsonb_typeof(swim_course) = 'object' and octet_length(swim_course::text) <= 196608));
-
-create table if not exists public.crew_race_entries (
+create table public.crew_race_entries (
   race_id        uuid        not null references public.crew_races (id) on delete cascade,
   user_id        uuid        not null references public.profiles (user_id) on delete cascade,
   -- the prediction (and so the book) shown to the crew
@@ -130,9 +116,9 @@ create table if not exists public.crew_race_entries (
   check ((result_status = 'finished') = (result_s is not null) or result_status is null and result_s is null)
 );
 
-create index if not exists crew_race_entries_user on public.crew_race_entries (user_id);
+create index crew_race_entries_user on public.crew_race_entries (user_id);
 
-create table if not exists public.crew_bets (
+create table public.crew_bets (
   id         uuid        primary key default gen_random_uuid(),
   race_id    uuid        not null references public.crew_races (id) on delete cascade,
   bettor     uuid        not null references public.profiles (user_id) on delete cascade,
@@ -150,10 +136,10 @@ create table if not exists public.crew_bets (
   check (counter is null or counter <> bettor)
 );
 
-create index if not exists crew_bets_race on public.crew_bets (race_id);
+create index crew_bets_race on public.crew_bets (race_id);
 
 -- what one rider owed another after a race, marked settled by the one owed
-create table if not exists public.crew_squares (
+create table public.crew_squares (
   race_id uuid          not null references public.crew_races (id) on delete cascade,
   payer   uuid          not null references public.profiles (user_id) on delete cascade,
   payee   uuid          not null references public.profiles (user_id) on delete cascade,
@@ -163,7 +149,7 @@ create table if not exists public.crew_squares (
   check (payer <> payee)
 );
 
-create table if not exists public.crew_posts (
+create table public.crew_posts (
   id         uuid        primary key default gen_random_uuid(),
   crew_id    uuid        not null references public.crews (id) on delete cascade,
   author     uuid        not null references public.profiles (user_id) on delete cascade,
@@ -182,30 +168,15 @@ create table if not exists public.crew_posts (
   check (picture is null or picture = author::text || '/crew/' || id::text || '.jpg')
 );
 
-create index if not exists crew_posts_crew on public.crew_posts (crew_id, created_at desc);
-create index if not exists crew_posts_mentions on public.crew_posts using gin (mentions);
+create index crew_posts_crew on public.crew_posts (crew_id, created_at desc);
+create index crew_posts_mentions on public.crew_posts using gin (mentions);
 
-create table if not exists public.crew_post_reactions (
+create table public.crew_post_reactions (
   post_id uuid not null references public.crew_posts (id) on delete cascade,
   user_id uuid not null references public.profiles (user_id) on delete cascade,
   kind    text not null check (kind in ('fire', 'strong', 'chapeau', 'hog')),
   primary key (post_id, user_id, kind)
 );
-
--- a line on the race week list or the packing list, added by whoever runs the crew or asked for by anyone in it
-create table if not exists public.crew_race_list_items (
-  id         uuid        primary key default gen_random_uuid(),
-  race_id    uuid        not null references public.crew_races (id) on delete cascade,
-  list       text        not null check (list in ('week', 'pack')),
-  -- where it goes: a day (YYYY-MM-DD) on the race week list, a part of the packing list, or nowhere in particular
-  slot       text        check (slot is null or slot ~ '^(\d{4}-\d{2}-\d{2}|swim|bike|run|morning)$'),
-  body       text        not null check (char_length(body) between 1 and 120),
-  author     uuid        not null references public.profiles (user_id) on delete cascade,
-  status     text        not null check (status in ('asked', 'added')),
-  created_at timestamptz not null default now()
-);
-
-create index if not exists crew_race_list_items_race on public.crew_race_list_items (race_id);
 
 alter table public.crew_races enable row level security;
 alter table public.crew_race_entries enable row level security;
@@ -213,16 +184,14 @@ alter table public.crew_bets enable row level security;
 alter table public.crew_squares enable row level security;
 alter table public.crew_posts enable row level security;
 alter table public.crew_post_reactions enable row level security;
-alter table public.crew_race_list_items enable row level security;
 -- nobody reads or writes these tables directly: only through the functions below
-revoke all on public.crew_races, public.crew_race_entries, public.crew_bets, public.crew_squares, public.crew_posts, public.crew_post_reactions,
-  public.crew_race_list_items
+revoke all on public.crew_races, public.crew_race_entries, public.crew_bets, public.crew_squares, public.crew_posts, public.crew_post_reactions
   from public, anon, authenticated;
 
 -- Helpers --------------------------------------------------------------------------------
 
 /** The rider asking, refused when signed out or out of Community. */
-create or replace function public.crew_me() returns uuid
+create function public.crew_me() returns uuid
 language plpgsql stable security definer set search_path = '' as $$
 declare
   me uuid := auth.uid();
@@ -237,7 +206,7 @@ begin
 end $$;
 
 /** The race's crew, when the rider asking is a member of it; refused otherwise. */
-create or replace function public.race_crew(p_race uuid) returns uuid
+create function public.race_crew(p_race uuid) returns uuid
 language plpgsql stable security definer set search_path = '' as $$
 declare
   crew uuid;
@@ -250,7 +219,7 @@ begin
 end $$;
 
 /** A line on the smack board about something a rider did. */
-create or replace function public.crew_line(p_crew uuid, p_author uuid, p_kind text, p_data jsonb) returns void
+create function public.crew_line(p_crew uuid, p_author uuid, p_kind text, p_data jsonb) returns void
 language sql security definer set search_path = '' as $$
   insert into public.crew_posts (crew_id, author, kind, data) values (p_crew, p_author, p_kind, p_data)
 $$;
@@ -262,7 +231,7 @@ $$;
  * bunch, info, bike_course, run_course and swim_course; a key left out keeps what's there (a new race needs name, race_on,
  * starts_at and kind). A name the moderator took down can't come back.
  */
-create or replace function public.set_crew_race(p_crew uuid, p jsonb)
+create function public.set_crew_race(p_crew uuid, p jsonb)
 returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -303,7 +272,7 @@ begin
 end $$;
 
 /** Takes the crew's race away, with its entries, bets and settling up: whoever runs the crew. */
-create or replace function public.clear_crew_race(p_crew uuid)
+create function public.clear_crew_race(p_crew uuid)
 returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -316,9 +285,7 @@ begin
 end $$;
 
 /** The crew's race, for a member: its name and facts held back while reported (but from whoever set them). */
--- (a draft returned one column fewer, which "or replace" can't change)
-drop function if exists public.crew_race(uuid);
-create or replace function public.crew_race(p_crew uuid)
+create function public.crew_race(p_crew uuid)
 returns table (id uuid, name text, race_on date, starts_at timestamptz, kind text, bunch boolean, info jsonb,
                bike_course jsonb, run_course jsonb, swim_course jsonb, bookie uuid, bookie_status text, bookie_name text, set_by uuid, updated_at timestamptz)
 language sql stable security definer set search_path = '' as $$
@@ -334,7 +301,7 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 /** Joins the crew's race, sharing the prediction (and so being in the book) or not. */
-create or replace function public.join_crew_race(p_race uuid, p_shares boolean)
+create function public.join_crew_race(p_race uuid, p_shares boolean)
 returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -350,7 +317,7 @@ begin
 end $$;
 
 /** Leaves the race. Bets that name this rider are void once results are due. */
-create or replace function public.leave_crew_race(p_race uuid)
+create function public.leave_crew_race(p_race uuid)
 returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -360,7 +327,7 @@ begin
 end $$;
 
 /** This rider's card (src/core/crew-race/card.ts), from their own device, and whether the crew sees it. */
-create or replace function public.save_race_card(p_race uuid, p_card jsonb, p_shares boolean)
+create function public.save_race_card(p_race uuid, p_card jsonb, p_shares boolean)
 returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -373,7 +340,7 @@ end $$;
  * This rider's bike split (or that they didn't finish or start), from the day before the race (a day's grace for time
  * zones) to two weeks after it. The first one, and any change, goes on the smack board.
  */
-create or replace function public.save_race_result(p_race uuid, p_status text, p_seconds integer)
+create function public.save_race_result(p_race uuid, p_status text, p_seconds integer)
 returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -405,7 +372,7 @@ end $$;
  * Anyone kept apart from the rider asking is left out; a rider a report holds back shows as "Rider", with no photo,
  * avatar or coach's note.
  */
-create or replace function public.crew_race_entries(p_race uuid)
+create function public.crew_race_entries(p_race uuid)
 returns table (user_id uuid, display_name text, photo text, avatar jsonb, shares boolean, card jsonb,
                result_status text, result_s integer, joined_at timestamptz)
 language sql stable security definer set search_path = '' as $$
@@ -433,7 +400,7 @@ $$;
 -- The bookie -----------------------------------------------------------------------------
 
 /** Whoever runs the crew asks a member to run the book (themselves: at once). Not once the book has bets. */
-create or replace function public.ask_bookie(p_race uuid, p_user uuid)
+create function public.ask_bookie(p_race uuid, p_user uuid)
 returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -456,7 +423,7 @@ begin
 end $$;
 
 /** The rider asked says yes (and runs the book) or no. */
-create or replace function public.answer_bookie(p_race uuid, p_accept boolean)
+create function public.answer_bookie(p_race uuid, p_accept boolean)
 returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -475,7 +442,7 @@ begin
 end $$;
 
 /** No bookie any more (asked by whoever runs the crew, or the bookie): not once the book has bets. */
-create or replace function public.drop_bookie(p_race uuid)
+create function public.drop_bookie(p_race uuid)
 returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -492,7 +459,7 @@ begin
 end $$;
 
 /** Races whose owner asked this rider to run the book, waiting for an answer. */
-create or replace function public.my_bookie_asks()
+create function public.my_bookie_asks()
 returns table (race_id uuid, crew_id uuid, crew_name text, race_name text, race_on date)
 language sql stable security definer set search_path = '' as $$
   select r.id, c.id,
@@ -513,7 +480,7 @@ $$;
  * ride on a line that names them: the bettor can't have an over on themselves, or bet a rival to beat them; the
  * other side (the bookie, or whoever takes an offer) can't be the rider an under, a head to head or a fastest backs.
  */
-create or replace function public.crew_bet_problem(p_race uuid, p_legs jsonb, p_bettor uuid, p_via text, p_counter uuid)
+create function public.crew_bet_problem(p_race uuid, p_legs jsonb, p_bettor uuid, p_via text, p_counter uuid)
 returns text
 language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -596,7 +563,7 @@ end $$;
  * Places a bet before the race starts: with the bookie (taken at once) or offered to the crew. The app works out the
  * odds from the riders' lines; play money, $1 to $100. It goes on the smack board.
  */
-create or replace function public.place_bet(p_race uuid, p_via text, p_legs jsonb, p_odds integer, p_stake integer)
+create function public.place_bet(p_race uuid, p_via text, p_legs jsonb, p_odds integer, p_stake integer)
 returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -628,7 +595,7 @@ begin
 end $$;
 
 /** Takes the other side of a crew-mate's offer, before the race starts. */
-create or replace function public.take_bet(p_bet uuid)
+create function public.take_bet(p_bet uuid)
 returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -662,7 +629,7 @@ begin
 end $$;
 
 /** Withdraws an offer nobody has taken. */
-create or replace function public.cancel_bet(p_bet uuid)
+create function public.cancel_bet(p_bet uuid)
 returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -672,7 +639,7 @@ begin
 end $$;
 
 /** The race's bets, but any between the rider asking and someone kept apart from them. */
-create or replace function public.crew_race_bets(p_race uuid)
+create function public.crew_race_bets(p_race uuid)
 returns table (id uuid, bettor uuid, counter uuid, via text, legs jsonb, odds integer, stake integer, created_at timestamptz, taken_at timestamptz)
 language sql stable security definer set search_path = '' as $$
   select b.id, b.bettor, b.counter, b.via, b.legs, b.odds, b.stake, b.created_at, b.taken_at
@@ -686,7 +653,7 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 /** Whoever is owed marks a crew-mate's debt from the race settled (paid outside the app), or takes the mark back. */
-create or replace function public.mark_square(p_race uuid, p_payer uuid, p_amount numeric, p_on boolean)
+create function public.mark_square(p_race uuid, p_payer uuid, p_amount numeric, p_on boolean)
 returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -705,7 +672,7 @@ begin
   perform public.crew_line(crew, me, 'square', jsonb_build_object('race', p_race, 'payer', p_payer, 'amount', round(p_amount, 2)));
 end $$;
 
-create or replace function public.crew_race_squares(p_race uuid)
+create function public.crew_race_squares(p_race uuid)
 returns table (payer uuid, payee uuid, amount numeric, at timestamptz)
 language sql stable security definer set search_path = '' as $$
   select s.payer, s.payee, s.amount, s.at
@@ -718,7 +685,7 @@ $$;
  * What each crew-mate wears (their avatar: item and colour ids, as on a friend's profile), for the crew's banner and
  * the smack board. Anyone kept apart from the rider asking is left out; a rider a report holds back has none.
  */
-create or replace function public.crew_avatars(p_crew uuid)
+create function public.crew_avatars(p_crew uuid)
 returns table (user_id uuid, avatar jsonb)
 language sql stable security definer set search_path = '' as $$
   select m.user_id, case when m.user_id <> (select auth.uid()) and public.held_back('rider', m.user_id) then null else p.avatar end
@@ -730,155 +697,13 @@ language sql stable security definer set search_path = '' as $$
     and (m.user_id = (select auth.uid()) or not public.kept_apart((select auth.uid()), m.user_id))
 $$;
 
--- Training hours -------------------------------------------------------------------------
-
-/**
- * The hours everyone in the race rode each UTC week, from their shared rides as the crew board counts them, for the
- * twelve weeks up to the race (or up to this week while it's further off than that). Totals over whole UTC weeks,
- * the same for friends and crew-mates who aren't, so nothing narrows down to one ride: the crew board's own rule.
- */
-create or replace function public.crew_race_hours(p_race uuid)
-returns table (user_id uuid, week date, moving_s double precision)
-language sql stable security definer set search_path = '' as $$
-  with r as (
-    select x.id, date_trunc('week', least(x.race_on::timestamp, now() at time zone 'UTC')) as last_week
-    from public.crew_races x
-    where x.id = p_race and public.in_crew(x.crew_id, (select auth.uid())) and not public.is_banned((select auth.uid()))
-  )
-  select e.user_id, w.week::date,
-         public.ride_total(e.user_id, 'time', w.week at time zone 'UTC', (w.week + interval '7 days') at time zone 'UTC')
-  from r
-  join public.crew_race_entries e on e.race_id = r.id
-  cross join lateral generate_series(r.last_week - interval '11 weeks', r.last_week, interval '1 week') as w(week)
-  where not public.is_banned(e.user_id)
-    and (e.user_id = (select auth.uid()) or not public.kept_apart((select auth.uid()), e.user_id))
-  order by e.user_id, w.week
-$$;
-
--- Race week and the packing list -----------------------------------------------------------
-
-/** Whether this rider runs the race's crew. */
-create or replace function public.runs_race_crew(p_race uuid, p_user uuid) returns boolean
-language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from public.crew_races r join public.crews c on c.id = r.crew_id where r.id = p_race and c.owner = p_user)
-$$;
-
-/**
- * Adds a line to the race week list or the packing list: whoever runs the crew adds it for everyone at once; anyone
- * else asks, and it waits (seen by them and the owner) until the owner adds it or says no. The app refuses a listed
- * word. Sixty lines a list, ten asks waiting per rider, forty a day.
- */
-create or replace function public.add_race_list_item(p_race uuid, p_list text, p_slot text, p_body text)
-returns uuid
-language plpgsql security definer set search_path = '' as $$
-declare
-  me uuid := public.crew_me();
-  crew uuid := public.race_crew(p_race);
-  owner boolean := public.runs_race_crew(p_race, me);
-  words text := btrim(coalesce(p_body, ''));
-  made uuid;
-begin
-  if p_list not in ('week', 'pack') then
-    raise exception 'That list isn''t there.';
-  end if;
-  if char_length(words) not between 1 and 120 then
-    raise exception 'Keep it to 120 characters.';
-  end if;
-  if (select count(*) from public.crew_race_list_items i where i.race_id = p_race and i.list = p_list) >= 60 then
-    raise exception 'That list is full.';
-  end if;
-  if not owner and (select count(*) from public.crew_race_list_items i where i.race_id = p_race and i.author = me and i.status = 'asked') >= 10 then
-    raise exception 'You''ve asked for ten things already. Wait for an answer first.';
-  end if;
-  perform public.count_towards_limit(me, 'crew_list', 40);
-  insert into public.crew_race_list_items (race_id, list, slot, body, author, status)
-    values (p_race, p_list, p_slot, words, me, case when owner then 'added' else 'asked' end)
-    returning id into made;
-  return made;
-end $$;
-
-/** Whoever runs the crew adds a line someone asked for, or says no and it goes. */
-create or replace function public.answer_race_list_item(p_item uuid, p_accept boolean)
-returns void
-language plpgsql security definer set search_path = '' as $$
-declare
-  me uuid := public.crew_me();
-  race uuid;
-begin
-  select i.race_id into race from public.crew_race_list_items i where i.id = p_item and i.status = 'asked';
-  if race is null then
-    return;
-  end if;
-  if not public.runs_race_crew(race, me) then
-    raise exception 'Only whoever runs the crew adds to the lists.';
-  end if;
-  if p_accept then
-    update public.crew_race_list_items set status = 'added' where id = p_item;
-  else
-    delete from public.crew_race_list_items where id = p_item;
-  end if;
-end $$;
-
-/** Takes a line off: whoever runs the crew, any line; anyone else, their own ask while it waits. */
-create or replace function public.drop_race_list_item(p_item uuid)
-returns void
-language plpgsql security definer set search_path = '' as $$
-declare
-  me uuid := public.crew_me();
-begin
-  delete from public.crew_race_list_items i
-  where i.id = p_item and (public.runs_race_crew(i.race_id, me) or (i.author = me and i.status = 'asked'));
-end $$;
-
-/** The lines on the race's lists: those added, and asks waiting (to whoever asked and whoever runs the crew). */
-create or replace function public.crew_race_list(p_race uuid)
-returns table (id uuid, list text, slot text, body text, author uuid, author_name text, status text, created_at timestamptz)
-language sql stable security definer set search_path = '' as $$
-  select i.id, i.list, i.slot, i.body, i.author,
-         case when i.author <> (select auth.uid()) and public.held_back('rider', i.author) then 'Rider' else p.display_name end,
-         i.status, i.created_at
-  from public.crew_race_list_items i
-  join public.crew_races r on r.id = i.race_id
-  join public.profiles p on p.user_id = i.author
-  where i.race_id = p_race
-    and public.in_crew(r.crew_id, (select auth.uid()))
-    and not public.is_banned((select auth.uid()))
-    and not public.is_banned(i.author)
-    and (i.author = (select auth.uid()) or not public.kept_apart((select auth.uid()), i.author))
-    and (i.author = (select auth.uid()) or not public.held_back('crew_list_item', i.id))
-    and (i.status = 'added' or i.author = (select auth.uid()) or public.runs_race_crew(i.race_id, (select auth.uid())))
-  order by i.created_at
-$$;
-
-/** Lines crew-mates asked to add to the lists of races in crews this rider runs, waiting for an answer. */
-create or replace function public.my_race_list_asks()
-returns table (id uuid, race_id uuid, crew_id uuid, crew_name text, race_name text, list text, body text, author uuid, author_name text, created_at timestamptz)
-language sql stable security definer set search_path = '' as $$
-  select i.id, r.id, c.id,
-         case when public.held_back('crew', c.id) or public.under_review('crew', c.id) then 'Crew' else c.name end,
-         case when public.held_back('crew_race', r.id) or public.under_review('crew_race', r.id) then 'Race' else r.name end,
-         i.list, i.body, i.author,
-         case when public.held_back('rider', i.author) then 'Rider' else p.display_name end,
-         i.created_at
-  from public.crew_race_list_items i
-  join public.crew_races r on r.id = i.race_id
-  join public.crews c on c.id = r.crew_id
-  join public.profiles p on p.user_id = i.author
-  where c.owner = (select auth.uid()) and i.status = 'asked'
-    and not public.is_banned((select auth.uid()))
-    and not public.is_banned(i.author)
-    and not public.kept_apart((select auth.uid()), i.author)
-    and not public.held_back('crew_list_item', i.id)
-  order by i.created_at
-$$;
-
 -- The smack board ------------------------------------------------------------------------
 
 /**
  * Posts to the crew's smack board: words (the app refuses a listed word), a sticker, a picture already put in the
  * poster's own folder as '<them>/crew/<id>.jpg', or any of them, mentioning crew-mates. 200 a day.
  */
-create or replace function public.post_to_crew(p_crew uuid, p_id uuid, p_body text, p_sticker text, p_picture boolean, p_mentions uuid[])
+create function public.post_to_crew(p_crew uuid, p_id uuid, p_body text, p_sticker text, p_picture boolean, p_mentions uuid[])
 returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -898,7 +723,7 @@ begin
 end $$;
 
 /** Takes a post down: its author, or whoever runs the crew. */
-create or replace function public.delete_crew_post(p_post uuid)
+create function public.delete_crew_post(p_post uuid)
 returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -909,7 +734,7 @@ begin
       and (p.author = me or exists (select 1 from public.crews c where c.id = p.crew_id and c.owner = me));
 end $$;
 
-create or replace function public.react_crew_post(p_post uuid, p_kind text, p_on boolean)
+create function public.react_crew_post(p_post uuid, p_kind text, p_on boolean)
 returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -930,7 +755,7 @@ end $$;
  * The smack board, newest first, before `p_before`: each post with its author's name and photo and its reactions.
  * A reported post is held back from everyone but its author; anyone kept apart from the rider asking is left out.
  */
-create or replace function public.crew_posts_page(p_crew uuid, p_before timestamptz, p_limit integer)
+create function public.crew_posts_page(p_crew uuid, p_before timestamptz, p_limit integer)
 returns table (id uuid, author uuid, display_name text, photo text, kind text, body text, sticker text, picture text,
                mentions uuid[], data jsonb, reactions jsonb, created_at timestamptz)
 language sql stable security definer set search_path = '' as $$
@@ -954,7 +779,7 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 /** Posts from the last two weeks that mention this rider, for the Inbox. */
-create or replace function public.my_crew_mentions(p_since timestamptz)
+create function public.my_crew_mentions(p_since timestamptz)
 returns table (id uuid, crew_id uuid, crew_name text, author uuid, display_name text, body text, created_at timestamptz)
 language sql stable security definer set search_path = '' as $$
   select p.id, p.crew_id,
@@ -974,7 +799,7 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 /** A smack board picture may be read by the crew while its post is there and not held back. */
-create or replace function public.crew_picture_visible(p_name text) returns boolean
+create function public.crew_picture_visible(p_name text) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (
     select 1 from public.crew_posts p
@@ -984,7 +809,6 @@ language sql stable security definer set search_path = '' as $$
   )
 $$;
 
-drop policy if exists crankhog_crew_read_pictures on storage.objects;
 create policy crankhog_crew_read_pictures on storage.objects
   for select to authenticated
   using (bucket_id = 'crankhog' and name like '%/crew/%' and public.crew_picture_visible(name));
@@ -992,8 +816,8 @@ create policy crankhog_crew_read_pictures on storage.objects
 -- Reports ------------------------------------------------------------------------------------
 
 /**
- * As before (*_community_profiles_fixes.sql), and posts on a smack board, a crew race's name and facts, and the lines
- * on its race week and packing lists can be reported by anyone in the crew; a rider's report also carries the coach's notes on their race lines.
+ * As before (*_community_profiles_fixes.sql), and posts on a smack board and a crew race's name and facts can be
+ * reported by anyone in the crew; a rider's report also carries the coach's notes on their race lines.
  */
 create or replace function public.reports_before_insert() returns trigger
 language plpgsql security definer set search_path = '' as $$
@@ -1064,12 +888,6 @@ begin
       into owner, body
       from public.crew_races r
       where r.id = new.target_id and public.in_crew(r.crew_id, me);
-  elsif new.kind = 'crew_list_item' then
-    select i.author, case i.list when 'week' then 'Race week list: ' else 'Packing list: ' end || i.body
-      into owner, body
-      from public.crew_race_list_items i
-      join public.crew_races r on r.id = i.race_id
-      where i.id = new.target_id and public.in_crew(r.crew_id, me);
   else
     -- a friend, a request either way, someone you blocked, someone whose comment you can see, or a crew-mate
     -- the photo's fingerprint, so a new photo isn't taken for the one the moderator already found fine
@@ -1110,8 +928,8 @@ begin
 end $$;
 
 /**
- * As before, and: a smack board post taken down is deleted (its picture can't be read once the post is gone), and so
- * is a line on a race's lists; a crew race's name taken down becomes "Race" and its facts go; a rider taken down loses the coach's notes on their lines.
+ * As before, and: a smack board post taken down is deleted (its picture can't be read once the post is gone); a crew
+ * race's name taken down becomes "Race" and its facts go; a rider taken down loses the coach's notes on their lines.
  */
 create or replace function public.moderate(p_report uuid, p_action text)
 returns text
@@ -1145,8 +963,6 @@ begin
     delete from public.crew_posts where id = r.target_id;
   elsif r.kind = 'crew_race' then
     update public.crew_races set name = 'Race', info = null where id = r.target_id;
-  elsif r.kind = 'crew_list_item' then
-    delete from public.crew_race_list_items where id = r.target_id;
   elsif r.kind = 'rider' then
     update public.profiles set display_name = 'Rider', photo = null, status = null, card = card - 'race' - 'coach' - 'wrapped' where user_id = r.rider;
     update public.crew_race_entries set card = card #- '{line,note}' where user_id = r.rider and card is not null;
@@ -1168,7 +984,6 @@ revoke execute on function public.crew_me() from public, anon, authenticated;
 revoke execute on function public.race_crew(uuid) from public, anon, authenticated;
 revoke execute on function public.crew_line(uuid, uuid, text, jsonb) from public, anon, authenticated;
 revoke execute on function public.crew_bet_problem(uuid, jsonb, uuid, text, uuid) from public, anon, authenticated;
-revoke execute on function public.runs_race_crew(uuid, uuid) from public, anon, authenticated;
 -- the Storage policy calls it as the rider
 revoke execute on function public.crew_picture_visible(text) from public, anon;
 grant execute on function public.crew_picture_visible(text) to authenticated;
@@ -1197,12 +1012,6 @@ revoke execute on function public.react_crew_post(uuid, text, boolean) from publ
 revoke execute on function public.crew_posts_page(uuid, timestamptz, integer) from public, anon;
 revoke execute on function public.my_crew_mentions(timestamptz) from public, anon;
 revoke execute on function public.crew_avatars(uuid) from public, anon;
-revoke execute on function public.crew_race_hours(uuid) from public, anon;
-revoke execute on function public.add_race_list_item(uuid, text, text, text) from public, anon;
-revoke execute on function public.answer_race_list_item(uuid, boolean) from public, anon;
-revoke execute on function public.drop_race_list_item(uuid) from public, anon;
-revoke execute on function public.crew_race_list(uuid) from public, anon;
-revoke execute on function public.my_race_list_asks() from public, anon;
 
 grant execute on function public.set_crew_race(uuid, jsonb) to authenticated;
 grant execute on function public.clear_crew_race(uuid) to authenticated;
@@ -1228,9 +1037,3 @@ grant execute on function public.react_crew_post(uuid, text, boolean) to authent
 grant execute on function public.crew_posts_page(uuid, timestamptz, integer) to authenticated;
 grant execute on function public.my_crew_mentions(timestamptz) to authenticated;
 grant execute on function public.crew_avatars(uuid) to authenticated;
-grant execute on function public.crew_race_hours(uuid) to authenticated;
-grant execute on function public.add_race_list_item(uuid, text, text, text) to authenticated;
-grant execute on function public.answer_race_list_item(uuid, boolean) to authenticated;
-grant execute on function public.drop_race_list_item(uuid) to authenticated;
-grant execute on function public.crew_race_list(uuid) to authenticated;
-grant execute on function public.my_race_list_asks() to authenticated;
