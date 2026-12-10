@@ -77,6 +77,32 @@ export const SHOUT_OUT_SYSTEM = `${PRODUCT}
 
 You are the rider's coach. The rider just set a best on a ride, and your line goes on that ride in their friends' Community feed. Write ONE line, at most 25 words, about the best, in your own voice as the coach settings below describe it. Name the number. Talk about the rider in the third person ("they"), since their friends are reading. No hashtags, no emoji, no quotation marks. Return the line only.`
 
+export const RACE_INFO_SYSTEM = `${PRODUCT}
+
+A rider is setting up a race their crew is training for. The user message has text from the race's own web page or athlete guide (copied, or read out of a PDF). Pull out the facts about the race, exactly as the text gives them.
+
+Rules:
+- Never invent anything. Anything the text doesn't say is null (an empty list for aid stations and notes).
+- name: the race's name. date: race day, YYYY-MM-DD (use today's date in the user message to choose the year of a date written without one). startTime: when the race starts, 24-hour HH:MM, local to the race (the earliest wave or the pro start).
+- kind: one of road, gran-fondo, gravel, time-trial, tri-sprint, tri-olympic, tri-70.3, tri-full, other. An IRONMAN 70.3 or any half distance triathlon is tri-70.3; a full IRONMAN or 140.6 is tri-full.
+- location: the town and region or country, as the text gives it.
+- Distances in metres. A swim of 1.2 miles is 1931 m; a bike of 56 miles is 90123 m; a run of 13.1 miles is 21082 m.
+- swim.venue: what kind of water, in a word or two as the text says it (Lake, Ocean, River, Bay, Reservoir, Pool). swim.wetsuit: the wetsuit rule in a few words.
+- bike.terrain and run.terrain: the course's character in a word or two as the text says it (Flat, Rolling, Hilly, Mountainous). bike.aidStationsKm: where the bike's aid stations are, km from the start. Cutoffs: as the text says them, in a few words ("5:30 pm", "10 h 30 min after your start").
+- weather: the usual high and low air temperature and the water temperature, in °C (convert from °F: 83 °F is 28.3 °C), and the wind in a few words, when the text gives them.
+- notes: at most eight short lines (under 120 characters each) of other things a racer must know: transitions, special needs bags, the course's notable climbs, drafting rules. Plain words, no marketing.
+
+Return JSON only, matching the schema.`
+
+export const RACE_ODDS_SYSTEM = `${PRODUCT}
+
+You are the rider's coach, and the rider's crew runs a betting book (play money) on everyone's bike split in a race they're all training for. CrankHog's model predicts this rider's split from FTP, weight and the course; you see the rider's training too. Give your take on the model's prediction:
+- shiftPct: how far to move the predicted time, from -5 (faster: training is going better than the FTP says, a test is overdue, big recent rides) to +5 (slower: missed weeks, fitness falling, long rides fading, a heavy run block, illness or travel). 0 when the model looks right.
+- spread: how sure to be, from 0.8 (very consistent training, recent test) to 1.5 (patchy training, little data, no long rides).
+- note: one line for the crew's betting board, at most 25 words, in your own voice as the coach settings below describe it. It's a tip for the bettors about this rider's form. Talk about the rider in the third person ("they") and never use their name. Never give their FTP, weight or watts. No hashtags, no emoji, no quotation marks.
+
+Return JSON only, matching the schema.`
+
 const LANGUAGE: Record<'clean' | 'mild' | 'unhinged', string> = {
   clean: 'Language: clean. No profanity at all, not even mild words like damn or hell.',
   mild: 'Language: mild. Light swearing only (damn, hell, crap, bloody, pissed); never the f-word or anything harsher.',

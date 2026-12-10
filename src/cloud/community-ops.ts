@@ -3,7 +3,15 @@
 // 'community' channel through here.
 import type { CommunityOp } from '@shared/ipc/contract'
 import type { ActivityPush } from '@core/community/activity'
+import { readRaceCard } from '@core/crew-race/card'
+import { readCourse, type SharedCourse } from '@core/crew-race/course'
+import { readInfo } from '@core/crew-race/info'
 import type { CommunityApi, ProfilePush } from './community'
+
+const refuseCourse = (c: SharedCourse | null): SharedCourse => {
+  if (!c) throw new Error('That course isn’t one this app can read.')
+  return c
+}
 
 export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promise<unknown> {
   switch (op.op) {
@@ -122,5 +130,64 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.deleteChallenge(op.id)
     case 'challengeBoard':
       return api.challengeBoard(op.id)
+    // a crew's race, its book and its smack board: shapes checked by CommunityOpSchema, read again by the readers
+    case 'crewRace':
+      return api.race.race(op.crew)
+    case 'setCrewRace': {
+      const { info, bikeCourse, runCourse, ...rest } = op.patch
+      return api.race.setRace(op.crew, {
+        ...rest,
+        ...(info !== undefined ? { info: info === null ? null : readInfo(info) } : {}),
+        ...(bikeCourse !== undefined ? { bikeCourse: bikeCourse === null ? null : refuseCourse(readCourse(bikeCourse)) } : {}),
+        ...(runCourse !== undefined ? { runCourse: runCourse === null ? null : refuseCourse(readCourse(runCourse)) } : {}),
+      })
+    }
+    case 'clearCrewRace':
+      return api.race.clearRace(op.crew)
+    case 'joinCrewRace':
+      return api.race.join(op.race, op.shares)
+    case 'leaveCrewRace':
+      return api.race.leave(op.race)
+    case 'saveRaceCard': {
+      const card = readRaceCard(op.card)
+      if (!card) throw new Error('That race card isn’t one this app knows.')
+      return api.race.saveCard(op.race, card, op.shares)
+    }
+    case 'saveRaceResult':
+      return api.race.saveResult(op.race, op.status, op.seconds)
+    case 'raceEntries':
+      return api.race.entries(op.race)
+    case 'askBookie':
+      return api.race.askBookie(op.race, op.user)
+    case 'answerBookie':
+      return api.race.answerBookie(op.race, op.accept)
+    case 'dropBookie':
+      return api.race.dropBookie(op.race)
+    case 'bookieAsks':
+      return api.race.bookieAsks()
+    case 'placeBet':
+      return api.race.placeBet(op.race, op.via, op.legs, op.odds, op.stake)
+    case 'takeBet':
+      return api.race.takeBet(op.id)
+    case 'cancelBet':
+      return api.race.cancelBet(op.id)
+    case 'raceBets':
+      return api.race.bets(op.race)
+    case 'markSquare':
+      return api.race.markSquare(op.race, op.payer, op.amount, op.on)
+    case 'raceSquares':
+      return api.race.squares(op.race)
+    case 'crewPost':
+      return api.race.post(op.crew, op.post)
+    case 'deleteCrewPost':
+      return api.race.deletePost(op.id)
+    case 'reactCrewPost':
+      return api.race.react(op.id, op.kind, op.on)
+    case 'crewPosts':
+      return api.race.posts(op.crew, op.before, op.limit)
+    case 'crewMentions':
+      return api.race.mentions(op.since)
+    case 'crewPicture':
+      return api.race.picture(op.path)
   }
 }

@@ -1,8 +1,9 @@
-// One crew: its board (this week, this month, or since its journey began),
-// who's in it, asking friends in, and the journey it rides together, every
-// member's distance counting towards one shared dot.
+// One crew, in three tabs: the race it trains for (countdown, predictions,
+// the book, results), its board (this week, this month, or since its journey
+// began), who's in it, asking friends in, and the journey it rides together,
+// every member's distance counting towards one shared dot; and its smack board.
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from '@tanstack/react-router'
+import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { ArrowLeft, Flag, LogOut, MapPinned, Pencil, Trash2, UserPlus } from 'lucide-react'
 import { periodWindow } from '@core/community/boards'
 import { hasBlockedWords } from '@core/community/filter'
@@ -20,11 +21,14 @@ import { Segmented } from '../../ui/Segmented'
 import { useNow } from '../../ui/useNow'
 import { formatMetric } from './metric'
 import { SafetyDialogs, SafetyMenu } from './safety'
+import { RaceTab } from './crew/RaceTab'
+import { SmackBoard } from './crew/SmackBoard'
 import { Empty, RiderFace } from './shared'
 import { TermsGate } from './TermsGate'
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 type Period = 'week' | 'month' | 'journey'
+type Tab = 'race' | 'board' | 'smack'
 const BOARD: SocialMetric[] = ['distance', 'time', 'climb', 'tss']
 
 /** The way back to the Crews tab, above everything on the page. */
@@ -65,6 +69,9 @@ function CrewView() {
   const [renaming, setRenaming] = useState<string | null>(null)
   const [invite, setInvite] = useState('')
   const [confirm, setConfirm] = useState<'leave' | 'delete' | null>(null)
+  const search = useSearch({ from: '/community/crew/$crewId' })
+  const [tab, setTab] = useState<Tab>(search.tab === 'board' || search.tab === 'smack' ? search.tab : 'race')
+  const myName = useCommunity((s) => s.profile?.displayName ?? 'You')
 
   const loadCrew = () =>
     community
@@ -136,6 +143,8 @@ function CrewView() {
   const ranked = [...members].sort((a, b) => valueOf(b) - valueOf(a))
   const total = members.reduce((s, m) => s + valueOf(m), 0)
   const isFriend = (id: string) => friends.some((f) => f.userId === id) || id === me
+  // crew-mates' names for the race, the book and the smack board
+  const people = new Map<string, string>((board ?? []).filter((m) => m.status === 'member').map((m) => [m.userId, m.userId === me ? myName : m.name]))
 
   return wrap(
     <>
@@ -207,7 +216,23 @@ function CrewView() {
         </p>
       )}
 
-      <div className="space-y-4">
+      <Segmented
+        ariaLabel="Crew"
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: 'race', label: 'Race' },
+          { value: 'board', label: 'Board' },
+          { value: 'smack', label: 'Smack board' },
+        ]}
+      />
+      <div className="mt-4" hidden={tab !== 'race'}>
+        {tab === 'race' && <RaceTab crew={crew} me={me} people={people} />}
+      </div>
+      <div className="mt-4" hidden={tab !== 'smack'}>
+        {tab === 'smack' && <SmackBoard crew={crew} me={me} people={people} />}
+      </div>
+      <div className="mt-4 space-y-4" hidden={tab !== 'board'}>
         <CrewJourney crew={crew} owner={owner} busy={busy} onSet={(id) => void act(() => community.setCrewJourney(crew.id, id), () => setPeriod(id ? 'journey' : 'week'))} />
 
         <Card>

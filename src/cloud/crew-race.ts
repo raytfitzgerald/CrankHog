@@ -1,0 +1,345 @@
+// A crew's race, its book and its smack board (supabase/migrations/*_crew_races.sql):
+// everything goes through the database's functions, which check who's in the
+// crew, what a report holds back and who's kept apart. What riders wrote is
+// masked by the word filter on its way down too.
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { readAvatar, type AvatarCard } from '@core/avatar/card'
+import { readRaceCard, type RaceCard } from '@core/crew-race/card'
+import { readCourse, type SharedCourse } from '@core/crew-race/course'
+import { cleanInfo, readInfo, type RaceInfo } from '@core/crew-race/info'
+import { RACE_KINDS, type Bet, type Leg, type RaceKind, type RaceResult } from '@core/crew-race/types'
+import { cleanText, hasBlockedWords } from '@core/community/filter'
+import type { ReactionKind } from '@core/community/social'
+
+export interface CrewRace {
+  id: string
+  crewId: string
+  name: string
+  /** YYYY-MM-DD. */
+  raceOn: string
+  /** When it starts (betting closes), ms. */
+  startsAt: number
+  kind: RaceKind
+  bunch: boolean
+  info: RaceInfo
+  bikeCourse: SharedCourse | null
+  runCourse: SharedCourse | null
+  bookie: string | null
+  bookieStatus: 'asked' | 'accepted' | null
+  bookieName: string | null
+  setBy: string | null
+  updatedAt: number
+}
+
+/** What the owner sends to set or change the race: keys left out stay as they are. */
+export interface CrewRacePatch {
+  name?: string
+  raceOn?: string
+  startsAt?: number
+  kind?: RaceKind
+  bunch?: boolean
+  info?: RaceInfo | null
+  bikeCourse?: SharedCourse | null
+  runCourse?: SharedCourse | null
+}
+
+export interface RaceEntry {
+  userId: string
+  name: string
+  photo: string | null
+  avatar: AvatarCard | null
+  shares: boolean
+  card: RaceCard | null
+  result: RaceResult | null
+  joinedAt: number
+}
+
+export type PostKind = 'post' | 'joined' | 'bet' | 'took' | 'result' | 'bookie' | 'square'
+
+export interface CrewPost {
+  id: string
+  author: string
+  name: string
+  photo: string | null
+  kind: PostKind
+  body: string | null
+  sticker: string | null
+  /** The picture's path in Storage ('<author>/crew/<id>.jpg'). */
+  picture: string | null
+  mentions: string[]
+  /** What an app line is about, as it was then. */
+  data: Record<string, unknown> | null
+  reactions: { userId: string; kind: ReactionKind }[]
+  at: number
+}
+
+export interface CrewMention {
+  id: string
+  crewId: string
+  crewName: string
+  author: string
+  name: string
+  body: string | null
+  at: number
+}
+
+export interface BookieAsk {
+  raceId: string
+  crewId: string
+  crewName: string
+  raceName: string
+  raceOn: string
+}
+
+export interface Square {
+  payer: string
+  payee: string
+  amount: number
+  at: number
+}
+
+export interface NewPost {
+  /** Made up by the app, so a picture can go up under it first. */
+  id: string
+  body: string | null
+  sticker: string | null
+  picture: boolean
+  mentions: string[]
+}
+
+/** Why a post with a listed word (core/community/filter.ts) isn't posted. */
+export const POST_REFUSED = 'Community doesn’t allow one of the words in that post. Change it and post again.'
+
+const ms = (t: string | null | undefined) => (t ? Date.parse(t) : 0)
+const PICTURE_PATH = /^[0-9a-f-]{36}\/crew\/[0-9a-f-]{36}\.jpg$/
+
+/** A leg as the database keeps it, read back with anything out of shape dropped. */
+function readLeg(x: unknown): Leg | null {
+  if (!x || typeof x !== 'object') return null
+  const l = x as Record<string, unknown>
+  if (typeof l.rider !== 'string' || typeof l.odds !== 'number') return null
+  if (l.market === 'ou' && (l.side === 'under' || l.side === 'over') && typeof l.lineS === 'number') return { market: 'ou', rider: l.rider, side: l.side, lineS: l.lineS, odds: l.odds }
+  if (l.market === 'h2h' && typeof l.other === 'string') return { market: 'h2h', rider: l.rider, other: l.other, odds: l.odds }
+  if (l.market === 'fastest') return { market: 'fastest', rider: l.rider, odds: l.odds }
+  return null
+}
+
+export const readLegs = (x: unknown): Leg[] => (Array.isArray(x) ? x.map(readLeg).filter((l): l is Leg => l !== null) : [])
+
+export class CrewRaceApi {
+  constructor(
+    private readonly client: SupabaseClient,
+    private readonly check: <T>(p: PromiseLike<{ data: T; error: unknown }>) => Promise<T>,
+  ) {}
+
+  private rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
+    return this.check(this.client.rpc(fn, args)) as Promise<T>
+  }
+
+  // ---- the race ---------------------------------------------------------------------------
+
+  async race(crew: string): Promise<CrewRace | null> {
+    const rows = await this.rpc<
+      {
+        id: string
+        name: string
+        race_on: string
+        starts_at: string
+        kind: string
+        bunch: boolean
+        info: unknown
+        bike_course: unknown
+        run_course: unknown
+        bookie: string | null
+        bookie_status: CrewRace['bookieStatus']
+        bookie_name: string | null
+        set_by: string | null
+        updated_at: string
+      }[]
+    >('crew_race', { p_crew: crew })
+    const r = rows?.[0]
+    if (!r) return null
+    return {
+      id: r.id,
+      crewId: crew,
+      name: cleanText(r.name),
+      raceOn: r.race_on,
+      startsAt: ms(r.starts_at),
+      kind: (RACE_KINDS as readonly string[]).includes(r.kind) ? (r.kind as RaceKind) : 'other',
+      bunch: r.bunch,
+      info: cleanInfo(readInfo(r.info)),
+      bikeCourse: readCourse(r.bike_course),
+      runCourse: readCourse(r.run_course),
+      bookie: r.bookie,
+      bookieStatus: r.bookie_status,
+      bookieName: r.bookie_name ? cleanText(r.bookie_name) : null,
+      setBy: r.set_by,
+      updatedAt: ms(r.updated_at),
+    }
+  }
+
+  async setRace(crew: string, p: CrewRacePatch): Promise<string> {
+    if ((p.name && hasBlockedWords(p.name)) || (p.bikeCourse && hasBlockedWords(p.bikeCourse.name)) || (p.runCourse && hasBlockedWords(p.runCourse.name))) {
+      throw new Error('Community doesn’t allow one of the words in that. Change it and try again.')
+    }
+    const body: Record<string, unknown> = {}
+    if (p.name !== undefined) body.name = p.name.trim()
+    if (p.raceOn !== undefined) body.race_on = p.raceOn
+    if (p.startsAt !== undefined) body.starts_at = new Date(p.startsAt).toISOString()
+    if (p.kind !== undefined) body.kind = p.kind
+    if (p.bunch !== undefined) body.bunch = p.bunch
+    if (p.info !== undefined) body.info = p.info
+    if (p.bikeCourse !== undefined) body.bike_course = p.bikeCourse
+    if (p.runCourse !== undefined) body.run_course = p.runCourse
+    return this.rpc<string>('set_crew_race', { p_crew: crew, p: body })
+  }
+
+  async clearRace(crew: string): Promise<void> {
+    await this.rpc('clear_crew_race', { p_crew: crew })
+  }
+
+  async join(race: string, shares: boolean): Promise<void> {
+    await this.rpc('join_crew_race', { p_race: race, p_shares: shares })
+  }
+
+  async leave(race: string): Promise<void> {
+    await this.rpc('leave_crew_race', { p_race: race })
+  }
+
+  async saveCard(race: string, card: RaceCard, shares: boolean): Promise<void> {
+    await this.rpc('save_race_card', { p_race: race, p_card: card, p_shares: shares })
+  }
+
+  async saveResult(race: string, status: RaceResult['status'], seconds: number | null): Promise<void> {
+    await this.rpc('save_race_result', { p_race: race, p_status: status, p_seconds: status === 'finished' ? seconds : null })
+  }
+
+  async entries(race: string): Promise<RaceEntry[]> {
+    const rows = await this.rpc<
+      { user_id: string; display_name: string; photo: string | null; avatar: unknown; shares: boolean; card: unknown; result_status: RaceResult['status'] | null; result_s: number | null; joined_at: string }[]
+    >('crew_race_entries', { p_race: race })
+    return (rows ?? []).map((r) => {
+      const card = readRaceCard(r.card)
+      return {
+        userId: r.user_id,
+        name: cleanText(r.display_name),
+        photo: r.photo,
+        avatar: readAvatar(r.avatar),
+        shares: r.shares,
+        card: card?.line?.note ? { ...card, line: { ...card.line, note: cleanText(card.line.note) } } : card,
+        result: r.result_status ? { userId: r.user_id, status: r.result_status, seconds: r.result_s } : null,
+        joinedAt: ms(r.joined_at),
+      }
+    })
+  }
+
+  // ---- the bookie -------------------------------------------------------------------------
+
+  async askBookie(race: string, user: string): Promise<void> {
+    await this.rpc('ask_bookie', { p_race: race, p_user: user })
+  }
+
+  async answerBookie(race: string, accept: boolean): Promise<void> {
+    await this.rpc('answer_bookie', { p_race: race, p_accept: accept })
+  }
+
+  async dropBookie(race: string): Promise<void> {
+    await this.rpc('drop_bookie', { p_race: race })
+  }
+
+  async bookieAsks(): Promise<BookieAsk[]> {
+    const rows = await this.rpc<{ race_id: string; crew_id: string; crew_name: string; race_name: string; race_on: string }[]>('my_bookie_asks', {})
+    return (rows ?? []).map((r) => ({ raceId: r.race_id, crewId: r.crew_id, crewName: cleanText(r.crew_name), raceName: cleanText(r.race_name), raceOn: r.race_on }))
+  }
+
+  // ---- bets -------------------------------------------------------------------------------
+
+  async placeBet(race: string, via: Bet['via'], legs: readonly Leg[], odds: number, stake: number): Promise<string> {
+    return this.rpc<string>('place_bet', { p_race: race, p_via: via, p_legs: legs, p_odds: Math.round(odds), p_stake: Math.round(stake) })
+  }
+
+  async takeBet(id: string): Promise<void> {
+    await this.rpc('take_bet', { p_bet: id })
+  }
+
+  async cancelBet(id: string): Promise<void> {
+    await this.rpc('cancel_bet', { p_bet: id })
+  }
+
+  async bets(race: string): Promise<Bet[]> {
+    const rows = await this.rpc<{ id: string; bettor: string; counter: string | null; via: Bet['via']; legs: unknown; odds: number; stake: number; created_at: string }[]>('crew_race_bets', { p_race: race })
+    return (rows ?? []).map((r) => ({ id: r.id, bettor: r.bettor, counter: r.counter, via: r.via, legs: readLegs(r.legs), odds: r.odds, stake: r.stake, at: ms(r.created_at) })).filter((b) => b.legs.length > 0)
+  }
+
+  async markSquare(race: string, payer: string, amount: number, on: boolean): Promise<void> {
+    await this.rpc('mark_square', { p_race: race, p_payer: payer, p_amount: amount, p_on: on })
+  }
+
+  async squares(race: string): Promise<Square[]> {
+    const rows = await this.rpc<{ payer: string; payee: string; amount: number | string; at: string }[]>('crew_race_squares', { p_race: race })
+    return (rows ?? []).map((r) => ({ payer: r.payer, payee: r.payee, amount: Number(r.amount), at: ms(r.at) }))
+  }
+
+  // ---- the smack board --------------------------------------------------------------------
+
+  async post(crew: string, p: NewPost): Promise<string> {
+    if (p.body && hasBlockedWords(p.body)) throw new Error(POST_REFUSED)
+    return this.rpc<string>('post_to_crew', { p_crew: crew, p_id: p.id, p_body: p.body?.trim() || null, p_sticker: p.sticker, p_picture: p.picture, p_mentions: p.mentions })
+  }
+
+  async deletePost(id: string): Promise<void> {
+    await this.rpc('delete_crew_post', { p_post: id })
+  }
+
+  async react(post: string, kind: ReactionKind, on: boolean): Promise<void> {
+    await this.rpc('react_crew_post', { p_post: post, p_kind: kind, p_on: on })
+  }
+
+  async posts(crew: string, before: number | null, limit: number): Promise<CrewPost[]> {
+    const rows = await this.rpc<
+      {
+        id: string
+        author: string
+        display_name: string
+        photo: string | null
+        kind: PostKind
+        body: string | null
+        sticker: string | null
+        picture: string | null
+        mentions: string[] | null
+        data: Record<string, unknown> | null
+        reactions: { u: string; k: ReactionKind }[] | null
+        created_at: string
+      }[]
+    >('crew_posts_page', { p_crew: crew, p_before: before ? new Date(before).toISOString() : null, p_limit: limit })
+    return (rows ?? []).map((r) => ({
+      id: r.id,
+      author: r.author,
+      name: cleanText(r.display_name),
+      photo: r.photo,
+      kind: r.kind,
+      body: r.body ? cleanText(r.body) : null,
+      sticker: r.sticker,
+      picture: r.picture,
+      mentions: r.mentions ?? [],
+      data: r.data,
+      reactions: (r.reactions ?? []).map((x) => ({ userId: x.u, kind: x.k })),
+      at: ms(r.created_at),
+    }))
+  }
+
+  async mentions(since: number): Promise<CrewMention[]> {
+    const rows = await this.rpc<{ id: string; crew_id: string; crew_name: string; author: string; display_name: string; body: string | null; created_at: string }[]>('my_crew_mentions', {
+      p_since: new Date(since).toISOString(),
+    })
+    return (rows ?? []).map((r) => ({ id: r.id, crewId: r.crew_id, crewName: cleanText(r.crew_name), author: r.author, name: cleanText(r.display_name), body: r.body ? cleanText(r.body) : null, at: ms(r.created_at) }))
+  }
+
+  /** A smack board picture, when the crew may see it. */
+  async picture(path: string): Promise<Uint8Array<ArrayBuffer> | null> {
+    if (!PICTURE_PATH.test(path)) return null
+    const { data, error } = await this.client.storage.from('crankhog').download(path)
+    if (error || !data) return null
+    return new Uint8Array(await data.arrayBuffer())
+  }
+}

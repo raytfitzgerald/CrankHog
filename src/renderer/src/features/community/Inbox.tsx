@@ -1,16 +1,16 @@
 // What's waiting on the rider in Community: duels a friend started, workouts
 // friends sent, and invitations to crews and challenges. Friend requests stay
 // in their own list below it.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { Check, Flag, Gift as GiftIcon, Swords, Trophy, Users, X } from 'lucide-react'
+import { AtSign, Check, Flag, Gift as GiftIcon, HandCoins, Swords, Trophy, Users, X } from 'lucide-react'
 import type { Gift } from '@cloud/community'
 import { giftMinutes, workoutFromGift } from '@core/community/gift'
 import { METRIC_LABEL } from '@core/community/social'
 import { dateKey } from '@core/workout/schedule'
 import { community } from '../../community/client'
 import { namesOf } from '../../community/riders'
-import { refreshCommunity, useCommunity } from '../../community/runtime'
+import { markMentionsSeen, refreshCommunity, useCommunity } from '../../community/runtime'
 import { openReport } from '../../community/safety'
 import { currentFtp } from '../../db/athlete-repo'
 import { scheduleWorkout } from '../../plan/schedule-repo'
@@ -101,7 +101,14 @@ export function Inbox() {
   const gifts = state.gifts.filter((g) => g.status === 'pending' && g.to === me)
   const crews = state.crews.filter((c) => c.myStatus === 'invited')
   const challenges = state.challenges.filter((c) => c.myStatus === 'invited' && c.endsAt > now)
-  if (duels.length + gifts.length + crews.length + challenges.length === 0) return null
+  const asks = state.bookieAsks
+  const mentions = state.mentions
+  // shown here, they no longer count as waiting
+  const newest = mentions[0]?.at ?? 0
+  useEffect(() => {
+    if (newest) markMentionsSeen(newest)
+  }, [newest])
+  if (duels.length + gifts.length + crews.length + challenges.length + asks.length + mentions.length === 0) return null
   const who = (id: string) => names.get(id) ?? { userId: id, name: 'A friend', photo: null, ftpW: null, weightKg: null }
   const answer = async (fn: () => Promise<unknown>) => {
     setBusy(true)
@@ -152,6 +159,31 @@ export function Inbox() {
             >
               <Flag className="size-3.5" />
             </button>
+          </li>
+        ))}
+        {asks.map((a) => (
+          <li key={a.raceId} className="flex items-center gap-3 py-3 text-sm" data-testid="bookie-ask">
+            <HandCoins className="size-4 shrink-0 text-ink-faint" />
+            <span className="min-w-0 flex-1">
+              <span className="font-semibold">{a.crewName}</span> wants you to run the book on <span className="font-semibold">{a.raceName}</span>: every bet placed with the book is against you. Play money, settled between you.
+            </span>
+            <Button size="sm" variant="primary" disabled={busy} onClick={() => void answer(() => community.answerBookie(a.raceId, true))}>
+              <Check className="size-3.5" /> Run the book
+            </Button>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={() => void answer(() => community.answerBookie(a.raceId, false))} aria-label="Turn it down">
+              <X className="size-3.5" />
+            </Button>
+          </li>
+        ))}
+        {mentions.map((m) => (
+          <li key={m.id} className="flex items-center gap-3 py-3 text-sm" data-testid="crew-mention">
+            <AtSign className="size-4 shrink-0 text-ink-faint" />
+            <span className="min-w-0 flex-1">
+              <span className="font-semibold">{m.name}</span> mentioned you on {m.crewName}’s smack board{m.body ? `: “${m.body.length > 90 ? `${m.body.slice(0, 90)}…` : m.body}”` : '.'}
+            </span>
+            <Button size="sm" variant="secondary" onClick={() => void navigate({ to: '/community/crew/$crewId', params: { crewId: m.crewId }, search: { tab: 'smack' } })}>
+              See it
+            </Button>
           </li>
         ))}
         {challenges.map((c) => (

@@ -1,0 +1,350 @@
+// The crew's race: the countdown, joining it, the race's facts and courses,
+// the projected line of everyone's predicted bike splits, this rider's own
+// pacing plan, the book, and after the race the results and the podium.
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { CalendarDays, Flag, LogOut, Pencil, Trash2 } from 'lucide-react'
+import type { Crew } from '@cloud/community'
+import type { CrewRace, RaceEntry } from '@cloud/crew-race'
+import { daysOut } from '@core/crew-race/card'
+import { RACE_KIND_LABEL } from '@core/crew-race/types'
+import type { Prediction } from '@core/crew-race/predict'
+import type { DayMark } from '@core/workout/plan'
+import { dateKey } from '@core/workout/schedule'
+import { community } from '../../../community/client'
+import { bikeRoute, keepRaceOnCalendar, myPrediction, publishRaceCard, raceMarkId, runRoute } from '../../../community/crew-race'
+import { openReport } from '../../../community/safety'
+import { removeMark } from '../../../plan/day-marks-repo'
+import { Button } from '../../../ui/Button'
+import { Card, CardBody, CardHeader } from '../../../ui/Card'
+import { Input, Select } from '../../../ui/form'
+import { Segmented } from '../../../ui/Segmented'
+import { useNow } from '../../../ui/useNow'
+import { ElevationChart } from '../../routes/ElevationChart'
+import { RouteOutline } from '../../routes/RouteOutline'
+import { Empty } from '../shared'
+import { Book } from './Book'
+import { RaceFacts } from './RaceFacts'
+import { RaceSetup } from './RaceSetup'
+import { Podium, PredictionList, ProjectedLine, ResultsList } from './RaceStandings'
+import { bookShown, useCrewRace } from './use-crew-race'
+
+const CourseMap = lazy(() => import('./CourseMap').then((m) => ({ default: m.CourseMap })))
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+function Countdown({ race, now }: { race: CrewRace; now: number }) {
+  const days = daysOut(dateKey(now), race.raceOn)
+  const when = new Date(`${race.raceOn}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
+  return (
+    <div className="text-right" data-testid="race-countdown">
+      <div className="font-display text-5xl font-bold leading-none tabular-nums">{days > 0 ? days : days === 0 ? 'Today' : 'Raced'}</div>
+      <div className="mt-1 text-sm text-ink-dim">{days > 1 ? 'days to go' : days === 1 ? 'day to go' : days === 0 ? 'race day' : `${-days} ${days === -1 ? 'day' : 'days'} ago`}</div>
+      <div className="text-xs text-ink-faint">{when}</div>
+    </div>
+  )
+}
+
+/** Joining: share the prediction (and so be in the book) or not, and what kind of race it is for this rider. */
+function JoinRace({ race, me, onJoined }: { race: CrewRace; me: string | null; onJoined: () => void }) {
+  const [shares, setShares] = useState(true)
+  const [priority, setPriority] = useState<NonNullable<DayMark['priority']>>('A')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+  const join = async () => {
+    setBusy(true)
+    setMsg(null)
+    try {
+      await community.joinCrewRace(race.id, shares)
+      await keepRaceOnCalendar(race, priority)
+      const mine = (await community.raceEntries(race.id)).find((e) => e.userId === me)
+      if (mine) await publishRaceCard(race, mine).catch(() => undefined)
+      onJoined()
+    } catch (e) {
+      setMsg(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="space-y-3 rounded-2xl border border-accent/40 bg-accent/5 p-4" data-testid="race-join">
+      <div className="font-semibold">Join the race</div>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-1" checked={shares} onChange={(e) => setShares(e.target.checked)} />
+        <span>
+          Share my predicted bike split with the crew{bookShown() ? ', and open a book on me' : ''}.
+          <span className="block text-xs text-ink-dim">They see the prediction, how it moves each week and a word on how training’s going. Never your rides, power, FTP or weight.</span>
+        </span>
+      </label>
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-ink-dim">On my calendar as</span>
+        <Select value={priority} onChange={(e) => setPriority(e.target.value as 'A' | 'B' | 'C')} aria-label="Race priority" className="w-auto">
+          <option value="A">an A race</option>
+          <option value="B">a B race</option>
+          <option value="C">a C race</option>
+        </Select>
+        <Button variant="primary" disabled={busy} onClick={() => void join()} data-testid="race-join-button">
+          I’m in
+        </Button>
+      </div>
+      {msg && <p className="text-sm text-bad">{msg}</p>}
+    </div>
+  )
+}
+
+/** This rider's bike split, from race day on. */
+function ResultEntry({ race, mine, onSaved }: { race: CrewRace; mine: RaceEntry; onSaved: () => void }) {
+  const was = mine.result
+  const [status, setStatus] = useState<'finished' | 'dnf' | 'dns'>(was?.status ?? 'finished')
+  const s = was?.seconds ?? null
+  const [h, setH] = useState(s ? String(Math.floor(s / 3600)) : '')
+  const [m, setM] = useState(s ? String(Math.floor((s % 3600) / 60)) : '')
+  const [sec, setSec] = useState(s ? String(s % 60) : '')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+  const save = async () => {
+    setMsg(null)
+    const total = Number(h || 0) * 3600 + Number(m || 0) * 60 + Number(sec || 0)
+    if (status === 'finished' && !(total >= 60 && total <= 172_800)) return setMsg('Give your bike split as hours, minutes and seconds.')
+    setBusy(true)
+    try {
+      await community.saveRaceResult(race.id, status, status === 'finished' ? total : null)
+      onSaved()
+    } catch (e) {
+      setMsg(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const num = 'w-16 text-center tabular-nums'
+  return (
+    <div className="flex flex-wrap items-center gap-2" data-testid="race-result-entry">
+      <Segmented
+        ariaLabel="How it went"
+        value={status}
+        onChange={setStatus}
+        options={[
+          { value: 'finished', label: 'Finished' },
+          { value: 'dnf', label: 'Didn’t finish' },
+          { value: 'dns', label: 'Didn’t start' },
+        ]}
+      />
+      {status === 'finished' && (
+        <span className="flex items-center gap-1">
+          <Input className={num} inputMode="numeric" value={h} onChange={(e) => setH(e.target.value.replace(/\D/g, '').slice(0, 2))} aria-label="Hours" placeholder="h" />:
+          <Input className={num} inputMode="numeric" value={m} onChange={(e) => setM(e.target.value.replace(/\D/g, '').slice(0, 2))} aria-label="Minutes" placeholder="mm" />:
+          <Input className={num} inputMode="numeric" value={sec} onChange={(e) => setSec(e.target.value.replace(/\D/g, '').slice(0, 2))} aria-label="Seconds" placeholder="ss" />
+        </span>
+      )}
+      <Button variant="primary" disabled={busy} onClick={() => void save()}>
+        {was ? 'Update' : 'Save my result'}
+      </Button>
+      {msg && <span className="text-sm text-bad">{msg}</span>}
+    </div>
+  )
+}
+
+/** The race's courses: the map (or the outline drawn offline), and the climbing. */
+function Courses({ race }: { race: CrewRace }) {
+  const bike = bikeRoute(race)
+  const run = runRoute(race)
+  const [leg, setLeg] = useState<'bike' | 'run'>('bike')
+  const [offline, setOffline] = useState(false)
+  const route = leg === 'run' && run ? run : bike
+  if (!route) return null
+  return (
+    <div className="space-y-3">
+      {run && bike && (
+        <Segmented
+          ariaLabel="Course"
+          value={leg}
+          onChange={setLeg}
+          options={[
+            { value: 'bike', label: 'Bike course' },
+            { value: 'run', label: 'Run course' },
+          ]}
+        />
+      )}
+      {offline ? (
+        <RouteOutline route={route} height={260} title={route.name} />
+      ) : (
+        <Suspense fallback={<div className="h-[280px] rounded-2xl border border-line" />}>
+          <CourseMap key={route.id} route={route} onFail={() => setOffline(true)} />
+        </Suspense>
+      )}
+      <ElevationChart route={route} height={140} title={`${leg === 'run' && run ? 'Run' : 'Bike'} course elevation`} />
+    </div>
+  )
+}
+
+function MyPlan({ race }: { race: CrewRace }) {
+  const [p, setP] = useState<{ prediction: Prediction; sigmaS: number } | null | undefined>(undefined)
+  useEffect(() => {
+    let live = true
+    void myPrediction(race).then((r) => live && setP(r))
+    return () => {
+      live = false
+    }
+  }, [race])
+  if (!p) return null
+  const { pacing, avgPowerW, intensity } = p.prediction
+  const bits = [pacing.upW ? `${pacing.upW} W up the climbs` : null, pacing.flatW ? `${pacing.flatW} W on the flat and rollers` : null, pacing.downW ? `${pacing.downW} W down the descents` : null].filter(Boolean)
+  return (
+    <div className="rounded-2xl border border-line p-3 text-sm" data-testid="race-my-plan">
+      <div className="font-semibold">Your pacing plan</div>
+      <p className="text-ink-dim">
+        {avgPowerW} W average ({Math.round(intensity * 100)} % of FTP){bits.length ? `: ${bits.join(', ')}` : ''}. Only you see this.
+      </p>
+    </div>
+  )
+}
+
+export function RaceTab({ crew, me, people }: { crew: Crew; me: string | null; people: ReadonlyMap<string, string> }) {
+  const { state, error, reload } = useCrewRace(crew.id)
+  const now = useNow(60_000)
+  const [setup, setSetup] = useState(false)
+  const [confirm, setConfirm] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+  const owner = crew.owner === me
+
+  if (error) return <Empty title="Couldn’t load the race">{error}</Empty>
+  if (state === undefined) return <div className="py-16 text-center text-sm text-ink-dim">Loading…</div>
+  const race = state?.race ?? null
+
+  if (!race)
+    return (
+      <>
+        <Empty title="No race yet">
+          {owner ? 'Set the race the crew is training for: everyone gets a countdown, a predicted bike split and a book to bet on.' : 'Whoever runs the crew sets the race it trains for.'}
+          {owner && (
+            <div className="mt-4">
+              <Button variant="primary" onClick={() => setSetup(true)} data-testid="race-set">
+                <Flag className="size-4" /> Set the crew’s race
+              </Button>
+            </div>
+          )}
+        </Empty>
+        {setup && <RaceSetup crewId={crew.id} race={null} open={setup} onOpenChange={setSetup} onSaved={() => void reload()} />}
+      </>
+    )
+
+  const entries = state!.entries
+  const mine = entries.find((e) => e.userId === me) ?? null
+  const days = daysOut(dateKey(now), race.raceOn)
+  // the start is the one time everyone agrees on, whatever the time zone
+  const raced = now >= race.startsAt
+  const anyResults = entries.some((e) => e.result)
+  const act = async (fn: () => Promise<unknown>) => {
+    setBusy(true)
+    setMsg(null)
+    try {
+      await fn()
+      await reload()
+    } catch (e) {
+      setMsg(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="space-y-4" data-testid="race-tab">
+      <Card>
+        <CardBody className="space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="min-w-0">
+              <div className="eyebrow">{RACE_KIND_LABEL[race.kind]}</div>
+              <h2 className="font-display text-3xl font-bold leading-tight" data-testid="race-name-shown">
+                {race.name}
+              </h2>
+              <div className="text-sm text-ink-dim">
+                {race.info.location ?? ''}
+                {race.info.location ? ' · ' : ''}
+                {entries.length} {entries.length === 1 ? 'rider' : 'riders'} in
+              </div>
+            </div>
+            <Countdown race={race} now={now} />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {owner && (
+              <>
+                <Button size="sm" variant="ghost" onClick={() => setSetup(true)}>
+                  <Pencil className="size-3.5" /> Change the race
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => setConfirm(true)}>
+                  <Trash2 className="size-3.5" /> Clear it
+                </Button>
+              </>
+            )}
+            {mine && (
+              <>
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act(() => community.joinCrewRace(race.id, !mine.shares).then(() => publishRaceCard(race, { ...mine, shares: !mine.shares })))}>
+                  {mine.shares ? 'Keep my prediction to myself' : 'Share my prediction'}
+                </Button>
+                <Button size="sm" variant="ghost" disabled={busy} onClick={() => void act(async () => (await community.leaveCrewRace(race.id), await removeMark(raceMarkId(race.id))))}>
+                  <LogOut className="size-3.5" /> Leave the race
+                </Button>
+                <span className="inline-flex items-center gap-1 text-xs text-ink-faint">
+                  <CalendarDays className="size-3.5" /> On your calendar
+                </span>
+              </>
+            )}
+            {race.setBy && race.setBy !== me && (
+              <Button size="sm" variant="ghost" onClick={() => openReport({ kind: 'crew_race', id: race.id, rider: { userId: race.setBy!, name: 'whoever set the race' } }, () => void reload())}>
+                <Flag className="size-3.5" /> Report
+              </Button>
+            )}
+          </div>
+          {confirm && (
+            <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-panel p-3 text-sm" role="alertdialog">
+              <span className="flex-1">Clear the race for everyone? Its predictions, bets and results go with it.</span>
+              <Button size="sm" variant="danger" disabled={busy} onClick={() => void act(() => community.clearCrewRace(crew.id)).then(() => setConfirm(false))}>
+                Clear the race
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setConfirm(false)}>
+                Keep it
+              </Button>
+            </div>
+          )}
+          {msg && <p className="text-sm text-bad">{msg}</p>}
+          {!mine && !raced && <JoinRace race={race} me={me} onJoined={() => void reload()} />}
+          <RaceFacts race={race} bike={bikeRoute(race)} run={runRoute(race)} />
+        </CardBody>
+      </Card>
+
+      {(raced || anyResults) && (
+        <Card>
+          <CardHeader title="Results" subtitle="Bike splits, as each rider gave theirs" />
+          <CardBody className="space-y-4">
+            {mine && days >= -14 && days <= 1 && <ResultEntry race={race} mine={mine} onSaved={() => void reload()} />}
+            <Podium entries={entries} />
+            <ResultsList entries={entries} me={me} />
+          </CardBody>
+        </Card>
+      )}
+
+      {!raced && (
+        <Card>
+          <CardHeader title="The projected line" subtitle="Everyone’s predicted bike split, and how it moved since last week" />
+          <CardBody className="space-y-4">
+            {race.bikeCourse ? <ProjectedLine entries={entries} me={me} /> : <p className="text-sm text-ink-dim">Predictions come once the race has a bike course.</p>}
+            <PredictionList entries={entries} me={me} />
+            {mine && race.bikeCourse && <MyPlan race={race} />}
+          </CardBody>
+        </Card>
+      )}
+
+      {bookShown() && <Book crew={crew} race={race} state={state!} me={me} people={people} reload={reload} />}
+
+      {(race.bikeCourse || race.runCourse) && (
+        <Card>
+          <CardHeader title="The course" />
+          <CardBody>
+            <Courses race={race} />
+          </CardBody>
+        </Card>
+      )}
+
+      {setup && <RaceSetup crewId={crew.id} race={race} open={setup} onOpenChange={setSetup} onSaved={() => void reload()} />}
+    </div>
+  )
+}

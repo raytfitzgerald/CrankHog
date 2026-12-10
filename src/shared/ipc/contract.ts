@@ -10,6 +10,9 @@
 import { z } from 'zod'
 import { hasBlockedWords } from '@core/community/filter'
 import { CARD_DB_BYTES, jsonbBytes } from '@core/community/profile-card'
+import { RACE_CARD_DB_BYTES } from '@core/crew-race/card'
+import { COURSE_DB_BYTES } from '@core/crew-race/course'
+import { RACE_INFO_DB_BYTES } from '@core/crew-race/info'
 import { REPORT_NOTE_MAX } from '@core/community/safety'
 import { AppSettingsPatchSchema, AppSettingsSchema, DeviceRoleSchema, type AppSettings } from '../settings'
 import { RideCommandSchema, type LiveBroadcast, type RideCommand } from '../live'
@@ -235,6 +238,27 @@ const SocialMetricSchema = z.enum(['distance', 'time', 'climb', 'kj', 'tss', 'ri
 const DuelMetricSchema = z.enum(['distance', 'time', 'climb', 'kj', 'tss'])
 const Json = (max: number) => z.record(z.string(), z.unknown()).refine((x) => JSON.stringify(x).length <= max, 'too big')
 const ChallengeId = z.string().regex(/^\d{4}-\d{2}:[a-z0-9-]{1,40}$/)
+// a crew race's book (core/crew-race/types.ts Leg): checked again by the database
+const RiderId = z.string().uuid()
+const OddsSchema = z.number().int().min(-100_000).max(100_000).refine((o) => Math.abs(o) >= 100, 'odds')
+const LegSchema = z.discriminatedUnion('market', [
+  z.object({ market: z.literal('ou'), rider: RiderId, side: z.enum(['under', 'over']), lineS: z.number().int().min(60).max(172_800), odds: OddsSchema }),
+  z.object({ market: z.literal('h2h'), rider: RiderId, other: RiderId, odds: OddsSchema }),
+  z.object({ market: z.literal('fastest'), rider: RiderId, odds: OddsSchema }),
+])
+const RaceKindSchema = z.enum(['road', 'gran-fondo', 'gravel', 'time-trial', 'tri-sprint', 'tri-olympic', 'tri-70.3', 'tri-full', 'other'])
+const DbJson = (max: number) => z.record(z.string(), z.unknown()).refine((x) => jsonbBytes(x) <= max, 'too big')
+const CrewRacePatchSchema = z.object({
+  name: Said(80).optional(),
+  raceOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  startsAt: z.number().min(0).max(8.64e15).optional(),
+  kind: RaceKindSchema.optional(),
+  bunch: z.boolean().optional(),
+  // the race's facts (core/crew-race/info.ts) and courses (core/crew-race/course.ts), read again by the database's readers
+  info: DbJson(RACE_INFO_DB_BYTES).nullable().optional(),
+  bikeCourse: DbJson(COURSE_DB_BYTES).nullable().optional(),
+  runCourse: DbJson(COURSE_DB_BYTES).nullable().optional(),
+})
 export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('profile') }),
   z.object({
@@ -301,6 +325,43 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('answerChallenge'), id: Uuid, join: z.boolean() }),
   z.object({ op: z.literal('deleteChallenge'), id: Uuid }),
   z.object({ op: z.literal('challengeBoard'), id: Uuid }),
+  // a crew's race, its book and its smack board (cloud/crew-race.ts)
+  z.object({ op: z.literal('crewRace'), crew: Uuid }),
+  z.object({ op: z.literal('setCrewRace'), crew: Uuid, patch: CrewRacePatchSchema }),
+  z.object({ op: z.literal('clearCrewRace'), crew: Uuid }),
+  z.object({ op: z.literal('joinCrewRace'), race: Uuid, shares: z.boolean() }),
+  z.object({ op: z.literal('leaveCrewRace'), race: Uuid }),
+  z.object({ op: z.literal('saveRaceCard'), race: Uuid, card: DbJson(RACE_CARD_DB_BYTES), shares: z.boolean() }),
+  z.object({ op: z.literal('saveRaceResult'), race: Uuid, status: z.enum(['finished', 'dnf', 'dns']), seconds: z.number().int().min(60).max(172_800).nullable() }),
+  z.object({ op: z.literal('raceEntries'), race: Uuid }),
+  z.object({ op: z.literal('askBookie'), race: Uuid, user: Uuid }),
+  z.object({ op: z.literal('answerBookie'), race: Uuid, accept: z.boolean() }),
+  z.object({ op: z.literal('dropBookie'), race: Uuid }),
+  z.object({ op: z.literal('bookieAsks') }),
+  z.object({ op: z.literal('placeBet'), race: Uuid, via: z.enum(['book', 'offer']), legs: z.array(LegSchema).min(1).max(6), odds: OddsSchema, stake: z.number().int().min(1).max(100) }),
+  z.object({ op: z.literal('takeBet'), id: Uuid }),
+  z.object({ op: z.literal('cancelBet'), id: Uuid }),
+  z.object({ op: z.literal('raceBets'), race: Uuid }),
+  z.object({ op: z.literal('markSquare'), race: Uuid, payer: Uuid, amount: z.number().positive().max(9_999_999), on: z.boolean() }),
+  z.object({ op: z.literal('raceSquares'), race: Uuid }),
+  z.object({
+    op: z.literal('crewPost'),
+    crew: Uuid,
+    post: z
+      .object({
+        id: Uuid,
+        body: Said(280).nullable(),
+        sticker: z.string().regex(/^[a-z0-9-]{1,40}$/).nullable(),
+        picture: z.boolean(),
+        mentions: z.array(Uuid).max(10),
+      })
+      .refine((p) => p.body !== null || p.sticker !== null || p.picture, 'empty post'),
+  }),
+  z.object({ op: z.literal('deleteCrewPost'), id: Uuid }),
+  z.object({ op: z.literal('reactCrewPost'), id: Uuid, kind: z.enum(['fire', 'strong', 'chapeau', 'hog']), on: z.boolean() }),
+  z.object({ op: z.literal('crewPosts'), crew: Uuid, before: z.number().min(0).max(8.64e15).nullable(), limit: z.number().int().min(1).max(100) }),
+  z.object({ op: z.literal('crewMentions'), since: z.number().min(0).max(8.64e15) }),
+  z.object({ op: z.literal('crewPicture'), path: z.string().regex(/^[0-9a-f-]{36}\/crew\/[0-9a-f-]{36}\.jpg$/) }),
   z.object({ op: z.literal('friends') }),
   z.object({ op: z.literal('addFriend'), who: z.string().min(1).max(320) }),
   z.object({ op: z.literal('answerFriend'), from: Uuid, accept: z.boolean() }),
@@ -323,7 +384,7 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   // reporting and blocking (core/community/safety.ts)
   z.object({
     op: z.literal('report'),
-    kind: z.enum(['ride', 'comment', 'rider', 'cheer', 'gift', 'crew', 'challenge']),
+    kind: z.enum(['ride', 'comment', 'rider', 'cheer', 'gift', 'crew', 'challenge', 'crew_post', 'crew_race']),
     targetId: Uuid,
     reason: z.enum(['offensive', 'harassment', 'sexual', 'spam', 'other']),
     note: z.string().trim().max(REPORT_NOTE_MAX).nullable(),
@@ -599,7 +660,7 @@ export const invoke = {
     res: AiResultSchema,
   },
   'ai.structured': {
-    req: z.object({ purpose: z.enum(['workout', 'session-workout', 'quip-pack', 'ride-title', 'training-plan', 'plan-import', 'plan-outline', 'plan-weeks']), input: z.string().max(40_000) }),
+    req: z.object({ purpose: z.enum(['workout', 'session-workout', 'quip-pack', 'ride-title', 'training-plan', 'plan-import', 'plan-outline', 'plan-weeks', 'race-info', 'race-odds']), input: z.string().max(40_000) }),
     res: z.object({ ok: z.boolean(), value: z.unknown().optional(), model: z.string().optional(), error: z.string().optional(), code: z.string().optional() }),
   },
   'ai.stream.start': {

@@ -10,6 +10,7 @@ import { formatDuration } from '../../ui/format'
 import { RideLevelsLine } from '../progression/RideLevels'
 import { useUpload } from '../history/use-upload'
 import { WardrobeUnlocksLine } from '../wardrobe/WardrobeUnlocksLine'
+import { SendMomentToCrew } from '../community/crew/SendMomentToCrew'
 
 /** Shown after a ride is saved: the headline numbers and what happened to the file. */
 export function SavedRideCard() {
@@ -129,6 +130,9 @@ function Moments({ rideId, moments }: { rideId: string; moments: SavedMoment[] }
               <Button size="sm" variant="ghost" onClick={() => void bridge().invoke('files.reveal', { path: m.path })}>
                 <FolderOpen className="size-3.5" /> Show
               </Button>
+            </div>
+            <div className="mt-1">
+              <SendMomentToCrew url={m.url} caption={m.caption} />
             </div>
           </figure>
         ))}

@@ -161,6 +161,29 @@ export const PlanWeeksSchema = z.object({
 })
 export type PlanWeeksOutput = z.infer<typeof PlanWeeksSchema>
 
+/** A race's facts read from its page or athlete guide (core/crew-race/info.ts reads it again). */
+export const RaceInfoAiSchema = z.object({
+  name: z.string().nullable(),
+  date: z.string().nullable().describe('YYYY-MM-DD'),
+  startTime: z.string().nullable().describe('HH:MM, 24-hour, local to the race'),
+  kind: z.string().nullable().describe('road, gran-fondo, gravel, time-trial, tri-sprint, tri-olympic, tri-70.3, tri-full or other'),
+  location: z.string().nullable(),
+  swim: z.object({ distanceM: z.number().nullable(), venue: z.string().nullable(), wetsuit: z.string().nullable() }).nullable(),
+  bike: z.object({ distanceM: z.number().nullable(), terrain: z.string().nullable(), aidStationsKm: z.array(z.number()), cutoff: z.string().nullable() }).nullable(),
+  run: z.object({ distanceM: z.number().nullable(), terrain: z.string().nullable(), cutoff: z.string().nullable() }).nullable(),
+  weather: z.object({ highC: z.number().nullable(), lowC: z.number().nullable(), waterC: z.number().nullable(), wind: z.string().nullable() }).nullable(),
+  notes: z.array(z.string()),
+})
+export type RaceInfoAiOutput = z.infer<typeof RaceInfoAiSchema>
+
+/** The coach's take on a rider's predicted bike split, for the crew's book (core/crew-race/card.ts bounds it). */
+export const RaceOddsSchema = z.object({
+  shiftPct: z.number().describe('-5 (faster) to +5 (slower)'),
+  spread: z.number().describe('0.8 (sure) to 1.5 (unsure)'),
+  note: z.string(),
+})
+export type RaceOddsOutput = z.infer<typeof RaceOddsSchema>
+
 export const AI_SCHEMAS = {
   workout: GeneratedWorkoutSchema,
   'session-workout': GeneratedSessionSchema,
@@ -170,5 +193,7 @@ export const AI_SCHEMAS = {
   'plan-weeks': PlanWeeksSchema,
   'quip-pack': QuipPackSchema,
   'ride-title': RideTitleSchema,
+  'race-info': RaceInfoAiSchema,
+  'race-odds': RaceOddsSchema,
 } as const
 export type AiSchemaId = keyof typeof AI_SCHEMAS

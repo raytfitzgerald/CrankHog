@@ -1,0 +1,166 @@
+// A crew race on this device: after each sync, for every crew race this rider
+// is in, their card goes up (core/crew-race/card.ts): the predicted bike split
+// from their own FTP, weight and bike on the race's course, how sure it is,
+// a word on their training, and once a week their AI coach's take on it.
+// Their rides, power, FTP and weight never leave the device. The race is kept
+// on their calendar too, so Home counts it down and a plan can build to it.
+import type { CrewRace, RaceEntry } from '@cloud/crew-race'
+import { RaceOddsSchema } from '@core/ai/schemas'
+import { boundTake, coachDue, daysOut, nextRaceCard, NOTE_MAX, trainingStatus, weeksOut, type CoachTake, type RaceCard } from '@core/crew-race/card'
+import { courseRoute } from '@core/crew-race/course'
+import { predictionSpread, predictSplit, type Prediction, type RiderModel } from '@core/crew-race/predict'
+import { RACE_KIND_LABEL } from '@core/crew-race/types'
+import { cleanShoutOut } from '@core/community/shoutout'
+import { hasBlockedWords } from '@core/community/filter'
+import type { Route } from '@core/routes/model'
+import type { DayMark } from '@core/workout/plan'
+import { dateKey } from '@core/workout/schedule'
+import { coachContext, coachVoiceForFriends } from '../ai/client'
+import { coachPack } from '../coach/custom'
+import { aiReady } from '../coach/quips'
+import { currentFtp, currentProfile, DEFAULT_FTP_W, DEFAULT_WEIGHT_KG, ftpHistory } from '../db/athlete-repo'
+import { db } from '../db/db'
+import { pmcSeries } from '../db/fitness'
+import { removeMarks, restoreMark } from '../plan/day-marks-repo'
+import { bridge } from '../platform/bridge'
+import { isNative } from '../platform/native'
+import { settingsStore } from '../stores/settings'
+import { community } from './client'
+
+const DAY = 86_400_000
+
+/** The book is play money settled between riders: App Review could take it for gambling, so the iPhone build leaves it out. */
+export const bookShown = (): boolean => !isNative()
+/** The calendar mark a crew race keeps on this rider's calendar. */
+export const raceMarkId = (raceId: string) => `crew-race-${raceId}`
+
+/** This rider's numbers for the model: never sent anywhere. */
+export async function myRiderModel(now = Date.now()): Promise<RiderModel> {
+  const [ftp, profile] = await Promise.all([currentFtp(now), currentProfile(now)])
+  const trainer = settingsStore.getState().trainer
+  return { ftpW: ftp?.ftpW ?? DEFAULT_FTP_W, weightKg: profile?.weightKg ?? DEFAULT_WEIGHT_KG, bikeKg: trainer.bikeKg, cda: trainer.cda }
+}
+
+const routes = new Map<string, Route>()
+/** The race's bike course as a Route (cached per race and change). */
+export function bikeRoute(race: CrewRace): Route | null {
+  if (!race.bikeCourse) return null
+  const key = `${race.id}|${race.updatedAt}|bike`
+  let r = routes.get(key)
+  if (!r) {
+    r = courseRoute(race.bikeCourse, `crew-race-${race.id}-bike`)
+    routes.set(key, r)
+  }
+  return r
+}
+
+export function runRoute(race: CrewRace): Route | null {
+  if (!race.runCourse) return null
+  const key = `${race.id}|${race.updatedAt}|run`
+  let r = routes.get(key)
+  if (!r) {
+    r = courseRoute(race.runCourse, `crew-race-${race.id}-run`)
+    routes.set(key, r)
+  }
+  return r
+}
+
+/** This rider's prediction on the race's bike course, with its spread; null without a course. */
+export async function myPrediction(race: CrewRace, now = Date.now()): Promise<{ prediction: Prediction; sigmaS: number } | null> {
+  const route = bikeRoute(race)
+  if (!route) return null
+  const rider = await myRiderModel(now)
+  const prediction = predictSplit(route.profile, rider, { kind: race.kind, bunch: race.bunch, tempC: race.info.weather?.highC ?? null })
+  if (!prediction) return null
+  const ftps = await ftpHistory()
+  const lastFtp = [...ftps].reverse().find((f) => f.date <= now)
+  const ftpAgeWeeks = lastFtp ? (now - lastFtp.date) / (7 * DAY) : 99
+  const sigmaS = predictionSpread(prediction.seconds, { weeksOut: weeksOut(dateKey(now), race.raceOn), ftpAgeWeeks, kind: race.kind, bunch: race.bunch })
+  return { prediction, sigmaS }
+}
+
+/** The coach's take on the line (AI), or null without AI or when it fails. The rider's name never goes. */
+async function coachTake(race: CrewRace, model: { seconds: number; sigmaS: number }, now: number): Promise<CoachTake | null> {
+  const prefs = settingsStore.getState()
+  if (!prefs.coach.enabled || !(await aiReady())) return null
+  const route = bikeRoute(race)
+  const h = (s: number) => `${Math.floor(s / 3600)}:${String(Math.round((s % 3600) / 60)).padStart(2, '0')}`
+  const input = [
+    coachVoiceForFriends(),
+    `The race: ${RACE_KIND_LABEL[race.kind]}, on ${race.raceOn} (${daysOut(dateKey(now), race.raceOn)} days away)${race.bunch ? ', ridden in a bunch' : ''}.`,
+    route ? `The bike course: ${(route.distanceM / 1000).toFixed(1)} km with ${Math.round(route.elevationGainM)} m of climbing.` : '',
+    race.info.weather?.highC != null ? `Usual high: ${race.info.weather.highC} °C.` : '',
+    `CrankHog's model predicts a bike split of ${h(model.seconds)}, give or take ${Math.round(model.sigmaS / 60)} minutes.`,
+    '',
+    'The rider’s training:',
+    await coachContext(now, undefined, 6000),
+  ]
+    .filter(Boolean)
+    .join('\n')
+  try {
+    const r = await bridge().invoke('ai.structured', { purpose: 'race-odds', input: input.slice(0, 38_000) })
+    const parsed = r.ok ? RaceOddsSchema.safeParse(r.value) : null
+    if (!parsed?.success) return null
+    const bounded = boundTake(parsed.data)
+    const tidy = cleanShoutOut(parsed.data.note)
+    const note = tidy && !hasBlockedWords(tidy) ? tidy.slice(0, NOTE_MAX) : null
+    return { ...bounded, note, coachName: note ? coachPack(prefs.coach.personaId).meta.name : null, at: now }
+  } catch {
+    return null
+  }
+}
+
+/** Whether a fresh card says anything the one up doesn't. */
+const changed = (a: RaceCard | null, b: RaceCard) =>
+  !a || a.line?.centerS !== b.line?.centerS || a.line?.sigmaS !== b.line?.sigmaS || a.line?.note !== b.line?.note || a.status !== b.status || a.weeks.length !== b.weeks.length || b.at - a.at > DAY
+
+/** Works out this rider's card for one race and puts it up when it changed. */
+export async function publishRaceCard(race: CrewRace, mine: RaceEntry, now = Date.now()): Promise<RaceCard> {
+  const today = dateKey(now)
+  const model = await myPrediction(race, now)
+  const pmc = await pmcSeries(60).catch(() => [])
+  const status = trainingStatus(pmc, daysOut(today, race.raceOn))
+  let coach = mine.card?.coach ?? null
+  // the coach looks again once a week, and only while the book is open
+  if (model && mine.shares && now < race.startsAt && coachDue(mine.card, now)) coach = (await coachTake(race, { seconds: model.prediction.seconds, sigmaS: model.sigmaS }, now)) ?? coach
+  const card = nextRaceCard(mine.card, model ? { seconds: model.prediction.seconds, sigmaS: model.sigmaS } : null, status, coach, today, now)
+  if (changed(mine.card, card)) await community.saveRaceCard(race.id, card, mine.shares)
+  return card
+}
+
+/** Puts the race on this rider's calendar (an A race unless they've marked it otherwise), or moves it with the race. */
+export async function keepRaceOnCalendar(race: CrewRace, priority?: DayMark['priority']): Promise<void> {
+  const id = raceMarkId(race.id)
+  const had = await db().dayMarks.get(id)
+  const mark: DayMark = { id, date: race.raceOn, kind: 'event', name: race.name, priority: priority ?? had?.priority ?? 'A' }
+  if (had && had.date === mark.date && had.name === mark.name && had.priority === mark.priority) return
+  await restoreMark(mark)
+}
+
+/** After each sync: every crew race this rider is in gets their fresh card, and stays on their calendar. */
+export async function publishCrewRaces(me: string, crewIds: readonly string[], now = Date.now()): Promise<void> {
+  const inRaces = new Set<string>()
+  let heardAll = true
+  for (const crewId of crewIds) {
+    try {
+      const race = await community.crewRace(crewId)
+      if (!race) continue
+      const entries = await community.raceEntries(race.id)
+      const mine = entries.find((e) => e.userId === me)
+      if (!mine) continue
+      inRaces.add(raceMarkId(race.id))
+      await keepRaceOnCalendar(race)
+      // a week after the race the card has nothing more to say
+      if (now > race.startsAt + 7 * DAY) continue
+      await publishRaceCard(race, mine, now)
+    } catch {
+      // one crew's race failing (an older database, say) leaves the others, and every calendar mark as it is
+      heardAll = false
+    }
+  }
+  // a race cleared, left elsewhere or in a crew this rider left comes off the calendar, once every crew answered
+  if (!heardAll) return
+  const today = dateKey(now)
+  const gone = (await db().dayMarks.toArray()).filter((m) => m.id.startsWith('crew-race-') && !inRaces.has(m.id) && m.date >= today)
+  if (gone.length > 0) await removeMarks(gone.map((m) => m.id))
+}
