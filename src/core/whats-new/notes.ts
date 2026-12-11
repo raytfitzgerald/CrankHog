@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.2.7',
+    title: "Add your crew-mates as friends in one tap, and see when friends are on CrankHog.",
+    points: [
+      "On a crew's board, or under In your crews on Community → Friends, ask anyone in your crews to be friends, no email or code needed.",
+      'Friends show On CrankHog while they use the app, then how long ago they last were, for up to a week.',
+      'Settings → Community → Show when you\'re on CrankHog turns it off, and signing out takes yours down.',
+    ],
+  },
+  {
     version: '2.2.6',
     title: "Rides done outside CrankHog now count in your year in review, friends' boards and your crew's race.",
     points: [
