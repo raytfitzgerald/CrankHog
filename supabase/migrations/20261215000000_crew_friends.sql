@@ -113,9 +113,14 @@ begin
     end if;
     return 'pending';
   end if;
-  -- only a new request counts: saying yes to one, or asking again, never does
-  perform public.count_towards_limit(me, 'friend_ask', 50);
-  insert into public.friendships (requester, addressee) values (me, p_other);
+  -- only a new request counts: saying yes to one, or asking again, never does; one made at the same moment by
+  -- add_friend (which doesn't take the lock) wins, and this one reads as already asked, counting nothing
+  begin
+    perform public.count_towards_limit(me, 'friend_ask', 50);
+    insert into public.friendships (requester, addressee) values (me, p_other);
+  exception when unique_violation then
+    return 'pending';
+  end;
   return 'requested';
 end $$;
 

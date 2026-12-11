@@ -62,14 +62,14 @@ export function presenceOf(ridingAt: number | null, seenAt: number | null, now: 
   return { kind: 'seen', words: activeAgo(age) }
 }
 
-/** "Active 20 min ago", "Active 3 h ago", "Active yesterday", "Active 4 days ago". */
+/** "Active 20 min ago", "Active 3 h ago", "Active 1 day ago", "Active 4 days ago": whole 24-hour days, not calendar ones. */
 export function activeAgo(ageMs: number): string {
   const min = Math.floor(ageMs / 60_000)
   if (min < 60) return `Active ${Math.max(ON_NOW_MS / 60_000, min)} min ago`
   const h = Math.floor(min / 60)
   if (h < 24) return `Active ${h} h ago`
   const d = Math.floor(h / 24)
-  return d === 1 ? 'Active yesterday' : `Active ${d} days ago`
+  return d === 1 ? 'Active 1 day ago' : `Active ${d} days ago`
 }
 
 /** What the presence says in words, for a list or a profile. */

@@ -15,6 +15,7 @@ import { cn } from '../../ui/cn'
 import { useTier, type Tier } from './tier'
 import { badgeText } from '../../app/nav'
 import { useWardrobe } from '../../wardrobe/store'
+import { clearPresence } from '../../community/presence'
 
 // Who's riding, at the foot of the sidebar (and in More on a phone): the
 // rider's face and name, and which kind of CrankHog they have. Both are free.
@@ -93,6 +94,7 @@ export function AccountDialog({ open, onOpenChange }: { open: boolean; onOpenCha
   const signOut = async () => {
     setBusy(true)
     try {
+      await clearPresence()
       await bridge().invoke('cloud.signOut', {})
     } finally {
       setBusy(false)

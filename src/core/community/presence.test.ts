@@ -47,12 +47,12 @@ describe('presenceOf', () => {
 })
 
 describe('activeAgo', () => {
-  it('says minutes, hours, yesterday, then days', () => {
+  it('says minutes, hours, then whole days', () => {
     expect(activeAgo(12 * MIN)).toBe('Active 12 min ago')
     expect(activeAgo(59 * MIN)).toBe('Active 59 min ago')
     expect(activeAgo(60 * MIN)).toBe('Active 1 h ago')
     expect(activeAgo(23 * 60 * MIN)).toBe('Active 23 h ago')
-    expect(activeAgo(30 * 60 * MIN)).toBe('Active yesterday')
+    expect(activeAgo(30 * 60 * MIN)).toBe('Active 1 day ago')
     expect(activeAgo(3 * 24 * 60 * MIN)).toBe('Active 3 days ago')
   })
 
