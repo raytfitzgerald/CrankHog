@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { syntheticRoute } from '../routes/synthetic'
-import { addedRaceAt, applyTuning, findPastRaces, isIndoorRide, mergePastRaces, onRaceDay, standInCourse, triKindFor, tuneFromRaces, TUNING, tuningKey, type ActivityForRaces, type PastRace, type Tuning } from './calibrate'
+import { addedRaceAt, applyTuning, findPastRaces, importedRidesForRaces, isIndoorRide, mergePastRaces, onRaceDay, standInCourse, triKindFor, tuneFromRaces, TUNING, tuningKey, type ActivityForRaces, type PastRace, type Tuning } from './calibrate'
 import { predictSplit, type RiderModel } from './predict'
 
 const rider: RiderModel = { ftpW: 250, weightKg: 75, bikeKg: 8.5, cda: 0.35 }
@@ -95,6 +95,15 @@ describe('findPastRaces', () => {
     expect(findPastRaces(training)).toEqual([])
   })
 
+  it('finds a race bike imported into the history from its FIT file, unless an activity stands for the same ride', () => {
+    const legs = triDay().filter((a) => a.group !== 'ride')
+    const fit = { id: 'ride-fit', name: 'Race bike', startedAt: at(0, 8), movingS: 10_080, elapsedS: 10_186, distanceM: 90_100, elevationGainM: 158 }
+    const asBikes = importedRidesForRaces([fit], legs)
+    expect(findPastRaces([...legs, ...asBikes])).toEqual([expect.objectContaining({ id: 'ride-fit', kind: 'tri-70.3', climbM: 158, splitS: 10_186 })])
+    // the same ride synced from intervals.icu too: that one stands, the import isn't added again
+    expect(importedRidesForRaces([fit], triDay())).toEqual([])
+  })
+
   it('counts two uploads of one ride once, the longer', () => {
     const twice = [...triDay(), act('bike-2', 'ride', at(0, 8) + 30_000, { distanceM: 89_500, climbM: 150, movingS: 10_050, elapsedS: 10_150 })]
     expect(findPastRaces(twice).map((r) => r.id)).toEqual(['bike'])
@@ -166,6 +175,15 @@ describe('mergePastRaces and applyTuning', () => {
     expect(mergePastRaces([found, other], [added]).map((r) => r.id)).toEqual(['added-1', 'icu-2'])
     // a day and a half away is another race
     expect(mergePastRaces([found], [{ ...added, at: found.at + 36 * 3_600_000 }]).map((r) => r.id)).toEqual(['added-1', 'icu-1'])
+  })
+
+  it('keeps a different race found the day before an added one: a Saturday sprint isn’t the Sunday Olympic', () => {
+    const sprint = { ...race('icu-sat', 30, 1.05, { from: 'found', kind: 'tri-sprint', distanceM: 20_000 }), at: Date.UTC(2027, 5, 12, 15) }
+    const olympic = { ...race('added-sun', 30, 1.05, { kind: 'tri-olympic', distanceM: 40_000 }), day: '2027-06-13', at: addedRaceAt('2027-06-13') }
+    expect(mergePastRaces([sprint], [olympic]).map((r) => r.id)).toEqual(['added-sun', 'icu-sat'])
+    // the same Olympic found that weekend is the one added
+    const found = { ...race('icu-sun', 30, 1.05, { from: 'found', kind: 'tri-olympic', distanceM: 41_500 }), at: Date.UTC(2027, 5, 13, 14) }
+    expect(mergePastRaces([found], [olympic]).map((r) => r.id)).toEqual(['added-sun'])
   })
 
   it('matches an added race to the one found on its day wherever the race was and wherever this device is', () => {

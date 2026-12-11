@@ -87,9 +87,9 @@ const PAGE_DAYS = 90
  * Three years back from intervals.icu, in 90-day pages, so crew race tuning can find past races
  * (core/crew-race/calibrate.ts): fills in the climbing and time start to finish of activities already here (rows
  * synced before CrankHog kept them, and FIT imports), and adds the swim, bike and run of past triathlons that were
- * never brought in (older than the first sync's 90 days). Nothing else is added or changed. Once per device, after
- * an activity sync, until it has finished (`CLIMB_BACKFILL_KEY`): so a rider who connects intervals.icu later gets it
- * too. A failure throws, and the next sync tries again.
+ * never brought in (older than the first sync's 90 days). Nothing else is added or changed. Once per account, after
+ * an activity sync, until it has finished (`CLIMB_BACKFILL_KEY`, in kv, which syncs along with the rows it filled): so
+ * a rider who connects intervals.icu later gets it too. A failure throws, and the next sync tries again.
  */
 export async function backfillIntervalsClimbing(now = Date.now()): Promise<{ filled: number; added: number }> {
   const today = dateKey(now)

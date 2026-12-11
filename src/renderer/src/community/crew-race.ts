@@ -8,7 +8,7 @@
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
 import { RaceOddsSchema } from '@core/ai/schemas'
 import { boundTake, clipNote, daysOut, LINE_MODEL, lineDue, nextRaceCard, NOTE_MAX, retuneDue, sameWeek, takeDue, trainingStatus, weeksOut, type CoachTake, type RaceCard } from '@core/crew-race/card'
-import { addedRaceAt, applyTuning, findPastRaces, isIndoorRide, mergePastRaces, tuneFromRaces, tuningKey, type PastRace, type Tuning } from '@core/crew-race/calibrate'
+import { addedRaceAt, applyTuning, findPastRaces, importedRidesForRaces, isIndoorRide, mergePastRaces, tuneFromRaces, tuningKey, type ImportedRide, type PastRace, type Tuning } from '@core/crew-race/calibrate'
 import { courseRoute } from '@core/crew-race/course'
 import { predictionSpread, predictSplit, raceFtp, usableEstimate, type Prediction, type RiderModel } from '@core/crew-race/predict'
 import { estimateFtp, mergeMmp } from '@core/metrics'
@@ -94,20 +94,19 @@ const PAST_RACES_MS = 3 * 365 * DAY
 
 /** The rider's past races: found in their synced rides, and the ones they added in the crew race (settings). */
 export async function myPastRaces(now = Date.now()): Promise<PastRace[]> {
-  const activities = await db().activities.where('startedAt').between(now - PAST_RACES_MS, now).toArray()
-  const found = findPastRaces(
-    activities.map((a) => ({
-      id: a.id,
-      startedAt: a.startedAt,
-      group: activityGroup(a),
-      indoor: isIndoorRide(a.sport, a.subSport),
-      name: a.label ?? a.name,
-      movingS: a.movingS,
-      elapsedS: a.elapsedS ?? null,
-      distanceM: a.distanceM,
-      climbM: a.climbM ?? null,
-    })),
-  )
+  const activities = (await db().activities.where('startedAt').between(now - PAST_RACES_MS, now).toArray()).map((a) => ({
+    id: a.id,
+    startedAt: a.startedAt,
+    group: activityGroup(a),
+    indoor: isIndoorRide(a.sport, a.subSport),
+    name: a.label ?? a.name,
+    movingS: a.movingS,
+    elapsedS: a.elapsedS ?? null,
+    distanceM: a.distanceM,
+    climbM: a.climbM ?? null,
+  }))
+  // a race bike imported into the history from its FIT file is a ride there, not an activity
+  const found = findPastRaces([...activities, ...importedRidesForRaces(await importedRides(now), activities)])
   const added: PastRace[] = settingsStore.getState().community.pastRaces.map((r) => ({
     id: r.id,
     name: r.name,
@@ -123,15 +122,38 @@ export async function myPastRaces(now = Date.now()): Promise<PastRace[]> {
   return mergePastRaces(found, added)
 }
 
+/** A short hash of every ride's id: a ride added, deleted or pulled from another device, wherever in the history, changes it. */
+async function ridesFingerprint(): Promise<string> {
+  const ids = (await db().rides.toCollection().primaryKeys()).map(String).sort()
+  let h = 2166136261
+  for (const id of ids) for (let i = 0; i <= id.length; i++) h = Math.imul(h ^ (i < id.length ? id.charCodeAt(i) : 124), 16777619)
+  return `${ids.length}:${(h >>> 0).toString(36)}`
+}
+
 /**
- * What riderAt reads for a past race, as one string: every FTP and weight row (both tables are tiny), the rides as
- * their count and newest start (the best efforts come from them), and the bike and drag.
+ * What riderAt reads for a past race, as one string: every FTP and weight row (both tables are tiny), the rides by
+ * their ids (the best efforts come from them), and the bike and drag.
  */
 async function ridersInputs(): Promise<string> {
   const d = db()
-  const [ftps, weights, rides, lastRide] = await Promise.all([d.ftpHistory.toArray(), d.profile.toArray(), d.rides.count(), d.rides.orderBy('startedAt').last()])
+  const [ftps, weights, rides] = await Promise.all([d.ftpHistory.toArray(), d.profile.toArray(), ridesFingerprint()])
   const { bikeKg, cda } = settingsStore.getState().trainer
-  return JSON.stringify([ftps.map((f) => [f.id, f.date, f.ftpW]), weights.map((w) => [w.id, w.from, w.weightKg ?? null]), rides, lastRide?.startedAt ?? null, bikeKg, cda])
+  return JSON.stringify([ftps.map((f) => [f.id, f.date, f.ftpW]), weights.map((w) => [w.id, w.from, w.weightKg ?? null]), rides, bikeKg, cda])
+}
+
+/** The rides imported from FIT files in the three years past races are looked for, while the rides stay the same (whole rides are big to read every time). */
+let imported: { key: string; rides: ImportedRide[] } = { key: '', rides: [] }
+
+async function importedRides(now: number): Promise<ImportedRide[]> {
+  const key = `${await ridesFingerprint()}|${dateKey(now)}`
+  if (imported.key !== key) {
+    const rows = await db().rides.where('startedAt').between(now - PAST_RACES_MS, now).toArray()
+    const rides = rows
+      .filter((r) => r.imported && !r.simulated && r.distanceM > 0)
+      .map((r) => ({ id: r.id, name: r.name, startedAt: r.startedAt, movingS: r.movingS, elapsedS: r.elapsedS, distanceM: r.distanceM, elevationGainM: r.elevationGainM }))
+    imported = { key, rides }
+  }
+  return imported.rides
 }
 
 /** The rider at each past race's time, while what that reads stays the same: the one costly part of tuning. */
@@ -140,6 +162,7 @@ let riders: { key: string; at: Map<number, RiderModel | null> } = { key: '', at:
 /** For tests: forget the riders worked out for past races. */
 export const forgetRidersAtRaces = () => {
   riders = { key: '', at: new Map() }
+  imported = { key: '', rides: [] }
 }
 
 /**

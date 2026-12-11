@@ -8,7 +8,8 @@ import { syntheticPoints } from '@core/routes/synthetic'
 import { dateKey } from '@core/workout/schedule'
 import { db } from '../db/db'
 import { community } from './client'
-import { forgetRidersAtRaces, publishRaceCard, raceBasis } from './crew-race'
+import type { RideSummary } from '@core/ride/types'
+import { forgetRidersAtRaces, myPastRaces, publishRaceCard, raceBasis } from './crew-race'
 
 vi.mock('./client', () => ({ community: { saveRaceCard: vi.fn(async () => undefined), retuneRaceLine: vi.fn(async () => undefined) } }))
 // no AI here: the line goes on the model alone
@@ -135,5 +136,17 @@ describe('putting up a rider’s card', () => {
     expect(community.saveRaceCard).toHaveBeenCalledTimes(1)
     expect(next.line!.centerS).toBe(Math.floor(3000 * (1 + WEEKLY_MOVE)))
     expect(next.line!.retuned).toBeUndefined()
+  })
+})
+
+describe('past races on this device', () => {
+  it('finds a race bike imported as a FIT file between a swim and a run synced from intervals.icu', async () => {
+    const day = NOW - 60 * DAY
+    const leg = (id: string, sport: string, group: 'swim' | 'run', startedAt: number, movingS: number) =>
+      db().activities.put({ id, startedAt, sport, subSport: null, name: id, movingS, distanceM: null, avgHr: null, maxHr: null, hrLoad: null, trainingEffect: null, garminLoad: null, device: null, source: 'intervals', group, externalId: id })
+    await leg('icu-swim', 'OpenWaterSwim', 'swim', day, 2400)
+    await leg('icu-run', 'Run', 'run', day + 2_700_000 + 10_186_000 + 300_000, 7200)
+    await db().rides.put({ id: 'ride-fit', name: 'Race bike', startedAt: day + 2_700_000, endedAt: day + 2_700_000 + 10_186_000, elapsedS: 10_186, movingS: 10_080, distanceM: 90_100, elevationGainM: 158, simulated: false, imported: { fileName: 'race.fit' }, mmp: [] } as unknown as RideSummary)
+    expect(await myPastRaces(NOW)).toEqual([expect.objectContaining({ id: 'ride-fit', from: 'found', kind: 'tri-70.3', climbM: 158, splitS: 10_186 })])
   })
 })

@@ -128,6 +128,31 @@ export interface ActivityForRaces {
   climbM?: number | null
 }
 
+/** A ride imported into the history from its FIT file, as the finder needs it (core/ride/types.ts RideSummary). */
+export interface ImportedRide {
+  id: string
+  name: string
+  startedAt: number
+  movingS: number
+  elapsedS: number
+  distanceM: number
+  elevationGainM: number | null
+}
+
+/** Two activities starting this close together are one (as intervals.icu's sync takes them). */
+const SAME_START_MS = 90_000
+
+/**
+ * The rides imported into the history from their FIT files (a race bike a Garmin rider dragged in, say), as bikes the
+ * finder may pair with a swim and a run, unless an activity ride starting within 90 s already stands for the same ride.
+ */
+export function importedRidesForRaces(rides: readonly ImportedRide[], activities: readonly ActivityForRaces[]): ActivityForRaces[] {
+  const activityRides = activities.filter((a) => a.group === 'ride')
+  return rides
+    .filter((r) => !activityRides.some((a) => Math.abs(a.startedAt - r.startedAt) < SAME_START_MS))
+    .map((r) => ({ id: r.id, startedAt: r.startedAt, group: 'ride', indoor: false, name: r.name, movingS: r.movingS, elapsedS: r.elapsedS, distanceM: r.distanceM, climbM: r.elevationGainM }))
+}
+
 /** The kind of triathlon from its bike's length. */
 export function triKindFor(distanceM: number): RaceKind {
   if (distanceM < 30_000) return 'tri-sprint'
@@ -231,7 +256,10 @@ export function tuneFromRaces(races: readonly PastRace[], riderAt: (at: number) 
  * for a found one on the same day (they typed its real split, say).
  */
 export function mergePastRaces(found: readonly PastRace[], added: readonly PastRace[]): PastRace[] {
-  const same = (r: PastRace) => added.some((a) => (a.day ? onRaceDay(a.day, r.at) : Math.abs(a.at - r.at) <= 20 * HOUR))
+  // on its day anywhere on Earth, and the same race: the same kind, or a bike within 15 % of its length (a Saturday
+  // sprint isn't the Sunday Olympic added beside it)
+  const alike = (a: PastRace, r: PastRace) => a.kind === r.kind || Math.abs(a.distanceM / r.distanceM - 1) <= 0.15
+  const same = (r: PastRace) => added.some((a) => (a.day ? onRaceDay(a.day, r.at) : Math.abs(a.at - r.at) <= 20 * HOUR) && alike(a, r))
   return [...added, ...found.filter((r) => !same(r))].sort((a, b) => b.at - a.at)
 }
 
