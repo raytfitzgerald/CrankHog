@@ -97,6 +97,20 @@ describe('a ride already in the history without power', () => {
     // and the synced copies don't go in twice
     expect(await db().activities.count()).toBe(0)
   })
+
+  it('takes it from a watch recording of the same ride started minutes apart, never from a run alongside it', async () => {
+    await db().rides.bulkPut([
+      { id: 'watched', startedAt: at(8), movingS: 3600, simulated: false, tss: null } as unknown as RideSummary,
+      { id: 'ran-over', startedAt: at(12), movingS: 3600, simulated: false, tss: null } as unknown as RideSummary,
+    ])
+    respond([
+      icu('w', at(8) - 180_000, { type: 'VirtualRide', moving_time: 3900, icu_training_load: 61 }),
+      icu('r', at(12) + 600_000, { type: 'Run', moving_time: 2400, icu_training_load: 38 }),
+    ])
+    await syncIntervalsActivities(NOW)
+    expect(await db().rides.get('watched')).toMatchObject({ icuLoad: 61 })
+    expect((await db().rides.get('ran-over'))!.icuLoad).toBeUndefined()
+  })
 })
 
 describe('syncIfOn', () => {

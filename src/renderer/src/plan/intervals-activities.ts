@@ -8,7 +8,7 @@
 // terms), so they are only counted, and the rider is told to connect Garmin
 // to intervals.icu directly. What is synced goes to the AI with the coach chat,
 // like everything else kept in CrankHog; nothing from Strava ever does.
-import { icuStart, planClimbBackfill, planIntervalsSync, SAME_ACTIVITY_MS, sameRide, type IcuActivity } from '@core/sport/intervals-activity'
+import { icuStart, onARide, planClimbBackfill, planIntervalsSync, SAME_ACTIVITY_MS, type IcuActivity } from '@core/sport/intervals-activity'
 import { addDays, dateKey, dateKeyToMs } from '@core/workout/schedule'
 import { db, type OtherActivity } from '../db/db'
 import { bridge } from '../platform/bridge'
@@ -109,7 +109,8 @@ export async function syncIntervalsActivities(now = Date.now(), opts: { full?: b
     // a ride already in the history with no power (a file without it) takes intervals.icu's load, so fitness counts it
     for (const r of rides) {
       if (r.simulated || r.tss !== null || r.icuLoad != null) continue
-      const twin = fetched.find((a) => a.icu_training_load !== null && sameRide(icuStart(a) ?? -Infinity, a.moving_time, r))
+      // the sync's own test, so only a ride lends a ride its load by overlapping it (a run alongside it never does)
+      const twin = fetched.find((a) => a.icu_training_load !== null && onARide(a, icuStart(a) ?? -Infinity, [r]))
       if (twin) await d.rides.update(r.id, { icuLoad: twin.icu_training_load })
     }
     await d.activities.bulkDelete(plan.remove)

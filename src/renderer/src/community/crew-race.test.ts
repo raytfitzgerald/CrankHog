@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
+import { addedRaceAt } from '@core/crew-race/calibrate'
 import { LINE_MODEL, nextRaceCard, RETAKE_MOVE, WEEKLY_MOVE, type RaceCard } from '@core/crew-race/card'
 import { shareCourse } from '@core/crew-race/course'
 import { EMPTY_INFO } from '@core/crew-race/info'
@@ -215,6 +216,22 @@ describe('what a crew race line weighs against the rider’s own FTP', () => {
     await db().rides.put({ id: 'r1', startedAt: NOW - 5 * DAY, simulated: false, mmp: [{ durationS: 1200, watts: 290 }] } as unknown as RideSummary)
     await db().rides.put({ id: 'sim', startedAt: NOW - DAY, simulated: true, mmp: [{ durationS: 1200, watts: 500 }] } as unknown as RideSummary)
     expect(await estimatedFtpAt(NOW, 250)).toBe(Math.round(0.95 * 290))
+  })
+
+  it('leaves a past race’s own day out of the FTP it’s graded with', async () => {
+    // a found race: its bike leg synced from intervals.icu (eFTP as of it) and its FIT file in the history
+    const bikeAt = NOW - 30 * DAY
+    await db().activities.bulkPut([outdoor('icu-before', bikeAt - 10 * DAY, 262), outdoor('icu-race', bikeAt, 300)])
+    await db().rides.put({ id: 'fit-race', startedAt: bikeAt, simulated: false, mmp: [{ durationS: 1200, watts: 330 }] } as unknown as RideSummary)
+    expect(await estimatedFtpAt(bikeAt, 280)).toBe(Math.round(0.95 * 330))
+    expect(await estimatedFtpAt(bikeAt, 280, { at: bikeAt })).toBe(262)
+    // an added race, on its date wherever it was raced: Sydney's race morning is the evening before in UTC
+    await db().activities.clear()
+    await db().rides.clear()
+    const day = '2026-11-01'
+    const sydney = Date.UTC(2026, 10, 1) - 3 * 3_600_000
+    await db().activities.bulkPut([outdoor('icu-before-2', sydney - 10 * DAY, 258), outdoor('icu-sydney', sydney, 305)])
+    expect(await estimatedFtpAt(addedRaceAt(day), 280, { at: addedRaceAt(day), day })).toBe(258)
   })
 
   it('rides the line halfway between a set FTP and an eFTP well below it (285 set, 243 eFTP)', async () => {

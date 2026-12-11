@@ -17,10 +17,14 @@ export const RACE_CARD_VERSION = 1
 /**
  * The line model (core/crew-race/predict.ts and calibrate.ts) this version sets lines with. 2: race roads, the course's
  * overhead, a training stress budget for a triathlon's pacing, an FTP checked against recent power, and the rider's own
- * past races. A line set by an older model is set again at once, inside the week's band, so a better model doesn't wait
- * for Monday; an older device never sets again a newer model's line, so two devices never take turns.
+ * past races. 3: intervals.icu's eFTP as one more estimate of that power, and a past race's own day left out of the FTP
+ * it's graded with (renderer community/crew-race.ts `estimatedFtpAt`). A line set by an older model is set again at
+ * once, inside the week's band, so a better model doesn't wait for Monday; an older device never sets again a newer
+ * model's line, so two devices never take turns. So anything that changes a line or its tuning for the same rider and
+ * race (what feeds `riderAt`, the race finder, the model) is a new model: two versions working it out differently would
+ * otherwise retune each other's lines, at any distance, on every sync.
  */
-export const LINE_MODEL = 2
+export const LINE_MODEL = 3
 /** How many weeks of lines the card keeps. */
 export const CARD_WEEKS = 16
 /** The database takes a card up to this, bytes of jsonb text (supabase/migrations/*_crew_races.sql). */
