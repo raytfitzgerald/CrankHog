@@ -208,6 +208,12 @@ export type PastRaceEntry = z.infer<typeof PastRaceSchema>
 export const CommunityPrefsSchema = z.object({
   shareRides: z.boolean().default(true),
   share: SharePrefsSchema.default(SharePrefsSchema.parse({})),
+  /**
+   * Rides synced from intervals.icu count in the boards and crew hours: time, distance and climbing only. Here, not in
+   * `share`: two levels deep, an older version that drops it gets it put back (RIDER_SETTINGS_VERSION), so turning it
+   * off never turns itself back on.
+   */
+  shareSyncedRides: z.boolean().default(true),
   /** The version of the Community terms this rider agreed to (core/community/safety.ts); null until they do. */
   termsAgreed: z.string().max(20).nullable().default(null),
   /** The terms version the question at launch asked about, answered either way: it asks once per version. */

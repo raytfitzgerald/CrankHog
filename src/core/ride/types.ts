@@ -75,6 +75,11 @@ export interface RideSummary {
   notes?: string
   /** Imported from a FIT file (Garmin, Wahoo, another app): not re-exported or uploaded. */
   imported?: { fileName: string; device?: string }
+  /**
+   * intervals.icu's training load for a ride with no power (so no TSS), from the same ride synced there (heart rate,
+   * say): fitness counts it in place of the TSS it doesn't have (core/sport/daily-load.ts).
+   */
+  icuLoad?: number | null
   /** AI post-ride debrief (markdown), cached once generated. */
   debrief?: string
   /** What only the ride could see: its journey, Sir Loin's race, bridges, climbs, the coach's shout-out (core/community/extras.ts). */

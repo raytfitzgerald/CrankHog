@@ -31,3 +31,10 @@ describe('dailyLoad', () => {
     expect(squash).toEqual(ride)
   })
 })
+
+describe('a ride without power', () => {
+  it('counts intervals.icu’s load for it in place of the TSS it doesn’t have', () => {
+    const at = Date.UTC(2026, 11, 1, 12)
+    expect(dailyLoad({ rides: [{ startedAt: at, tss: null, icuLoad: 48, simulated: false }, { startedAt: at, tss: 60, icuLoad: 99, simulated: false }] }).map((d) => d.tss)).toEqual([48, 60])
+  })
+})

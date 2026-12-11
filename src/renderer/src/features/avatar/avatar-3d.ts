@@ -100,7 +100,7 @@ const ARM_M = 0.4945
 type MouthShape = Pose['mouth']
 
 /** A blob shadow's picture: soft and round. */
-function blobTexture(): THREE.CanvasTexture {
+export function blobTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas')
   c.width = c.height = 64
   const g = c.getContext('2d')!
@@ -290,7 +290,7 @@ interface Arm {
 }
 
 /** A rider in the scene: their rig, their face, and how they're posed. */
-class Figure {
+export class Figure {
   readonly face: Face
   /** Spine_03 as modelled, in the rig: the chest's frame turns from it. */
   private readonly chestRest = new THREE.Quaternion()
@@ -447,7 +447,82 @@ interface StandPose {
 /** The pixel pose's arms by the rider's own sides: its left of the screen (armL, beside the bike) is the rider's right arm. */
 const armsOf = (p: Pose): { l: ArmPose; r: ArmPose } => ({ r: p.armL, l: p.armR })
 
-const kitOf = (look: Look): Kit => ({ jersey: look.jersey.base, shorts: look.pants.base, skin: look.body.skin, helmet: look.helmet.shell, frame: look.bike.colour })
+const rollEvery = () => 9000 + Math.random() * 8000
+
+/**
+ * How a rider standing moves from frame to frame: the clock's pixel pose eased into place, breathing, a jump's arc and a
+ * spin from the emote playing, and now and then a roll of the shoulders. One for each rider standing in a scene.
+ */
+export class StandMotion {
+  readonly s: StandPose = { sway: 0, crouch: 0, slump: 0, breath: 0, twist: 0, shrug: 0, roll: 0, yaw: 0, pitch: 0, tilt: 0, lift: 0, turn: 0, arms: { l: 'rest', r: 'down' } }
+  private nextRoll: number
+  private rollAt = -Infinity
+
+  constructor(now: number) {
+    this.nextRoll = now + rollEvery()
+  }
+
+  /**
+   * Stands `f` in the pose `p` (from a clock of `mood`), `r` of the way there (1 snaps); `m` is the emote playing and when
+   * it started, `rest` where a hand on the saddle goes (rig space), `dt` the seconds since the last frame. `place` is where
+   * they stand and which way they face (radians about Y, 0 to +Z) when it isn't the origin: the rig stays a child of the
+   * scene itself, as RiderRig.posed needs.
+   */
+  step(
+    f: Figure,
+    p: Pose,
+    mood: number,
+    m: { kind: Emote; at: number } | null,
+    now: number,
+    dt: number,
+    r: number,
+    still: boolean,
+    rest: THREE.Vector3 | null,
+    place: { x: number; z: number; yaw: number } | null = null,
+  ): void {
+    const s = this.s
+    const rig = f.rig
+    const e = mood
+    const breathing = still ? 0 : Math.sin((now / (3200 + (1 - e) * 1600)) * TAU) * (0.6 + 0.6 * (1 - e))
+    s.breath = breathing
+    s.sway = ease(s.sway, p.sway, 2.2, r)
+    s.slump = ease(s.slump, p.slump ? 1 : 0, 2, r)
+    s.yaw = ease(s.yaw, p.look * 30, 4, r)
+    s.pitch = ease(s.pitch, p.lookDown ? 22 : 0, 4, r)
+    s.tilt = ease(s.tilt, p.look * -4 + (e > 0.75 && !still ? Math.sin(now / 900) * 2 : 0), 3, r)
+    s.twist = ease(s.twist, p.look * 8, 3, r)
+    s.arms = armsOf(p)
+    // under Reduce Motion a wave is the hand raised and held, not waved
+    if (still) for (const k of ['l', 'r'] as const) if (s.arms[k] === 'wave2') s.arms[k] = 'wave1'
+    // a jump: down into a crouch, up, and down again
+    const u = m ? (now - m.at) / EMOTE_MS[m.kind] : 0
+    const jump = m?.kind === 'jump' && !still
+    const crouch = jump ? Math.max(0, 1 - Math.abs(u - 0.08) / 0.1) * 0.9 + Math.max(0, 1 - Math.abs(u - 0.9) / 0.1) * 0.7 : p.slump && !m ? 0.08 : 0
+    s.crouch = ease(s.crouch, crouch, 14, r)
+    const lift = jump ? (u > 0.15 && u < 0.8 ? Math.sin(((u - 0.15) / 0.65) * Math.PI) * 9 : 0) : still ? 0 : p.lift
+    // a fresh rider bounces a little on their toes
+    const bounce = e > 0.75 && !still && !m ? Math.max(0, Math.sin(now / 260)) * 0.012 * (e - 0.75) * 4 : 0
+    s.lift = jump ? lift * LIFT_PER_PX : ease(s.lift, lift * LIFT_PER_PX + bounce, 12, r)
+    // a spin: right round once, and never left facing away
+    s.turn = facing(s.turn, m?.kind === 'spin' && !still, u, r)
+    // now and then, with nothing else going on, a roll of the shoulders
+    if (!still && !m && now > this.nextRoll) {
+      this.rollAt = now
+      this.nextRoll = now + rollEvery()
+    }
+    const ru = (now - this.rollAt) / 1400
+    const rolling = ru >= 0 && ru < 1
+    s.shrug = rolling ? Math.max(0, Math.sin(ru * TAU - 1)) * 0.9 : m?.kind === 'cheer' ? 0.4 : 0
+    s.roll = rolling ? Math.sin(ru * TAU) * Math.sin(ru * Math.PI) : 0
+    rig.posed(() => f.stand(s, rest, r))
+    rig.root.position.set(place?.x ?? 0, s.lift, place?.z ?? 0)
+    rig.root.rotation.y = (place?.yaw ?? 0) + s.turn
+    rig.root.updateMatrixWorld(true)
+    rig.animateExtras(still ? 0 : dt, 0, (p.swing + s.sway) * 0.3)
+  }
+}
+
+export const kitOf = (look: Look): Kit => ({ jersey: look.jersey.base, shorts: look.pants.base, skin: look.body.skin, helmet: look.helmet.shell, frame: look.bike.colour })
 
 /** Draws into `canvas` (sized by CSS; follows devicePixelRatio, capped at 2), transparent background. */
 export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts: { reduceMotion?: boolean; face?: CoachFace } = {}): Promise<AvatarScene> {
@@ -498,10 +573,7 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
   let snap = true
   /** The camera between standing and riding: 0 standing, 1 riding, eased. */
   let ride = 0
-  const s: StandPose = { sway: 0, crouch: 0, slump: 0, breath: 0, twist: 0, shrug: 0, roll: 0, yaw: 0, pitch: 0, tilt: 0, lift: 0, turn: 0, arms: { l: 'rest', r: 'down' } }
-  const rollEvery = () => 9000 + Math.random() * 8000
-  let nextRoll = last + rollEvery()
-  let rollAt = -Infinity
+  const motion = new StandMotion(last)
 
   /** The parked bike's middle, worked out as it's parked. */
   const bikeMiddle = new THREE.Vector3(-0.6, 0.55, 0)
@@ -663,45 +735,10 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
         rig.root.rotation.y = 0
       } else {
         // the pixel pose, eased into place
-        const e = clock.mood
-        const breathing = still ? 0 : Math.sin((now / (3200 + (1 - e) * 1600)) * TAU) * (0.6 + 0.6 * (1 - e))
-        s.breath = breathing
-        s.sway = ease(s.sway, p.sway, 2.2, r)
-        s.slump = ease(s.slump, p.slump ? 1 : 0, 2, r)
-        s.yaw = ease(s.yaw, p.look * 30, 4, r)
-        s.pitch = ease(s.pitch, p.lookDown ? 22 : 0, 4, r)
-        s.tilt = ease(s.tilt, p.look * -4 + (e > 0.75 && !still ? Math.sin(now / 900) * 2 : 0), 3, r)
-        s.twist = ease(s.twist, p.look * 8, 3, r)
-        s.arms = armsOf(p)
-        // under Reduce Motion a wave is the hand raised and held, not waved
-        if (still) for (const k of ['l', 'r'] as const) if (s.arms[k] === 'wave2') s.arms[k] = 'wave1'
-        // a jump: down into a crouch, up, and down again
-        const u = m ? (now - m.at) / EMOTE_MS[m.kind] : 0
-        const jump = m?.kind === 'jump' && !still
-        const crouch = jump ? Math.max(0, 1 - Math.abs(u - 0.08) / 0.1) * 0.9 + Math.max(0, 1 - Math.abs(u - 0.9) / 0.1) * 0.7 : p.slump && !m ? 0.08 : 0
-        s.crouch = ease(s.crouch, crouch, 14, r)
-        const lift = jump ? (u > 0.15 && u < 0.8 ? Math.sin(((u - 0.15) / 0.65) * Math.PI) * 9 : 0) : still ? 0 : p.lift
-        // a fresh rider bounces a little on their toes
-        const bounce = e > 0.75 && !still && !m ? Math.max(0, Math.sin(now / 260)) * 0.012 * (e - 0.75) * 4 : 0
-        s.lift = jump ? lift * LIFT_PER_PX : ease(s.lift, lift * LIFT_PER_PX + bounce, 12, r)
-        // a spin: right round once, and never left facing away
-        s.turn = facing(s.turn, m?.kind === 'spin' && !still, u, r)
-        // now and then, with nothing else going on, a roll of the shoulders
-        if (!still && !m && now > nextRoll) {
-          rollAt = now
-          nextRoll = now + rollEvery()
-        }
-        const ru = (now - rollAt) / 1400
-        const rolling = ru >= 0 && ru < 1
-        s.shrug = rolling ? Math.max(0, Math.sin(ru * TAU - 1)) * 0.9 : m?.kind === 'cheer' ? 0.4 : 0
-        s.roll = rolling ? Math.sin(ru * TAU) * Math.sin(ru * Math.PI) : 0
         const rest = rig.bikeGroup.parent === scene ? f.restOnSaddle(rig.bikeGroup, new THREE.Vector3()) : null
-        rig.posed(() => f.stand(s, rest, r))
-        rig.root.position.y = s.lift
-        rig.root.rotation.y = s.turn
-        rig.root.updateMatrixWorld(true)
-        rig.animateExtras(still ? 0 : dt, 0, (p.swing + s.sway) * 0.3)
-        riderShadow.scale.set(0.62 - s.lift * 0.6, 0.42 - s.lift * 0.4, 1)
+        motion.step(f, p, clock.mood, m, now, dt, r, still, rest)
+        const lift = motion.s.lift
+        riderShadow.scale.set(0.62 - lift * 0.6, 0.42 - lift * 0.4, 1)
       }
     }
     riderShadow.visible = !riding

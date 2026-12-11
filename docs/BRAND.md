@@ -424,7 +424,14 @@ smack board's bubbles) is ordinary theme tokens.
   the finish arch) are pixel art, day or night by the rider's local time, drawn at whole
   pixels and scaled up crisp. The riders are the avatars themselves, alive as
   they are on a profile; under Reduce Motion they stand still and are drawn
-  once.
+  once. The banner can also be 3D, as the avatar can (the same choice,
+  flipped by a small Night-and-Board "3D" / "2D" tag in its top right
+  corner, clear of every rider: in the sky beside the arch on a wide
+  window, over the end of the beam and its checkered flag on a phone, and
+  under a rider's name when the rightmost one is named): the 3D riders stand
+  under a real arch lined up with the pixel one, so the name, the clock and
+  the wave targets sit where they do in pixels, on
+  the pixel backdrop's sky, hills and grass colours.
 - **Night and Board, the race-day colours.** Where the page shows something a
   race official would put up, it uses the Pixel Road's Night (`bg-night`)
   with Board text (`text-board`), the same in both themes: the wire running

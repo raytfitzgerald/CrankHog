@@ -6,7 +6,8 @@ import type { PmcDay } from '../metrics/pmc'
 import { dateKey } from '../workout/schedule'
 
 export interface DailyLoadInput {
-  rides: readonly { startedAt: number; tss: number | null; simulated: boolean }[]
+  /** A ride without power has no TSS; intervals.icu's load for it (`icuLoad`), when kept, counts instead. */
+  rides: readonly { startedAt: number; tss: number | null; icuLoad?: number | null; simulated: boolean }[]
   /** Other sports, each with its load (null when unknown, which adds nothing). */
   activities?: readonly { startedAt: number; load: number | null }[]
 }
@@ -14,7 +15,7 @@ export interface DailyLoadInput {
 /** One entry per ride and activity, dated by its local day; computePmc sums a day's entries. */
 export function dailyLoad({ rides, activities = [] }: DailyLoadInput): PmcDay[] {
   const days: PmcDay[] = []
-  for (const r of rides) if (!r.simulated) days.push({ date: dateKey(r.startedAt), tss: r.tss ?? 0 })
+  for (const r of rides) if (!r.simulated) days.push({ date: dateKey(r.startedAt), tss: r.tss ?? r.icuLoad ?? 0 })
   for (const a of activities) days.push({ date: dateKey(a.startedAt), tss: a.load ?? 0 })
   return days.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
 }

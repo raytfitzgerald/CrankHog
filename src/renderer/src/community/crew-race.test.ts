@@ -1,15 +1,16 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
+import { addedRaceAt } from '@core/crew-race/calibrate'
 import { LINE_MODEL, nextRaceCard, RETAKE_MOVE, WEEKLY_MOVE, type RaceCard } from '@core/crew-race/card'
 import { shareCourse } from '@core/crew-race/course'
 import { EMPTY_INFO } from '@core/crew-race/info'
 import { syntheticPoints } from '@core/routes/synthetic'
 import { dateKey } from '@core/workout/schedule'
-import { db } from '../db/db'
+import { db, type OtherActivity } from '../db/db'
 import { community } from './client'
 import type { RideSummary } from '@core/ride/types'
-import { forgetRidersAtRaces, myPastRaces, publishRaceCard, raceBasis } from './crew-race'
+import { estimatedFtpAt, forgetRidersAtRaces, myPastRaces, publishRaceCard, raceBasis, riderAt } from './crew-race'
 
 vi.mock('./client', () => ({ community: { saveRaceCard: vi.fn(async () => undefined), retuneRaceLine: vi.fn(async () => undefined) } }))
 // no AI here: the line goes on the model alone
@@ -165,5 +166,78 @@ describe('past races on this device', () => {
     await leg('icu-run', 'Run', 'run', day + 2_700_000 + 10_186_000 + 300_000, 7200)
     await db().rides.put({ id: 'ride-fit', name: 'Race bike', startedAt: day + 2_700_000, endedAt: day + 2_700_000 + 10_186_000, elapsedS: 10_186, movingS: 10_080, distanceM: 90_100, elevationGainM: 158, simulated: false, imported: { fileName: 'race.fit' }, mmp: [] } as unknown as RideSummary)
     expect(await myPastRaces(NOW)).toEqual([expect.objectContaining({ id: 'ride-fit', from: 'found', kind: 'tri-70.3', climbM: 158, splitS: 10_186 })])
+  })
+})
+
+describe('what a crew race line weighs against the rider’s own FTP', () => {
+  const outdoor = (id: string, at: number, eftpW: number | null): OtherActivity => ({
+    id,
+    startedAt: at,
+    sport: 'Ride',
+    subSport: null,
+    name: 'Morning ride',
+    movingS: 7200,
+    distanceM: 60_000,
+    avgHr: 140,
+    maxHr: 170,
+    hrLoad: null,
+    trainingEffect: null,
+    garminLoad: null,
+    device: null,
+    source: 'intervals',
+    group: 'ride',
+    icuLoad: 110,
+    externalId: id,
+    climbM: 640,
+    avgW: 190,
+    npW: 215,
+    eftpW,
+    indoor: false,
+  })
+
+  beforeEach(async () => {
+    await db().delete()
+    await db().open()
+    forgetRidersAtRaces()
+  })
+
+  it('takes intervals.icu’s eFTP from the newest ride synced from there, from 85 % of the set FTP', async () => {
+    await db().activities.bulkPut([outdoor('icu-1', NOW - 20 * DAY, 262), outdoor('icu-2', NOW - 3 * DAY, 268), outdoor('icu-3', NOW - 2 * DAY, null)])
+    expect(await estimatedFtpAt(NOW, 250)).toBe(268)
+    expect(await estimatedFtpAt(NOW, 315)).toBe(268)
+    // under 85 % of the FTP set: how little hard riding there's been, not what they can do
+    expect(await estimatedFtpAt(NOW, 330)).toBeNull()
+    // as of a past race: only what was known then
+    expect(await estimatedFtpAt(NOW - 10 * DAY, 250)).toBe(262)
+  })
+
+  it('takes the higher of it and CrankHog’s own best efforts, never a simulated ride’s', async () => {
+    await db().activities.put(outdoor('icu-1', NOW - 3 * DAY, 268))
+    await db().rides.put({ id: 'r1', startedAt: NOW - 5 * DAY, simulated: false, mmp: [{ durationS: 1200, watts: 290 }] } as unknown as RideSummary)
+    await db().rides.put({ id: 'sim', startedAt: NOW - DAY, simulated: true, mmp: [{ durationS: 1200, watts: 500 }] } as unknown as RideSummary)
+    expect(await estimatedFtpAt(NOW, 250)).toBe(Math.round(0.95 * 290))
+  })
+
+  it('leaves a past race’s own day out of the FTP it’s graded with', async () => {
+    // a found race: its bike leg synced from intervals.icu (eFTP as of it) and its FIT file in the history
+    const bikeAt = NOW - 30 * DAY
+    await db().activities.bulkPut([outdoor('icu-before', bikeAt - 10 * DAY, 262), outdoor('icu-race', bikeAt, 300)])
+    await db().rides.put({ id: 'fit-race', startedAt: bikeAt, simulated: false, mmp: [{ durationS: 1200, watts: 330 }] } as unknown as RideSummary)
+    expect(await estimatedFtpAt(bikeAt, 280)).toBe(Math.round(0.95 * 330))
+    expect(await estimatedFtpAt(bikeAt, 280, { at: bikeAt })).toBe(262)
+    // an added race, on its date wherever it was raced: Sydney's race morning is the evening before in UTC
+    await db().activities.clear()
+    await db().rides.clear()
+    const day = '2026-11-01'
+    const sydney = Date.UTC(2026, 10, 1) - 3 * 3_600_000
+    await db().activities.bulkPut([outdoor('icu-before-2', sydney - 10 * DAY, 258), outdoor('icu-sydney', sydney, 305)])
+    expect(await estimatedFtpAt(addedRaceAt(day), 280, { at: addedRaceAt(day), day })).toBe(258)
+  })
+
+  it('rides the line halfway between a set FTP and an eFTP well below it (285 set, 243 eFTP)', async () => {
+    await db().ftpHistory.add({ date: NOW - 90 * DAY, ftpW: 285, source: 'manual' })
+    await db().profile.add({ from: NOW - 90 * DAY, weightKg: 75 } as never)
+    await db().activities.put(outdoor('icu-1', NOW - 3 * DAY, 243))
+    expect(await riderAt(NOW)).toMatchObject({ setW: 285, estimatedW: 243, rider: { ftpW: 264 } })
   })
 })

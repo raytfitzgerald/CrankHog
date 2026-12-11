@@ -5,7 +5,7 @@
 // sync, it finds changes by hash, kept in syncState under its own
 // '#community' kind (never synced).
 import { gzipSync, strToU8 } from 'fflate'
-import { activityFromRide, powerTrace, shouldShare, type ActivityPush } from '@core/community/activity'
+import { activityFromRide, activityFromSynced, isSyncedRide, oneRidePerId, powerTrace, shouldShare, shouldShareSynced, syncedRideId, type ActivityPush } from '@core/community/activity'
 import { DEFAULT_SHARE, sharedStreams, sharedStreamsPath, type SharePrefs } from '@core/community/share'
 import { hashValue } from '@core/cloud/hash'
 import type { ProfilePush } from '@cloud/community'
@@ -16,6 +16,10 @@ import type { CommunityClient } from './client'
 const KIND = '#community'
 const stateId = (key: string) => `${KIND}|${key}`
 const RIDE = 'ride:'
+/** A ride synced from intervals.icu, shared as its totals (core/community/activity.ts activityFromSynced). */
+const SYNCED = 'synced:'
+/** Set once synced rides were all taken down for being kept back, so it's done once each time. */
+const SYNCED_OFF = 'synced-off'
 
 export interface PublishResult {
   published: number
@@ -33,10 +37,12 @@ const NO_AVATAR_COLUMN = /PGRST204|42703|avatar/i
 
 export async function publishCommunity(deps: {
   db: CrankHogDb
-  client: Pick<CommunityClient, 'saveProfile' | 'publish' | 'unpublish'>
+  client: Pick<CommunityClient, 'saveProfile' | 'publish' | 'unpublish' | 'unpublishSynced'>
   blobs: ChartBlobs
   profile: () => Promise<ProfilePush>
   prefs?: () => SharePrefs
+  /** Whether rides synced from intervals.icu go up as totals (Settings → Community, `community.shareSyncedRides`). */
+  syncedRides?: () => boolean
   /** Whether the coach's shout-outs go with rides (Settings → Community). */
   shoutouts?: () => boolean
   now?: () => number
@@ -44,6 +50,7 @@ export async function publishCommunity(deps: {
   const { db, client, blobs } = deps
   const now = (deps.now ?? Date.now)()
   const prefs = deps.prefs?.() ?? DEFAULT_SHARE
+  const syncedOn = deps.syncedRides?.() ?? true
   const state = new Map(((await db.syncState.where('kind').equals(KIND).toArray()) as SyncStateRow[]).map((s) => [s.key, s]))
   const next: SyncStateRow[] = []
 
@@ -96,18 +103,42 @@ export async function publishCommunity(deps: {
     ups.push({ ...shared, powerTrace: streams ? powerTrace(streams.power) : null, streamsPath })
     next.push({ id: stateId(key), kind: KIND, key, hash: h, rev: 0 })
   }
+  // rides done outside CrankHog and synced from intervals.icu: their time, distance and climbing, for the boards and
+  // crew hours (never the feed), unless the rider keeps them back
+  const synced = syncedOn ? oneRidePerId((await db.activities.toArray()).filter(isSyncedRide)) : []
+  for (const a of synced) {
+    if (!shouldShareSynced(a, now)) continue
+    const shared = activityFromSynced(a)
+    const h = hashValue(shared)
+    const key = SYNCED + shared.rideId
+    if (state.get(key)?.hash === h) continue
+    ups.push(shared)
+    next.push({ id: stateId(key), kind: KIND, key, hash: h, rev: 0 })
+  }
   for (let i = 0; i < ups.length; i += 50) await client.publish(ups.slice(i, i + 50))
   if (dropCharts.length > 0) await blobs.remove(dropCharts).catch(() => undefined)
 
-  // rides deleted here come off the feed, charts and all
+  // rides deleted here come off the feed, charts and all; synced rides gone here, or kept back now, come off too
   const here = new Set(rides.map((r) => r.id))
   const gone = [...state.keys()].filter((k) => k.startsWith(RIDE) && !here.has(k.slice(RIDE.length))).map((k) => k.slice(RIDE.length))
+  const syncedHere = new Set(synced.map((a) => syncedRideId(a)))
+  const syncedGone = [...state.keys()].filter((k) => k.startsWith(SYNCED) && !syncedHere.has(k.slice(SYNCED.length))).map((k) => k.slice(SYNCED.length))
   if (gone.length > 0) {
     await client.unpublish(gone)
     await blobs.remove(gone.map(sharedStreamsPath)).catch(() => undefined)
   }
+  if (!syncedOn) {
+    // kept back: every one comes down, whichever device put it up (this device only knows its own), once each time
+    // it's turned off; a device that never saw it on (a cleared web app, say) takes them down on its first pass
+    if (!state.has(SYNCED_OFF)) {
+      await client.unpublishSynced()
+      next.push({ id: stateId(SYNCED_OFF), kind: KIND, key: SYNCED_OFF, hash: '', rev: 0 })
+    }
+  } else if (syncedGone.length > 0) await client.unpublish(syncedGone)
 
   await db.syncState.bulkPut(next)
   if (gone.length > 0) await db.syncState.bulkDelete(gone.map((id) => stateId(RIDE + id)))
-  return { published: ups.length, removed: gone.length }
+  if (syncedGone.length > 0) await db.syncState.bulkDelete(syncedGone.map((id) => stateId(SYNCED + id)))
+  if (syncedOn && state.has(SYNCED_OFF)) await db.syncState.delete(stateId(SYNCED_OFF))
+  return { published: ups.length, removed: gone.length + syncedGone.length }
 }

@@ -66,7 +66,10 @@ export interface ProfileCard {
   /** Up to three award ids the rider put at the front of their trophy case. */
   pinned: string[]
   race: { name: string; date: string; priority: 'A' | 'B' | 'C' } | null
+  /** The year in review, every ride counted (rides synced from intervals.icu while the rider shares them). */
   wrapped: WrappedSummary | null
+  /** The same year, rides ridden in CrankHog only; missing when that's every ride (and from cards before it). */
+  wrappedOwn?: WrappedSummary | null
   /** The rider's best time up each journey climb: the Hog of the hill board. */
   hills: HillTime[]
 }
@@ -96,6 +99,8 @@ export interface CardInput {
   pinned: readonly string[]
   race: ProfileCard['race']
   wrapped: WrappedSummary | null
+  /** The year in review with only rides ridden in CrankHog, when that differs. */
+  wrappedOwn?: WrappedSummary | null
   /** Settings → Community: the whole ride (the power curve goes with it). */
   shareCurve: boolean
 }
@@ -190,6 +195,7 @@ export function buildProfileCard(i: CardInput): ProfileCard {
     pinned: i.pinned.filter((id) => i.awards.some((a) => a.id === id)).slice(0, 3),
     race: i.race ? { ...i.race, name: cleanText(i.race.name.slice(0, 80)) } : null,
     wrapped: i.wrapped ? cleanWrapped(i.wrapped) : null,
+    ...(i.wrapped && i.wrappedOwn ? { wrappedOwn: cleanWrapped(i.wrappedOwn) } : {}),
     hills: [...hills.values()].slice(0, 200),
   }
   return fitCard(card)
@@ -240,6 +246,9 @@ export function jsonbBytes(value: unknown): number {
 export function fitCard(card: ProfileCard): ProfileCard {
   const size = jsonbBytes
   let c = card
+  if (size(c) <= CARD_MAX_BYTES) return c
+  // the CrankHog-only year first, then the year itself
+  c = { ...c, wrappedOwn: null }
   if (size(c) <= CARD_MAX_BYTES) return c
   c = { ...c, wrapped: null }
   if (size(c) <= CARD_MAX_BYTES) return c
@@ -314,5 +323,6 @@ export function readCard(raw: unknown): ProfileCard | null {
     race: c.race && typeof c.race.name === 'string' ? { ...c.race, name: cleanText(c.race.name) } : null,
     coach: c.coach && typeof c.coach.name === 'string' ? { ...c.coach, name: cleanText(c.coach.name) } : null,
     wrapped: c.wrapped && typeof c.wrapped === 'object' ? cleanWrapped(c.wrapped) : null,
+    wrappedOwn: c.wrapped && c.wrappedOwn && typeof c.wrappedOwn === 'object' ? cleanWrapped(c.wrappedOwn) : null,
   }
 }

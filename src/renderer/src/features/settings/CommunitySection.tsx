@@ -28,6 +28,9 @@ const OPTIONS: { key: keyof SharePrefs; label: string; hint: string }[] = [
   { key: 'notes', label: 'Notes and debrief', hint: 'Your effort rating, your notes, and the coach’s debrief.' },
 ]
 
+const SYNCED_RIDES_HINT =
+  'Rides you do outside CrankHog, outdoors or in another app, that intervals.icu syncs here (Settings, Integrations). Their time, distance and climbing count on friends’ boards, in challenges and duels, in your crew’s race hours and in your year in review. Never a map, power, heart rate or the ride’s own name, and they don’t go in the feed. Off takes the ones already shared down.'
+
 /** The riders you blocked, each with Unblock. */
 function BlockedRiders() {
   const [blocked, setBlocked] = useState<BlockedRider[] | null>(null)
@@ -233,6 +236,14 @@ export function CommunitySection() {
             />
           </Field>
         ))}
+        <Field label="Rides from intervals.icu" hint={SYNCED_RIDES_HINT}>
+          <Switch
+            checked={prefs.shareSyncedRides}
+            disabled={!prefs.shareRides}
+            onChange={(v) => void save({ shareSyncedRides: v })}
+            label={prefs.shareSyncedRides ? 'On' : 'Off'}
+          />
+        </Field>
         {msg && (
           <div className="py-2 text-sm text-ink-dim" role="status">
             {msg}

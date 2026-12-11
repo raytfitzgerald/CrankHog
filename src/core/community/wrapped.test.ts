@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bigClimb, bigDistance, bigHours, climbComparison, computeWrapped, distanceComparison, groupThousands, hourLabel, timeComparison, workComparison, wrappedYearAt, type WrappedRide } from './wrapped'
+import { bigClimb, bigDistance, bigHours, climbComparison, computeWrapped, distanceComparison, groupThousands, hourLabel, timeComparison, workComparison, wrappedRides, wrappedYearAt, type WrappedRide } from './wrapped'
 
 const H = 3_600_000
 const DAY = 24 * H
@@ -221,5 +221,27 @@ describe('big numbers', () => {
     expect(bigHours(182.4 * 3600)).toBe('182')
     expect(bigHours(5400)).toBe('1.5')
     expect(bigHours(0)).toBe('0')
+  })
+})
+
+describe('which rides a year in review counts', () => {
+  const T = Date.UTC(2026, 5, 1, 10)
+  const here = ride(T, { name: 'Here' })
+  const file = ride(T + DAY, { name: 'From a file', imported: { fileName: 'a.fit' } })
+  const gravel = { name: 'Gravel loop', startedAt: T + 2 * DAY, movingS: 7200, distanceM: 60_000, climbM: 800, avgW: 180 }
+
+  it('counts every ride, a synced one with its climbing and energy but no power curve', () => {
+    const all = wrappedRides([here, file], [gravel], 'all')
+    expect(all.map((r) => r.name)).toEqual(['Here', 'From a file', 'Gravel loop'])
+    expect(all[2]).toMatchObject({ simulated: false, elevationGainM: 800, kj: 1296, mmp: [] })
+    const w = computeWrapped({ rides: all, utcOffsetMin: 0 }, 2026)
+    expect(w).toMatchObject({ rides: 3, distanceM: 120_000, climbM: 1200, longest: { name: 'Gravel loop' } })
+    // a synced ride without power or climbing still counts its time and distance
+    const bare = wrappedRides([], [{ name: 'Ride', startedAt: T, movingS: 600, distanceM: null }], 'all')[0]!
+    expect(bare).toMatchObject({ distanceM: 0, elevationGainM: null, kj: 0 })
+  })
+
+  it('or only rides ridden in CrankHog: no imported files, nothing synced', () => {
+    expect(wrappedRides([here, file], [gravel], 'crankhog').map((r) => r.name)).toEqual(['Here'])
   })
 })

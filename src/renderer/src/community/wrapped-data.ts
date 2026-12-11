@@ -1,6 +1,8 @@
 // CrankHog Wrapped's data: the rider's year, read from this device's
 // database and worked out in core (src/core/community/wrapped.ts).
-import { computeWrapped, wrappedYearAt, type WrappedSummary } from '@core/community/wrapped'
+import { isSyncedRide } from '@core/community/activity'
+import { computeWrapped, wrappedRides, wrappedYearAt, type WrappedRides, type WrappedSummary } from '@core/community/wrapped'
+import { typeName } from '@core/sport/intervals-activity'
 import { coachPackOrNull } from '../coach/custom'
 import { db } from '../db/db'
 import { settingsStore } from '../stores/settings'
@@ -15,10 +17,12 @@ export function wrappedYear(now: number): number | null {
 }
 
 /**
- * The rider's year in review. `awardsThisYear` comes from the awards, when the caller has them. For the profile
- * card (`forFriends`), journeys on imported routes are left out: friends never learn a route's name.
+ * The rider's year in review. `awardsThisYear` comes from the awards, when the caller has them. `rides` says which it
+ * counts (all of them by default, rides synced from intervals.icu too). For the profile card (`forFriends`), journeys on
+ * imported routes are left out (friends never learn a route's name), and synced rides go in only while the rider shares
+ * them (Settings → Community).
  */
-export async function loadWrapped(year: number, awardsThisYear = 0, opts: { forFriends?: boolean } = {}): Promise<WrappedSummary> {
+export async function loadWrapped(year: number, awardsThisYear = 0, opts: { forFriends?: boolean; rides?: WrappedRides } = {}): Promise<WrappedSummary> {
   // a day either side of the local year covers every time zone; core trims to the year
   const from = new Date(year, 0, 1).getTime() - DAY
   const to = new Date(year + 1, 0, 1).getTime() + DAY
@@ -29,10 +33,17 @@ export async function loadWrapped(year: number, awardsThisYear = 0, opts: { forF
     d.ftpHistory.toArray(),
     d.journeys.toArray(),
   ])
-  const coach = settingsStore.getState().coach
+  const { coach, community } = settingsStore.getState()
+  const synced = opts.forFriends && !community.shareSyncedRides ? [] : activities.filter(isSyncedRide)
   return computeWrapped(
     {
-      rides: rides.map((r) => ({ ...r, utcOffsetMin: offsetAt(r.startedAt) })),
+      rides: wrappedRides(
+        rides.map((r) => ({ ...r, utcOffsetMin: offsetAt(r.startedAt) })),
+        // friends get a synced ride as its kind ("Gravel ride"), never its own name (often where it was), and without
+        // its energy: a day's kJ over its time would give its average power away
+        synced.map((a) => ({ ...a, name: opts.forFriends ? typeName(a.sport) : a.name, avgW: opts.forFriends ? null : a.avgW, utcOffsetMin: offsetAt(a.startedAt) })),
+        opts.rides ?? 'all',
+      ),
       activities: activities.map((a) => ({ ...a, utcOffsetMin: offsetAt(a.startedAt) })),
       ftp,
       journeys: opts.forFriends ? journeys.filter((j) => j.kind !== 'route') : journeys,

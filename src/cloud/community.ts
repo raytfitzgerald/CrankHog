@@ -5,7 +5,7 @@
 // Whatever riders wrote goes through the word filter on its way down too, so
 // text from an older app or straight from the API is masked the same.
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { ActivityPush, FeedActivity, SharedActivity } from '@core/community/activity'
+import { SYNCED_RIDE_KIND, type ActivityPush, type FeedActivity, type SharedActivity } from '@core/community/activity'
 import type { RideExtras } from '@core/community/extras'
 import { cleanText, hasBlockedWords } from '@core/community/filter'
 import { giftTexts } from '@core/community/gift'
@@ -502,6 +502,12 @@ export class CommunityApi {
     await this.check(this.client.from('activities').delete().eq('user_id', uid).in('ride_id', [...rideIds]))
   }
 
+  /** Takes down every ride synced from intervals.icu this rider has up, whichever device put it there. */
+  async unpublishSynced(): Promise<void> {
+    const uid = await this.userId()
+    await this.check(this.client.from('activities').delete().eq('user_id', uid).eq('kind', SYNCED_RIDE_KIND))
+  }
+
   /** Rides started in [from, to), this rider's and their friends', newest first. */
   async activities(from: number, to: number, limit = 1000): Promise<FeedActivity[]> {
     const rows = await this.check(
@@ -512,7 +518,8 @@ export class CommunityApi {
 
   /** One ride with its page, the rider's own or a friend's; null when it isn't there or isn't yours to see. */
   async ride(activityId: string): Promise<SharedActivity | null> {
-    const rows = await this.check(this.client.from('activities').select(`${ACTIVITY_COLUMNS},detail`).eq('id', activityId).limit(1))
+    // a synced ride is never a ride to open, whoever asks for it
+    const rows = await this.check(this.client.from('activities').select(`${ACTIVITY_COLUMNS},detail`).eq('id', activityId).neq('kind', SYNCED_RIDE_KIND).limit(1))
     const r = (rows as (ActivityRow & { detail: SharedRide | null })[])[0]
     return r ? { ...fromActivity(r), detail: cleanDetail(r.detail) } : null
   }
@@ -526,9 +533,9 @@ export class CommunityApi {
     return blob ? new Uint8Array(await blob.arrayBuffer()) : null
   }
 
-  /** The newest rides (before `before`, for more), with their kudos and comments. */
+  /** The newest rides (before `before`, for more), with their kudos and comments. Rides synced from intervals.icu only count, so they aren't in it. */
   async feed(limit = 30, before?: number): Promise<Feed> {
-    let q = this.client.from('activities').select(ACTIVITY_COLUMNS).order('started_at', { ascending: false }).limit(limit)
+    let q = this.client.from('activities').select(ACTIVITY_COLUMNS).neq('kind', SYNCED_RIDE_KIND).order('started_at', { ascending: false }).limit(limit)
     if (before !== undefined) q = q.lt('started_at', new Date(before).toISOString())
     const activities = ((await this.check(q)) as ActivityRow[]).map(fromActivity)
     const ids = activities.map((a) => a.id)

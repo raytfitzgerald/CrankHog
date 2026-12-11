@@ -53,6 +53,12 @@ export interface ContextActivity {
   effort?: Effort
   notes?: string
   source?: 'fit' | 'intervals' | 'manual'
+  /** From intervals.icu: metres climbed, average and normalized watts, its eFTP as of a ride, and a trainer ride. */
+  climbM?: number | null
+  avgW?: number | null
+  npW?: number | null
+  eftpW?: number | null
+  indoor?: boolean
 }
 
 /** What a calendar entry is, as the renderer looked it up: its length and load at today's FTP, and its steps. */
@@ -228,6 +234,11 @@ function activityFacts(a: ContextActivity) {
     load: r1(activityLoad(a)) ?? undefined,
     effort: a.effort,
     trainingEffect: a.trainingEffect ?? undefined,
+    climbM: a.climbM ?? undefined,
+    avgW: a.avgW ?? undefined,
+    np: a.npW ?? undefined,
+    eftp: a.eftpW ?? undefined,
+    indoor: a.indoor || undefined,
     notes: clip(a.notes, 200),
     from: a.source ?? 'fit',
   }

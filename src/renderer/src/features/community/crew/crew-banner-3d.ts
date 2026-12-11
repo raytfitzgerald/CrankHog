@@ -1,0 +1,524 @@
+import * as THREE from 'three'
+import type { AvatarClock } from '@core/avatar/animate'
+import { BANNER_G, BANNER_H, BANNER_POSTS, BANNER_W, BEAM_BOX, POST_W } from '@core/crew-race/scenes'
+import type { Look } from '@core/wardrobe'
+import { blobTexture, Figure, kitOf, StandMotion } from '../../avatar/avatar-3d'
+import { currentPace } from '../../journeys/frame-pace'
+import { disposeTree } from '../../journeys/rider/dispose'
+import { RiderRig } from '../../journeys/rider/rider-rig'
+import { Extras3D, extraIds, setParticleViewport } from '../../journeys/rider/wardrobe/extras-3d/frame'
+
+// The crew's banner in 3D: everyone in their kit under a start arch, as the
+// pixel banner has them (scenes.ts), with the 3D avatar's bodies and faces
+// (avatar-3d.ts). The camera is worked out so the picture lines up with the
+// pixel one: the beam where the page writes the crew's name, the feet on the
+// same ground line, each rider over the same spot, so the name, the race clock
+// and the wave buttons over the picture serve both. The sky is the page's own
+// (CSS, under this transparent canvas); this draws the ground, the hills, the
+// arch and the riders. Each rider moves on their own avatar clock, the one the
+// pixel banner uses, so a wave asked for plays in either. They're built as the
+// avatar builds them (close up, with the minutes ladder's hats, faces and backs),
+// but standing in a row: no bike, and no pet, trail or aura.
+
+/** A rider standing on the banner: their look, their clock, and the middle of their spot as a share of its width. */
+export interface BannerRider {
+  id: string
+  look: Look
+  clock: AvatarClock
+  at: number
+}
+
+export interface CrewBanner3D {
+  /** Who stands where: riders whose look changed are built again, the old one standing until the new one's ready. */
+  setRiders(riders: readonly BannerRider[]): Promise<void>
+  /** 0 day, 0.5 dusk, 1 night (core/avatar/figure.ts nightAt). */
+  setNight(night: number): void
+  /** Draws again after a wave asked for, even under Reduce Motion. */
+  kick(): void
+  /** Stops the render loop while off screen; resumes. */
+  setPaused(paused: boolean): void
+  dispose(): void
+}
+
+const deg = (d: number) => (d * Math.PI) / 180
+
+/** The camera's lens, degrees up and down. */
+export const FOV = 22
+/** Looking up a touch at the riders, as the pixel banner does: it puts the far horizon where the pixel one is. */
+export const TILT = -3
+/** A rider standing, helmet and all, m. */
+export const TALL = 1.86
+/** Where the top of a rider's helmet comes in the pixel banner, a share of its height from the top. */
+const HEAD_AT = 0.21
+/** How far behind the riders the arch stands, m: their helmets under its beam. */
+const ARCH_Z = -0.9
+/** The back row, when the crew is big enough for two: half a step back, so a wave doesn't hit a neighbour. */
+const BACK_ROW_Z = -0.32
+/** The far and near hills, m away. */
+const FAR_HILLS_Z = -70
+const NEAR_HILLS_Z = -36
+/**
+ * The time between frames drawn, ms: 20 a second, slower than the 3D avatar's 30 ms for up to twelve riders at once,
+ * and still smoother than the pixel banner's 80 ms (figure-loop.ts), which a 3D figure's breathing would show as steps.
+ */
+export const FRAME_MS = 50
+
+/**
+ * Where the camera stands (height and distance, m) so that a rider `tall` m high at z 0 has their feet `feetAt` and the
+ * top of their head `headAt` down the picture (shares of its height), for a lens of `fovDeg` tilted `tiltDeg` (down
+ * positive). The camera looks along -Z from (0, y, z).
+ */
+export function bannerCamera(fovDeg: number, tiltDeg: number, feetAt: number, headAt: number, tall: number): { y: number; z: number } {
+  const t = Math.tan(deg(fovDeg) / 2)
+  // how far below the horizontal each is seen, from how far below the picture's middle it is
+  const feet = deg(tiltDeg) + Math.atan((2 * feetAt - 1) * t)
+  const head = deg(tiltDeg) + Math.atan((2 * headAt - 1) * t)
+  const z = tall / (Math.tan(feet) - Math.tan(head))
+  return { y: Math.tan(feet) * z, z }
+}
+
+/** The pixel banner's x and y (art px) as the camera's -1..1. */
+const ndcX = (x: number) => (x / BANNER_W) * 2 - 1
+const ndcY = (y: number) => 1 - (y / BANNER_H) * 2
+
+/** Where the camera's ray through a point of the picture (-1..1 each way) meets the upright plane at `z`. */
+export function onPlane(camera: THREE.Camera, nx: number, ny: number, z: number): THREE.Vector3 {
+  const o = camera.position
+  const v = new THREE.Vector3(nx, ny, 0.5).unproject(camera)
+  return o.clone().lerp(v, (z - o.z) / (v.z - o.z))
+}
+
+/** Where the camera's ray through a point of the picture meets the ground. */
+export function onGround(camera: THREE.Camera, nx: number, ny: number): THREE.Vector3 {
+  const o = camera.position
+  const v = new THREE.Vector3(nx, ny, 0.5).unproject(camera)
+  return o.clone().lerp(v, o.y / (o.y - v.y))
+}
+
+/** A colour of the pixel world, dimmed for the light of day as the pixel backdrop dims it (figure.ts drawBackdrop). */
+function shade(c: string, night: number): THREE.Color {
+  const col = new THREE.Color(c)
+  if (night >= 0.75) return col.lerp(new THREE.Color('#0d1730'), 0.55)
+  if (night >= 0.25) return col.lerp(new THREE.Color('#3b2a4a'), 0.25)
+  return col
+}
+
+/** The pixel backdrop's ridge lines (figure.ts drawBackdrop), art px from the top at art x. */
+const HORIZON = BANNER_G - 34
+const farRidge = (x: number) => HORIZON - 6 - 5 * Math.sin(x * 0.05) - 3 * Math.sin(x * 0.13 + 1)
+const nearRidge = (x: number) => HORIZON + 2 - 4 * Math.sin(x * 0.07 + 2) - 2 * Math.sin(x * 0.19)
+
+/** The checkered flags at the beam's ends: rows of dots, as the pixel beam has them. */
+function flagTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = 8
+  c.height = 10
+  const g = c.getContext('2d')!
+  for (let y = 0; y < 4; y++)
+    for (let x = 0; x < 8; x++) {
+      g.fillStyle = (x + y) % 2 ? '#111d36' : '#ebf1f7'
+      g.fillRect(x, y * 3, 1, 1)
+    }
+  const t = new THREE.CanvasTexture(c)
+  t.magFilter = THREE.NearestFilter
+  t.minFilter = THREE.NearestFilter
+  t.colorSpace = THREE.SRGBColorSpace
+  return t
+}
+
+interface Standing {
+  id: string
+  key: string
+  clock: AvatarClock
+  at: number
+  /** Where they stand, and which way they face: to the camera. The rig stays a child of the scene (RiderRig.posed). */
+  place: { x: number; z: number; yaw: number }
+  figure: Figure | null
+  /** The minutes ladder's hats, faces and backs they wear, when any. */
+  extras: Extras3D | null
+  motion: StandMotion
+  shadow: THREE.Mesh
+  /** The newest build asked for: an older one finishing late is thrown away. */
+  ticket: number
+  /** That build while it's under way, so a later setRiders waits for it too. */
+  building: Promise<void> | null
+  /** Put in place and pose at once on the next frame, rather than eased there. */
+  snap: boolean
+  /** Whether they've been given a place yet: a newcomer snaps to it, everyone else eases. */
+  placed: boolean
+}
+
+/** What a rider standing on the banner wears of the extras: no bike, so nothing on it; pets, trails and auras stay on the road. */
+const NONE = { kind: 'none' } as const
+export const bannerWear = (look: Look): Look => ({ ...look, bits: NONE, wheels: NONE, trail: NONE, pet: NONE, aura: NONE })
+
+/**
+ * Takes out the lights a worn item brings (the greatsword's and the legend's glow on the road). Standing in a row they'd
+ * light the riders either side, and every one coming or going changes how many lights the scene has, which makes every
+ * lit material compile again: a hitch each time. Their glowing parts still glow.
+ */
+export function dropItemLights(...roots: THREE.Object3D[]): number {
+  const lights: THREE.Light[] = []
+  for (const root of roots) root.traverse((o) => void ((o as THREE.Light).isLight && lights.push(o as THREE.Light)))
+  for (const l of lights) {
+    l.removeFromParent()
+    l.dispose()
+  }
+  return lights.length
+}
+
+/** What the extras are told each frame: standing still, nothing to react to, never on fire. */
+const STANDING = { speedMps: 0, effort: 0, gradePct: 0, moving: false, still: false, preview: true, noFire: true }
+const STANDING_STILL = { ...STANDING, still: true }
+
+/** Draws into `canvas` (sized by CSS; follows devicePixelRatio, capped at 2), transparent where the sky is. */
+export async function createCrewBanner3D(canvas: HTMLCanvasElement, opts: { reduceMotion?: boolean; night?: number } = {}): Promise<CrewBanner3D> {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' })
+  try {
+    return setUp(canvas, renderer, opts)
+  } catch (e) {
+    // no stage, no scene: let the context go before saying so
+    renderer.dispose()
+    renderer.forceContextLoss()
+    throw e
+  }
+}
+
+function setUp(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, opts: { reduceMotion?: boolean; night?: number }): CrewBanner3D {
+  const still = opts.reduceMotion === true
+  let night = opts.night ?? 0
+  renderer.setClearColor(0x000000, 0)
+  const scene = new THREE.Scene()
+  const hemi = new THREE.HemisphereLight('#eef4ff', '#58683f', 2.0)
+  const key = new THREE.DirectionalLight('#fff3df', 2.5)
+  key.position.set(1.2, 2.6, 2.4)
+  const rim = new THREE.DirectionalLight('#d6e8ff', 1.1)
+  rim.position.set(-1.5, 1.8, -2.2)
+  scene.add(hemi, key, rim)
+  const camera = new THREE.PerspectiveCamera(FOV, BANNER_W / BANNER_H, 0.05, 200)
+  const at = bannerCamera(FOV, TILT, BANNER_G / BANNER_H, HEAD_AT, TALL)
+  camera.position.set(0, at.y, at.z)
+  camera.rotation.set(-deg(TILT), 0, 0)
+
+  const blob = blobTexture()
+  const shadowMat = new THREE.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false })
+  const flags = flagTexture()
+
+  // the stage: ground, hills, the arch. Its colours change with the light of day; its shapes with the picture's
+  // shape (worked out from where the pixel banner has them), so it's built again on a resize
+  const mats = {
+    grass: new THREE.MeshBasicMaterial(),
+    field: new THREE.MeshBasicMaterial(),
+    near: new THREE.MeshBasicMaterial(),
+    far: new THREE.MeshBasicMaterial(),
+    post: new THREE.MeshStandardMaterial({ color: '#d9dee6', roughness: 0.6 }),
+    beam: new THREE.MeshStandardMaterial({ color: '#1b2c4f', roughness: 0.55 }),
+    trim: new THREE.MeshStandardMaterial({ color: '#f2c230', roughness: 0.4, metalness: 0.2 }),
+    flag: new THREE.MeshBasicMaterial({ map: flags, transparent: true }),
+  }
+  const light = () => {
+    mats.grass.color.copy(shade('#6aae4c', night))
+    mats.field.color.copy(shade('#5f9a55', night))
+    mats.near.color.copy(shade('#5f9a55', night))
+    mats.far.color.copy(shade('#8fb7a0', night))
+    const dark = night >= 0.75
+    const dusk = !dark && night >= 0.25
+    hemi.color.set(dark ? '#7f90b8' : dusk ? '#f3d2c0' : '#eef4ff')
+    hemi.intensity = dark ? 0.9 : dusk ? 1.5 : 2.0
+    key.color.set(dark ? '#b9c8f0' : dusk ? '#ffc48e' : '#fff3df')
+    key.intensity = dark ? 0.8 : dusk ? 1.9 : 2.5
+    rim.intensity = dark ? 0.7 : 1.1
+  }
+  light()
+
+  let stage: THREE.Group | null = null
+  const buildStage = () => {
+    if (stage) {
+      scene.remove(stage)
+      // the materials are kept: only the shapes go
+      stage.traverse((o) => (o as THREE.Mesh).geometry?.dispose())
+    }
+    stage = new THREE.Group()
+    camera.updateMatrixWorld(true)
+    const s = stage
+
+    // the ground: the grass the riders stand on as far back as the pixel grass goes, then the field to the near hills
+    const edge = onGround(camera, 0, ndcY(BANNER_G - 14)).z
+    const ground = (z0: number, z1: number, mat: THREE.Material) => {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(200, z0 - z1), mat)
+      m.rotation.x = -Math.PI / 2
+      m.position.set(0, 0, (z0 + z1) / 2)
+      s.add(m)
+    }
+    ground(camera.position.z, edge, mats.grass)
+    ground(edge, NEAR_HILLS_Z - 4, mats.field)
+
+    // the hills: the pixel ridge lines, stood up far off (they go below the ground, which hides what's under it)
+    const ridge = (line: (x: number) => number, z: number, mat: THREE.Material) => {
+      const shape = new THREE.Shape()
+      const xs: number[] = []
+      for (let x = -12; x <= BANNER_W + 12; x += 3) xs.push(x)
+      const bottom = -8
+      shape.moveTo(onPlane(camera, ndcX(xs[0]!), 0, z).x, bottom)
+      for (const x of xs) {
+        const p = onPlane(camera, ndcX(x), ndcY(line(x)), z)
+        shape.lineTo(p.x, p.y)
+      }
+      shape.lineTo(onPlane(camera, ndcX(xs[xs.length - 1]!), 0, z).x, bottom)
+      const m = new THREE.Mesh(new THREE.ShapeGeometry(shape), mat)
+      m.position.z = z
+      s.add(m)
+    }
+    ridge(farRidge, FAR_HILLS_Z, mats.far)
+    ridge(nearRidge, NEAR_HILLS_Z, mats.near)
+
+    // the arch: posts and a beam where the pixel ones are, so the page's name sits on the beam
+    const front = ARCH_Z
+    const box = (x0: number, y0: number, x1: number, y1: number, depth: number, mat: THREE.Material, z = front) => {
+      // corners on the plane of the front face: the middle row for the sides, the middle column for the top and bottom
+      const mid = (y0 + y1) / 2
+      const l = onPlane(camera, ndcX(x0), ndcY(mid), z).x
+      const r = onPlane(camera, ndcX(x1), ndcY(mid), z).x
+      const top = onPlane(camera, ndcX((x0 + x1) / 2), ndcY(y0), z).y
+      const bot = y1 >= BANNER_G ? 0 : onPlane(camera, ndcX((x0 + x1) / 2), ndcY(y1), z).y
+      const m = new THREE.Mesh(new THREE.BoxGeometry(r - l, top - bot, depth), mat)
+      m.position.set((l + r) / 2, (top + bot) / 2, z - depth / 2)
+      s.add(m)
+      return m
+    }
+    for (const x of BANNER_POSTS) box(x, BEAM_BOX.y, x + POST_W, BANNER_G, 0.22, mats.post, front - 0.04)
+    const b = { x0: BEAM_BOX.x - 6, y0: BEAM_BOX.y - 2, x1: BEAM_BOX.x + BEAM_BOX.w + 6, y1: BEAM_BOX.y + BEAM_BOX.h + 2 }
+    box(b.x0, b.y0, b.x1, b.y1, 0.3, mats.beam)
+    // the gold trim along its top and bottom, a touch proud of it
+    box(b.x0, b.y0, b.x1, b.y0 + 1, 0.34, mats.trim, front + 0.02)
+    box(b.x0, b.y1 - 1, b.x1, b.y1, 0.34, mats.trim, front + 0.02)
+    for (const x0 of [BEAM_BOX.x - 4, BEAM_BOX.x + BEAM_BOX.w - 4]) {
+      const l = onPlane(camera, ndcX(x0), ndcY(BEAM_BOX.y + 5), front)
+      const r = onPlane(camera, ndcX(x0 + 8), ndcY(BEAM_BOX.y + 5), front)
+      const top = onPlane(camera, ndcX(x0 + 4), ndcY(BEAM_BOX.y + 1), front).y
+      const bot = onPlane(camera, ndcX(x0 + 4), ndcY(BEAM_BOX.y + 11), front).y
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(r.x - l.x, top - bot), mats.flag)
+      m.position.set((l.x + r.x) / 2, (top + bot) / 2, front + 0.005)
+      s.add(m)
+    }
+    scene.add(s)
+  }
+
+  const riders = new Map<string, Standing>()
+  /**
+   * Where each rider stands: over their spot, a back row for every other one in a big crew, turned to the camera. A
+   * newcomer, or everyone when the picture changed shape (`all`), is put there at once; the rest ease over, mid-breath,
+   * so the crew's page polling for news doesn't jolt them.
+   */
+  const layout = (all: boolean) => {
+    camera.updateMatrixWorld(true)
+    const list = [...riders.values()].sort((a, b) => a.at - b.at)
+    const rows = list.length > 5
+    list.forEach((r, i) => {
+      const z = rows && i % 2 === 1 ? BACK_ROW_Z : 0
+      // over the middle of the figure in the pixel banner, so the wave button over it is over them
+      const x = onPlane(camera, r.at * 2 - 1, ndcY((BANNER_G + BANNER_H * HEAD_AT) / 2), z).x
+      r.place = { x, z, yaw: Math.atan2(camera.position.x - x, camera.position.z - z) }
+      r.shadow.position.set(x, 0.01, z)
+      if (all || !r.placed) r.snap = true
+      r.placed = true
+    })
+  }
+
+  const size = () => {
+    const w = Math.max(1, canvas.clientWidth)
+    const h = Math.max(1, canvas.clientHeight)
+    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1))
+    renderer.setSize(w, h, false)
+    camera.aspect = w / h
+    camera.updateProjectionMatrix()
+    buildStage()
+    layout(true)
+  }
+  size()
+
+  let paused = false
+  let disposed = false
+  let raf = 0
+  let last = performance.now()
+  let drawn = -Infinity
+  /** Until when a Reduce Motion loop runs: a wave playing, then settling. */
+  let busyUntil = 0
+
+  const drawing = new THREE.Vector2()
+  const frame = (now: number) => {
+    const dt = Math.min(0.1, Math.max(0, (now - last) / 1000))
+    last = now
+    for (const r of riders.values()) {
+      const f = r.figure
+      if (!f) continue
+      const p = r.clock.pose(now, still)
+      if (r.clock.playing(now)) busyUntil = now + 700
+      const k = r.snap || (still && now >= busyUntil) ? 1 : dt
+      r.snap = false
+      f.face.set(p.eyes, p.mouth, k)
+      r.motion.step(f, p, r.clock.mood, null, now, dt, k, still, null, r.place)
+      const lift = r.motion.s.lift
+      r.shadow.scale.set(0.62 - lift * 0.6, 0.42 - lift * 0.4, 1)
+      // their extras' own group (a jetpack's flame, a sword's glow) stands where they do; nothing here needs the
+      // extra passes (afterimages and auras), which only trails and auras ask for
+      r.extras?.update(still ? 0 : dt, still ? STANDING_STILL : STANDING)
+    }
+    setParticleViewport(renderer.getDrawingBufferSize(drawing).y)
+    renderer.render(scene, camera)
+  }
+
+  const loop = (now: number) => {
+    raf = 0
+    if (disposed || paused) return
+    // nothing drawn while the window is minimized or hidden (frame-pace.ts), the loop waiting
+    if (now - drawn < FRAME_MS || currentPace() === 'paused') {
+      raf = requestAnimationFrame(loop)
+      return
+    }
+    drawn = now
+    frame(now)
+    // under Reduce Motion the riders stand still, but for a wave asked for
+    if (!still || now < busyUntil) raf = requestAnimationFrame(loop)
+  }
+  function kick(): void {
+    if (disposed || paused || raf) return
+    last = performance.now()
+    drawn = -Infinity
+    raf = requestAnimationFrame(loop)
+  }
+
+  const resize =
+    typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(() => {
+          size()
+          kick()
+        })
+      : null
+  resize?.observe(canvas)
+  let dpr = window.devicePixelRatio || 1
+  const onWindowResize = () => {
+    if ((window.devicePixelRatio || 1) === dpr) return
+    dpr = window.devicePixelRatio || 1
+    size()
+    kick()
+  }
+  window.addEventListener('resize', onWindowResize)
+
+  /** Takes a rider's figure and extras out of the scene and frees them. */
+  const unmount = (r: Standing) => {
+    r.extras?.dispose()
+    r.extras = null
+    if (r.figure) scene.remove(r.figure.rig.root)
+    r.figure?.rig.dispose()
+    r.figure = null
+  }
+  const drop = (r: Standing) => {
+    r.ticket++
+    unmount(r)
+    scene.remove(r.shadow)
+    r.shadow.geometry.dispose()
+    riders.delete(r.id)
+  }
+
+  /** Builds a rider's rig for their look and stands it in their spot, unless a newer build or a drop came first. */
+  const build = async (r: Standing, look: Look) => {
+    const ticket = ++r.ticket
+    // close up, as the avatar's: hair under the helmet, its strap, and the helmet sitting above the eyes
+    const rig = await RiderRig.create(kitOf(look), look, { closeUp: true })
+    if (disposed || ticket !== r.ticket) {
+      rig.dispose()
+      return
+    }
+    // standing in a row: no bike, and the rig's own shadow (the bike's) goes with it
+    rig.bikeGroup.visible = false
+    if (rig.shadow) rig.shadow.visible = false
+    const next = new Figure(rig, look)
+    const worn = bannerWear(look)
+    const extras = extraIds(worn).length > 0 ? new Extras3D(rig) : null
+    extras?.wear(worn)
+    if (extras) dropItemLights(rig.root, extras.group)
+    unmount(r)
+    r.figure = next
+    r.extras = extras
+    if (extras) scene.add(extras.group)
+    scene.add(rig.root)
+    r.snap = true
+    kick()
+  }
+
+  return {
+    async setRiders(list) {
+      const wanted = new Set(list.map((r) => r.id))
+      for (const r of [...riders.values()]) if (!wanted.has(r.id)) drop(r)
+      for (const want of list) {
+        const key = JSON.stringify(want.look)
+        let r = riders.get(want.id)
+        if (!r) {
+          const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), shadowMat)
+          shadow.rotation.x = -Math.PI / 2
+          shadow.scale.set(0.62, 0.42, 1)
+          r = { id: want.id, key: '', clock: want.clock, at: want.at, place: { x: 0, z: 0, yaw: 0 }, figure: null, extras: null, motion: new StandMotion(performance.now()), shadow, ticket: 0, building: null, snap: true, placed: false }
+          riders.set(want.id, r)
+          scene.add(shadow)
+        }
+        r.at = want.at
+        r.clock = want.clock
+        if (r.key !== key) {
+          r.key = key
+          const who = r
+          // a look that can't be built leaves the rider as they were (or out of the picture, the first time)
+          const b: Promise<void> = build(who, want.look)
+            .catch((e: unknown) => console.error('[crew banner] a rider could not be built', e))
+            .finally(() => {
+              if (who.building === b) who.building = null
+            })
+          who.building = b
+        }
+      }
+      layout(false)
+      kick()
+      // every listed rider's build under way, whichever call started it (a second call while the first crew is still
+      // loading starts none, and mustn't take "nobody built yet" for "nobody could be built"), and any started meanwhile
+      const underWay = () => list.flatMap((w) => riders.get(w.id)?.building ?? [])
+      for (let b = underWay(); b.length > 0 && !disposed; b = underWay()) await Promise.all(b)
+      // a crew with nobody standing (every build failed: the rider model missing after a deploy, say) is an empty arch,
+      // which the page swaps for the pixel banner; riders a newer call took off are that call's to judge
+      const here = list.flatMap((w) => riders.get(w.id) ?? [])
+      if (!disposed && here.length > 0 && !here.some((r) => r.figure)) throw new Error('no rider on the banner could be built')
+    },
+    setNight(n) {
+      if (n === night) return
+      night = n
+      light()
+      kick()
+    },
+    kick() {
+      busyUntil = Math.max(busyUntil, performance.now() + 700)
+      kick()
+    },
+    setPaused(p) {
+      paused = p
+      if (p && raf) {
+        cancelAnimationFrame(raf)
+        raf = 0
+      }
+      kick()
+    },
+    dispose() {
+      if (disposed) return
+      disposed = true
+      if (raf) cancelAnimationFrame(raf)
+      resize?.disconnect()
+      window.removeEventListener('resize', onWindowResize)
+      for (const r of [...riders.values()]) drop(r)
+      disposeTree(scene)
+      for (const m of Object.values(mats)) m.dispose()
+      shadowMat.dispose()
+      blob.dispose()
+      flags.dispose()
+      renderer.dispose()
+      renderer.forceContextLoss()
+    },
+  }
+}

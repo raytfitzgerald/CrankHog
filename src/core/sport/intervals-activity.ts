@@ -29,10 +29,17 @@ export interface IcuActivity {
   icu_training_load: number | null
   source: string | null
   external_id: string | null
-  /** Metres climbed (a past race's climbing, for the crew race line: core/crew-race/calibrate.ts). */
+  /** Metres climbed (a past race's climbing, for the crew race line: core/crew-race/calibrate.ts; the year in review). */
   total_elevation_gain?: number | null
   /** Seconds start to finish, stops and all. */
   elapsed_time?: number | null
+  icu_average_watts?: number | null
+  /** intervals.icu's normalized power. */
+  icu_weighted_avg_watts?: number | null
+  /** intervals.icu's estimated FTP (eFTP) as of this activity. */
+  icu_rolling_ftp?: number | null
+  /** Ridden on a trainer. */
+  trainer?: boolean
 }
 
 /** What the sync needs to know about an activity already stored. One it synced before carries its fields, so an unchanged one isn't written again. */
@@ -62,12 +69,20 @@ export interface SyncedActivity {
   climbM: number | null
   /** Seconds start to finish, when intervals.icu has it. */
   elapsedS: number | null
+  /** Average and normalized watts, for a ride with power. */
+  avgW: number | null
+  npW: number | null
+  /** intervals.icu's estimated FTP as of this ride (rides only): what the rider's power says now, outdoor rides and all. */
+  eftpW: number | null
+  /** Ridden on a trainer (a virtual ride elsewhere, say). */
+  indoor: boolean
 }
 
 export interface SyncInput {
   fetched: readonly IcuActivity[]
   existing: readonly StoredActivityRef[]
-  rides: readonly { startedAt: number }[]
+  /** CrankHog's own rides (not simulated), each with how long it went on (`elapsedS`), when known. */
+  rides: readonly RideSpan[]
   /** intervals.icu ids the rider removed here. */
   hidden: ReadonlySet<string>
   /** The range asked for, as epoch ms [from, to): rows an earlier sync put here and gone from intervals.icu are removed. */
@@ -86,7 +101,7 @@ export interface SyncPlan {
   counts: { added: number; updated: number; unchanged: number; removed: number; ownUploads: number; rides: number; hidden: number }
 }
 
-const SYNCED_FIELDS = ['startedAt', 'sport', 'name', 'movingS', 'distanceM', 'avgHr', 'maxHr', 'icuLoad', 'group', 'climbM', 'elapsedS'] as const
+const SYNCED_FIELDS = ['startedAt', 'sport', 'name', 'movingS', 'distanceM', 'avgHr', 'maxHr', 'icuLoad', 'group', 'climbM', 'elapsedS', 'avgW', 'npW', 'eftpW', 'indoor'] as const
 
 /** Whether a stored row already says what intervals.icu says. */
 const unchanged = (stored: StoredActivityRef, next: SyncedActivity) => SYNCED_FIELDS.every((k) => (stored[k] ?? null) === (next[k] ?? null))
@@ -100,6 +115,7 @@ export interface ClimbFill {
 
 const climbOf = (a: IcuActivity) => (a.total_elevation_gain != null && a.total_elevation_gain >= 0 ? Math.round(a.total_elevation_gain) : null)
 const elapsedOf = (a: IcuActivity) => (a.elapsed_time != null && a.elapsed_time > 0 ? Math.round(a.elapsed_time) : null)
+const wattsOf = (w: number | null | undefined) => (w && w > 0 ? Math.round(w) : null)
 
 /** The climbing and elapsed time a stored row should take from its intervals.icu activity, or null when it has them already (or there are none). */
 function fillFor(row: StoredActivityRef, a: IcuActivity): ClimbFill | null {
@@ -112,6 +128,37 @@ function fillFor(row: StoredActivityRef, a: IcuActivity): ClimbFill | null {
 
 /** Two activities starting this close together are the same activity. */
 export const SAME_ACTIVITY_MS = 90_000
+
+/** A CrankHog ride as the sync matches activities to it: when it started and, when known, how long it was ridden. */
+export interface RideSpan {
+  startedAt: number
+  movingS?: number
+}
+
+/**
+ * Whether an intervals.icu ride ridden for `seconds` from `startedAt` is a CrankHog ride recorded again (a file of it,
+ * or a watch or head unit recording the same trainer ride, started minutes apart): alongside it for over half of the
+ * longer one. Half the longer, and moving time rather than start to finish, so a 15-minute warm-up on the trainer, or
+ * a CrankHog ride left paused, never swallows the outdoor ride it overlaps, even one started with it; two real rides
+ * never overlap like that. A ride whose length isn't known matches by starting within SAME_ACTIVITY_MS of it.
+ */
+export function sameRide(startedAt: number, seconds: number, ride: RideSpan): boolean {
+  const ms = Math.max(0, seconds) * 1000
+  const rideMs = Math.max(0, ride.movingS ?? 0) * 1000
+  if (ms <= 0 || rideMs <= 0) return Math.abs(ride.startedAt - startedAt) < SAME_ACTIVITY_MS
+  const overlap = Math.min(startedAt + ms, ride.startedAt + rideMs) - Math.max(startedAt, ride.startedAt)
+  return overlap > Math.max(ms, rideMs) / 2
+}
+
+/**
+ * Whether an intervals.icu activity starting at `startedAt` is already in the history as a CrankHog ride: anything
+ * starting within SAME_ACTIVITY_MS of one, or a ride alongside one (`sameRide`). The one test the sync and the back-fill
+ * both use.
+ */
+export function onARide(a: Pick<IcuActivity, 'type' | 'moving_time'>, startedAt: number, rides: readonly RideSpan[]): boolean {
+  const ride = groupOfIntervalsType(a.type) === 'ride'
+  return rides.some((r) => (ride ? sameRide(startedAt, a.moving_time, r) : Math.abs(r.startedAt - startedAt) < SAME_ACTIVITY_MS))
+}
 
 /** The id an intervals.icu activity is stored under. */
 export const syncedId = (icuId: string) => `icu-${icuId}`
@@ -128,7 +175,7 @@ export function icuStart(a: Pick<IcuActivity, 'start_date' | 'start_date_local'>
 }
 
 /** "TrailRun" → "Trail run", for an activity without a name. */
-const typeName = (t: string | null) => (t ? t.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase()).replace(/ (\w)/g, (_, c: string) => ` ${c.toLowerCase()}`) : 'Activity')
+export const typeName = (t: string | null) => (t ? t.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase()).replace(/ (\w)/g, (_, c: string) => ` ${c.toLowerCase()}`) : 'Activity')
 
 /** The row an intervals.icu activity starting at `startedAt` is stored as. */
 export function syncedRow(a: IcuActivity, startedAt: number): SyncedActivity {
@@ -146,6 +193,10 @@ export function syncedRow(a: IcuActivity, startedAt: number): SyncedActivity {
     externalId: a.id,
     climbM: climbOf(a),
     elapsedS: elapsedOf(a),
+    avgW: wattsOf(a.icu_average_watts),
+    npW: wattsOf(a.icu_weighted_avg_watts),
+    eftpW: groupOfIntervalsType(a.type) === 'ride' ? wattsOf(a.icu_rolling_ftp) : null,
+    indoor: a.trainer === true,
   }
 }
 
@@ -155,7 +206,6 @@ export function planIntervalsSync(input: SyncInput): SyncPlan {
   const put: SyncedActivity[] = []
   const attach: SyncPlan['attach'] = []
   const fill: ClimbFill[] = []
-  const near = (t: number, list: readonly { startedAt: number }[]) => list.some((x) => Math.abs(x.startedAt - t) < SAME_ACTIVITY_MS)
   const byExternal = new Map(input.existing.filter((e) => e.externalId).map((e) => [e.externalId!, e]))
   const unmatched = input.existing.filter((e) => e.source !== 'intervals' && !e.externalId)
   const seen = new Set<string>()
@@ -179,7 +229,8 @@ export function planIntervalsSync(input: SyncInput): SyncPlan {
       if (f) fill.push(f)
       continue
     }
-    if (near(startedAt, input.rides)) {
+    // a ride recorded twice (here, and on a watch say) counts once: as the CrankHog ride
+    if (onARide(a, startedAt, input.rides)) {
       counts.rides++
       // its ride reached the history after it was synced (its FIT file, say): the ride counts, so this goes
       if (known) remove.push(known.id)
@@ -231,7 +282,7 @@ export interface ClimbBackfill {
  *   a sync would have, so crew race tuning can find it: never CrankHog's own uploads, an activity the rider removed
  *   here, or one on top of a ride in the history or a row already stored.
  */
-export function planClimbBackfill(fetched: readonly IcuActivity[], existing: readonly StoredActivityRef[], opts: { rides?: readonly { startedAt: number }[]; hidden?: ReadonlySet<string> } = {}): ClimbBackfill {
+export function planClimbBackfill(fetched: readonly IcuActivity[], existing: readonly StoredActivityRef[], opts: { rides?: readonly RideSpan[]; hidden?: ReadonlySet<string> } = {}): ClimbBackfill {
   const byExternal = new Map(existing.filter((e) => e.externalId).map((e) => [e.externalId!, e]))
   const loose = existing.filter((e) => !e.externalId && e.source !== 'intervals')
   const fill: ClimbFill[] = []
@@ -273,7 +324,7 @@ export function planClimbBackfill(fetched: readonly IcuActivity[], existing: rea
   for (const tri of findTriathlons(candidates)) {
     for (const leg of [tri.swim, tri.ride, tri.run]) {
       if (stored.has(leg.id) || add.some((x) => x.externalId === leg.id)) continue
-      if (near(leg.startedAt, opts.rides ?? []) || near(leg.startedAt, existing)) continue
+      if (onARide(leg.icu, leg.startedAt, opts.rides ?? []) || near(leg.startedAt, existing)) continue
       add.push(syncedRow(leg.icu, leg.startedAt))
     }
   }

@@ -223,7 +223,7 @@ export function Profile({ userId, embedded = false }: { userId: string; embedded
         </div>
         {card && card.passport.length > 0 && <Passport entries={card.passport} units={units} />}
         <HillsHeld userId={shown.userId} name={mine ? 'You' : shown.name} card={card} now={state.now} />
-        {card?.wrapped && <WrappedCard summary={card.wrapped} name={mine ? 'You' : shown.name} />}
+        {card?.wrapped && <WrappedCard summary={card.wrapped} own={card.wrappedOwn ?? null} name={shown.name} mine={mine} />}
         {!mine && <RecentRides rides={theirRides} />}
         {mine && statuses && <TrophyCase statuses={statuses} pinned={pinned} name={shown.name} onPin={(id, on) => void pin(id, on)} />}
         {!mine && card && <TrophyCase earned={card.awards} pinned={card.pinned} name={shown.name} />}

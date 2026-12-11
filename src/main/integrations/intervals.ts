@@ -43,10 +43,17 @@ export interface IntervalsActivity {
   source: string | null
   /** The id the uploader gave it; CrankHog's own uploads are "freegaz-…". */
   external_id: string | null
-  /** Metres climbed, when intervals.icu has it. */
-  total_elevation_gain?: number | null
+  /** Metres climbed. */
+  total_elevation_gain: number | null
   /** Seconds start to finish, stops and all. */
-  elapsed_time?: number | null
+  elapsed_time: number | null
+  /** Average watts, and intervals.icu's normalized power (its "weighted average"). */
+  icu_average_watts: number | null
+  icu_weighted_avg_watts: number | null
+  /** intervals.icu's estimated FTP (eFTP) as of this activity: its power model over the rider's recent riding. */
+  icu_rolling_ftp: number | null
+  /** Ridden on a trainer (a virtual ride, say). */
+  trainer: boolean
 }
 
 /** A planned workout CrankHog sends to intervals.icu. */
@@ -263,7 +270,11 @@ function toActivity(raw: unknown): IntervalsActivity | 'strava' | null {
     icu_training_load: num(a.icu_training_load, 2000),
     source,
     external_id: str(a.external_id, 200),
-    total_elevation_gain: num(a.total_elevation_gain, 20_000),
+    total_elevation_gain: num(a.total_elevation_gain, 50_000),
     elapsed_time: num(a.elapsed_time, 7 * 86_400),
+    icu_average_watts: num(a.icu_average_watts, 3000),
+    icu_weighted_avg_watts: num(a.icu_weighted_avg_watts, 3000),
+    icu_rolling_ftp: num(a.icu_rolling_ftp, 1000),
+    trainer: a.trainer === true,
   }
 }

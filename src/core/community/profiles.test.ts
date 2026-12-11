@@ -183,6 +183,20 @@ describe('buildProfileCard', () => {
     expect(read.wrapped!.longest!.name).toBe('Long ****')
   })
 
+  it('carries the CrankHog-only year beside the whole one, masked, and lets it go first when the card is too big', () => {
+    const own = { ...WRAPPED, rides: 1, longest: { name: `Own ${BAD}`, distanceM: 1, movingS: 1, at: 1 } }
+    const c = buildProfileCard(base({ wrapped: WRAPPED, wrappedOwn: own }))
+    expect(c.wrappedOwn?.longest?.name).toBe('Own ****')
+    expect(readCard(JSON.parse(JSON.stringify(c)))!.wrappedOwn).toEqual(expect.objectContaining({ rides: 1 }))
+    // never without the year itself, and nothing from a card before it
+    expect(buildProfileCard(base({ wrapped: null, wrappedOwn: own })).wrappedOwn).toBeUndefined()
+    expect(readCard(JSON.parse(JSON.stringify(buildProfileCard(base({ wrapped: WRAPPED })))))!.wrappedOwn).toBeNull()
+    const big = { ...c, wrappedOwn: { ...own, journeysFinished: Array.from({ length: 4000 }, (_, i) => `Journey number ${i}`) } }
+    const fitted = fitCard(big)
+    expect(fitted.wrappedOwn).toBeNull()
+    expect(fitted.wrapped).toEqual(c.wrapped)
+  })
+
   it('reads a card back, and refuses junk', () => {
     const c = buildProfileCard(base())
     expect(readCard(JSON.parse(JSON.stringify(c)))?.totals.rides).toBe(3)

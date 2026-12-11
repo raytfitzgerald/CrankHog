@@ -88,14 +88,17 @@ async function importLeg(fileName: string, decoded: DecodedFit, into: { starts: 
     elevationGainM: imp.elevationGainM,
   })
   await db().transaction('rw', db().rides, db().rideStreams, db().activities, async () => {
-    await db().rides.put(fin.summary)
-    await db().rideStreams.put(fin.streams)
     // the same ride synced from intervals.icu earlier: the ride, with its streams, takes its place
-    await db()
+    const twins = await db()
       .activities.where('startedAt')
       .between(imp.startedAt - SAME_RIDE_MS, imp.startedAt + SAME_RIDE_MS)
       .filter((a) => a.source === 'intervals')
-      .delete()
+      .toArray()
+    // a file without power gives no TSS: the twin's load (from heart rate, say) keeps the ride in fitness
+    const icuLoad = fin.summary.tss === null ? (twins.find((t) => t.icuLoad != null)?.icuLoad ?? null) : null
+    await db().rides.put(icuLoad !== null ? { ...fin.summary, icuLoad } : fin.summary)
+    await db().rideStreams.put(fin.streams)
+    await db().activities.bulkDelete(twins.map((t) => t.id))
   })
   starts.push(imp.startedAt)
   report.imported.push({ name, rideId })
