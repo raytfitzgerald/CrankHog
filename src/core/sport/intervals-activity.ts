@@ -76,6 +76,8 @@ export interface SyncPlan {
   put: SyncedActivity[]
   /** FIT imports matched to their intervals.icu activity. */
   attach: { id: string; externalId: string; icuLoad: number | null }[]
+  /** Rows imported from their FIT file (matched now or before) that take intervals.icu's climbing and time start to finish. */
+  fill: ClimbFill[]
   /** Activities an earlier sync added that intervals.icu no longer has. */
   remove: string[]
   counts: { added: number; updated: number; unchanged: number; removed: number; ownUploads: number; rides: number; hidden: number }
@@ -85,6 +87,25 @@ const SYNCED_FIELDS = ['startedAt', 'sport', 'name', 'movingS', 'distanceM', 'av
 
 /** Whether a stored row already says what intervals.icu says. */
 const unchanged = (stored: StoredActivityRef, next: SyncedActivity) => SYNCED_FIELDS.every((k) => (stored[k] ?? null) === (next[k] ?? null))
+
+/** Climbing and time start to finish from intervals.icu, for a row that hasn't them (crew race tuning finds past races by them). */
+export interface ClimbFill {
+  id: string
+  climbM: number | null
+  elapsedS: number | null
+}
+
+const climbOf = (a: IcuActivity) => (a.total_elevation_gain != null && a.total_elevation_gain >= 0 ? Math.round(a.total_elevation_gain) : null)
+const elapsedOf = (a: IcuActivity) => (a.elapsed_time != null && a.elapsed_time > 0 ? Math.round(a.elapsed_time) : null)
+
+/** The climbing and elapsed time a stored row should take from its intervals.icu activity, or null when it has them already (or there are none). */
+function fillFor(row: StoredActivityRef, a: IcuActivity): ClimbFill | null {
+  const climbM = climbOf(a)
+  const elapsedS = elapsedOf(a)
+  if (climbM === null && elapsedS === null) return null
+  if ((row.climbM ?? null) === climbM && (row.elapsedS ?? null) === elapsedS) return null
+  return { id: row.id, climbM, elapsedS }
+}
 
 /** Two activities starting this close together are the same activity. */
 export const SAME_ACTIVITY_MS = 90_000
@@ -111,6 +132,7 @@ export function planIntervalsSync(input: SyncInput): SyncPlan {
   const remove: string[] = []
   const put: SyncedActivity[] = []
   const attach: SyncPlan['attach'] = []
+  const fill: ClimbFill[] = []
   const near = (t: number, list: readonly { startedAt: number }[]) => list.some((x) => Math.abs(x.startedAt - t) < SAME_ACTIVITY_MS)
   const byExternal = new Map(input.existing.filter((e) => e.externalId).map((e) => [e.externalId!, e]))
   const unmatched = input.existing.filter((e) => e.source !== 'intervals' && !e.externalId)
@@ -129,7 +151,12 @@ export function planIntervalsSync(input: SyncInput): SyncPlan {
     const startedAt = icuStart(a)
     if (startedAt === null) continue
     const known = byExternal.get(a.id)
-    if (known && known.source !== 'intervals') continue
+    if (known && known.source !== 'intervals') {
+      // a FIT import matched before: its own numbers stand, but it takes the climbing it never had
+      const f = fillFor(known, a)
+      if (f) fill.push(f)
+      continue
+    }
     if (near(startedAt, input.rides)) {
       counts.rides++
       // its ride reached the history after it was synced (its FIT file, say): the ride counts, so this goes
@@ -140,6 +167,8 @@ export function planIntervalsSync(input: SyncInput): SyncPlan {
       const twin = unmatched.find((e) => Math.abs(e.startedAt - startedAt) < SAME_ACTIVITY_MS)
       if (twin) {
         attach.push({ id: twin.id, externalId: a.id, icuLoad: a.icu_training_load })
+        const f = fillFor(twin, a)
+        if (f) fill.push(f)
         unmatched.splice(unmatched.indexOf(twin), 1)
         continue
       }
@@ -156,8 +185,8 @@ export function planIntervalsSync(input: SyncInput): SyncPlan {
       icuLoad: a.icu_training_load,
       group: groupOfIntervalsType(a.type),
       externalId: a.id,
-      climbM: a.total_elevation_gain != null && a.total_elevation_gain >= 0 ? Math.round(a.total_elevation_gain) : null,
-      elapsedS: a.elapsed_time != null && a.elapsed_time > 0 ? Math.round(a.elapsed_time) : null,
+      climbM: climbOf(a),
+      elapsedS: elapsedOf(a),
     }
     if (known && unchanged(known, row)) {
       counts.unchanged++
@@ -171,5 +200,24 @@ export function planIntervalsSync(input: SyncInput): SyncPlan {
   const [from, to] = input.window
   remove.push(...input.existing.filter((e) => e.source === 'intervals' && e.externalId && !seen.has(e.externalId) && e.startedAt >= from && e.startedAt < to).map((e) => e.id))
   counts.removed = remove.length
-  return { put, attach, remove, counts }
+  return { put, attach, fill, remove, counts }
+}
+
+/**
+ * The climbing and elapsed time to fill in on rows already stored, from intervals.icu's activities over any range
+ * (the one-time back-fill, three years back): a row matched by its intervals.icu id, or a FIT import starting within
+ * 90 s of one that no sync has matched. Nothing else about a row changes, and nothing is added.
+ */
+export function planClimbBackfill(fetched: readonly IcuActivity[], existing: readonly StoredActivityRef[]): ClimbFill[] {
+  const byExternal = new Map(existing.filter((e) => e.externalId).map((e) => [e.externalId!, e]))
+  const loose = existing.filter((e) => !e.externalId && e.source !== 'intervals')
+  const out: ClimbFill[] = []
+  for (const a of fetched) {
+    if (a.external_id?.startsWith('freegaz-')) continue
+    const start = icuStart(a)
+    const row = byExternal.get(a.id) ?? (start === null ? undefined : loose.find((e) => Math.abs(e.startedAt - start) < SAME_ACTIVITY_MS))
+    const f = row ? fillFor(row, a) : null
+    if (f) out.push(f)
+  }
+  return out
 }

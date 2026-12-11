@@ -9,11 +9,12 @@
 // towards none at all while there are few.
 //
 // Past races are found in the outdoor rides synced from intervals.icu (a
-// ride between a swim and a run on the same day is a triathlon's bike), or
-// typed in by the rider. They never leave the device: only the line does.
+// ride with a swim ending just before it and a run starting just after it is
+// a triathlon's bike), or typed in by the rider. They never leave the device:
+// only the line does.
 import type { ProfilePoint } from '../routes/model'
 import type { SportGroup } from '../sport/group'
-import { dateKey } from '../workout/schedule'
+import { dateKey, type DateKey } from '../workout/schedule'
 import { predictSplit, type Prediction, type RiderModel } from './predict'
 import type { RaceKind } from './types'
 
@@ -31,6 +32,8 @@ export interface PastRace {
   splitS: number
   /** Found in the rider's synced rides, or added by them. */
   from: 'found' | 'added'
+  /** The day an added race was raced, as the rider gave it (its `at` is that day's noon on this device's clock). */
+  day?: DateKey
 }
 
 /** Why a past race doesn't count: the rider turned it off, CrankHog had no FTP for them then, or it's too far off the model to be a race effort. */
@@ -134,35 +137,49 @@ export function triKindFor(distanceM: number): RaceKind {
 }
 
 const HOUR = 3_600_000
+const MINUTE = 60_000
 
 const INDOOR_SUB = new Set(['indoor_cycling', 'virtual_activity', 'spin', 'trainer'])
 /** Whether an activity was ridden indoors: intervals.icu's VirtualRide, or a FIT file's indoor or virtual sub-sport. */
 export const isIndoorRide = (sport: string, subSport?: string | null): boolean => /virtual/i.test(sport) || (!!subSport && INDOOR_SUB.has(subSport))
 
+/** How long a transition may take: from the swim's end to the ride's start, and from the ride's end to the run's start. */
+export const TRANSITION_MAX_MS = 30 * MINUTE
+/** A clock or a watch started a moment late: a leg may seem to start a little before the last one ended. */
+const OVERLAP_MS = 5 * MINUTE
+
+const endOf = (a: ActivityForRaces) => a.startedAt + 1000 * (a.elapsedS && a.elapsedS >= a.movingS ? a.elapsedS : a.movingS)
+const follows = (gapMs: number) => gapMs >= -OVERLAP_MS && gapMs <= TRANSITION_MAX_MS
+
 /**
- * Triathlons in the rider's activities: an outdoor ride of 15 km or more, with its climbing known, between a swim
- * that started up to four hours before it and a run that started up to six hours after, on the same day. Its split is
- * its time start to finish (moving time when that's all there is, or when the stops look like more than a race's).
+ * Triathlons in the rider's activities: an outdoor ride of 15 km or more, with its climbing known, that started within
+ * half an hour of a swim's end and ended within half an hour of a run's start, as a race's transitions do (a morning
+ * swim, a ride with a café stop and a run at noon don't). Measured in time, not by the day on this device's clock, so
+ * a race abroad is found wherever the device is. One race for each swim and run, the longest ride between them (two
+ * uploads of the same ride count once). Its split is its time start to finish (moving time when that's all there is,
+ * or when the stops look like more than a race's).
  */
 export function findPastRaces(activities: readonly ActivityForRaces[]): PastRace[] {
-  const byDay = new Map<string, ActivityForRaces[]>()
-  for (const a of activities) {
-    const k = dateKey(a.startedAt)
-    byDay.set(k, [...(byDay.get(k) ?? []), a])
+  const swims = activities.filter((a) => a.group === 'swim')
+  const runs = activities.filter((a) => a.group === 'run')
+  const best = new Map<string, { ride: ActivityForRaces; distanceM: number; climbM: number }>()
+  for (const ride of activities) {
+    if (ride.group !== 'ride' || ride.indoor || !ride.distanceM || ride.distanceM < 15_000 || ride.climbM == null || ride.movingS < 25 * 60) continue
+    const swim = swims.filter((w) => follows(ride.startedAt - endOf(w))).sort((a, b) => endOf(b) - endOf(a))[0]
+    const end = endOf(ride)
+    const run = runs.filter((r) => follows(r.startedAt - end)).sort((a, b) => a.startedAt - b.startedAt)[0]
+    if (!swim || !run) continue
+    const pair = `${swim.id}|${run.id}`
+    const had = best.get(pair)
+    if (!had || ride.distanceM > had.distanceM) best.set(pair, { ride, distanceM: ride.distanceM, climbM: ride.climbM })
   }
-  const out: PastRace[] = []
-  for (const day of byDay.values()) {
-    for (const ride of day) {
-      if (ride.group !== 'ride' || ride.indoor || !ride.distanceM || ride.distanceM < 15_000 || ride.climbM == null || ride.movingS < 25 * 60) continue
-      const swam = day.some((a) => a.group === 'swim' && a.startedAt < ride.startedAt && ride.startedAt - a.startedAt <= 4 * HOUR)
-      const ran = day.some((a) => a.group === 'run' && a.startedAt > ride.startedAt && a.startedAt - ride.startedAt <= 6 * HOUR)
-      if (!swam || !ran) continue
+  return [...best.values()]
+    .map(({ ride, distanceM, climbM }): PastRace => {
       const elapsed = ride.elapsedS ?? null
       const splitS = elapsed !== null && elapsed >= ride.movingS && elapsed <= ride.movingS * 1.25 ? elapsed : ride.movingS
-      out.push({ id: ride.id, name: ride.name, at: ride.startedAt, kind: triKindFor(ride.distanceM), distanceM: ride.distanceM, climbM: Math.max(0, ride.climbM), splitS, from: 'found' })
-    }
-  }
-  return out.sort((a, b) => b.at - a.at)
+      return { id: ride.id, name: ride.name, at: ride.startedAt, kind: triKindFor(distanceM), distanceM, climbM: Math.max(0, climbM), splitS, from: 'found' }
+    })
+    .sort((a, b) => b.at - a.at)
 }
 
 /**
@@ -202,9 +219,13 @@ export function tuneFromRaces(races: readonly PastRace[], riderAt: (at: number) 
  * for a found one on the same day (they typed its real split, say).
  */
 export function mergePastRaces(found: readonly PastRace[], added: readonly PastRace[]): PastRace[] {
-  const addedDays = new Set(added.map((r) => dateKey(r.at)))
-  return [...added, ...found.filter((r) => !addedDays.has(dateKey(r.at)))].sort((a, b) => b.at - a.at)
+  // within 20 hours of an added race's day (its noon here): the same race, wherever this device is
+  const near = (r: PastRace) => added.some((a) => Math.abs(a.at - r.at) <= SAME_RACE_MS)
+  return [...added, ...found.filter((r) => !near(r))].sort((a, b) => b.at - a.at)
 }
+
+/** How near a found race is to an added race's day to be the same race. */
+const SAME_RACE_MS = 20 * HOUR
 
 /** A prediction tuned by `factor`: the split and every point of its timeline that much longer, the speed that much lower. The power is the model's, as the pacing plan has it. */
 export function applyTuning(p: Prediction, factor: number): Prediction {
@@ -227,18 +248,20 @@ export function tuningWords(tuning: Tuning, modelSplit: string): string {
 }
 
 /**
- * A short fingerprint of the races that tune the line (each one counted, with its day, split, length and climbing):
- * when it changes (a race found, added, edited, turned off or on), the line is set again at once (card.ts
- * `retuneDue`). 'none' when no race counts.
+ * A short fingerprint of the races that tune the line (each one counted, with when it was, its split, length and
+ * climbing): when it changes (a race found, added, edited, turned off or on), the line is set again at once (card.ts
+ * `retuneDue`). A found race goes by its start in ms and an added one by the day the rider gave, so every device
+ * makes the same fingerprint whatever its time zone. 'none' when no race counts. Only a hash: the card the crew reads
+ * says nothing of how many races there are.
  */
 export function tuningKey(tuning: Tuning): string {
   const counted = tuning.races.filter((r) => r.notCounted === null)
   if (counted.length === 0) return 'none'
   const text = counted
-    .map((r) => `${r.id}:${dateKey(r.at)}:${r.splitS}:${Math.round(r.distanceM)}:${Math.round(r.climbM)}`)
+    .map((r) => `${r.id}:${r.from === 'added' ? (r.day ?? dateKey(r.at)) : r.at}:${r.splitS}:${Math.round(r.distanceM)}:${Math.round(r.climbM)}`)
     .sort()
     .join('|')
   let h = 2166136261
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619)
-  return `${counted.length}:${(h >>> 0).toString(36)}`
+  return (h >>> 0).toString(36)
 }

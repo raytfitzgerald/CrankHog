@@ -19,6 +19,7 @@
 // The duration and the power depend on each other, so it goes round a few
 // times. It's a model: the spread (`predictionSpread`) says how sure it is,
 // and a rider's own past races tune it (calibrate.ts).
+import { FTP_FROM_20MIN, type FtpEstimate } from '../metrics/cp'
 import { airDensity, DEFAULT_BIKE, steadySpeedForPower, type BikeParams } from '../physics/bike'
 import type { ProfilePoint } from '../routes/model'
 import { isTriathlon, type RaceKind } from './types'
@@ -113,6 +114,18 @@ const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x
 export function raceFtp(setW: number, estimatedW: number | null | undefined): number {
   if (!(estimatedW && estimatedW > 0) || Math.abs(estimatedW / setW - 1) <= 0.05) return setW
   return (setW + estimatedW) / 2
+}
+
+/**
+ * The estimate `raceFtp` may weigh against the set FTP: a critical power fit, or 95 % of a best 20 minutes that's at
+ * least 85 % of the set FTP. A best 20 minutes from an easy block (200 W against an FTP of 285) says how hard the rider
+ * has gone lately, not what they can do, and would make every past race look slow and today's line fast. Null
+ * otherwise.
+ */
+export function usableEstimate(est: FtpEstimate, setW: number): number | null {
+  if (!(est.ftpW && est.ftpW > 0)) return null
+  if (est.method === 'cp') return est.ftpW
+  return est.ftpW / FTP_FROM_20MIN >= 0.85 * setW ? est.ftpW : null
 }
 
 /** How hard the bike is ridden, as a share of FTP, for this kind of race lasting `seconds`. */

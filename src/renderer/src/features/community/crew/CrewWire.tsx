@@ -37,7 +37,8 @@ function wireLines(state: CrewRaceState | null | undefined, posts: readonly Crew
     const news = lineNews(e.card, now, MOVE_NEWS)
     if (!news) continue
     // a retune corrects the model, not the rider: said as such, without a move that never happened
-    if (news.retuned) out.push(`${e.userId === me ? 'Your line was retuned to your' : `${e.name}’s line was retuned to their`} past races: now ${formatSplit(news.centerS, true)}.`)
+    if (news.retuned && news.toRaces) out.push(`${e.userId === me ? 'Your line was retuned to your' : `${e.name}’s line was retuned to their`} past races: now ${formatSplit(news.centerS, true)}.`)
+    else if (news.retuned) out.push(`${e.userId === me ? 'Your' : `${e.name}’s`} line was recalculated: now ${formatSplit(news.centerS, true)}.`)
     else out.push(`${e.userId === me ? 'Your' : `${e.name}’s`} line moved ${signedShort(news.move)} to ${formatSplit(news.centerS, true)}.`)
   }
   if (state?.hours.length) {

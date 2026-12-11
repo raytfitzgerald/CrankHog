@@ -9,6 +9,7 @@
 // than being pulled back to the account's older copy.
 
 import type { AppSettings, AppSettingsPatch } from '@shared/settings'
+import { backfillIntervalsClimbing } from '../plan/intervals-activities'
 import { bridge } from '../platform/bridge'
 import { patchSettings, settingsStore } from './settings'
 
@@ -46,6 +47,18 @@ export const SETTINGS_UPGRADES: readonly SettingsUpgrade[] = [
     // "Unless I pick" stays as it was: a rider who chose No map keeps every ride map-free (it reads No journey now).
     id: 'journeys-on',
     patch: async (s) => (s.journeys.enabled ? null : { journeys: { enabled: true } }),
+  },
+  {
+    // 2.2.5: crew race lines are tuned to past races found among the rides synced from intervals.icu, by their climbing
+    // and time start to finish, which rows synced before then never kept. Filled in once, three years back, where
+    // intervals.icu is set up and syncing activities; a failure tries again at the next launch.
+    id: 'intervals-climbing-backfill',
+    patch: async (s) => {
+      if (!s.intervalsSync.activities) return null
+      const { configured } = await bridge().invoke('intervals.status', {})
+      if (configured) await backfillIntervalsClimbing()
+      return null
+    },
   },
 ]
 

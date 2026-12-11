@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { syntheticRoute } from '../routes/synthetic'
 import { DEFAULT_BIKE } from '../physics/bike'
-import { COURSE_OVERHEAD, coursePieces, gradeFactor, powerForDuration, predictionSpread, predictSplit, RACE_ROAD_CRR, raceBike, raceFtp, raceIntensity, TRI_BIKE_TSS, type RiderModel } from './predict'
+import { standInCourse } from './calibrate'
+import { COURSE_OVERHEAD, coursePieces, gradeFactor, powerForDuration, predictionSpread, predictSplit, RACE_ROAD_CRR, raceBike, raceFtp, raceIntensity, TRI_BIKE_TSS, usableEstimate, type RiderModel } from './predict'
 
 const rider: RiderModel = { ftpW: 250, weightKg: 75, bikeKg: 8.5, cda: 0.35 }
 const flat = (km: number) => syntheticRoute({ segments: [{ kind: 'flat', lengthM: km * 1000 }], spacingM: 25 }).profile
@@ -115,6 +116,22 @@ describe('race day', () => {
     expect(raceFtp(285, 280)).toBe(285)
     expect(raceFtp(285, 243)).toBe(264)
     expect(raceFtp(250, 280)).toBe(265)
+  })
+
+  it('weighs only a solid estimate against the set FTP: a critical power fit, or a best 20 minutes near it', () => {
+    const cp = { ftpW: 243, method: 'cp' as const, cp: { cpW: 243, wPrimeJ: 20_000, r2: 0.98, n: 4 } }
+    expect(usableEstimate(cp, 285)).toBe(243)
+    // 95 % of a best 20 minutes of 256 W (90 % of 285): near enough
+    expect(usableEstimate({ ftpW: 0.95 * 256, method: '95pct-20min' }, 285)).toBeCloseTo(243.2, 1)
+    // an easy block's best 20 minutes (200 W, 70 % of 285) says nothing about the FTP
+    expect(usableEstimate({ ftpW: 190, method: '95pct-20min' }, 285)).toBeNull()
+    expect(usableEstimate({ ftpW: null, method: 'insufficient' }, 285)).toBeNull()
+  })
+
+  it('holds its answer on a fixed course and rider, so a change to the model shows', () => {
+    // 90 km with 750 m of climbing, 250 W and 75 kg on a road bike's numbers, a 70.3: 2:56:56 when this was written
+    const p = predictSplit(standInCourse(90_000, 750), rider, { kind: 'tri-70.3', bunch: false, tempC: 20 })!
+    expect(Math.abs(p.seconds / 10_616 - 1)).toBeLessThan(0.01)
   })
 
   it('rolls on race roads, slower than the trainer’s smooth one', () => {

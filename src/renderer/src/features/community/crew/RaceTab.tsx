@@ -268,8 +268,7 @@ function MyPlan({ race }: { race: CrewRace }) {
   const [p, setP] = useState<MyPrediction | null | 'no-rider' | undefined>(undefined)
   // worked out again when what it rides on changes (and every few minutes, for a new FTP or weight), not every time
   // the race is fetched; at once when the rider adds a past race or turns one off
-  const pastRaces = useSettings((s) => s.community.pastRaces)
-  const pastRacesOff = useSettings((s) => s.community.pastRacesOff)
+  const pastRaces = useSettings((s) => JSON.stringify([s.community.pastRaces, s.community.pastRacesOff]))
   const basis = `${race.id}|${raceBasis(race)}`
   const tick = useNow(5 * 60_000)
   useEffect(() => {
@@ -282,7 +281,7 @@ function MyPlan({ race }: { race: CrewRace }) {
       live = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [basis, tick, pastRaces, pastRacesOff])
+  }, [basis, tick, pastRaces])
   if (p === 'no-rider')
     return (
       <p className="rounded-2xl border border-line p-3 text-sm text-ink-dim" data-testid="race-my-plan">

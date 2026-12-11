@@ -7,10 +7,10 @@
 // on their calendar too, so Home counts it down and a plan can build to it.
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
 import { RaceOddsSchema } from '@core/ai/schemas'
-import { boundTake, clipNote, daysOut, lineDue, nextRaceCard, NOTE_MAX, retuneDue, sameWeek, takeDue, trainingStatus, weeksOut, type CoachTake, type RaceCard } from '@core/crew-race/card'
+import { boundTake, clipNote, daysOut, LINE_MODEL, lineDue, nextRaceCard, NOTE_MAX, retuneDue, sameWeek, takeDue, trainingStatus, weeksOut, type CoachTake, type RaceCard } from '@core/crew-race/card'
 import { applyTuning, findPastRaces, isIndoorRide, mergePastRaces, tuneFromRaces, tuningKey, type PastRace, type Tuning } from '@core/crew-race/calibrate'
 import { courseRoute } from '@core/crew-race/course'
-import { predictionSpread, predictSplit, raceFtp, type Prediction, type RiderModel } from '@core/crew-race/predict'
+import { predictionSpread, predictSplit, raceFtp, usableEstimate, type Prediction, type RiderModel } from '@core/crew-race/predict'
 import { estimateFtp, mergeMmp } from '@core/metrics'
 import { activityGroup } from '@core/sport/group'
 import { RACE_KIND_LABEL } from '@core/crew-race/types'
@@ -24,8 +24,9 @@ import { coachPack } from '../coach/custom'
 import { aiReady } from '../coach/quips'
 import { currentFtp, currentProfile, ftpHistory } from '../db/athlete-repo'
 import { db } from '../db/db'
-import { pmcSeries, realRides } from '../db/fitness'
+import { pmcSeries } from '../db/fitness'
 import { removeMarks, restoreMark } from '../plan/day-marks-repo'
+import { CLIMB_BACKFILL_KEY } from '../plan/intervals-activities'
 import { bridge } from '../platform/bridge'
 import { isNative } from '../platform/native'
 import { settingsStore } from '../stores/settings'
@@ -38,13 +39,16 @@ export const bookShown = (): boolean => !isNative()
 /** The calendar mark a crew race keeps on this rider's calendar. */
 export const raceMarkId = (raceId: string) => `crew-race-${raceId}`
 
-/** The FTP this rider's best efforts of the 90 days up to `at` show, or null without enough of them. */
-export async function estimatedFtpAt(at: number): Promise<number | null> {
-  const rides = (await realRides(at - 90 * DAY)).filter((r) => r.startedAt <= at)
+/**
+ * The FTP this rider's best efforts of the 90 days up to `at` show, when it's one to weigh against `setW` (a critical
+ * power fit, or a best 20 minutes near their FTP: `usableEstimate`), or null.
+ */
+export async function estimatedFtpAt(at: number, setW: number): Promise<number | null> {
+  const rides = (await db().rides.where('startedAt').between(at - 90 * DAY, at, true, true).toArray()).filter((r) => !r.simulated)
   let mmp: { durationS: number; watts: number }[] = []
   for (const r of rides) mmp = mergeMmp(mmp, r.mmp)
-  const est = estimateFtp(mmp).ftpW
-  return est && est > 0 ? Math.round(est) : null
+  const est = usableEstimate(estimateFtp(mmp), setW)
+  return est ? Math.round(est) : null
 }
 
 /** A race up to this long before the first FTP in CrankHog is ridden with that FTP; older ones can't be. */
@@ -73,7 +77,7 @@ export async function riderAt(at: number, past = false): Promise<RiderAt | null>
   }
   const profile = (await currentProfile(at)) ?? (past ? await db().profile.orderBy('from').first() : null)
   if (!ftp?.ftpW || !profile?.weightKg) return null
-  const estimatedW = await estimatedFtpAt(at)
+  const estimatedW = await estimatedFtpAt(at, ftp.ftpW)
   const trainer = settingsStore.getState().trainer
   return { rider: { ftpW: raceFtp(ftp.ftpW, estimatedW), weightKg: profile.weightKg, bikeKg: trainer.bikeKg, cda: trainer.cda }, setW: ftp.ftpW, estimatedW }
 }
@@ -110,6 +114,7 @@ export async function myPastRaces(now = Date.now()): Promise<PastRace[]> {
     name: r.name,
     // the middle of its day, so a time zone either side keeps it on its day
     at: dateKeyToMs(r.on) + 12 * 3_600_000,
+    day: r.on,
     kind: r.kind,
     distanceM: r.distanceM,
     climbM: r.climbM,
@@ -119,12 +124,60 @@ export async function myPastRaces(now = Date.now()): Promise<PastRace[]> {
   return mergePastRaces(found, added)
 }
 
-/** How this rider's past races tune their line (factor 1 with none that count). */
+/**
+ * A cheap fingerprint of everything tuning reads (the activities, FTPs, weights and rides as their counts and newest
+ * rows, the last intervals.icu sync and back-fill, the races added and turned off, the bike and drag, and the day), so
+ * it isn't worked out again on every sync and every few minutes when nothing it reads has changed.
+ */
+async function tuningInputs(now: number): Promise<string> {
+  const d = db()
+  const [acts, lastAct, ftps, lastFtp, weights, lastWeight, rides, lastRide, synced, backfilled] = await Promise.all([
+    d.activities.count(),
+    d.activities.orderBy('startedAt').last(),
+    d.ftpHistory.count(),
+    d.ftpHistory.orderBy('date').last(),
+    d.profile.count(),
+    d.profile.orderBy('from').last(),
+    d.rides.count(),
+    d.rides.orderBy('startedAt').last(),
+    d.kv.get('intervals.activities.lastSync'),
+    d.kv.get(CLIMB_BACKFILL_KEY),
+  ])
+  const s = settingsStore.getState()
+  return JSON.stringify([
+    acts,
+    lastAct?.startedAt,
+    lastAct?.climbM,
+    ftps,
+    lastFtp?.date,
+    lastFtp?.ftpW,
+    weights,
+    lastWeight?.from,
+    lastWeight?.weightKg,
+    rides,
+    lastRide?.startedAt,
+    (synced?.value as { at?: number } | undefined)?.at,
+    backfilled?.value,
+    s.community.pastRaces,
+    s.community.pastRacesOff,
+    s.trainer.bikeKg,
+    s.trainer.cda,
+    dateKey(now),
+  ])
+}
+
+let tuned: { key: string; tuning: Tuning } | null = null
+
+/** How this rider's past races tune their line (factor 1 with none that count), worked out again only when what it reads changes. */
 export async function myTuning(now = Date.now()): Promise<Tuning> {
+  const key = await tuningInputs(now)
+  if (tuned?.key === key) return tuned.tuning
   const races = await myPastRaces(now)
   const riders = new Map<number, RiderModel | null>()
   for (const r of races) if (!riders.has(r.at)) riders.set(r.at, (await riderAt(r.at, true))?.rider ?? null)
-  return tuneFromRaces(races, (at) => riders.get(at) ?? null, now, new Set(settingsStore.getState().community.pastRacesOff))
+  const tuning = tuneFromRaces(races, (at) => riders.get(at) ?? null, now, new Set(settingsStore.getState().community.pastRacesOff))
+  tuned = { key, tuning }
+  return tuning
 }
 
 const routes = new Map<string, Route>()
@@ -305,6 +358,8 @@ export const raceBasis = (race: CrewRace): string =>
  */
 export async function publishRaceCard(race: CrewRace, mine: RaceEntry, now = Date.now()): Promise<RaceCard | null> {
   if (now >= race.startsAt) return mine.card
+  // a card a newer version of the app set (another of the rider's devices, updated first) is that version's to move
+  if ((mine.card?.model ?? 1) > LINE_MODEL) return mine.card
   const today = dateKey(now)
   const pmc = await pmcSeries(60).catch(() => [])
   const status = trainingStatus(pmc, daysOut(today, race.raceOn))

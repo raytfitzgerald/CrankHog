@@ -324,12 +324,13 @@ export function lineMove(card: RaceCard | null): number | null {
 
 /**
  * What the wire says about a rider's line set within `withinMs`: a retune (a correction of the model, not a move the
- * rider made, so no move is given), a move of 5 s or more, or nothing.
+ * rider made, so no move is given; `toRaces` when past races of theirs tune it, else it was only worked out again on
+ * a newer model), a move of 5 s or more, or nothing.
  */
-export function lineNews(card: RaceCard | null, now: number, withinMs: number): { retuned: true; centerS: number } | { retuned: false; centerS: number; move: number } | null {
+export function lineNews(card: RaceCard | null, now: number, withinMs: number): { retuned: true; toRaces: boolean; centerS: number } | { retuned: false; centerS: number; move: number } | null {
   const line = card?.line
   if (!line || now - line.at > withinMs) return null
-  if (line.retuned) return { retuned: true, centerS: line.centerS }
+  if (line.retuned) return { retuned: true, toRaces: !!card.tuned && card.tuned !== 'none', centerS: line.centerS }
   const move = lineMove(card)
   return move === null || Math.abs(move) < 5 ? null : { retuned: false, centerS: line.centerS, move }
 }

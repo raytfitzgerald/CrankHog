@@ -8,7 +8,7 @@
 // terms), so they are only counted, and the rider is told to connect Garmin
 // to intervals.icu directly. What is synced goes to the AI with the coach chat,
 // like everything else kept in CrankHog; nothing from Strava ever does.
-import { planIntervalsSync, SAME_ACTIVITY_MS } from '@core/sport/intervals-activity'
+import { planClimbBackfill, planIntervalsSync, SAME_ACTIVITY_MS } from '@core/sport/intervals-activity'
 import { addDays, dateKey, dateKeyToMs } from '@core/workout/schedule'
 import { db, type OtherActivity } from '../db/db'
 import { bridge } from '../platform/bridge'
@@ -68,12 +68,47 @@ export async function syncIntervalsActivities(now = Date.now(), opts: { full?: b
     const rows: OtherActivity[] = plan.put.map((a) => ({ ...a, subSport: null, hrLoad: null, trainingEffect: null, garminLoad: null, device: null, source: 'intervals' }))
     await d.activities.bulkPut(rows)
     for (const a of plan.attach) await d.activities.update(a.id, { externalId: a.externalId, icuLoad: a.icuLoad })
+    for (const f of plan.fill) await d.activities.update(f.id, { climbM: f.climbM, elapsedS: f.elapsedS })
     await d.activities.bulkDelete(plan.remove)
     const r: ActivitySyncResult = { added: plan.counts.added, updated: plan.counts.updated, removed: plan.counts.removed, fromStrava, at: now }
     await d.kv.put({ key: LAST_KEY, value: r })
     return r
   })
   return result
+}
+
+/** Where the one-time climbing back-fill says it finished, ms (crew race tuning keys on it: community/crew-race.ts). */
+export const CLIMB_BACKFILL_KEY = 'intervals.activities.climbBackfill'
+/** How far back the back-fill looks, in the 90-day pages main allows. */
+export const CLIMB_BACKFILL_DAYS = 3 * 365
+const PAGE_DAYS = 90
+
+/**
+ * Fills in the climbing and time start to finish of activities already here, from intervals.icu, three years back:
+ * rows synced before CrankHog kept them, and FIT imports it matched (or never matched), so crew race tuning can find
+ * past races among them (core/crew-race/calibrate.ts). Nothing is added or otherwise changed. Once per device
+ * (stores/settings-upgrades.ts); a failure throws, to try again at the next launch.
+ */
+export async function backfillIntervalsClimbing(now = Date.now()): Promise<number> {
+  const today = dateKey(now)
+  let filled = 0
+  for (let back = 0; back < CLIMB_BACKFILL_DAYS; back += PAGE_DAYS) {
+    const newest = addDays(today, -back)
+    const oldest = addDays(today, -Math.min(back + PAGE_DAYS, CLIMB_BACKFILL_DAYS))
+    const { activities: fetched } = await bridge().invoke('intervals.activities', { oldest, newest })
+    if (fetched.length === 0) continue
+    const d = db()
+    const lo = dateKeyToMs(oldest) - 86_400_000
+    const hi = dateKeyToMs(addDays(newest, 1)) + 86_400_000
+    filled += await d.transaction('rw', [d.activities], async () => {
+      const existing = await d.activities.where('startedAt').between(lo, hi).toArray()
+      const fills = planClimbBackfill(fetched, existing)
+      for (const f of fills) await d.activities.update(f.id, { climbM: f.climbM, elapsedS: f.elapsedS })
+      return fills.length
+    })
+  }
+  await db().kv.put({ key: CLIMB_BACKFILL_KEY, value: now })
+  return filled
 }
 
 /** How long after the last sync a window focus syncs again. */

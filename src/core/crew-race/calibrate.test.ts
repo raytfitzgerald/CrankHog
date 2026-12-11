@@ -73,8 +73,31 @@ describe('findPastRaces', () => {
   })
 
   it('takes the moving time when the stops look like more than a race’s', () => {
-    expect(findPastRaces(triDay({ elapsedS: 20_000 }))[0]!.splitS).toBe(10_080)
+    // a long stop: the run starts after the ride really ended
+    const long = triDay({ elapsedS: 20_000 }).map((a) => (a.group === 'run' ? { ...a, startedAt: at(0, 8) + 20_000_000 + 10 * 60_000 } : a))
+    expect(findPastRaces(long)[0]!.splitS).toBe(10_080)
     expect(findPastRaces(triDay({ elapsedS: null }))[0]!.splitS).toBe(10_080)
+  })
+
+  it('finds a race by its transitions, not by the day on this device’s clock', () => {
+    // a swim ending at midnight here, the ride straight after: a race abroad, seen from another time zone
+    const night = [act('swim', 'swim', at(0, 23), { movingS: 3600 }), act('bike', 'ride', at(1, 0) + 5 * 60_000, { distanceM: 90_000, climbM: 300, movingS: 9000 }), act('run', 'run', at(1, 0) + 5 * 60_000 + 9_000_000 + 4 * 60_000)]
+    expect(findPastRaces(night).map((r) => r.kind)).toEqual(['tri-70.3'])
+  })
+
+  it('finds a full distance bike, measuring the run from the ride’s end', () => {
+    const full = [act('swim', 'swim', at(0, 7), { movingS: 4800 }), act('bike', 'ride', at(0, 8) + 30 * 60_000, { distanceM: 180_000, climbM: 2000, movingS: 25_000, elapsedS: 25_600 }), act('run', 'run', at(0, 8) + 30 * 60_000 + 25_600_000 + 8 * 60_000)]
+    expect(findPastRaces(full)).toEqual([expect.objectContaining({ kind: 'tri-full', splitS: 25_600 })])
+  })
+
+  it('leaves out a training day: a morning swim, a ride later with a café stop, and a run at noon', () => {
+    const training = [act('swim', 'swim', at(0, 6), { movingS: 3000 }), act('bike', 'ride', at(0, 9), { distanceM: 70_000, climbM: 400, movingS: 9000, elapsedS: 10_800 }), act('run', 'run', at(0, 13))]
+    expect(findPastRaces(training)).toEqual([])
+  })
+
+  it('counts two uploads of one ride once, the longer', () => {
+    const twice = [...triDay(), act('bike-2', 'ride', at(0, 8) + 30_000, { distanceM: 89_500, climbM: 150, movingS: 10_050, elapsedS: 10_150 })]
+    expect(findPastRaces(twice).map((r) => r.id)).toEqual(['bike'])
   })
 
   it('names the kind of triathlon from its bike’s length', () => {
@@ -141,6 +164,8 @@ describe('mergePastRaces and applyTuning', () => {
     const added = { ...race('added-1', 4, 1.12), at: found.at + 3_600_000 }
     const other = race('icu-2', 90, 1.05, { from: 'found' })
     expect(mergePastRaces([found, other], [added]).map((r) => r.id)).toEqual(['added-1', 'icu-2'])
+    // a day and a half away is another race
+    expect(mergePastRaces([found], [{ ...added, at: found.at + 36 * 3_600_000 }]).map((r) => r.id)).toEqual(['added-1', 'icu-1'])
   })
 
   it('stretches the split and its timeline and slows the speed, keeping the power', () => {
@@ -161,7 +186,8 @@ describe('tuningKey', () => {
     const key = (races: PastRace[], off: string[] = []) => tuningKey(tuneFromRaces(races, () => rider, NOW, new Set(off)))
     expect(key([])).toBe('none')
     const one = key([a])
-    expect(one).toMatch(/^1:/)
+    // a hash and nothing more: the card the crew reads says nothing of how many races there are
+    expect(one).toMatch(/^[0-9a-z]+$/)
     expect(key([a, b])).not.toBe(one)
     expect(key([a, b], ['b'])).toBe(one)
     expect(key([{ ...a, splitS: a.splitS + 60 }])).not.toBe(one)
@@ -169,5 +195,12 @@ describe('tuningKey', () => {
     expect(key([a, race('wrong', 30, 2)])).toBe(one)
     // the same races in another order
     expect(key([b, a])).toBe(key([a, b]))
+  })
+
+  it('is the same on every device: an added race goes by the day the rider gave, wherever its noon falls here', () => {
+    const added = { ...race('added-1', 10, 1.05), day: '2026-11-30' }
+    const elsewhere = { ...added, at: added.at + 9 * 3_600_000 }
+    const key = (r: PastRace) => tuningKey(tuneFromRaces([r], () => rider, NOW))
+    expect(key(elsewhere)).toBe(key(added))
   })
 })

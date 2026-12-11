@@ -310,7 +310,10 @@ describe('a line tuned again to the rider’s past races', () => {
     const c = nextRaceCard(null, model(10_000), null, null, { ...on('2026-11-30'), tuned: 'none' })
     const r = nextRaceCard(c, model(11_700), null, null, { ...on('2026-12-09'), tuned: '1:abc', retune: true, history: { '2026-11-30': 11_400 } })
     const week = 7 * 86_400_000
-    expect(lineNews(r, on('2026-12-09').now, week)).toEqual({ retuned: true, centerS: 11_700 })
+    expect(lineNews(r, on('2026-12-09').now, week)).toEqual({ retuned: true, toRaces: true, centerS: 11_700 })
+    // a line only worked out again on the newer model, with no race of the rider's tuning it
+    const none = nextRaceCard(c, model(11_700), null, null, { ...on('2026-12-09'), tuned: 'none', retune: true })
+    expect(lineNews(none, on('2026-12-09').now, week)).toEqual({ retuned: true, toRaces: false, centerS: 11_700 })
     expect(lineNews(r, on('2026-12-20').now, week)).toBeNull()
     const mon = nextRaceCard(r, model(11_500), null, null, { ...on('2026-12-15'), tuned: '1:abc', last: { centerS: 11_700, sigmaS: 500, at: r.line!.at } })
     expect(lineNews(mon, on('2026-12-15').now, week)).toEqual({ retuned: false, centerS: 11_500, move: -200 })

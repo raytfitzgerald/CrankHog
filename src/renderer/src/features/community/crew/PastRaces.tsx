@@ -30,7 +30,6 @@ const day = (at: number) => new Date(at).toLocaleDateString(undefined, { day: 'n
 
 function RaceRow({ race }: { race: TunedRace }) {
   const units = useSettings((s) => s.units)
-  const counts = race.notCounted === null
   const toggle = (on: boolean) => {
     const off = settingsStore.getState().community.pastRacesOff.filter((id) => id !== race.id)
     void patchSettings({ community: { pastRacesOff: on ? off : [...off, race.id].slice(-200) } })
@@ -54,7 +53,7 @@ function RaceRow({ race }: { race: TunedRace }) {
         <div className="text-xs text-ink-dim">{race.notCounted ? NOT_COUNTED[race.notCounted] : race.ratio !== null ? `${pct(race.ratio)} on the model` : ''}</div>
       </div>
       {race.from === 'found' ? (
-        <Switch checked={race.notCounted !== 'off'} onChange={toggle} label={counts || race.notCounted === 'off' ? 'Counts' : undefined} />
+        <Switch checked={race.notCounted !== 'off'} onChange={toggle} label="Counts" />
       ) : (
         <Button variant="ghost" size="sm" aria-label={`Remove ${race.name || 'this race'}`} onClick={remove}>
           <Trash2 className="size-4" />
@@ -149,7 +148,7 @@ export function PastRaces({ tuning, modelS }: { tuning: Tuning; modelS: number }
         </ul>
       )}
       <p className="text-xs text-ink-faint">
-        Triathlons are found in your outdoor rides from intervals.icu: a ride between a swim and a run on the same day. Add any other race by hand. Only you see these; the crew sees your line.
+        Triathlons are found in your outdoor rides from intervals.icu: a ride that starts within half an hour of a swim ending, and ends within half an hour of a run starting. Add any other race by hand. Only you see these; the crew sees your line.
       </p>
       {adding ? (
         <AddPastRace onDone={() => setAdding(false)} />
