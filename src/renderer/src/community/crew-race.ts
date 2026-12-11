@@ -7,7 +7,7 @@
 // on their calendar too, so Home counts it down and a plan can build to it.
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
 import { RaceOddsSchema } from '@core/ai/schemas'
-import { boundTake, clipNote, daysOut, LINE_MODEL, lineDue, nextRaceCard, NOTE_MAX, retuneDue, sameWeek, takeDue, trainingStatus, weeksOut, type CoachTake, type RaceCard } from '@core/crew-race/card'
+import { boundTake, clipNote, daysOut, earlierWeeks, LINE_MODEL, lineDue, nextRaceCard, NOTE_MAX, retuneDue, sameWeek, takeDue, trainingStatus, weeksOut, withEarlierWeeks, type CoachTake, type RaceCard } from '@core/crew-race/card'
 import { addedRaceAt, applyTuning, findPastRaces, importedRidesForRaces, isIndoorRide, mergePastRaces, tuneFromRaces, tuningKey, type ImportedRide, type PastRace, type Tuning } from '@core/crew-race/calibrate'
 import { courseRoute } from '@core/crew-race/course'
 import { predictionSpread, predictSplit, raceFtp, usableEstimate, type Prediction, type RiderModel } from '@core/crew-race/predict'
@@ -246,17 +246,29 @@ export async function myPrediction(race: CrewRace, now = Date.now(), tuned?: Tun
 /**
  * The line each of `weeks` would have had with what's known now: the rider as they were that Monday (FTP, weight and
  * best efforts then), tuned by their past races as now, on the race's course. Null for a week they can't be ridden
- * for (no FTP then).
+ * for (no FTP then). `reachBack` takes their first FTP and weight back to a week before them (a retune: weeks they had a
+ * line, so a CrankHog FTP); without it such a week stays null (the weeks before they joined: no training to show).
  */
-export async function rebuiltHistory(race: CrewRace, weeks: readonly { week: string }[], tuning: Tuning): Promise<Record<string, number | null>> {
+export async function rebuiltHistory(race: CrewRace, weeks: readonly { week: string }[], tuning: Tuning, reachBack = true): Promise<Record<string, number | null>> {
   const route = bikeRoute(race)
   const out: Record<string, number | null> = {}
   for (const { week } of weeks) {
-    const me = route ? await riderAt(dateKeyToMs(week) + 12 * 3_600_000, true) : null
+    const me = route ? await riderAt(dateKeyToMs(week) + 12 * 3_600_000, reachBack) : null
     const p = me && route ? predictSplit(route.profile, me.rider, { kind: race.kind, bunch: race.bunch, tempC: race.info.weather?.highC ?? null }) : null
     out[week] = p ? applyTuning(p, tuning.factor).seconds : null
   }
   return out
+}
+
+/**
+ * The card with the chart's weeks before its first line filled in, when they're due (`earlierWeeks`): a rider who
+ * joined late, or a card from before this, still shows how their training moved the line.
+ */
+async function fillEarlierWeeks(race: CrewRace, card: RaceCard, tuning: Tuning, today: string): Promise<RaceCard> {
+  const due = earlierWeeks(card, race.raceOn, today)
+  if (!due) return card
+  const history = await rebuiltHistory(race, due.weeks.map((week) => ({ week })), tuning, false)
+  return withEarlierWeeks(card, history, due.from)
 }
 
 /** Whether this device can give the coach's take: AI set up and the coach on. */
@@ -327,6 +339,7 @@ const changed = (a: RaceCard | null, b: RaceCard) =>
   a.status !== b.status ||
   a.weeks.length !== b.weeks.length ||
   (a.tuned ?? null) !== (b.tuned ?? null) ||
+  (a.filledFrom ?? null) !== (b.filledFrom ?? null) ||
   b.at - a.at > DAY
 
 /** A short fingerprint of a whole course: any change to any point changes it. */
@@ -367,9 +380,11 @@ export async function publishRaceCard(race: CrewRace, mine: RaceEntry, now = Dat
   const tuned = tuningKey(tuning)
   const retune = retuneDue(mine.card, basis, tuned)
   const retake = mine.shares && takeDue(mine.card, now) && mine.card?.basis === basis && (await canTake())
+  // the chart's weeks before the first line, ridden again once (a late joiner's training before they joined counts too)
+  const filled = (c: RaceCard) => fillEarlierWeeks(race, c, tuning, today)
   let card: RaceCard
   if (mine.card?.line && !retake && !retune && !lineDue(mine.card, now, basis)) {
-    card = { ...mine.card, at: now, status }
+    card = await filled({ ...mine.card, at: now, status })
   } else {
     const model = await myPrediction(race, now, tuning)
     const seconds = model ? { seconds: model.prediction.seconds, sigmaS: model.sigmaS } : null
@@ -378,7 +393,7 @@ export async function publishRaceCard(race: CrewRace, mine: RaceEntry, now = Dat
     if (retune && seconds) {
       // the weeks before it recalculated as well, so the chart shows the training, not the correction
       const history = await rebuiltHistory(race, mine.card?.weeks ?? [], tuning)
-      const fresh = nextRaceCard(mine.card, seconds, status, coach, { ...at, retune: true, history })
+      const fresh = await filled(nextRaceCard(mine.card, seconds, status, coach, { ...at, retune: true, history }))
       try {
         await community.retuneRaceLine(race.id, fresh, mine.shares)
         return fresh
@@ -387,14 +402,14 @@ export async function publishRaceCard(race: CrewRace, mine: RaceEntry, now = Dat
         at.tuned = mine.card?.tuned ?? undefined
       }
     }
-    card = nextRaceCard(mine.card, seconds, status, coach, at)
+    card = await filled(nextRaceCard(mine.card, seconds, status, coach, at))
     if (changed(mine.card, card)) {
       try {
         await community.saveRaceCard(race.id, card, mine.shares)
       } catch (e) {
         // a week's move the database says came too soon (this device's clock ahead of it): the in-week band instead
         if (!/tenth at most|spread moves/.test(e instanceof Error ? e.message : String(e))) throw e
-        card = nextRaceCard(mine.card, seconds, status, coach, { ...at, tight: true })
+        card = await filled(nextRaceCard(mine.card, seconds, status, coach, { ...at, tight: true }))
         if (changed(mine.card, card)) await community.saveRaceCard(race.id, card, mine.shares)
       }
     }

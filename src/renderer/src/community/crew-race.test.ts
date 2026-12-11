@@ -137,6 +137,23 @@ describe('putting up a rider’s card', () => {
     expect(next.line!.centerS).toBe(Math.floor(3000 * (1 + WEEKLY_MOVE)))
     expect(next.line!.retuned).toBeUndefined()
   })
+
+  it('fills a late joiner’s chart back to its first week, from the weeks they had an FTP, once', async () => {
+    const card = (await publishRaceCard(race, entry(null), NOW))!
+    expect(community.saveRaceCard).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(community.saveRaceCard).mock.calls[0]![1]).toBe(card)
+    expect(card.filledFrom).toBe('2026-09-14')
+    // their FTP and weight go back 30 days: the weeks before that stay empty, the ones since are there
+    expect(card.weeks.every((w) => w.week >= '2026-11-02')).toBe(true)
+    expect(card.weeks.map((w) => w.week)).toEqual(expect.arrayContaining(['2026-11-16', '2026-11-23', '2026-11-30', '2026-12-07']))
+    // the same rider all along (no rides to move the FTP): a flat line, and joining is no move
+    expect(new Set(card.weeks.map((w) => w.s)).size).toBe(1)
+    expect(card.line!.prevS).toBeNull()
+    // the next sync has nothing more to fill or put up
+    vi.mocked(community.saveRaceCard).mockClear()
+    await publishRaceCard(race, { ...entry(card), lastLine: { centerS: card.line!.centerS, sigmaS: card.line!.sigmaS, at: card.line!.at } }, NOW + 3_600_000)
+    expect(community.saveRaceCard).not.toHaveBeenCalled()
+  })
 })
 
 describe('past races on this device', () => {

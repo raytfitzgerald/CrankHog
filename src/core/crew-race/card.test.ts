@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { PmcRow } from '../metrics/pmc'
-import { boundTake, clipNote, LINE_MODEL, lineDue, lineMove, lineNews, retuneDue, lineOf, nextRaceCard, previousLine, readRaceCard, RETAKE_MOVE, SPREAD_MAX, SPREAD_MIN, SPREAD_MOVE, takeDue, trainingStatus, WEEKLY_MOVE, type CoachTake } from './card'
-import { dateKeyToMs } from '../workout/schedule'
+import { boundTake, CARD_WEEKS, CHART_WEEKS, clipNote, earlierWeeks, LINE_MODEL, lineDue, lineMove, lineNews, retuneDue, lineOf, nextRaceCard, previousLine, readRaceCard, RETAKE_MOVE, SPREAD_MAX, SPREAD_MIN, SPREAD_MOVE, takeDue, trainingStatus, WEEKLY_MOVE, withEarlierWeeks, type CoachTake, type RaceCard } from './card'
+import { linesByWeek } from './road'
+import { addDays, dateKeyToMs } from '../workout/schedule'
 import { courseRoute, readCourse, shareCourse } from './course'
 import { cleanInfo, hasHeights, infoHasBlockedWords, raceWebsite, readInfo, websiteHost } from './info'
 import { syntheticPoints } from '../routes/synthetic'
@@ -327,6 +328,69 @@ describe('a line tuned again to the rider’s past races', () => {
       { week: '2026-11-30', s: Math.round(11_500 * 1.02) },
       { week: '2026-12-07', s: 11_220 },
     ])
+  })
+})
+
+describe('the weeks before a rider’s first line', () => {
+  const on = (day: string) => ({ today: day, now: dateKeyToMs(day) + 12 * 3_600_000, basis: 'race' })
+  const model = (seconds: number) => ({ seconds, sigmaS: 500 })
+  const raceOn = '2027-02-14'
+
+  it('asks for the chart’s weeks before a late joiner’s first line, a week early for the UTC weeks', () => {
+    const c = nextRaceCard(null, model(10_000), null, null, on('2026-12-09'))
+    const due = earlierWeeks(c, raceOn, '2026-12-09')!
+    // the chart is the twelve weeks to this one (21 Sep to 7 Dec), and a week before it
+    expect(due.from).toBe('2026-09-14')
+    expect(due.weeks).toHaveLength(CHART_WEEKS)
+    expect(due.weeks[0]).toBe('2026-09-14')
+    expect(due.weeks.at(-1)).toBe('2026-11-30')
+    // no line, nothing to fill
+    expect(earlierWeeks({ ...c, line: null }, raceOn, '2026-12-09')).toBeNull()
+  })
+
+  it('fills them with the training then, the coach’s take as the line has it, and leaves the line as it was', () => {
+    const take: CoachTake = { shiftPct: 2, spread: 1, note: null, coachName: null, coachId: null, at: on('2026-12-09').now }
+    const c = nextRaceCard(null, model(10_000), null, take, on('2026-12-09'))
+    const due = earlierWeeks(c, raceOn, '2026-12-09')!
+    // fitter each week from 11,000; the first two weeks they had no FTP in CrankHog yet
+    const history = Object.fromEntries(due.weeks.map((w, i) => [w, i < 2 ? null : 11_000 - i * 80]))
+    const f = withEarlierWeeks(c, history, due.from)
+    expect(f.weeks).toHaveLength(due.weeks.length - 2 + 1)
+    expect(f.weeks[0]).toEqual({ week: '2026-09-28', s: Math.round((11_000 - 2 * 80) * 1.02) })
+    expect(f.weeks.at(-1)).toEqual({ week: '2026-12-07', s: 10_200 })
+    expect(f.line).toEqual(c.line)
+    expect(lineMove(f)).toBeNull()
+    expect(f.filledFrom).toBe('2026-09-14')
+    // read back as it went up, and not asked for again, this week or next
+    expect(readRaceCard(JSON.parse(JSON.stringify(f)))).toEqual(f)
+    expect(earlierWeeks(f, raceOn, '2026-12-09')).toBeNull()
+    const mon = nextRaceCard(f, model(9_900), null, null, { ...on('2026-12-14'), last: { centerS: 10_200, sigmaS: 500, at: f.line!.at } })
+    expect(mon.filledFrom).toBe('2026-09-14')
+    expect(earlierWeeks(mon, raceOn, '2026-12-14')).toBeNull()
+    // the chart has a line in every week but the one before their first FTP
+    const chart = Array.from({ length: CHART_WEEKS }, (_, i) => addDays('2026-09-21', i * 7))
+    expect(linesByWeek(chart, f.weeks).map((s) => s !== null)).toEqual([false, ...Array<boolean>(CHART_WEEKS - 1).fill(true)])
+  })
+
+  it('fills only the weeks before a card’s first line, once, for a card from before this', () => {
+    let c = nextRaceCard(null, model(10_000), null, null, on('2026-11-23'))
+    c = nextRaceCard(c, model(9_900), null, null, { ...on('2026-11-30'), last: { centerS: 10_000, sigmaS: 500, at: c.line!.at } })
+    const due = earlierWeeks(c, raceOn, '2026-12-02')!
+    expect(due.weeks.at(-1)).toBe('2026-11-16')
+    const f = withEarlierWeeks(c, Object.fromEntries([...due.weeks, '2026-11-23'].map((w) => [w, 10_500])), due.from)
+    // the weeks it had stay as they were
+    expect(f.weeks.filter((w) => w.week >= '2026-11-23')).toEqual(c.weeks)
+    expect(f.weeks).toHaveLength(due.weeks.length + 2)
+    // an older version wrote it back without saying it was filled: nothing left to fill
+    const older: RaceCard = { ...f }
+    delete older.filledFrom
+    expect(earlierWeeks(older, raceOn, '2026-12-02')).toBeNull()
+  })
+
+  it('keeps no more weeks than the card holds', () => {
+    const c = nextRaceCard(null, model(10_000), null, null, on('2026-12-09'))
+    const many = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [addDays('2026-05-04', i * 7), 10_500]))
+    expect(withEarlierWeeks(c, many, '2026-05-04').weeks).toHaveLength(CARD_WEEKS)
   })
 })
 

@@ -114,6 +114,11 @@ export interface RaceCard {
   tuned?: string | null
   /** When a retune last recalculated the weeks before it, ms: the chart's earlier lines are the model's with what's known now. */
   rebuiltAt?: number
+  /**
+   * The first week the chart's weeks before the rider's first line were filled from (`earlierWeeks`): a rider who joins
+   * late still shows how their training moved the line. Cards from before it say none, and are filled once.
+   */
+  filledFrom?: DateKey
 }
 
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x))
@@ -190,8 +195,11 @@ export function readRaceCard(raw: unknown): RaceCard | null {
     model: num(c.model) ?? 1,
     tuned: str(c.tuned, 40),
     ...(num(c.rebuiltAt) !== null ? { rebuiltAt: num(c.rebuiltAt)! } : {}),
+    ...(typeof c.filledFrom === 'string' && DAY_KEY.test(c.filledFrom) ? { filledFrom: c.filledFrom } : {}),
   }
 }
+
+const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/
 
 /** The coach's numbers kept inside their bounds. */
 export function boundTake(t: { shiftPct: number; spread: number }): { shiftPct: number; spread: number } {
@@ -313,7 +321,47 @@ export function nextRaceCard(
     model: LINE_MODEL,
     tuned: at.tuned ?? prev?.tuned ?? null,
     ...(retune ? { rebuiltAt: at.now } : prev?.rebuiltAt !== undefined ? { rebuiltAt: prev.rebuiltAt } : {}),
+    ...(prev?.filledFrom !== undefined ? { filledFrom: prev.filledFrom } : {}),
   }
+}
+
+/** How many weeks Road to race day shows: the twelve up to the race, or up to this week while it's further off (crew_race_hours). */
+export const CHART_WEEKS = 12
+
+/**
+ * The chart's first week as this device's Monday, a week early: the hours are UTC weeks, and a device's Monday can
+ * start a few hours either side of UTC's.
+ */
+export const chartFrom = (raceOn: DateKey, today: DateKey): DateKey => addDays(mondayOf(raceOn < today ? raceOn : today), -7 * CHART_WEEKS)
+
+/**
+ * The chart's weeks before the rider's first line, for the device to ride again (the rider as they were each Monday,
+ * tuned as now) so a rider who joins late still shows how their training moved the line; null when there are none, or
+ * they were filled from this far back already.
+ */
+export function earlierWeeks(card: RaceCard | null, raceOn: DateKey, today: DateKey): { from: DateKey; weeks: DateKey[] } | null {
+  if (!card?.line) return null
+  const from = chartFrom(raceOn, today)
+  if (card.filledFrom !== undefined && card.filledFrom <= from) return null
+  const first = card.weeks.reduce((m, w) => (w.week < m ? w.week : m), mondayOf(today))
+  const weeks: DateKey[] = []
+  for (let w = from; w < first; w = addDays(w, 7)) weeks.push(w)
+  return weeks.length > 0 ? { from, weeks } : null
+}
+
+/**
+ * The card with the weeks before its first line filled in (`earlierWeeks`), each the model's line for that Monday with
+ * the coach's take as the line has it, so joining shows no step of its own; a week the device couldn't ride (no FTP or
+ * weight in CrankHog then) stays empty rather than guessed. The line itself and how far it last moved stay as they are.
+ */
+export function withEarlierWeeks(card: RaceCard, history: Readonly<Record<DateKey, number | null>>, from: DateKey): RaceCard {
+  const shift = 1 + (card.coach?.shiftPct ?? 0) / 100
+  const first = card.weeks.reduce<DateKey | null>((m, w) => (m === null || w.week < m ? w.week : m), null)
+  const added = Object.entries(history)
+    .filter((e): e is [DateKey, number] => e[1] != null && e[1] > 0 && e[0] >= from && (first === null || e[0] < first))
+    .map(([week, s]) => ({ week, s: Math.round(s * shift) }))
+  const weeks = [...added, ...card.weeks].sort((a, b) => a.week.localeCompare(b.week)).slice(-CARD_WEEKS)
+  return { ...card, weeks, filledFrom: from }
 }
 
 /** How far the line moved when it was last set, s (negative is faster), or null for a first line. */
