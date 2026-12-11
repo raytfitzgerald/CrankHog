@@ -14,6 +14,13 @@ import { addDays, dateKey, dateKeyToMs, type DateKey } from '../workout/schedule
 import type { Line } from './types'
 
 export const RACE_CARD_VERSION = 1
+/**
+ * The line model (core/crew-race/predict.ts and calibrate.ts) this version sets lines with. 2: race roads, the course's
+ * overhead, a training stress budget for a triathlon's pacing, an FTP checked against recent power, and the rider's own
+ * past races. A line set by an older model is set again at once, inside the week's band, so a better model doesn't wait
+ * for Monday; an older device never sets again a newer model's line, so two devices never take turns.
+ */
+export const LINE_MODEL = 2
 /** How many weeks of lines the card keeps. */
 export const CARD_WEEKS = 16
 /** The database takes a card up to this, bytes of jsonb text (supabase/migrations/*_crew_races.sql). */
@@ -86,6 +93,8 @@ export interface RaceLine {
   at: number
   /** The line before it, s (null for the first): how far it moved. */
   prevS: number | null
+  /** Set again because the races tuning it changed: any distance from the last, without waiting for Monday. */
+  retuned?: boolean
 }
 
 export interface RaceCard {
@@ -99,6 +108,12 @@ export interface RaceCard {
   coach: CoachTake | null
   /** What the line was set against (the race as it was then): a change to the race sets a fresh line. */
   basis: string | null
+  /** The line model that set it (LINE_MODEL); cards from before it say none, and count as model 1. */
+  model?: number
+  /** Which of the rider's past races tuned the line (calibrate.ts `tuningKey`); cards from before it say none. */
+  tuned?: string | null
+  /** When a retune last recalculated the weeks before it, ms: the chart's earlier lines are the model's with what's known now. */
+  rebuiltAt?: number
 }
 
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x))
@@ -160,6 +175,7 @@ export function readRaceCard(raw: unknown): RaceCard | null {
           coachId: str(l.coachId, 80),
           at: num(l.at) ?? 0,
           prevS: num(l.prevS),
+          ...(l.retuned === true ? { retuned: true } : {}),
         }
       : null
   const weeks = Array.isArray(c.weeks) ? c.weeks.filter((w) => w && typeof w.week === 'string' && typeof w.s === 'number').slice(-CARD_WEEKS) : []
@@ -171,6 +187,9 @@ export function readRaceCard(raw: unknown): RaceCard | null {
     status: typeof c.status === 'string' && c.status in STATUS_LABEL ? c.status : null,
     coach: readTake(c.coach),
     basis: typeof c.basis === 'string' ? c.basis : null,
+    model: num(c.model) ?? 1,
+    tuned: str(c.tuned, 40),
+    ...(num(c.rebuiltAt) !== null ? { rebuiltAt: num(c.rebuiltAt)! } : {}),
   }
 }
 
@@ -179,11 +198,21 @@ export function boundTake(t: { shiftPct: number; spread: number }): { shiftPct: 
   return { shiftPct: clamp(Number.isFinite(t.shiftPct) ? t.shiftPct : 0, -AI_SHIFT_MAX_PCT, AI_SHIFT_MAX_PCT), spread: clamp(Number.isFinite(t.spread) ? t.spread : 1, AI_SPREAD.min, AI_SPREAD.max) }
 }
 
-/** Whether the line moves now: none yet, a new week since it was set (lines move on Mondays), or a changed race. */
+/** Whether the line moves now: none yet, a new week since it was set (lines move on Mondays), a changed race, or a line an older model set. */
 export function lineDue(card: RaceCard | null, now: number, basis: string): boolean {
   if (!card?.line) return true
   if (card.basis !== basis) return true
+  if ((card.model ?? 1) < LINE_MODEL) return true
   return mondayOf(dateKey(now)) !== mondayOf(dateKey(card.line.at))
+}
+
+/**
+ * Whether the line is set again at once, any distance from the last, because the past races tuning it changed
+ * (`tuned`, calibrate.ts `tuningKey`): a rider connecting intervals.icu, adding a race or turning one off. A card from
+ * before tuning says none, so its line is set again too. The database takes it through retune_race_line.
+ */
+export function retuneDue(card: RaceCard | null, basis: string, tuned: string): boolean {
+  return !!card?.line && card.basis === basis && (card.tuned ?? null) !== tuned
 }
 
 /** Whether this week's line went up without a take from this week's coach: a device with AI may still give one. */
@@ -217,6 +246,15 @@ export function nextRaceCard(
     last?: HeldLine | null
     /** Hold to the in-week band whatever the clocks say (after the database refused a week's move, a device clock being fast). */
     tight?: boolean
+    /** Which past races tune the line now (calibrate.ts `tuningKey`), kept on the card. */
+    tuned?: string
+    /** Set the line again from the model at once and at any distance: the races tuning it changed (`retuneDue`). */
+    retune?: boolean
+    /**
+     * On a retune, the model's line for each earlier week the device could ride again (the rider as they were that
+     * Monday, tuned as now), s, by week; a week left out is scaled as the line is.
+     */
+    history?: Readonly<Record<DateKey, number | null>>
   },
 ): RaceCard {
   const hold = (): RaceCard =>
@@ -227,7 +265,8 @@ export function nextRaceCard(
   // all week (the database keeps a rider with bets on them in the book); none to hold, or the race changed: no line
   if (!model) return hold()
   const retake = !!(at.retake && coach && prev?.line && prev.basis === at.basis && takeDue(prev, at.now))
-  if (prev?.line && !retake && !lineDue(prev, at.now, at.basis)) return { ...prev, at: at.now, status }
+  const retune = !!(at.retune && prev?.line && prev.basis === at.basis)
+  if (prev?.line && !retake && !retune && !lineDue(prev, at.now, at.basis)) return { ...prev, at: at.now, status }
   // a take carries over from a device with AI for two weeks at most: after that the line goes on the model alone
   const kept = prev?.coach && at.now - prev.coach.at <= TAKE_KEEP_MS ? prev.coach : null
   const used = coach ?? kept
@@ -236,7 +275,8 @@ export function nextRaceCard(
   // the coach's take before then, its spread by a quarter (the database holds it to that, from its own record:
   // supabase/migrations/*_crew_race_fixes.sql save_race_card); in whole seconds inside the bounds, so rounding never
   // takes it past them
-  const held = at.last ?? (prev?.line && prev.basis === at.basis ? { centerS: prev.line.centerS, sigmaS: prev.line.sigmaS, at: prev.line.at } : null)
+  // a retune isn't held to anything: it's the new anchor
+  const held = retune ? null : (at.last ?? (prev?.line && prev.basis === at.basis ? { centerS: prev.line.centerS, sigmaS: prev.line.sigmaS, at: prev.line.at } : null))
   const weekly = !!held && !at.tight && at.now - held.at >= WEEK_GAP_MS
   const most = weekly ? WEEKLY_MOVE : RETAKE_MOVE
   const target = Math.round(model.seconds * (1 + take.shiftPct / 100))
@@ -247,17 +287,32 @@ export function nextRaceCard(
   const inWeek = held && !weekly ? clamp(spread, held.sigmaS * (1 - SPREAD_MOVE), held.sigmaS * (1 + SPREAD_MOVE)) : spread
   const sigmaS = Math.max(1, Math.round(clamp(inWeek, centerS * SPREAD_MIN, centerS * SPREAD_MAX)))
   const week = mondayOf(at.today)
-  const weeks = [...(prev?.weeks ?? []).filter((w) => w.week !== week), { week, s: centerS }].sort((a, b) => a.week.localeCompare(b.week)).slice(-CARD_WEEKS)
-  // a retake replaces this week's line, so it moved from the one before that
-  const prevS = retake ? (prev?.line?.prevS ?? null) : (prev?.line?.centerS ?? null)
+  // a retune recalculates the weeks before it with what's known now (`history`, the coach's take as now; a week the
+  // device couldn't ride again scaled as the line is), so the chart shows the training rather than the correction
+  const scale = retune && prev?.line ? centerS / prev.line.centerS : 1
+  const before = (prev?.weeks ?? [])
+    .filter((w) => w.week !== week)
+    .map((w) => {
+      if (!retune) return w
+      const h = at.history?.[w.week]
+      return { week: w.week, s: h != null && h > 0 ? Math.round(h * (1 + take.shiftPct / 100)) : Math.round(w.s * scale) }
+    })
+  const weeks = [...before, { week, s: centerS }].sort((a, b) => a.week.localeCompare(b.week)).slice(-CARD_WEEKS)
+  // a retake replaces this week's line, so it moved from the one before that; a retune moved from last week's line
+  // as it's recalculated (none: no move to show)
+  const lastWeek = before.filter((w) => w.week < week).sort((a, b) => a.week.localeCompare(b.week)).at(-1)
+  const prevS = retune ? (lastWeek?.s ?? null) : retake ? (prev?.line?.prevS ?? null) : (prev?.line?.centerS ?? null)
   return {
     v: RACE_CARD_VERSION,
     at: at.now,
-    line: { centerS, sigmaS, note: used?.note ?? null, coachName: used?.coachName ?? null, coachId: used?.coachId ?? null, at: at.now, prevS },
+    line: { centerS, sigmaS, note: used?.note ?? null, coachName: used?.coachName ?? null, coachId: used?.coachId ?? null, at: at.now, prevS, ...(retune ? { retuned: true } : {}) },
     weeks,
     status,
     coach: used,
     basis: at.basis,
+    model: LINE_MODEL,
+    tuned: at.tuned ?? prev?.tuned ?? null,
+    ...(retune ? { rebuiltAt: at.now } : prev?.rebuiltAt !== undefined ? { rebuiltAt: prev.rebuiltAt } : {}),
   }
 }
 
@@ -265,6 +320,19 @@ export function nextRaceCard(
 export function lineMove(card: RaceCard | null): number | null {
   const l = card?.line
   return l && l.prevS !== null ? l.centerS - l.prevS : null
+}
+
+/**
+ * What the wire says about a rider's line set within `withinMs`: a retune (a correction of the model, not a move the
+ * rider made, so no move is given; `toRaces` when past races of theirs tune it, else it was only worked out again on
+ * a newer model), a move of 5 s or more, or nothing.
+ */
+export function lineNews(card: RaceCard | null, now: number, withinMs: number): { retuned: true; toRaces: boolean; centerS: number } | { retuned: false; centerS: number; move: number } | null {
+  const line = card?.line
+  if (!line || now - line.at > withinMs) return null
+  if (line.retuned) return { retuned: true, toRaces: !!card.tuned && card.tuned !== 'none', centerS: line.centerS }
+  const move = lineMove(card)
+  return move === null || Math.abs(move) < 5 ? null : { retuned: false, centerS: line.centerS, move }
 }
 
 /** The line as it was before its last move, for the odds it had then; null for a first line. */

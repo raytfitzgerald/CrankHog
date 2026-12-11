@@ -8,7 +8,7 @@
 // terms), so they are only counted, and the rider is told to connect Garmin
 // to intervals.icu directly. What is synced goes to the AI with the coach chat,
 // like everything else kept in CrankHog; nothing from Strava ever does.
-import { planIntervalsSync, SAME_ACTIVITY_MS } from '@core/sport/intervals-activity'
+import { planClimbBackfill, planIntervalsSync, SAME_ACTIVITY_MS } from '@core/sport/intervals-activity'
 import { addDays, dateKey, dateKeyToMs } from '@core/workout/schedule'
 import { db, type OtherActivity } from '../db/db'
 import { bridge } from '../platform/bridge'
@@ -68,12 +68,57 @@ export async function syncIntervalsActivities(now = Date.now(), opts: { full?: b
     const rows: OtherActivity[] = plan.put.map((a) => ({ ...a, subSport: null, hrLoad: null, trainingEffect: null, garminLoad: null, device: null, source: 'intervals' }))
     await d.activities.bulkPut(rows)
     for (const a of plan.attach) await d.activities.update(a.id, { externalId: a.externalId, icuLoad: a.icuLoad })
+    for (const f of plan.fill) await d.activities.update(f.id, { climbM: f.climbM, elapsedS: f.elapsedS })
     await d.activities.bulkDelete(plan.remove)
     const r: ActivitySyncResult = { added: plan.counts.added, updated: plan.counts.updated, removed: plan.counts.removed, fromStrava, at: now }
     await d.kv.put({ key: LAST_KEY, value: r })
     return r
   })
   return result
+}
+
+/** Where the one-time climbing back-fill says it finished, ms (crew race tuning keys on it: community/crew-race.ts). */
+export const CLIMB_BACKFILL_KEY = 'intervals.activities.climbBackfill'
+/** How far back the back-fill looks, in the 90-day pages main allows. */
+export const CLIMB_BACKFILL_DAYS = 3 * 365
+const PAGE_DAYS = 90
+
+/**
+ * Three years back from intervals.icu, in 90-day pages, so crew race tuning can find past races
+ * (core/crew-race/calibrate.ts): fills in the climbing and time start to finish of activities already here (rows
+ * synced before CrankHog kept them, and FIT imports), and adds the swim, bike and run of past triathlons that were
+ * never brought in (older than the first sync's 90 days). Nothing else is added or changed. Once per account, after
+ * an activity sync, until it has finished (`CLIMB_BACKFILL_KEY`, in kv, which syncs along with the rows it filled): so
+ * a rider who connects intervals.icu later gets it too. A failure throws, and the next sync tries again.
+ */
+export async function backfillIntervalsClimbing(now = Date.now()): Promise<{ filled: number; added: number }> {
+  const today = dateKey(now)
+  let filled = 0
+  let added = 0
+  for (let back = 0; back < CLIMB_BACKFILL_DAYS; back += PAGE_DAYS) {
+    const newest = addDays(today, -back)
+    const oldest = addDays(today, -Math.min(back + PAGE_DAYS, CLIMB_BACKFILL_DAYS))
+    const { activities: fetched } = await bridge().invoke('intervals.activities', { oldest, newest })
+    if (fetched.length === 0) continue
+    const d = db()
+    const lo = dateKeyToMs(oldest) - 86_400_000
+    const hi = dateKeyToMs(addDays(newest, 1)) + 86_400_000
+    const done = await d.transaction('rw', [d.activities, d.rides, d.kv], async () => {
+      const [existing, rides, hidden] = await Promise.all([
+        d.activities.where('startedAt').between(lo, hi).toArray(),
+        d.rides.where('startedAt').between(lo - SAME_ACTIVITY_MS, hi + SAME_ACTIVITY_MS).toArray(),
+        kvGet<string[]>(HIDDEN_KEY),
+      ])
+      const plan = planClimbBackfill(fetched, existing, { rides: rides.filter((r) => !r.simulated), hidden: new Set(hidden ?? []) })
+      for (const f of plan.fill) await d.activities.update(f.id, { climbM: f.climbM, elapsedS: f.elapsedS })
+      await d.activities.bulkPut(plan.add.map((a): OtherActivity => ({ ...a, subSport: null, hrLoad: null, trainingEffect: null, garminLoad: null, device: null, source: 'intervals' })))
+      return { filled: plan.fill.length, added: plan.add.length }
+    })
+    filled += done.filled
+    added += done.added
+  }
+  await db().kv.put({ key: CLIMB_BACKFILL_KEY, value: now })
+  return { filled, added }
 }
 
 /** How long after the last sync a window focus syncs again. */
@@ -92,7 +137,10 @@ export function syncIfOn(now = Date.now(), opts: { full?: boolean } = {}): Promi
     try {
       const status = await bridge().invoke('intervals.status', {})
       if (!status.configured) return null
-      return await syncIntervalsActivities(now, opts)
+      const result = await syncIntervalsActivities(now, opts)
+      // once per device, after a sync that worked, whenever intervals.icu was connected: the climbing three years back
+      if (!(await kvGet(CLIMB_BACKFILL_KEY))) await backfillIntervalsClimbing(now).catch((e) => console.warn('[intervals] climbing back-fill will try again', e))
+      return result
     } catch {
       return null
     } finally {

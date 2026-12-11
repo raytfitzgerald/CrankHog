@@ -1,20 +1,24 @@
 // A crew race on this device: after each sync, for every crew race this rider
 // is in, their card goes up (core/crew-race/card.ts): the predicted bike split
-// from their own FTP, weight and bike on the race's course, how sure it is,
-// a word on their training; their line moves on Mondays, with their AI coach's take.
+// from their own FTP, weight and bike on the race's course, tuned by their own
+// past races (core/crew-race/calibrate.ts), how sure it is, a word on their
+// training; their line moves on Mondays, with their AI coach's take.
 // Their rides, power, FTP and weight never leave the device. The race is kept
 // on their calendar too, so Home counts it down and a plan can build to it.
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
 import { RaceOddsSchema } from '@core/ai/schemas'
-import { boundTake, clipNote, daysOut, lineDue, nextRaceCard, NOTE_MAX, sameWeek, takeDue, trainingStatus, weeksOut, type CoachTake, type RaceCard } from '@core/crew-race/card'
+import { boundTake, clipNote, daysOut, LINE_MODEL, lineDue, nextRaceCard, NOTE_MAX, retuneDue, sameWeek, takeDue, trainingStatus, weeksOut, type CoachTake, type RaceCard } from '@core/crew-race/card'
+import { addedRaceAt, applyTuning, findPastRaces, importedRidesForRaces, isIndoorRide, mergePastRaces, tuneFromRaces, tuningKey, type ImportedRide, type PastRace, type Tuning } from '@core/crew-race/calibrate'
 import { courseRoute } from '@core/crew-race/course'
-import { predictionSpread, predictSplit, type Prediction, type RiderModel } from '@core/crew-race/predict'
+import { predictionSpread, predictSplit, raceFtp, usableEstimate, type Prediction, type RiderModel } from '@core/crew-race/predict'
+import { estimateFtp, mergeMmp } from '@core/metrics'
+import { activityGroup } from '@core/sport/group'
 import { RACE_KIND_LABEL } from '@core/crew-race/types'
 import { cleanShoutOut } from '@core/community/shoutout'
 import { hasBlockedWords } from '@core/community/filter'
 import type { Route } from '@core/routes/model'
 import type { DayMark } from '@core/workout/plan'
-import { dateKey } from '@core/workout/schedule'
+import { dateKey, dateKeyToMs } from '@core/workout/schedule'
 import { coachContext, coachVoiceForFriends } from '../ai/client'
 import { coachPack } from '../coach/custom'
 import { aiReady } from '../coach/quips'
@@ -35,14 +39,143 @@ export const bookShown = (): boolean => !isNative()
 export const raceMarkId = (raceId: string) => `crew-race-${raceId}`
 
 /**
+ * The FTP this rider's best efforts of the 90 days up to `at` show, when it's one to weigh against `setW` (a critical
+ * power fit, or a best 20 minutes near their FTP: `usableEstimate`), or null.
+ */
+export async function estimatedFtpAt(at: number, setW: number): Promise<number | null> {
+  const rides = (await db().rides.where('startedAt').between(at - 90 * DAY, at, true, true).toArray()).filter((r) => !r.simulated)
+  let mmp: { durationS: number; watts: number }[] = []
+  for (const r of rides) mmp = mergeMmp(mmp, r.mmp)
+  const est = usableEstimate(estimateFtp(mmp), setW)
+  return est ? Math.round(est) : null
+}
+
+/** A race up to this long before the first FTP in CrankHog is ridden with that FTP; older ones can't be. */
+const FIRST_FTP_REACH_MS = 365 * DAY
+
+/** The rider as the model rides them at `at`, with the FTPs it was worked out from. */
+export interface RiderAt {
+  rider: RiderModel
+  /** The FTP set in CrankHog then, W. */
+  setW: number
+  /** What their best efforts showed then, W, or null. */
+  estimatedW: number | null
+}
+
+/**
+ * This rider at `at` for the model: their FTP then checked against their power then (`raceFtp`), their weight then,
+ * and their bike and drag as set now. A past race (`past`) before their first FTP in CrankHog takes that first FTP if
+ * it came within a year. Null without a real FTP and weight: a line from the app's defaults would be a guess the crew
+ * bets on.
+ */
+export async function riderAt(at: number, past = false): Promise<RiderAt | null> {
+  let ftp = await currentFtp(at)
+  if (!ftp && past) {
+    const first = await db().ftpHistory.orderBy('date').first()
+    if (first && first.date - at <= FIRST_FTP_REACH_MS) ftp = first
+  }
+  const profile = (await currentProfile(at)) ?? (past ? await db().profile.orderBy('from').first() : null)
+  if (!ftp?.ftpW || !profile?.weightKg) return null
+  const estimatedW = await estimatedFtpAt(at, ftp.ftpW)
+  const trainer = settingsStore.getState().trainer
+  return { rider: { ftpW: raceFtp(ftp.ftpW, estimatedW), weightKg: profile.weightKg, bikeKg: trainer.bikeKg, cda: trainer.cda }, setW: ftp.ftpW, estimatedW }
+}
+
+/**
  * This rider's numbers for the model: never sent anywhere. Null without a real FTP and weight: a line from the app's
  * defaults would be a guess the crew bets on.
  */
 export async function myRiderModel(now = Date.now()): Promise<RiderModel | null> {
-  const [ftp, profile] = await Promise.all([currentFtp(now), currentProfile(now)])
-  if (!ftp?.ftpW || !profile?.weightKg) return null
-  const trainer = settingsStore.getState().trainer
-  return { ftpW: ftp.ftpW, weightKg: profile.weightKg, bikeKg: trainer.bikeKg, cda: trainer.cda }
+  return (await riderAt(now))?.rider ?? null
+}
+
+/** How far back past races are looked for. */
+const PAST_RACES_MS = 3 * 365 * DAY
+
+/** The rider's past races: found in their synced rides, and the ones they added in the crew race (settings). */
+export async function myPastRaces(now = Date.now()): Promise<PastRace[]> {
+  const activities = (await db().activities.where('startedAt').between(now - PAST_RACES_MS, now).toArray()).map((a) => ({
+    id: a.id,
+    startedAt: a.startedAt,
+    group: activityGroup(a),
+    indoor: isIndoorRide(a.sport, a.subSport),
+    name: a.label ?? a.name,
+    movingS: a.movingS,
+    elapsedS: a.elapsedS ?? null,
+    distanceM: a.distanceM,
+    climbM: a.climbM ?? null,
+  }))
+  // a race bike imported into the history from its FIT file is a ride there, not an activity
+  const found = findPastRaces([...activities, ...importedRidesForRaces(await importedRides(now), activities)])
+  const added: PastRace[] = settingsStore.getState().community.pastRaces.map((r) => ({
+    id: r.id,
+    name: r.name,
+    // noon UTC on its day: the same time on every device, wherever it is
+    at: addedRaceAt(r.on),
+    day: r.on,
+    kind: r.kind,
+    distanceM: r.distanceM,
+    climbM: r.climbM,
+    splitS: r.splitS,
+    from: 'added',
+  }))
+  return mergePastRaces(found, added)
+}
+
+/** A short hash of every ride's id: a ride added, deleted or pulled from another device, wherever in the history, changes it. */
+async function ridesFingerprint(): Promise<string> {
+  const ids = (await db().rides.toCollection().primaryKeys()).map(String).sort()
+  let h = 2166136261
+  for (const id of ids) for (let i = 0; i <= id.length; i++) h = Math.imul(h ^ (i < id.length ? id.charCodeAt(i) : 124), 16777619)
+  return `${ids.length}:${(h >>> 0).toString(36)}`
+}
+
+/**
+ * What riderAt reads for a past race, as one string: every FTP and weight row (both tables are tiny), the rides by
+ * their ids (the best efforts come from them), and the bike and drag.
+ */
+async function ridersInputs(): Promise<string> {
+  const d = db()
+  const [ftps, weights, rides] = await Promise.all([d.ftpHistory.toArray(), d.profile.toArray(), ridesFingerprint()])
+  const { bikeKg, cda } = settingsStore.getState().trainer
+  return JSON.stringify([ftps.map((f) => [f.id, f.date, f.ftpW]), weights.map((w) => [w.id, w.from, w.weightKg ?? null]), rides, bikeKg, cda])
+}
+
+/** The rides imported from FIT files in the three years past races are looked for, while the rides stay the same (whole rides are big to read every time). */
+let imported: { key: string; rides: ImportedRide[] } = { key: '', rides: [] }
+
+async function importedRides(now: number): Promise<ImportedRide[]> {
+  const key = `${await ridesFingerprint()}|${dateKey(now)}`
+  if (imported.key !== key) {
+    const rows = await db().rides.where('startedAt').between(now - PAST_RACES_MS, now).toArray()
+    const rides = rows
+      .filter((r) => r.imported && !r.simulated && r.distanceM > 0)
+      .map((r) => ({ id: r.id, name: r.name, startedAt: r.startedAt, movingS: r.movingS, elapsedS: r.elapsedS, distanceM: r.distanceM, elevationGainM: r.elevationGainM }))
+    imported = { key, rides }
+  }
+  return imported.rides
+}
+
+/** The rider at each past race's time, while what that reads stays the same: the one costly part of tuning. */
+let riders: { key: string; at: Map<number, RiderModel | null> } = { key: '', at: new Map() }
+
+/** For tests: forget the riders worked out for past races. */
+export const forgetRidersAtRaces = () => {
+  riders = { key: '', at: new Map() }
+  imported = { key: '', rides: [] }
+}
+
+/**
+ * How this rider's past races tune their line (factor 1 with none that count). The races and their fingerprint are
+ * read fresh every time, so every device works them out from what it holds now; only the rider at each race's time is
+ * kept, while their FTPs, weights, rides, bike and drag stay as they were.
+ */
+export async function myTuning(now = Date.now()): Promise<Tuning> {
+  const races = await myPastRaces(now)
+  const key = await ridersInputs()
+  if (riders.key !== key) riders = { key, at: new Map() }
+  for (const r of races) if (!riders.at.has(r.at)) riders.at.set(r.at, (await riderAt(r.at, true))?.rider ?? null)
+  return tuneFromRaces(races, (at) => riders.at.get(at) ?? null, now, new Set(settingsStore.getState().community.pastRacesOff))
 }
 
 const routes = new Map<string, Route>()
@@ -81,19 +214,49 @@ export function runRoute(race: CrewRace): Route | null {
   return r
 }
 
-/** This rider's prediction on the race's bike course, with its spread; null without a course. */
-export async function myPrediction(race: CrewRace, now = Date.now()): Promise<{ prediction: Prediction; sigmaS: number } | null> {
+/** This rider's prediction on a race, as the line and their pacing plan take it. */
+export interface MyPrediction {
+  /** Tuned by their past races: the split and timeline. The power is the model's. */
+  prediction: Prediction
+  /** The model's split before tuning, s. */
+  modelS: number
+  sigmaS: number
+  tuning: Tuning
+  /** The FTP set in CrankHog, what their best efforts show, and what the model rode with, W. */
+  ftp: { setW: number; estimatedW: number | null; usedW: number }
+}
+
+/** This rider's prediction on the race's bike course, tuned by their past races (worked out here unless given), with its spread; null without a course. */
+export async function myPrediction(race: CrewRace, now = Date.now(), tuned?: Tuning): Promise<MyPrediction | null> {
   const route = bikeRoute(race)
   if (!route) return null
-  const rider = await myRiderModel(now)
-  if (!rider) return null
-  const prediction = predictSplit(route.profile, rider, { kind: race.kind, bunch: race.bunch, tempC: race.info.weather?.highC ?? null })
-  if (!prediction) return null
+  const me = await riderAt(now)
+  if (!me) return null
+  const model = predictSplit(route.profile, me.rider, { kind: race.kind, bunch: race.bunch, tempC: race.info.weather?.highC ?? null })
+  if (!model) return null
+  const tuning = tuned ?? (await myTuning(now))
+  const prediction = applyTuning(model, tuning.factor)
   const ftps = await ftpHistory()
   const lastFtp = [...ftps].reverse().find((f) => f.date <= now)
   const ftpAgeWeeks = lastFtp ? (now - lastFtp.date) / (7 * DAY) : 99
-  const sigmaS = predictionSpread(prediction.seconds, { weeksOut: weeksOut(dateKey(now), race.raceOn), ftpAgeWeeks, kind: race.kind, bunch: race.bunch })
-  return { prediction, sigmaS }
+  const sigmaS = predictionSpread(prediction.seconds, { weeksOut: weeksOut(dateKey(now), race.raceOn), ftpAgeWeeks, kind: race.kind, bunch: race.bunch, tunedBy: tuning.count })
+  return { prediction, modelS: model.seconds, sigmaS, tuning, ftp: { setW: me.setW, estimatedW: me.estimatedW, usedW: me.rider.ftpW } }
+}
+
+/**
+ * The line each of `weeks` would have had with what's known now: the rider as they were that Monday (FTP, weight and
+ * best efforts then), tuned by their past races as now, on the race's course. Null for a week they can't be ridden
+ * for (no FTP then).
+ */
+export async function rebuiltHistory(race: CrewRace, weeks: readonly { week: string }[], tuning: Tuning): Promise<Record<string, number | null>> {
+  const route = bikeRoute(race)
+  const out: Record<string, number | null> = {}
+  for (const { week } of weeks) {
+    const me = route ? await riderAt(dateKeyToMs(week) + 12 * 3_600_000, true) : null
+    const p = me && route ? predictSplit(route.profile, me.rider, { kind: race.kind, bunch: race.bunch, tempC: race.info.weather?.highC ?? null }) : null
+    out[week] = p ? applyTuning(p, tuning.factor).seconds : null
+  }
+  return out
 }
 
 /** Whether this device can give the coach's take: AI set up and the coach on. */
@@ -115,7 +278,7 @@ const takeFailedAt = new Map<string, number>()
 const takes = new Map<string, CoachTake>()
 
 /** The coach's take on the line (AI), or null without AI or when it fails. The rider's name never goes. */
-async function coachTake(race: CrewRace, model: { seconds: number; sigmaS: number }, now: number): Promise<CoachTake | null> {
+async function coachTake(race: CrewRace, model: { seconds: number; sigmaS: number; tunedBy: number }, now: number): Promise<CoachTake | null> {
   const prefs = settingsStore.getState()
   if (!(await canTake())) return null
   const had = takes.get(race.id)
@@ -133,7 +296,7 @@ async function coachTake(race: CrewRace, model: { seconds: number; sigmaS: numbe
     `The race: ${RACE_KIND_LABEL[race.kind]}, on ${race.raceOn} (${daysOut(dateKey(now), race.raceOn)} days away)${race.bunch ? ', ridden in a bunch' : ''}.`,
     route ? `The bike course: ${(route.distanceM / 1000).toFixed(1)} km with ${Math.round(route.elevationGainM)} m of climbing.` : '',
     race.info.weather?.highC != null ? `Usual high: ${race.info.weather.highC} °C.` : '',
-    `CrankHog's model predicts a bike split of ${h(model.seconds)}, give or take ${Math.round(model.sigmaS / 60)} minutes.`,
+    `CrankHog's model predicts a bike split of ${h(model.seconds)}, give or take ${Math.round(model.sigmaS / 60)} minutes${model.tunedBy ? `, tuned by ${model.tunedBy} past race${model.tunedBy === 1 ? '' : 's'} of the rider's own` : ''}.`,
     '',
     'The rider’s training:',
     await coachContext(now, undefined, 6000),
@@ -157,7 +320,14 @@ async function coachTake(race: CrewRace, model: { seconds: number; sigmaS: numbe
 
 /** Whether a fresh card says anything the one up doesn't. */
 const changed = (a: RaceCard | null, b: RaceCard) =>
-  !a || a.line?.centerS !== b.line?.centerS || a.line?.sigmaS !== b.line?.sigmaS || a.line?.note !== b.line?.note || a.status !== b.status || a.weeks.length !== b.weeks.length || b.at - a.at > DAY
+  !a ||
+  a.line?.centerS !== b.line?.centerS ||
+  a.line?.sigmaS !== b.line?.sigmaS ||
+  a.line?.note !== b.line?.note ||
+  a.status !== b.status ||
+  a.weeks.length !== b.weeks.length ||
+  (a.tuned ?? null) !== (b.tuned ?? null) ||
+  b.at - a.at > DAY
 
 /** A short fingerprint of a whole course: any change to any point changes it. */
 function courseHash(pts: readonly (number | null)[]): string {
@@ -186,19 +356,37 @@ export const raceBasis = (race: CrewRace): string =>
  */
 export async function publishRaceCard(race: CrewRace, mine: RaceEntry, now = Date.now()): Promise<RaceCard | null> {
   if (now >= race.startsAt) return mine.card
+  // a card a newer version of the app set (another of the rider's devices, updated first) is that version's to move
+  if ((mine.card?.model ?? 1) > LINE_MODEL) return mine.card
   const today = dateKey(now)
   const pmc = await pmcSeries(60).catch(() => [])
   const status = trainingStatus(pmc, daysOut(today, race.raceOn))
   const basis = raceBasis(race)
+  // the past races tuning the line: when they change, the line is set again at once, at any distance (retune_race_line)
+  const tuning = await myTuning(now)
+  const tuned = tuningKey(tuning)
+  const retune = retuneDue(mine.card, basis, tuned)
   const retake = mine.shares && takeDue(mine.card, now) && mine.card?.basis === basis && (await canTake())
   let card: RaceCard
-  if (mine.card?.line && !retake && !lineDue(mine.card, now, basis)) {
+  if (mine.card?.line && !retake && !retune && !lineDue(mine.card, now, basis)) {
     card = { ...mine.card, at: now, status }
   } else {
-    const model = await myPrediction(race, now)
+    const model = await myPrediction(race, now, tuning)
     const seconds = model ? { seconds: model.prediction.seconds, sigmaS: model.sigmaS } : null
-    const coach = seconds && mine.shares ? await coachTake(race, seconds, now) : null
-    const at = { today, now, basis, retake, last: mine.lastLine }
+    const coach = model && seconds && mine.shares ? await coachTake(race, { ...seconds, tunedBy: model.tuning.count }, now) : null
+    const at: Parameters<typeof nextRaceCard>[4] = { today, now, basis, retake, last: mine.lastLine, tuned }
+    if (retune && seconds) {
+      // the weeks before it recalculated as well, so the chart shows the training, not the correction
+      const history = await rebuiltHistory(race, mine.card?.weeks ?? [], tuning)
+      const fresh = nextRaceCard(mine.card, seconds, status, coach, { ...at, retune: true, history })
+      try {
+        await community.retuneRaceLine(race.id, fresh, mine.shares)
+        return fresh
+      } catch {
+        // a database without retune_race_line yet: this week's band, keeping the old fingerprint so it's tried again
+        at.tuned = mine.card?.tuned ?? undefined
+      }
+    }
     card = nextRaceCard(mine.card, seconds, status, coach, at)
     if (changed(mine.card, card)) {
       try {

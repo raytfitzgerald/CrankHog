@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PmcRow } from '../metrics/pmc'
-import { boundTake, clipNote, lineDue, lineMove, lineOf, nextRaceCard, previousLine, readRaceCard, RETAKE_MOVE, SPREAD_MAX, SPREAD_MIN, SPREAD_MOVE, takeDue, trainingStatus, WEEKLY_MOVE, type CoachTake } from './card'
+import { boundTake, clipNote, LINE_MODEL, lineDue, lineMove, lineNews, retuneDue, lineOf, nextRaceCard, previousLine, readRaceCard, RETAKE_MOVE, SPREAD_MAX, SPREAD_MIN, SPREAD_MOVE, takeDue, trainingStatus, WEEKLY_MOVE, type CoachTake } from './card'
 import { dateKeyToMs } from '../workout/schedule'
 import { courseRoute, readCourse, shareCourse } from './course'
 import { cleanInfo, hasHeights, infoHasBlockedWords, raceWebsite, readInfo, websiteHost } from './info'
@@ -47,6 +47,21 @@ describe('nextRaceCard', () => {
     expect(lineMove(mon)).toBe(-130)
     expect(previousLine('u1', mon)).toEqual({ userId: 'u1', centerS: 10_000, sigmaS: 500 })
     expect(mon.weeks.map((w) => w.week)).toEqual(['2026-11-30', '2026-12-07'])
+  })
+
+  it('sets again at once, inside the week’s band, a line an older model set, and says which model set it', () => {
+    const tue = nextRaceCard(null, model(10_000), null, null, on('2026-12-08'))
+    expect(tue.model).toBe(LINE_MODEL)
+    expect(lineDue(tue, on('2026-12-09').now, 'race')).toBe(false)
+    // a card from before the model was written down counts as model 1
+    const old = readRaceCard({ ...tue, model: undefined })!
+    expect(old.model).toBe(1)
+    expect(lineDue(old, on('2026-12-09').now, 'race')).toBe(true)
+    const wed = nextRaceCard(old, model(11_700), null, null, on('2026-12-09'))
+    expect(wed.line!.centerS).toBe(Math.floor(10_000 * (1 + RETAKE_MOVE)))
+    expect(wed.model).toBe(LINE_MODEL)
+    // a newer model's line is never set again by this one
+    expect(lineDue({ ...wed, model: LINE_MODEL + 1 }, on('2026-12-10').now, 'race')).toBe(false)
   })
 
   it('sets a fresh line at once when the race changes', () => {
@@ -236,6 +251,82 @@ describe('race facts', () => {
     const i = readInfo({ location: 'Somewhere', notes: ['A fine race'] })
     expect(infoHasBlockedWords(i)).toBe(false)
     expect(cleanInfo(i)).toEqual(i)
+  })
+})
+
+describe('a line tuned again to the rider’s past races', () => {
+  const on = (day: string) => ({ today: day, now: dateKeyToMs(day) + 12 * 3_600_000, basis: 'race' })
+  const model = (seconds: number) => ({ seconds, sigmaS: 500 })
+
+  it('is due when the races tuning it change, and for a card from before tuning, never for a card with no line or on another race', () => {
+    const tue = nextRaceCard(null, model(10_000), null, null, { ...on('2026-12-08'), tuned: 'none' })
+    expect(tue.tuned).toBe('none')
+    expect(retuneDue(tue, 'race', 'none')).toBe(false)
+    expect(retuneDue(tue, 'race', '1:abc')).toBe(true)
+    expect(retuneDue({ ...tue, tuned: undefined }, 'race', 'none')).toBe(true)
+    expect(retuneDue({ ...tue, line: null }, 'race', '1:abc')).toBe(false)
+    expect(retuneDue(tue, 'new course', '1:abc')).toBe(false)
+  })
+
+  it('moves any distance at once and says so, the next ordinary move held to it', () => {
+    const tue = nextRaceCard(null, model(10_000), null, null, { ...on('2026-12-08'), tuned: 'none', last: null })
+    const wed = nextRaceCard(tue, { seconds: 12_500, sigmaS: 1_100 }, null, null, { ...on('2026-12-09'), tuned: '1:abc', retune: true, last: { centerS: 10_000, sigmaS: 500, at: tue.line!.at } })
+    expect(wed.line).toEqual(expect.objectContaining({ centerS: 12_500, sigmaS: 1_100, retuned: true }))
+    expect(wed.tuned).toBe('1:abc')
+    expect(wed.rebuiltAt).toBe(on('2026-12-09').now)
+    // the same week: no earlier line to have moved from, so no move to show
+    expect(wed.line!.prevS).toBeNull()
+    expect(lineMove(wed)).toBeNull()
+    // read back as it went up
+    expect(readRaceCard(JSON.parse(JSON.stringify(wed)))).toEqual(wed)
+    const mon = nextRaceCard(wed, model(14_000), null, null, { ...on('2026-12-15'), tuned: '1:abc', last: { centerS: 12_500, sigmaS: 1_100, at: wed.line!.at } })
+    expect(mon.line!.centerS).toBe(Math.floor(12_500 * (1 + WEEKLY_MOVE)))
+    expect(mon.line!.retuned).toBeUndefined()
+    expect(mon.tuned).toBe('1:abc')
+    expect(mon.rebuiltAt).toBe(wed.rebuiltAt)
+  })
+
+  it('recalculates the weeks before it, so the chart shows the training rather than the correction', () => {
+    // three Mondays of lines from the old model: 10:00 → 9:50 → 9:45 (in seconds × 1000 for the test's sake)
+    let c = nextRaceCard(null, model(10_000), null, null, { ...on('2026-11-23'), tuned: 'none' })
+    c = nextRaceCard(c, model(9_833), null, null, { ...on('2026-11-30'), tuned: 'none', last: { centerS: 10_000, sigmaS: 500, at: c.line!.at } })
+    c = nextRaceCard(c, model(9_750), null, null, { ...on('2026-12-07'), tuned: 'none', last: { centerS: 9_833, sigmaS: 500, at: c.line!.at } })
+    expect(c.weeks.map((w) => w.s)).toEqual([10_000, 9_833, 9_750])
+    // a retune on the Wednesday: the model now says 11,700, and could ride two of the earlier Mondays again
+    const history = { '2026-11-23': 12_000, '2026-11-30': null }
+    const r = nextRaceCard(c, { seconds: 11_700, sigmaS: 900 }, null, null, { ...on('2026-12-09'), tuned: '1:abc', retune: true, history })
+    // 23 Nov ridden again; 30 Nov couldn't be, so scaled as the line was (11,700 / 9,750); this week the new line
+    expect(r.weeks).toEqual([
+      { week: '2026-11-23', s: 12_000 },
+      { week: '2026-11-30', s: Math.round(9_833 * (11_700 / 9_750)) },
+      { week: '2026-12-07', s: 11_700 },
+    ])
+    // the move shown is from last week as it's recalculated, not from the old model's line
+    expect(r.line!.prevS).toBe(Math.round(9_833 * (11_700 / 9_750)))
+    expect(lineMove(r)).toBe(11_700 - Math.round(9_833 * (11_700 / 9_750)))
+  })
+
+  it('is news on the wire as a retune, with no move given, and an ordinary move as a move', () => {
+    const c = nextRaceCard(null, model(10_000), null, null, { ...on('2026-11-30'), tuned: 'none' })
+    const r = nextRaceCard(c, model(11_700), null, null, { ...on('2026-12-09'), tuned: '1:abc', retune: true, history: { '2026-11-30': 11_400 } })
+    const week = 7 * 86_400_000
+    expect(lineNews(r, on('2026-12-09').now, week)).toEqual({ retuned: true, toRaces: true, centerS: 11_700 })
+    // a line only worked out again on the newer model, with no race of the rider's tuning it
+    const none = nextRaceCard(c, model(11_700), null, null, { ...on('2026-12-09'), tuned: 'none', retune: true })
+    expect(lineNews(none, on('2026-12-09').now, week)).toEqual({ retuned: true, toRaces: false, centerS: 11_700 })
+    expect(lineNews(r, on('2026-12-20').now, week)).toBeNull()
+    const mon = nextRaceCard(r, model(11_500), null, null, { ...on('2026-12-15'), tuned: '1:abc', last: { centerS: 11_700, sigmaS: 500, at: r.line!.at } })
+    expect(lineNews(mon, on('2026-12-15').now, week)).toEqual({ retuned: false, centerS: 11_500, move: -200 })
+  })
+
+  it('takes the coach’s take into the weeks it recalculates, as into the line', () => {
+    const c = nextRaceCard(null, model(10_000), null, null, { ...on('2026-11-30'), tuned: 'none' })
+    const take: CoachTake = { shiftPct: 2, spread: 1, note: null, coachName: null, coachId: null, at: on('2026-12-09').now }
+    const r = nextRaceCard(c, model(11_000), null, take, { ...on('2026-12-09'), tuned: '1:abc', retune: true, history: { '2026-11-30': 11_500 } })
+    expect(r.weeks).toEqual([
+      { week: '2026-11-30', s: Math.round(11_500 * 1.02) },
+      { week: '2026-12-07', s: 11_220 },
+    ])
   })
 })
 

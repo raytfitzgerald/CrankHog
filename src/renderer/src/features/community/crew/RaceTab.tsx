@@ -13,11 +13,10 @@ import { daysOut, resultsDueAt } from '@core/crew-race/card'
 import { hasHeights, type CourseHeights } from '@core/crew-race/info'
 import type { Route } from '@core/routes/model'
 import { displayElevation, elevationUnit, type UnitSystem } from '@core/units'
-import type { Prediction } from '@core/crew-race/predict'
 import type { DayMark } from '@core/workout/plan'
 import { addDays, dateKey } from '@core/workout/schedule'
 import { community } from '../../../community/client'
-import { bikeRoute, keepRaceOnCalendar, myPrediction, myRiderModel, publishRaceCard, raceBasis, raceMarkId, runRoute, swimRoute } from '../../../community/crew-race'
+import { bikeRoute, keepRaceOnCalendar, myPrediction, myRiderModel, publishRaceCard, raceBasis, raceMarkId, runRoute, swimRoute, type MyPrediction } from '../../../community/crew-race'
 import { swimDistance } from './format'
 import { openReport } from '../../../community/safety'
 import { removeMark } from '../../../plan/day-marks-repo'
@@ -35,6 +34,7 @@ import { CrewPulse } from './CrewPulse'
 import { RacePoster, type PosterRider } from './RacePoster'
 import { RaceLists } from './RaceLists'
 import { RaceSetup } from './RaceSetup'
+import { PastRaces } from './PastRaces'
 import { Podium, PredictionList, ProjectedLine, ResultsList } from './RaceStandings'
 import { RoadToRaceDay } from './RoadToRaceDay'
 import { bookShown, type useCrewRace } from './use-crew-race'
@@ -265,9 +265,10 @@ function Courses({ race }: { race: CrewRace }) {
 }
 
 function MyPlan({ race }: { race: CrewRace }) {
-  const [p, setP] = useState<{ prediction: Prediction; sigmaS: number } | null | 'no-rider' | undefined>(undefined)
+  const [p, setP] = useState<MyPrediction | null | 'no-rider' | undefined>(undefined)
   // worked out again when what it rides on changes (and every few minutes, for a new FTP or weight), not every time
-  // the race is fetched
+  // the race is fetched; at once when the rider adds a past race or turns one off
+  const pastRaces = useSettings((s) => JSON.stringify([s.community.pastRaces, s.community.pastRacesOff]))
   const basis = `${race.id}|${raceBasis(race)}`
   const tick = useNow(5 * 60_000)
   useEffect(() => {
@@ -280,7 +281,7 @@ function MyPlan({ race }: { race: CrewRace }) {
       live = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [basis, tick])
+  }, [basis, tick, pastRaces])
   if (p === 'no-rider')
     return (
       <p className="rounded-2xl border border-line p-3 text-sm text-ink-dim" data-testid="race-my-plan">
@@ -289,6 +290,7 @@ function MyPlan({ race }: { race: CrewRace }) {
     )
   if (!p) return null
   const { pacing, avgPowerW, intensity } = p.prediction
+  const { setW, estimatedW, usedW } = p.ftp
   const bits = [pacing.upW ? `${pacing.upW} W up the climbs` : null, pacing.flatW ? `${pacing.flatW} W on the flat and rollers` : null, pacing.downW ? `${pacing.downW} W down the descents` : null].filter(Boolean)
   return (
     <div className="rounded-2xl border border-line p-3 text-sm" data-testid="race-my-plan">
@@ -296,6 +298,12 @@ function MyPlan({ race }: { race: CrewRace }) {
       <p className="text-ink-dim">
         {avgPowerW} W average ({Math.round(intensity * 100)} % of FTP){bits.length ? `: ${bits.join(', ')}` : ''}. Only you see this.
       </p>
+      {usedW !== setW && estimatedW !== null && (
+        <p className="mt-1 text-ink-dim" data-testid="race-ftp-note">
+          Paced from an FTP of {Math.round(usedW)} W, halfway between yours ({Math.round(setW)} W) and the {estimatedW} W your best efforts of the last 90 days show. A test settles it.
+        </p>
+      )}
+      <PastRaces tuning={p.tuning} modelS={p.modelS} />
     </div>
   )
 }

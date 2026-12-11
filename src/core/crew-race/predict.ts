@@ -1,19 +1,25 @@
 // A rider's predicted bike split on a race course, from what their own device
 // knows: FTP, weight, bike, drag, and how they've been training. The model:
 //
-// 1. How hard: the power the rider can hold for the race's length. A
-//    triathlon's bike is ridden well under that, leaving legs for the run
-//    (about 70-78 % of FTP for a full distance, 75-85 % for a 70.3), so it
-//    sets an intensity from the race and the time it takes; other races take
-//    a power-duration curve from FTP, eased for the kind of race.
+// 1. How hard: the power the rider can hold for the race's length, from an
+//    FTP checked against their recent power (`raceFtp`). A triathlon's bike
+//    is ridden well under that, leaving legs for the run: as hard as a
+//    training stress budget allows for the time it takes (about 160 TSS for
+//    a 70.3, 270 for a full distance), so a longer split is ridden easier;
+//    other races take a power-duration curve from FTP, eased for the kind of
+//    race.
 // 2. Where: harder up the climbs, easing over the top and coasting down the
 //    steep descents, scaled so the time-weighted average is that power.
 // 3. How fast: each 100 m at its power, from the road model the trainer's
-//    virtual speed uses (core/physics/bike.ts), in the race's air (heat and
-//    height), drafting in a bunch, on aero bars for a time trial.
+//    virtual speed uses (core/physics/bike.ts), on race roads rather than
+//    the trainer's smooth one, in the race's air (heat and height), drafting
+//    in a bunch, on aero bars for a time trial; then a little more for what
+//    a road model never rides (turnarounds, corners, aid stations).
 //
 // The duration and the power depend on each other, so it goes round a few
-// times. It's a model: the spread (`predictionSpread`) says how sure it is.
+// times. It's a model: the spread (`predictionSpread`) says how sure it is,
+// and a rider's own past races tune it (calibrate.ts).
+import { FTP_FROM_20MIN, type FtpEstimate } from '../metrics/cp'
 import { airDensity, DEFAULT_BIKE, steadySpeedForPower, type BikeParams } from '../physics/bike'
 import type { ProfilePoint } from '../routes/model'
 import { isTriathlon, type RaceKind } from './types'
@@ -57,6 +63,18 @@ const MAX_SPEED = 22
 const MIN_SPEED = 1.5
 /** Gravel's tyres roll slower. */
 const GRAVEL_CRR = 0.006
+/**
+ * Race roads roll slower than the smooth road the trainer's virtual speed assumes (0.0033): worn and patched asphalt,
+ * chip seal, a course shared with traffic cones.
+ */
+export const RACE_ROAD_CRR = 0.0045
+/** Time a road model never rides, as a share of the split: turnarounds, corners, aid stations, a bottle grab. */
+export const COURSE_OVERHEAD = 0.015
+/**
+ * The training stress a triathlon's bike can take and leave the legs for the run (TSS = IF² × hours × 100): the middle
+ * of what coaches give age-groupers, about 160 for a 70.3 and 270 for a full distance. A longer split is ridden easier.
+ */
+export const TRI_BIKE_TSS = { 'tri-70.3': 160, 'tri-full': 270 } as const
 
 export interface Piece {
   lengthM: number
@@ -88,14 +106,36 @@ export function powerForDuration(ftpW: number, seconds: number): number {
 
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x))
 
+/**
+ * The FTP a race is ridden from: the rider's own, unless what their power shows (the FTP estimated from their best
+ * efforts of the last 90 days) is more than 5 % away from it, then halfway between. A ramp test that read high, or an
+ * FTP not touched since a summer of racing, moves the line less than it would.
+ */
+export function raceFtp(setW: number, estimatedW: number | null | undefined): number {
+  if (!(estimatedW && estimatedW > 0) || Math.abs(estimatedW / setW - 1) <= 0.05) return setW
+  return (setW + estimatedW) / 2
+}
+
+/**
+ * The estimate `raceFtp` may weigh against the set FTP: one at least 85 % of it, from a critical power fit, or 95 % of
+ * a best 20 minutes. Best efforts from an easy block (a critical power of 206 W, or a best 20 minutes of 200, against an
+ * FTP of 285) fit well enough, but say how hard the rider has gone lately, not what they can do: weighed in, they'd
+ * make the line slow, and a race ridden after such a block look fast. Null otherwise.
+ */
+export function usableEstimate(est: FtpEstimate, setW: number): number | null {
+  if (!(est.ftpW && est.ftpW > 0)) return null
+  const effort = est.method === 'cp' ? est.ftpW : est.ftpW / FTP_FROM_20MIN
+  return effort >= 0.85 * setW ? est.ftpW : null
+}
+
 /** How hard the bike is ridden, as a share of FTP, for this kind of race lasting `seconds`. */
 export function raceIntensity(kind: RaceKind, ftpW: number, seconds: number): number {
-  const h = seconds / 3600
+  const h = Math.max(seconds, 60) / 3600
   switch (kind) {
     case 'tri-full':
-      return clamp(0.78 - 0.05 * (h - 4.5), 0.62, 0.8)
+      return clamp(Math.sqrt(TRI_BIKE_TSS['tri-full'] / (100 * h)), 0.6, 0.78)
     case 'tri-70.3':
-      return clamp(0.85 - 0.1 * (h - 2.2), 0.7, 0.87)
+      return clamp(Math.sqrt(TRI_BIKE_TSS['tri-70.3'] / (100 * h)), 0.68, 0.85)
     case 'tri-olympic':
       return clamp(0.92 - 0.08 * (h - 1), 0.82, 0.95)
     case 'tri-sprint':
@@ -132,7 +172,7 @@ export function raceBike(rider: RiderModel, setup: RaceSetup, meanEleM: number):
     riderKg: rider.weightKg,
     bikeKg: rider.bikeKg,
     cda: cda * draft,
-    crr: setup.kind === 'gravel' ? GRAVEL_CRR : DEFAULT_BIKE.crr,
+    crr: setup.kind === 'gravel' ? GRAVEL_CRR : RACE_ROAD_CRR,
     airDensity: airDensity(setup.tempC ?? 20, undefined, Math.max(0, meanEleM)),
   }
 }
@@ -160,16 +200,20 @@ export function predictSplit(profile: readonly ProfilePoint[], rider: RiderModel
   if (pieces.length === 0 || distance < 500 || !(rider.ftpW > 0) || !(rider.weightKg > 0)) return null
   const meanEle = pieces.reduce((s, p) => s + p.eleM * p.lengthM, 0) / distance
   const bike = raceBike(rider, setup, meanEle)
+  // what the road model never rides (turnarounds, corners, aid stations), spread along the course with the time it
+  // takes; the whole split, that included, is what the intensity is set for
+  const slow = 1 + COURSE_OVERHEAD
   // a first guess at 30 km/h, then round: the power for that long, the time at that power
   let seconds = distance / 8.33
   let result = ride(pieces, rider.ftpW * raceIntensity(setup.kind, rider.ftpW, seconds), bike)
   for (let i = 0; i < 8; i++) {
-    const avgW = rider.ftpW * raceIntensity(setup.kind, rider.ftpW, result.t)
+    const avgW = rider.ftpW * raceIntensity(setup.kind, rider.ftpW, result.t * slow)
     result = ride(pieces, avgW, bike)
-    if (Math.abs(result.t - seconds) < 1) break
-    seconds = result.t
+    if (Math.abs(result.t * slow - seconds) < 1) break
+    seconds = result.t * slow
   }
-  const { t, watts, times } = result
+  const { watts, times } = result
+  const t = result.t * slow
   const band = (keep: (g: number) => boolean) => {
     let w = 0
     let s = 0
@@ -181,14 +225,14 @@ export function predictSplit(profile: readonly ProfilePoint[], rider: RiderModel
     })
     return s > 60 ? Math.round(w / s) : null
   }
-  const avgPowerW = watts.reduce((s, w, i) => s + w * times[i]!, 0) / t
+  const avgPowerW = watts.reduce((s, w, i) => s + w * times[i]!, 0) / result.t
   // the time at each piece's end, kept to about 300 points
   const every = Math.max(1, Math.ceil(pieces.length / 300))
   const timeline: { distM: number; s: number }[] = [{ distM: 0, s: 0 }]
   let at = 0
   let d = 0
   pieces.forEach((p, i) => {
-    at += times[i]!
+    at += times[i]! * slow
     d += p.lengthM
     if ((i + 1) % every === 0 || i === pieces.length - 1) timeline.push({ distM: Math.round(d), s: Math.round(at * 10) / 10 })
   })
@@ -204,14 +248,17 @@ export function predictSplit(profile: readonly ProfilePoint[], rider: RiderModel
 
 /**
  * How sure the prediction is, as one standard deviation in seconds: 4 % to start, more the further off the race is
- * (fitness changes), when the FTP is old (not tested or set for ten weeks), for a triathlon (pacing for the run) and
- * in a bunch (the race decides the speed); 3 % to 10 % in all.
+ * (fitness changes), when the FTP is old (not tested or set for ten weeks), for a triathlon (pacing for the run), in a
+ * bunch (the race decides the speed), and when no race of the rider's own has tuned the model (2 % with none, 1 % with
+ * one); 3 % to 12 % in all.
  */
-export function predictionSpread(seconds: number, f: { weeksOut: number; ftpAgeWeeks: number; kind: RaceKind; bunch: boolean }): number {
+export function predictionSpread(seconds: number, f: { weeksOut: number; ftpAgeWeeks: number; kind: RaceKind; bunch: boolean; tunedBy?: number }): number {
   let share = 0.04
   share += Math.min(0.03, 0.0025 * Math.max(0, f.weeksOut))
   if (f.ftpAgeWeeks > 10) share += 0.01
   if (isTriathlon(f.kind)) share += 0.01
   else if (f.bunch) share += 0.02
-  return Math.round(seconds * clamp(share, 0.03, 0.1))
+  const tuned = f.tunedBy ?? 0
+  share += tuned >= 2 ? 0 : tuned === 1 ? 0.01 : 0.02
+  return Math.round(seconds * clamp(share, 0.03, 0.12))
 }

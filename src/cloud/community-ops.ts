@@ -170,6 +170,11 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       if (!card) throw new Error('That race card isn’t one this app knows.')
       return api.race.saveCard(op.race, card, op.shares)
     }
+    case 'retuneRaceLine': {
+      const card = readRaceCard(op.card)
+      if (!card) throw new Error('That race card isn’t one this app knows.')
+      return api.race.retuneCard(op.race, card, op.shares)
+    }
     case 'saveRaceResult':
       return api.race.saveResult(op.race, op.status, op.seconds)
     case 'raceEntries':

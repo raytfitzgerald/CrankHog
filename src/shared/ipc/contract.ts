@@ -341,6 +341,7 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('sweepCrewPictures') }),
   z.object({ op: z.literal('leaveCrewRace'), race: Uuid }),
   z.object({ op: z.literal('saveRaceCard'), race: Uuid, card: DbJson(RACE_CARD_DB_BYTES), shares: z.boolean() }),
+  z.object({ op: z.literal('retuneRaceLine'), race: Uuid, card: DbJson(RACE_CARD_DB_BYTES), shares: z.boolean() }),
   z.object({ op: z.literal('saveRaceResult'), race: Uuid, status: z.enum(['finished', 'dnf', 'dns']), seconds: z.number().int().min(60).max(172_800).nullable() }),
   z.object({ op: z.literal('raceEntries'), race: Uuid }),
   z.object({ op: z.literal('askBookie'), race: Uuid, user: Uuid }),
@@ -599,6 +600,8 @@ export const invoke = {
             icu_training_load: z.number().min(0).max(2000).nullable(),
             source: z.string().max(40).nullable(),
             external_id: z.string().max(200).nullable(),
+            total_elevation_gain: z.number().min(0).max(20_000).nullable().optional(),
+            elapsed_time: z.number().min(0).max(7 * 86_400).nullable().optional(),
           }),
         )
         .max(1000),

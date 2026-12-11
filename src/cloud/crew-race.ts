@@ -286,6 +286,11 @@ export class CrewRaceApi {
     await this.rpc('save_race_card', { p_race: race, p_card: card, p_shares: shares })
   }
 
+  /** Puts up a card whose line was set again because the races tuning it changed: any distance from the anchor, and the new anchor. */
+  async retuneCard(race: string, card: RaceCard, shares: boolean): Promise<void> {
+    await this.rpc('retune_race_line', { p_race: race, p_card: card, p_shares: shares })
+  }
+
   async saveResult(race: string, status: RaceResult['status'], seconds: number | null): Promise<void> {
     await this.rpc('save_race_result', { p_race: race, p_status: status, p_seconds: status === 'finished' ? seconds : null })
   }

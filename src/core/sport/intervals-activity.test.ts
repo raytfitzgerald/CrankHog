@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { icuStart, planIntervalsSync, type IcuActivity, type StoredActivityRef } from './intervals-activity'
+import { icuStart, planClimbBackfill, planIntervalsSync, type IcuActivity, type StoredActivityRef } from './intervals-activity'
 
 const t = (h: number, m = 0) => Date.UTC(2026, 10, 18, h, m)
 const iso = (ms: number) => new Date(ms).toISOString().replace('.000', '')
@@ -28,7 +28,7 @@ describe('planIntervalsSync', () => {
   it('adds a Garmin run and a squash game, each in its sport group, with intervals.icu’s load', () => {
     const p = plan([icu('i1', t(15)), icu('i2', t(19), { type: 'Squash', name: '', distance: 0, icu_training_load: 70 })])
     expect(p.put).toEqual([
-      { id: 'icu-i1', startedAt: t(15), sport: 'Run', name: 'Morning Run', movingS: 2400, distanceM: 8000, avgHr: 150, maxHr: 172, icuLoad: 52, group: 'run', externalId: 'i1' },
+      { id: 'icu-i1', startedAt: t(15), sport: 'Run', name: 'Morning Run', movingS: 2400, distanceM: 8000, avgHr: 150, maxHr: 172, icuLoad: 52, group: 'run', externalId: 'i1', climbM: null, elapsedS: null },
       expect.objectContaining({ id: 'icu-i2', name: 'Squash', group: 'other', distanceM: null, icuLoad: 70 }),
     ])
     expect(p.counts).toMatchObject({ added: 2, updated: 0 })
@@ -44,13 +44,32 @@ describe('planIntervalsSync', () => {
     expect(plan([icu('r', t(9), { type: 'GravelRide' })]).put[0]!.group).toBe('ride')
   })
 
+  it('keeps a ride’s climbing and its time start to finish, and fills them in on one synced before they were kept', () => {
+    const ride = icu('r', t(9), { type: 'Ride', distance: 90_000, moving_time: 10_080, total_elevation_gain: 158.4, elapsed_time: 10_186 })
+    expect(plan([ride]).put[0]).toMatchObject({ climbM: 158, elapsedS: 10_186 })
+    const before = { id: 'icu-r', startedAt: t(9), source: 'intervals' as const, externalId: 'r', sport: 'Ride', name: 'Morning Run', movingS: 10_080, distanceM: 90_000, avgHr: 150, maxHr: 172, icuLoad: 52, group: 'ride' as const }
+    const again = plan([ride], [before])
+    expect(again.put[0]).toMatchObject({ id: 'icu-r', climbM: 158 })
+    expect(again.counts).toMatchObject({ updated: 1 })
+  })
+
   it('matches a run already imported from its FIT file instead of adding it twice', () => {
     const p = plan([icu('i1', t(15))], [{ id: 'act-x', startedAt: t(15) + 20_000, source: 'fit' }])
     expect(p.put).toEqual([])
     expect(p.attach).toEqual([{ id: 'act-x', externalId: 'i1', icuLoad: 52 }])
     // once matched, a later sync leaves it alone
     const again = plan([icu('i1', t(15))], [{ id: 'act-x', startedAt: t(15) + 20_000, source: 'fit', externalId: 'i1' }])
-    expect([again.put, again.attach, again.remove]).toEqual([[], [], []])
+    expect([again.put, again.attach, again.fill, again.remove]).toEqual([[], [], [], []])
+  })
+
+  it('gives a FIT import intervals.icu’s climbing and time start to finish, when matched and on a later sync, and only once', () => {
+    const ride = icu('i1', t(15), { type: 'Ride', total_elevation_gain: 158.4, elapsed_time: 10_186 })
+    expect(plan([ride], [{ id: 'act-x', startedAt: t(15) + 20_000, source: 'fit' }]).fill).toEqual([{ id: 'act-x', climbM: 158, elapsedS: 10_186 }])
+    const matched = { id: 'act-x', startedAt: t(15) + 20_000, source: 'fit' as const, externalId: 'i1' }
+    expect(plan([ride], [matched]).fill).toEqual([{ id: 'act-x', climbM: 158, elapsedS: 10_186 }])
+    expect(plan([ride], [{ ...matched, climbM: 158, elapsedS: 10_186 }]).fill).toEqual([])
+    // nothing to give: nothing to do
+    expect(plan([icu('i1', t(15))], [matched]).fill).toEqual([])
   })
 
   it('updates one an earlier sync added, and removes one intervals.icu no longer has in the range', () => {
@@ -92,5 +111,63 @@ describe('icuStart', () => {
     expect(icuStart({ start_date: '2026-11-18T15:00:00Z', start_date_local: '2026-11-18T07:00:00' })).toBe(t(15))
     expect(icuStart({ start_date: null, start_date_local: '2026-11-18T07:30:00' })).toBe(new Date(2026, 10, 18, 7, 30).getTime())
     expect(icuStart({ start_date: null, start_date_local: 'nonsense' })).toBeNull()
+  })
+})
+
+describe('planClimbBackfill', () => {
+  const ride = (id: string, at: number) => icu(id, at, { type: 'Ride', total_elevation_gain: 760.2, elapsed_time: 11_254 })
+
+  it('fills in rows matched by their intervals.icu id, and FIT imports no sync has matched, and nothing else', () => {
+    const existing: StoredActivityRef[] = [
+      { id: 'icu-a', startedAt: t(3), source: 'intervals', externalId: 'a' },
+      { id: 'act-b', startedAt: t(9) + 30_000, source: 'fit', sport: 'cycling' },
+      { id: 'act-c', startedAt: t(12), source: 'fit' },
+      { id: 'icu-d', startedAt: t(15), source: 'intervals', externalId: 'd', climbM: 760, elapsedS: 11_254 },
+    ]
+    expect(planClimbBackfill([ride('a', t(3)), ride('b', t(9)), ride('d', t(15)), ride('z', t(20))], existing)).toEqual({
+      fill: [
+        { id: 'icu-a', climbM: 760, elapsedS: 11_254 },
+        { id: 'act-b', climbM: 760, elapsedS: 11_254 },
+      ],
+      add: [],
+    })
+  })
+
+  it('matches a FIT import only to an activity of its own sport, the nearest, and each row once', () => {
+    const existing: StoredActivityRef[] = [
+      { id: 'act-run', startedAt: t(9), source: 'fit', sport: 'running' },
+      { id: 'act-ride', startedAt: t(9) + 60_000, source: 'fit', sport: 'cycling' },
+    ]
+    // a ride starting with the run's row: it takes the ride's row, a minute off, not the run's
+    expect(planClimbBackfill([ride('r1', t(9))], existing).fill.map((f) => f.id)).toEqual(['act-ride'])
+    // two uploads of the ride: the row goes to the nearer, once
+    expect(planClimbBackfill([ride('r1', t(9) + 50_000), ride('r2', t(9) + 10_000)], existing).fill.map((f) => f.id)).toEqual(['act-ride'])
+  })
+
+  it('leaves CrankHog’s own uploads out', () => {
+    expect(planClimbBackfill([icu('own', t(3), { external_id: 'freegaz-r1', total_elevation_gain: 100 })], [{ id: 'act-x', startedAt: t(3), source: 'fit' }])).toEqual({ fill: [], add: [] })
+  })
+
+  describe('a past triathlon never brought in', () => {
+    const swim = icu('s', t(6), { type: 'OpenWaterSwim', moving_time: 2400, elapsed_time: 2460 })
+    const bike = icu('b', t(6) + 2_700_000, { type: 'Ride', distance: 90_000, moving_time: 10_080, elapsed_time: 10_186, total_elevation_gain: 158 })
+    const run = icu('r', t(6) + 2_700_000 + 10_186_000 + 300_000, { type: 'Run', distance: 21_100, moving_time: 7200 })
+
+    it('adds its swim, bike and run, as a sync would have', () => {
+      const { add } = planClimbBackfill([swim, bike, run, icu('x', t(18))], [])
+      expect(add.map((a) => [a.id, a.group])).toEqual([
+        ['icu-s', 'swim'],
+        ['icu-b', 'ride'],
+        ['icu-r', 'run'],
+      ])
+      expect(add[1]).toMatchObject({ climbM: 158, elapsedS: 10_186, distanceM: 90_000, externalId: 'b' })
+    })
+
+    it('adds none that’s already here, that the rider removed, or that sits on a ride in the history', () => {
+      expect(planClimbBackfill([swim, bike, run], [{ id: 'icu-s', startedAt: t(6), source: 'intervals', externalId: 's' }]).add.map((a) => a.id)).toEqual(['icu-b', 'icu-r'])
+      // the rider removed the run here: without it there's no triathlon to find
+      expect(planClimbBackfill([swim, bike, run], [], { hidden: new Set(['r']) }).add).toEqual([])
+      expect(planClimbBackfill([swim, bike, run], [], { rides: [{ startedAt: t(6) + 2_700_000 + 20_000 }] }).add.map((a) => a.id)).toEqual(['icu-s', 'icu-r'])
+    })
   })
 })

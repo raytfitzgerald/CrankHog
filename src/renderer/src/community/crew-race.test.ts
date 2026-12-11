@@ -1,0 +1,152 @@
+import 'fake-indexeddb/auto'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { CrewRace, RaceEntry } from '@cloud/crew-race'
+import { LINE_MODEL, nextRaceCard, RETAKE_MOVE, WEEKLY_MOVE, type RaceCard } from '@core/crew-race/card'
+import { shareCourse } from '@core/crew-race/course'
+import { EMPTY_INFO } from '@core/crew-race/info'
+import { syntheticPoints } from '@core/routes/synthetic'
+import { dateKey } from '@core/workout/schedule'
+import { db } from '../db/db'
+import { community } from './client'
+import type { RideSummary } from '@core/ride/types'
+import { forgetRidersAtRaces, myPastRaces, publishRaceCard, raceBasis } from './crew-race'
+
+vi.mock('./client', () => ({ community: { saveRaceCard: vi.fn(async () => undefined), retuneRaceLine: vi.fn(async () => undefined) } }))
+// no AI here: the line goes on the model alone
+vi.mock('../coach/quips', () => ({ aiReady: async () => false }))
+
+const DAY = 86_400_000
+/** A Wednesday, so a line set on it isn't Monday's move. */
+const NOW = new Date(2026, 11, 9, 12).getTime()
+
+const race: CrewRace = {
+  id: 'r1',
+  crewId: 'c1',
+  name: 'Made-up Olympic',
+  raceOn: dateKey(NOW + 90 * DAY),
+  startsAt: NOW + 90 * DAY,
+  kind: 'tri-olympic',
+  bunch: false,
+  info: EMPTY_INFO,
+  bikeCourse: shareCourse('Bike', syntheticPoints({ segments: [{ kind: 'flat', lengthM: 40_000 }], spacingM: 25 })),
+  runCourse: null,
+  swimCourse: null,
+  bookie: null,
+  bookieStatus: null,
+  bookieName: null,
+  setBy: null,
+  updatedAt: 0,
+  basisAt: null,
+  betsTaken: false,
+}
+
+/** A card this model put up on `day`, with `tuned` the races that tuned it. */
+function modelTwoCard(centerS: number, tuned: string, day: number): RaceCard {
+  const c = nextRaceCard(null, { seconds: centerS, sigmaS: 300 }, null, null, { today: dateKey(day), now: day, basis: raceBasis(race), tuned })
+  expect(c.model).toBe(LINE_MODEL)
+  return c
+}
+
+/** A card the old model put up on Monday: no line model or past races written on it. */
+function oldCard(centerS: number): RaceCard {
+  const c = nextRaceCard(null, { seconds: centerS, sigmaS: 300 }, null, null, { today: dateKey(NOW - 2 * DAY), now: NOW - 2 * DAY, basis: raceBasis(race) })
+  return { ...c, model: 1, tuned: null }
+}
+
+const entry = (card: RaceCard | null): RaceEntry => ({
+  userId: 'me',
+  name: 'Me',
+  photo: null,
+  avatar: null,
+  shares: true,
+  inBook: true,
+  card,
+  result: null,
+  joinedAt: NOW - 3 * DAY,
+  lastLine: card?.line ? { centerS: card.line.centerS, sigmaS: card.line.sigmaS, at: card.line.at } : null,
+})
+
+beforeEach(async () => {
+  forgetRidersAtRaces()
+  vi.mocked(community.saveRaceCard).mockClear().mockResolvedValue(undefined)
+  vi.mocked(community.retuneRaceLine).mockClear().mockResolvedValue(undefined)
+  await db().delete()
+  await db().open()
+  await db().ftpHistory.add({ date: NOW - 30 * DAY, ftpW: 250, source: 'manual' })
+  await db().profile.add({ from: NOW - 30 * DAY, weightKg: 75 })
+})
+
+describe('putting up a rider’s card', () => {
+  it('leaves alone a card a newer version of the app set', async () => {
+    const newer = { ...oldCard(3000), model: LINE_MODEL + 1 }
+    expect(await publishRaceCard(race, entry(newer), NOW)).toBe(newer)
+    expect(community.saveRaceCard).not.toHaveBeenCalled()
+    expect(community.retuneRaceLine).not.toHaveBeenCalled()
+  })
+
+  it('retunes an older model’s line at once, at any distance, recalculating the weeks before it', async () => {
+    const card = await publishRaceCard(race, entry(oldCard(3000)), NOW)
+    expect(community.saveRaceCard).not.toHaveBeenCalled()
+    expect(community.retuneRaceLine).toHaveBeenCalledTimes(1)
+    const sent = vi.mocked(community.retuneRaceLine).mock.calls[0]![1]
+    expect(sent).toBe(card)
+    expect(sent.line).toEqual(expect.objectContaining({ retuned: true }))
+    expect(sent.model).toBe(LINE_MODEL)
+    // no past races here: its fingerprint says so
+    expect(sent.tuned).toBe('none')
+    // 40 km flat at 250 W is nowhere near 3,000 s on this model: the line went the whole way, not a twentieth
+    expect(Math.abs(sent.line!.centerS - 3000)).toBeGreaterThan(3000 * RETAKE_MOVE)
+    expect(sent.rebuiltAt).toBe(NOW)
+  })
+
+  it('falls back to the week’s band where the database has no retune yet, keeping the old fingerprint to try again', async () => {
+    vi.mocked(community.retuneRaceLine).mockRejectedValueOnce(new Error('Could not find the function public.retune_race_line'))
+    const before = oldCard(3000)
+    const card = (await publishRaceCard(race, entry(before), NOW))!
+    expect(community.retuneRaceLine).toHaveBeenCalledTimes(1)
+    expect(community.saveRaceCard).toHaveBeenCalledTimes(1)
+    expect(card.tuned).toBeNull()
+    expect(card.line!.retuned).toBeUndefined()
+    // a newer model moves an older line at once, but only inside the week's band
+    expect(Math.abs(card.line!.centerS - 3000)).toBeLessThanOrEqual(Math.ceil(3000 * RETAKE_MOVE))
+  })
+
+  it('leaves a line this model set, with the same races tuning it, as it is until Monday', async () => {
+    await publishRaceCard(race, entry(oldCard(3000)), NOW)
+    const set = vi.mocked(community.retuneRaceLine).mock.calls[0]![1]
+    vi.mocked(community.retuneRaceLine).mockClear()
+    const later = await publishRaceCard(race, { ...entry(set), lastLine: { centerS: set.line!.centerS, sigmaS: set.line!.sigmaS, at: set.line!.at } }, NOW + 3_600_000)
+    expect(community.retuneRaceLine).not.toHaveBeenCalled()
+    expect(later!.line!.centerS).toBe(set.line!.centerS)
+  })
+
+  it('retunes a line this model set when the races tuning it changed', async () => {
+    const card = modelTwoCard(3000, 'some-other-races', NOW - 2 * DAY)
+    await publishRaceCard(race, entry(card), NOW)
+    expect(community.retuneRaceLine).toHaveBeenCalledTimes(1)
+    expect(community.saveRaceCard).not.toHaveBeenCalled()
+    expect(vi.mocked(community.retuneRaceLine).mock.calls[0]![1].tuned).toBe('none')
+  })
+
+  it('moves a line this model set, with the same races, on a later Monday inside the week’s band', async () => {
+    const card = modelTwoCard(3000, 'none', NOW - 9 * DAY)
+    const monday = new Date(2026, 11, 14, 9).getTime()
+    const next = (await publishRaceCard(race, entry(card), monday))!
+    expect(community.retuneRaceLine).not.toHaveBeenCalled()
+    expect(community.saveRaceCard).toHaveBeenCalledTimes(1)
+    expect(next.line!.centerS).toBe(Math.floor(3000 * (1 + WEEKLY_MOVE)))
+    expect(next.line!.retuned).toBeUndefined()
+  })
+})
+
+describe('past races on this device', () => {
+  it('finds a race bike imported as a FIT file between a swim and a run synced from intervals.icu', async () => {
+    const day = NOW - 60 * DAY
+    const leg = (id: string, sport: string, group: 'swim' | 'run', startedAt: number, movingS: number) =>
+      db().activities.put({ id, startedAt, sport, subSport: null, name: id, movingS, distanceM: null, avgHr: null, maxHr: null, hrLoad: null, trainingEffect: null, garminLoad: null, device: null, source: 'intervals', group, externalId: id })
+    await leg('icu-swim', 'OpenWaterSwim', 'swim', day, 2400)
+    await leg('icu-run', 'Run', 'run', day + 2_700_000 + 10_186_000 + 300_000, 7200)
+    await db().rides.put({ id: 'ride-fit', name: 'Race bike', startedAt: day + 2_700_000, endedAt: day + 2_700_000 + 10_186_000, elapsedS: 10_186, movingS: 10_080, distanceM: 90_100, elevationGainM: 158, simulated: false, imported: { fileName: 'race.fit' }, mmp: [] } as unknown as RideSummary)
+    expect(await myPastRaces(NOW)).toEqual([expect.objectContaining({ id: 'ride-fit', from: 'found', kind: 'tri-70.3', climbM: 158, splitS: 10_186 })])
+  })
+})
