@@ -59,6 +59,7 @@ describe('built-in packs', () => {
       'iron-mike',
       'eric-andre',
       'dj-khaled',
+      'clav',
     ])
     for (const p of PACKS) expect(packById(p.meta.id)).toBe(p)
     expect(packById('nope')).toBeUndefined()

@@ -4,13 +4,23 @@
 // standing on the pedals), each reacting to the ride where its card says so.
 import type { BackKind, BitsKind, FaceKind, HatKind, WheelsKind } from '../../wardrobe'
 import { bez, fade, lerp, mhash, rad, type Pen, type Vec } from './pen'
-import { ART, BACK_N, BACK_U, C, FRONT, overFtp, REAR, SWORD_DIR, SWORD_G, backAt, strap, sword, wing, type Moment } from './shared'
+import { ART, BACK_N, BACK_U, C, CUP, FRONT, overFtp, REAR, SWORD_DIR, SWORD_G, backAt, strap, sword, tinyText, wing, type Moment } from './shared'
 
 type Draw = (g: Pen, m: Moment, grow: number) => void
 
 const descending = (m: Moment): boolean => !m.preview && m.gradePct <= -2
 
 export const HATS: Readonly<Record<Exclude<HatKind, 'none'>, Draw>> = {
+  cappuccino(g, m) {
+    g.use('front')
+    g.art(ART.cup, CUP, 9, -37, 5, 8)
+    // steam, curling up off the foam
+    g.use('fx')
+    for (let k = 0; k < 3; k++) {
+      const age = (m.t * 0.45 + k * 4) % 12
+      g.soft(8 + k + Math.sin(age * 0.8 + k) * 1.2, -47 - age, C.white, 0.55 - age / 24)
+    }
+  },
   party(g) {
     g.use('front')
     g.poly(
@@ -128,6 +138,12 @@ export const HATS: Readonly<Record<Exclude<HatKind, 'none'>, Draw>> = {
 }
 
 export const FACES: Readonly<Record<Exclude<FaceKind, 'none'>, Draw>> = {
+  tape(g) {
+    // a strip over the mouth, a little crooked
+    g.use('fx')
+    g.rect(11, -32, 4, 3, '#eee7d6')
+    g.line(11, -32, 14, -30, '#cfc4ab', 1)
+  },
   handlebar(g) {
     g.use('fx')
     const h = '#3b2518'
@@ -206,6 +222,21 @@ const CRACK: readonly Vec[] = [
 ]
 
 export const BACKS: Readonly<Record<Exclude<BackKind, 'none'>, Draw>> = {
+  bat(g) {
+    // a wooden bat, the knob under the hip and the fat end over the shoulder
+    const K = backAt(-0.45, 3)
+    const B = backAt(1.3, 3)
+    g.use('front')
+    g.taper([K, lerp(K, B, 0.45), B], C.wood, 1.4, 3.6)
+    g.use('fx')
+    g.dot(K[0], K[1], C.woodD)
+    for (const s of [0.66, 0.78, 0.9]) {
+      const p = lerp(K, B, s)
+      g.dot(p[0] - 1, p[1] - 1, '#d9a46a')
+    }
+    strap(g, 0.4)
+    strap(g, 0.8)
+  },
   baguette(g) {
     const G = backAt(1.02, 3.2)
     const T = backAt(-0.6, 3.2)
@@ -392,6 +423,14 @@ export const BACKS: Readonly<Record<Exclude<BackKind, 'none'>, Draw>> = {
 }
 
 export const BITS: Readonly<Record<Exclude<BitsKind, 'none'>, Draw>> = {
+  plate67(g) {
+    // a race plate zip-tied to the front of the bars
+    g.use('front')
+    g.rect(13, -27, 9, 7, C.white)
+    g.rect(13, -21, 9, 1, C.shade)
+    tinyText(g, '67', 14, -26, C.ink)
+    g.line(12, -21, 13, -21, C.dark, 1)
+  },
   streamers(g, m) {
     // they flap harder the faster you go
     const k = m.preview ? 1 : Math.max(0.3, Math.min(1.6, m.speedKmh / 30))

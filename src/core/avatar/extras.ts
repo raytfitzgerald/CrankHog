@@ -91,6 +91,13 @@ export function drawBackExtra(a: Art, look: Look, cx: number, U: (o: number) => 
       sword(a, SWORDS.sword, 1, cx, U, t)
       sword(a, SWORDS.sword, -1, cx, U, t)
       return
+    case 'bat':
+      // the fat end over one shoulder, tapering to the knob under the other hip
+      a.line(cx + s * 11, U(62), cx - s * 3, U(42), C.wood, 5)
+      a.line(cx - s * 3, U(42), cx - s * 11, U(25), C.wood, 3)
+      a.dot(cx - s * 12, U(24), C.woodD)
+      a.line(cx + s * 9, U(60), cx + s * 4, U(52), P('#d9a46a'), 1)
+      return
     case 'baguette':
       a.line(cx + s * 10, U(60), cx - s * 12, U(24), P('#d9a050'), 4)
       for (let i = 0; i < 4; i++) a.rect(cx + s * (8 - i * 5), U(56 - i * 9), 2, 1, P('#f2d29b'))
@@ -273,6 +280,17 @@ export function drawHatExtra(a: Art, look: Look, hx: number, hy: number, t = 0):
       a.dot(hx, top - 2, C.red)
       for (const d of [-1, 1]) a.dot(hx + d * 6, top - 2, P('#2997fe'))
       return
+    case 'cappuccino':
+      // the saucer on the helmet, the cup widening up to the foam, its handle off to one side
+      a.rect(hx - 11, top - 1, 23, 2, P('#e2e4e8'))
+      for (let y = 0; y < 6; y++) {
+        const w = 6 + Math.round(y * 0.4)
+        a.rect(hx - w, top - 2 - y, w * 2 + 1, 1, y === 0 ? C.shade : C.white)
+      }
+      a.ellipse(hx, top - 8, 8, 1, P('#f3e3c6'))
+      for (const d of [-1, 1]) a.dot(hx + d * 8, top - 8, P('#8a5a33'))
+      a.ring(hx + 10, top - 4, 2, C.shade)
+      return
     case 'halo': {
       const b = Math.round(Math.sin(t * 0.4))
       for (let x = -11; x <= 11; x++) {
@@ -323,6 +341,10 @@ export function drawFaceExtra(a: Art, look: Look, hx: number, hy: number, t = 0)
     case 'monocle':
       a.ring(hx + 4, hy, 3, C.gold)
       for (let i = 0; i < 6; i++) a.dot(hx + 7 + (i % 2), hy + 3 + i * 2, C.goldD)
+      return
+    case 'tape':
+      a.rect(hx - 4, hy + 4, 9, 3, P('#eee7d6'))
+      a.line(hx - 4, hy + 4, hx + 4, hy + 6, P('#cfc4ab'), 1)
       return
     case 'lasers':
       for (const d of [-1, 1]) {

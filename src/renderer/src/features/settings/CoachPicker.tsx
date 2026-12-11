@@ -9,6 +9,7 @@ import { Button } from '../../ui/Button'
 import { cn } from '../../ui/cn'
 import { Dialog } from '../../ui/Dialog'
 import { Input } from '../../ui/form'
+import { useSettings } from '../../stores/settings'
 
 // Every coach on offer, in a dialog Settings → Coach opens with "Change
 // coach", so the section itself stays one card long however many coaches
@@ -53,7 +54,8 @@ export function CoachPicker({
   }
   const customs = useCustomCoaches()
   const shown = (packs: readonly PersonaPack[]) => packs.filter((p) => coachMatches(p.meta, query))
-  const packs = availablePacks()
+  const secrets = useSettings((s) => s.wardrobe.secrets)
+  const packs = availablePacks(secrets)
   const characters = shown(packs.filter((p) => !PARODIES.has(p.meta.id)))
   const famous = shown(packs.filter((p) => PARODIES.has(p.meta.id)))
   const mine = customs.filter((c) => coachMatches(customCoachMeta(c), query))

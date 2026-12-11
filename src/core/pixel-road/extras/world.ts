@@ -5,7 +5,7 @@
 // rider rolls, and never under Reduce Motion.
 import type { AuraKind, PetKind, TrailKind } from '../../wardrobe'
 import { bez, fade, mhash, type Pen, type Vec } from './pen'
-import { ART, C, DRAGON, ELDER, HATCH_S, dragon, overFtp, tinyText, wing, type Moment } from './shared'
+import { ART, C, CROC, DRAGON, ELDER, HATCH_S, SHARK, dragon, overFtp, tinyText, wing, type Moment } from './shared'
 
 type Draw = (g: Pen, m: Moment, grow: number) => void
 
@@ -29,6 +29,17 @@ function dust(g: Pen, t: number, col: string, n: number, speed: number, size: nu
 }
 
 export const TRAILS: Readonly<Record<Exclude<TrailKind, 'none' | 'afterimage'>, Draw>> = {
+  sixseven(g, m) {
+    // sixes and sevens off the back wheel, tumbling up and fading
+    g.use('backfx')
+    const cols = ['#fffb00', '#a83bff', '#00ffea']
+    for (let i = 0; i < 8; i++) {
+      const age = (m.t * 0.6 + i * 4.5) % 36
+      const x = Math.round(-20 - age * 2.3)
+      const y = Math.round(floor(g, x) - 6 - age * 0.9 + Math.sin(age * 0.4 + i) * 2)
+      tinyText(g, i % 2 ? '7' : '6', x, y, fade(cols[i % 3]!, 1 - age / 40))
+    }
+  },
   dust(g, m) {
     dust(g, m.t, '#d8c7a0', 7, 1, 1.4)
   },
@@ -153,6 +164,17 @@ const PIGEON = { g: '#8a94a8', w: '#c9d1dc', n: '#3f8f86', o: C.orange, b: C.dar
 const GOOSE = { w: C.white, s: C.shade, o: C.orange, k: C.ink }
 
 export const PETS: Readonly<Record<Exclude<PetKind, 'none'>, Draw>> = {
+  shark(g, m) {
+    const x = -34
+    g.use('front')
+    g.art(ART.shark[Math.floor(pace(m) / 2) % 2]!, SHARK, x, floor(g, x), 9, 11)
+  },
+  croc(g, m) {
+    // flies top cover, propellers turning
+    const b = Math.round(Math.sin(m.t * 0.35) * 2)
+    g.use('front')
+    g.art(ART.croc[m.still ? 0 : m.t % 2]!, CROC, -30, -60 + b, 14, 5)
+  },
   pigeon(g, m) {
     const x = -32
     g.use('front')
@@ -291,6 +313,18 @@ export const PETS: Readonly<Record<Exclude<PetKind, 'none'>, Draw>> = {
 }
 
 export const AURAS: Readonly<Record<Exclude<AuraKind, 'none'>, Draw>> = {
+  farming(g, m) {
+    g.use('backfx')
+    g.glow(1, -22, 22, '#b04bff', 0.28 + 0.06 * Math.sin(m.t * 0.3))
+    g.use('fx')
+    for (let k = 0; k < 8; k++) {
+      const age = (m.t * 0.7 + k * 5) % 30
+      g.soft(-14 + mhash(k, 5) * 30 - age * 0.5, -6 - mhash(k, 6) * 34 - age * 0.9, '#e2a8ff', 1 - age / 30)
+    }
+    // +1000 now and then, rising off the rider
+    const age = m.t % 40
+    if (age < 22) tinyText(g, '+1000', -6, Math.round(-46 - age * 0.8), fade('#fffb00', 1 - age / 22))
+  },
   raincloud(g, m) {
     g.use('front')
     g.art(ART.cloud, { g: '#8a94a8', w: '#aeb7c4', d: '#5b616b' }, 9, -53, 6, 4)

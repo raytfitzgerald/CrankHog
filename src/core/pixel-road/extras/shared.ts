@@ -138,7 +138,23 @@ export const ART = {
   catFlat: ['.........', 'oo...oo..', '.ooooo...', '.okook...', '.oonoo..t', '..ooo..t.', 'bbbbbbbbb', 'bwbwbwbwb', 'bbbbbbbbb', '.bwbwbwb.'],
   boombox: ['...kkkkk...', '..k.....k..', 'kkkkkkkkkkk', 'kgggkkkgggk', 'kgkgkrkgkgk', 'kgggkkkgggk', 'kkkkkkkkkkk'],
   note: ['.cc', '.c.', '.c.', 'cc.', 'cc.'],
+  // the brainrot set's (a secret: core/rot/trigger.ts): a shark in three trainers, a crocodile that is also a bomber
+  // (its propellers turning), and a cappuccino with a saucer
+  shark: [
+    ['.........b........', '........bb........', 'b......bbbb.......', 'bb...bbbbbbbbbbb..', '.bbbbbbbbbbbbbkbb.', 'bb.bbbbbbbbbbbbbbb', 'b...lllllllllllwww', '.....lllllllllll..', '.....g...g...g....', '.....g...g...g....', '....sss.sss.sss...', '....www.www.www...'],
+    ['.........b........', '........bb........', 'b......bbbb.......', 'bb...bbbbbbbbbbb..', '.bbbbbbbbbbbbbkbb.', 'bb.bbbbbbbbbbbbbbb', 'b...lllllllllllwww', '.....lllllllllll..', '.....g...g...g....', '....g....g....g...', '...sss..sss..sss..', '...www..www..www..'],
+  ],
+  croc: [
+    ['.ff.........................', '.fff.................wk.....', '.ffoooooooooooooo...gggg....', 'fffooooooooooooooggggggggg..', '.ooooooooooooooogggggggggggg', '.oooooommmmmmmmoggwgwgwgwgw.', '..ooooommmmmmmmogrrrrrrrrr..', '......mmmmmmmm.ggwgwgwgwgg..', '.......enp......gggggggg....', '........p...................'],
+    ['.ff.........................', '.fff.................wk.....', '.ffoooooooooooooo...gggg....', 'fffooooooooooooooggggggggg..', '.ooooooooooooooogggggggggggg', '.oooooommmmmmmmoggwgwgwgwgw.', '..ooooommmmmmmmogrrrrrrrrr..', '......mmmmmmmm.ggwgwgwgwgg..', '.......pen......gggggggg....', '............................'],
+  ],
+  cup: ['....fff....', '..bfffffb..', '.hwwwwwwwd.', 'h.wwwwwwwd.', 'h.wwwwwwwd.', '.hwwwwwwd..', '...wwwwd...', '.sssssssss.', '..ddddddd..'],
 } as const
+
+/** The brainrot set's colours: the shark, the crocodile bomber, the cappuccino. */
+export const SHARK = { b: '#3f7fd9', l: '#dfe9f2', k: '#1b1d22', w: '#f4f4f0', g: '#2f5fa8', s: '#2456c9' } as const
+export const CROC = { f: '#5d6b3a', o: '#6b7a3e', m: '#8a94a8', g: '#3f8f3a', k: '#1b1d22', w: '#f4f4f0', r: '#7a1f2e', e: '#3a3d44', n: '#5b616b', p: '#c9ccd1' } as const
+export const CUP = { f: '#f3e3c6', b: '#8a5a33', w: '#f4f4f0', h: '#e2e4e8', d: '#c9d1dc', s: '#e2e4e8' } as const
 
 /** A strap across the back, `s` up it. */
 export function strap(g: Pen, s: number): void {
@@ -348,8 +364,13 @@ const LETTERS: Readonly<Record<string, readonly string[]>> = {
   O: ['111', '1.1', '1.1', '1.1', '111'],
   N: ['1..1', '11.1', '1.11', '1..1', '1..1'],
   K: ['1.1', '11.', '1..', '11.', '1.1'],
+  '0': ['111', '1.1', '1.1', '1.1', '111'],
+  '1': ['.1.', '11.', '.1.', '.1.', '111'],
+  '6': ['111', '1..', '111', '1.1', '111'],
+  '7': ['111', '..1', '..1', '.1.', '.1.'],
+  '+': ['...', '.1.', '111', '.1.', '...'],
 }
-/** A word in tiny capitals (only the letters HONK needs). */
+/** A word in tiny capitals (only what HONK, 67 and +1000 need). */
 export function tinyText(g: Pen, word: string, x: number, y: number, c: string): void {
   let cx = x
   for (const ch of word) {

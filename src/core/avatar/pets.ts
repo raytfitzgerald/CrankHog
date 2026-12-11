@@ -9,7 +9,7 @@
 import type { PetLook } from '../wardrobe'
 import { alpha, blue, green, pack, red } from '../pixel-road/color'
 import { bez, layOver, Pen, type Vec } from '../pixel-road/extras/pen'
-import { ART, C, DRAGON, ELDER, dragon, tinyText, wing } from '../pixel-road/extras/shared'
+import { ART, C, CROC, DRAGON, ELDER, SHARK, dragon, tinyText, wing } from '../pixel-road/extras/shared'
 import type { Art } from './art'
 
 type PetId = Exclude<PetLook['kind'], 'none'>
@@ -112,6 +112,8 @@ const DRAW: Record<PetId, (g: Pen, x: number, y: number, t: number, o: DrawOpts)
   dragon: (g, x, y, t, o) => dragon(g, x, y + Math.round(Math.sin(t * 0.25) * 2), o.s ?? 0.75, DRAGON, t, { speed: 0.5 }),
   elder: (g, x, y, t, o) => dragon(g, x, y + Math.round(Math.sin(t * 0.2) * 2), o.s ?? 1.05, ELDER, t, { speed: 0.35 }),
   phoenix: (g, x, y, t, o) => phoenix(g, x, y + Math.round(Math.sin(t * 0.3) * 2), o.s ?? 0.7, t),
+  shark: (g, x, y, t, o) => g.use('front').art(ART.shark[F2(t)]!, SHARK, x, y, 9, 11, false, o.k),
+  croc: (g, x, y, t, o) => g.use('front').art(ART.croc[t % 2]!, CROC, x, y + Math.round(Math.sin(t * 0.35) * 1.5), 14, 5, false, o.k),
 }
 
 /** [x, y, size, pixels per art pixel] in the avatar's 120 px picture (the feet on row 113, the rider at x 80, the bike to their left). */
@@ -131,6 +133,8 @@ const BESIDE: Record<PetId, Spot> = {
   dragon: [34, 30, 1.1, 1],
   elder: [38, 36, 1.45, 1],
   phoenix: [32, 26, 1.0, 1],
+  shark: [46, 116, 0, 2],
+  croc: [40, 22, 0, 1],
 }
 /** Where the goose gang's other two stand, back in the scenery. */
 const GANG = { x: 98, y: 99 }
@@ -143,6 +147,7 @@ const RIDING: Partial<Record<PetId, Spot>> = {
   dragon: [14, 16, 0.42, 1],
   elder: [18, 16, 0.55, 1],
   phoenix: [13, 15, 0.42, 1],
+  croc: [14, 14, 0, 1],
   ducks: [16, 56, 0, 1],
   geese: [16, 56, 0, 1],
 }
@@ -160,6 +165,8 @@ const PODIUM: Partial<Record<PetId, Spot>> = {
   dragon: [106, 42, 0.6, 1],
   elder: [104, 40, 0.72, 1],
   phoenix: [108, 40, 0.6, 1],
+  shark: [116, 113, 0, 2],
+  croc: [106, 40, 0, 1],
 }
 const PODIUM_FEET: Spot = [108, 113, 0, 2]
 /** The podium's picture: the avatar's, widened on the right for the pet. */

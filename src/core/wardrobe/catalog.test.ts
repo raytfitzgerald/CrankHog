@@ -30,10 +30,31 @@ describe('the wardrobe catalogue', () => {
   })
 
   it('has exactly one Roman item in each of the four first slots (the Romans wore no shades), all behind the one secret', () => {
-    const roman = CATALOG.filter((i) => i.unlock.kind === 'secret')
+    const roman = CATALOG.filter((i) => i.unlock.kind === 'secret' && i.unlock.id === 'spqr')
     expect(roman.map((i) => i.id).sort()).toEqual(['bike.chariot', 'helmet.crested', 'jersey.cuirass', 'pants.greaves'])
     for (const s of SLOTS) expect(roman.filter((i) => i.slot === s)).toHaveLength(s === 'eyewear' || (EXTRA_SLOTS as readonly string[]).includes(s) ? 0 : 1)
-    for (const i of roman) expect(i.unlock).toEqual({ kind: 'secret', id: 'spqr' })
+  })
+
+  it('keeps every other secret item in the brainrot set, each with a line for its card', () => {
+    const rot = CATALOG.filter((i) => i.unlock.kind === 'secret' && i.unlock.id !== 'spqr')
+    expect(rot.map((i) => i.id).sort()).toEqual([
+      'aura.farming',
+      'back.bat',
+      'bike.deep-fried',
+      'bits.plate67',
+      'face.tape',
+      'hat.cappuccino',
+      'helmet.deep-fried',
+      'jersey.deep-fried',
+      'pants.deep-fried',
+      'pet.croc',
+      'pet.shark',
+      'trail.sixseven',
+    ])
+    for (const i of rot) {
+      expect(i.unlock).toEqual({ kind: 'secret', id: 'mog' })
+      expect(i.blurb?.length).toBeGreaterThan(0)
+    }
   })
 
   it('has eight early colours each for jerseys and bibs, in the order they unlock', () => {

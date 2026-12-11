@@ -491,7 +491,7 @@ function WayOut({ still }: { still: boolean }) {
         <Talking who={FRAT_LORD} talking size={260} />
       </div>
       <div className="rot-stage-line">{line}</div>
-      <div className="rot-stage-sub">aura restored. go touch grass.</div>
+      <div className="rot-stage-sub">aura restored. something followed you out.</div>
     </div>
   )
 }

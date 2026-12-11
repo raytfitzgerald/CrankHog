@@ -25,7 +25,8 @@ export type Unlock =
   /** One of the monthly challenge goals, met with the rider's own rides in a calendar month. */
   | { kind: 'month-goal'; goal: 'distance' | 'time' | 'climb' }
   | { kind: 'solo'; id: 'journey' | 'workout-2h' | 'climb-2000' | 'streak-7' }
-  | { kind: 'secret'; id: 'spqr' }
+  /** Found, not earned: the Roman set's word typed on the Wardrobe, or the brainrot one typed anywhere. */
+  | { kind: 'secret'; id: 'spqr' | 'mog' }
 
 /**
  * Which minutes the minutes ladder counts: rides only (moving time, as `hours` does), or the other sports CrankHog

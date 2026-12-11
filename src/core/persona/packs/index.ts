@@ -6,6 +6,7 @@ import { ANGRY_GOOSE } from './angry-goose'
 import { BARACK } from './barack'
 import { BIBI } from './bibi'
 import { CHARLIE_KIRK } from './charlie-kirk'
+import { CLAV } from './clav'
 import { DATA_NERD } from './data-nerd'
 import { DISAPPOINTED_DAD } from './disappointed-dad'
 import { DJ_KHALED } from './dj-khaled'
@@ -34,6 +35,7 @@ export { ANGRY_GOOSE } from './angry-goose'
 export { BARACK } from './barack'
 export { BIBI } from './bibi'
 export { CHARLIE_KIRK } from './charlie-kirk'
+export { CLAV } from './clav'
 export { DATA_NERD } from './data-nerd'
 export { DISAPPOINTED_DAD } from './disappointed-dad'
 export { DJ_KHALED } from './dj-khaled'
@@ -86,6 +88,7 @@ export const PACKS: readonly PersonaPack[] = [
   IRON_MIKE,
   ERIC_ANDRE,
   DJ_KHALED,
+  CLAV,
 ]
 
 const BY_ID = new Map(PACKS.map((p) => [p.meta.id, p]))

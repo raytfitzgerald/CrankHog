@@ -74,7 +74,9 @@ describe('CoachSection', () => {
     expect([...picker.querySelectorAll('h3')].map((h) => h.textContent)).toEqual(['Characters', 'Famous faces', 'Your coaches'])
     expect(within(screen.getByRole('region', { name: 'Famous faces' })).queryByTestId('persona-drill-sergeant')).toBeNull()
     expect(within(screen.getByRole('region', { name: 'Famous faces' })).getByTestId('persona-trump')).toBeTruthy()
-    for (const p of PACKS) {
+    // every persona but the one behind a secret the rider hasn't found
+    expect(screen.queryByTestId('persona-clav')).toBeNull()
+    for (const p of PACKS.filter((p) => p.meta.id !== 'clav')) {
       const card = screen.getByTestId(`persona-${p.meta.id}`)
       expect(card.textContent).toContain(p.meta.name)
       expect(card.textContent).toContain(p.meta.tagline)

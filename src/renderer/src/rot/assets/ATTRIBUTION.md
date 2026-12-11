@@ -6,9 +6,10 @@ Every picture in this folder, where it came from and what was done to it. All we
 
 The talking heads were cut out with `scripts/toon-cutout.swift` (a head and a jaw that drops to talk), like the coach caricatures.
 
+Clavicular's other head, from the Wikimedia photo, is the Clav coach's own (`coach/toon/heads/clav-nyfw-2026-*.webp`), credited in that folder's ATTRIBUTION.md.
+
 | Files | Source | Credit | Licence |
 |---|---|---|---|
-| `clavicular-nyfw-head.webp`, `-jaw.webp` | [Peters, Braden Eric (2 out of 2) (3x4 cropped and red eyes removed).jpg](https://commons.wikimedia.org/wiki/File:Peters,_Braden_Eric_(2_out_of_2)_(3x4_cropped_and_red_eyes_removed).jpg), New York Fashion Week, February 2026 | Taryn Segal | [Free Art License 1.3](https://artlibre.org/licence/lal/en/); these cut-outs are under the same licence |
 | `clavicular-frame-head.webp`, `-jaw.webp` | The "frame mogged" still, as posted by @biggerboy111 on X ([Daily Dot](https://dailydot.com/clavicular-frame-mogged-meme)) | Still from Clavicular's Kick stream, February 2026 | Used as commentary and parody |
 | `frat-lord-head.webp`, `-jaw.webp`, `frame-mog.webp` | The same still, [Know Your Meme](https://knowyourmeme.com/memes/clavicular-frame-mogged-by-asu-frat-leader) | Still from Clavicular's Kick stream; Varis Gilaj ("ASU frat leader", his own Kick channel's bio) | Used as commentary and parody |
 
