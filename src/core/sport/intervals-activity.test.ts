@@ -28,7 +28,7 @@ describe('planIntervalsSync', () => {
   it('adds a Garmin run and a squash game, each in its sport group, with intervals.icu’s load', () => {
     const p = plan([icu('i1', t(15)), icu('i2', t(19), { type: 'Squash', name: '', distance: 0, icu_training_load: 70 })])
     expect(p.put).toEqual([
-      { id: 'icu-i1', startedAt: t(15), sport: 'Run', name: 'Morning Run', movingS: 2400, distanceM: 8000, avgHr: 150, maxHr: 172, icuLoad: 52, group: 'run', externalId: 'i1' },
+      { id: 'icu-i1', startedAt: t(15), sport: 'Run', name: 'Morning Run', movingS: 2400, distanceM: 8000, avgHr: 150, maxHr: 172, icuLoad: 52, group: 'run', externalId: 'i1', climbM: null, elapsedS: null },
       expect.objectContaining({ id: 'icu-i2', name: 'Squash', group: 'other', distanceM: null, icuLoad: 70 }),
     ])
     expect(p.counts).toMatchObject({ added: 2, updated: 0 })
@@ -42,6 +42,15 @@ describe('planIntervalsSync', () => {
 
   it('keeps an outdoor ride from Garmin as a ride in volume', () => {
     expect(plan([icu('r', t(9), { type: 'GravelRide' })]).put[0]!.group).toBe('ride')
+  })
+
+  it('keeps a ride’s climbing and its time start to finish, and fills them in on one synced before they were kept', () => {
+    const ride = icu('r', t(9), { type: 'Ride', distance: 90_000, moving_time: 10_080, total_elevation_gain: 158.4, elapsed_time: 10_186 })
+    expect(plan([ride]).put[0]).toMatchObject({ climbM: 158, elapsedS: 10_186 })
+    const before = { id: 'icu-r', startedAt: t(9), source: 'intervals' as const, externalId: 'r', sport: 'Ride', name: 'Morning Run', movingS: 10_080, distanceM: 90_000, avgHr: 150, maxHr: 172, icuLoad: 52, group: 'ride' as const }
+    const again = plan([ride], [before])
+    expect(again.put[0]).toMatchObject({ id: 'icu-r', climbM: 158 })
+    expect(again.counts).toMatchObject({ updated: 1 })
   })
 
   it('matches a run already imported from its FIT file instead of adding it twice', () => {

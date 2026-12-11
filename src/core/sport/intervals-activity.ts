@@ -28,6 +28,10 @@ export interface IcuActivity {
   icu_training_load: number | null
   source: string | null
   external_id: string | null
+  /** Metres climbed (a past race's climbing, for the crew race line: core/crew-race/calibrate.ts). */
+  total_elevation_gain?: number | null
+  /** Seconds start to finish, stops and all. */
+  elapsed_time?: number | null
 }
 
 /** What the sync needs to know about an activity already stored. One it synced before carries its fields, so an unchanged one isn't written again. */
@@ -51,6 +55,10 @@ export interface SyncedActivity {
   icuLoad: number | null
   group: SportGroup
   externalId: string
+  /** Metres climbed, when intervals.icu has it. */
+  climbM: number | null
+  /** Seconds start to finish, when intervals.icu has it. */
+  elapsedS: number | null
 }
 
 export interface SyncInput {
@@ -73,7 +81,7 @@ export interface SyncPlan {
   counts: { added: number; updated: number; unchanged: number; removed: number; ownUploads: number; rides: number; hidden: number }
 }
 
-const SYNCED_FIELDS = ['startedAt', 'sport', 'name', 'movingS', 'distanceM', 'avgHr', 'maxHr', 'icuLoad', 'group'] as const
+const SYNCED_FIELDS = ['startedAt', 'sport', 'name', 'movingS', 'distanceM', 'avgHr', 'maxHr', 'icuLoad', 'group', 'climbM', 'elapsedS'] as const
 
 /** Whether a stored row already says what intervals.icu says. */
 const unchanged = (stored: StoredActivityRef, next: SyncedActivity) => SYNCED_FIELDS.every((k) => (stored[k] ?? null) === (next[k] ?? null))
@@ -148,6 +156,8 @@ export function planIntervalsSync(input: SyncInput): SyncPlan {
       icuLoad: a.icu_training_load,
       group: groupOfIntervalsType(a.type),
       externalId: a.id,
+      climbM: a.total_elevation_gain != null && a.total_elevation_gain >= 0 ? Math.round(a.total_elevation_gain) : null,
+      elapsedS: a.elapsed_time != null && a.elapsed_time > 0 ? Math.round(a.elapsed_time) : null,
     }
     if (known && unchanged(known, row)) {
       counts.unchanged++

@@ -62,7 +62,7 @@ describe('intervals.icu planned workouts', () => {
 })
 
 describe('intervals.icu activities', () => {
-  const garminRun = { id: 'i101', start_date_local: '2026-11-18T07:00:00', start_date: '2026-11-18T15:00:00Z', type: 'Run', name: 'Morning Run', moving_time: 2400, distance: 8000, average_heartrate: 150, max_heartrate: 172, icu_training_load: 52, source: 'GARMIN_CONNECT', external_id: null, icu_ftp: 250 }
+  const garminRun = { id: 'i101', start_date_local: '2026-11-18T07:00:00', start_date: '2026-11-18T15:00:00Z', type: 'Run', name: 'Morning Run', moving_time: 2400, distance: 8000, average_heartrate: 150, max_heartrate: 172, icu_training_load: 52, source: 'GARMIN_CONNECT', external_id: null, icu_ftp: 250, total_elevation_gain: 42.5, elapsed_time: 2460 }
 
   it('asks for activities in a date range and trims each one', async () => {
     const { client, seen } = await fakeIntervals([garminRun])
@@ -72,7 +72,7 @@ describe('intervals.icu activities', () => {
     expect(Object.fromEntries(seen[0]!.query)).toEqual({ oldest: '2026-11-04', newest: '2026-11-18' })
     expect(res).toEqual({
       fromStrava: 0,
-      activities: [{ id: 'i101', start_date_local: '2026-11-18T07:00:00', start_date: '2026-11-18T15:00:00Z', type: 'Run', name: 'Morning Run', moving_time: 2400, distance: 8000, average_heartrate: 150, max_heartrate: 172, icu_training_load: 52, source: 'GARMIN_CONNECT', external_id: null }],
+      activities: [{ id: 'i101', start_date_local: '2026-11-18T07:00:00', start_date: '2026-11-18T15:00:00Z', type: 'Run', name: 'Morning Run', moving_time: 2400, distance: 8000, average_heartrate: 150, max_heartrate: 172, icu_training_load: 52, source: 'GARMIN_CONNECT', external_id: null, total_elevation_gain: 42.5, elapsed_time: 2460 }],
     })
   })
 

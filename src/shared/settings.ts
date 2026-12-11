@@ -2,6 +2,7 @@
 // Rides, workouts, the athlete profile and FTP history live in the renderer's
 // IndexedDB; this file holds what main needs at startup or across windows.
 import { z } from 'zod'
+import { RACE_KINDS, type RaceKind } from '@core/crew-race/types'
 import { DEFAULT_BODY_CHOICE, DEFAULT_OUTFIT, PET_NAME_MAX } from '@core/wardrobe'
 
 export const DeviceRoleSchema = z.enum(['trainer', 'hr', 'power', 'cadence', 'coreTemp', 'smo2', 'fan'])
@@ -191,6 +192,18 @@ export const SharePrefsSchema = z.object({
   notes: z.boolean().default(true),
 })
 
+/** A past race the rider typed in for their crew race line: its day, kind, bike course length and climbing, and split. */
+export const PastRaceSchema = z.object({
+  id: z.string().min(1).max(40),
+  name: z.string().max(80),
+  on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  kind: z.enum(RACE_KINDS as unknown as [RaceKind, ...RaceKind[]]),
+  distanceM: z.number().min(1000).max(400_000),
+  climbM: z.number().min(0).max(10_000),
+  splitS: z.number().int().min(300).max(86_400),
+})
+export type PastRaceEntry = z.infer<typeof PastRaceSchema>
+
 /** Community (src/core/community): whether friends see this rider's rides, and how much of each (Settings → Community). */
 export const CommunityPrefsSchema = z.object({
   shareRides: z.boolean().default(true),
@@ -225,6 +238,17 @@ export const CommunityPrefsSchema = z.object({
   raceTicks: z.record(z.string().max(40), z.array(z.string().max(80)).max(300)).default({}),
   /** The wire across the top of a crew's page: the latest from the crew, on a loop. */
   wire: z.boolean().default(true),
+  /**
+   * Past races the rider added to tune their crew race line (core/crew-race/calibrate.ts): never shared, only the line
+   * is. An entry this version can't hold is dropped on its own.
+   */
+  pastRaces: z
+    .preprocess((v) => (Array.isArray(v) ? v.filter((x) => PastRaceSchema.safeParse(x).success).slice(-30) : v), z.array(PastRaceSchema).max(30))
+    .catch([]),
+  /** Past races found in the rider's synced rides (their activity ids) that they said don't count. */
+  pastRacesOff: z
+    .preprocess((v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x.length <= 80).slice(-200) : v), z.array(z.string().max(80)).max(200))
+    .catch([]),
 })
 
 /** An outfit slot: an id this version can't hold (a later version's, or a bad value) is worn as the slot's default. */

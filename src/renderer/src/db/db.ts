@@ -106,6 +106,10 @@ export interface OtherActivity {
   notes?: string
   /** The intervals.icu activity id, once matched to one. */
   externalId?: string
+  /** Metres climbed, from intervals.icu (a past race's climbing tunes the crew race line). */
+  climbM?: number | null
+  /** Seconds start to finish, stops and all, from intervals.icu. */
+  elapsedS?: number | null
 }
 
 export interface KvEntry {

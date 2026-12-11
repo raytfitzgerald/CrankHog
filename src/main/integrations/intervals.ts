@@ -43,6 +43,10 @@ export interface IntervalsActivity {
   source: string | null
   /** The id the uploader gave it; CrankHog's own uploads are "freegaz-…". */
   external_id: string | null
+  /** Metres climbed, when intervals.icu has it. */
+  total_elevation_gain?: number | null
+  /** Seconds start to finish, stops and all. */
+  elapsed_time?: number | null
 }
 
 /** A planned workout CrankHog sends to intervals.icu. */
@@ -259,5 +263,7 @@ function toActivity(raw: unknown): IntervalsActivity | 'strava' | null {
     icu_training_load: num(a.icu_training_load, 2000),
     source,
     external_id: str(a.external_id, 200),
+    total_elevation_gain: num(a.total_elevation_gain, 20_000),
+    elapsed_time: num(a.elapsed_time, 7 * 86_400),
   }
 }

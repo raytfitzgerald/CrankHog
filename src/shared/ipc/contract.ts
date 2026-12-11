@@ -599,6 +599,8 @@ export const invoke = {
             icu_training_load: z.number().min(0).max(2000).nullable(),
             source: z.string().max(40).nullable(),
             external_id: z.string().max(200).nullable(),
+            total_elevation_gain: z.number().min(0).max(20_000).nullable().optional(),
+            elapsed_time: z.number().min(0).max(7 * 86_400).nullable().optional(),
           }),
         )
         .max(1000),

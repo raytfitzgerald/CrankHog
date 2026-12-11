@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PmcRow } from '../metrics/pmc'
-import { boundTake, clipNote, lineDue, lineMove, lineOf, nextRaceCard, previousLine, readRaceCard, RETAKE_MOVE, SPREAD_MAX, SPREAD_MIN, SPREAD_MOVE, takeDue, trainingStatus, WEEKLY_MOVE, type CoachTake } from './card'
+import { boundTake, clipNote, LINE_MODEL, lineDue, lineMove, lineOf, nextRaceCard, previousLine, readRaceCard, RETAKE_MOVE, SPREAD_MAX, SPREAD_MIN, SPREAD_MOVE, takeDue, trainingStatus, WEEKLY_MOVE, type CoachTake } from './card'
 import { dateKeyToMs } from '../workout/schedule'
 import { courseRoute, readCourse, shareCourse } from './course'
 import { cleanInfo, hasHeights, infoHasBlockedWords, raceWebsite, readInfo, websiteHost } from './info'
@@ -47,6 +47,21 @@ describe('nextRaceCard', () => {
     expect(lineMove(mon)).toBe(-130)
     expect(previousLine('u1', mon)).toEqual({ userId: 'u1', centerS: 10_000, sigmaS: 500 })
     expect(mon.weeks.map((w) => w.week)).toEqual(['2026-11-30', '2026-12-07'])
+  })
+
+  it('sets again at once, inside the week’s band, a line an older model set, and says which model set it', () => {
+    const tue = nextRaceCard(null, model(10_000), null, null, on('2026-12-08'))
+    expect(tue.model).toBe(LINE_MODEL)
+    expect(lineDue(tue, on('2026-12-09').now, 'race')).toBe(false)
+    // a card from before the model was written down counts as model 1
+    const old = readRaceCard({ ...tue, model: undefined })!
+    expect(old.model).toBe(1)
+    expect(lineDue(old, on('2026-12-09').now, 'race')).toBe(true)
+    const wed = nextRaceCard(old, model(11_700), null, null, on('2026-12-09'))
+    expect(wed.line!.centerS).toBe(Math.floor(10_000 * (1 + RETAKE_MOVE)))
+    expect(wed.model).toBe(LINE_MODEL)
+    // a newer model's line is never set again by this one
+    expect(lineDue({ ...wed, model: LINE_MODEL + 1 }, on('2026-12-10').now, 'race')).toBe(false)
   })
 
   it('sets a fresh line at once when the race changes', () => {

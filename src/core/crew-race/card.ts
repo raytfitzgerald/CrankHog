@@ -14,6 +14,13 @@ import { addDays, dateKey, dateKeyToMs, type DateKey } from '../workout/schedule
 import type { Line } from './types'
 
 export const RACE_CARD_VERSION = 1
+/**
+ * The line model (core/crew-race/predict.ts and calibrate.ts) this version sets lines with. 2: race roads, the course's
+ * overhead, a training stress budget for a triathlon's pacing, an FTP checked against recent power, and the rider's own
+ * past races. A line set by an older model is set again at once, inside the week's band, so a better model doesn't wait
+ * for Monday; an older device never sets again a newer model's line, so two devices never take turns.
+ */
+export const LINE_MODEL = 2
 /** How many weeks of lines the card keeps. */
 export const CARD_WEEKS = 16
 /** The database takes a card up to this, bytes of jsonb text (supabase/migrations/*_crew_races.sql). */
@@ -99,6 +106,8 @@ export interface RaceCard {
   coach: CoachTake | null
   /** What the line was set against (the race as it was then): a change to the race sets a fresh line. */
   basis: string | null
+  /** The line model that set it (LINE_MODEL); cards from before it say none, and count as model 1. */
+  model?: number
 }
 
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x))
@@ -171,6 +180,7 @@ export function readRaceCard(raw: unknown): RaceCard | null {
     status: typeof c.status === 'string' && c.status in STATUS_LABEL ? c.status : null,
     coach: readTake(c.coach),
     basis: typeof c.basis === 'string' ? c.basis : null,
+    model: num(c.model) ?? 1,
   }
 }
 
@@ -179,10 +189,11 @@ export function boundTake(t: { shiftPct: number; spread: number }): { shiftPct: 
   return { shiftPct: clamp(Number.isFinite(t.shiftPct) ? t.shiftPct : 0, -AI_SHIFT_MAX_PCT, AI_SHIFT_MAX_PCT), spread: clamp(Number.isFinite(t.spread) ? t.spread : 1, AI_SPREAD.min, AI_SPREAD.max) }
 }
 
-/** Whether the line moves now: none yet, a new week since it was set (lines move on Mondays), or a changed race. */
+/** Whether the line moves now: none yet, a new week since it was set (lines move on Mondays), a changed race, or a line an older model set. */
 export function lineDue(card: RaceCard | null, now: number, basis: string): boolean {
   if (!card?.line) return true
   if (card.basis !== basis) return true
+  if ((card.model ?? 1) < LINE_MODEL) return true
   return mondayOf(dateKey(now)) !== mondayOf(dateKey(card.line.at))
 }
 
@@ -258,6 +269,7 @@ export function nextRaceCard(
     status,
     coach: used,
     basis: at.basis,
+    model: LINE_MODEL,
   }
 }
 
