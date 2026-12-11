@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.2.5',
+    title: 'Your crew race prediction is more realistic, and tunes itself to how you really race.',
+    points: [
+      "It checks your FTP against what your recent rides say, and paces a triathlon's bike the way it's really ridden.",
+      'Past triathlons tune it: found in your intervals.icu activities or ride files, or added by you under the pacing plan.',
+      "Road to race day goes back to the chart's first week, even for riders who joined the race late.",
+    ],
+  },
+  {
     version: '2.2.4',
     title: "The race poster keeps you in view, and names who's still out.",
     points: [
