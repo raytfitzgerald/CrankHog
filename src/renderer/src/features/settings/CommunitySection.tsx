@@ -213,7 +213,7 @@ export function CommunitySection() {
     <>
       <Section
         title="Sharing with friends"
-        description="What your friends see of your rides on the Community page. Only friends, only rides from the last five weeks, and never simulated rides or where you rode. Changes reach your rides already shared within a minute."
+        description="What your friends see of your rides on the Community page. Only friends, and never simulated rides or where you rode. Rides from the last five weeks go up; your rides from 5 to 13 weeks back that you did before you made your account go up too, as totals only (time, distance and climbing), so your hours count in a crew race from the start. Rides already shared stay shared after that. Changes reach your rides already shared within a minute."
       >
         <Field
           label="Share my rides with friends"

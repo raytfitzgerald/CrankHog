@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { activityFromRide, activityWkg, powerTrace, shouldShare, type FeedActivity } from './activity'
+import { activityFromRide, activityWkg, HOURS_WINDOW_DAYS, powerTrace, SHARE_WINDOW_DAYS, shouldShare, shouldShareTotals, TOTALS_ONLY_KINDS, type FeedActivity } from './activity'
 import { challengeProgress, challengesFor, daysLeft, formatFriendCode, leaderboard, monthKey, monthStart, periodWindow, timeAgo, weekStart, type Rider } from './boards'
 import type { RideSummary } from '../ride/types'
 
@@ -37,6 +37,24 @@ describe('what goes to the feed', () => {
     expect(shouldShare({ simulated: true, startedAt: now - DAY, movingS: 1800 }, now)).toBe(false)
     expect(shouldShare({ simulated: false, startedAt: now - 40 * DAY, movingS: 1800 }, now)).toBe(false)
     expect(shouldShare({ simulated: false, startedAt: now - DAY, movingS: 30 }, now)).toBe(false)
+  })
+
+  it('shares the totals of a new rider’s rides too old for the feed, as far back as Road to race day’s twelve UTC weeks reach', () => {
+    const at = (days: number, extra: { simulated?: boolean; movingS?: number } = {}) => ({ simulated: false, startedAt: now - days * DAY, movingS: 1800, ...extra })
+    // a rider who made their account today: the feed's rides are the feed's; past it, totals, back past the chart's first Monday
+    expect(shouldShareTotals(at(1), now, now)).toBe(false)
+    expect(shouldShareTotals(at(SHARE_WINDOW_DAYS + 1), now, now)).toBe(true)
+    expect(shouldShareTotals(at(12 * 7), now, now)).toBe(true)
+    expect(HOURS_WINDOW_DAYS).toBeGreaterThanOrEqual(12 * 7 + 6)
+    expect(shouldShareTotals(at(HOURS_WINDOW_DAYS + 1), now, now)).toBe(false)
+    expect(shouldShareTotals(at(50, { simulated: true }), now, now)).toBe(false)
+    expect(shouldShareTotals(at(50, { movingS: 30 }), now, now)).toBe(false)
+    // a rider with an account six weeks old: only rides from before it (nothing with friends is older); not known: none
+    expect(shouldShareTotals(at(50), now, now - 42 * DAY)).toBe(true)
+    expect(shouldShareTotals(at(40), now, now - 42 * DAY)).toBe(false)
+    expect(shouldShareTotals(at(50), now, null)).toBe(false)
+    // and they're never feed cards
+    expect(TOTALS_ONLY_KINDS).toEqual(['synced', 'older'])
   })
 
   it('makes a summary with no recording in it', () => {

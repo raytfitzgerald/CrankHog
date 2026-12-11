@@ -35,6 +35,9 @@ export interface ActivityPush {
   extras?: RideExtras | null
 }
 
+/** How a push goes up: over what's there, only where nothing is (`keep`), or only over the same kind of row (`refresh`). */
+export type PublishHow = 'upsert' | 'keep' | 'refresh'
+
 /** A ride in the feed, the rider's own or a friend's. Its page (detail and charts) is fetched on its own. */
 export interface FeedActivity extends Omit<ActivityPush, 'detail' | 'streamsPath'> {
   id: string
@@ -80,9 +83,75 @@ export interface SyncedRideInput {
 /** Whether an activity is a ride synced from intervals.icu: one done outside CrankHog (one done here is a ride in the history). */
 export const isSyncedRide = (a: SyncedRideInput): boolean => a.source === 'intervals' && activityGroup(a) === 'ride'
 
-/** Whether a synced ride goes up: as a ride does (shouldShare), long enough to count and recent. */
-export function shouldShareSynced(a: SyncedRideInput, now: number): boolean {
-  return isSyncedRide(a) && a.movingS >= 60 && a.startedAt >= now - SHARE_WINDOW_DAYS * 86_400_000 && a.startedAt <= now + 86_400_000
+/**
+ * How far back a new rider's totals go up: Road to race day's twelve UTC weeks (crew_race_hours) and one to spare, so a
+ * rider new to Community has their hours there from the start, not only from the feed's five weeks.
+ */
+export const HOURS_WINDOW_DAYS = 91
+
+/**
+ * Whether a ride past the feed's five weeks is one from before the rider made their account (`joinedAt`, ms), inside
+ * the hours' reach. Only those go up as totals: nothing a rider does with friends (a duel, a crew, a challenge) is
+ * older than their account, so a finished duel or challenge never changes; an existing rider's window stays five weeks.
+ */
+const beforeJoining = (startedAt: number, now: number, joinedAt: number | null): boolean =>
+  joinedAt !== null && startedAt < joinedAt && startedAt < now - SHARE_WINDOW_DAYS * 86_400_000 && startedAt >= now - HOURS_WINDOW_DAYS * 86_400_000
+
+/**
+ * The kind a CrankHog ride from before the feed's window goes up as, when it never went up in full and is from before
+ * the rider made their account (a rider new to Community): its time, distance and climbing, summed with the rest (`ride_total`), never a card in the feed or a ride
+ * to open.
+ */
+export const OLDER_RIDE_KIND = 'older'
+
+/** The kinds that go up as totals only: summed with the rides, left out of the feed. */
+export const TOTALS_ONLY_KINDS: readonly string[] = [SYNCED_RIDE_KIND, OLDER_RIDE_KIND]
+
+/**
+ * Whether a synced ride goes up: long enough to count, and from the feed's five weeks, or further back from before the
+ * rider made their account (`joinedAt`, ms; null: not known, five weeks).
+ */
+export function shouldShareSynced(a: SyncedRideInput, now: number, joinedAt: number | null = null): boolean {
+  if (!isSyncedRide(a) || a.movingS < 60 || a.startedAt > now + 86_400_000) return false
+  return a.startedAt >= now - SHARE_WINDOW_DAYS * 86_400_000 || beforeJoining(a.startedAt, now, joinedAt)
+}
+
+/**
+ * Whether a ride too old for the feed (shouldShare) goes up as its totals: real, long enough to count, and from before
+ * the rider made their account (`joinedAt`, ms; null: not known, none), inside the hours' reach.
+ */
+export function shouldShareTotals(ride: Pick<RideSummary, 'simulated' | 'startedAt' | 'movingS'>, now: number, joinedAt: number | null): boolean {
+  return !ride.simulated && ride.movingS >= 60 && beforeJoining(ride.startedAt, now, joinedAt)
+}
+
+/** A totals-only push: time, distance and climbing, nothing else. */
+const totalsOnly = (rideId: string, startedAt: number, name: string, kind: string, movingS: number, distanceM: number | null | undefined, climbM: number | null | undefined): ActivityPush => ({
+  rideId,
+  startedAt,
+  name: name.slice(0, 120),
+  kind,
+  movingS: Math.max(0, Math.round(movingS)),
+  distanceM: Math.max(0, Math.round(distanceM ?? 0)),
+  climbM: climbM && climbM > 0 ? Math.round(climbM) : null,
+  kj: 0,
+  tss: null,
+  avgPower: null,
+  np: null,
+  avgHr: null,
+  ftpW: null,
+  weightKg: null,
+  powerTrace: null,
+  detail: null,
+  streamsPath: null,
+  extras: null,
+})
+
+/**
+ * A CrankHog ride from before the feed's window as friends get it: its time, distance and climbing as a plain "Ride",
+ * never its name, power, heart rate or a page.
+ */
+export function activityTotalsFromRide(ride: Pick<RideSummary, 'id' | 'startedAt' | 'movingS' | 'distanceM' | 'elevationGainM'>): ActivityPush {
+  return totalsOnly(ride.id, ride.startedAt, 'Ride', OLDER_RIDE_KIND, ride.movingS, ride.distanceM, ride.elevationGainM)
 }
 
 /**
@@ -113,26 +182,7 @@ export function oneRidePerId<T extends SyncedRideInput>(rides: readonly T[]): T[
  * "Virtual ride"), never its own name (often where it was), its power, heart rate, or anything to open.
  */
 export function activityFromSynced(a: SyncedRideInput): ActivityPush {
-  return {
-    rideId: syncedRideId(a),
-    startedAt: a.startedAt,
-    name: typeName(a.sport).slice(0, 120),
-    kind: SYNCED_RIDE_KIND,
-    movingS: Math.max(0, Math.round(a.movingS)),
-    distanceM: Math.max(0, Math.round(a.distanceM ?? 0)),
-    climbM: a.climbM && a.climbM > 0 ? Math.round(a.climbM) : null,
-    kj: 0,
-    tss: null,
-    avgPower: null,
-    np: null,
-    avgHr: null,
-    ftpW: null,
-    weightKg: null,
-    powerTrace: null,
-    detail: null,
-    streamsPath: null,
-    extras: null,
-  }
+  return totalsOnly(syncedRideId(a), a.startedAt, typeName(a.sport), SYNCED_RIDE_KIND, a.movingS, a.distanceM, a.climbM)
 }
 
 /**

@@ -3,7 +3,7 @@ import { gunzipSync, strFromU8 } from 'fflate'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { recordsToStreams } from '@core/ride/streams'
 import type { RideRecord } from '@core/ride/recorder'
-import type { ActivityPush } from '@core/community/activity'
+import type { ActivityPush, PublishHow } from '@core/community/activity'
 import { DEFAULT_SHARE, type SharePrefs } from '@core/community/share'
 import type { ProfilePush } from '@cloud/community'
 import { db } from '../db/db'
@@ -26,10 +26,15 @@ function fakes() {
     blobs,
     client: {
       saveProfile: vi.fn(async (p: ProfilePush) => ({ ...p, userId: 'me', friendCode: 'ABCDEFGH' })),
-      // as Postgres does: an upsert that hits one row twice in a statement is refused, and nothing in it goes up
-      publish: vi.fn(async (acts: ActivityPush[]) => {
+      // as Postgres does: an upsert that hits one row twice in a statement is refused, and nothing in it goes up; `keep`
+      // goes up only where nothing is, `refresh` only over the same kind of row
+      publish: vi.fn(async (acts: ActivityPush[], how: PublishHow = 'upsert') => {
         if (new Set(acts.map((a) => a.rideId)).size < acts.length) throw new Error('21000: ON CONFLICT DO UPDATE command cannot affect row a second time')
-        acts.forEach((a) => published.set(a.rideId, a))
+        acts.forEach((a) => {
+          const had = published.get(a.rideId)
+          if ((how === 'keep' && had) || (how === 'refresh' && had?.kind !== a.kind)) return
+          published.set(a.rideId, a)
+        })
       }),
       unpublish: vi.fn(async (ids: string[]) => void ids.forEach((id) => published.delete(id))),
       unpublishSynced: vi.fn(async () => void [...published].forEach(([id, a]) => a.kind === 'synced' && published.delete(id))),
@@ -41,8 +46,9 @@ function fakes() {
   }
 }
 
-const run = (f: ReturnType<typeof fakes>, prefs: SharePrefs = DEFAULT_SHARE, p: ProfilePush = profile, syncedRides = true) =>
-  publishCommunity({ db: db(), client: f.client, blobs: f.store, profile: async () => p, prefs: () => prefs, syncedRides: () => syncedRides, now: () => now })
+/** `joinedAt`: when the rider made their account (by default today: a rider new to Community). */
+const run = (f: ReturnType<typeof fakes>, prefs: SharePrefs = DEFAULT_SHARE, p: ProfilePush = profile, syncedRides = true, joinedAt: number | null = now) =>
+  publishCommunity({ db: db(), client: f.client, blobs: f.store, profile: async () => p, prefs: () => prefs, syncedRides: () => syncedRides, joinedAt: async () => joinedAt, now: () => now })
 
 const chartsOf = (f: ReturnType<typeof fakes>, rideId: string) => decodeStreams(JSON.parse(strFromU8(gunzipSync(f.blobs.get(`community/${rideId}.json.gz`)!))))
 
@@ -53,7 +59,7 @@ beforeEach(async () => {
 
 describe('publishing to the feed', () => {
   it('by default sends the whole ride page and its charts, never file paths, uploads or positions', async () => {
-    await db().rides.bulkPut([ride('a'), ride('sim', { simulated: true }), ride('old', { startedAt: now - 60 * 86_400_000 })] as never)
+    await db().rides.bulkPut([ride('a'), ride('sim', { simulated: true }), ride('old', { startedAt: now - 120 * 86_400_000 })] as never)
     await db().rideStreams.put(recordsToStreams('a', records(600)))
     const f = fakes()
     expect(await run(f)).toEqual({ published: 1, removed: 0 })
@@ -96,7 +102,7 @@ describe('publishing to the feed', () => {
       // a run, a manual entry, and one too old: not rides synced from intervals.icu, or out of the window
       synced('icu-run', { sport: 'Run', group: 'run' }),
       synced('man-1', { source: 'manual' }),
-      synced('icu-old', { startedAt: now - 60 * 86_400_000 }),
+      synced('icu-old', { startedAt: now - 120 * 86_400_000 }),
     ] as never)
     const f = fakes()
     expect(await run(f)).toEqual({ published: 1, removed: 0 })
@@ -161,6 +167,100 @@ describe('publishing to the feed', () => {
     await run(f)
     await run(f, DEFAULT_SHARE, profile, false)
     expect(f.client.unpublishSynced).toHaveBeenCalledTimes(2)
+  })
+
+  it('puts rides too old for the feed up as totals only, for the crew race hours, never over a ride up in full', async () => {
+    const day = 86_400_000
+    await db().rides.bulkPut([
+      ride('recent'),
+      ride('older', { startedAt: now - 50 * day }),
+      // simulated, too short, or past the hours' reach: not at all
+      ride('older-sim', { startedAt: now - 50 * day, simulated: true }),
+      ride('older-short', { startedAt: now - 50 * day, movingS: 30 }),
+      ride('ancient', { startedAt: now - 120 * day }),
+    ] as never)
+    const f = fakes()
+    expect(await run(f)).toEqual({ published: 2, removed: 0 })
+    expect([...f.published.keys()].sort()).toEqual(['older', 'recent'])
+    expect(f.published.get('older')).toEqual({
+      rideId: 'older',
+      startedAt: now - 50 * day,
+      name: 'Ride',
+      kind: 'older',
+      movingS: 3600,
+      distanceM: 30_000,
+      climbM: 120,
+      kj: 0,
+      tss: null,
+      avgPower: null,
+      np: null,
+      avgHr: null,
+      ftpW: null,
+      weightKg: null,
+      powerTrace: null,
+      detail: null,
+      streamsPath: null,
+      extras: null,
+    })
+    expect(f.client.publish).toHaveBeenCalledWith([expect.objectContaining({ rideId: 'older' })], 'keep')
+    expect(f.blobs.has('community/older.json.gz')).toBe(false)
+    // nothing again while it's the same; deleted here, gone there
+    expect(await run(f)).toEqual({ published: 0, removed: 0 })
+    await db().rides.delete('older')
+    expect(await run(f)).toEqual({ published: 0, removed: 1 })
+    expect(f.published.has('older')).toBe(false)
+  })
+
+  it('keeps an existing rider to the feed’s five weeks but for rides from before they made their account, synced ones too', async () => {
+    const day = 86_400_000
+    await db().rides.bulkPut([ride('before', { startedAt: now - 50 * day }), ride('after', { startedAt: now - 38 * day })] as never)
+    const synced = (id: string, startedAt: number) => ({ id, startedAt, sport: 'Ride', subSport: null, name: 'Out and back', movingS: 3600, distanceM: 30_000, source: 'intervals', group: 'ride', externalId: id, climbM: 200 })
+    await db().activities.bulkPut([synced('icu-before', now - 50 * day), synced('icu-after', now - 38 * day), synced('icu-recent', now - 3 * day)] as never)
+    const f = fakes()
+    // an account made six weeks ago: a duel or challenge since then never sees a ride that wasn't up before
+    await run(f, DEFAULT_SHARE, profile, true, now - 42 * day)
+    expect([...f.published.keys()].sort()).toEqual(['before', `synced-${now - 50 * day}`, `synced-${now - 3 * day}`])
+    // not known (a blip): the feed's five weeks only
+    const g = fakes()
+    await db().syncState.clear()
+    await run(g, DEFAULT_SHARE, profile, true, null)
+    expect([...g.published.keys()]).toEqual([`synced-${now - 3 * day}`])
+  })
+
+  it('sends an older ride’s totals again when they change, only over its own totals row', async () => {
+    const day = 86_400_000
+    await db().rides.put(ride('older', { startedAt: now - 50 * day }) as never)
+    const f = fakes()
+    await run(f)
+    await db().rides.update('older', { movingS: 4000 })
+    f.client.publish.mockClear()
+    expect(await run(f)).toEqual({ published: 1, removed: 0 })
+    expect(f.client.publish).toHaveBeenCalledWith([expect.objectContaining({ rideId: 'older', movingS: 4000 })], 'refresh')
+    expect(f.published.get('older')?.movingS).toBe(4000)
+    // a full ride another device put up under it stays as it is
+    f.published.set('older', { ...f.published.get('older')!, kind: 'free', name: 'Ride older', avgPower: 200 })
+    await db().rides.update('older', { movingS: 4100 })
+    await run(f)
+    expect(f.published.get('older')).toEqual(expect.objectContaining({ kind: 'free', avgPower: 200, movingS: 4000 }))
+  })
+
+  it('leaves a ride that went up in full as it is once it’s too old for the feed, from this device or a new one', async () => {
+    const day = 86_400_000
+    await db().rides.put(ride('a', { startedAt: now - 2 * day }) as never)
+    const f = fakes()
+    // an account made the day after the ride: it went up in full as a recent ride
+    const joinedAt = async () => now - day
+    await run(f)
+    expect(f.published.get('a')?.kind).toBe('free')
+    // seven weeks on, on this device: it went up in full from here, so nothing goes
+    f.client.publish.mockClear()
+    await publishCommunity({ db: db(), client: f.client, blobs: f.store, profile: async () => profile, prefs: () => DEFAULT_SHARE, joinedAt, now: () => now + 47 * day })
+    expect(f.client.publish).not.toHaveBeenCalled()
+    // a device with no record of it (a new Mac, the iPhone) offers its totals, which never take the full ride's place
+    await db().syncState.clear()
+    await publishCommunity({ db: db(), client: f.client, blobs: f.store, profile: async () => profile, prefs: () => DEFAULT_SHARE, joinedAt, now: () => now + 47 * day })
+    expect(f.client.publish).toHaveBeenCalledWith([expect.objectContaining({ rideId: 'a', kind: 'older' })], 'keep')
+    expect(f.published.get('a')).toEqual(expect.objectContaining({ kind: 'free', name: 'Ride a', avgPower: 200 }))
   })
 
   it('sends nothing the second time, then only what changed, and takes deleted rides off', async () => {

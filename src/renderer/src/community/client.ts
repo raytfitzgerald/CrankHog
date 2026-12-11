@@ -1,6 +1,6 @@
 // The community calls, through the bridge: main relays them on the Mac, the
 // page makes them itself on the web and iPhone (platform/web-cloud.ts).
-import type { ActivityPush, FeedActivity, SharedActivity } from '@core/community/activity'
+import type { ActivityPush, FeedActivity, PublishHow, SharedActivity } from '@core/community/activity'
 import type {
   AddFriendResult,
   BlockedRider,
@@ -88,7 +88,10 @@ export const community = {
   addFriend: (who: string) => call<AddFriendResult>({ op: 'addFriend', who }),
   answerFriend: (from: string, accept: boolean) => call<void>({ op: 'answerFriend', from, accept }),
   removeFriend: (other: string) => call<void>({ op: 'removeFriend', other }),
-  publish: (activities: ActivityPush[]) => call<void>({ op: 'publish', activities }),
+  /** `keep`: only where nothing is up; `refresh`: only over the same kind of row (totals never take a full ride's place). */
+  publish: (activities: ActivityPush[], how: PublishHow = 'upsert') => call<void>({ op: 'publish', activities, ...(how !== 'upsert' ? { how } : {}) }),
+  /** When this rider made their account, ms. */
+  joinedAt: () => call<number | null>({ op: 'joinedAt' }),
   unpublish: (rideIds: string[]) => call<void>({ op: 'unpublish', rideIds }),
   unpublishSynced: () => call<void>({ op: 'unpublishSynced' }),
   activities: (from: number, to: number) => call<FeedActivity[]>({ op: 'activities', from, to }),

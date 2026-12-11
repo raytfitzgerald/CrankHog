@@ -185,6 +185,7 @@ const publish = () =>
     prefs: () => settingsStore.getState().community.share,
     syncedRides: () => settingsStore.getState().community.shareSyncedRides,
     shoutouts: () => settingsStore.getState().community.shoutouts,
+    joinedAt: community.joinedAt,
   })
 
 /** Publishes now, then refreshes: after a change in Settings → Community, say. */
