@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.2.4',
+    title: "The race poster keeps you in view, and names who's still out.",
+    points: [
+      "If you haven't joined your crew's race yet, your faded head comes first on the poster, so a big crew never pushes you off it.",
+      'With two others out besides you, the line names them: "Sam, Lee and you aren\'t in yet".',
+      "Accepting a crew invite no longer says it failed when only the crew list was slow to refresh.",
+    ],
+  },
+  {
     version: '2.2.3',
     title: "Your crew's race poster says who hasn't joined the race yet, and there's a way in from every tab.",
     points: [
