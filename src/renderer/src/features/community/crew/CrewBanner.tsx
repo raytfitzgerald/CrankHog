@@ -20,6 +20,7 @@ import { useNow } from '../../../ui/useNow'
 import { useReducedMotion } from '../../../ui/use-reduced-motion'
 import { WARDROBE_ACCENT } from '../../../wardrobe/store'
 import type { BannerRider, CrewBanner3D } from './crew-banner-3d'
+import { quietly } from '../../../app/stale-build'
 import { onFrame, paintArt, seedOf } from './figure-loop'
 
 
@@ -312,7 +313,8 @@ function Banner3D({
     }
     el.addEventListener('webglcontextlost', lost)
     void (async () => {
-      const m = await import('./crew-banner-3d')
+      // falls back to the pixel banner: a missing file here never reloads the page under a smack board post (quietly)
+      const m = await quietly(() => import('./crew-banner-3d'))
       // gone while the code came: no context made for nothing
       if (!live) return
       const s = await m.createCrewBanner3D(el, { reduceMotion: reduced, night: latest.current.night })

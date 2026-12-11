@@ -4,6 +4,7 @@
 // page loaded, it closes at once, rather than taking the page it was asked for
 // on down with it, mid-ride or mid-chat.
 import { lazy, useEffect, type ComponentType } from 'react'
+import { quietly } from '../../app/stale-build'
 
 interface Closes {
   onClose: () => void
@@ -16,7 +17,10 @@ function ClosesAtOnce({ onClose }: Closes) {
   return null
 }
 
-/** `React.lazy` for a picture that closes: a failed fetch closes it instead of throwing. */
+/**
+ * `React.lazy` for a picture that closes: a failed fetch closes it instead of throwing, and never reloads the web
+ * app for a new build the way a missing page part does (`quietly`).
+ */
 export function onDemand(load: () => Promise<ComponentType<Closes>>) {
-  return lazy<ComponentType<Closes>>(() => load().then((C) => ({ default: C }), () => ({ default: ClosesAtOnce })))
+  return lazy<ComponentType<Closes>>(() => quietly(load).then((C) => ({ default: C }), () => ({ default: ClosesAtOnce })))
 }

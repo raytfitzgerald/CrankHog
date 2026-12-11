@@ -13,6 +13,7 @@ import { Segmented } from '../../ui/Segmented'
 import { useIdle } from '../../ui/use-idle'
 import { ExpandButton } from '../ride/ExpandButton'
 import { realMapAllowed } from '../ride/ride-views'
+import { FailsQuietly } from '../../ui/FailsQuietly'
 
 const TileMap = lazy(() => import('./TileMap').then((m) => ({ default: m.TileMap })))
 
@@ -93,9 +94,11 @@ function JourneyMapCard({ course, tick, view, switcher, onExpand }: { course: Jo
       </div>
       <div className="mt-1 w-full">
         {allowed && !failed ? (
-          <Suspense fallback={<div className="w-full rounded-xl bg-panel-2" style={{ height: TILE_H }} />}>
-            <TileMap course={course} tick={tick} zoom={zoom} tilt={view === '3d'} height={TILE_H} labels={!idle} onFail={fail} />
-          </Suspense>
+          <FailsQuietly onFail={fail}>
+            <Suspense fallback={<div className="w-full rounded-xl bg-panel-2" style={{ height: TILE_H }} />}>
+              <TileMap course={course} tick={tick} zoom={zoom} tilt={view === '3d'} height={TILE_H} labels={!idle} onFail={fail} />
+            </Suspense>
+          </FailsQuietly>
         ) : (
           <RoadSketch course={course} tick={tick} zoom={zoom} />
         )}

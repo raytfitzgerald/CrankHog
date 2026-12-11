@@ -1,5 +1,6 @@
 import { createHashHistory, createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router'
 import { AppShell } from './AppShell'
+import { RouteError } from './RouteError'
 import { HomePage } from '../features/home/HomePage'
 import { DevicesPage } from '../features/devices/DevicesPage'
 import { RidePage } from '../features/ride/RidePage'
@@ -115,7 +116,7 @@ const routeTree = rootRoute.addChildren([
   routesRoute,
 ])
 
-export const router = createRouter({ routeTree, history: createHashHistory(), defaultPreload: false })
+export const router = createRouter({ routeTree, history: createHashHistory(), defaultPreload: false, defaultErrorComponent: RouteError })
 
 declare module '@tanstack/react-router' {
   interface Register {
