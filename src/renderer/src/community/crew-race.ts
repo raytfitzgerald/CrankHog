@@ -7,8 +7,8 @@
 // on their calendar too, so Home counts it down and a plan can build to it.
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
 import { RaceOddsSchema } from '@core/ai/schemas'
-import { boundTake, clipNote, daysOut, lineDue, nextRaceCard, NOTE_MAX, sameWeek, takeDue, trainingStatus, weeksOut, type CoachTake, type RaceCard } from '@core/crew-race/card'
-import { applyTuning, findPastRaces, isIndoorRide, mergePastRaces, tuneFromRaces, type PastRace, type Tuning } from '@core/crew-race/calibrate'
+import { boundTake, clipNote, daysOut, lineDue, nextRaceCard, NOTE_MAX, retuneDue, sameWeek, takeDue, trainingStatus, weeksOut, type CoachTake, type RaceCard } from '@core/crew-race/card'
+import { applyTuning, findPastRaces, isIndoorRide, mergePastRaces, tuneFromRaces, tuningKey, type PastRace, type Tuning } from '@core/crew-race/calibrate'
 import { courseRoute } from '@core/crew-race/course'
 import { predictionSpread, predictSplit, raceFtp, type Prediction, type RiderModel } from '@core/crew-race/predict'
 import { estimateFtp, mergeMmp } from '@core/metrics'
@@ -175,15 +175,15 @@ export interface MyPrediction {
   ftp: { setW: number; estimatedW: number | null; usedW: number }
 }
 
-/** This rider's prediction on the race's bike course, tuned by their past races, with its spread; null without a course. */
-export async function myPrediction(race: CrewRace, now = Date.now()): Promise<MyPrediction | null> {
+/** This rider's prediction on the race's bike course, tuned by their past races (worked out here unless given), with its spread; null without a course. */
+export async function myPrediction(race: CrewRace, now = Date.now(), tuned?: Tuning): Promise<MyPrediction | null> {
   const route = bikeRoute(race)
   if (!route) return null
   const me = await riderAt(now)
   if (!me) return null
   const model = predictSplit(route.profile, me.rider, { kind: race.kind, bunch: race.bunch, tempC: race.info.weather?.highC ?? null })
   if (!model) return null
-  const tuning = await myTuning(now)
+  const tuning = tuned ?? (await myTuning(now))
   const prediction = applyTuning(model, tuning.factor)
   const ftps = await ftpHistory()
   const lastFtp = [...ftps].reverse().find((f) => f.date <= now)
@@ -253,7 +253,14 @@ async function coachTake(race: CrewRace, model: { seconds: number; sigmaS: numbe
 
 /** Whether a fresh card says anything the one up doesn't. */
 const changed = (a: RaceCard | null, b: RaceCard) =>
-  !a || a.line?.centerS !== b.line?.centerS || a.line?.sigmaS !== b.line?.sigmaS || a.line?.note !== b.line?.note || a.status !== b.status || a.weeks.length !== b.weeks.length || b.at - a.at > DAY
+  !a ||
+  a.line?.centerS !== b.line?.centerS ||
+  a.line?.sigmaS !== b.line?.sigmaS ||
+  a.line?.note !== b.line?.note ||
+  a.status !== b.status ||
+  a.weeks.length !== b.weeks.length ||
+  (a.tuned ?? null) !== (b.tuned ?? null) ||
+  b.at - a.at > DAY
 
 /** A short fingerprint of a whole course: any change to any point changes it. */
 function courseHash(pts: readonly (number | null)[]): string {
@@ -286,15 +293,29 @@ export async function publishRaceCard(race: CrewRace, mine: RaceEntry, now = Dat
   const pmc = await pmcSeries(60).catch(() => [])
   const status = trainingStatus(pmc, daysOut(today, race.raceOn))
   const basis = raceBasis(race)
+  // the past races tuning the line: when they change, the line is set again at once, at any distance (retune_race_line)
+  const tuning = await myTuning(now)
+  const tuned = tuningKey(tuning)
+  const retune = retuneDue(mine.card, basis, tuned)
   const retake = mine.shares && takeDue(mine.card, now) && mine.card?.basis === basis && (await canTake())
   let card: RaceCard
-  if (mine.card?.line && !retake && !lineDue(mine.card, now, basis)) {
+  if (mine.card?.line && !retake && !retune && !lineDue(mine.card, now, basis)) {
     card = { ...mine.card, at: now, status }
   } else {
-    const model = await myPrediction(race, now)
+    const model = await myPrediction(race, now, tuning)
     const seconds = model ? { seconds: model.prediction.seconds, sigmaS: model.sigmaS } : null
     const coach = model && seconds && mine.shares ? await coachTake(race, { ...seconds, tunedBy: model.tuning.count }, now) : null
-    const at = { today, now, basis, retake, last: mine.lastLine }
+    const at: Parameters<typeof nextRaceCard>[4] = { today, now, basis, retake, last: mine.lastLine, tuned }
+    if (retune && seconds) {
+      const fresh = nextRaceCard(mine.card, seconds, status, coach, { ...at, retune: true })
+      try {
+        await community.retuneRaceLine(race.id, fresh, mine.shares)
+        return fresh
+      } catch {
+        // a database without retune_race_line yet: this week's band, keeping the old fingerprint so it's tried again
+        at.tuned = mine.card?.tuned ?? undefined
+      }
+    }
     card = nextRaceCard(mine.card, seconds, status, coach, at)
     if (changed(mine.card, card)) {
       try {

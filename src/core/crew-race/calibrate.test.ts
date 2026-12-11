@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { syntheticRoute } from '../routes/synthetic'
-import { applyTuning, findPastRaces, isIndoorRide, mergePastRaces, standInCourse, triKindFor, tuneFromRaces, TUNING, type ActivityForRaces, type PastRace } from './calibrate'
+import { applyTuning, findPastRaces, isIndoorRide, mergePastRaces, standInCourse, triKindFor, tuneFromRaces, TUNING, tuningKey, type ActivityForRaces, type PastRace } from './calibrate'
 import { predictSplit, type RiderModel } from './predict'
 
 const rider: RiderModel = { ftpW: 250, weightKg: 75, bikeKg: 8.5, cda: 0.35 }
@@ -151,5 +151,23 @@ describe('mergePastRaces and applyTuning', () => {
     expect(t.speedMps).toBeCloseTo(p.speedMps / 1.1, 6)
     expect(t.avgPowerW).toBe(p.avgPowerW)
     expect(applyTuning(p, 1)).toBe(p)
+  })
+})
+
+describe('tuningKey', () => {
+  it('changes when a race that counts is added, turned off or has its split changed, and not when one that doesn’t count comes or goes', () => {
+    const a = race('a', 10, 1.05)
+    const b = race('b', 80, 1.08)
+    const key = (races: PastRace[], off: string[] = []) => tuningKey(tuneFromRaces(races, () => rider, NOW, new Set(off)))
+    expect(key([])).toBe('none')
+    const one = key([a])
+    expect(one).toMatch(/^1:/)
+    expect(key([a, b])).not.toBe(one)
+    expect(key([a, b], ['b'])).toBe(one)
+    expect(key([{ ...a, splitS: a.splitS + 60 }])).not.toBe(one)
+    // a race too far off the model to count leaves the key as it was
+    expect(key([a, race('wrong', 30, 2)])).toBe(one)
+    // the same races in another order
+    expect(key([b, a])).toBe(key([a, b]))
   })
 })

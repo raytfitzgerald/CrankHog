@@ -36,7 +36,7 @@ function wireLines(state: CrewRaceState | null | undefined, posts: readonly Crew
   for (const e of state?.entries ?? []) {
     const move = lineMove(e.card)
     if (move === null || !e.card?.line || now - e.card.line.at > MOVE_NEWS || Math.abs(move) < 5) continue
-    out.push(`${e.userId === me ? 'Your' : `${e.name}’s`} line moved ${signedShort(move)} to ${formatSplit(e.card.line.centerS, true)}.`)
+    out.push(`${e.userId === me ? 'Your' : `${e.name}’s`} line moved ${signedShort(move)} to ${formatSplit(e.card.line.centerS, true)}${e.card.line.retuned ? ', tuned to past races' : ''}.`)
   }
   if (state?.hours.length) {
     const { weeks, hours } = hoursByWeek(state.hours, state.entries.map((e) => e.userId))

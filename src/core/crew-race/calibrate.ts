@@ -225,3 +225,20 @@ export function tuningWords(tuning: Tuning, modelSplit: string): string {
   if (off < 0.5) return `Your line is the model’s (${modelSplit}): ${races} agree with it.`
   return `${races} ${tuning.count === 1 ? 'puts' : 'put'} your line ${off} % ${tuning.factor > 1 ? 'slower' : 'faster'} than the model’s ${modelSplit}.`
 }
+
+/**
+ * A short fingerprint of the races that tune the line (each one counted, with its day, split, length and climbing):
+ * when it changes (a race found, added, edited, turned off or on), the line is set again at once (card.ts
+ * `retuneDue`). 'none' when no race counts.
+ */
+export function tuningKey(tuning: Tuning): string {
+  const counted = tuning.races.filter((r) => r.notCounted === null)
+  if (counted.length === 0) return 'none'
+  const text = counted
+    .map((r) => `${r.id}:${dateKey(r.at)}:${r.splitS}:${Math.round(r.distanceM)}:${Math.round(r.climbM)}`)
+    .sort()
+    .join('|')
+  let h = 2166136261
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619)
+  return `${counted.length}:${(h >>> 0).toString(36)}`
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PmcRow } from '../metrics/pmc'
-import { boundTake, clipNote, LINE_MODEL, lineDue, lineMove, lineOf, nextRaceCard, previousLine, readRaceCard, RETAKE_MOVE, SPREAD_MAX, SPREAD_MIN, SPREAD_MOVE, takeDue, trainingStatus, WEEKLY_MOVE, type CoachTake } from './card'
+import { boundTake, clipNote, LINE_MODEL, lineDue, lineMove, retuneDue, lineOf, nextRaceCard, previousLine, readRaceCard, RETAKE_MOVE, SPREAD_MAX, SPREAD_MIN, SPREAD_MOVE, takeDue, trainingStatus, WEEKLY_MOVE, type CoachTake } from './card'
 import { dateKeyToMs } from '../workout/schedule'
 import { courseRoute, readCourse, shareCourse } from './course'
 import { cleanInfo, hasHeights, infoHasBlockedWords, raceWebsite, readInfo, websiteHost } from './info'
@@ -251,6 +251,36 @@ describe('race facts', () => {
     const i = readInfo({ location: 'Somewhere', notes: ['A fine race'] })
     expect(infoHasBlockedWords(i)).toBe(false)
     expect(cleanInfo(i)).toEqual(i)
+  })
+})
+
+describe('a line tuned again to the rider’s past races', () => {
+  const on = (day: string) => ({ today: day, now: dateKeyToMs(day) + 12 * 3_600_000, basis: 'race' })
+  const model = (seconds: number) => ({ seconds, sigmaS: 500 })
+
+  it('is due when the races tuning it change, and for a card from before tuning, never for a card with no line or on another race', () => {
+    const tue = nextRaceCard(null, model(10_000), null, null, { ...on('2026-12-08'), tuned: 'none' })
+    expect(tue.tuned).toBe('none')
+    expect(retuneDue(tue, 'race', 'none')).toBe(false)
+    expect(retuneDue(tue, 'race', '1:abc')).toBe(true)
+    expect(retuneDue({ ...tue, tuned: undefined }, 'race', 'none')).toBe(true)
+    expect(retuneDue({ ...tue, line: null }, 'race', '1:abc')).toBe(false)
+    expect(retuneDue(tue, 'new course', '1:abc')).toBe(false)
+  })
+
+  it('moves any distance at once, says so, and keeps what it moved from', () => {
+    const tue = nextRaceCard(null, model(10_000), null, null, { ...on('2026-12-08'), tuned: 'none', last: null })
+    const wed = nextRaceCard(tue, { seconds: 12_500, sigmaS: 1_100 }, null, null, { ...on('2026-12-09'), tuned: '1:abc', retune: true, last: { centerS: 10_000, sigmaS: 500, at: tue.line!.at } })
+    expect(wed.line).toEqual(expect.objectContaining({ centerS: 12_500, sigmaS: 1_100, prevS: 10_000, retuned: true }))
+    expect(wed.tuned).toBe('1:abc')
+    expect(lineMove(wed)).toBe(2_500)
+    // read back as it went up
+    expect(readRaceCard(JSON.parse(JSON.stringify(wed)))).toEqual(wed)
+    // the next ordinary move is held to the new line, and isn't a retune
+    const thu = nextRaceCard(wed, model(14_000), null, null, { ...on('2026-12-15'), tuned: '1:abc', last: { centerS: 12_500, sigmaS: 1_100, at: wed.line!.at } })
+    expect(thu.line!.centerS).toBe(Math.floor(12_500 * (1 + WEEKLY_MOVE)))
+    expect(thu.line!.retuned).toBeUndefined()
+    expect(thu.tuned).toBe('1:abc')
   })
 })
 

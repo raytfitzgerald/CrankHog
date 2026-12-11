@@ -115,6 +115,7 @@ export const community = {
   sweepCrewPictures: () => call<number>({ op: 'sweepCrewPictures' }),
   leaveCrewRace: (race: string) => call<void>({ op: 'leaveCrewRace', race }),
   saveRaceCard: (race: string, card: RaceCard, shares: boolean) => call<void>({ op: 'saveRaceCard', race, card: card as unknown as Record<string, unknown>, shares }),
+  retuneRaceLine: (race: string, card: RaceCard, shares: boolean) => call<void>({ op: 'retuneRaceLine', race, card: card as unknown as Record<string, unknown>, shares }),
   saveRaceResult: (race: string, status: RaceResult['status'], seconds: number | null) => call<void>({ op: 'saveRaceResult', race, status, seconds }),
   raceEntries: (race: string) => call<RaceEntry[]>({ op: 'raceEntries', race }),
   askBookie: (race: string, user: string) => call<void>({ op: 'askBookie', race, user }),
