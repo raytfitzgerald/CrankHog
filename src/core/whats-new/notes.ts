@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.2.8',
+    title: 'CrankHog fits the iPhone better, and the web app picks up a new version on its own.',
+    points: [
+      "Added to an iPhone's Home Screen, the web app now fills the screen, with no blur over the top bar.",
+      'Added it before this version? Sign in to your account first, then remove the icon and add it again: removing it deletes what it keeps on the phone.',
+      'Held sideways, the sidebar stays clear of the Dynamic Island and the home bar.',
+      'When a new version goes up while the web app is open, it reloads once by itself, never during a ride or before you keep an FTP test result.',
+    ],
+  },
+  {
     version: '2.2.7',
     title: "Add your crew-mates as friends in one tap, and see when friends are on CrankHog.",
     points: [
