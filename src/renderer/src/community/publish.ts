@@ -49,12 +49,16 @@ export async function publishCommunity(deps: {
   syncedRides?: () => boolean
   /** Whether the coach's shout-outs go with rides (Settings → Community). */
   shoutouts?: () => boolean
+  /** When the rider made their account, ms: rides from before it, past the feed's weeks, go up as totals. */
+  joinedAt?: () => Promise<number | null>
   now?: () => number
 }): Promise<PublishResult> {
   const { db, client, blobs } = deps
   const now = (deps.now ?? Date.now)()
   const prefs = deps.prefs?.() ?? DEFAULT_SHARE
   const syncedOn = deps.syncedRides?.() ?? true
+  // not known (an older main process, a blip): the feed's five weeks only
+  const joinedAt = deps.joinedAt ? await deps.joinedAt().catch(() => null) : null
   const state = new Map(((await db.syncState.where('kind').equals(KIND).toArray()) as SyncStateRow[]).map((s) => [s.key, s]))
   const next: SyncStateRow[] = []
 
@@ -90,17 +94,21 @@ export async function publishCommunity(deps: {
   const ups: ActivityPush[] = []
   /** Totals that never take the place of a ride already up in full (a device with no record of it, say): put up only where none is. */
   const keepUps: ActivityPush[] = []
+  /** Totals this device put up before and that changed since: written only over a row that's still those totals. */
+  const refreshUps: ActivityPush[] = []
   const dropCharts: string[] = []
   for (const ride of rides) {
-    // a ride too old for the feed that never went up from here: its totals, so a rider new to Community has their
-    // hours in their crew's race (Road to race day) from the start; one that went up in full stays as it is
+    // a ride too old for the feed, from before the rider made their account, that never went up from here: its totals,
+    // so a rider new to Community has their hours in their crew's race (Road to race day) from the start; one that went
+    // up in full stays as it is
     if (!shouldShare(ride, now)) {
-      if (!shouldShareTotals(ride, now) || state.has(RIDE + ride.id)) continue
+      if (!shouldShareTotals(ride, now, joinedAt) || state.has(RIDE + ride.id)) continue
       const shared = activityTotalsFromRide(ride)
       const h = hashValue(shared)
       const key = TOTALS + ride.id
-      if (state.get(key)?.hash === h) continue
-      keepUps.push(shared)
+      const had = state.get(key)
+      if (had?.hash === h) continue
+      ;(had ? refreshUps : keepUps).push(shared)
       next.push({ id: stateId(key), kind: KIND, key, hash: h, rev: 0 })
       continue
     }
@@ -124,7 +132,7 @@ export async function publishCommunity(deps: {
   // crew hours (never the feed), unless the rider keeps them back
   const synced = syncedOn ? oneRidePerId((await db.activities.toArray()).filter(isSyncedRide)) : []
   for (const a of synced) {
-    if (!shouldShareSynced(a, now)) continue
+    if (!shouldShareSynced(a, now, joinedAt)) continue
     const shared = activityFromSynced(a)
     const h = hashValue(shared)
     const key = SYNCED + shared.rideId
@@ -133,7 +141,8 @@ export async function publishCommunity(deps: {
     next.push({ id: stateId(key), kind: KIND, key, hash: h, rev: 0 })
   }
   for (let i = 0; i < ups.length; i += 50) await client.publish(ups.slice(i, i + 50))
-  for (let i = 0; i < keepUps.length; i += 50) await client.publish(keepUps.slice(i, i + 50), true)
+  for (let i = 0; i < keepUps.length; i += 50) await client.publish(keepUps.slice(i, i + 50), 'keep')
+  for (let i = 0; i < refreshUps.length; i += 50) await client.publish(refreshUps.slice(i, i + 50), 'refresh')
   if (dropCharts.length > 0) await blobs.remove(dropCharts).catch(() => undefined)
 
   // rides deleted here come off the feed, charts and all; synced rides gone here, or kept back now, come off too
@@ -163,5 +172,5 @@ export async function publishCommunity(deps: {
   if (syncedGone.length > 0) await db.syncState.bulkDelete(syncedGone.map((id) => stateId(SYNCED + id)))
   if (syncedOn && state.has(SYNCED_OFF)) await db.syncState.delete(stateId(SYNCED_OFF))
   if (totalsGone.length > 0) await db.syncState.bulkDelete(totalsGone.map((id) => stateId(TOTALS + id)))
-  return { published: ups.length + keepUps.length, removed: gone.length + syncedGone.length + totalsOnlyGone.length }
+  return { published: ups.length + keepUps.length + refreshUps.length, removed: gone.length + syncedGone.length + totalsOnlyGone.length }
 }

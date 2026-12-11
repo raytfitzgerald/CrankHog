@@ -5,7 +5,7 @@
 // Whatever riders wrote goes through the word filter on its way down too, so
 // text from an older app or straight from the API is masked the same.
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { SYNCED_RIDE_KIND, TOTALS_ONLY_KINDS, type ActivityPush, type FeedActivity, type SharedActivity } from '@core/community/activity'
+import { SYNCED_RIDE_KIND, TOTALS_ONLY_KINDS, type ActivityPush, type PublishHow, type FeedActivity, type SharedActivity } from '@core/community/activity'
 import type { RideExtras } from '@core/community/extras'
 import { cleanText, hasBlockedWords } from '@core/community/filter'
 import { giftTexts } from '@core/community/gift'
@@ -488,13 +488,27 @@ export class CommunityApi {
     await this.check(this.client.rpc('remove_friend', { p_other: other }))
   }
 
-  /** Puts rides up, or, with `keep`, only those not up already (totals never take the place of a ride up in full). */
-  async publish(activities: readonly ActivityPush[], keep = false): Promise<void> {
+  /**
+   * Puts rides up. `keep`: only those not up already; `refresh`: only over a row that's still the same kind (an older
+   * ride's totals edited), so totals never take the place of a ride up in full from another device.
+   */
+  async publish(activities: readonly ActivityPush[], how: PublishHow = 'upsert'): Promise<void> {
     if (activities.length === 0) return
     const uid = await this.userId()
-    for (let i = 0; i < activities.length; i += 100) {
-      await this.check(this.client.from('activities').upsert(activities.slice(i, i + 100).map((a) => toActivity(a, uid)), { onConflict: 'user_id,ride_id', ignoreDuplicates: keep }))
+    if (how === 'refresh') {
+      for (const a of activities) await this.check(this.client.from('activities').update(toActivity(a, uid)).eq('user_id', uid).eq('ride_id', a.rideId).eq('kind', a.kind))
+      return
     }
+    for (let i = 0; i < activities.length; i += 100) {
+      await this.check(this.client.from('activities').upsert(activities.slice(i, i + 100).map((a) => toActivity(a, uid)), { onConflict: 'user_id,ride_id', ignoreDuplicates: how === 'keep' }))
+    }
+  }
+
+  /** When this rider made their account, ms (null signed out): nothing they did with friends is older. */
+  async joinedAt(): Promise<number | null> {
+    const { data } = await this.client.auth.getSession()
+    const at = Date.parse(data.session?.user?.created_at ?? '')
+    return Number.isFinite(at) ? at : null
   }
 
   async unpublish(rideIds: readonly string[]): Promise<void> {

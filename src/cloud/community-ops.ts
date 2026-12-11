@@ -31,9 +31,11 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.removeFriend(op.other)
     case 'publish':
       // the shape and size are checked by CommunityOpSchema; the ride page is the rider's own
-      return api.publish(op.activities as unknown as ActivityPush[], op.keep ?? false)
+      return api.publish(op.activities as unknown as ActivityPush[], op.how ?? 'upsert')
     case 'unpublish':
       return api.unpublish(op.rideIds)
+    case 'joinedAt':
+      return api.joinedAt()
     case 'unpublishSynced':
       return api.unpublishSynced()
     case 'activities':

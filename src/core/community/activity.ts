@@ -35,6 +35,9 @@ export interface ActivityPush {
   extras?: RideExtras | null
 }
 
+/** How a push goes up: over what's there, only where nothing is (`keep`), or only over the same kind of row (`refresh`). */
+export type PublishHow = 'upsert' | 'keep' | 'refresh'
+
 /** A ride in the feed, the rider's own or a friend's. Its page (detail and charts) is fetched on its own. */
 export interface FeedActivity extends Omit<ActivityPush, 'detail' | 'streamsPath'> {
   id: string
@@ -81,14 +84,22 @@ export interface SyncedRideInput {
 export const isSyncedRide = (a: SyncedRideInput): boolean => a.source === 'intervals' && activityGroup(a) === 'ride'
 
 /**
- * How far back a ride's totals go up: Road to race day's twelve UTC weeks (crew_race_hours) and one to spare, so a
+ * How far back a new rider's totals go up: Road to race day's twelve UTC weeks (crew_race_hours) and one to spare, so a
  * rider new to Community has their hours there from the start, not only from the feed's five weeks.
  */
 export const HOURS_WINDOW_DAYS = 91
 
 /**
- * The kind a CrankHog ride from before the feed's window goes up as, when it never went up in full (a rider new to
- * Community): its time, distance and climbing, summed with the rest (`ride_total`), never a card in the feed or a ride
+ * Whether a ride past the feed's five weeks is one from before the rider made their account (`joinedAt`, ms), inside
+ * the hours' reach. Only those go up as totals: nothing a rider does with friends (a duel, a crew, a challenge) is
+ * older than their account, so a finished duel or challenge never changes; an existing rider's window stays five weeks.
+ */
+const beforeJoining = (startedAt: number, now: number, joinedAt: number | null): boolean =>
+  joinedAt !== null && startedAt < joinedAt && startedAt < now - SHARE_WINDOW_DAYS * 86_400_000 && startedAt >= now - HOURS_WINDOW_DAYS * 86_400_000
+
+/**
+ * The kind a CrankHog ride from before the feed's window goes up as, when it never went up in full and is from before
+ * the rider made their account (a rider new to Community): its time, distance and climbing, summed with the rest (`ride_total`), never a card in the feed or a ride
  * to open.
  */
 export const OLDER_RIDE_KIND = 'older'
@@ -96,14 +107,21 @@ export const OLDER_RIDE_KIND = 'older'
 /** The kinds that go up as totals only: summed with the rides, left out of the feed. */
 export const TOTALS_ONLY_KINDS: readonly string[] = [SYNCED_RIDE_KIND, OLDER_RIDE_KIND]
 
-/** Whether a synced ride goes up: long enough to count, and inside the hours' reach (it's only ever totals). */
-export function shouldShareSynced(a: SyncedRideInput, now: number): boolean {
-  return isSyncedRide(a) && a.movingS >= 60 && a.startedAt >= now - HOURS_WINDOW_DAYS * 86_400_000 && a.startedAt <= now + 86_400_000
+/**
+ * Whether a synced ride goes up: long enough to count, and from the feed's five weeks, or further back from before the
+ * rider made their account (`joinedAt`, ms; null: not known, five weeks).
+ */
+export function shouldShareSynced(a: SyncedRideInput, now: number, joinedAt: number | null = null): boolean {
+  if (!isSyncedRide(a) || a.movingS < 60 || a.startedAt > now + 86_400_000) return false
+  return a.startedAt >= now - SHARE_WINDOW_DAYS * 86_400_000 || beforeJoining(a.startedAt, now, joinedAt)
 }
 
-/** Whether a ride too old for the feed (shouldShare) goes up as its totals: real, long enough to count, inside the hours' reach. */
-export function shouldShareTotals(ride: Pick<RideSummary, 'simulated' | 'startedAt' | 'movingS'>, now: number): boolean {
-  return !ride.simulated && ride.movingS >= 60 && ride.startedAt < now - SHARE_WINDOW_DAYS * 86_400_000 && ride.startedAt >= now - HOURS_WINDOW_DAYS * 86_400_000
+/**
+ * Whether a ride too old for the feed (shouldShare) goes up as its totals: real, long enough to count, and from before
+ * the rider made their account (`joinedAt`, ms; null: not known, none), inside the hours' reach.
+ */
+export function shouldShareTotals(ride: Pick<RideSummary, 'simulated' | 'startedAt' | 'movingS'>, now: number, joinedAt: number | null): boolean {
+  return !ride.simulated && ride.movingS >= 60 && beforeJoining(ride.startedAt, now, joinedAt)
 }
 
 /** A totals-only push: time, distance and climbing, nothing else. */
