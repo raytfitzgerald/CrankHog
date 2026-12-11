@@ -43,7 +43,7 @@ export {
 export { DEFAULT_OUTFIT, grownBy, resolveLook, type Outfit } from './outfit'
 export { MINUTES_FROM, type Unlock } from './unlock'
 export { progressLabel, unlockLabel } from './unlock-label'
-export { inscribes, keyMatcher, ROMAN_SECRET } from './secret'
+export { inscribes, keyMatcher, MOG_SECRET, ROMAN_SECRET } from './secret'
 export { darken } from './tint'
 export { PET_NAME_MAX, petCalled, petNameProblem, petNoun, tidyPetName } from './pet-name'
 export { computeUnlocks, hatchAtS, newlyUnlocked, wornOutfit, type Progress, type UnlockInput, type UnlockRide, type Unlocks } from './unlocks'

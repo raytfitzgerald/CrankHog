@@ -1,8 +1,12 @@
 // A field-level listener: every text box in the app reports what's typed into it, and two phrases flip the whole
 // page into its other mode and back (`@core/rot/trigger`). Kept per device. The mode itself is fetched only when it's
-// on (`./layer`), and never in the iPhone build. Password, key, code and number fields are never read.
+// on (`./layer`), and never in the iPhone build. Password, key, code and number fields are never read. Whoever has
+// been in finds the brainrot set on the Wardrobe and Clav among the coaches afterwards: going in adds the secret to the
+// rider's found secrets, which sync like the Roman one.
 import { onlyTheWord, rotWord, SETTLE_MS, type RotWord } from '@core/rot/trigger'
+import { MOG_SECRET } from '@core/wardrobe'
 import { isNative } from '../platform/native'
+import { patchSettings, settingsStore } from '../stores/settings'
 
 const KEY = 'crankhog.rot'
 const SKIP_TYPES = new Set(['password', 'email', 'number', 'tel', 'url', 'date', 'time', 'datetime-local', 'month', 'week', 'range', 'color', 'checkbox', 'radio', 'file', 'hidden'])
@@ -49,11 +53,19 @@ function act(word: RotWord, el: Field | null): void {
   setRot(word === 'on')
 }
 
+/** Keeps the secret with the rider's found ones, once. */
+function remember(): void {
+  const { secrets } = settingsStore.getState().wardrobe
+  if (secrets.includes(MOG_SECRET)) return
+  patchSettings({ wardrobe: { secrets: [...secrets, MOG_SECRET] } }).catch(() => undefined)
+}
+
 /** Turns the mode on or off, with its entrance or exit. */
 export function setRot(next: boolean, entrance = true): void {
   if (next === on) return
   on = next
   write(next)
+  if (next) remember()
   busy = busy
     .then(() => import('./layer'))
     .then((m) => (next ? m.enter(entrance) : m.exit()))

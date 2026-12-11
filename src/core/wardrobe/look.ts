@@ -99,14 +99,16 @@ export interface EyewearLook {
   lens: string
 }
 
-export type HatKind = 'none' | 'party' | 'cone' | 'foil' | 'viking' | 'mullet' | 'chef' | 'devil' | 'top' | 'unicorn' | 'wizard' | 'crown' | 'halo'
-export type FaceKind = 'none' | 'handlebar' | '3d' | 'monocle' | 'beard' | 'lasers'
-export type BackKind = 'none' | 'baguette' | 'shell' | 'sword-wood' | 'sword' | 'cape' | 'jetpack' | 'twin' | 'egg' | 'greatsword' | 'wings' | 'legend'
-export type BitsKind = 'none' | 'streamers' | 'card' | 'flag' | 'balloon' | 'chicken' | 'cat' | 'stabilisers' | 'boombox' | 'pirate'
+// The last of each list (cappuccino, tape, bat, plate67, sixseven, shark and croc, farming) are the brainrot set's, a
+// secret found by typing the word anywhere (core/rot/trigger.ts).
+export type HatKind = 'none' | 'party' | 'cone' | 'foil' | 'viking' | 'mullet' | 'chef' | 'devil' | 'top' | 'unicorn' | 'wizard' | 'crown' | 'halo' | 'cappuccino'
+export type FaceKind = 'none' | 'handlebar' | '3d' | 'monocle' | 'beard' | 'lasers' | 'tape'
+export type BackKind = 'none' | 'baguette' | 'shell' | 'sword-wood' | 'sword' | 'cape' | 'jetpack' | 'twin' | 'egg' | 'greatsword' | 'wings' | 'legend' | 'bat'
+export type BitsKind = 'none' | 'streamers' | 'card' | 'flag' | 'balloon' | 'chicken' | 'cat' | 'stabilisers' | 'boombox' | 'pirate' | 'plate67'
 export type WheelsKind = 'none' | 'neon' | 'flames' | 'hover'
-export type TrailKind = 'none' | 'dust' | 'bubbles' | 'rainbow' | 'flames' | 'lightning' | 'afterimage'
-export type PetKind = 'none' | 'pigeon' | 'dog' | 'crab' | 'goose' | 'ducks' | 'drone' | 'ghost' | 'hatchling' | 'ufo' | 'drake' | 'geese' | 'dragon' | 'elder' | 'phoenix'
-export type AuraKind = 'none' | 'raincloud' | 'gold' | 'ascended'
+export type TrailKind = 'none' | 'dust' | 'bubbles' | 'rainbow' | 'flames' | 'lightning' | 'afterimage' | 'sixseven'
+export type PetKind = 'none' | 'pigeon' | 'dog' | 'crab' | 'goose' | 'ducks' | 'drone' | 'ghost' | 'hatchling' | 'ufo' | 'drake' | 'geese' | 'dragon' | 'elder' | 'phoenix' | 'shark' | 'croc'
+export type AuraKind = 'none' | 'raincloud' | 'gold' | 'ascended' | 'farming'
 
 /** One of the extras: which drawing, and for the few that grow with the minutes trained, how far (0 when just earned). */
 export interface ExtraLook<K extends string> {

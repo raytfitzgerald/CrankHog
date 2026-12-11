@@ -1,8 +1,9 @@
 import { useEffect } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { MINUTES_FROM, resolveBody, resolveLook, wornOutfit } from '@core/wardrobe'
+import { MINUTES_FROM, MOG_SECRET, resolveBody, resolveLook, wornOutfit } from '@core/wardrobe'
 import { currentProfile, DEFAULT_WEIGHT_KG, ftpHistory } from '../db/athlete-repo'
 import { db } from '../db/db'
+import { isNative } from '../platform/native'
 import { useSettings } from '../stores/settings'
 import { chosenOutfit, freshUnlocks, WARDROBE_ACCENT, wardrobeStore } from './store'
 import { finishingRide, unlocksOf } from './unlock-data'
@@ -28,7 +29,8 @@ export function WardrobeSync() {
   useEffect(() => {
     if (!base) return
     const { sex: profileSex, ...rest } = base
-    const data = { ...rest, secrets: wardrobe.secrets }
+    // the brainrot set never opens on the iPhone, where its word does nothing (core/wardrobe/secret.ts)
+    const data = { ...rest, secrets: isNative() ? wardrobe.secrets.filter((s) => s !== MOG_SECRET) : wardrobe.secrets }
     const unlocks = unlocksOf(data)
     const worn = wornOutfit(chosenOutfit(wardrobe), unlocks.unlocked)
     const body = resolveBody(wardrobe, profileSex)

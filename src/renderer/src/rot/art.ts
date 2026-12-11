@@ -1,8 +1,9 @@
 // The secret mode's pictures: the two talking heads of the meme (each a head and a jaw that drops to talk, made by
-// scripts/toon-cutout.swift like the coach caricatures), the still it came from, and the cast. Credits: ATTRIBUTION.md.
+// scripts/toon-cutout.swift like the coach caricatures; one of Clavicular's is the Clav coach's own), the still it came
+// from, and the cast. Credits: ATTRIBUTION.md here and in coach/toon/heads.
 import { CAST, type RotCharacter } from '@core/rot/cast'
-import clavNyfwHead from './assets/heads/clavicular-nyfw-head.webp'
-import clavNyfwJaw from './assets/heads/clavicular-nyfw-jaw.webp'
+import clavNyfwHead from '../coach/toon/heads/clav-nyfw-2026-head.webp'
+import clavNyfwJaw from '../coach/toon/heads/clav-nyfw-2026-jaw.webp'
 import clavFrameHead from './assets/heads/clavicular-frame-head.webp'
 import clavFrameJaw from './assets/heads/clavicular-frame-jaw.webp'
 import fratHead from './assets/heads/frat-lord-head.webp'

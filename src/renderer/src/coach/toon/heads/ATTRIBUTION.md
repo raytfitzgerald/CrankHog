@@ -1,6 +1,6 @@
 # Caricature photo credits
 
-Every photo head comes from Wikimedia Commons, and every one is listed here. Most are public domain. The rest need this credit to ship: Bibi's Indian government photo (GODL-India), and the Creative Commons photos of Elizabeth Holmes, Charlie Kirk, DJ Khaled and Eric Andre. The app also shows each head's credit as its tooltip.
+Every photo head comes from Wikimedia Commons, and every one is listed here. Most are public domain. The rest need this credit to ship: Bibi's Indian government photo (GODL-India), the Creative Commons photos of Elizabeth Holmes, Charlie Kirk, DJ Khaled and Eric Andre, and Clav's, under the Free Art License. The app also shows each head's credit as its tooltip.
 
 ## Bibi
 
@@ -79,6 +79,12 @@ Every photo head comes from Wikimedia Commons, and every one is listed here. Mos
 | Files here | Source | Photographer / provider | Licence |
 |---|---|---|---|
 | `chimp-schippers-head.webp`, `-jaw.webp` | [Jos Schippers - Portrait of a chimpanzee.jpg](https://commons.wikimedia.org/wiki/File:Jos_Schippers_-_Portrait_of_a_chimpanzee.jpg). Oil sketch, 1887. | Joseph (Jos) Schippers (1868–1950) | Public domain: the painter died more than 70 years ago |
+
+## Clav
+
+| Files here | Source | Photographer / provider | Licence |
+|---|---|---|---|
+| `clav-nyfw-2026-head.webp`, `-jaw.webp` | [Peters, Braden Eric (2 out of 2) (3x4 cropped and red eyes removed).jpg](https://commons.wikimedia.org/wiki/File:Peters,_Braden_Eric_(2_out_of_2)_(3x4_cropped_and_red_eyes_removed).jpg), New York Fashion Week, February 2026. | Taryn Segal | [Free Art License 1.3](https://artlibre.org/licence/lal/en/); these cut-outs are under the same licence. The brainrot mode's bouncing head (`rot/art.ts`) uses the same two files. |
 
 ## What was changed
 

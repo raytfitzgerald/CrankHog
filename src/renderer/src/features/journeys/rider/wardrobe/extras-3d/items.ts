@@ -8,6 +8,132 @@ import type { Item3 } from './frame'
 import { back, bird, helmetUp, box, breath, C, canvasTex, dragon, FIRE, flag, hash, head, lay, mat, mesh, noteSprite, onBike, Particles, retaper, rod, soft, sphere, strapAcross, sword, taper, TAU, textSprite, v, type V3, world } from './kit'
 
 export const ITEMS: Record<string, Item3> = {
+  // ---- the brainrot set (a secret: core/rot/trigger.ts) ----
+  'hat.cappuccino': { build(k) {
+    const g = new THREE.Group()
+    const china = mat('#f4f4f0', { rough: 0.25 })
+    g.add(mesh(new THREE.CylinderGeometry(0.115, 0.11, 0.012, 28), china, [0, 0.006, 0]))
+    g.add(mesh(new THREE.CylinderGeometry(0.075, 0.055, 0.09, 28, 1, true), mat('#f4f4f0', { rough: 0.25, side: THREE.DoubleSide }), [0, 0.057, 0]))
+    g.add(mesh(new THREE.CircleGeometry(0.073, 28), mat('#f3e3c6', { rough: 0.9 }), [0, 0.096, 0], [-Math.PI / 2, 0, 0]))
+    g.add(mesh(new THREE.TorusGeometry(0.066, 0.006, 8, 28), mat('#8a5a33', { rough: 0.8 }), [0, 0.097, 0], [Math.PI / 2, 0, 0]))
+    g.add(mesh(new THREE.TorusGeometry(0.028, 0.009, 8, 16, Math.PI), china, [0.074, 0.058, 0], [0, 0, -Math.PI / 2]))
+    g.position.set(0, k.helmTop - 0.015, 0)
+    return { objs: head(k, g) }
+  } },
+  'face.tape': { build(k) {
+    // over the lips, just under where the moustache goes
+    const e = k.eyes, y = e.y - 0.072, z = e.z + 0.012
+    const tape = mat('#f2ede0', { rough: 0.9 })
+    const g = new THREE.Group()
+    g.add(box(0.072, 0.022, 0.004, tape, [0, y, z], [0, 0, 0.35]), box(0.072, 0.022, 0.004, tape, [0, y, z + 0.001], [0, 0, -0.35]))
+    return { objs: head(k, g) }
+  } },
+  'back.bat': { build(k) {
+    const z = k.backZ - 0.05
+    const g = new THREE.Group()
+    g.add(mesh(new THREE.CylinderGeometry(0.045, 0.016, 0.6, 18), mat('#b07a45', { rough: 0.55 })))
+    g.add(mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.12, 12), mat('#2a2f3c', { rough: 0.9 }), [0, -0.22, 0]))
+    g.add(sphere(0.024, mat('#7a5230', { rough: 0.6 }), [0, -0.305, 0], [1, 0.5, 1], 12))
+    lay(g, v(0.2, -0.3, z), v(-0.18, 0.32, z))
+    g.position.lerp(v(0.01, 0.01, z), 0.5)
+    return { objs: back(k, g, strapAcross(k)) }
+  } },
+  'bits.plate67': { build(k) {
+    const tex = canvasTex(128, 96, (g) => { g.fillStyle = '#f4f4f0'; g.fillRect(0, 0, 128, 96); g.strokeStyle = '#1b1d22'; g.lineWidth = 6; g.strokeRect(3, 3, 122, 90); g.fillStyle = '#1b1d22'; g.font = '900 64px "Saira", "Arial Black", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('67', 64, 52) })
+    const face = mat('#ffffff', { map: tex, rough: 0.6 })
+    // out in front of the bars like a cyclo-cross plate: a thin white board, its two faces back to back so it reads 67
+    // from the chase camera too, never 76 the wrong way round
+    const g = new THREE.Group()
+    g.add(box(0.2, 0.15, 0.006, mat('#f4f4f0', { rough: 0.6 })))
+    g.add(mesh(new THREE.PlaneGeometry(0.2, 0.15), face, [0, 0, 0.0035]), mesh(new THREE.PlaneGeometry(0.2, 0.15), face, [0, 0, -0.0035], [0, Math.PI, 0]))
+    g.position.copy(k.bar).add(v(0, -0.03, 0.15))
+    return { objs: onBike(k, g) }
+  } },
+  'trail.sixseven': { build(k) {
+    const six = textSprite('6', '#fffb00', 0.22), seven = textSprite('7', '#00ffea', 0.22)
+    const sprites = [six, seven, ...Array.from({ length: 12 }, (_, i) => { const b = i % 2 ? seven : six; const c = new THREE.Sprite((b.material as THREE.SpriteMaterial).clone()); c.scale.copy(b.scale); return c })]
+    const w = v()
+    return {
+      objs: world(k, ...sprites),
+      update(t) {
+        sprites.forEach((sp, i) => {
+          const age = (t * 0.3 + hash(i, 1)) % 1
+          // close behind the back wheel and spread either side, so the chase camera (3.7 m back) sees them rise past
+          sp.position.copy(k.onRoad(w.set((hash(i, 3) - 0.5) * 1.6 + Math.sin(t * 2 + i) * 0.1, 0.35 + age * 1.5, -0.5 - age * 2.6)))
+          ;(sp.material as THREE.SpriteMaterial).opacity = Math.sin(age * Math.PI)
+        })
+      },
+    }
+  } },
+  'pet.shark': { build(k) {
+    const g = new THREE.Group()
+    const blue = mat('#3f7fd9', { rough: 0.45 }), belly = mat('#dfe9f2', { rough: 0.5 }), shoe = mat('#2456c9', { rough: 0.5 }), sole = mat('#f4f4f0', { rough: 0.6 })
+    const body = new THREE.Group()
+    body.position.set(0, 0.34, 0)
+    g.add(body)
+    body.add(sphere(0.13, blue, [0, 0, 0], [0.85, 0.75, 2.2]))
+    body.add(sphere(0.12, belly, [0, -0.035, 0.02], [0.78, 0.6, 2.0]))
+    body.add(mesh(new THREE.ConeGeometry(0.06, 0.16, 4), blue, [0, 0.14, -0.02], [-0.5, 0, 0], [0.4, 1, 1.4]))
+    body.add(mesh(new THREE.ConeGeometry(0.05, 0.18, 4), blue, [0, 0.07, -0.32], [-0.9, 0, 0], [0.4, 1, 1]))
+    body.add(mesh(new THREE.ConeGeometry(0.04, 0.12, 4), blue, [0, -0.05, -0.3], [-2.3, 0, 0], [0.4, 1, 1]))
+    for (const sx of [-1, 1]) body.add(sphere(0.016, mat('#111111'), [sx * 0.075, 0.04, 0.2], undefined, 8))
+    body.add(box(0.1, 0.012, 0.02, mat('#f4f4f0'), [0, -0.04, 0.26]))
+    // three legs, each in a trainer
+    const legs = ([[-0.05, 0.1], [0.05, 0.1], [0, -0.12]] as const).map(([x, z]) => {
+      const l = new THREE.Group()
+      l.position.set(x, 0.24, z)
+      l.add(rod(v(), v(0, -0.17, 0), 0.018, blue), box(0.05, 0.035, 0.09, shoe, [0, -0.19, 0.02]), box(0.055, 0.012, 0.095, sole, [0, -0.212, 0.02]))
+      g.add(l)
+      return l
+    })
+    g.position.set(0.1, 0, -1.8)
+    return { objs: world(k, g), update(t) { legs.forEach((l, i) => (l.rotation.x = Math.sin(t * 20 + i * 2.1) * 0.7)); body.rotation.z = Math.sin(t * 10) * 0.06; g.position.y = Math.abs(Math.sin(t * 20)) * 0.02 } }
+  } },
+  'pet.croc': { build(k) {
+    const g = new THREE.Group()
+    const olive = mat('#6b7a3e', { rough: 0.6 }), green = mat('#3f8f3a', { rough: 0.55 }), grey = mat('#8a94a8', { metal: 0.4, rough: 0.4 }), white = mat('#f4f4f0'), dark = mat('#3a3d44', { metal: 0.5, rough: 0.4 })
+    g.add(mesh(new THREE.CapsuleGeometry(0.09, 0.55, 6, 14), olive, [0, 0, -0.05], [Math.PI / 2, 0, 0]))
+    // the crocodile's head at the front: a long snout, the jaws open, teeth
+    const jaws = new THREE.Group()
+    jaws.position.set(0, 0.01, 0.33)
+    g.add(jaws)
+    jaws.add(box(0.14, 0.05, 0.3, green, [0, 0.025, 0.12]), box(0.13, 0.03, 0.26, green, [0, -0.04, 0.1], [-0.18, 0, 0]))
+    for (const sx of [-1, 1]) {
+      jaws.add(sphere(0.03, green, [sx * 0.05, 0.06, -0.02], undefined, 10), sphere(0.013, mat('#111111'), [sx * 0.06, 0.08, 0.003], undefined, 8))
+      for (let i = 0; i < 5; i++) jaws.add(box(0.012, 0.022, 0.012, white, [sx * 0.062, -0.005, 0.02 + i * 0.05]))
+    }
+    g.add(box(1.1, 0.02, 0.2, grey, [0, 0, -0.02]), box(0.02, 0.14, 0.1, olive, [0, 0.08, -0.36]), box(0.32, 0.015, 0.08, grey, [0, 0.02, -0.36]))
+    const props: THREE.Object3D[] = []
+    for (const sx of [-1, 1]) {
+      g.add(mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.16, 12), dark, [sx * 0.28, -0.02, 0.04], [Math.PI / 2, 0, 0]))
+      g.add(mesh(new THREE.CircleGeometry(0.09, 20), mat('#c9ccd1', { opacity: 0.3, depthWrite: false, side: THREE.DoubleSide }), [sx * 0.28, -0.02, 0.125]))
+      const p = new THREE.Group()
+      p.position.set(sx * 0.28, -0.02, 0.13)
+      p.add(box(0.18, 0.015, 0.008, dark))
+      props.push(p)
+      g.add(p)
+    }
+    g.position.set(0.9, 1.6, -1.2)
+    return { objs: world(k, g), update(t) { props.forEach((p) => (p.rotation.z = t * 40)); g.position.y = 1.6 + Math.sin(t * 1.5) * 0.05; g.rotation.z = Math.sin(t * 0.8) * 0.08 } }
+  } },
+  'aura.farming': { build(k) {
+    const p = new Particles(50)
+    const light = new THREE.PointLight('#b04bff', 2.4, 4)
+    light.position.set(0, 1.1, 0.2)
+    const plus = textSprite('+1000', '#fffb00', 0.2)
+    return {
+      objs: world(k, p.obj, light, plus),
+      update(t) {
+        for (let i = 0; i < 50; i++) { const age = (t * 0.45 + hash(i, 1)) % 1; const a = hash(i, 2) * TAU; p.set(i, Math.cos(a) * (0.35 + hash(i, 3) * 0.3), 0.2 + hash(i, 4) * 1.4 + age * 0.6, 0.1 + Math.sin(a) * 0.5 - age * 0.6, i % 2 ? '#e2a8ff' : '#a83bff', Math.sin(age * Math.PI), 0.05) }
+        p.done()
+        // +1000 aura every three seconds, rising off the rider
+        const c = (t / 3) % 1
+        plus.position.set(0.15, 1.9 + c * 0.8, 0.1)
+        ;(plus.material as THREE.SpriteMaterial).opacity = c < 0.75 ? 1 - c / 0.75 : 0
+        light.intensity = 2 + Math.sin(t * 3) * 0.4
+      },
+    }
+  } },
   // ---- hats (head frame: y up, z forward, origin the head's middle; the helmet's top at helmTop) ----
   'hat.party': { build(k) {
     const tex = canvasTex(256, 256, (g) => { g.fillStyle = '#e0383b'; g.fillRect(0, 0, 256, 256); g.fillStyle = '#f2c230'; for (let i = -256; i < 512; i += 48) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 24, 0); g.lineTo(i + 24 + 128, 256); g.lineTo(i + 128, 256); g.fill() } })

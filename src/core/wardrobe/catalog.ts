@@ -4,7 +4,8 @@ import type { Unlock } from './unlock'
 
 // Everything there is to wear. Free items first in each slot; the first free
 // one is today's look. The Roman set (one piece per helmet, jersey, pants and
-// bike) is behind the one secret and stays unlisted until it's found. The
+// bike) is behind one secret and the brainrot set behind another; both stay
+// unlisted until they're found. The
 // plainer things come in the first weeks; the loud ones (gold, chrome, flames,
 // a propeller) take months of riding or something hard done once.
 
@@ -29,6 +30,7 @@ type AnyItem = { [S in Slot]: WardrobeItem<S> }[Slot]
 
 const FREE: Unlock = { kind: 'free' }
 const SPQR: Unlock = { kind: 'secret', id: 'spqr' }
+const MOG: Unlock = { kind: 'secret', id: 'mog' }
 const BRONZE = '#b8862b'
 const ROMAN_RED = '#a8212b'
 const GOLD = '#d4a72c'
@@ -264,6 +266,31 @@ const auras: WardrobeItem<'aura'>[] = [
   extra('aura', 'ascended', 'Ascended', 200_000, 'The very top: a column of light from the sky that follows you down the road. 3,333 hours. Frame it.'),
 ]
 
+// ---------- the brainrot set ----------
+// Behind the second secret: the word typed anywhere turns the whole app into a brainrot one for a while, and whoever
+// comes back out finds these waiting (and the coach who comes with them). Kit in the deep-fried colours, and an extra
+// for most slots. Kept out of What's new and the README, like the Roman set.
+
+// violet where the app's brainrot mode has hot pink: Sir Loin is the only pink thing on the road
+const DEEP = { purple: '#2b0046', violet: '#a83bff', yellow: '#fffb00', cyan: '#00ffea' } as const
+const rot = <S extends Slot>(slot: S, name: string, label: string, look: LookOf<S>, blurb: string): WardrobeItem<S> => ({ ...item(slot, name, label, look, MOG), blurb })
+const rotExtra = <S extends ExtraSlot>(slot: S, kind: LookOf<S>['kind'], label: string, blurb: string): WardrobeItem<S> => rot(slot, kind, label, { kind } as LookOf<S>, blurb)
+
+const brainrot: AnyItem[] = [
+  rot('helmet', 'deep-fried', 'Road, deep-fried', { shape: 'road', shell: DEEP.yellow, trim: DEEP.violet }, 'Highlighter yellow with a violet stripe. Visible from Ohio.'),
+  rot('jersey', 'deep-fried', 'Deep-fried fade', { pattern: 'fade', base: DEEP.purple, trim: [DEEP.violet] }, 'Deep purple at the waist, electric violet at the shoulders, saturation at 400 %.'),
+  rot('pants', 'deep-fried', 'Side panel, deep-fried', { pattern: 'panel', base: DEEP.purple, trim: DEEP.cyan, socks: DEEP.yellow }, 'Cyan panels, highlighter socks. Your legs are content now.'),
+  rot('bike', 'deep-fried', 'Aero, deep-fried', { frame: 'aero', colour: DEEP.violet, trim: DEEP.yellow, wheels: 'deep' }, 'Electric violet with yellow decals. Adds no speed. Adds aura.'),
+  rotExtra('hat', 'cappuccino', 'Cappuccino cup', 'A cappuccino balanced on your helmet, foam and all. A ballerina left it there.'),
+  rotExtra('face', 'tape', 'Mouth tape', 'Mewing for the whole ride. Tongue up, lips taped, breathe through your nose. Clav would.'),
+  rotExtra('back', 'bat', 'Tung tung bat', 'A wooden bat strapped across your back. Tung tung tung tung tung tung tung tung tung. Sahur.'),
+  rotExtra('bits', 'plate67', 'Number 67', 'A race plate on the bars. Six. Seven. Nobody knows why, and nobody can stop saying it.'),
+  rotExtra('trail', 'sixseven', 'Six seven', 'Sixes and sevens tumble off the back wheel. The road behind you has brainrot now.'),
+  rotExtra('pet', 'shark', 'Tralalero', 'A blue shark in three trainers, walking behind you. Tralalero tralala.'),
+  rotExtra('pet', 'croc', 'Bombardiro', 'A crocodile that is also a bomber, flying top cover. Drops nothing. Allegedly.'),
+  rotExtra('aura', 'farming', 'Aura farming', 'Purple light, and +1000 aura every few seconds. Farmed, not earned.'),
+]
+
 const swatches = <S extends 'jersey' | 'pants'>(slot: S): WardrobeItem<S>[] =>
   EARLY_COLOURS.map(({ unlock, ...c }) => {
     const { id, name, colour } = c[slot]
@@ -288,6 +315,7 @@ export const CATALOG: readonly AnyItem[] = [
   ...trails,
   ...pets,
   ...auras,
+  ...brainrot,
 ]
 
 export function itemsFor<S extends Slot>(slot: S): WardrobeItem<S>[] {

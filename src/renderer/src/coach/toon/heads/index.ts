@@ -49,6 +49,8 @@ import gooseHead from './goose-usfws-head.webp'
 import gooseJaw from './goose-usfws-jaw.webp'
 import chimpHead from './chimp-schippers-head.webp'
 import chimpJaw from './chimp-schippers-jaw.webp'
+import clavHead from './clav-nyfw-2026-head.webp'
+import clavJaw from './clav-nyfw-2026-jaw.webp'
 import type { ToonTie } from '../CoachToon'
 
 export interface ToonHead {
@@ -106,6 +108,10 @@ const ERIC_ANDRE_HEADS: readonly ToonHead[] = [
   { head: andreHead, jaw: andreJaw, credit: 'CleftClips (CC BY 2.0)' },
 ]
 
+const CLAV_HEADS: readonly ToonHead[] = [
+  { head: clavHead, jaw: clavJaw, credit: 'Taryn Segal (Free Art License 1.3)' },
+]
+
 const ANGRY_GOOSE_HEADS: readonly ToonHead[] = [
   { head: gooseHead, jaw: gooseJaw, credit: 'U.S. Fish and Wildlife Service (public domain)' },
 ]
@@ -132,6 +138,8 @@ const TOONS: Readonly<Record<string, Toon>> = {
   'charlie-kirk': { heads: CHARLIE_KIRK_HEADS, tie: { color: '#c8102e', length: 1 } },
   'dj-khaled': { heads: DJ_KHALED_HEADS, tie: { color: '#d4af37', length: 1.2 } },
   'eric-andre': { heads: ERIC_ANDRE_HEADS, tie: { color: '#ff4fa3', length: 1.35 } },
+  // electric violet, the brainrot set's colour
+  clav: { heads: CLAV_HEADS, tie: { color: '#a83bff', length: 1.1 } },
   'angry-goose': { heads: ANGRY_GOOSE_HEADS, tie: { color: '#7a4b2a', length: 1 } },
   'mr-bananas': { heads: MR_BANANAS_HEADS, tie: { color: '#ffd23f', length: 1 } },
 }

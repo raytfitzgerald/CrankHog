@@ -17,10 +17,19 @@ describe('coaches per build', () => {
     expect(withAvailableCoach(trumpRider).coach.personaId).toBe('trump')
   })
 
+  it("keeps Clav out until the rider has found the brainrot secret, and keeps him once they have", () => {
+    expect(availablePacks().map((p) => p.meta.id)).not.toContain('clav')
+    expect(availablePacks(['spqr', 'mog']).map((p) => p.meta.id)).toContain('clav')
+    const clav = { ...DEFAULT_SETTINGS, coach: { ...DEFAULT_SETTINGS.coach, personaId: 'clav' } }
+    expect(withAvailableCoach(clav).coach.personaId).toBe(DEFAULT_SETTINGS.coach.personaId)
+    const found = { ...clav, wardrobe: { ...clav.wardrobe, secrets: ['mog'] } }
+    expect(withAvailableCoach(found)).toBe(found)
+  })
+
   it('the iPhone app leaves out the parodies of real people and the borrowed characters', () => {
     native.on = true
-    const ids = availablePacks().map((p) => p.meta.id)
-    for (const id of ['trump', 'bibi', 'hillary', 'barack', 'charlie-kirk', 'elizabeth-holmes', 'iron-mike', 'eric-andre', 'dj-khaled', 'shrek', 'slender-man']) expect(ids).not.toContain(id)
+    const ids = availablePacks(['mog']).map((p) => p.meta.id)
+    for (const id of ['trump', 'bibi', 'hillary', 'barack', 'charlie-kirk', 'elizabeth-holmes', 'iron-mike', 'eric-andre', 'dj-khaled', 'clav', 'shrek', 'slender-man']) expect(ids).not.toContain(id)
     expect(ids).toContain('drill-sergeant')
     expect(ids).toContain('fat-guy')
     expect(ids).toHaveLength(16)

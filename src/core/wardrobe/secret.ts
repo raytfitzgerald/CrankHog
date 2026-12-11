@@ -5,6 +5,13 @@
 
 export const ROMAN_SECRET = 'spqr'
 
+/**
+ * The brainrot set's secret, kept with the rider's found secrets once they've typed the word anywhere (rot/trigger.ts):
+ * it opens the set's pieces on the Wardrobe and the coach who comes with it. Never on the iPhone, where the word does
+ * nothing, so one found elsewhere opens nothing there either.
+ */
+export const MOG_SECRET = 'mog'
+
 /** Feeds keys one at a time; true on the key that completes the word. Keys that aren't single letters are ignored. */
 export function keyMatcher(word = ROMAN_SECRET): (key: string) => boolean {
   let typed = ''
