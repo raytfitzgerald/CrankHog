@@ -1,0 +1,1 @@
+Screenshots for the pull request that fixes the web app on the iPhone Home Screen (iOS 27.0 Simulator, iPhone 16 Pro). Nothing else lives here: delete this branch once that pull request is merged or closed.
