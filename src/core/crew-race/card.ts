@@ -112,6 +112,8 @@ export interface RaceCard {
   model?: number
   /** Which of the rider's past races tuned the line (calibrate.ts `tuningKey`); cards from before it say none. */
   tuned?: string | null
+  /** When a retune last recalculated the weeks before it, ms: the chart's earlier lines are the model's with what's known now. */
+  rebuiltAt?: number
 }
 
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x))
@@ -187,6 +189,7 @@ export function readRaceCard(raw: unknown): RaceCard | null {
     basis: typeof c.basis === 'string' ? c.basis : null,
     model: num(c.model) ?? 1,
     tuned: str(c.tuned, 40),
+    ...(num(c.rebuiltAt) !== null ? { rebuiltAt: num(c.rebuiltAt)! } : {}),
   }
 }
 
@@ -247,6 +250,11 @@ export function nextRaceCard(
     tuned?: string
     /** Set the line again from the model at once and at any distance: the races tuning it changed (`retuneDue`). */
     retune?: boolean
+    /**
+     * On a retune, the model's line for each earlier week the device could ride again (the rider as they were that
+     * Monday, tuned as now), s, by week; a week left out is scaled as the line is.
+     */
+    history?: Readonly<Record<DateKey, number | null>>
   },
 ): RaceCard {
   const hold = (): RaceCard =>
@@ -279,9 +287,21 @@ export function nextRaceCard(
   const inWeek = held && !weekly ? clamp(spread, held.sigmaS * (1 - SPREAD_MOVE), held.sigmaS * (1 + SPREAD_MOVE)) : spread
   const sigmaS = Math.max(1, Math.round(clamp(inWeek, centerS * SPREAD_MIN, centerS * SPREAD_MAX)))
   const week = mondayOf(at.today)
-  const weeks = [...(prev?.weeks ?? []).filter((w) => w.week !== week), { week, s: centerS }].sort((a, b) => a.week.localeCompare(b.week)).slice(-CARD_WEEKS)
-  // a retake replaces this week's line, so it moved from the one before that
-  const prevS = retake ? (prev?.line?.prevS ?? null) : (prev?.line?.centerS ?? null)
+  // a retune recalculates the weeks before it with what's known now (`history`, the coach's take as now; a week the
+  // device couldn't ride again scaled as the line is), so the chart shows the training rather than the correction
+  const scale = retune && prev?.line ? centerS / prev.line.centerS : 1
+  const before = (prev?.weeks ?? [])
+    .filter((w) => w.week !== week)
+    .map((w) => {
+      if (!retune) return w
+      const h = at.history?.[w.week]
+      return { week: w.week, s: h != null && h > 0 ? Math.round(h * (1 + take.shiftPct / 100)) : Math.round(w.s * scale) }
+    })
+  const weeks = [...before, { week, s: centerS }].sort((a, b) => a.week.localeCompare(b.week)).slice(-CARD_WEEKS)
+  // a retake replaces this week's line, so it moved from the one before that; a retune moved from last week's line
+  // as it's recalculated (none: no move to show)
+  const lastWeek = before.filter((w) => w.week < week).sort((a, b) => a.week.localeCompare(b.week)).at(-1)
+  const prevS = retune ? (lastWeek?.s ?? null) : retake ? (prev?.line?.prevS ?? null) : (prev?.line?.centerS ?? null)
   return {
     v: RACE_CARD_VERSION,
     at: at.now,
@@ -292,6 +312,7 @@ export function nextRaceCard(
     basis: at.basis,
     model: LINE_MODEL,
     tuned: at.tuned ?? prev?.tuned ?? null,
+    ...(retune ? { rebuiltAt: at.now } : prev?.rebuiltAt !== undefined ? { rebuiltAt: prev.rebuiltAt } : {}),
   }
 }
 
@@ -299,6 +320,18 @@ export function nextRaceCard(
 export function lineMove(card: RaceCard | null): number | null {
   const l = card?.line
   return l && l.prevS !== null ? l.centerS - l.prevS : null
+}
+
+/**
+ * What the wire says about a rider's line set within `withinMs`: a retune (a correction of the model, not a move the
+ * rider made, so no move is given), a move of 5 s or more, or nothing.
+ */
+export function lineNews(card: RaceCard | null, now: number, withinMs: number): { retuned: true; centerS: number } | { retuned: false; centerS: number; move: number } | null {
+  const line = card?.line
+  if (!line || now - line.at > withinMs) return null
+  if (line.retuned) return { retuned: true, centerS: line.centerS }
+  const move = lineMove(card)
+  return move === null || Math.abs(move) < 5 ? null : { retuned: false, centerS: line.centerS, move }
 }
 
 /** The line as it was before its last move, for the odds it had then; null for a first line. */

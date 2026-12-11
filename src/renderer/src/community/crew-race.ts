@@ -192,6 +192,22 @@ export async function myPrediction(race: CrewRace, now = Date.now(), tuned?: Tun
   return { prediction, modelS: model.seconds, sigmaS, tuning, ftp: { setW: me.setW, estimatedW: me.estimatedW, usedW: me.rider.ftpW } }
 }
 
+/**
+ * The line each of `weeks` would have had with what's known now: the rider as they were that Monday (FTP, weight and
+ * best efforts then), tuned by their past races as now, on the race's course. Null for a week they can't be ridden
+ * for (no FTP then).
+ */
+export async function rebuiltHistory(race: CrewRace, weeks: readonly { week: string }[], tuning: Tuning): Promise<Record<string, number | null>> {
+  const route = bikeRoute(race)
+  const out: Record<string, number | null> = {}
+  for (const { week } of weeks) {
+    const me = route ? await riderAt(dateKeyToMs(week) + 12 * 3_600_000, true) : null
+    const p = me && route ? predictSplit(route.profile, me.rider, { kind: race.kind, bunch: race.bunch, tempC: race.info.weather?.highC ?? null }) : null
+    out[week] = p ? applyTuning(p, tuning.factor).seconds : null
+  }
+  return out
+}
+
 /** Whether this device can give the coach's take: AI set up and the coach on. */
 async function canTake(): Promise<boolean> {
   return settingsStore.getState().coach.enabled && (await aiReady())
@@ -307,7 +323,9 @@ export async function publishRaceCard(race: CrewRace, mine: RaceEntry, now = Dat
     const coach = model && seconds && mine.shares ? await coachTake(race, { ...seconds, tunedBy: model.tuning.count }, now) : null
     const at: Parameters<typeof nextRaceCard>[4] = { today, now, basis, retake, last: mine.lastLine, tuned }
     if (retune && seconds) {
-      const fresh = nextRaceCard(mine.card, seconds, status, coach, { ...at, retune: true })
+      // the weeks before it recalculated as well, so the chart shows the training, not the correction
+      const history = await rebuiltHistory(race, mine.card?.weeks ?? [], tuning)
+      const fresh = nextRaceCard(mine.card, seconds, status, coach, { ...at, retune: true, history })
       try {
         await community.retuneRaceLine(race.id, fresh, mine.shares)
         return fresh

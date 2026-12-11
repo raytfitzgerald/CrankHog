@@ -8,7 +8,7 @@
 import { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import type { CrewPost } from '@cloud/crew-race'
-import { daysOut, lineMove } from '@core/crew-race/card'
+import { daysOut, lineNews } from '@core/crew-race/card'
 import { dateKey } from '@core/workout/schedule'
 import { formatSplit } from '@core/crew-race/book'
 import { hoursByWeek } from '@core/crew-race/road'
@@ -34,9 +34,11 @@ function wireLines(state: CrewRaceState | null | undefined, posts: readonly Crew
     out.push(days <= 0 ? `${race.name} is today.` : days === 1 ? `${race.name} is tomorrow.` : `${race.name} in ${days} days.`)
   }
   for (const e of state?.entries ?? []) {
-    const move = lineMove(e.card)
-    if (move === null || !e.card?.line || now - e.card.line.at > MOVE_NEWS || Math.abs(move) < 5) continue
-    out.push(`${e.userId === me ? 'Your' : `${e.name}’s`} line moved ${signedShort(move)} to ${formatSplit(e.card.line.centerS, true)}${e.card.line.retuned ? ', tuned to past races' : ''}.`)
+    const news = lineNews(e.card, now, MOVE_NEWS)
+    if (!news) continue
+    // a retune corrects the model, not the rider: said as such, without a move that never happened
+    if (news.retuned) out.push(`${e.userId === me ? 'Your line was retuned to your' : `${e.name}’s line was retuned to their`} past races: now ${formatSplit(news.centerS, true)}.`)
+    else out.push(`${e.userId === me ? 'Your' : `${e.name}’s`} line moved ${signedShort(news.move)} to ${formatSplit(news.centerS, true)}.`)
   }
   if (state?.hours.length) {
     const { weeks, hours } = hoursByWeek(state.hours, state.entries.map((e) => e.userId))
