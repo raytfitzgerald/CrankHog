@@ -8,7 +8,14 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import pkg from './package.json' with { type: 'json' }
 
-/** Manifest, icons and home-screen tags: the web build only, so the desktop app's page is unchanged. */
+/**
+ * Manifest, icons and home-screen tags: the web build only, so the desktop app's page is unchanged.
+ * The status bar is `default`, not `black-translucent`: since iOS 26 a Home Screen app drawn under a
+ * translucent status bar gets a system blur over the top of the page, down past the header's
+ * contents, and no CSS takes that away. Under an opaque status bar, the sticky top bar (MobileNav)
+ * gives the status bar its colour instead. iOS keeps the style an icon was added with, so earlier
+ * installs only change once removed and added again (styles.css keeps their layout right meanwhile).
+ */
 function installable(): Plugin {
   return {
     name: 'crankhog-installable',
@@ -22,7 +29,7 @@ function installable(): Plugin {
             '<meta name="theme-color" content="#111d36" />',
             '<meta name="apple-mobile-web-app-capable" content="yes" />',
             '<meta name="mobile-web-app-capable" content="yes" />',
-            '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />',
+            '<meta name="apple-mobile-web-app-status-bar-style" content="default" />',
             '<meta name="apple-mobile-web-app-title" content="CrankHog" />',
             '<link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />',
             '<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />',
