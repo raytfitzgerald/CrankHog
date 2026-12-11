@@ -7,6 +7,7 @@ import { onlyTheWord, rotWord, SETTLE_MS, type RotWord } from '@core/rot/trigger
 import { MOG_SECRET } from '@core/wardrobe'
 import { isNative } from '../platform/native'
 import { patchSettings, settingsStore } from '../stores/settings'
+import { quietly } from '../app/stale-build'
 
 const KEY = 'crankhog.rot'
 const SKIP_TYPES = new Set(['password', 'email', 'number', 'tel', 'url', 'date', 'time', 'datetime-local', 'month', 'week', 'range', 'color', 'checkbox', 'radio', 'file', 'hidden'])
@@ -67,7 +68,7 @@ export function setRot(next: boolean, entrance = true): void {
   write(next)
   if (next) remember()
   busy = busy
-    .then(() => import('./layer'))
+    .then(() => quietly(() => import('./layer')))
     .then((m) => (next ? m.enter(entrance) : m.exit()))
     .catch(() => undefined) // offline web app with the chunk not cached: nothing happens
 }

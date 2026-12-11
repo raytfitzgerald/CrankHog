@@ -4,6 +4,7 @@ import {
   parseReloadMark,
   reloadedLately,
   reloadMark,
+  rideHold,
   STALE_BUILD_GUARD_MS,
   staleBuildStep,
   type StaleBuildSituation,
@@ -45,7 +46,7 @@ describe('a code file that failed to load', () => {
 
 describe('what to do about it', () => {
   const now = Date.UTC(2026, 11, 10, 23, 8)
-  const web: StaleBuildSituation = { served: true, riding: false, online: true, markable: true, lastReloadAt: null, now }
+  const web: StaleBuildSituation = { served: true, hold: null, online: true, markable: true, lastReloadAt: null, now }
 
   it('reloads the web app once, for the new build', () => {
     expect(staleBuildStep(web)).toBe('reload')
@@ -59,9 +60,11 @@ describe('what to do about it', () => {
     expect(staleBuildStep({ ...web, lastReloadAt: now - 3_600_000 })).toBe('reload')
   })
 
-  it('never reloads under a ride', () => {
-    expect(staleBuildStep({ ...web, riding: true })).toBe('riding')
-    expect(staleBuildStep({ ...web, riding: true, served: false })).toBe('riding')
+  it('never reloads under a ride, or over an FTP choice still to make', () => {
+    expect(staleBuildStep({ ...web, hold: 'riding' })).toBe('riding')
+    expect(staleBuildStep({ ...web, hold: 'riding', served: false })).toBe('riding')
+    expect(staleBuildStep({ ...web, hold: 'ftp-choice' })).toBe('ftp-choice')
+    expect(staleBuildStep({ ...web, hold: 'ftp-choice', online: false })).toBe('ftp-choice')
   })
 
   it('waits for a network, since offline a reload brings back the same build', () => {
@@ -74,6 +77,31 @@ describe('what to do about it', () => {
 
   it('never reloads the Mac or iPhone app, whose files come with it', () => {
     expect(staleBuildStep({ ...web, served: false })).toBe('offer')
+  })
+})
+
+describe('what a reload would lose', () => {
+  const idle = { active: false, saving: false, ftpTest: null }
+  const test = (action: 'auto' | 'ask' | 'none', savedEntryId: number | null) => ({ ...idle, ftpTest: { savedEntryId, decision: { action } } })
+
+  it('is the ride while it records, paused or not, and while it saves', () => {
+    expect(rideHold({ ...idle, active: true })).toBe('riding')
+    expect(rideHold({ ...idle, saving: true })).toBe('riding')
+    expect(rideHold({ ...test('ask', null), active: true })).toBe('riding')
+  })
+
+  it('is an FTP test’s result while the rider hasn’t chosen whether to keep it', () => {
+    expect(rideHold(test('ask', null))).toBe('ftp-choice')
+    // auto-saved, then undone: the card offers the choice again
+    expect(rideHold(test('auto', null))).toBe('ftp-choice')
+  })
+
+  it('is nothing once the new FTP is saved, or when a test never changes it', () => {
+    expect(rideHold(idle)).toBeNull()
+    expect(rideHold(test('auto', 12))).toBeNull()
+    expect(rideHold(test('ask', 13))).toBeNull()
+    // a simulated ride's test
+    expect(rideHold(test('none', null))).toBeNull()
   })
 })
 

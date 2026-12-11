@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { FtpTestOutcome } from '../stores/ride'
 
 const MARK = 'freegaz.web.staleBuildReloadAt'
 const reload = vi.fn()
@@ -20,6 +21,18 @@ async function load(served = true) {
 
 /** What Jack's iPhone said when the crew page asked for the course map a deploy had removed. */
 const missingFile = () => new TypeError('Importing a module script failed.')
+
+/** A 20-minute test 4 % down on the rider's FTP: it ended, and the Ride page asks whether to keep the new one. */
+const ftpTest = (savedEntryId: number | null = null): FtpTestOutcome => ({
+  rideId: 'ride-ftp',
+  testName: '20-minute FTP test',
+  protocol: '20min',
+  simulated: false,
+  result: { ftpW: 240, basisW: 253, basis: '95 % of 253 W', valid: true, problems: [] },
+  decision: { action: 'ask', newFtpW: 240, changePct: -0.04, reasons: ['That is 4 % below your current FTP of 250 W.'] },
+  previousFtpW: 250,
+  savedEntryId,
+})
 
 /** Vite's preload helper's signal, as it sends it. */
 function preloadError(payload: Error): Event {
@@ -90,17 +103,69 @@ describe('a deploy removing a file the open page asks for', () => {
     expect(reload).toHaveBeenCalledTimes(1)
   })
 
-  it('never reloads under a ride, and offers the reload once it’s saved', async () => {
+  it('never reloads under a ride, not even by its button, and offers the reload once it’s saved', async () => {
     const { RouteError, rideStore } = await load()
     rideStore.setState({ active: true })
     expect(preloadError(missingFile()).defaultPrevented).toBe(false)
-    render(<RouteError error={missingFile()} reset={() => undefined} />)
+    const reset = vi.fn()
+    render(<RouteError error={missingFile()} reset={reset} />)
     expect(reload).not.toHaveBeenCalled()
     expect(screen.getByTestId('route-error').dataset.step).toBe('riding')
     expect(screen.getByText(/Your ride is still recording/)).toBeTruthy()
+    // no reload to press: the way back to the ride instead
+    expect(screen.queryByRole('button', { name: 'Reload page' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Back to your ride' }))
+    await vi.waitFor(() => expect(reset).toHaveBeenCalledTimes(1))
     act(() => rideStore.setState({ active: false, saving: true }))
     expect(screen.getByTestId('route-error').dataset.step).toBe('riding')
+    expect(screen.queryByRole('button', { name: 'Reload page' })).toBeNull()
     act(() => rideStore.setState({ saving: false }))
+    expect(screen.getByTestId('route-error').dataset.step).toBe('offer')
+    expect(reload).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Reload page' }))
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('never reloads over an FTP test’s result still waiting for the rider’s choice', async () => {
+    const { RouteError, rideStore } = await load()
+    rideStore.setState({ ftpTest: ftpTest() })
+    expect(preloadError(missingFile()).defaultPrevented).toBe(false)
+    render(<RouteError error={missingFile()} reset={() => undefined} />)
+    expect(reload).not.toHaveBeenCalled()
+    expect(screen.getByTestId('route-error').dataset.step).toBe('ftp-choice')
+    expect(screen.getByText(/choose which FTP to keep, then reload/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Reload page' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'See your FTP result' })).toBeTruthy()
+    // chosen: the new FTP is saved, and the reload is just the offer
+    act(() => rideStore.setState({ ftpTest: ftpTest(7) }))
+    expect(screen.getByTestId('route-error').dataset.step).toBe('offer')
+    expect(reload).not.toHaveBeenCalled()
+  })
+
+  it('reloads as usual once the FTP test’s result is saved, or was never anything to choose', async () => {
+    const { rideStore } = await load()
+    rideStore.setState({ ftpTest: ftpTest(7) })
+    expect(preloadError(missingFile()).defaultPrevented).toBe(true)
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets the error through when the mark can’t be written as it reloads, so the import never comes back empty', async () => {
+    // the probe is kept, but the mark itself is refused (the quota filled in between)
+    const store = new Map<string, string>()
+    vi.stubGlobal('sessionStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      removeItem: (k: string) => void store.delete(k),
+      setItem: (k: string, v: string) => {
+        if (k === MARK) throw new DOMException('The quota has been exceeded.', 'QuotaExceededError')
+        store.set(k, v)
+      },
+    })
+    const { RouteError } = await load()
+    expect(preloadError(missingFile()).defaultPrevented).toBe(false)
+    expect(reload).not.toHaveBeenCalled()
+    // the router's screen, deciding to reload the same way, offers the button instead of waiting for a reload
+    render(<RouteError error={missingFile()} reset={() => undefined} />)
+    expect(await screen.findByTestId('route-error')).toBeTruthy()
     expect(screen.getByTestId('route-error').dataset.step).toBe('offer')
     expect(reload).not.toHaveBeenCalled()
   })
@@ -146,12 +211,17 @@ describe('a deploy removing a file the open page asks for', () => {
     expect(reload).toHaveBeenCalledTimes(1)
   })
 
-  it('never reloads the Mac or iPhone app, whose files come with it', async () => {
+  it('never reloads the Mac or iPhone app, whose files come with it, and says so in the app’s words', async () => {
     const { RouteError } = await load(false)
     expect(preloadError(missingFile()).defaultPrevented).toBe(false)
-    render(<RouteError error={missingFile()} reset={() => undefined} />)
+    const { container } = render(<RouteError error={missingFile()} reset={() => undefined} />)
     expect(screen.getByTestId('route-error').dataset.step).toBe('offer')
+    expect(screen.getByRole('heading').textContent).toBe('Part of CrankHog didn’t load')
+    // no web page to reload, and no new version to wait for
+    expect(container.textContent).not.toMatch(/reload the page|new version|this page opened/i)
     expect(reload).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Reload CrankHog' }))
+    expect(reload).toHaveBeenCalledTimes(1)
   })
 
   it('lets any other error through to whoever asked', async () => {
@@ -163,24 +233,52 @@ describe('a deploy removing a file the open page asks for', () => {
 
 describe('the router’s error screen for anything else', () => {
   it('says the page stopped, shows the error for a bug report and offers a reload, never reloading by itself', async () => {
-    const { RouteError, rideStore } = await load()
-    rideStore.setState({ active: true })
+    const { RouteError } = await load()
     render(<RouteError error={new Error('Ride view lost its canvas')} reset={() => undefined} />)
     expect(screen.getByRole('heading').textContent).toBe('This page stopped working')
     expect(screen.getByText('Ride view lost its canvas')).toBeTruthy()
-    expect(screen.getByText(/Your ride is still recording/)).toBeTruthy()
+    expect(screen.getByText('Reload the page to start it again.')).toBeTruthy()
     expect(reload).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Reload page' }))
     expect(reload).toHaveBeenCalledTimes(1)
   })
 
+  it('takes the rider back to the ride instead while one records, and its button never reloads under one', async () => {
+    const { RouteError, rideStore, staleBuild } = await load()
+    render(<RouteError error={new Error('Ride view lost its canvas')} reset={() => undefined} />)
+    // a ride starts with the screen up
+    act(() => rideStore.setState({ active: true }))
+    expect(screen.getByText('Your ride is still recording: reload once it’s saved.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Reload page' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Back to your ride' })).toBeTruthy()
+    // and the reload behind the button checks again as it's pressed
+    expect(staleBuild.reloadByHand()).toBe(false)
+    act(() => rideStore.setState({ active: false, ftpTest: ftpTest() }))
+    expect(staleBuild.reloadByHand()).toBe(false)
+    expect(reload).not.toHaveBeenCalled()
+  })
+
+  it('offers the Mac and iPhone apps CrankHog’s reload, not a web page’s', async () => {
+    const { RouteError } = await load(false)
+    const { container } = render(<RouteError error={new Error('x')} reset={() => undefined} />)
+    expect(screen.getByText('Reload CrankHog to start it again.')).toBeTruthy()
+    expect(container.textContent).not.toMatch(/reload the page/i)
+    expect(screen.queryByRole('button', { name: 'Reload page' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Reload CrankHog' })).toBeTruthy()
+  })
+
   it('keeps to the brand’s voice: sentence case, no exclamation marks', async () => {
-    const { RouteError } = await load()
-    for (const error of [missingFile(), new Error('x')]) {
-      sessionStorage.setItem(MARK, String(Date.now()))
-      const { container, unmount } = render(<RouteError error={error} reset={() => undefined} />)
-      expect(container.textContent).not.toContain('!')
-      unmount()
+    for (const served of [true, false]) {
+      const { RouteError, rideStore } = await load(served)
+      for (const hold of [{}, { active: true }, { ftpTest: ftpTest() }]) {
+        rideStore.setState({ active: false, ftpTest: null, ...hold })
+        for (const error of [missingFile(), new Error('x')]) {
+          sessionStorage.setItem(MARK, String(Date.now()))
+          const { container, unmount } = render(<RouteError error={error} reset={() => undefined} />)
+          expect(container.textContent).not.toContain('!')
+          unmount()
+        }
+      }
     }
   })
 })

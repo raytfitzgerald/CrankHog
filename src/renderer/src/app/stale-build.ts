@@ -1,8 +1,8 @@
 // The web app after a deploy: a page opened before it asks for code files the deploy removed, and the browser
-// refuses. This reloads it once for the new build, never under a ride, and offers a Reload button rather than
-// looping (the rules are src/core/web/stale-build.ts). The Mac and iPhone apps carry their files with them, so a
-// file there never goes missing this way; they only ever get the button.
-import { isChunkLoadError, parseReloadMark, reloadMark, staleBuildStep, type StaleBuildStep } from '@core/web/stale-build'
+// refuses. This reloads it once for the new build, never under a ride or over an FTP choice still to make, and
+// offers a Reload button rather than looping (the rules are src/core/web/stale-build.ts). The Mac and iPhone apps
+// carry their files with them, so a file there never goes missing this way; they only ever get the button.
+import { isChunkLoadError, parseReloadMark, reloadMark, rideHold, staleBuildStep, type StaleBuildStep } from '@core/web/stale-build'
 import { isNative } from '../platform/native'
 import { rideStore } from '../stores/ride'
 
@@ -45,10 +45,9 @@ function markable(): boolean {
 /** What to do now that a code file didn't load. Reads only; `reloadForNewBuild` acts on a `reload`. */
 export function missingChunkStep(): StaleBuildStep {
   if (reloading) return 'reload'
-  const { active, saving } = rideStore.getState()
   return staleBuildStep({
     served: staleBuildHost.served(),
-    riding: active || saving,
+    hold: rideHold(rideStore.getState()),
     online: navigator.onLine !== false,
     markable: markable(),
     lastReloadAt: lastReloadAt(),
@@ -56,21 +55,37 @@ export function missingChunkStep(): StaleBuildStep {
   })
 }
 
-/** Marks the tab, so a second miss within the guard offers the button, then reloads for the new build. */
-export function reloadForNewBuild(): void {
-  if (reloading) return
+/**
+ * Marks the tab, so a second miss within the guard offers the button, then reloads for the new build. False when it
+ * didn't (the mark couldn't be written after all): the page stays, and whatever failed is still the caller's.
+ */
+export function reloadForNewBuild(): boolean {
+  if (reloading) return true
   try {
     sessionStorage.setItem(MARK, reloadMark(Date.now()))
   } catch {
-    return // missingChunkStep checked the mark could be kept; without it a reload could loop
+    return false // missingChunkStep checked the mark could be kept; without it a reload could loop
   }
   reloading = true
   staleBuildHost.reload()
+  return true
 }
 
 /**
- * Runs a load that handles its own failure (the two wolves, the pulled pork close at once): a missing file there
- * never reloads the page under the rider.
+ * The error screen's Reload button: never while a reload would lose a ride or an FTP choice (`rideHold`), checked
+ * again at the click since the screen can be up when a ride starts. False when it held off.
+ */
+export function reloadByHand(): boolean {
+  if (rideHold(rideStore.getState()) !== null) return false
+  staleBuildHost.reload()
+  return true
+}
+
+/**
+ * Runs a load that handles its own failure (the two wolves and the pulled pork close at once, a 3D scene falls back
+ * to pixels, a document reader says it couldn't read the file): a missing file there never reloads the page under
+ * the rider, who may be halfway through typing something. Wrap only the import itself, so the window it's quiet for
+ * stays short: any other part's missing file in that window is left to the router's error screen.
  */
 export function quietly<T>(load: () => Promise<T>): Promise<T> {
   quiet++
@@ -89,8 +104,8 @@ export function startStaleBuildRecovery(): () => void {
   const onPreloadError = (event: VitePreloadErrorEvent) => {
     if (quiet > 0 || !isChunkLoadError(event.payload)) return
     if (missingChunkStep() !== 'reload') return
-    event.preventDefault()
-    reloadForNewBuild()
+    // only once the page is surely going: a prevented error hands the import back as undefined (Vite 7)
+    if (reloadForNewBuild()) event.preventDefault()
   }
   window.addEventListener('vite:preloadError', onPreloadError)
   return () => window.removeEventListener('vite:preloadError', onPreloadError)

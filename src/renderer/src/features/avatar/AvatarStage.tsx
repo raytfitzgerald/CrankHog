@@ -10,6 +10,7 @@ import { Segmented } from '../../ui/Segmented'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
 import { currentPace } from '../journeys/frame-pace'
 import type { AvatarScene } from './avatar-3d'
+import { quietly } from '../../app/stale-build'
 
 // The rider's avatar: big, in their kit, beside their bike, alive like a Mii
 // (core/avatar). In pixels or in 3D, as this device last chose. The mouse
@@ -298,7 +299,8 @@ function Avatar3D({
     el.className = 'relative block size-full'
     el.setAttribute('aria-hidden', 'true')
     box.appendChild(el)
-    void import('./avatar-3d')
+    // falls back to the pixel avatar: a missing file here never reloads the page (quietly)
+    void quietly(() => import('./avatar-3d'))
       .then((m) => {
         const drawn = latest.current.look
         return m.createAvatar3D(el, drawn, { reduceMotion: reduced, face }).then((s) => ({ s, drawn }))

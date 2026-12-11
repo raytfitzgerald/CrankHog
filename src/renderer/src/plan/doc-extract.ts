@@ -8,6 +8,8 @@ import { DOCUMENT_MAX } from '@core/plan-import/chunk'
 import { isPlanTemplate } from '@core/plan-import/template'
 import { htmlToText, pdfPageText, tidyLines, type PdfTextItem } from '@core/plan-import/text'
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
+import { isChunkLoadError } from '@core/web/stale-build'
+import { quietly, staleBuildHost } from '../app/stale-build'
 
 export const PLAN_DOCUMENT_EXTENSIONS = ['.csv', '.tsv', '.xlsx', '.xls', '.ods', '.docx', '.pdf', '.md', '.txt'] as const
 
@@ -45,11 +47,20 @@ export async function extractDocument(file: File): Promise<ExtractedDocument> {
     doc = await read(ext, file)
   } catch (e) {
     if (e instanceof DocumentReadError) throw e
+    // its reader is loaded quietly, so the page (and the form the file is for) stays: say how to get it
+    if (isChunkLoadError(e)) throw new DocumentReadError(readerMissing(file.name))
     throw new DocumentReadError(`Couldn't read ${file.name}: ${e instanceof Error ? e.message : String(e)}`)
   }
   if (doc.text.trim() === '') throw new DocumentReadError(ext === '.pdf' ? `There's no text in ${file.name}. A scanned PDF is a picture of the page, which CrankHog can't read: export the plan as text from where you made it.` : `There's no text in ${file.name}.`)
   if (doc.text.length > DOCUMENT_MAX) throw new DocumentReadError(`${file.name} is too long to read (${Math.round(doc.text.length / 1000)}k characters). Split it into blocks of a few months each.`)
   return { fileName: file.name, ...doc }
+}
+
+/** The words for a reader (SheetJS, mammoth, pdf.js) whose file didn't load. */
+function readerMissing(fileName: string): string {
+  return staleBuildHost.served()
+    ? `Couldn't open the reader for ${fileName}. CrankHog may have a new version since this page opened: reload the page, then try again.`
+    : `Couldn't open the reader for ${fileName}. Reload CrankHog, then try again.`
 }
 
 async function read(ext: string, file: File): Promise<Omit<ExtractedDocument, 'fileName'>> {
@@ -84,7 +95,7 @@ export function isDayFormat(format: string, isDate: (f: string) => boolean): boo
 
 /** Every sheet of a workbook, a row a line, each under its name; and the rows of the sheet the template can read (else the first). */
 export async function sheetText(data: ArrayBuffer): Promise<{ text: string; rows: string[][] }> {
-  const XLSX = await import('xlsx')
+  const XLSX = await quietly(() => import('xlsx'))
   // cellNF keeps each cell's number format, to tell a date from a number
   const wb = XLSX.read(new Uint8Array(data), { type: 'array', cellNF: true, dense: true })
   const sheets = wb.SheetNames.map((name) => {
@@ -106,7 +117,7 @@ export async function sheetText(data: ArrayBuffer): Promise<{ text: string; rows
 
 /** A Word document's text: paragraphs a line, tables a row a line. Images are left out, and links to other files are never followed. */
 export async function docxText(data: ArrayBuffer): Promise<string> {
-  const mammoth = await import('mammoth')
+  const mammoth = await quietly(() => import('mammoth'))
   const m = (mammoth as unknown as { default?: typeof mammoth }).default ?? mammoth
   // the browser build reads `arrayBuffer`; Node's (the unit tests) reads `buffer`
   const input = { arrayBuffer: data, buffer: new Uint8Array(data) } as unknown as { arrayBuffer: ArrayBuffer }
@@ -116,7 +127,7 @@ export async function docxText(data: ArrayBuffer): Promise<string> {
 
 /** A PDF's text, page by page, a line of the page a line (tables' columns joined by " | "). */
 export async function pdfText(data: ArrayBuffer): Promise<string> {
-  const pdfjs = await import('pdfjs-dist')
+  const pdfjs = await quietly(() => import('pdfjs-dist'))
   pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
   const task = pdfjs.getDocument({ data: new Uint8Array(data), disableFontFace: true, useSystemFonts: false, stopAtErrors: false })
   try {
