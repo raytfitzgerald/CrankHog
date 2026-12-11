@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.2.6',
+    title: "Rides done outside CrankHog now count in your year in review, friends' boards and your crew's race.",
+    points: [
+      "Outdoor rides, and rides in other apps that intervals.icu brings in, add their time, distance and climbing to your year in review. A switch shows CrankHog's rides only.",
+      "Friends see them as totals only, never the ride's name, route, power or heart rate. Settings → Community → Rides from intervals.icu turns that off.",
+      'New to Community? Rides from up to 13 weeks before you made your account count in your crew race hours, as totals only.',
+      "The crew banner can stand your crew in 3D (the tag in its corner flips it), and your race prediction checks intervals.icu's FTP estimate too.",
+    ],
+  },
+  {
     version: '2.2.5',
     title: 'Your crew race prediction is more realistic, and tunes itself to how you really race.',
     points: [
