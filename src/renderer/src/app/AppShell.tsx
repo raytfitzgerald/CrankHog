@@ -26,14 +26,16 @@ export function AppShell() {
   return (
     <div className="flex h-full flex-col md:flex-row">
       <MobileTopBar />
-      <aside className="hidden md:flex w-[208px] shrink-0 flex-col border-r border-line bg-panel">
-        {/* traffic-light gutter + window drag area */}
-        <div className="drag-region h-11" />
+      {/* a phone held sideways is wide enough for the sidebar: it grows by the Dynamic Island's inset and lifts the account row off the home bar (both insets are 0 on the Mac),
+          and as it's too short for every tab (under 500 px; the Mac window never is) the whole sidebar scrolls, rather than squeezing the tabs to nothing between the Ride button and the foot */}
+      <aside className="hidden md:flex w-[calc(208px+env(safe-area-inset-left,0px))] shrink-0 flex-col border-r border-line bg-panel pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] [@media(max-height:500px)]:overflow-y-auto">
+        {/* traffic-light gutter + window drag area (a phone has no traffic lights) */}
+        <div className="drag-region h-11 [@media(max-height:500px)]:h-2" />
         <div className="px-5 pb-5 pt-1 [@media(max-height:820px)]:pb-2">
           <Wordmark className="h-9 w-auto text-ink" />
         </div>
         <RideButton />
-        <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-2" aria-label="Main">
+        <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-2 [@media(max-height:500px)]:shrink-0 [@media(max-height:500px)]:basis-auto" aria-label="Main">
           {nav
             .filter((n) => n.group !== 'setup')
             .map((n, i, all) => (
@@ -61,7 +63,8 @@ export function AppShell() {
         <UpdateReadyLink />
         <AccountLink />
       </aside>
-      <main className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      {/* sideways, the page stops short of the Dynamic Island when it's on the right (a margin, so the device chips and anything placed against main move in too) */}
+      <main className="relative mr-[env(safe-area-inset-right)] flex min-h-0 min-w-0 flex-1 flex-col">
         <div className="drag-region absolute inset-x-0 top-0 z-10 hidden h-11 items-center justify-end px-4 md:flex">
           <DeviceStatusBar />
         </div>

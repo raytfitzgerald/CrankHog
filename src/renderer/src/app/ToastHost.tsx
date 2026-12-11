@@ -16,7 +16,8 @@ const ICONS = { pr: Trophy, fuel: CupSoda, info: Info, wave: Hand } as const
 export function ToastHost() {
   const toasts = useRide((s) => s.toasts)
   return (
-    <div className="pointer-events-none fixed bottom-4 right-4 z-[70] flex w-80 flex-col gap-2" aria-live="polite" role="status">
+    // sideways on a phone, clear of the Dynamic Island and the home bar (on the Mac the insets are 0, so 1rem as ever)
+    <div className="pointer-events-none fixed bottom-4 right-[max(1rem,env(safe-area-inset-right))] z-[70] flex w-80 flex-col gap-2 md:bottom-[max(1rem,env(safe-area-inset-bottom))]" aria-live="polite" role="status">
       {toasts.map((t) => (t.wave ? <WaveCard key={t.id} toast={t} /> : <ToastCard key={t.id} toast={t} />))}
     </div>
   )
