@@ -12,7 +12,8 @@
 // An activity already on the calendar from its FIT file is matched rather
 // than added twice: it keeps its own heart-rate load and learns its
 // intervals.icu id and load.
-import { groupOfIntervalsType, type SportGroup } from './group'
+import { findTriathlons, isIndoorRide } from '../crew-race/calibrate'
+import { groupOfFitSport, groupOfIntervalsType, type SportGroup } from './group'
 
 /** One completed activity as main passes it on (src/main/integrations/intervals.ts). */
 export interface IcuActivity {
@@ -40,6 +41,8 @@ export interface StoredActivityRef extends Partial<Omit<SyncedActivity, 'id' | '
   startedAt: number
   source?: 'fit' | 'intervals' | 'manual'
   externalId?: string
+  /** A FIT import's sub-sport, for its group when it has none stored. */
+  subSport?: string | null
 }
 
 /** A synced activity's fields, as the renderer stores them. */
@@ -127,6 +130,25 @@ export function icuStart(a: Pick<IcuActivity, 'start_date' | 'start_date_local'>
 /** "TrailRun" → "Trail run", for an activity without a name. */
 const typeName = (t: string | null) => (t ? t.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase()).replace(/ (\w)/g, (_, c: string) => ` ${c.toLowerCase()}`) : 'Activity')
 
+/** The row an intervals.icu activity starting at `startedAt` is stored as. */
+export function syncedRow(a: IcuActivity, startedAt: number): SyncedActivity {
+  return {
+    id: syncedId(a.id),
+    startedAt,
+    sport: a.type ?? 'Workout',
+    name: a.name || typeName(a.type),
+    movingS: a.moving_time,
+    distanceM: a.distance && a.distance > 0 ? a.distance : null,
+    avgHr: a.average_heartrate !== null ? Math.round(a.average_heartrate) : null,
+    maxHr: a.max_heartrate !== null ? Math.round(a.max_heartrate) : null,
+    icuLoad: a.icu_training_load,
+    group: groupOfIntervalsType(a.type),
+    externalId: a.id,
+    climbM: climbOf(a),
+    elapsedS: elapsedOf(a),
+  }
+}
+
 export function planIntervalsSync(input: SyncInput): SyncPlan {
   const counts = { added: 0, updated: 0, unchanged: 0, removed: 0, ownUploads: 0, rides: 0, hidden: 0 }
   const remove: string[] = []
@@ -173,21 +195,7 @@ export function planIntervalsSync(input: SyncInput): SyncPlan {
         continue
       }
     }
-    const row: SyncedActivity = {
-      id: syncedId(a.id),
-      startedAt,
-      sport: a.type ?? 'Workout',
-      name: a.name || typeName(a.type),
-      movingS: a.moving_time,
-      distanceM: a.distance && a.distance > 0 ? a.distance : null,
-      avgHr: a.average_heartrate !== null ? Math.round(a.average_heartrate) : null,
-      maxHr: a.max_heartrate !== null ? Math.round(a.max_heartrate) : null,
-      icuLoad: a.icu_training_load,
-      group: groupOfIntervalsType(a.type),
-      externalId: a.id,
-      climbM: climbOf(a),
-      elapsedS: elapsedOf(a),
-    }
+    const row = syncedRow(a, startedAt)
     if (known && unchanged(known, row)) {
       counts.unchanged++
       continue
@@ -203,21 +211,71 @@ export function planIntervalsSync(input: SyncInput): SyncPlan {
   return { put, attach, fill, remove, counts }
 }
 
+/** A stored row's sport group: as stored, else from its FIT sport, else unknown. */
+const groupOfRow = (e: StoredActivityRef): SportGroup | null => e.group ?? (e.sport ? groupOfFitSport(e.sport, e.subSport) : null)
+
+/** What the one-time back-fill does with a page of intervals.icu's activities. */
+export interface ClimbBackfill {
+  /** Climbing and elapsed time for rows already stored. */
+  fill: ClimbFill[]
+  /** The legs of past triathlons never stored (older than the first sync's 90 days), so the race can be found. */
+  add: SyncedActivity[]
+}
+
 /**
- * The climbing and elapsed time to fill in on rows already stored, from intervals.icu's activities over any range
- * (the one-time back-fill, three years back): a row matched by its intervals.icu id, or a FIT import starting within
- * 90 s of one that no sync has matched. Nothing else about a row changes, and nothing is added.
+ * What to do with a page of intervals.icu's activities, over any range (the one-time back-fill, three years back):
+ * - fill in the climbing and elapsed time of rows already stored: one matched by its intervals.icu id, or a FIT import
+ *   no sync has matched, of the same sport and starting within 90 s (the nearest, each row once); nothing else about a
+ *   row changes;
+ * - add the swim, bike and run of any triathlon in the page (calibrate.ts `findTriathlons`) that was never stored, as
+ *   a sync would have, so crew race tuning can find it: never CrankHog's own uploads, an activity the rider removed
+ *   here, or one on top of a ride in the history or a row already stored.
  */
-export function planClimbBackfill(fetched: readonly IcuActivity[], existing: readonly StoredActivityRef[]): ClimbFill[] {
+export function planClimbBackfill(fetched: readonly IcuActivity[], existing: readonly StoredActivityRef[], opts: { rides?: readonly { startedAt: number }[]; hidden?: ReadonlySet<string> } = {}): ClimbBackfill {
   const byExternal = new Map(existing.filter((e) => e.externalId).map((e) => [e.externalId!, e]))
   const loose = existing.filter((e) => !e.externalId && e.source !== 'intervals')
-  const out: ClimbFill[] = []
+  const fill: ClimbFill[] = []
+  const stored = new Set<string>()
+  const starts = new Map<string, number>()
   for (const a of fetched) {
     if (a.external_id?.startsWith('freegaz-')) continue
     const start = icuStart(a)
-    const row = byExternal.get(a.id) ?? (start === null ? undefined : loose.find((e) => Math.abs(e.startedAt - start) < SAME_ACTIVITY_MS))
-    const f = row ? fillFor(row, a) : null
-    if (f) out.push(f)
+    if (start !== null) starts.set(a.id, start)
+    let row = byExternal.get(a.id)
+    if (!row && start !== null) {
+      const group = groupOfIntervalsType(a.type)
+      row = loose
+        .filter((e) => Math.abs(e.startedAt - start) < SAME_ACTIVITY_MS && (groupOfRow(e) ?? group) === group)
+        .sort((x, y) => Math.abs(x.startedAt - start) - Math.abs(y.startedAt - start))[0]
+      if (row) loose.splice(loose.indexOf(row), 1)
+    }
+    if (!row) continue
+    stored.add(a.id)
+    const f = fillFor(row, a)
+    if (f) fill.push(f)
   }
-  return out
+  const near = (t: number, list: readonly { startedAt: number }[]) => list.some((x) => Math.abs(x.startedAt - t) < SAME_ACTIVITY_MS)
+  const candidates = fetched
+    .filter((a) => starts.has(a.id) && !opts.hidden?.has(a.id))
+    .map((a) => ({
+      icu: a,
+      id: a.id,
+      startedAt: starts.get(a.id)!,
+      group: groupOfIntervalsType(a.type),
+      indoor: isIndoorRide(a.type ?? ''),
+      name: a.name,
+      movingS: a.moving_time,
+      elapsedS: elapsedOf(a),
+      distanceM: a.distance,
+      climbM: climbOf(a),
+    }))
+  const add: SyncedActivity[] = []
+  for (const tri of findTriathlons(candidates)) {
+    for (const leg of [tri.swim, tri.ride, tri.run]) {
+      if (stored.has(leg.id) || add.some((x) => x.externalId === leg.id)) continue
+      if (near(leg.startedAt, opts.rides ?? []) || near(leg.startedAt, existing)) continue
+      add.push(syncedRow(leg.icu, leg.startedAt))
+    }
+  }
+  return { fill, add }
 }

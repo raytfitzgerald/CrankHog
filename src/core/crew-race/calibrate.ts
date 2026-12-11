@@ -32,7 +32,7 @@ export interface PastRace {
   splitS: number
   /** Found in the rider's synced rides, or added by them. */
   from: 'found' | 'added'
-  /** The day an added race was raced, as the rider gave it (its `at` is that day's noon on this device's clock). */
+  /** The day an added race was raced, as the rider gave it (its `at` is that day's noon UTC, `addedRaceAt`). */
   day?: DateKey
 }
 
@@ -151,18 +151,24 @@ const OVERLAP_MS = 5 * MINUTE
 const endOf = (a: ActivityForRaces) => a.startedAt + 1000 * (a.elapsedS && a.elapsedS >= a.movingS ? a.elapsedS : a.movingS)
 const follows = (gapMs: number) => gapMs >= -OVERLAP_MS && gapMs <= TRANSITION_MAX_MS
 
+/** A triathlon in the rider's activities: its swim, bike and run. */
+export interface TriathlonLegs<A extends ActivityForRaces = ActivityForRaces> {
+  swim: A
+  ride: A
+  run: A
+}
+
 /**
  * Triathlons in the rider's activities: an outdoor ride of 15 km or more, with its climbing known, that started within
  * half an hour of a swim's end and ended within half an hour of a run's start, as a race's transitions do (a morning
  * swim, a ride with a café stop and a run at noon don't). Measured in time, not by the day on this device's clock, so
  * a race abroad is found wherever the device is. One race for each swim and run, the longest ride between them (two
- * uploads of the same ride count once). Its split is its time start to finish (moving time when that's all there is,
- * or when the stops look like more than a race's).
+ * uploads of the same ride count once).
  */
-export function findPastRaces(activities: readonly ActivityForRaces[]): PastRace[] {
+export function findTriathlons<A extends ActivityForRaces>(activities: readonly A[]): TriathlonLegs<A>[] {
   const swims = activities.filter((a) => a.group === 'swim')
   const runs = activities.filter((a) => a.group === 'run')
-  const best = new Map<string, { ride: ActivityForRaces; distanceM: number; climbM: number }>()
+  const best = new Map<string, TriathlonLegs<A>>()
   for (const ride of activities) {
     if (ride.group !== 'ride' || ride.indoor || !ride.distanceM || ride.distanceM < 15_000 || ride.climbM == null || ride.movingS < 25 * 60) continue
     const swim = swims.filter((w) => follows(ride.startedAt - endOf(w))).sort((a, b) => endOf(b) - endOf(a))[0]
@@ -171,13 +177,19 @@ export function findPastRaces(activities: readonly ActivityForRaces[]): PastRace
     if (!swim || !run) continue
     const pair = `${swim.id}|${run.id}`
     const had = best.get(pair)
-    if (!had || ride.distanceM > had.distanceM) best.set(pair, { ride, distanceM: ride.distanceM, climbM: ride.climbM })
+    if (!had || ride.distanceM > (had.ride.distanceM ?? 0)) best.set(pair, { swim, ride, run })
   }
   return [...best.values()]
-    .map(({ ride, distanceM, climbM }): PastRace => {
+}
+
+/** The triathlons in the rider's activities (`findTriathlons`) as past races: the bike split, its time start to finish (moving time when that's all there is, or when the stops look like more than a race's). */
+export function findPastRaces(activities: readonly ActivityForRaces[]): PastRace[] {
+  return findTriathlons(activities)
+    .map(({ ride }): PastRace => {
+      const distanceM = ride.distanceM!
       const elapsed = ride.elapsedS ?? null
       const splitS = elapsed !== null && elapsed >= ride.movingS && elapsed <= ride.movingS * 1.25 ? elapsed : ride.movingS
-      return { id: ride.id, name: ride.name, at: ride.startedAt, kind: triKindFor(distanceM), distanceM, climbM: Math.max(0, climbM), splitS, from: 'found' }
+      return { id: ride.id, name: ride.name, at: ride.startedAt, kind: triKindFor(distanceM), distanceM, climbM: Math.max(0, ride.climbM!), splitS, from: 'found' }
     })
     .sort((a, b) => b.at - a.at)
 }
@@ -219,13 +231,23 @@ export function tuneFromRaces(races: readonly PastRace[], riderAt: (at: number) 
  * for a found one on the same day (they typed its real split, say).
  */
 export function mergePastRaces(found: readonly PastRace[], added: readonly PastRace[]): PastRace[] {
-  // within 20 hours of an added race's day (its noon here): the same race, wherever this device is
-  const near = (r: PastRace) => added.some((a) => Math.abs(a.at - r.at) <= SAME_RACE_MS)
-  return [...added, ...found.filter((r) => !near(r))].sort((a, b) => b.at - a.at)
+  const same = (r: PastRace) => added.some((a) => (a.day ? onRaceDay(a.day, r.at) : Math.abs(a.at - r.at) <= 20 * HOUR))
+  return [...added, ...found.filter((r) => !same(r))].sort((a, b) => b.at - a.at)
 }
 
-/** How near a found race is to an added race's day to be the same race. */
-const SAME_RACE_MS = 20 * HOUR
+const utcMidnight = (day: DateKey): number => {
+  const [y, m, d] = day.split('-').map(Number)
+  return Date.UTC(y!, m! - 1, d!)
+}
+
+/** An added race's time: noon UTC on the day the rider gave, the same on every device, wherever it is. */
+export const addedRaceAt = (day: DateKey): number => utcMidnight(day) + 12 * HOUR
+
+/**
+ * Whether a race found starting at `at` was raced on `day` somewhere on Earth: from 14 hours before that day begins in
+ * UTC (its start at UTC+14) to 12 hours after it ends (its end at UTC−12). The same answer on every device.
+ */
+export const onRaceDay = (day: DateKey, at: number): boolean => at >= utcMidnight(day) - 14 * HOUR && at < utcMidnight(day) + 36 * HOUR
 
 /** A prediction tuned by `factor`: the split and every point of its timeline that much longer, the speed that much lower. The power is the model's, as the pacing plan has it. */
 export function applyTuning(p: Prediction, factor: number): Prediction {

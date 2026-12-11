@@ -117,15 +117,15 @@ export function raceFtp(setW: number, estimatedW: number | null | undefined): nu
 }
 
 /**
- * The estimate `raceFtp` may weigh against the set FTP: a critical power fit, or 95 % of a best 20 minutes that's at
- * least 85 % of the set FTP. A best 20 minutes from an easy block (200 W against an FTP of 285) says how hard the rider
- * has gone lately, not what they can do, and would make every past race look slow and today's line fast. Null
- * otherwise.
+ * The estimate `raceFtp` may weigh against the set FTP: one at least 85 % of it, from a critical power fit, or 95 % of
+ * a best 20 minutes. Best efforts from an easy block (a critical power of 206 W, or a best 20 minutes of 200, against an
+ * FTP of 285) fit well enough, but say how hard the rider has gone lately, not what they can do: weighed in, they'd
+ * make the line slow, and a race ridden after such a block look fast. Null otherwise.
  */
 export function usableEstimate(est: FtpEstimate, setW: number): number | null {
   if (!(est.ftpW && est.ftpW > 0)) return null
-  if (est.method === 'cp') return est.ftpW
-  return est.ftpW / FTP_FROM_20MIN >= 0.85 * setW ? est.ftpW : null
+  const effort = est.method === 'cp' ? est.ftpW : est.ftpW / FTP_FROM_20MIN
+  return effort >= 0.85 * setW ? est.ftpW : null
 }
 
 /** How hard the bike is ridden, as a share of FTP, for this kind of race lasting `seconds`. */

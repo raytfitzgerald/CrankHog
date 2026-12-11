@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { syntheticRoute } from '../routes/synthetic'
-import { applyTuning, findPastRaces, isIndoorRide, mergePastRaces, standInCourse, triKindFor, tuneFromRaces, TUNING, tuningKey, type ActivityForRaces, type PastRace } from './calibrate'
+import { addedRaceAt, applyTuning, findPastRaces, isIndoorRide, mergePastRaces, onRaceDay, standInCourse, triKindFor, tuneFromRaces, TUNING, tuningKey, type ActivityForRaces, type PastRace, type Tuning } from './calibrate'
 import { predictSplit, type RiderModel } from './predict'
 
 const rider: RiderModel = { ftpW: 250, weightKg: 75, bikeKg: 8.5, cda: 0.35 }
@@ -168,6 +168,19 @@ describe('mergePastRaces and applyTuning', () => {
     expect(mergePastRaces([found], [{ ...added, at: found.at + 36 * 3_600_000 }]).map((r) => r.id)).toEqual(['added-1', 'icu-1'])
   })
 
+  it('matches an added race to the one found on its day wherever the race was and wherever this device is', () => {
+    // a 70.3 in Australia: the bike at 07:30 AEST on 21 March, which is 20 March in UTC
+    const found = { ...race('icu-au', 30, 1.05, { from: 'found' }), at: Date.UTC(2027, 2, 20, 21, 30) }
+    const added = { ...race('added-au', 30, 1.07), day: '2027-03-21', at: addedRaceAt('2027-03-21') }
+    expect(added.at).toBe(Date.UTC(2027, 2, 21, 12))
+    expect(mergePastRaces([found], [added]).map((r) => r.id)).toEqual(['added-au'])
+    // and one in Hawaii, 06:45 HST on 21 March: 16:45 UTC that day
+    expect(onRaceDay('2027-03-21', Date.UTC(2027, 2, 21, 16, 45))).toBe(true)
+    // the day either side anywhere on Earth is another day
+    expect(onRaceDay('2027-03-21', Date.UTC(2027, 2, 20, 9, 59))).toBe(false)
+    expect(onRaceDay('2027-03-21', Date.UTC(2027, 2, 23, 0, 0))).toBe(false)
+  })
+
   it('stretches the split and its timeline and slows the speed, keeping the power', () => {
     const p = predictSplit(standInCourse(40_000, 200), rider, { kind: 'tri-olympic', bunch: false, tempC: null })!
     const t = applyTuning(p, 1.1)
@@ -195,6 +208,19 @@ describe('tuningKey', () => {
     expect(key([a, race('wrong', 30, 2)])).toBe(one)
     // the same races in another order
     expect(key([b, a])).toBe(key([a, b]))
+  })
+
+  it('is pinned for a fixed set of races: changing it (or findPastRaces) means bumping LINE_MODEL', () => {
+    // Two versions that fingerprint the same races differently would each take the other's card for a change of races
+    // and retune it, at any distance, on every sync. If this changes, bump LINE_MODEL in card.ts so the older version's
+    // cards are refused (crew_card_model) rather than fought over.
+    const fixed: PastRace[] = [
+      { id: 'icu-1', name: 'One', at: Date.UTC(2026, 11, 6, 16, 4, 54), kind: 'tri-70.3', distanceM: 90_134.7, climbM: 158, splitS: 10_186, from: 'found' },
+      { id: 'added-1', name: 'Two', at: addedRaceAt('2026-03-28'), day: '2026-03-28', kind: 'tri-70.3', distanceM: 90_075, climbM: 760, splitS: 11_254, from: 'added' },
+    ]
+    const counted: Tuning = { factor: 1.04, count: 2, races: fixed.map((r) => ({ ...r, modelS: 10_000, ratio: 1.04, notCounted: null })) }
+    expect(tuningKey(counted)).toBe('18meqzz')
+    expect(tuningKey({ factor: 1, count: 0, races: [] })).toBe('none')
   })
 
   it('is the same on every device: an added race goes by the day the rider gave, wherever its noon falls here', () => {

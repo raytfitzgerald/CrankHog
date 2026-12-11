@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { syntheticRoute } from '../routes/synthetic'
+import { estimateFtp } from '../metrics/cp'
 import { DEFAULT_BIKE } from '../physics/bike'
 import { standInCourse } from './calibrate'
 import { COURSE_OVERHEAD, coursePieces, gradeFactor, powerForDuration, predictionSpread, predictSplit, RACE_ROAD_CRR, raceBike, raceFtp, raceIntensity, TRI_BIKE_TSS, usableEstimate, type RiderModel } from './predict'
@@ -118,9 +119,18 @@ describe('race day', () => {
     expect(raceFtp(250, 280)).toBe(265)
   })
 
-  it('weighs only a solid estimate against the set FTP: a critical power fit, or a best 20 minutes near it', () => {
+  it('weighs only an estimate near the set FTP, from a critical power fit or a best 20 minutes', () => {
     const cp = { ftpW: 243, method: 'cp' as const, cp: { cpW: 243, wPrimeJ: 20_000, r2: 0.98, n: 4 } }
     expect(usableEstimate(cp, 285)).toBe(243)
+    // an easy block's best efforts fit a critical power well, and still say nothing about the FTP
+    const easy = [180, 300, 600, 1200, 1800, 2400].map((durationS) => ({ durationS, watts: Math.round(206 + 9000 / durationS) }))
+    const fit = estimateFtp(easy)
+    expect(fit.method).toBe('cp')
+    expect(fit.ftpW).toBeCloseTo(206, -1)
+    expect(usableEstimate(fit, 285)).toBeNull()
+    // a block with real efforts in it is weighed
+    const hard = [180, 300, 600, 1200, 1800, 2400].map((durationS) => ({ durationS, watts: Math.round(243 + 15_000 / durationS) }))
+    expect(usableEstimate(estimateFtp(hard), 285)).toBeCloseTo(243, -1)
     // 95 % of a best 20 minutes of 256 W (90 % of 285): near enough
     expect(usableEstimate({ ftpW: 0.95 * 256, method: '95pct-20min' }, 285)).toBeCloseTo(243.2, 1)
     // an easy block's best 20 minutes (200 W, 70 % of 285) says nothing about the FTP

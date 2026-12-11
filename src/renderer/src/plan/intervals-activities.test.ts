@@ -6,7 +6,7 @@ import type { CrankHogBridge } from '@shared/ipc/contract'
 import { db } from '../db/db'
 import { settingsStore } from '../stores/settings'
 import { removeActivity } from './activities-repo'
-import { FIRST_SYNC_DAYS, RESYNC_DAYS, lastActivitySync, lookbackDays, startActivitySync, syncIfOn, syncIntervalsActivities } from './intervals-activities'
+import { CLIMB_BACKFILL_KEY, FIRST_SYNC_DAYS, RESYNC_DAYS, lastActivitySync, lookbackDays, startActivitySync, syncIfOn, syncIntervalsActivities } from './intervals-activities'
 
 const invoke = vi.fn()
 const NOW = new Date(2026, 10, 18, 21).getTime()
@@ -90,6 +90,58 @@ describe('syncIfOn', () => {
       throw new Error('offline')
     })
     expect(await syncIfOn(NOW)).toBeNull()
+  })
+})
+
+describe('the climbing back-fill, three years back', () => {
+  const DAY = 86_400_000
+  /** A 70.3 a year and a half ago, before CrankHog's first sync: never brought in. */
+  const raceDay = NOW - 540 * DAY
+  const old = [
+    icu('s', raceDay, { type: 'OpenWaterSwim', moving_time: 2400, elapsed_time: 2460 }),
+    icu('b', raceDay + 2_700_000, { type: 'Ride', distance: 90_000, moving_time: 10_080, elapsed_time: 10_186, total_elevation_gain: 760 }),
+    icu('r', raceDay + 2_700_000 + 10_186_000 + 300_000, { type: 'Run', distance: 21_100, moving_time: 7200 }),
+  ]
+  /** intervals.icu: the old race in the range that holds it, nothing else; every range asked for. */
+  const asked: { oldest: string; newest: string }[] = []
+  const withOldRace = (fail = false) =>
+    invoke.mockImplementation(async (channel: string, req: { oldest: string; newest: string }) => {
+      if (channel === 'intervals.status') return { configured: true }
+      asked.push(req)
+      if (fail && req.oldest < today && asked.length > 2) throw new Error('offline')
+      const inRange = old.filter((a) => a.start_date.slice(0, 10) >= req.oldest && a.start_date.slice(0, 10) <= req.newest)
+      return { activities: inRange, fromStrava: 0 }
+    })
+
+  beforeEach(() => {
+    asked.length = 0
+    settingsStore.setState({ ...settingsStore.getState(), intervalsSync: { activities: true } })
+  })
+
+  it('runs once after a sync, bringing in a past triathlon’s legs and filling in a FIT import’s climbing', async () => {
+    withOldRace()
+    await db().activities.put({ id: 'act-fit', startedAt: raceDay + 2_700_000 + 30_000, sport: 'cycling', subSport: null, name: 'Race', movingS: 10_080, distanceM: 90_000, avgHr: 150, maxHr: 165, hrLoad: 140, trainingEffect: null, garminLoad: null, device: null, source: 'fit' })
+    await syncIfOn(NOW)
+    // the sync's own range, then 13 pages of 90 days
+    expect(asked.length).toBe(14)
+    expect((await db().activities.get('act-fit'))!).toMatchObject({ climbM: 760, elapsedS: 10_186, name: 'Race', source: 'fit' })
+    // the bike was here already (the FIT import), so only the swim and the run come in
+    expect((await db().activities.toArray()).map((a) => a.id).sort()).toEqual(['act-fit', 'icu-r', 'icu-s'])
+    expect((await db().kv.get(CLIMB_BACKFILL_KEY))?.value).toBe(NOW)
+    asked.length = 0
+    await syncIfOn(NOW + 3_600_000)
+    expect(asked.length).toBe(1)
+  })
+
+  it('tries again after the next sync when it failed', async () => {
+    withOldRace(true)
+    expect(await syncIfOn(NOW)).not.toBeNull()
+    expect(await db().kv.get(CLIMB_BACKFILL_KEY)).toBeUndefined()
+    withOldRace()
+    asked.length = 0
+    await syncIfOn(NOW + 3_600_000)
+    expect(await db().kv.get(CLIMB_BACKFILL_KEY)).toBeDefined()
+    expect((await db().activities.toArray()).map((a) => a.id).sort()).toEqual(['icu-b', 'icu-r', 'icu-s'])
   })
 })
 

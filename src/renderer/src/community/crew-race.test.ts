@@ -1,14 +1,14 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
-import { LINE_MODEL, nextRaceCard, RETAKE_MOVE, type RaceCard } from '@core/crew-race/card'
+import { LINE_MODEL, nextRaceCard, RETAKE_MOVE, WEEKLY_MOVE, type RaceCard } from '@core/crew-race/card'
 import { shareCourse } from '@core/crew-race/course'
 import { EMPTY_INFO } from '@core/crew-race/info'
 import { syntheticPoints } from '@core/routes/synthetic'
 import { dateKey } from '@core/workout/schedule'
 import { db } from '../db/db'
 import { community } from './client'
-import { publishRaceCard, raceBasis } from './crew-race'
+import { forgetRidersAtRaces, publishRaceCard, raceBasis } from './crew-race'
 
 vi.mock('./client', () => ({ community: { saveRaceCard: vi.fn(async () => undefined), retuneRaceLine: vi.fn(async () => undefined) } }))
 // no AI here: the line goes on the model alone
@@ -39,6 +39,13 @@ const race: CrewRace = {
   betsTaken: false,
 }
 
+/** A card this model put up on `day`, with `tuned` the races that tuned it. */
+function modelTwoCard(centerS: number, tuned: string, day: number): RaceCard {
+  const c = nextRaceCard(null, { seconds: centerS, sigmaS: 300 }, null, null, { today: dateKey(day), now: day, basis: raceBasis(race), tuned })
+  expect(c.model).toBe(LINE_MODEL)
+  return c
+}
+
 /** A card the old model put up on Monday: no line model or past races written on it. */
 function oldCard(centerS: number): RaceCard {
   const c = nextRaceCard(null, { seconds: centerS, sigmaS: 300 }, null, null, { today: dateKey(NOW - 2 * DAY), now: NOW - 2 * DAY, basis: raceBasis(race) })
@@ -59,6 +66,7 @@ const entry = (card: RaceCard | null): RaceEntry => ({
 })
 
 beforeEach(async () => {
+  forgetRidersAtRaces()
   vi.mocked(community.saveRaceCard).mockClear().mockResolvedValue(undefined)
   vi.mocked(community.retuneRaceLine).mockClear().mockResolvedValue(undefined)
   await db().delete()
@@ -109,5 +117,23 @@ describe('putting up a rider’s card', () => {
     const later = await publishRaceCard(race, { ...entry(set), lastLine: { centerS: set.line!.centerS, sigmaS: set.line!.sigmaS, at: set.line!.at } }, NOW + 3_600_000)
     expect(community.retuneRaceLine).not.toHaveBeenCalled()
     expect(later!.line!.centerS).toBe(set.line!.centerS)
+  })
+
+  it('retunes a line this model set when the races tuning it changed', async () => {
+    const card = modelTwoCard(3000, 'some-other-races', NOW - 2 * DAY)
+    await publishRaceCard(race, entry(card), NOW)
+    expect(community.retuneRaceLine).toHaveBeenCalledTimes(1)
+    expect(community.saveRaceCard).not.toHaveBeenCalled()
+    expect(vi.mocked(community.retuneRaceLine).mock.calls[0]![1].tuned).toBe('none')
+  })
+
+  it('moves a line this model set, with the same races, on a later Monday inside the week’s band', async () => {
+    const card = modelTwoCard(3000, 'none', NOW - 9 * DAY)
+    const monday = new Date(2026, 11, 14, 9).getTime()
+    const next = (await publishRaceCard(race, entry(card), monday))!
+    expect(community.retuneRaceLine).not.toHaveBeenCalled()
+    expect(community.saveRaceCard).toHaveBeenCalledTimes(1)
+    expect(next.line!.centerS).toBe(Math.floor(3000 * (1 + WEEKLY_MOVE)))
+    expect(next.line!.retuned).toBeUndefined()
   })
 })

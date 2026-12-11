@@ -8,7 +8,7 @@
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
 import { RaceOddsSchema } from '@core/ai/schemas'
 import { boundTake, clipNote, daysOut, LINE_MODEL, lineDue, nextRaceCard, NOTE_MAX, retuneDue, sameWeek, takeDue, trainingStatus, weeksOut, type CoachTake, type RaceCard } from '@core/crew-race/card'
-import { applyTuning, findPastRaces, isIndoorRide, mergePastRaces, tuneFromRaces, tuningKey, type PastRace, type Tuning } from '@core/crew-race/calibrate'
+import { addedRaceAt, applyTuning, findPastRaces, isIndoorRide, mergePastRaces, tuneFromRaces, tuningKey, type PastRace, type Tuning } from '@core/crew-race/calibrate'
 import { courseRoute } from '@core/crew-race/course'
 import { predictionSpread, predictSplit, raceFtp, usableEstimate, type Prediction, type RiderModel } from '@core/crew-race/predict'
 import { estimateFtp, mergeMmp } from '@core/metrics'
@@ -26,7 +26,6 @@ import { currentFtp, currentProfile, ftpHistory } from '../db/athlete-repo'
 import { db } from '../db/db'
 import { pmcSeries } from '../db/fitness'
 import { removeMarks, restoreMark } from '../plan/day-marks-repo'
-import { CLIMB_BACKFILL_KEY } from '../plan/intervals-activities'
 import { bridge } from '../platform/bridge'
 import { isNative } from '../platform/native'
 import { settingsStore } from '../stores/settings'
@@ -112,8 +111,8 @@ export async function myPastRaces(now = Date.now()): Promise<PastRace[]> {
   const added: PastRace[] = settingsStore.getState().community.pastRaces.map((r) => ({
     id: r.id,
     name: r.name,
-    // the middle of its day, so a time zone either side keeps it on its day
-    at: dateKeyToMs(r.on) + 12 * 3_600_000,
+    // noon UTC on its day: the same time on every device, wherever it is
+    at: addedRaceAt(r.on),
     day: r.on,
     kind: r.kind,
     distanceM: r.distanceM,
@@ -125,59 +124,35 @@ export async function myPastRaces(now = Date.now()): Promise<PastRace[]> {
 }
 
 /**
- * A cheap fingerprint of everything tuning reads (the activities, FTPs, weights and rides as their counts and newest
- * rows, the last intervals.icu sync and back-fill, the races added and turned off, the bike and drag, and the day), so
- * it isn't worked out again on every sync and every few minutes when nothing it reads has changed.
+ * What riderAt reads for a past race, as one string: every FTP and weight row (both tables are tiny), the rides as
+ * their count and newest start (the best efforts come from them), and the bike and drag.
  */
-async function tuningInputs(now: number): Promise<string> {
+async function ridersInputs(): Promise<string> {
   const d = db()
-  const [acts, lastAct, ftps, lastFtp, weights, lastWeight, rides, lastRide, synced, backfilled] = await Promise.all([
-    d.activities.count(),
-    d.activities.orderBy('startedAt').last(),
-    d.ftpHistory.count(),
-    d.ftpHistory.orderBy('date').last(),
-    d.profile.count(),
-    d.profile.orderBy('from').last(),
-    d.rides.count(),
-    d.rides.orderBy('startedAt').last(),
-    d.kv.get('intervals.activities.lastSync'),
-    d.kv.get(CLIMB_BACKFILL_KEY),
-  ])
-  const s = settingsStore.getState()
-  return JSON.stringify([
-    acts,
-    lastAct?.startedAt,
-    lastAct?.climbM,
-    ftps,
-    lastFtp?.date,
-    lastFtp?.ftpW,
-    weights,
-    lastWeight?.from,
-    lastWeight?.weightKg,
-    rides,
-    lastRide?.startedAt,
-    (synced?.value as { at?: number } | undefined)?.at,
-    backfilled?.value,
-    s.community.pastRaces,
-    s.community.pastRacesOff,
-    s.trainer.bikeKg,
-    s.trainer.cda,
-    dateKey(now),
-  ])
+  const [ftps, weights, rides, lastRide] = await Promise.all([d.ftpHistory.toArray(), d.profile.toArray(), d.rides.count(), d.rides.orderBy('startedAt').last()])
+  const { bikeKg, cda } = settingsStore.getState().trainer
+  return JSON.stringify([ftps.map((f) => [f.id, f.date, f.ftpW]), weights.map((w) => [w.id, w.from, w.weightKg ?? null]), rides, lastRide?.startedAt ?? null, bikeKg, cda])
 }
 
-let tuned: { key: string; tuning: Tuning } | null = null
+/** The rider at each past race's time, while what that reads stays the same: the one costly part of tuning. */
+let riders: { key: string; at: Map<number, RiderModel | null> } = { key: '', at: new Map() }
 
-/** How this rider's past races tune their line (factor 1 with none that count), worked out again only when what it reads changes. */
+/** For tests: forget the riders worked out for past races. */
+export const forgetRidersAtRaces = () => {
+  riders = { key: '', at: new Map() }
+}
+
+/**
+ * How this rider's past races tune their line (factor 1 with none that count). The races and their fingerprint are
+ * read fresh every time, so every device works them out from what it holds now; only the rider at each race's time is
+ * kept, while their FTPs, weights, rides, bike and drag stay as they were.
+ */
 export async function myTuning(now = Date.now()): Promise<Tuning> {
-  const key = await tuningInputs(now)
-  if (tuned?.key === key) return tuned.tuning
   const races = await myPastRaces(now)
-  const riders = new Map<number, RiderModel | null>()
-  for (const r of races) if (!riders.has(r.at)) riders.set(r.at, (await riderAt(r.at, true))?.rider ?? null)
-  const tuning = tuneFromRaces(races, (at) => riders.get(at) ?? null, now, new Set(settingsStore.getState().community.pastRacesOff))
-  tuned = { key, tuning }
-  return tuning
+  const key = await ridersInputs()
+  if (riders.key !== key) riders = { key, at: new Map() }
+  for (const r of races) if (!riders.at.has(r.at)) riders.at.set(r.at, (await riderAt(r.at, true))?.rider ?? null)
+  return tuneFromRaces(races, (at) => riders.at.get(at) ?? null, now, new Set(settingsStore.getState().community.pastRacesOff))
 }
 
 const routes = new Map<string, Route>()
