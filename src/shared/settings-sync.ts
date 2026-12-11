@@ -120,9 +120,10 @@ function join(remote: unknown, local: unknown, fallback: unknown): { value: unkn
  * (community.termsAccepted, community.termsAskedLatest), so a 2.0 device never sees its own fields lowered. 5: the
  * wardrobe's minutes-ladder slots (wardrobe.hat, face, back, bits, wheels, trail, pet, aura). 6: the pets' names
  * (wardrobe.petNames). 7: past races that tune a crew race line (community.pastRaces, community.pastRacesOff). 8: rides
- * synced from intervals.icu shared as totals (community.shareSyncedRides).
+ * synced from intervals.icu shared as totals (community.shareSyncedRides). 9: "On CrankHog" for friends
+ * (community.showActive).
  */
-export const RIDER_SETTINGS_VERSION = 8
+export const RIDER_SETTINGS_VERSION = 9
 
 /** Where the account's copy says its shape. Not a setting: every version's settings schema drops it from a patch. */
 const SHAPE_KEY = '#version'

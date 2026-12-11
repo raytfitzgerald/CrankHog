@@ -4,16 +4,19 @@ import { Check, Copy, UserCircle, UserPlus, X } from 'lucide-react'
 import { formatFriendCode } from '@core/community/boards'
 import type { AddFriendResult, FriendRow } from '@cloud/community'
 import { community } from '../../community/client'
-import { refreshCommunity, ridingNow, useCommunity } from '../../community/runtime'
+import { refreshCommunity, useCommunity } from '../../community/runtime'
+import { useFreshPresence } from '../../community/fresh-presence'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Field, Input, Section } from '../../ui/form'
 import { ContactEmail } from '../support/ContactEmail'
-import { useNow } from '../../ui/useNow'
 import { Inbox } from './Inbox'
 import { SafetyMenu } from './safety'
 import { WaveButton } from './WaveButton'
 import { Empty, RiderFace } from './shared'
+import { CrewmatesSection } from './CrewmateFriends'
+import { PresenceDot, PresenceWords } from './Presence'
+import { usePresence } from '../../community/use-presence'
 
 const SAID: Record<AddFriendResult, string> = {
   requested: 'Request sent. They’ll see it in Community → Friends.',
@@ -29,19 +32,20 @@ const SAID: Record<AddFriendResult, string> = {
 
 function FriendLine({ f, children }: { f: FriendRow; children: React.ReactNode }) {
   const live = useCommunity((s) => s.now.find((n) => n.userId === f.userId))
-  const now = useNow(60_000)
-  const riding = ridingNow(live?.ridingAt ?? null, now)
   const friend = f.direction === 'friend'
+  // riding, on CrankHog, or when they last were (friends only: friends_now has nobody else)
+  const p = usePresence(f.userId)
+  const riding = p?.kind === 'riding'
   const who = (
     <>
       <span className="relative">
         <RiderFace rider={f} />
-        {riding && <span className="absolute -right-0.5 -top-0.5 size-3 rounded-full border-2 border-panel bg-good" aria-hidden />}
+        <PresenceDot p={friend ? p : null} />
       </span>
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-semibold">
           {f.name}
-          {riding && <span className="ml-2 text-xs font-normal text-good">Riding now</span>}
+          <PresenceWords p={friend ? p : null} className="ml-2 text-xs font-normal" />
         </div>
         {friend && live?.status ? <div className="truncate text-xs text-ink-dim">{live.status}</div> : null}
         {friend && f.ftpW && f.weightKg ? (
@@ -76,6 +80,7 @@ export function FriendsTab() {
   const profile = useCommunity((s) => s.profile)
   const friends = useCommunity((s) => s.friends)
   const share = useSettings((s) => s.community.shareRides)
+  useFreshPresence()
   const [who, setWho] = useState('')
   const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -158,6 +163,8 @@ export function FriendsTab() {
           </div>
         )}
       </Section>
+
+      <CrewmatesSection />
 
       {incoming.length > 0 && (
         <Section title="Requests for you">

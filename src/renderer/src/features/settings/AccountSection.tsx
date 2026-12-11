@@ -9,6 +9,7 @@ import { community } from '../../community/client'
 import { patchSettings, settingsStore, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Field, Input, Section } from '../../ui/form'
+import { clearPresence } from '../../community/presence'
 
 const when = (ms: number) => new Date(ms).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })
 
@@ -82,7 +83,12 @@ export function AccountSection() {
       },
     )
   }
-  const signOut = () => run(() => bridge().invoke('cloud.signOut', {}), 'Signed out. This device keeps everything, and so does your account.')
+  const signOut = () =>
+    run(async () => {
+      // friends stop seeing this device's last "On CrankHog" first
+      await clearPresence()
+      return bridge().invoke('cloud.signOut', {})
+    }, 'Signed out. This device keeps everything, and so does your account.')
   const deleteAll = () =>
     run(() => bridge().invoke('cloud.deleteMe', {}), 'Your account and its cloud copy are deleted. Everything on this device is still here.', () => setConfirmDelete(false))
 
