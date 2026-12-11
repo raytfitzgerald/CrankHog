@@ -1,0 +1,163 @@
+// Everything the secret mode says on its own: the tickers, the fake live chat, the pop-up captions, the aura
+// numbers. It's an adult app, so some of it is crude; none of it is about anyone's body but the rider's saddle.
+
+export const STICKERS = ['💀', '😭', '🗿', '🔥', '🥀', '🙏', '🧊', '🤨', '🗣️', '🐐', '🦈', '🐊', '☕', '🩰', '🍌', '🐷', '💯', '‼️', '🚴', '😤', '🤫', '🧏', '6️⃣7️⃣', '🫃', '🍑', '🍆', '💦', '🥵', '👅', '🍃', '❄️', '🔌', '💊', '💉', '🤖', '🚽', '🐸', '🐕', '💸', '🚀']
+
+export const TICKER = [
+  'BREAKING: local cyclist gets FRAME MOGGED by an ASU frat lord, more at 11',
+  'Tung tung tung tung tung tung tung tung tung SAHUR',
+  'chat is this real',
+  'your FTP is giving NPC',
+  '6 7 6 7 6 7 6 7 6 7 6 7 6 7',
+  'Tralalero tralala, pedala pedala porcellà',
+  '+1000 aura for every watt over 200',
+  'POV: you clipped in and immediately crashed out',
+  'scientists confirm: ERG mode is just autopilot for sigmas',
+  'Bombardiro Crocodilo spotted drafting a semi truck',
+  'it is giving pain cave. it is giving goon cave. it is giving cave.',
+  'Ballerina Cappuccina has entered the chat',
+  'skibidi watts skibidi watts dop dop yes yes',
+  'NEW STUDY: chamois cream is 80 % of a cyclist\'s personality',
+  'Fanum taxed 20 % of your FTP. Nothing can be done.',
+  'brr brr patapim. that\'s it. that\'s the headline.',
+  'Ohio rider spotted doing a 4 hour Zone 2 without touching grass',
+  'Locked in. Mewing. Pedaling. All at once.',
+  'Cappuccino Assassino is in your blind spot',
+  'This app has been mogged. Type asu frat lord to be saved.',
+  'Doctors hate him: man pedals 67 rpm for 67 minutes',
+  'Your saddle has seen things. Your saddle has seen everything.',
+  'Lirilì larilà, the cactus elephant is on your wheel',
+  'unc is pedaling at 3 am again',
+  'Crank that hog. Crank it.',
+  'Chimpanzini Bananini has more watts per kg than you',
+  'the gooch is numb but the aura is strong',
+  'W rizz on that interval, L rizz on that cadence',
+  'MARKET WATCH: $MOG up 6,767 % after rider hits 300 W, analysts say "to the moon"',
+  'Doping control finds 0 mg of EPO and 400 mg of pure aura. Natty confirmed.',
+  'PSL update: your threshold is HTN, your sprint is Chadlite, your cadence is still LTN',
+  'Hawk tuah, spit on that saddle and lock in',
+  'SPONSORED: Clanker Brand smart trainers, now with 30 % more beep boop',
+  'Skibidi toilet spotted in the pain cave. Nobody is surprised.',
+  'This message was brought to you by the plug (he sells chamois cream)',
+  "OK boomer, ERG mode is for people who can't hold 250 W on their own",
+  'Gigachad rides Zone 2 for 6 hours and calls it a recovery spin',
+  'tweaking? geeked? no, just VO2 intervals',
+  'Karen asked to speak to the manager of your FTP',
+  'goofy ahh cadence detected in sector 7',
+  'Breaking: rider mewing so hard the jawline mogged the handlebars',
+]
+
+export const CAPTIONS = [
+  'WHAT THE SIGMA', 'bro is cooked 💀', 'chat clip that', 'aura +1000', 'aura −6767', 'he\'s locked in', 'FRAME MOGGED',
+  'not the Ohio watts 😭', 'is this tuff', 'peak fiction', 'certified yapper', 'gyatt dayum (that cadence)', 'W', 'L + ratio',
+  'pedala pedala porcellà', 'tung tung tung', 'the rizz is unmatched', 'unc status', 'touch grass', 'crash out incoming',
+  'sigma grindset', 'let him cook 🧑‍🍳', 'no cap fr fr', 'he\'s him', 'bussin', 'skibidi', 'six seven 🤷', 'low cortisol king',
+  'mewing streak: 0 days', 'NPC behavior', 'main character energy', 'what is bro doing 😭', 'the edging of the FTP', 'thicc watts',
+  'saddle sore arc', 'chamois cream connoisseur', 'big hog energy', 'Fanum taxed', 'delulu is the solulu', 'he ate', 'goon cave certified',
+  'hunter eyes on the power meter',
+  'canthal tilt: positive',
+  'PSL 8 watts',
+  'natty or not?',
+  'roid rage (Z5)',
+  'clanker detected 🤖',
+  'chud behavior',
+  'simp for watts',
+  'thirst trap interval',
+  'body count: 4 intervals',
+  'freaky cadence',
+  'hawk tuah',
+  'goofy ahh pacing',
+  'sneaky link with Zone 2',
+  'BDE (big drafting energy)',
+  'zaza-fueled tempo',
+  'geeked on gels',
+  'the plug sent EPO (energy, persistence, oats)',
+  'mewing mid-sprint',
+  'Chadlite FTP',
+  'Stacy-tier cadence',
+  'OK boomer',
+  '$MOG to the moon 🚀',
+  'gyatt',
+  'huzz approved',
+  'dih-scipline',
+]
+
+export const CHAT_NAMES = [
+  'sigma_pedal67', 'tungtungfan', 'clav_hater_9000', 'aslfratlord_real', 'bombardiro_irl', 'npc_number_4471', 'cappuccina_stan',
+  'lowcortisol', 'fanum_taxman', 'skibidi_watts', 'ohio_cyclist', 'pedala_fan', 'gyatt_gearhead', 'zone2_rizzler', 'unc_on_zwift',
+  'mewer_mike', 'aura_farmer', 'goon_cave_tenant', 'chamois_cream_dealer', 'numbgooch420', 'ballerina_lover', 'brrbrrpatapim',
+  'wheelsucker_supreme', 'ftp_edger', 'crocodilo_fan', 'huzz_hunter', 'locked_in_larry', 'crashout_carl',
+]
+
+export const CHAT_LINES = [
+  'W streamer', 'L cadence', 'bro is NOT locked in', 'chat is this real', '💀💀💀', 'first', 'who else watching in 2026',
+  'this app is so ohio', 'tung tung tung', 'he is NOT him', 'ratio', 'gyatt', 'aura check', '+1000', 'skibidi', '67 67 67 67',
+  'mog him', 'frame mogged lmao', 'bro mewing mid interval', 'POV you got fanum taxed', 'is this ERG or autopilot', 'cooked',
+  'let him cook', 'the watts are giving', 'unc behavior', 'touch grass', 'clip it', 'no way', 'real', 'fake', 'tralalero tralala',
+  'pedala pedala', 'bro forgot chamois cream 😭', 'goon cave tour when', 'numb gooch gang', 'bro is drafting off a crocodile',
+  'huzz is watching, lock in', 'that saddle is doing unspeakable things', 'crank that hog king', 'edging the FTP rn',
+  'who let him cook', 'NPC watts', 'sigma', 'L rizz', 'W rizz', 'bro said zone 2 💀', 'ballerina cappuccina >>> your FTP',
+  'drop the bib short brand', 'bonk incoming', 'he bonked (both kinds)', 'wheelsucker detected', 'snot rocket at 3 o\'clock',
+  'ASU frat lord would never', 'clavicular could never', 'frame mog check', 'down bad for watts', 'thighs are thighing',
+  'natty?',
+  'not natty 💉',
+  'bro is on the zaza',
+  'tweaking at 110 rpm',
+  'gyatt dayum',
+  'the huzz are watching',
+  'freaky watts',
+  'bro is gooning in the pain cave',
+  'edging threshold again 😭',
+  'hawk tuah',
+  'thirst trap ride',
+  'BDE (big drafting energy)',
+  'simp for zone 2',
+  'clanker trainer',
+  'stupid clanker turned ERG off',
+  'chud cadence',
+  'OK boomer',
+  'karen behavior',
+  'PSL 4 cadence',
+  'Chadlite watts',
+  'hunter eyes locked on the HUD',
+  'mewing check',
+  'jestermaxxing',
+  '$MOG holders rise up',
+  'whos got the plug for chamois cream',
+  'body count = 0 PRs',
+  'glizzy gladiator',
+  'goofy ahh warm up',
+  'the saddle is sneaky linking with his gooch',
+  'roids or rizz?',
+  'skibidi toilet ass trainer',
+  'dih-sciplined king',
+]
+
+/** The aura that pops out of a click. */
+export const CLICK_AURA = [67, 100, 420, 1000, 6767, -67, -500, -1000, 69, 9000, -6767, 1]
+
+export const ENTER_LINES = ['YOU JUST GOT MOGGED', 'FRAME MOGGED', 'WELCOME TO OHIO', 'BRAINROT ACTIVATED', 'IT\'S SO OVER (WE\'RE SO BACK)']
+export const EXIT_LINES = ['THE ASU FRAT LORD HAS ARRIVED', 'YOU HAVE BEEN UN-MOGGED', 'TOUCHING GRASS…']
+
+/** The rider's Clavicular jaw yaps these, in the head's own speech bubble. */
+export const YAPS = [
+  'I am the mogger. You are the mogged.', 'Bro thinks Zone 2 is a personality.', 'Six seven. Six seven.', 'Lock in. Mew. Pedal.',
+  'Chat, he is not locked in.', 'Your cadence is giving Ohio.', 'I have been frame mogged and I cannot get up.', 'Hydrate or diedrate, unc.',
+  'That interval was mid.', 'Who let bro cook?', 'Your FTP called. It wants a refund.', 'Aura farming in Z2 is still farming.',
+  'Do not look at the frat lord. Do not.', 'Tung tung tung sahur. That is all.', 'The gooch goes numb. The grind goes on.',
+  'Chamois cream is a lifestyle.', 'Crank that hog, king.', 'You are edging your threshold. Commit.', 'Bro bonked. Not the fun kind.',
+  'Nobody is drafting you, you are the wind now.', 'Pedala pedala porcellà.', 'I would mog you but you are already mogged.',
+  'Natty? Bro is not natty. Bro is on oats.',
+  'Mew while you pedal. Multitask.',
+  'Your watts are LTN. Your cadence is subhuman. Kidding. Lock in.',
+  'Clanker trainer cannot stop me.',
+  'Hawk tuah, spit on that interval.',
+  'Your PSL just went up a point. Watts are looks.',
+  'I am not tweaking. I am doing VO2 max.',
+]
+
+export const LIVE_VIEWERS = [6767, 420, 69, 1000000, 13, 9001, 67, 80085]
+
+export function pick<T>(list: readonly T[], rnd: () => number = Math.random): T {
+  return list[Math.floor(rnd() * list.length) % list.length] as T
+}

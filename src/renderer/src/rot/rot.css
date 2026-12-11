@@ -1,0 +1,777 @@
+/* The secret mode's look: everything here hangs off html.rot, which only the mode sets, so the app's own brand is
+   untouched the rest of the time. Hideous on purpose, but nothing flashes more than twice a second, and under
+   Reduce Motion nothing moves on its own. */
+
+html.rot {
+  --rot-rail: 176px;
+  --rot-tick: 30px;
+  --font-sans: 'Comic Sans MS', 'Comic Neue', 'Chalkboard SE', cursive !important;
+  --font-display: Impact, Haettenschweiler, 'Arial Narrow Bold', sans-serif !important;
+  --color-bg: #2b0046 !important;
+  --color-panel: #3d0063 !important;
+  --color-panel-2: #520a80 !important;
+  --color-panel-3: #6a1a9c !important;
+  --color-line: #ff2bd6 !important;
+  --color-line-strong: #00ffea !important;
+  --color-ink: #fffb00 !important;
+  --color-ink-dim: #b6ff3b !important;
+  --color-ink-faint: #7cf6ff !important;
+  --color-accent: #ff2bd6 !important;
+  --color-accent-dim: #ff7b00 !important;
+  --color-on-accent: #000000 !important;
+  --color-good: #00ff6a !important;
+  --color-warn: #ffea00 !important;
+  --color-bad: #ff3b3b !important;
+}
+@media (max-width: 900px) {
+  html.rot {
+    --rot-rail: 0px;
+  }
+  html.rot .rot-rail {
+    display: none;
+  }
+}
+
+html.rot #root {
+  width: calc(100% - var(--rot-rail));
+  height: calc(100% - var(--rot-tick));
+  transform-origin: 50% 50%;
+}
+/* full-window views and dialogs stop at the rail and the ticker */
+html.rot .fixed.inset-0 {
+  right: var(--rot-rail) !important;
+  bottom: var(--rot-tick) !important;
+}
+html.rot body {
+  background: #12001c;
+  cursor: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32'><text y='26' font-size='26'>%F0%9F%92%80</text></svg>") 6 6, auto;
+}
+html.rot a,
+html.rot button,
+html.rot [role='button'],
+html.rot [role='tab'] {
+  cursor: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32'><text y='26' font-size='26'>%F0%9F%91%89</text></svg>") 4 10, pointer;
+}
+html.rot #root > div {
+  background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><text x='8' y='38' font-size='30' opacity='.16'>%F0%9F%92%80</text><text x='76' y='110' font-size='30' opacity='.16'>%F0%9F%97%BF</text><text x='86' y='44' font-size='18' opacity='.12'>67</text><text x='14' y='118' font-size='22' opacity='.14'>%F0%9F%94%A5</text></svg>");
+}
+html.rot h1,
+html.rot h2 {
+  background: linear-gradient(90deg, #ff3b3b, #ffea00, #00ff6a, #00ffea, #ff2bd6, #ff3b3b);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+  animation: rot-rainbow 8s linear infinite, rot-wobble 3.2s ease-in-out infinite;
+  display: inline-block;
+}
+html.rot h3,
+html.rot .eyebrow {
+  text-shadow: 2px 2px 0 #000, -1px -1px 0 #ff2bd6;
+}
+html.rot main [class*='rounded-xl']:nth-child(odd),
+html.rot main [class*='rounded-2xl']:nth-child(odd) {
+  rotate: -0.6deg;
+}
+html.rot main [class*='rounded-xl']:nth-child(even),
+html.rot main [class*='rounded-2xl']:nth-child(even) {
+  rotate: 0.5deg;
+}
+html.rot button:hover,
+html.rot a:hover {
+  animation: rot-jiggle 0.35s ease-in-out;
+}
+html.rot nav a {
+  text-shadow: 1px 1px 0 #000;
+}
+html.rot nav a:nth-child(3n) {
+  rotate: -1.5deg;
+}
+html.rot nav a:nth-child(3n + 1) {
+  rotate: 1deg;
+}
+
+/* now and then (Chaos in RotLayer.tsx) */
+html.rot-roll #root {
+  animation: rot-roll 1.2s ease-in-out;
+}
+html.rot-shake #root {
+  animation: rot-shake 0.6s ease-in-out 2;
+}
+html.rot-flip #root {
+  transform: rotate(180deg);
+  transition: transform 0.5s ease-in-out;
+}
+
+/* the layer over everything */
+.rot-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  pointer-events: none;
+  font-family: 'Comic Sans MS', 'Comic Neue', 'Chalkboard SE', cursive;
+  color: #fffb00;
+  user-select: none;
+}
+.rot-layer button {
+  font: inherit;
+}
+.rot-eyebrow {
+  font: 12px Impact, Haettenschweiler, sans-serif;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #00ffea;
+  padding: 2px 6px;
+}
+
+.rot-ticker {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--rot-tick, 30px);
+  background: #d80000;
+  border-top: 3px dashed #fffb00;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  pointer-events: auto;
+}
+.rot-ticker > div {
+  display: flex;
+  white-space: nowrap;
+  font: 17px Impact, Haettenschweiler, sans-serif;
+  color: #fffb00;
+  text-shadow: 2px 2px 0 #000;
+  letter-spacing: 0.04em;
+}
+.rot-ticker span {
+  padding-right: 4rem;
+}
+.rot-run {
+  animation: rot-marquee linear infinite;
+}
+
+.rot-rail {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: var(--rot-tick, 30px);
+  width: var(--rot-rail, 176px);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 6px 6px;
+  background: #14001f;
+  border-left: 5px ridge #ff2bd6;
+  overflow: hidden;
+  pointer-events: auto;
+}
+.rot-live {
+  font-size: 11px;
+  color: #fff;
+}
+.rot-live b {
+  background: #e00000;
+  color: #fff;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-family: Impact, sans-serif;
+  letter-spacing: 0.05em;
+}
+.rot-aura-total {
+  font: 13px Impact, sans-serif;
+  color: #00ffea;
+}
+.rot-aura-total b {
+  font-size: 22px;
+  color: #fffb00;
+  text-shadow: 2px 2px 0 #ff2bd6;
+}
+.rot-btn {
+  background: #ff2bd6;
+  color: #000;
+  border: 2px solid #000;
+  border-radius: 999px;
+  font-weight: bold;
+  font-size: 11px;
+  padding: 3px 6px;
+  box-shadow: 3px 3px 0 #000;
+}
+.rot-feed {
+  flex: 1 1 48%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.rot-feed-window {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  mask-image: linear-gradient(transparent, #000 8%, #000 92%, transparent);
+}
+.rot-scroll {
+  animation: rot-feed 120s linear infinite;
+}
+.rot-feed-window:hover .rot-scroll {
+  animation-play-state: paused;
+}
+.rot-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 6px;
+  background: #2b0046;
+  border: 2px solid #00ffea;
+  border-radius: 10px;
+  color: #fffb00;
+  text-align: center;
+}
+.rot-card img {
+  height: 92px;
+  width: 100%;
+  object-fit: contain;
+}
+.rot-card b {
+  font-size: 12px;
+  line-height: 1.1;
+}
+.rot-card i {
+  font-size: 10px;
+  color: #b6ff3b;
+}
+.rot-card span {
+  font-size: 10px;
+  color: #fff;
+}
+.rot-runner canvas {
+  display: block;
+  border: 2px solid #fffb00;
+  border-radius: 6px;
+  margin: 0 auto;
+}
+.rot-chat {
+  flex: 1 1 32%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.rot-chat ol {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+  list-style: none;
+  margin: 0;
+  padding: 0 2px;
+  font-size: 11px;
+  line-height: 1.25;
+  color: #fff;
+}
+.rot-chat li {
+  padding: 1px 0;
+  overflow-wrap: anywhere;
+}
+.rot-chat li.rot-tip {
+  background: #ffea00;
+  color: #000;
+  border-radius: 4px;
+  padding: 2px 4px;
+}
+.rot-hint {
+  font-size: 9px;
+  color: #ffc627;
+  text-align: center;
+  opacity: 0.85;
+}
+
+.rot-bouncer {
+  position: fixed;
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+.rot-talk {
+  position: relative;
+}
+.rot-talk img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: saturate(1.5) contrast(1.15) drop-shadow(3px 3px 0 #000);
+}
+.rot-talking .rot-jaw {
+  animation: rot-yap 0.14s ease-in-out infinite alternate;
+}
+.rot-cast {
+  object-fit: contain;
+  filter: drop-shadow(3px 3px 0 #000);
+}
+.rot-cast.rot-talking {
+  animation: rot-bob 0.2s ease-in-out infinite alternate;
+}
+.rot-bubble {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  transform: translate(-50%, -6px);
+  width: max-content;
+  max-width: 230px;
+  padding: 6px 10px;
+  background: #fff;
+  color: #000;
+  border: 3px solid #000;
+  border-radius: 14px;
+  font: bold 13px 'Comic Sans MS', cursive;
+  text-align: center;
+}
+.rot-corner {
+  position: fixed;
+  transform: translate(-50%, -50%);
+  font: 40px Impact, sans-serif;
+  color: #fffb00;
+  -webkit-text-stroke: 2px #000;
+  white-space: nowrap;
+  animation: rot-pop 1.4s ease-out forwards;
+}
+
+.rot-pop {
+  position: fixed;
+  width: 150px;
+  animation: 3.6s ease-in-out forwards;
+}
+.rot-pop img {
+  width: 150px;
+  height: 150px;
+  object-fit: contain;
+  filter: drop-shadow(4px 4px 0 #000);
+}
+.rot-pop .rot-bubble {
+  font-size: 12px;
+}
+.rot-pop-left {
+  animation-name: rot-in-left;
+}
+.rot-pop-right {
+  animation-name: rot-in-right;
+}
+.rot-pop-bottom {
+  animation-name: rot-in-bottom;
+}
+.rot-pop-top {
+  animation-name: rot-in-top;
+}
+.rot-pop-top .rot-bubble {
+  bottom: auto;
+  top: 100%;
+}
+
+.rot-bomb {
+  position: fixed;
+  font-family: Impact, Haettenschweiler, sans-serif;
+  -webkit-text-stroke: 2px #000;
+  text-shadow: 4px 4px 0 #000;
+  white-space: nowrap;
+  transform: translate(-50%, -50%) rotate(var(--r));
+  animation: rot-bomb 2.3s ease-out forwards;
+}
+.rot-rain span {
+  position: fixed;
+  top: -60px;
+  animation: rot-fall linear forwards;
+}
+.rot-click {
+  position: fixed;
+  transform: translate(-50%, -50%);
+  font: 18px Impact, sans-serif;
+  -webkit-text-stroke: 1px #000;
+  white-space: nowrap;
+  animation: rot-float 1.1s ease-out forwards;
+}
+.rot-plus {
+  color: #9dff00;
+}
+.rot-minus {
+  color: #ff3b3b;
+}
+
+.rot-quiz {
+  position: fixed;
+  left: calc((100% - var(--rot-rail, 0px)) / 2);
+  top: 50%;
+  transform: translate(-50%, -50%) rotate(-1.5deg);
+  width: min(470px, 88vw);
+  padding: 14px 16px;
+  background: #fffb00;
+  color: #000;
+  border: 6px solid #ff2bd6;
+  border-radius: 16px;
+  box-shadow: 0 0 0 5px #000, 14px 14px 0 #000;
+  pointer-events: auto;
+  animation: rot-quiz-in 0.35s ease-out;
+}
+.rot-quiz-mini {
+  left: 16px;
+  top: auto;
+  bottom: 46px;
+  transform: none;
+  width: 300px;
+  padding: 8px 10px;
+  font-size: 12px;
+  animation: none;
+}
+.rot-quiz-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font: 20px Impact, sans-serif;
+  letter-spacing: 0.05em;
+}
+.rot-chip {
+  font: bold 11px 'Comic Sans MS', cursive;
+  background: #000;
+  color: #00ffea;
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+.rot-quiz-q {
+  margin: 8px 0;
+  font-size: 1.15em;
+  font-weight: bold;
+}
+.rot-quiz-options {
+  display: grid;
+  gap: 6px;
+}
+.rot-quiz-options button {
+  text-align: left;
+  padding: 6px 10px;
+  background: #fff;
+  color: #000;
+  border: 3px solid #000;
+  border-radius: 10px;
+  font-weight: bold;
+}
+.rot-quiz-options button:hover {
+  background: #00ffea;
+}
+.rot-quiz-options .rot-right,
+.rot-quiz-result.rot-right {
+  background: #00ff6a;
+}
+.rot-quiz-options .rot-wrong,
+.rot-quiz-result.rot-wrong {
+  background: #ff3b3b;
+  color: #fff;
+}
+.rot-quiz-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border: 3px solid #000;
+  border-radius: 10px;
+}
+.rot-quiz-result img {
+  width: 120px;
+  border: 2px solid #000;
+  filter: saturate(3) contrast(1.4);
+}
+.rot-quiz-result span {
+  font: 18px Impact, sans-serif;
+}
+.rot-quiz-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.rot-timer {
+  flex: 1;
+  height: 6px;
+  background: #ff3b3b;
+  border-radius: 3px;
+  animation: rot-timer linear forwards;
+}
+.rot-skip {
+  background: none;
+  border: none;
+  text-decoration: underline;
+  font-size: 11px;
+  color: #000;
+}
+
+.rot-stage {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #12001c;
+  pointer-events: auto;
+}
+.rot-rays {
+  position: absolute;
+  inset: -60%;
+  background: repeating-conic-gradient(#6a00a8 0 15deg, #4a0072 15deg 30deg);
+  animation: rot-spin 20s linear infinite;
+}
+.rot-asu .rot-rays {
+  background: repeating-conic-gradient(#8c1d40 0 15deg, #ffc627 15deg 30deg);
+}
+.rot-frame {
+  position: relative;
+  width: min(78vw, 900px);
+  border: 8px solid #fffb00;
+  filter: saturate(3) contrast(1.5) brightness(1.08);
+  transform-origin: 72% 30%;
+  animation: rot-zoom 2.6s ease-in forwards;
+}
+.rot-frat {
+  position: relative;
+  animation: rot-rise 0.9s ease-out both;
+}
+.rot-stage-line {
+  position: absolute;
+  bottom: 16%;
+  left: 4%;
+  right: 4%;
+  text-align: center;
+  font: clamp(36px, 7vw, 92px) Impact, Haettenschweiler, sans-serif;
+  color: #fff;
+  -webkit-text-stroke: 3px #000;
+  text-shadow: 6px 6px 0 #000;
+  animation: rot-slam 0.45s 0.25s ease-out both;
+}
+.rot-stage-sub {
+  position: absolute;
+  bottom: 9%;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font: bold 20px 'Comic Sans MS', cursive;
+  color: #fffb00;
+  text-shadow: 2px 2px 0 #000;
+}
+
+/* held still: no animation of the layer's own, and pop-ins just sit in view */
+.rot-still,
+.rot-still * {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html.rot h1,
+  html.rot h2,
+  html.rot button:hover,
+  html.rot a:hover,
+  html.rot-roll #root,
+  html.rot-shake #root,
+  .rot-run,
+  .rot-scroll,
+  .rot-rays,
+  .rot-talking .rot-jaw,
+  .rot-cast.rot-talking {
+    animation: none !important;
+  }
+  html.rot-flip #root {
+    transform: none;
+  }
+}
+
+@keyframes rot-marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@keyframes rot-feed {
+  to {
+    transform: translateY(-50%);
+  }
+}
+@keyframes rot-rainbow {
+  to {
+    background-position: 300% 0;
+  }
+}
+@keyframes rot-wobble {
+  0%,
+  100% {
+    transform: rotate(-1.5deg) skewX(-2deg);
+  }
+  50% {
+    transform: rotate(1.5deg) skewX(3deg) scale(1.03);
+  }
+}
+@keyframes rot-jiggle {
+  25% {
+    rotate: -4deg;
+  }
+  75% {
+    rotate: 4deg;
+  }
+}
+@keyframes rot-roll {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes rot-shake {
+  20% {
+    transform: translate(-8px, 4px) rotate(-1deg);
+  }
+  40% {
+    transform: translate(8px, -4px) rotate(1deg);
+  }
+  60% {
+    transform: translate(-6px, -3px);
+  }
+  80% {
+    transform: translate(6px, 3px);
+  }
+}
+@keyframes rot-yap {
+  to {
+    transform: translateY(6%);
+  }
+}
+@keyframes rot-bob {
+  to {
+    transform: translateY(-6px) rotate(4deg);
+  }
+}
+@keyframes rot-pop {
+  0% {
+    opacity: 0;
+    scale: 0.3;
+  }
+  15% {
+    opacity: 1;
+    scale: 1.2;
+  }
+  80% {
+    opacity: 1;
+    scale: 1;
+  }
+  100% {
+    opacity: 0;
+    translate: 0 -40px;
+  }
+}
+@keyframes rot-in-left {
+  0%,
+  100% {
+    transform: translateX(-115%) rotate(-25deg);
+  }
+  14%,
+  82% {
+    transform: translateX(-12%) rotate(10deg);
+  }
+}
+@keyframes rot-in-right {
+  0%,
+  100% {
+    transform: translateX(115%) rotate(25deg);
+  }
+  14%,
+  82% {
+    transform: translateX(12%) rotate(-10deg);
+  }
+}
+@keyframes rot-in-bottom {
+  0%,
+  100% {
+    transform: translateY(115%);
+  }
+  14%,
+  82% {
+    transform: translateY(10%) rotate(-6deg);
+  }
+}
+@keyframes rot-in-top {
+  0%,
+  100% {
+    transform: translateY(-115%) rotate(180deg);
+  }
+  14%,
+  82% {
+    transform: translateY(-10%) rotate(180deg);
+  }
+}
+@keyframes rot-bomb {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(var(--r)) scale(0.2);
+  }
+  12% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(var(--r)) scale(1.25);
+  }
+  22%,
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(var(--r)) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(var(--r)) scale(1.1);
+  }
+}
+@keyframes rot-fall {
+  to {
+    transform: translateY(calc(100vh + 120px)) rotate(540deg);
+  }
+}
+@keyframes rot-float {
+  to {
+    opacity: 0;
+    transform: translate(-50%, -160%);
+  }
+}
+@keyframes rot-quiz-in {
+  from {
+    transform: translate(-50%, -50%) rotate(-12deg) scale(0.3);
+  }
+}
+@keyframes rot-timer {
+  from {
+    width: 100%;
+  }
+  to {
+    width: 0%;
+  }
+}
+@keyframes rot-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes rot-zoom {
+  0% {
+    transform: scale(0.55) rotate(-8deg);
+  }
+  35% {
+    transform: scale(1) rotate(3deg);
+  }
+  100% {
+    transform: scale(2.8) rotate(0deg);
+  }
+}
+@keyframes rot-rise {
+  from {
+    transform: translateY(80vh) scale(0.4);
+  }
+}
+@keyframes rot-slam {
+  from {
+    opacity: 0;
+    transform: scale(3);
+  }
+}

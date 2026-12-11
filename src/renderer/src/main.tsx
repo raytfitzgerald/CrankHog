@@ -20,6 +20,7 @@ import { runSettingsUpgrades } from './stores/settings-upgrades'
 import { startCommunity } from './community/runtime'
 import './brand/fonts'
 import { isNative } from './platform/native'
+import { startRot } from './rot/start'
 import './styles.css'
 
 const bridge = ensureBridge()
@@ -48,6 +49,7 @@ void startWhatsNew(info)
 startActivitySync()
 startGoogleMirror()
 startCommunity({ simulated: info.sim })
+startRot()
 // The one-time settings changes run once cloud sync is listening, so each counts as the rider's newest change and
 // goes up over the account's older copy, instead of being pulled back to it.
 void startCloudSync()
