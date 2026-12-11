@@ -6,7 +6,7 @@ import { ArrowLeft, Coffee, Flag, Gift, Megaphone, Settings2, Shirt, Sparkles, S
 import type { FriendNow, KudosCounts, RiderProfile } from '@cloud/community'
 import type { AwardStatus } from '@core/awards/evaluate'
 import type { Levels } from '@core/progression/bands'
-import type { FeedActivity } from '@core/community/activity'
+import { OLDER_RIDE_KIND, type FeedActivity } from '@core/community/activity'
 import { hasBlockedWords } from '@core/community/filter'
 import { moodFromForm } from '@core/avatar/animate'
 import { cardLook, type AvatarCard } from '@core/avatar/card'
@@ -117,7 +117,8 @@ export function Profile({ userId, embedded = false }: { userId: string; embedded
     })
     void community
       .activities(Date.now() - 36 * DAY, Date.now() + DAY)
-      .then((a) => live && setRides(a))
+      // (an older ride's totals, at the window's edge, are no ride to list)
+      .then((a) => live && setRides(a.filter((r) => r.kind !== OLDER_RIDE_KIND)))
       .catch(() => undefined)
     void community
       .riderProfile(userId)

@@ -5,7 +5,7 @@
 // Whatever riders wrote goes through the word filter on its way down too, so
 // text from an older app or straight from the API is masked the same.
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { SYNCED_RIDE_KIND, type ActivityPush, type FeedActivity, type SharedActivity } from '@core/community/activity'
+import { SYNCED_RIDE_KIND, TOTALS_ONLY_KINDS, type ActivityPush, type FeedActivity, type SharedActivity } from '@core/community/activity'
 import type { RideExtras } from '@core/community/extras'
 import { cleanText, hasBlockedWords } from '@core/community/filter'
 import { giftTexts } from '@core/community/gift'
@@ -488,11 +488,12 @@ export class CommunityApi {
     await this.check(this.client.rpc('remove_friend', { p_other: other }))
   }
 
-  async publish(activities: readonly ActivityPush[]): Promise<void> {
+  /** Puts rides up, or, with `keep`, only those not up already (totals never take the place of a ride up in full). */
+  async publish(activities: readonly ActivityPush[], keep = false): Promise<void> {
     if (activities.length === 0) return
     const uid = await this.userId()
     for (let i = 0; i < activities.length; i += 100) {
-      await this.check(this.client.from('activities').upsert(activities.slice(i, i + 100).map((a) => toActivity(a, uid)), { onConflict: 'user_id,ride_id' }))
+      await this.check(this.client.from('activities').upsert(activities.slice(i, i + 100).map((a) => toActivity(a, uid)), { onConflict: 'user_id,ride_id', ignoreDuplicates: keep }))
     }
   }
 
@@ -518,8 +519,8 @@ export class CommunityApi {
 
   /** One ride with its page, the rider's own or a friend's; null when it isn't there or isn't yours to see. */
   async ride(activityId: string): Promise<SharedActivity | null> {
-    // a synced ride is never a ride to open, whoever asks for it
-    const rows = await this.check(this.client.from('activities').select(`${ACTIVITY_COLUMNS},detail`).eq('id', activityId).neq('kind', SYNCED_RIDE_KIND).limit(1))
+    // a ride that's only its totals (synced, or older than the feed) is never a ride to open, whoever asks for it
+    const rows = await this.check(this.client.from('activities').select(`${ACTIVITY_COLUMNS},detail`).eq('id', activityId).not('kind', 'in', `(${TOTALS_ONLY_KINDS.join(',')})`).limit(1))
     const r = (rows as (ActivityRow & { detail: SharedRide | null })[])[0]
     return r ? { ...fromActivity(r), detail: cleanDetail(r.detail) } : null
   }
@@ -535,7 +536,7 @@ export class CommunityApi {
 
   /** The newest rides (before `before`, for more), with their kudos and comments. Rides synced from intervals.icu only count, so they aren't in it. */
   async feed(limit = 30, before?: number): Promise<Feed> {
-    let q = this.client.from('activities').select(ACTIVITY_COLUMNS).neq('kind', SYNCED_RIDE_KIND).order('started_at', { ascending: false }).limit(limit)
+    let q = this.client.from('activities').select(ACTIVITY_COLUMNS).not('kind', 'in', `(${TOTALS_ONLY_KINDS.join(',')})`).order('started_at', { ascending: false }).limit(limit)
     if (before !== undefined) q = q.lt('started_at', new Date(before).toISOString())
     const activities = ((await this.check(q)) as ActivityRow[]).map(fromActivity)
     const ids = activities.map((a) => a.id)

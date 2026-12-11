@@ -80,9 +80,60 @@ export interface SyncedRideInput {
 /** Whether an activity is a ride synced from intervals.icu: one done outside CrankHog (one done here is a ride in the history). */
 export const isSyncedRide = (a: SyncedRideInput): boolean => a.source === 'intervals' && activityGroup(a) === 'ride'
 
-/** Whether a synced ride goes up: as a ride does (shouldShare), long enough to count and recent. */
+/**
+ * How far back a ride's totals go up: Road to race day's twelve UTC weeks (crew_race_hours) and one to spare, so a
+ * rider new to Community has their hours there from the start, not only from the feed's five weeks.
+ */
+export const HOURS_WINDOW_DAYS = 91
+
+/**
+ * The kind a CrankHog ride from before the feed's window goes up as, when it never went up in full (a rider new to
+ * Community): its time, distance and climbing, summed with the rest (`ride_total`), never a card in the feed or a ride
+ * to open.
+ */
+export const OLDER_RIDE_KIND = 'older'
+
+/** The kinds that go up as totals only: summed with the rides, left out of the feed. */
+export const TOTALS_ONLY_KINDS: readonly string[] = [SYNCED_RIDE_KIND, OLDER_RIDE_KIND]
+
+/** Whether a synced ride goes up: long enough to count, and inside the hours' reach (it's only ever totals). */
 export function shouldShareSynced(a: SyncedRideInput, now: number): boolean {
-  return isSyncedRide(a) && a.movingS >= 60 && a.startedAt >= now - SHARE_WINDOW_DAYS * 86_400_000 && a.startedAt <= now + 86_400_000
+  return isSyncedRide(a) && a.movingS >= 60 && a.startedAt >= now - HOURS_WINDOW_DAYS * 86_400_000 && a.startedAt <= now + 86_400_000
+}
+
+/** Whether a ride too old for the feed (shouldShare) goes up as its totals: real, long enough to count, inside the hours' reach. */
+export function shouldShareTotals(ride: Pick<RideSummary, 'simulated' | 'startedAt' | 'movingS'>, now: number): boolean {
+  return !ride.simulated && ride.movingS >= 60 && ride.startedAt < now - SHARE_WINDOW_DAYS * 86_400_000 && ride.startedAt >= now - HOURS_WINDOW_DAYS * 86_400_000
+}
+
+/** A totals-only push: time, distance and climbing, nothing else. */
+const totalsOnly = (rideId: string, startedAt: number, name: string, kind: string, movingS: number, distanceM: number | null | undefined, climbM: number | null | undefined): ActivityPush => ({
+  rideId,
+  startedAt,
+  name: name.slice(0, 120),
+  kind,
+  movingS: Math.max(0, Math.round(movingS)),
+  distanceM: Math.max(0, Math.round(distanceM ?? 0)),
+  climbM: climbM && climbM > 0 ? Math.round(climbM) : null,
+  kj: 0,
+  tss: null,
+  avgPower: null,
+  np: null,
+  avgHr: null,
+  ftpW: null,
+  weightKg: null,
+  powerTrace: null,
+  detail: null,
+  streamsPath: null,
+  extras: null,
+})
+
+/**
+ * A CrankHog ride from before the feed's window as friends get it: its time, distance and climbing as a plain "Ride",
+ * never its name, power, heart rate or a page.
+ */
+export function activityTotalsFromRide(ride: Pick<RideSummary, 'id' | 'startedAt' | 'movingS' | 'distanceM' | 'elevationGainM'>): ActivityPush {
+  return totalsOnly(ride.id, ride.startedAt, 'Ride', OLDER_RIDE_KIND, ride.movingS, ride.distanceM, ride.elevationGainM)
 }
 
 /**
@@ -113,26 +164,7 @@ export function oneRidePerId<T extends SyncedRideInput>(rides: readonly T[]): T[
  * "Virtual ride"), never its own name (often where it was), its power, heart rate, or anything to open.
  */
 export function activityFromSynced(a: SyncedRideInput): ActivityPush {
-  return {
-    rideId: syncedRideId(a),
-    startedAt: a.startedAt,
-    name: typeName(a.sport).slice(0, 120),
-    kind: SYNCED_RIDE_KIND,
-    movingS: Math.max(0, Math.round(a.movingS)),
-    distanceM: Math.max(0, Math.round(a.distanceM ?? 0)),
-    climbM: a.climbM && a.climbM > 0 ? Math.round(a.climbM) : null,
-    kj: 0,
-    tss: null,
-    avgPower: null,
-    np: null,
-    avgHr: null,
-    ftpW: null,
-    weightKg: null,
-    powerTrace: null,
-    detail: null,
-    streamsPath: null,
-    extras: null,
-  }
+  return totalsOnly(syncedRideId(a), a.startedAt, typeName(a.sport), SYNCED_RIDE_KIND, a.movingS, a.distanceM, a.climbM)
 }
 
 /**

@@ -1,11 +1,13 @@
 // Puts this rider's profile and recent rides in front of their friends, after
 // each cloud sync. A ride goes up as its feed card and, unless the rider
 // turned them off (Settings → Community), its full page and a small copy of
-// its charts; all of it comes down again when the ride is deleted here. Like
+// its charts; all of it comes down again when the ride is deleted here. Older
+// rides that never went up (a rider new to Community) go up as totals only,
+// for the boards and their crew race's hours, never the feed. Like
 // sync, it finds changes by hash, kept in syncState under its own
 // '#community' kind (never synced).
 import { gzipSync, strToU8 } from 'fflate'
-import { activityFromRide, activityFromSynced, isSyncedRide, oneRidePerId, powerTrace, shouldShare, shouldShareSynced, syncedRideId, type ActivityPush } from '@core/community/activity'
+import { activityFromRide, activityFromSynced, activityTotalsFromRide, isSyncedRide, oneRidePerId, powerTrace, shouldShare, shouldShareSynced, shouldShareTotals, syncedRideId, type ActivityPush } from '@core/community/activity'
 import { DEFAULT_SHARE, sharedStreams, sharedStreamsPath, type SharePrefs } from '@core/community/share'
 import { hashValue } from '@core/cloud/hash'
 import type { ProfilePush } from '@cloud/community'
@@ -20,6 +22,8 @@ const RIDE = 'ride:'
 const SYNCED = 'synced:'
 /** Set once synced rides were all taken down for being kept back, so it's done once each time. */
 const SYNCED_OFF = 'synced-off'
+/** A ride from before the feed's window that never went up in full, shared as its totals (activityTotalsFromRide). */
+const TOTALS = 'older:'
 
 export interface PublishResult {
   published: number
@@ -84,9 +88,22 @@ export async function publishCommunity(deps: {
 
   const rides = await db.rides.toArray()
   const ups: ActivityPush[] = []
+  /** Totals that never take the place of a ride already up in full (a device with no record of it, say): put up only where none is. */
+  const keepUps: ActivityPush[] = []
   const dropCharts: string[] = []
   for (const ride of rides) {
-    if (!shouldShare(ride, now)) continue
+    // a ride too old for the feed that never went up from here: its totals, so a rider new to Community has their
+    // hours in their crew's race (Road to race day) from the start; one that went up in full stays as it is
+    if (!shouldShare(ride, now)) {
+      if (!shouldShareTotals(ride, now) || state.has(RIDE + ride.id)) continue
+      const shared = activityTotalsFromRide(ride)
+      const h = hashValue(shared)
+      const key = TOTALS + ride.id
+      if (state.get(key)?.hash === h) continue
+      keepUps.push(shared)
+      next.push({ id: stateId(key), kind: KIND, key, hash: h, rev: 0 })
+      continue
+    }
     const shared = activityFromRide(ride, null, prefs, { shoutouts: deps.shoutouts?.() ?? true })
     const h = hashValue({ shared, charts: prefs.charts, heartRate: prefs.heartRate })
     const key = RIDE + ride.id
@@ -116,11 +133,13 @@ export async function publishCommunity(deps: {
     next.push({ id: stateId(key), kind: KIND, key, hash: h, rev: 0 })
   }
   for (let i = 0; i < ups.length; i += 50) await client.publish(ups.slice(i, i + 50))
+  for (let i = 0; i < keepUps.length; i += 50) await client.publish(keepUps.slice(i, i + 50), true)
   if (dropCharts.length > 0) await blobs.remove(dropCharts).catch(() => undefined)
 
   // rides deleted here come off the feed, charts and all; synced rides gone here, or kept back now, come off too
   const here = new Set(rides.map((r) => r.id))
   const gone = [...state.keys()].filter((k) => k.startsWith(RIDE) && !here.has(k.slice(RIDE.length))).map((k) => k.slice(RIDE.length))
+  const totalsGone = [...state.keys()].filter((k) => k.startsWith(TOTALS) && !here.has(k.slice(TOTALS.length))).map((k) => k.slice(TOTALS.length))
   const syncedHere = new Set(synced.map((a) => syncedRideId(a)))
   const syncedGone = [...state.keys()].filter((k) => k.startsWith(SYNCED) && !syncedHere.has(k.slice(SYNCED.length))).map((k) => k.slice(SYNCED.length))
   if (gone.length > 0) {
@@ -135,10 +154,14 @@ export async function publishCommunity(deps: {
       next.push({ id: stateId(SYNCED_OFF), kind: KIND, key: SYNCED_OFF, hash: '', rev: 0 })
     }
   } else if (syncedGone.length > 0) await client.unpublish(syncedGone)
+  // (a ride up in full and as totals from another device is one row: taken off once)
+  const totalsOnlyGone = totalsGone.filter((id) => !gone.includes(id))
+  if (totalsOnlyGone.length > 0) await client.unpublish(totalsOnlyGone)
 
   await db.syncState.bulkPut(next)
   if (gone.length > 0) await db.syncState.bulkDelete(gone.map((id) => stateId(RIDE + id)))
   if (syncedGone.length > 0) await db.syncState.bulkDelete(syncedGone.map((id) => stateId(SYNCED + id)))
   if (syncedOn && state.has(SYNCED_OFF)) await db.syncState.delete(stateId(SYNCED_OFF))
-  return { published: ups.length, removed: gone.length + syncedGone.length }
+  if (totalsGone.length > 0) await db.syncState.bulkDelete(totalsGone.map((id) => stateId(TOTALS + id)))
+  return { published: ups.length + keepUps.length, removed: gone.length + syncedGone.length + totalsOnlyGone.length }
 }

@@ -88,7 +88,8 @@ export const community = {
   addFriend: (who: string) => call<AddFriendResult>({ op: 'addFriend', who }),
   answerFriend: (from: string, accept: boolean) => call<void>({ op: 'answerFriend', from, accept }),
   removeFriend: (other: string) => call<void>({ op: 'removeFriend', other }),
-  publish: (activities: ActivityPush[]) => call<void>({ op: 'publish', activities }),
+  /** `keep`: only those not up already (totals never take the place of a ride up in full). */
+  publish: (activities: ActivityPush[], keep = false) => call<void>({ op: 'publish', activities, ...(keep ? { keep } : {}) }),
   unpublish: (rideIds: string[]) => call<void>({ op: 'unpublish', rideIds }),
   unpublishSynced: () => call<void>({ op: 'unpublishSynced' }),
   activities: (from: number, to: number) => call<FeedActivity[]>({ op: 'activities', from, to }),
