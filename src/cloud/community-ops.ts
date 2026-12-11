@@ -25,6 +25,10 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.friends()
     case 'addFriend':
       return api.addFriend(op.who)
+    case 'askCrewmate':
+      return api.askCrewmate(op.other)
+    case 'crewmates':
+      return api.crewmates()
     case 'answerFriend':
       return api.answerFriend(op.from, op.accept)
     case 'removeFriend':
@@ -66,6 +70,8 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.blocks()
     case 'agreeToTerms':
       return api.agreeToTerms(op.version)
+    case 'markSeen':
+      return api.markSeen(op.on)
     case 'setRiding':
       return api.setRiding(op.on)
     case 'riderProfile':

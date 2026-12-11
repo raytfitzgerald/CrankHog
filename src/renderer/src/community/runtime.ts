@@ -23,6 +23,7 @@ import { publishCommunity } from './publish'
 import { startShoutOuts } from './shoutout'
 import { wardrobeStore } from '../wardrobe/store'
 import { startWaves } from './waves'
+import { startPresence } from './presence'
 
 export interface CommunityState {
   profile: MyProfile | null
@@ -176,6 +177,13 @@ export async function refreshCommunity(): Promise<void> {
   }
 }
 
+/** Friends' riding and presence stamps alone, which a page showing them reads every minute (fresh-presence.ts). */
+export async function refreshFriendsNow(): Promise<void> {
+  if (!cloudStore.getState().status.signedIn) return
+  const now = await community.friendsNow().catch(() => null)
+  if (now) communityStore.setState({ now })
+}
+
 const publish = () =>
   publishCommunity({
     db: db(),
@@ -251,6 +259,7 @@ export function startCommunity(opts: { simulated?: boolean } = {}): void {
   settingsStore.subscribe(mendTerms)
   startShoutOuts()
   startWaves()
+  startPresence()
   // simulated rides never say a rider is riding
   if (!opts.simulated) trackRiding()
   let launched = false

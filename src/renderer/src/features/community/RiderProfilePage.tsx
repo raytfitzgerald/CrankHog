@@ -22,6 +22,7 @@ import { friendCoach } from '../../community/friend-coach'
 import { climbInfo } from '../../community/course-outline'
 import { namesOf } from '../../community/riders'
 import { communityStore, myHillTimes, publishNow, refreshCommunity, ridingNow, socialCounts, useCommunity } from '../../community/runtime'
+import { useFreshPresence } from '../../community/fresh-presence'
 import { wrappedYear } from '../../community/wrapped-data'
 import { powerCurve } from '../../db/fitness'
 import { LevelBars } from '../progression/LevelBars'
@@ -42,6 +43,8 @@ import { CurveCompare, HeaderTotals, Passport, RecentRides, YearSquares } from '
 import { FrontMedals, TrophyCase } from './profile/TrophyCase'
 import { SafetyDialogs, SafetyMenu } from './safety'
 import { Empty, FriendCoachAvatar, RiderFace } from './shared'
+import { PresenceDot, PresenceWords } from './Presence'
+import { usePresence } from '../../community/use-presence'
 import { TermsGate } from './TermsGate'
 import { WrappedCard } from './WrappedCard'
 
@@ -302,6 +305,10 @@ function Header({
   const [gift, setGift] = useState(false)
   const card = shown.card
   const riding = mine ? recording : ridingNow(shown.ridingAt, now)
+  // a friend on CrankHog, or when they last were (from friends_now, read every minute while their profile is open)
+  const presence = usePresence(shown.userId, shown.ridingAt)
+  const seen = !mine && !riding && presence && presence.kind !== 'riding' ? presence : null
+  useFreshPresence()
   const form = card?.form && card.form.ctl.length > 0 ? formWord(card.form.ctl.at(-1)!, card.form.atl.at(-1)!) : null
   const coffee = coffeeOwed(state.duels, state.scores, shown.userId, now)
   // whatever duel between you is on or waiting, whichever time zone's Monday it started on
@@ -350,6 +357,7 @@ function Header({
         <div className="flex min-w-0 flex-1 flex-wrap items-start gap-4">
           <div className="relative">
             <RiderFace rider={shown} size="lg" />
+            <PresenceDot p={seen} className="right-0.5 top-0.5 size-4" />
             {riding && <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded-full bg-good px-2 text-[10px] font-semibold uppercase leading-5 text-on-accent">Riding</span>}
           </div>
           <div className="min-w-0 flex-1">
@@ -363,7 +371,7 @@ function Header({
                   FTP {shown.ftpW} W{wkg ? `, ${wkg.toFixed(2)} W/kg` : ''}
                 </span>
               )}
-              {riding && <span className="text-good">Riding now</span>}
+              {riding ? <span className="text-good">Riding now</span> : <PresenceWords p={seen} />}
             </div>
             {coffee && (
               <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-line px-2.5 py-0.5 text-xs text-ink-dim" data-testid="coffee-owed">

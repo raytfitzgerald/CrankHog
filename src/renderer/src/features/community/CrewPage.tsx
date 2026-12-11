@@ -11,6 +11,7 @@ import { ArrowLeft, Crown, Flag, LogOut, MapPinned, Pencil, Trash2, UserMinus, U
 import { periodWindow } from '@core/community/boards'
 import { hasBlockedWords } from '@core/community/filter'
 import { METRIC_LABEL, type SocialMetric } from '@core/community/social'
+import { friendOffers } from '@core/community/crewmates'
 import { asksToJoin } from '@core/crew-race/racers'
 import { WORDS_REFUSED, type Crew, type CrewMember } from '@cloud/community'
 import { community } from '../../community/client'
@@ -36,7 +37,11 @@ import { JoinRaceNudge } from './crew/JoinRaceNudge'
 import { useCrewAvatars } from './crew/use-crew-avatars'
 import { bookShown, useCrewRace } from './crew/use-crew-race'
 import { SmackBoard } from './crew/SmackBoard'
-import { Empty, RiderFace } from './shared'
+import { Empty } from './shared'
+import { CrewFriends } from './CrewmateFriends'
+import { PresenceFace } from './Presence'
+import { FreshPresence } from '../../community/fresh-presence'
+import { useAskCrewmates } from '../../community/ask-crewmates'
 import { TermsGate } from './TermsGate'
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -104,6 +109,8 @@ function CrewView() {
     void navigate({ to: '/community/crew/$crewId', params: { crewId }, search: { tab: t }, replace: true })
   }
   const myName = useCommunity((s) => s.profile?.displayName ?? 'You')
+  // crew-mates who aren't friends yet: one tap asks them (the Board tab's list, and each row's menu)
+  const asking = useAskCrewmates()
   // the race (for the banner's clock and the Race tab) and what everyone wears (the banner, the smack board)
   // nothing to fetch for a crew this rider isn't in (crew === null, once it's known)
   const raceData = useCrewRace(crewId, crew !== null)
@@ -180,6 +187,13 @@ function CrewView() {
   const ranked = [...members].sort((a, b) => valueOf(b) - valueOf(a))
   const total = members.reduce((s, m) => s + valueOf(m), 0)
   const isFriend = (id: string) => friends.some((f) => f.userId === id) || id === me
+  const offers = new Map(friendOffers(members, everyone, me).map((o) => [o.mate.userId, o]))
+  // a crew-mate who isn't a friend: asking (or saying yes) from their row's menu too
+  const friendChoice = (id: string) => {
+    const o = offers.get(id)
+    if (!o || o.way === 'outgoing') return []
+    return [{ label: o.way === 'incoming' ? `Accept ${o.mate.name} as a friend` : `Add ${o.mate.name} as a friend`, icon: <UserPlus className="size-4 text-ink-faint" />, onSelect: () => void asking.ask([o]), testId: 'menu-add-friend' }]
+  }
   const race = raceData.state?.race ?? null
   const openBets = raceData.state?.bets.length ?? 0
   // crew-mates' names for the race, the book and the smack board
@@ -332,6 +346,7 @@ function CrewView() {
         {tab === 'smack' && <SmackBoard crew={crew} me={me} people={people} avatars={avatars} />}
       </div>
       <div className="mt-4 space-y-4" hidden={tab !== 'board'} role="tabpanel" id={crewPanelId('board')} aria-labelledby="crew-tab-board">
+        {tab === 'board' && <FreshPresence />}
         <CrewJourney crew={crew} owner={owner} busy={busy} onSet={(id) => void act(() => community.setCrewJourney(crew.id, id), () => setPeriod(id ? 'journey' : 'week'))} />
 
         <Card>
@@ -368,7 +383,8 @@ function CrewView() {
                 {ranked.map((m, i) => (
                   <li key={m.userId} className="flex items-center gap-3 py-2" data-testid="crew-member">
                     <span className="w-5 text-right font-display text-sm text-ink-faint">{valueOf(m) > 0 ? i + 1 : ''}</span>
-                    <RiderFace rider={m} size="sm" />
+                    {/* friends get their dot: riding, or on CrankHog */}
+                    <PresenceFace rider={m} userId={m.userId} />
                     <span className="min-w-0 flex-1 truncate text-sm">
                       {m.userId === me ? (
                         'You'
@@ -395,14 +411,15 @@ function CrewView() {
                         onReported={reload}
                         onBlocked={reload}
                         // the captain's choices in the same menu: one control on a row, so a phone keeps the name
-                        choices={
-                          owner
+                        choices={[
+                          ...friendChoice(m.userId),
+                          ...(owner
                             ? [
                                 { label: `Make ${m.name} captain`, icon: <Crown className="size-4 text-ink-faint" />, onSelect: () => setConfirm({ act: 'captain', userId: m.userId, name: m.name }), testId: 'make-captain' },
                                 { label: `Take ${m.name} out of the crew`, icon: <UserMinus className="size-4" />, danger: true, onSelect: () => setConfirm({ act: 'remove', userId: m.userId, name: m.name }), testId: 'remove-from-crew' },
                               ]
-                            : []
-                        }
+                            : []),
+                        ]}
                       />
                     )}
                   </li>
@@ -429,6 +446,7 @@ function CrewView() {
                 </ul>
               </div>
             )}
+            {board && <CrewFriends mates={members} me={me} asking={asking} />}
           </CardBody>
         </Card>
 

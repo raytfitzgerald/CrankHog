@@ -6,6 +6,7 @@
 // text from an older app or straight from the API is masked the same.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { SYNCED_RIDE_KIND, TOTALS_ONLY_KINDS, type ActivityPush, type PublishHow, type FeedActivity, type SharedActivity } from '@core/community/activity'
+import type { AddFriendResult } from '@core/community/crewmates'
 import type { RideExtras } from '@core/community/extras'
 import { cleanText, hasBlockedWords } from '@core/community/filter'
 import { giftTexts } from '@core/community/gift'
@@ -71,6 +72,8 @@ export interface FriendNow {
   status: string | null
   ridingAt: number | null
   hills: HillTime[]
+  /** When they were last using CrankHog (core/community/presence.ts); null when they hide it, or a database from before it. */
+  seenAt: number | null
 }
 
 export interface KudosCounts {
@@ -163,6 +166,15 @@ const refuseWords = (...texts: (string | null | undefined)[]) => {
   if (texts.some((t) => t && hasBlockedWords(t))) throw new Error(WORDS_REFUSED)
 }
 
+/** Someone in one of this rider's crews they aren't friends with and haven't asked (or been asked by) yet. */
+export interface Crewmate {
+  userId: string
+  name: string
+  photo: string | null
+  /** The crews they share, by id. */
+  crewIds: string[]
+}
+
 export interface FriendRow {
   userId: string
   name: string
@@ -196,7 +208,8 @@ const duplicateDuel = (e: unknown) => ((e ?? {}) as { code?: string }).code === 
 /** Why a comment with a listed word (core/community/filter.ts) isn't posted. */
 export const COMMENT_REFUSED = 'Community doesn’t allow one of the words in that comment. Change it and post again.'
 
-export type AddFriendResult = 'requested' | 'accepted' | 'pending' | 'already' | 'self' | 'not_found' | 'no_profile' | 'blocked' | 'banned'
+/** What add_friend and ask_crewmate answer (core, so the words for it are tested there). */
+export type { AddFriendResult }
 
 /** A rider this rider blocked (Settings → Community). */
 export interface BlockedRider {
@@ -394,6 +407,11 @@ export class CommunityApi {
     await this.check(this.client.from('profiles').update({ riding_at: on ? new Date().toISOString() : null }).eq('user_id', uid))
   }
 
+  /** Stamps this rider as on CrankHog now, by the database's clock, or clears it (*_on_crankhog.sql). */
+  async markSeen(on: boolean): Promise<void> {
+    await this.check(this.client.rpc('mark_seen', { p_on: on }))
+  }
+
   /** A friend's profile page, or null when they aren't a friend (any more). */
   async riderProfile(userId: string): Promise<RiderProfile | null> {
     const rows = (await this.check(this.client.rpc('rider_profile', { p_user: userId }))) as {
@@ -451,8 +469,14 @@ export class CommunityApi {
   }
 
   async friendsNow(): Promise<FriendNow[]> {
-    const rows = (await this.check(this.client.rpc('friends_now'))) as { user_id: string; status: string | null; riding_at: string | null; hills: unknown }[]
-    return (rows ?? []).map((r) => ({ userId: r.user_id, status: r.status ? cleanText(r.status) : null, ridingAt: ms(r.riding_at), hills: Array.isArray(r.hills) ? (r.hills as HillTime[]) : [] }))
+    const rows = (await this.check(this.client.rpc('friends_now'))) as { user_id: string; status: string | null; riding_at: string | null; hills: unknown; seen_at?: string | null }[]
+    return (rows ?? []).map((r) => ({
+      userId: r.user_id,
+      status: r.status ? cleanText(r.status) : null,
+      ridingAt: ms(r.riding_at),
+      hills: Array.isArray(r.hills) ? (r.hills as HillTime[]) : [],
+      seenAt: ms(r.seen_at),
+    }))
   }
 
   /** Kudos given and received (everyone's, or between this rider and one friend), and riders recruited. */
@@ -478,6 +502,17 @@ export class CommunityApi {
   /** By email address or friend code. */
   async addFriend(who: string): Promise<AddFriendResult> {
     return (await this.check(this.client.rpc('add_friend', { p_who: who }))) as AddFriendResult
+  }
+
+  /** A crew-mate, by who they are: no email or friend code needed (*_crew_friends.sql). */
+  async askCrewmate(other: string): Promise<AddFriendResult> {
+    return (await this.check(this.client.rpc('ask_crewmate', { p_other: other }))) as AddFriendResult
+  }
+
+  /** Crew-mates with no friendship or request either way yet. */
+  async crewmates(): Promise<Crewmate[]> {
+    const rows = (await this.check(this.client.rpc('my_crewmates'))) as { user_id: string; display_name: string; photo: string | null; crew_ids: string[] | null }[]
+    return (rows ?? []).map((r) => ({ userId: r.user_id, name: cleanText(r.display_name), photo: r.photo, crewIds: r.crew_ids ?? [] }))
   }
 
   async answerFriend(from: string, accept: boolean): Promise<void> {
