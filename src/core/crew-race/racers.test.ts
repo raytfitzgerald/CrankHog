@@ -74,9 +74,20 @@ describe('who of the crew isn’t in', () => {
     expect(whoIsInWords([jax], crew, 'ray')).toBe('1 of 2 in · you aren’t in yet')
     const three = [...crew, { userId: 'sam', name: 'Sam' }]
     expect(whoIsInWords([ray], three, 'jax')).toBe('1 of 3 in · Sam and you aren’t in yet')
+    // two others out with the rider: both named
+    const four = [...three, { userId: 'lee', name: 'Lee' }]
+    expect(whoIsInWords([ray], four, 'jax')).toBe('1 of 4 in · Sam, Lee and you aren’t in yet')
     // a crew of five, one other in, the rider out: four aren't in, three of them others
     const five = [...three, { userId: 'lee', name: 'Lee' }, { userId: 'kim', name: 'Kim' }]
     expect(whoIsInWords([ray], five, 'jax')).toBe('1 of 5 in · 3 others and you aren’t in yet')
+  })
+
+  it('puts the rider first among those out, wherever they are in the crew', () => {
+    const twelve = Array.from({ length: 12 }, (_, i) => ({ userId: `u${i}`, name: `Rider ${i}` }))
+    expect(notInRace(twelve, [{ userId: 'u0' }], 'u11').map((m) => m.userId)).toEqual(['u11', ...twelve.slice(1, 11).map((m) => m.userId)])
+    // the rider in, or not given: the crew's order
+    expect(notInRace(twelve, [{ userId: 'u11' }], 'u11')[0]!.userId).toBe('u0')
+    expect(notInRace(twelve, [{ userId: 'u0' }])[0]!.userId).toBe('u1')
   })
 
   it('says how many with everyone in, or the crew not known', () => {
