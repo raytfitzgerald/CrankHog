@@ -178,6 +178,18 @@
   #root {
     height: 100%;
   }
+  /* The web app on an iPhone's Home Screen, installed while its status bar was
+     black-translucent (iOS keeps the style an icon was added with): iOS 26 and
+     later draw the page from the top of the screen but lay it out a status bar
+     short (100% is 812 of 874 pt on a 16 Pro), which left an empty band under
+     the tab bar. The page is under the status bar exactly when the top inset is
+     over 0, so it grows by that inset, never past the large viewport. Anywhere
+     else this is 100%. */
+  @media (display-mode: standalone) {
+    html {
+      height: max(100%, min(100lvh, calc(100% + env(safe-area-inset-top))));
+    }
+  }
   body.minihud {
     background: transparent;
   }

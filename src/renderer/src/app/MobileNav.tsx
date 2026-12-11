@@ -24,7 +24,9 @@ const [left, right] = [NAV.filter((n) => TABS.has(n.to)).slice(0, 2), NAV.filter
 
 export function MobileTopBar() {
   return (
-    <header className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-panel px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] md:hidden">
+    // sticky (it never moves: the page under it scrolls) in a Home Screen app, so iOS colours the
+    // status bar with the bar's own panel colour rather than blurring the top of the page
+    <header className="flex shrink-0 items-center justify-between gap-3 border-b border-line bg-panel px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] md:hidden [@media(display-mode:standalone)]:sticky [@media(display-mode:standalone)]:top-0">
       <Link to="/" aria-label="CrankHog home">
         <Wordmark className="h-7 w-auto text-ink" />
       </Link>
