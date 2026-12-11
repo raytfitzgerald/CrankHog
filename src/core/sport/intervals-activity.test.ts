@@ -21,14 +21,14 @@ const icu = (id: string, at: number, extra: Partial<IcuActivity> = {}): IcuActiv
 })
 
 const window = [t(0), t(24)] as const
-const plan = (fetched: IcuActivity[], existing: StoredActivityRef[] = [], rides: { startedAt: number }[] = [], hidden: string[] = []) =>
+const plan = (fetched: IcuActivity[], existing: StoredActivityRef[] = [], rides: { startedAt: number; movingS?: number }[] = [], hidden: string[] = []) =>
   planIntervalsSync({ fetched, existing, rides, hidden: new Set(hidden), window })
 
 describe('planIntervalsSync', () => {
   it('adds a Garmin run and a squash game, each in its sport group, with intervals.icu’s load', () => {
     const p = plan([icu('i1', t(15)), icu('i2', t(19), { type: 'Squash', name: '', distance: 0, icu_training_load: 70 })])
     expect(p.put).toEqual([
-      { id: 'icu-i1', startedAt: t(15), sport: 'Run', name: 'Morning Run', movingS: 2400, distanceM: 8000, avgHr: 150, maxHr: 172, icuLoad: 52, group: 'run', externalId: 'i1', climbM: null, elapsedS: null },
+      { id: 'icu-i1', startedAt: t(15), sport: 'Run', name: 'Morning Run', movingS: 2400, distanceM: 8000, avgHr: 150, maxHr: 172, icuLoad: 52, group: 'run', externalId: 'i1', climbM: null, elapsedS: null, avgW: null, npW: null, eftpW: null, indoor: false },
       expect.objectContaining({ id: 'icu-i2', name: 'Squash', group: 'other', distanceM: null, icuLoad: 70 }),
     ])
     expect(p.counts).toMatchObject({ added: 2, updated: 0 })
@@ -38,6 +38,29 @@ describe('planIntervalsSync', () => {
     const p = plan([icu('own', t(6), { type: 'VirtualRide', external_id: 'freegaz-r1' }), icu('dup', t(8), { type: 'Ride' }), icu('gone', t(12))], [], [{ startedAt: t(8) + 30_000 }], ['gone'])
     expect(p.put).toEqual([])
     expect(p.counts).toMatchObject({ ownUploads: 1, rides: 1, hidden: 1, added: 0 })
+  })
+
+  it('counts a trainer ride recorded on a watch too, started minutes apart, once: as the CrankHog ride', () => {
+    // CrankHog rode 07:00 for an hour; the watch started at 06:57 and ran 66 minutes
+    const crankhog = { startedAt: t(7), movingS: 3600 }
+    const watch = icu('w', t(6, 57), { type: 'VirtualRide', moving_time: 3960, trainer: true })
+    expect(plan([watch], [], [crankhog]).put).toEqual([])
+    expect(plan([watch], [], [crankhog]).counts.rides).toBe(1)
+    // one already synced before this goes
+    expect(plan([watch], [{ id: 'icu-w', startedAt: t(6, 57), source: 'intervals', externalId: 'w' }], [crankhog]).remove).toEqual(['icu-w'])
+  })
+
+  it('keeps an outdoor ride straight after a CrankHog one, and a run alongside a ride (a brick, a watch left going)', () => {
+    const crankhog = { startedAt: t(7), movingS: 3600 }
+    // out the door at 08:01, a minute after the trainer ride ended
+    expect(plan([icu('o', t(8, 1), { type: 'Ride', moving_time: 5400 })], [], [crankhog]).put).toHaveLength(1)
+    // only rides match by overlap: a run recorded over it isn't the same ride
+    expect(plan([icu('r', t(7, 10), { type: 'Run', moving_time: 1800 })], [], [crankhog]).put).toHaveLength(1)
+    // a ride with no length known only matches by its start
+    expect(plan([icu('x', t(6, 57), { type: 'Ride', moving_time: 3960 })], [], [{ startedAt: t(7) }]).put).toHaveLength(1)
+    // a 15-minute warm-up on the trainer never swallows the three hours outside that a watch recorded from its start
+    expect(plan([icu('w', t(7), { type: 'Ride', moving_time: 3 * 3600 })], [], [{ startedAt: t(7), movingS: 900 }]).put).toHaveLength(1)
+    expect(plan([icu('w', t(6, 58), { type: 'Ride', moving_time: 3 * 3600 })], [], [{ startedAt: t(7), movingS: 900 }]).put).toHaveLength(1)
   })
 
   it('keeps an outdoor ride from Garmin as a ride in volume', () => {
@@ -51,6 +74,26 @@ describe('planIntervalsSync', () => {
     const again = plan([ride], [before])
     expect(again.put[0]).toMatchObject({ id: 'icu-r', climbM: 158 })
     expect(again.counts).toMatchObject({ updated: 1 })
+  })
+
+  it('keeps a ride’s climbing, power and eFTP, the eFTP for rides only', () => {
+    const p = plan([
+      icu('r', t(9), { type: 'Ride', total_elevation_gain: 845.6, icu_average_watts: 201.4, icu_weighted_avg_watts: 233, icu_rolling_ftp: 268, trainer: false }),
+      icu('z', t(12), { type: 'VirtualRide', icu_average_watts: 0, trainer: true }),
+      icu('run', t(15), { icu_rolling_ftp: 300, total_elevation_gain: 0 }),
+    ])
+    expect(p.put[0]).toMatchObject({ climbM: 846, avgW: 201, npW: 233, eftpW: 268, indoor: false })
+    expect(p.put[1]).toMatchObject({ group: 'ride', avgW: null, indoor: true })
+    expect(p.put[2]).toMatchObject({ group: 'run', climbM: 0, eftpW: null })
+  })
+
+  it('writes a row an earlier sync added again once intervals.icu gives its climbing and power', () => {
+    const before = plan([icu('r', t(9), { type: 'Ride' })]).put[0]!
+    const { climbM: _c, elapsedS: _s, avgW: _a, npW: _n, eftpW: _e, indoor: _i, ...old } = before
+    const stored: StoredActivityRef = { ...old, source: 'intervals' }
+    const p = plan([icu('r', t(9), { type: 'Ride', total_elevation_gain: 300 })], [stored])
+    expect(p.put).toEqual([expect.objectContaining({ id: 'icu-r', climbM: 300 })])
+    expect(p.counts).toMatchObject({ updated: 1 })
   })
 
   it('matches a run already imported from its FIT file instead of adding it twice', () => {

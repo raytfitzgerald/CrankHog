@@ -26,8 +26,13 @@ function fakes() {
     blobs,
     client: {
       saveProfile: vi.fn(async (p: ProfilePush) => ({ ...p, userId: 'me', friendCode: 'ABCDEFGH' })),
-      publish: vi.fn(async (acts: ActivityPush[]) => void acts.forEach((a) => published.set(a.rideId, a))),
+      // as Postgres does: an upsert that hits one row twice in a statement is refused, and nothing in it goes up
+      publish: vi.fn(async (acts: ActivityPush[]) => {
+        if (new Set(acts.map((a) => a.rideId)).size < acts.length) throw new Error('21000: ON CONFLICT DO UPDATE command cannot affect row a second time')
+        acts.forEach((a) => published.set(a.rideId, a))
+      }),
       unpublish: vi.fn(async (ids: string[]) => void ids.forEach((id) => published.delete(id))),
+      unpublishSynced: vi.fn(async () => void [...published].forEach(([id, a]) => a.kind === 'synced' && published.delete(id))),
     },
     store: {
       put: vi.fn(async (path: string, bytes: Uint8Array) => void blobs.set(path, bytes)),
@@ -36,8 +41,8 @@ function fakes() {
   }
 }
 
-const run = (f: ReturnType<typeof fakes>, prefs: SharePrefs = DEFAULT_SHARE, p: ProfilePush = profile) =>
-  publishCommunity({ db: db(), client: f.client, blobs: f.store, profile: async () => p, prefs: () => prefs, now: () => now })
+const run = (f: ReturnType<typeof fakes>, prefs: SharePrefs = DEFAULT_SHARE, p: ProfilePush = profile, syncedRides = true) =>
+  publishCommunity({ db: db(), client: f.client, blobs: f.store, profile: async () => p, prefs: () => prefs, syncedRides: () => syncedRides, now: () => now })
 
 const chartsOf = (f: ReturnType<typeof fakes>, rideId: string) => decodeStreams(JSON.parse(strFromU8(gunzipSync(f.blobs.get(`community/${rideId}.json.gz`)!))))
 
@@ -82,6 +87,80 @@ describe('publishing to the feed', () => {
     await run(f, { details: false, charts: false, heartRate: false, ftpWeight: false, notes: false })
     expect(f.published.get('a')).toEqual(expect.objectContaining({ detail: null, streamsPath: null }))
     expect(f.blobs.size).toBe(0)
+  })
+
+  it('puts rides synced from intervals.icu up as totals only, under their kind of ride, never in the feed', async () => {
+    const synced = (id: string, extra: Record<string, unknown> = {}) => ({ id, startedAt: now - 2 * 86_400_000, sport: 'GravelRide', subSport: null, name: 'Loop round Little Elm', movingS: 5400, distanceM: 48_000.4, avgHr: 150, maxHr: 175, hrLoad: null, trainingEffect: null, garminLoad: null, device: null, source: 'intervals', group: 'ride', icuLoad: 90, externalId: id, climbM: 512.6, avgW: 190, npW: 220, eftpW: 270, indoor: false, ...extra })
+    await db().activities.bulkPut([
+      synced('icu-1'),
+      // a run, a manual entry, and one too old: not rides synced from intervals.icu, or out of the window
+      synced('icu-run', { sport: 'Run', group: 'run' }),
+      synced('man-1', { source: 'manual' }),
+      synced('icu-old', { startedAt: now - 60 * 86_400_000 }),
+    ] as never)
+    const f = fakes()
+    expect(await run(f)).toEqual({ published: 1, removed: 0 })
+    // under an id that is its start, never intervals.icu's own (that opens the activity there)
+    const id = `synced-${now - 2 * 86_400_000}`
+    expect(f.published.get(id)).toEqual({
+      rideId: id,
+      startedAt: now - 2 * 86_400_000,
+      name: 'Gravel ride',
+      kind: 'synced',
+      movingS: 5400,
+      distanceM: 48_000,
+      climbM: 513,
+      kj: 0,
+      tss: null,
+      avgPower: null,
+      np: null,
+      avgHr: null,
+      ftpW: null,
+      weightKg: null,
+      powerTrace: null,
+      detail: null,
+      streamsPath: null,
+      extras: null,
+    })
+    // nothing again while it's the same; gone here (or kept back), gone there
+    expect(await run(f)).toEqual({ published: 0, removed: 0 })
+    await run(f, DEFAULT_SHARE, profile, false)
+    expect(f.published.has(id)).toBe(false)
+    await run(f)
+    expect(f.published.has(id)).toBe(true)
+    await db().activities.delete('icu-1')
+    expect(await run(f)).toEqual({ published: 0, removed: 1 })
+    expect(f.published.size).toBe(0)
+  })
+
+  it('puts up one of two synced rides that started the same second, the longer, and everything else with it', async () => {
+    const at = now - 2 * 86_400_000
+    const one = (id: string, movingS: number) => ({ id, startedAt: at, sport: 'Ride', subSport: null, name: 'Ride', movingS, distanceM: 30_000, avgHr: null, maxHr: null, hrLoad: null, trainingEffect: null, garminLoad: null, device: null, source: 'intervals', group: 'ride', externalId: id })
+    await db().activities.bulkPut([one('icu-a', 3600), one('icu-b', 5400)] as never)
+    await db().rides.put(ride('r') as never)
+    const f = fakes()
+    expect(await run(f)).toEqual({ published: 2, removed: 0 })
+    expect(f.published.get(`synced-${at}`)?.movingS).toBe(5400)
+    expect(f.published.has('r')).toBe(true)
+    // and nothing again next time
+    expect(await run(f)).toEqual({ published: 0, removed: 0 })
+  })
+
+  it('takes every synced ride down when kept back, even ones another device put up, once each time', async () => {
+    const f = fakes()
+    // another device put two up; this one (a cleared web app, say) never published any
+    for (const t of [1, 2]) f.published.set(`synced-${t}`, { rideId: `synced-${t}`, kind: 'synced' } as ActivityPush)
+    await db().rides.put(ride('a') as never)
+    await run(f, DEFAULT_SHARE, profile, false)
+    expect(f.client.unpublishSynced).toHaveBeenCalledTimes(1)
+    expect([...f.published.keys()]).toEqual(['a'])
+    // once: the next pass while it's still off asks nothing more of the server
+    await run(f, DEFAULT_SHARE, profile, false)
+    expect(f.client.unpublishSynced).toHaveBeenCalledTimes(1)
+    // on and off again takes them down again
+    await run(f)
+    await run(f, DEFAULT_SHARE, profile, false)
+    expect(f.client.unpublishSynced).toHaveBeenCalledTimes(2)
   })
 
   it('sends nothing the second time, then only what changed, and takes deleted rides off', async () => {

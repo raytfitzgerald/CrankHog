@@ -128,6 +128,15 @@ export function usableEstimate(est: FtpEstimate, setW: number): number | null {
   return effort >= 0.85 * setW ? est.ftpW : null
 }
 
+/**
+ * intervals.icu's eFTP (its power model over all the rider's riding, rides done elsewhere too) as an estimate `raceFtp`
+ * may weigh against the set FTP: from 85 % of it, the floor a best 20 minutes is held to (`usableEstimate`); lower says
+ * how little hard riding there's been lately. Null otherwise.
+ */
+export function usableEftp(eftpW: number | null | undefined, setW: number): number | null {
+  return eftpW && eftpW > 0 && eftpW >= 0.85 * setW ? eftpW : null
+}
+
 /** How hard the bike is ridden, as a share of FTP, for this kind of race lasting `seconds`. */
 export function raceIntensity(kind: RaceKind, ftpW: number, seconds: number): number {
   const h = Math.max(seconds, 60) / 3600

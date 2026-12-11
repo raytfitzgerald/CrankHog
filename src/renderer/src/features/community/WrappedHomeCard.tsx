@@ -6,17 +6,26 @@ import { loadWrapped, wrappedYear } from '../../community/wrapped-data'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { useNow } from '../../ui/useNow'
+import { useWrappedRides } from './wrapped-rides'
 
 /**
  * Home's way into Wrapped, from December 1 through January 14, once there's a
- * ride in the year to review. Otherwise it renders nothing.
+ * ride in the year to review. Otherwise it renders nothing. It counts the rides this device's year in review does
+ * (every ride, outdoor ones from intervals.icu too, unless the rider chose CrankHog's only).
  */
 export function WrappedHomeCard() {
   const now = useNow()
   const year = wrappedYear(now)
   const units = useSettings((s) => s.units)
-  const summary = useLiveQuery(() => (year === null ? null : loadWrapped(year)), [year])
-  if (year === null || !summary || summary.year !== year || summary.rides === 0) return null
+  const [which] = useWrappedRides()
+  // there whenever the year has a ride, so "CrankHog only" over a year of rides done elsewhere keeps the way back to it
+  const both = useLiveQuery(async () => {
+    if (year === null) return null
+    const all = await loadWrapped(year, 0, { rides: 'all' })
+    return { all, summary: which === 'crankhog' ? await loadWrapped(year, 0, { rides: 'crankhog' }) : all }
+  }, [year, which])
+  if (year === null || !both || both.all.year !== year || both.all.rides === 0) return null
+  const { summary } = both
 
   const dist = bigDistance(summary.distanceM, units)
   return (

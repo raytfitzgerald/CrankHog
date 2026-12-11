@@ -8,18 +8,25 @@
 // terms), so they are only counted, and the rider is told to connect Garmin
 // to intervals.icu directly. What is synced goes to the AI with the coach chat,
 // like everything else kept in CrankHog; nothing from Strava ever does.
-import { planClimbBackfill, planIntervalsSync, SAME_ACTIVITY_MS } from '@core/sport/intervals-activity'
+import { icuStart, planClimbBackfill, planIntervalsSync, SAME_ACTIVITY_MS, sameRide, type IcuActivity } from '@core/sport/intervals-activity'
 import { addDays, dateKey, dateKeyToMs } from '@core/workout/schedule'
 import { db, type OtherActivity } from '../db/db'
 import { bridge } from '../platform/bridge'
 import { settingsStore } from '../stores/settings'
 import { HIDDEN_KEY } from './activities-repo'
 
-/** The first sync, and the one when the rider turns it on, look this far back, so fitness has the weeks it needs. */
+/** The first sync, and the one when the rider turns it on, look at least this far back, so fitness has the weeks it needs. */
 export const FIRST_SYNC_DAYS = 90
 /** Later syncs look at least this far back, for activities that reached intervals.icu late or changed. */
 export const RESYNC_DAYS = 14
+/** The most one request to intervals.icu may cover (main's MAX_PLANNED_RANGE_DAYS, 92 days between its two dates). */
+const CHUNK_DAYS = 91
 const LAST_KEY = 'intervals.activities.lastSync'
+/**
+ * Set once a full sync has kept each activity's climbing, power and eFTP: rows from before have none, so the first sync
+ * after an update looks back over the whole year for them (the year in review counts outdoor rides' climbing).
+ */
+const DETAIL_KEY = 'intervals.activities.detailed'
 
 export interface ActivitySyncResult {
   added: number
@@ -36,14 +43,38 @@ const kvGet = async <T>(key: string): Promise<T | undefined> => (await db().kv.g
 export const lastActivitySync = () => kvGet<ActivitySyncResult>(LAST_KEY)
 
 /**
- * How many days a sync looks back: 90 the first time and whenever the rider turns it on (`full`), so a spell with
- * it off comes back whole. Otherwise two weeks, or back to the day before the last sync when CrankHog wasn't open
- * for longer than that, up to 90.
+ * How far a full sync looks back: to the first of January of the year in review (in its first two weeks, January
+ * looks back over last year, as the year in review does), and never less than 90 days.
+ */
+export function fullLookbackDays(now: number): number {
+  const year = new Date(now - 14 * 86_400_000).getFullYear()
+  const t = new Date(now)
+  // whole days between the two dates, whatever the clocks did in between
+  const days = Math.round((Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) - Date.UTC(year, 0, 1)) / 86_400_000)
+  return Math.max(FIRST_SYNC_DAYS, days)
+}
+
+/**
+ * How many days a sync looks back: the whole year in review the first time and whenever the rider turns it on
+ * (`full`), so a spell with it off comes back whole. Otherwise two weeks, or back to the day before the last sync when
+ * CrankHog wasn't open for longer than that, up to 90.
  */
 export function lookbackDays(last: ActivitySyncResult | undefined, now: number, full = false): number {
-  if (!last || full) return FIRST_SYNC_DAYS
+  if (!last || full) return fullLookbackDays(now)
   const sinceLast = Math.ceil((now - last.at) / 86_400_000) + 1
   return Math.min(FIRST_SYNC_DAYS, Math.max(RESYNC_DAYS, sinceLast))
+}
+
+/** [oldest, newest] local days in pieces intervals.icu will answer for, oldest first. */
+export function chunkDays(oldest: string, newest: string): [string, string][] {
+  const out: [string, string][] = []
+  for (let from = oldest; from <= newest; ) {
+    const end = addDays(from, CHUNK_DAYS)
+    const to = end < newest ? end : newest
+    out.push([from, to])
+    from = addDays(to, 1)
+  }
+  return out
 }
 
 /** Fetches recent activities from intervals.icu and brings the calendar in line. */
@@ -51,7 +82,13 @@ export async function syncIntervalsActivities(now = Date.now(), opts: { full?: b
   const last = await lastActivitySync()
   const today = dateKey(now)
   const oldest = addDays(today, -lookbackDays(last, now, opts.full))
-  const { activities: fetched, fromStrava } = await bridge().invoke('intervals.activities', { oldest, newest: today })
+  const fetched: IcuActivity[] = []
+  let fromStrava = 0
+  for (const [from, to] of chunkDays(oldest, today)) {
+    const got = await bridge().invoke('intervals.activities', { oldest: from, newest: to })
+    fetched.push(...got.activities)
+    fromStrava += got.fromStrava
+  }
 
   const window = [dateKeyToMs(oldest), dateKeyToMs(addDays(today, 1))] as const
   const d = db()
@@ -69,9 +106,16 @@ export async function syncIntervalsActivities(now = Date.now(), opts: { full?: b
     await d.activities.bulkPut(rows)
     for (const a of plan.attach) await d.activities.update(a.id, { externalId: a.externalId, icuLoad: a.icuLoad })
     for (const f of plan.fill) await d.activities.update(f.id, { climbM: f.climbM, elapsedS: f.elapsedS })
+    // a ride already in the history with no power (a file without it) takes intervals.icu's load, so fitness counts it
+    for (const r of rides) {
+      if (r.simulated || r.tss !== null || r.icuLoad != null) continue
+      const twin = fetched.find((a) => a.icu_training_load !== null && sameRide(icuStart(a) ?? -Infinity, a.moving_time, r))
+      if (twin) await d.rides.update(r.id, { icuLoad: twin.icu_training_load })
+    }
     await d.activities.bulkDelete(plan.remove)
     const r: ActivitySyncResult = { added: plan.counts.added, updated: plan.counts.updated, removed: plan.counts.removed, fromStrava, at: now }
     await d.kv.put({ key: LAST_KEY, value: r })
+    if (opts.full || !last) await d.kv.put({ key: DETAIL_KEY, value: true })
     return r
   })
   return result
@@ -137,7 +181,9 @@ export function syncIfOn(now = Date.now(), opts: { full?: boolean } = {}): Promi
     try {
       const status = await bridge().invoke('intervals.status', {})
       if (!status.configured) return null
-      const result = await syncIntervalsActivities(now, opts)
+      // rows from before climbing and power were kept get them once, over the whole year
+      const detailed = (await kvGet<boolean>(DETAIL_KEY)) === true
+      const result = await syncIntervalsActivities(now, detailed ? opts : { ...opts, full: true })
       // once per device, after a sync that worked, whenever intervals.icu was connected: the climbing three years back
       if (!(await kvGet(CLIMB_BACKFILL_KEY))) await backfillIntervalsClimbing(now).catch((e) => console.warn('[intervals] climbing back-fill will try again', e))
       return result

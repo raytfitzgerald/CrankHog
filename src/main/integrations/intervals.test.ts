@@ -72,8 +72,40 @@ describe('intervals.icu activities', () => {
     expect(Object.fromEntries(seen[0]!.query)).toEqual({ oldest: '2026-11-04', newest: '2026-11-18' })
     expect(res).toEqual({
       fromStrava: 0,
-      activities: [{ id: 'i101', start_date_local: '2026-11-18T07:00:00', start_date: '2026-11-18T15:00:00Z', type: 'Run', name: 'Morning Run', moving_time: 2400, distance: 8000, average_heartrate: 150, max_heartrate: 172, icu_training_load: 52, source: 'GARMIN_CONNECT', external_id: null, total_elevation_gain: 42.5, elapsed_time: 2460 }],
+      activities: [
+        {
+          id: 'i101',
+          start_date_local: '2026-11-18T07:00:00',
+          start_date: '2026-11-18T15:00:00Z',
+          type: 'Run',
+          name: 'Morning Run',
+          moving_time: 2400,
+          distance: 8000,
+          average_heartrate: 150,
+          max_heartrate: 172,
+          icu_training_load: 52,
+          source: 'GARMIN_CONNECT',
+          external_id: null,
+          total_elevation_gain: 42.5,
+          elapsed_time: 2460,
+          icu_average_watts: null,
+          icu_weighted_avg_watts: null,
+          icu_rolling_ftp: null,
+          trainer: false,
+        },
+      ],
     })
+  })
+
+  it('keeps an outdoor ride’s climbing, power and eFTP, and whether it was on a trainer', async () => {
+    const ride = { ...garminRun, id: 'i102', type: 'GravelRide', total_elevation_gain: 612.4, icu_average_watts: 188, icu_weighted_avg_watts: 214, icu_rolling_ftp: 271, trainer: false }
+    const zwift = { ...garminRun, id: 'i103', type: 'VirtualRide', trainer: true, icu_rolling_ftp: -3, total_elevation_gain: 'lots' }
+    const { client } = await fakeIntervals([ride, zwift])
+    client.configure({ apiKey: 'secret-key-123', athleteId: 'i42' })
+    const res = await client.activities('2026-11-04', '2026-11-18')
+    expect(res.activities[0]).toMatchObject({ total_elevation_gain: 612.4, icu_average_watts: 188, icu_weighted_avg_watts: 214, icu_rolling_ftp: 271, trainer: false })
+    // anything odd comes through as nothing
+    expect(res.activities[1]).toMatchObject({ total_elevation_gain: null, icu_rolling_ftp: null, trainer: true })
   })
 
   it('counts activities from Strava without passing them on, and drops malformed ones', async () => {

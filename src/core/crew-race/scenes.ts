@@ -22,7 +22,11 @@ const POST = hex('#d9dee6')
 
 export const BANNER_W = 320
 export const BANNER_H = 104
-const BANNER_G = 98
+/** The banner's ground line: where everyone's feet are, art px from the top. */
+export const BANNER_G = 98
+/** The arch's two posts: the left edge of each, art px, and how wide they are. */
+export const BANNER_POSTS = [10, BANNER_W - 18] as const
+export const POST_W = 8
 /** The arch's beam, where the page writes the crew's name. */
 export const BEAM_BOX = { x: 22, y: 4, w: BANNER_W - 44, h: 14 } as const
 /** Just over a rider's helmet on the banner, art px down: where the page hangs their name when they're pointed at. */
@@ -84,9 +88,9 @@ export function drawCrewBanner(looks: readonly Look[], night: number, poses: rea
 function drawStage(art: Art, night: number): void {
   drawBackdrop(art, night, BANNER_G)
   // the posts, a shadow side each, feet on the grass
-  for (const x of [10, BANNER_W - 18]) {
-    art.rect(x, 4, 8, BANNER_G - 4, POST)
-    art.rect(x + 6, 4, 2, BANNER_G - 4, mix(POST, NIGHT, 0.3))
+  for (const x of BANNER_POSTS) {
+    art.rect(x, 4, POST_W, BANNER_G - 4, POST)
+    art.rect(x + POST_W - 2, 4, 2, BANNER_G - 4, mix(POST, NIGHT, 0.3))
     art.rect(x - 1, BANNER_G - 3, 10, 3, mix(POST, NIGHT, 0.45))
   }
   // the beam, trimmed top and bottom

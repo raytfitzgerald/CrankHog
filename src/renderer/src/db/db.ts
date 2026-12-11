@@ -106,10 +106,18 @@ export interface OtherActivity {
   notes?: string
   /** The intervals.icu activity id, once matched to one. */
   externalId?: string
-  /** Metres climbed, from intervals.icu (a past race's climbing tunes the crew race line). */
+  /** Metres climbed, from intervals.icu (a past race's climbing tunes the crew race line; the year in review counts it). */
   climbM?: number | null
   /** Seconds start to finish, stops and all, from intervals.icu. */
   elapsedS?: number | null
+  /**
+   * From intervals.icu, on rows synced since CrankHog kept them: average and normalized watts, its eFTP as of a ride,
+   * and whether it was ridden on a trainer.
+   */
+  avgW?: number | null
+  npW?: number | null
+  eftpW?: number | null
+  indoor?: boolean
 }
 
 export interface KvEntry {

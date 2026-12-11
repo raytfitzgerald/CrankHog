@@ -183,6 +183,7 @@ const publish = () =>
     blobs: { put: bridgeCloud.putBlob, remove: bridgeCloud.removeBlobs },
     profile: myProfile,
     prefs: () => settingsStore.getState().community.share,
+    syncedRides: () => settingsStore.getState().community.shareSyncedRides,
     shoutouts: () => settingsStore.getState().community.shoutouts,
   })
 

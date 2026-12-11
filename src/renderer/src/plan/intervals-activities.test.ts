@@ -6,7 +6,7 @@ import type { CrankHogBridge } from '@shared/ipc/contract'
 import { db } from '../db/db'
 import { settingsStore } from '../stores/settings'
 import { removeActivity } from './activities-repo'
-import { CLIMB_BACKFILL_KEY, FIRST_SYNC_DAYS, RESYNC_DAYS, lastActivitySync, lookbackDays, startActivitySync, syncIfOn, syncIntervalsActivities } from './intervals-activities'
+import { chunkDays, CLIMB_BACKFILL_KEY, fullLookbackDays, RESYNC_DAYS, lastActivitySync, lookbackDays, startActivitySync, syncIfOn, syncIntervalsActivities } from './intervals-activities'
 
 const invoke = vi.fn()
 const NOW = new Date(2026, 10, 18, 21).getTime()
@@ -29,8 +29,19 @@ const icu = (id: string, startedAt: number, extra: Record<string, unknown> = {})
   ...extra,
 })
 
-const respond = (activities: unknown[], fromStrava = 0) =>
-  invoke.mockImplementation(async (channel: string) => (channel === 'intervals.status' ? { configured: true } : { activities, fromStrava }))
+/** intervals.icu as a stand-in: each request gets the activities in its own range (the Strava count with the last). */
+const respond = (activities: { start_date: string }[], fromStrava = 0) =>
+  invoke.mockImplementation(async (channel: string, req?: { oldest: string; newest: string }) => {
+    if (channel === 'intervals.status') return { configured: true }
+    const inRange = activities.filter((a) => {
+      const day = dateKey(Date.parse(a.start_date))
+      return !req || (day >= req.oldest && day <= req.newest)
+    })
+    return { activities: inRange, fromStrava: req?.newest === dateKey(Date.now()) || req?.newest === today ? fromStrava : 0 }
+  })
+
+/** The ranges asked of intervals.icu, in order. */
+const asked = () => invoke.mock.calls.filter(([c]) => c === 'intervals.activities').map(([, r]) => r as { oldest: string; newest: string })
 
 beforeEach(async () => {
   await db().delete()
@@ -43,7 +54,9 @@ describe('syncIntervalsActivities', () => {
   it('looks back 90 days the first time and two weeks after, and adds a run and a squash game', async () => {
     respond([icu('i1', at(7)), icu('i2', at(19), { type: 'Squash', name: 'Squash', distance: null, icu_training_load: 70 })], 3)
     const r = await syncIntervalsActivities(NOW)
-    expect(invoke).toHaveBeenCalledWith('intervals.activities', { oldest: addDays(today, -FIRST_SYNC_DAYS), newest: today })
+    // the first time, back to the first of January, in pieces intervals.icu answers for
+    expect(asked()).toEqual(chunkDays(addDays(today, -fullLookbackDays(NOW)), today).map(([oldest, newest]) => ({ oldest, newest })))
+    expect(asked()[0]!.oldest).toBe('2026-01-01')
     expect(r).toMatchObject({ added: 2, updated: 0, removed: 0, fromStrava: 3 })
     expect(await db().activities.get('icu-i2')).toMatchObject({ source: 'intervals', group: 'other', icuLoad: 70, externalId: 'i2', hrLoad: null })
     expect(await lastActivitySync()).toMatchObject({ fromStrava: 3, at: NOW })
@@ -71,7 +84,35 @@ describe('syncIntervalsActivities', () => {
   })
 })
 
+describe('a ride already in the history without power', () => {
+  it('takes intervals.icu’s load for it, and a ride with power keeps its own', async () => {
+    await db().rides.bulkPut([
+      { id: 'hr-only', startedAt: at(8), simulated: false, tss: null } as unknown as RideSummary,
+      { id: 'power', startedAt: at(12), simulated: false, tss: 70 } as unknown as RideSummary,
+    ])
+    respond([icu('a', at(8) + 20_000, { type: 'Ride', icu_training_load: 44 }), icu('b', at(12), { type: 'Ride', icu_training_load: 90 })])
+    await syncIntervalsActivities(NOW)
+    expect(await db().rides.get('hr-only')).toMatchObject({ icuLoad: 44 })
+    expect((await db().rides.get('power'))!.icuLoad).toBeUndefined()
+    // and the synced copies don't go in twice
+    expect(await db().activities.count()).toBe(0)
+  })
+})
+
 describe('syncIfOn', () => {
+  it('goes over the whole year once for climbing and power on a device that synced before they were kept, then two weeks', async () => {
+    respond([icu('r', at(7), { type: 'Ride', total_elevation_gain: 410 })])
+    settingsStore.setState({ ...settingsStore.getState(), intervalsSync: { activities: true } })
+    // a sync from before: its time kept, but not that it kept the detail
+    await db().kv.put({ key: 'intervals.activities.lastSync', value: { added: 1, updated: 0, removed: 0, fromStrava: 0, at: NOW - 3_600_000 } })
+    await syncIfOn(NOW)
+    expect(asked()[0]!.oldest).toBe('2026-01-01')
+    expect(await db().activities.get('icu-r')).toMatchObject({ climbM: 410 })
+    invoke.mockClear()
+    await syncIfOn(NOW + 60_000)
+    expect(asked()).toEqual([{ oldest: addDays(today, -RESYNC_DAYS), newest: today }])
+  })
+
   it('does nothing until the rider turns it on', async () => {
     respond([icu('i1', at(7))])
     settingsStore.setState({ ...settingsStore.getState(), intervalsSync: { activities: false } })
@@ -108,7 +149,8 @@ describe('the climbing back-fill, three years back', () => {
     invoke.mockImplementation(async (channel: string, req: { oldest: string; newest: string }) => {
       if (channel === 'intervals.status') return { configured: true }
       asked.push(req)
-      if (fail && req.oldest < today && asked.length > 2) throw new Error('offline')
+      // the back-fill's pages from before this year fail; the sync's own (the year, from January) go through
+      if (fail && req.newest < '2026-01-01') throw new Error('offline')
       const inRange = old.filter((a) => a.start_date.slice(0, 10) >= req.oldest && a.start_date.slice(0, 10) <= req.newest)
       return { activities: inRange, fromStrava: 0 }
     })
@@ -122,8 +164,8 @@ describe('the climbing back-fill, three years back', () => {
     withOldRace()
     await db().activities.put({ id: 'act-fit', startedAt: raceDay + 2_700_000 + 30_000, sport: 'cycling', subSport: null, name: 'Race', movingS: 10_080, distanceM: 90_000, avgHr: 150, maxHr: 165, hrLoad: 140, trainingEffect: null, garminLoad: null, device: null, source: 'fit' })
     await syncIfOn(NOW)
-    // the sync's own range, then 13 pages of 90 days
-    expect(asked.length).toBe(14)
+    // the sync's own range (the first one: the year since January, in pieces), then 13 pages of 90 days
+    expect(asked.length).toBe(chunkDays(addDays(today, -fullLookbackDays(NOW)), today).length + 13)
     expect((await db().activities.get('act-fit'))!).toMatchObject({ climbM: 760, elapsedS: 10_186, name: 'Race', source: 'fit' })
     // the bike was here already (the FIT import), so only the swim and the run come in
     expect((await db().activities.toArray()).map((a) => a.id).sort()).toEqual(['act-fit', 'icu-r', 'icu-s'])
@@ -149,17 +191,41 @@ describe('how far back a sync looks', () => {
   const DAY = 86_400_000
   const last = (at: number) => ({ added: 0, updated: 0, removed: 0, fromStrava: 0, at })
 
-  it('looks back 90 days the first time and when turned on, and two weeks, or to the last sync, after', () => {
-    expect(lookbackDays(undefined, NOW)).toBe(90)
+  it('looks back to the year in review’s start the first time and when turned on, and two weeks, or to the last sync, after', () => {
+    expect(lookbackDays(undefined, NOW)).toBe(fullLookbackDays(NOW))
     expect(lookbackDays(last(NOW - 3_600_000), NOW)).toBe(14)
-    expect(lookbackDays(last(NOW - 3_600_000), NOW, true)).toBe(90)
+    expect(lookbackDays(last(NOW - 3_600_000), NOW, true)).toBe(fullLookbackDays(NOW))
     // CrankHog shut for three weeks: back to the day before the last sync
     expect(lookbackDays(last(NOW - 20.5 * DAY), NOW)).toBe(22)
     expect(lookbackDays(last(NOW - 200 * DAY), NOW)).toBe(90)
   })
 
-  it('brings in the last 90 days when the rider turns it on, though it has synced before', async () => {
+  it('goes back to the first of January (never less than 90 days), and over last year in early January', () => {
+    expect(addDays(today, -fullLookbackDays(NOW))).toBe('2026-01-01')
+    // a summer's day, the clocks gone forward since January: still the first
+    const july = new Date(2026, 6, 1, 0, 30).getTime()
+    expect(addDays(dateKey(july), -fullLookbackDays(july))).toBe('2026-01-01')
+    expect(fullLookbackDays(new Date(2026, 1, 10, 12).getTime())).toBe(90)
+    const jan5 = new Date(2027, 0, 5, 12).getTime()
+    expect(addDays(dateKey(jan5), -fullLookbackDays(jan5)) <= '2026-01-01').toBe(true)
+  })
+
+  it('asks in pieces of at most 92 days, end to end', () => {
+    const parts = chunkDays('2026-01-01', '2026-11-18')
+    expect(parts[0]![0]).toBe('2026-01-01')
+    expect(parts.at(-1)![1]).toBe('2026-11-18')
+    for (let i = 0; i < parts.length; i++) {
+      const [a, b] = parts[i]!
+      expect((Date.parse(b) - Date.parse(a)) / DAY).toBeLessThanOrEqual(92)
+      if (i > 0) expect(a).toBe(addDays(parts[i - 1]![1], 1))
+    }
+    expect(chunkDays('2026-11-04', '2026-11-18')).toEqual([['2026-11-04', '2026-11-18']])
+  })
+
+  it('brings in the year when the rider turns it on, though it has synced before', async () => {
     respond([])
+    // the three-year climbing back-fill done already, so only the sync asks
+    await db().kv.put({ key: CLIMB_BACKFILL_KEY, value: 1 })
     settingsStore.setState({ ...settingsStore.getState(), intervalsSync: { activities: true } })
     await syncIntervalsActivities(Date.now())
     settingsStore.setState({ ...settingsStore.getState(), intervalsSync: { activities: false } })
@@ -168,8 +234,8 @@ describe('how far back a sync looks', () => {
       invoke.mockClear()
       settingsStore.setState({ ...settingsStore.getState(), intervalsSync: { activities: true } })
       await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('intervals.activities', expect.anything()))
-      const [, req] = invoke.mock.calls.find(([c]) => c === 'intervals.activities')!
-      expect(req).toEqual({ oldest: addDays(dateKey(Date.now()), -FIRST_SYNC_DAYS), newest: dateKey(Date.now()) })
+      await vi.waitFor(() => expect(asked().at(-1)!.newest).toBe(dateKey(Date.now())))
+      expect(asked()[0]!.oldest).toBe(addDays(dateKey(Date.now()), -fullLookbackDays(Date.now())))
     } finally {
       stop()
     }

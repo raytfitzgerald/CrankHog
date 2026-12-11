@@ -23,6 +23,7 @@ import { CATALOGUE, loadCourse } from '../journeys/catalogue'
 import { upcomingEvents } from '../plan/day-marks-repo'
 import { patchSettings, settingsStore } from '../stores/settings'
 import { loadWrapped, wrappedYear } from './wrapped-data'
+import { isSyncedRide } from '@core/community/activity'
 
 const DAY = 86_400_000
 /** Minutes east of UTC on this device at t: DST as it was then, not as it is today. */
@@ -169,10 +170,17 @@ export async function myCard(social: AwardSocial | null, now = Date.now(), statu
   const coachId = settingsStore.getState().coach.personaId
   const pack = coachPackOrNull(coachId)
   const year = wrappedYear(now)
-  const wrapped = year === null ? null : await loadWrapped(year, earned.filter((a) => new Date(a.at).getFullYear() === year).length, { forFriends: true }).catch(() => null)
+  const awardsInYear = year === null ? 0 : earned.filter((a) => new Date(a.at).getFullYear() === year).length
+  const wrapped = year === null ? null : await loadWrapped(year, awardsInYear, { forFriends: true }).catch(() => null)
+  const wrappedOwn = year === null ? null : await loadWrapped(year, awardsInYear, { forFriends: true, rides: 'crankhog' }).catch(() => null)
+  // rides synced from intervals.icu count in the totals and the year of squares while the rider shares them, with no
+  // energy: the card's kJ rising by one ride, over its time, would give its average power away
+  const synced = prefs.shareSyncedRides
+    ? others.filter(isSyncedRide).map((a) => ({ startedAt: a.startedAt, movingS: a.movingS, distanceM: a.distanceM ?? 0, elevationGainM: a.climbM ?? null, kj: 0, mmp: [] }))
+    : []
   return buildProfileCard({
     now,
-    rides: rides.filter((r) => !r.simulated),
+    rides: [...rides.filter((r) => !r.simulated), ...synced],
     activities: others.map((a) => ({ startedAt: a.startedAt, group: activityGroup(a), movingS: a.movingS })).filter((a): a is { startedAt: number; group: 'run' | 'swim' | 'other'; movingS: number } => a.group !== 'ride'),
     pmc,
     levels: progression ? { ...progression.state.levels } : null,
@@ -182,6 +190,8 @@ export async function myCard(social: AwardSocial | null, now = Date.now(), statu
     pinned: prefs.pinned,
     race: prefs.shareRace ? await nextRace(now) : null,
     wrapped: wrapped && wrapped.rides > 0 ? wrapped : null,
+    // only when it says something else: some of the year's rides came from files or intervals.icu
+    wrappedOwn: wrapped && wrappedOwn && wrappedOwn.rides !== wrapped.rides ? wrappedOwn : null,
     shareCurve: prefs.share.details,
   })
 }

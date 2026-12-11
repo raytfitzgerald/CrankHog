@@ -90,6 +90,7 @@ export const community = {
   removeFriend: (other: string) => call<void>({ op: 'removeFriend', other }),
   publish: (activities: ActivityPush[]) => call<void>({ op: 'publish', activities }),
   unpublish: (rideIds: string[]) => call<void>({ op: 'unpublish', rideIds }),
+  unpublishSynced: () => call<void>({ op: 'unpublishSynced' }),
   activities: (from: number, to: number) => call<FeedActivity[]>({ op: 'activities', from, to }),
   feed: (limit = 30, before?: number) => call<Feed>({ op: 'feed', limit, ...(before !== undefined ? { before } : {}) }),
   ride: (activityId: string) => call<SharedActivity | null>({ op: 'ride', activityId }),

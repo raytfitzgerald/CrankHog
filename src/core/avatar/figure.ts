@@ -723,11 +723,15 @@ function chariot(art: Art, b: BikeLook, g: number): Art {
 
 // ---------- the backdrop ----------
 
-const SKY = {
+/** The backdrop's sky, top to bottom, by the light of day. */
+export const SKY = {
   day: ['#6fb7ec', '#8fcaf2', '#b2dcf6', '#d4ecfa'],
   dusk: ['#3b4a8c', '#7a5a9a', '#d77a6a', '#f2b06a'],
   night: ['#0d1730', '#14223f', '#1b2c4f', '#24365e'],
 }
+
+/** The backdrop's lights in the sky: every fifth star bright, the rest faint; the moon; the sun by day and at dusk. */
+export const SKY_LIGHTS = { star: '#ffffff', faintStar: '#9fb0d0', moon: '#eef2f7', sun: '#fff2b0', duskSun: '#ffd08a' } as const
 
 /** A little stretch of the Pixel Road's world behind the avatar: sky by the time of day (0 day, 0.5 dusk, 1 night), hills, grass. */
 export function drawBackdrop(art: Art, night: number, g: number, scroll = 0): void {
@@ -749,11 +753,11 @@ export function drawBackdrop(art: Art, night: number, g: number, scroll = 0): vo
       s = (s * 1103515245 + 12345) & 0x7fffffff
       const x = s % art.w
       const y = (s >> 8) % (horizon - 6)
-      art.dot(x, y, hex(i % 5 === 0 ? '#ffffff' : '#9fb0d0'))
+      art.dot(x, y, hex(i % 5 === 0 ? SKY_LIGHTS.star : SKY_LIGHTS.faintStar))
     }
-    art.ellipse(18, 16, 5, 5, hex('#eef2f7'))
+    art.ellipse(18, 16, 5, 5, hex(SKY_LIGHTS.moon))
     art.ellipse(20, 14, 4, 4, hex(sky[0]!))
-  } else art.ellipse(20, 18, 6, 6, hex(night >= 0.25 ? '#ffd08a' : '#fff2b0'))
+  } else art.ellipse(20, 18, 6, 6, hex(night >= 0.25 ? SKY_LIGHTS.duskSun : SKY_LIGHTS.sun))
   const dim = (c: string) => (night >= 0.75 ? mix(hex(c), hex('#0d1730'), 0.55) : night >= 0.25 ? mix(hex(c), hex('#3b2a4a'), 0.25) : hex(c))
   // far hills, then near ones, rolling by when the scene moves
   for (let x = 0; x < art.w; x++) {

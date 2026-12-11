@@ -69,7 +69,7 @@ export async function weeklyLoad(weeks = 16, opts: SportsOption = {}): Promise<W
   for (const r of rides) {
     const w = weekOf(r.startedAt)
     if (!w) continue
-    w.tss += r.tss ?? 0
+    w.tss += r.tss ?? r.icuLoad ?? 0
     w.hours += r.movingS / 3600
     w.kj += r.kj
     w.rides++

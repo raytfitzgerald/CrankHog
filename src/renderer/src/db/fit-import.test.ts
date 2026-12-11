@@ -10,8 +10,12 @@ const records: RideRecord[] = Array.from({ length: 1200 }, (_, t) => ({
   t, ts: T0 + (t + 1) * 1000, power: 180 + (t % 40), cadence: 90, hr: 135, speed: 9, distance: t * 9, altitude: null, grade: null,
   targetW: null, lrBalance: null, coreTemp: null, skinTemp: null, smo2: null, lap: 0, rr: [],
 }))
-const fitBytes = () =>
-  finalizeRide({ rideId: 'src', name: 'Tempo', kind: 'free', simulated: false, startedAt: T0, athlete: { ftpW: 250, weightKg: 75 }, records, utcOffsetMin: 0, softwareVersion: 10, now: T0 }).fit!
+const fitBytes = (recs: RideRecord[] = records) =>
+  finalizeRide({ rideId: 'src', name: 'Tempo', kind: 'free', simulated: false, startedAt: T0, athlete: { ftpW: 250, weightKg: 75 }, records: recs, utcOffsetMin: 0, softwareVersion: 10, now: T0 }).fit!
+
+/** The same ride, synced from intervals.icu before its file came in. */
+const twin = (icuLoad: number | null) =>
+  db().activities.put({ id: 'icu-9', startedAt: T0 + 20_000, sport: 'Ride', subSport: null, name: 'Morning ride', movingS: 1200, distanceM: 10_800, avgHr: 135, maxHr: 150, hrLoad: null, trainingEffect: null, garminLoad: null, device: null, source: 'intervals', group: 'ride', icuLoad, externalId: '9' })
 
 beforeEach(async () => {
   await db().delete()
@@ -32,6 +36,25 @@ describe('importFitFiles', () => {
     const r2 = await importFitFiles([{ name: 'copy.fit', bytes: fitBytes() }])
     expect(r2.imported).toEqual([])
     expect(r2.skipped[0]!.reason).toMatch(/Already in your history/)
+  })
+
+  it('takes the place of the same ride synced from intervals.icu, keeping its load when the file has no power', async () => {
+    await twin(48)
+    const noPower = records.map((r) => ({ ...r, power: null }))
+    const r = await importFitFiles([{ name: 'hr-only.fit', bytes: fitBytes(noPower) }])
+    const ride = (await db().rides.get(r.imported[0]!.rideId))!
+    expect(ride.tss).toBeNull()
+    expect(ride.icuLoad).toBe(48)
+    expect(await db().activities.get('icu-9')).toBeUndefined()
+  })
+
+  it('keeps its own TSS when the file has power', async () => {
+    await twin(48)
+    const r = await importFitFiles([{ name: 'power.fit', bytes: fitBytes() }])
+    const ride = (await db().rides.get(r.imported[0]!.rideId))!
+    expect(ride.tss).toBeGreaterThan(0)
+    expect(ride.icuLoad).toBeUndefined()
+    expect(await db().activities.count()).toBe(0)
   })
 
   it('reports unreadable files instead of throwing', async () => {

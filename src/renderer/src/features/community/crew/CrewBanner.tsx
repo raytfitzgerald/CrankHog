@@ -5,20 +5,28 @@
 // makes them wave and puts their name over them; clicking (or tapping, on a
 // phone with no hover) waves again (even under Reduce Motion: it was asked
 // for, as on the avatar, where a mere hover doesn't move them).
-import { useEffect, useMemo, useRef, useState } from 'react'
+// In pixels or in 3D (crew-banner-3d.ts), as this device draws avatars
+// (`avatar.view`), flipped with the little button in the corner.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AvatarClock } from '@core/avatar/animate'
 import { cardLook, type AvatarCard } from '@core/avatar/card'
-import { nightAt } from '@core/avatar/figure'
+import { nightAt, SKY, SKY_LIGHTS } from '@core/avatar/figure'
 import { daysOut } from '@core/crew-race/card'
-import { BANNER_H, BANNER_HEAD_TOP, BANNER_W, BEAM_BOX, bannerSpots, drawCrewBanner } from '@core/crew-race/scenes'
+import { BANNER_G, BANNER_H, BANNER_HEAD_TOP, BANNER_W, BEAM_BOX, bannerSpots, drawCrewBanner } from '@core/crew-race/scenes'
 import { dateKey } from '@core/workout/schedule'
+import { patchSettings, useSettings } from '../../../stores/settings'
+import { cn } from '../../../ui/cn'
 import { useNow } from '../../../ui/useNow'
 import { useReducedMotion } from '../../../ui/use-reduced-motion'
 import { WARDROBE_ACCENT } from '../../../wardrobe/store'
+import type { BannerRider, CrewBanner3D } from './crew-banner-3d'
 import { onFrame, paintArt, seedOf } from './figure-loop'
 
 
 const pct = (x: number, of: number) => `${(x / of) * 100}%`
+
+/** Why the 3D banner went back to pixels: it couldn't be drawn here, or its context was lost once it was up. */
+type Failed3D = 'failed' | 'lost'
 
 /** How long a name stays up after a tap (a phone has no hover to leave), as long as the wave. */
 const TAG_MS = 2000
@@ -48,8 +56,27 @@ export function CrewBanner({
   const canvas = useRef<HTMLCanvasElement | null>(null)
   const now = useNow(60_000)
   const reduced = useReducedMotion()
+  const view = useSettings((s) => s.avatar.view)
+  // why the 3D banner went back to pixels: it couldn't be drawn here, or its context was lost once it was up
+  const [failed3d, setFailed3d] = useState<Failed3D | null>(null)
+  const three = view === '3d' && !failed3d
+  // a context lost while the page was away (an iPhone app sent to the background) comes back with the page
+  useEffect(() => {
+    if (failed3d !== 'lost' || typeof document === 'undefined') return
+    const back = () => {
+      if (document.visibilityState === 'visible') setFailed3d(null)
+    }
+    document.addEventListener('visibilitychange', back)
+    return () => document.removeEventListener('visibilitychange', back)
+  }, [failed3d])
+  // the pixel banner stays up until the 3D riders are standing
+  const [ready3d, setReady3d] = useState(false)
+  const pixels = !three || !ready3d
+  const scene3d = useRef<CrewBanner3D | null>(null)
   const shown = riders.slice(0, 12)
   const ids = shown.map((r) => r.userId).join('|')
+  // whether a race is set (the race itself is a new object on every poll of the crew's page)
+  const racing = !!race
   const looks = useMemo(() => shown.map((r) => cardLook(avatars.get(r.userId) ?? null, WARDROBE_ACCENT)), [ids, avatars]) // eslint-disable-line react-hooks/exhaustive-deps
   const night = nightAt(new Date(now))
   // each crew-mate's own avatar clock (core/avatar/animate.ts), kept by id as the crew changes
@@ -77,7 +104,7 @@ export function CrewBanner({
   // when clicked (under Reduce Motion they stand still, but a wave asked for still plays)
   useEffect(() => {
     const el = canvas.current
-    if (!el) return
+    if (!el || !pixels) return
     let visible = true
     const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver(([e]) => (visible = !!e?.isIntersecting)) : null
     io?.observe(el)
@@ -89,7 +116,7 @@ export function CrewBanner({
       const playing = ids.some((id) => clockFor(id).playing(t) !== null)
       if (reduced && still && !playing) return
       still = reduced && !playing
-      paintArt(canvas.current, drawCrewBanner(looks, night, ids.map((id) => clockFor(id).pose(t, reduced)), !!race))
+      paintArt(canvas.current, drawCrewBanner(looks, night, ids.map((id) => clockFor(id).pose(t, reduced)), racing))
     }
     draw(performance.now())
     const off = onFrame(draw)
@@ -97,16 +124,36 @@ export function CrewBanner({
       off()
       io?.disconnect()
     }
-  }, [looks, night, reduced, race, ids]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [looks, night, reduced, racing, ids, pixels]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const spots = bannerSpots(shown.length, !!race)
+  const spots = bannerSpots(shown.length, racing)
+  const standing = useMemo(
+    () => shown.map((r, i): BannerRider => ({ id: r.userId, look: looks[i]!, clock: clockFor(r.userId), at: spots[i]! / BANNER_W })),
+    [looks, ids, racing], // eslint-disable-line react-hooks/exhaustive-deps
+  )
   const days = race ? daysOut(dateKey(now), race.raceOn) : null
   // as the poster's flip clock says it: race day from the day itself (or the gun, in another time zone) to twelve hours after the start
   const clock = !race ? null : now >= race.startsAt + 12 * 3_600_000 ? 'Raced' : now >= race.startsAt || (days ?? 1) <= 0 ? 'Race day' : `${days} ${days === 1 ? 'day' : 'days'}`
 
   return (
     <div className="relative w-full overflow-hidden rounded-2xl border border-line" style={{ aspectRatio: `${BANNER_W} / ${BANNER_H}` }} data-testid="crew-banner">
-      <canvas ref={canvas} width={BANNER_W} height={BANNER_H} className="absolute inset-0 size-full" style={{ imageRendering: 'pixelated' }} aria-hidden />
+      <canvas ref={canvas} width={BANNER_W} height={BANNER_H} className={cn('absolute inset-0 size-full', !pixels && 'invisible')} style={{ imageRendering: 'pixelated' }} aria-hidden />
+      {three && (
+        <Banner3D
+          riders={standing}
+          night={night}
+          reduced={reduced}
+          onReady={(s) => {
+            scene3d.current = s
+            setReady3d(!!s)
+          }}
+          onFail={(why) => {
+            setFailed3d(why)
+            setReady3d(false)
+          }}
+          hidden={!ready3d}
+        />
+      )}
       <div
         className="absolute grid place-items-center overflow-hidden px-2 text-center font-display font-bold leading-none text-board"
         style={{ left: pct(BEAM_BOX.x, BANNER_W), top: pct(BEAM_BOX.y, BANNER_H), width: pct(BEAM_BOX.w, BANNER_W), height: pct(BEAM_BOX.h, BANNER_H), fontSize: 'clamp(12px, 2.6vw, 28px)' }}
@@ -133,7 +180,10 @@ export function CrewBanner({
             setPointed(r.userId)
             const c = clockFor(r.userId)
             const at = performance.now()
-            if (!reduced && c.playing(at) !== 'wave') c.play('wave', at)
+            if (!reduced && c.playing(at) !== 'wave') {
+              c.play('wave', at)
+              scene3d.current?.kick()
+            }
           }}
           onPointerLeave={() => setPointed((p) => (p === r.userId ? null : p))}
           // focus from the keyboard names them; a tap focuses the button too, and that shouldn't keep the name up
@@ -144,6 +194,7 @@ export function CrewBanner({
           onClick={() => {
             const at = performance.now()
             clockFor(r.userId).play('wave', at)
+            scene3d.current?.kick()
             setTapped({ id: r.userId, at })
           }}
           data-testid="crew-banner-rider"
@@ -165,7 +216,159 @@ export function CrewBanner({
             </div>
           ),
       )}
+      {/*
+        2D or 3D: a small tag naming the other one, in the top right corner (the sky beside the arch on a wide window, the
+        beam's end and its flag on a phone), clear of every rider's wave button (they reach 62 % up the banner); the
+        button round it is a finger's size on a touch screen, and a name hung over the rightmost rider (z-10) goes over it
+      */}
+      <button
+        type="button"
+        className="group absolute right-0 top-0 flex items-start justify-end p-1.5 focus-visible:outline-none pointer-coarse:min-h-11 pointer-coarse:min-w-11"
+        onClick={() => {
+          setFailed3d(null)
+          setReady3d(false)
+          void patchSettings({ avatar: { view: three ? '2d' : '3d' } })
+        }}
+        title={three ? 'Show the banner in pixels' : failed3d === 'lost' ? 'The 3D banner stopped. Show it in 3D again' : failed3d ? 'This device couldn’t draw the banner in 3D' : 'Show the banner in 3D'}
+        aria-label={three ? 'Show the banner in 2D' : 'Show the banner in 3D'}
+        data-testid="crew-banner-view"
+      >
+        <span className="rounded border border-board/30 bg-night/70 px-1.5 py-px font-display text-[10px] font-bold leading-tight tracking-wide text-board/90 group-hover:bg-night group-hover:text-board group-focus-visible:outline group-focus-visible:outline-2 group-focus-visible:outline-board sm:text-[11px]">
+          {three ? '2D' : '3D'}
+        </span>
+      </button>
       <h1 className="sr-only">{name}</h1>
     </div>
   )
 }
+
+/** The pixel backdrop's horizon, a share of the banner's height: where the sky's last band ends. */
+const HORIZON_AT = (BANNER_G - 34) / BANNER_H
+
+/** The pixel backdrop's stars (figure.ts drawBackdrop), art px: the same ones, in the same places. */
+const STARS = (() => {
+  const out: { x: number; y: number; bright: boolean }[] = []
+  let s = 7
+  for (let i = 0; i < 26; i++) {
+    s = (s * 1103515245 + 12345) & 0x7fffffff
+    out.push({ x: s % BANNER_W, y: (s >> 8) % (BANNER_G - 34 - 6), bright: i % 5 === 0 })
+  }
+  return out
+})()
+
+/**
+ * The banner in 3D: the sky as the pixel banner's (bands, sun or moon and stars, here in CSS) under a canvas with the
+ * ground, the hills, the arch and the crew. Built once; the riders and the light of day are put on it as they change.
+ */
+function Banner3D({
+  riders,
+  night,
+  reduced,
+  onReady,
+  onFail,
+  hidden,
+}: {
+  riders: readonly BannerRider[]
+  night: number
+  reduced: boolean
+  onReady: (scene: CrewBanner3D | null) => void
+  onFail: (why: Failed3D) => void
+  hidden: boolean
+}) {
+  const holder = useRef<HTMLDivElement>(null)
+  /** The canvas's own layer, over the sky's: a sun or moon put in as the light changes stays behind the arch. */
+  const layer = useRef<HTMLDivElement>(null)
+  const scene = useRef<CrewBanner3D | null>(null)
+  const latest = useRef({ riders, night })
+  const told = useRef({ onReady, onFail })
+  useLayoutEffect(() => {
+    latest.current = { riders, night }
+    told.current = { onReady, onFail }
+  })
+
+  useEffect(() => {
+    const box = holder.current
+    const into = layer.current
+    if (!box || !into) return
+    let live = true
+    // a canvas of its own for each scene (as the 3D avatar's): one disposed is a lost context
+    const el = document.createElement('canvas')
+    el.className = 'absolute inset-0 block size-full'
+    el.setAttribute('aria-hidden', 'true')
+    into.appendChild(el)
+    let onScreen = true
+    const io =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(([e]) => {
+            onScreen = !!e?.isIntersecting
+            scene.current?.setPaused(!onScreen)
+          })
+        : null
+    io?.observe(box)
+    // a context lost once it's up (the GPU reset, the iPhone app sent to the background) leaves only the sky: the pixel
+    // banner comes back
+    const lost = () => {
+      if (live) told.current.onFail('lost')
+    }
+    el.addEventListener('webglcontextlost', lost)
+    void (async () => {
+      const m = await import('./crew-banner-3d')
+      // gone while the code came: no context made for nothing
+      if (!live) return
+      const s = await m.createCrewBanner3D(el, { reduceMotion: reduced, night: latest.current.night })
+      if (!live) return s.dispose()
+      scene.current = s
+      s.setPaused(!onScreen)
+      await s.setRiders(latest.current.riders)
+      if (live) told.current.onReady(s)
+    })().catch((e: unknown) => {
+      console.error('[crew banner] the 3D banner could not be drawn', e)
+      if (live) told.current.onFail('failed')
+    })
+    return () => {
+      live = false
+      // disposing loses the context on purpose: not a failure
+      el.removeEventListener('webglcontextlost', lost)
+      io?.disconnect()
+      scene.current?.dispose()
+      scene.current = null
+      told.current.onReady(null)
+      el.remove()
+    }
+  }, [reduced])
+  useEffect(() => {
+    // nobody left standing (every rider failed to build) is an empty arch: back to pixels
+    scene.current?.setRiders(riders).catch((e: unknown) => {
+      console.error('[crew banner] the crew could not be stood up in 3D', e)
+      told.current.onFail('failed')
+    })
+  }, [riders])
+  useEffect(() => scene.current?.setNight(night), [night])
+
+  const sky = night < 0.25 ? SKY.day : night < 0.75 ? SKY.dusk : SKY.night
+  const h = HORIZON_AT * 100
+  const pct = (x: number, of: number) => `${(x / of) * 100}%`
+  return (
+    <div
+      ref={holder}
+      className={cn('absolute inset-0', hidden && 'invisible')}
+      style={{ background: `linear-gradient(to bottom, ${sky[0]} 0%, ${sky[1]} ${h * 0.3}%, ${sky[2]} ${h * 0.6}%, ${sky[3]} ${h}%)` }}
+      data-testid="crew-banner-3d"
+      aria-hidden
+    >
+      {night >= 0.75 ? (
+        <>
+          {STARS.map((s, i) => (
+            <span key={i} className="absolute" style={{ left: pct(s.x, BANNER_W), top: pct(s.y, BANNER_H), width: pct(1, BANNER_W), height: pct(1, BANNER_H), background: s.bright ? SKY_LIGHTS.star : SKY_LIGHTS.faintStar }} />
+          ))}
+          {/* the moon: a crescent, the sky taking a bite out of it */}
+          <span className="absolute aspect-square rounded-full" style={{ left: pct(13, BANNER_W), top: pct(11, BANNER_H), width: pct(11, BANNER_W), background: `radial-gradient(circle at 72% 28%, ${sky[0]} 0 38%, ${SKY_LIGHTS.moon} 39%)` }} />
+        </>
+      ) : (
+        <span className="absolute aspect-square rounded-full" style={{ left: pct(14, BANNER_W), top: pct(12, BANNER_H), width: pct(13, BANNER_W), background: night >= 0.25 ? SKY_LIGHTS.duskSun : SKY_LIGHTS.sun }} />
+      )}
+      <div ref={layer} className="absolute inset-0" />
+    </div>
+  )
+}
+

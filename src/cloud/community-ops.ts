@@ -34,6 +34,8 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.publish(op.activities as unknown as ActivityPush[])
     case 'unpublish':
       return api.unpublish(op.rideIds)
+    case 'unpublishSynced':
+      return api.unpublishSynced()
     case 'activities':
       return api.activities(op.from, op.to)
     case 'feed':

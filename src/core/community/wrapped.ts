@@ -52,6 +52,50 @@ export interface WrappedRide {
   mmp: readonly { durationS: number; watts: number }[]
   /** Minutes east of UTC at the ride's start; else the input's offset. */
   utcOffsetMin?: number
+  /** Set on a ride brought in from its file (a FIT import), rather than ridden in CrankHog. */
+  imported?: unknown
+}
+
+/**
+ * Which rides a year in review counts: all of them (ridden in CrankHog, imported from their files, and synced from
+ * intervals.icu: outdoors, or in another app), or only those ridden in CrankHog.
+ */
+export type WrappedRides = 'all' | 'crankhog'
+
+/** A ride synced from intervals.icu, as a year in review needs it (the renderer's OtherActivity will do). */
+export interface WrappedSyncedRide {
+  name: string
+  startedAt: number
+  movingS: number
+  distanceM: number | null
+  climbM?: number | null
+  /** Average watts, when it had power: its energy comes from them. */
+  avgW?: number | null
+  utcOffsetMin?: number
+}
+
+/**
+ * The rides a year in review counts. A synced ride has no power curve (its best efforts stay out of the year's best
+ * power) and its energy only from its average watts.
+ */
+export function wrappedRides(rides: readonly WrappedRide[], synced: readonly WrappedSyncedRide[], which: WrappedRides): WrappedRide[] {
+  if (which === 'crankhog') return rides.filter((r) => !r.imported)
+  return [
+    ...rides,
+    ...synced.map(
+      (a): WrappedRide => ({
+        name: a.name,
+        simulated: false,
+        startedAt: a.startedAt,
+        movingS: a.movingS,
+        distanceM: a.distanceM ?? 0,
+        elevationGainM: a.climbM ?? null,
+        kj: a.avgW ? (a.avgW * a.movingS) / 1000 : 0,
+        mmp: [],
+        ...(a.utcOffsetMin !== undefined ? { utcOffsetMin: a.utcOffsetMin } : {}),
+      }),
+    ),
+  ]
 }
 
 /** A run, swim or other sport (the renderer's OtherActivity will do). */

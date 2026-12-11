@@ -10,10 +10,11 @@ import { RaceOddsSchema } from '@core/ai/schemas'
 import { boundTake, clipNote, daysOut, earlierWeeks, LINE_MODEL, lineDue, nextRaceCard, NOTE_MAX, retuneDue, sameWeek, takeDue, trainingStatus, weeksOut, withEarlierWeeks, type CoachTake, type RaceCard } from '@core/crew-race/card'
 import { addedRaceAt, applyTuning, findPastRaces, importedRidesForRaces, isIndoorRide, mergePastRaces, tuneFromRaces, tuningKey, type ImportedRide, type PastRace, type Tuning } from '@core/crew-race/calibrate'
 import { courseRoute } from '@core/crew-race/course'
-import { predictionSpread, predictSplit, raceFtp, usableEstimate, type Prediction, type RiderModel } from '@core/crew-race/predict'
+import { predictionSpread, predictSplit, raceFtp, usableEftp, usableEstimate, type Prediction, type RiderModel } from '@core/crew-race/predict'
 import { estimateFtp, mergeMmp } from '@core/metrics'
 import { activityGroup } from '@core/sport/group'
 import { RACE_KIND_LABEL } from '@core/crew-race/types'
+import { isSyncedRide } from '@core/community/activity'
 import { cleanShoutOut } from '@core/community/shoutout'
 import { hasBlockedWords } from '@core/community/filter'
 import type { Route } from '@core/routes/model'
@@ -39,15 +40,25 @@ export const bookShown = (): boolean => !isNative()
 export const raceMarkId = (raceId: string) => `crew-race-${raceId}`
 
 /**
- * The FTP this rider's best efforts of the 90 days up to `at` show, when it's one to weigh against `setW` (a critical
- * power fit, or a best 20 minutes near their FTP: `usableEstimate`), or null.
+ * The FTP this rider's power of the 90 days up to `at` shows, when it's one to weigh against `setW`, or null: their best
+ * efforts in CrankHog (a critical power fit, or a best 20 minutes near their FTP: `usableEstimate`), or intervals.icu's
+ * eFTP as of their latest ride synced from there, which knows their rides done elsewhere, outdoors too (from 85 % of
+ * their FTP: `usableEftp`); the higher of the two, since a low one says how hard they've gone lately, not what they can
+ * do. `raceFtp` then weighs it against the FTP they set.
  */
 export async function estimatedFtpAt(at: number, setW: number): Promise<number | null> {
-  const rides = (await db().rides.where('startedAt').between(at - 90 * DAY, at, true, true).toArray()).filter((r) => !r.simulated)
+  const d = db()
+  const [rides, others] = await Promise.all([
+    d.rides.where('startedAt').between(at - 90 * DAY, at, true, true).toArray(),
+    d.activities.where('startedAt').between(at - 90 * DAY, at, true, true).toArray(),
+  ])
   let mmp: { durationS: number; watts: number }[] = []
-  for (const r of rides) mmp = mergeMmp(mmp, r.mmp)
-  const est = usableEstimate(estimateFtp(mmp), setW)
-  return est ? Math.round(est) : null
+  for (const r of rides) if (!r.simulated) mmp = mergeMmp(mmp, r.mmp)
+  const own = usableEstimate(estimateFtp(mmp), setW)
+  const latest = others.filter((a) => a.eftpW && isSyncedRide(a)).sort((x, y) => y.startedAt - x.startedAt)[0]
+  const icu = latest ? usableEftp(latest.eftpW, setW) : null
+  const best = Math.max(own ?? 0, icu ?? 0)
+  return best > 0 ? Math.round(best) : null
 }
 
 /** A race up to this long before the first FTP in CrankHog is ridden with that FTP; older ones can't be. */
@@ -132,13 +143,25 @@ async function ridesFingerprint(): Promise<string> {
 
 /**
  * What riderAt reads for a past race, as one string: every FTP and weight row (both tables are tiny), the rides by
- * their ids (the best efforts come from them), and the bike and drag.
+ * their ids (the best efforts come from them), intervals.icu's eFTPs, and the bike and drag.
  */
 async function ridersInputs(): Promise<string> {
   const d = db()
-  const [ftps, weights, rides] = await Promise.all([d.ftpHistory.toArray(), d.profile.toArray(), ridesFingerprint()])
+  const [ftps, weights, rides, eftps] = await Promise.all([
+    d.ftpHistory.toArray(),
+    d.profile.toArray(),
+    ridesFingerprint(),
+    d.activities.filter((a) => !!a.eftpW).toArray(),
+  ])
   const { bikeKg, cda } = settingsStore.getState().trainer
-  return JSON.stringify([ftps.map((f) => [f.id, f.date, f.ftpW]), weights.map((w) => [w.id, w.from, w.weightKg ?? null]), rides, bikeKg, cda])
+  return JSON.stringify([
+    ftps.map((f) => [f.id, f.date, f.ftpW]),
+    weights.map((w) => [w.id, w.from, w.weightKg ?? null]),
+    rides,
+    eftps.map((a) => [a.id, a.startedAt, a.eftpW]).sort((x, y) => String(x[0]).localeCompare(String(y[0]))),
+    bikeKg,
+    cda,
+  ])
 }
 
 /** The rides imported from FIT files in the three years past races are looked for, while the rides stay the same (whole rides are big to read every time). */

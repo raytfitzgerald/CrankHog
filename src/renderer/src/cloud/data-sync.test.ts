@@ -353,6 +353,30 @@ describe('cloud data sync between two devices', () => {
     await ipad.db.delete()
   })
 
+  it('keeps rides from intervals.icu kept back when a version that doesn’t know the switch pushes its settings', async () => {
+    mac.settings = mergeSettings(mac.settings, { community: { shareSyncedRides: false } })
+    await mac.sync.touchSettings(500)
+    await mac.sync.pass()
+    // a 2.2.5 Mac (shape 7) changes its units: its schema dropped the switch, so its copy goes up without it
+    const older: Loose = { ...(cloud.records.get(riderId)!.data as Loose), '#version': 7, units: 'metric' }
+    const community = { ...(older.community as Loose) }
+    delete community.shareSyncedRides
+    older.community = community
+    await cloud.push([{ scope: 'data', kind: 'settings', key: 'rider', data: older, blobPath: null, deleted: false, hash: hashValue(older), changedAt: 2_000_000, deviceId: 'old-mac' }])
+    // this Mac takes the units, keeps the switch off, and puts it back in the account's copy
+    mac.clock = 3_000_000
+    expect((await mac.sync.pass()).pushed).toBe(1)
+    expect(mac.settings.units).toBe('metric')
+    expect(mac.settings.community.shareSyncedRides).toBe(false)
+    expect((cloud.records.get(riderId)!.data as Loose).community).toEqual(expect.objectContaining({ shareSyncedRides: false }))
+    // so a device that joins later keeps them back too
+    const ipad = new Device('ipad', cloud)
+    await ipad.sync.ensureAccount('ray@example.test')
+    await ipad.sync.pass()
+    expect(ipad.settings.community.shareSyncedRides).toBe(false)
+    await ipad.db.delete()
+  })
+
   it('never puts the merge back over an edit the older device made since', async () => {
     const old = new Device('old-phone', cloud, { version: 0, drop: noWardrobe })
     await old.sync.ensureAccount('ray@example.test')
