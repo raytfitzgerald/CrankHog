@@ -21,8 +21,9 @@ export const ITEMS: Record<string, Item3> = {
     return { objs: head(k, g) }
   } },
   'face.tape': { build(k) {
-    const e = k.eyes, y = e.y - 0.085, z = e.z + 0.004
-    const tape = mat('#eee7d6', { rough: 0.9 })
+    // over the lips, just under where the moustache goes
+    const e = k.eyes, y = e.y - 0.072, z = e.z + 0.012
+    const tape = mat('#f2ede0', { rough: 0.9 })
     const g = new THREE.Group()
     g.add(box(0.072, 0.022, 0.004, tape, [0, y, z], [0, 0, 0.35]), box(0.072, 0.022, 0.004, tape, [0, y, z + 0.001], [0, 0, -0.35]))
     return { objs: head(k, g) }
@@ -49,7 +50,7 @@ export const ITEMS: Record<string, Item3> = {
     return { objs: onBike(k, g) }
   } },
   'trail.sixseven': { build(k) {
-    const six = textSprite('6', '#fffb00', 0.3), seven = textSprite('7', '#00ffea', 0.3)
+    const six = textSprite('6', '#fffb00', 0.22), seven = textSprite('7', '#00ffea', 0.22)
     const sprites = [six, seven, ...Array.from({ length: 12 }, (_, i) => { const b = i % 2 ? seven : six; const c = new THREE.Sprite((b.material as THREE.SpriteMaterial).clone()); c.scale.copy(b.scale); return c })]
     const w = v()
     return {
@@ -57,7 +58,8 @@ export const ITEMS: Record<string, Item3> = {
       update(t) {
         sprites.forEach((sp, i) => {
           const age = (t * 0.3 + hash(i, 1)) % 1
-          sp.position.copy(k.onRoad(w.set((hash(i, 3) - 0.5) * 0.9 + Math.sin(t * 2 + i) * 0.1, 0.35 + age * 1.6, -0.9 - age * 5)))
+          // close behind the back wheel and spread either side, so the chase camera (3.7 m back) sees them rise past
+          sp.position.copy(k.onRoad(w.set((hash(i, 3) - 0.5) * 1.6 + Math.sin(t * 2 + i) * 0.1, 0.35 + age * 1.5, -0.5 - age * 2.6)))
           ;(sp.material as THREE.SpriteMaterial).opacity = Math.sin(age * Math.PI)
         })
       },
