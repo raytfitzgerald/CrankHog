@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from '@tanstack/react-router'
+import { Link, useSearch } from '@tanstack/react-router'
 import { ExternalLink } from 'lucide-react'
 import type { BlockedRider } from '@cloud/community'
 import { hasBlockedWords } from '@core/community/filter'
@@ -17,6 +17,7 @@ import { bridge } from '../../platform/bridge'
 import { patchSettings, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Field, Input, Section, Switch } from '../../ui/form'
+import { RacePredictions } from '../community/RacePredictions'
 import { RiderFace } from '../community/shared'
 import { ContactEmail } from '../support/ContactEmail'
 
@@ -193,9 +194,11 @@ function ProfileSection({ save, signedIn }: { save: SaveCommunity; signedIn: boo
 }
 
 
-/** What friends get of your rides (everything starts on), and blocking and reporting. */
+/** What friends get of your rides (everything starts on), your race predictions, and blocking and reporting. */
 export function CommunitySection() {
   const signedIn = useCloud((s) => s.status.signedIn)
+  // a crew race's pacing plan links here with Race predictions open
+  const { predictions } = useSearch({ from: '/settings' })
   const prefs = useSettings((s) => s.community)
   const agreed = agreedToTerms(prefs)
   const [msg, setMsg] = useState<string | null>(null)
@@ -254,6 +257,7 @@ export function CommunitySection() {
         )}
       </Section>
       <ProfileSection save={save} signedIn={signedIn} />
+      {signedIn && <RacePredictions startOpen={predictions === 'open'} />}
       <SafetySection />
     </>
   )

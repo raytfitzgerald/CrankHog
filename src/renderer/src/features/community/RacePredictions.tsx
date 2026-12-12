@@ -1,4 +1,4 @@
-// Race predictions, at the top of Community: the rider's crew races with what
+// Race predictions, in Settings → Community: the rider's crew races with what
 // the model predicts for them now, and everything the prediction rides on,
 // each CrankHog's own until the rider sets theirs (core/crew-race/inputs.ts):
 // the FTP, the effort for each kind of race, weight, bike, drag, tyres,
@@ -16,10 +16,10 @@ import { RACE_KIND_LABEL, type RaceKind } from '@core/crew-race/types'
 import { displayWeightKg, distanceUnit, formatElevation, formatLongDistance, storedWeightKg, weightUnit, type UnitSystem } from '@core/units'
 import { community } from '../../community/client'
 import { bookShown, myOutdoorRides, myPrediction, myTuning, publishCrewRaces, type MyPrediction, type OutdoorRide } from '../../community/crew-race'
-import { useCommunity } from '../../community/runtime'
+import { refreshCommunity, useCommunity } from '../../community/runtime'
 import { patchSettings, settingsStore, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
-import { Input, Select, Switch } from '../../ui/form'
+import { Input, Section, Select, Switch } from '../../ui/form'
 import { Segmented } from '../../ui/Segmented'
 import { useNow } from '../../ui/useNow'
 import { PastRaces } from './crew/PastRaces'
@@ -33,8 +33,12 @@ interface MyRace {
   entry: RaceEntry
 }
 
-/** The crew races this rider is in that haven't started, read once a visit and again after their lines go up. */
+/**
+ * The crew races this rider is in that haven't started, read once a visit and again after their lines go up; null
+ * until it's known (Community read once since launch, then each race).
+ */
 function useMyRaces(): [MyRace[] | null, () => void] {
+  const loaded = useCommunity((s) => s.loaded)
   const me = useCommunity((s) => s.profile?.userId ?? null)
   const crewIds = useCommunity((s) =>
     s.crews
@@ -44,6 +48,10 @@ function useMyRaces(): [MyRace[] | null, () => void] {
   )
   const [races, setRaces] = useState<MyRace[] | null>(null)
   const [round, setRound] = useState(0)
+  // Settings opened before the first sync since launch: read who this rider is and their crews now
+  useEffect(() => {
+    if (!loaded) void refreshCommunity()
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!me || !crewIds) return
     let live = true
@@ -66,7 +74,7 @@ function useMyRaces(): [MyRace[] | null, () => void] {
     }
   }, [me, crewIds, round])
   // not in a crew: no race to read
-  return [!me || !crewIds ? [] : races, () => setRound((r) => r + 1)]
+  return [!loaded ? null : !me || !crewIds ? [] : races, () => setRound((r) => r + 1)]
 }
 
 /** The rider's own numbers as they are now, whole, for a patch (a patch replaces community.prediction whole). */
@@ -627,7 +635,10 @@ async function predictAll(races: readonly MyRace[]): Promise<(MyPrediction | Mis
 
 const isPrediction = (p: MyPrediction | Missing | undefined): p is MyPrediction => typeof p === 'object'
 
-/** Race predictions, at the top of Community: shown while the rider is in a crew race that hasn't started. */
+/**
+ * Race predictions, in Settings → Community: the rider's crew races that haven't started, each with its prediction
+ * now, and what goes into it. With none, a line saying they come here.
+ */
 export function RacePredictions({ startOpen = false }: { startOpen?: boolean }) {
   const [races, reload] = useMyRaces()
   // the numbers, past races and rides stay folded away until asked for (or opened from a pacing plan's link)
@@ -654,7 +665,7 @@ export function RacePredictions({ startOpen = false }: { startOpen?: boolean }) 
   // worked out again when anything it rides on changes, and every few minutes for a new FTP or weight
   const rides = useSettings((s) => JSON.stringify([s.community.prediction, s.community.pastRaces, s.community.pastRacesOff, s.trainer.bikeKg, s.trainer.cda]))
   const tick = useNow(5 * 60_000)
-  const box = useRef<HTMLElement>(null)
+  const box = useRef<HTMLDivElement>(null)
   // opened from a pacing plan's link: brought into view once there's something to show
   const shown = !!races && races.length > 0
   useEffect(() => {
@@ -681,7 +692,15 @@ export function RacePredictions({ startOpen = false }: { startOpen?: boolean }) 
     const t = setTimeout(() => void publishCrewRaces(me, crewIds ? crewIds.split(',') : []).then(reload, () => undefined), 1500)
     return () => clearTimeout(t)
   }, [rides]) // eslint-disable-line react-hooks/exhaustive-deps
-  if (!races || races.length === 0) return null
+  if (!races || races.length === 0) {
+    return (
+      <Section title="Race predictions" description="Your prediction for each crew race you’re in, and what goes into it.">
+        <div className="py-3 text-sm text-ink-dim" data-testid="race-predictions-none">
+          {races ? 'Join a race on your crew’s page and your prediction for it shows here until the start, with how it’s worked out. You can change what goes into it.' : 'Loading…'}
+        </div>
+      </Section>
+    )
+  }
   const toggle = () => setOpen(!open)
   const firstP = preds?.find(isPrediction) ?? null
   const byKind = new Map<RaceKind, MyPrediction>()
@@ -690,103 +709,108 @@ export function RacePredictions({ startOpen = false }: { startOpen?: boolean }) 
     if (isPrediction(p) && !byKind.has(r.race.kind)) byKind.set(r.race.kind, p)
   })
   return (
-    <section ref={box} className="mb-5 rounded-2xl border border-line bg-panel p-4" data-testid="race-predictions">
-      <div className="min-w-0">
-        <div className="eyebrow">Race predictions</div>
-        <p className="text-sm text-ink-dim">{bookShown() ? 'Your crews bet on these lines.' : 'Your crews see these lines.'} Adjust what goes into yours below; the crew never sees the numbers.</p>
-      </div>
-      <ul className="mt-2">
-        {races.map((r, i) => {
-          const got = preds?.[i]
-          const p = isPrediction(got) ? got : null
-          const line = r.entry.card?.line?.centerS ?? null
-          const showing = working.has(r.race.id)
-          return (
-            <li key={r.race.id} className="border-t border-line py-2 text-sm" data-testid="race-prediction">
-              <div className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="truncate font-semibold">{r.race.name}</div>
-                  <div className="text-xs text-ink-dim">
-                    {RACE_KIND_LABEL[r.race.kind]}
-                    {p ? ` · ${p.prediction.avgPowerW} W, ${effortPct(p.effort.share)} of FTP` : ''}
-                  </div>
-                  {got !== undefined && !p && (
-                    <div className="text-xs text-ink-dim" data-testid="prediction-missing">
-                      {MISSING_WORDS[got as Missing]}
+    // opened from a pacing plan's link, the page scrolls here, its title clear of the top
+    <div ref={box} className="scroll-mt-4" data-testid="race-predictions">
+      <Section
+        title="Race predictions"
+        description={`${bookShown() ? 'Your crews bet on these lines.' : 'Your crews see these lines.'} Adjust what goes into yours below; the crew never sees the numbers.`}
+      >
+        {/* one child, so the section's row dividers leave the list's own lines alone */}
+        <div>
+          <ul>
+            {races.map((r, i) => {
+              const got = preds?.[i]
+              const p = isPrediction(got) ? got : null
+              const line = r.entry.card?.line?.centerS ?? null
+              const showing = working.has(r.race.id)
+              return (
+                <li key={r.race.id} className="border-t border-line py-3 text-sm first:border-t-0" data-testid="race-prediction">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="truncate font-semibold">{r.race.name}</div>
+                      <div className="text-xs text-ink-dim">
+                        {RACE_KIND_LABEL[r.race.kind]}
+                        {p ? ` · ${p.prediction.avgPowerW} W, ${effortPct(p.effort.share)} of FTP` : ''}
+                      </div>
+                      {got !== undefined && !p && (
+                        <div className="text-xs text-ink-dim" data-testid="prediction-missing">
+                          {MISSING_WORDS[got as Missing]}
+                        </div>
+                      )}
+                      {p && (
+                        <button type="button" className="no-drag text-xs text-accent hover:underline" aria-expanded={showing} onClick={() => toggleWorking(r.race.id)}>
+                          {showing ? 'Hide the working' : 'How it’s worked out'}
+                        </button>
+                      )}
                     </div>
-                  )}
-                  {p && (
-                    <button type="button" className="no-drag text-xs text-accent hover:underline" aria-expanded={showing} onClick={() => toggleWorking(r.race.id)}>
-                      {showing ? 'Hide the working' : 'How it’s worked out'}
-                    </button>
-                  )}
-                </div>
-                <div className="text-right">
-                  <div className="font-display text-lg tabular-nums">{p ? formatSplit(p.prediction.seconds, true) : '–'}</div>
-                  {line !== null && <div className="text-xs text-ink-dim">Your line {formatSplit(line, true)}</div>}
-                </div>
-              </div>
-              {p && showing && <Working p={p} race={r.race} entry={r.entry} />}
-            </li>
-          )
-        })}
-      </ul>
-      {firstP && (
-        // what goes into the lines, folded away under them: its own place, apart from the predictions
-        <button
-          type="button"
-          className="no-drag mt-1 flex w-full items-center justify-between gap-3 rounded-xl border border-line px-3 py-2.5 text-left text-sm hover:bg-panel-2"
-          onClick={toggle}
-          aria-expanded={open}
-          data-testid="adjust-predictions"
-        >
-          <span>
-            <span className="font-semibold">Adjust your predictions</span>
-            <span className="block text-xs text-ink-dim">Your race pace, and in Advanced the model’s numbers, your past races and rides</span>
-          </span>
-          <ChevronDown className={`size-4 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
-        </button>
-      )}
-      {open && firstP && (
-        <div className="mt-2 rounded-xl border border-line bg-panel-2/40 p-3 sm:p-4">
-          <Tabs.Root value={tab} onValueChange={(v) => setTab(v as 'pace' | 'advanced')}>
-            <Tabs.List aria-label="Adjust your predictions" className="-mx-1 flex gap-1 border-b border-line">
-              {(
-                [
-                  ['pace', 'Your race pace', ChartSpline],
-                  ['advanced', 'Advanced', SlidersHorizontal],
-                ] as const
-              ).map(([value, label, Icon]) => (
-                <Tabs.Trigger
-                  key={value}
-                  value={value}
-                  className="no-drag -mb-px flex items-center gap-2 border-b-2 border-transparent px-3 py-2 text-sm text-ink-dim hover:text-ink focus-visible:outline-2 focus-visible:outline-accent data-[state=active]:border-accent data-[state=active]:font-semibold data-[state=active]:text-ink"
-                >
-                  <Icon className="size-4" aria-hidden />
-                  {label}
-                </Tabs.Trigger>
-              ))}
-            </Tabs.List>
-            {/* both kept while the other's up, so a race picked or a number half typed is still there on coming back */}
-            <Tabs.Content value="pace" forceMount className="focus:outline-none data-[state=inactive]:hidden">
-              <AdvancedPace
-                races={races.flatMap((r, i) => {
-                  const p = preds?.[i]
-                  return isPrediction(p) ? [{ id: r.race.id, name: r.race.name, p }] : []
-                })}
-                onRead={() => {
-                  setReadRound((n) => n + 1)
-                  // a line ridden at past race pace moves with the rides it reads
-                  if (me && settingsStore.getState().community.prediction.basis === 'pace') void publishCrewRaces(me, crewIds ? crewIds.split(',') : []).then(reload, () => undefined)
-                }}
-              />
-            </Tabs.Content>
-            <Tabs.Content value="advanced" forceMount className="focus:outline-none data-[state=inactive]:hidden">
-              <Numbers first={firstP} firstName={races[preds?.findIndex(isPrediction) ?? 0]?.race.name ?? ''} byKind={byKind} />
-            </Tabs.Content>
-          </Tabs.Root>
+                    <div className="text-right">
+                      <div className="font-display text-lg tabular-nums">{p ? formatSplit(p.prediction.seconds, true) : '–'}</div>
+                      {line !== null && <div className="text-xs text-ink-dim">Your line {formatSplit(line, true)}</div>}
+                    </div>
+                  </div>
+                  {p && showing && <Working p={p} race={r.race} entry={r.entry} />}
+                </li>
+              )
+            })}
+          </ul>
+          {firstP && (
+            // what goes into the lines, folded away under them: its own place, apart from the predictions
+            <button
+              type="button"
+              className="no-drag mt-1 flex w-full items-center justify-between gap-3 rounded-xl border border-line px-3 py-2.5 text-left text-sm hover:bg-panel-2"
+              onClick={toggle}
+              aria-expanded={open}
+              data-testid="adjust-predictions"
+            >
+              <span>
+                <span className="font-semibold">Adjust your predictions</span>
+                <span className="block text-xs text-ink-dim">Your race pace, and in Advanced the model’s numbers, your past races and rides</span>
+              </span>
+              <ChevronDown className={`size-4 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} />
+            </button>
+          )}
+          {open && firstP && (
+            <div className="mt-2 rounded-xl border border-line bg-panel-2/40 p-3 sm:p-4">
+              <Tabs.Root value={tab} onValueChange={(v) => setTab(v as 'pace' | 'advanced')}>
+                <Tabs.List aria-label="Adjust your predictions" className="-mx-1 flex gap-1 border-b border-line">
+                  {(
+                    [
+                      ['pace', 'Your race pace', ChartSpline],
+                      ['advanced', 'Advanced', SlidersHorizontal],
+                    ] as const
+                  ).map(([value, label, Icon]) => (
+                    <Tabs.Trigger
+                      key={value}
+                      value={value}
+                      className="no-drag -mb-px flex items-center gap-2 border-b-2 border-transparent px-3 py-2 text-sm text-ink-dim hover:text-ink focus-visible:outline-2 focus-visible:outline-accent data-[state=active]:border-accent data-[state=active]:font-semibold data-[state=active]:text-ink"
+                    >
+                      <Icon className="size-4" aria-hidden />
+                      {label}
+                    </Tabs.Trigger>
+                  ))}
+                </Tabs.List>
+                {/* both kept while the other's up, so a race picked or a number half typed is still there on coming back */}
+                <Tabs.Content value="pace" forceMount className="focus:outline-none data-[state=inactive]:hidden">
+                  <AdvancedPace
+                    races={races.flatMap((r, i) => {
+                      const p = preds?.[i]
+                      return isPrediction(p) ? [{ id: r.race.id, name: r.race.name, p }] : []
+                    })}
+                    onRead={() => {
+                      setReadRound((n) => n + 1)
+                      // a line ridden at past race pace moves with the rides it reads
+                      if (me && settingsStore.getState().community.prediction.basis === 'pace') void publishCrewRaces(me, crewIds ? crewIds.split(',') : []).then(reload, () => undefined)
+                    }}
+                  />
+                </Tabs.Content>
+                <Tabs.Content value="advanced" forceMount className="focus:outline-none data-[state=inactive]:hidden">
+                  <Numbers first={firstP} firstName={races[preds?.findIndex(isPrediction) ?? 0]?.race.name ?? ''} byKind={byKind} />
+                </Tabs.Content>
+              </Tabs.Root>
+            </div>
+          )}
         </div>
-      )}
-    </section>
+      </Section>
+    </div>
   )
 }

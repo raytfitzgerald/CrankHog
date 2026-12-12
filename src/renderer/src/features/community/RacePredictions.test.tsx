@@ -18,6 +18,8 @@ const h = vi.hoisted(() => ({
   pred: null as unknown,
   fail: false,
   book: true,
+  loaded: true,
+  refreshed: 0,
 }))
 
 vi.mock('../../stores/settings', async (importOriginal) => {
@@ -39,7 +41,10 @@ vi.mock('../../community/client', () => ({
   },
 }))
 vi.mock('../../community/runtime', () => ({
-  useCommunity: <T,>(sel: (s: unknown) => T): T => sel({ profile: { userId: 'me' }, crews: h.crews }),
+  useCommunity: <T,>(sel: (s: unknown) => T): T => sel({ loaded: h.loaded, profile: { userId: 'me' }, crews: h.crews }),
+  refreshCommunity: async () => {
+    h.refreshed++
+  },
 }))
 vi.mock('../../community/crew-race', () => ({
   bookShown: () => h.book,
@@ -110,6 +115,8 @@ beforeEach(() => {
   h.pred = null
   h.fail = false
   h.book = true
+  h.loaded = true
+  h.refreshed = 0
   h.outdoor = [ride('icu-1', { hardness: 'steady', ftpW: 251 }), ride('icu-2', { hardness: 'hard', fromHr: true, ftpW: 240 }), ride('icu-3')]
   h.patches = []
   h.published = []
@@ -127,11 +134,20 @@ async function toAdvanced() {
 }
 
 describe('Race predictions', () => {
-  it('stays out of the way with no crew race to predict', async () => {
+  it('says where predictions come from with no crew race to predict', async () => {
     h.entries = new Map([['r1', []]])
     render(<RacePredictions />)
-    await act(async () => undefined)
+    expect((await screen.findByTestId('race-predictions-none')).textContent).toContain('Join a race on your crew’s page')
     expect(screen.queryByTestId('race-predictions')).toBeNull()
+    expect(h.refreshed).toBe(0)
+  })
+
+  it('waits for Community to be read before saying there’s no race, and reads it if nothing has yet', async () => {
+    h.loaded = false
+    render(<RacePredictions />)
+    await act(async () => undefined)
+    expect(screen.getByTestId('race-predictions-none').textContent).toBe('Loading…')
+    expect(h.refreshed).toBe(1)
   })
 
   it('lists each race with the prediction now, its effort and the line the crew sees', async () => {

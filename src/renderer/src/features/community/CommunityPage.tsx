@@ -12,7 +12,6 @@ import { ChallengesTab } from './ChallengesTab'
 import { CrewsTab } from './CrewsTab'
 import { FeedTab } from './FeedTab'
 import { FriendsTab } from './FriendsTab'
-import { RacePredictions } from './RacePredictions'
 import { SafetyDialogs } from './safety'
 import { Empty } from './shared'
 import { TermsGate } from './TermsGate'
@@ -21,7 +20,7 @@ const TABS = ['feed', 'boards', 'challenges', 'crews', 'friends'] as const
 type Tab = (typeof TABS)[number]
 
 export function CommunityPage() {
-  const { tab, predictions } = useSearch({ from: '/community' })
+  const { tab } = useSearch({ from: '/community' })
   const navigate = useNavigate()
   const status = useCloud((s) => s.status)
   const incoming = useCommunity(waitingCount)
@@ -58,7 +57,6 @@ export function CommunityPage() {
     <div className="mx-auto max-w-5xl px-4 pb-12 md:px-8">
       {header}
       <TermsGate>
-        <RacePredictions startOpen={predictions === 'open'} />
         <Tabs.Root value={current} onValueChange={(v) => go(v as Tab)}>
           <Tabs.List className="-mx-4 mb-5 flex gap-1 overflow-x-auto px-4 md:mx-0 md:px-0" aria-label="Community">
             <Tabs.Trigger value="feed" className={trigger}>

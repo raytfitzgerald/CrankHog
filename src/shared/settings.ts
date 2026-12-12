@@ -297,7 +297,7 @@ export const CommunityPrefsSchema = z.object({
   pastRacesOff: z
     .preprocess((v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x.length <= 80).slice(-200) : v), z.array(z.string().max(80)).max(200))
     .catch([]),
-  /** The rider's own numbers for their crew race line (Race predictions, at the top of Community). */
+  /** The rider's own numbers for their crew race line (Race predictions, in Settings → Community). */
   prediction: PredictionInputsSchema.catch({ ...NO_INPUTS }).default({ ...NO_INPUTS }),
 })
 
