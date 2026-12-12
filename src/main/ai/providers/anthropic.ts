@@ -61,9 +61,9 @@ export class AnthropicProvider implements AiProvider {
       stream.on('text', (delta) => onDelta(delta))
       const final = await stream.finalMessage()
       if (final.stop_reason === 'refusal') throw new AiError('The model declined this request', 'refusal')
-      const toolCalls = toolCallsOf(final.content)
       // thinking counts against max_tokens, so a long think can end here with no words at all
       const cutOff = final.stop_reason === 'max_tokens'
+      const toolCalls = toolCallsOf(cutOff ? withoutCutCall(final.content) : final.content)
       return { text: textOf(final.content), model: final.model, usage: usageOf(final.usage), ...(toolCalls.length > 0 ? { toolCalls } : {}), ...(cutOff ? { cutOff } : {}) }
     } catch (e) {
       throw mapError(e)
@@ -94,6 +94,16 @@ function textOf(content: readonly { type: string }[]): string {
     .filter((b): b is { type: 'text'; text: string } => b.type === 'text')
     .map((b) => b.text)
     .join('')
+}
+
+/**
+ * A reply that stopped at max_tokens, less the call it was still writing: the
+ * SDK hands that tool_use back with whatever input had arrived (its partial
+ * JSON reading is forgiving), so a list of changes cut short would still check
+ * out and become a card missing items. Calls finished before it stand.
+ */
+export function withoutCutCall<T extends { type: string }>(content: readonly T[]): readonly T[] {
+  return content.at(-1)?.type === 'tool_use' ? content.slice(0, -1) : content
 }
 
 /** The tools the model called (it stops after them: CrankHog shows the call to the rider rather than answering it). */

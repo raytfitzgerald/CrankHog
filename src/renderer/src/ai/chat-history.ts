@@ -11,6 +11,8 @@ export interface ChatMessage extends AiMessage {
   asked?: string
   /** The coach's reply: what it proposed, shown as cards under the text (coach-cards.ts). */
   cards?: ChatCard[]
+  /** The coach's reply stopped at the model's output limit: the rider is told, and so is the coach with the next message. */
+  cutShort?: true
 }
 
 export const MAX_KEPT = 40

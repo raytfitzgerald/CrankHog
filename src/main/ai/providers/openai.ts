@@ -76,13 +76,13 @@ export class OpenAiProvider implements AiProvider {
       let text = ''
       let model = opts.model
       let cutOff = false
-      const toolCalls: AiToolCall[] = []
+      const calls: (AiToolCall & { status?: string })[] = []
       for await (const ev of s) {
         if (ev.type === 'response.output_text.delta') {
           text += ev.delta
           onDelta(ev.delta)
         } else if (ev.type === 'response.output_item.done' && ev.item.type === 'function_call') {
-          toolCalls.push({ name: ev.item.name, input: argumentsOf(ev.item.arguments) })
+          calls.push({ name: ev.item.name, input: argumentsOf(ev.item.arguments), status: ev.item.status })
         } else if (ev.type === 'response.completed') {
           model = ev.response.model
         } else if (ev.type === 'response.incomplete') {
@@ -92,6 +92,10 @@ export class OpenAiProvider implements AiProvider {
           throw new AiError(ev.message, 'provider')
         }
       }
+      // a call cut off by the output limit still arrives, marked incomplete, its arguments whatever had come: never a card.
+      // Stopped at the limit, only a call marked completed counts; otherwise one with no status counts too, which an
+      // OpenAI-compatible service (Grok) may leave out
+      const toolCalls = calls.filter((c) => (cutOff ? c.status === 'completed' : c.status !== 'incomplete')).map(({ name, input }) => ({ name, input }))
       return { text, model, ...(toolCalls.length > 0 ? { toolCalls } : {}), ...(cutOff ? { cutOff } : {}) }
     } catch (e) {
       throw mapError(e, this.flavor.name)

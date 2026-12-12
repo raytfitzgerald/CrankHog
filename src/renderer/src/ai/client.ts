@@ -57,6 +57,8 @@ export interface StreamEnd {
   model: string | null
   /** The coach chat's proposals, unchecked. */
   toolCalls?: AiToolCall[]
+  /** The reply stopped at the model's output limit, so it ends part way. */
+  cutOff?: boolean
 }
 
 export interface StreamHandle {

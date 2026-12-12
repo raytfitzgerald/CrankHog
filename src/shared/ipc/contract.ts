@@ -777,7 +777,7 @@ export interface EventMap {
   'voices.status': NaturalVoicesStatus
   'ai.stream.delta': { streamId: string; text: string }
   /** `toolCalls`: what the coach chat proposed, unchecked (the renderer validates each before showing it). */
-  'ai.stream.end': { streamId: string; text: string | null; error: string | null; code: string | null; model: string | null; toolCalls?: { name: string; input: unknown }[] }
+  'ai.stream.end': { streamId: string; text: string | null; error: string | null; code: string | null; model: string | null; toolCalls?: { name: string; input: unknown }[]; cutOff?: boolean }
   /** Live data relayed from the main window to the mini-HUD. */
   'live.broadcast': LiveBroadcast
   'groupRide.state': GroupRideState

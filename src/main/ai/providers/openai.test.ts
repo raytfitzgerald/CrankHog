@@ -92,6 +92,51 @@ describe('the coach chat’s tools', () => {
   })
 })
 
+/** An OpenAI stream served from `events`. */
+async function streamFrom(events: { type: string }[]) {
+  const server = createServer((req, res) => {
+    req.resume()
+    req.on('end', () => {
+      res.setHeader('content-type', 'text/event-stream')
+      for (const e of events) res.write(`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`)
+      res.end()
+    })
+  })
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+  try {
+    const p = new OpenAiProvider({ apiKey: 'sk-test', baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1` })
+    return await p.stream({ system: 's', messages: [{ role: 'user', content: 'take off the other races' }] }, { model: 'gpt-5', signal: new AbortController().signal, timeoutMs: 5000 }, () => {})
+  } finally {
+    await new Promise((r) => server.close(r))
+  }
+}
+
+const call = (n: number, args: string, status?: string) => ({
+  type: 'response.output_item.done',
+  output_index: n,
+  sequence_number: n,
+  item: { type: 'function_call', id: `fc_${n}`, call_id: `call_${n}`, name: 'propose_changes', arguments: args, ...(status ? { status } : {}) },
+})
+const ended = (status: 'completed' | 'incomplete') => ({
+  type: `response.${status}`,
+  sequence_number: 9,
+  response: { id: 'resp_3', object: 'response', created_at: 0, model: 'gpt-5', status, ...(status === 'incomplete' ? { incomplete_details: { reason: 'max_output_tokens' } } : {}), output: [] },
+})
+
+describe('a streamed call', () => {
+  const whole = '{"summary":"Drop one","actions":[{"type":"remove_day_mark","ref":"m1"}]}'
+  it('cut off by the output limit is left out, and the finished ones stay', async () => {
+    const out = await streamFrom([call(1, whole, 'completed'), call(2, '{"summary":"Drop both","actions":[{"type":"remove', 'incomplete'), ended('incomplete')])
+    expect(out).toEqual({ text: '', model: 'gpt-5', cutOff: true, toolCalls: [{ name: 'propose_changes', input: JSON.parse(whole) }] })
+    // stopped at the limit, a call that doesn't say it finished isn't trusted either
+    expect((await streamFrom([call(1, whole), ended('incomplete')])).toolCalls).toBeUndefined()
+  })
+
+  it('with no status, from a service that leaves it out, counts when the reply finished', async () => {
+    expect((await streamFrom([call(1, whole), ended('completed')])).toolCalls).toEqual([{ name: 'propose_changes', input: JSON.parse(whole) }])
+  })
+})
+
 describe('a streamed reply', () => {
   it('is asked again at the model’s own output limit, and says when it stopped there', async () => {
     const asked: number[] = []

@@ -91,6 +91,8 @@ function chatReply(user: string): string {
   // a model that thinks through its whole budget and stops with nothing said (sent with done_reason "length")
   if (q.startsWith('Take off the other races')) return ''
   if (q.startsWith('Think it over')) return 'Thought about it. Ride easy.'
+  // stops at its length part way through (sent with done_reason "length" too)
+  if (q.startsWith('Tell me everything')) return 'Here is everything about your'
   return 'Noted.'
 }
 
@@ -147,7 +149,8 @@ test.beforeAll(async () => {
       const send = () => {
         res.setHeader('content-type', 'application/x-ndjson')
         for (const part of reply.match(/[\s\S]{1,12}/g) ?? []) res.write(`${JSON.stringify({ model: j.model, created_at: '', message: { role: 'assistant', content: part }, done: false })}\n`)
-        res.end(`${JSON.stringify({ model: j.model, created_at: '', message: { role: 'assistant', content: '' }, done: true, done_reason: reply ? 'stop' : 'length' })}\n`)
+        const cut = !reply || lastQuestion.startsWith('Tell me everything')
+        res.end(`${JSON.stringify({ model: j.model, created_at: '', message: { role: 'assistant', content: '' }, done: true, done_reason: cut ? 'length' : 'stop' })}\n`)
       }
       // a slow one, to see the chat say it's thinking
       if (lastQuestion.startsWith('Think it over')) setTimeout(send, 1500)
@@ -296,6 +299,15 @@ test('a reply with nothing in it is an error to ask again after, never an empty 
   await expect(page.getByText('Thought about it. Ride easy.')).toBeVisible()
   await expect(page.getByTestId('coach-thinking')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Stop' })).toHaveCount(0)
+  await expect(page.getByTestId('coach-cut-short')).toHaveCount(0)
+
+  // a reply that stops part way says so under it, and the coach hears it with the next message
+  await ask(page, 'Tell me everything')
+  await expect(page.getByText('Here is everything about your')).toBeVisible()
+  await expect(page.getByTestId('coach-cut-short')).toHaveText('Cut short: the coach ran out of room. Ask again, or ask something narrower.')
+  await ask(page, 'Go on')
+  expect(chats.at(-1)!.user).toContain('[App] Your last reply was cut off at the output limit')
+  await expect(page.getByTestId('coach-cut-short')).toHaveCount(1)
 
   // an empty answer an older version kept reads as one that never came, not as a coach still typing
   await page.evaluate(
