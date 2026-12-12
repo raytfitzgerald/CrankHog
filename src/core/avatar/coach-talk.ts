@@ -16,7 +16,7 @@
 import { AvatarClock, type ArmPose, type Pose } from './animate'
 import { Art } from './art'
 import type { CoachFace } from './coaches'
-import { drawFigure, drawFigureLayers, drawShadow, FIGURE_CX, FIGURE_GROUND, SPRING_H, type Bobble } from './figure'
+import { AVATAR_H, AVATAR_W, drawFigure, drawFigureLayers, drawShadow, FIGURE_CX, FIGURE_GROUND, SPRING_H, type Bobble } from './figure'
 import { hex } from '../pixel-road/color'
 import { BRAND } from '../pixel-road/palettes'
 import { NO_EXTRAS, type Look } from '../wardrobe'
@@ -338,7 +338,7 @@ export const COACH_SCENE = { w: 76, h: 86, feet: 83 } as const
  */
 export function drawCoachScene(look: Look, face: CoachFace, m: CoachMoment, now: number): Art {
   const p = m.pose
-  const full = new Art(160, 120)
+  const full = new Art(AVATAR_W, AVATAR_H)
   drawShadow(full, p.lift, FIGURE_GROUND)
   full.paste(drawFigure(look, p, FIGURE_GROUND - p.lift, { face }))
   if (m.shouting) {
@@ -401,14 +401,13 @@ export interface BobbleScene {
 /** A photo coach in a moment, in two layers with their photo head to go between. */
 export function drawBobbleScene(look: Look, bobble: Bobble, m: CoachMoment, now: number): BobbleScene {
   const p = m.pose
-  const full = new Art(160, 120)
+  const full = new Art(AVATAR_W, AVATAR_H)
   drawShadow(full, p.lift, FIGURE_GROUND)
   const g = FIGURE_GROUND - p.lift
   const { body, arms } = drawFigureLayers(look, p, g, { bobble })
   full.paste(body)
-  const shout = new Art(160, 120)
-  shout.paste(arms)
-  if (m.shouting) shoutLines(shout, m, now, g - bobble.mouthO - p.breath, Math.round(BOBBLE_HEAD.size / 2) + 2, bobble.mouthHalf + 14)
+  // the shout goes over the head, with the arms
+  if (m.shouting) shoutLines(arms, m, now, g - bobble.mouthO - p.breath, Math.round(BOBBLE_HEAD.size / 2) + 2, bobble.mouthHalf + 14)
   const W = COACH_SCENE.w
   const H = COACH_SCENE.h
   const chin = {
@@ -417,7 +416,7 @@ export function drawBobbleScene(look: Look, bobble: Bobble, m: CoachMoment, now:
   }
   return {
     body: crop(full),
-    arms: crop(shout),
+    arms: crop(arms),
     chin,
     jaw: p.mouth === 'shout' ? 1 : p.mouth === 'open' ? 0.5 : 0,
   }

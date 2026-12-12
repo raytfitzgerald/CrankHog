@@ -32,7 +32,7 @@ export function Velodrome({
   hog?: TrackRider
   head: ReactNode
   /** The coach on the infield, and what they're saying; a click on them brings another line. */
-  coach?: { talk: CoachTalk; body: CoachBody; onClick?: () => void }
+  coach?: { talk: CoachTalk; body: CoachBody; onClick?: () => void; label?: string }
   /** Read every frame, on the `performance.now()` clock. */
   hogSpeed?: (nowMs: number) => number
   onCrank?: (onHog: boolean) => void
@@ -122,7 +122,7 @@ export function Velodrome({
           </g>
         ))}
       </svg>
-    {coach && <InfieldCoach talk={coach.talk} body={coach.body} hogX={hogX} onClick={coach.onClick} />}
+      {coach && <InfieldCoach talk={coach.talk} body={coach.body} hogX={hogX} onClick={coach.onClick} label={coach.label} />}
     </div>
   )
 }

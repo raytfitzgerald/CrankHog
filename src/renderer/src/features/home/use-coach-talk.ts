@@ -1,47 +1,72 @@
 // The coach's talk on Home (what they say, and when) and the body they're
 // drawn in, for HomeHero to hand to the bubble and the velodrome.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useCustomCoach } from '../../coach/custom'
 import { toonFor } from '../../coach/toon/heads'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
-import { coachBody, CoachTalk, type CoachBody } from './infield-coach'
+import { coachBody, CoachTalk, freshLine, type CoachBody } from './infield-coach'
 
 /** The first line once they've had a moment on the infield, then a new one every so often. */
 const FIRST_MS = 800
 const EVERY_MS = 20_000
 const EVERY_SPREAD_MS = 10_000
+const every = () => EVERY_MS + Math.random() * EVERY_SPREAD_MS
 
 /**
- * The coach's talk for the page: a line on arrival, a new one every 20 to 30 seconds (and one on a click), each from
- * `next`. Under Reduce Motion the first line stays up; a click still brings another.
+ * The coach's talk for the page: a line on arrival, a new one every 20 to 30 seconds, never the one just said, each
+ * from `next`. `again` (a click on the coach) says one now, and the next comes a full while after it. A new coach
+ * picked while the page is open says a line of their own at once. Under Reduce Motion the first line stays up; a click
+ * still brings another.
  */
-export function useCoachTalk(seed: string, next: (() => string | null) | null): CoachTalk | null {
+export function useCoachTalk(personaId: string, next: (() => string | null) | null): { talk: CoachTalk; again: () => void } | null {
   const reduced = useReducedMotion()
   const nextRef = useRef(next)
   useEffect(() => {
     nextRef.current = next
   }, [next])
   const on = next !== null
-  const [talk] = useState(() => new CoachTalk(seedOf(seed), performance.now()))
+  const [talk] = useState(() => new CoachTalk(seedOf(personaId), performance.now()))
+  const ask = useRef<() => void>(() => undefined)
+
   useEffect(() => {
     if (!on) return
-    const say = () => talk.say(nextRef.current?.() ?? null, performance.now())
-    if (reduced) {
-      if (!talk.text) say()
-      return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const say = () => {
+      const n = nextRef.current
+      if (n) talk.say(freshLine(n, talk.text), performance.now())
     }
-    let timer = setTimeout(function again() {
+    const later = (ms: number) => {
+      clearTimeout(timer)
+      if (!reduced)
+        timer = setTimeout(() => {
+          say()
+          later(every())
+        }, ms)
+    }
+    ask.current = () => {
       say()
-      timer = setTimeout(again, EVERY_MS + Math.random() * EVERY_SPREAD_MS)
-    }, FIRST_MS)
-    return () => clearTimeout(timer)
+      later(every())
+    }
+    if (!talk.text) {
+      if (reduced) say()
+      else later(FIRST_MS)
+    } else later(every())
+    return () => {
+      clearTimeout(timer)
+      ask.current = () => undefined
+    }
   }, [talk, on, reduced])
-  return on ? talk : null
-}
 
-/** Another line now (a click on the coach). */
-export function sayAgain(talk: CoachTalk, next: () => string | null): void {
-  talk.say(next(), performance.now())
+  // a coach picked in Settings (or synced from another device) while Home is open says something of their own
+  const shownFor = useRef(personaId)
+  useEffect(() => {
+    if (shownFor.current === personaId) return
+    shownFor.current = personaId
+    if (talk.text) ask.current()
+  }, [personaId, talk])
+
+  const again = useCallback(() => ask.current(), [])
+  return useMemo(() => (on ? { talk, again } : null), [on, talk, again])
 }
 
 function seedOf(id: string): number {

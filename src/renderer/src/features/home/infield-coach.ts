@@ -12,7 +12,7 @@ import {
   BOBBLE_HEAD,
   bobbleFor,
   bobbleLook,
-  type BobbleSpring,
+  BobbleSpring,
   CoachClock,
   COACH_SCENE,
   drawBobbleScene,
@@ -22,6 +22,7 @@ import {
 } from '@core/avatar/coach-talk'
 import { COACH_AVATARS, type CoachAvatar } from '@core/avatar/coaches'
 import type { Bobble } from '@core/avatar/figure'
+import { BRAND } from '@core/pixel-road/palettes'
 import { avatarColors, monogram } from '../../coach/avatar'
 import type { Toon } from '../../coach/toon/heads'
 
@@ -118,20 +119,6 @@ export class CoachTalk {
   }
 }
 
-const scratch = typeof document === 'undefined' ? null : document.createElement('canvas')
-
-/** Pixel art onto the canvas, crisp, under the headroom. */
-function layer(ctx: CanvasRenderingContext2D, art: Art): void {
-  if (!scratch) return
-  scratch.width = art.w
-  scratch.height = art.h
-  const img = new ImageData(art.w, art.h)
-  new Uint32Array(img.data.buffer).set(art.px)
-  scratch.getContext('2d')?.putImageData(img, 0, 0)
-  ctx.imageSmoothingEnabled = false
-  ctx.drawImage(scratch, 0, HEADROOM * PAINT_SCALE, art.w * PAINT_SCALE, art.h * PAINT_SCALE)
-}
-
 /** The images a bobblehead's head is drawn from, loaded once each. */
 const images = new Map<string, HTMLImageElement>()
 export function headImage(src: string): HTMLImageElement {
@@ -144,22 +131,40 @@ export function headImage(src: string): HTMLImageElement {
   }
   return img
 }
-const ready = (img: HTMLImageElement) => img.complete && img.naturalWidth > 0
+const loaded = (img: HTMLImageElement) => img.complete && img.naturalWidth > 0
+
+/** The pictures a body's head is drawn from: a caricature's head and jaw, or a custom coach's photo. */
+export function headSources(body: CoachBody): string[] {
+  if (body.kind !== 'bobble') return []
+  const h = body.head
+  return h.kind === 'toon' ? [h.head, h.jaw] : h.kind === 'photo' ? [h.src] : []
+}
+
+/**
+ * Whether everything the picture needs has loaded (or failed for good, when there's nothing to wait for), so a
+ * painting that's meant to last (Reduce Motion) doesn't leave a bobblehead with no head.
+ */
+export function headReady(body: CoachBody): boolean {
+  return headSources(body).every((src) => {
+    const img = headImage(src)
+    return loaded(img) || (img.complete && img.naturalWidth === 0)
+  })
+}
 
 const BOBBLE_LOOK = bobbleLook()
 /** A disc head, as wide as a caricature's face. */
 const DISC = 0.86
 /** The jaw's drop at its widest, as a share of the head. */
 const JAW_DROP = 0.06
-const NIGHT = '#111d36'
+const NIGHT = BRAND.night
 
 /** A bobblehead's head, its chin at (0, 0): `jaw` 0 shut .. 1 wide open. */
 function drawHead(ctx: CanvasRenderingContext2D, head: CoachHeadPic, size: number, jaw: number, font: string): void {
   if (head.kind === 'toon') {
     const h = headImage(head.head)
     const j = headImage(head.jaw)
-    if (ready(h)) ctx.drawImage(h, -size / 2, -size, size, size)
-    if (ready(j)) ctx.drawImage(j, -size / 2, -size + jaw * size * JAW_DROP, size, size)
+    if (loaded(h)) ctx.drawImage(h, -size / 2, -size, size, size)
+    if (loaded(j)) ctx.drawImage(j, -size / 2, -size + jaw * size * JAW_DROP, size, size)
     return
   }
   // no jaw to drop: the whole head gives a little with each syllable instead
@@ -172,7 +177,7 @@ function drawHead(ctx: CanvasRenderingContext2D, head: CoachHeadPic, size: numbe
   ctx.clip()
   if (head.kind === 'photo') {
     const img = headImage(head.src)
-    if (ready(img)) {
+    if (loaded(img)) {
       // the middle of the picture, square (custom coach photos are square already)
       const k = Math.min(img.naturalWidth, img.naturalHeight)
       ctx.drawImage(img, (img.naturalWidth - k) / 2, (img.naturalHeight - k) / 2, k, k, -d / 2, -d, d, d)
@@ -193,35 +198,103 @@ function drawHead(ctx: CanvasRenderingContext2D, head: CoachHeadPic, size: numbe
   ctx.restore()
 }
 
-/** The coach in a moment, onto `canvas`: pixels crisp, a bobblehead's head smooth between the body and the arms. */
-export function paintCoach(
-  canvas: HTMLCanvasElement,
-  body: CoachBody,
-  m: CoachMoment,
-  now: number,
-  spring: BobbleSpring,
-  o: { still: boolean; font: string },
-): void {
-  const W = COACH_SCENE.w * PAINT_SCALE
-  const H = (COACH_SCENE.h + HEADROOM) * PAINT_SCALE
-  if (canvas.width !== W) canvas.width = W
-  if (canvas.height !== H) canvas.height = H
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return
-  ctx.clearRect(0, 0, W, H)
-  if (body.kind === 'pixel') {
-    layer(ctx, drawCoachScene(body.avatar.look, body.avatar.face, m, now))
-    return
+/** Everything about a moment that changes the pixels: the pose, and the shout lines' flicker. */
+function pixelsKey(m: CoachMoment, now: number): string {
+  return `${JSON.stringify(m.pose)}|${m.gesture ?? ''}|${m.shouting ? Math.floor(now / 120) % 2 : '-'}`
+}
+
+/**
+ * Paints one coach onto one canvas, moment after moment. The pixels are drawn again only when the pose changes, into
+ * two layers kept between frames (the body, and the arms over a bobblehead's head); a frame that changes nothing
+ * paints nothing. A bobblehead's head is smooth, on its spring, between the two.
+ */
+export class CoachPainter {
+  readonly spring = new BobbleSpring()
+  private key = ''
+  private shown = ''
+  private chin = { x: 0, y: 0 }
+  private jaw = 0
+  private readonly bodyLayer: HTMLCanvasElement
+  private readonly armsLayer: HTMLCanvasElement
+  private readonly img = new ImageData(COACH_SCENE.w, COACH_SCENE.h)
+
+  constructor(
+    private readonly body: CoachBody,
+    private readonly font: string,
+  ) {
+    this.bodyLayer = layerCanvas()
+    this.armsLayer = layerCanvas()
+    // the head starts loading now, ready for the first paint
+    for (const src of headSources(body)) headImage(src)
   }
-  const scene = drawBobbleScene(BOBBLE_LOOK, body.bobble, m, now)
-  layer(ctx, scene.body)
-  const { rot, drop } = spring.at(now, m, o.still)
-  ctx.save()
-  ctx.imageSmoothingEnabled = true
-  ctx.imageSmoothingQuality = 'high'
-  ctx.translate(scene.chin.x * PAINT_SCALE, (scene.chin.y + HEADROOM + drop) * PAINT_SCALE)
-  ctx.rotate((rot * Math.PI) / 180)
-  drawHead(ctx, body.head, BOBBLE_HEAD.size * PAINT_SCALE, scene.jaw, o.font)
-  ctx.restore()
-  layer(ctx, scene.arms)
+
+  paint(canvas: HTMLCanvasElement, m: CoachMoment, now: number, still: boolean): void {
+    const body = this.body
+    const key = pixelsKey(m, now)
+    if (key !== this.key) {
+      this.key = key
+      if (body.kind === 'pixel') {
+        this.put(this.bodyLayer, drawCoachScene(body.avatar.look, body.avatar.face, m, now))
+      } else {
+        const scene = drawBobbleScene(BOBBLE_LOOK, body.bobble, m, now)
+        this.put(this.bodyLayer, scene.body)
+        this.put(this.armsLayer, scene.arms)
+        this.chin = scene.chin
+        this.jaw = scene.jaw
+      }
+    }
+    const { rot, drop } = body.kind === 'bobble' ? this.spring.at(now, m, still) : { rot: 0, drop: 0 }
+    // the head on its spring moves between pixel changes; a still pixel coach needs nothing painted
+    const shown = `${key}|${rot.toFixed(1)}|${drop}|${headReady(body)}`
+    if (shown === this.shown) return
+    this.shown = shown
+
+    const W = COACH_SCENE.w * PAINT_SCALE
+    const H = (COACH_SCENE.h + HEADROOM) * PAINT_SCALE
+    if (canvas.width !== W) canvas.width = W
+    if (canvas.height !== H) canvas.height = H
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    ctx.clearRect(0, 0, W, H)
+    this.lay(ctx, this.bodyLayer)
+    if (body.kind !== 'bobble') return
+    ctx.save()
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = 'high'
+    ctx.translate(this.chin.x * PAINT_SCALE, (this.chin.y + HEADROOM + drop) * PAINT_SCALE)
+    ctx.rotate((rot * Math.PI) / 180)
+    drawHead(ctx, body.head, BOBBLE_HEAD.size * PAINT_SCALE, this.jaw, this.font)
+    ctx.restore()
+    this.lay(ctx, this.armsLayer)
+  }
+
+  /** Whether a painting can be left as it is for good: the head's pictures are in. */
+  get complete(): boolean {
+    return headReady(this.body)
+  }
+
+  private put(layer: HTMLCanvasElement, art: Art): void {
+    new Uint32Array(this.img.data.buffer).set(art.px)
+    layer.getContext('2d')?.putImageData(this.img, 0, 0)
+  }
+
+  /** A layer of pixels onto the canvas, crisp, under the headroom. */
+  private lay(ctx: CanvasRenderingContext2D, layer: HTMLCanvasElement): void {
+    ctx.imageSmoothingEnabled = false
+    ctx.drawImage(layer, 0, HEADROOM * PAINT_SCALE, COACH_SCENE.w * PAINT_SCALE, COACH_SCENE.h * PAINT_SCALE)
+  }
+}
+
+function layerCanvas(): HTMLCanvasElement {
+  const c = document.createElement('canvas')
+  c.width = COACH_SCENE.w
+  c.height = COACH_SCENE.h
+  return c
+}
+
+/** A line that isn't the one just said, if `next` can give one in a few tries. */
+export function freshLine(next: () => string | null, last: string | null, tries = 8): string | null {
+  let line = next()
+  for (let i = 1; i < tries && line !== null && line === last; i++) line = next()
+  return line
 }

@@ -14,8 +14,10 @@ describe('the coach’s bubble', () => {
   it('writes the line out as the coach says it, the whole line there for a screen reader', () => {
     motion(false)
     const talk = new CoachTalk(1, 0)
-    render(<CoachBubble talk={talk} name="Drill Sergeant" />)
+    const { container } = render(<CoachBubble talk={talk} name="Drill Sergeant" />)
     expect(screen.queryByTestId('hero-coach')).toBeNull()
+    // the bubble's room is kept before the first line, so the page doesn't move when it comes
+    expect(container.firstElementChild!.className).toContain('min-h-24')
     act(() => talk.say('Saddle. Now.', 0))
     const bubble = screen.getByTestId('hero-coach')
     expect(bubble.textContent).toContain('Drill Sergeant')

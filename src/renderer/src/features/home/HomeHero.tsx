@@ -23,7 +23,7 @@ import type { ScheduledWorkout } from '@core/workout/schedule'
 import { PlannedWorkoutDialog } from '../plan/PlannedWorkoutDialog'
 import { Velodrome } from './Velodrome'
 import { CoachBubble } from './InfieldCoach'
-import { sayAgain, useCoachBody, useCoachTalk } from './use-coach-talk'
+import { useCoachBody, useCoachTalk } from './use-coach-talk'
 
 // Only fetched when someone cranks him all the way.
 const TwoWolves = onDemand(() => import('../../brand/hog/TwoWolves').then((m) => m.TwoWolves))
@@ -63,12 +63,13 @@ export function HomeHero({
   // your own he has the place to himself, and your coach yells at him (and you)
   const [hogLabel] = useState(() => hogLine(TRACK_QUIPS))
   const hog = { id: HOG.id, label: riders.length === 0 ? `${HOG.name}, doing laps while you don't` : hogLabel, lapS: HOG_LAP_S, lane: HOG_LANE, scale: HOG_SCALE, head: <HogHead /> }
-  // fresh lines from whoever the rider picked, shouted from the infield: at Sir Loin (and you) on a week with no rides
+  // fresh lines from whoever the rider picked, shouted from the infield: on a week with no rides, half of them at Sir
+  // Loin (and you), the rest the coach's own get-on-the-bike lines, so a coach with few taunts isn't stuck on them
   const noRides = riders.length === 0
-  const nextLine = useCallback(
-    () => (noRides ? rivalTaunt(persona.meta.id) : (previewLine(persona, { spice: coach.spice, profanity: coach.profanity, trigger: 'ride_start', rideKinds: ['workout'], withoutFacts: ['workoutName'] })?.text ?? null)),
-    [noRides, persona, coach.spice, coach.profanity],
-  )
+  const nextLine = useCallback(() => {
+    const own = previewLine(persona, { spice: coach.spice, profanity: coach.profanity, trigger: 'ride_start', rideKinds: ['workout'], withoutFacts: ['workoutName'] })?.text ?? null
+    return noRides && (own === null || Math.random() < 0.5) ? rivalTaunt(persona.meta.id) : own
+  }, [noRides, persona, coach.spice, coach.profanity])
   const talk = useCoachTalk(persona.meta.id, coach.enabled ? nextLine : null)
   const body = useCoachBody(persona.meta.id, persona.meta.name)
   const { crankable, hogSpeed, onCrank, wolves, closeWolves } = useCrank()
@@ -110,12 +111,12 @@ export function HomeHero({
       </div>
       <div className="mx-auto flex w-full max-w-xl flex-col items-center">
         {/* the coach, in the infield, shouting at you to get on the bike: the bubble sits above the track, so nothing on the boards is hidden */}
-        {talk && <CoachBubble talk={talk} name={persona.meta.name} />}
+        {talk && <CoachBubble talk={talk.talk} name={persona.meta.name} />}
         <Velodrome
           riders={riders}
           hog={hog}
           head={<RiderHead photo={rider.photo} initials={riderInitials(rider.name)} />}
-          coach={talk ? { talk, body, onClick: () => sayAgain(talk, nextLine) } : undefined}
+          coach={talk ? { talk: talk.talk, body, onClick: talk.again, label: `Another line from ${persona.meta.name}` } : undefined}
           hogSpeed={hogSpeed}
           onCrank={crankable ? onCrank : undefined}
           className="w-full"
