@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.2.9',
+    title: 'Race predictions at the top of Community, from your own race pace on every gradient.',
+    points: [
+      'Your crew race prediction rides the coming course at the pace you rode each gradient in your past races, read from your race rides.',
+      "See how it's worked out, and change what goes into it: your FTP for racing, weight, bike, pacing, how much faster you'll be and more.",
+      "The coach chat no longer hangs on an empty reply: it says what happened, and a reply cut short tells you so.",
+      "The coach knows which race on your calendar is your crew's, and leaves its day and name to the crew.",
+    ],
+  },
+  {
     version: '2.2.8',
     title: 'CrankHog fits the iPhone better, and the web app picks up a new version on its own.',
     points: [
