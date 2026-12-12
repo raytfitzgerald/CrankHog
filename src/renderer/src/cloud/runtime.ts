@@ -73,6 +73,8 @@ const dirty = new Set<string>()
 let full = true
 let timer: ReturnType<typeof setTimeout> | null = null
 let running: Promise<void> | null = null
+/** A pass was asked for while one was running (a write in an after-sync hook, say): go again once it's done. */
+let again = false
 let waitingForRide: (() => void) | null = null
 let allow = new Set<string>()
 
@@ -88,7 +90,10 @@ export async function runNow(): Promise<void> {
   timer = null
   const { status } = cloudStore.getState()
   if (!sync || !status.available || !status.signedIn || !status.email) return
-  if (running) return running
+  if (running) {
+    again = true
+    return running
+  }
   const ride = rideStore.getState()
   if (ride.active || ride.saving) {
     // the ride comes first; go as soon as it's over
@@ -125,6 +130,9 @@ export async function runNow(): Promise<void> {
       cloudStore.setState({ syncing: false, lastError: e instanceof Error ? e.message : String(e) })
     } finally {
       running = null
+      // what changed while it ran (a race ride's summary read in a hook) goes up now, not at the next tick
+      if (again && (dirty.size > 0 || full)) schedule(AFTER_CHANGE_MS)
+      again = false
     }
   })()
   return running

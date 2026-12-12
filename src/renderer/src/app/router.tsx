@@ -72,7 +72,11 @@ const wardrobeRoute = createRoute({
 const communityRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/community',
-  validateSearch: (s: Record<string, unknown>): { tab?: string } => (typeof s.tab === 'string' ? { tab: s.tab } : {}),
+  // the tab, and `predictions: 'open'` to open Race predictions at the top (from a crew race's pacing plan)
+  validateSearch: (s: Record<string, unknown>): { tab?: string; predictions?: 'open' } => ({
+    ...(typeof s.tab === 'string' ? { tab: s.tab } : {}),
+    ...(s.predictions === 'open' ? { predictions: 'open' as const } : {}),
+  }),
   component: CommunityPage,
 })
 const friendRideRoute = createRoute({ getParentRoute: () => rootRoute, path: '/community/ride/$activityId', component: FriendRidePage })

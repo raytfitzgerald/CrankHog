@@ -1,13 +1,14 @@
-// The rider's own past races, under their pacing plan: the ones that tune
-// their line (core/crew-race/calibrate.ts), each with its real split beside
-// the model's, a switch for the ones found in their rides, and a way to add
-// one by hand (a race from before intervals.icu, or one synced from Strava,
-// which intervals.icu can't pass on). Only the rider sees these: the crew
-// sees only the line.
+// The rider's own past races, in Race predictions: the ones that set the
+// effort their line is ridden at (core/crew-race/calibrate.ts), each with its
+// real split, the power and effort it took, and what the model says for it now
+// (how close it comes, with the rider's own numbers), a switch for the ones found in their rides, and a way to add one
+// by hand (a race from before intervals.icu, or one synced from Strava, which
+// intervals.icu can't pass on). Only the rider sees these: the crew sees only
+// the line.
 import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { formatSplit } from '@core/crew-race/book'
-import { tuningWords, type NotCounted, type Tuning, type TunedRace } from '@core/crew-race/calibrate'
+import { effortPct, tuningWords, type NotCounted, type Tuning, type TunedRace } from '@core/crew-race/calibrate'
 import { RACE_KIND_LABEL, RACE_KINDS, type RaceKind } from '@core/crew-race/types'
 import { distanceUnit, elevationUnit, formatElevation, formatLongDistance } from '@core/units'
 import { dateKey } from '@core/workout/schedule'
@@ -19,14 +20,27 @@ import { useNow } from '../../../ui/useNow'
 const NOT_COUNTED: Record<NotCounted, string> = {
   off: 'Not counted',
   'no-ftp': 'No FTP in CrankHog then',
-  'off-the-scale': 'Too far off the model to be a race effort',
+  'off-the-scale': 'Too far from a race effort to count',
 }
 
 const MI_M = 1609.344
 const FT_M = 0.3048
 
-const pct = (x: number) => `${x >= 1 ? '+' : '−'}${Math.abs(Math.round((x - 1) * 1000) / 10)} %`
 const day = (at: number) => new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+
+/** How close the model comes to a race with the rider's numbers, "Model 2:48:10, 1.0 % fast". */
+function fitWords(race: TunedRace): string {
+  if (race.fitS == null) return race.usual !== null ? `Usual for its length: ${effortPct(race.usual)}` : ''
+  const off = Math.round(((race.fitS - race.splitS) / race.splitS) * 1000) / 10
+  return `Model ${formatSplit(race.fitS, true)}${Math.abs(off) < 0.5 ? ', spot on' : `, ${Math.abs(off)} % ${off < 0 ? 'fast' : 'slow'}`}`
+}
+
+/** How close the model comes to the rider's races on average, for tuning their numbers against them. */
+function fitSummary(tuning: Tuning, own: boolean): string | null {
+  if (tuning.fitError == null) return null
+  const off = Math.round(tuning.fitError * 1000) / 10
+  return `With your numbers the model comes within ${off} % of your races on average, each worked out ${own ? 'at the effort you set' : 'from your other races'}, without knowing its own time. Change your drag area, rolling resistance, bike, pacing or drafting above and watch these move: the numbers that bring them closest are the ones to keep. FTP and race-day weight are for your coming races only.`
+}
 
 function RaceRow({ race }: { race: TunedRace }) {
   const units = useSettings((s) => s.units)
@@ -48,9 +62,14 @@ function RaceRow({ race }: { race: TunedRace }) {
       <div className="order-last col-span-2 sm:order-none sm:col-span-1 sm:text-right">
         <div className="font-display tabular-nums">
           {formatSplit(race.splitS, true)}
-          {race.modelS !== null && <span className="text-ink-faint"> vs {formatSplit(race.modelS, true)}</span>}
+          {race.powerW !== null && race.effort !== null && (
+            <span className="text-ink-faint">
+              {' '}
+              · {race.powerW} W, {effortPct(race.effort)}
+            </span>
+          )}
         </div>
-        <div className="text-xs text-ink-dim">{race.notCounted ? NOT_COUNTED[race.notCounted] : race.ratio !== null ? `${pct(race.ratio)} on the model` : ''}</div>
+        <div className="text-xs text-ink-dim">{race.notCounted ? NOT_COUNTED[race.notCounted] : fitWords(race)}</div>
       </div>
       {race.from === 'found' ? (
         <Switch checked={race.notCounted !== 'off'} onChange={toggle} label="Counts" />
@@ -133,13 +152,25 @@ function AddPastRace({ onDone }: { onDone: () => void }) {
   )
 }
 
-/** The past races that tune this rider's line, under their pacing plan. */
-export function PastRaces({ tuning, modelS }: { tuning: Tuning; modelS: number }) {
+/**
+ * The past races that set the effort this rider's line is ridden at, in Race predictions; `share` and `usual` are that
+ * effort and the usual one on their next race, `raceName`, unless they set their own effort for it (`own`).
+ */
+export function PastRaces({ tuning, share, usual, own = false, raceName = '' }: { tuning: Tuning; share: number; usual: number; own?: boolean; raceName?: string }) {
   const [adding, setAdding] = useState(false)
   return (
-    <div className="mt-3 space-y-2" data-testid="past-races">
-      <div className="eyebrow">Tuned to your races</div>
-      <p className="text-ink-dim">{tuningWords(tuning, formatSplit(modelS, true))}</p>
+    <div className="space-y-2" data-testid="past-races">
+      <div className="eyebrow">Your past races</div>
+      <p className="text-ink-dim">
+        {own
+          ? `You set your own effort, so your races don’t set it. ${tuning.count > 0 ? `They show ${effortPct(usual * tuning.factor)} of FTP for ${raceName || 'this race'}.` : ''}`.trim()
+          : `${raceName ? `${raceName}: ` : ''}${tuningWords(tuning, share, usual)}`}
+      </p>
+      {fitSummary(tuning, own) && (
+        <p className="text-ink-dim" data-testid="past-races-fit">
+          {fitSummary(tuning, own)}
+        </p>
+      )}
       {tuning.races.length > 0 && (
         <ul>
           {tuning.races.map((r) => (
@@ -148,7 +179,7 @@ export function PastRaces({ tuning, modelS }: { tuning: Tuning; modelS: number }
         </ul>
       )}
       <p className="text-xs text-ink-faint">
-        Triathlons are found in your outdoor rides from intervals.icu: a ride that starts within half an hour of a swim ending, and ends within half an hour of a run starting. Add any other race by hand. Only you see these; the crew sees your line.
+        Each race’s power is worked out from its split, its length and climbing, your weight and bike then, the way the model rides a course. Triathlons are found in your outdoor rides from intervals.icu: a ride that starts within half an hour of a swim ending, and ends within half an hour of a run starting. Add any other race by hand. Only you see these; the crew sees your line.
       </p>
       {adding ? (
         <AddPastRace onDone={() => setAdding(false)} />

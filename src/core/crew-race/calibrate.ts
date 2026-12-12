@@ -1,12 +1,15 @@
-// A rider's own races tune their line. The model rides a course from FTP,
-// weight and the road's physics, but every rider is off from it in ways a
-// device can't see: a position slipperier or not than the settings say, how
-// hard they really race, what a course's turns and aid stations cost them.
-// Their past bike splits say how far off, for them: each is ridden again by
-// the model, with the FTP and weight they had then, on a course of the same
-// length and climbing, and the real time over the model's is that race's
-// ratio. The line takes the usual ratio (recent races count more), pulled
-// towards none at all while there are few.
+// A rider's own races set how hard their line is ridden. The model rides a
+// course from FTP, weight and the road's physics at the effort a typical
+// rider in a crew holds for a race that long, but riders race harder or
+// easier than that: holding back for the run, a first long race, no power
+// meter to pace by. Their past bike splits say how hard, for them: each is
+// ridden again by the model, with the FTP and weight they had then, on a
+// course of the same length and climbing, to find the average power the real
+// split took, and that over the FTP is the effort the race shows. Its ratio
+// to the usual effort for a race that long is that race's say; the line takes
+// the usual ratio (recent races count more), pulled towards the usual effort
+// while there are few. A share of FTP, unlike a time, means the same on a
+// flat course and a hilly one.
 //
 // Past races are found in the outdoor rides synced from intervals.icu (a
 // ride with a swim ending just before it and a run starting just after it is
@@ -15,7 +18,7 @@
 import type { ProfilePoint } from '../routes/model'
 import type { SportGroup } from '../sport/group'
 import { dateKey, type DateKey } from '../workout/schedule'
-import { predictSplit, type Prediction, type RiderModel } from './predict'
+import { powerForSplit, predictSplit, raceIntensity, type Effort, type Pacing, type RiderModel } from './predict'
 import type { RaceKind } from './types'
 
 export interface PastRace {
@@ -36,37 +39,80 @@ export interface PastRace {
   day?: DateKey
 }
 
-/** Why a past race doesn't count: the rider turned it off, CrankHog had no FTP for them then, or it's too far off the model to be a race effort. */
+/** Why a past race doesn't count: the rider turned it off, CrankHog had no FTP for them then, or its effort is too far from a race's to be one. */
 export type NotCounted = 'off' | 'no-ftp' | 'off-the-scale'
 
 export interface TunedRace extends PastRace {
-  /** The model's split for it, with the rider as they were then, s; null when it couldn't be ridden. */
+  /** The model's split for it at the usual effort, with the rider as they were then, s; null when it couldn't be ridden. */
   modelS: number | null
-  /** The real split over the model's. */
+  /** The average power the real split took, as the model rides the course, W; null when it couldn't be ridden. */
+  powerW: number | null
+  /** That power over the FTP they had then: the effort the race shows. */
+  effort: number | null
+  /** The usual effort for a race that long, as a share of FTP. */
+  usual: number | null
+  /** The race's effort over the usual one. */
   ratio: number | null
+  /** How much it counts (half as much a year on), when it counts. */
+  weight: number | null
   /** Null when it counts. */
   notCounted: NotCounted | null
+  /**
+   * The model's split for it now, with the rider's own numbers and the effort their other races show (or the one they
+   * set), s (`withFits`): what the model would have said without knowing this race.
+   */
+  fitS?: number | null
 }
 
 export interface Tuning {
-  /** What the model's prediction is multiplied by: 1 with no races. */
+  /** What the usual effort is multiplied by for a kind of race the rider has no race of (predict.ts `Effort`): 1 with no races. */
   factor: number
+  /** For each kind of race the rider has raced: the weighted average share of FTP they rode it at, and how much those races count. */
+  byKind?: Partial<Record<RaceKind, { share: number; weight: number }>>
   /** How many races count. */
   count: number
   /** Every past race, newest first. */
   races: TunedRace[]
+  /** How far the model's splits for the races that count are from the real ones, on average, as a share (`withFits`). */
+  fitError?: number | null
 }
 
-/** How the races are weighed: a race is worth half as much a year on, and the model's own answer counts as half a race. */
+/** How the model rides a past race besides its kind: the rider's pacing and drafting. */
+export interface RideAs {
+  pacing?: Pacing
+  draft?: number
+}
+
+/** The factor on the usual effort and the share for each kind of race, from the races that count (`tuneFromRaces`). */
+function combine(counted: readonly { kind: RaceKind; effort: number; ratio: number; weight: number }[]): Pick<Tuning, 'factor' | 'byKind'> {
+  let sumW = 0
+  let sumLog = 0
+  const kinds: Partial<Record<RaceKind, { sumW: number; sumShare: number }>> = {}
+  for (const r of counted) {
+    sumW += r.weight
+    sumLog += r.weight * Math.log(r.ratio)
+    const k = (kinds[r.kind] ??= { sumW: 0, sumShare: 0 })
+    k.sumW += r.weight
+    k.sumShare += r.weight * r.effort
+  }
+  const raw = Math.exp(sumLog / (sumW + TUNING.priorWeight))
+  const byKind: NonNullable<Tuning['byKind']> = {}
+  for (const [kind, k] of Object.entries(kinds) as [RaceKind, { sumW: number; sumShare: number }][]) byKind[kind] = { share: k.sumShare / k.sumW, weight: k.sumW }
+  return { factor: counted.length > 0 ? Math.min(TUNING.max, Math.max(TUNING.min, raw)) : 1, byKind }
+}
+
+const counts = (r: TunedRace): r is TunedRace & { effort: number; ratio: number; weight: number } => r.notCounted === null && r.effort !== null && r.ratio !== null && r.weight !== null
+
+/** How the races are weighed: a race is worth half as much a year on, and the usual effort counts as half a race. */
 export const TUNING = {
   priorWeight: 0.5,
   halfLifeDays: 365,
   /** The factor is never more than this far either way. */
-  min: 0.8,
-  max: 1.3,
-  /** A ratio outside these isn't taken as a race effort (a ride mistaken for a race, a time typed wrong). */
-  ratioLo: 0.75,
-  ratioHi: 1.5,
+  min: 0.65,
+  max: 1.25,
+  /** An effort ratio outside these isn't taken as a race (a ride mistaken for one, a time typed wrong). */
+  ratioLo: 0.5,
+  ratioHi: 1.35,
 } as const
 
 /** The grade of a made-up course's climbs, %. The model comes within a few per cent of a real course with this. */
@@ -220,35 +266,51 @@ export function findPastRaces(activities: readonly ActivityForRaces[]): PastRace
 }
 
 /**
- * How the rider's past races tune the model: each ridden again with `riderAt` its day (null: no FTP then, so it
- * can't be), on a stand-in course of its length and climbing, and the real split over the model's taken as that
- * race's ratio. The factor is the weighted geometric mean of the ratios that count, each weighing half as much a year
- * on, with the model's own answer (a ratio of 1) counted as half a race, and kept within 0.8 to 1.3.
+ * How hard the rider's past races say they race: each ridden again with `riderAt` its day (null: no FTP then, so it
+ * can't be), on a stand-in course of its length and climbing, for the average power its real split took; that over
+ * the FTP then is its effort, and its effort over the usual one for a race that long its ratio. A race of the kind
+ * they're racing sets the effort itself (`byKind`: the races' weighted average share, the usual effort counting as a
+ * quarter of a race beside them, predict.ts `RACE_PRIOR`); for a kind they haven't raced, the factor on the usual
+ * effort is the weighted geometric mean of all the ratios, the usual counting as half a race, kept within 0.65 to
+ * 1.25. Each race weighs half as much a year on.
  */
-export function tuneFromRaces(races: readonly PastRace[], riderAt: (at: number) => RiderModel | null, now: number, off: ReadonlySet<string> = new Set()): Tuning {
-  let sumW = 0
-  let sumLog = 0
-  let count = 0
+export function tuneFromRaces(races: readonly PastRace[], riderAt: (at: number) => RiderModel | null, now: number, off: ReadonlySet<string> = new Set(), ride: RideAs = {}): Tuning {
   const tuned = [...races]
     .sort((a, b) => b.at - a.at)
     .map((race): TunedRace => {
       const rider = riderAt(race.at)
-      const p = rider ? predictSplit(standInCourse(race.distanceM, race.climbM), rider, { kind: race.kind, bunch: false, tempC: null }) : null
-      const modelS = p ? p.seconds : null
-      const ratio = modelS ? race.splitS / modelS : null
-      const notCounted: NotCounted | null = off.has(race.id) ? 'off' : ratio === null ? 'no-ftp' : ratio < TUNING.ratioLo || ratio > TUNING.ratioHi ? 'off-the-scale' : null
-      if (notCounted === null && ratio !== null) {
-        const ageDays = Math.max(0, (now - race.at) / 86_400_000)
-        const w = 0.5 ** (ageDays / TUNING.halfLifeDays)
-        sumW += w
-        sumLog += w * Math.log(ratio)
-        count++
-      }
-      return { ...race, modelS, ratio, notCounted }
+      const course = standInCourse(race.distanceM, race.climbM)
+      const setup = { kind: race.kind, bunch: false, tempC: null, ...ride }
+      const model = rider ? predictSplit(course, rider, setup) : null
+      const powerW = rider && model ? powerForSplit(course, rider, setup, race.splitS) : null
+      const effort = rider && powerW !== null ? powerW / rider.ftpW : null
+      const usual = rider && model ? raceIntensity(race.kind, race.splitS) : null
+      const ratio = effort !== null && usual ? effort / usual : null
+      const notCounted: NotCounted | null = off.has(race.id) ? 'off' : !model ? 'no-ftp' : ratio === null || ratio < TUNING.ratioLo || ratio > TUNING.ratioHi ? 'off-the-scale' : null
+      const weight = notCounted === null ? 0.5 ** (Math.max(0, (now - race.at) / 86_400_000) / TUNING.halfLifeDays) : null
+      return { ...race, modelS: model ? model.seconds : null, powerW: powerW === null ? null : Math.round(powerW), effort, usual, ratio, weight, notCounted }
     })
-  const raw = Math.exp(sumLog / (sumW + TUNING.priorWeight))
-  const factor = Math.min(TUNING.max, Math.max(TUNING.min, raw))
-  return { factor: count > 0 ? factor : 1, count, races: tuned }
+  const counted = tuned.filter(counts)
+  return { ...combine(counted), count: counted.length, races: tuned }
+}
+
+/**
+ * Each past race with the model's split for it now (`fitS`): the rider as they were then, on its stand-in course, with
+ * their own numbers (bike, drag, tyres, pacing, drafting) and the effort the line would ride its kind at if this race
+ * weren't there (`effortOf` given the tuning from their other races; the effort they set, when they did). Left out of
+ * its own effort, it shows what the model would have said, so changing a number moves it and the rider can tune their
+ * numbers until their races agree; `fitError` is how far off they are on average.
+ */
+export function withFits(tuning: Tuning, riderAt: (at: number) => RiderModel | null, effortOf: (kind: RaceKind, others: Pick<Tuning, 'factor' | 'byKind'>) => Effort, ride: RideAs = {}): Tuning {
+  const counted = tuning.races.filter(counts)
+  const races = tuning.races.map((race) => {
+    const rider = riderAt(race.at)
+    const others = combine(counted.filter((r) => r.id !== race.id))
+    const p = rider ? predictSplit(standInCourse(race.distanceM, race.climbM), rider, { kind: race.kind, bunch: false, tempC: null, ...ride }, effortOf(race.kind, others)) : null
+    return { ...race, fitS: p ? p.seconds : null }
+  })
+  const offs = races.filter((r) => r.notCounted === null && r.fitS != null).map((r) => Math.abs(r.fitS! / r.splitS - 1))
+  return { ...tuning, races, fitError: offs.length ? offs.reduce((a, b) => a + b, 0) / offs.length : null }
 }
 
 /**
@@ -277,40 +339,37 @@ export const addedRaceAt = (day: DateKey): number => utcMidnight(day) + 12 * HOU
  */
 export const onRaceDay = (day: DateKey, at: number): boolean => at >= utcMidnight(day) - 14 * HOUR && at < utcMidnight(day) + 36 * HOUR
 
-/** A prediction tuned by `factor`: the split and every point of its timeline that much longer, the speed that much lower. The power is the model's, as the pacing plan has it. */
-export function applyTuning(p: Prediction, factor: number): Prediction {
-  if (factor === 1) return p
-  return {
-    ...p,
-    seconds: Math.round(p.seconds * factor),
-    speedMps: p.speedMps / factor,
-    timeline: p.timeline.map((x) => ({ distM: x.distM, s: Math.round(x.s * factor * 10) / 10 })),
-  }
-}
+/** A share of FTP as a whole percentage, "68 %". */
+export const effortPct = (share: number): string => `${Math.round(share * 100)} %`
 
-/** What the past races say about the line, in a sentence, with the model's own split as `modelSplit` says it. */
-export function tuningWords(tuning: Tuning, modelSplit: string): string {
-  if (tuning.count === 0) return 'No race of yours tunes your line yet, so it’s the model’s alone, and the crew sees a wider spread on it.'
-  const off = Math.round(Math.abs(tuning.factor - 1) * 1000) / 10
+/**
+ * What the past races say about the effort the line is ridden at, in a sentence: `share` is that effort on this race,
+ * `usual` the usual one for it.
+ */
+export function tuningWords(tuning: Tuning, share: number, usual: number): string {
+  if (tuning.count === 0) return `No race of yours sets your effort yet, so your line is ridden at ${effortPct(share)} of FTP, what riders in crews usually hold for a race this long, and the crew sees a wider spread on it.`
   const races = `${tuning.count} race${tuning.count === 1 ? '' : 's'} of yours`
-  if (off < 0.5) return `Your line is the model’s (${modelSplit}): ${races} agree with it.`
-  return `${races} ${tuning.count === 1 ? 'puts' : 'put'} your line ${off} % ${tuning.factor > 1 ? 'slower' : 'faster'} than the model’s ${modelSplit}.`
+  if (Math.abs(share - usual) < 0.005) return `Your line is ridden at ${effortPct(share)} of FTP, the usual effort for a race this long: ${races} ${tuning.count === 1 ? 'agrees' : 'agree'} with it.`
+  return `Your line is ridden at ${effortPct(share)} of FTP, the effort ${races} ${tuning.count === 1 ? 'shows' : 'show'}, where riders in crews usually hold ${effortPct(usual)} for a race this long.`
 }
 
 /**
- * A short fingerprint of the races that tune the line (each one counted, with when it was, its split, length and
- * climbing): when it changes (a race found, added, edited, turned off or on), the line is set again at once (card.ts
- * `retuneDue`). A found race goes by its start in ms and an added one by the day the rider gave, so every device
- * makes the same fingerprint whatever its time zone. 'none' when no race counts. Only a hash: the card the crew reads
- * says nothing of how many races there are.
+ * A short fingerprint of what sets the line's effort and the rider's own numbers: the races counted (each with when it
+ * was, its split, length and climbing) and `inputs` (inputs.ts `inputsKey`, '' with none of their own). When it
+ * changes (a race found, added, edited, turned off or on, a number of their own set or cleared), the line is set
+ * again at once (card.ts `retuneDue`). A found race goes by its start in ms and an added one by the day the rider gave,
+ * so every device makes the same fingerprint whatever its time zone. 'none' when no race counts and the rider set none
+ * of their own. Only a hash: the card the crew reads says nothing of how many races there are, or what was set.
  */
-export function tuningKey(tuning: Tuning): string {
+export function tuningKey(tuning: Tuning, inputs = ''): string {
   const counted = tuning.races.filter((r) => r.notCounted === null)
-  if (counted.length === 0) return 'none'
-  const text = counted
+  if (counted.length === 0 && !inputs) return 'none'
+  const races = counted
     .map((r) => `${r.id}:${r.from === 'added' ? (r.day ?? dateKey(r.at)) : r.at}:${r.splitS}:${Math.round(r.distanceM)}:${Math.round(r.climbM)}`)
     .sort()
     .join('|')
+  // the effort model's own mark, so lines tuned the old way (by time) are set again with this one
+  const text = `effort|${races}${inputs ? `#${inputs}` : ''}`
   let h = 2166136261
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619)
   return (h >>> 0).toString(36)

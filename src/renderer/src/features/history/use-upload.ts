@@ -6,6 +6,7 @@ import type { RideSummary } from '@core/ride/types'
 import type { OutboxItemDto } from '@shared/ipc/contract'
 import { sendRideToStrava } from '../../db/rides-repo'
 import { bridge } from '../../platform/bridge'
+import { ipcErrorText } from '../../platform/ipc-error'
 
 /** The queue's item for this ride and provider, or null when it has none. */
 export function useUpload(rideId: string, provider: OutboxItemDto['provider']): OutboxItemDto | null {
@@ -31,9 +32,7 @@ export interface StravaSendControl {
   send: () => Promise<void>
 }
 
-/** IPC errors come wrapped by Electron: the rider only needs main's own words. */
-export const ipcErrorText = (e: unknown): string =>
-  (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': /, '').replace(/^Error: /, '')
+export { ipcErrorText }
 
 /** Sending a saved ride to Strava from its page in History; the ride is null while the page loads it. */
 export function useStravaSend(rideId: string, ride: RideSummary | null | undefined): StravaSendControl {

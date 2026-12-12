@@ -53,6 +53,7 @@ export const INVOKE_CHANNELS = [
   'intervals.clear',
   'intervals.planned',
   'intervals.activities',
+  'intervals.activityFit',
   'intervals.putWorkout',
   'intervals.deleteWorkout',
   'google.status',

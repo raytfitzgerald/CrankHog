@@ -18,13 +18,15 @@ export const RACE_CARD_VERSION = 1
  * The line model (core/crew-race/predict.ts and calibrate.ts) this version sets lines with. 2: race roads, the course's
  * overhead, a training stress budget for a triathlon's pacing, an FTP checked against recent power, and the rider's own
  * past races. 3: intervals.icu's eFTP as one more estimate of that power, and a past race's own day left out of the FTP
- * it's graded with (renderer community/crew-race.ts `estimatedFtpAt`). A line set by an older model is set again at
+ * it's graded with (renderer community/crew-race.ts `estimatedFtpAt`). 4: the rider's own races set the effort the line is
+ * ridden at rather than stretching its time, one effort equation for every kind of race (about 68 % of FTP for a three-hour 70.3, 61 % for a seven-hour full), drafting as a share of drag, and the
+ * rider's own numbers (core/crew-race/inputs.ts). A line set by an older model is set again at
  * once, inside the week's band, so a better model doesn't wait for Monday; an older device never sets again a newer
  * model's line, so two devices never take turns. So anything that changes a line or its tuning for the same rider and
  * race (what feeds `riderAt`, the race finder, the model) is a new model: two versions working it out differently would
  * otherwise retune each other's lines, at any distance, on every sync.
  */
-export const LINE_MODEL = 3
+export const LINE_MODEL = 4
 /** How many weeks of lines the card keeps. */
 export const CARD_WEEKS = 16
 /** The database takes a card up to this, bytes of jsonb text (supabase/migrations/*_crew_races.sql). */
@@ -119,6 +121,13 @@ export interface RaceCard {
   /** When a retune last recalculated the weeks before it, ms: the chart's earlier lines are the model's with what's known now. */
   rebuiltAt?: number
   /**
+   * How many past races' ride summaries (pace.ts) the device that set the line held, when it rode on the rider's past
+   * race pace, and its fingerprint without them (`tunedBase`): a device with everything else the same but fewer
+   * summaries (ones that haven't synced to it yet) leaves the line alone for a while (`pacesHeld`).
+   */
+  paces?: number
+  tunedBase?: string
+  /**
    * The first week the chart's weeks before the rider's first line were filled from (`earlierWeeks`): a rider who joins
    * late still shows how their training moved the line. Cards from before it say none, and are filled once.
    */
@@ -200,7 +209,23 @@ export function readRaceCard(raw: unknown): RaceCard | null {
     tuned: str(c.tuned, 40),
     ...(num(c.rebuiltAt) !== null ? { rebuiltAt: num(c.rebuiltAt)! } : {}),
     ...(typeof c.filledFrom === 'string' && DAY_KEY.test(c.filledFrom) ? { filledFrom: c.filledFrom } : {}),
+    ...(num(c.paces) !== null && num(c.paces)! > 0 ? { paces: Math.round(num(c.paces)!) } : {}),
+    ...(str(c.tunedBase, 40) ? { tunedBase: str(c.tunedBase, 40)! } : {}),
   }
+}
+
+/** How long a device leaves a line set from summaries it hasn't got: they sync in minutes, so one never coming can't freeze it. */
+export const PACES_WAIT_MS = 86_400_000
+
+/**
+ * A line on past race pace set by a device that held more ride summaries than this one, with everything else the
+ * same (`tunedBase`): this device is waiting for them to sync, so it leaves the line to that device, for a day after
+ * it was last set at most. Never when this device's line isn't on race pace (`own` null), or anything else differs (a
+ * race turned off, a number set): then this device's line is the rider's choice, and goes up.
+ */
+export function pacesHeld(card: RaceCard | null, own: { base: string; paces: number } | null, now: number): boolean {
+  if (!card?.paces || !card.tunedBase || !own) return false
+  return card.tunedBase === own.base && card.paces > own.paces && now - card.at < PACES_WAIT_MS
 }
 
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/
@@ -267,6 +292,11 @@ export function nextRaceCard(
      * Monday, tuned as now), s, by week; a week left out is scaled as the line is.
      */
     history?: Readonly<Record<DateKey, number | null>>
+    /** The rider turned off the coach moving their line: the take's note and spread stand, its move is none. */
+    noShift?: boolean
+    /** How many past races' ride summaries this device holds, and its fingerprint without them (`RaceCard.paces`, `tunedBase`), when the line rides on their pace. */
+    paces?: number
+    tunedBase?: string
   },
 ): RaceCard {
   const hold = (): RaceCard =>
@@ -281,7 +311,8 @@ export function nextRaceCard(
   if (prev?.line && !retake && !retune && !lineDue(prev, at.now, at.basis)) return { ...prev, at: at.now, status }
   // a take carries over from a device with AI for two weeks at most: after that the line goes on the model alone
   const kept = prev?.coach && at.now - prev.coach.at <= TAKE_KEEP_MS ? prev.coach : null
-  const used = coach ?? kept
+  const taken = coach ?? kept
+  const used = taken && at.noShift ? { ...taken, shiftPct: 0 } : taken
   const take = used ? boundTake(used) : { shiftPct: 0, spread: 1 }
   // on the same race a line moves from its anchor by a tenth at most six days or more after the anchor was set, by
   // the coach's take before then, its spread by a quarter (the database holds it to that, from its own record:
@@ -326,6 +357,7 @@ export function nextRaceCard(
     tuned: at.tuned ?? prev?.tuned ?? null,
     ...(retune ? { rebuiltAt: at.now } : prev?.rebuiltAt !== undefined ? { rebuiltAt: prev.rebuiltAt } : {}),
     ...(prev?.filledFrom !== undefined ? { filledFrom: prev.filledFrom } : {}),
+    ...(at.paces ? { paces: at.paces, ...(at.tunedBase ? { tunedBase: at.tunedBase } : {}) } : {}),
   }
 }
 

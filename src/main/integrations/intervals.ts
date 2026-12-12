@@ -1,7 +1,7 @@
 // intervals.icu: personal API key (Basic auth, username "API_KEY").
 // Athlete id "0" means "the owner of this key".
 import type { SecretStore } from '../secrets/secret-store'
-import { HttpError, requestJson, requestText } from './http'
+import { HttpError, requestBytes, requestJson, requestText } from './http'
 
 /** A planned ride from the athlete's intervals.icu calendar, trimmed to what CrankHog uses. */
 export interface PlannedWorkoutEvent {
@@ -126,6 +126,26 @@ export class IntervalsClient {
     const res = await requestJson<unknown>(url.toString(), { headers: { authorization: basicAuth(c.apiKey) } })
     if (!Array.isArray(res)) throw new Error('intervals.icu returned something other than a list of events')
     return res.flatMap(toPlanned).slice(0, MAX_EVENTS)
+  }
+
+  /**
+   * One activity as a FIT file, the one intervals.icu makes of it (always
+   * FIT, whatever was uploaded): a past race's bike leg, for the rider's
+   * pace by grade (Race predictions → Advanced). An activity it got from
+   * Strava, or one it may not pass on, comes back refused.
+   */
+  async activityFit(id: string): Promise<Uint8Array<ArrayBuffer>> {
+    const c = this.secrets.getJson<IntervalsConfig>(SECRET)
+    if (!c) throw new Error('intervals.icu is not configured')
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) throw new Error('Not an activity id')
+    try {
+      return await requestBytes(`${this.api}/activity/${encodeURIComponent(id)}/fit-file`, { headers: { authorization: basicAuth(c.apiKey) }, maxBytes: 30_000_000 })
+    } catch (e) {
+      if (e instanceof HttpError && (e.status === 403 || e.status === 404 || e.status === 422)) throw new Error('intervals.icu won’t pass this ride’s file on (one it got from Strava, or from Garmin, which it may not share).', { cause: e })
+      if (e instanceof HttpError && e.status === 401) throw new Error('intervals.icu didn’t take your API key: check it in Settings → Integrations.', { cause: e })
+      if (e instanceof HttpError && e.status === 429) throw new Error('intervals.icu is busy with too many requests just now: try again in a few minutes.', { cause: e })
+      throw e
+    }
   }
 
   /**

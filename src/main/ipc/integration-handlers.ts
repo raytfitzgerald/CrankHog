@@ -69,6 +69,7 @@ export function registerIntegrationHandlers(deps: {
   })
   handle('intervals.planned', async ({ oldest, newest }) => ({ events: await intervals.plannedWorkouts(oldest, newest) }))
   handle('intervals.activities', async ({ oldest, newest }) => intervals.activities(oldest, newest))
+  handle('intervals.activityFit', async ({ id }) => ({ bytes: await intervals.activityFit(id) }))
   handle('intervals.putWorkout', async ({ eventId, workout }) => intervals.putPlannedWorkout(workout, eventId))
   handle('intervals.deleteWorkout', async ({ eventId }) => {
     await intervals.deletePlannedWorkout(eventId)
