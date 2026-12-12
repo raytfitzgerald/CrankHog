@@ -1,17 +1,25 @@
 // A rider's card in a crew race: what their own device puts up for the crew
 // after each sync. Their line (the predicted bike split the book's odds come
 // from), how training's going, and the lines before it. Never their rides,
-// power, FTP or weight.
+// power, FTP or weight: what the line was worked out from goes up only as a
+// fingerprint (`fed`) and the hour of the newest change behind it (`seen`),
+// both changed only when the line moves, so they say no more than the line's
+// own time does.
 //
-// The line follows the rider's training: the model's prediction is worked
-// out again after every ride that syncs (CrankHog's own, or one intervals.icu
-// brings in from outdoors or another trainer), and the line moves when it
+// The line follows everything it's worked out from: a ride that syncs
+// (CrankHog's own, or one intervals.icu brings in from outdoors or another
+// trainer), an FTP or weight change, the bike and drag, the race-day heat,
+// and once a day what time changes (the 90 days of power it reads). The
+// model's prediction is worked out again then, and the line moves when it
 // comes out 10 s or more off (Ray's decision, December 2026). The AI coach
 // looks once a week, on Monday, and their take rides on every line that week.
 // Each bet keeps the line and odds it was taken at, so a move never changes a
-// bet already made. The database holds every move to the week's band around
-// its anchor. A change to the race itself (its course, its kind) sets a fresh
-// line at once.
+// bet already made. The database holds every move to the band around its
+// anchor, the line the last week's move set: a twentieth until six days on,
+// then a tenth, and the first move after that is the next week's move and
+// the new anchor (Monday's line, or a change on the sixth day, which then
+// holds Monday's to a twentieth of it). A change to the race itself (its
+// course, its kind) sets a fresh line at once.
 import type { PmcRow } from '../metrics/pmc'
 import { mondayOf } from '../plan-import/model'
 import { addDays, dateKey, dateKeyToMs, type DateKey } from '../workout/schedule'
@@ -52,8 +60,26 @@ export const LINE_MIN_S = 60
 export const LINE_MAX_S = 172_800
 /** Six days: an anchor this old lets the line move by WEEKLY_MOVE, and the line then is the new anchor. */
 export const WEEK_GAP_MS = 6 * 86_400_000
-/** A ride that moves the model by less than this, s, leaves the line where it is, so it doesn't flicker. */
+/** A change that moves the model by less than this, s, leaves the line where it is, so it doesn't flicker. */
 export const LIVE_MIN_MOVE_S = 10
+/**
+ * How long a line another device set from something newer than this device knows of is left alone: that device's
+ * data reaches this one at its next sync, and moving the line now would only move it back.
+ */
+export const LAG_HOLD_MS = 5 * 60_000
+
+/**
+ * What a device would work the line out from now, besides the race (`basis`) and the past races and numbers tuning it
+ * (`tuned`): `fed`, a fingerprint of its rides, FTP history, weight, bike and drag, the race-day heat and the UTC day,
+ * and `asOf`, the newest of its rides, FTP and weight changes, rounded up to the hour (`toHour`), ms (null with none).
+ */
+export interface LineFeed {
+  fed: string
+  asOf: number | null
+}
+
+/** A time rounded up to the hour, as a card carries the newest change behind its line: no closer than the line's own time. */
+export const toHour = (ms: number): number => Math.ceil(ms / 3_600_000) * 3_600_000
 
 /** A rider's anchor as the database keeps it: the line a week's move set, s, and when, ms. */
 export interface HeldLine {
@@ -134,10 +160,11 @@ export interface RaceCard {
   paces?: number
   tunedBase?: string
   /**
-   * The newest ride the device that set the line knew of, its start in ms (CrankHog's own, or one synced from
-   * intervals.icu): a device that knows a newer one works the line out again (`followDue`). A device that hasn't synced
-   * that ride yet knows none newer, so it never moves the line back. Cards from before it say none.
+   * What the line was worked out from (`LineFeed.fed`): a device whose own differs works it out again (`followDue`).
+   * Changed only when the line moves; cards from before it say none.
    */
+  fed?: string
+  /** The newest ride, FTP or weight change the device that set the line knew of, to the hour (`LineFeed.asOf`). */
   seen?: number
   /**
    * The first week the chart's weeks before the rider's first line were filled from (`earlierWeeks`): a rider who joins
@@ -223,6 +250,7 @@ export function readRaceCard(raw: unknown): RaceCard | null {
     ...(typeof c.filledFrom === 'string' && DAY_KEY.test(c.filledFrom) ? { filledFrom: c.filledFrom } : {}),
     ...(num(c.paces) !== null && num(c.paces)! > 0 ? { paces: Math.round(num(c.paces)!) } : {}),
     ...(str(c.tunedBase, 40) ? { tunedBase: str(c.tunedBase, 40)! } : {}),
+    ...(str(c.fed, 40) ? { fed: str(c.fed, 40)! } : {}),
     ...(num(c.seen) !== null ? { seen: num(c.seen)! } : {}),
   }
 }
@@ -250,7 +278,7 @@ export function boundTake(t: { shiftPct: number; spread: number }): { shiftPct: 
 
 /**
  * Whether the line is set afresh now, with this week's coach's take: none yet, a new week since it was set, a changed
- * race, or a line an older model set. Between those, a ride moves it (`followDue`).
+ * race, or a line an older model set. Between those, any change in what it's worked out from moves it (`followDue`).
  */
 export function lineDue(card: RaceCard | null, now: number, basis: string): boolean {
   if (!card?.line) return true
@@ -260,12 +288,15 @@ export function lineDue(card: RaceCard | null, now: number, basis: string): bool
 }
 
 /**
- * Whether this device knows a ride newer than the newest the line was set with (`newest`, its start in ms): then the
- * model is worked out again and the line follows it, inside the week's band. A card from before `seen` follows the
- * first ride this device knows of.
+ * Whether what this device would work the line out from (`feed`) differs from what it was set from: then the model is
+ * worked out again and the line follows it, inside the week's band. Not while another device's line, set in the last
+ * `LAG_HOLD_MS` from something newer than this device knows of, waits for that to sync here. A card from before `fed`
+ * is worked out again once.
  */
-export function followDue(card: RaceCard | null, newest: number | null): boolean {
-  return !!card?.line && newest !== null && newest > (card.seen ?? -Infinity)
+export function followDue(card: RaceCard | null, feed: LineFeed | null, now: number): boolean {
+  if (!card?.line || !feed || card.fed === feed.fed) return false
+  const behind = card.seen !== undefined && (feed.asOf === null || feed.asOf < card.seen)
+  return !(behind && now - card.at < LAG_HOLD_MS)
 }
 
 /**
@@ -287,9 +318,10 @@ export function takeDue(card: RaceCard | null, now: number): boolean {
 
 /**
  * The card after this sync. When the line is due (`lineDue`), a new line from the model's prediction with the coach's
- * take, noting the line before it and this week's value; after a ride this device hadn't seen (`follow`), the same,
- * with the coach's take as the week has it, unless the line would move by less than `LIVE_MIN_MOVE_S`; otherwise the
- * line stays as it is and only the training word changes. No prediction (no course yet) drops the line.
+ * take, noting the line before it and this week's value; after a change in what it's worked out from (`follow`), the
+ * same, with the coach's take as the week has it, unless the line would move by less than `LIVE_MIN_MOVE_S` (then the
+ * card keeps the `fed` and `seen` it had); otherwise the line stays as it is and only the training word changes. No
+ * prediction (no course yet) drops the line.
  *
  * `coach` is this device's take; a device without AI passes null and keeps the last take there was (an iPhone
  * syncing first on a Monday doesn't wipe the Mac's coach). With no prediction, the last line on the same race holds. `retake` replaces this week's line with one that has this
@@ -323,10 +355,10 @@ export function nextRaceCard(
     /** How many past races' ride summaries this device holds, and its fingerprint without them (`RaceCard.paces`, `tunedBase`), when the line rides on their pace. */
     paces?: number
     tunedBase?: string
-    /** This device knows a ride the line wasn't set with (`followDue`): the line follows the model now. */
+    /** What the line is worked out from changed (`followDue`): the line follows the model now. */
     follow?: boolean
-    /** The newest ride this device knows of, its start in ms (`RaceCard.seen`). */
-    seen?: number
+    /** What this device works the line out from (`RaceCard.fed`, `seen`). */
+    feed?: LineFeed
   },
 ): RaceCard {
   const hold = (): RaceCard =>
@@ -339,8 +371,9 @@ export function nextRaceCard(
   const retake = !!(at.retake && coach && prev?.line && prev.basis === at.basis && takeDue(prev, at.now))
   const retune = !!(at.retune && prev?.line && prev.basis === at.basis)
   const due = !prev?.line || retake || retune || lineDue(prev, at.now, at.basis)
-  const seen = at.seen ?? prev?.seen
-  const withSeen = seen !== undefined ? { seen } : {}
+  const fed = at.feed?.fed ?? prev?.fed
+  const seen = at.feed ? (at.feed.asOf ?? undefined) : prev?.seen
+  const withSeen = { ...(fed !== undefined ? { fed } : {}), ...(seen !== undefined ? { seen } : {}) }
   if (!due && !at.follow) return { ...prev!, at: at.now, status }
   // a take carries over from a device with AI for two weeks at most: after that the line goes on the model alone
   const kept = prev?.coach && at.now - prev.coach.at <= TAKE_KEEP_MS ? prev.coach : null
@@ -362,8 +395,9 @@ export function nextRaceCard(
   const spread = model.sigmaS * take.spread
   const inWeek = held && !weekly ? clamp(spread, held.sigmaS * (1 - SPREAD_MOVE), held.sigmaS * (1 + SPREAD_MOVE)) : spread
   const sigmaS = Math.max(1, Math.round(clamp(inWeek, centerS * SPREAD_MIN, centerS * SPREAD_MAX)))
-  // a ride that hardly moves the model leaves the line (and its spread) as it is, noting the ride as seen
-  if (!due && Math.abs(centerS - prev!.line!.centerS) < LIVE_MIN_MOVE_S) return { ...prev!, at: at.now, status, ...withSeen }
+  // a change that hardly moves the model leaves the line (and its spread) as it is, and what it was worked out from: a
+  // card never says something changed without its line moving (the device keeps that to itself, renderer `workedOut`)
+  if (!due && Math.abs(centerS - prev!.line!.centerS) < LIVE_MIN_MOVE_S) return { ...prev!, at: at.now, status }
   const week = mondayOf(at.today)
   // a retune recalculates the weeks before it with what's known now (`history`, the coach's take as now; a week the
   // device couldn't ride again scaled as the line is), so the chart shows the training rather than the correction
@@ -376,7 +410,7 @@ export function nextRaceCard(
       return { week: w.week, s: h != null && h > 0 ? Math.round(h * (1 + take.shiftPct / 100)) : Math.round(w.s * scale) }
     })
   const weeks = [...before, { week, s: centerS }].sort((a, b) => a.week.localeCompare(b.week)).slice(-CARD_WEEKS)
-  // how far it has moved this week: from the line last week left. A line already set this week (a ride's move, a
+  // how far it has moved this week: from the line last week left. A line already set this week (a change's move, a
   // retake) carries the week's start along; the week's first line moved from the last one; a retune moved from last
   // week's line as it's recalculated (none: no move to show)
   const lastWeek = before.filter((w) => w.week < week).sort((a, b) => a.week.localeCompare(b.week)).at(-1)

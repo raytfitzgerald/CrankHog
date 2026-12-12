@@ -585,7 +585,7 @@ export function RaceTab({
 
       {!raced && (
         <Card>
-          <CardHeader title="The projected line" subtitle="Everyone’s predicted bike split. Lines move after every ride; the change is this week’s." />
+          <CardHeader title="The projected line" subtitle="Everyone’s predicted bike split. Lines move with every ride, FTP and weight change; the change is this week’s." />
           <CardBody className="space-y-4">
             {race.bikeCourse ? <ProjectedLine entries={entries} me={me} /> : <p className="text-sm text-ink-dim">Predictions come once the race has a bike course.</p>}
             <PredictionList entries={entries} me={me} />
