@@ -68,7 +68,7 @@ describe('finding riders by name', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Add Jo as a friend' }))
     })
     expect(askRider).toHaveBeenCalledWith('jo')
-    expect(screen.getByRole('status').textContent).toBe('Asked Jo. They’ll see it under Community → Friends.')
+    expect(screen.getByRole('status').textContent).toBe('Asked Jo. They’ll see it in their Community Inbox.')
     expect(screen.getByTestId('found-rider').textContent).toBe('JJoYou asked')
     expect(refreshCommunity).toHaveBeenCalled()
   })

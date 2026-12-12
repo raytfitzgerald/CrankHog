@@ -6,7 +6,7 @@
 --   otherwise, so nobody on an older version, with no way to turn it off,
 --   turns up in a search.
 -- - search_riders(q) finds riders with a word in their name starting with each
---   word of q: anyone findable, and this rider's own friends, requests either
+--   word of q, for a rider with a profile of their own (one in Community): anyone findable, and this rider's own friends, requests either
 --   way and crew-mates whatever their switch says. Each comes with their name
 --   and photo only (what a friend request already shows), where they stand with
 --   this rider, how many friends they share, and whether they share a crew.
@@ -63,7 +63,8 @@ end $$;
  * Riders whose name has a word starting with each word of the search (up to
  * four words, two letters or more in all), with where they stand with this
  * rider: 'friend', 'incoming' (they asked), 'outgoing' (this rider asked) or
- * 'none'. Too short a search finds nobody and isn't counted.
+ * 'none'. Too short a search, or one by an account with no profile (never in
+ * Community), finds nobody and isn't counted.
  */
 create or replace function public.search_riders(p_query text)
 returns table (user_id uuid, display_name text, photo text, relation text, friends_in_common integer, shares_crew boolean)
@@ -79,7 +80,9 @@ begin
     select w from regexp_split_to_table(lower(trim(left(coalesce(p_query, ''), 60))), '\s+') as w
     where w <> '' limit 4
   );
-  if char_length(array_to_string(words, '')) < 2 or public.is_banned(me) then
+  -- only a rider in Community searches it, as only one there is found: no profile, no names
+  if char_length(array_to_string(words, '')) < 2 or public.is_banned(me)
+     or not exists (select 1 from public.profiles p where p.user_id = me) then
     return;
   end if;
   perform public.count_towards_limit(me, 'rider_search', 300);

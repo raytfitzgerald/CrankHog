@@ -124,6 +124,19 @@ describe.skipIf(!LIVE)('finding riders by name, against a local Supabase', () =>
     expect(sql(`select findable from public.profiles where user_id = '${uid.b}'`)).toBe('f')
   })
 
+  it('finds nobody for an account with no profile (never in Community), and counts nothing', async () => {
+    const g = new CloudApi(cfg, memoryStorage())
+    const email = `g-${run}@crankhog.test`
+    const at = Date.now()
+    await g.sendCode(email)
+    await g.verifyCode(email, await codeFor(cfg.mail, email, at))
+    expect(await g.community.searchRiders(tag)).toEqual([])
+    expect(sql(`select count(*) from public.community_limits l join auth.users u on u.id = l.user_id where u.email = '${email}'`)).toBe('0')
+    // once it's in Community, it finds them
+    await g.community.saveProfile({ displayName: `Gus ${tag}`, photo: null, ftpW: null, weightKg: null, shareRides: true, status: null, card: null })
+    expect(await g.community.searchRiders(`ana ${tag}`)).toHaveLength(1)
+  })
+
   it('counts 300 searches a day, and only searches it runs', async () => {
     sql(`insert into public.community_limits (user_id, what, n) values ('${uid.e}', 'rider_search', 299)`)
     expect(await search('e', 'x')).toEqual([])

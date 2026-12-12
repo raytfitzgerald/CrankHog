@@ -34,7 +34,7 @@ describe('finding riders by name', () => {
   })
 
   it('says what happened, by name', () => {
-    expect(askedFoundWords('Jo', 'requested')).toBe('Asked Jo. They’ll see it under Community → Friends.')
+    expect(askedFoundWords('Jo', 'requested')).toBe('Asked Jo. They’ll see it in their Community Inbox.')
     expect(askedFoundWords('Jo', 'accepted')).toBe('You and Jo are friends now: they had already asked.')
     expect(askedFoundWords('Jo', 'not_found')).toBe('Couldn’t ask Jo: they can’t be found by name any more.')
   })
