@@ -77,7 +77,8 @@ describe('bridges', () => {
     expect(prep.at).toBe(123)
     expect(prep.bridges).toEqual([{ fromM: plan.bridges[0]!.fromM, toM: plan.bridges[0]!.toM, name: 'Route du Lac' }])
     expect(prep.heights).toHaveLength(1)
-    expect(prep.heights[0]).toMatchObject({ why: 'bridge', ele: [100, 100], changeM: 20 })
+    // from 40 m short of the bridge to 40 m past it: the reach a terrain model smears the dip up the approaches
+    expect(prep.heights[0]).toMatchObject({ why: 'bridge', atM: [952.5, 992.5, 1307.5, 1347.5], ele: [100, 100, 100, 100], changeM: 20 })
     // the trainer no longer feels the dip
     const before = buildRoute(dipping, { name: 'x', source: 'gpx' })
     const after = buildRoute(applyPrep(dipping, prep), { name: 'x', source: 'gpx' })
@@ -121,6 +122,17 @@ describe('bridges', () => {
     expect(prep.heights).toEqual([])
   })
 
+  it('makes nothing of a broken map line (far across the world, or not numbers), and quickly', () => {
+    const start = performance.now()
+    const broken = [
+      { coords: [pos(1000), [lonAt(1000) + 90, LAT + 40] as LonLat], cls: 'primary' },
+      { coords: [pos(1000), [Number.NaN, LAT] as LonLat], cls: 'primary' },
+      { coords: [[Number.POSITIVE_INFINITY, 0] as LonLat, pos(1300)], cls: 'primary' },
+    ]
+    expect(planPrep(dipping, map({ bridges: broken, roads: broken.map((b) => ({ ...b, name: 'X' })) })).bridges).toEqual([])
+    expect(performance.now() - start).toBeLessThan(2000)
+  })
+
   it('joins short breaks (an expansion joint, a node off the line)', () => {
     const pieces = [{ coords: along(1000, 1140), cls: 'minor' }, { coords: along(1165, 1300), cls: 'minor' }]
     const plan = planPrep(dipping, map({ bridges: pieces }))
@@ -131,7 +143,41 @@ describe('bridges', () => {
   it('lays a bridge the route starts on level at its far end', () => {
     const start = road(3000, (m) => (m < 280 ? 70 : 100))
     const prep = finishPrep(planPrep(start, map({ bridges: [{ coords: along(0, 300), cls: 'primary' }] })), flatGround, 0)
-    expect(prep.heights[0]).toMatchObject({ why: 'bridge', ele: [100, 100] })
+    expect(prep.heights[0]).toMatchObject({ why: 'bridge', ele: [100, 100, 100] })
+    expect(prep.heights[0]!.atM![0]).toBe(0)
+  })
+
+  it('leaves a steady climb or descent over a bridge alone: the line from end to end is the road', () => {
+    for (const grade of [0.06, 0.11, -0.11, -0.14]) {
+      const steady = road(2000, (m) => 500 + grade * m)
+      const prep = finishPrep(planPrep(steady, map({ bridges: [{ coords: along(1000, 1060), cls: 'minor' }] })), () => 400, 0)
+      expect(prep.heights).toEqual([])
+      expect(prep.bridges).toEqual([])
+    }
+  })
+
+  it('leaves a road that comes down to a river and climbs out again alone (a barometer has it right)', () => {
+    // down at 8 % to the bridge, level across it, up at 8 % the other side
+    const shape = (m: number) => (m < 1000 ? 200 - 0.08 * (1000 - m) : m < 1100 ? 200 : 200 + 0.08 * (m - 1100))
+    const valley = road(3000, shape)
+    // the terrain has the river 10 m down under the bridge
+    const river: TerrainSampler = (lon) => {
+      const m = (lon - LON0) * MX
+      return shape(m) - (m > 1020 && m < 1080 ? 10 : 0)
+    }
+    const prep = finishPrep(planPrep(valley, map({ bridges: [{ coords: along(1000, 1100), cls: 'primary' }] })), river, 0)
+    expect(prep.heights).toEqual([])
+    // the ground drops away under it, though: the 3D view builds it
+    expect(prep.bridges).toHaveLength(1)
+  })
+
+  it('lays the whole dip a terrain model smears past the ends, with no notch before the deck', () => {
+    // the water at 80 m reaches 35 m up each approach
+    const smeared = road(3000, (m) => (m > 965 && m < 1335 ? 80 : 100))
+    const prep = finishPrep(planPrep(smeared, map({ bridges: [bridge] })), valley(1000, 1300), 0)
+    const fixed = applyPrep(smeared, prep)
+    const around = fixed.filter((p) => p.distM > 900 && p.distM < 1400).map((p) => p.ele!)
+    expect(Math.min(...around)).toBeGreaterThan(99.5)
   })
 })
 
@@ -141,7 +187,7 @@ describe('water with no bridge on the map', () => {
   it('lays the dip straight and builds a bridge there', () => {
     const dipping = road(3000, (m) => (m > 1020 && m < 1280 ? 80 : 100))
     const prep = finishPrep(planPrep(dipping, map({ water: [lake(1000, 1300)] })), flatGround, 0)
-    expect(prep.heights).toMatchObject([{ why: 'water', ele: [100, 100], changeM: 20 }])
+    expect(prep.heights).toMatchObject([{ why: 'water', ele: [100, 100, 100, 100], changeM: 20 }])
     expect(prep.bridges).toHaveLength(1)
     expect(prep.bridges[0]!.name).toBeUndefined()
   })
@@ -153,6 +199,15 @@ describe('water with no bridge on the map', () => {
     expect(finishPrep(planPrep(level, map({ water: [lake(1000, 1300)] })), flatGround, 0)).toMatchObject({ bridges: [], heights: [] })
   })
 
+  it('leaves a lakeshore road alone where it runs a few metres inside the water on a steep descent', () => {
+    // 11 % down the shore, 3 m inside the lake for 80 m
+    const shore = road(2000, (m) => 300 - 0.11 * m)
+    const lake: LonLat[][] = [[pos(960, -300), pos(1040, -300), pos(1040, 3), pos(960, 3), pos(960, -300)]]
+    const plan = planPrep(shore, map({ water: [lake] }))
+    expect(plan.water).toHaveLength(1)
+    expect(finishPrep(plan, flatGround, 0)).toMatchObject({ bridges: [], heights: [] })
+  })
+
   it('leaves water under a bridge on the map to the bridge', () => {
     const dipping = road(3000, (m) => (m > 1020 && m < 1280 ? 80 : 100))
     const plan = planPrep(dipping, map({ bridges: [{ coords: along(1000, 1300), cls: 'primary' }], water: [lake(1010, 1290)] }))
@@ -162,6 +217,11 @@ describe('water with no bridge on the map', () => {
 
 describe('missing heights', () => {
   const terrain: TerrainSampler = (lon) => 200 + (lon - LON0) * MX * 0.02 // a steady 2 % climb from 200 m
+
+  it('reads a file far too long for Math.max(...points)', () => {
+    const long = Array.from({ length: 200_000 }, (_, i) => ({ lat: LAT, lon: lonAt(i * 0.5), ele: 100 + (i % 7), distM: i * 0.5 }))
+    expect(planPrep(long, emptyCourseMap()).missing).toEqual([])
+  })
 
   it('takes all of them from the terrain when the file has none, or has them all the same', () => {
     for (const ele of [() => null, () => 0]) {
@@ -250,6 +310,28 @@ describe('applyPrep', () => {
     expect(sparse.map((p) => p.ele)).toEqual([100, 100, 100])
   })
 
+  it('lays a patch at the positions it lists, straight between them', () => {
+    const pts = road(1000, () => 100, 100)
+    const out = applyPrep(pts, { heights: [{ why: 'bridge', fromM: 250, stepM: 0, atM: [250, 300, 700, 750], ele: [100, 120, 120, 100], changeM: 20 }] })
+    const at = (m: number) => out.find((p) => Math.abs(p.distM - m) < 0.6)!.ele!
+    expect(at(250)).toBeCloseTo(100, 6)
+    expect(at(300)).toBeCloseTo(120, 6)
+    expect(at(500)).toBeCloseTo(120, 6)
+    expect(at(750)).toBeCloseTo(100, 6)
+    expect(at(900)).toBe(100)
+  })
+
+  it('ignores a patch that makes no sense rather than bending the route', () => {
+    const pts = road(500, () => 100)
+    for (const bad of [
+      { why: 'bridge' as const, fromM: 0, stepM: 0, atM: [300, 200], ele: [1, 2], changeM: 0 },
+      { why: 'bridge' as const, fromM: 0, stepM: 0, atM: [100, 200, 300], ele: [1, 2], changeM: 0 },
+      { why: 'missing' as const, fromM: 0, stepM: 0, ele: [1, 2], changeM: 0 },
+      { why: 'missing' as const, fromM: 0, stepM: 10, ele: [1, Number.NaN], changeM: 0 },
+    ])
+      expect(applyPrep(pts, { heights: [bad] })).toEqual(pts)
+  })
+
   it('changes nothing without a prep', () => {
     const pts = road(500, () => 100)
     expect(applyPrep(pts, undefined)).toEqual(pts)
@@ -328,7 +410,8 @@ describe('reading the map', () => {
     expect(keys.filter((k) => k.z === PLACE_ZOOM).length).toBeGreaterThanOrEqual(1)
     const plan = planPrep(pts, map({ bridges: [{ coords: along(1000, 1300), cls: 'primary' }] }))
     const where = terrainPositions(plan)
-    expect(Math.min(...where.map(([lon]) => (lon - LON0) * MX))).toBeCloseTo(plan.bridges[0]!.fromM - 40, 3)
+    // the bridge, its reach either side, and the road beyond the reach its trend is fitted to
+    expect(Math.min(...where.map(([lon]) => (lon - LON0) * MX))).toBeCloseTo(plan.bridges[0]!.fromM - 40 - 60, 3)
     expect(terrainTiles(where).every((k) => k.z === TERRAIN_ZOOM)).toBe(true)
     expect(terrainPositions(planPrep(road(3000, gently), emptyCourseMap()))).toEqual([])
   })

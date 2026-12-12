@@ -108,8 +108,18 @@ function readValue(buf: Uint8Array): TileValue | null {
 
 const TYPES = { 1: 'point', 2: 'line', 3: 'polygon' } as const
 
-/** A feature's command stream (MoveTo, LineTo, ClosePath, with zigzag deltas) as its points, lines or rings. */
-function readGeometry(cmds: readonly number[], type: TileFeature['type']): [number, number][][] {
+/** Points further outside the tile than this many tile widths are nonsense (a tile's buffer is a small fraction of one). */
+const OUTSIDE = 1
+/** Extents a tile may have: 4096 almost always, 256 to 16384 seen. */
+const MAX_EXTENT = 1 << 16
+
+/**
+ * A feature's command stream (MoveTo, LineTo, ClosePath, with zigzag deltas) as its points, lines or rings. A part
+ * with a point far outside the tile is left out; a stream that draws before it moves throws (the feature is skipped).
+ */
+function readGeometry(cmds: readonly number[], type: TileFeature['type'], extent: number): [number, number][][] {
+  const lo = -OUTSIDE * extent
+  const hi = (1 + OUTSIDE) * extent
   const out: [number, number][][] = []
   let x = 0
   let y = 0
@@ -127,13 +137,14 @@ function readGeometry(cmds: readonly number[], type: TileFeature['type']): [numb
           cur = []
           out.push(cur)
         }
-        cur!.push([x, y])
+        if (!cur) throw new Error('vector tile: LineTo before MoveTo')
+        cur.push([x, y])
       }
     } else if (id === 7) {
       if (cur && cur.length > 0) cur.push([cur[0]![0], cur[0]![1]])
     } else break
   }
-  return out.filter((g) => g.length > 0)
+  return out.filter((g) => g.length > 0 && g.every(([px, py]) => px >= lo && px <= hi && py >= lo && py <= hi))
 }
 
 function readLayer(buf: Uint8Array, wanted: ReadonlySet<string> | null): TileLayer | null {
@@ -155,28 +166,35 @@ function readLayer(buf: Uint8Array, wanted: ReadonlySet<string> | null): TileLay
     else r.skip(wire)
   }
   if (wanted && !wanted.has(name)) return null
+  // a layer that doesn't say how big its tile is can't be placed
+  if (!Number.isInteger(extent) || extent < 1 || extent > MAX_EXTENT) return null
   const features: TileFeature[] = []
   for (const f of raw) {
-    const fr = new Reader(f)
-    let tags: number[] = []
-    let type = 0
-    let cmds: number[] = []
-    while (!fr.done) {
-      const { field, wire } = fr.key()
-      if (field === 2 && wire === 2) tags = fr.packed()
-      else if (field === 3 && wire === 0) type = fr.varint()
-      else if (field === 4 && wire === 2) cmds = fr.packed()
-      else fr.skip(wire)
+    try {
+      const fr = new Reader(f)
+      let tags: number[] = []
+      let type = 0
+      let cmds: number[] = []
+      while (!fr.done) {
+        const { field, wire } = fr.key()
+        if (field === 2 && wire === 2) tags = fr.packed()
+        else if (field === 3 && wire === 0) type = fr.varint()
+        else if (field === 4 && wire === 2) cmds = fr.packed()
+        else fr.skip(wire)
+      }
+      const kind = TYPES[type as 1 | 2 | 3]
+      if (!kind) continue
+      const props: Record<string, TileValue> = {}
+      for (let k = 0; k + 1 < tags.length; k += 2) {
+        const key = keys[tags[k]!]
+        const value = values[tags[k + 1]!]
+        if (key !== undefined && value !== undefined && value !== null) props[key] = value
+      }
+      const geometry = readGeometry(cmds, kind, extent)
+      if (geometry.length) features.push({ type: kind, props, geometry })
+    } catch {
+      // one bad feature doesn't spoil the tile
     }
-    const kind = TYPES[type as 1 | 2 | 3]
-    if (!kind) continue
-    const props: Record<string, TileValue> = {}
-    for (let k = 0; k + 1 < tags.length; k += 2) {
-      const key = keys[tags[k]!]
-      const value = values[tags[k + 1]!]
-      if (key !== undefined && value !== undefined && value !== null) props[key] = value
-    }
-    features.push({ type: kind, props, geometry: readGeometry(cmds, kind) })
   }
   return { name, extent, features }
 }

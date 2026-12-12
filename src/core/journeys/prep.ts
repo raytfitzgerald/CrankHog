@@ -31,7 +31,11 @@ import { formatElevation, formatSpan, type UnitSystem } from '../units'
 import type { Bridge, Milestone } from './course'
 import { tileAt, tileToLonLat, type TileLayer, type TileValue } from './mvt'
 
-/** Bump when the prep is worked out differently: routes prepared before it are prepared again. */
+/**
+ * Bump when the prep is worked out differently: routes prepared before it are prepared again. An app keeps a prep
+ * from a newer version as it is (`v >= PREP_VERSION`), or an older and a newer device would take turns preparing a
+ * synced route every sync; so a newer prep must stay readable by older apps: add fields, never change one's meaning.
+ */
 export const PREP_VERSION = 1
 
 /** The zoom the roads, bridges and water are read at (the vector tiles' most detailed: nothing simplified away). */
@@ -81,14 +85,16 @@ export interface TileKey {
 export type HeightFix = 'bridge' | 'water' | 'missing'
 
 /**
- * New heights for a stretch of the route: evenly spaced from `fromM` (metres along the route from its first
- * point), `stepM` apart. Points in the stretch take the heights there; where the samples are further apart than
- * the file's points, points are added on the line.
+ * New heights for a stretch of the route, in metres along it from its first point: evenly spaced from `fromM`,
+ * `stepM` apart, or at `atM` where it's given (increasing; `fromM` is then its first and `stepM` 0). Points in the
+ * stretch take the heights there, straight between samples; where the samples are further apart than the file's
+ * points, points are added on the line.
  */
 export interface HeightPatch {
   why: HeightFix
   fromM: number
   stepM: number
+  atM?: number[]
   ele: number[]
   /** The most any height moved, m (how far the file dipped, for a bridge). */
   changeM: number
@@ -122,8 +128,12 @@ const ALIGN_DEG = 35
 const GAP_M = 25
 /** Shorter than this, it's a culvert as far as anyone riding can tell, m. */
 const MIN_M = 20
-/** How far past a bridge's end its height is looked for, m: a terrain model smears the valley a little past the abutment. */
+/** How far past a bridge's end a terrain model smears the valley up the approach, m: the deck's end heights come from beyond it. */
 const END_REACH_M = 40
+/** The road's own trend either side of a bridge is fitted over this much of it, past END_REACH_M, m. */
+const TREND_M = 60
+/** Less than this of road to fit a trend to, and the height at the reach is taken as it is, m. */
+const TREND_MIN_M = 20
 /** A bridge is kept only where the ground drops at least this far under its deck, m; the file's heights are laid only where they do. */
 const MIN_DROP_M = 4
 
@@ -247,6 +257,9 @@ function lineAngle(a: number, b: number): number {
   return Math.min(d, Math.PI - d)
 }
 
+/** The longest piece of a map line looked at, degrees (~11 km; a tile at ROAD_ZOOM is ~2.4 km across). */
+const MAX_SEGMENT_DEG = 0.1
+
 /** Map lines cut into segments, found by where they are (cells of 0.0005°, ~55 m). */
 class SegmentIndex {
   private static readonly CELL = 0.0005
@@ -257,6 +270,8 @@ class SegmentIndex {
       for (let k = 1; k < line.coords.length; k++) {
         const a = line.coords[k - 1]!
         const b = line.coords[k]!
+        // a road's piece within a tile is under a few km; anything else is a broken tile, not a road
+        if (![a[0], a[1], b[0], b[1]].every(Number.isFinite) || Math.abs(b[0] - a[0]) > MAX_SEGMENT_DEG || Math.abs(b[1] - a[1]) > MAX_SEGMENT_DEG) continue
         const n = this.segs.push({ a, b, line }) - 1
         const steps = Math.max(1, Math.ceil(Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])) / (SegmentIndex.CELL / 2)))
         const seen = new Set<string>()
@@ -374,7 +389,14 @@ export interface PrepPlan {
 /** The stretches of the route with no heights, or all of it when the file's are missing or all the same. */
 function missingStretches(points: readonly RoutePoint[], lengthM: number): PrepPlan['missing'] {
   const known = points.filter((p) => p.ele !== null).map((p) => p.ele!)
-  if (known.length === 0 || Math.max(...known) - Math.min(...known) < 0.01) return [{ fromM: 0, toM: lengthM, all: true }]
+  // a loop, not Math.max(...): a long file has more points than a call takes arguments
+  let lo = Infinity
+  let hi = -Infinity
+  for (const h of known) {
+    lo = Math.min(lo, h)
+    hi = Math.max(hi, h)
+  }
+  if (known.length === 0 || hi - lo < 0.01) return [{ fromM: 0, toM: lengthM, all: true }]
   const out: PrepPlan['missing'] = []
   for (let i = 0; i < points.length; i++) {
     if (points[i]!.ele !== null) continue
@@ -428,7 +450,7 @@ export function terrainPositions(plan: PrepPlan): LonLat[] {
     out.push(at(Math.max(0, Math.min(plan.lengthM, to))))
   }
   for (const s of plan.missing) add(s.fromM, s.toM, FILL_STEP_M)
-  for (const b of plan.bridges) add(b.fromM - END_REACH_M, b.toM + END_REACH_M, UNDER_STEP_M)
+  for (const b of plan.bridges) add(b.fromM - END_REACH_M - TREND_M, b.toM + END_REACH_M + TREND_M, UNDER_STEP_M)
   return out
 }
 
@@ -555,29 +577,87 @@ function smoothTerrain(v: readonly number[]): number[] {
 }
 
 /**
- * A bridge's deck between its ends, by bridges.mjs's rule: each end's height is the higher of the ground there and
- * just beyond it; a bridge the route starts or ends on is level at its other end's height. Null when neither end is
- * known.
+ * A bridge's (or a water crossing's) heights from its approach to its far side. Each end's height comes from the road's
+ * own trend just beyond the reach a terrain model smears a valley up the approach: a straight line fitted to the
+ * heights over TREND_M past END_REACH_M, carried to the end. So a steady climb carries straight on over the bridge, and
+ * a road that comes down to a river and climbs out again has its real valley, while a file that dives to the water
+ * gets the deck. The line runs from the height at the reach, to the deck's ends, to the height at the far reach: what a
+ * patch over the whole span lays. A stretch the route starts or ends on is level at its other end's height. Null when
+ * neither end is known. `skip`: heights not to fit to (another bridge's dip).
  */
-function deckOver(eleAt: (m: number) => number | null, a: number, b: number, lengthM: number): { from: number; to: number } | null {
-  const end = (m: number, beyond: number) => {
-    const here = eleAt(m)
-    const past = eleAt(Math.max(0, Math.min(lengthM, beyond)))
-    return here === null ? past : past === null ? here : Math.max(here, past)
+function deckOver(
+  eleAt: (m: number) => number | null,
+  a: number,
+  b: number,
+  lengthM: number,
+  skip: (m: number) => boolean = () => false,
+): { atM: number[]; ele: number[]; from: number; to: number } | null {
+  // the height at `to`, from a line fitted to the heights in [lo, hi]; the height at the reach itself when there's too little
+  const trend = (lo: number, hi: number, reach: number, to: number): number | null => {
+    const from = Math.max(0, lo)
+    const until = Math.min(lengthM, hi)
+    let n = 0
+    let sx = 0
+    let sy = 0
+    let sxx = 0
+    let sxy = 0
+    for (let m = from; m <= until + 1e-6; m += STEP_M) {
+      const h = skip(m) ? null : eleAt(m)
+      if (h === null) continue
+      n++
+      sx += m
+      sy += h
+      sxx += m * m
+      sxy += m * h
+    }
+    const den = n * sxx - sx * sx
+    if (until - from >= TREND_MIN_M && n >= 3 && Math.abs(den) > 1e-9) {
+      const slope = (n * sxy - sx * sy) / den
+      return (sy - slope * sx) / n + slope * to
+    }
+    return eleAt(Math.max(0, Math.min(lengthM, reach)))
   }
-  const atA = a <= 0 ? null : end(a, a - END_REACH_M)
-  const atB = b >= lengthM ? null : end(b, b + END_REACH_M)
+  const A = Math.max(0, a - END_REACH_M)
+  const B = Math.min(lengthM, b + END_REACH_M)
+  const atA = a <= 0 ? null : trend(a - END_REACH_M - TREND_M, a - END_REACH_M, a - END_REACH_M, a)
+  const atB = b >= lengthM ? null : trend(b + END_REACH_M, b + END_REACH_M + TREND_M, b + END_REACH_M, b)
   const from = atA ?? atB
   const to = atB ?? atA
-  return from === null || to === null ? null : { from, to }
+  if (from === null || to === null) return null
+  const atM: number[] = []
+  const ele: number[] = []
+  const add = (m: number, h: number | null) => {
+    if (h === null || (atM.length && m <= atM[atM.length - 1]! + 0.5)) return
+    atM.push(m)
+    ele.push(h)
+  }
+  if (A < a) add(A, eleAt(A))
+  add(a, from)
+  add(b, to)
+  if (B > b) add(B, eleAt(B))
+  return atM.length >= 2 ? { atM, ele, from, to } : null
 }
 
-/** How far heights fall below the deck between `a` and `b`, at most. */
-function dropUnder(deck: { from: number; to: number }, a: number, b: number, at: readonly { m: number; ele: number | null }[]): number {
+/** The height on a piecewise-straight line (`atM` increasing) at `m`, held flat past its ends. */
+function lineAt(atM: readonly number[], ele: readonly number[], m: number): number {
+  if (m <= atM[0]!) return ele[0]!
+  for (let i = 1; i < atM.length; i++) {
+    if (m <= atM[i]!) {
+      const span = atM[i]! - atM[i - 1]!
+      return span > 0 ? ele[i - 1]! + ((ele[i]! - ele[i - 1]!) * (m - atM[i - 1]!)) / span : ele[i]!
+    }
+  }
+  return ele[ele.length - 1]!
+}
+
+/** How far heights fall below the line strictly inside its span, at most. */
+function dropUnder(line: { atM: number[]; ele: number[] }, at: readonly { m: number; ele: number | null }[]): number {
+  const lo = line.atM[0]!
+  const hi = line.atM[line.atM.length - 1]!
   let drop = 0
   for (const { m, ele } of at) {
-    if (m <= a || m >= b || ele === null) continue
-    drop = Math.max(drop, deck.from + (deck.to - deck.from) * ((m - a) / (b - a)) - ele)
+    if (m <= lo || m >= hi || ele === null) continue
+    drop = Math.max(drop, lineAt(line.atM, line.ele, m) - ele)
   }
   return drop
 }
@@ -624,25 +704,30 @@ export function finishPrep(plan: PrepPlan, terrain: TerrainSampler, at: number):
 
   // 2. bridges: kept where the ground drops under the deck, laid straight where the file dips
   const kept: RoutePrep['bridges'] = []
+  // a stretch's fit leaves out every other stretch, with its reach: their dips aren't the road's trend
+  const stretches = [...plan.bridges, ...plan.water]
+  const skipOthers = (s: Stretch) => (m: number) => stretches.some((o) => o !== s && m >= o.fromM - END_REACH_M && m <= o.toM + END_REACH_M)
   const lay = (s: Stretch, why: 'bridge' | 'water'): boolean => {
-    const deck = deckOver(eleAt, s.fromM, s.toM, lengthM)
+    const skip = skipOthers(s)
+    const deck = deckOver(eleAt, s.fromM, s.toM, lengthM, skip)
     if (!deck) return false
-    const fileDrop = dropUnder(deck, s.fromM, s.toM, filledAt)
+    const fileDrop = dropUnder(deck, filledAt)
     if (fileDrop >= MIN_DROP_M) {
-      patches.push({ why, fromM: round1(s.fromM), stepM: s.toM - s.fromM, ele: [round1(deck.from), round1(deck.to)], changeM: round1(fileDrop) })
+      patches.push({ why, fromM: round1(deck.atM[0]!), stepM: 0, atM: deck.atM.map(round1), ele: deck.ele.map(round1), changeM: round1(fileDrop) })
       return true
     }
     if (why === 'water') return false
     // the file's heights don't dip (a barometer, or a model with the bridge in it): the terrain says whether the ground drops away
     const under: { m: number; ele: number }[] = []
-    for (let m = Math.max(0, s.fromM - END_REACH_M); m <= Math.min(lengthM, s.toM + END_REACH_M); m += UNDER_STEP_M) under.push({ m, ele: ground(m) })
+    const lo = Math.max(0, s.fromM - END_REACH_M - TREND_M)
+    const hi = Math.min(lengthM, s.toM + END_REACH_M + TREND_M)
+    for (let m = lo; m <= hi; m += UNDER_STEP_M) under.push({ m, ele: ground(m) })
     const groundAt = (m: number) => {
-      let best: { m: number; ele: number } | null = null
-      for (const u of under) if (!best || Math.abs(u.m - m) < Math.abs(best.m - m)) best = u
-      return best?.ele ?? null
+      const k = Math.max(0, Math.min(under.length - 1, Math.round((m - lo) / UNDER_STEP_M)))
+      return under[k]?.ele ?? null
     }
-    const groundDeck = deckOver(groundAt, s.fromM, s.toM, lengthM)
-    return !!groundDeck && dropUnder(groundDeck, s.fromM, s.toM, under) >= MIN_DROP_M
+    const groundDeck = deckOver(groundAt, s.fromM, s.toM, lengthM, skip)
+    return !!groundDeck && dropUnder(groundDeck, under) >= MIN_DROP_M
   }
   for (const b of plan.bridges) if (lay(b, 'bridge')) kept.push({ fromM: round1(b.fromM), toM: round1(b.toM), ...(b.name ? { name: b.name } : {}) })
   for (const w of plan.water) if (w.toM - w.fromM <= WATER_MAX_M && w.fromM > 0 && w.toM < lengthM && lay(w, 'water')) kept.push({ fromM: round1(w.fromM), toM: round1(w.toM) })
@@ -715,14 +800,9 @@ export function applyPrep(points: readonly RoutePoint[], prep: Pick<RoutePrep, '
 
 function applyPatch(points: RoutePoint[], patch: HeightPatch): RoutePoint[] {
   const n = patch.ele.length
-  if (points.length < 2 || n < 2 || !(patch.stepM > 0)) return points
+  const at = patchPositions(patch)
+  if (points.length < 2 || n < 2 || !at) return points
   const base = points[0]!.distM
-  const toM = patch.fromM + patch.stepM * (n - 1)
-  const eleAt = (m: number) => {
-    const x = Math.max(0, Math.min(n - 1, (m - patch.fromM) / patch.stepM))
-    const i = Math.min(n - 2, Math.floor(x))
-    return patch.ele[i]! + (patch.ele[i + 1]! - patch.ele[i]!) * (x - i)
-  }
   const out: RoutePoint[] = []
   let k = 0
   for (let i = 0; i < points.length; i++) {
@@ -730,8 +810,8 @@ function applyPatch(points: RoutePoint[], patch: HeightPatch): RoutePoint[] {
     const m = p.distM - base
     // the patch's samples before this point, on the line from the previous one
     const prev = points[i - 1]
-    while (k < n && patch.fromM + k * patch.stepM < m - 0.5) {
-      const sm = patch.fromM + k * patch.stepM
+    while (k < n && at[k]! < m - 0.5) {
+      const sm = at[k]!
       const pm = prev ? prev.distM - base : -Infinity
       if (prev && sm > pm + 0.5) {
         const f = (sm - pm) / (m - pm)
@@ -741,10 +821,19 @@ function applyPatch(points: RoutePoint[], patch: HeightPatch): RoutePoint[] {
       }
       k++
     }
-    if (k < n && Math.abs(patch.fromM + k * patch.stepM - m) <= 0.5) k++
-    out.push(m >= patch.fromM - 0.5 && m <= toM + 0.5 ? { ...p, ele: eleAt(m) } : p)
+    if (k < n && Math.abs(at[k]! - m) <= 0.5) k++
+    out.push(m >= at[0]! - 0.5 && m <= at[n - 1]! + 0.5 ? { ...p, ele: lineAt(at, patch.ele, m) } : p)
   }
   return out
+}
+
+/** A patch's sample positions, or null when they don't make sense (not increasing, not finite, not one per height). */
+function patchPositions(patch: HeightPatch): number[] | null {
+  const n = patch.ele.length
+  const at = patch.atM ?? (patch.stepM > 0 ? Array.from({ length: n }, (_, k) => patch.fromM + k * patch.stepM) : null)
+  if (!at || at.length !== n) return null
+  for (let k = 0; k < n; k++) if (!Number.isFinite(at[k]!) || !Number.isFinite(patch.ele[k]!) || (k > 0 && !(at[k]! > at[k - 1]!))) return null
+  return at
 }
 
 /** The prep's bridges and milestones for the course (courseFromRoute). */
@@ -765,17 +854,17 @@ export function prepNotes(prep: RoutePrep, units: UnitSystem = 'metric'): { chan
   const of = (why: HeightFix) => prep.heights.filter((h) => h.why === why)
   const missing = of('missing')
   if (missing.length) {
-    const lengthM = missing.reduce((sum, h) => sum + h.stepM * (h.ele.length - 1), 0)
+    const lengthM = missing.reduce((sum, h) => sum + (patchPositions(h)?.at(-1) ?? h.fromM) - h.fromM, 0)
     changed.push(missing.some((h) => h.whole) ? 'The file had no heights, so they all come from the terrain map.' : `${formatSpan(lengthM, units)} without heights in the file filled in from the terrain map.`)
   }
   const bridges = of('bridge')
   if (bridges.length) {
-    const most = Math.max(...bridges.map((h) => h.changeM))
+    const most = bridges.reduce((m, h) => Math.max(m, h.changeM), 0)
     changed.push(`Laid straight across ${count(bridges.length, 'bridge')}, where the file dipped toward what's under it (up to ${formatElevation(most, units)}).`)
   }
   const water = of('water')
   if (water.length) {
-    const most = Math.max(...water.map((h) => h.changeM))
+    const most = water.reduce((m, h) => Math.max(m, h.changeM), 0)
     changed.push(`Laid straight across ${count(water.length, 'water crossing')} the map has no bridge for (the file dipped up to ${formatElevation(most, units)}).`)
   }
   const found = [prep.bridges.length ? count(prep.bridges.length, 'bridge') : null, prep.towns.length ? count(prep.towns.length, 'place') : null].filter(Boolean).join(' and ')

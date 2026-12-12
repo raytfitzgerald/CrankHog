@@ -98,3 +98,27 @@ describe('tile coordinates', () => {
     expect(la).toBeCloseTo(lat, 9)
   })
 })
+
+describe('a broken tile', () => {
+  const keys = ['class']
+  const values = [value('primary')]
+  const lineAt = (x: number, y: number) => [...uint(3, 2), ...packed(2, [0, 0]), ...packed(4, [cmd(1, 1), zz(x), zz(y), cmd(2, 1), zz(10), zz(0)])]
+
+  it('skips a layer with no sensible extent', () => {
+    for (const extent of [0, 1 << 20]) {
+      const tile = new Uint8Array(bytes(3, layer('transportation', [lineAt(10, 10)], keys, values, extent)))
+      expect(decodeTile(tile).has('transportation')).toBe(false)
+    }
+  })
+
+  it('drops a line with a point far outside the tile, and keeps the rest', () => {
+    const tile = new Uint8Array(bytes(3, layer('transportation', [lineAt(1e9, 5), lineAt(-5000, 5), lineAt(4200, 20)], keys, values)))
+    expect(decodeTile(tile).get('transportation')!.features.map((f) => f.geometry)).toEqual([[[[4200, 20], [4210, 20]]]])
+  })
+
+  it('skips a feature that draws before it moves, and keeps the others', () => {
+    const bad = [...uint(3, 2), ...packed(2, [0, 0]), ...packed(4, [cmd(2, 1), zz(5), zz(5)])]
+    const tile = new Uint8Array(bytes(3, layer('transportation', [bad, lineAt(1, 1)], keys, values)))
+    expect(decodeTile(tile).get('transportation')!.features).toHaveLength(1)
+  })
+})
