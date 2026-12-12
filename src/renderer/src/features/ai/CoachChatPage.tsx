@@ -35,6 +35,8 @@ const MESSAGE_ROOM = 56_000
 /** The least training data a message carries, however long the coach's master prompt and notes. */
 const MIN_CONTEXT = 15_000
 const SPICE = ['gentle', 'cheeky', 'snarky', 'savage', 'feral']
+/** The [App] note, in the rider's next message, after a reply that stopped at the output limit. */
+const CUT_SHORT_NOTE = 'Your last reply was cut off at the output limit: the rider saw it stop part way.'
 
 /** What the rider sees for their own message. Older chats stored the training data with it. */
 function shownText(m: ChatMessage): string {
@@ -65,6 +67,7 @@ function forAi(history: readonly ChatMessage[], data: string): AiMessage[] {
     const before = i > 0 ? history[i - 1] : undefined
     const notes = (before?.cards ?? []).map(cardNote).filter((n): n is string => !!n)
     if (before?.role === 'assistant' && !before.cards?.length && claimsCard(before.content)) notes.push(NO_CARD_NOTE)
+    if (before?.role === 'assistant' && before.cutShort) notes.push(CUT_SHORT_NOTE)
     const noted = notes.length > 0 ? `${notes.map((n) => `[App] ${n}`).join('\n')}\n\n` : ''
     if (i !== last) return { role: m.role, content: `${noted}${content}` }
     return { role: m.role, content: `${coachVoiceNow()}\n\n${DATA_PREFIX}${data}\n\n${noted}${m.shared ? content : `Question: ${content}`}` }
@@ -77,6 +80,8 @@ export function CoachChatPage() {
   const [draft, setDraft] = useState('')
   const pork = usePulledPork()
   const [running, setRunning] = useState<StreamHandle | null>(null)
+  /** A question on its way, from reading the training data to the reply's last word. */
+  const [asking, setAsking] = useState(false)
   /** Asking the coach for the call its reply described but didn't make. */
   const [fixing, setFixing] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -95,11 +100,13 @@ export function CoachChatPage() {
   const ask = async (prior: readonly ChatMessage[], turn: ChatMessage) => {
     if (busy.current) return
     busy.current = true
+    setAsking(true)
     try {
       await askOnce(prior, turn)
     } finally {
       busy.current = false
       stream.current = null
+      setAsking(false)
     }
   }
 
@@ -144,6 +151,8 @@ export function CoachChatPage() {
     if (res.error) {
       setError(res.code === 'not-configured' ? 'not-configured' : res.error)
       setMessages(history)
+      // ready to ask again
+      input.current?.focus()
       return
     }
     const said = res.text ?? acc
@@ -154,7 +163,7 @@ export function CoachChatPage() {
       setMessages([...history, { role: 'assistant', content: said }])
       cards = await missingCards(sent, said)
     }
-    const final = trimChat([...history, { role: 'assistant', content: said, ...(cards.length > 0 ? { cards } : {}) }])
+    const final = trimChat([...history, { role: 'assistant', content: said, ...(cards.length > 0 ? { cards } : {}), ...(res.cutOff ? { cutShort: true as const } : {}) }])
     setMessages(final)
     await db().kv.put({ key: KV_KEY, value: final })
     input.current?.focus()
@@ -243,7 +252,25 @@ export function CoachChatPage() {
             <div key={i} className="flex max-w-[90%] items-start gap-2.5">
               <PersonaAvatar persona={persona} className="mt-1" />
               <div className="min-w-0 flex-1 space-y-2">
-                {(m.content || !m.cards?.length) && <div className="w-fit max-w-full rounded-2xl border border-line bg-panel px-4 py-3">{m.content ? <Markdown text={m.content} /> : <span className="text-sm text-ink-faint">…</span>}</div>}
+                {(m.content || !m.cards?.length) && (
+                  <div className="w-fit max-w-full rounded-2xl border border-line bg-panel px-4 py-3">
+                    {m.content ? (
+                      <Markdown text={m.content} />
+                    ) : asking && i === messages.length - 1 ? (
+                      <span className="text-sm text-ink-faint motion-safe:animate-pulse" data-testid="coach-thinking">
+                        Thinking…
+                      </span>
+                    ) : (
+                      // an empty answer kept by an older version: one now is never kept, the rider sees why instead
+                      <span className="text-sm text-ink-faint">No answer came back. Ask again.</span>
+                    )}
+                  </div>
+                )}
+                {m.cutShort && (
+                  <div className="px-1 text-xs text-ink-faint" data-testid="coach-cut-short">
+                    Cut short: the coach ran out of room. Ask again, or ask something narrower.
+                  </div>
+                )}
                 {m.cards?.map((c, k) => <Card key={k} card={c} />)}
                 {fixing && i === messages.length - 1 && (
                   <div className="px-1 text-xs text-ink-faint" data-testid="coach-card-fixing">

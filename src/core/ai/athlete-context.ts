@@ -13,7 +13,7 @@ import type { RideSummary } from '../ride/types'
 import { activityGroup, type SportGroup } from '../sport/group'
 import { activityLoad, type Effort } from '../sport/load'
 import { formatPace } from '../sport/session-input'
-import { weekdayOf, type DayMark, type TrainingPlan } from '../workout/plan'
+import { isCrewRaceMark, weekdayOf, type DayMark, type TrainingPlan } from '../workout/plan'
 import { addDays, completions, dateKey, dateKeyToMs, entrySport, scheduleStatus, type DateKey, type ScheduledWorkout } from '../workout/schedule'
 
 /** The rider's profile as of today. */
@@ -360,6 +360,8 @@ function eventFacts(prep: Prepared, d: Detail) {
         date: day(m.date),
         name: clip(m.name, 80),
         priority: m.priority,
+        // the race the rider's crew is doing together (Community), which the refs alone never tell apart from their own copy of it
+        ...(isCrewRaceMark(m) ? { crewRace: true } : {}),
         daysAway: daysBetween(today, m.date),
         note: clip(m.note, 200),
         projectedForm: form ? pmcFacts(form) : undefined,

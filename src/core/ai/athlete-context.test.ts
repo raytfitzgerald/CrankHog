@@ -163,6 +163,15 @@ describe('athleteContext', () => {
     expect(c.fitness.now?.ctl).toBeGreaterThan(0)
   })
 
+  it('tells the crew’s race from the rider’s own copy of it', () => {
+    const crew: DayMark = { id: 'crew-race-r1', date: '2026-12-13', kind: 'event', name: 'Gran fondo', priority: 'A' }
+    const c = parse(athleteContext(input({ marks: [race, crew] })))
+    expect(c.events.map((e) => [e.ref, e.crewRace])).toEqual([
+      [refOf('m', 'race'), undefined],
+      [refOf('m', 'crew-race-r1'), true],
+    ])
+  })
+
   it('includes runs and swims with their pace', () => {
     const c = parse(athleteContext(input()))
     expect(c.otherActivities).toEqual([

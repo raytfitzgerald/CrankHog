@@ -88,12 +88,14 @@ export class OllamaProvider implements AiProvider {
     const filter = req.tools?.length ? new ToolBlockFilter() : null
     const send = (t: string) => t && onDelta(t)
     let text = ''
+    let cutOff = false
     try {
       for await (const part of it) {
         if (part.message?.content) {
           text += part.message.content
           send(filter ? filter.push(part.message.content) : part.message.content)
         }
+        if (part.done) cutOff = part.done_reason === 'length'
       }
       if (filter) send(filter.flush())
     } catch (e) {
@@ -102,9 +104,10 @@ export class OllamaProvider implements AiProvider {
     } finally {
       opts.signal.removeEventListener('abort', onAbort)
     }
-    if (!req.tools?.length) return { text, model: opts.model }
+    const cut = cutOff ? { cutOff } : {}
+    if (!req.tools?.length) return { text, model: opts.model, ...cut }
     const { text: said, calls } = extractToolCalls(text, req.tools)
-    return { text: said, model: opts.model, ...(calls.length > 0 ? { toolCalls: calls } : {}) }
+    return { text: said, model: opts.model, ...(calls.length > 0 ? { toolCalls: calls } : {}), ...cut }
   }
 
   async structured(req: AiRequest, schema: z.ZodType, _name: string, opts: CallOpts) {

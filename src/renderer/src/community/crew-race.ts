@@ -18,7 +18,7 @@ import { isSyncedRide } from '@core/community/activity'
 import { cleanShoutOut } from '@core/community/shoutout'
 import { hasBlockedWords } from '@core/community/filter'
 import type { Route } from '@core/routes/model'
-import type { DayMark } from '@core/workout/plan'
+import { CREW_RACE_MARK, isCrewRaceMark, type DayMark } from '@core/workout/plan'
 import { dateKey, dateKeyToMs } from '@core/workout/schedule'
 import { coachContext, coachVoiceForFriends } from '../ai/client'
 import { coachPack } from '../coach/custom'
@@ -37,7 +37,7 @@ const DAY = 86_400_000
 /** The book is play money settled between riders: App Review could take it for gambling, so the iPhone build leaves it out. */
 export const bookShown = (): boolean => !isNative()
 /** The calendar mark a crew race keeps on this rider's calendar. */
-export const raceMarkId = (raceId: string) => `crew-race-${raceId}`
+export const raceMarkId = (raceId: string) => `${CREW_RACE_MARK}${raceId}`
 
 /**
  * The FTP this rider's power of the 90 days up to `at` shows, when it's one to weigh against `setW`, or null: their best
@@ -486,6 +486,6 @@ export async function publishCrewRaces(me: string, crewIds: readonly string[], n
   // a race cleared, left elsewhere or in a crew this rider left comes off the calendar, once every crew answered
   if (!heardAll) return
   const today = dateKey(now)
-  const gone = (await db().dayMarks.toArray()).filter((m) => m.id.startsWith('crew-race-') && !inRaces.has(m.id) && m.date >= today)
+  const gone = (await db().dayMarks.toArray()).filter((m) => isCrewRaceMark(m) && !inRaces.has(m.id) && m.date >= today)
   if (gone.length > 0) await removeMarks(gone.map((m) => m.id))
 }

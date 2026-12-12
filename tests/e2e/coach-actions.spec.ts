@@ -88,6 +88,11 @@ function chatReply(user: string): string {
   if (q.startsWith('Make me a plan')) return 'Before I draft it:\n1. How many hours a week can you train?\n2. Which days, and how long each?\n3. Where do you swim?'
   if (q.startsWith('Six hours')) return `Drafting it now.${tool('draft_plan', BRIEF)}`
   if (q.startsWith('Less swimming')) return `One swim, then.${tool('revise_plan', { feedback: 'Less swimming: one swim in all, in week 2' })}`
+  // a model that thinks through its whole budget and stops with nothing said (sent with done_reason "length")
+  if (q.startsWith('Take off the other races')) return ''
+  if (q.startsWith('Think it over')) return 'Thought about it. Ride easy.'
+  // stops at its length part way through (sent with done_reason "length" too)
+  if (q.startsWith('Tell me everything')) return 'Here is everything about your'
   return 'Noted.'
 }
 
@@ -140,9 +145,16 @@ test.beforeAll(async () => {
         return
       }
       chats.push({ system, user })
-      res.setHeader('content-type', 'application/x-ndjson')
-      for (const part of chatReply(user).match(/[\s\S]{1,12}/g)!) res.write(`${JSON.stringify({ model: j.model, created_at: '', message: { role: 'assistant', content: part }, done: false })}\n`)
-      res.end(`${JSON.stringify({ model: j.model, created_at: '', message: { role: 'assistant', content: '' }, done: true, done_reason: 'stop' })}\n`)
+      const reply = chatReply(user)
+      const send = () => {
+        res.setHeader('content-type', 'application/x-ndjson')
+        for (const part of reply.match(/[\s\S]{1,12}/g) ?? []) res.write(`${JSON.stringify({ model: j.model, created_at: '', message: { role: 'assistant', content: part }, done: false })}\n`)
+        const cut = !reply || lastQuestion.startsWith('Tell me everything')
+        res.end(`${JSON.stringify({ model: j.model, created_at: '', message: { role: 'assistant', content: '' }, done: true, done_reason: cut ? 'length' : 'stop' })}\n`)
+      }
+      // a slow one, to see the chat say it's thinking
+      if (lastQuestion.startsWith('Think it over')) setTimeout(send, 1500)
+      else send()
     })
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
@@ -263,6 +275,61 @@ test('a reply that talks of a card it never made gets its card, or the coach hea
   await expect(page.getByText('Here it is.')).toBeVisible()
   await expect(page.getByTestId('coach-card-problem').last()).toContainText("The coach's tool call couldn't be read")
   await expect(page.getByText('crankhog-tool')).toHaveCount(0)
+  await expect(page.getByText('Something went wrong')).toHaveCount(0)
+})
+
+test('a reply with nothing in it is an error to ask again after, never an empty answer', async () => {
+  const { page } = ctx
+  await toCoach(page)
+  const cut = 'The AI ran out of room before it answered: it thought for too long. Ask again, or ask something narrower.'
+
+  // the model thought through its whole budget: the rider is told, keeps their question, and nothing empty is kept
+  await ask(page, 'Take off the other races')
+  await expect(page.getByText(cut)).toBeVisible()
+  await expect(page.getByText('Take off the other races', { exact: true })).toBeVisible()
+  const stored = (await rows<{ key: string; value: { role: string; content: string; cards?: unknown[] }[] }>(page, 'kv')).find((r) => r.key === 'coach.chat')?.value ?? []
+  expect(stored.filter((m) => m.role === 'assistant' && !m.content.trim() && !m.cards?.length)).toEqual([])
+  expect(stored.map((m) => m.content)).not.toContain('Take off the other races')
+
+  // while a reply is on its way the coach is thinking, not stuck on an empty bubble; the error goes with the next question
+  await page.getByLabel('Message the coach').fill('Think it over')
+  await page.getByRole('button', { name: 'Send' }).click()
+  await expect(page.getByTestId('coach-thinking')).toBeVisible()
+  await expect(page.getByText(cut)).toHaveCount(0)
+  await expect(page.getByText('Thought about it. Ride easy.')).toBeVisible()
+  await expect(page.getByTestId('coach-thinking')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Stop' })).toHaveCount(0)
+  await expect(page.getByTestId('coach-cut-short')).toHaveCount(0)
+
+  // a reply that stops part way says so under it, and the coach hears it with the next message
+  await ask(page, 'Tell me everything')
+  await expect(page.getByText('Here is everything about your')).toBeVisible()
+  await expect(page.getByTestId('coach-cut-short')).toHaveText('Cut short: the coach ran out of room. Ask again, or ask something narrower.')
+  await ask(page, 'Go on')
+  expect(chats.at(-1)!.user).toContain('[App] Your last reply was cut off at the output limit')
+  await expect(page.getByTestId('coach-cut-short')).toHaveCount(1)
+
+  // an empty answer an older version kept reads as one that never came, not as a coach still typing
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('freegaz')
+        open.onerror = () => reject(open.error)
+        open.onsuccess = () => {
+          const tx = open.result.transaction('kv', 'readwrite')
+          tx.objectStore('kv').put({ key: 'coach.chat', value: [{ role: 'user', content: 'Take off the other races' }, { role: 'assistant', content: '' }] })
+          tx.oncomplete = () => {
+            open.result.close()
+            resolve()
+          }
+          tx.onerror = () => reject(tx.error)
+        }
+      }),
+  )
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home', exact: true }).click()
+  await toCoach(page)
+  await expect(page.getByText('No answer came back. Ask again.')).toBeVisible()
+  await expect(page.getByTestId('coach-thinking')).toHaveCount(0)
   await expect(page.getByText('Something went wrong')).toHaveCount(0)
 })
 

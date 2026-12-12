@@ -36,6 +36,11 @@ const PROVIDER_NAME: Record<AiProviderId, string> = { anthropic: 'Anthropic', op
  */
 const OUTSIDE_BREAKER: ReadonlySet<AiPurpose> = new Set(['plan-import', 'plan-outline', 'plan-weeks'])
 
+/** A streamed reply that stopped at the output limit before saying anything. */
+export const CUT_OFF = 'The AI ran out of room before it answered: it thought for too long. Ask again, or ask something narrower.'
+/** A streamed reply with nothing in it. */
+export const EMPTY_REPLY = 'The AI sent back an empty reply. Ask again.'
+
 const BREAKER_THRESHOLD = 3
 const BREAKER_COOLDOWN_MS = 5 * 60_000
 const LIVE_LINE_MIN_GAP_MS = 20_000
@@ -98,10 +103,14 @@ export class AiService {
   }
 
   async stream(purpose: AiPurpose, input: { system: string; messages: AiMessage[]; tools?: readonly AiTool[] }, onDelta: (t: string) => void, signal?: AbortSignal): Promise<AiResult> {
-    return this.guard(purpose, () => {
+    const res = await this.guard(purpose, () => {
       const { provider, model, req, opts } = this.prepare(purpose, input, signal)
       return provider.stream(req, { model, ...opts }, onDelta)
     })
+    // no words and no call is no reply (a model that spent its whole budget thinking, say): the caller says so rather than
+    // keeping an empty answer; it's the model's doing, not a failing provider, so it never counts towards the breaker
+    if (!res.text.trim() && !res.toolCalls?.length) throw new AiError(res.cutOff ? CUT_OFF : EMPTY_REPLY, 'invalid-output')
+    return res
   }
 
   /**

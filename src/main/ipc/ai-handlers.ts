@@ -96,7 +96,7 @@ export function registerAiHandlers(deps: { secrets: SecretStore }): AiService {
     void service
       // the coach chat may propose changes and plans; the renderer checks every call before showing it
       .stream(purpose, { system: SYSTEM[purpose], messages, ...(purpose === 'chat' ? { tools: COACH_TOOLS } : {}) }, (text) => emit(sender, 'ai.stream.delta', { streamId, text }), ctrl.signal)
-      .then((r) => emit(sender, 'ai.stream.end', { streamId, text: r.text, error: null, code: null, model: r.model, ...(r.toolCalls ? { toolCalls: r.toolCalls } : {}) }))
+      .then((r) => emit(sender, 'ai.stream.end', { streamId, text: r.text, error: null, code: null, model: r.model, ...(r.toolCalls ? { toolCalls: r.toolCalls } : {}), ...(r.cutOff ? { cutOff: true } : {}) }))
       .catch((e: unknown) => {
         const d = describe(e)
         emit(sender, 'ai.stream.end', { streamId, text: null, error: d.error, code: d.code, model: null })

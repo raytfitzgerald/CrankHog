@@ -49,6 +49,8 @@ export interface AiResult {
   model: string
   /** The tools the model called, in order, when the request offered any. */
   toolCalls?: AiToolCall[]
+  /** The model stopped at its output limit (thinking counts against it), so the reply may be missing or cut short. */
+  cutOff?: boolean
 }
 
 export class AiError extends Error {
@@ -69,7 +71,9 @@ export const PURPOSE_DEFAULTS: Record<AiPurpose, { timeoutMs: number; maxTokens:
   workout: { timeoutMs: 120_000, maxTokens: 16_000, effort: 'medium' },
   // a run or swim from the run and swim builder's "Describe a workout"
   'session-workout': { timeoutMs: 120_000, maxTokens: 16_000, effort: 'medium' },
-  chat: { timeoutMs: 180_000, maxTokens: 16_000, effort: 'medium' },
+  // a model that thinks spends its thinking from the reply's budget, and a hard question over a full calendar thought past 16,000 tokens and
+  // said nothing: about what a fast model writes in the five minutes the chat waits (the rider can stop it sooner)
+  chat: { timeoutMs: 300_000, maxTokens: 32_000, effort: 'medium' },
   'ride-title': { timeoutMs: 20_000, maxTokens: 1500, effort: 'low' },
   // the coach's one line for friends about a best the rider set (Settings → Community)
   'shout-out': { timeoutMs: 30_000, maxTokens: 1500, effort: 'low' },

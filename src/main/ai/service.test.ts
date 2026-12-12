@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { z } from 'zod'
-import { AiError, type AiProviderId, type AiRequest } from '@core/ai/types'
+import { AiError, type AiProviderId, type AiRequest, type AiResult } from '@core/ai/types'
 import type { AiProvider, CallOpts } from './provider'
-import { AiService, type AiConfig, type AiConfigStore } from './service'
+import { AiService, CUT_OFF, EMPTY_REPLY, type AiConfig, type AiConfigStore } from './service'
 
 function memoryStore(init: Partial<AiConfig> = {}): AiConfigStore & { keys: Record<string, string | null> } {
   let cfg: AiConfig = { provider: 'anthropic', models: {}, ...init }
@@ -26,6 +26,8 @@ class FakeProvider implements AiProvider {
   structuredOutputs: unknown[] = []
   failWith: Error | null = null
   hang = false
+  /** What stream() ends with, in place of "Nice ride.". */
+  streamEnd: AiResult | null = null
   async listModels() {
     return ['claude-opus-5-5']
   }
@@ -46,7 +48,7 @@ class FakeProvider implements AiProvider {
       onDelta(t)
       await new Promise((r) => setTimeout(r, 5))
     }
-    return { text: 'Nice ride.', model: opts.model }
+    return this.streamEnd ?? { text: 'Nice ride.', model: opts.model }
   }
   async structured(req: AiRequest, _schema: z.ZodType, _name: string, opts: CallOpts) {
     this.calls.push({ req, opts })
@@ -127,6 +129,25 @@ describe('AiService', () => {
     const t0 = Date.now()
     await expect(p).rejects.toMatchObject({ code: 'cancelled' })
     expect(Date.now() - t0).toBeLessThan(100)
+  })
+
+  it('makes a stream that said nothing an error, never counted against the provider', async () => {
+    const fake = new FakeProvider()
+    const svc = new AiService(memoryStore(), () => fake)
+    // thinking spent the whole budget: no words, no call
+    fake.streamEnd = { text: '', model: 'm', cutOff: true }
+    await expect(svc.stream('chat', input, () => {})).rejects.toMatchObject({ code: 'invalid-output', message: CUT_OFF })
+    fake.streamEnd = { text: ' \n', model: 'm' }
+    await expect(svc.stream('chat', input, () => {})).rejects.toMatchObject({ code: 'invalid-output', message: EMPTY_REPLY })
+    // a call alone is a reply (a card), and a reply cut short keeps what it said
+    fake.streamEnd = { text: '', model: 'm', toolCalls: [{ name: 'propose_changes', input: {} }] }
+    await expect(svc.stream('chat', input, () => {})).resolves.toMatchObject({ toolCalls: [{ name: 'propose_changes' }] })
+    fake.streamEnd = { text: 'Ride easy, then', model: 'm', cutOff: true }
+    await expect(svc.stream('chat', input, () => {})).resolves.toMatchObject({ text: 'Ride easy, then', cutOff: true })
+    // however many come back empty, the breaker stays shut: a mid-ride line still goes
+    fake.streamEnd = { text: '', model: 'm' }
+    for (let i = 0; i < 6; i++) await expect(svc.stream('chat', input, () => {})).rejects.toMatchObject({ code: 'invalid-output' })
+    await expect(svc.complete('live-line', input)).resolves.toMatchObject({ text: 'Pedal, you coward.' })
   })
 
   it('opens the circuit breaker after repeated failures', async () => {

@@ -73,6 +73,12 @@ export interface DayMark {
 
 export const isBlocking = (m: Pick<DayMark, 'kind'>): boolean => m.kind !== 'event'
 
+/** The id a crew race takes on the calendar (`crew-race-<raceId>`): the Community page keeps it there, with the race's own day and name, while the rider is in it. */
+export const CREW_RACE_MARK = 'crew-race-'
+
+/** Whether a mark is a crew race the rider is in. Only its priority is theirs to change: the race's day and name come back at the next sync, and so does the race if it's taken off. */
+export const isCrewRaceMark = (m: Pick<DayMark, 'id'>): boolean => m.id.startsWith(CREW_RACE_MARK)
+
 export interface LayoutInput {
   items: readonly Pick<PlanItem, 'workoutId' | 'date' | 'movedTo' | 'removed'>[]
   rideDays: readonly number[]

@@ -72,3 +72,82 @@ describe('the coach chat’s tools on Claude', () => {
     }
   })
 })
+
+/** A Claude stream served from `events`, and the max_tokens it was asked with. */
+async function streamFrom(events: [string, unknown][], maxTokens = 32_000) {
+  const { createServer } = await import('node:http')
+  const { AnthropicProvider } = await import('./anthropic')
+  let asked = 0
+  const server = createServer((req, res) => {
+    let raw = ''
+    req.on('data', (c: Buffer) => (raw += c.toString()))
+    req.on('end', () => {
+      asked = (JSON.parse(raw) as { max_tokens: number }).max_tokens
+      res.setHeader('content-type', 'text/event-stream')
+      for (const [name, data] of events) res.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`)
+      res.end()
+    })
+  })
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+  const before = process.env.ANTHROPIC_BASE_URL
+  process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${(server.address() as { port: number }).port}`
+  try {
+    const out = await new AnthropicProvider({ apiKey: 'sk-ant-test' }).stream(
+      { system: 's', messages: [{ role: 'user', content: 'take off the other races' }], maxTokens },
+      { model: 'claude-opus-5-5', signal: new AbortController().signal, timeoutMs: 5000 },
+      () => {},
+    )
+    return { out, asked }
+  } finally {
+    if (before === undefined) delete process.env.ANTHROPIC_BASE_URL
+    else process.env.ANTHROPIC_BASE_URL = before
+    await new Promise((r) => server.close(r))
+  }
+}
+
+const start: [string, unknown] = ['message_start', { type: 'message_start', message: { id: 'msg_2', type: 'message', role: 'assistant', model: 'claude-opus-5-5', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 0 } } }]
+const stopAt = (reason: string): [string, unknown][] => [
+  ['message_delta', { type: 'message_delta', delta: { stop_reason: reason, stop_sequence: null }, usage: { output_tokens: 32000 } }],
+  ['message_stop', { type: 'message_stop' }],
+]
+const toolUse = (index: number, id: string, json: string): [string, unknown][] => [
+  ['content_block_start', { type: 'content_block_start', index, content_block: { type: 'tool_use', id, name: 'propose_changes', input: {} } }],
+  ['content_block_delta', { type: 'content_block_delta', index, delta: { type: 'input_json_delta', partial_json: json } }],
+  ['content_block_stop', { type: 'content_block_stop', index }],
+]
+
+describe('a reply that runs out of room', () => {
+  it('comes back cut off with no words when it thought past its budget', async () => {
+    const { out, asked } = await streamFrom([
+      start,
+      ['content_block_start', { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '', signature: '' } }],
+      ['content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'signature_delta', signature: 'sig' } }],
+      ['content_block_stop', { type: 'content_block_stop', index: 0 }],
+      ...stopAt('max_tokens'),
+    ])
+    expect(asked).toBe(32_000)
+    expect(out.text).toBe('')
+    expect(out.toolCalls).toBeUndefined()
+    expect(out.cutOff).toBe(true)
+  })
+
+  it('never hands on the call it was still writing, only the ones it finished', async () => {
+    const whole = JSON.stringify({ summary: 'Drop one', actions: [{ type: 'remove_day_mark', ref: 'm1' }] })
+    // the second call stopped part way through its list of changes: what had arrived still reads as JSON
+    const cut = '{"summary":"Drop both","actions":[{"type":"remove_day_mark","ref":"m1"}'
+    const { out } = await streamFrom([
+      start,
+      ['content_block_start', { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }],
+      ['content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Clearing them.' } }],
+      ['content_block_stop', { type: 'content_block_stop', index: 0 }],
+      ...toolUse(1, 'tu_1', whole),
+      ...toolUse(2, 'tu_2', cut),
+      ...stopAt('max_tokens'),
+    ])
+    expect(out).toMatchObject({ text: 'Clearing them.', cutOff: true, toolCalls: [{ name: 'propose_changes', input: JSON.parse(whole) }] })
+    // stopped for the call, as a reply with a call does, the last one is whole and stays
+    const done = await streamFrom([start, ...toolUse(0, 'tu_3', whole), ...stopAt('tool_use')])
+    expect(done.out.toolCalls).toEqual([{ name: 'propose_changes', input: JSON.parse(whole) }])
+    expect(done.out.cutOff).toBeUndefined()
+  })
+})

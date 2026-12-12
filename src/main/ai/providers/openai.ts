@@ -71,23 +71,32 @@ export class OpenAiProvider implements AiProvider {
 
   async stream(req: AiRequest, opts: CallOpts, onDelta: (text: string) => void): Promise<AiResult> {
     try {
-      const s = await this.client.responses.create({ ...this.body(req, opts.model), stream: true }, { signal: opts.signal, timeout: opts.timeoutMs })
+      // the chat asks for more output than older models allow: refused before anything streams, so asked again at their limit
+      const s = await withinOutputLimit(req, (q) => this.client.responses.create({ ...this.body(q, opts.model), stream: true }, { signal: opts.signal, timeout: opts.timeoutMs }), refusal)
       let text = ''
       let model = opts.model
-      const toolCalls: AiToolCall[] = []
+      let cutOff = false
+      const calls: (AiToolCall & { status?: string })[] = []
       for await (const ev of s) {
         if (ev.type === 'response.output_text.delta') {
           text += ev.delta
           onDelta(ev.delta)
         } else if (ev.type === 'response.output_item.done' && ev.item.type === 'function_call') {
-          toolCalls.push({ name: ev.item.name, input: argumentsOf(ev.item.arguments) })
+          calls.push({ name: ev.item.name, input: argumentsOf(ev.item.arguments), status: ev.item.status })
         } else if (ev.type === 'response.completed') {
           model = ev.response.model
+        } else if (ev.type === 'response.incomplete') {
+          model = ev.response.model
+          cutOff = ev.response.incomplete_details?.reason === 'max_output_tokens'
         } else if (ev.type === 'error') {
           throw new AiError(ev.message, 'provider')
         }
       }
-      return { text, model, ...(toolCalls.length > 0 ? { toolCalls } : {}) }
+      // a call cut off by the output limit still arrives, marked incomplete, its arguments whatever had come: never a card.
+      // Stopped at the limit, only a call marked completed counts; otherwise one with no status counts too, which an
+      // OpenAI-compatible service (Grok) may leave out
+      const toolCalls = calls.filter((c) => (cutOff ? c.status === 'completed' : c.status !== 'incomplete')).map(({ name, input }) => ({ name, input }))
+      return { text, model, ...(toolCalls.length > 0 ? { toolCalls } : {}), ...(cutOff ? { cutOff } : {}) }
     } catch (e) {
       throw mapError(e, this.flavor.name)
     }

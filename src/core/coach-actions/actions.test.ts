@@ -126,6 +126,22 @@ describe('resolveProposal', () => {
     expect(resolveProposal(proposal([{ type: 'change_event', ref: m('race'), name: 'Gran fondo', priority: 'A' }]), world()).problems).toEqual(["It doesn't change Gran fondo."])
   })
 
+  it('changes only the priority of the crew’s race, which the crew page keeps on the calendar', () => {
+    const crew: DayMark = { id: 'crew-race-r1', date: '2027-05-02', kind: 'event', name: 'Gran fondo', priority: 'A' }
+    const w = { ...world(), marks: [...world().marks, crew] }
+    const own = resolveProposal(proposal([{ type: 'remove_day_mark', ref: m('race') }, { type: 'change_event', ref: m('crew-race-r1'), priority: 'B' }]), w)
+    expect(own.problems).toEqual([])
+    expect(own.ops).toMatchObject([{ op: 'remove-mark', mark: { id: 'race' } }, { op: 'change-event', mark: { id: 'crew-race-r1' }, patch: { priority: 'B' } }])
+    expect(resolveProposal(proposal([{ type: 'remove_day_mark', ref: m('crew-race-r1') }]), w).problems).toEqual([
+      "Gran fondo is the crew's race: it stays on the calendar while the rider is in it. Leave the race on the crew's page to take it off.",
+    ])
+    for (const change of [{ date: '2027-05-09' }, { name: 'Fondo' }]) {
+      expect(resolveProposal(proposal([{ type: 'change_event', ref: m('crew-race-r1'), ...change }]), w).problems).toEqual([
+        "Gran fondo is the crew's race: its day and name come from the crew's page. Only its priority can change here.",
+      ])
+    }
+  })
+
   it('logs only what has happened, and sets only sensible thresholds', () => {
     const r = resolveProposal(
       proposal([
