@@ -331,7 +331,7 @@ function MyPlan({ race }: { race: CrewRace }) {
       <div className="mt-3">
         <Segmented ariaLabel="Pacing" value={pacingStyle} onChange={(v) => void patchSettings({ community: { prediction: { ...settingsStore.getState().community.prediction, pacing: v } } })} options={PACING_OPTIONS} />
       </div>
-      <Button className="mt-2" variant="ghost" size="sm" onClick={() => void navigate({ to: '/community', search: { predictions: 'open' } })} data-testid="race-adjust">
+      <Button className="mt-2" variant="ghost" size="sm" onClick={() => void navigate({ to: '/settings', search: { tab: 'community', predictions: 'open' } })} data-testid="race-adjust">
         Adjust your prediction
       </Button>
     </div>

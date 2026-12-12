@@ -1,5 +1,5 @@
 // The rider's own numbers for their crew race line, over the model's (Race
-// predictions, at the top of Community). Each is null (or missing) until they
+// predictions, in Settings → Community). Each is null (or missing) until they
 // set it, and the model's own is used: their FTP checked against their power,
 // their weight, the bike and drag from Settings → Virtual speed with aero bars
 // worked in, race roads' rolling resistance, and the effort their past races
