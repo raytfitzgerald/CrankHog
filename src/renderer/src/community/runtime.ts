@@ -5,6 +5,7 @@ import { createStore, useStore } from 'zustand'
 import type { Crew, CustomChallenge, FriendNow, FriendRow, Gift, KudosCounts, MyProfile, ProfilePush } from '@cloud/community'
 import type { BookieAsk, CrewMention, ListAsk } from '@cloud/crew-race'
 import type { AwardSocial } from '@core/awards/evaluate'
+import { INBOX_WINDOW_MS, unseenCount, type InboxEvent } from '@core/community/inbox'
 import { avatarCard } from '@core/avatar/card'
 import { cleanText } from '@core/community/filter'
 import { ridingBeat, type RidingTold } from '@core/community/riding'
@@ -19,12 +20,12 @@ import { patchSettings, settingsStore } from '../stores/settings'
 import { community } from './client'
 import { myCard } from './awards-data'
 import { bookShown, publishCrewRaces } from './crew-race'
+import { inboxSeenAt, loadRecent, writeInboxSeen } from './inbox'
 import { publishCommunity } from './publish'
 import { startShoutOuts } from './shoutout'
 import { wardrobeStore } from '../wardrobe/store'
 import { startWaves } from './waves'
 import { startPresence } from './presence'
-import { profileKey } from '../platform/web-profiles'
 
 export interface CommunityState {
   profile: MyProfile | null
@@ -45,15 +46,17 @@ export interface CommunityState {
   mentions: CrewMention[]
   /** Lines crew-mates asked to add to the race lists of crews this rider runs. */
   listAsks: ListAsk[]
+  /** The Inbox's Recent list, before grouping (core/community/inbox.ts). */
+  recent: InboxEvent[]
   loaded: boolean
   /** The cloud's counts (kudos, duels, friends' climbs) have come in at least once since sign-in: `loaded` comes first. */
   counted: boolean
   error: string | null
 }
 
-const EMPTY: CommunityState = { profile: null, friends: [], now: [], duels: [], scores: new Map(), kudos: null, gifts: [], crews: [], challenges: [], bookieAsks: [], mentions: [], listAsks: [], loaded: false, counted: false, error: null }
+const EMPTY: CommunityState = { profile: null, friends: [], now: [], duels: [], scores: new Map(), kudos: null, gifts: [], crews: [], challenges: [], bookieAsks: [], mentions: [], listAsks: [], recent: [], loaded: false, counted: false, error: null }
 
-/** Things waiting on this rider: friend requests, duels, gifts, crew and challenge invitations. */
+/** Things waiting on this rider's answer: friend requests, duels, gifts, crew and challenge invitations, the book's and the race lists' asks. */
 export function waitingCount(s: CommunityState): number {
   const me = s.profile?.userId
   return (
@@ -63,37 +66,25 @@ export function waitingCount(s: CommunityState): number {
     s.crews.filter((c) => c.myStatus === 'invited').length +
     s.challenges.filter((c) => c.myStatus === 'invited' && c.endsAt > Date.now()).length +
     s.bookieAsks.length +
-    s.listAsks.length +
-    s.mentions.filter((m) => m.at > mentionsSeenAt()).length
+    s.listAsks.length
   )
 }
 
-// the open profile's (web-profiles.ts): each signs in to its own account
-const MENTIONS_SEEN = profileKey('crankhog.crew.mentionsSeenAt')
+/** The Inbox's count, on its tab and Community in the sidebar: what's waiting, and what's new in Recent since the rider last looked. */
+export function inboxCount(s: CommunityState): number {
+  return waitingCount(s) + unseenCount(s.recent, inboxSeenAt(), Date.now())
+}
+
 /** How often the leftover smack board pictures are cleared from this rider's folder. */
 const SWEEP_EVERY_MS = 6 * 3_600_000
 let lastSweep = 0
-const MENTIONS_WINDOW_MS = 7 * 86_400_000
-
-/** When this device last showed the rider their mentions (they count as waiting until then). */
-export function mentionsSeenAt(): number {
-  try {
-    return Number(localStorage.getItem(MENTIONS_SEEN)) || 0
-  } catch {
-    return 0
-  }
-}
 
 export const communityStore = createStore<CommunityState>(() => ({ ...EMPTY }))
 
-export function markMentionsSeen(at = Date.now()): void {
-  try {
-    if (at > mentionsSeenAt()) localStorage.setItem(MENTIONS_SEEN, String(at))
-  } catch {
-    // a device that keeps nothing counts them again next time
-  }
-  // the count of what's waiting is worked out from the store: a new copy makes the badge look again
-  communityStore.setState((s) => ({ ...s }))
+/** The rider has seen Recent up to `at` (the Inbox is open): the badges count from there. */
+export function markInboxSeen(at = Date.now()): void {
+  // the count is worked out from the store: a new copy makes the badges look again
+  if (writeInboxSeen(at)) communityStore.setState((s) => ({ ...s }))
 }
 export const useCommunity = <T>(selector: (s: CommunityState) => T): T => useStore(communityStore, selector)
 
@@ -166,7 +157,7 @@ export async function refreshCommunity(): Promise<void> {
       community.crews().catch(() => was.crews),
       community.challenges().catch(() => was.challenges),
       bookShown() ? community.bookieAsks().catch(() => was.bookieAsks) : Promise.resolve([]),
-      community.crewMentions(Date.now() - MENTIONS_WINDOW_MS).catch(() => was.mentions),
+      community.crewMentions(Date.now() - INBOX_WINDOW_MS).catch(() => was.mentions),
       community.raceListAsks().catch(() => was.listAsks),
     ])
     const scores = await community
@@ -174,6 +165,8 @@ export async function refreshCommunity(): Promise<void> {
       .then((ss) => new Map(ss.map((x) => [x.id, x])))
       .catch(() => communityStore.getState().scores)
     communityStore.setState({ now, duels, kudos, scores, gifts, crews, challenges, bookieAsks, mentions, listAsks, counted: true })
+    const recent = await loadRecent(communityStore.getState()).catch(() => communityStore.getState().recent)
+    communityStore.setState({ recent })
   } catch (e) {
     communityStore.setState({ loaded: true, error: e instanceof Error ? e.message : String(e) })
   }
