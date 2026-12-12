@@ -57,7 +57,8 @@ export interface InboxItem {
 
 /**
  * What counts as new. Waves were already shown as they came (a toast, a notification on the Mac), and a workout a
- * friend sent counted while it waited for an answer: both are listed, never counted again.
+ * friend sent counted while it waited for an answer: both are listed, never counted again. A bet put up for the whole
+ * crew isn't aimed at the rider, and a busy book would keep the badge lit: listed, not counted.
  */
 const COUNTS: Record<InboxKind, boolean> = {
   kudos: true,
@@ -69,7 +70,7 @@ const COUNTS: Record<InboxKind, boolean> = {
   friend: true,
   gift: false,
   'bet-taken': true,
-  'bet-offered': true,
+  'bet-offered': false,
   'bet-on-you': true,
   'book-bet': true,
 }

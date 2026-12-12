@@ -9,9 +9,10 @@ import { useNavigate } from '@tanstack/react-router'
 import { AtSign, Gift, Hand, HandCoins, MessageCircle, PartyPopper, ThumbsUp, UserCheck } from 'lucide-react'
 import { timeAgo } from '@core/community/boards'
 import { groupInbox, inboxWhat, namesLine, type InboxItem, type InboxKind } from '@core/community/inbox'
-import { inboxSeenAt } from '../../community/inbox'
+import { bookShown } from '../../community/crew-race'
+import { inboxEvents, inboxSeenAt } from '../../community/inbox'
 import { namesOf } from '../../community/riders'
-import { markInboxSeen, useCommunity } from '../../community/runtime'
+import { markInboxSeen, refreshRecent, useCommunity } from '../../community/runtime'
 import { Section } from '../../ui/form'
 import { useNow } from '../../ui/useNow'
 import { ReactionIcon } from './reaction-icons'
@@ -39,8 +40,12 @@ export function InboxTab() {
   const now = useNow(60_000)
   // what was new when the tab opened keeps its dot while it's open; the badges clear at once
   const [lastLook] = useState(() => inboxSeenAt())
-  const items = groupInbox(state.recent, lastLook, now)
+  const items = groupInbox(inboxEvents(state, now), lastLook, now)
   const newest = items[0]?.at ?? 0
+  // Recent is read after each sync, and again on opening the Inbox
+  useEffect(() => {
+    void refreshRecent()
+  }, [])
   useEffect(() => {
     // the database's clock can be a little ahead of this device's: never leave its newest line counted as new
     markInboxSeen(Math.max(Date.now(), newest))
@@ -52,7 +57,9 @@ export function InboxTab() {
       <Section title="Recent">
         {items.length === 0 ? (
           <div className="py-2">
-            <Empty title="Nothing yet">Kudos and comments on your rides, cheers, mentions on a crew’s smack board, workouts friends send you and bets on your races show up here.</Empty>
+            <Empty title="Nothing yet">
+              Kudos and comments on your rides, cheers, mentions on a crew’s smack board{bookShown() ? ', workouts friends send you and bets on your races' : ' and workouts friends send you'} show up here.
+            </Empty>
           </div>
         ) : (
           <ul className="divide-y divide-line" data-testid="inbox-recent">
@@ -69,7 +76,9 @@ export function InboxTab() {
 function RecentLine({ item, names, now }: { item: InboxItem; names: ReturnType<typeof namesOf>; now: number }) {
   const navigate = useNavigate()
   const e = item.lead
-  const riders = item.from.map((id) => names.get(id) ?? { userId: id, name: item.events.find((x) => x.from === id)?.fromName ?? 'A crew-mate', photo: null })
+  // someone no longer a friend: a crew-mate, where it's a crew's (their name comes with it), otherwise just someone
+  const stranger = item.kind === 'mention' || item.kind.startsWith('bet') || item.kind === 'book-bet' ? 'A crew-mate' : 'Someone'
+  const riders = item.from.map((id) => names.get(id) ?? { userId: id, name: item.events.find((x) => x.from === id)?.fromName ?? stranger, photo: null })
   const Icon = ICON[item.kind]
   const reactions = item.kind === 'reaction' ? [...new Set(item.events.map((x) => x.reaction).filter((k) => k !== undefined))] : []
   const quote = item.kind === 'comment' || item.kind === 'cheer' || item.kind === 'mention' || item.kind === 'gift' ? e.body : undefined

@@ -20,7 +20,7 @@ import { patchSettings, settingsStore } from '../stores/settings'
 import { community } from './client'
 import { myCard } from './awards-data'
 import { bookShown, publishCrewRaces } from './crew-race'
-import { inboxSeenAt, loadRecent, writeInboxSeen } from './inbox'
+import { inboxEvents, inboxSeenAt, loadRecent, writeInboxSeen } from './inbox'
 import { publishCommunity } from './publish'
 import { startShoutOuts } from './shoutout'
 import { wardrobeStore } from '../wardrobe/store'
@@ -46,7 +46,7 @@ export interface CommunityState {
   mentions: CrewMention[]
   /** Lines crew-mates asked to add to the race lists of crews this rider runs. */
   listAsks: ListAsk[]
-  /** The Inbox's Recent list, before grouping (core/community/inbox.ts). */
+  /** What the Inbox's Recent last read from the cloud (refreshRecent), before grouping; mentions and answered workouts come from the rest of the store (inbox.ts inboxEvents). */
   recent: InboxEvent[]
   loaded: boolean
   /** The cloud's counts (kudos, duels, friends' climbs) have come in at least once since sign-in: `loaded` comes first. */
@@ -72,7 +72,8 @@ export function waitingCount(s: CommunityState): number {
 
 /** The Inbox's count, on its tab and Community in the sidebar: what's waiting, and what's new in Recent since the rider last looked. */
 export function inboxCount(s: CommunityState): number {
-  return waitingCount(s) + unseenCount(s.recent, inboxSeenAt(), Date.now())
+  const now = Date.now()
+  return waitingCount(s) + unseenCount(inboxEvents(s, now), inboxSeenAt(), now)
 }
 
 /** How often the leftover smack board pictures are cleared from this rider's folder. */
@@ -165,11 +166,32 @@ export async function refreshCommunity(): Promise<void> {
       .then((ss) => new Map(ss.map((x) => [x.id, x])))
       .catch(() => communityStore.getState().scores)
     communityStore.setState({ now, duels, kudos, scores, gifts, crews, challenges, bookieAsks, mentions, listAsks, counted: true })
-    const recent = await loadRecent(communityStore.getState()).catch(() => communityStore.getState().recent)
-    communityStore.setState({ recent })
   } catch (e) {
     communityStore.setState({ loaded: true, error: e instanceof Error ? e.message : String(e) })
   }
+}
+
+let readingRecent: Promise<void> | null = null
+
+/**
+ * The Inbox's Recent, read again: after each sync pass and on opening the Inbox, not on every Community refresh (it's
+ * several calls, and a few more for each crew). One read at a time; asked again meanwhile, it joins that one.
+ */
+export function refreshRecent(): Promise<void> {
+  if (!cloudStore.getState().status.signedIn) return Promise.resolve()
+  const reading =
+    readingRecent ??
+    loadRecent(communityStore.getState())
+      .then((recent) => {
+        // signed out meanwhile, the store was emptied: leave it so
+        if (cloudStore.getState().status.signedIn) communityStore.setState({ recent })
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        readingRecent = null
+      })
+  readingRecent = reading
+  return reading
 }
 
 /** Friends' riding and presence stamps alone, which a page showing them reads every minute (fresh-presence.ts). */
@@ -274,6 +296,8 @@ export function startCommunity(opts: { simulated?: boolean } = {}): void {
     // the crew races this rider is in: their card, and the race on their calendar
     const s = communityStore.getState()
     if (s.profile) await publishCrewRaces(s.profile.userId, s.crews.filter((c) => c.myStatus === 'member').map((c) => c.id)).catch(() => undefined)
+    // the Inbox's Recent, for its badge
+    await refreshRecent()
     // now and then, this rider's smack board pictures whose posts are gone (taken down, say) come out of their folder
     if (s.profile && Date.now() - lastSweep > SWEEP_EVERY_MS) {
       lastSweep = Date.now()

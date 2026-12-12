@@ -20,7 +20,7 @@ vi.mock('./crew-race', () => ({ bookShown: () => book }))
 vi.mock('../stores/settings', () => ({ settingsStore: { getState: () => ({ community: { waves } }) } }))
 vi.mock('../platform/web-profiles', () => ({ profileKey: (k: string) => k }))
 
-const { inboxSeenAt, loadRecent, writeInboxSeen } = await import('./inbox')
+const { inboxEvents, inboxSeenAt, loadRecent, stateEvents, writeInboxSeen } = await import('./inbox')
 
 const gift = (id: string, to: string, status: Gift['status']): Gift => ({ id, from: 'jax', to, workout: {}, name: 'Over-unders', note: null, status, at: NOW - H })
 const state = (over: Partial<CommunityState> = {}): CommunityState =>
@@ -58,9 +58,20 @@ describe('loadRecent', () => {
       { id: 'ch2', from: 'me', to: 'jax', raceOn: '2026-12-20', raceName: null, body: 'You too', at: NOW - H },
     ])
     api.waves.mockResolvedValue([{ id: 'w1', from: 'sam', name: 'Sam', avatar: null, back: false, at: NOW - H }])
-    const out = await loadRecent(state({ gifts: [gift('g1', 'me', 'accepted'), gift('g2', 'me', 'pending'), gift('g3', 'jax', 'accepted')] }), NOW)
-    expect(out.map((e) => e.id).sort()).toEqual(['cheer:ch1', 'comment:c1', 'friend:kim', 'gift:g1', 'kudos:a1:jax', 'reaction:a1:jax:fire', 'wave:w1'])
-    expect(out.find((e) => e.id === 'gift:g1')).toMatchObject({ kind: 'gift', accepted: true, workoutName: 'Over-unders' })
+    const out = await loadRecent(state(), NOW)
+    expect(out.map((e) => e.id).sort()).toEqual(['cheer:ch1', 'comment:c1', 'friend:kim', 'kudos:a1:jax', 'reaction:a1:jax:fire', 'wave:w1'])
+  })
+
+  it('works out mentions and answered workouts from the store, as it changes, with no call of its own', () => {
+    const s = state({
+      gifts: [gift('g1', 'me', 'accepted'), gift('g2', 'me', 'pending'), gift('g3', 'jax', 'accepted')],
+      mentions: [{ id: 'm1', crewId: 'c1', crewName: 'Crankers', author: 'zed', name: 'Zed', body: 'Watch out @Ray', at: NOW - H }],
+      recent: [{ id: 'cheer:ch1', kind: 'cheer', from: 'jax', at: NOW - H }],
+    } as never)
+    expect(stateEvents(s, NOW).map((e) => e.id)).toEqual(['mention:m1', 'gift:g1'])
+    expect(stateEvents(s, NOW).find((e) => e.id === 'gift:g1')).toMatchObject({ kind: 'gift', accepted: true, workoutName: 'Over-unders' })
+    expect(inboxEvents(s, NOW).map((e) => e.id)).toEqual(['mention:m1', 'gift:g1', 'cheer:ch1'])
+    expect(api.inboxActivity).not.toHaveBeenCalled()
   })
 
   it('asks for no waves when the rider turned them off, and no bets where the book is hidden', async () => {
@@ -76,6 +87,20 @@ describe('loadRecent', () => {
     const out = await loadRecent(state({ crews: [{ id: 'c1', name: 'Crankers', myStatus: 'member' }, { id: 'c2', name: 'Asked', myStatus: 'invited' }] as never }), NOW)
     expect(api.crewRace).toHaveBeenCalledTimes(1)
     expect(out).toEqual([expect.objectContaining({ id: 'bet-taken:b1', from: 'zed', fromName: 'Zed', bet: 'you fastest bike split', crewName: 'Crankers', at: NOW - H })])
+  })
+
+  it('keeps the other crews’ bets when one crew’s race fails', async () => {
+    api.crewRace.mockImplementation(async (crew: string) => {
+      if (crew === 'c1') throw new Error('an older database')
+      return { id: `r-${crew}`, crewId: crew, name: 'Dallas 70.3', startsAt: NOW + 30 * 86_400_000 } as never
+    })
+    api.raceBets.mockImplementation(async (race: string) => {
+      if (race === 'r-c2') throw new Error('timed out')
+      return [{ id: `b-${race}`, bettor: 'zed', counter: null, via: 'offer', legs: [{ market: 'fastest', rider: 'me', odds: 300 }], odds: 300, stake: 10, at: NOW - H }]
+    })
+    const crews = ['c1', 'c2', 'c3'].map((id) => ({ id, name: id, myStatus: 'member' }))
+    const out = await loadRecent(state({ crews } as never), NOW)
+    expect(out.map((e) => e.id)).toEqual(['bet-on-you:b-r-c3'])
   })
 
   it('still gives the rest when a part fails', async () => {

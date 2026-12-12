@@ -1,7 +1,9 @@
-// The Inbox's Recent list, gathered after each Community refresh: kudos, reactions and comments on this rider's rides,
-// friend requests of theirs accepted, cheers, smack board mentions, waves, workouts friends sent that were answered,
-// and the bets on their crews' races that concern them (where the book is). Grouping, wording and what's new are
-// core/community/inbox.ts; when the rider last looked is kept per device (per profile), like the smack board's was.
+// The Inbox's Recent list. What the cloud is asked for on its own (kudos, reactions and comments on this rider's
+// rides, friend requests of theirs accepted, cheers, waves, and the bets on their crews' races that concern them,
+// where the book is) is read after each sync pass and on opening the Inbox (runtime.ts refreshRecent), never on every
+// Community refresh; what the store already has (smack board mentions, workouts friends sent that were answered) is
+// worked out from it as it changes. Grouping, wording and what's new are core/community/inbox.ts; when the rider last
+// looked is kept per device (per profile), like the smack board's was.
 import { betEvents, INBOX_WINDOW_MS, type InboxEvent } from '@core/community/inbox'
 import { profileKey } from '../platform/web-profiles'
 import { settingsStore } from '../stores/settings'
@@ -42,18 +44,31 @@ export function writeInboxSeen(at: number): boolean {
   }
 }
 
-/** Everything that goes in Recent, from the state a refresh just read and a few calls of its own. */
-export async function loadRecent(s: CommunityState, now = Date.now()): Promise<InboxEvent[]> {
+/** Recent's events from what the store already holds: smack board mentions, and workouts friends sent once answered. */
+export function stateEvents(s: Pick<CommunityState, 'profile' | 'mentions' | 'gifts'>, now = Date.now()): InboxEvent[] {
   const me = s.profile?.userId
   if (!me) return []
   const since = now - INBOX_WINDOW_MS
   const out: InboxEvent[] = []
-
   for (const m of s.mentions) out.push({ id: `mention:${m.id}`, kind: 'mention', from: m.author, fromName: m.name, at: m.at, crewId: m.crewId, crewName: m.crewName, ...(m.body ? { body: m.body } : {}) })
   for (const g of s.gifts) {
     if (g.to !== me || g.status === 'pending' || g.at < since) continue
     out.push({ id: `gift:${g.id}`, kind: 'gift', from: g.from, at: g.at, workoutName: g.name, accepted: g.status === 'accepted', ...(g.note ? { body: g.note } : {}) })
   }
+  return out
+}
+
+/** Everything in Recent: the store's own, and what was last read for it (`recent`). */
+export function inboxEvents(s: Pick<CommunityState, 'profile' | 'mentions' | 'gifts' | 'recent'>, now = Date.now()): InboxEvent[] {
+  return [...stateEvents(s, now), ...s.recent]
+}
+
+/** What Recent asks the cloud for itself, with the crews and friends the store has. */
+export async function loadRecent(s: Pick<CommunityState, 'profile' | 'friends' | 'crews'>, now = Date.now()): Promise<InboxEvent[]> {
+  const me = s.profile?.userId
+  if (!me) return []
+  const since = now - INBOX_WINDOW_MS
+  const out: InboxEvent[] = []
 
   // each part on its own: one failing (an older database, no network for a moment) leaves the rest
   const [activity, cheers, waves, bets] = await Promise.all([
@@ -77,16 +92,21 @@ export async function loadRecent(s: CommunityState, now = Date.now()): Promise<I
 }
 
 /** The bets on this rider's crews' races that concern them, named from each race's entries (crew-mates aren't all friends). */
-async function crewBets(s: CommunityState, me: string, now: number): Promise<InboxEvent[]> {
+async function crewBets(s: Pick<CommunityState, 'friends' | 'crews'>, me: string, now: number): Promise<InboxEvent[]> {
   const crews = s.crews.filter((c) => c.myStatus === 'member')
   const per = await Promise.all(
-    crews.map(async (crew) => {
-      const race = await community.crewRace(crew.id).catch(() => null)
-      if (!race || now > race.startsAt + BETS_AFTER_START_MS) return []
-      const [bets, entries] = await Promise.all([community.raceBets(race.id), community.raceEntries(race.id).catch(() => [])])
-      const names = new Map([...s.friends.map((f) => [f.userId, f.name] as const), ...entries.map((e) => [e.userId, e.name] as const)])
-      const name = (id: string) => names.get(id) ?? 'A crew-mate'
-      return betEvents(bets, me, { crewId: crew.id, crewName: crew.name, raceName: race.name }, name).map((e) => ({ ...e, fromName: name(e.from) }))
+    crews.map(async (crew): Promise<InboxEvent[]> => {
+      // one crew's race failing (an older database, a race just cleared) leaves the others' bets
+      try {
+        const race = await community.crewRace(crew.id)
+        if (!race || now > race.startsAt + BETS_AFTER_START_MS) return []
+        const [bets, entries] = await Promise.all([community.raceBets(race.id), community.raceEntries(race.id).catch(() => [])])
+        const names = new Map([...s.friends.map((f) => [f.userId, f.name] as const), ...entries.map((e) => [e.userId, e.name] as const)])
+        const name = (id: string) => names.get(id) ?? 'A crew-mate'
+        return betEvents(bets, me, { crewId: crew.id, crewName: crew.name, raceName: race.name }, name).map((e) => ({ ...e, fromName: name(e.from) }))
+      } catch {
+        return []
+      }
     }),
   )
   return per.flat()

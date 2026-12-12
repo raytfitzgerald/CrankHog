@@ -43,10 +43,10 @@ describe('groupInbox', () => {
     expect(unseenCount(events, NOW, NOW)).toBe(0)
   })
 
-  it('lists waves but never counts them, since each was shown as it came', () => {
-    const events = [ev({ id: 'w1', kind: 'wave', from: 'jax' })]
-    expect(groupInbox(events, 0, NOW)).toHaveLength(1)
-    expect(unseenCount(events, 0, NOW)).toBe(0)
+  it('lists waves, answered workouts and bets up for the whole crew, but never counts them', () => {
+    const events = [ev({ id: 'w1', kind: 'wave', from: 'jax' }), ev({ id: 'g1', kind: 'gift', from: 'jax' }), ev({ id: 'b1', kind: 'bet-offered', from: 'sam' }), ev({ id: 'b2', kind: 'bet-on-you', from: 'sam' })]
+    expect(groupInbox(events, 0, NOW)).toHaveLength(4)
+    expect(unseenCount(events, 0, NOW)).toBe(1)
   })
 
   it('leaves out anything older than the window, and the same event twice', () => {

@@ -12,7 +12,10 @@ let lastLook = NOW - 2 * H
 
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => navigate }))
 vi.mock('../../community/client', () => ({ community: { answerFriend: (id: string, ok: boolean) => answerFriend(id, ok) } }))
-vi.mock('../../community/inbox', () => ({ inboxSeenAt: () => lastLook }))
+vi.mock('../../community/inbox', () => ({ inboxSeenAt: () => lastLook, inboxEvents: (s: { recent: InboxEvent[] }) => s.recent }))
+let book = true
+vi.mock('../../community/crew-race', () => ({ bookShown: () => book }))
+const refreshRecent = vi.fn(async () => undefined)
 vi.mock('../../community/safety', () => ({ openReport: () => undefined }))
 vi.mock('../../db/athlete-repo', () => ({ currentFtp: async () => null }))
 vi.mock('../../plan/schedule-repo', () => ({ scheduleWorkout: async () => undefined }))
@@ -29,11 +32,13 @@ let state = {
   bookieAsks: [],
   listAsks: [],
   mentions: [],
+  now: [],
   recent: [] as InboxEvent[],
 }
 vi.mock('../../community/runtime', () => ({
   refreshCommunity: async () => undefined,
   markInboxSeen: (at: number) => markInboxSeen(at),
+  refreshRecent: () => refreshRecent(),
   useCommunity: <T,>(pick: (s: typeof state) => T) => pick(state),
 }))
 
@@ -49,8 +54,12 @@ afterEach(() => {
 describe('the Inbox tab', () => {
   it('puts what waits for an answer first, and answers a friend request there', async () => {
     render(<InboxTab />)
+    // Recent is read again on opening the Inbox
+    expect(refreshRecent).toHaveBeenCalledTimes(1)
     const req = screen.getByTestId('friend-request')
     expect(req.textContent).toContain('Kim wants to be friends.')
+    // a stranger's name and photo are first seen here: report or block them from the row
+    expect(within(req).getByRole('button', { name: /report or block/i })).toBeTruthy()
     fireEvent.click(within(req).getByRole('button', { name: /Accept/ }))
     await waitFor(() => expect(answerFriend).toHaveBeenCalledWith('kim', true))
   })
@@ -87,11 +96,28 @@ describe('the Inbox tab', () => {
     expect(navigate).toHaveBeenLastCalledWith({ to: '/community/crew/$crewId', params: { crewId: 'c9' }, search: { tab: 'book' } })
   })
 
-  it('says what will show up when there is nothing yet', () => {
+  it('says what will show up when there is nothing yet, bets only where the book is', () => {
     state = { ...state, recent: [], friends: [] }
     lastLook = NOW
     render(<InboxTab />)
     expect(screen.queryByTestId('friend-request')).toBeNull()
-    expect(screen.getByText('Nothing yet')).toBeTruthy()
+    expect(screen.getByText('Nothing yet').parentElement!.textContent).toContain('bets on your races')
+    cleanup()
+    book = false
+    render(<InboxTab />)
+    expect(screen.getByText('Nothing yet').parentElement!.textContent).not.toMatch(/bet/i)
+    book = true
+  })
+
+  it('names someone no longer a friend as someone, and a crew-mate only for a crew’s things', () => {
+    state = {
+      ...state,
+      recent: [
+        { id: 'k9', kind: 'kudos', from: 'gone', at: NOW - H, rideId: 'a1' },
+        { id: 'm9', kind: 'mention', from: 'zed', at: NOW - 2 * H, crewId: 'c9' },
+      ],
+    }
+    render(<InboxTab />)
+    expect(screen.getAllByTestId('inbox-line').map((l) => l.textContent)).toEqual([expect.stringContaining('Someone gave kudos to your ride'), expect.stringContaining('A crew-mate mentioned you')])
   })
 })

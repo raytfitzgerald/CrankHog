@@ -13,6 +13,7 @@ import { community } from '../../community/client'
 import { namesOf } from '../../community/riders'
 import { refreshCommunity, useCommunity } from '../../community/runtime'
 import { openReport } from '../../community/safety'
+import { SafetyMenu } from './safety'
 import { currentFtp } from '../../db/athlete-repo'
 import { scheduleWorkout } from '../../plan/schedule-repo'
 import { saveWorkout } from '../../workouts/library'
@@ -134,6 +135,8 @@ export function WaitingForYou() {
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => void answer(() => community.answerFriend(f.userId, false))} aria-label={`Decline ${f.name}’s request`}>
               <X className="size-3.5" />
             </Button>
+            {/* a stranger's name and photo are first seen here: report or block them as on the Friends tab */}
+            <SafetyMenu rider={{ userId: f.userId, name: f.name }} onBlocked={() => void refreshCommunity()} />
           </li>
         ))}
         {duels.map((d) => (

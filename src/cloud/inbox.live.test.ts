@@ -102,11 +102,8 @@ describe.skipIf(!LIVE)('the Inbox, against a local Supabase', () => {
     expect((await api.b.community.inboxActivity(since)).accepted).toEqual([])
   })
 
-  it('leaves out what came before `since`, and anything from someone blocked', async () => {
+  it('leaves out what came before `since`', async () => {
     expect((await api.a.community.inboxActivity(Date.now() + 60_000)).onMyRides).toEqual([])
-    await api.a.community.block(uid.b)
-    expect((await api.a.community.inboxActivity(since)).onMyRides).toEqual([])
-    await api.a.community.unblock(uid.b)
   })
 
   it('gives a stranger nothing of anyone’s', async () => {
@@ -115,4 +112,11 @@ describe.skipIf(!LIVE)('the Inbox, against a local Supabase', () => {
     expect((await api.c.community.feedRide(anaRide)).activities).toEqual([])
   })
 
+  // last: block_rider deletes what each gave the other and ends the friendship, so this proves the deletion reaches
+  // the Inbox (not the read policies alone), and leaves Ana and Bo apart
+  it('shows nothing of someone once blocked: what they gave is gone with the friendship', async () => {
+    await api.a.community.block(uid.b)
+    expect((await api.a.community.inboxActivity(since)).onMyRides).toEqual([])
+    await api.a.community.unblock(uid.b)
+  })
 })
