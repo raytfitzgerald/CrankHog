@@ -91,3 +91,38 @@ describe('the coach chat’s tools', () => {
     }
   })
 })
+
+describe('a streamed reply', () => {
+  it('is asked again at the model’s own output limit, and says when it stopped there', async () => {
+    const asked: number[] = []
+    const events = [
+      { type: 'response.incomplete', sequence_number: 1, response: { id: 'resp_2', object: 'response', created_at: 0, model: 'gpt-4o-mini', status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' }, output: [] } },
+    ]
+    const server = createServer((req, res) => {
+      let raw = ''
+      req.on('data', (c: Buffer) => (raw += c.toString()))
+      req.on('end', () => {
+        const max = (JSON.parse(raw) as { max_output_tokens: number }).max_output_tokens
+        asked.push(max)
+        if (max > 16_384) {
+          res.statusCode = 400
+          res.setHeader('content-type', 'application/json')
+          res.end(JSON.stringify({ error: { message: `max_output_tokens is too large: ${max}. This model supports at most 16384 completion tokens, whereas you provided ${max}.`, type: 'invalid_request_error', param: 'max_output_tokens', code: null } }))
+          return
+        }
+        res.setHeader('content-type', 'text/event-stream')
+        for (const e of events) res.write(`event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`)
+        res.end()
+      })
+    })
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+    try {
+      const p = new OpenAiProvider({ apiKey: 'sk-test', baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1` })
+      const out = await p.stream({ system: 's', messages: [{ role: 'user', content: 'take off the other races' }], maxTokens: 32_000 }, { model: 'gpt-4o-mini', signal: new AbortController().signal, timeoutMs: 5000 }, () => {})
+      expect(asked).toEqual([32_000, 16_384])
+      expect(out).toEqual({ text: '', model: 'gpt-4o-mini', cutOff: true })
+    } finally {
+      await new Promise((r) => server.close(r))
+    }
+  })
+})

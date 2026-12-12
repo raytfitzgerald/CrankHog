@@ -72,3 +72,47 @@ describe('the coach chat’s tools on Claude', () => {
     }
   })
 })
+
+describe('a reply that thinks past its budget', () => {
+  it('comes back cut off, with no words', async () => {
+    const { createServer } = await import('node:http')
+    const { AnthropicProvider } = await import('./anthropic')
+    let maxTokens = 0
+    const events: [string, unknown][] = [
+      ['message_start', { type: 'message_start', message: { id: 'msg_2', type: 'message', role: 'assistant', model: 'claude-opus-5-5', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 0 } } }],
+      ['content_block_start', { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '', signature: '' } }],
+      ['content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'signature_delta', signature: 'sig' } }],
+      ['content_block_stop', { type: 'content_block_stop', index: 0 }],
+      ['message_delta', { type: 'message_delta', delta: { stop_reason: 'max_tokens', stop_sequence: null }, usage: { output_tokens: 32000 } }],
+      ['message_stop', { type: 'message_stop' }],
+    ]
+    const server = createServer((req, res) => {
+      let raw = ''
+      req.on('data', (c: Buffer) => (raw += c.toString()))
+      req.on('end', () => {
+        maxTokens = (JSON.parse(raw) as { max_tokens: number }).max_tokens
+        res.setHeader('content-type', 'text/event-stream')
+        for (const [name, data] of events) res.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`)
+        res.end()
+      })
+    })
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+    const before = process.env.ANTHROPIC_BASE_URL
+    process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${(server.address() as { port: number }).port}`
+    try {
+      const out = await new AnthropicProvider({ apiKey: 'sk-ant-test' }).stream(
+        { system: 's', messages: [{ role: 'user', content: 'take off the other races' }], maxTokens: 32_000 },
+        { model: 'claude-opus-5-5', signal: new AbortController().signal, timeoutMs: 5000 },
+        () => {},
+      )
+      expect(maxTokens).toBe(32_000)
+      expect(out.text).toBe('')
+      expect(out.toolCalls).toBeUndefined()
+      expect(out.cutOff).toBe(true)
+    } finally {
+      if (before === undefined) delete process.env.ANTHROPIC_BASE_URL
+      else process.env.ANTHROPIC_BASE_URL = before
+      await new Promise((r) => server.close(r))
+    }
+  })
+})

@@ -77,6 +77,8 @@ export function CoachChatPage() {
   const [draft, setDraft] = useState('')
   const pork = usePulledPork()
   const [running, setRunning] = useState<StreamHandle | null>(null)
+  /** A question on its way, from reading the training data to the reply's last word. */
+  const [asking, setAsking] = useState(false)
   /** Asking the coach for the call its reply described but didn't make. */
   const [fixing, setFixing] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -95,11 +97,13 @@ export function CoachChatPage() {
   const ask = async (prior: readonly ChatMessage[], turn: ChatMessage) => {
     if (busy.current) return
     busy.current = true
+    setAsking(true)
     try {
       await askOnce(prior, turn)
     } finally {
       busy.current = false
       stream.current = null
+      setAsking(false)
     }
   }
 
@@ -144,6 +148,8 @@ export function CoachChatPage() {
     if (res.error) {
       setError(res.code === 'not-configured' ? 'not-configured' : res.error)
       setMessages(history)
+      // ready to ask again
+      input.current?.focus()
       return
     }
     const said = res.text ?? acc
@@ -243,7 +249,20 @@ export function CoachChatPage() {
             <div key={i} className="flex max-w-[90%] items-start gap-2.5">
               <PersonaAvatar persona={persona} className="mt-1" />
               <div className="min-w-0 flex-1 space-y-2">
-                {(m.content || !m.cards?.length) && <div className="w-fit max-w-full rounded-2xl border border-line bg-panel px-4 py-3">{m.content ? <Markdown text={m.content} /> : <span className="text-sm text-ink-faint">…</span>}</div>}
+                {(m.content || !m.cards?.length) && (
+                  <div className="w-fit max-w-full rounded-2xl border border-line bg-panel px-4 py-3">
+                    {m.content ? (
+                      <Markdown text={m.content} />
+                    ) : asking && i === messages.length - 1 ? (
+                      <span className="text-sm text-ink-faint motion-safe:animate-pulse" data-testid="coach-thinking">
+                        Thinking…
+                      </span>
+                    ) : (
+                      // an empty answer kept by an older version: one now is never kept, the rider sees why instead
+                      <span className="text-sm text-ink-faint">No answer came back. Ask again.</span>
+                    )}
+                  </div>
+                )}
                 {m.cards?.map((c, k) => <Card key={k} card={c} />)}
                 {fixing && i === messages.length - 1 && (
                   <div className="px-1 text-xs text-ink-faint" data-testid="coach-card-fixing">

@@ -85,3 +85,28 @@ describe('the coach chat’s tools on a local model', () => {
     }
   })
 })
+
+describe('a local model’s streamed reply', () => {
+  it('says when it stopped at its length rather than finishing', async () => {
+    const { createServer } = await import('node:http')
+    const { OllamaProvider } = await import('./ollama')
+    const ends = ['length', 'stop']
+    const server = createServer((req, res) => {
+      req.resume()
+      req.on('end', () => {
+        res.setHeader('content-type', 'application/x-ndjson')
+        res.write(`${JSON.stringify({ model: 'm', created_at: '', message: { role: 'assistant', content: 'Ride' }, done: false })}\n`)
+        res.end(`${JSON.stringify({ model: 'm', created_at: '', message: { role: 'assistant', content: '' }, done: true, done_reason: ends.shift() })}\n`)
+      })
+    })
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+    try {
+      const p = new OllamaProvider({ baseUrl: `http://127.0.0.1:${(server.address() as { port: number }).port}` })
+      const ask = () => p.stream({ system: 's', messages: [{ role: 'user', content: 'hi' }] }, { model: 'm', signal: new AbortController().signal, timeoutMs: 5000 }, () => {})
+      expect(await ask()).toEqual({ text: 'Ride', model: 'm', cutOff: true })
+      expect(await ask()).toEqual({ text: 'Ride', model: 'm' })
+    } finally {
+      await new Promise((r) => server.close(r))
+    }
+  })
+})

@@ -9,7 +9,7 @@
 // and works out what the proposal would do to the calendar, from a snapshot
 // of what is there now. The renderer applies it (src/renderer/src/ai/coach-actions.ts).
 import { z } from 'zod'
-import { isRealDay, type DayMark } from '../workout/plan'
+import { isCrewRaceMark, isRealDay, type DayMark } from '../workout/plan'
 import { addDays, type DateKey } from '../workout/schedule'
 import type { ImportSport } from '../plan-import/model'
 import type { SportGroup } from '../sport/group'
@@ -362,11 +362,15 @@ export function resolveProposal(p: Proposal, world: ActionWorld): ResolvedPropos
         if (a.date && !date) return
         const patch = { ...(date && date !== m?.date ? { date } : {}), ...(clean(a.name) && clean(a.name) !== m?.name ? { name: clean(a.name)!.slice(0, 80) } : {}), ...(a.priority && a.priority !== m?.priority ? { priority: a.priority } : {}) }
         if (m && Object.keys(patch).length === 0) return void say(n, `It doesn't change ${m.name ?? 'the event'}.`)
+        // the crew's race keeps its own day and name: the next sync would put them back
+        if (m && isCrewRaceMark(m) && ('date' in patch || 'name' in patch)) return void say(n, `${m.name ?? 'That race'} is the crew's race: its day and name come from the crew's page. Only its priority can change here.`)
         if (m) ops.push({ op: 'change-event', mark: m, patch })
         return
       }
       case 'remove_day_mark': {
         const m = mark(n, a.ref)
+        // taken off here, it comes back at the next sync for as long as the rider is in the race
+        if (m && isCrewRaceMark(m)) return void say(n, `${m.name ?? 'That race'} is the crew's race: it stays on the calendar while the rider is in it. Leave the race on the crew's page to take it off.`)
         if (m) ops.push({ op: 'remove-mark', mark: m })
         return
       }

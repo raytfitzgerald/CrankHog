@@ -62,7 +62,9 @@ export class AnthropicProvider implements AiProvider {
       const final = await stream.finalMessage()
       if (final.stop_reason === 'refusal') throw new AiError('The model declined this request', 'refusal')
       const toolCalls = toolCallsOf(final.content)
-      return { text: textOf(final.content), model: final.model, usage: usageOf(final.usage), ...(toolCalls.length > 0 ? { toolCalls } : {}) }
+      // thinking counts against max_tokens, so a long think can end here with no words at all
+      const cutOff = final.stop_reason === 'max_tokens'
+      return { text: textOf(final.content), model: final.model, usage: usageOf(final.usage), ...(toolCalls.length > 0 ? { toolCalls } : {}), ...(cutOff ? { cutOff } : {}) }
     } catch (e) {
       throw mapError(e)
     }
