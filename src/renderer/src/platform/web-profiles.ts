@@ -12,7 +12,7 @@ import type { InvokeReq, InvokeRes } from '@shared/ipc/contract'
 import type { AppSettings } from '@shared/settings'
 import { newProfileSettings } from '@shared/settings-sync'
 import { addProfile, atLaunch, DEFAULT_PROFILE_ID, parseRegistry, PROFILE_PROBLEM_TEXT, removeProfile, renameProfile, switchProfile, type ProfileRegistry, type RegistryChange } from '@core/profiles/registry'
-import { phoneFilesRootFor, profileDbNameFor, profileKeyFor, WEB_PROFILES_KEY, webProfilePrefix } from '@core/profiles/web-keys'
+import { cloudAuthKeyFor, phoneFilesRootFor, profileDbNameFor, profileKeyFor, WEB_PROFILES_KEY, webProfilePrefix } from '@core/profiles/web-keys'
 
 function read(): ProfileRegistry {
   try {
@@ -48,6 +48,9 @@ export const webProfileId = (): string => opened().id
 
 /** A localStorage key in the open profile (the key itself in the first profile). */
 export const profileKey = (key: string): string => profileKeyFor(webProfileId(), key)
+
+/** The open profile's supabase-js storage key, from the first profile's (`base`). */
+export const cloudAuthKey = (base: string): string => cloudAuthKeyFor(webProfileId(), base)
 
 /** The open profile's IndexedDB database name. */
 export const profileDbName = (): string => profileDbNameFor(webProfileId())

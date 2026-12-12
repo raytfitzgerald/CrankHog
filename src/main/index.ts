@@ -70,7 +70,6 @@ void app.whenReady().then(() => {
   registerDeviceHandlers({ settings, chooser })
   const journal = new JournalStore(app.getPath('userData'))
   registerRideHandlers({ journal, settings })
-  registerProfileHandlers({ settings, riding: () => journal.riding })
   // Keychain-backed encryption; E2E runs use a plain cipher so tests never touch the Keychain.
   const cipher: Cipher = env.isTest
     ? { isAvailable: () => true, encrypt: (s) => Buffer.from(s, 'utf8'), decrypt: (b) => b.toString('utf8') }
@@ -122,6 +121,7 @@ void app.whenReady().then(() => {
       return service
     })
   registerUpdateHandlers(updates)
+  registerProfileHandlers({ settings, riding: () => journal.riding, installUpdate: () => updates.then((u) => u.install()) })
   registerVoiceHandlers({
     // one download for every profile on this Mac
     userData: profilesBase(),

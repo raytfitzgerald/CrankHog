@@ -19,6 +19,13 @@ export function profileKeyFor(id: string, key: string): string {
   return webProfilePrefix(id) + (key.startsWith(WEB) ? key.slice(WEB.length) : key)
 }
 
+/**
+ * The profile's supabase-js storage key (src/cloud/api.ts `CLOUD_AUTH_KEY` for the first). supabase-js names its
+ * BroadcastChannel and lock after it, and tells every other tab of the same key about each sign-in, sign-out and token
+ * refresh; with one key, a tab on another profile would take that session's email as its own.
+ */
+export const cloudAuthKeyFor = (id: string, base: string): string => (id === DEFAULT_PROFILE_ID ? base : `${base}.${id}`)
+
 /** The profile's IndexedDB database (src/renderer/src/db/db.ts): `freegaz` for the first. */
 export const profileDbNameFor = (id: string): string => (id === DEFAULT_PROFILE_ID ? 'freegaz' : `freegaz.p.${id}`)
 

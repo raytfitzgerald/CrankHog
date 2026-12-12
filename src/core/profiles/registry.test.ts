@@ -14,7 +14,7 @@ import {
   switchProfile,
   type ProfileRegistry,
 } from './registry'
-import { phoneFilesRootFor, profileDbNameFor, profileKeyFor, webProfilePrefix } from './web-keys'
+import { cloudAuthKeyFor, phoneFilesRootFor, profileDbNameFor, profileKeyFor, webProfilePrefix } from './web-keys'
 import { isOtherAccount, maskEmail } from './sign-in'
 
 const withJo = (): ProfileRegistry => {
@@ -131,6 +131,8 @@ describe('web keys', () => {
     expect(profileKeyFor('default', 'crankhog.crew.mentionsSeenAt')).toBe('crankhog.crew.mentionsSeenAt')
     expect(profileDbNameFor('default')).toBe('freegaz')
     expect(phoneFilesRootFor('default')).toBe('CrankHog')
+    // a signed-in session stays signed in
+    expect(cloudAuthKeyFor('default', 'crankhog-cloud')).toBe('crankhog-cloud')
   })
 
   it('gives another profile its own, all under one prefix, and never inside the first one’s folder', () => {
@@ -142,6 +144,8 @@ describe('web keys', () => {
     expect(profileKeyFor('jo-12', 'freegaz.web.settings').startsWith(webProfilePrefix('jo-1'))).toBe(false)
     expect(profileDbNameFor('jo-1')).toBe('freegaz.p.jo-1')
     expect(phoneFilesRootFor('jo-1').startsWith('CrankHog/')).toBe(false)
+    // its own supabase-js channel, never the first profile's
+    expect(cloudAuthKeyFor('jo-1', 'crankhog-cloud')).toBe('crankhog-cloud.jo-1')
   })
 })
 

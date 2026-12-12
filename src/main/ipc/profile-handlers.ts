@@ -12,8 +12,18 @@ import { handle } from './register'
 
 const refused = (r: Extract<RegistryChange, { ok: false }>) => ({ ok: false, problem: PROFILE_PROBLEM_TEXT[r.problem] })
 
-export function registerProfileHandlers(deps: { settings: SettingsStore; riding: () => boolean }): void {
+export function registerProfileHandlers(deps: {
+  settings: SettingsStore
+  riding: () => boolean
+  /** Installs an update that's downloaded and waiting (quitAndInstall, which starts the new version); false if there's none. */
+  installUpdate: () => Promise<boolean>
+}): void {
   const base = profilesBase()
+  const restart = async () => {
+    if (await deps.installUpdate().catch(() => false)) return
+    if (!env.isTest) app.relaunch()
+    app.quit()
+  }
 
   handle('profiles.list', () => {
     const reg = readRegistry(base)
@@ -48,12 +58,11 @@ export function registerProfileHandlers(deps: { settings: SettingsStore; riding:
     const change = switchProfile(readRegistry(base), id)
     if (!change.ok) return refused(change)
     writeRegistry(base, change.registry)
-    // after the answer reaches the page; quit (not exit) so everything closes as it does at any quit
-    // (E2E runs only quit: the spec launches the next one itself, and a relaunch would escape it)
-    setTimeout(() => {
-      if (!env.isTest) app.relaunch()
-      app.quit()
-    }, 150)
+    // after the answer reaches the page. An update waiting to install goes in now and starts the new version, which
+    // opens the chosen profile: a relaunch as well would race Squirrel swapping the app out at the quit, and could start
+    // the old binary mid-swap. Otherwise start again, quitting (not exiting) so everything closes as at any quit.
+    // (E2E runs only quit: the spec launches the next one itself, and a relaunch would escape it.)
+    setTimeout(() => void restart(), 150)
     return { ok: true, restarting: true }
   })
 
