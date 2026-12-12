@@ -18,6 +18,14 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.2.10',
+    title: 'Race predictions now live in Settings, under Community.',
+    points: [
+      "Your prediction for each crew race, how it's worked out and what goes into it moved from the top of the Community page to Settings → Community.",
+      "Adjust your prediction, on a crew race's pacing plan, opens it there.",
+    ],
+  },
+  {
     version: '2.2.9',
     title: 'Race predictions at the top of Community, from your own race pace on every gradient.',
     points: [
