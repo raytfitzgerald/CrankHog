@@ -9,11 +9,12 @@
 // touches anything when the rider is signed out.
 
 import { gunzipSync, gzipSync, strFromU8, strToU8 } from 'fflate'
+import { otherAccountsData, sameEmail, switchesAccount } from '@core/cloud/account'
 import { hashValue } from '@core/cloud/hash'
 import { planPull, planPush, stateAfterPull, maxRev, type HeldDelete, type LocalItem, type PullDecision, type SyncEntry } from '@core/cloud/plan'
 import { INLINE_MAX_CHARS, KIND, PULL_PAGE, PUSH_BATCH, RIDER_SETTINGS_KEY, blobPathFor, dbKind, recordId, tableOfKind, type CloudRecord, type RecordPush } from '@core/cloud/records'
 import type { RideStreams } from '@core/ride/streams'
-import type { AppSettings, AppSettingsPatch } from '@shared/settings'
+import { DEFAULT_SETTINGS, type AppSettings, type AppSettingsPatch } from '@shared/settings'
 import { RIDER_SETTINGS_VERSION, deviceSettings, joinRiderSettings, lacksSettings, recordSettings, recordVersion, riderRecord, riderSettings } from '@shared/settings-sync'
 import { completeActivity, type CrankHogDb, type OtherActivity, type SyncStateRow } from '../db/db'
 import { decodeStreams, encodeStreams, typedReplacer, typedReviver } from '../db/backup'
@@ -109,13 +110,46 @@ export class DataSync {
     await this.db.syncState.put({ id: metaId(k), kind: META, key: k, hash, rev: v })
   }
 
-  /** Starts over when the signed-in account isn't the one this device last synced with, or records are read differently now. */
+  /**
+   * Readies sync for the signed-in account: the first account on a device takes everything it holds, and records read
+   * differently now start over. A device that synced with another account refuses: its data is that rider's, and only
+   * starting fresh (`startFresh`) lets a different account in (core/cloud/account.ts).
+   */
   async ensureAccount(email: string): Promise<void> {
-    const row = await this.db.syncState.get(metaId('account'))
-    if (row?.hash === email && (await this.meta('format')) === FORMAT) return
+    const last = await this.lastAccount()
+    if (switchesAccount(last, email)) throw new Error(otherAccountsData(last!))
+    if (last !== null && sameEmail(last, email) && (await this.meta('format')) === FORMAT) return
     await this.db.syncState.clear()
     await this.setMeta('account', 0, email)
     await this.setMeta('format', FORMAT)
+  }
+
+  /** The account this device last synced with, or null when it never has (or started fresh since). */
+  async lastAccount(): Promise<string | null> {
+    return (await this.db.syncState.get(metaId('account')))?.hash || null
+  }
+
+  /** How many rows here never reached the account this device last synced with: starting fresh would lose them. */
+  async unsynced(): Promise<number> {
+    if ((await this.lastAccount()) === null) return 0
+    let n = 0
+    for (const table of SYNCED_TABLES) {
+      const { kind, state, local } = await this.localItems(table)
+      n += planPush({ local, state, kinds: [kind] }).upserts.length
+    }
+    return n
+  }
+
+  /**
+   * Before a different account signs in here: the database and the rider's settings go back to a new device's, so
+   * nothing of the last rider's goes up to the new account (their own account keeps its copy, for when they sign in
+   * again). This device's own settings (its trainer, its screen) stay.
+   */
+  async startFresh(): Promise<void> {
+    await this.db.transaction('rw', this.db.tables, async () => {
+      for (const t of this.db.tables) await t.clear()
+    })
+    await this.settings.patch(riderSettings(DEFAULT_SETTINGS))
   }
 
   /** Records that the rider's settings changed here, for last-writer-wins against another device's. */
@@ -330,38 +364,7 @@ export class DataSync {
   }
 
   private async pushTable(table: string, allowMassDelete: ReadonlySet<string> | undefined): Promise<{ pushed: number; held: HeldDelete[] }> {
-    const kind = dbKind(table)
-    const auto = AUTO_ID.has(table)
-    const now = this.now()
-    const state = (await this.db.syncState.where('kind').equals(kind).toArray()) as SyncStateRow[]
-    const byLocalId = new Map(state.filter((e) => e.localId !== undefined && !e.deleted).map((e) => [e.localId!, e]))
-    const byId = new Map(state.map((e) => [e.id, e]))
-    const keyPath = this.keyPath(table)
-    const rows = new Map<string, Row>()
-    const local: LocalItem[] = []
-
-    if (table === STREAMS) {
-      // write-once: only rides this device hasn't synced yet are read and hashed
-      for (const key of (await this.table(table).toCollection().primaryKeys()) as string[]) {
-        const st = byId.get(recordId(kind, key))
-        if (st && !st.deleted) {
-          local.push({ kind, key, hash: st.hash, changedAt: now })
-          continue
-        }
-        const row = await this.table(table).get(key)
-        if (!row) continue
-        rows.set(key, row)
-        local.push({ kind, key, hash: hashValue(encodeRow(table, row)), changedAt: now })
-      }
-    } else {
-      for (const row of await this.table(table).toArray()) {
-        const localKey = row[keyPath]
-        const key = auto ? (byLocalId.get(localKey as number)?.key ?? `${this.deviceId()}.${String(localKey)}`) : String(localKey)
-        rows.set(key, row)
-        local.push({ kind, key, hash: hashValue(encodeRow(table, row)), changedAt: changedAtOf(row) ?? now })
-      }
-    }
-
+    const { kind, auto, now, state, rows, local } = await this.localItems(table)
     const plan = planPush({ local, state, kinds: [kind], ...(allowMassDelete ? { allowMassDelete } : {}) })
     const device = this.deviceId()
     const records: RecordPush[] = []
@@ -396,6 +399,42 @@ export class DataSync {
     const gone = plan.deletes.map((d) => blobPathFor(kind, d.key))
     if (gone.length > 0) await this.cloud.removeBlobs(gone)
     return { pushed: records.length, held: plan.held }
+  }
+
+  /** A table's rows as sync sees them: each one's cloud key and hash, beside what last synced. */
+  private async localItems(table: string): Promise<{ kind: string; auto: boolean; now: number; state: SyncStateRow[]; rows: Map<string, Row>; local: LocalItem[] }> {
+    const kind = dbKind(table)
+    const auto = AUTO_ID.has(table)
+    const now = this.now()
+    const state = (await this.db.syncState.where('kind').equals(kind).toArray()) as SyncStateRow[]
+    const byLocalId = new Map(state.filter((e) => e.localId !== undefined && !e.deleted).map((e) => [e.localId!, e]))
+    const byId = new Map(state.map((e) => [e.id, e]))
+    const keyPath = this.keyPath(table)
+    const rows = new Map<string, Row>()
+    const local: LocalItem[] = []
+
+    if (table === STREAMS) {
+      // write-once: only rides this device hasn't synced yet are read and hashed
+      for (const key of (await this.table(table).toCollection().primaryKeys()) as string[]) {
+        const st = byId.get(recordId(kind, key))
+        if (st && !st.deleted) {
+          local.push({ kind, key, hash: st.hash, changedAt: now })
+          continue
+        }
+        const row = await this.table(table).get(key)
+        if (!row) continue
+        rows.set(key, row)
+        local.push({ kind, key, hash: hashValue(encodeRow(table, row)), changedAt: now })
+      }
+    } else {
+      for (const row of await this.table(table).toArray()) {
+        const localKey = row[keyPath]
+        const key = auto ? (byLocalId.get(localKey as number)?.key ?? `${this.deviceId()}.${String(localKey)}`) : String(localKey)
+        rows.set(key, row)
+        local.push({ kind, key, hash: hashValue(encodeRow(table, row)), changedAt: changedAtOf(row) ?? now })
+      }
+    }
+    return { kind, auto, now, state, rows, local }
   }
 
   private async pushSettings(): Promise<number> {

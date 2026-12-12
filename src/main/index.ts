@@ -18,6 +18,7 @@ import { registerCloudHandlers } from './ipc/cloud-handlers'
 import { registerVoiceHandlers } from './ipc/voice-handlers'
 import { holdForRide } from './voices/natural-voices'
 import { CloudService } from './cloud/service'
+import type { UploadOutbox } from './integrations/outbox'
 import { cloudConfig } from './cloud/config'
 import { SecretStore, type Cipher } from './secrets/secret-store'
 import { JournalStore } from './ride/journal-store'
@@ -74,6 +75,7 @@ void app.whenReady().then(() => {
     : { isAvailable: () => safeStorage.isEncryptionAvailable(), encrypt: (s) => safeStorage.encryptString(s), decrypt: (b) => safeStorage.decryptString(b) }
   const secrets = SecretStore.inDir(app.getPath('userData'), cipher)
   // Cloud sync: main holds the session and syncs keys, tokens and files; the page syncs its database through it.
+  let uploads: UploadOutbox | null = null
   const cloud = new CloudService({
     config: cloudConfig(),
     secrets,
@@ -82,11 +84,12 @@ void app.whenReady().then(() => {
     documents: () => join(app.getPath('documents'), 'CrankHog'),
     exportDir: () => settings.get().exportDir ?? defaultExportDir(),
     trash: (path) => shell.trashItem(path),
+    clearUploads: () => uploads?.clear(),
     onStatus: (status) => mainWindow && emit(mainWindow.webContents, 'cloud.status', status),
   })
   registerCloudHandlers(cloud)
   void cloud.start()
-  registerIntegrationHandlers({
+  uploads = registerIntegrationHandlers({
     secrets,
     userData: app.getPath('userData'),
     exportDir: () => settings.get().exportDir ?? defaultExportDir(),

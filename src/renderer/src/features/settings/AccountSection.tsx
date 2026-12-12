@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { CheckCircle2, CloudOff, RefreshCw } from 'lucide-react'
+import { switchesAccount } from '@core/cloud/account'
 import type { HeldDelete } from '@core/cloud/plan'
 import { agreedToTerms, answerTerms, COMMUNITY_TERMS_VERSION } from '@core/community/safety'
 import { TERMS_URL } from '@core/support/contact'
 import { bridge } from '../../platform/bridge'
-import { allowDeletes, bringBack, syncNow, useCloud } from '../../cloud/runtime'
+import { allowDeletes, bringBack, deviceAccount, signInFresh, syncNow, unsyncedHere, useCloud } from '../../cloud/runtime'
 import { community } from '../../community/client'
 import { patchSettings, settingsStore, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
@@ -32,6 +33,14 @@ const NAMES: Record<string, string> = {
   secret: 'keys and tokens',
 }
 const name = (kind: string) => NAMES[kind] ?? kind
+const here = __CRANKHOG_WEB__ ? 'this device' : 'this Mac'
+const Here = __CRANKHOG_WEB__ ? 'This device' : 'This Mac'
+
+/** Another account's data is on this device (core/cloud/account.ts): whose, when known, and how much of it never synced. */
+interface OtherAccount {
+  last: string | null
+  unsynced: number
+}
 
 /** Signing in to the rider's CrankHog account, and the cloud copy everything syncs to. */
 export function AccountSection() {
@@ -43,12 +52,16 @@ export function AccountSection() {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
-  // signing up agrees to the Community terms (a rider who already agreed on this device isn't asked again)
-  const agreedBefore = useSettings((s) => agreedToTerms(s.community))
+  // another account signing in here: shown before any code goes, and the rider's choice to start this device fresh
+  const [other, setOther] = useState<OtherAccount | null>(null)
+  const [fresh, setFresh] = useState(false)
+  // signing up agrees to the Community terms (a rider who already agreed on this device isn't asked again; starting
+  // fresh, the agreement here was the last rider's)
+  const agreedBefore = useSettings((s) => agreedToTerms(s.community)) && !fresh
   const [agree, setAgree] = useState(false)
   const termsOk = agreedBefore || agree
 
-  const run = async (fn: () => Promise<{ ok: boolean; error?: string }>, done: string | null, after?: () => void) => {
+  const run = async (fn: () => Promise<{ ok: boolean; error?: string; code?: string }>, done: string | null, after?: () => void) => {
     setBusy(true)
     setMsg(null)
     try {
@@ -56,19 +69,52 @@ export function AccountSection() {
       if (r.ok) {
         after?.()
         setMsg(done)
+      } else if (r.code === 'other-account') {
+        // the Mac found another account's keys and files that this page didn't know about, and signed straight back out
+        setSent(false)
+        setCode('')
+        setOther({ last: await deviceAccount(), unsynced: await unsyncedHere() })
       } else setMsg(r.error ?? 'That didn’t work.')
     } finally {
       setBusy(false)
     }
   }
 
-  const sendCode = () =>
+  const emailCode = () =>
     run(
       () => bridge().invoke('cloud.sendCode', { email: email.trim() }),
       `A 6-digit code is on its way to ${email.trim()}. It can take a minute; check spam if it doesn’t turn up.`,
       () => setSent(true),
     )
+  const sendCode = async () => {
+    if (!fresh) {
+      setBusy(true)
+      try {
+        const last = await deviceAccount()
+        if (switchesAccount(last, email)) {
+          setMsg(null)
+          setOther({ last, unsynced: await unsyncedHere() })
+          return
+        }
+      } finally {
+        setBusy(false)
+      }
+    }
+    await emailCode()
+  }
+  const startFresh = () => {
+    setFresh(true)
+    setOther(null)
+    void emailCode()
+  }
+  const changeEmail = (v: string) => {
+    setEmail(v)
+    // the warning and the choice were about the address as it was
+    setOther(null)
+    setFresh(false)
+  }
   const verify = async () => {
+    if (fresh) return verifyFresh()
     const agreeing = !agreedBefore
     // kept on this device first, so the first sync takes the agreement to the account with the other settings
     if (agreeing) await patchSettings({ community: answerTerms(settingsStore.getState().community, true) })
@@ -83,6 +129,21 @@ export function AccountSection() {
       },
     )
   }
+  // another account's data leaves this device first (main lets go of keys, tokens and files; the page of its database
+  // and the rider's settings), then the page reloads, so nothing on screen is the last rider's
+  const verifyFresh = () =>
+    run(
+      () =>
+        signInFresh(
+          () => bridge().invoke('cloud.verifyCode', { email: email.trim(), code: code.trim(), fresh: true }),
+          async () => {
+            await patchSettings({ community: answerTerms(settingsStore.getState().community, true) })
+            await community.agreeToTerms(COMMUNITY_TERMS_VERSION).catch(() => undefined)
+            window.location.reload()
+          },
+        ),
+      `Signed in. ${Here} starts fresh for your account.`,
+    )
   const signOut = () =>
     run(async () => {
       // friends stop seeing this device's last "On CrankHog" first
@@ -155,11 +216,37 @@ export function AccountSection() {
           <>
             <Field label="Email" hint="No password: CrankHog emails you a 6-digit code each time you sign in. A new address makes a new account.">
               <div className="flex flex-wrap gap-2">
-                <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" aria-label="Email" className="max-w-xs" autoComplete="email" />
+                <Input type="email" value={email} onChange={(e) => changeEmail(e.target.value)} placeholder="you@example.com" aria-label="Email" className="max-w-xs" autoComplete="email" />
                 <Button size="md" variant={sent ? 'secondary' : 'primary'} disabled={busy || !termsOk || !/^\S+@\S+\.\S+$/.test(email.trim())} onClick={() => void sendCode()} data-testid="cloud-send-code">
                   {sent ? 'Send another code' : 'Email me a code'}
                 </Button>
               </div>
+              {other && (
+                <div className="mt-3 space-y-2 rounded-lg border border-line bg-panel-2 p-3 text-sm" role="alert" data-testid="cloud-other-account">
+                  <p>
+                    {other.last ? `${Here} holds ${other.last}’s` : `${Here} holds another account’s`}{' '}
+                    {__CRANKHOG_WEB__ ? 'rides and settings' : 'rides, settings, keys and files'}. Signing in as {email.trim()} starts it fresh: all of that leaves{' '}
+                    {here}
+                    {__CRANKHOG_WEB__ ? '' : ' (its files go to the Trash)'} and stays in {other.last ? `${other.last}’s` : 'that'} account, ready for when they sign in
+                    again. None of it goes into yours.
+                  </p>
+                  {other.unsynced > 0 && (
+                    <p className="text-bad" data-testid="cloud-other-unsynced">
+                      {other.unsynced === 1 ? '1 change here never reached' : `${other.unsynced} changes here never reached`} {other.last ? `${other.last}’s` : 'that'} account, perhaps made
+                      while signed out. Starting fresh loses {other.unsynced === 1 ? 'it' : 'them'}. To keep {other.unsynced === 1 ? 'it' : 'them'}, sign in as{' '}
+                      {other.last ?? 'that account'} first and let it sync.
+                    </p>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant={other.unsynced > 0 ? 'danger' : 'primary'} disabled={busy} onClick={startFresh} data-testid="cloud-start-fresh">
+                      Start fresh and email me a code
+                    </Button>
+                    <Button size="sm" variant="ghost" disabled={busy} onClick={() => setOther(null)}>
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              )}
               {!agreedBefore && (
                 <label className="mt-3 flex cursor-pointer items-start gap-2 text-sm">
                   <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 accent-accent" data-testid="cloud-agree-terms" />

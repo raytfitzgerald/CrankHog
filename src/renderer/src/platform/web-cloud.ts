@@ -4,7 +4,7 @@
 // so the sync engine never knows which it has.
 import { CloudApi, toCloudError, type CloudConfig } from '@cloud/api'
 import type { CloudStatus, EventChannel, EventMap, InvokeChannel, InvokeReq, InvokeRes } from '@shared/ipc/contract'
-import { syncPhoneFiles } from '../cloud/phone-files'
+import { setAsidePhoneFiles, syncPhoneFiles } from '../cloud/phone-files'
 import { runCommunityOp } from '@cloud/community-ops'
 
 declare const __CRANKHOG_CLOUD__: CloudConfig | null | undefined
@@ -80,9 +80,19 @@ export function webCloudHandlers(opts: {
   return {
     'cloud.status': () => status,
     'cloud.sendCode': ({ email }) => result(async () => (await need().sendCode(email), {})),
-    'cloud.verifyCode': ({ email, code }) =>
+    'cloud.verifyCode': ({ email, code, fresh }) =>
       result(async () => {
         const a = await need().verifyCode(email, code)
+        // starting fresh for another account: the iPhone's files are the last rider's (the page clears its database)
+        if (fresh && opts.isNative) {
+          try {
+            await setAsidePhoneFiles()
+          } catch (e) {
+            await need().signOut().catch(() => undefined)
+            set({ signedIn: false, email: null })
+            throw e
+          }
+        }
         set({ signedIn: true, email: a.email, lastError: null })
         return {}
       }),

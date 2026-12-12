@@ -77,6 +77,8 @@ let running: Promise<void> | null = null
 let again = false
 let waitingForRide: (() => void) | null = null
 let allow = new Set<string>()
+/** Held while another account signs in and this device starts fresh: nothing goes up until the page reloads. */
+let paused = false
 
 function schedule(ms: number, everything = false): void {
   if (everything) full = true
@@ -89,7 +91,7 @@ export async function runNow(): Promise<void> {
   if (timer) clearTimeout(timer)
   timer = null
   const { status } = cloudStore.getState()
-  if (!sync || !status.available || !status.signedIn || !status.email) return
+  if (paused || !sync || !status.available || !status.signedIn || !status.email) return
   if (running) {
     again = true
     return running
@@ -157,6 +159,39 @@ export async function bringBack(held: readonly HeldDelete[]): Promise<void> {
   for (const h of held) if (h.kind.startsWith('db:')) await sync.restore(h.kind, h.keys)
   cloudStore.setState({ held: [] })
   await syncNow()
+}
+
+/** The account this device last synced with (null when it never has), for the Account tab to warn before another signs in. */
+export const deviceAccount = async (): Promise<string | null> => (sync ? sync.lastAccount() : null)
+
+/** Rows here that never reached that account. */
+export const unsyncedHere = async (): Promise<number> => (sync ? sync.unsynced() : 0)
+
+/**
+ * Another account signs in here, and the rider chose to start this device fresh. Sync holds while `signIn` runs; when
+ * it succeeds the database and the rider's settings go back to a new device's (main has already let go of the last
+ * rider's keys, tokens and files) and `then` runs. The page should reload after, so nothing shows the last rider's
+ * data. When it fails nothing here changes and sync carries on.
+ */
+export async function signInFresh<T extends { ok: boolean }>(signIn: () => Promise<T>, then: () => Promise<void>): Promise<T> {
+  paused = true
+  if (timer) clearTimeout(timer)
+  timer = null
+  if (running) await running.catch(() => undefined)
+  let r: T
+  try {
+    r = await signIn()
+  } catch (e) {
+    paused = false
+    throw e
+  }
+  if (!r.ok) {
+    paused = false
+    return r
+  }
+  await sync?.startFresh()
+  await then()
+  return r
 }
 
 /** Starts cloud sync for the life of the page. Does nothing in a build without a cloud project. */

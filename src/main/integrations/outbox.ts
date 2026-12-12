@@ -112,6 +112,13 @@ export class UploadOutbox {
     this.timer = null
   }
 
+  /** Forgets every upload, queued or done: they were another rider's, and another account signed in here. */
+  clear(): void {
+    this.stop()
+    this.items = []
+    this.save()
+  }
+
   private async attempt(item: OutboxItem): Promise<void> {
     item.status = 'uploading'
     item.attempts++

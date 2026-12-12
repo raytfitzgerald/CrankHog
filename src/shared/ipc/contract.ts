@@ -732,7 +732,8 @@ export const invoke = {
   'cloud.status': { req: Empty, res: CloudStatusSchema },
   /** Emails a 6-digit code; signs a new rider up with no approval. */
   'cloud.sendCode': { req: z.object({ email: z.string().email().max(320) }), res: CloudResult },
-  'cloud.verifyCode': { req: z.object({ email: z.string().email().max(320), code: z.string().regex(/^\d{6,10}$/) }), res: CloudResult },
+  // fresh: another account's data is on this device and the rider chose to start it fresh (core/cloud/account.ts)
+  'cloud.verifyCode': { req: z.object({ email: z.string().email().max(320), code: z.string().regex(/^\d{6,10}$/), fresh: z.boolean().optional() }), res: CloudResult },
   /** Signs this device out. Nothing is deleted here or in the cloud. */
   'cloud.signOut': { req: Empty, res: CloudResult },
   /** Deletes the rider's cloud copy and account. This device keeps everything. */

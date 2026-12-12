@@ -124,4 +124,20 @@ describe('UploadOutbox', () => {
     expect(box.list()).toHaveLength(1)
     box.stop()
   })
+
+  it("forgets the last rider's uploads for good when another account signs in", async () => {
+    let calls = 0
+    const { make } = setup(async () => {
+      calls++
+      throw new HttpError('busy', 503, '', null)
+    })
+    const box = make()
+    box.enqueue(entry)
+    await box.run()
+    box.clear()
+    expect(box.list()).toEqual([])
+    expect(make().list()).toEqual([]) // after a restart too
+    await box.run()
+    expect(calls).toBe(1)
+  })
 })

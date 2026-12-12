@@ -89,6 +89,13 @@ export class FilesSync {
     this.save({ cursor: 0, entries: {} })
   }
 
+  /** Every file sync would send goes to the Trash: the last rider's, before another account signs in here. */
+  async trashAll(): Promise<number> {
+    const files = this.scan()
+    for (const f of files) await this.deps.trash(f.path)
+    return files.length
+  }
+
   /** Every file under the roots: key, path, size, mtime. Dotfiles, links and files over the limit are left out. */
   scan(): { key: string; path: string; size: number; mtimeMs: number }[] {
     const out: { key: string; path: string; size: number; mtimeMs: number }[] = []

@@ -48,6 +48,22 @@ async function readBytes(path: string): Promise<Uint8Array<ArrayBuffer>> {
   return typeof data === 'string' ? fromBase64(data) : new Uint8Array(await data.arrayBuffer())
 }
 
+/**
+ * Another account signs in here and the rider chose to start fresh: the last rider's files move to a folder of their
+ * own beside it ("CrankHog before 2026-12-12 0840"), still in the Files app, never sent to the new account.
+ */
+export async function setAsidePhoneFiles(now = new Date()): Promise<void> {
+  const { Directory, Filesystem } = await import('@capacitor/filesystem')
+  try {
+    await Filesystem.stat({ path: ROOT, directory: Directory.Documents })
+  } catch {
+    return // no CrankHog folder yet
+  }
+  const p = (n: number) => String(n).padStart(2, '0')
+  const to = `${ROOT} before ${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())} ${p(now.getHours())}${p(now.getMinutes())}`
+  await Filesystem.rename({ from: ROOT, to, directory: Directory.Documents, toDirectory: Directory.Documents })
+}
+
 export async function syncPhoneFiles(api: CloudApi, deviceId: () => string, allow: ReadonlySet<string>): Promise<{ held: Pick<HeldDelete, 'kind' | 'count' | 'of'>[] }> {
   const files = await listFiles()
   const state = (await db().syncState.where('kind').equals(KIND.file).toArray()) as SyncStateRow[]

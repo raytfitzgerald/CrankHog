@@ -18,7 +18,8 @@ export interface CloudAccount {
   email: string | null
 }
 
-export type CloudErrorKind = 'offline' | 'signed-out' | 'code' | 'rate' | 'server'
+/** 'other-account': a Mac that holds another account's keys and files, signed into without starting fresh. */
+export type CloudErrorKind = 'offline' | 'signed-out' | 'code' | 'rate' | 'server' | 'other-account'
 
 export class CloudError extends Error {
   constructor(

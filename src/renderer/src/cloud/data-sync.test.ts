@@ -472,13 +472,69 @@ describe('cloud data sync between two devices', () => {
     expect(cloud.records.get(riderId)!.data).toEqual(expect.objectContaining({ hologram: { on: true } }))
   })
 
-  it('starts over for a different account', async () => {
+})
+
+describe('another account on a device that synced with someone else', () => {
+  let anas: FakeCloud
+  let friends: FakeCloud
+  let mac: Device
+
+  beforeEach(async () => {
+    anas = new FakeCloud()
+    friends = new FakeCloud()
+    mac = new Device('mac', anas)
+    await mac.sync.ensureAccount('ana@example.test')
     await mac.db.rides.put(rideRow('r1') as never)
+    await mac.db.kv.put({ key: 'rider.identity', value: { name: 'Ana', photo: null } } as never)
     await mac.sync.pass()
-    const other = new FakeCloud()
-    const sync = new DataSync(mac.db, other, { get: () => mac.settings, patch: async () => undefined }, () => 'mac')
-    await sync.ensureAccount('someone-else@example.test')
+  })
+
+  afterEach(async () => {
+    await mac.db.delete()
+  })
+
+  /** The same Mac, now syncing with the friend's account. */
+  const asFriend = () => new DataSync(mac.db, friends, { get: () => mac.settings, patch: async (p: AppSettingsPatch) => void (mac.settings = mergeSettings(mac.settings, p)) }, () => 'mac')
+
+  it('takes everything on a device that never synced to the first account', async () => {
+    const fresh = new Device('fresh', friends)
+    await fresh.db.rides.put(rideRow('mine') as never)
+    await fresh.sync.ensureAccount('friend@example.test')
+    await fresh.sync.pass()
+    expect(friends.records.get(recordId('db:rides', 'mine'))).toBeDefined()
+    await fresh.db.delete()
+  })
+
+  it("never sends one rider's data to another account", async () => {
+    const sync = asFriend()
+    await expect(sync.ensureAccount('friend@example.test')).rejects.toThrow(/ana@example\.test's data/)
+    expect(friends.records.size).toBe(0)
+    // the same rider, in another case, is still welcome
+    await expect(mac.sync.ensureAccount('ANA@example.test')).resolves.toBeUndefined()
+  })
+
+  it('knows whose data it holds, and what never reached their account', async () => {
+    expect(await mac.sync.lastAccount()).toBe('ana@example.test')
+    expect(await mac.sync.unsynced()).toBe(0)
+    await mac.db.rides.put(rideRow('r2') as never)
+    await mac.db.rides.put(rideRow('r1', { name: 'Renamed' }) as never)
+    expect(await mac.sync.unsynced()).toBe(2)
+  })
+
+  it("starts fresh: the friend's account gets nothing of the last rider's, and this device keeps its own settings", async () => {
+    mac.settings = mergeSettings(mac.settings, { speedUnit: 'kmh', appearance: 'dark' })
+    await mac.sync.startFresh()
+    expect(await mac.db.rides.count()).toBe(0)
+    expect(await mac.db.kv.count()).toBe(0)
+    expect(await mac.sync.lastAccount()).toBeNull()
+    expect(mac.settings.speedUnit).toBe(DEFAULT_SETTINGS.speedUnit) // the rider's: a new device's
+    expect(mac.settings.appearance).toBe('dark') // the device's own
+    const sync = asFriend()
+    await sync.ensureAccount('friend@example.test')
     await sync.pass()
-    expect(other.records.get(recordId('db:rides', 'r1'))).toBeDefined()
+    expect([...friends.records.keys()].filter((k) => k.startsWith('db:'))).toEqual([])
+    // Ana's account still has it all, for when she signs in again
+    expect(anas.records.get(recordId('db:rides', 'r1'))).toBeDefined()
+    expect(anas.records.get(recordId('db:kv', 'rider.identity'))).toBeDefined()
   })
 })

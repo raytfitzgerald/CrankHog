@@ -11,6 +11,8 @@ A rider signs in under **Settings → Account** with their email and a 6-digit c
 
 Nothing local changes. The app still reads and writes its own database, works signed out and offline, and a device that signs out keeps everything.
 
+**Another account on the same device.** Everything a device holds goes to the first account that signs in there. A device that has synced with one account never sends its data to another: when someone signs in on a friend's Mac, Settings → Account says whose data is here (and how many changes never reached that account, if any) before it sends a code, and offers to **start fresh**. Starting fresh takes this device back to a new one for the incoming account: its database and the rider's settings are cleared, and on a Mac every key and token goes, the files in `~/Documents/CrankHog` and the export folder go to the Trash, and the Strava and intervals.icu upload queue and Google Calendar are cleared; an iPhone moves its files to a `CrankHog before <date>` folder. The device's own settings (its trainer, its screen) stay. The last rider's account keeps its copy, and it all comes back when they sign in again. Two guards back this up: the Mac signs straight back out of a different account that didn't choose to start fresh, and the page's sync refuses to push to any account but the one the device last synced with (`src/core/cloud/account.ts`). Before December 2026 a sign-in like that copied everything across; a rider it happened to was cleaned up by hand (tombstones on the copied records, the settings back to a new rider's).
+
 ## How it works
 
 | Piece | Where |

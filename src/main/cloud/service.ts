@@ -4,13 +4,13 @@
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import type { SupportedStorage } from '@supabase/supabase-js'
-import { CloudApi, toCloudError, type CloudConfig } from '@cloud/api'
+import { CloudApi, CloudError, toCloudError, type CloudConfig } from '@cloud/api'
 import type { HeldDelete } from '@core/cloud/plan'
 import type { CloudStatus } from '@shared/ipc/contract'
 import type { SecretStore } from '../secrets/secret-store'
 import type { SettingsStore } from '../store/settings-store'
 import { FilesSync } from './files-sync'
-import { SecretsSync } from './secrets-sync'
+import { SecretsSync, isSyncedSecret } from './secrets-sync'
 
 const SESSION = 'cloud.session'
 const LAST_USER = 'cloud.user'
@@ -34,6 +34,8 @@ export function secretSessionStorage(secrets: SecretStore): SupportedStorage {
 
 export interface CloudServiceDeps {
   config: CloudConfig | null
+  /** A stand-in for the Supabase client, for tests. */
+  api?: CloudApi
   secrets: SecretStore
   settings: SettingsStore
   userData: string
@@ -41,6 +43,8 @@ export interface CloudServiceDeps {
   documents: () => string
   exportDir: () => string
   trash: (path: string) => Promise<void>
+  /** Empties the Strava and intervals.icu upload queue: the last rider's rides, when another account signs in. */
+  clearUploads: () => void
   onStatus: (status: CloudStatus) => void
 }
 
@@ -55,7 +59,7 @@ export class CloudService {
   constructor(private readonly deps: CloudServiceDeps) {
     if (!deps.settings.get().cloud.deviceId) deps.settings.patch({ cloud: { deviceId: randomUUID() } })
     const deviceId = () => deps.settings.get().cloud.deviceId
-    this.api = deps.config ? new CloudApi(deps.config, secretSessionStorage(deps.secrets)) : null
+    this.api = deps.api ?? (deps.config ? new CloudApi(deps.config, secretSessionStorage(deps.secrets)) : null)
     this.secretsSync = new SecretsSync(deps.secrets, deviceId)
     this.filesSync = new FilesSync({
       documents: deps.documents,
@@ -100,15 +104,39 @@ export class CloudService {
     await this.need().sendCode(email)
   }
 
-  async verifyCode(email: string, code: string): Promise<void> {
-    const account = await this.need().verifyCode(email, code)
-    // A different account than the last one on this Mac starts its sync from scratch.
-    if (this.deps.secrets.get(LAST_USER) !== account.userId) {
+  /**
+   * Signs in. A Mac that never signed in takes everything it holds to the account. One that synced with another
+   * account holds that rider's keys, tokens and files, which never go to this one: unless the rider chose to start
+   * fresh (`fresh`), it signs straight back out and says so; with it, they leave this Mac first (their account keeps
+   * its copy). Either way a different account starts its sync from scratch.
+   */
+  async verifyCode(email: string, code: string, fresh = false): Promise<void> {
+    const api = this.need()
+    const account = await api.verifyCode(email, code)
+    const last = this.deps.secrets.get(LAST_USER)
+    if (last !== account.userId) {
+      try {
+        if (last !== null && !fresh) throw new CloudError("This Mac holds another account's rides, keys and files. Sign in again and choose Start fresh.", 'other-account')
+        if (fresh) await this.clearLastRider()
+      } catch (e) {
+        await api.signOut().catch(() => undefined)
+        this.set({ signedIn: false, email: null })
+        throw e
+      }
       this.secretsSync.reset()
       this.filesSync.reset()
       this.deps.secrets.set(LAST_USER, account.userId)
     }
     this.set({ signedIn: true, email: account.email, lastError: null })
+  }
+
+  /** The last rider's keys and tokens, files (to the Trash) and upload queue leave this Mac, and so does their Google Calendar. */
+  private async clearLastRider(): Promise<void> {
+    for (const name of this.deps.secrets.names()) if (isSyncedSecret(name)) this.deps.secrets.delete(name)
+    await this.filesSync.trashAll()
+    this.deps.clearUploads()
+    const google = this.deps.settings.get().googleCalendar
+    if (google.enabled) this.deps.settings.patch({ googleCalendar: { ...google, enabled: false } })
   }
 
   /** Signs this Mac out. Its data and the cloud copy both stay. */
