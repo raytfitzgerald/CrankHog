@@ -268,8 +268,8 @@ function OutdoorRides({ setW }: { setW: number }) {
 const pct1 = (x: number) => `${(Math.round(x * 1000) / 10).toFixed(1)} %`
 const watts = (x: number) => `${Math.round(x)} W`
 
-/** One step of the working: what it is, the equation, and the equation with the rider's numbers in it. */
-function Step({ n, title, lines }: { n: number; title: string; lines: (string | null)[] }) {
+/** One step of the working: what it is, the equation, the equation with the rider's numbers in it, and any words on it. */
+function Step({ n, title, lines, note }: { n: number; title: string; lines: (string | null)[]; note?: string }) {
   return (
     <li className="border-t border-line py-2">
       <div className="text-sm font-semibold">
@@ -282,6 +282,7 @@ function Step({ n, title, lines }: { n: number; title: string; lines: (string | 
             {l}
           </div>
         ))}
+      {note && <div className="mt-0.5 text-xs text-ink-faint">{note}</div>}
     </li>
   )
 }
@@ -291,9 +292,11 @@ function useMass(rider: MyPrediction['rider']): { words: string; kg: number } {
   const wu = useSettings((s) => s.weightUnit)
   const unit = weightUnit(wu)
   const kg = rider.weightKg + rider.bikeKg
-  const shown = (v: number) => (Math.round(displayWeightKg(v, wu) * 10) / 10).toFixed(1)
-  const sum = `${shown(rider.weightKg)} + ${shown(rider.bikeKg)} ${unit}`
-  return { words: unit === 'kg' ? `${sum} = ${kg.toFixed(1)} kg` : `${sum} = ${shown(kg)} ${unit} = ${kg.toFixed(1)} kg`, kg }
+  // each part rounded once, and the total from the rounded parts, so the sum shown adds up
+  const tenth = (v: number) => Math.round(displayWeightKg(v, wu) * 10)
+  const [w, b] = [tenth(rider.weightKg), tenth(rider.bikeKg)]
+  const sum = `${(w / 10).toFixed(1)} + ${(b / 10).toFixed(1)} ${unit} = ${((w + b) / 10).toFixed(1)} ${unit}`
+  return { words: unit === 'kg' ? sum : `${sum} = ${kg.toFixed(1)} kg`, kg }
 }
 
 /** The coach's take on the line, when it moves it: as a percentage, and the line it gives. */
@@ -316,11 +319,8 @@ function ModelWorking({ p, race, entry }: { p: MyPrediction; race: CrewRace; ent
         ? ['FTP = (your FTP + what your power shows) ÷ 2, when they’re more than 5 % apart', `FTP = (${watts(ftp.setW)} + ${watts(ftp.estimatedW)}) ÷ 2 = ${watts(ftp.usedW)}`]
         : ['FTP = your FTP in CrankHog', `FTP = ${watts(ftp.usedW)}`]
   const t = math.hours * (1 + math.after)
-  const usualLines = [
-    'usual = k × D(hours × (1 + after))',
-    `usual = ${math.k} × D(${math.hours.toFixed(2)} × ${(1 + math.after).toFixed(1)}) = ${math.k} × ${t.toFixed(2)}^−${t <= 1 ? '0.07' : '0.15'} = ${pct1(math.usual)}`,
-    `D(t) = t^−0.07 up to an hour, t^−0.15 after: the share of FTP you can hold for t hours. ${RACE_KIND_LABEL[race.kind]}: after ${math.after} (${math.after > 0 ? 'the run still to come' : 'nothing after the bike'}), k ${math.k}`,
-  ]
+  const usualLines = ['usual = k × D(hours × (1 + after))', `usual = ${math.k} × D(${math.hours.toFixed(2)} × ${(1 + math.after).toFixed(1)}) = ${math.k} × ${t.toFixed(2)}^−${t <= 1 ? '0.07' : '0.15'} = ${pct1(math.usual)}`]
+  const usualNote = `D(t) = t^−0.07 up to an hour, t^−0.15 after: the share of FTP you can hold for t hours. ${RACE_KIND_LABEL[race.kind]}: after ${math.after} (${math.after > 0 ? 'the run still to come' : 'nothing after the bike'}), k ${math.k}.`
   const effortLines =
     'share' in e
       ? ['effort = the one you set', `effort = ${pct1(e.share)}`]
@@ -333,12 +333,8 @@ function ModelWorking({ p, race, entry }: { p: MyPrediction; race: CrewRace; ent
         : ['effort = usual × what your other races say', `effort = ${pct1(math.usual)} × ${e.factor.toFixed(3)} = ${pct1(share)}`]
   const push = own.pacing === 'even' ? 'the same power everywhere' : own.pacing === 'climbs' ? '1 + 0.05 × grade up the climbs (at most +35 %)' : '1 + 0.03 × grade up the climbs (at most +20 %)'
   const coach = lineTake(p, entry, own.coachMoves)
-  // on race pace, the model's working stands in only while no past race's ride says otherwise
-  const instead = !p.pace.chosen
-    ? null
-    : p.pace.result
-      ? `Your race pace gives ${formatSplit(p.pace.result.seconds, true)}, too far from the model’s split to trust (a ride misread, say), so your line is the model’s.`
-      : 'Your line is the model’s until a past race’s ride is read for your race pace.'
+  // on race pace, the model's working stands in only while no past race's ride has been read
+  const instead = p.pace.chosen && !p.pace.result ? 'Your line is the model’s until a past race’s ride is read for your race pace.' : null
   return (
     <ol className="mt-2 rounded-xl bg-panel-2 px-3 py-1" data-testid="race-working">
       <li className="py-2" data-testid="race-equation">
@@ -357,7 +353,7 @@ function ModelWorking({ p, race, entry }: { p: MyPrediction; race: CrewRace; ent
         <div className="mt-1 text-xs text-ink-faint">Step by step:</div>
       </li>
       <Step n={1} title="FTP for racing" lines={ftpLines} />
-      <Step n={2} title="The usual effort for a race this long" lines={usualLines} />
+      <Step n={2} title="The usual effort for a race this long" lines={usualLines} note={usualNote} />
       <Step n={3} title="Your effort, a share of FTP" lines={effortLines} />
       <Step n={4} title="Average power" lines={['P = FTP × effort', `P = ${watts(ftp.usedW)} × ${pct1(share)} = ${watts(p.prediction.avgPowerW)}`]} />
       <Step
@@ -386,56 +382,68 @@ function PaceWorking({ p, race, entry }: { p: MyPrediction; race: CrewRace; entr
   const coach = lineTake(p, entry, own.coachMoves)
   const faster = own.pacePct
   const scaled = Math.abs(r.scale - 1) >= 0.005
-  const steps: { title: string; lines: string[] }[] = [
+  const steps: { title: string; lines: string[]; note?: string }[] = [
     {
       title: 'Your race pace by grade',
-      lines: [
-        'pace(g) = Σ time ÷ Σ distance, over every moving second near grade g',
-        `from ${names.join(', ')}${r.picked ? ', the race you picked' : names.length > 1 ? ', each counting half as much a year on' : ''}`,
-        'Grades measured over 150 m, every second within about 0.6 % of g counting, the nearest most; stops left out.',
-      ],
+      lines: ['pace(g) = Σ time ÷ Σ distance, over every moving second near grade g'],
+      note: `From ${names.join(', ')}${r.picked ? ', the race you picked' : names.length > 1 ? ', each counting half as much a year on' : ''}. Grades measured over 150 m, every second within about 0.6 % of g counting, the nearest most; stops left out here and put back at the end.`,
     },
     {
       title: 'Grades you haven’t raced',
-      lines: [
-        `${Math.round(r.coverage * 100)} % of this course is on grades you’ve raced`,
-        'The rest (hatched on the chart) carries on from the power you held at the edge of what you rode, by the road’s physics, never faster down a descent than you’ve gone downhill.',
-      ],
+      lines: [`raced = ${Math.round(r.coverage * 100)} % of this course`],
+      note: 'The rest (hatched on the chart) carries on from the power you held at the edge of what you rode, by the road’s physics, never faster down a descent than you’ve gone downhill.',
     },
   ]
   if (scaled)
     steps.push({
       title: 'The power you’d hold here',
-      lines: [
-        'scale = the power the model gives you here ÷ the power those races took',
-        `scale = ${watts(r.targetW)} ÷ ${watts(r.sourceW)} = ${r.scale.toFixed(3)}`,
-        'Each grade’s speed moves by what that change of power does there on the road.',
-      ],
+      lines: ['scale = the power the model gives you here ÷ the power those races took', `scale = ${watts(r.targetW)} ÷ ${watts(r.sourceW)} = ${r.scale.toFixed(3)}`],
+      note: 'Each grade’s speed moves by what that change of power does there on the road.',
     })
   if (faster !== 0)
     steps.push({
       title: faster > 0 ? 'Faster, as you set' : 'Slower, as you set',
       lines: ['v = v at your race pace × (1 + yours)', `yours = ${faster > 0 ? '+' : ''}${faster} %`],
     })
-  steps.push({
-    title: 'Your split',
-    lines: ['split = Σᵢ 100 m × pace(gradeᵢ)', `split = ${formatSplit(p.prediction.seconds, true)}`, 'Nothing on top for turnarounds and aid stations: your race pace has them in it already.'],
-  })
+  steps.push(
+    { title: 'Your moving time', lines: ['moving = Σᵢ 100 m × pace(gradeᵢ)', `moving = ${formatSplit(r.movingS, true)}`] },
+    {
+      title: 'Your stops',
+      lines: ['stops = your races’ split ÷ the time they were moving − 1', `stops = ${pct1(r.stops)}`],
+      note: 'Aid stations, special needs, a flat: what your races stopped for. Turnarounds are in your race pace already.',
+    },
+    { title: 'Your split', lines: ['split = moving × (1 + stops)', `split = ${formatSplit(r.movingS, true)} × ${(1 + r.stops).toFixed(3)} = ${formatSplit(r.seconds, true)}`] },
+  )
+  if (!r.trusted) {
+    const faster5 = r.seconds < r.usedS
+    steps.push({
+      title: 'Held near the model’s split',
+      lines: [`split ${faster5 ? '≥ 0.8' : '≤ 1.25'} × the model’s split`, `split = ${faster5 ? '0.8' : '1.25'} × ${formatSplit(p.pace.modelSeconds, true)} = ${formatSplit(r.usedS, true)}`],
+      note: 'Further off than a fifth faster or a quarter slower, a ride may have been misread: read it again, or pick one race under Your race pace.',
+    })
+  }
   if (coach) steps.push({ title: 'Your line, with your coach’s take', lines: ['line = split × (1 + take)', `line = ${formatSplit(p.prediction.seconds, true)} × ${(1 + coach.take / 100).toFixed(2)} = ${formatSplit(coach.line, true)}`] })
   return (
     <ol className="mt-2 rounded-xl bg-panel-2 px-3 py-1" data-testid="race-working">
       <li className="py-2" data-testid="race-equation">
         <div className="text-sm font-semibold">The whole equation</div>
-        <div className="font-mono text-xs text-ink">{coach ? 'line = (1 + take) × Σᵢ 100 m × pace(gradeᵢ)' : 'split = Σᵢ 100 m × pace(gradeᵢ)'}</div>
-        <div className="font-mono text-xs text-ink">where pace(g) is your own past race pace on grade g{scaled ? ', moved to the power you’d hold here' : ''}{faster !== 0 ? `, ${Math.abs(faster)} % ${faster > 0 ? 'faster' : 'slower'}` : ''}</div>
-        <div className="mt-1 font-mono text-xs text-ink-dim">{coach ? `${formatSplit(coach.line, true)} = ${(1 + coach.take / 100).toFixed(2)} × Σᵢ 100 m × pace(gradeᵢ)` : `${formatSplit(p.prediction.seconds, true)} = Σᵢ 100 m × pace(gradeᵢ)`}</div>
+        <div className="font-mono text-xs text-ink">{coach ? 'line = (1 + take) × (1 + stops) × Σᵢ 100 m × pace(gradeᵢ)' : 'split = (1 + stops) × Σᵢ 100 m × pace(gradeᵢ)'}</div>
+        <div className="text-xs text-ink-dim">
+          where pace(g) is your own past race pace on grade g{scaled ? ', moved to the power you’d hold here' : ''}
+          {faster !== 0 ? `, ${Math.abs(faster)} % ${faster > 0 ? 'faster' : 'slower'}` : ''}
+          {r.trusted ? '' : ', held within a fifth faster or a quarter slower than the model’s split'}
+        </div>
+        <div className="mt-1 font-mono text-xs text-ink-dim">
+          {coach ? `${formatSplit(coach.line, true)} = ${(1 + coach.take / 100).toFixed(2)} × ` : `${formatSplit(p.prediction.seconds, true)} = `}
+          {r.trusted ? `${(1 + r.stops).toFixed(3)} × Σᵢ 100 m × pace(gradeᵢ)` : `${formatSplit(r.usedS, true)}, held from ${formatSplit(r.seconds, true)}`}
+        </div>
         <div className="mt-1 text-xs text-ink-faint">Step by step:</div>
       </li>
-      {steps.map((s, i) => (
-        <Step key={s.title} n={i + 1} title={s.title} lines={s.lines} />
+      {steps.map((st, i) => (
+        <Step key={st.title} n={i + 1} title={st.title} lines={st.lines} note={st.note} />
       ))}
       <li className="border-t border-line py-2 text-xs text-ink-faint">
-        {race.name}: ridden 100 m at a time at your pace for each piece’s grade. The model’s own split, {formatSplit(p.pace.modelSeconds, true)}, is in Advanced; your race pace sets the line while it’s no more than a fifth faster or a quarter slower than that.
+        {race.name}: ridden 100 m at a time at your pace for each piece’s grade. The model’s own split, {formatSplit(p.pace.modelSeconds, true)}, is in Advanced; your line keeps within a fifth faster and a quarter slower than that.
       </li>
     </ol>
   )
@@ -443,7 +451,7 @@ function PaceWorking({ p, race, entry }: { p: MyPrediction; race: CrewRace; entr
 
 /** How one race's line is worked out: at the rider's race pace when the line is ridden at it, else by the model. */
 function Working(props: { p: MyPrediction; race: CrewRace; entry: RaceEntry }) {
-  return props.p.pace.chosen && props.p.pace.result?.trusted ? <PaceWorking {...props} /> : <ModelWorking {...props} />
+  return props.p.pace.chosen && props.p.pace.result ? <PaceWorking {...props} /> : <ModelWorking {...props} />
 }
 
 /** Everything the prediction rides on, from the first race's prediction (`first`, on `firstName`), and one effort per kind of race. */
@@ -759,7 +767,8 @@ export function RacePredictions({ startOpen = false }: { startOpen?: boolean }) 
                 </Tabs.Trigger>
               ))}
             </Tabs.List>
-            <Tabs.Content value="pace" className="focus:outline-none">
+            {/* both kept while the other's up, so a race picked or a number half typed is still there on coming back */}
+            <Tabs.Content value="pace" forceMount className="focus:outline-none data-[state=inactive]:hidden">
               <AdvancedPace
                 races={races.flatMap((r, i) => {
                   const p = preds?.[i]
@@ -772,7 +781,7 @@ export function RacePredictions({ startOpen = false }: { startOpen?: boolean }) 
                 }}
               />
             </Tabs.Content>
-            <Tabs.Content value="advanced" className="focus:outline-none">
+            <Tabs.Content value="advanced" forceMount className="focus:outline-none data-[state=inactive]:hidden">
               <Numbers first={firstP} firstName={races[preds?.findIndex(isPrediction) ?? 0]?.race.name ?? ''} byKind={byKind} />
             </Tabs.Content>
           </Tabs.Root>

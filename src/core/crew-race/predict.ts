@@ -288,12 +288,13 @@ function setUp(profile: readonly ProfilePoint[], rider: RiderModel, setup: RaceS
 
 /**
  * The average power that rides the course in `seconds` (a real split, turnarounds and aid stations and all), W, shaped
- * by grade as the model rides it; null when no sane power does (under 20 W or over 1,500).
+ * by grade as the model rides it; null when no sane power does (under 20 W or over 1,500). `overhead` is what the
+ * road model never rides that `seconds` has in it (0 for moving time alone).
  */
-export function powerForSplit(profile: readonly ProfilePoint[], rider: RiderModel, setup: RaceSetup, seconds: number): number | null {
+export function powerForSplit(profile: readonly ProfilePoint[], rider: RiderModel, setup: RaceSetup, seconds: number, overhead = COURSE_OVERHEAD): number | null {
   const c = setUp(profile, rider, setup)
   if (!c || !(seconds > 0)) return null
-  const slow = 1 + COURSE_OVERHEAD
+  const slow = 1 + overhead
   const timeAt = (w: number) => ride(c.pieces, w, c.bike, setup.pacing).t * slow
   let lo = 20
   let hi = 1500

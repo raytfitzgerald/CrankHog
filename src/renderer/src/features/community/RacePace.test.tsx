@@ -60,7 +60,7 @@ const pred = (chosen: boolean, withRide = true, trusted = true): MyPrediction =>
     pace: {
       chosen,
       modelSeconds: 10_585,
-      result: withRide ? { seconds: run.seconds, coverage: run.coverage, pieces: run.pieces, curve, perRace: [], from: ['icu-lq'], picked: false, trusted, scale: 1, sourceW: 177, targetW: 177 } : null,
+      result: withRide ? { seconds: trusted ? run.seconds : 7000, movingS: run.seconds, stops: 0, usedS: trusted ? run.seconds : 8468, coverage: run.coverage, pieces: run.pieces, curve, perRace: [], from: ['icu-lq'], picked: false, trusted, scale: 1, sourceW: 177, targetW: 177 } : null,
       fits: withRide ? [{ id: 'icu-lq', realS: 10_073, fromOthersS: 9_950 }] : [],
     },
   }) as unknown as MyPrediction
@@ -150,20 +150,23 @@ describe('Race predictions → Advanced', () => {
     expect(rows[1]!.textContent).not.toContain('Error:')
   })
 
-  it('keeps the line on the model, and says why, when the race pace is too far off to trust', () => {
+  it('holds the line near the model’s, and says why, when the race pace is too far off to trust', () => {
     render(<AdvancedPace races={[{ id: 'r1', name: 'Dallas 70.3', p: pred(true, true, false) }]} onRead={() => undefined} />)
-    expect(screen.getByTestId('tile-model').textContent).toContain('Your line')
-    expect(screen.getByTestId('tile-pace').textContent).not.toContain('Your line')
-    expect(screen.getByTestId('pace-untrusted').textContent).toContain('so your line stays on the model')
+    expect(screen.getByTestId('tile-pace').textContent).toContain('Your line')
+    expect(screen.getByTestId('tile-pace').textContent).toContain('2:21:08')
+    expect(screen.getByTestId('tile-pace').textContent).toContain('Held from 1:56:40')
+    expect(screen.getByTestId('pace-untrusted').textContent).toContain('more than a fifth faster than the model’s 2:56:25, so your line is held at 2:21:08')
   })
 
   it('reads the chart a gradient at a time with the arrow keys', async () => {
     render(<AdvancedPace races={[{ id: 'r1', name: 'Dallas 70.3', p: pred(true) }]} onRead={() => undefined} />)
-    const chart = screen.getByTestId('pace-chart')
+    const chart = screen.getByRole('slider', { name: /Your speed at every gradient/ })
     expect(chart.textContent).toContain('2 %')
     await act(async () => chart.focus())
     expect(screen.getByTestId('pace-hover').textContent).toContain('0.00 %')
     await act(async () => fireEvent.keyDown(chart, { key: 'ArrowRight' }))
+    expect(chart.getAttribute('aria-valuenow')).toBe('0.25')
+    expect(chart.getAttribute('aria-valuetext')).toMatch(/^0\.25 %: [\d.]+ mph, from your races$/)
     expect(screen.getByTestId('pace-hover').textContent).toMatch(/^0\.25 % · [\d.]+ mph · from your races$/)
     await act(async () => fireEvent.keyDown(chart, { key: 'Escape' }))
     expect(screen.queryByTestId('pace-hover')).toBeNull()

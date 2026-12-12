@@ -7,7 +7,7 @@
 // coming course shaded by which stretches their races cover; and each past
 // race's ride, read from intervals.icu or a FIT file in the history, timed
 // from the others.
-import { useState } from 'react'
+import { useState, type PointerEvent } from 'react'
 import { RadioGroup } from 'radix-ui'
 import { formatSplit } from '@core/crew-race/book'
 import type { TunedRace } from '@core/crew-race/calibrate'
@@ -98,22 +98,35 @@ function PaceChart({ curve, pieces, speed }: { curve: PaceCurve; pieces: readonl
   const at = hover !== null ? paceAt(curve, hover) : null
   const every = hi - lo > 24 ? 5 : hi - lo > 12 ? 2 : 1
   const ticks = Array.from({ length: hi - lo + 1 }, (_, i) => lo + i).filter((g) => g % every === 0)
-  // read with the pointer (a mouse, or a finger dragged along it) or the arrow keys, a quarter of a percent at a time
+  // read with the pointer (a mouse, or a finger on it) or the arrow keys, a quarter of a percent at a time: a slider
+  // over the gradients, its value said in words
   const step = (by: number) => setHover((h) => clamp(Math.round(((h ?? clamp(0, lo, hi)) + by) * 4) / 4, lo, hi))
+  const fromPointer = (e: PointerEvent<SVGSVGElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    const g = lo + ((((e.clientX - r.left) / r.width) * W - PAD.l) / (W - PAD.l - PAD.r)) * (hi - lo)
+    setHover(g >= lo && g <= hi ? Math.round(g * 4) / 4 : null)
+  }
+  const said = (g: number) => {
+    const p = paceAt(curve, g)
+    return `${g.toFixed(2)} %: ${displaySpeedKmh(kmh(1 / p.paceSPerM), speed).toFixed(1)} ${speedUnit(speed)}, ${p.observed ? 'from your races' : 'extrapolated'}`
+  }
+  const now = hover ?? clamp(0, lo, hi)
   return (
     <div className="relative">
       <svg
         viewBox={`0 0 ${W} ${H}`}
         className="no-drag w-full touch-pan-y rounded-md focus-visible:outline-2 focus-visible:outline-accent"
-        role="img"
+        role="slider"
         tabIndex={0}
-        aria-label={`Your speed at every gradient, from ${lo} % to ${hi} %: from your races between ${curve.observedFrom} % and ${curve.observedTo} %, extrapolated beyond. Arrow keys read each gradient.`}
+        aria-label={`Your speed at every gradient: from your races between ${curve.observedFrom} % and ${curve.observedTo} %, extrapolated beyond`}
+        aria-orientation="horizontal"
+        aria-valuemin={lo}
+        aria-valuemax={hi}
+        aria-valuenow={now}
+        aria-valuetext={said(now)}
         data-testid="pace-chart"
-        onPointerMove={(e) => {
-          const r = e.currentTarget.getBoundingClientRect()
-          const g = lo + ((((e.clientX - r.left) / r.width) * W - PAD.l) / (W - PAD.l - PAD.r)) * (hi - lo)
-          setHover(g >= lo && g <= hi ? Math.round(g * 4) / 4 : null)
-        }}
+        onPointerDown={fromPointer}
+        onPointerMove={fromPointer}
         onPointerLeave={(e) => {
           if (e.pointerType === 'mouse') setHover(null)
         }}
@@ -361,7 +374,7 @@ export function AdvancedPace({ races, onRead }: { races: { name: string; id: str
   if (!chosen) return null
   const { pace } = chosen.p
   const res = pace.result
-  const onPace = pace.chosen && !!res?.trusted
+  const onPace = pace.chosen && !!res
   const pct = own.pacePct
   return (
     <div className="mt-4 space-y-5" data-testid="advanced-pace">
@@ -383,15 +396,15 @@ export function AdvancedPace({ races, onRead }: { races: { name: string; id: str
           </label>
         )}
       </div>
-      {/* the line is on the race pace only while it's trusted; otherwise it's on the model, whatever was picked */}
+      {/* the line is on the race pace once a ride is read (held near the model's split); until then on the model, whatever was picked */}
       <RadioGroup.Root value={onPace ? 'pace' : 'model'} aria-label="Base your line on" className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_auto]">
         <Choice item="model" testId="tile-model" label="CrankHog’s model" hint="FTP, effort and the road’s physics" value={formatSplit(pace.modelSeconds, true)} chosen={!onPace} onPick={() => void setPace({ basis: 'model' })} />
         <Choice
           item="pace"
           testId="tile-pace"
           label="Your past race pace"
-          hint={res ? (res.picked ? 'How fast you rode every gradient in that race' : 'How fast you rode every gradient, all your races') : 'Read a past race’s ride below first'}
-          value={res ? formatSplit(res.seconds, true) : '–'}
+          hint={res ? (!res.trusted ? `Held from ${formatSplit(res.seconds, true)}: see below` : res.picked ? 'How fast you rode every gradient in that race' : 'How fast you rode every gradient, all your races') : 'Read a past race’s ride below first'}
+          value={res ? formatSplit(res.usedS, true) : '–'}
           chosen={onPace}
           onPick={() => void setPace({ basis: 'pace' })}
         />
@@ -400,7 +413,7 @@ export function AdvancedPace({ races, onRead }: { races: { name: string; id: str
       {pace.chosen && !res && <p className="text-sm text-warn">Your line stays on the model until a past race’s ride is read below.</p>}
       {pace.chosen && res && !res.trusted && (
         <p className="text-sm text-warn" data-testid="pace-untrusted">
-          Your race pace gives {formatSplit(res.seconds, true)}, {res.seconds < pace.modelSeconds ? 'more than a fifth faster' : 'more than a quarter slower'} than the model’s {formatSplit(pace.modelSeconds, true)}, so your line stays on the model: a ride may have been misread. Read it again below, or pick one race under Race pace from.
+          Your race pace gives {formatSplit(res.seconds, true)}, {res.seconds < pace.modelSeconds ? 'more than a fifth faster' : 'more than a quarter slower'} than the model’s {formatSplit(pace.modelSeconds, true)}, so your line is held at {formatSplit(res.usedS, true)} in case a ride was misread. Read it again below, or pick one race under Race pace from.
         </p>
       )}
       {pace.fits.length > 0 && (

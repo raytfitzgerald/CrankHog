@@ -121,10 +121,12 @@ export interface RaceCard {
   /** When a retune last recalculated the weeks before it, ms: the chart's earlier lines are the model's with what's known now. */
   rebuiltAt?: number
   /**
-   * How many past races' ride summaries (pace.ts) the line rode on, when it rode on the rider's past race pace: a
-   * device that has fewer (one the summaries haven't synced to yet) leaves the line alone, as an older model's does.
+   * How many past races' ride summaries (pace.ts) the device that set the line held, when it rode on the rider's past
+   * race pace, and its fingerprint without them (`tunedBase`): a device with everything else the same but fewer
+   * summaries (ones that haven't synced to it yet) leaves the line alone for a while (`pacesHeld`).
    */
   paces?: number
+  tunedBase?: string
   /**
    * The first week the chart's weeks before the rider's first line were filled from (`earlierWeeks`): a rider who joins
    * late still shows how their training moved the line. Cards from before it say none, and are filled once.
@@ -208,7 +210,22 @@ export function readRaceCard(raw: unknown): RaceCard | null {
     ...(num(c.rebuiltAt) !== null ? { rebuiltAt: num(c.rebuiltAt)! } : {}),
     ...(typeof c.filledFrom === 'string' && DAY_KEY.test(c.filledFrom) ? { filledFrom: c.filledFrom } : {}),
     ...(num(c.paces) !== null && num(c.paces)! > 0 ? { paces: Math.round(num(c.paces)!) } : {}),
+    ...(str(c.tunedBase, 40) ? { tunedBase: str(c.tunedBase, 40)! } : {}),
   }
+}
+
+/** How long a device leaves a line set from summaries it hasn't got: they sync in minutes, so one never coming can't freeze it. */
+export const PACES_WAIT_MS = 86_400_000
+
+/**
+ * A line on past race pace set by a device that held more ride summaries than this one, with everything else the
+ * same (`tunedBase`): this device is waiting for them to sync, so it leaves the line to that device, for a day after
+ * it was last set at most. Never when this device's line isn't on race pace (`own` null), or anything else differs (a
+ * race turned off, a number set): then this device's line is the rider's choice, and goes up.
+ */
+export function pacesHeld(card: RaceCard | null, own: { base: string; paces: number } | null, now: number): boolean {
+  if (!card?.paces || !card.tunedBase || !own) return false
+  return card.tunedBase === own.base && card.paces > own.paces && now - card.at < PACES_WAIT_MS
 }
 
 const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/
@@ -277,8 +294,9 @@ export function nextRaceCard(
     history?: Readonly<Record<DateKey, number | null>>
     /** The rider turned off the coach moving their line: the take's note and spread stand, its move is none. */
     noShift?: boolean
-    /** How many past races' ride summaries the line rides on (`RaceCard.paces`), when it rides on their pace. */
+    /** How many past races' ride summaries this device holds, and its fingerprint without them (`RaceCard.paces`, `tunedBase`), when the line rides on their pace. */
     paces?: number
+    tunedBase?: string
   },
 ): RaceCard {
   const hold = (): RaceCard =>
@@ -339,7 +357,7 @@ export function nextRaceCard(
     tuned: at.tuned ?? prev?.tuned ?? null,
     ...(retune ? { rebuiltAt: at.now } : prev?.rebuiltAt !== undefined ? { rebuiltAt: prev.rebuiltAt } : {}),
     ...(prev?.filledFrom !== undefined ? { filledFrom: prev.filledFrom } : {}),
-    ...(at.paces ? { paces: at.paces } : {}),
+    ...(at.paces ? { paces: at.paces, ...(at.tunedBase ? { tunedBase: at.tunedBase } : {}) } : {}),
   }
 }
 

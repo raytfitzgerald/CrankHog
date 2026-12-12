@@ -48,8 +48,24 @@ export class PaceRefused extends Error {
   }
 }
 
+/**
+ * A ride that couldn't be had just now for a reason that has nothing to do with it (the network down, intervals.icu
+ * asking CrankHog to slow down): the next sync asks again, and nothing after it is asked for until then.
+ */
+export class PaceHiccup extends Error {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options)
+    this.name = 'PaceHiccup'
+  }
+}
+
 /** intervals.icu's own refusal, as main words it (integrations/intervals.ts `activityFit`). */
 const REFUSED = /won’t pass this ride’s file on/
+/** A file over the size main reads (integrations/http.ts `requestBytes`). */
+const TOO_BIG = /sent more than \d+ bytes/
+/** intervals.icu asking CrankHog to slow down, or no network: nothing to do with this ride. A download that timed out is this ride's (a big file on a slow link). */
+const HICCUP = /busy with too many requests|^Network error calling/
+const TIMED_OUT = /time ?out|timed out/i
 
 /** A FIT file's bike's moving seconds, as the history imports them: a triathlon's whole file gives its bike leg. */
 async function recordsFromFit(bytes: Uint8Array): Promise<PaceRecord[]> {
@@ -95,7 +111,10 @@ export async function fetchRacePace(race: Pick<PastRace, 'id' | 'from' | 'distan
       bytes = (await bridge().invoke('intervals.activityFit', { id: from.activityId })).bytes
     } catch (e) {
       const text = ipcErrorText(e)
-      throw REFUSED.test(text) ? new PaceRefused(text) : new Error(text, { cause: e })
+      if (REFUSED.test(text)) throw new PaceRefused(text)
+      if (TOO_BIG.test(text)) throw new PaceRefused('This ride’s file is too big to read (over 30 MB).')
+      if (HICCUP.test(text) && !TIMED_OUT.test(text)) throw new PaceHiccup(text, { cause: e })
+      throw new Error(text, { cause: e })
     }
   }
   const records = bytes ? await recordsFromFit(bytes) : await recordsFromHistory((from as { rideId: string }).rideId)

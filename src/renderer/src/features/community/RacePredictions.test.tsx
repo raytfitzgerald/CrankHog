@@ -269,13 +269,19 @@ describe('Race predictions', () => {
     expect(list.compareDocumentPosition(adjust) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     await act(async () => fireEvent.click(adjust))
     // the race pace first; the model's numbers under Advanced
+    const shown = (id: string) => screen.getByTestId(id).closest('[role="tabpanel"]')!.getAttribute('data-state')
     expect(screen.getByRole('tab', { name: /Your race pace/ }).getAttribute('aria-selected')).toBe('true')
-    expect(screen.getByTestId('advanced-pace')).toBeTruthy()
-    expect(screen.queryByTestId('own-ftp')).toBeNull()
-    await act(async () => fireEvent.mouseDown(screen.getByRole("tab", { name: /Advanced/ }), { button: 0 }))
+    expect(shown('advanced-pace')).toBe('active')
+    expect(shown('own-ftp')).toBe('inactive')
+    // a number half typed under Advanced is still there after a look at the race pace
+    await toAdvanced()
     expect(screen.getByRole('tab', { name: /Advanced/ }).getAttribute('aria-selected')).toBe('true')
-    expect(await screen.findByTestId('own-ftp')).toBeTruthy()
-    expect(screen.queryByTestId('advanced-pace')).toBeNull()
+    expect(shown('own-ftp')).toBe('active')
+    expect(shown('advanced-pace')).toBe('inactive')
+    fireEvent.change(screen.getByLabelText('FTP for racing, W'), { target: { value: '29' } })
+    await act(async () => fireEvent.mouseDown(screen.getByRole('tab', { name: /Your race pace/ }), { button: 0 }))
+    await toAdvanced()
+    expect((screen.getByLabelText('FTP for racing, W') as HTMLInputElement).value).toBe('29')
   })
 
   it('starts with the numbers and the working folded away, every time', async () => {
@@ -323,7 +329,7 @@ describe('Race predictions', () => {
   })
 
   it('shows the race pace working when the line rides on the rider’s past race pace', async () => {
-    const result = { seconds: 10_400, coverage: 0.82, pieces: [], curve: { points: [], observedFrom: -3, observedTo: 4 }, perRace: [], from: ['icu-lq'], picked: false, trusted: true, scale: 1.04, sourceW: 172, targetW: 179 }
+    const result = { seconds: 10_400, movingS: 10_140, stops: 10_400 / 10_140 - 1, usedS: 10_400, coverage: 0.82, pieces: [], curve: { points: [], observedFrom: -3, observedTo: 4 }, perRace: [], from: ['icu-lq'], picked: false, trusted: true, scale: 1.04, sourceW: 172, targetW: 179 }
     const lq = { id: 'icu-lq', name: 'La Quinta 70.3' }
     h.pred = { ...prediction, prediction: { ...prediction.prediction, seconds: 10_400 }, tuning: { ...prediction.tuning, races: [lq] }, pace: { chosen: true, modelSeconds: 10_660, result, fits: [] } }
     settingsStore.setState((s) => ({ community: { ...s.community, prediction: { ...s.community.prediction, pacePct: 1.5 } } }))
@@ -331,25 +337,33 @@ describe('Race predictions', () => {
     await waitFor(() => expect(screen.getByTestId('race-prediction').textContent).toContain('2:53:20'))
     await act(async () => fireEvent.click(screen.getByText('How it’s worked out')))
     const whole = screen.getByTestId('race-equation').textContent!
-    expect(whole).toContain('line = (1 + take) × Σᵢ 100 m × pace(gradeᵢ)')
+    expect(whole).toContain('line = (1 + take) × (1 + stops) × Σᵢ 100 m × pace(gradeᵢ)')
+    expect(whole).toContain('2:56:48 = 1.02 × 1.026 × Σᵢ 100 m × pace(gradeᵢ)')
     expect(whole).not.toContain('1.015')
     const w = screen.getByTestId('race-working').textContent!
-    expect(w).toContain('from La Quinta 70.3')
-    expect(w).toContain('82 % of this course is on grades you’ve raced')
+    expect(w).toContain('From La Quinta 70.3')
+    expect(w).toContain('raced = 82 % of this course')
     expect(w).toContain('scale = 179 W ÷ 172 W = 1.040')
     expect(w).toContain('yours = +1.5 %')
-    expect(w).toContain('split = 2:53:20')
+    expect(w).toContain('moving = 2:49:00')
+    expect(w).toContain('stops = 2.6 %')
+    expect(w).toContain('Turnarounds are in your race pace already.')
+    expect(w).toContain('split = 2:49:00 × 1.026 = 2:53:20')
     expect(w).toContain('The model’s own split, 2:57:40, is in Advanced')
+    // equations in monospace, words not
+    const notes = [...screen.getByTestId('race-working').querySelectorAll('.font-mono')].map((e) => e.textContent!)
+    expect(notes.some((t) => t.startsWith('From '))).toBe(false)
   })
 
-  it('labels the model’s working as the line’s when the race pace is too far off to trust', async () => {
-    const result = { seconds: 6_000, coverage: 1, pieces: [], curve: { points: [], observedFrom: -3, observedTo: 4 }, perRace: [], from: ['icu-lq'], picked: false, trusted: false, scale: 1, sourceW: 179, targetW: 179 }
-    h.pred = { ...prediction, pace: { chosen: true, modelSeconds: 10_660, result, fits: [] } }
+  it('shows the race pace held near the model’s split when it’s too far off to trust', async () => {
+    const result = { seconds: 6_000, movingS: 6_000, stops: 0, usedS: 8_528, coverage: 1, pieces: [], curve: { points: [], observedFrom: -3, observedTo: 4 }, perRace: [], from: ['icu-lq'], picked: false, trusted: false, scale: 1, sourceW: 179, targetW: 179 }
+    h.pred = { ...prediction, prediction: { ...prediction.prediction, seconds: 8_528 }, pace: { chosen: true, modelSeconds: 10_660, result, fits: [] } }
     render(<RacePredictions />)
     const how = await screen.findByText('How it’s worked out')
     await act(async () => fireEvent.click(how))
     const whole = screen.getByTestId('race-equation').textContent!
-    expect(whole).toContain('Your race pace gives 1:40:00, too far from the model’s split to trust')
-    expect(whole).toContain('1.015 × Σᵢ (100 m ÷ vᵢ)')
+    expect(whole).toContain('2:22:08, held from 1:40:00')
+    expect(whole).not.toContain('1.015')
+    expect(screen.getByTestId('race-working').textContent).toContain('split = 0.8 × 2:57:40 = 2:22:08')
   })
 })

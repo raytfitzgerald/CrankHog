@@ -1,9 +1,9 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { db, type OtherActivity } from '../db/db'
-import { fetchRacePace, PaceRefused, paceFrom, paceKey, savedPaces } from './race-pace'
+import { fetchRacePace, PaceHiccup, PaceRefused, paceFrom, paceKey, savedPaces } from './race-pace'
 
-const h = vi.hoisted(() => ({ asked: [] as string[], reply: 'ok' as 'ok' | 'refuse' | 'network' }))
+const h = vi.hoisted(() => ({ asked: [] as string[], reply: 'ok' as string }))
 
 /** A made-up bike leg: 20 km flat at 10 m/s, then 2 km at 6 % at 5 m/s. */
 function legRecords() {
@@ -26,6 +26,10 @@ vi.mock('../platform/bridge', () => ({
       h.asked.push(`${channel}:${req.id}`)
       if (h.reply === 'refuse') throw new Error("Error invoking remote method 'intervals.activityFit': Error: intervals.icu won’t pass this ride’s file on (one it got from Strava, or from Garmin, which it may not share).")
       if (h.reply === 'network') throw new Error("Error invoking remote method 'intervals.activityFit': Error: Network error calling intervals.icu: fetch failed")
+      if (h.reply === 'busy') throw new Error("Error invoking remote method 'intervals.activityFit': Error: intervals.icu is busy with too many requests just now: try again in a few minutes.")
+      if (h.reply === 'big') throw new Error("Error invoking remote method 'intervals.activityFit': Error: intervals.icu sent more than 30000000 bytes")
+      if (h.reply === 'timeout') throw new Error("Error invoking remote method 'intervals.activityFit': Error: Network error calling intervals.icu: The operation was aborted due to timeout")
+      if (h.reply === 'failing') throw new Error("Error invoking remote method 'intervals.activityFit': Error: intervals.icu returned 500")
       return { bytes: new Uint8Array([1, 2, 3]) }
     },
   }),
@@ -97,8 +101,29 @@ describe('a past race’s pace by grade on this device', () => {
     expect((refused as Error).message).toMatch(/^intervals\.icu won’t pass/)
     h.reply = 'network'
     const hiccup = await fetchRacePace({ id: 'icu-i9', from: 'found', distanceM: 22_000 }).catch((e: unknown) => e)
-    expect(hiccup).not.toBeInstanceOf(PaceRefused)
+    expect(hiccup).toBeInstanceOf(PaceHiccup)
     expect((hiccup as Error).message).toMatch(/^Network error calling intervals\.icu/)
+  })
+
+  it('refuses a file too big to read, and tells a hiccup from a failure that’s this ride’s', async () => {
+    await db().activities.put(activity('icu-i9', 'i9'))
+    const tried = async (reply: string) => {
+      h.reply = reply
+      return fetchRacePace({ id: 'icu-i9', from: 'found', distanceM: 22_000 }).then(
+        () => new Error('read'),
+        (e: unknown) => e as Error,
+      )
+    }
+    const big = await tried('big')
+    expect(big).toBeInstanceOf(PaceRefused)
+    expect(big.message).toBe('This ride’s file is too big to read (over 30 MB).')
+    expect(await tried('busy')).toBeInstanceOf(PaceHiccup)
+    // a download that timed out (a big file on a slow link) or intervals.icu failing on it: this ride's, not a hiccup
+    for (const reply of ['timeout', 'failing']) {
+      const e = await tried(reply)
+      expect(e).not.toBeInstanceOf(PaceHiccup)
+      expect(e).not.toBeInstanceOf(PaceRefused)
+    }
   })
 
   it('says why when there’s no ride to read', async () => {
