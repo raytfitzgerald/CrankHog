@@ -6,6 +6,7 @@ import { LINE_MODEL, nextRaceCard, PACES_WAIT_MS, RETAKE_MOVE, WEEKLY_MOVE, type
 import { shareCourse } from '@core/crew-race/course'
 import { EMPTY_INFO } from '@core/crew-race/info'
 import { syntheticPoints } from '@core/routes/synthetic'
+import { groupOfIntervalsType } from '@core/sport/group'
 import { dateKey } from '@core/workout/schedule'
 import { db, type OtherActivity } from '../db/db'
 import { community } from './client'
@@ -16,7 +17,7 @@ import { paceKey } from './race-pace'
 import type * as RacePace from './race-pace'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { settingsStore } from '../stores/settings'
-import { estimateAt, estimatedFtpAt, forgetRidersAtRaces, myOutdoorRides, myPastRaces, myPrediction, myTuning, paceSignature, publishCrewRaces, publishRaceCard, raceBasis, readRacePaces, riderAt } from './crew-race'
+import { estimateAt, estimatedFtpAt, forgetRidersAtRaces, myOutdoorRides, myPastRaces, myPrediction, myTuning, newestRideAt, paceSignature, publishCrewRaces, publishRaceCard, raceBasis, readRacePaces, riderAt } from './crew-race'
 
 vi.mock('./client', () => ({ community: { saveRaceCard: vi.fn(async () => undefined), retuneRaceLine: vi.fn(async () => undefined), crewRace: vi.fn(), raceEntries: vi.fn() } }))
 // reading a race's ride: recorded here, the summary put where the real one would put it
@@ -180,6 +181,65 @@ describe('putting up a rider’s card', () => {
     vi.mocked(community.saveRaceCard).mockClear()
     await publishRaceCard(race, { ...entry(card), lastLine: { centerS: card.line!.centerS, sigmaS: card.line!.sigmaS, at: card.line!.at } }, NOW + 3_600_000)
     expect(community.saveRaceCard).not.toHaveBeenCalled()
+  })
+})
+
+describe('a line that follows every ride', () => {
+  // as intervals.icu's sync stores them: its type as the sport, and the group it says
+  const synced = (id: string, startedAt: number, sport: string): OtherActivity => ({ id, startedAt, sport, subSport: null, name: id, movingS: 3600, elapsedS: 3600, distanceM: 35_000, climbM: 100, avgHr: null, maxHr: null, hrLoad: null, trainingEffect: null, garminLoad: null, device: null, source: 'intervals', group: groupOfIntervalsType(sport), externalId: id.replace('icu-', '') })
+  const anchored = (card: RaceCard, anchor: RaceCard): RaceEntry => ({ ...entry(card), lastLine: { centerS: anchor.line!.centerS, sigmaS: anchor.line!.sigmaS, at: anchor.line!.at } })
+
+  it('knows the newest real ride, CrankHog’s or one synced from outdoors or another trainer, and nothing else', async () => {
+    expect(await newestRideAt()).toBeNull()
+    await db().activities.put(synced('icu-run', NOW - DAY, 'Run'))
+    expect(await newestRideAt()).toBeNull()
+    await db().activities.put(synced('icu-road', NOW - 3 * DAY, 'Ride'))
+    expect(await newestRideAt()).toBe(NOW - 3 * DAY)
+    await db().rides.put({ id: 'r1', startedAt: NOW - 2 * DAY, simulated: false, mmp: [] } as unknown as RideSummary)
+    expect(await newestRideAt()).toBe(NOW - 2 * DAY)
+    await db().rides.put({ id: 'sim', startedAt: NOW - 3_600_000, simulated: true, mmp: [] } as unknown as RideSummary)
+    expect(await newestRideAt()).toBe(NOW - 2 * DAY)
+    await db().activities.put(synced('icu-zwift', NOW - 7_200_000, 'VirtualRide'))
+    expect(await newestRideAt()).toBe(NOW - 7_200_000)
+  })
+
+  it('moves mid-week after a ride the line wasn’t set with, and holds without one', async () => {
+    const first = (await publishRaceCard(race, entry(null), NOW))!
+    expect(first.seen).toBeUndefined()
+    vi.mocked(community.saveRaceCard).mockClear()
+    // a higher FTP alone (no ride) waits: nothing new has been ridden
+    await db().ftpHistory.add({ date: NOW + 3_600_000, ftpW: 256, source: 'manual' })
+    expect((await publishRaceCard(race, anchored(first, first), NOW + 2 * 3_600_000))!.line!.centerS).toBe(first.line!.centerS)
+    expect(community.saveRaceCard).not.toHaveBeenCalled()
+    // a ride on another app's trainer, synced from intervals.icu: the line follows the model now
+    await db().activities.put(synced('icu-zwift', NOW + 5_400_000, 'VirtualRide'))
+    const later = NOW + 3 * 3_600_000
+    const moved = (await publishRaceCard(race, anchored(first, first), later))!
+    const model = (await myPrediction(race, later))!
+    // the model's new split, held to the week's band around the first line (the database's anchor)
+    expect(moved.line!.centerS).toBe(Math.max(Math.round(model.prediction.seconds), Math.ceil(first.line!.centerS * (1 - RETAKE_MOVE))))
+    expect(moved.line!.centerS).toBeLessThan(first.line!.centerS - 10)
+    expect(moved.seen).toBe(NOW + 5_400_000)
+    expect(community.saveRaceCard).toHaveBeenCalledTimes(1)
+    expect(community.retuneRaceLine).not.toHaveBeenCalled()
+    // the next sync, with no ride since, puts nothing up
+    vi.mocked(community.saveRaceCard).mockClear()
+    await publishRaceCard(race, anchored(moved, first), later + 3_600_000)
+    expect(community.saveRaceCard).not.toHaveBeenCalled()
+  })
+
+  it('notes a ride that hardly moves the model without moving the line, and never follows a simulated one', async () => {
+    const first = (await publishRaceCard(race, entry(null), NOW))!
+    vi.mocked(community.saveRaceCard).mockClear()
+    await db().rides.put({ id: 'sim', startedAt: NOW + 3_600_000, simulated: true, mmp: [] } as unknown as RideSummary)
+    await publishRaceCard(race, anchored(first, first), NOW + 2 * 3_600_000)
+    expect(community.saveRaceCard).not.toHaveBeenCalled()
+    // an easy CrankHog ride: nothing in the model changes, so the line stays and the ride is noted as seen
+    await db().rides.put({ id: 'easy', startedAt: NOW + 4 * 3_600_000, simulated: false, mmp: [{ durationS: 1200, watts: 150 }] } as unknown as RideSummary)
+    const noted = (await publishRaceCard(race, anchored(first, first), NOW + 6 * 3_600_000))!
+    expect(noted.line).toEqual(first.line)
+    expect(noted.seen).toBe(NOW + 4 * 3_600_000)
+    expect(community.saveRaceCard).toHaveBeenCalledTimes(1)
   })
 })
 

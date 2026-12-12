@@ -3,13 +3,13 @@
 // from their own FTP, weight and bike on the race's course, ridden at the
 // effort their own past races show (core/crew-race/calibrate.ts), or with the
 // numbers they set themselves (core/crew-race/inputs.ts), how sure it is, a
-// word on their training; their line moves on Mondays, with their AI coach's
-// take.
+// word on their training; their line follows every ride that syncs, with
+// their AI coach's take from Monday.
 // Their rides, power, FTP and weight never leave the device. The race is kept
 // on their calendar too, so Home counts it down and a plan can build to it.
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
 import { RaceOddsSchema } from '@core/ai/schemas'
-import { boundTake, clipNote, daysOut, earlierWeeks, LINE_MODEL, lineDue, nextRaceCard, NOTE_MAX, pacesHeld, retuneDue, sameWeek, takeDue, trainingStatus, weeksOut, withEarlierWeeks, type CoachTake, type RaceCard } from '@core/crew-race/card'
+import { boundTake, clipNote, daysOut, earlierWeeks, followDue, LINE_MODEL, lineDue, nextRaceCard, NOTE_MAX, pacesHeld, retuneDue, sameWeek, takeDue, trainingStatus, weeksOut, withEarlierWeeks, type CoachTake, type RaceCard } from '@core/crew-race/card'
 import { addedRaceAt, findPastRaces, importedRidesForRaces, isIndoorRide, mergePastRaces, onRaceDay, standInCourse, tuneFromRaces, tuningKey, withFits, type ImportedRide, type PastRace, type Tuning } from '@core/crew-race/calibrate'
 import { courseRoute } from '@core/crew-race/course'
 import { draftFor, effortFor, inputsKey, withEquipment, withRaceDay, type Hardness, type PredictionInputs } from '@core/crew-race/inputs'
@@ -720,6 +720,7 @@ async function coachTake(race: CrewRace, model: { seconds: number; sigmaS: numbe
 /** Whether a fresh card says anything the one up doesn't. */
 const changed = (a: RaceCard | null, b: RaceCard) =>
   !a ||
+  (a.seen ?? null) !== (b.seen ?? null) ||
   a.line?.centerS !== b.line?.centerS ||
   a.line?.sigmaS !== b.line?.sigmaS ||
   a.line?.note !== b.line?.note ||
@@ -749,10 +750,34 @@ export const raceBasis = (race: CrewRace): string =>
   [race.kind, race.bunch ? 'bunch' : 'alone', race.raceOn, race.bikeCourse ? `${race.bikeCourse.pts.length}:${courseHash(race.bikeCourse.pts)}` : 'none', race.basisAt ?? ''].join('|')
 
 /**
- * Works out this rider's card for one race and puts it up when it changed. The line moves on Mondays (with the
+ * The newest ride this device knows of, its start in ms, or null: a real ride in CrankHog (never a simulated one), or
+ * any ride synced from intervals.icu, outdoors or on another app's trainer. A line set before it follows it
+ * (card.ts `followDue`).
+ */
+export async function newestRideAt(): Promise<number | null> {
+  const d = db()
+  const [ride, other] = await Promise.all([
+    d.rides
+      .orderBy('startedAt')
+      .reverse()
+      .filter((r) => !r.simulated)
+      .first(),
+    d.activities
+      .orderBy('startedAt')
+      .reverse()
+      .filter((a) => activityGroup(a) === 'ride')
+      .first(),
+  ])
+  const at = Math.max(ride?.startedAt ?? -Infinity, other?.startedAt ?? -Infinity)
+  return Number.isFinite(at) ? at : null
+}
+
+/**
+ * Works out this rider's card for one race and puts it up when it changed. The line is set afresh on Mondays (with the
  * coach's take, when they have AI; a device without AI keeps the last take, and one with AI can still give this week's
- * later in the week) or when the race changes. Nothing goes up once the race has started: the field is set and bets
- * stand on it.
+ * later in the week) and when the race changes, and follows the model after every ride this device knows of that the
+ * line wasn't set with (`followDue`), with the week's take and no new one. Nothing goes up once the race has started:
+ * the field is set and bets stand on it.
  */
 export async function publishRaceCard(race: CrewRace, mine: RaceEntry, now = Date.now()): Promise<RaceCard | null> {
   if (now >= race.startsAt) return mine.card
@@ -779,15 +804,31 @@ export async function publishRaceCard(race: CrewRace, mine: RaceEntry, now = Dat
   // at past race pace, the model's weeks scaled as its line is
   let scale = 1
   const filled = (c: RaceCard) => fillEarlierWeeks(race, c, tuning, today, scale)
+  // a ride the line wasn't set with (CrankHog's, or one synced from outdoors or another trainer): the line follows it
+  const newest = await newestRideAt()
+  const due = !mine.card?.line || retake || retune || lineDue(mine.card, now, basis)
+  const follow = !due && followDue(mine.card, newest)
   let card: RaceCard
-  if (mine.card?.line && !retake && !retune && !lineDue(mine.card, now, basis)) {
-    card = await filled({ ...mine.card, at: now, status })
+  if (!due && !follow) {
+    card = await filled({ ...mine.card!, at: now, status })
   } else {
     const model = await myPrediction(race, now, tuning)
     if (model?.pace.chosen && model.pace.result) scale = model.prediction.seconds / model.pace.modelSeconds
     const seconds = model ? { seconds: model.prediction.seconds, sigmaS: model.sigmaS } : null
-    const coach = model && seconds && mine.shares ? await coachTake(race, { ...seconds, tunedBy: model.tuning.count }, now) : null
-    const at: Parameters<typeof nextRaceCard>[4] = { today, now, basis, retake, last: mine.lastLine, tuned, noShift: !inputs.coachMoves, ...(paces?.count ? { paces: paces.count, tunedBase: base } : {}) }
+    // the coach looks when the line is set afresh, never for a ride's move: that keeps the week's take
+    const coach = due && model && seconds && mine.shares ? await coachTake(race, { ...seconds, tunedBy: model.tuning.count }, now) : null
+    const at: Parameters<typeof nextRaceCard>[4] = {
+      today,
+      now,
+      basis,
+      retake,
+      last: mine.lastLine,
+      tuned,
+      noShift: !inputs.coachMoves,
+      follow,
+      ...(newest !== null ? { seen: newest } : {}),
+      ...(paces?.count ? { paces: paces.count, tunedBase: base } : {}),
+    }
     if (retune && seconds) {
       // the weeks before it recalculated as well, so the chart shows the training, not the correction
       const history = await rebuiltHistory(race, mine.card?.weeks ?? [], tuning, true, scale)
