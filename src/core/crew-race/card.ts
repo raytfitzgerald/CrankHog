@@ -121,6 +121,11 @@ export interface RaceCard {
   /** When a retune last recalculated the weeks before it, ms: the chart's earlier lines are the model's with what's known now. */
   rebuiltAt?: number
   /**
+   * How many past races' ride summaries (pace.ts) the line rode on, when it rode on the rider's past race pace: a
+   * device that has fewer (one the summaries haven't synced to yet) leaves the line alone, as an older model's does.
+   */
+  paces?: number
+  /**
    * The first week the chart's weeks before the rider's first line were filled from (`earlierWeeks`): a rider who joins
    * late still shows how their training moved the line. Cards from before it say none, and are filled once.
    */
@@ -202,6 +207,7 @@ export function readRaceCard(raw: unknown): RaceCard | null {
     tuned: str(c.tuned, 40),
     ...(num(c.rebuiltAt) !== null ? { rebuiltAt: num(c.rebuiltAt)! } : {}),
     ...(typeof c.filledFrom === 'string' && DAY_KEY.test(c.filledFrom) ? { filledFrom: c.filledFrom } : {}),
+    ...(num(c.paces) !== null && num(c.paces)! > 0 ? { paces: Math.round(num(c.paces)!) } : {}),
   }
 }
 
@@ -271,6 +277,8 @@ export function nextRaceCard(
     history?: Readonly<Record<DateKey, number | null>>
     /** The rider turned off the coach moving their line: the take's note and spread stand, its move is none. */
     noShift?: boolean
+    /** How many past races' ride summaries the line rides on (`RaceCard.paces`), when it rides on their pace. */
+    paces?: number
   },
 ): RaceCard {
   const hold = (): RaceCard =>
@@ -331,6 +339,7 @@ export function nextRaceCard(
     tuned: at.tuned ?? prev?.tuned ?? null,
     ...(retune ? { rebuiltAt: at.now } : prev?.rebuiltAt !== undefined ? { rebuiltAt: prev.rebuiltAt } : {}),
     ...(prev?.filledFrom !== undefined ? { filledFrom: prev.filledFrom } : {}),
+    ...(at.paces ? { paces: at.paces } : {}),
   }
 }
 

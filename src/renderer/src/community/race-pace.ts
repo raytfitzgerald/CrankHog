@@ -4,11 +4,12 @@
 // summed by grade and kept as a small summary in kv, which syncs to the
 // rider's own account (so the iPhone and the web app have it too). The ride
 // itself is never kept, and nothing of it is ever shared: only the line is.
-import { importFitActivity, type DecodedFit } from '@core/fit/import'
+import { FitImportError, importFitActivity, splitMultisport, type DecodedFit } from '@core/fit/import'
 import type { PastRace } from '@core/crew-race/calibrate'
-import { isPaceProfile, profileFromRecords, type PaceProfile, type PaceRecord } from '@core/crew-race/pace'
+import { isPaceProfile, matchesRace, profileFromRecords, type PaceProfile, type PaceRecord } from '@core/crew-race/pace'
 import { db } from '../db/db'
 import { bridge } from '../platform/bridge'
+import { ipcErrorText } from '../platform/ipc-error'
 
 /** Where a past race's summary is kept (kv, synced): a persisted key, never renamed. */
 export const paceKey = (raceId: string) => `crewRace.pace.${raceId}`
@@ -26,21 +27,48 @@ export async function savedPaces(raceIds: readonly string[]): Promise<Map<string
 /** Where a past race's ride can come from: intervals.icu (its activity id there), a FIT file in the history, or nowhere (one added by hand). */
 export type PaceFrom = { kind: 'intervals'; activityId: string } | { kind: 'fit'; rideId: string } | { kind: 'none' }
 
-/** Where this past race's ride can come from. */
+/** Where this past race's ride can come from: intervals.icu when the activity is matched there, else its ride file in the history. */
 export async function paceFrom(race: Pick<PastRace, 'id' | 'from'>): Promise<PaceFrom> {
   if (race.from === 'added') return { kind: 'none' }
   const activity = await db().activities.get(race.id)
-  if (activity && activity.source === 'intervals' && activity.externalId) return { kind: 'intervals', activityId: activity.externalId }
+  if (activity?.externalId) return { kind: 'intervals', activityId: activity.externalId }
   if (await db().rideStreams.get(race.id)) return { kind: 'fit', rideId: race.id }
   return { kind: 'none' }
 }
 
-/** A FIT file's moving seconds, as the history imports them. */
+/**
+ * A race's ride that can't be had, whenever it's asked for (intervals.icu won't pass it on, it has no heights, there's
+ * nothing to read): worth asking again only much later. Anything else (the network, intervals.icu busy) is worth
+ * asking again next time.
+ */
+export class PaceRefused extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'PaceRefused'
+  }
+}
+
+/** intervals.icu's own refusal, as main words it (integrations/intervals.ts `activityFit`). */
+const REFUSED = /won’t pass this ride’s file on/
+
+/** A FIT file's bike's moving seconds, as the history imports them: a triathlon's whole file gives its bike leg. */
 async function recordsFromFit(bytes: Uint8Array): Promise<PaceRecord[]> {
   const { default: FitParser } = await import('fit-file-parser')
   const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
-  const decoded = (await new FitParser({ mode: 'list', force: true }).parseAsync(ab)) as unknown as DecodedFit
-  return importFitActivity(decoded).records
+  let decoded: DecodedFit
+  try {
+    decoded = (await new FitParser({ mode: 'list', force: true }).parseAsync(ab)) as unknown as DecodedFit
+  } catch {
+    throw new PaceRefused('This ride’s file couldn’t be read.')
+  }
+  for (const leg of splitMultisport(decoded)) {
+    try {
+      return importFitActivity(leg).records
+    } catch (e) {
+      if (!(e instanceof FitImportError)) throw e
+    }
+  }
+  throw new PaceRefused('This ride’s file has no bike ride in it to read.')
 }
 
 /** A ride in the history's moving seconds, from its stored streams. */
@@ -57,12 +85,25 @@ async function recordsFromHistory(rideId: string): Promise<PaceRecord[]> {
  * Fetches a past race's ride, sums it by grade and keeps the summary; returns it. Throws with words for the rider when
  * it can't (intervals.icu refusing it, a ride with no heights, the web app without the API key).
  */
-export async function fetchRacePace(race: Pick<PastRace, 'id' | 'from'>, now = Date.now()): Promise<PaceProfile> {
+export async function fetchRacePace(race: Pick<PastRace, 'id' | 'from' | 'distanceM'>, now = Date.now()): Promise<PaceProfile> {
   const from = await paceFrom(race)
-  if (from.kind === 'none') throw new Error('No ride to read: a race added by hand has only its time. Import its FIT file into your history and it’s found there.')
-  const records = from.kind === 'intervals' ? await recordsFromFit((await bridge().invoke('intervals.activityFit', { id: from.activityId })).bytes) : await recordsFromHistory(from.rideId)
+  if (from.kind === 'none')
+    throw new PaceRefused(race.from === 'added' ? 'No ride to read: a race added by hand has only its time. Import its FIT file into your history and it’s found there.' : 'This race’s ride isn’t anywhere CrankHog can read it. Import its FIT file into your history and it’s found there.')
+  let bytes: Uint8Array | null = null
+  if (from.kind === 'intervals') {
+    try {
+      bytes = (await bridge().invoke('intervals.activityFit', { id: from.activityId })).bytes
+    } catch (e) {
+      const text = ipcErrorText(e)
+      throw REFUSED.test(text) ? new PaceRefused(text) : new Error(text, { cause: e })
+    }
+  }
+  const records = bytes ? await recordsFromFit(bytes) : await recordsFromHistory((from as { rideId: string }).rideId)
   const profile = profileFromRecords(records, from.kind, now)
-  if (!profile) throw new Error('This ride has no heights to read grades from (or is under 5 km).')
+  if (!profile) throw new PaceRefused('This ride has no heights to read grades from (or is under 5 km).')
+  // the race's own length, and its moving time where it's known: a file of something else isn't kept
+  const movingS = (await db().activities.get(race.id))?.movingS ?? (await db().rides.get(race.id))?.movingS ?? null
+  if (!matchesRace(profile, { distanceM: race.distanceM, movingS })) throw new PaceRefused('This ride’s file doesn’t match the race (its distance or time is more than a tenth off), so it isn’t used.')
   await db().kv.put({ key: paceKey(race.id), value: profile })
   return profile
 }

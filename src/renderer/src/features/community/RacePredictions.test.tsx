@@ -16,6 +16,8 @@ const h = vi.hoisted(() => ({
   crews: [{ id: 'c1', myStatus: 'member' }] as { id: string; myStatus: string }[],
   outdoor: [] as unknown[],
   pred: null as unknown,
+  fail: false,
+  book: true,
 }))
 
 vi.mock('../../stores/settings', async (importOriginal) => {
@@ -40,7 +42,12 @@ vi.mock('../../community/runtime', () => ({
   useCommunity: <T,>(sel: (s: unknown) => T): T => sel({ profile: { userId: 'me' }, crews: h.crews }),
 }))
 vi.mock('../../community/crew-race', () => ({
-  myPrediction: async () => h.pred ?? prediction,
+  bookShown: () => h.book,
+  myTuning: async () => prediction.tuning,
+  myPrediction: async () => {
+    if (h.fail) throw new Error('no')
+    return h.pred === undefined ? null : (h.pred ?? prediction)
+  },
   myOutdoorRides: async () => h.outdoor,
   publishCrewRaces: async (_me: string, ids: string[]) => {
     h.published.push(ids)
@@ -57,7 +64,7 @@ const race: CrewRace = {
   kind: 'tri-70.3',
   bunch: false,
   info: EMPTY_INFO,
-  bikeCourse: null,
+  bikeCourse: { points: [] } as unknown as CrewRace['bikeCourse'],
   runCourse: null,
   swimCourse: null,
   bookie: null,
@@ -76,7 +83,7 @@ const prediction: MyPrediction = {
   sigmaS: 600,
   tuning: { factor: 0.987, count: 2, races: [] },
   ftp: { setW: 285, estimatedW: 243, estimatedFrom: 'efforts', autoW: 264, usedW: 264 },
-  effort: { share: 0.678, usual: 0.687, from: 'races', races: 2 },
+  effort: { share: 0.678, modelShare: 0.678, usual: 0.687, from: 'races', races: 2 },
   rider: { weightKg: 88.45, autoWeightKg: 88.45, bikeKg: 8.5, autoBikeKg: 8.5, cda: 0.28, autoCda: 0.28, crr: 0.0045, autoCrr: 0.0045 },
   pace: { chosen: false, modelSeconds: 10_660, result: null, fits: [] },
   math: { k: 0.88, after: 0.7, draft: 0, autoDraft: 0, noDraft: true, hours: 2.96, usual: 0.688, effort: { races: 0.678, weight: 1.61 }, prior: 0.25, rho: 1.188, eta: 0.976, overhead: 0.015 },
@@ -101,6 +108,8 @@ const ride = (id: string, extra: Record<string, unknown> = {}) => ({
 
 beforeEach(() => {
   h.pred = null
+  h.fail = false
+  h.book = true
   h.outdoor = [ride('icu-1', { hardness: 'steady', ftpW: 251 }), ride('icu-2', { hardness: 'hard', fromHr: true, ftpW: 240 }), ride('icu-3')]
   h.patches = []
   h.published = []
@@ -114,7 +123,7 @@ afterEach(cleanup)
 /** The model's numbers live under Advanced; the front tab is the race pace. */
 async function toAdvanced() {
   const tab = await screen.findByRole('tab', { name: /Advanced/ })
-  await act(async () => fireEvent.click(tab))
+  await act(async () => fireEvent.mouseDown(tab, { button: 0 }))
 }
 
 describe('Race predictions', () => {
@@ -150,7 +159,8 @@ describe('Race predictions', () => {
     expect(w).toContain('usual = 0.88 × D(2.96 × 1.7) = 0.88 × 5.03^−0.15 = 68.8 %')
     expect(w).toContain('effort = (1.61 × 67.8 % + 0.25 × 68.8 %) ÷ 1.86 = 67.8 %')
     expect(w).toContain('P = 264 W × 67.8 % = 179 W')
-    expect(w).toContain('m = 88.5 + 8.5 kg')
+    // in the rider's own unit, and in kilograms for the equation
+    expect(w).toContain('m = 195.0 + 18.7 lb = 213.7 lb = 97.0 kg')
     expect(w).toContain('split = 2:57:40')
     expect(w).toContain('line = 2:57:40 × 1.02 = 3:01:13')
     fireEvent.click(screen.getByText('Hide the working'))
@@ -262,7 +272,7 @@ describe('Race predictions', () => {
     expect(screen.getByRole('tab', { name: /Your race pace/ }).getAttribute('aria-selected')).toBe('true')
     expect(screen.getByTestId('advanced-pace')).toBeTruthy()
     expect(screen.queryByTestId('own-ftp')).toBeNull()
-    await act(async () => fireEvent.click(screen.getByRole('tab', { name: /Advanced/ })))
+    await act(async () => fireEvent.mouseDown(screen.getByRole("tab", { name: /Advanced/ }), { button: 0 }))
     expect(screen.getByRole('tab', { name: /Advanced/ }).getAttribute('aria-selected')).toBe('true')
     expect(await screen.findByTestId('own-ftp')).toBeTruthy()
     expect(screen.queryByTestId('advanced-pace')).toBeNull()
@@ -282,5 +292,64 @@ describe('Race predictions', () => {
     render(<RacePredictions />)
     await screen.findByTestId('race-prediction')
     expect(screen.queryByTestId('own-ftp')).toBeNull()
+  })
+
+  it('says why a race has no prediction: no bike course yet, no FTP and weight, or it went wrong', async () => {
+    h.races = new Map([['c1', { ...race, bikeCourse: null }]])
+    render(<RacePredictions />)
+    expect((await screen.findByTestId('prediction-missing')).textContent).toBe('Your prediction comes once the crew adds the bike course.')
+    expect(screen.queryByTestId('adjust-predictions')).toBeNull()
+    cleanup()
+    h.races = new Map([['c1', race]])
+    h.pred = undefined
+    render(<RacePredictions />)
+    expect((await screen.findByTestId('prediction-missing')).textContent).toContain('needs your FTP and weight')
+    cleanup()
+    h.pred = null
+    h.fail = true
+    render(<RacePredictions />)
+    expect((await screen.findByTestId('prediction-missing')).textContent).toContain('couldn’t be worked out just now')
+  })
+
+  it('never speaks of bets where the book isn’t shown', async () => {
+    render(<RacePredictions />)
+    expect((await screen.findByTestId('race-predictions')).textContent).toContain('Your crews bet on these lines.')
+    cleanup()
+    h.book = false
+    render(<RacePredictions />)
+    const box = await screen.findByTestId('race-predictions')
+    expect(box.textContent).toContain('Your crews see these lines.')
+    expect(box.textContent).not.toMatch(/\bbet/)
+  })
+
+  it('shows the race pace working when the line rides on the rider’s past race pace', async () => {
+    const result = { seconds: 10_400, coverage: 0.82, pieces: [], curve: { points: [], observedFrom: -3, observedTo: 4 }, perRace: [], from: ['icu-lq'], picked: false, trusted: true, scale: 1.04, sourceW: 172, targetW: 179 }
+    const lq = { id: 'icu-lq', name: 'La Quinta 70.3' }
+    h.pred = { ...prediction, prediction: { ...prediction.prediction, seconds: 10_400 }, tuning: { ...prediction.tuning, races: [lq] }, pace: { chosen: true, modelSeconds: 10_660, result, fits: [] } }
+    settingsStore.setState((s) => ({ community: { ...s.community, prediction: { ...s.community.prediction, pacePct: 1.5 } } }))
+    render(<RacePredictions />)
+    await waitFor(() => expect(screen.getByTestId('race-prediction').textContent).toContain('2:53:20'))
+    await act(async () => fireEvent.click(screen.getByText('How it’s worked out')))
+    const whole = screen.getByTestId('race-equation').textContent!
+    expect(whole).toContain('line = (1 + take) × Σᵢ 100 m × pace(gradeᵢ)')
+    expect(whole).not.toContain('1.015')
+    const w = screen.getByTestId('race-working').textContent!
+    expect(w).toContain('from La Quinta 70.3')
+    expect(w).toContain('82 % of this course is on grades you’ve raced')
+    expect(w).toContain('scale = 179 W ÷ 172 W = 1.040')
+    expect(w).toContain('yours = +1.5 %')
+    expect(w).toContain('split = 2:53:20')
+    expect(w).toContain('The model’s own split, 2:57:40, is in Advanced')
+  })
+
+  it('labels the model’s working as the line’s when the race pace is too far off to trust', async () => {
+    const result = { seconds: 6_000, coverage: 1, pieces: [], curve: { points: [], observedFrom: -3, observedTo: 4 }, perRace: [], from: ['icu-lq'], picked: false, trusted: false, scale: 1, sourceW: 179, targetW: 179 }
+    h.pred = { ...prediction, pace: { chosen: true, modelSeconds: 10_660, result, fits: [] } }
+    render(<RacePredictions />)
+    const how = await screen.findByText('How it’s worked out')
+    await act(async () => fireEvent.click(how))
+    const whole = screen.getByTestId('race-equation').textContent!
+    expect(whole).toContain('Your race pace gives 1:40:00, too far from the model’s split to trust')
+    expect(whole).toContain('1.015 × Σᵢ (100 m ÷ vᵢ)')
   })
 })

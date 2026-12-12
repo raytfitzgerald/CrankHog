@@ -65,10 +65,36 @@ export async function requestBytes(url: string, opts: RequestOpts & { maxBytes?:
     throw new HttpError(`${new URL(url).host} returned ${res.status}`, res.status, (await res.text()).slice(0, 2000), ra ? Number(ra) || null : null)
   }
   const max = opts.maxBytes ?? 50_000_000
+  const tooBig = () => new HttpError(`${new URL(url).host} sent more than ${max} bytes`, 0, '')
   const said = Number(res.headers.get('content-length') ?? 0)
-  if (said > max) throw new HttpError(`${new URL(url).host} sent more than ${max} bytes`, 0, '')
-  const bytes = new Uint8Array(await res.arrayBuffer())
-  if (bytes.byteLength > max) throw new HttpError(`${new URL(url).host} sent more than ${max} bytes`, 0, '')
+  if (said > max) throw tooBig()
+  // counted as it comes: a body with no length (or the wrong one) is stopped at the cap, never read whole first
+  const chunks: Uint8Array[] = []
+  let got = 0
+  if (res.body) {
+    const reader = res.body.getReader()
+    try {
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        got += value.byteLength
+        if (got > max) {
+          await reader.cancel().catch(() => undefined)
+          throw tooBig()
+        }
+        chunks.push(value)
+      }
+    } catch (e) {
+      if (e instanceof HttpError) throw e
+      throw new HttpError(`Network error calling ${new URL(url).host}: ${e instanceof Error ? e.message : String(e)}`, 0, '')
+    }
+  }
+  const bytes = new Uint8Array(new ArrayBuffer(got))
+  let at = 0
+  for (const c of chunks) {
+    bytes.set(c, at)
+    at += c.byteLength
+  }
   return bytes
 }
 

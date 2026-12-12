@@ -16,18 +16,19 @@ import { paceKey } from './race-pace'
 import type * as RacePace from './race-pace'
 import { DEFAULT_SETTINGS } from '@shared/settings'
 import { settingsStore } from '../stores/settings'
-import { estimateAt, estimatedFtpAt, forgetRidersAtRaces, myOutdoorRides, myPastRaces, myPrediction, publishRaceCard, raceBasis, readRacePaces, riderAt } from './crew-race'
+import { estimateAt, estimatedFtpAt, forgetRidersAtRaces, myOutdoorRides, myPastRaces, myPrediction, publishCrewRaces, publishRaceCard, raceBasis, readRacePaces, riderAt } from './crew-race'
 
-vi.mock('./client', () => ({ community: { saveRaceCard: vi.fn(async () => undefined), retuneRaceLine: vi.fn(async () => undefined) } }))
+vi.mock('./client', () => ({ community: { saveRaceCard: vi.fn(async () => undefined), retuneRaceLine: vi.fn(async () => undefined), crewRace: vi.fn(), raceEntries: vi.fn() } }))
 // reading a race's ride: recorded here, the summary put where the real one would put it
-const reads = vi.hoisted(() => ({ ids: [] as string[], fail: false }))
+const reads = vi.hoisted(() => ({ ids: [] as string[], fail: null as null | 'refuse' | 'network' }))
 vi.mock('./race-pace', async (importOriginal) => {
   const actual = await importOriginal<typeof RacePace>()
   return {
     ...actual,
     fetchRacePace: vi.fn(async (race: { id: string }) => {
       reads.ids.push(race.id)
-      if (reads.fail) throw new Error('intervals.icu won’t pass this ride’s file on.')
+      if (reads.fail === 'refuse') throw new actual.PaceRefused('intervals.icu won’t pass this ride’s file on.')
+      if (reads.fail === 'network') throw new Error('Network error calling intervals.icu: fetch failed')
       const { profileFromRecords } = await import('@core/crew-race/pace')
       const p = profileFromRecords(Array.from({ length: 3001 }, (_, i) => ({ distance: i * 10, altitude: 50 })), 'intervals', 1)!
       await db().kv.put({ key: actual.paceKey(race.id), value: p })
@@ -230,7 +231,9 @@ describe('a line at past race pace', () => {
     const after = (await myPrediction(race, NOW))!
     expect(after.pace.result!.coverage).toBeGreaterThan(0.95)
     expect(after.prediction.seconds).toBe(after.pace.result!.seconds)
-    expect(Math.abs(after.prediction.seconds / ((40_000 / 10.5) * 1.015) - 1)).toBeLessThan(0.02)
+    // its own pace, moved by how the power the model says they'd hold now compares with what that race took
+    expect(Math.abs(after.prediction.seconds / (40_000 / 10.5) - 1)).toBeLessThan(0.08)
+    expect(after.pace.result!.trusted).toBe(true)
     // a percent faster when asked
     settingsStore.setState({ community: { ...settingsStore.getState().community, prediction: { ...NO_INPUTS, basis: 'pace', pacePct: 2 } } })
     const quicker = (await myPrediction(race, NOW))!
@@ -261,7 +264,6 @@ describe('a line at past race pace', () => {
     const slow = (await myPrediction(race, NOW))!
     expect(slow.pace.result!.picked).toBe(true)
     expect(slow.pace.result!.from).toEqual(['added-b'])
-    expect(Math.abs(slow.prediction.seconds / ((40_000 / 9) * 1.015) - 1)).toBeLessThan(0.02)
     expect(slow.prediction.seconds).toBeGreaterThan(all.prediction.seconds)
     // a picked race whose ride isn't read: all of them instead
     settingsStore.setState({ community: { ...settingsStore.getState().community, prediction: { ...NO_INPUTS, paceFrom: 'gone' } } })
@@ -276,6 +278,23 @@ describe('a line at past race pace', () => {
     expect(p.prediction.seconds).toBe(p.pace.modelSeconds)
   })
 
+  it('doesn’t trust a pace far from the model’s (a ride misread): the model’s line instead', async () => {
+    withPace()
+    await db().kv.put({ key: paceKey('added-o'), value: profileFromRecords(Array.from({ length: 2001 }, (_, i) => ({ distance: i * 22, altitude: 50 })), 'fit', NOW)! })
+    const p = (await myPrediction(race, NOW))!
+    expect(p.pace.result!.trusted).toBe(false)
+    expect(p.prediction.seconds).toBe(p.pace.modelSeconds)
+  })
+
+  it('leaves a line set from more ride summaries than this device has to the device that has them', async () => {
+    withPace()
+    const card = { ...modelTwoCard(3000, 'other', NOW - 2 * DAY), paces: 2 }
+    const kept = await publishRaceCard(race, entry(card), NOW)
+    expect(kept).toBe(card)
+    expect(community.retuneRaceLine).not.toHaveBeenCalled()
+    expect(community.saveRaceCard).not.toHaveBeenCalled()
+  })
+
   it('sets the line again at once when a race’s ride is read', async () => {
     withPace()
     const first = (await publishRaceCard(race, entry(null), NOW))!
@@ -285,6 +304,7 @@ describe('a line at past race pace', () => {
     expect(community.retuneRaceLine).toHaveBeenCalledTimes(1)
     const set = vi.mocked(community.retuneRaceLine).mock.calls[0]![1]
     expect(set.tuned).not.toBe(first.tuned)
+    expect(set.paces).toBe(1)
   })
 })
 
@@ -298,7 +318,7 @@ describe('reading race rides in the background', () => {
   }
   beforeEach(() => {
     reads.ids = []
-    reads.fail = false
+    reads.fail = null
   })
 
   it('reads a found race’s ride once, and leaves one intervals.icu wouldn’t give for a week', async () => {
@@ -309,7 +329,7 @@ describe('reading race rides in the background', () => {
     expect(await readRacePaces(NOW + DAY)).toBe(0)
     expect(reads.ids).toEqual(['icu-bike'])
     await db().kv.delete(paceKey('icu-bike'))
-    reads.fail = true
+    reads.fail = 'refuse'
     expect(await readRacePaces(NOW + 2 * DAY)).toBe(0)
     expect(reads.ids).toEqual(['icu-bike', 'icu-bike'])
     // refused: left alone for a week, then tried again
@@ -317,6 +337,27 @@ describe('reading race rides in the background', () => {
     expect(reads.ids).toHaveLength(2)
     await readRacePaces(NOW + 10 * DAY)
     expect(reads.ids).toHaveLength(3)
+  })
+
+  it('asks again next sync after a hiccup, rather than waiting a week', async () => {
+    await triathlon(NOW - 40 * DAY)
+    reads.fail = 'network'
+    expect(await readRacePaces(NOW)).toBe(0)
+    reads.fail = null
+    expect(await readRacePaces(NOW + 60_000)).toBe(1)
+    expect(reads.ids).toEqual(['icu-bike', 'icu-bike'])
+  })
+
+  it('puts up no line in the pass that read a ride, so its summary reaches the account first', async () => {
+    await triathlon(NOW - 40 * DAY)
+    vi.mocked(community.crewRace).mockResolvedValue(race)
+    vi.mocked(community.raceEntries).mockResolvedValue([entry(null)])
+    await publishCrewRaces('me', ['c1'], NOW)
+    expect(reads.ids).toEqual(['icu-bike'])
+    expect(community.saveRaceCard).not.toHaveBeenCalled()
+    // the next pass has nothing new to read: the line goes up
+    await publishCrewRaces('me', ['c1'], NOW + 60_000)
+    expect(community.saveRaceCard).toHaveBeenCalledTimes(1)
   })
 
   it('leaves alone a race the rider turned off', async () => {

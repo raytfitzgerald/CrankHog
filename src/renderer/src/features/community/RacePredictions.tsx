@@ -6,6 +6,7 @@
 // effort. A change puts the lines up again at once. Only the line is shared.
 import { useEffect, useRef, useState } from 'react'
 import { ChartSpline, ChevronDown, SlidersHorizontal } from 'lucide-react'
+import { Tabs } from 'radix-ui'
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
 import { formatSplit } from '@core/crew-race/book'
 import { effortPct } from '@core/crew-race/calibrate'
@@ -14,7 +15,7 @@ import { ridesFtp } from '@core/crew-race/rides'
 import { RACE_KIND_LABEL, type RaceKind } from '@core/crew-race/types'
 import { displayWeightKg, distanceUnit, formatElevation, formatLongDistance, storedWeightKg, weightUnit, type UnitSystem } from '@core/units'
 import { community } from '../../community/client'
-import { myOutdoorRides, myPrediction, publishCrewRaces, type MyPrediction, type OutdoorRide } from '../../community/crew-race'
+import { bookShown, myOutdoorRides, myPrediction, myTuning, publishCrewRaces, type MyPrediction, type OutdoorRide } from '../../community/crew-race'
 import { useCommunity } from '../../community/runtime'
 import { patchSettings, settingsStore, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
@@ -285,10 +286,27 @@ function Step({ n, title, lines }: { n: number; title: string; lines: (string | 
   )
 }
 
-/** How one race's line is worked out: each step's equation with this rider's numbers in it. */
-function Working({ p, race, entry }: { p: MyPrediction; race: CrewRace; entry: RaceEntry }) {
+/** The rider's weights in the working: their own unit, and in kilograms for the equation when that isn't it. */
+function useMass(rider: MyPrediction['rider']): { words: string; kg: number } {
+  const wu = useSettings((s) => s.weightUnit)
+  const unit = weightUnit(wu)
+  const kg = rider.weightKg + rider.bikeKg
+  const shown = (v: number) => (Math.round(displayWeightKg(v, wu) * 10) / 10).toFixed(1)
+  const sum = `${shown(rider.weightKg)} + ${shown(rider.bikeKg)} ${unit}`
+  return { words: unit === 'kg' ? `${sum} = ${kg.toFixed(1)} kg` : `${sum} = ${shown(kg)} ${unit} = ${kg.toFixed(1)} kg`, kg }
+}
+
+/** The coach's take on the line, when it moves it: as a percentage, and the line it gives. */
+function lineTake(p: MyPrediction, entry: RaceEntry, coachMoves: boolean): { take: number; line: number } | null {
+  const take = entry.card?.coach && coachMoves ? entry.card.coach.shiftPct : null
+  return take === null ? null : { take, line: Math.round(p.prediction.seconds * (1 + take / 100)) }
+}
+
+/** How one race's line is worked out by the model: each step's equation with this rider's numbers in it. */
+function ModelWorking({ p, race, entry }: { p: MyPrediction; race: CrewRace; entry: RaceEntry }) {
   const { math, ftp, rider } = p
   const own = useSettings((s) => s.community.prediction)
+  const mass = useMass(rider)
   const e = math.effort
   const share = p.prediction.avgPowerW / ftp.usedW
   const ftpLines =
@@ -314,22 +332,27 @@ function Working({ p, race, entry }: { p: MyPrediction; race: CrewRace; entry: R
           ]
         : ['effort = usual × what your other races say', `effort = ${pct1(math.usual)} × ${e.factor.toFixed(3)} = ${pct1(share)}`]
   const push = own.pacing === 'even' ? 'the same power everywhere' : own.pacing === 'climbs' ? '1 + 0.05 × grade up the climbs (at most +35 %)' : '1 + 0.03 × grade up the climbs (at most +20 %)'
-  const take = entry.card?.coach && own.coachMoves ? entry.card.coach.shiftPct : null
-  const line = take !== null ? Math.round(p.prediction.seconds * (1 + take / 100)) : null
-  const mass = rider.weightKg + rider.bikeKg
+  const coach = lineTake(p, entry, own.coachMoves)
+  // on race pace, the model's working stands in only while no past race's ride says otherwise
+  const instead = !p.pace.chosen
+    ? null
+    : p.pace.result
+      ? `Your race pace gives ${formatSplit(p.pace.result.seconds, true)}, too far from the model’s split to trust (a ride misread, say), so your line is the model’s.`
+      : 'Your line is the model’s until a past race’s ride is read for your race pace.'
   return (
     <ol className="mt-2 rounded-xl bg-panel-2 px-3 py-1" data-testid="race-working">
       <li className="py-2" data-testid="race-equation">
         <div className="text-sm font-semibold">The whole equation</div>
-        <div className="font-mono text-xs text-ink">{take !== null ? 'line = (1 + take) × 1.015 × Σᵢ (100 m ÷ vᵢ)' : 'split = 1.015 × Σᵢ (100 m ÷ vᵢ)'}</div>
+        {instead && <div className="mb-1 text-xs text-ink-dim">{instead}</div>}
+        <div className="font-mono text-xs text-ink">{coach ? 'line = (1 + take) × 1.015 × Σᵢ (100 m ÷ vᵢ)' : 'split = 1.015 × Σᵢ (100 m ÷ vᵢ)'}</div>
         <div className="font-mono text-xs text-ink">where, on each 100 m piece i of the course, vᵢ solves</div>
         <div className="font-mono text-xs text-ink">η × FTP × effort × pacingᵢ = (m × g × (sin θᵢ + Crr × cos θᵢ) + ½ × ρ × CdA × (1 − draft) × vᵢ²) × vᵢ</div>
         <div className="font-mono text-xs text-ink">effort = k × D(hours × (1 + after)), moved by your own races</div>
         <div className="mt-1 font-mono text-xs text-ink-dim">
-          {take !== null ? `${line !== null ? formatSplit(line, true) : ''} = ${(1 + take / 100).toFixed(2)} × 1.015 × Σᵢ (100 m ÷ vᵢ)` : `${formatSplit(p.prediction.seconds, true)} = 1.015 × Σᵢ (100 m ÷ vᵢ)`}
+          {coach ? `${formatSplit(coach.line, true)} = ${(1 + coach.take / 100).toFixed(2)} × 1.015 × Σᵢ (100 m ÷ vᵢ)` : `${formatSplit(p.prediction.seconds, true)} = 1.015 × Σᵢ (100 m ÷ vᵢ)`}
         </div>
         <div className="font-mono text-xs text-ink-dim">
-          {`${math.eta} × ${watts(ftp.usedW)} × ${pct1(share)} × pacingᵢ = (${mass.toFixed(1)} kg × 9.81 × (sin θᵢ + ${rider.crr} × cos θᵢ) + ½ × ${math.rho.toFixed(3)} × ${rider.cda.toFixed(3)} × ${(1 - math.draft).toFixed(2)} × vᵢ²) × vᵢ`}
+          {`${math.eta} × ${watts(ftp.usedW)} × ${pct1(share)} × pacingᵢ = (${mass.kg.toFixed(1)} kg × 9.81 × (sin θᵢ + ${rider.crr} × cos θᵢ) + ½ × ${math.rho.toFixed(3)} × ${rider.cda.toFixed(3)} × ${(1 - math.draft).toFixed(2)} × vᵢ²) × vᵢ`}
         </div>
         <div className="mt-1 text-xs text-ink-faint">Step by step:</div>
       </li>
@@ -342,14 +365,12 @@ function Working({ p, race, entry }: { p: MyPrediction; race: CrewRace; entry: R
         title="Speed on each 100 m of the course"
         lines={[
           'η × P × pacing = (m × g × (sin θ + Crr × cos θ) + ½ × ρ × CdA × (1 − draft) × v²) × v',
-          `η ${math.eta}, m = ${rider.weightKg.toFixed(1)} + ${rider.bikeKg.toFixed(1)} kg, g 9.81, Crr ${rider.crr}, ρ ${math.rho.toFixed(3)} kg/m³, CdA ${rider.cda.toFixed(3)} m², draft ${math.draft}${math.noDraft ? ' (no drafting in a triathlon)' : ''}, θ the grade`,
+          `η ${math.eta}, m = ${mass.words}, g 9.81, Crr ${rider.crr}, ρ ${math.rho.toFixed(3)} kg/m³, CdA ${rider.cda.toFixed(3)} m², draft ${math.draft}${math.noDraft ? ' (no drafting in a triathlon)' : ''}, θ the grade`,
           `pacing = ${push}, easing down the descents${own.pacing === 'even' ? ' (none: even)' : ''}`,
         ]}
       />
       <Step n={6} title="Your split" lines={[`split = Σ (100 m ÷ v) × ${1 + math.overhead} for turnarounds and aid stations`, `split = ${formatSplit(p.prediction.seconds, true)}`]} />
-      {line !== null && take !== null && (
-        <Step n={7} title="Your line, with your coach’s take" lines={['line = split × (1 + take)', `line = ${formatSplit(p.prediction.seconds, true)} × ${(1 + take / 100).toFixed(2)} = ${formatSplit(line, true)}`]} />
-      )}
+      {coach && <Step n={7} title="Your line, with your coach’s take" lines={['line = split × (1 + take)', `line = ${formatSplit(p.prediction.seconds, true)} × ${(1 + coach.take / 100).toFixed(2)} = ${formatSplit(coach.line, true)}`]} />}
       <li className="border-t border-line py-2 text-xs text-ink-faint">
         {race.name}: the model rides the course in 100 m pieces, the power and the split worked out round until they agree.
       </li>
@@ -357,8 +378,76 @@ function Working({ p, race, entry }: { p: MyPrediction; race: CrewRace; entry: R
   )
 }
 
-/** Everything the prediction rides on, from the first race's prediction (`first`), and one effort per kind of race. */
-function Numbers({ first, byKind }: { first: MyPrediction; byKind: ReadonlyMap<RaceKind, MyPrediction> }) {
+/** How one race's line is worked out at the rider's own past race pace by grade (core/crew-race/pace.ts). */
+function PaceWorking({ p, race, entry }: { p: MyPrediction; race: CrewRace; entry: RaceEntry }) {
+  const own = useSettings((s) => s.community.prediction)
+  const r = p.pace.result!
+  const names = r.from.map((id) => p.tuning.races.find((x) => x.id === id)?.name ?? 'a past race')
+  const coach = lineTake(p, entry, own.coachMoves)
+  const faster = own.pacePct
+  const scaled = Math.abs(r.scale - 1) >= 0.005
+  const steps: { title: string; lines: string[] }[] = [
+    {
+      title: 'Your race pace by grade',
+      lines: [
+        'pace(g) = Σ time ÷ Σ distance, over every moving second near grade g',
+        `from ${names.join(', ')}${r.picked ? ', the race you picked' : names.length > 1 ? ', each counting half as much a year on' : ''}`,
+        'Grades measured over 150 m, every second within about 0.6 % of g counting, the nearest most; stops left out.',
+      ],
+    },
+    {
+      title: 'Grades you haven’t raced',
+      lines: [
+        `${Math.round(r.coverage * 100)} % of this course is on grades you’ve raced`,
+        'The rest (hatched on the chart) carries on from the power you held at the edge of what you rode, by the road’s physics, never faster down a descent than you’ve gone downhill.',
+      ],
+    },
+  ]
+  if (scaled)
+    steps.push({
+      title: 'The power you’d hold here',
+      lines: [
+        'scale = the power the model gives you here ÷ the power those races took',
+        `scale = ${watts(r.targetW)} ÷ ${watts(r.sourceW)} = ${r.scale.toFixed(3)}`,
+        'Each grade’s speed moves by what that change of power does there on the road.',
+      ],
+    })
+  if (faster !== 0)
+    steps.push({
+      title: faster > 0 ? 'Faster, as you set' : 'Slower, as you set',
+      lines: ['v = v at your race pace × (1 + yours)', `yours = ${faster > 0 ? '+' : ''}${faster} %`],
+    })
+  steps.push({
+    title: 'Your split',
+    lines: ['split = Σᵢ 100 m × pace(gradeᵢ)', `split = ${formatSplit(p.prediction.seconds, true)}`, 'Nothing on top for turnarounds and aid stations: your race pace has them in it already.'],
+  })
+  if (coach) steps.push({ title: 'Your line, with your coach’s take', lines: ['line = split × (1 + take)', `line = ${formatSplit(p.prediction.seconds, true)} × ${(1 + coach.take / 100).toFixed(2)} = ${formatSplit(coach.line, true)}`] })
+  return (
+    <ol className="mt-2 rounded-xl bg-panel-2 px-3 py-1" data-testid="race-working">
+      <li className="py-2" data-testid="race-equation">
+        <div className="text-sm font-semibold">The whole equation</div>
+        <div className="font-mono text-xs text-ink">{coach ? 'line = (1 + take) × Σᵢ 100 m × pace(gradeᵢ)' : 'split = Σᵢ 100 m × pace(gradeᵢ)'}</div>
+        <div className="font-mono text-xs text-ink">where pace(g) is your own past race pace on grade g{scaled ? ', moved to the power you’d hold here' : ''}{faster !== 0 ? `, ${Math.abs(faster)} % ${faster > 0 ? 'faster' : 'slower'}` : ''}</div>
+        <div className="mt-1 font-mono text-xs text-ink-dim">{coach ? `${formatSplit(coach.line, true)} = ${(1 + coach.take / 100).toFixed(2)} × Σᵢ 100 m × pace(gradeᵢ)` : `${formatSplit(p.prediction.seconds, true)} = Σᵢ 100 m × pace(gradeᵢ)`}</div>
+        <div className="mt-1 text-xs text-ink-faint">Step by step:</div>
+      </li>
+      {steps.map((s, i) => (
+        <Step key={s.title} n={i + 1} title={s.title} lines={s.lines} />
+      ))}
+      <li className="border-t border-line py-2 text-xs text-ink-faint">
+        {race.name}: ridden 100 m at a time at your pace for each piece’s grade. The model’s own split, {formatSplit(p.pace.modelSeconds, true)}, is in Advanced; your race pace sets the line while it’s no more than a fifth faster or a quarter slower than that.
+      </li>
+    </ol>
+  )
+}
+
+/** How one race's line is worked out: at the rider's race pace when the line is ridden at it, else by the model. */
+function Working(props: { p: MyPrediction; race: CrewRace; entry: RaceEntry }) {
+  return props.p.pace.chosen && props.p.pace.result?.trusted ? <PaceWorking {...props} /> : <ModelWorking {...props} />
+}
+
+/** Everything the prediction rides on, from the first race's prediction (`first`, on `firstName`), and one effort per kind of race. */
+function Numbers({ first, firstName, byKind }: { first: MyPrediction; firstName: string; byKind: ReadonlyMap<RaceKind, MyPrediction> }) {
   const own = useSettings((s) => s.community.prediction)
   const wu = useSettings((s) => s.weightUnit)
   const same = (v: number) => v
@@ -386,7 +475,7 @@ function Numbers({ first, byKind }: { first: MyPrediction; byKind: ReadonlyMap<R
           onSet={(v) => setOwn({ ftpW: v === null ? null : Math.round(v) })}
         />
         {[...byKind].map(([kind, p]) => {
-          const auto = p.effort.from === 'own' ? p.effort.usual * p.tuning.factor : p.effort.share
+          const auto = p.effort.from === 'own' ? p.effort.usual * p.tuning.factor : p.effort.modelShare
           const why =
             p.effort.races > 0
               ? `what your ${p.effort.races === 1 ? 'race' : `${p.effort.races} races`} of this kind ${p.effort.races === 1 ? 'shows' : 'show'}`
@@ -497,18 +586,45 @@ function Numbers({ first, byKind }: { first: MyPrediction; byKind: ReadonlyMap<R
           <div className="mt-1 text-xs text-ink-dim">Each week your coach can move it up to 5 % either way. Their note shows either way.</div>
         </li>
       </ul>
-      <PastRaces tuning={first.tuning} share={first.effort.share} usual={first.effort.usual} own={first.effort.from === 'own'} />
+      <PastRaces tuning={first.tuning} share={first.effort.modelShare} usual={first.effort.usual} own={first.effort.from === 'own'} raceName={firstName} />
       <OutdoorRides setW={first.ftp.setW} />
     </div>
   )
 }
+
+/** Why a race has no prediction: no bike course yet, no FTP and weight in CrankHog, or it couldn't be worked out. */
+type Missing = 'course' | 'rider' | 'error'
+
+const MISSING_WORDS: Record<Missing, string> = {
+  course: 'Your prediction comes once the crew adds the bike course.',
+  rider: 'Your prediction needs your FTP and weight: add them in Settings → Athlete & FTP.',
+  error: 'Your prediction couldn’t be worked out just now. It’s tried again in a few minutes.',
+}
+
+/** Each race's prediction, or why it has none; the past races' tuning worked out once for them all. */
+async function predictAll(races: readonly MyRace[]): Promise<(MyPrediction | Missing)[]> {
+  const now = Date.now()
+  const tuning = await myTuning(now).catch(() => undefined)
+  return Promise.all(
+    races.map(async (r): Promise<MyPrediction | Missing> => {
+      if (!r.race.bikeCourse) return 'course'
+      try {
+        return (await myPrediction(r.race, now, tuning)) ?? 'rider'
+      } catch {
+        return 'error'
+      }
+    }),
+  )
+}
+
+const isPrediction = (p: MyPrediction | Missing | undefined): p is MyPrediction => typeof p === 'object'
 
 /** Race predictions, at the top of Community: shown while the rider is in a crew race that hasn't started. */
 export function RacePredictions({ startOpen = false }: { startOpen?: boolean }) {
   const [races, reload] = useMyRaces()
   // the numbers, past races and rides stay folded away until asked for (or opened from a pacing plan's link)
   const [open, setOpen] = useState(startOpen)
-  const [preds, setPreds] = useState<(MyPrediction | null)[] | null>(null)
+  const [preds, setPreds] = useState<(MyPrediction | Missing)[] | null>(null)
   const [working, setWorking] = useState<ReadonlySet<string>>(new Set())
   // the open panel's two tabs, and a count that goes up when a past race's ride is read (worked out again)
   const [tab, setTab] = useState<'pace' | 'advanced'>('pace')
@@ -531,13 +647,15 @@ export function RacePredictions({ startOpen = false }: { startOpen?: boolean }) 
   const rides = useSettings((s) => JSON.stringify([s.community.prediction, s.community.pastRaces, s.community.pastRacesOff, s.trainer.bikeKg, s.trainer.cda]))
   const tick = useNow(5 * 60_000)
   const box = useRef<HTMLElement>(null)
+  // opened from a pacing plan's link: brought into view once there's something to show
+  const shown = !!races && races.length > 0
   useEffect(() => {
-    if (startOpen) box.current?.scrollIntoView({ block: 'start' })
-  }, [startOpen])
+    if (startOpen && shown) box.current?.scrollIntoView({ block: 'start' })
+  }, [startOpen, shown])
   useEffect(() => {
     if (!races || races.length === 0) return
     let live = true
-    void Promise.all(races.map((r) => myPrediction(r.race).catch(() => null))).then((p) => {
+    void predictAll(races).then((p) => {
       if (live) setPreds(p)
     })
     return () => {
@@ -557,21 +675,22 @@ export function RacePredictions({ startOpen = false }: { startOpen?: boolean }) 
   }, [rides]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!races || races.length === 0) return null
   const toggle = () => setOpen(!open)
-  const firstP = preds?.find((p): p is MyPrediction => p !== null) ?? null
+  const firstP = preds?.find(isPrediction) ?? null
   const byKind = new Map<RaceKind, MyPrediction>()
   races.forEach((r, i) => {
     const p = preds?.[i]
-    if (p && !byKind.has(r.race.kind)) byKind.set(r.race.kind, p)
+    if (isPrediction(p) && !byKind.has(r.race.kind)) byKind.set(r.race.kind, p)
   })
   return (
     <section ref={box} className="mb-5 rounded-2xl border border-line bg-panel p-4" data-testid="race-predictions">
       <div className="min-w-0">
         <div className="eyebrow">Race predictions</div>
-        <p className="text-sm text-ink-dim">Your crews bet on these lines. Adjust what goes into yours below; the crew never sees the numbers.</p>
+        <p className="text-sm text-ink-dim">{bookShown() ? 'Your crews bet on these lines.' : 'Your crews see these lines.'} Adjust what goes into yours below; the crew never sees the numbers.</p>
       </div>
       <ul className="mt-2">
         {races.map((r, i) => {
-          const p = preds?.[i]
+          const got = preds?.[i]
+          const p = isPrediction(got) ? got : null
           const line = r.entry.card?.line?.centerS ?? null
           const showing = working.has(r.race.id)
           return (
@@ -583,6 +702,11 @@ export function RacePredictions({ startOpen = false }: { startOpen?: boolean }) 
                     {RACE_KIND_LABEL[r.race.kind]}
                     {p ? ` · ${p.prediction.avgPowerW} W, ${effortPct(p.effort.share)} of FTP` : ''}
                   </div>
+                  {got !== undefined && !p && (
+                    <div className="text-xs text-ink-dim" data-testid="prediction-missing">
+                      {MISSING_WORDS[got as Missing]}
+                    </div>
+                  )}
                   {p && (
                     <button type="button" className="no-drag text-xs text-accent hover:underline" aria-expanded={showing} onClick={() => toggleWorking(r.race.id)}>
                       {showing ? 'Hide the working' : 'How it’s worked out'}
@@ -599,7 +723,6 @@ export function RacePredictions({ startOpen = false }: { startOpen?: boolean }) 
           )
         })}
       </ul>
-      {preds && !firstP && <p className="mt-2 text-sm text-ink-dim">Your predictions need your FTP and weight: add them in Settings → Athlete &amp; FTP.</p>}
       {firstP && (
         // what goes into the lines, folded away under them: its own place, apart from the predictions
         <button
@@ -618,38 +741,41 @@ export function RacePredictions({ startOpen = false }: { startOpen?: boolean }) 
       )}
       {open && firstP && (
         <div className="mt-2 rounded-xl border border-line bg-panel-2/40 p-3 sm:p-4">
-          <div role="tablist" aria-label="Adjust your predictions" className="-mx-1 flex gap-1 border-b border-line">
-            {(
-              [
-                ['pace', 'Your race pace', ChartSpline],
-                ['advanced', 'Advanced', SlidersHorizontal],
-              ] as const
-            ).map(([value, label, Icon]) => (
-              <button
-                key={value}
-                type="button"
-                role="tab"
-                aria-selected={tab === value}
-                onClick={() => setTab(value)}
-                className={`no-drag -mb-px flex items-center gap-2 border-b-2 px-3 py-2 text-sm ${tab === value ? 'border-accent font-semibold text-ink' : 'border-transparent text-ink-dim hover:text-ink'}`}
-              >
-                <Icon className="size-4" aria-hidden />
-                {label}
-              </button>
-            ))}
-          </div>
-          {tab === 'advanced' ? (
-            <Numbers first={firstP} byKind={byKind} />
-          ) : (
-            <AdvancedPace
-              races={races.flatMap((r, i) => (preds?.[i] ? [{ id: r.race.id, name: r.race.name, p: preds[i]! }] : []))}
-              onRead={() => {
-                setReadRound((n) => n + 1)
-                // a line ridden at past race pace moves with the rides it reads
-                if (me && settingsStore.getState().community.prediction.basis === 'pace') void publishCrewRaces(me, crewIds ? crewIds.split(',') : []).then(reload, () => undefined)
-              }}
-            />
-          )}
+          <Tabs.Root value={tab} onValueChange={(v) => setTab(v as 'pace' | 'advanced')}>
+            <Tabs.List aria-label="Adjust your predictions" className="-mx-1 flex gap-1 border-b border-line">
+              {(
+                [
+                  ['pace', 'Your race pace', ChartSpline],
+                  ['advanced', 'Advanced', SlidersHorizontal],
+                ] as const
+              ).map(([value, label, Icon]) => (
+                <Tabs.Trigger
+                  key={value}
+                  value={value}
+                  className="no-drag -mb-px flex items-center gap-2 border-b-2 border-transparent px-3 py-2 text-sm text-ink-dim hover:text-ink focus-visible:outline-2 focus-visible:outline-accent data-[state=active]:border-accent data-[state=active]:font-semibold data-[state=active]:text-ink"
+                >
+                  <Icon className="size-4" aria-hidden />
+                  {label}
+                </Tabs.Trigger>
+              ))}
+            </Tabs.List>
+            <Tabs.Content value="pace" className="focus:outline-none">
+              <AdvancedPace
+                races={races.flatMap((r, i) => {
+                  const p = preds?.[i]
+                  return isPrediction(p) ? [{ id: r.race.id, name: r.race.name, p }] : []
+                })}
+                onRead={() => {
+                  setReadRound((n) => n + 1)
+                  // a line ridden at past race pace moves with the rides it reads
+                  if (me && settingsStore.getState().community.prediction.basis === 'pace') void publishCrewRaces(me, crewIds ? crewIds.split(',') : []).then(reload, () => undefined)
+                }}
+              />
+            </Tabs.Content>
+            <Tabs.Content value="advanced" className="focus:outline-none">
+              <Numbers first={firstP} firstName={races[preds?.findIndex(isPrediction) ?? 0]?.race.name ?? ''} byKind={byKind} />
+            </Tabs.Content>
+          </Tabs.Root>
         </div>
       )}
     </section>

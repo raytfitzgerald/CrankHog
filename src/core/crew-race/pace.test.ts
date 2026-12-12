@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_BIKE } from '../physics/bike'
 import { syntheticRoute } from '../routes/synthetic'
-import { BIN_PCT, buildPaceCurve, isPaceProfile, movingTimeFromPace, paceAt, predictFromPace, profileFromRecords, type PaceRecord } from './pace'
-import { COURSE_OVERHEAD } from './predict'
+import { importFitActivity, type DecodedFit } from '../fit/import'
+import { BIN_PCT, buildPaceCurve, isPaceProfile, matchesRace, movingTimeFromPace, paceAt, paceHash, predictFromPace, profileFromRecords, type PaceRecord } from './pace'
 
 const bike = { ...DEFAULT_BIKE, riderKg: 80, bikeKg: 8.5, cda: 0.28, crr: 0.0045 }
 
@@ -39,6 +39,35 @@ describe('past race pace by grade', () => {
     expect(at(5)[1]! / at(5)[0]!).toBeCloseTo(5, 0)
   })
 
+  it('reads the true speed from a device that records every few seconds (smart recording), through the FIT import', () => {
+    for (const every of [1, 3, 8]) {
+      const t0 = Date.UTC(2026, 11, 6, 16)
+      const records = Array.from({ length: Math.floor(3000 / every) + 1 }, (_, i) => ({ timestamp: new Date(t0 + i * every * 1000), distance: i * every * 10, altitude: 50, speed: 10 }))
+      const fit: DecodedFit = { records, sessions: [{ sport: 'cycling', start_time: new Date(t0) }] }
+      const imported = importFitActivity(fit).records
+      const p = profileFromRecords(imported, 'intervals', 1)!
+      expect(p.distanceM / p.movingS).toBeCloseTo(10, 1)
+    }
+  })
+
+  it('leaves out GPS jumps', () => {
+    const jumpy = ride([{ gradePct: 0, lengthM: 20_000, mps: 10 }])
+    jumpy[1000] = { ...jumpy[1000]!, distance: jumpy[1000]!.distance + 400 }
+    for (let i = 1001; i < jumpy.length; i++) jumpy[i] = { ...jumpy[i]!, distance: jumpy[i]!.distance + 400 }
+    const p = profileFromRecords(jumpy, 'fit', 1)!
+    expect(p.distanceM / p.movingS).toBeCloseTo(10, 1)
+  })
+
+  it('keeps a summary only when it matches its race, and signs it by what’s in it', () => {
+    const p = profileFromRecords(flatAndClimb, 'intervals', 1)!
+    expect(matchesRace(p, { distanceM: p.distanceM * 1.05, movingS: p.movingS * 0.95 })).toBe(true)
+    expect(matchesRace(p, { distanceM: p.distanceM * 1.3 })).toBe(false)
+    expect(matchesRace(p, { distanceM: p.distanceM, movingS: p.movingS / 3 })).toBe(false)
+    // read on two devices at different times: the same
+    expect(paceHash(p)).toBe(paceHash(profileFromRecords(flatAndClimb, 'intervals', 999)!))
+    expect(paceHash(p)).not.toBe(paceHash(profileFromRecords(ride([{ gradePct: 0, lengthM: 30_000, mps: 9 }]), 'intervals', 1)!))
+  })
+
   it('leaves out stops, and says nothing for a ride with no heights or too short', () => {
     const stopped = [...flatAndClimb, ...Array.from({ length: 300 }, () => ({ ...flatAndClimb.at(-1)! }))]
     expect(profileFromRecords(stopped, 'fit', 1)!.movingS).toBe(profileFromRecords(flatAndClimb, 'fit', 1)!.movingS)
@@ -58,9 +87,12 @@ describe('past race pace by grade', () => {
     expect(steep.observed).toBe(false)
     expect(1 / steep.paceSPerM).toBeLessThan(5)
     expect(1 / steep.paceSPerM).toBeGreaterThan(2)
-    // a descent they never rode: faster than the flat
+    // a descent they never rode: faster than the flat, coasting as the road's physics says (no braking cap from a
+    // race with no real descents)
     expect(paceAt(curve, -5).observed).toBe(false)
-    expect(1 / paceAt(curve, -5).paceSPerM).toBeGreaterThan(10)
+    expect(1 / paceAt(curve, -5).paceSPerM).toBeGreaterThan(12)
+    // a 20 % pitch is ridden as 20 %, not held to the curve's old end
+    expect(paceAt(curve, 20).gradePct).toBe(20)
     expect(curve.observedFrom).toBeLessThanOrEqual(0)
     expect(curve.observedTo).toBeGreaterThanOrEqual(5)
   })
@@ -71,7 +103,8 @@ describe('past race pace by grade', () => {
     const course = syntheticRoute({ segments: [{ kind: 'flat', lengthM: 20_000 }, { kind: 'climb', lengthM: 3000, gradePct: 5 }, { kind: 'flat', lengthM: 10_000 }], spacingM: 25 }).profile
     const pred = predictFromPace(course, curve)!
     const moving = 2000 + 600 + 1000
-    expect(Math.abs(pred.seconds / (moving * (1 + COURSE_OVERHEAD)) - 1)).toBeLessThan(0.03)
+    // no overhead on top: the race's own pace already has its turnarounds in it
+    expect(Math.abs(pred.seconds / moving - 1)).toBeLessThan(0.03)
     expect(pred.coverage).toBeGreaterThan(0.95)
     expect(pred.pieces.every((x) => x.observed)).toBe(true)
     const quicker = predictFromPace(course, buildPaceCurve([{ id: 'a', profile: p, weight: 1 }], bike, { faster: 0.01 })!)!

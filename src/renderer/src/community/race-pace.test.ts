@@ -1,9 +1,9 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { db, type OtherActivity } from '../db/db'
-import { fetchRacePace, paceFrom, paceKey, savedPaces } from './race-pace'
+import { fetchRacePace, PaceRefused, paceFrom, paceKey, savedPaces } from './race-pace'
 
-const h = vi.hoisted(() => ({ asked: [] as string[] }))
+const h = vi.hoisted(() => ({ asked: [] as string[], reply: 'ok' as 'ok' | 'refuse' | 'network' }))
 
 /** A made-up bike leg: 20 km flat at 10 m/s, then 2 km at 6 % at 5 m/s. */
 function legRecords() {
@@ -24,6 +24,8 @@ vi.mock('../platform/bridge', () => ({
   bridge: () => ({
     invoke: async (channel: string, req: { id: string }) => {
       h.asked.push(`${channel}:${req.id}`)
+      if (h.reply === 'refuse') throw new Error("Error invoking remote method 'intervals.activityFit': Error: intervals.icu won’t pass this ride’s file on (one it got from Strava, or from Garmin, which it may not share).")
+      if (h.reply === 'network') throw new Error("Error invoking remote method 'intervals.activityFit': Error: Network error calling intervals.icu: fetch failed")
       return { bytes: new Uint8Array([1, 2, 3]) }
     },
   }),
@@ -37,10 +39,11 @@ vi.mock('fit-file-parser', () => ({
 }))
 
 const activity = (id: string, externalId: string | null, source = 'intervals'): OtherActivity =>
-  ({ id, startedAt: Date.UTC(2026, 11, 6, 16), sport: 'Ride', subSport: null, name: 'La Quinta Road Cycling', movingS: 10_073, distanceM: 90_134, avgHr: 150, maxHr: 164, hrLoad: null, trainingEffect: null, garminLoad: null, device: null, source, group: 'ride', icuLoad: 150, externalId, climbM: 158 }) as OtherActivity
+  ({ id, startedAt: Date.UTC(2026, 11, 6, 16), sport: 'Ride', subSport: null, name: 'La Quinta Road Cycling', movingS: 2400, distanceM: 22_000, avgHr: 150, maxHr: 164, hrLoad: null, trainingEffect: null, garminLoad: null, device: null, source, group: 'ride', icuLoad: 150, externalId, climbM: 158 }) as OtherActivity
 
 beforeEach(async () => {
   h.asked = []
+  h.reply = 'ok'
   await db().delete()
   await db().open()
 })
@@ -49,6 +52,9 @@ describe('a past race’s pace by grade on this device', () => {
   it('knows where a race’s ride comes from: intervals.icu, a FIT file in the history, or nowhere', async () => {
     await db().activities.put(activity('icu-i9', 'i9'))
     expect(await paceFrom({ id: 'icu-i9', from: 'found' })).toEqual({ kind: 'intervals', activityId: 'i9' })
+    // a FIT import matched to intervals.icu reads from there too
+    await db().activities.put(activity('fit-x', 'i10', 'fit'))
+    expect(await paceFrom({ id: 'fit-x', from: 'found' })).toEqual({ kind: 'intervals', activityId: 'i10' })
     await db().rideStreams.put({ rideId: 'fit-abc', distance: new Float32Array([0, 10]), altitude: new Float32Array([5, 5]) } as never)
     expect(await paceFrom({ id: 'fit-abc', from: 'found' })).toEqual({ kind: 'fit', rideId: 'fit-abc' })
     expect(await paceFrom({ id: 'added-1', from: 'added' })).toEqual({ kind: 'none' })
@@ -57,7 +63,7 @@ describe('a past race’s pace by grade on this device', () => {
 
   it('reads a race’s ride from intervals.icu’s FIT file and keeps only its summary by grade', async () => {
     await db().activities.put(activity('icu-i9', 'i9'))
-    const p = await fetchRacePace({ id: 'icu-i9', from: 'found' }, 123)
+    const p = await fetchRacePace({ id: 'icu-i9', from: 'found', distanceM: 22_000 }, 123)
     expect(h.asked).toEqual(['intervals.activityFit:i9'])
     expect(p.source).toBe('intervals')
     expect(p.at).toBe(123)
@@ -71,13 +77,33 @@ describe('a past race’s pace by grade on this device', () => {
   it('reads one imported as a FIT file from its streams in the history', async () => {
     const recs = legRecords()
     await db().rideStreams.put({ rideId: 'fit-abc', distance: Float32Array.from(recs, (r) => r.distance), altitude: Float32Array.from(recs, (r) => r.altitude) } as never)
-    const p = await fetchRacePace({ id: 'fit-abc', from: 'found' })
+    const p = await fetchRacePace({ id: 'fit-abc', from: 'found', distanceM: 22_000 })
     expect(p.source).toBe('fit')
     expect(h.asked).toEqual([])
     expect(p.bins.some(([k]) => k * 0.25 > 5)).toBe(true)
   })
 
+  it('keeps nothing for a file that doesn’t match its race', async () => {
+    await db().activities.put(activity('icu-i9', 'i9'))
+    await expect(fetchRacePace({ id: 'icu-i9', from: 'found', distanceM: 90_000 })).rejects.toThrow(/doesn’t match the race/)
+    expect(await savedPaces(['icu-i9'])).toEqual(new Map())
+  })
+
+  it('tells a refusal (worth asking much later) from a hiccup (worth asking next time), in main’s own words', async () => {
+    await db().activities.put(activity('icu-i9', 'i9'))
+    h.reply = 'refuse'
+    const refused = await fetchRacePace({ id: 'icu-i9', from: 'found', distanceM: 22_000 }).catch((e: unknown) => e)
+    expect(refused).toBeInstanceOf(PaceRefused)
+    expect((refused as Error).message).toMatch(/^intervals\.icu won’t pass/)
+    h.reply = 'network'
+    const hiccup = await fetchRacePace({ id: 'icu-i9', from: 'found', distanceM: 22_000 }).catch((e: unknown) => e)
+    expect(hiccup).not.toBeInstanceOf(PaceRefused)
+    expect((hiccup as Error).message).toMatch(/^Network error calling intervals\.icu/)
+  })
+
   it('says why when there’s no ride to read', async () => {
-    await expect(fetchRacePace({ id: 'added-1', from: 'added' })).rejects.toThrow(/added by hand/)
+    await expect(fetchRacePace({ id: 'added-1', from: 'added', distanceM: 90_000 })).rejects.toThrow(/added by hand/)
+    await expect(fetchRacePace({ id: 'lost', from: 'found', distanceM: 90_000 })).rejects.toThrow(/isn’t anywhere CrankHog can read it/)
+    await expect(fetchRacePace({ id: 'added-1', from: 'added', distanceM: 90_000 })).rejects.toBeInstanceOf(PaceRefused)
   })
 })

@@ -269,6 +269,7 @@ function Courses({ race }: { race: CrewRace }) {
 /** Where the effort the line is ridden at came from, in a sentence. */
 function effortWords(p: MyPrediction): string {
   const share = effortPct(p.effort.share)
+  if (p.pace.chosen && p.pace.result?.trusted) return `Ridden at your own past race pace by grade, about ${share} of FTP.`
   if (p.effort.from === 'own') return `Ridden at the effort you set, ${share} of FTP.`
   if (p.effort.from === 'races') return `Ridden at ${share} of FTP, the effort your ${p.effort.races === 1 ? 'past race of this kind shows' : `${p.effort.races} past races of this kind show`}.`
   if (p.effort.from === 'others') return `Ridden at ${share} of FTP, the usual for a race this long, moved by your races of other kinds.`
@@ -331,7 +332,7 @@ function MyPlan({ race }: { race: CrewRace }) {
         <Segmented ariaLabel="Pacing" value={pacingStyle} onChange={(v) => void patchSettings({ community: { prediction: { ...settingsStore.getState().community.prediction, pacing: v } } })} options={PACING_OPTIONS} />
       </div>
       <Button className="mt-2" variant="ghost" size="sm" onClick={() => void navigate({ to: '/community', search: { predictions: 'open' } })} data-testid="race-adjust">
-        Adjust everything that goes into your line: FTP, effort, weight, bike, past races and rides
+        Adjust your prediction
       </Button>
     </div>
   )

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { SecretStore, type Cipher } from '../secrets/secret-store'
+import { requestBytes } from './http'
 import { IntervalsClient } from './intervals'
 
 const plainCipher: Cipher = { isAvailable: () => true, encrypt: (s) => Buffer.from(s, 'utf8'), decrypt: (b) => b.toString('utf8') }
@@ -221,5 +222,26 @@ describe('intervals.icu activity FIT files', () => {
     const { client } = await fakeFit(403, new TextEncoder().encode('forbidden'))
     await expect(client.activityFit('i1')).rejects.toThrow(/won’t pass this ride’s file on/)
     await expect(client.activityFit('../athlete')).rejects.toThrow('Not an activity id')
+  })
+
+  it('puts a refused key and a busy intervals.icu into words', async () => {
+    const key = await fakeFit(401, new TextEncoder().encode('unauthorized'))
+    await expect(key.client.activityFit('i1')).rejects.toThrow('intervals.icu didn’t take your API key: check it in Settings → Integrations.')
+    server?.close()
+    const busy = await fakeFit(429, new TextEncoder().encode('slow down'))
+    await expect(busy.client.activityFit('i1')).rejects.toThrow(/busy with too many requests/)
+  })
+
+  it('stops reading a file past the cap, even one sent with no length', async () => {
+    server = createServer((_req, res) => {
+      res.statusCode = 200
+      // chunked: no content-length to refuse it by up front
+      for (let i = 0; i < 40; i++) res.write(Buffer.alloc(1_000_000))
+      res.end()
+    })
+    await new Promise<void>((r) => server!.listen(0, '127.0.0.1', () => r()))
+    const url = `http://127.0.0.1:${(server!.address() as AddressInfo).port}/big`
+    await expect(requestBytes(url, { maxBytes: 5_000_000 })).rejects.toThrow('sent more than 5000000 bytes')
+    expect([...(await requestBytes(url, { maxBytes: 50_000_000 }))].length).toBe(40_000_000)
   })
 })

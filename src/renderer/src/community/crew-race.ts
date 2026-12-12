@@ -14,8 +14,8 @@ import { addedRaceAt, findPastRaces, importedRidesForRaces, isIndoorRide, mergeP
 import { courseRoute } from '@core/crew-race/course'
 import { draftFor, effortFor, inputsKey, withEquipment, withRaceDay, type Hardness, type PredictionInputs } from '@core/crew-race/inputs'
 import { ftpFromRide, hardnessFromHr, ridesFtp, RIDE_MIN_S, thresholdHr } from '@core/crew-race/rides'
-import { buildPaceCurve, movingTimeFromPace, predictFromPace, type PaceCurve, type PacedPiece, type PaceSource } from '@core/crew-race/pace'
-import { fetchRacePace, savedPaces } from './race-pace'
+import { buildPaceCurve, movingTimeFromPace, PACE_TRUST, paceHash, predictFromPace, type PaceCurve, type PacedPiece, type PaceSource } from '@core/crew-race/pace'
+import { fetchRacePace, PaceRefused, savedPaces } from './race-pace'
 import { COURSE_OVERHEAD, coursePieces, effortShare, powerForSplit, predictionSpread, predictSplit, RACE_EFFORT, RACE_PRIOR, raceBike, raceCda, raceCrr, raceDraft, raceFtp, raceIntensity, usableEftp, usableEstimate, type Effort, type Prediction, type RiderModel } from '@core/crew-race/predict'
 import { estimateFtp, mergeMmp } from '@core/metrics'
 import { activityGroup } from '@core/sport/group'
@@ -267,24 +267,29 @@ async function ridesFingerprint(): Promise<string> {
 }
 
 /**
- * What riderAt reads for a past race, as one string: every FTP and weight row (both tables are tiny), the rides by
- * their ids (the best efforts come from them), intervals.icu's eFTPs, and the bike, drag and tyres (the rider's own too).
+ * What riderAt reads for a past race, as one string: every FTP and weight row (both tables are tiny, the threshold
+ * heart rates in them too), the rides by their ids (the best efforts come from them), intervals.icu's eFTPs, the
+ * outdoor rides that give an FTP of their own, and the bike, drag and tyres (the rider's own too).
  */
 async function ridersInputs(): Promise<string> {
   const d = db()
-  const [ftps, weights, rides, eftps] = await Promise.all([
+  const [ftps, weights, rides, eftps, outdoors] = await Promise.all([
     d.ftpHistory.toArray(),
     d.profile.toArray(),
     ridesFingerprint(),
     d.activities.filter((a) => !!a.eftpW).toArray(),
+    // the outdoor rides estimateAt reads (myOutdoorRides): what each says about FTP rides on these
+    d.activities.filter((a) => isSyncedRide(a) && !a.indoor).toArray(),
   ])
   const { bikeKg, cda } = settingsStore.getState().trainer
   const own = predictionInputs()
+  const byId = (x: readonly unknown[], y: readonly unknown[]) => String(x[0]).localeCompare(String(y[0]))
   return JSON.stringify([
     ftps.map((f) => [f.id, f.date, f.ftpW]),
-    weights.map((w) => [w.id, w.from, w.weightKg ?? null]),
+    weights.map((w) => [w.id, w.from, w.weightKg ?? null, w.lthr ?? null, w.maxHr ?? null]),
     rides,
-    eftps.map((a) => [a.id, a.startedAt, a.eftpW]).sort((x, y) => String(x[0]).localeCompare(String(y[0]))),
+    eftps.map((a) => [a.id, a.startedAt, a.eftpW]).sort(byId),
+    outdoors.map((a) => [a.id, a.startedAt, a.movingS, a.distanceM, a.climbM ?? null, a.avgHr ?? null, a.npW ?? null, a.avgW ?? null, a.sport, a.subSport ?? null]).sort(byId),
     bikeKg,
     cda,
     inputsKey(own),
@@ -380,7 +385,10 @@ export interface MyPrediction {
   ftp: { setW: number; estimatedW: number | null; estimatedFrom: EstimateFrom | null; autoW: number; usedW: number }
   /** The effort the line is ridden at and the usual one for this race, as shares of FTP, and where it came from: the rider's own, their races', or the usual. */
   effort: {
+    /** The share of FTP the line's ride takes (at race pace, the power that pace takes). */
     share: number
+    /** The share the model rides it at (the same unless the line is at race pace). */
+    modelShare: number
     usual: number
     /** The rider's own; their races of this kind (`races`, how many); the usual, moved by their races of other kinds; or the usual. */
     from: 'own' | 'races' | 'others' | 'usual'
@@ -434,8 +442,12 @@ export interface MyPace {
     from: string[]
     /** It's the one race the rider picked, rather than all of them. */
     picked: boolean
-    /** From races of another kind, the power scaled to this one (`scale`, 1 for the same kind). */
+    /** Within PACE_TRUST of the model's split: one further off (a ride misread, say) isn't used, the model's line instead. */
+    trusted: boolean
+    /** The power the model says they'd hold here over the power those races took (`targetW` ÷ `sourceW`): fitter, heavier or another kind of race since, the pace moves with it. */
     scale: number
+    sourceW: number
+    targetW: number
   } | null
   /** Each past race with a summary timed from the others' pace on its own grades, against its real moving time, s. */
   fits: { id: string; realS: number; fromOthersS: number | null }[]
@@ -457,7 +469,9 @@ async function myPace(race: CrewRace, profile: readonly ProfilePoint[], tuning: 
   const use = picked.length ? picked : same.length ? same : withRide
   const sources: PaceSource[] = use.map((r) => ({ id: r.id, profile: kept.get(r.id)!, weight: r.weight! }))
   const sourceW = use.reduce((t, r) => t + r.weight! * (r.powerW ?? 0), 0) / Math.max(1e-9, use.reduce((t, r) => t + r.weight!, 0))
-  const scale = use.every((r) => r.kind === race.kind) || !(sourceW > 0) ? 1 : targetW / sourceW
+  // the power the model says they'd hold here over the power those races took: fitter or heavier since, or another
+  // kind of race, the pace moves with it
+  const scale = sourceW > 0 && targetW > 0 ? targetW / sourceW : 1
   const opts = { pacing: inputs.pacing, scale, faster: inputs.pacePct / 100 }
   const curve = sources.length ? buildPaceCurve(sources, bike, opts) : null
   const run = curve ? predictFromPace(profile, curve) : null
@@ -483,7 +497,10 @@ async function myPace(race: CrewRace, profile: readonly ProfilePoint[], tuning: 
             }),
             from: sources.map((x) => x.id),
             picked: picked.length > 0,
+            trusted: run.seconds >= modelSeconds * PACE_TRUST.min && run.seconds <= modelSeconds * PACE_TRUST.max,
             scale,
+            sourceW,
+            targetW,
           }
         : null,
     fits,
@@ -498,10 +515,13 @@ function atPace(profile: readonly ProfilePoint[], rider: RiderModel, setup: Para
   return { ...p, seconds, speedMps: p.speedMps / k, timeline: p.timeline.map((x) => ({ distM: x.distM, s: Math.round(x.s * k * 10) / 10 })) }
 }
 
-/** A short fingerprint of the ride summaries a pace-based line rides on: a race's summary fetched or read again sets it again. */
-export async function paceSignature(tuning: Tuning): Promise<string> {
+/**
+ * A short fingerprint of the ride summaries a pace-based line rides on, by what's in them (the same ride read on two
+ * Macs signs the same), and how many there are: a race's ride read sets the line again.
+ */
+export async function paceSignature(tuning: Tuning): Promise<{ sig: string; count: number }> {
   const kept = await savedPaces(tuning.races.filter((r) => r.notCounted === null).map((r) => r.id))
-  return [...kept].map(([id, p]) => `${id}@${p.at}`).sort().join(',')
+  return { sig: [...kept].map(([id, p]) => `${id}@${paceHash(p)}`).sort().join(','), count: kept.size }
 }
 
 /**
@@ -527,7 +547,7 @@ export async function myPrediction(race: CrewRace, now = Date.now(), tuned?: Tun
   const bike = raceBike(rider, setup, length > 0 ? pieces.reduce((t, x) => t + x.eleM * x.lengthM, 0) / length : 0)
   const pace = await myPace(race, route.profile, tuning, bike, byModel.seconds, rider.ftpW * effortShare(race.kind, byModel.seconds, effort), inputs)
   // at their past race pace: its split, with the power and pacing plan of a ride that long, its timeline stretched to it
-  const prediction = pace.chosen && pace.result ? atPace(route.profile, rider, setup, byModel, pace.result.seconds) : byModel
+  const prediction = pace.chosen && pace.result?.trusted ? atPace(route.profile, rider, setup, byModel, pace.result.seconds) : byModel
   const ftps = await ftpHistory()
   const lastFtp = [...ftps].reverse().find((f) => f.date <= now)
   const ftpAgeWeeks = lastFtp ? (now - lastFtp.date) / (7 * DAY) : 99
@@ -543,6 +563,7 @@ export async function myPrediction(race: CrewRace, now = Date.now(), tuned?: Tun
     ftp: { setW: me.setW, estimatedW: me.estimatedW, estimatedFrom: me.estimatedFrom, autoW: me.rider.ftpW, usedW: rider.ftpW },
     effort: {
       share: prediction.avgPowerW / rider.ftpW,
+      modelShare: byModel.avgPowerW / rider.ftpW,
       usual: usual.avgPowerW / rider.ftpW,
       from: 'share' in effort ? 'own' : 'races' in effort ? 'races' : tuning.count > 0 ? 'others' : 'usual',
       races: tuning.races.filter((r) => r.kind === race.kind && r.notCounted === null).length,
@@ -713,8 +734,10 @@ export async function publishRaceCard(race: CrewRace, mine: RaceEntry, now = Dat
   const tuning = await myTuning(now)
   const inputs = predictionInputs()
   // at their past race pace, the ride summaries it rides on are part of what sets it
-  const paceSig = inputs.basis === 'pace' ? await paceSignature(tuning) : ''
-  const tuned = tuningKey(tuning, `${inputsKey(inputs)}${paceSig ? `#${paceSig}` : ''}`)
+  const paces = inputs.basis === 'pace' ? await paceSignature(tuning) : { sig: '', count: 0 }
+  // a card set from more summaries than this device has yet (they haven't synced here) is that device's to move
+  if ((mine.card?.paces ?? 0) > paces.count) return mine.card
+  const tuned = tuningKey(tuning, `${inputsKey(inputs)}${paces.sig ? `#${paces.sig}` : ''}`)
   const retune = retuneDue(mine.card, basis, tuned)
   const retake = mine.shares && takeDue(mine.card, now) && mine.card?.basis === basis && (await canTake())
   // the chart's weeks before the first line, ridden again once (a late joiner's training before they joined counts too);
@@ -726,10 +749,10 @@ export async function publishRaceCard(race: CrewRace, mine: RaceEntry, now = Dat
     card = await filled({ ...mine.card, at: now, status })
   } else {
     const model = await myPrediction(race, now, tuning)
-    if (model?.pace.chosen && model.pace.result) scale = model.prediction.seconds / model.pace.modelSeconds
+    if (model?.pace.chosen && model.pace.result?.trusted) scale = model.prediction.seconds / model.pace.modelSeconds
     const seconds = model ? { seconds: model.prediction.seconds, sigmaS: model.sigmaS } : null
     const coach = model && seconds && mine.shares ? await coachTake(race, { ...seconds, tunedBy: model.tuning.count }, now) : null
-    const at: Parameters<typeof nextRaceCard>[4] = { today, now, basis, retake, last: mine.lastLine, tuned, noShift: !inputs.coachMoves }
+    const at: Parameters<typeof nextRaceCard>[4] = { today, now, basis, retake, last: mine.lastLine, tuned, noShift: !inputs.coachMoves, ...(paces.count ? { paces: paces.count } : {}) }
     if (retune && seconds) {
       // the weeks before it recalculated as well, so the chart shows the training, not the correction
       const history = await rebuiltHistory(race, mine.card?.weeks ?? [], tuning, true, scale)
@@ -775,8 +798,10 @@ const paceTriedKey = (raceId: string) => `crewRace.paceTried.${raceId}`
 
 /**
  * Reads the rides of the rider's found past races that haven't been read (their line rides on their past race pace by
- * default), in the Mac app, which keeps the intervals.icu key; one intervals.icu wouldn't give is left a week before
- * it's asked for again. Returns how many were read.
+ * default), in the Mac app, which keeps the intervals.icu key. One that can't be had (intervals.icu refusing it, no
+ * heights, a file that doesn't match the race) is left a week before it's asked for again; a hiccup (the network,
+ * intervals.icu busy or asking CrankHog to slow down) stops the round, and the rest are asked for next sync. Returns
+ * how many were read.
  */
 export async function readRacePaces(now = Date.now()): Promise<number> {
   if (__CRANKHOG_WEB__) return 0
@@ -791,7 +816,8 @@ export async function readRacePaces(now = Date.now()): Promise<number> {
     try {
       await fetchRacePace(r, now)
       read++
-    } catch {
+    } catch (e) {
+      if (!(e instanceof PaceRefused)) break
       await db().kv.put({ key: paceTriedKey(r.id), value: now })
     }
   }
@@ -800,8 +826,10 @@ export async function readRacePaces(now = Date.now()): Promise<number> {
 
 /** After each sync: every crew race this rider is in gets their fresh card, and stays on their calendar. */
 export async function publishCrewRaces(me: string, crewIds: readonly string[], now = Date.now()): Promise<void> {
-  // a line on past race pace (the default) first reads any race ride not read yet
-  if (crewIds.length > 0 && predictionInputs().basis === 'pace') await readRacePaces(now).catch(() => 0)
+  // a line on past race pace (the default) first reads any race ride not read yet. A pass that read one puts up no
+  // line: its summaries reach the account first (the write sets off another pass, after this one), so no device sets
+  // a line from summaries the others don't have yet
+  const read = crewIds.length > 0 && predictionInputs().basis === 'pace' ? await readRacePaces(now).catch(() => 0) : 0
   const inRaces = new Set<string>()
   let heardAll = true
   for (const crewId of crewIds) {
@@ -817,7 +845,7 @@ export async function publishCrewRaces(me: string, crewIds: readonly string[], n
       if (now > race.startsAt + 7 * DAY) continue
       // a card the database won't take this time (a line held while bets name the rider, say) tries again next sync,
       // and never keeps the calendar from being tidied
-      await publishRaceCard(race, mine, now).catch(() => undefined)
+      if (read === 0) await publishRaceCard(race, mine, now).catch(() => undefined)
     } catch {
       // one crew's race failing (an older database, say) leaves the others, and every calendar mark as it is
       heardAll = false

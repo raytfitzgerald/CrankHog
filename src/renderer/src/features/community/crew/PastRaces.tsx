@@ -154,17 +154,17 @@ function AddPastRace({ onDone }: { onDone: () => void }) {
 
 /**
  * The past races that set the effort this rider's line is ridden at, in Race predictions; `share` and `usual` are that
- * effort and the usual one on their next race, unless they set their own effort for it (`own`).
+ * effort and the usual one on their next race, `raceName`, unless they set their own effort for it (`own`).
  */
-export function PastRaces({ tuning, share, usual, own = false }: { tuning: Tuning; share: number; usual: number; own?: boolean }) {
+export function PastRaces({ tuning, share, usual, own = false, raceName = '' }: { tuning: Tuning; share: number; usual: number; own?: boolean; raceName?: string }) {
   const [adding, setAdding] = useState(false)
   return (
     <div className="space-y-2" data-testid="past-races">
       <div className="eyebrow">Your past races</div>
       <p className="text-ink-dim">
         {own
-          ? `You set your own effort, so your races don’t set it. ${tuning.count > 0 ? `They show ${effortPct(usual * tuning.factor)} of FTP for this race.` : ''}`.trim()
-          : tuningWords(tuning, share, usual)}
+          ? `You set your own effort, so your races don’t set it. ${tuning.count > 0 ? `They show ${effortPct(usual * tuning.factor)} of FTP for ${raceName || 'this race'}.` : ''}`.trim()
+          : `${raceName ? `${raceName}: ` : ''}${tuningWords(tuning, share, usual)}`}
       </p>
       {fitSummary(tuning, own) && (
         <p className="text-ink-dim" data-testid="past-races-fit">
