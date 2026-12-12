@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
 import { addedRaceAt } from '@core/crew-race/calibrate'
-import { LINE_MODEL, nextRaceCard, PACES_WAIT_MS, RETAKE_MOVE, takeDue, toHour, WEEKLY_MOVE, type RaceCard } from '@core/crew-race/card'
+import { LAG_HOLD_MS, LINE_MODEL, nextRaceCard, PACES_WAIT_MS, RETAKE_MOVE, takeDue, WEEKLY_MOVE, type RaceCard } from '@core/crew-race/card'
 import { shareCourse } from '@core/crew-race/course'
 import { EMPTY_INFO } from '@core/crew-race/info'
 import { syntheticPoints } from '@core/routes/synthetic'
@@ -196,34 +196,31 @@ describe('a line that follows what it’s worked out from', () => {
   it('changes with a ride (CrankHog’s, outdoors or another trainer’s), the FTP, the weight, the bike and the day, and nothing else', async () => {
     const at = NOW + 3_600_000
     const base = await lineFeed(race, at)
-    // the FTP and weight set 30 days back are the newest change, to the hour
-    expect(base.asOf).toBe(toHour(NOW - 30 * DAY))
     // a run and a simulated ride change nothing
     await db().activities.put(synced('icu-run', NOW - DAY, 'Run'))
     await db().rides.put({ id: 'sim', startedAt: NOW - DAY, simulated: true, mmp: [] } as unknown as RideSummary)
     expect(await lineFeed(race, at)).toEqual(base)
-    const steps: [string, () => Promise<unknown>, number][] = [
-      ['an outdoor ride', () => db().activities.put(synced('icu-road', NOW - 3 * DAY, 'Ride', 210)), NOW - 3 * DAY],
-      ['a CrankHog ride', () => db().rides.put({ id: 'r1', startedAt: NOW - 2 * DAY, simulated: false, mmp: [] } as unknown as RideSummary), NOW - 2 * DAY],
-      ['another app’s trainer ride', () => db().activities.put(synced('icu-zwift', NOW - DAY, 'VirtualRide', 230)), NOW - DAY],
-      ['intervals.icu’s power for a ride', () => db().activities.put(synced('icu-road', NOW - 3 * DAY, 'Ride', 215)), NOW - DAY],
-      ['an FTP', () => db().ftpHistory.add({ date: NOW, ftpW: 256, source: 'manual' }), NOW],
-      ['a weight', () => db().profile.add({ from: NOW + 60_000, weightKg: 74 }), NOW + 60_000],
-      ['the bike', async () => settingsStore.setState({ trainer: { ...settingsStore.getState().trainer, bikeKg: 7.2 } }), NOW + 60_000],
+    const steps: [string, () => Promise<unknown>][] = [
+      ['an outdoor ride', () => db().activities.put(synced('icu-road', NOW - 3 * DAY, 'Ride', 210))],
+      ['a CrankHog ride', () => db().rides.put({ id: 'r1', startedAt: NOW - 2 * DAY, simulated: false, mmp: [] } as unknown as RideSummary)],
+      ['another app’s trainer ride', () => db().activities.put(synced('icu-zwift', NOW - DAY, 'VirtualRide', 230))],
+      ['intervals.icu’s power for a ride', () => db().activities.put(synced('icu-road', NOW - 3 * DAY, 'Ride', 215))],
+      ['an FTP', () => db().ftpHistory.add({ date: NOW, ftpW: 256, source: 'manual' })],
+      ['a weight', () => db().profile.add({ from: NOW + 60_000, weightKg: 74 })],
+      ['the bike', async () => settingsStore.setState({ trainer: { ...settingsStore.getState().trainer, bikeKg: 7.2 } })],
     ]
     let last = base
-    for (const [what, step, asOf] of steps) {
+    for (const [what, step] of steps) {
       await step()
       const next = await lineFeed(race, at)
-      expect(next.fed, what).not.toBe(last.fed)
-      expect(next.asOf, what).toBe(toHour(asOf))
+      expect(next, what).not.toBe(last)
       last = next
     }
     // the race-day heat, and a new UTC day (power leaving the 90 days, the race coming closer)
-    expect((await lineFeed({ ...race, info: { ...race.info, weather: { highC: 31 } } as typeof race.info }, at)).fed).not.toBe(last.fed)
-    expect((await lineFeed(race, at + DAY)).fed).not.toBe(last.fed)
+    expect(await lineFeed({ ...race, info: { ...race.info, weather: { highC: 31 } } as typeof race.info }, at)).not.toBe(last)
+    expect(await lineFeed(race, at + DAY)).not.toBe(last)
     // the same data makes the same fingerprint
-    expect(await lineFeed(race, at)).toEqual(last)
+    expect(await lineFeed(race, at)).toBe(last)
   })
 
   it('moves mid-week when the FTP or the weight changes, with no ride, and holds when nothing has', async () => {
@@ -240,13 +237,13 @@ describe('a line that follows what it’s worked out from', () => {
     const model = (await myPrediction(race, later))!
     expect(faster.line!.centerS).toBe(Math.max(Math.round(model.prediction.seconds), Math.ceil(first.line!.centerS * (1 - RETAKE_MOVE))))
     expect(faster.line!.centerS).toBeLessThan(first.line!.centerS - 10)
-    expect(faster.seen).toBe(toHour(NOW + 3_600_000))
     expect(community.saveRaceCard).toHaveBeenCalledTimes(1)
     expect(community.retuneRaceLine).not.toHaveBeenCalled()
-    // a few kilos heavier: slower again
+    // a few kilos heavier a minute on: it waits out the five minutes after the last move, then slows the line again
     vi.mocked(community.saveRaceCard).mockClear()
     await db().profile.add({ from: later + 60_000, weightKg: 80 })
-    const heavier = (await publishRaceCard(race, anchored(faster, first), later + 2 * 60_000))!
+    expect((await publishRaceCard(race, anchored(faster, first), later + 2 * 60_000))!.line!.centerS).toBe(faster.line!.centerS)
+    const heavier = (await publishRaceCard(race, anchored(faster, first), later + LAG_HOLD_MS + 60_000))!
     expect(heavier.line!.centerS).toBeGreaterThan(faster.line!.centerS + 10)
     expect(community.saveRaceCard).toHaveBeenCalledTimes(1)
   })
@@ -259,14 +256,13 @@ describe('a line that follows what it’s worked out from', () => {
     const noted = (await publishRaceCard(race, anchored(first, first), NOW + 2 * 3_600_000))!
     expect(noted.line).toEqual(first.line)
     expect(noted.fed).toBe(first.fed)
-    expect(noted.seen).toBe(first.seen)
     // the training word may go up (it always has), never what the line was worked out from
-    for (const [, sent] of vi.mocked(community.saveRaceCard).mock.calls) expect([sent.fed, sent.seen]).toEqual([first.fed, first.seen])
+    for (const [, sent] of vi.mocked(community.saveRaceCard).mock.calls) expect(sent.fed).toBe(first.fed)
     // the next sync doesn't work it out again; a real change after it still moves the line
     await db().ftpHistory.add({ date: NOW + 3 * 3_600_000, ftpW: 256, source: 'manual' })
     const moved = (await publishRaceCard(race, anchored(noted, first), NOW + 4 * 3_600_000))!
     expect(moved.line!.centerS).toBeLessThan(first.line!.centerS - 10)
-    expect(moved.seen).toBe(toHour(NOW + 3 * 3_600_000))
+    expect(moved.fed).not.toBe(first.fed)
   })
 
   it('moves the line when a device with AI can’t get this week’s take from its coach', async () => {

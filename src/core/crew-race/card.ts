@@ -2,9 +2,7 @@
 // after each sync. Their line (the predicted bike split the book's odds come
 // from), how training's going, and the lines before it. Never their rides,
 // power, FTP or weight: what the line was worked out from goes up only as a
-// fingerprint (`fed`) and the hour of the newest change behind it (`seen`),
-// both changed only when the line moves, so they say no more than the line's
-// own time does.
+// fingerprint (`fed`), and only with a move of the line.
 //
 // The line follows everything it's worked out from: a ride that syncs
 // (CrankHog's own, or one intervals.icu brings in from outdoors or another
@@ -63,23 +61,10 @@ export const WEEK_GAP_MS = 6 * 86_400_000
 /** A change that moves the model by less than this, s, leaves the line where it is, so it doesn't flicker. */
 export const LIVE_MIN_MOVE_S = 10
 /**
- * How long a line another device set from something newer than this device knows of is left alone: that device's
- * data reaches this one at its next sync, and moving the line now would only move it back.
+ * How long after a line is set no change moves it: a device that hasn't synced what set it would only move it back,
+ * and the device that set it already matches it. A change in that time moves it at the next sync after.
  */
 export const LAG_HOLD_MS = 5 * 60_000
-
-/**
- * What a device would work the line out from now, besides the race (`basis`) and the past races and numbers tuning it
- * (`tuned`): `fed`, a fingerprint of its rides, FTP history, weight, bike and drag, the race-day heat and the UTC day,
- * and `asOf`, the newest of its rides, FTP and weight changes, rounded up to the hour (`toHour`), ms (null with none).
- */
-export interface LineFeed {
-  fed: string
-  asOf: number | null
-}
-
-/** A time rounded up to the hour, as a card carries the newest change behind its line: no closer than the line's own time. */
-export const toHour = (ms: number): number => Math.ceil(ms / 3_600_000) * 3_600_000
 
 /** A rider's anchor as the database keeps it: the line a week's move set, s, and when, ms. */
 export interface HeldLine {
@@ -160,12 +145,11 @@ export interface RaceCard {
   paces?: number
   tunedBase?: string
   /**
-   * What the line was worked out from (`LineFeed.fed`): a device whose own differs works it out again (`followDue`).
-   * Changed only when the line moves; cards from before it say none.
+   * A fingerprint of what the line was worked out from, besides the race and what tunes it (renderer `lineFeed`): a
+   * device whose own differs works it out again (`followDue`). Changed only when the line moves; cards from before it
+   * say none.
    */
   fed?: string
-  /** The newest ride, FTP or weight change the device that set the line knew of, to the hour (`LineFeed.asOf`). */
-  seen?: number
   /**
    * The first week the chart's weeks before the rider's first line were filled from (`earlierWeeks`): a rider who joins
    * late still shows how their training moved the line. Cards from before it say none, and are filled once.
@@ -251,7 +235,6 @@ export function readRaceCard(raw: unknown): RaceCard | null {
     ...(num(c.paces) !== null && num(c.paces)! > 0 ? { paces: Math.round(num(c.paces)!) } : {}),
     ...(str(c.tunedBase, 40) ? { tunedBase: str(c.tunedBase, 40)! } : {}),
     ...(str(c.fed, 40) ? { fed: str(c.fed, 40)! } : {}),
-    ...(num(c.seen) !== null ? { seen: num(c.seen)! } : {}),
   }
 }
 
@@ -288,15 +271,13 @@ export function lineDue(card: RaceCard | null, now: number, basis: string): bool
 }
 
 /**
- * Whether what this device would work the line out from (`feed`) differs from what it was set from: then the model is
- * worked out again and the line follows it, inside the week's band. Not while another device's line, set in the last
- * `LAG_HOLD_MS` from something newer than this device knows of, waits for that to sync here. A card from before `fed`
- * is worked out again once.
+ * Whether what this device would work the line out from (`fed`, renderer `lineFeed`) differs from what it was set
+ * from: then the model is worked out again and the line follows it, inside the band around its anchor. Never in the
+ * first `LAG_HOLD_MS` after the line was set (its own time, so a save of the training word alone doesn't push that
+ * out). A card from before `fed` is worked out again once.
  */
-export function followDue(card: RaceCard | null, feed: LineFeed | null, now: number): boolean {
-  if (!card?.line || !feed || card.fed === feed.fed) return false
-  const behind = card.seen !== undefined && (feed.asOf === null || feed.asOf < card.seen)
-  return !(behind && now - card.at < LAG_HOLD_MS)
+export function followDue(card: RaceCard | null, fed: string | null, now: number): boolean {
+  return !!card?.line && fed !== null && card.fed !== fed && now - card.line.at >= LAG_HOLD_MS
 }
 
 /**
@@ -320,7 +301,7 @@ export function takeDue(card: RaceCard | null, now: number): boolean {
  * The card after this sync. When the line is due (`lineDue`), a new line from the model's prediction with the coach's
  * take, noting the line before it and this week's value; after a change in what it's worked out from (`follow`), the
  * same, with the coach's take as the week has it, unless the line would move by less than `LIVE_MIN_MOVE_S` (then the
- * card keeps the `fed` and `seen` it had); otherwise the line stays as it is and only the training word changes. No
+ * card keeps the `fed` it had); otherwise the line stays as it is and only the training word changes. No
  * prediction (no course yet) drops the line.
  *
  * `coach` is this device's take; a device without AI passes null and keeps the last take there was (an iPhone
@@ -357,8 +338,8 @@ export function nextRaceCard(
     tunedBase?: string
     /** What the line is worked out from changed (`followDue`): the line follows the model now. */
     follow?: boolean
-    /** What this device works the line out from (`RaceCard.fed`, `seen`). */
-    feed?: LineFeed
+    /** What this device works the line out from (`RaceCard.fed`). */
+    fed?: string
   },
 ): RaceCard {
   const hold = (): RaceCard =>
@@ -371,9 +352,8 @@ export function nextRaceCard(
   const retake = !!(at.retake && coach && prev?.line && prev.basis === at.basis && takeDue(prev, at.now))
   const retune = !!(at.retune && prev?.line && prev.basis === at.basis)
   const due = !prev?.line || retake || retune || lineDue(prev, at.now, at.basis)
-  const fed = at.feed?.fed ?? prev?.fed
-  const seen = at.feed ? (at.feed.asOf ?? undefined) : prev?.seen
-  const withSeen = { ...(fed !== undefined ? { fed } : {}), ...(seen !== undefined ? { seen } : {}) }
+  const fed = at.fed ?? prev?.fed
+  const withFed = fed !== undefined ? { fed } : {}
   if (!due && !at.follow) return { ...prev!, at: at.now, status }
   // a take carries over from a device with AI for two weeks at most: after that the line goes on the model alone
   const kept = prev?.coach && at.now - prev.coach.at <= TAKE_KEEP_MS ? prev.coach : null
@@ -428,7 +408,7 @@ export function nextRaceCard(
     ...(retune ? { rebuiltAt: at.now } : prev?.rebuiltAt !== undefined ? { rebuiltAt: prev.rebuiltAt } : {}),
     ...(prev?.filledFrom !== undefined ? { filledFrom: prev.filledFrom } : {}),
     ...(at.paces ? { paces: at.paces, ...(at.tunedBase ? { tunedBase: at.tunedBase } : {}) } : {}),
-    ...withSeen,
+    ...withFed,
   }
 }
 

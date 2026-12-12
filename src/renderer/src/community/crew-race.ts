@@ -10,7 +10,7 @@
 // on their calendar too, so Home counts it down and a plan can build to it.
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
 import { RaceOddsSchema } from '@core/ai/schemas'
-import { boundTake, clipNote, daysOut, earlierWeeks, followDue, LINE_MODEL, lineDue, nextRaceCard, NOTE_MAX, pacesHeld, retuneDue, sameWeek, takeDue, toHour, trainingStatus, weeksOut, withEarlierWeeks, type CoachTake, type LineFeed, type RaceCard } from '@core/crew-race/card'
+import { boundTake, clipNote, daysOut, earlierWeeks, followDue, LINE_MODEL, lineDue, nextRaceCard, NOTE_MAX, pacesHeld, retuneDue, sameWeek, takeDue, trainingStatus, weeksOut, withEarlierWeeks, type CoachTake, type RaceCard } from '@core/crew-race/card'
 import { addedRaceAt, findPastRaces, importedRidesForRaces, isIndoorRide, mergePastRaces, onRaceDay, standInCourse, tuneFromRaces, tuningKey, withFits, type ImportedRide, type PastRace, type Tuning } from '@core/crew-race/calibrate'
 import { courseRoute } from '@core/crew-race/course'
 import { draftFor, effortFor, inputsKey, withEquipment, withRaceDay, type Hardness, type PredictionInputs } from '@core/crew-race/inputs'
@@ -724,7 +724,6 @@ async function coachTake(race: CrewRace, model: { seconds: number; sigmaS: numbe
 const changed = (a: RaceCard | null, b: RaceCard) =>
   !a ||
   (a.fed ?? null) !== (b.fed ?? null) ||
-  (a.seen ?? null) !== (b.seen ?? null) ||
   a.line?.centerS !== b.line?.centerS ||
   a.line?.sigmaS !== b.line?.sigmaS ||
   a.line?.note !== b.line?.note ||
@@ -754,15 +753,15 @@ export const raceBasis = (race: CrewRace): string =>
   [race.kind, race.bunch ? 'bunch' : 'alone', race.raceOn, race.bikeCourse ? `${race.bikeCourse.pts.length}:${courseHash(race.bikeCourse.pts)}` : 'none', race.basisAt ?? ''].join('|')
 
 /**
- * What this device would work the rider's line for `race` out from now (card.ts `LineFeed`), besides the race and the
+ * A fingerprint of what this device would work the rider's line for `race` out from now (card.ts `fed`), besides the race and the
  * past races and numbers that tune it: their real rides of the 90 days the FTP estimate reads, in CrankHog (never a
  * simulated one) and synced from intervals.icu, outdoors or on another app's trainer (how many, the newest, their power
  * and the latest eFTP); the whole FTP history; the weight and heart rates now, and the first weight; the bike and drag;
  * the race-day heat; and the UTC day, so what time changes (power leaving the 90 days, the race coming closer) is
- * worked out once a day. All of it syncs, so every device of the rider's makes the same one from the same data. `asOf`
- * is the newest of their rides, FTP and weight changes.
+ * worked out once a day. All of it syncs, so every device of the rider's makes the same one from the same data. Only
+ * the hash goes up, with a move of the line.
  */
-export async function lineFeed(race: CrewRace, now = Date.now()): Promise<LineFeed> {
+export async function lineFeed(race: CrewRace, now = Date.now()): Promise<string> {
   const d = db()
   const from = now - 91 * DAY
   const [rides, others, ftps, profile, first] = await Promise.all([
@@ -778,7 +777,7 @@ export async function lineFeed(race: CrewRace, now = Date.now()): Promise<LineFe
   // its id or when it was set, which differ by device and by edit
   const weighed = profile ? Object.entries(profile).filter(([k]) => k !== 'id' && k !== 'from').sort(([a], [b]) => a.localeCompare(b)) : null
   const { bikeKg, cda } = settingsStore.getState().trainer
-  const fed = fnv1a32(
+  return fnv1a32(
     JSON.stringify([
       new Date(now).toISOString().slice(0, 10),
       rides.length,
@@ -795,9 +794,6 @@ export async function lineFeed(race: CrewRace, now = Date.now()): Promise<LineFe
       race.info.weather?.highC ?? null,
     ]),
   )
-  const asOf = Math.max(newest(rides), newest(others), ...ftps.filter((f) => f.date <= now).map((f) => f.date), profile?.from ?? -Infinity)
-  // to the hour: the card shows crew-mates no closer a time than its line's own
-  return { fed, asOf: Number.isFinite(asOf) ? toHour(asOf) : null }
 }
 
 /**
@@ -840,11 +836,11 @@ export async function publishRaceCard(race: CrewRace, mine: RaceEntry, now = Dat
   let scale = 1
   const filled = (c: RaceCard) => fillEarlierWeeks(race, c, tuning, today, scale)
   // anything the line is worked out from changed (a ride, the FTP, the weight): the line follows it
-  const feed = await lineFeed(race, now)
+  const fed = await lineFeed(race, now)
   const due = !mine.card?.line || retake || retune || lineDue(mine.card, now, basis)
   // whatever `due` says: a retake whose coach doesn't answer (no AI after all, a take that failed and waits a day)
   // isn't one, and the change still moves the line
-  const follow = followDue(mine.card, feed, now) && workedOut.get(race.id) !== feed.fed
+  const follow = followDue(mine.card, fed, now) && workedOut.get(race.id) !== fed
   let card: RaceCard
   if (!due && !follow) {
     card = await filled({ ...mine.card!, at: now, status })
@@ -864,7 +860,7 @@ export async function publishRaceCard(race: CrewRace, mine: RaceEntry, now = Dat
       tuned,
       noShift: !inputs.coachMoves,
       follow,
-      feed,
+      fed,
       ...(paces?.count ? { paces: paces.count, tunedBase: base } : {}),
     }
     if (retune && seconds) {
@@ -881,7 +877,7 @@ export async function publishRaceCard(race: CrewRace, mine: RaceEntry, now = Dat
     }
     card = await filled(nextRaceCard(mine.card, seconds, status, coach, at))
     // worked out with no move: the card keeps what it was set from, and this device remembers it did the sum
-    if (follow && card.fed !== feed.fed) workedOut.set(race.id, feed.fed)
+    if (follow && card.fed !== fed) workedOut.set(race.id, fed)
     if (changed(mine.card, card)) {
       try {
         await community.saveRaceCard(race.id, card, mine.shares)
