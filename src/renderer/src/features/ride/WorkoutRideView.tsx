@@ -122,12 +122,14 @@ function Intensity() {
 
 /**
  * Level or slope: the rider's own in place of ERG, or (`ergOff`) the road under a free ride or test effort. On a
- * journey that road is the journey's (Road): ↑/↓ drops the block to a slope of the rider's own, and Road takes it back.
+ * journey that road is the journey's (Road): ↑/↓ drops the block to a slope of the rider's own, and Road takes it back,
+ * as it does a Level or Slope picked from the switch.
  */
 function ManualLevel({ mode, value, ergOff }: { mode: Level; value: number; ergOff: boolean }) {
   const n = NUDGE[mode]
   const onRoad = useRide((s) => s.plan?.journey?.trainerOnRoad === true)
-  const leftRoad = useRide((s) => s.plan?.leftRoad === true)
+  // off the journey's road on a block that could ride it (↑/↓, or Level or Slope from the switch): the way back
+  const leftRoad = useRide((s) => s.plan?.leftRoad === true && !!s.plan.journey && !s.plan.journey.scenery)
   const what = onRoad ? 'The journey’s gradient (↑/↓ drops to a slope of your own for this block)' : `${mode === 'resistance' ? 'Resistance level' : 'Virtual gradient'} (↑/↓, Shift for more)`
   return (
     <div
@@ -150,7 +152,7 @@ function ManualLevel({ mode, value, ergOff }: { mode: Level; value: number; ergO
         <Plus className="size-4" />
       </Button>
       {leftRoad && (
-        <Button size="sm" variant="ghost" onClick={() => command({ type: 'mode', mode: 'road' })} title="Back on the journey’s gradient for this block" data-testid="back-to-road">
+        <Button size="sm" variant="ghost" onClick={() => command({ type: 'mode', mode: 'road' })} title="Back to the workout as written, on the journey’s gradient" data-testid="back-to-road">
           <Mountain className="size-3.5" /> Road
         </Button>
       )}

@@ -26,7 +26,7 @@ import { powerCurve } from '../db/fitness'
 import { discardRecovery, pendingRecoveries, recoverRide, saveFinishedRide } from '../db/rides-repo'
 import { finishRideJourney, prepareRideJourney, type RideJourney } from '../journeys/ride'
 import { getJourney } from '../journeys/repo'
-import { wantsRoad } from '../journeys/road'
+import { endRoadDrop, wantsRoad } from '../journeys/road'
 import { dropMoments } from '../moments/store'
 import { saveMoments } from '../moments/save'
 import { bridge } from '../platform/bridge'
@@ -382,6 +382,8 @@ export class RideRunner {
     this.offSession?.()
     this.offTick = this.offSession = null
     this.stopExtras()
+    // ↑/↓ out of Road was for that ride: the next free ride on a journey starts as the rider last picked
+    endRoadDrop()
   }
 }
 

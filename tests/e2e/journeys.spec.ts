@@ -147,6 +147,9 @@ test("in Road on Mont Ventoux the trainer gets the road's grade where the dot is
   // and Road takes it back
   await modes.getByRole('radio', { name: 'Road' }).click()
   await expect.poll(async () => (await now(page)).journey?.trainerOnRoad).toBe(true)
+  // a ↑ again leaves this ride in Slope to the end; the next free ride still starts in Road (the next test)
+  await page.locator('body').press('ArrowUp')
+  await expect(modes.getByRole('radio', { name: 'Slope' })).toHaveAttribute('aria-checked', 'true')
 
   await page.getByTestId('finish-ride').click()
   await page.getByTestId('confirm-finish').click()
@@ -156,6 +159,8 @@ test("in Road on Mont Ventoux the trainer gets the road's grade where the dot is
 test("coasting down Table Mountain's descent at 0 W in Road never pauses the ride, and every second is recorded", async () => {
   const { page } = ctx
   await openFreeRide(page)
+  // the last ride's ↑ out of Road was for that ride only
+  await expect(page.getByRole('radiogroup', { name: 'Trainer mode' }).getByRole('radio', { name: 'Road' })).toHaveAttribute('aria-checked', 'true')
   await page.getByTestId('where-to-select').selectOption('drop:table-mountain')
   await page.getByTestId('start-ride').click()
   await expect(page.getByTestId('ride-state')).toHaveText('Recording', { timeout: 15_000 })

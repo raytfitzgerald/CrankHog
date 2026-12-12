@@ -144,11 +144,18 @@ describe('WorkoutPlan', () => {
       expect(at(test, 905).followsRoad).toBeUndefined()
       // a Level for ERG-off steps is the rider's
       expect(at(new WorkoutPlan(W, { ftpW: FTP, ergOff: { mode: 'resistance', pct: 30 } }), 340).followsRoad).toBeUndefined()
-      // so is Level or Slope over the whole workout
+      // so is Level or Slope over the whole workout, and the step says it left the road, for the way back
       plan.command({ type: 'mode', mode: 'resistance' }, 341, 4.2)
+      expect(at(plan, 342)).toMatchObject({ leftRoad: true, manual: { mode: 'resistance' } })
       expect(at(plan, 342).followsRoad).toBeUndefined()
+      expect(at(plan, 365).leftRoad).toBeUndefined() // an ERG step under Level has no road to go back to
       expect(plan.command({ type: 'mode', mode: 'road' }, 343, null)).toBe(true)
       expect(at(plan, 344)).toMatchObject({ manual: null, followsRoad: true })
+      expect(at(plan, 344).leftRoad).toBeUndefined()
+      // a max effort keeps its steady climb: a sprint would spin out down a descent
+      const sprint = new WorkoutPlan({ ...W, segments: [{ kind: 'maxeffort', durationS: 30 }] }, { ftpW: FTP })
+      expect(at(sprint, 10)).toMatchObject({ desired: CLIMB, road: CLIMB })
+      expect(at(sprint, 10).followsRoad).toBeUndefined()
       // a workout that finished on an ERG-off step keeps riding the road
       const end = new WorkoutPlan({ ...W, segments: [{ kind: 'steady', durationS: 30, power: ftp(0.6) }, { kind: 'freeride', durationS: 30 }] }, { ftpW: FTP })
       expect(at(end, 70)).toMatchObject({ finished: true, followsRoad: true })
@@ -183,6 +190,16 @@ describe('WorkoutPlan', () => {
       at(other, 40)
       expect(other.command({ type: 'mode', mode: 'sim' }, 40, 7.46)).toBe(true)
       expect(at(other, 41)).toMatchObject({ manual: { mode: 'sim', gradePct: 7.5 }, desired: { mode: 'sim', gradePct: 7.5 } })
+    })
+
+    it('a ↑/↓ in the first moment of a step, before the trainer is on the road, still drops just that step', () => {
+      // the session passes the journey's grade on any tick of a journey, the ERG step's before this one included
+      const plan = new WorkoutPlan(TWO, { ftpW: FTP })
+      at(plan, 29.9)
+      expect(plan.command({ type: 'nudge', delta: SLOPE_STEP.small }, 30.05, 3.1)).toBe(true)
+      expect(at(plan, 30.1)).toMatchObject({ desired: { mode: 'sim', gradePct: 3.3 }, leftRoad: true })
+      // and the next free-ride block rides the road
+      expect(at(plan, 130)).toMatchObject({ followsRoad: true, road: FLAT_ROAD })
     })
 
     it('with no journey under it, ↑/↓ moves the step\'s own road as before', () => {

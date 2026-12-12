@@ -452,8 +452,9 @@ export class TriggerDetector {
       if (this.stop.reason === 'zero' && pedaling) this.endStop(now, out)
       return
     }
-    // coasting on a virtual road (down a descent in Road) isn't a stop while the dot rolls on: the session's auto-pause rule
-    const zero = t.power === 0 && (t.cadence === null || t.cadence === 0) && !rollsOn(t.plan)
+    // coasting on a virtual road (down a descent in Road, Slope or Level) isn't a stop while the dot rolls on, the session's
+    // auto-pause rule; under ERG it is, rolling or not: a sudden stop in a hard interval is distress, the safety cue
+    const zero = t.power === 0 && (t.cadence === null || t.cadence === 0) && (t.erg || !rollsOn(t.plan))
     if (!zero) {
       this.zeroSince = null
       return

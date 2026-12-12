@@ -272,6 +272,18 @@ describe('JourneyLayer', () => {
       expect(t.speed).toBe(t.journey!.speedMps)
       expect(t.desired).toEqual({ mode: 'sim', gradePct: t.journey!.gradePct })
     })
+
+    it('a power meter that dies mid-ride: a minute of coasting, then the dot rides on the wheel that is still turning', () => {
+      const p = plan()
+      let t = IDLE_TICK
+      for (let k = 1; k <= 120 * 4; k++) t = p.tick({ ...input(k / 4, 200), speed: 8 }, IDLE_TICK)
+      // the meter's battery goes; the classic trainer's speed sensor still says 8 m/s
+      for (let k = 120 * 4 + 1; k <= 170 * 4; k++) t = p.tick({ ...input(k / 4, null), speed: 8 }, IDLE_TICK)
+      expect(t.journey!.speedMps).toBeLessThan(7)
+      for (let k = 170 * 4 + 1; k <= 200 * 4; k++) t = p.tick({ ...input(k / 4, null), speed: 8 }, IDLE_TICK)
+      expect(t.journey!.speedMps).toBe(8)
+      expect('speed' in t).toBe(false)
+    })
   })
 
   it('lists the places passed this ride, for the Strava description', () => {

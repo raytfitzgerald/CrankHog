@@ -583,15 +583,19 @@ describe('RideSession in Road on a journey', () => {
     expect(session.movingSeconds - moving).toBeLessThan(20)
   })
 
-  it('a trainer that goes quiet while the rider coasts down is not a lost sensor while the dot rolls on', async () => {
+  it('a trainer that goes quiet while the rider coasts down gets a while longer than a stop, not the whole descent', async () => {
     const layer = layerAt(2000)
     const { session, ride, events } = setup({ layer, plan: road() })
     session.start()
     await ride(20, 200)
-    // nothing at all for two minutes: past the 30 s a lost sensor gets
+    // nothing at all for two minutes: past the 30 s a lost sensor gets on the flat
     await ride(120, null, null, 140)
     expect(events.some((e) => e.type === 'state' && e.state === 'paused')).toBe(false)
     expect(session.planTick.speed!).toBeGreaterThan(12)
+    // but a trainer switched off halfway down doesn't record the rest of the descent
+    await ride(65, null, null, 140)
+    expect(events.filter((e) => e.type === 'state' && e.state === 'paused')).toEqual([{ type: 'state', state: 'paused', reason: 'sensor-lost' }])
+    expect(session.planTick.journey!.positionM).toBeLessThan(10_000)
   })
 
   it("on a workout keeps ERG's watts on ERG steps, and puts the ERG-off steps on the road", async () => {
@@ -616,6 +620,34 @@ describe('RideSession in Road on a journey', () => {
     expect(session.planTick).toMatchObject({ leftRoad: true, journey: { trainerOnRoad: false } })
     session.command({ type: 'mode', mode: 'road' })
     expect(session.planTick.journey!.trainerOnRoad).toBe(true)
+    await session.finish()
+  })
+
+  it('a ↑ the moment a free-ride block begins drops that block, and the next one rides the road again', async () => {
+    const w: Workout = {
+      id: 'test:edge', name: 'Edge', tags: [], sportType: 'bike', source: 'user',
+      segments: [
+        { kind: 'steady', durationS: 60, power: { unit: 'ftp', value: 0.8 } },
+        { kind: 'freeride', durationS: 60 },
+        { kind: 'steady', durationS: 30, power: { unit: 'ftp', value: 0.8 } },
+        { kind: 'freeride', durationS: 60 },
+      ],
+    }
+    const layer = layerAt(1900)
+    const { session, ride, hub, clock, controller } = setup({ layer, plan: new WorkoutPlan(w, { ftpW: 250 }) })
+    hub.ingest({ metric: 'power', value: 200, tMono: clock.now(), sourceId: 'trainer:ftms' })
+    session.start()
+    // the last tick lands on the block's first instant, still showing the ERG block before it
+    await ride(60, 200)
+    expect(session.planTick.segmentLabel).not.toBe('Free ride')
+    // the block has begun, but no tick has put the trainer on the road yet
+    clock.advance(100)
+    session.command({ type: 'nudge', delta: 0.2 })
+    expect(session.planTick).toMatchObject({ segmentLabel: 'Free ride', leftRoad: true, journey: { trainerOnRoad: false } })
+    expect(controller.snapshot.desired.mode).toBe('sim')
+    await ride(100, 200)
+    expect(session.planTick).toMatchObject({ segmentLabel: 'Free ride', journey: { trainerOnRoad: true } })
+    expect(session.planTick.leftRoad).toBeUndefined()
     await session.finish()
   })
 

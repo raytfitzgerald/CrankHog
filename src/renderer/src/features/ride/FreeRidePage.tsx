@@ -5,7 +5,7 @@ import type { Desired } from '@core/control/trainer-controller'
 import { SLOPE_STEP } from '@core/ride/slope-step'
 import type { TrainerMode } from '@shared/live'
 import { useJourneyChoice } from '../../journeys/choice'
-import { chooseRoad, nextRideOnJourney, useWantsRoad } from '../../journeys/road'
+import { chooseRoad, dropRoadThisRide, endRoadDrop, nextRideOnJourney, useWantsRoad } from '../../journeys/road'
 import { getRuntime } from '../../runtime/composition'
 import { useLive } from '../../stores/live'
 import { rideStore, useRide } from '../../stores/ride'
@@ -109,10 +109,13 @@ export function FreeRidePage() {
   useEffect(() => {
     getRuntime().controller.setDesired(road ? { mode: 'sim', gradePct: roadGradeNow() } : toDesired(mode, targets))
   }, [road, mode, targets, recording])
-  // Leaving the page with nothing recording lets the trainer go, rather than holding ERG (or chasing a heart rate) with no one watching.
+  // Leaving the page with nothing recording lets the trainer go, rather than holding ERG (or chasing a heart rate) with no one watching,
+  // and a drop from Road to Slope for a ride that never started goes with it.
   useEffect(
     () => () => {
-      if (!rideStore.getState().active) getRuntime().controller.setDesired({ mode: 'idle' })
+      if (rideStore.getState().active) return
+      getRuntime().controller.setDesired({ mode: 'idle' })
+      endRoadDrop()
     },
     [],
   )
@@ -124,10 +127,11 @@ export function FreeRidePage() {
     setState((s) => ({ ...s, mode: next }))
   }
 
-  // ↑/↓ in Road drops to Slope at the grade the rider is on (Ray's call), then moves it as Slope does
+  // ↑/↓ in Road drops this ride to Slope at the grade the rider is on (Ray's call), then moves it as Slope does; the
+  // next ride starts in Road again unless the rider picked another mode from the switch
   const nudge = (delta: number) => {
     const from = road ? Math.round(roadGradeNow() * 10) / 10 : null
-    if (road) chooseRoad(false)
+    if (road) dropRoadThisRide()
     setState((s) => {
       const m: Mode = from === null ? s.mode : 'sim'
       const st = STEP[m]

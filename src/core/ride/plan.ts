@@ -105,7 +105,10 @@ export interface PlanTick {
   manual?: ErgOffDesired | null
   /** Workouts: the road under the current ERG-off step, with the rider's ↑/↓ applied (null while ERG holds a target). */
   road?: ErgOffDesired | null
-  /** Workouts on a journey: ↑/↓ took this ERG-off step off the road onto a slope of the rider's own (mode 'road' puts it back). */
+  /**
+   * Workouts: this ERG-off step would ride a journey's road, but the rider took it off (↑/↓, or Level or Slope from the
+   * switch); mode 'road' puts it back. Only means anything on a journey the ride really rides.
+   */
   leftRoad?: boolean
   /** Journeys: where on the virtual road the rider is. */
   journey?: JourneyTick | null
@@ -120,8 +123,8 @@ export interface RidePlan {
   readonly workoutJson?: string
   tick(input: PlanInput): PlanTick
   /**
-   * Workout controls (skip/back/extend). Returns true if handled. `roadGradePct` is the journey grade the trainer is
-   * on while it rides the road (Road), else null: ↑/↓ there drops to a slope at that grade.
+   * Workout controls (skip/back/extend). Returns true if handled. `roadGradePct` is the journey's grade where the dot
+   * is, on a journey the ride really rides (else null): ↑/↓ on a step riding that road drops to a slope at that grade.
    */
   command?(cmd: RideCommand, movingS: number, roadGradePct?: number | null): boolean
 }

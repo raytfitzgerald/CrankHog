@@ -216,7 +216,7 @@ export class WorkoutPlan implements RidePlan {
       manual: this.override,
       road: cur.ergOff ? this.road(step) : null,
       ...(cur.ergOff && this.followsRoad(step) ? { followsRoad: true } : {}),
-      ...(cur.ergOff && this.droppedOn(step) ? { leftRoad: true } : {}),
+      ...(cur.ergOff && this.offRoad(step) ? { leftRoad: true } : {}),
       targetW,
       segmentIndex: step.index,
       segmentLabel: this.label(step),
@@ -248,7 +248,7 @@ export class WorkoutPlan implements RidePlan {
       manual: this.override,
       road,
       ...(last?.ergOff && this.followsRoad(last) ? { followsRoad: true } : {}),
-      ...(last?.ergOff && this.droppedOn(last) ? { leftRoad: true } : {}),
+      ...(last?.ergOff && this.offRoad(last) ? { leftRoad: true } : {}),
       targetW: null,
       segmentIndex: this.tl.steps.length,
       segmentLabel: 'Workout complete',
@@ -354,13 +354,24 @@ export class WorkoutPlan implements RidePlan {
   }
 
   /**
-   * Whether a journey's road may take the place of this ERG-off step's own (Road): the step is on the road it started
-   * on, with no level or slope of the rider's. Never in an FTP test, which is measured on its own steady road.
+   * Whether a journey's road may take the place of this ERG-off step's own (Road): a free-ride step on its own slope.
+   * Never a max effort or an FTP test, which need their steady road (a sprint spins out down a descent, and a test is
+   * measured on it).
    */
-  private followsRoad(step: TimelineStep): boolean {
-    if (this.override || !step.ergOff || this.kind === 'ftp-test') return false
+  private roadStep(step: TimelineStep): boolean {
+    if (!step.ergOff || step.kind === 'maxeffort' || this.kind === 'ftp-test') return false
     const base = this.baseRoad(step)
-    return base.mode === 'sim' && !this.roads.has(roadKey(base)) && this.droppedOn(step) === null
+    return base.mode === 'sim' && !this.roads.has(roadKey(base))
+  }
+
+  /** A road step riding the journey's road: no level or slope of the rider's over it. */
+  private followsRoad(step: TimelineStep): boolean {
+    return this.roadStep(step) && !this.override && this.droppedOn(step) === null
+  }
+
+  /** A road step the rider took off the journey's road, with ↑/↓ or Level or Slope from the switch: mode 'road' puts it back. */
+  private offRoad(step: TimelineStep): boolean {
+    return this.roadStep(step) && (this.override !== null || this.droppedOn(step) !== null)
   }
 
   /** The slope ↑/↓ dropped this step to off a journey's road, or null. */

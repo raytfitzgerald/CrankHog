@@ -17,8 +17,10 @@
 // auto-pause waits until it has nearly stopped (`rollsOn`); a pause stands
 // still. A bike that has given no power reading this ride but a wheel speed (a
 // classic trainer's speed sensor) rides at its wheel speed, which the ride
-// keeps; once a power reading has come, a missing one is coasting, so a
-// trainer's flywheel spinning down never slows the dot on a descent.
+// keeps. Once a power reading has come, a missing one is coasting (pedals that
+// sleep when the cranks stop), so a trainer's flywheel spinning down never
+// slows the dot on a descent; only after a minute without one does a wheel
+// still turning say the meter is gone, and the dot rides on the wheel again.
 //
 // Scenery (Journeys off, a road just to look at) records exactly what a flat
 // road would (FlatRoadLayer: the same speed, wheel speed passed through, no
@@ -59,6 +61,10 @@ export interface JourneyLayerOptions {
 
 /** Moving time standing still this long (a pause) means the dot has stopped. */
 const STOPPED_AFTER_MS = 1500
+/** After a power reading, none for this long and a wheel still turning means the meter is gone, not a coast. */
+const POWER_GONE_MS = 60_000
+/** A wheel turning at least this fast (about 7 km/h) after that minute is being pedalled. */
+const WHEEL_TURNING_MPS = 2
 
 const positiveOr = (v: number | undefined, fallback: number) => (v !== undefined && Number.isFinite(v) && v > 0 ? v : fallback)
 
@@ -83,8 +89,8 @@ export class JourneyLayer implements PlanLayer {
   private lastAdvanceAt = 0
   private rideM = 0
   private speedMps = 0
-  /** A power reading has come this ride: from then on a missing one is coasting, not a bike that rides on its wheel. */
-  private sawPower = false
+  /** When the last power reading came (null: none this ride, a bike that rides on its wheel). */
+  private lastPowerAt: number | null = null
   private passed: number
   private readonly passedNames: string[] = []
   private readonly startedFinished: boolean
@@ -128,10 +134,12 @@ export class JourneyLayer implements PlanLayer {
     const wheel = input.speed !== undefined && input.speed !== null && Number.isFinite(input.speed) ? Math.max(0, input.speed) : null
     // scenery: the ride's record is a flat road's, worked out whatever the dot does
     const flat = this.flat?.tick(input, base) ?? null
-    if (power !== null) this.sawPower = true
+    if (power !== null) this.lastPowerAt = input.now
     // a bike with no power reading but a wheel speed rides at that speed, which the ride keeps; one that has had power
-    // and lost it (pedals that sleep when the cranks stop) is coasting, whatever the trainer's flywheel says
-    const onWheel = !flat && !this.sawPower && wheel !== null
+    // and lost it (pedals that sleep when the cranks stop) is coasting, whatever the trainer's flywheel says, until a
+    // minute on with the wheel still turning says the meter is gone
+    const powerGone = this.lastPowerAt === null || (input.now - this.lastPowerAt >= POWER_GONE_MS && wheel !== null && wheel >= WHEEL_TURNING_MPS)
+    const onWheel = !flat && power === null && wheel !== null && powerGone
     if (dt > 0) {
       this.lastMovingS = t
       this.lastAdvanceAt = input.now
