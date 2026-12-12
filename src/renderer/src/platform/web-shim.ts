@@ -257,6 +257,9 @@ export function createWebShim(): CrankHogBridge {
     'intervals.activities': () => {
       throw new Error('Activities from intervals.icu need the Mac app, which keeps your API key.')
     },
+    'intervals.activityFit': () => {
+      throw new Error('A ride’s file from intervals.icu needs the Mac app, which keeps your API key. Once it’s fetched there, it syncs here.')
+    },
     'google.status': () => ({ configured: false, builtInApp: false, connected: false, syncing: false }),
     'google.setApp': () => ({ ok: false }),
     'google.connect': () => ({ ok: false, error: 'Google Calendar needs the Mac app, which keeps your sign-in safe.' }),

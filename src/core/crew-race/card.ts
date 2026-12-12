@@ -18,13 +18,15 @@ export const RACE_CARD_VERSION = 1
  * The line model (core/crew-race/predict.ts and calibrate.ts) this version sets lines with. 2: race roads, the course's
  * overhead, a training stress budget for a triathlon's pacing, an FTP checked against recent power, and the rider's own
  * past races. 3: intervals.icu's eFTP as one more estimate of that power, and a past race's own day left out of the FTP
- * it's graded with (renderer community/crew-race.ts `estimatedFtpAt`). A line set by an older model is set again at
+ * it's graded with (renderer community/crew-race.ts `estimatedFtpAt`). 4: the rider's own races set the effort the line is
+ * ridden at rather than stretching its time, one effort equation for every kind of race (about 68 % of FTP for a three-hour 70.3, 61 % for a seven-hour full), drafting as a share of drag, and the
+ * rider's own numbers (core/crew-race/inputs.ts). A line set by an older model is set again at
  * once, inside the week's band, so a better model doesn't wait for Monday; an older device never sets again a newer
  * model's line, so two devices never take turns. So anything that changes a line or its tuning for the same rider and
  * race (what feeds `riderAt`, the race finder, the model) is a new model: two versions working it out differently would
  * otherwise retune each other's lines, at any distance, on every sync.
  */
-export const LINE_MODEL = 3
+export const LINE_MODEL = 4
 /** How many weeks of lines the card keeps. */
 export const CARD_WEEKS = 16
 /** The database takes a card up to this, bytes of jsonb text (supabase/migrations/*_crew_races.sql). */
@@ -267,6 +269,8 @@ export function nextRaceCard(
      * Monday, tuned as now), s, by week; a week left out is scaled as the line is.
      */
     history?: Readonly<Record<DateKey, number | null>>
+    /** The rider turned off the coach moving their line: the take's note and spread stand, its move is none. */
+    noShift?: boolean
   },
 ): RaceCard {
   const hold = (): RaceCard =>
@@ -281,7 +285,8 @@ export function nextRaceCard(
   if (prev?.line && !retake && !retune && !lineDue(prev, at.now, at.basis)) return { ...prev, at: at.now, status }
   // a take carries over from a device with AI for two weeks at most: after that the line goes on the model alone
   const kept = prev?.coach && at.now - prev.coach.at <= TAKE_KEEP_MS ? prev.coach : null
-  const used = coach ?? kept
+  const taken = coach ?? kept
+  const used = taken && at.noShift ? { ...taken, shiftPct: 0 } : taken
   const take = used ? boundTake(used) : { shiftPct: 0, spread: 1 }
   // on the same race a line moves from its anchor by a tenth at most six days or more after the anchor was set, by
   // the coach's take before then, its spread by a quarter (the database holds it to that, from its own record:

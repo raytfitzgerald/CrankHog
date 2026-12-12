@@ -50,6 +50,28 @@ export async function requestText(url: string, opts: RequestOpts = {}): Promise<
   return body
 }
 
+/** The body as bytes, at most `maxBytes` (a larger one is refused rather than read whole). */
+export async function requestBytes(url: string, opts: RequestOpts & { maxBytes?: number } = {}): Promise<Uint8Array<ArrayBuffer>> {
+  const timeout = AbortSignal.timeout(opts.timeoutMs ?? 60_000)
+  const signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout
+  let res: Response
+  try {
+    res = await fetch(url, { method: opts.method ?? 'GET', headers: opts.headers, body: opts.body, signal })
+  } catch (e) {
+    throw new HttpError(`Network error calling ${new URL(url).host}: ${e instanceof Error ? e.message : String(e)}`, 0, '')
+  }
+  if (!res.ok) {
+    const ra = res.headers.get('retry-after')
+    throw new HttpError(`${new URL(url).host} returned ${res.status}`, res.status, (await res.text()).slice(0, 2000), ra ? Number(ra) || null : null)
+  }
+  const max = opts.maxBytes ?? 50_000_000
+  const said = Number(res.headers.get('content-length') ?? 0)
+  if (said > max) throw new HttpError(`${new URL(url).host} sent more than ${max} bytes`, 0, '')
+  const bytes = new Uint8Array(await res.arrayBuffer())
+  if (bytes.byteLength > max) throw new HttpError(`${new URL(url).host} sent more than ${max} bytes`, 0, '')
+  return bytes
+}
+
 /** Exponential backoff with jitter-free determinism (tests) and Retry-After support. */
 export function backoffMs(attempt: number, retryAfterS: number | null = null): number {
   if (retryAfterS !== null) return Math.max(1000, retryAfterS * 1000)

@@ -10,9 +10,31 @@ import { dateKey } from '@core/workout/schedule'
 import { db, type OtherActivity } from '../db/db'
 import { community } from './client'
 import type { RideSummary } from '@core/ride/types'
-import { estimatedFtpAt, forgetRidersAtRaces, myPastRaces, publishRaceCard, raceBasis, riderAt } from './crew-race'
+import { NO_INPUTS } from '@core/crew-race/inputs'
+import { profileFromRecords } from '@core/crew-race/pace'
+import { paceKey } from './race-pace'
+import type * as RacePace from './race-pace'
+import { DEFAULT_SETTINGS } from '@shared/settings'
+import { settingsStore } from '../stores/settings'
+import { estimateAt, estimatedFtpAt, forgetRidersAtRaces, myOutdoorRides, myPastRaces, myPrediction, publishRaceCard, raceBasis, readRacePaces, riderAt } from './crew-race'
 
 vi.mock('./client', () => ({ community: { saveRaceCard: vi.fn(async () => undefined), retuneRaceLine: vi.fn(async () => undefined) } }))
+// reading a race's ride: recorded here, the summary put where the real one would put it
+const reads = vi.hoisted(() => ({ ids: [] as string[], fail: false }))
+vi.mock('./race-pace', async (importOriginal) => {
+  const actual = await importOriginal<typeof RacePace>()
+  return {
+    ...actual,
+    fetchRacePace: vi.fn(async (race: { id: string }) => {
+      reads.ids.push(race.id)
+      if (reads.fail) throw new Error('intervals.icu won’t pass this ride’s file on.')
+      const { profileFromRecords } = await import('@core/crew-race/pace')
+      const p = profileFromRecords(Array.from({ length: 3001 }, (_, i) => ({ distance: i * 10, altitude: 50 })), 'intervals', 1)!
+      await db().kv.put({ key: actual.paceKey(race.id), value: p })
+      return p
+    }),
+  }
+})
 // no AI here: the line goes on the model alone
 vi.mock('../coach/quips', () => ({ aiReady: async () => false }))
 
@@ -68,6 +90,7 @@ const entry = (card: RaceCard | null): RaceEntry => ({
 })
 
 beforeEach(async () => {
+  settingsStore.setState(DEFAULT_SETTINGS, true)
   forgetRidersAtRaces()
   vi.mocked(community.saveRaceCard).mockClear().mockResolvedValue(undefined)
   vi.mocked(community.retuneRaceLine).mockClear().mockResolvedValue(undefined)
@@ -157,6 +180,153 @@ describe('putting up a rider’s card', () => {
   })
 })
 
+describe('the rider’s own numbers', () => {
+  it('ride the prediction with the FTP, weight and effort the rider set', async () => {
+    const before = (await myPrediction(race, NOW))!
+    expect(before.effort.from).toBe('usual')
+    expect(before.ftp.usedW).toBe(250)
+    settingsStore.setState({ community: { ...settingsStore.getState().community, prediction: { ...NO_INPUTS, ftpW: 300, weightKg: 70, effortPct: { 'tri-olympic': 80 } } } })
+    const after = (await myPrediction(race, NOW))!
+    expect(after.ftp).toMatchObject({ setW: 250, autoW: 250, usedW: 300 })
+    expect(after.rider).toMatchObject({ weightKg: 70, autoWeightKg: 75 })
+    expect(after.effort.from).toBe('own')
+    expect(after.prediction.intensity).toBeCloseTo(0.8, 2)
+    expect(after.prediction.seconds).toBeLessThan(before.prediction.seconds)
+  })
+
+  it('set the line again at once, at any distance, when the rider sets one', async () => {
+    const card = modelTwoCard(3000, 'none', NOW - 2 * DAY)
+    settingsStore.setState({ community: { ...settingsStore.getState().community, prediction: { ...NO_INPUTS, ftpW: 300 } } })
+    await publishRaceCard(race, entry(card), NOW)
+    expect(community.retuneRaceLine).toHaveBeenCalledTimes(1)
+    const set = vi.mocked(community.retuneRaceLine).mock.calls[0]![1]
+    expect(set.tuned).not.toBe('none')
+    expect(set.line!.centerS).toBe((await myPrediction(race, NOW))!.prediction.seconds)
+  })
+})
+
+describe('a line at past race pace', () => {
+  const flatRide = () => {
+    const out: { distance: number; altitude: number }[] = []
+    for (let i = 0; i <= 3800; i++) out.push({ distance: i * 10.5, altitude: 50 })
+    return out
+  }
+  const withPace = () =>
+    settingsStore.setState({
+      community: {
+        ...settingsStore.getState().community,
+        pastRaces: [{ id: 'added-o', name: 'Old Olympic', on: dateKey(NOW - 60 * DAY), kind: 'tri-olympic', distanceM: 40_000, climbM: 0, splitS: 3900 }],
+        prediction: { ...NO_INPUTS, basis: 'pace' },
+      },
+    })
+
+  it('stays on the model until a past race’s ride is read, then rides the course at its pace by grade', async () => {
+    withPace()
+    const before = (await myPrediction(race, NOW))!
+    expect(before.pace.chosen).toBe(true)
+    expect(before.pace.result).toBeNull()
+    expect(before.prediction.seconds).toBe(before.pace.modelSeconds)
+    await db().kv.put({ key: paceKey('added-o'), value: profileFromRecords(flatRide(), 'fit', NOW)! })
+    const after = (await myPrediction(race, NOW))!
+    expect(after.pace.result!.coverage).toBeGreaterThan(0.95)
+    expect(after.prediction.seconds).toBe(after.pace.result!.seconds)
+    expect(Math.abs(after.prediction.seconds / ((40_000 / 10.5) * 1.015) - 1)).toBeLessThan(0.02)
+    // a percent faster when asked
+    settingsStore.setState({ community: { ...settingsStore.getState().community, prediction: { ...NO_INPUTS, basis: 'pace', pacePct: 2 } } })
+    const quicker = (await myPrediction(race, NOW))!
+    expect(quicker.prediction.seconds / after.prediction.seconds).toBeCloseTo(1 / 1.02, 2)
+  })
+
+  it('rides at one race’s pace when the rider picks it, and at all of them otherwise', async () => {
+    const ride = (mps: number) => profileFromRecords(Array.from({ length: 3801 }, (_, i) => ({ distance: i * mps, altitude: 50 })), 'fit', NOW)!
+    settingsStore.setState({
+      community: {
+        ...settingsStore.getState().community,
+        pastRaces: [
+          { id: 'added-a', name: 'Fast one', on: dateKey(NOW - 30 * DAY), kind: 'tri-olympic', distanceM: 40_000, climbM: 0, splitS: 3600 },
+          { id: 'added-b', name: 'Slow one', on: dateKey(NOW - 200 * DAY), kind: 'tri-olympic', distanceM: 40_000, climbM: 0, splitS: 4200 },
+        ],
+        prediction: { ...NO_INPUTS },
+      },
+    })
+    await db().kv.bulkPut([
+      { key: paceKey('added-a'), value: ride(11) },
+      { key: paceKey('added-b'), value: ride(9) },
+    ])
+    const all = (await myPrediction(race, NOW))!
+    expect(all.pace.chosen).toBe(true)
+    expect(all.pace.result!.picked).toBe(false)
+    expect(all.pace.result!.from.sort()).toEqual(['added-a', 'added-b'])
+    settingsStore.setState({ community: { ...settingsStore.getState().community, prediction: { ...NO_INPUTS, paceFrom: 'added-b' } } })
+    const slow = (await myPrediction(race, NOW))!
+    expect(slow.pace.result!.picked).toBe(true)
+    expect(slow.pace.result!.from).toEqual(['added-b'])
+    expect(Math.abs(slow.prediction.seconds / ((40_000 / 9) * 1.015) - 1)).toBeLessThan(0.02)
+    expect(slow.prediction.seconds).toBeGreaterThan(all.prediction.seconds)
+    // a picked race whose ride isn't read: all of them instead
+    settingsStore.setState({ community: { ...settingsStore.getState().community, prediction: { ...NO_INPUTS, paceFrom: 'gone' } } })
+    expect((await myPrediction(race, NOW))!.pace.result!.picked).toBe(false)
+  })
+
+  it('rides on the model, by default on race pace, until a ride is read', async () => {
+    expect(DEFAULT_SETTINGS.community.prediction.basis).toBe('pace')
+    const p = (await myPrediction(race, NOW))!
+    expect(p.pace.chosen).toBe(true)
+    expect(p.pace.result).toBeNull()
+    expect(p.prediction.seconds).toBe(p.pace.modelSeconds)
+  })
+
+  it('sets the line again at once when a race’s ride is read', async () => {
+    withPace()
+    const first = (await publishRaceCard(race, entry(null), NOW))!
+    vi.mocked(community.retuneRaceLine).mockClear()
+    await db().kv.put({ key: paceKey('added-o'), value: profileFromRecords(flatRide(), 'fit', NOW)! })
+    await publishRaceCard(race, { ...entry(first), lastLine: { centerS: first.line!.centerS, sigmaS: first.line!.sigmaS, at: first.line!.at } }, NOW + 3_600_000)
+    expect(community.retuneRaceLine).toHaveBeenCalledTimes(1)
+    const set = vi.mocked(community.retuneRaceLine).mock.calls[0]![1]
+    expect(set.tuned).not.toBe(first.tuned)
+  })
+})
+
+describe('reading race rides in the background', () => {
+  const triathlon = async (day: number) => {
+    const leg = (id: string, sport: string, group: 'swim' | 'ride' | 'run', startedAt: number, movingS: number, distanceM: number | null) =>
+      db().activities.put({ id, startedAt, sport, subSport: null, name: id, movingS, elapsedS: movingS, distanceM, climbM: 150, avgHr: null, maxHr: null, hrLoad: null, trainingEffect: null, garminLoad: null, device: null, source: 'intervals', group, externalId: id.replace('icu-', '') })
+    await leg('icu-swim', 'OpenWaterSwim', 'swim', day, 2400, 1900)
+    await leg('icu-bike', 'Ride', 'ride', day + 2_700_000, 10_000, 90_000)
+    await leg('icu-run', 'Run', 'run', day + 2_700_000 + 10_000_000 + 300_000, 7200, 21_100)
+  }
+  beforeEach(() => {
+    reads.ids = []
+    reads.fail = false
+  })
+
+  it('reads a found race’s ride once, and leaves one intervals.icu wouldn’t give for a week', async () => {
+    await triathlon(NOW - 40 * DAY)
+    expect(await readRacePaces(NOW)).toBe(1)
+    expect(reads.ids).toEqual(['icu-bike'])
+    // read: not asked for again
+    expect(await readRacePaces(NOW + DAY)).toBe(0)
+    expect(reads.ids).toEqual(['icu-bike'])
+    await db().kv.delete(paceKey('icu-bike'))
+    reads.fail = true
+    expect(await readRacePaces(NOW + 2 * DAY)).toBe(0)
+    expect(reads.ids).toEqual(['icu-bike', 'icu-bike'])
+    // refused: left alone for a week, then tried again
+    await readRacePaces(NOW + 5 * DAY)
+    expect(reads.ids).toHaveLength(2)
+    await readRacePaces(NOW + 10 * DAY)
+    expect(reads.ids).toHaveLength(3)
+  })
+
+  it('leaves alone a race the rider turned off', async () => {
+    await triathlon(NOW - 40 * DAY)
+    settingsStore.setState({ community: { ...settingsStore.getState().community, pastRacesOff: ['icu-bike'] } })
+    expect(await readRacePaces(NOW)).toBe(0)
+    expect(reads.ids).toEqual([])
+  })
+})
+
 describe('past races on this device', () => {
   it('finds a race bike imported as a FIT file between a swim and a run synced from intervals.icu', async () => {
     const day = NOW - 60 * DAY
@@ -199,6 +369,25 @@ describe('what a crew race line weighs against the rider’s own FTP', () => {
     await db().delete()
     await db().open()
     forgetRidersAtRaces()
+  })
+
+  it('takes the FTP the outdoor rides the rider rated show, and leaves out one they turned off', async () => {
+    await db().profile.add({ from: NOW - 300 * DAY, weightKg: 80 })
+    // no power meter on these: their power is worked out from speed and climbing
+    const noMeter = (id: string, daysAgo: number) => ({ ...outdoor(id, NOW - daysAgo * DAY, null), avgW: null, npW: null })
+    await db().activities.bulkPut([noMeter('icu-a', 10), noMeter('icu-b', 20), noMeter('icu-c', 30)])
+    // nothing rated (and no threshold heart rate): the rides say nothing yet
+    expect(await estimatedFtpAt(NOW, 250)).toBeNull()
+    const rides = await myOutdoorRides(NOW - 90 * DAY, NOW)
+    expect(rides.map((r) => r.id)).toEqual(['icu-a', 'icu-b', 'icu-c'])
+    expect(rides.every((r) => !r.measured && r.powerW! > 100 && r.ftpW === null)).toBe(true)
+    settingsStore.setState({ community: { ...settingsStore.getState().community, prediction: { ...NO_INPUTS, rides: { 'icu-a': { hardness: 'hard' }, 'icu-b': { hardness: 'hard' }, 'icu-c': { hardness: 'all-out', off: true } } } } })
+    const rated = await myOutdoorRides(NOW - 90 * DAY, NOW)
+    expect(rated.find((r) => r.id === 'icu-c')!.ftpW).toBeNull()
+    const shows = rated.find((r) => r.id === 'icu-a')!.ftpW!
+    expect(await estimateAt(NOW, 250)).toEqual({ w: Math.round(shows), from: 'rides' })
+    // under 85 % of a higher set FTP, they don't count
+    expect(await estimatedFtpAt(NOW, Math.ceil(shows / 0.8))).toBeNull()
   })
 
   it('takes intervals.icu’s eFTP from the newest ride synced from there, from 85 % of the set FTP', async () => {

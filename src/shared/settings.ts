@@ -2,6 +2,7 @@
 // Rides, workouts, the athlete profile and FTP history live in the renderer's
 // IndexedDB; this file holds what main needs at startup or across windows.
 import { z } from 'zod'
+import { HARDNESS, INPUT_LIMITS, inputOk, NO_INPUTS, type Hardness } from '@core/crew-race/inputs'
 import { RACE_KINDS, type RaceKind } from '@core/crew-race/types'
 import { DEFAULT_BODY_CHOICE, DEFAULT_OUTFIT, PET_NAME_MAX } from '@core/wardrobe'
 
@@ -204,6 +205,45 @@ export const PastRaceSchema = z.object({
 })
 export type PastRaceEntry = z.infer<typeof PastRaceSchema>
 
+/** A number of the rider's own for their race line (core/crew-race/inputs.ts), or null for the model's. */
+const ownNumber = (lo: number, hi: number) => z.number().min(lo).max(hi).nullable().catch(null).default(null)
+
+/**
+ * The rider's own numbers for their crew race line, over the model's (core/crew-race/inputs.ts): never shared, only the
+ * line is. A number this version can't hold falls back to the model's on its own.
+ */
+export const PredictionInputsSchema = z.object({
+  ftpW: ownNumber(...INPUT_LIMITS.ftpW),
+  weightKg: ownNumber(...INPUT_LIMITS.weightKg),
+  bikeKg: ownNumber(...INPUT_LIMITS.bikeKg),
+  cda: ownNumber(...INPUT_LIMITS.cda),
+  crr: ownNumber(...INPUT_LIMITS.crr),
+  draftPct: ownNumber(...INPUT_LIMITS.draftPct),
+  effortPct: z
+    .preprocess(
+      (v) => (v !== null && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).filter(([k, x]) => (RACE_KINDS as readonly string[]).includes(k) && typeof x === 'number' && inputOk('effortPct', x))) : v),
+      z.partialRecord(z.enum(RACE_KINDS as unknown as [RaceKind, ...RaceKind[]]), z.number().min(INPUT_LIMITS.effortPct[0]).max(INPUT_LIMITS.effortPct[1])),
+    )
+    .catch({})
+    .default({}),
+  coachMoves: z.boolean().catch(true).default(true),
+  pacing: z.enum(['usual', 'even', 'climbs']).catch('usual').default('usual'),
+  basis: z.enum(['model', 'pace']).catch('pace').default('pace'),
+  pacePct: z.number().min(INPUT_LIMITS.pacePct[0]).max(INPUT_LIMITS.pacePct[1]).catch(0).default(0),
+  paceFrom: z.string().max(80).nullable().catch(null).default(null),
+  /** What the rider said about their outdoor rides, by activity id: how hard each was, and the ones that don't count. */
+  rides: z
+    .preprocess(
+      (v) =>
+        v !== null && typeof v === 'object' && !Array.isArray(v)
+          ? Object.fromEntries(Object.entries(v).filter(([k, x]) => k.length <= 60 && x !== null && typeof x === 'object' && !Array.isArray(x)).slice(-300))
+          : v,
+      z.record(z.string().max(60), z.object({ hardness: z.enum(HARDNESS as unknown as [Hardness, ...Hardness[]]).optional().catch(undefined), off: z.boolean().optional().catch(undefined) })),
+    )
+    .catch({})
+    .default({}),
+})
+
 /** Community (src/core/community): whether friends see this rider's rides, and how much of each (Settings → Community). */
 export const CommunityPrefsSchema = z.object({
   shareRides: z.boolean().default(true),
@@ -257,6 +297,8 @@ export const CommunityPrefsSchema = z.object({
   pastRacesOff: z
     .preprocess((v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x.length <= 80).slice(-200) : v), z.array(z.string().max(80)).max(200))
     .catch([]),
+  /** The rider's own numbers for their crew race line (Race predictions, at the top of Community). */
+  prediction: PredictionInputsSchema.catch({ ...NO_INPUTS }).default({ ...NO_INPUTS }),
 })
 
 /** An outfit slot: an id this version can't hold (a later version's, or a bad value) is worn as the slot's default. */

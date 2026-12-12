@@ -3,7 +3,8 @@ import { syntheticRoute } from '../routes/synthetic'
 import { estimateFtp } from '../metrics/cp'
 import { DEFAULT_BIKE } from '../physics/bike'
 import { standInCourse } from './calibrate'
-import { COURSE_OVERHEAD, coursePieces, gradeFactor, powerForDuration, predictionSpread, predictSplit, RACE_ROAD_CRR, raceBike, raceFtp, raceIntensity, TRI_BIKE_TSS, usableEstimate, type RiderModel } from './predict'
+import { BUNCH_DRAFT, COURSE_OVERHEAD, coursePieces, effortShare, gradeFactor, powerForDuration, powerForSplit, predictionSpread, predictSplit, RACE_EFFORT, RACE_ROAD_CRR, raceBike, raceCda, raceCrr, raceDraft, raceFtp, raceIntensity, stamina, usableEstimate, USUAL_EFFORT, type RiderModel } from './predict'
+import { RACE_KINDS } from './types'
 
 const rider: RiderModel = { ftpW: 250, weightKg: 75, bikeKg: 8.5, cda: 0.35 }
 const flat = (km: number) => syntheticRoute({ segments: [{ kind: 'flat', lengthM: km * 1000 }], spacingM: 25 }).profile
@@ -71,7 +72,7 @@ describe('the parts', () => {
   })
 
   it('rides a 70.3 harder than a full distance', () => {
-    expect(raceIntensity('tri-70.3', 250, 2.6 * 3600)).toBeGreaterThan(raceIntensity('tri-full', 250, 5.3 * 3600))
+    expect(raceIntensity('tri-70.3', 2.6 * 3600)).toBeGreaterThan(raceIntensity('tri-full', 5.3 * 3600))
   })
 
   it('shapes power by grade without a jump at -2 %', () => {
@@ -98,16 +99,40 @@ describe('the parts', () => {
     expect(none - two).toBe(200)
   })
 
-  it('rides a longer triathlon split easier, as a training stress budget allows', () => {
-    // a 70.3 at three hours is held to its budget: IF² × hours × 100 = 160
-    const i3 = raceIntensity('tri-70.3', 250, 3 * 3600)
-    expect(i3 * i3 * 3 * 100).toBeCloseTo(TRI_BIKE_TSS['tri-70.3'], 5)
-    expect(raceIntensity('tri-70.3', 250, 2.5 * 3600)).toBeGreaterThan(i3)
-    // a full distance at six hours: about two thirds of FTP
-    expect(raceIntensity('tri-full', 250, 6 * 3600)).toBeCloseTo(0.67, 2)
-    // and never off the ends of what age-groupers ride
-    expect(raceIntensity('tri-70.3', 250, 1.5 * 3600)).toBe(0.85)
-    expect(raceIntensity('tri-full', 250, 10 * 3600)).toBe(0.6)
+  it('rides every race by one equation, k × D(hours × (1 + after)), only its numbers changing', () => {
+    for (const kind of RACE_KINDS) {
+      const { k, after } = RACE_EFFORT[kind]
+      expect(raceIntensity(kind, 2 * 3600)).toBeCloseTo(k * stamina(2 * (1 + after)), 10)
+    }
+    // a 70.3 at three hours: about 68 % of FTP; a full at seven: about 61 %, nine tenths of it
+    const i3 = raceIntensity('tri-70.3', 3 * 3600)
+    expect(i3).toBeCloseTo(0.69, 2)
+    expect(raceIntensity('tri-full', 7 * 3600)).toBeCloseTo(0.6, 1)
+    expect(raceIntensity('tri-full', 7 * 3600) / i3).toBeCloseTo(0.9, 1)
+    // a longer split is ridden easier
+    expect(raceIntensity('tri-70.3', 2.5 * 3600)).toBeGreaterThan(i3)
+    // a short triathlon at the same numbers whatever its length: the sprint harder than the Olympic, as it's shorter
+    expect(RACE_EFFORT['tri-sprint']).toEqual(RACE_EFFORT['tri-olympic'])
+    expect(raceIntensity('tri-sprint', 0.6 * 3600)).toBeCloseTo(0.96, 2)
+    expect(raceIntensity('tri-olympic', 1.1 * 3600)).toBeCloseTo(0.87, 2)
+    // with no run after it, a bike race is ridden harder than a triathlon's bike as long
+    expect(raceIntensity('time-trial', 5 * 3600)).toBeCloseTo(0.79, 2)
+    expect(raceIntensity('gran-fondo', 5 * 3600)).toBeCloseTo(0.67, 2)
+    expect(raceIntensity('time-trial', 5 * 3600)).toBeGreaterThan(raceIntensity('tri-full', 5 * 3600))
+  })
+
+  it('drafts only where something says so, and never in a triathlon', () => {
+    expect(raceDraft({ kind: 'road', bunch: false })).toBe(0)
+    expect(raceDraft({ kind: 'road', bunch: true })).toBe(BUNCH_DRAFT)
+    expect(raceDraft({ kind: 'gran-fondo', bunch: false, draft: 0.25 })).toBe(0.25)
+    expect(raceDraft({ kind: 'gran-fondo', bunch: true, draft: 0 })).toBe(0)
+    expect(raceDraft({ kind: 'tri-70.3', bunch: true, draft: 0.4 })).toBe(0)
+    const at = (draft?: number) => raceBike(rider, { kind: 'gran-fondo', bunch: false, tempC: null, ...(draft !== undefined ? { draft } : {}) }, 0).cda
+    expect(at(0.3)).toBeCloseTo(at() * 0.7, 10)
+    // a fondo ridden in a group is faster at the same power
+    const alone = predictSplit(flat(100), rider, { kind: 'gran-fondo', bunch: false, tempC: null })!
+    const wheels = predictSplit(flat(100), rider, { kind: 'gran-fondo', bunch: false, tempC: null, draft: 0.3 })!
+    expect(wheels.seconds).toBeLessThan(alone.seconds)
   })
 })
 
@@ -139,9 +164,10 @@ describe('race day', () => {
   })
 
   it('holds its answer on a fixed course and rider, so a change to the model shows', () => {
-    // 90 km with 750 m of climbing, 250 W and 75 kg on a road bike's numbers, a 70.3: 2:56:56 when this was written
+    // 90 km with 750 m of climbing, 250 W and 75 kg on a road bike's numbers, a 70.3: 2:56:56 with line model 3,
+    // 3:03:24 with model 4's one effort equation
     const p = predictSplit(standInCourse(90_000, 750), rider, { kind: 'tri-70.3', bunch: false, tempC: 20 })!
-    expect(Math.abs(p.seconds / 10_616 - 1)).toBeLessThan(0.01)
+    expect(Math.abs(p.seconds / 11_004 - 1)).toBeLessThan(0.01)
   })
 
   it('rolls on race roads, slower than the trainer’s smooth one', () => {
@@ -159,10 +185,58 @@ describe('race day', () => {
 
   it('rides a 70.3 on a flat course in about two and three quarter hours at 250 W and 75 kg', () => {
     const p = predictSplit(flat(90), rider, { kind: 'tri-70.3', bunch: false, tempC: 22 })!
-    expect(p.seconds / 3600).toBeGreaterThan(2.4)
-    expect(p.seconds / 3600).toBeLessThan(2.9)
-    expect(p.intensity).toBeGreaterThan(0.72)
-    expect(p.intensity).toBeLessThan(0.82)
+    expect(p.seconds / 3600).toBeGreaterThan(2.5)
+    expect(p.seconds / 3600).toBeLessThan(3)
+    expect(p.intensity).toBeGreaterThan(0.66)
+    expect(p.intensity).toBeLessThan(0.76)
+  })
+})
+
+describe('effort', () => {
+  const setup = { kind: 'tri-70.3' as const, bunch: false, tempC: 20 }
+  const course = standInCourse(90_000, 750)
+
+  it('rides harder and faster with a factor over 1, easier and slower under it', () => {
+    const usual = predictSplit(course, rider, setup)!
+    const harder = predictSplit(course, rider, setup, { factor: 1.1 })!
+    const easier = predictSplit(course, rider, setup, { factor: 0.9 })!
+    expect(harder.seconds).toBeLessThan(usual.seconds)
+    expect(easier.seconds).toBeGreaterThan(usual.seconds)
+    expect(harder.intensity).toBeGreaterThan(usual.intensity)
+    expect(predictSplit(course, rider, setup, USUAL_EFFORT)!.seconds).toBe(usual.seconds)
+  })
+
+  it('rides a share of FTP the rider set at that share, whatever the length', () => {
+    expect(predictSplit(course, rider, setup, { share: 0.7 })!.intensity).toBeCloseTo(0.7, 2)
+    expect(predictSplit(standInCourse(180_000, 1500), rider, { ...setup, kind: 'tri-full' }, { share: 0.7 })!.intensity).toBeCloseTo(0.7, 2)
+    expect(effortShare('tri-70.3', 3 * 3600, { share: 2 })).toBe(1.2)
+  })
+
+  it('finds the power a split took: the model’s own split gives its own power back', () => {
+    const p = predictSplit(course, rider, setup)!
+    expect(powerForSplit(course, rider, setup, p.seconds)!).toBeCloseTo(p.avgPowerW, 0)
+    // slower takes less, faster more
+    expect(powerForSplit(course, rider, setup, p.seconds * 1.1)!).toBeLessThan(p.avgPowerW)
+    expect(powerForSplit(course, rider, setup, p.seconds * 0.9)!).toBeGreaterThan(p.avgPowerW)
+    // no sane power rides 90 km in ten minutes, or takes three days
+    expect(powerForSplit(course, rider, setup, 600)).toBeNull()
+    expect(powerForSplit(course, rider, setup, 3 * 86_400)).toBeNull()
+  })
+})
+
+describe('the rider’s own race-day numbers', () => {
+  const setup = { kind: 'tri-70.3' as const, bunch: false, tempC: null }
+
+  it('takes their drag area as it is, with no aero bars worked in', () => {
+    expect(raceCda(rider, 'tri-70.3')).toBeCloseTo(0.28)
+    expect(raceCda({ ...rider, raceCda: 0.33 }, 'tri-70.3')).toBe(0.33)
+    expect(raceBike({ ...rider, raceCda: 0.33 }, setup, 0).cda).toBe(0.33)
+  })
+
+  it('takes their rolling resistance over the road’s', () => {
+    expect(raceCrr(rider, 'tri-70.3')).toBe(RACE_ROAD_CRR)
+    expect(raceCrr({ ...rider, crr: 0.003 }, 'tri-70.3')).toBe(0.003)
+    expect(raceCrr({ ...rider, crr: null }, 'gravel')).toBeGreaterThan(RACE_ROAD_CRR)
   })
 })
 

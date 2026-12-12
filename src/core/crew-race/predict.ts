@@ -1,13 +1,12 @@
 // A rider's predicted bike split on a race course, from what their own device
 // knows: FTP, weight, bike, drag, and how they've been training. The model:
 //
-// 1. How hard: the power the rider can hold for the race's length, from an
-//    FTP checked against their recent power (`raceFtp`). A triathlon's bike
-//    is ridden well under that, leaving legs for the run: as hard as a
-//    training stress budget allows for the time it takes (about 160 TSS for
-//    a 70.3, 270 for a full distance), so a longer split is ridden easier;
-//    other races take a power-duration curve from FTP, eased for the kind of
-//    race.
+// 1. How hard: one equation for every race, effort = k × D(hours × (1 +
+//    after)) (`raceIntensity`): D the share of FTP the rider can hold for
+//    that long, `after` the racing left once off the bike (a triathlon's run),
+//    `k` how much of it the kind of race is ridden at, times an FTP checked
+//    against their recent power (`raceFtp`). A rider's own races move that
+//    effort (`Effort`, calibrate.ts), and a rider can set it themselves.
 // 2. Where: harder up the climbs, easing over the top and coasting down the
 //    steep descents, scaled so the time-weighted average is that power.
 // 3. How fast: each 100 m at its power, from the road model the trainer's
@@ -31,7 +30,32 @@ export interface RiderModel {
   bikeKg: number
   /** Drag area in the rider's usual position, m² (Settings: virtual speed). */
   cda: number
+  /** Drag area on race day as the rider gave it, m²: taken as it is, with no aero bars worked in. */
+  raceCda?: number | null
+  /** Rolling resistance on race day as the rider gave it: taken as it is, whatever the road. */
+  crr?: number | null
 }
+
+/**
+ * How hard the race is ridden: the share of FTP the rider's own races of this kind were ridden at (`races`, their
+ * weighted average, and `weight`, how much those races count, calibrate.ts), with the usual effort for a race this
+ * long counting as a quarter of a race beside them; with no race of this kind, the usual effort times `factor` (what
+ * their races of other kinds say, 1 for none); or a share of FTP the rider set themselves (`share`), whatever the
+ * length.
+ */
+export type Effort = { factor: number } | { share: number } | { races: number; weight: number }
+
+/** How much the usual effort counts beside the rider's own races of the kind they're racing: a quarter of a race. */
+export const RACE_PRIOR = 0.25
+
+/**
+ * How the power is spread over the course: `usual` harder up the climbs and easing down the descents, `even` the same
+ * power everywhere, `climbs` pushing the climbs harder still (and easing more to make up for it).
+ */
+export type Pacing = 'usual' | 'even' | 'climbs'
+
+/** The usual effort: what the model rides a rider with no races of their own at. */
+export const USUAL_EFFORT: Effort = { factor: 1 }
 
 export interface RaceSetup {
   kind: RaceKind
@@ -39,6 +63,10 @@ export interface RaceSetup {
   bunch: boolean
   /** The day's air temperature, °C, when the race's facts give one. */
   tempC: number | null
+  /** How the power is spread over the course: the usual unless the rider chose (inputs.ts). */
+  pacing?: Pacing
+  /** How much of the air's drag drafting saves, 0 to 0.5, as the rider gave it (`raceDraft`). */
+  draft?: number
 }
 
 export interface Prediction {
@@ -71,10 +99,30 @@ export const RACE_ROAD_CRR = 0.0045
 /** Time a road model never rides, as a share of the split: turnarounds, corners, aid stations, a bottle grab. */
 export const COURSE_OVERHEAD = 0.015
 /**
- * The training stress a triathlon's bike can take and leave the legs for the run (TSS = IF² × hours × 100): the middle
- * of what coaches give age-groupers, about 160 for a 70.3 and 270 for a full distance. A longer split is ridden easier.
+ * The two numbers of the effort equation for each kind of race (`raceIntensity`): `after`, how much racing is left once
+ * off the bike as a share of the bike's time (a triathlon's run, about 0.7; none for a bike race), and `k`, how much of
+ * what the rider can hold for the whole of it they ride the bike at (1 for a time trial, lower where the race surges,
+ * a bunch sets the pace or the run waits). Fitted so a 70.3 and a full come out where crews really ride, about 68 % and
+ * 61 % of FTP for three and seven hours on the bike (Ray's decision, December 2026), and the other kinds where the
+ * earlier rules had them.
  */
-export const TRI_BIKE_TSS = { 'tri-70.3': 160, 'tri-full': 270 } as const
+export const RACE_EFFORT: Readonly<Record<RaceKind, { k: number; after: number }>> = {
+  // a short triathlon's bike just under what the rider can hold for the bike and run together (a sprint about 96 % of
+  // FTP, an Olympic about 87 %); a long one further under, for eating, drinking and a half or a marathon still to come
+  // (crews' real 70.3s)
+  'tri-sprint': { k: 0.96, after: 0.7 },
+  'tri-olympic': { k: 0.96, after: 0.7 },
+  'tri-70.3': { k: 0.88, after: 0.7 },
+  'tri-full': { k: 0.88, after: 0.7 },
+  'time-trial': { k: 1, after: 0 },
+  road: { k: 0.9, after: 0 },
+  'gran-fondo': { k: 0.85, after: 0 },
+  gravel: { k: 0.88, after: 0 },
+  other: { k: 0.88, after: 0 },
+}
+
+/** How much of the air's drag riding in a bunch saves: a race the crew set as ridden in a bunch drafts this much unless the rider says otherwise. */
+export const BUNCH_DRAFT = 0.3
 
 export interface Piece {
   lengthM: number
@@ -137,63 +185,90 @@ export function usableEftp(eftpW: number | null | undefined, setW: number): numb
   return eftpW && eftpW > 0 && eftpW >= 0.85 * setW ? eftpW : null
 }
 
-/** How hard the bike is ridden, as a share of FTP, for this kind of race lasting `seconds`. */
-export function raceIntensity(kind: RaceKind, ftpW: number, seconds: number): number {
-  const h = Math.max(seconds, 60) / 3600
-  switch (kind) {
-    case 'tri-full':
-      return clamp(Math.sqrt(TRI_BIKE_TSS['tri-full'] / (100 * h)), 0.6, 0.78)
-    case 'tri-70.3':
-      return clamp(Math.sqrt(TRI_BIKE_TSS['tri-70.3'] / (100 * h)), 0.68, 0.85)
-    case 'tri-olympic':
-      return clamp(0.92 - 0.08 * (h - 1), 0.82, 0.95)
-    case 'tri-sprint':
-      return clamp(0.97 - 0.1 * (h - 0.5), 0.88, 1)
-    case 'time-trial':
-      return powerForDuration(ftpW, seconds) / ftpW
-    case 'gran-fondo':
-      return (0.85 * powerForDuration(ftpW, seconds)) / ftpW
-    case 'road':
-      return (0.9 * powerForDuration(ftpW, seconds)) / ftpW
-    default:
-      return (0.88 * powerForDuration(ftpW, seconds)) / ftpW
-  }
+/** D(t): the share of FTP a rider can hold for `hours` (the power-duration curve, `powerForDuration`). */
+export const stamina = (hours: number): number => powerForDuration(1, hours * 3600)
+
+/**
+ * How hard the bike is ridden, as a share of FTP, for this kind of race with a bike split of `seconds`: the one effort
+ * equation, k × D(hours × (1 + after)), with the kind's numbers (`RACE_EFFORT`).
+ */
+export function raceIntensity(kind: RaceKind, seconds: number): number {
+  const { k, after } = RACE_EFFORT[kind]
+  return k * stamina((Math.max(seconds, 60) / 3600) * (1 + after))
 }
 
-/** How much harder (or easier) than average a piece at this grade is ridden: up to +20 % climbing, easing to a coast down steep descents. */
-export function gradeFactor(gradePct: number): number {
-  if (gradePct >= -2) return clamp(1 + 0.03 * gradePct, 0.8, 1.2)
+/**
+ * How much harder (or easier) than average a piece at this grade is ridden: up to +20 % climbing, easing to a coast
+ * down steep descents (`usual`); the same everywhere (`even`); or up to +35 % climbing (`climbs`). The average stays
+ * what it was either way (`ride` scales it back).
+ */
+export function gradeFactor(gradePct: number, pacing: Pacing = 'usual'): number {
+  if (pacing === 'even') return 1
+  const push = pacing === 'climbs' ? 0.05 : 0.03
+  const most = pacing === 'climbs' ? 1.35 : 1.2
+  if (gradePct >= -2) return clamp(1 + push * gradePct, 0.8, most)
   return Math.max(0.15, 1 + 0.12 * (gradePct + 2) - 0.06)
 }
 
 /** A good position on aero bars, m²: the lowest a road CdA is brought down to for a time trial or triathlon. */
 export const AERO_CDA = 0.24
 
-/** The bike and air for this rider in this race. */
+/**
+ * The drag area the model rides this race with, m²: the rider's own race-day figure when they gave one, otherwise a
+ * time trial or a triathlon is ridden on aero bars, a road CdA coming down by up to a fifth, but never below a good
+ * aero position (0.24), and never up; smoothly, so 0.29 and 0.30 come out next to each other.
+ */
+export function raceCda(rider: RiderModel, kind: RaceKind): number {
+  if (rider.raceCda && rider.raceCda > 0) return rider.raceCda
+  const tt = kind === 'time-trial' || isTriathlon(kind)
+  return tt ? Math.min(rider.cda, Math.max(0.8 * rider.cda, AERO_CDA)) : rider.cda
+}
+
+/** The rolling resistance the model rides this race with: the rider's own when they gave one, else the road's. */
+export const raceCrr = (rider: RiderModel, kind: RaceKind): number => (rider.crr && rider.crr > 0 ? rider.crr : kind === 'gravel' ? GRAVEL_CRR : RACE_ROAD_CRR)
+
+/**
+ * How much of the air's drag drafting saves in this race: none in a triathlon (age-groupers may not draft); else the
+ * rider's own share when they gave one, else a bunch's when the race is ridden in one (`BUNCH_DRAFT`), else none: off
+ * unless something says otherwise.
+ */
+export function raceDraft(setup: Pick<RaceSetup, 'kind' | 'bunch' | 'draft'>): number {
+  if (isTriathlon(setup.kind)) return 0
+  if (setup.draft !== undefined && Number.isFinite(setup.draft)) return clamp(setup.draft, 0, 0.5)
+  return setup.bunch ? BUNCH_DRAFT : 0
+}
+
+/** The bike and air for this rider in this race: the drag area times (1 − draft). */
 export function raceBike(rider: RiderModel, setup: RaceSetup, meanEleM: number): BikeParams {
-  // a time trial or a triathlon is ridden on aero bars: a road CdA comes down by up to a fifth, but never below a good
-  // aero position (0.24), and never up; smoothly, so 0.29 and 0.30 come out next to each other
-  const tt = setup.kind === 'time-trial' || isTriathlon(setup.kind)
-  const cda = tt ? Math.min(rider.cda, Math.max(0.8 * rider.cda, AERO_CDA)) : rider.cda
-  const draft = setup.bunch && !isTriathlon(setup.kind) ? 0.7 : 1
   return {
     ...DEFAULT_BIKE,
     riderKg: rider.weightKg,
     bikeKg: rider.bikeKg,
-    cda: cda * draft,
-    crr: setup.kind === 'gravel' ? GRAVEL_CRR : RACE_ROAD_CRR,
+    cda: raceCda(rider, setup.kind) * (1 - raceDraft(setup)),
+    crr: raceCrr(rider, setup.kind),
     airDensity: airDensity(setup.tempC ?? 20, undefined, Math.max(0, meanEleM)),
   }
 }
 
+/** The share of FTP a race lasting `seconds` is ridden at with `effort`. */
+export function effortShare(kind: RaceKind, seconds: number, effort: Effort): number {
+  const share =
+    'share' in effort
+      ? effort.share
+      : 'races' in effort
+        ? (effort.races * effort.weight + raceIntensity(kind, seconds) * RACE_PRIOR) / (effort.weight + RACE_PRIOR)
+        : raceIntensity(kind, seconds) * effort.factor
+  return clamp(share, 0.3, 1.2)
+}
+
 /** Rides the pieces at average power `avgW`, shaped by grade; returns the time and each piece's power and time. */
-function ride(pieces: readonly Piece[], avgW: number, bike: BikeParams) {
+function ride(pieces: readonly Piece[], avgW: number, bike: BikeParams, pacing: Pacing = 'usual') {
   let scale = 1
   let t = 0
   let watts: number[] = []
   let times: number[] = []
   for (let round = 0; round < 4; round++) {
-    watts = pieces.map((p) => avgW * scale * gradeFactor(p.gradePct))
+    watts = pieces.map((p) => avgW * scale * gradeFactor(p.gradePct, pacing))
     times = pieces.map((p, i) => p.lengthM / clamp(steadySpeedForPower(watts[i]!, p.gradePct, bike), MIN_SPEED, MAX_SPEED))
     t = times.reduce((s, x) => s + x, 0)
     const mean = watts.reduce((s, w, i) => s + w * times[i]!, 0) / t
@@ -202,22 +277,50 @@ function ride(pieces: readonly Piece[], avgW: number, bike: BikeParams) {
   return { t, watts, times }
 }
 
-/** The predicted bike split on the course, or null when there's no course to ride. */
-export function predictSplit(profile: readonly ProfilePoint[], rider: RiderModel, setup: RaceSetup): Prediction | null {
+/** The course in pieces with the bike and air the model rides it with, or null when there's no course to ride. */
+function setUp(profile: readonly ProfilePoint[], rider: RiderModel, setup: RaceSetup) {
   const pieces = coursePieces(profile)
   const distance = pieces.reduce((s, p) => s + p.lengthM, 0)
   if (pieces.length === 0 || distance < 500 || !(rider.ftpW > 0) || !(rider.weightKg > 0)) return null
   const meanEle = pieces.reduce((s, p) => s + p.eleM * p.lengthM, 0) / distance
-  const bike = raceBike(rider, setup, meanEle)
+  return { pieces, distance, bike: raceBike(rider, setup, meanEle) }
+}
+
+/**
+ * The average power that rides the course in `seconds` (a real split, turnarounds and aid stations and all), W, shaped
+ * by grade as the model rides it; null when no sane power does (under 20 W or over 1,500).
+ */
+export function powerForSplit(profile: readonly ProfilePoint[], rider: RiderModel, setup: RaceSetup, seconds: number): number | null {
+  const c = setUp(profile, rider, setup)
+  if (!c || !(seconds > 0)) return null
+  const slow = 1 + COURSE_OVERHEAD
+  const timeAt = (w: number) => ride(c.pieces, w, c.bike, setup.pacing).t * slow
+  let lo = 20
+  let hi = 1500
+  if (timeAt(lo) < seconds || timeAt(hi) > seconds) return null
+  // more power, less time: halve the gap until it's within a tenth of a watt
+  while (hi - lo > 0.1) {
+    const mid = (lo + hi) / 2
+    if (timeAt(mid) > seconds) lo = mid
+    else hi = mid
+  }
+  return (lo + hi) / 2
+}
+
+/** The predicted bike split on the course at `effort` (the usual one unless given), or null when there's no course to ride. */
+export function predictSplit(profile: readonly ProfilePoint[], rider: RiderModel, setup: RaceSetup, effort: Effort = USUAL_EFFORT): Prediction | null {
+  const c = setUp(profile, rider, setup)
+  if (!c) return null
+  const { pieces, distance, bike } = c
   // what the road model never rides (turnarounds, corners, aid stations), spread along the course with the time it
   // takes; the whole split, that included, is what the intensity is set for
   const slow = 1 + COURSE_OVERHEAD
   // a first guess at 30 km/h, then round: the power for that long, the time at that power
   let seconds = distance / 8.33
-  let result = ride(pieces, rider.ftpW * raceIntensity(setup.kind, rider.ftpW, seconds), bike)
+  let result = ride(pieces, rider.ftpW * effortShare(setup.kind, seconds, effort), bike, setup.pacing)
   for (let i = 0; i < 8; i++) {
-    const avgW = rider.ftpW * raceIntensity(setup.kind, rider.ftpW, result.t * slow)
-    result = ride(pieces, avgW, bike)
+    const avgW = rider.ftpW * effortShare(setup.kind, result.t * slow, effort)
+    result = ride(pieces, avgW, bike, setup.pacing)
     if (Math.abs(result.t * slow - seconds) < 1) break
     seconds = result.t * slow
   }

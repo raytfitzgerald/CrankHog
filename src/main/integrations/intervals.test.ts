@@ -191,3 +191,35 @@ describe('intervals.icu planned workouts sent from CrankHog', () => {
     await expect(client.deletePlannedWorkout('777')).rejects.toThrow(/500/)
   })
 })
+
+describe('intervals.icu activity FIT files', () => {
+  /** A stand-in that answers with `status` and these bytes, and records what it was asked. */
+  async function fakeFit(status: number, body: Uint8Array) {
+    const seen: { path: string; auth: string }[] = []
+    server = createServer((req, res) => {
+      seen.push({ path: new URL(req.url ?? '/', 'http://127.0.0.1').pathname, auth: String(req.headers.authorization) })
+      res.statusCode = status
+      res.setHeader('content-type', 'application/octet-stream')
+      res.end(Buffer.from(body))
+    })
+    await new Promise<void>((r) => server!.listen(0, '127.0.0.1', () => r()))
+    const base = `http://127.0.0.1:${(server!.address() as AddressInfo).port}/api/v1`
+    const client = new IntervalsClient(SecretStore.inDir(mkdtempSync(join(tmpdir(), 'crankhog-intervals-')), plainCipher), base)
+    client.configure({ apiKey: 'secret-key-123', athleteId: 'i42' })
+    return { client, seen }
+  }
+
+  it('downloads the FIT file intervals.icu makes of an activity, with the API key', async () => {
+    const { client, seen } = await fakeFit(200, new Uint8Array([14, 16, 1, 2, 3]))
+    const bytes = await client.activityFit('i55751783')
+    expect([...bytes]).toEqual([14, 16, 1, 2, 3])
+    expect(seen[0]!.path).toBe('/api/v1/activity/i55751783/fit-file')
+    expect(seen[0]!.auth).toBe(`Basic ${Buffer.from('API_KEY:secret-key-123').toString('base64')}`)
+  })
+
+  it('says so when intervals.icu won’t pass a file on, and refuses an id that isn’t one', async () => {
+    const { client } = await fakeFit(403, new TextEncoder().encode('forbidden'))
+    await expect(client.activityFit('i1')).rejects.toThrow(/won’t pass this ride’s file on/)
+    await expect(client.activityFit('../athlete')).rejects.toThrow('Not an activity id')
+  })
+})

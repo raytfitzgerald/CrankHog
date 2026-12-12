@@ -586,6 +586,8 @@ export const invoke = {
         .max(400),
     }),
   },
+  /** One activity on intervals.icu as its FIT file (a past race's bike leg, for the rider's pace by grade). */
+  'intervals.activityFit': { req: z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/) }), res: z.object({ bytes: z.instanceof(Uint8Array) }) },
   /** Completed activities on intervals.icu, local dates both included (at most 92 days). Ones it got from Strava are only counted. */
   'intervals.activities': {
     req: z.object({ oldest: LocalDay, newest: LocalDay }),

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import type { RaceKind } from './types'
 import { syntheticRoute } from '../routes/synthetic'
-import { addedRaceAt, applyTuning, findPastRaces, importedRidesForRaces, isIndoorRide, mergePastRaces, onRaceDay, standInCourse, triKindFor, tuneFromRaces, TUNING, tuningKey, type ActivityForRaces, type PastRace, type Tuning } from './calibrate'
+import { addedRaceAt, withFits, findPastRaces, importedRidesForRaces, isIndoorRide, mergePastRaces, onRaceDay, standInCourse, triKindFor, tuneFromRaces, TUNING, tuningKey, type ActivityForRaces, type PastRace, type Tuning } from './calibrate'
 import { predictSplit, type RiderModel } from './predict'
 
 const rider: RiderModel = { ftpW: 250, weightKg: 75, bikeKg: 8.5, cda: 0.35 }
@@ -120,21 +121,24 @@ describe('findPastRaces', () => {
   })
 })
 
+/** A race ridden at `ratio` times the usual effort for its length. */
 const race = (id: string, daysAgo: number, ratio: number, extra: Partial<PastRace> = {}): PastRace => {
   const base = { id, name: id, at: NOW - daysAgo * DAY, kind: 'tri-70.3' as const, distanceM: 90_000, climbM: 400, from: 'added' as const, ...extra }
-  const modelS = predictSplit(standInCourse(base.distanceM, base.climbM), rider, { kind: base.kind, bunch: false, tempC: null })!.seconds
-  return { ...base, splitS: Math.round(modelS * ratio) }
+  const splitS = predictSplit(standInCourse(base.distanceM, base.climbM), rider, { kind: base.kind, bunch: false, tempC: null }, { factor: ratio })!.seconds
+  return { ...base, splitS }
 }
 
 describe('tuneFromRaces', () => {
   it('leaves the model alone with no races', () => {
-    expect(tuneFromRaces([], () => rider, NOW)).toEqual({ factor: 1, count: 0, races: [] })
+    expect(tuneFromRaces([], () => rider, NOW)).toEqual({ factor: 1, byKind: {}, count: 0, races: [] })
   })
 
-  it('moves the line towards what a race says, but not all the way on one race', () => {
+  it('moves the effort towards what a race says, but not all the way on one race', () => {
     const t = tuneFromRaces([race('a', 4, 1.1)], () => rider, NOW)
     expect(t.count).toBe(1)
-    expect(t.races[0]!.ratio).toBeCloseTo(1.1, 3)
+    expect(t.races[0]!.ratio).toBeCloseTo(1.1, 2)
+    expect(t.races[0]!.effort! / t.races[0]!.usual!).toBeCloseTo(t.races[0]!.ratio!, 6)
+    expect(t.races[0]!.powerW).toBeCloseTo(t.races[0]!.effort! * rider.ftpW, -1)
     expect(t.factor).toBeGreaterThan(1.05)
     expect(t.factor).toBeLessThan(1.1)
     // three races saying the same come closer
@@ -162,12 +166,56 @@ describe('tuneFromRaces', () => {
   })
 
   it('is never more than its bounds either way', () => {
-    const t = tuneFromRaces([1, 2, 3, 4, 5].map((i) => race(`r${i}`, i, 1.45)), () => rider, NOW)
-    expect(t.factor).toBe(TUNING.max)
+    expect(tuneFromRaces([1, 2, 3, 4, 5].map((i) => race(`r${i}`, i, 1.33)), () => rider, NOW).factor).toBe(TUNING.max)
+    expect(tuneFromRaces([1, 2, 3, 4, 5].map((i) => race(`r${i}`, i, 0.52)), () => rider, NOW).factor).toBe(TUNING.min)
+  })
+
+  it('rides a kind of race at the share its own races of that kind were ridden at, the usual counting a quarter', () => {
+    const t = tuneFromRaces([race('a', 4, 0.9), race('b', 200, 0.95)], () => rider, NOW)
+    const k = t.byKind!['tri-70.3']!
+    const [a, b] = t.races
+    // the recent race counts for more: the average sits nearer it
+    expect(k.share).toBeGreaterThan(Math.min(a!.effort!, b!.effort!))
+    expect(k.share).toBeLessThan((a!.effort! + b!.effort!) / 2)
+    expect(k.weight).toBeGreaterThan(1)
+    expect(t.byKind!['tri-full']).toBeUndefined()
+    // ridden again at the effort the other race shows, each comes out close to what was raced
+    const effortOf = (kind: RaceKind, o: Pick<Tuning, 'factor' | 'byKind'>) => (o.byKind?.[kind] ? { races: o.byKind[kind]!.share, weight: o.byKind[kind]!.weight } : { factor: o.factor })
+    const fit = withFits(t, () => rider, effortOf)
+    for (const r of fit.races) expect(Math.abs(r.fitS! / r.splitS - 1)).toBeLessThan(0.05)
+    expect(fit.fitError).toBeGreaterThan(0)
+    expect(fit.fitError).toBeLessThan(0.05)
+  })
+
+  it('times each race without knowing it, so the rider’s numbers move the fits', () => {
+    // two races at the same effort on a flat course and a hilly one, ridden with a drag area of 0.30 on the day
+    const real = { ...rider, raceCda: 0.3 }
+    const at = (id: string, daysAgo: number, climbM: number): PastRace => {
+      const base = { id, name: id, at: NOW - daysAgo * DAY, kind: 'tri-70.3' as const, distanceM: 90_000, climbM, from: 'added' as const }
+      return { ...base, splitS: predictSplit(standInCourse(90_000, climbM), real, { kind: 'tri-70.3', bunch: false, tempC: null }, { share: 0.7 })!.seconds }
+    }
+    const races = [at('flat', 10, 50), at('hilly', 20, 1500)]
+    const effortOf = (kind: RaceKind, o: Pick<Tuning, 'factor' | 'byKind'>) => (o.byKind?.[kind] ? { races: o.byKind[kind]!.share, weight: o.byKind[kind]!.weight } : { factor: o.factor })
+    const fitWith = (cda: number) => {
+      const r = { ...rider, raceCda: cda }
+      return withFits(tuneFromRaces(races, () => r, NOW), () => r, effortOf).fitError!
+    }
+    // the right drag area brings the races closest to each other; a wrong one leaves them apart
+    expect(fitWith(0.3)).toBeLessThan(fitWith(0.24))
+    expect(fitWith(0.3)).toBeLessThan(fitWith(0.36))
+  })
+
+  it('reads the same effort off a flat course and a hilly one, where a time ratio would not', () => {
+    const flat = tuneFromRaces([race('flat', 4, 0.9, { climbM: 50 })], () => rider, NOW).races[0]!
+    const hilly = tuneFromRaces([race('hilly', 4, 0.9, { climbM: 1500 })], () => rider, NOW).races[0]!
+    expect(flat.ratio).toBeCloseTo(0.9, 2)
+    expect(hilly.ratio).toBeCloseTo(0.9, 2)
+    // the same easing costs the hilly course more time than the flat one
+    expect(hilly.splitS / hilly.modelS!).toBeGreaterThan(flat.splitS / flat.modelS!)
   })
 })
 
-describe('mergePastRaces and applyTuning', () => {
+describe('mergePastRaces', () => {
   it('lets a race the rider added stand in for one found on the same day', () => {
     const found = race('icu-1', 4, 1.1, { from: 'found' })
     const added = { ...race('added-1', 4, 1.12), at: found.at + 3_600_000 }
@@ -199,15 +247,6 @@ describe('mergePastRaces and applyTuning', () => {
     expect(onRaceDay('2027-03-21', Date.UTC(2027, 2, 23, 0, 0))).toBe(false)
   })
 
-  it('stretches the split and its timeline and slows the speed, keeping the power', () => {
-    const p = predictSplit(standInCourse(40_000, 200), rider, { kind: 'tri-olympic', bunch: false, tempC: null })!
-    const t = applyTuning(p, 1.1)
-    expect(t.seconds).toBe(Math.round(p.seconds * 1.1))
-    expect(t.timeline.at(-1)!.s).toBeCloseTo(p.timeline.at(-1)!.s * 1.1, 0)
-    expect(t.speedMps).toBeCloseTo(p.speedMps / 1.1, 6)
-    expect(t.avgPowerW).toBe(p.avgPowerW)
-    expect(applyTuning(p, 1)).toBe(p)
-  })
 })
 
 describe('tuningKey', () => {
@@ -236,9 +275,18 @@ describe('tuningKey', () => {
       { id: 'icu-1', name: 'One', at: Date.UTC(2026, 11, 6, 16, 4, 54), kind: 'tri-70.3', distanceM: 90_134.7, climbM: 158, splitS: 10_186, from: 'found' },
       { id: 'added-1', name: 'Two', at: addedRaceAt('2026-03-28'), day: '2026-03-28', kind: 'tri-70.3', distanceM: 90_075, climbM: 760, splitS: 11_254, from: 'added' },
     ]
-    const counted: Tuning = { factor: 1.04, count: 2, races: fixed.map((r) => ({ ...r, modelS: 10_000, ratio: 1.04, notCounted: null })) }
-    expect(tuningKey(counted)).toBe('18meqzz')
+    const counted: Tuning = { factor: 1.04, count: 2, races: fixed.map((r) => ({ ...r, modelS: 10_000, powerW: 180, effort: 0.68, usual: 0.7, ratio: 0.97, weight: 1, notCounted: null })) }
+    expect(tuningKey(counted)).toBe('5scy5n')
     expect(tuningKey({ factor: 1, count: 0, races: [] })).toBe('none')
+  })
+
+  it('changes with the rider’s own numbers, and only says none with no races and none of their own', () => {
+    const none: Tuning = { factor: 1, count: 0, races: [] }
+    expect(tuningKey(none, '')).toBe('none')
+    expect(tuningKey(none, 'ftpW=285')).not.toBe('none')
+    expect(tuningKey(none, 'ftpW=285')).not.toBe(tuningKey(none, 'ftpW=286'))
+    const one = tuneFromRaces([race('a', 10, 1.05)], () => rider, NOW)
+    expect(tuningKey(one, 'coach=off')).not.toBe(tuningKey(one))
   })
 
   it('is the same on every device: an added race goes by the day the rider gave, wherever its noon falls here', () => {

@@ -320,6 +320,19 @@ describe('a line tuned again to the rider’s past races', () => {
     expect(lineNews(mon, on('2026-12-15').now, week)).toEqual({ retuned: false, centerS: 11_500, move: -200 })
   })
 
+  it('keeps the coach’s note and spread but not their move when the rider turned that off', () => {
+    const take: CoachTake = { shiftPct: 4, spread: 1.2, note: 'Saddle time.', coachName: 'Coach', coachId: 'sergeant', at: on('2026-12-09').now }
+    const off = nextRaceCard(null, model(10_000), null, take, { ...on('2026-12-09'), noShift: true })
+    expect(off.line!.centerS).toBe(10_000)
+    expect(off.line!.note).toBe('Saddle time.')
+    expect(off.line!.sigmaS).toBe(600)
+    expect(off.coach!.shiftPct).toBe(0)
+    // and a take kept from before, on a device without AI, moves it no more
+    const kept = nextRaceCard({ ...off, coach: take }, model(10_000), null, null, { ...on('2026-12-15'), noShift: true })
+    expect(kept.line!.centerS).toBe(10_000)
+    expect(nextRaceCard(null, model(10_000), null, take, on('2026-12-09')).line!.centerS).toBe(10_400)
+  })
+
   it('takes the coach’s take into the weeks it recalculates, as into the line', () => {
     const c = nextRaceCard(null, model(10_000), null, null, { ...on('2026-11-30'), tuned: 'none' })
     const take: CoachTake = { shiftPct: 2, spread: 1, note: null, coachName: null, coachId: null, at: on('2026-12-09').now }

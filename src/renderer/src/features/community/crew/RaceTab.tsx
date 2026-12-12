@@ -5,10 +5,12 @@
 // after the race the results and the podium. Without one: how the crew's week
 // is going, the latest from the smack board, and the way to set a race.
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { useNavigate } from '@tanstack/react-router'
 import { CalendarDays, Flag, HandCoins, LogOut, Pencil, Trash2 } from 'lucide-react'
 import type { Crew } from '@cloud/community'
 import type { CrewRace, RaceEntry } from '@cloud/crew-race'
 import type { AvatarCard } from '@core/avatar/card'
+import { effortPct } from '@core/crew-race/calibrate'
 import { daysOut, resultsDueAt } from '@core/crew-race/card'
 import { hasHeights, type CourseHeights } from '@core/crew-race/info'
 import type { Route } from '@core/routes/model'
@@ -25,7 +27,7 @@ import { Card, CardBody, CardHeader } from '../../../ui/Card'
 import { Input, Select } from '../../../ui/form'
 import { Segmented } from '../../../ui/Segmented'
 import { useNow } from '../../../ui/useNow'
-import { useSettings } from '../../../stores/settings'
+import { patchSettings, settingsStore, useSettings } from '../../../stores/settings'
 import { useReducedMotion } from '../../../ui/use-reduced-motion'
 import { ElevationChart } from '../../routes/ElevationChart'
 import { RouteOutline } from '../../routes/RouteOutline'
@@ -34,9 +36,9 @@ import { CrewPulse } from './CrewPulse'
 import { RacePoster, type PosterRider } from './RacePoster'
 import { RaceLists } from './RaceLists'
 import { RaceSetup } from './RaceSetup'
-import { PastRaces } from './PastRaces'
 import { Podium, PredictionList, ProjectedLine, ResultsList } from './RaceStandings'
 import { RoadToRaceDay } from './RoadToRaceDay'
+import { ESTIMATE_WORDS, PACING_OPTIONS } from '../pacing'
 import { bookShown, type useCrewRace } from './use-crew-race'
 
 const CourseMap = lazy(() => import('./CourseMap').then((m) => ({ default: m.CourseMap })))
@@ -264,11 +266,22 @@ function Courses({ race }: { race: CrewRace }) {
   )
 }
 
+/** Where the effort the line is ridden at came from, in a sentence. */
+function effortWords(p: MyPrediction): string {
+  const share = effortPct(p.effort.share)
+  if (p.effort.from === 'own') return `Ridden at the effort you set, ${share} of FTP.`
+  if (p.effort.from === 'races') return `Ridden at ${share} of FTP, the effort your ${p.effort.races === 1 ? 'past race of this kind shows' : `${p.effort.races} past races of this kind show`}.`
+  if (p.effort.from === 'others') return `Ridden at ${share} of FTP, the usual for a race this long, moved by your races of other kinds.`
+  return `Ridden at ${share} of FTP, what riders in crews usually hold for a race this long.`
+}
+
 function MyPlan({ race }: { race: CrewRace }) {
+  const navigate = useNavigate()
+  const pacingStyle = useSettings((s) => s.community.prediction.pacing)
   const [p, setP] = useState<MyPrediction | null | 'no-rider' | undefined>(undefined)
   // worked out again when what it rides on changes (and every few minutes, for a new FTP or weight), not every time
-  // the race is fetched; at once when the rider adds a past race or turns one off
-  const pastRaces = useSettings((s) => JSON.stringify([s.community.pastRaces, s.community.pastRacesOff]))
+  // the race is fetched; at once when the rider adds a past race, turns one off or sets a number of their own
+  const pastRaces = useSettings((s) => JSON.stringify([s.community.pastRaces, s.community.pastRacesOff, s.community.prediction]))
   const basis = `${race.id}|${raceBasis(race)}`
   const tick = useNow(5 * 60_000)
   useEffect(() => {
@@ -290,7 +303,7 @@ function MyPlan({ race }: { race: CrewRace }) {
     )
   if (!p) return null
   const { pacing, avgPowerW, intensity } = p.prediction
-  const { setW, estimatedW, usedW } = p.ftp
+  const { setW, estimatedW, autoW, usedW } = p.ftp
   const bits = [pacing.upW ? `${pacing.upW} W up the climbs` : null, pacing.flatW ? `${pacing.flatW} W on the flat and rollers` : null, pacing.downW ? `${pacing.downW} W down the descents` : null].filter(Boolean)
   return (
     <div className="rounded-2xl border border-line p-3 text-sm" data-testid="race-my-plan">
@@ -298,12 +311,28 @@ function MyPlan({ race }: { race: CrewRace }) {
       <p className="text-ink-dim">
         {avgPowerW} W average ({Math.round(intensity * 100)} % of FTP){bits.length ? `: ${bits.join(', ')}` : ''}. Only you see this.
       </p>
-      {usedW !== setW && estimatedW !== null && (
+      <p className="mt-1 text-ink-dim" data-testid="race-effort-note">
+        {effortWords(p)}
+      </p>
+      {usedW !== autoW ? (
         <p className="mt-1 text-ink-dim" data-testid="race-ftp-note">
-          Paced from an FTP of {Math.round(usedW)} W, halfway between yours ({Math.round(setW)} W) and the {estimatedW} W your best efforts of the last 90 days show. A test settles it.
+          Paced from the FTP you set for racing, {Math.round(usedW)} W.
         </p>
+      ) : (
+        usedW !== setW &&
+        estimatedW !== null &&
+        p.ftp.estimatedFrom && (
+          <p className="mt-1 text-ink-dim" data-testid="race-ftp-note">
+            Paced from an FTP of {Math.round(usedW)} W, halfway between yours ({Math.round(setW)} W) and the {estimatedW} W {ESTIMATE_WORDS[p.ftp.estimatedFrom]}. A test settles it.
+          </p>
+        )
       )}
-      <PastRaces tuning={p.tuning} modelS={p.modelS} />
+      <div className="mt-3">
+        <Segmented ariaLabel="Pacing" value={pacingStyle} onChange={(v) => void patchSettings({ community: { prediction: { ...settingsStore.getState().community.prediction, pacing: v } } })} options={PACING_OPTIONS} />
+      </div>
+      <Button className="mt-2" variant="ghost" size="sm" onClick={() => void navigate({ to: '/community', search: { predictions: 'open' } })} data-testid="race-adjust">
+        Adjust everything that goes into your line: FTP, effort, weight, bike, past races and rides
+      </Button>
     </div>
   )
 }
