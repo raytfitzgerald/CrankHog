@@ -99,17 +99,20 @@ const r1 = (v: number | null | undefined) => (v === null || v === undefined ? nu
 /**
  * Everything the coach chat is given about the rider, read fresh for each
  * message: see src/core/ai/athlete-context.ts for what it holds. Every
- * stored ride, other sport, plan and calendar entry; never Strava data.
+ * stored ride, other sport, plan and calendar entry; never Strava data, and
+ * Garmin Connect's activities only when the rider allows it.
  */
-export async function coachContext(now = Date.now(), draft?: unknown, budget = CONTEXT_BUDGET): Promise<string> {
+export async function coachContext(now = Date.now(), draft?: unknown, budget = CONTEXT_BUDGET, opts: { garmin?: boolean } = {}): Promise<string> {
   const settings = settingsStore.getState()
+  // Garmin Connect's activities only with the rider's say-so (Settings → Coach), and never for Claude over MCP (it passes false)
+  const garmin = opts.garmin ?? settings.coach.garminData
   const [ftps, profile, curve, weeks, rides, activities, plans, schedule, marks, sessions, thresholds] = await Promise.all([
     ftpHistory(),
     currentProfile(now),
     powerCurve(),
-    weeklyLoad(6),
+    weeklyLoad(6, { garmin }),
     realRides(0),
-    otherActivities(0),
+    otherActivities(0, { garmin }),
     db().plans.toArray(),
     db().schedule.toArray(),
     db().dayMarks.toArray(),

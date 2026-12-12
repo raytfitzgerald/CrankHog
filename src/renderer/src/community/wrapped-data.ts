@@ -1,6 +1,6 @@
 // CrankHog Wrapped's data: the rider's year, read from this device's
 // database and worked out in core (src/core/community/wrapped.ts).
-import { isSyncedRide } from '@core/community/activity'
+import { isSyncedRide, sharesSynced } from '@core/community/activity'
 import { computeWrapped, wrappedRides, wrappedYearAt, type WrappedRides, type WrappedSummary } from '@core/community/wrapped'
 import { typeName } from '@core/sport/intervals-activity'
 import { coachPackOrNull } from '../coach/custom'
@@ -34,7 +34,7 @@ export async function loadWrapped(year: number, awardsThisYear = 0, opts: { forF
     d.journeys.toArray(),
   ])
   const { coach, community } = settingsStore.getState()
-  const synced = opts.forFriends && !community.shareSyncedRides ? [] : activities.filter(isSyncedRide)
+  const synced = opts.forFriends ? activities.filter((a) => sharesSynced(a, community)) : activities.filter(isSyncedRide)
   return computeWrapped(
     {
       rides: wrappedRides(

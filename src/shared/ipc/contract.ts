@@ -210,6 +210,18 @@ export const CloudStatusSchema = z.object({
 export type CloudStatus = z.infer<typeof CloudStatusSchema>
 const CloudResult = z.object({ ok: z.boolean(), error: z.string().optional(), code: z.string().optional() })
 
+/**
+ * Garmin Connect through the rider's CrankHog account (src/cloud/garmin.ts): whether they're connected, Garmin's
+ * consent page to open, disconnecting, and the activities Garmin pushed since a server counter. No token ever comes.
+ */
+export const GarminOpSchema = z.discriminatedUnion('op', [
+  z.object({ op: z.literal('status') }),
+  z.object({ op: z.literal('start') }),
+  z.object({ op: z.literal('disconnect') }),
+  z.object({ op: z.literal('activities'), since: z.number().int().min(0) }),
+])
+export type GarminOp = z.infer<typeof GarminOpSchema>
+
 /** Friends, the feed, kudos, comments and challenges (src/cloud/community.ts): one channel, one op per call. */
 const ActivityPushSchema = z.object({
   rideId: z.string().min(1).max(80),
@@ -792,6 +804,7 @@ export const invoke = {
   /** Main's own pass on the Mac (keys and tokens, files, the upload outbox); the page runs it next to its own. */
   /** A community call (see CommunityOpSchema); `data` is what src/cloud/community.ts returns for the op. */
   'community': { req: CommunityOpSchema, res: CloudResult.extend({ data: z.unknown().optional() }) },
+  'garmin': { req: GarminOpSchema, res: CloudResult.extend({ data: z.unknown().optional() }) },
   'cloud.syncMain': { req: z.object({ allowDeletes: z.array(CloudKind).max(10).optional() }), res: CloudResult },
   /** Watching a friend ride, live (see WatchOpSchema): what the rooms say comes back as watch.heard. */
   'watch': {

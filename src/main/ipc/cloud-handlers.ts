@@ -4,6 +4,7 @@
 // token, a key or a file.
 import { toCloudError } from '@cloud/api'
 import { runCommunityOp } from '@cloud/community-ops'
+import { runGarminOp } from '@cloud/garmin'
 import type { CloudService } from '../cloud/service'
 import { handle } from './register'
 
@@ -43,4 +44,5 @@ export function registerCloudHandlers(cloud: CloudService): void {
   handle('cloud.getBlob', ({ path }) => result(async () => ({ bytes: new Uint8Array(await api().getBlob(path)) })))
   handle('cloud.removeBlobs', ({ paths }) => result(async () => (await api().removeBlobs(paths), {})))
   handle('community', (op) => result(async () => ({ data: await runCommunityOp(api().community, op) })))
+  handle('garmin', (op) => result(async () => ({ data: await runGarminOp(api().garmin, op) })))
 }

@@ -8,6 +8,8 @@ import { db, type OtherActivity } from '../db/db'
 
 /** intervals.icu activity ids the rider removed here, so a sync doesn't bring them back. */
 export const HIDDEN_KEY = 'intervals.activities.hidden'
+/** Garmin Connect activity ids the rider removed here, so they don't come back (plan/garmin-activities.ts). */
+export const GARMIN_HIDDEN_KEY = 'garmin.activities.hidden'
 
 /** The FIT sport an activity entered by hand is stored under, so icons and names work as for imports. */
 const FIT_SPORT: Record<SportGroup, string> = { ride: 'cycling', run: 'running', swim: 'swimming', other: 'generic' }
@@ -70,20 +72,23 @@ export async function updateManualActivity(id: string, input: ManualActivityInpu
   await db().activities.put({ ...old, ...fields(input), startedAt })
 }
 
-/** Removes an activity. One from intervals.icu is remembered, so the next sync leaves it out. */
-export async function removeActivity(a: Pick<OtherActivity, 'id' | 'source' | 'externalId'>): Promise<void> {
+/** Removes an activity. One from intervals.icu or Garmin Connect is remembered, so the next sync leaves it out. */
+export async function removeActivity(a: Pick<OtherActivity, 'id' | 'source' | 'externalId' | 'garminId'>): Promise<void> {
+  const remember = async (key: string, id: string) => {
+    const row = await db().kv.get(key)
+    const hidden = Array.isArray(row?.value) ? (row.value as string[]) : []
+    if (!hidden.includes(id)) await db().kv.put({ key, value: [...hidden, id] })
+  }
   await db().transaction('rw', db().activities, db().kv, async () => {
-    if (a.externalId) {
-      const row = await db().kv.get(HIDDEN_KEY)
-      const hidden = Array.isArray(row?.value) ? (row.value as string[]) : []
-      if (!hidden.includes(a.externalId)) await db().kv.put({ key: HIDDEN_KEY, value: [...hidden, a.externalId] })
-    }
+    if (a.externalId) await remember(HIDDEN_KEY, a.externalId)
+    if (a.garminId) await remember(GARMIN_HIDDEN_KEY, a.garminId)
     await db().activities.delete(a.id)
   })
 }
 
 /** What removing an activity means, for the confirmation. */
 export function removeWarning(a: Pick<OtherActivity, 'source' | 'externalId'>): string {
+  if (a.source === 'garmin') return 'Remove it from the calendar? It won’t come back from Garmin Connect.'
   if (a.source === 'intervals' || a.externalId) return 'Remove it from the calendar? It won’t come back from intervals.icu.'
   if (a.source === 'manual') return 'Remove it from the calendar? This can’t be undone.'
   return 'Remove it from the calendar? Importing its file again brings it back.'

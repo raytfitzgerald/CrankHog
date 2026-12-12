@@ -57,6 +57,12 @@ export const CoachPrefsSchema = z.object({
   onRoad: z.enum(['alongside', 'average', 'target', 'off']).default('alongside'),
   /** What every coach should know, in the rider's words: sent with each chat, debrief and fitness overview, whoever the coach is. */
   notes: z.string().max(4000).default(''),
+  /**
+   * Let my coach see Garmin data: Garmin Connect's activities go to the rider's AI provider with the coach chat,
+   * debriefs, fitness overview and crew race notes. Off until the rider turns it on, and turning it off stops it at once
+   * (Garmin's agreement §15.10; crankhog.app/privacy/#garmin-ai). Claude over MCP never gets them, whatever it says.
+   */
+  garminData: z.boolean().default(false),
 })
 
 export const FuelingPrefsSchema = z.object({
@@ -267,6 +273,11 @@ export const CommunityPrefsSchema = z.object({
    * off never turns itself back on.
    */
   shareSyncedRides: z.boolean().default(true),
+  /**
+   * Rides Garmin Connect brought in count the same way, shown as from Garmin with the device (Settings → Community →
+   * Rides from Garmin).
+   */
+  shareGarminRides: z.boolean().default(true),
   /** The version of the Community terms this rider agreed to (core/community/safety.ts); null until they do. */
   termsAgreed: z.string().max(20).nullable().default(null),
   /** The terms version the question at launch asked about, answered either way: it asks once per version. */

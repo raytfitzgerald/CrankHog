@@ -106,6 +106,8 @@ export async function syncIntervalsActivities(now = Date.now(), opts: { full?: b
     await d.activities.bulkPut(rows)
     for (const a of plan.attach) await d.activities.update(a.id, { externalId: a.externalId, icuLoad: a.icuLoad })
     for (const f of plan.fill) await d.activities.update(f.id, { climbM: f.climbM, elapsedS: f.elapsedS })
+    // a Garmin row of the same activity takes intervals.icu's load, eFTP and anything Garmin didn't send
+    for (const { id, ...fields } of plan.enrich) await d.activities.update(id, fields)
     // a ride already in the history with no power (a file without it) takes intervals.icu's load, so fitness counts it
     for (const r of rides) {
       if (r.simulated || r.tss !== null || r.icuLoad != null) continue

@@ -43,7 +43,8 @@ export async function runTool(name: string, args: unknown, now = Date.now()): Pr
   try {
     switch (name as McpToolName) {
       case 'get_training':
-        return ok(await coachContext(now))
+        // never Garmin Connect's activities: Garmin hasn't approved Claude (its agreement §5.2(o))
+        return ok(await coachContext(now, undefined, undefined, { garmin: false }))
       case 'get_calendar':
         return await calendar(args as CalendarQuery, now)
       case 'list_workouts':

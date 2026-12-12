@@ -29,6 +29,9 @@ const OPTIONS: { key: keyof SharePrefs; label: string; hint: string }[] = [
   { key: 'notes', label: 'Notes and debrief', hint: 'Your effort rating, your notes, and the coach’s debrief.' },
 ]
 
+const GARMIN_RIDES_HINT =
+  'Rides Garmin Connect sends here (Settings, Integrations) count the same way, each shown as from Garmin with the device it was recorded on: time, distance and climbing, never a map, power, energy, heart rate or a page to open. Off takes the ones already shared down.'
+
 const SYNCED_RIDES_HINT =
   'Rides you do outside CrankHog, outdoors or in another app, that intervals.icu syncs here (Settings, Connections). Their time, distance and climbing count on friends’ boards, in challenges and duels, in your crew’s race hours and in your year in review. Never a map, power, heart rate or the ride’s own name, and they don’t go in the feed. Off takes the ones already shared down.'
 
@@ -294,6 +297,14 @@ export function CommunitySection() {
             disabled={!prefs.shareRides}
             onChange={(v) => void save({ shareSyncedRides: v })}
             label={prefs.shareSyncedRides ? 'On' : 'Off'}
+          />
+        </Field>
+        <Field label="Rides from Garmin" hint={GARMIN_RIDES_HINT}>
+          <Switch
+            checked={prefs.shareGarminRides}
+            disabled={!prefs.shareRides}
+            onChange={(v) => void save({ shareGarminRides: v })}
+            label={prefs.shareGarminRides ? 'On' : 'Off'}
           />
         </Field>
         {msg && (

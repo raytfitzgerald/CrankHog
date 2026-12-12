@@ -52,7 +52,8 @@ export interface ContextActivity {
   trainingEffect: { aerobic: number; anaerobic: number | null } | null
   effort?: Effort
   notes?: string
-  source?: 'fit' | 'intervals' | 'manual'
+  /** Garmin Connect's rows reach the coach only with Settings → Coach → Let my coach see Garmin data on (renderer ai/client.ts). */
+  source?: 'fit' | 'intervals' | 'manual' | 'garmin'
   /** From intervals.icu: metres climbed, average and normalized watts, its eFTP as of a ride, and a trainer ride. */
   climbM?: number | null
   avgW?: number | null

@@ -203,6 +203,24 @@ A free project pauses after a week with no requests. Riders see "Couldn't reach 
 
    Strava lets the app connect 10 riders until it reviews it (the count is on strava.com/settings/api; Disconnect in CrankHog revokes, which should free a place). For more, fill in Strava's Developer Program form (share.hsforms.com/1VXSwPUYqSH6IxK0y51FjHwcnkd8) with screenshots of the Connect with Strava button. Riders on their own API app carry on as they were. A build without a cloud project offers only that.
 
+9. **Garmin Connect.** CrankHog is in Garmin's Connect Developer Program (Starter access, December 2026: up to 1,000 riders, push only, no history; the app is **CrankHog** in developerportal.garmin.com, account crankhogapp@gmail.com, with the Activity, Training and Courses APIs). Garmin only talks to a server: the `garmin-oauth` Edge Function does the sign-in (PKCE, the verifier kept in `garmin_pending`), keeps the tokens in Vault as `garmin/<user_id>/access` and `/refresh` (out of `get_my_secrets`' reach, so no app holds them), takes Garmin's pushes, and disconnects (`supabase/functions/garmin-oauth/`, `supabase/migrations/*_garmin.sql`). Activities land in `garmin_activities` as summaries only (core/sport/garmin-activity.ts `GarminSummary`: never GPS or samples), and each device reads the new ones (`src/renderer/src/plan/garmin-activities.ts`). Garmin's documents and credentials are confidential: keep them out of this public repo, and add anyone who works on it under Manage Company → Members in the portal first.
+   - Secrets (**Edge Functions → Secrets**): `GARMIN_CLIENT_ID` and `GARMIN_CLIENT_SECRET`, from the portal's app page (Show key). Optional: `GARMIN_REDIRECT_URI` (default `<project>/functions/v1/garmin-oauth/callback`, which must be the portal's OAuth redirect URL exactly) and `GARMIN_DONE_URL` (default `https://crankhog.app/garmin/`, the page the browser lands on).
+   - Deploy it with JWT checks off (Garmin's redirect and pushes carry no CrankHog session; the rider's own calls are checked in the function):
+
+     ```bash
+     npx supabase@3.4.0 functions deploy garmin-oauth --no-verify-jwt
+     ```
+
+   - In Garmin's API Tools (apis.garmin.com/tools/endpoints, signed in with the client ID and secret), point these at `<project>/functions/v1/garmin-oauth/webhook`, enabled, push: **Activities**, **Activity Details**, **Manually Updated Activities**, **Deregistrations** and **User Permissions**. Leave Activity Files and Move IQ off. A new domain gets a security review there of 24 to 48 hours.
+   - Check it answers: a push for another client is refused (401), and a start without a session asks for one (401); 503 means the secrets aren't set:
+
+     ```bash
+     curl -s -o /dev/null -w '%{http_code}\n' -X POST "$CRANKHOG_SUPABASE_URL/functions/v1/garmin-oauth/webhook" -H 'garmin-client-id: nope' -d '{}'
+     curl -s -o /dev/null -w '%{http_code}\n' -X POST "$CRANKHOG_SUPABASE_URL/functions/v1/garmin-oauth" -H 'content-type: application/json' -d '{"op":"start"}'
+     ```
+
+   Garmin reviews a Starter app as it grows and may hold new connections until then; it needs the public site and privacy policy (crankhog.app/privacy/#garmin), which bind the build: the coach sees Garmin data only with Settings → Coach → Let my coach see Garmin data on, Claude over MCP never does, friends see Garmin rides credited to Garmin and the device, and disconnecting deletes everything.
+
 ## Developing and testing
 
 Tests never touch the hosted project. The regular suite uses fakes; the live checks need a local stack in Docker:

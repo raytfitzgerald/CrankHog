@@ -236,6 +236,13 @@ export function CoachSection() {
         >
           <CoachNotes notes={c.notes} onSave={(notes) => set({ notes })} />
         </Field>
+        {/* Garmin's agreement §15.10: an AI transparency statement and consent the rider gives and can take back (crankhog.app/privacy/#garmin-ai) */}
+        <Field
+          label="Let my coach see Garmin data"
+          hint="Summaries of your activities from Garmin Connect (sport, date, time, distance, heart rate, power, load and device) go to your AI provider with chats, debriefs, the fitness overview and crew race notes, so the coach can answer about them and plan around them. Off, they’re left out of everything the AI gets. Claude Desktop and Claude Code never get them. Garmin data is never used to train AI."
+        >
+          <Switch checked={c.garminData} onChange={(v) => set({ garminData: v })} label={c.garminData ? 'On' : 'Off'} />
+        </Field>
         {ai && (
           <Field label="Use AI for fresh lines" hint="At the start of each ride, asks your AI provider for new lines in this persona's style. If the AI is slow or says no, the canned lines carry the ride.">
             <Switch checked={c.useAi} onChange={(v) => set({ useAi: v })} label={c.useAi ? 'On' : 'Off'} />

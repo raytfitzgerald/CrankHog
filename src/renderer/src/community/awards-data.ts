@@ -23,7 +23,7 @@ import { CATALOGUE, loadCourse } from '../journeys/catalogue'
 import { upcomingEvents } from '../plan/day-marks-repo'
 import { patchSettings, settingsStore } from '../stores/settings'
 import { loadWrapped, wrappedYear } from './wrapped-data'
-import { isSyncedRide } from '@core/community/activity'
+import { sharesSynced } from '@core/community/activity'
 
 const DAY = 86_400_000
 /** Minutes east of UTC on this device at t: DST as it was then, not as it is today. */
@@ -173,11 +173,11 @@ export async function myCard(social: AwardSocial | null, now = Date.now(), statu
   const awardsInYear = year === null ? 0 : earned.filter((a) => new Date(a.at).getFullYear() === year).length
   const wrapped = year === null ? null : await loadWrapped(year, awardsInYear, { forFriends: true }).catch(() => null)
   const wrappedOwn = year === null ? null : await loadWrapped(year, awardsInYear, { forFriends: true, rides: 'crankhog' }).catch(() => null)
-  // rides synced from intervals.icu count in the totals and the year of squares while the rider shares them, with no
-  // energy: the card's kJ rising by one ride, over its time, would give its average power away
-  const synced = prefs.shareSyncedRides
-    ? others.filter(isSyncedRide).map((a) => ({ startedAt: a.startedAt, movingS: a.movingS, distanceM: a.distanceM ?? 0, elevationGainM: a.climbM ?? null, kj: 0, mmp: [] }))
-    : []
+  // rides synced from intervals.icu or Garmin Connect count in the totals and the year of squares while the rider shares
+  // them, with no energy: the card's kJ rising by one ride, over its time, would give its average power away
+  const synced = others
+    .filter((a) => sharesSynced(a, prefs))
+    .map((a) => ({ startedAt: a.startedAt, movingS: a.movingS, distanceM: a.distanceM ?? 0, elevationGainM: a.climbM ?? null, kj: 0, mmp: [] }))
   return buildProfileCard({
     now,
     rides: [...rides.filter((r) => !r.simulated), ...synced],

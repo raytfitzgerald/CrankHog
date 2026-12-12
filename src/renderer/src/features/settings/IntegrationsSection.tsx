@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, ExternalLink, FolderOpen } from 'lucide-react'
+import { CheckCircle2, FolderOpen } from 'lucide-react'
 import type { RideSummary } from '@core/ride/types'
 import type { InvokeRes } from '@shared/ipc/contract'
 import { stravaBackfillRides } from '../../db/rides-repo'
@@ -10,6 +10,7 @@ import { Field, Input, Section, Switch } from '../../ui/form'
 import { RideDescriptionFields } from './RideDescriptionFields'
 import { GoogleCalendarSection } from './GoogleCalendarSection'
 import { ClaudeSection } from './ClaudeSection'
+import { GarminSection } from './GarminSection'
 import { StravaBackfillDialog } from './StravaBackfillDialog'
 import { ServiceTitle } from './ServiceTitle'
 import stravaCompatible from './brands/strava-compatible-orange.svg'
@@ -201,13 +202,7 @@ export function IntegrationsSection() {
         />
       </Section>
 
-      <Section title="Garmin Connect" description="Garmin has no public upload API for individuals, and the unofficial login libraries broke in 2026. Import the FIT file by hand: it takes 10 seconds.">
-        <Field label="Import">
-          <Button size="sm" onClick={() => open('https://connect.garmin.com/modern/import-data')}>
-            <ExternalLink className="size-3.5" /> Open Garmin Connect import
-          </Button>
-        </Field>
-      </Section>
+      <GarminSection />
 
       <Section title={<ServiceTitle icon={intervalsIcon} name="intervals.icu" />} description="Optional. Uses your personal API key (Settings → Developer Settings on intervals.icu).">
         {icu?.configured ? (
@@ -239,7 +234,7 @@ export function IntegrationsSection() {
         </Field>
         <Field
           label="Completed activities"
-          hint="Runs, swims, squash and outdoor rides recorded on your Garmin show on the Calendar and count in weekly volume and fitness. Turning it on brings in the last 90 days; after that it checks at launch and every two hours. Connect Garmin to intervals.icu directly: activities it got from Strava can't be shared. Like everything kept in CrankHog, they go to your AI provider when you chat."
+          hint="Runs, swims, squash and outdoor rides recorded on your Garmin show on the Calendar and count in weekly volume and fitness. Turning it on brings in the last 90 days; after that it checks at launch and every two hours. Connect Garmin to intervals.icu directly: activities it got from Strava can't be shared. With Garmin Connect connected above too, an activity Garmin sent comes in once, as Garmin's. Like everything kept in CrankHog, they go to your AI provider when you chat (Garmin's only if you allow it)."
         >
           <Switch checked={intervalsSync.activities} disabled={!icu?.configured} onChange={(v) => void patchSettings({ intervalsSync: { ...intervalsSync, activities: v } })} label={intervalsSync.activities ? 'On' : 'Off'} />
           {intervalsSync.activities && lastSync && (
