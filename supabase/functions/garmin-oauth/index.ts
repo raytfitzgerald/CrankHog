@@ -65,4 +65,8 @@ const app =
 
 const defer = typeof EdgeRuntime !== 'undefined' ? (p: Promise<unknown>) => EdgeRuntime!.waitUntil(p) : undefined
 
-Deno.serve((req) => handle(req, { app, db, defer }))
+// not set up: say which setting is missing (its name only), so whoever sets the secrets can tell
+const missing = [!clientId && 'GARMIN_CLIENT_ID', !clientSecret && 'GARMIN_CLIENT_SECRET', !url && 'SUPABASE_URL', !key && 'a service role key'].filter(Boolean).join(', ')
+const notSetUp = () => new Response(JSON.stringify({ message: `Garmin Connect isn’t set up on this server (missing ${missing})` }), { status: 503, headers: { 'content-type': 'application/json' } })
+
+Deno.serve((req) => (app ? handle(req, { app, db, defer }) : notSetUp()))

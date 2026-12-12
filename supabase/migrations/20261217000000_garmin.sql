@@ -1,5 +1,5 @@
 -- Garmin Connect (December 2026). A rider with a CrankHog account connects their Garmin account in
--- Settings → Integrations; Garmin then pushes each activity they record to the garmin-oauth Edge Function
+-- Settings → Connections; Garmin then pushes each activity they record to the garmin-oauth Edge Function
 -- (supabase/functions/garmin-oauth), which keeps a summary of it here for the rider's devices to read
 -- (src/renderer/src/plan/garmin-activities.ts). Never the GPS track or the samples: only the numbers in
 -- core/sport/garmin-activity.ts `GarminSummary`.
