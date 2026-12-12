@@ -11,6 +11,10 @@ import { RideDescriptionFields } from './RideDescriptionFields'
 import { GoogleCalendarSection } from './GoogleCalendarSection'
 import { ClaudeSection } from './ClaudeSection'
 import { StravaBackfillDialog } from './StravaBackfillDialog'
+import { ServiceTitle } from './ServiceTitle'
+import stravaCompatible from './brands/strava-compatible-orange.svg'
+import stravaConnectButton from './brands/strava-connect-orange.svg'
+import intervalsIcon from './brands/intervals-icu.png'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { lastActivitySync } from '../../plan/intervals-activities'
 import { stravaHint } from '../calendar/sync-text'
@@ -134,7 +138,16 @@ export function IntegrationsSection() {
 
   return (
     <>
-      <Section title="Strava" description="CrankHog uploads your rides as Virtual Rides. It never reads anything from Strava.">
+      <Section
+        title={
+          // Strava's rules: its logo apart from CrankHog's, unaltered, and no bigger than the words around it
+          <span className="flex flex-wrap items-center justify-between gap-3">
+            <span>Strava</span>
+            <img src={stravaCompatible} alt="Compatible with Strava" className="h-5 w-auto" />
+          </span>
+        }
+        description="CrankHog uploads your rides as Virtual Rides. It never reads anything from Strava."
+      >
         {strava?.connected ? (
           <Field label="Status" hint={strava.via === 'crankhog' ? 'Through CrankHog’s Strava app.' : 'Through your own Strava API app.'}>
             <div className="flex items-center gap-3 pt-2 text-sm">
@@ -148,9 +161,10 @@ export function IntegrationsSection() {
           <>
             <Field label="Connect" hint="Any Strava account works, free or subscribed. You approve it on Strava’s own page.">
               <div className="flex flex-wrap items-center gap-2 pt-1">
-                <Button size="sm" variant="primary" disabled={busy} onClick={() => void connect('crankhog')} data-testid="strava-connect">
-                  Connect with Strava
-                </Button>
+                {/* Strava's own Connect with Strava button, as its brand rules ask; it opens Strava's authorize page */}
+                <button type="button" className="no-drag rounded-md disabled:opacity-50" disabled={busy} onClick={() => void connect('crankhog')} data-testid="strava-connect">
+                  <img src={stravaConnectButton} alt="Connect with Strava" className="h-12 w-auto" />
+                </button>
                 <Button size="sm" variant="ghost" aria-expanded={ownOpen} onClick={() => setOwnOpen((o) => !o)} data-testid="strava-own-app">
                   Use your own Strava API app instead
                 </Button>
@@ -192,7 +206,7 @@ export function IntegrationsSection() {
         </Field>
       </Section>
 
-      <Section title="intervals.icu" description="Optional. Uses your personal API key (Settings → Developer Settings on intervals.icu).">
+      <Section title={<ServiceTitle icon={intervalsIcon} name="intervals.icu" />} description="Optional. Uses your personal API key (Settings → Developer Settings on intervals.icu).">
         {icu?.configured ? (
           <Field label="Status">
             <div className="flex items-center gap-3 pt-2 text-sm">

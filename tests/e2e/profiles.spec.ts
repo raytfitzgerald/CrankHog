@@ -33,10 +33,10 @@ test('a second profile keeps its own data, and switching opens it in its own fol
     await ctx.page.getByTestId('add-profile').click()
     const reg = JSON.parse(readFileSync(join(base, 'profiles.json'), 'utf8')) as { profiles: { id: string; name: string | null }[] }
     const jo = reg.profiles.find((p) => p.name === 'Jo')!.id
-    // a link to another Settings tab works while Settings is open: Integrations, then Who's riding? from the sidebar,
+    // a link to another Settings tab works while Settings is open: Connections, then Who's riding? from the sidebar,
     // then Manage profiles lands on Athlete & FTP with Profiles in view (the sign-in question's "Add a profile for
     // them" takes the same path, `?tab=profiles`, from before Profiles was folded into Athlete & FTP)
-    await ctx.page.getByRole('tab', { name: 'Integrations' }).click()
+    await ctx.page.getByRole('tab', { name: 'Connections' }).click()
     await expect(ctx.page.getByTestId('rider-name')).toHaveCount(0)
     await ctx.page.getByTestId('switch-profile').click()
     await expect(ctx.page.getByTestId('who-is-riding')).toBeVisible()

@@ -52,7 +52,7 @@ test('Settings: Connect with Strava goes through CrankHog’s app, with no API a
     }
   })
   await page.getByRole('link', { name: 'Settings', exact: true }).click()
-  await page.getByRole('tab', { name: 'Integrations' }).click()
+  await page.getByRole('tab', { name: 'Connections' }).click()
   const connect = page.getByTestId('strava-connect')
   await expect(connect).toHaveText('Connect with Strava')
   await expect(page.getByPlaceholder('123456')).toHaveCount(0) // the rider's own app is folded away

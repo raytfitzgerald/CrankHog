@@ -22,8 +22,8 @@ import { useCloud } from '../../cloud/runtime'
 import { ProfilesSection } from '../profiles/ProfilesSection'
 
 const PROFILES_ANCHOR = 'settings-profiles'
-/** Tabs that became part of another, and where they are now: older links (`?tab=profiles`) still land there. */
-const FOLDED: Record<string, string> = { profiles: 'athlete' }
+/** Tabs that became part of another or were renamed, and where they are now: older links (`?tab=profiles`) still land there. */
+const FOLDED: Record<string, string> = { profiles: 'athlete', integrations: 'connections' }
 
 const ALL_TABS = [
   // only in builds that carry a cloud project
@@ -42,7 +42,7 @@ const ALL_TABS = [
       </>
     ),
   },
-  { id: 'integrations', label: 'Integrations', icon: Link2, el: <IntegrationsSection /> },
+  { id: 'connections', label: 'Connections', icon: Link2, el: <IntegrationsSection /> },
   { id: 'trainer', label: 'Trainer feel', icon: SlidersHorizontal, el: <TrainerSection /> },
   { id: 'coach', label: 'Coach', icon: Megaphone, el: <CoachSection /> },
   // only in builds that carry a cloud project

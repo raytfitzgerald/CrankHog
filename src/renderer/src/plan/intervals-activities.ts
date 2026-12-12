@@ -2,7 +2,7 @@
 // squash games and outdoor rides recorded on a Garmin and synced there. The
 // rules are in @core/sport/intervals-activity; this fetches, applies the
 // result in one transaction, and runs it on a schedule while the rider has
-// it turned on (Settings, Integrations).
+// it turned on (Settings, Connections).
 //
 // Activities intervals.icu got from Strava can't be passed on (Strava's API
 // terms), so they are only counted, and the rider is told to connect Garmin

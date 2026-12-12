@@ -30,7 +30,7 @@ const OPTIONS: { key: keyof SharePrefs; label: string; hint: string }[] = [
 ]
 
 const SYNCED_RIDES_HINT =
-  'Rides you do outside CrankHog, outdoors or in another app, that intervals.icu syncs here (Settings, Integrations). Their time, distance and climbing count on friends’ boards, in challenges and duels, in your crew’s race hours and in your year in review. Never a map, power, heart rate or the ride’s own name, and they don’t go in the feed. Off takes the ones already shared down.'
+  'Rides you do outside CrankHog, outdoors or in another app, that intervals.icu syncs here (Settings, Connections). Their time, distance and climbing count on friends’ boards, in challenges and duels, in your crew’s race hours and in your year in review. Never a map, power, heart rate or the ride’s own name, and they don’t go in the feed. Off takes the ones already shared down.'
 
 /** The riders you blocked, each with Unblock. */
 function BlockedRiders() {
