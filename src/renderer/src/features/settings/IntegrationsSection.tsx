@@ -134,17 +134,6 @@ export function IntegrationsSection() {
 
   return (
     <>
-      <Section title="Ride files" description="Every finished ride is saved as a .fit file. Point this at iCloud Drive or Dropbox for free syncing.">
-        <Field label="Save FIT files to">
-          <div className="flex items-center gap-2">
-            <code className="truncate rounded-lg bg-panel-2 px-3 py-2 text-xs">{exportDir}</code>
-            <Button size="sm" onClick={() => void bridge().invoke('files.chooseExportDir', {}).then(refresh)}>
-              <FolderOpen className="size-3.5" /> Change
-            </Button>
-          </div>
-        </Field>
-      </Section>
-
       <Section title="Strava" description="CrankHog uploads your rides as Virtual Rides. It never reads anything from Strava.">
         {strava?.connected ? (
           <Field label="Status" hint={strava.via === 'crankhog' ? 'Through CrankHog’s Strava app.' : 'Through your own Strava API app.'}>
@@ -246,6 +235,17 @@ export function IntegrationsSection() {
 
       {!__CRANKHOG_WEB__ && <GoogleCalendarSection />}
       {!__CRANKHOG_WEB__ && <ClaudeSection />}
+
+      <Section title="Ride files" description="Every finished ride is saved as a .fit file. Point this at iCloud Drive or Dropbox for free syncing.">
+        <Field label="Save FIT files to">
+          <div className="flex items-center gap-2">
+            <code className="truncate rounded-lg bg-panel-2 px-3 py-2 text-xs">{exportDir}</code>
+            <Button size="sm" onClick={() => void bridge().invoke('files.chooseExportDir', {}).then(refresh)}>
+              <FolderOpen className="size-3.5" /> Change
+            </Button>
+          </div>
+        </Field>
+      </Section>
     </>
   )
 }
