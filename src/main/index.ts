@@ -27,6 +27,8 @@ import { SettingsStore } from './store/settings-store'
 import { runSelfTestIfRequested } from './selftest'
 import { UpdateService } from './updater/update-service'
 import { loadUpdater } from './updater/electron-updater'
+import { crankhogDocuments, profilesBase } from './profiles'
+import { registerProfileHandlers } from './ipc/profile-handlers'
 
 // ---- pre-ready setup -------------------------------------------------------
 app.setName('CrankHog')
@@ -68,6 +70,7 @@ void app.whenReady().then(() => {
   registerDeviceHandlers({ settings, chooser })
   const journal = new JournalStore(app.getPath('userData'))
   registerRideHandlers({ journal, settings })
+  registerProfileHandlers({ settings, riding: () => journal.riding })
   // Keychain-backed encryption; E2E runs use a plain cipher so tests never touch the Keychain.
   const cipher: Cipher = env.isTest
     ? { isAvailable: () => true, encrypt: (s) => Buffer.from(s, 'utf8'), decrypt: (b) => b.toString('utf8') }
@@ -79,7 +82,7 @@ void app.whenReady().then(() => {
     secrets,
     settings,
     userData: app.getPath('userData'),
-    documents: () => join(app.getPath('documents'), 'CrankHog'),
+    documents: crankhogDocuments,
     exportDir: () => settings.get().exportDir ?? defaultExportDir(),
     trash: (path) => shell.trashItem(path),
     onStatus: (status) => mainWindow && emit(mainWindow.webContents, 'cloud.status', status),
@@ -120,7 +123,8 @@ void app.whenReady().then(() => {
     })
   registerUpdateHandlers(updates)
   registerVoiceHandlers({
-    userData: app.getPath('userData'),
+    // one download for every profile on this Mac
+    userData: profilesBase(),
     onStatus: (status) => mainWindow && emit(mainWindow.webContents, 'voices.status', status),
     // a ride's journal is open from its start to its finish (and closed if the page goes away)
     hold: () => holdForRide(journal.riding, settings.get().coach),

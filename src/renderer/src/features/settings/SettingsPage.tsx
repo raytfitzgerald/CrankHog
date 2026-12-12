@@ -1,6 +1,6 @@
 import { Tabs } from 'radix-ui'
 import { useSearch } from '@tanstack/react-router'
-import { Bot, Cloud, Database, Gauge, HeartHandshake, Info, Link2, MapPinned, Maximize2, Megaphone, Smartphone, SlidersHorizontal, SunMoon, Users } from 'lucide-react'
+import { Bot, Cloud, Database, Gauge, HeartHandshake, Info, Link2, MapPinned, Maximize2, Megaphone, Smartphone, SlidersHorizontal, SunMoon, Users, UsersRound } from 'lucide-react'
 import { PageHeader } from '../../ui/PageHeader'
 import { AthleteSection } from './AthleteSection'
 import { TrainerSection } from './TrainerSection'
@@ -18,11 +18,14 @@ import { BetaBadge } from '../../ui/BetaBadge'
 import { AccountSection } from './AccountSection'
 import { CommunitySection } from './CommunitySection'
 import { useCloud } from '../../cloud/runtime'
+import { ProfilesSection } from '../profiles/ProfilesSection'
 
 const ALL_TABS = [
   // only in builds that carry a cloud project
   { id: 'account', label: 'Account', icon: Cloud, el: <AccountSection /> },
   { id: 'athlete', label: 'Athlete & FTP', icon: Gauge, el: <AthleteSection /> },
+  // everyone who rides on this device, each with a CrankHog of their own
+  { id: 'profiles', label: 'Profiles', icon: UsersRound, el: <ProfilesSection /> },
   { id: 'trainer', label: 'Trainer feel', icon: SlidersHorizontal, el: <TrainerSection /> },
   { id: 'coach', label: 'Coach', icon: Megaphone, el: <CoachSection /> },
   { id: 'integrations', label: 'Integrations', icon: Link2, el: <IntegrationsSection /> },

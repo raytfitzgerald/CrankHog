@@ -6,11 +6,12 @@ import { CloudApi, toCloudError, type CloudConfig } from '@cloud/api'
 import type { CloudStatus, EventChannel, EventMap, InvokeChannel, InvokeReq, InvokeRes } from '@shared/ipc/contract'
 import { syncPhoneFiles } from '../cloud/phone-files'
 import { runCommunityOp } from '@cloud/community-ops'
+import { profileKey } from './web-profiles'
 
 declare const __CRANKHOG_CLOUD__: CloudConfig | null | undefined
 
-/** Keys keep the 'freegaz.web.' prefix like every other key the web build stores. */
-const SESSION_PREFIX = 'freegaz.web.cloud.'
+/** Keys keep the 'freegaz.web.' prefix like every other key the web build stores; each profile signs in on its own (web-profiles.ts). */
+const SESSION_PREFIX = profileKey('freegaz.web.cloud.')
 
 const sessionStorageAdapter = {
   getItem: (k: string) => {
