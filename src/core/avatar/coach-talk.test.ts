@@ -125,6 +125,15 @@ describe('the coach roaming the infield', () => {
     expect(during.at(-1)!.pose.look).toBe(0)
   })
 
+  it('draws nothing new while they stand idle but breathe and blink (no propeller turning)', () => {
+    const clock = new CoachClock(11, 0, { roam: false })
+    const moments = run(clock, 0, 10_000, 30)
+    for (const m of moments) expect(m.pose.spin).toBe(0)
+    // the pose changes a few times a second at most, not every frame
+    const changes = moments.filter((m, i) => i > 0 && JSON.stringify(m.pose) !== JSON.stringify(moments[i - 1]!.pose)).length
+    expect(changes).toBeLessThan(moments.length / 3)
+  })
+
   it('holds still when told not to roam', () => {
     const clock = new CoachClock(11, 0, { roam: false })
     const moments = run(clock, 0, 60_000, 100)

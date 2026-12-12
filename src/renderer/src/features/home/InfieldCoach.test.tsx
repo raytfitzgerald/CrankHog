@@ -17,12 +17,13 @@ describe('the coach’s bubble', () => {
     const { container } = render(<CoachBubble talk={talk} name="Drill Sergeant" />)
     expect(screen.queryByTestId('hero-coach')).toBeNull()
     // the bubble's room is kept before the first line, so the page doesn't move when it comes
-    expect(container.firstElementChild!.className).toContain('min-h-24')
+    expect(container.firstElementChild!.className).toContain('min-h-29')
     act(() => talk.say('Saddle. Now.', 0))
     const bubble = screen.getByTestId('hero-coach')
     expect(bubble.textContent).toContain('Drill Sergeant')
     expect(bubble.querySelector('.sr-only')!.textContent).toBe('Saddle. Now.')
-    const [said, unsaid] = [...bubble.querySelectorAll('[aria-hidden]')] as HTMLElement[]
+    // what's on screen is cut at four lines; the whole line is there for a screen reader
+    const [said, unsaid] = [...bubble.querySelectorAll('.line-clamp-4 > span')] as HTMLElement[]
     // nothing said yet, but the room for all of it kept
     expect(said!.textContent).toBe('')
     expect(unsaid!.textContent).toBe('Saddle. Now.')
@@ -38,7 +39,7 @@ describe('the coach’s bubble', () => {
     const talk = new CoachTalk(1, 0)
     render(<CoachBubble talk={talk} name="Drill Sergeant" />)
     act(() => talk.say('Saddle. Now.', 0))
-    const said = screen.getByTestId('hero-coach').querySelector('[aria-hidden]')!
+    const said = screen.getByTestId('hero-coach').querySelector('.line-clamp-4 > span')!
     expect(said.textContent).toBe('Saddle. Now.')
   })
 })

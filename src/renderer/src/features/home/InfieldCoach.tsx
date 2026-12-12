@@ -125,8 +125,8 @@ export function InfieldCoach({
 
 /**
  * The coach's speech bubble over the track: the line written out as it's said, the tail pointing down at the coach.
- * It sits at the foot of a slot of its own height (room for three lines), so a new line, long or short, never moves
- * the track or anything round it.
+ * It sits at the foot of a slot of its own height (room for four lines, and a longer line is cut at four on screen,
+ * whole for a screen reader), so a new line, long or short, never moves the track or anything round it.
  */
 export function CoachBubble({ talk, name }: { talk: CoachTalk; name: string }) {
   const text = useSyncExternalStore(talk.subscribeText, talk.getText, talk.getText)
@@ -137,7 +137,7 @@ export function CoachBubble({ talk, name }: { talk: CoachTalk; name: string }) {
   const tail = useRef<HTMLSpanElement>(null)
   const reduced = useReducedMotion()
   // widths read once per line and on a resize, never in the frame
-  const size = useRef({ half: 0, slot: 0, tail: NaN })
+  const size = useRef({ half: 0, slot: 0, tail: NaN, across: 0 })
 
   useLayoutEffect(() => {
     // a new line starts unsaid (it keeps its room, so the bubble doesn't grow word by word), or whole under Reduce Motion
@@ -150,10 +150,20 @@ export function CoachBubble({ talk, name }: { talk: CoachTalk; name: string }) {
   useEffect(() => {
     const el = slot.current
     if (!el) return
+    const place = () => {
+      const s = size.current
+      const px = Math.round(Math.max(-s.half, Math.min(s.half, s.across * s.slot)))
+      if (tail.current && px !== s.tail) {
+        s.tail = px
+        tail.current.style.left = `calc(50% + ${px}px)`
+      }
+    }
+    // a resize puts the tail back on the coach at once, even with no frame coming (Reduce Motion)
     const measure = () => {
       size.current.slot = el.offsetWidth
       size.current.half = (box.current?.offsetWidth ?? 0) / 2 - 18
       size.current.tail = NaN
+      place()
     }
     measure()
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
@@ -165,12 +175,8 @@ export function CoachBubble({ talk, name }: { talk: CoachTalk; name: string }) {
         said.current.textContent = t.slice(0, n)
         if (unsaid.current) unsaid.current.textContent = t.slice(n)
       }
-      const s = size.current
-      const px = Math.round(Math.max(-s.half, Math.min(s.half, f.across * s.slot)))
-      if (tail.current && px !== s.tail) {
-        s.tail = px
-        tail.current.style.left = `calc(50% + ${px}px)`
-      }
+      size.current.across = f.across
+      place()
     })
     return () => {
       ro?.disconnect()
@@ -179,13 +185,15 @@ export function CoachBubble({ talk, name }: { talk: CoachTalk; name: string }) {
   }, [talk])
 
   return (
-    <div ref={slot} className="mb-2 flex min-h-24 w-full items-end justify-center">
+    <div ref={slot} className="mb-2 flex min-h-29 w-full items-end justify-center">
       {text && (
         <figure ref={box} className="relative w-max max-w-full" data-testid="hero-coach">
           <blockquote className="rounded-2xl border border-line-strong bg-panel-2 px-3.5 py-2 text-sm font-semibold leading-snug shadow-lg">
             <span className="sr-only">{text}</span>
-            <span ref={said} aria-hidden />
-            <span ref={unsaid} aria-hidden className="invisible" />
+            <span aria-hidden className="line-clamp-4">
+              <span ref={said} />
+              <span ref={unsaid} className="invisible" />
+            </span>
             <figcaption className="mt-1 text-xs font-normal text-ink-faint">{name}</figcaption>
           </blockquote>
           {/* the tail, pointing down at the coach */}

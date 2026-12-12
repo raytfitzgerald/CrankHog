@@ -158,6 +158,7 @@ export class CoachClock {
     const talk = this.talk && now < this.talk.until ? this.talk : null
     if (o.still) {
       const pose = this.body.pose(now, true)
+      pose.spin = 0
       pose.armL = pose.armR = 'hip'
       return {
         pose,
@@ -169,6 +170,8 @@ export class CoachClock {
     }
     this.schedule(now, !!talk)
     const pose = this.body.pose(now)
+    // no coach wears a propeller hat: a turning one would have every frame drawn again for nothing
+    pose.spin = 0
     // the stance between lines, unless a fidget has a hand busy
     const busy = pose.armR !== 'down'
     const stanceArm: ArmPose = this.stance === 'hips' ? 'hip' : this.stance === 'fold' ? 'fold' : 'down'
