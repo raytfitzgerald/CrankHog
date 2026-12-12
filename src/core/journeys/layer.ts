@@ -13,9 +13,12 @@
 // Trainer feel scaling, as on a route. Anywhere else a journey never sets the
 // trainer: ERG holds its watts, and Level or the rider's own Slope stay as set.
 //
-// Zero watts is freewheeling: the dot rolls on (faster down a descent), and
-// auto-pause waits until it has nearly stopped (`rollsOn`); a pause stands
-// still. A bike that has given no power reading this ride but a wheel speed (a
+// Zero watts is freewheeling: the dot rolls on (faster down a descent). In
+// Road on real terrain, where the rider rides the real course (Ray's call),
+// that's a coast, not a stop: auto-pause waits until the dot has nearly
+// stopped (`freewheels`, `rollsOn`), with no limit for now. In any other mode
+// (ERG, Level, Slope, a drop from Road) a stop is a stop, as on a flat ride. A
+// pause stands still. A bike that has given no power reading this ride but a wheel speed (a
 // classic trainer's speed sensor) rides at its wheel speed, which the ride
 // keeps. Once a power reading has come, a missing one is coasting (pedals that
 // sleep when the cranks stop), so a trainer's flywheel spinning down never
@@ -220,7 +223,8 @@ export class JourneyLayer implements PlanLayer {
       // the virtual road sets speed and distance, so the activity's numbers match its map
       // (on a wheel speed, the ride keeps the wheel's own)
       ...(onWheel ? {} : { speed: this.speedMps }),
-      freewheels: true,
+      // a coast rolls on past auto-pause only while the trainer rides the real course's grade
+      freewheels: onRoad && terrain === 'real',
       ...(base.altitude === undefined || base.altitude === null ? { altitude: journey.ele } : {}),
       ...(base.grade === undefined || base.grade === null ? { grade: gradePct } : {}),
       ...(this.opts.gps ? { lat: here.lat, lon: here.lon } : {}),

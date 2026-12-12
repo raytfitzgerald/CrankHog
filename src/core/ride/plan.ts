@@ -72,9 +72,9 @@ export interface PlanTick {
   altitude?: number | null
   speed?: number | null
   /**
-   * Routes and journeys: the rider is on a virtual road and rolls on without
-   * pedalling (down a hill, or slowing on the flat), so auto-pause waits for
-   * `speed` to fall to a crawl (`rollsOn`).
+   * The trainer rides a real course's grade (a route in Reactive on the route's grade, a journey in Road on real
+   * terrain), so a rider who stops pedalling coasts on (down a hill, or slowing on the flat), and auto-pause, the
+   * lost-sensor wait and the coach's stop wait for `speed` to fall to a crawl (`rollsOn`). Anywhere else a stop is a stop.
    */
   freewheels?: boolean
   /**
@@ -133,8 +133,9 @@ export interface RidePlan {
 export const ROLLING_MPS = 3 / 3.6
 
 /**
- * The rider is coasting on a virtual road (a route, a journey): not pedalling, maybe, but still rolling, down a
- * descent or slowing on the flat, so it isn't a stop (auto-pause, the coach) until the speed falls to a crawl.
+ * The rider is coasting on a real course's grade (a route in Reactive, a journey in Road): not pedalling, maybe, but
+ * still rolling, down a descent or slowing on the flat, so it isn't a stop (auto-pause, the coach) until the speed falls
+ * to a crawl.
  */
 export function rollsOn(tick: Pick<PlanTick, 'freewheels' | 'speed'>): boolean {
   return tick.freewheels === true && (tick.speed ?? 0) >= ROLLING_MPS

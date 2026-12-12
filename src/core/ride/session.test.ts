@@ -466,9 +466,20 @@ describe('RideSession on a journey', () => {
     expect(last.speed!).toBeGreaterThan(8)
   })
 
-  it('rolls on when the rider stops pedalling, and auto-pauses only once the dot has nearly stopped', async () => {
+  it('off Road a stop is a stop: auto-pause 3 s after the zeros, as on a flat ride, though the dot would roll on', async () => {
     const layer = new JourneyLayer({ course, journeyId: null, startM: 0, terrain: 'real', rider: { riderKg: 75 }, gps: true })
     const { session, ride } = setup({ layer })
+    session.start()
+    await ride(120, 250)
+    const moving = session.movingSeconds
+    await ride(6, 0, 0)
+    expect(session.currentState).toBe('paused')
+    expect(session.movingSeconds - moving).toBeLessThanOrEqual(4)
+  })
+
+  it('in Road rolls on when the rider stops pedalling, and auto-pauses only once the dot has nearly stopped', async () => {
+    const layer = new JourneyLayer({ course, journeyId: null, startM: 0, terrain: 'real', rider: { riderKg: 75 }, gps: true })
+    const { session, ride } = setup({ layer, plan: freeRidePlan('Free ride', () => true) })
     session.start()
     await ride(120, 250)
     await ride(30, 0, 0)
@@ -569,6 +580,41 @@ describe('RideSession in Road on a journey', () => {
     expect(session.planTick.speed!).toBeLessThan(3 / 3.6)
     const pausedAt = events.findIndex((e) => e.type === 'state' && e.state === 'paused')
     expect(events[pausedAt]).toEqual({ type: 'state', state: 'paused', reason: 'auto' })
+  })
+
+  it('on the same descent, Slope after a drop from Road and an ERG workout stop as a flat ride does', async () => {
+    // Slope: ↑/↓ took this ride off Road (the page's one-ride drop)
+    let onRoad = true
+    const slope = setup({ layer: layerAt(2000), plan: freeRidePlan('Free ride', () => onRoad) })
+    slope.session.start()
+    await slope.ride(20, 200)
+    onRoad = false
+    await slope.ride(1, 200)
+    expect(slope.session.planTick.journey!.trainerOnRoad).toBe(false)
+    const moving = slope.session.movingSeconds
+    await slope.rideWith(10, coastingTrainer(slope.hub, 21_000))
+    expect(slope.session.currentState).toBe('paused')
+    expect(slope.events.at(-1)).toEqual({ type: 'state', state: 'paused', reason: 'auto' })
+    expect(slope.session.movingSeconds - moving).toBeLessThanOrEqual(5)
+
+    // an ERG step on a journey: the rider stops for a bottle on the descent
+    const w: Workout = { id: 'test:erg', name: 'Steady', tags: [], sportType: 'bike', source: 'user', segments: [{ kind: 'steady', durationS: 1200, power: { unit: 'ftp', value: 0.8 } }] }
+    const erg = setup({ layer: layerAt(2000), plan: new WorkoutPlan(w, { ftpW: 250 }) })
+    erg.session.start()
+    await erg.ride(20, 200)
+    await erg.rideWith(10, coastingTrainer(erg.hub, 20_000))
+    expect(erg.session.currentState).toBe('paused')
+    expect(erg.session.planTick.freewheels).toBe(false)
+  })
+
+  it('off Road every sensor gone on a descent is a lost sensor after 30 s, not 3 minutes', async () => {
+    let onRoad = true
+    const { session, ride, events } = setup({ layer: layerAt(2000), plan: freeRidePlan('Free ride', () => onRoad) })
+    session.start()
+    await ride(20, 200)
+    onRoad = false
+    await ride(36, null, null, 140)
+    expect(events.filter((e) => e.type === 'state' && e.state === 'paused')).toEqual([{ type: 'state', state: 'paused', reason: 'sensor-lost' }])
   })
 
   it('pauses soon after the rider stops on a climb, once the dot has stopped', async () => {

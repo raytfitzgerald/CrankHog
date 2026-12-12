@@ -202,6 +202,15 @@ describe('JourneyLayer', () => {
   describe('Road', () => {
     const onRoad: PlanTick = { ...IDLE_TICK, followsRoad: true }
 
+    it('lets a coast roll on past auto-pause only in Road on real terrain, where the rider rides the real course', () => {
+      expect(ride(plan({ startM: 12_000 }), 0, 4, 250, onRoad).at(-1)!.freewheels).toBe(true)
+      // ERG, Level or Slope (or a drop from Road): a stop is a stop
+      expect(ride(plan({ startM: 12_000 }), 0, 4, 250).at(-1)!.freewheels).toBe(false)
+      // flat terrain gives the trainer 0 %, not the course's grade
+      expect(ride(plan({ startM: 12_000, terrain: 'flat' }), 0, 4, 250, onRoad).at(-1)!.freewheels).toBe(false)
+      expect(ride(plan({ startM: 12_000, scenery: true }), 0, 4, 250, onRoad).at(-1)!.freewheels).toBeUndefined()
+    })
+
     it("gives the trainer the road's grade under the dot, flat then up the climb", () => {
       const flat = ride(plan({ startM: 9_000 }), 0, 4, 250, onRoad).at(-1)!
       expect(flat.desired).toEqual({ mode: 'sim', gradePct: 0 })
