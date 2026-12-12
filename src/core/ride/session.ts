@@ -13,7 +13,7 @@ import type { SensorHub } from '../sensors/hub'
 import type { Clock } from '../time/clock'
 import type { LiveRide, RideCommand } from '../../shared/live'
 import { encodeEvent, encodeMeta, encodeRecord, type JournalEvent } from './journal'
-import { IDLE_TICK, type PlanTick, type RescueOffer, type RidePlan, freeRidePlan } from './plan'
+import { IDLE_TICK, type PlanTick, type RescueOffer, type RidePlan, freeRidePlan, rollsOn } from './plan'
 import type { PlanLayer } from '../journeys/layer'
 import { RideRecorder, type RideRecord } from './recorder'
 
@@ -67,8 +67,6 @@ const START_HOLD_MS = 2000
 const START_POWER_W = 20
 /** A bike without power or cadence starts on its wheel: about 7 km/h. */
 const START_SPEED_MPS = 2
-/** On a virtual road, a rider still rolling faster than this (about 3 km/h) is coasting, not stopped. */
-const ROLLING_MPS = 3 / 3.6
 const PR_DURATIONS = [5, 60, 300, 1200]
 
 export class RideSession {
@@ -275,7 +273,9 @@ export class RideSession {
         return
       default: {
         const now = this.deps.clock.now()
-        if (!this.plan.command?.(cmd, this.movingPrecise(now))) return
+        // in Road the trainer is on the journey's grade: ↑/↓ (or a new mode) starts the rider's own slope from it
+        const j = this.lastTick.journey
+        if (!this.plan.command?.(cmd, this.movingPrecise(now), j?.trainerOnRoad ? j.gradePct : null)) return
         this.logEvent('note', { command: cmd.type })
         // A new mode or level reaches the trainer (and the screen) now, not on the next tick.
         // While waiting there is no next tick, so a skip does too.
@@ -441,11 +441,11 @@ export class RideSession {
     // a bike with no power or cadence (a classic trainer's speed sensor) goes by its wheel
     const cranks = power !== null || cadence !== null
     // on a route or a journey the rider rolls on without pedalling, down a hill or slowing on the flat,
-    // so that isn't a stop until the virtual speed is down to a crawl
-    const t = this.lastTick
-    const rolling = t.freewheels === true && (t.speed ?? 0) >= ROLLING_MPS
+    // so that isn't a stop until the virtual speed is down to a crawl: not even when a trainer or pedals
+    // go quiet while the rider coasts (a long descent in Road), which the dot's physics rides on through
+    const rolling = rollsOn(this.lastTick)
     const zero = !rolling && (cranks ? power === 0 && (cadence === 0 || cadence === null) : speed === 0)
-    const silent = !cranks && speed === null
+    const silent = !rolling && !cranks && speed === null
     if (this.state === 'riding') {
       this.zeroSince = zero ? (this.zeroSince ?? now) : null
       this.silentSince = silent ? (this.silentSince ?? now) : null

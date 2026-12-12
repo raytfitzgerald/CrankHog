@@ -12,7 +12,8 @@ import { WorkoutPlan } from './workout-plan'
 import { JourneyLayer, type PlanLayer } from '../journeys/layer'
 import { encodePolyline } from '../journeys/polyline'
 import type { Workout } from '../workout/model'
-import type { RidePlan } from './plan'
+import { TrainerZeroFilter } from '../devices/trainer-zeros'
+import { freeRidePlan, type RidePlan } from './plan'
 import { RideSession, type JournalSink, type SessionEvent } from './session'
 
 function memoryJournal(opts: { failFirstAppend?: boolean } = {}) {
@@ -80,7 +81,18 @@ function setup(opts: { autoPause?: boolean; plan?: RidePlan; layer?: PlanLayer; 
       await Promise.resolve()
     }
   }
-  return { clock, hub, controller, session, journal, events, ride, isPaused: () => paused }
+  /** Advance time at 4 Hz, with `feed` putting whatever the devices say into the hub at each tick's time. */
+  const rideWith = async (seconds: number, feed: (t: number) => void) => {
+    const end = t + seconds * 1000
+    while (t < end) {
+      t += 250
+      clock.advance(250)
+      feed(t)
+      session.tick(t)
+      await Promise.resolve()
+    }
+  }
+  return { clock, hub, controller, session, journal, events, ride, rideWith, isPaused: () => paused }
 }
 
 describe('RideSession', () => {
@@ -479,6 +491,141 @@ describe('RideSession on a journey', () => {
     expect(records.at(-1)!.distance).toBe(records.length * 8)
     expect(records.every((r) => typeof r.lat === 'number')).toBe(true)
     expect(Math.abs(layer.riddenM - records.at(-1)!.distance)).toBeLessThanOrEqual(8)
+  })
+})
+
+describe('RideSession in Road on a journey', () => {
+  // 15 km due north: flat for 2 km at 700 m, down 6 % for 8 km, flat for 3 km, then up 5 % for 2 km
+  const pts: [number, number][] = Array.from({ length: 31 }, (_, i) => [48.8584 + (i * 500) / 111_195, 2.2945])
+  const heightAt = (m: number) => (m <= 2000 ? 700 : m <= 10_000 ? 700 - (m - 2000) * 0.06 : m <= 13_000 ? 220 : 220 + (m - 13_000) * 0.05)
+  const course = courseFromData({
+    v: 1, id: 'r', name: 'Pass Road', kind: 'drop', blurb: '', start: 'Top', end: 'Next hill', lengthM: 15_000, gainM: 100,
+    line: encodePolyline(pts), ele: { stepM: 50, m: Array.from({ length: 301 }, (_, i) => heightAt(i * 50)) }, milestones: [{ m: 15_000, name: 'Next hill', kind: 'finish' }],
+  })
+  const layerAt = (startM: number) => new JourneyLayer({ course, journeyId: null, startM, terrain: 'real', rider: { riderKg: 75 }, gps: true })
+  const road = () => freeRidePlan('Free ride', () => true)
+  const grade = (c: TrainerController) => {
+    const d = c.snapshot.desired
+    return d.mode === 'sim' ? d.gradePct : null
+  }
+
+  /**
+   * A smart trainer whose rider has stopped pedalling: it says 0 W and 0 rpm, through the KICKR CORE zero filter (#185)
+   * as the FTMS driver does, and its flywheel spins down from `flywheelMps` and stops. Readings every 250 ms.
+   */
+  function coastingTrainer(hub: SensorHub, from: number, flywheelMps = 10) {
+    const zeros = new TrainerZeroFilter()
+    return (t: number) => {
+      const kept = zeros.filter({ powerW: 0, cadenceRpm: 0 }, t)
+      if (kept.powerW !== undefined) hub.ingest({ metric: 'power', value: kept.powerW, tMono: t, sourceId: 'trainer:ftms' })
+      if (kept.cadenceRpm !== undefined) hub.ingest({ metric: 'cadence', value: kept.cadenceRpm, tMono: t, sourceId: 'trainer:ftms' })
+      hub.ingest({ metric: 'speed', value: Math.max(0, flywheelMps - ((t - from) / 1000) * 0.5), tMono: t, sourceId: 'trainer:ftms' })
+    }
+  }
+
+  it("gives the trainer the road's grade under the dot, through the rider's trainer feel", async () => {
+    const layer = layerAt(1000)
+    const { session, ride, controller, clock } = setup({ layer, plan: road() })
+    session.start()
+    await ride(10, 250)
+    expect(controller.snapshot.desired).toEqual({ mode: 'sim', gradePct: 0 })
+    await ride(150, 250)
+    expect(session.planTick.journey!.positionM).toBeGreaterThan(2100)
+    expect(grade(controller)).toBeCloseTo(-6, 0)
+    expect(grade(controller)).toBe(session.planTick.journey!.gradePct)
+    // downhill at half as steep, the default trainer feel, as on a route (the engine ticks the controller)
+    controller.tick({ now: clock.now(), cadence: 90, power: 250, hr: 140, paused: false })
+    expect(controller.snapshot.effective).toMatchObject({ kind: 'sim', gradePct: expect.closeTo(-3, 0) })
+    const { records } = await session.finish()
+    expect(records.at(-1)!.grade).toBeCloseTo(-6, 0)
+  })
+
+  it('never auto-pauses down a long descent at 0 W: the dot rolls on, and every second is recorded', async () => {
+    const layer = layerAt(2000)
+    const { session, ride, rideWith, hub, controller, events } = setup({ layer, plan: road() })
+    session.start()
+    await ride(20, 200)
+    const movingBefore = session.movingSeconds
+    const recordsBefore = session.records.length
+    // five minutes without a pedal stroke, the trainer's flywheel long since stopped
+    await rideWith(300, coastingTrainer(hub, 20_000))
+    expect(events.some((e) => e.type === 'state' && e.state === 'paused')).toBe(false)
+    expect(session.currentState).toBe('riding')
+    expect(session.movingSeconds - movingBefore).toBeGreaterThanOrEqual(299)
+    const coasted = session.records.slice(recordsBefore)
+    expect(coasted.length).toBeGreaterThanOrEqual(299)
+    // the trainer's own zeros, believed after a second; the speed is the descent's, not the flywheel's
+    expect(coasted.slice(5).every((r) => r.power === 0 && r.cadence === 0)).toBe(true)
+    expect(coasted.at(-1)!.speed!).toBeGreaterThan(12)
+    expect(coasted.at(-1)!.grade!).toBeLessThan(-5)
+    expect(grade(controller)).toBeLessThan(-5)
+
+    // on down to the flat at the bottom: there the dot rolls to a crawl, and only then does the ride pause
+    await rideWith(900, coastingTrainer(hub, 320_000, 0))
+    expect(session.currentState).toBe('paused')
+    const j = session.planTick.journey!
+    expect(j.positionM).toBeGreaterThan(10_000)
+    expect(j.positionM).toBeLessThan(13_000)
+    expect(session.planTick.speed!).toBeLessThan(3 / 3.6)
+    const pausedAt = events.findIndex((e) => e.type === 'state' && e.state === 'paused')
+    expect(events[pausedAt]).toEqual({ type: 'state', state: 'paused', reason: 'auto' })
+  })
+
+  it('pauses soon after the rider stops on a climb, once the dot has stopped', async () => {
+    const layer = layerAt(12_800)
+    const { session, ride, rideWith, hub } = setup({ layer, plan: road() })
+    session.start()
+    await ride(90, 250)
+    expect(session.planTick.journey!.gradePct).toBeGreaterThan(4)
+    const moving = session.movingSeconds
+    await rideWith(30, coastingTrainer(hub, 90_000, 5))
+    expect(session.currentState).toBe('paused')
+    expect(session.movingSeconds - moving).toBeLessThan(20)
+  })
+
+  it('a trainer that goes quiet while the rider coasts down is not a lost sensor while the dot rolls on', async () => {
+    const layer = layerAt(2000)
+    const { session, ride, events } = setup({ layer, plan: road() })
+    session.start()
+    await ride(20, 200)
+    // nothing at all for two minutes: past the 30 s a lost sensor gets
+    await ride(120, null, null, 140)
+    expect(events.some((e) => e.type === 'state' && e.state === 'paused')).toBe(false)
+    expect(session.planTick.speed!).toBeGreaterThan(12)
+  })
+
+  it("on a workout keeps ERG's watts on ERG steps, and puts the ERG-off steps on the road", async () => {
+    const w: Workout = {
+      id: 'test:road', name: 'Road test', tags: [], sportType: 'bike', source: 'user',
+      segments: [{ kind: 'steady', durationS: 60, power: { unit: 'ftp', value: 0.8 } }, { kind: 'freeride', durationS: 120 }],
+    }
+    const layer = layerAt(1900)
+    const { session, ride, controller } = setup({ layer, plan: new WorkoutPlan(w, { ftpW: 250 }) })
+    session.start()
+    await ride(30, 200)
+    expect(controller.snapshot.desired).toEqual({ mode: 'erg', watts: 200 })
+    expect(session.planTick.journey!.trainerOnRoad).toBe(false)
+    await ride(60, 200)
+    expect(session.planTick.segmentLabel).toBe('Free ride')
+    expect(grade(controller)).toBeLessThan(-5)
+    expect(session.planTick.road).toEqual(controller.snapshot.desired)
+    // ↑ drops it to the rider's own slope, from the road's grade
+    const onRoad = grade(controller)!
+    session.command({ type: 'nudge', delta: 0.2 })
+    expect(grade(controller)).toBeCloseTo(Math.round((onRoad + 0.2) * 10) / 10, 5)
+    expect(session.planTick).toMatchObject({ leftRoad: true, journey: { trainerOnRoad: false } })
+    session.command({ type: 'mode', mode: 'road' })
+    expect(session.planTick.journey!.trainerOnRoad).toBe(true)
+    await session.finish()
+  })
+
+  it('with Journeys off (scenery), Road never reaches the trainer', async () => {
+    const layer = new JourneyLayer({ course, journeyId: null, startM: 2500, terrain: 'real', rider: { riderKg: 75 }, gps: true, scenery: true })
+    const { session, ride, controller } = setup({ layer, plan: road() })
+    session.start()
+    await ride(30, 200)
+    expect(controller.snapshot.desired).toEqual({ mode: 'idle' })
+    expect(session.planTick.journey!.trainerOnRoad).toBe(false)
   })
 })
 

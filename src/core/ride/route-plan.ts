@@ -302,7 +302,8 @@ export class RoutePlan implements RidePlan {
       case 'routeMode':
         return this.setMode(cmd.mode)
       case 'mode':
-        if (cmd.mode === 'hr') return false
+        // a route is its own road: 'road' is a journey's
+        if (cmd.mode === 'hr' || cmd.mode === 'road') return false
         if (cmd.mode === 'sim') this.override = null
         else if (cmd.mode === 'resistance') this.override = { mode: 'resistance', pct: this.levelPct }
         else this.override = { mode: 'erg', watts: this.ergW ?? this.startingErgW() }
