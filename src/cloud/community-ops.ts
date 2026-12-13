@@ -48,6 +48,14 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.unpublishSynced()
     case 'unpublishGarmin':
       return api.unpublishGarmin()
+    case 'publishSports':
+      return api.publishSports(op.rows)
+    case 'unpublishSports':
+      return api.unpublishSports(op.shareIds)
+    case 'sportShares':
+      return api.sportShares(op.from, op.to, op.userId)
+    case 'garminShare':
+      return api.garminShare(op.id, op.from)
     case 'activities':
       return api.activities(op.from, op.to)
     case 'feed':

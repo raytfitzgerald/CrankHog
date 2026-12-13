@@ -591,8 +591,11 @@ describe('ride files', () => {
   const tokenRow = [{ garmin_user_id: 'g1', access: 'a1', refresh: 'r1', access_expires_at: new Date(NOW2 + 3_600_000).toISOString(), refresh_expires_at: null }]
   const connected = (permissions = ALL) => ({ garmin_links_of: linksOf({ g1: { user: '11111111-1111-1111-1111-111111111111', permissions } }), garmin_tokens: tokenRow })
   const UID = '11111111-1111-1111-1111-111111111111'
-  /** A rider's storage: the FIT files directly under garmin/ (`existing`), and the detail files under garmin/detail/ (`details`). */
-  function store(existing: { name: string; createdAt: number }[] = [], details: { name: string; createdAt: number }[] = []) {
+  /**
+   * A rider's storage: the FIT files directly under garmin/ (`existing`), the detail files under garmin/detail/
+   * (`details`), and what's under community/ (`community`: CrankHog rides' charts and Garmin activities' friend copies).
+   */
+  function store(existing: { name: string; createdAt: number }[] = [], details: { name: string; createdAt: number }[] = [], community: { name: string; createdAt: number }[] = []) {
     const put: string[] = []
     const bytes = new Map<string, Uint8Array>()
     const removed: string[][] = []
@@ -601,7 +604,7 @@ describe('ride files', () => {
         put.push(path)
         bytes.set(path, b)
       },
-      list: async (prefix) => (prefix.endsWith('/garmin/detail/') ? details : existing),
+      list: async (prefix) => (prefix.endsWith('/garmin/detail/') ? details : prefix.endsWith('/community/') ? community : existing),
       remove: async (paths) => void removed.push([...paths]),
     }
     return { files, put, removed, bytes }
@@ -705,6 +708,25 @@ describe('ride files', () => {
     expect(calls.map((c) => c.fn)).toEqual(['garmin_links_of', 'garmin_tokens', 'garmin_deregister', 'garmin_files_gone', 'garmin_files_gone'])
     expect(s.removed).toEqual([[`${UID}/garmin/9.fit`], [`${UID}/garmin/detail/9.json.gz`, `${UID}/garmin/detail/9.fit.json.gz`]])
   })
+
+  it('deletes the copies of Garmin activities friends saw too, never the CrankHog rides’ charts beside them', async () => {
+    const s = store([], [], [
+      { name: 'garmin-1797058800000.json.gz', createdAt: NOW2 },
+      { name: 'r1abc.json.gz', createdAt: NOW2 },
+      { name: 'garmin-notanumber.json.gz', createdAt: NOW2 },
+    ])
+    const req = new Request(hookUrl(), { method: 'POST', body: JSON.stringify({ deregistrations: [{ userId: 'g1' }] }), headers: { 'garmin-client-id': 'client-1' } })
+    await handle(req, { app, db: fakeDb(connected()).db, files: s.files, fetch: fakeGarmin(() => new Response('', { status: 401 })).fetchImpl, now: () => NOW2 })
+    expect(s.removed).toEqual([[`${UID}/community/garmin-1797058800000.json.gz`]])
+  })
+
+  it('and when Garmin confirms the activities permission was taken back', async () => {
+    const s = store([], [], [{ name: 'garmin-1797058800000.json.gz', createdAt: NOW2 }])
+    const g = fakeGarmin((c) => (c.url === urls.permissions ? Response.json({ permissions: ['HEALTH_EXPORT'] }) : new Response(null, { status: 204 })))
+    const req = new Request(hookUrl(), { method: 'POST', body: JSON.stringify({ userPermissionsChange: [{ userId: 'g1', permissions: ['HEALTH_EXPORT'] }] }), headers: { 'garmin-client-id': 'client-1' } })
+    await handle(req, { app, db: fakeDb(connected()).db, files: s.files, urls, fetch: g.fetchImpl, now: () => NOW2 })
+    expect(s.removed).toContainEqual([`${UID}/community/garmin-1797058800000.json.gz`])
+  })
 })
 
 describe('the hourly sweep', () => {
@@ -721,7 +743,26 @@ describe('the hourly sweep', () => {
     const res = await handle(sweepReq(), { app, db, files })
     expect(await res.json()).toEqual({ removed: 1, checked: 0 })
     expect(removed).toEqual([['11111111-1111-1111-1111-111111111111/garmin/9.fit']])
-    expect(calls.map((c) => c.fn)).toEqual(['garmin_files_due', 'garmin_files_gone', 'garmin_prune', 'garmin_checks_due'])
+    expect(calls.map((c) => c.fn)).toEqual(['garmin_files_due', 'garmin_files_gone', 'garmin_friend_copies_due', 'garmin_prune', 'garmin_checks_due'])
+  })
+
+  it('deletes the friends’ copies no row names any more, or of a rider no longer connected, and only those', async () => {
+    const removed: string[][] = []
+    const files: FileStore = { put: async () => undefined, list: async () => [], remove: async (p) => void removed.push([...p]) }
+    const U = '11111111-1111-1111-1111-111111111111'
+    const copies = [{ path: `${U}/community/garmin-1797058800000.json.gz` }, { path: `${U}/community/r1abc.json.gz` }, { path: `${U}/garmin/detail/9.json.gz` }, { path: '../community/garmin-1.json.gz' }]
+    const { db } = fakeDb({ garmin_files_due: [], garmin_friend_copies_due: copies })
+    expect(await (await handle(sweepReq(), { app, db, files })).json()).toEqual({ removed: 1, checked: 0 })
+    expect(removed).toEqual([[`${U}/community/garmin-1797058800000.json.gz`]])
+    // a database from before them: the rest of the sweep still runs
+    const old = fakeDb({
+      garmin_files_due: [],
+      garmin_friend_copies_due: () => {
+        throw new Error('function garmin_friend_copies_due does not exist')
+      },
+    })
+    expect((await handle(sweepReq(), { app, db: old.db, files })).status).toBe(200)
+    expect(old.calls.map((c) => c.fn)).toContain('garmin_checks_due')
   })
 
   it('tells Garmin to stop sending for sign-ins left unfinished, and asks again about riders it couldn’t reach', async () => {

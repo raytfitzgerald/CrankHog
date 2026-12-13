@@ -12,7 +12,8 @@ import { cleanText } from '@core/community/filter'
 import { ridingBeat, type RidingTold } from '@core/community/riding'
 import { agreedToTerms, answerTerms, COMMUNITY_TERMS_VERSION, termsRepair } from '@core/community/safety'
 import { duelsWon, hillBoard, hillsHeld, type Duel, type DuelScore } from '@core/community/social'
-import { currentFtp, currentProfile } from '../db/athlete-repo'
+import { athleteSnapshot, currentFtp, currentProfile } from '../db/athlete-repo'
+import { zoneBottoms } from '@core/hogbucks/zones'
 import { db } from '../db/db'
 import { readRider } from '../db/rider'
 import { afterEachSync, bridgeCloud, cloudStore } from '../cloud/runtime'
@@ -234,6 +235,9 @@ const publish = () =>
     prefs: () => settingsStore.getState().community.share,
     syncedRides: () => settingsStore.getState().community.shareSyncedRides,
     garminRides: () => settingsStore.getState().community.shareGarminRides,
+    garminRoutes: () => settingsStore.getState().community.garminShare,
+    // the zones Hogbucks pays by, else five from the rider's max heart rate, as the rider's own page shows them
+    zones: async () => hogbucksStore.getState().payZones?.bottoms ?? ((m) => (m && m >= 120 ? zoneBottoms(m) : null))((await athleteSnapshot()).maxHr),
     shoutouts: () => settingsStore.getState().community.shoutouts,
     joinedAt: community.joinedAt,
   })

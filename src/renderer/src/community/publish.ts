@@ -3,17 +3,21 @@
 // turned them off (Settings → Community), its full page and a small copy of
 // its charts; all of it comes down again when the ride is deleted here. Older
 // rides that never went up (a rider new to Community) go up as totals only,
-// for the boards and their crew race's hours, never the feed. Like
+// for the boards and their crew race's hours, never the feed. Garmin Connect's
+// activities go up in full, each with its page (garmin-publish.ts). Like
 // sync, it finds changes by hash, kept in syncState under its own
 // '#community' kind (never synced).
 import { gzipSync, strToU8 } from 'fflate'
-import { activityFromRide, activityFromSynced, activityTotalsFromRide, isSyncedRide, oneRidePerId, powerTrace, shouldShare, shouldShareSynced, shouldShareTotals, syncedRideId, type ActivityPush } from '@core/community/activity'
+import { activityFromRide, activityFromSynced, activityTotalsFromRide, GARMIN_RIDE_PREFIX, isSyncedRide, oneRidePerId, powerTrace, shouldShare, shouldShareSynced, shouldShareTotals, syncedRideId, type ActivityPush } from '@core/community/activity'
+import { HIDE_ROUTE_ENDS_DEFAULT } from '@core/community/garmin-share'
 import { DEFAULT_SHARE, sharedStreams, sharedStreamsPath, type SharePrefs } from '@core/community/share'
 import { hashValue } from '@core/cloud/hash'
 import type { ProfilePush } from '@cloud/community'
 import { encodeStreams } from '../db/backup'
-import type { CrankHogDb, SyncStateRow } from '../db/db'
+import type { CrankHogDb, OtherActivity, SyncStateRow } from '../db/db'
+import { hasGarminDetail, loadGarminDetail, type GarminDetail } from '../plan/garmin-detail'
 import type { CommunityClient } from './client'
+import { GARMIN_STATE, garminPass, garminShareIds } from './garmin-publish'
 
 const KIND = '#community'
 const stateId = (key: string) => `${KIND}|${key}`
@@ -22,7 +26,7 @@ const RIDE = 'ride:'
 const SYNCED = 'synced:'
 /** Set once synced rides were all taken down for being kept back, so it's done once each time. */
 const SYNCED_OFF = 'synced-off'
-/** Rides from Garmin turned off and Garmin Connect's totals taken down: kept until the switch is on again. */
+/** Activities from Garmin turned off and Garmin Connect's taken down: kept until the switch is on again. */
 const GARMIN_OFF = 'garmin-off'
 /** A ride from before the feed's window that never went up in full, shared as its totals (activityTotalsFromRide). */
 const TOTALS = 'older:'
@@ -43,14 +47,20 @@ const NO_AVATAR_COLUMN = /PGRST204|42703|avatar|findable/i
 
 export async function publishCommunity(deps: {
   db: CrankHogDb
-  client: Pick<CommunityClient, 'saveProfile' | 'publish' | 'unpublish' | 'unpublishSynced' | 'unpublishGarmin'>
+  client: Pick<CommunityClient, 'saveProfile' | 'publish' | 'unpublish' | 'unpublishSynced' | 'unpublishGarmin' | 'publishSports' | 'unpublishSports'>
   blobs: ChartBlobs
   profile: () => Promise<ProfilePush>
   prefs?: () => SharePrefs
   /** Whether rides synced from intervals.icu go up as totals (Settings → Community, `community.shareSyncedRides`). */
   syncedRides?: () => boolean
-  /** Whether rides from Garmin Connect go up with them (Settings → Community → Rides from Garmin, `community.shareGarminRides`). */
+  /** Whether Garmin Connect's activities go up (Settings → Community → Activities from Garmin, `community.shareGarminRides`). */
   garminRides?: () => boolean
+  /** Their routes: Show my routes to friends, Hide where I start and finish (`community.garminShare`). */
+  garminRoutes?: () => { routes: boolean; hideEnds: boolean }
+  /** Where the rider's five heart-rate zones start, for the time in each on a Garmin activity's page. */
+  zones?: () => Promise<number[] | null>
+  /** Reads a Garmin activity's private files (plan/garmin-detail.ts; tests give their own). */
+  garminDetail?: (a: OtherActivity) => Promise<GarminDetail>
   /** Whether the coach's shout-outs go with rides (Settings → Community). */
   shoutouts?: () => boolean
   /** When the rider made their account, ms: rides from before it, past the feed's weeks, go up as totals. */
@@ -69,16 +79,19 @@ export async function publishCommunity(deps: {
   // intervals.icu's rides kept back: every synced row comes down, whichever device put it up (this device only knows
   // its own), once each time it's turned off; a device that never saw it on (a cleared web app, say) takes them down on
   // its first pass. That takes Garmin Connect's down too, so this pass forgets what it put up and they go up again below
-  // while Rides from Garmin is on.
+  // while Activities from Garmin is on.
   const wipeSynced = !syncedOn && !state.has(SYNCED_OFF)
-  // Rides from Garmin turned off: the same for Garmin Connect's, whichever device put them up (and the server takes them
+  // Activities from Garmin turned off: the same for Garmin Connect's, whichever device put them up (and the server takes them
   // down itself when the rider disconnects); this pass forgets what it put up, so intervals.icu's go up again below
   const wipeGarmin = !garminOn && !state.has(GARMIN_OFF)
   if (wipeSynced || wipeGarmin) {
+    // (intervals.icu's off takes Garmin's totals from before with it, never Garmin's in full: both off, both go)
     if (wipeSynced) await client.unpublishSynced()
-    else await client.unpublishGarmin()
-    for (const k of [...state.keys()]) if (k.startsWith(SYNCED)) state.delete(k)
-    await db.syncState.bulkDelete((await db.syncState.where('kind').equals(KIND).toArray()).filter((r) => r.key.startsWith(SYNCED)).map((r) => r.id))
+    if (wipeGarmin) await client.unpublishGarmin()
+    // Garmin's own (garmin-publish.ts) go with Activities from Garmin, rows, copies and all, whichever device put them up
+    const forget = (k: string) => k.startsWith(SYNCED) || (wipeGarmin && k.startsWith(GARMIN_STATE))
+    for (const k of [...state.keys()]) if (forget(k)) state.delete(k)
+    await db.syncState.bulkDelete((await db.syncState.where('kind').equals(KIND).toArray()).filter((r) => forget(r.key)).map((r) => r.id))
   }
 
   // the profile first: a ride needs its rider
@@ -147,10 +160,10 @@ export async function publishCommunity(deps: {
     ups.push({ ...shared, powerTrace: streams ? powerTrace(streams.power) : null, streamsPath })
     next.push({ id: stateId(key), kind: KIND, key, hash: h, rev: 0 })
   }
-  // rides done outside CrankHog and synced from intervals.icu or Garmin Connect: their time, distance and climbing, for
-  // the boards and crew hours (never the feed), unless the rider keeps them back (each on its own switch; Garmin's kept
-  // back come down as gone ones do, from each device that put them up)
-  const synced = oneRidePerId((await db.activities.toArray()).filter((a) => isSyncedRide(a) && (a.source === 'garmin' ? garminOn : syncedOn)))
+  // rides done outside CrankHog and synced from intervals.icu: their time, distance and climbing, for the boards and
+  // crew hours (never the feed), unless the rider keeps them back
+  const allActivities = await db.activities.toArray()
+  const synced = oneRidePerId(allActivities.filter((a) => isSyncedRide(a) && a.source !== 'garmin' && syncedOn))
   for (const a of synced) {
     if (!shouldShareSynced(a, now, joinedAt)) continue
     const shared = activityFromSynced(a)
@@ -160,7 +173,28 @@ export async function publishCommunity(deps: {
     ups.push(shared)
     next.push({ id: stateId(key), kind: KIND, key, hash: h, rev: 0 })
   }
+  // Garmin Connect's activities in full, each with its page (garmin-publish.ts), unless the rider keeps them back
+  const garminHad = new Map<string, string>()
+  for (const [k, s] of state) if (k.startsWith(GARMIN_STATE)) garminHad.set(k.slice(GARMIN_STATE.length), s.hash)
+  const garminOwn = garminOn ? allActivities.filter((a) => a.source === 'garmin') : []
+  const gp = { share: prefs, ...(deps.garminRoutes?.() ?? { routes: true, hideEnds: HIDE_ROUTE_ENDS_DEFAULT }) }
+  const garmin = await garminPass({
+    activities: garminOwn,
+    had: garminHad,
+    prefs: gp,
+    zones: deps.zones ? await deps.zones().catch(() => null) : null,
+    detail: deps.garminDetail ?? loadGarminDetail,
+    hasDetail: hasGarminDetail,
+    blobs,
+    stateId,
+    kind: KIND,
+    now,
+  })
+  ups.push(...garmin.rides)
+  next.push(...garmin.next)
   for (let i = 0; i < ups.length; i += 50) await client.publish(ups.slice(i, i + 50))
+  for (let i = 0; i < garmin.sports.length; i += 50) await client.publishSports(garmin.sports.slice(i, i + 50))
+  if (garmin.dropCopies.length > 0) await blobs.remove(garmin.dropCopies).catch(() => undefined)
   for (let i = 0; i < keepUps.length; i += 50) await client.publish(keepUps.slice(i, i + 50), 'keep')
   for (let i = 0; i < refreshUps.length; i += 50) await client.publish(refreshUps.slice(i, i + 50), 'refresh')
   if (dropCharts.length > 0) await blobs.remove(dropCharts).catch(() => undefined)
@@ -170,7 +204,17 @@ export async function publishCommunity(deps: {
   const gone = [...state.keys()].filter((k) => k.startsWith(RIDE) && !here.has(k.slice(RIDE.length))).map((k) => k.slice(RIDE.length))
   const totalsGone = [...state.keys()].filter((k) => k.startsWith(TOTALS) && !here.has(k.slice(TOTALS.length))).map((k) => k.slice(TOTALS.length))
   const syncedHere = new Set(synced.map((a) => syncedRideId(a)))
-  const syncedGone = [...state.keys()].filter((k) => k.startsWith(SYNCED) && !syncedHere.has(k.slice(SYNCED.length))).map((k) => k.slice(SYNCED.length))
+  // a Garmin ride's totals from before (synced:garmin-…) are Garmin's now: its full row took their place, under the same id
+  const legacyGarmin = [...state.keys()].filter((k) => k.startsWith(SYNCED + GARMIN_RIDE_PREFIX)).map((k) => k.slice(SYNCED.length))
+  const syncedGone = [...state.keys()].filter((k) => k.startsWith(SYNCED) && !k.startsWith(SYNCED + GARMIN_RIDE_PREFIX) && !syncedHere.has(k.slice(SYNCED.length))).map((k) => k.slice(SYNCED.length))
+  // Garmin's gone here (deleted, a CrankHog ride's twin, the connection dropped) come down, rows and copies, from both tables
+  const garminHere = garminShareIds(garminOwn, now)
+  const garminGone = [...new Set([...garminHad.keys(), ...legacyGarmin])].filter((id) => !garminHere.has(id))
+  if (garminGone.length > 0) {
+    await client.unpublish(garminGone)
+    await client.unpublishSports(garminGone)
+    await blobs.remove(garminGone.map(sharedStreamsPath)).catch(() => undefined)
+  }
   if (gone.length > 0) {
     await client.unpublish(gone)
     await blobs.remove(gone.map(sharedStreamsPath)).catch(() => undefined)
@@ -185,8 +229,10 @@ export async function publishCommunity(deps: {
   await db.syncState.bulkPut(next)
   if (gone.length > 0) await db.syncState.bulkDelete(gone.map((id) => stateId(RIDE + id)))
   if (syncedGone.length > 0) await db.syncState.bulkDelete(syncedGone.map((id) => stateId(SYNCED + id)))
+  if (legacyGarmin.length > 0) await db.syncState.bulkDelete(legacyGarmin.map((id) => stateId(SYNCED + id)))
+  if (garminGone.length > 0) await db.syncState.bulkDelete(garminGone.map((id) => stateId(GARMIN_STATE + id)))
   if (syncedOn && state.has(SYNCED_OFF)) await db.syncState.delete(stateId(SYNCED_OFF))
   if (garminOn && state.has(GARMIN_OFF)) await db.syncState.delete(stateId(GARMIN_OFF))
   if (totalsGone.length > 0) await db.syncState.bulkDelete(totalsGone.map((id) => stateId(TOTALS + id)))
-  return { published: ups.length + keepUps.length + refreshUps.length, removed: gone.length + syncedGone.length + totalsOnlyGone.length }
+  return { published: ups.length + keepUps.length + refreshUps.length + garmin.sports.length, removed: gone.length + syncedGone.length + totalsOnlyGone.length + garminGone.length }
 }

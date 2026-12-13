@@ -1,0 +1,149 @@
+-- Friends see a rider's Garmin activities in full (December 2026, Ray: "it should be showing all data to friends
+-- (visibility can be edited in settings)"). Before, friends got a Garmin ride as its totals only (kind 'synced').
+--
+-- The rider's own device builds a friend copy of each Garmin activity (core/community/garmin-share.ts) from the
+-- server's private detail files, applying Settings → Community (Share my rides, the share options, Rides from Garmin,
+-- Show my routes to friends, Hide where I start and finish: the first and last 500 m of the track cut off on the
+-- device before it goes up), and puts it in its own folder as '<user_id>/community/garmin-<start ms>.json.gz'. Friends
+-- read exactly the copies named by rows they can see, never the private 'garmin/detail/' files:
+-- - a Garmin ride is a row of public.activities of its own kind, 'garmin' (a feed card with kudos and comments), its
+--   copy in streams_path, read through the community rides policy (*_community_rides.sql) as a CrankHog ride's charts;
+-- - a run, a swim or anything else goes in public.sport_shares, below, with a policy of its own: never in activities,
+--   whose every row counts as a ride in the boards, challenges, duels and crew hours (ride_total, and older builds sum
+--   them on the device too).
+-- Crew-mates who aren't friends, watchers, the coach and Claude never get them.
+--
+-- The copies come down when Rides from Garmin is turned off or the route switch is (the device), and when the rider
+-- disconnects, deregisters, loses the activities permission (garmin_drop_activities, and garmin-oauth deletes the
+-- files) or deletes their account (the app deletes the whole folder). The hourly sweep deletes any copy left with no
+-- row or whose rider isn't connected (garmin_friend_copies_due). Run once over the schema; it can run again safely.
+
+-- Rides ----------------------------------------------------------------------------------------------------------------
+
+-- a Garmin ride's row goes up under the id its totals had (core/community/activity.ts syncedRideId), so it takes their
+-- place, and the database and app find it to take down by that id, never by its name
+alter table public.activities drop constraint if exists activities_garmin_id;
+alter table public.activities add constraint activities_garmin_id
+  check (kind <> 'garmin' or ride_id ~ '^garmin-[0-9]{1,16}$');
+
+-- An older build still puts a Garmin ride up as its totals ('synced'): that never takes the place of the full row, so
+-- the page and the copy stay; and a Garmin row, full or totals, goes up only while the rider is connected with the
+-- activities permission, so a device that hasn't heard of a disconnect yet can't put one back. (CrankHog's own ride ids
+-- start 'r' or 'fit-', never 'garmin-'.)
+create or replace function public.activities_garmin_guard()
+returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_op = 'UPDATE' and old.kind = 'garmin' and new.kind = 'synced' then
+    return null;
+  end if;
+  if (new.kind = 'garmin' or new.ride_id like 'garmin-%') and not exists (
+    select 1 from public.garmin_links l where l.user_id = new.user_id and 'ACTIVITY_EXPORT' = any (l.permissions)
+  ) then
+    return null;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists activities_garmin_guard on public.activities;
+create trigger activities_garmin_guard before insert or update on public.activities
+  for each row execute function public.activities_garmin_guard();
+
+-- Other sports ---------------------------------------------------------------------------------------------------------
+
+-- A Garmin run, swim or other activity as friends see it listed (its page is the copy at `path`). Only the rider writes
+-- their own; friends read them as they read rides (share_rides on, not kept apart).
+create table if not exists public.sport_shares (
+  id          uuid        not null default gen_random_uuid() unique,
+  user_id     uuid        not null default auth.uid() references public.profiles (user_id) on delete cascade,
+  share_id    text        not null check (share_id ~ '^garmin-[0-9]{1,16}$'),
+  started_at  timestamptz not null,
+  name        text        not null check (char_length(name) between 1 and 120),
+  sport       text        not null check (sport in ('run', 'swim', 'other')),
+  moving_s    integer     not null check (moving_s >= 0),
+  distance_m  real        not null default 0 check (distance_m >= 0),
+  climb_m     real        check (climb_m is null or climb_m >= 0),
+  path        text,
+  updated_at  timestamptz not null default now(),
+  primary key (user_id, share_id),
+  -- only its own rider's copy of it
+  constraint sport_shares_own_copy check (path is null or path = user_id::text || '/community/' || share_id || '.json.gz')
+);
+
+create index if not exists sport_shares_by_time on public.sport_shares (started_at desc);
+alter table public.sport_shares enable row level security;
+
+drop policy if exists sport_shares_read on public.sport_shares;
+create policy sport_shares_read on public.sport_shares for select to authenticated
+  using (user_id = (select auth.uid()) or public.shares_rides(user_id));
+drop policy if exists sport_shares_write on public.sport_shares;
+create policy sport_shares_write on public.sport_shares for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
+revoke all on public.sport_shares from public, anon;
+grant select, insert, update, delete on public.sport_shares to authenticated;
+
+-- as the rides' guard: only while connected with the activities permission
+create or replace function public.sport_shares_guard()
+returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not exists (select 1 from public.garmin_links l where l.user_id = new.user_id and 'ACTIVITY_EXPORT' = any (l.permissions)) then
+    return null;
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists sport_shares_guard on public.sport_shares;
+create trigger sport_shares_guard before insert or update on public.sport_shares
+  for each row execute function public.sport_shares_guard();
+
+-- the sport_shares policy applies inside: only the copies of shares the reader can see
+drop policy if exists crankhog_friends_read_shared_sports on storage.objects;
+create policy crankhog_friends_read_shared_sports on storage.objects
+  for select to authenticated
+  using (bucket_id = 'crankhog' and exists (select 1 from public.sport_shares s where s.path = storage.objects.name));
+
+-- Taking them down ------------------------------------------------------------------------------------------------------
+
+-- As *_garmin_fixes.sql's, and the friend copies' rows too: a Garmin ride in full or as its totals, and every other
+-- sport (garmin-oauth deletes the files themselves, as it deletes the rider's Garmin files).
+create or replace function public.garmin_drop_activities(p_user uuid)
+returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  delete from public.garmin_activities where user_id = p_user;
+  update public.records
+     set deleted = true, data = null, hash = null, blob_path = null,
+         changed_at = greatest(now(), changed_at + interval '1 millisecond'), device_id = 'garmin-connect'
+   where user_id = p_user and not deleted
+     and (kind = 'db:garminActivities' or (kind = 'db:activities' and key like 'garmin-%'));
+  -- what friends saw, found by its id (core/community/activity.ts GARMIN_RIDE_PREFIX), never its name
+  delete from public.activities where user_id = p_user and kind in ('synced', 'garmin') and ride_id like 'garmin-%';
+  delete from public.sport_shares where user_id = p_user;
+end $$;
+
+-- Friend copies to delete: one no row names (taken down, or left by a device that stopped halfway; an hour's grace for
+-- a copy whose row is still going up), and every copy of a rider who isn't connected with the activities permission.
+create or replace function public.garmin_friend_copies_due(p_limit integer)
+returns table (path text)
+language sql stable security definer set search_path = '' as $$
+  select o.name
+    from storage.objects o
+    left join public.garmin_links l
+      on l.user_id::text = split_part(o.name, '/', 1) and 'ACTIVITY_EXPORT' = any (l.permissions)
+   where o.bucket_id = 'crankhog'
+     and o.name ~ '^[0-9a-f-]{36}/community/garmin-[0-9]{1,16}\.json\.gz$'
+     and (l.user_id is null
+          or (coalesce(o.updated_at, o.created_at) < now() - interval '1 hour'
+              and not exists (select 1 from public.activities a where a.streams_path = o.name)
+              and not exists (select 1 from public.sport_shares s where s.path = o.name)))
+   order by o.name
+   limit least(greatest(p_limit, 1), 1000);
+$$;
+
+revoke execute on function public.activities_garmin_guard() from public, anon, authenticated;
+revoke execute on function public.sport_shares_guard() from public, anon, authenticated;
+revoke execute on function public.garmin_drop_activities(uuid) from public, anon, authenticated;
+revoke execute on function public.garmin_friend_copies_due(integer) from public, anon, authenticated;
+grant execute on function public.garmin_friend_copies_due(integer) to service_role;

@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { recordsToStreams } from '@core/ride/streams'
 import type { RideRecord } from '@core/ride/recorder'
 import type { ActivityPush, PublishHow } from '@core/community/activity'
+import { readGarminShare, type SportSharePush } from '@core/community/garmin-share'
+import type { GarminDetail } from '../plan/garmin-detail'
 import { DEFAULT_SHARE, type SharePrefs } from '@core/community/share'
 import type { ProfilePush } from '@cloud/community'
 import { db } from '../db/db'
@@ -20,9 +22,11 @@ const profile: ProfilePush = { displayName: 'Ray', photo: null, ftpW: 250, weigh
 
 function fakes() {
   const published = new Map<string, ActivityPush>()
+  const sports = new Map<string, SportSharePush>()
   const blobs = new Map<string, Uint8Array>()
   return {
     published,
+    sports,
     blobs,
     client: {
       saveProfile: vi.fn(async (p: ProfilePush) => ({ ...p, userId: 'me', friendCode: 'ABCDEFGH' })),
@@ -38,7 +42,21 @@ function fakes() {
       }),
       unpublish: vi.fn(async (ids: string[]) => void ids.forEach((id) => published.delete(id))),
       unpublishSynced: vi.fn(async () => void [...published].forEach(([id, a]) => a.kind === 'synced' && published.delete(id))),
-      unpublishGarmin: vi.fn(async () => void [...published].forEach(([id, a]) => a.kind === 'synced' && id.startsWith('garmin-') && published.delete(id))),
+      // as the client does: every Garmin row, full or totals, and every other sport, with the copies they name
+      unpublishGarmin: vi.fn(async () => {
+        for (const [id, a] of [...published]) {
+          if ((a.kind === 'synced' || a.kind === 'garmin') && id.startsWith('garmin-')) {
+            if (a.streamsPath) blobs.delete(a.streamsPath)
+            published.delete(id)
+          }
+        }
+        for (const [id, x] of [...sports]) {
+          if (x.path) blobs.delete(x.path)
+          sports.delete(id)
+        }
+      }),
+      publishSports: vi.fn(async (rows: SportSharePush[]) => void rows.forEach((r) => sports.set(r.shareId, r))),
+      unpublishSports: vi.fn(async (ids: string[]) => void ids.forEach((id) => sports.delete(id))),
     },
     store: {
       put: vi.fn(async (path: string, bytes: Uint8Array) => void blobs.set(path, bytes)),
@@ -350,5 +368,187 @@ describe('publishing to the feed', () => {
     f.client.saveProfile.mockClear()
     await run(f, DEFAULT_SHARE, { ...profile, card, avatar })
     expect(f.client.saveProfile).toHaveBeenCalledWith(expect.objectContaining({ card, avatar }))
+  })
+})
+
+describe('Garmin activities for friends', () => {
+  const day = 86_400_000
+  const start = now - 2 * day
+  /** A run (or a ride) Garmin Connect brought in, its files on the server. */
+  const garmin = (id: string, extra: Record<string, unknown> = {}) => ({
+    id: `garmin-${id}`, startedAt: start, sport: 'Run', subSport: null, name: 'Little Elm Running', movingS: 600, distanceM: 3000, avgHr: 140, maxHr: 165, hrLoad: 20,
+    trainingEffect: { aerobic: 3, anaerobic: 1 }, garminLoad: 80, device: 'Forerunner 265', source: 'garmin', group: 'run', garminId: id, climbM: 5, elapsedS: 620, avgW: null, npW: null,
+    garmin: { offsetS: -21_600, kcal: 250, hrHist: { lo: 130, s: [300, 300] }, files: { streams: 1, fit: 1 }, rpe: 5 }, ...extra,
+  })
+  /** Ten minutes north at 5 m/s from somewhere. */
+  const detail = (): GarminDetail => {
+    const n = 601
+    const col = (f: (i: number) => number) => Float64Array.from({ length: n }, (_, i) => f(i))
+    return {
+      problem: null,
+      fit: null,
+      streams: { start: start / 1000, t: col((i) => i), length: n, hr: col(() => 140), power: col(() => 210), speed: col(() => 5), bikeCadence: null, runCadence: col(() => 85), swimCadence: null, elevation: col(() => 12), distance: col((i) => i * 5), temperature: null, lat: col((i) => 33.17 + (i * 5) / 111_195), lon: col(() => -96.94), moving: col((i) => i), laps: [] },
+    }
+  }
+  const copyOf = (f: ReturnType<typeof fakes>, id: string) => readGarminShare(JSON.parse(strFromU8(gunzipSync(f.blobs.get(`community/garmin-${id}.json.gz`)!))))
+  const points = (c: Float64Array | null | undefined) => (c ? Array.from(c).filter((x) => !Number.isNaN(x)).length : 0)
+
+  const go = (f: ReturnType<typeof fakes>, o: { prefs?: SharePrefs; routes?: { routes: boolean; hideEnds: boolean }; garminOn?: boolean; read?: () => Promise<GarminDetail>; at?: number } = {}) =>
+    publishCommunity({
+      db: db(),
+      client: f.client,
+      blobs: f.store,
+      profile: async () => profile,
+      prefs: () => o.prefs ?? DEFAULT_SHARE,
+      syncedRides: () => true,
+      garminRides: () => o.garminOn ?? true,
+      garminRoutes: () => o.routes ?? { routes: true, hideEnds: true },
+      zones: async () => [93, 111, 130, 148, 167],
+      garminDetail: o.read ?? (async () => detail()),
+      joinedAt: async () => now - 365 * day,
+      now: () => o.at ?? now,
+    })
+
+  it('puts a ride up as a feed card with its page, and a run on the profile, each credited to Garmin and the device', async () => {
+    await db().activities.bulkPut([garmin('1', { sport: 'Ride', group: 'ride', avgW: 205, npW: 215 }), garmin('2', { startedAt: start + 3600_000 })] as never)
+    const f = fakes()
+    await go(f)
+    const ride = f.published.get(`garmin-${start}`)!
+    expect(ride).toEqual(expect.objectContaining({ kind: 'garmin', name: 'Ride · Garmin Forerunner 265', avgPower: 205, avgHr: 140, kj: 0, tss: null, streamsPath: `community/garmin-${start}.json.gz` }))
+    expect(ride.powerTrace).toHaveLength(60)
+    const run = f.sports.get(`garmin-${start + 3600_000}`)!
+    expect(run).toEqual(expect.objectContaining({ name: 'Run · Garmin Forerunner 265', sport: 'run', movingS: 600, path: `community/garmin-${start + 3600_000}.json.gz` }))
+    // never in activities, where every row counts as a ride
+    expect(f.published.has(`garmin-${start + 3600_000}`)).toBe(false)
+    const copy = copyOf(f, `${start + 3600_000}`)!
+    expect(copy.a).toEqual(expect.objectContaining({ device: 'Forerunner 265', avgHr: 140 }))
+    expect(copy.a.garmin).toEqual({ kcal: 250, hrHist: { lo: 130, s: [300, 300] }, rpe: 5 })
+    expect(copy.zones).toEqual([93, 111, 130, 148, 167])
+    // Hide where I start and finish, on here: 3 km less the ends
+    expect(copy.hidden).toBe(500)
+    expect(points(copy.streams!.lat)).toBeGreaterThan(390)
+    expect(points(copy.streams!.lat)).toBeLessThan(410)
+  })
+
+  it('takes the place of a Garmin ride’s totals from before, under the same id, without taking it down', async () => {
+    await db().activities.put(garmin('1', { sport: 'Ride', group: 'ride' }) as never)
+    const id = `garmin-${start}`
+    await db().syncState.put({ id: `#community|synced:${id}`, kind: '#community', key: `synced:${id}`, hash: 'old', rev: 0 })
+    const f = fakes()
+    f.published.set(id, { rideId: id, kind: 'synced', name: 'Ride · Garmin Forerunner 265' } as ActivityPush)
+    await go(f)
+    expect(f.published.get(id)?.kind).toBe('garmin')
+    expect(f.client.unpublish).not.toHaveBeenCalled()
+    expect(await db().syncState.get(`#community|synced:${id}`)).toBeUndefined()
+    expect(await db().syncState.get(`#community|garmin:${id}`)).toBeDefined()
+  })
+
+  it('sends nothing the second time, then again what a switch changes', async () => {
+    await db().activities.put(garmin('1') as never)
+    const f = fakes()
+    const read = vi.fn(async () => detail())
+    await go(f, { read })
+    expect(read).toHaveBeenCalledTimes(1)
+    f.store.put.mockClear()
+    await go(f, { read })
+    expect(f.store.put).not.toHaveBeenCalled()
+    expect(read).toHaveBeenCalledTimes(1)
+    // heart rate off: none anywhere
+    await go(f, { read, prefs: { ...DEFAULT_SHARE, heartRate: false } })
+    const copy = copyOf(f, `${start}`)!
+    expect([copy.a.avgHr, copy.a.maxHr, copy.a.garmin.hrHist, copy.zones, copy.streams!.hr]).toEqual([null, null, undefined, null, null])
+    expect(f.sports.get(`garmin-${start}`)?.path).toBe(`community/garmin-${start}.json.gz`)
+    // charts off: the route alone
+    await go(f, { read, prefs: { ...DEFAULT_SHARE, charts: false } })
+    expect(copyOf(f, `${start}`)!.streams).toEqual(expect.objectContaining({ hr: null, speed: null, power: null }))
+    expect(points(copyOf(f, `${start}`)!.streams!.lat)).toBeGreaterThan(390)
+    // notes off: the watch's question goes
+    await go(f, { read, prefs: { ...DEFAULT_SHARE, notes: false } })
+    expect(copyOf(f, `${start}`)!.a.garmin.rpe).toBeUndefined()
+  })
+
+  it('the route switch off takes the routes down and nothing else; Hide where I start and finish off sends the whole track', async () => {
+    await db().activities.put(garmin('1') as never)
+    const f = fakes()
+    await go(f, { routes: { routes: true, hideEnds: false } })
+    expect(points(copyOf(f, `${start}`)!.streams!.lat)).toBe(601)
+    expect(copyOf(f, `${start}`)!.hidden).toBeNull()
+    await go(f, { routes: { routes: false, hideEnds: false } })
+    const copy = copyOf(f, `${start}`)!
+    expect(copy.streams!.lat).toBeNull()
+    expect(copy.streams!.lon).toBeNull()
+    expect(copy.streams!.hr).not.toBeNull()
+    expect(f.sports.get(`garmin-${start}`)?.path).toBe(`community/garmin-${start}.json.gz`)
+  })
+
+  it('the whole page off: the card alone, and the copy comes down', async () => {
+    await db().activities.put(garmin('1', { sport: 'Ride', group: 'ride' }) as never)
+    const f = fakes()
+    await go(f)
+    expect(f.blobs.size).toBe(1)
+    await go(f, { prefs: { ...DEFAULT_SHARE, details: false } })
+    expect(f.published.get(`garmin-${start}`)).toEqual(expect.objectContaining({ kind: 'garmin', streamsPath: null }))
+    expect(f.blobs.size).toBe(0)
+  })
+
+  it('Activities from Garmin off takes every one down, rows and copies, from any device, once', async () => {
+    await db().activities.bulkPut([garmin('1', { sport: 'Ride', group: 'ride' }), garmin('2', { startedAt: start + 3600_000 })] as never)
+    const f = fakes()
+    await go(f)
+    expect(f.published.size + f.sports.size).toBe(2)
+    expect(f.blobs.size).toBe(2)
+    await go(f, { garminOn: false })
+    expect(f.client.unpublishGarmin).toHaveBeenCalledTimes(1)
+    expect([f.published.size, f.sports.size, f.blobs.size]).toEqual([0, 0, 0])
+    await go(f, { garminOn: false })
+    expect(f.client.unpublishGarmin).toHaveBeenCalledTimes(1)
+    // and back on, they go up again
+    await go(f)
+    expect(f.published.size + f.sports.size).toBe(2)
+  })
+
+  it('intervals.icu’s and Garmin’s turned off together: both come down', async () => {
+    await db().activities.bulkPut([garmin('1', { sport: 'Ride', group: 'ride' }), garmin('2', { startedAt: start + 3600_000 })] as never)
+    const f = fakes()
+    await go(f)
+    await publishCommunity({ db: db(), client: f.client, blobs: f.store, profile: async () => profile, prefs: () => DEFAULT_SHARE, syncedRides: () => false, garminRides: () => false, garminDetail: async () => detail(), joinedAt: async () => now, now: () => now })
+    expect(f.client.unpublishSynced).toHaveBeenCalledTimes(1)
+    expect(f.client.unpublishGarmin).toHaveBeenCalledTimes(1)
+    expect([f.published.size, f.sports.size, f.blobs.size]).toEqual([0, 0, 0])
+  })
+
+  it('one gone here (deleted, a CrankHog ride’s twin, Garmin disconnected) comes down, row and copy', async () => {
+    await db().activities.bulkPut([garmin('1', { sport: 'Ride', group: 'ride' }), garmin('2', { startedAt: start + 3600_000 })] as never)
+    const f = fakes()
+    await go(f)
+    await db().activities.bulkDelete(['garmin-1', 'garmin-2'])
+    const r = await go(f)
+    expect(r.removed).toBe(2)
+    expect(f.client.unpublish).toHaveBeenCalledWith([`garmin-${start}`, `garmin-${start + 3600_000}`])
+    expect(f.client.unpublishSports).toHaveBeenCalledWith([`garmin-${start}`, `garmin-${start + 3600_000}`])
+    expect([f.published.size, f.sports.size, f.blobs.size]).toEqual([0, 0, 0])
+  })
+
+  it('a copy whose files couldn’t be read goes up with what could, never more than allowed, and is tried again the next day', async () => {
+    await db().activities.put(garmin('1') as never)
+    const f = fakes()
+    const read = vi.fn(async (): Promise<GarminDetail> => ({ streams: null, fit: null, problem: 'offline' }))
+    await go(f, { read })
+    const copy = copyOf(f, `${start}`)!
+    expect(copy.streams).toBeNull()
+    expect(copy.a.garmin.kcal).toBe(250)
+    await go(f, { read })
+    expect(read).toHaveBeenCalledTimes(1)
+    read.mockImplementation(async () => detail())
+    await go(f, { read, at: now + day })
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(points(copyOf(f, `${start}`)!.streams!.lat)).toBeGreaterThan(390)
+  })
+
+  it('an activity from before the feed’s five weeks, or too short, doesn’t go', async () => {
+    await db().activities.bulkPut([garmin('old', { startedAt: now - 40 * day }), garmin('short', { startedAt: start + 7200_000, movingS: 40 })] as never)
+    const f = fakes()
+    await go(f)
+    expect([f.published.size, f.sports.size]).toEqual([0, 0])
   })
 })

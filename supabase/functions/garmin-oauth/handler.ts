@@ -46,7 +46,9 @@
 //   on its word: Garmin is asked for the rider's permissions with their own
 //   token, and only its answer (or its refusal of the token) counts.
 // - POST /sweep/<GARMIN_SWEEP_SECRET>, called hourly by pg_cron (answered at once, the work after): FIT files past
-//   their 30 days, and every file of a rider's no longer connected, go, and old sign-ins.
+//   their 30 days, and every file of a rider's no longer connected, go, and old sign-ins; and the copies of Garmin
+//   activities a rider shared with friends (core/community/garmin-share.ts, community/garmin-<start ms>.json.gz,
+//   written by the rider's own device) that no row names any more or whose rider isn't connected.
 //
 // Plain web APIs only (Request, Response, fetch, crypto), so the tests run it
 // under Node; index.ts serves it on Supabase's Deno runtime, and hands it the
@@ -870,6 +872,11 @@ const LEG_SLACK_S = 300
 
 const filesOf = (uid: string) => `${uid}/garmin/`
 const detailFilesOf = (uid: string) => `${uid}/garmin/detail/`
+/** Where the rider's device puts what friends see (the community folder, which holds their CrankHog rides' charts too). */
+const communityOf = (uid: string) => `${uid}/community/`
+/** A Garmin activity's copy for friends there (core/community/garmin-share.ts garminSharePath). */
+const FRIEND_COPY = /^garmin-[0-9]{1,16}\.json\.gz$/
+const FRIEND_COPY_PATH = /^[0-9a-f-]{36}\/community\/garmin-[0-9]{1,16}\.json\.gz$/
 
 /** Whether the rider is still connected here with the activities permission (a file stored while they disconnected goes again). */
 async function stillLinked(garminUser: string, link: Link, deps: Deps): Promise<boolean> {
@@ -1042,7 +1049,10 @@ async function download(url: string, token: string, deps: Deps): Promise<Uint8Ar
   return null
 }
 
-/** Every Garmin file of the rider's goes, FIT files and what was read from them (they disconnected, switched accounts, or took back activities). */
+/**
+ * Every Garmin file of the rider's goes, FIT files and what was read from them, and the copies their friends saw (they
+ * disconnected, switched accounts, or took back activities; garmin_drop_activities takes the rows those copies hang on).
+ */
 async function dropRideFiles(uid: string, deps: Deps): Promise<void> {
   if (!deps.files) return
   for (const prefix of [filesOf(uid), detailFilesOf(uid)]) {
@@ -1053,6 +1063,9 @@ async function dropRideFiles(uid: string, deps: Deps): Promise<void> {
       await deps.db.rpc('garmin_files_gone', { p_paths: some })
     }
   }
+  // never the CrankHog rides' charts beside them
+  const copies = (await deps.files.list(communityOf(uid))).filter((x) => FRIEND_COPY.test(x.name)).map((x) => `${communityOf(uid)}${x.name}`)
+  for (let i = 0; i < copies.length; i += 1000) await deps.files.remove(copies.slice(i, i + 1000))
 }
 
 /** The hourly sweep (pg_cron): files due to go (FIT files past 30 days, anything of a rider's no longer connected), and old sign-ins. */
@@ -1078,6 +1091,9 @@ async function runSweep(deps: Deps): Promise<{ removed: number; checked: number 
       await files.remove(paths)
       await db.rpc('garmin_files_gone', { p_paths: paths })
     }
+    // friends' copies left with no row, or of a rider no longer connected (a database without them yet: none)
+    const copies = files ? ((await db.rpc<{ path: string }[]>('garmin_friend_copies_due', { p_limit: 500 }).catch(() => [])) ?? []).map((d) => d.path).filter((x) => FRIEND_COPY_PATH.test(x)) : []
+    if (copies.length > 0 && files) await files.remove(copies)
     // sign-ins left unfinished (an hour or more): CrankHog stops being registered for a Garmin account nobody here
     // linked, and only once that's been tried do the parked tokens go (the sweep runs hourly, so they're still good)
     const dropped = await db.rpc<{ state: string; access: string | null }[]>('garmin_prune', {})
@@ -1086,7 +1102,7 @@ async function runSweep(deps: Deps): Promise<{ removed: number; checked: number 
     // deregistrations and permission changes Garmin couldn't be asked about at the time
     const due2 = await db.rpc<{ garmin_user_id: string; user_id: string; permissions: string[] | null }[]>('garmin_checks_due', { p_limit: 50 })
     for (const c of due2 ?? []) await askGarmin(c.garmin_user_id, { userId: c.user_id, permissions: c.permissions ?? [] }, deps).catch(() => undefined)
-    return { removed: files ? paths.length : 0, checked: (due2 ?? []).length }
+    return { removed: files ? paths.length + copies.length : 0, checked: (due2 ?? []).length }
   }
 }
 

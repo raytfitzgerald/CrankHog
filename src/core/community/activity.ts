@@ -91,7 +91,7 @@ export const isSyncedRide = (a: SyncedRideInput): boolean => (a.source === 'inte
 
 /**
  * Whether a synced ride counts for friends, each source on its own switch in Settings → Community: Rides from
- * intervals.icu (`community.shareSyncedRides`), Rides from Garmin (`community.shareGarminRides`).
+ * intervals.icu (`community.shareSyncedRides`), Activities from Garmin (`community.shareGarminRides`), whose rides go up in full (garmin-share.ts) rather than as totals.
  */
 export const sharesSynced = (a: SyncedRideInput, prefs: { shareSyncedRides: boolean; shareGarminRides?: boolean }): boolean =>
   isSyncedRide(a) && (a.source === 'garmin' ? prefs.shareGarminRides !== false : prefs.shareSyncedRides)
