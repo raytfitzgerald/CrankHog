@@ -37,7 +37,7 @@ export function WhoWatched({ rideId }: { rideId: string }) {
           </span>
         )}
       </div>
-      {net.capped > 0 && <p className="mt-1 text-xs text-ink-faint">Dares had won all they can for the day, so some stakes went back instead.</p>}
+      {net.capped > 0 && <p className="mt-1 text-xs text-ink-faint">You’d won all you can from friends that day, so some stakes went back instead.</p>}
       <ul className="mt-1.5 flex flex-col gap-1 text-sm">
         {recap.watchers.map((w) => (
           <li key={w.id} className="flex flex-wrap gap-x-2 text-ink-dim">

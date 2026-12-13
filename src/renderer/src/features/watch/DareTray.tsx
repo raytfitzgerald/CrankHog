@@ -72,7 +72,7 @@ export function DareTray({ name }: { name: string }) {
     try {
       const r = await dareFromTray(item, double && item !== 'gift-tailwind', stake, tapKey())
       setSaid({
-        text: r.counter === 'rod' ? `${name}’s lightning rod sent it straight back.` : r.counter === 'umbrella' ? `${name}’s umbrella blocked it. Stakes back.` : r.capped ? `Sent. Dares have won all they can today on one side, so it plays for nothing: stakes back after.` : item === 'gift-tailwind' ? 'Sent.' : `Sent. ${stake.toLocaleString('en-US')} each is held until it’s ridden.`,
+        text: r.counter === 'rod' ? `${name}’s lightning rod sent it straight back.` : r.counter === 'umbrella' ? `${name}’s umbrella blocked it. Stakes back.` : r.capped ? `Sent. One of you has won all you can from friends today, so it plays for nothing: stakes back after.` : item === 'gift-tailwind' ? 'Sent.' : `Sent. ${stake.toLocaleString('en-US')} each is held until it’s ridden.`,
         bad: false,
       })
       setDouble(false)

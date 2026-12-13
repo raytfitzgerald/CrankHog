@@ -480,12 +480,12 @@ export class DareHost {
           this.deps.signal({ kind: 'dare', id: e.id, item: e.item, from: e.from, double: e.double, phase: how === 'storm' ? (won >= 0 ? 'pass' : 'fail') : how === 'played' ? 'pass' : how, won })
           this.deps.ended({ id: e.id, from: e.from, item: e.item, outcome: r.status, won, capped: r.capped })
           if (e.item !== 'gift-tailwind' && (how === 'pass' || how === 'fail' || how === 'storm')) {
-            if (won > 0) this.deps.note(`${how === 'storm' ? 'You rode out the storm.' : `You beat ${name}’s ${itemName(e.item).toLowerCase()}.`} ${won} Hogbucks${r.capped ? ', as much as dares can win today' : ''}.`)
+            if (won > 0) this.deps.note(`${how === 'storm' ? 'You rode out the storm.' : `You beat ${name}’s ${itemName(e.item).toLowerCase()}.`} ${won} Hogbucks${r.capped ? ', as much as you can win from friends today' : ''}.`)
             else if (won < 0) {
               // the collector comes for what a lost dare pays
               this.deps.addMoment({ id: `collector:${e.id}`, kind: 'collector', from: e.from, at: Date.now(), amount: -won, dare: dare ?? 'bolt' })
               this.deps.note(`${how === 'storm' ? 'The storm got you.' : `${name}’s ${itemName(e.item).toLowerCase()} beat you.`} ${-won} Hogbucks to ${how === 'storm' ? 'the crowd' : name}.`)
-            } else if (r.capped) this.deps.note('That one played for nothing: dares have won all they can today. Stakes back.')
+            } else if (r.capped) this.deps.note('That one played for nothing: you’ve won all you can from friends today. Stakes back.')
           }
           this.refreshPiggy()
         })

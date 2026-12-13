@@ -28,12 +28,13 @@
 --   - the price is the list's (the price the sender saw must be the list's);
 --   - made-up friends can't pool Hogbucks through dares the rider "passes":
 --     only a sender with 1,000 earned on their lifetime meter and an account a
---     week old may dare or chip into a storm, and nobody wins more than 1,500
---     from dares in a UTC day (past it the stakes go back instead; a transfer
---     guard only: nothing about it touches what anyone earns by riding, which
---     has no daily cap, Ray's call);
+--     week old may dare or chip into a storm, and nobody takes more than 1,500
+--     a UTC day from other riders, dares and bets together (`dare_won` and
+--     the bets PR's `win` rows: one shared cap; past it a dare's stakes go back
+--     instead; a transfer guard only: nothing about it touches what anyone
+--     earns by riding, which has no daily cap, Ray's call);
 --   - both stakes come from what each may wager (hogbucks_wagerable, from
---     *_hogbucks_watch.sql: the piggy bank less the last 30 days' tips), under
+--     *_hogbucks_watch.sql: what isn't freshly taken from others), under
 --     both riders' locks in a fixed order, nothing while either owes for a
 --     deleted workout or is below zero; a dare the rider can't cover can't be
 --     sent ("Dana can't cover this one");
@@ -198,11 +199,14 @@ begin
   end loop;
 end $$;
 
-/** What a rider has won from dares today (UTC), for the cap. */
+/**
+ * What a rider has taken from other riders today (UTC), dares and bets together (`dare_won`, and the bets PR's `win`):
+ * the one shared cap of 1,500 a day. A database without bets simply has no `win` rows.
+ */
 create or replace function public.hogbucks_dare_won_today(p_user uuid) returns bigint
 language sql stable security definer set search_path = '' as $$
   select coalesce(sum(l.amount::bigint), 0) from public.hogbucks_ledger l
-    where l.user_id = p_user and l.kind = 'dare_won' and l.at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc'
+    where l.user_id = p_user and l.kind in ('dare_won', 'win') and l.at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc'
 $$;
 
 /**

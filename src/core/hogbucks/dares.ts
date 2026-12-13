@@ -137,7 +137,10 @@ export const DOUBLE_ACCEPT_MS = 10_000
 export const QUEUE_WAIT_MS = 4 * 60_000
 /** The database waits this long past a dare's end for how it went, then gives both stakes back. */
 export const RESULT_GRACE_MS = 2 * 60_000
-/** A rider wins at most this much from dares in a UTC day; past it, stakes go back instead (a transfer guard, never on riding). */
+/**
+ * A rider takes at most this much from other riders in a UTC day, dares and bets together (one shared cap); past it a
+ * dare's stakes go back instead. A transfer guard only: it never touches what riding pays.
+ */
 export const DARES_WON_A_DAY = 1_500
 /** Only a sender with this much earned on their lifetime meter, and an account this many days old, may dare or chip in. */
 export const DARE_SENDER_EARNED = 1_000

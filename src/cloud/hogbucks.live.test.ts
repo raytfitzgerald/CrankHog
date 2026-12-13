@@ -499,9 +499,12 @@ describe.skipIf(!LIVE)('dares, against a local Supabase', () => {
     sql(`delete from public.hogbucks_ledger where ref in ('live:poor:${run}', 'live:tips:${run}')`)
   })
 
-  it('caps a day’s dare winnings at 1,500 (stakes back past it), and never what a rider earns by riding', async () => {
+  it('caps what a rider takes from others in a day at 1,500, dares and bets together (stakes back past it), and never what riding pays', async () => {
     cool()
-    sql(`insert into public.hogbucks_ledger (user_id, kind, amount, ref) values ('${uid.rider}', 'dare_won', 1450 - (select coalesce(sum(amount), 0) from public.hogbucks_ledger where user_id = '${uid.rider}' and kind = 'dare_won'), 'live:cap:${run}')`)
+    // one shared cap with bets: where the bets migration has run, a bet's `win` today counts with the dares' winnings
+    const bets = sql(`select count(*) from pg_constraint where conname = 'hogbucks_ledger_kind_check' and pg_get_constraintdef(oid) like '%''win''%'`) === '1'
+    if (bets) sql(`insert into public.hogbucks_ledger (user_id, kind, amount, ref) values ('${uid.rider}', 'win', 1000, 'live:bet:${run}')`)
+    sql(`insert into public.hogbucks_ledger (user_id, kind, amount, ref) values ('${uid.rider}', 'dare_won', 1450 - (select coalesce(sum(amount), 0) from public.hogbucks_ledger where user_id = '${uid.rider}' and kind in ('dare_won', 'win')), 'live:cap:${run}')`)
     const d = await api.watcher.community.hogbucks.dare(uid.rider, 'dare-hitch', false, 150, key('capped'))
     await api.rider.community.hogbucks.dareStart(d.id)
     age(d.id, 64)
@@ -515,7 +518,7 @@ describe.skipIf(!LIVE)('dares, against a local Supabase', () => {
 
   it('pools a thunderstorm and splits its bolts by what each put in', async () => {
     cool()
-    sql(`delete from public.hogbucks_ledger where ref = 'live:cap:${run}'`)
+    sql(`delete from public.hogbucks_ledger where ref in ('live:cap:${run}', 'live:bet:${run}')`)
     const [r0, w0, o0] = [await balance('rider'), await balance('watcher'), await balance('other')]
     await api.watcher.community.hogbucks.storm(uid.rider, 120, key('storm-1'))
     const s = await api.other.community.hogbucks.storm(uid.rider, 80, key('storm-2'))
