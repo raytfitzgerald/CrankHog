@@ -3,6 +3,7 @@
 // once signed out. Builds without a cloud project have no Hogbucks.
 import { afterEachSync, cloudStore } from '../cloud/runtime'
 import { startCoachPicks } from './coach'
+import { clearBets, refreshBets } from './bets'
 import { runEarnPass } from './earn-pass'
 import { startLiveHogbucks } from './live'
 import { startRoadPacks } from './road'
@@ -25,9 +26,14 @@ export function startHogbucks(opts: { simulated?: boolean } = {}): void {
     await runEarnPass().catch((e: unknown) => hogbucksStore.setState({ loaded: true, error: e instanceof Error ? e.message : String(e) }))
     // what the shop puts on the road: the rider's own and friends' stars, hill names, statues and boards
     await refreshSilly()
+    // bets, crew races and hype trains the database can settle now; the piggy bank again when anything paid
+    if (await refreshBets()) await runEarnPass({ fresh: true }).catch(() => undefined)
   })
   cloudStore.subscribe((s, prev) => {
-    if (prev.status.signedIn && !s.status.signedIn) hogbucksStore.setState({ ...EMPTY })
+    if (prev.status.signedIn && !s.status.signedIn) {
+      hogbucksStore.setState({ ...EMPTY })
+      clearBets()
+    }
   })
 }
 

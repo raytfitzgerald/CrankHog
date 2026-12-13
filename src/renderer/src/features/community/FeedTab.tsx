@@ -8,6 +8,8 @@ import { timeAgo, type Rider } from '@core/community/boards'
 import { hasBlockedWords } from '@core/community/filter'
 import { formatElevation, formatLongDistance, distanceUnit } from '@core/units'
 import { COMMENT_REFUSED, type Comment, type Feed, type Kudos, type Reaction } from '@cloud/community'
+import { RACE_FINISH_KIND } from '@core/hogbucks/race-finish'
+import { RaceFinishCard } from '../hogbucks/RaceFinishCard'
 import { RideSnapshot } from '../pixel-road/RideSnapshot'
 import { community } from '../../community/client'
 import { friendCoach } from '../../community/friend-coach'
@@ -104,6 +106,8 @@ function ActivityCard({
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<string | null>(null)
   const wkg = activityWkg(a)
+  // a crew race finish's card: its own look, no ride page (the race's ride is its own card)
+  const finish = a.kind === RACE_FINISH_KIND ? (a.extras?.race ?? null) : null
   const send = async () => {
     if (!draft.trim()) return
     if (hasBlockedWords(draft)) {
@@ -146,7 +150,9 @@ function ActivityCard({
         )}
       </header>
       <h3 className="mt-3 font-display text-xl font-bold">
-        {mine ? (
+        {finish ? (
+          a.name
+        ) : mine ? (
           <Link to="/history/$rideId" params={{ rideId: a.rideId }} className="hover:text-accent" data-testid="feed-open">
             {a.name}
           </Link>
@@ -158,25 +164,31 @@ function ActivityCard({
           a.name
         )}
       </h3>
-      <div className="mt-2 grid grid-cols-3 gap-3 sm:grid-cols-5">
-        <Stat label="Time" value={formatDurationShort(a.movingS)} />
-        <Stat label="Distance" value={`${formatLongDistance(a.distanceM, units)} ${distanceUnit(units)}`} />
-        <Stat label="Avg power" value={a.avgPower ? `${Math.round(a.avgPower)} W` : '—'} />
-        <Stat label="W/kg" value={wkg ? wkg.toFixed(2) : '—'} />
-        <Stat label={a.tss !== null ? 'TSS' : 'Climb'} value={a.tss !== null ? String(Math.round(a.tss)) : a.climbM ? formatElevation(a.climbM, units) : '—'} />
-      </div>
-      {a.powerTrace && a.powerTrace.length > 1 && <PowerSpark trace={a.powerTrace} className="mt-3" />}
-      <RideSnapshot rideId={a.rideId} distanceM={a.distanceM} movingS={a.movingS} endedAt={a.startedAt + a.movingS * 1000} hog={a.extras?.hog?.lead === 'you'} className="mt-3" height={64} />
-      {(a.extras?.hog || a.extras?.bridges || (a.extras?.climbs?.length ?? 0) > 0) && (
-        <p className="mt-2 text-xs text-ink-faint">
-          {[
-            a.extras?.hog && a.extras.hog.seconds >= 60 ? (a.extras.hog.lead === 'you' ? 'Beat Sir Loin' : a.extras.hog.lead === 'hog' ? 'Sir Loin got away' : 'Level with Sir Loin') : null,
-            a.extras?.bridges ? `${a.extras.bridges} ${a.extras.bridges === 1 ? 'bridge' : 'bridges'} crossed` : null,
-            a.extras?.climbs?.length ? `${a.extras.climbs.length} ${a.extras.climbs.length === 1 ? 'climb' : 'climbs'} timed` : null,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        </p>
+      {finish ? (
+        <RaceFinishCard finish={finish} className="mt-2" />
+      ) : (
+        <>
+          <div className="mt-2 grid grid-cols-3 gap-3 sm:grid-cols-5">
+            <Stat label="Time" value={formatDurationShort(a.movingS)} />
+            <Stat label="Distance" value={`${formatLongDistance(a.distanceM, units)} ${distanceUnit(units)}`} />
+            <Stat label="Avg power" value={a.avgPower ? `${Math.round(a.avgPower)} W` : '—'} />
+            <Stat label="W/kg" value={wkg ? wkg.toFixed(2) : '—'} />
+            <Stat label={a.tss !== null ? 'TSS' : 'Climb'} value={a.tss !== null ? String(Math.round(a.tss)) : a.climbM ? formatElevation(a.climbM, units) : '—'} />
+          </div>
+          {a.powerTrace && a.powerTrace.length > 1 && <PowerSpark trace={a.powerTrace} className="mt-3" />}
+          <RideSnapshot rideId={a.rideId} distanceM={a.distanceM} movingS={a.movingS} endedAt={a.startedAt + a.movingS * 1000} hog={a.extras?.hog?.lead === 'you'} className="mt-3" height={64} />
+          {(a.extras?.hog || a.extras?.bridges || (a.extras?.climbs?.length ?? 0) > 0) && (
+            <p className="mt-2 text-xs text-ink-faint">
+              {[
+                a.extras?.hog && a.extras.hog.seconds >= 60 ? (a.extras.hog.lead === 'you' ? 'Beat Sir Loin' : a.extras.hog.lead === 'hog' ? 'Sir Loin got away' : 'Level with Sir Loin') : null,
+                a.extras?.bridges ? `${a.extras.bridges} ${a.extras.bridges === 1 ? 'bridge' : 'bridges'} crossed` : null,
+                a.extras?.climbs?.length ? `${a.extras.climbs.length} ${a.extras.climbs.length === 1 ? 'climb' : 'climbs'} timed` : null,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          )}
+        </>
       )}
       {/* a coach this build leaves out (the iPhone's parodies of real people) doesn't speak here either, not even as "Their coach" */}
       {a.extras?.shoutout && !friendCoach({ id: a.extras.shoutout.coachId, name: a.extras.shoutout.coachName }).hidden && (

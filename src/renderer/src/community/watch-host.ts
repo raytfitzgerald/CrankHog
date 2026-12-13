@@ -49,6 +49,7 @@ import type { Timeline } from '@core/workout/compile'
 import { dialogOpen, isShortcut } from '../app/hotkeys'
 import { playWatchSound, type WatchSound } from '../audio/watch-sounds'
 import { availablePacks } from '../coach/available'
+import { HYPE_ITEM } from '@core/hogbucks/hype'
 import { hogbucksCloud } from '../hogbucks/client'
 import { refreshShop } from '../hogbucks/shop'
 import { hogbucksStore } from '../hogbucks/store'
@@ -313,6 +314,18 @@ function gift(s: { id: string; from: string; item: string; amount: number }, now
   // Dares Off: the database refuses sends; one already on its way as it was turned off is let go. A booted watcher's
   // app leaves the room, so only an odd one could still send: it isn't played
   if (played.has(s.id) || !takesGifts(watchers().dares) || roster.isBooted(s.from)) return
+  // a chip into the hype train: the coins fly in, and the rider hears what's in the pot (the database's own sum)
+  if (s.item === HYPE_ITEM) {
+    played.add(s.id)
+    sound('coins')
+    watchHostStore.setState(withMoment(watchHostStore.getState(), { id: s.id, kind: 'tip', from: s.from, at: now, amount: s.amount }, now))
+    const who = nameOf(s.from)
+    void hogbucksCloud
+      .myHype()
+      .then((h) => note(`${who} put ${s.amount.toLocaleString('en-US')} on your hype train${h ? `: ${h.pot.toLocaleString('en-US')} in it` : ''}. Finish the workout and it’s yours.`))
+      .catch(() => note(`${who} put ${s.amount.toLocaleString('en-US')} on your hype train. Finish the workout and it’s yours.`))
+    return
+  }
   const item = trayItem(s.item)
   // an item this version doesn't know (a newer app's) is left unplayed
   if (!item) return

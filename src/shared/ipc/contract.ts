@@ -278,6 +278,10 @@ const Json = (max: number) => z.record(z.string(), z.unknown()).refine((x) => JS
 const ChallengeId = z.string().regex(/^\d{4}-\d{2}:[a-z0-9-]{1,40}$/)
 // a crew race's book (core/crew-race/types.ts Leg): checked again by the database
 const RiderId = z.string().uuid()
+/** A Hogbucks stake: 1 to 1,000 a bet (the database's cap). */
+const Stake = z.number().int().min(1).max(1_000)
+/** A tap's key: the same key twice does one thing (the database's `p_key`). */
+const TapKey = z.string().regex(/^[A-Za-z0-9-]{8,64}$/)
 const OddsSchema = z.number().int().min(-100_000).max(100_000).refine((o) => Math.abs(o) >= 100, 'odds')
 const LegSchema = z.discriminatedUnion('market', [
   z.object({ market: z.literal('ou'), rider: RiderId, side: z.enum(['under', 'over']), lineS: z.number().int().min(60).max(172_800), odds: OddsSchema }),
@@ -391,7 +395,20 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('answerBookie'), race: Uuid, accept: z.boolean() }),
   z.object({ op: z.literal('dropBookie'), race: Uuid }),
   z.object({ op: z.literal('bookieAsks') }),
-  z.object({ op: z.literal('placeBet'), race: Uuid, via: z.enum(['book', 'offer']), legs: z.array(LegSchema).min(1).max(6), odds: OddsSchema, stake: z.number().int().min(1).max(100) }),
+  z.object({
+    op: z.literal('placeBet'),
+    race: Uuid,
+    via: z.enum(['book', 'offer']),
+    legs: z.array(LegSchema).min(1).max(6),
+    odds: OddsSchema,
+    stake: z.number().int().min(1).max(1_000),
+    // dollars (play money, $1 to $100, settled outside the app) or Hogbucks (1 to 1,000, held and paid by the database)
+    currency: z.enum(['usd', 'hog']).optional(),
+    key: TapKey.optional(),
+  }),
+  z.object({ op: z.literal('setBookHogbucks'), race: Uuid, on: z.boolean() }),
+  z.object({ op: z.literal('bookHogbucks'), race: Uuid }),
+  z.object({ op: z.literal('settleRaceBets'), race: Uuid }),
   z.object({ op: z.literal('takeBet'), id: Uuid }),
   z.object({ op: z.literal('cancelBet'), id: Uuid }),
   z.object({ op: z.literal('raceBets'), race: Uuid }),
@@ -529,6 +546,25 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('hogbucksDareResult'), id: Uuid, result: z.string().regex(/^(pass|fail|void|declined|[pf]{3})$/) }),
   z.object({ op: z.literal('hogbucksDaresMine'), since: z.number().finite() }),
   z.object({ op: z.literal('hogbucksDareWire') }),
+  // bets, the crew pot, the Big Hog and side earnings (core/hogbucks/bets.ts, crew-pot.ts, big-hog.ts, hype.ts)
+  z.object({ op: z.literal('hogbucksMyBets') }),
+  z.object({ op: z.literal('hogbucksChallenge'), other: Uuid, metric: z.enum(['zone', 'days', 'longest', 'ftp20']), stake: Stake, key: TapKey }),
+  z.object({ op: z.literal('hogbucksAnswerChallenge'), bet: Uuid, accept: z.boolean() }),
+  z.object({ op: z.literal('hogbucksPostBounty'), crew: Uuid, metric: z.enum(['zone', 'kj']), stake: Stake, key: TapKey }),
+  z.object({ op: z.literal('hogbucksEnterBounty'), bet: Uuid }),
+  z.object({ op: z.literal('hogbucksCallShot'), metric: z.enum(['zone', 'power']), value: z.number().min(0).max(100_000), stake: Stake, crew: Uuid.nullable(), key: TapKey }),
+  z.object({ op: z.literal('hogbucksCancelBet'), bet: Uuid }),
+  z.object({ op: z.literal('hogbucksSettle'), bet: Uuid }),
+  z.object({ op: z.literal('hogbucksSetHouse'), on: z.boolean() }),
+  z.object({ op: z.literal('hogbucksBigHog') }),
+  z.object({ op: z.literal('hogbucksFeedBigHog'), amount: z.number().int().min(1).max(10_000_000), key: TapKey }),
+  z.object({ op: z.literal('hogbucksCrew'), crew: Uuid }),
+  z.object({ op: z.literal('hogbucksCrewDues'), crew: Uuid, amount: z.number().int().min(1).max(1_000), key: TapKey }),
+  z.object({ op: z.literal('hogbucksCrewBuy'), crew: Uuid, item: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/), key: TapKey }),
+  z.object({ op: z.literal('hogbucksRaceFinish'), race: Uuid, share: z.array(z.enum(['crankhog', 'intervals', 'garmin'])).max(3) }),
+  z.object({ op: z.literal('hogbucksHypeChip'), rider: Uuid, amount: z.number().int().min(1).max(1_000), lengthS: z.number().int().min(0).max(86_400).nullable(), key: TapKey }),
+  z.object({ op: z.literal('hogbucksHypeSettle'), hype: Uuid }),
+  z.object({ op: z.literal('hogbucksMyHype') }),
 ])
 export type CommunityOp = z.infer<typeof CommunityOpSchema>
 

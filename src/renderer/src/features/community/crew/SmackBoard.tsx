@@ -22,6 +22,8 @@ import { useNow } from '../../../ui/useNow'
 import { ReactionIcon } from '../reaction-icons'
 import { SafetyMenu } from '../safety'
 import { Empty } from '../shared'
+import { readRaceFinish } from '@core/hogbucks/race-finish'
+import { RaceFinishCard } from '../../hogbucks/RaceFinishCard'
 import { BOOK_LINES, postLine } from './format'
 import { Sticker, StickerPicker } from './Sticker'
 import { LiveFigure } from './LiveFigure'
@@ -248,6 +250,17 @@ export function SmackBoard({ crew, me, people, avatars }: { crew: Crew; me: stri
       {posts && shown.length === 0 && <Empty title="Nothing said yet">Start it off.</Empty>}
       <ul className="space-y-3">
         {shown.map((p) => {
+          if (p.kind === 'finish') {
+            // a crew race finish: its own look, with the race-day ride's numbers where the rider shares them
+            const f = readRaceFinish(p.data)
+            if (f)
+              return (
+                <li key={p.id} className="mx-auto max-w-md" data-testid="smack-finish">
+                  <RaceFinishCard finish={f} who={p.author === me ? 'You' : p.name} />
+                  <div className="mt-1 text-center text-xs text-ink-faint">{timeAgo(p.at, now)}</div>
+                </li>
+              )
+          }
           if (p.kind !== 'post') {
             const t = lineText(p)
             if (!t) return null

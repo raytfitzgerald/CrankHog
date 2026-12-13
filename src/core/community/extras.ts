@@ -32,6 +32,26 @@ export interface ShoutOut {
   for: string
 }
 
+/**
+ * A crew race finished (the feed card a finisher's app puts up once the database paid the finish, kind `race`): the
+ * race and the bike split they gave, and the race-day ride's distance, climbing and time where they share rides from
+ * where it came (`source`; a Garmin ride credits its device). Never power or heart rate.
+ */
+export interface RaceFinish {
+  raceId: string
+  name: string
+  /** The race's kind (core/crew-race/types.ts RaceKind). */
+  kind: string
+  /** The bike split they gave, s. */
+  seconds: number
+  distanceM?: number
+  climbM?: number
+  /** Start to finish, s. */
+  elapsedS?: number
+  source?: 'garmin' | 'intervals' | 'crankhog'
+  device?: string
+}
+
 export type RideExtras = {
   /** The journey course the ride was on, and the stretch it rode (course metres). */
   journey?: { courseId: string; fromM: number; toM: number }
@@ -40,6 +60,8 @@ export type RideExtras = {
   bridges?: number
   climbs?: ClimbTime[]
   shoutout?: ShoutOut
+  /** A crew race finish's card (kind `race`). */
+  race?: RaceFinish
 }
 
 /** Imported routes are the rider's own files: friends never learn which one, or where on it. */

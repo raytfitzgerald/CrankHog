@@ -26,6 +26,7 @@ import { UseOnRides } from './YourRoad'
 import { ShaveOffer } from './ShaveOffer'
 import { SillyArt, SillyPanel } from './Silly'
 import { buysItself } from '../../hogbucks/silly'
+import { BigHogPanel, BigHogPixels } from './BigHog'
 
 // The shop (You → Shop): silly things for Hogbucks, shelf by shelf. Nothing in
 // it makes anyone faster. A price you can't pay says how far you have to go,
@@ -139,6 +140,8 @@ function ItemArt({ item, big = false }: { item: ShopItem; big?: boolean }) {
   if (item.shelf === 'cloud') return big ? <SkyPreview id={item.id} animate scale={3} className="mx-auto h-auto max-w-full" /> : <SkyPreview id={item.id} className="mx-auto h-24 w-auto" />
   // the pets and the silly shelf: the rider's pet with its hat or trick, the well, a star, a statue, a sign, a board
   if ((item.shelf === 'pets' || item.shelf === 'silly') && item.kind !== 'burn') return <SillyArt item={item} big={big} />
+  // the Big Hog: the community's hog itself (at its own size in the dialog; standing still, full grown, on its card)
+  if (item.id === 'big-hog') return big ? null : <BigHogPixels total={250_000} still className="mx-auto h-24 w-auto" />
   // the rider on the Pixel Road in it, close in: the scene draws the extras (a hat, a pet) the bare sprite leaves out
   if (look) return <PixelScene look={look} night={0} crop={SHOP_CROP} scale={big ? 4 : 2} animate={big} className="mx-auto" />
   return item.kind === 'burn' ? <Flame className={cn('mx-auto text-warn', big ? 'size-16' : 'size-10')} aria-hidden /> : <Icon className={cn('mx-auto text-ink-faint', big ? 'size-16' : 'size-10')} aria-hidden />
@@ -174,6 +177,17 @@ function ItemCard({ item, onOpen }: { item: ShopItem; onOpen: () => void }) {
 }
 
 function ItemDialog({ item, onClose }: { item: ShopItem; onClose: () => void }) {
+  // the Big Hog is fed, not bought: its own panel, with the hog at the size everyone has fed it
+  if (item.id === 'big-hog')
+    return (
+      <Dialog open onOpenChange={(v) => !v && onClose()} title={item.name} description={item.blurb}>
+        <BigHogPanel />
+      </Dialog>
+    )
+  return <BuyDialog item={item} onClose={onClose} />
+}
+
+function BuyDialog({ item, onClose }: { item: ShopItem; onClose: () => void }) {
   const price = useHogbucks((s) => s.prices?.get(item.id) ?? item.price)
   const owned = useHogbucks((s) => s.owned)
   const balance = useHogbucks((s) => s.me?.balance ?? 0)

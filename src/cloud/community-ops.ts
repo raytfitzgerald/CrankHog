@@ -162,6 +162,42 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.hogbucks.boardDown(op.id)
     case 'hogbucksBoardsMine':
       return api.hogbucks.boardsMine()
+    case 'hogbucksMyBets':
+      return api.hogbucks.myBets()
+    case 'hogbucksChallenge':
+      return api.hogbucks.challenge(op.other, op.metric, op.stake, op.key)
+    case 'hogbucksAnswerChallenge':
+      return api.hogbucks.answerChallenge(op.bet, op.accept)
+    case 'hogbucksPostBounty':
+      return api.hogbucks.postBounty(op.crew, op.metric, op.stake, op.key)
+    case 'hogbucksEnterBounty':
+      return api.hogbucks.enterBounty(op.bet)
+    case 'hogbucksCallShot':
+      return api.hogbucks.callShot(op.metric, op.value, op.stake, op.crew, op.key)
+    case 'hogbucksCancelBet':
+      return api.hogbucks.cancelBet(op.bet)
+    case 'hogbucksSettle':
+      return api.hogbucks.settle(op.bet)
+    case 'hogbucksSetHouse':
+      return api.hogbucks.setHouse(op.on)
+    case 'hogbucksBigHog':
+      return api.hogbucks.bigHog()
+    case 'hogbucksFeedBigHog':
+      return api.hogbucks.feedBigHog(op.amount, op.key)
+    case 'hogbucksCrew':
+      return api.hogbucks.crew(op.crew)
+    case 'hogbucksCrewDues':
+      return api.hogbucks.crewDues(op.crew, op.amount, op.key)
+    case 'hogbucksCrewBuy':
+      return api.hogbucks.crewBuy(op.crew, op.item, op.key)
+    case 'hogbucksRaceFinish':
+      return api.hogbucks.raceFinish(op.race, op.share)
+    case 'hogbucksHypeChip':
+      return api.hogbucks.hypeChip(op.rider, op.amount, op.lengthS, op.key)
+    case 'hogbucksHypeSettle':
+      return api.hogbucks.hypeSettle(op.hype)
+    case 'hogbucksMyHype':
+      return api.hogbucks.myHype()
     case 'wave':
       return api.wave(op.to, op.back)
     case 'waves':
@@ -286,7 +322,13 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
     case 'bookieAsks':
       return api.race.bookieAsks()
     case 'placeBet':
-      return api.race.placeBet(op.race, op.via, op.legs, op.odds, op.stake)
+      return api.race.placeBet(op.race, op.via, op.legs, op.odds, op.stake, op.currency ?? 'usd', op.key ?? null)
+    case 'setBookHogbucks':
+      return api.race.setBookHogbucks(op.race, op.on)
+    case 'bookHogbucks':
+      return api.race.bookHogbucks(op.race)
+    case 'settleRaceBets':
+      return api.race.settleRaceBets(op.race)
     case 'takeBet':
       return api.race.takeBet(op.id)
     case 'cancelBet':

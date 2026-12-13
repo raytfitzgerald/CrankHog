@@ -144,7 +144,7 @@ export const SHOP: readonly ShopItem[] = [
   S('profile', 'wave-moonwalk', 'Wave: moonwalk', 400, 'keep', 'How you wave at friends: on their wave note, your profile, your crew’s banner and your bike.', { ready: true }),
   S('profile', 'wave-fingerguns', 'Wave: finger guns', 400, 'keep', 'How you wave at friends: on their wave note, your profile, your crew’s banner and your bike.', { ready: true }),
   S('profile', 'stickers-1', 'Sticker pack', 300, 'keep', 'Six pixel stickers for your crew’s smack board: the coin, a boar, a bolt and more.', { ready: true }),
-  S('profile', 'crew-banner', 'Crew banner upgrade', 7_500, 'keep', 'Bought by the captain from the crew pot: an animated banner.'),
+  // the crew banner's upgrades are bought from the crew pot by its captain: core/hogbucks/crew-pot.ts
   // pets
   // pets (the pet the rider wears, wardrobe's pet slot): drawn on the Pixel Road, in 3D and with the avatar
   S('pets', 'pet-treat', 'Pet treat', 50, 'use', 'Your pet does a happy trick for it now, and again at the start of your next ride.', { ready: true }),
@@ -155,7 +155,8 @@ export const SHOP: readonly ShopItem[] = [
   S('dares', 'counter-umbrella', 'Umbrella', 100, 'use', 'Blocks the next headwind. It turns inside out once, then holds. Both stakes go back.', { ready: true }),
   // silly
   S('silly', 'burn', 'The burn pile', null, 'burn', 'Set Hogbucks on fire for nothing.', { ready: true }),
-  S('silly', 'big-hog', 'Feed the Big Hog', null, 'burn', 'The whole community feeds one giant hog. Big enough, and everyone unlocks something.'),
+  // fed through hogbucks_big_hog_feed (core/hogbucks/big-hog.ts), never bought
+  S('silly', 'big-hog', 'Feed the Big Hog', null, 'burn', 'The whole community feeds one giant hog, any amount. It grows with everything everyone gives it.', { ready: true }),
   // the silly shelf: what friends see is shown only while it's owned (supabase/migrations/*_hogbucks_shop_silly.sql)
   S('silly', 'well', 'Wishing well', 25, 'use', 'Toss in a coin and your coach reads you a fortune.', { ready: true }),
   S('silly', 'star', 'Name a star', 15_000, 'keep', 'A star with your name in the Pixel Road’s night sky, for you and your friends.', { ready: true }),
