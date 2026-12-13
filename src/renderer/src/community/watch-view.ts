@@ -9,7 +9,7 @@ import type { AvatarCard } from '@core/avatar/card'
 import { CHEER_GAP_MS, cheerProblem, HERE_MS, WatchRoster, type Emote, type WatchHeard, type WatchHello, type WatchTick } from '@core/community/watch'
 import { community } from './client'
 import { communityStore } from './runtime'
-import { EMPTY_SKY, tidySky, withCheer, type SkyState } from './watch-sky'
+import { EMPTY_SKY, sameWatchers, tidySky, withCheer, withoutWatcher, type SkyState } from './watch-sky'
 import { onWatchHeard, watchOp } from './watch-link'
 
 export type WatchStatus =
@@ -59,21 +59,22 @@ let stopHeard: (() => void) | null = null
 let rejoin: ReturnType<typeof setTimeout> | null = null
 let lastCheer = 0
 const avatars = new Map<string, AvatarCard | null>()
+/** Riders this one has blocked: never on their sky, whoever's ride it is (a block reaches a friend you share). */
+let blocked = new Set<string>()
 
 /** The sky's watchers: this rider first while they're in, then everyone else here, with names where they're friends. */
 function showWatchers(): void {
   const s = watchViewStore.getState()
   const self = me()
   const friends = communityStore.getState().friends
-  const others = roster.present(Date.now()).filter((id) => id !== self)
+  const others = roster.present(Date.now()).filter((id) => id !== self && !blocked.has(id))
   const ids = s.status === 'watching' && self ? [self, ...others] : others
-  watchViewStore.setState({
-    watchers: ids.map((id) => ({
-      id,
-      name: id === self ? 'You' : (friends.find((f) => f.userId === id)?.name ?? 'Someone'),
-      avatar: id === self ? (avatars.get(id) ?? null) : (avatars.get(id) ?? null),
-    })),
-  })
+  const watchers = ids.map((id) => ({ id, name: id === self ? 'You' : (friends.find((f) => f.userId === id)?.name ?? 'Someone'), avatar: avatars.get(id) ?? null }))
+  // set only when someone came, went or changed: the page doesn't redraw every second for nothing
+  if (!sameWatchers(watchers, s.watchers)) {
+    const gone = s.watchers.filter((w) => !ids.includes(w.id))
+    watchViewStore.setState({ ...gone.reduce<SkyState>((acc, w) => withoutWatcher(acc, w.id), s), watchers })
+  }
   for (const id of ids)
     if (!avatars.has(id)) {
       avatars.set(id, null)
@@ -148,6 +149,7 @@ function heard(h: WatchHeard): void {
       if (roster.here(sig.from, sig.on, now)) showWatchers()
       break
     case 'cheer':
+      if (blocked.has(sig.from)) break
       roster.here(sig.from, true, now)
       set(withCheer(watchViewStore.getState(), sig, now))
       break
@@ -195,7 +197,22 @@ export function startWatching(rider: string): void {
     .riderAvatar(rider)
     .then((a) => watchViewStore.getState().rider === rider && set({ riderAvatar: a }))
     .catch(() => undefined)
+  blocked = new Set()
+  void community
+    .blocks()
+    .then((list) => {
+      blocked = new Set(list.map((b) => b.userId))
+      showWatchers()
+    })
+    .catch(() => undefined)
   void join(rider)
+}
+
+/** After blocking someone watching the same ride (from their cloud's menu): off this sky at once, cheers and all. */
+export function blockedWatcher(id: string): void {
+  blocked.add(id)
+  set(withoutWatcher(watchViewStore.getState(), id))
+  showWatchers()
 }
 
 /** Watches again after a boot, a dropped link or a closed door. */

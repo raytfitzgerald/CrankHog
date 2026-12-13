@@ -11,7 +11,7 @@ import type { AvatarCard } from '@core/avatar/card'
 import { shownGrade } from '@core/journeys/shown-grade'
 import { seedFromId } from '@core/pixel-road'
 import { agreedToTerms } from '@core/community/safety'
-import { sharedHello, sharedTick, TICK_MS, WatchRoster, type RiderSignal, type WatchHeard, type WatchHello, type WatchPrefs, type WatchTick } from '@core/community/watch'
+import { isShippedCourse, sharedHello, sharedTick, TICK_MS, WatchRoster, watchShare, type RiderSignal, type WatchHeard, type WatchHello, type WatchShare, type WatchTick } from '@core/community/watch'
 import type { Timeline } from '@core/workout/compile'
 import { cloudStore } from '../cloud/runtime'
 import { liveStore } from '../stores/live'
@@ -19,7 +19,7 @@ import { rideStore, riderSpeedKmh } from '../stores/ride'
 import { settingsStore } from '../stores/settings'
 import { community } from './client'
 import { communityStore } from './runtime'
-import { EMPTY_SKY, tidySky, withCheer, type SkyState } from './watch-sky'
+import { EMPTY_SKY, sameWatchers, tidySky, withCheer, withoutWatcher, type SkyState } from './watch-sky'
 import { onWatchHeard, watchOp } from './watch-link'
 
 export interface WatchHostState extends SkyState {
@@ -32,7 +32,11 @@ export interface WatchHostState extends SkyState {
 export const watchHostStore = createStore<WatchHostState>(() => ({ ...EMPTY_SKY, live: false, open: true }))
 export const useWatchHost = <T>(selector: (s: WatchHostState) => T): T => useStore(watchHostStore, selector)
 
-const prefs = (): WatchPrefs => settingsStore.getState().community.watch
+/** What friends watching may have: the watch switches, and what the rider's rides share (heart rate, FTP). */
+const prefs = (): WatchShare => {
+  const c = settingsStore.getState().community
+  return watchShare(c.watch, { heartRate: c.share.heartRate, ftpWeight: c.share.ftpWeight })
+}
 
 /** Whether this ride may have a room: signed in, watching on, rides shared, the terms agreed. */
 function allowed(simulated: boolean): boolean {
@@ -75,8 +79,8 @@ function tickNow(): WatchTick | null {
         : null,
     prog: tl && plan?.positionS !== null && plan?.positionS !== undefined && tl.durationS > 0 ? Math.max(0, Math.min(1, plan.positionS / tl.durationS)) : null,
     rest: plan?.remainingS === null || plan?.remainingS === undefined ? null : Math.max(0, plan.remainingS),
-    // a shipped journey's place (never a route's: the rider's own can start at their door)
-    pos: journey ? { m: Math.max(0, journey.positionM), rev: journey.reversed } : null,
+    // a shipped journey's place, never a route's (the rider's own, ridden as a journey, can start at their door)
+    pos: journey && isShippedCourse(journey.courseId) ? { m: Math.max(0, journey.positionM), rev: journey.reversed } : null,
   }
 }
 
@@ -93,9 +97,9 @@ function helloNow(watchers: string[]): WatchHello | null {
     name: r.snapshot.name ?? r.workout?.plan.name ?? r.journeyCourse?.name ?? 'Ride',
     startedAt: Date.now() - r.snapshot.elapsedS * 1000,
     cheers: true,
-    share: { power: true, heartRate: true, workout: true, place: true },
+    share: { power: true, heartRate: true, workout: true, place: true, ftp: true },
     plan: tl && ftpW ? compactPlan(tl, ftpW) : null,
-    course: journey ? { id: journey.courseId, lengthM: journey.lengthM } : null,
+    course: journey && isShippedCourse(journey.courseId) ? { id: journey.courseId, lengthM: journey.lengthM } : null,
     ftpW: ftpW ? Math.round(ftpW) : null,
     watchers: watchers.slice(0, 50),
   }
@@ -113,11 +117,12 @@ function send(signal: RiderSignal): void {
 function showWatchers(now: number): void {
   const friends = communityStore.getState().friends
   const ids = roster.present(now)
-  const was = watchHostStore.getState().watchers
-  if (ids.length === was.length && ids.every((id, i) => was[i]?.id === id && was[i]?.avatar === (avatars.get(id) ?? null))) return
-  watchHostStore.setState({
-    watchers: ids.map((id) => ({ id, name: friends.find((f) => f.userId === id)?.name ?? 'A friend', avatar: avatars.get(id) ?? null })),
-  })
+  const watchers = ids.map((id) => ({ id, name: friends.find((f) => f.userId === id)?.name ?? 'A friend', avatar: avatars.get(id) ?? null }))
+  const sky = watchHostStore.getState()
+  if (sameWatchers(watchers, sky.watchers)) return
+  // anyone gone takes their last cheer with them
+  const gone = sky.watchers.filter((w) => !ids.includes(w.id))
+  watchHostStore.setState({ ...gone.reduce<SkyState>((acc, w) => withoutWatcher(acc, w.id), sky), watchers })
 }
 
 function heard(h: WatchHeard): void {
@@ -131,9 +136,13 @@ function heard(h: WatchHeard): void {
   const s = h.signal
   if (s.kind === 'here') {
     const change = roster.here(s.from, s.on, now)
-    if (change === 'joined') {
+    // someone new, or back from a page that closed without saying goodbye (the database says it's their first "here"
+    // since joining): they need the hello
+    if (change === 'joined' || (s.on && s.first && roster.present(now).includes(s.from))) {
       const hello = helloNow(roster.present(now))
       if (hello) send({ kind: 'hello', hello })
+    }
+    if (change === 'joined') {
       if (!avatars.has(s.from))
         void community
           .riderAvatar(s.from)
@@ -206,6 +215,14 @@ export function startWatchHost(opts: { simulated: boolean }): void {
     tidyUp()
   })
   tidyUp()
+  // someone on the sky no longer a friend (blocked from the feed, Settings or another device, or unfriended): Realtime
+  // only asks at joining, so the room gets a new key and leaves them behind
+  communityStore.subscribe((s, prev) => {
+    if (!on || !s.loaded || s.friends === prev.friends) return
+    const friends = new Set(s.friends.filter((f) => f.direction === 'friend').map((f) => f.userId))
+    const gone = roster.present(Date.now()).filter((id) => !friends.has(id))
+    if (gone.length > 0) leaveBehind(gone)
+  })
   setInterval(() => {
     const now = Date.now()
     if (!on) return
@@ -241,7 +258,13 @@ export function setDoor(open: boolean): void {
 
 /** After blocking a watcher: the room gets a new key, so they're left behind, and they're off the sky at once. */
 export function afterBlock(id: string): void {
-  roster.here(id, false, Date.now())
-  showWatchers(Date.now())
+  leaveBehind([id])
+}
+
+/** Takes watchers off the sky at once and gives the room a new key (once, however many). */
+function leaveBehind(ids: readonly string[]): void {
+  const now = Date.now()
+  for (const id of ids) roster.here(id, false, now)
+  showWatchers(now)
   room(watchHostStore.getState().open, true)
 }

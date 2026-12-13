@@ -225,11 +225,17 @@ function WatchingSection() {
       <Field label="Let friends watch me ride" hint={prefs.shareRides ? 'Off: nobody can watch your rides, from any of your devices.' : 'Needs Share my rides with friends on.'}>
         <Switch checked={watch.on && prefs.shareRides} disabled={!prefs.shareRides} onChange={(v) => set({ on: v })} label={watch.on && prefs.shareRides ? 'On' : 'Off'} />
       </Field>
-      {WATCH_OPTIONS.map((o) => (
-        <Field key={o.key} label={o.label} hint={o.hint}>
-          <Switch checked={watch[o.key]} disabled={!watch.on || !prefs.shareRides} onChange={(v) => set({ [o.key]: v })} label={watch[o.key] ? 'On' : 'Off'} />
-        </Field>
-      ))}
+      {WATCH_OPTIONS.map((o) => {
+        // heart rate goes only when rides share it too
+        const held = o.key === 'heartRate' && !prefs.share.heartRate
+        const on = watch[o.key] && !held
+        const hint = held ? 'Off while Heart rate is off under Sharing with friends.' : o.key === 'workout' && !prefs.share.ftpWeight ? `${o.hint} Only its shape, with no watts, while FTP and weight is off above.` : o.hint
+        return (
+          <Field key={o.key} label={o.label} hint={hint}>
+            <Switch checked={on} disabled={!watch.on || !prefs.shareRides || held} onChange={(v) => set({ [o.key]: v })} label={on ? 'On' : 'Off'} />
+          </Field>
+        )
+      })}
     </Section>
   )
 }

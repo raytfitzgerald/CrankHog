@@ -59,6 +59,7 @@ describe.skipIf(!LIVE)('watching a friend ride, against a local Supabase', () =>
   const uid: Record<Who, string> = {} as never
   const heard: Record<Who, WatchHeard[]> = { jack: [], ray: [], dana: [], stranger: [] }
   const sessions: Record<Who, WatchSessions> = {} as never
+  const storages: Record<Who, ReturnType<typeof memoryStorage>> = {} as never
   const signals = (w: Who, kind: string) => heard[w].filter((h): h is { role: 'rider' | 'watcher'; signal: RiderSignal | WatcherSignal } => 'signal' in h && h.signal.kind === kind)
   const statuses = (w: Who) => heard[w].filter((h) => 'status' in h).map((h) => ('status' in h ? h.status : ''))
   let topic = ''
@@ -66,7 +67,8 @@ describe.skipIf(!LIVE)('watching a friend ride, against a local Supabase', () =>
   beforeAll(async () => {
     cfg = localStack()
     for (const w of who) {
-      const a = new CloudApi(cfg, memoryStorage())
+      storages[w] = memoryStorage()
+      const a = new CloudApi(cfg, storages[w])
       const email = `${w}-${run}@crankhog.test`
       const at = Date.now()
       await a.sendCode(email)
@@ -105,7 +107,8 @@ describe.skipIf(!LIVE)('watching a friend ride, against a local Supabase', () =>
     await until(() => statuses('ray').includes('joined'), "Ray's seat")
     await sessions.ray.run({ op: 'here', on: true })
     await until(() => signals('jack', 'here').length > 0, 'here')
-    expect(signals('jack', 'here')[0]!.signal).toEqual({ kind: 'here', from: uid.ray, on: true })
+    // the first "here" since joining says so, for the rider's hello
+    expect(signals('jack', 'here')[0]!.signal).toEqual({ kind: 'here', from: uid.ray, on: true, first: true })
   })
 
   it('sends the ride to the friend watching, and nobody can send into the room but the rider', async () => {
@@ -117,6 +120,29 @@ describe.skipIf(!LIVE)('watching a friend ride, against a local Supabase', () =>
     seat.send({ kind: 'tick', tick: { ...tick, m: 99 } })
     await new Promise((r) => setTimeout(r, 1_500))
     expect(signals('jack', 'tick')).toEqual([])
+  })
+
+  it('lets nobody put words in a watcher’s mouth, not even the rider', { timeout: 20_000 }, async () => {
+    type Raw = { client: { channel: (n: string, o: unknown) => { subscribe: (cb: (s: string) => void) => void; send: (m: unknown) => Promise<string> } } }
+    const raw = (a: CloudApi, name: string) => {
+      const ch = (a as unknown as Raw).client.channel(name, { config: { private: true } })
+      const status: string[] = []
+      ch.subscribe((s) => status.push(s))
+      return { ch, status }
+    }
+    const before = signals('ray', 'cheer').length
+    // Jack's own account on a connection of its own (his app's already has the room open)
+    const jack = new CloudApi(cfg, storages.jack)
+    // a "cheer" sent into the room itself is nobody's: Ray's app doesn't listen for one there
+    const room = raw(jack, topic)
+    await until(() => room.status.includes('SUBSCRIBED'), 'Jack on his own room')
+    await room.ch.send({ type: 'broadcast', event: 'cheer', payload: { id: uid.jack, from: uid.dana, body: 'fake' } })
+    // and the stands take nothing from any app
+    const stands = raw(jack, `${topic}:stands`)
+    await until(() => stands.status.includes('SUBSCRIBED'), 'Jack on his stands')
+    await stands.ch.send({ type: 'broadcast', event: 'cheer', payload: { id: uid.jack, from: uid.dana, body: 'fake' } })
+    await new Promise((r) => setTimeout(r, 1_500))
+    expect(signals('ray', 'cheer').length).toBe(before)
   })
 
   it('passes a cheer and an emote on with who sent them, kept for a report', async () => {
@@ -177,6 +203,19 @@ describe.skipIf(!LIVE)('watching a friend ride, against a local Supabase', () =>
     await until(() => signals('ray', 'end').length > 0, 'end')
     const now = await api.ray.community.friendsNow()
     expect(now.find((n) => n.userId === uid.jack)?.watchOpen).toBe(false)
+    expect(sql(`select watch_open from public.profiles where user_id = '${uid.jack}'`)).toBe('f')
+  })
+
+  it('leaves a room alone at another device’s launch while the account is riding', async () => {
+    await api.jack.watch.setRoom(true, false)
+    sql(`update public.profiles set riding_at = now() where user_id = '${uid.jack}'`)
+    await api.jack.watch.reset(false)
+    expect(sql(`select watch_open from public.profiles where user_id = '${uid.jack}'`)).toBe('t')
+    await api.jack.watch.reset(true)
+    expect(sql(`select watch_key is not null from public.profiles where user_id = '${uid.jack}'`)).toBe('t')
+    // not riding (the stamp gone stale): it shuts
+    sql(`update public.profiles set riding_at = now() - interval '1 hour' where user_id = '${uid.jack}'`)
+    await api.jack.watch.reset(false)
     expect(sql(`select watch_open from public.profiles where user_id = '${uid.jack}'`)).toBe('f')
   })
 

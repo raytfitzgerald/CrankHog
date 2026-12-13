@@ -29,13 +29,16 @@ export interface SkyEmote {
 
 export interface SkyState {
   watchers: SkyWatcher[]
+  /** Cheers over their clouds, for BUBBLE_MS. */
   cheers: SkyCheer[]
+  /** Each watcher's last cheer in words, kept while they're on the sky so it can still be reported once its bubble's gone. */
+  last: Record<string, SkyCheer>
   emotes: SkyEmote[]
   /** A high five the rider gave, to whom and when. */
   highFive: { to: string; at: number } | null
 }
 
-export const EMPTY_SKY: SkyState = { watchers: [], cheers: [], emotes: [], highFive: null }
+export const EMPTY_SKY: SkyState = { watchers: [], cheers: [], last: {}, emotes: [], highFive: null }
 
 /** How long an emote takes to fall and fade, ms. */
 export const EMOTE_MS = 2_400
@@ -46,9 +49,25 @@ let emoteKey = 0
 export function withCheer(s: SkyState, c: { id: string; from: string; body: string | null; emote: Emote | null }, now: number): SkyState {
   const cheers = s.cheers.filter((x) => now - x.at < BUBBLE_MS && (c.body === null || x.from !== c.from))
   const emotes = s.emotes.filter((x) => now - x.at < EMOTE_MS)
-  if (c.body !== null) cheers.push({ id: c.id, from: c.from, text: shownCheer(c.body), at: now })
+  let last = s.last
+  if (c.body !== null) {
+    const cheer = { id: c.id, from: c.from, text: shownCheer(c.body), at: now }
+    cheers.push(cheer)
+    last = { ...last, [c.from]: cheer }
+  }
   if (c.emote !== null) emotes.push({ key: ++emoteKey, from: c.from, emote: c.emote, at: now })
-  return { ...s, cheers, emotes }
+  return { ...s, cheers, last, emotes }
+}
+
+/** The sky without someone (blocked, or gone): their cloud, bubbles, emotes and last cheer. */
+export function withoutWatcher(s: SkyState, id: string): SkyState {
+  const { [id]: _gone, ...last } = s.last
+  return { ...s, watchers: s.watchers.filter((w) => w.id !== id), cheers: s.cheers.filter((c) => c.from !== id), emotes: s.emotes.filter((e) => e.from !== id), last }
+}
+
+/** Whether two lists of watchers are the same people, names and avatars, in the same order (so nothing is set for nothing). */
+export function sameWatchers(a: readonly SkyWatcher[], b: readonly SkyWatcher[]): boolean {
+  return a.length === b.length && a.every((w, i) => w.id === b[i]!.id && w.name === b[i]!.name && w.avatar === b[i]!.avatar)
 }
 
 /** The sky with what's had its time taken down (none of it changes otherwise). */

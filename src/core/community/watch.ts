@@ -30,6 +30,19 @@ export interface WatchPrefs {
 
 export const DEFAULT_WATCH: WatchPrefs = { on: true, power: true, heartRate: true, workout: true, place: true, cheers: true }
 
+/**
+ * What friends watching may have, from the watch switches and what the rider shares of their rides (Settings →
+ * Community, core/community/share.ts): heart rate only when their rides share it too, and the FTP only with "FTP and
+ * weight" on and power shared (a target in watts over its share of FTP would give it away).
+ */
+export interface WatchShare extends WatchPrefs {
+  ftp: boolean
+}
+
+export function watchShare(watch: WatchPrefs, rides: { heartRate: boolean; ftpWeight: boolean }): WatchShare {
+  return { ...watch, heartRate: watch.heartRate && rides.heartRate, ftp: rides.ftpWeight && watch.power }
+}
+
 /** How often the rider's app sends the ride while anyone watches; the watcher's screen fills in between. */
 export const TICK_MS = 2_000
 /** A watcher says they're still there this often (watch_here, which the database passes on no more than every 10 s)... */
@@ -86,22 +99,26 @@ export const WatchTickSchema = z.object({
 })
 export type WatchTick = z.infer<typeof WatchTickSchema>
 
-/** A journey's course id (core/journeys): shipped courses only, never a rider's own route. */
+/** A journey's course id (core/journeys): shipped courses only, never a rider's own route (`route:<id>`). */
 const CourseId = z.string().regex(/^[a-z0-9][a-z0-9-]{1,63}$/)
+
+/** A shipped journey's course, which friends may see the rider on; never a route of their own, which can start at their door. */
+export const isShippedCourse = (id: string | null | undefined): id is string => typeof id === 'string' && CourseId.safeParse(id).success
 
 /** What a new watcher needs once: the world, the workout, the course. Sent as someone joins. */
 export const WatchHelloSchema = z.object({
   v: z.literal(1),
-  /** The Pixel Road's seed (core/pixel-road seedFromId of the ride id): the watcher draws the same world. */
-  seed: z.number().int(),
+  /** The Pixel Road's seed (core/pixel-road seedFromId of the ride id, a uint32): the watcher draws the same world. */
+  seed: z.number().int().min(0).max(0xffffffff),
   /** The ride's name, through the word filter. */
   name: z.string().max(80),
   /** When it started (the rider's clock), ms. */
   startedAt: z.number(),
   /** Cheers and emotes reach the rider. */
   cheers: z.boolean(),
-  share: z.object({ power: z.boolean(), heartRate: z.boolean(), workout: z.boolean(), place: z.boolean() }),
-  /** The workout's power steps: [seconds, share of FTP], for its chart; null with none or not shared. */
+  /** What the rider shares; `ftp` false: the plan's steps are only their shape (the hardest is 1), with no watts. */
+  share: z.object({ power: z.boolean(), heartRate: z.boolean(), workout: z.boolean(), place: z.boolean(), ftp: z.boolean() }),
+  /** The workout's power steps: [seconds, share of FTP, or with no FTP shared, share of the hardest step], for its chart; null with none or not shared. */
   plan: z.array(z.tuple([Num(0, 86400), Num(0, 5)])).max(400).nullable(),
   /** The journey being ridden (a shipped course), for the 3D view and the map; null otherwise or not shared. */
   course: z.object({ id: CourseId, lengthM: Num(1, 1e7) }).nullable(),
@@ -140,7 +157,10 @@ export const RiderSignalSchema = z.discriminatedUnion('kind', [
 ])
 
 /** What the database sends in for watchers, stamped with who. */
-export type WatcherSignal = { kind: 'here'; from: string; on: boolean } | { kind: 'cheer'; id: string; from: string; body: string | null; emote: Emote | null }
+export type WatcherSignal =
+  /** `first`: the first "here" since this watcher joined (the rider's app sends its hello again). */
+  | { kind: 'here'; from: string; on: boolean; first: boolean }
+  | { kind: 'cheer'; id: string; from: string; body: string | null; emote: Emote | null }
 
 /** Who a room message is for on this device: the rider whose room it is, or a watcher in someone else's. */
 export type WatchRole = 'rider' | 'watcher'
@@ -159,7 +179,7 @@ const SIGNAL = {
   door: z.object({ open: z.boolean() }).transform(({ open }) => ({ kind: 'door' as const, open })),
   moved: z.object({}).transform(() => ({ kind: 'moved' as const })),
   end: z.object({}).transform(() => ({ kind: 'end' as const })),
-  here: z.object({ from: Uuid, on: z.boolean() }).transform(({ from, on }) => ({ kind: 'here' as const, from, on })),
+  here: z.object({ from: Uuid, on: z.boolean(), first: z.boolean().optional() }).transform(({ from, on, first }) => ({ kind: 'here' as const, from, on, first: first ?? false })),
   cheer: z
     .object({ id: Uuid, from: Uuid, body: z.string().max(CHEER_MAX).optional(), emote: z.string().max(24).optional() })
     .transform(({ id, from, body, emote }) => ({ kind: 'cheer' as const, id, from, body: body ?? null, emote: emote && isEmote(emote) ? emote : null })),
@@ -195,30 +215,33 @@ export function signalWire(s: RiderSignal): { event: string; payload: Record<str
 
 // What each setting leaves out ----------------------------------------------------------------------------------------
 
-/** The tick as friends may have it. */
-export function sharedTick(t: WatchTick, p: WatchPrefs): WatchTick {
+/** The tick as friends may have it (step names through the word filter: an imported workout's can say anything). */
+export function sharedTick(t: WatchTick, p: WatchShare): WatchTick {
+  const step = t.step && { ...t.step, label: p.workout ? cleanText(t.step.label).slice(0, 60) : '', w: p.workout && p.ftp ? t.step.w : null }
   return {
     ...t,
     p: p.power ? t.p : null,
     c: p.power ? t.c : null,
     h: p.heartRate ? t.h : null,
-    step: p.workout ? t.step : t.step && { ...t.step, label: '', w: null },
+    step,
     prog: p.workout ? t.prog : null,
     pos: p.place ? t.pos : null,
   }
 }
 
 /** The hello as friends may have it. */
-export function sharedHello(h: WatchHello, p: WatchPrefs): WatchHello {
+export function sharedHello(h: WatchHello, p: WatchShare): WatchHello {
+  const hardest = Math.max(0, ...(h.plan ?? []).map(([, x]) => x))
+  // with no FTP shared, only the workout's shape: a share of FTP beside a power in ERG would give the FTP away
+  const plan = !p.workout || !h.plan ? null : p.ftp ? h.plan : h.plan.map(([d, x]): [number, number] => [d, hardest > 0 ? x / hardest : 0])
   return {
     ...h,
     name: cleanText(h.name).slice(0, 80),
     cheers: h.cheers && p.cheers,
-    share: { power: p.power, heartRate: p.heartRate, workout: p.workout, place: p.place },
-    plan: p.workout ? h.plan : null,
-    course: p.place ? h.course : null,
-    // the targets in watts and how hard they're going would give the FTP away
-    ftpW: p.power && p.workout ? h.ftpW : null,
+    share: { power: p.power, heartRate: p.heartRate, workout: p.workout, place: p.place, ftp: p.ftp },
+    plan,
+    course: p.place && h.course && isShippedCourse(h.course.id) ? h.course : null,
+    ftpW: p.workout && p.ftp ? h.ftpW : null,
   }
 }
 

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { ArrowLeft, Hand, Send } from 'lucide-react'
 import { cardLook } from '@core/avatar/card'
@@ -9,7 +10,7 @@ import type { JourneyTick } from '@core/journeys/types'
 import type { PixelLayout } from '@core/pixel-road'
 import { castTopCss } from '@core/pixel-road'
 import { stickerLabel } from '@core/crew-race/stickers'
-import { sendCheer, sendEmote, startWatching, stopWatching, useWatchView, watchAgain, watchViewStore } from '../../community/watch-view'
+import { blockedWatcher, sendCheer, sendEmote, startWatching, stopWatching, useWatchView, watchAgain, watchViewStore } from '../../community/watch-view'
 import { useCommunity } from '../../community/runtime'
 import { loadCourse } from '../../journeys/catalogue'
 import { useSettings } from '../../stores/settings'
@@ -21,7 +22,7 @@ import { cn } from '../../ui/cn'
 import { formatDuration } from '../../ui/format'
 import { useNow } from '../../ui/useNow'
 import { realMapAllowed } from '../ride/ride-views'
-import { SafetyDialogs } from '../community/safety'
+import { SafetyDialogs, SafetyMenu } from '../community/safety'
 import { Sticker } from '../community/crew/Sticker'
 import { WatchedRoad } from './WatchedRoad'
 import { WatchSky } from './WatchSky'
@@ -40,7 +41,8 @@ export function WatchPage() {
   const name = friend?.name ?? 'Your friend'
   const status = useWatchView((s) => s.status)
   const hello = useWatchView((s) => s.hello)
-  const sky = useWatchView((s) => s)
+  // the sky's parts only: the rest of the store changes with every tick
+  const sky = useWatchView(useShallow((s) => ({ watchers: s.watchers, cheers: s.cheers, last: s.last, emotes: s.emotes, highFive: s.highFive })))
   const riderAvatar = useWatchView((s) => s.riderAvatar)
   const highFived = useWatchView((s) => s.highFived)
   const look = useMemo(() => cardLook(riderAvatar, WARDROBE_ACCENT), [riderAvatar])
@@ -91,6 +93,8 @@ export function WatchPage() {
         <Button variant="secondary" size="sm" onClick={() => void navigate({ to: '/community/rider/$userId', params: { userId } })} data-testid="watch-leave">
           Leave
         </Button>
+        {/* report or block the rider: blocked, they're gone from here at once */}
+        <SafetyMenu rider={{ userId, name }} onBlocked={() => void navigate({ to: '/community' })} />
       </header>
 
       <section className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl border border-line bg-panel-2" aria-label={`${name}'s ride`} data-testid="watch-scene">
@@ -99,7 +103,7 @@ export function WatchPage() {
         ) : (
           <Watched3d courseId={hello.course.id} look={look} ftpW={hello.ftpW} />
         )}
-        <WatchSky sky={sky} scale={layout ? Math.max(1, Math.round(layout.cssPerArt * 2) / 2) : 2} top={top} bottom={shown === 'road' ? bottom : 220} labels me={me} />
+        <WatchSky sky={sky} scale={layout ? Math.max(1, Math.round(layout.cssPerArt * 2) / 2) : 2} top={top} bottom={shown === 'road' ? bottom : 220} labels me={me} viewer={{ blocked: blockedWatcher }} />
         {highFived !== null && <HighFiveNote key={highFived} name={name} />}
         <StatusCover name={name} userId={userId} />
       </section>
@@ -288,6 +292,8 @@ function Numbers() {
 function WorkoutStrip() {
   const plan = useWatchView((s) => s.hello?.plan ?? null)
   const ftpW = useWatchView((s) => s.hello?.ftpW ?? null)
+  // without their FTP, the steps are only the workout's shape: one colour, no zones
+  const zones = useWatchView((s) => s.hello?.share.ftp ?? false)
   const tick = useWatchView((s) => s.tick)
   if (!tick?.step && !plan) return null
   const total = plan ? plan.reduce((a, [d]) => a + d, 0) : 0
@@ -308,7 +314,7 @@ function WorkoutStrip() {
           {plan.map(([d, p], i) => (
             <i
               key={i}
-              className={cn('block rounded-t-sm', p === 0 ? 'bg-line' : p >= 1.05 ? 'bg-bad' : p >= 0.88 ? 'bg-warn' : p >= 0.75 ? 'bg-good' : 'bg-accent-dim')}
+              className={cn('block rounded-t-sm', p === 0 ? 'bg-line' : !zones ? 'bg-accent-dim' : p >= 1.05 ? 'bg-bad' : p >= 0.88 ? 'bg-warn' : p >= 0.75 ? 'bg-good' : 'bg-accent-dim')}
               style={{ flex: d, height: `${Math.max(12, (Math.max(p, 0.3) / top) * 100)}%` }}
               title={p > 0 && ftpW ? `${Math.round(p * ftpW)} W` : undefined}
             />

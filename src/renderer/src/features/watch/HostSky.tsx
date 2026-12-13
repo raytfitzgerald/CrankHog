@@ -1,10 +1,12 @@
 import { useContext, useEffect, useRef, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { Eye, EyeOff } from 'lucide-react'
 import { castTopCss, type PixelLayout } from '@core/pixel-road'
 import { afterBlock, boot, highFive, setDoor, useWatchHost } from '../../community/watch-host'
 import { SafetyDialogs } from '../community/safety'
 import { BubbleFloor } from '../pixel-road/use-bubble-place'
 import { cn } from '../../ui/cn'
+import { FailsQuietly } from '../../ui/FailsQuietly'
 import { WatchSky, type HostActions } from './WatchSky'
 
 // Friends watching this ride, on the rider's own screen: their clouds in the
@@ -16,18 +18,28 @@ const actions: HostActions = { highFive, boot, blocked: afterBlock }
 /** Over the Pixel Road: the clouds float between the window's controls (or the panel's top) and where the riders reach. */
 export function RoadHostSky({ layout, fill }: { layout: PixelLayout; fill: boolean }) {
   const floor = useContext(BubbleFloor)
-  const sky = useWatchHost((s) => s)
-  if (sky.watchers.length === 0) return null
+  const sky = useHostSky()
   // where the riders reach, down the box (the art stands on its bottom edge when it fills a window)
   const ridersTop = castTopCss(layout)
   const top = Math.max(8, (floor?.current ?? 0) + 8)
   const scale = Math.max(1, Math.round(layout.cssPerArt * (fill ? 1 : 0.75) * 2) / 2)
   return (
     <>
-      <WatchSky sky={sky} scale={scale} top={top} bottom={ridersTop - 6} labels={fill} host={actions} />
+      {sky.watchers.length > 0 && (
+        // nothing optional takes the ride screen down: a cloud that fails just goes
+        <FailsQuietly onFail={() => undefined}>
+          <WatchSky sky={sky} scale={scale} top={top} bottom={ridersTop - 6} labels={fill} host={actions} />
+        </FailsQuietly>
+      )}
+      {/* always there, so a report begun on a cloud stays open when its watcher leaves */}
       <SafetyDialogs layered={fill} />
     </>
   )
+}
+
+/** The sky's parts, re-rendering only when one of them changes. */
+function useHostSky() {
+  return useWatchHost(useShallow((s) => ({ watchers: s.watchers, cheers: s.cheers, last: s.last, emotes: s.emotes, highFive: s.highFive })))
 }
 
 /** Over the map and the 3D view: the clouds in the sky, under the window's controls. */
@@ -35,7 +47,7 @@ export function MapHostSky({ labels, layered }: { labels: boolean; layered: bool
   const floor = useContext(BubbleFloor)
   const box = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
-  const sky = useWatchHost((s) => s)
+  const sky = useHostSky()
   useEffect(() => {
     const el = box.current
     if (!el) return
@@ -48,8 +60,12 @@ export function MapHostSky({ labels, layered }: { labels: boolean; layered: bool
   const top = Math.max(8, (floor?.current ?? 0) + 8)
   return (
     <div ref={box} className="pointer-events-none absolute inset-0">
-      {sky.watchers.length > 0 && size.w > 0 && <WatchSky sky={sky} scale={scale} top={top} bottom={Math.max(top + 60, size.h * 0.45)} labels={labels} host={actions} />}
-      {sky.watchers.length > 0 && <SafetyDialogs layered={layered} />}
+      {sky.watchers.length > 0 && size.w > 0 && (
+        <FailsQuietly onFail={() => undefined}>
+          <WatchSky sky={sky} scale={scale} top={top} bottom={Math.max(top + 60, size.h * 0.45)} labels={labels} host={actions} />
+        </FailsQuietly>
+      )}
+      <SafetyDialogs layered={layered} />
     </div>
   )
 }

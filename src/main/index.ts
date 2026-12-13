@@ -151,6 +151,8 @@ void app.whenReady().then(() => {
   })
   runSelfTestIfRequested(mainWindow)
   mainWindow.on('closed', () => {
+    // out of any watch room and seat, so friends' screens hear the ride end rather than wait for it
+    watching.pageReset()
     mainWindow = null
   })
 

@@ -13,10 +13,15 @@
 --   (watch_guests), and only a guest of the room as it is now reads it
 --   (watch_read).
 -- - Everything a watcher says goes through the database, never straight into
---   the channel, so the rider's app knows who really said it: watch_here (I'm
+--   a channel, so whoever reads it knows who really said it: watch_here (I'm
 --   here, I've gone) and watch_cheer (a cheer of up to 120 characters, or an
---   emote). Cheers are kept two days in watch_cheers, so they can be reported
---   (kind watch_cheer) and the moderator sees them; then they go.
+--   emote). The database passes it on in the room's stands, a second channel
+--   (watch:<rider>:<key>:stands) that no app may send into, so not even the
+--   rider can put words in a watcher's mouth. Cheers are kept two days in
+--   watch_cheers, so they can be reported (kind watch_cheer) and the moderator
+--   sees them; then they go.
+-- - At launch with no ride on, an app shuts a room it never got to close
+--   (watch_reset), unless the account is riding now on another device.
 -- - A block or a ban takes effect on the next thing the blocked rider says, and
 --   the rider's app gives the room a new key at once (watch_set with p_new), so
 --   the blocked rider is left in a room nobody uses.
@@ -103,13 +108,17 @@ end $$;
 
 -- Who may watch whom ------------------------------------------------------------------------
 
-/** The rider a room's name is for, and its key; nulls for any other channel's name. */
-create or replace function public.watch_room_of(p_topic text, out rider uuid, out key text)
+/**
+ * The rider a room's name is for, its key, and whether it's the room's stands (where the database alone speaks for
+ * watchers); nulls for any other channel's name.
+ */
+create or replace function public.watch_room_of(p_topic text, out rider uuid, out key text, out stands boolean)
 language plpgsql immutable set search_path = '' as $$
 begin
-  if p_topic ~ '^watch:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[A-Za-z0-9]{16,40}$' then
+  if p_topic ~ '^watch:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[A-Za-z0-9]{16,40}(:stands)?$' then
     rider := split_part(p_topic, ':', 2)::uuid;
     key := split_part(p_topic, ':', 3);
+    stands := p_topic like '%:stands';
   end if;
 end $$;
 
@@ -152,14 +161,17 @@ begin
   return public.watch_guest(r.rider) and exists (select 1 from public.profiles p where p.user_id = r.rider and p.watch_key = r.key);
 end $$;
 
-/** Only the rider sends into their room: the ride, a high five, a boot, the room closing. */
+/**
+ * Only the rider sends into their room: the ride, a high five, a boot, the room closing. Nobody sends into its stands:
+ * only the database does (realtime.send), for watchers.
+ */
 create or replace function public.watch_may_send(p_topic text) returns boolean
 language plpgsql stable security definer set search_path = '' as $$
 declare
   r record;
 begin
   select * into r from public.watch_room_of(p_topic);
-  return r.rider is not null and r.rider = (select auth.uid());
+  return r.rider is not null and r.rider = (select auth.uid()) and not r.stands;
 end $$;
 
 drop policy if exists watch_read on realtime.messages;
@@ -203,6 +215,31 @@ begin
   return public.watch_topic(me);
 end $$;
 
+/**
+ * At launch with no ride on: shuts a room the app never got to close (a crash, a quit mid-ride, a Mac asleep on the
+ * trainer), or with `p_off` takes it away, unless this account is riding now (its stamp fresh, core/community/riding.ts
+ * RIDING_STALE_MS), which would be another of its devices mid-ride.
+ */
+create or replace function public.watch_reset(p_off boolean)
+returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := auth.uid();
+begin
+  if me is null then
+    raise exception 'not signed in' using errcode = '42501';
+  end if;
+  if exists (select 1 from public.profiles p where p.user_id = me and p.riding_at > now() - interval '25 minutes') then
+    return;
+  end if;
+  if coalesce(p_off, false) then
+    update public.profiles set watch_open = false, watch_key = null where user_id = me;
+    delete from public.watch_guests where rider = me;
+  else
+    update public.profiles set watch_open = false where user_id = me and watch_open;
+  end if;
+end $$;
+
 -- Watchers ----------------------------------------------------------------------------------
 
 /**
@@ -236,20 +273,24 @@ begin
 end $$;
 
 /**
- * Tells the room this rider is here (`p_on`, about every 30 s while watching) or has gone. Quietly does nothing for
- * someone who isn't a guest of the room as it is now, and says "here" at most every ten seconds.
+ * Tells the room this rider is here (`p_on`, about every 30 s while watching) or has gone, in its stands. Quietly does
+ * nothing for someone who isn't a guest of the room as it is now, and says "here" at most every ten seconds. The first
+ * "here" after joining says so (`first`), so the rider's app sends the ride's hello again even to a watcher it still
+ * had on the sky (one back from a page that closed without saying goodbye).
  */
 create or replace function public.watch_here(p_rider uuid, p_on boolean)
 returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   me uuid := auth.uid();
+  first boolean := false;
   sent int;
 begin
   if me is null or not public.watch_guest(p_rider) then
     return;
   end if;
   if coalesce(p_on, false) then
+    select g.seen_at < g.joined_at into first from public.watch_guests g where g.rider = p_rider and g.watcher = me;
     update public.watch_guests set seen_at = now()
       where rider = p_rider and watcher = me and seen_at < now() - interval '10 seconds';
     get diagnostics sent = row_count;
@@ -259,7 +300,7 @@ begin
   else
     delete from public.watch_guests where rider = p_rider and watcher = me;
   end if;
-  perform realtime.send(jsonb_build_object('from', me, 'on', coalesce(p_on, false)), 'here', public.watch_topic(p_rider), true);
+  perform realtime.send(jsonb_build_object('from', me, 'on', coalesce(p_on, false), 'first', coalesce(first, false)), 'here', public.watch_topic(p_rider) || ':stands', true);
 end $$;
 
 /**
@@ -298,7 +339,7 @@ begin
   insert into public.watch_cheers (rider, from_user, body, emote) values (p_rider, me, b, e) returning id into cid;
   perform realtime.send(
     jsonb_strip_nulls(jsonb_build_object('id', cid, 'from', me, 'body', b, 'emote', e)),
-    'cheer', public.watch_topic(p_rider), true);
+    'cheer', public.watch_topic(p_rider) || ':stands', true);
   return cid;
 end $$;
 
@@ -515,11 +556,13 @@ grant execute on function public.watch_may_read(text) to authenticated;
 grant execute on function public.watch_may_send(text) to authenticated;
 
 revoke execute on function public.watch_set(boolean, boolean) from public, anon;
+revoke execute on function public.watch_reset(boolean) from public, anon;
 revoke execute on function public.watch_join(uuid) from public, anon;
 revoke execute on function public.watch_here(uuid, boolean) from public, anon;
 revoke execute on function public.watch_cheer(uuid, text, text) from public, anon;
 revoke execute on function public.friends_now() from public, anon;
 grant execute on function public.watch_set(boolean, boolean) to authenticated;
+grant execute on function public.watch_reset(boolean) to authenticated;
 grant execute on function public.watch_join(uuid) to authenticated;
 grant execute on function public.watch_here(uuid, boolean) to authenticated;
 grant execute on function public.watch_cheer(uuid, text, text) to authenticated;

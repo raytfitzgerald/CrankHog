@@ -76,4 +76,16 @@ describe('the sky over a watched ride', () => {
     expect(screen.getAllByTestId('watch-cloud')).toHaveLength(8)
     expect(screen.getByText('+3 watching')).toBeTruthy()
   })
+
+  it('gives a watcher the "…" on everyone else’s cloud, with the last cheer still reportable after its bubble', () => {
+    const blocked = vi.fn()
+    const last = { [dana.id]: { id: 'c9', from: dana.id, text: 'Dig in', at: 0 } }
+    render(<WatchSky sky={sky({ last })} scale={2} top={0} bottom={300} labels me={ray.id} viewer={{ blocked }} />)
+    // their own cloud has no menu
+    fireEvent.pointerEnter(screen.getAllByTestId('watch-cloud')[0]!)
+    expect(screen.queryByTestId('watch-viewer-menu')).toBeNull()
+    fireEvent.pointerEnter(screen.getAllByTestId('watch-cloud')[1]!)
+    expect(screen.getByTestId('watch-viewer-menu')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Choices for Dana' })).toBeTruthy()
+  })
 })

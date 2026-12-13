@@ -10,6 +10,7 @@ import {
   DEFAULT_WATCH,
   EMOTES,
   GONE_MS,
+  isShippedCourse,
   MAX_CLOUDS,
   readSignal,
   sharedHello,
@@ -17,6 +18,7 @@ import {
   shownCheer,
   signalWire,
   WatchRoster,
+  watchShare,
   type WatchHello,
   type WatchTick,
 } from './watch'
@@ -47,7 +49,7 @@ const hello: WatchHello = {
   name: 'Sweet spot 3×12',
   startedAt: 1_700_000_000_000,
   cheers: true,
-  share: { power: true, heartRate: true, workout: true, place: true },
+  share: { power: true, heartRate: true, workout: true, place: true, ftp: true },
   plan: [
     [600, 0.55],
     [720, 0.9],
@@ -74,7 +76,8 @@ describe('the wire', () => {
   })
 
   it('reads what the database sends for watchers', () => {
-    expect(readSignal('here', { from: A, on: true })).toEqual({ kind: 'here', from: A, on: true })
+    expect(readSignal('here', { from: A, on: true })).toEqual({ kind: 'here', from: A, on: true, first: false })
+    expect(readSignal('here', { from: A, on: true, first: true })).toEqual({ kind: 'here', from: A, on: true, first: true })
     expect(readSignal('cheer', { id: B, from: A, body: 'Dig in' })).toEqual({ kind: 'cheer', id: B, from: A, body: 'Dig in', emote: null })
     expect(readSignal('cheer', { id: B, from: A, emote: 'fire' })).toEqual({ kind: 'cheer', id: B, from: A, body: null, emote: 'fire' })
   })
@@ -88,27 +91,60 @@ describe('the wire', () => {
     // an emote from a newer version, with no words: nothing to show
     expect(readSignal('cheer', { id: B, from: A, emote: 'unicorn' })).toBeNull()
     expect(readSignal('hello', { ...hello, v: 2 })).toBeNull()
+    expect(readSignal('hello', { ...hello, seed: -1 })).toBeNull()
+    expect(readSignal('hello', { ...hello, seed: 2 ** 32 })).toBeNull()
   })
 })
 
 describe('what each setting leaves out', () => {
+  const all = watchShare(DEFAULT_WATCH, { heartRate: true, ftpWeight: true })
+  const share = (watch: Partial<typeof DEFAULT_WATCH>, rides: { heartRate?: boolean; ftpWeight?: boolean } = {}) =>
+    watchShare({ ...DEFAULT_WATCH, ...watch }, { heartRate: true, ftpWeight: true, ...rides })
+
   it('sends everything by default', () => {
-    expect(sharedTick(tick, DEFAULT_WATCH)).toEqual(tick)
-    expect(sharedHello(hello, DEFAULT_WATCH)).toEqual(hello)
+    expect(sharedTick(tick, all)).toEqual(tick)
+    expect(sharedHello(hello, all)).toEqual(hello)
   })
 
   it('leaves out power and cadence, heart rate, the workout and the place', () => {
-    const t = sharedTick(tick, { ...DEFAULT_WATCH, power: false, heartRate: false, workout: false, place: false })
+    const t = sharedTick(tick, share({ power: false, heartRate: false, workout: false, place: false }))
     expect(t).toMatchObject({ p: null, c: null, h: null, prog: null, pos: null, m: 1200, v: 9.5 })
     // the step's timing stays (how long until they ease off), not what it's called or its watts
     expect(t.step).toEqual({ i: 3, n: 9, label: '', left: 420, w: null })
   })
 
-  it("never gives the FTP away without power and the workout, and turns cheers off as the rider asked", () => {
-    expect(sharedHello(hello, { ...DEFAULT_WATCH, workout: false })).toMatchObject({ plan: null, ftpW: null })
-    expect(sharedHello(hello, { ...DEFAULT_WATCH, power: false }).ftpW).toBeNull()
-    expect(sharedHello(hello, { ...DEFAULT_WATCH, place: false }).course).toBeNull()
-    expect(sharedHello(hello, { ...DEFAULT_WATCH, cheers: false }).cheers).toBe(false)
+  it('keeps heart rate back when the rider’s rides do', () => {
+    expect(sharedTick(tick, share({}, { heartRate: false })).h).toBeNull()
+    expect(sharedHello(hello, share({}, { heartRate: false })).share.heartRate).toBe(false)
+  })
+
+  it('never gives the FTP away: no watts, no FTP, and the workout only as its shape', () => {
+    for (const s of [share({}, { ftpWeight: false }), share({ power: false })]) {
+      const h = sharedHello(hello, s)
+      expect(h.ftpW).toBeNull()
+      expect(h.share.ftp).toBe(false)
+      // the hardest step is 1: a share of FTP beside a power in ERG would give it away
+      expect(h.plan).toEqual([
+        [600, 0.55 / 0.9],
+        [720, 1],
+      ])
+      expect(sharedTick(tick, s).step?.w).toBeNull()
+    }
+    expect(sharedHello(hello, share({ workout: false }))).toMatchObject({ plan: null, ftpW: null })
+  })
+
+  it('shows a shipped journey only, never a route of the rider’s own, and turns cheers off as asked', () => {
+    expect(sharedHello(hello, share({ place: false })).course).toBeNull()
+    expect(sharedHello({ ...hello, course: { id: 'route:abc123', lengthM: 20_000 } }, all).course).toBeNull()
+    expect(isShippedCourse('big-sur')).toBe(true)
+    expect(isShippedCourse('route:abc123')).toBe(false)
+    expect(isShippedCourse(null)).toBe(false)
+    expect(sharedHello(hello, share({ cheers: false })).cheers).toBe(false)
+  })
+
+  it('runs step names through the word filter', () => {
+    const t = sharedTick({ ...tick, step: { ...tick.step!, label: 'shit hill repeats' } }, all)
+    expect(t.step?.label).not.toContain('shit')
   })
 })
 

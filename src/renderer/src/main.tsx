@@ -55,7 +55,6 @@ startActivitySync()
 startGoogleMirror()
 startCommunity({ simulated: info.sim })
 startWatchHost({ simulated: info.sim })
-startWatchHost({ simulated: info.sim !== null && info.sim !== undefined && info.sim !== false })
 startRot()
 startCoursePrep()
 // The one-time settings changes run once cloud sync is listening, so each counts as the rider's newest change and

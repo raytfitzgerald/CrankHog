@@ -21,7 +21,8 @@ import { openReport } from '../../community/safety'
 // screen (`host`), pointing at a cloud offers a big High five and, set well
 // apart and small, a Boot that has to be held for a second, so a wobbly mouse
 // on the bike can't hit it by mistake; the "…" beside them reports the cheer
-// or the rider, or blocks them.
+// or the rider, or blocks them. On a watcher's screen (`viewer`), the same
+// "…" is on everyone else's cloud.
 
 /** How long the Boot button has to be held, ms. */
 export const BOOT_HOLD_MS = 1_000
@@ -40,6 +41,12 @@ export interface HostActions {
   blocked: (id: string) => void
 }
 
+/** A watcher's screen: report or block someone else watching. */
+export interface ViewerActions {
+  /** After this rider blocked another watcher from their cloud's menu. */
+  blocked: (id: string) => void
+}
+
 export function WatchSky({
   sky,
   scale,
@@ -48,6 +55,7 @@ export function WatchSky({
   labels,
   me = null,
   host,
+  viewer,
   className,
 }: {
   sky: SkyState
@@ -61,6 +69,7 @@ export function WatchSky({
   /** This rider's own id, on a watcher's screen: their cloud says "You". */
   me?: string | null
   host?: HostActions
+  viewer?: ViewerActions
   className?: string
 }) {
   const shown = sky.watchers.slice(0, MAX_CLOUDS)
@@ -82,7 +91,9 @@ export function WatchSky({
           cheer={sky.cheers.findLast((c) => c.from === watcher.id) ?? null}
           emotes={sky.emotes.filter((e) => e.from === watcher.id)}
           highFive={sky.highFive?.to === watcher.id ? sky.highFive.at : null}
+          lastCheer={sky.last[watcher.id] ?? null}
           host={host}
+          viewer={watcher.id === me ? undefined : viewer}
         />
       ))}
       {sky.watchers.length > MAX_CLOUDS && (
@@ -104,7 +115,9 @@ function Cloud({
   cheer,
   emotes,
   highFive,
+  lastCheer,
   host,
+  viewer,
 }: {
   watcher: SkyWatcher
   scale: number
@@ -115,7 +128,10 @@ function Cloud({
   cheer: SkyCheer | null
   emotes: SkyEmote[]
   highFive: number | null
+  /** Their last cheer in words, reportable from the menu after its bubble has gone. */
+  lastCheer: SkyCheer | null
   host?: HostActions
+  viewer?: ViewerActions
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const reduced = useReducedMotion()
@@ -164,16 +180,17 @@ function Cloud({
   const w = CLOUD_W * scale
   const h = CLOUD_H * scale
   const name = mine ? 'You' : watcher.name
+  const menus = !!host || !!viewer
   return (
     <div
       className="pointer-events-auto absolute"
       style={{ left, top, width: w, height: h }}
       data-testid="watch-cloud"
       data-watcher={watcher.id}
-      onPointerEnter={host ? open : undefined}
-      onPointerLeave={host ? close : undefined}
-      onFocus={host ? open : undefined}
-      onBlur={host ? close : undefined}
+      onPointerEnter={menus ? open : undefined}
+      onPointerLeave={menus ? close : undefined}
+      onFocus={menus ? open : undefined}
+      onBlur={menus ? close : undefined}
     >
       <canvas
         ref={canvas}
@@ -183,7 +200,7 @@ function Cloud({
         role="img"
         aria-label={mine ? 'You, watching from a cloud' : `${watcher.name}, watching from a cloud`}
         // a tap on a phone opens the buttons, as pointing does with a mouse
-        onClick={host ? () => (menu ? setMenu(false) : open()) : undefined}
+        onClick={menus ? () => (menu ? setMenu(false) : open()) : undefined}
       />
       <span
         className={cn(
@@ -198,8 +215,11 @@ function Cloud({
       {emotes.map((e) => (
         <Falling key={e.key} emote={e} scale={scale} width={w} height={h} reduced={reduced} />
       ))}
-      {host && menu && (
-        <HostMenu watcher={watcher} cheer={cheer} host={host} onDone={() => setMenu(false)} />
+      {host && menu && <HostMenu watcher={watcher} cheer={lastCheer} host={host} onDone={() => setMenu(false)} />}
+      {!host && viewer && menu && (
+        <div className="absolute left-1/2 top-full z-10 -translate-x-1/2 pt-5" data-testid="watch-viewer-menu">
+          <WatcherSafety watcher={watcher} cheer={lastCheer} blocked={viewer.blocked} />
+        </div>
       )}
     </div>
   )
@@ -212,7 +232,7 @@ function Bubble({ text }: { text: string }) {
   return (
     <div
       role="status"
-      className="absolute bottom-[calc(100%-4px)] left-1/2 w-max max-w-[15rem] -translate-x-1/3 px-2.5 py-1.5 font-display text-sm font-semibold leading-snug text-ink"
+      className="absolute bottom-[calc(100%-4px)] left-1/2 w-max max-w-[15rem] -translate-x-1/3 px-2.5 py-1.5 font-display text-sm font-semibold leading-snug text-ink [overflow-wrap:anywhere]"
       style={{ background: fill, boxShadow: `0 -2px 0 0 ${edge}, 0 2px 0 0 ${edge}, -2px 0 0 0 ${edge}, 2px 0 0 0 ${edge}` }}
       data-testid="watch-bubble"
     >
@@ -267,7 +287,6 @@ function HostMenu({ watcher, cheer, host, onDone }: { watcher: SkyWatcher; cheer
     const t = setTimeout(() => setSent(false), 1_200)
     return () => clearTimeout(t)
   }, [sent])
-  const rider = { userId: watcher.id, name: watcher.name }
   return (
     <div className="absolute left-1/2 top-full z-10 flex -translate-x-1/2 flex-col items-center gap-8 pt-5" data-testid="watch-host-menu">
       <button
@@ -290,23 +309,7 @@ function HostMenu({ watcher, cheer, host, onDone }: { watcher: SkyWatcher; cheer
             onDone()
           }}
         />
-        <SafetyMenu
-          rider={rider}
-          className="bg-panel/85"
-          choices={
-            cheer
-              ? [
-                  {
-                    label: 'Report this cheer',
-                    icon: <Flag className="size-4 text-ink-faint" />,
-                    onSelect: () => openReport({ kind: 'watch_cheer', id: cheer.id, rider }, (blocked) => blocked && host.blocked(watcher.id)),
-                    testId: 'report-watch-cheer',
-                  },
-                ]
-              : []
-          }
-          onBlocked={() => host.blocked(watcher.id)}
-        />
+        <WatcherSafety watcher={watcher} cheer={cheer} blocked={host.blocked} />
       </div>
     </div>
   )
@@ -360,5 +363,29 @@ function HoldToBoot({ name, onBoot }: { name: string; onBoot: () => void }) {
       Hold to boot
       <span aria-hidden className={cn('absolute bottom-0 left-0 h-0.5 bg-bad', holding ? 'w-full transition-[width] ease-linear' : 'w-0')} style={holding ? { transitionDuration: `${BOOT_HOLD_MS}ms` } : undefined} />
     </button>
+  )
+}
+
+/** The "…" on a watcher's cloud: report their last cheer or them, or block them. */
+function WatcherSafety({ watcher, cheer, blocked }: { watcher: SkyWatcher; cheer: SkyCheer | null; blocked: (id: string) => void }) {
+  const rider = { userId: watcher.id, name: watcher.name }
+  return (
+    <SafetyMenu
+      rider={rider}
+      className="bg-panel/85"
+      choices={
+        cheer
+          ? [
+              {
+                label: 'Report their last cheer',
+                icon: <Flag className="size-4 text-ink-faint" />,
+                onSelect: () => openReport({ kind: 'watch_cheer', id: cheer.id, rider }, (didBlock) => didBlock && blocked(watcher.id)),
+                testId: 'report-watch-cheer',
+              },
+            ]
+          : []
+      }
+      onBlocked={() => blocked(watcher.id)}
+    />
   )
 }
