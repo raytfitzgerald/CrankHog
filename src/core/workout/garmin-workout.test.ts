@@ -194,6 +194,14 @@ describe('strength, cardio, yoga and pilates by exercise', () => {
     expect(run).toMatchObject({ ok: true, version: 1 })
   })
 
+  it('takes a kind it doesn’t know (synced from a newer build) as no kind', () => {
+    const p = session('strength', ['- 10 reps Back squat'])
+    const made = garminSessionWorkout({ sport: 'other', name: 'Squash', sections: p.sections, thresholds, kind: 'crossfit' as never })
+    // no kind, but written by exercise: its sport from its name, and a sport it is
+    expect(made).toMatchObject({ ok: true, version: 2, workout: { sport: 'CARDIO_TRAINING' } })
+    expect(otherGoesToGarmin('Squash', [], 'crossfit' as never)).toBe(false)
+  })
+
   it('lets another sport go with a kind or by exercise, or by a gym, yoga or pilates name, never a squash game', () => {
     expect(otherGoesToGarmin('Squash', [], null)).toBe(false)
     expect(otherGoesToGarmin('Squash', [], 'cardio')).toBe(true)

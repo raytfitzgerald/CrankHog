@@ -26,7 +26,7 @@
 //   each sport a segment, with transitions.
 // Garmin takes at most 100 steps in a workout (250 across a multisport); more is refused here, with words.
 import type { CadenceTarget, PowerTarget, Segment, Workout } from './model'
-import { KIND_FAMILY, matchExercise, type SessionKind } from './exercises'
+import { isSessionKind, KIND_FAMILY, matchExercise, type SessionKind } from './exercises'
 import type { PoolLength, SessionSection, SessionStep, StepTarget } from '../multisport/model'
 import type { SessionThresholds } from '../multisport/estimate'
 import { PACE_ZONE_FRACTION } from '../multisport/estimate'
@@ -421,7 +421,7 @@ export function otherSport(name: string): GarminSport {
  * yoga or pilates. A squash game has nothing for a watch to guide.
  */
 export function otherGoesToGarmin(name: string, sections: readonly SessionSection[], kind: SessionKind | null | undefined): boolean {
-  return byExercise(sections, kind) || otherSport(name) !== 'CARDIO_TRAINING'
+  return byExercise(sections, isSessionKind(kind) ? kind : null) || otherSport(name) !== 'CARDIO_TRAINING'
 }
 
 /** Effort words as a heart-rate zone for a run with no steps of its own (zones 1-5). */
@@ -447,9 +447,11 @@ export function garminSessionWorkout(input: {
 }): GarminWorkoutResult {
   const swim = input.sport === 'swim'
   const other = input.sport === 'other'
-  const exercises = other && byExercise(input.sections, input.kind)
+  // a kind this build doesn't know (synced from a newer one) is no kind
+  const kind = isSessionKind(input.kind) ? input.kind : null
+  const exercises = other && byExercise(input.sections, kind)
   const pool = swim ? POOL[input.pool ?? '25m'] : null
-  const sport: GarminSport = swim ? 'LAP_SWIMMING' : other ? (input.kind ? KIND_SPORT[input.kind] : otherSport(input.name)) : 'RUNNING'
+  const sport: GarminSport = swim ? 'LAP_SWIMMING' : other ? (kind ? KIND_SPORT[kind] : otherSport(input.name)) : 'RUNNING'
   const steps: GarminStep[] = []
   for (const sec of input.sections) {
     const inRepeat = sec.repeat > 1

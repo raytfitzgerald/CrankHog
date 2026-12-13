@@ -236,10 +236,18 @@ describe('strength, cardio, yoga and pilates steps', () => {
     // a run's "@60kg" is just words
     expect(parseSession('r.txt', 'sport: run\n\n- 10m easy @60kg').sections[0]!.steps[0]).toMatchObject({ note: 'easy @60kg' })
     expect(parseSession('o.txt', 'sport: other\n\n- 30m Yoga @home').sections[0]!.steps[0]).toMatchObject({ note: 'Yoga @home' })
+    // the review: a word written before weights, "@90rpm", stays a word, with no error, so the session reads as it did
+    const spin = parseSession('o.txt', 'sport: other\n\n- 45m Spin class @90rpm')
+    expect(spin.errors).toEqual([])
+    expect(spin.sections[0]!.steps[0]).toMatchObject({ note: 'Spin class @90rpm' })
+    expect(spin.sections[0]!.steps[0]).not.toHaveProperty('weightKg')
   })
 
   it('checks a weight, the reps and the kind', () => {
-    expect(parseSession('o.txt', 'sport: other\n\n- 8 reps Squat @60').errors).toEqual([{ line: 3, text: 'a weight is written "@60kg" or "@135lb". "@60" isn\'t one.' }])
+    const bare = parseSession('o.txt', 'sport: other\n\n- 8 reps Squat @60')
+    expect(bare.errors).toEqual([])
+    expect(bare.warnings).toEqual([{ line: 3, text: '"@60" has no unit, so it stays as words. For a weight write @60kg or @60lb.' }])
+    expect(bare.sections[0]!.steps[0]).toMatchObject({ reps: 8, note: 'Squat @60' })
     expect(parseSession('o.txt', 'sport: other\n\n- 0 reps Squat').errors).toContainEqual({ line: 3, text: 'a step is 1 to 1000 reps.' })
     expect(parseSession('o.txt', 'sport: other\nkind: crossfit\n\n- 1m Burpee').errors).toEqual([{ line: 2, text: 'kind must be strength, cardio, yoga or pilates.' }])
     const run = parseSession('r.txt', 'sport: run\nkind: strength\n\n- 10m Z2 HR')

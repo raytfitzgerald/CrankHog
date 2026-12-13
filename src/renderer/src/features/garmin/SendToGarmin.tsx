@@ -36,6 +36,8 @@ export interface SendToGarminProps {
   revision?: unknown
   /** The builder has changes that aren't saved: sending saves them first. */
   dirty?: boolean
+  /** Sending saves first though nothing was edited (the builder writes the stored file its own way). */
+  mustSave?: boolean
   /** Saves what the builder has open, and says what was saved (null: it couldn't be). */
   saveFirst?: () => Promise<LibraryWorkoutRef | null>
   /** Why it can't go yet (problems in the builder). */
@@ -48,10 +50,13 @@ export interface SendToGarminProps {
   deletable?: boolean
 }
 
-export function SendToGarmin({ target, revision, dirty = false, saveFirst, blocked, ftpW, layout = 'card', deletable = true }: SendToGarminProps) {
+export function SendToGarmin({ target, revision, dirty = false, mustSave = false, saveFirst, blocked, ftpW, layout = 'card', deletable = true }: SendToGarminProps) {
   const takes = useGarminTakesWorkouts()
   const sent = useLiveQuery(async () => (target ? (((await db().kv.get(`${LIBRARY_SENT_PREFIX}${target.id}`))?.value as LibrarySent | undefined) ?? null) : null), [target?.id])
-  const [changed, setChanged] = useState(false)
+  // whether what's saved would go differently from what was sent, and for which workout and send that was worked out
+  const [check, setCheck] = useState<{ for: string; changed: boolean } | null>(null)
+  const checkKey = target && sent ? `${target.id}|${sent.hash}` : null
+  const changed = !!checkKey && check?.for === checkKey && check.changed
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [justSent, setJustSent] = useState(false)
@@ -60,9 +65,10 @@ export function SendToGarmin({ target, revision, dirty = false, saveFirst, block
     let live = true
     // nothing sent: nothing to be out of date (`stale` needs `sent`)
     if (!target || !sent) return
+    const key = `${target.id}|${sent.hash}`
     void libraryChangedSince(target, sent)
-      .then((c) => live && setChanged(c))
-      .catch(() => undefined)
+      .then((c) => live && setCheck({ for: key, changed: c }))
+      .catch(() => live && setCheck({ for: key, changed: false }))
     return () => {
       live = false
     }
@@ -76,10 +82,9 @@ export function SendToGarmin({ target, revision, dirty = false, saveFirst, block
     setError(null)
     setJustSent(false)
     try {
-      const ref = dirty || !target ? await saveFirst?.() : target
+      const ref = dirty || mustSave || !target ? await saveFirst?.() : target
       if (!ref) return
       await sendLibraryToGarmin(ref)
-      setChanged(false)
       setJustSent(true)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))

@@ -337,4 +337,26 @@ describe('versions of the rules', () => {
     expect(call!.workout.segments[0]!.steps[0]!.steps[0]).toMatchObject({ exerciseName: 'BARBELL_BACK_SQUAT', durationType: 'REPS' })
     expect((await db().schedule.get('s1'))!.garminSentVersion).toBe(2)
   })
+
+  // the review: a planned body from before kinds must read word for word as it did, or every device sends it again
+  it('reads an other session’s body from before kinds as it always did, so it comes out the same', async () => {
+    await db().schedule.put({ ...ride, id: 'g1', workout: null, sport: 'other', name: 'Gym circuit', session: { text: 'Main set: 3x\n- 1m Spin bike @90rpm\n- 30s rest' } })
+    await sendToGarmin('g1')
+    const [call] = invoke.mock.calls.filter(([, r]) => (r as { op: string }).op === 'sendWorkout').map(([, r]) => r as { workout: { segments: { steps: { type: string; description: string | null }[] }[] } })
+    // the old reading took the first line for a header: two plain steps, the words kept whole
+    expect(call!.workout.segments[0]!.steps.map((st) => [st.type, st.description])).toEqual([
+      ['WorkoutStep', 'Spin bike @90rpm'],
+      ['WorkoutStep', null],
+    ])
+    expect((await db().schedule.get('g1'))!.garminSentVersion).toBe(1)
+  })
+
+  it('takes another sport’s kind from its library workout when the planned session doesn’t carry one', async () => {
+    await db().sessionWorkouts.put({ id: 'lib1', sport: 'other', name: 'Legs', text: 'sport: other\nkind: strength\nname: Legs\n\n- 8 reps Back squat @60kg\n', tags: [], source: 'user', kind: 'strength', createdAt: 0, updatedAt: 0 })
+    await db().schedule.put({ ...ride, id: 'k1', workout: null, sport: 'other', name: 'Legs', session: { sessionWorkoutId: 'lib1' } })
+    await sendToGarmin('k1')
+    const [call] = invoke.mock.calls.filter(([, r]) => (r as { op: string }).op === 'sendWorkout').map(([, r]) => r as { workout: { sport: string; segments: { steps: { weightValue: number | null }[] }[] } })
+    expect(call!.workout.sport).toBe('STRENGTH_TRAINING')
+    expect(call!.workout.segments[0]!.steps[0]!.weightValue).toBe(60)
+  })
 })

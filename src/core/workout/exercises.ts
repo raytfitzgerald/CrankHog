@@ -15,6 +15,9 @@ export type SessionKind = 'strength' | 'cardio' | 'yoga' | 'pilates'
 
 export const SESSION_KINDS: readonly SessionKind[] = ['strength', 'cardio', 'yoga', 'pilates']
 
+/** Whether a value is a kind this build knows (a kind synced from a newer build may not be). */
+export const isSessionKind = (v: unknown): v is SessionKind => typeof v === 'string' && (SESSION_KINDS as readonly string[]).includes(v)
+
 /** Which of Garmin's exercise lists a kind of session takes its exercises from. */
 export type ExerciseFamily = 'gym' | 'mat'
 

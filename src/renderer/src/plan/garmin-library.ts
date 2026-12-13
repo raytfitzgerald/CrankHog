@@ -16,18 +16,19 @@
 // Garmin's notice and privacy link beside the button (agreement §4.5).
 import { garminBikeWorkout, garminSessionWorkout, otherGoesToGarmin, type GarminWorkoutResult } from '@core/workout/garmin-workout'
 import { parseSession } from '@core/multisport/parse'
+import { isSessionKind } from '@core/workout/exercises'
 import { hashValue } from '@core/cloud/hash'
 import { currentFtp, DEFAULT_FTP_W } from '../db/athlete-repo'
 import { db } from '../db/db'
 import { getWorkout } from '../workouts/library'
 import { getSessionWorkout, sessionThresholds } from '../workouts/sessions-repo'
 import { garmin } from './garmin-push'
+import { LIBRARY_SENT_PREFIX } from './garmin-later'
 
 /** A workout in the rider's library: a bike workout (the builder's Bike tab), or a run, swim or other session. */
 export type LibraryWorkoutRef = { kind: 'bike'; id: string } | { kind: 'session'; id: string }
 
-/** `garmin.library.<workout id>`: what went to Garmin Connect for a library workout. */
-export const LIBRARY_SENT_PREFIX = 'garmin.library.'
+export { LIBRARY_SENT_PREFIX }
 
 export interface LibrarySent {
   /** Garmin's id for the copy there. */
@@ -55,7 +56,7 @@ export async function libraryGarminWorkout(ref: LibraryWorkoutRef): Promise<Garm
   if (!w) return { ok: false, problem: 'That session is no longer in your library.' }
   const parsed = parseSession(`${w.name}.txt`, w.text)
   if (parsed.errors.length > 0) return { ok: false, problem: 'Fix the problems marked in red first.' }
-  const kind = w.sport === 'other' ? (parsed.header.kind ?? w.kind ?? null) : null
+  const kind = w.sport === 'other' ? (parsed.header.kind ?? (isSessionKind(w.kind) ? w.kind : null)) : null
   if (w.sport === 'other' && !otherGoesToGarmin(w.name, parsed.sections, kind)) return { ok: false, problem: 'Open it in the builder to say which kind of session it is: strength, cardio, yoga or pilates.' }
   if (w.sport === 'swim' && !parsed.sections.some((s) => s.steps.length > 0)) return { ok: false, problem: 'A swim goes to Garmin with its steps: add some in the builder.' }
   return garminSessionWorkout({

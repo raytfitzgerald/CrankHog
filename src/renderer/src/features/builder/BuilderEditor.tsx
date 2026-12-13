@@ -289,6 +289,7 @@ export function BuilderEditor({ doc, urlId, onSaved, sportSwitch }: BuilderEdito
             dirty={dirty}
             blocked={blockedReason}
             ftpW={ftpW}
+            deletable={false}
             saveFirst={async () => {
               const saved = await save({ syncUrl: true })
               return saved ? { kind: 'bike', id: saved.id } : null

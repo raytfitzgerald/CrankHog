@@ -230,16 +230,19 @@ function readReps(words: string[]): { reps: number; used: number } | null {
   return null
 }
 
-/** A step's weight, "@60kg", "@132.5lb" or "@135lbs", taken out of its words. Other words starting with @ stay words. */
-function readWeight(words: string[], line: number, errors: SessionMessage[]): { weightKg: number; weightUnit: 'kg' | 'lb' } | null {
-  const at = words.findIndex((w) => /^@\d/.test(w))
-  if (at < 0) return null
-  const m = /^@(\d+(?:\.\d+)?)(kg|lbs?)$/i.exec(words[at]!)
-  if (!m) {
-    errors.push({ line, text: `a weight is written "@60kg" or "@135lb". "${words[at]}" isn't one.` })
-    words.splice(at, 1)
+/**
+ * A step's weight, "@60kg", "@132.5lb" or "@135lbs", taken out of its words. Any other word starting with @ ("@90rpm",
+ * "@home") stays a word, as it was before weights, so no session written then reads differently now; "@60" with no unit
+ * gets a warning.
+ */
+function readWeight(words: string[], line: number, errors: SessionMessage[], warnings: SessionMessage[]): { weightKg: number; weightUnit: 'kg' | 'lb' } | null {
+  const at = words.findIndex((w) => /^@\d+(?:\.\d+)?(kg|lbs?)$/i.test(w))
+  if (at < 0) {
+    const bare = words.find((w) => /^@\d+(?:\.\d+)?$/.test(w))
+    if (bare) warnings.push({ line, text: `"${bare}" has no unit, so it stays as words. For a weight write ${bare}kg or ${bare}lb.` })
     return null
   }
+  const m = /^@(\d+(?:\.\d+)?)(kg|lbs?)$/i.exec(words[at]!)!
   words.splice(at, 1)
   const unit = m[2]!.toLowerCase() === 'kg' ? 'kg' : 'lb'
   const kg = unit === 'kg' ? Number(m[1]) : Number(m[1]) * KG_PER_LB
@@ -316,7 +319,7 @@ export function parseSession(fileName: string, text: string): ParsedSession {
         continue
       }
       // an other session's weight comes out of the words first, so it isn't taken for a note or a target
-      const weight = other ? readWeight(words, n, errors) : null
+      const weight = other ? readWeight(words, n, errors, warnings) : null
       const { target, rest, note } = readTarget(words, n, errors)
       const step: SessionStep = { line: n, ...len, ...(target ? { target } : {}), ...(rest ? { rest } : {}), ...(note.length ? { note: note.join(' ') } : {}), ...(weight ?? {}) }
       // "50m" is 50 minutes. A swim is counted in lengths, so any minutes there gets the warning; a run's only from 100 up

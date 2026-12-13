@@ -23,6 +23,7 @@
 // §4.5; the notice is in the planned workout dialog and by the switch).
 import { GARMIN_WORKOUT_VERSION, garminBikeWorkout, garminMultisport, garminSessionWorkout, otherGoesToGarmin, type GarminWorkout, type GarminWorkoutResult } from '@core/workout/garmin-workout'
 import { parseSession } from '@core/multisport/parse'
+import { isSessionKind } from '@core/workout/exercises'
 import { hashValue } from '@core/cloud/hash'
 import { addDays, dateKey, entrySport, type GarminChanges, type ScheduledWorkout } from '@core/workout/schedule'
 import { currentFtp, DEFAULT_FTP_W } from '../db/athlete-repo'
@@ -71,14 +72,19 @@ async function workoutOf(e: ScheduledWorkout, opts: { stepsOnly?: boolean } = {}
   }
   const s = e.session
   const text = s ? await sessionSteps(e.name, s) : null
-  // a planned session's steps are its body, without the header: parsed as another sport's, so reps and weights read
-  const parsed = text ? parseSession(e.name, sport === 'other' ? `sport: other\n\n${text}` : text) : null
-  const kind = sport === 'other' ? (s?.kind ?? null) : null
+  const library = s?.sessionWorkoutId ? await getSessionWorkout(s.sessionWorkoutId) : null
+  // another sport's kind: the planned session's, else its library workout's (a plan item that planned only its id)
+  const kind = sport !== 'other' ? null : isSessionKind(s?.kind) ? s.kind : isSessionKind(library?.kind) ? library.kind : library ? (parseSession(`${library.name}.txt`, library.text).header.kind ?? null) : null
+  // a planned session's steps are its body, without the header, read as they always were; another sport's written by
+  // exercise (a kind, reps, weights) is read as another sport's, which reps and weights need. A body from before keeps
+  // its old reading word for word, so it comes out as it did and isn't sent again
+  const plain = text ? parseSession(e.name, text) : null
+  const asOther = text && sport === 'other' ? parseSession(e.name, `sport: other\n\n${text}`) : null
+  const parsed = asOther && (kind || asOther.sections.some((sec) => sec.steps.some((st) => st.reps !== undefined || st.weightKg !== undefined))) ? asOther : plain
   // another sport goes only as a strength, cardio, yoga or pilates session (a squash game has nothing for a watch to guide)
   if (sport === 'other' && !otherGoesToGarmin(`${e.name} ${s?.label ?? ''}`, parsed?.sections ?? [], kind)) return { ok: false, problem: 'Only bike workouts, runs, swims, and strength, cardio, yoga or pilates sessions go to Garmin. Open it in the builder to say which kind it is.' }
   const bare = !text && (sport === 'run' || sport === 'other') && !opts.stepsOnly && (s?.durationS ?? 0) > 0
   if (!text && !bare) return { ok: false, problem: 'It has no steps to send.' }
-  const library = s?.sessionWorkoutId ? await getSessionWorkout(s.sessionWorkoutId) : null
   return garminSessionWorkout({
     sport: sport === 'swim' ? 'swim' : sport === 'other' ? 'other' : 'run',
     name: sport === 'other' && !kind && s?.label && !/\b(strength|gym|yoga|pilates)\b/i.test(e.name) ? `${s.label}: ${e.name}` : e.name,

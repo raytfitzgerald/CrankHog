@@ -52,6 +52,7 @@ const UNITS: Record<BuildSport, { value: LengthUnit; label: string }[]> = {
     { value: 'min', label: 'min' },
     { value: 'mtr', label: 'm' },
     { value: 'km', label: 'km' },
+    { value: 'mi', label: 'mi' },
   ],
 }
 const TARGETS: Record<Exclude<BuildSport, 'other'>, { value: TargetKind; label: string }[]> = {
@@ -140,7 +141,9 @@ function SessionEditor({ sport, stored: initialStored, sportSwitch, onSaved }: {
   const [draft, setDraft] = useState<SessionDraft>('draft' in opened ? opened.draft : newDraft(sport, 'strength', weightUnit))
   const [mode, setMode] = useState<Mode>('draft' in opened ? 'steps' : 'text')
   const [text, setText] = useState(initialStored?.text ?? '')
-  const [savedText, setSavedText] = useState(() => initialStored?.text ?? draftText(draft, per).text)
+  // what counts as unchanged: a session opened as steps is the builder's own writing of it (a rest of 60s reads back as
+  // 1m, an old other session gains its kind line), so opening one never makes it look edited
+  const [savedText, setSavedText] = useState(() => (!initialStored || 'draft' in opened ? draftText(draft, per).text : initialStored.text))
   const [notice, setNotice] = useState<NoticeMessage | null>('error' in opened ? { tone: 'info', text: `Opened as text: ${opened.error}` } : null)
   const [busy, setBusy] = useState(false)
   const [planDate, setPlanDate] = useState(() => dateKey(Date.now()))
@@ -151,6 +154,8 @@ function SessionEditor({ sport, stored: initialStored, sportSwitch, onSaved }: {
   const read = useMemo(() => sessionFromFile(`${name ?? 'Session'}.txt`, current, thresholds, 0), [name, current, thresholds])
   const estimate = useMemo(() => (read.workout ? describeSession(read.workout, thresholds).estimate : null), [read, thresholds])
   const dirty = current !== savedText
+  // the library still holds the file as it was written: sending saves the builder's writing of it first
+  const rewritten = !!stored && current !== stored.text
   // each message about a step line goes on that step, in Steps mode
   const onStep = useMemo(() => {
     const at = new Map<string, StepMessage[]>()
@@ -450,6 +455,8 @@ function SessionEditor({ sport, stored: initialStored, sportSwitch, onSaved }: {
             target={garminTarget}
             revision={savedText}
             dirty={dirty}
+            mustSave={rewritten}
+            deletable={false}
             blocked={read.workout ? undefined : 'Fix the problems first'}
             saveFirst={async () => {
               const w = await save()
@@ -554,7 +561,8 @@ function ExerciseRow({
             </option>
           ))}
         </Select>
-        {!step.rest && kind === 'strength' && (
+        {/* Garmin takes a weight on strength steps; one written into another kind's step stays in view to edit */}
+        {!step.rest && (kind === 'strength' || !!step.weight) && (
           <span className="flex items-center gap-1">
             <Input
               value={step.weight ?? ''}
