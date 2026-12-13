@@ -289,11 +289,14 @@ begin
   -- a sender whose account has gone took their stake with them: nobody can win it, so it's called off (the rider's back)
   if d.item not in ('counter-storm', 'gift-tailwind') and d.sender is null and p_status in ('passed', 'failed', 'reflected') then
     p_status := 'void';
+    p_result := 'void';
   end if;
   -- a storm whose pool lost a watcher's chip-in (their account gone) can't pay out from the whole stake: it plays for nothing
   if d.item = 'counter-storm' and d.status <> 'pool' and p_status in ('passed', 'failed')
      and coalesce((select sum(p.amount) from public.hogbucks_dare_pool p where p.dare = d.id), 0) <> d.stake then
     p_status := 'void';
+    -- kept as called off, never as the bolts it would have been (the social boards count a storm's p's)
+    p_result := 'void';
   end if;
 
   -- the tailwind: spent as it played; given back if it never did

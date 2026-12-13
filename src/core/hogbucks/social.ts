@@ -140,6 +140,7 @@ const SHELF_LINE: Record<Shelf, string> = {
   coach: 'For a coach who never asked.',
   profile: 'Something for your friends to look at.',
   pets: 'The pet never asked either.',
+  dares: 'You still had to ride the dares.',
   silly: 'For nothing at all.',
 }
 
