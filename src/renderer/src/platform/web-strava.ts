@@ -84,13 +84,27 @@ export function webStravaHandlers(opts: {
     },
     uploadStatus: (id) => opts.api()!.uploadStatus(id),
     ready,
+    account: opts.email,
+    // one tab sends at a time; another tab finds it taken and leaves the pass to it
+    exclusive: (pass) => {
+      const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined
+      if (!locks) return pass()
+      return locks.request(QUEUE_KEY, { ifAvailable: true }, (lock) => (lock ? pass() : undefined))
+    },
     onChange: (item) => opts.fire('uploads.changed', item),
     later: (run, ms) => {
       const t = setTimeout(run, ms)
       return () => clearTimeout(t)
     },
   })
-  if (typeof window !== 'undefined') window.addEventListener('online', () => queue.kick())
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', () => queue.kick())
+    // another tab sending: its changes show here too
+    window.addEventListener('storage', (e) => {
+      if (e.key !== QUEUE_KEY) return
+      for (const item of queue.list()) opts.fire('uploads.changed', item)
+    })
+  }
   queue.kick()
 
   const handlers: StravaHandlers = {

@@ -206,10 +206,12 @@ async function accountOp(req: Request, body: Record<string, unknown>, deps: Deps
 }
 
 /** Strava's consent page, or null when this rider has started too many sign-ins lately. */
-async function start(user: string, client: unknown, { app, db, urls = STRAVA_URLS }: Deps): Promise<string | null> {
+async function start(user: string, client: unknown, deps: Deps): Promise<string | null> {
+  const { app, db, urls = STRAVA_URLS } = deps
   const state = randomToken(24)
   const from = client === 'web' || client === 'ios' ? client : null
   const begun = await db!.rpc<string>('strava_begin', { p_user: user, p_state: state, p_client: from })
+  await sweepParked(deps).catch(() => undefined)
   if (begun === 'too-many') return null
   const q = new URLSearchParams({
     client_id: app!.clientId,
@@ -232,7 +234,11 @@ async function finish(user: string, claim: unknown, deps: Deps): Promise<Respons
   const code = typeof claim === 'string' ? claim.toUpperCase().replace(/[^A-Z0-9]/g, '') : ''
   if (!new RegExp(`^[${CLAIM_ALPHABET}]{${CLAIM_LENGTH}}$`).test(code)) return json(400, { message: 'That code isn’t one CrankHog gave' })
   const before = await readTokens(user, db!)
-  const status = await db!.rpc<string>('strava_finish', { p_user: user, p_claim_hash: await sha256Hex(code) })
+  const row = (await db!.rpc<{ outcome: string; dropped_refresh: string | null }[]>('strava_finish', { p_user: user, p_claim_hash: await sha256Hex(code) }))?.[0]
+  const status = row?.outcome ?? 'expired'
+  // a sign-in dropped here (another account's, or gone stale) still holds one of the app's places at Strava until it's told
+  if (row?.dropped_refresh) await revoke(row.dropped_refresh, deps).catch(() => undefined)
+  await sweepParked(deps).catch(() => undefined)
   if (status === 'ok') {
     const now = await readTokens(user, db!)
     if (before?.refresh && before.athlete_id !== now?.athlete_id) await revoke(before.refresh, deps).catch(() => undefined)
@@ -255,6 +261,21 @@ async function disconnect(user: string, deps: Deps): Promise<{ connected: false;
   }
   await db!.rpc('strava_unlink', { p_user: user })
   return { connected: false, strava }
+}
+
+/**
+ * Parked sign-ins nobody finished (the rider approved on Strava's page, then never came back to CrankHog, or the
+ * claim ran out): each holds one of the app's places at Strava, so Strava is told before they go. A few at a time, on
+ * each sign-in's start and finish; one Strava can't be reached for is tried again next time, and the database drops it
+ * regardless after a day (strava_prune).
+ */
+async function sweepParked(deps: Deps): Promise<void> {
+  const stale = (await deps.db!.rpc<{ state: string; refresh: string | null }[]>('strava_stale_parked', { p_limit: 5 })) ?? []
+  const told: string[] = []
+  for (const p of stale) {
+    if (!p.refresh || (await revoke(p.refresh, deps).catch(() => false))) told.push(p.state)
+  }
+  if (told.length > 0) await deps.db!.rpc('strava_drop_pending', { p_states: told })
 }
 
 /** Strava's revoke (its recommended disconnect): true once it's done, or the token was already no good. */

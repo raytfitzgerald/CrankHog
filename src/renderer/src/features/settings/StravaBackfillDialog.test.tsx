@@ -116,7 +116,7 @@ describe("Connecting through CrankHog's own Strava app", () => {
     await act(async () => fireEvent.click(connect))
     expect(invoke).toHaveBeenCalledWith('strava.connect', { via: 'crankhog' })
     await screen.findByText(/Connected as Jess\. Rides now upload when you finish/)
-    screen.getByText('Through CrankHog’s Strava app.')
+    screen.getByText(/^Through CrankHog’s Strava app\./)
   })
 
   it('points to the rider’s own app when it fails, but not when the rider said no on Strava', async () => {

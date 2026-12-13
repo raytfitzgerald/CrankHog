@@ -3,16 +3,23 @@
 // queue sends them straight from main (src/main/integrations/outbox.ts). The
 // same items and events (`uploads.list`, `uploads.changed`), so the saved-ride
 // card and History never know which they have. Items are kept in
-// localStorage; a ride's FIT file is read when it goes (the iPhone's own file,
-// or the browser's copy in fit-stash.ts). Strava's upload id is kept as soon as
-// Strava gives it, so a page closed while Strava was still processing picks
-// the same upload up again rather than sending the ride twice.
+// localStorage, read afresh for every change and written back merged by id, so
+// tabs open on the same profile never wipe each other's rides; one tab at a
+// time sends (`exclusive`, navigator.locks). Each ride carries the CrankHog
+// account that queued it, and goes only while that account is signed in. A
+// ride's FIT file is read when it goes (the iPhone's own file, or the browser's
+// copy in fit-stash.ts). Strava's upload id is kept as soon as Strava gives it,
+// so a page closed while Strava was still processing picks the same upload up
+// again rather than sending the ride twice.
 import { stravaUploadOutcome } from '@core/ride/strava-upload'
 import type { OutboxItemDto } from '@shared/ipc/contract'
 import type { StravaFitUpload, StravaUploadState } from '@cloud/strava'
 
-/** One ride on its way, Strava's upload once there is one, and how many times the queue has come back to see how Strava is getting on with it. */
-export type WebUploadItem = OutboxItemDto & { uploadId?: string; watches?: number }
+/**
+ * One ride on its way, the CrankHog account that queued it (its email), Strava's upload once there is one, and how many
+ * times the queue has come back to see how Strava is getting on with it.
+ */
+export type WebUploadItem = OutboxItemDto & { account?: string | null; uploadId?: string; watches?: number }
 
 export interface WebUploadDeps {
   load(): WebUploadItem[]
@@ -25,6 +32,10 @@ export interface WebUploadDeps {
   uploadStatus(id: string): Promise<StravaUploadState>
   /** Signed in to CrankHog: nothing goes until then, and `kick` once it is. */
   ready(): boolean
+  /** The signed-in account (its email): a ride goes only while the account that queued it is the one signed in. */
+  account(): string | null
+  /** Runs a pass while no other tab is (navigator.locks); undefined when another tab has it. Tests leave it out. */
+  exclusive?: (pass: () => Promise<void>) => Promise<void>
   onChange(item: OutboxItemDto): void
   now?: () => number
   sleep?: (ms: number) => Promise<void>
@@ -64,37 +75,38 @@ export function backoffMs(attempt: number, retryAfterS: number | null = null): n
   return Math.min(15 * 60_000, 5000 * 2 ** attempt)
 }
 
-const dto = ({ uploadId: _, watches: __, ...item }: WebUploadItem): OutboxItemDto => ({ ...item })
+const dto = ({ account: _a, uploadId: _u, watches: _w, ...item }: WebUploadItem): OutboxItemDto => ({ ...item })
 
 export class WebUploadQueue {
-  private items: WebUploadItem[]
   private current: Promise<void> | null = null
   private cancelTimer: (() => void) | null = null
   private readonly now: () => number
 
   constructor(private readonly deps: WebUploadDeps) {
     this.now = deps.now ?? Date.now
-    // anything left "uploading" by a closed page goes back in the queue (keeping Strava's upload id)
-    this.items = deps.load().map((i) => (i.status === 'uploading' ? { ...i, status: 'queued' as const } : i))
+  }
+
+  /** What's stored now (another tab may have changed it). */
+  private stored(): WebUploadItem[] {
+    return this.deps.load()
   }
 
   list(): OutboxItemDto[] {
-    return this.items.map(dto)
+    return this.stored().map(dto)
   }
 
   enqueue(entry: Pick<OutboxItemDto, 'rideId' | 'provider' | 'fitPath' | 'fileName' | 'name' | 'description'>): OutboxItemDto {
-    const existing = this.items.find((i) => i.rideId === entry.rideId && i.provider === entry.provider)
+    const existing = this.stored().find((i) => i.rideId === entry.rideId && i.provider === entry.provider)
     if (existing && existing.status !== 'error') return dto(existing)
     const t = this.now()
-    const item: WebUploadItem = { ...entry, id: `${entry.provider}:${entry.rideId}`, status: 'queued', attempts: 0, nextAttemptAt: t, createdAt: t, updatedAt: t }
-    this.items = [...this.items.filter((i) => i.id !== item.id), item]
+    const item: WebUploadItem = { ...entry, id: `${entry.provider}:${entry.rideId}`, account: this.deps.account(), status: 'queued', attempts: 0, nextAttemptAt: t, createdAt: t, updatedAt: t }
     this.changed(item)
     this.kick()
     return dto(item)
   }
 
   retry(id: string): void {
-    const it = this.items.find((i) => i.id === id)
+    const it = this.stored().find((i) => i.id === id)
     if (!it) return
     // a ride Strava still had at the last look keeps its upload: trying again only looks
     Object.assign(it, { status: 'queued', attempts: 0, watches: 0, nextAttemptAt: this.now(), updatedAt: this.now() })
@@ -111,18 +123,27 @@ export class WebUploadQueue {
     this.cancelTimer = null
   }
 
-  /** Sends whatever is due, one at a time; resolves once nothing more is due now (a call while it's at it waits for the same pass). */
+  /** Sends whatever is due, one at a time; resolves once nothing more is due now. A call while a pass is under way gets another pass after it (something may have become due: a sign-in, a ride queued). */
   run(): Promise<void> {
-    this.current ??= this.pass().finally(() => {
+    if (this.current) return this.current.then(() => this.run())
+    const pass = () => this.pass()
+    this.current = (this.deps.exclusive ? this.deps.exclusive(pass) : pass()).finally(() => {
       this.current = null
       this.schedule()
     })
     return this.current
   }
 
+  /** Only ever run by the one tab sending, so anything "uploading" is left from a page that closed mid-way. */
   private async pass(): Promise<void> {
+    for (const left of this.stored().filter((i) => i.status === 'uploading')) {
+      // back in the queue, keeping Strava's upload id
+      left.status = 'queued'
+      this.changed(left)
+    }
     while (this.deps.ready()) {
-      const due = this.items.find((i) => i.status === 'queued' && i.nextAttemptAt <= this.now())
+      const account = this.deps.account()
+      const due = this.stored().find((i) => i.status === 'queued' && i.nextAttemptAt <= this.now() && (!i.account || i.account === account))
       if (!due) break
       await this.attempt(due)
     }
@@ -204,16 +225,19 @@ export class WebUploadQueue {
   private schedule(): void {
     this.stop()
     if (!this.deps.later) return
-    const next = this.items.filter((i) => i.status === 'queued').map((i) => i.nextAttemptAt)
+    const next = this.stored()
+      .filter((i) => i.status === 'queued')
+      .map((i) => i.nextAttemptAt)
     if (next.length === 0) return
     this.cancelTimer = this.deps.later(() => this.kick(), Math.max(1000, Math.min(...next) - this.now()))
   }
 
+  /** Writes one ride's change into what's stored now, by its id, leaving every other ride (another tab's too) as it is. */
   private changed(item: WebUploadItem): void {
     // a queue that's only ever growing: done and failed rides older than 60 days go
     const old = this.now() - 60 * 86_400_000
-    this.items = this.items.filter((i) => i.status === 'queued' || i.status === 'uploading' || i.updatedAt > old)
-    this.deps.save(this.items)
+    const rest = this.stored().filter((i) => i.id !== item.id && (i.status === 'queued' || i.status === 'uploading' || i.updatedAt > old))
+    this.deps.save([...rest, { ...item }])
     this.deps.onChange(dto(item))
   }
 }

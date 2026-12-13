@@ -71,7 +71,7 @@ describe('Strava on the Mac', () => {
     status = { configured: false, connected: true, shared: true, via: 'crankhog', athleteName: 'Jess K' }
     render(<StravaSection />)
     expect(await screen.findByText(/Connected as Jess K/)).toBeTruthy()
-    expect(screen.getByText('Through CrankHog’s Strava app.')).toBeTruthy()
+    expect(screen.getByText(/^Through CrankHog’s Strava app\. Strava keeps one connection to CrankHog per Strava account/)).toBeTruthy()
   })
 })
 

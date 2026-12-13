@@ -63,7 +63,7 @@ test('Settings: Connect with Strava goes through CrankHog’s app, with no API a
 
   await connect.click()
   await expect(page.getByText(/Connected as Jess K\. Rides now upload when you finish/)).toBeVisible()
-  await expect(page.getByText('Through CrankHog’s Strava app.')).toBeVisible()
+  await expect(page.getByText(/^Through CrankHog’s Strava app\./)).toBeVisible()
   expect(calls).toEqual([{ op: 'exchange', apikey: 'sb_publishable_e2e' }])
   await page.screenshot({ path: test.info().outputPath('strava-connected.png') })
 

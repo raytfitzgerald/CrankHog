@@ -257,7 +257,15 @@ export function StravaSection() {
   )
 
   const connected = (
-    <Field label="Status" hint={status?.via === 'account' ? 'Through your CrankHog account: rides from your phone or browser go too.' : status?.via === 'own' ? 'Through your own Strava API app.' : 'Through CrankHog’s Strava app.'}>
+    <Field
+      label="Status"
+      hint={
+        status?.via === 'own'
+          ? 'Through your own Strava API app.'
+          : // Strava keeps one connection to CrankHog's app per Strava account, so the Mac's and the account's are likely the same one
+            `${status?.via === 'account' ? 'Through your CrankHog account, for your phone and browser.' : 'Through CrankHog’s Strava app.'} Strava keeps one connection to CrankHog per Strava account, so disconnecting may end it on your other devices too.`
+      }
+    >
       <div className="flex flex-wrap items-center gap-3 pt-2 text-sm" data-testid="strava-connected">
         <CheckCircle2 className="size-4 text-good" /> Connected{status?.athleteName ? ` as ${status.athleteName}` : ''}
         <Button size="sm" variant="ghost" disabled={busy} onClick={() => void disconnect()}>

@@ -25,6 +25,7 @@ function setup(over: Partial<WebUploadDeps> & { saved?: WebUploadItem[] } = {}) 
     upload: async (u) => (uploads.push(u), state()),
     uploadStatus: async (id) => (looks.push(id), state({ status: 'Your activity is ready.', activityId: '555' })),
     ready: () => true,
+    account: () => 'ray@example.com',
     onChange: (i) => changes.push(i),
     now: () => t,
     sleep: async (ms) => {
@@ -163,6 +164,45 @@ describe('WebUploadQueue', () => {
     signedIn = true
     await s.q.run()
     expect(s.q.list()[0]!.status).toBe('done')
+  })
+
+  it('never wipes a ride another tab queued', async () => {
+    // two tabs on one profile: the same storage, a queue each
+    let stored: WebUploadItem[] = []
+    const shared = { load: () => stored, save: (items: readonly WebUploadItem[]) => void (stored = items.map((i) => ({ ...i }))), ready: () => false }
+    const a = setup(shared)
+    const b = setup(shared)
+    a.q.enqueue(entry)
+    b.q.enqueue({ ...entry, rideId: 'ride-2' })
+    a.q.retry('strava:ride-1')
+    expect(stored.map((i) => i.id).sort()).toEqual(['strava:ride-1', 'strava:ride-2'])
+    expect(a.q.list()).toHaveLength(2)
+  })
+
+  it('sends a ride only while the account that queued it is signed in', async () => {
+    let account: string | null = 'ray@example.com'
+    let go = false
+    const s = setup({ account: () => account, ready: () => go })
+    account = 'friend@example.com'
+    s.q.enqueue({ ...entry, rideId: 'friends' })
+    account = 'ray@example.com'
+    s.q.enqueue(entry)
+    go = true
+    await s.q.run()
+    expect(s.uploads.map((u) => u.externalId)).toEqual(['freegaz-ride-1'])
+    expect(s.q.list().find((i) => i.rideId === 'friends')!.status).toBe('queued')
+    account = 'friend@example.com'
+    await s.q.run()
+    expect(s.uploads.map((u) => u.externalId)).toEqual(['freegaz-ride-1', 'freegaz-friends'])
+    // nobody else's account goes in what the page sees
+    expect(s.q.list()[0]).not.toHaveProperty('account')
+  })
+
+  it('leaves a pass to the tab that has it', async () => {
+    const s = setup({ exclusive: async () => undefined })
+    s.q.enqueue(entry)
+    await s.q.run()
+    expect(s.uploads).toHaveLength(0)
   })
 
   it('tries a failed ride again from the start when asked', async () => {
