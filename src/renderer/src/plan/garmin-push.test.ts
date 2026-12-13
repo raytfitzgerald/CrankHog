@@ -66,6 +66,32 @@ describe('sendToGarmin', () => {
     expect(await followGarminEdits(NOW)).toBe(0)
   })
 
+  it('leaves a session a newer build sent to that build, and waits longer after each refusal', async () => {
+    await db().ftpHistory.add({ date: 0, ftpW: 260, source: 'manual' } as never)
+    const NOW = new Date(2026, 11, 18, 9).getTime()
+    // sent by a newer CrankHog, whose steps this one would build differently: never sent back and forth
+    await db().schedule.put({ ...ride, date: '2026-12-20', garminWorkoutId: 9, garminSentHash: 'theirs', garminSentVersion: 99 })
+    expect(await followGarminEdits(NOW)).toBe(0)
+    // one of this build's that Garmin now refuses
+    await db().schedule.put({ ...ride, date: '2026-12-20', garminWorkoutId: 9, garminSentHash: 'old', garminSentVersion: 1 })
+    invoke.mockImplementation(async (_c: string, req: { op: string }) =>
+      req.op === 'status' ? { ok: true, data: { connected: true, permissions: ['WORKOUT_IMPORT'], connectedAt: 0 } } : { ok: false, error: 'Garmin didn’t take the workout' },
+    )
+    const tries = () => invoke.mock.calls.filter(([, r]) => (r as { op: string }).op === 'sendWorkout').length
+    await followGarminEdits(NOW)
+    await followGarminEdits(NOW + 10 * 60_000)
+    expect(tries()).toBe(1)
+    await followGarminEdits(NOW + 31 * 60_000)
+    expect(tries()).toBe(2)
+  })
+
+  it('asks nothing of Garmin without a connection that takes workouts', async () => {
+    await db().schedule.put({ ...ride, date: '2026-12-20', garminWorkoutId: 9, garminSentHash: 'old', garminSentVersion: 1 })
+    invoke.mockImplementation(async (_c: string, req: { op: string }) => (req.op === 'status' ? { ok: true, data: { connected: true, permissions: ['ACTIVITY_EXPORT'], connectedAt: 0 } } : { ok: true, data: { workoutId: 1 } }))
+    expect(await followGarminEdits(new Date(2026, 11, 18, 9).getTime())).toBe(0)
+    expect(invoke.mock.calls.filter(([, r]) => (r as { op: string }).op === 'sendWorkout')).toEqual([])
+  })
+
   it('sends again in place of the copy sent before', async () => {
     await db().schedule.put({ ...ride, garminWorkoutId: 41 })
     await sendToGarmin('e1')

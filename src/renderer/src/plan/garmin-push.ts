@@ -12,7 +12,7 @@
 // sent without the rider pressing Send or turning on Send my week, consent
 // kept as a record of its own (plan/garmin-consent.ts; Garmin's agreement
 // §4.5; the notice is in the planned workout dialog and by the switch).
-import { garminBikeWorkout, garminSessionWorkout, type GarminWorkoutResult } from '@core/workout/garmin-workout'
+import { GARMIN_WORKOUT_VERSION, garminBikeWorkout, garminSessionWorkout, type GarminWorkoutResult } from '@core/workout/garmin-workout'
 import { parseSession } from '@core/multisport/parse'
 import { hashValue } from '@core/cloud/hash'
 import { addDays, dateKey, entrySport, type GarminChanges } from '@core/workout/schedule'
@@ -60,8 +60,8 @@ export async function garminWorkoutFor(entryId: string): Promise<GarminWorkoutRe
   return garminSessionWorkout({ sport, name: e.name, notes: s?.notes, sections: parsed.sections, pool: parsed.header.pool ?? library?.pool ?? null, thresholds: await sessionThresholds() })
 }
 
-/** What a send is the same as: the workout as Garmin gets it, and its day. */
-const sentHash = (workout: unknown, date: string) => hashValue({ workout, date })
+/** What a send is the same as: the workout as Garmin gets it, its day, and the build that made it. */
+const sentHash = (workout: unknown, date: string) => hashValue({ v: GARMIN_WORKOUT_VERSION, workout, date })
 
 /** Sends a planned session to Garmin Connect, or sends it again after a change. Returns Garmin's workout id. */
 export async function sendToGarmin(entryId: string): Promise<number> {
@@ -70,7 +70,7 @@ export async function sendToGarmin(entryId: string): Promise<number> {
   const e = await db().schedule.get(entryId)
   if (!e) throw new Error('That session is no longer on the calendar.')
   const r = await garmin<{ workoutId: number }>({ op: 'sendWorkout', workout: made.workout as unknown as Record<string, unknown>, date: e.date, key: e.id, ...(e.garminWorkoutId ? { replace: e.garminWorkoutId } : {}) })
-  await db().schedule.update(e.id, { garminWorkoutId: r.workoutId, garminSentHash: sentHash(made.workout, e.date) })
+  await db().schedule.update(e.id, { garminWorkoutId: r.workoutId, garminSentHash: sentHash(made.workout, e.date), garminSentVersion: GARMIN_WORKOUT_VERSION })
   return r.workoutId
 }
 
@@ -81,20 +81,32 @@ export async function sendToGarmin(entryId: string): Promise<number> {
  */
 export async function followGarminEdits(now = Date.now()): Promise<number> {
   const from = dateKey(now)
-  const sent = (await db().schedule.where('date').between(from, addDays(from, 27), true, true).toArray()).filter((e) => e.garminWorkoutId)
+  // a newer build's send is left to the newer build: two versions never re-send each other's sessions
+  const sent = (await db().schedule.where('date').between(from, addDays(from, 27), true, true).toArray()).filter((e) => e.garminWorkoutId && (e.garminSentVersion ?? 1) <= GARMIN_WORKOUT_VERSION)
+  if (sent.length === 0 || !(await garminTakesWorkouts())) return 0
+  const fails = { ...(((await db().kv.get(EDIT_FAILS_KEY))?.value as Record<string, { at: number; n: number }> | undefined) ?? {}) }
   let n = 0
   for (const e of sent) {
     const made = await garminWorkoutFor(e.id)
     if (!made.ok || sentHash(made.workout, e.date) === e.garminSentHash) continue
+    const f = fails[e.id]
+    if (f && now - f.at < Math.min(RETRY_FIRST_MS * 2 ** (f.n - 1), RETRY_MOST_MS)) continue
     try {
       await sendToGarmin(e.id)
+      delete fails[e.id]
       n++
     } catch {
-      // offline, Garmin busy: the next run tries again
+      // offline, Garmin busy or refusing: tried again later, after a longer wait each time
+      fails[e.id] = { at: now, n: (f?.n ?? 0) + 1 }
     }
   }
+  for (const id of Object.keys(fails)) if (!sent.some((e) => e.id === id)) delete fails[id]
+  await db().kv.put({ key: EDIT_FAILS_KEY, value: fails })
   return n
 }
+
+/** Edited sessions Garmin wouldn't take again, by calendar entry: tried again after a wait that doubles, as Send my week's are. */
+const EDIT_FAILS_KEY = 'garmin.edits.fails'
 
 /**
  * Brings Garmin Connect in line after sent sessions moved or went here. Best effort: without a connection the change

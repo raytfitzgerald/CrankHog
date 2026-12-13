@@ -40,6 +40,8 @@ export interface ScheduledWorkout {
   garminWorkoutId?: number
   /** A hash of what went to Garmin (the workout and its day), so an edit here (a coach card, a plan change, Claude) sends it again. */
   garminSentHash?: string
+  /** Which build of Garmin workouts sent it (core/workout/garmin-workout.ts `GARMIN_WORKOUT_VERSION`). */
+  garminSentVersion?: number
   createdAt: number
 }
 

@@ -72,6 +72,13 @@ export interface GarminWorkout {
 }
 
 /** Garmin's most steps in a single-sport workout. */
+/**
+ * The version of how sessions are built for Garmin here. Bump it whenever the same session would come out differently,
+ * so a newer app sends sessions an older one sent again (once), and an older app leaves a newer one's alone rather than
+ * the two re-sending each other's forever (renderer plan/garmin-push.ts `followGarminEdits`).
+ */
+export const GARMIN_WORKOUT_VERSION = 1
+
 export const GARMIN_MAX_STEPS = 100
 /** A ramp becomes at most this many steady steps. */
 const RAMP_STEPS = 4
