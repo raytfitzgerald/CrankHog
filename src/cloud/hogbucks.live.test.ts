@@ -194,7 +194,8 @@ describe.skipIf(!LIVE)('Hogbucks against a local Supabase', () => {
   })
 })
 
-describe.skipIf(!LIVE)('sending from the watch tray, against a local Supabase', () => {
+// each test waits out the send pace a few times (`pace`, 2.1 s), past the default 5 s
+describe.skipIf(!LIVE)('sending from the watch tray, against a local Supabase', { timeout: 30_000 }, () => {
   let cfg: CloudConfig & { mail: string }
   const run = `t${Date.now().toString(36)}`
   const who = ['rider', 'watcher', 'idle', 'stranger', 'newbie'] as const
@@ -223,11 +224,12 @@ describe.skipIf(!LIVE)('sending from the watch tray, against a local Supabase', 
       await api.rider.community.addFriend(`${w}-${run}@crankhog.test`)
       await api[w].community.answerFriend(uid.rider, true)
     }
-    // the watcher has trained (1,500 on the meter) on an account older than a week, so they may tip; 500 more to spend.
+    // the watcher has trained (1,500 on the meter) on an account older than a week, so they may tip; 2,000 more to
+    // spend, enough to reach the rider's 1,500-a-day tip cap before their own balance
     // The newbie's account is new and their meter empty: pranks only
     sql(`update auth.users set created_at = now() - interval '400 days' where id in ('${uid.watcher}', '${uid.rider}')`)
     sql(`insert into public.hogbucks_ledger (user_id, kind, amount, earned, ref) values ('${uid.watcher}', 'earn', 1500, true, 'live:earned:${run}')`)
-    sql(`insert into public.hogbucks_ledger (user_id, kind, amount, ref) values ('${uid.watcher}', 'adjust', 500, 'live:give:${run}')`)
+    sql(`insert into public.hogbucks_ledger (user_id, kind, amount, ref) values ('${uid.watcher}', 'adjust', 2000, 'live:give:${run}')`)
     sql(`insert into public.hogbucks_ledger (user_id, kind, amount, ref) values ('${uid.newbie}', 'adjust', 500, 'live:give-newbie:${run}')`)
     // the rider rides with their room open and Dares after a wave; the watcher joins
     await api.rider.watch.setRoom(true, true)
@@ -317,6 +319,8 @@ describe.skipIf(!LIVE)('sending from the watch tray, against a local Supabase', 
     expect(shaved.until!).toBeLessThanOrEqual(Date.now() + 5_000)
     await expect(api.rider.community.hogbucks.buy('mustache-shave', key('shave-2'))).rejects.toThrow(/no mustache to shave/)
     // one a day from each sender to each rider: never straight back on after a shave, for half the shave's price
+    // (after the pace, which is checked first)
+    await pace()
     await expect(api.watcher.community.hogbucks.send(uid.rider, 'prank-mustache', 150, key('mustache-2'))).rejects.toThrow(/drawn on rider once today already/)
     await pace()
   })
@@ -421,7 +425,8 @@ describe.skipIf(!LIVE)('dares, against a local Supabase', () => {
     }
     // everyone but the newbie trained 1,200 on an account older than a week
     sql(`update auth.users set created_at = now() - interval '400 days' where id in ('${uid.watcher}', '${uid.rider}', '${uid.other}')`)
-    for (const w of ['rider', 'watcher', 'other'] as const) sql(`insert into public.hogbucks_ledger (user_id, kind, amount, earned, ref) values ('${uid[w]}', 'earn', 1200, true, 'live:earned:${w}:${run}')`)
+    // (dated today, as a real workout's row is, so the hungry hog sleeps)
+    for (const w of ['rider', 'watcher', 'other'] as const) sql(`insert into public.hogbucks_ledger (user_id, kind, amount, earned, dated, ref) values ('${uid[w]}', 'earn', 1200, true, now(), 'live:earned:${w}:${run}')`)
     // and started earning long ago, so the rider's ride below pays
     sql(`update public.hogbucks_wallets set started_at = now() - interval '60 days' where user_id = '${uid.rider}'`)
     sql(`insert into public.hogbucks_ledger (user_id, kind, amount, ref) values ('${uid.newbie}', 'adjust', 500, 'live:give-newbie:${run}')`)

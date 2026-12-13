@@ -57,8 +57,12 @@ describe.skipIf(!LIVE)('Your cloud, against a local Supabase', () => {
     if (s?.kind !== 'here') throw new Error(`no "here" from ${w}`)
     return s
   }
-  /** Lets the next "here" through (the database passes one on at most every ten seconds). */
-  const stale = (w: Who) => sql(`update public.watch_guests set seen_at = greatest(joined_at, now() - interval '20 seconds') where watcher = '${uid[w]}'`)
+  /**
+   * Lets the next "here" through (the database passes one on at most every ten seconds): heard from 20 s ago, and in
+   * the room since before that, so it isn't their first "here" either.
+   */
+  const stale = (w: Who) =>
+    sql(`update public.watch_guests set joined_at = least(joined_at, now() - interval '30 seconds'), seen_at = now() - interval '20 seconds' where watcher = '${uid[w]}'`)
 
   beforeAll(async () => {
     cfg = localStack()
