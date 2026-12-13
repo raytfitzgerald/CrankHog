@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { HARDNESS, INPUT_LIMITS, inputOk, NO_INPUTS, type Hardness } from '@core/crew-race/inputs'
 import { RACE_KINDS, type RaceKind } from '@core/crew-race/types'
 import { DEFAULT_BODY_CHOICE, DEFAULT_OUTFIT, PET_NAME_MAX } from '@core/wardrobe'
+import { DARE_MODES, DEFAULT_DARE_MODE, type DareMode } from '@core/hogbucks/tray'
 
 export const DeviceRoleSchema = z.enum(['trainer', 'hr', 'power', 'cadence', 'coreTemp', 'smo2', 'fan'])
 
@@ -214,6 +215,24 @@ export const WatchPrefsSchema = z.object({
   cheers: z.boolean().default(true),
 })
 
+/**
+ * Friends who come to watch a ride (core/hogbucks: arrivals, waving, the tray): what they may send, how the rider waves
+ * back, and whether the coach says who came. Ray's defaults: Dares After I wave, hands-free waving on, waving by
+ * coasting off (ERG sags and Road mode coasts by itself), auto-wave off, the coach announcing arrivals.
+ */
+export const WatchersPrefsSchema = z.object({
+  /** Off · Pranks and gifts only · After I wave · Anytime (core/hogbucks/tray.ts DareMode). The database is told too. */
+  dares: z.enum(DARE_MODES as unknown as [DareMode, ...DareMode[]]).default(DEFAULT_DARE_MODE).catch(DEFAULT_DARE_MODE),
+  /** Spin up 15 rpm over the last ten seconds, held for two, to wave (core/hogbucks/wave.ts). */
+  handsFreeWave: z.boolean().default(true),
+  /** Stop pedalling for a second and a half to wave. */
+  coastWave: z.boolean().default(false),
+  /** Arrivals are greeted for the rider, with no wave needed. */
+  autoWave: z.boolean().default(false),
+  /** The coach says who came ("Dana's watching"). */
+  announce: z.boolean().default(true),
+})
+
 /** A past race the rider typed in for their crew race line: its day, kind, bike course length and climbing, and split. */
 export const PastRaceSchema = z.object({
   id: z.string().min(1).max(40),
@@ -318,6 +337,13 @@ export const CommunityPrefsSchema = z.object({
    * version that drops it gets it put back (RIDER_SETTINGS_VERSION 12) rather than turning anything back on.
    */
   watch: WatchPrefsSchema.default(WatchPrefsSchema.parse({})),
+  /**
+   * Friends who come to watch: Dares, waving back and the coach's announcements (core/hogbucks). A group of its own,
+   * two levels deep, rather than more fields in `watch`: an older version merging `watch` would refill fields it doesn't
+   * know with their defaults (Dares Off back to After I wave), but a whole group it leaves out gets put back
+   * (RIDER_SETTINGS_VERSION 14).
+   */
+  watchers: WatchersPrefsSchema.default(WatchersPrefsSchema.parse({})),
   /** What this rider ticked off on a crew race's race week and packing lists, by race (core/crew-race/lists.ts keys). */
   raceTicks: z.record(z.string().max(40), z.array(z.string().max(80)).max(300)).default({}),
   /** The wire across the top of a crew's page: the latest from the crew, on a loop. */

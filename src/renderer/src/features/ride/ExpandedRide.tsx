@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Minimize2 } from 'lucide-react'
 import { castTopCss, pixelFillLayout } from '@core/pixel-road'
@@ -21,6 +21,7 @@ import { PixelRoadFill } from '../pixel-road/PixelRoad'
 import { BubbleFloor } from '../pixel-road/use-bubble-place'
 import { FailsQuietly } from '../../ui/FailsQuietly'
 import { MapHostSky, WatchDoor } from '../watch/HostSky'
+import { createSkySpot, SkySpotContext } from '../../hogbucks/sky-spot'
 
 const TileMap = lazy(() => import('../journeys/TileMap').then((m) => ({ default: m.TileMap })))
 
@@ -61,6 +62,8 @@ export function ExpandedRide({ view, views, onView, onClose }: { view: PanelView
   const road = view === 'road'
   const { layer, scene, floor, snap, roomy, compact } = useSky(road || (course !== null && tick !== null), road, `${view} ${prefs.roadAhead}`)
   const hold = useRide((s) => s.workout !== null && ((s.plan?.segmentRemainingS ?? Infinity) <= HOLD_LAST_S || ergOffEffort(s.plan) !== null))
+  // where the 3D view draws the rider, for what friends watching throw from their clouds to land on
+  const spot = useMemo(() => createSkySpot(), [])
 
   // focus comes into the window as it appears, which on the map and in 3D can be after the first render (once the
   // journey's first tick is in), and goes back to the expand button as it closes
@@ -116,12 +119,14 @@ export function ExpandedRide({ view, views, onView, onClose }: { view: PanelView
           <>
             <FailsQuietly onFail={onClose}>
               <Suspense fallback={<div className="size-full bg-panel-2" />}>
-                <TileMap course={course!} tick={tick!} zoom="today" tilt={view === '3d'} height={0} fill labels={!idle} onFail={onClose} />
+                <TileMap course={course!} tick={tick!} zoom="today" tilt={view === '3d'} height={0} fill labels={!idle} onFail={onClose} spot={spot} />
               </Suspense>
             </FailsQuietly>
             {/* friends watching, on their clouds in the sky (watch-host.ts) */}
             <BubbleFloor.Provider value={floor}>
-              <MapHostSky labels={!idle} layered />
+              <SkySpotContext.Provider value={spot}>
+                <MapHostSky labels={!idle} layered />
+              </SkySpotContext.Provider>
             </BubbleFloor.Provider>
           </>
         )}

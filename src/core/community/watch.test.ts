@@ -69,6 +69,8 @@ describe('the wire', () => {
       { kind: 'door' as const, open: false },
       { kind: 'moved' as const },
       { kind: 'end' as const },
+      { kind: 'wave' as const, to: [A, B] },
+      { kind: 'wave' as const, to: [] },
     ]) {
       const { event, payload } = signalWire(s)
       expect(readSignal(event, JSON.parse(JSON.stringify(payload)))).toEqual(s)
@@ -80,6 +82,20 @@ describe('the wire', () => {
     expect(readSignal('here', { from: A, on: true, first: true })).toEqual({ kind: 'here', from: A, on: true, first: true })
     expect(readSignal('cheer', { id: B, from: A, body: 'Dig in' })).toEqual({ kind: 'cheer', id: B, from: A, body: 'Dig in', emote: null })
     expect(readSignal('cheer', { id: B, from: A, emote: 'fire' })).toEqual({ kind: 'cheer', id: B, from: A, body: null, emote: 'fire' })
+    // a gift or prank from the Hogbucks tray, as hogbucks_send passes it on
+    expect(readSignal('gift', { id: B, from: A, item: 'prank-cowbell', amount: 5 })).toEqual({ kind: 'gift', id: B, from: A, item: 'prank-cowbell', amount: 5 })
+    // an item from a newer version is still read (and left unplayed by the app)
+    expect(readSignal('gift', { id: B, from: A, item: 'prank-unicorn', amount: 99 })).toEqual({ kind: 'gift', id: B, from: A, item: 'prank-unicorn', amount: 99 })
+  })
+
+  it('refuses a gift that isn’t one: no sender, a made-up item, or a nonsense amount', () => {
+    expect(readSignal('gift', { id: B, item: 'gift-tip', amount: 5 })).toBeNull()
+    expect(readSignal('gift', { id: B, from: 'me', item: 'gift-tip', amount: 5 })).toBeNull()
+    expect(readSignal('gift', { id: B, from: A, item: 'DROP TABLE', amount: 5 })).toBeNull()
+    expect(readSignal('gift', { id: B, from: A, item: 'gift-tip', amount: -1 })).toBeNull()
+    expect(readSignal('gift', { id: B, from: A, item: 'gift-tip', amount: 2.5 })).toBeNull()
+    expect(readSignal('wave', { to: ['nope'] })).toBeNull()
+    expect(readSignal('wave', { to: Array.from({ length: 51 }, () => A) })).toBeNull()
   })
 
   it('throws away anything malformed, unknown or empty', () => {

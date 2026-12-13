@@ -6,7 +6,7 @@ import { blobTexture, Figure, kitOf, StandMotion } from '../../avatar/avatar-3d'
 import { currentPace } from '../../journeys/frame-pace'
 import { disposeTree } from '../../journeys/rider/dispose'
 import { RiderRig } from '../../journeys/rider/rider-rig'
-import { Extras3D, extraIds, setParticleViewport } from '../../journeys/rider/wardrobe/extras-3d/frame'
+import { Extras3D, needsExtras, setParticleViewport } from '../../journeys/rider/wardrobe/extras-3d/frame'
 
 // The crew's banner in 3D: everyone in their kit under a start arch, as the
 // pixel banner has them (scenes.ts), with the 3D avatar's bodies and faces
@@ -435,7 +435,7 @@ function setUp(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, opts: {
     if (rig.shadow) rig.shadow.visible = false
     const next = new Figure(rig, look)
     const worn = bannerWear(look)
-    const extras = extraIds(worn).length > 0 ? new Extras3D(rig) : null
+    const extras = needsExtras(worn) ? new Extras3D(rig) : null
     extras?.wear(worn)
     if (extras) dropItemLights(rig.root, extras.group)
     unmount(r)

@@ -4,6 +4,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import riderFemaleUrl from './rider-female.glb?url'
 import riderUrl from './rider.glb?url'
 import { canStand, isRider, NO_EXTRAS, type BikeLook, type BodyLook, type Look } from '@core/wardrobe'
+import { waveLift, waveSwing, type Gesture } from '@core/hogbucks/moments'
 import { disposeTree } from './dispose'
 import { buildArmour, type Joints } from './wardrobe/armour'
 import { TUBE_SCALE, barClamp, barCurve, buildChariot, buildSuspensionFork, buildWheel, dropsGrip, gripHalfWidth, hasDrops, isFlatBar } from './wardrobe/bikes'
@@ -37,11 +38,28 @@ export interface RiderMotion {
   effort: number
   /** The road's grade, % (the BMX hops at the top of a climb). */
   gradePct?: number
-  /** Reduce Motion: what a shop bike does besides being ridden (the hop, the basket, the flag) holds still. */
+  /**
+   * Reduce Motion: what a shop bike does besides being ridden (the hop, the basket, the flag) holds still, and a gesture
+   * is held still (the hand simply up), never waved or windmilled.
+   */
   still?: boolean
   /** Off the bike (the avatar): a shop bike shows what it does on a loop. */
   preview?: boolean
+  /**
+   * A hand off the bars for a moment a friend watching set off (core/hogbucks/moments.ts riderGesture): a wave, the
+   * bottle caught, drunk from and tossed, or both arms windmilling on a banana peel. Posed by turning bones only.
+   */
+  gesture?: Gesture | null
 }
+
+type GestureKind = Gesture['kind']
+const GESTURE_KINDS: readonly GestureKind[] = ['wave', 'catch', 'drink', 'toss', 'wobble']
+/** The hand that waves (the rider's left, +X), and the one that takes the bottle (their right). */
+const WAVE_SX = 1
+const BOTTLE_SX = -1
+/** How quickly a gesture's arm comes up off the bars, and goes back, per second (eased). */
+const GESTURE_ON = 9
+const GESTURE_OFF = 6
 
 export interface Kit {
   jersey: string
@@ -197,6 +215,10 @@ const _tailInRig = new THREE.Quaternion()
 const _tailRig = new THREE.Quaternion()
 const _tailParent = new THREE.Quaternion()
 const _b = new THREE.Vector3()
+const _g1 = new THREE.Vector3()
+const _g2 = new THREE.Vector3()
+const _g3 = new THREE.Vector3()
+const _g4 = new THREE.Vector3()
 const _q = new THREE.Quaternion()
 const _pq = new THREE.Quaternion()
 
@@ -380,6 +402,12 @@ export class RiderRig {
   private handAt: THREE.Vector3 | null = null
   private seatForPet: THREE.Object3D | null = null
   private readonly shopState: ShopState = { crank: 0, speedMps: 0, gradePct: 0, moving: false, still: false, preview: false }
+  /** How far into each gesture the arms are (0 on the bars, 1 posed), eased; and each one's latest time. */
+  private readonly gw: Record<GestureKind, number> = { wave: 0, catch: 0, drink: 0, toss: 0, wobble: 0 }
+  private readonly gt: Record<GestureKind, { t: number; u: number }> = { wave: { t: 0, u: 0 }, catch: { t: 0, u: 0 }, drink: { t: 0, u: 0 }, toss: { t: 0, u: 0 }, wobble: { t: 0, u: 0 } }
+  private gestureStill = false
+  /** The mouth, in the head bone's own frame (taken in the rest pose): where the bottle goes. */
+  private readonly mouthLocal = new THREE.Vector3()
 
   private constructor() {}
 
@@ -434,6 +462,8 @@ export class RiderRig {
     }
     rig.bones = bone
     for (const b of skinned.skeleton.bones) rig.rest.set(b, b.quaternion.clone())
+    // the mouth, a little under the eyes and at the face's front, kept in the head's frame so it follows every nod
+    bone('Head').worldToLocal(rig.mouthLocal.set(0, EYES[sex].y - 0.068, EYES[sex].z + 0.012))
 
     // painted while the body still stands as modelled; a body other than the male's through its own landmarks
     const top = new THREE.Box3().setFromObject(skinned).max.y
@@ -975,10 +1005,87 @@ export class RiderRig {
     return out
   }
 
+  /** A hand, in the scene (`side` 'l' the rider's left, 'r' their right). */
+  handWorld(side: 'l' | 'r', out: THREE.Vector3): THREE.Vector3 {
+    return this.bones(`hand_${side}`).getWorldPosition(out)
+  }
+
+  /** The mouth, in the scene. */
+  mouthAt(out: THREE.Vector3): THREE.Vector3 {
+    return this.bones('Head').localToWorld(out.copy(this.mouthLocal))
+  }
+
+  /** Eases each gesture's arm toward where this frame's gesture wants it (at once, held still under Reduce Motion). */
+  private easeGestures(dt: number, g: Gesture | null | undefined, still: boolean): void {
+    this.gestureStill = still
+    for (const k of GESTURE_KINDS) {
+      // held still, nothing windmills and nothing is tossed: the hand is simply up while it's caught, drunk or waving
+      const want = g?.kind === k && !(still && (k === 'wobble' || k === 'toss')) ? 1 : 0
+      if (g?.kind === k) {
+        this.gt[k].t = g.t
+        this.gt[k].u = g.u
+      }
+      this.gw[k] = still ? want : this.gw[k] + (want - this.gw[k]) * Math.min(1, dt * (want > this.gw[k] ? GESTURE_ON : GESTURE_OFF))
+    }
+  }
+
+  /** How the head goes with a gesture: up toward the clouds for a wave or a catch, tipped back to drink, degrees. */
+  private gestureHead(): { nod: number; yaw: number } {
+    const w = this.gw
+    return { nod: -9 * w.wave - 10 * w.catch - 18 * w.drink, yaw: 14 * w.wave * WAVE_SX }
+  }
+
+  /**
+   * One arm's hand, fingers and elbow hint (rig space) moved off the bars for the gestures playing: blended by each
+   * gesture's eased weight, so an arm leaves and goes back to the bars smoothly.
+   */
+  private gestureArm(a: Arm, sh: THREE.Vector3, hand: THREE.Vector3, fingers: THREE.Vector3, hint: THREE.Vector3): void {
+    const w = this.gw
+    const still = this.gestureStill
+    const blend = (k: number, h: THREE.Vector3, f: THREE.Vector3, n: THREE.Vector3) => {
+      if (k <= 0.001) return
+      hand.lerp(h, k)
+      fingers.lerp(f, k)
+      hint.lerp(n, k)
+    }
+    if (a.sx === WAVE_SX && w.wave > 0.001) {
+      const { t } = this.gt.wave
+      const swing = waveSwing(t, undefined, still)
+      const lift = waveLift(t, undefined, still)
+      const h = sh.clone().add(_g1.set(0.2 + swing * 0.11, 0.4, 0.1))
+      blend(w.wave * lift, h, h.clone().add(_g2.set(swing * 0.06, 0.15, 0.05)), _g3.set(1, -0.5, -0.2))
+    }
+    if (a.sx === BOTTLE_SX) {
+      if (w.catch > 0.001) {
+        const h = sh.clone().add(_g1.set(-0.12, 0.45, 0.32))
+        blend(w.catch, h, h.clone().add(_g2.set(0.02, 0.12, 0.08)), _g3.set(-1, -0.5, -0.1))
+      }
+      if (w.drink > 0.001) {
+        const h = this.mouthAt(_g4).add(_g1.set(-0.03, -0.045, 0.16))
+        blend(w.drink, h, h.clone().add(_g2.set(0.05, 0.1, -0.05)), _g3.set(-1, -0.6, 0))
+      }
+      if (w.toss > 0.001) {
+        // out to the side and a little back, then onto the bars again
+        const k = w.toss * Math.sin(Math.PI * Math.min(1, this.gt.toss.u))
+        const h = sh.clone().add(_g1.set(-0.42, 0.22, -0.06))
+        blend(k, h, h.clone().add(_g2.set(-0.12, 0.04, -0.06)), _g3.set(-1, -0.2, -0.5))
+      }
+    }
+    if (w.wobble > 0.001) {
+      // both arms windmilling, half a turn apart, dying away as the bike comes back under control
+      const { u } = this.gt.wobble
+      const k = w.wobble * (u < 0.75 ? 1 : Math.max(0, (1 - u) / 0.25))
+      const ang = this.clock * TAU * 1.7 + (a.sx > 0 ? 0 : 2)
+      const h = sh.clone().add(_g1.set(a.sx * (0.34 + Math.cos(ang) * 0.12), 0.12 + Math.sin(ang) * 0.3, 0.1 + Math.cos(ang) * 0.12))
+      blend(k, h, h.clone().add(_g2.set(a.sx * 0.1, 0.05, 0)), _g3.set(a.sx, -0.3, -0.2))
+    }
+  }
+
   /** Moves things on by `dt` seconds. */
   update(dt: number, m: RiderMotion): void {
     this.clock += dt
     const ease = (rate: number) => Math.min(1, dt * rate)
+    this.easeGestures(dt, m.gesture, m.still ?? false)
 
     // the cranks ease to the cadence; coasting, they slow and stop with the pedals level
     const want = m.cadence && m.cadence > 0 ? (m.cadence / 60) * TAU : 0
@@ -1041,7 +1148,10 @@ export class RiderRig {
     const sway = still ? 0 : (this.fit?.sway ?? 0)
     this.bikeGroup.quaternion.setFromAxisAngle(Z, deg(-push * (ROCK * this.stand + roll)))
     this.bikeGroup.position.y = this.lift
-    this.holdBody(this.stand, push * (mix(mix(SWAY_EASY, SWAY_HARD, hard), SWAY_STANDING, this.stand) + sway), { lean: gripLean + hard * 4 + breath * 0.4, nod, yaw })
+    const gh = this.gestureHead()
+    this.holdBody(this.stand, push * (mix(mix(SWAY_EASY, SWAY_HARD, hard), SWAY_STANDING, this.stand) + sway), { lean: gripLean + hard * 4 + breath * 0.4, nod: nod + gh.nod, yaw: yaw + gh.yaw })
+    // fishtailing on a peel, the body sways over the bike (held still under Reduce Motion: no windmill to sway with)
+    if (this.gw.wobble > 0.001) turn(this.bones('spine_02'), _q.setFromAxisAngle(Z, deg(Math.sin(this.clock * 9) * 8 * this.gw.wobble)))
     const onBike = (v: THREE.Vector3) => v.clone().applyQuaternion(this.bikeGroup.quaternion).add(this.bikeGroup.position)
 
     const balance = this.fit?.hands === 'balance'
@@ -1062,13 +1172,16 @@ export class RiderRig {
       for (const k of GRIPS) target.addScaledVector(this.gripAt(a.sx, k, a.hood), this.grip[k])
       const hand = onBike(target)
       // elbows out on the tops, tucked and bent in the drops
-      const hint = new THREE.Vector3(a.sx * mix(0.7, 0.45, this.grip.drops) + a.sx * 0.3 * this.grip.tops, -0.4, -0.35 - 0.3 * this.grip.drops)
-      const elbow = joint(sh, hand, a.l1, a.l2, onBike(hint))
-      aim(a.upper, a.lower, elbow)
-      aim(a.lower, a.hand, hand)
+      const hint = onBike(new THREE.Vector3(a.sx * mix(0.7, 0.45, this.grip.drops) + a.sx * 0.3 * this.grip.tops, -0.4, -0.35 - 0.3 * this.grip.drops))
       // round a flat bar's grip the fingers curl down over it
       const flat = isFlatBar(this.frame) ? 1 : 0
-      aim(a.hand, a.finger, hand.clone().add(onBike(new THREE.Vector3(0, -0.02 - 0.05 * this.grip.drops - 0.04 * flat, 0.1 - 0.02 * flat))))
+      const fingers = hand.clone().add(onBike(new THREE.Vector3(0, -0.02 - 0.05 * this.grip.drops - 0.04 * flat, 0.1 - 0.02 * flat)))
+      // a hand off the bars: a wave, the bottle, the windmill
+      this.gestureArm(a, sh, hand, fingers, hint)
+      const elbow = joint(sh, hand, a.l1, a.l2, hint)
+      aim(a.upper, a.lower, elbow)
+      aim(a.lower, a.hand, hand)
+      aim(a.hand, a.finger, fingers)
     }
     for (const s of this.legs) {
       // the right foot (the chainring side, -X) leads; the left is half a turn behind

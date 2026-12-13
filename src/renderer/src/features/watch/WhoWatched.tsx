@@ -1,0 +1,68 @@
+import { Eye } from 'lucide-react'
+import { trayItem } from '@core/hogbucks/tray'
+import { tipsIn, useRecap, type WatchRecap } from '../../hogbucks/watch-recap'
+import { HogAmount } from '../hogbucks/HogCoin'
+import { ShaveOffer } from '../hogbucks/ShaveOffer'
+
+/**
+ * "Who watched", on the saved ride's card (Ray's pick): the friends who came to watch this ride, what each sent, and
+ * what the rider got in tips. Kept on this device (hogbucks/watch-recap.ts). Nothing when nobody came.
+ */
+export function WhoWatched({ rideId }: { rideId: string }) {
+  const recap = useRecap(rideId)
+  if (!recap || recap.watchers.length === 0) return null
+  const tips = tipsIn(recap)
+  const mustached = recap.sends.some((s) => s.item === 'prank-mustache')
+  return (
+    <div className="mt-3 border-t border-accent/20 pt-3" data-testid="who-watched">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+        <Eye className="size-4 text-accent" aria-hidden />
+        <span className="font-semibold">{recap.watchers.length === 1 ? '1 friend watched' : `${recap.watchers.length} friends watched`}</span>
+        {tips > 0 && (
+          <span className="flex items-center gap-1 text-ink-dim">
+            · you got <HogAmount n={tips} className="font-semibold text-good" /> in tips
+          </span>
+        )}
+      </div>
+      <ul className="mt-1.5 flex flex-col gap-1 text-sm">
+        {recap.watchers.map((w) => (
+          <li key={w.id} className="flex flex-wrap gap-x-2 text-ink-dim">
+            <b className="font-semibold text-ink">{w.name}</b>
+            <span>{sentBy(recap, w.id) || 'watched and cheered'}</span>
+          </li>
+        ))}
+      </ul>
+      {mustached && <ShaveOffer className="mt-2" />}
+    </div>
+  )
+}
+
+/** Each gift or prank, once, in a sentence. */
+const ONE: Record<string, string> = {
+  'gift-bottle': 'a water bottle',
+  'gift-compliment': 'a coach compliment',
+  'prank-cowbell': 'a cowbell',
+  'prank-confetti': 'confetti',
+  'prank-banana': 'a banana peel',
+  'prank-chicken': 'a rubber chicken',
+  'prank-fog': 'fog',
+  'prank-disco': 'disco',
+  'prank-swap': 'a coach swap',
+  'prank-mustache': 'the mustache',
+}
+
+/** What one friend sent: "sent a water bottle, confetti and a 50 tip". */
+function sentBy(r: WatchRecap, id: string): string {
+  const mine = r.sends.filter((s) => s.from === id)
+  if (mine.length === 0) return ''
+  const counts = new Map<string, number>()
+  let tipped = 0
+  for (const s of mine) {
+    if (s.item === 'gift-tip') tipped += s.amount
+    else counts.set(s.item, (counts.get(s.item) ?? 0) + 1)
+  }
+  const parts = [...counts].map(([item, n]) => (n > 1 ? `${(trayItem(item)?.name ?? 'gift').toLowerCase()} ×${n}` : (ONE[item] ?? 'a gift')))
+  if (tipped > 0) parts.push(`a ${tipped.toLocaleString('en-US')} tip`)
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]!
+  return `sent ${list}`
+}

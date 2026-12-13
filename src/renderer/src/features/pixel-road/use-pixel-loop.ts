@@ -73,6 +73,9 @@ import { settingsStore } from '../../stores/settings'
 import { wardrobeStore } from '../../wardrobe/store'
 import { rideRise } from './ride-relief'
 import { PhotoHeadOverlay, wantsPhotoHead } from '../../wardrobe/photo-head'
+import { watchHostStore } from '../../community/watch-host'
+import type { SkySpot } from '../../hogbucks/sky-spot'
+import { noteSeen } from '@core/pixel-road/moments'
 
 const FRAME_MS = 1000 / 30
 /** How often to ask the clock whether it is night (a sunset fades over DUSK_S either side, in five palette steps), and whether the rider is on the clock. */
@@ -111,6 +114,8 @@ const view = {
   /** The weather as last drawn, eased toward what it should be, so a road pack turned on or off fades in or out. */
   weatherShown: null as WeatherNow | null,
   weatherAt: 0,
+  /** Where each of friends' moments was first drawn (core/pixel-road/moments.ts `seenAt`): a peel stays where it fell. */
+  seenAt: new Map<string, number>(),
 }
 
 /**
@@ -159,6 +164,17 @@ function forRide(rideId: string, distanceM: number): void {
   view.smoker = SMOKER_IDLE
   view.kept = new Map()
   view.weatherShown = null
+  view.seenAt = new Map()
+}
+
+/** Where the frame drew the rider (art px), in the viewport, for the sky's flying props. */
+export function setSpot(spot: SkySpot, el: HTMLCanvasElement, layout: PixelLayout, r: NonNullable<FrameShown['rider']>): void {
+  const box = el.getBoundingClientRect()
+  if (box.width <= 0 || box.height <= 0) return
+  const sx = box.width / layout.artW
+  const sy = box.height / ART_H
+  const at = (p: readonly [number, number]) => ({ x: box.left + (p[0] + 0.5) * sx, y: box.top + (p[1] + 0.5) * sy })
+  spot.set({ hands: at(r.hands), head: at(r.head), ahead: at(r.ahead) })
 }
 
 /** The world the ride screen shows before recording starts. */
@@ -208,9 +224,11 @@ export function usePixelLoop(
     onCoachHead?: (head: { x: number; y: number }) => void
     /** A canvas over the art for the secret rider's photo head (wardrobe/photo-head.ts), sharp at the screen's resolution. */
     photo?: RefObject<HTMLCanvasElement | null>
+    /** Where the rider is on screen, set every frame for the sky's flying props. */
+    spot?: SkySpot | null
   },
 ): void {
-  const { ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead, photo } = o
+  const { ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead, photo, spot } = o
   useEffect(() => {
     const el = canvas.current
     if (!el || !layout) return
@@ -366,6 +384,9 @@ export function usePixelLoop(
 
       const imperial = settingsStore.getState().units === 'imperial'
       const boards = view.rideId === PREVIEW_RIDE ? billboards.before : billboards.riding
+      // what friends watching have set going on this road: a wave, gifts and pranks (watch-host.ts)
+      const moments = watchHostStore.getState().moments
+      if (moments.length > 0 || view.seenAt.size > 0) noteSeen(view.seenAt, moments, view.cameraM)
       const scene: SceneInput = {
           world,
           artW: layout.artW,
@@ -381,10 +402,12 @@ export function usePixelLoop(
           billboards: { ...boards, keep: view.kept },
           smoke: view.smoker.n !== null ? { n: view.smoker.n, amount: smokeOn(view.smoker, view.smoker.n, now) } : null,
           packs: on ? scenePacks : null,
+          moments: moments.length > 0 ? { list: moments, now: Date.now(), still: reduced, seenAt: view.seenAt } : null,
         }
       const shown = renderFrame(raster, scene, view.caches)
       source.scene = scene
       source.natural = natural
+      if (spot && shown.rider) setSpot(spot, el, layout, shown.rider)
       view.shown = { ...shown, billboards: boards }
       view.kept = new Map(shown.boards.map((b) => [b.n, b.id]))
       ctx.putImageData(image, 0, 0)
@@ -440,7 +463,7 @@ export function usePixelLoop(
       overlay?.hide()
       forget()
     }
-  }, [canvas, layout, ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead, photo])
+  }, [canvas, layout, ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead, photo, spot])
 
   // the view closing lets its drawn sprites and skies go
   useEffect(() => releasePixelCaches, [])

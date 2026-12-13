@@ -40,8 +40,8 @@ export interface WatchOpResult {
   id?: string
 }
 
-/** What a watcher says, which the database passes on in a room's stands. */
-const STANDS_EVENTS = ['here', 'cheer'] as const
+/** What a watcher says (and sends, from the Hogbucks tray), which the database passes on in a room's stands. */
+const STANDS_EVENTS = ['here', 'cheer', 'gift'] as const
 const standsOf = (topic: string) => `${topic}:stands`
 
 /** One room and its stands, listened to (and, for its rider, the room sent into). */

@@ -17,7 +17,7 @@ import { drawShopBike, goldShine, rocketPack } from './shop-bikes'
 import type { ArmPose, AvatarFocus, Pose } from './animate'
 import { Art } from './art'
 import { CLAV_AVATAR, photoOver, type PhotoBox } from '../pixel-road/clav-head'
-import { costumeAt, drawBackExtra, drawFaceExtra, drawFaceShape, drawHatExtra, drawHatOver, foamFinger } from './extras'
+import { costumeAt, drawBackExtra, drawFaceExtra, drawFaceShape, drawHatExtra, drawHatOver, drawMarkerMustache, foamFinger } from './extras'
 import { costumeCoversHelmet, drawCostumeBehind, drawCostumeBike, drawCostumeDetails, drawCostumeFront, drawCostumeHat } from './costumes'
 import { layHazed, layPet, layPetBehind, petLayers, PODIUM_W } from './pets'
 import { coachDetails, coachHasHair, coachHead } from './coach-face'
@@ -407,6 +407,8 @@ export function drawFigureLayers(look: Look, pose: Pose, g: number, opts: Figure
   } else {
     if (!back) face(body, look, pose, hx, hy)
     if (!back) drawFaceExtra(body, look, hx, hy)
+    // a friend's marker-pen mustache (Hogbucks), over whatever's worn on the face
+    if (!back && look.mustache) drawMarkerMustache(body, hx, hy)
     // shades go on under the helmet's details: a track visor's lens over them, and none under the helm's cheek guards
     // (as on the Pixel Road)
     if (!back && look.helmet.shape !== 'crested') eyewear(body, look.eyewear, hx, hy)

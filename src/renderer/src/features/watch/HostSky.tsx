@@ -2,7 +2,7 @@ import { useContext, useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { Eye, EyeOff } from 'lucide-react'
 import { castTopCss, type PixelLayout } from '@core/pixel-road'
-import { afterBlock, boot, highFive, setDoor, useWatchHost } from '../../community/watch-host'
+import { afterBlock, boot, highFive, setDoor, useWatchHost, waveNow } from '../../community/watch-host'
 import { SafetyDialogs } from '../community/safety'
 import { BubbleFloor } from '../pixel-road/use-bubble-place'
 import { cn } from '../../ui/cn'
@@ -13,7 +13,7 @@ import { WatchSky, type HostActions } from './WatchSky'
 // sky of whichever view is up (HostSky), and the door that closes the ride to
 // anyone new (WatchDoor). Nothing at all while nobody's watching.
 
-const actions: HostActions = { highFive, boot, blocked: afterBlock }
+const actions: HostActions = { wave: () => waveNow('button'), highFive, boot, blocked: afterBlock }
 
 /** Over the Pixel Road: the clouds float between the window's controls (or the panel's top) and where the riders reach. */
 export function RoadHostSky({ layout, fill }: { layout: PixelLayout; fill: boolean }) {
@@ -21,7 +21,8 @@ export function RoadHostSky({ layout, fill }: { layout: PixelLayout; fill: boole
   const sky = useHostSky()
   // where the riders reach, down the box (the art stands on its bottom edge when it fills a window)
   const ridersTop = castTopCss(layout)
-  const top = Math.max(8, (floor?.current ?? 0) + 8)
+  // under the window's controls, or on the ride screen's panel under its metric boxes: nothing covers the numbers
+  const top = Math.max(8, (floor?.current ?? 0) + 8, fill ? 0 : layout.hud.h * layout.cssPerArt + 4)
   const scale = Math.max(1, Math.round(layout.cssPerArt * (fill ? 1 : 0.75) * 2) / 2)
   return (
     <>
@@ -39,7 +40,7 @@ export function RoadHostSky({ layout, fill }: { layout: PixelLayout; fill: boole
 
 /** The sky's parts, re-rendering only when one of them changes. */
 function useHostSky() {
-  return useWatchHost(useShallow((s) => ({ watchers: s.watchers, cheers: s.cheers, last: s.last, emotes: s.emotes, highFive: s.highFive })))
+  return useWatchHost(useShallow((s) => ({ watchers: s.watchers, cheers: s.cheers, last: s.last, emotes: s.emotes, highFive: s.highFive, moments: s.moments, greeted: s.greeted, arrived: s.arrived })))
 }
 
 /** Over the map and the 3D view: the clouds in the sky, under the window's controls. */

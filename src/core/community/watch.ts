@@ -126,11 +126,16 @@ export const WatchHelloSchema = z.object({
   ftpW: Int(1, 2000).nullable(),
   /** Who's watching already, oldest first, so a new watcher sees their clouds before their next "here". */
   watchers: z.array(Uuid).max(50),
+  /**
+   * Gifts and pranks from the Hogbucks tray land on this ride (the rider's Dares aren't Off). Left out by an app from
+   * before the tray, which never plays them: the tray says so rather than letting anyone pay for nothing.
+   */
+  gifts: z.boolean().optional(),
 })
 export type WatchHello = z.infer<typeof WatchHelloSchema>
 
 /** What the rider's app sends into the room, by Broadcast event name. */
-export const RIDER_SIGNALS = ['tick', 'hello', 'high-five', 'boot', 'door', 'moved', 'end'] as const
+export const RIDER_SIGNALS = ['tick', 'hello', 'high-five', 'boot', 'door', 'moved', 'end', 'wave'] as const
 export type RiderSignal =
   | { kind: 'tick'; tick: WatchTick }
   | { kind: 'hello'; hello: WatchHello }
@@ -144,6 +149,11 @@ export type RiderSignal =
   | { kind: 'moved' }
   /** The ride ended. */
   | { kind: 'end' }
+  /** The rider waved (core/hogbucks/wave.ts): `to` the watchers it greeted, everyone not greeted before (none: a friendly wave). */
+  | { kind: 'wave'; to: string[] }
+
+/** At most this many watchers in one wave's list (the hello's own limit). */
+export const WAVE_MAX = 50
 
 /** A rider's signal as the page hands it to main (the IPC contract checks it with this). */
 export const RiderSignalSchema = z.discriminatedUnion('kind', [
@@ -154,6 +164,7 @@ export const RiderSignalSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('door'), open: z.boolean() }),
   z.object({ kind: z.literal('moved') }),
   z.object({ kind: z.literal('end') }),
+  z.object({ kind: z.literal('wave'), to: z.array(Uuid).max(WAVE_MAX) }),
 ])
 
 /** What the database sends in for watchers, stamped with who. */
@@ -161,6 +172,12 @@ export type WatcherSignal =
   /** `first`: the first "here" since this watcher joined (the rider's app sends its hello again). */
   | { kind: 'here'; from: string; on: boolean; first: boolean }
   | { kind: 'cheer'; id: string; from: string; body: string | null; emote: Emote | null }
+  /**
+   * A gift or prank from the tray (core/hogbucks/tray.ts), paid for in Hogbucks: the database's id for the send, who
+   * sent it, the item and what it cost (a tip's amount). An item this version doesn't know is still read, and left
+   * unplayed.
+   */
+  | { kind: 'gift'; id: string; from: string; item: string; amount: number }
 
 /** Who a room message is for on this device: the rider whose room it is, or a watcher in someone else's. */
 export type WatchRole = 'rider' | 'watcher'
@@ -179,10 +196,14 @@ const SIGNAL = {
   door: z.object({ open: z.boolean() }).transform(({ open }) => ({ kind: 'door' as const, open })),
   moved: z.object({}).transform(() => ({ kind: 'moved' as const })),
   end: z.object({}).transform(() => ({ kind: 'end' as const })),
+  wave: z.object({ to: z.array(Uuid).max(WAVE_MAX) }).transform(({ to }) => ({ kind: 'wave' as const, to })),
   here: z.object({ from: Uuid, on: z.boolean(), first: z.boolean().optional() }).transform(({ from, on, first }) => ({ kind: 'here' as const, from, on, first: first ?? false })),
   cheer: z
     .object({ id: Uuid, from: Uuid, body: z.string().max(CHEER_MAX).optional(), emote: z.string().max(24).optional() })
     .transform(({ id, from, body, emote }) => ({ kind: 'cheer' as const, id, from, body: body ?? null, emote: emote && isEmote(emote) ? emote : null })),
+  gift: z
+    .object({ id: Uuid, from: Uuid, item: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/), amount: z.number().int().min(0).max(1_000_000) })
+    .transform(({ id, from, item, amount }) => ({ kind: 'gift' as const, id, from, item, amount })),
 } as const
 
 /** A message read off the room, checked, or null for anything malformed or unknown (a newer version's). */
@@ -208,6 +229,8 @@ export function signalWire(s: RiderSignal): { event: string; payload: Record<str
       return { event: s.kind, payload: { to: s.to } }
     case 'door':
       return { event: 'door', payload: { open: s.open } }
+    case 'wave':
+      return { event: 'wave', payload: { to: s.to.slice(0, WAVE_MAX) } }
     default:
       return { event: s.kind, payload: {} }
   }
@@ -273,6 +296,11 @@ export class WatchRoster {
 
   boot(id: string): void {
     this.booted.add(id)
+  }
+
+  /** Booted off their cloud this ride and not back since (gone and come back clears it). */
+  isBooted(id: string): boolean {
+    return this.booted.has(id)
   }
 
   /**

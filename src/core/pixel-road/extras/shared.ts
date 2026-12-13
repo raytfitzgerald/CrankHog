@@ -32,6 +32,8 @@ export interface Moment {
   spinning?: boolean
   /** Nothing burns: a dragon's breath, a phoenix's embers, a jetpack's exhaust, a burning blade go out (the rickshaw). */
   noFire?: boolean
+  /** A friend's marker pen drawing the mustache on (a Hogbucks prank): how much of it is drawn so far, 0 to 1; left out or null, all of it. */
+  scribble?: number | null
 }
 
 /** Over FTP now: what lasers, fire and smoke switch on at (on the Wardrobe, always). */

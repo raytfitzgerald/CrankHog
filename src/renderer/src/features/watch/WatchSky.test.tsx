@@ -28,7 +28,7 @@ describe('the sky over a watched ride', () => {
   it('gives the rider a big high five, and a boot only once it has been held', () => {
     const highFive = vi.fn()
     const boot = vi.fn()
-    render(<WatchSky sky={sky()} scale={2} top={0} bottom={300} labels host={{ highFive, boot, blocked: vi.fn() }} />)
+    render(<WatchSky sky={sky()} scale={2} top={0} bottom={300} labels host={{ wave: vi.fn(), highFive, boot, blocked: vi.fn() }} />)
     fireEvent.pointerEnter(screen.getAllByTestId('watch-cloud')[0]!)
     fireEvent.click(screen.getByTestId('watch-high-five'))
     expect(highFive).toHaveBeenCalledWith(ray.id)
@@ -58,7 +58,7 @@ describe('the sky over a watched ride', () => {
 
   it('boots from the keyboard only while Space or Enter is held', () => {
     const boot = vi.fn()
-    render(<WatchSky sky={sky()} scale={2} top={0} bottom={300} labels host={{ highFive: vi.fn(), boot, blocked: vi.fn() }} />)
+    render(<WatchSky sky={sky()} scale={2} top={0} bottom={300} labels host={{ wave: vi.fn(), highFive: vi.fn(), boot, blocked: vi.fn() }} />)
     fireEvent.focus(screen.getAllByTestId('watch-cloud')[1]!)
     const button = screen.getByTestId('watch-boot')
     fireEvent.keyDown(button, { key: 'Enter' })
@@ -68,6 +68,33 @@ describe('the sky over a watched ride', () => {
     fireEvent.keyDown(button, { key: ' ' })
     act(() => void vi.advanceTimersByTime(BOOT_HOLD_MS))
     expect(boot).toHaveBeenCalledWith(dana.id)
+  })
+
+  it('waves at everyone not greeted yet from any cloud, beside the high five', () => {
+    const wave = vi.fn()
+    render(<WatchSky sky={sky()} scale={2} top={0} bottom={300} labels host={{ wave, highFive: vi.fn(), boot: vi.fn(), blocked: vi.fn() }} />)
+    fireEvent.pointerEnter(screen.getAllByTestId('watch-cloud')[1]!)
+    fireEvent.click(screen.getByTestId('watch-wave'))
+    expect(wave).toHaveBeenCalledTimes(1)
+    expect(screen.getByTestId('watch-wave').textContent).toContain('Waved')
+  })
+
+  it('keeps drawing a sky with gifts playing, and offers a watcher no wave', () => {
+    const now = Date.now()
+    render(
+      <WatchSky
+        sky={sky({ moments: [{ id: 'g1', kind: 'cowbell', from: dana.id, at: now }], greeted: { [dana.id]: now }, arrived: { [dana.id]: now } })}
+        scale={2}
+        top={0}
+        bottom={300}
+        labels
+        me={ray.id}
+        viewer={{ blocked: vi.fn() }}
+      />,
+    )
+    expect(screen.getAllByTestId('watch-cloud')).toHaveLength(2)
+    fireEvent.pointerEnter(screen.getAllByTestId('watch-cloud')[1]!)
+    expect(screen.queryByTestId('watch-wave')).toBeNull()
   })
 
   it('draws no more than eight clouds, and counts the rest', () => {

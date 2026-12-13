@@ -5,6 +5,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { readRates } from '@core/hogbucks/rates'
 import type { Owned } from '@core/hogbucks/shop'
+import type { DareMode } from '@core/hogbucks/tray'
 
 export interface HogbucksMe {
   /** When the rider began earning (the later of Hogbucks' start and their account's), ms. */
@@ -29,7 +30,7 @@ export interface HogbucksMe {
   ftpPerWatt: number
 }
 
-export type LedgerKind = 'earn' | 'clawback' | 'floor' | 'repay' | 'ftp' | 'hungry' | 'fed' | 'adjust' | 'buy' | 'burn'
+export type LedgerKind = 'earn' | 'clawback' | 'floor' | 'repay' | 'ftp' | 'hungry' | 'fed' | 'adjust' | 'buy' | 'burn' | 'send' | 'tip'
 
 export interface LedgerRow {
   id: number
@@ -57,6 +58,16 @@ export type EarnResult = { paid: number; kept: number; ref: string; reason?: Ear
 export interface PaidRef {
   ref: string
   status: 'paid' | 'back'
+}
+
+/** What a send from the watch tray did: the database's id for it (the room hears the same), and what's left. */
+export interface SendResult {
+  id: string
+  item: string
+  amount: number
+  balance: number
+  /** The same tap again: nothing more was sent. */
+  again: boolean
 }
 
 /** A friend's meter, for their profile: the month they started earning, never the day. */
@@ -96,7 +107,7 @@ export function readMe(v: unknown): HogbucksMe | null {
   }
 }
 
-const KINDS: readonly LedgerKind[] = ['earn', 'clawback', 'floor', 'repay', 'ftp', 'hungry', 'fed', 'adjust', 'buy', 'burn']
+const KINDS: readonly LedgerKind[] = ['earn', 'clawback', 'floor', 'repay', 'ftp', 'hungry', 'fed', 'adjust', 'buy', 'burn', 'send', 'tip']
 
 export class HogbucksApi {
   constructor(
@@ -187,6 +198,26 @@ export class HogbucksApi {
   async burn(amount: number, key: string): Promise<{ balance: number }> {
     const r = (await this.rpc<Record<string, unknown>>('hogbucks_burn', { p_amount: Math.round(amount), p_key: key })) ?? {}
     return { balance: int(r.balance) }
+  }
+
+  /**
+   * Sends a friend riding now a gift or prank from the watch tray (hogbucks_send), once for this tap's `key`. `amount` is
+   * a tip's amount, or the price the tray showed for anything else. The database refuses in words: not in their room,
+   * their Dares off, how far to go, owed, too fast.
+   */
+  async send(rider: string, item: string, amount: number | null, key: string): Promise<SendResult> {
+    const r = (await this.rpc<Record<string, unknown>>('hogbucks_send', { p_rider: rider, p_item: item, p_amount: amount === null ? null : Math.round(amount), p_key: key })) ?? {}
+    return { id: typeof r.id === 'string' ? r.id : '', item: typeof r.item === 'string' ? r.item : item, amount: int(r.amount), balance: int(r.balance), again: r.again === true }
+  }
+
+  /** Takes the rider's mustache off free when whoever drew it has since been blocked (or banned); true when it came off. */
+  async shaveBlocked(): Promise<boolean> {
+    return (await this.rpc<boolean>('hogbucks_shave_blocked')) === true
+  }
+
+  /** Tells the database this rider's Dares (Settings → Community → Watching you ride), so it refuses sends while they're off. */
+  async watchMode(mode: DareMode): Promise<void> {
+    await this.rpc('hogbucks_watch_mode', { p_mode: mode })
   }
 
   /** A friend's meter, or null when they don't show it (or aren't a friend, or have none). */

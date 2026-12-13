@@ -21,6 +21,8 @@ import { GapTag, PlaceTag } from './FillTags'
 import { clearSmoke, smokeHogAt, usePixelLoop, type Place } from './use-pixel-loop'
 import { RoadHostSky, WatchDoor } from '../watch/HostSky'
 import { LiveChip } from '../hogbucks/LiveChip'
+import { useRideCoachId } from '../../hogbucks/coach-swap'
+import { createSkySpot, SkySpotContext } from '../../hogbucks/sky-spot'
 
 // The Pixel Road: you, your coach and Sir Loin on an endless 16-bit road
 // through five biomes, under weather from the ride's seed and the sky your own
@@ -35,7 +37,8 @@ const toggleMute = () => getRuntime().rides.command({ type: 'muteCoach' })
 export function PixelRoad({ switcher = null, onExpand }: { switcher?: ReactNode; onExpand?: () => void }) {
   const mode = useSettings((s) => s.coach.rideAlong)
   const coachOn = useSettings((s) => s.coach.enabled)
-  const personaId = useSettings((s) => s.coach.personaId)
+  // the coach riding now: a friend's coach swap puts another in for five minutes
+  const personaId = useRideCoachId()
   const muted = useCoachTalk((s) => s.muted)
   const riding = useRide((s) => s.active && !s.saving && s.snapshot?.state !== 'finished')
   const { ftpW } = useFtp()
@@ -85,7 +88,7 @@ export function PixelRoad({ switcher = null, onExpand }: { switcher?: ReactNode;
  */
 export function PixelRoadFill({ bubble = true }: { bubble?: boolean }) {
   const coachOn = useSettings((s) => s.coach.enabled)
-  const personaId = useSettings((s) => s.coach.personaId)
+  const personaId = useRideCoachId()
   const muted = useCoachTalk((s) => s.muted)
   const { ftpW } = useFtp()
   const meta = useCoachPack(personaId).meta
@@ -154,7 +157,9 @@ function Scene({
   const { bubbleRef, onCoachHead } = useBubblePlace(layout)
   // a coach drawn as an avatar rides in their own kit; the others in a jersey of their colour
   const coachLook = coachAvatar(personaId)?.look
-  usePixelLoop(canvas, layout, { ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead, photo })
+  // where the rider is on screen, for what friends watching throw from their clouds (the sky's props aim there)
+  const [spot] = useState(() => createSkySpot())
+  usePixelLoop(canvas, layout, { ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead, photo, spot })
   const { onRoadClick, reveal } = useSmoker(canvas, layout)
 
   return (
@@ -190,7 +195,11 @@ function Scene({
           {bubble && <PixelBubble ref={bubbleRef} personaId={personaId} coachOn={coachOn} muted={muted} />}
         </div>
       )}
-      {layout && <RoadHostSky layout={layout} fill={fill} />}
+      {layout && (
+        <SkySpotContext.Provider value={spot}>
+          <RoadHostSky layout={layout} fill={fill} />
+        </SkySpotContext.Provider>
+      )}
       {reveal}
     </div>
   )

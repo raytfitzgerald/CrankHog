@@ -2,9 +2,12 @@
 // stack running on this machine, never the hosted project. Every record a rider's device writes is theirs to make up,
 // so this is where the bounds live: a made-up workout can't mint more than the time it claims could, time pays once,
 // the top zones are capped, deleting and adding back makes nothing, the FTP jackpot needs a real paid test ride, and
-// friends see the meter only while it's shared.
+// friends see the meter only while it's shared. Sending from the watch tray (*_hogbucks_watch.sql) is bounded the same
+// way: only a guest of the rider's room, only while they ride with Dares on, never below zero or while owed, once per
+// tap, at a pace; a tip reaches the rider and pays off what they owe first. Sends tell the room through Realtime, so
+// the stack needs it running:
 //
-//   npx supabase@3.4.0 start -x studio,edge-runtime,logflare,vector,supavisor,imgproxy,postgres-meta,realtime
+//   npx supabase@3.4.0 start -x studio,edge-runtime,logflare,vector,supavisor,imgproxy,postgres-meta
 //   CRANKHOG_LIVE_SUPABASE=1 npx vitest run src/cloud/hogbucks.live.test.ts
 import { execFileSync } from 'node:child_process'
 import { beforeAll, describe, expect, it } from 'vitest'
@@ -188,5 +191,195 @@ describe.skipIf(!LIVE)('Hogbucks against a local Supabase', () => {
     expect(card?.startedMonth).toMatch(/^\d{4}-\d{2}$/)
     sql(`update public.profiles set share_rides = false where user_id = '${uid.cheat}'`)
     expect(await api.friend.community.hogbucks.card(uid.cheat)).toBeNull()
+  })
+})
+
+describe.skipIf(!LIVE)('sending from the watch tray, against a local Supabase', () => {
+  let cfg: CloudConfig & { mail: string }
+  const run = `t${Date.now().toString(36)}`
+  const who = ['rider', 'watcher', 'idle', 'stranger', 'newbie'] as const
+  type Who = (typeof who)[number]
+  const api: Record<Who, CloudApi> = {} as never
+  const uid: Record<Who, string> = {} as never
+  const pace = () => new Promise((r) => setTimeout(r, 2_100))
+  const key = (k: string) => `${run}-${k}`
+  const balance = async (w: Who) => (await api[w].community.hogbucks.me(false))!.balance
+
+  beforeAll(async () => {
+    cfg = localStack()
+    for (const w of who) {
+      const a = new CloudApi(cfg, memoryStorage())
+      const email = `${w}-${run}@crankhog.test`
+      const at = Date.now()
+      await a.sendCode(email)
+      await a.verifyCode(email, await codeFor(cfg.mail, email, at))
+      api[w] = a
+      await a.community.saveProfile({ displayName: w, photo: null, ftpW: 250, weightKg: 75, shareRides: true, status: null, card: null })
+      uid[w] = (await a.community.profile())!.userId
+      // everyone's wallet, and the watcher something to spend
+      await a.community.hogbucks.me(false)
+    }
+    for (const w of ['watcher', 'idle', 'newbie'] as const) {
+      await api.rider.community.addFriend(`${w}-${run}@crankhog.test`)
+      await api[w].community.answerFriend(uid.rider, true)
+    }
+    // the watcher has trained (1,500 on the meter) on an account older than a week, so they may tip; 500 more to spend.
+    // The newbie's account is new and their meter empty: pranks only
+    sql(`update auth.users set created_at = now() - interval '400 days' where id in ('${uid.watcher}', '${uid.rider}')`)
+    sql(`insert into public.hogbucks_ledger (user_id, kind, amount, earned, ref) values ('${uid.watcher}', 'earn', 1500, true, 'live:earned:${run}')`)
+    sql(`insert into public.hogbucks_ledger (user_id, kind, amount, ref) values ('${uid.watcher}', 'adjust', 500, 'live:give:${run}')`)
+    sql(`insert into public.hogbucks_ledger (user_id, kind, amount, ref) values ('${uid.newbie}', 'adjust', 500, 'live:give-newbie:${run}')`)
+    // the rider rides with their room open and Dares after a wave; the watcher joins
+    await api.rider.watch.setRoom(true, true)
+    await api.rider.community.hogbucks.watchMode('wave')
+    await api.rider.community.setRiding(true)
+    await api.watcher.watch.join(uid.rider)
+  }, 120_000)
+
+  it('refuses a stranger, and a friend who isn’t in the room', async () => {
+    await expect(api.stranger.community.hogbucks.send(uid.rider, 'prank-cowbell', 5, key('s1'))).rejects.toThrow(/not watching/)
+    await expect(api.idle.community.hogbucks.send(uid.rider, 'prank-cowbell', 5, key('i1'))).rejects.toThrow(/not watching/)
+    // nor anyone sending to themselves
+    await expect(api.rider.community.hogbucks.send(uid.rider, 'prank-cowbell', 5, key('r1'))).rejects.toThrow(/not watching/)
+  })
+
+  it('refuses while the rider’s Dares are Off, and while a new room hasn’t heard them yet', async () => {
+    await api.rider.community.hogbucks.watchMode('off')
+    await expect(api.watcher.community.hogbucks.send(uid.rider, 'prank-cowbell', 5, key('off'))).rejects.toThrow(/turned gifts and pranks off/)
+    // a new room forgets them until the rider's app says them again (an app from before the tray never does)
+    await api.rider.community.hogbucks.watchMode('anytime')
+    await api.rider.watch.setRoom(true, true)
+    await api.watcher.watch.join(uid.rider)
+    await expect(api.watcher.community.hogbucks.send(uid.rider, 'prank-cowbell', 5, key('new-room'))).rejects.toThrow(/turned gifts and pranks off/)
+    await api.rider.community.hogbucks.watchMode('wave')
+  })
+
+  it('refuses what isn’t on the tray, a price it wasn’t shown, and a tip out of bounds; and never sells the tray', async () => {
+    await expect(api.watcher.community.hogbucks.send(uid.rider, 'kit-googly', 300, key('shop'))).rejects.toThrow(/isn.t on the tray/)
+    await expect(api.watcher.community.hogbucks.send(uid.rider, 'prank-fog', 1, key('cheap'))).rejects.toThrow(/costs 40 now/)
+    await expect(api.watcher.community.hogbucks.send(uid.rider, 'gift-tip', 1001, key('big'))).rejects.toThrow(/A tip is 1 to 1,000/)
+    await expect(api.watcher.community.hogbucks.send(uid.rider, 'gift-tip', 0, key('zero'))).rejects.toThrow(/A tip is 1 to 1,000/)
+    await expect(api.watcher.community.hogbucks.buy('prank-fog', key('buy'))).rejects.toThrow(/isn.t for sale/)
+  })
+
+  it('refuses more than the piggy bank has, and anything while a deleted workout is owed for', async () => {
+    const before = await balance('watcher')
+    sql(`insert into public.hogbucks_ledger (user_id, kind, amount, ref) values ('${uid.watcher}', 'adjust', ${3 - before}, 'live:drain:${run}')`)
+    await expect(api.watcher.community.hogbucks.send(uid.rider, 'prank-cowbell', 5, key('poor'))).rejects.toThrow(/2 to go/)
+    sql(`insert into public.hogbucks_ledger (user_id, kind, amount, ref) values ('${uid.watcher}', 'adjust', ${before - 3}, 'live:refill:${run}')`)
+    sql(`update public.hogbucks_wallets set owed = 5 where user_id = '${uid.watcher}'`)
+    await expect(api.watcher.community.hogbucks.send(uid.rider, 'prank-cowbell', 5, key('owed'))).rejects.toThrow(/You owe 5/)
+    sql(`update public.hogbucks_wallets set owed = 0 where user_id = '${uid.watcher}'`)
+    expect(await balance('watcher')).toBe(before)
+  })
+
+  it('sends once per tap: the same key again sends nothing more and says what it sent; and holds the pace', async () => {
+    const before = await balance('watcher')
+    const first = await api.watcher.community.hogbucks.send(uid.rider, 'prank-cowbell', 5, key('twice'))
+    expect(first).toMatchObject({ item: 'prank-cowbell', amount: 5, balance: before - 5, again: false })
+    const again = await api.watcher.community.hogbucks.send(uid.rider, 'prank-cowbell', 5, key('twice'))
+    expect(again).toMatchObject({ id: first.id, item: 'prank-cowbell', amount: 5, balance: before - 5, again: true })
+    expect(sql(`select count(*) from public.hogbucks_ledger where user_id = '${uid.watcher}' and ref = 'send:${key('twice')}'`)).toBe('1')
+    // another tap inside two seconds
+    await expect(api.watcher.community.hogbucks.send(uid.rider, 'prank-cowbell', 5, key('fast'))).rejects.toThrow(/Slow down/)
+    expect(await balance('watcher')).toBe(before - 5)
+    await pace()
+  })
+
+  it('gives a tip to the rider, paying off what they owe first, never in their lifetime meter', async () => {
+    const rider = (await api.rider.community.hogbucks.me(false))!
+    sql(`update public.hogbucks_wallets set owed = 30 where user_id = '${uid.rider}'`)
+    await api.watcher.community.hogbucks.send(uid.rider, 'gift-tip', 50, key('tip'))
+    const after = (await api.rider.community.hogbucks.me(false))!
+    expect(after.balance).toBe(rider.balance + 20)
+    expect(after.owed).toBe(0)
+    expect(after.earned).toBe(rider.earned)
+    expect(sql(`select string_agg(kind || ' ' || amount, ', ' order by id) from public.hogbucks_ledger where user_id = '${uid.rider}' and ref like '%${key('tip')}'`)).toBe('tip 50, repay -30')
+    await pace()
+    // the bottle's 10 goes to the rider too; a prank's price goes to nobody
+    const mid = await balance('rider')
+    await api.watcher.community.hogbucks.send(uid.rider, 'gift-bottle', 10, key('bottle'))
+    expect(await balance('rider')).toBe(mid + 10)
+    await pace()
+    await api.watcher.community.hogbucks.send(uid.rider, 'prank-confetti', 15, key('confetti'))
+    expect(await balance('rider')).toBe(mid + 10)
+    await pace()
+  })
+
+  it('draws a mustache on the rider for a day, which they can pay 300 to shave off, once', async () => {
+    await api.watcher.community.hogbucks.send(uid.rider, 'prank-mustache', 150, key('mustache'))
+    const owned = await api.rider.community.hogbucks.owned()
+    const m = owned.find((o) => o.item === 'prank-mustache')!
+    expect(m.until! - Date.now()).toBeGreaterThan(23 * 3_600_000)
+    sql(`insert into public.hogbucks_ledger (user_id, kind, amount, ref) values ('${uid.rider}', 'adjust', 300, 'live:shave:${run}')`)
+    await api.rider.community.hogbucks.buy('mustache-shave', key('shave'))
+    const shaved = (await api.rider.community.hogbucks.owned()).find((o) => o.item === 'prank-mustache')!
+    expect(shaved.until!).toBeLessThanOrEqual(Date.now() + 5_000)
+    await expect(api.rider.community.hogbucks.buy('mustache-shave', key('shave-2'))).rejects.toThrow(/no mustache to shave/)
+    // one a day from each sender to each rider: never straight back on after a shave, for half the shave's price
+    await expect(api.watcher.community.hogbucks.send(uid.rider, 'prank-mustache', 150, key('mustache-2'))).rejects.toThrow(/drawn on rider once today already/)
+    await pace()
+  })
+
+  it('takes 1,500 in tips a day for a rider at most, the bottle included, and says how much more', async () => {
+    // 60 so far today (a 50 tip and the bottle)
+    await api.watcher.community.hogbucks.send(uid.rider, 'gift-tip', 1000, key('big-1'))
+    await pace()
+    await expect(api.watcher.community.hogbucks.send(uid.rider, 'gift-tip', 1000, key('big-2'))).rejects.toThrow(/rider can take 440 more in tips today/)
+    await api.watcher.community.hogbucks.send(uid.rider, 'gift-tip', 440, key('big-3'))
+    await pace()
+    await expect(api.watcher.community.hogbucks.send(uid.rider, 'gift-bottle', 10, key('big-4'))).rejects.toThrow(/rider has had all the tips they can take today/)
+    // pranks still go
+    await api.watcher.community.hogbucks.send(uid.rider, 'prank-cowbell', 5, key('big-5'))
+    await pace()
+  })
+
+  it('lets only a sender who trained 1,000 on a week-old account tip; anyone in the room can prank', async () => {
+    // into the room as it is now (the Dares test gave it a new key)
+    await api.newbie.watch.join(uid.rider)
+    await expect(api.newbie.community.hogbucks.send(uid.rider, 'gift-bottle', 10, key('n1'))).rejects.toThrow(/earned 1,000 Hogbucks training/)
+    sql(`insert into public.hogbucks_ledger (user_id, kind, amount, earned, ref) values ('${uid.newbie}', 'earn', 1000, true, 'live:earned-newbie:${run}')`)
+    await expect(api.newbie.community.hogbucks.send(uid.rider, 'gift-tip', 5, key('n2'))).rejects.toThrow(/account is a week old/)
+    await api.newbie.community.hogbucks.send(uid.rider, 'prank-mustache', 150, key('n3'))
+  })
+
+  it('charges nobody for what wouldn’t play: one compliment every 30 s from anyone, three coach swaps a ride', async () => {
+    sql(`insert into public.hogbucks_ledger (user_id, kind, amount, ref) values ('${uid.watcher}', 'adjust', 1000, 'live:swaps:${run}')`)
+    // past the newbie's pace (their mustache just now)
+    await pace()
+    await api.watcher.community.hogbucks.send(uid.rider, 'gift-compliment', 20, key('c1'))
+    const before = await balance('newbie')
+    await expect(api.newbie.community.hogbucks.send(uid.rider, 'gift-compliment', 20, key('c2'))).rejects.toThrow(/still passing on the last one/)
+    expect(await balance('newbie')).toBe(before)
+    for (let i = 0; i < 3; i++) {
+      await pace()
+      await api.watcher.community.hogbucks.send(uid.rider, 'prank-swap', 80, key(`swap-${i}`))
+    }
+    await pace()
+    await expect(api.watcher.community.hogbucks.send(uid.rider, 'prank-swap', 80, key('swap-4'))).rejects.toThrow(/all the coach swaps one ride can take/)
+    await expect(api.newbie.community.hogbucks.send(uid.rider, 'prank-swap', 80, key('swap-5'))).rejects.toThrow(/all the coach swaps one ride can take/)
+    // the room's key never goes in the ledger, only a hash of it
+    expect(sql(`select count(*) from public.hogbucks_ledger where user_id = '${uid.watcher}' and detail ->> 'room' = (select watch_key from public.profiles where user_id = '${uid.rider}')`)).toBe('0')
+  })
+
+  it('takes a blocked sender’s mustache off free', async () => {
+    const before = await balance('rider')
+    expect(await api.rider.community.hogbucks.shaveBlocked()).toBe(false)
+    await api.rider.community.block(uid.newbie)
+    expect(await api.rider.community.hogbucks.shaveBlocked()).toBe(true)
+    const m = (await api.rider.community.hogbucks.owned()).find((o) => o.item === 'prank-mustache')!
+    expect(m.until!).toBeLessThanOrEqual(Date.now() + 5_000)
+    expect(await balance('rider')).toBe(before)
+  })
+
+  it('tells the bets PR what the rider may stake: the piggy bank less the last 30 days’ tips', async () => {
+    const tips = Number(sql(`select coalesce(sum(amount), 0) from public.hogbucks_ledger where user_id = '${uid.rider}' and kind = 'tip'`))
+    expect(tips).toBe(1_500)
+    expect(Number(sql(`select public.hogbucks_wagerable('${uid.rider}')`))).toBe(Math.max(0, (await balance('rider')) - tips))
+  })
+
+  it('refuses once the rider has stopped riding', async () => {
+    await api.rider.community.setRiding(false)
+    await expect(api.watcher.community.hogbucks.send(uid.rider, 'prank-cowbell', 5, key('stopped'))).rejects.toThrow(/not riding right now/)
   })
 })

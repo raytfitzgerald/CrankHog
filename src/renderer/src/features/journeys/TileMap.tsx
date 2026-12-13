@@ -2,8 +2,8 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { SKIN, type Look } from '@core/wardrobe'
 import { coachAvatar } from '@core/avatar/coaches'
 import { wardrobeStore } from '../../wardrobe/store'
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { LngLat, Map as MapLibre, Marker, setWorkerUrl, type GeoJSONSource, type LngLatBoundsLike } from 'maplibre-gl'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { LngLat, Map as MapLibre, Marker, setWorkerUrl, type GeoJSONSource, type LngLatBoundsLike, type SkySpecification } from 'maplibre-gl'
 import { X } from 'lucide-react'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { bridgeAt, type JourneyCourse } from '@core/journeys/course'
@@ -23,7 +23,7 @@ import { coachPack, useCoachPack } from '../../coach/custom'
 import { gradeLines } from '../../routes/geometry'
 import { GRADE_CLASSES, gradeClass } from '../../routes/grade'
 import { liveStore } from '../../stores/live'
-import { settingsStore, useSettings } from '../../stores/settings'
+import { settingsStore } from '../../stores/settings'
 import { cn } from '../../ui/cn'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
 import { keepCreditsFolded } from './credits'
@@ -37,6 +37,10 @@ import { courseSummits } from '@core/hogbucks/road'
 import { burstsNow, crowdNames, roadPacksNow, useRoadPacks } from '../../hogbucks/road'
 import { applyPacksToMap, packLook, packSky } from './road-packs-map'
 import type { Grip, Kit } from './rider/rider-rig'
+import type { Moment } from '@core/hogbucks/moments'
+import { watchHostStore } from '../../community/watch-host'
+import { rideCoachId, useRideCoachId } from '../../hogbucks/coach-swap'
+import { SkySpotContext, type SkySpot } from '../../hogbucks/sky-spot'
 
 // The journey on a real map (MapLibre): OpenFreeMap's streets, towns and
 // water, hill shading from the AWS terrain tiles, and in 3D the terrain
@@ -396,26 +400,13 @@ function gripFor(standing: boolean, effort: number, speedMps: number, gradePct: 
   return 'hoods'
 }
 
-function kits(watched?: Look): { rider: Kit; coach: Kit; look: Look; coachLook?: Look } {
-  const personaId = settingsStore.getState().coach.personaId
+/** A coach's kit, and their own look when they're drawn as an avatar (core/avatar/coaches.ts), as on the Pixel Road. */
+function coachKits(personaId: string): { coach: Kit; coachLook?: Look } {
   const colours = avatarColors(personaId)
-  // a coach drawn as an avatar (core/avatar/coaches.ts) rides in their own look, as on the Pixel Road
   const coachLook = coachAvatar(personaId)?.look
   const hue = /hsl\((\d+)/.exec(colours.background)?.[1] ?? '200'
-  // the rider wears their wardrobe and their own body (skin, hair), the same look the Pixel Road draws; the kit's
-  // colours are left to looks made from a kit (the coach's)
-  // a friend's ride being watched (features/watch): them in their own look
-  const look = watched ?? wardrobeStore.getState().look
   return {
-    look,
     ...(coachLook ? { coachLook } : {}),
-    rider: {
-      jersey: look.jersey.base,
-      shorts: look.pants.base,
-      skin: SKIN,
-      helmet: look.helmet.shell,
-      frame: look.bike.colour,
-    },
     // a coach drawn as an avatar wears `coachLook`, and the rig then takes only the back patch from this kit
     coach: {
       jersey: `hsl(${hue}, 62%, 44%)`,
@@ -426,6 +417,48 @@ function kits(watched?: Look): { rider: Kit; coach: Kit; look: Look; coachLook?:
       // their monogram on the back, as on their avatar
       badge: { text: monogram(coachPack(personaId).meta.name), background: colours.background, color: colours.color },
     },
+  }
+}
+
+/** The rider's kit and look, and the coach riding now's (a friend's coach swap can have put another in). */
+function kits(personaId: string, watched?: Look): { rider: Kit; coach: Kit; look: Look; coachLook?: Look } {
+  // the rider wears their wardrobe and their own body (skin, hair), the same look the Pixel Road draws; the kit's
+  // colours are left to looks made from a kit (the coach's)
+  // a friend's ride being watched (features/watch): them in their own look
+  const look = watched ?? wardrobeStore.getState().look
+  return {
+    look,
+    ...coachKits(personaId),
+    rider: {
+      jersey: look.jersey.base,
+      shorts: look.pants.base,
+      skin: SKIN,
+      helmet: look.helmet.shell,
+      frame: look.bike.colour,
+    },
+  }
+}
+
+/** The map's sky fogged over by the fog prank (amount 0 to 1), from the sky it has (the road packs', or the everyday one). */
+const FOGGED = { 'sky-color': '#cdd5dd', 'horizon-color': '#e1e6eb', 'fog-color': '#dde3e9', 'sky-horizon-blend': 1, 'horizon-fog-blend': 1, 'fog-ground-blend': 0.06 } as const
+function mixHex(a: string, b: string, t: number): string {
+  const pa = parseInt(a.slice(1), 16)
+  const pb = parseInt(b.slice(1), 16)
+  const ch = (s: number) => Math.round(((pa >> s) & 255) + (((pb >> s) & 255) - ((pa >> s) & 255)) * t)
+  return `#${((ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).padStart(6, '0')}`
+}
+function foggedSky(base: SkySpecification, t: number): SkySpecification {
+  const b = base as Record<string, unknown>
+  const col = (k: 'sky-color' | 'horizon-color' | 'fog-color') => (typeof b[k] === 'string' && /^#[0-9a-f]{6}$/i.test(b[k]) ? mixHex(b[k], FOGGED[k], t) : FOGGED[k])
+  const num = (k: 'sky-horizon-blend' | 'horizon-fog-blend' | 'fog-ground-blend') => (typeof b[k] === 'number' ? b[k] + (FOGGED[k] - b[k]) * t : FOGGED[k])
+  return {
+    'sky-color': col('sky-color'),
+    'horizon-color': col('horizon-color'),
+    'fog-color': col('fog-color'),
+    'sky-horizon-blend': num('sky-horizon-blend'),
+    'horizon-fog-blend': num('horizon-fog-blend'),
+    'fog-ground-blend': num('fog-ground-blend'),
+    'atmosphere-blend': 0,
   }
 }
 
@@ -446,6 +479,8 @@ export interface TileMapProps {
    * no coach. Left out, it's this rider's own ride.
    */
   watched?: WatchedRider
+  /** Where the 3D view last drew the rider on screen, for the sky's flying props (hogbucks/sky-spot.ts); left out, the one SkySpotContext gives. */
+  spot?: SkySpot | null
 }
 
 /** A friend's ride as the 3D view draws it while watching: their look, and their power and cadence as they come. */
@@ -453,6 +488,8 @@ export interface WatchedRider {
   look: Look
   live: () => { power3s: number | null; cadence: number | null }
   ftpW: number
+  /** What's playing on their road now (their room's moments: a prank, a wave); left out, nothing. */
+  moments?: () => readonly Moment[]
 }
 
 interface Sample {
@@ -463,12 +500,18 @@ interface Sample {
   speed: number
 }
 
-export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels = false, onFail, watched }: TileMapProps) {
+export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels = false, onFail, watched, spot = null }: TileMapProps) {
   const box = useRef<HTMLDivElement>(null)
   // the coach's name tag, moved over their head every frame
   const tag = useRef<HTMLDivElement>(null)
-  const personaId = useSettings((s) => s.coach.personaId)
+  // the coach riding now: a friend's coach swap puts another in for a while
+  const personaId = useRideCoachId()
   const coachName = useCoachPack(personaId).meta.name
+  const spotFromSky = useContext(SkySpotContext)
+  const spotRef = useRef(spot ?? spotFromSky)
+  useEffect(() => {
+    spotRef.current = spot ?? spotFromSky
+  }, [spot, spotFromSky])
   const mapRef = useRef<MapLibre | null>(null)
   const dot = useRef<Marker | null>(null)
   const [ready, setReady] = useState(0)
@@ -752,18 +795,23 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
     const map = loaded()
     const el = box.current
     if (!map || !el || !ready || !chase) return
-    const personaId = settingsStore.getState().coach.personaId
-    const toon = toonFor(personaId)
+    // the coach riding now (a friend's coach swap can have put another in; a friend's ride being watched has none)
+    let coachId = watchedRef.current ? settingsStore.getState().coach.personaId : rideCoachId()
+    const headsOf = (id: string) => {
+      const toon = toonFor(id)
+      return toon && id ? { personaId: id, heads: toon.heads } : null
+    }
     // the bridges: their decks at the journey's own heights, the road painted on them as the map paints it elsewhere
     const deckAt = (m: number) => sampleAt(course.route.profile, m).ele * CHASE_EXAGGERATION
     const grades = GRADE_CLASSES.map((_, i) => rgb(cssVar(`--color-grade-${i}`), '#8d887c'))
     const stripeAt = (m: number) => grades[gradeClass(sampleAt(course.route.profile, m).gradePct)] ?? '#8d887c'
     const gradeAt = (m: number) => sampleAt(course.route.profile, m).gradePct
     const packsNow = { packs: roadPacksNow(), names: crowdNames(), bursts: burstsNow() }
+    const built = kits(coachId, watchedRef.current?.look)
     const riders = riderLayer(
       points,
-      kits(watchedRef.current?.look),
-      toon && personaId ? { personaId, heads: toon.heads } : null,
+      built,
+      headsOf(coachId),
       { bridges: course.bridges, deckAt, stripeAt, gradeAt, summits },
       // the rider's own road packs each frame; none on a friend's ride being watched
       () => {
@@ -775,6 +823,10 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
         return packsNow
       },
     )
+    // the look the rider wears as last given the layer (a mustache drawn on, or shaved off, mid-ride), and the fog the
+    // map's own sky was last set to
+    let wornLook = built.look
+    let skyFog = 0
     // the way in: from wherever the camera is (the journey overview, say) down to behind the rider. Its eye comes
     // down through the heights evenly (by ratio, so the last metres don't rush), and its gaze settles on the rider
     // early, so they're in the picture as the camera arrives
@@ -943,7 +995,36 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
           deck: !!bridgeAt(course.bridges, cm),
         }
       }
-      riders.set({ rider: placed, coach, atM: m, dir })
+      // what friends watching set off on the road: the room's moments, the rider's or the friend's being watched
+      const moments = watchedRef.current ? (watchedRef.current.moments?.() ?? []) : watchHostStore.getState().moments
+      riders.set({ rider: placed, coach, atM: m, dir, moments })
+      const wearing = watchedRef.current?.look ?? wardrobeStore.getState().look
+      if (wearing !== wornLook) {
+        wornLook = wearing
+        riders.setLook(wearing)
+      }
+      // a coach swap starting or running out: only the coach is built again
+      if (!watchedRef.current) {
+        const id = rideCoachId()
+        if (id !== coachId) {
+          coachId = id
+          const k = coachKits(id)
+          riders.swapCoach(k.coach, k.coachLook, headsOf(id))
+        }
+      }
+      // the fog prank fogs the map's own sky and ground over too (in steps, so the style isn't set every frame)
+      const fog = riders.fog()
+      if (Math.abs(fog - skyFog) > 0.04 || (fog === 0 && skyFog !== 0) || (fog === 1 && skyFog !== 1)) {
+        skyFog = fog
+        const own = packSky(watchedRef.current ? null : roadPacksNow())
+        map.setSky(fog > 0 ? foggedSky(own, fog) : own)
+      }
+      // where the rider is on screen, for the sky's flying props
+      const at = moments.length > 0 ? riders.riderSpot() : null
+      if (at && spotRef.current) {
+        const r = map.getCanvas().getBoundingClientRect()
+        spotRef.current.set({ hands: { x: r.left + at.hands.x, y: r.top + at.hands.y }, head: { x: r.left + at.head.x, y: r.top + at.head.y }, ahead: { x: r.left + at.ahead.x, y: r.top + at.ahead.y } })
+      }
       // the coach's name tag over their head, where the last frame drew them
       const t = riders.coachTag()
       if (tag.current) {
@@ -1016,6 +1097,8 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
       // when the ride ends or the map itself is made again (the theme, or 2D and 3D), it has already gone, the riders with it
       if (mapRef.current !== map) return
       if (map.getLayer(riders.id)) map.removeLayer(riders.id)
+      // out of the fog: the overview gets its clear sky back
+      if (skyFog > 0) map.setSky(packSky(watchedRef.current ? null : roadPacksNow()))
       map.setCenterClampedToGround(true)
       // the lens eases back as the overview flies out (see the overview's camera above)
       leftChase.current = performance.now()

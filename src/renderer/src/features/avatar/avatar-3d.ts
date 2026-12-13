@@ -5,7 +5,7 @@ import { isShopFrame, type Look } from '@core/wardrobe'
 import { currentPace } from '../journeys/frame-pace'
 import { disposeTree } from '../journeys/rider/dispose'
 import { EYES, RiderRig, type Kit } from '../journeys/rider/rider-rig'
-import { Extras3D, extraIds, setParticleViewport } from '../journeys/rider/wardrobe/extras-3d/frame'
+import { Extras3D, needsExtras, setParticleViewport } from '../journeys/rider/wardrobe/extras-3d/frame'
 import { placePet3d } from './pet-3d'
 import { bareHeadFor, dressCoach } from './coach-3d'
 
@@ -819,7 +819,7 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     const next = new Figure(rig, wear, coach)
     // the pet stands beside them (pet-3d.ts); trails and auras stay on the road
     const worn: Look = { ...wear, trail: { kind: 'none' }, aura: { kind: 'none' } }
-    const nextExtras = !coach && extraIds(worn).length > 0 ? new Extras3D(rig) : null
+    const nextExtras = !coach && needsExtras(worn) ? new Extras3D(rig) : null
     nextExtras?.wear(worn)
     if (figure) {
       const old = figure.rig

@@ -1,6 +1,7 @@
 // The page's Hogbucks calls, over the community channel (src/cloud/hogbucks.ts
 // does the work, in main on the Mac and in the page on the web and iPhone).
-import type { EarnResult, HogbucksCard, HogbucksMe, LedgerRow, PaidRef } from '@cloud/hogbucks'
+import type { EarnResult, HogbucksCard, HogbucksMe, LedgerRow, PaidRef, SendResult } from '@cloud/hogbucks'
+import type { DareMode } from '@core/hogbucks/tray'
 import type { Owned } from '@core/hogbucks/shop'
 import type { CommunityOp } from '@shared/ipc/contract'
 import { bridge } from '../platform/bridge'
@@ -23,4 +24,7 @@ export const hogbucksCloud = {
   buy: (item: string, key: string) => call<{ price: number; balance: number }>({ op: 'hogbucksBuy', item, key }),
   use: (item: string, key: string) => call<boolean>({ op: 'hogbucksUse', item, key }),
   burn: (amount: number, key: string) => call<{ balance: number }>({ op: 'hogbucksBurn', amount, key }),
+  send: (rider: string, item: string, amount: number | null, key: string) => call<SendResult>({ op: 'hogbucksSend', rider, item, amount, key }),
+  watchMode: (mode: DareMode) => call<void>({ op: 'hogbucksWatchMode', mode }),
+  shaveBlocked: () => call<boolean>({ op: 'hogbucksShaveBlocked' }),
 }

@@ -1,0 +1,67 @@
+// The sounds of friends watching a ride (core/hogbucks): a soft chime as a
+// cloud floats in, the cowbell's CLANG, the rubber chicken's squeak on every
+// pedal stroke, and a little coin jingle for a tip or the water bottle. Made
+// with Web Audio, like the countdown beeps (beeps.ts), so there's no file to
+// ship; at the beeps' volume, and only while the beeps are on (the rider's
+// one switch for the app's own sounds).
+
+export type WatchSound = 'chime' | 'clang' | 'squeak' | 'coins'
+
+let ctx: AudioContext | null = null
+
+function context(): AudioContext | null {
+  if (typeof AudioContext === 'undefined') return null
+  if (!ctx || ctx.state === 'closed') ctx = new AudioContext()
+  return ctx
+}
+
+/** One note: a sine (or other wave) from `hz`, sliding to `to`, at `gain`, starting `at` s from now and lasting `s`. */
+function note(ac: AudioContext, o: { hz: number; to?: number; s: number; gain: number; at?: number; type?: OscillatorType }): void {
+  const t = ac.currentTime + (o.at ?? 0)
+  const osc = ac.createOscillator()
+  const g = ac.createGain()
+  osc.type = o.type ?? 'sine'
+  osc.frequency.setValueAtTime(o.hz, t)
+  if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, t + o.s)
+  g.gain.setValueAtTime(0.0001, t)
+  g.gain.linearRampToValueAtTime(o.gain, t + 0.006)
+  g.gain.exponentialRampToValueAtTime(0.0001, t + o.s)
+  osc.connect(g).connect(ac.destination)
+  osc.start(t)
+  osc.stop(t + o.s + 0.02)
+}
+
+const SOUNDS: Record<WatchSound, (ac: AudioContext, v: number) => void> = {
+  // two soft bell notes, a fifth apart
+  chime: (ac, v) => {
+    note(ac, { hz: 1047, s: 0.9, gain: 0.25 * v })
+    note(ac, { hz: 1568, s: 1.1, gain: 0.18 * v, at: 0.12 })
+  },
+  // a cowbell: two inharmonic square partials, short and loud
+  clang: (ac, v) => {
+    note(ac, { hz: 540, s: 0.6, gain: 0.22 * v, type: 'square' })
+    note(ac, { hz: 800, s: 0.45, gain: 0.16 * v, type: 'square' })
+  },
+  // a rubber chicken: a quick rising squeal
+  squeak: (ac, v) => note(ac, { hz: 900, to: 1700, s: 0.12, gain: 0.18 * v, type: 'triangle' }),
+  coins: (ac, v) => {
+    note(ac, { hz: 1976, s: 0.18, gain: 0.16 * v, type: 'triangle' })
+    note(ac, { hz: 2637, s: 0.25, gain: 0.14 * v, type: 'triangle', at: 0.08 })
+  },
+}
+
+/** Plays a watch sound at `volume` (0 to 1); silent without Web Audio, or with a context the page hasn't woken. */
+export function playWatchSound(sound: WatchSound, volume: number): void {
+  if (volume <= 0) return
+  const ac = context()
+  if (!ac) return
+  if (ac.state === 'running') return SOUNDS[sound](ac, Math.min(1, volume))
+  // asleep until a click or key (the countdown beeps wake theirs the same way); a late sound is dropped
+  const asked = performance.now()
+  void ac.resume().then(
+    () => {
+      if (ac.state === 'running' && performance.now() - asked < 250) SOUNDS[sound](ac, Math.min(1, volume))
+    },
+    () => undefined,
+  )
+}

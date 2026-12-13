@@ -176,6 +176,32 @@ export const HATS: Readonly<Record<Exclude<HatKind, 'none'>, Draw>> = {
   },
 }
 
+/**
+ * A friend's prank (core/hogbucks/tray.ts): a handlebar mustache in marker pen, bolder and blacker than the wardrobe's
+ * own, over whatever's worn on the face; in the order the pen draws it, so `drawn` (0 to 1) shows that much of it.
+ */
+export const MARKER_MUSTACHE: readonly Vec[] = [
+  [10, -34],
+  [10, -33],
+  [11, -32],
+  [12, -32],
+  [12, -31],
+  [13, -31],
+  [13, -32],
+  [14, -32],
+  [15, -32],
+  [15, -33],
+  [16, -33],
+  [16, -34],
+]
+export const MARKER = '#1b1410'
+
+export function markerMustache(g: Pen, drawn = 1): void {
+  g.use('fx')
+  const n = Math.round(MARKER_MUSTACHE.length * Math.max(0, Math.min(1, drawn)))
+  for (let i = 0; i < n; i++) g.dot(MARKER_MUSTACHE[i]![0], MARKER_MUSTACHE[i]![1], MARKER)
+}
+
 export const FACES: Readonly<Record<Exclude<FaceKind, 'none'>, Draw>> = {
   tape(g) {
     // a strip over the mouth, a little crooked
