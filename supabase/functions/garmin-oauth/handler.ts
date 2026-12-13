@@ -660,11 +660,13 @@ export async function processPush(body: Record<string, unknown>, db: Db, deps: P
     const got = detailsOf(d)
     if (!got) continue
     add(u, got.row)
-    if (got.streams && u && links.has(u)) streams.set(u, [...(streams.get(u) ?? []), { activityId: got.row.activityId as string, file: got.streams }])
+    // nothing from before the rider connected: its row is refused (garmin_put_activities), and its samples are never stored
+    if (got.streams && u && links.has(u) && afterConnecting(got.row.start, links.get(u)!)) streams.set(u, [...(streams.get(u) ?? []), { activityId: got.row.activityId as string, file: got.streams }])
   }
   for (const [userId, rows] of byUser)
     tasks.push(async () => {
-      const kept = await keepStreams(userId, links.get(userId)!, streams.get(userId) ?? [], full)
+      // the summaries go in whatever happens to the files (Garmin won't send them again)
+      const kept = await keepStreams(userId, links.get(userId)!, streams.get(userId) ?? [], full).catch(() => new Set<string>())
       const merged = mergeBy(rows, 'activityId').map((r) => (kept.has(r.activityId as string) ? { ...r, detail: DETAIL_VERSION } : r))
       return db.rpc('garmin_put_activities', { p_garmin_user: userId, p_rows: merged })
     })
@@ -683,7 +685,10 @@ export async function processPush(body: Record<string, unknown>, db: Db, deps: P
       const u = userOf(f)
       if (u && links.has(u)) files.set(u, [...(files.get(u) ?? []), f])
     }
-    for (const [u, fs] of files) tasks.push(() => keepActivityFiles(u, links.get(u)!, fs, full))
+    // FIT files are read one at a time, and only so many bytes a push, so a week synced at once stays inside the
+    // function's CPU time (the rest are kept unread)
+    const reads: ReadBudget = { bytes: READ_BYTES_PER_PUSH, turn: Promise.resolve() }
+    for (const [u, fs] of files) tasks.push(() => keepActivityFiles(u, links.get(u)!, fs, full, reads))
   }
 
   // nothing from before the rider connected, placed as exactly as Garmin's times allow (healthRows `since`)
@@ -837,8 +842,25 @@ export function detailsOf(d: Record<string, unknown>): { row: Record<string, unk
 export const RIDE_FILE_DAYS = 30
 /** A file bigger than this isn't kept (race pace reads up to 30 MB). */
 const MAX_FILE_BYTES = 30_000_000
-/** A file bigger than this is kept but not read: reading it could run the function past its CPU time (days on end). */
-const MAX_READ_BYTES = 12_000_000
+/**
+ * A file bigger than this is kept but not read: reading one takes roughly 35 ms a MB under Node, more on the edge, and
+ * real Garmin files carry more kinds of message (a long day's ride or an ultra stays unread).
+ */
+const MAX_READ_BYTES = 5_000_000
+/** And at most this many bytes of FIT files are read in one push, one at a time; the rest are kept unread. */
+const READ_BYTES_PER_PUSH = 12_000_000
+
+/** What's left of a push's FIT reading, and the read under way (reads take turns). */
+interface ReadBudget {
+  bytes: number
+  turn: Promise<unknown>
+}
+
+/** Whether an activity started after the rider connected (start in epoch seconds): nothing from before is kept. */
+function afterConnecting(start: unknown, link: Link): boolean {
+  if (link.connectedAt == null) return true
+  return typeof start === 'number' && Number.isFinite(start) && start * 1000 >= link.connectedAt
+}
 /** How far a multisport leg's start may be from its session's in the parent's file. */
 const LEG_SLACK_S = 300
 
@@ -871,7 +893,7 @@ async function keepStreams(garminUser: string, link: Link, wanted: readonly { ac
       await files.put(path, await gzipJson(w.file))
       kept.add(w.activityId)
     } catch {
-      await db.rpc('garmin_files_gone', { p_paths: [path] }).catch(() => undefined)
+      // left listed: a copy stored before may still be there, and the sweep must still find it
     }
   }
   if (kept.size > 0 && !(await stillLinked(garminUser, link, deps))) {
@@ -889,7 +911,7 @@ async function keepStreams(garminUser: string, link: Link, wanted: readonly { ac
  * (`readActivityFile`), and lets files past their 30 days go. Every kind of activity, but only with the activities
  * permission, only one recorded on a device, only a FIT, and only from Garmin's own API host (a push names the link).
  */
-async function keepActivityFiles(garminUser: string, link: Link, fs: readonly Record<string, unknown>[], deps: Deps): Promise<void> {
+async function keepActivityFiles(garminUser: string, link: Link, fs: readonly Record<string, unknown>[], deps: Deps, reads: ReadBudget = { bytes: READ_BYTES_PER_PUSH, turn: Promise.resolve() }): Promise<void> {
   const { db, files } = deps
   if (!files || !link.permissions.includes('ACTIVITY_EXPORT')) return
   let token: string | null | false | undefined
@@ -897,6 +919,8 @@ async function keepActivityFiles(garminUser: string, link: Link, fs: readonly Re
     const id = activityIdOf(f)
     const url = typeof f.callbackURL === 'string' ? f.callbackURL : ''
     if (!id || f.manual === true || f.fileType !== 'FIT' || !/^https:\/\/apis\.garmin\.com\//.test(url)) continue
+    // nothing from before the rider connected (an old activity renamed in Garmin Connect comes again): not even its file
+    if (!afterConnecting(num(f.startTimeInSeconds), link)) continue
     if (token === undefined) {
       const row = await readTokens(link.userId, db)
       token = row ? await usableToken(link.userId, row, deps) : false
@@ -910,7 +934,7 @@ async function keepActivityFiles(garminUser: string, link: Link, fs: readonly Re
     try {
       await files.put(path, bytes)
     } catch {
-      await db.rpc('garmin_files_gone', { p_paths: [path] }).catch(() => undefined)
+      // left listed: a copy stored before may still be there, and the sweep must still find it
       continue
     }
     // disconnected (or activities taken back) while it came: it goes again at once
@@ -919,8 +943,12 @@ async function keepActivityFiles(garminUser: string, link: Link, fs: readonly Re
       await db.rpc('garmin_files_gone', { p_paths: [path] })
       return
     }
-    // a file that won't read is still kept for its 30 days
-    await readActivityFile(garminUser, link, id, f, bytes, deps).catch(() => undefined)
+    // a file that won't read (or that this push has no time left to read) is still kept for its 30 days
+    if (bytes.length > MAX_READ_BYTES || bytes.length > reads.bytes) continue
+    reads.bytes -= bytes.length
+    const mine = reads.turn.then(() => readActivityFile(garminUser, link, id, f, bytes, deps)).catch(() => undefined)
+    reads.turn = mine
+    await mine
   }
   // the rider's FIT files past their days go now; the hourly sweep catches the rest (what was read from them stays)
   const cutoff = (deps.now ?? Date.now)() - RIDE_FILE_DAYS * 86_400_000
@@ -938,15 +966,18 @@ async function keepActivityFiles(garminUser: string, link: Link, fs: readonly Re
  */
 async function readActivityFile(garminUser: string, link: Link, id: string, f: Record<string, unknown>, bytes: Uint8Array, deps: Deps): Promise<void> {
   const { db, files, decodeFit } = deps
-  if (!files || !decodeFit || bytes.length > MAX_READ_BYTES) return
+  if (!files || !decodeFit) return
+  const began = (deps.now ?? Date.now)()
   const got = fitDetail(await decodeFit(bytes))
+  // how long reads take, so the budget can be tuned (no rider data)
+  console.log(`[garmin] read a ${Math.round(bytes.length / 1024)} KB FIT file in ${(deps.now ?? Date.now)() - began} ms`)
   if (!got) return
   const path = `${link.userId}/${fitDetailPath(id)}`
   await db.rpc('garmin_detail_kept', { p_user: link.userId, p_path: path })
   try {
     await files.put(path, await gzipJson(got.file))
   } catch {
-    await db.rpc('garmin_files_gone', { p_paths: [path] }).catch(() => undefined)
+    // left listed: a copy stored before may still be there, and the sweep must still find it
     return
   }
   if (!(await stillLinked(garminUser, link, deps))) {

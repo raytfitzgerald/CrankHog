@@ -3,9 +3,9 @@
 // serves it on Deno.
 //
 // - The summary's other numbers (`summaryExtras`): active calories, average and top speed and pace, bike, run and
-//   swim cadence, steps, active lengths, the climbing lost, the device clock's offset, and where it started (GPS:
-//   kept in the rider's own account, never shared). Wheelchair pushes and push cadence are left out, as they are from
-//   health (a disability-related detail, left out at review).
+//   swim cadence, steps, active lengths, the climbing lost and the device clock's offset. Where it started isn't kept
+//   on the row (the track's first point has it, in the rider's own storage). Wheelchair pushes and push cadence are
+//   left out, as they are from health (a disability-related detail, left out at review).
 // - The details' samples (`samplesDetail`): the seconds spent at each heart rate (`hrHist`, on the row, so the exact
 //   time in each zone can be worked out against whatever zones the rider has, now or later: Hogbucks pays by it), and
 //   the samples themselves as a compact streams file in the rider's own storage (`garmin/detail/<id>.json.gz`: time,
@@ -76,9 +76,6 @@ export function summaryExtras(a: Record<string, unknown>): Record<string, unknow
     steps: int(a.steps, 0, 2_000_000),
     lengths: int(a.numberOfActiveLengths, 0, 20_000),
     lossM: dp(within(a.totalElevationLossInMeters, 0, 100_000), 1),
-    // where it started: the rider's own, for their own map; never shared (core/sport/garmin-activity.ts)
-    startLat: dp(within(a.startingLatitudeInDegree, -90, 90), 5),
-    startLon: dp(within(a.startingLongitudeInDegree, -180, 180), 5),
     webUpload: a.isWebUpload === true ? true : null,
   })
 }
@@ -411,7 +408,10 @@ function lengthOf(l: Record<string, unknown>, origin: number): Record<string, un
   })
 }
 
-/** Garmin's own time in its zones, for a session (FIT time_in_zone that refers to one). */
+/**
+ * Garmin's own time in its zones for a session (FIT time_in_zone that refers to one), with each zone's top: never the
+ * watch's own heart-rate settings or FTP that the same message carries.
+ */
 function zonesOf(z: Record<string, unknown>, sessionStarts: readonly number[]): Record<string, unknown> | null {
   if (z.reference_mesg !== 'session' && z.reference_mesg !== 18) return null
   const secs = (v: unknown) => (Array.isArray(v) ? v.slice(0, 12).map((x) => int(x, 0, ZONE_SECONDS) ?? 0) : null)
@@ -426,10 +426,6 @@ function zonesOf(z: Record<string, unknown>, sessionStarts: readonly number[]): 
     hrTop: tops(z.hr_zone_high_boundary, 255),
     pwS,
     pwTop: tops(z.power_zone_high_boundary, 4000),
-    maxHr: int(z.max_heart_rate, 1, 255),
-    restHr: int(z.resting_heart_rate, 1, 255),
-    lthr: int(z.threshold_heart_rate, 1, 255),
-    ftp: int(z.functional_threshold_power, 1, 4000),
   })
 }
 

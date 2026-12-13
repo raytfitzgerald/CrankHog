@@ -18,13 +18,13 @@
 import { SAME_ACTIVITY_MS, sameRide, type RideSpan } from './intervals-activity'
 import { groupOfFitSport, groupOfIntervalsType, type SportGroup } from './group'
 import { readHrHist, type HrHist } from './garmin-detail'
+import { stableStringify } from '../cloud/hash'
 
 /**
  * What a Garmin activity carries past the basics (since CrankHog reads activities in full, December 2026; server
  * handler-detail.ts): the summary's other numbers as Garmin gave them, the seconds at each heart rate, which of the
  * server's detail files it has (core/sport/garmin-detail.ts reads them), and its FIT session's numbers. Every one
- * optional: an activity from before has none, a manual one few. `start` is where it started: the rider's own, for
- * their own map, never shared or sent to the coach or Claude.
+ * optional: an activity from before has none, a manual one few. Never a position: the track stays in its file.
  */
 export interface GarminExtras {
   /** The device clock's offset from UTC at the start, s. */
@@ -47,7 +47,6 @@ export interface GarminExtras {
   lengths?: number
   /** Metres descended. */
   lossM?: number
-  start?: { lat: number; lon: number }
   /** Seconds at each heart rate, from the samples: what Hogbucks pays the exact time in each zone by. */
   hrHist?: HrHist
   lapCount?: number
@@ -328,11 +327,11 @@ export function sameActivity(group: SportGroup, startedAt: number, seconds: numb
 }
 
 const FIELDS = ['startedAt', 'sport', 'name', 'movingS', 'distanceM', 'avgHr', 'maxHr', 'hrLoad', 'icuLoad', 'group', 'climbM', 'elapsedS', 'avgW', 'npW', 'eftpW', 'indoor', 'device', 'garminParentId', 'garminLoad'] as const
-/** Fields holding an object, compared by what's in them. */
+/** Fields holding an object, compared by what's in them, whatever order the keys came back in (jsonb reorders them). */
 const OBJECT_FIELDS = ['trainingEffect', 'garmin'] as const
 
 const unchanged = (stored: StoredForGarmin, next: GarminRow) =>
-  FIELDS.every((k) => (stored[k] ?? null) === (next[k] ?? null)) && OBJECT_FIELDS.every((k) => JSON.stringify(stored[k] ?? null) === JSON.stringify(next[k] ?? null))
+  FIELDS.every((k) => (stored[k] ?? null) === (next[k] ?? null)) && OBJECT_FIELDS.every((k) => stableStringify(stored[k] ?? null) === stableStringify(next[k] ?? null))
 
 const round = (v: number | null) => (v !== null && Number.isFinite(v) && v > 0 ? Math.round(v) : null)
 
@@ -525,16 +524,13 @@ function within(v: unknown, lo: number, hi: number): number | null {
   return typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi ? v : null
 }
 
-/** GarminExtras from a server row: each number only if it's one, where it started only as a pair, nothing made up. */
+/** GarminExtras from a server row: each number only if it's one, nothing made up (a position, if a row has one, is left out). */
 function readExtras(o: Record<string, unknown>): GarminExtras {
   const out: GarminExtras = {}
   for (const k of EXTRA_NUMBERS) {
     const v = o[k]
     if (typeof v === 'number' && Number.isFinite(v)) out[k] = v
   }
-  const lat = within(o.startLat, -90, 90)
-  const lon = within(o.startLon, -180, 180)
-  if (lat !== null && lon !== null && !(lat === 0 && lon === 0)) out.start = { lat, lon }
   if (typeof o.stroke === 'string' && /^[A-Za-z0-9_ -]{1,40}$/.test(o.stroke)) out.stroke = o.stroke
   const hrHist = readHrHist(o.hrHist)
   if (hrHist) out.hrHist = hrHist

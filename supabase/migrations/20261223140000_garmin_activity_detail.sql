@@ -33,8 +33,10 @@ begin
   on conflict (path) do update set stored_at = now(), user_id = excluded.user_id, keep = 'linked';
 end $$;
 
--- Files to delete: FIT files past their 30 days, and every file of a rider who isn't connected or took back
--- activities (replacing *_garmin_fixes.sql's, which let every file go at 30 days).
+-- Files to delete: FIT files past their 30 days, every file of a rider who isn't connected or took back activities,
+-- and a detail file stored before the rider's connection began (left by an earlier one whose drop failed, or an
+-- account switch: its row went with that connection) (replacing *_garmin_fixes.sql's, which let every file go at 30
+-- days).
 create or replace function public.garmin_files_due(p_limit integer)
 returns table (path text)
 language sql stable security definer set search_path = '' as $$
@@ -44,6 +46,7 @@ language sql stable security definer set search_path = '' as $$
    where (f.keep = 'days' and f.stored_at < now() - interval '30 days')
       or l.user_id is null
       or not ('ACTIVITY_EXPORT' = any (l.permissions))
+      or (f.keep = 'linked' and f.stored_at < l.connected_at)
    order by f.stored_at
    limit least(greatest(p_limit, 1), 1000);
 $$;

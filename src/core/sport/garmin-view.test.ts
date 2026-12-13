@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { cadenceOf, feelWords, garminTiles, paceText, runCadenceFactor, strokeWords, type TileInput } from './garmin-view'
 
-const run: TileInput = { group: 'run', movingS: 3600, elapsedS: 3720, distanceM: 12_000, avgHr: 150, maxHr: 171, avgW: null, npW: null, climbM: 80, trainingEffect: { aerobic: 3.4, anaerobic: 0.8 }, garminLoad: 143, extras: { kcal: 812, avgSpeed: 3.333, maxSpeed: 4.5, avgRunCad: 86, maxRunCad: 95, steps: 10_320, lossM: 78, gct: 251, gctBal: 49.6, vo: 85.3, vr: 7.9, stride: 1.12, avgTemp: 18.5, minTemp: 16, maxTemp: 21, rpe: 7, feel: 75, start: { lat: 36.85, lon: -76.29 } } }
+const run: TileInput = { group: 'run', movingS: 3600, elapsedS: 3720, distanceM: 12_000, avgHr: 150, maxHr: 171, avgW: null, npW: null, climbM: 80, trainingEffect: { aerobic: 3.4, anaerobic: 0.8 }, garminLoad: 143, extras: { kcal: 812, avgSpeed: 3.333, maxSpeed: 4.5, avgRunCad: 86, maxRunCad: 95, steps: 10_320, lossM: 78, gct: 251, gctBal: 49.6, vo: 85.3, vr: 7.9, stride: 1.12, avgTemp: 18.5, minTemp: 16, maxTemp: 21, rpe: 7, feel: 75 } }
 
 describe('pace and speed', () => {
   it('says a run’s pace a kilometre or mile, a swim’s a 100 m or yd, a ride’s speed', () => {
@@ -30,7 +30,7 @@ describe('run cadence', () => {
 })
 
 describe('the tiles', () => {
-  it('shows a run’s numbers, running dynamics and how it felt, and never where it started', () => {
+  it('shows a run’s numbers, running dynamics and how it felt', () => {
     const tiles = garminTiles(run, 'metric', 'kmh')
     expect(Object.fromEntries(tiles.map(([k, v, sub]) => [k, sub ? `${v} | ${sub}` : v]))).toEqual({
       'Moving time': '1:00:00 | 1:02:00 in all',
@@ -49,7 +49,6 @@ describe('the tiles', () => {
       Temperature: '18.5 °C | 16 to 21 °C',
       'How it felt': '7 of 10 | Strong',
     })
-    expect(JSON.stringify(tiles)).not.toContain('36.85')
   })
 
   it('shows a pool swim’s pool, lengths and strokes, in yards where the pool is in yards', () => {

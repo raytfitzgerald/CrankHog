@@ -10,7 +10,7 @@
 // each zone by. Pure: the History page (renderer features/garmin/) and the earn pass read these.
 //
 // GPS is the rider's alone: the track is read only for their own map, under the Real map rules for their own
-// routes, and never goes to friends, crews, watchers, the coach or Claude.
+// routes, and never goes to friends, crews, watchers, the coach or Claude. The row keeps no position at all.
 
 /** The files' layout this build reads (handler-detail.ts DETAIL_VERSION); a newer one is left unread. */
 export const DETAIL_VERSION = 1
@@ -235,10 +235,6 @@ export interface FitZones {
   hrTop: number[] | null
   pwS: number[] | null
   pwTop: number[] | null
-  maxHr: number | null
-  restHr: number | null
-  lthr: number | null
-  ftp: number | null
 }
 
 /** Running dynamics second by second (vertical oscillation mm, ground contact ms, stride cm, vertical ratio %). */
@@ -338,7 +334,7 @@ function lengthOf(o: Record<string, unknown>, origin: number): FitLength | null 
 }
 
 function zonesOf(o: Record<string, unknown>): FitZones {
-  return { session: isNum(o.session) ? o.session : 0, hrS: nums(o.hrS), hrTop: nums(o.hrTop), pwS: nums(o.pwS), pwTop: nums(o.pwTop), maxHr: n(o.maxHr), restHr: n(o.restHr), lthr: n(o.lthr), ftp: n(o.ftp) }
+  return { session: isNum(o.session) ? o.session : 0, hrS: nums(o.hrS), hrTop: nums(o.hrTop), pwS: nums(o.pwS), pwTop: nums(o.pwTop) }
 }
 
 function dynamicsOf(v: unknown, origin: number): RunDynamics | null {

@@ -31,7 +31,7 @@ function runSamples(n: number) {
 const unzip = (b: Uint8Array) => JSON.parse(strFromU8(gunzipSync(b))) as unknown
 
 describe('the summary’s other numbers', () => {
-  it('keeps calories, speed and pace, cadence, steps, lengths, the climbing lost, the clock and where it started', () => {
+  it('keeps calories, speed and pace, cadence, steps, lengths, the climbing lost and the clock, never where it started', () => {
     const a = {
       startTimeOffsetInSeconds: -18_000,
       activeKilocalories: 448,
@@ -70,19 +70,17 @@ describe('the summary’s other numbers', () => {
       steps: 5022,
       lengths: 40,
       lossM: 22,
-      startLat: 51.05323,
-      startLon: -114.06880,
     })
   })
 
-  it('leaves out what can’t be: a negative calorie count, a speed of light, a latitude past the pole', () => {
-    expect(summaryExtras({ activeKilocalories: -5, maxSpeedInMetersPerSecond: 3e8, startingLatitudeInDegree: 91, startingLongitudeInDegree: 10 })).toEqual({ startLon: 10 })
+  it('leaves out what can’t be: a negative calorie count, a speed of light', () => {
+    expect(summaryExtras({ activeKilocalories: -5, maxSpeedInMetersPerSecond: 3e8, steps: 10 })).toEqual({ steps: 10 })
   })
 
-  it('reads back on the device, where it started only as a pair', () => {
+  it('reads back on the device, with no position on the row', () => {
     const row = summaryRow({ activityId: 5, activityType: 'RUNNING', startTimeInSeconds: T0, durationInSeconds: 60, activeKilocalories: 300, startingLatitudeInDegree: 51.05, startingLongitudeInDegree: -114.07, steps: 100 })!
-    expect(readGarminSummary(row)!.extras).toEqual({ kcal: 300, steps: 100, start: { lat: 51.05, lon: -114.07 } })
-    expect(readGarminSummary({ ...row, startLon: undefined })!.extras).toEqual({ kcal: 300, steps: 100 })
+    expect(JSON.stringify(row)).not.toContain('51.05')
+    expect(readGarminSummary(row)!.extras).toEqual({ kcal: 300, steps: 100 })
   })
 })
 
@@ -226,7 +224,9 @@ describe('the FIT file', () => {
     const got = fitDetail(fit)!
     expect(got.sessions[0]).toMatchObject({ te: 3.4, teAn: 1.2, garminLoad: 143, vo: 85.3, gct: 251, gctBal: 49.6, vr: 7.9, stride: 1.23, avgTemp: 21, rpe: 7, feel: 75, sweatMl: 640 })
     const back = readFitFile(JSON.parse(JSON.stringify(got.file)))!
-    expect(back.zones).toEqual([{ session: 0, hrS: [60, 600, 1800, 900, 240, 0], hrTop: [101, 119, 139, 163, 179, 199], pwS: null, pwTop: null, maxHr: 199, restHr: null, lthr: 177, ftp: null }])
+    // Garmin's zone times and edges, never the watch's own heart-rate settings that come with them
+    expect(back.zones).toEqual([{ session: 0, hrS: [60, 600, 1800, 900, 240, 0], hrTop: [101, 119, 139, 163, 179, 199], pwS: null, pwTop: null }])
+    expect(JSON.stringify(got.file)).not.toContain('177')
     expect(back.laps[0]).toMatchObject({ distM: 10_000, kind: 'active', trigger: 'distance', vo: 85, gct: 250, stride: 1.23 })
     expect(Array.from(back.dynamics!.vo!)).toEqual([80, 81, 82])
     expect(Array.from(back.dynamics!.stride!)).toEqual([120, 120, 120])
@@ -414,5 +414,86 @@ describe('the webhook', () => {
       { activityId: '101', start: T0 + 5, te: 2.1, fitParent: 1 },
       { activityId: '102', start: T0 + 1900, te: 3.9, fitParent: 1 },
     ])
+  })
+
+  // the review: a November run renamed after connecting today came again with its track, stored with no row to say so
+  it('stores nothing of an activity from before the rider connected: no samples, no FIT file', async () => {
+    const s = store()
+    const later = [{ garmin_user_id: 'g1', user_id: UID, permissions: ALL, connected_at: new Date((T0 + 3600) * 1000).toISOString() }]
+    const { db, calls } = fakeDb({ garmin_links_of: later })
+    let reads = 0
+    const decodeFit = async () => {
+      reads++
+      return {}
+    }
+    const details = { userId: 'g1', activityId: 77, summary: { activityType: 'RUNNING', startTimeInSeconds: T0, durationInSeconds: 60 }, samples: runSamples(60) }
+    const file = { userId: 'g1', summaryId: '77-file', activityId: 77, fileType: 'FIT', activityType: 'RUNNING', startTimeInSeconds: T0, callbackURL: 'https://apis.garmin.com/f?id=77', manual: false }
+    const fetchImpl = (async () => new Response(new Uint8Array([1]))) as typeof fetch
+    await handle(push({ activityDetails: [details], activityFiles: [file] }), { app, db, files: s.files, fetch: fetchImpl, now: () => NOW, decodeFit })
+    expect(s.bytes.size).toBe(0)
+    expect(reads).toBe(0)
+    expect(calls.map((c) => c.fn)).not.toContain('garmin_detail_kept')
+    // its row still goes to the database, which refuses it as from before the connection
+    expect(putRows(calls)[0]!.detail).toBeUndefined()
+  })
+
+  // the review: a storage failure took the push's summaries with it, and Garmin doesn't send them again
+  it('keeps a push’s summaries when storing their samples fails', async () => {
+    const files: FileStore = {
+      put: async () => undefined,
+      list: async () => [],
+      remove: async () => {
+        throw new Error('storage down')
+      },
+    }
+    let looks = 0
+    const { db, calls } = fakeDb({ garmin_links_of: () => (looks++ === 0 ? [{ garmin_user_id: 'g1', user_id: UID, permissions: ALL }] : []) })
+    await handle(push({ activityDetails: [{ userId: 'g1', activityId: 77, summary: { activityType: 'RUNNING', startTimeInSeconds: T0, durationInSeconds: 60 }, samples: runSamples(60) }] }), { app, db, files })
+    expect(putRows(calls).map((r) => r.activityId)).toEqual(['77'])
+  })
+
+  it('leaves a detail file listed when Storage refuses it, a copy stored before may still be there', async () => {
+    const files: FileStore = {
+      put: async () => {
+        throw new Error('storage down')
+      },
+      list: async () => [],
+      remove: async () => undefined,
+    }
+    const { db, calls } = fakeDb()
+    await handle(push({ activityDetails: [{ userId: 'g1', activityId: 77, summary: { activityType: 'RUNNING', startTimeInSeconds: T0, durationInSeconds: 60 }, samples: runSamples(60) }] }), { app, db, files })
+    expect(calls.map((c) => c.fn)).toContain('garmin_detail_kept')
+    expect(calls.map((c) => c.fn)).not.toContain('garmin_files_gone')
+    expect(putRows(calls)[0]!.detail).toBeUndefined()
+  })
+
+  // the review: four riders' week of files read side by side could run the function past its CPU time
+  it('reads one FIT file at a time, none over 5 MB, and only so many bytes a push; the rest are kept unread', async () => {
+    const s = store()
+    const riders = ['g1', 'g2', 'g3']
+    const { db } = fakeDb({
+      garmin_links_of: (a: Record<string, unknown>) => (a.p_garmin_users as string[]).filter((g) => riders.includes(g)).map((g) => ({ garmin_user_id: g, user_id: `${riders.indexOf(g) + 1}`.repeat(8) + UID.slice(8), permissions: ALL, connected_at: '2026-12-01T00:00:00Z' })),
+    })
+    let reading = 0
+    let most = 0
+    const sizes: number[] = []
+    const decodeFit = async (b: Uint8Array) => {
+      reading++
+      most = Math.max(most, reading)
+      sizes.push(b.length)
+      await new Promise((r) => setTimeout(r, 5))
+      reading--
+      return { sessions: [{ start_time: new Date(T0 * 1000), sport: 'running', total_training_effect: 3 }] }
+    }
+    // each rider sends three 3 MB files and one 6 MB one: 12 MB a push is read, the 6 MB ones never
+    const sizeOf = (id: number) => (id % 4 === 3 ? 6_000_000 : 3_000_000)
+    const fetchImpl = (async (u: string) => new Response(new Uint8Array(sizeOf(Number(new URL(u).searchParams.get('id')))))) as typeof fetch
+    const fileList = riders.flatMap((g, r) => [0, 1, 2, 3].map((k) => ({ userId: g, summaryId: `${r * 4 + k}-file`, activityId: r * 4 + k, fileType: 'FIT', activityType: 'RUNNING', startTimeInSeconds: T0, callbackURL: `https://apis.garmin.com/f?id=${r * 4 + k}`, manual: false })))
+    await handle(push({ activityFiles: fileList }), { app, db, files: s.files, fetch: fetchImpl, now: () => NOW, decodeFit })
+    expect(most).toBe(1)
+    expect(sizes.every((x) => x <= 5_000_000)).toBe(true)
+    expect(sizes.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(12_000_000)
+    // every file kept for its 30 days, read or not
+    expect([...s.bytes.keys()].filter((p) => p.endsWith('.fit'))).toHaveLength(12)
   })
 })

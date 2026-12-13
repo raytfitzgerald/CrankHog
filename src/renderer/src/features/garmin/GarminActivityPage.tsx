@@ -99,7 +99,7 @@ export function ActivityView({ a, detail }: { a: OtherActivity; detail: GarminDe
           </div>
         ))}
       </div>
-      {detail === null && a.garmin?.files && <p className="mt-4 text-sm text-ink-faint">Reading the rest from Garmin…</p>}
+      {detail === null && a.garmin?.files && <p className="mt-4 text-sm text-ink-faint">Reading the rest from your account…</p>}
       {detail?.problem && (
         <p className="mt-4 text-sm text-ink-dim" data-testid="garmin-detail-problem">
           {detail.problem === 'offline' ? 'The charts and map come from your account: they’ll show once you’re online.' : 'The charts and map couldn’t be read just now. Try again later.'}
@@ -151,11 +151,12 @@ function ActivityCharts({ g, fit, a, group }: { g: GarminStreams; fit: GarminFit
     { key: 'power', label: 'Power', unit: 'W', colorVar: '--color-power', x: rows.x, values: rows.cols.power },
     { key: 'cadence', label: 'Cadence', unit: cadenceOf(a.garmin ?? {}, a.movingS, group)?.unit ?? (group === 'ride' ? 'rpm' : 'spm'), colorVar: '--color-cadence', x: rows.x, values: rows.cols.cadence },
     { key: 'elevation', label: 'Elevation', unit: elevationUnit(units), colorVar: '--color-ink-faint', x: rows.x, values: rows.cols.elevation, wash: true },
-    { key: 'temperature', label: 'Temperature', unit: tempUnit(units), colorVar: '--color-warn', x: rows.x, values: rows.cols.temperature },
+    { key: 'temperature', label: 'Temperature', unit: tempUnit(units), colorVar: '--color-wbal', x: rows.x, values: rows.cols.temperature },
     ...(dyn
       ? [
-          { key: 'gct', label: 'Ground contact', unit: 'ms', colorVar: '--color-wbal', x: dyn.x, values: dyn.cols.gct },
-          { key: 'vo', label: 'Vertical oscillation', unit: 'cm', colorVar: '--color-azure', x: dyn.x, values: dyn.cols.vo },
+          // the brand's series colours, one metric a chart
+          { key: 'gct', label: 'Ground contact', unit: 'ms', colorVar: '--color-cadence', x: dyn.x, values: dyn.cols.gct },
+          { key: 'vo', label: 'Vertical oscillation', unit: 'cm', colorVar: '--color-speed', x: dyn.x, values: dyn.cols.vo },
         ]
       : []),
   ].filter((p) => p.values && p.values.some((v) => v !== null))
@@ -163,7 +164,7 @@ function ActivityCharts({ g, fit, a, group }: { g: GarminStreams; fit: GarminFit
   if (panels.length === 0) return null
   return (
     <Card className="mt-4">
-      <CardHeader title="The activity" subtitle="Hover to read every metric at one moment." />
+      <CardHeader title="The activity" subtitle="Point at or tap a moment to read every metric there." />
       <CardBody className="space-y-1" data-testid="garmin-charts">
         {panels.map((p, i) => (
           <div key={p.key}>

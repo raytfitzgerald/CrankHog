@@ -78,7 +78,7 @@ const run: OtherActivity = {
   source: 'garmin',
   group: 'run',
   garminId: '77',
-  garmin: { kcal: 812, avgSpeed: 3.333, avgRunCad: 86, steps: 10_320, start: { lat: 36.85, lon: -76.29 }, hrHist: { lo: 130, s: [1800, ...new Array(41).fill(0), 1800] }, files: { streams: 1, fit: 1 } },
+  garmin: { kcal: 812, avgSpeed: 3.333, avgRunCad: 86, steps: 10_320, hrHist: { lo: 130, s: [1800, ...new Array(41).fill(0), 1800] }, files: { streams: 1, fit: 1 } },
 }
 
 beforeEach(async () => {
@@ -98,7 +98,7 @@ afterEach(() => {
 })
 
 describe('a Garmin activity’s page', () => {
-  it('shows its numbers credited to Garmin and the device, its charts, laps and route, and never where it started in words', async () => {
+  it('shows its numbers credited to Garmin and the device, its charts, laps and route', async () => {
     await db().activities.put(run)
     render(<GarminActivityPage />)
     await screen.findByTestId('garmin-activity')
@@ -107,7 +107,6 @@ describe('a Garmin activity’s page', () => {
     expect(tiles).toMatch(/Training Effect3\.4aerobic, 0\.8 anaerobic/)
     expect(tiles).toMatch(/Cadence172 spm/)
     expect(tiles).toMatch(/Calories812 kcal/)
-    expect(tiles).not.toMatch(/36\.85/)
     await screen.findByTestId('garmin-charts')
     for (const label of ['Heart rate', 'Pace', 'Cadence', 'Elevation']) expect(screen.getByRole('img', { name: `${label} over the activity` })).toBeTruthy()
     expect(screen.getAllByRole('row', { name: /^\d/ }).length).toBeGreaterThan(0)

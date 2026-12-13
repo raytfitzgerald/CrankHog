@@ -287,15 +287,15 @@ describe('everything else Garmin sends', () => {
     expect(p.put[0]).toMatchObject({
       trainingEffect: { aerobic: 3.4, anaerobic: 0.8 },
       garminLoad: 143,
-      garmin: { kcal: 812, avgSpeed: 3.33, avgRunCad: 86, steps: 10_300, vo: 85.3, start: { lat: 36.85, lon: -76.29 }, stroke: 'freestyle', hrHist: { lo: 140, s: [1800, 1800] }, files: { streams: 1, fit: 1 } },
+      garmin: { kcal: 812, avgSpeed: 3.33, avgRunCad: 86, steps: 10_300, vo: 85.3, stroke: 'freestyle', hrHist: { lo: 140, s: [1800, 1800] }, files: { streams: 1, fit: 1 } },
     })
+    // a row from a server that once kept where it started: never on the device
     expect(JSON.stringify(p.put[0])).not.toContain('junk')
+    expect(JSON.stringify(p.put[0])).not.toContain('36.85')
   })
 
-  it('leaves the extras off an activity from before, and a lone half of a position out', () => {
+  it('leaves the extras off an activity from before, and anything malformed out', () => {
     expect(plan([readGarminSummary(row)!]).put[0]).not.toHaveProperty('garmin')
-    expect(readGarminSummary({ ...row, startLat: 36.85 })!.extras).toEqual({})
-    expect(readGarminSummary({ ...row, startLat: 0, startLon: 0 })!.extras).toEqual({})
     expect(readGarminSummary({ ...row, hrHist: { lo: 140, s: [-1] } })!.extras).toEqual({})
   })
 
@@ -307,8 +307,10 @@ describe('everything else Garmin sends', () => {
     const withDetails = plan([readGarminSummary({ ...row, hrHist: { lo: 140, s: [3600] }, detail: 1 })!], [stored])
     expect(withDetails.counts.updated).toBe(1)
     const stored2 = { ...withDetails.put[0]!, source: 'garmin' as const }
-    // a stored copy round-tripped through sync compares the same
+    // a stored copy round-tripped through sync compares the same, even with its keys in another order (jsonb sorts them)
     expect(plan([readGarminSummary({ ...row, hrHist: { lo: 140, s: [3600] }, detail: 1 })!], [JSON.parse(JSON.stringify(stored2))]).counts.unchanged).toBe(1)
+    const reordered = { ...stored2, garmin: Object.fromEntries(Object.entries(stored2.garmin!).reverse()) }
+    expect(plan([readGarminSummary({ ...row, hrHist: { lo: 140, s: [3600] }, detail: 1 })!], [reordered]).counts.unchanged).toBe(1)
     expect(plan([readGarminSummary({ ...row, hrHist: { lo: 140, s: [3600] }, detail: 1, te: 2.9 })!], [stored2]).counts.updated).toBe(1)
   })
 })

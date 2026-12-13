@@ -14,7 +14,6 @@
 // <project>/functions/v1/garmin-oauth/webhook/<GARMIN_WEBHOOK_SECRET>. The hourly sweep (pg_cron, migration
 // *_garmin_fixes.sql) calls <project>/functions/v1/garmin-oauth/sweep/<GARMIN_SWEEP_SECRET>, kept in
 // Vault as 'garmin.sweep_url'. Setup notes: docs/CLOUD.md, "Garmin Connect".
-import FitParser from 'npm:fit-file-parser@6.1.2'
 import { handle, type Db, type FileStore } from './handler.ts'
 import type { ParsedFit } from './handler-detail.ts'
 
@@ -84,7 +83,8 @@ const files: FileStore = {
     const out: { name: string; createdAt: number }[] = []
     for (let offset = 0; ; ) {
       const res = await fetch(`${url}/storage/v1/object/list/${BUCKET}`, { method: 'POST', headers: { ...serviceHeaders, 'content-type': 'application/json' }, body: JSON.stringify({ prefix, limit: 1000, offset }) })
-      if (!res.ok) return out
+      // never a part of the list: a drop that read half would leave the rest behind for good
+      if (!res.ok) throw new Error(`storage list: ${res.status}`)
       const rows = (await res.json()) as { name?: unknown; id?: unknown; created_at?: unknown }[]
       if (!Array.isArray(rows) || rows.length === 0) return out
       for (const r of rows) if (typeof r.name === 'string' && r.id) out.push({ name: r.name, createdAt: typeof r.created_at === 'string' ? Date.parse(r.created_at) : 0 })
@@ -97,8 +97,10 @@ const files: FileStore = {
   },
 }
 
-// Garmin's FIT files, read as the apps read them (fit-file-parser, 'list' mode), for what only the file holds
+// Garmin's FIT files, read as the apps read them (fit-file-parser, 'list' mode), for what only the file holds; loaded
+// only when a file comes, so sign-ins and status calls never pay for it
 const decodeFit = async (bytes: Uint8Array): Promise<ParsedFit> => {
+  const { default: FitParser } = await import('npm:fit-file-parser@6.1.2')
   const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
   return (await new FitParser({ mode: 'list', force: true }).parseAsync(ab)) as ParsedFit
 }

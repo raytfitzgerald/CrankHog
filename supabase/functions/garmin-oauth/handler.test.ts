@@ -327,7 +327,7 @@ describe('webhook', () => {
     expect(sameSecret('short', 'short')).toBe(false)
   })
 
-  it('answers 200 first and keeps each activity’s numbers, where it started included', async () => {
+  it('answers 200 first and keeps each activity’s numbers, never where it started', async () => {
     const { db, calls } = fakeDb(known)
     const deferred: Promise<unknown>[] = []
     const res = await handle(push({ activities: [summary] }), { app, db, defer: (p) => deferred.push(p) })
@@ -336,8 +336,10 @@ describe('webhook', () => {
     expect(calls.map((c) => c.fn)).toEqual(['garmin_links_of', 'garmin_put_activities'])
     expect(calls[1]!.args).toEqual({
       p_garmin_user: 'g-user-1',
-      p_rows: [{ offsetS: -18_000, startLat: 36.85, startLon: -76.29, activityId: '5001968355', type: 'RUNNING', name: 'Norfolk Running', start: 1_797_058_800, durationS: 2500, distanceM: 8000.5, avgHr: 150, maxHr: 171, climbM: 40, device: 'Forerunner 965', manual: false, parent: false }],
+      p_rows: [{ offsetS: -18_000, activityId: '5001968355', type: 'RUNNING', name: 'Norfolk Running', start: 1_797_058_800, durationS: 2500, distanceM: 8000.5, avgHr: 150, maxHr: 171, climbM: 40, device: 'Forerunner 965', manual: false, parent: false }],
     })
+    // the track's first point has it, in the rider's own storage; the row never does
+    expect(JSON.stringify(calls)).not.toContain('36.85')
   })
 
   it('costs one look-up for Garmin users not connected here, however many a push names', async () => {
@@ -604,7 +606,7 @@ describe('ride files', () => {
     }
     return { files, put, removed, bytes }
   }
-  const push = (extra: Record<string, unknown> = {}) => ({ userId: 'g1', summaryId: '9-file', activityId: 9, fileType: 'FIT', activityType: 'ROAD_BIKING', callbackURL: 'https://apis.garmin.com/wellness-api/rest/activityFile?id=9&token=t', manual: false, ...extra })
+  const push = (extra: Record<string, unknown> = {}) => ({ userId: 'g1', summaryId: '9-file', activityId: 9, fileType: 'FIT', activityType: 'ROAD_BIKING', startTimeInSeconds: NOW2 / 1000 - 7200, callbackURL: 'https://apis.garmin.com/wellness-api/rest/activityFile?id=9&token=t', manual: false, ...extra })
 
   it('fetches an outdoor ride’s file into the rider’s storage, lists it, and lets ones past 30 days go', async () => {
     const s = store([{ name: 'old.fit', createdAt: NOW2 - 31 * 86_400_000 }, { name: 'new.fit', createdAt: NOW2 - 86_400_000 }])
@@ -618,7 +620,8 @@ describe('ride files', () => {
     expect(calls.find((c) => c.fn === 'garmin_file_kept')!.args).toEqual({ p_user: UID, p_path: `${UID}/garmin/9.fit` })
   })
 
-  it('lists a file before storing it, and unlists it when Storage refuses it', async () => {
+  // the review: unlisting it lost a copy stored before, which the sweep could then never find
+  it('lists a file before storing it, and leaves it listed when Storage refuses it', async () => {
     const order: string[] = []
     const files: FileStore = {
       put: async () => {
@@ -631,7 +634,7 @@ describe('ride files', () => {
     const { db, calls } = fakeDb({ ...connected(), garmin_file_kept: () => void order.push('kept') })
     await keepRideFile(push(), { app, db, files, fetch: fakeGarmin(() => new Response(new Uint8Array([1]))).fetchImpl, now: () => NOW2 })
     expect(order).toEqual(['kept', 'put'])
-    expect(calls.find((c) => c.fn === 'garmin_files_gone')!.args).toEqual({ p_paths: [`${UID}/garmin/9.fit`] })
+    expect(calls.map((c) => c.fn)).not.toContain('garmin_files_gone')
   })
 
   it('fetches every kind of activity’s file, runs and indoor rides too', async () => {
@@ -643,11 +646,12 @@ describe('ride files', () => {
     expect(s.put).toEqual([20, 21, 22, 23].map((id) => `${UID}/garmin/${id}.fit`))
   })
 
-  it('leaves manual entries, a file that isn’t a FIT, links off Garmin’s API host, and a rider without the activities permission', async () => {
+  it('leaves manual entries, a file that isn’t a FIT, links off Garmin’s API host, one from before the rider connected, and a rider without the activities permission', async () => {
     const g = fakeGarmin(() => new Response(new Uint8Array([1])))
     const s = store()
     const db = fakeDb(connected()).db
-    for (const extra of [{ manual: true }, { fileType: 'GPX' }, { callbackURL: 'http://169.254.169.254/latest' }]) {
+    // connected on 1 December: a November activity renamed in Garmin Connect today comes again, file and all
+    for (const extra of [{ manual: true }, { fileType: 'GPX' }, { callbackURL: 'http://169.254.169.254/latest' }, { startTimeInSeconds: Date.UTC(2026, 10, 20) / 1000 }, { startTimeInSeconds: undefined }]) {
       await keepRideFile(push(extra), { app, db, files: s.files, fetch: g.fetchImpl, now: () => NOW2 })
     }
     await keepRideFile(push(), { app, db: fakeDb(connected(['WORKOUT_IMPORT'])).db, files: s.files, fetch: g.fetchImpl, now: () => NOW2 })
