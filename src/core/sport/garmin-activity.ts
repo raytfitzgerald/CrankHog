@@ -429,6 +429,6 @@ export function readGarminSummary(v: unknown): GarminSummary | null {
     avgW: num(o.avgW),
     npW: num(o.npW),
     parent: o.parent === true,
-    parentId: str(o.parentId),
+    ...(str(o.parentId) ? { parentId: str(o.parentId) } : {}),
   }
 }
