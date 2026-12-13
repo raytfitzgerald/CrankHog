@@ -85,6 +85,28 @@ describe.skipIf(!LIVE)('Hogbucks against a local Supabase', () => {
     await expect(h.earn('db:activities', 'short', [0, 0, 0, 0, 0, 0, 3600], 'hr', 170)).rejects.toThrow(/More time in zones/)
   })
 
+  it('refuses a workout under a minute, and pays a minute’s rounding over as the workout’s own length', async () => {
+    const h = api.cheat.community.hogbucks
+    await put('cheat', 'db:activities', 'blink', { startedAt: now - 25 * DAY, movingS: 0.001, maxHr: 200 })
+    expect((await h.earn('db:activities', 'blink', [0, 0, 0, 0, 0, 0, 61], 'hr', 150)).reason).toBe('short')
+    await put('cheat', 'db:activities', 'round', { startedAt: now - 24 * DAY, movingS: 600, maxHr: 160 })
+    const r = await h.earn('db:activities', 'round', [0, 660, 0, 0, 0, 0, 0], 'hr', 170)
+    // 600 s at Z2 is 20 (21 with a carry), never the 22 the extra minute would make
+    expect(r.paid).toBeLessThanOrEqual(21)
+  })
+
+  it('pays only the part of a workout that doesn’t overlap time already paid', async () => {
+    const h = api.cheat.community.hogbucks
+    const at = now - 23 * DAY
+    await put('cheat', 'db:activities', 'first', { startedAt: at, movingS: 3600, maxHr: 160 })
+    await h.earn('db:activities', 'first', [0, 3600, 0, 0, 0, 0, 0], 'hr', 170)
+    // starts 50 minutes in, an hour long: its first 10 minutes were paid already
+    await put('cheat', 'db:activities', 'second', { startedAt: at + 3_000_000, movingS: 3600, maxHr: 160 })
+    const r = await h.earn('db:activities', 'second', [0, 3600, 0, 0, 0, 0, 0], 'hr', 170)
+    expect(r.paid).toBeGreaterThanOrEqual(99)
+    expect(r.paid).toBeLessThanOrEqual(101)
+  })
+
   it('caps what an hour can pay, however hard it says it was', async () => {
     const h = api.cheat.community.hogbucks
     // no heart rate or power: Zone 2 at most
@@ -126,6 +148,12 @@ describe.skipIf(!LIVE)('Hogbucks against a local Supabase', () => {
     expect(again.paid).toBe(paid)
     expect(again.kept).toBe(0)
     expect((await h.me(false))!.balance).toBe(0)
+    // the original restored under its own key is a twin of the copy; with the copy gone it pays again, under its next ref
+    await put('cheat', 'db:activities', 'spend', { startedAt: at, movingS: 30_000, avgHr: 150, maxHr: 170 })
+    expect((await h.earn('db:activities', 'spend', [0, 30_000, 0, 0, 0, 0, 0], 'hr', 170)).reason).toBe('twin')
+    await put('cheat', 'db:activities', 'spend-again', {}, true)
+    const restored = await h.earn('db:activities', 'spend', [0, 30_000, 0, 0, 0, 0, 0], 'hr', 170)
+    expect(restored.ref).toBe('workout:db:activities:spend#2')
   })
 
   it('pays the FTP jackpot only for a real, paid test ride, a little at a time', async () => {
@@ -145,6 +173,14 @@ describe.skipIf(!LIVE)('Hogbucks against a local Supabase', () => {
 
   it('shows friends the meter only while it’s shared, and never the balance or the day they started', async () => {
     expect(await api.friend.community.hogbucks.card(uid.cheat)).toBeNull()
+    // never to a stranger, whatever the card says
+    const stranger = new CloudApi(cfg, memoryStorage())
+    const email = `stranger-${run}@crankhog.test`
+    const at = Date.now()
+    await stranger.sendCode(email)
+    await stranger.verifyCode(email, await codeFor(cfg.mail, email, at))
+    sql(`update public.profiles set card = '{"meter": true}'::jsonb where user_id = '${uid.cheat}'`)
+    expect(await stranger.community.hogbucks.card(uid.cheat)).toBeNull()
     sql(`update public.profiles set card = '{"meter": true}'::jsonb where user_id = '${uid.cheat}'`)
     const card = await api.friend.community.hogbucks.card(uid.cheat)
     expect(card?.earned).toBeGreaterThan(0)

@@ -24,7 +24,7 @@ export function refWorkout(ref: string): { kind: WorkoutKind; key: string } | nu
 }
 
 /** The database's answers that mean asking again won't help: paid already, or never payable. */
-export const FINAL_REASONS: ReadonlySet<string> = new Set(['paid', 'before', 'simulated', 'empty', 'long'])
+export const FINAL_REASONS: ReadonlySet<string> = new Set(['paid', 'before', 'simulated', 'empty', 'short', 'long'])
 
 /** How long to wait before asking again after an answer that may change (or a failure). */
 export const RETRY_MS = { early: 3_600_000, gone: 6 * 3_600_000, error: 30 * 60_000 } as const
@@ -119,7 +119,11 @@ export function remember(m: PassMemory, ref: string, answer: { reason?: string; 
   delete next.later[ref]
   if (answer === null) next.later[ref] = now + RETRY_MS.error
   else if (!answer.reason || FINAL_REASONS.has(answer.reason)) next.done = m.done.includes(ref) ? m.done : [...m.done, ref]
-  else if (answer.reason === 'twin' && answer.twin) next.twins[ref] = answer.twin
+  else if (answer.reason === 'twin' && answer.twin) {
+    // it waits while its other copy stands; and, where that copy isn't on this device to watch, a while besides
+    next.twins[ref] = answer.twin
+    next.later[ref] = now + RETRY_MS.gone
+  }
   else if (answer.reason === 'early') next.later[ref] = now + RETRY_MS.early
   else next.later[ref] = now + RETRY_MS.gone
   return next

@@ -10,8 +10,9 @@
 --   possible, whatever it's told:
 --   - the workout is one of the rider's own synced records (a ride or an
 --     activity, never a simulated ride), dated on or after their start, over
---     by now (a few minutes' give for clocks), no longer than 36 hours, and
---     with no more seconds in zones than it was long;
+--     by now (a few minutes' give for clocks), at least a minute and no longer
+--     than 36 hours, and paid for no more seconds than it was long (a minute's
+--     rounding over is scaled back to its length, more is refused);
 --   - time pays once: the part of a workout that overlaps time already paid
 --     (another workout, from another device or app) pays nothing, and one
 --     that's mostly overlap is the same workout twice (a twin), refused until
@@ -36,9 +37,10 @@
 --   through a trigger that never fails the rider's sync: from the meter in
 --   full, and from the piggy bank too, but never below zero (Ray's rule: only a
 --   lost dare goes negative). What the piggy bank couldn't give back is owed
---   (`owed`), and the next workouts pay it off before anything reaches the
---   piggy bank, so deleting a workout and adding it back (or a copy of it)
---   never makes Hogbucks out of nothing. A record restored under the same key
+--   (`owed`), and whatever comes in next (a workout, the FTP jackpot, the
+--   hog's refund) pays it off before anything reaches the piggy bank, so
+--   deleting a workout and adding it back (or a copy of it) never makes
+--   Hogbucks out of nothing. A record restored under the same key
 --   pays again under a new ref (`…#2`).
 -- - The FTP jackpot (hogbucks_ftp): a test that raises the rider's FTP pays 10
 --   for every watt past the highest yet, but only a test on a real, paid ride
@@ -151,6 +153,26 @@ language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.hogbucks_ledger c where c.user_id = p_user and c.ref = 'clawback:' || p_ref)
 $$;
 
+/**
+ * Pays off what the rider owes from `p_amount` coming in (under `p_ref`): what's withheld goes back as a `repay` row
+ * and comes off `owed`. Returns what was withheld. The caller holds the rider's lock.
+ */
+create or replace function public.hogbucks_pay_owed(p_user uuid, p_amount integer, p_dated timestamptz, p_ref text) returns integer
+language plpgsql security definer set search_path = '' as $$
+declare
+  withheld integer;
+begin
+  select least(w.owed, greatest(p_amount, 0)) into withheld from public.hogbucks_wallets w where w.user_id = p_user;
+  if coalesce(withheld, 0) <= 0 then
+    return 0;
+  end if;
+  update public.hogbucks_wallets set owed = owed - withheld where user_id = p_user;
+  insert into public.hogbucks_ledger (user_id, kind, amount, dated, ref)
+    values (p_user, 'repay', -withheld, p_dated, 'repay:' || p_ref)
+    on conflict (user_id, ref) do nothing;
+  return withheld;
+end $$;
+
 /** The day of the rider's latest paid workout, or their start when they have none. */
 create or replace function public.hogbucks_last_workout(p_user uuid) returns date
 language sql stable security definer set search_path = '' as $$
@@ -232,6 +254,8 @@ begin
     insert into public.hogbucks_ledger (user_id, kind, amount, dated, ref)
       values (p_user, 'fed', -r.amount, r.dated, 'fed:' || r.dated::date)
       on conflict (user_id, ref) do nothing;
+    -- what's owed comes out of it first, as from a workout
+    perform public.hogbucks_pay_owed(p_user, -r.amount, r.dated, 'fed:' || r.dated::date);
   end loop;
 end $$;
 
@@ -339,7 +363,7 @@ $$;
  * 'db:activities'), `p_key` its key, `p_lthr` the LTHR the device worked the zones out with. Says what it paid (and
  * what of it went to what's owed), or why it paid nothing: { paid, kept, ref } or { paid: 0, reason } with reason
  * 'paid' (already), 'before' (the start), 'early' (not over yet, by the database's clock), 'twin' (with the other's
- * ref), 'gone', 'simulated', 'empty' (no moving time) or 'long' (over 36 hours).
+ * ref), 'gone', 'simulated', 'empty' (no moving time), 'short' (under a minute) or 'long' (over 36 hours).
  */
 create or replace function public.hogbucks_earn(p_kind text, p_key text, p_zone_s integer[], p_basis text default null, p_lthr integer default null)
 returns jsonb
@@ -421,6 +445,10 @@ begin
   if moving <= 0 then
     return jsonb_build_object('paid', 0, 'reason', 'empty', 'ref', base_ref);
   end if;
+  -- under a minute: the minute's rounding allowance would be most of it
+  if moving < 60 then
+    return jsonb_build_object('paid', 0, 'reason', 'short', 'ref', base_ref);
+  end if;
   if moving > 36 * 3600 then
     return jsonb_build_object('paid', 0, 'reason', 'long', 'ref', base_ref);
   end if;
@@ -433,9 +461,18 @@ begin
   if ending > now() + interval '5 minutes' then
     return jsonb_build_object('paid', 0, 'reason', 'early', 'ref', base_ref);
   end if;
-  -- a minute's give for rounding; never more seconds in zones than the workout was long
+  -- a minute's give for rounding is scaled back to the workout's length (never paid); more than that is refused
   if total > moving + 60 then
     raise exception 'More time in zones than the workout was long.' using errcode = '22023';
+  end if;
+  if total > moving then
+    adjusted := true;
+    factor := moving / total;
+    total := 0;
+    for i in 1..7 loop
+      z[i] := floor(z[i] * factor);
+      total := total + z[i];
+    end loop;
   end if;
 
   -- time pays once: what overlaps time already paid pays nothing, and mostly overlap is a twin
@@ -507,16 +544,12 @@ begin
   end loop;
   carry := w.carry_milli + floor(milli)::integer;
   paid := carry / 1000;
-  withheld := least(w.owed, paid);
-  update public.hogbucks_wallets set carry_milli = carry % 1000, owed = owed - withheld where user_id = me;
+  update public.hogbucks_wallets set carry_milli = carry % 1000 where user_id = me;
   insert into public.hogbucks_ledger (user_id, kind, amount, earned, dated, span, ref, detail)
     values (me, 'earn', paid, true, started, tstzrange(started, ending), v_ref,
       jsonb_build_object('zone_s', to_jsonb(p_zone_s), 'paid_s', to_jsonb(array(select round(x) from unnest(z) x)), 'basis', p_basis,
         'lthr', p_lthr, 'rates', to_jsonb(c.rates), 'adjusted', adjusted));
-  if withheld > 0 then
-    insert into public.hogbucks_ledger (user_id, kind, amount, dated, ref)
-      values (me, 'repay', -withheld, started, 'repay:' || v_ref);
-  end if;
+  withheld := public.hogbucks_pay_owed(me, paid, started, v_ref);
   perform public.hogbucks_unfeed_hog(me, started);
   return jsonb_build_object('paid', paid, 'kept', paid - withheld, 'ref', v_ref, 'adjusted', adjusted);
 end $$;
@@ -645,6 +678,8 @@ begin
   update public.hogbucks_wallets set ftp_paid_w = mark + gain where user_id = me;
   insert into public.hogbucks_ledger (user_id, kind, amount, dated, ref, detail)
     values (me, 'ftp', paid, to_timestamp(ride_ms / 1000.0), v_ref, jsonb_build_object('from', mark, 'to', mark + gain, 'tested', watts, 'ride', ride_key));
+  -- what's owed comes out of it first, as from a workout
+  perform public.hogbucks_pay_owed(me, paid, to_timestamp(ride_ms / 1000.0), v_ref);
   return jsonb_build_object('paid', paid, 'from', mark, 'to', mark + gain);
 end $$;
 
@@ -691,6 +726,7 @@ drop function if exists public.hogbucks_earn(text, text, integer[], text);
 revoke execute on function public.hogbucks_wallet(uuid) from public, anon, authenticated;
 revoke execute on function public.hogbucks_balance(uuid) from public, anon, authenticated;
 revoke execute on function public.hogbucks_taken_back(uuid, text) from public, anon, authenticated;
+revoke execute on function public.hogbucks_pay_owed(uuid, integer, timestamptz, text) from public, anon, authenticated;
 revoke execute on function public.hogbucks_last_workout(uuid) from public, anon, authenticated;
 revoke execute on function public.hogbucks_feed_hog(uuid) from public, anon, authenticated;
 revoke execute on function public.hogbucks_unfeed_hog(uuid, timestamptz) from public, anon, authenticated;

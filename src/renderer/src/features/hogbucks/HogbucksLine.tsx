@@ -4,7 +4,7 @@ import { BASIS_WORDS, type Earned } from '@core/hogbucks/earn'
 import { workoutRef } from '@core/hogbucks/plan'
 import { payFor, ZONE_SHORT } from '@core/hogbucks/rates'
 import { useCloud } from '../../cloud/runtime'
-import { earnedFor } from '../../hogbucks/earn-pass'
+import { earnedFor, knownPaid } from '../../hogbucks/earn-pass'
 import { useHogbucks } from '../../hogbucks/store'
 import { HogAmount } from './HogCoin'
 
@@ -33,6 +33,8 @@ export function HogbucksLine({ rideId }: { rideId: string }) {
   }, [rideId, signedIn, zones])
   // nothing for a ride from before the rider began earning: it never pays
   if (!signedIn || !me || !earned || startedAt === null || startedAt < me.startedAt) return null
+  // paid, as the list or this device knows (a ride older than the list's newest page)
+  const done = !!paid || knownPaid(workoutRef('db:rides', rideId))
   const amount = paid ? paid.amount : payFor(earned.zoneS, me.rates, me.carryMilli)
   const total = Math.max(1, earned.zoneS.reduce((a, b) => a + b, 0))
   return (
@@ -40,7 +42,7 @@ export function HogbucksLine({ rideId }: { rideId: string }) {
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
         <HogAmount n={amount} sign className="text-lg font-semibold" />
         <span className="text-ink-dim">
-          Hogbucks for this ride{paid ? '' : ', paid once it syncs'} ·{' '}
+          Hogbucks for this ride{done ? '' : ', paid once it syncs'} ·{' '}
           <Link to="/you" search={{ tab: 'hogbucks' }} className="font-semibold text-accent hover:underline">
             Piggy bank
           </Link>

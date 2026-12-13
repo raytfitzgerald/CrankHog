@@ -125,9 +125,11 @@ describe('the earn pass', () => {
     earn.mockClear()
     await runEarnPass()
     expect(earn).not.toHaveBeenCalled()
-    // the ride is deleted (the database takes its pay back): the run is asked again
+    // the ride is deleted (the database takes its pay back): the run is asked again (once the twin's wait is up)
     rides = []
     synced = [inCloud('db:activities', 'twin-run')]
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(NOW + 7 * 3_600_000)
     await runEarnPass()
     expect(earn.mock.calls.map((c) => c[1])).toEqual(['twin-run'])
   })

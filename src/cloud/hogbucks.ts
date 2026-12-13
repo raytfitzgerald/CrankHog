@@ -44,7 +44,7 @@ export interface LedgerRow {
 }
 
 /** Why the database paid nothing for a workout (core/hogbucks/plan.ts says which are final). */
-export type EarnReason = 'paid' | 'before' | 'early' | 'twin' | 'gone' | 'simulated' | 'empty' | 'long'
+export type EarnReason = 'paid' | 'before' | 'early' | 'twin' | 'gone' | 'simulated' | 'empty' | 'short' | 'long'
 
 /**
  * What paying a workout did: paid (and what of it reached the piggy bank, after anything owed), or why not; a twin
