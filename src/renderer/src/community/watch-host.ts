@@ -53,18 +53,31 @@ export interface WatchHostState extends SkyState {
   live: boolean
   /** Open to friends, or closed to anyone new for the rest of this ride (the corner button). */
   open: boolean
-  /** A watcher swapped the coach (a Hogbucks prank): this coach rides and talks in theirs until `until`, ms. */
-  swap: { personaId: string; until: number } | null
+  /** A watcher swapped the coach (a Hogbucks prank): this coach rides and talks in theirs until `until`, ms; `by` who sent it. */
+  swap: { personaId: string; until: number; by: string } | null
   /** The arrival banner beside the road: who's just come to watch and hasn't been greeted (core/hogbucks/arrivals.ts). */
   banner: { ids: string[]; names: string[] } | null
+  /**
+   * A line from what friends sent (a compliment, a coach swap), in the arrival banner's place for NOTE_MS: never the
+   * coach's line or a workout cue, which it would push aside (WatchBanner yields to both).
+   */
+  note: { text: string; at: number } | null
 }
 
-const FRESH: Omit<WatchHostState, keyof SkyState> = { live: false, open: true, swap: null, banner: null }
+const FRESH: Omit<WatchHostState, keyof SkyState> = { live: false, open: true, swap: null, banner: null, note: null }
+
+/** A note from what friends sent stays this long, ms. */
+export const NOTE_MS = 8_000
+/** One compliment said at most this often, ms; the rest wait their turn (up to COMPLIMENTS_WAITING), then are let go. */
+export const COMPLIMENT_GAP_MS = 30_000
+export const COMPLIMENTS_WAITING = 3
+/** Coach swaps a ride takes, at most: past that, the coach stays as they are. */
+export const SWAPS_A_RIDE = 3
 
 export const watchHostStore = createStore<WatchHostState>(() => ({ ...EMPTY_SKY, ...FRESH }))
 export const useWatchHost = <T>(selector: (s: WatchHostState) => T): T => useStore(watchHostStore, selector)
 /** Whether there's an arrival banner to show now (features/watch/WatchBanner.tsx, in the cue banner's place). */
-export const useWatchBannerShown = (): boolean => useStore(watchHostStore, (s) => s.banner !== null)
+export const useWatchBannerShown = (): boolean => useStore(watchHostStore, (s) => s.banner !== null || s.note !== null)
 
 /** What friends watching may have: the watch switches, and what the rider's rides share (heart rate, FTP). */
 const prefs = (): WatchShare => {
@@ -150,7 +163,11 @@ const waves = new WaveWatch({ handsFree: true, coast: false })
 /** Sends already played, by the database's id: one heard twice plays once. */
 const played = new Set<string>()
 let swapTimer: ReturnType<typeof setTimeout> | null = null
-let chicken: { until: number; phase: number } | null = null
+let chicken: { until: number; phase: number; by: string } | null = null
+/** Compliments waiting to be said, and when the last one was. */
+let compliments: { line: string; from: string }[] = []
+let lastCompliment = -Infinity
+let swapsThisRide = 0
 /** The room is up for this ride (watching on and a ride going). */
 let hosting = false
 
@@ -163,14 +180,22 @@ function sound(s: WatchSound): void {
   if (b.enabled) playWatchSound(s, b.volume)
 }
 
-/** A line in the coach's voice (spoken unless muted); false when it wasn't shown (the coach off, or between rides). */
-function coachSay(text: string): boolean {
+/**
+ * A line in the coach's voice at banter's priority: it waits behind real coaching and never cuts it off, and it's
+ * never put up as the coach's line (nothing but the voice; a banner shows it where it needs showing).
+ */
+function coachSpeak(text: string): void {
   try {
-    return getRuntime().coach.say(text) !== false
+    getRuntime().coach.speak(text)
   } catch {
     // no runtime (tests): nothing to say it
-    return false
   }
+}
+
+/** A line from what friends sent, in the arrival banner's place for a moment, and in the coach's voice. */
+function note(text: string, now = Date.now()): void {
+  watchHostStore.setState({ note: { text, at: now } })
+  coachSpeak(text)
 }
 
 function send(signal: RiderSignal): void {
@@ -206,7 +231,7 @@ function arrived(id: string, now: number): void {
   const bannered = board.arrive(id, name, now)
   recapWatcher(id, name)
   const sky = watchHostStore.getState()
-  watchHostStore.setState({ ...withMoment(sky, { id: `arrive:${id}:${now}`, kind: 'arrive', from: id, at: now }), arrived: { ...sky.arrived, [id]: now }, banner: bannerOf(now) })
+  watchHostStore.setState({ ...withMoment(sky, { id: `arrive:${id}:${now}`, kind: 'arrive', from: id, at: now }, now), arrived: { ...sky.arrived, [id]: now }, banner: bannerOf(now) })
   if (bannered) sound('chime')
   // Auto-wave greets them for the rider, once their cloud has landed
   if (watchers().autoWave) setTimeout(() => waveNow('auto'), 1_800)
@@ -225,18 +250,20 @@ function gift(s: { id: string; from: string; item: string; amount: number }, now
   const name = nameOf(s.from)
   const m: Moment = { id: s.id, kind, from: s.from, at: now, amount: s.amount }
   switch (kind) {
-    case 'compliment': {
-      // paid for, so with the coach off it still shows, in the banner
-      const line = complimentLine(s.id, name)
-      if (!coachSay(line)) rideStore.setState({ cue: { text: line, at: Date.now() } })
+    case 'compliment':
+      // one at a time, at most every COMPLIMENT_GAP_MS (the 250 ms tick says them), a few waiting at most
+      if (compliments.length < COMPLIMENTS_WAITING) compliments.push({ line: complimentLine(s.id, name), from: s.from })
       break
-    }
     case 'swap': {
-      const pack = swapPick(s.id)
-      if (pack) {
-        m.personaId = pack.meta.id
-        startSwap(pack, name)
+      // a few a ride, then the coach stays as they are
+      const pack = swapsThisRide < SWAPS_A_RIDE ? swapPick(s.id) : null
+      if (!pack) {
+        recapSend({ id: s.id, from: s.from, item: item.id, amount: s.amount }, name)
+        return
       }
+      swapsThisRide++
+      m.personaId = pack.meta.id
+      startSwap(pack, name, s.from)
       break
     }
     case 'mustache':
@@ -257,12 +284,13 @@ function gift(s: { id: string; from: string; item: string; amount: number }, now
       }, 1_200)
       break
     case 'chicken':
-      chicken = { until: now + 30_000, phase: 0 }
+      // another chicken carries the squeaking on, rather than doubling it
+      chicken = { until: now + 30_000, phase: chicken?.phase ?? 0, by: s.from }
       break
     default:
       break
   }
-  watchHostStore.setState(withMoment(watchHostStore.getState(), m))
+  watchHostStore.setState(withMoment(watchHostStore.getState(), m, now))
   recapSend({ id: s.id, from: s.from, item: item.id, amount: s.amount }, name)
 }
 
@@ -277,16 +305,16 @@ function swapPick(seed: string): PersonaPack | null {
   return pool[h % pool.length]!
 }
 
-function startSwap(pack: PersonaPack, by: string): void {
+function startSwap(pack: PersonaPack, name: string, by: string): void {
   if (swapTimer) clearTimeout(swapTimer)
-  watchHostStore.setState({ swap: { personaId: pack.meta.id, until: Date.now() + SWAP_MS } })
+  watchHostStore.setState({ swap: { personaId: pack.meta.id, until: Date.now() + SWAP_MS, by } })
   try {
     getRuntime().coach.swapPersona(pack)
   } catch {
     // no runtime (tests)
   }
   // in the new coach's own voice
-  coachSay(`${complimentName(by)} swapped your coach. ${pack.meta.name} has you for five minutes.`)
+  note(`${complimentName(name)} swapped your coach. ${pack.meta.name} has you for five minutes.`)
   swapTimer = setTimeout(() => endSwap(true), SWAP_MS)
 }
 
@@ -301,7 +329,24 @@ function endSwap(say: boolean): void {
   } catch {
     // no runtime (tests)
   }
-  if (say) coachSay('Your own coach is back.')
+  if (say) note('Your own coach is back.')
+}
+
+/**
+ * Someone blocked (or no longer a friend): what they set going stops at once: their coach swap, their chicken, their
+ * compliments still waiting; their moments go off the sky with them (withoutWatcher). A mustache they drew comes off
+ * free (hogbucks_shave_blocked), once the database has the block.
+ */
+function endFrom(id: string): void {
+  if (watchHostStore.getState().swap?.by === id) endSwap(true)
+  if (chicken?.by === id) chicken = null
+  compliments = compliments.filter((c) => c.from !== id)
+  setTimeout(() => {
+    void hogbucksCloud
+      .shaveBlocked()
+      .then((off) => (off ? refreshShop() : undefined))
+      .catch(() => undefined)
+  }, 2_000)
 }
 
 /** The mustache is on until `until`: the wardrobe draws it from the piggy bank's list, and the database's copy follows. */
@@ -327,7 +372,7 @@ export function waveNow(how: 'button' | 'key' | 'hands-free' | 'auto' = 'button'
   const to = board.wave()
   const greeted = { ...sky.greeted }
   for (const id of to) greeted[id] = now
-  watchHostStore.setState({ ...withMoment(sky, { id: `wave:${now}`, kind: 'wave', from: null, at: now, to }), greeted, banner: null })
+  watchHostStore.setState({ ...withMoment(sky, { id: `wave:${now}`, kind: 'wave', from: null, at: now, to }, now), greeted, banner: null })
   send({ kind: 'wave', to })
 }
 
@@ -399,6 +444,9 @@ function freshSky(): void {
   waves.reset()
   played.clear()
   chicken = null
+  compliments = []
+  lastCompliment = -Infinity
+  swapsThisRide = 0
   endSwap(false)
   watchHostStore.setState({ ...EMPTY_SKY, ...FRESH })
 }
@@ -507,7 +555,14 @@ export function startWatchHost(opts: { simulated: boolean }): void {
       }
     }
     const names = board.due(now)
-    if (names.length > 0 && watchers().announce) coachSay(announceWords(names))
+    if (names.length > 0 && watchers().announce) coachSpeak(announceWords(names))
+    // a compliment waiting, when the last was long enough ago
+    if (compliments.length > 0 && now - lastCompliment >= COMPLIMENT_GAP_MS) {
+      lastCompliment = now
+      note(compliments.shift()!.line, now)
+    }
+    const shown = watchHostStore.getState().note
+    if (shown && now - shown.at >= NOTE_MS) watchHostStore.setState({ note: null })
     const banner = bannerOf(now)
     if (banner !== watchHostStore.getState().banner) watchHostStore.setState({ banner })
   }, 250)
@@ -557,6 +612,7 @@ export function afterBlock(id: string): void {
  */
 function leaveBehind(ids: readonly string[]): void {
   const now = Date.now()
+  for (const id of ids) endFrom(id)
   if (!roster.leaveBehind(ids, now)) return
   for (const id of ids) board.leave(id)
   showWatchers(now)

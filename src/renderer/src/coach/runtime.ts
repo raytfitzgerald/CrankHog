@@ -200,16 +200,17 @@ export class CoachRuntime {
   }
 
   /**
-   * Says a line of the app's own in the coach's voice during a ride (a friend arriving to watch, a compliment one sent):
-   * on screen as the coach's line, and spoken unless the coach is muted. False when it wasn't shown: between rides, or
-   * with the coach off.
+   * Speaks a line of the app's own in the coach's voice during a ride (a friend arriving to watch, a compliment one
+   * sent), at banter's priority by default, so it never cuts across real coaching and waits its turn behind it (a line
+   * left waiting too long is dropped). Voice only: the line is shown by its own banner (features/watch/WatchBanner.tsx),
+   * never as the coach's line on screen, which it would replace. False when it won't be heard: between rides, or with
+   * the coach off, silent or muted.
    */
-  say(text: string, priority: CoachLine['priority'] = PRIORITY.cue): boolean {
+  speak(text: string, priority: CoachLine['priority'] = PRIORITY.banter): boolean {
     const ride = this.active
-    if (!ride || ride.finished || !this.deps.settings.get().coach.enabled) return false
-    const personaId = ride.coach.persona.meta.id
-    this.deps.show(ride.session, text, { personaId, priority })
-    if (this.queue && this.deps.settings.get().coach.voice && !(ride.muted && priority < PRIORITY.safety)) this.queue.say({ text, priority, at: this.deps.clock.now(), personaId })
+    const prefs = this.deps.settings.get().coach
+    if (!ride || ride.finished || !prefs.enabled || !prefs.voice || !this.queue || ride.muted) return false
+    this.queue.say({ text, priority, at: this.deps.clock.now(), personaId: ride.coach.persona.meta.id })
     return true
   }
 

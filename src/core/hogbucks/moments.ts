@@ -136,6 +136,35 @@ export function liveMoments(list: readonly Moment[], now: number): Moment[] {
   return list.filter((m) => now - m.at < momentMs(m.kind) && now >= m.at - 60_000)
 }
 
+/** No more moments than this kept at once (a flood of sends drops the oldest first). */
+export const MAX_MOMENTS = 50
+
+/** What lays a layer over the road (the fog, the disco) or the bike (the chicken): a second one extends the first rather than stacking. */
+const EXTENDS: ReadonlySet<MomentKind> = new Set(['fog', 'disco', 'chicken'])
+
+/**
+ * The list with `m` playing from `now`: once only (the same id again changes nothing); a fog, disco or chicken
+ * already playing is carried on for the new one's full length from where it is (no second layer, no fresh fade);
+ * what's over is let go; and never more than MAX_MOMENTS, the oldest dropped first.
+ */
+export function addMoment(list: readonly Moment[], m: Moment, now: number): Moment[] {
+  if (list.some((x) => x.id === m.id)) return list as Moment[]
+  let next = liveMoments(list, now)
+  let add = m
+  if (EXTENDS.has(m.kind)) {
+    const on = playing(next, m.kind, now)
+    if (on) {
+      const first = PHASES[m.kind][0]!
+      // how far in it is now (all the way once past its first phase), so the new one takes over at that point
+      const inMs = PHASES[m.kind].length > 1 ? (on.p.phase === first[0] ? on.p.u : on.p.phase === PHASES[m.kind].at(-1)![0] ? 1 - on.p.u : 1) * first[1] : 0
+      add = { ...m, at: now - inMs }
+      next = next.filter((x) => x.kind !== m.kind)
+    }
+  }
+  next.push(add)
+  return next.length > MAX_MOMENTS ? next.slice(next.length - MAX_MOMENTS) : next
+}
+
 /** The newest moment of a kind playing now, with its phase. */
 export function playing(list: readonly Moment[], kind: MomentKind, now: number): { m: Moment; p: Phase } | null {
   for (let i = list.length - 1; i >= 0; i--) {

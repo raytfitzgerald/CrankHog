@@ -6,6 +6,7 @@ import { coachTalkStore, markLine } from '../../coach/talk'
 import { LEAVE_MS, resetHeadCycles } from '../../coach/toon/motion'
 import { rideStore } from '../../stores/ride'
 import { settingsStore } from '../../stores/settings'
+import { watchHostStore } from '../../community/watch-host'
 import { CueBanner } from './CueBanner'
 
 const INITIAL = rideStore.getState()
@@ -184,5 +185,38 @@ describe('CueBanner', () => {
     render(<CueBanner />)
     say('Weeks away.', 'bibi')
     expect(screen.getByTestId('coach-toon')).not.toBeNull()
+  })
+})
+
+describe('what friends watching sent, in the banner', () => {
+  afterEach(() => act(() => watchHostStore.setState({ note: null, banner: null })))
+
+  it('never replaces a workout cue or a safety line: a compliment waits, then shows', () => {
+    render(<CueBanner />)
+    act(() => {
+      rideStore.setState({ cue: { text: 'Stand up for 10 seconds', at: Date.now() }, snapshot: { coachLine: null } as LiveRide })
+      watchHostStore.setState({ note: { text: 'Dana says you look strong out there.', at: Date.now() } })
+    })
+    expect(screen.getByTestId('cue').textContent).toContain('Stand up for 10 seconds')
+    expect(screen.queryByTestId('watch-note')).toBeNull()
+    // a safety line beats it too
+    act(() => rideStore.setState({ cue: null }))
+    say('Ease off. Your heart rate looks wrong.', 'drill-sergeant', PRIORITY.safety)
+    expect(screen.getByTestId('cue').textContent).toContain('Ease off')
+    expect(screen.queryByTestId('watch-note')).toBeNull()
+    // with neither, the compliment shows in the banner's place
+    clear()
+    expect(screen.getByTestId('watch-note').textContent).toContain('Dana says')
+    // and it never became a cue
+    expect(rideStore.getState().cue).toBeNull()
+  })
+
+  it('puts an arrival before a note, and the coach’s own lines after both', () => {
+    render(<CueBanner />)
+    say('Hold it. Hold it.', 'drill-sergeant')
+    act(() => watchHostStore.setState({ note: { text: 'Your own coach is back.', at: Date.now() } }))
+    expect(screen.getByTestId('watch-note')).toBeTruthy()
+    act(() => watchHostStore.setState({ banner: { ids: ['a'], names: ['Mia'] } }))
+    expect(screen.getByTestId('watch-banner').textContent).toContain('Mia is watching')
   })
 })

@@ -16,6 +16,9 @@ const h = vi.hoisted(() => ({
   ops: [] as unknown[],
   modes: [] as string[],
   said: [] as string[],
+  /** The priority each line was spoken at. */
+  priorities: [] as number[],
+  shaved: 0,
   swapped: [] as (string | null)[],
   sounds: [] as string[],
 }))
@@ -33,12 +36,25 @@ vi.mock('./client', () => ({ community: { riderAvatar: async () => null } }))
 vi.mock('../hogbucks/client', () => ({
   hogbucksCloud: {
     watchMode: async (m: string) => void h.modes.push(m),
+    shaveBlocked: async () => {
+      h.shaved++
+      return false
+    },
     me: async () => null,
   },
 }))
 vi.mock('../hogbucks/shop', () => ({ refreshShop: async () => undefined }))
 vi.mock('../runtime/composition', () => ({
-  getRuntime: () => ({ coach: { say: (t: string) => h.said.push(t), swapPersona: (p: { meta: { id: string } } | null) => h.swapped.push(p?.meta.id ?? null) } }),
+  getRuntime: () => ({
+    coach: {
+      speak: (t: string, priority = 0) => {
+        h.said.push(t)
+        h.priorities.push(priority)
+        return true
+      },
+      swapPersona: (p: { meta: { id: string } } | null) => h.swapped.push(p?.meta.id ?? null),
+    },
+  }),
 }))
 vi.mock('../audio/watch-sounds', () => ({ playWatchSound: (s: string) => h.sounds.push(s) }))
 vi.mock('../platform/web-profiles', () => ({ profileKey: (k: string) => k }))
@@ -94,7 +110,8 @@ beforeEach(async () => {
   // a fresh ride each time: the room opens, nobody's in it
   rideStore.setState({ active: false, rideId: null, snapshot: null })
   await flush()
-  h.ops.length = h.modes.length = h.said.length = h.swapped.length = h.sounds.length = 0
+  h.ops.length = h.modes.length = h.said.length = h.priorities.length = h.swapped.length = h.sounds.length = 0
+  h.shaved = 0
   set({ dares: 'wave', autoWave: false, announce: true, handsFreeWave: true, coastWave: false })
   rideStore.setState({ active: true, rideId: `ride-${++ride}`, snapshot: { state: 'riding', distanceM: 0, movingS: 0, elapsedS: 0 } as never })
   await vi.advanceTimersByTimeAsync(10)
@@ -198,10 +215,73 @@ describe('gifts and pranks', () => {
     ])
   })
 
-  it('has the coach pay the compliment, naming the sender', async () => {
+  it('has the coach pay the compliment, naming the sender, in the banner and at banter’s priority, never as a cue', async () => {
+    const { PRIORITY } = await import('@core/persona')
+    const cue = { text: 'Next: 3 minutes at 280 W', at: Date.now() }
+    rideStore.setState({ cue })
     here(D)
     gift('aaaaaaaa-0000-4000-8000-000000000003', D, 'gift-compliment', 20)
+    await vi.advanceTimersByTimeAsync(300)
+    expect(watchHostStore.getState().note?.text).toContain('Dana')
     expect(h.said.at(-1)).toContain('Dana')
+    expect(h.priorities.at(-1)).toBe(PRIORITY.banter)
+    // the workout cue is left as it was, whatever the coach is set to
+    expect(rideStore.getState().cue).toBe(cue)
+    // the note goes after a while
+    await vi.advanceTimersByTimeAsync(9_000)
+    expect(watchHostStore.getState().note).toBeNull()
+  })
+
+  it('says one compliment every 30 s at most, a few waiting, the rest let go', async () => {
+    here(D)
+    for (let i = 0; i < 6; i++) gift(`aaaaaaaa-0000-4000-8000-00000000010${i}`, D, 'gift-compliment', 20)
+    await vi.advanceTimersByTimeAsync(300)
+    const said = () => h.said.filter((t) => t.includes('Dana') && t !== 'Dana’s watching').length
+    expect(said()).toBe(1)
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(said()).toBe(1)
+    await vi.advanceTimersByTimeAsync(11_000)
+    expect(said()).toBe(2)
+    await vi.advanceTimersByTimeAsync(120_000)
+    // three waited in all; the other three were let go
+    expect(said()).toBe(3)
+  })
+
+  it('takes three coach swaps a ride, then leaves the coach be', async () => {
+    here(A)
+    for (let i = 0; i < 4; i++) {
+      gift(`aaaaaaaa-0000-4000-8000-00000000020${i}`, A, 'prank-swap', 80)
+      await vi.advanceTimersByTimeAsync(1_000)
+    }
+    expect(h.swapped.filter((x) => x !== null)).toHaveLength(3)
+    expect(watchHostStore.getState().moments.filter((m) => m.kind === 'swap')).toHaveLength(3)
+  })
+
+  it('carries a second fog on rather than laying another over it', async () => {
+    here(A)
+    here(B)
+    gift('aaaaaaaa-0000-4000-8000-000000000301', A, 'prank-fog', 40)
+    await vi.advanceTimersByTimeAsync(30_000)
+    gift('aaaaaaaa-0000-4000-8000-000000000302', B, 'prank-fog', 40)
+    const fogs = watchHostStore.getState().moments.filter((m) => m.kind === 'fog')
+    expect(fogs).toHaveLength(1)
+    // already in, and a full minute's hold from now
+    expect(fogs[0]!.from).toBe(B)
+    expect(Date.now() - fogs[0]!.at).toBe(2_000)
+  })
+
+  it('stops what a blocked sender set going at once, and asks for their mustache to come off free', async () => {
+    const { afterBlock } = await import('./watch-host')
+    here(A)
+    gift('aaaaaaaa-0000-4000-8000-000000000401', A, 'prank-swap', 80)
+    gift('aaaaaaaa-0000-4000-8000-000000000402', A, 'prank-chicken', 25)
+    expect(watchHostStore.getState().swap?.by).toBe(A)
+    afterBlock(A)
+    expect(watchHostStore.getState().swap).toBeNull()
+    expect(h.swapped.at(-1)).toBeNull()
+    expect(watchHostStore.getState().moments.filter((m) => m.from === A)).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync(2_100)
+    expect(h.shaved).toBe(1)
   })
 
   it('swaps the coach for five minutes, never for the rider’s own, then puts theirs back', async () => {

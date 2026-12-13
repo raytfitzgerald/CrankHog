@@ -213,7 +213,7 @@ function heard(h: WatchHeard): void {
       // the rider waved: their figure waves, every cloud waves back, and the greeted get their tick
       const greeted = { ...s.greeted }
       for (const id of sig.to) greeted[id] = now
-      set({ ...withMoment(watchViewStore.getState(), { id: `wave:${now}`, kind: 'wave', from: null, at: now, to: sig.to }), greeted })
+      set({ ...withMoment(watchViewStore.getState(), { id: `wave:${now}`, kind: 'wave', from: null, at: now, to: sig.to }, now), greeted })
       break
     }
     case 'gift': {
@@ -222,7 +222,7 @@ function heard(h: WatchHeard): void {
       if (!item || blocked.has(sig.from)) break
       roster.here(sig.from, true, now)
       const m: Moment = { id: sig.id, kind: MOMENT_OF[item.id], from: sig.from, at: now, amount: sig.amount }
-      set({ ...withMoment(watchViewStore.getState(), m), ...(m.kind === 'mustache' ? { mustacheUntil: now + MUSTACHE_MS } : {}) })
+      set({ ...withMoment(watchViewStore.getState(), m, now), ...(m.kind === 'mustache' ? { mustacheUntil: now + MUSTACHE_MS } : {}) })
       showWatchers()
       break
     }

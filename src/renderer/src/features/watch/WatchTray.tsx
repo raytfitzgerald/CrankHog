@@ -66,12 +66,12 @@ export function WatchTray({ name }: { name: string }) {
   const shown = TRAY.filter(trayShows)
   const tipAmount = Number(tip)
   const problemOf = (item: TrayItem) =>
-    sendProblem(item, prices.get(item.id) ?? null, item.kind === 'tip' ? tipAmount : 0, { watching: true, takes: true, balance, owed, lastSentAt: 0, now })
+    sendProblem(item, prices.get(item.id) ?? null, item.kind === 'tip' ? tipAmount : 0, { watching: true, takes: true, balance, owed, earned: me?.earned ?? null, lastSentAt: 0, now })
 
   const go = async (item: TrayItem) => {
     const price = prices.get(item.id) ?? null
     const amount = item.kind === 'tip' ? tipAmount : price
-    const problem = sendProblem(item, price, item.kind === 'tip' ? tipAmount : 0, { watching: true, takes: true, balance, owed, lastSentAt: lastSent.current, now: nowMs() })
+    const problem = sendProblem(item, price, item.kind === 'tip' ? tipAmount : 0, { watching: true, takes: true, balance, owed, earned: me?.earned ?? null, lastSentAt: lastSent.current, now: nowMs() })
     if (problem) {
       setError(problem)
       return

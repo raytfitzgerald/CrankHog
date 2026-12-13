@@ -2,13 +2,19 @@
 // spending a use and the burn pile. Every purchase goes through the database
 // (it refuses below zero), then the piggy bank and the list are read again.
 import { readPrices, SHOP } from '@core/hogbucks/shop'
+import { mustacheUntilOf } from '@core/hogbucks/tray'
 import { hogbucksCloud } from './client'
 import { refreshLedger } from './earn-pass'
 import { hogbucksStore } from './store'
 
-/** What the rider owns and the prices, read again. */
+/**
+ * What the rider owns and the prices, read again. A mustache on is first offered to hogbucks_shave_blocked, which takes
+ * it off free when whoever drew it has since been blocked, wherever the block was made.
+ */
 export async function refreshShop(): Promise<void> {
-  const [owned, prices] = await Promise.all([hogbucksCloud.owned().catch(() => null), hogbucksCloud.prices().catch(() => null)])
+  const [first, prices] = await Promise.all([hogbucksCloud.owned().catch(() => null), hogbucksCloud.prices().catch(() => null)])
+  const shaved = first && mustacheUntilOf(first, Date.now()) !== null ? await hogbucksCloud.shaveBlocked().catch(() => false) : false
+  const owned = shaved ? await hogbucksCloud.owned().catch(() => first) : first
   hogbucksStore.setState({ ...(owned ? { owned } : {}), ...(prices ? { prices: readPrices(prices) } : {}) })
 }
 

@@ -492,6 +492,7 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
     key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/),
   }),
   z.object({ op: z.literal('hogbucksWatchMode'), mode: z.enum(DARE_MODES as unknown as [DareMode, ...DareMode[]]) }),
+  z.object({ op: z.literal('hogbucksShaveBlocked') }),
 ])
 export type CommunityOp = z.infer<typeof CommunityOpSchema>
 

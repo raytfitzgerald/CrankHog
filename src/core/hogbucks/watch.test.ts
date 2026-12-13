@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ArrivalBoard, announceWords, BANNER_CAP, BANNER_MS, BUNCH_MS, joinNames, watchingWords } from './arrivals'
 import { COMPLIMENT_LINES, complimentLine, complimentName } from './compliments'
-import { cloudArms, discoNow, fishtail, fogAmount, lightOn, liveMoments, MOMENT_OF, momentMs, mustacheDrawn, phaseAt, PHASES, riderGesture, waveLift, waveSwing, type Moment } from './moments'
+import { addMoment, cloudArms, discoNow, fishtail, fogAmount, lightOn, liveMoments, MAX_MOMENTS, MOMENT_OF, momentMs, mustacheDrawn, phaseAt, PHASES, riderGesture, waveLift, waveSwing, type Moment } from './moments'
 import { SHOP } from './shop'
-import { DARE_MODES, mustacheUntilOf, readTrayPrices, SEND_GAP_MS, sendCost, sendProblem, SHAVE_ITEM, SHAVE_PRICE, takesGifts, TIP_MAX, TRAY, trayItem } from './tray'
+import { DARE_MODES, mustacheUntilOf, readTrayPrices, SEND_GAP_MS, sendCost, sendProblem, SHAVE_ITEM, SHAVE_PRICE, takesGifts, TIP_MAX, TIP_SENDER_EARNED, TIPS_A_DAY, TRAY, trayItem } from './tray'
 import { TRAY_ICONS } from './tray-icons'
 import { BASELINE_MS, COAST_HOLD_MS, SPIN_HOLD_MS, WAVE_REST_MS, WaveWatch } from './wave'
 import { violatesGuardrails } from '../persona/guardrails'
@@ -83,6 +83,12 @@ describe('sending from the tray', () => {
     expect(sendProblem(bottle, 10, 0, { ...ok, owed: 40 })).toMatch(/You owe 40/)
     expect(sendProblem(bottle, 10, 0, { ...ok, lastSentAt: ok.now - SEND_GAP_MS + 1 })).toMatch(/Slow down/)
   })
+  it('says tips open only once the sender has earned 1,000 training; pranks are anyone’s', () => {
+    expect(sendProblem(tip, null, 5, { ...ok, earned: TIP_SENDER_EARNED - 1 })).toMatch(/Tips open once you’ve earned 1,000 Hogbucks training/)
+    expect(sendProblem(bottle, 10, 0, { ...ok, earned: 10 })).toMatch(/Tips open/)
+    expect(sendProblem(bottle, 10, 0, { ...ok, earned: TIP_SENDER_EARNED })).toBeNull()
+    expect(sendProblem(trayItem('prank-cowbell')!, 5, 0, { ...ok, earned: 0 })).toBeNull()
+  })
   it('takes a whole tip of 1 to 1,000 and no more', () => {
     expect(sendCost(tip, null, 50)).toBe(50)
     for (const bad of [0, -5, 2.5, TIP_MAX + 1, Number.NaN]) expect(sendCost(tip, null, bad)).toBeNull()
@@ -130,10 +136,31 @@ describe('the server’s bounds on a send', () => {
       at = i
     }
   })
+  it('keeps made-up friends from pooling tips: 1,500 a day to a rider, senders who trained 1,000 on a week-old account', () => {
+    const at = (needle: string) => send.indexOf(needle)
+    expect(TIPS_A_DAY).toBe(1_500)
+    // the sender minimum and the mustache cap before the balance; the day's cap under the rider's lock, before the charge
+    expect(at('l.user_id = me and l.earned')).toBeGreaterThan(at('today >= 300'))
+    expect(at('meter < 1000')).toBeLessThan(at('bal < 0'))
+    expect(at("u.created_at <= now() - interval '7 days'")).toBeLessThan(at('bal < 0'))
+    expect(at("l.detail ->> 'item' = 'prank-mustache'")).toBeLessThan(at('bal < 0'))
+    expect(at('taken + cost > 1500')).toBeGreaterThan(at('bal < cost'))
+    expect(at('taken + cost > 1500')).toBeLessThan(at("values (me, 'send', -cost"))
+    expect(send).toMatch(/has had all the tips they can take today/)
+  })
+  it('tells the bets PR what a rider may stake: the piggy bank less the last 30 days’ tips, never an app’s to call', () => {
+    expect(migration).toMatch(/function public\.hogbucks_wagerable\(p_user uuid\)/)
+    expect(migration).toMatch(/greatest\(0, public\.hogbucks_balance\(p_user\) - coalesce/)
+    expect(migration).toContain('revoke execute on function public.hogbucks_wagerable(uuid) from public, anon, authenticated;')
+    expect(migration).not.toContain('grant execute on function public.hogbucks_wagerable')
+    // and a blocked sender's mustache comes off free
+    expect(migration).toContain('grant execute on function public.hogbucks_shave_blocked() to authenticated;')
+  })
   it('credits the rider only for a tip or the bottle, paying their owed first, never in the lifetime meter', () => {
     expect(send).toMatch(/values \(p_rider, 'tip', cost/)
     expect(send).toMatch(/hogbucks_pay_owed\(p_rider, cost/)
-    expect(send).not.toMatch(/earned/)
+    // the meter is only read (the sender minimum), never written: no row here is `earned`
+    expect(send).not.toMatch(/insert into public\.hogbucks_ledger \([^)]*earned/)
   })
   it('lists every ledger kind there was, and the two new ones', () => {
     expect(migration).toMatch(/check \(kind in \('earn', 'clawback', 'floor', 'repay', 'ftp', 'hungry', 'fed', 'adjust', 'buy', 'burn', 'send', 'tip'\)\)/)
@@ -167,6 +194,32 @@ describe('moments', () => {
     expect(momentMs('fog')).toBe(60_000)
     expect(momentMs('chicken')).toBe(30_000)
     expect(momentMs('swap')).toBe(5 * 60_000)
+  })
+
+  it('plays a send once, carries a fog, disco or chicken on rather than stacking, and keeps 50 at most', () => {
+    const fog = m('fog', 0)
+    let list = addMoment([], fog, 0)
+    expect(addMoment(list, fog, 0)).toBe(list)
+    // half-way into its fade, another fog takes over from there, for its full length
+    list = addMoment(list, { ...m('fog', 1_000), id: 'fog-2', from: 'sam' }, 1_000)
+    expect(list.filter((x) => x.kind === 'fog')).toHaveLength(1)
+    expect(fogAmount(list, 1_000)).toBeCloseTo(0.5)
+    expect(list[0]!.from).toBe('sam')
+    // well into the hold, it carries on from the hold
+    list = addMoment(list, { ...m('fog', 40_000), id: 'fog-3' }, 40_000)
+    expect(fogAmount(list, 40_000)).toBe(1)
+    expect(fogAmount(list, 40_000 + 55_000)).toBe(1)
+    expect(fogAmount(list, 40_000 + 57_000)).toBeCloseTo(0.5)
+    // a chicken starts its 30 s again
+    let ch = addMoment([], m('chicken', 0), 0)
+    ch = addMoment(ch, { ...m('chicken', 20_000), id: 'ch-2' }, 20_000)
+    expect(ch).toHaveLength(1)
+    expect(phaseAt(ch[0]!, 45_000)).not.toBeNull()
+    // pranks that don't lay a layer stack as they come; a flood keeps the newest 50
+    let many: Moment[] = []
+    for (let i = 0; i < 80; i++) many = addMoment(many, { id: `c${i}`, kind: 'confetti', from: 'dana', at: 0 }, 0)
+    expect(many).toHaveLength(MAX_MOMENTS)
+    expect(many.at(-1)!.id).toBe('c79')
   })
 
   it('gives the rider one gesture at a time: the banana beats the bottle, which beats a wave', () => {

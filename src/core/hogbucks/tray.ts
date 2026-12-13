@@ -82,6 +82,15 @@ export const trayItem = (id: string): TrayItem | undefined => TRAY.find((i) => i
 /** A tip, at least and at most (the database holds to it too). */
 export const TIP_MIN = 1
 export const TIP_MAX = 1_000
+/**
+ * Tips (the bottle included) can't pool Hogbucks into one account from made-up friends: a rider takes at most this much
+ * in a UTC day, and only a sender with this much earned on their lifetime meter and an account this many days old may
+ * send them (the database holds to all three; pranks and the compliment are anyone's).
+ */
+export const TIPS_A_DAY = 1_500
+export const TIP_SENDER_EARNED = 1_000
+export const TIP_SENDER_DAYS = 7
+
 /** The tray waits this long between sends (the database refuses two inside it). */
 export const SEND_GAP_MS = 2_000
 /** Sends a watcher may make in a day, counted from the ledger. */
@@ -107,12 +116,13 @@ export function sendProblem(
   item: TrayItem,
   price: number | null,
   amount: number,
-  w: { watching: boolean; takes: boolean; balance: number | null; owed: number; lastSentAt: number; now: number },
+  w: { watching: boolean; takes: boolean; balance: number | null; owed: number; lastSentAt: number; now: number; earned?: number | null },
 ): string | null {
   if (!w.watching) return 'You’re not in the room right now.'
   if (!w.takes) return 'They’ve turned gifts and pranks off.'
   const cost = sendCost(item, price, amount)
   if (cost === null) return item.kind === 'tip' ? `A tip is ${TIP_MIN} to ${TIP_MAX.toLocaleString('en-US')}.` : 'That isn’t on the tray right now.'
+  if (item.toRider && w.earned !== undefined && w.earned !== null && w.earned < TIP_SENDER_EARNED) return `Tips open once you’ve earned ${TIP_SENDER_EARNED.toLocaleString('en-US')} Hogbucks training.`
   if (w.owed > 0) return `You owe ${w.owed.toLocaleString('en-US')} from a deleted workout. Your next workouts pay it off first.`
   if (w.balance === null) return 'Finding your piggy bank…'
   if (w.balance < 0) return 'You lost a dare. Earn it back before you send anything.'

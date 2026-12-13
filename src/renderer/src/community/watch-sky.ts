@@ -4,7 +4,7 @@
 // draws either.
 import type { AvatarCard } from '@core/avatar/card'
 import { BUBBLE_MS, shownCheer, type Emote } from '@core/community/watch'
-import { liveMoments, type Moment } from '@core/hogbucks/moments'
+import { addMoment, liveMoments, type Moment } from '@core/hogbucks/moments'
 
 export interface SkyWatcher {
   id: string
@@ -87,10 +87,13 @@ export function withoutWatcher(s: SkyState, id: string): SkyState {
   }
 }
 
-/** The sky with a moment playing from now (one with the same id is already there: a send heard twice plays once). */
-export function withMoment(s: SkyState, m: Moment): SkyState {
-  if (s.moments.some((x) => x.id === m.id)) return s
-  return { ...s, moments: [...s.moments, m] }
+/**
+ * The sky with a moment playing from now: once (a send heard twice plays once), a fog, disco or chicken already playing
+ * carried on rather than stacked, and never more than MAX_MOMENTS (core/hogbucks/moments.ts addMoment).
+ */
+export function withMoment(s: SkyState, m: Moment, now: number = m.at): SkyState {
+  const moments = addMoment(s.moments, m, now)
+  return moments === s.moments ? s : { ...s, moments }
 }
 
 /** Whether two lists of watchers are the same people, names and avatars, in the same order (so nothing is set for nothing). */

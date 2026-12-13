@@ -30,13 +30,28 @@
 --     the rider (kind `tip`, never in the lifetime meter), paying off anything
 --     the rider owes first (hogbucks_pay_owed); pranks and the compliment are
 --     spent, with no one paid;
+--   - tips can't pool Hogbucks into one account from made-up friends (the room
+--     and "riding now" are the rider's own to make): a rider takes at most 1,500
+--     a UTC day in tips, the bottle included, counted from the ledger under the
+--     rider's lock; and only a sender with 1,000 earned on their lifetime meter
+--     (minutes trained, `earned` rows) and an account a week old may tip or send
+--     the bottle (pranks and the compliment are anyone's);
 --   - a mustache is the rider's for 24 hours (hogbucks_owned, `prank-mustache`,
---     until), and they can pay 300 to shave it off early: `mustache-shave`, an
---     item they buy through hogbucks_buy, which ends it;
+--     until, and who drew it, `by`), one a day from each sender to each rider
+--     (so it can't be drawn straight back on after a shave for half the shave's
+--     price), and they can pay 300 to shave it off early: `mustache-shave`, an
+--     item they buy through hogbucks_buy, which ends it. One drawn by someone
+--     they've since blocked (or who's banned) comes off free:
+--     hogbucks_shave_blocked;
 --   - then it tells the room, in its stands (where only the database speaks),
 --     event `gift`: { id, from, item, amount }.
 -- - hogbucks_buy refuses tray items (they're sent, never bought), and sells the
 --   shave only while there's a mustache to shave.
+-- - For the bets PR: tips are spendable in the shop but never on a bet, so a
+--   ring of accounts can't feed one bettor. hogbucks_wagerable(user) is what a
+--   rider may stake: the piggy bank less every tip they received in the last 30
+--   days, never below zero. Internal: a bet's function calls it under the
+--   rider's lock; no app can.
 -- Run once over the schema; it can run again safely.
 
 -- The rider's Dares ---------------------------------------------------------------------------
@@ -120,8 +135,20 @@ alter table public.hogbucks_ledger drop constraint if exists hogbucks_ledger_kin
 alter table public.hogbucks_ledger add constraint hogbucks_ledger_kind_check
   check (kind in ('earn', 'clawback', 'floor', 'repay', 'ftp', 'hungry', 'fed', 'adjust', 'buy', 'burn', 'send', 'tip'));
 
--- a watcher's sends of the last day, for the pace and the daily count
+-- a watcher's sends of the last day, for the pace and the daily count; a rider's tips, for the day's cap and what
+-- they may wager
 create index if not exists hogbucks_ledger_sends on public.hogbucks_ledger (user_id, at) where kind = 'send';
+create index if not exists hogbucks_ledger_tips on public.hogbucks_ledger (user_id, at) where kind = 'tip';
+
+-- who drew a mustache (prank-mustache rows only): one drawn by someone the rider has since blocked comes off free
+alter table public.hogbucks_owned add column if not exists by uuid references auth.users (id) on delete set null;
+
+/** What a rider may stake on a bet (the bets PR): the piggy bank less the tips they received in the last 30 days, never below zero. */
+create or replace function public.hogbucks_wagerable(p_user uuid) returns bigint
+language sql stable security definer set search_path = '' as $$
+  select greatest(0, public.hogbucks_balance(p_user) - coalesce((select sum(l.amount::bigint) from public.hogbucks_ledger l
+    where l.user_id = p_user and l.kind = 'tip' and l.at > now() - interval '30 days'), 0))
+$$;
 
 -- Sending ------------------------------------------------------------------------------------
 
@@ -146,6 +173,10 @@ declare
   today integer;
   sid uuid := gen_random_uuid();
   to_rider boolean;
+  rider_name text;
+  meter bigint;
+  taken bigint;
+  utc_day timestamptz := date_trunc('day', now() at time zone 'utc') at time zone 'utc';
 begin
   if me is null then
     raise exception 'not signed in' using errcode = '42501';
@@ -216,6 +247,23 @@ begin
   if today >= 300 then
     raise exception 'That''s a lot of sending for one day. Try again tomorrow.' using errcode = '54000';
   end if;
+  select coalesce(nullif(btrim(pr.display_name), ''), 'They') into rider_name from public.profiles pr where pr.user_id = p_rider;
+  -- tips (the bottle too) only from a sender who's trained for it, on an account a week old: made-up friends can't
+  -- pool Hogbucks into one account
+  if to_rider then
+    select coalesce(sum(l.amount::bigint), 0) into meter from public.hogbucks_ledger l where l.user_id = me and l.earned;
+    if meter < 1000 then
+      raise exception 'Tips open once you''ve earned 1,000 Hogbucks training.' using errcode = 'P0001';
+    end if;
+    if not exists (select 1 from auth.users u where u.id = me and u.created_at <= now() - interval '7 days') then
+      raise exception 'Tips open once your account is a week old.' using errcode = 'P0001';
+    end if;
+  end if;
+  -- one mustache a day from each sender to each rider: never straight back on after a shave
+  if p.item = 'prank-mustache' and exists (select 1 from public.hogbucks_ledger l
+      where l.user_id = me and l.kind = 'send' and l.at >= utc_day and l.detail ->> 'item' = 'prank-mustache' and l.detail ->> 'rider' = p_rider::text) then
+    raise exception 'You''ve drawn on % once today already.', rider_name using errcode = 'P0001';
+  end if;
 
   perform public.hogbucks_wallet(me);
   -- the hungry hog eats first, as for buying, so the balance checked is the one that's really there
@@ -231,6 +279,16 @@ begin
   if bal < cost then
     raise exception '% to go.', to_char(cost - bal, 'FM999,999,999') using errcode = '22023';
   end if;
+  -- at most 1,500 in tips a UTC day to any one rider, the bottle included (counted under the rider's lock)
+  if to_rider then
+    select coalesce(sum(l.amount::bigint), 0) into taken from public.hogbucks_ledger l where l.user_id = p_rider and l.kind = 'tip' and l.at >= utc_day;
+    if taken >= 1500 then
+      raise exception '% has had all the tips they can take today.', rider_name using errcode = 'P0001';
+    end if;
+    if taken + cost > 1500 then
+      raise exception '% can take % more in tips today.', rider_name, to_char(1500 - taken, 'FM999,999,999') using errcode = 'P0001';
+    end if;
+  end if;
 
   insert into public.hogbucks_ledger (user_id, kind, amount, ref, detail)
     values (me, 'send', -cost, 'send:' || p_key, jsonb_build_object('id', sid, 'item', p.item, 'rider', p_rider, 'amount', cost));
@@ -242,11 +300,12 @@ begin
     perform public.hogbucks_pay_owed(p_rider, cost, now(), 'tip:' || me || ':' || p_key);
   end if;
   if p.item = 'prank-mustache' then
-    insert into public.hogbucks_owned (user_id, item, uses, until)
-      values (p_rider, p.item, 0, now() + make_interval(days => coalesce(p.days, 1)))
+    insert into public.hogbucks_owned (user_id, item, uses, until, by)
+      values (p_rider, p.item, 0, now() + make_interval(days => coalesce(p.days, 1)), me)
       on conflict (user_id, item) do update set
         until = greatest(coalesce(public.hogbucks_owned.until, now()), now() + make_interval(days => coalesce(p.days, 1))),
-        bought_at = now();
+        bought_at = now(),
+        by = excluded.by;
   end if;
 
   perform realtime.send(jsonb_build_object('id', sid, 'from', me, 'item', p.item, 'amount', cost),
@@ -322,12 +381,33 @@ begin
   return jsonb_build_object('item', p_item, 'price', p.price, 'balance', bal - p.price);
 end $$;
 
+/**
+ * Ends the rider's mustache for free when whoever drew it is someone they've since blocked, or who's banned
+ * (kept_apart): a block shouldn't leave them wearing it, or paying to be rid of it. True when it came off.
+ */
+create or replace function public.hogbucks_shave_blocked() returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := auth.uid();
+begin
+  if me is null then
+    raise exception 'not signed in' using errcode = '42501';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('crankhog.hogbucks'), hashtext(me::text));
+  update public.hogbucks_owned o set until = now()
+    where o.user_id = me and o.item = 'prank-mustache' and o.until > now() and o.by is not null and public.kept_apart(me, o.by);
+  return found;
+end $$;
+
 -- Who may call what ---------------------------------------------------------------------------
 
 revoke execute on function public.hogbucks_watch_mode(text) from public, anon;
 revoke execute on function public.hogbucks_send(uuid, text, integer, text) from public, anon;
 revoke execute on function public.watch_set(boolean, boolean) from public, anon;
 revoke execute on function public.hogbucks_buy(text, text) from public, anon;
+revoke execute on function public.hogbucks_shave_blocked() from public, anon;
+revoke execute on function public.hogbucks_wagerable(uuid) from public, anon, authenticated;
+grant execute on function public.hogbucks_shave_blocked() to authenticated;
 grant execute on function public.hogbucks_watch_mode(text) to authenticated;
 grant execute on function public.hogbucks_send(uuid, text, integer, text) to authenticated;
 grant execute on function public.watch_set(boolean, boolean) to authenticated;

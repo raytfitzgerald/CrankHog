@@ -26,4 +26,5 @@ export const hogbucksCloud = {
   burn: (amount: number, key: string) => call<{ balance: number }>({ op: 'hogbucksBurn', amount, key }),
   send: (rider: string, item: string, amount: number | null, key: string) => call<SendResult>({ op: 'hogbucksSend', rider, item, amount, key }),
   watchMode: (mode: DareMode) => call<void>({ op: 'hogbucksWatchMode', mode }),
+  shaveBlocked: () => call<boolean>({ op: 'hogbucksShaveBlocked' }),
 }

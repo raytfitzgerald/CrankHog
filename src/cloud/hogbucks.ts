@@ -210,6 +210,11 @@ export class HogbucksApi {
     return { id: typeof r.id === 'string' ? r.id : '', item: typeof r.item === 'string' ? r.item : item, amount: int(r.amount), balance: int(r.balance), again: r.again === true }
   }
 
+  /** Takes the rider's mustache off free when whoever drew it has since been blocked (or banned); true when it came off. */
+  async shaveBlocked(): Promise<boolean> {
+    return (await this.rpc<boolean>('hogbucks_shave_blocked')) === true
+  }
+
   /** Tells the database this rider's Dares (Settings → Community → Watching you ride), so it refuses sends while they're off. */
   async watchMode(mode: DareMode): Promise<void> {
     await this.rpc('hogbucks_watch_mode', { p_mode: mode })
