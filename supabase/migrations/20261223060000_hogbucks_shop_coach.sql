@@ -270,9 +270,22 @@ end $$;
 
 -- Bribe your coach -----------------------------------------------------------------------------
 
-alter table public.crew_posts drop constraint if exists crew_posts_kind_check;
-alter table public.crew_posts add constraint crew_posts_kind_check
-  check (kind in ('post', 'joined', 'bet', 'took', 'result', 'bookie', 'square', 'bribe'));
+-- the smack board's kinds gain `bribe`: every kind an earlier migration added stays (the bets' and the dares' lines
+-- among them), whatever order they ran in, so this rebuilds the check from the kinds it already allows
+do $$
+declare
+  kinds text;
+begin
+  select string_agg(quote_literal(k), ', ' order by k) into kinds from (
+    select m[1] as k
+      from pg_constraint c, regexp_matches(pg_get_constraintdef(c.oid), '''([a-z0-9_-]+)''', 'g') m
+      where c.conrelid = 'public.crew_posts'::regclass and c.conname = 'crew_posts_kind_check'
+    union select p.kind from public.crew_posts p
+    union select unnest(array['post', 'joined', 'bet', 'took', 'result', 'bookie', 'square', 'bribe'])
+  ) x;
+  alter table public.crew_posts drop constraint if exists crew_posts_kind_check;
+  execute format('alter table public.crew_posts add constraint crew_posts_kind_check check (kind in (%s))', kinds);
+end $$;
 
 /**
  * The coach takes a bribe to skip today's workout (`p_what`: what kind of workout it was, core/hogbucks/coach-shop.ts),
