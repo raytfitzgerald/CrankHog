@@ -61,7 +61,8 @@ describe('road pack colours', () => {
 
 describe('the road packs on the Pixel Road', () => {
   it('draws behind the riders: every pixel of the rider’s sprite is the same with every pack on as with none, on any bike or costume', () => {
-    for (const outfit of [{}, { bike: 'bike.penny' }, { bike: 'bike.recumbent' }, { bike: 'bike.unicycle' }, { bike: 'bike.tandem' }, { bike: 'bike.bigwheel' }, { jersey: 'jersey.dino' }, { jersey: 'jersey.hog-rider' }]) {
+    const bikes = ['penny', 'recumbent', 'unicycle', 'tandem', 'bigwheel', 'chair', 'mower', 'horse', 'hover'].map((b) => ({ bike: `bike.${b}` }))
+    for (const outfit of [{}, ...bikes, { jersey: 'jersey.dino' }, { jersey: 'jersey.hog-rider' }]) {
       expect(itemById(Object.values(outfit)[0] ?? 'bike.road'), JSON.stringify(outfit)).toBeTruthy()
       const look = resolveLook(outfit, BRAND.stayer)
       const riders = cast.map((c) => (c.kind === 'rider' ? { ...c, look } : c))
@@ -127,6 +128,36 @@ describe('the road packs on the Pixel Road', () => {
     const [x, y] = burstAt(3, W, RIDER_X)
     expect(x).toBeGreaterThan(RIDER_X)
     expect(y).toBeGreaterThan(40)
+  })
+
+  // The Pixel Road only: the 3D view's bursts and meteors are particles in the map's scene, which no test here draws
+  it('never flashes with three bursts overlapping and a meteor shower overhead: the picture changes a little at a time', () => {
+    // a show's three bursts 1.15 s apart, with their ages at time t, and the meteors moving on with the same clock
+    const at = (t: number) =>
+      draw(
+        scene(
+          {
+            meteors: true,
+            bursts: [0, 1, 2].map((n) => ({ ageS: t - n * 1.15, n: n + 4 })).filter((b) => b.ageS >= 0),
+          },
+          { animS: t },
+        ),
+      ).px
+    const lum = (px: Uint32Array) => px.reduce((sum, c) => sum + 0.2126 * (c & 255) + 0.7152 * ((c >>> 8) & 255) + 0.0722 * ((c >>> 16) & 255), 0) / px.length
+    let prev = at(0)
+    let prevLum = lum(prev)
+    for (let t = 1 / 30; t <= 2 * 1.15 + BURST_S + 0.1; t += 1 / 30) {
+      const cur = at(t)
+      let n = 0
+      for (let i = 0; i < cur.length; i++) if (cur[i] !== prev[i]) n++
+      // a few hundred pixels move each frame, the streaks and the sparks; a flash would change most of them at once
+      expect(n / cur.length, `changed at ${t.toFixed(2)} s`).toBeLessThan(0.015)
+      // and the picture as a whole never brightens or darkens at once
+      const l = lum(cur)
+      expect(Math.abs(l - prevLum), `brightness at ${t.toFixed(2)} s`).toBeLessThan(0.5)
+      prev = cur
+      prevLum = l
+    }
   })
 
   it('holds a still symbol under Reduce Motion, whatever the burst’s age', () => {

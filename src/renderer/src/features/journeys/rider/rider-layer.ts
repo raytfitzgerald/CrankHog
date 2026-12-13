@@ -16,9 +16,9 @@ import { PhotoHead } from './photo-head'
 import { RiderRig, type Grip, type Kit } from './rider-rig'
 import { OverFtp } from '@core/pixel-road/extras'
 import type { Burst } from '@core/pixel-road/packs'
-import { anyPack, type RoadPacks } from '@core/hogbucks/road'
+import { anyPack, NO_PACKS, type RoadPacks } from '@core/hogbucks/road'
 import { Extras3D, extraIds, setParticleViewport } from './wardrobe/extras-3d/frame'
-import { RoadPacks3D, type PacksRoad } from './road-packs-3d'
+import { RoadPacks3D, type PacksFrame, type PacksRoad } from './road-packs-3d'
 import type { ToonHead } from '../../../coach/toon/heads'
 
 // The riders on the 3D map: a MapLibre custom layer that draws a three.js
@@ -361,6 +361,10 @@ export function riderLayer(
   // the rider's road packs, made the first time one is on (road-packs-3d.ts)
   let packs3d: RoadPacks3D | null = null
   let packsFrom: { lon: number; lat: number; ele: number } | null = null
+  const setPacksDown = () => (packsFrom = { ...anchor! })
+  const packsFrame: PacksFrame = { packs: NO_PACKS, names: [], bursts: [], rider: new THREE.Vector3(), camAt: new THREE.Vector3(), heading: 0, speedMps: 0, atM: 0, dir: 1, still: false, t: 0 }
+  // what the moon takes away: the trees and the town
+  const scenery: THREE.Object3D[] = [trunks, spruces, broadleaves, townRoofs, ...townWalls.map((w) => w.mesh)]
   const packsRoad: PacksRoad = {
     beside(m, side, out) {
       if (!map || !anchor) return null
@@ -892,16 +896,26 @@ export function riderLayer(
       if (packs3d) {
         packs3d.placed.visible = packs3d.free.visible = !!on
         if (on) {
-          packs3d.update(
-            { ...on, rider: at, camAt, heading: r.heading, speedMps: r.speedMps, atM: frame.atM, dir: frame.dir, still: reducedMotion(), t: now / 1000 },
-            () => (packsFrom = { ...anchor! }),
-          )
+          // one frame object, filled in again each frame
+          const pf = packsFrame
+          pf.packs = on.packs
+          pf.names = on.names
+          pf.bursts = on.bursts
+          pf.rider.copy(at)
+          pf.camAt.copy(camAt)
+          pf.heading = r.heading
+          pf.speedMps = r.speedMps
+          pf.atM = frame.atM
+          pf.dir = frame.dir
+          pf.still = reducedMotion()
+          pf.t = now / 1000
+          packs3d.update(pf, setPacksDown)
           if (packsFrom) local(packsFrom.lon, packsFrom.lat, packsFrom.ele, packs3d.placed.position)
         } else packs3d.moon = false
       }
       // on the moon: no trees, no town, none of the ground's green detail (the photos go grey in TileMap)
       const moon = !!packs3d?.moon && !!on
-      for (const m of [trunks, spruces, broadleaves, townRoofs, ...townWalls.map((w) => w.mesh)]) m.visible = !moon
+      for (const m of scenery) m.visible = !moon
       if (coachFace && coach?.root.visible && frame.coach) coachFace.update(now, frame.coach.cadence, camAt)
       coachTag = null
       if (coach?.root.visible && frame.coach && map) {

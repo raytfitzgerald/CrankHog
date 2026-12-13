@@ -759,13 +759,21 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
     const grades = GRADE_CLASSES.map((_, i) => rgb(cssVar(`--color-grade-${i}`), '#8d887c'))
     const stripeAt = (m: number) => grades[gradeClass(sampleAt(course.route.profile, m).gradePct)] ?? '#8d887c'
     const gradeAt = (m: number) => sampleAt(course.route.profile, m).gradePct
+    const packsNow = { packs: roadPacksNow(), names: crowdNames(), bursts: burstsNow() }
     const riders = riderLayer(
       points,
       kits(watchedRef.current?.look),
       toon && personaId ? { personaId, heads: toon.heads } : null,
       { bridges: course.bridges, deckAt, stripeAt, gradeAt, summits },
       // the rider's own road packs each frame; none on a friend's ride being watched
-      () => (watchedRef.current ? null : { packs: roadPacksNow(), names: crowdNames(), bursts: burstsNow() }),
+      () => {
+        if (watchedRef.current) return null
+        // one object, filled in again each frame
+        packsNow.packs = roadPacksNow()
+        packsNow.names = crowdNames()
+        packsNow.bursts = burstsNow()
+        return packsNow
+      },
     )
     // the way in: from wherever the camera is (the journey overview, say) down to behind the rider. Its eye comes
     // down through the heights evenly (by ratio, so the last metres don't rush), and its gaze settles on the rider

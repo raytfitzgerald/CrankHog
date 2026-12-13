@@ -12,7 +12,7 @@ import { BURST_S, BURST_STILL_S, type Burst } from '@core/pixel-road'
 import { hasBlockedWords } from '@core/community/filter'
 import { workoutSegments, type SegmentResolver } from '@core/coach/segments'
 import type { WorkoutPlan } from '@core/ride/workout-plan'
-import { finishedWork, NO_ROAD_CHOICE, readRoadChoice, roadPacks, signNames, withRoadPack, type RoadChoice, type RoadPacks, type StepSeen } from '@core/hogbucks/road'
+import { finishedWork, NO_PACKS, NO_ROAD_CHOICE, readRoadChoice, roadPacks, samePacks, signNames, withRoadPack, type RoadChoice, type RoadPacks, type StepSeen } from '@core/hogbucks/road'
 import { communityStore } from '../community/runtime'
 import { db } from '../db/db'
 import { rideStore } from '../stores/ride'
@@ -49,9 +49,19 @@ export function useRoadChoice(): RoadChoice {
   return useLiveQuery(readRoad, [], NO_ROAD_CHOICE)
 }
 
-/** What the rider's road draws now: the packs they have on and own. */
-export function roadPacksNow(now = Date.now()): RoadPacks {
-  return roadPacks(roadStore.getState().choice, hogbucksStore.getState().owned, now)
+let packsNow: { choice: RoadChoice | null; owned: unknown; out: RoadPacks } = { choice: null, owned: null, out: NO_PACKS }
+/**
+ * What the rider's road draws now: the packs they have on and own. The same object until the choice or what they own
+ * changes (road packs are kept for good, so the clock doesn't come into it), as the views ask every frame.
+ */
+export function roadPacksNow(): RoadPacks {
+  const choice = roadStore.getState().choice
+  const owned = hogbucksStore.getState().owned
+  if (packsNow.choice !== choice || packsNow.owned !== owned) {
+    const out = roadPacks(choice, owned, Date.now())
+    packsNow = { choice, owned, out: samePacks(out, packsNow.out) ? packsNow.out : out }
+  }
+  return packsNow.out
 }
 
 /** What the rider's road draws, for a view that re-renders when it changes (the 3D view's sky). */
@@ -72,13 +82,31 @@ export function crowdNames(): string[] {
 
 // ---------- fireworks ----------
 
-let bursts: { at: number; n: number }[] = []
+/** Every burst let off and not yet burnt out, oldest first (each is at least BURST_GAP_MS after the one before). */
+const bursts: { at: number; n: number }[] = []
 let serial = 0
+const BURNT_OUT_MS = Math.max(BURST_S, BURST_STILL_S) * 1000
+/** What burstsNow hands back: one array and its bursts, filled in again on each call, as the views ask every frame. */
+const going: Burst[] = []
+const pool: Burst[] = []
 
-/** The bursts going off now, with their ages (BURST_S each, or BURST_STILL_S as the still symbol). */
-export function burstsNow(now = performance.now()): Burst[] {
-  bursts = bursts.filter((b) => now - b.at < Math.max(BURST_S, BURST_STILL_S) * 1000)
-  return bursts.filter((b) => b.at <= now).map((b) => ({ ageS: (now - b.at) / 1000, n: b.n }))
+/**
+ * The bursts going off now, with their ages (BURST_S each, or BURST_STILL_S as the still symbol). The same array each
+ * call, filled in afresh: read it at once, never keep it.
+ */
+export function burstsNow(now = performance.now()): readonly Burst[] {
+  let gone = 0
+  while (gone < bursts.length && now - bursts[gone]!.at >= BURNT_OUT_MS) gone++
+  if (gone > 0) bursts.splice(0, gone)
+  going.length = 0
+  for (const b of bursts) {
+    if (b.at > now) break
+    const out = (pool[going.length] ??= { ageS: 0, n: 0 })
+    out.ageS = (now - b.at) / 1000
+    out.n = b.n
+    going.push(out)
+  }
+  return going
 }
 
 /** A show of SHOW_BURSTS bursts, each at least BURST_GAP_MS after the one before (any still to come included). */

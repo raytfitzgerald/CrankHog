@@ -140,13 +140,30 @@ const PACK_EFFECT: Readonly<Record<PackWeather, Partial<WeatherNow>>> = {
   sandstorm: { overcast: 0.3, dust: 1 },
 }
 
-export function packWeather(kind: PackWeather): WeatherNow {
-  return { ...CLEAR, ...PACK_EFFECT[kind] }
+const PACK_WEATHER: Readonly<Record<PackWeather, Readonly<WeatherNow>>> = {
+  snow: { ...CLEAR, ...PACK_EFFECT.snow },
+  rain: { ...CLEAR, ...PACK_EFFECT.rain },
+  fog: { ...CLEAR, ...PACK_EFFECT.fog },
+  sandstorm: { ...CLEAR, ...PACK_EFFECT.sandstorm },
 }
 
-/** `from` moved toward `to`, each part by at most 1/FADE_S a second, so turning a pack on or off fades rather than jumps. */
-export function easeWeather(from: WeatherNow, to: WeatherNow, dtS: number): WeatherNow {
+/** The pack's weather: one object for each, never changed, as a frame loop asks every frame. */
+export function packWeather(kind: PackWeather): Readonly<WeatherNow> {
+  return PACK_WEATHER[kind]
+}
+
+const step = (a: number, b: number, k: number) => (Math.abs(b - a) <= k ? b : a + Math.sign(b - a) * k)
+
+/**
+ * `from` moved toward `to`, each part by at most 1/FADE_S a second, so turning a pack on or off fades rather than
+ * jumps; into `out` when given (it may be `from`), so a frame loop needn't make a new one each frame.
+ */
+export function easeWeather(from: WeatherNow, to: WeatherNow, dtS: number, out: WeatherNow = { ...CLEAR }): WeatherNow {
   const k = Math.max(0, dtS) / FADE_S
-  const step = (a: number, b: number) => (Math.abs(b - a) <= k ? b : a + Math.sign(b - a) * k)
-  return { overcast: step(from.overcast, to.overcast), rain: step(from.rain, to.rain), fog: step(from.fog, to.fog), snow: step(from.snow, to.snow), dust: step(from.dust, to.dust) }
+  out.overcast = step(from.overcast, to.overcast, k)
+  out.rain = step(from.rain, to.rain, k)
+  out.fog = step(from.fog, to.fog, k)
+  out.snow = step(from.snow, to.snow, k)
+  out.dust = step(from.dust, to.dust, k)
+  return out
 }

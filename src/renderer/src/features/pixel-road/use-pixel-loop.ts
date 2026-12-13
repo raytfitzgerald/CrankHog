@@ -47,6 +47,7 @@ import {
   type FrameShown,
   type PixelLayout,
   type ScenePacks,
+  type SceneInput,
   type Smoker,
   type WeatherKind,
   type WeatherNow,
@@ -60,6 +61,7 @@ import { FastCadence, HATCH_S, OverFtp } from '@core/pixel-road/extras'
 import { anyPack } from '@core/hogbucks/road'
 import { getRuntime } from '../../runtime/composition'
 import { burstsNow, crowdNames, roadPacksNow } from '../../hogbucks/road'
+import { roadHeld, roadSource } from './moment-frames'
 import { advanceHogRace } from '../../brand/hog/useHogRace'
 import { friendGhostFor } from '../../community/ghost'
 import { isNative } from '../../platform/native'
@@ -220,6 +222,11 @@ export function usePixelLoop(
     // the raster draws straight into the image's pixels: no copy per frame
     const image = new ImageData(layout.artW, ART_H)
     const raster = new Raster(layout.artW, ART_H, new Uint32Array(image.data.buffer))
+    // for ride moments: the frame on the canvas, held still while one is taken, and drawn again with no road packs
+    const { source, forget } = roadSource(el, raster, view.caches)
+    // the road packs' part of the scene, one object filled in again each frame
+    const scenePacks: ScenePacks = {}
+    const eased: WeatherNow = { ...CLEAR }
     let night = clockNight()
     let billboards = billboardsNow()
     let lastNightCheck = performance.now()
@@ -235,6 +242,8 @@ export function usePixelLoop(
     let clock: { s: number; at: number } = { s: 0, at: 0 }
 
     const draw = (now: number) => {
+      // a ride moment is being taken: the canvas stays on the frame the moment is made from
+      if (roadHeld(source, now)) return
       const ride = rideStore.getState()
       const live = liveStore.getState()
       forRide(ride.rideId ?? PREVIEW_RIDE, ride.snapshot?.distanceM ?? 0)
@@ -289,23 +298,23 @@ export function usePixelLoop(
       // the rider's own road packs (the shop's Your road): a weather pack over the ride's own weather, which the moon
       // has none of. Scenery only: none of it reaches the trainer
       const packs = roadPacksNow()
-      const wanted = packs.moon ? CLEAR : packs.weather && packs.weather !== 'meteors' ? packWeather(packs.weather) : weatherNow(view.weather!, ride.snapshot?.movingS ?? 0, mix)
-      const weather = view.weatherShown ? easeWeather(view.weatherShown, wanted, Math.min(2, (now - view.weatherAt) / 1000)) : wanted
+      const natural = weatherNow(view.weather!, ride.snapshot?.movingS ?? 0, mix)
+      const wanted = packs.moon ? CLEAR : packs.weather && packs.weather !== 'meteors' ? packWeather(packs.weather) : natural
+      const weather = view.weatherShown ? easeWeather(view.weatherShown, wanted, Math.min(2, (now - view.weatherAt) / 1000), eased) : wanted
       view.weatherShown = weather
       view.weatherAt = now
-      const scenePacks: ScenePacks | null = anyPack(packs)
-        ? {
-            sunset: packs.sunset,
-            moon: packs.moon,
-            meteors: packs.weather === 'meteors',
-            snowLies: packs.weather === 'snow' && !packs.moon,
-            storm: packs.weather === 'sandstorm' && !packs.moon,
-            crowd: packs.crowd ? crowdNames() : null,
-            mariachi: packs.mariachi,
-            bursts: packs.fireworks ? burstsNow(now) : undefined,
-            still: reduced,
-          }
-        : null
+      const on = anyPack(packs)
+      if (on) {
+        scenePacks.sunset = packs.sunset
+        scenePacks.moon = packs.moon
+        scenePacks.meteors = packs.weather === 'meteors'
+        scenePacks.snowLies = packs.weather === 'snow' && !packs.moon
+        scenePacks.storm = packs.weather === 'sandstorm' && !packs.moon
+        scenePacks.crowd = packs.crowd ? crowdNames() : null
+        scenePacks.mariachi = packs.mariachi
+        scenePacks.bursts = packs.fireworks ? burstsNow(now) : undefined
+        scenePacks.still = reduced
+      }
 
       // the rider's egg hatching on this ride: on the first real ride of 90 minutes or more once 30,000 are in (shown
       // done at once under Reduce Motion)
@@ -356,9 +365,7 @@ export function usePixelLoop(
 
       const imperial = settingsStore.getState().units === 'imperial'
       const boards = view.rideId === PREVIEW_RIDE ? billboards.before : billboards.riding
-      const shown = renderFrame(
-        raster,
-        {
+      const scene: SceneInput = {
           world,
           artW: layout.artW,
           riderX: layout.riderX,
@@ -372,10 +379,11 @@ export function usePixelLoop(
           road,
           billboards: { ...boards, keep: view.kept },
           smoke: view.smoker.n !== null ? { n: view.smoker.n, amount: smokeOn(view.smoker, view.smoker.n, now) } : null,
-          packs: scenePacks,
-        },
-        view.caches,
-      )
+          packs: on ? scenePacks : null,
+        }
+      const shown = renderFrame(raster, scene, view.caches)
+      source.scene = scene
+      source.natural = natural
       view.shown = { ...shown, billboards: boards }
       view.kept = new Map(shown.boards.map((b) => [b.n, b.id]))
       ctx.putImageData(image, 0, 0)
@@ -429,6 +437,7 @@ export function usePixelLoop(
       if (timer) clearInterval(timer)
       clearInterval(races)
       overlay?.hide()
+      forget()
     }
   }, [canvas, layout, ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead, photo])
 

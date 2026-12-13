@@ -31,6 +31,8 @@ describe('Your road at runtime', () => {
     expect(road.roadPacksNow()).toMatchObject({ weather: null, moon: false })
     own('road-fog', 'road-moon', 'road-snow')
     expect(road.roadPacksNow()).toMatchObject({ weather: 'fog', moon: true })
+    // the same object every frame until something changes
+    expect(road.roadPacksNow()).toBe(road.roadPacksNow())
     await road.setRoadPack('road-moon', false)
     expect(road.roadPacksNow().moon).toBe(false)
   })
