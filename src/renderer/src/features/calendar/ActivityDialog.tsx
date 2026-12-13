@@ -113,8 +113,8 @@ export function ActivityDialog({ activity: a, onClose }: { activity: OtherActivi
     <Dialog open onOpenChange={(o) => !o && onClose()} title={a.name}
       // Garmin's brand rules: its data credited "Garmin [device model]" right under the title
       description={manual ? DAY.format(a.startedAt) : `${sportLabel(a.sport, a.subSport)}: ${WHEN.format(a.startedAt)}${a.source === 'garmin' ? ` · ${garminCredit(a.device)}` : ''}`} footer={footer}
-      // what it earned, beside the close button; Garmin's rows pay from their own kind once that ships, so only the rest here
-      corner={a.source === 'garmin' ? undefined : <HogbucksBadge activityId={a.id} />}>
+      // what it earned, beside the close button
+      corner={<HogbucksBadge activity={a} />}>
       {editing ? (
         <>
           <SessionFields draft={draft} onChange={setDraft} idPrefix="activity" />
