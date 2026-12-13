@@ -78,6 +78,9 @@ export interface Bet {
   held?: number | null
   /** How the database paid a Hogbucks bet out, once it has. */
   hogOutcome?: 'won' | 'lost' | 'push' | 'void' | null
+  /** What the winner of a Hogbucks bet was paid (the ledger's `win`), and what they'd have had without the day's 1,500 cap. */
+  hogPaid?: number | null
+  hogWanted?: number | null
   at: number
   /** When someone took an offer (or the book matched it); null while nobody has. Optional: older rows and tests leave it out. */
   takenAt?: number | null

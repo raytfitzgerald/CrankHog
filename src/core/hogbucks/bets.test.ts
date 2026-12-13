@@ -125,6 +125,18 @@ describe('reading bets', () => {
     const call = { ...b, kind: 'call' as const, status: 'settled' as const, result: { won: true, got: 101 } }
     expect(betState(call, A, 0)).toBe('Called it: 101 zone min. Your stake came back')
     expect(betState({ ...b, status: 'void', result: { why: 'a tie' } }, A, 0)).toBe('All back: a tie')
+    expect(betState({ ...b, kind: 'call', status: 'void', result: { why: 'not judged' } }, A, 0)).toBe('All back: that workout couldn’t be judged for this call')
+    // a missed call says where the stake went
+    expect(betState({ ...call, result: { won: false, got: 80, to: 'pot' } }, A, 0)).toBe('Missed: 80 zone min. The stake went to the crew’s pot')
+    expect(betState({ ...call, result: { won: false, got: 80, to: 'bighog' } }, A, 0)).toBe('Missed: 80 zone min. The stake went to the Big Hog')
+    // what the ledger paid, and the cap when it cut it
+    const capped = { ...b, stake: 2_000, status: 'settled' as const, result: { winners: [A], want: 2_000, capped: true }, riders: b.riders.map((r) => (r.userId === A ? { ...r, payout: 3_500 } : { ...r, payout: 0 })) }
+    expect(betState(capped, A, 0)).toBe('Won 1,500 of 2,000 today; the rest went back')
+    expect(betState(capped, B, 0)).toBe('Ann won')
+    // a winner the cap left nothing on top of their stake still won, named from the database's winners
+    const none = { ...capped, riders: b.riders.map((r) => (r.userId === A ? { ...r, payout: 2_000 } : { ...r, payout: 0 })) }
+    expect(betState(none, B, 0)).toBe('Ann won')
+    expect(betState(none, A, 0)).toBe('Won, but you’d taken 1,500 today already, so it went back')
   })
 })
 
@@ -169,8 +181,8 @@ describe('the hype train', () => {
     expect(hypeProblem(50, w)).toBeNull()
     expect(hypeProblem(200, w)).toBe('The hype train holds 1,000 at most. 100 more fits.')
     expect(hypeProblem(50, { ...w, lengthS: null })).toBe('The hype train needs a workout they’re sharing.')
-    expect(hypeProblem(80, { ...w, pot: 0, wagerable: 50 })).toBe('Tips and recent winnings can’t go on a hype train. You’ve got 50 you can put in.')
-    expect(hypeProblem(50, { ...w, earned: 300 })).toBe('Tips open once you’ve earned 1,000 Hogbucks training.')
+    expect(hypeProblem(80, { ...w, pot: 0, wagerable: 50 })).toBe('You can put 50 on a hype train right now; tips and what came from other riders in the last 30 days don’t count.')
+    expect(hypeProblem(50, { ...w, earned: 300 })).toBe('The hype train opens once you’ve earned 1,000 Hogbucks training.')
     expect(readMyHype({ hype: BET, length_s: 3600, pot: 120, riders: 2 })).toEqual({ id: BET, lengthS: 3600, pot: 120, riders: 2 })
   })
 })
@@ -216,7 +228,10 @@ describe('the migration', () => {
     expect(measure).toContain("is not null")
     expect(earn).toContain("'snap', snap")
     expect(earn).toContain('least(p1200, max_w, 600)')
-    expect(earn).toContain('least(kj, 0.6 * moving)')
+    // hog of the week: the winner needs the 10 paid minutes the three who count need
+    expect(migration).toMatch(/where shows and secs >= 600 and zm > 0 and zm = \(select max\(zm\) from scores where shows and secs >= 600\)/)
+    // the work only for the seconds paid: what overlaps paid time counts once
+    expect(earn).toContain('least(kj * factor, 0.6 * greatest(moving - covered, 0))')
   })
   it('lets a crew going leave its bounties to settle, and keeps a bounty’s riders in the crew until it does', () => {
     expect(migration).toContain('references public.crews (id) on delete set null')

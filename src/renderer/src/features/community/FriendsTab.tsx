@@ -4,7 +4,7 @@ import { Check, ChevronRight, Copy, Inbox, UserCircle, UserPlus, X } from 'lucid
 import { formatFriendCode } from '@core/community/boards'
 import type { AddFriendResult, FriendRow } from '@cloud/community'
 import { community } from '../../community/client'
-import { refreshCommunity, useCommunity, waitingCount } from '../../community/runtime'
+import { refreshCommunity, useCommunity, useWaitingCount } from '../../community/runtime'
 import { useFreshPresence } from '../../community/fresh-presence'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
@@ -82,7 +82,7 @@ function FriendLine({ f, children }: { f: FriendRow; children: React.ReactNode }
 /** Your friend code, finding and adding friends, requests either way, and your friends; a way to the Inbox while anything waits there. */
 export function FriendsTab({ onInbox }: { onInbox: () => void }) {
   const navigate = useNavigate()
-  const waiting = useCommunity(waitingCount)
+  const waiting = useWaitingCount()
   const profile = useCommunity((s) => s.profile)
   const friends = useCommunity((s) => s.friends)
   const share = useSettings((s) => s.community.shareRides)

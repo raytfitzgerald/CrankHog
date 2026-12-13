@@ -132,6 +132,11 @@ export const WatchHelloSchema = z.object({
    * before the tray, which never plays them: the tray says so rather than letting anyone pay for nothing.
    */
   gifts: z.boolean().optional(),
+  /**
+   * What's on the rider's hype train so far this ride (the database's sum, as the rider's app last heard it), so a
+   * watcher who joins after the first chip sees it. Left out with none, and by an app from before the hype train.
+   */
+  hype: z.number().int().min(0).max(1_000).optional(),
 })
 export type WatchHello = z.infer<typeof WatchHelloSchema>
 

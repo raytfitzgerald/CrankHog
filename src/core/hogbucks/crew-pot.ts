@@ -96,6 +96,22 @@ export function readCrewHogbucks(v: unknown): CrewHogbucks {
 }
 
 /** Why the captain can't buy a crew thing now, or null. */
+/**
+ * Why dues can't go in the crew's pot, in the database's words (hogbucks_hold_words `dues`), or null: 1 to 1,000, only
+ * from a rider who could tip, never below zero or while owed, never from tips or what came from other riders lately.
+ * Never a betting word.
+ */
+export function duesProblem(amount: number, w: { wagerable: number; balance: number; owed: number; earned?: number }): string | null {
+  const n = (x: number) => Math.max(0, Math.round(x)).toLocaleString('en-US')
+  if (!Number.isInteger(amount) || amount < 1 || amount > DUES_MAX) return `Chip in 1 to ${n(DUES_MAX)}.`
+  if (w.earned !== undefined && w.earned < 1_000) return 'The crew pot opens once you’ve earned 1,000 Hogbucks training.'
+  if (w.balance < 0) return 'Your piggy bank is below zero. Earn it back first.'
+  if (w.owed > 0) return `You owe ${n(w.owed)} from a deleted workout. Your next workouts pay it off first.`
+  if (w.wagerable < amount)
+    return w.balance >= amount ? `You can put ${n(w.wagerable)} in the crew pot right now; tips and what came from other riders in the last 30 days don’t count.` : `${n(amount - w.balance)} to go.`
+  return null
+}
+
 export function crewBuyProblem(item: CrewItem, pot: number, owned: readonly string[], captain: boolean): string | null {
   if (!captain) return 'Only the captain spends the crew pot.'
   if (!item.ready) return 'That isn’t for sale yet.'

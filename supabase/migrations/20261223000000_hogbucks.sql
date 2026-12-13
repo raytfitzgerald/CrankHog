@@ -555,7 +555,7 @@ begin
 
   -- what the bets PR measures (*_hogbucks_bets.sql), kept from this very record as it's paid, each bounded: the record
   -- is the rider's to rewrite afterwards, so a bet never reads it again. The best 20 minutes never over the ride's own
-  -- maximum or 600 W (and only on a ride that long), the work never over 600 W for the time paid
+  -- maximum or 600 W (and only on a ride that long), the work its share for the time paid, never over 600 W for it
   -- (least() passes over a null, so every missing number is kept missing by hand: unmeasured, never the bound)
   if p_kind = 'db:rides' then
     max_w := public.hogbucks_num(rec -> 'maxPower');
@@ -568,7 +568,9 @@ begin
   else
     kj := public.hogbucks_num(rec -> 'avgW') * moving / 1000.0;
   end if;
-  kj := case when kj >= 0 then least(kj, 0.6 * moving) end;
+  -- the work counts only for the time paid (what overlaps time already paid counts once, there): its share of the
+  -- ride, and never over 600 W for those seconds
+  kj := case when kj >= 0 then least(kj * factor, 0.6 * greatest(moving - covered, 0)) end;
   snap := jsonb_strip_nulls(jsonb_build_object(
     'ride', p_kind = 'db:rides' or coalesce(rec ->> 'group', '') = 'ride',
     'outdoor', case when p_kind = 'db:activities' then coalesce(rec ->> 'indoor', 'true') = 'false' end,

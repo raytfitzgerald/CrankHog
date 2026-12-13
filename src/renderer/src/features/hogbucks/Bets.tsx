@@ -6,7 +6,7 @@
 // measures); the bounties themselves live on a crew's Home.
 import { useEffect, useState } from 'react'
 import { Swords, Target } from 'lucide-react'
-import { betState, betTitle, CALL_WITHIN, H2H_METRICS, HOUSE_SHARE, KIND_WORDS, METRIC_WORDS, stakeProblem, STAKE_MAX, waitingOnMe, type BetMetric, type HogBet } from '@core/hogbucks/bets'
+import { betState, betTitle, CALL_WITHIN, H2H_METRICS, HOG_CAP_LINE, HOUSE_SHARE, KIND_WORDS, METRIC_WORDS, stakeProblem, STAKE_MAX, WAGERABLE_LINE, waitingOnMe, type BetMetric, type HogBet } from '@core/hogbucks/bets'
 import { hogbucks } from '@core/hogbucks/ranks'
 import { useCommunity } from '../../community/runtime'
 import { hogbucksCloud } from '../../hogbucks/client'
@@ -107,7 +107,7 @@ export function BetsCard() {
           </div>
         </div>
         <p className="text-xs text-ink-faint">
-          Stakes are held when a bet is made, up to {hogbucks(STAKE_MAX)} a bet. Tips can’t go on a bet. CrankHog settles everything from the training it paid for, two days after a week ends for late uploads.
+          Stakes are held when a bet is made, up to {hogbucks(STAKE_MAX)} a bet. {WAGERABLE_LINE} {HOG_CAP_LINE} CrankHog settles everything from the training it paid for, two days after a week ends for late uploads.
         </p>
       </CardBody>
       <ChallengeDialog open={making === 'h2h'} onClose={() => setMaking(null)} />
@@ -175,7 +175,7 @@ function ChallengeDialog({ open, onClose }: { open: boolean; onClose: () => void
       open={open}
       onOpenChange={(o) => !o && onClose()}
       title="Challenge a friend"
-      description="You both put up the same stake, held until it’s settled. The winner takes both."
+      description="You both put up the same stake, held until it’s settled. The winner gets both stakes, up to what they can take today."
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -204,6 +204,9 @@ function ChallengeDialog({ open, onClose }: { open: boolean; onClose: () => void
         <Field label="Stake each" hint={problem ?? 'From when they take it to the end of the week (UTC).'}>
           <Input className="w-28 tabular-nums" inputMode="numeric" value={stake} onChange={(e) => setStake(digits(e.target.value))} aria-label="Stake in Hogbucks" />
         </Field>
+        <p className="text-xs text-ink-faint" data-testid="hog-cap-line">
+          {HOG_CAP_LINE} {WAGERABLE_LINE}
+        </p>
         {msg && <p className="text-sm text-bad">{msg}</p>}
       </div>
     </Dialog>
@@ -243,7 +246,7 @@ function CallShotDialog({ open, onClose }: { open: boolean; onClose: () => void 
       open={open}
       onOpenChange={(o) => !o && onClose()}
       title="Call your shot"
-      description={`Before your next workout, call it, for pride. Land within ${Math.round(CALL_WITHIN * 100)} % and your stake comes back; miss and it burns. Nobody bets against you, so it never pays more.`}
+      description={`Before your next workout, call it, for pride. Land within ${Math.round(CALL_WITHIN * 100)} % and your stake comes back; miss and it goes to the crew’s pot, or the Big Hog with no crew. Nobody bets against you, so it never pays more.`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>

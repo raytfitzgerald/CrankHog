@@ -215,7 +215,12 @@ function heard(h: WatchHeard): void {
       break
     case 'hello':
       for (const id of sig.hello.watchers) roster.here(id, true, now)
-      set({ hello: sig.hello })
+      {
+        // a watcher joining after the first chip: the hype train's pot as the rider's app has it (a new ride starts at 0)
+        const was = watchViewStore.getState()
+        const sameRide = was.hello?.seed === sig.hello.seed
+        set({ hello: sig.hello, hype: Math.max(sameRide ? was.hype : 0, sig.hello.hype ?? 0) })
+      }
       showWatchers()
       break
     case 'here': {

@@ -19,15 +19,23 @@
 // - the longest ride: a paid ride's paid time.
 // - 20-minute power: the 1,200 s point of a paid CrankHog ride's own power
 //   curve, never over its maximum power or 600 W, as the earn kept it when it
-//   paid (the record is the rider's to rewrite afterwards).
+//   paid (not the record read again later).
 // - kilojoules: a paid ride's work (or an activity's average watts by its
-//   time), never more than 600 W for the time paid, kept the same way.
+//   time), its share for the time paid and never more than 600 W for it, kept
+//   the same way.
 // - a called shot's zone minutes count only on a workout paid by heart rate,
 //   and its average power only on an outdoor ride from intervals.icu: ERG
 //   fixes the watts, so indoors your average would be known before you start
 //   (Ray's catch). Nobody stakes against a call, so landing one gives the stake
 //   back and the crew hears about it; it never pays more.
 // Bets are left out of the iPhone build (`bookShown`), for App Review.
+
+/** Under every Hogbucks stake: the day's cap on what a rider takes from others (bets and dares together). */
+export const HOG_CAP_LINE = 'You can take 1,500 a day from other riders; past that it goes back to them.'
+/** What can be staked, plainly (hogbucks_wagerable). */
+export const WAGERABLE_LINE = 'Tips and what you’ve won in the last 30 days can’t be staked.'
+/** Words the iPhone build never shows (App Review): no betting words outside the book and the Bets card. */
+export const BETTING_WORDS = /\b(bets?|betting|bettors?|wagers?|wagered|wagerable|stakes?|staked|staking|odds|bookies?|gambl\w*|winnings|parlays?|payouts?)\b/i
 
 export type BetKind = 'h2h' | 'bounty' | 'call'
 export type BetMetric = 'zone' | 'days' | 'longest' | 'ftp20' | 'kj' | 'power'
@@ -190,9 +198,35 @@ export function betTitle(b: HogBet, me: string): string {
   }
 }
 
+/** Where a missed call's stake went: the crew's pot, or the Big Hog (no crew, or its owner left it). */
+function missedTo(b: HogBet): string {
+  const to = b.result?.to
+  return to === 'bighog' || (to === undefined && b.crewId === null) ? 'the Big Hog' : 'the crew’s pot'
+}
+
+/**
+ * Who won a settled head to head or bounty, from what the ledger paid (each rider's payout, their stake back and what
+ * they took), and whether the day's 1,500 cut it: "Won 1,500 of 2,000 today; the rest went back."
+ */
+/** A settled bet's winners: as the database named them (one the cap left nothing on top of their stake still won), else by what they were paid. */
+export function betWinners(b: HogBet): string[] {
+  return Array.isArray(b.result?.winners) ? b.result.winners.filter((x): x is string => typeof x === 'string') : b.riders.filter((r) => (r.payout ?? 0) > b.stake).map((r) => r.userId)
+}
+
+function wonWords(b: HogBet, me: string): string {
+  const winners = betWinners(b)
+  const want = typeof b.result?.want === 'number' ? b.result.want : null
+  if (winners.includes(me)) {
+    const paid = Math.max(0, (b.riders.find((r) => r.userId === me)?.payout ?? b.stake) - b.stake)
+    if (want !== null && paid < want) return paid > 0 ? `Won ${n(paid)} of ${n(want)} today; the rest went back` : `Won, but you’d taken 1,500 today already, so it went back`
+    return `You won ${n(paid)}`
+  }
+  const names = winners.map((id) => b.riders.find((r) => r.userId === id)?.name ?? 'A rider')
+  return names.length ? `${names.join(' and ')} won` : 'Settled'
+}
+
 /** How a bet stands or came out, for the rider: "Waiting for Dana", "You won 600", "All back: a tie". */
 export function betState(b: HogBet, me: string, now: number): string {
-  const mine = b.riders.find((r) => r.userId === me)
   const why = typeof b.result?.why === 'string' ? b.result.why : null
   switch (b.status) {
     case 'asked':
@@ -205,11 +239,22 @@ export function betState(b: HogBet, me: string, now: number): string {
       if (b.kind === 'call') return 'Your next workout decides it'
       return now < b.endsAt ? `On until ${new Date(b.endsAt).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}` : 'Waiting two days for late uploads'
     case 'settled':
-      if (b.kind === 'call') return b.result?.won === true ? `Called it: ${scoreText(b.metric, Number(b.result.got))}. Your stake came back` : b.result?.counted === false ? 'That workout didn’t count for this call. The stake burned' : `Missed: ${scoreText(b.metric, Number(b.result?.got ?? 0))}. The stake burned`
-      if (mine && (mine.payout ?? 0) > b.stake) return `You won ${n((mine.payout ?? 0) - b.stake)}`
-      return `${b.riders.filter((r) => (r.payout ?? 0) > b.stake).map((r) => r.name).join(' and ') || 'Someone'} won`
+      if (b.kind === 'call') {
+        if (b.result?.won === true) return `Called it: ${scoreText(b.metric, Number(b.result.got))}. Your stake came back`
+        const to = missedTo(b)
+        return b.result?.counted === false ? `That workout didn’t count for this call. The stake went to ${to}` : `Missed: ${scoreText(b.metric, Number(b.result?.got ?? 0))}. The stake went to ${to}`
+      }
+      return wonWords(b, me)
     case 'void':
-      return why === 'a tie' ? 'All back: a tie' : why === 'nobody trained' ? 'All back: nobody trained' : why === 'no workout' ? 'All back: no workout in time' : 'All back'
+      return why === 'a tie'
+        ? 'All back: a tie'
+        : why === 'nobody trained'
+          ? 'All back: nobody trained'
+          : why === 'no workout'
+            ? 'All back: no workout in time'
+            : why === 'not judged'
+              ? 'All back: that workout couldn’t be judged for this call'
+              : 'All back'
     case 'declined':
       return 'Turned down. Your stake came back'
     case 'cancelled':

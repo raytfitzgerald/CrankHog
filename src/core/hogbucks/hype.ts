@@ -4,8 +4,8 @@
 // is theirs, otherwise every chip goes back. The database decides from the
 // ride it paid, never from anyone's word (hogbucks_hype_chip and
 // hogbucks_hype_settle, supabase/migrations/*_hogbucks_bets.sql): the pot lands
-// as tips (so it can't go on a bet for 30 days, and counts in the day's 1,500
-// of tips), and the first chip sets the workout's length from the room's hello.
+// as tips (so it can't be staked for 30 days, and counts in the day's 1,500
+// of tips: past that it goes back to whoever chipped in), and the first chip sets the workout's length from the room's hello.
 // Chips are held like stakes: never from tips, never below zero or while owed.
 
 /** Persisted key (the database's price row and the room's gift events): never rename. */
@@ -27,16 +27,22 @@ export function hypeLengthS(plan: readonly (readonly [number, number])[] | null 
   return s >= HYPE_MIN_S && s <= HYPE_MAX_S ? s : null
 }
 
-/** Why a chip can't go, in the tray's words, or null. Only a rider who could tip (1,000 earned; the database checks the account's age too). */
+/**
+ * Why a chip can't go, in the tray's words (the database's, hogbucks_hold_words), or null; never a betting word, as the
+ * iPhone shows them. Only a rider who could tip (1,000 earned; the database checks the account's age too).
+ */
 export function hypeProblem(amount: number, w: { lengthS: number | null; pot: number; wagerable: number | null; balance: number | null; owed: number; earned?: number | null }): string | null {
   if (w.lengthS === null) return 'The hype train needs a workout they’re sharing.'
-  if (w.earned != null && w.earned < 1_000) return 'Tips open once you’ve earned 1,000 Hogbucks training.'
+  if (w.earned != null && w.earned < 1_000) return 'The hype train opens once you’ve earned 1,000 Hogbucks training.'
   if (!Number.isInteger(amount) || amount < HYPE_CHIP_MIN || amount > HYPE_CHIP_MAX) return `Chip in ${HYPE_CHIP_MIN} to ${HYPE_CHIP_MAX.toLocaleString('en-US')}.`
   if (w.pot + amount > HYPE_POT_MAX) return `The hype train holds ${HYPE_POT_MAX.toLocaleString('en-US')} at most. ${Math.max(0, HYPE_POT_MAX - w.pot).toLocaleString('en-US')} more fits.`
   if (w.owed > 0) return `You owe ${w.owed.toLocaleString('en-US')} from a deleted workout. Your next workouts pay it off first.`
   if (w.balance === null || w.wagerable === null) return 'Finding your piggy bank…'
-  if (w.balance < 0) return 'You lost a dare. Earn it back before you send anything.'
-  if (w.wagerable < amount) return w.balance >= amount ? `Tips and recent winnings can’t go on a hype train. You’ve got ${w.wagerable.toLocaleString('en-US')} you can put in.` : `${(amount - w.balance).toLocaleString('en-US')} to go`
+  if (w.balance < 0) return 'Your piggy bank is below zero. Earn it back first.'
+  if (w.wagerable < amount)
+    return w.balance >= amount
+      ? `You can put ${Math.max(0, w.wagerable).toLocaleString('en-US')} on a hype train right now; tips and what came from other riders in the last 30 days don’t count.`
+      : `${(amount - w.balance).toLocaleString('en-US')} to go.`
   return null
 }
 

@@ -97,6 +97,10 @@ export const HOG_NAMES_PARTY = 'A Hogbucks bet can’t be on you or whoever take
 /** Why a fastest bike split can't go in a parlay: the legs aren't independent, so multiplying them pays too much. */
 export const FASTEST_ALONE = 'A fastest bike split bet goes on its own, not in a parlay.'
 
+/** A Hogbucks fastest bet's other side in the book (place_bet, take_bet): they'd win it by riding slowly. */
+export const HOG_FASTEST_BOOKIE = 'The bookie is in the book, so a Hogbucks bet on who’s fastest goes to the crew.'
+export const HOG_FASTEST_TAKER = 'You’re in the book yourself, so you can’t take a Hogbucks bet on who’s fastest.'
+
 /** Null when the bet may stand, or why not in plain words. */
 export function checkBet(b: BetToCheck): string | null {
   if (b.legs.length < 1 || b.legs.length > MAX_LEGS) return 'A bet has one to six legs.'
@@ -118,6 +122,8 @@ export function checkBet(b: BetToCheck): string | null {
   if (b.currency === 'hog') {
     // nobody is paid in Hogbucks by what they report about themselves (place_bet, take_bet)
     if (named.includes(b.bettor) || (other !== null && named.includes(other))) return HOG_NAMES_PARTY
+    // nor by riding slowly: whoever takes a fastest bet (the bookie, or a crew-mate) mustn't be in the book either
+    if (other !== null && b.legs.some((l) => l.market === 'fastest') && b.inBook.has(other)) return b.via === 'book' ? HOG_FASTEST_BOOKIE : HOG_FASTEST_TAKER
     if (b.via === 'book' && !b.hogBook) return 'The bookie takes dollar bets only. Offer it to the crew in Hogbucks.'
   }
   if (other === null) return null

@@ -92,6 +92,7 @@ describe('the piggy bank', () => {
         row(4, { kind: 'bighog', amount: -30, earned: false, ref: 'house:win:bet:b1:me', detail: { house: true } }),
         row(3, { kind: 'side', amount: 150, earned: false, ref: 'hogweek:2026-11-30' }),
         row(2, { kind: 'refund', amount: 200, earned: false, ref: 'refund:roast:r1', detail: { item: 'coach-roast', roast: 'r1' } }),
+        row(1, { kind: 'stake', amount: -20, earned: false, ref: 'stake:hype:h1:k1', detail: { hype: 'h1' } }),
       ],
     })
     const { unmount } = render(<PiggyBank />)
@@ -112,6 +113,8 @@ describe('the piggy bank', () => {
     expect(within(plain).getByText('Won')).toBeTruthy()
     expect(within(plain).getByText('To the Big Hog')).toBeTruthy()
     expect(within(plain).getByText('A roast that couldn’t play · back')).toBeTruthy()
+    // a friend's hype train is on the iPhone too, and keeps its words
+    expect(within(plain).getByText('On a friend’s hype train · held')).toBeTruthy()
     expect(plain.textContent).not.toMatch(/head to head|bet|house hog/i)
     book.shown = true
   })

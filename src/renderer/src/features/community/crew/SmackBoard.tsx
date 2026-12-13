@@ -251,7 +251,7 @@ export function SmackBoard({ crew, me, people, avatars }: { crew: Crew; me: stri
       <ul className="space-y-3">
         {shown.map((p) => {
           if (p.kind === 'finish') {
-            // a crew race finish: its own look, with the race-day ride's numbers where the rider shares them
+            // a crew race finish: its own look, with the bike split the rider gave (never the race-day ride's numbers)
             const f = readRaceFinish(p.data)
             if (f)
               return (

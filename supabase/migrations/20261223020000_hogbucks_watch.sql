@@ -153,7 +153,7 @@ create index if not exists hogbucks_ledger_sent_to on public.hogbucks_ledger ((d
 -- who drew a mustache (prank-mustache rows only): one drawn by someone the rider has since blocked comes off free
 alter table public.hogbucks_owned add column if not exists by uuid references auth.users (id) on delete set null;
 
-/** What a rider may stake on a bet (the bets PR): the piggy bank less the tips they received in the last 30 days, never below zero. */
+/** What a rider may stake (the bets and dares PRs): the piggy bank less the tips, wins and dare winnings they took in the last 30 days, never below zero. */
 create or replace function public.hogbucks_wagerable(p_user uuid) returns bigint
 language sql stable security definer set search_path = '' as $$
   select greatest(0, public.hogbucks_balance(p_user) - coalesce((select sum(l.amount::bigint) from public.hogbucks_ledger l

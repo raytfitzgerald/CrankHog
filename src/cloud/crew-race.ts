@@ -423,6 +423,8 @@ export class CrewRaceApi {
         currency?: string | null
         held?: number | null
         hog_outcome?: string | null
+        hog_paid?: number | null
+        hog_wanted?: number | null
       }[]
     >('crew_book_bets', { p_race: race })
     return (rows ?? [])
@@ -438,6 +440,8 @@ export class CrewRaceApi {
           currency: r.currency === 'hog' ? 'hog' : 'usd',
           held: typeof r.held === 'number' ? r.held : null,
           hogOutcome: r.hog_outcome === 'won' || r.hog_outcome === 'lost' || r.hog_outcome === 'push' || r.hog_outcome === 'void' ? r.hog_outcome : null,
+          hogPaid: typeof r.hog_paid === 'number' ? r.hog_paid : null,
+          hogWanted: typeof r.hog_wanted === 'number' ? r.hog_wanted : null,
           at: ms(r.created_at),
           takenAt: r.taken_at ? ms(r.taken_at) : null,
         }),

@@ -7,6 +7,8 @@
 // crew-mates who aren't friends read the smack board, and a Garmin ride's
 // numbers may only go where disconnecting Garmin takes them down.
 
+import { cleanText } from '../community/filter'
+
 /** A crew race finish as the smack board has it. */
 export interface RaceFinish {
   raceId: string
@@ -24,5 +26,6 @@ export function readRaceFinish(v: unknown): RaceFinish | null {
   const raceId = typeof o.raceId === 'string' ? o.raceId : typeof o.race === 'string' ? o.race : null
   const seconds = typeof o.seconds === 'number' && Number.isFinite(o.seconds) ? Math.round(o.seconds) : null
   if (!raceId || !/^[0-9a-f-]{36}$/.test(raceId) || typeof o.name !== 'string' || seconds === null || seconds < 60) return null
-  return { raceId, name: o.name.slice(0, 80), kind: typeof o.kind === 'string' ? o.kind.slice(0, 20) : 'other', seconds }
+  // the race's name is the crew's own words: masked like everything else crew-mates read (the iPhone too)
+  return { raceId, name: cleanText(o.name).slice(0, 80), kind: typeof o.kind === 'string' ? o.kind.slice(0, 20) : 'other', seconds }
 }

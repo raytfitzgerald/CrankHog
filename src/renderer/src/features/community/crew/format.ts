@@ -114,7 +114,10 @@ export function postLine(p: CrewPost, me: string | null, name: (id: string) => s
       if (d.what === 'won') {
         const winners = Array.isArray(d.winners) ? d.winners.filter((x): x is string => typeof x === 'string') : []
         const names = winners.map((id) => (id === me ? 'you' : name(id)))
-        return names.length && typeof d.pot === 'number' ? `${capital(sentence(names))} won the bounty for ${what}: ${hogs(d.pot)}.` : null
+        // what the ledger paid them, not the pot: past the day's 1,500 from other riders, the rest went back
+        const paid = typeof d.paid === 'number' ? d.paid : typeof d.pot === 'number' ? d.pot : null
+        if (!names.length || paid === null) return null
+        return `${capital(sentence(names))} won the bounty for ${what}: ${hogs(paid)}${d.capped === true ? ', all they could take today; the rest went back' : ''}.`
       }
       return null
     }

@@ -5,14 +5,15 @@
 // holds every stake, and settles every bounty itself (core/hogbucks/crew-pot.ts,
 // bets.ts). It also asks the database for this rider's crew race finish once
 // they've given a finishing result: 500 when it can back it with a paid
-// workout, a line on the smack board, and a card on the friends' feed.
+// workout, and a line on the smack board with the bike split. The pot only
+// ever buys crew cosmetics: nothing in it goes back to anyone.
 import { useEffect, useRef, useState } from 'react'
-import { resultsDueAt } from '@core/crew-race/card'
+import { resultsFinalUtcAt } from '@core/crew-race/card'
 import { Coins, Trophy } from 'lucide-react'
 import type { AvatarCard } from '@core/avatar/card'
 import type { Crew } from '@cloud/community'
-import { BOUNTY_METRICS, betState, METRIC_WORDS, scoreText, stakeProblem, type BetMetric, type HogBet } from '@core/hogbucks/bets'
-import { CREW_ITEMS, crewBuyProblem, DUES_MAX, EMPTY_CREW_HOGBUCKS, HOG_WEEK_PAY, type CrewHogbucks } from '@core/hogbucks/crew-pot'
+import { BOUNTY_METRICS, betState, betWinners, HOG_CAP_LINE, METRIC_WORDS, scoreText, stakeProblem, WAGERABLE_LINE, type BetMetric, type HogBet } from '@core/hogbucks/bets'
+import { CREW_ITEMS, crewBuyProblem, duesProblem, EMPTY_CREW_HOGBUCKS, HOG_WEEK_PAY, type CrewHogbucks } from '@core/hogbucks/crew-pot'
 import { hogbucks } from '@core/hogbucks/ranks'
 import { useCloud } from '../../../cloud/runtime'
 import { hogbucksCloud } from '../../../hogbucks/client'
@@ -46,7 +47,7 @@ function useRaceFinish(race: CrewRaceState | null | undefined, me: string | null
   const finished = !!me && !!race?.entries.find((e) => e.userId === me && e.result?.status === 'finished')
   useEffect(() => {
     if (!raceId || !raceOn || !finished || asked.current === raceId) return
-    if (Date.now() < resultsDueAt(raceOn)) return
+    if (Date.now() < resultsFinalUtcAt(raceOn)) return
     asked.current = raceId
     void hogbucksCloud
       .raceFinish(raceId)
@@ -140,7 +141,7 @@ function CrewPot({ crew, me, data, reload }: { crew: Crew; me: string | null; da
   const [msg, setMsg] = useState<string | null>(null)
   const captain = crew.owner === me
   const n = Number(amount)
-  const problem = n > DUES_MAX ? `Chip in 1 to ${hogbucks(DUES_MAX)}.` : wallet && bets ? stakeProblem(n, { wagerable: bets.wagerable, balance: wallet.balance, owed: wallet.owed }) : 'Finding your piggy bank…'
+  const problem = wallet && bets ? duesProblem(n, { wagerable: bets.wagerable, balance: wallet.balance, owed: wallet.owed, earned: wallet.earned }) : 'Finding your piggy bank…'
   useEffect(() => {
     if (!bets) void refreshBets()
   }, [bets])
@@ -160,7 +161,7 @@ function CrewPot({ crew, me, data, reload }: { crew: Crew; me: string | null; da
   }
   return (
     <Card data-testid="crew-pot">
-      <CardHeader title="Crew pot" subtitle="Dues and missed stakes. The captain spends it on the crew." actions={<HogAmount n={data.pot} className="text-xl font-bold" />} />
+      <CardHeader title="Crew pot" subtitle="Dues and missed stakes. It only buys the crew’s banner things. Nobody’s paid back from it." actions={<HogAmount n={data.pot} className="text-xl font-bold" />} />
       <CardBody className="space-y-4">
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <Input className="w-24 tabular-nums" inputMode="numeric" value={amount} onChange={(e) => setAmount(digits(e.target.value))} aria-label="Hogbucks to chip in" />
@@ -245,7 +246,7 @@ function Bounties({ crew, me, data, reload }: { crew: Crew; me: string | null; d
     <Card data-testid="crew-bounties">
       <CardHeader
         title="Bounties"
-        subtitle="A head to head anyone in the crew can enter by putting up the same stake. Winner takes the lot."
+        subtitle="A head to head anyone in the crew can enter by putting up the same stake. The winner gets the pot, up to what they can take today."
         actions={
           <Button size="sm" onClick={() => setPosting(true)} disabled={!me}>
             <Trophy className="size-3.5" /> Put one up
@@ -263,6 +264,9 @@ function Bounties({ crew, me, data, reload }: { crew: Crew; me: string | null; d
           </ul>
         )}
         {msg && <p className="text-sm text-bad">{msg}</p>}
+        <p className="text-xs text-ink-faint" data-testid="hog-cap-line">
+          {HOG_CAP_LINE} {WAGERABLE_LINE}
+        </p>
       </CardBody>
       <PostBounty open={posting} crew={crew} onClose={() => setPosting(false)} onPosted={() => void act(async () => undefined)} />
     </Card>
@@ -273,25 +277,33 @@ function BountyRow({ bet, me, now, busy, problem, onEnter }: { bet: HogBet; me: 
   const ins = bet.riders.filter((r) => r.status === 'in')
   const mineIn = ins.some((r) => r.userId === me)
   const done = bet.status === 'settled' || bet.status === 'void'
+  const canEnter = bet.status === 'open' && !mineIn && now < bet.startsAt
+  const winners = betWinners(bet)
   return (
     <li className="space-y-1 py-2 text-sm" data-testid="bounty-row">
       <div className="flex flex-wrap items-center gap-2">
         <span className="min-w-0 flex-1">
           <b>{METRIC_WORDS[bet.metric].challenge}</b> · {new Date(bet.startsAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' })} week · {hogbucks(bet.stake)} each, {hogbucks(bet.stake * ins.length)} in it
         </span>
-        {bet.status === 'open' && !mineIn && now < bet.startsAt && (
+        {canEnter && (
           <Button size="sm" disabled={busy || !!problem} title={problem ?? undefined} onClick={onEnter} data-testid="bounty-enter">
             Get in for {hogbucks(bet.stake)}
           </Button>
         )}
       </div>
+      {/* why not, as text too: a touch screen has no tooltip */}
+      {canEnter && problem && (
+        <div className="text-xs text-ink-faint" data-testid="bounty-enter-why">
+          {problem}
+        </div>
+      )}
       <div className="text-xs text-ink-dim">
         {done
           ? // the order for everyone; a number only where the database gives it (the rider's own, and friends')
             ins
               .filter((r) => r.rank !== null)
               .sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99))
-              .map((r) => `${r.rank}. ${r.userId === me ? 'You' : r.name}${r.score !== null ? ` ${scoreText(bet.metric, r.score)}` : ''}${(r.payout ?? 0) > bet.stake ? ' (won)' : ''}`)
+              .map((r) => `${r.rank}. ${r.userId === me ? 'You' : r.name}${r.score !== null ? ` ${scoreText(bet.metric, r.score)}` : ''}${winners.includes(r.userId) ? ' (won)' : ''}`)
               .join(' · ') || betState(bet, me, now)
           : `${ins.map((r) => (r.userId === me ? 'You' : r.name)).join(', ')} · ${betState(bet, me, now)}`}
       </div>
@@ -347,6 +359,9 @@ function PostBounty({ open, crew, onClose, onPosted }: { open: boolean; crew: Cr
         <Field label="Stake" hint={problem ?? 'Held now; back to you if nobody gets in.'}>
           <Input className="w-28 tabular-nums" inputMode="numeric" value={stake} onChange={(e) => setStake(digits(e.target.value))} aria-label="Stake in Hogbucks" />
         </Field>
+        <p className="text-xs text-ink-faint">
+          {HOG_CAP_LINE} {WAGERABLE_LINE}
+        </p>
         {msg && <p className="text-sm text-bad">{msg}</p>}
       </div>
     </Dialog>

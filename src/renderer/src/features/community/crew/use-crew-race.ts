@@ -10,7 +10,7 @@ import type { CrewLine } from '@core/crew-race/lists'
 import type { WeekHours } from '@core/crew-race/road'
 import type { Bet } from '@core/crew-race/types'
 import { community } from '../../../community/client'
-import { resultsDueAt } from '@core/crew-race/card'
+import { resultsFinalUtcAt } from '@core/crew-race/card'
 import { bookShown } from '../../../community/crew-race'
 import { windowShown } from '../../../stores/window-shown'
 
@@ -58,7 +58,7 @@ async function fetchRace(crewId: string, hadHours: { raceId: string; hours: Week
   // Hogbucks bets the database can pay (once results are final, a week after race day): it grades them itself, and
   // anyone in the crew may ask, so this page asks at most every ten minutes, never on every poll
   let bets = bets0
-  if (bookShown() && Date.now() >= resultsDueAt(race.raceOn) && bets.some((b) => b.currency === 'hog' && !b.hogOutcome) && (askedToSettle.get(race.id) ?? 0) < Date.now() - SETTLE_EVERY_MS) {
+  if (bookShown() && Date.now() >= resultsFinalUtcAt(race.raceOn) && bets.some((b) => b.currency === 'hog' && !b.hogOutcome) && (askedToSettle.get(race.id) ?? 0) < Date.now() - SETTLE_EVERY_MS) {
     askedToSettle.set(race.id, Date.now())
     const paid = await community.settleRaceBets(race.id).catch(() => 0)
     if (paid > 0) bets = await community.raceBets(race.id).catch(() => bets0)

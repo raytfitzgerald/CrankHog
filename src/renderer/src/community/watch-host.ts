@@ -178,9 +178,13 @@ function helloNow(watchers: string[]): WatchHello | null {
     ftpW: ftpW ? Math.round(ftpW) : null,
     watchers: watchers.slice(0, 50),
     gifts: takesGifts(settingsStore.getState().community.watchers.dares),
+    ...(hypePot.ride === r.rideId && hypePot.pot > 0 ? { hype: Math.min(1_000, hypePot.pot) } : {}),
   }
   return sharedHello(hello, prefs())
 }
+
+/** What's on this ride's hype train as the room last said (the database's sum), for each newcomer's hello. */
+const hypePot: { ride: string | null; pot: number } = { ride: null, pot: 0 }
 
 const roster = new WatchRoster()
 const avatars = new Map<string, AvatarCard | null>()
@@ -320,8 +324,12 @@ function gift(s: { id: string; from: string; item: string; amount: number; pot?:
     sound('coins')
     watchHostStore.setState(withMoment(watchHostStore.getState(), { id: s.id, kind: 'tip', from: s.from, at: now, amount: s.amount }, now))
     const who = nameOf(s.from)
-    // the pot as the database summed it, from the room's message
-    note(`${who} added ${s.amount.toLocaleString('en-US')} to your hype train${s.pot !== undefined ? `: ${s.pot.toLocaleString('en-US')} on it` : ''}. Finish the workout and it’s yours.`)
+    // the pot as the database summed it, from the room's message, kept for the hello a later watcher gets
+    const ride = rideStore.getState().rideId
+    const was = hypePot.ride === ride ? hypePot.pot : 0
+    hypePot.ride = ride
+    hypePot.pot = s.pot ?? was + s.amount
+    note(`${who} added ${s.amount.toLocaleString('en-US')} to your hype train${s.pot !== undefined ? `: ${s.pot.toLocaleString('en-US')} on it` : ''}. Finish the workout and it’s yours, up to 1,500 a day in tips.`)
     return
   }
   const item = trayItem(s.item)
