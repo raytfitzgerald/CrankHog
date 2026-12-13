@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DAILY, handle, sha256Hex, type Db, type Deps, type StravaUrls } from './handler'
+import { DAILY, handle, safeFileName, sha256Hex, type Db, type Deps, type StravaUrls } from './handler'
 
 const app = { clientId: '283634', clientSecret: 'the-secret', callbackUrl: 'https://fn.test/functions/v1/strava-oauth/callback', doneUrl: 'https://crankhog.app/strava/' }
 const urls: StravaUrls = { token: 'https://strava.test/oauth/token', revoke: 'https://strava.test/oauth/revoke', authorize: 'https://strava.test/oauth/authorize', api: 'https://strava.test/api/v3' }
@@ -258,14 +258,29 @@ describe('strava-oauth: uploads through the account', () => {
     expect(new Uint8Array(await file.arrayBuffer())).toEqual(fitBytes())
   })
 
+  it('takes the names CrankHog really gives its files, made safe for the upload', async () => {
+    const s = fakeStrava(() => Response.json({ id: 1, status: 'ok', error: null, activity_id: 7 }, { status: 201 }))
+    const { db } = fakeDb({ strava_count: true, strava_tokens: [freshRow()] })
+    for (const fileName of ['2026-12-12 1830 - Sweet Spot 3×12.fit', '2026-12-12 0700 - Alpe d’Huez.fit', '2026-12-12 0700 - Journey: Big Sur.fit', `2026-12-12 0700 - ${'Long name '.repeat(15)}.fit`]) {
+      expect((await handle(post(uploadBody({ fileName })), deps({ db, fetch: s.fetchImpl }))).status).toBe(200)
+    }
+    const names = s.calls.map((c) => ((c.init.body as FormData).get('file') as File).name)
+    expect(names[0]).toBe('2026-12-12 1830 - Sweet Spot 3_12.fit')
+    expect(names[1]).toBe('2026-12-12 0700 - Alpe d_Huez.fit')
+    expect(names[2]).toBe('2026-12-12 0700 - Journey_ Big Sur.fit')
+    expect(names[3]!.length).toBeLessThanOrEqual(120)
+    expect(names.every((n) => /^[A-Za-z0-9 ._()+-]+\.fit$/.test(n))).toBe(true)
+    expect(safeFileName('../../etc/passwd')).toBe('_.._etc_passwd.fit')
+    expect(safeFileName('.fit')).toBe('ride.fit')
+  })
+
   it('refuses what isn’t a FIT file, and a rider past the day’s uploads, before Strava sees it', async () => {
     const s = fakeStrava(() => Response.json({}))
     const { db } = fakeDb({ strava_count: true, strava_tokens: [freshRow()] })
     const d = deps({ db, fetch: s.fetchImpl })
     expect((await handle(post(uploadBody({ fit: b64(new TextEncoder().encode('<html>not a fit file</html>')) })), d)).status).toBe(400)
     expect((await handle(post(uploadBody({ fit: 'not base64!' })), d)).status).toBe(400)
-    expect((await handle(post(uploadBody({ fileName: '../x.fit' })), d)).status).toBe(400)
-    expect((await handle(post(uploadBody({ fileName: 'ride.exe' })), d)).status).toBe(400)
+    expect((await handle(post(uploadBody({ fileName: 'x'.repeat(401) })), d)).status).toBe(400)
     expect((await handle(post(uploadBody({ externalId: 'a b' })), d)).status).toBe(400)
     expect((await handle(post(uploadBody({ description: 'x'.repeat(5001) })), d)).status).toBe(400)
     const capped = fakeDb({ strava_count: false, strava_tokens: [freshRow()] })

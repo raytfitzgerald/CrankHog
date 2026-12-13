@@ -240,14 +240,28 @@ async function revoke(token: string, { app, urls = STRAVA_URLS, fetch: f = fetch
   return res.ok || res.status === 400 || res.status === 401
 }
 
-const FILE_NAME = /^[A-Za-z0-9 ._()+-]{1,120}\.fit$/i
+/**
+ * A ride's file name as Strava gets it: CrankHog's own (`2026-12-12 1830 - Sweet Spot 3×12.fit`) with anything but
+ * plain letters, digits, spaces and `._()+-` made `_`, at most 120 characters, ending `.fit`. Strava names the activity
+ * from `name`; the file name is only the file's.
+ */
+export function safeFileName(given: string): string {
+  const base = given
+    .normalize('NFKD')
+    .replace(/\.fit$/i, '')
+    .replace(/[^A-Za-z0-9 ._()+-]/g, '_')
+    .replace(/^[ .]+/, '')
+    .slice(0, 116)
+    .trim()
+  return `${base || 'ride'}.fit`
+}
 const EXTERNAL_ID = /^[A-Za-z0-9._:-]{1,140}$/
 const UPLOAD_ID = /^\d{1,20}$/
 
 /** Sends a ride's FIT file to the rider's Strava as a virtual ride; answers with Strava's upload status. */
 async function upload(user: string, body: Record<string, unknown>, deps: Deps): Promise<Response> {
   const { fit, fileName, name, description, externalId } = body
-  if (typeof fit !== 'string' || typeof fileName !== 'string' || !FILE_NAME.test(fileName) || typeof externalId !== 'string' || !EXTERNAL_ID.test(externalId))
+  if (typeof fit !== 'string' || typeof fileName !== 'string' || fileName.length > 400 || typeof externalId !== 'string' || !EXTERNAL_ID.test(externalId))
     return json(400, { message: 'Bad request' })
   if (typeof name !== 'string' || name.length > 255 || (description !== undefined && (typeof description !== 'string' || description.length > 5000))) return json(400, { message: 'Bad request' })
   const bytes = fromBase64(fit)
@@ -261,7 +275,7 @@ async function upload(user: string, body: Record<string, unknown>, deps: Deps): 
   const token = await accessToken(user, deps)
   if (typeof token !== 'string') return token
   const form = new FormData()
-  form.set('file', new Blob([bytes], { type: 'application/octet-stream' }), fileName)
+  form.set('file', new Blob([bytes], { type: 'application/octet-stream' }), safeFileName(fileName))
   form.set('data_type', 'fit')
   form.set('name', name)
   if (description) form.set('description', description)
