@@ -94,9 +94,12 @@ function overlaidGrade(gradePct: number, o: TrainerOverlay, now: number): number
   return gradePct + (target - gradePct) * easedIn(o, now)
 }
 
-/** What a hand-off to Slope asks at `now`, %: eased in from where it started, never more than OVERLAY_GRADE_JUMP above it. */
+/**
+ * What a hand-off to Slope asks at `now`, %: eased in from where it started, never more than OVERLAY_GRADE_JUMP above it.
+ * With no start stamped, from level (or the target, if that's easier): never a step to the target.
+ */
 function handedGrade(o: TrainerOverlay, target: number, now: number): number {
-  const from = o.fromGradePct ?? target
+  const from = o.fromGradePct ?? Math.min(target, 0)
   const to = Math.min(target, from + OVERLAY_GRADE_JUMP)
   // from the first command it sent (so that one asks what ERG did), over OVERLAY_RAMP_MS
   const start = o.handedAt ?? now
@@ -281,9 +284,12 @@ export function decide(
     s.overlay = null
   }
 
-  // a hand-off from ERG to Slope eases in from the first command it sends
+  // a hand-off from ERG to Slope eases in from the first command it sends: from the grade stamped as it was laid (the
+  // one that asks what ERG was asking), or from level (or its own grade, if that's easier) when there was none to stamp
+  // (laid before the ride was in ERG or HR-ERG), so the ramp and the OVERLAY_GRADE_JUMP cap always hold
   const on = input.paused ? null : activeOverlay(s.overlay, input.now)
-  if (on?.ergAs && on.handedAt === undefined && on.fromGradePct !== undefined && (s.desired.mode === 'erg' || s.desired.mode === 'hr')) s.overlay = { ...on, handedAt: input.now }
+  if (on?.ergAs && on.handedAt === undefined && (s.desired.mode === 'erg' || s.desired.mode === 'hr'))
+    s.overlay = { ...on, handedAt: input.now, ...(on.ergAs.mode === 'sim' && on.fromGradePct === undefined ? { fromGradePct: Math.min(on.ergAs.gradePct, 0) } : {}) }
   const effective = computeEffective(s, input, ctx)
   s.effective = effective
 

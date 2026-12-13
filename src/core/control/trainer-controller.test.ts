@@ -14,6 +14,7 @@ import {
   initialControllerState,
   markSent,
   markUnknown,
+  OVERLAY_RAMP_MS,
   scaleGrade,
   setDesired,
   SIM_MASS_KG,
@@ -363,6 +364,61 @@ describe('handing ERG to Slope (a boar chase)', () => {
     c.setOverlay({ ...shape, ergAs: { mode: 'sim', gradePct: 1.5 } }, 60_000)
     // half way up to 4 % (a second after its first command) as the second leg is laid: it starts there
     expect(c.snapshot.overlay?.fromGradePct).toBeCloseTo(2, 1)
+  })
+
+  describe('never a step to the chase’s grade, with a speed to start from or without', () => {
+    const shape = { ergScale: 1, ergFloorW: 0, gradeAdd: 0, gradeFloor: -Infinity, levelScale: 1, levelAdd: 0, ergAs: { mode: 'sim' as const, gradePct: 4 } }
+    /** The grades a controller sends for 4 s after the hand-off, at 4 Hz, with `speedMps`, laid as `lay` says. */
+    function handOff(speedMps: number | null, lay: 'in ERG' | 'before ERG') {
+      const c = new TrainerController(settings)
+      const sent: TrainerCommand[] = []
+      c.bind({ send: async (cmd: TrainerCommand) => void sent.push(cmd), powerRange: undefined } as never)
+      let t = 0
+      const tick = () => c.tick({ now: (t += 250), cadence: 90, power: 200, hr: null, paused: false, speedMps })
+      if (lay === 'in ERG') {
+        c.setDesired({ mode: 'erg', watts: 200 })
+        for (let k = 0; k < 8; k++) tick()
+        c.setOverlay(shape, 60_000)
+      } else {
+        // laid while the ride wasn't in ERG yet (nothing to stamp a start from), then ERG
+        c.setDesired({ mode: 'sim', gradePct: 0 })
+        for (let k = 0; k < 8; k++) tick()
+        c.setOverlay(shape, 60_000)
+        c.setDesired({ mode: 'erg', watts: 200 })
+      }
+      const at = t
+      const g: { t: number; g: number }[] = []
+      for (let k = 0; k < 16; k++) {
+        tick()
+        const e = c.snapshot.effective
+        if (e.kind === 'sim') g.push({ t: t - at, g: e.gradePct })
+      }
+      return { g, from: c.snapshot.overlay?.fromGradePct }
+    }
+    const top = scaleGrade(4, settings.slope)
+    /**
+     * The most a 250 ms tick may move on a ramp from the ride grade `from` to 4 %: the climb spread over OVERLAY_RAMP_MS,
+     * through the steeper of the rider's slope scalings (and the 0.01 % sent).
+     */
+    const step = (from: number) => (((4 - from) * 250) / OVERLAY_RAMP_MS) * (Math.max(settings.slope.uphillPct, settings.slope.downhillPct) / 100) + 0.011
+
+    for (const lay of ['in ERG', 'before ERG'] as const)
+      it(`eases from level with no speed (laid ${lay}): 0 % first, the chase’s grade only after OVERLAY_RAMP_MS, never a step`, () => {
+        const { g, from } = handOff(null, lay)
+        expect(from).toBe(0)
+        expect(g[0]!.g).toBe(0)
+        for (const x of g) if (x.t - g[0]!.t < OVERLAY_RAMP_MS) expect(x.g).toBeLessThan(top)
+        expect(g.find((x) => x.t - g[0]!.t >= OVERLAY_RAMP_MS)!.g).toBeCloseTo(top, 5)
+        for (let i = 1; i < g.length; i++) expect(Math.abs(g[i]!.g - g[i - 1]!.g)).toBeLessThanOrEqual(step(0))
+      })
+
+    it('with a speed, starts from the grade that asks what ERG was asking, and still never steps', () => {
+      const { g, from } = handOff(8, 'in ERG')
+      expect(from).toBeCloseTo(gradeForWatts(200, 8, settings)!, 5)
+      expect(g[0]!.g).toBeCloseTo(scaleGrade(Math.min(4, from!), settings.slope), 1)
+      expect(g.find((x) => x.t - g[0]!.t >= OVERLAY_RAMP_MS)!.g).toBeCloseTo(top, 5)
+      for (let i = 1; i < g.length; i++) expect(Math.abs(g[i]!.g - g[i - 1]!.g)).toBeLessThanOrEqual(step(from!))
+    })
   })
 
   it('works the starting grade from the trainer’s own physics, through the rider’s slope scaling', () => {
