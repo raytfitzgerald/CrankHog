@@ -1,12 +1,12 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { Flag, Hand, UserX } from 'lucide-react'
-import { cloudArms, type Moment as SkyMoment } from '@core/hogbucks/moments'
+import { cloudArms, type CloudArms, type Moment as SkyMoment } from '@core/hogbucks/moments'
 import { drawSkyProps, TICK_MS, type SkyCloud } from '@core/pixel-road/sky-props'
 import { arrivalMs, arrivalPose, type ArrivalGeo } from '@core/pixel-road/sky-entrances'
 import { rideW, RUMBLE_MS, type RideFrame } from '@core/community/watch-rides'
 import { SkySpotContext } from '../../hogbucks/sky-spot'
 import { currentPace } from '../journeys/frame-pace'
-import { AvatarClock, type ArmPose } from '@core/avatar/animate'
+import { AvatarClock, type ArmPose, type Pose } from '@core/avatar/animate'
 import { cloudSpots, MAX_CLOUDS } from '@core/community/watch'
 import { CLOUD_H, figureTop, LOUNGE, watcherCloudScene } from '@core/community/watch-cloud'
 import type { SkyCheer, SkyEmote, SkyState, SkyWatcher } from '../../community/watch-sky'
@@ -46,6 +46,11 @@ import { openReport } from '../../community/safety'
 // band: whatever of a cloud would go over its top is cut off, so a cloud
 // coming down comes out of the band's top, never over the window's controls
 // or the panel's numbers.
+// The dares (PR 4): a sender's cloud is lit through their dare's warning, its
+// figure points a crackling bolt, puffs a wind, holds up a double dare's ×2,
+// or comes back frazzled and smoking off a lightning rod; the bolt, its one
+// small flash, the storm over the whole sky and the coins at a dare's end are
+// all SkyProps (core/pixel-road/sky-dares.ts).
 
 /** How long the Boot button has to be held, ms. */
 export const BOOT_HOLD_MS = 1_000
@@ -238,7 +243,7 @@ function Cloud({
         const r = rumbleAt.current === null ? 1 : (Date.now() - rumbleAt.current) / RUMBLE_MS
         frame.rumble = r >= 0 && r < 1 ? r : null
       }
-      const { art, photo, front } = watcherCloudScene(look, { ...pose, ...arms, ...(doing === 'wave' ? { mouth: 'grin' as const } : {}) }, headTop, bob, photoHead, frame)
+      const { art, photo, front } = watcherCloudScene(look, { ...pose, ...arms }, headTop, bob, photoHead, frame)
       // a photo head sharp over the figure, and the cloud (or the front of their ride) laid back over it so the head comes out of it
       paintArtWithPhotos(canvas.current, art.px, art.w, art.h, photo ? [photo] : [], photo ? front.px : undefined)
     }
@@ -547,11 +552,25 @@ function WatcherSafety({ watcher, cheer, blocked }: { watcher: SkyWatcher; cheer
   )
 }
 
-/** A watcher's arms for what they're doing on the sky (core/hogbucks/moments.ts cloudArms); held still under Reduce Motion. */
-function hogArms(doing: 'throw' | 'ring' | 'wave', now: number, reduced: boolean): { armL: ArmPose; armR: ArmPose } {
+/**
+ * A watcher's arms and face for what they're doing on the sky (core/hogbucks/moments.ts cloudArms); held still under
+ * Reduce Motion. The dares': a bolt held up to point at the rider, cheeks puffed and blowing, a ×2 card held up in both
+ * hands, frazzled (eyes shut, arms up) when their bolt comes back off a lightning rod, cheering when the rider fails.
+ */
+function hogArms(doing: NonNullable<CloudArms>, now: number, reduced: boolean): Pick<Pose, 'armL' | 'armR'> & Partial<Pick<Pose, 'mouth' | 'eyes'>> {
   switch (doing) {
+    case 'point':
+      return { armL: 'hip', armR: 'up', mouth: 'grin' }
+    case 'sign':
+      return { armL: 'up', armR: 'up', mouth: 'grin' }
+    case 'blow':
+      return { armL: 'hip', armR: 'hip', mouth: 'open' }
+    case 'zapped':
+      return { armL: 'up', armR: 'up', mouth: 'open', eyes: 'closed' }
+    case 'cheer':
+      return { armL: 'up', armR: reduced || Math.floor(now / 350) % 2 === 0 ? 'pump' : 'up', mouth: 'grin' }
     case 'wave':
-      return { armL: 'hip', armR: reduced || Math.floor(now / 220) % 2 === 0 ? 'wave1' : 'wave2' }
+      return { armL: 'hip', armR: reduced || Math.floor(now / 220) % 2 === 0 ? 'wave1' : 'wave2', mouth: 'grin' }
     case 'throw':
       return { armL: 'hip', armR: reduced ? 'point' : Math.floor(now / 260) % 2 === 0 ? 'up' : 'point' }
     case 'ring':

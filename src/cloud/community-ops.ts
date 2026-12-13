@@ -110,6 +110,20 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.hogbucks.send(op.rider, op.item, op.amount, op.key)
     case 'hogbucksWatchMode':
       return api.hogbucks.watchMode(op.mode)
+    case 'hogbucksDare':
+      return api.hogbucks.dare(op.rider, op.item, op.double, op.stake, op.key)
+    case 'hogbucksStorm':
+      return api.hogbucks.storm(op.rider, op.amount, op.key)
+    case 'hogbucksDareGate':
+      return api.hogbucks.dareGate(op.open, op.shield, op.budget, op.offer)
+    case 'hogbucksDareStart':
+      return api.hogbucks.dareStart(op.id)
+    case 'hogbucksDareResult':
+      return api.hogbucks.dareResult(op.id, op.result)
+    case 'hogbucksDaresMine':
+      return api.hogbucks.daresMine(op.since)
+    case 'hogbucksDareWire':
+      return api.hogbucks.dareWire()
     case 'hogbucksShaveBlocked':
       return api.hogbucks.shaveBlocked()
     case 'hogbucksBoards':

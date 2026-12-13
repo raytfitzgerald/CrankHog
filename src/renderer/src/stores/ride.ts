@@ -13,6 +13,9 @@ import type { FtpTestProtocol } from '@core/workout/model'
 import type { SaveResult, PendingRecovery } from '../db/rides-repo'
 import type { LiveRide } from '@shared/live'
 
+/** How long a workout cue holds the cue banner, ms (CueBanner; a friend's dare waits for it). */
+export const CUE_SHOW_MS = 10_000
+
 export interface Toast {
   id: number
   tone: 'pr' | 'fuel' | 'info' | 'wave' | 'hogbucks'

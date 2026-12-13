@@ -186,7 +186,7 @@ export function WatchedRoad({ look, onLayout, spot: given = null }: { look: Look
           road,
           billboards: { set: 'tame', onTheClock: false },
           // their wave in their style from the shop, as the database has it for a friend (friends_now), never their app's word
-          moments: moments.length > 0 ? { list: moments, now: clock, still: reduced, seenAt, waveStyle: waveStyleOf(watchViewStore.getState().rider) } : null,
+          moments: moments.length > 0 ? { list: moments, now: clock, still: reduced, seenAt, waveStyle: waveStyleOf(watchViewStore.getState().rider), cadence: tick.c } : null,
         },
         caches,
       )

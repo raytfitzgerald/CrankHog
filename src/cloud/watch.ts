@@ -44,7 +44,7 @@ export interface WatchOpResult {
 const NO_SKY = /PGRST202|could not find the function|p_ride|p_entrance/i
 
 /** What a watcher says (and sends, from the Hogbucks tray), which the database passes on in a room's stands. */
-const STANDS_EVENTS = ['here', 'cheer', 'gift'] as const
+const STANDS_EVENTS = ['here', 'cheer', 'gift', 'dare', 'storm'] as const
 const standsOf = (topic: string) => `${topic}:stands`
 
 /** One room and its stands, listened to (and, for its rider, the room sent into). */
@@ -64,7 +64,7 @@ class RoomLink {
       // only the events each channel may carry: a "cheer" in the room itself is nobody's
       for (const event of events)
         ch.on('broadcast', { event }, (m: { event?: string; payload?: unknown }) => {
-          const s = readSignal(m.event ?? event, m.payload)
+          const s = readSignal(m.event ?? event, m.payload, part)
           if (s) onSignal(s)
         })
       ch.subscribe((status) => this.status(part, status))

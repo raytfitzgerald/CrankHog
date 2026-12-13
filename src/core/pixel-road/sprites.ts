@@ -91,6 +91,19 @@ export type GestureFrame =
   | 'guns'
   | 'gunsUp'
   | 'moon'
+  // the dares' (PR 4): both arms flexed at the clouds and a thumbs up, swatting mosquitoes, arms stiff in a bolt's
+  // x-ray, slumped on the bars after a fail, tucked into a headwind, straining with Sir Loin on the rack, posing for the
+  // paparazzi, sitting up in a tailwind
+  | 'flexBoth'
+  | 'thumbs'
+  | 'swat0'
+  | 'swat1'
+  | 'zap'
+  | 'slump'
+  | 'tuck'
+  | 'strain'
+  | 'pose'
+  | 'situp'
 
 /** The near arm's elbow and hand for a gesture, from the shoulder (rider space), and whether it's drawn over the head. */
 const GESTURE_ARM: Readonly<Record<Exclude<GestureFrame, `wob${number}`>, { elbow: Vec; hand: Vec; front: boolean }>> = {
@@ -107,11 +120,39 @@ const GESTURE_ARM: Readonly<Record<Exclude<GestureFrame, `wob${number}`>, { elbo
   guns: { elbow: [6, 3], hand: [13, 4], front: true },
   gunsUp: { elbow: [6, 2], hand: [13, 1], front: true },
   moon: { elbow: [-3, -8], hand: [3, -11], front: true },
+  flexBoth: { elbow: [5, -3], hand: [4, -10], front: true },
+  thumbs: { elbow: [4, -3], hand: [8, -8], front: true },
+  swat0: { elbow: [5, -5], hand: [9, -10], front: true },
+  swat1: { elbow: [3, -6], hand: [2, -12], front: true },
+  zap: { elbow: [6, -2], hand: [11, -4], front: true },
+  slump: { elbow: [3, 7], hand: [7, 10], front: false },
+  tuck: { elbow: [5, 6], hand: [8, 10], front: false },
+  strain: { elbow: [7, 3], hand: [6, 11], front: false },
+  pose: { elbow: [3, 4], hand: [-3, 9], front: false },
+  situp: { elbow: [0, 6], hand: [-2, 11], front: false },
 }
 
-/** A style's far arm, where it leaves the bars too: the dab's, bent up in front of the face (from the shoulder). */
+/**
+ * The far arm, where a gesture takes both hands off the bars (from the shoulder): a style's dab, bent up in front of the
+ * face; the dares' flex at the clouds and a bolt's x-ray. The rest leave it on the bars.
+ */
 const GESTURE_FAR: Partial<Record<GestureFrame, { elbow: Vec; hand: Vec }>> = {
   dab: { elbow: [7, -5], hand: [3, -9] },
+  flexBoth: { elbow: [-4, -2], hand: [-3, -9] },
+  zap: { elbow: [-4, -2], hand: [-9, -4] },
+}
+
+/**
+ * The near arm's shoulder, elbow and hand for a gesture, rider space (seated or standing): what the dares' x-ray lays its
+ * bones along. Null for no gesture, or a windmill.
+ */
+export function gestureArm(g: GestureFrame | null | undefined, standing: boolean): { shoulder: Vec; elbow: Vec; hand: Vec; far: { elbow: Vec; hand: Vec } | null } | null {
+  if (!g || isWobble(g)) return null
+  const sh: Vec = standing ? [8, -31] : [5, -31]
+  const a = GESTURE_ARM[g]
+  const f = GESTURE_FAR[g]
+  const at = (d: Vec): Vec => [sh[0] + d[0], sh[1] + d[1]]
+  return { shoulder: sh, elbow: at(a.elbow), hand: at(a.hand), far: f ? { elbow: at(f.elbow), hand: at(f.hand) } : null }
 }
 
 /** The arms for a windmill frame `k` (0 to 7), from the shoulder: the near arm, and the far one half a turn behind. */
@@ -136,12 +177,15 @@ export const riderHead = (standing: boolean): Vec => (standing ? [12, -34] : [9,
 
 /** An open hand at the end of a waving or catching arm, so it reads as a hand at the road's size. */
 function openHand(L: (a: Vec, b: Vec, c: Pixel, th?: number) => void, g: GestureFrame | null, hand: Vec, K: Kit): void {
-  if (g === 'waveUp' || g === 'waveR' || g === 'waveL' || g === 'catch' || g === 'salute' || g === 'dab') L(hand, [hand[0], hand[1] - 1], K.skin, 2)
+  if (g === 'waveUp' || g === 'waveR' || g === 'waveL' || g === 'catch' || g === 'salute' || g === 'dab' || g === 'swat0' || g === 'swat1' || g === 'zap') L(hand, [hand[0], hand[1] - 1], K.skin, 2)
   // finger guns: the finger out, the thumb up
   if (g === 'guns' || g === 'gunsUp') {
     L(hand, [hand[0] + 2, hand[1]], K.skin, 1)
     L(hand, [hand[0], hand[1] - 2], K.skin, 1)
   }
+  // a fist, and for a thumbs up the thumb standing up off it
+  if (g === 'flexBoth' || g === 'thumbs') L(hand, [hand[0] + 1, hand[1]], K.skin, 2)
+  if (g === 'thumbs') L([hand[0], hand[1] - 1], [hand[0], hand[1] - 3], K.skin, 1)
 }
 
 /**
@@ -156,7 +200,8 @@ function shopGesture(g: GestureFrame, shoulder: Vec, look: Look, K: Kit, P: (x: 
   }
   const pen: Wd.Pen = { body, P, L }
   const at = (d: Vec): Vec => [shoulder[0] + d[0], shoulder[1] + d[1]]
-  const arms = isWobble(g) ? [windmill(Number(g.slice(3))).near, windmill(Number(g.slice(3))).far] : [GESTURE_ARM[g]]
+  const far = GESTURE_FAR[g]
+  const arms = isWobble(g) ? [windmill(Number(g.slice(3))).near, windmill(Number(g.slice(3))).far] : far ? [GESTURE_ARM[g], far] : [GESTURE_ARM[g]]
   return () => {
     for (const a of arms) Wd.arm(pen, look.jersey, K, shoulder, at(a.elbow), at(a.hand))
     openHand(L, g, at(arms[0]!.hand), K)

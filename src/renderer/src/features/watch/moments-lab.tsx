@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { useShallow } from 'zustand/react/shallow'
 import type { AvatarCard } from '@core/avatar/card'
 import { cardLook } from '@core/avatar/card'
-import type { Moment, MomentKind } from '@core/hogbucks/moments'
+import { endMoment, momentMs, STORM_STRIKES, type DareMoment, type Moment, type MomentKind } from '@core/hogbucks/moments'
 import { entranceOf, rideOf } from '@core/hogbucks/sky'
 import type { PixelLayout } from '@core/pixel-road'
 import { castTopCss } from '@core/pixel-road'
@@ -29,6 +29,12 @@ import { Watched3d } from './WatchPage'
 // entrance (`lab.arrive(id)` plays it); `?rides` starts everyone in one.
 // `?fill` shows the full window's, `?watcher` the watcher's (`?watcher&3d` in
 // 3D on a journey). Under the OS's Reduce Motion the still pictures show.
+// The dares (PR 4) have buttons: each dare ridden or failed (its pass or fail
+// played after it, the collector after a fail), the storm, a double dare, the
+// rod, the umbrella, the tailwind, the collector, the rider's flex and thumbs
+// up; `lab.dare('bolt', 'fail', { double: true })`, `lab.endDare()` cuts the
+// newest one short; `lab.fire('bolt', DANA, { at: Date.now() - 3_200 })`
+// starts one part way through, for screenshots.
 
 const params = new URLSearchParams(location.search)
 const now = () => Date.now()
@@ -89,7 +95,8 @@ let seq = 0
 const lab = {
   /** Plays a moment on both screens, from Dana (or `from`). */
   fire(kind: MomentKind, from: string = DANA, extra: Partial<Moment> = {}) {
-    const m: Moment = { id: `lab-${++seq}`, kind, from: kind === 'wave' ? null : from, at: now(), ...(kind === 'tip' || kind === 'bottle' ? { amount: 50 } : {}), ...extra }
+    const own = kind === 'wave' || kind === 'flex' || kind === 'thumbs'
+    const m: Moment = { id: `lab-${++seq}`, kind, from: own ? null : from, at: now(), ...(kind === 'tip' || kind === 'bottle' ? { amount: 50 } : {}), ...extra }
     both((st) => ({ moments: [...st.moments.filter((x) => now() - x.at < 300_000), m] }))
     if (kind === 'wave') lab.greet()
     if (kind === 'mustache') {
@@ -118,8 +125,92 @@ const lab = {
   clear() {
     both(() => ({ moments: [] }))
   },
+  /**
+   * A dare from Dana, then how it ended: its pass or fail (naming it) as it finishes, and after a fail the collector for
+   * the stake. `double` gives it a ×2 (and Dana's ×2 card first, for the rider to wave at).
+   */
+  dare(kind: DareMoment, outcome: 'pass' | 'fail' = 'pass', opts: { double?: boolean; from?: string } = {}) {
+    const from = opts.from ?? DANA
+    const start = () => {
+      const m = lab.fire(kind, from, opts.double ? { double: true } : {})
+      later(() => {
+        lab.fire(outcome, from, { dare: kind })
+        if (outcome === 'fail') later(() => lab.fire('collector', from, { amount: opts.double ? 100 : 50, dare: kind }), 1_600)
+      }, momentMs(kind))
+      return m
+    }
+    if (!opts.double) return start()
+    const offer = lab.fire('double', from)
+    later(() => {
+      both((st) => ({ moments: endMoment(st.moments, offer.id, now()) as Moment[] }))
+      lab.fire('wave', null as unknown as string)
+      start()
+    }, 2_500)
+    return offer
+  },
+  /** The watchers' thunderstorm: Dana and Theo chipped in; three bolts. */
+  storm() {
+    return lab.fire('storm', DANA, { from: null, crowd: [DANA, THEO], strikes: STORM_STRIKES })
+  },
+  /** The newest dare cut short (the rider ended it, or a safety stop). */
+  endDare() {
+    const last = [...watchHostStore.getState().moments].reverse().find((m) => ['bolt', 'headwind', 'wall', 'hitch', 'mosquito', 'paparazzi', 'storm'].includes(m.kind))
+    if (last) both((st) => ({ moments: endMoment(st.moments, last.id, now()) as Moment[] }))
+  },
 }
+const timers: ReturnType<typeof setTimeout>[] = []
+const later = (f: () => void, ms: number) => void timers.push(setTimeout(f, ms))
 Object.assign(window, { lab })
+
+/** The dares' buttons: one per moment, each dare ridden and failed. */
+const DARE_KINDS: readonly DareMoment[] = ['bolt', 'headwind', 'wall', 'hitch', 'mosquito', 'paparazzi']
+function DareButtons() {
+  const b = 'rounded-lg border border-line bg-panel px-2 py-1 text-xs text-ink hover:bg-panel-2'
+  return (
+    <div className="flex max-w-4xl flex-wrap gap-1.5" data-testid="lab-dares">
+      {DARE_KINDS.map((k) => (
+        <span key={k} className="inline-flex gap-1">
+          <button type="button" className={b} onClick={() => lab.dare(k, 'pass')} data-testid={`lab-${k}-pass`}>
+            {k} ridden
+          </button>
+          <button type="button" className={b} onClick={() => lab.dare(k, 'fail')} data-testid={`lab-${k}-fail`}>
+            {k} failed
+          </button>
+        </span>
+      ))}
+      <button type="button" className={b} onClick={() => lab.dare('bolt', 'pass', { double: true })}>
+        double bolt
+      </button>
+      <button type="button" className={b} onClick={() => lab.storm()}>
+        storm
+      </button>
+      <button type="button" className={b} onClick={() => lab.fire('rod')}>
+        rod
+      </button>
+      <button type="button" className={b} onClick={() => lab.fire('umbrella')}>
+        umbrella
+      </button>
+      <button type="button" className={b} onClick={() => lab.fire('tailwind')}>
+        tailwind
+      </button>
+      <button type="button" className={b} onClick={() => lab.fire('collector', DANA, { amount: 50 })}>
+        collector
+      </button>
+      <button type="button" className={b} onClick={() => lab.fire('flex', null as unknown as string)}>
+        flex
+      </button>
+      <button type="button" className={b} onClick={() => lab.fire('thumbs', null as unknown as string)}>
+        thumbs up
+      </button>
+      <button type="button" className={b} onClick={() => lab.endDare()}>
+        end the dare
+      </button>
+      <button type="button" className={b} onClick={() => lab.clear()}>
+        clear
+      </button>
+    </div>
+  )
+}
 
 function Watcher() {
   const sky = useWatchView(useShallow((s) => ({ watchers: s.watchers, cheers: s.cheers, last: s.last, emotes: s.emotes, highFive: s.highFive, moments: s.moments, greeted: s.greeted, arrived: s.arrived })))
@@ -140,6 +231,7 @@ function Lab() {
   const which = params.has('watcher') ? 'watcher' : params.has('fill') ? 'fill' : 'panel'
   return (
     <div className="flex min-h-screen flex-col gap-4 bg-bg p-4 text-ink">
+      <DareButtons />
       {which === 'panel' && (
         <div className="w-full max-w-4xl" data-testid="lab-panel">
           <PixelRoad />

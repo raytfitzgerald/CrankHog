@@ -31,9 +31,11 @@ export interface HogbucksMe {
   /** Hogbucks a minute in each of the seven zones. */
   rates: readonly number[]
   ftpPerWatt: number
+  /** Staked on dares not yet settled (core/hogbucks/dares.ts): it comes back, or goes to whoever wins. */
+  held?: number
 }
 
-export type LedgerKind = 'earn' | 'clawback' | 'floor' | 'repay' | 'ftp' | 'hungry' | 'fed' | 'adjust' | 'buy' | 'burn' | 'send' | 'tip'
+export type LedgerKind = 'earn' | 'clawback' | 'floor' | 'repay' | 'ftp' | 'hungry' | 'fed' | 'adjust' | 'buy' | 'burn' | 'send' | 'tip' | 'stake' | 'stake_back' | 'dare_won' | 'dare_lost' | 'pool'
 
 export interface LedgerRow {
   id: number
@@ -84,6 +86,36 @@ export interface WaitingRoast {
   at: number
 }
 
+/** What a dare from the tray did (hogbucks_dare): the database's id (the room hears the same), the stake, a counter that met it. */
+export interface DareResult {
+  id: string
+  item: string
+  stake: number
+  double: boolean
+  /** The rider's lightning rod sent it back, or their umbrella blocked it: already settled. */
+  counter: 'rod' | 'umbrella' | null
+  /** The day's cap on dare winnings is reached on one side: it plays, but the stakes go back. */
+  capped: boolean
+  balance: number
+  again: boolean
+}
+
+/** One of the rider's dares (hogbucks_dares_mine), as the rider or the sender. */
+export interface MyDare {
+  id: string
+  at: number
+  role: 'rider' | 'sender'
+  /** The other side (null: a storm's crowd). */
+  other: string | null
+  item: string
+  stake: number
+  double: boolean
+  status: string
+  /** What it won the caller (negative: lost). */
+  won: number
+  capped: boolean
+}
+
 /** A friend's meter, for their profile: the month they started earning, never the day. */
 export interface HogbucksCard {
   /** YYYY-MM. */
@@ -118,10 +150,11 @@ export function readMe(v: unknown): HogbucksMe | null {
     owed: Math.max(0, int(o.owed)),
     rates: readRates(o.rates),
     ftpPerWatt: int(o.ftp_per_watt),
+    held: Math.max(0, int(o.held)),
   }
 }
 
-const KINDS: readonly LedgerKind[] = ['earn', 'clawback', 'floor', 'repay', 'ftp', 'hungry', 'fed', 'adjust', 'buy', 'burn', 'send', 'tip']
+const KINDS: readonly LedgerKind[] = ['earn', 'clawback', 'floor', 'repay', 'ftp', 'hungry', 'fed', 'adjust', 'buy', 'burn', 'send', 'tip', 'stake', 'stake_back', 'dare_won', 'dare_lost', 'pool']
 
 export class HogbucksApi {
   constructor(
@@ -222,6 +255,55 @@ export class HogbucksApi {
   async send(rider: string, item: string, amount: number | null, key: string): Promise<SendResult> {
     const r = (await this.rpc<Record<string, unknown>>('hogbucks_send', { p_rider: rider, p_item: item, p_amount: amount === null ? null : Math.round(amount), p_key: key })) ?? {}
     return { id: typeof r.id === 'string' ? r.id : '', item: typeof r.item === 'string' ? r.item : item, amount: int(r.amount), balance: int(r.balance), again: r.again === true }
+  }
+
+  /** Dares a friend riding now (or sends the tailwind), once for this tap; `stake` the stake the tray showed. */
+  async dare(rider: string, item: string, double: boolean, stake: number, key: string): Promise<DareResult> {
+    const r = (await this.rpc<Record<string, unknown>>('hogbucks_dare', { p_rider: rider, p_item: item, p_double: double, p_stake: Math.round(stake), p_key: key })) ?? {}
+    const counter = r.counter === 'rod' || r.counter === 'umbrella' ? r.counter : null
+    return { id: typeof r.id === 'string' ? r.id : '', item: typeof r.item === 'string' ? r.item : item, stake: int(r.stake), double: r.double === true, counter, capped: r.capped === true, balance: int(r.balance), again: r.again === true }
+  }
+
+  /** Chips into a friend's thunderstorm, once for this tap. */
+  async storm(rider: string, amount: number, key: string): Promise<{ id: string; pooled: number; full: boolean }> {
+    const r = (await this.rpc<Record<string, unknown>>('hogbucks_storm', { p_rider: rider, p_amount: Math.round(amount), p_key: key })) ?? {}
+    return { id: typeof r.id === 'string' ? r.id : '', pooled: int(r.pooled), full: r.full === true }
+  }
+
+  /** Tells the database what this rider's app knows about dares now, for the room as it is. */
+  async dareGate(open: boolean, shield: boolean, budgetS: number, offer: readonly string[]): Promise<void> {
+    await this.rpc('hogbucks_dare_gate', { p_open: open, p_shield: shield, p_budget: Math.round(budgetS), p_offer: [...offer] })
+  }
+
+  /** A dare's warning begins on the rider's screen (a double dare: the wave that took it): when the database expects its end, ms. */
+  async dareStart(id: string): Promise<number | 'busy' | null> {
+    const r = (await this.rpc<Record<string, unknown>>('hogbucks_dare_start', { p_id: id })) ?? {}
+    // its row held elsewhere (its rider's account going, another call settling it): never waited on, asked again
+    if (r.status === 'busy') return 'busy'
+    return ms(r.ends_at)
+  }
+
+  /** How a dare went, from the rider's app: what it paid them (negative: lost), and how the database settled it. */
+  async dareResult(id: string, result: string): Promise<{ status: string; won: number; capped: boolean }> {
+    const r = (await this.rpc<Record<string, unknown>>('hogbucks_dare_result', { p_id: id, p_result: result })) ?? {}
+    return { status: typeof r.status === 'string' ? r.status : '', won: int(r.won) - int(r.lost), capped: r.capped === true }
+  }
+
+  /** A ride's dares, as it ends, as a highlight on the rider's crews' wires when there's something to tell. */
+  async dareWire(): Promise<boolean> {
+    const r = (await this.rpc<Record<string, unknown>>('hogbucks_dare_wire')) ?? {}
+    return r.told === true
+  }
+
+  /** The rider's own dares since `since` (ms), as the rider or the sender. */
+  async daresMine(since: number): Promise<MyDare[]> {
+    const rows = await this.rpc<unknown[]>('hogbucks_dares_mine', { p_since: new Date(since).toISOString() })
+    return (rows ?? []).flatMap((x) => {
+      const o = x as Record<string, unknown>
+      const at = ms(o.at)
+      if (at === null || typeof o.id !== 'string' || typeof o.item !== 'string') return []
+      return [{ id: o.id, at, role: o.role === 'sender' ? ('sender' as const) : ('rider' as const), other: typeof o.other === 'string' ? o.other : null, item: o.item, stake: int(o.stake), double: o.double === true, status: typeof o.status === 'string' ? o.status : '', won: int(o.won), capped: o.capped === true }]
+    })
   }
 
   /** Takes the rider's mustache off free when whoever drew it has since been blocked (or banned); true when it came off. */

@@ -20,6 +20,77 @@ export type Desired =
   | { mode: 'sim'; gradePct: number }
   | { mode: 'hr'; targetBpm: number }
 
+/**
+ * A short change laid over what the ride wants (a Hogbucks dare from a friend watching, core/hogbucks/dares.ts): one
+ * overlay in one place, so every kind of ride (a workout, a route, a journey's Road, a free ride's own mode) gets it the
+ * same way through the one control protocol, and what the ride wants is untouched underneath, back the moment it ends.
+ * ERG and HR-ERG: watts × ergScale, never under ergFloorW (the ERG target as the rider is asked to hold it, intensity
+ * applied). Slope: grade + gradeAdd, never under gradeFloor. Level: pct × levelScale + levelAdd. `ergAs` (a chase, to
+ * come) hands ERG and HR-ERG to another mode for the overlay's length.
+ *
+ * It ends by itself at `until` (the controller's clock, ms): whatever happens to whoever laid it (a tick that throws, a
+ * stopped timer, a missed call), the rider is never left on a dare's resistance past its end. Everything that reads it
+ * asks `activeOverlay` first.
+ */
+export interface TrainerOverlay {
+  /** When it ends by itself, the controller's clock (ControllerInputs.now), ms. */
+  until: number
+  /** When it was laid, the same clock: a grade or Level eases in from there over OVERLAY_RAMP_MS. */
+  since?: number
+  ergScale: number
+  ergFloorW: number
+  gradeAdd: number
+  gradeFloor: number
+  levelScale: number
+  levelAdd: number
+  ergAs?: Exclude<Desired, { mode: 'idle' | 'erg' | 'hr' }> | null
+}
+
+/** An overlay as laid, before the controller gives it its start and end (`TrainerController.setOverlay` stamps both). */
+export type OverlayShape = Omit<TrainerOverlay, 'until' | 'since'>
+
+/** A dare's grade or Level eases in over this long, never a step at once (ERG's own trainer ramps a target change). */
+export const OVERLAY_RAMP_MS = 2_000
+/** A dare never steepens the grade the ride is on by more than this, % (a wall at descent speed included). */
+export const OVERLAY_GRADE_JUMP = 10
+
+/** The overlay if it's still on at `now` (the controller's clock), or null once its time is up. */
+export function activeOverlay(o: TrainerOverlay | null | undefined, now: number): TrainerOverlay | null {
+  return o && now < o.until ? o : null
+}
+
+/** An overlay that lightens the load (a tailwind): it eases back out at its end, never a step back up to what the ride wants. */
+export function overlayLightens(o: TrainerOverlay | OverlayShape): boolean {
+  return o.ergScale < 1 || o.gradeAdd < 0 || o.levelScale < 1 || o.levelAdd < 0
+}
+
+/** How much of a lightening overlay is left at `now`, 1 down to 0 over its last OVERLAY_RAMP_MS; 1 for one that adds load. */
+const easedOut = (o: TrainerOverlay, now: number): number => (overlayLightens(o) ? Math.max(0, Math.min(1, (o.until - now) / OVERLAY_RAMP_MS)) : 1)
+
+/** What an overlay still on at `now` makes of the ERG target the rider is asked to hold, W (a tailwind's eased back out). */
+export function overlaidWatts(watts: number, overlay: TrainerOverlay | null, now: number): number {
+  const o = activeOverlay(overlay, now)
+  if (!o) return watts
+  const target = Math.max(o.ergFloorW, watts * o.ergScale)
+  return watts + (target - watts) * easedOut(o, now)
+}
+
+/** How far an overlay has eased in at `now`, 0 to 1 (and, for a tailwind, back out over its last OVERLAY_RAMP_MS). */
+const easedIn = (o: TrainerOverlay, now: number): number =>
+  Math.min(o.since === undefined ? 1 : Math.max(0, Math.min(1, (now - o.since) / OVERLAY_RAMP_MS)), easedOut(o, now))
+
+/** What an overlay makes of a grade the ride wants, %: never more than OVERLAY_GRADE_JUMP steeper, eased in. */
+function overlaidGrade(gradePct: number, o: TrainerOverlay, now: number): number {
+  const target = Math.min(gradePct + OVERLAY_GRADE_JUMP, Math.max(o.gradeFloor, gradePct + o.gradeAdd))
+  return gradePct + (target - gradePct) * easedIn(o, now)
+}
+
+/** What an overlay makes of a Level the ride wants, % of range, eased in. */
+function overlaidLevel(pct: number, o: TrainerOverlay, now: number): number {
+  const target = Math.max(0, Math.min(100, pct * o.levelScale + o.levelAdd))
+  return pct + (target - pct) * easedIn(o, now)
+}
+
 export interface SlopeScaling {
   /** % of uphill grade sent to the trainer (100 = real). */
   uphillPct: number
@@ -89,6 +160,8 @@ export type Guard = 'none' | 'soft-start' | 'spiral' | 'paused'
 
 export interface ControllerState {
   desired: Desired
+  /** A dare's change over what the ride wants, or null (TrainerOverlay). */
+  overlay: TrainerOverlay | null
   /** Last command the trainer acknowledged, or null when unknown (fresh bind / reconnect). */
   applied: TrainerCommand | null
   lastSentAt: number | null
@@ -108,6 +181,7 @@ export interface ControllerState {
 export function initialControllerState(): ControllerState {
   return {
     desired: { mode: 'idle' },
+    overlay: null,
     applied: null,
     lastSentAt: null,
     retryAt: null,
@@ -159,6 +233,11 @@ export function decide(
     spiral: { ...prev.spiral },
     hrErg: { ...prev.hrErg },
   }
+  // a dare's overlay whose time is up comes off here, whether or not anyone takes it off (handing ERG back to ERG soft-starts)
+  if (s.overlay && input.now >= s.overlay.until) {
+    if (s.overlay.ergAs && (s.desired.mode === 'erg' || s.desired.mode === 'hr')) s.wantsSoftStart = true
+    s.overlay = null
+  }
 
   const effective = computeEffective(s, input, ctx)
   s.effective = effective
@@ -188,10 +267,10 @@ export function acknowledge(prev: ControllerState, cmd: TrainerCommand, result: 
   return { ...prev, applied: null, retryAt: (prev.lastSentAt ?? 0) + RETRY_MS[result] }
 }
 
-/** Sets a new desired state; mode changes into ERG arm the soft start. */
+/** Sets a new desired state; mode changes into ERG arm the soft start. Going idle (a ride over) drops any dare's overlay. */
 export function setDesired(prev: ControllerState, desired: Desired): ControllerState {
   const enteringErg = (desired.mode === 'erg' || desired.mode === 'hr') && prev.desired.mode !== desired.mode
-  const next: ControllerState = { ...prev, desired }
+  const next: ControllerState = { ...prev, desired, ...(desired.mode === 'idle' ? { overlay: null } : {}) }
   if (enteringErg) next.wantsSoftStart = true
   if (desired.mode !== 'hr') next.hrErg = { watts: null, integral: 0, lastUpdate: null }
   if (desired.mode !== 'erg' && desired.mode !== 'hr') {
@@ -199,6 +278,29 @@ export function setDesired(prev: ControllerState, desired: Desired): ControllerS
     next.spiral = { lowSince: null, active: false, recoverSince: null, armed: false }
   }
   return next
+}
+
+/**
+ * Lays an overlay over what the ride wants, or with null takes it off. Handing ERG to another mode and back arms the
+ * soft start, as any way into ERG does.
+ */
+export function setOverlay(prev: ControllerState, overlay: TrainerOverlay | null): ControllerState {
+  const ergish = prev.desired.mode === 'erg' || prev.desired.mode === 'hr'
+  const wasAs = !!prev.overlay?.ergAs
+  const nowAs = !!overlay?.ergAs
+  const next: ControllerState = { ...prev, overlay }
+  if (ergish && wasAs && !nowAs) next.wantsSoftStart = true
+  return next
+}
+
+/** What the trainer is asked for once an overlay still on at `now` is laid over what the ride wants (a dare's ERG, grade or Level). */
+export function overlaid(d: Desired, overlay: TrainerOverlay | null, now: number): Desired {
+  const o = activeOverlay(overlay, now)
+  if (!o) return d
+  if ((d.mode === 'erg' || d.mode === 'hr') && o.ergAs) return o.ergAs
+  if (d.mode === 'sim') return { mode: 'sim', gradePct: overlaidGrade(d.gradePct, o, now) }
+  if (d.mode === 'resistance') return { mode: 'resistance', pct: overlaidLevel(d.pct, o, now) }
+  return d
 }
 
 /**
@@ -212,7 +314,9 @@ export function markUnknown(prev: ControllerState): ControllerState {
 
 function computeEffective(s: ControllerState, input: ControllerInputs, ctx: DecideContext): TrainerCommand {
   const { settings } = ctx
-  const d = s.desired
+  // a dare's overlay (ERG's watts are laid over below, once intensity is applied); never while paused, which lets go first
+  const o = input.paused ? null : activeOverlay(s.overlay, input.now)
+  const d = overlaid(s.desired, o, input.now)
 
   if (d.mode === 'idle') {
     s.guard = 'none'
@@ -251,10 +355,11 @@ function computeEffective(s: ControllerState, input: ControllerInputs, ctx: Deci
 
   let targetW: number
   if (d.mode === 'hr') {
-    targetW = hrErgStep(s, d.targetBpm, input, settings)
+    // never past HR-ERG's own most
+    targetW = Math.min(settings.hrErg.maxW, overlaidWatts(hrErgStep(s, d.targetBpm, input, settings), o, input.now))
   } else {
-    // PowerMatch scales only what the trainer is asked for; the rider's target stays as written.
-    targetW = scaledErgTarget(d.watts, settings) * settings.powerMatchFactor
+    // PowerMatch scales only what the trainer is asked for; the rider's target stays as written (a dare's laid over it).
+    targetW = overlaidWatts(scaledErgTarget(d.watts, settings), o, input.now) * settings.powerMatchFactor
   }
   targetW = clampToRange(Math.round(targetW), ctx.powerRange)
 
@@ -386,6 +491,8 @@ export class TrainerController {
   private sink: TrainerSink | null = null
   private inFlight = false
   private readonly listeners = new Set<(e: ControllerEvent) => void>()
+  /** The clock as of the last tick, for stamping an overlay's end. */
+  private lastNow = 0
 
   constructor(private settings: ControllerSettings = DEFAULT_CONTROLLER_SETTINGS) {}
 
@@ -410,6 +517,23 @@ export class TrainerController {
     this.state = setDesired(this.state, desired)
   }
 
+  /**
+   * A dare's change over what the ride wants for `forMs` from now, or with null taken off; what the ride wants stays as
+   * it was underneath. It ends by itself after `forMs` (by this controller's clock) even if nobody takes it off.
+   */
+  setOverlay(overlay: OverlayShape | null, forMs = 0): void {
+    if (!overlay || forMs <= 0) {
+      // a tailwind taken off eases back out over OVERLAY_RAMP_MS (its end brought forward), never a step back up; one
+      // that added load comes off at once
+      const on = activeOverlay(this.state.overlay, this.lastNow)
+      if (on && overlayLightens(on)) {
+        this.state = setOverlay(this.state, { ...on, until: Math.min(on.until, this.lastNow + OVERLAY_RAMP_MS) })
+        return
+      }
+    }
+    this.state = setOverlay(this.state, overlay && forMs > 0 ? { ...overlay, since: this.lastNow, until: this.lastNow + forMs } : null)
+  }
+
   updateSettings(patch: Partial<ControllerSettings>): void {
     this.settings = { ...this.settings, ...patch }
   }
@@ -422,6 +546,7 @@ export class TrainerController {
   }
 
   tick(input: ControllerInputs): void {
+    this.lastNow = input.now
     const prevGuard = this.state.guard
     const { state, command } = decide(this.state, input, { settings: this.settings, powerRange: this.sink?.powerRange })
     this.state = state

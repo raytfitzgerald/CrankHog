@@ -1,6 +1,6 @@
 // The page's Hogbucks calls, over the community channel (src/cloud/hogbucks.ts
 // does the work, in main on the Mac and in the page on the web and iPhone).
-import type { EarnResult, HogbucksCard, HogbucksMe, LedgerRow, PaidRef, SendResult, WaitingRoast } from '@cloud/hogbucks'
+import type { DareResult, EarnResult, HogbucksCard, HogbucksMe, LedgerRow, MyDare, PaidRef, SendResult, WaitingRoast } from '@cloud/hogbucks'
 import type { Flair } from '@core/hogbucks/flair'
 import type { DareMode } from '@core/hogbucks/tray'
 import type { Owned } from '@core/hogbucks/shop'
@@ -45,4 +45,11 @@ export const hogbucksCloud = {
   boardBuy: (friend: string, words: string, key: string) => call<{ id: string; until: number | null; balance: number }>({ op: 'hogbucksBoardBuy', friend, words, key }),
   boardDown: (id: string) => call<boolean>({ op: 'hogbucksBoardDown', id }),
   boardsMine: () => call<MyBoard[]>({ op: 'hogbucksBoardsMine' }),
+  dare: (rider: string, item: string, double: boolean, stake: number, key: string) => call<DareResult>({ op: 'hogbucksDare', rider, item, double, stake, key }),
+  storm: (rider: string, amount: number, key: string) => call<{ id: string; pooled: number; full: boolean }>({ op: 'hogbucksStorm', rider, amount, key }),
+  dareGate: (open: boolean, shield: boolean, budget: number, offer: readonly string[]) => call<void>({ op: 'hogbucksDareGate', open, shield, budget, offer: [...offer] }),
+  dareStart: (id: string) => call<number | 'busy' | null>({ op: 'hogbucksDareStart', id }),
+  dareResult: (id: string, result: string) => call<{ status: string; won: number; capped: boolean }>({ op: 'hogbucksDareResult', id, result }),
+  daresMine: (since: number) => call<MyDare[]>({ op: 'hogbucksDaresMine', since }),
+  dareWire: () => call<boolean>({ op: 'hogbucksDareWire' }),
 }

@@ -23,6 +23,7 @@ import type { Raster } from './raster'
 import { PX_PER_M } from './road'
 import { gestureHand, riderHead, type GestureFrame, type Vec } from './sprites'
 import { ART } from './extras/shared'
+import { drawDaresBeforeRider, drawDaresOver, drawDaresUnder } from './dare-moments'
 
 export interface RoadMoments {
   list: readonly Moment[]
@@ -37,6 +38,8 @@ export interface RoadMoments {
   seenAt?: ReadonlyMap<string, number>
   /** The rider's wave style from the shop (core/hogbucks/flair.ts), worn now, for their wave; left out, the plain wave. */
   waveStyle?: Emote | null
+  /** The rider's cadence, rpm, or null unknown: the mosquitoes fall behind at MOSQUITO_RPM and more. */
+  cadence?: number | null
 }
 
 /** Where the frame put the rider and the coach, for the moments to be drawn round them. */
@@ -97,6 +100,19 @@ export function gestureFrame(g: Gesture | null, still: boolean): GestureFrame | 
       return still ? 'catch' : 'toss'
     case 'wobble':
       return still ? null : (`wob${mod(Math.floor(g.t * 10), 8)}` as GestureFrame)
+    // a bolt's x-ray is a strike, so under Reduce Motion it isn't drawn: the bolt is a still symbol
+    case 'zapped':
+      return still ? null : 'zap'
+    case 'swat':
+      return still ? 'swat0' : mod(Math.floor(g.t * 4), 2) === 0 ? 'swat0' : 'swat1'
+    // up a wall the rider stands on the pedals (the frame's own standing pose, momentsStanding): no arm of its own
+    case 'stand':
+      return null
+    // the dares' flex at the clouds is both arms (the shop's flex wave style is the near arm's own frame)
+    case 'flex':
+      return 'flexBoth'
+    default:
+      return g.kind
   }
 }
 
@@ -122,6 +138,9 @@ function styleFrame(style: Emote, t: number, still: boolean): GestureFrame {
       return 'waveUp'
   }
 }
+
+/** Up a surprise wall: the rider stands on the pedals (on a bike that lets them stand), with the frame's own standing pose. */
+export const momentsStanding = (m: RoadMoments): boolean => riderGesture(m.list, m.now)?.kind === 'stand'
 
 /** The rider's gesture frame from the moments playing (their wave in their style from the shop, where they wear one). */
 export const momentsGesture = (m: RoadMoments): GestureFrame | null => gestureFrame(riderGesture(m.list, m.now, m.waveStyle ?? null), m.still)
@@ -192,6 +211,7 @@ export function drawMomentsUnder(r: Raster, m: RoadMoments, s: MomentsStage): vo
   disco(r, m, s)
   cow(r, m, s)
   peelOnRoad(r, m, s)
+  drawDaresUnder(r, m, s)
 }
 
 /** The road's colour from the disco ball: two rows of tiles that change colour slowly (each held two seconds, crossfaded), and spots of light drifting over it. */
@@ -288,12 +308,18 @@ export function drawMomentsOver(r: Raster, m: RoadMoments, s: MomentsStage): voi
   confetti(r, m, s)
   peelOff(r, m, s)
   pen(r, m, s)
+  drawDaresOver(r, m, s)
   fogBanks(r, m, s)
 }
 
 /** What happens to the coach, drawn straight after them and before the rider in front: the smoke of a coach swap. */
 export function drawCoachMoments(r: Raster, m: RoadMoments, s: MomentsStage): void {
   swapPuff(r, m, s)
+}
+
+/** What the rider holds out in front of them, drawn after everyone in the far lane and before the rider: the umbrella. */
+export function drawMomentsBeforeRider(r: Raster, m: RoadMoments, s: MomentsStage): void {
+  drawDaresBeforeRider(r, m, s)
 }
 
 /** The hand the gesture holds things in, on screen. */

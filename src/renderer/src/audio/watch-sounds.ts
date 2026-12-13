@@ -4,9 +4,11 @@
 // grumble of thunder from a storm cloud as its watcher cheers. Made
 // with Web Audio, like the countdown beeps (beeps.ts), so there's no file to
 // ship; at the beeps' volume, and only while the beeps are on (the rider's
-// one switch for the app's own sounds).
+// one switch for the app's own sounds). Dares (core/hogbucks/dares.ts) add
+// the countdown's three ticks and its go, a bolt's crack, the mosquitoes'
+// buzz, a camera's click, and a low tone for a dare lost.
 
-export type WatchSound = 'chime' | 'clang' | 'squeak' | 'coins' | 'rumble'
+export type WatchSound = 'chime' | 'clang' | 'squeak' | 'coins' | 'rumble' | 'tick' | 'go' | 'crack' | 'buzz' | 'click' | 'lost'
 
 let ctx: AudioContext | null = null
 
@@ -53,6 +55,26 @@ const SOUNDS: Record<WatchSound, (ac: AudioContext, v: number) => void> = {
   rumble: (ac, v) => {
     note(ac, { hz: 110, to: 62, s: 0.9, gain: 0.16 * v, type: 'triangle' })
     note(ac, { hz: 87, to: 55, s: 0.7, gain: 0.1 * v, type: 'triangle', at: 0.18 })
+  },
+  // a dare's countdown: a short tick for each of three, two, one; then a higher go
+  tick: (ac, v) => note(ac, { hz: 660, s: 0.12, gain: 0.2 * v, type: 'square' }),
+  go: (ac, v) => note(ac, { hz: 990, s: 0.3, gain: 0.22 * v, type: 'square' }),
+  // a bolt's strike: a falling crack
+  crack: (ac, v) => {
+    note(ac, { hz: 2400, to: 120, s: 0.35, gain: 0.2 * v, type: 'sawtooth' })
+    note(ac, { hz: 90, to: 40, s: 0.8, gain: 0.18 * v, type: 'triangle', at: 0.05 })
+  },
+  // the mosquitoes: a thin buzz
+  buzz: (ac, v) => note(ac, { hz: 520, to: 560, s: 0.6, gain: 0.06 * v, type: 'sawtooth' }),
+  // a camera's shutter
+  click: (ac, v) => {
+    note(ac, { hz: 3000, s: 0.03, gain: 0.12 * v, type: 'square' })
+    note(ac, { hz: 2200, s: 0.04, gain: 0.1 * v, type: 'square', at: 0.06 })
+  },
+  // a dare lost: two falling notes
+  lost: (ac, v) => {
+    note(ac, { hz: 392, s: 0.25, gain: 0.16 * v, type: 'triangle' })
+    note(ac, { hz: 294, s: 0.4, gain: 0.16 * v, type: 'triangle', at: 0.22 })
   },
 }
 

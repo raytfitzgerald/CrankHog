@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { Bike, Cloud, Flame, Megaphone, PawPrint, Shirt, Sparkles, Sunset, UserRound, type LucideIcon } from 'lucide-react'
+import { Bike, Cloud, Flame, Megaphone, PawPrint, Shirt, Sparkles, Sunset, Umbrella, UserRound, Zap, type LucideIcon } from 'lucide-react'
 import { buyProblem, owns, SHELVES, SHOP, shopShows, type Shelf, type ShopItem } from '@core/hogbucks/shop'
 import { hogbucks } from '@core/hogbucks/ranks'
 import { itemById, resolveLook } from '@core/wardrobe'
@@ -33,7 +33,7 @@ import { buysItself } from '../../hogbucks/silly'
 // Development builds also show what isn't drawn yet, greyed, so it can be
 // worked on; release builds only what's ready.
 
-const ICONS: Record<Shelf, LucideIcon> = { bikes: Bike, kit: Shirt, riders: UserRound, cloud: Cloud, road: Sunset, coach: Megaphone, profile: Sparkles, pets: PawPrint, silly: Flame }
+const ICONS: Record<Shelf, LucideIcon> = { bikes: Bike, kit: Shirt, riders: UserRound, cloud: Cloud, road: Sunset, coach: Megaphone, profile: Sparkles, pets: PawPrint, dares: Zap, silly: Flame }
 const DEV = import.meta.env.DEV
 /** The coach's shelf and the profile shelf, which ShopExtras.tsx draws (the crew banner is another piece's). */
 const drawsItem = (i: ShopItem): boolean => i.shelf === 'coach' || (i.shelf === 'profile' && i.id !== 'crew-banner')
@@ -125,7 +125,7 @@ function useTryOn(item: ShopItem) {
 function ItemArt({ item, big = false }: { item: ShopItem; big?: boolean }) {
   const look = useTryOn(item)
   const rider = useWardrobe((s) => s.look)
-  const Icon = ICONS[item.shelf]
+  const Icon = item.id === 'counter-umbrella' ? Umbrella : ICONS[item.shelf]
   // the coach's shelf and the profile shelf: each drawn as it shows (ShopExtras.tsx)
   if (drawsItem(item)) return <ShelfArt item={item} big={big} />
   // a road pack: the rider climbing to a summit with it on, the whole sky in the dialog
@@ -251,7 +251,9 @@ function ItemDialog({ item, onClose }: { item: ShopItem; onClose: () => void }) 
               : item.kind === 'timed'
                 ? `Lasts ${item.days} days.`
                 : item.kind === 'use'
-                  ? 'Used up one at a time.'
+                  ? item.shelf === 'dares'
+                    ? 'Used up on its own, the next time it’s needed.'
+                    : 'Used up one at a time.'
                   : 'Yours for good.'}
         </p>
       )}

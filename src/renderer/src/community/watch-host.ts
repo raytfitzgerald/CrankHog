@@ -21,6 +21,13 @@
 // A watcher who bought a ride or an entrance (Your cloud, core/hogbucks/
 // sky.ts) sits in it and arrives by it: the database stamps each "here" with
 // what they own and have on, so nobody shows off one they haven't bought.
+//
+// Dares (core/hogbucks/dares.ts) run in hogbucks/dare-host.ts, fed from here:
+// the database's `dare` and `storm` in the stands, the rider's waves (After I
+// wave opens the room; a wave takes a double dare), the coach's safety calls,
+// and the ride's end; holding W raises shields. The hands-free reactions (a
+// flex for a sprint over 150 % FTP, a thumbs up for two quick spin-ups) play
+// for the clouds and the room hears them.
 import { createStore, useStore } from 'zustand'
 import type { AvatarCard } from '@core/avatar/card'
 import { shownGrade } from '@core/journeys/shown-grade'
@@ -29,13 +36,14 @@ import { agreedToTerms } from '@core/community/safety'
 import { isShippedCourse, sharedHello, sharedTick, TICK_MS, WatchRoster, watchShare, type RiderSignal, type WatchHeard, type WatchHello, type WatchShare, type WatchTick } from '@core/community/watch'
 import { ArrivalBoard, announceWords } from '@core/hogbucks/arrivals'
 import { complimentName, complimentLine } from '@core/hogbucks/compliments'
-import { MOMENT_OF, playing, type Moment } from '@core/hogbucks/moments'
+import { endMoment, MOMENT_OF, playing, type Moment } from '@core/hogbucks/moments'
 import { entranceOf, rideOf } from '@core/hogbucks/sky'
 import { ARRIVE_MS, ENTRANCE_MS } from '@core/pixel-road/sky-entrances'
 import { skyName } from '@core/community/watch-rides'
 import { hasBlockedWords } from '@core/community/filter'
 import { MUSTACHE_MS, SWAP_MS, takesGifts, trayItem } from '@core/hogbucks/tray'
 import { WaveWatch } from '@core/hogbucks/wave'
+import { ReactWatch } from '@core/hogbucks/dares'
 import type { PersonaPack } from '@core/persona'
 import type { Timeline } from '@core/workout/compile'
 import { dialogOpen, isShortcut } from '../app/hotkeys'
@@ -44,11 +52,14 @@ import { availablePacks } from '../coach/available'
 import { hogbucksCloud } from '../hogbucks/client'
 import { refreshShop } from '../hogbucks/shop'
 import { hogbucksStore } from '../hogbucks/store'
-import { recapSend, recapWatcher, saveRecap, startRecap } from '../hogbucks/watch-recap'
+import { recapDare, recapSend, recapStore, recapWatcher, saveRecap, startRecap } from '../hogbucks/watch-recap'
+import { DareHost, NO_DARES, type DareView } from '../hogbucks/dare-host'
 import { getRuntime } from '../runtime/composition'
 import { cloudStore } from '../cloud/runtime'
 import { liveStore } from '../stores/live'
-import { rideStore, riderSpeedKmh } from '../stores/ride'
+import { CUE_SHOW_MS, rideStore, riderSpeedKmh } from '../stores/ride'
+import { coachTalkStore } from '../coach/talk'
+import { PRIORITY } from '@core/persona'
 import { settingsStore } from '../stores/settings'
 import { community } from './client'
 import { communityStore } from './runtime'
@@ -68,10 +79,12 @@ export interface WatchHostState extends SkyState {
    * A line from what friends sent (a compliment, a coach swap), in the arrival banner's place for NOTE_MS: never the
    * coach's line or a workout cue, which it would push aside (WatchBanner yields to both).
    */
-  note: { text: string; at: number } | null
+  note: { text: string; at: number; shownAt?: number | null } | null
+  /** The rider's dares: the one playing, those waiting, shields, the storm's pool (hogbucks/dare-host.ts). */
+  dares: DareView
 }
 
-const FRESH: Omit<WatchHostState, keyof SkyState> = { live: false, open: true, swap: null, banner: null, note: null }
+const FRESH: Omit<WatchHostState, keyof SkyState> = { live: false, open: true, swap: null, banner: null, note: null, dares: NO_DARES }
 
 /** A note from what friends sent stays this long, ms. */
 export const NOTE_MS = 8_000
@@ -79,7 +92,19 @@ export const NOTE_MS = 8_000
 export const watchHostStore = createStore<WatchHostState>(() => ({ ...EMPTY_SKY, ...FRESH }))
 export const useWatchHost = <T>(selector: (s: WatchHostState) => T): T => useStore(watchHostStore, selector)
 /** Whether there's an arrival banner to show now (features/watch/WatchBanner.tsx, in the cue banner's place). */
-export const useWatchBannerShown = (): boolean => useStore(watchHostStore, (s) => s.banner !== null || s.note !== null)
+export const useWatchBannerShown = (): boolean => useStore(watchHostStore, (s) => s.banner !== null || s.note !== null || s.dares.live !== null)
+
+/**
+ * The banner has put the note on screen: its NOTE_MS start now, not when it came, so a workout cue that held the banner
+ * doesn't use up a paid compliment's time unseen.
+ */
+export function noteShown(now = Date.now()): void {
+  const n = watchHostStore.getState().note
+  if (n && !n.shownAt) watchHostStore.setState({ note: { ...n, shownAt: now } })
+}
+
+/** A note never shown (a cue held the banner the whole time) goes after this long, ms. */
+const NOTE_UNSEEN_MS = 60_000
 
 /** What friends watching may have: the watch switches, and what the rider's rides share (heart rate, FTP). */
 const prefs = (): WatchShare => {
@@ -194,8 +219,46 @@ function coachSpeak(text: string): void {
 
 /** A line from what friends sent, in the arrival banner's place for a moment, and in the coach's voice. */
 function note(text: string, now = Date.now()): void {
-  watchHostStore.setState({ note: { text, at: now } })
+  watchHostStore.setState({ note: { text, at: now, shownAt: null } })
   coachSpeak(text)
+}
+
+/** The hands-free reactions while friends watch (core/hogbucks/dares.ts). */
+const reacts = new ReactWatch()
+
+/** The rider's dares (hogbucks/dare-host.ts), drawn and said through this host. */
+const dares = new DareHost({
+  view: () => watchHostStore.getState().dares,
+  setView: (v) => watchHostStore.setState({ dares: v }),
+  addMoment: (m) => watchHostStore.setState(withMoment(watchHostStore.getState(), m, m.at)),
+  endMoment: (id, at) => {
+    const sky = watchHostStore.getState()
+    const moments = endMoment(sky.moments, id, at)
+    if (moments !== sky.moments) watchHostStore.setState({ moments: [...moments] })
+  },
+  signal: (sig) => send(sig),
+  sound: (s) => sound(s),
+  // a dare's words are the coach's voice at banter's priority: a workout cue or a safety line always comes first
+  speak: (text) => coachSpeak(text),
+  note: (text) => note(text),
+  nameOf: (id) => nameOf(id),
+  chain: (fn) => {
+    opening = opening.then(fn).catch(() => undefined)
+  },
+  ended: (d) => recapDare(d, d.from ? nameOf(d.from) : 'The crowd'),
+  bannerHeld,
+})
+
+/** A cue's banner is held a second past its own time: the warning never starts under one just going. */
+export const CUE_MARGIN_MS = 1_000
+
+/** A workout cue or a safety line holds the banner (CueBanner puts both first): a dare's warning waits for it. */
+export function bannerHeld(): boolean {
+  const r = rideStore.getState()
+  if (r.cue && Date.now() - r.cue.at < CUE_SHOW_MS + CUE_MARGIN_MS) return true
+  const talk = coachTalkStore.getState().line
+  const coach = r.snapshot?.coachLine ?? null
+  return coach !== null && talk !== null && talk.text === coach && talk.priority >= PRIORITY.safety
 }
 
 function send(signal: RiderSignal): void {
@@ -213,10 +276,13 @@ function showWatchers(now: number): void {
   })
   const sky = watchHostStore.getState()
   if (sameWatchers(watchers, sky.watchers)) return
-  // anyone gone takes their last cheer with them, and leaves the banner
+  // anyone gone takes their last cheer with them, and leaves the banner; gone quiet (no word they left), the dares they
+  // still have waiting go back to them, stakes back (one already under way plays on: the rider is riding it)
   const gone = sky.watchers.filter((w) => !ids.includes(w.id))
   for (const w of gone) board.leave(w.id)
   watchHostStore.setState({ ...gone.reduce<SkyState>((acc, w) => withoutWatcher(acc, w.id), sky), watchers, banner: bannerOf(now) })
+  // after the sky is laid (it's spread from the state as it was): the dares' own view then has the last word
+  for (const w of gone) dares.callOffFrom(w.id, now, true)
 }
 
 /** The banner as the board has it now, the same object while it says the same. */
@@ -340,6 +406,7 @@ function endSwap(say: boolean): void {
  * free (hogbucks_shave_blocked), once the database has the block.
  */
 function endFrom(id: string): void {
+  dares.callOffFrom(id, Date.now())
   if (watchHostStore.getState().swap?.by === id) endSwap(true)
   if (chicken?.by === id) chicken = null
   setTimeout(() => {
@@ -367,6 +434,9 @@ export function waveNow(how: 'button' | 'key' | 'hands-free' | 'auto' = 'button'
   const now = Date.now()
   const sky = watchHostStore.getState()
   const waiting = board.waiting()
+  // After I wave: the rider's own wave opens the room for dares and takes a double dare on offer (a hands-free one only
+  // when it greets someone waiting; Auto-wave never)
+  dares.onWave(how, now, waiting.length > 0)
   if ((how === 'hands-free' || how === 'auto') && waiting.length === 0) return
   // a wave still going greets nobody new: a second press during it does nothing
   if (waiting.length === 0 && playing(sky.moments, 'wave', now)) return
@@ -398,9 +468,16 @@ function heard(h: WatchHeard): void {
     if (change === 'joined' || (s.on && s.first && roster.present(now).includes(s.from))) {
       const hello = helloNow(roster.present(now))
       if (hello) send({ kind: 'hello', hello })
+      // and where the rider's dares stand, for their tray
+      const room = dares.room()
+      if (room) send({ kind: 'dares', dares: room })
     }
     if (change === 'joined') arrived(s.from, now)
-    if (change === 'left') board.leave(s.from)
+    if (change === 'left') {
+      board.leave(s.from)
+      // their dares go with them, stakes back
+      dares.callOffFrom(s.from, now)
+    }
     if (change === 'joined') {
       if (!avatars.has(s.from))
         void community
@@ -420,6 +497,13 @@ function heard(h: WatchHeard): void {
     if (rideOf(skies.get(s.from)?.ride) === 'storm') sound('rumble')
   } else if (s.kind === 'gift') {
     gift(s, now)
+  } else if (s.kind === 'dare' && 'stake' in s) {
+    // a dare the database held: from someone booted it's called off
+    if (s.from && roster.isBooted(s.from)) return
+    dares.heardDare(s, now)
+    if (s.from) recapWatcher(s.from, nameOf(s.from))
+  } else if (s.kind === 'storm') {
+    dares.heardStorm(s.pooled)
   }
 }
 
@@ -437,6 +521,7 @@ function room(open: boolean | null, fresh: boolean): void {
   opening = opening
     .then(() => watchOp({ op: 'room', open, fresh }))
     .then(() => (open === null ? undefined : hogbucksCloud.watchMode(watchers().dares).catch(() => undefined)))
+    .then(() => (open === null ? undefined : dares.regate()))
     .catch(() => watchHostStore.setState({ live: false }))
 }
 
@@ -453,12 +538,19 @@ function freshSky(): void {
   played.clear()
   skies.clear()
   chicken = null
+  reacts.reset()
   endSwap(false)
+  dares.reset()
   watchHostStore.setState({ ...EMPTY_SKY, ...FRESH })
 }
 
 function leave(): void {
   hosting = false
+  // whatever is left is called off, stakes back: a ride thrown away, watching turned off (a ride saved failed the dare
+  // being ridden as it began saving, rideSaving)
+  dares.callOffAll(Date.now())
+  // and a highlight of the ride's dares on the crews' wires, once their results are in (the database counts them)
+  if ((recapStore.getState().live?.dares ?? []).length > 0) setTimeout(() => void hogbucksCloud.dareWire().catch(() => undefined), 5_000)
   saveRecap()
   freshSky()
   opening = opening.then(() => watchOp({ op: 'leaveRoom' })).catch(() => undefined)
@@ -484,6 +576,8 @@ export function startWatchHost(opts: { simulated: boolean }): void {
     }
   }
   rideStore.subscribe((s, prev) => {
+    // the ride is being saved: the dare being ridden fails (quitting mid-dare); the rest are called off
+    if (on && s.saving && !prev.saving) dares.rideSaving(Date.now())
     if (s.active !== prev.active) check()
     // pedalling again after a long pause: the door as this ride has it, in case another device's launch closed it
     // while "Riding now" had lapsed
@@ -531,17 +625,43 @@ export function startWatchHost(opts: { simulated: boolean }): void {
     const gone = roster.admittedIds().filter((id) => !friends.has(id))
     if (gone.length > 0) leaveBehind(gone)
   })
-  // W waves at everyone waiting (Space already pauses the ride), only while friends are watching
+  // W waves at everyone waiting (Space already pauses the ride), only while friends are watching; held a second, it
+  // raises (or lowers) shields instead
+  let wDown: { at: number; timer: ReturnType<typeof setTimeout> } | null = null
   window.addEventListener('keydown', (e) => {
     if ((e.key !== 'w' && e.key !== 'W') || !isShortcut(e) || dialogOpen()) return
-    if (!on || roster.present(Date.now()).length === 0) return
+    // while anyone's watching, or a dare is still playing or waiting (its sender gone, the shield still needed)
+    if (!on || (roster.present(Date.now()).length === 0 && !dares.busy())) return
     e.preventDefault()
+    if (e.repeat || wDown) return
+    const timer = setTimeout(() => {
+      wDown = null
+      toggleShields()
+    }, SHIELD_HOLD_MS)
+    wDown = { at: Date.now(), timer }
+  })
+  window.addEventListener('keyup', (e) => {
+    if ((e.key !== 'w' && e.key !== 'W') || !wDown) return
+    clearTimeout(wDown.timer)
+    wDown = null
     waveNow('key')
   })
+  // distress or a safety line calls a dare off at once, stakes back
+  try {
+    getRuntime().coach.onSafety(() => dares.safety(Date.now()))
+  } catch {
+    // no runtime (tests)
+  }
   // the hands-free wave and the rubber chicken follow the cadence; the banner and the coach's announcements the clock
   setInterval(() => {
     if (!on) return
     const now = Date.now()
+    // the dares first, in a try of their own: nothing else in this loop can stop them (or their safety checks)
+    try {
+      dares.tick(now)
+    } catch {
+      // a dare host that throws can't leave the trainer on a dare: its overlay ends by itself in the controller
+    }
     const ride = rideStore.getState()
     const pedalling = ride.active && ride.snapshot?.state === 'riding'
     const cadence = liveStore.getState().cadence
@@ -549,6 +669,8 @@ export function startWatchHost(opts: { simulated: boolean }): void {
     else {
       const w = watchers()
       waves.setPrefs({ handsFree: w.handsFreeWave, coast: w.coastWave })
+      // a spin-up (or a coast, with that on) greets whoever's waiting; with nobody waiting it's no wave at all (a cadence
+      // drill never opens the room for dares)
       if (waves.push({ t: now, cadence }) && board.waiting().length > 0) waveNow('hands-free')
     }
     if (chicken) {
@@ -560,10 +682,19 @@ export function startWatchHost(opts: { simulated: boolean }): void {
         if (Math.floor(chicken.phase) !== before) sound('squeak')
       }
     }
+    // the hands-free reactions, for the clouds
+    if (pedalling && roster.present(now).length > 0) {
+      const live = liveStore.getState()
+      const r = reacts.push({ t: now, power3s: live.power3s, cadence, ftpW: rideFtp() })
+      if (r) {
+        watchHostStore.setState(withMoment(watchHostStore.getState(), { id: `${r}:${now}`, kind: r, from: null, at: now }, now))
+        send({ kind: 'react', what: r })
+      }
+    }
     const names = board.due(now)
     if (names.length > 0 && watchers().announce) coachSpeak(announceWords(names))
     const shown = watchHostStore.getState().note
-    if (shown && now - shown.at >= NOTE_MS) watchHostStore.setState({ note: null })
+    if (shown && ((shown.shownAt && now - shown.shownAt >= NOTE_MS) || (!shown.shownAt && now - shown.at >= NOTE_UNSEEN_MS))) watchHostStore.setState({ note: null })
     const banner = bannerOf(now)
     if (banner !== watchHostStore.getState().banner) watchHostStore.setState({ banner })
   }, 250)
@@ -580,6 +711,29 @@ export function startWatchHost(opts: { simulated: boolean }): void {
   }, TICK_MS)
 }
 
+/** How long W is held to raise shields, ms. */
+const SHIELD_HOLD_MS = 1_000
+
+/** The ride's FTP, W. */
+function rideFtp(): number {
+  try {
+    return getRuntime().rides.session?.options.athlete.ftpW ?? 0
+  } catch {
+    return 0
+  }
+}
+
+/** Shields up for the rider's chosen time (the banner's button, holding W), or down again. */
+export function toggleShields(): void {
+  if (!hosting) return
+  dares.toggleShield(Date.now())
+}
+
+/** The banner's End dare: ending a dare early counts as failing it. */
+export function endDareNow(): void {
+  dares.endDare(Date.now())
+}
+
 /** A high five for one watcher: they see it on their screen. */
 export function highFive(id: string): void {
   send({ kind: 'high-five', to: id })
@@ -590,6 +744,8 @@ export function highFive(id: string): void {
 export function boot(id: string): void {
   roster.boot(id)
   board.leave(id)
+  // their dares go with them, stakes back
+  dares.callOffFrom(id, Date.now())
   send({ kind: 'boot', to: id })
   showWatchers(Date.now())
 }

@@ -105,6 +105,8 @@ export class CoachRuntime {
   private readonly offs: (() => void)[] = []
   /** Listens for the FTP-test result of the ride that just ended. */
   private offResult: (() => void) | null = null
+  /** Told the moment the coach sees distress or puts up a safety line, coach on or off (a friend's dare gives way at once). */
+  private readonly safety = new Set<() => void>()
 
   constructor(private readonly deps: CoachRuntimeDeps) {
     this.queue = deps.voice ? new SpeechQueue(deps.voice, () => deps.clock.now(), undefined, deps.onSpeaking) : null
@@ -187,17 +189,21 @@ export class CoachRuntime {
     const tick = ride.probe.read(now)
     if (!this.deps.settings.get().coach.enabled) {
       // keep following the ride so switching the coach back on mid-ride is seamless
-      ride.coach.detector.tick(tick)
+      this.distressIn(ride.coach.detector.tick(tick))
       return
     }
     this.deliver(ride, ride.coach.tick(tick))
+    // the detector's own distress, said or not (the engine's cooldowns drop a second distress line within 30 s)
+    this.distressIn(ride.coach.moments)
     this.sayPending(ride, now)
   }
 
   private onEvent(ride: ActiveRide, e: SessionEvent): void {
     const now = this.deps.clock.now()
-    if (this.deps.settings.get().coach.enabled) this.deliver(ride, ride.coach.event(e, now))
-    else ride.coach.detector.event(e, now)
+    if (this.deps.settings.get().coach.enabled) {
+      this.deliver(ride, ride.coach.event(e, now))
+      this.distressIn(ride.coach.moments)
+    } else this.distressIn(ride.coach.detector.event(e, now))
     if (e.type === 'state' && e.state === 'finished') this.finish(ride)
   }
 
@@ -240,6 +246,19 @@ export class CoachRuntime {
     return true
   }
 
+  /**
+   * Calls `listener` whenever the coach sees distress (abnormal heart rate, a sudden stop in a hard effort) or puts up a
+   * safety line, whether the coach is on or not: a friend's dare stops at once, with no one losing Hogbucks.
+   */
+  onSafety(listener: () => void): () => void {
+    this.safety.add(listener)
+    return () => this.safety.delete(listener)
+  }
+
+  private distressIn(moments: readonly { trigger: string }[]): void {
+    if (moments.some((m) => m.trigger === 'distress')) for (const l of this.safety) l()
+  }
+
   /** Puts another coach on this ride (a watcher's coach swap), or with null the rider's own back: their voice and lines. */
   swapPersona(pack: PersonaPack | null): void {
     this.active?.coach.setPersona(pack ?? personaFor(this.deps.settings.get().coach))
@@ -274,6 +293,7 @@ export class CoachRuntime {
 
   private deliver(ride: ActiveRide, lines: readonly CoachLine[]): void {
     if (lines.length === 0) return
+    if (lines.some((l) => l.trigger === 'distress' || l.priority >= PRIORITY.safety)) for (const l of this.safety) l()
     let top = lines[0]!
     for (const l of lines) if (l.priority > top.priority) top = l
     if (top.priority >= PRIORITY.safety) ride.safetyAt = this.deps.clock.now()

@@ -521,6 +521,14 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('hogbucksBoardBuy'), friend: Uuid, words: z.string().min(1).max(80), key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) }),
   z.object({ op: z.literal('hogbucksBoardDown'), id: Uuid }),
   z.object({ op: z.literal('hogbucksBoardsMine') }),
+  // dares (core/hogbucks/dares.ts): the watcher's dare and storm chip-in, the rider's gate, start and result
+  z.object({ op: z.literal('hogbucksDare'), rider: Uuid, item: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/), double: z.boolean(), stake: z.number().int().min(0).max(1_000_000), key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) }),
+  z.object({ op: z.literal('hogbucksStorm'), rider: Uuid, amount: z.number().int().min(1).max(1_000), key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) }),
+  z.object({ op: z.literal('hogbucksDareGate'), open: z.boolean(), shield: z.boolean(), budget: z.number().int().min(0).max(180), offer: z.array(z.string().regex(/^[a-z][a-z0-9-]{1,39}$/)).max(20) }),
+  z.object({ op: z.literal('hogbucksDareStart'), id: Uuid }),
+  z.object({ op: z.literal('hogbucksDareResult'), id: Uuid, result: z.string().regex(/^(pass|fail|void|declined|[pf]{3})$/) }),
+  z.object({ op: z.literal('hogbucksDaresMine'), since: z.number().finite() }),
+  z.object({ op: z.literal('hogbucksDareWire') }),
 ])
 export type CommunityOp = z.infer<typeof CommunityOpSchema>
 

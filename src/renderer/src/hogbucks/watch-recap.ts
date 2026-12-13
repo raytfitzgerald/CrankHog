@@ -15,11 +15,26 @@ export interface RecapSend {
   amount: number
 }
 
+/** A dare on the ride (core/hogbucks/dares.ts): who sent it (null: the storm's crowd), how it went, what it won the rider. */
+export interface RecapDare {
+  id: string
+  from: string | null
+  item: string
+  /** passed, failed, void, declined, expired, reflected (a lightning rod), blocked (an umbrella), played (a tailwind). */
+  outcome: string
+  /** Hogbucks it won the rider (negative: lost). */
+  won: number
+  /** The day's cap on dare winnings held it back. */
+  capped: boolean
+}
+
 export interface WatchRecap {
   rideId: string
   /** Everyone who came, in the order they came, with the name they had then. */
   watchers: { id: string; name: string }[]
   sends: RecapSend[]
+  /** Dares, as they ended (left out by builds from before them). */
+  dares?: RecapDare[]
 }
 
 /** How many rides' recaps this device keeps. */
@@ -66,6 +81,20 @@ export function recapSend(send: RecapSend, name: string): void {
   recapStore.setState({ live: { ...live, watchers, sends: [...live.sends, send] } })
 }
 
+export function recapDare(d: RecapDare, name: string): void {
+  const live = recapStore.getState().live
+  if (!live) return
+  const list = (live.dares ?? []).filter((x) => x.id !== d.id)
+  const watchers = d.from === null || live.watchers.some((w) => w.id === d.from) ? live.watchers : [...live.watchers, { id: d.from, name }]
+  recapStore.setState({ live: { ...live, watchers, dares: [...list, d] } })
+}
+
+/** What the rider won and lost to dares on a ride, Hogbucks (each a positive number), and how many were capped. */
+export function daresNet(r: WatchRecap): { won: number; lost: number; capped: number } {
+  const ds = r.dares ?? []
+  return { won: ds.reduce((a, d) => a + Math.max(0, d.won), 0), lost: ds.reduce((a, d) => a + Math.max(0, -d.won), 0), capped: ds.filter((d) => d.capped).length }
+}
+
 /** The ride ended: its recap is kept (only when someone came). */
 export function saveRecap(): void {
   const live = recapStore.getState().live
@@ -84,7 +113,7 @@ export function recapFor(rideId: string): WatchRecap | null {
 }
 
 export function useRecap(rideId: string): WatchRecap | null {
-  useStore(recapStore, (s) => `${s.live?.rideId === rideId ? `${s.live.watchers.length}.${s.live.sends.length}` : ''}|${s.saved}`)
+  useStore(recapStore, (s) => `${s.live?.rideId === rideId ? `${s.live.watchers.length}.${s.live.sends.length}.${s.live.dares?.length ?? 0}` : ''}|${s.saved}`)
   return recapFor(rideId)
 }
 

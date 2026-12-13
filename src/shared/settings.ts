@@ -231,6 +231,10 @@ export const WatchersPrefsSchema = z.object({
   autoWave: z.boolean().default(false),
   /** The coach says who came ("Dana's watching"). */
   announce: z.boolean().default(true),
+  /** Forced effort from dares in any ten minutes, s: 0 to 3 minutes (core/hogbucks/dares.ts). The database is told too. */
+  dareBudgetS: z.number().int().min(0).max(180).catch(60).default(60),
+  /** How long shields stay up once raised (a tap, or holding W), min. */
+  shieldMin: z.number().int().min(1).max(30).catch(5).default(5),
 })
 
 /** A past race the rider typed in for their crew race line: its day, kind, bike course length and climbing, and split. */

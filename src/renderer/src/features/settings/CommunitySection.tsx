@@ -254,10 +254,10 @@ function WatchingSection() {
 
 /** What each Dares mode means for now (the last two differ only for the dares to come). */
 const DARE_HINTS: Record<DareMode, string> = {
-  off: 'Friends can watch and cheer, but can’t send you gifts or pranks.',
-  pranks: 'Friends watching can send gifts and pranks for Hogbucks: a water bottle, tips, confetti, a cowbell, fog, a mustache and more.',
-  wave: 'Gifts and pranks land as with Pranks and gifts only. The dares to come wait until you’ve waved.',
-  anytime: 'Gifts and pranks land as with Pranks and gifts only. The dares to come can start without a wave.',
+  off: 'Friends can watch and cheer, but can’t send you gifts, pranks or dares.',
+  pranks: 'Friends watching can send gifts and pranks for Hogbucks: a water bottle, tips, confetti, a cowbell, fog, a mustache and more. No dares.',
+  wave: 'Gifts and pranks land as with Pranks and gifts only. Dares (a bolt, a headwind, a wall…) wait until your first wave of the ride. You both put up a stake.',
+  anytime: 'Gifts and pranks land as with Pranks and gifts only. Dares can come without a wave, after a friend’s first 20 seconds.',
 }
 
 /** Friends who come to watch (core/hogbucks): what they may send, waving back, and the coach saying who came. */
@@ -286,6 +286,24 @@ function WatchersFields({ off }: { off: boolean }) {
       </Field>
       <Field label="Coach announces arrivals" hint="Your coach says who’s come to watch. A soft chime plays either way, with the beeps.">
         <Switch checked={w.announce} disabled={off} onChange={(v) => set({ announce: v })} label={w.announce ? 'On' : 'Off'} />
+      </Field>
+      <Field label="Dare budget" hint="The most forced effort dares can give you in any ten minutes. One dare runs at a time, with up to three waiting.">
+        <Select value={String(w.dareBudgetS)} disabled={off || w.dares === 'off' || w.dares === 'pranks'} onChange={(e) => set({ dareBudgetS: Number(e.target.value) })} aria-label="Dare budget" data-testid="watchers-budget">
+          {[0, 30, 60, 90, 120, 150, 180].map((sec) => (
+            <option key={sec} value={sec}>
+              {sec === 0 ? 'None' : sec % 60 === 0 ? `${sec / 60} min` : `${Math.floor(sec / 60) ? `${Math.floor(sec / 60)} min ` : ''}${sec % 60} s`}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label="Shield length" hint="How long dares pause once you raise shields (the Shields button, or hold W). Pranks and gifts still land. Shields go up by themselves in FTP tests, the first five minutes, with your heart rate over 95 % of max, and in steps over 120 % of FTP.">
+        <Select value={String(w.shieldMin)} disabled={off || w.dares === 'off' || w.dares === 'pranks'} onChange={(e) => set({ shieldMin: Number(e.target.value) })} aria-label="Shield length" data-testid="watchers-shield">
+          {[1, 2, 3, 5, 10, 15, 20, 30].map((m) => (
+            <option key={m} value={m}>
+              {m} min
+            </option>
+          ))}
+        </Select>
       </Field>
     </>
   )

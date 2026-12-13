@@ -383,3 +383,160 @@ describe.skipIf(!LIVE)('sending from the watch tray, against a local Supabase', 
     await expect(api.watcher.community.hogbucks.send(uid.rider, 'prank-cowbell', 5, key('stopped'))).rejects.toThrow(/not riding right now/)
   })
 })
+
+describe.skipIf(!LIVE)('dares, against a local Supabase', () => {
+  let cfg: CloudConfig & { mail: string }
+  const run = `d${Date.now().toString(36)}`
+  const who = ['rider', 'watcher', 'other', 'newbie'] as const
+  type Who = (typeof who)[number]
+  const api: Record<Who, CloudApi> = {} as never
+  const uid: Record<Who, string> = {} as never
+  const key = (k: string) => `${run}-${k}`
+  const balance = async (w: Who) => (await api[w].community.hogbucks.me(false))!.balance
+  const OFFER = ['dare-bolt', 'dare-headwind', 'dare-wall', 'dare-hitch', 'dare-mosquito', 'gift-tailwind', 'counter-storm']
+  // a dare's clock moved back by the database's own clock, so its end has come, or its sender's cooldown has passed
+  const age = (id: string, s: number) => sql(`update public.hogbucks_dares set sent_at = sent_at - interval '${s} seconds', started_at = started_at - interval '${s} seconds', ends_at = ends_at - interval '${s} seconds' where id = '${id}'`)
+  const cool = () => sql(`update public.hogbucks_dares set sent_at = sent_at - interval '11 minutes', started_at = started_at - interval '11 minutes' where rider = '${uid.rider}' and status not in ('held', 'running', 'pool')`)
+  let n = 0
+  const put = async (w: Who, kind: string, k: string, data: Record<string, unknown>) => {
+    await api[w].push([{ scope: 'data', kind, key: k, data, blobPath: null, deleted: false, hash: `h${++n}`, changedAt: Date.now() + n, deviceId: 'live' }])
+  }
+
+  beforeAll(async () => {
+    cfg = localStack()
+    for (const w of who) {
+      const a = new CloudApi(cfg, memoryStorage())
+      const email = `${w}-${run}@crankhog.test`
+      const at = Date.now()
+      await a.sendCode(email)
+      await a.verifyCode(email, await codeFor(cfg.mail, email, at))
+      api[w] = a
+      await a.community.saveProfile({ displayName: w, photo: null, ftpW: 250, weightKg: 75, shareRides: true, status: null, card: null })
+      uid[w] = (await a.community.profile())!.userId
+      await a.community.hogbucks.me(false)
+    }
+    for (const w of ['watcher', 'other', 'newbie'] as const) {
+      await api.rider.community.addFriend(`${w}-${run}@crankhog.test`)
+      await api[w].community.answerFriend(uid.rider, true)
+    }
+    // everyone but the newbie trained 1,200 on an account older than a week
+    sql(`update auth.users set created_at = now() - interval '400 days' where id in ('${uid.watcher}', '${uid.rider}', '${uid.other}')`)
+    for (const w of ['rider', 'watcher', 'other'] as const) sql(`insert into public.hogbucks_ledger (user_id, kind, amount, earned, ref) values ('${uid[w]}', 'earn', 1200, true, 'live:earned:${w}:${run}')`)
+    // and started earning long ago, so the rider's ride below pays
+    sql(`update public.hogbucks_wallets set started_at = now() - interval '60 days' where user_id = '${uid.rider}'`)
+    sql(`insert into public.hogbucks_ledger (user_id, kind, amount, ref) values ('${uid.newbie}', 'adjust', 500, 'live:give-newbie:${run}')`)
+    await api.rider.watch.setRoom(true, true)
+    await api.rider.community.hogbucks.watchMode('wave')
+    await api.rider.community.setRiding(true)
+    for (const w of ['watcher', 'other', 'newbie'] as const) await api[w].watch.join(uid.rider)
+  }, 120_000)
+
+  it('refuses a stranger to the room, a rider whose app hasn’t said, After I wave before the wave, shields and what doesn’t fit', async () => {
+    await expect(api.rider.community.hogbucks.dare(uid.rider, 'dare-bolt', false, 50, key('self'))).rejects.toThrow(/not watching/)
+    await expect(api.watcher.community.hogbucks.dare(uid.rider, 'dare-bolt', false, 50, key('nogate'))).rejects.toThrow(/can.t take dares right now/)
+    await api.rider.community.hogbucks.dareGate(false, false, 180, OFFER)
+    await expect(api.watcher.community.hogbucks.dare(uid.rider, 'dare-bolt', false, 50, key('nowave'))).rejects.toThrow(/Dares open once rider waves/)
+    await api.rider.community.hogbucks.dareGate(true, true, 180, OFFER)
+    await expect(api.watcher.community.hogbucks.dare(uid.rider, 'dare-bolt', false, 50, key('shield'))).rejects.toThrow(/shields are up/)
+    await api.rider.community.hogbucks.dareGate(true, false, 180, OFFER)
+    await expect(api.watcher.community.hogbucks.dare(uid.rider, 'dare-paparazzi', false, 60, key('fit'))).rejects.toThrow(/doesn.t fit/)
+  })
+
+  it('makes everyone wait out their first 20 seconds in the room', async () => {
+    await expect(api.watcher.community.hogbucks.dare(uid.rider, 'dare-bolt', false, 50, key('grace'))).rejects.toThrow(/first 20/)
+    sql(`update public.watch_guests set joined_at = now() - interval '30 seconds' where rider = '${uid.rider}'`)
+  })
+
+  it('lets only a sender who trained 1,000 on a week-old account dare', async () => {
+    await expect(api.newbie.community.hogbucks.dare(uid.rider, 'dare-bolt', false, 50, key('n1'))).rejects.toThrow(/earned 1,000 Hogbucks training/)
+    sql(`insert into public.hogbucks_ledger (user_id, kind, amount, earned, ref) values ('${uid.newbie}', 'earn', 1000, true, 'live:earned-newbie:${run}')`)
+    await expect(api.newbie.community.hogbucks.dare(uid.rider, 'dare-bolt', false, 50, key('n2'))).rejects.toThrow(/account is a week old/)
+  })
+
+  it('holds both stakes, plays once per tap, and pays a pass to the rider (never in the meter)', async () => {
+    const [w0, r0] = [await balance('watcher'), await balance('rider')]
+    const d = await api.watcher.community.hogbucks.dare(uid.rider, 'dare-bolt', false, 50, key('bolt'))
+    expect(await balance('watcher')).toBe(w0 - 50)
+    expect(await balance('rider')).toBe(r0 - 50)
+    expect((await api.watcher.community.hogbucks.dare(uid.rider, 'dare-bolt', false, 50, key('bolt'))).again).toBe(true)
+    await expect(api.watcher.community.hogbucks.dare(uid.rider, 'dare-wall', false, 120, key('cool'))).rejects.toThrow(/two minutes/)
+    await expect(api.watcher.community.hogbucks.dareResult(d.id, 'pass')).rejects.toThrow(/isn.t one of your dares/)
+    await api.rider.community.hogbucks.dareStart(d.id)
+    await expect(api.rider.community.hogbucks.dareResult(d.id, 'pass')).rejects.toThrow(/Too soon/)
+    age(d.id, 14)
+    const r = await api.rider.community.hogbucks.dareResult(d.id, 'pass')
+    expect(r).toMatchObject({ status: 'passed', won: 50 })
+    expect(await balance('rider')).toBe(r0 + 50)
+    expect((await api.rider.community.hogbucks.me(false))!.earned).toBe(1200)
+  })
+
+  it('fails a dare the rider ends, and gives every stake back for a safety stop or no word in time', async () => {
+    cool()
+    const [w0, r0] = [await balance('other'), await balance('rider')]
+    const wall = await api.other.community.hogbucks.dare(uid.rider, 'dare-wall', false, 120, key('wall'))
+    await api.rider.community.hogbucks.dareStart(wall.id)
+    expect(await api.rider.community.hogbucks.dareResult(wall.id, 'fail')).toMatchObject({ status: 'failed', won: -120 })
+    expect(await balance('other')).toBe(w0 + 120)
+    expect(await balance('rider')).toBe(r0 - 120)
+    cool()
+    const hitch = await api.other.community.hogbucks.dare(uid.rider, 'dare-hitch', false, 150, key('hitch'))
+    await api.rider.community.hogbucks.dareStart(hitch.id)
+    expect(await api.rider.community.hogbucks.dareResult(hitch.id, 'void')).toMatchObject({ status: 'void' })
+    cool()
+    const wind = await api.other.community.hogbucks.dare(uid.rider, 'dare-headwind', false, 75, key('wind'))
+    await api.rider.community.hogbucks.dareStart(wind.id)
+    age(wind.id, 33 + 125)
+    // read lazily: the next read settles it
+    await api.rider.community.hogbucks.me(false)
+    expect(await balance('other')).toBe(w0 + 120)
+    expect(await balance('rider')).toBe(r0 - 120)
+  })
+
+  it('refuses a dare the rider can’t cover, and never stakes tips', async () => {
+    cool()
+    sql(`insert into public.hogbucks_ledger (user_id, kind, amount, ref) values ('${uid.rider}', 'adjust', -1000000, 'live:poor:${run}'), ('${uid.rider}', 'tip', 1000100, 'live:tips:${run}')`)
+    await expect(api.watcher.community.hogbucks.dare(uid.rider, 'dare-hitch', false, 150, key('cover'))).rejects.toThrow(/rider can.t cover this one/)
+    sql(`delete from public.hogbucks_ledger where ref in ('live:poor:${run}', 'live:tips:${run}')`)
+  })
+
+  it('caps what a rider takes from others in a day at 1,500, dares and bets together (stakes back past it), and never what riding pays', async () => {
+    cool()
+    // one shared cap with bets: where the bets migration has run, a bet's `win` today counts with the dares' winnings
+    const bets = sql(`select count(*) from pg_constraint where conname = 'hogbucks_ledger_kind_check' and pg_get_constraintdef(oid) like '%''win''%'`) === '1'
+    if (bets) sql(`insert into public.hogbucks_ledger (user_id, kind, amount, ref) values ('${uid.rider}', 'win', 1000, 'live:bet:${run}')`)
+    sql(`insert into public.hogbucks_ledger (user_id, kind, amount, ref) values ('${uid.rider}', 'dare_won', 1450 - (select coalesce(sum(amount), 0) from public.hogbucks_ledger where user_id = '${uid.rider}' and kind in ('dare_won', 'win')), 'live:cap:${run}')`)
+    const d = await api.watcher.community.hogbucks.dare(uid.rider, 'dare-hitch', false, 150, key('capped'))
+    await api.rider.community.hogbucks.dareStart(d.id)
+    age(d.id, 64)
+    expect(await api.rider.community.hogbucks.dareResult(d.id, 'pass')).toMatchObject({ won: 50, capped: true })
+    // riding still pays in full: no daily earning cap (Ray's call)
+    const meter = (await api.rider.community.hogbucks.me(false))!.earned
+    await put('rider', 'db:rides', `capped-${run}`, { startedAt: Date.now() - 3 * 3_600_000, movingS: 3600, simulated: false, maxHr: 170 })
+    expect((await api.rider.community.hogbucks.earn('db:rides', `capped-${run}`, [0, 3600, 0, 0, 0, 0, 0], 'hr', 170)).paid).toBe(120)
+    expect((await api.rider.community.hogbucks.me(false))!.earned).toBe(meter + 120)
+  })
+
+  it('pools a thunderstorm and splits its bolts by what each put in', async () => {
+    cool()
+    sql(`delete from public.hogbucks_ledger where ref in ('live:cap:${run}', 'live:bet:${run}')`)
+    const [r0, w0, o0] = [await balance('rider'), await balance('watcher'), await balance('other')]
+    await api.watcher.community.hogbucks.storm(uid.rider, 120, key('storm-1'))
+    const s = await api.other.community.hogbucks.storm(uid.rider, 80, key('storm-2'))
+    expect(s.full).toBe(true)
+    await api.rider.community.hogbucks.dareStart(s.id)
+    age(s.id, 64)
+    expect(await api.rider.community.hogbucks.dareResult(s.id, 'pfp')).toMatchObject({ status: 'passed', won: 133 - 67 })
+    expect(await balance('rider')).toBe(r0 + 133 - 67)
+    expect(await balance('watcher')).toBe(w0 - 80 + 40)
+    expect(await balance('other')).toBe(o0 - 53 + 27)
+  })
+
+  it('lets a lightning rod send a bolt straight back', async () => {
+    cool()
+    sql(`insert into public.hogbucks_owned (user_id, item, uses) values ('${uid.rider}', 'counter-rod', 1) on conflict (user_id, item) do update set uses = 1`)
+    const r0 = await balance('rider')
+    const d = await api.watcher.community.hogbucks.dare(uid.rider, 'dare-bolt', false, 50, key('rod'))
+    expect(d.counter).toBe('rod')
+    expect(await balance('rider')).toBe(r0 + 50)
+  })
+})

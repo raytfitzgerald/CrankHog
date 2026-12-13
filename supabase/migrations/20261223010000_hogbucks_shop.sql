@@ -120,6 +120,8 @@ insert into public.hogbucks_prices (item, price, kind, days, active, secret) val
   ('pet-treat', 50, 'use', null, true, false),
   ('pet-tricks', 800, 'keep', null, true, false),
   ('pet-hat', 300, 'keep', null, true, false),
+  ('counter-rod', 150, 'use', null, true, false),
+  ('counter-umbrella', 100, 'use', null, true, false),
   ('burn', null, 'burn', null, true, false),
   ('big-hog', null, 'burn', null, false, false),
   ('well', 25, 'use', null, true, false),

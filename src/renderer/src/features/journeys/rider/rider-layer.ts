@@ -274,8 +274,11 @@ export function riderLayer(
   const sun = new THREE.DirectionalLight('#fff4e0', 2.4)
   sun.position.set(-0.5, 1, 0.3)
   scene.add(sun)
-  // the light as the road packs set it: golden hour low and warm, the moon's hard and bare, weather dimmer
+  // the light as the road packs set it: golden hour low and warm, the moon's hard and bare, weather dimmer; and how bright
+  // that is before a watchers' storm darkens it (moments.dim)
   let lightFor = ''
+  let skyLight = 2.1
+  let sunLight = 2.4
   const lightUp = (p: RoadPacks | null) => {
     const k = !p ? 'day' : p.moon ? 'moon' : p.sunset ? 'golden' : (p.weather ?? 'day')
     if (k === lightFor) return
@@ -293,9 +296,9 @@ export function riderLayer(
     const [skyC, groundC, skyI, sunC, sunI, at] = L[k] ?? L.day!
     sky.color.set(skyC)
     sky.groundColor.set(groundC)
-    sky.intensity = skyI
+    skyLight = skyI
+    sunLight = sunI
     sun.color.set(sunC)
-    sun.intensity = sunI
     sun.position.set(...at)
   }
 
@@ -932,7 +935,7 @@ export function riderLayer(
       const momentsAt = Date.now()
       const still = reducedMotion()
       if (rider) place(rider, r, dt, { fish: moments.fish, motion: { gesture: riderGesture(list, momentsAt, frame.waveStyle ?? null), still } })
-      moments.update({ list, now: momentsAt, dt, still, speedMps: r.speedMps, rider, coach })
+      moments.update({ list, now: momentsAt, dt, still, speedMps: r.speedMps, rider, coach, cadence: r.cadence })
       riderExtras?.drawMustache(mustacheDrawn(list, momentsAt, still))
       // the pet's trick or treat (Hogbucks), on the rider's own screen only
       const sillyIn = sillyNow()
@@ -973,6 +976,9 @@ export function riderLayer(
       const input = packsNow()
       const on = input && anyPack(input.packs) ? input : null
       lightUp(on?.packs ?? null)
+      // a watchers' thunderstorm darkens everything on the road
+      sky.intensity = skyLight * (1 - 0.45 * moments.dim)
+      sun.intensity = sunLight * (1 - 0.6 * moments.dim)
       if (on && !packs3d) {
         packs3d = new RoadPacks3D(packsRoad)
         scene.add(packs3d.placed, packs3d.free)
