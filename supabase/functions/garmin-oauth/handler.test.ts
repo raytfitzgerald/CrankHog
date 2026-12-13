@@ -531,8 +531,8 @@ describe('health', () => {
       userMetrics: [{ userId: 'g2', calendarDate: '2026-12-11', vo2Max: 52.5, vo2MaxCycling: 55 }],
     })
     expect(rows.get('g1')).toEqual([
-      { day: '2026-12-12', restingHr: 48, bbCharged: 60, bbDrained: 55 },
-      { day: '2026-12-12', sleepS: 25200, deepS: 5400, remS: 5400, sleepScore: 82 },
+      { day: '2026-12-12', restingHr: 48, bbCharged: 60, bbDrained: 55, steps: 9000 },
+      { day: '2026-12-12', sleepS: 25200, deepS: 5400, lightS: 14400, remS: 5400, awakeS: 1800, sleepScore: 82 },
       { day: '2026-12-12', hrv: 44, hrvHigh: 72 },
     ])
     expect(rows.get('g2')).toEqual([{ day: '2026-12-11', vo2Max: 52.5, vo2MaxCycling: 55 }])
@@ -699,5 +699,28 @@ describe('the hourly sweep', () => {
     expect(res.status).toBe(202)
     await Promise.all(deferred)
     expect(calls.map((c) => c.fn)).toEqual(['garmin_files_due', 'garmin_prune', 'garmin_checks_due'])
+  })
+})
+
+describe('more health', () => {
+  it('keeps weigh-ins, blood pressure, pulse ox, breathing, skin temperature, nutrition and hydration by day', () => {
+    const rows = healthRows({
+      bodyComps: [{ userId: 'g1', measurementTimeInSeconds: 1797112800, measurementTimeOffsetInSeconds: -18000, weightInGrams: 75450, bodyFatInPercent: 17.1, bodyMassIndex: 23.2, muscleMassInGrams: 25478, boneMassInGrams: 2437, bodyWaterInPercent: 59.4 }],
+      bloodPressures: [{ userId: 'g1', measurementTimeInSeconds: 1797112800, measurementTimeOffsetInSeconds: -18000, systolic: 118, diastolic: 76, pulse: 52 }],
+      pulseox: [{ userId: 'g1', calendarDate: '2026-12-12', timeOffsetSpo2Values: { '0': 96, '60': 94, '120': 95 } }],
+      allDayRespiration: [{ userId: 'g1', startTimeInSeconds: 1797112800, startTimeOffsetInSeconds: -18000, timeOffsetEpochToBreaths: { '0': 14, '60': 16 } }],
+      skinTemp: [{ userId: 'g1', calendarDate: '2026-12-12', avgDeviationCelsius: -0.3 }],
+      nutrition: [{ userId: 'g1', calendarDate: '2026-12-12', dailyNutritionIntake: { kiloCalories: 2400, carbsInGrams: 300, fatInGrams: 80, proteinInGrams: 120 }, loggedFoods: [{ mealConsumedTimeInLocal: '08:00:00' }] }],
+      hydration: [{ userId: 'g1', calendarDate: '2026-12-12', fluidIntakeInML: 2500 }],
+    })
+    expect(rows.get('g1')).toEqual([
+      { day: '2026-12-12', weightKg: 75.45, bodyFatPct: 17.1, bmi: 23.2, muscleKg: 25.48, boneKg: 2.44, waterPct: 59.4 },
+      { day: '2026-12-12', bpSys: 118, bpDia: 76, bpPulse: 52 },
+      { day: '2026-12-12', spo2Avg: 95, spo2Min: 94 },
+      { day: '2026-12-12', breathsAvg: 15 },
+      { day: '2026-12-12', skinTempDev: -0.3 },
+      { day: '2026-12-12', kcalIn: 2400, carbsG: 300, fatG: 80, proteinG: 120 },
+      { day: '2026-12-12', fluidMl: 2500 },
+    ])
   })
 })

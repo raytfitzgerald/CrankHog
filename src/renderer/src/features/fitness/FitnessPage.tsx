@@ -13,6 +13,7 @@ import { formatDuration } from '../../ui/format'
 import { useNow } from '../../ui/useNow'
 import { cssVar } from '../../ui/zones'
 import { FitnessOverviewCard } from './FitnessOverviewCard'
+import { GarminTrendsCard } from './GarminTrendsCard'
 import { riderType } from '@core/progression/power-skills'
 import { usePowerSkills, useProgression } from '../../db/use-progression'
 import { PowerBestsCard, PowerSkillsCard } from '../progression/PowerSkillsCard'
@@ -67,6 +68,7 @@ export function FitnessPage() {
             <CardBody>{ftp && ftp.length > 0 ? <FtpChart rows={ftp} /> : <Empty text="Set your FTP or take a test to start the history." />}</CardBody>
           </Card>
         </div>
+        <GarminTrendsCard />
         <Card>
           <CardHeader title="Weekly load" subtitle="TSS per week, last 16 weeks." />
           <CardBody>{weeks ? <WeeklyChart weeks={weeks} /> : <Empty />}</CardBody>

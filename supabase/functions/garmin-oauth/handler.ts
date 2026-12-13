@@ -923,17 +923,67 @@ export function healthRows(body: Record<string, unknown>): Map<string, Record<st
     }
   }
   each('dailies', (d) => {
-    add(d, { restingHr: num(d.restingHeartRateInBeatsPerMinute), stressAvg: positive(d.averageStressLevel), bbCharged: num(d.bodyBatteryChargedValue), bbDrained: num(d.bodyBatteryDrainedValue) })
+    add(d, {
+      restingHr: num(d.restingHeartRateInBeatsPerMinute),
+      stressAvg: positive(d.averageStressLevel),
+      bbCharged: num(d.bodyBatteryChargedValue),
+      bbDrained: num(d.bodyBatteryDrainedValue),
+      steps: num(d.steps),
+      activeKcal: num(d.activeKilocalories),
+    })
   })
+  // a weigh-in or a blood pressure reading has a time, not a day: its day is the device's local date
+  const dayOf = (s: Record<string, unknown>, time: string, offset: string) => {
+    const t = num(s[time])
+    return t === null ? null : new Date((t + (num(s[offset]) ?? 0)) * 1000).toISOString().slice(0, 10)
+  }
+  const withDay = (s: Record<string, unknown>, day: string | null) => ({ ...s, calendarDate: day })
+  each('bodyComps', (b) => {
+    const g = (k: string) => {
+      const v = num(b[k])
+      return v === null ? null : Math.round(v / 10) / 100
+    }
+    add(withDay(b, dayOf(b, 'measurementTimeInSeconds', 'measurementTimeOffsetInSeconds')), {
+      weightKg: g('weightInGrams'),
+      bodyFatPct: num(b.bodyFatInPercent),
+      bmi: num(b.bodyMassIndex),
+      muscleKg: g('muscleMassInGrams'),
+      boneKg: g('boneMassInGrams'),
+      waterPct: num(b.bodyWaterInPercent),
+    })
+  })
+  each('bloodPressures', (p) => {
+    add(withDay(p, dayOf(p, 'measurementTimeInSeconds', 'measurementTimeOffsetInSeconds')), { bpSys: num(p.systolic), bpDia: num(p.diastolic), bpPulse: num(p.pulse) })
+  })
+  each('pulseox', (p) => {
+    const v = mapValues(p.timeOffsetSpo2Values)
+    add(p, { spo2Avg: v.length > 0 ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null, spo2Min: v.length > 0 ? Math.min(...v) : null })
+  })
+  each('allDayRespiration', (r) => {
+    const v = mapValues(r.timeOffsetEpochToBreaths)
+    add(withDay(r, typeof r.calendarDate === 'string' ? r.calendarDate : dayOf(r, 'startTimeInSeconds', 'startTimeOffsetInSeconds')), { breathsAvg: v.length > 0 ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null })
+  })
+  each('skinTemp', (t) => add(t, { skinTempDev: typeof t.avgDeviationCelsius === 'number' && Number.isFinite(t.avgDeviationCelsius) ? t.avgDeviationCelsius : null }))
+  each('nutrition', (n) => {
+    const i = n.dailyNutritionIntake && typeof n.dailyNutritionIntake === 'object' ? (n.dailyNutritionIntake as Record<string, unknown>) : {}
+    add(n, { kcalIn: num(i.kiloCalories), carbsG: num(i.carbsInGrams), fatG: num(i.fatInGrams), proteinG: num(i.proteinInGrams) })
+  })
+  each('hydration', (h) => add(h, { fluidMl: num(h.fluidIntakeInML) }))
   each('sleeps', (s) => {
     const stages = [num(s.deepSleepDurationInSeconds), num(s.lightSleepDurationInSeconds), num(s.remSleepInSeconds)]
     const asleep = stages.some((x) => x !== null) ? stages.reduce<number>((a, b) => a + (b ?? 0), 0) : num(s.durationInSeconds)
     const score = s.overallSleepScore && typeof s.overallSleepScore === 'object' ? num((s.overallSleepScore as Record<string, unknown>).value) : null
-    add(s, { sleepS: asleep, deepS: num(s.deepSleepDurationInSeconds), remS: num(s.remSleepInSeconds), sleepScore: score })
+    add(s, { sleepS: asleep, deepS: num(s.deepSleepDurationInSeconds), lightS: num(s.lightSleepDurationInSeconds), remS: num(s.remSleepInSeconds), awakeS: num(s.awakeDurationInSeconds), sleepScore: score })
   })
   each('hrv', (h) => add(h, { hrv: num(h.lastNightAvg), hrvHigh: num(h.lastNight5MinHigh) }))
   each('userMetrics', (m) => add(m, { vo2Max: num(m.vo2Max), vo2MaxCycling: num(m.vo2MaxCycling) }))
   return out
+}
+
+/** The numbers in one of Garmin's offset → value maps (SpO2 readings, breaths per minute): only real readings. */
+function mapValues(m: unknown): number[] {
+  if (!m || typeof m !== 'object') return []
+  return Object.values(m as Record<string, unknown>).filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0)
 }
 
 /** Garmin marks a stress average it couldn't work out as negative. */

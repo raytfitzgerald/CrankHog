@@ -11,6 +11,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../db/db'
 import { GARMIN_AUTOSEND_KEY, setGarminConsent, useGarminConsent } from '../../plan/garmin-consent'
 import { AUTO_SEND_LAST_KEY, runGarminSends, type AutoSendLast } from '../../plan/garmin-push'
+import { patchSettings, useSettings } from '../../stores/settings'
 import garminTile from './brands/garmin-connect-tile.png'
 
 // Settings → Connections → Garmin Connect. Garmin only talks to a server, so
@@ -50,6 +51,7 @@ const DAY = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', 
 export function GarminSection() {
   const cloud = useCloud((s) => s.status)
   const autoSend = useGarminConsent(GARMIN_AUTOSEND_KEY)
+  const weightFromGarmin = useSettings((s) => s.garmin.weight)
   const lastSend = useLiveQuery(async () => (await db().kv.get(AUTO_SEND_LAST_KEY))?.value as AutoSendLast | undefined, [])
   const navigate = useNavigate()
   const [status, setStatus] = useState<Status | null>(null)
@@ -226,11 +228,14 @@ export function GarminSection() {
           </Field>
           <Field
             label="Sleep and recovery"
-            hint="Each night’s sleep, overnight HRV, resting heart rate, stress and Body Battery, for the readiness card on Home and (only if you allow it in Settings → Coach) your coach. Friends never see them."
+            hint="Each night’s sleep, overnight HRV, resting heart rate, stress, Body Battery, VO2 max, pulse ox, breathing, skin temperature, weigh-ins and body composition, blood pressure, and food and water you log, for the readiness card on Home, the trends on Fitness and (only if you allow it in Settings → Coach) your coach. Friends never see them."
           >
             <p className="pt-2 text-sm text-ink-dim">
               {status.permissions.includes('HEALTH_EXPORT') ? 'Shared by Garmin.' : 'Not shared: turn on Health for CrankHog in Garmin Connect, under Connected apps.'}
             </p>
+          </Field>
+          <Field label="Weight from Garmin" hint="A weigh-in on a Garmin Index scale, or one typed into Garmin Connect, becomes your weight here, for W/kg and how fast you climb.">
+            <Switch checked={weightFromGarmin} onChange={(v) => void patchSettings({ garmin: { weight: v } })} label={weightFromGarmin ? 'On' : 'Off'} />
           </Field>
           <Field
             label="Send my week"

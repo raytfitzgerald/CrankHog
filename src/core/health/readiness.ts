@@ -29,6 +29,34 @@ export interface HealthDay {
   bbDrained?: number | null
   vo2Max?: number | null
   vo2MaxCycling?: number | null
+  lightS?: number | null
+  awakeS?: number | null
+  steps?: number | null
+  activeKcal?: number | null
+  /** From a weigh-in (a Garmin Index scale, or typed into Garmin Connect). */
+  weightKg?: number | null
+  bodyFatPct?: number | null
+  bmi?: number | null
+  muscleKg?: number | null
+  boneKg?: number | null
+  waterPct?: number | null
+  /** A blood pressure reading. */
+  bpSys?: number | null
+  bpDia?: number | null
+  bpPulse?: number | null
+  /** Pulse ox: the day's average and lowest SpO2 (%). */
+  spo2Avg?: number | null
+  spo2Min?: number | null
+  /** Breaths per minute, averaged over the day. */
+  breathsAvg?: number | null
+  /** Skin temperature's deviation from the rider's usual overnight (°C; negative is cooler). */
+  skinTempDev?: number | null
+  /** Food and drink logged in Garmin Connect. */
+  kcalIn?: number | null
+  carbsG?: number | null
+  fatG?: number | null
+  proteinG?: number | null
+  fluidMl?: number | null
 }
 
 export type ReadinessLevel = 'ready' | 'steady' | 'rest'
@@ -50,6 +78,8 @@ export const BASELINE_DAYS = 7
 const MIN_BASELINE = 3
 const SHORT_SLEEP_S = 6 * 3600
 const POOR_SCORE = 60
+/** Skin temperature this far above the rider's usual overnight often comes before a cold or worse. */
+const WARM_SKIN_C = 0.5
 
 const num = (v: number | null | undefined): number | null => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null)
 
@@ -101,6 +131,11 @@ export function readiness(days: readonly HealthDay[], today: string): Readiness 
     flags++
     reasons.push(sleepS !== null && sleepS < SHORT_SLEEP_S ? `only ${hm(sleepS)} of sleep` : `a poor night (sleep score ${Math.round(sleepScore!)})`)
   }
+  const skin = typeof t.skinTempDev === 'number' && Number.isFinite(t.skinTempDev) ? t.skinTempDev : null
+  if (skin !== null && skin >= WARM_SKIN_C) {
+    flags++
+    reasons.push(`skin temperature ${skin.toFixed(1)} °C above your usual, which can come before getting ill`)
+  }
   const level: ReadinessLevel = flags >= 2 || farDown ? 'rest' : flags === 1 ? 'steady' : 'ready'
   const charged = num(t.bbCharged)
   return {
@@ -138,5 +173,33 @@ export function readHealthDay(day: unknown, data: unknown): HealthDay | null {
     bbDrained: n('bbDrained'),
     vo2Max: n('vo2Max'),
     vo2MaxCycling: n('vo2MaxCycling'),
+    lightS: n('lightS'),
+    awakeS: n('awakeS'),
+    steps: n('steps'),
+    activeKcal: n('activeKcal'),
+    weightKg: n('weightKg'),
+    bodyFatPct: n('bodyFatPct'),
+    bmi: n('bmi'),
+    muscleKg: n('muscleKg'),
+    boneKg: n('boneKg'),
+    waterPct: n('waterPct'),
+    bpSys: n('bpSys'),
+    bpDia: n('bpDia'),
+    bpPulse: n('bpPulse'),
+    spo2Avg: n('spo2Avg'),
+    spo2Min: n('spo2Min'),
+    breathsAvg: n('breathsAvg'),
+    skinTempDev: n('skinTempDev'),
+    kcalIn: n('kcalIn'),
+    carbsG: n('carbsG'),
+    fatG: n('fatG'),
+    proteinG: n('proteinG'),
+    fluidMl: n('fluidMl'),
   }
+}
+
+/** The newest weigh-in among the days (newest day first), or null. */
+export function latestWeight(days: readonly HealthDay[]): { day: string; weightKg: number; bodyFatPct: number | null } | null {
+  const d = [...days].filter((x) => typeof x.weightKg === 'number' && x.weightKg > 20 && x.weightKg < 300).sort((a, b) => (a.day < b.day ? 1 : -1))[0]
+  return d ? { day: d.day, weightKg: Math.round(d.weightKg! * 10) / 10, bodyFatPct: d.bodyFatPct ?? null } : null
 }

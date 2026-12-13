@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hm, readHealthDay, readiness, type HealthDay } from './readiness'
+import { hm, latestWeight, readHealthDay, readiness, type HealthDay } from './readiness'
 
 /** A steady week: HRV about 52, resting heart rate about 48, 7.5 h of sleep. */
 const week: HealthDay[] = [50, 54, 52, 53, 51, 52, 52].map((hrv, i) => ({ day: `2026-12-0${i + 4}`, hrv, restingHr: 48 + (i % 2), sleepS: 27000, sleepScore: 82 }))
@@ -55,3 +55,15 @@ describe('the card’s words', () => {
   })
 })
 
+describe('skin temperature and weight', () => {
+  it('takes it steady when skin temperature runs warm', () => {
+    const r = readiness([...week, { day: '2026-12-11', hrv: 52, restingHr: 48, sleepS: 27000, skinTempDev: 0.7 }], '2026-12-11')!
+    expect(r.level).toBe('steady')
+    expect(r.reasons[0]).toMatch(/skin temperature 0.7 °C above your usual/)
+  })
+
+  it('finds the newest weigh-in', () => {
+    expect(latestWeight([{ day: '2026-12-01', weightKg: 76.2 }, { day: '2026-12-10', weightKg: 75.45, bodyFatPct: 17 }, { day: '2026-12-11' }])).toEqual({ day: '2026-12-10', weightKg: 75.5, bodyFatPct: 17 })
+    expect(latestWeight([{ day: '2026-12-11' }])).toBeNull()
+  })
+})

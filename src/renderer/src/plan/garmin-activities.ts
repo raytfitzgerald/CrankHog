@@ -30,6 +30,7 @@ import { bridge } from '../platform/bridge'
 import { cloudStore } from '../cloud/runtime'
 import { forgetGarminHealth } from '../health/garmin-health'
 import { GARMIN_CARRY_KEY, GARMIN_COVERS_KEY, GARMIN_HIDDEN_KEY, HIDDEN_KEY } from './activities-repo'
+import { syncGarminWeight } from '../health/garmin-health'
 
 /** The highest server counter applied. */
 export const GARMIN_CURSOR_KEY = 'garmin.activities.cursor'
@@ -187,6 +188,11 @@ let lastAt = 0
 /** Reads now unless a read is under way; failures (signed out, offline, no cloud project) wait for the next try. */
 export function syncGarminNow(): Promise<GarminSyncResult | null> {
   running ??= syncGarminActivities()
+    // a weigh-in from Garmin becomes the rider's weight (when they let it), after the activities
+    .then(async (r) => {
+      if (r?.connected) await syncGarminWeight().catch(() => null)
+      return r
+    })
     .catch(() => null)
     .finally(() => {
       lastAt = Date.now()
