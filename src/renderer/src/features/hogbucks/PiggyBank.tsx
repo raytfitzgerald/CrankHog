@@ -333,6 +333,8 @@ function rowWords(r: LedgerRow, names: Map<string, string>, friends: Map<string,
       if (typeof r.detail?.dare === 'string') return dareWords(r, friends)
       return bets ? stakeWords(r) : 'Held'
     case 'refund':
+      // a roast that couldn't play (the coach shelf's, *_hogbucks_shop_coach.sql): not a bet's, so the same words everywhere
+      if (r.detail?.item === 'coach-roast') return 'A roast that couldn’t play · back'
       if (!bets) return 'Back'
       return r.detail?.why === 'declined'
         ? 'A challenge turned down · stake back'

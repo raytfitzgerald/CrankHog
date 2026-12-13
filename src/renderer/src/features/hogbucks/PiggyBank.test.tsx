@@ -91,6 +91,7 @@ describe('the piggy bank', () => {
         row(5, { kind: 'win', amount: 600, earned: false, ref: 'win:bet:b1:me', detail: { kind: 'h2h' } }),
         row(4, { kind: 'bighog', amount: -30, earned: false, ref: 'house:win:bet:b1:me', detail: { house: true } }),
         row(3, { kind: 'side', amount: 150, earned: false, ref: 'hogweek:2026-11-30' }),
+        row(2, { kind: 'refund', amount: 200, earned: false, ref: 'refund:roast:r1', detail: { item: 'coach-roast', roast: 'r1' } }),
       ],
     })
     const { unmount } = render(<PiggyBank />)
@@ -99,6 +100,7 @@ describe('the piggy bank', () => {
     expect(within(list).getByText('Won a head to head')).toBeTruthy()
     expect(within(list).getByText('The house hog’s cut, to the Big Hog')).toBeTruthy()
     expect(within(list).getByText('Hog of the week')).toBeTruthy()
+    expect(within(list).getByText('A roast that couldn’t play · back')).toBeTruthy()
     expect(screen.getByTestId('hogbucks-bets')).toBeTruthy()
     unmount()
     // where bets are left out (the iPhone), the same rows in plain words, never betting's
@@ -109,6 +111,7 @@ describe('the piggy bank', () => {
     expect(within(plain).getByText('Held')).toBeTruthy()
     expect(within(plain).getByText('Won')).toBeTruthy()
     expect(within(plain).getByText('To the Big Hog')).toBeTruthy()
+    expect(within(plain).getByText('A roast that couldn’t play · back')).toBeTruthy()
     expect(plain.textContent).not.toMatch(/head to head|bet|house hog/i)
     book.shown = true
   })

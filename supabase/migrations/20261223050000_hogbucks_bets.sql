@@ -417,7 +417,8 @@ $$;
 
 /**
  * Gives a rider Hogbucks of their own back (a `refund`, never in the meter), once under `p_ref`, paying off what they
- * owe first. Riders whose account has gone are skipped. The caller holds the rider's lock. Returns what it gave.
+ * owe first. Riders whose account has gone are skipped. Under the rider's lock (it takes it; callers hold it
+ * already). Returns what it gave.
  */
 create or replace function public.hogbucks_pay_back(p_user uuid, p_amount integer, p_ref text, p_detail jsonb) returns integer
 language plpgsql security definer set search_path = '' as $$
@@ -425,6 +426,8 @@ begin
   if p_amount is null or p_amount <= 0 or p_user is null or not exists (select 1 from auth.users u where u.id = p_user) then
     return 0;
   end if;
+  -- the rider's own lock (hogbucks_lock's keys; held already by every caller, so this only makes sure)
+  perform pg_advisory_xact_lock(hashtext('crankhog.hogbucks'), hashtext(p_user::text));
   perform public.hogbucks_wallet(p_user);
   insert into public.hogbucks_ledger (user_id, kind, amount, earned, ref, detail) values (p_user, 'refund', p_amount, false, p_ref, p_detail)
     on conflict (user_id, ref) do nothing;
@@ -439,7 +442,7 @@ end $$;
  * Pays a rider what they won from other riders (a `win`, never in the meter), once under `p_ref`, as far as the shared
  * cap allows: 1,500 a UTC day from other riders, bets and dares together. Pays off what they owe first; the house hog
  * takes 5 % when they picked it, never taking them below zero. Returns what it paid (what it paid before, asked again);
- * the caller gives the rest back to whoever staked it. The caller holds the rider's lock.
+ * the caller gives the rest back to whoever staked it. Under the winner's lock (it takes it; callers hold it already).
  */
 create or replace function public.hogbucks_pay_win(p_user uuid, p_amount integer, p_ref text, p_detail jsonb) returns integer
 language plpgsql security definer set search_path = '' as $$
@@ -451,6 +454,9 @@ begin
   if p_amount is null or p_amount <= 0 or p_user is null or not exists (select 1 from auth.users u where u.id = p_user) then
     return 0;
   end if;
+  -- the winner's own lock, the dares' too (hogbucks_lock's keys): the shared cap is read and written under it, so
+  -- neither side can race it (every caller holds it already; this only makes sure)
+  perform pg_advisory_xact_lock(hashtext('crankhog.hogbucks'), hashtext(p_user::text));
   select l.amount into was from public.hogbucks_ledger l where l.user_id = p_user and l.ref = p_ref;
   if found then
     return was;
