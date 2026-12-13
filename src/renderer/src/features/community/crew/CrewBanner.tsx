@@ -24,6 +24,8 @@ import type { BannerRider, CrewBanner3D } from './crew-banner-3d'
 import { quietly } from '../../../app/stale-build'
 import { paintArtWithPhotos, usePhotoHead } from '../../../wardrobe/photo-head'
 import { onFrame, seedOf } from './figure-loop'
+import { flairNow } from '../../../hogbucks/flair'
+import { GoldName } from '../../hogbucks/Flair'
 
 
 const pct = (x: number, of: number) => `${(x / of) * 100}%`
@@ -187,8 +189,10 @@ export function CrewBanner({
             setPointed(r.userId)
             const c = clockFor(r.userId)
             const at = performance.now()
-            if (!reduced && c.playing(at) !== 'wave') {
-              c.play('wave', at)
+            // their wave style from the shop, or the plain wave (core/hogbucks/flair.ts)
+            const wave = flairNow(r.userId).wave ?? 'wave'
+            if (!reduced && c.playing(at) !== wave) {
+              c.play(wave, at)
               scene3d.current?.kick()
             }
           }}
@@ -200,7 +204,7 @@ export function CrewBanner({
           onBlur={() => setPointed((p) => (p === r.userId ? null : p))}
           onClick={() => {
             const at = performance.now()
-            clockFor(r.userId).play('wave', at)
+            clockFor(r.userId).play(flairNow(r.userId).wave ?? 'wave', at)
             scene3d.current?.kick()
             setTapped({ id: r.userId, at })
           }}
@@ -219,7 +223,7 @@ export function CrewBanner({
               data-testid="crew-banner-name"
               aria-hidden
             >
-              {r.userId === me ? 'You' : r.name}
+              {r.userId === me ? 'You' : <GoldName userId={r.userId}>{r.name}</GoldName>}
             </div>
           ),
       )}

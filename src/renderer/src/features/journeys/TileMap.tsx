@@ -1,6 +1,8 @@
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { SKIN, type Look } from '@core/wardrobe'
+import type { Emote } from '@core/avatar/animate'
 import { coachAvatar } from '@core/avatar/coaches'
+import { dressCoachLook } from '@core/avatar/coach-outfits'
 import { wardrobeStore } from '../../wardrobe/store'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { LngLat, Map as MapLibre, Marker, setWorkerUrl, type GeoJSONSource, type LngLatBoundsLike, type SkySpecification } from 'maplibre-gl'
@@ -41,6 +43,8 @@ import type { Moment } from '@core/hogbucks/moments'
 import { watchHostStore } from '../../community/watch-host'
 import { rideCoachId, useRideCoachId } from '../../hogbucks/coach-swap'
 import { SkySpotContext, type SkySpot } from '../../hogbucks/sky-spot'
+import { coachOutfitNow } from '../../hogbucks/coach'
+import { hogbucksStore } from '../../hogbucks/store'
 
 // The journey on a real map (MapLibre): OpenFreeMap's streets, towns and
 // water, hill shading from the AWS terrain tiles, and in 3D the terrain
@@ -403,7 +407,10 @@ function gripFor(standing: boolean, effort: number, speedMps: number, gradePct: 
 /** A coach's kit, and their own look when they're drawn as an avatar (core/avatar/coaches.ts), as on the Pixel Road. */
 function coachKits(personaId: string): { coach: Kit; coachLook?: Look } {
   const colours = avatarColors(personaId)
-  const coachLook = coachAvatar(personaId)?.look
+  // a coach drawn as an avatar (core/avatar/coaches.ts) rides in their own look, as on the Pixel Road; the rider's own
+  // coach in the outfit the rider put them in from the shop (never a coach a friend swapped in)
+  const drawn = coachAvatar(personaId)?.look
+  const coachLook = drawn ? dressCoachLook(drawn, personaId === settingsStore.getState().coach.personaId ? coachOutfitNow() : null) : undefined
   const hue = /hsl\((\d+)/.exec(colours.background)?.[1] ?? '200'
   return {
     ...(coachLook ? { coachLook } : {}),
@@ -490,6 +497,8 @@ export interface WatchedRider {
   ftpW: number
   /** What's playing on their road now (their room's moments: a prank, a wave); left out, nothing. */
   moments?: () => readonly Moment[]
+  /** Their wave style from the shop (core/hogbucks/flair.ts), as the database has it; left out, the plain wave. */
+  waveStyle?: () => Emote | null
 }
 
 interface Sample {
@@ -997,7 +1006,9 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
       }
       // what friends watching set off on the road: the room's moments, the rider's or the friend's being watched
       const moments = watchedRef.current ? (watchedRef.current.moments?.() ?? []) : watchHostStore.getState().moments
-      riders.set({ rider: placed, coach, atM: m, dir, moments })
+      // the wave in its style from the shop: the friend's being watched, or the rider's own
+      const waveStyle = watchedRef.current ? (watchedRef.current.waveStyle?.() ?? null) : hogbucksStore.getState().flair.wave
+      riders.set({ rider: placed, coach, atM: m, dir, moments, waveStyle })
       const wearing = watchedRef.current?.look ?? wardrobeStore.getState().look
       if (wearing !== wornLook) {
         wornLook = wearing

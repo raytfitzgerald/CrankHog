@@ -38,6 +38,9 @@ import { useRide } from '../../stores/ride'
 import { useWardrobe } from '../../wardrobe/store'
 import { friendLook } from '../../wardrobe/friend-look'
 import { AvatarStage } from '../avatar/AvatarStage'
+import { GoldName, RiderTitle } from '../hogbucks/Flair'
+import { RoastButton } from '../hogbucks/RoastButton'
+import { useFlair } from '../../hogbucks/flair'
 import { WaveButton } from './WaveButton'
 import { WatchButton } from '../watch/WatchButton'
 import { CheerDialog, DuelDialog, GiftDialog } from './profile/FriendActions'
@@ -328,6 +331,8 @@ function Header({
   const wkg = shown.ftpW && shown.weightKg ? shown.ftpW / shown.weightKg : null
   const year = wrappedYear(now)
   const friendRef = { userId: shown.userId, name: shown.name }
+  // flair from the shop (core/hogbucks/flair.ts): the wave style the avatar says hello with, a frame round it
+  const flair = useFlair(shown.userId)
   const coach = card?.coach ? friendCoach(card.coach) : null
   const [msg, setMsg] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -355,6 +360,8 @@ function Header({
             riding={riding}
             mood={moodFromForm(form?.tsb)}
             says={shown.status}
+            wave={flair.wave}
+            frame={flair.frame}
             label={mine ? 'You' : shown.name}
             seed={[...shown.userId].reduce((n, ch) => (Math.imul(n, 31) + ch.charCodeAt(0)) | 0, 7) >>> 0}
           />
@@ -371,7 +378,11 @@ function Header({
             {riding && <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 rounded-full bg-good px-2 text-[10px] font-semibold uppercase leading-5 text-on-accent">Riding</span>}
           </div>
           <div className="min-w-0 flex-1">
-            <h1 className="font-display text-3xl font-bold">{mine ? `${shown.name} (you)` : shown.name}</h1>
+            <h1 className="font-display text-3xl font-bold">
+              <GoldName userId={shown.userId}>{shown.name}</GoldName>
+              {mine && ' (you)'}
+            </h1>
+            <RiderTitle userId={shown.userId} className="text-sm" />
             {mine ? <StatusEditor /> : shown.status && <p className="mt-0.5 text-ink-dim">{shown.status}</p>}
             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-faint">
               {card?.since && <span>Riding with CrankHog since {new Date(card.since).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</span>}
@@ -448,6 +459,7 @@ function Header({
           <>
             {riding && <WatchButton userId={shown.userId} name={shown.name} variant="primary" />}
             {riding && <WaveButton userId={shown.userId} name={shown.name} variant="secondary" />}
+            <RoastButton userId={shown.userId} name={shown.name} />
             {thisWeek?.status === 'pending' && thisWeek.challenger !== meId ? (
               <Button size="sm" variant="primary" onClick={() => void navigate({ to: '/community', search: { tab: 'inbox' } })}>
                 <Swords className="size-3.5" /> Answer their duel

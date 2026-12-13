@@ -5,7 +5,7 @@
 // shader and extras-3d/costumes.ts, the avatar in avatar/costumes.ts), from
 // these colours, so the three never drift apart. Nothing here is pink: Sir Loin
 // is the only pink thing on the road, so the hog costume is brown.
-import { SHOP_COSTUMES, type BikeLook, type JerseyLook, type Look, type PantsLook, type ShopCostume } from './look'
+import { SHOP_COSTUMES, type BikeLook, type CoachCostume, type JerseyLook, type Look, type PantsLook, type ShopCostume } from './look'
 
 export const isShopCostume = (pattern: string): pattern is ShopCostume => (SHOP_COSTUMES as readonly string[]).includes(pattern)
 
@@ -26,6 +26,18 @@ export const COSTUME_INK = {
   chef: { white: '#f4f4f0', whiteD: '#c9d1dc', button: '#3a3d44', trousers: '#5b616b', check: '#3a3d44', whisk: '#aab3bd', handle: '#a8212b', cage: '#2a2f3c' },
   lifeguard: { top: '#f2c230', topD: '#c9a227', red: '#c42a2a', redD: '#8f1d1d', zinc: '#f4f4f0', whistle: '#d9dde3', cord: '#c42a2a' },
 } as const satisfies Record<ShopCostume, Record<string, string>>
+
+/**
+ * The coach outfits' colours (look.ts CoachCostume), for every renderer. Never pink and never the rider's blue, the rule
+ * for whoever rides beside them (pixel-road/colour-rules.ts `pinkJersey`): the reds are deep, well under its lightness,
+ * and the toga's border purple.
+ */
+export const COACH_INK = {
+  tracksuit: { base: '#1f7a5c', dark: '#155a43', stripe: '#f4f4f0', zip: '#c9ccd1' },
+  toga: { cloth: '#f4f1e6', fold: '#d9d3c2', border: '#5b3a8c', belt: '#d9a82a', sandal: '#8a5a33' },
+  santa: { red: '#8c1a10', dark: '#64120b', fur: '#f4f4f0', belt: '#1b1d22', buckle: '#f2c230', boots: '#1b1d22' },
+  guard: { top: '#f2c230', topD: '#c9a227', red: '#8c1a10', whistle: '#d9dde3' },
+} as const satisfies Record<CoachCostume, Record<string, string>>
 
 /** A whole suit down to the shoes, all one colour (the knickers' socks cover the shin in every renderer). */
 const whole = (c: string, shoes: string): PantsLook => ({ pattern: 'knickers', base: c, trim: c, socks: c, shoes })

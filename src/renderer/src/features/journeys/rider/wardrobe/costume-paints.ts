@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { COSTUME_INK, LONG_SLEEVES, type ShopCostume } from '@core/wardrobe'
+import { COACH_INK, COSTUME_INK, LONG_SLEEVES, type CoachCostume, type ShopCostume } from '@core/wardrobe'
 
 // The Hogbucks shop's costumes in the kit shader: a `costume(p)` for each, the
 // colour at a rest-pose point on the male's frame (kit-paint.ts), with the same
@@ -86,4 +86,39 @@ export const SHOP_COSTUME_GLSL: Record<ShopCostume, string> = {
     if (ax > 0.21 || (ax > 0.15 && p.y > 1.38)) return SKIN_TONE;
     if (p.y > 1.47 || (ax > 0.13 && p.y > 1.36)) return ${lin(K.lifeguard.red)};
     return ${lin(K.lifeguard.top)}; }`,
+}
+
+const C = COACH_INK
+
+/**
+ * The coach outfits (the Hogbucks shop's, core/wardrobe/costumes.ts COACH_INK): a tracksuit with a stripe along each arm
+ * and down each side and a zip; a toga over the left shoulder, the right bare, a purple border along the drape and a gold
+ * belt; Santa's red with white fur, a black belt and its buckle.
+ */
+export const COACH_COSTUME_GLSL: Record<CoachCostume, string> = {
+  tracksuit: `vec3 costume(vec3 p){ float ax = abs(p.x);
+    if (ax > 0.21) return p.y > 1.478 ? ${lin(C.tracksuit.stripe)} : ${lin(C.tracksuit.base)};
+    if (p.y < 1.0 || p.y > 1.5) return ${lin(C.tracksuit.dark)};
+    if (abs(p.z) < 0.018 && ax > 0.1) return ${lin(C.tracksuit.stripe)};
+    if (p.z > 0.0 && ax < 0.006) return ${lin(C.tracksuit.zip)};
+    return ${lin(C.tracksuit.base)}; }`,
+  toga: `vec3 costume(vec3 p){ float ax = abs(p.x);
+    if (ax > 0.21) return p.x > 0.0 ? ${lin(C.toga.cloth)} : SKIN_TONE;
+    float edge = -0.2 + (p.y - 1.0) * 0.55;
+    if (p.y > 1.03 && p.x < edge - 0.028) return SKIN_TONE;
+    if (p.y > 1.03 && p.x < edge) return ${lin(C.toga.border)};
+    if (abs(p.y - 1.07) < 0.012) return ${lin(C.toga.belt)};
+    return fract(p.x * 20.0) < 0.15 ? ${lin(C.toga.fold)} : ${lin(C.toga.cloth)}; }`,
+  santa: `vec3 costume(vec3 p){ float ax = abs(p.x);
+    if (ax > 0.21) return ${lin(C.santa.red)};
+    if (p.y < 1.02 || p.y > 1.48) return ${lin(C.santa.fur)};
+    if (abs(p.y - 1.09) < 0.018) return (p.z > 0.0 && ax < 0.035) ? ${lin(C.santa.buckle)} : ${lin(C.santa.belt)};
+    if (p.z > 0.0 && ax < 0.022) return ${lin(C.santa.fur)};
+    return ${lin(C.santa.red)}; }`,
+  guard: `vec3 costume(vec3 p){ float ax = abs(p.x);
+    if (ax > 0.21 || (ax > 0.15 && p.y > 1.38)) return SKIN_TONE;
+    if (p.y > 1.46) return ${lin(C.guard.red)};
+    if (p.z > 0.0 && length(vec2(ax, p.y - 1.29)) < 0.016) return ${lin(C.guard.whistle)};
+    if (p.z > 0.0 && p.y > 1.30 && abs(ax - (p.y - 1.30) * 0.5) < 0.006) return ${lin(C.guard.red)};
+    return ${lin(C.guard.top)}; }`,
 }

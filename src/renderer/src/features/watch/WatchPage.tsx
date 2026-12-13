@@ -28,6 +28,7 @@ import { WatchedRoad } from './WatchedRoad'
 import { createSkySpot, SkySpotContext } from '../../hogbucks/sky-spot'
 import { WatchSky } from './WatchSky'
 import { WatchTray } from './WatchTray'
+import { waveStyleOf } from '../../hogbucks/flair'
 
 const TileMap = lazy(() => import('../journeys/TileMap').then((m) => ({ default: m.TileMap })))
 
@@ -171,6 +172,8 @@ export function Watched3d({ courseId, look, ftpW }: { courseId: string; look: Lo
       // their road's moments as this room has them: this watcher's prank landing, and anyone else's (the sky's spot, for
       // what flies to them, comes from the page's SkySpotContext, which TileMap reads)
       moments: () => watchViewStore.getState().moments,
+      // their wave in their style from the shop, as the database has it for a friend
+      waveStyle: () => waveStyleOf(watchViewStore.getState().rider),
     }),
     [look, ftpW],
   )

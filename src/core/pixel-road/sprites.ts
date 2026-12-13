@@ -67,7 +67,30 @@ export function standingNext(prev: boolean, visualPct: number): boolean {
  * the bottle to the mouth, tossing it back over the shoulder, or both arms windmilling on a banana peel (eight frames).
  * The head and the shoulder stay where the skeleton has them, so the wardrobe's hats and faces stay on.
  */
-export type GestureFrame = 'raise' | 'waveUp' | 'waveR' | 'waveL' | 'catch' | 'drink' | 'toss' | 'wob0' | 'wob1' | 'wob2' | 'wob3' | 'wob4' | 'wob5' | 'wob6' | 'wob7'
+export type GestureFrame =
+  | 'raise'
+  | 'waveUp'
+  | 'waveR'
+  | 'waveL'
+  | 'catch'
+  | 'drink'
+  | 'toss'
+  | 'wob0'
+  | 'wob1'
+  | 'wob2'
+  | 'wob3'
+  | 'wob4'
+  | 'wob5'
+  | 'wob6'
+  | 'wob7'
+  // a wave in a style from the Hogbucks shop (core/hogbucks/flair.ts): a dab, a salute, a flex, finger guns and their
+  // kick, the moonwalk's hand on the hat
+  | 'dab'
+  | 'salute'
+  | 'flex'
+  | 'guns'
+  | 'gunsUp'
+  | 'moon'
 
 /** The near arm's elbow and hand for a gesture, from the shoulder (rider space), and whether it's drawn over the head. */
 const GESTURE_ARM: Readonly<Record<Exclude<GestureFrame, `wob${number}`>, { elbow: Vec; hand: Vec; front: boolean }>> = {
@@ -78,6 +101,17 @@ const GESTURE_ARM: Readonly<Record<Exclude<GestureFrame, `wob${number}`>, { elbo
   catch: { elbow: [4, -4], hand: [9, -9], front: true },
   drink: { elbow: [7, 3], hand: [7, -3], front: true },
   toss: { elbow: [-4, -4], hand: [-9, -8], front: false },
+  dab: { elbow: [4, -6], hand: [10, -13], front: true },
+  salute: { elbow: [10, -1], hand: [8, -7], front: true },
+  flex: { elbow: [10, 2], hand: [11, -6], front: true },
+  guns: { elbow: [6, 3], hand: [13, 4], front: true },
+  gunsUp: { elbow: [6, 2], hand: [13, 1], front: true },
+  moon: { elbow: [-3, -8], hand: [3, -11], front: true },
+}
+
+/** A style's far arm, where it leaves the bars too: the dab's, bent up in front of the face (from the shoulder). */
+const GESTURE_FAR: Partial<Record<GestureFrame, { elbow: Vec; hand: Vec }>> = {
+  dab: { elbow: [7, -5], hand: [3, -9] },
 }
 
 /** The arms for a windmill frame `k` (0 to 7), from the shoulder: the near arm, and the far one half a turn behind. */
@@ -102,7 +136,12 @@ export const riderHead = (standing: boolean): Vec => (standing ? [12, -34] : [9,
 
 /** An open hand at the end of a waving or catching arm, so it reads as a hand at the road's size. */
 function openHand(L: (a: Vec, b: Vec, c: Pixel, th?: number) => void, g: GestureFrame | null, hand: Vec, K: Kit): void {
-  if (g === 'waveUp' || g === 'waveR' || g === 'waveL' || g === 'catch') L(hand, [hand[0], hand[1] - 1], K.skin, 2)
+  if (g === 'waveUp' || g === 'waveR' || g === 'waveL' || g === 'catch' || g === 'salute' || g === 'dab') L(hand, [hand[0], hand[1] - 1], K.skin, 2)
+  // finger guns: the finger out, the thumb up
+  if (g === 'guns' || g === 'gunsUp') {
+    L(hand, [hand[0] + 2, hand[1]], K.skin, 1)
+    L(hand, [hand[0], hand[1] - 2], K.skin, 1)
+  }
 }
 
 /**
@@ -335,7 +374,14 @@ export function rasterSprite(key: SpriteKey): Sprite {
     const nearArm = wob ? wob.near : gArm
     const nearElbow: Vec = nearArm ? [shoulder[0] + nearArm.elbow[0], shoulder[1] + nearArm.elbow[1]] : elbow
     const nearHand: Vec = nearArm ? [shoulder[0] + nearArm.hand[0], shoulder[1] + nearArm.hand[1]] : hand
-    const farArm: readonly [Vec, Vec] | null = wob ? [[shoulder[0] + wob.far.elbow[0], shoulder[1] + wob.far.elbow[1]], [shoulder[0] + wob.far.hand[0], shoulder[1] + wob.far.hand[1]]] : g ? [[shoulder[0] + 3, shoulder[1] + 5], hand] : null
+    const styleFar = g ? GESTURE_FAR[g] : undefined
+    const farArm: readonly [Vec, Vec] | null = wob
+      ? [[shoulder[0] + wob.far.elbow[0], shoulder[1] + wob.far.elbow[1]], [shoulder[0] + wob.far.hand[0], shoulder[1] + wob.far.hand[1]]]
+      : styleFar
+        ? [[shoulder[0] + styleFar.elbow[0], shoulder[1] + styleFar.elbow[1]], [shoulder[0] + styleFar.hand[0], shoulder[1] + styleFar.hand[1]]]
+        : g
+          ? [[shoulder[0] + 3, shoulder[1] + 5], hand]
+          : null
     const armOverHead = (gArm?.front ?? false) || (wob !== null && wob.near.hand[1] < -6)
     const ang = (key.frame / PEDAL_FRAMES) * Math.PI * 2
     const pedal = (a: number): Vec => [BB[0] + Math.cos(a) * 4, BB[1] + Math.sin(a) * 4]

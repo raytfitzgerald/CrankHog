@@ -2,7 +2,9 @@
 import { readLegs, type CrewPost } from '@cloud/crew-race'
 import { describeBet, formatSplit } from '@core/crew-race/book'
 import { formatOdds } from '@core/crew-race/odds'
+import { bribeLine, isSkipKind } from '@core/hogbucks/coach-shop'
 import { friendCoach } from '../../../community/friend-coach'
+import { coachLabel } from '../../../hogbucks/coach-label'
 
 /** A swim as swimmers say it: metres, or yards in imperial units. */
 export const swimDistance = (m: number, imperial: boolean): string => (imperial ? `${Math.round(m / 0.9144).toLocaleString()} yd` : `${Math.round(m).toLocaleString()} m`)
@@ -73,6 +75,9 @@ export function postLine(p: CrewPost, me: string | null, name: (id: string) => s
       return `${who} ${p.author === me ? 'run' : 'runs'} the book.`
     case 'square':
       return typeof d.payer === 'string' && typeof d.amount === 'number' ? `${d.payer === me ? 'You' : name(d.payer)} paid ${p.author === me ? 'you' : p.name} ${money(d.amount)}. Square.` : null
+    // the coach took a bribe to skip a workout (the Hogbucks shop's, core/hogbucks/coach-shop.ts), in the coach's voice
+    case 'bribe':
+      return isSkipKind(d.what) ? `${coachLabel(typeof d.coach === 'string' ? d.coach : null).name}: “${bribeLine(who, d.what)}”` : null
     default:
       return null
   }

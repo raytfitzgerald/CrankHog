@@ -71,6 +71,10 @@ vi.mock('./client', () => ({
     // the shop's (hogbucks/shop.ts): read once a launch, for the wardrobe's bought items
     owned: async () => [],
     prices: async () => [],
+    // the rider's own flair from the profile shelf, read with them
+    myFlair: async () => ({ title: null, frame: null, wave: null, goldUntil: null }),
+    // roasts that never played, given back
+    roastsBack: async () => 0,
     ledger: async () => {
       calls.push('ledger')
       return []

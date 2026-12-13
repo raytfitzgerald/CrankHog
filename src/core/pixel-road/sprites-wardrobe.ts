@@ -6,7 +6,7 @@
 // Everything is in the rider's own space (x forward, y up the screen negative,
 // the road contact at 0) through `pen.P`, which tilts it with the road, except
 // the helmet, which is drawn round the head's pixel like the head itself.
-import { BONE, COSTUME_PATTERNS, darken, HIDE, HIDE_DARK, HOOF, LONG_SLEEVES, riderOf, shopCostume, SNOUT, SNOUT_DISC, SUIT, TUSK, type BikeLook, type BodyLook, type CostumePattern, type EyewearLook, type HelmetLook, type JerseyLook, type Look, type PantsLook, type RiderPattern } from '../wardrobe'
+import { BONE, COACH_INK, COSTUME_PATTERNS, darken, HIDE, HIDE_DARK, HOOF, LONG_SLEEVES, riderOf, shopCostume, SNOUT, SNOUT_DISC, SUIT, TUSK, type BikeLook, type BodyLook, type CostumePattern, type EyewearLook, type HelmetLook, type JerseyLook, type Look, type PantsLook, type RiderPattern } from '../wardrobe'
 import { CLAV_ROAD } from './clav-head'
 import { mhash } from './extras/pen'
 import { shopCostumeColour } from './costumes-shop'
@@ -475,6 +475,41 @@ export function costumeColour(pattern: Painted, x: number, y: number, part: Cost
       // a gold chevron, point down at the chest, rising round the side to the back (never a cross: Ray's call)
       if (Math.abs(u - (5.5 - d * 1.2)) < 0.9) return sh ? '#c9a227' : '#f2c230'
       return sh ? '#5c1723' : '#7a1f2e'
+    }
+    // the Hogbucks shop's coach outfits (core/wardrobe/costumes.ts COACH_INK), side on: `along` from the hip to the
+    // shoulder, `d` across the body (the chest positive, the back negative)
+    case 'tracksuit': {
+      const k = COACH_INK.tracksuit
+      const along = (x - SEATED_HIP[0]) * 0.78 - (y - SEATED_HIP[1]) * 0.625
+      // ribbing at the hem and the collar, the white stripe down the side
+      if (along < 1.2 || along > 11.6) return k.dark
+      if (Math.abs(d) < 0.7) return k.stripe
+      return sh ? k.dark : k.base
+    }
+    case 'toga': {
+      const k = COACH_INK.toga
+      const along = (x - SEATED_HIP[0]) * 0.78 - (y - SEATED_HIP[1]) * 0.625
+      // a gold belt, and the drape's purple border across the body from the front at the hip to the back at the shoulder
+      if (along > 2.4 && along < 3.6) return k.belt
+      if (Math.abs(d - (3 - along * 0.5)) < 0.8) return k.border
+      return sh ? k.fold : k.cloth
+    }
+    case 'guard': {
+      const k = COACH_INK.guard
+      const along = (x - SEATED_HIP[0]) * 0.78 - (y - SEATED_HIP[1]) * 0.625
+      // a yellow vest, deep red at the neck, the whistle on the chest; bare arms
+      if (part === 'sleeve' || part === 'far-sleeve') return skin
+      if (along >= 11.8) return k.red
+      if (d > 1.8 && along > 7 && along < 8.6) return k.whistle
+      return sh ? k.topD : k.top
+    }
+    case 'santa': {
+      const k = COACH_INK.santa
+      const along = (x - SEATED_HIP[0]) * 0.78 - (y - SEATED_HIP[1]) * 0.625
+      // white fur at the hem and the collar, a black belt with its buckle at the front
+      if (along < 1.6 || along > 11.4) return k.fur
+      if (along > 3 && along < 4.4) return d > 1.5 ? k.buckle : k.belt
+      return sh ? k.dark : k.red
     }
     default:
       return shopCostumeColour(pattern, x, y, part, skin)

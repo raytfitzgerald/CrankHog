@@ -1,4 +1,5 @@
 import { createStore, useStore } from 'zustand'
+import type { Emote } from '@core/avatar/animate'
 import type { FtpUpdateDecision } from '@core/ride/ftp-update'
 import type { JourneyCourse } from '@core/journeys/course'
 import { routeViewTick } from '@core/journeys/route-view'
@@ -19,7 +20,16 @@ export interface Toast {
   body?: string
   at: number
   /** A friend's wave: who, to wave back, and their avatar (core/avatar/card.ts) to wave on the toast. */
-  wave?: { from: string; avatar: unknown; back: boolean }
+  wave?: {
+    from: string
+    avatar: unknown
+    back: boolean
+    /** Their wave style from the shop (core/hogbucks/flair.ts), or null for the plain wave. */
+    style?: Emote | null
+    /** Their name, for the title in gold when their gold name was running as the wave came. */
+    name?: string
+    gold?: boolean
+  }
 }
 
 export interface FtpTestOutcome {

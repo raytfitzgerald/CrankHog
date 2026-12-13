@@ -21,6 +21,7 @@ import { HogAmount, HogCoin } from './HogCoin'
 import { RoadPreview } from './RoadPreview'
 import { SkyPreview } from './SkyPreview'
 import { UseInSky } from './YourCloud'
+import { ShelfArt, ShelfUse } from './ShopExtras'
 import { UseOnRides } from './YourRoad'
 import { ShaveOffer } from './ShaveOffer'
 
@@ -32,6 +33,8 @@ import { ShaveOffer } from './ShaveOffer'
 
 const ICONS: Record<Shelf, LucideIcon> = { bikes: Bike, kit: Shirt, riders: UserRound, cloud: Cloud, road: Sunset, coach: Megaphone, profile: Sparkles, pets: PawPrint, silly: Flame }
 const DEV = import.meta.env.DEV
+/** The coach's shelf and the profile shelf, which ShopExtras.tsx draws (the crew banner is another piece's). */
+const drawsItem = (i: ShopItem): boolean => i.shelf === 'coach' || (i.shelf === 'profile' && i.id !== 'crew-banner')
 /** Close in on the rider and their bike (crops.ts): room above the helmet for hats, ahead for the bars. */
 const SHOP_CROP = { x0: -40, x1: 40, y0: -62, y1: 4 }
 
@@ -121,6 +124,8 @@ function ItemArt({ item, big = false }: { item: ShopItem; big?: boolean }) {
   const look = useTryOn(item)
   const rider = useWardrobe((s) => s.look)
   const Icon = ICONS[item.shelf]
+  // the coach's shelf and the profile shelf: each drawn as it shows (ShopExtras.tsx)
+  if (drawsItem(item)) return <ShelfArt item={item} big={big} />
   // a road pack: the rider climbing to a summit with it on, the whole sky in the dialog
   if (item.shelf === 'road')
     return big ? (
@@ -245,6 +250,7 @@ function ItemDialog({ item, onClose }: { item: ShopItem; onClose: () => void }) 
       )}
       {mine && item.shelf === 'road' && <UseOnRides id={item.id} />}
       {mine && item.shelf === 'cloud' && <UseInSky id={item.id} />}
+      {drawsItem(item) && <ShelfUse item={item} />}
       {said && <p className="mt-2 text-sm font-semibold">{said}</p>}
     </Dialog>
   )

@@ -11,6 +11,7 @@
 // still symbol for a moment instead of its animation (`still`), and anything
 // that changes colour does so no faster than once every two seconds (0.5 Hz).
 
+import type { Emote } from '../avatar/animate'
 import type { TrayId } from './tray'
 
 export type MomentKind =
@@ -199,8 +200,11 @@ export const MOMENT_OF: Readonly<Record<TrayId, MomentKind>> = {
  * pose from this, so the two views always agree.
  */
 export type Gesture =
-  /** One hand up off the bars, waving: three waves over the gesture. */
-  | { kind: 'wave'; t: number; u: number }
+  /**
+   * One hand up off the bars, waving: three waves over the gesture; or in the rider's wave style from the shop
+   * (core/hogbucks/flair.ts: a dab, a salute, a flex, finger guns, the moonwalk's hand on the hat).
+   */
+  | { kind: 'wave'; t: number; u: number; style?: Emote | null }
   /** A hand up to catch the bottle coming in. */
   | { kind: 'catch'; t: number; u: number }
   /** The bottle to the mouth, squirting. */
@@ -210,7 +214,8 @@ export type Gesture =
   /** Fishtailing on the peel, both arms windmilling, then back on the bars. */
   | { kind: 'wobble'; t: number; u: number }
 
-export function riderGesture(list: readonly Moment[], now: number): Gesture | null {
+/** `style`: the rider's wave style from the shop, worn now (the database's word for it), for a wave. */
+export function riderGesture(list: readonly Moment[], now: number, style: Emote | null = null): Gesture | null {
   const banana = playing(list, 'banana', now)
   if (banana && banana.p.phase === 'slip') return { kind: 'wobble', t: banana.p.t, u: banana.p.u }
   const bottle = playing(list, 'bottle', now)
@@ -218,7 +223,7 @@ export function riderGesture(list: readonly Moment[], now: number): Gesture | nu
   // the hand comes up in the last of the throw, to meet it
   if (bottle && bottle.p.u > 0.75) return { kind: 'catch', t: 0, u: 0 }
   const wave = playing(list, 'wave', now)
-  if (wave) return { kind: 'wave', t: wave.p.t, u: wave.p.u }
+  if (wave) return style ? { kind: 'wave', t: wave.p.t, u: wave.p.u, style } : { kind: 'wave', t: wave.p.t, u: wave.p.u }
   return null
 }
 

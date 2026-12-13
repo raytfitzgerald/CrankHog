@@ -67,9 +67,18 @@ function WaveCard({ toast }: { toast: Toast }) {
   }
   return (
     <div className="pointer-events-auto flex items-center gap-3 rounded-xl border border-accent/60 bg-panel-2 py-2 pl-2 pr-3 shadow-xl" data-testid="toast-wave">
-      <WavingAvatar look={look} className="size-14 shrink-0" />
+      <WavingAvatar look={look} wave={wave.style ?? null} className="size-14 shrink-0" />
       <div className="min-w-0 flex-1">
-        <div className="text-sm font-semibold">{toast.title}</div>
+        <div className="text-sm font-semibold">
+          {wave.name && wave.gold && toast.title.startsWith(wave.name) ? (
+            <>
+              <span className="gold-name">{wave.name}</span>
+              {toast.title.slice(wave.name.length)}
+            </>
+          ) : (
+            toast.title
+          )}
+        </div>
         {state !== 'idle' && state !== 'sending' && state !== 'sent' && <div className="mt-0.5 text-xs text-bad">{state}</div>}
         {!wave.back && (
           <button

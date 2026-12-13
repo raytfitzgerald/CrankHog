@@ -72,6 +72,11 @@ export class RideCoach {
     this.engine.setSpice(clampSpice(spice))
   }
 
+  /** How much of the usual gaps between lines the coach waits (the hype man's 0.5: about twice the lines). */
+  setPace(pace: number): void {
+    this.engine.setPace(pace)
+  }
+
   setProfanity(level: ProfanitySetting): void {
     this.profanity = toProfanity(level)
     this.engine.setProfanity(this.profanity)
@@ -107,6 +112,16 @@ export class RideCoach {
 
   isSupportive(now: number): boolean {
     return this.engine.isSupportive(now)
+  }
+
+  /** Whether a line of the app's own (a roast) may go now (CoachEngine.roomForLine). */
+  roomForLine(now: number): boolean {
+    return this.engine.roomForLine(now)
+  }
+
+  /** A line of the app's own went out: the coach's own wait their turn after it. */
+  noteLine(now: number): void {
+    this.engine.noteLine(now)
   }
 
   private applyPack(): void {

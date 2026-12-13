@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { Emote } from '@core/avatar/animate'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { MercatorCoordinate, type CustomLayerInterface, type Map as MapLibre, type MapSourceDataEvent } from 'maplibre-gl'
 import type { RoutePoint } from '@core/routes/model'
@@ -79,6 +80,8 @@ export interface RiderLayerFrame {
    * disco… drawn here from their phases (moments-3d.ts and the rig's gestures).
    */
   moments?: readonly Moment[]
+  /** The rider's wave style from the shop (core/hogbucks/flair.ts) for their wave; left out, the plain wave. */
+  waveStyle?: Emote | null
 }
 
 /** Where the rider is on the map's canvas, px from its top left, for the sky's flying props to land on (hogbucks/sky-spot.ts). */
@@ -915,7 +918,7 @@ export function riderLayer(
       const list = frame.moments ?? []
       const momentsAt = Date.now()
       const still = reducedMotion()
-      if (rider) place(rider, r, dt, { fish: moments.fish, motion: { gesture: riderGesture(list, momentsAt), still } })
+      if (rider) place(rider, r, dt, { fish: moments.fish, motion: { gesture: riderGesture(list, momentsAt, frame.waveStyle ?? null), still } })
       moments.update({ list, now: momentsAt, dt, still, speedMps: r.speedMps, rider, coach })
       riderExtras?.drawMustache(mustacheDrawn(list, momentsAt, still))
       riderExtras?.update(dt, { speedMps: r.speedMps, effort: r.effort, gradePct: r.gradePct, moving: r.speedMps > 0.2, still: reducedMotion(), overFtp: overFtp.update(r.effort, now / 1000) })

@@ -65,7 +65,7 @@ export interface JerseyLook {
  * a muscle suit (painted abs, bare-looking arms), a tuxedo with a bow tie, and a knight's surcoat with a gold chevron over
  * chainmail sleeves.
  */
-export type CostumePattern = 'hivis' | 'hawaiian' | 'muscles' | 'tux' | 'surcoat' | ShopCostume
+export type CostumePattern = 'hivis' | 'hawaiian' | 'muscles' | 'tux' | 'surcoat' | ShopCostume | CoachCostume
 /**
  * The Hogbucks shop's costumes (core/hogbucks/shop.ts), bought, never earned. Each paints the jersey (and the legs it
  * covers, costumes.ts) and brings its own props, drawn with it wherever the costume is drawn: a tourist with a bucket hat,
@@ -77,7 +77,16 @@ export type CostumePattern = 'hivis' | 'hawaiian' | 'muscles' | 'tux' | 'surcoat
  */
 export type ShopCostume = 'tourist' | 'farmer' | 'suit' | 'banana' | 'hotdog' | 'dino' | 'astro' | 'jester' | 'hogsuit' | 'chef' | 'lifeguard'
 export const SHOP_COSTUMES: readonly ShopCostume[] = ['tourist', 'farmer', 'suit', 'banana', 'hotdog', 'dino', 'astro', 'jester', 'hogsuit', 'chef', 'lifeguard']
-export const COSTUME_PATTERNS: readonly CostumePattern[] = ['hivis', 'hawaiian', 'muscles', 'tux', 'surcoat', ...SHOP_COSTUMES]
+/**
+ * The Hogbucks shop's coach outfits (core/hogbucks/coach-shop.ts): worn only by the rider's coach, never by a rider (no
+ * wardrobe item opens them). A tracksuit with stripes down the sides and a zip, a toga with a purple border and a gold
+ * belt over one bare shoulder, Santa's red suit with its white fur and black belt, and a lifeguard's yellow vest with a
+ * whistle on a cord (`guard`: the shop's own lifeguard costume is a red the coach's rule counts as pink, so the coach's
+ * is a deep red).
+ */
+export type CoachCostume = 'tracksuit' | 'toga' | 'santa' | 'guard'
+export const COACH_COSTUMES: readonly CoachCostume[] = ['tracksuit', 'toga', 'santa', 'guard']
+export const COSTUME_PATTERNS: readonly CostumePattern[] = ['hivis', 'hawaiian', 'muscles', 'tux', 'surcoat', ...SHOP_COSTUMES, ...COACH_COSTUMES]
 
 /**
  * The Hogbucks shop's riders (core/hogbucks/shop.ts), worn in the jersey slot: a whole other body, not a costume over

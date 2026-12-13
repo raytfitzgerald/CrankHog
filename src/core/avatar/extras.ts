@@ -8,7 +8,7 @@
 // (hx, hy) is the middle of the face (it's 11 across each way, the helmet's top
 // 19 above); `U(o)` is the row `o` up the body from the feet (shoulders 46, the
 // hem 25).
-import { BELLY, BONE, darken, HIDE, HIDE_DARK, shopCostume, SUIT, type JerseyLook, type Look } from '../wardrobe'
+import { BELLY, BONE, COACH_INK, darken, HIDE, HIDE_DARK, shopCostume, SUIT, type JerseyLook, type Look } from '../wardrobe'
 import { hex, type Pixel } from '../pixel-road/color'
 import { mhash } from '../pixel-road/extras/pen'
 import type { Art } from './art'
@@ -536,6 +536,46 @@ export function costumeAt(j: JerseyLook, x: number, o: number, arm: boolean, ski
       // a gold chevron, point down at the middle (never a cross: Ray's call)
       if (X <= 9 && Math.abs(o - (32 + X * 0.9)) < 1.3) return P('#f2c230')
       return P('#7a1f2e')
+    // the Hogbucks shop's coach outfits (core/hogbucks/coach-shop.ts; colours in COACH_INK)
+    case 'tracksuit': {
+      const k = COACH_INK.tracksuit
+      // white stripes down the outside of each sleeve and down each side, a silver zip, ribbed cuffs at the hem and collar
+      if (arm) return X >= 11 ? P(k.stripe) : P(k.base)
+      if (X === 6 && o >= 27 && o <= 44) return P(k.stripe)
+      if (o <= 26 || o >= 45) return P(k.dark)
+      if (x === 0 && !back) return P(k.zip)
+      return P(k.base)
+    }
+    case 'toga': {
+      const k = COACH_INK.toga
+      // over the left shoulder (the left of the screen face on), the right one bare; a purple border along the drape and a
+      // gold belt; folds down the cloth
+      const left = back ? x > 0 : x < 0
+      if (arm) return left ? P(k.cloth) : P(skin)
+      const edge = (back ? -x : x) - (9 - (o - 25) * 0.75)
+      if (edge > 1.2) return P(skin)
+      if (edge > -0.6) return P(k.border)
+      if (o === 30 || o === 31) return P(k.belt)
+      return (x + 40) % 3 === 0 ? P(k.fold) : P(k.cloth)
+    }
+    case 'guard': {
+      const k = COACH_INK.guard
+      // a yellow vest, the neck in deep red, a whistle on a cord down the chest; bare arms
+      if (arm) return P(skin)
+      if (o >= 44) return P(k.red)
+      if (!back && o >= 37 && Math.abs(X - (o - 37) * 0.4) < 0.6) return P(k.red)
+      if (!back && (o === 35 || o === 36) && X <= 1) return P(k.whistle)
+      return P(k.top)
+    }
+    case 'santa': {
+      const k = COACH_INK.santa
+      // white fur at the hem, down the front and round the collar; a black belt and its gold buckle
+      if (arm) return P(k.red)
+      if (o <= 27 || o >= 45) return P(k.fur)
+      if (o === 29 || o === 30) return X <= 1 && !back ? P(k.buckle) : P(k.belt)
+      if (X <= 1 && !back) return P(k.fur)
+      return P(k.red)
+    }
     default: {
       // the Hogbucks shop's (costumes.ts)
       const shop = shopCostume(j)
