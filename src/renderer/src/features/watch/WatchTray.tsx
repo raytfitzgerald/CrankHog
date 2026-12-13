@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Send } from 'lucide-react'
 import { COMPLIMENT_GAP_MS, COMPLIMENT_WAIT, readTrayPrices, sendCost, sendProblem, TIP_MAX, TIP_MIN, TRAY, trayShows, type TrayId, type TrayItem } from '@core/hogbucks/tray'
+import { HYPE_CHIP_MAX, HYPE_POT_MAX, HYPE_READY, hypeLengthS, hypeProblem } from '@core/hogbucks/hype'
 import { TRAY_ICONS } from '@core/hogbucks/tray-icons'
 import type { PixelBlock } from '@core/pixel-road/raster'
-import { sendFromTray, useWatchView } from '../../community/watch-view'
+import { sendFromTray, useWatchView, watchViewStore } from '../../community/watch-view'
 import { hogbucksCloud } from '../../hogbucks/client'
+import { refreshBets, useBets } from '../../hogbucks/bets'
 import { tapKey } from '../../hogbucks/shop'
 import { hogbucksStore, useHogbucks } from '../../hogbucks/store'
 import { Button } from '../../ui/Button'
@@ -104,6 +106,8 @@ export function WatchTray({ name }: { name: string }) {
       const at = nowMs()
       setSent({ id: item.id, at })
       setNow(at)
+      // what can go on the hype train, read again: a send just took from the piggy bank
+      void refreshBets()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
       // a price tuned since the tray read it: read them again, so the next tap shows the new one
@@ -191,12 +195,78 @@ export function WatchTray({ name }: { name: string }) {
         </div>
       )}
       <DareTray name={name} />
+      {HYPE_READY && <HypeTrain name={name} />}
       {error && (
         <p className="text-sm text-bad" role="alert" data-testid="watch-tray-error">
           {error}
         </p>
       )}
     </section>
+  )
+}
+
+/**
+ * The hype train (core/hogbucks/hype.ts): watchers chip into a pot while the rider rides a workout they share; it's
+ * theirs if CrankHog sees them ride it out, and every chip comes back if not.
+ */
+function HypeTrain({ name }: { name: string }) {
+  const rider = useWatchView((s) => s.rider)
+  const plan = useWatchView((s) => s.hello?.plan ?? null)
+  const pot = useWatchView((s) => s.hype)
+  const me = useHogbucks((s) => s.me)
+  const wagerable = useBets((s) => s.mine?.wagerable ?? null)
+  const [amount, setAmount] = useState('20')
+  const [busy, setBusy] = useState(false)
+  const [said, setSaid] = useState<string | null>(null)
+  useEffect(() => {
+    void refreshBets()
+  }, [])
+  const lengthS = hypeLengthS(plan)
+  const n = Number(amount)
+  const problem = hypeProblem(n, { lengthS, pot, wagerable, balance: me?.balance ?? null, owed: me?.owed ?? 0, earned: me?.earned ?? null })
+  if (!rider) return null
+  const go = async () => {
+    setBusy(true)
+    setSaid(null)
+    try {
+      const r = await hogbucksCloud.hypeChip(rider, n, lengthS, tapKey())
+      // the pot as the database summed it, in case the room's message is still on its way
+      watchViewStore.setState({ hype: Math.max(watchViewStore.getState().hype, r.pot) })
+      setSaid(`On the train. If ${name} rides the workout out, it’s theirs, up to the 1,500 a day they can get in tips; the rest comes back.`)
+      await refreshBets()
+      const m = await hogbucksCloud.me().catch(() => null)
+      if (m) hogbucksStore.setState({ me: m })
+    } catch (e) {
+      setSaid(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3" role="group" aria-label={`Hype train for ${name}`} data-testid="watch-tray-hype">
+      <PixelIcon block={TRAY_ICONS['gift-tip']} />
+      <span className="flex min-w-0 flex-col">
+        <span className="text-sm font-semibold">Hype train</span>
+        <span className="text-xs text-ink-dim">
+          {lengthS === null ? `Only on a workout ${name} shares.` : `${pot.toLocaleString('en-US')} of ${HYPE_POT_MAX.toLocaleString('en-US')} on it. ${name} gets it if they finish, up to 1,500 a day in tips; the rest comes back, and all of it if they don’t.`}
+        </span>
+      </span>
+      <input
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={HYPE_CHIP_MAX}
+        step={1}
+        value={amount}
+        onChange={(e) => setAmount(e.target.value)}
+        aria-label="Hype train amount, Hogbucks"
+        className="h-8 w-24 rounded-lg border border-line bg-panel-2 px-2 font-display text-sm tabular-nums text-ink"
+      />
+      <Button size="sm" disabled={busy || problem !== null} title={problem ?? undefined} onClick={() => void go()} data-testid="watch-tray-hype-send">
+        Chip in
+      </Button>
+      {(said ?? (problem && lengthS !== null ? problem : null)) && <span className="w-full text-xs text-ink-dim">{said ?? problem}</span>}
+    </div>
   )
 }
 

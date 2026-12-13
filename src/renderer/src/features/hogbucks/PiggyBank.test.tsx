@@ -13,6 +13,10 @@ vi.mock('@tanstack/react-router', () => ({
 }))
 vi.mock('../../cloud/runtime', () => ({ useCloud: <T,>(pick: (s: { status: typeof cloud }) => T) => pick({ status: cloud }) }))
 vi.mock('../../hogbucks/runtime', () => ({ refreshHogbucks: async () => undefined }))
+// the bets card has its own test; here, only whether it shows (left out of the iPhone build with the book)
+const book = vi.hoisted(() => ({ shown: true }))
+vi.mock('../../community/crew-race', () => ({ bookShown: () => book.shown }))
+vi.mock('./Bets', () => ({ BetsCard: () => <div data-testid="hogbucks-bets" /> }))
 vi.mock('../../hogbucks/earn-pass', () => ({ moreLedger: async () => undefined }))
 vi.mock('../../db/athlete-repo', () => ({ currentProfile: async () => null, updateProfile: async () => ({}) }))
 vi.mock('../../db/db', () => ({
@@ -76,6 +80,43 @@ describe('the piggy bank', () => {
     expect(zones.textContent).toContain('From intervals.icu')
     expect(zones.textContent).toContain('LTHR 170 bpm')
     expect(zones.textContent).toContain('Z5c')
+  })
+
+  it('lists bets in words, and shows the bets card only where the book is', () => {
+    hogbucksStore.setState({
+      me: me(),
+      loaded: true,
+      ledger: [
+        row(6, { kind: 'stake', amount: -300, earned: false, ref: 'stake:bet:b1', detail: { kind: 'h2h' } }),
+        row(5, { kind: 'win', amount: 600, earned: false, ref: 'win:bet:b1:me', detail: { kind: 'h2h' } }),
+        row(4, { kind: 'bighog', amount: -30, earned: false, ref: 'house:win:bet:b1:me', detail: { house: true } }),
+        row(3, { kind: 'side', amount: 150, earned: false, ref: 'hogweek:2026-11-30' }),
+        row(2, { kind: 'refund', amount: 200, earned: false, ref: 'refund:roast:r1', detail: { item: 'coach-roast', roast: 'r1' } }),
+        row(1, { kind: 'stake', amount: -20, earned: false, ref: 'stake:hype:h1:k1', detail: { hype: 'h1' } }),
+      ],
+    })
+    const { unmount } = render(<PiggyBank />)
+    const list = screen.getByTestId('hogbucks-ledger')
+    expect(within(list).getByText('On a head to head · held')).toBeTruthy()
+    expect(within(list).getByText('Won a head to head')).toBeTruthy()
+    expect(within(list).getByText('The house hog’s cut, to the Big Hog')).toBeTruthy()
+    expect(within(list).getByText('Hog of the week')).toBeTruthy()
+    expect(within(list).getByText('A roast that couldn’t play · back')).toBeTruthy()
+    expect(screen.getByTestId('hogbucks-bets')).toBeTruthy()
+    unmount()
+    // where bets are left out (the iPhone), the same rows in plain words, never betting's
+    book.shown = false
+    render(<PiggyBank />)
+    expect(screen.queryByTestId('hogbucks-bets')).toBeNull()
+    const plain = screen.getByTestId('hogbucks-ledger')
+    expect(within(plain).getByText('Held')).toBeTruthy()
+    expect(within(plain).getByText('Won')).toBeTruthy()
+    expect(within(plain).getByText('To the Big Hog')).toBeTruthy()
+    expect(within(plain).getByText('A roast that couldn’t play · back')).toBeTruthy()
+    // a friend's hype train is on the iPhone too, and keeps its words
+    expect(within(plain).getByText('On a friend’s hype train · held')).toBeTruthy()
+    expect(plain.textContent).not.toMatch(/head to head|bet|house hog/i)
+    book.shown = true
   })
 
   it('warns that the hungry hog is about to wake, and says when it’s eating', () => {

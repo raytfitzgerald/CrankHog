@@ -49,6 +49,7 @@ import type { Timeline } from '@core/workout/compile'
 import { dialogOpen, isShortcut } from '../app/hotkeys'
 import { playWatchSound, type WatchSound } from '../audio/watch-sounds'
 import { availablePacks } from '../coach/available'
+import { HYPE_ITEM } from '@core/hogbucks/hype'
 import { hogbucksCloud } from '../hogbucks/client'
 import { refreshShop } from '../hogbucks/shop'
 import { hogbucksStore } from '../hogbucks/store'
@@ -177,9 +178,13 @@ function helloNow(watchers: string[]): WatchHello | null {
     ftpW: ftpW ? Math.round(ftpW) : null,
     watchers: watchers.slice(0, 50),
     gifts: takesGifts(settingsStore.getState().community.watchers.dares),
+    ...(hypePot.ride === r.rideId && hypePot.pot > 0 ? { hype: Math.min(1_000, hypePot.pot) } : {}),
   }
   return sharedHello(hello, prefs())
 }
+
+/** What's on this ride's hype train as the room last said (the database's sum), for each newcomer's hello. */
+const hypePot: { ride: string | null; pot: number } = { ride: null, pot: 0 }
 
 const roster = new WatchRoster()
 const avatars = new Map<string, AvatarCard | null>()
@@ -309,10 +314,24 @@ function arrived(id: string, now: number): void {
 }
 
 /** A gift or prank from the tray, as the database passed it on: played once, if the rider takes them. */
-function gift(s: { id: string; from: string; item: string; amount: number }, now: number): void {
+function gift(s: { id: string; from: string; item: string; amount: number; pot?: number }, now: number): void {
   // Dares Off: the database refuses sends; one already on its way as it was turned off is let go. A booted watcher's
   // app leaves the room, so only an odd one could still send: it isn't played
   if (played.has(s.id) || !takesGifts(watchers().dares) || roster.isBooted(s.from)) return
+  // a chip into the hype train: the coins fly in, and the rider hears what's in the pot (the database's own sum)
+  if (s.item === HYPE_ITEM) {
+    played.add(s.id)
+    sound('coins')
+    watchHostStore.setState(withMoment(watchHostStore.getState(), { id: s.id, kind: 'tip', from: s.from, at: now, amount: s.amount }, now))
+    const who = nameOf(s.from)
+    // the pot as the database summed it, from the room's message, kept for the hello a later watcher gets
+    const ride = rideStore.getState().rideId
+    const was = hypePot.ride === ride ? hypePot.pot : 0
+    hypePot.ride = ride
+    hypePot.pot = s.pot ?? was + s.amount
+    note(`${who} added ${s.amount.toLocaleString('en-US')} to your hype train${s.pot !== undefined ? `: ${s.pot.toLocaleString('en-US')} on it` : ''}. Finish the workout and it’s yours, up to 1,500 a day in tips.`)
+    return
+  }
   const item = trayItem(s.item)
   // an item this version doesn't know (a newer app's) is left unplayed
   if (!item) return

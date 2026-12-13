@@ -139,7 +139,11 @@ export const community = {
   answerBookie: (race: string, accept: boolean) => call<void>({ op: 'answerBookie', race, accept }),
   dropBookie: (race: string) => call<void>({ op: 'dropBookie', race }),
   bookieAsks: () => call<BookieAsk[]>({ op: 'bookieAsks' }),
-  placeBet: (race: string, via: Bet['via'], legs: Leg[], odds: number, stake: number) => call<string>({ op: 'placeBet', race, via, legs, odds, stake }),
+  placeBet: (race: string, via: Bet['via'], legs: Leg[], odds: number, stake: number, currency: 'usd' | 'hog' = 'usd', key?: string) =>
+    call<string>({ op: 'placeBet', race, via, legs, odds, stake, currency, ...(key ? { key } : {}) }),
+  setBookHogbucks: (race: string, on: boolean) => call<void>({ op: 'setBookHogbucks', race, on }),
+  bookHogbucks: (race: string) => call<boolean>({ op: 'bookHogbucks', race }),
+  settleRaceBets: (race: string) => call<number>({ op: 'settleRaceBets', race }),
   takeBet: (id: string) => call<void>({ op: 'takeBet', id }),
   cancelBet: (id: string) => call<void>({ op: 'cancelBet', id }),
   raceBets: (race: string) => call<Bet[]>({ op: 'raceBets', race }),

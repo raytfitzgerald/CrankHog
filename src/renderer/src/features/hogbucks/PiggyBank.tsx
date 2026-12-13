@@ -5,6 +5,7 @@ import type { LedgerRow } from '@cloud/hogbucks'
 import { hogState, utcDay } from '@core/hogbucks/hungry'
 import { refWorkout } from '@core/hogbucks/plan'
 import { shopItem } from '@core/hogbucks/shop'
+import { HYPE_ITEM } from '@core/hogbucks/hype'
 import { SHAVE_ITEM, trayItem } from '@core/hogbucks/tray'
 import { isLineItem, itemName } from '@core/hogbucks/dares'
 import { hogbucks, nextRank } from '@core/hogbucks/ranks'
@@ -12,6 +13,7 @@ import { ZONE_SHORT } from '@core/hogbucks/rates'
 import { lowerWaitsUntil, ZONE_SOURCE_WORDS, wantsBirthday } from '@core/hogbucks/zones'
 import { FRIEL_HR_LTHR } from '@core/metrics/zones'
 import { useCloud } from '../../cloud/runtime'
+import { bookShown } from '../../community/crew-race'
 import { useCommunity } from '../../community/runtime'
 import { currentProfile, updateProfile } from '../../db/athlete-repo'
 import { db } from '../../db/db'
@@ -26,6 +28,7 @@ import { Dialog } from '../../ui/Dialog'
 import { Segmented } from '../../ui/Segmented'
 import { cn } from '../../ui/cn'
 import { useNow } from '../../ui/useNow'
+import { BetsCard } from './Bets'
 import { HogAmount, HogCoin, Odometer, RankLine } from './HogCoin'
 
 // The piggy bank (You → Piggy bank): what the rider can spend, the lifetime
@@ -72,6 +75,8 @@ export function PiggyBank() {
         <Zones />
         <Weeks />
       </div>
+      {/* bets are left out of the iPhone build, for App Review */}
+      {bookShown() && <BetsCard />}
       <Ledger />
       <RideScreen />
       <HowItWorks />
@@ -275,8 +280,8 @@ function Weeks() {
   )
 }
 
-/** Each row of the piggy bank's list, in words. */
-function rowWords(r: LedgerRow, names: Map<string, string>, friends: Map<string, string>): string {
+/** Each row of the piggy bank's list, in words. `bets` false (the iPhone build): a bet's rows in plain words, never betting's. */
+function rowWords(r: LedgerRow, names: Map<string, string>, friends: Map<string, string>, bets = true): string {
   const w = refWorkout(r.ref)
   const name = w ? (names.get(`${w.kind}:${w.key}`) ?? (w.kind === 'db:rides' ? 'A ride' : 'A workout')) : ''
   switch (r.kind) {
@@ -315,23 +320,61 @@ function rowWords(r: LedgerRow, names: Map<string, string>, friends: Map<string,
     case 'tip': {
       const item = trayItem(typeof r.detail?.item === 'string' ? r.detail.item : '')
       const from = typeof r.detail?.from === 'string' ? friends.get(r.detail.from) : undefined
+      if (r.detail?.item === HYPE_ITEM) return 'The hype train: you finished the workout'
       return `${item?.id === 'gift-bottle' ? 'A water bottle' : 'A tip'} from ${from ?? 'a friend'}, watching you ride`
     }
     // dares (core/hogbucks/dares.ts): a stake held, given back, won or lost
-    case 'stake':
     case 'pool':
     case 'stake_back':
     case 'dare_won':
-    case 'dare_lost': {
-      const item = typeof r.detail?.item === 'string' && isLineItem(r.detail.item) ? itemName(r.detail.item) : 'A dare'
-      const who = (k: string) => (typeof r.detail?.[k] === 'string' ? friends.get(r.detail[k] as string) : undefined) ?? 'a friend'
-      if (r.kind === 'stake') return typeof r.detail?.rider === 'string' ? `${item} for ${who('rider')} · stake held` : `${item} from ${who('from')} · stake held`
-      if (r.kind === 'pool') return `Chipped into ${who('rider')}’s thunderstorm`
-      if (r.kind === 'stake_back') return `${item} · stake back`
-      if (r.kind === 'dare_won') return `${item} · won${typeof r.detail?.from === 'string' ? ` from ${who('from')}` : ''}`
-      return `${item} · lost${typeof r.detail?.to === 'string' ? ` to ${who('to')}` : ''}`
-    }
+    case 'dare_lost':
+      return dareWords(r, friends)
+    case 'stake':
+      if (typeof r.detail?.dare === 'string') return dareWords(r, friends)
+      // a friend's hype train is on the iPhone too, and says so; a bet's stake there is only "Held"
+      return bets || r.ref.startsWith('stake:hype:') ? stakeWords(r) : 'Held'
+    case 'refund':
+      // a roast that couldn't play (the coach shelf's, *_hogbucks_shop_coach.sql): not a bet's, so the same words everywhere
+      if (r.detail?.item === 'coach-roast') return 'A roast that couldn’t play · back'
+      if (!bets) return 'Back'
+      return r.detail?.why === 'declined'
+        ? 'A challenge turned down · stake back'
+        : r.detail?.why === 'cancelled'
+          ? 'A bet called off · stake back'
+          : r.detail?.why === 'called it'
+            ? 'Called your shot and landed it · stake back'
+            : r.detail?.why === 'cap'
+              ? 'Back: past what they could win today'
+              : 'A stake back'
+    case 'win':
+      if (!bets) return 'Won'
+      return r.detail?.kind === 'bounty' ? 'Won a bounty' : r.detail?.kind === 'h2h' ? 'Won a head to head' : 'Won a bet on the crew race'
+    case 'bighog':
+      return r.detail?.house === true ? (bets ? 'The house hog’s cut, to the Big Hog' : 'To the Big Hog') : 'Fed the Big Hog'
+    case 'dues':
+      return 'Chipped into the crew pot'
+    case 'side':
+      return r.ref.startsWith('hogweek:') ? 'Hog of the week' : r.ref.startsWith('race:') ? `Finished ${typeof r.detail?.name === 'string' ? r.detail.name : 'the crew race'}` : 'A bonus'
   }
+}
+
+/** A dare's row (core/hogbucks/dares.ts): a stake held, given back, won or lost. */
+function dareWords(r: LedgerRow, friends: Map<string, string>): string {
+  const item = typeof r.detail?.item === 'string' && isLineItem(r.detail.item) ? itemName(r.detail.item) : 'A dare'
+  const who = (k: string) => (typeof r.detail?.[k] === 'string' ? friends.get(r.detail[k] as string) : undefined) ?? 'a friend'
+  if (r.kind === 'stake') return typeof r.detail?.rider === 'string' ? `${item} for ${who('rider')} · stake held` : `${item} from ${who('from')} · stake held`
+  if (r.kind === 'pool') return `Chipped into ${who('rider')}’s thunderstorm`
+  if (r.kind === 'stake_back') return `${item} · stake back`
+  if (r.kind === 'dare_won') return `${item} · won${typeof r.detail?.from === 'string' ? ` from ${who('from')}` : ''}`
+  return `${item} · lost${typeof r.detail?.to === 'string' ? ` to ${who('to')}` : ''}`
+}
+
+/** A stake held: on a bet, the crew book, or a friend's hype train. */
+function stakeWords(r: LedgerRow): string {
+  if (r.ref.startsWith('stake:hype:')) return 'On a friend’s hype train · held'
+  if (r.ref.startsWith('stake:crewbet:')) return 'On the crew race · held'
+  const kind = r.detail?.kind
+  return kind === 'call' ? 'Called a shot · held' : kind === 'bounty' ? 'Into a bounty · held' : 'On a head to head · held'
 }
 
 function Ledger() {
@@ -371,7 +414,7 @@ function Ledger() {
             {ledger.map((r) => (
               <li key={r.id} className="flex items-center gap-3 py-2 text-sm">
                 <span className="w-16 shrink-0 text-xs text-ink-faint">{shortDay(r.dated ?? r.at)}</span>
-                <span className="min-w-0 flex-1 truncate">{rowWords(r, names, friends)}</span>
+                <span className="min-w-0 flex-1 truncate">{rowWords(r, names, friends, bookShown())}</span>
                 <HogAmount n={r.amount} sign coin={false} className={cn('text-base', r.amount > 0 ? 'text-good' : r.amount < 0 ? 'text-bad' : 'text-ink-dim')} />
               </li>
             ))}

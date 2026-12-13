@@ -132,6 +132,11 @@ export const WatchHelloSchema = z.object({
    * before the tray, which never plays them: the tray says so rather than letting anyone pay for nothing.
    */
   gifts: z.boolean().optional(),
+  /**
+   * What's on the rider's hype train so far this ride (the database's sum, as the rider's app last heard it), so a
+   * watcher who joins after the first chip sees it. Left out with none, and by an app from before the hype train.
+   */
+  hype: z.number().int().min(0).max(1_000).optional(),
 })
 export type WatchHello = z.infer<typeof WatchHelloSchema>
 
@@ -228,7 +233,7 @@ export type WatcherSignal =
    * sent it, the item and what it cost (a tip's amount). An item this version doesn't know is still read, and left
    * unplayed.
    */
-  | { kind: 'gift'; id: string; from: string; item: string; amount: number }
+  | { kind: 'gift'; id: string; from: string; item: string; amount: number; pot?: number }
   /**
    * A dare (core/hogbucks/dares.ts), held by the database as it landed: who sent it (null: the storm, whose watchers are
    * `crowd`), the item, each side's stake, whether it's double, the rider's counter that met it (a rod sent it back, an
@@ -280,8 +285,9 @@ const SIGNAL = {
     .object({ id: Uuid, from: Uuid, body: z.string().max(CHEER_MAX).optional(), emote: z.string().max(24).optional() })
     .transform(({ id, from, body, emote }) => ({ kind: 'cheer' as const, id, from, body: body ?? null, emote: emote && isEmote(emote) ? emote : null })),
   gift: z
-    .object({ id: Uuid, from: Uuid, item: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/), amount: z.number().int().min(0).max(1_000_000) })
-    .transform(({ id, from, item, amount }) => ({ kind: 'gift' as const, id, from, item, amount })),
+    // `pot`: a hype train's pot with this chip in it (the database's own sum), left out for every other gift
+    .object({ id: Uuid, from: Uuid, item: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/), amount: z.number().int().min(0).max(1_000_000), pot: z.number().int().min(0).max(1_000_000).optional() })
+    .transform(({ id, from, item, amount, pot }) => ({ kind: 'gift' as const, id, from, item, amount, ...(pot !== undefined ? { pot } : {}) })),
 } as const
 
 /** A message read off the room, checked, or null for anything malformed or unknown (a newer version's). */

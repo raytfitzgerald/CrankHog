@@ -19,6 +19,7 @@ import type { DareResult } from '@cloud/hogbucks'
 import { CHEER_GAP_MS, cheerProblem, HERE_MS, WatchRoster, type DareRoom, type Emote, type WatchHeard, type WatchHello, type WatchTick } from '@core/community/watch'
 import { dareDef, isLineItem, momentOfItem } from '@core/hogbucks/dares'
 import { endMoment, MOMENT_OF, STORM_STRIKES, type DareMoment, type Moment } from '@core/hogbucks/moments'
+import { HYPE_ITEM } from '@core/hogbucks/hype'
 import { MUSTACHE_MS, SEND_GAP_MS, trayItem } from '@core/hogbucks/tray'
 import { entranceOf, rideOf } from '@core/hogbucks/sky'
 import { skyName } from '@core/community/watch-rides'
@@ -72,9 +73,11 @@ export interface WatchViewState extends SkyState {
   /** When this rider last dared this rider, ms (two minutes between, as the database holds it); when they joined the room. */
   daredAt: number
   joinedAt: number
+  /** What's gone on the rider's hype train this ride, as the room has heard it. */
+  hype: number
 }
 
-const IDLE: WatchViewState = { ...EMPTY_SKY, rider: null, status: 'idle', error: null, hello: null, tick: null, tickAt: 0, riderAvatar: null, highFived: null, open: true, mustacheUntil: null, complimentAt: null, swaps: 0, dares: null, daredAt: 0, joinedAt: 0 }
+const IDLE: WatchViewState = { ...EMPTY_SKY, rider: null, status: 'idle', error: null, hello: null, tick: null, tickAt: 0, riderAvatar: null, highFived: null, open: true, mustacheUntil: null, complimentAt: null, swaps: 0, dares: null, daredAt: 0, joinedAt: 0, hype: 0 }
 
 export const watchViewStore = createStore<WatchViewState>(() => ({ ...IDLE }))
 export const useWatchView = <T>(selector: (s: WatchViewState) => T): T => useStore(watchViewStore, selector)
@@ -212,7 +215,12 @@ function heard(h: WatchHeard): void {
       break
     case 'hello':
       for (const id of sig.hello.watchers) roster.here(id, true, now)
-      set({ hello: sig.hello })
+      {
+        // a watcher joining after the first chip: the hype train's pot as the rider's app has it (a new ride starts at 0)
+        const was = watchViewStore.getState()
+        const sameRide = was.hello?.seed === sig.hello.seed
+        set({ hello: sig.hello, hype: Math.max(sameRide ? was.hype : 0, sig.hello.hype ?? 0) })
+      }
       showWatchers()
       break
     case 'here': {
@@ -290,6 +298,15 @@ function heard(h: WatchHeard): void {
     case 'storm':
       break
     case 'gift': {
+      // a chip into the hype train: the coins fly to the rider, and the pot grows
+      if (sig.item === HYPE_ITEM) {
+        if (blocked.has(sig.from)) break
+        roster.here(sig.from, true, now)
+        const was = watchViewStore.getState()
+        set({ ...withMoment(was, { id: sig.id, kind: 'tip', from: sig.from, at: now, amount: sig.amount }, now), hype: sig.pot ?? was.hype + sig.amount })
+        showWatchers()
+        break
+      }
       // anyone's gift or prank, this rider's own too, landing on the rider's road; one this version doesn't know isn't played
       const item = trayItem(sig.item)
       if (!item || blocked.has(sig.from)) break

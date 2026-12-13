@@ -12,7 +12,7 @@ import { AvatarClock } from '@core/avatar/animate'
 import { type AvatarCard } from '@core/avatar/card'
 import { nightAt, SKY, SKY_LIGHTS } from '@core/avatar/figure'
 import { daysOut } from '@core/crew-race/card'
-import { BANNER_G, BANNER_H, BANNER_HEAD_TOP, BANNER_W, BEAM_BOX, bannerPhotos, bannerSpots, drawCrewBanner } from '@core/crew-race/scenes'
+import { BANNER_G, BANNER_H, BANNER_HEAD_TOP, BANNER_W, BEAM_BOX, bannerPhotos, bannerSpots, crewColour, drawCrewBanner } from '@core/crew-race/scenes'
 import { riderOf } from '@core/wardrobe'
 import { dateKey } from '@core/workout/schedule'
 import { patchSettings, useSettings } from '../../../stores/settings'
@@ -20,7 +20,7 @@ import { cn } from '../../../ui/cn'
 import { useNow } from '../../../ui/useNow'
 import { useReducedMotion } from '../../../ui/use-reduced-motion'
 import { friendLook } from '../../../wardrobe/friend-look'
-import type { BannerRider, CrewBanner3D } from './crew-banner-3d'
+import type { BannerHogbucks3D, BannerRider, CrewBanner3D } from './crew-banner-3d'
 import { quietly } from '../../../app/stale-build'
 import { paintArtWithPhotos, usePhotoHead } from '../../../wardrobe/photo-head'
 import { onFrame, seedOf } from './figure-loop'
@@ -29,6 +29,7 @@ import { GoldName } from '../../hogbucks/Flair'
 
 
 const pct = (x: number, of: number) => `${(x / of) * 100}%`
+const NONE: readonly string[] = []
 
 /** Why the 3D banner went back to pixels: it couldn't be drawn here, or its context was lost once it was up. */
 type Failed3D = 'failed' | 'lost'
@@ -51,12 +52,21 @@ export function CrewBanner({
   avatars,
   race,
   me,
+  crowned = NONE,
+  upgrades = NONE,
+  colourKey,
 }: {
   name: string
   riders: readonly { userId: string; name: string }[]
   avatars: ReadonlyMap<string, AvatarCard | null>
   race: { name: string; raceOn: string; startsAt: number } | null
   me: string | null
+  /** Who wears hog of the week's crown (core/hogbucks/crew-pot.ts CrewHogbucks.hogWeek.winners). */
+  crowned?: readonly string[]
+  /** What the crew pot bought for the banner (CrewItemId: the bunting, the boar, the sashes). */
+  upgrades?: readonly string[]
+  /** What the crew's colour (the bunting's and the sashes') comes from: its id, so a rename keeps it; the name otherwise. */
+  colourKey?: string
 }) {
   const canvas = useRef<HTMLCanvasElement | null>(null)
   const now = useNow(60_000)
@@ -86,6 +96,12 @@ export function CrewBanner({
   // a crew-mate riding as the secret rider wears its photo head, sharp over the pixels
   const photoHead = usePhotoHead(looks.find((l) => riderOf(l.jersey) === 'clav'))
   const night = nightAt(new Date(now))
+  // the crew's Hogbucks on the banner: the crown on hog of the week, and what the pot bought
+  const crownKey = crowned.join('|')
+  const upKey = upgrades.join('|')
+  const colour = crewColour(colourKey ?? name)
+  const crownedAt = useMemo(() => shown.map((r) => crowned.includes(r.userId)), [ids, crownKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const hog3d = useMemo((): BannerHogbucks3D => ({ crowned, upgrades, colour }), [crownKey, upKey, colour]) // eslint-disable-line react-hooks/exhaustive-deps
   // each crew-mate's own avatar clock (core/avatar/animate.ts), kept by id as the crew changes
   const [clocks] = useState(() => new Map<string, AvatarClock>())
   const clockFor = (id: string) => {
@@ -124,7 +140,7 @@ export function CrewBanner({
       if (reduced && still && !playing) return
       still = reduced && !playing
       const poses = ids.map((id) => clockFor(id).pose(t, reduced))
-      const art = drawCrewBanner(looks, night, poses, racing, photoHead)
+      const art = drawCrewBanner(looks, night, poses, racing, photoHead, { crowned: crownedAt, upgrades, colour, t, still: reduced })
       paintArtWithPhotos(canvas.current, art.px, art.w, art.h, photoHead ? bannerPhotos(looks, poses, racing) : [])
     }
     draw(performance.now())
@@ -133,7 +149,7 @@ export function CrewBanner({
       off()
       io?.disconnect()
     }
-  }, [looks, night, reduced, racing, ids, pixels, photoHead]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [looks, night, reduced, racing, ids, pixels, photoHead, crownedAt, upKey, colour]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const spots = bannerSpots(shown.length, racing)
   const standing = useMemo(
@@ -150,6 +166,7 @@ export function CrewBanner({
       {three && (
         <Banner3D
           riders={standing}
+          hog={hog3d}
           night={night}
           reduced={reduced}
           onReady={(s) => {
@@ -273,6 +290,7 @@ const STARS = (() => {
  */
 function Banner3D({
   riders,
+  hog,
   night,
   reduced,
   onReady,
@@ -280,6 +298,7 @@ function Banner3D({
   hidden,
 }: {
   riders: readonly BannerRider[]
+  hog: BannerHogbucks3D
   night: number
   reduced: boolean
   onReady: (scene: CrewBanner3D | null) => void
@@ -290,10 +309,10 @@ function Banner3D({
   /** The canvas's own layer, over the sky's: a sun or moon put in as the light changes stays behind the arch. */
   const layer = useRef<HTMLDivElement>(null)
   const scene = useRef<CrewBanner3D | null>(null)
-  const latest = useRef({ riders, night })
+  const latest = useRef({ riders, night, hog })
   const told = useRef({ onReady, onFail })
   useLayoutEffect(() => {
-    latest.current = { riders, night }
+    latest.current = { riders, night, hog }
     told.current = { onReady, onFail }
   })
 
@@ -331,6 +350,7 @@ function Banner3D({
       if (!live) return s.dispose()
       scene.current = s
       s.setPaused(!onScreen)
+      s.setHogbucks(latest.current.hog)
       await s.setRiders(latest.current.riders)
       if (live) told.current.onReady(s)
     })().catch((e: unknown) => {
@@ -356,6 +376,9 @@ function Banner3D({
     })
   }, [riders])
   useEffect(() => scene.current?.setNight(night), [night])
+  useEffect(() => {
+    scene.current?.setHogbucks(hog)
+  }, [hog])
 
   const sky = night < 0.25 ? SKY.day : night < 0.75 ? SKY.dusk : SKY.night
   const h = HORIZON_AT * 100

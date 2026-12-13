@@ -3,6 +3,11 @@
 import type { DareResult, EarnResult, HogbucksCard, HogbucksMe, LedgerRow, MyDare, PaidRef, SendResult, WaitingRoast } from '@cloud/hogbucks'
 import type { Flair } from '@core/hogbucks/flair'
 import type { DareMode } from '@core/hogbucks/tray'
+import type { BetMetric, MyBets } from '@core/hogbucks/bets'
+import type { BigHog } from '@core/hogbucks/big-hog'
+import type { CrewHogbucks } from '@core/hogbucks/crew-pot'
+import type { MyHype } from '@core/hogbucks/hype'
+import type { RaceFinish } from '@core/hogbucks/race-finish'
 import type { Owned } from '@core/hogbucks/shop'
 import type { MyBoard, Showcase, SillyRoad } from '@core/hogbucks/silly'
 import type { CommunityOp } from '@shared/ipc/contract'
@@ -52,4 +57,22 @@ export const hogbucksCloud = {
   dareResult: (id: string, result: string) => call<{ status: string; won: number; capped: boolean }>({ op: 'hogbucksDareResult', id, result }),
   daresMine: (since: number) => call<MyDare[]>({ op: 'hogbucksDaresMine', since }),
   dareWire: () => call<boolean>({ op: 'hogbucksDareWire' }),
+  myBets: () => call<MyBets>({ op: 'hogbucksMyBets' }),
+  challenge: (other: string, metric: 'zone' | 'days' | 'longest' | 'ftp20', stake: number, key: string) => call<string>({ op: 'hogbucksChallenge', other, metric, stake, key }),
+  answerChallenge: (bet: string, accept: boolean) => call<void>({ op: 'hogbucksAnswerChallenge', bet, accept }),
+  postBounty: (crew: string, metric: 'zone' | 'kj', stake: number, key: string) => call<string>({ op: 'hogbucksPostBounty', crew, metric, stake, key }),
+  enterBounty: (bet: string) => call<void>({ op: 'hogbucksEnterBounty', bet }),
+  callShot: (metric: Extract<BetMetric, 'zone' | 'power'>, value: number, stake: number, crew: string | null, key: string) => call<string>({ op: 'hogbucksCallShot', metric, value, stake, crew, key }),
+  cancelBet: (bet: string) => call<void>({ op: 'hogbucksCancelBet', bet }),
+  settle: (bet: string) => call<string>({ op: 'hogbucksSettle', bet }),
+  setHouse: (on: boolean) => call<void>({ op: 'hogbucksSetHouse', on }),
+  bigHog: () => call<BigHog>({ op: 'hogbucksBigHog' }),
+  feedBigHog: (amount: number, key: string) => call<{ balance: number; total: number }>({ op: 'hogbucksFeedBigHog', amount, key }),
+  crew: (crew: string) => call<CrewHogbucks>({ op: 'hogbucksCrew', crew }),
+  crewDues: (crew: string, amount: number, key: string) => call<{ pot: number; balance: number }>({ op: 'hogbucksCrewDues', crew, amount, key }),
+  crewBuy: (crew: string, item: string, key: string) => call<{ pot: number }>({ op: 'hogbucksCrewBuy', crew, item, key }),
+  raceFinish: (race: string) => call<{ paid: number; reason?: string; details?: RaceFinish }>({ op: 'hogbucksRaceFinish', race }),
+  hypeChip: (rider: string, amount: number, lengthS: number | null, key: string) => call<{ pot: number; balance: number }>({ op: 'hogbucksHypeChip', rider, amount, lengthS, key }),
+  hypeSettle: (hype: string) => call<string>({ op: 'hogbucksHypeSettle', hype }),
+  myHype: () => call<MyHype | null>({ op: 'hogbucksMyHype' }),
 }

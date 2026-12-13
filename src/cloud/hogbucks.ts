@@ -9,6 +9,12 @@ import { readRates } from '@core/hogbucks/rates'
 import type { Owned } from '@core/hogbucks/shop'
 import type { DareMode } from '@core/hogbucks/tray'
 import { readMyBoards, readShowcase, readSillyRoad, type MyBoard, type Showcase, type SillyRoad } from '@core/hogbucks/silly'
+import { readMyBets, type BetMetric, type MyBets } from '@core/hogbucks/bets'
+import { readBigHog, type BigHog } from '@core/hogbucks/big-hog'
+import { readCrewHogbucks, type CrewHogbucks } from '@core/hogbucks/crew-pot'
+import { readMyHype, type MyHype } from '@core/hogbucks/hype'
+import { readRaceFinish } from '@core/hogbucks/race-finish'
+import type { RaceFinish } from '@core/hogbucks/race-finish'
 
 export interface HogbucksMe {
   /** When the rider began earning (the later of Hogbucks' start and their account's), ms. */
@@ -35,7 +41,31 @@ export interface HogbucksMe {
   held?: number
 }
 
-export type LedgerKind = 'earn' | 'clawback' | 'floor' | 'repay' | 'ftp' | 'hungry' | 'fed' | 'adjust' | 'buy' | 'burn' | 'send' | 'tip' | 'stake' | 'stake_back' | 'dare_won' | 'dare_lost' | 'pool'
+export type LedgerKind =
+  | 'earn'
+  | 'clawback'
+  | 'floor'
+  | 'repay'
+  | 'ftp'
+  | 'hungry'
+  | 'fed'
+  | 'adjust'
+  | 'buy'
+  | 'burn'
+  | 'send'
+  | 'tip'
+  // bets, the crew pot and side earnings (*_hogbucks_bets.sql)
+  | 'stake'
+  | 'refund'
+  | 'win'
+  | 'bighog'
+  | 'dues'
+  | 'side'
+  // dares (*_hogbucks_dares.sql)
+  | 'stake_back'
+  | 'dare_won'
+  | 'dare_lost'
+  | 'pool'
 
 export interface LedgerRow {
   id: number
@@ -154,7 +184,7 @@ export function readMe(v: unknown): HogbucksMe | null {
   }
 }
 
-const KINDS: readonly LedgerKind[] = ['earn', 'clawback', 'floor', 'repay', 'ftp', 'hungry', 'fed', 'adjust', 'buy', 'burn', 'send', 'tip', 'stake', 'stake_back', 'dare_won', 'dare_lost', 'pool']
+const KINDS: readonly LedgerKind[] = ['earn', 'clawback', 'floor', 'repay', 'ftp', 'hungry', 'fed', 'adjust', 'buy', 'burn', 'send', 'tip', 'stake', 'refund', 'win', 'bighog', 'dues', 'side', 'stake_back', 'dare_won', 'dare_lost', 'pool']
 
 export class HogbucksApi {
   constructor(
@@ -400,6 +430,106 @@ export class HogbucksApi {
   /** The boards the rider put on friends' roads in the last month, and whether each is still up. */
   async boardsMine(): Promise<MyBoard[]> {
     return readMyBoards(await this.rpc<unknown[]>('hogbucks_boards_mine'))
+  }
+
+  // ---- bets, the crew pot, the Big Hog and side earnings (*_hogbucks_bets.sql) -----------------------
+
+  /** The rider's bets: what they can stake, what's held, the house hog, every bet they're in, and what may settle now. */
+  async myBets(): Promise<MyBets> {
+    return readMyBets(await this.rpc<unknown>('hogbucks_my_bets'))
+  }
+
+  /** Challenges a friend to a head to head, once for this tap's `key`. */
+  async challenge(other: string, metric: BetMetric, stake: number, key: string): Promise<string> {
+    return this.rpc<string>('hogbucks_challenge', { p_other: other, p_metric: metric, p_stake: Math.round(stake), p_key: key })
+  }
+
+  /** Takes a friend's challenge (the stake held) or turns it down. */
+  async answerChallenge(bet: string, accept: boolean): Promise<void> {
+    await this.rpc('hogbucks_answer_challenge', { p_bet: bet, p_accept: accept })
+  }
+
+  /** Posts a bounty in a crew for next week, once for this tap's `key`. */
+  async postBounty(crew: string, metric: BetMetric, stake: number, key: string): Promise<string> {
+    return this.rpc<string>('hogbucks_post_bounty', { p_crew: crew, p_metric: metric, p_stake: Math.round(stake), p_key: key })
+  }
+
+  /** Enters a crew-mate's bounty with the same stake. */
+  async enterBounty(bet: string): Promise<void> {
+    await this.rpc('hogbucks_enter_bounty', { p_bet: bet })
+  }
+
+  /** Calls a shot before a workout, once for this tap's `key`; in a crew, a miss goes to its pot. */
+  async callShot(metric: BetMetric, value: number, stake: number, crew: string | null, key: string): Promise<string> {
+    return this.rpc<string>('hogbucks_call_shot', { p_metric: metric, p_value: value, p_stake: Math.round(stake), p_crew: crew, p_key: key })
+  }
+
+  /** Takes back a challenge nobody took, or a bounty nobody else entered. */
+  async cancelBet(bet: string): Promise<void> {
+    await this.rpc('hogbucks_cancel_bet', { p_bet: bet })
+  }
+
+  /** Asks the database to settle a bet it can (it decides; nothing said here counts). */
+  async settle(bet: string): Promise<string> {
+    return this.rpc<string>('hogbucks_settle', { p_bet: bet })
+  }
+
+  /** The house hog: 5 % of winnings to the Big Hog. */
+  async setHouse(on: boolean): Promise<void> {
+    await this.rpc('hogbucks_set_house', { p_on: on })
+  }
+
+  async bigHog(): Promise<BigHog> {
+    return readBigHog(await this.rpc<unknown>('hogbucks_big_hog'))
+  }
+
+  /** Feeds the Big Hog, once for this tap's `key`. */
+  async feedBigHog(amount: number, key: string): Promise<{ balance: number; total: number }> {
+    const r = (await this.rpc<Record<string, unknown>>('hogbucks_big_hog_feed', { p_amount: Math.round(amount), p_key: key })) ?? {}
+    return { balance: int(r.balance), total: int(r.total) }
+  }
+
+  /** A crew's Hogbucks: the pot, what it bought, hog of the week (worked out when due) and the bounties. */
+  async crew(crew: string): Promise<CrewHogbucks> {
+    return readCrewHogbucks(await this.rpc<unknown>('hogbucks_crew', { p_crew: crew }))
+  }
+
+  /** Chips into a crew's pot, once for this tap's `key`. */
+  async crewDues(crew: string, amount: number, key: string): Promise<{ pot: number; balance: number }> {
+    const r = (await this.rpc<Record<string, unknown>>('hogbucks_crew_dues', { p_crew: crew, p_amount: Math.round(amount), p_key: key })) ?? {}
+    return { pot: int(r.pot), balance: int(r.balance) }
+  }
+
+  /** The captain buys a crew thing from the pot, once for this tap's `key`. */
+  async crewBuy(crew: string, item: string, key: string): Promise<{ pot: number }> {
+    const r = (await this.rpc<Record<string, unknown>>('hogbucks_crew_buy', { p_crew: crew, p_item: item, p_key: key })) ?? {}
+    return { pot: int(r.pot) }
+  }
+
+  /**
+   * 500 for finishing the crew's race, once results are final and the database can back it with a paid workout; says
+   * what it paid or why not, and the finish as the smack board has it (the bike split, nothing of the workout).
+   */
+  async raceFinish(race: string): Promise<{ paid: number; reason?: string; details?: RaceFinish }> {
+    const r = (await this.rpc<Record<string, unknown>>('hogbucks_race_finish', { p_race: race })) ?? {}
+    const details = readRaceFinish(r.details)
+    return { paid: int(r.paid), ...(typeof r.reason === 'string' ? { reason: r.reason } : {}), ...(details ? { details } : {}) }
+  }
+
+  /** Chips into a friend's hype train from the watch tray, once for this tap's `key`. */
+  async hypeChip(rider: string, amount: number, lengthS: number | null, key: string): Promise<{ pot: number; balance: number }> {
+    const r = (await this.rpc<Record<string, unknown>>('hogbucks_hype_chip', { p_rider: rider, p_amount: Math.round(amount), p_length_s: lengthS, p_key: key })) ?? {}
+    return { pot: int(r.pot), balance: int(r.balance) }
+  }
+
+  /** Asks the database to settle a hype train once its ride is over. */
+  async hypeSettle(hype: string): Promise<string> {
+    return this.rpc<string>('hogbucks_hype_settle', { p_hype: hype })
+  }
+
+  /** The rider's own hype train this ride, or null. */
+  async myHype(): Promise<MyHype | null> {
+    return readMyHype(await this.rpc<unknown>('hogbucks_my_hype'))
   }
 
   /** A friend's meter, or null when they don't show it (or aren't a friend, or have none). */
