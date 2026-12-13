@@ -101,7 +101,8 @@ export interface EyewearLook {
 
 // The last of each list (cappuccino, tape, bat, plate67, sixseven, shark and croc, farming) are the brainrot set's, a
 // secret found by typing the word anywhere (core/rot/trigger.ts).
-export type HatKind = 'none' | 'party' | 'cone' | 'foil' | 'viking' | 'mullet' | 'chef' | 'devil' | 'top' | 'unicorn' | 'wizard' | 'crown' | 'halo' | 'cappuccino'
+// Hogbucks' shop adds its own (core/hogbucks/shop.ts): googly eyes stuck on the helmet.
+export type HatKind = 'none' | 'party' | 'cone' | 'foil' | 'viking' | 'mullet' | 'chef' | 'devil' | 'top' | 'unicorn' | 'wizard' | 'crown' | 'halo' | 'cappuccino' | 'googly'
 export type FaceKind = 'none' | 'handlebar' | '3d' | 'monocle' | 'beard' | 'lasers' | 'tape'
 export type BackKind = 'none' | 'baguette' | 'shell' | 'sword-wood' | 'sword' | 'cape' | 'jetpack' | 'twin' | 'egg' | 'greatsword' | 'wings' | 'legend' | 'bat'
 export type BitsKind = 'none' | 'streamers' | 'card' | 'flag' | 'balloon' | 'chicken' | 'cat' | 'stabilisers' | 'boombox' | 'pirate' | 'plate67'

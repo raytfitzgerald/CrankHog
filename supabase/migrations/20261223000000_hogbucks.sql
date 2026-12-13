@@ -166,10 +166,14 @@ begin
   if coalesce(withheld, 0) <= 0 then
     return 0;
   end if;
-  update public.hogbucks_wallets set owed = owed - withheld where user_id = p_user;
+  -- the row first: what's owed comes down only for a repayment that went in (one under the same ref already did)
   insert into public.hogbucks_ledger (user_id, kind, amount, dated, ref)
     values (p_user, 'repay', -withheld, p_dated, 'repay:' || p_ref)
     on conflict (user_id, ref) do nothing;
+  if not found then
+    return 0;
+  end if;
+  update public.hogbucks_wallets set owed = owed - withheld where user_id = p_user;
   return withheld;
 end $$;
 
@@ -467,10 +471,11 @@ begin
   end if;
   if total > moving then
     adjusted := true;
-    factor := moving / total;
+    -- `factor` holds the claimed total while each zone comes down by the one fraction moving / claimed
+    factor := total;
     total := 0;
     for i in 1..7 loop
-      z[i] := floor(z[i] * factor);
+      z[i] := floor(z[i] * moving / factor);
       total := total + z[i];
     end loop;
   end if;
@@ -489,7 +494,8 @@ begin
     adjusted := true;
     total := 0;
     for i in 1..7 loop
-      z[i] := round(z[i] * factor);
+      -- one fraction, not a factor worked out first: 3,600 s of which 3,000 uncovered is exactly 3,000
+      z[i] := floor(z[i] * (moving - covered) / moving);
       total := total + z[i];
     end loop;
   end if;

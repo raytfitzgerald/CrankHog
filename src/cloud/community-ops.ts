@@ -94,6 +94,16 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.hogbucks.ftp(op.key)
     case 'hogbucksCard':
       return api.hogbucks.card(op.userId)
+    case 'hogbucksPrices':
+      return api.hogbucks.prices()
+    case 'hogbucksOwned':
+      return api.hogbucks.owned()
+    case 'hogbucksBuy':
+      return api.hogbucks.buy(op.item, op.key)
+    case 'hogbucksUse':
+      return api.hogbucks.use(op.item, op.key)
+    case 'hogbucksBurn':
+      return api.hogbucks.burn(op.amount, op.key)
     case 'wave':
       return api.wave(op.to, op.back)
     case 'waves':

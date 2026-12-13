@@ -4,6 +4,7 @@
 // so nobody can edit their own.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { readRates } from '@core/hogbucks/rates'
+import type { Owned } from '@core/hogbucks/shop'
 
 export interface HogbucksMe {
   /** When the rider began earning (the later of Hogbucks' start and their account's), ms. */
@@ -28,7 +29,7 @@ export interface HogbucksMe {
   ftpPerWatt: number
 }
 
-export type LedgerKind = 'earn' | 'clawback' | 'floor' | 'repay' | 'ftp' | 'hungry' | 'fed' | 'adjust'
+export type LedgerKind = 'earn' | 'clawback' | 'floor' | 'repay' | 'ftp' | 'hungry' | 'fed' | 'adjust' | 'buy' | 'burn'
 
 export interface LedgerRow {
   id: number
@@ -95,7 +96,7 @@ export function readMe(v: unknown): HogbucksMe | null {
   }
 }
 
-const KINDS: readonly LedgerKind[] = ['earn', 'clawback', 'floor', 'repay', 'ftp', 'hungry', 'fed', 'adjust']
+const KINDS: readonly LedgerKind[] = ['earn', 'clawback', 'floor', 'repay', 'ftp', 'hungry', 'fed', 'adjust', 'buy', 'burn']
 
 export class HogbucksApi {
   constructor(
@@ -157,6 +158,35 @@ export class HogbucksApi {
   async ftp(key: string): Promise<{ paid: number; from?: number; to?: number; reason?: string }> {
     const r = (await this.rpc<Record<string, unknown>>('hogbucks_ftp', { p_key: key })) ?? {}
     return { paid: int(r.paid), ...(r.from != null ? { from: int(r.from) } : {}), ...(r.to != null ? { to: int(r.to) } : {}), ...(typeof r.reason === 'string' ? { reason: r.reason } : {}) }
+  }
+
+  /** The shop's price list as the database has it: [{ item, price }]. */
+  async prices(): Promise<{ item: string; price: number | null }[]> {
+    const rows = await this.rpc<{ item: string; price: number | null }[]>('hogbucks_price_list')
+    return (rows ?? []).filter((r) => typeof r.item === 'string').map((r) => ({ item: r.item, price: r.price === null ? null : int(r.price) }))
+  }
+
+  /** What the rider owns. */
+  async owned(): Promise<Owned[]> {
+    const rows = await this.rpc<{ item: string; uses: number; until: string | null }[]>('hogbucks_owned_list')
+    return (rows ?? []).filter((r) => typeof r.item === 'string').map((r) => ({ item: r.item, uses: int(r.uses), until: ms(r.until) }))
+  }
+
+  /** Buys one of an item, once for this tap's `key`; the database refuses below zero or what's already owned, in words. */
+  async buy(item: string, key: string): Promise<{ price: number; balance: number }> {
+    const r = (await this.rpc<Record<string, unknown>>('hogbucks_buy', { p_item: item, p_key: key })) ?? {}
+    return { price: int(r.price), balance: int(r.balance) }
+  }
+
+  /** Spends one use of an item, once for this tap's `key`; false when there's none left. */
+  async use(item: string, key: string): Promise<boolean> {
+    return (await this.rpc<boolean>('hogbucks_use', { p_item: item, p_key: key })) === true
+  }
+
+  /** Sets `amount` on fire, once for this tap's `key`. */
+  async burn(amount: number, key: string): Promise<{ balance: number }> {
+    const r = (await this.rpc<Record<string, unknown>>('hogbucks_burn', { p_amount: Math.round(amount), p_key: key })) ?? {}
+    return { balance: int(r.balance) }
   }
 
   /** A friend's meter, or null when they don't show it (or aren't a friend, or have none). */

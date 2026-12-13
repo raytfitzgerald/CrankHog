@@ -442,6 +442,11 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   }),
   z.object({ op: z.literal('hogbucksFtp'), key: z.string().min(1).max(200) }),
   z.object({ op: z.literal('hogbucksCard'), userId: Uuid }),
+  z.object({ op: z.literal('hogbucksPrices') }),
+  z.object({ op: z.literal('hogbucksOwned') }),
+  z.object({ op: z.literal('hogbucksBuy'), item: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/), key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) }),
+  z.object({ op: z.literal('hogbucksUse'), item: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/), key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) }),
+  z.object({ op: z.literal('hogbucksBurn'), amount: z.number().int().min(1).max(10_000_000), key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) }),
 ])
 export type CommunityOp = z.infer<typeof CommunityOpSchema>
 

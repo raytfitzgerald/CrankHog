@@ -300,6 +300,16 @@ export function drawHatExtra(a: Art, look: Look, hx: number, hy: number, t = 0):
       }
       return
     }
+    case 'googly': {
+      // the shop's googly eyes, stuck on the helmet's front over the real ones; the pupils wander
+      const roll = Math.round(Math.sin(t * 0.9) * 1.4)
+      for (const d of [-1, 1]) {
+        a.ellipse(hx + d * 6, top + 7, 4, 4, C.ink)
+        a.ellipse(hx + d * 6, top + 7, 3, 3, C.white)
+        a.ellipse(hx + d * 6 + roll, top + 8, 1, 1, C.ink)
+      }
+      return
+    }
   }
 }
 

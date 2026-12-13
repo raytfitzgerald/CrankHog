@@ -1,0 +1,217 @@
+// Hogbucks: the shop (Ray's picks, December 2026). Silly things only: nothing
+// in it changes physics, power, speed, race lines or FTP, ever, and the minutes
+// ladder, the dragon egg and the secrets are never sold (they stay earned).
+// Prices follow Ray's plan: under 1,000 as the mockup had them, 1,000 to 10,000
+// half again, over 10,000 doubled. The database holds the same prices
+// (`hogbucks_prices`, supabase/migrations/*_hogbucks_shop.sql, checked by a
+// test) and is what charges; these are what the shop shows until it reads them.
+//
+// An item is one of:
+// - wear: a wardrobe item (its `wardrobe` id), bought once and worn from the
+//   Wardrobe like anything else there;
+// - keep: bought once and kept (a cloud to watch from, a road pack, a title);
+// - use: bought and spent, one at a time (a pet treat, the hype man);
+// - timed: lasts `days` from when it's bought (a gold name);
+// - burn: any amount, set on fire for nothing.
+// An item shows only once it's `ready` in this build (drawn in 2D and 3D and
+// working), so the stack can land a shelf at a time; 2.x.0 ships with all of
+// them ready (a test lists what isn't).
+
+export type Shelf = 'bikes' | 'kit' | 'riders' | 'cloud' | 'road' | 'coach' | 'profile' | 'pets' | 'silly'
+export type ShopKind = 'wear' | 'keep' | 'use' | 'timed' | 'burn'
+
+export interface ShopItem {
+  /** Persisted key (the database's item and ownership rows): never rename. */
+  id: string
+  shelf: Shelf
+  name: string
+  /** A line for its card. */
+  blurb: string
+  /** Hogbucks; null for any amount. */
+  price: number | null
+  kind: ShopKind
+  /** The wardrobe item it opens (wear). */
+  wardrobe?: string
+  /** How long it lasts (timed). */
+  days?: number
+  /** Not in the iPhone build. */
+  noPhone?: true
+  /** Only once this secret is found (and kept out of notes, What's new and the README). */
+  secret?: 'mog'
+  /** Drawn and working in this build: for sale (the database's `active`, which a test keeps the same). */
+  ready: boolean
+}
+
+const S = (shelf: Shelf, id: string, name: string, price: number | null, kind: ShopKind, blurb: string, more: Partial<ShopItem> = {}): ShopItem => ({ id, shelf, name, price, kind, blurb, ready: false, ...more })
+
+export const SHELVES: readonly { id: Shelf; name: string; blurb: string }[] = [
+  { id: 'bikes', name: 'Bikes', blurb: 'Ride something stupid. Nothing here is any faster.' },
+  { id: 'kit', name: 'Kit', blurb: 'Costumes and bits. A separate shelf from the minutes ladder, which stays earned.' },
+  { id: 'riders', name: 'Riders', blurb: 'Be someone else entirely.' },
+  { id: 'cloud', name: 'Your cloud', blurb: 'What you watch your friends from.' },
+  { id: 'road', name: 'Your road', blurb: 'Weather and scenery for your own rides.' },
+  { id: 'coach', name: 'Coach', blurb: 'For the coach, and for bothering it.' },
+  { id: 'profile', name: 'Profile', blurb: 'What friends see.' },
+  { id: 'pets', name: 'Pets', blurb: 'For the pet that follows you.' },
+  { id: 'silly', name: 'Silly', blurb: 'Hogbucks for nothing at all.' },
+]
+
+export const SHOP: readonly ShopItem[] = [
+  // bikes: 2D and 3D, the rider's pose to match
+  S('bikes', 'bike-penny', 'Penny-farthing', 6_000, 'wear', 'A huge front wheel and a tiny back one. You sit up high.', { wardrobe: 'bike.penny' }),
+  S('bikes', 'bike-tandem', 'Tandem', 9_000, 'wear', 'An empty back seat. Your pet rides it.', { wardrobe: 'bike.tandem' }),
+  S('bikes', 'bike-bmx', 'BMX', 3_750, 'wear', 'A tiny bike, knees up. Hops at the top of every climb.', { wardrobe: 'bike.bmx' }),
+  S('bikes', 'bike-cruiser', 'Beach cruiser', 4_500, 'wear', 'Swept-back bars and a basket carrying your pet or a baguette.', { wardrobe: 'bike.cruiser' }),
+  S('bikes', 'bike-recumbent', 'Recumbent', 5_250, 'wear', 'Lying back, feet first, a little flag on a pole.', { wardrobe: 'bike.recumbent' }),
+  S('bikes', 'bike-unicycle', 'Unicycle', 7_500, 'wear', 'No handlebars, so the arms are out for balance.', { wardrobe: 'bike.unicycle' }),
+  S('bikes', 'bike-cart', 'Shopping cart', 4_500, 'wear', 'Sitting in the trolley, pedalling a bodged crank. One wheel squeaks.', { wardrobe: 'bike.cart' }),
+  S('bikes', 'bike-chair', 'Office chair', 5_250, 'wear', 'A rolling desk chair, pushed along in time with your cadence.', { wardrobe: 'bike.chair' }),
+  S('bikes', 'bike-bigwheel', 'Big Wheel', 3_750, 'wear', 'A plastic trike, knees to chin.', { wardrobe: 'bike.bigwheel' }),
+  S('bikes', 'bike-mower', 'Ride-on mower', 9_000, 'wear', 'Leaves a freshly cut stripe in the verge.', { wardrobe: 'bike.mower' }),
+  S('bikes', 'bike-horse', 'Horse', 12_000, 'wear', 'The gallop follows your cadence and the mane streams.', { wardrobe: 'bike.horse' }),
+  S('bikes', 'bike-hover', 'Hoverboard', 13_500, 'wear', 'Floats with a faint glow while your legs pump at thin air.', { wardrobe: 'bike.hover' }),
+  S('bikes', 'bike-rocket', 'Rocket bike', 24_000, 'wear', 'The flame grows with your power and smokes over FTP.', { wardrobe: 'bike.rocket' }),
+  S('bikes', 'bike-tub', 'Bathtub on wheels', 10_500, 'wear', 'Trails bubbles, with a rubber duck on the rim.', { wardrobe: 'bike.tub' }),
+  S('bikes', 'bike-rickshaw', 'Rickshaw with Sir Loin', 13_500, 'wear', 'Sir Loin rides in the back, waving at the crowds.', { wardrobe: 'bike.rickshaw' }),
+  S('bikes', 'bike-gold', 'Gold-plated bike', 50_000, 'wear', 'Does nothing. Shines.', { wardrobe: 'bike.gold' }),
+  S('bikes', 'bike-warhog', 'Ride the Hog', 250_000, 'wear', 'A giant war hog instead of a bike. The top flex.', { wardrobe: 'bike.warhog' }),
+  // kit: costumes are jersey patterns painted over the rider; the rest are extras
+  S('kit', 'kit-tourist', 'Tourist', 3_750, 'wear', 'Bum bag, socks with sandals, a bucket hat and a camera.', { wardrobe: 'jersey.tourist' }),
+  S('kit', 'kit-farmer', 'Farmer', 3_750, 'wear', 'Dungarees, a straw hat and a pitchfork on the back.', { wardrobe: 'jersey.farmer' }),
+  S('kit', 'kit-suit', 'Business casual', 3_750, 'wear', 'A tie that flaps in the wind and a briefcase on the rack.', { wardrobe: 'jersey.suit' }),
+  S('kit', 'kit-banana', 'Banana suit', 2_250, 'wear', 'Full peel, the stalk sticking out of the helmet.', { wardrobe: 'jersey.banana' }),
+  S('kit', 'kit-hotdog', 'Hot dog suit', 2_250, 'wear', 'Bun and mustard. The mustard drips in the red line.', { wardrobe: 'jersey.hotdog' }),
+  S('kit', 'kit-dino', 'Inflatable dinosaur', 4_500, 'wear', 'The tiny arms can’t reach the bars, so they flap.', { wardrobe: 'jersey.dino' }),
+  S('kit', 'kit-astro', 'Astronaut', 6_000, 'wear', 'Visor, backpack, a tether trailing behind.', { wardrobe: 'jersey.astro' }),
+  S('kit', 'kit-jester', 'Jester', 3_750, 'wear', 'Bells jingle in time with your cadence.', { wardrobe: 'jersey.jester' }),
+  S('kit', 'kit-hogsuit', 'Hog costume', 4_500, 'wear', 'Dress as a hog. Brown, because only Sir Loin is pink.', { wardrobe: 'jersey.hogsuit' }),
+  S('kit', 'kit-chef', 'Chef', 3_000, 'wear', 'A tall hat, an apron and a whisk in the bottle cage.', { wardrobe: 'jersey.chef' }),
+  S('kit', 'kit-lifeguard', 'Lifeguard', 2_700, 'wear', 'Whistle, red shorts, zinc on the nose.', { wardrobe: 'jersey.lifeguard' }),
+  S('kit', 'kit-cape', 'Superhero cape', 900, 'wear', 'Billows harder the faster you go.', { wardrobe: 'back.hero-cape' }),
+  S('kit', 'kit-duckhat', 'Rubber duck on the helmet', 400, 'wear', 'Wobbles on every bump.', { wardrobe: 'hat.duck' }),
+  S('kit', 'kit-propeller', 'Propeller beanie', 500, 'wear', 'A big striped beanie whose propeller spins with speed.', { wardrobe: 'hat.beanie' }),
+  S('kit', 'kit-googly', 'Googly eyes', 300, 'wear', 'Stuck on the helmet. They roll around on every bump.', { wardrobe: 'hat.googly', ready: true }),
+  S('kit', 'kit-foamfinger', 'Giant foam finger', 600, 'wear', 'Waves at your watchers instead of a hand.', { wardrobe: 'bits.foam-finger' }),
+  // riders
+  S('riders', 'body-clav', 'Clav as your rider', 6_767, 'wear', 'The dumbest purchase in the app.', { wardrobe: 'jersey.clav', secret: 'mog', noPhone: true }),
+  S('riders', 'body-skeleton', 'Skeleton rider', 7_500, 'wear', 'All bones. The jaw rattles on bumps.', { wardrobe: 'jersey.skeleton' }),
+  S('riders', 'body-hog', 'Hog rider', 12_000, 'wear', 'You become a brown hog on a bike.', { wardrobe: 'jersey.hog-rider' }),
+  // your cloud, while you watch
+  S('cloud', 'cloud-storm', 'Storm cloud', 500, 'keep', 'Your watching cloud turns grey and rumbles when you cheer.'),
+  S('cloud', 'cloud-tub', 'Hot tub', 3_000, 'keep', 'Watch from a bubbling hot tub in the sky.'),
+  S('cloud', 'cloud-blimp', 'Blimp', 3_750, 'keep', 'A little blimp with your name on the side.'),
+  S('cloud', 'cloud-ufo', 'UFO', 6_000, 'keep', 'Gifts come down a tractor beam.'),
+  S('cloud', 'cloud-throne', 'Floating throne', 11_250, 'keep', 'For people who watch more than they ride.'),
+  S('cloud', 'entrance-lightning', 'Lightning entrance', 600, 'keep', 'You arrive in a flash.'),
+  S('cloud', 'entrance-parachute', 'Parachute entrance', 600, 'keep', 'You float down under a canopy.'),
+  S('cloud', 'entrance-rocket', 'Rocket entrance', 600, 'keep', 'You blast in from below.'),
+  S('cloud', 'entrance-rainbow', 'Rainbow entrance', 600, 'keep', 'You slide in down a rainbow (blue, not pink).'),
+  // your road
+  S('road', 'road-snow', 'Snow', 800, 'keep', 'Snow on your own road.'),
+  S('road', 'road-rain', 'Rain', 800, 'keep', 'Rain on your own road.'),
+  S('road', 'road-fog', 'Fog', 800, 'keep', 'Fog on your own road.'),
+  S('road', 'road-sandstorm', 'Sandstorm', 800, 'keep', 'A sandstorm on your own road.'),
+  S('road', 'road-meteors', 'Meteor shower', 800, 'keep', 'A meteor shower over your own road.'),
+  S('road', 'road-sunset', 'Forever sunset', 1_500, 'keep', 'Golden hour all ride long.'),
+  S('road', 'road-crowd', 'Crowds on the climbs', 2_250, 'keep', 'Fans on the steep bits, with signs naming your friends.'),
+  S('road', 'road-mariachi', 'Mariachi band', 1_800, 'keep', 'They play you over every summit.'),
+  S('road', 'road-fireworks', 'Fireworks', 600, 'keep', 'A burst over the road for every work interval you finish.'),
+  S('road', 'road-moon', 'Moon surface', 3_000, 'keep', 'Craters, Earth in the sky, slow-motion dust.'),
+  // coach
+  S('coach', 'coach-bribe', 'Bribe your coach', 500, 'use', 'The coach skips today’s workout, and tells your crew you paid.'),
+  S('coach', 'coach-tracksuit', 'Coach tracksuit', 500, 'keep', 'For the coach in the Home infield.'),
+  S('coach', 'coach-toga', 'Coach toga', 500, 'keep', 'For the coach in the Home infield.'),
+  S('coach', 'coach-santa', 'Coach Santa suit', 500, 'keep', 'For the coach in the Home infield.'),
+  S('coach', 'coach-lifeguard', 'Coach lifeguard', 500, 'keep', 'For the coach in the Home infield.'),
+  S('coach', 'coach-golfcart', 'Coach’s golf cart', 2_250, 'keep', 'The infield coach drives about in it.'),
+  S('coach', 'coach-hotdogcart', 'Coach’s hot dog cart', 2_250, 'keep', 'The infield coach sells hot dogs from it.'),
+  S('coach', 'coach-segway', 'Coach’s Segway', 2_250, 'keep', 'The infield coach glides about on it.'),
+  S('coach', 'coach-hype', 'Hype man', 100, 'use', 'Your coach shouts twice as much for one ride.'),
+  S('coach', 'coach-roast', 'Coach roast', 200, 'use', 'Your coach roasts a friend mid-ride, and they see who paid.'),
+  // profile
+  S('profile', 'title-duke', 'Title: Duke of Zone 2', 1_500, 'keep', 'Under your name, where friends see it.'),
+  S('profile', 'title-certified', 'Title: Certified Hog', 1_500, 'keep', 'Under your name, where friends see it.'),
+  S('profile', 'title-sir', 'Title: Sir Pedals-a-Lot', 1_500, 'keep', 'Under your name, where friends see it.'),
+  S('profile', 'frame-gold', 'Gold frame', 2_250, 'keep', 'Round your face on your profile.'),
+  S('profile', 'frame-wood', 'Wood frame', 2_250, 'keep', 'Round your face on your profile.'),
+  S('profile', 'frame-fire', 'Pixel fire frame', 2_250, 'keep', 'Round your face on your profile.'),
+  S('profile', 'gold-name', 'Gold name', 3_000, 'timed', 'Your name in gold everywhere friends see it, for 30 days.', { days: 30 }),
+  S('profile', 'wave-dab', 'Wave: dab', 400, 'keep', 'For the wave toast and your hands-free wave.'),
+  S('profile', 'wave-salute', 'Wave: salute', 400, 'keep', 'For the wave toast and your hands-free wave.'),
+  S('profile', 'wave-flex', 'Wave: flex', 400, 'keep', 'For the wave toast and your hands-free wave.'),
+  S('profile', 'wave-moonwalk', 'Wave: moonwalk', 400, 'keep', 'For the wave toast and your hands-free wave.'),
+  S('profile', 'wave-fingerguns', 'Wave: finger guns', 400, 'keep', 'For the wave toast and your hands-free wave.'),
+  S('profile', 'stickers-1', 'Sticker pack', 300, 'keep', 'New pixel stickers for the smack board and watching emotes.'),
+  S('profile', 'crew-banner', 'Crew banner upgrade', 7_500, 'keep', 'Bought by the captain from the crew pot: an animated banner.'),
+  // pets
+  S('pets', 'pet-treat', 'Pet treat', 50, 'use', 'Your pet does a happy trick at the start of your next ride.'),
+  S('pets', 'pet-tricks', 'Pet tricks', 800, 'keep', 'Backflips, fetch and a victory howl at the end of intervals.'),
+  S('pets', 'pet-hat', 'Pet hat', 300, 'keep', 'A tiny helmet for the dog, a crown for the dragon.'),
+  // silly
+  S('silly', 'burn', 'The burn pile', null, 'burn', 'Set Hogbucks on fire for nothing.', { ready: true }),
+  S('silly', 'big-hog', 'Feed the Big Hog', null, 'burn', 'The whole community feeds one giant hog. Big enough, and everyone unlocks something.'),
+  S('silly', 'well', 'Wishing well', 25, 'use', 'Toss in a coin and your coach reads you a fortune.'),
+  S('silly', 'star', 'Name a star', 20_000, 'keep', 'A star with your name in the Pixel Road’s night sky, for every rider.'),
+  S('silly', 'statue', 'A statue of you', 100_000, 'keep', 'Your rider in bronze, somewhere on a journey everyone rides past.'),
+  S('silly', 'billboard', 'Billboard on a friend’s road', 500, 'timed', 'Your words on their Pixel Road for a week. Word filter, reportable, removable.', { days: 7 }),
+  S('silly', 'hill', 'Name a hill', 3_000, 'keep', 'Rename a climb on your crew’s journey.'),
+  S('silly', 'toilet', 'Golden toilet trophy', 30_000, 'keep', 'Sits on your profile. It means nothing.'),
+]
+
+export const shopItem = (id: string): ShopItem | undefined => SHOP.find((i) => i.id === id)
+
+/** The shop item that opens a wardrobe item, if any. */
+export const shopItemForWardrobe = (wardrobeId: string): ShopItem | undefined => SHOP.find((i) => i.wardrobe === wardrobeId)
+
+/** What the rider owns, as the database says (hogbucks_owned). */
+export interface Owned {
+  item: string
+  /** Uses left (use items). */
+  uses: number
+  /** When it runs out, ms (timed items). */
+  until: number | null
+}
+
+/** Whether `item` is the rider's now: bought once, uses left, or still running. */
+export function owns(owned: readonly Owned[], item: string, now: number): boolean {
+  const o = owned.find((x) => x.item === item)
+  if (!o) return false
+  const i = shopItem(item)
+  if (i?.kind === 'use') return o.uses > 0
+  if (i?.kind === 'timed') return o.until !== null && o.until > now
+  return true
+}
+
+/**
+ * What stops a purchase, in the shop's words, or null when it can go ahead. Never below zero from buying (Ray's rule),
+ * and nothing while a deleted workout is still owed for (`owed`: it isn't the rider's to spend).
+ */
+export function buyProblem(item: ShopItem, price: number | null, balance: number, owned: readonly Owned[], now: number, owed = 0): string | null {
+  if (owed > 0) return `You owe ${owed.toLocaleString('en-US')} from a deleted workout. Your next workouts pay it off first.`
+  if (item.kind === 'burn') return null
+  if (price === null) return 'That isn’t for sale.'
+  if ((item.kind === 'wear' || item.kind === 'keep') && owns(owned, item.id, now)) return 'Already yours.'
+  if (balance < 0) return 'You lost a dare. Earn it back before you buy anything.'
+  if (balance < price) return `${(price - balance).toLocaleString('en-US')} to go`
+  return null
+}
+
+/** Items the shop shows: ready, the secret found where there is one, and not on the iPhone where they're left off it. */
+export function shopShows(i: ShopItem, opts: { phone: boolean; secrets: readonly string[] }): boolean {
+  if (!i.ready) return false
+  if (i.noPhone && opts.phone) return false
+  if (i.secret && !opts.secrets.includes(i.secret)) return false
+  return true
+}
+
+/** The prices the database sent, by item, over the shop's own. */
+export function readPrices(rows: unknown): Map<string, number | null> {
+  const out = new Map<string, number | null>(SHOP.map((i) => [i.id, i.price]))
+  if (!Array.isArray(rows)) return out
+  for (const r of rows) {
+    if (!r || typeof r !== 'object') continue
+    const { item, price } = r as { item?: unknown; price?: unknown }
+    if (typeof item === 'string' && out.has(item) && (price === null || (typeof price === 'number' && Number.isFinite(price) && price >= 0))) out.set(item, price as number | null)
+  }
+  return out
+}

@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { MINUTES_FROM, MOG_SECRET, resolveBody, resolveLook, wornOutfit } from '@core/wardrobe'
 import { currentProfile, DEFAULT_WEIGHT_KG, ftpHistory } from '../db/athlete-repo'
@@ -7,12 +7,17 @@ import { isNative } from '../platform/native'
 import { useSettings } from '../stores/settings'
 import { chosenOutfit, freshUnlocks, WARDROBE_ACCENT, wardrobeStore } from './store'
 import { finishingRide, unlocksOf } from './unlock-data'
+import { useHogbucks } from '../hogbucks/store'
+import { boughtWardrobe } from '../hogbucks/shop'
 
 // Keeps the wardrobe store in step with the rider's rides, journeys and
 // settings. Mounted once, at the root; draws nothing.
 
 export function WardrobeSync() {
   const wardrobe = useSettings((s) => s.wardrobe)
+  // what the rider has bought with Hogbucks opens in the wardrobe too (the `bought` unlock)
+  const owned = useHogbucks((s) => s.owned)
+  const bought = useMemo(() => boughtWardrobe(owned), [owned])
   const base = useLiveQuery(async () => {
     const [rides, ftp, profile, finished, others] = await Promise.all([
       db().rides.toArray(),
@@ -30,7 +35,7 @@ export function WardrobeSync() {
     if (!base) return
     const { sex: profileSex, ...rest } = base
     // the brainrot set never opens on the iPhone, where its word does nothing (core/wardrobe/secret.ts)
-    const data = { ...rest, secrets: isNative() ? wardrobe.secrets.filter((s) => s !== MOG_SECRET) : wardrobe.secrets }
+    const data = { ...rest, secrets: isNative() ? wardrobe.secrets.filter((s) => s !== MOG_SECRET) : wardrobe.secrets, bought }
     const unlocks = unlocksOf(data)
     const worn = wornOutfit(chosenOutfit(wardrobe), unlocks.unlocked)
     const body = resolveBody(wardrobe, profileSex)
@@ -40,7 +45,7 @@ export function WardrobeSync() {
     const next = resolveLook(worn, WARDROBE_ACCENT, body, unlocks.minutes)
     const look = JSON.stringify(next) === JSON.stringify(prev.look) ? prev.look : next
     wardrobeStore.setState({ data, unlocks, worn, look, fresh: freshUnlocks(unlocks, wardrobe.seen) })
-  }, [base, wardrobe])
+  }, [base, wardrobe, bought])
 
   return null
 }

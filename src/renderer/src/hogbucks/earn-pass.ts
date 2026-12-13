@@ -22,6 +22,7 @@ import { pushToast } from '../stores/ride'
 import { hogbucksCloud } from './client'
 import { hogbucksStore } from './store'
 import { payZonesNow, rememberSeen } from './zone-inputs'
+import { refreshShop } from './shop'
 
 const MEMORY_KEY = profileKey('crankhog.hogbucks.pass')
 
@@ -157,6 +158,8 @@ async function pass(fresh: boolean): Promise<void> {
   const after = await hogbucksCloud.me(true)
   if (after) hogbucksStore.setState({ me: after })
   if (paidAny || fresh) await refreshLedger()
+  // what the rider owns, once a launch at least: the wardrobe opens what's been bought (the `bought` unlock)
+  if (paidAny || fresh || hogbucksStore.getState().prices === null) await refreshShop()
 }
 
 /** The newest page of the piggy bank's list. */
