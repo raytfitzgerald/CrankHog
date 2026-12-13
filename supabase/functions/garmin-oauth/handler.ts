@@ -1,11 +1,15 @@
 // CrankHog's Garmin Connect server: the only place CrankHog's Garmin client
 // secret is used and Garmin tokens are kept (Garmin's rules: the code swap and
-// refreshes happen on a server, never in an app). Three doors:
+// refreshes happen on a server, never in an app). Four doors:
 //
-// - POST { op: 'start' | 'disconnect' | 'sendWorkout' | 'removeWorkout' | 'sendCourse' | 'removeCourse' } from
-//   a signed-in rider's app (its CrankHog session in Authorization). Start makes
-//   a PKCE verifier, keeps it here, and answers with Garmin's consent page to
-//   open. Disconnect tells Garmin (DELETE registration, refreshing the token
+// - POST { op: 'start' | 'finish' | 'disconnect' | 'sendWorkout' | 'removeWorkout' | 'sendCourse' |
+//   'removeCourse' } from a signed-in rider's app (its CrankHog session in
+//   Authorization; any origin may ask, CORS being open, since the session is the
+//   key). Start makes a PKCE verifier, keeps it here, and answers with Garmin's
+//   consent page to open (ten sign-ins an hour at most). Finish links the
+//   account a callback parked, with the one-time claim the rider's browser was
+//   given, only for the CrankHog account that started it: a consent link sent to
+//   someone else never links their Garmin to the sender. Disconnect tells Garmin (DELETE registration, refreshing the token
 //   first when it's stale) and deletes the tokens, the activities and the
 //   rider's synced copies. sendWorkout puts a workout the app built
 //   (core/workout/garmin-workout.ts) in the rider's Garmin Connect and on its
@@ -13,10 +17,16 @@
 //   before when given its id; removeWorkout takes one sent before away;
 //   sendCourse and removeCourse do the same for a route (Courses API,
 //   core/routes/garmin-course.ts), which Garmin syncs to the rider's devices.
+//   Each workout sent names what it's for (`key`), and one Garmin workout is
+//   kept per key (garmin_workouts), so two devices never leave two.
 // - GET /callback, where Garmin sends the rider's browser back: the code is
-//   swapped for tokens (in Vault, never sent to an app), the rider's Garmin id
-//   and permissions are read, and the browser goes on to crankhog.app/garmin/.
-// - POST /webhook, where Garmin pushes activities, their details,
+//   swapped for tokens (parked in Vault under the sign-in, never sent to an
+//   app), the rider's Garmin id and permissions are read, and the browser goes on
+//   to crankhog.app/garmin/ with a one-time claim in the URL's fragment (and the
+//   Mac app's loopback port, for the page to hand it over).
+// - POST /webhook/<GARMIN_WEBHOOK_SECRET>, the URL set in Garmin's API Tools,
+//   compared in constant time (the client id in Garmin's header isn't a secret:
+//   every consent link shows it), where Garmin pushes activities, their details,
 //   deregistrations and permission changes, and (Health API) each day's sleep,
 //   overnight HRV, resting heart rate, stress, Body Battery and VO2 max, of
 //   which a few numbers a day are kept (`healthRows`), and the one-time links to
@@ -26,7 +36,11 @@
 //   requires; the work carries on after (`defer`). Only the summary numbers of
 //   each activity are kept (core/sport/garmin-activity.ts `GarminSummary`):
 //   the details' samples are read for power, moving time and heart rate, and
-//   dropped, GPS and all.
+//   dropped, GPS and all. A deregistration or permission change is never taken
+//   on its word: Garmin is asked for the rider's permissions with their own
+//   token, and only its answer (or its refusal of the token) counts.
+// - POST /sweep/<GARMIN_WEBHOOK_SECRET>, called daily by pg_cron: ride files past
+//   their 30 days, or a rider's no longer connected, go, and old sign-ins.
 //
 // Plain web APIs only (Request, Response, fetch, crypto), so the tests run it
 // under Node; index.ts serves it on Supabase's Deno runtime. The database is
@@ -38,8 +52,10 @@ export interface GarminApp {
   clientSecret: string
   /** Where Garmin sends the browser back: exactly the OAuth redirect URL set in Garmin's developer portal. */
   callbackUrl: string
-  /** The page the browser lands on afterwards (crankhog.app/garmin/), with ?connected=1 or ?error=… */
+  /** The page the browser lands on afterwards (crankhog.app/garmin/), with ?finish=1#claim=… or ?error=… */
   doneUrl: string
+  /** The last part of the webhook's URL (and the sweep's), at least 32 characters; without it neither answers. */
+  webhookSecret?: string | null
 }
 
 export interface Db {
@@ -92,6 +108,8 @@ export interface Deps {
   /** Work that goes on after the answer (EdgeRuntime.waitUntil). */
   defer?: (work: Promise<unknown>) => void
   now?: () => number
+  /** Waiting for another call's refresh (tests make it instant). */
+  sleep?: (ms: number) => Promise<void>
 }
 
 const MAX_OP_BODY = 2_000
@@ -101,11 +119,20 @@ const MAX_WORKOUT_BODY = 1_000_000
 const MAX_PUSH_BODY = 40_000_000
 /** Refresh a token this close to its end (Garmin's advice: 600 s or more). */
 const REFRESH_EARLY_MS = 15 * 60_000
+/** Garmin users one push is read for, and pushes worked on at once. */
+const MAX_USERS_PER_PUSH = 500
+const PUSH_CONCURRENCY = 4
 
 export async function handle(req: Request, deps: Deps): Promise<Response> {
   const path = new URL(req.url).pathname.replace(/\/+$/, '')
+  // the web and iPhone apps call from a page: the browser asks first
+  if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
   if (path.endsWith('/callback')) return req.method === 'GET' ? callback(req, deps) : json(405, { message: 'GET only' })
-  if (path.endsWith('/webhook')) return req.method === 'POST' ? webhook(req, deps) : json(405, { message: 'POST only' })
+  const hook = /\/(webhook|sweep)(?:\/([^/]*))?$/.exec(path)
+  if (hook) {
+    if (req.method !== 'POST') return json(405, { message: 'POST only' })
+    return hook[1] === 'webhook' ? webhook(req, hook[2] ?? '', deps) : sweep(hook[2] ?? '', deps)
+  }
   if (req.method !== 'POST') return json(405, { message: 'POST only' })
   return op(req, deps)
 }
@@ -118,17 +145,22 @@ async function op(req: Request, deps: Deps): Promise<Response> {
   const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1]
   const user = jwt ? await db.user(jwt).catch(() => null) : null
   if (!user) return json(401, { message: 'Sign in to CrankHog first' })
-  const text = await req.text()
-  if (text.length > MAX_WORKOUT_BODY) return json(413, { message: 'Too big' })
-  let body: { op?: unknown; workout?: unknown; date?: unknown; replace?: unknown; workoutId?: unknown; course?: unknown; courseId?: unknown }
+  const text = await readCapped(req, MAX_WORKOUT_BODY)
+  if (text === null) return json(413, { message: 'Too big' })
+  let body: { op?: unknown; workout?: unknown; date?: unknown; replace?: unknown; workoutId?: unknown; course?: unknown; courseId?: unknown; key?: unknown; port?: unknown; claim?: unknown }
   try {
     body = JSON.parse(text) as typeof body
   } catch {
     return json(400, { message: 'Bad request' })
   }
+  if (!isPlain(body)) return json(400, { message: 'Bad request' })
   if (text.length > MAX_OP_BODY && body.op !== 'sendWorkout' && body.op !== 'sendCourse') return json(413, { message: 'Too big' })
   try {
-    if (body.op === 'start') return json(200, { url: await start(user, deps) })
+    if (body.op === 'start') {
+      const url = await start(user, body.port, deps)
+      return url ? json(200, { url }) : json(429, { message: 'Too many tries at connecting Garmin just now: wait a while and try again' })
+    }
+    if (body.op === 'finish') return await finish(user, body.claim, deps)
     if (body.op === 'disconnect') return json(200, await disconnect(user, deps))
     if (body.op === 'sendWorkout') return await sendWorkout(user, body, deps)
     if (body.op === 'removeWorkout') return await removeWorkout(user, body, deps)
@@ -151,7 +183,8 @@ async function trainingToken(user: string, deps: Deps): Promise<string | Respons
   const row = rows?.[0]
   if (!row) return json(409, { message: 'Garmin Connect isn’t connected' })
   const access = await usableToken(user, row, deps)
-  return access ?? json(401, { message: 'Garmin needs you to connect again: disconnect and connect Garmin Connect in Settings → Connections' })
+  if (access === false) return json(401, { message: 'Garmin needs you to connect again: disconnect and connect Garmin Connect in Settings → Connections' })
+  return access ?? json(502, { message: 'Garmin didn’t answer' })
 }
 
 /** Garmin's refusal in the rider's words (412: they didn't allow workouts, or courses; 429: too many today). */
@@ -170,8 +203,10 @@ async function garminRefused(res: Response, what: 'workout' | 'course' = 'workou
   return json(502, { message: `Garmin didn’t take the ${what}${detail}` })
 }
 
-async function sendWorkout(user: string, body: { workout?: unknown; date?: unknown; replace?: unknown }, deps: Deps): Promise<Response> {
-  const { urls = GARMIN_URLS } = deps
+const keyOf = (v: unknown): string | null => (typeof v === 'string' && v.length >= 1 && v.length <= 400 ? v : null)
+
+async function sendWorkout(user: string, body: { workout?: unknown; date?: unknown; replace?: unknown; key?: unknown }, deps: Deps): Promise<Response> {
+  const { urls = GARMIN_URLS, db } = deps
   const f = deps.fetch ?? fetch
   const w = body.workout
   if (!w || typeof w !== 'object' || Array.isArray(w) || typeof body.date !== 'string' || !DAY.test(body.date)) return json(400, { message: 'Bad request' })
@@ -180,9 +215,13 @@ async function sendWorkout(user: string, body: { workout?: unknown; date?: unkno
   const token = await trainingToken(user, deps)
   if (typeof token !== 'string') return token
   const auth = { authorization: `Bearer ${token}`, accept: 'application/json' }
-  // the copy sent before goes first, so a moved or changed session is one workout there, not two
-  if (isId(body.replace)) {
-    const old = await f(`${urls.workout}/${body.replace}`, { method: 'DELETE', headers: auth })
+  // the copy sent before goes first, so a moved or changed session is one workout there, not two: the one the app
+  // names, and the one this server has for the same key (another device may have sent it)
+  const key = keyOf(body.key)
+  const mapped = key ? await db.rpc<number | string | null>('garmin_workout_of', { p_user: user, p_key: key }) : null
+  const before = new Set([body.replace, mapped === null ? null : Number(mapped)].filter(isId))
+  for (const id of before) {
+    const old = await f(`${urls.workout}/${id}`, { method: 'DELETE', headers: auth })
     if (!old.ok && old.status !== 404) return garminRefused(old)
   }
   // Garmin fills in its own ids and estimates
@@ -192,7 +231,13 @@ async function sendWorkout(user: string, body: { workout?: unknown; date?: unkno
   const workoutId = ((await made.json()) as { workoutId?: unknown }).workoutId
   if (!isId(workoutId)) return json(502, { message: 'Garmin didn’t say which workout it made' })
   const placed = await f(urls.schedule, { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: JSON.stringify({ workoutId, date: body.date }) })
-  if (!placed.ok) return garminRefused(placed)
+  if (!placed.ok) {
+    // a workout off the calendar is no use to the rider, and the next try would leave another: it goes
+    await f(`${urls.workout}/${workoutId}`, { method: 'DELETE', headers: auth }).catch(() => undefined)
+    if (key) await db.rpc('garmin_set_workout', { p_user: user, p_key: key, p_workout: null }).catch(() => undefined)
+    return garminRefused(placed)
+  }
+  if (key) await db.rpc('garmin_set_workout', { p_user: user, p_key: key, p_workout: workoutId })
   const scheduleId = await placed
     .json()
     .then((b: unknown) => (b && typeof b === 'object' ? (b as { scheduleId?: unknown }).scheduleId : typeof b === 'number' ? b : null))
@@ -200,15 +245,20 @@ async function sendWorkout(user: string, body: { workout?: unknown; date?: unkno
   return json(200, { workoutId, scheduleId: isId(scheduleId) ? scheduleId : null })
 }
 
-async function removeWorkout(user: string, body: { workoutId?: unknown }, deps: Deps): Promise<Response> {
-  const { urls = GARMIN_URLS } = deps
+async function removeWorkout(user: string, body: { workoutId?: unknown; key?: unknown }, deps: Deps): Promise<Response> {
+  const { urls = GARMIN_URLS, db } = deps
   const f = deps.fetch ?? fetch
   if (!isId(body.workoutId)) return json(400, { message: 'Bad request' })
   const token = await trainingToken(user, deps)
   if (typeof token !== 'string') return token
-  const res = await f(`${urls.workout}/${body.workoutId}`, { method: 'DELETE', headers: { authorization: `Bearer ${token}` } })
-  // gone already (deleted in Garmin Connect) is gone
-  if (!res.ok && res.status !== 404) return garminRefused(res)
+  const key = keyOf(body.key)
+  const mapped = key ? await db.rpc<number | string | null>('garmin_workout_of', { p_user: user, p_key: key }) : null
+  for (const id of new Set([body.workoutId, mapped === null ? null : Number(mapped)].filter(isId))) {
+    const res = await f(`${urls.workout}/${id}`, { method: 'DELETE', headers: { authorization: `Bearer ${token}` } })
+    // gone already (deleted in Garmin Connect) is gone
+    if (!res.ok && res.status !== 404) return garminRefused(res)
+  }
+  if (key) await db.rpc('garmin_set_workout', { p_user: user, p_key: key, p_workout: null })
   return json(200, { removed: true })
 }
 
@@ -246,10 +296,13 @@ async function removeCourse(user: string, body: { courseId?: unknown }, deps: De
   return json(200, { removed: true })
 }
 
-async function start(user: string, { app, db, urls = GARMIN_URLS }: Deps): Promise<string> {
+/** Garmin's consent page, or null when this rider has started too many sign-ins lately. `port`: the Mac app's loopback port. */
+async function start(user: string, port: unknown, { app, db, urls = GARMIN_URLS }: Deps): Promise<string | null> {
   const verifier = randomToken(48)
   const state = randomToken(24)
-  await db.rpc('garmin_begin', { p_user: user, p_state: state, p_verifier: verifier })
+  const p = typeof port === 'number' && Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : null
+  const begun = await db.rpc<string>('garmin_begin', { p_user: user, p_state: state, p_verifier: verifier, p_port: p })
+  if (begun === 'too-many') return null
   const q = new URLSearchParams({
     response_type: 'code',
     client_id: app!.clientId,
@@ -259,6 +312,26 @@ async function start(user: string, { app, db, urls = GARMIN_URLS }: Deps): Promi
     state,
   })
   return `${urls.authorize}?${q.toString()}`
+}
+
+/**
+ * Links the Garmin account a callback parked, for the CrankHog account that started the sign-in, with the claim the
+ * finishing browser was handed (the landing page gives it to the Mac app's loopback, the web app's URL, or the rider
+ * types it). Any other account presenting it ends the sign-in, so a consent link sent to someone else gets the sender
+ * nothing.
+ */
+async function finish(user: string, claim: unknown, deps: Deps): Promise<Response> {
+  const code = typeof claim === 'string' ? claim.toUpperCase().replace(/[^A-Z0-9]/g, '') : ''
+  if (!new RegExp(`^[${CLAIM_ALPHABET}]{${CLAIM_LENGTH}}$`).test(code)) return json(400, { message: 'That code isn’t one CrankHog gave' })
+  const status = await deps.db.rpc<string>('garmin_finish', { p_user: user, p_claim_hash: await sha256Hex(code) })
+  if (status === 'ok' || status === 'switched') {
+    // another Garmin account in place of the one before: its ride files go with its activities and health
+    if (status === 'switched') await dropRideFiles(user, deps).catch(() => undefined)
+    return json(200, { connected: true, switched: status === 'switched' })
+  }
+  if (status === 'taken') return json(409, { message: 'That Garmin account is connected to another CrankHog account. Disconnect it there first' })
+  if (status === 'mismatch') return json(403, { message: 'This Garmin sign-in was started from another CrankHog account, so it wasn’t connected here. Connect from your own Settings → Connections' })
+  return json(410, { message: 'That sign-in has run out: connect Garmin Connect again' })
 }
 
 interface TokenRow {
@@ -279,7 +352,7 @@ async function disconnect(user: string, deps: Deps): Promise<{ connected: false;
   let garmin: 'removed' | 'not-reached' = 'not-reached'
   try {
     const access = await usableToken(user, row, deps)
-    if (access) {
+    if (typeof access === 'string') {
       const res = await f(urls.registration, { method: 'DELETE', headers: { authorization: `Bearer ${access}` } })
       // gone already (removed in Garmin Connect) counts as removed
       if (res.ok || res.status === 404) garmin = 'removed'
@@ -292,16 +365,53 @@ async function disconnect(user: string, deps: Deps): Promise<{ connected: false;
   return { connected: false, garmin }
 }
 
-/** An access token good for a while yet, refreshed (and the new pair kept) when it's near its end; null when it can't be. */
-async function usableToken(user: string, row: TokenRow, deps: Deps): Promise<string | null> {
+const fresh = (row: TokenRow, now: number) => !!row.access && (row.access_expires_at ? Date.parse(row.access_expires_at) : 0) - REFRESH_EARLY_MS > now
+const readTokens = async (user: string, db: Db) => (await db.rpc<TokenRow[]>('garmin_tokens', { p_user: user }))?.[0] ?? null
+
+/**
+ * An access token good for a while yet, refreshed (and the new pair kept) when it's near its end. False when Garmin
+ * won't refresh it (the rider removed CrankHog, or the refresh token ran out: they must connect again), null when it
+ * couldn't be had just now (Garmin unreachable). Refreshes take turns (garmin_lock_refresh): Garmin's refresh tokens
+ * rotate, so two calls refreshing with the same one would leave one of them, or the rider, locked out. A call that
+ * finds another refreshing waits for its new pair.
+ */
+async function usableToken(user: string, row: TokenRow, deps: Deps): Promise<string | null | false> {
+  const { db } = deps
   const now = (deps.now ?? Date.now)()
-  const expires = row.access_expires_at ? Date.parse(row.access_expires_at) : 0
-  if (row.access && expires - REFRESH_EARLY_MS > now) return row.access
-  if (!row.refresh) return null
-  const t = await tokenRequest(deps, { grant_type: 'refresh_token', refresh_token: row.refresh })
-  if (!t) return null
-  await deps.db.rpc('garmin_save_tokens', { p_user: user, ...tokenArgs(t, now) })
-  return t.access_token
+  if (fresh(row, now)) return row.access
+  if (!row.refresh) return false
+  if (!(await db.rpc<boolean>('garmin_lock_refresh', { p_user: user, p_seconds: 30 }))) {
+    const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
+    for (let i = 0; i < 20; i++) {
+      await sleep(500)
+      const r = await readTokens(user, db)
+      if (!r) return false
+      if (fresh(r, (deps.now ?? Date.now)())) return r.access
+    }
+    return null
+  }
+  try {
+    // refreshed while this call waited for the lock: that pair is the one
+    const r = await readTokens(user, db)
+    if (!r) return false
+    if (fresh(r, now)) return r.access
+    if (!r.refresh) return false
+    const t = await tokenRequest(deps, { grant_type: 'refresh_token', refresh_token: r.refresh })
+    if (t === 'refused') return false
+    if (!t) return null
+    // Garmin has turned the old refresh token over: the new pair must be kept, so try more than once
+    for (let i = 0; ; i++) {
+      try {
+        await db.rpc('garmin_save_tokens', { p_user: user, ...tokenArgs(t, now) })
+        break
+      } catch (e) {
+        if (i >= 2) throw e
+      }
+    }
+    return t.access_token
+  } finally {
+    await db.rpc('garmin_unlock_refresh', { p_user: user }).catch(() => undefined)
+  }
 }
 
 interface Tokens {
@@ -311,13 +421,17 @@ interface Tokens {
   refresh_token_expires_in?: number
 }
 
-/** POSTs to Garmin's token endpoint with the client id and secret as Basic auth (Garmin's OAuth 2.0 spec). */
-async function tokenRequest({ app, urls = GARMIN_URLS, fetch: f = fetch }: Deps, form: Record<string, string>): Promise<Tokens | null> {
+/**
+ * POSTs to Garmin's token endpoint with the client id and secret as Basic auth (Garmin's OAuth 2.0 spec). 'refused':
+ * Garmin said no to the grant itself (400 or 401: a code or refresh token no longer good); null: anything else.
+ */
+async function tokenRequest({ app, urls = GARMIN_URLS, fetch: f = fetch }: Deps, form: Record<string, string>): Promise<Tokens | 'refused' | null> {
   const res = await f(urls.token, {
     method: 'POST',
     headers: { authorization: `Basic ${btoa(`${app!.clientId}:${app!.clientSecret}`)}`, 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
     body: new URLSearchParams(form).toString(),
   })
+  if (res.status === 400 || res.status === 401) return 'refused'
   if (!res.ok) return null
   const t = (await res.json()) as Partial<Tokens>
   if (typeof t.access_token !== 'string' || typeof t.refresh_token !== 'string' || typeof t.expires_in !== 'number') return null
@@ -336,14 +450,14 @@ const tokenArgs = (t: Tokens, now: number) => ({
 async function callback(req: Request, deps: Deps): Promise<Response> {
   const { app, db, urls = GARMIN_URLS } = deps
   const f = deps.fetch ?? fetch
-  const done = (q: string) => (app ? redirect(`${app.doneUrl}?${q}`) : json(503, { message: 'Garmin Connect isn’t set up on this server' }))
+  const done = (q: string, fragment = '') => (app ? redirect(`${app.doneUrl}?${q}${fragment ? `#${fragment}` : ''}`) : json(503, { message: 'Garmin Connect isn’t set up on this server' }))
   if (!app) return done('')
   const p = new URL(req.url).searchParams
   const state = p.get('state') ?? ''
   if (!/^[A-Za-z0-9_-]{20,200}$/.test(state)) return done('error=expired')
-  let pending: { user_id: string; verifier: string }[]
+  let pending: { user_id: string; verifier: string; ret_port: number | null }[]
   try {
-    pending = await db.rpc<{ user_id: string; verifier: string }[]>('garmin_take', { p_state: state })
+    pending = await db.rpc<{ user_id: string; verifier: string; ret_port: number | null }[]>('garmin_take', { p_state: state })
   } catch {
     return done('error=server')
   }
@@ -354,16 +468,18 @@ async function callback(req: Request, deps: Deps): Promise<Response> {
   try {
     const now = (deps.now ?? Date.now)()
     const t = await tokenRequest(deps, { grant_type: 'authorization_code', code, code_verifier: sign.verifier, redirect_uri: app.callbackUrl })
-    if (!t) return done('error=garmin')
+    if (!t || t === 'refused') return done('error=garmin')
     const auth = { authorization: `Bearer ${t.access_token}`, accept: 'application/json' }
     const idRes = await f(urls.userId, { headers: auth })
     const garminUser = idRes.ok ? ((await idRes.json()) as { userId?: unknown }).userId : null
     if (typeof garminUser !== 'string' || !/^[A-Za-z0-9-]{1,100}$/.test(garminUser)) return done('error=garmin')
     const permRes = await f(urls.permissions, { headers: auth })
     const permissions = permRes.ok ? permissionsOf(await permRes.json()) : []
-    const linked = await db.rpc<string>('garmin_link', { p_user: sign.user_id, p_garmin_user: garminUser, p_permissions: permissions, ...tokenArgs(t, now) })
-    if (linked === 'taken') return done('error=taken')
-    return done('connected=1')
+    // parked, not linked: only the CrankHog account that started this may finish it, with the claim this browser gets
+    const claim = claimCode()
+    await db.rpc('garmin_park', { p_state: state, p_garmin_user: garminUser, p_permissions: permissions, p_claim_hash: await sha256Hex(claim), ...tokenArgs(t, now) })
+    const port = typeof sign.ret_port === 'number' && sign.ret_port >= 1024 && sign.ret_port <= 65535 ? sign.ret_port : null
+    return done('finish=1', `claim=${claim}${port ? `&port=${port}` : ''}`)
   } catch {
     return done('error=server')
   }
@@ -377,19 +493,23 @@ function permissionsOf(body: unknown): string[] {
 
 // Garmin's pushes ---------------------------------------------------------------------------------
 
-async function webhook(req: Request, deps: Deps): Promise<Response> {
+async function webhook(req: Request, given: string, deps: Deps): Promise<Response> {
   const { app, db } = deps
   if (!app) return json(503, { message: 'Garmin Connect isn’t set up on this server' })
-  // every push names the client it's for
+  if (!app.webhookSecret) return json(503, { message: 'Garmin’s pushes aren’t set up on this server (GARMIN_WEBHOOK_SECRET)' })
+  // the URL's secret is the key: only Garmin, whose API Tools hold it, knows it
+  if (!sameSecret(given, app.webhookSecret)) return json(404, { message: 'Not found' })
+  // and every push names the client it's for
   if (req.headers.get('garmin-client-id') !== app.clientId) return json(401, { message: 'Not for this client' })
-  const text = await req.text()
-  if (text.length > MAX_PUSH_BODY) return json(413, { message: 'Too big' })
-  let body: Record<string, unknown>
+  const text = await readCapped(req, MAX_PUSH_BODY)
+  if (text === null) return json(413, { message: 'Too big' })
+  let body: unknown
   try {
-    body = JSON.parse(text) as Record<string, unknown>
+    body = JSON.parse(text)
   } catch {
     return json(400, { message: 'Bad request' })
   }
+  if (!isPlain(body)) return json(400, { message: 'Bad request' })
   const work = processPush(body, db, deps)
   // Garmin wants its 200 before any processing; on Deno the work goes on after the answer
   if (deps.defer) deps.defer(work)
@@ -397,48 +517,112 @@ async function webhook(req: Request, deps: Deps): Promise<Response> {
   return json(200, {})
 }
 
-/** Everything one push asks for, one Garmin user at a time. Failures are logged (no rider data) and dropped: Garmin has its 200. */
+/** A Garmin user connected here, as one look-up a push finds them (garmin_links_of). */
+interface Link {
+  userId: string
+  permissions: string[]
+}
+
+/** Every Garmin user named, in one look-up: who they are here, and what they allowed. */
+async function linksOf(garminUsers: readonly string[], db: Db): Promise<Map<string, Link>> {
+  const out = new Map<string, Link>()
+  if (garminUsers.length === 0) return out
+  const rows = await db.rpc<{ garmin_user_id: string; user_id: string; permissions: string[] | null }[]>('garmin_links_of', { p_garmin_users: [...garminUsers] })
+  for (const r of rows ?? []) if (r && typeof r.garmin_user_id === 'string') out.set(r.garmin_user_id, { userId: r.user_id, permissions: r.permissions ?? [] })
+  return out
+}
+
+/**
+ * Everything one push asks for. Garmin users not connected here cost nothing past one look-up; the work goes a few at a
+ * time. Failures are logged (no rider data) and dropped: Garmin has its 200.
+ */
 export async function processPush(body: Record<string, unknown>, db: Db, deps: Partial<Deps> = {}): Promise<void> {
-  const tasks: Promise<unknown>[] = []
+  if (!isPlain(body)) return
+  const full = { ...deps, db } as Deps
+  const userOf = (x: Record<string, unknown>) => (typeof x.userId === 'string' && x.userId.length <= 100 ? x.userId : null)
+  const named = new Set<string>()
+  const lists = ['activities', 'manuallyUpdatedActivities', 'activityDetails', 'deregistrations', 'userPermissionsChange', 'activityFiles', ...HEALTH_LISTS]
+  for (const key of lists) for (const x of list(body[key])) {
+    const u = userOf(x)
+    if (u && named.size < MAX_USERS_PER_PUSH) named.add(u)
+  }
+  const links = await linksOf([...named], db)
+  if (links.size === 0) return
+  const tasks: (() => Promise<unknown>)[] = []
+
   const byUser = new Map<string, Record<string, unknown>[]>()
-  const add = (userId: unknown, row: Record<string, unknown> | null) => {
-    if (!row || typeof userId !== 'string') return
+  const add = (userId: string | null, row: Record<string, unknown> | null) => {
+    if (!row || !userId || !links.has(userId)) return
     byUser.set(userId, [...(byUser.get(userId) ?? []), row])
   }
-  for (const key of ['activities', 'manuallyUpdatedActivities'] as const) {
-    for (const a of list(body[key])) add(a.userId, summaryRow(a))
+  for (const key of ['activities', 'manuallyUpdatedActivities'] as const) for (const a of list(body[key])) add(userOf(a), summaryRow(a))
+  for (const d of list(body.activityDetails)) add(userOf(d), detailsRow(d))
+  for (const [userId, rows] of byUser) tasks.push(() => db.rpc('garmin_put_activities', { p_garmin_user: userId, p_rows: mergeBy(rows, 'activityId') }))
+
+  // a deregistration or permission change says only "ask Garmin": what it answers with the rider's own token counts
+  const ask = new Set<string>()
+  for (const x of [...list(body.deregistrations), ...list(body.userPermissionsChange)]) {
+    const u = userOf(x)
+    if (u && links.has(u)) ask.add(u)
   }
-  for (const d of list(body.activityDetails)) add(d.userId, detailsRow(d))
-  for (const [userId, rows] of byUser) tasks.push(db.rpc('garmin_put_activities', { p_garmin_user: userId, p_rows: mergeBy(rows, 'activityId') }))
-  const full = { ...deps, db } as Deps
-  // whose files a Garmin user's are, asked before the database forgets them
-  const owner = (garminUser: string) => (deps.files ? db.rpc<string | null>('garmin_user_of', { p_garmin_user: garminUser }).catch(() => null) : Promise.resolve(null))
-  for (const d of list(body.deregistrations)) {
-    if (typeof d.userId !== 'string') continue
-    const garminUser = d.userId
-    tasks.push(
-      owner(garminUser).then(async (uid) => {
-        await db.rpc('garmin_deregister', { p_garmin_user: garminUser })
-        if (uid) await dropRideFiles(uid, full)
-      }),
-    )
+  for (const u of ask) tasks.push(() => askGarmin(u, links.get(u)!, full))
+
+  if (deps.files) {
+    const files = new Map<string, Record<string, unknown>[]>()
+    for (const f of list(body.activityFiles)) {
+      const u = userOf(f)
+      if (u && links.has(u)) files.set(u, [...(files.get(u) ?? []), f])
+    }
+    for (const [u, fs] of files) tasks.push(() => keepRideFiles(u, links.get(u)!, fs, full))
   }
-  for (const c of list(body.userPermissionsChange)) {
-    if (typeof c.userId !== 'string') continue
-    const garminUser = c.userId
-    const permissions = permissionsOf(c.permissions)
-    tasks.push(
-      owner(garminUser).then(async (uid) => {
-        await db.rpc('garmin_set_permissions', { p_garmin_user: garminUser, p_permissions: permissions })
-        if (uid && !permissions.includes('ACTIVITY_EXPORT')) await dropRideFiles(uid, full)
-      }),
-    )
-  }
-  if (deps.files) for (const f of list(body.activityFiles)) tasks.push(keepRideFile(f, full))
-  for (const [userId, rows] of healthRows(body)) tasks.push(db.rpc('garmin_put_health', { p_garmin_user: userId, p_rows: mergeBy(rows, 'day') }))
-  const results = await Promise.allSettled(tasks)
+
+  for (const [userId, rows] of healthRows(body)) if (links.has(userId)) tasks.push(() => db.rpc('garmin_put_health', { p_garmin_user: userId, p_rows: mergeBy(rows, 'day') }))
+
+  const results = await inTurn(tasks, PUSH_CONCURRENCY)
   const failed = results.filter((r) => r.status === 'rejected').length
   if (failed > 0) console.error(`[garmin] ${failed} of ${results.length} push updates failed`)
+}
+
+/**
+ * Asks Garmin what the rider allows now, with their own token: a refusal of the token (or of its refresh) means they
+ * removed CrankHog, and everything goes; an answer is kept, dropping what it no longer covers; anything else (Garmin
+ * down) changes nothing.
+ */
+async function askGarmin(garminUser: string, link: Link, deps: Deps): Promise<void> {
+  const { db, urls = GARMIN_URLS } = deps
+  const row = await readTokens(link.userId, db)
+  if (!row) return
+  const access = await usableToken(link.userId, row, deps)
+  const gone = async () => {
+    await db.rpc('garmin_deregister', { p_garmin_user: garminUser })
+    await dropRideFiles(link.userId, deps)
+  }
+  if (access === false) return gone()
+  if (access === null) return
+  const res = await (deps.fetch ?? fetch)(urls.permissions, { headers: { authorization: `Bearer ${access}`, accept: 'application/json' } })
+  if (res.status === 401 || res.status === 403) return gone()
+  if (!res.ok) return
+  const permissions = permissionsOf(await res.json())
+  await db.rpc('garmin_set_permissions', { p_garmin_user: garminUser, p_permissions: permissions })
+  if (!permissions.includes('ACTIVITY_EXPORT')) await dropRideFiles(link.userId, deps)
+}
+
+/** Runs the tasks `n` at a time, as Promise.allSettled would all at once. */
+async function inTurn(tasks: readonly (() => Promise<unknown>)[], n: number): Promise<PromiseSettledResult<unknown>[]> {
+  const out: PromiseSettledResult<unknown>[] = new Array(tasks.length)
+  let next = 0
+  const worker = async () => {
+    while (next < tasks.length) {
+      const i = next++
+      try {
+        out[i] = { status: 'fulfilled', value: await tasks[i]!() }
+      } catch (reason) {
+        out[i] = { status: 'rejected', reason }
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(n, tasks.length) }, worker))
+  return out
 }
 
 /**
@@ -451,7 +635,9 @@ export function mergeBy(rows: readonly Record<string, unknown>[], key: string): 
   return [...by.values()]
 }
 
-const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object').slice(0, 1000) : [])
+const list = (v: unknown, max = 1000): Record<string, unknown>[] => (Array.isArray(v) ? v.slice(0, max).filter((x): x is Record<string, unknown> => isPlain(x)) : [])
+/** An activity's samples: one a second, so a whole day's (86,400) and then some; past this the rest are left out. */
+const MAX_SAMPLES = 100_000
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 const str = (v: unknown, max = 200): string | null => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
@@ -463,8 +649,8 @@ function activityIdOf(a: Record<string, unknown>): string | null {
   return id && /^[0-9A-Za-z_-]{1,40}$/.test(id) ? id : null
 }
 
-/** Only the fields that are there: a later push adds to a row and never blanks one (the database merges them). */
-const present = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== undefined && v !== false))
+/** Only the fields that are there: a later push adds to a row and never blanks one (the database merges them). A false stays: an activity can stop being a manual entry or a multisport parent. */
+const present = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== undefined))
 
 /** The numbers CrankHog keeps of an activity summary (GarminSummary): never where it started. */
 export function summaryRow(a: Record<string, unknown>): Record<string, unknown> | null {
@@ -496,7 +682,7 @@ export function detailsRow(d: Record<string, unknown>): Record<string, unknown> 
   const summary = d.summary && typeof d.summary === 'object' ? (d.summary as Record<string, unknown>) : {}
   const row = summaryRow({ ...summary, activityId: d.activityId ?? summary.activityId, summaryId: d.summaryId })
   if (!row) return null
-  return { ...row, ...present(fromSamples(list(d.samples))) }
+  return { ...row, ...present(fromSamples(list(d.samples, MAX_SAMPLES))) }
 }
 
 // Ride files ----------------------------------------------------------------------------------------
@@ -511,38 +697,114 @@ const FILE_TYPES = /^(CYCLING|ROAD_BIKING|GRAVEL_CYCLING|CYCLOCROSS|MOUNTAIN_BIK
 const filesOf = (uid: string) => `${uid}/garmin/`
 
 /**
- * Fetches one pushed ride file into the rider's storage, and lets ones past their 30 days go. Only an outdoor ride or
- * a multisport recorded on a device, only a FIT, and only from Garmin's own API host (a push names the link).
+ * Fetches a push's ride files for one rider into their storage, one after another with one token (Garmin's refresh
+ * tokens rotate: files fetched side by side would each refresh), and lets ones past their 30 days go. Only with the
+ * activities permission, only an outdoor ride or a multisport recorded on a device, only a FIT, and only from Garmin's
+ * own API host (a push names the link).
  */
-export async function keepRideFile(f: Record<string, unknown>, deps: Deps): Promise<void> {
+async function keepRideFiles(garminUser: string, link: Link, fs: readonly Record<string, unknown>[], deps: Deps): Promise<void> {
   const { db, files } = deps
-  const id = activityIdOf(f)
-  const link = typeof f.callbackURL === 'string' ? f.callbackURL : ''
-  if (!files || !id || typeof f.userId !== 'string' || f.manual === true || f.fileType !== 'FIT' || !FILE_TYPES.test(String(f.activityType ?? ''))) return
-  if (!/^https:\/\/apis\.garmin\.com\//.test(link)) return
-  const uid = await db.rpc<string | null>('garmin_user_of', { p_garmin_user: f.userId })
-  if (!uid) return
-  const rows = await db.rpc<TokenRow[]>('garmin_tokens', { p_user: uid })
-  const token = rows?.[0] ? await usableToken(uid, rows[0], deps) : null
-  const res = await (deps.fetch ?? fetch)(link, token ? { headers: { authorization: `Bearer ${token}` } } : {})
-  if (!res.ok) return
-  const bytes = new Uint8Array(await res.arrayBuffer())
-  if (bytes.length === 0 || bytes.length > MAX_FILE_BYTES) return
-  await files.put(`${filesOf(uid)}${id}.fit`, bytes)
-  // the rider's files past their days go now (no job runs on its own)
+  if (!files || !link.permissions.includes('ACTIVITY_EXPORT')) return
+  let token: string | null | false | undefined
+  for (const f of fs) {
+    const id = activityIdOf(f)
+    const url = typeof f.callbackURL === 'string' ? f.callbackURL : ''
+    if (!id || f.manual === true || f.fileType !== 'FIT' || !FILE_TYPES.test(String(f.activityType ?? '')) || !/^https:\/\/apis\.garmin\.com\//.test(url)) continue
+    if (token === undefined) {
+      const row = await readTokens(link.userId, db)
+      token = row ? await usableToken(link.userId, row, deps) : false
+    }
+    if (typeof token !== 'string') return
+    const bytes = await download(url, token, deps)
+    if (!bytes) continue
+    const path = `${filesOf(link.userId)}${id}.fit`
+    await files.put(path, bytes)
+    await db.rpc('garmin_file_kept', { p_user: link.userId, p_path: path })
+    // disconnected (or activities taken back) while it came: it goes again at once
+    const now = (await linksOf([garminUser], db)).get(garminUser)
+    if (!now || now.userId !== link.userId || !now.permissions.includes('ACTIVITY_EXPORT')) {
+      await files.remove([path])
+      await db.rpc('garmin_files_gone', { p_paths: [path] })
+      return
+    }
+  }
+  // the rider's files past their days go now; the daily sweep catches the rest
   const cutoff = (deps.now ?? Date.now)() - RIDE_FILE_DAYS * 86_400_000
-  const old = (await files.list(filesOf(uid))).filter((x) => x.createdAt < cutoff).map((x) => `${filesOf(uid)}${x.name}`)
-  if (old.length > 0) await files.remove(old)
+  const old = (await files.list(filesOf(link.userId))).filter((x) => x.createdAt < cutoff).map((x) => `${filesOf(link.userId)}${x.name}`)
+  if (old.length > 0) {
+    await files.remove(old)
+    await db.rpc('garmin_files_gone', { p_paths: old })
+  }
 }
 
-/** Every Garmin ride file of the rider's goes (they disconnected, or took back activities). */
+/** Kept for its old callers (tests): one file, as a push of one would fetch it. */
+export async function keepRideFile(f: Record<string, unknown>, deps: Deps): Promise<void> {
+  if (typeof f.userId !== 'string') return
+  const link = (await linksOf([f.userId], deps.db)).get(f.userId)
+  if (link) await keepRideFiles(f.userId, link, [f], deps)
+}
+
+/**
+ * A ride file from Garmin: https only, following at most three redirects by hand, the rider's token sent only to the
+ * host it was for, nothing over 30 MB (by its length and as it comes), and a minute at most.
+ */
+async function download(url: string, token: string, deps: Deps): Promise<Uint8Array | null> {
+  const f = deps.fetch ?? fetch
+  let target = url
+  let auth = true
+  for (let hop = 0; hop < 4; hop++) {
+    const at = new URL(target)
+    if (at.protocol !== 'https:') return null
+    const res = await f(target, { redirect: 'manual', headers: auth ? { authorization: `Bearer ${token}` } : {}, signal: AbortSignal.timeout(60_000) })
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers.get('location')
+      if (!location) return null
+      const next = new URL(location, target)
+      // the rider's token is for Garmin's host alone
+      if (next.host !== at.host) auth = false
+      target = next.toString()
+      continue
+    }
+    if (!res.ok) return null
+    const length = Number(res.headers.get('content-length') ?? NaN)
+    if (Number.isFinite(length) && length > MAX_FILE_BYTES) return null
+    const bytes = await readStreamCapped(res.body, MAX_FILE_BYTES)
+    return bytes && bytes.length > 0 ? bytes : null
+  }
+  return null
+}
+
+/** Every Garmin ride file of the rider's goes (they disconnected, switched accounts, or took back activities). */
 async function dropRideFiles(uid: string, deps: Deps): Promise<void> {
   if (!deps.files) return
   const all = (await deps.files.list(filesOf(uid))).map((x) => `${filesOf(uid)}${x.name}`)
-  if (all.length > 0) await deps.files.remove(all)
+  if (all.length > 0) {
+    await deps.files.remove(all)
+    await deps.db.rpc('garmin_files_gone', { p_paths: all })
+  }
+}
+
+/** The daily sweep (pg_cron): ride files due to go (past 30 days, or a rider's no longer connected), and old sign-ins. */
+async function sweep(given: string, deps: Deps): Promise<Response> {
+  const { app, db, files } = deps
+  if (!app?.webhookSecret || !sameSecret(given, app.webhookSecret)) return json(404, { message: 'Not found' })
+  try {
+    const due = await db.rpc<{ path: string }[]>('garmin_files_due', { p_limit: 500 })
+    const paths = (due ?? []).map((d) => d.path).filter((x) => /^[0-9a-f-]{36}\/garmin\/[0-9A-Za-z_-]{1,40}\.fit$/.test(x))
+    if (paths.length > 0 && files) {
+      await files.remove(paths)
+      await db.rpc('garmin_files_gone', { p_paths: paths })
+    }
+    await db.rpc('garmin_prune', {})
+    return json(200, { removed: files ? paths.length : 0 })
+  } catch {
+    return json(502, { message: 'The database or Storage didn’t answer' })
+  }
 }
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
+/** The Health API's summaries a push may carry. */
+const HEALTH_LISTS = ['dailies', 'sleeps', 'hrv', 'userMetrics']
 
 /**
  * The few numbers a day CrankHog keeps of Garmin's health summaries (core/health/readiness.ts `HealthDay`), by
@@ -637,8 +899,79 @@ export async function challengeOf(verifier: string): Promise<string> {
   return base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))))
 }
 
+/** Open to any origin: the rider's session is the key, and no cookie is involved. */
+const CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-headers': 'authorization, x-client-info, apikey, content-type',
+  'access-control-allow-methods': 'POST, OPTIONS',
+  'access-control-max-age': '86400',
+}
+
 function json(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...CORS } })
+}
+
+const isPlain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+
+/** The request's body, or null past `max` bytes (by its length, and as it comes: never read whole first). */
+async function readCapped(req: Request, max: number): Promise<string | null> {
+  const length = Number(req.headers.get('content-length') ?? NaN)
+  if (Number.isFinite(length) && length > max) return null
+  const bytes = await readStreamCapped(req.body, max)
+  return bytes ? new TextDecoder().decode(bytes) : null
+}
+
+async function readStreamCapped(body: ReadableStream<Uint8Array> | null, max: number): Promise<Uint8Array | null> {
+  if (!body) return new Uint8Array(0)
+  const reader = body.getReader()
+  const chunks: Uint8Array[] = []
+  let n = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    n += value.byteLength
+    if (n > max) {
+      await reader.cancel().catch(() => undefined)
+      return null
+    }
+    chunks.push(value)
+  }
+  const all = new Uint8Array(n)
+  let at = 0
+  for (const c of chunks) {
+    all.set(c, at)
+    at += c.byteLength
+  }
+  return all
+}
+
+/** Whether a URL's secret part is the server's, compared in constant time; a server secret under 32 characters never matches. */
+export function sameSecret(given: string, want: string): boolean {
+  const a = new TextEncoder().encode(given)
+  const b = new TextEncoder().encode(want)
+  let diff = a.length ^ b.length
+  for (let i = 0; i < Math.max(a.length, b.length); i++) diff |= (a[i] ?? 0) ^ (b[i] ?? 0)
+  return diff === 0 && want.length >= 32
+}
+
+/** A sign-in's claim: ten letters and digits nobody misreads (no I, L, O, 0 or 1), easy to type off a page. */
+const CLAIM_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+const CLAIM_LENGTH = 10
+
+export function claimCode(): string {
+  let out = ''
+  while (out.length < CLAIM_LENGTH) {
+    for (const b of crypto.getRandomValues(new Uint8Array(16))) {
+      // 248 is the largest multiple of 31 under 256: no letter likelier than another
+      if (b < 248 && out.length < CLAIM_LENGTH) out += CLAIM_ALPHABET[b % CLAIM_ALPHABET.length]
+    }
+  }
+  return out
+}
+
+export async function sha256Hex(text: string): Promise<string> {
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
+  return [...d].map((x) => x.toString(16).padStart(2, '0')).join('')
 }
 
 function redirect(location: string): Response {

@@ -5,7 +5,7 @@ import { useCloud } from '../../cloud/runtime'
 import { bridge } from '../../platform/bridge'
 import { syncGarminNow } from '../../plan/garmin-activities'
 import { Button } from '../../ui/Button'
-import { Field, Section, Switch } from '../../ui/form'
+import { Field, Input, Section, Switch } from '../../ui/form'
 import { ServiceTitle } from './ServiceTitle'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../db/db'
@@ -33,10 +33,16 @@ interface Status {
 
 const open = (url: string) => void bridge().invoke('files.openUrl', { url })
 
-async function garmin<T>(op: { op: 'status' } | { op: 'start' } | { op: 'disconnect' }): Promise<T> {
+async function garmin<T>(op: { op: 'status' } | { op: 'start' } | { op: 'finish'; claim: string } | { op: 'disconnect' }): Promise<T> {
   const r = await bridge().invoke('garmin', op)
   if (!r.ok) throw new Error(r.error ?? 'Garmin Connect didn’t answer.')
   return r.data as T
+}
+
+/** The claim Garmin's landing page put in the web app's address (in its fragment, so it went to no server). */
+function claimInUrl(): string | null {
+  if (typeof window === 'undefined') return null
+  return /[?&]garmin=([A-Za-z0-9-]{10,20})(?:&|$)/.exec(`${window.location.hash}&${window.location.search}`)?.[1] ?? null
 }
 
 const DAY = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
@@ -51,7 +57,10 @@ export function GarminSection() {
   const [waiting, setWaiting] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
+  const [code, setCode] = useState('')
   const live = useRef(true)
+  // a sign-in's claim handed over by Garmin's landing page (the web app's link: `#/settings?…&garmin=…`), read once
+  const [claimed] = useState(claimInUrl)
 
   const signedIn = cloud.available && cloud.signedIn
   const refresh = async () => {
@@ -72,24 +81,51 @@ export function GarminSection() {
     }
   }, [signedIn])
 
+  const connected = (s: Status) =>
+    setMsg(
+      s.permissions.includes('ACTIVITY_EXPORT')
+        ? 'Connected. Activities you record from now on show up on the Calendar a minute or so after your watch syncs.'
+        : 'Connected, but Garmin isn’t sharing your activities: turn that on for CrankHog in Garmin Connect, under Connected apps.',
+    )
+
+  /** Links the account Garmin's page parked, with its one-time claim: only for the CrankHog account that started it. */
+  const finish = async (claim: string) => {
+    setBusy(true)
+    setMsg(null)
+    try {
+      await garmin({ op: 'finish', claim })
+      setCode('')
+      const s = await refresh()
+      connected(s)
+      void syncGarminNow()
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Couldn’t finish connecting Garmin.')
+    } finally {
+      if (live.current) setBusy(false)
+    }
+  }
+  useEffect(() => {
+    if (!signedIn || !claimed) return
+    // once: the claim leaves the address bar whatever happens
+    void navigate({ to: '/settings', search: { tab: 'connections' }, replace: true })
+    void Promise.resolve().then(() => finish(claimed))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signedIn, claimed])
+
   const connect = async () => {
     setBusy(true)
     setMsg(null)
     try {
       open(await garmin<{ url: string }>({ op: 'start' }).then((r) => r.url))
-      setMsg('Finish on Garmin’s page in your browser, then come back here.')
+      setMsg(__CRANKHOG_WEB__ ? 'Finish on Garmin’s page, then follow its link back here, or type the code it shows below.' : 'Finish on Garmin’s page in your browser, then come back here.')
       setWaiting(true)
-      // the account says when it's done; nothing comes back to the app from the browser
+      // the Mac's loopback finishes it from the landing page; the web app's link or a typed code finish it here
       const until = Date.now() + WAIT_MS
       while (live.current && Date.now() < until) {
         await new Promise((r) => setTimeout(r, 2_000))
         const s = await refresh().catch(() => null)
         if (s?.connected) {
-          setMsg(
-            s.permissions.includes('ACTIVITY_EXPORT')
-              ? 'Connected. Activities you record from now on show up on the Calendar a minute or so after your watch syncs.'
-              : 'Connected, but Garmin isn’t sharing your activities: turn that on for CrankHog in Garmin Connect, under Connected apps.',
-          )
+          connected(s)
           void syncGarminNow()
           return
         }
@@ -241,6 +277,20 @@ export function GarminSection() {
               {waiting ? 'Waiting for Garmin…' : 'Connect Garmin'}
             </Button>
           </div>
+          {/* the iPhone app (and anyone whose browser couldn't hand it over) types the code Garmin's landing page shows */}
+          <form
+            className="mt-3 flex flex-wrap items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (code.trim()) void finish(code.trim())
+            }}
+          >
+            <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="ABCDE-FGHJK" aria-label="Code from Garmin’s page" className="w-40 font-display uppercase tracking-wider" maxLength={20} autoCapitalize="characters" autoComplete="off" />
+            <Button size="sm" type="submit" disabled={busy || !code.trim()} data-testid="garmin-finish">
+              Finish with the code
+            </Button>
+            <span className="text-xs text-ink-faint">The code from the page Garmin sends you back to.</span>
+          </form>
         </Field>
       )}
       {msg && (

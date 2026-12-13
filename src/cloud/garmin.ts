@@ -39,11 +39,21 @@ export class GarminApi {
     return r ? { connected: r.connected === true, permissions: r.permissions ?? [], connectedAt: r.connected_at ? Date.parse(r.connected_at) : null } : { connected: false, permissions: [], connectedAt: null }
   }
 
-  /** Garmin's consent page, for the rider to open in their browser. */
-  async start(): Promise<string> {
-    const r = await this.call<{ url?: unknown }>({ op: 'start' })
+  /** Garmin's consent page, for the rider to open in their browser. `port`: the Mac's loopback for the claim. */
+  async start(port?: number): Promise<string> {
+    const r = await this.call<{ url?: unknown }>({ op: 'start', ...(port ? { port } : {}) })
     if (typeof r.url !== 'string' || !r.url.startsWith('https://')) throw new Error('CrankHog’s server didn’t give a Garmin page to open.')
     return r.url
+  }
+
+  /**
+   * Finishes a sign-in with the claim Garmin's landing page gave the browser: the account links to this rider only if
+   * they started it. Throws the server's words otherwise (another account started it, the Garmin account is taken…).
+   */
+  async finish(claim: string): Promise<{ connected: true; switched: boolean }> {
+    const r = await this.call<{ connected?: unknown; switched?: unknown }>({ op: 'finish', claim })
+    if (r.connected !== true) throw new Error('CrankHog’s server didn’t finish connecting Garmin.')
+    return { connected: true, switched: r.switched === true }
   }
 
   async disconnect(): Promise<GarminDisconnect> {
@@ -106,7 +116,9 @@ export async function runGarminOp(api: GarminApi, op: GarminOp): Promise<unknown
     case 'status':
       return api.status()
     case 'start':
-      return { url: await api.start() }
+      return { url: await api.start(op.port) }
+    case 'finish':
+      return api.finish(op.claim)
     case 'disconnect':
       return { garmin: await api.disconnect() }
     case 'activities':

@@ -5,11 +5,14 @@
 //   npx supabase functions deploy garmin-oauth --no-verify-jwt
 // Its secrets (Supabase dashboard → Edge Functions → Secrets):
 //   GARMIN_CLIENT_ID, GARMIN_CLIENT_SECRET (Garmin's developer portal, the CrankHog app)
+//   GARMIN_WEBHOOK_SECRET: 32 or more random characters, the last part of the webhook's URL (and the sweep's);
+//   without it Garmin's pushes aren't taken
 //   optional: GARMIN_REDIRECT_URI (default <project>/functions/v1/garmin-oauth/callback, which must match the
 //   portal's OAuth redirect URL), GARMIN_DONE_URL (default https://crankhog.app/garmin/)
 // In Garmin's API Tools (apis.garmin.com/tools/endpoints), every push this uses points at
-// <project>/functions/v1/garmin-oauth/webhook: Activities, Activity Details, Manually Updated Activities,
-// Deregistrations and User Permissions. Setup notes: docs/CLOUD.md, "Garmin Connect".
+// <project>/functions/v1/garmin-oauth/webhook/<GARMIN_WEBHOOK_SECRET>. The daily sweep (pg_cron, migration
+// *_garmin_fixes.sql) calls <project>/functions/v1/garmin-oauth/sweep/<GARMIN_WEBHOOK_SECRET>, kept in
+// Vault as 'garmin.sweep_url'. Setup notes: docs/CLOUD.md, "Garmin Connect".
 import { handle, type Db, type FileStore } from './handler.ts'
 
 declare const Deno: {
@@ -60,6 +63,7 @@ const app =
         clientSecret,
         callbackUrl: Deno.env.get('GARMIN_REDIRECT_URI') ?? `${url}/functions/v1/garmin-oauth/callback`,
         doneUrl: Deno.env.get('GARMIN_DONE_URL') ?? 'https://crankhog.app/garmin/',
+        webhookSecret: Deno.env.get('GARMIN_WEBHOOK_SECRET') ?? null,
       }
     : null
 
