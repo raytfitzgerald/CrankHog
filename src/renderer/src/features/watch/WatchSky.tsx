@@ -2,13 +2,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Flag, Hand, UserX } from 'lucide-react'
 import { AvatarClock, type ArmPose } from '@core/avatar/animate'
 import { cloudSpots, MAX_CLOUDS } from '@core/community/watch'
-import { CLOUD_H, CLOUD_W, drawWatcherCloud, figureTop, LOUNGE } from '@core/community/watch-cloud'
+import { CLOUD_H, CLOUD_W, figureTop, LOUNGE, watcherCloud, watcherCloudScene } from '@core/community/watch-cloud'
 import type { SkyCheer, SkyEmote, SkyState, SkyWatcher } from '../../community/watch-sky'
 import { EMOTE_MS } from '../../community/watch-sky'
 import { friendLook } from '../../wardrobe/friend-look'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
 import { cn } from '../../ui/cn'
-import { onFrame, paintArt, seedOf } from '../community/crew/figure-loop'
+import { onFrame, seedOf } from '../community/crew/figure-loop'
+import { paintArtWithPhotos, usePhotoHead } from '../../wardrobe/photo-head'
 import { Sticker } from '../community/crew/Sticker'
 import { SafetyMenu } from '../community/safety'
 import { openReport } from '../../community/safety'
@@ -136,7 +137,9 @@ function Cloud({
   const reduced = useReducedMotion()
   const look = useMemo(() => friendLook(watcher.avatar), [watcher.avatar])
   const clock = useMemo(() => new AvatarClock(seedOf(watcher.id), 0.7), [watcher.id])
-  const headTop = useMemo(() => figureTop(look, clock.pose(0, true)), [look, clock])
+  // the secret rider's photo head stands taller, so it starts higher (watch-cloud.ts figureTop)
+  const photoHead = usePhotoHead(look)
+  const headTop = useMemo(() => figureTop(look, clock.pose(0, true), photoHead), [look, clock, photoHead])
   const moment = useRef<Moment | null>(null)
   const [menu, setMenu] = useState(false)
   const hideMenu = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -159,11 +162,13 @@ function Cloud({
       const m = moment.current && now < moment.current.until ? moment.current : null
       const arms = m ? { armL: m.armL, armR: m.armR } : LOUNGE
       const bob = reduced ? 0 : (Math.sin(now / 900 + seedOf(watcher.id)) > 0 ? 1 : 0)
-      paintArt(canvas.current, drawWatcherCloud(look, { ...pose, ...arms }, headTop, bob))
+      const { art, photo } = watcherCloudScene(look, { ...pose, ...arms }, headTop, bob, photoHead)
+      // a photo head sharp over the figure, and the cloud laid back over it so the head comes out of the cloud
+      paintArtWithPhotos(canvas.current, art.px, art.w, art.h, photo ? [photo] : [], photo ? watcherCloud(bob).px : undefined)
     }
     draw(performance.now())
     return onFrame(draw)
-  }, [look, clock, headTop, reduced, watcher.id])
+  }, [look, clock, headTop, reduced, watcher.id, photoHead])
 
   useEffect(() => () => clearTimeout(hideMenu.current), [])
   const open = () => {

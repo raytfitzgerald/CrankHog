@@ -60,7 +60,8 @@ describe('the shop’s catalogue', () => {
   })
 
   it('keeps Clav to riders who found mog mode, and off the iPhone', () => {
-    const clav = { ...shopItem('body-clav')!, ready: true }
+    const clav = shopItem('body-clav')!
+    expect(clav.ready).toBe(true)
     expect(shopShows(clav, { phone: false, secrets: [] })).toBe(false)
     expect(shopShows(clav, { phone: false, secrets: ['mog'] })).toBe(true)
     expect(shopShows(clav, { phone: true, secrets: ['mog'] })).toBe(false)

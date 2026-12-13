@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { resolveLook } from '../wardrobe'
 import { alpha, hex } from '../pixel-road/color'
-import { BANNER_H, BANNER_HEAD_TOP, BANNER_W, bannerSpots, CLOCK_HALF, drawCrewBanner, drawRaceStrip, lineupSpots, LINEUP_FINISH, LINEUP_W, SKYLINE_H, SKYLINE_W, stripLayout, stripSpansFrom } from './scenes'
+import { BANNER_H, BANNER_HEAD_TOP, BANNER_W, bannerPhotos, bannerSpots, CLOCK_HALF, drawCrewBanner, drawRaceStrip, lineupSpots, LINEUP_FINISH, LINEUP_W, SKYLINE_H, SKYLINE_W, stripLayout, stripSpansFrom } from './scenes'
 
 describe('the line-up', () => {
   it('pins the fastest under the arch and the slowest on the left, and spaces the rest by their times', () => {
@@ -40,6 +40,21 @@ describe('the banner', () => {
     expect(top).toBeGreaterThan(0)
     expect(BANNER_HEAD_TOP).toBeLessThanOrEqual(top)
     expect(top - BANNER_HEAD_TOP).toBeLessThanOrEqual(3)
+  })
+
+  it('says where a secret rider’s photo head goes, over where they stand, and nobody else’s', () => {
+    const plain = resolveLook({}, '#3d7fc4')
+    const clav = resolveLook({ jersey: 'jersey.clav' }, '#3d7fc4')
+    const spots = bannerSpots(3)
+    const photos = bannerPhotos([plain, clav, plain])
+    expect(photos).toHaveLength(1)
+    const p = photos[0]!
+    expect(Math.abs(p.x + p.w / 2 - spots[1]!)).toBeLessThan(6)
+    // the chin on the neck, under where a helmet's top goes; the hair may go up over the beam, under the name
+    expect(p.y + p.h).toBeGreaterThan(BANNER_HEAD_TOP + 20)
+    expect(p.y).toBeGreaterThan(0)
+    expect(drawCrewBanner([clav], 0, [], false, true).px.join()).not.toBe(drawCrewBanner([clav], 0).px.join())
+    expect(bannerPhotos([plain])).toEqual([])
   })
 })
 

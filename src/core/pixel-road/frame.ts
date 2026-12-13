@@ -18,6 +18,7 @@ import type { WeatherNow } from './weather'
 import { canStand, type Look } from '../wardrobe'
 import { AFTERIMAGES, bikeLift, bikePhase, drawExtras, layBehind, layInFront, Pen, trailShows, wearsExtras, type Moment } from './extras'
 import { extrasOffsets, SHOP_LAMPS, type Lamps } from './sprites-shop'
+import type { PhotoBox } from './clav-head'
 
 export interface CastInput {
   kind: CastKind
@@ -39,6 +40,11 @@ export interface CastInput {
   ride?: CastRide
   /** Seconds since the rider's egg hatched on this ride (the hatchling follows from then on); left out when it hasn't. */
   hatchS?: number
+  /**
+   * The renderer has the secret rider's photo in and draws it over this rider where the frame says (`FrameShown.photos`):
+   * the pixel head is left off under it. Left out, a rider in the secret kit keeps the pixel head.
+   */
+  photoHead?: boolean
 }
 
 export interface CastRide {
@@ -82,8 +88,13 @@ export interface SceneInput {
 /** What a frame drew that a click can land on: the billboards, and the riders in front of them. */
 export interface FrameShown {
   boards: BoardInView[]
-  /** The rectangles the riders' pixels cover, art px. */
+  /** The rectangles the riders' pixels cover, art px (a photo head included). */
   cast: Rect[]
+  /**
+   * Where the secret rider's photo head goes (clav-head.ts), art px, fractions allowed: drawn over the frame by the
+   * renderer, sharp at the screen's own resolution. Left out when nobody on the road has one.
+   */
+  photos?: PhotoBox[]
 }
 
 export interface FrameCaches {
@@ -811,10 +822,13 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
       jerseyHue: k.jerseyHue,
       look: k.look,
       phase,
+      photoHead: k.photoHead,
     })
     shown.cast.push(castBox(k.kind, k.x, road.height(m), sprite, bob))
     const X = Math.round(k.x)
     const Y = Math.round(ROAD_BASE - road.height(m) + LANE[k.kind])
+    // the secret rider's photo head, for the renderer to draw over the frame (a ghost is faceless grey, so never)
+    if (sprite.photo && k.kind !== 'ghost') (shown.photos ??= []).push({ ...sprite.photo, x: X + sprite.photo.x, y: Y - bob + sprite.photo.y })
     // a ghost casts no shadow, carries no lights and lets the road show through
     if (k.kind === 'ghost') {
       r.blendBlit(sprite, X - sprite.ox, Y - sprite.oy - bob, GHOST_ALPHA)

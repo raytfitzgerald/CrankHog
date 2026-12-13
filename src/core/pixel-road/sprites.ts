@@ -17,6 +17,7 @@ import { Canvas, H, OX, OY, PART, W, type Kit } from './sprite-parts'
 import * as Wd from './sprites-wardrobe'
 import { SHOP_SPRITES, type Skeleton } from './sprites-shop'
 import { rocketPack } from './sprites-shop-more'
+import { photoOver, type PhotoBox } from './clav-head'
 
 export type CastKind = 'rider' | 'coach' | 'hog' | 'ghost'
 export const CAST_KINDS: readonly CastKind[] = ['rider', 'coach', 'hog', 'ghost']
@@ -75,6 +76,11 @@ export interface SpriteKey {
    * bouncing, the recumbent's flag, the unicycle's arms, the trolley's shimmying wheel, the Big Wheel's blur. 0 is at rest.
    */
   phase?: number
+  /**
+   * The secret rider's photo head goes on over this sprite (the renderer has the photo in): the pixel head is left off,
+   * the photo covering where it was. Left out, the pixel head is drawn, so a rider is never headless. Nobody else has one.
+   */
+  photoHead?: boolean
 }
 
 /** Pixel parts, kept beside the colours so tests can check how Sir Loin is put together. */
@@ -90,6 +96,8 @@ export interface Sprite {
   part: Uint8Array
   /** The bounds of its opaque pixels, relative to the anchor. */
   box: { x0: number; y0: number; x1: number; y1: number }
+  /** Where the secret rider's photo head goes, art px relative to the anchor (clav-head.ts `photoOver`); nobody else has one. */
+  photo?: PhotoBox
 }
 
 
@@ -323,9 +331,13 @@ export function rasterSprite(key: SpriteKey): Sprite {
   const [hx, hy] = P(head[0], head[1])
   const X = Math.round(hx)
   const Y = Math.round(hy)
+  let photo: PhotoBox | undefined
   if (rider === 'clav') {
-    // the approved photo head, in pixels, in place of the head and the helmet both
-    Wd.clavHead(body, X, Y)
+    // the approved photo head in place of the head and the helmet both: the photo itself, over the pixel head's box (the
+    // renderer draws it), or the pixel head when the photo isn't going on
+    const b = Wd.clavHeadBox(X, Y)
+    photo = photoOver(b.x - OX, b.y - OY, b.w, b.h)
+    if (!key.photoHead) Wd.clavHead(body, X, Y)
   } else if (K.head === 'human') {
     const hr = 3.6
     body.disc(X, Y, hr, K.skin)
@@ -392,7 +404,23 @@ export function rasterSprite(key: SpriteKey): Sprite {
         x1 = Math.max(x1, x)
         y1 = Math.max(y1, y)
       }
-  return { w: W, h: H, ox: OX, oy: OY, px, part, box: { x0: x0 - OX, y0: y0 - OY, x1: x1 - OX, y1: y1 - OY } }
+  const sprite: Sprite = { w: W, h: H, ox: OX, oy: OY, px, part, box: { x0: x0 - OX, y0: y0 - OY, x1: x1 - OX, y1: y1 - OY } }
+  if (photo) sprite.photo = turn ? turnedPhoto(photo, P(turn.axis, 0)[0] - OX, turn.angle) : photo
+  return sprite
+}
+
+/**
+ * The photo head's box turned as turnAbout turns the sprite round its axis (rider-relative x): narrowed by the angle's
+ * cosine, and past a half turn the back of the head, turned round.
+ */
+function turnedPhoto(p: PhotoBox, axis: number, angle: number): PhotoBox {
+  const c = Math.cos(angle)
+  const k = Math.sign(c || 1) * Math.max(0.2, Math.abs(c))
+  const a = axis + (p.x - axis) * k
+  const b = axis + (p.x + p.w - axis) * k
+  const turned: PhotoBox = { x: Math.min(a, b), y: p.y, w: Math.abs(b - a), h: p.h }
+  if (k < 0) turned.back = true
+  return turned
 }
 
 /**
@@ -429,7 +457,10 @@ export class SpriteCache {
     this.map.clear()
   }
   get(k: SpriteKey): Sprite {
-    const key = `${k.kind}|${k.frame}|${k.spoke}|${k.tilt}|${k.standing ? 1 : 0}|${k.kind === 'coach' ? Math.round(k.jerseyHue ?? 40) : ''}|${wearsLook(k.kind) && k.look ? Wd.lookKey(k.look) : ''}|${k.phase ?? 0}`
+    const look = wearsLook(k.kind) ? k.look : undefined
+    // the photo head changes only the secret rider's sprite
+    const photo = k.photoHead && look && riderOf(look.jersey) === 'clav' ? 1 : 0
+    const key = `${k.kind}|${k.frame}|${k.spoke}|${k.tilt}|${k.standing ? 1 : 0}|${k.kind === 'coach' ? Math.round(k.jerseyHue ?? 40) : ''}|${look ? Wd.lookKey(look) : ''}|${k.phase ?? 0}|${photo}`
     let s = this.map.get(key)
     if (s) {
       this.map.delete(key)
