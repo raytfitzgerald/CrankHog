@@ -15,13 +15,13 @@ afterEach(cleanup)
 const rows = () => within(screen.getByTestId('athlete-hr-zones')).getAllByRole('row').map((r) => r.textContent)
 
 describe('Settings → Athlete & FTP: heart-rate zones', () => {
-  it('lists Garmin’s five zones in bpm, from the max set above', async () => {
+  it('lists the five zones in bpm, from the max set above', async () => {
     await updateProfile({ maxHr: 190 })
     render(<HrZonesField />)
     expect(await screen.findByTestId('athlete-hr-zones')).toBeTruthy()
     expect(rows()).toEqual(['Z1 Warm up95–113 bpm', 'Z2 Easy114–132 bpm', 'Z3 Aerobic133–151 bpm', 'Z4 Threshold152–170 bpm', 'Z5 Maximum171+ bpm'])
     expect(screen.getByTestId('athlete-hr-zones-source').textContent).toBe('Set by you · Max 190 bpm')
-    expect(screen.getByText(/Garmin’s five zones, from 50 % of your max HR up/)).toBeTruthy()
+    expect(screen.getByText(/Five zones by % of your max HR, from 50 % up/)).toBeTruthy()
   })
 
   it('says so when the zones are the rider’s Garmin’s own', async () => {

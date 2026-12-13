@@ -116,7 +116,7 @@ export const WIDGETS: readonly WidgetDef[] = [
   { id: 'lapHr', label: 'Interval avg HR', group: 'Heart rate', unit: 'bpm', accent: HR, read: (s) => s.ride.metrics?.lap.avgHr ?? null },
   { id: 'avgHr', label: 'Ride avg HR', group: 'Heart rate', unit: 'bpm', accent: HR, read: (s) => s.ride.metrics?.avgHr ?? null },
   { id: 'maxHr', label: 'Max HR', group: 'Heart rate', unit: 'bpm', accent: HR, read: (s) => s.ride.metrics?.maxHr ?? null },
-  { id: 'pctMaxHr', label: '% max HR', group: 'Heart rate', unit: '%', read: (s) => pctOf(s.frame.hr, s.athlete.maxHr) },
+  { id: 'pctMaxHr', label: '% max HR', group: 'Heart rate', unit: '%', read: (s) => pctOf(s.frame.hr, s.athlete.hrZones?.maxHr ?? s.athlete.maxHr) },
   { id: 'pctLthr', label: '% LTHR', group: 'Heart rate', unit: '%', read: (s) => pctOf(s.frame.hr, s.athlete.lthr) },
   // Garmin's five zones, from the rider's zones as athleteSnapshot reads them (core/metrics/hr-zones5.ts)
   { id: 'hrZone', label: 'HR zone', group: 'Heart rate', read: (s) => hrZoneLabel(s.frame.hr, s.athlete.hrZones?.bottoms) },

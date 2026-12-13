@@ -57,9 +57,9 @@ describe('a ride’s time in heart-rate zones', () => {
   })
 
   it('says which zones and where they came from', () => {
-    expect(hrZonesSubtitle({ kind: 'ride', source: 'garmin' })).toBe('Garmin’s five zones · From your Garmin')
-    expect(hrZonesSubtitle({ kind: 'ride', source: 'garmin' }, true)).toBe('Garmin’s five zones')
-    expect(hrZonesSubtitle({ kind: 'max', maxHr: 190 })).toBe('Garmin’s five zones · Max HR at the time: 190 bpm')
-    expect(hrZonesSubtitle({ kind: 'now', source: 'set', maxHr: 186 })).toBe('Garmin’s five zones · Your zones now, max 186 bpm')
+    expect(hrZonesSubtitle({ kind: 'ride', source: 'garmin' })).toBe('Five zones by % of max HR · From your Garmin')
+    expect(hrZonesSubtitle({ kind: 'ride', source: 'garmin' }, true)).toBe('Five zones by % of max HR')
+    expect(hrZonesSubtitle({ kind: 'max', maxHr: 190 })).toBe('Five zones by % of max HR · Max HR at the time: 190 bpm')
+    expect(hrZonesSubtitle({ kind: 'now', source: 'set', maxHr: 186 })).toBe('Five zones by % of max HR · Your zones now, max 186 bpm')
   })
 })

@@ -77,7 +77,7 @@ export function rideHrZones(r: RideZoneFields, hr: ArrayLike<number | null> | nu
 
 /** The ride page's line under "Time in heart-rate zones": which zones, and where they came from (`friend`: someone else's ride). */
 export function hrZonesSubtitle(from: HrZonesFrom, friend = false): string {
-  const model = 'Garmin’s five zones'
+  const model = 'Five zones by % of max HR'
   if (from.kind === 'max') return `${model} · Max HR at the time: ${from.maxHr} bpm`
   if (friend) return model
   if (from.kind === 'ride') return `${model} · ${ZONE_SOURCE_WORDS[from.source]}`

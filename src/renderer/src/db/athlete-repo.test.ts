@@ -29,6 +29,18 @@ describe('athlete repo', () => {
     expect(await hrZonesNow(now)).toMatchObject({ maxHr: 196, source: 'set', floored: true })
   })
 
+  it('starts a ride whatever a synced zones record holds: junk rows are left out, never thrown over', async () => {
+    await updateProfile({ maxHr: 190 })
+    const now = Date.now()
+    await db().kv.put({ key: SEEN_KEY, value: [null, 5, { rideId: 'x', at: now - 1000, maxHr: 'high' }, { rideId: 'y' }, { rideId: 'a', at: now - 1000, maxHr: 196 }, { rideId: 'b', at: now - 500, maxHr: 195 }] })
+    expect((await athleteSnapshot(now)).hrZones).toMatchObject({ maxHr: 196, source: 'set', floored: true })
+    // not even a list
+    await db().kv.put({ key: SEEN_KEY, value: { not: 'rows' } })
+    const snap = await athleteSnapshot(now)
+    expect(snap).toMatchObject({ ftpW: 200, maxHr: 190 })
+    expect(snap.hrZones).toMatchObject({ maxHr: 190, source: 'set' })
+  })
+
   it('returns the FTP effective at a given date', async () => {
     await recordFtp({ date: Date.UTC(2026, 0, 1), ftpW: 240, source: 'manual' })
     await recordFtp({ date: Date.UTC(2026, 5, 1), ftpW: 262, source: 'test-20min' })

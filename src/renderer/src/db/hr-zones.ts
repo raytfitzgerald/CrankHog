@@ -26,8 +26,11 @@ export interface SeenMax {
 }
 
 /** The highest seen in six months, and on how many rides it came within 2 bpm. */
-export function seenMax(rows: readonly SeenMax[], now: number): { maxHr: number; rides: number } | null {
-  const recent = rows.filter((r) => now - r.at <= SIX_MONTHS_MS && r.maxHr >= 120 && r.maxHr <= 230)
+export function seenMax(rows: unknown, now: number): { maxHr: number; rides: number } | null {
+  // a synced record: anything that isn't a list of rows with numbers is left out, never thrown over
+  const ok = (r: unknown): r is SeenMax =>
+    !!r && typeof r === 'object' && typeof (r as SeenMax).at === 'number' && typeof (r as SeenMax).maxHr === 'number' && Number.isFinite((r as SeenMax).maxHr)
+  const recent = (Array.isArray(rows) ? rows : []).filter(ok).filter((r) => now - r.at <= SIX_MONTHS_MS && r.maxHr >= 120 && r.maxHr <= 230)
   if (recent.length === 0) return null
   const top = Math.max(...recent.map((r) => r.maxHr))
   return { maxHr: top, rides: recent.filter((r) => r.maxHr >= top - 2).length }
@@ -37,7 +40,8 @@ export function seenMax(rows: readonly SeenMax[], now: number): { maxHr: number;
 export async function rememberSeen(rideId: string, at: number, hr: ArrayLike<number>, now = Date.now()): Promise<void> {
   const maxHr = maxHeld10s(hr)
   if (maxHr === null) return
-  const rows = ((await kvGet<SeenMax[]>(SEEN_KEY)) ?? []).filter((r) => r.rideId !== rideId && now - r.at <= SIX_MONTHS_MS)
+  const kept = await kvGet<unknown>(SEEN_KEY)
+  const rows = (Array.isArray(kept) ? (kept as SeenMax[]) : []).filter((r) => !!r && typeof r === 'object' && typeof r.at === 'number' && typeof r.maxHr === 'number' && r.rideId !== rideId && now - r.at <= SIX_MONTHS_MS)
   rows.push({ rideId, at, maxHr })
   rows.sort((a, b) => a.at - b.at)
   await db().kv.put({ key: SEEN_KEY, value: rows.slice(-400) })
@@ -45,8 +49,8 @@ export async function rememberSeen(rideId: string, at: number, hr: ArrayLike<num
 
 /** The newest max heart rate intervals.icu gave with an activity, or null. */
 async function intervalsMax(): Promise<number | null> {
-  const rows = await db().activities.where('source').equals('intervals').reverse().sortBy('startedAt')
-  return rows.find((a) => (a.icuMaxHr ?? null) !== null)?.icuMaxHr ?? null
+  const a = await db().activities.orderBy('startedAt').reverse().filter((r) => r.source === 'intervals' && (r.icuMaxHr ?? null) !== null).first()
+  return a?.icuMaxHr ?? null
 }
 
 /** Everything the zones can come from, now, with the rider's profile as of then (`currentProfile`). */

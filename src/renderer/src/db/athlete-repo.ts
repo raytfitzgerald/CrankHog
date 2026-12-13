@@ -65,7 +65,8 @@ export async function athleteSnapshot(at = Date.now()): Promise<AthleteSnapshot>
     restHr: profile?.restHr,
     cpW: profile?.cpW,
     wPrimeJ: profile?.wPrimeJ,
-    hrZones: await hrZonesFor(profile, at),
+    // the zones are a nicety at the start of a ride: a bad synced record leaves them off, never the ride
+    hrZones: await hrZonesFor(profile, at).catch(() => undefined),
   }
 }
 

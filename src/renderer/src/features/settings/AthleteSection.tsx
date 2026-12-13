@@ -119,7 +119,7 @@ export function AthleteSection() {
           <DraftNumber value={profile?.lthr ?? null} onCommit={(v) => void updateProfile({ lthr: v ?? undefined })} unit="bpm" min={100} max={220} aria-label="Threshold HR" />
         </Field>
         <div ref={maxHrBox} className="scroll-mt-4">
-          <Field label="Max HR" hint="Your heart-rate zones are Garmin’s, as percentages of it, unless a FIT file from your Garmin brought its own.">
+          <Field label="Max HR" hint="Your heart-rate zones are percentages of it, unless your Garmin’s FIT files have brought a max or zones of their own: those come first. Never below the highest your strap has seen on two rides.">
             <DraftNumber value={profile?.maxHr ?? null} onCommit={(v) => void updateProfile({ maxHr: v ?? undefined })} unit="bpm" min={120} max={230} aria-label="Max HR" />
           </Field>
         </div>

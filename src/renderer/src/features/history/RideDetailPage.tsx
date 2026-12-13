@@ -35,7 +35,8 @@ export function RideDetailPage() {
   const { rideId } = useParams({ from: '/history/$rideId' })
   // Dexie resolves a missing row as undefined, which useLiveQuery also means "loading": map it to null
   const ride = useLiveQuery(() => db().rides.get(rideId).then((r) => (r ? normalizeRide(r) : null)), [rideId])
-  const streams = useLiveQuery(() => db().rideStreams.get(rideId), [rideId])
+  // a ride with no streams comes back null, not undefined, so the zones card knows loading from none
+  const streams = useLiveQuery(() => db().rideStreams.get(rideId).then((x) => x ?? null), [rideId])
   // for an older ride with no max heart rate of its own, its time in zones by the rider's zones now
   const zonesNow = useLiveQuery(() => hrZonesNow(), [])
   const navigate = useNavigate()
@@ -76,7 +77,8 @@ export function RideDetailPage() {
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <Laps r={ride} />
         <Zones r={ride} />
-        <HrZonesCard r={ride} hr={streams?.hr} now={zonesNow ?? null} />
+        {/* an older ride is counted again from its heart rate: wait for that rather than show its old count first */}
+        {(ride.hrZonesFrom || (streams !== undefined && zonesNow !== undefined)) && <HrZonesCard r={ride} hr={streams?.hr} now={zonesNow ?? null} />}
       </div>
       <RideLevelsCard ride={ride} />
       <Notes r={ride} />

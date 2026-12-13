@@ -17,7 +17,7 @@ export function HrZonesTable({ zones }: { zones: HrZones }) {
   return (
     <Field
       label="Heart-rate zones"
-      hint={`${zones.own ? 'Your Garmin’s own zones, from its FIT files.' : 'Garmin’s five zones, from 50 % of your max HR up.'} Anything under Zone 1 counts as Zone 1. The ride screen, your rides and your coach go by them.`}
+      hint={`${zones.own ? 'Your Garmin’s own zones, from its FIT files.' : 'Five zones by % of your max HR, from 50 % up.'} Anything under Zone 1 counts as Zone 1. The ride screen, your rides and your coach go by them.`}
     >
       <table className="w-full max-w-sm text-sm" data-testid="athlete-hr-zones">
         <tbody>
