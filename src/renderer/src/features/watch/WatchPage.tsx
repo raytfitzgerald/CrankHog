@@ -146,7 +146,7 @@ function TitleLine() {
 }
 
 /** The friend in 3D on their journey, where they let friends see it. */
-function Watched3d({ courseId, look, ftpW }: { courseId: string; look: Look; ftpW: number | null }) {
+export function Watched3d({ courseId, look, ftpW }: { courseId: string; look: Look; ftpW: number | null }) {
   const [course, setCourse] = useState<JourneyCourse | null>(null)
   const [failed, setFailed] = useState(false)
   const tick = useWatchView((s) => s.tick)

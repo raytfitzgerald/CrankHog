@@ -11,6 +11,7 @@ import { z } from 'zod'
 import { hasBlockedWords } from '@core/community/filter'
 import { CHEER_MAX, EMOTES, RiderSignalSchema, type WatchHeard } from '@core/community/watch'
 import { DARE_MODES, type DareMode } from '@core/hogbucks/tray'
+import { SKY_ENTRANCE_ID, SKY_RIDE_ID } from '@core/hogbucks/sky'
 import { CARD_DB_BYTES, jsonbBytes } from '@core/community/profile-card'
 import { RACE_CARD_DB_BYTES } from '@core/crew-race/card'
 import { COURSE_DB_BYTES } from '@core/crew-race/course'
@@ -503,7 +504,8 @@ export const WatchOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('leaveRoom') }),
   z.object({ op: z.literal('reset'), off: z.boolean() }),
   z.object({ op: z.literal('join'), rider: Uuid }),
-  z.object({ op: z.literal('here'), on: z.boolean() }),
+  // what the watcher rides and arrives by (Hogbucks' Your cloud): the database passes on only what they own
+  z.object({ op: z.literal('here'), on: z.boolean(), ride: z.string().regex(SKY_RIDE_ID).nullable().optional(), entrance: z.string().regex(SKY_ENTRANCE_ID).nullable().optional() }),
   z.object({
     op: z.literal('cheer'),
     body: z.string().trim().min(1).max(CHEER_MAX).refine((b) => !hasBlockedWords(b), 'Community doesn’t allow one of the words in that.').nullable(),

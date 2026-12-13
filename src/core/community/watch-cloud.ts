@@ -1,34 +1,22 @@
 // A friend watching a ride, drawn as they sit in the sky: their avatar's head
 // and shoulders (core/avatar/figure.ts), in their own colours, popping out of
-// a pixel cloud. Pure, in the avatar's packed pixels, so the Pixel Road, the
-// 3D view and the watcher's own screen all draw the same cloud.
+// a pixel cloud, or out of whatever they bought to watch from instead (a
+// Hogbucks ride, watch-rides.ts: a storm cloud, a hot tub, a blimp, a UFO, a
+// throne). Pure, in the avatar's packed pixels, so the Pixel Road, the 3D view
+// and the watcher's own screen all draw the same cloud.
 import { Art } from '../avatar/art'
 import { drawFigure, figurePhoto } from '../avatar/figure'
 import type { PhotoBox } from '../pixel-road/clav-head'
 import type { ArmPose, Pose } from '../avatar/animate'
-import { pack } from '../pixel-road/color'
 import type { Look } from '../wardrobe/look'
+import { CLOUD_PUFFS, drawPuffs, drawRideBack, drawRideFront, RIDE_H, rideW, type RideFrame } from './watch-rides'
 
 export const CLOUD_W = 52
-export const CLOUD_H = 52
+export const CLOUD_H = RIDE_H
 /** Where drawFigure stands the figure's feet. */
 const FEET = 110
 /** How much of the figure shows over the cloud, from the top of its head, art px. */
 const SHOWN = 34
-/** The cloud's puffs: centre x, centre y, radius, over a flat bottom. */
-const PUFFS: readonly (readonly [number, number, number])[] = [
-  [10, 42, 8],
-  [20, 36, 10],
-  [32, 35, 11],
-  [43, 41, 8],
-]
-const CLOUD_TOP = 24
-const CLOUD_BOTTOM = 48
-const LIGHT = pack(251, 253, 255)
-const MID = pack(228, 238, 250)
-const SHADE = pack(201, 220, 242)
-/** The stickers' night (core/crew-race/stickers.ts OUTLINE), round the cloud. */
-const OUTLINE = pack(30, 27, 41)
 
 /** Arms for a figure lounging on a cloud: a hand on the hip, a chin on the other. */
 export const LOUNGE: { armL: ArmPose; armR: ArmPose } = { armL: 'hip', armR: 'chin' }
@@ -59,11 +47,6 @@ function middleOf(fig: Art): number {
   return left <= right ? Math.round((left + right) / 2) : fig.w >> 1
 }
 
-function inCloud(x: number, y: number, bob: number): boolean {
-  if (y < CLOUD_TOP + bob || y > CLOUD_BOTTOM + bob) return false
-  return PUFFS.some(([cx, cy, r]) => (x - cx) ** 2 + (y - cy - bob) ** 2 <= r * r)
-}
-
 /**
  * The watcher on their cloud, CLOUD_W × CLOUD_H: `pose` is their avatar's (core/avatar/animate.ts, arms already
  * chosen), `top` where their head starts (figureTop), `bob` the cloud and figure risen a pixel as they float.
@@ -75,34 +58,38 @@ export function drawWatcherCloud(look: Look, pose: Pose, top: number, bob: 0 | 1
 /**
  * The watcher on their cloud as drawWatcherCloud draws it, and, with `photoHead`, the secret rider's figure without its
  * pixel head and where the photo goes (art px, avatar/figure.ts `figurePhoto`): the page draws the photo over the
- * figure and lays the cloud (`watcherCloud`) back over it, so the head comes out of the cloud. `photo` is null for
- * anyone else.
+ * figure and lays `front` (the cloud, or the front of their ride) back over it, so the head comes out of the cloud.
+ * `photo` is null for anyone else. With `ride`, they sit in that (watch-rides.ts), `rideW(ride)` across.
  */
-export function watcherCloudScene(look: Look, pose: Pose, top: number, bob: 0 | 1, photoHead = false): { art: Art; photo: PhotoBox | null } {
+export function watcherCloudScene(look: Look, pose: Pose, top: number, bob: 0 | 1, photoHead = false, ride: RideFrame | null = null): { art: Art; photo: PhotoBox | null; front: Art } {
   const still = { ...pose, lift: 0 }
   const fig = drawFigure(look, still, FEET, { photoHead })
-  const out = new Art(CLOUD_W, CLOUD_H)
+  const w = rideW(ride?.ride)
+  const out = new Art(w, CLOUD_H)
   const cx = middleOf(fig)
   const p = photoHead ? figurePhoto(look, still, FEET) : null
-  const photo = p ? { ...p, x: p.x - cx + (CLOUD_W >> 1), y: p.y - top + 2 + bob } : null
+  const photo = p ? { ...p, x: p.x - cx + (w >> 1), y: p.y - top + 2 + bob } : null
+  if (ride) drawRideBack(out, bob, ride)
   for (let y = 0; y < SHOWN; y++) {
     const oy = y + 2 + bob
     if (oy >= CLOUD_H) break
-    for (let x = 0; x < CLOUD_W; x++) {
-      const c = fig.get(cx - (CLOUD_W >> 1) + x, top + y)
+    for (let x = 0; x < w; x++) {
+      const c = fig.get(cx - (w >> 1) + x, top + y)
       if (c >>> 24 !== 0) out.dot(x, oy, c)
     }
   }
-  drawCloud(out, bob)
-  return { art: out, photo }
-}
-
-function drawCloud(out: Art, bob: 0 | 1): void {
-  for (let y = 0; y < CLOUD_H; y++)
-    for (let x = 0; x < CLOUD_W; x++) {
-      if (inCloud(x, y, bob)) out.dot(x, y, y > 44 + bob ? SHADE : y > 40 + bob ? MID : LIGHT)
-      else if (inCloud(x - 1, y, bob) || inCloud(x + 1, y, bob) || inCloud(x, y - 1, bob) || inCloud(x, y + 1, bob)) out.dot(x, y, OUTLINE)
-    }
+  if (!ride) {
+    drawPuffs(out, bob, CLOUD_PUFFS)
+    return { art: out, photo, front: watcherCloud(bob) }
+  }
+  drawRideFront(out, bob, ride)
+  // the front alone, only when a photo head needs it laid back over
+  let front = watcherCloud(bob)
+  if (photo) {
+    front = new Art(w, CLOUD_H)
+    drawRideFront(front, bob, ride)
+  }
+  return { art: out, photo, front }
 }
 
 const clouds: Partial<Record<0 | 1, Art>> = {}
@@ -111,7 +98,7 @@ export function watcherCloud(bob: 0 | 1): Art {
   let art = clouds[bob]
   if (!art) {
     art = new Art(CLOUD_W, CLOUD_H)
-    drawCloud(art, bob)
+    drawPuffs(art, bob, CLOUD_PUFFS)
     clouds[bob] = art
   }
   return art

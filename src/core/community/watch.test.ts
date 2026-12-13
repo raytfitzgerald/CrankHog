@@ -78,8 +78,22 @@ describe('the wire', () => {
   })
 
   it('reads what the database sends for watchers', () => {
-    expect(readSignal('here', { from: A, on: true })).toEqual({ kind: 'here', from: A, on: true, first: false })
-    expect(readSignal('here', { from: A, on: true, first: true })).toEqual({ kind: 'here', from: A, on: true, first: true })
+    const none = { ride: null, entrance: null, sky: [] }
+    expect(readSignal('here', { from: A, on: true })).toEqual({ kind: 'here', from: A, on: true, first: false, ...none })
+    expect(readSignal('here', { from: A, on: true, first: true })).toEqual({ kind: 'here', from: A, on: true, first: true, ...none })
+    // Hogbucks' Your cloud: what they ride and arrive by, and on a first "here" what everyone else rides
+    expect(readSignal('here', { from: A, on: true, ride: 'cloud-blimp', entrance: 'entrance-rocket', sky: [{ from: B, ride: 'cloud-ufo' }] })).toEqual({
+      kind: 'here',
+      from: A,
+      on: true,
+      first: false,
+      ride: 'cloud-blimp',
+      entrance: 'entrance-rocket',
+      sky: [{ from: B, ride: 'cloud-ufo' }],
+    })
+    // a newer build's ride still reads; anything odd in it is left out, never the "here" (which would take them off the sky)
+    expect(readSignal('here', { from: A, on: true, ride: 'cloud-unicorn' })).toMatchObject({ ride: 'cloud-unicorn' })
+    expect(readSignal('here', { from: A, on: true, ride: 'kit-googly', entrance: 42, sky: 'everyone' })).toEqual({ kind: 'here', from: A, on: true, first: false, ...none })
     expect(readSignal('cheer', { id: B, from: A, body: 'Dig in' })).toEqual({ kind: 'cheer', id: B, from: A, body: 'Dig in', emote: null })
     expect(readSignal('cheer', { id: B, from: A, emote: 'fire' })).toEqual({ kind: 'cheer', id: B, from: A, body: null, emote: 'fire' })
     // a gift or prank from the Hogbucks tray, as hogbucks_send passes it on

@@ -18,6 +18,9 @@
 // (hogbucks_send) and play as moments (core/hogbucks/moments.ts) that the
 // Pixel Road, the 3D view and the sky draw; the database is told the rider's
 // Dares each time a room opens, so it refuses sends while they're Off.
+// A watcher who bought a ride or an entrance (Your cloud, core/hogbucks/
+// sky.ts) sits in it and arrives by it: the database stamps each "here" with
+// what they own and have on, so nobody shows off one they haven't bought.
 import { createStore, useStore } from 'zustand'
 import type { AvatarCard } from '@core/avatar/card'
 import { shownGrade } from '@core/journeys/shown-grade'
@@ -27,6 +30,10 @@ import { isShippedCourse, sharedHello, sharedTick, TICK_MS, WatchRoster, watchSh
 import { ArrivalBoard, announceWords } from '@core/hogbucks/arrivals'
 import { complimentName, complimentLine } from '@core/hogbucks/compliments'
 import { MOMENT_OF, playing, type Moment } from '@core/hogbucks/moments'
+import { entranceOf, rideOf } from '@core/hogbucks/sky'
+import { ARRIVE_MS, ENTRANCE_MS } from '@core/pixel-road/sky-entrances'
+import { skyName } from '@core/community/watch-rides'
+import { hasBlockedWords } from '@core/community/filter'
 import { MUSTACHE_MS, SWAP_MS, takesGifts, trayItem } from '@core/hogbucks/tray'
 import { WaveWatch } from '@core/hogbucks/wave'
 import type { PersonaPack } from '@core/persona'
@@ -157,6 +164,8 @@ const board = new ArrivalBoard()
 const waves = new WaveWatch({ handsFree: true, coast: false })
 /** Sends already played, by the database's id: one heard twice plays once. */
 const played = new Set<string>()
+/** What each watcher rides and arrives by (shop ids), as the database stamped their last "here": only what they own. */
+const skies = new Map<string, { ride: string | null; entrance: string | null }>()
 let swapTimer: ReturnType<typeof setTimeout> | null = null
 let chicken: { until: number; phase: number; by: string } | null = null
 /** The room is up for this ride (watching on and a ride going). */
@@ -197,7 +206,11 @@ function send(signal: RiderSignal): void {
 function showWatchers(now: number): void {
   const friends = communityStore.getState().friends
   const ids = roster.present(now)
-  const watchers = ids.map((id) => ({ id, name: friends.find((f) => f.userId === id)?.name ?? 'A friend', avatar: avatars.get(id) ?? null }))
+  const watchers = ids.map((id) => {
+    const friend = friends.find((f) => f.userId === id)?.name ?? null
+    const sky = skies.get(id)
+    return { id, name: friend ?? 'A friend', avatar: avatars.get(id) ?? null, ride: rideOf(sky?.ride), entrance: entranceOf(sky?.entrance), sign: skyName(friend, hasBlockedWords) }
+  })
   const sky = watchHostStore.getState()
   if (sameWatchers(watchers, sky.watchers)) return
   // anyone gone takes their last cheer with them, and leaves the banner
@@ -224,8 +237,9 @@ function arrived(id: string, now: number): void {
   const sky = watchHostStore.getState()
   watchHostStore.setState({ ...withMoment(sky, { id: `arrive:${id}:${now}`, kind: 'arrive', from: id, at: now }, now), arrived: { ...sky.arrived, [id]: now }, banner: bannerOf(now) })
   if (bannered) sound('chime')
-  // Auto-wave greets them for the rider, once their cloud has landed
-  if (watchers().autoWave) setTimeout(() => waveNow('auto'), 1_800)
+  // Auto-wave greets them for the rider, once their cloud has landed (by their entrance, if they came by one)
+  const entrance = entranceOf(skies.get(id)?.entrance)
+  if (watchers().autoWave) setTimeout(() => waveNow('auto'), (entrance ? ENTRANCE_MS[entrance] : ARRIVE_MS) + 200)
 }
 
 /** A gift or prank from the tray, as the database passed it on: played once, if the rider takes them. */
@@ -373,6 +387,11 @@ function heard(h: WatchHeard): void {
   }
   const s = h.signal
   if (s.kind === 'here') {
+    // what they ride and arrive by, as the database found they own it (before the arrival, which plays their entrance)
+    const was = skies.get(s.from)
+    const sky = { ride: s.ride ?? null, entrance: s.entrance ?? null }
+    const rides = s.on && (was?.ride !== sky.ride || was?.entrance !== sky.entrance)
+    if (s.on) skies.set(s.from, sky)
     const change = roster.here(s.from, s.on, now)
     // someone new, or back from a page that closed without saying goodbye (the database says it's their first "here"
     // since joining): they need the hello
@@ -392,11 +411,13 @@ function heard(h: WatchHeard): void {
           })
           .catch(() => avatars.set(s.from, null))
     }
-    if (change) showWatchers(now)
+    if (change || rides) showWatchers(now)
   } else if (s.kind === 'cheer') {
     // only from someone on the sky, and only while the rider wants them
     if (!prefs().cheers || !roster.present(now).includes(s.from)) return
     watchHostStore.setState(withCheer(watchHostStore.getState(), s, now))
+    // a storm cloud rumbles as its watcher cheers
+    if (rideOf(skies.get(s.from)?.ride) === 'storm') sound('rumble')
   } else if (s.kind === 'gift') {
     gift(s, now)
   }
@@ -430,6 +451,7 @@ function freshSky(): void {
   board.clear()
   waves.reset()
   played.clear()
+  skies.clear()
   chicken = null
   endSwap(false)
   watchHostStore.setState({ ...EMPTY_SKY, ...FRESH })

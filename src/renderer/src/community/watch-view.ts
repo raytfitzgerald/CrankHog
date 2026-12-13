@@ -9,12 +9,19 @@
 // database (hogbucks_send), which passes them back into the room's stands for
 // everyone, so this rider sees theirs (and anyone else's) land on the rider's
 // road; the rider's wave comes in from the room, and each greeted cloud gets
-// its tick.
+// its tick. Your cloud (core/hogbucks/sky.ts): each "here" says what this
+// rider has on and owns (hogbucks/sky.ts), and the database passes on only
+// what they own; everyone's sits in theirs and arrives by their entrance, this
+// rider's own too, as they come in.
 import { createStore, useStore } from 'zustand'
 import type { AvatarCard } from '@core/avatar/card'
 import { CHEER_GAP_MS, cheerProblem, HERE_MS, WatchRoster, type Emote, type WatchHeard, type WatchHello, type WatchTick } from '@core/community/watch'
 import { MOMENT_OF, type Moment } from '@core/hogbucks/moments'
 import { MUSTACHE_MS, SEND_GAP_MS, trayItem } from '@core/hogbucks/tray'
+import { entranceOf, rideOf } from '@core/hogbucks/sky'
+import { skyName } from '@core/community/watch-rides'
+import { hasBlockedWords } from '@core/community/filter'
+import { onSkyHere, skyHere } from '../hogbucks/sky'
 import { hogbucksCloud } from '../hogbucks/client'
 import { hogbucksStore } from '../hogbucks/store'
 import { community } from './client'
@@ -83,6 +90,9 @@ const QUIET_BEAT_MS = 2 * 60_000
 /** ...so "here" goes only this often, and the dead room's door can shut (watch_reset waits two minutes after the last). */
 const SLOW_BEAT_MS = 5 * 60_000
 const avatars = new Map<string, AvatarCard | null>()
+/** What everyone else here rides (shop ids), as the database stamped their "here": only what they own. */
+const skies = new Map<string, { ride: string | null; entrance: string | null }>()
+let stopSky: (() => void) | null = null
 /** Riders this one has blocked: never on their sky, whoever's ride it is (a block reaches a friend you share). */
 let blocked = new Set<string>()
 
@@ -93,7 +103,13 @@ function showWatchers(): void {
   const friends = communityStore.getState().friends
   const others = roster.present(Date.now()).filter((id) => id !== self && !blocked.has(id))
   const ids = s.status === 'watching' && self ? [self, ...others] : others
-  const watchers = ids.map((id) => ({ id, name: id === self ? 'You' : (friends.find((f) => f.userId === id)?.name ?? 'Someone'), avatar: avatars.get(id) ?? null }))
+  const mine = skyHere()
+  const watchers = ids.map((id) => {
+    const friend = id === self ? (communityStore.getState().profile?.displayName ?? null) : (friends.find((f) => f.userId === id)?.name ?? null)
+    // this rider's own as they have it on (what the room's told), everyone else's as the database passed it on
+    const sky = id === self ? mine : skies.get(id)
+    return { id, name: id === self ? 'You' : (friend ?? 'Someone'), avatar: avatars.get(id) ?? null, ride: rideOf(sky?.ride), entrance: entranceOf(sky?.entrance), sign: skyName(friend, hasBlockedWords) }
+  })
   // set only when someone came, went or changed: the page doesn't redraw every second for nothing
   if (!sameWatchers(watchers, s.watchers)) {
     const gone = s.watchers.filter((w) => !ids.includes(w.id))
@@ -122,7 +138,15 @@ function beatOnce(): void {
   const heardAt = Math.max(watchViewStore.getState().tickAt, joinedAt)
   if (now - heardAt > QUIET_BEAT_MS && now - lastBeat < SLOW_BEAT_MS) return
   lastBeat = now
-  void watchOp({ op: 'here', on: true }).catch(() => undefined)
+  // with what they watch from and arrive by: the database passes it on only if it's theirs
+  const sky = skyHere()
+  void watchOp({ op: 'here', on: true, ride: sky.ride, entrance: sky.entrance }).catch(() => undefined)
+}
+
+/** Someone's cloud coming onto this sky now: it floats in, or comes by their entrance. */
+function arrive(id: string, now: number): void {
+  const s = watchViewStore.getState()
+  set({ ...withMoment(s, { id: `arrive:${id}:${now}`, kind: 'arrive', from: id, at: now }, now), arrived: { ...s.arrived, [id]: now } })
 }
 
 function stopBeat(): void {
@@ -150,6 +174,9 @@ function heard(h: WatchHeard): void {
   if (h.role !== 'watcher' || !s.rider) return
   if ('status' in h) {
     if (h.status === 'joined') {
+      // this rider's own cloud arrives as they first come in (not again after a dropped link)
+      const mine = me()
+      if (s.status === 'joining' && mine && s.arrived[mine] === undefined) arrive(mine, Date.now())
       set({ status: 'watching', error: null })
       joinedAt = Date.now()
       lastBeat = 0
@@ -180,9 +207,24 @@ function heard(h: WatchHeard): void {
       set({ hello: sig.hello })
       showWatchers()
       break
-    case 'here':
-      if (roster.here(sig.from, sig.on, now)) showWatchers()
+    case 'here': {
+      // what they ride and arrive by; on a newcomer's first "here", what everyone already here rides too
+      const was = skies.get(sig.from)
+      const sky = { ride: sig.ride ?? null, entrance: sig.entrance ?? null }
+      let rides = sig.on && (was?.ride !== sky.ride || was?.entrance !== sky.entrance)
+      if (sig.on) skies.set(sig.from, sky)
+      if (sig.from === self)
+        for (const o of sig.sky ?? []) {
+          if (o.from === self || skies.get(o.from)?.ride === o.ride) continue
+          skies.set(o.from, { ride: o.ride, entrance: skies.get(o.from)?.entrance ?? null })
+          rides = true
+        }
+      const change = roster.here(sig.from, sig.on, now)
+      // someone new after the rider's hello (everyone before it came with it): their cloud arrives
+      if (change === 'joined' && sig.from !== self && s.hello) arrive(sig.from, now)
+      if (change || rides) showWatchers()
       break
+    }
     case 'cheer':
       if (blocked.has(sig.from)) break
       roster.here(sig.from, true, now)
@@ -247,6 +289,12 @@ export function startWatching(rider: string): void {
   roster = new WatchRoster()
   set({ ...IDLE, rider, status: 'joining' })
   stopHeard = onWatchHeard(heard)
+  skies.clear()
+  // their own ride changed (a switch flipped, a purchase): their cloud now, and the room at their next "here"
+  stopSky = onSkyHere(() => {
+    showWatchers()
+    if (watchViewStore.getState().status === 'watching') beatOnce()
+  })
   tidy = setInterval(() => {
     const s = watchViewStore.getState()
     const t = tidySky(s, Date.now())
@@ -299,6 +347,8 @@ export function stopWatching(): void {
   rejoin = null
   stopHeard?.()
   stopHeard = null
+  stopSky?.()
+  stopSky = null
   if (watchViewStore.getState().rider) void watchOp({ op: 'leave' }).catch(() => undefined)
   set({ ...IDLE })
 }
