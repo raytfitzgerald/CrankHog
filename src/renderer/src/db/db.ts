@@ -12,6 +12,7 @@ import { adoptLegacyPlanWorkouts } from './legacy-plan'
 import type { SessionWorkout } from '@core/multisport/model'
 import { groupOfFitSport, type SportGroup } from '@core/sport/group'
 import type { Effort } from '@core/sport/load'
+import type { GarminExtras } from '@core/sport/garmin-activity'
 import type { SyncEntry } from '@core/cloud/plan'
 import type { RideScoreRow } from '@core/progression/ride-score'
 import { profileDbName } from '../platform/web-profiles'
@@ -136,6 +137,12 @@ export interface OtherActivity {
   icuZones?: { s: number[]; bpm: number[] } | null
   icuLthr?: number | null
   icuMaxHr?: number | null
+  /**
+   * The rest of what Garmin Connect sent (source 'garmin' only; core/sport/garmin-activity.ts GarminExtras): calories,
+   * speed, cadence, steps, running dynamics, swim strokes, the seconds at each heart rate, which detail files the server
+   * keeps, and where it started (the rider's own: never shared, never sent to the coach or Claude).
+   */
+  garmin?: GarminExtras
 }
 
 export interface KvEntry {
