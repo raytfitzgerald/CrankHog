@@ -7,6 +7,7 @@ import { disposeTree } from '../journeys/rider/dispose'
 import { EYES, RiderRig, type Kit } from '../journeys/rider/rider-rig'
 import { Extras3D, needsExtras, setParticleViewport } from '../journeys/rider/wardrobe/extras-3d/frame'
 import { placePet3d } from './pet-3d'
+import type { PetAct } from '@core/pixel-road/extras'
 import { bareHeadFor, dressCoach } from './coach-3d'
 
 export type { Emote }
@@ -559,7 +560,7 @@ export class StandMotion {
 export const kitOf = (look: Look): Kit => ({ jersey: look.jersey.base, shorts: look.pants.base, skin: look.body.skin, helmet: look.helmet.shell, frame: look.bike.colour })
 
 /** Draws into `canvas` (sized by CSS; follows devicePixelRatio, capped at 2), transparent background. */
-export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts: { reduceMotion?: boolean; face?: CoachFace } = {}): Promise<AvatarScene> {
+export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts: { reduceMotion?: boolean; face?: CoachFace; petAct?: (now: number) => PetAct | null } = {}): Promise<AvatarScene> {
   const still = opts.reduceMotion === true
   /** A coach standing, bare-headed in their own hat and face (coach-3d.ts), rather than a rider in a helmet. */
   const coach = opts.face
@@ -781,6 +782,8 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     riderShadow.visible = !riding
     bikeShadow.visible = !riding
     if (extras) placePet3d(extras.group, petId, riding)
+    // the rider's own pet: a treat just given, or its trick loop (Hogbucks, hogbucks/pets.ts)
+    extras?.setPetAct(opts.petAct?.(now) ?? null)
     extras?.update(still ? 0 : dt, { speedMps: riding ? RIDING.speedMps : 0, effort: 0, gradePct: 0, moving: !still, still, preview: true, noFire: true }, false)
     setParticleViewport(renderer.getDrawingBufferSize(drawing).y)
     renderer.render(scene, camera)

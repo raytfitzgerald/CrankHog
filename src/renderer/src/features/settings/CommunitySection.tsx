@@ -21,6 +21,8 @@ import { Field, Input, Section, Select, Switch } from '../../ui/form'
 import { RacePredictions } from '../community/RacePredictions'
 import { YourCloudSection } from '../hogbucks/YourCloud'
 import { RiderFace } from '../community/shared'
+import { SafetyDialogs } from '../community/safety'
+import { BoardsOnMyRoad, NamesOnMyRoad } from '../hogbucks/Silly'
 import { ContactEmail } from '../support/ContactEmail'
 
 const OPTIONS: { key: keyof SharePrefs; label: string; hint: string }[] = [
@@ -91,6 +93,10 @@ function SafetySection() {
       <Field label="Blocked riders" hint="They can’t see your rides or comments, or find or add you. Unblocking doesn’t make you friends again.">
         {signedIn ? <BlockedRiders /> : <div className="pt-2 text-sm text-ink-dim">Sign in to see them.</div>}
       </Field>
+      {/* billboards friends bought for your road in the Hogbucks shop: report or take each down */}
+      {signedIn && <BoardsOnMyRoad />}
+      {signedIn && <NamesOnMyRoad />}
+      <SafetyDialogs />
       <Field label="Community terms" hint={agreed ? 'You agreed to these.' : 'You’ll be asked to agree when you open Community.'}>
         <button type="button" className="inline-flex items-center gap-1 pt-2 text-sm text-accent underline underline-offset-2" onClick={() => void bridge().invoke('files.openUrl', { url: TERMS_URL })}>
           Read the terms <ExternalLink className="size-3.5" />

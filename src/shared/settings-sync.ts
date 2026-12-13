@@ -127,10 +127,11 @@ function join(remote: unknown, local: unknown, fallback: unknown): { value: unkn
  * by name (community.findable). 12: friends watching a ride live, and what they see
  * (community.watch). 13: rides from Garmin counting for friends
  * (community.shareGarminRides). 14: friends who come to watch, Hogbucks' gifts and pranks and waving back
- * (community.watchers: Dares, hands-free wave, wave by coasting, auto-wave, the coach announcing arrivals). Letting the coach see Garmin data isn't a setting: it's consent the rider can take
+ * (community.watchers: Dares, hands-free wave, wave by coasting, auto-wave, the coach announcing arrivals). 15: the pet's
+ * hat from the Hogbucks shop (wardrobe.petHat). Letting the coach see Garmin data isn't a setting: it's consent the rider can take
  * back, so it's a record of its own (renderer plan/garmin-consent.ts), out of reach of a push-back.
  */
-export const RIDER_SETTINGS_VERSION = 14
+export const RIDER_SETTINGS_VERSION = 15
 
 /** Where the account's copy says its shape. Not a setting: every version's settings schema drops it from a patch. */
 const SHAPE_KEY = '#version'

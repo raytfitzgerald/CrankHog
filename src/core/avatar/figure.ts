@@ -20,6 +20,7 @@ import { CLAV_AVATAR, photoOver, type PhotoBox } from '../pixel-road/clav-head'
 import { costumeAt, drawBackExtra, drawFaceExtra, drawFaceShape, drawHatExtra, drawHatOver, drawMarkerMustache, foamFinger } from './extras'
 import { costumeCoversHelmet, drawCostumeBehind, drawCostumeBike, drawCostumeDetails, drawCostumeFront, drawCostumeHat } from './costumes'
 import { layHazed, layPet, layPetBehind, petLayers, PODIUM_W } from './pets'
+import type { PetAct } from '../pixel-road/extras/pet-acts'
 import { coachDetails, coachHasHair, coachHead } from './coach-face'
 import type { CoachFace } from './coaches'
 
@@ -1111,6 +1112,9 @@ export interface SceneOptions {
   pets?: boolean
   /** The renderer draws the secret rider's photo head over the picture (`scenePhoto`), so the pixel head is left off. */
   photoHead?: boolean
+  /** The pet doing a trick or eating a treat (Hogbucks: pixel-road/extras/pet-acts.ts); `still` under Reduce Motion. */
+  petAct?: PetAct | null
+  still?: boolean
 }
 
 /** How far round the figure is turned for a pose (1 face on, -1 its back to us), never quite edge on. */
@@ -1133,7 +1137,7 @@ export function drawAvatarScene(look: Look, pose: Pose, opts: SceneOptions): Art
   const art = new Art(AVATAR_W, AVATAR_H)
   drawBackdrop(art, opts.night, GROUND)
   // the pet beside the rider (pets.ts): the goose gang's other two back in the scenery, the rest in front of everything
-  const pet = opts.pets === false || opts.face ? null : petLayers(look.pet, 'avatar', opts.t ?? 0, AVATAR_W, AVATAR_H)
+  const pet = opts.pets === false || opts.face ? null : petLayers(look.pet, 'avatar', opts.t ?? 0, AVATAR_W, AVATAR_H, opts.petAct ?? null, opts.still ?? false)
   if (pet?.far) layHazed(art, pet.far, opts.night)
   // (the pet stands beside the avatar, never in a shop bike's basket or on its back seat, which carries a baguette)
   if (opts.bike !== false) {
@@ -1220,7 +1224,7 @@ export function ridingPhoto(look: Look, ms: number, photoHead = false): PhotoBox
  * The rider on their bike, pedalling at 85 rpm along a road that rolls by: half the avatar's resolution, so the road's
  * sprite fills it. `photoHead`: the renderer draws the secret rider's photo head over it (`ridingPhoto`).
  */
-export function drawRidingScene(look: Look, ms: number, night: number, photoHead = false): Art {
+export function drawRidingScene(look: Look, ms: number, night: number, photoHead = false, petAct: PetAct | null = null, still = false): Art {
   const art = new Art(RIDING_W, RIDING_H)
   const metres = (ms / 1000) * 8.5
   drawBackdrop(art, night, RIDING_GROUND, metres * 6)
@@ -1249,7 +1253,7 @@ export function drawRidingScene(look: Look, ms: number, night: number, photoHead
     layOver(art.px, art.w, art.h, extras, 'fx', X, Y)
   }
   // the pet follows on the road behind, at the road's own size
-  const pet = petLayers(look.pet, 'riding', Math.floor(ms / 110), RIDING_W, RIDING_H)
+  const pet = petLayers(look.pet, 'riding', Math.floor(ms / 110), RIDING_W, RIDING_H, petAct, still)
   if (pet) layPet(art, pet.pen)
   return art
 }

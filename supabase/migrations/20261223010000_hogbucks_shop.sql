@@ -117,17 +117,17 @@ insert into public.hogbucks_prices (item, price, kind, days, active, secret) val
   ('wave-fingerguns', 400, 'keep', null, true, false),
   ('stickers-1', 300, 'keep', null, true, false),
   ('crew-banner', 7500, 'keep', null, false, false),
-  ('pet-treat', 50, 'use', null, false, false),
-  ('pet-tricks', 800, 'keep', null, false, false),
-  ('pet-hat', 300, 'keep', null, false, false),
+  ('pet-treat', 50, 'use', null, true, false),
+  ('pet-tricks', 800, 'keep', null, true, false),
+  ('pet-hat', 300, 'keep', null, true, false),
   ('burn', null, 'burn', null, true, false),
   ('big-hog', null, 'burn', null, false, false),
-  ('well', 25, 'use', null, false, false),
-  ('star', 20000, 'keep', null, false, false),
-  ('statue', 100000, 'keep', null, false, false),
-  ('billboard', 500, 'timed', 7, false, false),
-  ('hill', 3000, 'keep', null, false, false),
-  ('toilet', 30000, 'keep', null, false, false)
+  ('well', 25, 'use', null, true, false),
+  ('star', 15000, 'keep', null, true, false),
+  ('statue', 100000, 'keep', null, true, false),
+  ('billboard', 500, 'timed', 7, true, false),
+  ('hill', 3000, 'keep', null, true, false),
+  ('toilet', 30000, 'keep', null, true, false)
 on conflict (item) do nothing;
 
 create table if not exists public.hogbucks_owned (

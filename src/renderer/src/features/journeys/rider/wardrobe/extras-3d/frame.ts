@@ -14,6 +14,8 @@ import { ITEMS, MARKER_MUSTACHE } from './items'
 import { Particles } from './kit'
 import { RIDERS } from './riders'
 import { RoadBehind } from './road-behind'
+import { PetActs3D } from './pet-acts-3d'
+import type { PetAct } from '@core/pixel-road/extras'
 
 type V3 = THREE.Vector3
 
@@ -102,6 +104,8 @@ export interface Built {
   ready?: Promise<void>
   /** Drawn on as it's drawn, 0 to 1 (the marker mustache), or all there (null). */
   reveal?: (k: number | null) => void
+  /** A pet's head: where a hat from the shop sits on it (`at` in `obj`'s frame) and how big the hat is (pet-acts-3d.ts). */
+  head?: { obj: THREE.Object3D; at: [number, number, number]; size: number }
 }
 
 export interface Item3 {
@@ -324,6 +328,23 @@ export class Extras3D {
       b.show?.()
     }
     this.worn = ids
+    // the pet's hat from the shop, and the groups its tricks move it in (pet-acts-3d.ts)
+    const petId = ids.find((id) => id.startsWith('pet.')) ?? null
+    const pet = petId ? this.built.get(petId) : undefined
+    if (pet || this.petActs) {
+      this.petActs ??= new PetActs3D(this.k.scene)
+      const obj = pet?.objs[0] ?? null
+      this.petActs.wear(petId, obj, pet?.head ?? null, look.pet.hat, !!obj && this.seated.has(obj))
+    }
+  }
+
+  /** A pet's hat, tricks and treats, made the first time there's a pet to wear them. */
+  private petActs: PetActs3D | null = null
+  private petAct: PetAct | null = null
+
+  /** What the pet is doing now (a trick, a treat), or null: hogbucks/pets.ts, every frame. */
+  setPetAct(act: PetAct | null): void {
+    this.petAct = act
   }
 
   /** The pets riding on the bike, held where they sit whatever their walk would do. */
@@ -400,6 +421,14 @@ export class Extras3D {
         }
       }
     }
+    this.applyPetAct(ride.still)
+  }
+
+  /** Where the pet's trick takes it this frame, after its own animation. */
+  private applyPetAct(still: boolean): void {
+    if (!this.petActs) return
+    const id = this.worn.find((x) => x.startsWith('pet.'))
+    this.petActs.apply(id ? this.petAct : null, still, (id && this.built.get(id)?.head) || null)
   }
 
   /**
@@ -508,6 +537,7 @@ export class Extras3D {
   /** Frees everything built, and takes it out of the rider and the scene. Their rig is its owner's to free. */
   dispose(): void {
     const k = this.k
+    this.petActs?.dispose()
     for (const b of this.built.values()) freeBuilt(b)
     this.built.clear()
     for (const f of [k.head, k.back, k.pelvis, k.hand, k.handL]) f.removeFromParent()

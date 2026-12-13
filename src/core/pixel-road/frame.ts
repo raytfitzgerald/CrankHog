@@ -11,17 +11,18 @@ import { drawText, textWidth } from './font'
 import { BAND, castBox, HORIZON, LANE, MID_BASE, OBJ_BASE, ROAD_BASE, type Rect } from './layout'
 import { bayer, clamp, fbm, hash, lerp, mod, smooth, vnoise } from './noise'
 import { BRAND, goldenPalette, moonPalette, paletteFor, type Palette } from './palettes'
-import type { Raster } from './raster'
+import type { PixelBlock, Raster } from './raster'
 import { hillsRoad, PX_PER_M, shapeSlope, type RoadShape } from './road'
 import { pedalFrame, spokeFrame, TILT_DEG, tiltStep, type CastKind, type SpriteCache } from './sprites'
 import type { WeatherNow } from './weather'
 import { canStand, type Look } from '../wardrobe'
-import { AFTERIMAGES, bikeLift, bikePhase, drawExtras, layBehind, layInFront, Pen, trailShows, wearsExtras, type Moment } from './extras'
+import { AFTERIMAGES, bikeLift, bikePhase, drawExtras, layBehind, layInFront, Pen, trailShows, wearsExtras, type Moment, type PetAct } from './extras'
 import { extrasOffsets, SHOP_LAMPS, type Lamps } from './sprites-shop'
 import type { PhotoBox } from './clav-head'
 import { drawCrowd, drawFireworks, drawMariachi, drawMeteors, moonDust, moonFar, moonGround, moonMid, moonRoadside, moonSky, moonTreeLine, moonVerge, type ScenePacks } from './packs'
 import { drawCoachMoments, drawMomentsOver, drawMomentsUnder, momentsFog, momentsGesture, momentsLight, momentsScribble, momentsTilt, PEEL_AHEAD_PX, type MomentsStage, type RoadMoments } from './moments'
 import { gestureHand, riderHead, type GestureFrame } from './sprites'
+import { bronzeOf, drawHillSign, drawNamedStars, drawStatue, friendBoardPicture, PLINTH_W, type SceneSilly } from './silly'
 
 export interface CastInput {
   kind: CastKind
@@ -43,6 +44,8 @@ export interface CastInput {
   ride?: CastRide
   /** Seconds since the rider's egg hatched on this ride (the hatchling follows from then on); left out when it hasn't. */
   hatchS?: number
+  /** The pet doing a trick or eating a treat (Hogbucks, extras/pet-acts.ts); left out when it isn't. */
+  petAct?: PetAct | null
   /**
    * The renderer has the secret rider's photo in and draws it over this rider where the frame says (`FrameShown.photos`):
    * the pixel head is left off under it. Left out, a rider in the secret kit keeps the pixel head.
@@ -96,6 +99,11 @@ export interface SceneInput {
    * pranks, and the rider's own wave. None when left out.
    */
   moments?: RoadMoments | null
+  /**
+   * The Hogbucks shop's silly shelf on this road (silly.ts): named stars, statues, named climbs, friends' boards; the
+   * rider's own and their friends', as the database allows. Only ever the rider's own screen; left out, none.
+   */
+  silly?: SceneSilly | null
 }
 
 /** What a frame drew that a click can land on: the billboards, and the riders in front of them. */
@@ -293,7 +301,7 @@ const SMOKE = hex('#d6d9de')
 const SMOKE_SHADE = hex('#aeb3bb')
 
 /** A billboard on two legs and a catwalk, its picture lit by three steady lamps after dark. */
-function billboard(r: Raster, cx: number, ground: number, id: BoardId, frame: number, p: Palette, night: boolean): void {
+function billboard(r: Raster, cx: number, ground: number, picture: PixelBlock, p: Palette, night: boolean): void {
   const x = Math.round(cx - BOARD_W / 2)
   const y = ground - BOARD_LEGS - BOARD_H - 1
   for (const lx of [x + 18, x + BOARD_W - 20]) {
@@ -304,7 +312,7 @@ function billboard(r: Raster, cx: number, ground: number, id: BoardId, frame: nu
   r.rect(x - 3, y + BOARD_H + 3, BOARD_W + 6, 1, p.dark)
   r.rect(x - 2, y - 2, BOARD_W + 4, BOARD_H + 4, NIGHT_PX)
   r.rect(x - 1, y - 1, BOARD_W + 2, BOARD_H + 2, BOARD_TRIM)
-  r.blit(boardPicture(id, frame), x, y)
+  r.blit(picture, x, y)
   if (!night) return
   for (const lx of [x + 14, x + BOARD_W / 2, x + BOARD_W - 14]) {
     r.rect(lx, y - 5, 1, 3, BOARD_STEEL)
@@ -421,6 +429,8 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
       const mx = AW - MOON[0]
       r.disc(mx, MOON[1], MOON[2], p.sun)
       r.disc(mx + MOON[2] * 0.45, MOON[1] - MOON[2] * 0.2, MOON[2] * 0.85, p.sky[1])
+      // the stars the rider and their friends named (Hogbucks)
+      if (s.silly && s.silly.stars.length > 0) drawNamedStars(r, s.silly.stars, 22, HORIZON - 34, [mx, MOON[1], MOON[2]])
     } else {
       const [sx, sy, sr] = BIOMES[dom].sun
       const X = AW - sx
@@ -691,7 +701,10 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
       for (const b of boardsInView(world, AW, s.riderX, s.cameraM, night, s.billboards)) {
         shown.boards.push(b)
         const m = mixAtLayer(b.x + off, pL)
-        billboard(r, b.x, OBJ_BASE, b.id, frame, P(m.t < 0.5 ? m.a : m.b), nt >= 2)
+        // a friend's board (Hogbucks): their rider and their words
+        const fb = b.friend !== undefined ? s.silly?.boards[b.friend] : undefined
+        const picture = fb ? friendBoardPicture(fb.key, c.sprites.get({ kind: 'rider', frame: 0, spoke: 0, tilt: 0, standing: false, look: fb.look }), fb.lines, fb.name) : boardPicture(b.id, frame)
+        billboard(r, b.x, OBJ_BASE, picture, P(m.t < 0.5 ? m.a : m.b), nt >= 2)
         if (s.smoke && s.smoke.n === b.n && s.smoke.amount > 0) smokeOver(r, b.x, OBJ_BASE, b.id, s.smoke.amount, t)
       }
     }
@@ -825,6 +838,20 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
         r.rect(x + 7, y - 4, 5, 1, p.light)
       }
     }
+    // the shop's statues of riders, and the names friends gave the climbs, back on the verge (Hogbucks)
+    if (s.silly) {
+      for (const st of s.silly.statues) {
+        const x = s.riderX + (st.m - s.cameraM) * PX_PER_M
+        if (x < -PLINTH_W || x > AW + PLINTH_W) continue
+        const sprite = c.sprites.get({ kind: 'rider', frame: 0, spoke: 0, tilt: 0, standing: false, look: st.look })
+        drawStatue(r, x, Math.round(ROAD_BASE - road.height(st.m)) - 3, bronzeOf(sprite), st.name)
+      }
+      for (const sg of s.silly.signs) {
+        const x = s.riderX + (sg.m - s.cameraM) * PX_PER_M
+        if (x < -120 || x > AW + 120) continue
+        drawHillSign(r, x, Math.round(ROAD_BASE - road.height(sg.m)), sg.name)
+      }
+    }
     // a board at every whole kilometre or mile of the real ride
     if (s.boards) {
       const u = s.boards.unitM
@@ -903,6 +930,7 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
       overFtp: ride?.overFtp,
       spinning: ride?.spinning,
       scribble,
+      petAct: k.petAct ?? null,
     }
     // a shop bike seats the rider its own way: some never stand, and some move with time (bike-kinds.ts, extras/bikes.ts):
     // the BMX hops and the office chair spins at the top of a climb, the hoverboard bobs

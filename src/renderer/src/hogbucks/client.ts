@@ -4,6 +4,7 @@ import type { EarnResult, HogbucksCard, HogbucksMe, LedgerRow, PaidRef, SendResu
 import type { Flair } from '@core/hogbucks/flair'
 import type { DareMode } from '@core/hogbucks/tray'
 import type { Owned } from '@core/hogbucks/shop'
+import type { MyBoard, Showcase, SillyRoad } from '@core/hogbucks/silly'
 import type { CommunityOp } from '@shared/ipc/contract'
 import { bridge } from '../platform/bridge'
 
@@ -37,4 +38,11 @@ export const hogbucksCloud = {
   roastPlayed: (id: string) => call<boolean>({ op: 'hogbucksRoastPlayed', id }),
   roastMode: (mode: DareMode) => call<void>({ op: 'hogbucksRoastMode', mode }),
   roastsBack: () => call<number>({ op: 'hogbucksRoastsBack' }),
+  sillyRoad: () => call<SillyRoad>({ op: 'hogbucksSillyRoad' }),
+  showcase: (userId: string) => call<Showcase | null>({ op: 'hogbucksShowcase', userId }),
+  nameSet: (kind: 'star' | 'hill', name: string, course: string | null, climb: string | null) => call<void>({ op: 'hogbucksNameSet', kind, name, course, climb }),
+  statueSet: (course: string, atM: number) => call<void>({ op: 'hogbucksStatueSet', course, atM: Math.round(atM) }),
+  boardBuy: (friend: string, words: string, key: string) => call<{ id: string; until: number | null; balance: number }>({ op: 'hogbucksBoardBuy', friend, words, key }),
+  boardDown: (id: string) => call<boolean>({ op: 'hogbucksBoardDown', id }),
+  boardsMine: () => call<MyBoard[]>({ op: 'hogbucksBoardsMine' }),
 }

@@ -8,6 +8,7 @@ import { readFlair, type Flair } from '@core/hogbucks/flair'
 import { readRates } from '@core/hogbucks/rates'
 import type { Owned } from '@core/hogbucks/shop'
 import type { DareMode } from '@core/hogbucks/tray'
+import { readMyBoards, readShowcase, readSillyRoad, type MyBoard, type Showcase, type SillyRoad } from '@core/hogbucks/silly'
 
 export interface HogbucksMe {
   /** When the rider began earning (the later of Hogbucks' start and their account's), ms. */
@@ -278,6 +279,45 @@ export class HogbucksApi {
   /** Gives back the rider's roasts that can't play any more (a week gone, unfriended, blocked); says how many came back. */
   async roastsBack(): Promise<number> {
     return int(await this.rpc<unknown>('hogbucks_roasts_back'))
+  }
+
+  /**
+   * Everything the shop puts on the rider's road (hogbucks_silly_road): their own and friends' named stars, hill names
+   * and statues, and the boards friends put up; only what's owned now, nobody kept apart, nothing a report holds back.
+   */
+  async sillyRoad(): Promise<SillyRoad> {
+    return readSillyRoad(await this.rpc<unknown>('hogbucks_silly_road'))
+  }
+
+  /** What a profile shows from the shop (the toilet, the statue, the star, the hill), or null. */
+  async showcase(userId: string): Promise<Showcase | null> {
+    return readShowcase(await this.rpc<unknown>('hogbucks_showcase', { p_user: userId }))
+  }
+
+  /** Names the rider's star, or one of a journey's climbs for their hill; the database refuses in words. */
+  async nameSet(kind: 'star' | 'hill', name: string, course: string | null, climb: string | null): Promise<void> {
+    await this.rpc('hogbucks_name_set', { p_kind: kind, p_name: name, p_course: course, p_climb: climb })
+  }
+
+  /** Stands the rider's statue on a journey, `atM` along it. */
+  async statueSet(course: string, atM: number): Promise<void> {
+    await this.rpc('hogbucks_statue_set', { p_course: course, p_at_m: Math.round(atM) })
+  }
+
+  /** A week of the rider's board on a friend's road, once for this tap's `key`; refused in words (not a friend, how far to go). */
+  async boardBuy(friend: string, words: string, key: string): Promise<{ id: string; until: number | null; balance: number }> {
+    const r = (await this.rpc<Record<string, unknown>>('hogbucks_board_buy', { p_friend: friend, p_words: words, p_key: key })) ?? {}
+    return { id: typeof r.id === 'string' ? r.id : '', until: ms(r.until), balance: int(r.balance) }
+  }
+
+  /** Takes a board down for good (the friend whose road it's on, or its owner); true when it came down. */
+  async boardDown(id: string): Promise<boolean> {
+    return (await this.rpc<boolean>('hogbucks_board_down', { p_board: id })) === true
+  }
+
+  /** The boards the rider put on friends' roads in the last month, and whether each is still up. */
+  async boardsMine(): Promise<MyBoard[]> {
+    return readMyBoards(await this.rpc<unknown[]>('hogbucks_boards_mine'))
   }
 
   /** A friend's meter, or null when they don't show it (or aren't a friend, or have none). */

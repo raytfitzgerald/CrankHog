@@ -1,6 +1,7 @@
 // The Pixel Road's frames for a ride moment (moments/compose.ts): while the window is captured the road holds still
 // on the frame it last drew, and the moment gets that frame twice, as shown and drawn again with none of the rider's
-// road packs, so the packs (and the friends' names on the fans' signs) never reach a moment. A hold lasts HOLD_MS at
+// road packs, so the packs (and the friends' names on the fans' signs) never reach a moment, nor the shop's silly shelf
+// (named stars, statues, named climbs, friends' boards). A hold lasts HOLD_MS at
 // most, so a capture that never comes back can't stop the road.
 import { Raster, renderFrame, type FrameCaches, type SceneInput, type WeatherNow } from '@core/pixel-road'
 
@@ -45,11 +46,12 @@ export const roadHeld = (s: RoadSource, now: number): boolean => now < s.heldUnt
 export function holdRoadForMoment(el: HTMLCanvasElement, now = performance.now()): RoadMomentFrames | null {
   const s = sources.get(el)
   const scene = s?.scene
-  if (!s || !scene?.packs) return null
+  if (!s || !(scene?.packs || scene?.silly)) return null
   s.heldUntil = now + HOLD_MS
   const { w, h } = s.raster
   const plain = new Raster(w, h)
-  renderFrame(plain, { ...scene, packs: null, weather: s.natural ?? scene.weather }, s.caches)
+  // with no packs, and none of the shop's silly shelf (friends' names and words on stars, signs, statues and boards)
+  renderFrame(plain, { ...scene, packs: null, silly: null, billboards: scene.billboards ? { ...scene.billboards, friends: [] } : scene.billboards, weather: s.natural ?? scene.weather }, s.caches)
   return { el, shown: s.raster.px.slice(), plain: plain.px, w, h, release: () => (s.heldUntil = 0) }
 }
 

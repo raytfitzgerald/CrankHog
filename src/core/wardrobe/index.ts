@@ -36,6 +36,7 @@ export {
   type LookOf,
   type PantsLook,
   type PetKind,
+  type PetHatKind,
   type PetLook,
   type ShopCostume,
   RIDER_PATTERNS,
@@ -78,5 +79,6 @@ export { inscribes, keyMatcher, MOG_SECRET, ROMAN_SECRET } from './secret'
 export { darken } from './tint'
 export { carriesBikeKit, COACH_INK, COSTUME_INK, COSTUME_PANTS, costumeCoversLegs, costumeHat, isShopCostume, LONG_SLEEVES, shopCostume } from './costumes'
 export { BELLY, BONE, CLAV_HAIR, CLAV_SKIN, DEEP, HIDE, HIDE_DARK, HOOF, isRider, riderOf, riderOver, SNOUT, SNOUT_DISC, SUIT, TUSK } from './riders'
+export { PET_HATS, petHatOf, withPetHat } from './pet-hats'
 export { PET_NAME_MAX, petCalled, petNameProblem, petNoun, tidyPetName } from './pet-name'
 export { computeUnlocks, hatchAtS, newlyUnlocked, wornOutfit, type Progress, type UnlockInput, type UnlockRide, type Unlocks } from './unlocks'

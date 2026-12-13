@@ -38,6 +38,7 @@ import { cn } from '../../ui/cn'
 import { SLOT_FOCUS } from '@core/avatar/animate'
 import { shopItemForWardrobe } from '@core/hogbucks/shop'
 import { AvatarStage } from '../avatar/AvatarStage'
+import { PetShopBits } from '../hogbucks/Silly'
 import { FAR_CROP, NEAR_CROP, type Crop } from './crops'
 import { PixelScene, PixelSprite } from './pixel'
 import { releaseStills, riderStills } from './rider-still'
@@ -337,7 +338,7 @@ export function WardrobePage({ embedded = false }: { embedded?: boolean }) {
             data-testid="wardrobe-preview"
           >
             {/* closes in on what the tab changes; below, the rider on the bike: on the Pixel Road, or in 3D when that's chosen */}
-            <AvatarStage look={look} label="You" focus={SLOT_FOCUS[tab]} />
+            <AvatarStage look={look} label="You" focus={SLOT_FOCUS[tab]} petActs />
             {view === '3d' ? (
               <RidingStill look={look} />
             ) : (
@@ -372,6 +373,8 @@ export function WardrobePage({ embedded = false }: { embedded?: boolean }) {
           <Segmented value={tab} onChange={setTab} options={tabs} ariaLabel="What to change" className="flex-wrap self-start" />
           {fallback && loaded && <p className="text-sm text-ink-dim">Your choice here isn't open on this device yet, so you're wearing the default until it is.</p>}
           {tab === 'pet' && worn.pet !== 'pet.none' && <PetNamer key={worn.pet} id={worn.pet} />}
+          {/* a treat to give and a hat to pick, from the Hogbucks shop */}
+          {tab === 'pet' && <PetShopBits />}
           {legsHidden && <p className="text-sm text-ink-dim">Your costume covers your legs. What you pick here shows again when you take it off.</p>}
           {tab === 'you' ? (
             <BodyPicker />

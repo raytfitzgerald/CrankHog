@@ -14,6 +14,7 @@ import { BACKS, BITS, FACES, FOAM_ELBOW, HATS, markerMustache, WHEELS } from './
 import { HATCH_S, HIP, SHOULDER, STAND_BACK, STAND_HEAD, STAND_HIP, STAND_SHOULDER, type Moment } from './shared'
 import { AURAS, followersOfRidingPet, hatching, PETS, TRAILS } from './world'
 import { bikeExtras, bikeHasExtras, trailShift } from './bikes'
+import { beginAct, endAct, type ActPlace } from './pet-acts'
 import { wheelSpots } from '../sprites-shop'
 
 export interface ExtrasPose {
@@ -55,6 +56,11 @@ export function wearsExtras(look: Look, m?: Pick<Moment, 'hatchS'>): boolean {
   )
 }
 
+/** Where a pet does its tricks on the road: behind the rider, a stick or a treat tossed back from the near hand. */
+const ROAD_PLACE: ActPlace = { k: 1, away: -1, back: 28, hand: [8, -22], still: false }
+/** The pets drawn in shapes rather than pictures: they loop rather than flip. */
+const PROCEDURAL: ReadonlySet<string> = new Set(['hatchling', 'drake', 'dragon', 'elder', 'phoenix'])
+
 /** Whether the trail shows now: only while the rider rolls, and never under Reduce Motion. */
 export const trailShows = (look: Look, m: Moment): boolean => look.trail.kind !== 'none' && (m.preview || (m.moving && !m.still))
 
@@ -84,10 +90,17 @@ export function drawExtras(pen: Pen, look: Look, pose: ExtrasPose, moment: Momen
   if (hatch !== null) {
     if (hatch >= HATCH_S * 0.8) PETS.hatchling(pen, m, 0)
   } else if (pet.kind !== 'none') {
-    // a pet that rides on the bike (the tandem's back seat, the cruiser's basket) is drawn by the sprite; only what
-    // follows it still walks
+    // a pet that rides on the bike (the tandem's back seat, the cruiser's basket) is drawn by the sprite (its hat too);
+    // only what follows it still walks
     if (petRides(look)) followersOfRidingPet(pen, m, pet.kind, pet.grow ?? 0)
-    else PETS[pet.kind](pen, m, pet.grow ?? 0)
+    else if (pet.hat || m.petAct) {
+      // a hat from the shop on its head, and a trick or a treat (pet-acts.ts)
+      const place = ROAD_PLACE
+      place.still = m.still
+      beginAct(pen, m.petAct ?? null, pet.kind, place, PROCEDURAL.has(pet.kind))
+      PETS[pet.kind](pen, m, pet.grow ?? 0)
+      endAct(pen, m.petAct ?? null, pet.kind, pet.hat, place)
+    } else PETS[pet.kind](pen, m, pet.grow ?? 0)
   }
   pen.attach(back[0], back[1])
   // an egg worn on the back is the one that hatched

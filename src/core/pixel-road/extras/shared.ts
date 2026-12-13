@@ -2,6 +2,7 @@
 // it), the colours, the little pixel-art pictures, and the drawings more than
 // one item uses (a sword, a wing, a dragon and its fire).
 import { bez, lerp, mhash, rad, type Pen, type Vec } from './pen'
+import type { PetAct } from './pet-acts'
 
 /** What's happening on the bike, for the extras that react to it. */
 export interface Moment {
@@ -34,6 +35,8 @@ export interface Moment {
   noFire?: boolean
   /** A friend's marker pen drawing the mustache on (a Hogbucks prank): how much of it is drawn so far, 0 to 1; left out or null, all of it. */
   scribble?: number | null
+  /** The pet doing a trick or eating a treat (Hogbucks, pet-acts.ts), or null. */
+  petAct?: PetAct | null
 }
 
 /** Over FTP now: what lasers, fire and smoke switch on at (on the Wardrobe, always). */
@@ -390,13 +393,19 @@ const LETTERS: Readonly<Record<string, readonly string[]>> = {
   O: ['111', '1.1', '1.1', '1.1', '111'],
   N: ['1..1', '11.1', '1.11', '1..1', '1..1'],
   K: ['1.1', '11.', '1..', '11.', '1.1'],
+  // a pet's howl and its treat (pet-acts.ts)
+  A: ['.1.', '1.1', '111', '1.1', '1.1'],
+  W: ['1...1', '1...1', '1.1.1', '1.1.1', '.1.1.'],
+  Y: ['1.1', '1.1', '.1.', '.1.', '.1.'],
+  U: ['1.1', '1.1', '1.1', '1.1', '111'],
+  M: ['1...1', '11.11', '1.1.1', '1...1', '1...1'],
   '0': ['111', '1.1', '1.1', '1.1', '111'],
   '1': ['.1.', '11.', '.1.', '.1.', '111'],
   '6': ['111', '1..', '111', '1.1', '111'],
   '7': ['111', '..1', '..1', '.1.', '.1.'],
   '+': ['...', '.1.', '111', '.1.', '...'],
 }
-/** A word in tiny capitals (only what HONK, 67 and +1000 need). */
+/** A word in tiny capitals (only what HONK, AWOO, YUM, 67 and +1000 need). */
 export function tinyText(g: Pen, word: string, x: number, y: number, c: string): void {
   let cx = x
   for (const ch of word) {
