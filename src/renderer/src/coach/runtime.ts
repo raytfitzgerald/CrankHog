@@ -193,13 +193,17 @@ export class CoachRuntime {
       return
     }
     this.deliver(ride, ride.coach.tick(tick))
+    // the detector's own distress, said or not (the engine's cooldowns drop a second distress line within 30 s)
+    this.distressIn(ride.coach.moments)
     this.sayPending(ride, now)
   }
 
   private onEvent(ride: ActiveRide, e: SessionEvent): void {
     const now = this.deps.clock.now()
-    if (this.deps.settings.get().coach.enabled) this.deliver(ride, ride.coach.event(e, now))
-    else this.distressIn(ride.coach.detector.event(e, now))
+    if (this.deps.settings.get().coach.enabled) {
+      this.deliver(ride, ride.coach.event(e, now))
+      this.distressIn(ride.coach.moments)
+    } else this.distressIn(ride.coach.detector.event(e, now))
     if (e.type === 'state' && e.state === 'finished') this.finish(ride)
   }
 

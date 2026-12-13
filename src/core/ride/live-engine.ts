@@ -117,7 +117,8 @@ export class LiveEngine {
 
     const snap = controller.snapshot
     const eff = snap.effective
-    // what the trainer holds, a dare's overlay included: the target and the grade the rider sees are what the legs feel
+    // what the trainer is asked for, a dare's overlay included (the target, and the raw grade; on a journey's Road the
+    // grade box shows the road's own grade, shownGrade, and the overlay only reaches the trainer)
     const desired = overlaid(snap.desired, snap.overlay, now)
     const speed = hub.value('speed', now)
     this.deps.onFrame({

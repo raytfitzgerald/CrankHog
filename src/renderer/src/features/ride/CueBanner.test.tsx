@@ -224,7 +224,7 @@ describe('what friends watching sent, in the banner', () => {
   })
 
   it('shows a dare playing before a note or an arrival, but never over a workout cue', () => {
-    const live = { entry: { id: 'd1', item: 'dare-bolt' as const, from: null, stake: 50, double: false, crowd: [], capped: false, heardAt: 0 }, phase: 'effort' as const, at: Date.now() - 4_000, effortAt: Date.now() - 1_000, endAt: Date.now() + 9_000, control: 'erg' as const, targetW: 280, words: '280 W', state: { u: 0.1, ok: false, avgW: 250, kept: 1 }, bolt: null, serverEnd: null }
+    const live = { entry: { id: 'd1', item: 'dare-bolt' as const, from: null, stake: 50, double: false, crowd: [], capped: false, heardAt: 0 }, phase: 'effort' as const, at: Date.now() - 4_000, effortAt: Date.now() - 1_000, endAt: Date.now() + 9_000, control: 'erg' as const, targetW: 280, words: '280 W', state: { u: 0.1, ok: false, avgW: 250, kept: 1 }, bolt: null, serverEnd: null, segment: null, mode: 'erg', showOnly: false, firstWarn: 0, momentId: 'd1', held: false, restarts: 0 }
     render(<CueBanner />)
     act(() => {
       rideStore.setState({ cue: { text: 'Stand up for 10 seconds', at: Date.now() }, snapshot: { coachLine: null } as LiveRide })

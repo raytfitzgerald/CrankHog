@@ -145,7 +145,7 @@ const ItemId = z.string().regex(/^[a-z][a-z0-9-]{1,39}$/)
  */
 export const DareRoomSchema = z.object({
   open: z.boolean(),
-  shield: z.enum(['manual', 'test', 'start', 'hr', 'hard']).nullable(),
+  shield: z.enum(['manual', 'test', 'start', 'hr', 'hard', 'safety']).nullable(),
   offer: z.array(ItemId).max(20),
   /** The dare playing, then those waiting (QUEUE_MAX), each with who sent it (null: the storm). */
   line: z.array(z.object({ id: Uuid, item: ItemId, from: Uuid.nullable(), double: z.boolean() })).max(8),

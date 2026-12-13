@@ -24,6 +24,8 @@ export class RideCoach {
   private base: PersonaPack
   private extra: { personaId: string; lines: readonly CoachLineTemplate[] } | null = null
   private profanity: Profanity
+  /** What the detector found on the last tick or event, said or not (the engine's cooldowns drop a repeat distress line). */
+  private found: readonly CoachContext[] = []
 
   constructor(opts: RideCoachOptions) {
     this.detector = new TriggerDetector(opts)
@@ -36,6 +38,11 @@ export class RideCoach {
       profanity: opts.profanity,
       ...(opts.rng ? { rng: opts.rng } : {}),
     })
+  }
+
+  /** The moments the detector found on the last tick or event, whatever the engine made of them. */
+  get moments(): readonly CoachContext[] {
+    return this.found
   }
 
   /** The chosen persona (without any AI lines). */
@@ -130,6 +137,7 @@ export class RideCoach {
   }
 
   private say(moments: readonly CoachContext[]): CoachLine[] {
+    this.found = moments
     const out: CoachLine[] = []
     for (const m of moments) {
       const line = this.engine.consider({ ...m, data: sanitizeFacts(m.data) })

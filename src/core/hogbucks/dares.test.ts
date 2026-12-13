@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest'
 import { decide, DEFAULT_CONTROLLER_SETTINGS, initialControllerState, overlaid, overlaidWatts, setDesired, setOverlay, TrainerController } from '../control/trainer-controller'
 import {
   boltThirds,
+  deliberateWave,
+  fitsStep,
+  modeAllows,
   controlOf,
   DareJudge,
   DARES,
@@ -150,6 +153,61 @@ describe('judging', () => {
   })
   it('calls a dare off with nothing to judge it by (missing is not zero)', () => {
     expect(run(new DareJudge('dare-bolt', 'basic', 300, 10), () => ({ power: null, cadence: null }))).toBeNull()
+  })
+})
+
+describe('the ride-safety review', () => {
+  const tick = (st: ReturnType<typeof initialControllerState>, now: number, paused = false) => decide(st, { now, cadence: 90, power: 200, hr: 140, paused }, { settings: DEFAULT_CONTROLLER_SETTINGS }).state
+  it('eases a grade or Level in over two seconds, and never steepens the road by more than 10 %', () => {
+    let st = setOverlay(setDesired(initialControllerState(), { mode: 'sim', gradePct: -10 }), { ...overlayOf('dare-wall', 'road', 250)!, since: 0, until: 30_000 })
+    st = tick(st, 0)
+    expect(st.effective).toMatchObject({ kind: 'sim', gradePct: -5 }) // half the 50 % downhill scaling of −10
+    st = tick({ ...st, lastSentAt: null }, 1_000)
+    // halfway in: −10 toward 0 (the wall's 8 % capped at 10 % steeper than −10)
+    expect(overlaid(st.desired, st.overlay, 1_000)).toEqual({ mode: 'sim', gradePct: -5 })
+    expect(overlaid(st.desired, st.overlay, 2_500)).toEqual({ mode: 'sim', gradePct: 0 })
+    const lv = setOverlay(setDesired(initialControllerState(), { mode: 'resistance', pct: 20 }), { ...overlayOf('dare-wall', 'slope', 250)!, since: 0, until: 30_000 })
+    expect(overlaid(lv.desired, lv.overlay, 1_000)).toEqual({ mode: 'resistance', pct: 32 })
+    expect(overlaid(lv.desired, lv.overlay, 2_000)).toEqual({ mode: 'resistance', pct: 44 })
+  })
+  it('lets go for a pause before any overlay, and keeps HR-ERG under its own most', () => {
+    const chase = setOverlay(setDesired(initialControllerState(), { mode: 'erg', watts: 200 }), { ...overlayOf('dare-headwind', 'erg', 250)!, ergAs: { mode: 'sim', gradePct: 4 }, until: 60_000 })
+    expect(tick(chase, 1_000, true).effective).toEqual({ kind: 'resistance', pct: DEFAULT_CONTROLLER_SETTINGS.pausedResistancePct })
+    let hr = setOverlay(setDesired(initialControllerState(), { mode: 'hr', targetBpm: 150 }), { ...overlayOf('dare-bolt', 'erg', 600)!, until: 60_000 })
+    hr = tick({ ...hr, wantsSoftStart: false }, 1_000)
+    expect((hr.effective as { watts: number }).watts).toBeLessThanOrEqual(DEFAULT_CONTROLLER_SETTINGS.hrErg.maxW)
+  })
+  it('asks the rider’s say-so: Dares mode, a deliberate wave, and room in the step', () => {
+    expect(modeAllows('off', 'gift-tailwind')).toBe('no')
+    expect(modeAllows('pranks', 'dare-bolt')).toBe('no')
+    expect(modeAllows('pranks', 'gift-tailwind')).toBe('show')
+    expect(modeAllows('wave', 'dare-bolt')).toBe('run')
+    expect(deliberateWave('hands-free', false)).toBe(false)
+    expect(deliberateWave('hands-free', true)).toBe(true)
+    expect(deliberateWave('auto', true)).toBe(false)
+    expect(deliberateWave('key', false)).toBe(true)
+    expect(fitsStep('dare-bolt', 13)).toBe(false)
+    expect(fitsStep('dare-bolt', 15)).toBe(true)
+    expect(fitsStep('dare-hitch', null)).toBe(true)
+  })
+  it('needs readings for most of the effort, and counts a 0 W reading as one', () => {
+    const j = new DareJudge('dare-bolt', 'slope', 250, 10)
+    for (let t = 0; t <= 4; t += 0.25) j.push({ t, power: 300, cadence: 90 })
+    expect(j.verdict()).toBeNull()
+    for (let t = 4.25; t <= 10; t += 0.25) j.push({ t, power: 300, cadence: 90 })
+    expect(j.verdict()).toBe('pass')
+    const p = new DareJudge('dare-paparazzi', 'slope', null, 15)
+    for (let t = 0; t <= 15; t += 0.25) p.push({ t, power: t > 8 && t < 11 ? 0 : 200, cadence: 90 })
+    expect(p.verdict()).toBe('fail')
+  })
+  it('raises the new shields: a safety call, HR-ERG, a max effort, a manual ERG over 120 %', () => {
+    const at = { movingS: 900, ftpTest: false, hr: 150, maxHr: 190, targetW: null, ftpW: 250, manualUntil: 0, now: 1_000 }
+    expect(shieldNow({ ...at, safetyUntil: 2_000 })).toBe('safety')
+    expect(shieldNow({ ...at, hrErg: true })).toBe('hard')
+    expect(shieldNow({ ...at, maxEffort: true })).toBe('hard')
+    expect(shieldNow({ ...at, ergW: 310 })).toBe('hard')
+    expect(shieldNow({ ...at, ergW: 290 })).toBeNull()
+    expect(stopsRunning('safety')).toBe(true)
   })
 })
 

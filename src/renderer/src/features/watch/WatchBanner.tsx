@@ -147,7 +147,8 @@ function useNameOf(id: string | null): string {
 export function ShieldButton({ className }: { className?: string }) {
   const dares = useWatchHost((s) => s.dares)
   const mode = useSettings((s) => s.community.watchers.dares)
-  const watching = useWatchHost((s) => s.watchers.length > 0)
+  // while anyone's watching, or a dare is still playing or waiting (its sender gone, the shield still needed)
+  const watching = useWatchHost((s) => s.watchers.length > 0 || s.dares.live !== null || s.dares.line.length > 0)
   if (!watching || mode === 'off' || mode === 'pranks') return null
   const sh = dares.shield
   return (

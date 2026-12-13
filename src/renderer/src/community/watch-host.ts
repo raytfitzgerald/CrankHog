@@ -57,7 +57,9 @@ import { DareHost, NO_DARES, type DareView } from '../hogbucks/dare-host'
 import { getRuntime } from '../runtime/composition'
 import { cloudStore } from '../cloud/runtime'
 import { liveStore } from '../stores/live'
-import { rideStore, riderSpeedKmh } from '../stores/ride'
+import { CUE_SHOW_MS, rideStore, riderSpeedKmh } from '../stores/ride'
+import { coachTalkStore } from '../coach/talk'
+import { PRIORITY } from '@core/persona'
 import { settingsStore } from '../stores/settings'
 import { community } from './client'
 import { communityStore } from './runtime'
@@ -244,7 +246,17 @@ const dares = new DareHost({
     opening = opening.then(fn).catch(() => undefined)
   },
   ended: (d) => recapDare(d, d.from ? nameOf(d.from) : 'The crowd'),
+  bannerHeld,
 })
+
+/** A workout cue or a safety line holds the banner (CueBanner puts both first): a dare's warning waits for it. */
+function bannerHeld(): boolean {
+  const r = rideStore.getState()
+  if (r.cue && Date.now() - r.cue.at < CUE_SHOW_MS) return true
+  const talk = coachTalkStore.getState().line
+  const coach = r.snapshot?.coachLine ?? null
+  return coach !== null && talk !== null && talk.text === coach && talk.priority >= PRIORITY.safety
+}
 
 function send(signal: RiderSignal): void {
   void watchOp({ op: 'signal', signal }).catch(() => undefined)
@@ -388,6 +400,7 @@ function endSwap(say: boolean): void {
  * free (hogbucks_shave_blocked), once the database has the block.
  */
 function endFrom(id: string): void {
+  dares.callOffFrom(id, Date.now())
   if (watchHostStore.getState().swap?.by === id) endSwap(true)
   if (chicken?.by === id) chicken = null
   setTimeout(() => {
@@ -413,10 +426,11 @@ function mustacheUntil(until: number): void {
 export function waveNow(how: 'button' | 'key' | 'hands-free' | 'auto' = 'button'): void {
   if (!hosting || !rideStore.getState().active) return
   const now = Date.now()
-  // After I wave: the first wave opens the room for dares, and a wave takes a double dare on offer
-  dares.onWave(how, now)
   const sky = watchHostStore.getState()
   const waiting = board.waiting()
+  // After I wave: the rider's own wave opens the room for dares and takes a double dare on offer (a hands-free one only
+  // when it greets someone waiting; Auto-wave never)
+  dares.onWave(how, now, waiting.length > 0)
   if ((how === 'hands-free' || how === 'auto') && waiting.length === 0) return
   // a wave still going greets nobody new: a second press during it does nothing
   if (waiting.length === 0 && playing(sky.moments, 'wave', now)) return
@@ -453,7 +467,11 @@ function heard(h: WatchHeard): void {
       if (room) send({ kind: 'dares', dares: room })
     }
     if (change === 'joined') arrived(s.from, now)
-    if (change === 'left') board.leave(s.from)
+    if (change === 'left') {
+      board.leave(s.from)
+      // their dares go with them, stakes back
+      dares.callOffFrom(s.from, now)
+    }
     if (change === 'joined') {
       if (!avatars.has(s.from))
         void community
@@ -522,8 +540,9 @@ function freshSky(): void {
 
 function leave(): void {
   hosting = false
-  // a dare being ridden as the ride ends is failed (quitting mid-dare); any waiting go back
-  dares.rideEnded(Date.now())
+  // whatever is left is called off, stakes back: a ride thrown away, watching turned off (a ride saved failed the dare
+  // being ridden as it began saving, rideSaving)
+  dares.callOffAll(Date.now())
   // and a highlight of the ride's dares on the crews' wires, once their results are in (the database counts them)
   if ((recapStore.getState().live?.dares ?? []).length > 0) setTimeout(() => void hogbucksCloud.dareWire().catch(() => undefined), 5_000)
   saveRecap()
@@ -551,6 +570,8 @@ export function startWatchHost(opts: { simulated: boolean }): void {
     }
   }
   rideStore.subscribe((s, prev) => {
+    // the ride is being saved: the dare being ridden fails (quitting mid-dare); the rest are called off
+    if (on && s.saving && !prev.saving) dares.rideSaving(Date.now())
     if (s.active !== prev.active) check()
     // pedalling again after a long pause: the door as this ride has it, in case another device's launch closed it
     // while "Riding now" had lapsed
@@ -603,7 +624,8 @@ export function startWatchHost(opts: { simulated: boolean }): void {
   let wDown: { at: number; timer: ReturnType<typeof setTimeout> } | null = null
   window.addEventListener('keydown', (e) => {
     if ((e.key !== 'w' && e.key !== 'W') || !isShortcut(e) || dialogOpen()) return
-    if (!on || roster.present(Date.now()).length === 0) return
+    // while anyone's watching, or a dare is still playing or waiting (its sender gone, the shield still needed)
+    if (!on || (roster.present(Date.now()).length === 0 && !dares.busy())) return
     e.preventDefault()
     if (e.repeat || wDown) return
     const timer = setTimeout(() => {
@@ -628,6 +650,12 @@ export function startWatchHost(opts: { simulated: boolean }): void {
   setInterval(() => {
     if (!on) return
     const now = Date.now()
+    // the dares first, in a try of their own: nothing else in this loop can stop them (or their safety checks)
+    try {
+      dares.tick(now)
+    } catch {
+      // a dare host that throws can't leave the trainer on a dare: its overlay ends by itself in the controller
+    }
     const ride = rideStore.getState()
     const pedalling = ride.active && ride.snapshot?.state === 'riding'
     const cadence = liveStore.getState().cadence
@@ -635,11 +663,9 @@ export function startWatchHost(opts: { simulated: boolean }): void {
     else {
       const w = watchers()
       waves.setPrefs({ handsFree: w.handsFreeWave, coast: w.coastWave })
-      // a spin-up (or a coast, with that on) greets whoever's waiting; with nobody waiting it can still take a double dare
-      if (waves.push({ t: now, cadence })) {
-        if (board.waiting().length > 0) waveNow('hands-free')
-        else dares.onWave('hands-free', now)
-      }
+      // a spin-up (or a coast, with that on) greets whoever's waiting; with nobody waiting it's no wave at all (a cadence
+      // drill never opens the room for dares)
+      if (waves.push({ t: now, cadence }) && board.waiting().length > 0) waveNow('hands-free')
     }
     if (chicken) {
       if (now >= chicken.until) chicken = null
@@ -659,7 +685,6 @@ export function startWatchHost(opts: { simulated: boolean }): void {
         send({ kind: 'react', what: r })
       }
     }
-    dares.tick(now)
     const names = board.due(now)
     if (names.length > 0 && watchers().announce) coachSpeak(announceWords(names))
     const shown = watchHostStore.getState().note
@@ -713,6 +738,8 @@ export function highFive(id: string): void {
 export function boot(id: string): void {
   roster.boot(id)
   board.leave(id)
+  // their dares go with them, stakes back
+  dares.callOffFrom(id, Date.now())
   send({ kind: 'boot', to: id })
   showWatchers(Date.now())
 }

@@ -148,7 +148,7 @@ export const DARE_SENDER_DAYS = 7
 
 // Shields ------------------------------------------------------------------------------------------------------------
 
-export type ShieldReason = 'manual' | 'test' | 'start' | 'hr' | 'hard'
+export type ShieldReason = 'manual' | 'test' | 'start' | 'hr' | 'hard' | 'safety'
 
 /** The automatic shields: the first five minutes, an FTP test, heart rate over 95 % of max, a step over 120 % of FTP. */
 export const START_SHIELD_S = 300
@@ -161,20 +161,80 @@ export const SHIELD_WORDS: Readonly<Record<ShieldReason, string>> = {
   start: 'Shields up for the first five minutes',
   hr: 'Shields up while your heart rate is high',
   hard: 'Shields up for this interval',
+  safety: 'Shields up for a while after that',
 }
 
-/** Why dares are paused right now, or null. The automatic shields first: they're the ones that protect. */
-export function shieldNow(c: { movingS: number; ftpTest: boolean; hr: number | null; maxHr: number | null; targetW: number | null; ftpW: number; manualUntil: number; now: number }): ShieldReason | null {
+/** After distress or a safety line, shields stay up at least this long (or the rider's own shield length, if longer). */
+export const SAFETY_SHIELD_MS = 5 * 60_000
+
+/**
+ * Why dares are paused right now, or null. The automatic shields first: they're the ones that protect. Hard covers a
+ * workout step over 120 % of FTP, the ERG the trainer is asked to hold over it (a manual ERG too), HR-ERG altogether
+ * (it chases a heart rate, never a dare), and any max effort or test effort.
+ */
+export function shieldNow(c: {
+  movingS: number
+  ftpTest: boolean
+  hr: number | null
+  maxHr: number | null
+  /** The workout step's target, W. */
+  targetW: number | null
+  /** The ERG target the controller holds now, before any dare's overlay (intensity applied), W; null outside ERG. */
+  ergW?: number | null
+  /** The trainer is chasing a heart rate (HR-ERG). */
+  hrErg?: boolean
+  /** A max-effort step, or a test's effort. */
+  maxEffort?: boolean
+  ftpW: number
+  manualUntil: number
+  /** Distress or a safety line raised shields until then, ms. */
+  safetyUntil?: number
+  now: number
+}): ShieldReason | null {
   if (c.ftpTest) return 'test'
+  if ((c.safetyUntil ?? 0) > c.now) return 'safety'
   if (c.hr !== null && c.maxHr !== null && c.maxHr > 0 && c.hr > c.maxHr * HR_SHIELD) return 'hr'
+  if (c.hrErg || c.maxEffort) return 'hard'
   if (c.targetW !== null && c.ftpW > 0 && c.targetW > c.ftpW * HARD_SHIELD) return 'hard'
+  if (c.ergW !== null && c.ergW !== undefined && c.ftpW > 0 && c.ergW > c.ftpW * HARD_SHIELD) return 'hard'
   if (c.movingS < START_SHIELD_S) return 'start'
   if (c.manualUntil > c.now) return 'manual'
   return null
 }
 
 /** A shield that should stop a dare already running: the ones that guard the rider's body or a test. */
-export const stopsRunning = (r: ShieldReason | null): boolean => r === 'test' || r === 'hr' || r === 'hard'
+export const stopsRunning = (r: ShieldReason | null): boolean => r === 'test' || r === 'hr' || r === 'hard' || r === 'safety'
+
+// Consent and the ride's shape (shared with the chases to come) -----------------------------------------------------
+
+/**
+ * What the rider's Dares let a line item do right now: run (a staked dare, or the tailwind on the trainer), show only
+ * (the tailwind under Pranks and gifts: a picture, never the trainer), or nothing (called off, stakes back). Re-asked as
+ * each one starts and every tick, so turning Dares off mid-ride calls off whatever is queued or playing.
+ */
+export function modeAllows(mode: 'off' | 'pranks' | 'wave' | 'anytime', item: LineItem): 'run' | 'show' | 'no' {
+  if (mode === 'off') return 'no'
+  if (mode === 'pranks') return item === 'gift-tailwind' ? 'show' : 'no'
+  return 'run'
+}
+
+/**
+ * Whether a wave is the rider's own say-so (After I wave, taking a double dare): W, the button or the cloud menu, or a
+ * hands-free wave that really greeted someone waiting. A spin-up in a cadence drill greets nobody, and Auto-wave is the
+ * app's, never the rider's.
+ */
+export function deliberateWave(how: 'button' | 'key' | 'hands-free' | 'auto', greeted: boolean): boolean {
+  if (how === 'button' || how === 'key') return true
+  return how === 'hands-free' && greeted
+}
+
+/** Room left in the workout step for a line item's warning and effort (with a second to spare), or no step at all. */
+export function fitsStep(item: LineItem, stepLeftS: number | null | undefined): boolean {
+  return stepLeftS === null || stepLeftS === undefined || stepLeftS * 1000 >= playMs(item) + 1_000
+}
+
+/** Readings must cover at least this share of a dare's judged seconds for a verdict; fewer, and it's called off. */
+export const COVER_SHARE = 0.6
 
 // What fits ------------------------------------------------------------------------------------------------------------
 
@@ -308,6 +368,8 @@ export interface JudgeSample {
   t: number
   power: number | null
   cadence: number | null
+  /** In ERG, the watts the trainer is commanded to hold now (the overlay as ramped, intensity applied): the target to meet. */
+  targetW?: number | null
 }
 
 export interface JudgeState {
@@ -358,11 +420,23 @@ export class DareJudge {
     return { u, ok: r === null ? true : r.ok, avgW: r?.avgW ?? null, kept: r?.kept ?? null }
   }
 
-  /** The verdict at the effort's end: pass, fail, or null (no readings to judge it by, so it's called off). */
+  /** The verdict at the effort's end: pass, fail, or null (too few readings to judge it by, so it's called off). */
   verdict(): 'pass' | 'fail' | null {
+    const xs = this.judged()
+    const enough = this.kind === 'cadence' ? this.covered(xs, (s) => s.cadence !== null) : this.covered(xs, (s) => s.power !== null)
+    if (!enough) return null
     const r = this.score()
     if (r === null) return null
     return r.ok ? 'pass' : 'fail'
+  }
+
+  /** Readings cover enough of the judged seconds: at least COVER_SHARE of them have one (missing is not zero). */
+  private covered(xs: readonly JudgeSample[], has: (s: JudgeSample) => boolean): boolean {
+    const settle = this.kind === 'steady' ? STEADY_SETTLE_S : this.kind === 'power' && this.control === 'erg' ? ERG_SETTLE_S : 0
+    const span = Math.max(1, Math.round(this.effortS - settle))
+    const seconds = new Set<number>()
+    for (const s of xs) if (has(s)) seconds.add(Math.floor(s.t))
+    return seconds.size >= Math.ceil(span * COVER_SHARE)
   }
 
   private score(): { ok: boolean; avgW: number | null; kept: number | null } | null {
@@ -375,7 +449,8 @@ export class DareJudge {
         return { ok: kept >= KEEP_SHARE, avgW: null, kept }
       }
       case 'steady': {
-        const p = xs.filter((s) => s.power !== null && s.power > 0)
+        // a 0 W reading is a reading (a coast in the middle isn't steady)
+        const p = xs.filter((s) => s.power !== null)
         if (p.length === 0) return null
         const avg = p.reduce((a, s) => a + s.power!, 0) / p.length
         const kept = p.filter((s) => Math.abs(s.power! - avg) <= avg * STEADY_BAND).length / p.length
@@ -385,7 +460,11 @@ export class DareJudge {
         const p = xs.filter((s) => s.power !== null)
         if (p.length === 0 || this.targetW === null) return p.length === 0 ? null : { ok: true, avgW: null, kept: null }
         const avg = p.reduce((a, s) => a + s.power!, 0) / p.length
-        const strong = avg >= this.targetW * PASS_SHARE
+        // in ERG the target is what the trainer was really commanded (as ramped, as it moved): holding exactly what ERG
+        // asks can't fail
+        const asked = p.filter((s) => s.targetW !== null && s.targetW !== undefined)
+        const target = this.control === 'erg' && asked.length > 0 ? asked.reduce((a, s) => a + s.targetW!, 0) / asked.length : this.targetW
+        const strong = avg >= target * PASS_SHARE
         if (this.control !== 'erg') return { ok: strong, avgW: Math.round(avg), kept: null }
         // ERG holds the watts: keep the cadence up and the power within 5 % of the target
         const c = xs.filter((s) => s.cadence !== null)

@@ -102,6 +102,7 @@ export function DareTray({ name }: { name: string }) {
   }
 
   const line = room?.line ?? []
+  const stormWhy = dareProblem('counter-storm', Math.max(STORM_CHIP_MIN, chip), ask)
   return (
     <div className="flex flex-col gap-2 border-t border-line pt-3" role="group" aria-label={`Dare ${name}`} data-testid="dare-tray">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -138,10 +139,17 @@ export function DareTray({ name }: { name: string }) {
               <Icon className="size-5 shrink-0 text-accent" aria-hidden />
               <span className="flex min-w-0 flex-col">
                 <span className="text-sm font-semibold leading-tight">{itemName(item)}</span>
-                <span className="text-xs text-ink-dim">
-                  <HogAmount n={price} />
-                  {item === 'gift-tailwind' ? ' · a gift' : ' each'}
-                </span>
+                {/* why it's greyed out, as words (an iPhone never shows a hover title) */}
+                {problem ? (
+                  <span className="line-clamp-2 text-xs text-ink-dim" data-testid={`dare-why-${item}`}>
+                    {problem}
+                  </span>
+                ) : (
+                  <span className="text-xs text-ink-dim">
+                    <HogAmount n={price} />
+                    {item === 'gift-tailwind' ? ' · a gift' : ' each'}
+                  </span>
+                )}
               </span>
             </button>
           )
@@ -154,9 +162,10 @@ export function DareTray({ name }: { name: string }) {
           {room?.pool ?? 0} of {STORM_POOL} pooled
         </span>
         <input type="number" min={STORM_CHIP_MIN} max={STORM_POOL} step={10} value={chip} onChange={(e) => setChip(Number(e.target.value))} aria-label="Chip in, Hogbucks" className="h-8 w-20 rounded-lg border border-line bg-panel-2 px-2 font-display tabular-nums" />
-        <button type="button" disabled={busy || dareProblem('counter-storm', Math.max(STORM_CHIP_MIN, chip), ask) !== null} onClick={() => void storm()} className="h-8 rounded-lg border border-line bg-panel-2 px-3 font-semibold hover:border-accent disabled:opacity-50" data-testid="dare-storm-chip">
+        <button type="button" disabled={busy || stormWhy !== null} onClick={() => void storm()} className="h-8 rounded-lg border border-line bg-panel-2 px-3 font-semibold hover:border-accent disabled:opacity-50" data-testid="dare-storm-chip">
           Chip in
         </button>
+        {stormWhy && <span className="basis-full text-xs text-ink-dim">{stormWhy}</span>}
       </div>
       {said && (
         <p className={cn('text-sm', said.bad ? 'text-bad' : 'text-good')} role={said.bad ? 'alert' : 'status'} data-testid="dare-said">
