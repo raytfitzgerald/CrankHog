@@ -1,11 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { betState, betTitle, bountyWeek, callLands, H2H_METRICS, houseCut, readMyBets, stakeProblem, waitingOnMe, weekEnd, weekStart, type HogBet } from './bets'
+import { betState, betTitle, bountyWeek, callLands, H2H_METRICS, houseCut, readMyBets, stakeProblem, TAKER_MAX, waitingOnMe, weekEnd, weekStart, type HogBet } from './bets'
 import { CREW_ITEMS, crewBuyProblem, readCrewHogbucks, wearsCrown } from './crew-pot'
 import { HYPE_ITEM, HYPE_READY, hypeLengthS, hypeProblem, readMyHype } from './hype'
-import { raceFinishCredit, raceFinishPush, readRaceFinish, shareSources } from './race-finish'
+import { readRaceFinish } from './race-finish'
 
 const migration = readFileSync(new URL('../../../supabase/migrations/20261223050000_hogbucks_bets.sql', import.meta.url), 'utf8')
+const earnMigration = readFileSync(new URL('../../../supabase/migrations/20261223000000_hogbucks.sql', import.meta.url), 'utf8')
+const earn = earnMigration.slice(earnMigration.indexOf('create or replace function public.hogbucks_earn('), earnMigration.indexOf('create or replace function public.hogbucks_clawback('))
+const watchMigration = readFileSync(new URL('../../../supabase/migrations/20261223020000_hogbucks_watch.sql', import.meta.url), 'utf8')
 const A = '00000000-0000-0000-0000-00000000000a'
 const B = '00000000-0000-0000-0000-00000000000b'
 const BET = '10000000-0000-0000-0000-000000000001'
@@ -18,10 +21,18 @@ describe('stakes', () => {
     expect(stakeProblem(2.5, w)).toBe('A bet is 1 to 1,000 Hogbucks.')
     expect(stakeProblem(500, w)).toBeNull()
   })
-  it('never come from tips, and say what can be staked', () => {
-    // 800 in the piggy bank, 300 of it tips
-    expect(stakeProblem(600, w)).toBe('Tips can’t go on a bet. You’ve got 500 you can stake.')
+  it('never come from tips or recent winnings, and say what can be staked', () => {
+    // 800 in the piggy bank, 300 of it tips and winnings
+    expect(stakeProblem(600, w)).toBe('Tips and what you’ve won in the last 30 days can’t go on a bet. You’ve got 500 you can stake.')
     expect(stakeProblem(900, w)).toBe('100 to go.')
+  })
+  it('open at 1,000 earned, and let a taker risk up to 5,000', () => {
+    expect(stakeProblem(10, { ...w, earned: 999 })).toBe('Bets open once you’ve earned 1,000 Hogbucks training.')
+    expect(stakeProblem(10, { ...w, earned: 1000 })).toBeNull()
+    expect(stakeProblem(1200, { wagerable: 9000, balance: 9000, owed: 0 })).toBe('A bet is 1 to 1,000 Hogbucks.')
+    expect(stakeProblem(1200, { wagerable: 9000, balance: 9000, owed: 0 }, TAKER_MAX)).toBeNull()
+    expect(stakeProblem(5001, { wagerable: 9000, balance: 9000, owed: 0 }, TAKER_MAX)).toBe('A Hogbucks bet can win 5,000 at most.')
+    expect(migration).toContain("raise exception 'A Hogbucks bet can win 5,000 at most. Stake less.'")
   })
   it('are refused while owed or below zero, as buying is', () => {
     expect(stakeProblem(10, { ...w, owed: 40 })).toBe('You owe 40 from a deleted workout. Your next workouts pay it off first.')
@@ -29,7 +40,9 @@ describe('stakes', () => {
   })
   it('match the database’s words and caps', () => {
     expect(migration).toContain("raise exception 'A bet is 1 to 1,000 Hogbucks.'")
-    expect(migration).toContain("Tips can''t go on a bet. You''ve got %s you can stake.")
+    expect(migration).toContain("Tips and what you''ve won in the last 30 days can''t go on a bet. You''ve got %s you can stake.")
+    expect(migration).toContain("Bets open once you''ve earned 1,000 Hogbucks training.")
+    expect(migration).toContain("Bets open once your account is a week old.")
     expect(migration).toContain('check (stake between 1 and 1000)')
   })
 })
@@ -41,11 +54,21 @@ describe('called shots, the house hog and the weeks', () => {
     expect(callLands(300, 310)).toBe(false)
     expect(callLands(0, 0)).toBe(false)
   })
-  it('take 5 % of winnings past the stake for the Big Hog, rounded down', () => {
+  it('take 5 % of what was won for the Big Hog, rounded down', () => {
     expect(houseCut(200)).toBe(10)
     expect(houseCut(199)).toBe(9)
     expect(houseCut(0)).toBe(0)
-    expect(migration).toContain('floor(p_profit * 0.05)')
+    expect(migration).toContain('floor(give * 0.05)')
+  })
+  it('never pay a called shot more than its stake: it’s for pride', () => {
+    const settle = migration.slice(migration.indexOf('create or replace function public.hogbucks_settle('), migration.indexOf('/** A bet going away before it settled'))
+    const call = settle.slice(settle.indexOf("if b.kind = 'call' then"), settle.indexOf('-- head to heads and bounties'))
+    expect(call).toContain("perform public.hogbucks_pay_back(b.owner, b.stake, 'back:bet:'")
+    expect(call).not.toMatch(/hogbucks_pay_win|2 \* b\.stake/)
+  })
+  it('share one cap with the dares: 1,500 a UTC day from other riders, the rest back', () => {
+    expect(migration).toMatch(/l\.kind in \('win', 'dare_won'\) and l\.at >= date_trunc\('day', now\(\) at time zone 'utc'\) at time zone 'utc'/)
+    expect(migration).toContain('give := least(p_amount, greatest(0, 1500 - public.hogbucks_bets_won_today(p_user)))::integer;')
   })
   it('run a head to head to the end of its UTC week, or the next with under three days left', () => {
     const thu = Date.UTC(2026, 11, 10, 12) // a Thursday
@@ -95,9 +118,12 @@ describe('reading bets', () => {
     expect(betState(b, A, 0)).toBe('Waiting for Bob to take it')
     expect(waitingOnMe([b], B)).toEqual([b])
     expect(waitingOnMe([b], A)).toEqual([])
+    // paid out: their own 300 back and 300 won
     const won = { ...b, status: 'settled' as const, riders: b.riders.map((r) => (r.userId === A ? { ...r, payout: 600 } : { ...r, payout: 0 })) }
-    expect(betState(won, A, 0)).toBe('You won 600')
+    expect(betState(won, A, 0)).toBe('You won 300')
     expect(betState(won, B, 0)).toBe('Ann won')
+    const call = { ...b, kind: 'call' as const, status: 'settled' as const, result: { won: true, got: 101 } }
+    expect(betState(call, A, 0)).toBe('Called it: 101 zone min. Your stake came back')
     expect(betState({ ...b, status: 'void', result: { why: 'a tie' } }, A, 0)).toBe('All back: a tie')
   })
 })
@@ -143,28 +169,20 @@ describe('the hype train', () => {
     expect(hypeProblem(50, w)).toBeNull()
     expect(hypeProblem(200, w)).toBe('The hype train holds 1,000 at most. 100 more fits.')
     expect(hypeProblem(50, { ...w, lengthS: null })).toBe('The hype train needs a workout they’re sharing.')
-    expect(hypeProblem(80, { ...w, pot: 0, wagerable: 50 })).toBe('Tips can’t go on a hype train. You’ve got 50 you can put in.')
+    expect(hypeProblem(80, { ...w, pot: 0, wagerable: 50 })).toBe('Tips and recent winnings can’t go on a hype train. You’ve got 50 you can put in.')
+    expect(hypeProblem(50, { ...w, earned: 300 })).toBe('Tips open once you’ve earned 1,000 Hogbucks training.')
     expect(readMyHype({ hype: BET, length_s: 3600, pot: 120, riders: 2 })).toEqual({ id: BET, lengthS: 3600, pot: 120, riders: 2 })
   })
 })
 
 describe('the crew race finish', () => {
-  const details = { race: BET, name: 'Big Race', kind: 'road', seconds: 3540, distance_m: 40000, climb_m: 300, elapsed_s: 3720, source: 'garmin', device: 'Edge 840' }
-  it('reads the database’s finish, crediting a Garmin device', () => {
-    const f = readRaceFinish(details)!
-    expect(f).toMatchObject({ raceId: BET, seconds: 3540, distanceM: 40000, climbM: 300, elapsedS: 3720, source: 'garmin', device: 'Edge 840' })
-    expect(raceFinishCredit(f)).toBe('Garmin Edge 840')
+  const details = { race: BET, name: 'Big Race', kind: 'road', seconds: 3540 }
+  it('reads the database’s finish: the split, nothing of the workout', () => {
+    expect(readRaceFinish(details)).toEqual({ raceId: BET, name: 'Big Race', kind: 'road', seconds: 3540 })
     expect(readRaceFinish({ ...details, seconds: 5 })).toBeNull()
-  })
-  it('puts a feed card up that never counts as training (the race’s ride does)', () => {
-    const p = raceFinishPush(readRaceFinish(details)!, 1_000)
-    expect(p).toMatchObject({ rideId: `race-${BET}`, kind: 'race', movingS: 0, distanceM: 0, kj: 0, tss: null, avgPower: null, avgHr: null, detail: null })
-    expect(migration).toContain("and a.kind <> 'race'")
-  })
-  it('sends its numbers only from where the rider shares rides', () => {
-    expect(shareSources({ shareRides: true, shareSyncedRides: true, shareGarminRides: false })).toEqual(['crankhog', 'intervals'])
-    expect(shareSources({ shareRides: true, shareSyncedRides: true, shareGarminRides: true, sharingPaused: true })).toEqual([])
-    expect(shareSources({ shareRides: false, shareSyncedRides: true, shareGarminRides: true })).toEqual([])
+    const finish = migration.slice(migration.indexOf('create or replace function public.hogbucks_race_finish('), migration.indexOf('-- The crew book in Hogbucks'))
+    expect(finish).toContain("details := jsonb_build_object('race', p_race, 'name', r.name, 'kind', r.kind, 'seconds', e.result_s);")
+    expect(finish).not.toMatch(/distanceM|garmin|activities\b/)
   })
 })
 
@@ -172,20 +190,40 @@ describe('the migration', () => {
   it('stops without PR 3’s rule for what can be staked, and never defines it again', () => {
     expect(migration).toContain("perform 'public.hogbucks_wagerable(uuid)'::regprocedure")
     expect(migration).not.toMatch(/create (or replace )?function public\.hogbucks_wagerable/)
+    // the one definition: less tips, bets' winnings and dares' winnings of the last 30 days
+    expect(watchMigration).toContain("l.kind in ('tip', 'win', 'dare_won') and l.at > now() - interval '30 days'")
   })
   it('keeps every ledger kind an earlier migration added, whatever order they ran in', () => {
     for (const k of ['earn', 'clawback', 'floor', 'repay', 'ftp', 'hungry', 'fed', 'adjust', 'buy', 'burn', 'send', 'tip', 'stake', 'refund', 'win', 'bighog', 'dues', 'side']) expect(migration).toContain(`'${k}'`)
     expect(migration).toContain("c.conname = 'hogbucks_ledger_kind_check'")
   })
   it('pays winnings and side earnings outside the lifetime meter', () => {
-    expect(migration).toMatch(/values \(p_user, p_kind, p_amount, false, p_ref, p_detail\)/)
+    expect(migration).toMatch(/values \(p_user, 'refund', p_amount, false, p_ref, p_detail\)/)
+    expect(migration).toMatch(/values \(p_user, 'win', give, false, p_ref, p_detail\)/)
     expect(migration).toMatch(/values \(u, 'side', 150, false/)
     expect(migration).toMatch(/values \(me, 'side', 500, false/)
   })
   it('locks two riders least uid first, and grants only what the app calls', () => {
     expect(migration).toMatch(/for u in select distinct x::text from unnest\(p_users\) x where x is not null order by 1 loop/)
-    for (const internal of ['hogbucks_lock(uuid[])', 'hogbucks_pay(uuid, text, integer, integer, text, jsonb)', 'hogbucks_measure(uuid, text, timestamptz, timestamptz)', 'crew_grade_leg(uuid, jsonb, uuid, uuid)'])
+    for (const internal of ['hogbucks_lock(uuid[])', 'hogbucks_pay_back(uuid, integer, text, jsonb)', 'hogbucks_pay_win(uuid, integer, text, jsonb)', 'hogbucks_measure(uuid, text, timestamptz, timestamptz)', 'crew_grade_leg(uuid, jsonb, uuid, uuid)'])
       expect(migration).toContain(`revoke execute on function public.${internal} from public, anon, authenticated;`)
-    expect(migration).not.toMatch(/grant execute on function public\.hogbucks_(lock|pay|hold|measure)\(/)
+    expect(migration).not.toMatch(/grant execute on function public\.hogbucks_(lock|pay_back|pay_win|hold|measure|bets_may|hog_profit)\(/)
+  })
+  it('measures from what the earn kept as it paid, never the record, and an old row unmeasured', () => {
+    const measure = migration.slice(migration.indexOf('create or replace function public.hogbucks_measure('), migration.indexOf('-- late uploads count'))
+    expect(measure).not.toContain('public.records')
+    expect(measure).toContain("snap -> 'p1200'")
+    expect(measure).toContain("is not null")
+    expect(earn).toContain("'snap', snap")
+    expect(earn).toContain('least(p1200, max_w, 600)')
+    expect(earn).toContain('least(kj, 0.6 * moving)')
+  })
+  it('lets a crew going leave its bounties to settle, and keeps a bounty’s riders in the crew until it does', () => {
+    expect(migration).toContain('references public.crews (id) on delete set null')
+    expect(migration).toContain("They''re in one of the crew''s bounties, so they stay in the crew until it''s settled.")
+  })
+  it('settles the crew book’s Hogbucks and pays a finish only once results are final', () => {
+    expect(migration).toContain("(now() at time zone 'utc')::date < (select r.race_on + 8 from public.crew_races r where r.id = p_race)")
+    expect(migration).toContain("if (now() at time zone 'utc')::date < r.race_on + 8 then")
   })
 })

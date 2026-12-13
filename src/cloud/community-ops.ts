@@ -191,7 +191,7 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
     case 'hogbucksCrewBuy':
       return api.hogbucks.crewBuy(op.crew, op.item, op.key)
     case 'hogbucksRaceFinish':
-      return api.hogbucks.raceFinish(op.race, op.share)
+      return api.hogbucks.raceFinish(op.race)
     case 'hogbucksHypeChip':
       return api.hogbucks.hypeChip(op.rider, op.amount, op.lengthS, op.key)
     case 'hogbucksHypeSettle':

@@ -7,7 +7,7 @@ import type { BetMetric, MyBets } from '@core/hogbucks/bets'
 import type { BigHog } from '@core/hogbucks/big-hog'
 import type { CrewHogbucks } from '@core/hogbucks/crew-pot'
 import type { MyHype } from '@core/hogbucks/hype'
-import type { RaceFinish } from '@core/community/extras'
+import type { RaceFinish } from '@core/hogbucks/race-finish'
 import type { Owned } from '@core/hogbucks/shop'
 import type { MyBoard, Showcase, SillyRoad } from '@core/hogbucks/silly'
 import type { CommunityOp } from '@shared/ipc/contract'
@@ -71,7 +71,7 @@ export const hogbucksCloud = {
   crew: (crew: string) => call<CrewHogbucks>({ op: 'hogbucksCrew', crew }),
   crewDues: (crew: string, amount: number, key: string) => call<{ pot: number; balance: number }>({ op: 'hogbucksCrewDues', crew, amount, key }),
   crewBuy: (crew: string, item: string, key: string) => call<{ pot: number }>({ op: 'hogbucksCrewBuy', crew, item, key }),
-  raceFinish: (race: string, share: ('crankhog' | 'intervals' | 'garmin')[]) => call<{ paid: number; reason?: string; details?: RaceFinish }>({ op: 'hogbucksRaceFinish', race, share }),
+  raceFinish: (race: string) => call<{ paid: number; reason?: string; details?: RaceFinish }>({ op: 'hogbucksRaceFinish', race }),
   hypeChip: (rider: string, amount: number, lengthS: number | null, key: string) => call<{ pot: number; balance: number }>({ op: 'hogbucksHypeChip', rider, amount, lengthS, key }),
   hypeSettle: (hype: string) => call<string>({ op: 'hogbucksHypeSettle', hype }),
   myHype: () => call<MyHype | null>({ op: 'hogbucksMyHype' }),

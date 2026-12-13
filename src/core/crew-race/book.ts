@@ -69,7 +69,8 @@ export const STAKE_MAX_HOG = 1_000
 /** What a Hogbucks bet's other side holds, and what it wins: whole Hogbucks, rounded down (the database's own sum). */
 export function hogProfit(stake: number, odds: number): number {
   if (!Number.isFinite(odds) || Math.abs(odds) < 100) return 0
-  return Math.floor((odds > 0 ? (stake * odds) / 100 : (stake * 100) / Math.abs(odds)) + 1e-9)
+  // whole numbers divided: exact wherever the answer is whole, as the database's numeric sum is
+  return Math.floor(odds > 0 ? (stake * odds) / 100 : (stake * 100) / Math.abs(odds))
 }
 
 /**

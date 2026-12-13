@@ -298,7 +298,7 @@ function heard(h: WatchHeard): void {
         if (blocked.has(sig.from)) break
         roster.here(sig.from, true, now)
         const was = watchViewStore.getState()
-        set({ ...withMoment(was, { id: sig.id, kind: 'tip', from: sig.from, at: now, amount: sig.amount }, now), hype: was.hype + sig.amount })
+        set({ ...withMoment(was, { id: sig.id, kind: 'tip', from: sig.from, at: now, amount: sig.amount }, now), hype: sig.pot ?? was.hype + sig.amount })
         showWatchers()
         break
       }

@@ -453,6 +453,16 @@ piggy bank's list), and never a UI state.
   fireworks, the moon) are drawn on the rider's own screen only, behind the
   riders, in the Pixel Road's own colours (never pink); fireworks open soft and
   never faster than about once a second, and under Reduce Motion nothing moves.
+- **The Big Hog** (the shop's Silly shelf, `core/hogbucks/big-hog-art.ts`,
+  `features/hogbucks/big-hog-3d.ts`) is a stout brown hog with a gold collar and
+  a coin under its chin, side on, in pixels or low-poly 3D as the avatar's
+  choice says. It's the community's hog, never Sir Loin: brown, no rider, no
+  pink. It grows through six sizes with what everyone has fed it, breathes and
+  flicks an ear slowly (nothing faster than about once a second) and chews once
+  a second after a feed; under Reduce Motion it's a still picture.
+- **Bets never show where the book is left out** (the iPhone build): the piggy
+  bank's list says "Held", "Back", "Won" and "To the Big Hog" there, never a
+  bet's words.
 
 ## Crews
 
@@ -477,6 +487,17 @@ smack board's bubbles) is ordinary theme tokens.
   under a real arch lined up with the pixel one, so the name, the clock and
   the wave targets sit where they do in pixels, on
   the pixel backdrop's sky, hills and grass colours.
+- **What the crew pot and hog of the week put on the banner.** Hog of the
+  week wears a small gold crown with two jewels on the helmet (a 9 × 6 pixel
+  crown, or a gold band with five points on the 3D rig's head bone; the same
+  crown, `features/hogbucks/PixelCrown.tsx`, on Home's Hog of the week card).
+  The captain's upgrades from the pot are the crew's own colour (`crewColour`:
+  five colours, none pink and none near the rider's Stayer Blue), gold and
+  white: bunting strung under the beam that flutters slowly, a brown boar with a
+  tusk standing by the left post and snorting a small puff now and then, and a
+  sash over each rider's kit. All of it stands behind or beside the riders,
+  never over a face, the name on the beam, the clock or the wave targets, and
+  under Reduce Motion it all holds still.
 - **Night and Board, the race-day colours.** Where the page shows something a
   race official would put up, it uses the Pixel Road's Night (`bg-night`)
   with Board text (`text-board`), the same in both themes: the wire running
@@ -495,6 +516,9 @@ smack board's bubbles) is ordinary theme tokens.
   colours (power, HR, cadence, speed, W′bal, in that checked order) in the
   order they joined, a sixth rider on in plain ink, with every rider named at
   the end of their line and in a legend.
+- **A crew race finish** on the smack board is its own card: a chequered tape
+  in ink and panel over the race's name and the bike split the rider gave, in
+  the display face, and nothing of the race-day ride itself.
 - **No floating, no decoration.** The crew tabs, the bet slip and the lists sit
   on the page and separate by tone and a line, not shadow; the selected tab is
   `panel-3` with a `line-strong` ring and its icon on the accent.

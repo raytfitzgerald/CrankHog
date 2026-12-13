@@ -14,18 +14,24 @@
 --     minutes (counted only on a workout paid by heart rate, which ERG doesn't
 --     fix) or an outdoor ride's average power (ERG doesn't exist outdoors);
 --     the first workout that starts within a day of the call decides it,
---     paid by then or later, deleted or not: within 3 % pays double the
---     stake, a miss burns it (into the crew pot when it was called in a crew).
+--     paid by then or later, deleted or not. It's for pride: nobody stakes
+--     against it, so landing it (within 3 %) gives the stake back with a
+--     "called it" line on the crew's smack board and wire, and a miss burns it
+--     (into the crew's pot when it was called in a crew, else to the Big Hog).
+--     It never pays more than the stake: a workout's zone seconds are the
+--     rider's own device's word.
 --   What each measures comes only from the ledger's own paid workouts
---   (hogbucks_measure): zone minutes are the seconds each workout was paid
---   for in each zone (`detail.paid_s`, after the database's own caps), Zone 3
---   counting three a minute, whatever the rates are tuned to; days trained are
---   UTC days with 10 paid minutes; the longest ride is a ride's paid time; the
---   20-minute power is the 1,200 s point of a paid ride's own power curve
---   (`mmp`), never over its maximum power or 600 W; kilojoules are a paid
---   ride's work (`kj`, or an activity's average watts by its time), never more
---   than 600 W for its length. Late uploads count for two days after a window
---   ends (SETTLE_GRACE), then it settles.
+--   (hogbucks_measure), never from a record the rider can rewrite after it
+--   paid: zone minutes are the seconds each workout was paid for in each zone
+--   (`detail.paid_s`, after the database's own caps), Zone 3 counting three a
+--   minute, whatever the rates are tuned to; days trained are UTC days with 10
+--   paid minutes in all; the longest ride is a ride's paid time; the 20-minute
+--   power and kilojoules are what hogbucks_earn kept from the record as it
+--   paid it (`detail.snap`, *_hogbucks.sql: the best 20 minutes under the
+--   ride's maximum and 600 W, the work under 600 W for the time paid); a
+--   workout paid before that was kept is unmeasured, never 0 and never read
+--   from the record. Late uploads count for two days after a window ends
+--   (SETTLE_GRACE), then it settles.
 -- - The crew book in Hogbucks (Ray's tweak: a dollar figure stays, settled
 --   outside the app as before, and is never on the iPhone): crew_bets has a
 --   currency. A Hogbucks bet goes through the same pricing and rules
@@ -33,20 +39,29 @@
 --   own word, so nobody is paid in Hogbucks by what they report about
 --   themselves), and the database grades it from the field and the results
 --   and pays it (hogbucks_settle_race), the way core/crew-race/book.ts grades
---   a dollar bet. The bookie takes Hogbucks bets only once they say so
---   (set_book_hogbucks), and then pays 5,000 at most on a bet and owes 10,000
---   at most on any one rider in Hogbucks. Older apps see dollar bets only
+--   a dollar bet, once results are final (a week after race day). The bookie
+--   takes Hogbucks bets only once they say so (set_book_hogbucks), and then
+--   pays 5,000 at most on a bet and owes 10,000 at most on any one rider in
+--   Hogbucks. Older apps see dollar bets only
 --   (crew_race_bets); this one reads both (crew_book_bets).
 -- - Stakes are held when a bet is made or taken (ledger kind `stake`), under
 --   both riders' locks in a fixed order (least uid first), never below zero,
 --   never while the piggy bank is below zero or a deleted workout is still
---   owed for, never from tips (hogbucks_wagerable, from *_hogbucks_watch.sql),
---   and 1,000 at most a bet (Ray: no cap on what's held at once). A bet that
---   goes away before it settles (cancelled, its crew or race cleared, an
---   account deleted) gives every stake back (triggers).
--- - Winnings are `win` rows and stakes given back `refund` rows, never in the
---   lifetime meter. The house hog (hogbucks_set_house, the rider's choice):
---   5 % of what they win past their own stake goes to the Big Hog.
+--   owed for, never from tips or what was won from other riders in the last
+--   30 days (hogbucks_wagerable, from *_hogbucks_watch.sql), only by a rider
+--   who could tip (1,000 on the lifetime meter and an account a week old, so
+--   made-up friends can't pool Hogbucks through bets either), and 1,000 at
+--   most a bet (Ray: no cap on what's held at once); the other side of a
+--   Hogbucks book bet, or an offer's taker, risks 5,000 at most. A bet whose
+--   owner's account goes before it settles, or a Hogbucks book bet cancelled
+--   or cleared, gives every stake back (triggers); a crew going leaves its
+--   bounties to settle as they would.
+-- - Stakes given back are `refund` rows, and what a rider takes from other
+--   riders is a `win` row, never in the lifetime meter, at most 1,500 a UTC
+--   day across bets and dares together (the dares' `dare_won` rows count too;
+--   past it, the rest goes back to whoever staked it). The house hog
+--   (hogbucks_set_house, the rider's choice): 5 % of what they win goes to the
+--   Big Hog.
 -- - The Big Hog (hogbucks_big_hog_feed): any amount, fed by everyone and by the
 --   house hog; one total for the whole community (hogbucks_big_hog).
 -- - The crew pot (hogbucks_crew_pot): a crew's own balance, fed by dues (any
@@ -54,22 +69,27 @@
 --   it, on crew things from the price list (kind `crew`: the banner's
 --   upgrades, hogbucks_crew_buy).
 -- - Hog of the week: the crew-mate with the most zone minutes in the last UTC
---   week (among those who show their meter: Share my rides with heart rate,
---   the card's `meter`) earns 150 and the crown on the banner, settled lazily
---   when the crew is read (hogbucks_crew), from the Wednesday after (two days
---   for late uploads); paid once a week however many crews they top, and
---   only in a crew where three or more trained that week.
+--   week (among those who show their meter, Share my rides with heart rate,
+--   the card's `meter`, and could tip) earns 150 and the crown on the banner,
+--   settled lazily when the crew is read (hogbucks_crew), from the Wednesday
+--   after (two days for late uploads); paid once a week however many crews
+--   they top, and only in a crew where three or more who could tip trained
+--   10 paid minutes that week.
 -- - Crew race finish (hogbucks_race_finish): 500 for finishing the crew's
---   race, once a month at most, for a race set a week or more before it
---   started with two or more in it, and only with a paid workout on race day
---   at least half the bike split long; the smack board says so with the
---   workout's distance, climbing and time (never power or heart rate).
+--   race, once results are final (a week after race day), once a month at
+--   most, for a race set a week or more before it started with another rider
+--   in it who could tip, by a rider who could tip, and only with a paid
+--   workout on race day at least half the bike split and 45 minutes (or the
+--   kind's own minimum) long; the smack board says so, with the bike split
+--   the rider gave (nothing of the workout's, which crew-mates who aren't
+--   friends would read).
 -- - The hype train (hogbucks_hype_chip, the tray's gift-hype): watchers in the
 --   room chip Hogbucks into a pot while the rider rides a workout (only those
 --   who may tip: 1,000 earned and an account a week old); if the rider's paid
---   ride of that time lasted the workout's length, the pot is theirs (as tips,
---   so not wagerable for 30 days, within what's left of the UTC day's 1,500 in
---   tips), otherwise every chip goes back (hogbucks_hype_settle).
+--   ride that was going when the train began lasted the workout's length, the
+--   pot is theirs (as tips, so not wagerable for 30 days, within what's left of
+--   the UTC day's 1,500 in tips), otherwise every chip goes back
+--   (hogbucks_hype_settle).
 -- Run once over the schema; it can run again safely.
 
 -- PR 3's rule for what can go on a bet (tips can't): the migration stops here without it
@@ -137,6 +157,12 @@ create table if not exists public.hogbucks_big_hog (
   updated_at timestamptz not null default now()
 );
 insert into public.hogbucks_big_hog (id) values (true) on conflict (id) do nothing;
+-- missed stakes with no crew to take them, given to the Big Hog once each
+create table if not exists public.hogbucks_bighog_missed (
+  ref    text        primary key,
+  amount integer     not null check (amount > 0),
+  at     timestamptz not null default now()
+);
 
 -- head to heads, bounties and called shots
 create table if not exists public.hogbucks_bets (
@@ -146,8 +172,8 @@ create table if not exists public.hogbucks_bets (
   -- power: an outdoor ride's average power (a call)
   metric     text        not null check (metric in ('zone', 'days', 'longest', 'ftp20', 'kj', 'power')),
   owner      uuid        not null references public.profiles (user_id) on delete cascade,
-  -- a bounty's crew, or the crew a shot was called in (its pot takes a miss)
-  crew_id    uuid        references public.crews (id) on delete cascade,
+  -- a bounty's crew, or the crew a shot was called in (its pot takes a miss); a crew going leaves its bets to settle
+  crew_id    uuid        references public.crews (id) on delete set null,
   stake      integer     not null check (stake between 1 and 1000),
   -- ftp20: the challenger's mark, W; a call: what was called
   target     numeric     check (target is null or target between 0 and 100000),
@@ -167,6 +193,11 @@ create table if not exists public.hogbucks_bets (
 );
 create index if not exists hogbucks_bets_crew on public.hogbucks_bets (crew_id, created_at desc) where crew_id is not null;
 create index if not exists hogbucks_bets_due on public.hogbucks_bets (ends_at) where status in ('asked', 'open', 'on');
+-- (a database that ran a draft of this file has its bets go with their crew)
+alter table public.hogbucks_bets drop constraint if exists hogbucks_bets_crew_id_fkey;
+alter table public.hogbucks_bets add constraint hogbucks_bets_crew_id_fkey foreign key (crew_id) references public.crews (id) on delete set null;
+-- what a rider took from other riders today: the shared daily cap
+create index if not exists hogbucks_ledger_win on public.hogbucks_ledger (user_id, at) where kind = 'win';
 
 create table if not exists public.hogbucks_bet_riders (
   bet_id    uuid        not null references public.hogbucks_bets (id) on delete cascade,
@@ -254,6 +285,8 @@ alter table public.crew_bets add column if not exists hog_outcome text check (ho
 alter table public.crew_races add column if not exists hog_bookie uuid references public.profiles (user_id) on delete set null;
 
 alter table public.hogbucks_big_hog enable row level security;
+alter table public.hogbucks_bighog_missed enable row level security;
+revoke all on public.hogbucks_bighog_missed from public, anon, authenticated;
 alter table public.hogbucks_bets enable row level security;
 alter table public.hogbucks_bet_riders enable row level security;
 alter table public.hogbucks_crew_pot enable row level security;
@@ -296,6 +329,13 @@ begin
   perform public.hogbucks_wallet(p_user);
   -- the hungry hog eats first, as for buying, so the balance checked is the one that's really there
   perform public.hogbucks_feed_hog(p_user);
+  -- as for tips (*_hogbucks_watch.sql): only a rider who's trained for it, on an account a week old
+  if (select coalesce(sum(l.amount::bigint), 0) from public.hogbucks_ledger l where l.user_id = p_user and l.earned) < 1000 then
+    return case when p_you then 'Bets open once you''ve earned 1,000 Hogbucks training.' else 'They can''t bet until they''ve earned 1,000 Hogbucks training.' end;
+  end if;
+  if not exists (select 1 from auth.users u where u.id = p_user and u.created_at <= now() - interval '7 days') then
+    return case when p_you then 'Bets open once your account is a week old.' else 'They can''t bet until their account is a week old.' end;
+  end if;
   bal := public.hogbucks_balance(p_user);
   select w.owed into owes from public.hogbucks_wallets w where w.user_id = p_user;
   if bal < 0 then
@@ -311,7 +351,7 @@ begin
       return 'They don''t have that much to stake.';
     end if;
     if bal >= p_amount then
-      return format('Tips can''t go on a bet. You''ve got %s you can stake.', to_char(greatest(can, 0), 'FM999,999,999'));
+      return format('Tips and what you''ve won in the last 30 days can''t go on a bet. You''ve got %s you can stake.', to_char(greatest(can, 0), 'FM999,999,999'));
     end if;
     return format('%s to go.', to_char(p_amount - bal, 'FM999,999,999'));
   end if;
@@ -351,25 +391,79 @@ $$;
  * when the rider picked the house hog, never taking them below zero. Riders whose account has gone are skipped. The
  * caller holds the rider's lock. Returns what was paid (0 when it was paid already).
  */
-create or replace function public.hogbucks_pay(p_user uuid, p_kind text, p_amount integer, p_profit integer, p_ref text, p_detail jsonb)
-returns integer
+drop function if exists public.hogbucks_pay(uuid, text, integer, integer, text, jsonb);
+
+/** Whether a rider could tip, and so bet or count for a crew's rewards: 1,000 on the lifetime meter and a week-old account. */
+create or replace function public.hogbucks_bets_may(p_user uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select (select coalesce(sum(l.amount::bigint), 0) from public.hogbucks_ledger l where l.user_id = p_user and l.earned) >= 1000
+     and exists (select 1 from auth.users u where u.id = p_user and u.created_at <= now() - interval '7 days')
+$$;
+
+/** What a rider took from other riders today (UTC): bets' `win` and the dares' `dare_won` rows, the one shared cap. */
+create or replace function public.hogbucks_bets_won_today(p_user uuid) returns bigint
+language sql stable security definer set search_path = '' as $$
+  select coalesce(sum(l.amount::bigint), 0) from public.hogbucks_ledger l
+    where l.user_id = p_user and l.kind in ('win', 'dare_won') and l.at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc'
+$$;
+
+/** What a Hogbucks stake wins at American odds, whole Hogbucks rounded down, in exact arithmetic (the app's hogProfit). */
+create or replace function public.hogbucks_hog_profit(p_stake integer, p_odds integer) returns integer
+language sql immutable set search_path = '' as $$
+  select case when p_stake is null or p_odds is null or abs(p_odds) < 100 then 0
+              when p_odds > 0 then floor(p_stake::numeric * p_odds / 100)
+              else floor(p_stake::numeric * 100 / abs(p_odds)) end::integer
+$$;
+
+/**
+ * Gives a rider Hogbucks of their own back (a `refund`, never in the meter), once under `p_ref`, paying off what they
+ * owe first. Riders whose account has gone are skipped. The caller holds the rider's lock. Returns what it gave.
+ */
+create or replace function public.hogbucks_pay_back(p_user uuid, p_amount integer, p_ref text, p_detail jsonb) returns integer
 language plpgsql security definer set search_path = '' as $$
-declare
-  cut integer;
 begin
   if p_amount is null or p_amount <= 0 or p_user is null or not exists (select 1 from auth.users u where u.id = p_user) then
     return 0;
   end if;
   perform public.hogbucks_wallet(p_user);
-  insert into public.hogbucks_ledger (user_id, kind, amount, earned, ref, detail)
-    values (p_user, p_kind, p_amount, false, p_ref, p_detail)
+  insert into public.hogbucks_ledger (user_id, kind, amount, earned, ref, detail) values (p_user, 'refund', p_amount, false, p_ref, p_detail)
     on conflict (user_id, ref) do nothing;
   if not found then
     return 0;
   end if;
   perform public.hogbucks_pay_owed(p_user, p_amount, now(), p_ref);
-  if p_kind = 'win' and coalesce(p_profit, 0) > 0 and (select w.house from public.hogbucks_wallets w where w.user_id = p_user) then
-    cut := least(floor(p_profit * 0.05)::integer, greatest(public.hogbucks_balance(p_user), 0)::integer);
+  return p_amount;
+end $$;
+
+/**
+ * Pays a rider what they won from other riders (a `win`, never in the meter), once under `p_ref`, as far as the shared
+ * cap allows: 1,500 a UTC day from other riders, bets and dares together. Pays off what they owe first; the house hog
+ * takes 5 % when they picked it, never taking them below zero. Returns what it paid (what it paid before, asked again);
+ * the caller gives the rest back to whoever staked it. The caller holds the rider's lock.
+ */
+create or replace function public.hogbucks_pay_win(p_user uuid, p_amount integer, p_ref text, p_detail jsonb) returns integer
+language plpgsql security definer set search_path = '' as $$
+declare
+  give integer;
+  cut integer;
+  was integer;
+begin
+  if p_amount is null or p_amount <= 0 or p_user is null or not exists (select 1 from auth.users u where u.id = p_user) then
+    return 0;
+  end if;
+  select l.amount into was from public.hogbucks_ledger l where l.user_id = p_user and l.ref = p_ref;
+  if found then
+    return was;
+  end if;
+  give := least(p_amount, greatest(0, 1500 - public.hogbucks_bets_won_today(p_user)))::integer;
+  if give <= 0 then
+    return 0;
+  end if;
+  perform public.hogbucks_wallet(p_user);
+  insert into public.hogbucks_ledger (user_id, kind, amount, earned, ref, detail) values (p_user, 'win', give, false, p_ref, p_detail);
+  perform public.hogbucks_pay_owed(p_user, give, now(), p_ref);
+  if (select w.house from public.hogbucks_wallets w where w.user_id = p_user) then
+    cut := least(floor(give * 0.05)::integer, greatest(public.hogbucks_balance(p_user), 0)::integer);
     if cut > 0 then
       insert into public.hogbucks_ledger (user_id, kind, amount, ref, detail)
         values (p_user, 'bighog', -cut, 'house:' || p_ref, jsonb_build_object('house', true, 'from', p_ref))
@@ -379,17 +473,41 @@ begin
       end if;
     end if;
   end if;
-  return p_amount;
+  return give;
 end $$;
 
 /** Puts Hogbucks in a crew's pot, once under `p_ref`. */
 create or replace function public.hogbucks_pot_add(p_crew uuid, p_kind text, p_amount integer, p_user uuid, p_ref text, p_detail jsonb) returns void
-language sql security definer set search_path = '' as $$
-  insert into public.hogbucks_crew_pot (crew_id, kind, amount, user_id, ref, detail)
-    select p_crew, p_kind, p_amount, p_user, p_ref, p_detail
-    where p_amount <> 0 and exists (select 1 from public.crews c where c.id = p_crew)
-  on conflict (crew_id, ref) do nothing
-$$;
+language plpgsql security definer set search_path = '' as $$
+begin
+  if p_amount = 0 then
+    return;
+  end if;
+  -- never into a crew that has gone: the caller sends it elsewhere first, or refuses
+  if not exists (select 1 from public.crews c where c.id = p_crew) then
+    raise exception 'That crew isn''t there any more.' using errcode = 'P0001';
+  end if;
+  insert into public.hogbucks_crew_pot (crew_id, kind, amount, user_id, ref, detail) values (p_crew, p_kind, p_amount, p_user, p_ref, p_detail)
+    on conflict (crew_id, ref) do nothing;
+end $$;
+
+/** A missed stake: into the crew's pot when it has one still, otherwise to the Big Hog. */
+create or replace function public.hogbucks_missed(p_crew uuid, p_amount integer, p_user uuid, p_ref text, p_detail jsonb) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if p_amount is null or p_amount <= 0 then
+    return;
+  end if;
+  if p_crew is not null and exists (select 1 from public.crews c where c.id = p_crew for share) then
+    perform public.hogbucks_pot_add(p_crew, 'missed', p_amount, p_user, p_ref, p_detail);
+  else
+    -- the stake already left the piggy bank as it was held: only the Big Hog's total grows, once per ref
+    if not exists (select 1 from public.hogbucks_bighog_missed m where m.ref = p_ref) then
+      insert into public.hogbucks_bighog_missed (ref, amount) values (p_ref, p_amount) on conflict do nothing;
+      perform public.hogbucks_big_hog_add(p_amount);
+    end if;
+  end if;
+end $$;
 
 /** A crew's pot. */
 create or replace function public.hogbucks_pot_balance(p_crew uuid) returns bigint
@@ -417,40 +535,26 @@ $$;
 create or replace function public.hogbucks_measure(p_user uuid, p_metric text, p_from timestamptz, p_to timestamptz) returns numeric
 language sql stable security definer set search_path = '' as $$
   with paid as (
-    select l.ref, l.dated, l.detail,
-           (select coalesce(sum(public.hogbucks_num(s.v)), 0) from jsonb_array_elements(case when jsonb_typeof(l.detail -> 'paid_s') = 'array' then l.detail -> 'paid_s' else '[]'::jsonb end) s(v)) as paid_s,
-           (select coalesce(sum(public.hogbucks_num(s.v) * s.i), 0) from jsonb_array_elements(case when jsonb_typeof(l.detail -> 'paid_s') = 'array' then l.detail -> 'paid_s' else '[]'::jsonb end) with ordinality s(v, i)) / 60.0 as zone_min,
+    select l.ref, l.dated,
+           case when jsonb_typeof(l.detail -> 'snap') = 'object' then l.detail -> 'snap' end as snap,
            (public.hogbucks_workout_of(l.ref)).kind as kind,
-           (public.hogbucks_workout_of(l.ref)).key as key
+           (select coalesce(sum(public.hogbucks_num(x.v)), 0) from jsonb_array_elements(case when jsonb_typeof(l.detail -> 'paid_s') = 'array' then l.detail -> 'paid_s' else '[]'::jsonb end) x(v)) as paid_s,
+           (select coalesce(sum(public.hogbucks_num(x.v) * x.i), 0) from jsonb_array_elements(case when jsonb_typeof(l.detail -> 'paid_s') = 'array' then l.detail -> 'paid_s' else '[]'::jsonb end) with ordinality x(v, i)) / 60.0 as zone_min
     from public.hogbucks_ledger l
     where l.user_id = p_user and l.kind = 'earn' and l.dated >= p_from and l.dated < p_to
       and not public.hogbucks_taken_back(p_user, l.ref)
-  ),
-  rec as (
-    select p.*, r.data
-    from paid p
-    left join public.records r on r.user_id = p_user and r.scope = 'data' and not r.deleted and r.kind = p.kind and r.key = p.key
   )
   select case p_metric
     when 'zone' then (select coalesce(round(sum(zone_min), 1), 0) from paid)
-    when 'days' then (select count(distinct (dated at time zone 'utc')::date) from paid where paid_s >= 600)
-    when 'longest' then (select coalesce(round(max(paid_s) / 60.0, 1), 0) from rec
-                          where kind = 'db:rides' or coalesce(data ->> 'group', '') = 'ride')
-    when 'kj' then (select coalesce(round(sum(least(
-                      case when kind = 'db:rides' then coalesce(public.hogbucks_num(data -> 'kj'), 0)
-                           else coalesce(public.hogbucks_num(data -> 'avgW'), 0) * coalesce(public.hogbucks_num(data -> 'movingS'), 0) / 1000.0 end,
-                      0.6 * coalesce(public.hogbucks_num(data -> 'movingS'), 0)))), 0)
-                    from rec where data is not null and (kind = 'db:rides' or coalesce(data ->> 'group', '') = 'ride')
-                      and coalesce(data ->> 'simulated', 'false') <> 'true')
-    when 'ftp20' then (select coalesce(max(least(w.watts, coalesce(public.hogbucks_num(rec.data -> 'maxPower'), 0), 600)), 0)
-                       from rec
-                       cross join lateral (
-                         select public.hogbucks_num(m -> 'watts') as watts
-                         from jsonb_array_elements(case when jsonb_typeof(rec.data -> 'mmp') = 'array' then rec.data -> 'mmp' else '[]'::jsonb end) m
-                         where public.hogbucks_num(m -> 'durationS') = 1200
-                       ) w
-                       where rec.kind = 'db:rides' and rec.data is not null and coalesce(public.hogbucks_num(rec.data -> 'movingS'), 0) >= 1200
-                         and coalesce(rec.data ->> 'simulated', 'false') <> 'true')
+    when 'secs' then (select coalesce(sum(paid_s), 0) from paid)
+    -- a day counts with 10 paid minutes in all
+    when 'days' then (select count(*) from (select (dated at time zone 'utc')::date as d from paid group by 1 having sum(paid_s) >= 600) x)
+    -- a ride: a CrankHog ride by its ref, or what the earn kept of an activity's kind
+    when 'longest' then (select coalesce(round(max(paid_s) / 60.0, 1), 0) from paid where kind = 'db:rides' or snap ->> 'ride' = 'true')
+    -- what the earn kept as it paid: a workout paid before that is unmeasured, never 0
+    when 'kj' then (select coalesce(round(sum(public.hogbucks_num(snap -> 'kj'))), 0) from paid
+                    where (kind = 'db:rides' or snap ->> 'ride' = 'true') and public.hogbucks_num(snap -> 'kj') is not null)
+    when 'ftp20' then (select coalesce(max(public.hogbucks_num(snap -> 'p1200')), 0) from paid where public.hogbucks_num(snap -> 'p1200') is not null)
     else 0 end
 $$;
 
@@ -519,6 +623,7 @@ begin
   if p_other is null or p_other = me or not public.are_friends(me, p_other) or public.is_banned(p_other) then
     raise exception 'You can only challenge a friend.' using errcode = 'P0001';
   end if;
+  perform public.hogbucks_lock(array[me]);
   perform public.hogbucks_bets_pace(me);
   if p_metric = 'ftp20' then
     mark := public.hogbucks_measure(me, 'ftp20', now() - interval '90 days', now());
@@ -526,7 +631,6 @@ begin
       raise exception 'You need a 20-minute power from a ride CrankHog paid for in the last 90 days.' using errcode = 'P0001';
     end if;
   end if;
-  perform public.hogbucks_lock(array[me]);
   bet := gen_random_uuid();
   perform public.hogbucks_hold(me, p_stake, 'stake:bet:' || bet, jsonb_build_object('bet', bet, 'kind', 'h2h'), true);
   insert into public.hogbucks_bets (id, kind, metric, owner, stake, target, starts_at, ends_at, status, tap)
@@ -549,7 +653,7 @@ begin
     raise exception 'That bet isn''t there any more.' using errcode = 'P0001';
   end if;
   perform public.hogbucks_lock(array[b.owner, me]);
-  select * into b from public.hogbucks_bets x where x.id = p_bet;
+  select * into b from public.hogbucks_bets x where x.id = p_bet for update;
   select r.status into mine from public.hogbucks_bet_riders r where r.bet_id = p_bet and r.user_id = me;
   -- answered already: the same answer again changes nothing
   if (mine = 'in' and coalesce(p_accept, false)) or (mine = 'declined' and not coalesce(p_accept, false)) then
@@ -561,7 +665,7 @@ begin
   if not coalesce(p_accept, false) then
     update public.hogbucks_bet_riders set status = 'declined' where bet_id = p_bet and user_id = me;
     update public.hogbucks_bets set status = 'declined', settled_at = now() where id = p_bet;
-    perform public.hogbucks_pay(b.owner, 'refund', b.stake, 0, 'back:bet:' || b.id || ':' || b.owner, jsonb_build_object('bet', b.id, 'why', 'declined'));
+    perform public.hogbucks_pay_back(b.owner, b.stake, 'back:bet:' || b.id || ':' || b.owner, jsonb_build_object('bet', b.id, 'why', 'declined'));
     return;
   end if;
   if now() >= b.ends_at - interval '1 day' then
@@ -600,8 +704,8 @@ begin
   if p_crew is null or not public.in_crew(p_crew, me) then
     raise exception 'That crew isn''t there any more.' using errcode = 'P0001';
   end if;
-  perform public.hogbucks_bets_pace(me);
   perform public.hogbucks_lock(array[me]);
+  perform public.hogbucks_bets_pace(me);
   bet := gen_random_uuid();
   perform public.hogbucks_hold(me, p_stake, 'stake:bet:' || bet, jsonb_build_object('bet', bet, 'kind', 'bounty'), true);
   insert into public.hogbucks_bets (id, kind, metric, owner, crew_id, stake, starts_at, ends_at, status, tap)
@@ -618,8 +722,11 @@ declare
   me uuid := public.crew_me();
   b public.hogbucks_bets;
 begin
-  select * into b from public.hogbucks_bets x where x.id = p_bet;
-  if b.id is null or b.kind <> 'bounty' or not public.in_crew(b.crew_id, me) then
+  -- the rider's own lock, then the bet's row, as cancelling and settling take them: nobody's stake lands on a bet that
+  -- was called off or settled meanwhile, and twenty is twenty
+  perform public.hogbucks_lock(array[me]);
+  select * into b from public.hogbucks_bets x where x.id = p_bet for update;
+  if b.id is null or b.kind <> 'bounty' or b.crew_id is null or not public.in_crew(b.crew_id, me) then
     raise exception 'That bounty isn''t there any more.' using errcode = 'P0001';
   end if;
   if exists (select 1 from public.hogbucks_bet_riders r where r.bet_id = p_bet and r.user_id = me and r.status = 'in') then
@@ -634,7 +741,6 @@ begin
   if (select count(*) from public.hogbucks_bet_riders r where r.bet_id = p_bet and r.status = 'in') >= 20 then
     raise exception 'That bounty is full.' using errcode = 'P0001';
   end if;
-  perform public.hogbucks_lock(array[me]);
   perform public.hogbucks_hold(me, b.stake, 'stake:bet:' || b.id, jsonb_build_object('bet', b.id, 'kind', 'bounty'), true);
   insert into public.hogbucks_bet_riders (bet_id, user_id, status, joined_at) values (p_bet, me, 'in', now())
     on conflict (bet_id, user_id) do update set status = 'in', joined_at = now();
@@ -669,12 +775,12 @@ begin
   if p_crew is not null and not public.in_crew(p_crew, me) then
     raise exception 'That crew isn''t there any more.' using errcode = 'P0001';
   end if;
-  -- one shot waiting at a time: the first workout after it decides it
+  -- under the rider's lock: one shot waiting at a time (the first workout after it decides it), and the day's pace
+  perform public.hogbucks_lock(array[me]);
   if exists (select 1 from public.hogbucks_bets b where b.owner = me and b.kind = 'call' and b.status = 'on') then
     raise exception 'You''ve already called a shot. Ride it first.' using errcode = 'P0001';
   end if;
   perform public.hogbucks_bets_pace(me);
-  perform public.hogbucks_lock(array[me]);
   bet := gen_random_uuid();
   perform public.hogbucks_hold(me, p_stake, 'stake:bet:' || bet, jsonb_build_object('bet', bet, 'kind', 'call'), true);
   insert into public.hogbucks_bets (id, kind, metric, owner, crew_id, stake, target, starts_at, ends_at, status, tap)
@@ -691,7 +797,7 @@ declare
   b public.hogbucks_bets;
 begin
   perform public.hogbucks_lock(array[me]);
-  select * into b from public.hogbucks_bets x where x.id = p_bet and x.owner = me;
+  select * into b from public.hogbucks_bets x where x.id = p_bet and x.owner = me for update;
   if b.id is null or b.status = 'cancelled' then
     return;
   end if;
@@ -699,7 +805,7 @@ begin
     raise exception 'Someone''s in that bet now, so it stands.' using errcode = 'P0001';
   end if;
   update public.hogbucks_bets set status = 'cancelled', settled_at = now() where id = p_bet;
-  perform public.hogbucks_pay(me, 'refund', b.stake, 0, 'back:bet:' || b.id || ':' || me, jsonb_build_object('bet', b.id, 'why', 'cancelled'));
+  perform public.hogbucks_pay_back(me, b.stake, 'back:bet:' || b.id || ':' || me, jsonb_build_object('bet', b.id, 'why', 'cancelled'));
 end $$;
 
 /** Gives every stake in a bet back (it didn't happen). The caller holds the riders' locks. */
@@ -709,9 +815,12 @@ declare
   b public.hogbucks_bets;
   r record;
 begin
-  select * into b from public.hogbucks_bets x where x.id = p_bet;
+  select * into b from public.hogbucks_bets x where x.id = p_bet for update;
+  if b.status not in ('asked', 'open', 'on') then
+    return;
+  end if;
   for r in select x.user_id from public.hogbucks_bet_riders x where x.bet_id = p_bet and x.status = 'in' loop
-    perform public.hogbucks_pay(r.user_id, 'refund', b.stake, 0, 'back:bet:' || b.id || ':' || r.user_id, jsonb_build_object('bet', b.id, 'why', p_why));
+    perform public.hogbucks_pay_back(r.user_id, b.stake, 'back:bet:' || b.id || ':' || r.user_id, jsonb_build_object('bet', b.id, 'why', p_why));
   end loop;
   update public.hogbucks_bets set status = 'void', settled_at = now(), result = jsonb_build_object('why', p_why) where id = p_bet;
 end $$;
@@ -729,14 +838,19 @@ declare
   r record;
   best numeric;
   winners uuid[];
+  losers uuid[];
   pot integer;
   share integer;
   odd integer;
-  ride record;
   got numeric;
   won boolean;
+  ride record;
   scores jsonb := '{}'::jsonb;
   n integer;
+  paid integer;
+  excess integer := 0;
+  each_back integer;
+  i integer;
 begin
   if auth.uid() is null then
     raise exception 'not signed in' using errcode = '42501';
@@ -748,9 +862,10 @@ begin
   if b.status not in ('asked', 'open', 'on') then
     return b.status;
   end if;
+  -- every rider's lock, least uid first, then the bet's row, as entering and cancelling take them
   select coalesce(array_agg(x.user_id), '{}') into riders from public.hogbucks_bet_riders x where x.bet_id = p_bet;
   perform public.hogbucks_lock(riders || b.owner);
-  select * into b from public.hogbucks_bets x where x.id = p_bet;
+  select * into b from public.hogbucks_bets x where x.id = p_bet for update;
   if b.status not in ('asked', 'open', 'on') then
     return b.status;
   end if;
@@ -774,10 +889,10 @@ begin
   end if;
 
   if b.kind = 'call' then
-    -- the first paid workout that started after the call and within its day decides it, standing or taken back since
-    select l.ref, l.detail, l.dated,
-           (public.hogbucks_workout_of(l.ref)).kind as kind,
-           (public.hogbucks_workout_of(l.ref)).key as key
+    -- the first paid workout that started after the call and within its day decides it, standing or taken back since,
+    -- judged by what its earn kept as it paid (never the record, which the rider could rewrite since)
+    select l.ref, l.detail, l.dated, (public.hogbucks_workout_of(l.ref)).kind as kind,
+           case when jsonb_typeof(l.detail -> 'snap') = 'object' then l.detail -> 'snap' end as snap
       into ride
       from public.hogbucks_ledger l
       where l.user_id = b.owner and l.kind = 'earn' and l.dated >= b.starts_at and l.dated < b.ends_at
@@ -792,35 +907,30 @@ begin
     end if;
     got := null;
     if b.metric = 'zone' then
-      -- paid by heart rate (the strap's seconds, or intervals.icu's time in zones), on a record that has heart rate
-      if coalesce(ride.detail ->> 'basis', '') in ('hr', 'zones')
-         and exists (select 1 from public.records x where x.user_id = b.owner and x.scope = 'data' and x.kind = ride.kind and x.key = ride.key
-                     and coalesce(public.hogbucks_num(x.data -> 'avgHr'), 0) > 0) then
-        select coalesce(sum(public.hogbucks_num(s.v) * s.i), 0) / 60.0 into got
-          from jsonb_array_elements(case when jsonb_typeof(ride.detail -> 'paid_s') = 'array' then ride.detail -> 'paid_s' else '[]'::jsonb end) with ordinality s(v, i);
+      -- paid by heart rate (the strap's seconds, or intervals.icu's time in zones), on a record that had heart rate
+      if coalesce(ride.detail ->> 'basis', '') in ('hr', 'zones') and coalesce(public.hogbucks_num(ride.snap -> 'avg_hr'), 0) > 0 then
+        select coalesce(sum(public.hogbucks_num(x.v) * x.i), 0) / 60.0 into got
+          from jsonb_array_elements(case when jsonb_typeof(ride.detail -> 'paid_s') = 'array' then ride.detail -> 'paid_s' else '[]'::jsonb end) with ordinality x(v, i);
       end if;
-    else
+    elsif ride.kind = 'db:activities' and ride.snap ->> 'ride' = 'true' and ride.snap ->> 'outdoor' = 'true' then
       -- an outdoor ride's average power (ERG doesn't exist outdoors)
-      select public.hogbucks_num(x.data -> 'avgW') into got
-        from public.records x
-        where x.user_id = b.owner and x.scope = 'data' and x.kind = 'db:activities' and x.key = ride.key and ride.kind = 'db:activities'
-          and coalesce(x.data ->> 'group', '') = 'ride' and coalesce(x.data ->> 'indoor', 'true') = 'false';
+      got := public.hogbucks_num(ride.snap -> 'avg_w');
     end if;
     won := got is not null and b.target > 0 and abs(got - b.target) <= 0.03 * b.target;
-    update public.hogbucks_bet_riders set score = round(coalesce(got, 0), 1), payout = case when won then 2 * b.stake else 0 end
+    update public.hogbucks_bet_riders set score = round(coalesce(got, 0), 1), payout = case when won then b.stake else 0 end
       where bet_id = p_bet and user_id = b.owner;
     update public.hogbucks_bets set status = 'settled', settled_at = now(),
         result = jsonb_build_object('got', round(coalesce(got, 0), 1), 'counted', got is not null, 'won', won, 'ride', split_part(ride.ref, '#', 1))
       where id = p_bet;
     if won then
-      perform public.hogbucks_pay(b.owner, 'win', 2 * b.stake, b.stake, 'win:bet:' || b.id || ':' || b.owner, jsonb_build_object('bet', b.id, 'kind', 'call'));
-    elsif b.crew_id is not null then
-      -- a missed stake goes to the crew's pot
-      perform public.hogbucks_pot_add(b.crew_id, 'missed', b.stake, b.owner, 'missed:' || b.id, jsonb_build_object('bet', b.id));
+      -- for pride: the stake back, and the crew hears it
+      perform public.hogbucks_pay_back(b.owner, b.stake, 'back:bet:' || b.id || ':' || b.owner, jsonb_build_object('bet', b.id, 'why', 'called it'));
+    else
+      perform public.hogbucks_missed(b.crew_id, b.stake, b.owner, 'missed:' || b.id, jsonb_build_object('bet', b.id));
     end if;
-    if b.crew_id is not null then
+    if b.crew_id is not null and exists (select 1 from public.crews c where c.id = b.crew_id) then
       perform public.crew_line(b.crew_id, b.owner, 'called',
-        jsonb_build_object('bet', b.id, 'metric', b.metric, 'target', b.target, 'got', round(coalesce(got, 0), 1), 'counted', got is not null, 'won', won, 'stake', b.stake));
+        jsonb_build_object('bet', b.id, 'metric', b.metric, 'target', b.target, 'got', round(coalesce(got, 0), 1), 'counted', got is not null, 'won', won));
     end if;
     return 'settled';
   end if;
@@ -853,40 +963,50 @@ begin
       return 'void';
     end if;
   end if;
+  select coalesce(array_agg(x.user_id order by x.user_id), '{}') into losers from public.hogbucks_bet_riders x
+    where x.bet_id = p_bet and x.status = 'in' and not (x.user_id = any (winners));
   pot := n * b.stake;
   share := pot / cardinality(winners);
   odd := pot - share * cardinality(winners);
+  -- each winner: their own stake back, and their share of the losers' stakes as far as the day's cap allows
   for r in select unnest(winners) as user_id loop
-    update public.hogbucks_bet_riders set payout = share where bet_id = p_bet and user_id = r.user_id;
-    perform public.hogbucks_pay(r.user_id, 'win', share, share - b.stake, 'win:bet:' || b.id || ':' || r.user_id, jsonb_build_object('bet', b.id, 'kind', b.kind));
+    perform public.hogbucks_pay_back(r.user_id, b.stake, 'back:bet:' || b.id || ':' || r.user_id, jsonb_build_object('bet', b.id, 'why', 'won'));
+    paid := public.hogbucks_pay_win(r.user_id, share - b.stake, 'win:bet:' || b.id || ':' || r.user_id, jsonb_build_object('bet', b.id, 'kind', b.kind));
+    excess := excess + (share - b.stake - paid);
+    update public.hogbucks_bet_riders set payout = b.stake + paid where bet_id = p_bet and user_id = r.user_id;
   end loop;
-  update public.hogbucks_bet_riders set payout = 0 where bet_id = p_bet and status = 'in' and payout is null;
-  -- a split's odd Hogbucks go to the crew's pot
-  if odd > 0 and b.crew_id is not null then
-    perform public.hogbucks_pot_add(b.crew_id, 'missed', odd, null, 'missed:' || b.id, jsonb_build_object('bet', b.id));
+  -- past the cap, the rest goes back to whoever staked it, evenly (their stakes were the same)
+  if excess > 0 and cardinality(losers) > 0 then
+    each_back := excess / cardinality(losers);
+    for i in 1..cardinality(losers) loop
+      perform public.hogbucks_pay_back(losers[i], each_back + case when i = 1 then excess - each_back * cardinality(losers) else 0 end,
+        'back:cap:bet:' || b.id || ':' || losers[i], jsonb_build_object('bet', b.id, 'why', 'cap'));
+    end loop;
+  end if;
+  update public.hogbucks_bet_riders set payout = coalesce(payout, 0) where bet_id = p_bet and status = 'in';
+  -- a split's odd Hogbucks go to the crew's pot (or the Big Hog, with no crew)
+  if odd > 0 then
+    perform public.hogbucks_missed(b.crew_id, odd, null, 'odd:' || b.id, jsonb_build_object('bet', b.id));
   end if;
   update public.hogbucks_bets set status = 'settled', settled_at = now(), result = jsonb_build_object('scores', scores, 'winners', to_jsonb(winners)) where id = p_bet;
-  if b.kind = 'bounty' then
+  if b.kind = 'bounty' and b.crew_id is not null and exists (select 1 from public.crews c where c.id = b.crew_id) then
     perform public.crew_line(b.crew_id, winners[1], 'bounty', jsonb_build_object('bet', b.id, 'metric', b.metric, 'stake', b.stake, 'what', 'won', 'pot', pot, 'winners', to_jsonb(winners)));
   end if;
   return 'settled';
 end $$;
 
-/** A bet going away before it settled (its owner's account, its crew): every stake still held goes back. */
+/** A bet going away before it settled (its owner's account): every stake still held goes back. */
 create or replace function public.hogbucks_bets_before_delete() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare
   r record;
 begin
   if old.status in ('asked', 'open', 'on') then
-    begin
-      perform public.hogbucks_lock(array(select x.user_id from public.hogbucks_bet_riders x where x.bet_id = old.id));
-      for r in select x.user_id from public.hogbucks_bet_riders x where x.bet_id = old.id and x.status = 'in' loop
-        perform public.hogbucks_pay(r.user_id, 'refund', old.stake, 0, 'back:bet:' || old.id || ':' || r.user_id, jsonb_build_object('bet', old.id, 'why', 'gone'));
-      end loop;
-    exception when others then
-      raise warning 'hogbucks bet % refund failed: %', old.id, sqlerrm;
-    end;
+    -- every rider's lock, least uid first, before anything moves; an error stops the delete rather than strand a stake
+    perform public.hogbucks_lock(array(select x.user_id from public.hogbucks_bet_riders x where x.bet_id = old.id));
+    for r in select x.user_id from public.hogbucks_bet_riders x where x.bet_id = old.id and x.status = 'in' loop
+      perform public.hogbucks_pay_back(r.user_id, old.stake, 'back:bet:' || old.id || ':' || r.user_id, jsonb_build_object('bet', old.id, 'why', 'gone'));
+    end loop;
   end if;
   return old;
 end $$;
@@ -919,9 +1039,12 @@ begin
     'bets', coalesce((
       select jsonb_agg(jsonb_build_object(
           'id', b.id, 'kind', b.kind, 'metric', b.metric, 'owner', b.owner, 'crew', b.crew_id, 'stake', b.stake, 'target', b.target,
-          'starts_at', b.starts_at, 'ends_at', b.ends_at, 'status', b.status, 'result', b.result, 'created_at', b.created_at, 'settled_at', b.settled_at,
+          'starts_at', b.starts_at, 'ends_at', b.ends_at, 'status', b.status, 'result', b.result - 'scores', 'created_at', b.created_at, 'settled_at', b.settled_at,
+          -- a score (zone minutes, kilojoules: effort) only for the rider themselves and their friends; the rest see the order
           'riders', (select coalesce(jsonb_agg(jsonb_build_object('user_id', x.user_id, 'name', public.hogbucks_name(x.user_id), 'status', x.status,
-                                                                    'score', x.score, 'payout', x.payout) order by x.joined_at nulls last), '[]'::jsonb)
+                                                                    'score', case when public.are_friends(me, x.user_id) then x.score end,
+                                                                    'rank', case when b.status = 'settled' then (select 1 + count(*) from public.hogbucks_bet_riders y where y.bet_id = b.id and y.status = 'in' and y.score > x.score) end,
+                                                                    'payout', x.payout) order by x.joined_at nulls last), '[]'::jsonb)
                      from public.hogbucks_bet_riders x where x.bet_id = b.id and (x.user_id = me or not public.kept_apart(me, x.user_id))))
           order by b.created_at desc)
       from public.hogbucks_bets b
@@ -937,7 +1060,7 @@ begin
           or now() >= b.ends_at + public.hogbucks_settle_grace())), '[]'::jsonb),
     'races', coalesce((
       select jsonb_agg(distinct c.race_id) from public.crew_bets c join public.crew_races x on x.id = c.race_id
-      where c.currency = 'hog' and c.hog_settled_at is null and me in (c.bettor, c.counter) and now() >= x.starts_at), '[]'::jsonb),
+      where c.currency = 'hog' and c.hog_settled_at is null and me in (c.bettor, c.counter) and (now() at time zone 'utc')::date >= x.race_on + 8), '[]'::jsonb),
     'hype', coalesce((
       select jsonb_agg(distinct y.id) from public.hogbucks_hype y
       where y.status = 'on' and (y.rider = me or exists (select 1 from public.hogbucks_hype_chips h where h.hype_id = y.id and h.user_id = me))), '[]'::jsonb)
@@ -1030,6 +1153,11 @@ begin
     raise exception 'That crew isn''t there any more.' using errcode = 'P0001';
   end if;
   perform public.hogbucks_lock(array[me]);
+  -- the crew's row held: dues never land on a crew deleted meanwhile
+  perform 1 from public.crews c where c.id = p_crew for share;
+  if not found then
+    raise exception 'That crew isn''t there any more.' using errcode = 'P0001';
+  end if;
   if not exists (select 1 from public.hogbucks_ledger l where l.user_id = me and l.ref = v_ref) then
     -- held as a stake is, and the crew's for good
     perform public.hogbucks_hold(me, p_amount, v_ref, jsonb_build_object('crew', p_crew), true, null, 'dues');
@@ -1105,11 +1233,15 @@ begin
   end if;
   with scores as (
     select m.user_id, public.hogbucks_measure(m.user_id, 'zone', wk_from, wk_to) as zm,
-           (p.share_rides and coalesce(p.card ->> 'meter', 'false') = 'true' and not public.held_back('rider', m.user_id) and not public.is_banned(m.user_id)) as shows
+           public.hogbucks_measure(m.user_id, 'secs', wk_from, wk_to) as secs,
+           public.hogbucks_bets_may(m.user_id) as may,
+           (p.share_rides and coalesce(p.card ->> 'meter', 'false') = 'true' and not public.held_back('rider', m.user_id) and not public.is_banned(m.user_id)
+            and public.hogbucks_bets_may(m.user_id)) as shows
     from public.crew_members m join public.profiles p on p.user_id = m.user_id
     where m.crew_id = p_crew and m.status = 'member'
   )
-  select (select count(*) from scores where zm > 0),
+  -- three who could tip, each with 10 paid minutes that week: made-up crew-mates can't make one
+  select (select count(*) from scores where may and secs >= 600),
          (select max(zm) from scores where shows),
          (select coalesce(array_agg(user_id order by user_id), '{}') from scores where shows and zm > 0 and zm = (select max(zm) from scores where shows))
     into trained, best, winners;
@@ -1158,8 +1290,12 @@ begin
                                                               'item', x.detail ->> 'item') order by x.at desc)
                           from (select * from public.hogbucks_crew_pot y where y.crew_id = p_crew and (y.user_id is null or y.user_id = me or not public.kept_apart(me, y.user_id)) order by y.at desc limit 30) x), '[]'::jsonb),
     'bounties', coalesce((select jsonb_agg(jsonb_build_object(
-          'id', b.id, 'metric', b.metric, 'owner', b.owner, 'stake', b.stake, 'starts_at', b.starts_at, 'ends_at', b.ends_at, 'status', b.status, 'result', b.result,
-          'riders', (select coalesce(jsonb_agg(jsonb_build_object('user_id', x.user_id, 'name', public.hogbucks_name(x.user_id), 'score', x.score, 'payout', x.payout) order by x.joined_at), '[]'::jsonb)
+          'id', b.id, 'metric', b.metric, 'owner', b.owner, 'stake', b.stake, 'starts_at', b.starts_at, 'ends_at', b.ends_at, 'status', b.status, 'result', b.result - 'scores',
+          -- a score only for the rider themselves and their friends: crew-mates who aren't friends see the order alone
+          'riders', (select coalesce(jsonb_agg(jsonb_build_object('user_id', x.user_id, 'name', public.hogbucks_name(x.user_id),
+                                                                    'score', case when public.are_friends(me, x.user_id) then x.score end,
+                                                                    'rank', case when b.status = 'settled' then (select 1 + count(*) from public.hogbucks_bet_riders y where y.bet_id = b.id and y.status = 'in' and y.score > x.score) end,
+                                                                    'payout', x.payout) order by x.joined_at), '[]'::jsonb)
                      from public.hogbucks_bet_riders x where x.bet_id = b.id and x.status = 'in' and (x.user_id = me or not public.kept_apart(me, x.user_id))))
           order by b.created_at desc)
         from public.hogbucks_bets b
@@ -1170,40 +1306,16 @@ end $$;
 
 -- Crew race finish ---------------------------------------------------------------------------------
 
-/**
- * As in *_community_profiles.sql, leaving out a race finish's feed card (kind `race`, the finisher's app puts it up
- * with no time or distance of its own): the race's ride already counts.
- */
-create or replace function public.ride_total(p_user uuid, p_metric text, p_from timestamptz, p_to timestamptz)
-returns double precision
-language sql stable security definer set search_path = '' as $$
-  select coalesce(sum(case p_metric
-      when 'distance' then a.distance_m
-      when 'time' then a.moving_s
-      when 'tss' then coalesce(a.tss, 0)
-      when 'kj' then a.kj
-      when 'climb' then coalesce(a.climb_m, 0)
-      when 'rides' then 1
-      else 0 end), 0)::double precision
-  from public.activities a
-  join public.profiles p on p.user_id = a.user_id
-  where a.user_id = p_user and p.share_rides
-    and a.started_at >= p_from and a.started_at < p_to
-    and a.kind <> 'race'
-    and not public.held_back('ride', a.id)
-$$;
-revoke execute on function public.ride_total(uuid, text, timestamptz, timestamptz) from public, anon, authenticated;
 
 /**
- * 500 for finishing the crew's race, once: a finish this rider gave, backed by a workout CrankHog paid for that started
- * on race day (a day either way for time zones) and lasted at least half the bike split; a race set a week or more
- * before it started, with two or more in it; once a month at most. The smack board says so, and with the workout's
- * distance, climbing and time (never power or heart rate) when it came from somewhere the rider shares rides from
- * (`p_share`: 'crankhog', 'garmin', 'intervals', as their Community settings say), crediting a Garmin device by name.
- * Says what it paid, or why not.
+ * 500 for finishing the crew's race, once results are final (a week after race day): a finish this rider gave, backed by
+ * a workout CrankHog paid for that started on race day (a day either way for time zones) and lasted at least half the
+ * bike split and 45 minutes, or the kind's own minimum when that's more; a race set a week or more before it started,
+ * with another rider in it who could tip; by a rider who could tip; once a month at most. The smack board says so with
+ * the bike split they gave, nothing of the workout's (crew-mates who aren't friends read it). Says what it paid, or why not.
  */
-drop function if exists public.hogbucks_race_finish(uuid);
-create or replace function public.hogbucks_race_finish(p_race uuid, p_share text[] default '{}') returns jsonb
+drop function if exists public.hogbucks_race_finish(uuid, text[]);
+create or replace function public.hogbucks_race_finish(p_race uuid) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   me uuid := public.crew_me();
@@ -1212,9 +1324,8 @@ declare
   e public.crew_race_entries;
   v_ref text := 'race:' || p_race;
   w record;
-  rec jsonb;
+  least_s integer;
   details jsonb;
-  src text;
 begin
   select * into r from public.crew_races x where x.id = p_race;
   select * into e from public.crew_race_entries x where x.race_id = p_race and x.user_id = me;
@@ -1224,25 +1335,32 @@ begin
   if e.user_id is null or e.result_status is distinct from 'finished' or e.result_s is null then
     return jsonb_build_object('paid', 0, 'reason', 'no-finish');
   end if;
+  -- results can change until a week after race day
+  if (now() at time zone 'utc')::date < r.race_on + 8 then
+    return jsonb_build_object('paid', 0, 'reason', 'not-final');
+  end if;
   if r.created_at > r.starts_at - interval '7 days' then
     return jsonb_build_object('paid', 0, 'reason', 'late-race');
-  end if;
-  if (select count(*) from public.crew_race_entries x where x.race_id = p_race) < 2 then
-    return jsonb_build_object('paid', 0, 'reason', 'alone');
   end if;
   if r.starts_at < (select c.epoch from public.hogbucks_config c) then
     return jsonb_build_object('paid', 0, 'reason', 'before');
   end if;
-  -- the workout that backs it: paid, standing, on race day, half the split or more
-  select l.ref, l.dated, l.detail,
-         (public.hogbucks_workout_of(l.ref)).kind as kind,
-         (public.hogbucks_workout_of(l.ref)).key as key,
-         extract(epoch from (upper(l.span) - lower(l.span))) as long_s
-    into w
+  -- only riders who could tip count: made-up friends can't make a race
+  if not public.hogbucks_bets_may(me) then
+    return jsonb_build_object('paid', 0, 'reason', 'new');
+  end if;
+  if not exists (select 1 from public.crew_race_entries x where x.race_id = p_race and x.user_id <> me and public.hogbucks_bets_may(x.user_id)) then
+    return jsonb_build_object('paid', 0, 'reason', 'alone');
+  end if;
+  -- the workout that backs it: paid, standing, on race day, half the split and 45 minutes (or the kind's minimum)
+  least_s := greatest(2700, case r.kind when 'road' then 3600 when 'gran-fondo' then 7200 when 'gravel' then 5400 when 'time-trial' then 1200
+                                         when 'tri-sprint' then 1800 when 'tri-olympic' then 3600 when 'tri-70.3' then 7200 when 'tri-full' then 14400
+                                         else 2700 end, ceil(0.5 * e.result_s)::integer);
+  select l.ref, l.dated into w
     from public.hogbucks_ledger l
     where l.user_id = me and l.kind = 'earn' and not public.hogbucks_taken_back(me, l.ref)
       and l.dated >= (r.race_on - 1)::timestamp at time zone 'utc' and l.dated < (r.race_on + 2)::timestamp at time zone 'utc'
-      and extract(epoch from (upper(l.span) - lower(l.span))) >= 0.5 * e.result_s
+      and extract(epoch from (upper(l.span) - lower(l.span))) >= least_s
     order by abs(extract(epoch from (upper(l.span) - lower(l.span))) - e.result_s), l.id
     limit 1;
   if w.ref is null then
@@ -1259,22 +1377,58 @@ begin
   insert into public.hogbucks_ledger (user_id, kind, amount, earned, dated, ref, detail)
     values (me, 'side', 500, false, w.dated, v_ref, jsonb_build_object('race', p_race, 'crew', crew, 'name', r.name));
   perform public.hogbucks_pay_owed(me, 500, w.dated, v_ref);
-  select x.data into rec from public.records x where x.user_id = me and x.scope = 'data' and x.kind = w.kind and x.key = w.key;
-  -- where the numbers came from: a Garmin or intervals.icu activity, or a ride in CrankHog
-  src := case when w.kind = 'db:rides' then 'crankhog' when w.key like 'garmin-%' or rec ->> 'source' = 'garmin' then 'garmin' else 'intervals' end;
   details := jsonb_build_object('race', p_race, 'name', r.name, 'kind', r.kind, 'seconds', e.result_s);
-  if src = any (coalesce(p_share, '{}')) then
-    details := details || jsonb_strip_nulls(jsonb_build_object(
-      'distance_m', nullif(round(coalesce(public.hogbucks_num(rec -> 'distanceM'), 0)), 0),
-      'climb_m', round(coalesce(public.hogbucks_num(rec -> 'elevationGainM'), public.hogbucks_num(rec -> 'climbM'))),
-      'moving_s', round(public.hogbucks_num(rec -> 'movingS')),
-      'elapsed_s', round(coalesce(public.hogbucks_num(rec -> 'elapsedS'), public.hogbucks_num(rec -> 'movingS'))),
-      'source', src,
-      -- Garmin's brand guidelines: its data is credited with the device
-      'device', case when src = 'garmin' then left(rec ->> 'device', 60) end));
-  end if;
   perform public.crew_line(crew, me, 'finish', details);
   return jsonb_build_object('paid', 500, 'details', details);
+end $$;
+
+/**
+ * As in *_crew_captains.sql, and a rider in one of the crew's bounties still to settle stays until it's settled: a
+ * captain can't take out whoever's ahead.
+ */
+create or replace function public.remove_from_crew(p_crew uuid, p_user uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := auth.uid();
+  st text;
+begin
+  if me is null then
+    raise exception 'not signed in' using errcode = '42501';
+  end if;
+  -- the crew's row held, as make_crew_captain holds it, so a hand-over can't cross a removal; "no key" so a join's
+  -- foreign-key check on it (under the crew's join lock) isn't blocked, and the two can't deadlock
+  perform 1 from public.crews x where x.id = p_crew and x.owner = me for no key update;
+  if not found then
+    raise exception 'Only the captain can take someone out of the crew.';
+  end if;
+  if p_user = me then
+    raise exception 'Hand the captaincy on first, or leave the crew.';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('crankhog.crew_join'), hashtext(p_crew::text));
+  select m.status into st from public.crew_members m where m.crew_id = p_crew and m.user_id = p_user for update;
+  if st is null then
+    return;
+  end if;
+  if st = 'invited' then
+    delete from public.crew_members where crew_id = p_crew and user_id = p_user and status = 'invited';
+    return;
+  end if;
+  if exists (
+    select 1 from public.crew_races r
+    join public.crew_bets b on b.race_id = r.id
+    where r.crew_id = p_crew and b.counter is not null and current_date <= r.race_on + 31
+      and (b.bettor = p_user or b.counter = p_user
+           or exists (select 1 from jsonb_array_elements(b.legs) l where l ->> 'rider' = p_user::text or l ->> 'other' = p_user::text))
+  ) then
+    raise exception 'They have bets on the crew''s race, so they stay in the crew until a month after race day.';
+  end if;
+  if exists (select 1 from public.hogbucks_bets b join public.hogbucks_bet_riders x on x.bet_id = b.id
+             where b.crew_id = p_crew and b.kind = 'bounty' and b.status in ('open', 'on') and x.user_id = p_user and x.status = 'in') then
+    raise exception 'They''re in one of the crew''s bounties, so they stay in the crew until it''s settled.';
+  end if;
+  delete from public.crew_members where crew_id = p_crew and user_id = p_user;
+  insert into public.crew_removals (crew_id, user_id, removed_by) values (p_crew, p_user, me)
+    on conflict (crew_id, user_id) do update set removed_by = excluded.removed_by, removed_at = now();
 end $$;
 
 -- The crew book in Hogbucks ------------------------------------------------------------------------
@@ -1362,8 +1516,12 @@ begin
       raise exception 'The bookie takes dollar bets only. Offer it to the crew in Hogbucks.';
     end if;
   end if;
+  -- a Hogbucks bet's other side, the book's or an offer's taker, risks 5,000 at most, in exact whole Hogbucks
+  if hog and public.hogbucks_hog_profit(p_stake, odds) > 5000 then
+    raise exception 'A Hogbucks bet can win 5,000 at most. Stake less.';
+  end if;
   if p_via = 'book' then
-    wins := case when hog then floor(p_stake * (public.crew_decimal(odds) - 1)) else p_stake * (public.crew_decimal(odds) - 1) end;
+    wins := case when hog then public.hogbucks_hog_profit(p_stake, odds) else p_stake * (public.crew_decimal(odds) - 1) end;
     if wins > cap_bet then
       raise exception '%', case when hog then 'The book pays 5,000 Hogbucks at most on a bet. Stake less, or offer it to the crew.'
                                 else 'The book pays $500 at most on a bet. Stake less, or offer it to the crew.' end;
@@ -1447,7 +1605,7 @@ begin
     if exists (select 1 from jsonb_array_elements(b.legs) l where l ->> 'rider' = me::text or l ->> 'other' = me::text) then
       raise exception 'A Hogbucks bet can''t be on you or whoever takes it: your own split is your own word.';
     end if;
-    wins := floor(b.stake * (public.crew_decimal(b.odds) - 1))::integer;
+    wins := public.hogbucks_hog_profit(b.stake, b.odds);
     perform public.hogbucks_lock(array[b.bettor, me]);
     if wins > 0 then
       perform public.hogbucks_hold(me, wins, 'stake:crewbet:' || b.id || ':' || me, jsonb_build_object('race', b.race_id, 'bet', b.id), true);
@@ -1465,15 +1623,12 @@ create or replace function public.crew_bets_before_delete() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   if old.currency = 'hog' and old.hog_settled_at is null then
-    begin
-      perform public.hogbucks_lock(array[old.bettor, old.counter]);
-      perform public.hogbucks_pay(old.bettor, 'refund', old.stake, 0, 'back:crewbet:' || old.id || ':' || old.bettor, jsonb_build_object('bet', old.id, 'race', old.race_id, 'why', 'gone'));
-      if old.counter is not null and coalesce(old.held, 0) > 0 then
-        perform public.hogbucks_pay(old.counter, 'refund', old.held, 0, 'back:crewbet:' || old.id || ':' || old.counter, jsonb_build_object('bet', old.id, 'race', old.race_id, 'why', 'gone'));
-      end if;
-    exception when others then
-      raise warning 'hogbucks crew bet % refund failed: %', old.id, sqlerrm;
-    end;
+    -- both riders' locks, least uid first, before anything moves; an error stops the delete rather than strand a stake
+    perform public.hogbucks_lock(array[old.bettor, old.counter]);
+    perform public.hogbucks_pay_back(old.bettor, old.stake, 'back:crewbet:' || old.id || ':' || old.bettor, jsonb_build_object('bet', old.id, 'race', old.race_id, 'why', 'gone'));
+    if old.counter is not null and coalesce(old.held, 0) > 0 then
+      perform public.hogbucks_pay_back(old.counter, old.held, 'back:crewbet:' || old.id || ':' || old.counter, jsonb_build_object('bet', old.id, 'race', old.race_id, 'why', 'gone'));
+    end if;
   end if;
   return old;
 end $$;
@@ -1655,6 +1810,7 @@ create or replace function public.hogbucks_settle_race(p_race uuid) returns inte
 language plpgsql security definer set search_path = '' as $$
 declare
   me uuid := public.crew_me();
+  -- refused unless the rider asking is in the race's crew
   crew uuid := public.race_crew(p_race);
   b public.crew_bets;
   outcomes text[];
@@ -1663,18 +1819,20 @@ declare
   dec double precision;
   odds integer;
   profit integer;
+  paid integer;
   done integer := 0;
   outcome text;
 begin
   perform pg_advisory_xact_lock(hashtext('crankhog.book'), hashtext(p_race::text));
-  if not coalesce(public.crew_betting_closed(p_race), false) then
+  -- only once results are final: they can change until a week after race day
+  if (now() at time zone 'utc')::date < (select r.race_on + 8 from public.crew_races r where r.id = p_race) then
     return 0;
   end if;
   perform public.crew_close_field(p_race);
   -- every rider who could be paid, locked at once, least uid first
   perform public.hogbucks_lock(array(select u from public.crew_bets x, lateral (values (x.bettor), (x.counter)) v(u)
                                      where x.race_id = p_race and x.currency = 'hog' and x.hog_settled_at is null and u is not null));
-  for b in select * from public.crew_bets x where x.race_id = p_race and x.currency = 'hog' and x.hog_settled_at is null order by x.created_at loop
+  for b in select * from public.crew_bets x where x.race_id = p_race and x.currency = 'hog' and x.hog_settled_at is null order by x.created_at for update loop
     if b.counter is null then
       outcome := 'void';
     else
@@ -1687,6 +1845,7 @@ begin
     end if;
     continue when outcome = 'pending';
     if outcome = 'won' then
+      -- the legs that won set the odds: a pushed or void leg drops out of a parlay
       dec := 1;
       for leg, o in select l, outcomes[i] from jsonb_array_elements(b.legs) with ordinality x(l, i) loop
         if o = 'won' then
@@ -1694,15 +1853,19 @@ begin
         end if;
       end loop;
       odds := case when jsonb_array_length(b.legs) = 1 then b.odds else public.crew_american_from_decimal(dec) end;
-      profit := least(floor(b.stake * (public.crew_decimal(odds) - 1))::integer, coalesce(b.held, 0));
-      perform public.hogbucks_pay(b.bettor, 'win', b.stake + profit, profit, 'win:crewbet:' || b.id || ':' || b.bettor, jsonb_build_object('bet', b.id, 'race', p_race));
-      perform public.hogbucks_pay(b.counter, 'refund', coalesce(b.held, 0) - profit, 0, 'back:crewbet:' || b.id || ':' || b.counter, jsonb_build_object('bet', b.id, 'race', p_race, 'why', 'won'));
+      profit := least(public.hogbucks_hog_profit(b.stake, odds), coalesce(b.held, 0));
+      -- the bettor's stake back, and what they won as far as the day's cap allows; the rest back to the other side
+      perform public.hogbucks_pay_back(b.bettor, b.stake, 'back:crewbet:' || b.id || ':' || b.bettor, jsonb_build_object('bet', b.id, 'race', p_race, 'why', 'won'));
+      paid := public.hogbucks_pay_win(b.bettor, profit, 'win:crewbet:' || b.id || ':' || b.bettor, jsonb_build_object('bet', b.id, 'race', p_race));
+      perform public.hogbucks_pay_back(b.counter, coalesce(b.held, 0) - paid, 'back:crewbet:' || b.id || ':' || b.counter, jsonb_build_object('bet', b.id, 'race', p_race, 'why', 'lost'));
     elsif outcome = 'lost' then
-      perform public.hogbucks_pay(b.counter, 'win', b.stake + coalesce(b.held, 0), b.stake, 'win:crewbet:' || b.id || ':' || b.counter, jsonb_build_object('bet', b.id, 'race', p_race));
+      perform public.hogbucks_pay_back(b.counter, coalesce(b.held, 0), 'back:crewbet:' || b.id || ':' || b.counter, jsonb_build_object('bet', b.id, 'race', p_race, 'why', 'won'));
+      paid := public.hogbucks_pay_win(b.counter, b.stake, 'win:crewbet:' || b.id || ':' || b.counter, jsonb_build_object('bet', b.id, 'race', p_race));
+      perform public.hogbucks_pay_back(b.bettor, b.stake - paid, 'back:cap:crewbet:' || b.id || ':' || b.bettor, jsonb_build_object('bet', b.id, 'race', p_race, 'why', 'cap'));
     else
-      perform public.hogbucks_pay(b.bettor, 'refund', b.stake, 0, 'back:crewbet:' || b.id || ':' || b.bettor, jsonb_build_object('bet', b.id, 'race', p_race, 'why', outcome));
+      perform public.hogbucks_pay_back(b.bettor, b.stake, 'back:crewbet:' || b.id || ':' || b.bettor, jsonb_build_object('bet', b.id, 'race', p_race, 'why', outcome));
       if b.counter is not null then
-        perform public.hogbucks_pay(b.counter, 'refund', coalesce(b.held, 0), 0, 'back:crewbet:' || b.id || ':' || b.counter, jsonb_build_object('bet', b.id, 'race', p_race, 'why', outcome));
+        perform public.hogbucks_pay_back(b.counter, coalesce(b.held, 0), 'back:crewbet:' || b.id || ':' || b.counter, jsonb_build_object('bet', b.id, 'race', p_race, 'why', outcome));
       end if;
     end if;
     update public.crew_bets set hog_settled_at = now(), hog_outcome = outcome where id = b.id;
@@ -1812,16 +1975,17 @@ begin
     return 'on';
   end if;
   perform public.hogbucks_lock(array(select x.user_id from public.hogbucks_hype_chips x where x.hype_id = p_hype) || h.rider);
-  select * into h from public.hogbucks_hype y where y.id = p_hype;
+  select * into h from public.hogbucks_hype y where y.id = p_hype for update;
   if h.status <> 'on' then
     return h.status;
   end if;
-  -- the ride that was going when the train began: paid, standing, at least the workout long
+  -- the ride that was going when the train began: paid, standing, its time covering the train's start (five minutes'
+  -- give either side), at least the workout long
   select l.ref, extract(epoch from (upper(l.span) - lower(l.span))) as long_s into ride
     from public.hogbucks_ledger l
-    where l.user_id = h.rider and l.kind = 'earn' and split_part(l.ref, ':', 2) = 'db' and split_part(l.ref, ':', 3) = 'rides'
+    where l.user_id = h.rider and l.kind = 'earn' and (public.hogbucks_workout_of(l.ref)).kind = 'db:rides'
       and not public.hogbucks_taken_back(h.rider, l.ref)
-      and lower(l.span) <= h.started_at + interval '5 minutes' and lower(l.span) >= h.started_at - interval '12 hours'
+      and lower(l.span) - interval '5 minutes' <= h.started_at and upper(l.span) + interval '5 minutes' >= h.started_at
     order by lower(l.span) desc limit 1;
   if ride.ref is null and now() <= h.started_at + interval '36 hours' then
     -- not paid yet (the ride syncs and pays after it ends)
@@ -1846,14 +2010,14 @@ begin
     pot := pot - give;
     for c in select x.user_id, x.tap, x.amount from public.hogbucks_hype_chips x where x.hype_id = p_hype order by x.at desc loop
       exit when pot <= 0;
-      perform public.hogbucks_pay(c.user_id, 'refund', least(c.amount, pot), 0, 'back:hype:' || h.id || ':' || c.tap, jsonb_build_object('hype', h.id, 'why', 'tips'));
+      perform public.hogbucks_pay_back(c.user_id, least(c.amount, pot), 'back:hype:' || h.id || ':' || c.tap, jsonb_build_object('hype', h.id, 'why', 'tips'));
       pot := pot - least(c.amount, pot);
     end loop;
     update public.hogbucks_hype set status = 'paid', settled_at = now(), result = jsonb_build_object('paid', give, 'ride', split_part(ride.ref, '#', 1)) where id = p_hype;
     return 'paid';
   end if;
   for c in select x.user_id, x.tap, x.amount from public.hogbucks_hype_chips x where x.hype_id = p_hype loop
-    perform public.hogbucks_pay(c.user_id, 'refund', c.amount, 0, 'back:hype:' || h.id || ':' || c.tap, jsonb_build_object('hype', h.id, 'why', 'unfinished'));
+    perform public.hogbucks_pay_back(c.user_id, c.amount, 'back:hype:' || h.id || ':' || c.tap, jsonb_build_object('hype', h.id, 'why', 'unfinished'));
   end loop;
   update public.hogbucks_hype set status = 'back', settled_at = now(), result = jsonb_build_object('ride', split_part(ride.ref, '#', 1)) where id = p_hype;
   return 'back';
@@ -1866,14 +2030,11 @@ declare
   c record;
 begin
   if old.status = 'on' then
-    begin
-      perform public.hogbucks_lock(array(select x.user_id from public.hogbucks_hype_chips x where x.hype_id = old.id));
-      for c in select x.user_id, x.tap, x.amount from public.hogbucks_hype_chips x where x.hype_id = old.id loop
-        perform public.hogbucks_pay(c.user_id, 'refund', c.amount, 0, 'back:hype:' || old.id || ':' || c.tap, jsonb_build_object('hype', old.id, 'why', 'gone'));
-      end loop;
-    exception when others then
-      raise warning 'hogbucks hype % refund failed: %', old.id, sqlerrm;
-    end;
+    -- every watcher's lock, least uid first, before anything moves; an error stops the delete rather than strand a chip
+    perform public.hogbucks_lock(array(select x.user_id from public.hogbucks_hype_chips x where x.hype_id = old.id));
+    for c in select x.user_id, x.tap, x.amount from public.hogbucks_hype_chips x where x.hype_id = old.id loop
+      perform public.hogbucks_pay_back(c.user_id, c.amount, 'back:hype:' || old.id || ':' || c.tap, jsonb_build_object('hype', old.id, 'why', 'gone'));
+    end loop;
   end if;
   return old;
 end $$;
@@ -1905,7 +2066,12 @@ revoke execute on function public.hogbucks_stake_problem(uuid, integer, boolean)
 drop function if exists public.hogbucks_hold(uuid, integer, text, jsonb, boolean, text);
 revoke execute on function public.hogbucks_hold(uuid, integer, text, jsonb, boolean, text, text) from public, anon, authenticated;
 revoke execute on function public.hogbucks_big_hog_add(bigint) from public, anon, authenticated;
-revoke execute on function public.hogbucks_pay(uuid, text, integer, integer, text, jsonb) from public, anon, authenticated;
+revoke execute on function public.hogbucks_bets_may(uuid) from public, anon, authenticated;
+revoke execute on function public.hogbucks_bets_won_today(uuid) from public, anon, authenticated;
+revoke execute on function public.hogbucks_hog_profit(integer, integer) from public, anon, authenticated;
+revoke execute on function public.hogbucks_pay_back(uuid, integer, text, jsonb) from public, anon, authenticated;
+revoke execute on function public.hogbucks_pay_win(uuid, integer, text, jsonb) from public, anon, authenticated;
+revoke execute on function public.hogbucks_missed(uuid, integer, uuid, text, jsonb) from public, anon, authenticated;
 revoke execute on function public.hogbucks_pot_add(uuid, text, integer, uuid, text, jsonb) from public, anon, authenticated;
 revoke execute on function public.hogbucks_pot_balance(uuid) from public, anon, authenticated;
 revoke execute on function public.hogbucks_workout_of(text) from public, anon, authenticated;
@@ -1938,10 +2104,11 @@ revoke execute on function public.hogbucks_big_hog() from public, anon;
 revoke execute on function public.hogbucks_crew_dues(uuid, integer, text) from public, anon;
 revoke execute on function public.hogbucks_crew_buy(uuid, text, text) from public, anon;
 revoke execute on function public.hogbucks_crew(uuid) from public, anon;
-revoke execute on function public.hogbucks_race_finish(uuid, text[]) from public, anon;
+revoke execute on function public.hogbucks_race_finish(uuid) from public, anon;
 revoke execute on function public.set_book_hogbucks(uuid, boolean) from public, anon;
 revoke execute on function public.place_bet(uuid, text, jsonb, integer, integer, text, text) from public, anon;
 revoke execute on function public.place_bet(uuid, text, jsonb, integer, integer) from public, anon;
+revoke execute on function public.remove_from_crew(uuid, uuid) from public, anon;
 revoke execute on function public.take_bet(uuid) from public, anon;
 revoke execute on function public.crew_race_bets(uuid) from public, anon;
 revoke execute on function public.crew_book_bets(uuid) from public, anon;
@@ -1966,10 +2133,11 @@ grant execute on function public.hogbucks_big_hog() to authenticated;
 grant execute on function public.hogbucks_crew_dues(uuid, integer, text) to authenticated;
 grant execute on function public.hogbucks_crew_buy(uuid, text, text) to authenticated;
 grant execute on function public.hogbucks_crew(uuid) to authenticated;
-grant execute on function public.hogbucks_race_finish(uuid, text[]) to authenticated;
+grant execute on function public.hogbucks_race_finish(uuid) to authenticated;
 grant execute on function public.set_book_hogbucks(uuid, boolean) to authenticated;
 grant execute on function public.place_bet(uuid, text, jsonb, integer, integer, text, text) to authenticated;
 grant execute on function public.place_bet(uuid, text, jsonb, integer, integer) to authenticated;
+grant execute on function public.remove_from_crew(uuid, uuid) to authenticated;
 grant execute on function public.take_bet(uuid) to authenticated;
 grant execute on function public.crew_race_bets(uuid) to authenticated;
 grant execute on function public.crew_book_bets(uuid) to authenticated;

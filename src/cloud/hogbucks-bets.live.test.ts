@@ -3,7 +3,8 @@
 // settles everything from what it can see, so nobody can award themselves a win: these make a head to head between two
 // friends, hold both stakes, refuse tips and owing, settle it from the paid workouts once the week and its grace are
 // over, pay the winner outside the lifetime meter with the house hog's cut to the Big Hog, run a crew's pot and its
-// upgrade, a bounty, a called shot, and give every stake back when a crew goes. Time is moved by hand with SQL (the
+// upgrade, a bounty, a called shot (for pride: a miss feeds the pot), and leave a bounty to settle when its crew goes.
+// Every rider is given 1,000 on the meter first: only a rider who could tip may bet. Time is moved by hand with SQL (the
 // windows are a week long), as the earning checks do. The hype train tells the room through Realtime, so it's left to
 // the PGlite run (the PR says which); a hosted check is the reviewer's.
 //
@@ -81,6 +82,8 @@ describe.skipIf(!LIVE)('Hogbucks bets against a local Supabase', () => {
       // a ride a day and a half ago (the hungry hog sleeps), and 2,000 to play with
       await ride(w, `seed-${w}`, 1.5, 600, 1)
       sql(`insert into public.hogbucks_ledger (user_id, kind, amount, ref) values ('${uid[w]}', 'adjust', 2000, 'adjust:live-${run}')`)
+      // riders who could tip, and so bet: 1,000 on the meter from long ago
+      sql(`insert into public.hogbucks_ledger (user_id, kind, amount, earned, ref, dated) values ('${uid[w]}', 'earn', 1000, true, 'workout:db:rides:old-${run}', now() - interval '40 days')`)
     }
     await api.ann.community.addFriend(`bob-${run}@crankhog.test`)
     await api.bob.community.answerFriend(uid.ann, true)
@@ -115,7 +118,7 @@ describe.skipIf(!LIVE)('Hogbucks bets against a local Supabase', () => {
     await api.ann.community.answerFriend(uid.cat, true)
     const own = (await api.cat.community.hogbucks.myBets()).wagerable
     expect(own).toBeLessThan(await balance('cat'))
-    await expect(api.cat.community.hogbucks.challenge(uid.ann, 'days', 1000, key())).rejects.toThrow(own >= 1000 ? /./ : /Tips can't go on a bet/)
+    await expect(api.cat.community.hogbucks.challenge(uid.ann, 'days', 1000, key())).rejects.toThrow(own >= 1000 ? /./ : /can't go on a bet/)
     sql(`update public.hogbucks_wallets set owed = 7 where user_id = '${uid.cat}'`)
     await expect(api.cat.community.hogbucks.challenge(uid.ann, 'days', 10, key())).rejects.toThrow(/owe 7/)
     sql(`update public.hogbucks_wallets set owed = 0 where user_id = '${uid.cat}'`)
@@ -138,11 +141,10 @@ describe.skipIf(!LIVE)('Hogbucks bets against a local Supabase', () => {
     await ride('cat', `cat-r-${run}`, 1 / 24, 3600, 2)
     expect(await api.cat.community.hogbucks.settle(shot)).toBe('settled')
     expect((await api.ann.community.hogbucks.crew(crew)).pot).toBe(350)
-    // the crew goes: the bounty's held stakes come back
+    // the crew goes: the bounty stays, to settle as it would
     const a0 = await balance('ann')
-    const b0 = await balance('bob')
     await api.ann.community.deleteCrew(crew)
-    expect(await balance('ann')).toBe(a0 + 100)
-    expect(await balance('bob')).toBe(b0 + 100)
+    expect(await balance('ann')).toBe(a0)
+    expect(sql(`select status from public.hogbucks_bets where id = '${bounty}'`)).toBe('open')
   })
 })

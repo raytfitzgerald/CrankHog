@@ -310,7 +310,7 @@ function arrived(id: string, now: number): void {
 }
 
 /** A gift or prank from the tray, as the database passed it on: played once, if the rider takes them. */
-function gift(s: { id: string; from: string; item: string; amount: number }, now: number): void {
+function gift(s: { id: string; from: string; item: string; amount: number; pot?: number }, now: number): void {
   // Dares Off: the database refuses sends; one already on its way as it was turned off is let go. A booted watcher's
   // app leaves the room, so only an odd one could still send: it isn't played
   if (played.has(s.id) || !takesGifts(watchers().dares) || roster.isBooted(s.from)) return
@@ -320,10 +320,8 @@ function gift(s: { id: string; from: string; item: string; amount: number }, now
     sound('coins')
     watchHostStore.setState(withMoment(watchHostStore.getState(), { id: s.id, kind: 'tip', from: s.from, at: now, amount: s.amount }, now))
     const who = nameOf(s.from)
-    void hogbucksCloud
-      .myHype()
-      .then((h) => note(`${who} put ${s.amount.toLocaleString('en-US')} on your hype train${h ? `: ${h.pot.toLocaleString('en-US')} in it` : ''}. Finish the workout and it’s yours.`))
-      .catch(() => note(`${who} put ${s.amount.toLocaleString('en-US')} on your hype train. Finish the workout and it’s yours.`))
+    // the pot as the database summed it, from the room's message
+    note(`${who} added ${s.amount.toLocaleString('en-US')} to your hype train${s.pot !== undefined ? `: ${s.pot.toLocaleString('en-US')} on it` : ''}. Finish the workout and it’s yours.`)
     return
   }
   const item = trayItem(s.item)

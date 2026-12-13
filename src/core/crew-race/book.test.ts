@@ -316,7 +316,10 @@ describe('the book in Hogbucks', () => {
     expect(bookCapProblem([beats('kim', 'jack', 100)], 100, 100, taken, 'usd')).toBeNull()
   })
 
-  it('pays whole Hogbucks, rounded down as the database does', () => {
+  it('pays whole Hogbucks, rounded down as the database does, in exact arithmetic', () => {
+    expect(hogProfit(20, 105)).toBe(21)
+    expect(hogProfit(10, 130)).toBe(13)
+    expect(hogProfit(3, -150)).toBe(2)
     expect(hogProfit(7, -110)).toBe(6)
     expect(hogProfit(100, 135)).toBe(135)
     expect(hogProfit(1, -5000)).toBe(0)

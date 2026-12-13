@@ -280,8 +280,8 @@ function Weeks() {
   )
 }
 
-/** Each row of the piggy bank's list, in words. */
-function rowWords(r: LedgerRow, names: Map<string, string>, friends: Map<string, string>): string {
+/** Each row of the piggy bank's list, in words. `bets` false (the iPhone build): a bet's rows in plain words, never betting's. */
+function rowWords(r: LedgerRow, names: Map<string, string>, friends: Map<string, string>, bets = true): string {
   const w = refWorkout(r.ref)
   const name = w ? (names.get(`${w.kind}:${w.key}`) ?? (w.kind === 'db:rides' ? 'A ride' : 'A workout')) : ''
   switch (r.kind) {
@@ -331,13 +331,23 @@ function rowWords(r: LedgerRow, names: Map<string, string>, friends: Map<string,
       return dareWords(r, friends)
     case 'stake':
       if (typeof r.detail?.dare === 'string') return dareWords(r, friends)
-      return stakeWords(r)
+      return bets ? stakeWords(r) : 'Held'
     case 'refund':
-      return r.detail?.why === 'declined' ? 'A challenge turned down · stake back' : r.detail?.why === 'cancelled' ? 'A bet called off · stake back' : 'A stake back'
+      if (!bets) return 'Back'
+      return r.detail?.why === 'declined'
+        ? 'A challenge turned down · stake back'
+        : r.detail?.why === 'cancelled'
+          ? 'A bet called off · stake back'
+          : r.detail?.why === 'called it'
+            ? 'Called your shot and landed it · stake back'
+            : r.detail?.why === 'cap'
+              ? 'Back: past what they could win today'
+              : 'A stake back'
     case 'win':
-      return r.detail?.kind === 'call' ? 'Called your shot and landed it' : r.detail?.kind === 'bounty' ? 'Won a bounty' : r.detail?.kind === 'h2h' ? 'Won a head to head' : 'Won a bet on the crew race'
+      if (!bets) return 'Won'
+      return r.detail?.kind === 'bounty' ? 'Won a bounty' : r.detail?.kind === 'h2h' ? 'Won a head to head' : 'Won a bet on the crew race'
     case 'bighog':
-      return r.detail?.house === true ? 'The house hog’s cut, to the Big Hog' : 'Fed the Big Hog'
+      return r.detail?.house === true ? (bets ? 'The house hog’s cut, to the Big Hog' : 'To the Big Hog') : 'Fed the Big Hog'
     case 'dues':
       return 'Chipped into the crew pot'
     case 'side':
@@ -401,7 +411,7 @@ function Ledger() {
             {ledger.map((r) => (
               <li key={r.id} className="flex items-center gap-3 py-2 text-sm">
                 <span className="w-16 shrink-0 text-xs text-ink-faint">{shortDay(r.dated ?? r.at)}</span>
-                <span className="min-w-0 flex-1 truncate">{rowWords(r, names, friends)}</span>
+                <span className="min-w-0 flex-1 truncate">{rowWords(r, names, friends, bookShown())}</span>
                 <HogAmount n={r.amount} sign coin={false} className={cn('text-base', r.amount > 0 ? 'text-good' : r.amount < 0 ? 'text-bad' : 'text-ink-dim')} />
               </li>
             ))}

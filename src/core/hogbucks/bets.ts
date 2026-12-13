@@ -1,11 +1,15 @@
 // Hogbucks bets (Ray's picks, December 2026): a head to head with a friend, a
 // bounty anyone in a crew can enter by putting up the same stake (Ray's tweak),
-// and calling your shot before a workout. Stakes are held when a bet is made or
-// taken, 1 to 1,000 a bet (Ray: no cap on what's held at once, since it's
-// earned through sweat), never from tips, and the database settles every bet
-// from what it can see itself, so nobody can award themselves a win
-// (supabase/migrations/*_hogbucks_bets.sql). What's here is what the app shows
-// and checks first, so it can say why before the database does.
+// and calling your shot before a workout, for pride. Stakes are held when a bet
+// is made or taken, 1 to 1,000 a bet (Ray: no cap on what's held at once, since
+// it's earned through sweat), only by a rider who could tip (1,000 on the
+// lifetime meter and an account a week old), never from tips or from what they
+// won from other riders in the last 30 days, and nobody takes more than 1,500 a
+// UTC day from other riders, bets and dares together (the rest goes back). The
+// database settles every bet from what it can see itself, so nobody can award
+// themselves a win (supabase/migrations/*_hogbucks_bets.sql). What's here is
+// what the app shows and checks first, so it can say why before the database
+// does.
 //
 // What each bet measures, and how the database checks it:
 // - zone minutes: the seconds each paid workout was paid for in each zone
@@ -14,12 +18,15 @@
 // - days trained: UTC days with 10 paid minutes or more.
 // - the longest ride: a paid ride's paid time.
 // - 20-minute power: the 1,200 s point of a paid CrankHog ride's own power
-//   curve, never over its maximum power or 600 W.
+//   curve, never over its maximum power or 600 W, as the earn kept it when it
+//   paid (the record is the rider's to rewrite afterwards).
 // - kilojoules: a paid ride's work (or an activity's average watts by its
-//   time), never more than 600 W for its length.
+//   time), never more than 600 W for the time paid, kept the same way.
 // - a called shot's zone minutes count only on a workout paid by heart rate,
-//   and its average power only on an outdoor ride: ERG fixes the watts, so
-//   indoors your average would be known before you start (Ray's catch).
+//   and its average power only on an outdoor ride from intervals.icu: ERG
+//   fixes the watts, so indoors your average would be known before you start
+//   (Ray's catch). Nobody stakes against a call, so landing one gives the stake
+//   back and the crew hears about it; it never pays more.
 // Bets are left out of the iPhone build (`bookShown`), for App Review.
 
 export type BetKind = 'h2h' | 'bounty' | 'call'
@@ -34,6 +41,8 @@ export interface BetRider {
   score: number | null
   /** What they were paid (their stake back and winnings), once settled. */
   payout: number | null
+  /** Where they came, once settled: crew-mates who aren't friends see this, never the score. */
+  rank: number | null
 }
 
 export interface HogBet {
@@ -74,6 +83,10 @@ export interface MyBets {
 
 export const STAKE_MIN = 1
 export const STAKE_MAX = 1_000
+/** Staking needs what tipping does: this much on the lifetime meter (and an account a week old, which the database checks). */
+export const STAKE_SENDER_EARNED = 1_000
+/** The most the other side of a Hogbucks book bet, or an offer's taker, risks. */
+export const TAKER_MAX = 5_000
 /** A called shot lands within this share of the call. */
 export const CALL_WITHIN = 0.03
 /** The house hog's share of winnings past the stake. */
@@ -111,21 +124,23 @@ export const KIND_WORDS: Readonly<Record<BetKind, string>> = { h2h: 'Head to hea
 const n = (x: number) => x.toLocaleString('en-US')
 
 /**
- * Why a stake can't go on a bet, in the database's words, or null: 1 to 1,000, never while the piggy bank is below
- * zero or a deleted workout is owed for, never from tips (`wagerable`), never below zero.
+ * Why a stake can't go on a bet, in the database's words, or null: 1 to 1,000 (`max`: 5,000 for a taker's side), only
+ * with 1,000 earned, never while the piggy bank is below zero or a deleted workout is owed for, never from tips or
+ * recent winnings (`wagerable`), never below zero.
  */
-export function stakeProblem(stake: number, w: { wagerable: number; balance: number; owed: number }): string | null {
-  if (!Number.isInteger(stake) || stake < STAKE_MIN || stake > STAKE_MAX) return `A bet is ${STAKE_MIN} to ${n(STAKE_MAX)} Hogbucks.`
+export function stakeProblem(stake: number, w: { wagerable: number; balance: number; owed: number; earned?: number }, max: number = STAKE_MAX): string | null {
+  if (!Number.isInteger(stake) || stake < STAKE_MIN || stake > max) return max === STAKE_MAX ? `A bet is ${STAKE_MIN} to ${n(STAKE_MAX)} Hogbucks.` : `A Hogbucks bet can win ${n(max)} at most.`
+  if (w.earned !== undefined && w.earned < STAKE_SENDER_EARNED) return 'Bets open once you’ve earned 1,000 Hogbucks training.'
   if (w.balance < 0) return 'You lost a dare. Earn it back before you bet anything.'
   if (w.owed > 0) return `You owe ${n(w.owed)} from a deleted workout. Your next workouts pay it off first.`
-  if (w.wagerable < stake) return w.balance >= stake ? `Tips can’t go on a bet. You’ve got ${n(Math.max(0, w.wagerable))} you can stake.` : `${n(stake - w.balance)} to go.`
+  if (w.wagerable < stake) return w.balance >= stake ? `Tips and what you’ve won in the last 30 days can’t go on a bet. You’ve got ${n(Math.max(0, w.wagerable))} you can stake.` : `${n(stake - w.balance)} to go.`
   return null
 }
 
-/** Whether a called shot landed: within 3 % of the call. */
+/** Whether a called shot landed: within 3 % of the call (the stake comes back; nothing more). */
 export const callLands = (called: number, got: number): boolean => called > 0 && Math.abs(got - called) <= CALL_WITHIN * called
 
-/** What the house hog takes from winnings past the stake (5 %, rounded down). */
+/** What the house hog takes from what was won from other riders (5 %, rounded down). */
 export const houseCut = (profit: number): number => Math.max(0, Math.floor(profit * HOUSE_SHARE))
 
 const DAY = 86_400_000
@@ -190,9 +205,9 @@ export function betState(b: HogBet, me: string, now: number): string {
       if (b.kind === 'call') return 'Your next workout decides it'
       return now < b.endsAt ? `On until ${new Date(b.endsAt).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}` : 'Waiting two days for late uploads'
     case 'settled':
-      if (b.kind === 'call') return b.result?.won === true ? `Landed it: ${scoreText(b.metric, Number(b.result.got))}. Won ${n(2 * b.stake)}` : b.result?.counted === false ? 'That workout didn’t count for this call. The stake burned' : `Missed: ${scoreText(b.metric, Number(b.result?.got ?? 0))}. The stake burned`
-      if (mine?.payout) return `You won ${n(mine.payout)}`
-      return `${b.riders.filter((r) => (r.payout ?? 0) > 0).map((r) => r.name).join(' and ') || 'Someone'} won`
+      if (b.kind === 'call') return b.result?.won === true ? `Called it: ${scoreText(b.metric, Number(b.result.got))}. Your stake came back` : b.result?.counted === false ? 'That workout didn’t count for this call. The stake burned' : `Missed: ${scoreText(b.metric, Number(b.result?.got ?? 0))}. The stake burned`
+      if (mine && (mine.payout ?? 0) > b.stake) return `You won ${n((mine.payout ?? 0) - b.stake)}`
+      return `${b.riders.filter((r) => (r.payout ?? 0) > b.stake).map((r) => r.name).join(' and ') || 'Someone'} won`
     case 'void':
       return why === 'a tie' ? 'All back: a tie' : why === 'nobody trained' ? 'All back: nobody trained' : why === 'no workout' ? 'All back: no workout in time' : 'All back'
     case 'declined':
@@ -233,6 +248,7 @@ export function readBet(v: unknown): HogBet | null {
             status: x.status === 'asked' || x.status === 'declined' ? x.status : 'in',
             score: num(x.score),
             payout: num(x.payout),
+            rank: num(x.rank),
           },
         ]
       })

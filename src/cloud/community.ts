@@ -9,7 +9,6 @@ import { SYNCED_RIDE_KIND, TOTALS_ONLY_KINDS, type ActivityPush, type PublishHow
 import type { AddFriendResult } from '@core/community/crewmates'
 import { readRelation, type RiderRelation } from '@core/community/rider-search'
 import type { RideExtras } from '@core/community/extras'
-import { readRaceFinish } from '@core/hogbucks/race-finish'
 import { cleanText, hasBlockedWords } from '@core/community/filter'
 import { readFlair, type Flair } from '@core/hogbucks/flair'
 import { giftTexts } from '@core/community/gift'
@@ -311,11 +310,8 @@ interface ActivityRow {
 /** A ride's extras with the coach's shout-out masked. */
 function cleanExtras(x: RideExtras | null | undefined): RideExtras | null {
   if (!x || typeof x !== 'object') return null
-  const race = readRaceFinish(x.race)
-  const y: RideExtras = { ...x, ...(race ? { race } : {}) }
-  if (!race) delete y.race
-  if (!y.shoutout || typeof y.shoutout.text !== 'string') return y
-  return { ...y, shoutout: { ...y.shoutout, text: cleanText(y.shoutout.text), coachName: cleanText(String(y.shoutout.coachName ?? '')) } }
+  if (!x.shoutout || typeof x.shoutout.text !== 'string') return x
+  return { ...x, shoutout: { ...x.shoutout, text: cleanText(x.shoutout.text), coachName: cleanText(String(x.shoutout.coachName ?? '')) } }
 }
 
 const fromActivity = (r: ActivityRow): FeedActivity => ({

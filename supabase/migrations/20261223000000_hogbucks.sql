@@ -401,6 +401,10 @@ declare
   paid integer;
   withheld integer;
   i integer;
+  snap jsonb;
+  p1200 numeric;
+  max_w numeric;
+  kj numeric;
 begin
   if me is null then
     raise exception 'not signed in' using errcode = '42501';
@@ -548,13 +552,38 @@ begin
   for i in 1..7 loop
     milli := milli + z[i] * c.rates[i] * 1000 / 60;
   end loop;
+
+  -- what the bets PR measures (*_hogbucks_bets.sql), kept from this very record as it's paid, each bounded: the record
+  -- is the rider's to rewrite afterwards, so a bet never reads it again. The best 20 minutes never over the ride's own
+  -- maximum or 600 W (and only on a ride that long), the work never over 600 W for the time paid
+  -- (least() passes over a null, so every missing number is kept missing by hand: unmeasured, never the bound)
+  if p_kind = 'db:rides' then
+    max_w := public.hogbucks_num(rec -> 'maxPower');
+    max_w := case when max_w > 0 then least(max_w, 3000) end;
+    select max(public.hogbucks_num(m -> 'watts')) into p1200
+      from jsonb_array_elements(case when jsonb_typeof(rec -> 'mmp') = 'array' then rec -> 'mmp' else '[]'::jsonb end) m
+      where public.hogbucks_num(m -> 'durationS') = 1200;
+    p1200 := case when p1200 > 0 and moving >= 1200 and max_w > 0 then least(p1200, max_w, 600) end;
+    kj := public.hogbucks_num(rec -> 'kj');
+  else
+    kj := public.hogbucks_num(rec -> 'avgW') * moving / 1000.0;
+  end if;
+  kj := case when kj >= 0 then least(kj, 0.6 * moving) end;
+  snap := jsonb_strip_nulls(jsonb_build_object(
+    'ride', p_kind = 'db:rides' or coalesce(rec ->> 'group', '') = 'ride',
+    'outdoor', case when p_kind = 'db:activities' then coalesce(rec ->> 'indoor', 'true') = 'false' end,
+    'p1200', round(p1200),
+    'max_w', round(max_w),
+    'kj', round(kj),
+    'avg_hr', case when public.hogbucks_num(rec -> 'avgHr') > 0 then round(least(public.hogbucks_num(rec -> 'avgHr'), 250)) end,
+    'avg_w', case when p_kind = 'db:activities' and public.hogbucks_num(rec -> 'avgW') > 0 then round(least(public.hogbucks_num(rec -> 'avgW'), 600)) end));
   carry := w.carry_milli + floor(milli)::integer;
   paid := carry / 1000;
   update public.hogbucks_wallets set carry_milli = carry % 1000 where user_id = me;
   insert into public.hogbucks_ledger (user_id, kind, amount, earned, dated, span, ref, detail)
     values (me, 'earn', paid, true, started, tstzrange(started, ending), v_ref,
       jsonb_build_object('zone_s', to_jsonb(p_zone_s), 'paid_s', to_jsonb(array(select round(x) from unnest(z) x)), 'basis', p_basis,
-        'lthr', p_lthr, 'rates', to_jsonb(c.rates), 'adjusted', adjusted));
+        'lthr', p_lthr, 'rates', to_jsonb(c.rates), 'adjusted', adjusted, 'snap', snap));
   withheld := public.hogbucks_pay_owed(me, paid, started, v_ref);
   perform public.hogbucks_unfeed_hog(me, started);
   return jsonb_build_object('paid', paid, 'kept', paid - withheld, 'ref', v_ref, 'adjusted', adjusted);

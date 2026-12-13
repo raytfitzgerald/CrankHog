@@ -14,7 +14,7 @@ import { readBigHog, type BigHog } from '@core/hogbucks/big-hog'
 import { readCrewHogbucks, type CrewHogbucks } from '@core/hogbucks/crew-pot'
 import { readMyHype, type MyHype } from '@core/hogbucks/hype'
 import { readRaceFinish } from '@core/hogbucks/race-finish'
-import type { RaceFinish } from '@core/community/extras'
+import type { RaceFinish } from '@core/hogbucks/race-finish'
 
 export interface HogbucksMe {
   /** When the rider began earning (the later of Hogbucks' start and their account's), ms. */
@@ -507,12 +507,11 @@ export class HogbucksApi {
   }
 
   /**
-   * 500 for finishing the crew's race, when the database can back it with a paid workout; says what it paid or why
-   * not, and the finish as the smack board has it. `share`: where the rider shares rides from (the numbers go up only
-   * from those).
+   * 500 for finishing the crew's race, once results are final and the database can back it with a paid workout; says
+   * what it paid or why not, and the finish as the smack board has it (the bike split, nothing of the workout).
    */
-  async raceFinish(race: string, share: readonly string[]): Promise<{ paid: number; reason?: string; details?: RaceFinish }> {
-    const r = (await this.rpc<Record<string, unknown>>('hogbucks_race_finish', { p_race: race, p_share: share })) ?? {}
+  async raceFinish(race: string): Promise<{ paid: number; reason?: string; details?: RaceFinish }> {
+    const r = (await this.rpc<Record<string, unknown>>('hogbucks_race_finish', { p_race: race })) ?? {}
     const details = readRaceFinish(r.details)
     return { paid: int(r.paid), ...(typeof r.reason === 'string' ? { reason: r.reason } : {}), ...(details ? { details } : {}) }
   }

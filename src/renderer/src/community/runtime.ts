@@ -21,6 +21,8 @@ import { patchSettings, settingsStore } from '../stores/settings'
 import { community } from './client'
 import { myCard } from './awards-data'
 import { bookShown, publishCrewRaces } from './crew-race'
+import { waitingOnMe } from '@core/hogbucks/bets'
+import { betsStore } from '../hogbucks/bets'
 import { inboxEvents, inboxSeenAt, loadRecent, writeInboxSeen } from './inbox'
 import { publishCommunity } from './publish'
 import { startShoutOuts } from './shoutout'
@@ -58,10 +60,14 @@ export interface CommunityState {
 
 const EMPTY: CommunityState = { profile: null, friends: [], now: [], duels: [], scores: new Map(), kudos: null, gifts: [], crews: [], challenges: [], bookieAsks: [], mentions: [], listAsks: [], recent: [], loaded: false, counted: false, error: null }
 
-/** Things waiting on this rider's answer: friend requests, duels, gifts, crew and challenge invitations, the book's and the race lists' asks. */
+/**
+ * Things waiting on this rider's answer: friend requests, duels, gifts, crew and challenge invitations, the book's and
+ * the race lists' asks, and (where bets are) a friend's Hogbucks challenge.
+ */
 export function waitingCount(s: CommunityState): number {
   const me = s.profile?.userId
   return (
+    (bookShown() && me ? waitingOnMe(betsStore.getState().mine?.bets ?? [], me).length : 0) +
     s.friends.filter((f) => f.direction === 'incoming').length +
     s.duels.filter((d) => d.status === 'pending' && d.opponent === me && d.endsAt > Date.now()).length +
     s.gifts.filter((g) => g.status === 'pending' && g.to === me).length +

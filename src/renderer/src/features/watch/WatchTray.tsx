@@ -4,7 +4,7 @@ import { COMPLIMENT_GAP_MS, COMPLIMENT_WAIT, readTrayPrices, sendCost, sendProbl
 import { HYPE_CHIP_MAX, HYPE_POT_MAX, HYPE_READY, hypeLengthS, hypeProblem } from '@core/hogbucks/hype'
 import { TRAY_ICONS } from '@core/hogbucks/tray-icons'
 import type { PixelBlock } from '@core/pixel-road/raster'
-import { sendFromTray, useWatchView } from '../../community/watch-view'
+import { sendFromTray, useWatchView, watchViewStore } from '../../community/watch-view'
 import { hogbucksCloud } from '../../hogbucks/client'
 import { refreshBets, useBets } from '../../hogbucks/bets'
 import { tapKey } from '../../hogbucks/shop'
@@ -221,13 +221,15 @@ function HypeTrain({ name }: { name: string }) {
   }, [])
   const lengthS = hypeLengthS(plan)
   const n = Number(amount)
-  const problem = hypeProblem(n, { lengthS, pot, wagerable, balance: me?.balance ?? null, owed: me?.owed ?? 0 })
+  const problem = hypeProblem(n, { lengthS, pot, wagerable, balance: me?.balance ?? null, owed: me?.owed ?? 0, earned: me?.earned ?? null })
   if (!rider) return null
   const go = async () => {
     setBusy(true)
     setSaid(null)
     try {
-      await hogbucksCloud.hypeChip(rider, n, lengthS, tapKey())
+      const r = await hogbucksCloud.hypeChip(rider, n, lengthS, tapKey())
+      // the pot as the database summed it, in case the room's message is still on its way
+      watchViewStore.setState({ hype: Math.max(watchViewStore.getState().hype, r.pot) })
       setSaid(`On the train. ${name} gets it all if they ride the workout out.`)
       await refreshBets()
       const m = await hogbucksCloud.me().catch(() => null)

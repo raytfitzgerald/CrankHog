@@ -8,23 +8,19 @@ const ME = '00000000-0000-0000-0000-00000000000a'
 const DANA = '00000000-0000-0000-0000-00000000000b'
 const RACE = '20000000-0000-0000-0000-000000000001'
 
-const h = vi.hoisted(() => ({ book: true, finished: [] as unknown[][], published: [] as unknown[] }))
+const h = vi.hoisted(() => ({ book: true, finished: [] as unknown[][] }))
 vi.mock('./use-crew-race', () => ({ bookShown: () => h.book, onScreen: () => true }))
 vi.mock('../../../cloud/runtime', () => ({ useCloud: <T,>(pick: (s: { status: { signedIn: boolean } }) => T) => pick({ status: { signedIn: true } }) }))
 vi.mock('../../../hogbucks/client', () => ({
   hogbucksCloud: {
     raceFinish: async (...a: unknown[]) => {
       h.finished.push(a)
-      return { paid: 500, details: { raceId: RACE, name: 'Big Race', kind: 'road', seconds: 3540, distanceM: 40000, source: 'garmin', device: 'Edge 840' } }
+      return { paid: 500, details: { raceId: RACE, name: 'Big Race', kind: 'road', seconds: 3540 } }
     },
   },
 }))
-vi.mock('../../../community/client', () => ({ community: { publish: async (a: unknown[]) => void h.published.push(...a) } }))
 vi.mock('../../../hogbucks/bets', () => ({ useBets: <T,>(pick: (s: { mine: null }) => T) => pick({ mine: null }), refreshBets: async () => false }))
 vi.mock('../../../hogbucks/runtime', () => ({ refreshHogbucks: async () => undefined }))
-vi.mock('../../../stores/settings', () => ({
-  settingsStore: { getState: () => ({ community: { shareRides: true, shareSyncedRides: true, shareGarminRides: false, sharingPaused: false } }) },
-}))
 // the figures draw on a canvas happy-dom doesn't have
 vi.mock('./LiveFigure', () => ({ LiveFigure: ({ title }: { title?: string }) => <span data-testid="figure">{title}</span> }))
 
@@ -42,10 +38,36 @@ afterEach(() => {
   cleanup()
   h.book = true
   h.finished = []
-  h.published = []
 })
 
 describe('a crew’s Hogbucks on Home', () => {
+  it('shows crew-mates who aren’t friends where a bounty’s riders came, not their numbers', () => {
+    const bounty = {
+      id: '40000000-0000-0000-0000-000000000001',
+      kind: 'bounty' as const,
+      metric: 'zone' as const,
+      owner: ME,
+      crewId: null,
+      stake: 100,
+      target: null,
+      startsAt: 0,
+      endsAt: 1,
+      status: 'settled' as const,
+      result: null,
+      createdAt: 0,
+      settledAt: 1,
+      riders: [
+        { userId: ME, name: 'Ann', status: 'in' as const, score: 180, payout: 0, rank: 2 },
+        { userId: DANA, name: 'Dana', status: 'in' as const, score: null, payout: 200, rank: 1 },
+      ],
+    }
+    panel({ ...EMPTY_CREW_HOGBUCKS, bounties: [bounty] })
+    const row = screen.getByTestId('bounty-row').textContent ?? ''
+    expect(row).toContain('1. Dana (won)')
+    expect(row).toContain('2. You 180 zone min')
+    expect(row).not.toMatch(/Dana \d/)
+  })
+
   it('crowns hog of the week, without the number, everywhere', () => {
     panel({ ...EMPTY_CREW_HOGBUCKS, hogWeek: { week: '2026-11-30', winners: [DANA] } })
     const card = screen.getByTestId('hog-of-the-week')
@@ -70,12 +92,14 @@ describe('a crew’s Hogbucks on Home', () => {
     expect(rows[1]!.textContent).toContain('Buy for 7,500')
   })
 
-  it('asks the database for a race finish once the rider gave one, and puts the card on the feed', async () => {
-    const race = { race: { id: RACE, startsAt: 1_000 }, entries: [{ userId: ME, result: { userId: ME, status: 'finished', seconds: 3540 } }] } as unknown as CrewRaceState
-    panel(EMPTY_CREW_HOGBUCKS, race)
-    await waitFor(() => expect(h.published).toHaveLength(1))
-    // only from where the rider shares rides from: not Garmin here
-    expect(h.finished[0]).toEqual([RACE, ['crankhog', 'intervals']])
-    expect(h.published[0]).toMatchObject({ rideId: `race-${RACE}`, kind: 'race', movingS: 0, distanceM: 0, startedAt: 1_000 })
+  it('asks the database for a race finish once the rider gave one and results are final, never before', async () => {
+    const entries = [{ userId: ME, result: { userId: ME, status: 'finished', seconds: 3540 } }]
+    const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10)
+    const { unmount } = panel(EMPTY_CREW_HOGBUCKS, { race: { id: RACE, startsAt: 1_000, raceOn: day(3) }, entries } as unknown as CrewRaceState)
+    await new Promise((r) => setTimeout(r, 10))
+    expect(h.finished).toEqual([])
+    unmount()
+    panel(EMPTY_CREW_HOGBUCKS, { race: { id: RACE, startsAt: 1_000, raceOn: day(9) }, entries } as unknown as CrewRaceState)
+    await waitFor(() => expect(h.finished).toEqual([[RACE]]))
   })
 })

@@ -142,7 +142,7 @@ function useStakeProblem(stake: number): string | null {
   const me = useHogbucks((s) => s.me)
   const mine = useBets((s) => s.mine)
   if (!me || !mine) return 'Finding your piggy bank…'
-  return stakeProblem(stake, { wagerable: mine.wagerable, balance: me.balance, owed: me.owed })
+  return stakeProblem(stake, { wagerable: mine.wagerable, balance: me.balance, owed: me.owed, earned: me.earned })
 }
 
 function ChallengeDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -243,7 +243,7 @@ function CallShotDialog({ open, onClose }: { open: boolean; onClose: () => void 
       open={open}
       onOpenChange={(o) => !o && onClose()}
       title="Call your shot"
-      description={`Before your next workout, call it. Land within ${Math.round(CALL_WITHIN * 100)} % and you get double your stake back; miss and it burns.`}
+      description={`Before your next workout, call it, for pride. Land within ${Math.round(CALL_WITHIN * 100)} % and your stake comes back; miss and it burns. Nobody bets against you, so it never pays more.`}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -258,7 +258,7 @@ function CallShotDialog({ open, onClose }: { open: boolean; onClose: () => void 
       <div className="space-y-4">
         <Field
           label="Call"
-          hint={metric === 'zone' ? 'Counts only on a workout paid by heart rate, which ERG doesn’t fix: a minute in Zone 3 counts 3.' : 'Counts only on an outdoor ride from Garmin or intervals.icu. Indoors, ERG would hand you your average.'}
+          hint={metric === 'zone' ? 'Counts only on a workout paid by heart rate, which ERG doesn’t fix: a minute in Zone 3 counts 3.' : 'Counts only on an outdoor ride from intervals.icu. Indoors, ERG would hand you your average.'}
         >
           <Segmented<'zone' | 'power'>
             ariaLabel="What you call"
@@ -277,7 +277,7 @@ function CallShotDialog({ open, onClose }: { open: boolean; onClose: () => void 
           <Input className="w-28 tabular-nums" inputMode="numeric" value={stake} onChange={(e) => setStake(digits(e.target.value))} aria-label="Stake in Hogbucks" />
         </Field>
         {crews.length > 0 && (
-          <Field label="Tell a crew" hint="Its smack board hears how it went, and a miss goes into its pot.">
+          <Field label="Tell a crew" hint="Its smack board shows your call and what you got, numbers and all, to everyone in the crew. A miss goes into its pot.">
             <Select value={crew} onChange={(e) => setCrew(e.target.value)} aria-label="Crew to tell">
               <option value="">Nobody</option>
               {crews.map((c) => (

@@ -10,6 +10,7 @@ import type { CrewLine } from '@core/crew-race/lists'
 import type { WeekHours } from '@core/crew-race/road'
 import type { Bet } from '@core/crew-race/types'
 import { community } from '../../../community/client'
+import { resultsDueAt } from '@core/crew-race/card'
 import { bookShown } from '../../../community/crew-race'
 import { windowShown } from '../../../stores/window-shown'
 
@@ -35,6 +36,10 @@ export { bookShown }
 /** Whether the page is worth refreshing: the window is in front of the rider (the Mac never reports it hidden). */
 export const onScreen = (): boolean => windowShown() && !(typeof document !== 'undefined' && document.hidden)
 
+/** When this page last asked the database to pay a race's Hogbucks bets, by race. */
+const askedToSettle = new Map<string, number>()
+const SETTLE_EVERY_MS = 10 * 60_000
+
 /** The race and everything on its tab, from the cloud; the hours are kept from `hadHours` when they're for the same race. */
 async function fetchRace(crewId: string, hadHours: { raceId: string; hours: WeekHours[] } | null): Promise<CrewRaceState> {
   const race = await community.crewRace(crewId)
@@ -50,9 +55,11 @@ async function fetchRace(crewId: string, hadHours: { raceId: string; hours: Week
     bookShown() ? community.raceField(race.id).catch(() => null) : Promise.resolve(null),
     bookShown() ? community.bookHogbucks(race.id).catch(() => false) : Promise.resolve(false),
   ])
-  // Hogbucks bets the database can pay now (from the start): it grades them itself, and anyone in the crew may ask
+  // Hogbucks bets the database can pay (once results are final, a week after race day): it grades them itself, and
+  // anyone in the crew may ask, so this page asks at most every ten minutes, never on every poll
   let bets = bets0
-  if (bookShown() && Date.now() >= race.startsAt && bets.some((b) => b.currency === 'hog' && !b.hogOutcome)) {
+  if (bookShown() && Date.now() >= resultsDueAt(race.raceOn) && bets.some((b) => b.currency === 'hog' && !b.hogOutcome) && (askedToSettle.get(race.id) ?? 0) < Date.now() - SETTLE_EVERY_MS) {
+    askedToSettle.set(race.id, Date.now())
     const paid = await community.settleRaceBets(race.id).catch(() => 0)
     if (paid > 0) bets = await community.raceBets(race.id).catch(() => bets0)
   }

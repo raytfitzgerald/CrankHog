@@ -7,21 +7,19 @@
 // they've given a finishing result: 500 when it can back it with a paid
 // workout, a line on the smack board, and a card on the friends' feed.
 import { useEffect, useRef, useState } from 'react'
+import { resultsDueAt } from '@core/crew-race/card'
 import { Coins, Trophy } from 'lucide-react'
 import type { AvatarCard } from '@core/avatar/card'
 import type { Crew } from '@cloud/community'
 import { BOUNTY_METRICS, betState, METRIC_WORDS, scoreText, stakeProblem, type BetMetric, type HogBet } from '@core/hogbucks/bets'
 import { CREW_ITEMS, crewBuyProblem, DUES_MAX, EMPTY_CREW_HOGBUCKS, HOG_WEEK_PAY, type CrewHogbucks } from '@core/hogbucks/crew-pot'
-import { raceFinishPush, shareSources } from '@core/hogbucks/race-finish'
 import { hogbucks } from '@core/hogbucks/ranks'
 import { useCloud } from '../../../cloud/runtime'
-import { community } from '../../../community/client'
 import { hogbucksCloud } from '../../../hogbucks/client'
 import { refreshBets, useBets } from '../../../hogbucks/bets'
 import { refreshHogbucks } from '../../../hogbucks/runtime'
 import { tapKey } from '../../../hogbucks/shop'
 import { useHogbucks } from '../../../hogbucks/store'
-import { settingsStore } from '../../../stores/settings'
 import { Button } from '../../../ui/Button'
 import { Card, CardBody, CardHeader } from '../../../ui/Card'
 import { Dialog } from '../../../ui/Dialog'
@@ -37,27 +35,28 @@ import { bookShown, type CrewRaceState } from './use-crew-race'
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 const digits = (v: string, n = 4) => v.replace(/\D/g, '').slice(0, n)
 
-/** Asks once a visit for this rider's crew race finish, once they've given a finishing result; puts its feed card up when it pays. */
+/**
+ * Asks once a visit for this rider's crew race finish, once they've given a finishing result and results are final (a
+ * week after race day): the database pays it when it can back it, and puts the finish on the smack board.
+ */
 function useRaceFinish(race: CrewRaceState | null | undefined, me: string | null, onPaid: () => void) {
   const asked = useRef<string | null>(null)
   const raceId = race?.race?.id ?? null
-  const startsAt = race?.race?.startsAt ?? 0
+  const raceOn = race?.race?.raceOn ?? null
   const finished = !!me && !!race?.entries.find((e) => e.userId === me && e.result?.status === 'finished')
   useEffect(() => {
-    if (!raceId || !finished || asked.current === raceId) return
+    if (!raceId || !raceOn || !finished || asked.current === raceId) return
+    if (Date.now() < resultsDueAt(raceOn)) return
     asked.current = raceId
-    const c = settingsStore.getState().community
     void hogbucksCloud
-      .raceFinish(raceId, shareSources(c) as ('crankhog' | 'intervals' | 'garmin')[])
+      .raceFinish(raceId)
       .then(async (r) => {
-        if (r.paid <= 0 || !r.details) return
-        // the friends' feed: a card of its own, with nothing that counts as training (the race's ride does)
-        if (c.shareRides && !c.sharingPaused) await community.publish([raceFinishPush(r.details, startsAt)]).catch(() => undefined)
+        if (r.paid <= 0) return
         onPaid()
         await refreshHogbucks()
       })
       .catch(() => undefined)
-  }, [raceId, finished, startsAt, onPaid])
+  }, [raceId, raceOn, finished, onPaid])
 }
 
 export function CrewHogbucksPanel({
@@ -288,10 +287,11 @@ function BountyRow({ bet, me, now, busy, problem, onEnter }: { bet: HogBet; me: 
       </div>
       <div className="text-xs text-ink-dim">
         {done
-          ? ins
-              .filter((r) => r.score !== null)
-              .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
-              .map((r) => `${r.userId === me ? 'You' : r.name} ${scoreText(bet.metric, r.score)}${(r.payout ?? 0) > 0 ? ` (won ${hogbucks(r.payout ?? 0)})` : ''}`)
+          ? // the order for everyone; a number only where the database gives it (the rider's own, and friends')
+            ins
+              .filter((r) => r.rank !== null)
+              .sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99))
+              .map((r) => `${r.rank}. ${r.userId === me ? 'You' : r.name}${r.score !== null ? ` ${scoreText(bet.metric, r.score)}` : ''}${(r.payout ?? 0) > bet.stake ? ' (won)' : ''}`)
               .join(' · ') || betState(bet, me, now)
           : `${ins.map((r) => (r.userId === me ? 'You' : r.name)).join(', ')} · ${betState(bet, me, now)}`}
       </div>
@@ -341,7 +341,7 @@ function PostBounty({ open, crew, onClose, onPosted }: { open: boolean; crew: Cr
       }
     >
       <div className="space-y-4">
-        <Field label="On" hint={`${METRIC_WORDS[metric].blurb} Whoever gets in, the crew sees their number when it’s settled.`}>
+        <Field label="On" hint={`${METRIC_WORDS[metric].blurb} Once it’s settled the crew sees who came where; only friends see the numbers.`}>
           <Segmented<BetMetric> ariaLabel="What the bounty is on" value={metric} onChange={setMetric} options={BOUNTY_METRICS.map((m) => ({ value: m, label: METRIC_WORDS[m].challenge }))} />
         </Field>
         <Field label="Stake" hint={problem ?? 'Held now; back to you if nobody gets in.'}>

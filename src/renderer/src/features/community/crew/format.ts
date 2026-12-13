@@ -114,7 +114,7 @@ export function postLine(p: CrewPost, me: string | null, name: (id: string) => s
       if (d.what === 'won') {
         const winners = Array.isArray(d.winners) ? d.winners.filter((x): x is string => typeof x === 'string') : []
         const names = winners.map((id) => (id === me ? 'you' : name(id)))
-        return names.length && typeof d.pot === 'number' ? `${sentence(names)} won the bounty for ${what}: ${hogs(d.pot)}.` : null
+        return names.length && typeof d.pot === 'number' ? `${capital(sentence(names))} won the bounty for ${what}: ${hogs(d.pot)}.` : null
       }
       return null
     }

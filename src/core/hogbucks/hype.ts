@@ -27,15 +27,16 @@ export function hypeLengthS(plan: readonly (readonly [number, number])[] | null 
   return s >= HYPE_MIN_S && s <= HYPE_MAX_S ? s : null
 }
 
-/** Why a chip can't go, in the tray's words, or null. */
-export function hypeProblem(amount: number, w: { lengthS: number | null; pot: number; wagerable: number | null; balance: number | null; owed: number }): string | null {
+/** Why a chip can't go, in the tray's words, or null. Only a rider who could tip (1,000 earned; the database checks the account's age too). */
+export function hypeProblem(amount: number, w: { lengthS: number | null; pot: number; wagerable: number | null; balance: number | null; owed: number; earned?: number | null }): string | null {
   if (w.lengthS === null) return 'The hype train needs a workout they’re sharing.'
+  if (w.earned != null && w.earned < 1_000) return 'Tips open once you’ve earned 1,000 Hogbucks training.'
   if (!Number.isInteger(amount) || amount < HYPE_CHIP_MIN || amount > HYPE_CHIP_MAX) return `Chip in ${HYPE_CHIP_MIN} to ${HYPE_CHIP_MAX.toLocaleString('en-US')}.`
   if (w.pot + amount > HYPE_POT_MAX) return `The hype train holds ${HYPE_POT_MAX.toLocaleString('en-US')} at most. ${Math.max(0, HYPE_POT_MAX - w.pot).toLocaleString('en-US')} more fits.`
   if (w.owed > 0) return `You owe ${w.owed.toLocaleString('en-US')} from a deleted workout. Your next workouts pay it off first.`
   if (w.balance === null || w.wagerable === null) return 'Finding your piggy bank…'
   if (w.balance < 0) return 'You lost a dare. Earn it back before you send anything.'
-  if (w.wagerable < amount) return w.balance >= amount ? `Tips can’t go on a hype train. You’ve got ${w.wagerable.toLocaleString('en-US')} you can put in.` : `${(amount - w.balance).toLocaleString('en-US')} to go`
+  if (w.wagerable < amount) return w.balance >= amount ? `Tips and recent winnings can’t go on a hype train. You’ve got ${w.wagerable.toLocaleString('en-US')} you can put in.` : `${(amount - w.balance).toLocaleString('en-US')} to go`
   return null
 }
 

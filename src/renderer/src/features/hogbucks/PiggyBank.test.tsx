@@ -101,9 +101,15 @@ describe('the piggy bank', () => {
     expect(within(list).getByText('Hog of the week')).toBeTruthy()
     expect(screen.getByTestId('hogbucks-bets')).toBeTruthy()
     unmount()
+    // where bets are left out (the iPhone), the same rows in plain words, never betting's
     book.shown = false
     render(<PiggyBank />)
     expect(screen.queryByTestId('hogbucks-bets')).toBeNull()
+    const plain = screen.getByTestId('hogbucks-ledger')
+    expect(within(plain).getByText('Held')).toBeTruthy()
+    expect(within(plain).getByText('Won')).toBeTruthy()
+    expect(within(plain).getByText('To the Big Hog')).toBeTruthy()
+    expect(plain.textContent).not.toMatch(/head to head|bet|house hog/i)
     book.shown = true
   })
 

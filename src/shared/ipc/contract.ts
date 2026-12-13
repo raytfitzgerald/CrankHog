@@ -561,7 +561,7 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('hogbucksCrew'), crew: Uuid }),
   z.object({ op: z.literal('hogbucksCrewDues'), crew: Uuid, amount: z.number().int().min(1).max(1_000), key: TapKey }),
   z.object({ op: z.literal('hogbucksCrewBuy'), crew: Uuid, item: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/), key: TapKey }),
-  z.object({ op: z.literal('hogbucksRaceFinish'), race: Uuid, share: z.array(z.enum(['crankhog', 'intervals', 'garmin'])).max(3) }),
+  z.object({ op: z.literal('hogbucksRaceFinish'), race: Uuid }),
   z.object({ op: z.literal('hogbucksHypeChip'), rider: Uuid, amount: z.number().int().min(1).max(1_000), lengthS: z.number().int().min(0).max(86_400).nullable(), key: TapKey }),
   z.object({ op: z.literal('hogbucksHypeSettle'), hype: Uuid }),
   z.object({ op: z.literal('hogbucksMyHype') }),

@@ -53,11 +53,13 @@
 --     event `gift`: { id, from, item, amount }.
 -- - hogbucks_buy refuses tray items (they're sent, never bought), and sells the
 --   shave only while there's a mustache to shave.
--- - For the bets PR: tips are spendable in the shop but never on a bet, so a
---   ring of accounts can't feed one bettor. hogbucks_wagerable(user) is what a
---   rider may stake: the piggy bank less every tip they received in the last 30
---   days, never below zero. Internal: a bet's function calls it under the
---   rider's lock; no app can.
+-- - For the bets and dares PRs: tips are spendable in the shop but never on a
+--   bet, so a ring of accounts can't feed one bettor. hogbucks_wagerable(user)
+--   is what a rider may stake: the piggy bank less everything they took from
+--   other riders in the last 30 days (tips, and the bets' `win` and the dares'
+--   `dare_won` rows, so winnings can't be staked again at once), never below
+--   zero. Internal: a bet's function calls it under the rider's lock; no app
+--   can.
 -- Run once over the schema; it can run again safely.
 
 -- The rider's Dares ---------------------------------------------------------------------------
@@ -155,7 +157,7 @@ alter table public.hogbucks_owned add column if not exists by uuid references au
 create or replace function public.hogbucks_wagerable(p_user uuid) returns bigint
 language sql stable security definer set search_path = '' as $$
   select greatest(0, public.hogbucks_balance(p_user) - coalesce((select sum(l.amount::bigint) from public.hogbucks_ledger l
-    where l.user_id = p_user and l.kind = 'tip' and l.at > now() - interval '30 days'), 0))
+    where l.user_id = p_user and l.kind in ('tip', 'win', 'dare_won') and l.at > now() - interval '30 days'), 0))
 $$;
 
 -- Sending ------------------------------------------------------------------------------------

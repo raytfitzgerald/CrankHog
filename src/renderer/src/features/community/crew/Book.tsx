@@ -20,7 +20,7 @@ import { BOOK_MAX_ON_RIDER, BOOK_MAX_ON_RIDER_HOG, BOOK_MAX_PAYOUT, BOOK_MAX_PAY
 import { lineMove, lineOf, previousLine, resultsDueAt } from '@core/crew-race/card'
 import { americanFromProb, fastestOdds, formatOdds, h2hOdds, lineMenu, parlayOdds, probUnder, profit, type Offer } from '@core/crew-race/odds'
 import type { Bet, Leg, Line, Outcome, RaceResult } from '@core/crew-race/types'
-import { stakeProblem } from '@core/hogbucks/bets'
+import { stakeProblem, TAKER_MAX } from '@core/hogbucks/bets'
 import { hogbucks } from '@core/hogbucks/ranks'
 import { useCloud } from '../../../cloud/runtime'
 import { community } from '../../../community/client'
@@ -207,7 +207,8 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
     me && slip.length > 0
       ? (checkBet({ legs: slip, bettor: me, via: usingVia, counter: null, bookie, inBook, currency: cur, hogBook: state.hogBook }) ??
         (usingVia === 'book' && stakeN >= 1 ? bookCapProblem(slip, odds, stakeN, state.bets, cur) : null) ??
-        (hog && stakeN >= 1 ? (wallet && myBets ? stakeProblem(stakeN, { wagerable: myBets.wagerable, balance: wallet.balance, owed: wallet.owed }) : 'Finding your piggy bank…') : null))
+        (hog && stakeN >= 1 ? (wallet && myBets ? stakeProblem(stakeN, { wagerable: myBets.wagerable, balance: wallet.balance, owed: wallet.owed, earned: wallet.earned }) : 'Finding your piggy bank…') : null) ??
+        (hog && win > TAKER_MAX ? `A Hogbucks bet can win ${hogbucks(TAKER_MAX)} at most. Stake less.` : null))
       : null
 
   const act = async (fn: () => Promise<unknown>, after?: () => void) => {
@@ -507,7 +508,7 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
                 const takeProblem =
                   me && b.bettor !== me
                     ? (checkBet({ legs: b.legs, bettor: b.bettor, via: 'offer', counter: me, bookie, inBook, currency: b.currency ?? 'usd', hogBook: state.hogBook }) ??
-                      (bh && wallet && myBets ? stakeProblem(risk, { wagerable: myBets.wagerable, balance: wallet.balance, owed: wallet.owed }) : null))
+                      (bh && wallet && myBets ? stakeProblem(risk, { wagerable: myBets.wagerable, balance: wallet.balance, owed: wallet.owed, earned: wallet.earned }, TAKER_MAX) : null))
                     : null
                 const sum = (x: number) => (bh ? hogbucks(x) : money(x))
                 return (
@@ -562,7 +563,7 @@ export function Book({ crew, race, state, me, people, reload }: { crew: Crew; ra
                         {name(b.bettor)} put {stakeWords(b)} on {describeBet(b, inner)} ({formatOdds(b.odds)}) · {b.via === 'book' ? 'with the book' : `taken by ${inner(b.counter!)}`}
                         {bh && !b.hogOutcome && !open ? ' · CrankHog pays it once the results are in' : ''}
                       </span>
-                      <Stamp outcome={outcome} profit={bh ? hogProfit(b.stake, b.odds) : g.profit} open={open} hog={bh} />
+                      <Stamp outcome={outcome} profit={bh ? hogProfit(b.stake, g.odds) : g.profit} open={open} hog={bh} />
                     </li>
                   )
                 })}

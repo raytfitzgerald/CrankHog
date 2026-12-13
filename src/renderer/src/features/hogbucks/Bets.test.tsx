@@ -60,8 +60,8 @@ const asked: HogBet = {
   createdAt: 0,
   settledAt: null,
   riders: [
-    { userId: DANA, name: 'Dana', status: 'in', score: null, payout: null },
-    { userId: ME, name: 'Ann', status: 'asked', score: null, payout: null },
+    { userId: DANA, name: 'Dana', status: 'in', score: null, payout: null, rank: null },
+    { userId: ME, name: 'Ann', status: 'asked', score: null, payout: null, rank: null },
   ],
 }
 
@@ -84,6 +84,16 @@ describe('the piggy bank’s bets', () => {
     await waitFor(() => expect(cloud.answered).toEqual([[BET, true]]))
   })
 
+  it('says staking opens at 1,000 earned, as tipping does', async () => {
+    hogbucksStore.setState({ me: me({ earned: 400 }), loaded: true })
+    bets.mine = { wagerable: 940, held: 0, house: false, bets: [], due: [], races: [], hype: [] }
+    render(<BetsCard />)
+    fireEvent.click(screen.getByTestId('bets-call'))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog.textContent).toContain('Bets open once you’ve earned 1,000 Hogbucks training.')
+    expect(dialog.textContent).toContain('your stake comes back')
+  })
+
   it('turns the house hog on and off in the database', async () => {
     hogbucksStore.setState({ me: me(), loaded: true })
     bets.mine = { wagerable: 940, held: 0, house: false, bets: [], due: [], races: [], hype: [] }
@@ -99,7 +109,7 @@ describe('the piggy bank’s bets', () => {
     fireEvent.click(screen.getByTestId('bets-challenge'))
     const dialog = await screen.findByRole('dialog')
     fireEvent.change(within(dialog).getByLabelText('Friend to challenge'), { target: { value: DANA } })
-    expect(dialog.textContent).toContain('Tips can’t go on a bet. You’ve got 50 you can stake.')
+    expect(dialog.textContent).toContain('Tips and what you’ve won in the last 30 days can’t go on a bet. You’ve got 50 you can stake.')
     expect((within(dialog).getByTestId('challenge-send') as HTMLButtonElement).disabled).toBe(true)
     fireEvent.change(within(dialog).getByLabelText('Stake in Hogbucks'), { target: { value: '40' } })
     expect((within(dialog).getByTestId('challenge-send') as HTMLButtonElement).disabled).toBe(false)
