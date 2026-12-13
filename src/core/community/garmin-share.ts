@@ -20,7 +20,7 @@
 // the private files, and draw the route as an outline on their own device, never on a map service. A ride is a feed
 // card (activities, kind 'garmin'); anything else is listed on the rider's profile (sport_shares), never in activities,
 // whose every row counts as a ride.
-import { readBottoms } from '../hogbucks/zones'
+import { readBottoms } from '../metrics/hr-zones5'
 import { garminCredit, type GarminExtras } from '../sport/garmin-activity'
 import { DETAIL_VERSION, readFitFile, readHrHist, readStreams, type GarminFitDetail, type GarminStreams } from '../sport/garmin-detail'
 import { activityGroup, SPORT_GROUPS, type SportGroup } from '../sport/group'
@@ -136,7 +136,7 @@ export interface SharedGarmin {
 /** A friend's copy, read back: what the page shows. */
 export interface GarminShare {
   a: SharedGarmin
-  /** Where the rider's five heart-rate zones start (bpm, hogbucks/zones.ts), for the time in each; null without heart rate. */
+  /** Where the rider's five heart-rate zones start (bpm, the app's one model: metrics/hr-zones5.ts), for the time in each; null without heart rate. */
   zones: number[] | null
   streams: GarminStreams | null
   fit: GarminFitDetail | null

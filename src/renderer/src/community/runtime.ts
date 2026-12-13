@@ -12,8 +12,7 @@ import { cleanText } from '@core/community/filter'
 import { ridingBeat, type RidingTold } from '@core/community/riding'
 import { agreedToTerms, answerTerms, COMMUNITY_TERMS_VERSION, termsRepair } from '@core/community/safety'
 import { duelsWon, hillBoard, hillsHeld, type Duel, type DuelScore } from '@core/community/social'
-import { athleteSnapshot, currentFtp, currentProfile } from '../db/athlete-repo'
-import { zoneBottoms } from '@core/hogbucks/zones'
+import { currentFtp, currentProfile, hrZonesNow } from '../db/athlete-repo'
 import { db } from '../db/db'
 import { readRider } from '../db/rider'
 import { afterEachSync, bridgeCloud, cloudStore } from '../cloud/runtime'
@@ -236,8 +235,9 @@ const publish = () =>
     syncedRides: () => settingsStore.getState().community.shareSyncedRides,
     garminRides: () => settingsStore.getState().community.shareGarminRides,
     garminRoutes: () => settingsStore.getState().community.garminShare,
-    // the zones Hogbucks pays by, else five from the rider's max heart rate, as the rider's own page shows them
-    zones: async () => hogbucksStore.getState().payZones?.bottoms ?? ((m) => (m && m >= 120 ? zoneBottoms(m) : null))((await athleteSnapshot()).maxHr),
+    // the rider's zones now, the app's one model, as their own page shows them (db/hr-zones.ts: their Garmin's first,
+    // a max of their own over it)
+    zones: async () => (await hrZonesNow()).bottoms,
     shoutouts: () => settingsStore.getState().community.shoutouts,
     joinedAt: community.joinedAt,
   })
