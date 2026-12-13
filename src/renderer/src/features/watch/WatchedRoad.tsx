@@ -29,6 +29,7 @@ import {
 import { watchViewStore } from '../../community/watch-view'
 import { currentPace } from '../journeys/frame-pace'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
+import { PhotoHeadOverlay, wantsPhotoHead } from '../../wardrobe/photo-head'
 
 // A friend's ride on the Pixel Road, on the Watch page: their world (the same
 // seed their screen draws), their kit, their cadence, the grade they're on,
@@ -51,6 +52,7 @@ function clockNight(): number {
 export function WatchedRoad({ look, onLayout }: { look: Look; onLayout?: (l: PixelLayout) => void }) {
   const wrap = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
+  const photo = useRef<HTMLCanvasElement>(null)
   const reduced = useReducedMotion()
   const [layout, setLayout] = useState<PixelLayout | null>(null)
   const lookRef = useRef(look)
@@ -82,6 +84,9 @@ export function WatchedRoad({ look, onLayout }: { look: Look; onLayout?: (l: Pix
     if (!el || !box || !layout) return
     const ctx = el.getContext('2d')
     if (!ctx) return
+    // their photo head, if they ride as the secret rider, sharp over the art (wardrobe/photo-head.ts)
+    const overlay = photo.current ? new PhotoHeadOverlay(photo.current) : null
+    const dpr = window.devicePixelRatio || 1
     const image = new ImageData(layout.artW, ART_H)
     const raster = new Raster(layout.artW, ART_H, new Uint32Array(image.data.buffer))
     const caches: FrameCaches = { sprites: new SpriteCache(), sky: new Map() }
@@ -128,7 +133,8 @@ export function WatchedRoad({ look, onLayout }: { look: Look; onLayout?: (l: Pix
       const road = tick.g !== null && !reduced ? reliefRoad(steadyRise(tick.g), cameraM) : hillsRoad(world!)
       const x = castScreenX(layout, 'rider', 0)
       standing = standingNext(standing, road.poseGradePct(cameraM + (x - layout.riderX) / PX_PER_M))
-      renderFrame(
+      const photoHead = !!overlay && wantsPhotoHead(lookRef.current)
+      const shown = renderFrame(
         raster,
         {
           world: world!,
@@ -148,6 +154,7 @@ export function WatchedRoad({ look, onLayout }: { look: Look; onLayout?: (l: Pix
               bob: standing && !reduced && Math.sin(crank * 2) > 0 ? 1 : 0,
               look: lookRef.current,
               ride: { effort: null, speedKmh: (tick.v ?? 0) * 3.6, moving, still: reduced, spinning: spin.update(tick.c, now / 1000) },
+              photoHead,
             },
           ],
           boards: null,
@@ -157,6 +164,7 @@ export function WatchedRoad({ look, onLayout }: { look: Look; onLayout?: (l: Pix
         caches,
       )
       ctx.putImageData(image, 0, 0)
+      overlay?.show(photoHead ? shown.photos?.[0] : null, layout.cssPerArt * dpr, layout.offsetX, 0, dpr)
       // the sky carries on above art too short for the box
       const top = raster.px[0]!
       box.style.background = `rgb(${top & 255}, ${(top >>> 8) & 255}, ${(top >>> 16) & 255})`
@@ -172,6 +180,7 @@ export function WatchedRoad({ look, onLayout }: { look: Look; onLayout?: (l: Pix
       cancelAnimationFrame(raf)
       caches.sprites.clear()
       caches.sky.clear()
+      overlay?.hide()
     }
   }, [layout, reduced])
 
@@ -188,6 +197,7 @@ export function WatchedRoad({ look, onLayout }: { look: Look; onLayout?: (l: Pix
             role="img"
             aria-label="Your friend riding through a pixel-art world"
           />
+          <canvas ref={photo} className="pointer-events-none absolute left-0 top-0 hidden" aria-hidden />
         </div>
       )}
     </div>

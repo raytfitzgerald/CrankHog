@@ -120,6 +120,7 @@ function Scene({
 }) {
   const wrap = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
+  const photo = useRef<HTMLCanvasElement>(null)
   const reduced = useReducedMotion()
   const [layout, setLayout] = useState<PixelLayout | null>(null)
   const [place, setPlace] = useState<Place | null>(null)
@@ -153,7 +154,7 @@ function Scene({
   const { bubbleRef, onCoachHead } = useBubblePlace(layout)
   // a coach drawn as an avatar rides in their own kit; the others in a jersey of their colour
   const coachLook = coachAvatar(personaId)?.look
-  usePixelLoop(canvas, layout, { ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead })
+  usePixelLoop(canvas, layout, { ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead, photo })
   const { onRoadClick, reveal } = useSmoker(canvas, layout)
 
   return (
@@ -182,6 +183,8 @@ function Scene({
             // quick clicks would select the page's text
             onMouseDown={(e) => e.detail > 1 && e.preventDefault()}
           />
+          {/* the secret rider's photo head, over the art and under everything else on it (the loop moves it) */}
+          <canvas ref={photo} className="pointer-events-none absolute left-0 top-0 hidden" aria-hidden data-testid="pixel-road-photo" />
           {!fill && <PixelHud layout={layout} place={place} />}
           {fill && place && <PlaceTag place={place} />}
           {bubble && <PixelBubble ref={bubbleRef} personaId={personaId} coachOn={coachOn} muted={muted} />}

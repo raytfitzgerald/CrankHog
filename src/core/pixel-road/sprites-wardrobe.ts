@@ -545,14 +545,20 @@ export function hogHead(body: Canvas, X: number, Y: number): void {
   body.dot(X - 5, Y - 7, ear)
 }
 
-/** The secret rider's photo head in pixels (clav-head.ts), its chin on the neck: drawn in place of the head and the helmet. */
+/** The secret rider's pixel head's box on the canvas, its chin over the neck at the head's point (X, Y): where the photo goes over it. */
+export function clavHeadBox(X: number, Y: number): { x: number; y: number; w: number; h: number } {
+  const { rows, chin } = CLAV_ROAD
+  return { x: X - chin, y: Y + 4 - rows.length + 1, w: rows[0]!.length, h: rows.length }
+}
+
+/** The secret rider's pixel head (clav-head.ts), its chin on the neck, in place of the head and the helmet: the photo's fallback. */
 export function clavHead(body: Canvas, X: number, Y: number): void {
-  const { rows, pal, chin } = CLAV_ROAD
-  const top = Y + 4 - rows.length + 1
+  const { rows, pal } = CLAV_ROAD
+  const { x: left, y: top } = clavHeadBox(X, Y)
   rows.forEach((row, j) => {
     for (let i = 0; i < row.length; i++) {
       const c = pal[row[i]!]
-      if (c) body.dot(X - chin + i, top + j, hex(c))
+      if (c) body.dot(left + i, top + j, hex(c))
     }
   })
 }

@@ -12,7 +12,8 @@ import { AvatarClock } from '@core/avatar/animate'
 import { type AvatarCard } from '@core/avatar/card'
 import { nightAt, SKY, SKY_LIGHTS } from '@core/avatar/figure'
 import { daysOut } from '@core/crew-race/card'
-import { BANNER_G, BANNER_H, BANNER_HEAD_TOP, BANNER_W, BEAM_BOX, bannerSpots, drawCrewBanner } from '@core/crew-race/scenes'
+import { BANNER_G, BANNER_H, BANNER_HEAD_TOP, BANNER_W, BEAM_BOX, bannerPhotos, bannerSpots, drawCrewBanner } from '@core/crew-race/scenes'
+import { riderOf } from '@core/wardrobe'
 import { dateKey } from '@core/workout/schedule'
 import { patchSettings, useSettings } from '../../../stores/settings'
 import { cn } from '../../../ui/cn'
@@ -21,7 +22,8 @@ import { useReducedMotion } from '../../../ui/use-reduced-motion'
 import { friendLook } from '../../../wardrobe/friend-look'
 import type { BannerRider, CrewBanner3D } from './crew-banner-3d'
 import { quietly } from '../../../app/stale-build'
-import { onFrame, paintArt, seedOf } from './figure-loop'
+import { paintArtWithPhotos, usePhotoHead } from '../../../wardrobe/photo-head'
+import { onFrame, seedOf } from './figure-loop'
 
 
 const pct = (x: number, of: number) => `${(x / of) * 100}%`
@@ -79,6 +81,8 @@ export function CrewBanner({
   // whether a race is set (the race itself is a new object on every poll of the crew's page)
   const racing = !!race
   const looks = useMemo(() => shown.map((r) => friendLook(avatars.get(r.userId) ?? null)), [ids, avatars]) // eslint-disable-line react-hooks/exhaustive-deps
+  // a crew-mate riding as the secret rider wears its photo head, sharp over the pixels
+  const photoHead = usePhotoHead(looks.find((l) => riderOf(l.jersey) === 'clav'))
   const night = nightAt(new Date(now))
   // each crew-mate's own avatar clock (core/avatar/animate.ts), kept by id as the crew changes
   const [clocks] = useState(() => new Map<string, AvatarClock>())
@@ -117,7 +121,9 @@ export function CrewBanner({
       const playing = ids.some((id) => clockFor(id).playing(t) !== null)
       if (reduced && still && !playing) return
       still = reduced && !playing
-      paintArt(canvas.current, drawCrewBanner(looks, night, ids.map((id) => clockFor(id).pose(t, reduced)), racing))
+      const poses = ids.map((id) => clockFor(id).pose(t, reduced))
+      const art = drawCrewBanner(looks, night, poses, racing, photoHead)
+      paintArtWithPhotos(canvas.current, art.px, art.w, art.h, photoHead ? bannerPhotos(looks, poses, racing) : [])
     }
     draw(performance.now())
     const off = onFrame(draw)
@@ -125,7 +131,7 @@ export function CrewBanner({
       off()
       io?.disconnect()
     }
-  }, [looks, night, reduced, racing, ids, pixels]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [looks, night, reduced, racing, ids, pixels, photoHead]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const spots = bannerSpots(shown.length, racing)
   const standing = useMemo(

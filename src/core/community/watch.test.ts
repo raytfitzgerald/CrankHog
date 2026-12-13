@@ -22,7 +22,7 @@ import {
   type WatchHello,
   type WatchTick,
 } from './watch'
-import { CLOUD_H, CLOUD_W, drawWatcherCloud, figureTop } from './watch-cloud'
+import { CLOUD_H, CLOUD_W, drawWatcherCloud, figureTop, watcherCloud, watcherCloudScene } from './watch-cloud'
 
 const A = '11111111-1111-4111-8111-111111111111'
 const B = '22222222-2222-4222-8222-222222222222'
@@ -262,5 +262,25 @@ describe('emotes and clouds', () => {
     expect(lounging.px.slice(6 * CLOUD_W, 14 * CLOUD_W).filter((_, i) => i % CLOUD_W > 20 && i % CLOUD_W < 32)).toEqual(
       cheering.px.slice(6 * CLOUD_W, 14 * CLOUD_W).filter((_, i) => i % CLOUD_W > 20 && i % CLOUD_W < 32),
     )
+  })
+
+  it('puts the secret rider’s photo head at the top of the cloud, whole across it, for the page to lay the cloud back over', () => {
+    const look = resolveLook({ jersey: 'jersey.clav' }, '#2456c9')
+    const pose = new AvatarClock(1, 0.5).pose(0, true)
+    const top = figureTop(look, pose, true)
+    for (const bob of [0, 1] as const) {
+      const { photo } = watcherCloudScene(look, pose, top, bob, true)
+      expect(photo).not.toBeNull()
+      expect(photo!.y).toBeGreaterThanOrEqual(0)
+      expect(photo!.y).toBeLessThan(2 + bob)
+      expect(photo!.x).toBeGreaterThanOrEqual(0)
+      expect(photo!.x + photo!.w).toBeLessThanOrEqual(CLOUD_W)
+      // the cloud alone is the scene's cloud: laid over the photo, it hides the chin as it hides a pixel head's
+      const art = watcherCloud(bob)
+      expect(art.px.slice(46 * CLOUD_W, 47 * CLOUD_W).filter((p) => p >>> 24 > 0).length).toBeGreaterThan(30)
+    }
+    // nobody else, and not without the photo
+    expect(watcherCloudScene(resolveLook({}, '#2456c9'), pose, top, 0, true).photo).toBeNull()
+    expect(watcherCloudScene(look, pose, figureTop(look, pose), 0).photo).toBeNull()
   })
 })

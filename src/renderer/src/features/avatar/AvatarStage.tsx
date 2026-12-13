@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ZoomIn, ZoomOut } from 'lucide-react'
 import { AvatarClock, pickTrick, type AvatarFocus, type Emote } from '@core/avatar/animate'
-import { AVATAR_H, AVATAR_W, drawAvatarScene, drawRidingScene, focusZoom, nightAt, RIDING_H, RIDING_W } from '@core/avatar/figure'
+import { AVATAR_H, AVATAR_W, drawAvatarScene, drawRidingScene, focusZoom, nightAt, ridingPhoto, RIDING_H, RIDING_W, scenePhoto } from '@core/avatar/figure'
 import type { CoachFace } from '@core/avatar/coaches'
 import type { Look } from '@core/wardrobe'
 import { patchSettings, useSettings } from '../../stores/settings'
@@ -11,6 +11,7 @@ import { useReducedMotion } from '../../ui/use-reduced-motion'
 import { currentPace } from '../journeys/frame-pace'
 import type { AvatarScene } from './avatar-3d'
 import { quietly } from '../../app/stale-build'
+import { paintArtWithPhotos, PhotoHeadOverlay, usePhotoHead } from '../../wardrobe/photo-head'
 
 // The rider's avatar: big, in their kit, beside their bike, alive like a Mii
 // (core/avatar). In pixels or in 3D, as this device last chose. The mouse
@@ -209,8 +210,14 @@ function Avatar2D({
   talking?: boolean
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
+  const photo = useRef<HTMLCanvasElement>(null)
+  const overlay = useRef<PhotoHeadOverlay | null>(null)
   const last = useRef(-Infinity)
   const [night] = useState(() => nightAt(new Date()))
+  // the secret rider's photo head, sharp over the pixels once it's in (wardrobe/photo-head.ts)
+  const photoHead = usePhotoHead(face ? null : look)
+  // closing in is a zoom of the whole picture: pixel art stays sharp however big it's drawn, and the photo is drawn for it
+  const z = focusZoom(focus)
   const draw = useCallback(
     (now: number) => {
       const el = canvas.current
@@ -222,7 +229,11 @@ function Avatar2D({
       const pose = clock.pose(now, reduced)
       // talking: the mouth opens and shuts as the line is said (held still under Reduce Motion)
       if (talking && !reduced && Math.floor(now / 160) % 2 === 1) pose.mouth = 'open'
-      const art = riding ? drawRidingScene(look, reduced ? 0 : now, night) : drawAvatarScene(look, pose, { night, face, t: reduced ? 0 : Math.floor(now / 110) })
+      const t = reduced ? 0 : now
+      // the pixel head comes off only with somewhere to put the photo
+      const head = photoHead && !!photo.current
+      const scene = { night, face, t: reduced ? 0 : Math.floor(now / 110), photoHead: head }
+      const art = riding ? drawRidingScene(look, t, night, head) : drawAvatarScene(look, pose, scene)
       if (el.width !== art.w) {
         el.width = art.w
         el.height = art.h
@@ -230,8 +241,14 @@ function Avatar2D({
       const img = new ImageData(art.w, art.h)
       new Uint32Array(img.data.buffer).set(art.px)
       ctx.putImageData(img, 0, 0)
+      if (photo.current) {
+        overlay.current ??= new PhotoHeadOverlay(photo.current)
+        const box = !head ? null : riding ? ridingPhoto(look, t, true) : scenePhoto(look, pose, scene)
+        const dpr = window.devicePixelRatio || 1
+        overlay.current.show(box, (el.clientWidth / art.w) * dpr * z.scale, 0, 0, dpr, z.scale)
+      }
     },
-    [look, riding, reduced, night, clock, face, talking],
+    [look, riding, reduced, night, clock, face, talking, photoHead, z.scale],
   )
   // a first frame at once, and again whenever the look or the ride changes
   useEffect(() => {
@@ -239,18 +256,16 @@ function Avatar2D({
     draw(performance.now())
   }, [draw])
   useLiveLoop(boxRef, draw, true)
-  // closing in is a zoom of the whole picture: pixel art stays sharp however big it's drawn
-  const z = focusZoom(focus)
   return (
-    <canvas
-      ref={canvas}
-      width={riding ? RIDING_W : AVATAR_W}
-      height={riding ? RIDING_H : AVATAR_H}
-      className={cn('block size-full', !reduced && 'transition-transform duration-500 ease-out')}
-      style={{ imageRendering: 'pixelated', transform: `translate(${z.x * 100}%, ${z.y * 100}%) scale(${z.scale})` }}
+    <div
+      className={cn('relative size-full', !reduced && 'transition-transform duration-500 ease-out')}
+      style={{ transform: `translate(${z.x * 100}%, ${z.y * 100}%) scale(${z.scale})` }}
       data-focus={focus}
-      aria-hidden
-    />
+      data-testid="avatar-2d"
+    >
+      <canvas ref={canvas} width={riding ? RIDING_W : AVATAR_W} height={riding ? RIDING_H : AVATAR_H} className="block size-full" style={{ imageRendering: 'pixelated' }} aria-hidden />
+      <canvas ref={photo} className="pointer-events-none absolute left-0 top-0 hidden" aria-hidden />
+    </div>
   )
 }
 
@@ -359,21 +374,23 @@ export function WavingAvatar({ look, className }: { look: Look; className?: stri
   const [night] = useState(() => nightAt(new Date()))
   const last = useRef(-Infinity)
   const reduced = useReducedMotion()
+  const photoHead = usePhotoHead(look)
   useLiveLoop(
     box,
     (now) => {
       const el = canvas.current
-      const ctx = el?.getContext('2d')
-      if (!el || !ctx || now - last.current < FRAME_MS) return
+      if (!el || now - last.current < FRAME_MS) return
       last.current = now
       if (!clock.playing(now) && !reduced) clock.play('wave', now)
-      const art = drawAvatarScene(look, clock.pose(now, reduced), { night, bike: false, pets: false })
-      // the head and shoulders
-      const crop = new ImageData(56, 56)
-      const src = new Uint32Array(art.px.buffer)
-      const dst = new Uint32Array(crop.data.buffer)
-      for (let y = 0; y < 56; y++) for (let x = 0; x < 56; x++) dst[y * 56 + x] = src[(y + 26) * AVATAR_W + x + 54]!
-      ctx.putImageData(crop, 0, 0)
+      const pose = clock.pose(now, reduced)
+      const scene = { night, bike: false, pets: false, photoHead }
+      const art = drawAvatarScene(look, pose, scene)
+      // the head and shoulders (a little higher for the secret rider's photo head, which stands taller)
+      const top = photoHead ? 22 : 26
+      const crop = new Uint32Array(56 * 56)
+      for (let y = 0; y < 56; y++) for (let x = 0; x < 56; x++) crop[y * 56 + x] = art.px[(y + top) * AVATAR_W + x + 54]!
+      const photo = photoHead ? scenePhoto(look, pose, scene) : null
+      paintArtWithPhotos(el, crop, 56, 56, photo ? [{ ...photo, x: photo.x - 54, y: photo.y - top }] : [])
     },
     true,
   )

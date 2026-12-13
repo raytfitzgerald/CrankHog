@@ -7,7 +7,8 @@
 // (features/community/crew/).
 import { Art } from '../avatar/art'
 import type { Pose } from '../avatar/animate'
-import { drawBackdrop, drawFigure } from '../avatar/figure'
+import { drawBackdrop, drawFigure, figurePhoto } from '../avatar/figure'
+import type { PhotoBox } from '../pixel-road/clav-head'
 import { hex, mix } from '../pixel-road/color'
 import { BRAND } from '../pixel-road/palettes'
 import type { ProfilePoint } from '../routes/model'
@@ -70,7 +71,7 @@ function bannerStage(night: number): Art {
   return art
 }
 
-export function drawCrewBanner(looks: readonly Look[], night: number, poses: readonly (Pose | null)[] = [], clock = false): Art {
+export function drawCrewBanner(looks: readonly Look[], night: number, poses: readonly (Pose | null)[] = [], clock = false, photoHead = false): Art {
   const art = new Art(BANNER_W, BANNER_H)
   art.px.set(bannerStage(night).px)
   // the riders, the middle ones in front
@@ -78,11 +79,27 @@ export function drawCrewBanner(looks: readonly Look[], night: number, poses: rea
   const order = spots.map((x, i) => ({ x, i })).sort((a, b) => Math.abs(b.x - BANNER_W / 2) - Math.abs(a.x - BANNER_W / 2))
   for (const { x, i } of order) {
     const pose = poses[i] ?? STAND
-    const fig = drawFigure(looks[i]!, pose, BANNER_G)
+    const fig = drawFigure(looks[i]!, pose, BANNER_G, { photoHead })
     // the figure's middle is at x 80 of its own picture
     art.paste(fig, x - 80, 0)
   }
   return art
+}
+
+/**
+ * Where the secret rider's photo head goes on the banner, for whoever wears it (avatar/figure.ts `figurePhoto`), in the
+ * order they stand front to back, so a nearer rider's goes over a farther one's. Drawn over the picture by the page
+ * with `drawCrewBanner(…, photoHead)`; the hair can go up over the beam's wood, under the name the page writes on it.
+ */
+export function bannerPhotos(looks: readonly Look[], poses: readonly (Pose | null)[] = [], clock = false): PhotoBox[] {
+  const spots = bannerSpots(looks.length, clock)
+  const order = spots.map((x, i) => ({ x, i })).sort((a, b) => Math.abs(b.x - BANNER_W / 2) - Math.abs(a.x - BANNER_W / 2))
+  const out: PhotoBox[] = []
+  for (const { x, i } of order) {
+    const p = figurePhoto(looks[i]!, poses[i] ?? STAND, BANNER_G)
+    if (p) out.push({ ...p, x: p.x + x - 80 })
+  }
+  return out
 }
 
 function drawStage(art: Art, night: number): void {

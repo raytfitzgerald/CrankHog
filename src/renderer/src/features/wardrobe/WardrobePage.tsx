@@ -170,7 +170,7 @@ function ItemTile({ item, worn, open, fresh, note, onWear, compact, nickname }: 
       )}
     >
       {isExtra(item.slot) ? (
-        <PixelScene look={look} night={0} scale={wide(item) ? 1 : 2} crop={wide(item) ? FAR_CROP : TILE_NEAR} className={cn('w-full', dim)} />
+        <PixelScene look={look} night={0} scale={wide(item) ? 1 : 2} crop={wide(item) ? FAR_CROP : TILE_NEAR} fill className={cn(dim)} />
       ) : (
         <PixelSprite look={look} scale={compact ? 1 : 2} className={cn(dim)} />
       )}
@@ -341,7 +341,7 @@ export function WardrobePage({ embedded = false }: { embedded?: boolean }) {
             {view === '3d' ? (
               <RidingStill look={look} />
             ) : (
-              <PixelScene look={look} night={0} scale={cropFor(look) === FAR_CROP ? 2 : 3} crop={cropFor(look)} animate className="mt-3 w-full" />
+              <PixelScene look={look} night={0} scale={cropFor(look) === FAR_CROP ? 2 : 3} crop={cropFor(look)} animate fill className="mt-3" />
             )}
           </Card>
           {inscribing && (

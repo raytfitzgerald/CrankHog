@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { BONE, DEFAULT_OUTFIT, HIDE, HOOF, resolveLook, SNOUT, SNOUT_DISC, TUSK, type Outfit } from '../wardrobe'
-import { CLAV_ROAD } from './clav-head'
+import { CLAV_PHOTO, CLAV_ROAD, PHOTO_GROW, photoOver } from './clav-head'
 import { hex } from './color'
 import { drawExtras, Pen, previewMoment, wearsExtras, type Moment } from './extras'
 import { jawOpen } from './extras/compose'
 import { foamWave, HERO_CAPE } from './extras/rider'
 import { BRAND } from './palettes'
-import { rasterSprite, type Sprite } from './sprites'
+import { rasterSprite, SpriteCache, type Sprite } from './sprites'
 import { COSTUME_STAND_IN } from './sprites-wardrobe'
 
 // The Hogbucks shop's kit and riders on the Pixel Road (core/wardrobe/riders.ts).
@@ -51,6 +51,62 @@ describe("the shop's riders on the Pixel Road", () => {
     expect(has(clav, '#d7263d')).toBe(false)
     expect(Object.values(CLAV_ROAD.pal).filter((c) => has(clav, c)).length).toBeGreaterThan(4)
     expect(clav.box.y0).toBeLessThan(plain.box.y0)
+  })
+
+  it('says where the photo itself goes, 1.35 times the pixel head, its chin on the neck, centred on the pixel head', () => {
+    const clav = sprite({ jersey: 'jersey.clav' })
+    const p = clav.photo!
+    // the pixel head's box, from its own colours on the sprite
+    const pal = new Set(Object.values(CLAV_ROAD.pal).map((c) => hex(c) >>> 0))
+    let x0 = Infinity
+    let y0 = Infinity
+    let x1 = -1
+    let y1 = -1
+    for (let y = 0; y < clav.h; y++)
+      for (let x = 0; x < clav.w; x++)
+        if (pal.has(clav.px[y * clav.w + x]!)) [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)]
+    const head = { x: x0 - clav.ox, y: y0 - clav.oy, w: x1 - x0 + 1, h: y1 - y0 + 1 }
+    expect(head.w).toBe(CLAV_ROAD.rows[0]!.length)
+    expect(head.h).toBe(CLAV_ROAD.rows.length)
+    expect(p).toEqual(photoOver(head.x, head.y, head.w, head.h))
+    expect(p.h).toBeCloseTo(head.h * PHOTO_GROW)
+    expect(p.w / p.h).toBeCloseTo(CLAV_PHOTO.crop.w / CLAV_PHOTO.crop.h)
+    expect(p.y + p.h).toBeCloseTo(head.y + head.h, 9)
+    expect(p.x + p.w / 2).toBeCloseTo(head.x + head.w / 2, 9)
+    // nobody else has one
+    for (const o of [{}, { jersey: 'jersey.skeleton' }, { jersey: 'jersey.hog-rider' }]) expect(sprite(o).photo).toBeUndefined()
+  })
+
+  it('leaves the pixel head off only when the photo goes on, and keeps the two sprites apart in the cache', () => {
+    const l = look({ jersey: 'jersey.clav' })
+    const key = { kind: 'rider' as const, frame: 3, spoke: 0, tilt: 0, standing: false, look: l }
+    const pixel = rasterSprite(key)
+    const photo = rasterSprite({ ...key, photoHead: true })
+    const pal = Object.values(CLAV_ROAD.pal)
+    expect(pal.filter((c) => has(pixel, c)).length).toBeGreaterThan(4)
+    expect(pal.filter((c) => has(photo, c)).length).toBe(0)
+    expect(photo.photo).toEqual(pixel.photo)
+    // the neck and body are still there, under where the photo goes
+    expect(photo.box.y1).toBe(pixel.box.y1)
+    const cache = new SpriteCache()
+    expect(cache.get(key)).not.toBe(cache.get({ ...key, photoHead: true }))
+    // the flag changes nobody else's sprite
+    const plain = { ...key, look: look() }
+    expect(cache.get(plain)).toBe(cache.get({ ...plain, photoHead: true }))
+  })
+
+  it('turns the photo with the office chair’s spin: narrower as it turns, the back of the head past a half turn', () => {
+    const l = look({ jersey: 'jersey.clav', bike: 'bike.chair' })
+    const at = (phase: number) => rasterSprite({ kind: 'rider', frame: 3, spoke: 0, tilt: 0, standing: false, look: l, phase, photoHead: true }).photo!
+    const still = at(0)
+    expect(still.back).toBeUndefined()
+    // an eighth of a turn, a quarter (edge on, held at a fifth), and past halfway (turned round)
+    expect(at(1).w).toBeCloseTo(still.w * Math.cos(Math.PI / 4))
+    expect(at(2).w).toBeCloseTo(still.w * 0.2)
+    expect(at(2).back).toBeUndefined()
+    expect(at(4).back).toBe(true)
+    expect(at(4).w).toBeCloseTo(still.w)
+    expect(at(4).h).toBeCloseTo(still.h)
   })
 
   it('rattles the skeleton’s jaw now and then while riding, on a loop off the bike, and never held still', () => {

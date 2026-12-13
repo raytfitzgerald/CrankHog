@@ -16,7 +16,7 @@ import { extrasOffsets } from '../pixel-road/sprites-shop'
 import { drawShopBike, goldShine, rocketPack } from './shop-bikes'
 import type { ArmPose, AvatarFocus, Pose } from './animate'
 import { Art } from './art'
-import { CLAV_AVATAR } from '../pixel-road/clav-head'
+import { CLAV_AVATAR, photoOver, type PhotoBox } from '../pixel-road/clav-head'
 import { costumeAt, drawBackExtra, drawFaceExtra, drawFaceShape, drawHatExtra, drawHatOver, foamFinger } from './extras'
 import { costumeCoversHelmet, drawCostumeBehind, drawCostumeBike, drawCostumeDetails, drawCostumeFront, drawCostumeHat } from './costumes'
 import { layHazed, layPet, layPetBehind, petLayers, PODIUM_W } from './pets'
@@ -170,6 +170,11 @@ export interface FigureOptions {
   face?: CoachFace
   /** A bobblehead (a photo coach's head goes on top, coach-talk.ts): no head drawn, a spring on the collar instead. */
   bobble?: Bobble
+  /**
+   * The renderer draws the secret rider's photo head over the figure (`figurePhoto`): the pixel head is left off under
+   * it, the neck kept for its chin. Left out, or from behind, the pixel head is drawn, so a figure is never headless.
+   */
+  photoHead?: boolean
 }
 
 /** A body for a photo head to sit on: its hands, its tie, and where the head's mouth will be. */
@@ -235,8 +240,7 @@ export function drawFigureLayers(look: Look, pose: Pose, g: number, opts: Figure
       back ? c : shade(c, 0.35),
     )
   }
-  const hx = cx
-  const hy = U(60) + (pose.slump ? 1 : 0)
+  const { hx, hy } = headAt(pose, g)
   if (female && !back && !bobble && !rider && (!coach || coachHasHair(coach))) {
     // the ponytail out the back of the helmet, swinging behind the head
     const s = pose.swing
@@ -337,7 +341,8 @@ export function drawFigureLayers(look: Look, pose: Pose, g: number, opts: Figure
     for (let i = 0; i < SPRING_H; i++) body.rect(hx - 2 + (i % 2), U(47 + i), 4, 1, i % 2 ? steel : shade(steel, 0.3))
   } else if (rider === 'clav') {
     body.rect(hx - 3, U(49), 7, 4, shade(skin, 0.22))
-    clavHead(body, hx, hy, back)
+    // the photo itself goes over the neck (figurePhoto), the back of it from behind; until it's in, the pixel head
+    if (!opts.photoHead) clavHead(body, hx, hy, back)
   } else {
     body.rect(hx - 3, U(49), 7, 4, shade(skin, 0.22))
     body.ellipse(hx, hy, faceRx, 11, skin)
@@ -510,10 +515,35 @@ function cuirass(body: Art, j: JerseyLook, cx: number, U: (o: number) => number,
   body.dot(cx - 5, U(44), shine)
 }
 
-/** The secret rider's photo head in pixels (pixel-road/clav-head.ts), its chin on the neck; from behind, its hair. */
+/** The head's middle: across the figure (with its sway), and 60 up from the feet (with the breath, and a slump's nod). */
+function headAt(pose: Pose, g: number): { hx: number; hy: number } {
+  return { hx: CX + pose.sway, hy: g - 60 - pose.breath + (pose.slump ? 1 : 0) }
+}
+
+/** The secret rider's pixel head's box (pixel-road/clav-head.ts CLAV_AVATAR), its chin on the neck; from behind, turned round. */
+function clavHeadBox(hx: number, hy: number, back = false): PhotoBox {
+  const { rows, chin } = CLAV_AVATAR
+  const w = rows[0]!.length
+  return { x: back ? hx + chin - (w - 1) : hx - chin, y: hy + 11 - rows.length, w, h: rows.length }
+}
+
+/**
+ * Where the secret rider's photo head goes on a figure drawn as `drawFigure(look, pose, g, opts)` would draw it, art px
+ * in its picture (pixel-road/clav-head.ts `photoOver`, over the pixel head's box), marked `back` from behind: null for
+ * anyone else.
+ */
+export function figurePhoto(look: Look, pose: Pose, g: number, opts: FigureOptions = {}): PhotoBox | null {
+  if (opts.face || opts.bobble || riderOf(look.jersey) !== 'clav') return null
+  const { hx, hy } = headAt(pose, g)
+  const b = clavHeadBox(hx, hy, opts.back)
+  const p = photoOver(b.x, b.y, b.w, b.h)
+  return opts.back ? { ...p, back: true } : p
+}
+
+/** The secret rider's pixel head (pixel-road/clav-head.ts), its chin on the neck; from behind, its hair. The photo's fallback. */
 function clavHead(body: Art, hx: number, hy: number, back: boolean): void {
   const { rows, pal, chin } = CLAV_AVATAR
-  const top = hy + 11 - rows.length
+  const top = clavHeadBox(hx, hy).y
   const hair = hex(CLAV_HAIR)
   rows.forEach((row, j) => {
     for (let i = 0; i < row.length; i++) {
@@ -1068,6 +1098,23 @@ export interface SceneOptions {
   t?: number
   /** The pet beside the rider (left out of the wave toast). */
   pets?: boolean
+  /** The renderer draws the secret rider's photo head over the picture (`scenePhoto`), so the pixel head is left off. */
+  photoHead?: boolean
+}
+
+/** How far round the figure is turned for a pose (1 face on, -1 its back to us), never quite edge on. */
+const sceneTurn = (pose: Pose): number => (Math.abs(pose.turn) < 0.18 ? Math.sign(pose.turn || 1) * 0.18 : pose.turn)
+
+/**
+ * Where the secret rider's photo head goes in `drawAvatarScene(look, pose, opts)`'s picture, art px, narrowed as the
+ * figure turns round (the back of it from behind); null for anyone else.
+ */
+export function scenePhoto(look: Look, pose: Pose, opts: SceneOptions): PhotoBox | null {
+  const turn = sceneTurn(pose)
+  const b = figurePhoto(look, pose, GROUND - pose.lift, { back: turn < 0, face: opts.face })
+  if (!b) return null
+  const k = Math.abs(turn)
+  return { ...b, x: CX + (b.x - CX) * k, w: b.w * k }
 }
 
 /** The whole picture: backdrop, bike, shadow and the rider in their pose. */
@@ -1089,16 +1136,19 @@ export function drawAvatarScene(look: Look, pose: Pose, opts: SceneOptions): Art
     }
   }
   drawShadow(art, pose.lift, GROUND)
-  const turn = Math.abs(pose.turn) < 0.18 ? Math.sign(pose.turn || 1) * 0.18 : pose.turn
-  const figure = drawFigure(look, { ...pose, armL: opts.bike === false && pose.armL === 'rest' ? 'down' : pose.armL }, GROUND - pose.lift, { back: turn < 0, face: opts.face })
+  const turn = sceneTurn(pose)
+  const figure = drawFigure(look, { ...pose, armL: opts.bike === false && pose.armL === 'rest' ? 'down' : pose.armL }, GROUND - pose.lift, { back: turn < 0, face: opts.face, photoHead: opts.photoHead })
   art.paste(figure, 0, 0, Math.abs(turn), CX)
   if (pet) layPet(art, pet.pen)
   return art
 }
 
-/** The figure alone (as a crew podium shows it), widened to PODIUM_W with the rider's pet beside them, behind the figure. */
-export function drawPodiumFigure(look: Look, pose: Pose, t: number): Art {
-  const fig = drawFigure(look, pose, GROUND)
+/**
+ * The figure alone (as a crew podium shows it), widened to PODIUM_W with the rider's pet beside them, behind the figure;
+ * `photoHead` as drawFigure takes it (the photo goes where `figurePhoto(look, pose, GROUND)` says).
+ */
+export function drawPodiumFigure(look: Look, pose: Pose, t: number, photoHead = false): Art {
+  const fig = drawFigure(look, pose, GROUND, { photoHead })
   const art = new Art(PODIUM_W, AVATAR_H)
   art.paste(fig)
   const pet = petLayers(look.pet, 'podium', t, PODIUM_W, AVATAR_H)
@@ -1132,8 +1182,33 @@ export const RIDING_H = 64
 const RIDING_GROUND = 55
 const sprites = new SpriteCache(96)
 
-/** The rider on their bike, pedalling at 85 rpm along a road that rolls by: half the avatar's resolution, so the road's sprite fills it. */
-export function drawRidingScene(look: Look, ms: number, night: number): Art {
+/** Where the rider's wheels touch the riding scene's road, art px. */
+const RIDING_AT = { x: 30, y: RIDING_GROUND + 1 } as const
+
+/** The rider's sprite in the riding scene at `ms`, and how far a shop bike lifts it. */
+function ridingSprite(look: Look, ms: number, photoHead: boolean) {
+  const metres = (ms / 1000) * 8.5
+  const crank = (ms / 1000) * ((85 / 60) * Math.PI * 2)
+  // a shop bike shows off what it does, as on the Wardrobe (extras/bikes.ts): the basket bouncing, the BMX hopping
+  const m = previewMoment(Math.floor(ms / 110))
+  const phase = bikePhase(look.bike.frame, m)
+  const lift = bikeLift(look.bike.frame, m, 0, () => 0)
+  // the pet follows on the road behind, as everywhere on the avatar, never riding on a shop bike's seat or in its basket
+  const s = sprites.get({ kind: 'rider', frame: pedalFrame(crank), spoke: spokeFrame(metres), tilt: 0, standing: false, look: petAside(look), phase, photoHead })
+  return { s, m, lift, crank, metres, phase }
+}
+
+/** Where the secret rider's photo head goes in `drawRidingScene(look, ms, …)`'s picture, art px; null for anyone else. */
+export function ridingPhoto(look: Look, ms: number, photoHead = false): PhotoBox | null {
+  const { s, lift } = ridingSprite(look, ms, photoHead)
+  return s.photo ? { ...s.photo, x: RIDING_AT.x + s.photo.x, y: RIDING_AT.y - lift + s.photo.y } : null
+}
+
+/**
+ * The rider on their bike, pedalling at 85 rpm along a road that rolls by: half the avatar's resolution, so the road's
+ * sprite fills it. `photoHead`: the renderer draws the secret rider's photo head over it (`ridingPhoto`).
+ */
+export function drawRidingScene(look: Look, ms: number, night: number, photoHead = false): Art {
   const art = new Art(RIDING_W, RIDING_H)
   const metres = (ms / 1000) * 8.5
   drawBackdrop(art, night, RIDING_GROUND, metres * 6)
@@ -1144,19 +1219,12 @@ export function drawRidingScene(look: Look, ms: number, night: number): Art {
   const dash = hex(BRAND.board)
   const off = Math.floor(metres * 6) % 16
   for (let x = -off; x < art.w; x += 16) art.rect(x, RIDING_GROUND + 3, 7, 1, dash)
-  const crank = (ms / 1000) * ((85 / 60) * Math.PI * 2)
-  // a shop bike shows off what it does, as on the Wardrobe (extras/bikes.ts): the basket bouncing, the BMX hopping
-  const m = previewMoment(Math.floor(ms / 110))
-  const phase = bikePhase(look.bike.frame, m)
-  const lift = bikeLift(look.bike.frame, m, 0, () => 0)
-  // the pet follows on the road behind, as everywhere on the avatar, never riding on a shop bike's seat or in its basket
-  const s = sprites.get({ kind: 'rider', frame: pedalFrame(crank), spoke: spokeFrame(metres), tilt: 0, standing: false, look: petAside(look), phase })
+  const { s, m, lift, crank, phase } = ridingSprite(look, ms, photoHead)
   const sprite = new Art(s.w, s.h)
   sprite.px.set(s.px)
   // the minutes ladder's extras that go on the rider and the bike (pets, trails and auras stay on the road)
   const worn: Look = { ...look, pet: { kind: 'none' }, trail: { kind: 'none' }, aura: { kind: 'none' } }
-  const X = 30
-  const Y = RIDING_GROUND + 1
+  const { x: X, y: Y } = RIDING_AT
   const extras = wearsExtras(worn) ? (ridingPen ??= new Pen()) : null
   if (extras) {
     drawExtras(extras, worn, { standing: false, tilt: 0, bob: lift, ...extrasOffsets(look.bike.frame, false, pedalFrame(crank), phase) }, m, s)

@@ -63,6 +63,7 @@ import { rideStore, riderSpeedKmh } from '../../stores/ride'
 import { settingsStore } from '../../stores/settings'
 import { wardrobeStore } from '../../wardrobe/store'
 import { rideRise } from './ride-relief'
+import { PhotoHeadOverlay, wantsPhotoHead } from '../../wardrobe/photo-head'
 
 const FRAME_MS = 1000 / 30
 /** How often to ask the clock whether it is night (a sunset fades over DUSK_S either side, in five palette steps), and whether the rider is on the clock. */
@@ -185,14 +186,26 @@ function simulatedRide(): boolean {
 export function usePixelLoop(
   canvas: RefObject<HTMLCanvasElement | null>,
   layout: PixelLayout | null,
-  o: { ftpW: number; coachHue: number; coachLook?: Look; reduced: boolean; onPlace: (p: Place) => void; onCoachHead?: (head: { x: number; y: number }) => void },
+  o: {
+    ftpW: number
+    coachHue: number
+    coachLook?: Look
+    reduced: boolean
+    onPlace: (p: Place) => void
+    onCoachHead?: (head: { x: number; y: number }) => void
+    /** A canvas over the art for the secret rider's photo head (wardrobe/photo-head.ts), sharp at the screen's resolution. */
+    photo?: RefObject<HTMLCanvasElement | null>
+  },
 ): void {
-  const { ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead } = o
+  const { ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead, photo } = o
   useEffect(() => {
     const el = canvas.current
     if (!el || !layout) return
     const ctx = el.getContext('2d')
     if (!ctx) return
+    // the photo head goes over the art at the screen's own resolution: device px per art px, as the layout scaled it
+    const overlay = photo?.current ? new PhotoHeadOverlay(photo.current) : null
+    const dpr = window.devicePixelRatio || 1
     // the raster draws straight into the image's pixels: no copy per frame
     const image = new ImageData(layout.artW, ART_H)
     const raster = new Raster(layout.artW, ART_H, new Uint32Array(image.data.buffer))
@@ -279,6 +292,10 @@ export function usePixelLoop(
       const spinning = spin.update(live.cadence, now / 1000)
 
       const cast: CastInput[] = []
+      const riderLook = wardrobeStore.getState().look
+      // the secret rider's photo head, once it's in and there's a canvas to put it on: the frame leaves the pixel head
+      // off and says where the photo goes
+      const photoHead = !!overlay && wantsPhotoHead(riderLook)
       const add = (kind: CastKind, gapM: number) => {
         const x = castScreenX(layout, kind, gapM)
         const m = view.cameraM + (x - layout.riderX) / PX_PER_M
@@ -294,10 +311,11 @@ export function usePixelLoop(
           jerseyHue: kind === 'coach' ? coachHue : undefined,
           // the rider in their wardrobe, a drawn coach in theirs (the sprites are cached by look, so this costs nothing
           // per frame)
-          look: kind === 'rider' ? wardrobeStore.getState().look : kind === 'coach' ? coachLook : undefined,
+          look: kind === 'rider' ? riderLook : kind === 'coach' ? coachLook : undefined,
           // how the ride is going, for the wardrobe's extras that react to it (fire over FTP, a honk when you ease off)
           ride: kind === 'rider' ? { effort, speedKmh: speedMps * 3.6, moving: moving && speedMps > 0, still: reduced, overFtp, spinning } : undefined,
           hatchS: kind === 'rider' ? hatchS : undefined,
+          photoHead: kind === 'rider' && photoHead,
         })
       }
       // the far lane first, so you ride in front of them
@@ -330,6 +348,7 @@ export function usePixelLoop(
       view.shown = { ...shown, billboards: boards }
       view.kept = new Map(shown.boards.map((b) => [b.n, b.id]))
       ctx.putImageData(image, 0, 0)
+      overlay?.show(photoHead ? shown.photos?.[0] : null, layout.cssPerArt * dpr, layout.offsetX, 0, dpr)
 
       // where the coach's head is on screen, in CSS px, for their speech bubble to ride over
       const coach = cast.find((c) => c.kind === 'coach')
@@ -377,8 +396,9 @@ export function usePixelLoop(
       cancelAnimationFrame(raf)
       if (timer) clearInterval(timer)
       clearInterval(races)
+      overlay?.hide()
     }
-  }, [canvas, layout, ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead])
+  }, [canvas, layout, ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead, photo])
 
   // the view closing lets its drawn sprites and skies go
   useEffect(() => releasePixelCaches, [])

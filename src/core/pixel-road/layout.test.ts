@@ -6,6 +6,7 @@ import { SLOTS, type Look } from '../wardrobe/look'
 import { ART_H, ART_W_MAX, ART_W_MIN, BUBBLE_GIVE, BUBBLE_TIP, CAST_REACH, castTopCss, HIGHEST_CONTACT, LANE, pixelFillLayout, pixelLayout, sameLayout, SKY_CROP_MAX, type PixelLayout } from './layout'
 import { HOP_PX } from './extras'
 import { CAST_KINDS, PEDAL_FRAMES, rasterSprite, TILT_MAX, type CastKind } from './sprites'
+import { photoFaceTop } from './clav-head'
 
 // The full-window Pixel Road: the art filling a window at a whole number of device pixels per art pixel; and where the
 // coach's bubble points.
@@ -187,5 +188,36 @@ describe('the coach’s speech bubble and the riders’ reach', () => {
             }
       }
     expect(top, worst).toBeLessThanOrEqual(CAST_REACH)
+  }, 30_000)
+
+  it('keeps the secret rider’s photo face under CAST_REACH on every bike, every tilt, standing and at the top of the BMX’s hop; the hair may go 3 px past, as a hat’s tip does', () => {
+    // the photo is drawn 1.35 times the pixel head's height (clav-head.ts), so it stands taller than anything in a
+    // sprite: its face (from the forehead down) must stay under the banner and the bubble like every rider; the hair
+    // over it is an extra, like a hat's tip, and may go under them
+    let face = 0
+    let hair = 0
+    let worst = ''
+    for (const bike of itemsFor('bike')) {
+      const look = resolveLook({ jersey: 'jersey.clav', bike: bike.id }, '#77c3ff')
+      const frame = look.bike.frame
+      for (let tilt = -TILT_MAX; tilt <= TILT_MAX; tilt++)
+        for (const standing of canStand(frame) ? [false, true] : [false])
+          for (const pedal of [0, PEDAL_FRAMES / 2]) {
+            const p = rasterSprite({ kind: 'rider', frame: pedal, spoke: 0, tilt, standing, look, photoHead: true }).photo!
+            // as the helmets' test: a standing rider's pixel, the BMX's hop, the hoverboard's bob
+            const lift = (standing ? 1 : 0) + (frame === 'bmx' ? HOP_PX : frame === 'hover' ? 1 : 0)
+            // art px over the far lane's wheels, counting the whole pixel row the top lands in
+            const over = (y: number) => -Math.floor(y) + lift - (LANE.rider - LANE.coach)
+            if (over(photoFaceTop(p)) > face) [face, worst] = [over(photoFaceTop(p)), `${bike.id} tilt ${tilt}${standing ? ' standing' : ''}`]
+            hair = Math.max(hair, over(p.y))
+          }
+    }
+    expect(face, worst).toBeLessThanOrEqual(CAST_REACH)
+    expect(hair).toBeGreaterThan(CAST_REACH)
+    expect(hair).toBeLessThanOrEqual(CAST_REACH + 3)
+    // and the whole photo, hair and all, stays well under the ride screen's metric boxes, on the highest road, at any size
+    let deepest = 0
+    for (const dpr of DPRS) for (let cssW = 240; cssW <= 2400; cssW += 8) deepest = Math.max(deepest, pixelLayout(cssW, dpr).hud.h)
+    expect(HIGHEST_CONTACT + LANE.coach - hair).toBeGreaterThan(deepest)
   }, 30_000)
 })
