@@ -112,6 +112,12 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.hogbucks.watchMode(op.mode)
     case 'hogbucksShaveBlocked':
       return api.hogbucks.shaveBlocked()
+    case 'hogbucksBoards':
+      return api.hogbucksSocial.boards(op.period)
+    case 'hogbucksYear':
+      return api.hogbucksSocial.year(op.userId, op.year)
+    case 'hogbucksSocialCard':
+      return api.hogbucksSocial.card(op.userId)
     case 'wave':
       return api.wave(op.to, op.back)
     case 'waves':

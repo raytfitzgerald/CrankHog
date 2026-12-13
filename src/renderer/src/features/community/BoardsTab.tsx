@@ -13,6 +13,7 @@ import { formatDurationShort } from '../../ui/format'
 import { cn } from '../../ui/cn'
 import { HillBoard } from './HillBoard'
 import { GarminTotalsCredit } from '../garmin/GarminCredit'
+import { HogBoards } from '../hogbucks/HogBoards'
 import { Empty, RiderFace } from './shared'
 
 /** This week's or month's totals, or FTP per kilo, for you and your friends. */
@@ -100,6 +101,7 @@ export function BoardsTab() {
         </ol>
       )}
       <HillBoard />
+      <HogBoards />
       <GarminTotalsCredit />
     </div>
   )

@@ -435,6 +435,11 @@ piggy bank's list), and never a UI state.
   trophy case's metals (`core/hogbucks/rank-art.ts`): bronze, silver, gold,
   then gold with tusks and a crown. The boar struck into it is the metal's own
   shade, never pink: Sir Loin is still the only pink thing.
+- **Boards and the year in review in pixels.** The just-for-fun boards wear
+  16 × 16 badges (a boar, a bolt, the burn pile's fire, a gift) and the year
+  in review a gold piggy bank with a coin going in (`core/hogbucks/board-art.ts`),
+  in palettes of their own: golds that aren't the coin's two constants, a
+  brown and grey boar, never pink. Everything round them is theme tokens.
 - **Zones keep their colours.** Minutes in each zone use the zone tokens, with
   the zone's name beside them, as everywhere else.
 - **Low key on the bike.** The ride screen's counter is a small chip that fades

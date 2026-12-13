@@ -1,5 +1,5 @@
 import { memo, useMemo } from 'react'
-import { BADGE_SIZE, rankBadgePixels } from '@core/hogbucks/rank-art'
+import { rankBadgePixels } from '@core/hogbucks/rank-art'
 import { hogbucks, rankFor, type Rank } from '@core/hogbucks/ranks'
 import { cn } from '../../ui/cn'
 
@@ -28,10 +28,11 @@ export function HogAmount({ n, sign = false, className, coin = true }: { n: numb
   )
 }
 
-/** A rank's pixel badge (core/hogbucks/rank-art.ts), `size` CSS pixels wide (the art is 16). */
-export const RankBadge = memo(function RankBadge({ rank, size = 32, className }: { rank: Rank['id']; size?: number; className?: string }) {
+/** Pixel art (rows of hex colours, null where clear) as one crisp SVG, `size` CSS pixels wide. Decoration unless given a `title`. */
+export const PixelArt = memo(function PixelArt({ px, size, className, title }: { px: readonly (readonly (string | null)[])[]; size: number; className?: string; title?: string }) {
+  const w = px[0]?.length ?? 0
+  const h = px.length
   const rects = useMemo(() => {
-    const px = rankBadgePixels(rank)
     const out: { x: number; y: number; w: number; c: string }[] = []
     px.forEach((row, y) => {
       let x = 0
@@ -41,21 +42,36 @@ export const RankBadge = memo(function RankBadge({ rank, size = 32, className }:
           x++
           continue
         }
-        let w = 1
-        while (row[x + w] === c) w++
-        out.push({ x, y, w, c })
-        x += w
+        let run = 1
+        while (row[x + run] === c) run++
+        out.push({ x, y, w: run, c })
+        x += run
       }
     })
     return out
-  }, [rank])
+  }, [px])
   return (
-    <svg viewBox={`0 0 ${BADGE_SIZE} ${BADGE_SIZE}`} width={size} height={size} shapeRendering="crispEdges" className={cn('shrink-0', className)} aria-hidden>
+    <svg
+      viewBox={`0 0 ${w} ${h}`}
+      width={size}
+      height={w ? (size * h) / w : size}
+      shapeRendering="crispEdges"
+      className={cn('shrink-0', className)}
+      role={title ? 'img' : undefined}
+      aria-hidden={title ? undefined : true}
+      aria-label={title}
+    >
       {rects.map((r, i) => (
         <rect key={i} x={r.x} y={r.y} width={r.w} height={1} fill={r.c} />
       ))}
     </svg>
   )
+})
+
+/** A rank's pixel badge (core/hogbucks/rank-art.ts), `size` CSS pixels wide (the art is 16). */
+export const RankBadge = memo(function RankBadge({ rank, size = 32, className }: { rank: Rank['id']; size?: number; className?: string }) {
+  const px = useMemo(() => rankBadgePixels(rank), [rank])
+  return <PixelArt px={px} size={size} className={className} />
 })
 
 /** The lifetime meter as an odometer: each digit in its own window. */

@@ -17,6 +17,7 @@ import type { ReportKind, ReportReason } from '@core/community/safety'
 import type { SharedRide } from '@core/community/share'
 import type { Duel, DuelMetric, DuelScore, ReactionKind, SocialMetric } from '@core/community/social'
 import { HogbucksApi } from './hogbucks'
+import { HogbucksSocialApi } from './hogbucks-social'
 import { CrewRaceApi } from './crew-race'
 
 export interface MyProfile {
@@ -386,6 +387,8 @@ export class CommunityApi {
   readonly race: CrewRaceApi
   /** Hogbucks: the piggy bank, the lifetime meter and paying workouts (hogbucks.ts). */
   readonly hogbucks: HogbucksApi
+  /** Hogbucks with friends: the boards, the year in review, a profile's boars (hogbucks-social.ts). */
+  readonly hogbucksSocial: HogbucksSocialApi
 
   constructor(
     private readonly client: SupabaseClient,
@@ -394,6 +397,7 @@ export class CommunityApi {
   ) {
     this.race = new CrewRaceApi(client, check)
     this.hogbucks = new HogbucksApi(client, check)
+    this.hogbucksSocial = new HogbucksSocialApi(client, check)
   }
 
   /** This rider's own profile, or null before the app first made one. */
