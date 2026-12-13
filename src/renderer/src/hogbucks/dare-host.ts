@@ -16,7 +16,7 @@
 // line, a pause or a stop calls the dare off with every stake back; ending it
 // (the End dare button) or the ride fails it.
 import type { DareRoom } from '@core/community/watch'
-import type { TrainerOverlay } from '@core/control/trainer-controller'
+import type { OverlayShape } from '@core/control/trainer-controller'
 import {
   controlOf,
   DareJudge,
@@ -118,6 +118,8 @@ export interface DareHostDeps {
 const GAP_MS = 4_000
 /** Zero power and cadence this long during a dare is a stop: called off. */
 const STOP_MS = 3_000
+/** An overlay's own end is this long past its effort's: if this host ever failed to take it off, the controller would. */
+const OVERLAY_GIVE_MS = 1_500
 /** How long after its end a pass is reported (the database's clock started a moment after ours). */
 const REPORT_AFTER_MS = 1_200
 
@@ -378,7 +380,7 @@ export class DareHost {
     const def = dareDef(l.entry.item)
     if (l.entry.item !== 'counter-storm') {
       this.judge = new DareJudge(l.entry.item, l.control, l.targetW, def?.effortS ?? 30)
-      this.overlay(overlayOf(l.entry.item, l.control, this.ftp()))
+      this.overlay(overlayOf(l.entry.item, l.control, this.ftp()), Math.max(0, l.endAt - Date.now()) + OVERLAY_GIVE_MS)
     }
     if (l.entry.item !== 'gift-tailwind') this.deps.sound('go')
     if (l.entry.item === 'dare-bolt') this.deps.sound('crack')
@@ -410,7 +412,8 @@ export class DareHost {
         l.bolt = k < 0 ? null : k
         if (k >= 0) {
           this.judge = new DareJudge('counter-storm', l.control, l.targetW, 10)
-          this.overlay(overlayOf('counter-storm', l.control, this.ftp()))
+          // each bolt's overlay ends with its own ten seconds
+          this.overlay(overlayOf('counter-storm', l.control, this.ftp()), Math.max(0, (STORM_STRIKES[k]! + 10 - holdT) * 1000) + OVERLAY_GIVE_MS)
           this.deps.sound('crack')
         } else {
           this.judge = null
@@ -503,11 +506,12 @@ export class DareHost {
       .catch(() => undefined)
   }
 
-  private overlay(o: TrainerOverlay | null): void {
+  /** Lays an overlay for `forMs` (it ends by itself then, in the controller), or with null takes it off. */
+  private overlay(o: OverlayShape | null, forMs = 0): void {
     if (!o && !this.overlaid) return
     this.overlaid = !!o
     try {
-      getRuntime().controller.setOverlay(o)
+      getRuntime().controller.setOverlay(o, forMs)
     } catch {
       // no runtime (tests)
     }

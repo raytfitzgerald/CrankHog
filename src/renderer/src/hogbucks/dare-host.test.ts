@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { TrainerOverlay } from '@core/control/trainer-controller'
+import type { OverlayShape } from '@core/control/trainer-controller'
 import type { Moment } from '@core/hogbucks/moments'
 
 const h = vi.hoisted(() => ({
-  overlays: [] as (TrainerOverlay | null)[],
+  overlays: [] as (OverlayShape | null)[],
+  forMs: [] as number[],
   gates: [] as unknown[][],
   results: [] as [string, string][],
   starts: [] as string[],
@@ -13,7 +14,10 @@ const h = vi.hoisted(() => ({
 vi.mock('../runtime/composition', () => ({
   getRuntime: () => ({
     rides: { session: { kind: h.kind, options: { athlete: { ftpW: 250, maxHr: 190 } } } },
-    controller: { snapshot: { desired: { mode: h.desired } }, setOverlay: (o: TrainerOverlay | null) => h.overlays.push(o) },
+    controller: { snapshot: { desired: { mode: h.desired } }, setOverlay: (o: OverlayShape | null, ms = 0) => {
+      h.overlays.push(o)
+      h.forMs.push(ms)
+    } },
   }),
 }))
 vi.mock('./client', () => ({
@@ -84,7 +88,7 @@ beforeEach(() => {
   notes = []
   said = []
   ended = []
-  h.overlays.length = h.gates.length = h.results.length = h.starts.length = 0
+  h.forMs.length = h.overlays.length = h.gates.length = h.results.length = h.starts.length = 0
   h.desired = 'erg'
   h.kind = 'free'
   rideStore.setState({ active: true, snapshot: { state: 'riding', movingS: 900 } as never, plan: { targetW: 200 } as never })
@@ -104,6 +108,9 @@ describe('running a dare', () => {
     await ride(d, 3_000)
     // FTP (250) beats the target + 25 % (250): the trainer holds 250 for ten seconds
     expect(h.overlays.at(-1)).toMatchObject({ ergScale: 1.25, ergFloorW: 250 })
+    // laid with its own end: the effort's ten seconds and a little, so the controller takes it off if this never does
+    expect(h.forMs.at(-1)).toBeGreaterThan(10_000)
+    expect(h.forMs.at(-1)).toBeLessThanOrEqual(11_500)
     expect(view.live?.targetW).toBe(250)
     await ride(d, 10_500)
     expect(h.overlays.at(-1)).toBeNull()

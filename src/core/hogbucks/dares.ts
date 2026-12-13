@@ -16,7 +16,7 @@
 // Nothing here makes a rider faster: a dare only asks for more for a few
 // seconds (a tailwind, a gift, for less), and never in an FTP test.
 
-import type { TrainerOverlay } from '../control/trainer-controller'
+import type { OverlayShape } from '../control/trainer-controller'
 import { MOSQUITO_RPM, PHASES, WARN_MS, type DareMoment, type MomentKind } from './moments'
 
 /** The dares on the tray: persisted keys (the database's price, dare and ledger rows), never renamed. */
@@ -225,7 +225,7 @@ export interface TargetContext {
 }
 
 /** The no-op overlay a dare starts from. */
-const IDENTITY: TrainerOverlay = { ergScale: 1, ergFloorW: 0, gradeAdd: 0, gradeFloor: -Infinity, levelScale: 1, levelAdd: 0 }
+const IDENTITY: OverlayShape = { ergScale: 1, ergFloorW: 0, gradeAdd: 0, gradeFloor: -Infinity, levelScale: 1, levelAdd: 0 }
 
 /**
  * What a dare does to the trainer (laid over what the ride wants, in the one controller): null where nothing changes
@@ -236,7 +236,7 @@ const IDENTITY: TrainerOverlay = { ergScale: 1, ergFloorW: 0, gradeAdd: 0, grade
  * - hitch: ERG + 8 %; 5 % steeper (Level up 15).
  * - tailwind: ERG at half; 3 % less steep (Level halved).
  */
-export function overlayOf(item: LineItem, control: RideControl, ftpW: number): TrainerOverlay | null {
+export function overlayOf(item: LineItem, control: RideControl, ftpW: number): OverlayShape | null {
   if (control === 'basic') return null
   switch (item) {
     case 'dare-bolt':

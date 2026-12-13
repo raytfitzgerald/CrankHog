@@ -87,7 +87,7 @@ export class LiveEngine {
     }
     this.powerMatchOn = true
     const snap = controller.snapshot
-    const target = snap.desired.mode === 'erg' ? overlaidWatts(snap.desired.watts, snap.overlay) : null
+    const target = snap.desired.mode === 'erg' ? overlaidWatts(snap.desired.watts, snap.overlay, now) : null
     const changed = target !== this.lastErgTarget
     this.lastErgTarget = target
     const factor = this.powerMatch.update({
@@ -118,7 +118,7 @@ export class LiveEngine {
     const snap = controller.snapshot
     const eff = snap.effective
     // what the trainer holds, a dare's overlay included: the target and the grade the rider sees are what the legs feel
-    const desired = overlaid(snap.desired, snap.overlay)
+    const desired = overlaid(snap.desired, snap.overlay, now)
     const speed = hub.value('speed', now)
     this.deps.onFrame({
       t: now,
@@ -136,7 +136,7 @@ export class LiveEngine {
       trainer: {
         mode: desired.mode,
         // the rider's target: PowerMatch and the soft-start ramp only change what the trainer is told
-        targetW: eff.kind === 'erg' ? (desired.mode === 'erg' ? Math.round(overlaidWatts(scaledErgTarget(desired.watts, controller.currentSettings), snap.overlay)) : eff.watts) : null,
+        targetW: eff.kind === 'erg' ? (desired.mode === 'erg' ? Math.round(overlaidWatts(scaledErgTarget(desired.watts, controller.currentSettings), snap.overlay, now)) : eff.watts) : null,
         gradePct: eff.kind === 'sim' ? eff.gradePct : null,
         rawGradePct: desired.mode === 'sim' ? desired.gradePct : null,
         resistancePct: eff.kind === 'resistance' ? eff.pct : null,

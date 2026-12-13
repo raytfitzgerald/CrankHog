@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { decide, DEFAULT_CONTROLLER_SETTINGS, initialControllerState, overlaid, setDesired, setOverlay } from '../control/trainer-controller'
+import { decide, DEFAULT_CONTROLLER_SETTINGS, initialControllerState, overlaid, overlaidWatts, setDesired, setOverlay, TrainerController } from '../control/trainer-controller'
 import {
   boltThirds,
   controlOf,
@@ -62,7 +62,7 @@ describe('what fits how the rider rides', () => {
 
 describe('what a dare does to the trainer', () => {
   const ctrl = (desired: Parameters<typeof setDesired>[1], o: ReturnType<typeof overlayOf>) => {
-    const s = setOverlay(setDesired(initialControllerState(), desired), o)
+    const s = setOverlay(setDesired(initialControllerState(), desired), o && { ...o, until: 1e12 })
     return decide({ ...s, wantsSoftStart: false }, { now: 0, cadence: 90, power: 200, hr: 140, paused: false }, { settings: DEFAULT_CONTROLLER_SETTINGS }).state.effective
   }
   it('raises ERG to FTP or the target + 25 % for a bolt, and back when it ends', () => {
@@ -82,10 +82,43 @@ describe('what a dare does to the trainer', () => {
     expect(overlayOf('dare-paparazzi', 'slope', 250)).toBeNull()
   })
   it('can hand ERG to slope and back (a chase), with a soft start back into ERG', () => {
-    const o = { ...overlayOf('dare-headwind', 'erg', 250)!, ergAs: { mode: 'sim' as const, gradePct: 2 } }
-    expect(overlaid({ mode: 'erg', watts: 200 }, o)).toEqual({ mode: 'sim', gradePct: 2 })
+    const o = { ...overlayOf('dare-headwind', 'erg', 250)!, ergAs: { mode: 'sim' as const, gradePct: 2 }, until: 1e12 }
+    expect(overlaid({ mode: 'erg', watts: 200 }, o, 0)).toEqual({ mode: 'sim', gradePct: 2 })
     const on = setOverlay(setDesired(initialControllerState(), { mode: 'erg', watts: 200 }), o)
     expect(setOverlay({ ...on, wantsSoftStart: false }, null).wantsSoftStart).toBe(true)
+  })
+  it('ends an overlay by itself once its time is up, even if nobody takes it off', () => {
+    const tick = (s: ReturnType<typeof initialControllerState>, now: number) => decide(s, { now, cadence: 90, power: 200, hr: 140, paused: false }, { settings: DEFAULT_CONTROLLER_SETTINGS }).state
+    let s = setOverlay(setDesired(initialControllerState(), { mode: 'erg', watts: 280 }), { ...overlayOf('dare-bolt', 'erg', 250)!, until: 10_000 })
+    s = { ...s, wantsSoftStart: false }
+    s = tick(s, 9_000)
+    expect(s.effective).toEqual({ kind: 'erg', watts: 350 })
+    expect(overlaid(s.desired, s.overlay, 9_000)).toEqual({ mode: 'erg', watts: 280 })
+    expect(overlaidWatts(280, s.overlay, 9_000)).toBe(350)
+    // past it, everything that reads it ignores it, and the next tick takes it off
+    expect(overlaidWatts(280, s.overlay, 10_000)).toBe(280)
+    s = tick(s, 10_000)
+    expect(s.overlay).toBeNull()
+    expect(s.effective).toEqual({ kind: 'erg', watts: 280 })
+    // a chase's hand-over of ERG ending by itself soft-starts back into ERG
+    let c = setOverlay(setDesired(initialControllerState(), { mode: 'erg', watts: 280 }), { ...overlayOf('dare-headwind', 'erg', 250)!, ergAs: { mode: 'sim', gradePct: 3 }, until: 5_000 })
+    c = tick({ ...c, wantsSoftStart: false }, 4_000)
+    expect(c.effective).toMatchObject({ kind: 'sim' })
+    c = tick(c, 5_000)
+    expect(c.overlay).toBeNull()
+    expect(c.guard).toBe('soft-start')
+  })
+  it('stamps the end from the controller’s own clock, and drops the overlay when the ride goes idle', () => {
+    const t = new TrainerController()
+    t.setDesired({ mode: 'erg', watts: 200 })
+    t.tick({ now: 50_000, cadence: 90, power: 200, hr: null, paused: false })
+    t.setOverlay(overlayOf('dare-bolt', 'erg', 250), 11_500)
+    expect(t.snapshot.overlay?.until).toBe(61_500)
+    t.setDesired({ mode: 'idle' })
+    expect(t.snapshot.overlay).toBeNull()
+    // nothing laid for no time at all
+    t.setOverlay(overlayOf('dare-bolt', 'erg', 250), 0)
+    expect(t.snapshot.overlay).toBeNull()
   })
   it('asks for the right watts', () => {
     expect(targetOf('dare-bolt', { ftpW: 250, targetW: 180, beforeW: null })).toBe(250)
