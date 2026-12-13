@@ -48,6 +48,9 @@ import { releaseStills, riderStills } from './rider-still'
 // into the field a long press on the rider brings up (the iPhone has no keys).
 
 type Tab = Slot | 'you'
+
+const NO_SECRETS: readonly string[] = []
+
 // You first: the body comes before what's worn on it, and it's where the page opens; then head to toe, the bike, and
 // what comes along for the ride
 const SLOTS: { value: Tab; label: string }[] = [
@@ -195,6 +198,8 @@ export function WardrobePage({ embedded = false }: { embedded?: boolean }) {
   const look = useWardrobe((s) => s.look)
   const fresh = useWardrobe((s) => s.fresh)
   const loaded = useWardrobe((s) => s.data !== null)
+  // the secrets found, as the wardrobe counts them (never the brainrot one on the iPhone, WardrobeSync)
+  const found = useWardrobe((s) => s.data?.secrets ?? NO_SECRETS)
 
   // New unlocks stay marked "New" while the rider is here. Those in the tabs they looked at count as seen once they
   // leave, or put the app away (the badge clears then); a tab with new items they haven't looked at yet has a dot.
@@ -270,7 +275,9 @@ export function WardrobePage({ embedded = false }: { embedded?: boolean }) {
   // shades and the minutes ladder's slots came after the outfit and are kept on their own (settings.ts says why)
   const wear = (item: WardrobeItem) => void patchWardrobe((w) => (ownField(item.slot) ? { [item.slot]: item.id } : { outfit: { ...w.outfit, [item.slot]: item.id } }))
 
-  const items = itemsFor(slot).filter((i) => i.unlock.kind !== 'secret' || unlocks.unlocked.has(i.id))
+  // a secret's items aren't listed until it's found; one bought behind a secret (the shop's secret rider) shows once
+  // it's found, bought or not
+  const items = itemsFor(slot).filter((i) => (i.unlock.kind !== 'secret' || unlocks.unlocked.has(i.id)) && (!i.secret || unlocks.unlocked.has(i.id) || found.includes(i.secret)))
   const designs = items.filter((i) => !i.swatch)
   const colours = items.filter((i) => i.swatch)
   const note = (i: WardrobeItem): string => {

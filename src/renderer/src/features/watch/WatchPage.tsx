@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 're
 import { useShallow } from 'zustand/react/shallow'
 import { Link, useNavigate, useParams } from '@tanstack/react-router'
 import { ArrowLeft, Hand, Send } from 'lucide-react'
-import { cardLook } from '@core/avatar/card'
+import type { Look } from '@core/wardrobe'
 import { CHEER_MAX, EMOTES, type Emote } from '@core/community/watch'
 import { sampleAt } from '@core/routes/lookup'
 import type { JourneyCourse } from '@core/journeys/course'
@@ -14,7 +14,7 @@ import { blockedWatcher, sendCheer, sendEmote, startWatching, stopWatching, useW
 import { useCommunity } from '../../community/runtime'
 import { loadCourse } from '../../journeys/catalogue'
 import { useSettings } from '../../stores/settings'
-import { WARDROBE_ACCENT } from '../../wardrobe/store'
+import { friendLook } from '../../wardrobe/friend-look'
 import { Button } from '../../ui/Button'
 import { Segmented } from '../../ui/Segmented'
 import { FailsQuietly } from '../../ui/FailsQuietly'
@@ -45,7 +45,7 @@ export function WatchPage() {
   const sky = useWatchView(useShallow((s) => ({ watchers: s.watchers, cheers: s.cheers, last: s.last, emotes: s.emotes, highFive: s.highFive })))
   const riderAvatar = useWatchView((s) => s.riderAvatar)
   const highFived = useWatchView((s) => s.highFived)
-  const look = useMemo(() => cardLook(riderAvatar, WARDROBE_ACCENT), [riderAvatar])
+  const look = useMemo(() => friendLook(riderAvatar), [riderAvatar])
   const realMap = useSettings((s) => s.journeys.realMap)
   const [view, setView] = useState<'road' | '3d'>('road')
   const [layout, setLayout] = useState<PixelLayout | null>(null)
@@ -130,7 +130,7 @@ function TitleLine() {
 }
 
 /** The friend in 3D on their journey, where they let friends see it. */
-function Watched3d({ courseId, look, ftpW }: { courseId: string; look: ReturnType<typeof cardLook>; ftpW: number | null }) {
+function Watched3d({ courseId, look, ftpW }: { courseId: string; look: Look; ftpW: number | null }) {
   const [course, setCourse] = useState<JourneyCourse | null>(null)
   const [failed, setFailed] = useState(false)
   const tick = useWatchView((s) => s.tick)

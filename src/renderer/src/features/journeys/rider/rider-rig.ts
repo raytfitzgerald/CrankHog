@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import riderFemaleUrl from './rider-female.glb?url'
 import riderUrl from './rider.glb?url'
-import { canStand, NO_EXTRAS, type BikeLook, type BodyLook, type Look } from '@core/wardrobe'
+import { canStand, isRider, NO_EXTRAS, type BikeLook, type BodyLook, type Look } from '@core/wardrobe'
 import { disposeTree } from './dispose'
 import { buildArmour, type Joints } from './wardrobe/armour'
 import { TUBE_SCALE, barClamp, barCurve, buildChariot, buildSuspensionFork, buildWheel, dropsGrip, gripHalfWidth, hasDrops, isFlatBar } from './wardrobe/bikes'
@@ -449,8 +449,10 @@ export class RiderRig {
     }
     const eyes = EYES[sex]
     const bare = opts.bareHead
+    // the shop's riders have no hair of their own: a skull, a hog, a photo head (core/wardrobe/riders.ts)
+    const hairless = bare === 'none' || isRider(wear.jersey)
     const hair =
-      bare === 'none' ? null : sex === 'female' || opts.closeUp || bare ? { colour: wear.body.hair, eyes, long: sex === 'female', bald: bare === 'bald' } : null
+      hairless ? null : sex === 'female' || opts.closeUp || bare ? { colour: wear.body.hair, eyes, long: sex === 'female', bald: bare === 'bald' } : null
     paintLook(skinned, wear, wear.body.skin, { frame: paintFrame(landmarks), hair })
 
     // the helmet, on the head bone while the body still stands as modelled (none on a bare head)
@@ -483,7 +485,7 @@ export class RiderRig {
       head.attach(glasses)
     }
     // her ponytail, out from under the back of the helmet (none on a bald or hairless head)
-    if (sex === 'female' && bare !== 'bald' && bare !== 'none') {
+    if (sex === 'female' && bare !== 'bald' && !hairless) {
       const tie = new THREE.Vector3(0, eyes.y - TIE_BELOW_EYES, 0)
       tie.z = backOfHead(skinned, tie.y) - 0.006
       const tail = buildPonytail(wear.body.hair)

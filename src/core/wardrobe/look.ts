@@ -49,7 +49,7 @@ export interface JerseyLook {
    * V across the chest, point down; halves splits the jersey down the middle (front and back from the side); fade runs
    * from the base at the waist to the trim at the shoulders; checker is a chequered flag; flames lick up from the hem.
    */
-  pattern: 'plain' | 'band' | 'hoops' | 'sash' | 'dots' | 'lanes' | 'cuirass' | 'stripes' | 'chevron' | 'halves' | 'fade' | 'checker' | 'flames' | CostumePattern
+  pattern: 'plain' | 'band' | 'hoops' | 'sash' | 'dots' | 'lanes' | 'cuirass' | 'stripes' | 'chevron' | 'halves' | 'fade' | 'checker' | 'flames' | CostumePattern | RiderPattern
   base: string
   /**
    * The pattern's colours, in order (lanes use four: top to bottom, like the track). halves: the back (or right) half;
@@ -78,6 +78,15 @@ export type CostumePattern = 'hivis' | 'hawaiian' | 'muscles' | 'tux' | 'surcoat
 export type ShopCostume = 'tourist' | 'farmer' | 'suit' | 'banana' | 'hotdog' | 'dino' | 'astro' | 'jester' | 'hogsuit' | 'chef' | 'lifeguard'
 export const SHOP_COSTUMES: readonly ShopCostume[] = ['tourist', 'farmer', 'suit', 'banana', 'hotdog', 'dino', 'astro', 'jester', 'hogsuit', 'chef', 'lifeguard']
 export const COSTUME_PATTERNS: readonly CostumePattern[] = ['hivis', 'hawaiian', 'muscles', 'tux', 'surcoat', ...SHOP_COSTUMES]
+
+/**
+ * The Hogbucks shop's riders (core/hogbucks/shop.ts), worn in the jersey slot: a whole other body, not a costume over
+ * the rider's. A skeleton (all bones, a black suit printed with them, the skull under the helmet), a brown hog (the
+ * hide all over, a hog's head under the helmet, never pink) and a secret one in the brainrot set's kit with the approved
+ * photo head. What each puts over the rest of the outfit is riders.ts's.
+ */
+export type RiderPattern = 'skeleton' | 'hog-rider' | 'clav'
+export const RIDER_PATTERNS: readonly RiderPattern[] = ['skeleton', 'hog-rider', 'clav']
 
 export interface PantsLook {
   /**
@@ -121,11 +130,12 @@ export interface EyewearLook {
 
 // The last of each list (cappuccino, tape, bat, plate67, sixseven, shark and croc, farming) are the brainrot set's, a
 // secret found by typing the word anywhere (core/rot/trigger.ts).
-// Hogbucks' shop adds its own (core/hogbucks/shop.ts): googly eyes stuck on the helmet.
-export type HatKind = 'none' | 'party' | 'cone' | 'foil' | 'viking' | 'mullet' | 'chef' | 'devil' | 'top' | 'unicorn' | 'wizard' | 'crown' | 'halo' | 'cappuccino' | 'googly'
+// Hogbucks' shop adds its own (core/hogbucks/shop.ts): googly eyes stuck on the helmet, a rubber duck sitting on it and a
+// striped propeller beanie pulled over it; a superhero cape; a giant foam finger held up off the bars.
+export type HatKind = 'none' | 'party' | 'cone' | 'foil' | 'viking' | 'mullet' | 'chef' | 'devil' | 'top' | 'unicorn' | 'wizard' | 'crown' | 'halo' | 'cappuccino' | 'googly' | 'duck' | 'beanie'
 export type FaceKind = 'none' | 'handlebar' | '3d' | 'monocle' | 'beard' | 'lasers' | 'tape'
-export type BackKind = 'none' | 'baguette' | 'shell' | 'sword-wood' | 'sword' | 'cape' | 'jetpack' | 'twin' | 'egg' | 'greatsword' | 'wings' | 'legend' | 'bat'
-export type BitsKind = 'none' | 'streamers' | 'card' | 'flag' | 'balloon' | 'chicken' | 'cat' | 'stabilisers' | 'boombox' | 'pirate' | 'plate67'
+export type BackKind = 'none' | 'baguette' | 'shell' | 'sword-wood' | 'sword' | 'cape' | 'jetpack' | 'twin' | 'egg' | 'greatsword' | 'wings' | 'legend' | 'bat' | 'hero-cape'
+export type BitsKind = 'none' | 'streamers' | 'card' | 'flag' | 'balloon' | 'chicken' | 'cat' | 'stabilisers' | 'boombox' | 'pirate' | 'plate67' | 'foam-finger'
 export type WheelsKind = 'none' | 'neon' | 'flames' | 'hover'
 export type TrailKind = 'none' | 'dust' | 'bubbles' | 'rainbow' | 'flames' | 'lightning' | 'afterimage' | 'sixseven'
 export type PetKind = 'none' | 'pigeon' | 'dog' | 'crab' | 'goose' | 'ducks' | 'drone' | 'ghost' | 'hatchling' | 'ufo' | 'drake' | 'geese' | 'dragon' | 'elder' | 'phoenix' | 'shark' | 'croc'

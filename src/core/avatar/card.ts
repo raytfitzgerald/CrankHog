@@ -1,4 +1,4 @@
-import { HAIR_COLOURS, resolveBody, resolveLook, SKIN_TONES, SLOTS, type BodyLook, type Look, type Outfit, type Sex } from '../wardrobe'
+import { HAIR_COLOURS, itemById, resolveBody, resolveLook, SKIN_TONES, SLOTS, type BodyLook, type Look, type Outfit, type Sex } from '../wardrobe'
 
 // The avatar as friends get it: what the rider wears and their body, as the
 // ids the wardrobe keeps (never colours or words: a pet's name stays on the
@@ -47,7 +47,13 @@ export function readAvatar(raw: unknown): AvatarCard | null {
 
 export const cardBody = (card: AvatarCard): BodyLook => resolveBody({ sex: card.sex, skin: card.skin, hair: card.hair })
 
-/** The look to draw for a card (the default rider when there's none). */
-export function cardLook(card: AvatarCard | null, accent: string): Look {
-  return card ? resolveLook(card.outfit, accent, cardBody(card)) : resolveLook({}, accent)
+/**
+ * The look to draw for a card (the default rider when there's none). On the iPhone (`phone`), anything behind a secret
+ * the iPhone never has (the shop's secret rider, catalog.ts `secret`) is worn as that slot's default, as the rider's
+ * own would be there.
+ */
+export function cardLook(card: AvatarCard | null, accent: string, opts: { phone?: boolean } = {}): Look {
+  if (!card) return resolveLook({}, accent)
+  const outfit = opts.phone ? Object.fromEntries(Object.entries(card.outfit).filter(([, id]) => !itemById(id)?.secret)) : card.outfit
+  return resolveLook(outfit, accent, cardBody(card))
 }

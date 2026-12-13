@@ -161,7 +161,8 @@ export function computeUnlocks(input: UnlockInput): Unlocks {
   const unlocked = new Set<string>()
   const progress: Record<string, Progress> = {}
   for (const item of CATALOG) {
-    const s = item.unlock.kind === 'bought' ? { open: input.bought?.has(item.id) ?? false, progress: null } : standing(item.unlock)
+    // a bought item behind a secret opens only once that's found too (never on the iPhone, which leaves the secret out)
+    const s = item.unlock.kind === 'bought' ? { open: (input.bought?.has(item.id) ?? false) && (!item.secret || input.secrets.includes(item.secret)), progress: null } : standing(item.unlock)
     if (s.open) unlocked.add(item.id)
     else if (s.progress) progress[item.id] = s.progress
   }

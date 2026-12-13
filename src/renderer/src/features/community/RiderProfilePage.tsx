@@ -9,7 +9,7 @@ import type { Levels } from '@core/progression/bands'
 import { OLDER_RIDE_KIND, type FeedActivity } from '@core/community/activity'
 import { hasBlockedWords } from '@core/community/filter'
 import { moodFromForm } from '@core/avatar/animate'
-import { cardLook, type AvatarCard } from '@core/avatar/card'
+import { type AvatarCard } from '@core/avatar/card'
 import { petCalled } from '@core/wardrobe'
 import { CURVE_DURATIONS, formWord, type ProfileCard } from '@core/community/profile-card'
 import { METRIC_LABEL, coffeeOwed, currentDuel, duelOutcome, headToHead, hillBoard, type Duel, type DuelScore } from '@core/community/social'
@@ -35,7 +35,8 @@ import { formatDurationShort } from '../../ui/format'
 import { useNow } from '../../ui/useNow'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
 import { useRide } from '../../stores/ride'
-import { useWardrobe, WARDROBE_ACCENT } from '../../wardrobe/store'
+import { useWardrobe } from '../../wardrobe/store'
+import { friendLook } from '../../wardrobe/friend-look'
 import { AvatarStage } from '../avatar/AvatarStage'
 import { WaveButton } from './WaveButton'
 import { WatchButton } from '../watch/WatchButton'
@@ -274,7 +275,7 @@ function Page({ back, children }: { back: React.ReactNode; children: React.React
 /** The look to draw for this profile: your own as you wear it now, a friend's from the avatar they put up. */
 function useProfileLook(mine: boolean, avatar: AvatarCard | null | undefined) {
   const myLook = useWardrobe((s) => s.look)
-  const theirs = useMemo(() => cardLook(avatar ?? null, WARDROBE_ACCENT), [avatar])
+  const theirs = useMemo(() => friendLook(avatar ?? null), [avatar])
   return mine ? myLook : theirs
 }
 

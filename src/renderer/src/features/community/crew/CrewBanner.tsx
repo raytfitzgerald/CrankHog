@@ -9,7 +9,7 @@
 // (`avatar.view`), flipped with the little button in the corner.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AvatarClock } from '@core/avatar/animate'
-import { cardLook, type AvatarCard } from '@core/avatar/card'
+import { type AvatarCard } from '@core/avatar/card'
 import { nightAt, SKY, SKY_LIGHTS } from '@core/avatar/figure'
 import { daysOut } from '@core/crew-race/card'
 import { BANNER_G, BANNER_H, BANNER_HEAD_TOP, BANNER_W, BEAM_BOX, bannerSpots, drawCrewBanner } from '@core/crew-race/scenes'
@@ -18,7 +18,7 @@ import { patchSettings, useSettings } from '../../../stores/settings'
 import { cn } from '../../../ui/cn'
 import { useNow } from '../../../ui/useNow'
 import { useReducedMotion } from '../../../ui/use-reduced-motion'
-import { WARDROBE_ACCENT } from '../../../wardrobe/store'
+import { friendLook } from '../../../wardrobe/friend-look'
 import type { BannerRider, CrewBanner3D } from './crew-banner-3d'
 import { quietly } from '../../../app/stale-build'
 import { onFrame, paintArt, seedOf } from './figure-loop'
@@ -78,7 +78,7 @@ export function CrewBanner({
   const ids = shown.map((r) => r.userId).join('|')
   // whether a race is set (the race itself is a new object on every poll of the crew's page)
   const racing = !!race
-  const looks = useMemo(() => shown.map((r) => cardLook(avatars.get(r.userId) ?? null, WARDROBE_ACCENT)), [ids, avatars]) // eslint-disable-line react-hooks/exhaustive-deps
+  const looks = useMemo(() => shown.map((r) => friendLook(avatars.get(r.userId) ?? null)), [ids, avatars]) // eslint-disable-line react-hooks/exhaustive-deps
   const night = nightAt(new Date(now))
   // each crew-mate's own avatar clock (core/avatar/animate.ts), kept by id as the crew changes
   const [clocks] = useState(() => new Map<string, AvatarClock>())

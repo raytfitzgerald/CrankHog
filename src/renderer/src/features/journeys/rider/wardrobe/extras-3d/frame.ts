@@ -11,6 +11,7 @@ import { EYES, type RiderRig } from '../../rider-rig'
 import { COSTUME_ITEMS } from './costumes'
 import { ITEMS } from './items'
 import { Particles } from './kit'
+import { RIDERS } from './riders'
 import { RoadBehind } from './road-behind'
 
 type V3 = THREE.Vector3
@@ -43,6 +44,8 @@ export interface Kx {
   /** Rest axes, origin at spine_03. */
   back: THREE.Group
   pelvis: THREE.Group
+  /** Rest axes, origin at the right hand's wrist (in the rest pose's T, the fingers point down -X, the palm down). */
+  hand: THREE.Group
   bike: THREE.Group
   /** The eyes in the head's frame, the helmet's top over the head's middle, the back's surface in the spine's frame. */
   eyes: V3
@@ -78,6 +81,13 @@ export interface Built {
   aura?: boolean
   /** Frees what it keeps off `objs` (materials for parts it makes again, which may be on nothing when it goes). */
   dispose?: () => void
+  /**
+   * Poses the rig after its own pose, every frame, even when held still under Reduce Motion (the arm holding the foam
+   * finger up): rotations only, through the rig's `reach`, never a bone scaled. `t` is the animation clock.
+   */
+  pose?: (t: number) => void
+  /** Settles once what it shows has loaded (a photo), for a still taken at once (rider-still.ts). */
+  ready?: Promise<void>
 }
 
 export interface Item3 {
@@ -98,7 +108,9 @@ export function freeBuilt(b: Built): void {
 
 /**
  * The ids of the extras a look wears (none of the Nones), then a shop costume's props (costumes.ts): `jersey.<costume>`,
- * and its headgear, `jersey.<costume>.hat`, only with no hat from the hat slot.
+ * and its headgear, `jersey.<costume>.hat`, only with no hat from the hat slot; and the pieces a rider from the shop
+ * puts on the head (riders.ts: the skeleton's jaw, the hog's snout and ears, the secret rider's photo head), keyed by
+ * its jersey's id.
  */
 export function extraIds(look: Look): string[] {
   const ids = EXTRA_SLOTS.map((s) => look[s].kind)
@@ -110,11 +122,13 @@ export function extraIds(look: Look): string[] {
     if (id in COSTUME_ITEMS) ids.push(id)
     if (costumeHat(look) && `${id}.hat` in COSTUME_ITEMS) ids.push(`${id}.hat`)
   }
+  const rider = `jersey.${look.jersey.pattern}`
+  if (rider in RIDERS) ids.push(rider)
   return ids
 }
 
 /** An extra's model, or a costume's props. */
-const itemFor = (id: string): Item3 | undefined => ITEMS[id] ?? COSTUME_ITEMS[id]
+const itemFor = (id: string): Item3 | undefined => ITEMS[id] ?? COSTUME_ITEMS[id] ?? RIDERS[id]
 
 /** Whether an item walks or streams: it moves only while the rider rolls. */
 const rolls = (id: string): boolean => id.startsWith('pet.') || id.startsWith('trail.')
@@ -136,6 +150,7 @@ export class Extras3D {
     const headF = new THREE.Group()
     const backF = new THREE.Group()
     const pelF = new THREE.Group()
+    const handF = new THREE.Group()
     let skinned: THREE.SkinnedMesh | null = null
     rig.root.traverse((o) => {
       if ((o as THREE.SkinnedMesh).isSkinnedMesh) skinned ??= o as THREE.SkinnedMesh
@@ -156,6 +171,7 @@ export class Extras3D {
       const spine = rig.bone('spine_03')
       spine.getWorldPosition(backF.position)
       rig.bone('pelvis').getWorldPosition(pelF.position)
+      rig.bone('hand_r').getWorldPosition(handF.position)
       const chest = backF.position.clone()
       // the back's surface at the chest, from the body's own shape
       if (skinned) {
@@ -173,10 +189,11 @@ export class Extras3D {
       const e = EYES[rig.sex]
       eyes = new THREE.Vector3(e.x, e.y, e.z).sub(rig.headCentre).setX(e.x)
       if (rig.helmetObject) helmTop = new THREE.Box3().setFromObject(rig.helmetObject).max.y - rig.headCentre.y
-      rig.root.add(headF, backF, pelF)
+      rig.root.add(headF, backF, pelF, handF)
       rig.bone('Head').attach(headF)
       spine.attach(backF)
       rig.bone('pelvis').attach(pelF)
+      rig.bone('hand_r').attach(handF)
       bones.forEach((b, i) => b.quaternion.copy(pose[i]!))
       rig.model.position.copy(body)
       rig.root.updateMatrixWorld(true)
@@ -189,6 +206,7 @@ export class Extras3D {
       head: headF,
       back: backF,
       pelvis: pelF,
+      hand: handF,
       bike: rig.bikeGroup,
       eyes,
       helmTop,
@@ -253,6 +271,11 @@ export class Extras3D {
   /** The pets riding on the bike, held where they sit whatever their walk would do. */
   private readonly seated = new Set<THREE.Object3D>()
 
+  /** Settles once everything worn has loaded what it shows (a photo head), for a still taken at once. */
+  get ready(): Promise<void> {
+    return Promise.all(this.worn.map((id) => this.built.get(id)?.ready)).then(() => undefined)
+  }
+
   /** Whether anything is worn. */
   get wearing(): boolean {
     return this.worn.length > 0
@@ -295,6 +318,8 @@ export class Extras3D {
     for (const id of this.worn) {
       const b = this.built.get(id)
       if (!b) continue
+      // a pose goes on every frame, after the rig's own: the rig poses itself afresh each frame
+      b.pose?.(this.clock)
       if (!frozen) b.update?.(rolls(id) ? this.rolled : this.clock, ride.still ? 0 : dt)
       for (const o of b.objs) if (this.seated.has(o)) o.position.set(0, 0, 0)
       // a trail streams only while rolling, and never under Reduce Motion; its light stays in the scene at nothing, as
@@ -418,7 +443,7 @@ export class Extras3D {
     const k = this.k
     for (const b of this.built.values()) freeBuilt(b)
     this.built.clear()
-    for (const f of [k.head, k.back, k.pelvis]) f.removeFromParent()
+    for (const f of [k.head, k.back, k.pelvis, k.hand]) f.removeFromParent()
     k.scene.removeFromParent()
     disposeTree(k.scene)
     this.glow.dispose()

@@ -3,13 +3,14 @@
 // back, hats on top), the solid layers outlined in Night, then laid over the
 // frame in two goes, behind the sprite and in front of it. With nothing extra
 // worn nothing is drawn, so the default rider is the road's old rider.
-import { costumeHat, petRides, shopCostume, type Look } from '../../wardrobe'
+import { BONE, costumeHat, petRides, shopCostume, type Look } from '../../wardrobe'
 import { alpha } from '../color'
 import type { Raster } from '../raster'
 import type { Sprite } from '../sprites'
+import { sleeveColour } from '../sprites-wardrobe'
 import { bodyMap, COSTUME_PROPS } from './costume'
 import { layOver, type Pen } from './pen'
-import { BACKS, BITS, FACES, HATS, WHEELS } from './rider'
+import { BACKS, BITS, FACES, FOAM_ELBOW, HATS, WHEELS } from './rider'
 import { HATCH_S, HIP, SHOULDER, STAND_BACK, STAND_HEAD, STAND_HIP, STAND_SHOULDER, type Moment } from './shared'
 import { AURAS, followersOfRidingPet, hatching, PETS, TRAILS } from './world'
 import { goldGlint } from './bikes'
@@ -31,12 +32,13 @@ export interface ExtrasPose {
   shoulder?: readonly [number, number]
 }
 
-/** Whether a look wears anything the sprite doesn't draw itself. */
+/** Whether a look wears anything the sprite doesn't draw itself (the skeleton's jaw rattles round it too). */
 export function wearsExtras(look: Look, m?: Pick<Moment, 'hatchS'>): boolean {
   return (
     (m?.hatchS !== undefined && m.hatchS !== null) ||
     // a shop costume's props (extras/costume.ts)
     shopCostume(look.jersey) !== null ||
+    look.jersey.pattern === 'skeleton' ||
     look.hat.kind !== 'none' ||
     look.face.kind !== 'none' ||
     look.back.kind !== 'none' ||
@@ -88,13 +90,39 @@ export function drawExtras(pen: Pen, look: Look, pose: ExtrasPose, m: Moment, sp
   }
   pen.attach()
   if (wheels.kind !== 'none') WHEELS[wheels.kind](pen, m, wheels.grow ?? 0)
+  if (bits.kind === 'foam-finger') {
+    // held up off the bars in the near hand, the arm going with the shoulders when the rider stands
+    pen.attach(head[0], head[1])
+    pen.use('front')
+    pen.line(SHOULDER[0], SHOULDER[1], FOAM_ELBOW[0], FOAM_ELBOW[1], sleeveColour(look), 2)
+  }
   if (bits.kind !== 'none') BITS[bits.kind](pen, m, bits.grow ?? 0)
   if (look.bike.frame === 'gold') goldGlint(pen, m)
   pen.attach()
   pen.attach(head[0], head[1])
+  if (look.jersey.pattern === 'skeleton') skullJaw(pen, m)
   if (face.kind !== 'none') FACES[face.kind](pen, m, face.grow ?? 0)
   if (hat.kind !== 'none') HATS[hat.kind](pen, m, hat.grow ?? 0)
   pen.outline()
+}
+
+/**
+ * The skeleton's jaw, rattling on the bumps: now and then while riding (every few seconds, on a loop on the Wardrobe)
+ * it chatters open and shut for a moment, a pixel down off the skull. Shut, the sprite's own teeth show; never under
+ * Reduce Motion.
+ */
+export function jawOpen(m: Moment): boolean {
+  if (m.still || !(m.moving || m.preview)) return false
+  const c = m.t % (m.preview ? 20 : 40)
+  return c < 8 && c % 4 < 2
+}
+
+function skullJaw(pen: Pen, m: Moment): void {
+  if (!jawOpen(m)) return
+  pen.use('fx')
+  // the mouth open under the teeth, the jaw a pixel lower
+  pen.rect(8, -31, 4, 1, '#1b1d22')
+  pen.rect(8, -30, 4, 1, BONE)
 }
 
 /** The layers that go behind the rider, laid over a frame with the rider's wheels touching at (X, Y). */

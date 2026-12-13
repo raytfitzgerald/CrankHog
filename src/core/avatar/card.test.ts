@@ -31,4 +31,12 @@ describe('the avatar friends get', () => {
   it('draws the default rider for no avatar at all', () => {
     expect(cardLook(null, '#1e59cd')).toEqual(resolveLook({}, '#1e59cd'))
   })
+
+  it('never draws the shop’s secret rider in the iPhone build, as the rider’s own never is there', () => {
+    const card = avatarCard({ ...DEFAULT_OUTFIT, jersey: 'jersey.clav', hat: 'hat.duck' }, { sex: 'male', skin: 'peach', hair: 'dark-brown' })
+    expect(cardLook(card, '#1e59cd').jersey.pattern).toBe('clav')
+    const phone = cardLook(card, '#1e59cd', { phone: true })
+    expect(phone.jersey).toEqual(resolveLook(DEFAULT_OUTFIT, '#1e59cd').jersey)
+    expect(phone.hat.kind).toBe('duck')
+  })
 })

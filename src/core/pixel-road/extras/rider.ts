@@ -4,7 +4,7 @@
 // standing on the pedals), each reacting to the ride where its card says so.
 import type { BackKind, BitsKind, FaceKind, HatKind, WheelsKind } from '../../wardrobe'
 import { bez, fade, lerp, mhash, rad, type Pen, type Vec } from './pen'
-import { ART, BACK_N, BACK_U, C, CUP, FRONT, overFtp, REAR, SWORD_DIR, SWORD_G, backAt, strap, sword, tinyText, wing, type Moment } from './shared'
+import { ART, BACK_N, BACK_U, BEANIE, BEANIE_ROWS, C, CUP, DUCK, FRONT, overFtp, REAR, SWORD_DIR, SWORD_G, backAt, strap, sword, tinyText, wing, type Moment } from './shared'
 
 type Draw = (g: Pen, m: Moment, grow: number) => void
 
@@ -20,6 +20,35 @@ export const HATS: Readonly<Record<Exclude<HatKind, 'none'>, Draw>> = {
     g.use('fx')
     g.dot(Math.round(10.6 + roll), -38, C.ink)
     g.dot(Math.round(13.6 + roll), Math.round(-36.8 + Math.abs(roll) * 0.6), C.ink)
+  },
+  // the shop's rubber duck, sitting on the helmet's crown facing down the road: it rocks on every bump, settling when still
+  duck(g, m) {
+    const wob = m.still ? 0 : Math.round(Math.sin(m.t * (m.moving || m.preview ? 0.9 : 0.3)) * (m.moving || m.preview ? 1.2 : 0.6))
+    const hop = !m.still && (m.moving || m.preview) && m.t % 18 < 3 ? -1 : 0
+    g.use('front')
+    // row by row, the head leaning further than the body, so it rocks rather than slides
+    ART.duckHat.forEach((row, j) => g.art([row], DUCK, 9 + (j < 4 ? wob : Math.round(wob / 2)), -46 + j + hop, 4, 0))
+  },
+  // the shop's propeller beanie, pulled over the helmet: stripes all the way up, a button, and a big propeller that spins
+  // faster the faster the rider goes (idling round when they stop)
+  beanie(g, m) {
+    g.use('front')
+    BEANIE_ROWS.forEach(([y, w], i) => g.rect(9 - w, y, 2 * w + 1, 1, i === BEANIE_ROWS.length - 1 ? BEANIE.band : BEANIE.stripes[i % BEANIE.stripes.length]!))
+    g.dot(9, -43, BEANIE.button)
+    g.rect(9, -45, 1, 2, C.dark)
+    const rate = m.preview ? 0.6 : m.moving ? Math.max(0.15, Math.min(1.2, m.speedKmh / 30)) * 0.7 : 0.08
+    const pose = m.still ? 0 : Math.floor(m.t * rate) % 4
+    const hub: Vec = [9, -46]
+    // two blades, red and blue, seen a little from above: flat across, turning, end on, turning back
+    const reach = [6, 4, 1, 4][pose]!
+    const tip = [0, 1, 0, -1][pose]!
+    g.line(hub[0] - reach, hub[1] - tip, hub[0] - 1, hub[1], BEANIE.blades[0], 1)
+    g.line(hub[0] + 1, hub[1], hub[0] + reach, hub[1] + tip, BEANIE.blades[1], 1)
+    if (reach > 3) {
+      g.dot(hub[0] - reach + 1, hub[1] - tip + (tip ? 0 : 1), BEANIE.blades[0])
+      g.dot(hub[0] + reach - 1, hub[1] + tip - (tip ? 0 : 1), BEANIE.blades[1])
+    }
+    g.dot(hub[0], hub[1], BEANIE.button)
   },
   cappuccino(g, m) {
     g.use('front')
@@ -231,7 +260,76 @@ const CRACK: readonly Vec[] = [
   [3, 2],
 ]
 
+/** The shop's superhero cape: purple, its folds deeper, the gold of its collar and emblem, the emblem's bolt. */
+export const HERO_CAPE = { cloth: '#5b2fa8', fold: '#3d1d78', gold: '#f2c230', bolt: '#c8102e' } as const
+
+/**
+ * The shop's superhero cape, from a stand-up gold collar: longer than the minutes ladder's and cut in three points,
+ * with a gold emblem and its bolt half way down. Slow, it hangs toward the back wheel and barely stirs; the faster the
+ * rider goes the further it streams out level behind them and the harder it billows (on the Wardrobe, at full tilt).
+ */
+function heroCape(g: Pen, m: Moment): void {
+  const k = m.preview ? 1 : Math.max(0.15, Math.min(1.5, m.speedKmh / 32))
+  const len = 17 + 13 * Math.min(1.2, k)
+  const droop = (1 - Math.min(1, k)) * 10
+  const phase = m.t * (0.45 + 0.45 * Math.min(1.5, k))
+  const at = (u: number, across: number): Vec => {
+    const w = Math.sin(phase - u * 3.6) * 1.9 * k * u
+    return [3 - len * u, -33 + droop * u ** 1.5 + w + across * (7 + 5 * u)]
+  }
+  const top: Vec[] = [0, 0.25, 0.5, 0.75, 1].map((u) => at(u, 0))
+  // the trailing edge in three points, then the hem back to the small of the back
+  const tail: Vec[] = [0, 0.18, 0.34, 0.5, 0.66, 0.82, 1].map((q, i) => {
+    const p = at(1, q)
+    return [p[0] - (i % 2 ? 0 : 4), p[1]]
+  })
+  const hem: Vec[] = [0.75, 0.5, 0.25].map((u) => at(u, 1))
+  g.use('back')
+  g.poly([...top, ...tail, ...hem, [-1, -23], [2, -26]], (x, y) => {
+    // the far half of the cloth in its folds' shade, along the length
+    const u = Math.max(0, Math.min(1, (3 - x) / len))
+    const mid = at(u, 0.55)[1]
+    return y > mid ? HERO_CAPE.fold : HERO_CAPE.cloth
+  })
+  // two folds running back
+  for (const q of [0.3, 0.75]) g.path([0.15, 0.45, 0.8].map((u) => at(u, q)), HERO_CAPE.fold, 1)
+  // the emblem: a gold diamond with the bolt across it
+  const e = at(0.5, 0.42)
+  g.poly(
+    [
+      [e[0], e[1] - 3],
+      [e[0] + 3, e[1]],
+      [e[0], e[1] + 3],
+      [e[0] - 3, e[1]],
+    ],
+    HERO_CAPE.gold,
+  )
+  g.path(
+    [
+      [e[0] + 1, e[1] - 2],
+      [e[0] - 1, e[1]],
+      [e[0] + 1, e[1]],
+      [e[0] - 1, e[1] + 2],
+    ],
+    HERO_CAPE.bolt,
+    1,
+  )
+  // the stand-up collar behind the neck
+  g.poly(
+    [
+      [1, -33],
+      [5, -33],
+      [4, -36],
+      [1, -37],
+    ],
+    HERO_CAPE.gold,
+  )
+  g.use('fx')
+  g.dot(5, -31, HERO_CAPE.gold)
+}
+
 export const BACKS: Readonly<Record<Exclude<BackKind, 'none'>, Draw>> = {
+  'hero-cape': heroCape,
   bat(g) {
     // a wooden bat, the knob under the hip and the fat end over the shoulder
     const K = backAt(-0.45, 3)
@@ -432,7 +530,50 @@ export const BACKS: Readonly<Record<Exclude<BackKind, 'none'>, Draw>> = {
   },
 }
 
+/** The shop's giant foam finger: the foam, its shadow side, and the "1" on it. */
+export const FOAM = { foam: '#ffd23f', shade: '#e0a81e', print: '#1b2a4a' } as const
+/** Where the arm holding it up bends, seated (compose.ts draws the sleeve up to here from the shoulder). */
+export const FOAM_ELBOW: Vec = [15, -29]
+/** The forearm, from the elbow to the wrist, held up. */
+const FOAM_FOREARM: Vec = [2.5, -7]
+
+/**
+ * How far the foam finger is waved over, radians, now: held up and still, waved side to side for a couple of seconds
+ * now and then while riding (every 6 s or so), and on a loop on the Wardrobe; never under Reduce Motion.
+ */
+export function foamWave(m: Moment): number {
+  if (m.still) return 0
+  const cycle = m.preview ? 24 : 60
+  const on = m.preview ? 16 : 14
+  const c = m.t % cycle
+  return c < on ? Math.sin((c / on) * Math.PI * 4) * 0.5 : 0
+}
+
+/** The foam finger up off the bars: the foam sleeve over the forearm, the mitt, and the finger pointing at the sky. */
+function foamFinger(g: Pen, m: Moment): void {
+  const a = foamWave(m)
+  const [fx, fy] = FOAM_FOREARM
+  const len = Math.hypot(fx, fy)
+  const d: Vec = [(fx * Math.cos(a) - fy * Math.sin(a)) / len, (fx * Math.sin(a) + fy * Math.cos(a)) / len]
+  const n: Vec = [-d[1], d[0]]
+  const E = FOAM_ELBOW
+  const P = (u: number, v: number): Vec => [E[0] + d[0] * u + n[0] * v, E[1] + d[1] * u + n[1] * v]
+  g.use('front')
+  // the sleeve, the mitt round the fist, the finger, the thumb tucked in
+  g.taper([P(1, 0), P(len, 0)], FOAM.foam, 2.6, 3.4)
+  g.poly([P(len - 1, -2.6), P(len + 4.5, -2.6), P(len + 5.5, -1), P(len + 5.5, 2.6), P(len - 1, 2.6)], (x, y) => {
+    const v = (x - E[0]) * n[0] + (y - E[1]) * n[1]
+    return v < -1.2 ? FOAM.shade : FOAM.foam
+  })
+  g.taper([P(len + 4, 1), P(len + 11, 1.2)], FOAM.foam, 2.2, 2)
+  g.use('fx')
+  // a "1" printed up the mitt
+  g.line(...P(len + 0.5, 0), ...P(len + 3.5, 0), FOAM.print, 1)
+  g.dot(...P(len + 3, -1), FOAM.print)
+}
+
 export const BITS: Readonly<Record<Exclude<BitsKind, 'none'>, Draw>> = {
+  'foam-finger': foamFinger,
   plate67(g) {
     // a race plate zip-tied to the front of the bars
     g.use('front')

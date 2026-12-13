@@ -8,7 +8,7 @@
 // (hx, hy) is the middle of the face (it's 11 across each way, the helmet's top
 // 19 above); `U(o)` is the row `o` up the body from the feet (shoulders 46, the
 // hem 25).
-import { darken, shopCostume, type JerseyLook, type Look } from '../wardrobe'
+import { BONE, darken, HIDE, shopCostume, SNOUT, SUIT, type JerseyLook, type Look } from '../wardrobe'
 import { hex, type Pixel } from '../pixel-road/color'
 import { mhash } from '../pixel-road/extras/pen'
 import type { Art } from './art'
@@ -108,6 +108,44 @@ export function drawBackExtra(a: Art, look: Look, cx: number, U: (o: number) => 
       a.ellipse(cx, U(36), 14, 13, P('#2f4f24'), (x, y) => (x + y) % 5 === 0)
       for (const d of [-1, 1]) a.line(cx + d * 14, U(28), cx + d * 14, U(44), P('#c9b37a'), 1)
       return
+    case 'hero-cape': {
+      // the shop's superhero cape: purple, cut in three points at the hem, a gold collar standing up behind the neck,
+      // and from behind its emblem, a gold diamond with the bolt across it
+      const w = Math.round(Math.sin(t * 0.7) * 1.5)
+      const cloth = P('#5b2fa8')
+      a.poly(
+        [
+          [cx - 11, U(47)],
+          [cx + 11, U(47)],
+          [cx + 18 + w, U(2)],
+          [cx + 11, U(7)],
+          [cx + 6 + w, U(1)],
+          [cx, U(6)],
+          [cx - 6 + w, U(1)],
+          [cx - 11, U(7)],
+          [cx - 18 + w, U(2)],
+        ],
+        back ? cloth : P('#3d1d78'),
+      )
+      if (back) {
+        const y = U(32)
+        a.poly(
+          [
+            [cx, y - 6],
+            [cx + 6, y],
+            [cx, y + 6],
+            [cx - 6, y],
+          ],
+          C.gold,
+        )
+        a.line(cx + 2, y - 4, cx - 2, y, P('#c8102e'), 2)
+        a.line(cx - 2, y, cx + 2, y, P('#c8102e'), 1)
+        a.line(cx + 2, y, cx - 2, y + 4, P('#c8102e'), 2)
+      }
+      // the collar, either side of the neck
+      for (const d of [-1, 1]) a.poly([[cx + d * 5, U(46)], [cx + d * 11, U(46)], [cx + d * 10, U(52)], [cx + d * 6, U(51)]], C.gold)
+      return
+    }
     case 'cape': {
       const w = Math.sin(t * 0.7) * 1.5
       a.poly(
@@ -301,6 +339,21 @@ export function drawHatExtra(a: Art, look: Look, hx: number, hy: number, t = 0):
       }
       return
     }
+    case 'duck': {
+      // the shop's rubber duck, sitting on the helmet's crown and looking out at you
+      const wob = Math.round(Math.sin(t * 0.9))
+      a.ellipse(hx, top - 3, 9, 5, DUCK.y)
+      a.ellipse(hx, top, 8, 2, DUCK.d)
+      for (const d of [-1, 1]) a.ellipse(hx + d * 7, top - 3, 2, 3, DUCK.d)
+      a.ellipse(hx + wob, top - 11, 5, 5, DUCK.y)
+      a.ellipse(hx + wob, top - 9, 3, 1.5, DUCK.o)
+      for (const d of [-1, 1]) a.dot(hx + wob + d * 2, top - 13, C.ink)
+      return
+    }
+    case 'beanie':
+      // the shop's propeller beanie: its shape over the helmet here, its stripes after the helmet's details (drawHatOver)
+      beanie(a, hx, hy, t, false)
+      return
     case 'googly': {
       // the shop's googly eyes, stuck on the helmet's front over the real ones; the pupils wander
       const roll = Math.round(Math.sin(t * 0.9) * 1.4)
@@ -312,6 +365,53 @@ export function drawHatExtra(a: Art, look: Look, hx: number, hy: number, t = 0):
       return
     }
   }
+}
+
+/** The rubber duck's yellow, its shade and its beak. */
+const DUCK = { y: P('#ffd23f'), d: P('#e0a81e'), o: P('#ec7a1c') }
+const BEANIE_STRIPES = ['#e0383b', '#f2c230', '#2456c9', '#37b858'].map(P)
+
+/**
+ * The propeller beanie pulled down over the helmet to the brow, in stripes up to a button, a stalk and a propeller as
+ * wide as the helmet, turning with `t`. `stripes` paints the stripes over what the helmet's details put on it.
+ */
+function beanie(a: Art, hx: number, hy: number, t: number, stripes: boolean): void {
+  // the band round the brow, then two rows of each colour up to the crown
+  const stripe = (y: number) => (y >= hy - 7 ? -1 : Math.floor((hy - 8 - y) / 2) % BEANIE_STRIPES.length)
+  a.ellipse(hx, hy - 7, 14, 12.5, P('#1b2a4a'), (_x, y) => y <= hy - 6 && stripe(y) < 0)
+  BEANIE_STRIPES.forEach((c, i) => a.ellipse(hx, hy - 7, 14, 12.5, c, (_x, y) => y <= hy - 6 && stripe(y) === i))
+  if (stripes) return
+  const top = hy - 20
+  a.rect(hx - 1, top - 1, 3, 2, P('#f2c230'))
+  a.rect(hx, top - 4, 1, 3, P('#2a2f3c'))
+  const half = [14, 9, 2, 9][Math.floor(t * 0.3) % 4]!
+  a.rect(hx - half, top - 6, half, 2, C.red)
+  a.rect(hx + 1, top - 6, half, 2, P('#2456c9'))
+  a.rect(hx - 1, top - 6, 3, 2, P('#f2c230'))
+}
+
+/** What a hat paints over the helmet's details, inside the outline: the beanie's stripes. */
+export function drawHatOver(a: Art, look: Look, hx: number, hy: number, t = 0): void {
+  if (look.hat.kind === 'beanie') beanie(a, hx, hy, t, true)
+}
+
+/** The foam finger's foam, its shadow side and the "1" printed on it. */
+export const FOAM = { foam: P('#ffd23f'), shade: P('#e0a81e'), print: P('#1b2a4a') }
+
+/**
+ * The shop's giant foam finger on a hand at (x, y), the finger up (`lean` tips it over, -1 to 1, as the hand waves),
+ * the foam sleeve back down the forearm from `el`. Drawn in place of the hand, on the arms' layer.
+ */
+export function foamFinger(a: Art, el: readonly [number, number], x: number, y: number, lean: number): void {
+  a.line(el[0], el[1], x, y, FOAM.foam, 4)
+  a.rect(x - 3, y - 3, 7, 7, FOAM.foam)
+  a.rect(x + 2, y - 2, 2, 5, FOAM.shade)
+  const tip: [number, number] = [x + lean * 5, y - 17]
+  a.line(x, y - 3, tip[0], tip[1], FOAM.foam, 3)
+  a.rect(x - 3, y + 1, 2, 2, FOAM.shade)
+  // a "1" on the mitt
+  a.rect(x, y - 2, 1, 4, FOAM.print)
+  a.dot(x - 1, y - 1, FOAM.print)
 }
 
 /** The beard and the mullet are shapes (outlined with the head); everything else on the face goes on after it. */
@@ -402,6 +502,18 @@ export function costumeAt(j: JerseyLook, x: number, o: number, arm: boolean, ski
       if (o >= 43 && X <= 2) return x === 0 ? C.ink : P('#c8102e')
       if (o >= 27 && X <= (o - 25) * 0.33) return x === 0 && o % 3 === 0 ? C.ink : P('#f4f4f0')
       return P('#15161a')
+    case 'skeleton': {
+      // the black suit: the breastbone, ribs either side of it, the pelvis's rim; bare bone arms
+      if (arm) return P(BONE)
+      if (o === 26 && X >= 2 && X <= 7) return P(BONE)
+      if (x === 0 && o >= 30 && o <= 44) return P(BONE)
+      if (o >= 31 && o <= 43 && X >= 2 && X <= 8 - Math.max(0, 37 - o) * 0.25 && (o - X * 0.3 - 31) % 3 < 1) return P(BONE)
+      return P(SUIT)
+    }
+    case 'hog-rider':
+      // the hog's hide, its belly the snout's tan
+      if (arm) return P(HIDE)
+      return X <= 5 - (o > 38 ? o - 38 : 0) && o <= 41 ? P(SNOUT) : P(HIDE)
     case 'surcoat':
       if (arm) return (x + o) % 2 ? P('#b9c0c8') : P('#6d747c')
       if (o === 26 || o === 27) return P('#5a3a1e')
