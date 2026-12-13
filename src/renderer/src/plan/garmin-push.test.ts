@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CrankHogBridge } from '@shared/ipc/contract'
 import type { ScheduledWorkout } from '@core/workout/schedule'
 import { db } from '../db/db'
-import { followGarmin, sendToGarmin } from './garmin-push'
+import { autoSendWeek, followGarmin, sendToGarmin } from './garmin-push'
+import { settingsStore } from '../stores/settings'
 
 const invoke = vi.fn()
 
@@ -26,6 +27,7 @@ beforeEach(async () => {
     if (channel !== 'garmin') throw new Error(channel)
     if (req.op === 'sendWorkout') return { ok: true, data: { workoutId: 42, scheduleId: 7 } }
     if (req.op === 'removeWorkout') return { ok: true, data: { removed: true } }
+    if (req.op === 'status') return { ok: true, data: { connected: true, permissions: ['ACTIVITY_EXPORT', 'WORKOUT_IMPORT'], connectedAt: 0 } }
     return { ok: false, error: 'no' }
   })
 })
@@ -64,5 +66,24 @@ describe('followGarmin', () => {
     await followGarmin({ moved: [{ entryId: 'e1', workoutId: 41 }], removed: [{ workoutId: 9 }] })
     expect(sent()[0]).toMatchObject({ replace: 41 })
     expect(invoke.mock.calls.some(([, r]) => (r as { op: string; workoutId?: number }).op === 'removeWorkout' && (r as { workoutId: number }).workoutId === 9)).toBe(true)
+  })
+})
+
+describe('autoSendWeek', () => {
+  const NOW = new Date(2026, 11, 18, 9).getTime()
+  it('sends the coming week’s sessions with steps that aren’t there yet, and nothing while it’s off', async () => {
+    await db().schedule.bulkPut([
+      { ...ride, id: 'in-week', date: '2026-12-20' },
+      { ...ride, id: 'sent', date: '2026-12-19', garminWorkoutId: 5 },
+      { ...ride, id: 'too-far', date: '2026-12-26' },
+      { ...ride, id: 'from-icu', date: '2026-12-21', source: 'intervals' },
+      { ...ride, id: 'no-steps', date: '2026-12-22', workout: null, sport: 'run', session: { durationS: 1800 } },
+    ])
+    expect(await autoSendWeek(NOW)).toBe(0)
+    expect(sent()).toEqual([])
+    settingsStore.setState({ garmin: { autoSend: true } } as never)
+    expect(await autoSendWeek(NOW)).toBe(1)
+    expect(sent().map((c) => c.date)).toEqual(['2026-12-20'])
+    expect((await db().schedule.get('in-week'))?.garminWorkoutId).toBe(42)
   })
 })

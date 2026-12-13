@@ -9,12 +9,14 @@
 // agreement §4.5; the notice is in the planned workout dialog).
 import { garminBikeWorkout, garminSessionWorkout, type GarminWorkoutResult } from '@core/workout/garmin-workout'
 import { parseSession } from '@core/multisport/parse'
-import { entrySport, type GarminChanges } from '@core/workout/schedule'
+import { addDays, dateKey, entrySport, type GarminChanges } from '@core/workout/schedule'
 import { currentFtp, DEFAULT_FTP_W } from '../db/athlete-repo'
 import { db } from '../db/db'
 import { bridge } from '../platform/bridge'
 import { getWorkout } from '../workouts/library'
 import { getSessionWorkout, sessionSteps, sessionThresholds } from '../workouts/sessions-repo'
+import { cloudStore } from '../cloud/runtime'
+import { settingsStore } from '../stores/settings'
 
 async function garmin<T>(op: { op: 'status' } | { op: 'sendWorkout'; workout: Record<string, unknown>; date: string; replace?: number } | { op: 'removeWorkout'; workoutId: number }): Promise<T> {
   const r = await bridge().invoke('garmin', op)
@@ -81,5 +83,60 @@ export async function followGarmin(changes: GarminChanges): Promise<void> {
     } catch {
       // as above
     }
+  }
+}
+
+/** How far ahead the automatic send looks: today and the six days after. */
+export const AUTO_SEND_DAYS = 7
+
+/**
+ * With Settings → Connections → Garmin Connect → Send my week on (`garmin.autoSend`): sends each planned session of
+ * the coming week that has steps and isn't there yet. One that can't go (no steps, another sport) is passed over
+ * without asking Garmin; a send that fails waits for the next run. Sessions imported from intervals.icu stay out
+ * (intervals.icu may be putting them on the watch already). Returns how many went.
+ */
+export async function autoSendWeek(now = Date.now()): Promise<number> {
+  if (!settingsStore.getState().garmin.autoSend || !(await garminTakesWorkouts())) return 0
+  const from = dateKey(now)
+  const to = addDays(from, AUTO_SEND_DAYS - 1)
+  const due = (await db().schedule.where('date').between(from, to, true, true).toArray()).filter((e) => !e.garminWorkoutId && e.source !== 'intervals')
+  let sent = 0
+  for (const e of due) {
+    if (!(await garminWorkoutFor(e.id)).ok) continue
+    try {
+      await sendToGarmin(e.id)
+      sent++
+    } catch {
+      // offline, Garmin busy or refusing: the next run tries again
+    }
+  }
+  return sent
+}
+
+/** How often the automatic send looks again while the app is open (only sessions not sent yet cost a call). */
+const AUTO_SEND_EVERY_MS = 30 * 60_000
+let autoRunning: Promise<number> | null = null
+const runAutoSend = () => {
+  autoRunning ??= autoSendWeek()
+    .catch(() => 0)
+    .finally(() => {
+      autoRunning = null
+    })
+  return autoRunning
+}
+
+/** While signed in: at launch, when the switch goes on, and every half hour. */
+export function startGarminAutoSend(): () => void {
+  const signedIn = () => cloudStore.getState().status.signedIn
+  if (signedIn()) void runAutoSend()
+  const offSettings = settingsStore.subscribe((s, prev) => {
+    if (s.garmin.autoSend && !prev.garmin.autoSend) void runAutoSend()
+  })
+  const timer = window.setInterval(() => {
+    if (signedIn()) void runAutoSend()
+  }, AUTO_SEND_EVERY_MS)
+  return () => {
+    offSettings()
+    window.clearInterval(timer)
   }
 }

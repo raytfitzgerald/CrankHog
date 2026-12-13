@@ -5,7 +5,8 @@ import { useCloud } from '../../cloud/runtime'
 import { bridge } from '../../platform/bridge'
 import { syncGarminNow } from '../../plan/garmin-activities'
 import { Button } from '../../ui/Button'
-import { Field, Section } from '../../ui/form'
+import { Field, Section, Switch } from '../../ui/form'
+import { patchSettings, useSettings } from '../../stores/settings'
 import { ServiceTitle } from './ServiceTitle'
 import garminTile from './brands/garmin-connect-tile.png'
 
@@ -39,6 +40,7 @@ const DAY = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', 
 
 export function GarminSection() {
   const cloud = useCloud((s) => s.status)
+  const garminPrefs = useSettings((s) => s.garmin)
   const navigate = useNavigate()
   const [status, setStatus] = useState<Status | null>(null)
   const [busy, setBusy] = useState(false)
@@ -181,6 +183,22 @@ export function GarminSection() {
             <p className="pt-2 text-sm text-ink-dim">
               {status.permissions.includes('ACTIVITY_EXPORT') ? 'Shared by Garmin.' : 'Not shared: turn it on for CrankHog in Garmin Connect, under Connected apps.'}
             </p>
+          </Field>
+          <Field
+            label="Send my week"
+            hint={
+              <>
+                Each planned bike workout, run and swim with steps in the coming seven days goes to your Garmin calendar by itself, and from there to your watch or bike computer; moved or removed here, it changes there too. Without this, use Send to Garmin on each one.
+                Their names, days and steps go to Garmin, where{' '}
+                <button type="button" className="text-accent underline" onClick={() => open('https://www.garmin.com/privacy/connect')}>
+                  Garmin’s privacy policy
+                </button>{' '}
+                applies. Don’t turn it on if something, such as a law or an employer’s rules, stops you putting data in Garmin Connect.
+                {!status.permissions.includes('WORKOUT_IMPORT') && ' Garmin isn’t letting CrankHog send workouts yet: allow Workouts for CrankHog in Garmin Connect, under Connected apps.'}
+              </>
+            }
+          >
+            <Switch checked={garminPrefs.autoSend} onChange={(v) => void patchSettings({ garmin: { ...garminPrefs, autoSend: v } })} label={garminPrefs.autoSend ? 'On' : 'Off'} />
           </Field>
         </>
       ) : (

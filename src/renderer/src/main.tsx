@@ -14,6 +14,7 @@ import { startNaturalVoicesStatus } from './audio/natural-voices'
 import { startWhatsNew } from './features/whats-new/whats-new'
 import { startActivitySync } from './plan/intervals-activities'
 import { startGarminSync } from './plan/garmin-activities'
+import { startGarminAutoSend } from './plan/garmin-push'
 import { startGoogleMirror } from './plan/google-mirror'
 import { startClaudeTools } from './mcp/listen'
 import { startCloudSync } from './cloud/runtime'
@@ -64,7 +65,10 @@ void startCloudSync()
   .catch((e: unknown) => console.error('[cloud] sync did not start', e))
   .then(() => runSettingsUpgrades())
   // Garmin Connect's activities come through the rider's account, once it's known whether they're signed in
-  .then(() => startGarminSync())
+  .then(() => {
+    startGarminSync()
+    startGarminAutoSend()
+  })
 // Claude Desktop and Claude Code reach the Mac app only
 if (!__CRANKHOG_WEB__) startClaudeTools()
 
