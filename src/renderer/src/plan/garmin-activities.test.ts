@@ -88,6 +88,8 @@ describe('syncGarminActivities', () => {
     const rows = await db().activities.toArray()
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ id: 'garmin-1', source: 'garmin', icuLoad: 58, hrLoad: null, notes: 'felt good' })
+    // saved for the twin's return at once: a disconnect done in Garmin Connect deletes the rows before any device can
+    expect((await db().kv.get('garmin.activities.carry'))?.value).toEqual({ i1: { notes: 'felt good' } })
   })
 
   it('leaves out one the rider removed here', async () => {

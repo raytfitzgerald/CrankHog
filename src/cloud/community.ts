@@ -5,7 +5,7 @@
 // Whatever riders wrote goes through the word filter on its way down too, so
 // text from an older app or straight from the API is masked the same.
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { SYNCED_RIDE_KIND, TOTALS_ONLY_KINDS, type ActivityPush, type PublishHow, type FeedActivity, type SharedActivity } from '@core/community/activity'
+import { SYNCED_RIDE_KIND, TOTALS_ONLY_KINDS, type ActivityPush, type PublishHow, type FeedActivity, type SharedActivity, GARMIN_RIDE_PREFIX } from '@core/community/activity'
 import type { AddFriendResult } from '@core/community/crewmates'
 import { readRelation, type RiderRelation } from '@core/community/rider-search'
 import type { RideExtras } from '@core/community/extras'
@@ -622,12 +622,12 @@ export class CommunityApi {
   }
 
   /**
-   * Takes down every total from Garmin Connect this rider has up, whichever device put it there: synced totals credited
-   * to Garmin (core/community/activity.ts names them "… · Garmin …"; intervals.icu's are only ever a kind of ride).
+   * Takes down every total from Garmin Connect this rider has up, whichever device put it there: synced totals whose ride
+   * id says Garmin (core/community/activity.ts `GARMIN_RIDE_PREFIX`).
    */
   async unpublishGarmin(): Promise<void> {
     const uid = await this.userId()
-    await this.check(this.client.from('activities').delete().eq('user_id', uid).eq('kind', SYNCED_RIDE_KIND).like('name', '% · Garmin%'))
+    await this.check(this.client.from('activities').delete().eq('user_id', uid).eq('kind', SYNCED_RIDE_KIND).like('ride_id', `${GARMIN_RIDE_PREFIX}%`))
   }
 
   /** Rides started in [from, to), this rider's and their friends', newest first. */

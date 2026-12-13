@@ -38,7 +38,7 @@ function fakes() {
       }),
       unpublish: vi.fn(async (ids: string[]) => void ids.forEach((id) => published.delete(id))),
       unpublishSynced: vi.fn(async () => void [...published].forEach(([id, a]) => a.kind === 'synced' && published.delete(id))),
-      unpublishGarmin: vi.fn(async () => void [...published].forEach(([id, a]) => a.kind === 'synced' && / · Garmin/.test(a.name) && published.delete(id))),
+      unpublishGarmin: vi.fn(async () => void [...published].forEach(([id, a]) => a.kind === 'synced' && id.startsWith('garmin-') && published.delete(id))),
     },
     store: {
       put: vi.fn(async (path: string, bytes: Uint8Array) => void blobs.set(path, bytes)),
@@ -172,7 +172,7 @@ describe('publishing to the feed', () => {
 
   it('takes every Garmin total down when Rides from Garmin goes off, even ones another device put up, and leaves intervals.icu’s', async () => {
     const f = fakes()
-    f.published.set('synced-1', { rideId: 'synced-1', kind: 'synced', name: 'Ride · Garmin Edge 840' } as ActivityPush)
+    f.published.set('garmin-1', { rideId: 'garmin-1', kind: 'synced', name: 'Ride · Garmin Edge 840' } as ActivityPush)
     f.published.set('synced-2', { rideId: 'synced-2', kind: 'synced', name: 'Gravel ride' } as ActivityPush)
     const garminOff = () => publishCommunity({ db: db(), client: f.client, blobs: f.store, profile: async () => profile, prefs: () => DEFAULT_SHARE, syncedRides: () => true, garminRides: () => false, joinedAt: async () => now, now: () => now })
     await garminOff()

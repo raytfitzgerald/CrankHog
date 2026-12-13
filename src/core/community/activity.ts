@@ -173,7 +173,13 @@ export function activityTotalsFromRide(ride: Pick<RideSummary, 'id' | 'startedAt
  * power and all, wherever the rider's intervals.icu sharing allows it; and not a hash of it either, since those ids are
  * short and counted up, so a hash is undone by trying them all.
  */
-export const syncedRideId = (a: Pick<SyncedRideInput, 'startedAt'>): string => `synced-${Math.round(a.startedAt)}`
+export const syncedRideId = (a: Pick<SyncedRideInput, 'startedAt'> & { source?: string }): string => `${a.source === 'garmin' ? GARMIN_RIDE_PREFIX : 'synced-'}${Math.round(a.startedAt)}`
+
+/**
+ * What a Garmin Connect total's ride id starts with: how the database and the app find them to take down (Rides from
+ * Garmin turned off, a disconnect), never by their name.
+ */
+export const GARMIN_RIDE_PREFIX = 'garmin-'
 
 /**
  * The synced rides to put up, one per `syncedRideId`: two activities starting the same second (one file from two

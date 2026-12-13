@@ -49,7 +49,8 @@ export async function forgetGarminHere(d: CrankHogDb): Promise<void> {
     const covers = (await d.kv.get(GARMIN_COVERS_KEY))?.value
     const hidden = (await d.kv.get(HIDDEN_KEY))?.value
     if (Array.isArray(covers) && Array.isArray(hidden)) await d.kv.put({ key: HIDDEN_KEY, value: (hidden as string[]).filter((id) => !(covers as string[]).includes(id)) })
-    await d.kv.bulkDelete([GARMIN_COVERS_KEY, GARMIN_CARRY_KEY, GARMIN_HIDDEN_KEY, 'garmin.activities.cursor'])
+    // and the old rider's say-so goes with them: a new account never inherits it
+    await d.kv.bulkDelete([GARMIN_COVERS_KEY, GARMIN_CARRY_KEY, GARMIN_HIDDEN_KEY, 'garmin.activities.cursor', 'garmin.consent.coach'])
   })
 }
 
@@ -62,6 +63,16 @@ const PARTITIONS: readonly { kind: string; table: SyncedTable; holds: (row: Row)
 
 /** The table a kind's records go in: its own, or the table a partition of rows lives in. */
 const tableOf = (kind: string): string | null => PARTITIONS.find((p) => p.kind === kind)?.table ?? tableOfKind(kind)
+
+/**
+ * Whether a local row is one of `kind`'s: a row that changed kinds (a Garmin row that became something else, say) is
+ * no longer the business of its old kind, so that kind's delete, pulled after the new kind's put, never takes it.
+ */
+function belongs(kind: string, table: string, row: Row): boolean {
+  const part = PARTITIONS.find((p) => p.kind === kind)
+  if (part) return part.holds(row)
+  return !PARTITIONS.some((p) => p.table === table && p.holds(row))
+}
 
 export const LOCAL_ONLY_TABLES = ['syncState', 'rideScores'] as const
 
@@ -208,7 +219,7 @@ export class DataSync {
     const local = new Map<string, { hash: string; changedAt: number }>()
     recs.forEach((r, i) => {
       const row = localKeys[i] === undefined ? undefined : rows[i]
-      if (!row) return
+      if (!row || !belongs(kind, table, row)) return
       const id = recordId(kind, r.key)
       const st = state.get(id)
       const hash = table === STREAMS && st && !st.deleted ? st.hash : hashValue(encodeRow(table, row))
@@ -240,7 +251,8 @@ export class DataSync {
           changed++
         } else if (d.action === 'delete') {
           const key = auto ? prev?.localId : d.record.key
-          if (key !== undefined) await this.table(table).delete(key)
+          const here = key === undefined ? undefined : ((await this.table(table).get(key)) as Row | undefined)
+          if (key !== undefined && (!here || belongs(kind, table, here))) await this.table(table).delete(key)
           nextState.push(stateAfterPull(d, undefined, prev)!)
           changed++
         } else if (d.action === 'same') {

@@ -198,6 +198,21 @@ describe('cloud data sync between two devices', () => {
     expect(await mac.db.activities.get('icu-1')).toBeDefined()
   })
 
+  // a row that changes kinds goes up as a put in its new kind and a delete in its old one: the delete never takes it
+  it('keeps a row that moved from Garmin’s kind to another, whichever order the two records arrive in', async () => {
+    const row = { id: 'act-1', startedAt: 5, sport: 'Run', name: 'Run', movingS: 600, source: 'garmin', garminId: '1' }
+    await mac.db.activities.put(row as never)
+    await mac.sync.pass()
+    await phone.sync.pass()
+    // the same id, now an entry by hand (the kinds are worked out from the row)
+    await mac.db.activities.put({ ...row, source: 'manual', garminId: undefined } as never)
+    await mac.sync.pass()
+    expect(cloud.records.get(recordId('db:garminActivities', 'act-1'))?.deleted).toBe(true)
+    expect(cloud.records.get(recordId('db:activities', 'act-1'))?.deleted).toBe(false)
+    await phone.sync.pass()
+    expect((await phone.db.activities.get('act-1'))?.source).toBe('manual')
+  })
+
   it('carries a delete across', async () => {
     await mac.db.dayMarks.put({ id: 'm1', date: '2026-12-01', kind: 'rest' } as never)
     await mac.sync.pass()

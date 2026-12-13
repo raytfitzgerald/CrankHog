@@ -109,6 +109,14 @@ export async function syncGarminActivities(now = Date.now()): Promise<GarminSync
       await addTo(HIDDEN_KEY, plan.covered)
       await addTo(GARMIN_COVERS_KEY, plan.covered)
     }
+    // what the rider set on a twin Garmin replaced waits in a synced list from now on, not only when this device sees
+    // the disconnect: one done in Garmin Connect deletes the rows everywhere before any device gets to save it
+    const carried = rows.filter((r) => r.externalId && (['label', 'effort', 'notes', 'manualLoad'] as const).some((k) => r[k] != null))
+    if (carried.length > 0) {
+      const carry = { ...((await kvGet<Record<string, unknown>>(GARMIN_CARRY_KEY)) ?? {}) }
+      for (const r of carried) carry[r.externalId!] = Object.fromEntries((['label', 'effort', 'notes', 'manualLoad'] as const).filter((k) => r[k] != null).map((k) => [k, r[k]]))
+      await d.kv.put({ key: GARMIN_CARRY_KEY, value: carry })
+    }
     await d.kv.put({ key: GARMIN_CURSOR_KEY, value: since })
     return { ...result, added: plan.counts.added, updated: plan.counts.updated, replaced: plan.counts.replaced, removed: swept + plan.remove.length }
   })
