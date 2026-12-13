@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { hm, READINESS_WORDS, type Readiness } from '@core/health/readiness'
 import { dateKey } from '@core/workout/schedule'
 import { todaysReadiness } from '../../health/garmin-health'
-import { hardToday, swapMade, swapToday, undoSwap, type SwapDone, type SwapOffer } from '../../health/readiness-swap'
+import { hardToday, SwapChanged, swapMade, swapToday, undoSwap, type SwapDone, type SwapOffer } from '../../health/readiness-swap'
 import { Button } from '../../ui/Button'
 import { cn } from '../../ui/cn'
 import { useNow } from '../../ui/useNow'
@@ -57,6 +57,12 @@ export function ReadinessCard() {
       setApplied(null)
       setOffer(r ? await hardToday(r.level).catch(() => null) : null)
     } catch (e) {
+      if (e instanceof SwapChanged) {
+        // edited or removed since: nothing to undo any more
+        setApplied(null)
+        setProblem(e.message)
+        return
+      }
       // kept, so Undo can be tried again
       setProblem(e instanceof Error ? `Couldn’t put it back: ${e.message}` : 'Couldn’t put it back.')
     } finally {

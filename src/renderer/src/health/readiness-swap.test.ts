@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { ScheduledWorkout } from '@core/workout/schedule'
 import { db } from '../db/db'
-import { hardToday, swapMade, swapToday, undoSwap } from './readiness-swap'
+import { hardToday, SwapChanged, swapMade, swapToday, undoSwap } from './readiness-swap'
 
 const day = new Date().toLocaleDateString('en-CA')
 const at = (h: number) => new Date(`${day}T${String(h).padStart(2, '0')}:00:00`).getTime()
@@ -47,6 +47,31 @@ describe('the readiness swap', () => {
     await undoSwap()
     expect((await db().schedule.toArray()).map((e) => e.name)).toEqual(['Hard a'])
     expect(await swapMade(NOW)).toBeNull()
+  })
+
+  // the review: Undo put the pre-swap snapshot back whatever happened since
+  it('never reverts an edit made since, or brings back a session deleted since', async () => {
+    await db().schedule.put(hard('a'))
+    await swapToday((await hardToday('rest', NOW))!, NOW)
+    // what a send to Garmin or intervals.icu writes back isn't an edit
+    await db().schedule.update('a', { garminWorkoutId: 7, garminSentHash: 'h', pushedEventId: 'e' })
+    expect(await swapMade(NOW)).not.toBeNull()
+    // the rider renames it in the calendar
+    await db().schedule.update('a', { name: 'My own spin' })
+    await expect(undoSwap()).rejects.toBeInstanceOf(SwapChanged)
+    expect((await db().schedule.get('a'))?.name).toBe('My own spin')
+    expect(await swapMade(NOW)).toBeNull()
+
+    await db().schedule.clear()
+    await db().kv.clear()
+    await db().schedule.put(hard('b'))
+    await swapToday((await hardToday('rest', NOW))!, NOW)
+    await db().schedule.delete('b')
+    // Home coming back offers no Undo for it, and the record goes
+    expect(await swapMade(NOW)).toBeNull()
+    expect(await db().kv.get('readiness.swap')).toBeUndefined()
+    await undoSwap()
+    expect(await db().schedule.count()).toBe(0)
   })
 
   it('keeps the swap to try again when Undo fails', async () => {
