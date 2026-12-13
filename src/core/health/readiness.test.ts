@@ -50,7 +50,7 @@ describe('the card’s words', () => {
   })
 
   it('counts only nights with something measured towards the baseline', () => {
-    const days: HealthDay[] = [{ day: '2026-12-08', hrv: 50 }, { day: '2026-12-09', steps: 9000 }, { day: '2026-12-10', hrv: 0 }, { day: '2026-12-11', hrv: 52, sleepS: 27000 }]
+    const days: HealthDay[] = [{ day: '2026-12-08', hrv: 50 }, { day: '2026-12-09', stressAvg: 30 }, { day: '2026-12-10', hrv: 0 }, { day: '2026-12-11', hrv: 52, sleepS: 27000 }]
     expect(readiness(days, '2026-12-11')!.baselineDays).toBe(1)
   })
 })
