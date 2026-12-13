@@ -162,6 +162,19 @@ describe.skipIf(!LIVE)('Garmin activities for friends, against a local Supabase'
     await api.rider.community.publishSports([{ shareId: runId, startedAt: start + 3_600_000, name: 'Run', sport: 'run', movingS: 600, distanceM: 3000, climbM: null, path: `community/${runId}.json.gz`, shape: 0x17f }])
   })
 
+  it('a row whose activity the server no longer holds is an orphan: dropping its copy deletes it', async () => {
+    const id = `garmin-${start + 7_200_000}`
+    sql(`insert into public.garmin_activities (user_id, activity_id, started_at, data) values ('${uid.rider}', '${run}3', to_timestamp(${start + 7_200_000} / 1000.0), '{"type":"ROAD_BIKING"}')`)
+    await api.rider.putBlob(`community/${id}.json.gz`, copy(id))
+    expect(await api.rider.community.publish([{ ...card('garmin', `community/${id}.json.gz`), rideId: id }])).toEqual([id])
+    // its start edited in Garmin Connect: the server's row at that time is gone
+    sql(`delete from public.garmin_activities where user_id = '${uid.rider}' and activity_id = '${run}3'`)
+    expect(await api.rider.community.publish([{ ...card('garmin', `community/${id}.json.gz`), rideId: id }])).toEqual([])
+    expect(await api.rider.community.dropGarminCopies([id], 0x17b, true)).toEqual([id])
+    expect(sql(`select count(*) from public.activities where user_id = '${uid.rider}' and ride_id = '${id}'`)).toBe('0')
+    expect(sql(`select count(*) from storage.objects where name = '${uid.rider}/community/${id}.json.gz'`)).toBe('0')
+  })
+
   it('the database keeps a shape only on a Garmin ride in full', async () => {
     await api.rider.community.publish([{ ...card('synced', null), rideId: `synced-${start + 5}`, name: 'Gravel ride', garminShape: 0x17f }])
     expect(sql(`select coalesce(garmin_shape::text, 'null') from public.activities where user_id = '${uid.rider}' and ride_id = 'synced-${start + 5}'`)).toBe('null')

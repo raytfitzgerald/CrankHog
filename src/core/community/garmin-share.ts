@@ -32,10 +32,16 @@ import { sharedStreamsPath, type SharePrefs } from './share'
 /** The activities kind a Garmin ride goes up as in full: a feed card with a page (the database checks its id). */
 export const GARMIN_KIND = 'garmin'
 
-/** The copy's layout; a build that doesn't know a newer one shows the card's numbers alone. */
+/**
+ * The copy's layout; a build that doesn't know a newer one shows the card's numbers alone. It's also the top of every
+ * row's `garmin_shape` (garminShapeOf), so bumping it takes every copy made under the old rules down (narrowerNow):
+ * anything that makes a copy show less than before under the same switches (HIDE_ENDS_M or the trim's other rules,
+ * FRIEND_EXTRAS, TRACK_STEP_M, what a switch strips in friendStreams, friendFit or sharedGarmin) must bump it, or
+ * copies already up keep showing what the new rules leave out.
+ */
 export const GARMIN_SHARE_VERSION = 1
 
-/** How much of the track Hide where I start and finish leaves off at each end. */
+/** How much of the track Hide where I start and finish leaves off at each end. Raising it shows less: bump GARMIN_SHARE_VERSION. */
 export const HIDE_ENDS_M = 500
 
 /**
@@ -260,7 +266,7 @@ export function sharedGarmin(a: GarminShareInput, p: GarminSharePrefs): SharedGa
 }
 
 /**
- * The numbers of GarminExtras that go to friends, named one by one: never read from the server's own list
+ * (Taking one out shows less: bump GARMIN_SHARE_VERSION.) The numbers of GarminExtras that go to friends, named one by one: never read from the server's own list
  * (garmin-activity.ts EXTRA_NUMBERS), so a number added there for the rider's own page reaches friends only once it's
  * added here too. `stroke` and `hrHist` are added by name; never the clock's offset.
  */
@@ -304,7 +310,7 @@ const sendsPower = (group: SportGroup, p: GarminSharePrefs) => group === 'ride' 
 
 /** GPS wanders a few metres while the watch stands still: movement counts only once it's this far from the last point counted. */
 const STILL_M = 10
-/** The first and last 20 seconds of fixes count as being at the door, whatever distance they seem to cover (a cold start's jump). */
+/** The first and last 20 seconds of fixes count as being at the door, whatever distance they seem to cover (a cold start's jump). Raising it: bump GARMIN_SHARE_VERSION. */
 const ENDS_S = 20
 /** Points near an end are compared with these few, at least this far apart (a wander at the door is one). */
 const ANCHOR_STEP_M = 25
@@ -368,7 +374,7 @@ export function hideTrackEnds(g: Pick<GarminStreams, 'lat' | 'lon' | 'length' | 
   return { lat: outLat, lon: Float64Array.from(outLat, (v, i) => (Number.isNaN(v) ? Number.NaN : lon[i]!)) }
 }
 
-/** A route going without the charts has a point this far apart along it, whatever the watch's pace. */
+/** A route going without the charts has a point this far apart along it, whatever the watch's pace. Changing it: bump GARMIN_SHARE_VERSION. */
 export const TRACK_STEP_M = 25
 
 /**

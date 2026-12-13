@@ -220,9 +220,25 @@ export async function publishCommunity(deps: {
   const garminSportIds = garmin.sports.map((r) => r.shareId)
   if (garminRideIds.length > 0) await client.unpublishSports(garminRideIds)
   if (garminSportIds.length > 0) await client.unpublish(garminSportIds)
-  for (let i = 0; i < ups.length; i += 50) await client.publish(ups.slice(i, i + 50))
-  for (let i = 0; i < garmin.sports.length; i += 50) await client.publishSports(garmin.sports.slice(i, i + 50))
+  // what the database wrote (an older main process answering nothing: all of it)
+  const written = new Set<string>()
+  for (let i = 0; i < ups.length; i += 50) {
+    const some = ups.slice(i, i + 50)
+    for (const id of (await client.publish(some)) ?? some.map((a) => a.rideId)) written.add(id)
+  }
+  for (let i = 0; i < garmin.sports.length; i += 50) {
+    const some = garmin.sports.slice(i, i + 50)
+    for (const id of (await client.publishSports(some)) ?? some.map((r) => r.shareId)) written.add(id)
+  }
   if (garmin.dropCopies.length > 0) await blobs.remove(garmin.dropCopies).catch(() => undefined)
+  // a Garmin row the database wouldn't take (an activity it no longer holds: its start edited in Garmin Connect, a
+  // permission lapsing) is no row to stand behind: whatever was there under its id goes, its copy with it, and its
+  // record stays, so it isn't made again every pass for nothing
+  const refusedRides = garminRideIds.filter((id) => !written.has(id))
+  const refusedSports = garminSportIds.filter((id) => !written.has(id))
+  if (refusedRides.length > 0) await client.unpublish(refusedRides)
+  if (refusedSports.length > 0) await client.unpublishSports(refusedSports)
+  if (refusedRides.length + refusedSports.length > 0) await blobs.remove([...refusedRides, ...refusedSports].map(sharedStreamsPath)).catch(() => undefined)
   for (let i = 0; i < keepUps.length; i += 50) await client.publish(keepUps.slice(i, i + 50), 'keep')
   for (let i = 0; i < refreshUps.length; i += 50) await client.publish(refreshUps.slice(i, i + 50), 'refresh')
   if (dropCharts.length > 0) await blobs.remove(dropCharts).catch(() => undefined)
@@ -248,7 +264,7 @@ export async function publishCommunity(deps: {
   // the rows showing more than the settings allow and not made afresh with a copy just now: the card alone, as the
   // settings allow it (no average heart rate with heart rate kept back), the copy gone. Nothing is put up for an
   // activity that isn't up already, and a ride's totals stay.
-  const madeAgain = new Set([...garmin.rides.filter((r) => r.streamsPath).map((r) => r.rideId), ...garmin.sports.filter((r) => r.path).map((r) => r.shareId)])
+  const madeAgain = new Set([...garmin.rides.filter((r) => r.streamsPath).map((r) => r.rideId), ...garmin.sports.filter((r) => r.path).map((r) => r.shareId)].filter((id) => written.has(id)))
   const stale = narrowed.map((r) => r.id).filter((id) => !madeAgain.has(id))
   for (let i = 0; i < stale.length; i += 1000) await client.dropGarminCopies(stale.slice(i, i + 1000), shape, !gp.share.heartRate)
   if (wipeSynced) next.push({ id: stateId(SYNCED_OFF), kind: KIND, key: SYNCED_OFF, hash: '', rev: 0 })

@@ -24,21 +24,27 @@ function fakes() {
   const published = new Map<string, ActivityPush>()
   const sports = new Map<string, SportSharePush>()
   const blobs = new Map<string, Uint8Array>()
+  /** Garmin ids the database won't write any more (an activity it no longer holds), as its guard skips them. */
+  const refused = new Set<string>()
   return {
     published,
     sports,
     blobs,
+    refused,
     client: {
       saveProfile: vi.fn(async (p: ProfilePush) => ({ ...p, userId: 'me', friendCode: 'ABCDEFGH' })),
       // as Postgres does: an upsert that hits one row twice in a statement is refused, and nothing in it goes up; `keep`
       // goes up only where nothing is, `refresh` only over the same kind of row
       publish: vi.fn(async (acts: ActivityPush[], how: PublishHow = 'upsert') => {
         if (new Set(acts.map((a) => a.rideId)).size < acts.length) throw new Error('21000: ON CONFLICT DO UPDATE command cannot affect row a second time')
+        const written: string[] = []
         acts.forEach((a) => {
           const had = published.get(a.rideId)
-          if ((how === 'keep' && had) || (how === 'refresh' && had?.kind !== a.kind)) return
+          if ((how === 'keep' && had) || (how === 'refresh' && had?.kind !== a.kind) || refused.has(a.rideId)) return
           published.set(a.rideId, a)
+          written.push(a.rideId)
         })
+        return written
       }),
       unpublish: vi.fn(async (ids: string[]) => void ids.forEach((id) => published.delete(id))),
       // never Garmin's totals, which answer to Activities from Garmin
@@ -56,7 +62,11 @@ function fakes() {
           sports.delete(id)
         }
       }),
-      publishSports: vi.fn(async (rows: SportSharePush[]) => void rows.forEach((r) => sports.set(r.shareId, r))),
+      publishSports: vi.fn(async (rows: SportSharePush[]) => {
+        const written = rows.filter((r) => !refused.has(r.shareId))
+        written.forEach((r) => sports.set(r.shareId, r))
+        return written.map((r) => r.shareId)
+      }),
       unpublishSports: vi.fn(async (ids: string[]) => void ids.forEach((id) => sports.delete(id))),
       // as the client does: the rider's Garmin rows still showing something, with what they were made under
       garminRows: vi.fn(async () => [
@@ -65,13 +75,21 @@ function fakes() {
       ]),
       // rows left as their cards under the shape now, then the copies go; nothing put up
       dropGarminCopies: vi.fn(async (ids: string[], shape: number, noHr: boolean) => {
+        const orphans: string[] = []
         for (const id of ids) {
           const a = published.get(id)
-          if (a?.kind === 'garmin') published.set(id, { ...a, streamsPath: null, garminShape: shape, ...(noHr ? { avgHr: null } : {}) })
           const x = sports.get(id)
-          if (x) sports.set(id, { ...x, path: null, shape })
+          // a row the database won't change any more goes altogether
+          if (refused.has(id)) {
+            if (a?.kind === 'garmin' && published.delete(id)) orphans.push(id)
+            if (x && sports.delete(id)) orphans.push(id)
+          } else {
+            if (a?.kind === 'garmin') published.set(id, { ...a, streamsPath: null, garminShape: shape, ...(noHr ? { avgHr: null } : {}) })
+            if (x) sports.set(id, { ...x, path: null, shape })
+          }
           blobs.delete(`community/${id}.json.gz`)
         }
+        return orphans
       }),
     },
     store: {
@@ -704,6 +722,56 @@ describe('Garmin activities for friends', () => {
     await go(f, { at: now + 20 * day, prefs: { ...DEFAULT_SHARE, heartRate: false } })
     expect(f.client.dropGarminCopies).toHaveBeenCalledWith([`garmin-${at}`], expect.any(Number), true)
     expect(f.published.get(`garmin-${at}`)).toEqual(expect.objectContaining({ avgHr: null, streamsPath: null, kind: 'garmin' }))
+  })
+
+  it('a row the database no longer stands behind goes altogether, never keeping what a switch took back nor coming round again', async () => {
+    const at = now - 20 * day
+    await db().activities.put(garmin('1', { startedAt: at, sport: 'Ride', group: 'ride' }) as never)
+    const f = fakes()
+    await go(f, { at: now - 19 * day })
+    // its start edited in Garmin Connect: the server no longer holds an activity at that id
+    f.refused.add(`garmin-${at}`)
+    await go(f, { at: now + 20 * day, prefs: { ...DEFAULT_SHARE, heartRate: false } })
+    expect(f.published.has(`garmin-${at}`)).toBe(false)
+    expect(f.blobs.size).toBe(0)
+    f.client.dropGarminCopies.mockClear()
+    await go(f, { at: now + 20 * day, prefs: { ...DEFAULT_SHARE, heartRate: false } })
+    expect(f.client.dropGarminCopies).not.toHaveBeenCalled()
+  })
+
+  it('one made again inside the five weeks that the database won’t take comes down, copy and all, and isn’t made every pass', async () => {
+    await db().activities.put(garmin('1') as never)
+    const f = fakes()
+    f.refused.add(`garmin-${start}`)
+    const read = vi.fn(async () => detail())
+    await go(f, { read })
+    expect(f.sports.has(`garmin-${start}`)).toBe(false)
+    expect(f.client.unpublishSports).toHaveBeenCalledWith([`garmin-${start}`])
+    expect(f.blobs.size).toBe(0)
+    await go(f, { read })
+    expect(read).toHaveBeenCalledTimes(1)
+  })
+
+  it('a ride’s card keeps its power trace with the whole page kept back, as a CrankHog ride’s does', async () => {
+    await db().activities.put(garmin('1', { sport: 'Ride', group: 'ride' }) as never)
+    const f = fakes()
+    await go(f, { prefs: { ...DEFAULT_SHARE, details: false } })
+    expect(f.published.get(`garmin-${start}`)).toEqual(expect.objectContaining({ streamsPath: null }))
+    expect(f.published.get(`garmin-${start}`)?.powerTrace).toHaveLength(60)
+    expect(f.blobs.size).toBe(0)
+  })
+
+  it('a ride’s totals whose sport changed in Garmin Connect come down, from before the account too', async () => {
+    const old = now - 60 * day
+    const id = `garmin-${old}`
+    await db().activities.put(garmin('old', { startedAt: old, sport: 'Ride', group: 'ride' }) as never)
+    const f = fakes()
+    const run = (at = now) => publishCommunity({ db: db(), client: f.client, blobs: f.store, profile: async () => profile, prefs: () => DEFAULT_SHARE, garminRides: () => true, garminDetail: async () => detail(), joinedAt: async () => now - 10 * day, now: () => at })
+    await run()
+    expect(f.published.get(id)?.kind).toBe('synced')
+    await db().activities.update('garmin-old', { sport: 'Run', group: 'run' })
+    await run()
+    expect(f.published.has(id)).toBe(false)
   })
 
   it('puts a ride’s totals back once a day where an older build took them down', async () => {

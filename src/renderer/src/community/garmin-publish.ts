@@ -94,6 +94,11 @@ export async function garminPass(deps: {
         if (deps.reassert) out.keepTotals.push(activityFromSynced(a))
         continue
       }
+      // a ride's totals whose sport changed in Garmin Connect (a ride edited into a run): no ride to count
+      if (!ride && had?.startsWith(TOTALS)) {
+        out.gone.push(id)
+        continue
+      }
       // from before the rider made their account: its totals, while inside the hours' reach
       if (ride && (had === undefined || had.startsWith(TOTALS))) {
         if (!shouldShareSynced(a, now, deps.joinedAt)) {
@@ -117,16 +122,17 @@ export async function garminPass(deps: {
     let path: string | null = null
     let trace: number[] | null = null
     let complete = true
+    // a ride's card carries its power trace whatever the page's switch says, as a CrankHog ride's does
+    let detail: GarminDetail | null = null
+    if ((p.share.details || ride) && deps.hasDetail(a)) {
+      detail = await deps.detail(a).catch(() => null)
+      if (!detail || detail.problem) complete = false
+    }
+    if (ride && detail?.streams?.power) trace = powerTrace(detail.streams.power)
     if (p.share.details) {
-      let detail: GarminDetail | null = null
-      if (deps.hasDetail(a)) {
-        detail = await deps.detail(a).catch(() => null)
-        if (!detail || detail.problem) complete = false
-      }
       const built = garminShareFile(a, detail ? { streams: detail.streams, fit: detail.fit } : null, zones, p)!
       path = garminSharePath(id)
       await deps.blobs.put(path, gzipSync(strToU8(JSON.stringify(built.file))) as Uint8Array<ArrayBuffer>)
-      trace = built.power ? powerTrace(built.power) : null
     } else if (had !== undefined) {
       out.dropCopies.push(garminSharePath(id))
     }

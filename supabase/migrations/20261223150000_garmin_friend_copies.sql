@@ -37,6 +37,8 @@ alter table public.activities add constraint activities_garmin_id
 -- thing it shows, the copy's layout over them), so a switch turned off finds every one showing more than the rider
 -- allows now, whichever device made it and whenever. Null on anything else (the guard below sees to it).
 alter table public.activities add column if not exists garmin_shape smallint;
+alter table public.activities drop constraint if exists activities_garmin_shape;
+alter table public.activities add constraint activities_garmin_shape check (garmin_shape is null or garmin_shape >= 0);
 
 -- An older build still puts a Garmin ride up as its totals ('synced'): that never takes the place of the full row, so
 -- the page and the copy stay. And a Garmin row, full or totals, goes up only for an activity the server holds
@@ -93,6 +95,8 @@ create table if not exists public.sport_shares (
 
 -- (a sport_shares from an earlier draft of this file gets the column too)
 alter table public.sport_shares add column if not exists garmin_shape smallint;
+alter table public.sport_shares drop constraint if exists sport_shares_garmin_shape;
+alter table public.sport_shares add constraint sport_shares_garmin_shape check (garmin_shape is null or garmin_shape >= 0);
 create index if not exists sport_shares_by_time on public.sport_shares (started_at desc);
 -- the Storage policies and the sweep look copies up by path
 create index if not exists sport_shares_path on public.sport_shares (path) where path is not null;
