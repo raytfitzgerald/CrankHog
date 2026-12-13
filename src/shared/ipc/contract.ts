@@ -10,6 +10,7 @@
 import { z } from 'zod'
 import { hasBlockedWords } from '@core/community/filter'
 import { CHEER_MAX, EMOTES, RiderSignalSchema, type WatchHeard } from '@core/community/watch'
+import { DARE_MODES, type DareMode } from '@core/hogbucks/tray'
 import { CARD_DB_BYTES, jsonbBytes } from '@core/community/profile-card'
 import { RACE_CARD_DB_BYTES } from '@core/crew-race/card'
 import { COURSE_DB_BYTES } from '@core/crew-race/course'
@@ -482,6 +483,15 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('hogbucksBuy'), item: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/), key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) }),
   z.object({ op: z.literal('hogbucksUse'), item: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/), key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) }),
   z.object({ op: z.literal('hogbucksBurn'), amount: z.number().int().min(1).max(10_000_000), key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) }),
+  // the watch tray (core/hogbucks/tray.ts): a gift or prank for a friend riding now; the database checks the rest
+  z.object({
+    op: z.literal('hogbucksSend'),
+    rider: Uuid,
+    item: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/),
+    amount: z.number().int().min(0).max(1_000_000).nullable(),
+    key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/),
+  }),
+  z.object({ op: z.literal('hogbucksWatchMode'), mode: z.enum(DARE_MODES as unknown as [DareMode, ...DareMode[]]) }),
 ])
 export type CommunityOp = z.infer<typeof CommunityOpSchema>
 

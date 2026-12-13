@@ -10,7 +10,7 @@ import { disposeTree } from '../../dispose'
 import { EYES, type RiderRig } from '../../rider-rig'
 import { BIKE_FX } from './bike-fx'
 import { COSTUME_ITEMS } from './costumes'
-import { ITEMS } from './items'
+import { ITEMS, MARKER_MUSTACHE } from './items'
 import { Particles } from './kit'
 import { RIDERS } from './riders'
 import { RoadBehind } from './road-behind'
@@ -100,6 +100,8 @@ export interface Built {
   pose?: (t: number) => void
   /** Settles once what it shows has loaded (a photo), for a still taken at once (rider-still.ts). */
   ready?: Promise<void>
+  /** Drawn on as it's drawn, 0 to 1 (the marker mustache), or all there (null). */
+  reveal?: (k: number | null) => void
 }
 
 export interface Item3 {
@@ -143,9 +145,14 @@ export function extraIds(look: Look): string[] {
   return ids
 }
 
-/** An extra's model, or a costume's props. */
-const itemFor = (id: string): Item3 | undefined => ITEMS[id] ?? COSTUME_ITEMS[id] ?? RIDERS[id] ?? BIKE_FX[id]
+/** The marker mustache's id among what's worn (not a wardrobe item: a prank's, `look.mustache`). */
+const MARKER = 'prank.mustache'
 
+/** An extra's model, a costume's props, a bike's effects, or the marker mustache. */
+const itemFor = (id: string): Item3 | undefined => (id === MARKER ? MARKER_MUSTACHE : (ITEMS[id] ?? COSTUME_ITEMS[id] ?? RIDERS[id] ?? BIKE_FX[id]))
+
+/** Whether a look needs any extras built: something in the extra slots, or a mustache drawn on. */
+export const needsExtras = (look: Look): boolean => !!look.mustache || extraIds(look).length > 0
 /** Where a bike ends behind, m along it from its origin (its frame's own, wherever it's been put). */
 function tailOf(bike: THREE.Object3D): number {
   bike.updateWorldMatrix(true, true)
@@ -288,7 +295,7 @@ export class Extras3D {
   /** Wears what `look` has in the extra slots: anything else worn before comes off. */
   wear(look: Look): void {
     this.k.look = look
-    const ids = extraIds(look)
+    const ids = look.mustache ? [...extraIds(look), MARKER] : extraIds(look)
     for (const id of this.worn)
       if (!ids.includes(id)) {
         const b = this.built.get(id)
@@ -325,6 +332,11 @@ export class Extras3D {
   /** Settles once everything worn has loaded what it shows (a photo head), for a still taken at once. */
   get ready(): Promise<void> {
     return Promise.all(this.worn.map((id) => this.built.get(id)?.ready)).then(() => undefined)
+  }
+
+  /** The marker mustache being drawn on, 0 to 1, or all there (null): core/hogbucks/moments.ts mustacheDrawn. */
+  drawMustache(k: number | null): void {
+    if (this.worn.includes(MARKER)) this.built.get(MARKER)?.reveal?.(k)
   }
 
   /** Whether anything is worn. */

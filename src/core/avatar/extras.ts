@@ -432,6 +432,22 @@ export function drawFaceShape(a: Art, look: Look, hx: number, hy: number, t = 0)
   a.line(hx - 2, hy + 9, hx + w, hy + L - 3, C.shade, 1)
 }
 
+/**
+ * A friend's prank (core/hogbucks/tray.ts): a big handlebar mustache in black marker pen under the nose, curled up at
+ * both ends, over whatever's worn on the face.
+ */
+export function drawMarkerMustache(a: Art, hx: number, hy: number): void {
+  const ink = P('#1b1410')
+  a.rect(hx - 5, hy + 4, 11, 2, ink)
+  a.rect(hx - 1, hy + 3, 3, 1, ink)
+  for (const d of [-1, 1]) {
+    a.dot(hx + d * 6, hy + 3, ink)
+    a.dot(hx + d * 7, hy + 3, ink)
+    a.dot(hx + d * 7, hy + 2, ink)
+    a.dot(hx + d * 8, hy + 1, ink)
+  }
+}
+
 /** What's worn on the face, inside the head's outline: a moustache, specs, a monocle, laser eyes. */
 export function drawFaceExtra(a: Art, look: Look, hx: number, hy: number, t = 0): void {
   switch (look.face.kind) {

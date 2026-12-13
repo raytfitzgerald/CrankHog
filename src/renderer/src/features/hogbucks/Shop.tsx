@@ -20,6 +20,7 @@ import { PixelScene } from '../wardrobe/pixel'
 import { HogAmount, HogCoin } from './HogCoin'
 import { RoadPreview } from './RoadPreview'
 import { UseOnRides } from './YourRoad'
+import { ShaveOffer } from './ShaveOffer'
 
 // The shop (You → Shop): silly things for Hogbucks, shelf by shelf. Nothing in
 // it makes anyone faster. A price you can't pay says how far you have to go,
@@ -79,6 +80,8 @@ export function Shop() {
           ))}
         </div>
       </div>
+      {/* a friend's mustache, and shaving it off early */}
+      <ShaveOffer />
       {(me?.balance ?? 0) < 0 && <div className="rounded-2xl border border-bad/40 bg-bad/10 px-5 py-3 text-sm">You lost a dare and you’re below zero. Earn it back by training before you buy anything.</div>}
       {shelves
         .filter((s) => shelf === 'all' || s.id === shelf)

@@ -5,7 +5,7 @@
 // 2026); the costumes are jersey paints (kit-paint.ts).
 import * as THREE from 'three'
 import type { Item3 } from './frame'
-import { back, bird, helmetUp, box, breath, C, canvasTex, dragon, FIRE, flag, hash, head, lay, mat, mesh, noteSprite, onBike, Particles, retaper, rod, soft, sphere, strapAcross, sword, taper, TAU, textSprite, v, type V3, world } from './kit'
+import { back, bird, helmetUp, box, breath, C, canvasTex, crPoint, dragon, FIRE, flag, hash, head, lay, mat, mesh, noteSprite, onBike, Particles, retaper, rod, soft, sphere, strapAcross, sword, taper, TAU, textSprite, v, type V3, world } from './kit'
 
 export const ITEMS: Record<string, Item3> = {
   // ---- the Hogbucks shop (core/hogbucks/shop.ts) ----
@@ -1218,3 +1218,54 @@ export const ITEMS: Record<string, Item3> = {
 }
 const DRAGON = { body: '#2f9e5a', belly: '#f2e27a', wing: '#58c27f', horn: '#f4f1e6', eye: '#f2c230' }
 const ELDER = { body: '#d4a72c', belly: '#fff3cf', wing: '#e8c374', horn: '#fff8e0', eye: '#e0383b' }
+
+/**
+ * A handlebar mustache drawn on in marker pen by a friend watching the ride (a Hogbucks prank: `look.mustache`), over
+ * whatever face piece is worn: fuller than the wardrobe's handlebar, curled up at the ends, in marker black, and a
+ * hair in front of the face so it sits over one. While the pen draws it (`reveal`, 0 to 1), it comes out from the
+ * middle one side at a time with a cartoon marker at the stroke's tip; otherwise it's all there.
+ */
+export const MARKER_MUSTACHE: Item3 = { build(k) {
+  const e = k.eyes, y = e.y - 0.06, z = e.z + 0.009
+  const g = new THREE.Group()
+  const ink = mat('#15110e', { rough: 0.95 })
+  const sides = [-1, 1].map((sx) => {
+    const pts = [v(0, y, z + 0.005), v(sx * 0.026, y - 0.006, z + 0.001), v(sx * 0.052, y - 0.004, z - 0.011), v(sx * 0.07, y + 0.016, z - 0.022), v(sx * 0.06, y + 0.034, z - 0.022), v(sx * 0.048, y + 0.026, z - 0.018)]
+    const m = new THREE.Mesh(taper(pts, 0.012, 0.0035, { radial: 7, segs: 30 }), ink)
+    g.add(m)
+    return { m, pts }
+  })
+  // the pen: white barrel, black cap and nib, nib down, tipped toward the face
+  const pen = new THREE.Group()
+  pen.add(mesh(new THREE.CylinderGeometry(0.0085, 0.0085, 0.09, 12), mat('#f4f4f0', { rough: 0.5 }), [0, 0.058, 0]))
+  pen.add(mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.03, 12), mat('#15110e', { rough: 0.5 }), [0, 0.115, 0]))
+  pen.add(mesh(new THREE.CylinderGeometry(0.0092, 0.0092, 0.012, 12), mat('#2f9d57', { rough: 0.5 }), [0, 0.04, 0]))
+  pen.add(mesh(new THREE.ConeGeometry(0.0075, 0.016, 10), mat('#15110e', { rough: 0.5 }), [0, 0.006, 0], [Math.PI, 0, 0]))
+  pen.visible = false
+  g.add(pen)
+  const tip = new THREE.Vector3()
+  const show = (part: THREE.Mesh, f: number) => {
+    const n = part.geometry.index?.count ?? 0
+    part.geometry.setDrawRange(0, Math.round((n / 42) * Math.max(0, Math.min(1, f))) * 42)
+  }
+  return {
+    objs: head(k, g),
+    reveal(r) {
+      if (r === null || r >= 1) {
+        for (const s of sides) show(s.m, 1)
+        pen.visible = false
+        return
+      }
+      // the rider's right side first, then their left; the pen at the end of the stroke as it goes
+      const first = Math.min(1, r * 2)
+      const second = Math.max(0, r * 2 - 1)
+      show(sides[0]!.m, first)
+      show(sides[1]!.m, second)
+      const s = r < 0.5 ? sides[0]! : sides[1]!
+      crPoint(s.pts, Math.max(0.001, r < 0.5 ? first : second), tip)
+      pen.visible = true
+      pen.position.set(tip.x, tip.y, tip.z + 0.012)
+      pen.rotation.set(0.5 + Math.sin(r * 60) * 0.12, 0, (r < 0.5 ? 1 : -1) * 0.45)
+    },
+  }
+} }

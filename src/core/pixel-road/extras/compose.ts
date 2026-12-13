@@ -10,7 +10,7 @@ import type { Sprite } from '../sprites'
 import { sleeveColour } from '../sprites-wardrobe'
 import { bodyMap, COSTUME_PROPS } from './costume'
 import { layOver, type Pen } from './pen'
-import { BACKS, BITS, FACES, FOAM_ELBOW, HATS, WHEELS } from './rider'
+import { BACKS, BITS, FACES, FOAM_ELBOW, HATS, markerMustache, WHEELS } from './rider'
 import { HATCH_S, HIP, SHOULDER, STAND_BACK, STAND_HEAD, STAND_HIP, STAND_SHOULDER, type Moment } from './shared'
 import { AURAS, followersOfRidingPet, hatching, PETS, TRAILS } from './world'
 import { bikeExtras, bikeHasExtras, trailShift } from './bikes'
@@ -49,7 +49,9 @@ export function wearsExtras(look: Look, m?: Pick<Moment, 'hatchS'>): boolean {
     look.pet.kind !== 'none' ||
     look.aura.kind !== 'none' ||
     // the gold bike's glint, the rocket's flame, the mower's stripe, the tub's bubbles, the hoverboard's glow
-    bikeHasExtras(look.bike.frame)
+    bikeHasExtras(look.bike.frame) ||
+    // a friend's marker-pen mustache (Hogbucks)
+    look.mustache === true
   )
 }
 
@@ -113,6 +115,8 @@ export function drawExtras(pen: Pen, look: Look, pose: ExtrasPose, moment: Momen
   pen.attach(head[0], head[1])
   if (look.jersey.pattern === 'skeleton') skullJaw(pen, m)
   if (face.kind !== 'none') FACES[face.kind](pen, m, face.grow ?? 0)
+  // a friend's marker-pen mustache, over whatever's worn (Hogbucks)
+  if (look.mustache) markerMustache(pen, m.scribble ?? 1)
   if (hat.kind !== 'none') HATS[hat.kind](pen, m, hat.grow ?? 0)
   pen.outline()
 }

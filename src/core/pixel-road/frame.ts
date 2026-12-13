@@ -20,6 +20,8 @@ import { AFTERIMAGES, bikeLift, bikePhase, drawExtras, layBehind, layInFront, Pe
 import { extrasOffsets, SHOP_LAMPS, type Lamps } from './sprites-shop'
 import type { PhotoBox } from './clav-head'
 import { drawCrowd, drawFireworks, drawMariachi, drawMeteors, moonDust, moonFar, moonGround, moonMid, moonRoadside, moonSky, moonTreeLine, moonVerge, type ScenePacks } from './packs'
+import { drawCoachMoments, drawMomentsOver, drawMomentsUnder, momentsFog, momentsGesture, momentsLight, momentsScribble, momentsTilt, PEEL_AHEAD_PX, type MomentsStage, type RoadMoments } from './moments'
+import { gestureHand, riderHead, type GestureFrame } from './sprites'
 
 export interface CastInput {
   kind: CastKind
@@ -89,6 +91,11 @@ export interface SceneInput {
    * ever the rider's own road; left out, the road is as it always was.
    */
   packs?: ScenePacks | null
+  /**
+   * What friends watching have set going on the rider's road (core/hogbucks/moments.ts, moments.ts here): gifts and
+   * pranks, and the rider's own wave. None when left out.
+   */
+  moments?: RoadMoments | null
 }
 
 /** What a frame drew that a click can land on: the billboards, and the riders in front of them. */
@@ -101,6 +108,11 @@ export interface FrameShown {
    * renderer, sharp at the screen's own resolution. Left out when nobody on the road has one.
    */
   photos?: PhotoBox[]
+  /**
+   * Where the rider's hands and head are, and the road just ahead of their front wheel, art px: what the sky's flying
+   * props aim at (a bottle into the hands, a peel onto the road). Left out with no rider in the cast.
+   */
+  rider?: { hands: readonly [number, number]; head: readonly [number, number]; ahead: readonly [number, number] }
 }
 
 export interface FrameCaches {
@@ -358,7 +370,11 @@ function skyRows(c: FrameCaches, key: string, w: number, p: Palette): Uint32Arra
 
 export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShown {
   const shown: FrameShown = { boards: [], cast: [] }
-  const { world, artW: AW, animS: t, weather: wv } = s
+  const { world, artW: AW, animS: t } = s
+  const mo = s.moments && s.moments.list.length > 0 ? s.moments : null
+  // a friend's fog over the rider's road thickens whatever weather there is
+  const prankFog = mo ? momentsFog(mo) : 0
+  const wv = prankFog > 0 ? { ...s.weather, fog: Math.max(s.weather.fog, prankFog), overcast: Math.max(s.weather.overcast, prankFog * 0.45) } : s.weather
   const road = s.road ?? hillsRoad(world)
   const AH = r.h
   const seed = world.seed % 100000
@@ -834,12 +850,43 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
   const still = !!packs?.still
   if (packs?.crowd && packs.crowd.length > 0) drawCrowd(r, packs.crowd, { camPx, road, night, t, still })
   if (packs?.mariachi) drawMariachi(r, { camPx, road, night, t, still, cameraM: s.cameraM, riderX: s.riderX })
+  // what friends watching set going: the disco's lights, the cow, a peel in the lane (under the riders); the rider's
+  // gesture and fishtail; the rest over them, after
+  const roadTop = (x: number) => ROAD_BASE - road.height(mAt(x))
+  const riderCast = s.cast.find((k) => k.kind === 'rider') ?? null
+  const coachCast = s.cast.find((k) => k.kind === 'coach') ?? null
+  const gesture: GestureFrame | null = mo && riderCast ? momentsGesture(mo) : null
+  const wobble = mo && riderCast ? momentsTilt(mo) : 0
+  const stage = (): MomentsStage | null => {
+    if (!riderCast) return null
+    const m = mAt(riderCast.x)
+    const coachM = coachCast ? mAt(coachCast.x) : 0
+    return {
+      cameraM: s.cameraM,
+      riderX: s.riderX,
+      X: Math.round(riderCast.x),
+      Y: Math.round(ROAD_BASE - road.height(m) + LANE.rider),
+      standing: riderCast.standing,
+      tilt: ((tiltStep(shapeSlope(road, m)) + wobble) * TILT_DEG * Math.PI) / 180,
+      bob: riderCast.bob ?? 0,
+      gesture,
+      crankRad: riderCast.crankRad,
+      coach: coachCast ? { x: Math.round(coachCast.x), y: Math.round(ROAD_BASE - road.height(coachM) + LANE.coach) } : null,
+      roadTop,
+      grass: (x) => P(biomeAt(world, mAt(x)).a).grassShade,
+    }
+  }
+  const st = mo ? stage() : null
+  if (mo && st) drawMomentsUnder(r, mo, st)
 
   // the riders (the road's pose grade at a distance, for the BMX's hop and the office chair's spin at a crest)
   const grade = (d: number): number => road.poseGradePct(d)
   for (const k of s.cast) {
     const m = mAt(k.x)
     const ride = k.ride
+    const isRider = k.kind === 'rider'
+    // a friend's marker pen drawing the mustache on, just now (Hogbucks)
+    const scribble = isRider && mo ? momentsScribble(mo) : null
     // what's happening on the bike, for the wardrobe's extras and the shop bikes that react to it
     const moment: Moment = {
       t: Math.floor(s.animS / EXTRAS_TICK_S),
@@ -855,6 +902,7 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
       hatchS: k.hatchS ?? null,
       overFtp: ride?.overFtp,
       spinning: ride?.spinning,
+      scribble,
     }
     // a shop bike seats the rider its own way: some never stand, and some move with time (bike-kinds.ts, extras/bikes.ts):
     // the BMX hops and the office chair spins at the top of a climb, the hoverboard bobs
@@ -862,16 +910,19 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
     const standing = k.standing && (!frame || canStand(frame))
     const phase = frame ? bikePhase(frame, moment, m, grade) : 0
     const bob = (standing ? (k.bob ?? 0) : 0) + (frame ? bikeLift(frame, moment, m, grade) : 0)
+    // the rider fishtailing on a friend's banana peel (Hogbucks)
+    const tilt = tiltStep(shapeSlope(road, m)) + (isRider ? wobble : 0)
     const sprite = c.sprites.get({
       kind: k.kind,
       frame: pedalFrame(k.crankRad),
       spoke: spokeFrame(k.wheelM),
-      tilt: tiltStep(shapeSlope(road, m)),
+      tilt,
       standing,
       jerseyHue: k.jerseyHue,
       look: k.look,
       phase,
       photoHead: k.photoHead,
+      ...(isRider && gesture ? { gesture } : {}),
     })
     shown.cast.push(castBox(k.kind, k.x, road.height(m), sprite, bob))
     const X = Math.round(k.x)
@@ -889,31 +940,43 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
     const front = lamps.front
     // the moon's dust hangs behind a rolling wheel, from just behind the saddle (none under Reduce Motion)
     if (moon && !still && k.kind !== 'hog' && (k.ride ? k.ride.moving : k.kind === 'coach')) moonDust(r, X + lamps.rear[0] + 9, Y, t, k.ride?.speedKmh ?? 25)
-    const lights = night > 0.3 && k.kind !== 'hog'
-    if (lights && front) for (let q = 0; q < 46; q++) r.blendRect(X + front[0] + 1 + q, Y + front[1] + 1 + q * 0.37 - q * 0.11, 1, q * 0.22 + 1, LAMP, Math.round(0.2 * night * 8) / 8)
+    // after dark, or (the rider's) in a friend's fog
+    const fogLight = isRider && mo !== null && momentsLight(mo)
+    const lights = (night > 0.3 && k.kind !== 'hog') || fogLight
+    const lamp = Math.round(Math.max(0.2 * night, fogLight ? 0.25 : 0) * 8) / 8
+    if (lights && front && lamp > 0) for (let q = 0; q < 46; q++) r.blendRect(X + front[0] + 1 + q, Y + front[1] + 1 + q * 0.37 - q * 0.11, 1, q * 0.22 + 1, LAMP, lamp)
+    if (isRider) {
+      const cs = Math.cos((tilt * TILT_DEG * Math.PI) / 180)
+      const sn = Math.sin((tilt * TILT_DEG * Math.PI) / 180)
+      const on = (p: readonly [number, number]): readonly [number, number] => [X + p[0] * cs - p[1] * sn, Y + p[0] * sn + p[1] * cs - bob]
+      shown.rider = { hands: on(gestureHand(gesture, standing)), head: on(riderHead(standing)), ahead: [X + PEEL_AHEAD_PX, Y - 2] }
+    }
     // the wardrobe's extras (hats, swords, pets, trails), in layers behind and in front of the sprite
     const extras = k.look && wearsExtras(k.look, { hatchS: k.hatchS ?? null }) ? (c.extras ??= new Pen()) : null
     if (extras && k.look) {
       extras.ground = (dx) => road.height(mAt(k.x + dx)) - road.height(m)
       const at = extrasOffsets(k.look.bike.frame, standing, pedalFrame(k.crankRad), phase)
-      drawExtras(extras, k.look, { standing, tilt: (tiltStep(shapeSlope(road, m)) * TILT_DEG * Math.PI) / 180, bob, ...at }, moment, sprite)
+      drawExtras(extras, k.look, { standing, tilt: (tilt * TILT_DEG * Math.PI) / 180, bob, ...at }, moment, sprite)
       // a trail on the road behind never goes over the coach or Sir Loin riding through it (he's never cooked)
       extras.clearIn('backfx', shown.cast.slice(0, -1), X, Y)
       layBehind(r, extras, X, Y)
       if (k.look.trail.kind === 'afterimage' && trailShows(k.look, moment)) {
         for (const a of AFTERIMAGES) {
-          const ghost = c.sprites.get({ kind: k.kind, frame: (pedalFrame(k.crankRad) + a.frame) % 8, spoke: spokeFrame(k.wheelM), tilt: tiltStep(shapeSlope(road, m)), standing, jerseyHue: k.jerseyHue, look: k.look, phase })
+          const ghost = c.sprites.get({ kind: k.kind, frame: (pedalFrame(k.crankRad) + a.frame) % 8, spoke: spokeFrame(k.wheelM), tilt, standing, jerseyHue: k.jerseyHue, look: k.look, phase, ...(isRider && gesture ? { gesture } : {}) })
           r.blendBlit(ghost, X - a.dx - ghost.ox, Y - ghost.oy - bob, a.alpha)
         }
       }
     }
     r.blit(sprite, X - sprite.ox, Y - sprite.oy - bob)
     if (extras) layInFront(r, extras, X, Y)
+    if (k.kind === 'coach' && mo && st) drawCoachMoments(r, mo, st)
     if (lights) {
       if (front) r.set(X + front[0], Y + front[1] - bob, FRONT_LIGHT)
       r.set(X + lamps.rear[0], Y + lamps.rear[1] - bob, REAR_LIGHT)
     }
   }
+
+  if (mo && st) drawMomentsOver(r, mo, st)
 
   // the foreground, nearer than the riders
   {

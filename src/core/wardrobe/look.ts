@@ -198,6 +198,12 @@ export interface Look {
   pet: PetLook
   aura: AuraLook
   body: BodyLook
+  /**
+   * A handlebar mustache drawn on in marker pen by a friend watching the ride (a Hogbucks prank, core/hogbucks/tray.ts):
+   * for 24 hours, over whatever's worn on the face, on the Pixel Road, in 3D and on the avatar. Never chosen, never
+   * saved with the outfit: the rider's app adds it while the database says it's on.
+   */
+  mustache?: boolean
 }
 
 export type LookOf<S extends Slot> = Look[S]

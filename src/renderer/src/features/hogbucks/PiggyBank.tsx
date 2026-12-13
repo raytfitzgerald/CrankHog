@@ -5,11 +5,13 @@ import type { LedgerRow } from '@cloud/hogbucks'
 import { hogState, utcDay } from '@core/hogbucks/hungry'
 import { refWorkout } from '@core/hogbucks/plan'
 import { shopItem } from '@core/hogbucks/shop'
+import { SHAVE_ITEM, trayItem } from '@core/hogbucks/tray'
 import { hogbucks, nextRank } from '@core/hogbucks/ranks'
 import { ZONE_SHORT } from '@core/hogbucks/rates'
 import { lowerWaitsUntil, ZONE_SOURCE_WORDS, wantsBirthday } from '@core/hogbucks/zones'
 import { FRIEL_HR_LTHR } from '@core/metrics/zones'
 import { useCloud } from '../../cloud/runtime'
+import { useCommunity } from '../../community/runtime'
 import { currentProfile, updateProfile } from '../../db/athlete-repo'
 import { db } from '../../db/db'
 import { moreLedger } from '../../hogbucks/earn-pass'
@@ -273,7 +275,7 @@ function Weeks() {
 }
 
 /** Each row of the piggy bank's list, in words. */
-function rowWords(r: LedgerRow, names: Map<string, string>): string {
+function rowWords(r: LedgerRow, names: Map<string, string>, friends: Map<string, string>): string {
   const w = refWorkout(r.ref)
   const name = w ? (names.get(`${w.kind}:${w.key}`) ?? (w.kind === 'db:rides' ? 'A ride' : 'A workout')) : ''
   switch (r.kind) {
@@ -297,16 +299,31 @@ function rowWords(r: LedgerRow, names: Map<string, string>): string {
       return 'A correction'
     case 'buy': {
       const item = typeof r.detail?.item === 'string' ? r.detail.item : ''
+      if (item === SHAVE_ITEM) return 'Shaved off the mustache'
       return `Bought ${shopItem(item)?.name ?? 'something in the shop'}`
     }
     case 'burn':
       return 'Set on fire on the burn pile'
+    case 'send': {
+      // a gift or prank from the watch tray, for a friend riding
+      const item = trayItem(typeof r.detail?.item === 'string' ? r.detail.item : '')
+      const rider = typeof r.detail?.rider === 'string' ? friends.get(r.detail.rider) : undefined
+      return `${item?.name ?? 'A gift'} for ${rider ?? 'a friend'}, watching them ride`
+    }
+    case 'tip': {
+      const item = trayItem(typeof r.detail?.item === 'string' ? r.detail.item : '')
+      const from = typeof r.detail?.from === 'string' ? friends.get(r.detail.from) : undefined
+      return `${item?.id === 'gift-bottle' ? 'A water bottle' : 'A tip'} from ${from ?? 'a friend'}, watching you ride`
+    }
   }
 }
 
 function Ledger() {
   const ledger = useHogbucks((s) => s.ledger)
   const more = useHogbucks((s) => s.more)
+  // friends' names for gifts sent and tips in (a friend no longer one is "a friend")
+  const list = useCommunity((s) => s.friends)
+  const friends = useMemo(() => new Map(list.map((f) => [f.userId, f.name])), [list])
   const [names, setNames] = useState(new Map<string, string>())
   const [loading, setLoading] = useState(false)
   useEffect(() => {
@@ -338,7 +355,7 @@ function Ledger() {
             {ledger.map((r) => (
               <li key={r.id} className="flex items-center gap-3 py-2 text-sm">
                 <span className="w-16 shrink-0 text-xs text-ink-faint">{shortDay(r.dated ?? r.at)}</span>
-                <span className="min-w-0 flex-1 truncate">{rowWords(r, names)}</span>
+                <span className="min-w-0 flex-1 truncate">{rowWords(r, names, friends)}</span>
                 <HogAmount n={r.amount} sign coin={false} className={cn('text-base', r.amount > 0 ? 'text-good' : r.amount < 0 ? 'text-bad' : 'text-ink-dim')} />
               </li>
             ))}

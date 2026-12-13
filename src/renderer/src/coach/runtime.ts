@@ -199,6 +199,25 @@ export class CoachRuntime {
     }
   }
 
+  /**
+   * Says a line of the app's own in the coach's voice during a ride (a friend arriving to watch, a compliment one sent):
+   * on screen as the coach's line, and spoken unless the coach is muted. False when it wasn't shown: between rides, or
+   * with the coach off.
+   */
+  say(text: string, priority: CoachLine['priority'] = PRIORITY.cue): boolean {
+    const ride = this.active
+    if (!ride || ride.finished || !this.deps.settings.get().coach.enabled) return false
+    const personaId = ride.coach.persona.meta.id
+    this.deps.show(ride.session, text, { personaId, priority })
+    if (this.queue && this.deps.settings.get().coach.voice && !(ride.muted && priority < PRIORITY.safety)) this.queue.say({ text, priority, at: this.deps.clock.now(), personaId })
+    return true
+  }
+
+  /** Puts another coach on this ride (a watcher's coach swap), or with null the rider's own back: their voice and lines. */
+  swapPersona(pack: PersonaPack | null): void {
+    this.active?.coach.setPersona(pack ?? personaFor(this.deps.settings.get().coach))
+  }
+
   private deliver(ride: ActiveRide, lines: readonly CoachLine[]): void {
     if (lines.length === 0) return
     let top = lines[0]!

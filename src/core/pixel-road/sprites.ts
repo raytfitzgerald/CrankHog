@@ -61,6 +61,69 @@ export function standingNext(prev: boolean, visualPct: number): boolean {
   return prev ? visualPct > STAND_OFF_PCT : visualPct > STAND_ON_PCT
 }
 
+/**
+ * The rider's hands off the bars for a moment on a watched ride (core/hogbucks/moments.ts `Gesture`): the near arm
+ * raised and waving (`raise` on the way up, then `waveR` and `waveL` either side of `waveUp`), up to catch a bottle,
+ * the bottle to the mouth, tossing it back over the shoulder, or both arms windmilling on a banana peel (eight frames).
+ * The head and the shoulder stay where the skeleton has them, so the wardrobe's hats and faces stay on.
+ */
+export type GestureFrame = 'raise' | 'waveUp' | 'waveR' | 'waveL' | 'catch' | 'drink' | 'toss' | 'wob0' | 'wob1' | 'wob2' | 'wob3' | 'wob4' | 'wob5' | 'wob6' | 'wob7'
+
+/** The near arm's elbow and hand for a gesture, from the shoulder (rider space), and whether it's drawn over the head. */
+const GESTURE_ARM: Readonly<Record<Exclude<GestureFrame, `wob${number}`>, { elbow: Vec; hand: Vec; front: boolean }>> = {
+  raise: { elbow: [3, 0], hand: [6, -6], front: true },
+  waveUp: { elbow: [-1, -6], hand: [0, -13], front: true },
+  waveR: { elbow: [-1, -6], hand: [4, -12], front: true },
+  waveL: { elbow: [-1, -6], hand: [-4, -12], front: true },
+  catch: { elbow: [4, -4], hand: [9, -9], front: true },
+  drink: { elbow: [7, 3], hand: [7, -3], front: true },
+  toss: { elbow: [-4, -4], hand: [-9, -8], front: false },
+}
+
+/** The arms for a windmill frame `k` (0 to 7), from the shoulder: the near arm, and the far one half a turn behind. */
+function windmill(k: number): { near: { elbow: Vec; hand: Vec }; far: { elbow: Vec; hand: Vec } } {
+  const arm = (a: number) => ({ elbow: [Math.cos(a - 0.5) * 6, Math.sin(a - 0.5) * 6] as Vec, hand: [Math.cos(a) * 11, Math.sin(a) * 11] as Vec })
+  const a = (k / 8) * Math.PI * 2
+  return { near: arm(a), far: arm(a + Math.PI) }
+}
+
+const isWobble = (g: GestureFrame): g is `wob${number}` & GestureFrame => g.startsWith('wob')
+
+/** Where a gesture puts the near hand, rider space (seated, or standing), for what's held in it (a bottle). */
+export function gestureHand(g: GestureFrame | null | undefined, standing: boolean): Vec {
+  const sh: Vec = standing ? [8, -31] : [5, -31]
+  if (!g) return [11, -20]
+  const d = isWobble(g) ? windmill(Number(g.slice(3))).near.hand : GESTURE_ARM[g].hand
+  return [sh[0] + d[0], sh[1] + d[1]]
+}
+
+/** Where the rider's head is, rider space (seated, or standing). */
+export const riderHead = (standing: boolean): Vec => (standing ? [12, -34] : [9, -34])
+
+/** An open hand at the end of a waving or catching arm, so it reads as a hand at the road's size. */
+function openHand(L: (a: Vec, b: Vec, c: Pixel, th?: number) => void, g: GestureFrame | null, hand: Vec, K: Kit): void {
+  if (g === 'waveUp' || g === 'waveR' || g === 'waveL' || g === 'catch') L(hand, [hand[0], hand[1] - 1], K.skin, 2)
+}
+
+/**
+ * A gesture's arms on a shop bike, from the shoulder the bike seats the rider at: the near arm raised (over the hands it
+ * draws on its own bars), or on a peel both arms windmilling. Drawn after the head, nearer than it.
+ */
+function shopGesture(g: GestureFrame, shoulder: Vec, look: Look, K: Kit, P: (x: number, y: number) => Vec, body: Canvas): () => void {
+  const L = (a: Vec, b: Vec, c: Pixel, th = 2) => {
+    const A = P(a[0], a[1])
+    const B = P(b[0], b[1])
+    body.line(A[0], A[1], B[0], B[1], c, th)
+  }
+  const pen: Wd.Pen = { body, P, L }
+  const at = (d: Vec): Vec => [shoulder[0] + d[0], shoulder[1] + d[1]]
+  const arms = isWobble(g) ? [windmill(Number(g.slice(3))).near, windmill(Number(g.slice(3))).far] : [GESTURE_ARM[g]]
+  return () => {
+    for (const a of arms) Wd.arm(pen, look.jersey, K, shoulder, at(a.elbow), at(a.hand))
+    openHand(L, g, at(arms[0]!.hand), K)
+  }
+}
+
 export interface SpriteKey {
   kind: CastKind
   frame: number
@@ -81,6 +144,8 @@ export interface SpriteKey {
    * the photo covering where it was. Left out, the pixel head is drawn, so a rider is never headless. Nobody else has one.
    */
   photoHead?: boolean
+  /** The rider's hands off the bars for a moment (a wave, a bottle, a banana peel); left out, both on the bars. */
+  gesture?: GestureFrame
 }
 
 /** Pixel parts, kept beside the colours so tests can check how Sir Loin is put together. */
@@ -231,8 +296,15 @@ export function rasterSprite(key: SpriteKey): Sprite {
   // what a shop bike adds after the outline (Sir Loin's face in the rickshaw), and how far it's spun round (the chair)
   let details: Skeleton['details']
   let turn: Skeleton['turn']
-  if (shop && look) ({ hip, shoulder, head, details, turn } = shop({ key, look, K, P, body, wheels }))
-  else {
+  // a gesture on a watched ride (a wave, a bottle, a banana peel) takes the near hand off the bars; one raised over the
+  // head is drawn after it, nearer than the head
+  const g = key.kind === 'rider' ? (key.gesture ?? null) : null
+  let lateArm: (() => void) | null = null
+  if (shop && look) {
+    ({ hip, shoulder, head, details, turn } = shop({ key, look, K, P, body, wheels }))
+    // a shop bike seats the rider its own way and draws their hands on its own bars: the gesture's arms go over it
+    if (g) lateArm = shopGesture(g, shoulder, look, K, P, body)
+  } else {
     // wheels, spokes turning in quarter turns
     const r = 7
     const sa = (key.spoke / SPOKE_FRAMES) * (Math.PI / 2)
@@ -257,6 +329,14 @@ export function rasterSprite(key: SpriteKey): Sprite {
     head = K.head === 'hog' ? (st ? [12, -36] : [9, -36]) : st ? [12, -34] : [9, -34]
     const elbow: Vec = st ? [11, -25] : [8, -26]
     const hand: Vec = [11, -20]
+    // a gesture takes the near hand off the bars (and on a peel, the far one too); the far arm then shows, to the bars
+    const wob = g && isWobble(g) ? windmill(Number(g.slice(3))) : null
+    const gArm = g && !isWobble(g) ? GESTURE_ARM[g] : null
+    const nearArm = wob ? wob.near : gArm
+    const nearElbow: Vec = nearArm ? [shoulder[0] + nearArm.elbow[0], shoulder[1] + nearArm.elbow[1]] : elbow
+    const nearHand: Vec = nearArm ? [shoulder[0] + nearArm.hand[0], shoulder[1] + nearArm.hand[1]] : hand
+    const farArm: readonly [Vec, Vec] | null = wob ? [[shoulder[0] + wob.far.elbow[0], shoulder[1] + wob.far.elbow[1]], [shoulder[0] + wob.far.hand[0], shoulder[1] + wob.far.hand[1]]] : g ? [[shoulder[0] + 3, shoulder[1] + 5], hand] : null
+    const armOverHead = (gArm?.front ?? false) || (wob !== null && wob.near.hand[1] < -6)
     const ang = (key.frame / PEDAL_FRAMES) * Math.PI * 2
     const pedal = (a: number): Vec => [BB[0] + Math.cos(a) * 4, BB[1] + Math.sin(a) * 4]
     const near = pedal(ang)
@@ -301,6 +381,11 @@ export function rasterSprite(key: SpriteKey): Sprite {
       L([9, -20], [12, -20], K.frameFar, 1)
       L([12, -20], [12, -17], K.frameFar, 1)
     }
+    // the far arm, in shade behind the torso: only while the near hand is off the bars
+    if (farArm) {
+      L(shoulder, farArm[0], look && look.jersey.pattern === 'cuirass' ? K.skinFar : K.jerseyShade)
+      L(farArm[0], farArm[1], K.skinFar)
+    }
     // the torso on a canvas of its own, so a jersey's pattern reaches only its pixels (never a frame in the same white)
     const torso = new Canvas()
     const T = (a: Vec, b: Vec, c: Pixel, th: number) => {
@@ -319,13 +404,17 @@ export function rasterSprite(key: SpriteKey): Sprite {
       body.circle(c[0], c[1], 2, K.frameFar)
     }
     L(BB, near, K.hub, 1)
-    if (look) {
-      Wd.arm(pen, look.jersey, K, shoulder, elbow, hand)
-      if (look.bike.frame === 'chariot') Wd.horse(pen, look.bike)
-    } else {
-      L(shoulder, elbow, K.jersey)
-      L(elbow, hand, K.skin)
+    const nearArmDraw = () => {
+      if (look) Wd.arm(pen, look.jersey, K, shoulder, nearElbow, nearHand)
+      else {
+        L(shoulder, nearElbow, K.jersey)
+        L(nearElbow, nearHand, K.skin)
+      }
+      openHand(L, g, nearHand, K)
     }
+    if (armOverHead) lateArm = nearArmDraw
+    else nearArmDraw()
+    if (look && look.bike.frame === 'chariot') Wd.horse(pen, look.bike)
   }
 
   const [hx, hy] = P(head[0], head[1])
@@ -355,6 +444,9 @@ export function rasterSprite(key: SpriteKey): Sprite {
     }
     if (look) Wd.helmet(body, look.helmet, X, Y, key.spoke)
   } else hogHead(body, X, Y, K)
+
+  // a hand waved over the head is nearer than the head
+  lateArm?.()
 
   if (dressed) {
     // the canvas pixel's centre back to rider space, untilted
@@ -460,7 +552,7 @@ export class SpriteCache {
     const look = wearsLook(k.kind) ? k.look : undefined
     // the photo head changes only the secret rider's sprite
     const photo = k.photoHead && look && riderOf(look.jersey) === 'clav' ? 1 : 0
-    const key = `${k.kind}|${k.frame}|${k.spoke}|${k.tilt}|${k.standing ? 1 : 0}|${k.kind === 'coach' ? Math.round(k.jerseyHue ?? 40) : ''}|${look ? Wd.lookKey(look) : ''}|${k.phase ?? 0}|${photo}`
+    const key = `${k.kind}|${k.frame}|${k.spoke}|${k.tilt}|${k.standing ? 1 : 0}|${k.kind === 'coach' ? Math.round(k.jerseyHue ?? 40) : ''}|${k.kind === 'rider' ? (k.gesture ?? '') : ''}|${look ? Wd.lookKey(look) : ''}|${k.phase ?? 0}|${photo}`
     let s = this.map.get(key)
     if (s) {
       this.map.delete(key)

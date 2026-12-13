@@ -7,6 +7,7 @@ import type { BookieAsk, CrewMention, ListAsk } from '@cloud/crew-race'
 import type { AwardSocial } from '@core/awards/evaluate'
 import { INBOX_WINDOW_MS, unseenCount, type InboxEvent } from '@core/community/inbox'
 import { avatarCard } from '@core/avatar/card'
+import { mustacheUntilOf } from '@core/hogbucks/tray'
 import { cleanText } from '@core/community/filter'
 import { ridingBeat, type RidingTold } from '@core/community/riding'
 import { agreedToTerms, answerTerms, COMMUNITY_TERMS_VERSION, termsRepair } from '@core/community/safety'
@@ -24,6 +25,7 @@ import { inboxEvents, inboxSeenAt, loadRecent, writeInboxSeen } from './inbox'
 import { publishCommunity } from './publish'
 import { startShoutOuts } from './shoutout'
 import { wardrobeStore } from '../wardrobe/store'
+import { hogbucksStore } from '../hogbucks/store'
 import { startWaves } from './waves'
 import { startPresence } from './presence'
 
@@ -129,7 +131,8 @@ export async function myProfile(): Promise<ProfilePush> {
   // the avatar once the wardrobe has read the rides (before that it would put up the default rider over theirs)
   const wardrobe = wardrobeStore.getState()
   const w = settingsStore.getState().wardrobe
-  const avatar = wardrobe.data ? avatarCard(wardrobe.worn, { sex: wardrobe.look.body.sex, skin: w.skin, hair: w.hair }) : undefined
+  // a mustache a friend drew on (a Hogbucks prank) goes up with it, so friends see it until it runs out
+  const avatar = wardrobe.data ? avatarCard(wardrobe.worn, { sex: wardrobe.look.body.sex, skin: w.skin, hair: w.hair }, mustacheUntilOf(hogbucksStore.getState().owned, Date.now())) : undefined
   return {
     displayName: cleanText(rider.name?.trim().slice(0, 40) ?? '') || 'Rider',
     photo: rider.photo && rider.photo.length <= MAX_PHOTO ? rider.photo : null,

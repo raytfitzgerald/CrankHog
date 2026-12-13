@@ -4,6 +4,7 @@
 // draws either.
 import type { AvatarCard } from '@core/avatar/card'
 import { BUBBLE_MS, shownCheer, type Emote } from '@core/community/watch'
+import { liveMoments, type Moment } from '@core/hogbucks/moments'
 
 export interface SkyWatcher {
   id: string
@@ -36,9 +37,18 @@ export interface SkyState {
   emotes: SkyEmote[]
   /** A high five the rider gave, to whom and when. */
   highFive: { to: string; at: number } | null
+  /**
+   * What's playing on the ride's road and in its sky now (core/hogbucks/moments.ts): clouds arriving, the rider's wave,
+   * gifts and pranks. The Pixel Road, the 3D view and the sky read it every frame.
+   */
+  moments: Moment[]
+  /** When each watcher on the sky was greeted by a wave, ms: their cloud shows a tick. Not there yet: a soft ring. */
+  greeted: Record<string, number>
+  /** When each watcher's cloud came onto this sky, ms: it floats in from the top right then. */
+  arrived: Record<string, number>
 }
 
-export const EMPTY_SKY: SkyState = { watchers: [], cheers: [], last: {}, emotes: [], highFive: null }
+export const EMPTY_SKY: SkyState = { watchers: [], cheers: [], last: {}, emotes: [], highFive: null, moments: [], greeted: {}, arrived: {} }
 
 /** How long an emote takes to fall and fade, ms. */
 export const EMOTE_MS = 2_400
@@ -59,10 +69,28 @@ export function withCheer(s: SkyState, c: { id: string; from: string; body: stri
   return { ...s, cheers, last, emotes }
 }
 
-/** The sky without someone (blocked, or gone): their cloud, bubbles, emotes and last cheer. */
+/** The sky without someone (blocked, or gone): their cloud, bubbles, emotes, last cheer, and what they sent that's still playing. */
 export function withoutWatcher(s: SkyState, id: string): SkyState {
   const { [id]: _gone, ...last } = s.last
-  return { ...s, watchers: s.watchers.filter((w) => w.id !== id), cheers: s.cheers.filter((c) => c.from !== id), emotes: s.emotes.filter((e) => e.from !== id), last }
+  const { [id]: _g, ...greeted } = s.greeted
+  const { [id]: _a, ...arrived } = s.arrived
+  return {
+    ...s,
+    watchers: s.watchers.filter((w) => w.id !== id),
+    cheers: s.cheers.filter((c) => c.from !== id),
+    emotes: s.emotes.filter((e) => e.from !== id),
+    last,
+    // a blocked watcher's prank stops at once (their mustache, a lasting mark, stays: it was paid for and it's the rider's to shave)
+    moments: s.moments.filter((m) => m.from !== id),
+    greeted,
+    arrived,
+  }
+}
+
+/** The sky with a moment playing from now (one with the same id is already there: a send heard twice plays once). */
+export function withMoment(s: SkyState, m: Moment): SkyState {
+  if (s.moments.some((x) => x.id === m.id)) return s
+  return { ...s, moments: [...s.moments, m] }
 }
 
 /** Whether two lists of watchers are the same people, names and avatars, in the same order (so nothing is set for nothing). */
@@ -75,5 +103,8 @@ export function tidySky(s: SkyState, now: number): SkyState {
   const cheers = s.cheers.filter((x) => now - x.at < BUBBLE_MS)
   const emotes = s.emotes.filter((x) => now - x.at < EMOTE_MS)
   const highFive = s.highFive && now - s.highFive.at < 3_000 ? s.highFive : null
-  return cheers.length === s.cheers.length && emotes.length === s.emotes.length && highFive === s.highFive ? s : { ...s, cheers, emotes, highFive }
+  const moments = liveMoments(s.moments, now)
+  return cheers.length === s.cheers.length && emotes.length === s.emotes.length && highFive === s.highFive && moments.length === s.moments.length
+    ? s
+    : { ...s, cheers, emotes, highFive, moments }
 }

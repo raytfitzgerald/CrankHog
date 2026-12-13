@@ -4,12 +4,22 @@
 // seconds) with the sky over it. Cheers and emotes go through the database,
 // which passes them back to everyone in the room, this rider too. A boot, a
 // closed door, a new key (someone blocked) or the ride ending each say so.
+//
+// Hogbucks (December 2026): the tray sends gifts and pranks through the
+// database (hogbucks_send), which passes them back into the room's stands for
+// everyone, so this rider sees theirs (and anyone else's) land on the rider's
+// road; the rider's wave comes in from the room, and each greeted cloud gets
+// its tick.
 import { createStore, useStore } from 'zustand'
 import type { AvatarCard } from '@core/avatar/card'
 import { CHEER_GAP_MS, cheerProblem, HERE_MS, WatchRoster, type Emote, type WatchHeard, type WatchHello, type WatchTick } from '@core/community/watch'
+import { MOMENT_OF, type Moment } from '@core/hogbucks/moments'
+import { MUSTACHE_MS, SEND_GAP_MS, trayItem } from '@core/hogbucks/tray'
+import { hogbucksCloud } from '../hogbucks/client'
+import { hogbucksStore } from '../hogbucks/store'
 import { community } from './client'
 import { communityStore } from './runtime'
-import { EMPTY_SKY, sameWatchers, tidySky, withCheer, withoutWatcher, type SkyState } from './watch-sky'
+import { EMPTY_SKY, sameWatchers, tidySky, withCheer, withMoment, withoutWatcher, type SkyState } from './watch-sky'
 import { onWatchHeard, watchOp } from './watch-link'
 
 export type WatchStatus =
@@ -43,9 +53,11 @@ export interface WatchViewState extends SkyState {
   highFived: number | null
   /** The rider's door: open to friends, or closed to anyone new. */
   open: boolean
+  /** A mustache drawn on the rider (a Hogbucks prank) until this, ms, as their avatar card or a send in the room says. */
+  mustacheUntil: number | null
 }
 
-const IDLE: WatchViewState = { ...EMPTY_SKY, rider: null, status: 'idle', error: null, hello: null, tick: null, tickAt: 0, riderAvatar: null, highFived: null, open: true }
+const IDLE: WatchViewState = { ...EMPTY_SKY, rider: null, status: 'idle', error: null, hello: null, tick: null, tickAt: 0, riderAvatar: null, highFived: null, open: true, mustacheUntil: null }
 
 export const watchViewStore = createStore<WatchViewState>(() => ({ ...IDLE }))
 export const useWatchView = <T>(selector: (s: WatchViewState) => T): T => useStore(watchViewStore, selector)
@@ -53,6 +65,8 @@ export const useWatchView = <T>(selector: (s: WatchViewState) => T): T => useSto
 const me = (): string | null => communityStore.getState().profile?.userId ?? null
 
 let roster = new WatchRoster()
+/** When this rider last sent something from the tray (the database refuses two inside SEND_GAP_MS). */
+let lastSend = 0
 let beat: ReturnType<typeof setInterval> | null = null
 let tidy: ReturnType<typeof setInterval> | null = null
 let stopHeard: (() => void) | null = null
@@ -195,6 +209,23 @@ function heard(h: WatchHeard): void {
       set({ status: 'ended' })
       void watchOp({ op: 'leave' }).catch(() => undefined)
       break
+    case 'wave': {
+      // the rider waved: their figure waves, every cloud waves back, and the greeted get their tick
+      const greeted = { ...s.greeted }
+      for (const id of sig.to) greeted[id] = now
+      set({ ...withMoment(watchViewStore.getState(), { id: `wave:${now}`, kind: 'wave', from: null, at: now, to: sig.to }), greeted })
+      break
+    }
+    case 'gift': {
+      // anyone's gift or prank, this rider's own too, landing on the rider's road; one this version doesn't know isn't played
+      const item = trayItem(sig.item)
+      if (!item || blocked.has(sig.from)) break
+      roster.here(sig.from, true, now)
+      const m: Moment = { id: sig.id, kind: MOMENT_OF[item.id], from: sig.from, at: now, amount: sig.amount }
+      set({ ...withMoment(watchViewStore.getState(), m), ...(m.kind === 'mustache' ? { mustacheUntil: now + MUSTACHE_MS } : {}) })
+      showWatchers()
+      break
+    }
   }
 }
 
@@ -213,7 +244,12 @@ export function startWatching(rider: string): void {
   }, 1_000)
   void community
     .riderAvatar(rider)
-    .then((a) => watchViewStore.getState().rider === rider && set({ riderAvatar: a }))
+    .then((a) => {
+      if (watchViewStore.getState().rider !== rider) return
+      // a mustache a friend drew on them, as their card says (it runs out on its own)
+      const m = a?.mustache ?? null
+      set({ riderAvatar: a, ...(m && m > Date.now() ? { mustacheUntil: Math.max(m, watchViewStore.getState().mustacheUntil ?? 0) } : {}) })
+    })
     .catch(() => undefined)
   blocked = new Set()
   // this rider's blocks first, so nobody they blocked flashes up in the room as it opens (no network: join anyway)
@@ -254,6 +290,29 @@ export function stopWatching(): void {
   stopHeard = null
   if (watchViewStore.getState().rider) void watchOp({ op: 'leave' }).catch(() => undefined)
   set({ ...IDLE })
+}
+
+/**
+ * Sends the rider a gift or prank from the tray, once for this tap (`key`: a retry with it sends nothing more); `amount`
+ * is a tip's amount, or the price the tray showed. Throws the database's words when it won't (not in the room, their
+ * Dares off, how far to go, owed). The piggy bank is read again after.
+ */
+export async function sendFromTray(item: string, amount: number | null, key: string): Promise<void> {
+  const s = watchViewStore.getState()
+  if (s.status !== 'watching' || !s.rider) throw new Error('You’re not in the room right now.')
+  const now = Date.now()
+  if (now - lastSend < SEND_GAP_MS) throw new Error('Slow down a little.')
+  lastSend = now
+  try {
+    const r = await hogbucksCloud.send(s.rider, item, amount, key)
+    const me = hogbucksStore.getState().me
+    if (me) hogbucksStore.setState({ me: { ...me, balance: r.balance } })
+  } finally {
+    void hogbucksCloud
+      .me()
+      .then((me) => me && hogbucksStore.setState({ me }))
+      .catch(() => undefined)
+  }
 }
 
 /** Sends a cheer; throws with why it can't go. */

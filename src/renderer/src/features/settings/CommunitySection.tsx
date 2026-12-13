@@ -8,6 +8,7 @@ import { WORDS_REFUSED } from '@cloud/community'
 import type { AppSettings } from '@shared/settings'
 import type { SharePrefs } from '@core/community/share'
 import { TERMS_URL } from '@core/support/contact'
+import { DARE_MODE_LABELS, DARE_MODES, type DareMode } from '@core/hogbucks/tray'
 import { community } from '../../community/client'
 import { bookShown } from '../../community/crew-race'
 import { publishNow, refreshCommunity, useCommunity } from '../../community/runtime'
@@ -16,7 +17,7 @@ import { useCloud } from '../../cloud/runtime'
 import { bridge } from '../../platform/bridge'
 import { patchSettings, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
-import { Field, Input, Section, Switch } from '../../ui/form'
+import { Field, Input, Section, Select, Switch } from '../../ui/form'
 import { RacePredictions } from '../community/RacePredictions'
 import { RiderFace } from '../community/shared'
 import { ContactEmail } from '../support/ContactEmail'
@@ -223,7 +224,7 @@ function WatchingSection() {
   return (
     <Section
       title="Watching you ride"
-      description="While you ride, friends can watch live from your profile or their Friends list. They sit on clouds in your sky, on the Pixel Road, the map and in 3D, and can cheer you on. Point at a cloud to high five them or boot them off it; the eye in the corner of the full-window view closes a ride to anyone new. Only friends, and only while you ride."
+      description="While you ride, friends can watch live from your profile or their Friends list. They sit on clouds in your sky, on the Pixel Road, the map and in 3D, and can cheer you on and send gifts and pranks for Hogbucks. Wave to greet them. Point at a cloud to high five them or boot them off it; the eye in the corner of the full-window view closes a ride to anyone new. Only friends, and only while you ride."
     >
       <Field label="Let friends watch me ride" hint={prefs.shareRides ? 'Off: nobody can watch your rides, from any of your devices.' : 'Needs Share my rides with friends on.'}>
         <Switch checked={watch.on && prefs.shareRides} disabled={!prefs.shareRides} onChange={(v) => set({ on: v })} label={watch.on && prefs.shareRides ? 'On' : 'Off'} />
@@ -239,7 +240,47 @@ function WatchingSection() {
           </Field>
         )
       })}
+      <WatchersFields off={!watch.on || !prefs.shareRides} />
     </Section>
+  )
+}
+
+/** What each Dares mode means for now (the last two differ only for the dares to come). */
+const DARE_HINTS: Record<DareMode, string> = {
+  off: 'Friends can watch and cheer, but can’t send you gifts or pranks.',
+  pranks: 'Friends watching can send gifts and pranks for Hogbucks: a water bottle, tips, confetti, a cowbell, fog, a mustache and more.',
+  wave: 'Gifts and pranks land as with Pranks and gifts only. The dares to come wait until you’ve waved.',
+  anytime: 'Gifts and pranks land as with Pranks and gifts only. The dares to come can start without a wave.',
+}
+
+/** Friends who come to watch (core/hogbucks): what they may send, waving back, and the coach saying who came. */
+function WatchersFields({ off }: { off: boolean }) {
+  const w = useSettings((s) => s.community.watchers)
+  const set = (patch: Partial<typeof w>) => void patchSettings({ community: { watchers: { ...w, ...patch } } })
+  return (
+    <>
+      <Field label="Dares" hint={DARE_HINTS[w.dares]}>
+        <Select value={w.dares} disabled={off} onChange={(e) => set({ dares: e.target.value as DareMode })} aria-label="Dares" data-testid="watchers-dares">
+          {DARE_MODES.map((m) => (
+            <option key={m} value={m}>
+              {DARE_MODE_LABELS[m]}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label="Hands-free wave" hint="Spin up 15 rpm over your last ten seconds and hold it for two, and your rider waves at everyone who’s just come. W or the Wave button works too.">
+        <Switch checked={w.handsFreeWave} disabled={off} onChange={(v) => set({ handsFreeWave: v })} label={w.handsFreeWave ? 'On' : 'Off'} />
+      </Field>
+      <Field label="Wave by coasting" hint="Stop pedalling for a second and a half to wave. Off by default: ERG sags your cadence, and Road mode coasts on its own.">
+        <Switch checked={w.coastWave} disabled={off} onChange={(v) => set({ coastWave: v })} label={w.coastWave ? 'On' : 'Off'} />
+      </Field>
+      <Field label="Auto-wave" hint="Greets everyone who comes to watch for you, with no wave needed.">
+        <Switch checked={w.autoWave} disabled={off} onChange={(v) => set({ autoWave: v })} label={w.autoWave ? 'On' : 'Off'} />
+      </Field>
+      <Field label="Coach announces arrivals" hint="Your coach says who’s come to watch. A soft chime plays either way, with the beeps.">
+        <Switch checked={w.announce} disabled={off} onChange={(v) => set({ announce: v })} label={w.announce ? 'On' : 'Off'} />
+      </Field>
+    </>
   )
 }
 

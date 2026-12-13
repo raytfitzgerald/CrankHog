@@ -106,6 +106,10 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.hogbucks.use(op.item, op.key)
     case 'hogbucksBurn':
       return api.hogbucks.burn(op.amount, op.key)
+    case 'hogbucksSend':
+      return api.hogbucks.send(op.rider, op.item, op.amount, op.key)
+    case 'hogbucksWatchMode':
+      return api.hogbucks.watchMode(op.mode)
     case 'wave':
       return api.wave(op.to, op.back)
     case 'waves':

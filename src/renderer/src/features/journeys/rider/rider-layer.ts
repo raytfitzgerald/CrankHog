@@ -13,12 +13,14 @@ import { featuresNear } from './features'
 import { FAR_GROUND, FAR_WATER, GroundDetail, NEAR_GROUND, NEAR_WATER, type Cover, type CoverPolygon, type GroundSource, type LonLat } from './ground'
 import { naturalHeight } from '../terrain'
 import { PhotoHead } from './photo-head'
-import { RiderRig, type Grip, type Kit } from './rider-rig'
+import { RiderRig, type Grip, type Kit, type RiderMotion } from './rider-rig'
 import { OverFtp } from '@core/pixel-road/extras'
 import type { Burst } from '@core/pixel-road/packs'
 import { anyPack, NO_PACKS, type RoadPacks } from '@core/hogbucks/road'
-import { Extras3D, extraIds, setParticleViewport } from './wardrobe/extras-3d/frame'
+import { mustacheDrawn, riderGesture, type Moment } from '@core/hogbucks/moments'
+import { Extras3D, needsExtras, setParticleViewport } from './wardrobe/extras-3d/frame'
 import { RoadPacks3D, type PacksFrame, type PacksRoad } from './road-packs-3d'
+import { Moments3D, PEEL_X } from './moments-3d'
 import type { ToonHead } from '../../../coach/toon/heads'
 
 // The riders on the 3D map: a MapLibre custom layer that draws a three.js
@@ -72,6 +74,20 @@ export interface RiderLayerFrame {
   /** Where the rider is along the course, m, and which way they're going: the scenery is laid along the road from here. */
   atM: number
   dir: 1 | -1
+  /**
+   * What friends watching set off on the rider's road (core/hogbucks/moments.ts): a wave, the bottle, a peel, fog,
+   * disco… drawn here from their phases (moments-3d.ts and the rig's gestures).
+   */
+  moments?: readonly Moment[]
+}
+
+/** Where the rider is on the map's canvas, px from its top left, for the sky's flying props to land on (hogbucks/sky-spot.ts). */
+export interface RiderSpotPx {
+  /** The hand that catches (their right). */
+  hands: { x: number; y: number }
+  head: { x: number; y: number }
+  /** The road just ahead of the front wheel, where a dropped peel lands. */
+  ahead: { x: number; y: number }
 }
 
 const M_PER_DEG = 111_319.49
@@ -209,6 +225,14 @@ export function riderLayer(
   let coach: RiderRig | null = null
   // the rider's wardrobe extras (a hat, a pet, a trail), when they wear any
   let riderExtras: Extras3D | null = null
+  // what they wear now: a mustache can be drawn on mid-ride (a friend's prank), and shaved off
+  let riderLook = kits.look
+  // what friends watching set off on the road, and where the rider was on the canvas as last drawn
+  const moments = new Moments3D()
+  scene.add(moments.follow, moments.world)
+  let riderSpot: RiderSpotPx | null = null
+  const spotAt = new THREE.Vector3()
+  const spotClip = new THREE.Vector4()
   // over FTP with some give, so laser eyes and a dragon's fire don't flicker at FTP in ERG
   const overFtp = new OverFtp()
   const drawing = new THREE.Vector2()
@@ -390,23 +414,52 @@ export function riderLayer(
       if (removed) return r.dispose()
       rider = r
       scene.add(r.root)
-      if (kits.look && extraIds(kits.look).length > 0) {
-        riderExtras = new Extras3D(r)
-        riderExtras.wear(kits.look)
-        scene.add(riderExtras.group)
-      }
+      wearExtras()
     })
     .catch((e: unknown) => console.error('[riders] the rider could not be built', e))
-  const coachFace = coachHeads && coachHeads.heads.length > 0 ? new PhotoHead(coachHeads.personaId, coachHeads.heads) : null
-  RiderRig.create(kits.coach, kits.coachLook)
-    .then((r) => {
-      if (removed) return r.dispose()
-      coach = r
-      if (coachFace) r.wearHead(coachFace.root)
-      r.root.visible = false
-      scene.add(r.root)
-    })
-    .catch((e: unknown) => console.error('[riders] the coach could not be built', e))
+  /** The rider's extras for the look they wear now, made the first time there's anything to wear. */
+  const wearExtras = () => {
+    if (!rider || !riderLook) return
+    if (!riderExtras && needsExtras(riderLook)) {
+      riderExtras = new Extras3D(rider)
+      scene.add(riderExtras.group)
+    }
+    riderExtras?.wear(riderLook)
+  }
+  let coachFace: PhotoHead | null = null
+  // the newest coach asked for wins: a swap (a friend's prank) and its end can come while one is still being built
+  let coachTicket = 0
+  /** Builds the coach in `kit` (and `look`, or a photo head) and puts them in place of the one riding, who goes. */
+  const buildCoach = (kit: Kit, look: Look | undefined, heads: { personaId: string; heads: readonly ToonHead[] } | null) => {
+    const ticket = ++coachTicket
+    const face = heads && heads.heads.length > 0 ? new PhotoHead(heads.personaId, heads.heads) : null
+    RiderRig.create(kit, look)
+      .then((r) => {
+        if (removed || ticket !== coachTicket) {
+          face?.dispose()
+          return r.dispose()
+        }
+        if (face) r.wearHead(face.root)
+        const old = coach
+        const oldFace = coachFace
+        r.root.visible = old?.root.visible ?? false
+        // where the one riding was, so the new one doesn't start a frame at the origin
+        if (old) {
+          r.root.position.copy(old.root.position)
+          r.root.quaternion.copy(old.root.quaternion)
+        }
+        scene.add(r.root)
+        coach = r
+        coachFace = face
+        old?.dispose()
+        oldFace?.dispose()
+      })
+      .catch((e: unknown) => {
+        face?.dispose()
+        console.error('[riders] the coach could not be built', e)
+      })
+  }
+  buildCoach(kits.coach, kits.coachLook, coachHeads)
   // for looking at the riders from the console while this is a prototype; `dev.stand` holds a pose
   const dev = { stand: null as boolean | null, grip: null as Grip | null, cam: null as { back: number; side: number; up: number } | null }
   if (import.meta.env.DEV)
@@ -439,7 +492,7 @@ export function riderLayer(
     return e === undefined || e === null || (e === 0 && Math.abs(p.ele) >= 40) ? null : e
   }
 
-  const place = (rig: RiderRig, p: Placed, dt: number) => {
+  const place = (rig: RiderRig, p: Placed, dt: number, own?: { fish: { yaw: number; roll: number }; motion: Pick<RiderMotion, 'gesture' | 'still'> }) => {
     // set down on the ground under both tyres, as drawn, so neither wheel sinks into the road where it
     // steepens or bends (the grade the rider was given is measured along the road, over a few metres)
     const [rearZ, frontZ] = rig.contacts
@@ -449,8 +502,11 @@ export function riderLayer(
     const pitch = fits ? Math.atan2(front - rear, frontZ - rearZ) : Math.atan(p.gradePct / 100)
     local(p.lon, p.lat, fits ? rear - rearZ * ((front - rear) / (frontZ - rearZ)) : p.ele, rig.root.position)
     // facing the bearing (the model faces +Z, which is south here), pitched up or down the grade, leaning into the bend
-    rig.root.rotation.set(-pitch, Math.PI - (p.heading * Math.PI) / 180, (p.lean * Math.PI) / 180, 'YXZ')
-    rig.update(dt, { cadence: p.cadence, speedMps: p.speedMps, standing: dev.stand ?? p.standing, grip: dev.grip ?? p.grip, effort: p.effort, gradePct: p.gradePct, still: reducedMotion() })
+    // a fishtail on a peel swings the bike and rider about, under the road's own heading
+    const yaw = Math.PI - (p.heading * Math.PI) / 180
+    rig.root.rotation.set(-pitch, yaw + (own?.fish.yaw ?? 0), (p.lean * Math.PI) / 180 + (own?.fish.roll ?? 0), 'YXZ')
+    rig.update(dt, { cadence: p.cadence, speedMps: p.speedMps, standing: dev.stand ?? p.standing, grip: dev.grip ?? p.grip, effort: p.effort, gradePct: p.gradePct, still: reducedMotion(), ...own?.motion })
+    if (own) moments.place(rig.root.position, -pitch, yaw)
   }
 
   /** The woods around a stretch of road, from the base map's land cover; null while its tiles are still on the way. */
@@ -808,6 +864,7 @@ export function riderLayer(
       riderExtras = null
       packs3d?.dispose()
       packs3d = null
+      moments.dispose()
       rider?.dispose()
       coach?.dispose()
       rider = coach = null
@@ -854,7 +911,13 @@ export function riderLayer(
         townCheckAt = Infinity
         checkTown(frame)
       }
-      if (rider) place(rider, r, dt)
+      // what friends watching set off: the rider's hands and bike, then the props on the road and in the scene
+      const list = frame.moments ?? []
+      const momentsAt = Date.now()
+      const still = reducedMotion()
+      if (rider) place(rider, r, dt, { fish: moments.fish, motion: { gesture: riderGesture(list, momentsAt), still } })
+      moments.update({ list, now: momentsAt, dt, still, speedMps: r.speedMps, rider, coach })
+      riderExtras?.drawMustache(mustacheDrawn(list, momentsAt, still))
       riderExtras?.update(dt, { speedMps: r.speedMps, effort: r.effort, gradePct: r.gradePct, moving: r.speedMps > 0.2, still: reducedMotion(), overFtp: overFtp.update(r.effort, now / 1000) })
       if (coach) {
         coach.root.visible = !!frame.coach
@@ -881,6 +944,8 @@ export function riderLayer(
       // the camera in the scene: where the projection sends points at infinite depth from
       eye.set(0, 0, 1, 0).applyMatrix4(camera.projectionMatrix.clone().invert())
       const camAt = new THREE.Vector3(eye.x / eye.w, eye.y / eye.w, eye.z / eye.w)
+      // the fog prank's banks turned to the camera
+      moments.faceCamera(camAt)
       for (const g of grounds) {
         g.setEye(camAt)
         g.tick(now / 1000)
@@ -927,6 +992,22 @@ export function riderLayer(
           coachTag = { x: ((tagClip.x / tagClip.w + 1) / 2) * c.clientWidth, y: ((1 - tagClip.y / tagClip.w) / 2) * c.clientHeight }
         }
       }
+      // the rider on the canvas, for the sky's bottle, coins and peel to land on
+      riderSpot = null
+      // only while something's playing (a bottle or coins in the air, a peel on its way): nothing to aim at otherwise
+      if (rider && map && list.length > 0) {
+        const c = map.getCanvas()
+        const px = (p: THREE.Vector3) => {
+          spotClip.set(p.x, p.y, p.z, 1).applyMatrix4(camera.projectionMatrix)
+          return spotClip.w > 0 ? { x: ((spotClip.x / spotClip.w + 1) / 2) * c.clientWidth, y: ((1 - spotClip.y / spotClip.w) / 2) * c.clientHeight } : null
+        }
+        const hands = px(rider.handWorld('r', spotAt))
+        rider.bone('Head').getWorldPosition(spotAt)
+        spotAt.y += 0.28
+        const head = px(spotAt)
+        const ahead = px(moments.follow.localToWorld(spotAt.set(PEEL_X, 0, moments.aheadZ)))
+        if (hands && head && ahead) riderSpot = { hands, head, ahead }
+      }
       if (!moon) renderer.render(groundScene, camera)
       setParticleViewport(renderer.getDrawingBufferSize(drawing).y)
       renderer.render(scene, camera)
@@ -941,6 +1022,19 @@ export function riderLayer(
     id: ID,
     /** Where the coach's name tag goes, px from the map's top left, as of the last frame drawn; null when they're not in it. */
     coachTag: () => coachTag,
+    /** Where the rider is on the map's canvas as of the last frame drawn (null before one, or behind the camera). */
+    riderSpot: () => riderSpot,
+    /** How thick the fog prank is, 0 to 1, as of the last frame drawn (the map's own sky fogs over with it). */
+    fog: () => moments.fog,
+    /** The rider now wears `look` (a mustache drawn on mid-ride, or shaved off): only the extras change. */
+    setLook(look: Look) {
+      riderLook = look
+      wearExtras()
+    },
+    /** Another coach rides in place of the one riding (a friend's coach swap, and its end): only the coach is built again. */
+    swapCoach(kit: Kit, look?: Look, heads: { personaId: string; heads: readonly ToonHead[] } | null = null) {
+      buildCoach(kit, look, heads)
+    },
     set(f: RiderLayerFrame) {
       frame = f
     },
