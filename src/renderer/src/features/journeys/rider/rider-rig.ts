@@ -10,7 +10,7 @@ import { TUBE_SCALE, barClamp, barCurve, buildChariot, buildSuspensionFork, buil
 import { buildEyewear } from './wardrobe/eyewear'
 import { HANG, buildPonytail } from './wardrobe/hair'
 import { PROPELLER, buildHelmet } from './wardrobe/helmets'
-import { goldMaterial, SHOP_RIGS, type Posture, type ShopBuilt, type ShopFit, type ShopRig } from './wardrobe/shop-bikes'
+import { goldMaterial, SHOP_RIGS, type Posture, type ShopBuilt, type ShopFit, type ShopRig, type ShopState } from './wardrobe/shop-bikes'
 import { MALE_LANDMARKS, paintFrame, paintLook, type EyeLine, type Landmarks } from './wardrobe/kit-paint'
 
 // A rider on a road bike, in three.js, for the third-person view and the
@@ -153,6 +153,11 @@ export interface RigOptions {
    * fringe round the back and sides, or no hair at all.
    */
   bareHead?: 'hair' | 'bald' | 'none'
+  /**
+   * The pet stays beside the rider rather than riding on the bike (the avatar, standing or riding, as its pixel picture
+   * has it): no pet seat on the tandem or in the cruiser's basket, which carries its baguette.
+   */
+  petAside?: boolean
 }
 
 /**
@@ -195,6 +200,10 @@ const _q = new THREE.Quaternion()
 const _pq = new THREE.Quaternion()
 
 const at = (o: THREE.Object3D, out = new THREE.Vector3()) => o.getWorldPosition(out)
+/** Scratch for the unicycle's arms, out for balance every frame. */
+const _hand = new THREE.Vector3()
+const _off = new THREE.Vector3()
+const _hint = new THREE.Vector3()
 
 /** Turns a bone by a rotation given in rig space, about its own origin. */
 function turn(bone: THREE.Object3D, r: THREE.Quaternion): void {
@@ -367,6 +376,7 @@ export class RiderRig {
   private shopContacts: [number, number] | null = null
   private handAt: THREE.Vector3 | null = null
   private seatForPet: THREE.Object3D | null = null
+  private readonly shopState: ShopState = { crank: 0, speedMps: 0, gradePct: 0, moving: false, still: false, preview: false }
 
   private constructor() {}
 
@@ -571,7 +581,7 @@ export class RiderRig {
 
     const parts =
       shopRig && fit
-        ? rig.buildShopBike(shopRig, fit, wear, rig.arms.map((a) => a.hood))
+        ? rig.buildShopBike(shopRig, fit, opts.petAside ? { ...wear, pet: { kind: 'none' } } : wear, rig.arms.map((a) => a.hood))
         : rig.buildBike(
             wear.bike,
             rig.seatedHip,
@@ -590,6 +600,7 @@ export class RiderRig {
         pedal: parts.pedals[rig.legs.length]!,
       })
     }
+    if (opts.petAside) rig.seatForPet = null
     rig.update(0, { cadence: 0, speedMps: 0, standing: false, grip: 'hoods', effort: 0.7 })
     return rig
   }
@@ -973,7 +984,15 @@ export class RiderRig {
     const still = !!m.still
     if (this.shop) {
       for (const c of this.shop.cranks) c.rotation.x = this.crank
-      this.lift = this.shop.update(dt, { crank: this.crank, speedMps: m.speedMps, gradePct: m.gradePct ?? 0, moving: m.speedMps > 0.2, still, preview: !!m.preview })
+      // one state, filled in place every frame
+      const st = this.shopState
+      st.crank = this.crank
+      st.speedMps = m.speedMps
+      st.gradePct = m.gradePct ?? 0
+      st.moving = m.speedMps > 0.2
+      st.still = still
+      st.preview = !!m.preview
+      this.lift = this.shop.update(dt, st)
     }
 
     // a little life: breathing, a nod with each stroke, a look to the side now and then
@@ -1009,13 +1028,14 @@ export class RiderRig {
     for (const a of this.arms) {
       const sh = at(a.upper)
       if (balance) {
-        // no bars: the arms out to the sides for balance, wobbling a little (still under Reduce Motion)
+        // no bars: the arms out to the sides for balance, wobbling a little (still under Reduce Motion); scratch
+        // vectors, as this runs every frame
         const wobble = still ? 0 : Math.sin(this.clock * 2.3 + a.sx) * 0.06 + Math.sin(this.clock * 5.1) * 0.02
-        const hand = sh.clone().add(new THREE.Vector3(a.sx * 0.56, -0.12 + wobble * a.sx, 0.06 + wobble * 0.5))
-        const elbow = joint(sh, hand, a.l1, a.l2, new THREE.Vector3(a.sx * 0.1, -0.5, -0.8))
+        const hand = _hand.copy(sh).add(_off.set(a.sx * 0.56, -0.12 + wobble * a.sx, 0.06 + wobble * 0.5))
+        const elbow = joint(sh, hand, a.l1, a.l2, _hint.set(a.sx * 0.1, -0.5, -0.8))
         aim(a.upper, a.lower, elbow)
         aim(a.lower, a.hand, hand)
-        aim(a.hand, a.finger, hand.clone().add(new THREE.Vector3(a.sx * 0.1, -0.01, 0.01)))
+        aim(a.hand, a.finger, _off.copy(hand).add(_hint.set(a.sx * 0.1, -0.01, 0.01)))
         continue
       }
       const target = new THREE.Vector3()

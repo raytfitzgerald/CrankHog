@@ -7,7 +7,7 @@
 //
 // Coordinates: art px, y down. The feet stand on row `g`; heights up the
 // body are counted from there (`o`, up).
-import { GLOVES, petRides, type BikeLook, type EyewearLook, type HelmetLook, type JerseyLook, type Look, type PantsLook, type PetLook } from '../wardrobe'
+import { GLOVES, petRides, type BikeLook, type EyewearLook, type HelmetLook, type JerseyLook, type Look, type PantsLook } from '../wardrobe'
 import { hex, mix, type Pixel } from '../pixel-road/color'
 import { BRAND } from '../pixel-road/palettes'
 import { pedalFrame, SpriteCache, spokeFrame } from '../pixel-road/sprites'
@@ -686,9 +686,9 @@ function eyewear(body: Art, e: EyewearLook, hx: number, hy: number): void {
 
 // ---------- the bike, side on, facing left, its saddle where the rider's hand rests ----------
 
-export function drawBike(b: BikeLook, g: number, pet: PetLook = { kind: 'none' }): Art {
+export function drawBike(b: BikeLook, g: number): Art {
   // the Hogbucks shop's bikes have drawings of their own (shop-bikes.ts)
-  const shop = drawShopBike(b, g, AVATAR_W, AVATAR_H, pet)
+  const shop = drawShopBike(b, g, AVATAR_W, AVATAR_H)
   if (shop) return shop
   const art = new Art(AVATAR_W, AVATAR_H)
   const frame = hex(b.colour)
@@ -938,7 +938,8 @@ export function drawAvatarScene(look: Look, pose: Pose, opts: SceneOptions): Art
   // the pet beside the rider (pets.ts): the goose gang's other two back in the scenery, the rest in front of everything
   const pet = opts.pets === false || opts.face ? null : petLayers(look.pet, 'avatar', opts.t ?? 0, AVATAR_W, AVATAR_H)
   if (pet?.far) layHazed(art, pet.far, opts.night)
-  if (opts.bike !== false) art.paste(drawBike(look.bike, GROUND, look.pet))
+  // (the pet stands beside the avatar, never in a shop bike's basket or on its back seat, which carries a baguette)
+  if (opts.bike !== false) art.paste(drawBike(look.bike, GROUND))
   drawShadow(art, pose.lift, GROUND)
   const turn = Math.abs(pose.turn) < 0.18 ? Math.sign(pose.turn || 1) * 0.18 : pose.turn
   const figure = drawFigure(look, { ...pose, armL: opts.bike === false && pose.armL === 'rest' ? 'down' : pose.armL }, GROUND - pose.lift, { back: turn < 0, face: opts.face })
@@ -1000,7 +1001,8 @@ export function drawRidingScene(look: Look, ms: number, night: number): Art {
   const m = previewMoment(Math.floor(ms / 110))
   const phase = bikePhase(look.bike.frame, m)
   const lift = bikeLift(look.bike.frame, m, 0, () => 0)
-  const s = sprites.get({ kind: 'rider', frame: pedalFrame(crank), spoke: spokeFrame(metres), tilt: 0, standing: false, look, phase })
+  // the pet follows on the road behind, as everywhere on the avatar, never riding on a shop bike's seat or in its basket
+  const s = sprites.get({ kind: 'rider', frame: pedalFrame(crank), spoke: spokeFrame(metres), tilt: 0, standing: false, look: petAside(look), phase })
   const sprite = new Art(s.w, s.h)
   sprite.px.set(s.px)
   // the minutes ladder's extras that go on the rider and the bike (pets, trails and auras stay on the road)
@@ -1018,9 +1020,21 @@ export function drawRidingScene(look: Look, ms: number, night: number): Art {
     layOver(art.px, art.w, art.h, extras, 'front', X, Y)
     layOver(art.px, art.w, art.h, extras, 'fx', X, Y)
   }
-  // the pet follows on the road behind, at the road's own size (unless it rides on the bike, which the sprite draws)
-  const pet = petRides(look) ? null : petLayers(look.pet, 'riding', Math.floor(ms / 110), RIDING_W, RIDING_H)
+  // the pet follows on the road behind, at the road's own size
+  const pet = petLayers(look.pet, 'riding', Math.floor(ms / 110), RIDING_W, RIDING_H)
   if (pet) layPet(art, pet.pen)
   return art
 }
 let ridingPen: Pen | null = null
+
+/** A look whose pet would ride on its bike, with the pet left off the bike (kept per look, so the sprites cache by it). */
+const aside = new WeakMap<Look, Look>()
+function petAside(look: Look): Look {
+  if (!petRides(look)) return look
+  let l = aside.get(look)
+  if (!l) {
+    l = { ...look, pet: { kind: 'none' } }
+    aside.set(look, l)
+  }
+  return l
+}

@@ -51,8 +51,8 @@ export interface CastRide {
   still: boolean
   /** Over FTP, with some give (extras/latch.ts), for lasers, fire and smoke. */
   overFtp?: boolean
-  /** The cadence, rpm, where it's known (the Big Wheel's front wheel blurs over 100). */
-  rpm?: number | null
+  /** The cadence over 100 rpm, latched with some give (extras/latch.ts `FastCadence`): the Big Wheel's front wheel blurs. */
+  spinning?: boolean
 }
 
 export interface SceneInput {
@@ -793,7 +793,7 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
       preview: !ride,
       hatchS: k.hatchS ?? null,
       overFtp: ride?.overFtp,
-      rpm: ride?.rpm,
+      spinning: ride?.spinning,
     }
     // a shop bike seats the rider its own way: some never stand, and some move with time (bike-kinds.ts, extras/bikes.ts)
     const frame = k.look?.bike.frame

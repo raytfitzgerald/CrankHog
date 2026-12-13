@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { COACH_AVATARS } from '../avatar/coaches'
-import { EXTRA_SLOTS, resolveLook } from '../wardrobe'
+import { canStand, EXTRA_SLOTS, resolveLook } from '../wardrobe'
 import { itemsFor } from '../wardrobe/catalog'
 import { SLOTS, type Look } from '../wardrobe/look'
 import { ART_H, ART_W_MAX, ART_W_MIN, BUBBLE_GIVE, BUBBLE_TIP, CAST_REACH, castTopCss, HIGHEST_CONTACT, LANE, pixelFillLayout, pixelLayout, sameLayout, SKY_CROP_MAX, type PixelLayout } from './layout'
+import { HOP_PX } from './extras'
 import { CAST_KINDS, PEDAL_FRAMES, rasterSprite, TILT_MAX, type CastKind } from './sprites'
 
 // The full-window Pixel Road: the art filling a window at a whole number of device pixels per art pixel; and where the
@@ -155,4 +156,26 @@ describe('the coach’s speech bubble and the riders’ reach', () => {
     expect(castTopCss(pixelFillLayout(1100, 484, 2))).toBeCloseTo(-56 + 113 * 2.5)
     // every look in every pose: slow on a busy machine, more so since the minutes ladder's costumes
   }, 20_000)
+
+  it('keeps the tallest helmet on every bike under CAST_REACH, as the road draws it: standing only where the bike lets you, the BMX at the top of its hop', () => {
+    // a bike and a helmet together: the penny-farthing seats the rider high, and the crested helm's plume is the tallest
+    // thing on a head (the slot-at-a-time case above never puts the two together)
+    let top = 0
+    let worst = ''
+    for (const bike of itemsFor('bike'))
+      for (const helmet of itemsFor('helmet')) {
+        const look = resolveLook({ bike: bike.id, helmet: helmet.id }, '#77c3ff')
+        const frame = look.bike.frame
+        for (let tilt = -TILT_MAX; tilt <= TILT_MAX; tilt++)
+          for (const standing of canStand(frame) ? [false, true] : [false])
+            for (const pedal of [0, PEDAL_FRAMES / 2]) {
+              const box = rasterSprite({ kind: 'rider', frame: pedal, spoke: 0, tilt, standing, look }).box
+              // frame.ts lifts a standing rider a pixel on the down stroke, and the BMX by its hop
+              const lift = (standing ? 1 : 0) + (frame === 'bmx' ? HOP_PX : 0)
+              const reach = -box.y0 + lift - (LANE.rider - LANE.coach)
+              if (reach > top) [top, worst] = [reach, `${bike.id} ${helmet.id} tilt ${tilt}${standing ? ' standing' : ''}`]
+            }
+      }
+    expect(top, worst).toBeLessThanOrEqual(CAST_REACH)
+  }, 30_000)
 })

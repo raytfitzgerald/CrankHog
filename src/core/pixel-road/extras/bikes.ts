@@ -7,7 +7,7 @@
 // bike (the Wardrobe) each shows off on a loop; under Reduce Motion nothing
 // moves. Most of it is the sprite's `phase` (sprites-shop.ts draws it); the
 // glint is a light over the sprite, and the hop lifts the whole rider.
-import { BLUR_RPM, hopAt, previewHop, type BikeLook } from '../../wardrobe'
+import { hopAt, previewHop, type BikeLook } from '../../wardrobe'
 import { mhash, type Pen, type Vec } from './pen'
 import type { Moment } from './shared'
 
@@ -49,8 +49,8 @@ export function bikePhase(frame: Frame, m: Moment): number {
     case 'cart':
       return m.moving || m.preview ? m.t % 4 : 0
     case 'bigwheel':
-      // on the Wardrobe it blurs for three seconds in six
-      return (m.preview ? m.t % 54 < 27 : (m.rpm ?? 0) > BLUR_RPM) ? 1 : 0
+      // over 100 rpm, latched so a cadence hovering there never flickers it; on the Wardrobe for three seconds in six
+      return (m.preview ? m.t % 54 < 27 : m.spinning) ? 1 : 0
     default:
       return 0
   }
@@ -74,6 +74,9 @@ const GLINT_PATH: readonly Vec[] = [
   [-1, -6],
   [-5, -19],
 ]
+/** Each side of it, and all of them, px: worked out once. */
+const GLINT_LENS = GLINT_PATH.slice(1).map((p, i) => Math.hypot(p[0] - GLINT_PATH[i]![0], p[1] - GLINT_PATH[i]![1]))
+const GLINT_ROUND = GLINT_LENS.reduce((a, b) => a + b, 0)
 /** The glint goes round in this many ticks, once every `GLINT_EVERY` (about two seconds in six). */
 const GLINT_TICKS = 18
 const GLINT_EVERY = 54
@@ -82,16 +85,16 @@ const GLINT_EVERY = 54
 export function glintAt(t: number): Vec | null {
   const k = t % GLINT_EVERY
   if (k >= GLINT_TICKS) return null
-  const lens = GLINT_PATH.slice(1).map((p, i) => Math.hypot(p[0] - GLINT_PATH[i]![0], p[1] - GLINT_PATH[i]![1]))
-  let d = (k / GLINT_TICKS) * lens.reduce((a, b) => a + b, 0)
-  for (let i = 0; i < lens.length; i++) {
-    if (d <= lens[i]! || i === lens.length - 1) {
-      const s = Math.min(1, d / lens[i]!)
+  let d = (k / GLINT_TICKS) * GLINT_ROUND
+  for (let i = 0; i < GLINT_LENS.length; i++) {
+    const len = GLINT_LENS[i]!
+    if (d <= len || i === GLINT_LENS.length - 1) {
+      const s = Math.min(1, d / len)
       const a = GLINT_PATH[i]!
       const b = GLINT_PATH[i + 1]!
       return [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s]
     }
-    d -= lens[i]!
+    d -= len
   }
   return null
 }

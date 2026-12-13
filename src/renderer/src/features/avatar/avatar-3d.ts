@@ -806,7 +806,8 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     const ticket = ++wanted
     // a coach's specs are their own (coach-3d.ts), not the shades they ride in
     const wear: Look = coach ? { ...l, eyewear: { ...l.eyewear, shape: 'none' } } : l
-    const rig = await RiderRig.create(kitOf(wear), wear, { closeUp: true, bareHead: coach ? bareHeadFor(coach) : undefined })
+    // the pet stays beside the avatar, as in its pixel picture, never in a shop bike's basket or on its back seat
+    const rig = await RiderRig.create(kitOf(wear), wear, { closeUp: true, bareHead: coach ? bareHeadFor(coach) : undefined, petAside: true })
     if (disposed || ticket !== wanted) {
       rig.dispose()
       return

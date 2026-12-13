@@ -4,8 +4,9 @@
 // `g` with something at the rider's right hand (about x 62, 30 px up) for it
 // to rest on: the penny-farthing's backbone, the stoker's saddle, the
 // trolley's handle, the unicycle's saddle. The gold-plated bike is a road bike,
-// drawn there.
-import { carriesBaguette, type BikeLook, type PetLook } from '../wardrobe'
+// drawn there. The pet stands beside the avatar (pets.ts), so the tandem's
+// back seat is empty and the cruiser's basket carries its baguette.
+import type { BikeLook } from '../wardrobe'
 import { hex, mix, type Pixel } from '../pixel-road/color'
 import { BRAND } from '../pixel-road/palettes'
 import { Art } from './art'
@@ -57,7 +58,7 @@ function crank(art: Art, bb: Vec, r = 4): void {
   art.rect(bb[0] + r - 1, bb[1], 3, 1, TAPE)
 }
 
-type Draw = (art: Art, b: BikeLook, g: number, pet: PetLook) => void
+type Draw = (art: Art, b: BikeLook, g: number) => void
 
 const BIKES: Partial<Record<BikeLook['frame'], Draw>> = {
   penny(art, b, g) {
@@ -146,7 +147,7 @@ const BIKES: Partial<Record<BikeLook['frame'], Draw>> = {
     crank(art, BB)
     art.outline(NIGHT)
   },
-  cruiser(art, b, g, pet) {
+  cruiser(art, b, g) {
     const frame = hex(b.colour)
     const cream = hex(b.trim)
     const F: Vec = [24, g - 12]
@@ -168,18 +169,16 @@ const BIKES: Partial<Record<BikeLook['frame'], Draw>> = {
     L(H2, F)
     path(art, [H1, [38, g - 27], [45, g - 21], [54, g - 17], [62, g - 15], R], frame, 3)
     path(art, [H2, [36, g - 17], [42, g - 13], BB], frame, 3)
-    // the sprung saddle, the swept-back bars, the basket on the front with its baguette when no pet rides in it
+    // the sprung saddle, the swept-back bars, the basket on the front with its baguette
     art.line(T[0], T[1], T[0] + 1, g - 30, STEEL, 1)
     art.rect(T[0] - 5, g - 33, 11, 3, LEATHER)
     art.dot(T[0] - 3, g - 30, STEEL)
     art.dot(T[0] + 3, g - 30, STEEL)
     L(H1, [30, g - 40], TAPE, 2)
     path(art, [[30, g - 40], [35, g - 41], [40, g - 39]], TAPE, 2)
-    if (carriesBaguette({ bike: b, pet })) {
-      art.line(18, g - 34, 26, g - 50, BREAD, 3)
-      art.dot(21, g - 40, CRUST)
-      art.dot(23, g - 44, CRUST)
-    }
+    art.line(18, g - 34, 26, g - 50, BREAD, 3)
+    art.dot(21, g - 40, CRUST)
+    art.dot(23, g - 44, CRUST)
     art.poly(
       [
         [13, g - 38],
@@ -328,11 +327,11 @@ const BIKES: Partial<Record<BikeLook['frame'], Draw>> = {
 }
 
 /** A shop bike beside the avatar, or null for a bike drawn as a road bike (the wardrobe's own, and the gold-plated one). */
-export function drawShopBike(b: BikeLook, g: number, w: number, h: number, pet: PetLook): Art | null {
+export function drawShopBike(b: BikeLook, g: number, w: number, h: number): Art | null {
   const draw = BIKES[b.frame]
   if (!draw) return null
   const art = new Art(w, h)
-  draw(art, b, g, pet)
+  draw(art, b, g)
   return art
 }
 

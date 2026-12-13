@@ -78,19 +78,20 @@ describe('the shop’s bikes in 3D', () => {
       }
   }, 60_000)
 
-  it('puts the hands on the bars, or out for balance on the unicycle', async () => {
-    for (const f of SHOP_FRAMES) {
-      const rig = await rigFor(f)
-      at(rig, 1)
-      for (const a of inside(rig).arms) {
-        const hand = world(a.hand)
-        if (f === 'unicycle') {
-          // out past the shoulders, at about their height
-          expect(Math.abs(hand.x), f).toBeGreaterThan(Math.abs(world(a.upper).x) + 0.3)
-          expect(Math.abs(hand.y - world(a.upper).y), f).toBeLessThan(0.25)
-        } else expect(hand.distanceTo(a.hood), f).toBeLessThan(0.05)
+  it('puts the hands on the bars, or out for balance on the unicycle, on both bodies', async () => {
+    for (const sex of ['male', 'female'] as const)
+      for (const f of SHOP_FRAMES) {
+        const rig = await rigFor(f, {}, sex)
+        at(rig, 1)
+        for (const a of inside(rig).arms) {
+          const hand = world(a.hand)
+          if (f === 'unicycle') {
+            // out past the shoulders, at about their height
+            expect(Math.abs(hand.x), `${sex} ${f}`).toBeGreaterThan(Math.abs(world(a.upper).x) + 0.3)
+            expect(Math.abs(hand.y - world(a.upper).y), `${sex} ${f}`).toBeLessThan(0.25)
+          } else expect(hand.distanceTo(a.hood), `${sex} ${f}`).toBeLessThan(0.05)
+        }
       }
-    }
   }, 60_000)
 
   it('stands every wheel on the road, rear behind front', async () => {
@@ -170,6 +171,11 @@ describe('the shop’s bikes in 3D', () => {
       extras.dispose()
     }
     expect((await rigFor('bmx')).petSeat).toBeNull()
+    // the avatar keeps the pet beside the rider, as its pixel picture does: no seat, and the basket's baguette
+    const l = look('cruiser', { pet: 'pet.dog' })
+    const avatar = await RiderRig.create(kitOf(l), l, { petAside: true })
+    expect(avatar.petSeat).toBeNull()
+    avatar.dispose()
   })
 
   it('makes the gold-plated bike polished gold, under a light of its own', async () => {

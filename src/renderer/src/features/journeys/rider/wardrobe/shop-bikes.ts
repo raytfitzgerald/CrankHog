@@ -857,7 +857,8 @@ const recumbent: ShopRig = {
       idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2)
     }
     fg.setIndex(idx)
-    fg.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+    const positions = new THREE.BufferAttribute(pos, 3)
+    fg.setAttribute('position', positions)
     const flag = new THREE.Mesh(fg, flagM)
     flag.position.copy(poleTop)
     add(flag)
@@ -873,10 +874,14 @@ const recumbent: ShopRig = {
         // streaming back (-z) with the wind, hanging down (-y) without
         const z = -out * (0.25 + 0.75 * wind)
         const mid = -FH / 2 - out * (1 - wind) * 0.95
-        pos.set([wave, mid + half, z], i * 6)
-        pos.set([wave, mid - half, z], i * 6 + 3)
+        // written straight into the buffer: this runs every frame
+        const k = i * 6
+        pos[k] = pos[k + 3] = wave
+        pos[k + 1] = mid + half
+        pos[k + 4] = mid - half
+        pos[k + 2] = pos[k + 5] = z
       }
-      fg.getAttribute('position').needsUpdate = true
+      positions.needsUpdate = true
       fg.computeVertexNormals()
       fg.computeBoundingSphere()
     }

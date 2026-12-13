@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { canStand, DEFAULT_OUTFIT, resolveLook, SHOP_FRAMES, type Look, type Outfit } from '../wardrobe'
 import { hex } from './color'
-import { bikeLift, bikePhase, drawExtras, glintAt, HOP_PX, Pen, previewMoment, wearsExtras, type Moment } from './extras'
+import { bikeLift, bikePhase, drawExtras, FastCadence, glintAt, HOP_PX, Pen, previewMoment, SPIN_OFF, wearsExtras, type Moment } from './extras'
 import { LAYERS } from './extras/pen'
 import { BRAND } from './palettes'
-import { PEDAL_FRAMES, rasterSprite, type Sprite } from './sprites'
+import { OX, OY, W } from './sprite-parts'
+import { PEDAL_FRAMES, rasterSprite, TILT_MAX, type Sprite } from './sprites'
 import { extrasOffsets, SHOP_LAMPS, SHOP_SPRITES, shopSkeleton, unicycleArms } from './sprites-shop'
 
 const look = (frame: string, o: Partial<Outfit> = {}): Look => resolveLook({ ...DEFAULT_OUTFIT, bike: `bike.${frame}`, ...o }, BRAND.stayer)
@@ -28,6 +29,18 @@ describe('the shop’s bikes on the Pixel Road', () => {
     expect(road).toBe(0)
     for (const f of SHOP_FRAMES)
       for (let frame = 0; frame < PEDAL_FRAMES; frame++) for (const spoke of [0, 1, 2]) expect(bottom(sprite(look(f), { frame, spoke })), `${f} frame ${frame}`).toBe(road)
+  })
+
+  it('keeps every bike inside the sprite’s art, its outline and all, at every tilt and phase', () => {
+    for (const f of SHOP_FRAMES)
+      for (let tilt = -TILT_MAX; tilt <= TILT_MAX; tilt++)
+        for (const phase of [0, 1, 2, 4, 8, 9, 10, 11, 12, 15]) {
+          const { box } = sprite(look(f), { tilt, phase })
+          const at = `${f} tilt ${tilt} phase ${phase}`
+          expect(box.x0 + OX, at).toBeGreaterThanOrEqual(1)
+          expect(box.x1 + OX, at).toBeLessThanOrEqual(W - 2)
+          expect(box.y0 + OY, at).toBeGreaterThanOrEqual(1)
+        }
   })
 
   it('keeps the rider sat down on the bikes nobody stands on, and up out of the saddle on the ones they can', () => {
@@ -100,22 +113,45 @@ describe('the shop’s bikes on the Pixel Road', () => {
       expect(drawings.size, f).toBeGreaterThan(1)
       // at rest is phase 0, the sprite as it's drawn with none
       expect(sprite(l, { phase: 0 }).px.join(), f).toBe(sprite(l).px.join())
-      for (let t = 0; t < 60; t++) expect(bikePhase(f as Look['bike']['frame'], { ...riding({ t, step: t, rpm: 120, gradePct: 6 }), still: true }), f).toBe(0)
+      for (let t = 0; t < 60; t++) expect(bikePhase(f as Look['bike']['frame'], { ...riding({ t, step: t, spinning: true, gradePct: 6 }), still: true }), f).toBe(0)
     }
     // the bikes that only pedal have no phase
     for (const f of ['penny', 'tandem', 'bmx', 'gold'] as const) expect(bikePhase(f, previewMoment(7))).toBe(0)
   })
 
   it('blurs the Big Wheel’s front wheel over 100 rpm, and windmills the unicycle’s arms on a climb', () => {
-    expect(bikePhase('bigwheel', riding({ rpm: 95 }))).toBe(0)
-    expect(bikePhase('bigwheel', riding({ rpm: 110 }))).toBe(1)
-    expect(bikePhase('bigwheel', riding({ rpm: null }))).toBe(0)
+    expect(bikePhase('bigwheel', riding({ spinning: false }))).toBe(0)
+    expect(bikePhase('bigwheel', riding({ spinning: true }))).toBe(1)
+    expect(bikePhase('bigwheel', riding())).toBe(0)
     expect(bikePhase('unicycle', riding({ gradePct: 1 }))).toBeLessThan(8)
     expect(bikePhase('unicycle', riding({ gradePct: 5 }))).toBeGreaterThanOrEqual(8)
     // windmilling, the hands go all the way round the shoulder
     const ys = Array.from({ length: 8 }, (_, i) => unicycleArms(8 + i).near[1][1])
     expect(Math.min(...ys)).toBeLessThan(-10)
     expect(Math.max(...ys)).toBeGreaterThan(10)
+  })
+
+  it('latches the blur with some give, so a cadence hovering at 100 rpm never flickers it', () => {
+    const spin = new FastCadence()
+    expect(spin.update(98, 0)).toBe(false)
+    expect(spin.update(null, 0.1)).toBe(false)
+    expect(spin.update(100, 0.2)).toBe(true)
+    // readings bobbing either side of 100 several times a second: on once, and it stays on
+    let flips = 0
+    let was = true
+    for (let i = 1; i <= 60; i++) {
+      const on = spin.update(i % 2 ? 99 : 101, 0.2 + i * 0.1)
+      if (on !== was) flips++
+      was = on
+    }
+    expect(flips).toBe(0)
+    // under 95 it goes off, but not within 2 s of coming on
+    const fresh = new FastCadence()
+    fresh.update(102, 10)
+    expect(fresh.update(80, 11)).toBe(true)
+    expect(fresh.update(96, 12.5)).toBe(true)
+    expect(fresh.update(SPIN_OFF - 1, 12.5)).toBe(false)
+    expect(fresh.update(99, 13)).toBe(false)
   })
 
   it('whips the recumbent’s flag harder the faster the rider goes, and hangs it at a stop', () => {

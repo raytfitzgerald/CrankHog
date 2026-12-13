@@ -51,7 +51,7 @@ import {
 } from '@core/pixel-road'
 import { ghostDistAt } from '@core/community/ghost'
 import { HATCH, hatchAtS, type Look } from '@core/wardrobe'
-import { HATCH_S, OverFtp } from '@core/pixel-road/extras'
+import { FastCadence, HATCH_S, OverFtp } from '@core/pixel-road/extras'
 import { getRuntime } from '../../runtime/composition'
 import { advanceHogRace } from '../../brand/hog/useHogRace'
 import { friendGhostFor } from '../../community/ghost'
@@ -205,6 +205,8 @@ export function usePixelLoop(
     let reading: { m: number | null; at: number } = { m: null, at: 0 }
     // over FTP with some give, so laser eyes and fire don't flicker at FTP in ERG
     const over = new OverFtp()
+    // and the cadence over 100 rpm with the same give, so the Big Wheel's blur doesn't flicker at 100
+    const spin = new FastCadence()
     // and its moving time, which a friend's ghost is placed by, the same way
     let clock: { s: number; at: number } = { s: 0, at: 0 }
 
@@ -274,6 +276,7 @@ export function usePixelLoop(
 
       const effort = ftpW > 0 ? power / ftpW : null
       const overFtp = over.update(effort, now / 1000)
+      const spinning = spin.update(live.cadence, now / 1000)
 
       const cast: CastInput[] = []
       const add = (kind: CastKind, gapM: number) => {
@@ -293,7 +296,7 @@ export function usePixelLoop(
           // per frame)
           look: kind === 'rider' ? wardrobeStore.getState().look : kind === 'coach' ? coachLook : undefined,
           // how the ride is going, for the wardrobe's extras that react to it (fire over FTP, a honk when you ease off)
-          ride: kind === 'rider' ? { effort, speedKmh: speedMps * 3.6, moving: moving && speedMps > 0, still: reduced, overFtp, rpm: live.cadence } : undefined,
+          ride: kind === 'rider' ? { effort, speedKmh: speedMps * 3.6, moving: moving && speedMps > 0, still: reduced, overFtp, spinning } : undefined,
           hatchS: kind === 'rider' ? hatchS : undefined,
         })
       }

@@ -60,9 +60,10 @@ const TANDEM_DX = 5
 export function shopSkeleton(frame: BikeLook['frame'], standing: boolean, pedal: number): Skeleton | null {
   switch (frame) {
     case 'penny': {
-      // perched high over the big wheel's hub, bobbing on the strokes
+      // perched high over the big wheel's hub, bobbing on the strokes, the head kept low enough that the crested helm's
+      // plume stays under CAST_REACH (layout.test.ts tries every helmet on every bike)
       const bob = pedal % 4 < 2 ? -1 : 0
-      return { hip: [-1, -27 + bob], shoulder: [5, -37 + bob], head: [8, -40 + bob] }
+      return { hip: [-1, -25 + bob], shoulder: [5, -35 + bob], head: [8, -38 + bob] }
     }
     case 'tandem':
       // the captain, a road bike's rider up front
@@ -225,7 +226,7 @@ const penny: ShopSprite = (c) => {
   // the fork up to the head, and the backbone curving down behind the big wheel to the little one
   const head: Vec = [1, -25]
   t.L(HUB, head, K.frame, 2)
-  const bone: Vec[] = [head, [-3, -27], [-7, -26], [-11, -21], [-13, -15], [-15, -8], [-15, -3]]
+  const bone: Vec[] = [head, [-3, -25], [-7, -24], [-11, -20], [-13, -15], [-15, -8], [-15, -3]]
   t.path(bone, K.frame, 2)
   // the nickel catching the light along its top, and up the fork
   const shine = hex(look.bike.trim)
@@ -234,7 +235,7 @@ const penny: ShopSprite = (c) => {
   // the mounting step, low on the backbone
   t.L([-14, -11], [-12, -11], STEEL, 1)
   // a leather saddle on the backbone, over the hub; the bars out front, the grips curling back down
-  t.saddle([sk.hip[0] - 1, -26], 5, LEATHER)
+  t.saddle([sk.hip[0] - 1, -25], 5, LEATHER)
   t.L(head, [4, -27], K.frameFar, 1)
   t.L([4, -27], [5, -25], K.frameFar, 1)
   t.torso(sk.hip, sk.shoulder, new Canvas())
@@ -443,12 +444,13 @@ const recumbent: ShopSprite = (c) => {
   // the tip and the middle ripple out of step, so each of the four frames is its own
   const tip = [0, -1, 0, 1][ph % 4]!
   const mid = [1, 0, -1, 0][ph % 4]!
-  const top: Vec = [-17, -42]
+  // (its tip stays a few pixels inside the sprite's left edge, tilted nose up at its most, streaming straight out)
+  const top: Vec = [-15, -42]
   t.L([-14, -18], top, STEEL, 1)
   const flag = hex(look.bike.trim)
-  if (level === 0) t.fill([top, [-19, -37], [-17, -36]], flag)
-  else if (level === 1) t.fill([top, [-20, -41 + mid], [-22, -39 + tip], [-21, -38 + tip], [-17, -38]], flag)
-  else t.fill([top, [-21, -42 + mid], [-24, -41 + tip], [-21, -40 + mid], [-17, -39]], flag)
+  if (level === 0) t.fill([top, [-17, -37], [-15, -36]], flag)
+  else if (level === 1) t.fill([top, [-18, -41 + mid], [-20, -39 + tip], [-19, -38 + tip], [-15, -38]], flag)
+  else t.fill([top, [-19, -42 + mid], [-22, -41 + tip], [-19, -40 + mid], [-15, -39]], flag)
   // the steering's riser up from the boom, and the bar the hands are on
   t.L([5, -12], [1, -16], K.frameFar, 1)
   t.L([0, -16], [2, -16], K.frameFar, 1)
@@ -461,16 +463,24 @@ const recumbent: ShopSprite = (c) => {
 }
 
 /** The unicycle's arms (shoulder to elbow to hand, from the shoulder): out for balance and wobbling, or windmilling on a climb. */
-export function unicycleArms(phase: number): { near: [Vec, Vec]; far: [Vec, Vec] } {
+export function unicycleArms(phase: number): UnicycleArms {
+  return UNICYCLE_ARMS[phase >= 8 ? 8 + ((phase - 8) % 8) : phase % 8]!
+}
+interface UnicycleArms {
+  near: readonly [Vec, Vec]
+  far: readonly [Vec, Vec]
+}
+/** Every pose of the unicycle's arms, worked out once: wobbling (0 to 7), then windmilling (8 to 15). */
+const UNICYCLE_ARMS: readonly UnicycleArms[] = Array.from({ length: 16 }, (_, phase): UnicycleArms => {
   if (phase >= 8) {
     // windmilling, a quarter of a half turn a step, both straight
     const th = ((phase - 8) / 8) * Math.PI * 2 - Math.PI / 2
     const at = (s: number, r: number): Vec => [Math.cos(th + s) * r, Math.sin(th + s) * r]
     return { near: [at(0, 6), at(0, 12)], far: [at(Math.PI, 6), at(Math.PI, 12)] }
   }
-  const w = [0, 1, 1, 0, 0, -1, -1, 0][phase % 8]!
+  const w = [0, 1, 1, 0, 0, -1, -1, 0][phase]!
   return { near: [[4, 1 - w], [9, 1 - 2 * w]], far: [[-4, 1 + w], [-9, 2 + 2 * w]] }
-}
+})
 
 const unicycle: ShopSprite = (c) => {
   const t = tools(c)

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { resolveLook, SHOP_FRAMES } from '../wardrobe'
 import { alpha, hex } from '../pixel-road/color'
-import { drawBike, FIGURE_GROUND } from './figure'
+import { drawAvatarScene, drawBike, drawRidingScene, FIGURE_GROUND } from './figure'
 import type { Art } from './art'
 
 const bike = (frame: string) => resolveLook({ bike: `bike.${frame}` }, '#1e59cd').bike
@@ -23,9 +23,19 @@ describe('the shop’s bikes beside the avatar', () => {
     expect(drawings.size).toBe(SHOP_FRAMES.length + 1)
   })
 
-  it('puts the baguette in the cruiser’s basket only when no pet rides in it', () => {
+  it('keeps the pet beside the avatar, so the cruiser’s basket carries its baguette and the tandem’s back seat is empty', () => {
     const bread = hex('#d9a44a') >>> 0
-    expect(drawBike(bike('cruiser'), FIGURE_GROUND, { kind: 'none' }).px.includes(bread)).toBe(true)
-    expect(drawBike(bike('cruiser'), FIGURE_GROUND, { kind: 'dog' }).px.includes(bread)).toBe(false)
+    const dog = hex('#8b4a22') >>> 0
+    const still = { lift: 0, breath: 0, sway: 0, look: 0, lookDown: false, eyes: 'open', mouth: 'smile', armL: 'rest', armR: 'down', turn: 1, slump: false, swing: 0, spin: 0 } as const
+    for (const f of ['cruiser', 'tandem']) {
+      const l = resolveLook({ bike: `bike.${f}`, pet: 'pet.dog' }, '#1e59cd')
+      expect(drawBike(l.bike, FIGURE_GROUND).px.includes(bread), f).toBe(f === 'cruiser')
+      // beside the rider, and following on the road behind riding now, as with any other bike
+      expect(drawAvatarScene(l, still, { night: 0 }).px.includes(dog), f).toBe(true)
+      // riding now, the bike is drawn as it is with no pet on it: the only change the dog makes is behind the rider
+      const [withDog, alone] = [drawRidingScene(l, 1234, 0), drawRidingScene({ ...l, pet: { kind: 'none' } }, 1234, 0)]
+      expect(withDog.px.includes(dog), f).toBe(true)
+      for (let i = 0; i < withDog.px.length; i++) if (withDog.px[i] !== alone.px[i]) expect(i % withDog.w, `${f} at ${i}`).toBeLessThan(22)
+    }
   })
 })
