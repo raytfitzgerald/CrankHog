@@ -1,8 +1,7 @@
 // A friend watching a ride, drawn as they sit in the sky: their avatar's head
-// and shoulders (core/avatar/figure.ts) over a pixel cloud, a little
-// see-through and washed pale, like a ghost come to the roadside. Pure, in the
-// avatar's packed pixels, so the Pixel Road, the 3D view and the watcher's own
-// screen all draw the same cloud.
+// and shoulders (core/avatar/figure.ts), in their own colours, popping out of
+// a pixel cloud. Pure, in the avatar's packed pixels, so the Pixel Road, the
+// 3D view and the watcher's own screen all draw the same cloud.
 import { Art } from '../avatar/art'
 import { drawFigure } from '../avatar/figure'
 import type { ArmPose, Pose } from '../avatar/animate'
@@ -29,11 +28,6 @@ const MID = pack(228, 238, 250)
 const SHADE = pack(201, 220, 242)
 /** The stickers' night (core/crew-race/stickers.ts OUTLINE), round the cloud. */
 const OUTLINE = pack(30, 27, 41)
-/** The pale the figure is washed toward. */
-const GHOST = [216, 236, 255] as const
-/** How much of the ghost colour, and how solid: the road shows a little through them. */
-const WASH = 0.22
-const ALPHA = 225
 
 /** Arms for a figure lounging on a cloud: a hand on the hip, a chin on the other. */
 export const LOUNGE: { armL: ArmPose; armR: ArmPose } = { armL: 'hip', armR: 'chin' }
@@ -71,11 +65,7 @@ export function drawWatcherCloud(look: Look, pose: Pose, top: number, bob: 0 | 1
     if (oy >= CLOUD_H) break
     for (let x = 0; x < CLOUD_W; x++) {
       const c = fig.get(cx - (CLOUD_W >> 1) + x, top + y)
-      if (c >>> 24 === 0) continue
-      const r = c & 0xff
-      const g = (c >>> 8) & 0xff
-      const b = (c >>> 16) & 0xff
-      out.dot(x, oy, pack(Math.round(r * (1 - WASH) + GHOST[0] * WASH), Math.round(g * (1 - WASH) + GHOST[1] * WASH), Math.round(b * (1 - WASH) + GHOST[2] * WASH), ALPHA))
+      if (c >>> 24 !== 0) out.dot(x, oy, c)
     }
   }
   for (let y = 0; y < CLOUD_H; y++)

@@ -179,6 +179,8 @@ describe('emotes and clouds', () => {
     expect(solid(lounging, 3)).toBe(0)
     expect(solid(lounging, 9)).toBeGreaterThan(0)
     expect(solid(lounging, 46)).toBeGreaterThan(30)
+    // in their own colours, solid: no ghostly wash
+    expect([...lounging.px.slice(0, 36 * CLOUD_W)].filter((p) => p >>> 24 > 0).every((p) => p >>> 24 === 255)).toBe(true)
     // the face rows are the same with arms up or down
     expect(lounging.px.slice(6 * CLOUD_W, 14 * CLOUD_W).filter((_, i) => i % CLOUD_W > 20 && i % CLOUD_W < 32)).toEqual(
       cheering.px.slice(6 * CLOUD_W, 14 * CLOUD_W).filter((_, i) => i % CLOUD_W > 20 && i % CLOUD_W < 32),
