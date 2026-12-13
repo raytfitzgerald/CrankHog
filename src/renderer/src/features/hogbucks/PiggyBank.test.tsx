@@ -1,0 +1,108 @@
+import { cleanup, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { HogbucksMe, LedgerRow } from '@cloud/hogbucks'
+
+const DAY = 86_400_000
+const NOW = Date.now()
+let cloud = { signedIn: true, available: true }
+let birthdayAsked = true
+
+vi.mock('@tanstack/react-router', () => ({
+  useNavigate: () => vi.fn(),
+  Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
+}))
+vi.mock('../../cloud/runtime', () => ({ useCloud: <T,>(pick: (s: { status: typeof cloud }) => T) => pick({ status: cloud }) }))
+vi.mock('../../hogbucks/runtime', () => ({ refreshHogbucks: async () => undefined }))
+vi.mock('../../hogbucks/earn-pass', () => ({ moreLedger: async () => undefined }))
+vi.mock('../../db/athlete-repo', () => ({ currentProfile: async () => null, updateProfile: async () => ({}) }))
+vi.mock('../../db/db', () => ({
+  db: () => ({
+    kv: { get: async () => undefined },
+    rides: { get: async (id: string) => (id === 'r1' ? { name: 'Tempo Tuesday' } : undefined) },
+    activities: { get: async () => ({ name: 'Morning Run' }) },
+  }),
+}))
+vi.mock('../../stores/settings', () => ({
+  useSettings: <T,>(pick: (s: { hogbucks: { liveChip: string; birthdayAsked: boolean } }) => T) => pick({ hogbucks: { liveChip: 'peek', birthdayAsked } }),
+  patchSettings: async () => undefined,
+  settingsStore: { getState: () => ({ hogbucks: { liveChip: 'peek', birthdayAsked } }) },
+}))
+
+const { hogbucksStore, EMPTY } = await import('../../hogbucks/store')
+const { PiggyBank } = await import('./PiggyBank')
+
+const me = (over: Partial<HogbucksMe> = {}): HogbucksMe => ({
+  startedAt: NOW - 40 * DAY,
+  balance: 1_240,
+  earned: 3_100,
+  earnedYear: 3_100,
+  lastWorkout: new Date(NOW - DAY).toISOString().slice(0, 10),
+  hungryFrom: null,
+  hungryBase: null,
+  carryMilli: 0,
+  owed: 0,
+  rates: [1, 2, 3, 4, 5, 6, 7],
+  ftpPerWatt: 10,
+  ...over,
+})
+const row = (id: number, over: Partial<LedgerRow>): LedgerRow => ({ id, at: NOW, kind: 'earn', amount: 100, earned: true, dated: NOW - DAY, ref: 'workout:db:rides:r1', detail: null, ...over })
+
+afterEach(() => {
+  cleanup()
+  hogbucksStore.setState({ ...EMPTY })
+  cloud = { signedIn: true, available: true }
+  birthdayAsked = true
+})
+
+describe('the piggy bank', () => {
+  it('shows the balance, the meter and rank, and the list in words', async () => {
+    hogbucksStore.setState({
+      me: me(),
+      loaded: true,
+      payZones: { lthr: 170, maxHr: 190, source: 'intervals', at: NOW, loweredAt: null },
+      ledger: [row(3, { kind: 'ftp', amount: 120, earned: false, ref: 'ftp:d.2', detail: { from: 250, to: 262 } }), row(2, {}), row(1, { kind: 'hungry', amount: -4, earned: false, ref: 'hungry:2026-12-01' })],
+    })
+    render(<PiggyBank />)
+    expect(screen.getByTestId('piggy-bank').textContent).toContain('1,240')
+    // 3,100 earned is a Shoat, 6,900 short of Porker
+    expect(screen.getByText('Shoat')).toBeTruthy()
+    expect(screen.getByText('6,900 to Porker')).toBeTruthy()
+    const list = screen.getByTestId('hogbucks-ledger')
+    expect(within(list).getByText('FTP jackpot · 250 W to 262 W')).toBeTruthy()
+    expect(within(list).getByText('The hungry hog ate')).toBeTruthy()
+    expect(await within(list).findByText('Tempo Tuesday · zone minutes')).toBeTruthy()
+    // the zones and what a minute pays in each
+    const zones = screen.getByTestId('hogbucks-zones')
+    expect(zones.textContent).toContain('From intervals.icu')
+    expect(zones.textContent).toContain('LTHR 170 bpm')
+    expect(zones.textContent).toContain('Z5c')
+  })
+
+  it('warns that the hungry hog is about to wake, and says when it’s eating', () => {
+    hogbucksStore.setState({ me: me({ lastWorkout: new Date(NOW - 12 * DAY).toISOString().slice(0, 10) }), loaded: true })
+    const { unmount } = render(<PiggyBank />)
+    expect(screen.getByTestId('hungry-hog').textContent).toContain('wakes in 3 days')
+    unmount()
+    hogbucksStore.setState({ me: me({ lastWorkout: new Date(NOW - 20 * DAY).toISOString().slice(0, 10), hungryFrom: '2026-01-01', hungryBase: 1_240 }), loaded: true })
+    render(<PiggyBank />)
+    expect(screen.getByTestId('hungry-hog').textContent).toContain('eating your Hogbucks')
+  })
+
+  it('says a negative balance has to be earned back', () => {
+    hogbucksStore.setState({ me: me({ balance: -50 }), loaded: true })
+    render(<PiggyBank />)
+    expect(screen.getByTestId('piggy-bank').textContent).toContain('earn it back before you can buy anything')
+  })
+
+  it('asks for a sign-in when signed out, and asks the birthday once when the zones are a guess', () => {
+    cloud = { signedIn: false, available: true }
+    const { unmount } = render(<PiggyBank />)
+    expect(screen.getByTestId('piggy-bank-signed-out')).toBeTruthy()
+    unmount()
+    cloud = { signedIn: true, available: true }
+    birthdayAsked = false
+    hogbucksStore.setState({ me: me(), loaded: true, payZones: { lthr: 165, maxHr: 185, source: 'guess', at: NOW, loweredAt: null } })
+    render(<PiggyBank />)
+    expect(screen.getByTestId('birthday-input')).toBeTruthy()
+  })
+})

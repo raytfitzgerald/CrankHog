@@ -15,6 +15,7 @@ import { ExpandButton } from '../ride/ExpandButton'
 import { realMapAllowed } from '../ride/ride-views'
 import { FailsQuietly } from '../../ui/FailsQuietly'
 import { MapHostSky, WatchDoor } from '../watch/HostSky'
+import { LiveChip } from '../hogbucks/LiveChip'
 
 const TileMap = lazy(() => import('./TileMap').then((m) => ({ default: m.TileMap })))
 
@@ -83,6 +84,7 @@ function JourneyMapCard({ course, tick, view, switcher, onExpand }: { course: Jo
           </span>
         </div>
         <div className="flex items-center gap-1" data-snap-hide>
+          <LiveChip />
           <WatchDoor compact />
           <Segmented
             ariaLabel="Map zoom"

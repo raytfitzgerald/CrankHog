@@ -16,6 +16,7 @@ import { readCard, type HillTime, type ProfileCard } from '@core/community/profi
 import type { ReportKind, ReportReason } from '@core/community/safety'
 import type { SharedRide } from '@core/community/share'
 import type { Duel, DuelMetric, DuelScore, ReactionKind, SocialMetric } from '@core/community/social'
+import { HogbucksApi } from './hogbucks'
 import { CrewRaceApi } from './crew-race'
 
 export interface MyProfile {
@@ -383,6 +384,8 @@ const fromDuel = (r: DuelRow): Duel => ({ id: r.id, challenger: r.challenger, op
 export class CommunityApi {
   /** A crew's race, its book and its smack board (crew-race.ts). */
   readonly race: CrewRaceApi
+  /** Hogbucks: the piggy bank, the lifetime meter and paying workouts (hogbucks.ts). */
+  readonly hogbucks: HogbucksApi
 
   constructor(
     private readonly client: SupabaseClient,
@@ -390,6 +393,7 @@ export class CommunityApi {
     private readonly check: <T>(p: PromiseLike<{ data: T; error: unknown }>) => Promise<T>,
   ) {
     this.race = new CrewRaceApi(client, check)
+    this.hogbucks = new HogbucksApi(client, check)
   }
 
   /** This rider's own profile, or null before the app first made one. */

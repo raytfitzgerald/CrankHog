@@ -1,0 +1,24 @@
+// Hogbucks while the app runs: the earn pass after each cloud sync (signed in
+// only: Hogbucks need an account, like Community), and an empty piggy bank
+// once signed out. Builds without a cloud project have no Hogbucks.
+import { afterEachSync, cloudStore } from '../cloud/runtime'
+import { runEarnPass } from './earn-pass'
+import { startLiveHogbucks } from './live'
+import { EMPTY, hogbucksStore } from './store'
+
+export function startHogbucks(opts: { simulated?: boolean } = {}): void {
+  startLiveHogbucks(opts)
+  afterEachSync(async () => {
+    if (!cloudStore.getState().status.signedIn) return
+    await runEarnPass().catch((e: unknown) => hogbucksStore.setState({ loaded: true, error: e instanceof Error ? e.message : String(e) }))
+  })
+  cloudStore.subscribe((s, prev) => {
+    if (prev.status.signedIn && !s.status.signedIn) hogbucksStore.setState({ ...EMPTY })
+  })
+}
+
+/** Reads the piggy bank again now (opening it, say), paying anything waiting. */
+export function refreshHogbucks(): Promise<void> {
+  if (!cloudStore.getState().status.signedIn) return Promise.resolve()
+  return runEarnPass({ fresh: true }).catch((e: unknown) => hogbucksStore.setState({ loaded: true, error: e instanceof Error ? e.message : String(e) }))
+}

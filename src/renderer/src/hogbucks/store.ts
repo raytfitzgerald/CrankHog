@@ -1,0 +1,24 @@
+// What the page knows about the rider's Hogbucks: the piggy bank and meter as
+// the cloud last said (hogbucks_me), the newest page of the piggy bank's list,
+// and the zones pay uses. Empty while signed out.
+import { createStore, useStore } from 'zustand'
+import type { HogbucksMe, LedgerRow } from '@cloud/hogbucks'
+import type { HrZones, PayZones } from '@core/hogbucks/zones'
+
+export interface HogbucksState {
+  me: HogbucksMe | null
+  ledger: LedgerRow[]
+  /** The ledger has more rows than `ledger` holds. */
+  more: boolean
+  /** The zones pay uses now, and the best the rider's numbers give (they differ while a lower LTHR waits). */
+  payZones: PayZones | null
+  bestZones: HrZones | null
+  loaded: boolean
+  error: string | null
+}
+
+export const EMPTY: HogbucksState = { me: null, ledger: [], more: false, payZones: null, bestZones: null, loaded: false, error: null }
+
+export const hogbucksStore = createStore<HogbucksState>(() => ({ ...EMPTY }))
+
+export const useHogbucks = <T>(pick: (s: HogbucksState) => T): T => useStore(hogbucksStore, pick)

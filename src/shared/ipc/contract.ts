@@ -428,6 +428,20 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('unblock'), other: Uuid }),
   z.object({ op: z.literal('blocks') }),
   z.object({ op: z.literal('agreeToTerms'), version: z.string().min(1).max(20) }),
+  // Hogbucks (src/cloud/hogbucks.ts): the piggy bank, the meter, paying workouts once ever
+  z.object({ op: z.literal('hogbucksMe'), feed: z.boolean().optional() }),
+  z.object({ op: z.literal('hogbucksLedger'), before: z.number().int().positive().optional(), limit: z.number().int().min(1).max(200).optional() }),
+  z.object({ op: z.literal('hogbucksPaidRefs'), since: z.number() }),
+  z.object({
+    op: z.literal('hogbucksEarn'),
+    kind: z.enum(['db:rides', 'db:activities']),
+    key: z.string().min(1).max(200),
+    zoneS: z.array(z.number().int().min(0).max(7 * 86_400)).length(7),
+    basis: z.string().regex(/^[a-z][a-z0-9-]{0,23}$/),
+    lthr: z.number().int().min(80).max(240),
+  }),
+  z.object({ op: z.literal('hogbucksFtp'), key: z.string().min(1).max(200) }),
+  z.object({ op: z.literal('hogbucksCard'), userId: Uuid }),
 ])
 export type CommunityOp = z.infer<typeof CommunityOpSchema>
 
@@ -659,6 +673,10 @@ export const invoke = {
             icu_weighted_avg_watts: z.number().min(0).max(3000).nullable().optional(),
             icu_rolling_ftp: z.number().min(0).max(1000).nullable().optional(),
             trainer: z.boolean().optional(),
+            icu_hr_zone_times: z.array(z.number().min(0).max(7 * 86_400)).max(12).nullable().optional(),
+            icu_hr_zones: z.array(z.number().min(0).max(260)).max(12).nullable().optional(),
+            lthr: z.number().min(0).max(260).nullable().optional(),
+            athlete_max_hr: z.number().min(0).max(260).nullable().optional(),
           }),
         )
         .max(1000),

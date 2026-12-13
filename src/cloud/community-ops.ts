@@ -82,6 +82,18 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.riderProfile(op.userId)
     case 'riderAvatar':
       return api.riderAvatar(op.userId)
+    case 'hogbucksMe':
+      return api.hogbucks.me(op.feed ?? true)
+    case 'hogbucksLedger':
+      return api.hogbucks.ledger(op.before, op.limit)
+    case 'hogbucksPaidRefs':
+      return api.hogbucks.paidRefs(op.since)
+    case 'hogbucksEarn':
+      return api.hogbucks.earn(op.kind, op.key, op.zoneS, op.basis, op.lthr)
+    case 'hogbucksFtp':
+      return api.hogbucks.ftp(op.key)
+    case 'hogbucksCard':
+      return api.hogbucks.card(op.userId)
     case 'wave':
       return api.wave(op.to, op.back)
     case 'waves':

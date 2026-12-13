@@ -58,6 +58,10 @@
   --color-hog: #e9a2ab;
   --color-hog-shade: #c8818d;
   --color-tusk: #f4f1e6;
+  /* Hogbucks: the coin's face and its rim and snout (src/renderer/src/features/hogbucks/HogCoin.tsx), the same in both
+     themes, like Sir Loin. Only the coin and amounts of Hogbucks use them, never a UI state. */
+  --color-gold: #f2c23a;
+  --color-gold-edge: #a8770f;
 }
 
 /* Data colours are read from JavaScript (charts, zone fills) as var(--color-…),

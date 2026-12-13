@@ -14,18 +14,20 @@ import { AvatarStage } from '../avatar/AvatarStage'
 import { Profile } from '../community/RiderProfilePage'
 import { TermsGate } from '../community/TermsGate'
 import { WardrobePage } from '../wardrobe/WardrobePage'
+import { PiggyBank } from '../hogbucks/PiggyBank'
 
-// You: your own profile, as friends see it, and your wardrobe, from your name
+// You: your own profile, as friends see it, your wardrobe and your piggy bank (Hogbucks), from your name
 // at the foot of the sidebar (on a phone, in More). Signed out (or before the
 // profile is up) the profile is your avatar, with the way to put it up for
 // friends. The account itself is a button away.
 
-export type YouTab = 'profile' | 'wardrobe'
+export type YouTab = 'profile' | 'wardrobe' | 'hogbucks'
 
 export function YouPage() {
   const search = useSearch({ from: '/you' })
-  // anything but the Wardrobe is the profile
-  const tab: YouTab = search.tab === 'wardrobe' ? 'wardrobe' : 'profile'
+  // anything but the Wardrobe or the piggy bank is the profile
+  const tab: YouTab = search.tab === 'wardrobe' || search.tab === 'hogbucks' ? search.tab : 'profile'
+  const cloud = useCloud((s) => s.status.available)
   const navigate = useNavigate()
   const fresh = useWardrobe((s) => s.fresh.length)
   const [account, setAccount] = useState(false)
@@ -39,6 +41,8 @@ export function YouPage() {
           options={[
             { value: 'profile', label: 'Profile' },
             { value: 'wardrobe', label: 'Wardrobe', ...(fresh > 0 ? { dot: `${fresh} new` } : {}) },
+            // Hogbucks live in the account: builds without a cloud project have none
+            ...(cloud ? [{ value: 'hogbucks' as const, label: 'Piggy bank' }] : []),
           ]}
           ariaLabel="You"
         />
@@ -46,7 +50,7 @@ export function YouPage() {
           <UserRound className="size-3.5" /> Account
         </Button>
       </div>
-      {tab === 'wardrobe' ? <WardrobePage embedded /> : <MyProfile />}
+      {tab === 'wardrobe' ? <WardrobePage embedded /> : tab === 'hogbucks' ? <PiggyBank /> : <MyProfile />}
       <AccountDialog open={account} onOpenChange={setAccount} />
     </div>
   )

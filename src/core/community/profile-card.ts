@@ -72,6 +72,11 @@ export interface ProfileCard {
   wrappedOwn?: WrappedSummary | null
   /** The rider's best time up each journey climb: the Hog of the hill board. */
   hills: HillTime[]
+  /**
+   * Friends may see the rider's Hogbucks meter (hogbucks_card checks it): only while the rider shares heart rate, since
+   * the meter beside the minutes above would give their effort away. Missing on cards before Hogbucks.
+   */
+  meter?: boolean
 }
 
 export interface CardRide {
@@ -103,6 +108,8 @@ export interface CardInput {
   wrappedOwn?: WrappedSummary | null
   /** Settings → Community: the whole ride (the power curve goes with it). */
   shareCurve: boolean
+  /** Settings → Community: heart rate, which the Hogbucks meter would give away (`meter`). */
+  shareHeartRate?: boolean
 }
 
 const r1 = (x: number) => Math.round(x * 10) / 10
@@ -197,6 +204,7 @@ export function buildProfileCard(i: CardInput): ProfileCard {
     wrapped: i.wrapped ? cleanWrapped(i.wrapped) : null,
     ...(i.wrapped && i.wrappedOwn ? { wrappedOwn: cleanWrapped(i.wrappedOwn) } : {}),
     hills: [...hills.values()].slice(0, 200),
+    ...(i.shareHeartRate ? { meter: true } : {}),
   }
   return fitCard(card)
 }

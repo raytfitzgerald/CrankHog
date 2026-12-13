@@ -24,6 +24,8 @@ export const SETTINGS_SYNC: Record<keyof AppSettings, Where> = {
   calendar: 'device',
   // pixels or 3D suits the screen and the machine drawing it
   avatar: 'device',
+  // the ride screen's Hogbucks counter suits the screen; the birthday question is asked once per device
+  hogbucks: 'device',
   // The Claude add-on is installed per Mac; two Macs mirroring one Google calendar would race.
   claude: 'device',
   googleCalendar: 'device',
