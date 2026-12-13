@@ -1,0 +1,138 @@
+// How ready the rider is to train today, from last night's sleep, overnight HRV
+// and resting heart rate as their Garmin recorded them (Garmin's Health API;
+// supabase/migrations/*_garmin_health.sql keeps a few numbers a day). Each is
+// read against the rider's own last week, not a population norm: HRV and
+// resting heart rate only mean something next to your own baseline. Pure, so
+// the rules are tested here; Home's readiness card and the coach read it.
+//
+// - HRV more than one spread below the 7-day baseline (and at least 5 % down),
+//   resting heart rate 5 bpm or more above its baseline, and a short or poor
+//   night (under 6 h, or a sleep score under 60) are each a flag.
+// - No flags: ready. One: take it steady. Two or more, or HRV far down (two
+//   spreads and 15 %): an easy day or rest.
+// Missing is not zero: a number Garmin didn't send is left out, never counted as low.
+
+export interface HealthDay {
+  /** The day Garmin Connect shows it on (a night's sleep on the morning it ended), 'YYYY-MM-DD'. */
+  day: string
+  sleepS?: number | null
+  deepS?: number | null
+  remS?: number | null
+  /** Garmin's sleep score, 0 to 100. */
+  sleepScore?: number | null
+  /** Overnight HRV, the night's average (ms). */
+  hrv?: number | null
+  hrvHigh?: number | null
+  restingHr?: number | null
+  stressAvg?: number | null
+  bbCharged?: number | null
+  bbDrained?: number | null
+  vo2Max?: number | null
+  vo2MaxCycling?: number | null
+}
+
+export type ReadinessLevel = 'ready' | 'steady' | 'rest'
+
+export interface Readiness {
+  level: ReadinessLevel
+  /** Plain words, one per thing that pulled it down (empty when ready). */
+  reasons: string[]
+  /** Today's numbers and their baselines, for the card and the coach. */
+  today: { day: string; sleepS: number | null; sleepScore: number | null; hrv: number | null; restingHr: number | null; bodyBattery: number | null }
+  baseline: { hrv: number | null; restingHr: number | null; sleepS: number | null }
+  /** How many of the last seven days the baselines had (they need three). */
+  baselineDays: number
+}
+
+/** Days of baseline before today that count: the week before. */
+export const BASELINE_DAYS = 7
+/** A baseline needs at least this many of those days. */
+const MIN_BASELINE = 3
+const SHORT_SLEEP_S = 6 * 3600
+const POOR_SCORE = 60
+
+const num = (v: number | null | undefined): number | null => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null)
+
+function stats(values: readonly number[]): { mean: number; sd: number } | null {
+  if (values.length < MIN_BASELINE) return null
+  const mean = values.reduce((a, b) => a + b, 0) / values.length
+  const sd = Math.sqrt(values.reduce((a, b) => a + (b - mean) ** 2, 0) / values.length)
+  return { mean, sd }
+}
+
+const hm = (s: number) => `${Math.floor(s / 3600)} h ${String(Math.round((s % 3600) / 60)).padStart(2, '0')}`
+
+/**
+ * Readiness for `today` ('YYYY-MM-DD') from the days Garmin sent (any order), or null when there's nothing from last
+ * night to go on (no sleep, HRV or resting heart rate for today).
+ */
+export function readiness(days: readonly HealthDay[], today: string): Readiness | null {
+  const t = days.find((d) => d.day === today)
+  const sleepS = num(t?.sleepS)
+  const sleepScore = num(t?.sleepScore)
+  const hrv = num(t?.hrv)
+  const restingHr = num(t?.restingHr)
+  if (!t || (sleepS === null && hrv === null && restingHr === null)) return null
+  const before = days.filter((d) => d.day < today).sort((a, b) => (a.day < b.day ? 1 : -1)).slice(0, BASELINE_DAYS)
+  const hrvBase = stats(before.map((d) => num(d.hrv)).filter((v): v is number => v !== null))
+  const rhrBase = stats(before.map((d) => num(d.restingHr)).filter((v): v is number => v !== null))
+  const sleepBase = stats(before.map((d) => num(d.sleepS)).filter((v): v is number => v !== null))
+
+  const reasons: string[] = []
+  let flags = 0
+  let farDown = false
+  if (hrv !== null && hrvBase) {
+    const drop = (hrvBase.mean - hrv) / hrvBase.mean
+    if (hrv < hrvBase.mean - Math.max(hrvBase.sd, 1) && drop >= 0.05) {
+      flags++
+      reasons.push(`HRV ${Math.round(hrv)} ms, below your week’s ${Math.round(hrvBase.mean)}`)
+      farDown = hrv < hrvBase.mean - 2 * Math.max(hrvBase.sd, 1) && drop >= 0.15
+    }
+  }
+  if (restingHr !== null && rhrBase && restingHr >= rhrBase.mean + 5) {
+    flags++
+    reasons.push(`resting heart rate ${Math.round(restingHr)}, up from your usual ${Math.round(rhrBase.mean)}`)
+  }
+  if ((sleepS !== null && sleepS < SHORT_SLEEP_S) || (sleepScore !== null && sleepScore < POOR_SCORE)) {
+    flags++
+    reasons.push(sleepS !== null && sleepS < SHORT_SLEEP_S ? `only ${hm(sleepS)} of sleep` : `a poor night (sleep score ${Math.round(sleepScore!)})`)
+  }
+  const level: ReadinessLevel = flags >= 2 || farDown ? 'rest' : flags === 1 ? 'steady' : 'ready'
+  const charged = num(t.bbCharged)
+  return {
+    level,
+    reasons,
+    today: { day: today, sleepS, sleepScore, hrv, restingHr, bodyBattery: charged },
+    baseline: { hrv: hrvBase ? Math.round(hrvBase.mean) : null, restingHr: rhrBase ? Math.round(rhrBase.mean) : null, sleepS: sleepBase ? Math.round(sleepBase.mean) : null },
+    baselineDays: before.length,
+  }
+}
+
+/** The card's headline for a level. */
+export const READINESS_WORDS: Record<ReadinessLevel, { title: string; advice: string }> = {
+  ready: { title: 'Ready to train', advice: 'Recovered: today’s plan stands.' },
+  steady: { title: 'Take it steady', advice: 'Something’s down: keep hard efforts short, or swap them for steady riding.' },
+  rest: { title: 'Easy day', advice: 'Recovery looks low: an easy spin or a day off will do more than intervals today.' },
+}
+
+/** Reads one row of `garmin_health` as the server wrote it ({ day, data }); anything malformed is null. */
+export function readHealthDay(day: unknown, data: unknown): HealthDay | null {
+  if (typeof day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(day.slice(0, 10)) || !data || typeof data !== 'object') return null
+  const o = data as Record<string, unknown>
+  const n = (k: string) => (typeof o[k] === 'number' && Number.isFinite(o[k]) ? (o[k] as number) : null)
+  return {
+    day: day.slice(0, 10),
+    sleepS: n('sleepS'),
+    deepS: n('deepS'),
+    remS: n('remS'),
+    sleepScore: n('sleepScore'),
+    hrv: n('hrv'),
+    hrvHigh: n('hrvHigh'),
+    restingHr: n('restingHr'),
+    stressAvg: n('stressAvg'),
+    bbCharged: n('bbCharged'),
+    bbDrained: n('bbDrained'),
+    vo2Max: n('vo2Max'),
+    vo2MaxCycling: n('vo2MaxCycling'),
+  }
+}

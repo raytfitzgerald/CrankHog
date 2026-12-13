@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { challengeOf, detailsRow, fromSamples, handle, summaryRow, type Db, type GarminUrls } from './handler'
+import { challengeOf, detailsRow, fromSamples, handle, healthRows, summaryRow, type Db, type GarminUrls } from './handler'
 
 const app = { clientId: 'client-1', clientSecret: 'the-secret', callbackUrl: 'https://fn.test/garmin-oauth/callback', doneUrl: 'https://crankhog.test/garmin/' }
 const urls: GarminUrls = {
@@ -318,5 +318,36 @@ describe('courses to Garmin', () => {
     const g = fakeGarmin(() => new Response('', { status: 412 }))
     const res = await handle(post({ op: 'sendCourse', course }), { app, db: fakeDb({ garmin_tokens: tokenRow }).db, urls, fetch: g.fetchImpl, now: () => NOW })
     expect(((await res.json()) as { message: string }).message).toMatch(/allow Courses/)
+  })
+})
+
+describe('health', () => {
+  it('keeps a few numbers a day from sleep, HRV, the day and user metrics, by Garmin user', () => {
+    const rows = healthRows({
+      dailies: [{ userId: 'g1', calendarDate: '2026-12-12', restingHeartRateInBeatsPerMinute: 48, averageStressLevel: -1, bodyBatteryChargedValue: 60, bodyBatteryDrainedValue: 55, steps: 9000 }],
+      sleeps: [{ userId: 'g1', calendarDate: '2026-12-12', durationInSeconds: 27000, deepSleepDurationInSeconds: 5400, lightSleepDurationInSeconds: 14400, remSleepInSeconds: 5400, awakeDurationInSeconds: 1800, overallSleepScore: { value: 82, qualifierKey: 'GOOD' }, sleepLevelsMap: { deep: [] } }],
+      hrv: [{ userId: 'g1', calendarDate: '2026-12-12', lastNightAvg: 44, lastNight5MinHigh: 72, hrvValues: { '300': 32 } }],
+      userMetrics: [{ userId: 'g2', calendarDate: '2026-12-11', vo2Max: 52.5, vo2MaxCycling: 55 }],
+    })
+    expect(rows.get('g1')).toEqual([
+      { day: '2026-12-12', restingHr: 48, bbCharged: 60, bbDrained: 55 },
+      { day: '2026-12-12', sleepS: 25200, deepS: 5400, remS: 5400, sleepScore: 82 },
+      { day: '2026-12-12', hrv: 44, hrvHigh: 72 },
+    ])
+    expect(rows.get('g2')).toEqual([{ day: '2026-12-11', vo2Max: 52.5, vo2MaxCycling: 55 }])
+  })
+
+  it('passes each Garmin user’s days on, after the 200', async () => {
+    const { db, calls } = fakeDb()
+    const push = new Request('https://fn.test/garmin-oauth/webhook', { method: 'POST', body: JSON.stringify({ hrv: [{ userId: 'g1', calendarDate: '2026-12-12', lastNightAvg: 44 }] }), headers: { 'garmin-client-id': 'client-1' } })
+    expect((await handle(push, { app, db })).status).toBe(200)
+    expect(calls).toEqual([{ fn: 'garmin_put_health', args: { p_garmin_user: 'g1', p_rows: [{ day: '2026-12-12', hrv: 44 }] } }])
+  })
+
+  it('sends one row a day, so the database never sees a day twice in one go', async () => {
+    const { db, calls } = fakeDb()
+    const body = { hrv: [{ userId: 'g1', calendarDate: '2026-12-12', lastNightAvg: 44 }], sleeps: [{ userId: 'g1', calendarDate: '2026-12-12', durationInSeconds: 27000 }] }
+    await handle(new Request('https://fn.test/garmin-oauth/webhook', { method: 'POST', body: JSON.stringify(body), headers: { 'garmin-client-id': 'client-1' } }), { app, db })
+    expect(calls[0]!.args.p_rows).toEqual([{ day: '2026-12-12', sleepS: 27000, hrv: 44 }])
   })
 })

@@ -241,7 +241,7 @@ export function CoachSection() {
         {/* Garmin's agreement §15.10: an AI transparency statement and consent the rider gives and can take back (crankhog.app/privacy/#garmin-ai) */}
         <Field
           label="Let my coach see Garmin data"
-          hint="Summaries of your activities from Garmin Connect (sport, date, time, distance, heart rate, power, load and device) go to your AI provider when you chat with the coach and when it drafts a plan, so it can answer about them and plan around them. Debriefs, the fitness overview, ride lines and anything friends or your crew see never get them, and nor do Claude Desktop and Claude Code. Off, they’re left out of everything the AI gets. Garmin data is never used to train AI."
+          hint="Summaries of your activities from Garmin Connect (sport, date, time, distance, heart rate, power, load and device) and of your sleep and recovery (sleep, HRV, resting heart rate, Body Battery, VO2 max) go to your AI provider when you chat with the coach and when it drafts a plan, so it can answer about them and plan around them. Debriefs, the fitness overview, ride lines and anything friends or your crew see never get them, and nor do Claude Desktop and Claude Code. Off, they’re left out of everything the AI gets. Garmin data is never used to train AI."
         >
           <Switch checked={garminCoach} onChange={(v) => void setGarminConsent(GARMIN_COACH_KEY, v)} label={garminCoach ? 'On' : 'Off'} />
         </Field>

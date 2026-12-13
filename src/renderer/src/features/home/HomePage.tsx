@@ -21,6 +21,7 @@ import { HomeHero } from './HomeHero'
 import { HomeProgress } from '../progression/HomeProgress'
 import { HomeCommunity } from '../community/HomeCommunity'
 import { GarminCredit } from '../garmin/GarminCredit'
+import { ReadinessCard } from './ReadinessCard'
 import { useCommunity } from '../../community/runtime'
 
 const ICONS: Record<AchievementIcon, LucideIcon> = { bike: Bike, flame: Flame, zap: Zap, mountain: Mountain, trophy: Trophy, sunrise: Sunrise, moon: Moon, gauge: Gauge, calendar: Calendar }
@@ -115,6 +116,8 @@ export function HomePage() {
           note={derived ? `Best: ${derived.streaks.bestDays} days, ${derived.streaks.bestWeeks} weeks` : undefined}
         />
       </section>
+
+      <ReadinessCard />
 
       <HomeCommunity />
 

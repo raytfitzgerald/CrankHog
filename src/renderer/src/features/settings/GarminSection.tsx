@@ -189,6 +189,14 @@ export function GarminSection() {
             </p>
           </Field>
           <Field
+            label="Sleep and recovery"
+            hint="Each night’s sleep, overnight HRV, resting heart rate, stress and Body Battery, for the readiness card on Home and (only if you allow it in Settings → Coach) your coach. Friends never see them."
+          >
+            <p className="pt-2 text-sm text-ink-dim">
+              {status.permissions.includes('HEALTH_EXPORT') ? 'Shared by Garmin.' : 'Not shared: turn on Health for CrankHog in Garmin Connect, under Connected apps.'}
+            </p>
+          </Field>
+          <Field
             label="Send my week"
             hint={
               <>

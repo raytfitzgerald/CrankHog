@@ -17,7 +17,9 @@
 //   swapped for tokens (in Vault, never sent to an app), the rider's Garmin id
 //   and permissions are read, and the browser goes on to crankhog.app/garmin/.
 // - POST /webhook, where Garmin pushes activities, their details,
-//   deregistrations and permission changes. Answered 200 at once, as Garmin
+//   deregistrations and permission changes, and (Health API) each day's sleep,
+//   overnight HRV, resting heart rate, stress, Body Battery and VO2 max, of
+//   which a few numbers a day are kept (`healthRows`). Answered 200 at once, as Garmin
 //   requires; the work carries on after (`defer`). Only the summary numbers of
 //   each activity are kept (core/sport/garmin-activity.ts `GarminSummary`):
 //   the details' samples are read for power, moving time and heart rate, and
@@ -393,14 +395,25 @@ export async function processPush(body: Record<string, unknown>, db: Db): Promis
     for (const a of list(body[key])) add(a.userId, summaryRow(a))
   }
   for (const d of list(body.activityDetails)) add(d.userId, detailsRow(d))
-  for (const [userId, rows] of byUser) tasks.push(db.rpc('garmin_put_activities', { p_garmin_user: userId, p_rows: rows }))
+  for (const [userId, rows] of byUser) tasks.push(db.rpc('garmin_put_activities', { p_garmin_user: userId, p_rows: mergeBy(rows, 'activityId') }))
   for (const d of list(body.deregistrations)) if (typeof d.userId === 'string') tasks.push(db.rpc('garmin_deregister', { p_garmin_user: d.userId }))
   for (const c of list(body.userPermissionsChange)) {
     if (typeof c.userId === 'string') tasks.push(db.rpc('garmin_set_permissions', { p_garmin_user: c.userId, p_permissions: permissionsOf(c.permissions) }))
   }
+  for (const [userId, rows] of healthRows(body)) tasks.push(db.rpc('garmin_put_health', { p_garmin_user: userId, p_rows: mergeBy(rows, 'day') }))
   const results = await Promise.allSettled(tasks)
   const failed = results.filter((r) => r.status === 'rejected').length
   if (failed > 0) console.error(`[garmin] ${failed} of ${results.length} push updates failed`)
+}
+
+/**
+ * One row per `key`, later rows' fields over earlier ones': the database can't take the same activity (or day) twice
+ * in one upsert, and Garmin sends a day's sleep, HRV and dailies in one push.
+ */
+export function mergeBy(rows: readonly Record<string, unknown>[], key: string): Record<string, unknown>[] {
+  const by = new Map<unknown, Record<string, unknown>>()
+  for (const r of rows) by.set(r[key], { ...(by.get(r[key]) ?? {}), ...r })
+  return [...by.values()]
 }
 
 const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object').slice(0, 1000) : [])
@@ -447,6 +460,40 @@ export function detailsRow(d: Record<string, unknown>): Record<string, unknown> 
   const row = summaryRow({ ...summary, activityId: d.activityId ?? summary.activityId, summaryId: d.summaryId })
   if (!row) return null
   return { ...row, ...present(fromSamples(list(d.samples))) }
+}
+
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
+
+/**
+ * The few numbers a day CrankHog keeps of Garmin's health summaries (core/health/readiness.ts `HealthDay`), by
+ * Garmin user: never the minute-by-minute data, the sleep stages' times or where anything was.
+ */
+export function healthRows(body: Record<string, unknown>): Map<string, Record<string, unknown>[]> {
+  const out = new Map<string, Record<string, unknown>[]>()
+  const add = (s: Record<string, unknown>, fields: Record<string, unknown>) => {
+    const day = typeof s.calendarDate === 'string' && DAY_RE.test(s.calendarDate) ? s.calendarDate : null
+    const kept = present(fields)
+    if (typeof s.userId !== 'string' || !day || Object.keys(kept).length === 0) return
+    out.set(s.userId, [...(out.get(s.userId) ?? []), { day, ...kept }])
+  }
+  for (const d of list(body.dailies)) {
+    add(d, { restingHr: num(d.restingHeartRateInBeatsPerMinute), stressAvg: positive(d.averageStressLevel), bbCharged: num(d.bodyBatteryChargedValue), bbDrained: num(d.bodyBatteryDrainedValue) })
+  }
+  for (const s of list(body.sleeps)) {
+    const stages = [num(s.deepSleepDurationInSeconds), num(s.lightSleepDurationInSeconds), num(s.remSleepInSeconds)]
+    const asleep = stages.some((x) => x !== null) ? stages.reduce<number>((a, b) => a + (b ?? 0), 0) : num(s.durationInSeconds)
+    const score = s.overallSleepScore && typeof s.overallSleepScore === 'object' ? num((s.overallSleepScore as Record<string, unknown>).value) : null
+    add(s, { sleepS: asleep, deepS: num(s.deepSleepDurationInSeconds), remS: num(s.remSleepInSeconds), sleepScore: score })
+  }
+  for (const h of list(body.hrv)) add(h, { hrv: num(h.lastNightAvg), hrvHigh: num(h.lastNight5MinHigh) })
+  for (const m of list(body.userMetrics)) add(m, { vo2Max: num(m.vo2Max), vo2MaxCycling: num(m.vo2MaxCycling) })
+  return out
+}
+
+/** Garmin marks a stress average it couldn't work out as negative. */
+const positive = (v: unknown): number | null => {
+  const n = num(v)
+  return n !== null && n >= 0 ? n : null
 }
 
 /** A sample's value holds until the next one; past a longer gap than this (a pause) it holds for its own second only. */

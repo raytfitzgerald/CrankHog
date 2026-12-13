@@ -74,6 +74,12 @@ export class GarminApi {
     await this.call({ op: 'removeCourse', courseId })
   }
 
+  /** The rider's sleep and recovery days from `from` ('YYYY-MM-DD') on, oldest first (core/health/readiness.ts reads `data`). */
+  async health(from: string): Promise<{ day: string; data: unknown }[]> {
+    const data = await this.check(this.client.from('garmin_health').select('day,data').gte('day', from).order('day', { ascending: true }).limit(400))
+    return ((data ?? []) as { day: string; data: unknown }[]).map((r) => ({ day: r.day, data: r.data }))
+  }
+
   /** Activities new or changed since `since` (a `seq`), oldest first. */
   async activities(since: number): Promise<GarminActivityRow[]> {
     const data = await this.check(this.client.from('garmin_activities').select('activity_id,data,seq').gt('seq', since).order('seq', { ascending: true }).limit(PAGE))
@@ -113,5 +119,7 @@ export async function runGarminOp(api: GarminApi, op: GarminOp): Promise<unknown
       return api.sendCourse(op.course, op.replace)
     case 'removeCourse':
       return api.removeCourse(op.courseId).then(() => ({ removed: true }))
+    case 'health':
+      return api.health(op.from)
   }
 }

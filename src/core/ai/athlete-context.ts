@@ -9,6 +9,7 @@
 import { refOf } from '../coach-actions/refs'
 import { computePmc, projectPmc, type PmcDay } from '../metrics/pmc'
 import { CATEGORIES, type Levels } from '../progression/bands'
+import type { HealthDay, Readiness } from '../health/readiness'
 import type { RideSummary } from '../ride/types'
 import { activityGroup, type SportGroup } from '../sport/group'
 import { activityLoad, type Effort } from '../sport/load'
@@ -113,6 +114,17 @@ export interface AthleteContextInput {
   draft?: unknown
   /** Training levels (1-10 per category, relative to FTP) and power skills tiers, when any ride counts. */
   progression?: ContextProgression | null
+  /**
+   * Sleep and recovery from the rider's Garmin (core/health/readiness.ts): last night's readiness and the last two
+   * weeks' nights, only with Settings → Coach → Let my coach see Garmin data on, never for Claude over MCP.
+   */
+  recovery?: ContextRecovery | null
+}
+
+export interface ContextRecovery {
+  readiness: Readiness | null
+  /** Oldest first. */
+  days: readonly HealthDay[]
 }
 
 export interface ContextProgression {
@@ -408,6 +420,22 @@ function shape(input: AthleteContextInput, prep: Prepared, d: Detail) {
       .slice(-d.activities)
       .map(activityFacts),
     trainingLevels: input.progression ? progressionFacts(input.progression) : undefined,
+    // from the rider's Garmin, credited as Garmin's brand rules ask for anything an AI is given
+    recovery: input.recovery
+      ? {
+          source: 'Garmin',
+          today: input.recovery.readiness ? { level: input.recovery.readiness.level, reasons: input.recovery.readiness.reasons, baseline: input.recovery.readiness.baseline } : undefined,
+          nights: input.recovery.days.slice(-14).map((h) => ({
+            date: h.day,
+            sleepH: h.sleepS ? r1(h.sleepS / 3600) : undefined,
+            sleepScore: h.sleepScore ?? undefined,
+            hrv: h.hrv ?? undefined,
+            restingHr: h.restingHr ?? undefined,
+            bodyBattery: h.bbCharged ?? undefined,
+            vo2Max: h.vo2MaxCycling ?? h.vo2Max ?? undefined,
+          })),
+        }
+      : undefined,
     workouts: input.workouts.slice(0, d.workouts).map((w) => ({
       name: clip(w.name, 80),
       sport: w.sport,
