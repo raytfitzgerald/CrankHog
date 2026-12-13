@@ -122,6 +122,15 @@ describe('a friend’s Garmin activity', () => {
     expect(screen.queryByTestId('garmin-map')).toBeNull()
   })
 
+  it('a route shared without its charts: the outline, and no laps worked out from its untimed points', async () => {
+    const bytes = gzipSync(strToU8(JSON.stringify(garminShareFile(run, { streams: readStreams(streamsFile()), fit: null }, null, prefs({ hideEnds: false }, { charts: false }))!.file)))
+    answer = { ride: null, sport: row, bytes }
+    render(<FriendGarminPage />)
+    await screen.findByTestId('garmin-outline')
+    expect(screen.queryByRole('img', { name: 'Heart rate over the activity' })).toBeNull()
+    expect(screen.queryByTestId('garmin-laps')).toBeNull()
+  })
+
   it('a route too short to show without its ends says so', async () => {
     answer = { ride: null, sport: row, bytes: copy(prefs(), streamsFile(200)) }
     render(<FriendGarminPage />)

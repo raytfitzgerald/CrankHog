@@ -18,6 +18,15 @@ import type { ChartBlobs } from './publish'
 /** The state key prefix for a Garmin activity this device put up (publish.ts '#community' rows). */
 export const GARMIN_STATE = 'garmin:'
 
+/**
+ * The settings every copy up was made under, as a mark in synced kv: when they change, any device takes down every
+ * older copy, whoever put it up (publish.ts). Never renamed: a persisted key.
+ */
+export const GARMIN_SHAPE_KEY = 'community.garminShape'
+
+/** The mark of the settings that shape a copy: the share options, the route and its ends. */
+export const garminShape = (p: GarminSharePrefs): string => hashValue({ v: GARMIN_SHARE_VERSION, share: p.share, routes: p.routes, hideEnds: p.hideEnds })
+
 export interface GarminPass {
   /** Ride cards to put up (over whatever is there: the full row takes its totals' place). */
   rides: ActivityPush[]
@@ -29,6 +38,8 @@ export interface GarminPass {
   next: SyncStateRow[]
   /** Copies to take out: the page turned off, or an older activity's after a change. */
   dropCopies: string[]
+  /** Up as a ride's totals from before, and no longer a ride (its sport changed in Garmin Connect): take it down. */
+  gone: string[]
 }
 
 /** A copy read in part is tried again once a day, not on every pass. */
@@ -64,9 +75,11 @@ export async function garminPass(deps: {
   now: number
   /** When the rider made their account (ms; null: not known). */
   joinedAt: number | null
+  /** Ids whose LEGACY state is still under `synced:` and moves to `garmin:` this pass. */
+  legacyToMove?: ReadonlySet<string>
 }): Promise<GarminPass> {
   const { prefs: p, now } = deps
-  const out: GarminPass = { rides: [], sports: [], keepTotals: [], refreshTotals: [], next: [], dropCopies: [] }
+  const out: GarminPass = { rides: [], sports: [], keepTotals: [], refreshTotals: [], next: [], dropCopies: [], gone: [] }
   const keep = (id: string, hash: string) => {
     const key = GARMIN_STATE + id
     out.next.push({ id: deps.stateId(key), kind: deps.kind, key, hash, rev: 0 })
@@ -77,9 +90,10 @@ export async function garminPass(deps: {
     const had = deps.had.get(id)
     const h = hashValue({ v: GARMIN_SHARE_VERSION, a: sharedGarmin(a, p), files: a.garmin?.files ?? null, parent: a.garminParentId ?? null, p, zones })
     if (!shouldShareGarmin(a, now)) {
-      // a ride's totals from before stay as they are
+      // a ride's totals from before stay as they are (written down under garmin: once), unless it's no longer a ride
       if (had === LEGACY) {
-        keep(id, LEGACY)
+        if (!ride) out.gone.push(id)
+        else if (deps.legacyToMove?.has(id)) keep(id, LEGACY)
         continue
       }
       // from before the rider made their account: its totals, while inside the hours' reach

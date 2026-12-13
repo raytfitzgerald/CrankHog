@@ -772,7 +772,8 @@ describe('the hourly sweep', () => {
         throw new Error('Storage is down')
       },
     }
-    const s2 = fakeDb({ garmin_files_due: [], garmin_friend_copies_due: copies })
+    // nor Storage refusing the rider's own files due: they stay listed for the next hour
+    const s2 = fakeDb({ garmin_files_due: [{ path: `${U}/garmin/9.fit` }], garmin_friend_copies_due: copies })
     expect(await (await handle(sweepReq(), { app, db: s2.db, files: failing })).json()).toEqual({ removed: 0, checked: 0 })
     expect(s2.calls.map((c) => c.fn)).toEqual(['garmin_files_due', 'garmin_friend_copies_due', 'garmin_prune', 'garmin_checks_due'])
   })

@@ -1079,9 +1079,17 @@ async function runSweep(deps: Deps): Promise<{ removed: number; checked: number 
   {
     const due = await db.rpc<{ path: string }[]>('garmin_files_due', { p_limit: 500 })
     const paths = (due ?? []).map((d) => d.path).filter((x) => /^[0-9a-f-]{36}\/garmin\/([0-9A-Za-z_-]{1,40}\.fit|detail\/[0-9A-Za-z_-]{1,40}(\.fit)?\.json\.gz)$/.test(x))
+    // Storage failing on these never holds up the rest: they stay listed, and the next hour tries again
+    let filesRemoved = 0
     if (paths.length > 0 && files) {
-      await files.remove(paths)
-      await db.rpc('garmin_files_gone', { p_paths: paths })
+      const removed = await files.remove(paths).then(
+        () => true,
+        () => false,
+      )
+      if (removed) {
+        await db.rpc('garmin_files_gone', { p_paths: paths })
+        filesRemoved = paths.length
+      }
     }
     // friends' copies left with no row, or of a rider no longer connected (a database without them yet: none)
     const copies = files ? ((await db.rpc<{ path: string }[]>('garmin_friend_copies_due', { p_limit: 500 }).catch(() => [])) ?? []).map((d) => d.path).filter((x) => FRIEND_COPY_PATH.test(x)) : []
@@ -1101,7 +1109,7 @@ async function runSweep(deps: Deps): Promise<{ removed: number; checked: number 
     // deregistrations and permission changes Garmin couldn't be asked about at the time
     const due2 = await db.rpc<{ garmin_user_id: string; user_id: string; permissions: string[] | null }[]>('garmin_checks_due', { p_limit: 50 })
     for (const c of due2 ?? []) await askGarmin(c.garmin_user_id, { userId: c.user_id, permissions: c.permissions ?? [] }, deps).catch(() => undefined)
-    return { removed: files ? paths.length + copiesRemoved : 0, checked: (due2 ?? []).length }
+    return { removed: filesRemoved + copiesRemoved, checked: (due2 ?? []).length }
   }
 }
 

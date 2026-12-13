@@ -9,7 +9,7 @@
 // '#community' kind (never synced).
 import { gzipSync, strToU8 } from 'fflate'
 import { activityFromRide, activityFromSynced, activityTotalsFromRide, GARMIN_RIDE_PREFIX, isSyncedRide, oneRidePerId, powerTrace, shouldShare, shouldShareSynced, shouldShareTotals, syncedRideId, type ActivityPush } from '@core/community/activity'
-import { HIDE_ROUTE_ENDS_DEFAULT } from '@core/community/garmin-share'
+import { garminShareId, HIDE_ROUTE_ENDS_DEFAULT, shouldShareGarmin } from '@core/community/garmin-share'
 import { DEFAULT_SHARE, sharedStreams, sharedStreamsPath, type SharePrefs } from '@core/community/share'
 import { hashValue } from '@core/cloud/hash'
 import type { ProfilePush } from '@cloud/community'
@@ -17,7 +17,7 @@ import { encodeStreams } from '../db/backup'
 import type { CrankHogDb, OtherActivity, SyncStateRow } from '../db/db'
 import { hasGarminDetail, loadGarminDetail, type GarminDetail } from '../plan/garmin-detail'
 import type { CommunityClient } from './client'
-import { GARMIN_STATE, garminPass, garminShareIds, LEGACY } from './garmin-publish'
+import { GARMIN_SHAPE_KEY, garminShape, GARMIN_STATE, garminPass, garminShareIds, LEGACY } from './garmin-publish'
 
 const KIND = '#community'
 const stateId = (key: string) => `${KIND}|${key}`
@@ -47,7 +47,7 @@ const NO_AVATAR_COLUMN = /PGRST204|42703|avatar|findable/i
 
 export async function publishCommunity(deps: {
   db: CrankHogDb
-  client: Pick<CommunityClient, 'saveProfile' | 'publish' | 'unpublish' | 'unpublishSynced' | 'unpublishGarmin' | 'publishSports' | 'unpublishSports'>
+  client: Pick<CommunityClient, 'saveProfile' | 'publish' | 'unpublish' | 'unpublishSynced' | 'unpublishGarmin' | 'publishSports' | 'unpublishSports' | 'garminCopies' | 'dropGarminCopies'>
   blobs: ChartBlobs
   profile: () => Promise<ProfilePush>
   prefs?: () => SharePrefs
@@ -78,18 +78,18 @@ export async function publishCommunity(deps: {
   const next: SyncStateRow[] = []
   // intervals.icu's rides kept back: every synced row comes down, whichever device put it up (this device only knows
   // its own), once each time it's turned off; a device that never saw it on (a cleared web app, say) takes them down on
-  // its first pass. That takes Garmin Connect's down too, so this pass forgets what it put up and they go up again below
-  // while Activities from Garmin is on.
+  // its first pass. Never Garmin's: a Garmin ride's totals (garmin-…) answer to Activities from Garmin alone.
   const wipeSynced = !syncedOn && !state.has(SYNCED_OFF)
   // Activities from Garmin turned off: the same for Garmin Connect's, whichever device put them up (and the server takes them
   // down itself when the rider disconnects); this pass forgets what it put up, so intervals.icu's go up again below
   const wipeGarmin = !garminOn && !state.has(GARMIN_OFF)
   if (wipeSynced || wipeGarmin) {
-    // (intervals.icu's off takes Garmin's totals from before with it, never Garmin's in full: both off, both go)
     if (wipeSynced) await client.unpublishSynced()
     if (wipeGarmin) await client.unpublishGarmin()
-    // Garmin's own (garmin-publish.ts) go with Activities from Garmin, rows, copies and all, whichever device put them up
-    const forget = (k: string) => k.startsWith(SYNCED) || (wipeGarmin && k.startsWith(GARMIN_STATE))
+    // what came down is forgotten here, so it goes up again once its switch is back on: intervals.icu's with its
+    // switch; Garmin's own (garmin-publish.ts), rows, copies and totals from before, with Activities from Garmin
+    const garminKey = (k: string) => k.startsWith(GARMIN_STATE) || k.startsWith(SYNCED + GARMIN_RIDE_PREFIX)
+    const forget = (k: string) => (wipeSynced && k.startsWith(SYNCED) && !garminKey(k)) || (wipeGarmin && garminKey(k))
     for (const k of [...state.keys()]) if (forget(k)) state.delete(k)
     await db.syncState.bulkDelete((await db.syncState.where('kind').equals(KIND).toArray()).filter((r) => forget(r.key)).map((r) => r.id))
   }
@@ -194,6 +194,7 @@ export async function publishCommunity(deps: {
     kind: KIND,
     now,
     joinedAt,
+    legacyToMove: new Set(legacyGarmin),
   })
   ups.push(...garmin.rides)
   keepUps.push(...garmin.keepTotals)
@@ -220,7 +221,7 @@ export async function publishCommunity(deps: {
   const syncedGone = [...state.keys()].filter((k) => k.startsWith(SYNCED) && !k.startsWith(SYNCED + GARMIN_RIDE_PREFIX) && !syncedHere.has(k.slice(SYNCED.length))).map((k) => k.slice(SYNCED.length))
   // Garmin's gone here (deleted, a CrankHog ride's twin, the connection dropped) come down, rows and copies, from both tables
   const garminHere = garminShareIds(garminOwn)
-  const garminGone = [...garminHad.keys()].filter((id) => !garminHere.has(id))
+  const garminGone = [...new Set([...[...garminHad.keys()].filter((id) => !garminHere.has(id)), ...garmin.gone])]
   if (garminGone.length > 0) {
     await client.unpublish(garminGone)
     await client.unpublishSports(garminGone)
@@ -229,6 +230,18 @@ export async function publishCommunity(deps: {
   if (gone.length > 0) {
     await client.unpublish(gone)
     await blobs.remove(gone.map(sharedStreamsPath)).catch(() => undefined)
+  }
+  // The settings that shape a copy changed since copies last went up (from any device: the mark syncs): every copy
+  // still named that this pass didn't make afresh (an older activity's, put up by this device or another) goes, its
+  // row left as its card. Nothing is put up for an activity that isn't up already, and a ride's totals stay.
+  if (garminOn) {
+    const shape = garminShape(gp)
+    if ((await db.kv.get(GARMIN_SHAPE_KEY))?.value !== shape) {
+      const fresh = new Set(garminOwn.filter((a) => shouldShareGarmin(a, now)).map(garminShareId))
+      const stale = (await client.garminCopies()).filter((id) => !fresh.has(id))
+      if (stale.length > 0) await client.dropGarminCopies(stale)
+      await db.kv.put({ key: GARMIN_SHAPE_KEY, value: shape })
+    }
   }
   if (wipeSynced) next.push({ id: stateId(SYNCED_OFF), kind: KIND, key: SYNCED_OFF, hash: '', rev: 0 })
   if (wipeGarmin) next.push({ id: stateId(GARMIN_OFF), kind: KIND, key: GARMIN_OFF, hash: '', rev: 0 })

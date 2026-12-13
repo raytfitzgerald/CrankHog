@@ -140,6 +140,30 @@ describe.skipIf(!LIVE)('Garmin activities for friends, against a local Supabase'
     expect(sql(`select kind || ':' || coalesce(streams_path, '') from public.activities where user_id = '${uid.rider}' and ride_id = '${rideId}'`)).toBe(`garmin:${uid.rider}/community/${rideId}.json.gz`)
   })
 
+  it('any device can leave older activities as their cards: the rows stop naming their copies, the copies go', async () => {
+    expect((await api.rider.community.garminCopies()).sort()).toEqual([rideId, runId].sort())
+    await api.rider.community.dropGarminCopies([rideId, runId])
+    expect(await api.rider.community.garminCopies()).toEqual([])
+    expect(sql(`select count(*) from public.activities where user_id = '${uid.rider}' and ride_id = '${rideId}' and kind = 'garmin' and streams_path is null`)).toBe('1')
+    expect(sql(`select count(*) from public.sport_shares where user_id = '${uid.rider}' and share_id = '${runId}' and path is null`)).toBe('1')
+    expect(sql(`select count(*) from storage.objects where name like '${uid.rider}/community/garmin-%'`)).toBe('0')
+    const feed = await api.friend.community.feed(30)
+    const ride = feed.activities.find((a) => a.rideId === rideId)!
+    expect((await api.friend.community.garminShare(ride.id, 'ride'))?.bytes).toBeNull()
+    // as they were, for what follows
+    await api.rider.putBlob(`community/${rideId}.json.gz`, copy(rideId))
+    await api.rider.putBlob(`community/${runId}.json.gz`, copy(runId))
+    await api.rider.community.publish([card('garmin', `community/${rideId}.json.gz`)])
+    await api.rider.community.publishSports([{ shareId: runId, startedAt: start + 3_600_000, name: 'Run', sport: 'run', movingS: 600, distanceM: 3000, climbM: null, path: `community/${runId}.json.gz` }])
+  })
+
+  it('Rides from intervals.icu turned off never takes Garmin’s down', async () => {
+    await api.rider.community.publish([{ ...card('synced', null), rideId: `synced-${start}`, name: 'Gravel ride' }])
+    await api.rider.community.unpublishSynced()
+    expect(sql(`select count(*) from public.activities where user_id = '${uid.rider}' and ride_id = 'synced-${start}'`)).toBe('0')
+    expect(sql(`select count(*) from public.activities where user_id = '${uid.rider}' and ride_id = '${rideId}'`)).toBe('1')
+  })
+
   it('turning Activities from Garmin off takes every row and copy down', async () => {
     await api.rider.community.unpublishGarmin()
     expect(sql(`select count(*) from public.activities where user_id = '${uid.rider}' and ride_id like 'garmin-%'`)).toBe('0')

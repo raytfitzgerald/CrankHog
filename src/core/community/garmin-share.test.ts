@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { GarminFitDetail, GarminStreams } from '../sport/garmin-detail'
 import { readFitFile, readStreams } from '../sport/garmin-detail'
+import { EXTRA_NUMBERS } from '../sport/garmin-activity'
 import { DEFAULT_SHARE } from './share'
 import {
   activityFromGarmin,
   encodeFitFile,
+  FRIEND_EXTRAS,
   encodeStreams,
   friendStreams,
   garminShareFile,
@@ -161,14 +163,34 @@ describe('a Garmin activity for friends', () => {
     const s = roundTrip(activity(), streams(3000), fit(), prefs({}, { charts: false }))!
     expect(s.streams).not.toBeNull()
     for (const k of ['hr', 'power', 'speed', 'elevation', 'distance', 'moving', 'temperature', 'runCadence'] as const) expect(s.streams![k]).toBeNull()
-    // a point every 10 m or so (5 m a second: every other or third one), numbered, not timed
-    expect(s.streams!.length).toBeGreaterThan(150)
-    expect(s.streams!.length).toBeLessThanOrEqual(301)
+    // a point every 25 m along it, numbered, not timed
+    expect(s.streams!.length).toBeGreaterThanOrEqual(120)
+    expect(s.streams!.length).toBeLessThanOrEqual(121)
     expect(Array.from(s.streams!.t.slice(0, 4))).toEqual([0, 1, 2, 3])
     expect(s.streams!.laps).toEqual([])
     expect(validPoints(s.streams!.lat)).toBe(s.streams!.length)
     expect(s.fit!.dynamics).toBeNull()
     expect(roundTrip(activity(), streams(3000), fit(), prefs({ routes: false }, { charts: false }))!.streams).toBeNull()
+  })
+
+  it('a route going alone gives no speed away: the same points at any pace', () => {
+    // the same 3 km north, a fix a second, at 8 m/s and at 14 m/s
+    const at = (speed: number): GarminStreams => {
+      const n = Math.round(3000 / speed) + 1
+      const col = (f: (i: number) => number) => Float64Array.from({ length: n }, (_, i) => f(i))
+      return { ...streams(3000), t: col((i) => i), length: n, hr: null, speed: null, runCadence: null, elevation: null, distance: null, temperature: null, moving: null, lat: col((i) => 40.7 + (Math.min(3000, i * speed) / M_PER_DEG)), lon: col(() => -74) }
+    }
+    const slow = roundTrip(activity(), at(8), null, prefs({}, { charts: false }))!.streams!
+    const fast = roundTrip(activity(), at(14), null, prefs({}, { charts: false }))!.streams!
+    expect(slow.length).toBe(fast.length)
+    const gaps = (g: GarminStreams) => Array.from({ length: g.length - 1 }, (_, i) => Math.round((g.lat![i + 1]! - g.lat![i]!) * M_PER_DEG))
+    expect(new Set(gaps(slow))).toEqual(new Set([25]))
+    expect(gaps(fast)).toEqual(gaps(slow))
+  })
+
+  it('friends get only the numbers named for them, never the server’s whole list', () => {
+    expect(FRIEND_EXTRAS).not.toContain('offsetS')
+    for (const k of FRIEND_EXTRAS) expect(EXTRA_NUMBERS).toContain(k)
   })
 
   it('Show my routes to friends off: the charts go, the track doesn’t', () => {

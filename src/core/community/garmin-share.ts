@@ -21,7 +21,7 @@
 // card (activities, kind 'garmin'); anything else is listed on the rider's profile (sport_shares), never in activities,
 // whose every row counts as a ride.
 import { readBottoms } from '../hogbucks/zones'
-import { EXTRA_NUMBERS, garminCredit, type GarminExtras } from '../sport/garmin-activity'
+import { garminCredit, type GarminExtras } from '../sport/garmin-activity'
 import { DETAIL_VERSION, readFitFile, readHrHist, readStreams, type GarminFitDetail, type GarminStreams } from '../sport/garmin-detail'
 import { activityGroup, SPORT_GROUPS, type SportGroup } from '../sport/group'
 import { typeName } from '../sport/intervals-activity'
@@ -192,7 +192,7 @@ export function sportShareFrom(a: GarminShareInput, path: string | null): SportS
 export function sharedGarmin(a: GarminShareInput, p: GarminSharePrefs): SharedGarmin {
   const x: GarminExtras = {}
   const from = a.garmin ?? {}
-  for (const k of SHARED_EXTRAS) {
+  for (const k of FRIEND_EXTRAS) {
     const v = from[k]
     if (typeof v === 'number' && Number.isFinite(v)) x[k] = v
   }
@@ -224,8 +224,43 @@ export function sharedGarmin(a: GarminShareInput, p: GarminSharePrefs): SharedGa
   }
 }
 
-/** The numbers of GarminExtras that may go (never the clock's offset); `stroke` and `hrHist` are added by name. */
-const SHARED_EXTRAS = EXTRA_NUMBERS.filter((k) => k !== 'offsetS')
+/**
+ * The numbers of GarminExtras that go to friends, named one by one: never read from the server's own list
+ * (garmin-activity.ts EXTRA_NUMBERS), so a number added there for the rider's own page reaches friends only once it's
+ * added here too. `stroke` and `hrHist` are added by name; never the clock's offset.
+ */
+export const FRIEND_EXTRAS = [
+  'kcal',
+  'avgSpeed',
+  'maxSpeed',
+  'avgPace',
+  'maxPace',
+  'avgBikeCad',
+  'maxBikeCad',
+  'avgRunCad',
+  'maxRunCad',
+  'avgSwimCad',
+  'steps',
+  'lengths',
+  'lossM',
+  'lapCount',
+  'vo',
+  'gct',
+  'gctBal',
+  'vr',
+  'stride',
+  'poolM',
+  'strokes',
+  'strokeM',
+  'lrBal',
+  'avgTemp',
+  'maxTemp',
+  'minTemp',
+  'breaths',
+  'sweatMl',
+  'rpe',
+  'feel',
+] as const satisfies readonly (keyof GarminExtras)[]
 
 /** Whether an activity's power goes: a ride's always, anything else's only with FTP and weight shared (a run's power is about weight times speed). */
 const sendsPower = (group: SportGroup, p: GarminSharePrefs) => group === 'ride' || p.share.ftpWeight
@@ -298,23 +333,50 @@ export function hideTrackEnds(g: Pick<GarminStreams, 'lat' | 'lon' | 'length' | 
   return { lat: outLat, lon: Float64Array.from(outLat, (v, i) => (Number.isNaN(v) ? Number.NaN : lon[i]!)) }
 }
 
+/** A route going without the charts has a point this far apart along it, whatever the watch's pace. */
+export const TRACK_STEP_M = 25
+
 /**
- * A track going without the charts: its points at least STILL_M apart, numbered rather than timed, so no speed or pace
- * can be worked back from it.
+ * A track going without the charts: a point every TRACK_STEP_M metres along it, numbered rather than timed, so neither
+ * the times nor the spacing of the watch's fixes (one a second, further apart the faster it went) give a speed or pace
+ * away. A gap in it (where its ends were cut) starts it again on the far side.
  */
 function trackOnly(g: GarminStreams, lat: Float64Array, lon: Float64Array): GarminStreams | null {
-  const keep: number[] = []
+  const outLat: number[] = []
+  const outLon: number[] = []
+  let prev = -1
+  // how far along the current stretch the next point falls
+  let need = 0
   for (let i = 0; i < g.length; i++) {
-    if (Number.isNaN(lat[i]!) || Number.isNaN(lon[i]!)) continue
-    const k = keep[keep.length - 1]
-    if (k !== undefined && haversine(lat[k]!, lon[k]!, lat[i]!, lon[i]!) < STILL_M) continue
-    keep.push(i)
+    if (Number.isNaN(lat[i]!) || Number.isNaN(lon[i]!)) {
+      prev = -1
+      continue
+    }
+    if (prev < 0) {
+      outLat.push(lat[i]!)
+      outLon.push(lon[i]!)
+      prev = i
+      need = TRACK_STEP_M
+      continue
+    }
+    const d = haversine(lat[prev]!, lon[prev]!, lat[i]!, lon[i]!)
+    // every point due along this step, placed by interpolation
+    let along = need
+    while (along <= d) {
+      const f = along / d
+      outLat.push(lat[prev]! + (lat[i]! - lat[prev]!) * f)
+      outLon.push(lon[prev]! + (lon[i]! - lon[prev]!) * f)
+      along += TRACK_STEP_M
+    }
+    need = along - d
+    prev = i
   }
-  if (keep.length < 2) return null
+  if (outLat.length < 2) return null
+  const n = outLat.length
   return {
     start: g.start,
-    t: Float64Array.from(keep, (_, j) => j),
-    length: keep.length,
+    t: Float64Array.from({ length: n }, (_, j) => j),
+    length: n,
     hr: null,
     power: null,
     speed: null,
@@ -324,8 +386,8 @@ function trackOnly(g: GarminStreams, lat: Float64Array, lon: Float64Array): Garm
     elevation: null,
     distance: null,
     temperature: null,
-    lat: Float64Array.from(keep, (i) => lat[i]!),
-    lon: Float64Array.from(keep, (i) => lon[i]!),
+    lat: Float64Array.from(outLat),
+    lon: Float64Array.from(outLon),
     moving: null,
     laps: [],
   }
@@ -491,7 +553,7 @@ function readShared(v: unknown): SharedGarmin | null {
   const group = SPORT_GROUPS.includes(o.group as SportGroup) ? (o.group as SportGroup) : activityGroup({ sport })
   const x: GarminExtras = {}
   const g = o.garmin && typeof o.garmin === 'object' ? (o.garmin as Record<string, unknown>) : {}
-  for (const k of EXTRA_NUMBERS) if (k !== 'offsetS' && isNum(g[k])) x[k] = g[k]
+  for (const k of FRIEND_EXTRAS) if (isNum(g[k])) x[k] = g[k]
   if (typeof g.stroke === 'string' && /^[A-Za-z0-9_ -]{1,40}$/.test(g.stroke)) x.stroke = g.stroke
   const hist = readHrHist(g.hrHist)
   if (hist) x.hrHist = hist

@@ -129,7 +129,8 @@ language sql stable security definer set search_path = '' as $$
              trim(regexp_replace(coalesce(g.data ->> 'device', ''), '[[:cntrl:]]', '', 'g')) as d
         from public.garmin_activities g
        where g.user_id = p_user and g.started_at = to_timestamp(substring(p_id from 8)::bigint / 1000.0)
-       order by g.activity_id
+       -- a multisport's parent starts with its first leg: the leg names it
+       order by coalesce(g.data ->> 'parent', 'false') = 'true', g.activity_id
        limit 1
     ) x;
 $$;
