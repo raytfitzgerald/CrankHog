@@ -236,7 +236,7 @@ export function GarminSection() {
             label="Send my week"
             hint={
               <>
-                Each planned bike workout, run and swim with steps in the coming seven days goes to your Garmin calendar by itself, and from there to your watch or bike computer; moved or removed here, it changes there too. Without this, use Send to Garmin on each one.
+                Each planned bike workout, run, swim and gym, yoga or pilates session with steps in the coming seven days goes to your Garmin calendar by itself, and from there to your watch or bike computer; moved or removed here, it changes there too. Without this, use Send to Garmin on each one.
                 Their names, days, steps and notes go to Garmin, where{' '}
                 <button type="button" className="text-accent underline" onClick={() => open('https://www.garmin.com/privacy/connect')}>
                   Garmin’s privacy policy

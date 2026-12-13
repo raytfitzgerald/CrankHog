@@ -6,7 +6,8 @@ import { SPORT_GROUP_LABEL } from '@core/sport/group'
 import { EFFORT_LABEL } from '@core/sport/load'
 import { dateKeyToMs, entrySport, isBikeWorkout, isDateKey, type ScheduleStatus, type ScheduledWorkout } from '@core/workout/schedule'
 import { sendToIntervals } from '../../plan/intervals-push'
-import { garminTakesWorkouts, sendToGarmin } from '../../plan/garmin-push'
+import { otherSport } from '@core/workout/garmin-workout'
+import { garminDayParts, garminSentWith, garminTakesWorkouts, sendDayToGarmin, sendToGarmin } from '../../plan/garmin-push'
 import { moveScheduled, removeScheduled } from '../../plan/schedule-repo'
 import { bridge } from '../../platform/bridge'
 import { useRide } from '../../stores/ride'
@@ -69,23 +70,42 @@ export function PlannedWorkoutDialog({ entry, status, planName, onClose }: { ent
     act(async () => {
       setSentId(await sendToIntervals(entry.id))
     })
-  // Garmin Connect: bike workouts too (for a Garmin bike computer), runs and swims with steps
+  // Garmin Connect: bike workouts too (for a Garmin bike computer), runs, swims, gym, yoga and pilates sessions, and a
+  // day of two sports or more as one multisport workout
   const sport = entrySport(entry)
   const [garmin, setGarmin] = useState(false)
   const [garminId, setGarminId] = useState(entry.garminWorkoutId ?? null)
+  /** The day's sessions that could go with this one as a multisport, and those it was sent with. */
+  const [dayParts, setDayParts] = useState<ScheduledWorkout[]>([])
+  const [sentWith, setSentWith] = useState<ScheduledWorkout[]>([])
+  const gym = sport === 'other' && otherSport(`${entry.name} ${entry.session?.label ?? ''}`) !== 'CARDIO_TRAINING'
   useEffect(() => {
-    if (sport !== 'ride' && sport !== 'run' && sport !== 'swim') return
+    if (sport !== 'ride' && sport !== 'run' && sport !== 'swim' && !gym) return
     if (sport === 'ride' && !bike) return
     let live = true
-    void garminTakesWorkouts().then((ok) => live && setGarmin(ok))
+    void garminTakesWorkouts().then(async (ok) => {
+      if (!live) return
+      setGarmin(ok)
+      if (!ok) return
+      const [parts, withIt] = await Promise.all([garminDayParts(entry.date), garminSentWith(entry)])
+      if (!live) return
+      setDayParts(parts.some((p) => p.id === entry.id) ? parts : [])
+      setSentWith(withIt)
+    })
     return () => {
       live = false
     }
-  }, [sport, bike])
+  }, [sport, bike, gym, entry])
   const sendGarmin = () =>
     act(async () => {
       setGarminId(await sendToGarmin(entry.id))
     })
+  const sendDay = () =>
+    act(async () => {
+      setGarminId(await sendDayToGarmin(entry.date))
+      setSentWith(dayParts.filter((p) => p.id !== entry.id))
+    })
+  const together = dayParts.map((p) => SPORT_GROUP_LABEL[entrySport(p)].toLowerCase())
   const [date, setDate] = useState(entry.date)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -187,9 +207,15 @@ export function PlannedWorkoutDialog({ entry, status, planName, onClose }: { ent
               <Button onClick={() => void sendGarmin()} disabled={busy} data-testid="planned-send-garmin">
                 <Send className="size-3.5" /> {garminId ? 'Send to Garmin again' : 'Send to Garmin'}
               </Button>
+              {dayParts.length >= 2 && sentWith.length === 0 && (
+                <Button variant="ghost" onClick={() => void sendDay()} disabled={busy} data-testid="planned-send-garmin-day" title={`The day’s ${together.join(', ')} as one multisport workout, with transitions`}>
+                  <Send className="size-3.5" /> Send the day as one workout
+                </Button>
+              )}
               {garminId && (
                 <span className="text-xs text-good" data-testid="planned-sent-garmin">
-                  Sent. Moving or removing it here changes it there too.
+                  {sentWith.length > 0 ? `Sent as one workout with ${sentWith.map((p) => p.name).join(' and ')}. ` : 'Sent. '}
+                  Moving or removing it here changes it there too.
                 </span>
               )}
             </div>

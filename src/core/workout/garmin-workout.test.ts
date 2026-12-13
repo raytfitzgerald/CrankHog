@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseSession } from '../multisport/parse'
-import { GARMIN_MAX_STEPS, garminBikeWorkout, garminSessionWorkout, type GarminRepeatStep, type GarminWorkoutStep } from './garmin-workout'
+import { GARMIN_MAX_STEPS, garminBikeWorkout, garminMultisport, garminSessionWorkout, otherSport, type GarminRepeatStep, type GarminWorkoutStep } from './garmin-workout'
 import type { Workout } from './model'
 
 const bike = (segments: Workout['segments']): Pick<Workout, 'name' | 'description' | 'segments'> => ({ name: 'Sweet spot 3x10', description: 'Three blocks under threshold.', segments })
@@ -24,7 +24,7 @@ describe('garminBikeWorkout', () => {
       ),
     ).workout
     expect(w).toMatchObject({ workoutName: 'Sweet spot 3x10', sport: 'CYCLING', workoutProvider: 'CrankHog', poolLength: null })
-    const steps = w.segments[0].steps
+    const steps = w.segments[0]!.steps
     // the 10-minute warm-up ramp is four steady steps climbing through it
     const warm = steps.slice(0, 4) as GarminWorkoutStep[]
     expect(warm.map((s) => s.intensity)).toEqual(['WARMUP', 'WARMUP', 'WARMUP', 'WARMUP'])
@@ -57,7 +57,7 @@ describe('garminSessionWorkout', () => {
     const p = parseSession('run.txt', ['Warmup', '- 10m Z2 HR', '', 'Main set 4x', '- 1km 4:10/km Pace', '- 2m rest', '', 'Cooldown', '- 10m 75-85% LTHR'].join('\n'))
     const w = ok(garminSessionWorkout({ sport: 'run', name: 'Kilometre repeats', sections: p.sections, thresholds })).workout
     expect(w.sport).toBe('RUNNING')
-    const [warm, rep, cool] = w.segments[0].steps as [GarminWorkoutStep, GarminRepeatStep, GarminWorkoutStep]
+    const [warm, rep, cool] = w.segments[0]!.steps as [GarminWorkoutStep, GarminRepeatStep, GarminWorkoutStep]
     expect(warm).toMatchObject({ intensity: 'WARMUP', durationType: 'TIME', durationValue: 600, targetType: 'HEART_RATE', targetValue: 2 })
     expect(rep).toMatchObject({ repeatValue: 4 })
     // 4:10 a km is 4.0 m/s
@@ -70,7 +70,7 @@ describe('garminSessionWorkout', () => {
     const p = parseSession('swim.txt', ['Main set 4x', '- 100y kick', '- 20s rest', '', '- 200y back'].join('\n'))
     const w = ok(garminSessionWorkout({ sport: 'swim', name: 'Kick set', sections: p.sections, pool: '25y', thresholds })).workout
     expect(w).toMatchObject({ sport: 'LAP_SWIMMING', poolLength: 25, poolLengthUnit: 'YARD' })
-    const [rep, back] = w.segments[0].steps as [GarminRepeatStep, GarminWorkoutStep]
+    const [rep, back] = w.segments[0]!.steps as [GarminRepeatStep, GarminWorkoutStep]
     expect(rep).toMatchObject({ repeatValue: 4, skipLastRestStep: true })
     expect(rep.steps[0]).toMatchObject({ durationType: 'DISTANCE', durationValue: 100, durationValueType: 'YARD', targetType: null, strokeType: 'FREESTYLE', drillType: 'KICK' })
     expect(rep.steps[1]).toMatchObject({ durationType: 'FIXED_REST', durationValue: 20 })
@@ -90,5 +90,51 @@ describe('garminSessionWorkout', () => {
 
   it('has nothing to send for a session without steps', () => {
     expect(garminSessionWorkout({ sport: 'run', name: 'Easy run', sections: [], thresholds })).toEqual({ ok: false, problem: 'It has no steps to send.' })
+  })
+})
+
+describe('strength, bare sessions and multisport days', () => {
+  const thresholds = { runPaceSPerKm: 270, swimCssSPer100m: 100, lthr: 170 }
+
+  it('sends a gym session’s steps as a strength workout, each with its words and no target', () => {
+    const p = parseSession('gym.txt', ['Circuit 3x', '- 45s Squats', '- 45s Push-ups', '- 30s rest'].join('\n'))
+    const w = ok(garminSessionWorkout({ sport: 'other', name: 'Strength: legs and core', sections: p.sections, thresholds })).workout
+    expect(w.sport).toBe('STRENGTH_TRAINING')
+    const rep = w.segments[0]!.steps[0] as GarminRepeatStep
+    expect(rep.repeatValue).toBe(3)
+    expect(rep.steps[0]).toMatchObject({ durationType: 'TIME', durationValue: 45, targetType: 'OPEN', description: expect.stringContaining('Squats') })
+    expect(rep.steps[2]).toMatchObject({ intensity: 'RECOVERY', durationValue: 30 })
+  })
+
+  it('names the kind of session from its name', () => {
+    expect(otherSport('Morning yoga')).toBe('YOGA')
+    expect(otherSport('Pilates')).toBe('PILATES')
+    expect(otherSport('Gym: upper body')).toBe('STRENGTH_TRAINING')
+    expect(otherSport('Core')).toBe('STRENGTH_TRAINING')
+    expect(otherSport('Squash')).toBe('CARDIO_TRAINING')
+  })
+
+  it('sends a run with no steps as one step of its length at the effort’s heart-rate zone', () => {
+    const w = ok(garminSessionWorkout({ sport: 'run', name: 'Brick run', sections: [], thresholds, durationS: 1200, effort: 'moderate' })).workout
+    expect(w.segments[0]!.steps).toEqual([expect.objectContaining({ stepOrder: 1, durationType: 'TIME', durationValue: 1200, targetType: 'HEART_RATE', targetValue: 3, description: 'Moderate' })])
+    // a swim still needs its steps
+    expect(garminSessionWorkout({ sport: 'swim', name: 'Swim', sections: [], thresholds, durationS: 1800 }).ok).toBe(false)
+  })
+
+  it('puts a day’s sessions together as one multisport workout, numbered on and with transitions', () => {
+    const swim = ok(garminSessionWorkout({ sport: 'swim', name: 'Swim', sections: parseSession('s.txt', '- 400m').sections, pool: '25m', thresholds })).workout
+    const ride = ok(garminBikeWorkout(bike([{ kind: 'steady', durationS: 3600, power: { unit: 'ftp', value: 0.7 } }]), 250)).workout
+    const run = ok(garminSessionWorkout({ sport: 'run', name: 'Run off the bike', sections: [], thresholds, durationS: 1200 })).workout
+    const w = ok(garminMultisport('Swim + Bike + Run', [swim, ride, run])).workout
+    expect(w).toMatchObject({ sport: 'MULTI_SPORT', isSessionTransitionEnabled: true, poolLength: 25, poolLengthUnit: 'METER' })
+    expect(w.segments.map((s) => [s.segmentOrder, s.sport])).toEqual([
+      [1, 'LAP_SWIMMING'],
+      [2, 'CYCLING'],
+      [3, 'RUNNING'],
+    ])
+    expect(w.segments.flatMap((s) => s.steps.map((st) => st.stepOrder))).toEqual([1, 2, 3])
+    // the parts themselves are left as they were
+    expect(swim.segments[0]!.steps[0]!.stepOrder).toBe(1)
+    expect(garminMultisport('One', [ride]).ok).toBe(false)
   })
 })

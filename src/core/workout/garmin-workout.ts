@@ -12,7 +12,13 @@
 //   percent targets worked out from the rider's thresholds.
 // - A swim: distance steps in the pool's unit, rests as fixed rests, the stroke
 //   and drill from the step's words, a pace as Garmin's pace target.
-// Garmin takes at most 100 steps in a workout; more is refused here, with words.
+// - Strength and other sessions: timed steps with their words (Garmin's own
+//   exercise list isn't something CrankHog's steps name), as a strength workout
+//   when it says so, else cardio.
+// - A session with no steps but a length (an easy run, 40 minutes): one step.
+// - A day's sessions together (a brick, a triathlon day): one multisport workout,
+//   each sport a segment, with transitions.
+// Garmin takes at most 100 steps in a workout (250 across a multisport); more is refused here, with words.
 import type { CadenceTarget, PowerTarget, Segment, Workout } from './model'
 import type { PoolLength, SessionSection, SessionStep, StepTarget } from '../multisport/model'
 import type { SessionThresholds } from '../multisport/estimate'
@@ -57,19 +63,32 @@ export interface GarminRepeatStep {
   steps: GarminWorkoutStep[]
 }
 
-export type GarminSport = 'CYCLING' | 'RUNNING' | 'LAP_SWIMMING'
+export type GarminSport = 'CYCLING' | 'RUNNING' | 'LAP_SWIMMING' | 'STRENGTH_TRAINING' | 'CARDIO_TRAINING' | 'YOGA' | 'PILATES'
+type GarminWorkoutSport = GarminSport | 'MULTI_SPORT'
+
+export interface GarminSegment {
+  segmentOrder: number
+  sport: GarminSport
+  poolLength: number | null
+  poolLengthUnit: 'METER' | 'YARD' | null
+  steps: GarminStep[]
+}
 
 export interface GarminWorkout {
   workoutName: string
   description: string | null
-  sport: GarminSport
+  sport: GarminWorkoutSport
   poolLength: number | null
   poolLengthUnit: 'METER' | 'YARD' | null
   workoutProvider: string
   workoutSourceId: string
-  isSessionTransitionEnabled: false
-  segments: [{ segmentOrder: 1; sport: GarminSport; poolLength: number | null; poolLengthUnit: 'METER' | 'YARD' | null; steps: GarminStep[] }]
+  isSessionTransitionEnabled: boolean
+  segments: GarminSegment[]
 }
+
+/** Garmin's most steps across a multisport workout, and segments in one. */
+export const GARMIN_MAX_MULTISPORT_STEPS = 250
+const MAX_SEGMENTS = 25
 
 /** Garmin's most steps in a single-sport workout. */
 /**
@@ -116,9 +135,9 @@ const clip = (s: string | undefined | null, max: number) => {
   return t ? t.slice(0, max) : null
 }
 
-/** Numbers each step in order, a repeat before the steps in it (Garmin's examples). Returns how many plain steps there are. */
-function number(steps: GarminStep[]): number {
-  let order = 0
+/** Numbers each step in order, a repeat before the steps in it (Garmin's examples), from `start`. Returns how many plain steps there are. */
+function number(steps: GarminStep[], start = 0): number {
+  let order = start
   let plain = 0
   for (const s of steps) {
     s.stepOrder = ++order
@@ -301,7 +320,7 @@ function poolDistance(distanceM: number, pool: { length: number; unit: 'METER' |
   return Math.max(1, Math.round(inUnit / pool.length)) * pool.length
 }
 
-function sessionStep(st: SessionStep, title: string | undefined, inRepeat: boolean, swim: boolean, th: SessionThresholds, pool: { length: number; unit: 'METER' | 'YARD' } | null = null): GarminWorkoutStep {
+function sessionStep(st: SessionStep, title: string | undefined, inRepeat: boolean, swim: boolean, th: SessionThresholds, pool: { length: number; unit: 'METER' | 'YARD' } | null = null, other = false): GarminWorkoutStep {
   const base = { ...blank(), stepOrder: 0, intensity: sessionIntensity(st, title, inRepeat), description: clip(st.note, 512) }
   const length =
     st.distanceM !== undefined && swim && pool
@@ -312,6 +331,8 @@ function sessionStep(st: SessionStep, title: string | undefined, inRepeat: boole
         ? { durationType: 'DISTANCE' as const, durationValue: Math.round(st.distanceM / 0.9144), durationValueType: 'YARD' as const }
         : { durationType: 'DISTANCE' as const, durationValue: Math.round(st.distanceM), durationValueType: 'METER' as const }
       : { durationType: 'TIME' as const, durationValue: Math.round(st.durationS ?? 0), durationValueType: null }
+  // a strength or other session's step: its time and its words, no target
+  if (other) return { ...base, ...length, targetType: 'OPEN' }
   if (!swim) return runTarget({ ...base, ...length }, st.target, th)
   // a swim: rests are fixed rests in seconds; targets go as Garmin's swim pace, never a primary target
   if (st.rest) return { ...base, durationType: 'FIXED_REST', durationValue: Math.round(st.durationS ?? 0), targetType: null }
@@ -329,20 +350,93 @@ function sessionStep(st: SessionStep, title: string | undefined, inRepeat: boole
   }
 }
 
+/** What sport a session of another kind goes as: strength, yoga or pilates when its name says so, else cardio. */
+export function otherSport(name: string): GarminSport {
+  if (/yoga/i.test(name)) return 'YOGA'
+  if (/pilates/i.test(name)) return 'PILATES'
+  if (/\b(strength|gym|weights?|lift|lifting|core|circuit|crossfit|kettlebell)\b/i.test(name)) return 'STRENGTH_TRAINING'
+  return 'CARDIO_TRAINING'
+}
+
+/** Effort words as a heart-rate zone for a run with no steps of its own (zones 1-5). */
+const EFFORT_ZONE: Record<string, number> = { easy: 2, moderate: 3, hard: 4, max: 5 }
+
 /**
- * A run or swim session (its steps as parsed from intervals.icu text, core/multisport/parse.ts) for a Garmin watch.
+ * A run, swim or other session (its steps as parsed from intervals.icu text, core/multisport/parse.ts) for a Garmin
+ * watch. One with no steps but a length goes as a single step of that length (a run at the effort's heart-rate zone).
  * Swims need their pool: a session with none goes as a 25 m pool.
  */
-export function garminSessionWorkout(input: { sport: 'run' | 'swim'; name: string; notes?: string | null; sections: readonly SessionSection[]; pool?: PoolLength | null; thresholds: SessionThresholds }): GarminWorkoutResult {
+export function garminSessionWorkout(input: {
+  sport: 'run' | 'swim' | 'other'
+  name: string
+  notes?: string | null
+  sections: readonly SessionSection[]
+  pool?: PoolLength | null
+  thresholds: SessionThresholds
+  /** For a session with no steps: how long, and how hard. */
+  durationS?: number | null
+  effort?: string | null
+}): GarminWorkoutResult {
   const swim = input.sport === 'swim'
+  const other = input.sport === 'other'
   const pool = swim ? POOL[input.pool ?? '25m'] : null
   const steps: GarminStep[] = []
   for (const sec of input.sections) {
     const inRepeat = sec.repeat > 1
-    const made = sec.steps.filter((st) => st.durationS !== undefined || st.distanceM !== undefined).map((st) => sessionStep(st, sec.title, inRepeat, swim, input.thresholds, pool))
+    const made = sec.steps.filter((st) => st.durationS !== undefined || st.distanceM !== undefined).map((st) => sessionStep(st, sec.title, inRepeat, swim, input.thresholds, pool, other))
     if (made.length === 0) continue
     if (inRepeat) steps.push({ type: 'WorkoutRepeatStep', stepOrder: 0, repeatType: 'REPEAT_UNTIL_STEPS_CMPLT', repeatValue: Math.round(sec.repeat), skipLastRestStep: swim, steps: made })
     else steps.push(...made)
   }
-  return finish(input.name, input.notes ?? null, swim ? 'LAP_SWIMMING' : 'RUNNING', steps, pool)
+  if (steps.length === 0 && input.durationS && input.durationS > 0 && !swim) {
+    const zone = input.sport === 'run' && input.effort ? EFFORT_ZONE[input.effort] : undefined
+    steps.push({
+      ...blank(),
+      stepOrder: 0,
+      intensity: 'ACTIVE',
+      description: clip(input.effort ? `${input.effort.charAt(0).toUpperCase()}${input.effort.slice(1)}` : null, 512),
+      durationType: 'TIME',
+      durationValue: Math.round(input.durationS),
+      ...(zone ? { targetType: 'HEART_RATE' as const, targetValue: zone } : {}),
+    })
+  }
+  const sport: GarminSport = swim ? 'LAP_SWIMMING' : other ? otherSport(input.name) : 'RUNNING'
+  return finish(input.name, input.notes ?? null, sport, steps, pool)
+}
+
+/**
+ * A day's sessions as one multisport workout (a brick, a triathlon day): each one's steps a segment, in order, with
+ * transitions between. At most 25 sports and 250 steps; a swim's pool goes for the workout.
+ */
+export function garminMultisport(name: string, parts: readonly GarminWorkout[]): GarminWorkoutResult {
+  if (parts.length < 2) return { ok: false, problem: 'A multisport workout needs two sessions or more.' }
+  if (parts.length > MAX_SEGMENTS) return { ok: false, problem: `Garmin takes at most ${MAX_SEGMENTS} sports in one workout.` }
+  const segments: GarminSegment[] = []
+  let order = 0
+  let plain = 0
+  for (const [i, p] of parts.entries()) {
+    const seg = p.segments[0]
+    if (!seg || p.segments.length !== 1) return { ok: false, problem: 'Each part must be a single sport.' }
+    // fresh copies, numbered on from the part before
+    const steps = JSON.parse(JSON.stringify(seg.steps)) as GarminStep[]
+    plain += number(steps, order)
+    order += steps.reduce((n, s) => n + 1 + (s.type === 'WorkoutRepeatStep' ? s.steps.length : 0), 0)
+    segments.push({ ...seg, segmentOrder: i + 1, steps })
+  }
+  if (plain > GARMIN_MAX_MULTISPORT_STEPS) return { ok: false, problem: `It has ${plain} steps, and Garmin takes at most ${GARMIN_MAX_MULTISPORT_STEPS} in a multisport workout.` }
+  const pool = parts.find((p) => p.poolLength !== null)
+  return {
+    ok: true,
+    workout: {
+      workoutName: clip(name, 80) ?? 'CrankHog multisport',
+      description: null,
+      sport: 'MULTI_SPORT',
+      poolLength: pool?.poolLength ?? null,
+      poolLengthUnit: pool?.poolLengthUnit ?? null,
+      workoutProvider: PROVIDER,
+      workoutSourceId: PROVIDER,
+      isSessionTransitionEnabled: true,
+      segments,
+    },
+  }
 }
