@@ -21,7 +21,7 @@ type V3 = THREE.Vector3
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 const flat = (color: string, rough = 0.9) => new THREE.MeshStandardMaterial({ color, roughness: rough, flatShading: true })
-function ico(m: THREE.Material, at: [number, number, number], s: [number, number, number], detail = 1): THREE.Mesh {
+export function ico(m: THREE.Material, at: [number, number, number], s: [number, number, number], detail = 1): THREE.Mesh {
   const o = new THREE.Mesh(new THREE.IcosahedronGeometry(1, detail), m)
   o.position.set(...at)
   o.scale.set(...s)
@@ -38,7 +38,7 @@ interface Leg {
 }
 
 /** Four legs, a body and a head on a neck, galloping a stride a turn of the cranks (the mockup's `Quad`). */
-class Quad {
+export class Quad {
   readonly root = new THREE.Group()
   readonly body = new THREE.Group()
   readonly neck = new THREE.Group()

@@ -11,6 +11,7 @@
 // This file is the pure part: what goes over the wire and how it's checked,
 // what each setting leaves out, who's watching, and the cheer rules.
 import { z } from 'zod'
+import { BOAR_SIZES, type BoarTag } from '../hogbucks/boars'
 import { SKY_ENTRANCE_ID, SKY_RIDE_ID } from '../hogbucks/sky'
 import { cleanText, hasBlockedWords } from './filter'
 
@@ -143,6 +144,13 @@ export type WatchHello = z.infer<typeof WatchHelloSchema>
 /** A line item's id on the wire (core/hogbucks/dares.ts LineItem; one this version doesn't know is read and left alone). */
 const ItemId = z.string().regex(/^[a-z][a-z0-9-]{1,39}$/)
 
+/** A boar as the database names it (core/hogbucks/boars.ts BoarTag): letters, spaces and apostrophes only. */
+const BoarName = z.string().regex(/^[A-Za-z' -]{1,24}$/)
+const BoarTagSchema = z.object({ size: z.enum(BOAR_SIZES as unknown as [BoarTag['size'], ...BoarTag['size'][]]), name: BoarName, of: BoarName.optional(), rel: z.enum(['brother', 'sister']).optional() })
+/** A boar, or anything odd about it left out (drawn nameless then), never the whole message. */
+const BoarOnWire = BoarTagSchema.nullable().optional().catch(undefined)
+const HerdOnWire = z.array(BoarTagSchema).max(4).optional().catch(undefined)
+
 /**
  * The rider's dares as watchers' trays need them (core/hogbucks/dares.ts), sent as they change and with each hello:
  * whether dares land now (After I wave and not waved yet: no), why shields are up, what fits how they ride, the dare
@@ -156,6 +164,8 @@ export const DareRoomSchema = z.object({
   line: z.array(z.object({ id: Uuid, item: ItemId, from: Uuid.nullable(), double: z.boolean() })).max(8),
   /** Hogbucks in the storm's pool so far. */
   pool: Int(0, 1000),
+  /** Hogbucks in the stampede's pool so far (core/hogbucks/boars.ts); left out by an app from before the boars. */
+  herd: Int(0, 1000).optional(),
   /** The rider's Dares (core/hogbucks/tray.ts DareMode), so the tray can say why: gifts and pranks only takes no dares. */
   mode: z.enum(['off', 'pranks', 'wave', 'anytime']).optional(),
   /** The rider meets the bar for staked dares (1,000 trained; the database checks the account's age too): false, gifts and pranks only. */
@@ -168,7 +178,7 @@ export const DARE_PHASES = ['offer', 'start', 'pass', 'fail', 'void', 'declined'
 export type DarePhase = (typeof DARE_PHASES)[number]
 
 /** What the rider's app sends into the room, by Broadcast event name. */
-export const RIDER_SIGNALS = ['tick', 'hello', 'high-five', 'boot', 'door', 'moved', 'end', 'wave', 'dares', 'dare', 'react'] as const
+export const RIDER_SIGNALS = ['tick', 'hello', 'high-five', 'boot', 'door', 'moved', 'end', 'wave', 'dares', 'dare', 'react', 'chase'] as const
 export type RiderSignal =
   | { kind: 'tick'; tick: WatchTick }
   | { kind: 'hello'; hello: WatchHello }
@@ -186,10 +196,12 @@ export type RiderSignal =
   | { kind: 'wave'; to: string[] }
   /** The rider's dares as the tray needs them. */
   | { kind: 'dares'; dares: DareRoom }
-  /** A dare's moment: `won` what the rider won (negative: lost) as it ended; the storm's `crowd`. */
-  | { kind: 'dare'; id: string; item: string; from: string | null; double: boolean; phase: DarePhase; won?: number; crowd?: string[] }
+  /** A dare's moment: `won` what the rider won (negative: lost) as it ended; the storm's `crowd`; a chase's boar, or a stampede's. */
+  | { kind: 'dare'; id: string; item: string; from: string | null; double: boolean; phase: DarePhase; won?: number; crowd?: string[]; boar?: BoarTag | null; herd?: BoarTag[] }
   /** A hands-free reaction at the clouds. */
   | { kind: 'react'; what: 'flex' | 'thumbs' }
+  /** A chase going on: how far behind the rider the boar is now, m (about once a second). */
+  | { kind: 'chase'; id: string; gap: number }
 
 /** At most this many watchers in one wave's list (the hello's own limit). */
 export const WAVE_MAX = 50
@@ -214,8 +226,11 @@ export const RiderSignalSchema = z.discriminatedUnion('kind', [
     phase: z.enum(DARE_PHASES),
     won: Int(-1_000_000, 1_000_000).optional(),
     crowd: z.array(Uuid).max(50).optional(),
+    boar: BoarTagSchema.nullable().optional(),
+    herd: z.array(BoarTagSchema).max(4).optional(),
   }),
   z.object({ kind: z.literal('react'), what: z.enum(['flex', 'thumbs']) }),
+  z.object({ kind: z.literal('chase'), id: Uuid, gap: Num(0, 1000) }),
 ])
 
 /** What the database sends in for watchers, stamped with who. */
@@ -239,9 +254,11 @@ export type WatcherSignal =
    * `crowd`), the item, each side's stake, whether it's double, the rider's counter that met it (a rod sent it back, an
    * umbrella blocked it: already settled), and whether the day's cap on winnings means it plays for nothing.
    */
-  | { kind: 'dare'; id: string; from: string | null; item: string; stake: number; double: boolean; counter: 'rod' | 'umbrella' | null; capped: boolean; crowd: string[] }
+  | { kind: 'dare'; id: string; from: string | null; item: string; stake: number; double: boolean; counter: 'rod' | 'umbrella' | 'decoy' | null; capped: boolean; crowd: string[]; boar: BoarTag | null; herd: BoarTag[] }
   /** A chip-in into the storm's pool: who, how much, and the pool now. */
   | { kind: 'storm'; id: string; from: string; amount: number; pooled: number }
+  /** A chip-in into the stampede's pool (core/hogbucks/boars.ts): who, how much, and the pool now. */
+  | { kind: 'stampede'; id: string; from: string; amount: number; pooled: number }
 
 /** Who a room message is for on this device: the rider whose room it is, or a watcher in someone else's. */
 export type WatchRole = 'rider' | 'watcher'
@@ -281,6 +298,10 @@ const SIGNAL = {
   storm: z
     .object({ id: Uuid, from: Uuid, amount: Int(0, 1_000_000), pooled: Int(0, 1_000_000) })
     .transform(({ id, from, amount, pooled }) => ({ kind: 'storm' as const, id, from, amount, pooled })),
+  stampede: z
+    .object({ id: Uuid, from: Uuid, amount: Int(0, 1_000_000), pooled: Int(0, 1_000_000) })
+    .transform(({ id, from, amount, pooled }) => ({ kind: 'stampede' as const, id, from, amount, pooled })),
+  chase: z.object({ id: Uuid, gap: Num(0, 1000) }).transform(({ id, gap }) => ({ kind: 'chase' as const, id, gap })),
   cheer: z
     .object({ id: Uuid, from: Uuid, body: z.string().max(CHEER_MAX).optional(), emote: z.string().max(24).optional() })
     .transform(({ id, from, body, emote }) => ({ kind: 'cheer' as const, id, from, body: body ?? null, emote: emote && isEmote(emote) ? emote : null })),
@@ -310,9 +331,11 @@ const StandsDare = z.object({
   item: ItemId,
   stake: Int(0, 1_000_000),
   double: z.boolean().optional(),
-  counter: z.enum(['rod', 'umbrella']).nullable().optional(),
+  counter: z.enum(['rod', 'umbrella', 'decoy']).nullable().optional().catch(null),
   capped: z.boolean().optional(),
   crowd: z.array(Uuid).max(50).optional(),
+  boar: BoarOnWire,
+  herd: HerdOnWire,
 })
 const RoomDare = z.object({
   id: Uuid,
@@ -322,6 +345,8 @@ const RoomDare = z.object({
   phase: z.enum(DARE_PHASES),
   won: Int(-1_000_000, 1_000_000).optional(),
   crowd: z.array(Uuid).max(50).optional(),
+  boar: BoarOnWire,
+  herd: HerdOnWire,
 })
 
 /** A `dare` off the stands (the database's, with a stake) or the room (the rider's, with a phase). */
@@ -329,13 +354,24 @@ function readDare(payload: unknown, part?: 'room' | 'stands'): RiderSignal | Wat
   const d = part === 'room' ? null : StandsDare.safeParse(payload ?? {})
   if (d?.success) {
     const v = d.data
-    return { kind: 'dare', id: v.id, from: v.from, item: v.item, stake: v.stake, double: v.double ?? false, counter: v.counter ?? null, capped: v.capped ?? false, crowd: v.crowd ?? [] }
+    return { kind: 'dare', id: v.id, from: v.from, item: v.item, stake: v.stake, double: v.double ?? false, counter: v.counter ?? null, capped: v.capped ?? false, crowd: v.crowd ?? [], boar: v.boar ?? null, herd: v.herd ?? [] }
   }
   if (part === 'stands') return null
   const r = RoomDare.safeParse(payload ?? {})
   if (!r.success) return null
   const v = r.data
-  return { kind: 'dare', id: v.id, item: v.item, from: v.from, double: v.double, phase: v.phase, ...(v.won !== undefined ? { won: v.won } : {}), ...(v.crowd ? { crowd: v.crowd } : {}) }
+  return {
+    kind: 'dare',
+    id: v.id,
+    item: v.item,
+    from: v.from,
+    double: v.double,
+    phase: v.phase,
+    ...(v.won !== undefined ? { won: v.won } : {}),
+    ...(v.crowd ? { crowd: v.crowd } : {}),
+    ...(v.boar ? { boar: v.boar } : {}),
+    ...(v.herd && v.herd.length ? { herd: v.herd } : {}),
+  }
 }
 
 /** The Broadcast event name and payload for a rider's signal. */
@@ -360,6 +396,8 @@ export function signalWire(s: RiderSignal): { event: string; payload: Record<str
     }
     case 'react':
       return { event: 'react', payload: { what: s.what } }
+    case 'chase':
+      return { event: 'chase', payload: { id: s.id, gap: Math.round(s.gap * 10) / 10 } }
     default:
       return { event: s.kind, payload: {} }
   }

@@ -3,6 +3,7 @@
 // in tips. Gathered by the rider's host (community/watch-host.ts) as the ride
 // goes, kept on this device and profile for the last rides (never synced or
 // shared: it names friends), and read back by features/watch/WhoWatched.tsx.
+import type { BoarTag } from '@core/hogbucks/boars'
 import { createStore, useStore } from 'zustand'
 import { trayItem } from '@core/hogbucks/tray'
 import { profileKey } from '../platform/web-profiles'
@@ -20,12 +21,14 @@ export interface RecapDare {
   id: string
   from: string | null
   item: string
-  /** passed, failed, void, declined, expired, reflected (a lightning rod), blocked (an umbrella), played (a tailwind). */
+  /** passed, failed, void, declined, expired, reflected (a lightning rod), blocked (an umbrella), played (a tailwind), decoyed (a bacon decoy). */
   outcome: string
   /** Hogbucks it won the rider (negative: lost). */
   won: number
   /** The day's cap on dare winnings held it back. */
   capped: boolean
+  /** A chase's boar (core/hogbucks/boars.ts), or a stampede's lead: for "Gary the razorback (you escaped)". */
+  boar?: BoarTag | null
 }
 
 export interface WatchRecap {

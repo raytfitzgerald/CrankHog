@@ -1106,7 +1106,12 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
         const to: LonLat = [mix(intro.look[0], look[0], g), mix(intro.look[1], look[1], g)]
         map.jumpTo(map.calculateCameraOptionsFromTo(new LngLat(at[0], at[1]), ground(at) + up, new LngLat(to[0], to[1]), mix(intro.lookAlt, lookAlt, g)))
         lens = mix(intro.fov, lens, e)
-      } else map.jumpTo(map.calculateCameraOptionsFromTo(new LngLat(eye[0], eye[1]), eyeAlt, new LngLat(look[0], look[1]), lookAlt))
+      } else {
+        // a friend's Hogfather shakes the ground with his strides: the whole view jolts a couple of centimetres, now and
+        // then (never under Reduce Motion, when it's 0)
+        const shake = riders.shake()
+        map.jumpTo(map.calculateCameraOptionsFromTo(new LngLat(eye[0], eye[1]), eyeAlt - shake, new LngLat(look[0], look[1]), lookAlt - shake))
+      }
       if (Math.abs(lens - map.getVerticalFieldOfView()) > 0.05) map.setVerticalFieldOfView(lens)
       if (import.meta.env.DEV) Object.assign(window, { __chaseMs: Math.round(performance.now() - perf0) })
       raf = requestAnimationFrame(frame)

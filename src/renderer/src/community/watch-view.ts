@@ -15,9 +15,10 @@
 // rider's own too, as they come in.
 import { createStore, useStore } from 'zustand'
 import type { AvatarCard } from '@core/avatar/card'
-import type { DareResult } from '@cloud/hogbucks'
+import type { BoarResult, DareResult } from '@cloud/hogbucks'
 import { CHEER_GAP_MS, cheerProblem, HERE_MS, WatchRoster, type DareRoom, type Emote, type WatchHeard, type WatchHello, type WatchTick } from '@core/community/watch'
 import { dareDef, isLineItem, momentOfItem } from '@core/hogbucks/dares'
+import { ChaseTrack, isChaseItem, type BoarTag } from '@core/hogbucks/boars'
 import { endMoment, MOMENT_OF, STORM_STRIKES, type DareMoment, type Moment } from '@core/hogbucks/moments'
 import { HYPE_ITEM } from '@core/hogbucks/hype'
 import { MUSTACHE_MS, SEND_GAP_MS, trayItem } from '@core/hogbucks/tray'
@@ -288,7 +289,7 @@ function heard(h: WatchHeard): void {
     case 'dare': {
       // the database's dare in the stands waits for the rider's app to play it; the rider's own say plays it here
       if ('stake' in sig) {
-        if (sig.counter) set(withMoment(watchViewStore.getState(), { id: `${sig.counter}:${sig.id}`, kind: sig.counter, from: sig.from, at: now }, now))
+        if (sig.counter) set(withMoment(watchViewStore.getState(), { id: `${sig.counter}:${sig.id}`, kind: sig.counter, from: sig.from, at: now, ...(sig.boar ? { boar: sig.boar } : {}) }, now))
         break
       }
       if (sig.from && blocked.has(sig.from)) break
@@ -296,7 +297,14 @@ function heard(h: WatchHeard): void {
       break
     }
     case 'storm':
+    case 'stampede':
       break
+    case 'chase': {
+      // how far behind the boar is now, into its moment's track (the same object: no new list, no re-render)
+      const m = watchViewStore.getState().moments.find((x) => x.id === sig.id)
+      m?.track?.push(now, sig.gap)
+      break
+    }
     case 'gift': {
       // a chip into the hype train: the coins fly to the rider, and the pot grows
       if (sig.item === HYPE_ITEM) {
@@ -326,8 +334,9 @@ function heard(h: WatchHeard): void {
 }
 
 /** A dare's moment on the rider's road as their app says it goes: offered, warned of and ridden, passed or failed. */
-function playDare(sig: { id: string; item: string; from: string | null; double: boolean; phase: string; won?: number; crowd?: string[] }, now: number): void {
+function playDare(sig: { id: string; item: string; from: string | null; double: boolean; phase: string; won?: number; crowd?: string[]; boar?: BoarTag | null; herd?: BoarTag[] }, now: number): void {
   if (!isLineItem(sig.item)) return
+  if (isChaseItem(sig.item)) return playChase({ ...sig, item: sig.item }, now)
   const was = watchViewStore.getState()
   const kind = momentOfItem(sig.item)
   const dare: DareMoment = sig.item === 'counter-storm' ? 'bolt' : (dareDef(sig.item)?.moment ?? 'bolt')
@@ -353,6 +362,38 @@ function playDare(sig: { id: string; item: string; from: string | null; double: 
     }
     default:
       set({ moments: [...endMoment(endMoment(was.moments, sig.id, now), `double:${sig.id}`, now)] })
+  }
+}
+
+/**
+ * A chase on the rider's road as their app says it goes: the hedge and the boar (its gap fed by the room's `chase`, a
+ * second or so behind, `lag`), then the boar's own end, escaped or caught, and the collector for what a catch cost.
+ */
+function playChase(sig: { id: string; item: string; from: string | null; double: boolean; phase: string; won?: number; boar?: BoarTag | null; herd?: BoarTag[] }, now: number): void {
+  const was = watchViewStore.getState()
+  const tag = { ...(sig.boar ? { boar: sig.boar } : {}), ...(sig.herd?.length ? { herd: sig.herd } : {}) }
+  const ended = () => [...endMoment(endMoment(was.moments, sig.id, now), `double:${sig.id}`, now)]
+  switch (sig.phase) {
+    case 'offer':
+      set(withMoment(was, { id: `double:${sig.id}`, kind: 'double', from: sig.from, at: now }, now))
+      break
+    case 'start': {
+      const kind = momentOfItem(sig.item as Parameters<typeof momentOfItem>[0])
+      const m: Moment = { id: sig.id, kind, from: sig.from, at: now, ...(sig.double ? { double: true } : {}), ...tag, track: new ChaseTrack(1_100) }
+      set(withMoment({ ...was, moments: [...endMoment(was.moments, `double:${sig.id}`, now)] }, m, now))
+      break
+    }
+    case 'pass':
+    case 'fail': {
+      const escaped = sig.phase === 'pass' && (sig.won ?? 0) >= 0
+      const track = was.moments.find((x) => x.id === sig.id)?.track
+      let next = withMoment({ ...was, moments: ended() }, { id: `${escaped ? 'escaped' : 'caught'}:${sig.id}`, kind: escaped ? 'escaped' : 'caught', from: sig.from, at: now, ...tag, ...(track ? { track } : {}) }, now)
+      if ((sig.won ?? 0) < 0) next = withMoment(next, { id: `collector:${sig.id}`, kind: 'collector', from: sig.from, at: now + 3_000, amount: -(sig.won ?? 0) }, now)
+      set(next)
+      break
+    }
+    default:
+      set({ moments: ended() })
   }
 }
 
@@ -461,6 +502,39 @@ export async function dareFromTray(item: string, double: boolean, stake: number,
     const r = await hogbucksCloud.dare(s.rider, item, double, stake, key)
     if (item !== 'gift-tailwind' || !r.again) set({ daredAt: Date.now() })
     return r
+  } finally {
+    void hogbucksCloud
+      .me()
+      .then((me) => me && hogbucksStore.setState({ me }))
+      .catch(() => undefined)
+  }
+}
+
+/**
+ * Sends the rider a boar from the tray, once for this tap: `stake` the stake the tray showed (twice the price for a
+ * double). Throws the database's words when it won't. Counts as a dare for the two minutes between.
+ */
+export async function boarFromTray(item: string, double: boolean, stake: number, key: string): Promise<BoarResult> {
+  const s = watchViewStore.getState()
+  if (s.status !== 'watching' || !s.rider) throw new Error('You’re not in the room right now.')
+  try {
+    const r = await hogbucksCloud.boar(s.rider, item, double, stake, key)
+    if (!r.again) set({ daredAt: Date.now() })
+    return r
+  } finally {
+    void hogbucksCloud
+      .me()
+      .then((me) => me && hogbucksStore.setState({ me }))
+      .catch(() => undefined)
+  }
+}
+
+/** Chips into the rider's stampede, once for this tap. */
+export async function chipIntoHerd(amount: number, key: string): Promise<{ pooled: number; full: boolean }> {
+  const s = watchViewStore.getState()
+  if (s.status !== 'watching' || !s.rider) throw new Error('You’re not in the room right now.')
+  try {
+    return await hogbucksCloud.stampede(s.rider, amount, key)
   } finally {
     void hogbucksCloud
       .me()

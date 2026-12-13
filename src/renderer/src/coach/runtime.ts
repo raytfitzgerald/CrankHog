@@ -85,6 +85,9 @@ interface ActiveRide {
   pending: { text: string; personaId: string | null; said: () => void } | null
 }
 
+/** The app's own extras stay quiet this long after a safety line, ms. */
+const SAFETY_QUIET_MS = 12_000
+
 export function personaFor(prefs: Pick<CoachPrefs, 'personaId'>): PersonaPack {
   return coachPack(prefs.personaId)
 }
@@ -256,7 +259,24 @@ export class CoachRuntime {
   }
 
   private distressIn(moments: readonly { trigger: string }[]): void {
-    if (moments.some((m) => m.trigger === 'distress')) for (const l of this.safety) l()
+    if (moments.some((m) => m.trigger === 'distress')) {
+      this.safetyAt = this.deps.clock.now()
+      for (const l of this.safety) l()
+    }
+  }
+
+  /** When the coach last saw distress or put up a safety line, ms (the clock's). */
+  private safetyAt = -Infinity
+
+  /**
+   * Whether the app's own extras (a friend's boar's sounds and lines, Hogbucks) should keep quiet over the ride now: no
+   * ride, the coach muted, the distress window (`isSupportive`), or within 12 s of a safety line. Coaching always wins.
+   */
+  quiet(now = this.deps.clock.now()): boolean {
+    const ride = this.active
+    if (!ride || ride.finished || ride.muted) return true
+    if (ride.coach.isSupportive(now)) return true
+    return now - this.safetyAt < SAFETY_QUIET_MS
   }
 
   /** Puts another coach on this ride (a watcher's coach swap), or with null the rider's own back: their voice and lines. */
@@ -293,7 +313,10 @@ export class CoachRuntime {
 
   private deliver(ride: ActiveRide, lines: readonly CoachLine[]): void {
     if (lines.length === 0) return
-    if (lines.some((l) => l.trigger === 'distress' || l.priority >= PRIORITY.safety)) for (const l of this.safety) l()
+    if (lines.some((l) => l.trigger === 'distress' || l.priority >= PRIORITY.safety)) {
+      this.safetyAt = this.deps.clock.now()
+      for (const l of this.safety) l()
+    }
     let top = lines[0]!
     for (const l of lines) if (l.priority > top.priority) top = l
     if (top.priority >= PRIORITY.safety) ride.safetyAt = this.deps.clock.now()

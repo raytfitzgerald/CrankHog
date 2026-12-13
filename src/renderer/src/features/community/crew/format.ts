@@ -1,5 +1,6 @@
 // Words and numbers the crew race's parts share.
 import { wireLine } from '@core/hogbucks/dares'
+import { chaseWireLine, readBoarTag } from '@core/hogbucks/boars'
 import { readLegs, type CrewPost } from '@cloud/crew-race'
 import { describeBet, formatSplit } from '@core/crew-race/book'
 import { formatOdds } from '@core/crew-race/odds'
@@ -89,6 +90,11 @@ export function postLine(p: CrewPost, me: string | null, name: (id: string) => s
       // a ride's dares (Hogbucks, supabase/migrations/*_hogbucks_dares.sql): "Dana grounded three bolts."
       const n = (k: unknown) => (typeof k === 'number' && Number.isInteger(k) && k >= 0 ? k : 0)
       return wireLine(who, { boltsPassed: n(d.bolts), passed: n(d.passed), failed: n(d.failed) })
+    }
+    case 'boars': {
+      // a ride's chases (Hogbucks, supabase/migrations/*_hogbucks_boars.sql): "Jack escaped Gary the razorback."
+      const tags = (x: unknown) => (Array.isArray(x) ? x.map(readBoarTag).filter((t): t is NonNullable<typeof t> => t !== null) : [])
+      return chaseWireLine(who, { escaped: tags(d.escaped), caught: tags(d.caught) })
     }
     case 'square':
       return typeof d.payer === 'string' && typeof d.amount === 'number' ? `${d.payer === me ? 'You' : name(d.payer)} paid ${p.author === me ? 'you' : p.name} ${money(d.amount)}. Square.` : null

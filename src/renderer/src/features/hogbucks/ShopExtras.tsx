@@ -165,7 +165,7 @@ export function ShelfUse({ item }: { item: ShopItem }) {
   // the titles that can't be bought, only earned (they come with dares)
   const earned = TITLES.some((t) => t.id === id) ? (
     <p className="mt-3 text-xs text-ink-faint">
-      Some titles are earned, never bought: {earnedList()}. Boars and bolts come with dares; Arsonist comes from the burn pile, where you wear it.
+      Some titles are earned, never bought: {earnedList()}. Boars and bolts come with dares, worn from the tusk trophies on your profile; Arsonist comes from the burn pile, where you wear it.
     </p>
   ) : null
   if (!mine) return earned

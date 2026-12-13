@@ -344,3 +344,35 @@ describe('dares on the wire', () => {
     expect(readSignal('react', { what: 'dab' }, 'room')).toBeNull()
   })
 })
+
+describe('boar chases on the wire', () => {
+  const U = '00000000-0000-4000-8000-000000000001'
+  const W = '00000000-0000-4000-8000-000000000002'
+  it('reads the boar the database picked, a decoy that met it and a stampede’s herd, and leaves anything odd out', () => {
+    const stands = { id: U, from: W, item: 'boar-wild', stake: 100, double: false, counter: null, capped: false, boar: { size: 'wild', name: 'Gary' } }
+    expect(readSignal('dare', stands, 'stands')).toMatchObject({ kind: 'dare', item: 'boar-wild', boar: { size: 'wild', name: 'Gary' }, herd: [] })
+    expect(readSignal('dare', { ...stands, counter: 'decoy' }, 'stands')).toMatchObject({ counter: 'decoy' })
+    const herd = [
+      { size: 'wild', name: 'Gary' },
+      { size: 'piglet', name: 'Kevin' },
+    ]
+    expect(readSignal('dare', { ...stands, from: null, item: 'boar-stampede', stake: 300, crowd: [W], boar: undefined, herd }, 'stands')).toMatchObject({ from: null, herd })
+    // a boar this version can't read is drawn nameless, never the whole dare lost
+    expect(readSignal('dare', { ...stands, boar: { size: 'pink', name: 'Gary' } }, 'stands')).toMatchObject({ kind: 'dare', boar: null })
+    expect(readSignal('dare', { ...stands, boar: { size: 'wild', name: '<script>' } }, 'stands')).toMatchObject({ kind: 'dare', boar: null })
+    expect(readSignal('stampede', { id: U, from: W, amount: 50, pooled: 120 }, 'stands')).toEqual({ kind: 'stampede', id: U, from: W, amount: 50, pooled: 120 })
+  })
+  it('round-trips the rider’s chase signals: the boar with its start, and the gap', () => {
+    const sigs = [
+      { kind: 'dare' as const, id: U, item: 'boar-razor', from: W, double: false, phase: 'start' as const, boar: { size: 'razorback' as const, name: 'Big Tusk Tony' } },
+      { kind: 'chase' as const, id: U, gap: 12.5 },
+      { kind: 'dares' as const, dares: { open: true, shield: null, offer: ['boar-wild', 'boar-stampede'], line: [], pool: 0, herd: 120 } },
+    ]
+    for (const s of sigs) {
+      expect(RiderSignalSchema.safeParse(s).success).toBe(true)
+      const w = signalWire(s)
+      expect(readSignal(w.event, w.payload, 'room')).toEqual(s)
+    }
+    expect(readSignal('chase', { id: U, gap: -3 }, 'room')).toBeNull()
+  })
+})

@@ -90,6 +90,8 @@ export type PostKind =
   | 'upgrade'
   // the dares' line (*_hogbucks_dares.sql)
   | 'dares'
+  // a ride's boar chases (*_hogbucks_boars.sql)
+  | 'boars'
 
 export interface CrewPost {
   id: string

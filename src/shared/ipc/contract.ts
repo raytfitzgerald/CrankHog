@@ -566,6 +566,13 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('hogbucksHypeChip'), rider: Uuid, amount: z.number().int().min(1).max(1_000), lengthS: z.number().int().min(0).max(86_400).nullable(), key: TapKey }),
   z.object({ op: z.literal('hogbucksHypeSettle'), hype: Uuid }),
   z.object({ op: z.literal('hogbucksMyHype') }),
+  // boar chases (core/hogbucks/boars.ts)
+  z.object({ op: z.literal('hogbucksBoar'), rider: Uuid, item: z.string().regex(/^boar-[a-z]{1,20}$/), double: z.boolean(), stake: z.number().int().min(0).max(1_000_000), key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) }),
+  z.object({ op: z.literal('hogbucksStampede'), rider: Uuid, amount: z.number().int().min(1).max(1_000), key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) }),
+  z.object({ op: z.literal('hogbucksBoarResult'), id: Uuid, result: z.enum(['pass', 'fail', 'void', 'declined']) }),
+  z.object({ op: z.literal('hogbucksBoarWire') }),
+  z.object({ op: z.literal('hogbucksBoarCounts'), userId: Uuid }),
+  z.object({ op: z.literal('hogbucksBoarsMine'), since: z.number().finite() }),
 ])
 export type CommunityOp = z.infer<typeof CommunityOpSchema>
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Bug, Camera, CloudLightning, Feather, MountainSnow, PiggyBank, Wind, Zap, type LucideIcon } from 'lucide-react'
+import type { ChaseItem } from '@core/hogbucks/boars'
 import { DARES, dareProblem, isLineItem, itemName, STORM, STORM_CHIP_MIN, STORM_POOL, TAILWIND, type LineItem } from '@core/hogbucks/dares'
 import { chipIntoStorm, dareFromTray, useWatchView } from '../../community/watch-view'
 import { hogbucksCloud } from '../../hogbucks/client'
@@ -15,7 +16,10 @@ import { HogAmount } from '../hogbucks/HogCoin'
 // (hogbucks_dare), including whether the rider can cover it. Each tap carries
 // its own key.
 
-const ICONS: Readonly<Record<LineItem, LucideIcon>> = {
+/** The dare line's own items (the boars have their tray, BoarTray.tsx). */
+type TrayLine = Exclude<LineItem, ChaseItem>
+
+const ICONS: Readonly<Record<TrayLine, LucideIcon>> = {
   'dare-bolt': Zap,
   'dare-headwind': Wind,
   'dare-wall': MountainSnow,
@@ -121,7 +125,7 @@ export function DareTray({ name }: { name: string }) {
         </p>
       )}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-        {[...shown.map((d) => d.id as LineItem), TAILWIND.id as LineItem].map((item) => {
+        {[...shown.map((d) => d.id as TrayLine), TAILWIND.id as TrayLine].map((item) => {
           const price = (prices.get(item) ?? 0) * (double && item !== 'gift-tailwind' ? 2 : 1)
           const problem = dareProblem(item, price, ask)
           const Icon = ICONS[item]

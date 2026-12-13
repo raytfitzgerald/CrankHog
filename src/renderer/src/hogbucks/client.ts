@@ -1,6 +1,6 @@
 // The page's Hogbucks calls, over the community channel (src/cloud/hogbucks.ts
 // does the work, in main on the Mac and in the page on the web and iPhone).
-import type { DareResult, EarnResult, HogbucksCard, HogbucksMe, LedgerRow, MyDare, PaidRef, SendResult, WaitingRoast } from '@cloud/hogbucks'
+import type { BoarCounts, BoarResult, DareResult, EarnResult, HogbucksCard, HogbucksMe, LedgerRow, MyChase, MyDare, PaidRef, SendResult, WaitingRoast } from '@cloud/hogbucks'
 import type { Flair } from '@core/hogbucks/flair'
 import type { DareMode } from '@core/hogbucks/tray'
 import type { BetMetric, MyBets } from '@core/hogbucks/bets'
@@ -77,4 +77,10 @@ export const hogbucksCloud = {
   hypeChip: (rider: string, amount: number, lengthS: number | null, key: string) => call<{ pot: number; balance: number }>({ op: 'hogbucksHypeChip', rider, amount, lengthS, key }),
   hypeSettle: (hype: string) => call<string>({ op: 'hogbucksHypeSettle', hype }),
   myHype: () => call<MyHype | null>({ op: 'hogbucksMyHype' }),
+  boar: (rider: string, item: string, double: boolean, stake: number, key: string) => call<BoarResult>({ op: 'hogbucksBoar', rider, item, double, stake, key }),
+  stampede: (rider: string, amount: number, key: string) => call<{ id: string; pooled: number; full: boolean }>({ op: 'hogbucksStampede', rider, amount, key }),
+  boarResult: (id: string, result: 'pass' | 'fail' | 'void' | 'declined') => call<{ status: string; won: number; capped: boolean }>({ op: 'hogbucksBoarResult', id, result }),
+  boarWire: () => call<boolean>({ op: 'hogbucksBoarWire' }),
+  boarCounts: (userId: string) => call<BoarCounts | null>({ op: 'hogbucksBoarCounts', userId }),
+  boarsMine: (since: number) => call<MyChase[]>({ op: 'hogbucksBoarsMine', since }),
 }

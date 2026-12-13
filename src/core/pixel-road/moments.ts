@@ -24,6 +24,7 @@ import { PX_PER_M } from './road'
 import { gestureHand, riderHead, type GestureFrame, type Vec } from './sprites'
 import { ART } from './extras/shared'
 import { drawDaresBeforeRider, drawDaresOver, drawDaresUnder } from './dare-moments'
+import { drawBoarsUnder } from './boar-moments'
 
 export interface RoadMoments {
   list: readonly Moment[]
@@ -212,6 +213,8 @@ export function drawMomentsUnder(r: Raster, m: RoadMoments, s: MomentsStage): vo
   cow(r, m, s)
   peelOnRoad(r, m, s)
   drawDaresUnder(r, m, s)
+  // a friend's boar chasing the rider, in their lane behind them (boar-moments.ts)
+  drawBoarsUnder(r, m, s)
 }
 
 /** The road's colour from the disco ball: two rows of tiles that change colour slowly (each held two seconds, crossfaded), and spots of light drifting over it. */

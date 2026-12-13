@@ -1,3 +1,5 @@
+import { RASHER } from '@core/pixel-road/boar-art'
+import { BlockPicture } from '../watch/BoarTray'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { Bike, Cloud, Flame, Megaphone, PawPrint, Shirt, Sparkles, Sunset, Umbrella, UserRound, Zap, type LucideIcon } from 'lucide-react'
@@ -139,6 +141,8 @@ function ItemArt({ item, big = false }: { item: ShopItem; big?: boolean }) {
     )
   // the rider in the sky in it, or arriving by it (on a loop in the dialog)
   if (item.shelf === 'cloud') return big ? <SkyPreview id={item.id} animate scale={3} className="mx-auto h-auto max-w-full" /> : <SkyPreview id={item.id} className="mx-auto h-24 w-auto" />
+  // the bacon decoy: the rasher itself, as the Pixel Road throws it
+  if (item.id === 'counter-decoy') return <BlockPicture block={RASHER} className={cn('mx-auto', big ? 'h-16' : 'h-10')} />
   // the pets and the silly shelf: the rider's pet with its hat or trick, the well, a star, a statue, a sign, a board
   if ((item.shelf === 'pets' || item.shelf === 'silly') && item.kind !== 'burn') return <SillyArt item={item} big={big} />
   // the Big Hog: the community's hog itself (at its own size in the dialog; standing still, full grown, on its card)

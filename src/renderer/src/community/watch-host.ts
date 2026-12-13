@@ -44,6 +44,7 @@ import { hasBlockedWords } from '@core/community/filter'
 import { MUSTACHE_MS, SWAP_MS, takesGifts, trayItem } from '@core/hogbucks/tray'
 import { WaveWatch } from '@core/hogbucks/wave'
 import { ReactWatch } from '@core/hogbucks/dares'
+import { isChaseItem } from '@core/hogbucks/boars'
 import type { PersonaPack } from '@core/persona'
 import type { Timeline } from '@core/workout/compile'
 import { dialogOpen, isShortcut } from '../app/hotkeys'
@@ -246,6 +247,15 @@ const dares = new DareHost({
   // a dare's words are the coach's voice at banter's priority: a workout cue or a safety line always comes first
   speak: (text) => coachSpeak(text),
   note: (text) => note(text),
+  // a chase's sounds and lines keep quiet while the coach is muted, in the distress window and after a safety line
+  quiet: () => {
+    try {
+      return getRuntime().coach.quiet()
+    } catch {
+      return false
+    }
+  },
+  show: (text) => watchHostStore.setState({ note: { text, at: Date.now(), shownAt: null } }),
   nameOf: (id) => nameOf(id),
   chain: (fn) => {
     opening = opening.then(fn).catch(() => undefined)
@@ -523,6 +533,8 @@ function heard(h: WatchHeard): void {
     if (s.from) recapWatcher(s.from, nameOf(s.from))
   } else if (s.kind === 'storm') {
     dares.heardStorm(s.pooled)
+  } else if (s.kind === 'stampede') {
+    dares.heardHerd(s.pooled)
   }
 }
 
@@ -570,6 +582,8 @@ function leave(): void {
   dares.callOffAll(Date.now())
   // and a highlight of the ride's dares on the crews' wires, once their results are in (the database counts them)
   if ((recapStore.getState().live?.dares ?? []).length > 0) setTimeout(() => void hogbucksCloud.dareWire().catch(() => undefined), 5_000)
+  // and its chases' highlight ("Jack escaped Gary the razorback."), counted by the database too
+  if ((recapStore.getState().live?.dares ?? []).some((d) => isChaseItem(d.item))) setTimeout(() => void hogbucksCloud.boarWire().catch(() => undefined), 5_500)
   saveRecap()
   freshSky()
   opening = opening.then(() => watchOp({ op: 'leaveRoom' })).catch(() => undefined)

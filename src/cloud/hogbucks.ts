@@ -5,6 +5,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { cleanText } from '@core/community/filter'
 import { readFlair, type Flair } from '@core/hogbucks/flair'
+import { readBoarTag, readHerd, type BoarTag } from '@core/hogbucks/boars'
 import { readRates } from '@core/hogbucks/rates'
 import type { Owned } from '@core/hogbucks/shop'
 import type { DareMode } from '@core/hogbucks/tray'
@@ -129,6 +130,44 @@ export interface DareResult {
   capped: boolean
   balance: number
   again: boolean
+}
+
+/** What a boar from the tray did (hogbucks_boar): the database's id, the stake, the boar it picked, and a decoy that met it. */
+export interface BoarResult {
+  id: string
+  item: string
+  stake: number
+  double: boolean
+  boar: BoarTag | null
+  /** The rider's bacon decoy sent the boar off the road: already settled, both stakes back. */
+  counter: 'decoy' | null
+  capped: boolean
+  balance: number
+  again: boolean
+}
+
+/** A rider's boar trophies and bolt counts (hogbucks_boar_counts), worked out from settled chases and dares. */
+export interface BoarCounts {
+  escaped: number
+  caught: number
+  grounded: number
+  rodded: number
+  /** The titles they earn: Boar Whisperer (25 escaped), Lightning Rod (10 bolts grounded). */
+  whisperer: boolean
+  lightning: boolean
+}
+
+/** One of the rider's chases (hogbucks_boars_mine), as the rider, the sender or a stampede's watcher. */
+export interface MyChase {
+  id: string
+  at: number
+  role: 'rider' | 'sender'
+  other: string | null
+  item: string
+  status: string
+  won: number
+  boar: BoarTag | null
+  herd: BoarTag[]
 }
 
 /** One of the rider's dares (hogbucks_dares_mine), as the rider or the sender. */
@@ -299,6 +338,48 @@ export class HogbucksApi {
   async storm(rider: string, amount: number, key: string): Promise<{ id: string; pooled: number; full: boolean }> {
     const r = (await this.rpc<Record<string, unknown>>('hogbucks_storm', { p_rider: rider, p_amount: Math.round(amount), p_key: key })) ?? {}
     return { id: typeof r.id === 'string' ? r.id : '', pooled: int(r.pooled), full: r.full === true }
+  }
+
+  /** Sends a friend riding now a boar, once for this tap; `stake` the stake the tray showed. */
+  async boar(rider: string, item: string, double: boolean, stake: number, key: string): Promise<BoarResult> {
+    const r = (await this.rpc<Record<string, unknown>>('hogbucks_boar', { p_rider: rider, p_item: item, p_double: double, p_stake: Math.round(stake), p_key: key })) ?? {}
+    return { id: typeof r.id === 'string' ? r.id : '', item: typeof r.item === 'string' ? r.item : item, stake: int(r.stake), double: r.double === true, boar: readBoarTag(r.boar), counter: r.counter === 'decoy' ? 'decoy' : null, capped: r.capped === true, balance: int(r.balance), again: r.again === true }
+  }
+
+  /** Chips into a friend's stampede, once for this tap. */
+  async stampede(rider: string, amount: number, key: string): Promise<{ id: string; pooled: number; full: boolean }> {
+    const r = (await this.rpc<Record<string, unknown>>('hogbucks_boar_stampede', { p_rider: rider, p_amount: Math.round(amount), p_key: key })) ?? {}
+    return { id: typeof r.id === 'string' ? r.id : '', pooled: int(r.pooled), full: r.full === true }
+  }
+
+  /** How a chase went, from the rider's app (the dares' result underneath): what it really paid them, a stampede's split too. */
+  async boarResult(id: string, result: string): Promise<{ status: string; won: number; capped: boolean }> {
+    const r = (await this.rpc<Record<string, unknown>>('hogbucks_boar_result', { p_id: id, p_result: result })) ?? {}
+    return { status: typeof r.status === 'string' ? r.status : '', won: int(r.won), capped: r.capped === true }
+  }
+
+  /** A ride's chases, as it ends, as a highlight on the rider's crews' wires. */
+  async boarWire(): Promise<boolean> {
+    const r = (await this.rpc<Record<string, unknown>>('hogbucks_boar_wire')) ?? {}
+    return r.told === true
+  }
+
+  /** A rider's boar trophies and bolt counts: their own, or a friend's who shows their meter (null otherwise). */
+  async boarCounts(userId: string): Promise<BoarCounts | null> {
+    const r = await this.rpc<Record<string, unknown> | null>('hogbucks_boar_counts', { p_user: userId })
+    if (!r || typeof r !== 'object') return null
+    return { escaped: int(r.escaped), caught: int(r.caught), grounded: int(r.grounded), rodded: int(r.rodded), whisperer: r.whisperer === true, lightning: r.lightning === true }
+  }
+
+  /** The rider's own chases since `since` (ms), with each boar. */
+  async boarsMine(since: number): Promise<MyChase[]> {
+    const rows = await this.rpc<unknown[]>('hogbucks_boars_mine', { p_since: new Date(since).toISOString() })
+    return (rows ?? []).flatMap((x) => {
+      const o = x as Record<string, unknown>
+      const at = ms(o.at)
+      if (at === null || typeof o.id !== 'string' || typeof o.item !== 'string') return []
+      return [{ id: o.id, at, role: o.role === 'sender' ? ('sender' as const) : ('rider' as const), other: typeof o.other === 'string' ? o.other : null, item: o.item, status: typeof o.status === 'string' ? o.status : '', won: int(o.won), boar: readBoarTag(o.boar), herd: readHerd(o.herd) }]
+    })
   }
 
   /** Tells the database what this rider's app knows about dares now, for the room as it is. */
