@@ -3,13 +3,14 @@
 // back, hats on top), the solid layers outlined in Night, then laid over the
 // frame in two goes, behind the sprite and in front of it. With nothing extra
 // worn nothing is drawn, so the default rider is the road's old rider.
-import { petRides, type Look } from '../../wardrobe'
+import { costumeHat, petRides, shopCostume, type Look } from '../../wardrobe'
 import { alpha } from '../color'
 import type { Raster } from '../raster'
 import type { Sprite } from '../sprites'
+import { bodyMap, COSTUME_PROPS } from './costume'
 import { layOver, type Pen } from './pen'
 import { BACKS, BITS, FACES, HATS, WHEELS } from './rider'
-import { HATCH_S, STAND_BACK, STAND_HEAD, type Moment } from './shared'
+import { HATCH_S, HIP, SHOULDER, STAND_BACK, STAND_HEAD, STAND_HIP, STAND_SHOULDER, type Moment } from './shared'
 import { AURAS, followersOfRidingPet, hatching, PETS, TRAILS } from './world'
 import { goldGlint } from './bikes'
 
@@ -25,12 +26,17 @@ export interface ExtrasPose {
    */
   head?: readonly [number, number]
   back?: readonly [number, number]
+  /** The hips and shoulders on such a bike, for a costume's props, which turn with the torso. */
+  hip?: readonly [number, number]
+  shoulder?: readonly [number, number]
 }
 
 /** Whether a look wears anything the sprite doesn't draw itself. */
 export function wearsExtras(look: Look, m?: Pick<Moment, 'hatchS'>): boolean {
   return (
     (m?.hatchS !== undefined && m.hatchS !== null) ||
+    // a shop costume's props (extras/costume.ts)
+    shopCostume(look.jersey) !== null ||
     look.hat.kind !== 'none' ||
     look.face.kind !== 'none' ||
     look.back.kind !== 'none' ||
@@ -72,6 +78,14 @@ export function drawExtras(pen: Pen, look: Look, pose: ExtrasPose, m: Moment, sp
   pen.attach(back[0], back[1])
   // an egg worn on the back is the one that hatched
   if (look.back.kind !== 'none' && !(hatch !== null && look.back.kind === 'egg')) BACKS[look.back.kind](pen, m, look.back.grow ?? 0)
+  // a shop costume's props: on the body (turned with the torso), the bike and the head (its headgear only with no hat
+  // worn over it)
+  const costume = shopCostume(look.jersey)
+  if (costume) {
+    const hip = pose.hip ?? (pose.standing ? STAND_HIP : HIP)
+    const shoulder = pose.shoulder ?? (pose.standing ? STAND_SHOULDER : SHOULDER)
+    COSTUME_PROPS[costume](pen, m, { head, body: bodyMap(hip, shoulder), hip: [hip[0] - HIP[0], hip[1] - HIP[1]], bike: look.bike.frame }, costumeHat(look))
+  }
   pen.attach()
   if (wheels.kind !== 'none') WHEELS[wheels.kind](pen, m, wheels.grow ?? 0)
   if (bits.kind !== 'none') BITS[bits.kind](pen, m, bits.grow ?? 0)

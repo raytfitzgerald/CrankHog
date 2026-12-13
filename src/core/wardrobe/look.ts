@@ -65,8 +65,19 @@ export interface JerseyLook {
  * a muscle suit (painted abs, bare-looking arms), a tuxedo with a bow tie, and a knight's surcoat with a gold chevron over
  * chainmail sleeves.
  */
-export type CostumePattern = 'hivis' | 'hawaiian' | 'muscles' | 'tux' | 'surcoat'
-export const COSTUME_PATTERNS: readonly CostumePattern[] = ['hivis', 'hawaiian', 'muscles', 'tux', 'surcoat']
+export type CostumePattern = 'hivis' | 'hawaiian' | 'muscles' | 'tux' | 'surcoat' | ShopCostume
+/**
+ * The Hogbucks shop's costumes (core/hogbucks/shop.ts), bought, never earned. Each paints the jersey (and the legs it
+ * covers, costumes.ts) and brings its own props, drawn with it wherever the costume is drawn: a tourist with a bucket hat,
+ * camera and bum bag; a farmer in dungarees with a straw hat and a pitchfork on the back; business casual, its tie
+ * flapping, a briefcase on the rack; a banana suit, the stalk out of the helmet; a hot dog in its bun; an inflatable
+ * dinosaur with tiny flapping arms; an astronaut with a visor, a backpack and a tether; a jester with bells that bob with
+ * the pedals; a hog (brown, never pink); a chef with a tall hat, an apron and a whisk in the bottle cage; a lifeguard
+ * with a whistle, red shorts and zinc on the nose.
+ */
+export type ShopCostume = 'tourist' | 'farmer' | 'suit' | 'banana' | 'hotdog' | 'dino' | 'astro' | 'jester' | 'hogsuit' | 'chef' | 'lifeguard'
+export const SHOP_COSTUMES: readonly ShopCostume[] = ['tourist', 'farmer', 'suit', 'banana', 'hotdog', 'dino', 'astro', 'jester', 'hogsuit', 'chef', 'lifeguard']
+export const COSTUME_PATTERNS: readonly CostumePattern[] = ['hivis', 'hawaiian', 'muscles', 'tux', 'surcoat', ...SHOP_COSTUMES]
 
 export interface PantsLook {
   /**
@@ -79,6 +90,8 @@ export interface PantsLook {
   /** The side panel, the argyle on knicker socks, the greaves' bronze, the baggies' side pocket, the jeans' rolled cuff. */
   trim: string
   socks: string
+  /** The shoes, when they aren't the usual navy (a shop costume's sandals, boots or trotters, costumes.ts). */
+  shoes?: string
 }
 
 export interface BikeLook {

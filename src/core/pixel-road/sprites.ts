@@ -209,7 +209,7 @@ export function rasterSprite(key: SpriteKey): Sprite {
     const pen: Wd.Pen = { body, P, L }
     const leg = (p: Vec, isFar: boolean) => {
       const kn = solveKnee(hip, p, 10, 10)
-      if (look) return Wd.leg(pen, look.pants, K, hip, kn, p, isFar)
+      if (look) return Wd.leg(pen, look.pants, K, { hip, knee: kn, pedal: p, far: isFar })
       L(hip, kn, isFar ? K.shortsFar : K.shorts, 3)
       L(kn, p, isFar ? K.skinFar : K.skin, 2)
       L(p, [p[0] + 3, p[1]], K.shoe, 2)

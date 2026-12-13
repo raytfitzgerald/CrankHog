@@ -9,6 +9,7 @@ export {
   EXTRA_SLOTS,
   GLOVES,
   NO_EXTRAS,
+  SHOP_COSTUMES,
   SKIN,
   SLOTS,
   type AuraKind,
@@ -34,6 +35,7 @@ export {
   type PantsLook,
   type PetKind,
   type PetLook,
+  type ShopCostume,
   type ShopFrame,
   type Slot,
   type TrailKind,
@@ -47,5 +49,6 @@ export { MINUTES_FROM, type Unlock } from './unlock'
 export { progressLabel, unlockLabel } from './unlock-label'
 export { inscribes, keyMatcher, MOG_SECRET, ROMAN_SECRET } from './secret'
 export { darken } from './tint'
+export { carriesBikeKit, COSTUME_INK, COSTUME_PANTS, costumeCoversLegs, costumeHat, isShopCostume, LONG_SLEEVES, shopCostume } from './costumes'
 export { PET_NAME_MAX, petCalled, petNameProblem, petNoun, tidyPetName } from './pet-name'
 export { computeUnlocks, hatchAtS, newlyUnlocked, wornOutfit, type Progress, type UnlockInput, type UnlockRide, type Unlocks } from './unlocks'

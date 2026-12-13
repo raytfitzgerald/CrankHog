@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import * as THREE from 'three'
-import { CATALOG, EXTRA_SLOTS, resolveLook } from '@core/wardrobe'
+import { CATALOG, carriesBikeKit, EXTRA_SLOTS, resolveLook, SHOP_COSTUMES, type BikeLook } from '@core/wardrobe'
 import { extraIds, freeBuilt, type Kx, type Ride3D } from './frame'
+import { COSTUME_ITEMS } from './costumes'
 import { ITEMS } from './items'
 import { crPoint, retaper, taper } from './kit'
 
@@ -34,6 +35,7 @@ function kx(ride: Partial<Ride3D> = {}): Kx {
     eyes: v(0.033, 0.03, 0.08),
     helmTop: 0.105,
     helmet,
+    bikeFrame: 'road',
     backZ: -0.12,
     saddle: v(0, 0.9, -0.2),
     bar: v(0, 0.98, 0.42),
@@ -94,6 +96,68 @@ describe('the extras in 3D', () => {
     expect(fireOf('pet.dragon', { effort: 0.8 })).toBe(false)
     expect(fireOf('pet.elder', { gradePct: 4 })).toBe(true)
     expect(fireOf('pet.elder', { gradePct: 1 })).toBe(false)
+  })
+})
+
+describe("the shop's costumes in 3D", () => {
+  it('wears each costume’s props, and its headgear only with no hat from the hat slot', () => {
+    for (const c of SHOP_COSTUMES) {
+      expect(COSTUME_ITEMS[`jersey.${c}`], c).toBeDefined()
+      expect(extraIds(resolveLook({ jersey: `jersey.${c}` }, '#1e59cd')), c).toContain(`jersey.${c}`)
+      expect(extraIds(resolveLook({ jersey: `jersey.${c}`, hat: 'hat.crown' }, '#1e59cd')).filter((id) => id.endsWith('.hat')), c).toEqual([])
+    }
+    expect(extraIds(resolveLook({ jersey: 'jersey.jester' }, '#1e59cd'))).toEqual(['jersey.jester', 'jersey.jester.hat'])
+    expect(extraIds(resolveLook({ jersey: 'jersey.jester', hat: 'hat.crown' }, '#1e59cd'))).toEqual(['hat.crown', 'jersey.jester'])
+  })
+
+  it('builds every costume’s props onto the rider, and moves them on in any ride without breaking', () => {
+    for (const id of Object.keys(COSTUME_ITEMS)) {
+      const k = kx()
+      const built = COSTUME_ITEMS[id]!.build(k)
+      expect(built.objs.length, id).toBeGreaterThan(0)
+      for (const o of built.objs) expect(o.parent, id).not.toBeNull()
+      // never on the group that follows the rider: the avatar moves it to stand the pet beside them
+      for (const o of built.objs) expect(o.parent, id).not.toBe(k.scene)
+      for (const ride of [{}, { effort: 1.3, overFtp: true }, { moving: false, speedMps: 0, effort: 0 }, { preview: true }, { still: true }]) {
+        Object.assign(k.ride, ride)
+        for (const t of [0, 0.4, 2.7]) built.update?.(t, 1 / 30)
+      }
+      for (const o of built.objs)
+        o.traverse((x) => {
+          const m = x as THREE.Mesh
+          const pos = m.geometry?.getAttribute('position')
+          if (pos) for (let i = 0; i < pos.count * pos.itemSize; i++) expect(Number.isFinite(pos.array[i]), `${id} ${x.name || x.type}`).toBe(true)
+        })
+    }
+  })
+
+  it('carries the briefcase and the whisk only on a bike built for them, on its frame', () => {
+    const bb = v(0, 0.27, 0)
+    for (const b of CATALOG.filter((i) => i.slot === 'bike')) {
+      const frame = (b.look as BikeLook).frame
+      for (const id of ['jersey.suit', 'jersey.chef']) {
+        const k = { ...kx(), bikeFrame: frame }
+        const onBike = COSTUME_ITEMS[id]!.build(k).objs.filter((o) => o.parent === k.bike)
+        expect(onBike.length > 0, `${id} on ${frame}`).toBe(carriesBikeKit(frame))
+        if (!onBike.length) continue
+        const box = new THREE.Box3()
+        for (const o of onBike) box.expandByObject(o)
+        // the rack stands on the back axle; the cage sits on the down tube, from the bottom bracket up to the head tube
+        if (id === 'jersey.suit') expect(Math.abs(box.min.y - k.rear.y), frame).toBeLessThan(0.02)
+        else expect(box.distanceToPoint(bb.clone().lerp(k.bar.clone().add(v(0, -0.18, -0.05)), 0.45)), frame).toBeLessThan(0.07)
+      }
+    }
+  })
+
+  it('drips the hot dog’s mustard over FTP only', () => {
+    const drops = (ride: Partial<Ride3D>) => {
+      const k = kx({ preview: false, ...ride })
+      const built = COSTUME_ITEMS['jersey.hotdog']!.build(k)
+      built.update?.(0.5, 1 / 30)
+      return built.objs.filter((o) => o.visible && (o as THREE.Mesh).geometry instanceof THREE.SphereGeometry).length
+    }
+    // the three drops show over FTP (the bun, a sphere too, always shows)
+    expect(drops({ effort: 1.1, overFtp: true }) - drops({ effort: 0.8, overFtp: false })).toBe(3)
   })
 })
 

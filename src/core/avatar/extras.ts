@@ -8,10 +8,11 @@
 // (hx, hy) is the middle of the face (it's 11 across each way, the helmet's top
 // 19 above); `U(o)` is the row `o` up the body from the feet (shoulders 46, the
 // hem 25).
-import { darken, type JerseyLook, type Look } from '../wardrobe'
+import { darken, shopCostume, type JerseyLook, type Look } from '../wardrobe'
 import { hex, type Pixel } from '../pixel-road/color'
 import { mhash } from '../pixel-road/extras/pen'
 import type { Art } from './art'
+import { costumeTorso } from './costumes'
 
 const P = (c: string): Pixel => hex(c)
 const C = {
@@ -367,8 +368,11 @@ export function drawFaceExtra(a: Art, look: Look, hx: number, hy: number, t = 0)
   }
 }
 
-/** A costume's colour on the avatar's jersey at (x across from the middle, o up from the feet), or null for another jersey. */
-export function costumeAt(j: JerseyLook, x: number, o: number, arm: boolean, skin = '#efb98f'): Pixel | null {
+/**
+ * A costume's colour on the avatar's jersey at (x across from the middle, o up from the feet), or null for another
+ * jersey; `back` from behind (a shop costume's front isn't its back).
+ */
+export function costumeAt(j: JerseyLook, x: number, o: number, arm: boolean, skin = '#efb98f', back = false): Pixel | null {
   const X = Math.abs(x)
   switch (j.pattern) {
     case 'hivis':
@@ -404,8 +408,11 @@ export function costumeAt(j: JerseyLook, x: number, o: number, arm: boolean, ski
       // a gold chevron, point down at the middle (never a cross: Ray's call)
       if (X <= 9 && Math.abs(o - (32 + X * 0.9)) < 1.3) return P('#f2c230')
       return P('#7a1f2e')
-    default:
-      return null
+    default: {
+      // the Hogbucks shop's (costumes.ts)
+      const shop = shopCostume(j)
+      return shop ? costumeTorso(shop, x, o, arm, skin, back) : null
+    }
   }
 }
 

@@ -61,6 +61,9 @@ export const BACK_U: Vec = [0.78, -0.625]
 export const backAt = (s: number, up: number): Vec => [HIP[0] + (SHOULDER[0] - HIP[0]) * s + BACK_N[0] * up, HIP[1] + (SHOULDER[1] - HIP[1]) * s + BACK_N[1] * up]
 export const REAR: Vec = [-11, -7]
 export const FRONT: Vec = [11, -7]
+/** The hips and shoulders of a rider standing on the road bike's pedals (sprites.ts). */
+export const STAND_HIP: Vec = [0, -26]
+export const STAND_SHOULDER: Vec = [8, -31]
 /** How far the head and the back move forward when the rider stands on the pedals. */
 export const STAND_HEAD: Vec = [3, 0]
 export const STAND_BACK: Vec = [3.5, -1]

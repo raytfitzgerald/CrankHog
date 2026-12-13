@@ -7,7 +7,7 @@
 //
 // Coordinates: art px, y down. The feet stand on row `g`; heights up the
 // body are counted from there (`o`, up).
-import { GLOVES, petRides, type BikeLook, type EyewearLook, type HelmetLook, type JerseyLook, type Look, type PantsLook } from '../wardrobe'
+import { GLOVES, LONG_SLEEVES, petRides, shopCostume, type BikeLook, type EyewearLook, type HelmetLook, type JerseyLook, type Look, type PantsLook } from '../wardrobe'
 import { hex, mix, type Pixel } from '../pixel-road/color'
 import { BRAND } from '../pixel-road/palettes'
 import { pedalFrame, SpriteCache, spokeFrame } from '../pixel-road/sprites'
@@ -17,6 +17,7 @@ import { drawShopBike, goldShine } from './shop-bikes'
 import type { ArmPose, AvatarFocus, Pose } from './animate'
 import { Art } from './art'
 import { costumeAt, drawBackExtra, drawFaceExtra, drawFaceShape, drawHatExtra } from './extras'
+import { costumeCoversHelmet, drawCostumeBehind, drawCostumeBike, drawCostumeDetails, drawCostumeFront, drawCostumeHat } from './costumes'
 import { layHazed, layPet, layPetBehind, petLayers, PODIUM_W } from './pets'
 import { coachDetails, coachHasHair, coachHead } from './coach-face'
 import type { CoachFace } from './coaches'
@@ -90,9 +91,9 @@ const BAYER = [
   [15, 7, 13, 5],
 ]
 
-/** The jersey's colour at (x across from the middle, o up from the feet); `arm` for a sleeve. */
-function jerseyAt(j: JerseyLook, x: number, o: number, arm: boolean, skin?: string): Pixel {
-  const dressed = costumeAt(j, x, o, arm, skin)
+/** The jersey's colour at (x across from the middle, o up from the feet); `arm` for a sleeve, `back` from behind. */
+function jerseyAt(j: JerseyLook, x: number, o: number, arm: boolean, skin?: string, back = false): Pixel {
+  const dressed = costumeAt(j, x, o, arm, skin, back)
   if (dressed !== null) return dressed
   const base = hex(j.base)
   const t = j.trim.map(hex)
@@ -140,7 +141,7 @@ function jerseyAt(j: JerseyLook, x: number, o: number, arm: boolean, skin?: stri
 function legAt(p: PantsLook, o: number, skin: Pixel): Pixel {
   const base = hex(p.base)
   const socks = hex(p.socks)
-  if (o <= 3) return p.pattern === 'greaves' ? skin : SHOE
+  if (o <= 3) return p.pattern === 'greaves' ? skin : p.shoes ? hex(p.shoes) : SHOE
   switch (p.pattern) {
     case 'tights':
       return base
@@ -209,8 +210,11 @@ export function drawFigureLayers(look: Look, pose: Pose, g: number, opts: Figure
   const bare = j.pattern === 'cuirass'
   const pantsBase = hex(p.base)
 
+  // a shop costume, on a rider (never a coach's own look or a bobblehead)
+  const shop = coach || bobble ? null : shopCostume(j)
   // ---- behind everything: what's strapped to the back (face on), a cape, a ponytail
   if (!back && !coach) drawBackExtra(body, look, cx, U, false)
+  if (!back && shop) drawCostumeBehind(body, look, cx, U, false, pose)
   if (j.cape) {
     const c = hex(j.cape)
     body.poly(
@@ -277,7 +281,7 @@ export function drawFigureLayers(look: Look, pose: Pose, g: number, opts: Figure
   // ---- the torso
   for (let o = 25; o <= 46; o++) {
     const hw = hwAt(o)
-    for (let x = -hw; x <= hw; x++) body.dot(cx + x, U(o), jerseyAt(j, back ? -x : x, o, false, look.body.skin))
+    for (let x = -hw; x <= hw; x++) body.dot(cx + x, U(o), jerseyAt(j, back ? -x : x, o, false, look.body.skin, back))
     body.dot(cx + hw, U(o), shade(body.get(cx + hw, U(o)), 0.2))
   }
   if (p.pattern === 'greaves') {
@@ -295,6 +299,7 @@ export function drawFigureLayers(look: Look, pose: Pose, g: number, opts: Figure
     for (const x of [-hw + 1 + Math.round((2 * hw - 2) / 3), -hw + 1 + Math.round((2 * (2 * hw - 2)) / 3)]) for (let o = 26; o <= 30; o++) body.dot(cx + x, U(o), shade(body.get(cx + x, U(o)), 0.3))
   }
   if (j.cape && back) body.poly([[cx - 9, U(45)], [cx + 9, U(45)], [cx + 12, U(20)], [cx - 12, U(20)]], hex(j.cape))
+  if (shop) drawCostumeFront(body, look, cx, U, back, pose)
 
   // ---- neck and head (a bobblehead's photo head goes on later, on a spring)
   const faceRx = female ? 10 : 11
@@ -334,8 +339,9 @@ export function drawFigureLayers(look: Look, pose: Pose, g: number, opts: Figure
   } else if (coach) coachHead(body, coach, hx, hy, faceRx, skin, hair, back)
   else {
     helmetShape(body, look.helmet, hx, hy, hair, back, pose)
-    // the minutes ladder's hat over the helmet, and a beard under the chin
+    // the minutes ladder's hat over the helmet (or a shop costume's own headgear), and a beard under the chin
     drawHatExtra(body, look, hx, hy)
+    if (shop) drawCostumeHat(body, look, hx, hy, back, pose)
     if (!back) drawFaceShape(body, look, hx, hy)
   }
   body.outline(NIGHT)
@@ -365,7 +371,9 @@ export function drawFigureLayers(look: Look, pose: Pose, g: number, opts: Figure
     if (!back && look.helmet.shape !== 'crested') eyewear(body, look.eyewear, hx, hy)
     // from behind, goggles show only their strap
     else if (back && look.eyewear.shape === 'goggles') body.rect(hx - faceRx, hy, faceRx * 2 + 1, 2, shade(hex(look.eyewear.frame), 0.2))
-    helmetDetails(body, look.helmet, hx, hy, back, hair, skin)
+    // a costume's hat or hood over the helmet keeps its vents and stripes under it
+    if (!costumeCoversHelmet(look)) helmetDetails(body, look.helmet, hx, hy, back, hair, skin)
+    if (shop) drawCostumeDetails(body, look, cx, U, hx, hy, back, pose)
   }
 
   // ---- arms, on a layer of their own so an arm across the body keeps its outline
@@ -390,13 +398,15 @@ export function drawFigureLayers(look: Look, pose: Pose, g: number, opts: Figure
       // a bronze bracer on the forearm
       arms.line(el[0] + (hand[0] - el[0]) * 0.3, el[1] + (hand[1] - el[1]) * 0.3, el[0] + (hand[0] - el[0]) * 0.75, el[1] + (hand[1] - el[1]) * 0.75, hex(j.base), 3)
     } else {
-      // the short sleeve, in the jersey's pattern
-      const sx = sh[0] + (el[0] - sh[0]) * 0.5
-      const sy = sh[1] + (el[1] - sh[1]) * 0.5
-      arms.line(sh[0], sh[1], sx, sy, WHITE, 4)
+      // the short sleeve, in the jersey's pattern (a shop costume's long sleeve, to the wrist)
+      const long = shop !== null && LONG_SLEEVES.has(shop)
+      const sx = long ? hand[0] : sh[0] + (el[0] - sh[0]) * 0.5
+      const sy = long ? hand[1] : sh[1] + (el[1] - sh[1]) * 0.5
+      if (long) arms.line(el[0], el[1], sx, sy, WHITE, 3)
+      arms.line(sh[0], sh[1], long ? el[0] : sx, long ? el[1] : sy, WHITE, 4)
       arms.each(
         (_x, _y, c) => c === WHITE >>> 0,
-        (x, y) => jerseyAt(j, (back ? -1 : 1) * (x - cx), g - y - lift, true, look.body.skin),
+        (x, y) => jerseyAt(j, (back ? -1 : 1) * (x - cx), g - y - lift, true, look.body.skin, back),
       )
     }
     if (pose1 === 'flex') arms.rect(Math.round(el[0] - side * 3), Math.round(el[1] - 3), 3, 2, skin)
@@ -939,7 +949,16 @@ export function drawAvatarScene(look: Look, pose: Pose, opts: SceneOptions): Art
   const pet = opts.pets === false || opts.face ? null : petLayers(look.pet, 'avatar', opts.t ?? 0, AVATAR_W, AVATAR_H)
   if (pet?.far) layHazed(art, pet.far, opts.night)
   // (the pet stands beside the avatar, never in a shop bike's basket or on its back seat, which carries a baguette)
-  if (opts.bike !== false) art.paste(drawBike(look.bike, GROUND))
+  if (opts.bike !== false) {
+    art.paste(drawBike(look.bike, GROUND))
+    // what a shop costume carries on the bike (a briefcase on a rack, a whisk in the cage)
+    if (!opts.face && shopCostume(look.jersey)) {
+      const kit = new Art(AVATAR_W, AVATAR_H)
+      drawCostumeBike(kit, look, CX, GROUND)
+      kit.outline(NIGHT)
+      art.paste(kit)
+    }
+  }
   drawShadow(art, pose.lift, GROUND)
   const turn = Math.abs(pose.turn) < 0.18 ? Math.sign(pose.turn || 1) * 0.18 : pose.turn
   const figure = drawFigure(look, { ...pose, armL: opts.bike === false && pose.armL === 'rest' ? 'down' : pose.armL }, GROUND - pose.lift, { back: turn < 0, face: opts.face })

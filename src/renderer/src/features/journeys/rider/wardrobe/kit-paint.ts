@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { COSTUME_PATTERNS, darken, GLOVES, type CostumePattern, type JerseyLook, type Look, type PantsLook } from '@core/wardrobe'
+import { COSTUME_PATTERNS, darken, GLOVES, shopCostume, type CostumePattern, type JerseyLook, type Look, type PantsLook } from '@core/wardrobe'
+import { COSTUME_LEGS, LONG_SLEEVES, SHOP_COSTUME_GLSL } from './costume-paints'
 
 // Paints the rider's body in a look. The model has no texture coordinates, so
 // each vertex gets its kit region from the bone that moves it most and its
@@ -246,12 +247,23 @@ export function jerseyPatternAt(p: { x: number; y: number; z: number }, j: Jerse
       const tip = flameTip(roundTorso(p))
       return h < tip * FLAMES.hot ? 2 : h < tip ? 1 : 0
     }
-    // the minutes ladder's costumes are their base colour in 3D for now (their own drawings come with the 3D extras)
+    // the costumes paint themselves (costumeGlsl): the minutes ladder's and the Hogbucks shop's (costume-paints.ts)
     case 'hivis':
     case 'hawaiian':
     case 'muscles':
     case 'tux':
     case 'surcoat':
+    case 'tourist':
+    case 'farmer':
+    case 'suit':
+    case 'banana':
+    case 'hotdog':
+    case 'dino':
+    case 'astro':
+    case 'jester':
+    case 'hogsuit':
+    case 'chef':
+    case 'lifeguard':
       return 0
   }
 }
@@ -276,6 +288,17 @@ const PATTERN_ID: Record<JerseyLook['pattern'], number> = {
   muscles: 0,
   tux: 0,
   surcoat: 0,
+  tourist: 0,
+  farmer: 0,
+  suit: 0,
+  banana: 0,
+  hotdog: 0,
+  dino: 0,
+  astro: 0,
+  jester: 0,
+  hogsuit: 0,
+  chef: 0,
+  lifeguard: 0,
 }
 /** The pattern's number in the shader. */
 export const patternId = (p: JerseyLook['pattern']): number => PATTERN_ID[p]
@@ -396,10 +419,13 @@ const COSTUME_GLSL: Record<CostumePattern, string> = {
     if (p.y > 0.99 && p.y < 1.03) return ${lin('#5a3a1e')};
     if (ax < 0.19 && abs(p.y - (1.16 + ax * 0.9)) < 0.03) return ${lin('#f2c230')};
     return ${lin('#7a1f2e')}; }`,
+  ...SHOP_COSTUME_GLSL,
 }
 
-/** The costume's paint, as GLSL: a `costume(vRest)` for the jersey's pixels, with the hash it scatters flowers by. */
-/** The costume's paint, as GLSL (the muscle suit painted in the rider's own skin, a shade darker for its lines). */
+/**
+ * The costume's paint, as GLSL: a `costume(vRest)` for the jersey's pixels, with the hash it scatters flowers by (the
+ * muscle suit and the lifeguard's bare arms painted in the rider's own skin, a shade darker for the suit's lines).
+ */
 export const costumeGlsl = (p: CostumePattern, skin = '#efb98f'): string =>
   `#define SKIN_TONE ${lin(skin)}\n#define SKIN_LINE ${lin(darken(skin, 0.82))}\nfloat jh(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n${COSTUME_GLSL[p]}`
 
@@ -412,13 +438,17 @@ export function paintLook(mesh: THREE.SkinnedMesh, look: Look, skin: string, opt
   const names = mesh.skeleton.bones.map((b) => b.name)
   const pants = look.pants
   const frame = opts.frame ?? null
+  // a shop costume paints the forearms too when its sleeves are long, and the legs when it covers them
+  const shop = shopCostume(look.jersey)
+  const sleeves = shop !== null && LONG_SLEEVES.has(shop)
+  const legs = shop !== null && COSTUME_LEGS.has(shop)
   const pal: Record<Region, THREE.Color> = {
     jersey: new THREE.Color(look.jersey.base),
     shorts: new THREE.Color(pants.base),
     skin: new THREE.Color(skin),
     gloves: new THREE.Color(pants.pattern === 'greaves' ? skin : GLOVES),
     // navy like the Pixel Road's: white ones read as bare feet on a rider standing
-    shoes: new THREE.Color(pants.pattern === 'greaves' ? pants.socks : '#1a2034'),
+    shoes: new THREE.Color(pants.pattern === 'greaves' ? pants.socks : (pants.shoes ?? '#1a2034')),
     socks: new THREE.Color(pants.socks),
   }
   const trim = new THREE.Color(pants.trim)
@@ -440,7 +470,8 @@ export function paintLook(mesh: THREE.SkinnedMesh, look: Look, skin: string, opt
     const region = regionOf(bone, p.y, pants.pattern)
     const c = hair && opts.hair && region === 'skin' && bone === 'Head' && hairAt(v, opts.hair.eyes, opts.hair.long, opts.hair.bald) ? hair : region === 'shorts' && pantsTrimAt(p, bone, pants.pattern) ? trim : pal[region]
     colors.set([c.r, c.g, c.b], i * 3)
-    jersey[i] = region === 'jersey' ? 1 : 0
+    const painted = region === 'jersey' || (sleeves && /^lowerarm/.test(bone)) || (legs && region !== 'shoes' && /^(thigh|calf|pelvis|root)/.test(bone))
+    jersey[i] = painted ? 1 : 0
   }
   g.setAttribute('color', new THREE.BufferAttribute(colors, 3))
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0 })
@@ -459,7 +490,7 @@ export function paintLook(mesh: THREE.SkinnedMesh, look: Look, skin: string, opt
         .replace('#include <common>', `#include <common>\n${dressed ? `varying vec3 vRest;\nvarying float vKitJersey;\n${costumeGlsl(dressed, skin)}` : GLSL}`)
         .replace('#include <color_fragment>', `#include <color_fragment>\nif (vKitJersey > 0.5) diffuseColor.rgb = ${dressed ? 'costume' : 'kitColour'}(vRest);`)
     }
-    mat.customProgramCacheKey = () => (dressed ? `crankhog-kit-costume-${dressed}${dressed === 'muscles' ? `-${skin}` : ''}` : 'crankhog-kit-jersey')
+    mat.customProgramCacheKey = () => (dressed ? `crankhog-kit-costume-${dressed}${dressed === 'muscles' || dressed === 'lifeguard' ? `-${skin}` : ''}` : 'crankhog-kit-jersey')
   }
   mesh.geometry = g
   mesh.material = mat
