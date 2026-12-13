@@ -38,13 +38,13 @@ const db: Db | null =
   url && key
     ? {
         async rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
-          const res = await fetch(`${url}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { ...serviceHeaders, 'content-type': 'application/json' }, body: JSON.stringify(args) })
+          const res = await fetch(`${url}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { ...serviceHeaders, 'content-type': 'application/json' }, body: JSON.stringify(args), signal: AbortSignal.timeout(10_000) })
           if (!res.ok) throw new Error(`${fn}: ${res.status}`)
           const text = await res.text()
           return (text ? JSON.parse(text) : null) as T
         },
         async user(jwt: string): Promise<string | null> {
-          const res = await fetch(`${url}/auth/v1/user`, { headers: { apikey: key, authorization: `Bearer ${jwt}` } })
+          const res = await fetch(`${url}/auth/v1/user`, { headers: { apikey: key, authorization: `Bearer ${jwt}` }, signal: AbortSignal.timeout(10_000) })
           if (!res.ok) return null
           const u = (await res.json()) as { id?: unknown }
           return typeof u.id === 'string' ? u.id : null

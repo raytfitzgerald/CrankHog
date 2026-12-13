@@ -118,15 +118,14 @@ create trigger strava_pending_after_delete
   after delete on public.strava_pending
   for each row execute function public.strava_pending_after_delete();
 
--- Sign-ins over an hour old that never got as far as Strava go, and counts from before yesterday. A parked one (the
--- rider approved on Strava's page, so they hold one of the app's places) is left for the function to revoke at
--- Strava first (strava_stale_parked), unless it's a day old: then it goes regardless.
+-- Sign-ins over an hour old go, finished or not, with any tokens parked under them, and counts from before
+-- yesterday. A parked sign-in nobody finished is never revoked at Strava: Strava keeps one connection per athlete per
+-- app, so revoking it could end a connection the athlete already has (their Mac's, or this account's); it holds one of
+-- the app's places until the athlete connects again or removes CrankHog on Strava.
 create function public.strava_prune()
 returns void
 language sql security definer set search_path = '' as $$
-  delete from public.strava_pending
-   where (parked_at is null and created_at < now() - interval '1 hour')
-      or created_at < now() - interval '1 day';
+  delete from public.strava_pending where created_at < now() - interval '1 hour';
   delete from public.strava_usage where day < (now() at time zone 'utc')::date - 1;
   delete from public.strava_app_usage where at < now() - interval '2 days';
 $$;
@@ -213,10 +212,9 @@ begin
 end $$;
 
 -- The rider's app finishing a sign-in with the claim its browser was given: 'ok', 'mismatch' (started by
--- another CrankHog account: the sign-in is dropped, with its refresh token handed back for the function to revoke
--- at Strava, so the athlete doesn't keep a place) or 'expired'.
+-- another CrankHog account: the sign-in is dropped, its tokens forgotten, never revoked) or 'expired'.
 create function public.strava_finish(p_user uuid, p_claim_hash text)
-returns table (outcome text, dropped_refresh text)
+returns text
 language plpgsql security definer set search_path = '' as $$
 declare
   p public.strava_pending%rowtype;
@@ -228,20 +226,17 @@ begin
    where claim_hash = p_claim_hash and parked_at > now() - interval '30 minutes'
    for update;
   if not found then
-    return query select 'expired'::text, null::text;
-    return;
+    return 'expired';
+  end if;
+  if p.user_id <> p_user then
+    delete from public.strava_pending where state = p.state;
+    return 'mismatch';
   end if;
   select s.decrypted_secret into access from vault.decrypted_secrets s where s.name = 'strava/pending/' || p.state || '/access';
   select s.decrypted_secret into refresh from vault.decrypted_secrets s where s.name = 'strava/pending/' || p.state || '/refresh';
-  if p.user_id <> p_user then
-    delete from public.strava_pending where state = p.state;
-    return query select 'mismatch'::text, refresh;
-    return;
-  end if;
   if access is null or refresh is null then
     delete from public.strava_pending where state = p.state;
-    return query select 'expired'::text, refresh;
-    return;
+    return 'expired';
   end if;
   perform public.strava_put_secret('strava/' || p_user::text || '/access', access);
   perform public.strava_put_secret('strava/' || p_user::text || '/refresh', refresh);
@@ -256,27 +251,8 @@ begin
         refresh_lock_owner = null,
         updated_at = now();
   delete from public.strava_pending where state = p.state;
-  return query select 'ok'::text, null::text;
+  return 'ok';
 end $$;
-
--- Parked sign-ins nobody finished within 30 minutes, with their refresh tokens, for the function to revoke at Strava
--- before dropping them (strava_drop_pending): the athlete approved on Strava's page, so each holds one of the app's
--- places until Strava is told.
-create function public.strava_stale_parked(p_limit integer)
-returns table (state text, refresh text)
-language sql stable security definer set search_path = '' as $$
-  select p.state, (select s.decrypted_secret from vault.decrypted_secrets s where s.name = 'strava/pending/' || p.state || '/refresh')
-    from public.strava_pending p
-   where p.parked_at is not null and p.parked_at < now() - interval '30 minutes'
-   order by p.parked_at
-   limit least(greatest(p_limit, 1), 50);
-$$;
-
-create function public.strava_drop_pending(p_states text[])
-returns void
-language sql security definer set search_path = '' as $$
-  delete from public.strava_pending where state = any (p_states);
-$$;
 
 create function public.strava_tokens(p_user uuid)
 returns table (athlete_id bigint, athlete_name text, access text, refresh text, access_expires_at timestamptz)
@@ -362,8 +338,6 @@ revoke execute on function public.strava_begin(uuid, text, text) from public, an
 revoke execute on function public.strava_take(text) from public, anon, authenticated;
 revoke execute on function public.strava_park(text, bigint, text, text, text, text, timestamptz) from public, anon, authenticated;
 revoke execute on function public.strava_finish(uuid, text) from public, anon, authenticated;
-revoke execute on function public.strava_stale_parked(integer) from public, anon, authenticated;
-revoke execute on function public.strava_drop_pending(text[]) from public, anon, authenticated;
 revoke execute on function public.strava_tokens(uuid) from public, anon, authenticated;
 revoke execute on function public.strava_save_tokens(uuid, text, text, timestamptz, text) from public, anon, authenticated;
 revoke execute on function public.strava_lock_refresh(uuid, integer, text) from public, anon, authenticated;
@@ -377,8 +351,6 @@ grant execute on function public.strava_begin(uuid, text, text) to service_role;
 grant execute on function public.strava_take(text) to service_role;
 grant execute on function public.strava_park(text, bigint, text, text, text, text, timestamptz) to service_role;
 grant execute on function public.strava_finish(uuid, text) to service_role;
-grant execute on function public.strava_stale_parked(integer) to service_role;
-grant execute on function public.strava_drop_pending(text[]) to service_role;
 grant execute on function public.strava_tokens(uuid) to service_role;
 grant execute on function public.strava_save_tokens(uuid, text, text, timestamptz, text) to service_role;
 grant execute on function public.strava_lock_refresh(uuid, integer, text) to service_role;

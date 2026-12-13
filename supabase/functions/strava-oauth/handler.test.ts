@@ -208,50 +208,33 @@ describe('strava-oauth: signing in through a CrankHog account', () => {
   })
 
   it('finishes only with a claim CrankHog gave, for the account that started it', async () => {
-    const { db, calls } = fakeDb({ strava_finish: [{ outcome: 'ok', dropped_refresh: null }], strava_tokens: [{ athlete_id: 42, athlete_name: 'Ray F', access: 'a', refresh: 'r', access_expires_at: null }] })
+    const { db, calls } = fakeDb({ strava_finish: 'ok', strava_tokens: [{ athlete_id: 42, athlete_name: 'Ray F', access: 'a', refresh: 'r', access_expires_at: null }] })
     const res = await handle(post({ op: 'finish', claim: 'abcde-fghjk' }), deps({ db }))
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ connected: true, athleteName: 'Ray F' })
     expect(calls.find((c) => c.fn === 'strava_finish')!.args).toEqual({ p_user: 'user-ray', p_claim_hash: await sha256Hex('ABCDEFGHJK') })
 
-    const run = async (status: string) => (await handle(post({ op: 'finish', claim: 'ABCDEFGHJK' }), deps({ db: fakeDb({ strava_finish: [{ outcome: status, dropped_refresh: null }] }).db }))).status
+    const run = async (status: string) => (await handle(post({ op: 'finish', claim: 'ABCDEFGHJK' }), deps({ db: fakeDb({ strava_finish: status }).db }))).status
     expect(await run('mismatch')).toBe(403)
     expect(await run('expired')).toBe(410)
     expect((await handle(post({ op: 'finish', claim: 'ABC' }), deps({ db }))).status).toBe(400)
     expect((await handle(post({ op: 'finish', claim: 'ABCDEFGHI1' }), deps({ db }))).status).toBe(400)
   })
 
-  it("tells Strava when a sign-in is dropped, so the athlete doesn't keep one of the app's places", async () => {
-    // another account's claim: the parked token comes back to be revoked
+  it("never revokes a sign-in it drops, nor an athlete replaced by another: Strava keeps one connection per athlete, and it may be live elsewhere", async () => {
     const s = fakeStrava(() => new Response(null, { status: 200 }))
-    const mismatch = fakeDb({ strava_finish: [{ outcome: 'mismatch', dropped_refresh: 'parked-r' }], strava_tokens: [] })
-    expect((await handle(post({ op: 'finish', claim: 'ABCDEFGHJK' }), deps({ db: mismatch.db, fetch: s.fetchImpl }))).status).toBe(403)
-    expect(s.calls.map((c) => String(c.init.body))).toEqual(['token=parked-r'])
-
-    // sign-ins parked and never finished are revoked before they're dropped; one Strava couldn't take waits
-    const s2 = fakeStrava((c) => (String(c.init.body) === 'token=r-down' ? new Response(null, { status: 503 }) : new Response(null, { status: 200 })))
-    const stale = fakeDb({
-      strava_begin: 'ok',
-      strava_stale_parked: [
-        { state: 'a'.repeat(32), refresh: 'r-old' },
-        { state: 'b'.repeat(32), refresh: 'r-down' },
-        { state: 'c'.repeat(32), refresh: null },
-      ],
-    })
-    expect((await handle(post({ op: 'start', client: 'web' }), deps({ db: stale.db, fetch: s2.fetchImpl }))).status).toBe(200)
-    expect(s2.calls.map((c) => String(c.init.body))).toEqual(['token=r-old', 'token=r-down'])
-    expect(stale.calls.find((c) => c.fn === 'strava_drop_pending')!.args).toEqual({ p_states: ['a'.repeat(32), 'c'.repeat(32)] })
-  })
-
-  it('tells Strava the old athlete is done when another one connects in its place', async () => {
+    // another account's claim
+    expect((await handle(post({ op: 'finish', claim: 'ABCDEFGHJK' }), deps({ db: fakeDb({ strava_finish: 'mismatch' }).db, fetch: s.fetchImpl }))).status).toBe(403)
+    // another athlete in place of the one before
     let finished = false
     const { db } = fakeDb({
-      strava_finish: () => ((finished = true), [{ outcome: 'ok', dropped_refresh: null }]),
+      strava_finish: () => ((finished = true), 'ok'),
       strava_tokens: () => [finished ? { athlete_id: 7, athlete_name: 'New', access: 'a2', refresh: 'r2', access_expires_at: null } : { athlete_id: 42, athlete_name: 'Old', access: 'a1', refresh: 'old-r', access_expires_at: null }],
     })
-    const s = fakeStrava(() => new Response(null, { status: 200 }))
     expect((await handle(post({ op: 'finish', claim: 'ABCDEFGHJK' }), deps({ db, fetch: s.fetchImpl }))).status).toBe(200)
-    expect(s.calls.map((c) => [c.url, String(c.init.body)])).toEqual([[urls.revoke, 'token=old-r']])
+    // a sign-in's start never reaches Strava either
+    expect((await handle(post({ op: 'start', client: 'web' }), deps({ db: fakeDb({ strava_begin: 'ok' }).db, fetch: s.fetchImpl }))).status).toBe(200)
+    expect(s.calls).toHaveLength(0)
   })
 })
 
@@ -438,6 +421,11 @@ describe('strava-oauth: uploads through the account', () => {
 
   it("keeps the web and iPhone apps' riders together to a share of the app's limits, and says when to try again", async () => {
     const s = fakeStrava(() => Response.json({}))
+    // a rider with no Strava connection never spends what everyone shares
+    const unconnected = fakeDb({ strava_count: true, strava_count_app: true, strava_tokens: [] })
+    expect((await handle(uploadReq(), deps({ db: unconnected.db, fetch: s.fetchImpl }))).status).toBe(409)
+    expect((await handle(post({ op: 'uploadStatus', id: '9001' }), deps({ db: unconnected.db, fetch: s.fetchImpl }))).status).toBe(409)
+    expect(unconnected.calls.map((c) => c.fn)).not.toContain('strava_count_app')
     const full = fakeDb({ strava_count: true, strava_count_app: false, strava_tokens: [freshRow()] })
     const r1 = await handle(uploadReq(), deps({ db: full.db, fetch: s.fetchImpl }))
     expect(r1.status).toBe(429)

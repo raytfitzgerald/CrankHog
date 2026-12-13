@@ -211,7 +211,6 @@ async function start(user: string, client: unknown, deps: Deps): Promise<string 
   const state = randomToken(24)
   const from = client === 'web' || client === 'ios' ? client : null
   const begun = await db!.rpc<string>('strava_begin', { p_user: user, p_state: state, p_client: from })
-  await sweepParked(deps).catch(() => undefined)
   if (begun === 'too-many') return null
   const q = new URLSearchParams({
     client_id: app!.clientId,
@@ -226,22 +225,17 @@ async function start(user: string, client: unknown, deps: Deps): Promise<string 
 
 /**
  * Links the Strava account a callback parked, for the CrankHog account that started the sign-in, with the claim the
- * finishing browser was handed. Any other account presenting it ends the sign-in. Connecting another Strava athlete in
- * place of the one before tells Strava the old one is done, so it doesn't keep a place among the app's riders.
+ * finishing browser was handed. Any other account presenting it ends the sign-in.
  */
 async function finish(user: string, claim: unknown, deps: Deps): Promise<Response> {
   const { db } = deps
   const code = typeof claim === 'string' ? claim.toUpperCase().replace(/[^A-Z0-9]/g, '') : ''
   if (!new RegExp(`^[${CLAIM_ALPHABET}]{${CLAIM_LENGTH}}$`).test(code)) return json(400, { message: 'That code isn’t one CrankHog gave' })
-  const before = await readTokens(user, db!)
-  const row = (await db!.rpc<{ outcome: string; dropped_refresh: string | null }[]>('strava_finish', { p_user: user, p_claim_hash: await sha256Hex(code) }))?.[0]
-  const status = row?.outcome ?? 'expired'
-  // a sign-in dropped here (another account's, or gone stale) still holds one of the app's places at Strava until it's told
-  if (row?.dropped_refresh) await revoke(row.dropped_refresh, deps).catch(() => undefined)
-  await sweepParked(deps).catch(() => undefined)
+  // a sign-in dropped here (another account's) is forgotten, never revoked: Strava keeps one connection per athlete per
+  // app, so revoking could end one the athlete has already, on their Mac or here; and so is an athlete replaced by another
+  const status = await db!.rpc<string>('strava_finish', { p_user: user, p_claim_hash: await sha256Hex(code) })
   if (status === 'ok') {
     const now = await readTokens(user, db!)
-    if (before?.refresh && before.athlete_id !== now?.athlete_id) await revoke(before.refresh, deps).catch(() => undefined)
     return json(200, { connected: true, athleteName: now?.athlete_name ?? null })
   }
   if (status === 'mismatch') return json(403, { message: 'This Strava sign-in was started from another CrankHog account, so it wasn’t connected here. Connect from your own Settings → Connections' })
@@ -261,21 +255,6 @@ async function disconnect(user: string, deps: Deps): Promise<{ connected: false;
   }
   await db!.rpc('strava_unlink', { p_user: user })
   return { connected: false, strava }
-}
-
-/**
- * Parked sign-ins nobody finished (the rider approved on Strava's page, then never came back to CrankHog, or the
- * claim ran out): each holds one of the app's places at Strava, so Strava is told before they go. A few at a time, on
- * each sign-in's start and finish; one Strava can't be reached for is tried again next time, and the database drops it
- * regardless after a day (strava_prune).
- */
-async function sweepParked(deps: Deps): Promise<void> {
-  const stale = (await deps.db!.rpc<{ state: string; refresh: string | null }[]>('strava_stale_parked', { p_limit: 5 })) ?? []
-  const told: string[] = []
-  for (const p of stale) {
-    if (!p.refresh || (await revoke(p.refresh, deps).catch(() => false))) told.push(p.state)
-  }
-  if (told.length > 0) await deps.db!.rpc('strava_drop_pending', { p_states: told })
 }
 
 /** Strava's revoke (its recommended disconnect): true once it's done, or the token was already no good. */
@@ -351,10 +330,11 @@ async function upload(user: string, u: { bytes: Uint8Array<ArrayBuffer>; fileNam
   const f = deps.fetch ?? fetch
   if (!(await db!.rpc<boolean>('strava_count', { p_user: user, p_kind: 'upload', p_max: DAILY.upload })))
     return json(429, { message: `That’s ${DAILY.upload} rides sent to Strava today, the most for one rider: the rest go tomorrow` }, { 'retry-after': '3600' })
-  if (!(await db!.rpc<boolean>('strava_count_app', { p_kind: 'upload', p_per_15m: APP_SHARE.upload.per15m, p_per_day: APP_SHARE.upload.perDay })))
-    return json(429, { message: 'Lots of CrankHog riders are sending rides to Strava just now: yours goes in a few minutes' }, { 'retry-after': String(toNextWindow((deps.now ?? Date.now)())) })
   const token = await accessToken(user, deps)
   if (typeof token !== 'string') return token
+  // the share all riders have together is spent only by a rider with a Strava connection, right before Strava's asked
+  if (!(await db!.rpc<boolean>('strava_count_app', { p_kind: 'upload', p_per_15m: APP_SHARE.upload.per15m, p_per_day: APP_SHARE.upload.perDay })))
+    return json(429, { message: 'Lots of CrankHog riders are sending rides to Strava just now: yours goes in a few minutes' }, { 'retry-after': String(toNextWindow((deps.now ?? Date.now)())) })
   const form = new FormData()
   form.set('file', new Blob([bytes], { type: 'application/octet-stream' }), safeFileName(fileName))
   form.set('data_type', 'fit')
@@ -377,10 +357,10 @@ async function uploadStatus(user: string, id: unknown, deps: Deps): Promise<Resp
   const f = deps.fetch ?? fetch
   if (!(await db!.rpc<boolean>('strava_count', { p_user: user, p_kind: 'status', p_max: DAILY.status })))
     return json(429, { message: 'CrankHog has asked Strava about your uploads a lot today: it’ll be on Strava, look there' }, { 'retry-after': '3600' })
-  if (!(await db!.rpc<boolean>('strava_count_app', { p_kind: 'status', p_per_15m: APP_SHARE.status.per15m, p_per_day: APP_SHARE.status.perDay })))
-    return json(429, { message: 'Strava is busy with CrankHog’s riders just now: CrankHog looks again in a few minutes' }, { 'retry-after': String(toNextWindow((deps.now ?? Date.now)())) })
   const token = await accessToken(user, deps)
   if (typeof token !== 'string') return token
+  if (!(await db!.rpc<boolean>('strava_count_app', { p_kind: 'status', p_per_15m: APP_SHARE.status.per15m, p_per_day: APP_SHARE.status.perDay })))
+    return json(429, { message: 'Strava is busy with CrankHog’s riders just now: CrankHog looks again in a few minutes' }, { 'retry-after': String(toNextWindow((deps.now ?? Date.now)())) })
   const res = await f(`${urls.api}/uploads/${sid}`, timed({ headers: { authorization: `Bearer ${token}` } }))
   if (!res.ok) return stravaRefused(res, user, deps)
   return json(200, uploadOnly(await res.json()))
@@ -517,7 +497,11 @@ async function saveTokens(user: string, t: FreshTokens, previous: string, db: Db
         (await db.rpc<boolean>('strava_save_tokens', { p_user: user, p_access: t.access_token, p_refresh: t.refresh, p_access_expires: new Date(t.expires_at * 1000).toISOString(), p_previous: previous })) === true
       )
     } catch (e) {
-      if (i >= 2) throw e
+      if (i >= 2) {
+        // Strava has turned the old refresh token over and the new one couldn't be written: the rider will have to connect again
+        console.error('[strava] a refreshed token pair could not be kept after 3 tries; the rider will need to connect again')
+        throw e
+      }
     }
   }
 }
