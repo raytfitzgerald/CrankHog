@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CrankHogBridge } from '@shared/ipc/contract'
 import type { ScheduledWorkout } from '@core/workout/schedule'
 import { db } from '../db/db'
-import { autoSendWeek, followGarmin, followGarminEdits, garminDayParts, sendDayToGarmin, sendToGarmin } from './garmin-push'
+import { autoSendWeek, followGarmin, followGarminEdits, garminDayParts, retryRemovals, sendDayToGarmin, sendToGarmin } from './garmin-push'
 import { GARMIN_AUTOSEND_KEY, setGarminConsent } from './garmin-consent'
 
 const invoke = vi.fn()
@@ -156,6 +156,21 @@ describe('a day as one multisport workout', () => {
       ['CYCLING', '2026-12-20', undefined],
       ['RUNNING', '2026-12-21', undefined],
     ])
+  })
+
+  // the review: offline, the break-up cleared the parts' ids though the multisport stayed on the watch
+  it('keeps Garmin’s copy of a broken-up multisport on a list when it can’t be removed, and removes it later', async () => {
+    await db().schedule.bulkPut([{ ...ride, garminWorkoutId: 42 }, { ...brickRun, garminWorkoutId: 42, date: '2026-12-21' }])
+    invoke.mockImplementation(async (_c: string, req: { op: string }) => {
+      if (req.op === 'removeWorkout') return { ok: false, error: 'offline' }
+      if (req.op === 'sendWorkout') return { ok: true, data: { workoutId: 50 } }
+      return { ok: true, data: { connected: true, permissions: ['WORKOUT_IMPORT'], connectedAt: 0 } }
+    })
+    await followGarmin({ moved: [{ entryId: 'run', workoutId: 42 }], removed: [] })
+    expect((await db().kv.get('garmin.workouts.removeLater'))?.value).toEqual([{ workoutId: 42, key: 'e1,run' }])
+    invoke.mockImplementation(async () => ({ ok: true, data: { removed: true } }))
+    expect(await retryRemovals()).toBe(1)
+    expect(await db().kv.get('garmin.workouts.removeLater')).toBeUndefined()
   })
 
   it('sends what’s left together when a part goes and two sports stay', async () => {

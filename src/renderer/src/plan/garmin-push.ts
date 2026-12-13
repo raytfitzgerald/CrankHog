@@ -221,7 +221,10 @@ export async function followGarmin(changes: GarminChanges): Promise<void> {
       const key = held.length > 1 ? togetherKey(held) : (held[0]?.id ?? changes.removed.find((r) => r.workoutId === id)?.entryId)
       await garmin({ op: 'removeWorkout', workoutId: id, ...(key ? { key } : {}) })
     } catch {
-      // offline, or disconnected: the next send catches up
+      // offline, or disconnected: Garmin's copy is kept on a list and removed later (runGarminSends), so a multisport
+      // broken up here never stays on the watch beside its parts sent again
+      const held = parts.get(id) ?? []
+      await removeLater(id, held.length > 1 ? togetherKey(held) : (held[0]?.id ?? changes.removed.find((r) => r.workoutId === id)?.entryId))
     }
   }
   // nothing holds a removed workout any more, so the sends below go fresh
@@ -307,8 +310,35 @@ export async function autoSendWeek(now = Date.now()): Promise<number> {
 const AUTO_SEND_EVERY_MS = 30 * 60_000
 let autoRunning: Promise<number> | null = null
 /** Send my week now (it was just turned on, say), unless a run is under way. Sent sessions that were edited go again too. */
+/** Garmin workouts a move or removal couldn't take out of Garmin Connect at the time (offline): removed on the next run. */
+export const REMOVE_LATER_KEY = 'garmin.workouts.removeLater'
+
+async function removeLater(workoutId: number, key: string | undefined): Promise<void> {
+  const list = ((await db().kv.get(REMOVE_LATER_KEY))?.value as { workoutId: number; key?: string }[] | undefined) ?? []
+  if (!list.some((x) => x.workoutId === workoutId)) await db().kv.put({ key: REMOVE_LATER_KEY, value: [...list, { workoutId, ...(key ? { key } : {}) }] })
+}
+
+/** Takes out of Garmin Connect what couldn't be removed before. Returns how many went; the rest wait for the next run. */
+export async function retryRemovals(): Promise<number> {
+  const list = ((await db().kv.get(REMOVE_LATER_KEY))?.value as { workoutId: number; key?: string }[] | undefined) ?? []
+  if (list.length === 0) return 0
+  const left: typeof list = []
+  for (const x of list) {
+    try {
+      await garmin({ op: 'removeWorkout', workoutId: x.workoutId, ...(x.key ? { key: x.key } : {}) })
+    } catch {
+      left.push(x)
+    }
+  }
+  if (left.length > 0) await db().kv.put({ key: REMOVE_LATER_KEY, value: left })
+  else await db().kv.delete(REMOVE_LATER_KEY)
+  return list.length - left.length
+}
+
 export function runGarminSends(): Promise<number> {
-  autoRunning ??= Promise.all([autoSendWeek().catch(() => 0), followGarminEdits().catch(() => 0)])
+  autoRunning ??= retryRemovals()
+    .catch(() => 0)
+    .then(() => Promise.all([autoSendWeek().catch(() => 0), followGarminEdits().catch(() => 0)]))
     .then(([a, b]) => a + b)
     .finally(() => {
       autoRunning = null
