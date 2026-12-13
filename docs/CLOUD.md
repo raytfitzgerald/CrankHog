@@ -150,6 +150,35 @@ A rider's user id, from their email: `select id from auth.users where email = '<
 
 The functions only run in the SQL editor (as `postgres`); no rider can call them. The report email needs `notify.resend_key` in Vault, like the new-rider email; without it, reports are still stored and hidden, but no email goes out, so check the query above.
 
+## Usage stats
+
+How signed-in riders use the app, so updates go where riders are (December 2026, migration `*_usage_stats.sql`). Only the project owner can read them, in the [SQL editor](https://supabase.com/dashboard/project/_/sql/new):
+
+```sql
+select * from stats.overview;                                  -- the headline numbers
+select * from stats.screens;                                   -- which screens and tabs riders open
+select * from stats.events;                                    -- every event, last 7 and 30 days
+select * from stats.event_props where name = 'ride.start';     -- ride views, workouts, journeys
+select * from stats.spending;                                  -- what Hogbucks are spent on, by item
+select * from stats.shop;                                      -- each shop item: owners, buys, lookers
+select * from stats.worn;                                      -- what riders wear now, slot by slot
+select * from stats.dares;                                     -- dares each week, by item and how they went
+select * from stats.watch;                                     -- watch-alongs each week: joins, minutes, cheers
+select * from stats.hogbucks_weekly;                           -- Hogbucks in and out each week, by kind
+select * from stats.daily;                                     -- riders a day, by platform
+select * from stats.versions;                                  -- which versions riders are on
+select * from stats.sittings;                                  -- how long a sitting lasts
+```
+
+- **What's recorded.** `usage_events`: one row per thing a rider did, tied to their account: a name, a few short ids, numbers or yes/no (`props`, 512 bytes at most), the platform, the app's version and the launch (`session`). The apps send screens opened (the route's pattern, never an id in it, and its tab) and the actions in `src/core/usage/usage-events.ts`: `app.open`, `ride.start` (the ride view, workout or not, journey or route, a shipped journey's id), `ride.end` (minutes), `ride.view`, `wardrobe.wear` (slot and item), `shop.look` (item) and `coach.chat` (the coach's id; a rider's own coach is `custom`). The database records watch-alongs itself, by triggers on `watch_guests` and `watch_cheers` (`watch.join`, `watch.left` with the seconds stayed, `watch.cheer` with `emote` or `words`), so riders on versions from before usage stats count too. Never a ride's numbers, never words anyone wrote, never a name or another rider's id. Hogbucks, the shop, dares and what riders wear need no events: the views read `hogbucks_ledger`, `hogbucks_owned`, `hogbucks_dares` and `profiles.avatar` directly.
+- **How it's sent.** `src/renderer/src/usage/track.ts` keeps events in memory (the newest 200) and sends them every 30 seconds and when the page is hidden, 50 a call, through `usage_track` on the `community` channel. Only release builds with real devices send; development builds and simulated rides never do. A database without `usage_track` is left alone for 30 minutes.
+- **The rider's switch.** Settings → Account → Share how you use CrankHog (on by default). It lives in the database (`usage_prefs`, through `usage_set` and `usage_on`), so it holds for every device and for the triggers. Off, nothing more is recorded; what's already there stays until it ages out or the account goes.
+- **Limits.** 50 events a call, 3,000 a rider a day. An event the database can't keep (a bad name or props) is skipped, never an error. A time more than 3 days off is taken as now.
+- **Kept** 400 days (pg_cron's `usage-sweep`, nightly), and deleted with the account.
+- **Adding an event.** Name it in `USAGE_EVENTS` with the props it may carry, call `track()` where it happens, and say what it records here and on the site's privacy page. No migration is needed: the database takes any name that's lowercase words with dots.
+- **App Store.** Usage stats are "Product Interaction" data, linked to the rider, used for analytics, not tracking, in App Store Connect's privacy answers.
+- **Live check:** `CRANKHOG_LIVE_SUPABASE=1 npx vitest run src/cloud/usage.live.test.ts`.
+
 ## Free tier: what fits
 
 Measured on Ray's Mac: about 30 KB in the database per ride, and about 0.6 MB in Storage per ride (recording ~100–150 KB per hour, FIT ~100 KB, two ride pictures ~380 KB).
