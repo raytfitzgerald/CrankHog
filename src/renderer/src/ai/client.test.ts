@@ -46,6 +46,13 @@ describe('Garmin data and the AI', () => {
     forgetGarminHealth()
     expect(JSON.parse(await coachContext()).recovery).toBeFalsy()
     expect(JSON.parse(await coachContext(Date.now(), undefined, undefined, { garmin: true })).recovery?.nights?.[0]).toMatchObject({ hrv: 61 })
+    // Health turned off in Garmin Connect: what was read a moment ago shows no more
+    window.crankhog = {
+      invoke: async (_c: string, req: { op: string }) => (req.op === 'status' ? { ok: true, data: { connected: true, permissions: ['ACTIVITY_EXPORT'], connectedAt: 0 } } : { ok: false, error: 'no' }),
+      on: () => () => undefined,
+      send: () => undefined,
+    } as never
+    expect(JSON.parse(await coachContext(Date.now(), undefined, undefined, { garmin: true })).recovery).toBeFalsy()
   })
 
   it('marks nothing done from a Garmin activity for a coach card without the say-so', async () => {
