@@ -56,7 +56,8 @@ test('Settings: Connect with Strava goes through CrankHog’s app, with no API a
   const connect = page.getByTestId('strava-connect')
   // Strava's own button is an image: its name is the image's alt text
   await expect(connect).toHaveAccessibleName('Connect with Strava')
-  await expect(page.getByPlaceholder('123456')).toHaveCount(0) // the rider's own app is folded away
+  await expect(page.getByPlaceholder('123456')).toHaveCount(0) // no API app boxes
+  await expect(page.getByTestId('strava-own-app')).toHaveCount(0) // nor the way to them, until Strava turns CrankHog's app away
   await connect.scrollIntoViewIfNeeded()
   await page.screenshot({ path: test.info().outputPath('strava-connect.png') })
 
