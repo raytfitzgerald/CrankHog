@@ -545,7 +545,7 @@ export function wireLine(name: string, d: { boltsPassed: number; passed: number;
 export interface DareAsk {
   name: string
   /** The rider's dares (core/community/watch.ts DareRoom); null from an app without them. */
-  room: { open: boolean; shield: ShieldReason | null; offer: readonly string[]; line: readonly unknown[]; mode?: string } | null
+  room: { open: boolean; shield: ShieldReason | null; offer: readonly string[]; line: readonly unknown[]; mode?: string; staked?: boolean } | null
   /** The rider's Dares mode, as far as the hello says: false when gifts and pranks are off. */
   takes: boolean
   balance: number | null
@@ -566,6 +566,8 @@ export function dareProblem(item: LineItem, stake: number, a: DareAsk): string |
   const gift = item === 'gift-tailwind'
   if (a.room.mode === 'off') return `${a.name} has dares turned off.`
   if (!gift && a.room.mode === 'pranks') return `${a.name} takes gifts and pranks, not dares.`
+  // the rider stakes as much as the sender, so they meet the same bar (a made-up friend could lose to the main account)
+  if (!gift && a.room.staked === false) return `${a.name} can’t take dares yet: they need ${DARE_SENDER_EARNED.toLocaleString('en-US')} Hogbucks trained. Gifts and pranks still land.`
   if (!gift && !a.room.open && !a.room.shield) return `Dares open once ${a.name} waves.`
   if (!gift && a.room.shield) return SHIELD_WORDS[a.room.shield].replace('Shields up', `${a.name}’s shields are up`).replace(' your ', ' their ')
   if (!a.room.offer.includes(item)) return `That doesn’t fit how ${a.name} is riding right now.`

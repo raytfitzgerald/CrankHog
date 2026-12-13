@@ -9,8 +9,10 @@
 --   fail and the sender gets theirs back plus the same again from the rider.
 --   Winnings are their own rows (`dare_won`, never `earned`: the lifetime meter
 --   is minutes trained only), stakes come back as `stake_back`, and what's lost
---   goes as `dare_lost` against the stake that came back, so a balance never
---   goes below zero from a dare.
+--   goes as `dare_lost` against the stake that came back. A stake is held only
+--   from a piggy bank that has it, with nothing owed for a deleted workout, so a
+--   dare never takes a balance below zero; what a deleted workout still owes
+--   (`owed`) is paid off first from any stake or winnings that come back.
 -- - hogbucks_dare bounds every dare itself, whatever the app says:
 --   - the sender is a guest of the rider's room as it is now (watch_guest),
 --     and the rider is riding now with Dares at After I wave or Anytime (Off and
@@ -26,9 +28,11 @@
 --     of the rider's dares in any ten minutes stays inside their budget (0 to 3
 --     minutes, 60 s by default);
 --   - the price is the list's (the price the sender saw must be the list's);
---   - made-up friends can't pool Hogbucks through dares the rider "passes":
---     only a sender with 1,000 earned on their lifetime meter and an account a
---     week old may dare or chip into a storm, and nobody takes more than 1,500
+--   - made-up friends can't pool Hogbucks through dares, whichever side "loses":
+--     both sides of a staked dare (the sender, and the rider, who stakes as
+--     much) need 1,000 earned on their lifetime meter and an account a week old
+--     (a rider short of it still gets gifts and pranks, never a staked dare; the
+--     same for a storm's watchers and its rider), and nobody takes more than 1,500
 --     a UTC day from other riders, dares and bets together (`dare_won` and
 --     the bets PR's `win` rows: one shared cap; past it a dare's stakes go back
 --     instead; a transfer guard only: nothing about it touches what anyone
@@ -63,7 +67,15 @@
 -- - The dares table is read only through these functions (hogbucks_dares_mine).
 -- - As a ride ends, its dares make a highlight on the rider's crews' wires when
 --   there's something to tell (hogbucks_dare_wire: "Dana grounded three bolts."),
---   counted from the dares table itself.
+--   counted from the dares table itself, once a ride, only while the rider
+--   shares rides and isn't held back.
+-- - A deleted account never strands anyone's stake: a dare whose rider goes
+--   (the row goes with them) gives every other stake back first (a trigger), a
+--   dare whose sender went is called off, and a storm whose pool lost a
+--   watcher's chip-in plays for nothing, everything back.
+-- - Locks: every party's, least first. Settling what's been left too long only
+--   ever tries a lock (it skips a dare whose people are busy; a later call
+--   settles it) and runs before anything else is locked.
 -- Run once over the schema; it can run again safely.
 
 -- PR 3 defines what may be wagered: fail loudly without it
@@ -272,6 +284,15 @@ begin
   if not found or d.status not in ('pool', 'held', 'running') then
     return coalesce(d.detail, '{}'::jsonb);
   end if;
+  -- a sender whose account has gone took their stake with them: nobody can win it, so it's called off (the rider's back)
+  if d.item not in ('counter-storm', 'gift-tailwind') and d.sender is null and p_status in ('passed', 'failed', 'reflected') then
+    p_status := 'void';
+  end if;
+  -- a storm whose pool lost a watcher's chip-in (their account gone) can't pay out from the whole stake: it plays for nothing
+  if d.item = 'counter-storm' and d.status <> 'pool' and p_status in ('passed', 'failed')
+     and coalesce((select sum(p.amount) from public.hogbucks_dare_pool p where p.dare = d.id), 0) <> d.stake then
+    p_status := 'void';
+  end if;
 
   -- the tailwind: spent as it played; given back if it never did
   if d.item = 'gift-tailwind' then
@@ -345,6 +366,20 @@ begin
   return out;
 end $$;
 
+/** Tries a rider's Hogbucks lock without waiting: true when this transaction has it now. */
+create or replace function public.hogbucks_try_lock(p_user text) returns boolean
+language sql volatile security definer set search_path = '' as $$
+  select pg_try_advisory_xact_lock(hashtext('crankhog.hogbucks'), hashtext(p_user))
+$$;
+
+/** Left too long: waiting seven minutes, no word two minutes past its end, a storm pool unfilled after twenty minutes. */
+create or replace function public.hogbucks_dare_stale(p_status text, p_sent timestamptz, p_ends timestamptz) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select (p_status = 'held' and p_sent < now() - interval '7 minutes')
+      or (p_status = 'running' and p_ends < now() - interval '2 minutes')
+      or (p_status = 'pool' and p_sent < now() - interval '20 minutes')
+$$;
+
 /**
  * Settles what's been left too long, for a rider (as the rider, the sender or a storm's watcher): a dare waiting seven
  * minutes, one with no word two minutes past its end, a storm pool that hasn't filled in twenty minutes; all stakes back.
@@ -354,21 +389,83 @@ create or replace function public.hogbucks_dares_tidy(p_user uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   d record;
-  parties uuid[];
+  u text;
+  got boolean;
 begin
   for d in
     select x.id, x.rider, x.sender from public.hogbucks_dares x
       where x.status in ('pool', 'held', 'running')
         and (x.rider = p_user or x.sender = p_user or exists (select 1 from public.hogbucks_dare_pool p where p.dare = x.id and p.user_id = p_user))
-        and ((x.status = 'held' and x.sent_at < now() - interval '7 minutes')
-          or (x.status = 'running' and x.ends_at < now() - interval '2 minutes')
-          or (x.status = 'pool' and x.sent_at < now() - interval '20 minutes'))
+        and public.hogbucks_dare_stale(x.status, x.sent_at, x.ends_at)
   loop
-    select array_agg(p.user_id) into parties from public.hogbucks_dare_pool p where p.dare = d.id;
-    perform public.hogbucks_lock_all(array_append(array_append(coalesce(parties, '{}'), d.rider), d.sender));
-    perform 1 from public.hogbucks_dares where id = d.id for update;
-    perform public.hogbucks_dare_settle(d.id, 'expired');
+    -- only ever try: never wait on another rider's lock here, so nothing can hold locks out of order and deadlock; a
+    -- dare whose people are busy is left for a later call
+    got := true;
+    for u in
+      select distinct x::text from unnest(array_append(array_append(
+        coalesce((select array_agg(p.user_id) from public.hogbucks_dare_pool p where p.dare = d.id), '{}'), d.rider), d.sender)) x
+        where x is not null order by 1
+    loop
+      if not public.hogbucks_try_lock(u) then
+        got := false;
+        exit;
+      end if;
+    end loop;
+    continue when not got;
+    -- still left too long, now it's locked (someone may have settled or started it meanwhile)
+    perform 1 from public.hogbucks_dares x where x.id = d.id and x.status in ('pool', 'held', 'running')
+      and public.hogbucks_dare_stale(x.status, x.sent_at, x.ends_at) for update;
+    if found then
+      perform public.hogbucks_dare_settle(d.id, 'expired');
+    end if;
   end loop;
+end $$;
+
+/**
+ * A dare row going (only ever with its rider's account, which takes the row with it) gives everyone else their stake
+ * back first: the sender's (or the tailwind's price), and each storm watcher's chip-in, whose pool rows are still there
+ * as this runs. Each of their locks is taken once, least first, before anything is paid; nothing is caught, so a
+ * failure stops the delete rather than strand anyone's Hogbucks.
+ */
+create or replace function public.hogbucks_dares_before_delete() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  c record;
+begin
+  if old.status not in ('pool', 'held', 'running') then
+    return old;
+  end if;
+  perform public.hogbucks_lock_all(array_append(
+    coalesce((select array_agg(p.user_id) from public.hogbucks_dare_pool p where p.dare = old.id and p.user_id <> old.rider), '{}'),
+    case when old.sender is distinct from old.rider then old.sender end));
+  if old.item = 'counter-storm' then
+    for c in select p.user_id, p.amount from public.hogbucks_dare_pool p where p.dare = old.id and p.user_id <> old.rider loop
+      perform public.hogbucks_dare_row(c.user_id, 'stake_back', c.amount, 'back:' || old.id || ':' || c.user_id, jsonb_build_object('dare', old.id, 'item', old.item));
+    end loop;
+  elsif old.sender is not null and old.sender <> old.rider then
+    perform public.hogbucks_dare_row(old.sender, 'stake_back', old.stake, 'back:' || old.id || ':' || old.sender, jsonb_build_object('dare', old.id, 'item', old.item));
+  end if;
+  return old;
+end $$;
+
+drop trigger if exists hogbucks_dares_before_delete on public.hogbucks_dares;
+create trigger hogbucks_dares_before_delete before delete on public.hogbucks_dares
+  for each row execute function public.hogbucks_dares_before_delete();
+
+/** Whether a rider meets the bar for staked dares, on either side: 1,000 earned on their meter and an account a week old. */
+create or replace function public.hogbucks_dare_bar(p_user uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select (select coalesce(sum(l.amount::bigint), 0) from public.hogbucks_ledger l where l.user_id = p_user and l.earned) >= 1000
+     and exists (select 1 from auth.users u where u.id = p_user and u.created_at <= now() - interval '7 days')
+$$;
+
+/** The rider being dared meets the same bar as a sender (they'd stake as much), or the dare is refused, in words. */
+create or replace function public.hogbucks_dare_rider_ok(p_rider uuid, p_name text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not public.hogbucks_dare_bar(p_rider) then
+    raise exception '% can''t take dares yet: they need 1,000 Hogbucks trained on an account a week old. Gifts and pranks still land.', p_name using errcode = 'P0001';
+  end if;
 end $$;
 
 /** A sender may dare or chip in: 1,000 earned on their meter (minutes trained) and an account a week old. */
@@ -466,6 +563,8 @@ begin
     raise exception 'not signed in' using errcode = '42501';
   end if;
   perform public.hogbucks_dares_tidy(me);
+  -- the rider's lock: one dare at a time, whatever two calls at once say
+  perform pg_advisory_xact_lock(hashtext('crankhog.hogbucks'), hashtext(me::text));
   select * into d from public.hogbucks_dares where id = p_id and rider = me for update;
   if not found then
     raise exception 'That isn''t one of your dares.' using errcode = '22023';
@@ -511,6 +610,10 @@ begin
   if not found then
     raise exception 'That isn''t one of your dares.' using errcode = '22023';
   end if;
+  -- a storm ended early (the rider, or their ride) is failed: every bolt, as an app that only says 'fail' means
+  if d.item = 'counter-storm' and p_result = 'fail' then
+    p_result := 'fff';
+  end if;
   select array_agg(p.user_id) into parties from public.hogbucks_dare_pool p where p.dare = d.id;
   perform public.hogbucks_lock_all(array_append(array_append(coalesce(parties, '{}'), d.rider), d.sender));
   select * into d from public.hogbucks_dares where id = p_id for update;
@@ -548,7 +651,8 @@ begin
     status := 'failed';
   end if;
   paid := public.hogbucks_dare_settle(d.id, status, case when status = 'expired' then null else p_result end);
-  return paid || jsonb_build_object('status', status);
+  -- as it was settled (a dare whose sender, or a storm watcher, has gone since is called off)
+  return paid || jsonb_build_object('status', (select x.status from public.hogbucks_dares x where x.id = d.id));
 end $$;
 
 -- The watcher's side --------------------------------------------------------------------------------------------------
@@ -610,23 +714,28 @@ begin
     perform public.hogbucks_dare_sender_ok(me);
   end if;
 
+  -- what's been left too long settles first, before anything is locked (tidy only ever tries a lock)
+  perform public.hogbucks_dares_tidy(p_rider);
+  perform public.hogbucks_dares_tidy(me);
   perform public.hogbucks_lock_all(array[me, p_rider]);
   select * into done from public.hogbucks_ledger where user_id = me and ref = 'dare:' || p_key;
   if found then
     return jsonb_build_object('id', done.detail ->> 'dare', 'item', done.detail ->> 'item', 'stake', -done.amount,
       'balance', public.hogbucks_balance(me), 'again', true);
   end if;
-  perform public.hogbucks_dares_tidy(p_rider);
-  perform public.hogbucks_dares_tidy(me);
 
   select * into taken from public.hogbucks_dare_takes(p_rider, me, p_item, p.kind);
+  -- the rider stakes as much as the sender: they meet the same bar, or a made-up friend could lose to the main account
+  if p.kind = 'dare' then
+    perform public.hogbucks_dare_rider_ok(p_rider, taken.rider_name);
+  end if;
   -- two minutes between one sender's dares to one rider (and between their tailwinds)
   if exists (select 1 from public.hogbucks_dares x where x.sender = me and x.rider = p_rider and (x.item = 'gift-tailwind') = (p.kind = 'tailwind')
       and x.sent_at > now() - interval '2 minutes' and x.status not in ('void', 'declined', 'expired')) then
     raise exception 'One every two minutes from each of you.' using errcode = '54000';
   end if;
   -- one running and three waiting at most
-  if (select count(*) from public.hogbucks_dares x where x.rider = p_rider and x.status in ('held', 'running')) >= 4 then
+  if (select count(*) from public.hogbucks_dares x where x.rider = p_rider and x.status = 'held') >= 3 then
     raise exception '%''s queue is full.', taken.rider_name using errcode = 'P0001';
   end if;
   -- the forced effort of their dares in any ten minutes, inside their budget
@@ -739,14 +848,17 @@ begin
   end if;
   perform public.hogbucks_dare_sender_ok(me);
 
-  -- everyone in the pool's locks too: a full pool settles none of theirs here, but holds the rider's stake
+  -- what's been left too long settles first, before anything is locked; then the chip-in's and the rider's locks (a
+  -- full pool settles none of the others' here, but holds the rider's stake)
+  perform public.hogbucks_dares_tidy(p_rider);
   perform public.hogbucks_lock_all(array[me, p_rider]);
   select * into done from public.hogbucks_ledger where user_id = me and ref = 'pool:' || p_key;
   if found then
     return jsonb_build_object('id', done.detail ->> 'dare', 'amount', -done.amount, 'again', true);
   end if;
-  perform public.hogbucks_dares_tidy(p_rider);
   select * into taken from public.hogbucks_dare_takes(p_rider, me, 'counter-storm', 'pool');
+  -- the rider stakes the storm's 200 as it fills: they meet the bar, or no pool starts at all
+  perform public.hogbucks_dare_rider_ok(p_rider, taken.rider_name);
   if exists (select 1 from public.hogbucks_ledger l where l.user_id = me and l.kind = 'pool' and l.at > now() - interval '2 seconds') then
     raise exception 'Slow down a little.' using errcode = '54000';
   end if;
@@ -778,7 +890,7 @@ begin
        or public.hogbucks_wagerable(p_rider) < 200 then
       raise exception '% can''t cover this one.', taken.rider_name using errcode = 'P0001';
     end if;
-    if (select count(*) from public.hogbucks_dares x where x.rider = p_rider and x.status in ('held', 'running')) >= 4 then
+    if (select count(*) from public.hogbucks_dares x where x.rider = p_rider and x.status = 'held') >= 3 then
       raise exception '%''s queue is full.', taken.rider_name using errcode = 'P0001';
     end if;
     select coalesce(sum(x.effort_s), 0) into used from public.hogbucks_dares x
@@ -831,9 +943,14 @@ begin
     raise exception 'not signed in' using errcode = '42501';
   end if;
   perform public.hogbucks_dares_tidy(me);
+  -- crew-mates who aren't friends read the wire: only for a rider who shares their rides and isn't held back
+  if not exists (select 1 from public.profiles pr where pr.user_id = me and pr.share_rides) or public.held_back('rider', me) then
+    return jsonb_build_object('told', false);
+  end if;
   select x.room into r from public.hogbucks_dares x where x.rider = me and x.settled_at > now() - interval '12 hours' and x.room is not null
     order by x.sent_at desc limit 1;
-  if r is null then
+  -- once a ride (its room): never again as the counts change
+  if r is null or exists (select 1 from public.crew_posts cp where cp.author = me and cp.kind = 'dares' and cp.data ->> 'room' = r) then
     return jsonb_build_object('told', false);
   end if;
   select
@@ -930,6 +1047,11 @@ revoke execute on function public.hogbucks_dare_row(uuid, text, integer, text, j
 revoke execute on function public.hogbucks_dare_settle(uuid, text, text) from public, anon, authenticated;
 revoke execute on function public.hogbucks_dares_tidy(uuid) from public, anon, authenticated;
 revoke execute on function public.hogbucks_dare_sender_ok(uuid) from public, anon, authenticated;
+revoke execute on function public.hogbucks_dare_bar(uuid) from public, anon, authenticated;
+revoke execute on function public.hogbucks_dare_rider_ok(uuid, text) from public, anon, authenticated;
+revoke execute on function public.hogbucks_dare_stale(text, timestamptz, timestamptz) from public, anon, authenticated;
+revoke execute on function public.hogbucks_try_lock(text) from public, anon, authenticated;
+revoke execute on function public.hogbucks_dares_before_delete() from public, anon, authenticated;
 revoke execute on function public.hogbucks_dare_takes(uuid, uuid, text, text) from public, anon, authenticated;
 revoke execute on function public.hogbucks_dare_gate(boolean, boolean, integer, text[]) from public, anon;
 revoke execute on function public.hogbucks_dare_start(uuid) from public, anon;

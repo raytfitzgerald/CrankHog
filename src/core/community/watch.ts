@@ -153,6 +153,8 @@ export const DareRoomSchema = z.object({
   pool: Int(0, 1000),
   /** The rider's Dares (core/hogbucks/tray.ts DareMode), so the tray can say why: gifts and pranks only takes no dares. */
   mode: z.enum(['off', 'pranks', 'wave', 'anytime']).optional(),
+  /** The rider meets the bar for staked dares (1,000 trained; the database checks the account's age too): false, gifts and pranks only. */
+  staked: z.boolean().optional(),
 })
 export type DareRoom = z.infer<typeof DareRoomSchema>
 

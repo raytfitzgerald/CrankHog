@@ -19,6 +19,7 @@ import type { DareRoom } from '@core/community/watch'
 import type { OverlayShape } from '@core/control/trainer-controller'
 import {
   controlOf,
+  DARE_SENDER_EARNED,
   DareJudge,
   dareDef,
   dareFits,
@@ -83,6 +84,8 @@ export interface LiveDare {
   state: JudgeState | null
   /** A storm's bolt being ridden now (0 to 2), or null. */
   bolt: number | null
+  /** When the database expects its end, by this device's clock: when it heard the start, plus the dare's length; null before. */
+  serverEnd: number | null
 }
 
 /** What the ride screen shows of the rider's dares. */
@@ -120,13 +123,15 @@ const GAP_MS = 4_000
 const STOP_MS = 3_000
 /** An overlay's own end is this long past its effort's: if this host ever failed to take it off, the controller would. */
 const OVERLAY_GIVE_MS = 1_500
-/** How long after its end a pass is reported (the database's clock started a moment after ours). */
+/** How long after its end (ours, or the database's as heard) a pass is reported. */
 const REPORT_AFTER_MS = 1_200
+/** A pass the database found too soon (the clocks a little apart) is said once more after this. */
+const RETRY_MS = 1_500
 
 export class DareHost {
   private live: LiveDare | null = null
   private judge: DareJudge | null = null
-  private bolts: ('pass' | 'fail')[] = []
+  private bolts: ('pass' | 'fail' | null)[] = []
   private line: LineEntry[] = []
   private readonly heard = new Set<string>()
   private waved = false
@@ -341,7 +346,7 @@ export class DareHost {
     const before = this.beforeW.length > 0 ? this.beforeW.slice(-120).reduce((a, x) => a + x, 0) / Math.min(120, this.beforeW.length) : null
     const targetW = targetOf(e.item, { ftpW, targetW: control === 'erg' ? (trainerW ?? planW) : planW, beforeW: before === null ? null : Math.round(before) })
     const ms = playMs(e.item)
-    const live: LiveDare = { entry: e, phase: e.double ? 'offer' : 'warn', at: now, effortAt: now + effortFrom(e.item), endAt: now + ms, control, targetW, words: targetWords(e.item, targetW), state: null, bolt: null }
+    const live: LiveDare = { entry: e, phase: e.double ? 'offer' : 'warn', at: now, effortAt: now + effortFrom(e.item), endAt: now + ms, control, targetW, words: targetWords(e.item, targetW), state: null, bolt: null, serverEnd: null }
     this.live = live
     if (e.double) {
       this.deps.addMoment({ id: `double:${e.id}`, kind: 'double', from: e.from, at: now })
@@ -369,10 +374,16 @@ export class DareHost {
     if (e.item === 'gift-tailwind') this.deps.note(`A tailwind from ${name}. Ease off for 30 seconds.`)
     else this.deps.speak(warnWords(e.item, name, e.double))
     if (e.item === 'gift-tailwind') this.startEffort(l)
-    void hogbucksCloud.dareStart(e.id).catch(() => {
-      // the database won't have it (it expired, or the network): it can't count, so it stops here
-      if (this.live?.entry.id === e.id) this.finish('void', Date.now(), null, false)
-    })
+    void hogbucksCloud
+      .dareStart(e.id)
+      .then(() => {
+        // the database's clock started as it answered: its end is the dare's length from now, as near as this device can tell
+        if (this.live?.entry.id === e.id) this.live.serverEnd = Date.now() + playMs(e.item)
+      })
+      .catch(() => {
+        // the database won't have it (it expired, or the network): it can't count, so it stops here
+        if (this.live?.entry.id === e.id) this.finish('void', Date.now(), null, false)
+      })
   }
 
   private startEffort(l: LiveDare): void {
@@ -408,7 +419,7 @@ export class DareHost {
       const holdT = (now - l.at - PHASES.storm[0]![1]) / 1000
       const k = STORM_STRIKES.findIndex((s) => holdT >= s && holdT < s + 10)
       if (k !== l.bolt) {
-        if (l.bolt !== null && this.judge) this.bolts[l.bolt] = this.judge.verdict() === 'pass' ? 'pass' : 'fail'
+        if (l.bolt !== null && this.judge) this.bolts[l.bolt] = this.judge.verdict()
         l.bolt = k < 0 ? null : k
         if (k >= 0) {
           this.judge = new DareJudge('counter-storm', l.control, l.targetW, 10)
@@ -452,11 +463,19 @@ export class DareHost {
     this.stoppedSince = null
     const e = l.entry
     const name = e.from ? this.deps.nameOf(e.from) : 'the crowd'
+    // ended early (End dare, the ride): said at once, never waiting for an end that hasn't come
+    const early = how === 'fail'
     let result: string
-    if (how === 'storm') {
-      if (l.bolt !== null && this.judge) this.bolts[l.bolt] = this.judge.verdict() === 'pass' ? 'pass' : 'fail'
-      const bolts = [0, 1, 2].map((i) => this.bolts[i] ?? 'fail')
-      result = stormResult(bolts)
+    if (e.item === 'counter-storm' && (how === 'storm' || how === 'fail')) {
+      // the bolts ridden keep their verdicts; ended early (the rider, or the ride), the bolt under way and any to come
+      // are failed. A ridden bolt with no readings to judge it by calls the whole storm off: missing is not zero
+      const done = how === 'storm' && l.bolt !== null && this.judge ? this.judge.verdict() : undefined
+      if (done !== undefined && l.bolt !== null) this.bolts[l.bolt] = done
+      const ridden = how === 'storm' ? 3 : (l.bolt ?? STORM_STRIKES.filter((t) => now - l.at - PHASES.storm[0]![1] >= (t + 10) * 1000).length)
+      const bolts = [0, 1, 2].map((i) => (i < ridden ? this.bolts[i] : 'fail'))
+      result = bolts.some((b) => b === null || b === undefined) ? 'void' : stormResult(bolts as ('pass' | 'fail')[])
+      if (result === 'void') how = 'void'
+      else how = 'storm'
     } else result = how === 'played' ? 'pass' : how
     this.judge = null
     this.bolts = []
@@ -465,33 +484,43 @@ export class DareHost {
     else if (now < l.endAt) this.deps.endMoment(e.id, now)
     if (l.phase === 'offer') this.deps.endMoment(`double:${e.id}`, now)
     const dare = momentOf(e.item)
-    const passed = how === 'pass' || (how === 'storm' && result.includes('p') && (result.match(/p/g)?.length ?? 0) >= 2)
+    const passed = how === 'pass' || (how === 'storm' && (result.match(/p/g)?.length ?? 0) >= 2)
     if ((how === 'pass' || how === 'fail' || how === 'storm') && dare) {
       this.deps.addMoment({ id: `${passed ? 'pass' : 'fail'}:${e.id}`, kind: passed ? 'pass' : 'fail', from: e.from, at: now, dare })
       this.deps.sound(passed ? 'coins' : 'lost')
     }
     if (words) this.deps.note(words)
     if (!tell) return
-    const report = () =>
+    const told = (r: { status: string; won: number; capped: boolean }) => {
+      const won = r.won
+      // the phase as the database settled it: a dare whose sender's account has gone (or a storm that lost a chip-in) is called off
+      const phase = r.status === 'passed' || r.status === 'reflected' || r.status === 'played' ? 'pass' : r.status === 'failed' ? 'fail' : r.status === 'declined' ? 'declined' : 'void'
+      this.deps.signal({ kind: 'dare', id: e.id, item: e.item, from: e.from, double: e.double, phase, won })
+      this.deps.ended({ id: e.id, from: e.from, item: e.item, outcome: r.status, won, capped: r.capped })
+      if (e.item !== 'gift-tailwind' && (how === 'pass' || how === 'fail' || how === 'storm')) {
+        if (phase === 'void') this.deps.note('That one played for nothing, so nobody was paid. Stakes back.')
+        else if (won > 0) this.deps.note(`${how === 'storm' ? 'You rode out the storm.' : `You beat ${name}’s ${itemName(e.item).toLowerCase()}.`} ${won} Hogbucks${r.capped ? ', as much as you can win from friends today' : ''}.`)
+        else if (won < 0) {
+          // the collector comes for what a lost dare pays
+          this.deps.addMoment({ id: `collector:${e.id}`, kind: 'collector', from: e.from, at: Date.now(), amount: -won, dare: dare ?? 'bolt' })
+          this.deps.note(`${how === 'storm' ? 'The storm got you.' : `${name}’s ${itemName(e.item).toLowerCase()} beat you.`} ${-won} Hogbucks to ${how === 'storm' ? 'the crowd' : name}.`)
+        } else if (r.capped) this.deps.note('That one played for nothing: you’ve won all you can from friends today. Stakes back.')
+      }
+      this.refreshPiggy()
+    }
+    // a pass is said once the database's clock has it over too (its end, from when it heard the start, and a second); a
+    // "Too soon" (clocks apart) is said again once, a moment later
+    const report = (again: boolean) =>
       hogbucksCloud
         .dareResult(e.id, result)
-        .then((r) => {
-          const won = r.won
-          this.deps.signal({ kind: 'dare', id: e.id, item: e.item, from: e.from, double: e.double, phase: how === 'storm' ? (won >= 0 ? 'pass' : 'fail') : how === 'played' ? 'pass' : how, won })
-          this.deps.ended({ id: e.id, from: e.from, item: e.item, outcome: r.status, won, capped: r.capped })
-          if (e.item !== 'gift-tailwind' && (how === 'pass' || how === 'fail' || how === 'storm')) {
-            if (won > 0) this.deps.note(`${how === 'storm' ? 'You rode out the storm.' : `You beat ${name}’s ${itemName(e.item).toLowerCase()}.`} ${won} Hogbucks${r.capped ? ', as much as you can win from friends today' : ''}.`)
-            else if (won < 0) {
-              // the collector comes for what a lost dare pays
-              this.deps.addMoment({ id: `collector:${e.id}`, kind: 'collector', from: e.from, at: Date.now(), amount: -won, dare: dare ?? 'bolt' })
-              this.deps.note(`${how === 'storm' ? 'The storm got you.' : `${name}’s ${itemName(e.item).toLowerCase()} beat you.`} ${-won} Hogbucks to ${how === 'storm' ? 'the crowd' : name}.`)
-            } else if (r.capped) this.deps.note('That one played for nothing: you’ve won all you can from friends today. Stakes back.')
-          }
-          this.refreshPiggy()
+        .then(told)
+        .catch((err: unknown) => {
+          if (again && /too soon/i.test(String(err instanceof Error ? err.message : err))) setTimeout(() => void report(false), RETRY_MS)
+          else this.refreshPiggy()
         })
-        .catch(() => this.refreshPiggy())
-    if (how === 'pass' || how === 'storm' || how === 'played') setTimeout(() => void report(), REPORT_AFTER_MS)
-    else void report()
+    const waits = !early && (how === 'pass' || how === 'storm' || how === 'played')
+    if (waits) setTimeout(() => void report(true), Math.max(REPORT_AFTER_MS, (l.serverEnd ?? now) - now + REPORT_AFTER_MS))
+    else void report(false)
   }
 
   /** A dare that won't play (waited too long, doesn't fit any more, the ride ended): stakes back. */
@@ -572,6 +601,8 @@ export class DareHost {
       line: [...(this.live ? [this.live.entry] : []), ...this.line].slice(0, 8).map((x) => ({ id: x.id, item: x.item, from: x.from, double: x.double })),
       pool: Math.min(1000, this.pool),
       mode: w.dares,
+      // the rider's own side of the bar for staked dares, as far as this app knows (the database checks the account's age)
+      staked: (hogbucksStore.getState().me?.earned ?? DARE_SENDER_EARNED) >= DARE_SENDER_EARNED,
     }
     const key = JSON.stringify(room)
     if (key !== this.roomKey) {

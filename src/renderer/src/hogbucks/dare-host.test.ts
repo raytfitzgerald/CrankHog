@@ -9,6 +9,10 @@ const h = vi.hoisted(() => ({
   results: [] as [string, string][],
   starts: [] as string[],
   desired: 'erg' as 'erg' | 'sim' | 'resistance' | 'idle',
+  /** The next pass is refused "Too soon" this many times. */
+  tooSoon: 0,
+  /** dareStart answers this long after it's asked, ms. */
+  startLag: 0,
   kind: 'free',
 }))
 vi.mock('../runtime/composition', () => ({
@@ -25,10 +29,15 @@ vi.mock('./client', () => ({
     dareGate: async (...a: unknown[]) => void h.gates.push(a),
     dareStart: async (id: string) => {
       h.starts.push(id)
+      if (h.startLag) await new Promise((res) => setTimeout(res, h.startLag))
       return Date.now() + 13_000
     },
     dareResult: async (id: string, r: string) => {
       h.results.push([id, r])
+      if (r === 'pass' && h.tooSoon > 0) {
+        h.tooSoon--
+        throw new Error('Too soon.')
+      }
       return { status: r === 'pass' ? 'passed' : r === 'fail' ? 'failed' : r, won: r === 'pass' ? 50 : r === 'fail' ? -50 : 0, capped: false }
     },
     me: async () => null,
@@ -91,6 +100,8 @@ beforeEach(() => {
   h.forMs.length = h.overlays.length = h.gates.length = h.results.length = h.starts.length = 0
   h.desired = 'erg'
   h.kind = 'free'
+  h.tooSoon = 0
+  h.startLag = 0
   rideStore.setState({ active: true, snapshot: { state: 'riding', movingS: 900 } as never, plan: { targetW: 200 } as never })
   liveStore.setState({ power: 200, power3s: 200, cadence: 90, hr: 140, trainer: { ...liveStore.getState().trainer, connected: true, targetW: 200 } } as never)
 })
@@ -183,6 +194,51 @@ describe('running a dare', () => {
     expect(moments.at(-1)?.kind).toBe('rod')
     expect(ended.at(-1)).toMatchObject({ outcome: 'reflected', won: 50 })
     expect(h.results).toHaveLength(0)
+  })
+})
+
+describe('saying how it went', () => {
+  it('waits for the database’s end before saying a pass, and says it again once after "Too soon"', async () => {
+    h.startLag = 2_000
+    h.tooSoon = 1
+    const d = host()
+    d.heardDare(bolt('dddddddd-0000-4000-8000-000000000051'), Date.now())
+    await ride(d, 13_500)
+    // our end has come, but the database heard the start two seconds late: nothing said yet
+    await vi.advanceTimersByTimeAsync(1_300)
+    expect(h.results).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(h.results).toEqual([['dddddddd-0000-4000-8000-000000000051', 'pass']])
+    // refused as too soon, it goes again a moment later, and only once
+    await vi.advanceTimersByTimeAsync(1_600)
+    expect(h.results.map((r) => r[1])).toEqual(['pass', 'pass'])
+    expect(signals.some((s) => s.kind === 'dare' && s.phase === 'pass')).toBe(true)
+  })
+
+  it('fails a storm ended early: the bolts ridden as they went, the rest failed', async () => {
+    const d = host()
+    d.heardDare({ id: 'dddddddd-0000-4000-8000-000000000061', from: null, item: 'counter-storm', stake: 200, double: false, counter: null, capped: false, crowd: [A] }, Date.now())
+    // the gathering (3 s), then the first bolt's ten seconds at 260 W against FTP 250
+    await ride(d, 3_000 + 15_500)
+    d.endDare(Date.now())
+    await vi.advanceTimersByTimeAsync(10)
+    expect(h.results.at(-1)).toEqual(['dddddddd-0000-4000-8000-000000000061', 'pff'])
+  })
+
+  it('calls a storm off when a ridden bolt had no readings: missing is not zero', async () => {
+    const d = host()
+    d.heardDare({ id: 'dddddddd-0000-4000-8000-000000000062', from: null, item: 'counter-storm', stake: 200, double: false, counter: null, capped: false, crowd: [A] }, Date.now())
+    await ride(d, 3_000 + 4_500)
+    // the first bolt: power and cadence gone, but the wheel turning (a meter asleep), so it's no stop
+    for (let t = 0; t < 11_000; t += 250) {
+      liveStore.setState({ power: null, power3s: null, cadence: null, hr: 140 } as never)
+      rideStore.setState({ snapshot: { state: 'riding', movingS: 900 } as never })
+      await vi.advanceTimersByTimeAsync(250)
+      d.tick(Date.now())
+    }
+    d.endDare(Date.now())
+    await vi.advanceTimersByTimeAsync(10)
+    expect(h.results.at(-1)?.[1]).toBe('void')
   })
 })
 
