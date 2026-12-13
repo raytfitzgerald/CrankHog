@@ -51,6 +51,8 @@ export {
   carriesBaguette,
   carriesPet,
   crestU,
+  FIRE_ONLY,
+  fireFree,
   directDrive,
   flameAt,
   gallops,

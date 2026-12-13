@@ -3,7 +3,7 @@
 // back, hats on top), the solid layers outlined in Night, then laid over the
 // frame in two goes, behind the sprite and in front of it. With nothing extra
 // worn nothing is drawn, so the default rider is the road's old rider.
-import { BONE, costumeHat, hasWheels, petRides, shopCostume, type Look } from '../../wardrobe'
+import { BONE, costumeHat, fireFree, hasWheels, petRides, shopCostume, type Look } from '../../wardrobe'
 import { alpha } from '../color'
 import type { Raster } from '../raster'
 import type { Sprite } from '../sprites'
@@ -13,7 +13,8 @@ import { layOver, type Pen } from './pen'
 import { BACKS, BITS, FACES, FOAM_ELBOW, HATS, WHEELS } from './rider'
 import { HATCH_S, HIP, SHOULDER, STAND_BACK, STAND_HEAD, STAND_HIP, STAND_SHOULDER, type Moment } from './shared'
 import { AURAS, followersOfRidingPet, hatching, PETS, TRAILS } from './world'
-import { bikeExtras, bikeHasExtras } from './bikes'
+import { bikeExtras, bikeHasExtras, trailShift } from './bikes'
+import { wheelSpots } from '../sprites-shop'
 
 export interface ExtrasPose {
   standing: boolean
@@ -56,8 +57,12 @@ export function wearsExtras(look: Look, m?: Pick<Moment, 'hatchS'>): boolean {
 export const trailShows = (look: Look, m: Moment): boolean => look.trail.kind !== 'none' && (m.preview || (m.moving && !m.still))
 
 /** Draws every extra in `look` into the pen (cleared first), ready to lay over a frame. */
-export function drawExtras(pen: Pen, look: Look, pose: ExtrasPose, m: Moment, sprite?: Sprite): void {
+export function drawExtras(pen: Pen, look: Look, pose: ExtrasPose, moment: Moment, sprite?: Sprite): void {
   pen.reset(pose.tilt, pose.bob)
+  // nothing burns on the rickshaw, which carries Sir Loin (never cooked): what's only fire (the fire trail, the flaming
+  // wheels: bike-kinds.ts FIRE_ONLY) is left off, and the rest goes out
+  const noFire = fireFree(look.bike.frame)
+  const m = noFire && !moment.noFire ? { ...moment, noFire: true } : moment
   const head = pose.head ?? (pose.standing ? STAND_HEAD : ([0, 0] as const))
   const back = pose.back ?? (pose.standing ? STAND_BACK : ([0, 0] as const))
   const { aura, trail, pet, wheels, bits, face, hat } = look
@@ -65,7 +70,12 @@ export function drawExtras(pen: Pen, look: Look, pose: ExtrasPose, m: Moment, sp
   pen.world()
   if (aura.kind !== 'none') AURAS[aura.kind](pen, m, aura.grow ?? 0)
   if (aura.kind === 'gold' && sprite) auraGlow(pen, sprite, pose.bob, m.t)
-  if (trailShows(look, m) && trail.kind !== 'none' && trail.kind !== 'afterimage') TRAILS[trail.kind](pen, m, trail.grow ?? 0)
+  if (trailShows(look, m) && trail.kind !== 'none' && trail.kind !== 'afterimage' && !(noFire && trail.kind === 'flames')) {
+    // starting behind a bike longer than the road bike (the tandem, the rickshaw's cab), never under it
+    pen.shiftX = trailShift(look.bike.frame)
+    TRAILS[trail.kind](pen, m, trail.grow ?? 0)
+    pen.shiftX = 0
+  }
   // the egg hatching on this ride: the hatchling hops out of it and follows from then on, whatever else was following
   const hatch = m.hatchS ?? null
   if (hatch !== null && hatch < HATCH_S * 1.3) hatching(pen, hatch)
@@ -89,8 +99,8 @@ export function drawExtras(pen: Pen, look: Look, pose: ExtrasPose, m: Moment, sp
     COSTUME_PROPS[costume](pen, m, { head, body: bodyMap(hip, shoulder), hip: [hip[0] - HIP[0], hip[1] - HIP[1]], bike: look.bike.frame }, costumeHat(look))
   }
   pen.attach()
-  // (nothing goes on wheels a horse, a war hog or a hoverboard hasn't got)
-  if (wheels.kind !== 'none' && hasWheels(look.bike.frame)) WHEELS[wheels.kind](pen, m, wheels.grow ?? 0)
+  // on the bike's own wheels (none on a horse, a war hog, a hoverboard or castors)
+  if (wheels.kind !== 'none' && hasWheels(look.bike.frame) && !(noFire && wheels.kind === 'flames')) WHEELS[wheels.kind](pen, m, wheelSpots(look.bike.frame))
   if (bits.kind === 'foam-finger') {
     // held up off the bars in the near hand, the arm going with the shoulders when the rider stands
     pen.attach(head[0], head[1])

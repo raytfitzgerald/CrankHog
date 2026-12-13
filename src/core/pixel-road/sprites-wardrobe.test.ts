@@ -81,7 +81,8 @@ describe('the rider in a look', () => {
         for (let i = 0; i < b.px.length; i++) if (b.px[i] === hex(own) >>> 0) expect(a.px[i], `${jersey} ${JSON.stringify(pose)} at ${i}`).toBe(hex(white.bike.colour) >>> 0)
       }
     }
-  })
+    // every pose twice over: a couple of seconds alone, slow on a busy machine
+  }, 15_000)
 
   it('draws every item differently from the default', () => {
     const plain = rider({}).px.join()

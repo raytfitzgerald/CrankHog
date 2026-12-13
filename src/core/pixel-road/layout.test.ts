@@ -157,16 +157,26 @@ describe('the coach’s speech bubble and the riders’ reach', () => {
     // every look in every pose: slow on a busy machine, more so since the minutes ladder's costumes
   }, 20_000)
 
-  it('keeps the tallest helmet on every bike under CAST_REACH, as the road draws it: standing only where the bike lets you, the BMX at the top of its hop', () => {
+  it('keeps the tallest helmets on every bike under CAST_REACH, as the road draws it: standing only where the bike lets you, the BMX at the top of its hop', () => {
     // a bike and a helmet together: the penny-farthing seats the rider high, and the crested helm's plume is the tallest
-    // thing on a head (the slot-at-a-time case above never puts the two together)
+    // thing on a head (the slot-at-a-time case above never puts the two together). A helmet sits on the head the same on
+    // every bike, so the few that reach highest on the road bike are the ones that could reach too high on any; and a
+    // tilted sprite's top is highest level or at the tilt's ends, so those are the tilts tried
+    // (one helmet of each shape: colours don't change how tall it is)
+    const shapes = new Map<string, { id: string; top: number }>()
+    for (const h of itemsFor('helmet')) {
+      const look = resolveLook({ helmet: h.id }, '#77c3ff')
+      if (!shapes.has(look.helmet.shape)) shapes.set(look.helmet.shape, { id: h.id, top: -rasterSprite({ kind: 'rider', frame: 0, spoke: 0, tilt: 0, standing: false, look }).box.y0 })
+    }
+    const tallest = [...shapes.values()].sort((a, b) => b.top - a.top).slice(0, 3)
+    expect(tallest.map((h) => h.id)).toContain('helmet.crested')
     let top = 0
     let worst = ''
     for (const bike of itemsFor('bike'))
-      for (const helmet of itemsFor('helmet')) {
+      for (const helmet of tallest) {
         const look = resolveLook({ bike: bike.id, helmet: helmet.id }, '#77c3ff')
         const frame = look.bike.frame
-        for (let tilt = -TILT_MAX; tilt <= TILT_MAX; tilt++)
+        for (const tilt of [-TILT_MAX, 0, TILT_MAX])
           for (const standing of canStand(frame) ? [false, true] : [false])
             for (const pedal of [0, PEDAL_FRAMES / 2]) {
               const box = rasterSprite({ kind: 'rider', frame: pedal, spoke: 0, tilt, standing, look }).box
@@ -177,6 +187,5 @@ describe('the coach’s speech bubble and the riders’ reach', () => {
             }
       }
     expect(top, worst).toBeLessThanOrEqual(CAST_REACH)
-    // every helmet on 25 bikes at 11 tilts: over 20 s on a quiet machine, so room for a busy one
-  }, 60_000)
+  }, 30_000)
 })

@@ -45,6 +45,8 @@ function kx(ride: Partial<Ride3D> = {}): Kx {
     rear: wheels[0]!.position.clone(),
     front: wheels[1]!.position.clone(),
     wheels,
+    wheelSpots: wheels.map((obj) => ({ at: obj.position.clone(), r: 0.336, obj })),
+    trailShift: 0,
     ride: { speedMps: 8, effort: 0.7, gradePct: 0, moving: true, still: false, ...ride },
     toRider: (obj, p) => scene.worldToLocal(obj.localToWorld(p)),
     onRoad: (p) => p,

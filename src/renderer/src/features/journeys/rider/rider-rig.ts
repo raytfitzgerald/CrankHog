@@ -877,6 +877,11 @@ export class RiderRig {
     return this.wheels
   }
 
+  /** Each wheel's radius, m, in `wheelGroups`' order (a shop bike's own; the road bike's 0.336). */
+  get wheelSizes(): number[] {
+    return this.wheels.map((_, i) => this.wheelR[i] ?? WHEEL_R)
+  }
+
   /** The middle of the bars, in the bike's frame. */
   get barPoint(): THREE.Vector3 {
     return this.bar
@@ -1072,7 +1077,7 @@ export class RiderRig {
       // chair's pushing the road away, the horse's and the war hog's in their stirrups
       const own = this.fit?.foot
       const pitch = own ? own(angle, s.sx, _foot) : 0
-      const pedal = own ? _foot.clone() : this.bb.clone().add(new THREE.Vector3(s.sx * this.qHalf, this.crankLen * Math.cos(angle), this.crankLen * Math.sin(angle)))
+      const pedal = own ? _foot : this.bb.clone().add(new THREE.Vector3(s.sx * this.qHalf, this.crankLen * Math.cos(angle), this.crankLen * Math.sin(angle)))
       const tilt = deg(own ? pitch : ankleTilt(angle) + this.footPitch)
       s.pedal.position.copy(pedal)
       s.pedal.rotation.x = tilt

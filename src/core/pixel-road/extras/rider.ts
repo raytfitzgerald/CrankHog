@@ -420,7 +420,8 @@ export const BACKS: Readonly<Record<Exclude<BackKind, 'none'>, Draw>> = {
     g.poly([P(-8, -2), P(-6, -2), P(-6, 2), P(-8, 2)], C.dark)
     g.use('fx')
     g.dot(...P(4, 2), m.t % 18 < 9 ? C.green : '#1d6b3f')
-    for (let k = 0; k < 14; k++) {
+    // the exhaust (out where nothing may burn)
+    for (let k = 0; k < (m.noFire ? 0 : 14); k++) {
       const age = (m.t * 1.5 + k * 2.3) % 12
       const base = P(-8.5, k % 2 ? 1 : -1)
       const x = base[0] - a[0] * age * 0.9 + (mhash(k, m.t) - 0.5) * 1.5
@@ -464,7 +465,7 @@ export const BACKS: Readonly<Record<Exclude<BackKind, 'none'>, Draw>> = {
     // burns brighter the harder you push
     const heat = m.preview ? 1 : Math.max(0.35, Math.min(1.6, m.effort ?? 0.35))
     g.use('fx')
-    for (let k = 0; k < 14; k++) {
+    for (let k = 0; k < (m.noFire ? 0 : 14); k++) {
       const p = lerp(s.G, s.T, 0.1 + k / 15)
       const h = Math.round((2 + Math.floor(mhash(k, m.t) * 5)) * heat)
       for (let y = 0; y < h; y++) g.soft(p[0] + (mhash(k, y + m.t) - 0.5), p[1] - 2 - y, y < 2 ? C.yellow : y < 4 ? '#ff9a3a' : C.red, 1 - y / (h + 1))
@@ -692,42 +693,58 @@ export const BITS: Readonly<Record<Exclude<BitsKind, 'none'>, Draw>> = {
   },
 }
 
-export const WHEELS: Readonly<Record<Exclude<WheelsKind, 'none'>, Draw>> = {
-  neon(g, m) {
+/** Where a wheel is, rider space, and its radius, px: what the wheels extras ring (the road bike's are 7 across). */
+export interface WheelSpot {
+  at: Vec
+  r: number
+}
+/** The road bike's wheels. */
+export const ROAD_WHEELS: readonly WheelSpot[] = [
+  { at: REAR, r: 7 },
+  { at: FRONT, r: 7 },
+]
+type WheelDraw = (g: Pen, m: Moment, wheels: readonly WheelSpot[]) => void
+
+/** The wheels extras, on whichever wheels a bike has (sprites-shop.ts `wheelSpots`), sized to each: the road bike's at 7 px. */
+export const WHEELS: Readonly<Record<Exclude<WheelsKind, 'none'>, WheelDraw>> = {
+  neon(g, m, wheels) {
     // brighter by night
     const p = (0.75 + 0.25 * Math.sin(m.t * 0.6)) * (1 + 0.35 * m.night)
-    for (const w of [REAR, FRONT]) {
+    for (const { at: w, r } of wheels) {
       g.use('fx')
-      g.ring(w[0], w[1], 6, 6, '#5ff2ff')
-      for (let r = 7.5; r <= 10; r += 1) g.ring(w[0], w[1], r, r, fade('#5ff2ff', p * (0.5 - (r - 7.5) * 0.17)), 0.06)
+      g.ring(w[0], w[1], r - 1, r - 1, '#5ff2ff')
+      for (let q = r + 0.5; q <= r + 3; q += 1) g.ring(w[0], w[1], q, q, fade('#5ff2ff', p * (0.5 - (q - r - 0.5) * 0.17)), 0.06)
       g.use('backfx')
-      for (let x = -9; x <= 9; x++) g.soft(w[0] + x, 1, '#5ff2ff', p * 0.6 * (1 - Math.abs(x) / 10))
+      const ground = w[1] + r + 1
+      for (let x = -(r + 2); x <= r + 2; x++) g.soft(w[0] + x, ground, '#5ff2ff', p * 0.6 * (1 - Math.abs(x) / (r + 3)))
     }
   },
-  flames(g, m) {
+  flames(g, m, wheels) {
+    if (m.noFire) return
     g.use('fx')
-    for (const w of [REAR, FRONT])
+    for (const { at: w, r } of wheels)
       for (let k = 0; k < 18; k++) {
         const ang = rad(-90 - 10 + k * 13)
-        const len = 2 + mhash(k + w[0], m.t) * 5 * (Math.sin(ang) < 0 ? 1.4 : 0.6)
+        const len = (2 + mhash(k + w[0], m.t) * 5 * (Math.sin(ang) < 0 ? 1.4 : 0.6)) * Math.min(1, r / 7)
         for (let s = 0; s < len; s++) {
-          const x = w[0] + Math.cos(ang) * (7.5 + s * 0.4) - s * 0.9
-          const y = w[1] + Math.sin(ang) * (7.5 + s * 0.4) - s * 0.3
+          const x = w[0] + Math.cos(ang) * (r + 0.5 + s * 0.4) - s * 0.9
+          const y = w[1] + Math.sin(ang) * (r + 0.5 + s * 0.4) - s * 0.3
           g.soft(x, y, s < 1.5 ? C.yellow : s < 3.5 ? '#ff9a3a' : C.red, 1 - s / (len + 1))
         }
       }
   },
-  hover(g, m) {
+  hover(g, m, wheels) {
     const p = 0.7 + 0.3 * Math.sin(m.t * 0.8)
-    for (const w of [REAR, FRONT]) {
+    for (const { at: w, r } of wheels) {
       g.use('front')
-      g.disc(w[0], w[1], 8, '#222833')
+      g.disc(w[0], w[1], r + 1, '#222833')
       g.use('fx')
-      g.ring(w[0], w[1], 6, 6, '#5ff2ff')
-      g.ring(w[0], w[1], 3, 3, fade('#5ff2ff', 0.7))
+      g.ring(w[0], w[1], r - 1, r - 1, '#5ff2ff')
+      g.ring(w[0], w[1], Math.max(1, Math.round((r * 3) / 7)), Math.max(1, Math.round((r * 3) / 7)), fade('#5ff2ff', 0.7))
       g.dot(w[0], w[1], C.white)
       g.use('backfx')
-      for (let x = -9; x <= 9; x++) for (let y = 0; y < 3; y++) g.soft(w[0] + x, y, '#5ff2ff', p * 0.55 * (1 - Math.abs(x) / 10) * (1 - y / 3))
+      const ground = w[1] + r
+      for (let x = -(r + 2); x <= r + 2; x++) for (let y = 0; y < 3; y++) g.soft(w[0] + x, ground + y, '#5ff2ff', p * 0.55 * (1 - Math.abs(x) / (r + 3)) * (1 - y / 3))
     }
   },
 }

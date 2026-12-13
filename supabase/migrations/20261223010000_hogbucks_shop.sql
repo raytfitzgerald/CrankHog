@@ -52,7 +52,7 @@ insert into public.hogbucks_prices (item, price, kind, days, active, secret) val
   ('bike-hover', 13500, 'wear', null, true, false),
   ('bike-rocket', 24000, 'wear', null, true, false),
   ('bike-tub', 10500, 'wear', null, true, false),
-  ('bike-rickshaw', 13500, 'wear', null, true, false),
+  ('bike-rickshaw', 13500, 'wear', null, false, false), -- drawn, held off sale until Ray's call on Sir Loin as a cosmetic
   ('bike-gold', 50000, 'wear', null, true, false),
   ('bike-warhog', 250000, 'wear', null, true, false),
   ('kit-tourist', 3750, 'wear', null, true, false),

@@ -39,6 +39,8 @@ function kx(ride: Partial<Ride3D> = {}): Kx {
     rear: v(0, 0.336, -0.41),
     front: v(0, 0.336, 0.6),
     wheels: [],
+    wheelSpots: [],
+    trailShift: 0,
     ride: { speedMps: 8, effort: 0.7, gradePct: 0, moving: true, still: false, ...ride },
     toRider: (obj, p) => scene.worldToLocal(obj.localToWorld(p)),
     onRoad: (p) => p,

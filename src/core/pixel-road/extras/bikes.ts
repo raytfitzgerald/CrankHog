@@ -158,6 +158,27 @@ export function goldGlint(g: Pen, m: Moment): void {
   g.soft(at[0], at[1], '#ffffff', 0.9 * ease)
 }
 
+/**
+ * How far back a trail starts on a bike longer than the road bike, px: behind the tandem's back wheel, the rickshaw's
+ * cab (no trail ever goes under Sir Loin), the horse's tail and the war hog's, the recumbent's back wheel.
+ */
+export function trailShift(frame: Frame): number {
+  switch (frame) {
+    case 'tandem':
+      return -14
+    case 'rickshaw':
+      return -12
+    case 'horse':
+      return -8
+    case 'warhog':
+      return -6
+    case 'recumbent':
+      return -4
+    default:
+      return 0
+  }
+}
+
 // ---------------- the second shelf's effects ----------------
 
 /** The shop bikes with something drawn round the sprite: a glint, a glow and shadow, a flame, clippings and a stripe, bubbles. */

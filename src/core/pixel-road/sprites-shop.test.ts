@@ -47,7 +47,8 @@ describe('the shop’s bikes on the Pixel Road', () => {
           expect(box.x1 + OX, at).toBeLessThanOrEqual(W - 2)
           expect(box.y0 + OY, at).toBeGreaterThanOrEqual(1)
         }
-  })
+    // 17 bikes at 11 tilts and 10 phases: a second or so alone, longer with the whole suite running
+  }, 20_000)
 
   it('keeps the rider sat down on the bikes nobody stands on, and up out of the saddle on the ones they can', () => {
     for (const f of SHOP_FRAMES) {

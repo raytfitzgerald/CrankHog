@@ -882,6 +882,31 @@ export function moreShopSprites(): Partial<Record<BikeLook['frame'], ShopSprite>
   return { chair, mower, horse, hover, tub, rickshaw, warhog }
 }
 
+/**
+ * The wheels the wheels extras ring on them (rider space, radius px): only real wheels 4 px across or more, so none on
+ * the chair's castors, and none on the horse, the war hog or the hoverboard; the rocket bike's are the road bike's.
+ */
+export function moreWheelSpots(): Partial<Record<BikeLook['frame'], readonly { at: Vec; r: number }[]>> {
+  return {
+    chair: [],
+    mower: [
+      { at: [-10, -6], r: 6 },
+      { at: [11, -4], r: 4 },
+    ],
+    horse: [],
+    hover: [],
+    tub: [
+      { at: [-11, -4], r: 4 },
+      { at: [6, -4], r: 4 },
+    ],
+    rickshaw: [
+      { at: [-12, -7], r: 7 },
+      { at: [19, -7], r: 7 },
+    ],
+    warhog: [],
+  }
+}
+
 /** Where their lamps are (none out front on the chair, the horse or the war hog); the rocket bike's back one is on its fin. */
 export function moreShopLamps(): Partial<Record<BikeLook['frame'], { front: Vec | null; rear: Vec }>> {
   return {

@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_OUTFIT, flameAt, hasWheels, resolveLook, SHOP_FRAMES, SPIN, type Look, type Outfit } from '../wardrobe'
+import { alpha } from './color'
 import { hex } from './color'
 import { bikeLift, bikePhase, drawExtras, flameLength, hoverBob, Pen, previewMoment, wearsExtras, type Moment } from './extras'
 import { LAYERS } from './extras/pen'
 import { BRAND } from './palettes'
-import { OX, W } from './sprite-parts'
+import { OX, PART, W } from './sprite-parts'
 import { PEDAL_FRAMES, rasterSprite, type Sprite } from './sprites'
-import { extrasOffsets, shopSkeleton } from './sprites-shop'
+import { extrasOffsets, shopSkeleton, wheelSpots } from './sprites-shop'
 import { chairFoot, moreSkeleton, sirLoinWave, turnOf } from './sprites-shop-more'
 
 // The shop's second shelf on the Pixel Road (sprites-shop-more.ts, extras/bikes.ts): the office chair, the mower, the
@@ -173,5 +174,91 @@ describe('the shop’s second shelf of bikes on the Pixel Road', () => {
         expect(box.x0 + OX, `${f} ${tilt}`).toBeGreaterThanOrEqual(1)
         expect(box.x1 + OX, `${f} ${tilt}`).toBeLessThanOrEqual(W - 2)
       }
+  })
+
+  it('burns nothing under or through the rickshaw’s cab, whatever fire the rider wears, and starts every trail behind it', () => {
+    // the fire palettes' yellows and oranges (their red tips are the same red as a jetpack's band, so it's left out)
+    const FIRE = new Set(['#ffe27a', '#ff9a3a', '#fff6c8', '#fff3c4', '#ffd04a', '#ff8a2a', '#e8501a', '#ffb347'].map((c) => hex(c) & 0xffffff))
+    /** Pixels the extras drew inside a box round the cab, its hood and Sir Loin (rider space), of a colour `pick` picks. */
+    const inCab = (pen: Pen, pick: (rgb: number) => boolean, layers: readonly (keyof Pen['layers'])[] = LAYERS) => {
+      let n = 0
+      for (const l of layers)
+        pen.layers[l].forEach((p, i) => {
+          if (!alpha(p) || !pick(p & 0xffffff)) return
+          const x = (i % pen.w) - pen.ox
+          const y = Math.floor(i / pen.w) - pen.oy
+          if (x >= -26 && x <= 3 && y >= -48 && y <= 2) n++
+        })
+      return n
+    }
+    const draw = (frame: string, o: Partial<Outfit>, m: Moment) => {
+      const pen = new Pen()
+      drawExtras(pen, look(frame, o), { standing: false, tilt: 0, bob: 0, ...extrasOffsets(frame as Look['bike']['frame'], false, 2) }, m)
+      return pen
+    }
+    const hot = [riding({ overFtp: true, effort: 1.4, gradePct: 6 }), previewMoment(5), previewMoment(23)]
+    const fires: Partial<Outfit>[] = [{ trail: 'trail.flames' }, { wheels: 'wheels.flames' }, { back: 'back.jetpack' }, { back: 'back.greatsword' }, { pet: 'pet.dragon' }, { pet: 'pet.elder' }, { pet: 'pet.phoenix' }]
+    const burns = (pen: Pen) => LAYERS.some((l) => pen.layers[l].some((p) => alpha(p) > 0 && FIRE.has(p & 0xffffff)))
+    for (const o of fires) {
+      // on a road bike each of them burns (so the check below would see it)
+      expect(hot.some((m) => burns(draw('road', o, m))), JSON.stringify(o)).toBe(true)
+      for (const m of hot) expect(inCab(draw('rickshaw', o, m), (c) => FIRE.has(c)), `rickshaw ${JSON.stringify(o)}`).toBe(0)
+    }
+    // every trail starts behind the cab (on the road bike they start just behind its back wheel, inside that box)
+    for (const trail of ['trail.dust', 'trail.bubbles', 'trail.rainbow', 'trail.lightning', 'trail.sixseven']) {
+      const m = riding({ t: 0 })
+      expect(inCab(draw('road', { trail }, m), () => true, ['backfx']), `road ${trail}`).toBeGreaterThan(0)
+      expect(inCab(draw('rickshaw', { trail }, m), () => true, ['backfx']), `rickshaw ${trail}`).toBe(0)
+    }
+  })
+
+  it('rings only real wheels with the wheels extras, on every bike, and nothing where there are none', () => {
+    for (const f of ['road', ...SHOP_FRAMES] as const) {
+      const l = look(f)
+      const spr = sprite(l)
+      const spots = hasWheels(f) ? wheelSpots(f) : []
+      // each spot is a wheel the sprite draws: its tyre round most of the circle
+      for (const { at, r } of spots) {
+        let on = 0
+        for (let k = 0; k < 16; k++) {
+          const a = (k / 16) * Math.PI * 2
+          let hit = false
+          for (let dy = -1; dy <= 1 && !hit; dy++)
+            for (let dx = -1; dx <= 1 && !hit; dx++) {
+              const x = Math.round(spr.ox + at[0] + Math.cos(a) * r) + dx
+              const y = Math.round(spr.oy + at[1] + Math.sin(a) * r) + dy
+              hit = spr.part[y * spr.w + x] === PART.wheel
+            }
+          if (hit) on++
+        }
+        expect(on, `${f} wheel at ${at}`).toBeGreaterThanOrEqual(8)
+      }
+      for (const wheels of ['wheels.neon', 'wheels.hover', 'wheels.flames']) {
+        // what the wheels extra adds over the bike's own extras (the mower's clippings, the hoverboard's glow)
+        const pen = new Pen()
+        const bare = new Pen()
+        const pose = { standing: false, tilt: 0, bob: 0, ...extrasOffsets(f, false, 2) }
+        drawExtras(pen, look(f, { wheels }), pose, previewMoment(5))
+        drawExtras(bare, look(f), pose, previewMoment(5))
+        let drawn = 0
+        let stray = 0
+        for (const layer of LAYERS)
+          pen.layers[layer].forEach((p, i) => {
+            if (!alpha(p) || p === bare.layers[layer][i]) return
+            drawn++
+            const x = (i % pen.w) - pen.ox
+            const y = Math.floor(i / pen.w) - pen.oy
+            // a ring and its glow round a wheel and on the road under it, flames trailing back and up off it
+            const fl = wheels === 'wheels.flames'
+            if (!spots.some(({ at, r }) => x >= at[0] - r - (fl ? 12 : 3.5) && x <= at[0] + r + 3.5 && y >= at[1] - r - (fl ? 8 : 3.5) && y <= at[1] + r + 3.5)) stray++
+          })
+        const none = spots.length === 0 || (f === 'rickshaw' && wheels === 'wheels.flames')
+        if (none) expect(drawn, `${f} ${wheels}`).toBe(0)
+        else {
+          expect(drawn, `${f} ${wheels}`).toBeGreaterThan(0)
+          expect(stray, `${f} ${wheels}`).toBe(0)
+        }
+      }
+    }
   })
 })

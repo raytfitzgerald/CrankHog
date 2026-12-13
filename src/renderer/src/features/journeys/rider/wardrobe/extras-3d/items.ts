@@ -577,8 +577,10 @@ export const ITEMS: Record<string, Item3> = {
           p.set(i, w.x + (hash(i, 3) - 0.5) * 0.04, w.y + age * 0.28, w.z - age * 0.15, FIRE(age), 1 - age, 0.05 + (1 - age) * 0.05)
         }
         p.done()
-        // a slow glow under once a second, not a flicker over a big patch of road (nothing flashes)
-        light.intensity = 1 + Math.sin(t * 6) * 0.15
+        // a slow glow under once a second, not a flicker over a big patch of road (nothing flashes); out where nothing
+        // may burn (the light stays, at nothing: one coming and going rebuilds every lit material's shader)
+        p.obj.visible = !k.ride.noFire
+        light.intensity = k.ride.noFire ? 0 : 1 + Math.sin(t * 6) * 0.15
       },
     }
   } },
@@ -635,7 +637,12 @@ export const ITEMS: Record<string, Item3> = {
     return {
       objs: back(k, g, strapAcross(k)).concat(world(k, p.obj)),
       update(t) {
-        flames.forEach((f, i) => f.scale.set(1, 0.8 + 0.35 * Math.sin(t * 40 + i * 2), 1))
+        // its exhaust, out where nothing may burn
+        flames.forEach((f, i) => {
+          f.scale.set(1, 0.8 + 0.35 * Math.sin(t * 40 + i * 2), 1)
+          f.visible = !k.ride.noFire
+        })
+        p.obj.visible = !k.ride.noFire
         ;(led.material as THREE.MeshStandardMaterial).emissiveIntensity = t % 2 < 1 ? 2 : 0.2 // half a hertz, as on the Pixel Road
         for (let i = 0; i < 80; i++) { const age = (t * 2.2 + hash(i, 1)) % 1; const sx = i % 2 ? 1 : -1; w.set(sx * 0.075 + (hash(i, 2) - 0.5) * 0.05 * age, -0.42 - age * 0.5, (hash(i, 3) - 0.5) * 0.05 * age); k.toRider(g, w); p.set(i, w.x, w.y, w.z - age * 0.4, FIRE(age), 1 - age, 0.08 + age * 0.12) }
         p.done()
@@ -824,26 +831,28 @@ export const ITEMS: Record<string, Item3> = {
   'wheels.neon': { build(k) {
     const objs: THREE.Object3D[] = []
     const glows: THREE.Mesh[] = []
-    for (const a of [k.rear, k.front]) {
-      const ring = mesh(new THREE.TorusGeometry(0.31, 0.01, 8, 64), mat('#5ff2ff', { emissive: '#5ff2ff', ei: 2.5 }), [a.x, a.y, a.z], [0, Math.PI / 2, 0])
-      const glow = mesh(new THREE.TorusGeometry(0.31, 0.045, 8, 64), mat('#5ff2ff', { additive: true, opacity: 0.35 }), [a.x, a.y, a.z], [0, Math.PI / 2, 0])
-      const pool = mesh(new THREE.CircleGeometry(0.5, 24), mat('#5ff2ff', { additive: true, opacity: 0.22, map: soft() }), [a.x, 0.01, a.z], [-Math.PI / 2, 0, 0], [0.8, 1.4, 1])
+    // on each of the bike's own wheels, sized to it (the road bike's are 0.336 m)
+    for (const { at: a, r } of k.wheelSpots) {
+      const s = r / 0.336
+      const ring = mesh(new THREE.TorusGeometry(0.31 * s, 0.01, 8, 64), mat('#5ff2ff', { emissive: '#5ff2ff', ei: 2.5 }), [a.x, a.y, a.z], [0, Math.PI / 2, 0])
+      const glow = mesh(new THREE.TorusGeometry(0.31 * s, 0.045, 8, 64), mat('#5ff2ff', { additive: true, opacity: 0.35 }), [a.x, a.y, a.z], [0, Math.PI / 2, 0])
+      const pool = mesh(new THREE.CircleGeometry(0.5, 24), mat('#5ff2ff', { additive: true, opacity: 0.22, map: soft() }), [a.x, 0.01, a.z], [-Math.PI / 2, 0, 0], [0.8 * s, 1.4 * s, 1])
       glows.push(glow, pool)
       objs.push(ring, glow, pool)
     }
     return { objs: onBike(k, ...objs), update(t) { glows.forEach((g) => ((g.material as THREE.MeshBasicMaterial).opacity = 0.25 + 0.12 * Math.sin(t * 4))) } }
   } },
   'wheels.flames': { build(k) {
-    const p = new Particles(180)
+    const p = new Particles(Math.max(1, k.wheelSpots.length * 90))
     const w = v()
     return {
       objs: onBike(k, p.obj),
       update(t) {
         let i = 0
-        for (const a of [k.rear, k.front]) for (let j = 0; j < 90; j++, i++) {
+        for (const { at: a, r } of k.wheelSpots) for (let j = 0; j < 90; j++, i++) {
           const age = (t * 1.6 + hash(j, 7)) % 1
           const ang = hash(j, 3) * Math.PI * 1.1 - 0.05
-          w.set(a.x + (hash(j, 4) - 0.5) * 0.04, a.y + Math.sin(ang) * 0.34 + age * 0.25, a.z + Math.cos(ang) * 0.34 - age * 0.45)
+          w.set(a.x + (hash(j, 4) - 0.5) * 0.04, a.y + Math.sin(ang) * r + age * 0.25, a.z + Math.cos(ang) * r - age * 0.45)
           p.set(i, w.x, w.y, w.z, FIRE(age), 1 - age, 0.09 + (1 - age) * 0.06)
         }
         p.done()
@@ -853,21 +862,23 @@ export const ITEMS: Record<string, Item3> = {
   'wheels.hover': { build(k) {
     const objs: THREE.Object3D[] = []
     const glows: THREE.Mesh[] = []
-    for (const a of [k.rear, k.front]) {
+    // over each of the bike's own wheels, sized to it, and hiding only those
+    for (const { at: a, r: wr } of k.wheelSpots) {
+      const s = wr / 0.336
       const g = new THREE.Group()
       g.position.copy(a)
-      g.add(mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.06, 40), mat('#222833', { metal: 0.8, rough: 0.3 }), undefined, [0, 0, Math.PI / 2]))
-      for (const r of [0.3, 0.16]) g.add(mesh(new THREE.TorusGeometry(r, 0.012, 8, 48), mat('#5ff2ff', { emissive: '#5ff2ff', ei: 2.5 }), [0.032, 0, 0], [0, Math.PI / 2, 0]), mesh(new THREE.TorusGeometry(r, 0.012, 8, 48), mat('#5ff2ff', { emissive: '#5ff2ff', ei: 2.5 }), [-0.032, 0, 0], [0, Math.PI / 2, 0]))
-      const pool = mesh(new THREE.CircleGeometry(0.6, 24), mat('#5ff2ff', { additive: true, opacity: 0.4, map: soft() }), [0, -a.y + 0.012, 0], [-Math.PI / 2, 0, 0], [0.7, 1.2, 1])
-      const beam = mesh(new THREE.CylinderGeometry(0.22, 0.32, a.y - 0.02, 24, 1, true), mat('#5ff2ff', { additive: true, opacity: 0.12, side: THREE.DoubleSide }), [0, -(a.y - 0.02) / 2 - 0.0, 0])
+      g.add(mesh(new THREE.CylinderGeometry(0.33 * s, 0.33 * s, 0.06, 40), mat('#222833', { metal: 0.8, rough: 0.3 }), undefined, [0, 0, Math.PI / 2]))
+      for (const r of [0.3 * s, 0.16 * s]) g.add(mesh(new THREE.TorusGeometry(r, 0.012, 8, 48), mat('#5ff2ff', { emissive: '#5ff2ff', ei: 2.5 }), [0.032, 0, 0], [0, Math.PI / 2, 0]), mesh(new THREE.TorusGeometry(r, 0.012, 8, 48), mat('#5ff2ff', { emissive: '#5ff2ff', ei: 2.5 }), [-0.032, 0, 0], [0, Math.PI / 2, 0]))
+      const pool = mesh(new THREE.CircleGeometry(0.6, 24), mat('#5ff2ff', { additive: true, opacity: 0.4, map: soft() }), [0, -a.y + 0.012, 0], [-Math.PI / 2, 0, 0], [0.7 * s, 1.2 * s, 1])
+      const beam = mesh(new THREE.CylinderGeometry(0.22 * s, 0.32 * s, a.y - 0.02, 24, 1, true), mat('#5ff2ff', { additive: true, opacity: 0.12, side: THREE.DoubleSide }), [0, -(a.y - 0.02) / 2 - 0.0, 0])
       glows.push(pool, beam)
       g.add(pool, beam)
       objs.push(g)
     }
     return {
       objs: onBike(k, ...objs),
-      show() { k.wheels.forEach((w) => (w.visible = false)) },
-      hide() { k.wheels.forEach((w) => (w.visible = true)) },
+      show() { k.wheelSpots.forEach((w) => (w.obj.visible = false)) },
+      hide() { k.wheelSpots.forEach((w) => (w.obj.visible = true)) },
       update(t) { glows.forEach((g, i) => ((g.material as THREE.MeshBasicMaterial).opacity = (i % 2 ? 0.1 : 0.35) + 0.08 * Math.sin(t * 5 + i))) },
     }
   } },
@@ -1162,6 +1173,8 @@ export const ITEMS: Record<string, Item3> = {
         wings[0]!.rotation.set(0, 0, -0.8 * f)
         wings[1]!.rotation.set(0, 0, 0.8 * f)
         tails.forEach((geo, i) => retaper(geo, [v(0, 0, -0.25), v((i - 1) * 0.1 + Math.sin(t * 3 + i) * 0.08, 0.05, -0.9), v((i - 1) * 0.22 + Math.sin(t * 3 + i + 1) * 0.15, -0.05 + Math.sin(t * 2 + i) * 0.1, -1.7)]))
+        // its embers, out where nothing may burn (the bird flies on)
+        p.obj.visible = !k.ride.noFire
         for (let i = 0; i < 120; i++) { const age = (t * 0.9 + hash(i, 1)) % 1; w.set((hash(i, 2) - 0.5) * 0.4, (hash(i, 3) - 0.5) * 0.3, -0.4 - age * 3.2); k.toRider(g, w); p.set(i, w.x, w.y - age * 0.4, w.z, FIRE(age), 1 - age, 0.14 * (1 - age) + 0.05) }
         p.done()
       },

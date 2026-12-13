@@ -5,7 +5,7 @@
 // pets, trails and auras. Each worn item is built the first time it's worn, then
 // shown, moved on and freed with the rider.
 import * as THREE from 'three'
-import { costumeHat, EXTRA_SLOTS, hasWheels, petRides, shopCostume, type BikeLook, type Look } from '@core/wardrobe'
+import { costumeHat, EXTRA_SLOTS, FIRE_ONLY, fireFree, hasWheels, petRides, shopCostume, type BikeLook, type Look } from '@core/wardrobe'
 import { disposeTree } from '../../dispose'
 import { EYES, type RiderRig } from '../../rider-rig'
 import { BIKE_FX } from './bike-fx'
@@ -62,6 +62,13 @@ export interface Kx {
   rear: V3
   front: V3
   wheels: THREE.Group[]
+  /**
+   * The wheels the wheels extras go on, each once, with its middle (bike frame) and radius: real wheels 0.12 m across
+   * or more, so none on castors (the shopping cart's, the office chair's) or the Big Wheel's little back wheels.
+   */
+  wheelSpots: { at: V3; r: number; obj: THREE.Group }[]
+  /** How far back the trails start, m (negative): behind a bike longer than the road bike, never under its tandem seat or cab. */
+  trailShift: number
   /** How the ride is going, as of this frame. */
   ride: Ride3D
   /** A point in `obj`'s frame, in the rider's own (`scene`): where world-space effects are worked out. */
@@ -122,7 +129,7 @@ export function freeBuilt(b: Built): void {
 export function extraIds(look: Look): string[] {
   const ids = EXTRA_SLOTS.map((s) => look[s].kind)
     .map((kind, i) => `${EXTRA_SLOTS[i]}.${kind}`)
-    .filter((id) => !id.endsWith('.none') && id in ITEMS && (hasWheels(look.bike.frame) || !id.startsWith('wheels.')))
+    .filter((id) => !id.endsWith('.none') && id in ITEMS && (hasWheels(look.bike.frame) || !id.startsWith('wheels.')) && !(fireFree(look.bike.frame) && FIRE_ONLY.includes(id)))
   const costume = shopCostume(look.jersey)
   if (costume) {
     const id = `jersey.${costume}`
@@ -139,6 +146,22 @@ export function extraIds(look: Look): string[] {
 /** An extra's model, or a costume's props. */
 const itemFor = (id: string): Item3 | undefined => ITEMS[id] ?? COSTUME_ITEMS[id] ?? RIDERS[id] ?? BIKE_FX[id]
 
+/** Where a bike ends behind, m along it from its origin (its frame's own, wherever it's been put). */
+function tailOf(bike: THREE.Object3D): number {
+  bike.updateWorldMatrix(true, true)
+  const inv = bike.matrixWorld.clone().invert()
+  const box = new THREE.Box3()
+  const part = new THREE.Box3()
+  const m = new THREE.Matrix4()
+  bike.traverse((o) => {
+    const mesh = o as THREE.Mesh
+    if (!mesh.isMesh || !mesh.geometry) return
+    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox()
+    box.union(part.copy(mesh.geometry.boundingBox!).applyMatrix4(m.multiplyMatrices(inv, mesh.matrixWorld)))
+  })
+  return box.isEmpty() ? 0 : box.min.z
+}
+
 /** Whether an item walks or streams: it moves only while the rider rolls. */
 const rolls = (id: string): boolean => id.startsWith('pet.') || id.startsWith('trail.')
 
@@ -153,6 +176,8 @@ export class Extras3D {
   private readonly ghost: THREE.MeshBasicMaterial
   /** Where the rider has been, for the trails to follow (only while the group follows them). */
   private readonly road = new RoadBehind()
+  /** How far back `onRoad` lays a point while a trail is laid (the trail's shift), else 0. */
+  private trailNow = 0
 
   constructor(rig: RiderRig) {
     const follow = new THREE.Group()
@@ -212,6 +237,13 @@ export class Extras3D {
     })
     const wheels = rig.wheelGroups
     const centres = rig.wheelCentres
+    const sizes = rig.wheelSizes
+    const wheelSpots: Kx['wheelSpots'] = []
+    wheels.forEach((obj, i) => {
+      if (sizes[i]! >= 0.12 && !wheelSpots.some((s) => s.obj === obj)) wheelSpots.push({ at: centres[i]!, r: sizes[i]!, obj })
+    })
+    // a trail starts behind the back wheel on a road bike; on a longer one, behind wherever the bike ends
+    const tail = tailOf(rig.bikeGroup)
     this.k = {
       rig,
       scene: follow,
@@ -231,9 +263,14 @@ export class Extras3D {
       rear: centres[0] ?? new THREE.Vector3(0, 0.34, -0.5),
       front: centres[1] ?? new THREE.Vector3(0, 0.34, 0.5),
       wheels,
+      wheelSpots,
+      trailShift: tail < -0.8 ? tail + 0.45 : 0,
       ride: { ...STILL_RIDE },
       toRider: (obj, p) => follow.worldToLocal(obj.localToWorld(p)),
-      onRoad: (p) => this.road.bend(p),
+      onRoad: (p) => {
+        p.z += this.trailNow
+        return this.road.bend(p)
+      },
     }
     this.glow = new THREE.MeshBasicMaterial({ color: '#ffd34a', transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.BackSide })
     this.glow.onBeforeCompile = (s) => {
@@ -308,7 +345,8 @@ export class Extras3D {
     r.moving = ride.moving
     r.still = ride.still
     r.preview = ride.preview
-    r.noFire = ride.noFire
+    // nothing burns on the rickshaw, which carries Sir Loin (never cooked): a dragon's breath, embers, exhaust go out
+    r.noFire = ride.noFire || fireFree(this.k.bikeFrame)
     r.overFtp = ride.overFtp
     // (the avatar places the group itself: its pet stands beside it)
     if (follow) {
@@ -334,7 +372,10 @@ export class Extras3D {
       if (!b) continue
       // a pose goes on every frame, after the rig's own: the rig poses itself afresh each frame
       b.pose?.(this.clock)
+      // (a trail's points start behind a long bike: `onRoad` moves them back while it lays them)
+      this.trailNow = id.startsWith('trail.') ? this.k.trailShift : 0
       if (!frozen) b.update?.(rolls(id) ? this.rolled : this.clock, ride.still ? 0 : dt)
+      this.trailNow = 0
       for (const o of b.objs) if (this.seated.has(o)) o.position.set(0, 0, 0)
       // a trail streams only while rolling, and never under Reduce Motion; its light stays in the scene at nothing, as
       // a light coming and going makes every lit material in the scene build its shader again

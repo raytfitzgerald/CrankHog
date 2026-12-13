@@ -15,17 +15,25 @@ import { canvasTex, hash, mat, mesh, onBike, Particles, v, world } from './kit'
 /** The road bike's rocket, bike space: over the back wheel, behind the seat tube; the nozzle at its back. */
 const ROCKET = { y: 0.745, back: -0.72, front: -0.3, r: 0.055 }
 
-/** A soft band across, for the smoke ribbon's edges: clear at both sides, dense in the middle. */
+/**
+ * A soft band across, for the smoke ribbon's edges: clear at both sides, dense in the middle. Made once and marked
+ * shared, as the soft dot is, so freeing one rocket's smoke never frees it from another's.
+ */
 let band: THREE.Texture | null = null
-const softBand = () =>
-  (band ??= canvasTex(4, 64, (g) => {
-    const gr = g.createLinearGradient(0, 0, 0, 64)
-    gr.addColorStop(0, 'rgba(255,255,255,0)')
-    gr.addColorStop(0.5, 'rgba(255,255,255,1)')
-    gr.addColorStop(1, 'rgba(255,255,255,0)')
-    g.fillStyle = gr
-    g.fillRect(0, 0, 4, 64)
-  }))
+const softBand = () => {
+  if (!band) {
+    band = canvasTex(4, 64, (g) => {
+      const gr = g.createLinearGradient(0, 0, 0, 64)
+      gr.addColorStop(0, 'rgba(255,255,255,0)')
+      gr.addColorStop(0.5, 'rgba(255,255,255,1)')
+      gr.addColorStop(1, 'rgba(255,255,255,0)')
+      g.fillStyle = gr
+      g.fillRect(0, 0, 4, 64)
+    })
+    band.userData.shared = true
+  }
+  return band
+}
 
 /** A strip of `n` steps, two vertices each, with a colour and an opacity at each: its owner lays it every frame. */
 function strip(n: number, m: THREE.Material) {

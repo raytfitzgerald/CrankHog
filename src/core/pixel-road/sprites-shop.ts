@@ -17,7 +17,8 @@ import { BRAND } from './palettes'
 import { Canvas, PART, type Kit } from './sprite-parts'
 import { PEDAL_FRAMES, SPOKE_FRAMES, solveKnee, type SpriteKey } from './sprites'
 import * as Wd from './sprites-wardrobe'
-import { moreShopLamps, moreShopSprites, moreSkeleton, turnOf } from './sprites-shop-more'
+import { ROAD_WHEELS, type WheelSpot } from './extras/rider'
+import { moreShopLamps, moreShopSprites, moreSkeleton, moreWheelSpots, turnOf } from './sprites-shop-more'
 
 type Vec = readonly [number, number]
 
@@ -620,6 +621,38 @@ export function extrasOffsets(frame: BikeLook['frame'], standing: boolean, pedal
   const k = turn ? Math.sign(Math.cos(turn.angle) || 1) * Math.max(0.2, Math.abs(Math.cos(turn.angle))) : 1
   const x = (v: number): number => (turn ? turn.axis + (v - turn.axis) * k : v)
   return { head: round([x(sk.head[0]) - 9, sk.head[1] + 34]), back: round([x(mid[0]), mid[1] + 27]), hip: [x(sk.hip[0]), sk.hip[1]], shoulder: [x(sk.shoulder[0]), sk.shoulder[1]] }
+}
+
+/**
+ * The wheels a bike's wheels extras ring (neon, flames, a hover disc): where each wheel is and how big, as the sprite
+ * draws it. Only real wheels 4 px across or more, so none on the shopping cart's castors, the Big Wheel's back wheels or
+ * the penny-farthing's little one; the road bike's, and the gold-plated and rocket bikes', at (±11, -7).
+ */
+const SHOP_WHEEL_SPOTS: Readonly<Partial<Record<BikeLook['frame'], readonly WheelSpot[]>>> = {
+  penny: [{ at: [2, -12], r: 12 }],
+  tandem: [
+    { at: [-23, -7], r: 7 },
+    { at: [11 + TANDEM_DX, -7], r: 7 },
+  ],
+  bmx: [
+    { at: [-9, -5], r: 5 },
+    { at: [9, -5], r: 5 },
+  ],
+  cruiser: [
+    { at: [-12, -7], r: 7 },
+    { at: [12, -7], r: 7 },
+  ],
+  recumbent: [
+    { at: [-14, -7], r: 7 },
+    { at: [10, -5], r: 5 },
+  ],
+  unicycle: [{ at: [0, -7], r: 7 }],
+  cart: [],
+  bigwheel: [{ at: [8, -8], r: 8 }],
+  ...moreWheelSpots(),
+}
+export function wheelSpots(frame: BikeLook['frame']): readonly WheelSpot[] {
+  return SHOP_WHEEL_SPOTS[frame] ?? ROAD_WHEELS
 }
 
 /** Where a bike's lamps are, rider space: the front one (none on a unicycle) and the back one. */

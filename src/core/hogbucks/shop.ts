@@ -72,7 +72,9 @@ export const SHOP: readonly ShopItem[] = [
   S('bikes', 'bike-hover', 'Hoverboard', 13_500, 'wear', 'Floats with a faint glow while your legs pump at thin air.', { wardrobe: 'bike.hover', ready: true }),
   S('bikes', 'bike-rocket', 'Rocket bike', 24_000, 'wear', 'The flame grows with your power and smokes over FTP.', { wardrobe: 'bike.rocket', ready: true }),
   S('bikes', 'bike-tub', 'Bathtub on wheels', 10_500, 'wear', 'Trails bubbles, with a rubber duck on the rim.', { wardrobe: 'bike.tub', ready: true }),
-  S('bikes', 'bike-rickshaw', 'Rickshaw with Sir Loin', 13_500, 'wear', 'Sir Loin rides in the back, waving at the crowds.', { wardrobe: 'bike.rickshaw', ready: true }),
+  // drawn everywhere, but held off sale until Ray says whether the mascot should be a cosmetic at all (and whether the
+  // racing and stunt Sir Loin should stay away while it's worn)
+  S('bikes', 'bike-rickshaw', 'Rickshaw with Sir Loin', 13_500, 'wear', 'Sir Loin rides in the back, waving at the crowds.', { wardrobe: 'bike.rickshaw' }),
   S('bikes', 'bike-gold', 'Gold-plated bike', 50_000, 'wear', 'Does nothing. Shines.', { wardrobe: 'bike.gold', ready: true }),
   S('bikes', 'bike-warhog', 'Ride the Hog', 250_000, 'wear', 'A giant war hog instead of a bike. The top flex.', { wardrobe: 'bike.warhog', ready: true }),
   // kit: costumes are jersey patterns painted over the rider; the rest are extras

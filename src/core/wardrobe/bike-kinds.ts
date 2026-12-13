@@ -56,6 +56,15 @@ export const carriesBaguette = (look: Pick<Look, 'bike' | 'pet'>): boolean => lo
 const NO_WHEELS: ReadonlySet<Frame> = new Set(['horse', 'hover', 'warhog'])
 export const hasWheels = (f: Frame): boolean => !NO_WHEELS.has(f)
 
+/**
+ * Bikes nothing burns on or near: the rickshaw carries Sir Loin, who is never cooked (BRAND.md). Its extras that are
+ * nothing but fire (`FIRE_ONLY`) aren't worn on it, and the rest put their fire out (a jetpack's exhaust, a burning
+ * blade, a dragon's breath, a phoenix's embers).
+ */
+export const fireFree = (f: Frame): boolean => f === 'rickshaw'
+/** The extras that are nothing but fire: left off a fire-free bike altogether. */
+export const FIRE_ONLY: readonly string[] = ['trail.flames', 'wheels.flames']
+
 /** Bikes that gallop rather than roll: a stride for every turn of the cranks. */
 export const gallops = (f: Frame): boolean => f === 'horse' || f === 'warhog'
 
