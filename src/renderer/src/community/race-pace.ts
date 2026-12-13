@@ -1,6 +1,8 @@
 // A past race's pace by grade, on this device (core/crew-race/pace.ts): its
 // bike leg's ride, from intervals.icu's FIT file of it (the Mac app, which
-// keeps the API key) or from its own FIT file imported into the history,
+// keeps the API key), from the FIT file Garmin Connect sent CrankHog's server
+// for a ride (kept 30 days in the rider's own storage, `garmin/<id>.fit`:
+// supabase/functions/garmin-oauth), or from its own FIT file imported into the history,
 // summed by grade and kept as a small summary in kv, which syncs to the
 // rider's own account (so the iPhone and the web app have it too). The ride
 // itself is never kept, and nothing of it is ever shared: only the line is.
@@ -24,14 +26,18 @@ export async function savedPaces(raceIds: readonly string[]): Promise<Map<string
   return out
 }
 
-/** Where a past race's ride can come from: intervals.icu (its activity id there), a FIT file in the history, or nowhere (one added by hand). */
-export type PaceFrom = { kind: 'intervals'; activityId: string } | { kind: 'fit'; rideId: string } | { kind: 'none' }
+/** Where a past race's ride can come from: intervals.icu (its activity id there), Garmin's file of it, a FIT file in the history, or nowhere (one added by hand). */
+export type PaceFrom = { kind: 'intervals'; activityId: string } | { kind: 'garmin'; activityId: string; parentId?: string } | { kind: 'fit'; rideId: string } | { kind: 'none' }
+
+/** Where the server keeps Garmin's file of a ride, under the rider's own storage folder. */
+export const garminFitPath = (activityId: string) => `garmin/${activityId}.fit`
 
 /** Where this past race's ride can come from: intervals.icu when the activity is matched there, else its ride file in the history. */
 export async function paceFrom(race: Pick<PastRace, 'id' | 'from'>): Promise<PaceFrom> {
   if (race.from === 'added') return { kind: 'none' }
   const activity = await db().activities.get(race.id)
   if (activity?.externalId) return { kind: 'intervals', activityId: activity.externalId }
+  if (activity?.source === 'garmin' && activity.garminId) return { kind: 'garmin', activityId: activity.garminId, ...(activity.garminParentId ? { parentId: activity.garminParentId } : {}) }
   if (await db().rideStreams.get(race.id)) return { kind: 'fit', rideId: race.id }
   return { kind: 'none' }
 }
@@ -117,8 +123,20 @@ export async function fetchRacePace(race: Pick<PastRace, 'id' | 'from' | 'distan
       throw new Error(text, { cause: e })
     }
   }
+  if (from.kind === 'garmin') {
+    // the leg's own file, else (a triathlon) the whole race's under its multisport parent
+    let r = await bridge().invoke('cloud.getBlob', { path: garminFitPath(from.activityId) })
+    if ((!r.ok || !r.bytes) && from.parentId && r.code !== 'offline') r = await bridge().invoke('cloud.getBlob', { path: garminFitPath(from.parentId) })
+    if (!r.ok || !r.bytes) {
+      // gone after its 30 days, or never sent (the ride was before CrankHog took Garmin's files): ask again much later
+      if (r.code === 'offline' || r.code === 'rate') throw new PaceHiccup(r.error ?? 'No network', {})
+      throw new PaceRefused('Garmin’s file of this ride isn’t in your account: CrankHog keeps them 30 days. Import its FIT file into your history and it’s found there.')
+    }
+    bytes = r.bytes
+  }
   const records = bytes ? await recordsFromFit(bytes) : await recordsFromHistory((from as { rideId: string }).rideId)
-  const profile = profileFromRecords(records, from.kind, now)
+  // a Garmin file is a FIT file: the summary says so (its shape stays as older versions read it)
+  const profile = profileFromRecords(records, from.kind === 'garmin' ? 'fit' : from.kind, now)
   if (!profile) throw new PaceRefused('This ride has no heights to read grades from (or is under 5 km).')
   // the race's own length, and its moving time where it's known: a file of something else isn't kept
   const movingS = (await db().activities.get(race.id))?.movingS ?? (await db().rides.get(race.id))?.movingS ?? null

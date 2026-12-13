@@ -221,6 +221,8 @@ A free project pauses after a week with no requests. Riders see "Couldn't reach 
 
    Sleep and recovery (Health API) needs Health ticked on the app (the portal's API Configuration Tool) and, in API Tools, **Dailies**, **Sleeps**, **HRV** and **User Metrics** pointed at the same webhook; run `*_garmin_health.sql` on hosted first. Riders then allow Health on Garmin's consent page (or later in Garmin Connect, under Connected apps).
 
+   Ride files for race pace need **Activity Files** on in API Tools, pointed at the same webhook (push), and `*_garmin_files.sql` on hosted. The function keeps an outdoor ride's or multisport's FIT file in the rider's storage folder (`<uid>/garmin/<id>.fit`) for 30 days; at roughly 0.3 MB a ride, ten riders' month is well inside the free tier's 1 GB.
+
    Sending workouts (Training API) needs nothing in API Tools: the app's `sendWorkout` and `removeWorkout` ops go through the same function with the rider's token, and Garmin answers 412 when the rider didn't allow workouts.
 
    Garmin reviews a Starter app as it grows and may hold new connections until then; it needs the public site and privacy policy (crankhog.app/privacy/#garmin), which bind the build: the coach sees Garmin data only with Settings → Coach → Let my coach see Garmin data on, Claude over MCP never does, friends see Garmin rides credited to Garmin and the device, and disconnecting deletes everything.

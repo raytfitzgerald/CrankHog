@@ -48,6 +48,8 @@ export interface GarminSummary {
   npW: number | null
   /** A multisport activity's parent: its legs come as activities of their own. */
   parent: boolean
+  /** A multisport leg's parent's id: the file of the whole race is under it. */
+  parentId?: string | null
 }
 
 /** The id a Garmin activity is stored under. */
@@ -165,6 +167,8 @@ export interface GarminRow {
   icuLoad: number | null
   group: SportGroup
   garminId: string
+  /** A multisport leg's parent (race pace reads the bike from the parent's file). */
+  garminParentId?: string
   climbM: number | null
   elapsedS: number | null
   avgW: number | null
@@ -268,6 +272,7 @@ export function garminRow(g: GarminSummary, lthr: number | null): GarminRow {
     icuLoad: null,
     group,
     garminId: g.activityId,
+    ...(g.parentId ? { garminParentId: g.parentId } : {}),
     climbM: g.climbM !== null && g.climbM >= 0 ? Math.round(g.climbM) : null,
     elapsedS: g.durationS > 0 ? Math.round(g.durationS) : null,
     avgW: round(g.avgW),
@@ -424,5 +429,6 @@ export function readGarminSummary(v: unknown): GarminSummary | null {
     avgW: num(o.avgW),
     npW: num(o.npW),
     parent: o.parent === true,
+    parentId: str(o.parentId),
   }
 }

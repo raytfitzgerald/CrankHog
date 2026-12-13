@@ -19,7 +19,10 @@
 // - POST /webhook, where Garmin pushes activities, their details,
 //   deregistrations and permission changes, and (Health API) each day's sleep,
 //   overnight HRV, resting heart rate, stress, Body Battery and VO2 max, of
-//   which a few numbers a day are kept (`healthRows`). Answered 200 at once, as Garmin
+//   which a few numbers a day are kept (`healthRows`), and the one-time links to
+//   ride files (`activityFiles`): an outdoor ride's or a multisport's FIT file
+//   is fetched into the rider's own storage as garmin/<id>.fit and kept 30 days
+//   for race pace (`keepRideFiles`), deleted when they disconnect. Answered 200 at once, as Garmin
 //   requires; the work carries on after (`defer`). Only the summary numbers of
 //   each activity are kept (core/sport/garmin-activity.ts `GarminSummary`):
 //   the details' samples are read for power, moving time and heart rate, and
@@ -71,9 +74,19 @@ export const GARMIN_URLS: GarminUrls = {
   course: 'https://apis.garmin.com/training-api/courses/v1/course',
 }
 
+/** The rider's own storage folder (the `crankhog` bucket, `<user id>/…`), as the service role reaches it. */
+export interface FileStore {
+  put(path: string, bytes: Uint8Array): Promise<void>
+  /** Files directly under `prefix`, with when each was made (ms). */
+  list(prefix: string): Promise<{ name: string; createdAt: number }[]>
+  remove(paths: readonly string[]): Promise<void>
+}
+
 export interface Deps {
   app: GarminApp | null
   db: Db
+  /** Where ride files go; without it they're left (tests, a server set up without Storage). */
+  files?: FileStore
   urls?: GarminUrls
   fetch?: typeof fetch
   /** Work that goes on after the answer (EdgeRuntime.waitUntil). */
@@ -275,6 +288,7 @@ async function disconnect(user: string, deps: Deps): Promise<{ connected: false;
     // Garmin unreachable: everything here still goes, and the rider is told to finish in Garmin Connect
   }
   await db.rpc('garmin_unlink', { p_user: user })
+  await dropRideFiles(user, deps).catch(() => undefined)
   return { connected: false, garmin }
 }
 
@@ -376,7 +390,7 @@ async function webhook(req: Request, deps: Deps): Promise<Response> {
   } catch {
     return json(400, { message: 'Bad request' })
   }
-  const work = processPush(body, db)
+  const work = processPush(body, db, deps)
   // Garmin wants its 200 before any processing; on Deno the work goes on after the answer
   if (deps.defer) deps.defer(work)
   else await work
@@ -384,7 +398,7 @@ async function webhook(req: Request, deps: Deps): Promise<Response> {
 }
 
 /** Everything one push asks for, one Garmin user at a time. Failures are logged (no rider data) and dropped: Garmin has its 200. */
-export async function processPush(body: Record<string, unknown>, db: Db): Promise<void> {
+export async function processPush(body: Record<string, unknown>, db: Db, deps: Partial<Deps> = {}): Promise<void> {
   const tasks: Promise<unknown>[] = []
   const byUser = new Map<string, Record<string, unknown>[]>()
   const add = (userId: unknown, row: Record<string, unknown> | null) => {
@@ -396,10 +410,31 @@ export async function processPush(body: Record<string, unknown>, db: Db): Promis
   }
   for (const d of list(body.activityDetails)) add(d.userId, detailsRow(d))
   for (const [userId, rows] of byUser) tasks.push(db.rpc('garmin_put_activities', { p_garmin_user: userId, p_rows: mergeBy(rows, 'activityId') }))
-  for (const d of list(body.deregistrations)) if (typeof d.userId === 'string') tasks.push(db.rpc('garmin_deregister', { p_garmin_user: d.userId }))
-  for (const c of list(body.userPermissionsChange)) {
-    if (typeof c.userId === 'string') tasks.push(db.rpc('garmin_set_permissions', { p_garmin_user: c.userId, p_permissions: permissionsOf(c.permissions) }))
+  const full = { ...deps, db } as Deps
+  // whose files a Garmin user's are, asked before the database forgets them
+  const owner = (garminUser: string) => (deps.files ? db.rpc<string | null>('garmin_user_of', { p_garmin_user: garminUser }).catch(() => null) : Promise.resolve(null))
+  for (const d of list(body.deregistrations)) {
+    if (typeof d.userId !== 'string') continue
+    const garminUser = d.userId
+    tasks.push(
+      owner(garminUser).then(async (uid) => {
+        await db.rpc('garmin_deregister', { p_garmin_user: garminUser })
+        if (uid) await dropRideFiles(uid, full)
+      }),
+    )
   }
+  for (const c of list(body.userPermissionsChange)) {
+    if (typeof c.userId !== 'string') continue
+    const garminUser = c.userId
+    const permissions = permissionsOf(c.permissions)
+    tasks.push(
+      owner(garminUser).then(async (uid) => {
+        await db.rpc('garmin_set_permissions', { p_garmin_user: garminUser, p_permissions: permissions })
+        if (uid && !permissions.includes('ACTIVITY_EXPORT')) await dropRideFiles(uid, full)
+      }),
+    )
+  }
+  if (deps.files) for (const f of list(body.activityFiles)) tasks.push(keepRideFile(f, full))
   for (const [userId, rows] of healthRows(body)) tasks.push(db.rpc('garmin_put_health', { p_garmin_user: userId, p_rows: mergeBy(rows, 'day') }))
   const results = await Promise.allSettled(tasks)
   const failed = results.filter((r) => r.status === 'rejected').length
@@ -451,6 +486,8 @@ export function summaryRow(a: Record<string, unknown>): Record<string, unknown> 
     device: str(a.deviceName, 100),
     manual: a.manual === true,
     parent: a.isParent === true,
+    // a multisport leg's parent: its file holds the whole race (race pace reads the bike from it)
+    parentId: typeof a.parentSummaryId === 'string' || typeof a.parentSummaryId === 'number' ? activityIdOf({ summaryId: String(a.parentSummaryId) }) : null,
   })
 }
 
@@ -460,6 +497,49 @@ export function detailsRow(d: Record<string, unknown>): Record<string, unknown> 
   const row = summaryRow({ ...summary, activityId: d.activityId ?? summary.activityId, summaryId: d.summaryId })
   if (!row) return null
   return { ...row, ...present(fromSamples(list(d.samples))) }
+}
+
+// Ride files ----------------------------------------------------------------------------------------
+
+/** How long a ride's file is kept: long enough for a device to read a race's pace from it. */
+export const RIDE_FILE_DAYS = 30
+/** A ride file bigger than this isn't kept (race pace reads up to 30 MB). */
+const MAX_FILE_BYTES = 30_000_000
+/** Outdoor rides, and multisport (a triathlon's file holds its bike): the files race pace reads. */
+const FILE_TYPES = /^(CYCLING|ROAD_BIKING|GRAVEL_CYCLING|CYCLOCROSS|MOUNTAIN_BIKING|RECUMBENT_CYCLING|TRACK_CYCLING|MULTI_SPORT)$/
+
+const filesOf = (uid: string) => `${uid}/garmin/`
+
+/**
+ * Fetches one pushed ride file into the rider's storage, and lets ones past their 30 days go. Only an outdoor ride or
+ * a multisport recorded on a device, only a FIT, and only from Garmin's own API host (a push names the link).
+ */
+export async function keepRideFile(f: Record<string, unknown>, deps: Deps): Promise<void> {
+  const { db, files } = deps
+  const id = activityIdOf(f)
+  const link = typeof f.callbackURL === 'string' ? f.callbackURL : ''
+  if (!files || !id || typeof f.userId !== 'string' || f.manual === true || f.fileType !== 'FIT' || !FILE_TYPES.test(String(f.activityType ?? ''))) return
+  if (!/^https:\/\/apis\.garmin\.com\//.test(link)) return
+  const uid = await db.rpc<string | null>('garmin_user_of', { p_garmin_user: f.userId })
+  if (!uid) return
+  const rows = await db.rpc<TokenRow[]>('garmin_tokens', { p_user: uid })
+  const token = rows?.[0] ? await usableToken(uid, rows[0], deps) : null
+  const res = await (deps.fetch ?? fetch)(link, token ? { headers: { authorization: `Bearer ${token}` } } : {})
+  if (!res.ok) return
+  const bytes = new Uint8Array(await res.arrayBuffer())
+  if (bytes.length === 0 || bytes.length > MAX_FILE_BYTES) return
+  await files.put(`${filesOf(uid)}${id}.fit`, bytes)
+  // the rider's files past their days go now (no job runs on its own)
+  const cutoff = (deps.now ?? Date.now)() - RIDE_FILE_DAYS * 86_400_000
+  const old = (await files.list(filesOf(uid))).filter((x) => x.createdAt < cutoff).map((x) => `${filesOf(uid)}${x.name}`)
+  if (old.length > 0) await files.remove(old)
+}
+
+/** Every Garmin ride file of the rider's goes (they disconnected, or took back activities). */
+async function dropRideFiles(uid: string, deps: Deps): Promise<void> {
+  if (!deps.files) return
+  const all = (await deps.files.list(filesOf(uid))).map((x) => `${filesOf(uid)}${x.name}`)
+  if (all.length > 0) await deps.files.remove(all)
 }
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/

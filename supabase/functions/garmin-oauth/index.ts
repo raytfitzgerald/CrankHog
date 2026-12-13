@@ -10,7 +10,7 @@
 // In Garmin's API Tools (apis.garmin.com/tools/endpoints), every push this uses points at
 // <project>/functions/v1/garmin-oauth/webhook: Activities, Activity Details, Manually Updated Activities,
 // Deregistrations and User Permissions. Setup notes: docs/CLOUD.md, "Garmin Connect".
-import { handle, type Db } from './handler.ts'
+import { handle, type Db, type FileStore } from './handler.ts'
 
 declare const Deno: {
   env: { get(name: string): string | undefined }
@@ -63,10 +63,29 @@ const app =
       }
     : null
 
+// the rider's own storage folder, through Storage's API as the service role (garmin/<id>.fit ride files)
+const BUCKET = 'crankhog'
+const files: FileStore = {
+  async put(path, bytes) {
+    const res = await fetch(`${url}/storage/v1/object/${BUCKET}/${path}`, { method: 'POST', headers: { ...serviceHeaders, 'content-type': 'application/octet-stream', 'x-upsert': 'true' }, body: bytes })
+    if (!res.ok) throw new Error(`storage put: ${res.status}`)
+  },
+  async list(prefix) {
+    const res = await fetch(`${url}/storage/v1/object/list/${BUCKET}`, { method: 'POST', headers: { ...serviceHeaders, 'content-type': 'application/json' }, body: JSON.stringify({ prefix, limit: 1000, offset: 0 }) })
+    if (!res.ok) return []
+    const rows = (await res.json()) as { name?: unknown; id?: unknown; created_at?: unknown }[]
+    return rows.filter((r) => typeof r.name === 'string' && r.id).map((r) => ({ name: r.name as string, createdAt: typeof r.created_at === 'string' ? Date.parse(r.created_at) : 0 }))
+  },
+  async remove(paths) {
+    const res = await fetch(`${url}/storage/v1/object/${BUCKET}`, { method: 'DELETE', headers: { ...serviceHeaders, 'content-type': 'application/json' }, body: JSON.stringify({ prefixes: paths }) })
+    if (!res.ok) throw new Error(`storage remove: ${res.status}`)
+  },
+}
+
 const defer = typeof EdgeRuntime !== 'undefined' ? (p: Promise<unknown>) => EdgeRuntime!.waitUntil(p) : undefined
 
 // not set up: say which setting is missing (its name only), so whoever sets the secrets can tell
 const missing = [!clientId && 'GARMIN_CLIENT_ID', !clientSecret && 'GARMIN_CLIENT_SECRET', !url && 'SUPABASE_URL', !key && 'a service role key'].filter(Boolean).join(', ')
 const notSetUp = () => new Response(JSON.stringify({ message: `Garmin Connect isn’t set up on this server (missing ${missing})` }), { status: 503, headers: { 'content-type': 'application/json' } })
 
-Deno.serve((req) => (app ? handle(req, { app, db, defer }) : notSetUp()))
+Deno.serve((req) => (app ? handle(req, { app, db, files, defer }) : notSetUp()))

@@ -112,6 +112,8 @@ export interface OtherActivity {
   externalId?: string
   /** Garmin Connect's activity id, on a row Garmin Connect brought in (source 'garmin'). */
   garminId?: string
+  /** A multisport leg's parent activity at Garmin, whose file holds the whole race. */
+  garminParentId?: string
   /** Metres climbed, from intervals.icu (a past race's climbing tunes the crew race line; the year in review counts it). */
   climbM?: number | null
   /** Seconds start to finish, stops and all, from intervals.icu. */
