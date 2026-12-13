@@ -28,6 +28,7 @@ import { athleteSnapshot } from '../db/athlete-repo'
 import { db, type OtherActivity } from '../db/db'
 import { bridge } from '../platform/bridge'
 import { cloudStore } from '../cloud/runtime'
+import { forgetGarminHealth } from '../health/garmin-health'
 import { GARMIN_CARRY_KEY, GARMIN_COVERS_KEY, GARMIN_HIDDEN_KEY, HIDDEN_KEY } from './activities-repo'
 
 /** The highest server counter applied. */
@@ -148,6 +149,8 @@ async function sweepRecent(now: number): Promise<number> {
  * when anything came off the list.
  */
 export async function dropGarminActivities(): Promise<number> {
+  // nothing read from Garmin's health before may show now
+  forgetGarminHealth()
   const d = db()
   const { removed, unhid } = await d.transaction('rw', [d.activities, d.kv], async () => {
     const mine = await d.activities.filter((a) => a.source === 'garmin').toArray()

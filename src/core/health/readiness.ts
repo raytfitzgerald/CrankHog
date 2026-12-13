@@ -40,7 +40,7 @@ export interface Readiness {
   /** Today's numbers and their baselines, for the card and the coach. */
   today: { day: string; sleepS: number | null; sleepScore: number | null; hrv: number | null; restingHr: number | null; bodyBattery: number | null }
   baseline: { hrv: number | null; restingHr: number | null; sleepS: number | null }
-  /** How many of the last seven days the baselines had (they need three). */
+  /** How many of the last seven nights had sleep, HRV or resting heart rate for the baselines (they need three). */
   baselineDays: number
 }
 
@@ -60,7 +60,11 @@ function stats(values: readonly number[]): { mean: number; sd: number } | null {
   return { mean, sd }
 }
 
-const hm = (s: number) => `${Math.floor(s / 3600)} h ${String(Math.round((s % 3600) / 60)).padStart(2, '0')}`
+/** "5 h 30": whole minutes first, so 5 h 59 min 40 s is "6 h 00", never "5 h 60". */
+export const hm = (s: number) => {
+  const m = Math.round(s / 60)
+  return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`
+}
 
 /**
  * Readiness for `today` ('YYYY-MM-DD') from the days Garmin sent (any order), or null when there's nothing from last
@@ -104,7 +108,7 @@ export function readiness(days: readonly HealthDay[], today: string): Readiness 
     reasons,
     today: { day: today, sleepS, sleepScore, hrv, restingHr, bodyBattery: charged },
     baseline: { hrv: hrvBase ? Math.round(hrvBase.mean) : null, restingHr: rhrBase ? Math.round(rhrBase.mean) : null, sleepS: sleepBase ? Math.round(sleepBase.mean) : null },
-    baselineDays: before.length,
+    baselineDays: before.filter((d) => num(d.hrv) !== null || num(d.restingHr) !== null || num(d.sleepS) !== null).length,
   }
 }
 

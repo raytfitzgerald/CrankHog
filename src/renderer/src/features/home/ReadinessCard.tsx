@@ -1,24 +1,27 @@
 import { useEffect, useState } from 'react'
-import { READINESS_WORDS, type Readiness } from '@core/health/readiness'
+import { hm, READINESS_WORDS, type Readiness } from '@core/health/readiness'
+import { dateKey } from '@core/workout/schedule'
 import { todaysReadiness } from '../../health/garmin-health'
 import { cn } from '../../ui/cn'
+import { useNow } from '../../ui/useNow'
 
 // Home's readiness card: last night's sleep, HRV and resting heart rate from the rider's Garmin against their own
 // last week (core/health/readiness.ts). Only while Garmin Connect shares their health, and credited to Garmin
 // under its title, as Garmin's brand rules ask.
 
 const TONE = { ready: 'border-good/50', steady: 'border-warn/50', rest: 'border-bad/50' } as const
-const hm = (s: number) => `${Math.floor(s / 3600)} h ${String(Math.round((s % 3600) / 60)).padStart(2, '0')}`
 
 export function ReadinessCard() {
   const [r, setR] = useState<Readiness | null>(null)
+  // read again on a new day: Home left open overnight shows this morning's, not yesterday's
+  const today = dateKey(useNow())
   useEffect(() => {
     let live = true
     void todaysReadiness().then((x) => live && setR(x?.readiness ?? null))
     return () => {
       live = false
     }
-  }, [])
+  }, [today])
   if (!r) return null
   const words = READINESS_WORDS[r.level]
   const facts = [

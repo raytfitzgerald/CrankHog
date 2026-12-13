@@ -13,6 +13,11 @@ const KEEP_MS = 10 * 60_000
 
 let kept: { at: number; from: string; days: HealthDay[] } | null = null
 
+/** Forgets the last read: Garmin was disconnected (here or in Garmin Connect), so nothing read before may show. */
+export function forgetGarminHealth(): void {
+  kept = null
+}
+
 /** The last three weeks' days from Garmin, oldest first; empty when there are none to read. Never throws. */
 export async function garminHealthDays(now = Date.now()): Promise<HealthDay[]> {
   const from = addDays(dateKey(now), -DAYS_BACK)

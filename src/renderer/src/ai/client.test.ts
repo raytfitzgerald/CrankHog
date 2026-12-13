@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS } from '@shared/settings'
 import { settingsStore } from '../stores/settings'
 import { db } from '../db/db'
 import { actionWorld } from './coach-actions'
+import { forgetGarminHealth } from '../health/garmin-health'
 import { coachContext, coachVoiceForFriends, coachVoiceNow } from './client'
 
 afterEach(() => settingsStore.setState(DEFAULT_SETTINGS, true))
@@ -32,6 +33,19 @@ describe('Garmin data and the AI', () => {
     expect(await coachContext()).not.toMatch(/Norfolk|Forerunner/)
     expect(await coachContext(Date.now(), undefined, undefined, { garmin: false })).not.toMatch(/Norfolk/)
     expect(await coachContext(Date.now(), undefined, undefined, { garmin: true })).toMatch(/Norfolk/)
+  })
+
+  // the crew race note (crew-race.ts) asks coachContext() as below: its note is read by crew-mates who aren't friends
+  it('gives sleep and recovery only with the say-so, never by default', async () => {
+    window.crankhog = {
+      invoke: async (_c: string, req: { op: string }) =>
+        req.op === 'status' ? { ok: true, data: { connected: true, permissions: ['HEALTH_EXPORT'], connectedAt: 0 } } : req.op === 'health' ? { ok: true, data: [{ day: new Date().toLocaleDateString('en-CA'), data: { hrv: 61, sleepS: 26000 } }] } : { ok: false, error: 'no' },
+      on: () => () => undefined,
+      send: () => undefined,
+    } as never
+    forgetGarminHealth()
+    expect(JSON.parse(await coachContext()).recovery).toBeFalsy()
+    expect(JSON.parse(await coachContext(Date.now(), undefined, undefined, { garmin: true })).recovery?.nights?.[0]).toMatchObject({ hrv: 61 })
   })
 
   it('marks nothing done from a Garmin activity for a coach card without the say-so', async () => {

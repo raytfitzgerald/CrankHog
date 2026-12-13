@@ -175,6 +175,8 @@ const BEST_DURATIONS = [5, 60, 300, 1200, 3600]
 const WEEKDAY = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const
 const DAY_MS = 86_400_000
 
+/** A measurement, or nothing: zero and below never stand for one. */
+const pos = (v: number | null | undefined): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined)
 const r1 = (v: number | null | undefined) => (v === null || v === undefined ? null : Math.round(v * 10) / 10)
 const r2 = (v: number) => Math.round(v * 100) / 100
 /** "2026-11-18 Wed": models get weekdays wrong when left to work them out. */
@@ -425,14 +427,15 @@ function shape(input: AthleteContextInput, prep: Prepared, d: Detail) {
       ? {
           source: 'Garmin',
           today: input.recovery.readiness ? { level: input.recovery.readiness.level, reasons: input.recovery.readiness.reasons, baseline: input.recovery.readiness.baseline } : undefined,
+          // missing is not zero: a 0 Garmin sent for a night it didn't measure is left out, as readiness() leaves it
           nights: input.recovery.days.slice(-14).map((h) => ({
             date: h.day,
-            sleepH: h.sleepS ? r1(h.sleepS / 3600) : undefined,
-            sleepScore: h.sleepScore ?? undefined,
-            hrv: h.hrv ?? undefined,
-            restingHr: h.restingHr ?? undefined,
-            bodyBattery: h.bbCharged ?? undefined,
-            vo2Max: h.vo2MaxCycling ?? h.vo2Max ?? undefined,
+            sleepH: pos(h.sleepS) ? r1(h.sleepS! / 3600) : undefined,
+            sleepScore: pos(h.sleepScore),
+            hrv: pos(h.hrv),
+            restingHr: pos(h.restingHr),
+            bodyBattery: pos(h.bbCharged),
+            vo2Max: pos(h.vo2MaxCycling) ?? pos(h.vo2Max),
           })),
         }
       : undefined,
