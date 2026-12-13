@@ -16,7 +16,14 @@
 -- The copies come down when Rides from Garmin is turned off or the route switch is (the device), and when the rider
 -- disconnects, deregisters, loses the activities permission (garmin_drop_activities, and garmin-oauth deletes the
 -- files) or deletes their account (the app deletes the whole folder). The hourly sweep deletes any copy left with no
--- row or whose rider isn't connected (garmin_friend_copies_due). Run once over the schema; it can run again safely.
+-- row or whose rider isn't connected (garmin_friend_copies_due).
+--
+-- And every Garmin file is now kept as long as the rider is connected (Ray: "shouldnt everything be kept as long as we
+-- are connected? we dont just want things dissapearing?"): an activity's FIT file too, every sport, rides included,
+-- which went after 30 days before. Disconnecting, deregistering, losing the activities permission and deleting the
+-- account still delete everything.
+--
+-- Run once over the schema; it can run again safely.
 
 -- Rides ----------------------------------------------------------------------------------------------------------------
 
@@ -104,6 +111,36 @@ create policy crankhog_friends_read_shared_sports on storage.objects
   for select to authenticated
   using (bucket_id = 'crankhog' and exists (select 1 from public.sport_shares s where s.path = storage.objects.name));
 
+-- Keeping the files ------------------------------------------------------------------------------------------------------
+
+-- A FIT file is listed like the detail files, kept while the rider is connected ('linked'), and the ones listed for
+-- 30 days ('days') before are kept the same way from now on.
+alter table public.garmin_files alter column keep set default 'linked';
+update public.garmin_files set keep = 'linked' where keep <> 'linked';
+
+create or replace function public.garmin_file_kept(p_user uuid, p_path text)
+returns void
+language sql security definer set search_path = '' as $$
+  insert into public.garmin_files (user_id, path, keep) values (p_user, p_path, 'linked')
+  on conflict (path) do update set stored_at = now(), user_id = excluded.user_id, keep = 'linked';
+$$;
+
+-- Files to delete (replacing *_garmin_activity_detail.sql's, which let FIT files go at 30 days): every file of a rider
+-- who isn't connected or took back activities, and any stored before the rider's connection began (left by an earlier
+-- one whose drop failed, or an account switch).
+create or replace function public.garmin_files_due(p_limit integer)
+returns table (path text)
+language sql stable security definer set search_path = '' as $$
+  select f.path
+    from public.garmin_files f
+    left join public.garmin_links l on l.user_id = f.user_id
+   where l.user_id is null
+      or not ('ACTIVITY_EXPORT' = any (l.permissions))
+      or f.stored_at < l.connected_at
+   order by f.stored_at
+   limit least(greatest(p_limit, 1), 1000);
+$$;
+
 -- Taking them down ------------------------------------------------------------------------------------------------------
 
 -- As *_garmin_fixes.sql's, and the friend copies' rows too: a Garmin ride in full or as its totals, and every other
@@ -146,4 +183,8 @@ revoke execute on function public.activities_garmin_guard() from public, anon, a
 revoke execute on function public.sport_shares_guard() from public, anon, authenticated;
 revoke execute on function public.garmin_drop_activities(uuid) from public, anon, authenticated;
 revoke execute on function public.garmin_friend_copies_due(integer) from public, anon, authenticated;
+revoke execute on function public.garmin_file_kept(uuid, text) from public, anon, authenticated;
+revoke execute on function public.garmin_files_due(integer) from public, anon, authenticated;
+grant execute on function public.garmin_file_kept(uuid, text) to service_role;
+grant execute on function public.garmin_files_due(integer) to service_role;
 grant execute on function public.garmin_friend_copies_due(integer) to service_role;

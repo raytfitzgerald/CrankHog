@@ -7,8 +7,9 @@
 // - FTP & weight off: Garmin's power zones lose their edges (each a share of the FTP);
 // - notes off: the watch's effort and feel questions;
 // - charts off: no columns through the activity and no running dynamics second by second;
-// - Show my routes to friends off: no track; Hide where I start and finish on: the first and last 500 m of it cut off
-//   here, before it goes up (a track under a kilometre goes altogether), never hidden in the friend's view.
+// - Show my routes to friends off: no track; Hide where I start and finish on (it starts off: the whole route goes): the
+//   first and last 500 m of it cut off here, before it goes up (a track under a kilometre goes altogether), never hidden
+//   in the friend's view, and the copies already up sent again cut.
 // Never the device clock's offset (a time zone), the rider's own words, or which files the server keeps. The rider's own
 // device builds it from the server's private detail files (sport/garmin-detail.ts) and puts it up in its own folder as
 // `community/garmin-<start ms>.json.gz` (renderer community/garmin-publish.ts); friends can read only that copy, never
@@ -33,10 +34,11 @@ export const GARMIN_SHARE_VERSION = 1
 export const HIDE_ENDS_M = 500
 
 /**
- * Whether Hide where I start and finish starts on (the reviewer's recommendation, with Ray to confirm): the one place to
- * flip it. The settings schema's default reads this.
+ * Whether Hide where I start and finish starts on: off, so friends get the whole route (Ray, December 2026: "lets do they
+ * keep full route (start and end is fine) but you can edit that visibility in settings as well"). The one place to flip
+ * it; the settings schema's default reads this.
  */
-export const HIDE_ROUTE_ENDS_DEFAULT = true
+export const HIDE_ROUTE_ENDS_DEFAULT = false
 
 /** Settings → Community, as a Garmin activity's copy reads it. */
 export interface GarminSharePrefs {

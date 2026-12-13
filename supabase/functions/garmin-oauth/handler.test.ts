@@ -611,13 +611,14 @@ describe('ride files', () => {
   }
   const push = (extra: Record<string, unknown> = {}) => ({ userId: 'g1', summaryId: '9-file', activityId: 9, fileType: 'FIT', activityType: 'ROAD_BIKING', startTimeInSeconds: NOW2 / 1000 - 7200, callbackURL: 'https://apis.garmin.com/wellness-api/rest/activityFile?id=9&token=t', manual: false, ...extra })
 
-  it('fetches an outdoor ride’s file into the rider’s storage, lists it, and lets ones past 30 days go', async () => {
-    const s = store([{ name: 'old.fit', createdAt: NOW2 - 31 * 86_400_000 }, { name: 'new.fit', createdAt: NOW2 - 86_400_000 }])
+  // Ray: "shouldnt everything be kept as long as we are connected? we dont just want things dissapearing?"
+  it('fetches an outdoor ride’s file into the rider’s storage, lists it, and keeps every one while connected, however old', async () => {
+    const s = store([{ name: 'old.fit', createdAt: NOW2 - 400 * 86_400_000 }, { name: 'new.fit', createdAt: NOW2 - 86_400_000 }])
     const g = fakeGarmin(() => new Response(new Uint8Array([1, 2, 3])))
     const { db, calls } = fakeDb(connected())
     await keepRideFile(push(), { app, db, files: s.files, fetch: g.fetchImpl, now: () => NOW2 })
     expect(s.put).toEqual([`${UID}/garmin/9.fit`])
-    expect(s.removed).toEqual([[`${UID}/garmin/old.fit`]])
+    expect(s.removed).toEqual([])
     expect((g.calls[0]!.init.headers as Record<string, string>).authorization).toBe('Bearer a1')
     expect(g.calls[0]!.init.redirect).toBe('manual')
     expect(calls.find((c) => c.fn === 'garmin_file_kept')!.args).toEqual({ p_user: UID, p_path: `${UID}/garmin/9.fit` })
@@ -731,7 +732,7 @@ describe('ride files', () => {
 
 describe('the hourly sweep', () => {
   const sweepReq = (secret = SWEEP) => new Request(`https://fn.test/garmin-oauth/sweep/${secret}`, { method: 'POST', body: '{}' })
-  it('deletes the files due (past 30 days, or a rider no longer connected) and old sign-ins, at the secret URL only', async () => {
+  it('deletes the files due (a rider no longer connected, or left from an earlier connection) and old sign-ins, at the secret URL only', async () => {
     const removed: string[][] = []
     const files: FileStore = { put: async () => undefined, list: async () => [], remove: async (p) => void removed.push([...p]) }
     const due = [{ path: '11111111-1111-1111-1111-111111111111/garmin/9.fit' }, { path: '../escape.fit' }]
