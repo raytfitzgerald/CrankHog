@@ -29,6 +29,7 @@ import { getWorkout } from '../workouts/library'
 import { getSessionWorkout, sessionSteps, sessionThresholds } from '../workouts/sessions-repo'
 import { cloudStore } from '../cloud/runtime'
 import { GARMIN_AUTOSEND_KEY, garminConsent } from './garmin-consent'
+import { addLater, laterDue, listLater, REMOVE_LATER_PREFIX, SEND_LATER_PREFIX, triedLater, type RemoveLater, type SendLater } from './garmin-later'
 
 async function garmin<T>(op: { op: 'status' } | { op: 'sendWorkout'; workout: Record<string, unknown>; date: string; replace?: number; key?: string } | { op: 'removeWorkout'; workoutId: number; key?: string }): Promise<T> {
   const r = await bridge().invoke('garmin', op)
@@ -221,10 +222,9 @@ export async function followGarmin(changes: GarminChanges): Promise<void> {
       const key = held.length > 1 ? togetherKey(held) : (held[0]?.id ?? changes.removed.find((r) => r.workoutId === id)?.entryId)
       await garmin({ op: 'removeWorkout', workoutId: id, ...(key ? { key } : {}) })
     } catch {
-      // offline, or disconnected: Garmin's copy is kept on a list and removed later (runGarminSends), so a multisport
+      // offline, or Garmin busy: Garmin's copy is kept on a list and removed later (runGarminSends), so a multisport
       // broken up here never stays on the watch beside its parts sent again
-      const held = parts.get(id) ?? []
-      await removeLater(id, held.length > 1 ? togetherKey(held) : (held[0]?.id ?? changes.removed.find((r) => r.workoutId === id)?.entryId))
+      await addLater<RemoveLater>(REMOVE_LATER_PREFIX, String(id), { workoutId: id })
     }
   }
   // nothing holds a removed workout any more, so the sends below go fresh
@@ -239,16 +239,27 @@ export async function followGarmin(changes: GarminChanges): Promise<void> {
       // as above
     }
   }
+  // the parts no longer have a Garmin workout, so nothing else would send them again (Send my week may be off): one
+  // that can't go now is kept on a list and sent later (runGarminSends)
   for (const held of parts.values()) {
     const byDay = new Map<string, ScheduledWorkout[]>()
     for (const e of held) byDay.set(e.date, [...(byDay.get(e.date) ?? []), e])
     for (const day of byDay.values()) {
-      try {
-        if (new Set(day.map(entrySport)).size >= 2) await sendTogether(day.map((e) => ({ ...e, garminWorkoutId: undefined })))
-        else for (const e of day) await sendToGarmin(e.id)
-      } catch {
-        // as above
-      }
+      if (new Set(day.map(entrySport)).size >= 2) {
+        try {
+          await sendTogether(day.map((e) => ({ ...e, garminWorkoutId: undefined })))
+        } catch {
+          const together = day.map((e) => e.id)
+          for (const e of day) await addLater<SendLater>(SEND_LATER_PREFIX, e.id, { entryId: e.id, together })
+        }
+      } else
+        for (const e of day) {
+          try {
+            await sendToGarmin(e.id)
+          } catch {
+            await addLater<SendLater>(SEND_LATER_PREFIX, e.id, { entryId: e.id })
+          }
+        }
     }
   }
 }
@@ -309,35 +320,69 @@ export async function autoSendWeek(now = Date.now()): Promise<number> {
 /** How often the sends look again while the app is open (only sessions not sent yet, or edited, cost a call). */
 const AUTO_SEND_EVERY_MS = 30 * 60_000
 let autoRunning: Promise<number> | null = null
-/** Send my week now (it was just turned on, say), unless a run is under way. Sent sessions that were edited go again too. */
-/** Garmin workouts a move or removal couldn't take out of Garmin Connect at the time (offline): removed on the next run. */
-export const REMOVE_LATER_KEY = 'garmin.workouts.removeLater'
-
-async function removeLater(workoutId: number, key: string | undefined): Promise<void> {
-  const list = ((await db().kv.get(REMOVE_LATER_KEY))?.value as { workoutId: number; key?: string }[] | undefined) ?? []
-  if (!list.some((x) => x.workoutId === workoutId)) await db().kv.put({ key: REMOVE_LATER_KEY, value: [...list, { workoutId, ...(key ? { key } : {}) }] })
-}
-
-/** Takes out of Garmin Connect what couldn't be removed before. Returns how many went; the rest wait for the next run. */
-export async function retryRemovals(): Promise<number> {
-  const list = ((await db().kv.get(REMOVE_LATER_KEY))?.value as { workoutId: number; key?: string }[] | undefined) ?? []
-  if (list.length === 0) return 0
-  const left: typeof list = []
-  for (const x of list) {
+/**
+ * Takes out of Garmin Connect what a move or removal couldn't at the time. By the Garmin workout's id alone: what the
+ * server keeps for its calendar entries may be a newer copy sent since (a multisport's parts that went again together
+ * under the same key), which must stay. Only while connected with the Workouts permission. Returns how many went.
+ */
+export async function retryRemovals(now = Date.now()): Promise<number> {
+  const items = await listLater<RemoveLater>(REMOVE_LATER_PREFIX)
+  if (items.length === 0 || !(await garminTakesWorkouts())) return 0
+  let n = 0
+  for (const { key, item } of items) {
+    const due = laterDue(item, now)
+    if (due === 'drop') await db().kv.delete(key)
+    if (due !== 'try') continue
     try {
-      await garmin({ op: 'removeWorkout', workoutId: x.workoutId, ...(x.key ? { key: x.key } : {}) })
+      await garmin({ op: 'removeWorkout', workoutId: item.workoutId })
+      await db().kv.delete(key)
+      n++
     } catch {
-      left.push(x)
+      await triedLater(key, item, now)
     }
   }
-  if (left.length > 0) await db().kv.put({ key: REMOVE_LATER_KEY, value: left })
-  else await db().kv.delete(REMOVE_LATER_KEY)
-  return list.length - left.length
+  return n
 }
 
+/**
+ * Sends again the parts of a broken-up multisport that couldn't go at the time: together where they went together and
+ * still make a day of two sports or more, else each alone. One gone from the calendar, past, or sent since (by hand,
+ * Send my week, another device) comes off the list. Only while connected with the Workouts permission. Returns how
+ * many went.
+ */
+export async function retrySends(now = Date.now()): Promise<number> {
+  const items = await listLater<SendLater>(SEND_LATER_PREFIX)
+  if (items.length === 0 || !(await garminTakesWorkouts())) return 0
+  let n = 0
+  for (const { key, item } of items) {
+    const e = await db().schedule.get(item.entryId)
+    const due = laterDue(item, now)
+    if (!e || e.garminWorkoutId || e.date < dateKey(now) || due === 'drop') {
+      await db().kv.delete(key)
+      continue
+    }
+    if (due === 'wait') continue
+    try {
+      const day = item.together ? (await db().schedule.bulkGet(item.together)).filter((x): x is ScheduledWorkout => !!x && x.date === e.date && !x.garminWorkoutId) : []
+      if (day.length >= 2 && new Set(day.map(entrySport)).size >= 2) await sendTogether(day)
+      else await sendToGarmin(e.id)
+      await db().kv.delete(key)
+      n++
+    } catch {
+      await triedLater(key, item, now)
+    }
+  }
+  return n
+}
+
+/**
+ * Send my week now (it was just turned on, say), unless a run is under way: first what's waiting to be removed or sent
+ * again, then the week, and sent sessions that were edited go again too.
+ */
 export function runGarminSends(): Promise<number> {
   autoRunning ??= retryRemovals()
     .catch(() => 0)
+    .then(() => retrySends().catch(() => 0))
     .then(() => Promise.all([autoSendWeek().catch(() => 0), followGarminEdits().catch(() => 0)]))
     .then(([a, b]) => a + b)
     .finally(() => {

@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CrankHogBridge } from '@shared/ipc/contract'
 import type { ScheduledWorkout } from '@core/workout/schedule'
 import { db } from '../db/db'
-import { autoSendWeek, followGarmin, followGarminEdits, garminDayParts, retryRemovals, sendDayToGarmin, sendToGarmin } from './garmin-push'
+import { autoSendWeek, followGarmin, followGarminEdits, garminDayParts, retryRemovals, retrySends, sendDayToGarmin, sendToGarmin } from './garmin-push'
+import { addLater, LATER_MOST_TRIES, listLater, REMOVE_LATER_PREFIX, SEND_LATER_PREFIX, type RemoveLater } from './garmin-later'
 import { GARMIN_AUTOSEND_KEY, setGarminConsent } from './garmin-consent'
 
 const invoke = vi.fn()
@@ -167,10 +168,102 @@ describe('a day as one multisport workout', () => {
       return { ok: true, data: { connected: true, permissions: ['WORKOUT_IMPORT'], connectedAt: 0 } }
     })
     await followGarmin({ moved: [{ entryId: 'run', workoutId: 42 }], removed: [] })
-    expect((await db().kv.get('garmin.workouts.removeLater'))?.value).toEqual([{ workoutId: 42, key: 'e1,run' }])
-    invoke.mockImplementation(async () => ({ ok: true, data: { removed: true } }))
+    expect((await listLater<RemoveLater>(REMOVE_LATER_PREFIX)).map((x) => x.item)).toMatchObject([{ workoutId: 42, tries: 0 }])
+    invoke.mockImplementation(async (_c: string, req: { op: string }) =>
+      req.op === 'status' ? { ok: true, data: { connected: true, permissions: ['WORKOUT_IMPORT'], connectedAt: 0 } } : { ok: true, data: { removed: true } },
+    )
     expect(await retryRemovals()).toBe(1)
-    expect(await db().kv.get('garmin.workouts.removeLater')).toBeUndefined()
+    expect(await listLater(REMOVE_LATER_PREFIX)).toEqual([])
+  })
+
+  // the review: a retry with the key deleted the multisport the parts had just gone again as, under that same key
+  it('retries a removal by Garmin’s workout id alone, so the parts sent again under the same key stay', async () => {
+    const swim: ScheduledWorkout = { ...ride, id: 'swim', workout: null, sport: 'swim', name: 'Swim', session: { text: '- 400m' }, garminWorkoutId: 42, createdAt: 2 }
+    await db().schedule.bulkPut([{ ...ride, garminWorkoutId: 42 }, { ...brickRun, garminWorkoutId: 42 }, swim])
+    await db().schedule.delete('swim')
+    invoke.mockImplementation(async (_c: string, req: { op: string }) => {
+      if (req.op === 'removeWorkout') return { ok: false, error: 'Garmin Connect is busy' }
+      if (req.op === 'sendWorkout') return { ok: true, data: { workoutId: 50 } }
+      return { ok: true, data: { connected: true, permissions: ['WORKOUT_IMPORT'], connectedAt: 0 } }
+    })
+    await followGarmin({ moved: [], removed: [{ entryId: 'swim', workoutId: 42 }] })
+    // the ride and run went again together, as 50, under the key the removal had
+    expect((await db().schedule.bulkGet(['e1', 'run'])).map((e) => e?.garminWorkoutId)).toEqual([50, 50])
+    invoke.mockClear()
+    invoke.mockImplementation(async (_c: string, req: { op: string }) =>
+      req.op === 'status' ? { ok: true, data: { connected: true, permissions: ['WORKOUT_IMPORT'], connectedAt: 0 } } : { ok: true, data: { removed: true } },
+    )
+    expect(await retryRemovals()).toBe(1)
+    const calls = invoke.mock.calls.map(([, r]) => r as { op: string }).filter((r) => r.op === 'removeWorkout')
+    expect(calls).toEqual([{ op: 'removeWorkout', workoutId: 42 }])
+  })
+
+  // the review: every device retried a refusal every half hour, forever, and with no connection
+  it('waits longer each time, gives up after a few tries or two weeks, and asks nothing while not connected', async () => {
+    const T = new Date(2026, 11, 15, 9).getTime()
+    await addLater<RemoveLater>(REMOVE_LATER_PREFIX, '42', { workoutId: 42 }, T)
+    let connected = false
+    invoke.mockImplementation(async (_c: string, req: { op: string }) => {
+      if (req.op === 'status') return { ok: true, data: { connected, permissions: ['WORKOUT_IMPORT'], connectedAt: 0 } }
+      return { ok: false, error: 'Garmin Connect refused it' }
+    })
+    expect(await retryRemovals(T)).toBe(0)
+    expect(removed()).toEqual([])
+    connected = true
+    await retryRemovals(T)
+    expect(removed()).toEqual([42])
+    // half an hour after the first try, then an hour after the second
+    await retryRemovals(T + 20 * 60_000)
+    expect(removed()).toHaveLength(1)
+    await retryRemovals(T + 31 * 60_000)
+    expect(removed()).toHaveLength(2)
+    await retryRemovals(T + 80 * 60_000)
+    expect(removed()).toHaveLength(2)
+    let t = T + 92 * 60_000
+    for (let i = 2; i < LATER_MOST_TRIES; i++, t += 25 * 3_600_000) await retryRemovals(t)
+    expect(removed()).toHaveLength(LATER_MOST_TRIES)
+    expect(await listLater(REMOVE_LATER_PREFIX)).toHaveLength(1)
+    await retryRemovals(t)
+    expect(removed()).toHaveLength(LATER_MOST_TRIES)
+    expect(await listLater(REMOVE_LATER_PREFIX)).toEqual([])
+    // one two weeks old goes untried
+    await addLater<RemoveLater>(REMOVE_LATER_PREFIX, '43', { workoutId: 43 }, T)
+    await retryRemovals(T + 15 * 86_400_000)
+    expect(removed()).not.toContain(43)
+    expect(await listLater(REMOVE_LATER_PREFIX)).toEqual([])
+  })
+
+  // the review: the parts of a broken-up multisport were lost when sending them again failed
+  it('keeps the parts on a list when they can’t go again, and sends them together later', async () => {
+    const swim: ScheduledWorkout = { ...ride, id: 'swim', workout: null, sport: 'swim', name: 'Swim', session: { text: '- 400m' }, garminWorkoutId: 42, createdAt: 2 }
+    await db().schedule.bulkPut([{ ...ride, garminWorkoutId: 42 }, swim])
+    invoke.mockImplementation(async (_c: string, req: { op: string }) => {
+      if (req.op === 'removeWorkout') return { ok: true, data: { removed: true } }
+      if (req.op === 'sendWorkout') return { ok: false, error: 'offline' }
+      return { ok: true, data: { connected: true, permissions: ['WORKOUT_IMPORT'], connectedAt: 0 } }
+    })
+    await followGarmin({ moved: [], removed: [{ entryId: 'run', workoutId: 42 }] })
+    expect((await listLater(SEND_LATER_PREFIX)).map((x) => x.key).sort()).toEqual([`${SEND_LATER_PREFIX}e1`, `${SEND_LATER_PREFIX}swim`])
+    invoke.mockClear()
+    invoke.mockImplementation(async (_c: string, req: { op: string }) => {
+      if (req.op === 'sendWorkout') return { ok: true, data: { workoutId: 60 } }
+      return { ok: true, data: { connected: true, permissions: ['WORKOUT_IMPORT'], connectedAt: 0 } }
+    })
+    const NOW = new Date(2026, 11, 15, 9).getTime()
+    expect(await retrySends(NOW)).toBe(1)
+    expect(sent()).toHaveLength(1)
+    expect(sent()[0]!.workout).toMatchObject({ sport: 'MULTI_SPORT' })
+    expect((await db().schedule.bulkGet(['e1', 'swim'])).map((e) => e?.garminWorkoutId)).toEqual([60, 60])
+    expect(await listLater(SEND_LATER_PREFIX)).toEqual([])
+  })
+
+  it('takes a session off the send-later list once it’s past, gone or sent some other way', async () => {
+    await db().schedule.bulkPut([{ ...ride, id: 'past', date: '2026-12-01' }, { ...ride, id: 'sent', garminWorkoutId: 9 }])
+    for (const id of ['past', 'sent', 'gone']) await addLater(SEND_LATER_PREFIX, id, { entryId: id })
+    invoke.mockClear()
+    expect(await retrySends(new Date(2026, 11, 15, 9).getTime())).toBe(0)
+    expect(sent()).toEqual([])
+    expect(await listLater(SEND_LATER_PREFIX)).toEqual([])
   })
 
   it('sends what’s left together when a part goes and two sports stay', async () => {

@@ -18,6 +18,7 @@ import { RIDER_SETTINGS_VERSION, deviceSettings, joinRiderSettings, lacksSetting
 import { completeActivity, type CrankHogDb, type OtherActivity, type SyncStateRow } from '../db/db'
 import { decodeStreams, encodeStreams, typedReplacer, typedReviver } from '../db/backup'
 import { GARMIN_CARRY_KEY, GARMIN_COVERS_KEY, GARMIN_HIDDEN_KEY, HIDDEN_KEY } from '../plan/activities-repo'
+import { clearLater } from '../plan/garmin-later'
 
 export interface DataCloud {
   push(records: RecordPush[]): Promise<Map<string, number>>
@@ -52,7 +53,8 @@ export async function forgetGarminHere(d: CrankHogDb): Promise<void> {
     const hidden = (await d.kv.get(HIDDEN_KEY))?.value
     if (Array.isArray(covers) && Array.isArray(hidden)) await d.kv.put({ key: HIDDEN_KEY, value: (hidden as string[]).filter((id) => !(covers as string[]).includes(id)) })
     // and the old rider's say-so goes with them: a new account never inherits it
-    await d.kv.bulkDelete([GARMIN_COVERS_KEY, GARMIN_CARRY_KEY, GARMIN_HIDDEN_KEY, 'garmin.activities.cursor', 'garmin.consent.coach', 'garmin.consent.autoSend', 'garmin.autoSend.last', 'garmin.autoSend.fails', 'garmin.edits.fails', 'garmin.workouts.removeLater'])
+    await d.kv.bulkDelete([GARMIN_COVERS_KEY, GARMIN_CARRY_KEY, GARMIN_HIDDEN_KEY, 'garmin.activities.cursor', 'garmin.consent.coach', 'garmin.consent.autoSend', 'garmin.autoSend.last', 'garmin.autoSend.fails', 'garmin.edits.fails'])
+    await clearLater(d)
   })
 }
 

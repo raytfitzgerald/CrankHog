@@ -107,11 +107,17 @@ describe('syncGarminActivities', () => {
     account(true, [{ activityId: '1', data: summary('1', at(7)), seq: 1 }])
     await syncGarminActivities()
     await db().activities.put(icuRow({ id: 'icu-i2', startedAt: at(15), externalId: 'i2' }))
+    await db().kv.bulkPut([
+      { key: 'garmin.workouts.removeLater.42', value: { workoutId: 42, at: 0, tries: 0, lastAt: 0 } },
+      { key: 'garmin.workouts.sendLater.e1', value: { entryId: 'e1', at: 0, tries: 0, lastAt: 0 } },
+    ])
     account(false)
     const r = await syncGarminActivities()
     expect(r).toMatchObject({ connected: false, removed: 1 })
     expect((await db().activities.toArray()).map((a) => a.id)).toEqual(['icu-i2'])
     expect(await db().kv.get(GARMIN_CURSOR_KEY)).toBeUndefined()
+    // Garmin workouts waiting to be removed or sent again are given up: nothing can reach them now
+    expect(await db().kv.where('key').startsWith('garmin.workouts.').count()).toBe(0)
   })
 
   it('changes nothing when the account can’t be read (signed out, offline)', async () => {

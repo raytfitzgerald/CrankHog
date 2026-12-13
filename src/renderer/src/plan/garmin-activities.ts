@@ -30,6 +30,7 @@ import { bridge } from '../platform/bridge'
 import { cloudStore } from '../cloud/runtime'
 import { followGarminWeight, forgetGarminHealth } from '../health/garmin-health'
 import { GARMIN_CARRY_KEY, GARMIN_COVERS_KEY, GARMIN_HIDDEN_KEY, HIDDEN_KEY } from './activities-repo'
+import { clearLater } from './garmin-later'
 
 /** The highest server counter applied. */
 export const GARMIN_CURSOR_KEY = 'garmin.activities.cursor'
@@ -145,8 +146,8 @@ async function sweepRecent(now: number): Promise<number> {
 /**
  * The rider isn't connected (any more): this device's Garmin rows go, the intervals.icu twins they covered come off its
  * hidden list (a twin the rider removed through its Garmin row stays hidden: removeActivity takes it out of the covers),
- * and what the rider set on those rows waits for them. Returns how many rows went; a full intervals.icu sync follows
- * when anything came off the list.
+ * what the rider set on those rows waits for them, and Garmin workouts waiting to be removed or sent again are given up.
+ * Returns how many rows went; a full intervals.icu sync follows when anything came off the list.
  */
 export async function dropGarminActivities(): Promise<number> {
   // nothing read from Garmin's health before may show now
@@ -169,6 +170,8 @@ export async function dropGarminActivities(): Promise<number> {
       await d.kv.delete(GARMIN_COVERS_KEY)
     }
     await d.kv.delete(GARMIN_CURSOR_KEY)
+    // Garmin workouts waiting to be removed or sent again can't be, now
+    await clearLater(d)
     return { removed: mine.length, unhid: covers.size }
   })
   // intervals.icu's copies come back, from as far back as a full sync reaches
