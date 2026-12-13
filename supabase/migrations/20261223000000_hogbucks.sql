@@ -104,9 +104,22 @@ create table if not exists public.hogbucks_ledger (
   detail   jsonb       check (detail is null or octet_length(detail::text) <= 4096),
   unique (user_id, ref)
 );
-alter table public.hogbucks_ledger drop constraint if exists hogbucks_ledger_kind_check;
-alter table public.hogbucks_ledger add constraint hogbucks_ledger_kind_check
-  check (kind in ('earn', 'clawback', 'floor', 'repay', 'ftp', 'hungry', 'fed', 'adjust'));
+-- rebuilt as what it already allows, the kinds already in use, and this migration's own, so a re-run never drops a later migration's kinds
+do $$
+declare
+  kinds text;
+begin
+  select string_agg(quote_literal(k), ', ' order by k) into kinds from (
+    select m[1] as k
+      from pg_constraint c, regexp_matches(pg_get_constraintdef(c.oid), '''([a-z0-9_-]+)''', 'g') m
+      where c.conrelid = 'public.hogbucks_ledger'::regclass and c.conname = 'hogbucks_ledger_kind_check'
+    union select l.kind from public.hogbucks_ledger l
+    union select unnest(array['earn', 'clawback', 'floor', 'repay', 'ftp', 'hungry', 'fed', 'adjust'])
+  ) x;
+  alter table public.hogbucks_ledger drop constraint if exists hogbucks_ledger_kind_check;
+  execute format('alter table public.hogbucks_ledger add constraint hogbucks_ledger_kind_check check (kind in (%s))', kinds);
+end
+$$;
 
 create index if not exists hogbucks_ledger_user on public.hogbucks_ledger (user_id, id desc);
 create index if not exists hogbucks_ledger_earned on public.hogbucks_ledger (user_id, dated) where kind = 'earn';
