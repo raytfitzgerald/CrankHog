@@ -1,16 +1,16 @@
 // The Hogbucks shop's riders in 3D (core/wardrobe/riders.ts): the body is the
 // rig's own, painted in the kit shader (kit-paint.ts: the skeleton's bones on
 // a black suit, the hog's hide, the brainrot set's deep-fried kit), and these
-// are the pieces each puts on the head frame: the skeleton's jaw, rattling on
-// the bumps; the hog's snout, jowls and ears; and the secret rider's head, the
+// are the pieces each puts on the rig: the skeleton's jaw, rattling on the
+// bumps; the hog's head, round body, trotters and tail; and the secret rider's head, the
 // approved photo cut-out (the Clav coach's own, as photo-head.ts wears it),
 // over the modelled head with the helmet taken off. Keyed by the jersey's id.
 import * as THREE from 'three'
-import { BONE, HIDE, HIDE_DARK, SNOUT } from '@core/wardrobe'
+import { BELLY, BONE, HIDE, HIDE_DARK, HOOF, SNOUT, SNOUT_DISC, TUSK } from '@core/wardrobe'
 import clavHeadUrl from '../../../../../coach/toon/heads/clav-nyfw-2026-head.webp'
 import clavJawUrl from '../../../../../coach/toon/heads/clav-nyfw-2026-jaw.webp'
 import type { Item3, Kx } from './frame'
-import { box, head, mat, mesh, sphere, taper } from './kit'
+import { back, box, canvasTex, hash, head, mat, mesh, sphere, taper } from './kit'
 
 /** How tall the photo head is, m: a caricature's, half again a real one (as photo-head.ts has it). */
 const PHOTO_M = 0.44
@@ -61,6 +61,39 @@ function faceCamera(o: THREE.Mesh, anchor: THREE.Object3D, out: number, down: ()
   }
 }
 
+/**
+ * The hog's hide for its round parts (head, chest, belly), wrapped round a sphere from its back: bristles all over, the
+ * darker stripe down the back (a quarter of the way round from -X is the front, three quarters the back), the belly
+ * paler under the front. Made once and shared.
+ */
+const hideTex: Partial<Record<'belly' | 'back', THREE.Texture>> = {}
+function hideTexture(withBelly = true): THREE.Texture {
+  const key = withBelly ? 'belly' : 'back'
+  let tex = hideTex[key]
+  if (!tex) {
+    tex = canvasTex(256, 128, (g) => {
+      g.fillStyle = HIDE
+      g.fillRect(0, 0, 256, 128)
+      if (withBelly) {
+        g.fillStyle = BELLY
+        g.beginPath()
+        g.ellipse(64, 96, 46, 34, 0, 0, Math.PI * 2)
+        g.fill()
+      }
+      g.fillStyle = HIDE_DARK
+      g.fillRect(180, 0, 24, 128)
+      for (let i = 0; i < 900; i++) {
+        g.globalAlpha = 0.55 + hash(i, 4) * 0.35
+        g.fillRect(hash(i, 1) * 256, hash(i, 2) * 128, 1.2, 3 + hash(i, 3) * 4)
+      }
+      g.globalAlpha = 1
+    })
+    tex.userData.shared = true
+    hideTex[key] = tex
+  }
+  return tex
+}
+
 const pelvis = (k: Kx, ...o: THREE.Object3D[]) => {
   k.pelvis.add(...o)
   return o
@@ -106,35 +139,62 @@ export const RIDERS: Record<string, Item3> = {
     }
   } },
   'jersey.hog-rider': { build(k) {
-    // on the hide-painted head: a snout where the nose is, jowls either side of it, and the ears flopping out from under
-    // the helmet's rim; shades and moustaches still sit where they always do
+    // an animal on the bike: a hog's head round the modelled one under the helmet (a long snout to a brown disc with
+    // its nostrils, small tusks, small eyes under a heavy brow, ears standing up beside the helmet), a round body over
+    // the chest and belly, trotters on both hands and the curly tail; the hide shader does the rest (kit-paint.ts)
     const e = k.eyes
-    const hide = mat(HIDE, { rough: 0.85 })
-    const tan = mat(SNOUT, { rough: 0.7 })
-    const dark = mat('#2a1a10', { rough: 0.6 })
+    const hide = mat('#ffffff', { map: hideTexture(), rough: 0.95 })
+    const plain = mat(HIDE, { rough: 0.9 })
+    const dark = mat(HIDE_DARK, { rough: 0.9 })
+    const hoof = mat(HOOF, { rough: 0.5 })
     const g = new THREE.Group()
-    g.add(mesh(new THREE.CylinderGeometry(0.034, 0.039, 0.075, 20), tan, [0, e.y - 0.046, e.z + 0.02], [Math.PI / 2, 0, 0]))
+    // the head, deeper and longer than a face, its chin a little paler
+    g.add(sphere(1, hide, [0, -0.025, 0.025], [0.118, 0.112, 0.14], 24))
+    // the snout, tapering out to its disc, and the disc's two nostrils
+    const sy = e.y - 0.05
+    g.add(mesh(new THREE.CylinderGeometry(0.046, 0.056, 0.11, 24), mat(SNOUT, { rough: 0.8 }), [0, sy, 0.185], [Math.PI / 2, 0, 0]))
+    g.add(mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.014, 28), mat(SNOUT_DISC, { rough: 0.7 }), [0, sy, 0.243], [Math.PI / 2, 0, 0]))
     for (const sx of [-1, 1]) {
-      g.add(sphere(0.008, dark, [sx * 0.013, e.y - 0.046, e.z + 0.058], [1, 1.3, 0.5], 8))
-      g.add(sphere(0.04, hide, [sx * 0.044, e.y - 0.062, e.z - 0.024], [1, 0.85, 1], 14))
-      // pointed ears, up and forward from under the rim, their insides darker
+      g.add(sphere(0.012, mat('#1e130c', { rough: 0.6 }), [sx * 0.018, sy, 0.25], [0.6, 1.1, 0.35], 10))
+      // a tusk up out of the jaw either side of the snout
+      g.add(mesh(new THREE.ConeGeometry(0.009, 0.05, 8), mat(TUSK, { rough: 0.35 }), [sx * 0.045, sy - 0.04, 0.18], [0.25, 0, -sx * 0.35]))
+      // a small eye, and the heavy brow over it
+      g.add(sphere(0.0095, mat('#111111', { rough: 0.3 }), [sx * 0.058, e.y + 0.006, 0.141], undefined, 10))
+      g.add(sphere(0.014, dark, [sx * 0.058, e.y + 0.024, 0.133], [1.6, 0.45, 0.7], 10))
+      // the ears, standing up and out beside the helmet, their insides darker
       const ear = new THREE.Group()
-      ear.add(mesh(new THREE.ConeGeometry(0.05, 0.12, 12), hide, [0, 0.06, 0], undefined, [1, 1, 0.32]))
-      ear.add(mesh(new THREE.ConeGeometry(0.034, 0.085, 10), mat(HIDE_DARK, { rough: 0.9 }), [0, 0.05, 0.009], undefined, [1, 1, 0.2]))
-      ear.position.set(sx * 0.09, e.y + 0.03, e.z - 0.075)
-      ear.rotation.set(0.55, 0, -sx * 0.95)
+      ear.add(mesh(new THREE.ConeGeometry(0.056, 0.12, 12), plain, [0, 0.06, 0], undefined, [1, 1, 0.75]))
+      ear.add(mesh(new THREE.ConeGeometry(0.036, 0.085, 10), dark, [0, 0.05, 0.02], undefined, [1, 1, 0.4]))
+      ear.position.set(sx * 0.11, 0.03, -0.025)
+      ear.rotation.set(0.3, 0, -sx * 0.5)
       g.add(ear)
     }
-    // and the curly tail, out of the back of the shorts
+    // the round body: a barrel from the chest down over the belly, its paler patch low on the front, and the hips' own
+    // round under it (riding, the two bend apart); the back no prouder than the rider's own, so what's worn on it still
+    // hangs where it does
+    const chest = sphere(1, hide, [0, -0.085, k.backZ + 0.172], [0.215, 0.275, 0.175], 28)
+    const belly = sphere(1, mat('#ffffff', { map: hideTexture(false), rough: 0.95 }), [0, 0.14, 0.035], [0.19, 0.16, 0.165], 28)
+    // trotters on both hands, cloven, over the fingers (the right hand's point down -X, the left's down +X)
+    const trotter = (fx: number) => {
+      const t = new THREE.Group()
+      for (const sz of [-1, 1]) t.add(mesh(new THREE.CapsuleGeometry(0.021, 0.055, 4, 10), hoof, [fx * 0.075, 0, sz * 0.013], [0, 0, Math.PI / 2]))
+      t.add(sphere(0.036, plain, [fx * 0.02, 0, 0], [1, 0.9, 1.1], 12))
+      return t
+    }
+    const right = trotter(-1)
+    const left = trotter(1)
+    k.hand.add(right)
+    k.handL.add(left)
+    // and the curly tail
     const curl: THREE.Vector3[] = []
     for (let i = 0; i <= 24; i++) {
       const u = i / 24
       const a = u * Math.PI * 3.2
       const r = 0.026 * (1 - u * 0.45)
-      curl.push(new THREE.Vector3(Math.cos(a) * r - 0.026, 0.02 + Math.sin(a) * r + u * 0.02, -0.13 - u * 0.07))
+      curl.push(new THREE.Vector3(Math.cos(a) * r - 0.026, 0.06 + Math.sin(a) * r + u * 0.02, -0.14 - u * 0.07))
     }
-    const tail = new THREE.Mesh(taper(curl, 0.009, 0.004, { radial: 8, segs: 48 }), hide)
-    return { objs: [...head(k, g), ...pelvis(k, tail)] }
+    const tail = new THREE.Mesh(taper(curl, 0.009, 0.004, { radial: 8, segs: 48 }), plain)
+    return { objs: [...head(k, g), ...back(k, chest), ...pelvis(k, belly, tail), right, left] }
   } },
   'jersey.clav': { build(k) {
     // the approved cut-out, head and jaw, always turned to the camera and stood off the head toward it; the helmet off

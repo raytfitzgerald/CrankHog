@@ -6,7 +6,7 @@
 // Everything is in the rider's own space (x forward, y up the screen negative,
 // the road contact at 0) through `pen.P`, which tilts it with the road, except
 // the helmet, which is drawn round the head's pixel like the head itself.
-import { BONE, COSTUME_PATTERNS, darken, HIDE_DARK, LONG_SLEEVES, riderOf, shopCostume, SNOUT, SUIT, type BikeLook, type BodyLook, type CostumePattern, type EyewearLook, type HelmetLook, type JerseyLook, type Look, type PantsLook, type RiderPattern } from '../wardrobe'
+import { BONE, COSTUME_PATTERNS, darken, HIDE, HIDE_DARK, HOOF, LONG_SLEEVES, riderOf, shopCostume, SNOUT, SNOUT_DISC, SUIT, TUSK, type BikeLook, type BodyLook, type CostumePattern, type EyewearLook, type HelmetLook, type JerseyLook, type Look, type PantsLook, type RiderPattern } from '../wardrobe'
 import { CLAV_ROAD } from './clav-head'
 import { mhash } from './extras/pen'
 import { shopCostumeColour } from './costumes-shop'
@@ -259,8 +259,10 @@ export function jerseyPattern(pen: Pen, j: JerseyLook, kit: Kit, hip: Vec, shoul
         // a shine down the back, the shadow under the chest
         return across < -1.2 ? (trim[1] ?? null) : across > 1.2 && u > 0.3 ? (trim[0] ?? null) : null
       case 'hog-rider':
-        // the hog's bare hide, its belly the snout's tan
-        return across > 0.9 && u > 0.1 && u < 0.8 ? (trim[1] ?? null) : null
+        // the hog's hide: a darker stripe down its back, its belly paler, and bristles all over the rest
+        if (across < -1.2) return trim[0] ?? null
+        if (across > 0.9 && u > 0.1 && u < 0.85) return trim[1] ?? null
+        return mhash(x + 7, y + 3) < 0.16 ? (trim[0] ?? null) : null
       default:
         return null
     }
@@ -277,7 +279,7 @@ export function jerseyPattern(pen: Pen, j: JerseyLook, kit: Kit, hip: Vec, shoul
     }
 }
 
-/** The arm: the sleeve, or a bare arm with a bronze bracer under a cuirass (or the skeleton's bones). */
+/** The arm: the sleeve, or a bare arm with a bronze bracer under a cuirass (or the skeleton's bones, the hog's foreleg). */
 export function arm(pen: Pen, j: JerseyLook, kit: Kit, shoulder: Vec, elbow: Vec, hand: Vec): void {
   const shop = shopCostume(j)
   if (shop) {
@@ -285,6 +287,13 @@ export function arm(pen: Pen, j: JerseyLook, kit: Kit, shoulder: Vec, elbow: Vec
     const sleeve = shop === 'lifeguard' ? kit.skin : COSTUME_STAND_IN.sleeve
     pen.L(shoulder, elbow, sleeve)
     pen.L(elbow, hand, LONG_SLEEVES.has(shop) ? sleeve : kit.skin)
+    return
+  }
+  if (j.pattern === 'hog-rider') {
+    // a foreleg in its hide, a trotter on the bars
+    pen.L(shoulder, elbow, kit.jersey)
+    pen.L(elbow, hand, kit.skin)
+    pen.L(lerp(elbow, hand, 0.72), hand, hex(HOOF))
     return
   }
   const bare = j.pattern === 'cuirass' || j.pattern === 'skeleton'
@@ -338,6 +347,16 @@ export function leg(pen: Pen, p: PantsLook, kit: Kit, at: LegAt): void {
   const tone = (c: string): Pixel => (isFar ? shade(c) : hex(c))
   const shorts = isFar ? kit.shortsFar : kit.shorts
   const skin = isFar ? kit.skinFar : kit.skin
+  if (rider === 'hog-rider') {
+    // a hind leg in the hide all the way down, a bristle or two, and a trotter on the pedal in place of a shoe
+    L(hip, knee, shorts, 3)
+    L(knee, pedal, skin, 2)
+    const [X, Y] = pen.P(...lerp(hip, knee, 0.5))
+    pen.body.dot(X, Y, tone(HIDE_DARK))
+    L(lerp(knee, pedal, 0.8), pedal, tone(HOOF), 2)
+    L(pedal, [pedal[0] + 2, pedal[1]], tone(HOOF), 2)
+    return
+  }
   if (rider === 'skeleton') {
     // the black suit, the thigh bone and the shin bone printed down it, the kneecap between
     L(hip, knee, shorts, 3)
@@ -502,14 +521,28 @@ export function costume(body: Canvas, pattern: Painted, toRider: (px: number, py
 
 // ---------- the shop's riders' heads, round the head's pixel (X, Y) ----------
 
-/** The hog rider's snout, out in front at mouth height, and an ear flopping out under the back of the helmet: before the outline. */
+/**
+ * The hog rider's head round the head's own disc (under the helmet): a deep jowl, a long snout jutting out in front at
+ * mouth height to a brown disc, and an ear standing up behind the helmet. Before the outline, so it's all one shape.
+ */
 export function hogHead(body: Canvas, X: number, Y: number): void {
+  const hide = hex(HIDE)
+  // the jowl, a pixel deeper than a face, down to the chin
+  body.rect(X - 2, Y + 3, 6, 2, hide)
+  // the snout: five pixels out past the face, the lower jaw under it, then the disc on the end
   const snout = hex(SNOUT)
-  body.rect(X + 2, Y + 1, 4, 3, snout)
-  body.rect(X + 6, Y + 1, 1, 3, shade(SNOUT))
+  body.rect(X + 3, Y + 1, 5, 2, snout)
+  body.rect(X + 2, Y + 3, 6, 1, shade(SNOUT))
+  // the disc on the end, a pixel taller than the snout above and below, flat as a pig's
+  body.rect(X + 8, Y, 2, 4, hex(SNOUT_DISC))
+  // the ear, standing up behind the helmet's back, its inside darker
   const ear = hex(HIDE_DARK)
-  body.rect(X - 3, Y - 1, 2, 2, ear)
-  body.dot(X - 4, Y + 1, ear)
+  body.rect(X - 6, Y - 6, 3, 2, hide)
+  body.rect(X - 6, Y - 7, 2, 1, hide)
+  body.dot(X - 6, Y - 8, hide)
+  body.dot(X - 7, Y - 9, hide)
+  body.dot(X - 5, Y - 6, ear)
+  body.dot(X - 5, Y - 7, ear)
 }
 
 /** The secret rider's photo head in pixels (clav-head.ts), its chin on the neck: drawn in place of the head and the helmet. */
@@ -541,11 +574,14 @@ function face(body: Canvas, X: number, Y: number, style: FaceStyle): void {
     return
   }
   if (style === 'hog') {
-    // a small eye set back from the snout, clear of the helmet's rim
+    // a small eye set back from the snout, clear of the helmet's rim; the nostril in the disc; the mouth under the
+    // snout and a small tusk curling up out of it
     body.dot(X + 1, Y + 1, NIGHT)
-    body.dot(X + 6, Y + 1, NIGHT)
-    body.dot(X + 6, Y + 3, NIGHT)
-    body.rect(X + 3, Y + 3, 2, 1, hex(darken(SNOUT, 0.7)))
+    body.dot(X + 9, Y + 1, NIGHT)
+    body.dot(X + 9, Y + 2, hex(darken(SNOUT_DISC, 0.75)))
+    body.rect(X + 3, Y + 4, 3, 1, hex(darken(HIDE, 0.6)))
+    body.dot(X + 6, Y + 4, hex(TUSK))
+    body.dot(X + 7, Y + 3, hex(TUSK))
     return
   }
   body.rect(X + 1, Y, 3, 1, NIGHT)

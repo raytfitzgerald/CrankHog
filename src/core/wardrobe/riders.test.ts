@@ -30,12 +30,12 @@ describe("the shop's riders", () => {
     expect([l.hat.kind, l.face.kind, l.eyewear.shape]).toEqual(['crown', 'handlebar', 'wrap'])
   })
 
-  it('makes the hog a brown hog all over, whoever wears it, in the rider’s own pants, with everything else still on', () => {
+  it('makes the hog a brown animal all over, whoever wears it: hide down the legs, a hat on the helmet, nothing on its face', () => {
     const l = look('jersey.hog-rider')
     expect(l.body.skin).toBe(HIDE)
     expect(resolveLook({ ...DEFAULT_OUTFIT, jersey: 'jersey.hog-rider' }, '#1e59cd', { sex: 'female', skin: '#efb98f', hair: '#3b2518' }).body.sex).toBe('male')
-    expect(l.pants.pattern).toBe('panel')
-    expect([l.hat.kind, l.face.kind, l.eyewear.shape]).toEqual(['crown', 'handlebar', 'wrap'])
+    expect(l.pants).toMatchObject({ pattern: 'tights', base: HIDE, socks: HIDE })
+    expect([l.hat.kind, l.face.kind, l.eyewear.shape]).toEqual(['crown', 'none', 'none'])
   })
 
   it('dresses the secret rider in the brainrot kit, with nothing over the photo head', () => {

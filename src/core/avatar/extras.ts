@@ -8,7 +8,7 @@
 // (hx, hy) is the middle of the face (it's 11 across each way, the helmet's top
 // 19 above); `U(o)` is the row `o` up the body from the feet (shoulders 46, the
 // hem 25).
-import { BONE, darken, HIDE, shopCostume, SNOUT, SUIT, type JerseyLook, type Look } from '../wardrobe'
+import { BELLY, BONE, darken, HIDE, HIDE_DARK, shopCostume, SUIT, type JerseyLook, type Look } from '../wardrobe'
 import { hex, type Pixel } from '../pixel-road/color'
 import { mhash } from '../pixel-road/extras/pen'
 import type { Art } from './art'
@@ -511,9 +511,9 @@ export function costumeAt(j: JerseyLook, x: number, o: number, arm: boolean, ski
       return P(SUIT)
     }
     case 'hog-rider':
-      // the hog's hide, its belly the snout's tan
-      if (arm) return P(HIDE)
-      return X <= 5 - (o > 38 ? o - 38 : 0) && o <= 41 ? P(SNOUT) : P(HIDE)
+      // the hog's hide, bristly all over, its belly paler (from behind, figure.ts adds the stripe down its back)
+      if (!arm && !back && (X / 6.5) ** 2 + ((o - 33) / 7.5) ** 2 < 1) return P(BELLY)
+      return mhash(x + 40, o + (arm ? 90 : 0)) < 0.14 ? P(HIDE_DARK) : P(HIDE)
     case 'surcoat':
       if (arm) return (x + o) % 2 ? P('#b9c0c8') : P('#6d747c')
       if (o === 26 || o === 27) return P('#5a3a1e')

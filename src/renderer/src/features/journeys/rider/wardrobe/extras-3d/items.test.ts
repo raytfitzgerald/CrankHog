@@ -33,6 +33,7 @@ function kx(ride: Partial<Ride3D> = {}): Kx {
     back: new THREE.Group(),
     pelvis: new THREE.Group(),
     hand: new THREE.Group(),
+    handL: new THREE.Group(),
     bike,
     eyes: v(0.033, 0.03, 0.08),
     helmTop: 0.105,
@@ -274,6 +275,14 @@ describe("the shop's riders in 3D", () => {
       built.hide?.()
       freeBuilt(built)
     }
+  })
+
+  it('gives the hog trotters on both hands, a head on the head frame, a round body and a tail', () => {
+    const k = kx()
+    const built = RIDERS['jersey.hog-rider']!.build(k)
+    for (const f of [k.hand, k.handL, k.head, k.back, k.pelvis]) expect(f.children.length).toBeGreaterThan(0)
+    freeBuilt(built)
+    for (const f of [k.hand, k.handL, k.head, k.back, k.pelvis]) expect(f.children.length).toBe(0)
   })
 
   it('takes the helmet off under the secret rider’s photo head, and puts it back when it comes off', () => {

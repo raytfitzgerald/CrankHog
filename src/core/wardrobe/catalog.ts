@@ -1,7 +1,7 @@
 import { EARLY_COLOURS } from './colours'
 import { COSTUME_INK } from './costumes'
 import { ACCENT, type BikeLook, type ExtraSlot, type LookOf, type ShopCostume, type ShopFrame, type Slot } from './look'
-import { BONE, DEEP, HIDE, HIDE_DARK, SNOUT, SUIT } from './riders'
+import { BELLY, BONE, DEEP, HIDE, HIDE_DARK, SUIT } from './riders'
 import type { Unlock } from './unlock'
 
 // Everything there is to wear. Free items first in each slot; the first free
@@ -359,7 +359,7 @@ const shop: AnyItem[] = [
   shopCostume('lifeguard', 'Lifeguard', 2_700, K.lifeguard.top, [K.lifeguard.red, K.lifeguard.zinc], 'Whistle, red shorts, zinc on the nose.'),
   // the riders (riders.ts): a whole other body each, in the jersey slot
   shopRider('skeleton', 'Skeleton rider', { pattern: 'skeleton', base: SUIT, trim: [BONE] }, 7_500, 'All bones. The jaw rattles on bumps.'),
-  shopRider('hog-rider', 'Hog rider', { pattern: 'hog-rider', base: HIDE, trim: [HIDE_DARK, SNOUT] }, 12_000, 'You become a hog on a bike. Brown, because only Sir Loin is pink.'),
+  shopRider('hog-rider', 'Hog rider', { pattern: 'hog-rider', base: HIDE, trim: [HIDE_DARK, BELLY] }, 12_000, 'You become a hog on a bike. Brown, because only Sir Loin is pink.'),
   // the brainrot set's: only for riders who found it, never on the iPhone (`secret`), in its kit with the approved head
   { ...shopRider('clav', 'Clav', { pattern: 'clav', base: DEEP.purple, trim: [DEEP.violet] }, 6_767, 'The dumbest purchase in the app.'), secret: 'mog' },
 ]

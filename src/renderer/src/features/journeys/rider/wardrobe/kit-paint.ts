@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { BONE, COSTUME_PATTERNS, darken, GLOVES, shopCostume, SUIT, type CostumePattern, type JerseyLook, type Look, type PantsLook } from '@core/wardrobe'
+import { BELLY, BONE, COSTUME_PATTERNS, darken, GLOVES, HIDE, HIDE_DARK, HOOF, shopCostume, SUIT, type CostumePattern, type JerseyLook, type Look, type PantsLook } from '@core/wardrobe'
 import { COSTUME_LEGS, LONG_SLEEVES, SHOP_COSTUME_GLSL } from './costume-paints'
 
 // Paints the rider's body in a look. The model has no texture coordinates, so
@@ -170,12 +170,6 @@ const SLEEVE_CHECKS = 4
 const CHECK_M = 0.075
 /** Flames: the hem they rise from, their tongues round the body, the lowest and tallest licks, and the hot middle's share of each. */
 const FLAMES = { hem: 0.96, tongues: 7, low: 0.09, high: 0.25, wobble: 0.04, hot: 0.55 }
-/**
- * The hog rider's belly: an oval from the waist up the chest (its middle's height, half its width and height), in
- * the snout's tan (the second trim); and bristles all over the rest of its hide, short dark strokes in the first trim,
- * so it reads as an animal's hide and not bare skin.
- */
-const BELLY = { y: 1.21, rx: 0.115, ry: 0.18 }
 /** The jersey's colours, in the order the pattern indexes them: base, the trims, then skin (a bare arm under a breastplate). */
 export const PALETTE_SIZE = 6
 const SKIN_I = 5
@@ -245,11 +239,9 @@ export function jerseyPatternAt(p: { x: number; y: number; z: number }, j: Jerse
     case 'clav':
     case 'fade':
       return smoothstep(FADE[0], FADE[1], p.y)
-    case 'hog-rider':
-      if (!arm && p.z > 0 && (p.x / BELLY.rx) * (p.x / BELLY.rx) + ((p.y - BELLY.y) / BELLY.ry) * ((p.y - BELLY.y) / BELLY.ry) < 1) return 2
-      return fract(p.y * 70 + Math.sin(p.x * 90 + p.z * 70) * 0.6) < 0.1 && fract(p.x * 23 + p.z * 31) < 0.5 ? 1 : 0
-    // the skeleton's suit is its own paint, all over the body (SKELETON_GLSL)
+    // the skeleton's suit and the hog's hide are their own paints, all over the body (SUITS)
     case 'skeleton':
+    case 'hog-rider':
       return 0
     case 'checker': {
       const across = arm ? Math.floor(roundSleeve(p) * SLEEVE_CHECKS) + Math.floor((Math.abs(p.x) - ARM_X) / CHECK_M) : Math.floor(p.x / CHECK_M + 0.5) + Math.floor(p.y / CHECK_M)
@@ -313,9 +305,9 @@ const PATTERN_ID: Record<JerseyLook['pattern'], number> = {
   hogsuit: 0,
   chef: 0,
   lifeguard: 0,
-  // the shop's riders: the skeleton's suit paints itself, the hog has its belly, the secret rider's kit is the fade
+  // the shop's riders: the skeleton's suit and the hog's hide paint themselves (SUITS), the secret rider's kit is the fade
   skeleton: 0,
-  'hog-rider': 13,
+  'hog-rider': 0,
   clav: 10,
 }
 /** The pattern's number in the shader. */
@@ -367,10 +359,6 @@ float kitShade(vec3 p, int pattern) {
     float h = p.y - ${f(FLAMES.hem)};
     float tip = kitFlameTip(kitRoundTorso(p));
     return h < tip * ${f(FLAMES.hot)} ? 2.0 : h < tip ? 1.0 : 0.0;
-  }
-  if (pattern == 13) {
-    if (!arm && p.z > 0.0 && (p.x / ${f(BELLY.rx)}) * (p.x / ${f(BELLY.rx)}) + ((p.y - ${f(BELLY.y)}) / ${f(BELLY.ry)}) * ((p.y - ${f(BELLY.y)}) / ${f(BELLY.ry)}) < 1.0) return 2.0;
-    return (fract(p.y * 70.0 + sin(p.x * 90.0 + p.z * 70.0) * 0.6) < 0.1 && fract(p.x * 23.0 + p.z * 31.0) < 0.5) ? 1.0 : 0.0;
   }
   return 0.0;
 }
@@ -490,6 +478,44 @@ vec3 skeleton(vec3 p, float region) {
 }
 `
 
+// ---------- the shop's hog rider ----------
+// An animal's hide over the whole body, in the same frame: brown with bristles everywhere (short dark strokes in a
+// scatter of cells, on every side), a darker stripe down the back from the head to the tail, a paler belly, the lower
+// legs darkening toward trotters, and the hands and feet as dark hooves. No bare skin anywhere and no shorts. The
+// hog's head, snout, ears, tail, trotters and round body are models (extras-3d/riders.ts); the light on the hide is
+// flattened a little (HOG_FLAT), so the human body's muscles under it don't read through.
+
+export const HOG_GLSL = /* glsl */ `
+float hogBristle(vec3 p) {
+  vec3 q = p * vec3(70.0, 36.0, 70.0);
+  vec3 c = floor(q);
+  vec3 f = q - c;
+  float h = fract(sin(c.x * 127.1 + c.y * 311.7 + c.z * 74.7) * 43758.5453);
+  return (h > 0.62 && f.y > 0.15 && f.y < 0.85 && (abs(f.x - 0.5) < 0.055 || abs(f.z - 0.5) < 0.055)) ? 1.0 : 0.0;
+}
+vec3 hog(vec3 p, float region) {
+  vec3 hide = ${lin(HIDE)};
+  vec3 dark = ${lin(HIDE_DARK)};
+  vec3 belly = ${lin(BELLY)};
+  if (region > 2.5 && region < 4.5) return ${lin(HOOF)};
+  float ax = abs(p.x);
+  vec3 c = hide;
+  if (p.z < -0.02 && ax < 0.055 && p.y > 0.95 && p.y < 1.8) c = dark;
+  else if (ax < 0.2 && p.z > 0.0 && (p.x / 0.13) * (p.x / 0.13) + ((p.y - 1.2) / 0.21) * ((p.y - 1.2) / 0.21) < 1.0) c = belly;
+  if (region > 4.5 || p.y < 0.2) c = mix(c, dark, 0.45);
+  if (hogBristle(p) > 0.5) c = mix(c, dark * 0.7, 0.8);
+  return c;
+}
+`
+/** How much of the hog's hide shows lit whatever the light (an emissive share of its own colour), to soften the muscles. */
+const HOG_FLAT = 0.42
+
+/** The riders whose paint covers the whole body: its GLSL, the call, whether it paints the shoes, and how flat its light. */
+const SUITS: Partial<Record<JerseyLook['pattern'], { glsl: string; call: string; shoes: boolean; flat: number }>> = {
+  skeleton: { glsl: SKELETON_GLSL, call: 'skeleton(vRest, vKitRegion)', shoes: false, flat: 0 },
+  'hog-rider': { glsl: HOG_GLSL, call: 'hog(vRest, vKitRegion)', shoes: true, flat: HOG_FLAT },
+}
+
 /**
  * The costume's paint, as GLSL: a `costume(vRest)` for the jersey's pixels, with the hash it scatters flowers by (the
  * muscle suit and the lifeguard's bare arms painted in the rider's own skin, a shade darker for the suit's lines).
@@ -523,8 +549,8 @@ export function paintLook(mesh: THREE.SkinnedMesh, look: Look, skin: string, opt
   const hair = opts.hair ? new THREE.Color(opts.hair.colour) : null
   const colors = new Float32Array(pos.count * 3)
   const jersey = new Float32Array(pos.count)
-  // the skeleton's suit paints the whole body but the shoes, and needs to know each part
-  const suit = look.jersey.pattern === 'skeleton'
+  // a rider's suit (the skeleton's bones, the hog's hide) paints the whole body, and needs to know each part
+  const suit = SUITS[look.jersey.pattern] ?? null
   const kitRegion = suit ? new Float32Array(pos.count) : null
   // the rest pose as the patterns see it: the body itself for the male, mapped onto his for anyone else
   const rest = frame ? new Float32Array(pos.count * 3) : null
@@ -541,8 +567,8 @@ export function paintLook(mesh: THREE.SkinnedMesh, look: Look, skin: string, opt
     const region = regionOf(bone, p.y, pants.pattern)
     const c = hair && opts.hair && region === 'skin' && bone === 'Head' && hairAt(v, opts.hair.eyes, opts.hair.long, opts.hair.bald) ? hair : region === 'shorts' && pantsTrimAt(p, bone, pants.pattern) ? trim : pal[region]
     colors.set([c.r, c.g, c.b], i * 3)
-    const painted = suit ? region !== 'shoes' : region === 'jersey' || (sleeves && /^lowerarm/.test(bone)) || (legs && region !== 'shoes' && /^(thigh|calf|pelvis|root)/.test(bone))
-    jersey[i] = painted ? 1 : 0
+    const covered = region === 'jersey' || (sleeves && /^lowerarm/.test(bone)) || (legs && region !== 'shoes' && /^(thigh|calf|pelvis|root)/.test(bone))
+    jersey[i] = suit ? (region === 'shoes' && !suit.shoes ? 0 : 1) : covered ? 1 : 0
     if (kitRegion) kitRegion[i] = KIT_REGION[region]
   }
   g.setAttribute('color', new THREE.BufferAttribute(colors, 3))
@@ -559,13 +585,14 @@ export function paintLook(mesh: THREE.SkinnedMesh, look: Look, skin: string, opt
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>\nattribute vec3 rest;\nattribute float kitJersey;\nvarying vec3 vRest;\nvarying float vKitJersey;${suit ? '\nattribute float kitRegion;\nvarying float vKitRegion;' : ''}`)
         .replace('#include <begin_vertex>', `#include <begin_vertex>\nvRest = rest;\nvKitJersey = kitJersey;${suit ? '\nvKitRegion = kitRegion;' : ''}`)
-      const paint = suit ? `varying vec3 vRest;\nvarying float vKitJersey;\nvarying float vKitRegion;\n${SKELETON_GLSL}` : dressed ? `varying vec3 vRest;\nvarying float vKitJersey;\n${costumeGlsl(dressed, skin)}` : GLSL
-      const call = suit ? 'skeleton(vRest, vKitRegion)' : dressed ? 'costume(vRest)' : 'kitColour(vRest)'
+      const paint = suit ? `varying vec3 vRest;\nvarying float vKitJersey;\nvarying float vKitRegion;\n${suit.glsl}` : dressed ? `varying vec3 vRest;\nvarying float vKitJersey;\n${costumeGlsl(dressed, skin)}` : GLSL
+      const call = suit ? suit.call : dressed ? 'costume(vRest)' : 'kitColour(vRest)'
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>\n${paint}`)
         .replace('#include <color_fragment>', `#include <color_fragment>\nif (vKitJersey > 0.5) diffuseColor.rgb = ${call};`)
+      if (suit?.flat) shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nif (vKitJersey > 0.5) totalEmissiveRadiance += diffuseColor.rgb * ${suit.flat.toFixed(2)};`)
     }
-    mat.customProgramCacheKey = () => (suit ? 'crankhog-kit-skeleton' : dressed ? `crankhog-kit-costume-${dressed}${dressed === 'muscles' || dressed === 'lifeguard' ? `-${skin}` : ''}` : 'crankhog-kit-jersey')
+    mat.customProgramCacheKey = () => (suit ? `crankhog-kit-${look.jersey.pattern}` : dressed ? `crankhog-kit-costume-${dressed}${dressed === 'muscles' || dressed === 'lifeguard' ? `-${skin}` : ''}` : 'crankhog-kit-jersey')
   }
   mesh.geometry = g
   mesh.material = mat

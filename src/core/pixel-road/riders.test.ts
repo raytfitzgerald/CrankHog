@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BONE, DEFAULT_OUTFIT, HIDE, resolveLook, SNOUT, type Outfit } from '../wardrobe'
+import { BONE, DEFAULT_OUTFIT, HIDE, HOOF, resolveLook, SNOUT, SNOUT_DISC, TUSK, type Outfit } from '../wardrobe'
 import { CLAV_ROAD } from './clav-head'
 import { hex } from './color'
 import { drawExtras, Pen, previewMoment, wearsExtras, type Moment } from './extras'
@@ -28,12 +28,20 @@ describe("the shop's riders on the Pixel Road", () => {
       }
   })
 
-  it('gives the hog its hide and a snout out past where a face would end, under the helmet', () => {
+  it('makes the hog an animal: hide down to its trotters, a snout jutting out to its brown disc, a tusk, under the helmet', () => {
     const plain = sprite({})
-    const hog = sprite({ jersey: 'jersey.hog-rider' })
-    expect(has(hog, HIDE)).toBe(true)
-    expect(has(hog, SNOUT)).toBe(true)
-    expect(hog.box.x1).toBeGreaterThan(plain.box.x1 - 1)
+    const hog = sprite({ jersey: 'jersey.hog-rider', pants: 'pants.panel-gold' })
+    for (const c of [HIDE, SNOUT, SNOUT_DISC, TUSK, HOOF]) expect(has(hog, c), c).toBe(true)
+    // no shorts and no shoes: the rider's own pants and the shoe's navy are gone
+    expect(has(hog, '#d4a72c')).toBe(false)
+    expect(has(hog, '#1a2034')).toBe(false)
+    // the snout juts out well past where a face ends, at the head's height
+    const front = (sp: Sprite) => {
+      let x1 = -1
+      for (let y = sp.oy - 35; y <= sp.oy - 30; y++) for (let x = 0; x < sp.w; x++) if (sp.px[y * sp.w + x]! >>> 24) x1 = Math.max(x1, x)
+      return x1
+    }
+    expect(front(hog)).toBeGreaterThan(front(plain) + 3)
     expect(has(hog, look().helmet.shell)).toBe(true)
   })
 

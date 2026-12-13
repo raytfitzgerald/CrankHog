@@ -46,6 +46,8 @@ export interface Kx {
   pelvis: THREE.Group
   /** Rest axes, origin at the right hand's wrist (in the rest pose's T, the fingers point down -X, the palm down). */
   hand: THREE.Group
+  /** The left hand's, its fingers down +X. */
+  handL: THREE.Group
   bike: THREE.Group
   /** The eyes in the head's frame, the helmet's top over the head's middle, the back's surface in the spine's frame. */
   eyes: V3
@@ -151,6 +153,7 @@ export class Extras3D {
     const backF = new THREE.Group()
     const pelF = new THREE.Group()
     const handF = new THREE.Group()
+    const handLF = new THREE.Group()
     let skinned: THREE.SkinnedMesh | null = null
     rig.root.traverse((o) => {
       if ((o as THREE.SkinnedMesh).isSkinnedMesh) skinned ??= o as THREE.SkinnedMesh
@@ -172,6 +175,7 @@ export class Extras3D {
       spine.getWorldPosition(backF.position)
       rig.bone('pelvis').getWorldPosition(pelF.position)
       rig.bone('hand_r').getWorldPosition(handF.position)
+      rig.bone('hand_l').getWorldPosition(handLF.position)
       const chest = backF.position.clone()
       // the back's surface at the chest, from the body's own shape
       if (skinned) {
@@ -189,11 +193,12 @@ export class Extras3D {
       const e = EYES[rig.sex]
       eyes = new THREE.Vector3(e.x, e.y, e.z).sub(rig.headCentre).setX(e.x)
       if (rig.helmetObject) helmTop = new THREE.Box3().setFromObject(rig.helmetObject).max.y - rig.headCentre.y
-      rig.root.add(headF, backF, pelF, handF)
+      rig.root.add(headF, backF, pelF, handF, handLF)
       rig.bone('Head').attach(headF)
       spine.attach(backF)
       rig.bone('pelvis').attach(pelF)
       rig.bone('hand_r').attach(handF)
+      rig.bone('hand_l').attach(handLF)
       bones.forEach((b, i) => b.quaternion.copy(pose[i]!))
       rig.model.position.copy(body)
       rig.root.updateMatrixWorld(true)
@@ -207,6 +212,7 @@ export class Extras3D {
       back: backF,
       pelvis: pelF,
       hand: handF,
+      handL: handLF,
       bike: rig.bikeGroup,
       eyes,
       helmTop,
@@ -443,7 +449,7 @@ export class Extras3D {
     const k = this.k
     for (const b of this.built.values()) freeBuilt(b)
     this.built.clear()
-    for (const f of [k.head, k.back, k.pelvis, k.hand]) f.removeFromParent()
+    for (const f of [k.head, k.back, k.pelvis, k.hand, k.handL]) f.removeFromParent()
     k.scene.removeFromParent()
     disposeTree(k.scene)
     this.glow.dispose()
