@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DAILY, handle, safeFileName, sha256Hex, type Db, type Deps, type StravaUrls } from './handler'
+import { APP_SHARE, DAILY, handle, safeFileName, sha256Hex, type Db, type Deps, type StravaUrls } from './handler'
 
 const app = { clientId: '283634', clientSecret: 'the-secret', callbackUrl: 'https://fn.test/functions/v1/strava-oauth/callback', doneUrl: 'https://crankhog.app/strava/' }
 const urls: StravaUrls = { token: 'https://strava.test/oauth/token', revoke: 'https://strava.test/oauth/revoke', authorize: 'https://strava.test/oauth/authorize', api: 'https://strava.test/api/v3' }
@@ -239,7 +239,7 @@ describe('strava-oauth: uploads through the account', () => {
 
   it("sends the FIT file to Strava as a virtual ride with the rider's token", async () => {
     const s = fakeStrava(() => Response.json({ id: 9001, id_str: '9001', status: 'Your activity is still being processed.', error: null, activity_id: null }, { status: 201 }))
-    const { db, calls } = fakeDb({ strava_count: true, strava_tokens: [freshRow()] })
+    const { db, calls } = fakeDb({ strava_count: true, strava_count_app: true, strava_tokens: [freshRow()] })
     const res = await handle(post(uploadBody()), deps({ db, fetch: s.fetchImpl }))
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ id: '9001', status: 'Your activity is still being processed.', error: null, activityId: null })
@@ -260,7 +260,7 @@ describe('strava-oauth: uploads through the account', () => {
 
   it('takes the names CrankHog really gives its files, made safe for the upload', async () => {
     const s = fakeStrava(() => Response.json({ id: 1, status: 'ok', error: null, activity_id: 7 }, { status: 201 }))
-    const { db } = fakeDb({ strava_count: true, strava_tokens: [freshRow()] })
+    const { db } = fakeDb({ strava_count: true, strava_count_app: true, strava_tokens: [freshRow()] })
     for (const fileName of ['2026-12-12 1830 - Sweet Spot 3×12.fit', '2026-12-12 0700 - Alpe d’Huez.fit', '2026-12-12 0700 - Journey: Big Sur.fit', `2026-12-12 0700 - ${'Long name '.repeat(15)}.fit`]) {
       expect((await handle(post(uploadBody({ fileName })), deps({ db, fetch: s.fetchImpl }))).status).toBe(200)
     }
@@ -276,7 +276,7 @@ describe('strava-oauth: uploads through the account', () => {
 
   it('refuses what isn’t a FIT file, and a rider past the day’s uploads, before Strava sees it', async () => {
     const s = fakeStrava(() => Response.json({}))
-    const { db } = fakeDb({ strava_count: true, strava_tokens: [freshRow()] })
+    const { db } = fakeDb({ strava_count: true, strava_count_app: true, strava_tokens: [freshRow()] })
     const d = deps({ db, fetch: s.fetchImpl })
     expect((await handle(post(uploadBody({ fit: b64(new TextEncoder().encode('<html>not a fit file</html>')) })), d)).status).toBe(400)
     expect((await handle(post(uploadBody({ fit: 'not base64!' })), d)).status).toBe(400)
@@ -293,7 +293,7 @@ describe('strava-oauth: uploads through the account', () => {
     const s = fakeStrava((c) =>
       c.url === urls.token ? Response.json({ access_token: 'acc2', refresh_token: 'ref2', expires_at: NOW / 1000 + 6 * 3600 }) : Response.json({ id: 1, status: 'Your activity is ready.', error: null, activity_id: 555 }, { status: 201 }),
     )
-    const { db, calls } = fakeDb({ strava_count: true, strava_tokens: [freshRow({ access_expires_at: new Date(NOW + 60_000).toISOString() })], strava_lock_refresh: true, strava_save_tokens: true })
+    const { db, calls } = fakeDb({ strava_count: true, strava_count_app: true, strava_tokens: [freshRow({ access_expires_at: new Date(NOW + 60_000).toISOString() })], strava_lock_refresh: true, strava_save_tokens: true })
     const res = await handle(post(uploadBody()), deps({ db, fetch: s.fetchImpl }))
     expect(res.status).toBe(200)
     expect(await res.json()).toMatchObject({ activityId: '555' })
@@ -315,7 +315,7 @@ describe('strava-oauth: uploads through the account', () => {
     let reads = 0
     const refusedThenUpload = fakeStrava((c) => (c.url === urls.token ? Response.json({ message: 'Bad Request' }, { status: 400 }) : Response.json({ id: 1, status: 'ok', error: null, activity_id: 9 }, { status: 201 })))
     const racing = fakeDb({
-      strava_count: true,
+      strava_count: true, strava_count_app: true,
       strava_lock_refresh: true,
       strava_tokens: () => [++reads < 5 ? freshRow({ access_expires_at: null }) : freshRow({ access: 'theirs', refresh: 'ref-new' })],
     })
@@ -332,7 +332,7 @@ describe('strava-oauth: uploads through the account', () => {
       return used === 'ref' ? Response.json({ message: 'Bad Request' }, { status: 400 }) : Response.json({ access_token: 'acc3', refresh_token: 'ref3', expires_at: NOW / 1000 + 6 * 3600 })
     })
     const rotated = fakeDb({
-      strava_count: true,
+      strava_count: true, strava_count_app: true,
       strava_lock_refresh: true,
       strava_save_tokens: true,
       strava_tokens: () => [++reads2 < 4 ? freshRow({ access_expires_at: null }) : freshRow({ access_expires_at: null, refresh: 'ref-new' })],
@@ -346,7 +346,7 @@ describe('strava-oauth: uploads through the account', () => {
     let reads = 0
     const s = fakeStrava((c) => (c.url === urls.token ? Response.json({ access_token: 'mine', refresh_token: 'ref-mine', expires_at: NOW / 1000 + 6 * 3600 }) : Response.json({ id: 1, status: 'ok', error: null, activity_id: 9 }, { status: 201 })))
     const { db } = fakeDb({
-      strava_count: true,
+      strava_count: true, strava_count_app: true,
       strava_lock_refresh: true,
       strava_save_tokens: false,
       strava_tokens: () => [++reads < 3 ? freshRow({ access_expires_at: null }) : freshRow({ access: 'on-file', refresh: 'ref-other' })],
@@ -359,7 +359,7 @@ describe('strava-oauth: uploads through the account', () => {
     let reads = 0
     const s = fakeStrava(() => Response.json({ id: 1, status: 'ok', error: null, activity_id: 3 }, { status: 201 }))
     const { db, calls } = fakeDb({
-      strava_count: true,
+      strava_count: true, strava_count_app: true,
       strava_lock_refresh: false,
       strava_tokens: () => [++reads < 3 ? freshRow({ access_expires_at: new Date(NOW).toISOString() }) : freshRow({ access: 'theirs' })],
     })
@@ -372,26 +372,43 @@ describe('strava-oauth: uploads through the account', () => {
 
   it('forgets a connection Strava no longer takes, and says to connect again', async () => {
     const refused = fakeStrava(() => Response.json({ message: 'Bad Request' }, { status: 400 }))
-    const stale = fakeDb({ strava_count: true, strava_tokens: [freshRow({ access_expires_at: null })], strava_lock_refresh: true })
+    const stale = fakeDb({ strava_count: true, strava_count_app: true, strava_tokens: [freshRow({ access_expires_at: null })], strava_lock_refresh: true })
     const r1 = await handle(post(uploadBody()), deps({ db: stale.db, fetch: refused.fetchImpl }))
     expect(r1.status).toBe(401)
     expect(await r1.json()).toMatchObject({ gone: true })
     expect(stale.calls.map((c) => c.fn)).toContain('strava_unlink')
 
     const revoked = fakeStrava(() => Response.json({ message: 'Authorization Error' }, { status: 401 }))
-    const live = fakeDb({ strava_count: true, strava_tokens: [freshRow()] })
+    const live = fakeDb({ strava_count: true, strava_count_app: true, strava_tokens: [freshRow()] })
     expect((await handle(post(uploadBody()), deps({ db: live.db, fetch: revoked.fetchImpl }))).status).toBe(401)
     expect(live.calls.map((c) => c.fn)).toContain('strava_unlink')
 
-    const none = fakeDb({ strava_count: true, strava_tokens: [] })
+    const none = fakeDb({ strava_count: true, strava_count_app: true, strava_tokens: [] })
     const r3 = await handle(post(uploadBody()), deps({ db: none.db, fetch: revoked.fetchImpl }))
     expect(r3.status).toBe(409)
     expect(revoked.calls).toHaveLength(1)
   })
 
+  it("keeps the web and iPhone apps' riders together to a share of the app's limits, and says when to try again", async () => {
+    const s = fakeStrava(() => Response.json({}))
+    const full = fakeDb({ strava_count: true, strava_count_app: false, strava_tokens: [freshRow()] })
+    const r1 = await handle(post(uploadBody()), deps({ db: full.db, fetch: s.fetchImpl }))
+    expect(r1.status).toBe(429)
+    // the next of Strava's 15-minute windows: NOW is on one, so a whole window
+    expect(r1.headers.get('retry-after')).toBe('900')
+    expect(full.calls.find((c) => c.fn === 'strava_count_app')!.args).toEqual({ p_kind: 'upload', p_per_15m: APP_SHARE.upload.per15m, p_per_day: APP_SHARE.upload.perDay })
+    const r2 = await handle(post({ op: 'uploadStatus', id: '9001' }), deps({ db: full.db, fetch: s.fetchImpl }))
+    expect(r2.status).toBe(429)
+    expect(full.calls.filter((c) => c.fn === 'strava_count_app').at(-1)!.args).toMatchObject({ p_kind: 'status' })
+    expect(s.calls).toHaveLength(0)
+    // a share, not all: room left for the Mac apps' own uploads and looks
+    expect(APP_SHARE.status.per15m).toBeLessThan(200)
+    expect(APP_SHARE.upload.per15m + APP_SHARE.status.per15m).toBeLessThan(400)
+  })
+
   it("passes a busy Strava back with its retry-after, so the app's queue waits", async () => {
     const busy = fakeStrava(() => Response.json({ message: 'Rate Limit Exceeded' }, { status: 429, headers: { 'retry-after': '900' } }))
-    const { db, calls } = fakeDb({ strava_count: true, strava_tokens: [freshRow()] })
+    const { db, calls } = fakeDb({ strava_count: true, strava_count_app: true, strava_tokens: [freshRow()] })
     const res = await handle(post(uploadBody()), deps({ db, fetch: busy.fetchImpl }))
     expect(res.status).toBe(429)
     expect(res.headers.get('retry-after')).toBe('900')
@@ -400,7 +417,7 @@ describe('strava-oauth: uploads through the account', () => {
 
   it("asks Strava how an upload is getting on, with the rider's own token", async () => {
     const s = fakeStrava(() => Response.json({ id: 9001, id_str: '9001', status: 'There was an error processing your activity.', error: 'duplicate of activity 123456789', activity_id: null }))
-    const { db, calls } = fakeDb({ strava_count: true, strava_tokens: [freshRow()] })
+    const { db, calls } = fakeDb({ strava_count: true, strava_count_app: true, strava_tokens: [freshRow()] })
     const res = await handle(post({ op: 'uploadStatus', id: '9001' }), deps({ db, fetch: s.fetchImpl }))
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ id: '9001', status: 'There was an error processing your activity.', error: 'duplicate of activity 123456789', activityId: null })

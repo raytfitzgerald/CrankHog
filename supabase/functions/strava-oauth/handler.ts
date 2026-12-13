@@ -89,7 +89,16 @@ const REFUSED_LOOKS = 15
 
 const timed = (init: RequestInit, ms = STRAVA_CALL_MS): RequestInit => ({ ...init, signal: AbortSignal.timeout(ms) })
 /** Each rider's share of the app's limits a day: uploads, and looks at how one is getting on (Strava counts those as reads). */
-export const DAILY = { upload: 40, status: 400 }
+export const DAILY = { upload: 40, status: 200 }
+/**
+ * What the account path may ask of Strava all together, per 15 minutes and per day: a share of CrankHog's app's limits
+ * (with 10 riders: 400 requests every 15 minutes and 4,000 a day, of which 200 and 2,000 reads; strava.com/settings/api
+ * shows them), leaving the rest for the Mac apps, which upload and look with their own tokens.
+ */
+export const APP_SHARE = { upload: { per15m: 100, perDay: 1000 }, status: { per15m: 60, perDay: 600 } }
+
+/** Seconds until Strava's next 15-minute window, for a retry-after. */
+const toNextWindow = (nowMs: number) => 900 - (Math.floor(nowMs / 1000) % 900)
 
 export async function handle(req: Request, deps: Deps): Promise<Response> {
   const path = new URL(req.url).pathname.replace(/\/+$/, '')
@@ -284,7 +293,9 @@ async function upload(user: string, body: Record<string, unknown>, deps: Deps): 
   const { db, urls = STRAVA_URLS } = deps
   const f = deps.fetch ?? fetch
   if (!(await db!.rpc<boolean>('strava_count', { p_user: user, p_kind: 'upload', p_max: DAILY.upload })))
-    return json(429, { message: `That’s ${DAILY.upload} rides sent to Strava today, the most for one rider: the rest go tomorrow` })
+    return json(429, { message: `That’s ${DAILY.upload} rides sent to Strava today, the most for one rider: the rest go tomorrow` }, { 'retry-after': '3600' })
+  if (!(await db!.rpc<boolean>('strava_count_app', { p_kind: 'upload', p_per_15m: APP_SHARE.upload.per15m, p_per_day: APP_SHARE.upload.perDay })))
+    return json(429, { message: 'Lots of CrankHog riders are sending rides to Strava just now: yours goes in a few minutes' }, { 'retry-after': String(toNextWindow((deps.now ?? Date.now)())) })
   const token = await accessToken(user, deps)
   if (typeof token !== 'string') return token
   const form = new FormData()
@@ -308,7 +319,9 @@ async function uploadStatus(user: string, id: unknown, deps: Deps): Promise<Resp
   const { db, urls = STRAVA_URLS } = deps
   const f = deps.fetch ?? fetch
   if (!(await db!.rpc<boolean>('strava_count', { p_user: user, p_kind: 'status', p_max: DAILY.status })))
-    return json(429, { message: 'CrankHog has asked Strava about your uploads a lot today: it’ll be on Strava, look there' })
+    return json(429, { message: 'CrankHog has asked Strava about your uploads a lot today: it’ll be on Strava, look there' }, { 'retry-after': '3600' })
+  if (!(await db!.rpc<boolean>('strava_count_app', { p_kind: 'status', p_per_15m: APP_SHARE.status.per15m, p_per_day: APP_SHARE.status.perDay })))
+    return json(429, { message: 'Strava is busy with CrankHog’s riders just now: CrankHog looks again in a few minutes' }, { 'retry-after': String(toNextWindow((deps.now ?? Date.now)())) })
   const token = await accessToken(user, deps)
   if (typeof token !== 'string') return token
   const res = await f(`${urls.api}/uploads/${sid}`, timed({ headers: { authorization: `Bearer ${token}` } }))

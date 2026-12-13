@@ -11,8 +11,8 @@ import { stravaUploadOutcome } from '@core/ride/strava-upload'
 import type { OutboxItemDto } from '@shared/ipc/contract'
 import type { StravaFitUpload, StravaUploadState } from '@cloud/strava'
 
-/** One ride on its way, and Strava's upload once there is one. */
-export type WebUploadItem = OutboxItemDto & { uploadId?: string }
+/** One ride on its way, Strava's upload once there is one, and how many times the queue has come back to see how Strava is getting on with it. */
+export type WebUploadItem = OutboxItemDto & { uploadId?: string; watches?: number }
 
 export interface WebUploadDeps {
   load(): WebUploadItem[]
@@ -41,11 +41,22 @@ interface Refusal {
 }
 
 const MAX_ATTEMPTS = 8
-/** How long one try watches Strava processing an upload before leaving it for later (Mac: 120 s). */
-const WATCH_MS = 120_000
-/** Strava counts each look as a read, which CrankHog's app shares among all its riders: 2 s, backing off to 10 s. */
-const FIRST_LOOK_MS = 2_000
+/**
+ * Each look at how Strava is getting on with an upload counts against CrankHog's app's read limit, which every rider
+ * shares (the Mac apps' too). So the queue watches a new upload for a minute, 3 s apart, backing off to 10 s; one Strava
+ * is still processing after that gets a single look each time it comes back, a minute later, then 2, 4… up to 30
+ * (WATCH_BACKOFF), and after MAX_WATCHES of those the ride is left as an error the rider can look at again (it keeps
+ * Strava's upload, so trying again only looks). Strava usually takes seconds.
+ */
+const WATCH_MS = 60_000
+const FIRST_LOOK_MS = 3_000
 const MAX_LOOK_MS = 10_000
+const MAX_WATCHES = 8
+
+/** How long before coming back to look at an upload Strava is still processing, the nth time. */
+export function watchBackoffMs(watches: number): number {
+  return Math.min(30 * 60_000, 60_000 * 2 ** Math.max(0, watches - 1))
+}
 
 /** The Mac's backoff (main/integrations/http.ts): Strava's retry-after when it gives one, otherwise 5 s doubling to 15 min. */
 export function backoffMs(attempt: number, retryAfterS: number | null = null): number {
@@ -53,7 +64,7 @@ export function backoffMs(attempt: number, retryAfterS: number | null = null): n
   return Math.min(15 * 60_000, 5000 * 2 ** attempt)
 }
 
-const dto = ({ uploadId: _, ...item }: WebUploadItem): OutboxItemDto => ({ ...item })
+const dto = ({ uploadId: _, watches: __, ...item }: WebUploadItem): OutboxItemDto => ({ ...item })
 
 export class WebUploadQueue {
   private items: WebUploadItem[]
@@ -85,7 +96,8 @@ export class WebUploadQueue {
   retry(id: string): void {
     const it = this.items.find((i) => i.id === id)
     if (!it) return
-    Object.assign(it, { status: 'queued', attempts: 0, nextAttemptAt: this.now(), updatedAt: this.now() })
+    // a ride Strava still had at the last look keeps its upload: trying again only looks
+    Object.assign(it, { status: 'queued', attempts: 0, watches: 0, nextAttemptAt: this.now(), updatedAt: this.now() })
     this.changed(it)
     this.kick()
   }
@@ -117,66 +129,76 @@ export class WebUploadQueue {
   }
 
   private async attempt(item: WebUploadItem): Promise<void> {
+    // coming back to an upload Strava already has is a look, not another try at sending it
+    const looking = !!item.uploadId
     item.status = 'uploading'
-    item.attempts++
+    if (looking) item.watches = (item.watches ?? 0) + 1
+    else item.attempts++
     item.updatedAt = this.now()
     this.changed(item)
     try {
-      let state: StravaUploadState | null = null
-      if (!item.uploadId) {
+      let activityId: string | null
+      if (looking) {
+        activityId = this.outcome(await this.deps.uploadStatus(item.uploadId!))
+      } else {
         const fit = await this.deps.readFit(item)
         if (fit === null) throw { message: `This ride’s FIT file isn’t on this device any more (${item.fileName}), so it can’t go to Strava from here.`, retryable: false } satisfies Refusal
-        state = await this.deps.upload({ fit, fileName: item.fileName, name: item.name, ...(item.description ? { description: item.description } : {}), externalId: `freegaz-${item.rideId}` })
-        if (state.id) {
+        const state = await this.deps.upload({ fit, fileName: item.fileName, name: item.name, ...(item.description ? { description: item.description } : {}), externalId: `freegaz-${item.rideId}` })
+        activityId = this.outcome(state)
+        if (activityId === null) {
+          if (!state.id) throw { message: 'Strava didn’t say which upload it was', retryable: true } satisfies Refusal
           item.uploadId = state.id
+          item.watches = 0
           this.changed(item)
+          activityId = await this.watch(item.uploadId)
+          if (activityId === null) item.watches = 1
         }
       }
-      const activityId = await this.watch(item, state)
-      if (activityId === null) {
-        // Strava's still at it: look again in a minute, from the same upload
-        Object.assign(item, { status: 'queued', nextAttemptAt: this.now() + 60_000, lastError: 'Strava is still processing the upload; it will appear shortly' })
-      } else {
-        Object.assign(item, { status: 'done', activityId, lastError: undefined, uploadId: undefined })
+      if (activityId !== null) {
+        Object.assign(item, { status: 'done', activityId, lastError: undefined, uploadId: undefined, watches: undefined })
         this.deps.sent?.(item)
+      } else if ((item.watches ?? 0) >= MAX_WATCHES) {
+        // left for the rider: it keeps Strava's upload, so trying again only looks
+        Object.assign(item, { status: 'error', lastError: 'Strava hasn’t finished processing this upload. It may still turn up on Strava; Try again looks once more.' })
+      } else {
+        Object.assign(item, { status: 'queued', nextAttemptAt: this.now() + watchBackoffMs(item.watches ?? 1), lastError: 'Strava is still processing the upload; it will appear shortly' })
       }
     } catch (e) {
       const r = (e ?? {}) as Refusal
       item.lastError = r.message ?? String(e)
       const retryable = r.retryable ?? !r.gone
-      if (retryable && item.attempts < MAX_ATTEMPTS) {
+      const tries = looking ? (item.watches ?? 1) : item.attempts
+      if (retryable && tries < (looking ? MAX_WATCHES : MAX_ATTEMPTS)) {
         item.status = 'queued'
-        item.nextAttemptAt = this.now() + backoffMs(item.attempts - 1, r.retryAfterS ?? null)
+        item.nextAttemptAt = this.now() + (looking ? Math.max(watchBackoffMs(tries), (r.retryAfterS ?? 0) * 1000) : backoffMs(item.attempts - 1, r.retryAfterS ?? null))
       } else {
         item.status = 'error'
         // a refusal for good: the next try starts afresh (a file that turned up, a new connection)
         item.uploadId = undefined
+        item.watches = undefined
       }
     }
     item.updatedAt = this.now()
     this.changed(item)
   }
 
-  /** Strava's activity id once it has processed the upload, or null if it's still at it after WATCH_MS. Throws a refusal. */
-  private async watch(item: WebUploadItem, first: StravaUploadState | null): Promise<string | null> {
+  /** Strava's activity id for a processed upload, null while it's still at it; throws Strava's refusal of it. */
+  private outcome(state: StravaUploadState): string | null {
+    const out = stravaUploadOutcome(state)
+    if (out.kind === 'refused') throw { message: `Strava rejected the upload: ${out.error}`, retryable: false } satisfies Refusal
+    return out.kind === 'done' ? out.activityId : null
+  }
+
+  /** Watches a new upload for up to WATCH_MS: Strava's activity id, or null if it's still processing. Throws a refusal. */
+  private async watch(uploadId: string): Promise<string | null> {
     const sleep = this.deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
     const until = this.now() + WATCH_MS
-    let state = first
-    let wait = FIRST_LOOK_MS
-    for (;;) {
-      if (state) {
-        const out = stravaUploadOutcome(state)
-        if (out.kind === 'done') return out.activityId
-        if (out.kind === 'refused') throw { message: `Strava rejected the upload: ${out.error}`, retryable: false } satisfies Refusal
-      }
-      if (!item.uploadId) throw { message: 'Strava didn’t say which upload it was', retryable: true } satisfies Refusal
-      if (state && this.now() >= until) return null
-      if (state) {
-        await sleep(wait)
-        wait = Math.min(MAX_LOOK_MS, Math.round(wait * 1.5))
-      }
-      state = await this.deps.uploadStatus(item.uploadId)
+    for (let wait = FIRST_LOOK_MS; this.now() < until; wait = Math.min(MAX_LOOK_MS, Math.round(wait * 1.5))) {
+      await sleep(wait)
+      const id = this.outcome(await this.deps.uploadStatus(uploadId))
+      if (id !== null) return id
     }
+    return null
   }
 
   private schedule(): void {

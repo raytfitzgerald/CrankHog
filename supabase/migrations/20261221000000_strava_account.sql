@@ -60,13 +60,24 @@ revoke all on public.strava_pending from public, anon, authenticated;
 create table public.strava_usage (
   user_id  uuid    not null references auth.users (id) on delete cascade,
   day      date    not null,
-  kind     text    not null check (kind in ('upload', 'status', 'signin')),
+  kind     text    not null check (kind in ('upload', 'status')),
   n        integer not null default 0,
   primary key (user_id, day, kind)
 );
 
 alter table public.strava_usage enable row level security;
 revoke all on public.strava_usage from public, anon, authenticated;
+
+-- And how much of them the web and iPhone apps' riders asked for all together, by 15 minutes and by day (Strava's own
+-- windows): the account path keeps to a share of the app's limits, leaving the rest for the Mac apps' own uploads.
+create table public.strava_app_usage (
+  bucket text        primary key check (char_length(bucket) <= 80),
+  n      integer     not null default 0,
+  at     timestamptz not null default now()
+);
+
+alter table public.strava_app_usage enable row level security;
+revoke all on public.strava_app_usage from public, anon, authenticated;
 
 -- Helpers -----------------------------------------------------------------------------------
 
@@ -113,6 +124,7 @@ returns void
 language sql security definer set search_path = '' as $$
   delete from public.strava_pending where created_at < now() - interval '1 hour';
   delete from public.strava_usage where day < (now() at time zone 'utc')::date - 1;
+  delete from public.strava_app_usage where at < now() - interval '2 days';
 $$;
 
 -- For the Edge Function (service_role) --------------------------------------------------------
@@ -129,6 +141,27 @@ begin
   on conflict (user_id, day, kind) do update set n = u.n + 1 where u.n < p_max
   returning n into had;
   return had is not null;
+end $$;
+
+-- One more of `p_kind` for all of the account path's riders together, if that stays under `p_per_15m` in Strava's
+-- current 15 minutes and `p_per_day` today (UTC): false once either is reached.
+create function public.strava_count_app(p_kind text, p_per_15m integer, p_per_day integer)
+returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare
+  q text := p_kind || ':15m:' || floor(extract(epoch from now()) / 900)::bigint::text;
+  d text := p_kind || ':day:' || ((now() at time zone 'utc')::date)::text;
+  nq integer;
+  nd integer;
+begin
+  insert into public.strava_app_usage (bucket) values (q), (d) on conflict (bucket) do nothing;
+  select n into nq from public.strava_app_usage where bucket = q for update;
+  select n into nd from public.strava_app_usage where bucket = d for update;
+  if nq >= p_per_15m or nd >= p_per_day then
+    return false;
+  end if;
+  update public.strava_app_usage set n = n + 1 where bucket in (q, d);
+  return true;
 end $$;
 
 -- A sign-in starting. 'too-many': ten in the last hour is plenty.
@@ -297,6 +330,7 @@ revoke execute on function public.strava_links_after_delete() from public, anon,
 revoke execute on function public.strava_pending_after_delete() from public, anon, authenticated;
 revoke execute on function public.strava_prune() from public, anon, authenticated;
 revoke execute on function public.strava_count(uuid, text, integer) from public, anon, authenticated;
+revoke execute on function public.strava_count_app(text, integer, integer) from public, anon, authenticated;
 revoke execute on function public.strava_begin(uuid, text, text) from public, anon, authenticated;
 revoke execute on function public.strava_take(text) from public, anon, authenticated;
 revoke execute on function public.strava_park(text, bigint, text, text, text, text, timestamptz) from public, anon, authenticated;
@@ -309,6 +343,7 @@ revoke execute on function public.strava_unlink(uuid) from public, anon, authent
 revoke execute on function public.strava_status() from public, anon;
 
 grant execute on function public.strava_count(uuid, text, integer) to service_role;
+grant execute on function public.strava_count_app(text, integer, integer) to service_role;
 grant execute on function public.strava_begin(uuid, text, text) to service_role;
 grant execute on function public.strava_take(text) to service_role;
 grant execute on function public.strava_park(text, bigint, text, text, text, text, timestamptz) to service_role;

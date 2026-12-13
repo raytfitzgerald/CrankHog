@@ -32,7 +32,7 @@ function setup(over: Partial<WebUploadDeps> & { saved?: WebUploadItem[] } = {}) 
     ...over,
   }
   const q = new WebUploadQueue(deps)
-  return { q, uploads, looks, changes, sent, saved: () => saved, advance: (ms: number) => (t += ms) }
+  return { q, uploads, looks, changes, sent, saved: () => saved, advance: (ms: number) => (t += ms), now: () => t }
 }
 
 describe('WebUploadQueue', () => {
@@ -74,17 +74,40 @@ describe('WebUploadQueue', () => {
     expect(s.q.list()[0]).toMatchObject({ status: 'done', activityId: '555' })
   })
 
-  it("leaves an upload Strava is still processing for later, from the same upload, without sending it again", async () => {
+  it("watches a new upload for a minute, then comes back with single looks further and further apart, never sending it again", async () => {
     let looks = 0
     const s = setup({ uploadStatus: async () => (looks++, state()) })
     s.q.enqueue(entry)
     await s.q.run()
-    const item = s.saved()[0]!
-    expect(item).toMatchObject({ status: 'queued', uploadId: '9001' })
-    // backing off from 2 s to 10 s over two minutes: a handful of looks, not sixty
-    expect(looks).toBeGreaterThan(5)
-    expect(looks).toBeLessThan(20)
-    s.advance(60_000)
+    const after = s.saved()[0]!
+    expect(after).toMatchObject({ status: 'queued', uploadId: '9001', watches: 1 })
+    expect(after.nextAttemptAt - s.now()).toBe(60_000)
+    // a minute, 3 s apart backing off to 10 s: a handful of reads of CrankHog's shared limit, not sixty
+    expect(looks).toBeGreaterThan(3)
+    expect(looks).toBeLessThanOrEqual(10)
+    const first = looks
+    const gaps: number[] = []
+    for (let i = 0; i < 6; i++) {
+      s.advance(s.saved()[0]!.nextAttemptAt - s.now())
+      await s.q.run()
+      gaps.push(s.saved()[0]!.nextAttemptAt - s.now())
+    }
+    // one look each time it comes back, further apart each time
+    expect(looks - first).toBe(6)
+    expect(gaps).toEqual([120_000, 240_000, 480_000, 960_000, 1_800_000, 1_800_000])
+    expect(s.uploads).toHaveLength(1)
+  })
+
+  it('leaves a ride Strava never finishes as an error that only looks again when tried', async () => {
+    const s = setup({ uploadStatus: async () => state() })
+    s.q.enqueue(entry)
+    for (let i = 0; i < 12; i++) {
+      s.advance(31 * 60_000)
+      await s.q.run()
+    }
+    expect(s.saved()[0]).toMatchObject({ status: 'error', uploadId: '9001' })
+    expect(s.q.list()[0]!.lastError).toMatch(/hasn’t finished processing/)
+    s.q.retry('strava:ride-1')
     await s.q.run()
     expect(s.uploads).toHaveLength(1)
   })
