@@ -1,5 +1,5 @@
 import { EARLY_COLOURS } from './colours'
-import { ACCENT, type ExtraSlot, type LookOf, type Slot } from './look'
+import { ACCENT, type BikeLook, type ExtraSlot, type LookOf, type ShopFrame, type Slot } from './look'
 import type { Unlock } from './unlock'
 
 // Everything there is to wear. Free items first in each slot; the first free
@@ -306,7 +306,26 @@ const shopExtra = <S extends ExtraSlot>(slot: S, kind: LookOf<S>['kind'], label:
   blurb,
 })
 
-const shop: AnyItem[] = [shopExtra('hat', 'googly', 'Googly eyes', 300, 'Stuck on the helmet. They roll around on every bump.')]
+const shopBike = (name: ShopFrame, label: string, look: Omit<BikeLook, 'frame'>, price: number, blurb: string): WardrobeItem<'bike'> => ({
+  ...item('bike', name, label, { frame: name, ...look }, bought(price)),
+  blurb,
+})
+
+const shop: AnyItem[] = [
+  shopExtra('hat', 'googly', 'Googly eyes', 300, 'Stuck on the helmet. They roll around on every bump.'),
+  // the bikes (bike-kinds.ts says how each is ridden): black enamel and nickel, a long orange tandem, a teal BMX, a mint
+  // cruiser with cream whitewalls, a purple recumbent with its orange flag, a red unicycle, a chrome trolley with a red
+  // handle, a red plastic trike in yellow and blue, and gold all over
+  shopBike('penny', 'Penny-farthing', { colour: '#1b1d22', trim: '#c9ccd1', wheels: 'spoked', spokes: '#c9ccd1' }, 6_000, 'A huge front wheel and a tiny back one. You sit up high.'),
+  shopBike('tandem', 'Tandem', { colour: '#ec7a1c', trim: '#1b1d22', wheels: 'spoked' }, 9_000, 'An empty back seat. Your pet rides it.'),
+  shopBike('bmx', 'BMX', { colour: '#1fa6b8', trim: '#f2c230', wheels: 'spoked', spokes: '#c9ccd1' }, 3_750, 'A tiny bike, knees up. Hops at the top of every climb.'),
+  shopBike('cruiser', 'Beach cruiser', { colour: '#8fd3c1', trim: '#f4ead2', wheels: 'spoked' }, 4_500, 'Swept-back bars and a basket carrying your pet or a baguette.'),
+  shopBike('recumbent', 'Recumbent', { colour: '#6b3fb3', trim: '#ec7a1c', wheels: 'spoked' }, 5_250, 'Lying back, feet first, a little flag on a pole.'),
+  shopBike('unicycle', 'Unicycle', { colour: '#d7263d', trim: '#1b1d22', wheels: 'spoked' }, 7_500, 'No handlebars, so the arms are out for balance.'),
+  shopBike('cart', 'Shopping cart', { colour: CHROME, trim: '#d7263d', wheels: 'spoked', spokes: '#1b1d22' }, 4_500, 'Sitting in the trolley, pedalling a bodged crank. One wheel squeaks.'),
+  shopBike('bigwheel', 'Big Wheel', { colour: '#d7263d', trim: '#f2c230', wheels: 'spoked', spokes: '#2456c9' }, 3_750, 'A plastic trike, knees to chin.'),
+  shopBike('gold', 'Gold-plated bike', { colour: GOLD, trim: '#fff2b0', wheels: 'deep', spokes: GOLD }, 50_000, 'Does nothing. Shines.'),
+]
 
 export const CATALOG: readonly AnyItem[] = [
   ...helmets,

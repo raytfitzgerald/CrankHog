@@ -1,0 +1,185 @@
+import * as THREE from 'three'
+import type * as Loader from 'three/addons/loaders/GLTFLoader.js'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { canStand, resolveLook, SHOP_FRAMES, type Look, type Outfit } from '@core/wardrobe'
+import { RiderRig, type RiderMotion } from '../rider-rig'
+import { Extras3D } from './extras-3d/frame'
+
+// The shop's bikes on the road's real rider (rider.glb, read from disk, as the coaches' test does): each seats the
+// rider its own way, so the feet have to find its pedals, the hands its bars, and its wheels the road, without a bone
+// ever scaled.
+
+vi.mock('three/addons/loaders/GLTFLoader.js', async (original) => {
+  const real = await original<typeof Loader>()
+  const fs = (await import(/* @vite-ignore */ ['node', 'fs'].join(':'))) as { readFileSync(path: string): Uint8Array }
+  const root = (globalThis as unknown as { process: { cwd(): string } }).process.cwd()
+  const bytes = (name: string): ArrayBuffer => {
+    const b = fs.readFileSync(`${root}/src/renderer/src/features/journeys/rider/${name}`)
+    return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer
+  }
+  class FromDisk extends real.GLTFLoader {
+    override loadAsync(url: string): Promise<Loader.GLTF> {
+      return new Promise((done, fail) => this.parse(bytes(String(url).includes('female') ? 'rider-female.glb' : 'rider.glb'), '', done, fail))
+    }
+  }
+  return { ...real, GLTFLoader: FromDisk }
+})
+
+beforeAll(() => {
+  // the gold's painted sky and the back patch are drawn on canvases; nothing here looks at them
+  const ctx = new Proxy({}, { get: (_t, k) => (k === 'createRadialGradient' || k === 'createLinearGradient' ? () => ({ addColorStop() {} }) : k === 'measureText' ? () => ({ width: 10 }) : () => undefined), set: () => true })
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as unknown as CanvasRenderingContext2D)
+})
+
+const look = (frame: string, o: Partial<Outfit> = {}, sex: 'male' | 'female' = 'male'): Look => {
+  const l = resolveLook({ bike: `bike.${frame}`, ...o }, '#1e59cd')
+  return { ...l, body: { ...l.body, sex } }
+}
+const kitOf = (l: Look) => ({ jersey: l.jersey.base, shorts: l.pants.base, skin: l.body.skin, helmet: l.helmet.shell, frame: l.bike.colour })
+const SEATED: RiderMotion = { cadence: 0, speedMps: 0, standing: false, grip: 'hoods', effort: 0.7 }
+
+interface Insides {
+  crank: number
+  crankRate: number
+  legs: { ball: THREE.Bone; pedal: THREE.Mesh }[]
+  arms: { sx: number; hand: THREE.Bone; upper: THREE.Bone; hood: THREE.Vector3 }[]
+  wheelR: number[]
+  fit: { hands: string } | null
+}
+const inside = (rig: RiderRig) => rig as unknown as Insides
+/** The rig with its cranks held at `angle`, as the Wardrobe's stills hold them. */
+function at(rig: RiderRig, angle: number, m: Partial<RiderMotion> = {}): void {
+  Object.assign(inside(rig), { crank: angle, crankRate: 0 })
+  rig.update(0.001, { ...SEATED, cadence: 0.0001, ...m })
+}
+const world = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3())
+
+const rigs = new Map<string, RiderRig>()
+async function rigFor(frame: string, o: Partial<Outfit> = {}, sex: 'male' | 'female' = 'male'): Promise<RiderRig> {
+  const key = `${frame}|${JSON.stringify(o)}|${sex}`
+  let r = rigs.get(key)
+  if (!r) {
+    const l = look(frame, o, sex)
+    r = await RiderRig.create(kitOf(l), l)
+    rigs.set(key, r)
+  }
+  return r
+}
+
+describe('the shop’s bikes in 3D', () => {
+  it('puts the feet on the pedals all the way round, on every shop bike and both bodies', async () => {
+    for (const sex of ['male', 'female'] as const)
+      for (const f of SHOP_FRAMES) {
+        const rig = await rigFor(f, {}, sex)
+        for (let k = 0; k < 8; k++) {
+          at(rig, (k / 8) * Math.PI * 2)
+          for (const leg of inside(rig).legs) expect(world(leg.ball).distanceTo(world(leg.pedal)), `${sex} ${f} at ${k}/8`).toBeLessThan(0.05)
+        }
+      }
+  }, 60_000)
+
+  it('puts the hands on the bars, or out for balance on the unicycle', async () => {
+    for (const f of SHOP_FRAMES) {
+      const rig = await rigFor(f)
+      at(rig, 1)
+      for (const a of inside(rig).arms) {
+        const hand = world(a.hand)
+        if (f === 'unicycle') {
+          // out past the shoulders, at about their height
+          expect(Math.abs(hand.x), f).toBeGreaterThan(Math.abs(world(a.upper).x) + 0.3)
+          expect(Math.abs(hand.y - world(a.upper).y), f).toBeLessThan(0.25)
+        } else expect(hand.distanceTo(a.hood), f).toBeLessThan(0.05)
+      }
+    }
+  }, 60_000)
+
+  it('stands every wheel on the road, rear behind front', async () => {
+    for (const f of SHOP_FRAMES) {
+      const rig = await rigFor(f)
+      at(rig, 0)
+      const r = inside(rig).wheelR
+      rig.wheelCentres.forEach((c, i) => expect(Math.abs(c.y - (r[i] ?? 0.336)), `${f} wheel ${i}`).toBeLessThan(0.012))
+      const [rear, front] = rig.contacts
+      expect(rear, f).toBeLessThan(front)
+    }
+  }, 60_000)
+
+  it('never scales a bone: a new seat is the bones turned and the hips moved', async () => {
+    for (const f of SHOP_FRAMES) {
+      const rig = await rigFor(f)
+      // each bone's scale as the model has it (a hair off 1 in the file), held whatever the bike does
+      const was = new Map<THREE.Object3D, THREE.Vector3>()
+      rig.model.traverse((o) => {
+        if ((o as THREE.Bone).isBone) was.set(o, o.scale.clone())
+      })
+      for (let k = 0; k < 4; k++) at(rig, k * 1.7, { standing: k % 2 === 1 })
+      for (const [o, s] of was) {
+        expect(o.scale.distanceTo(s), `${f} ${o.name}`).toBeLessThan(1e-9)
+        expect(o.scale.distanceTo(new THREE.Vector3(1, 1, 1)), `${f} ${o.name}`).toBeLessThan(1e-4)
+      }
+    }
+  }, 60_000)
+
+  it('keeps the rider in the seat on the bikes nobody stands on', async () => {
+    for (const f of SHOP_FRAMES) {
+      const rig = await rigFor(f)
+      at(rig, 0)
+      const seated = world(rig.bone('pelvis'))
+      for (let i = 0; i < 40; i++) rig.update(0.05, { ...SEATED, cadence: 60, standing: true })
+      const after = world(rig.bone('pelvis'))
+      for (let i = 0; i < 40; i++) rig.update(0.05, { ...SEATED, cadence: 60 })
+      if (canStand(f)) expect(after.y - seated.y, f).toBeGreaterThan(0.04)
+      else expect(after.distanceTo(seated), f).toBeLessThan(0.03)
+    }
+  }, 60_000)
+
+  it('turns the penny-farthing’s, the unicycle’s and the Big Wheel’s front wheel with the cranks', async () => {
+    for (const f of ['penny', 'unicycle', 'bigwheel']) {
+      const rig = await rigFor(f)
+      at(rig, 1.234)
+      const direct = rig.wheelGroups.filter((w) => Math.abs(w.rotation.x - 1.234) < 1e-6)
+      expect(direct.length, f).toBeGreaterThan(0)
+    }
+  })
+
+  it('hops the BMX on a loop off the bike and at the top of a climb, and never under Reduce Motion', async () => {
+    const rig = await rigFor('bmx')
+    const highest = (m: Partial<RiderMotion>, grade: (s: number) => number) => {
+      let top = 0
+      for (let i = 0; i < 160; i++) {
+        rig.update(0.025, { ...SEATED, cadence: 80, speedMps: 6, gradePct: grade(i * 0.025), ...m })
+        top = Math.max(top, rig.bikeGroup.position.y)
+      }
+      return top
+    }
+    expect(highest({ preview: true }, () => 0)).toBeGreaterThan(0.15)
+    expect(highest({ still: true, preview: true }, () => 0)).toBe(0)
+    expect(highest({}, () => 0)).toBe(0)
+    // up a climb for a second and a half, then over the top
+    expect(highest({}, (s) => (s < 1.5 ? 6 : -2))).toBeGreaterThan(0.15)
+  })
+
+  it('carries the pet on the tandem’s back seat and in the cruiser’s basket', async () => {
+    for (const f of ['tandem', 'cruiser']) {
+      const rig = await rigFor(f, { pet: 'pet.dog' })
+      expect(rig.petSeat, f).not.toBeNull()
+      const extras = new Extras3D(rig)
+      extras.wear(look(f, { pet: 'pet.dog' }))
+      extras.update(0.5, { speedMps: 8, effort: 0.7, gradePct: 0, moving: true, still: false })
+      expect(rig.petSeat!.children.length, f).toBe(1)
+      extras.dispose()
+    }
+    expect((await rigFor('bmx')).petSeat).toBeNull()
+  })
+
+  it('makes the gold-plated bike polished gold, under a light of its own', async () => {
+    const rig = await rigFor('gold')
+    const mats = new Set<THREE.Material>()
+    rig.bikeGroup.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) mats.add((o as THREE.Mesh).material as THREE.Material)
+    })
+    const gold = [...mats].filter((m) => m instanceof THREE.MeshStandardMaterial && m.metalness === 1)
+    expect(gold.length).toBeGreaterThan(0)
+    for (const m of gold) expect((m as THREE.MeshStandardMaterial).envMap).not.toBeNull()
+  })
+})

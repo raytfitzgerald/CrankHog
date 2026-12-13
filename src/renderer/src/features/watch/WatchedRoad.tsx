@@ -144,7 +144,7 @@ export function WatchedRoad({ look, onLayout }: { look: Look; onLayout?: (l: Pix
               standing,
               bob: standing && !reduced && Math.sin(crank * 2) > 0 ? 1 : 0,
               look: lookRef.current,
-              ride: { effort: null, speedKmh: (tick.v ?? 0) * 3.6, moving, still: reduced },
+              ride: { effort: null, speedKmh: (tick.v ?? 0) * 3.6, moving, still: reduced, rpm: tick.c },
             },
           ],
           boards: null,

@@ -28,6 +28,8 @@ export interface Moment {
   hatchS?: number | null
   /** Over FTP, with some give (latch.ts); left out, worked out from `effort` alone. */
   overFtp?: boolean
+  /** The cadence, rpm, where it's known (the Big Wheel's front wheel blurs over 100). */
+  rpm?: number | null
 }
 
 /** Over FTP now: what lasers, fire and smoke switch on at (on the Wardrobe, always). */

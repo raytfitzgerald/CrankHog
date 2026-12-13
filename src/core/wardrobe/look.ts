@@ -82,8 +82,12 @@ export interface PantsLook {
 }
 
 export interface BikeLook {
-  /** mtb is a mountain bike: flat bars, a suspension fork and fat knobbly tyres. */
-  frame: 'road' | 'steel' | 'aero' | 'track' | 'tt' | 'gravel' | 'chariot' | 'mtb'
+  /**
+   * mtb is a mountain bike: flat bars, a suspension fork and fat knobbly tyres. The rest are the Hogbucks shop's
+   * (core/hogbucks/shop.ts, bike-kinds.ts): a penny-farthing, a tandem, a BMX, a beach cruiser, a recumbent, a
+   * unicycle, a shopping cart, a Big Wheel trike and a gold-plated road bike.
+   */
+  frame: 'road' | 'steel' | 'aero' | 'track' | 'tt' | 'gravel' | 'chariot' | 'mtb' | ShopFrame
   colour: string
   /** Lugs, decals, the chariot's bronze. */
   trim: string
@@ -91,6 +95,9 @@ export interface BikeLook {
   /** The spokes' colour, when they aren't the usual steel. */
   spokes?: string
 }
+
+/** The Hogbucks shop's bikes (bike-kinds.ts says how each is ridden). */
+export type ShopFrame = 'penny' | 'tandem' | 'bmx' | 'cruiser' | 'recumbent' | 'unicycle' | 'cart' | 'bigwheel' | 'gold'
 
 export interface EyewearLook {
   /** none is bare eyes; wrap is sports shades round the face; round is small round specs; shield one wide lens; goggles old racing goggles on a strap. */

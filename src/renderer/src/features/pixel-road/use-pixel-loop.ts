@@ -293,7 +293,7 @@ export function usePixelLoop(
           // per frame)
           look: kind === 'rider' ? wardrobeStore.getState().look : kind === 'coach' ? coachLook : undefined,
           // how the ride is going, for the wardrobe's extras that react to it (fire over FTP, a honk when you ease off)
-          ride: kind === 'rider' ? { effort, speedKmh: speedMps * 3.6, moving: moving && speedMps > 0, still: reduced, overFtp } : undefined,
+          ride: kind === 'rider' ? { effort, speedKmh: speedMps * 3.6, moving: moving && speedMps > 0, still: reduced, overFtp, rpm: live.cadence } : undefined,
           hatchS: kind === 'rider' ? hatchS : undefined,
         })
       }

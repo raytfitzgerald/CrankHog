@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import type { Look } from '@core/wardrobe'
+import { isShopFrame, type Look } from '@core/wardrobe'
 import { disposeTree } from '../journeys/rider/dispose'
 import { RiderRig } from '../journeys/rider/rider-rig'
 import { Extras3D, extraIds, setParticleViewport } from '../journeys/rider/wardrobe/extras-3d/frame'
@@ -76,9 +76,11 @@ export function riderStills<V extends StillView>(look: Look, views: readonly V[]
       extras?.update(1.3, { speedMps: 8, effort: 0, gradePct: 0, moving: true, still: false, preview: true })
       setParticleViewport(H)
       const out = {} as Record<V, string>
+      const fit = shopFraming(look, rig)
       for (const v of views) {
-        camera.position.set(...VIEWS[v].pos)
-        camera.lookAt(...VIEWS[v].target)
+        const { pos, target } = fit ? fit(VIEWS[v]) : { pos: new THREE.Vector3(...VIEWS[v].pos), target: new THREE.Vector3(...VIEWS[v].target) }
+        camera.position.copy(pos)
+        camera.lookAt(target)
         renderer.render(scene, camera)
         extras?.drawPasses(renderer, scene, camera)
         out[v] = renderer.domElement.toDataURL('image/jpeg', 0.88)
@@ -92,6 +94,25 @@ export function riderStills<V extends StillView>(look: Look, views: readonly V[]
   })
   queue = next.catch(() => undefined)
   return next
+}
+
+/**
+ * The Hogbucks shop's bikes come in all sizes (a penny-farthing's rider sits up over a 1.3 m wheel, a tandem is 2.4 m
+ * long, a Big Wheel is down by the road): each view keeps its angle, but looks at the middle of the rider and bike and
+ * stands back far enough to get them all in. The wardrobe's own bikes keep the views as they are.
+ */
+function shopFraming(look: Look, rig: RiderRig): ((view: (typeof VIEWS)[StillView]) => { pos: THREE.Vector3; target: THREE.Vector3 }) | null {
+  if (!isShopFrame(look.bike.frame) || look.bike.frame === 'gold') return null
+  const box = new THREE.Box3().setFromObject(rig.root)
+  const size = box.getSize(new THREE.Vector3())
+  const mid = box.getCenter(new THREE.Vector3())
+  // the road bike's rider, helmet to tyres and wheel to wheel, for what the views were set up for
+  const k = Math.max(1, size.y / 1.62, size.z / 1.9)
+  return (view) => {
+    const target = new THREE.Vector3(view.target[0], Math.max(view.target[1], mid.y + 0.08), mid.z)
+    const from = new THREE.Vector3(...view.pos).sub(new THREE.Vector3(...view.target))
+    return { pos: target.clone().addScaledVector(from, k), target }
+  }
 }
 
 /** Lets the renderer and its WebGL context go once the stills asked for so far are taken; the next still builds them again. */

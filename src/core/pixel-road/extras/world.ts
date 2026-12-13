@@ -163,6 +163,42 @@ export function hatching(g: Pen, s: number): void {
 const PIGEON = { g: '#8a94a8', w: '#c9d1dc', n: '#3f8f86', o: C.orange, b: C.dark, f: '#c0604a', d: '#5b616b' }
 const GOOSE = { w: C.white, s: C.shade, o: C.orange, k: C.ink }
 
+/** A pet's picture standing still: its rows, their colours, and where its feet are (the art's anchor). */
+export interface PetPicture {
+  rows: readonly string[]
+  pal: Readonly<Record<string, string>>
+  ax: number
+  ay: number
+}
+
+/**
+ * The pets that ride along on a bike with a seat for them (wardrobe/bike-kinds.ts: the tandem's back seat, the
+ * cruiser's basket), standing still in the pictures they walk in. The ducks' and the geese's first rides.
+ */
+export const RIDING_PET_PICTURES: Readonly<Partial<Record<PetKind, PetPicture>>> = {
+  pigeon: { rows: ART.pigeon[0]!, pal: PIGEON, ax: 4, ay: 6 },
+  dog: { rows: ART.dog[0]!, pal: { b: '#8b4a22', e: '#5e2f14', d: '#5e2f14', k: C.ink, t: C.red }, ax: 8, ay: 5 },
+  crab: { rows: ART.crab[0]!, pal: { w: C.white, k: C.ink, r: C.red, d: C.redD }, ax: 4, ay: 6 },
+  goose: { rows: ART.goose[0]!, pal: GOOSE, ax: 7, ay: 10 },
+  geese: { rows: ART.goose[0]!, pal: GOOSE, ax: 7, ay: 10 },
+  ducks: { rows: ART.duck[0]!, pal: { b: '#8a6a4a', d: '#5a3a1e', k: C.ink, o: C.orange }, ax: 4, ay: 6 },
+  ghost: { rows: ART.ghost[0]!, pal: { w: '#eef3fa', k: C.ink, o: '#5b616b' }, ax: 5, ay: 7 },
+  shark: { rows: ART.shark[0]!, pal: SHARK, ax: 9, ay: 11 },
+}
+
+/** What still walks behind when the pet rides on the bike: the ducklings, and the other two geese. */
+export function followersOfRidingPet(g: Pen, m: Moment, kind: PetKind, grow: number): void {
+  const p = pace(m)
+  g.world()
+  g.use('front')
+  if (kind === 'ducks')
+    for (let i = 0; i < 4 + grow; i++) {
+      const x = -32 - i * 8
+      g.art(ART.duckling[(Math.floor(p / 2) + i) % 2]!, { y: '#f5d33a', k: C.ink, o: C.orange }, x, floor(g, x), 2, 4)
+    }
+  if (kind === 'geese') [-34, -52].forEach((x, i) => g.art(ART.goose[(Math.floor(p / 2) + i) % 2]!, GOOSE, x, floor(g, x), 7, 10))
+}
+
 export const PETS: Readonly<Record<Exclude<PetKind, 'none'>, Draw>> = {
   shark(g, m) {
     const x = -34
