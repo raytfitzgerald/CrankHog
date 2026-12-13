@@ -343,6 +343,25 @@ describe.skipIf(!LIVE)('sending from the watch tray, against a local Supabase', 
     await api.newbie.community.hogbucks.send(uid.rider, 'prank-mustache', 150, key('n3'))
   })
 
+  it('charges nobody for what wouldn’t play: one compliment every 30 s from anyone, three coach swaps a ride', async () => {
+    sql(`insert into public.hogbucks_ledger (user_id, kind, amount, ref) values ('${uid.watcher}', 'adjust', 1000, 'live:swaps:${run}')`)
+    // past the newbie's pace (their mustache just now)
+    await pace()
+    await api.watcher.community.hogbucks.send(uid.rider, 'gift-compliment', 20, key('c1'))
+    const before = await balance('newbie')
+    await expect(api.newbie.community.hogbucks.send(uid.rider, 'gift-compliment', 20, key('c2'))).rejects.toThrow(/still passing on the last one/)
+    expect(await balance('newbie')).toBe(before)
+    for (let i = 0; i < 3; i++) {
+      await pace()
+      await api.watcher.community.hogbucks.send(uid.rider, 'prank-swap', 80, key(`swap-${i}`))
+    }
+    await pace()
+    await expect(api.watcher.community.hogbucks.send(uid.rider, 'prank-swap', 80, key('swap-4'))).rejects.toThrow(/all the coach swaps one ride can take/)
+    await expect(api.newbie.community.hogbucks.send(uid.rider, 'prank-swap', 80, key('swap-5'))).rejects.toThrow(/all the coach swaps one ride can take/)
+    // the room's key never goes in the ledger, only a hash of it
+    expect(sql(`select count(*) from public.hogbucks_ledger where user_id = '${uid.watcher}' and detail ->> 'room' = (select watch_key from public.profiles where user_id = '${uid.rider}')`)).toBe('0')
+  })
+
   it('takes a blocked sender’s mustache off free', async () => {
     const before = await balance('rider')
     expect(await api.rider.community.hogbucks.shaveBlocked()).toBe(false)

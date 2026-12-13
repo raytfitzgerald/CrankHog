@@ -232,29 +232,16 @@ describe('gifts and pranks', () => {
     expect(watchHostStore.getState().note).toBeNull()
   })
 
-  it('says one compliment every 30 s at most, a few waiting, the rest let go', async () => {
+  it('says each compliment the database let through at once (it holds them 30 s apart), and swaps each coach it took', async () => {
     here(D)
-    for (let i = 0; i < 6; i++) gift(`aaaaaaaa-0000-4000-8000-00000000010${i}`, D, 'gift-compliment', 20)
-    await vi.advanceTimersByTimeAsync(300)
-    const said = () => h.said.filter((t) => t.includes('Dana') && t !== 'Dana’s watching').length
-    expect(said()).toBe(1)
-    await vi.advanceTimersByTimeAsync(20_000)
-    expect(said()).toBe(1)
-    await vi.advanceTimersByTimeAsync(11_000)
-    expect(said()).toBe(2)
-    await vi.advanceTimersByTimeAsync(120_000)
-    // three waited in all; the other three were let go
-    expect(said()).toBe(3)
-  })
-
-  it('takes three coach swaps a ride, then leaves the coach be', async () => {
-    here(A)
-    for (let i = 0; i < 4; i++) {
-      gift(`aaaaaaaa-0000-4000-8000-00000000020${i}`, A, 'prank-swap', 80)
-      await vi.advanceTimersByTimeAsync(1_000)
-    }
-    expect(h.swapped.filter((x) => x !== null)).toHaveLength(3)
-    expect(watchHostStore.getState().moments.filter((m) => m.kind === 'swap')).toHaveLength(3)
+    gift('aaaaaaaa-0000-4000-8000-000000000101', D, 'gift-compliment', 20)
+    expect(h.said.filter((t) => t.includes('Dana') && t !== 'Dana’s watching')).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(31_000)
+    gift('aaaaaaaa-0000-4000-8000-000000000102', D, 'gift-compliment', 20)
+    expect(h.said.filter((t) => t.includes('Dana') && t !== 'Dana’s watching')).toHaveLength(2)
+    gift('aaaaaaaa-0000-4000-8000-000000000201', D, 'prank-swap', 80)
+    gift('aaaaaaaa-0000-4000-8000-000000000202', D, 'prank-swap', 80)
+    expect(h.swapped.filter((x) => x !== null)).toHaveLength(2)
   })
 
   it('carries a second fog on rather than laying another over it', async () => {

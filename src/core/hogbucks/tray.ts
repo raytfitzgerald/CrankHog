@@ -91,6 +91,14 @@ export const TIPS_A_DAY = 1_500
 export const TIP_SENDER_EARNED = 1_000
 export const TIP_SENDER_DAYS = 7
 
+/**
+ * Nobody pays for a send that wouldn't play, so the database refuses a coach compliment within this long of the last
+ * one anyone sent the rider (their coach says one at a time), and a coach swap once a ride has had this many. The tray
+ * says so first, from what it has heard in the room.
+ */
+export const COMPLIMENT_GAP_MS = 30_000
+export const SWAPS_A_RIDE = 3
+
 /** The tray waits this long between sends (the database refuses two inside it). */
 export const SEND_GAP_MS = 2_000
 /** Sends a watcher may make in a day, counted from the ledger. */
@@ -101,6 +109,9 @@ export const SHAVE_ITEM = 'mustache-shave'
 export const SHAVE_PRICE = 300
 /** How long a coach swap lasts. */
 export const SWAP_MS = 5 * 60_000
+
+/** What the tray says while the rider's coach is still passing on the last compliment. */
+export const COMPLIMENT_WAIT = 'In a few seconds'
 
 /** What a send costs: the item's price, or for a tip the amount given. */
 export function sendCost(item: TrayItem, price: number | null, amount: number): number | null {
@@ -116,12 +127,25 @@ export function sendProblem(
   item: TrayItem,
   price: number | null,
   amount: number,
-  w: { watching: boolean; takes: boolean; balance: number | null; owed: number; lastSentAt: number; now: number; earned?: number | null },
+  w: {
+    watching: boolean
+    takes: boolean
+    balance: number | null
+    owed: number
+    lastSentAt: number
+    now: number
+    earned?: number | null
+    /** When anyone in the room last sent the rider a compliment, ms, and how many coach swaps this ride has had, as heard. */
+    complimentAt?: number | null
+    swaps?: number
+  },
 ): string | null {
   if (!w.watching) return 'You’re not in the room right now.'
   if (!w.takes) return 'They’ve turned gifts and pranks off.'
   const cost = sendCost(item, price, amount)
   if (cost === null) return item.kind === 'tip' ? `A tip is ${TIP_MIN} to ${TIP_MAX.toLocaleString('en-US')}.` : 'That isn’t on the tray right now.'
+  if (item.id === 'gift-compliment' && w.complimentAt !== undefined && w.complimentAt !== null && w.now - w.complimentAt < COMPLIMENT_GAP_MS) return COMPLIMENT_WAIT
+  if (item.id === 'prank-swap' && (w.swaps ?? 0) >= SWAPS_A_RIDE) return 'They’ve had all the coach swaps one ride can take.'
   if (item.toRider && w.earned !== undefined && w.earned !== null && w.earned < TIP_SENDER_EARNED) return `Tips open once you’ve earned ${TIP_SENDER_EARNED.toLocaleString('en-US')} Hogbucks training.`
   if (w.owed > 0) return `You owe ${w.owed.toLocaleString('en-US')} from a deleted workout. Your next workouts pay it off first.`
   if (w.balance === null) return 'Finding your piggy bank…'

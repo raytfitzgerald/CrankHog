@@ -68,11 +68,6 @@ const FRESH: Omit<WatchHostState, keyof SkyState> = { live: false, open: true, s
 
 /** A note from what friends sent stays this long, ms. */
 export const NOTE_MS = 8_000
-/** One compliment said at most this often, ms; the rest wait their turn (up to COMPLIMENTS_WAITING), then are let go. */
-export const COMPLIMENT_GAP_MS = 30_000
-export const COMPLIMENTS_WAITING = 3
-/** Coach swaps a ride takes, at most: past that, the coach stays as they are. */
-export const SWAPS_A_RIDE = 3
 
 export const watchHostStore = createStore<WatchHostState>(() => ({ ...EMPTY_SKY, ...FRESH }))
 export const useWatchHost = <T>(selector: (s: WatchHostState) => T): T => useStore(watchHostStore, selector)
@@ -164,10 +159,6 @@ const waves = new WaveWatch({ handsFree: true, coast: false })
 const played = new Set<string>()
 let swapTimer: ReturnType<typeof setTimeout> | null = null
 let chicken: { until: number; phase: number; by: string } | null = null
-/** Compliments waiting to be said, and when the last one was. */
-let compliments: { line: string; from: string }[] = []
-let lastCompliment = -Infinity
-let swapsThisRide = 0
 /** The room is up for this ride (watching on and a ride going). */
 let hosting = false
 
@@ -251,19 +242,16 @@ function gift(s: { id: string; from: string; item: string; amount: number }, now
   const m: Moment = { id: s.id, kind, from: s.from, at: now, amount: s.amount }
   switch (kind) {
     case 'compliment':
-      // one at a time, at most every COMPLIMENT_GAP_MS (the 250 ms tick says them), a few waiting at most
-      if (compliments.length < COMPLIMENTS_WAITING) compliments.push({ line: complimentLine(s.id, name), from: s.from })
+      // the database lets one through every 30 s at most (nobody pays for one that wouldn't be said), so it's said now
+      note(complimentLine(s.id, name), now)
       break
     case 'swap': {
-      // a few a ride, then the coach stays as they are
-      const pack = swapsThisRide < SWAPS_A_RIDE ? swapPick(s.id) : null
-      if (!pack) {
-        recapSend({ id: s.id, from: s.from, item: item.id, amount: s.amount }, name)
-        return
+      // three a ride, as the database holds them to
+      const pack = swapPick(s.id)
+      if (pack) {
+        m.personaId = pack.meta.id
+        startSwap(pack, name, s.from)
       }
-      swapsThisRide++
-      m.personaId = pack.meta.id
-      startSwap(pack, name, s.from)
       break
     }
     case 'mustache':
@@ -333,14 +321,13 @@ function endSwap(say: boolean): void {
 }
 
 /**
- * Someone blocked (or no longer a friend): what they set going stops at once: their coach swap, their chicken, their
- * compliments still waiting; their moments go off the sky with them (withoutWatcher). A mustache they drew comes off
+ * Someone blocked (or no longer a friend): what they set going stops at once: their coach swap, their chicken; their
+ * moments go off the sky with them (withoutWatcher). A mustache they drew comes off
  * free (hogbucks_shave_blocked), once the database has the block.
  */
 function endFrom(id: string): void {
   if (watchHostStore.getState().swap?.by === id) endSwap(true)
   if (chicken?.by === id) chicken = null
-  compliments = compliments.filter((c) => c.from !== id)
   setTimeout(() => {
     void hogbucksCloud
       .shaveBlocked()
@@ -444,9 +431,6 @@ function freshSky(): void {
   waves.reset()
   played.clear()
   chicken = null
-  compliments = []
-  lastCompliment = -Infinity
-  swapsThisRide = 0
   endSwap(false)
   watchHostStore.setState({ ...EMPTY_SKY, ...FRESH })
 }
@@ -556,11 +540,6 @@ export function startWatchHost(opts: { simulated: boolean }): void {
     }
     const names = board.due(now)
     if (names.length > 0 && watchers().announce) coachSpeak(announceWords(names))
-    // a compliment waiting, when the last was long enough ago
-    if (compliments.length > 0 && now - lastCompliment >= COMPLIMENT_GAP_MS) {
-      lastCompliment = now
-      note(compliments.shift()!.line, now)
-    }
     const shown = watchHostStore.getState().note
     if (shown && now - shown.at >= NOTE_MS) watchHostStore.setState({ note: null })
     const banner = bannerOf(now)

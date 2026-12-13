@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Send } from 'lucide-react'
-import { readTrayPrices, sendCost, sendProblem, TIP_MAX, TIP_MIN, TRAY, trayShows, type TrayId, type TrayItem } from '@core/hogbucks/tray'
+import { COMPLIMENT_GAP_MS, COMPLIMENT_WAIT, readTrayPrices, sendCost, sendProblem, TIP_MAX, TIP_MIN, TRAY, trayShows, type TrayId, type TrayItem } from '@core/hogbucks/tray'
 import { TRAY_ICONS } from '@core/hogbucks/tray-icons'
 import type { PixelBlock } from '@core/pixel-road/raster'
 import { sendFromTray, useWatchView } from '../../community/watch-view'
@@ -20,6 +20,13 @@ import { HogAmount } from '../hogbucks/HogCoin'
 /** The clock, for the pace and the "Sent" note (read in handlers and timers, never while drawing). */
 const nowMs = (): number => Date.now()
 
+/** What the button says in place of its price while it waits: the compliment's gap, a ride's last coach swap. */
+function waitLabel(problem: string | null): string | null {
+  if (problem === COMPLIMENT_WAIT) return COMPLIMENT_WAIT
+  if (problem?.startsWith('They’ve had all the coach swaps')) return 'None left this ride'
+  return null
+}
+
 /** Quick tips, Hogbucks. */
 const TIPS = [10, 50, 100] as const
 
@@ -27,6 +34,9 @@ export function WatchTray({ name }: { name: string }) {
   const status = useWatchView((s) => s.status)
   const gifts = useWatchView((s) => (s.hello ? (s.hello.gifts ?? null) : undefined))
   const me = useHogbucks((s) => s.me)
+  // what the room has heard: the last compliment anyone sent and this ride's coach swaps (the database holds to both)
+  const complimentAt = useWatchView((s) => s.complimentAt)
+  const swaps = useWatchView((s) => s.swaps)
   const [prices, setPrices] = useState(() => readTrayPrices(null))
   const [error, setError] = useState<string | null>(null)
   const [sent, setSent] = useState<{ id: TrayId; at: number } | null>(null)
@@ -56,6 +66,14 @@ export function WatchTray({ name }: { name: string }) {
     const t = setTimeout(() => setNow(nowMs()), 2_100)
     return () => clearTimeout(t)
   }, [sent])
+  // and the compliment open again once the rider's coach has passed the last one on
+  useEffect(() => {
+    if (complimentAt === null) return
+    const left = complimentAt + COMPLIMENT_GAP_MS - nowMs()
+    if (left <= 0) return
+    const t = setTimeout(() => setNow(nowMs()), left + 50)
+    return () => clearTimeout(t)
+  }, [complimentAt])
 
   if (status !== 'watching' || gifts === undefined) return null
   if (gifts === null) return <Note>{name}’s CrankHog is too old for gifts and pranks. They can still hear your cheers.</Note>
@@ -66,12 +84,12 @@ export function WatchTray({ name }: { name: string }) {
   const shown = TRAY.filter(trayShows)
   const tipAmount = Number(tip)
   const problemOf = (item: TrayItem) =>
-    sendProblem(item, prices.get(item.id) ?? null, item.kind === 'tip' ? tipAmount : 0, { watching: true, takes: true, balance, owed, earned: me?.earned ?? null, lastSentAt: 0, now })
+    sendProblem(item, prices.get(item.id) ?? null, item.kind === 'tip' ? tipAmount : 0, { watching: true, takes: true, balance, owed, earned: me?.earned ?? null, complimentAt, swaps, lastSentAt: 0, now })
 
   const go = async (item: TrayItem) => {
     const price = prices.get(item.id) ?? null
     const amount = item.kind === 'tip' ? tipAmount : price
-    const problem = sendProblem(item, price, item.kind === 'tip' ? tipAmount : 0, { watching: true, takes: true, balance, owed, earned: me?.earned ?? null, lastSentAt: lastSent.current, now: nowMs() })
+    const problem = sendProblem(item, price, item.kind === 'tip' ? tipAmount : 0, { watching: true, takes: true, balance, owed, earned: me?.earned ?? null, complimentAt, swaps, lastSentAt: lastSent.current, now: nowMs() })
     if (problem) {
       setError(problem)
       return
@@ -132,7 +150,7 @@ export function WatchTray({ name }: { name: string }) {
               <PixelIcon block={TRAY_ICONS[item.id]} />
               <span className="flex min-w-0 flex-col">
                 <span className="line-clamp-2 text-sm font-semibold leading-tight [overflow-wrap:anywhere]">{wasSent ? 'Sent' : item.name}</span>
-                <span className="text-xs text-ink-dim">{price === null ? '–' : <HogAmount n={price} />}</span>
+                <span className="text-xs text-ink-dim">{waitLabel(problem) ?? (price === null ? '–' : <HogAmount n={price} />)}</span>
               </span>
             </button>
           )

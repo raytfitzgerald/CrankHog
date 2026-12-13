@@ -36,6 +36,12 @@
 --     rider's lock; and only a sender with 1,000 earned on their lifetime meter
 --     (minutes trained, `earned` rows) and an account a week old may tip or send
 --     the bottle (pranks and the compliment are anyone's);
+--   - nobody pays for a send that wouldn't play: a coach compliment is refused
+--     within 30 seconds of the last one anyone sent that rider (their coach
+--     says one at a time), and a coach swap once the rider has had three in
+--     this ride (counted by the room's key, kept in each send's detail as
+--     `room`, a hash of it, never the key itself); both counted under the
+--     rider's lock;
 --   - a mustache is the rider's for 24 hours (hogbucks_owned, `prank-mustache`,
 --     until, and who drew it, `by`), one a day from each sender to each rider
 --     (so it can't be drawn straight back on after a shave for half the shave's
@@ -139,6 +145,8 @@ alter table public.hogbucks_ledger add constraint hogbucks_ledger_kind_check
 -- they may wager
 create index if not exists hogbucks_ledger_sends on public.hogbucks_ledger (user_id, at) where kind = 'send';
 create index if not exists hogbucks_ledger_tips on public.hogbucks_ledger (user_id, at) where kind = 'tip';
+-- everyone's sends to one rider, for the compliment's gap and the ride's coach swaps
+create index if not exists hogbucks_ledger_sent_to on public.hogbucks_ledger ((detail ->> 'rider'), at) where kind = 'send';
 
 -- who drew a mustache (prank-mustache rows only): one drawn by someone the rider has since blocked comes off free
 alter table public.hogbucks_owned add column if not exists by uuid references auth.users (id) on delete set null;
@@ -177,6 +185,8 @@ declare
   meter bigint;
   taken bigint;
   utc_day timestamptz := date_trunc('day', now() at time zone 'utc') at time zone 'utc';
+  room text;
+  rider_lock boolean;
 begin
   if me is null then
     raise exception 'not signed in' using errcode = '42501';
@@ -215,10 +225,12 @@ begin
     cost := p.price;
   end if;
   to_rider := p.kind = 'tip' or p.item = 'gift-bottle';
+  -- what's counted across everyone sending to this rider (tips, the compliment's gap, the ride's coach swaps)
+  rider_lock := to_rider or p.item in ('gift-compliment', 'prank-swap');
 
-  -- the watcher's lock, and for a gift to the rider theirs too, always in the same order, so two friends tipping each
-  -- other at once can't wait on each other
-  if to_rider then
+  -- the watcher's lock, and for what's counted per rider theirs too, always in the same order, so two friends sending to
+  -- each other at once can't wait on each other
+  if rider_lock then
     perform pg_advisory_xact_lock(hashtext('crankhog.hogbucks'), hashtext(least(me::text, p_rider::text)));
     perform pg_advisory_xact_lock(hashtext('crankhog.hogbucks'), hashtext(greatest(me::text, p_rider::text)));
   else
@@ -247,7 +259,19 @@ begin
   if today >= 300 then
     raise exception 'That''s a lot of sending for one day. Try again tomorrow.' using errcode = '54000';
   end if;
-  select coalesce(nullif(btrim(pr.display_name), ''), 'They') into rider_name from public.profiles pr where pr.user_id = p_rider;
+  -- the room as it is now, by a hash of its key (the key itself stays out of the ledger)
+  select coalesce(nullif(btrim(pr.display_name), ''), 'They'), left(md5(coalesce(pr.watch_key, '')), 16) into rider_name, room
+    from public.profiles pr where pr.user_id = p_rider;
+  -- nobody pays for what wouldn't play: their coach says one compliment at a time, and a ride takes three coach swaps
+  if p.item = 'gift-compliment' and exists (select 1 from public.hogbucks_ledger l
+      where l.kind = 'send' and l.detail ->> 'rider' = p_rider::text and l.at > now() - interval '30 seconds' and l.detail ->> 'item' = 'gift-compliment') then
+    raise exception 'Their coach is still passing on the last one. Try again in a few seconds.' using errcode = '54000';
+  end if;
+  if p.item = 'prank-swap' and (select count(*) from public.hogbucks_ledger l
+      where l.kind = 'send' and l.detail ->> 'rider' = p_rider::text and l.detail ->> 'item' = 'prank-swap' and l.detail ->> 'room' = room
+        and l.at > now() - interval '1 day') >= 3 then
+    raise exception 'They''ve had all the coach swaps one ride can take.' using errcode = 'P0001';
+  end if;
   -- tips (the bottle too) only from a sender who's trained for it, on an account a week old: made-up friends can't
   -- pool Hogbucks into one account
   if to_rider then
@@ -291,7 +315,7 @@ begin
   end if;
 
   insert into public.hogbucks_ledger (user_id, kind, amount, ref, detail)
-    values (me, 'send', -cost, 'send:' || p_key, jsonb_build_object('id', sid, 'item', p.item, 'rider', p_rider, 'amount', cost));
+    values (me, 'send', -cost, 'send:' || p_key, jsonb_build_object('id', sid, 'item', p.item, 'rider', p_rider, 'amount', cost, 'room', room));
   if to_rider then
     perform public.hogbucks_wallet(p_rider);
     insert into public.hogbucks_ledger (user_id, kind, amount, ref, detail)

@@ -55,9 +55,12 @@ export interface WatchViewState extends SkyState {
   open: boolean
   /** A mustache drawn on the rider (a Hogbucks prank) until this, ms, as their avatar card or a send in the room says. */
   mustacheUntil: number | null
+  /** When anyone last sent the rider a compliment, ms, and the coach swaps heard this ride: the tray's first check. */
+  complimentAt: number | null
+  swaps: number
 }
 
-const IDLE: WatchViewState = { ...EMPTY_SKY, rider: null, status: 'idle', error: null, hello: null, tick: null, tickAt: 0, riderAvatar: null, highFived: null, open: true, mustacheUntil: null }
+const IDLE: WatchViewState = { ...EMPTY_SKY, rider: null, status: 'idle', error: null, hello: null, tick: null, tickAt: 0, riderAvatar: null, highFived: null, open: true, mustacheUntil: null, complimentAt: null, swaps: 0 }
 
 export const watchViewStore = createStore<WatchViewState>(() => ({ ...IDLE }))
 export const useWatchView = <T>(selector: (s: WatchViewState) => T): T => useStore(watchViewStore, selector)
@@ -202,6 +205,8 @@ function heard(h: WatchHeard): void {
       set({ open: sig.open })
       break
     case 'moved':
+      // a new key is a new count of coach swaps, as the database keeps it
+      set({ swaps: 0 })
       void join(s.rider)
       break
     case 'end':
@@ -222,7 +227,13 @@ function heard(h: WatchHeard): void {
       if (!item || blocked.has(sig.from)) break
       roster.here(sig.from, true, now)
       const m: Moment = { id: sig.id, kind: MOMENT_OF[item.id], from: sig.from, at: now, amount: sig.amount }
-      set({ ...withMoment(watchViewStore.getState(), m, now), ...(m.kind === 'mustache' ? { mustacheUntil: now + MUSTACHE_MS } : {}) })
+      const was = watchViewStore.getState()
+      set({
+        ...withMoment(was, m, now),
+        ...(m.kind === 'mustache' ? { mustacheUntil: now + MUSTACHE_MS } : {}),
+        ...(m.kind === 'compliment' ? { complimentAt: now } : {}),
+        ...(m.kind === 'swap' ? { swaps: was.swaps + 1 } : {}),
+      })
       showWatchers()
       break
     }

@@ -4,7 +4,7 @@ import { ArrivalBoard, announceWords, BANNER_CAP, BANNER_MS, BUNCH_MS, joinNames
 import { COMPLIMENT_LINES, complimentLine, complimentName } from './compliments'
 import { addMoment, cloudArms, discoNow, fishtail, fogAmount, lightOn, liveMoments, MAX_MOMENTS, MOMENT_OF, momentMs, mustacheDrawn, phaseAt, PHASES, riderGesture, waveLift, waveSwing, type Moment } from './moments'
 import { SHOP } from './shop'
-import { DARE_MODES, mustacheUntilOf, readTrayPrices, SEND_GAP_MS, sendCost, sendProblem, SHAVE_ITEM, SHAVE_PRICE, takesGifts, TIP_MAX, TIP_SENDER_EARNED, TIPS_A_DAY, TRAY, trayItem } from './tray'
+import { COMPLIMENT_GAP_MS, COMPLIMENT_WAIT, DARE_MODES, mustacheUntilOf, SWAPS_A_RIDE, readTrayPrices, SEND_GAP_MS, sendCost, sendProblem, SHAVE_ITEM, SHAVE_PRICE, takesGifts, TIP_MAX, TIP_SENDER_EARNED, TIPS_A_DAY, TRAY, trayItem } from './tray'
 import { TRAY_ICONS } from './tray-icons'
 import { BASELINE_MS, COAST_HOLD_MS, SPIN_HOLD_MS, WAVE_REST_MS, WaveWatch } from './wave'
 import { violatesGuardrails } from '../persona/guardrails'
@@ -89,6 +89,16 @@ describe('sending from the tray', () => {
     expect(sendProblem(bottle, 10, 0, { ...ok, earned: TIP_SENDER_EARNED })).toBeNull()
     expect(sendProblem(trayItem('prank-cowbell')!, 5, 0, { ...ok, earned: 0 })).toBeNull()
   })
+  it('says to wait while the rider’s coach passes on the last compliment, and when a ride has had its coach swaps', () => {
+    const compliment = trayItem('gift-compliment')!
+    const swap = trayItem('prank-swap')!
+    expect(sendProblem(compliment, 20, 0, { ...ok, complimentAt: ok.now - COMPLIMENT_GAP_MS + 1 })).toBe(COMPLIMENT_WAIT)
+    expect(sendProblem(compliment, 20, 0, { ...ok, complimentAt: ok.now - COMPLIMENT_GAP_MS })).toBeNull()
+    expect(sendProblem(swap, 80, 0, { ...ok, swaps: SWAPS_A_RIDE })).toMatch(/all the coach swaps one ride can take/)
+    expect(sendProblem(swap, 80, 0, { ...ok, swaps: SWAPS_A_RIDE - 1 })).toBeNull()
+    // nothing else waits on them
+    expect(sendProblem(trayItem('prank-cowbell')!, 5, 0, { ...ok, complimentAt: ok.now, swaps: 9 })).toBeNull()
+  })
   it('takes a whole tip of 1 to 1,000 and no more', () => {
     expect(sendCost(tip, null, 50)).toBe(50)
     for (const bad of [0, -5, 2.5, TIP_MAX + 1, Number.NaN]) expect(sendCost(tip, null, bad)).toBeNull()
@@ -147,6 +157,18 @@ describe('the server’s bounds on a send', () => {
     expect(at('taken + cost > 1500')).toBeGreaterThan(at('bal < cost'))
     expect(at('taken + cost > 1500')).toBeLessThan(at("values (me, 'send', -cost"))
     expect(send).toMatch(/has had all the tips they can take today/)
+  })
+  it('charges nobody for what wouldn’t play: a compliment 30 s after the last, three coach swaps a ride, under the rider’s lock', () => {
+    const at = (needle: string) => send.indexOf(needle)
+    expect(send).toMatch(/rider_lock := to_rider or p\.item in \('gift-compliment', 'prank-swap'\)/)
+    expect(at("interval '30 seconds'")).toBeGreaterThan(at('pg_advisory_xact_lock'))
+    expect(at("interval '30 seconds'")).toBeLessThan(at('bal < 0'))
+    expect(at(">= 3 then")).toBeLessThan(at('bal < 0'))
+    expect(send).toMatch(/still passing on the last one/)
+    expect(send).toMatch(/all the coach swaps one ride can take/)
+    // the room by a hash of its key, never the key in the ledger
+    expect(send).toMatch(/left\(md5\(coalesce\(pr\.watch_key, ''\)\), 16\)/)
+    expect(send).toMatch(/'room', room\)/)
   })
   it('tells the bets PR what a rider may stake: the piggy bank less the last 30 days’ tips, never an app’s to call', () => {
     expect(migration).toMatch(/function public\.hogbucks_wagerable\(p_user uuid\)/)
