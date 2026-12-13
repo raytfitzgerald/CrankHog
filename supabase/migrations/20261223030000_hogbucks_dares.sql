@@ -173,7 +173,9 @@ create table if not exists public.hogbucks_dares (
   started_at  timestamptz,
   ends_at     timestamptz,
   settled_at  timestamptz,
-  -- how the rider's app said it went (a storm's three bolts as 'p'/'f', e.g. 'pfp')
+  -- how the rider's app said it went (a storm's three bolts as 'p'/'f', e.g. 'pfp'). There is no letter for a void
+  -- bolt: a storm with a bolt that had no readings to judge it by is called off whole ('void', every stake back), so a
+  -- storm's result is always ^[pf]{3}$ or 'void' (what anyone counting bolts, the social boards included, can rely on)
   result      text        check (result is null or result ~ '^(pass|fail|void|declined|[pf]{3})$'),
   -- a hash of the room's key it was sent in (never the key)
   room        text,
@@ -602,6 +604,7 @@ begin
   if me is null then
     raise exception 'not signed in' using errcode = '42501';
   end if;
+  -- a storm's bolts are 'p' or 'f' only: one with no readings calls the whole storm off ('void'), never a letter of its own
   if p_result is null or p_result !~ '^(pass|fail|void|declined|[pf]{3})$' then
     raise exception 'Not a result.' using errcode = '22023';
   end if;
