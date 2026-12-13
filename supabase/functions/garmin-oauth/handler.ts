@@ -856,9 +856,13 @@ interface ReadBudget {
   turn: Promise<unknown>
 }
 
-/** Whether an activity started after the rider connected (start in epoch seconds): nothing from before is kept. */
+/**
+ * Whether an activity started after the rider connected (start in epoch seconds): nothing from before is kept. Fails
+ * closed: with no time for the connection (garmin_links.connected_at is never null, but a look-up could leave it out),
+ * nothing is stored.
+ */
 function afterConnecting(start: unknown, link: Link): boolean {
-  if (link.connectedAt == null) return true
+  if (link.connectedAt == null) return false
   return typeof start === 'number' && Number.isFinite(start) && start * 1000 >= link.connectedAt
 }
 /** How far a multisport leg's start may be from its session's in the parent's file. */

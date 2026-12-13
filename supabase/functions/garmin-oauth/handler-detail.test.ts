@@ -350,7 +350,7 @@ describe('the webhook', () => {
   it('takes the file away again when the rider disconnected while it was stored', async () => {
     const s = store()
     let looks = 0
-    const { db, calls } = fakeDb({ garmin_links_of: () => (looks++ === 0 ? [{ garmin_user_id: 'g1', user_id: UID, permissions: ALL }] : []) })
+    const { db, calls } = fakeDb({ garmin_links_of: () => (looks++ === 0 ? [{ garmin_user_id: 'g1', user_id: UID, permissions: ALL, connected_at: '2026-12-01T00:00:00Z' }] : []) })
     await handle(push({ activityDetails: [{ userId: 'g1', activityId: 77, summary: { activityType: 'RUNNING', startTimeInSeconds: T0, durationInSeconds: 60 }, samples: runSamples(60) }] }), { app, db, files: s.files })
     expect(s.removed).toEqual([`${UID}/garmin/detail/77.json.gz`])
     expect(putRows(calls)[0]!.detail).toBeUndefined()
@@ -435,6 +435,18 @@ describe('the webhook', () => {
     expect(calls.map((c) => c.fn)).not.toContain('garmin_detail_kept')
     // its row still goes to the database, which refuses it as from before the connection
     expect(putRows(calls)[0]!.detail).toBeUndefined()
+  })
+
+  // the review: fail closed, should a look-up ever leave the connection's time out
+  it('stores nothing at all when it can’t tell when the rider connected', async () => {
+    const s = store()
+    const { db, calls } = fakeDb({ garmin_links_of: [{ garmin_user_id: 'g1', user_id: UID, permissions: ALL }] })
+    const details = { userId: 'g1', activityId: 77, summary: { activityType: 'RUNNING', startTimeInSeconds: T0, durationInSeconds: 60 }, samples: runSamples(60) }
+    const file = { userId: 'g1', summaryId: '77-file', activityId: 77, fileType: 'FIT', activityType: 'RUNNING', startTimeInSeconds: T0, callbackURL: 'https://apis.garmin.com/f?id=77', manual: false }
+    await handle(push({ activityDetails: [details], activityFiles: [file] }), { app, db, files: s.files, fetch: (async () => new Response(new Uint8Array([1]))) as typeof fetch, now: () => NOW, decodeFit: async () => ({}) })
+    expect(s.bytes.size).toBe(0)
+    expect(calls.map((c) => c.fn)).not.toContain('garmin_detail_kept')
+    expect(calls.map((c) => c.fn)).not.toContain('garmin_file_kept')
   })
 
   // the review: a storage failure took the push's summaries with it, and Garmin doesn't send them again
