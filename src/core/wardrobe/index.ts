@@ -50,6 +50,7 @@ export {
   canStand,
   carriesBaguette,
   carriesPet,
+  carriesSirLoin,
   crestU,
   FIRE_ONLY,
   fireFree,

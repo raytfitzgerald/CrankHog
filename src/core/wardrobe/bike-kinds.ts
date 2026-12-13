@@ -62,6 +62,10 @@ export const hasWheels = (f: Frame): boolean => !NO_WHEELS.has(f)
  * blade, a dragon's breath, a phoenix's embers).
  */
 export const fireFree = (f: Frame): boolean => f === 'rickshaw'
+
+/** The bike Sir Loin rides in, waving from its cab: while it's worn his racing and stunting self stays away (mascot/hog.ts). */
+export const carriesSirLoin = (f: Frame): boolean => f === 'rickshaw'
+
 /** The extras that are nothing but fire: left off a fire-free bike altogether. */
 export const FIRE_ONLY: readonly string[] = ['trail.flames', 'wheels.flames']
 
