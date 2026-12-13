@@ -83,7 +83,7 @@ export const SHOP: readonly ShopItem[] = [
   S('kit', 'kit-hotdog', 'Hot dog suit', 2_250, 'wear', 'Bun and mustard. The mustard drips in the red line.', { wardrobe: 'jersey.hotdog', ready: true }),
   S('kit', 'kit-dino', 'Inflatable dinosaur', 4_500, 'wear', 'The tiny arms can’t reach the bars, so they flap.', { wardrobe: 'jersey.dino', ready: true }),
   S('kit', 'kit-astro', 'Astronaut', 6_000, 'wear', 'Visor, backpack, a tether trailing behind.', { wardrobe: 'jersey.astro', ready: true }),
-  S('kit', 'kit-jester', 'Jester', 3_750, 'wear', 'Bells jingle in time with your cadence.', { wardrobe: 'jersey.jester', ready: true }),
+  S('kit', 'kit-jester', 'Jester', 3_750, 'wear', 'Bells that bob in time with your cadence.', { wardrobe: 'jersey.jester', ready: true }),
   S('kit', 'kit-hogsuit', 'Hog costume', 4_500, 'wear', 'Dress as a hog. Brown, because only Sir Loin is pink.', { wardrobe: 'jersey.hogsuit', ready: true }),
   S('kit', 'kit-chef', 'Chef', 3_000, 'wear', 'A tall hat, an apron and a whisk in the bottle cage.', { wardrobe: 'jersey.chef', ready: true }),
   S('kit', 'kit-lifeguard', 'Lifeguard', 2_700, 'wear', 'Whistle, red shorts, zinc on the nose.', { wardrobe: 'jersey.lifeguard', ready: true }),
