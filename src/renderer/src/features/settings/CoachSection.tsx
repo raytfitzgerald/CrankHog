@@ -231,13 +231,13 @@ export function CoachSection() {
           <Segmented ariaLabel="Spice level" className="flex-wrap" value={String(c.spice)} options={SPICE_OPTIONS} onChange={(v) => set({ spice: Number(v) })} />
         </Field>
         <Field label="Profanity" hint={persona === PROFESSIONAL ? 'Professional never swears, whatever you pick.' : PROFANITY_HINT[c.profanity]}>
-          <Segmented ariaLabel="Profanity" value={c.profanity} options={PROFANITY} onChange={(v) => set({ profanity: v })} />
+          <Segmented ariaLabel="Profanity" value={c.profanity} options={PROFANITY} onChange={(v) => set({ profanity: v })} className="flex-wrap" />
         </Field>
         <Field label="Pixel road" hint="A 16-bit road on the ride screen where your coach bikes with you and says their lines. You can fold it during a ride.">
           <Segmented ariaLabel="Pixel road" value={c.rideAlong} options={RIDE_ALONG} onChange={(v) => set({ rideAlong: v })} />
         </Field>
         <Field label="Where the coach rides" hint="On the 3D road and on the Pixel Road.">
-          <Segmented ariaLabel="Where the coach rides" value={c.onRoad} options={ON_ROAD} onChange={(v) => set({ onRoad: v })} />
+          <Segmented ariaLabel="Where the coach rides" value={c.onRoad} options={ON_ROAD} onChange={(v) => set({ onRoad: v })} className="flex-wrap" />
         </Field>
         <Field
           label="Notes for every coach"
@@ -248,7 +248,7 @@ export function CoachSection() {
         {/* Garmin's agreement §15.10: an AI transparency statement and consent the rider gives and can take back (crankhog.app/privacy/#garmin-ai) */}
         <Field
           label="Let my coach see Garmin data"
-          hint="Summaries of your activities from Garmin Connect (sport, date, time, distance, heart rate, power, load and device) and of your daily numbers (sleep, HRV, resting heart rate, stress, Body Battery, steps, VO2 max, pulse ox, breathing, skin temperature, weigh-ins and body composition, blood pressure, and the food and water totals you log) go to your AI provider when you chat with the coach and when it drafts a plan, so it can answer about them and plan around them. Debriefs, the fitness overview, ride lines and anything friends or your crew see never get them, and nor do Claude Desktop and Claude Code. Off, they’re left out of everything the AI gets. Garmin data is never used to train AI."
+          hint="Summaries of your activities from Garmin Connect (sport, date, time, distance, heart rate, power, load and device) and of your daily numbers (sleep with its stages, naps, bedtime and wake time, and your pulse ox, breathing and breathing variations overnight; HRV; resting heart rate and the day’s lowest and highest; stress, its highest and the time at each level; Body Battery, its level on waking and the day’s highest and lowest; steps, distance, floors, intensity minutes, time active, calories burned and your goals; VO2 max and fitness age; Health Snapshot averages; pulse ox, breathing and skin temperature; weigh-ins and body composition; blood pressure; and the food and water totals you log) go to your AI provider when you chat with the coach and when it drafts a plan, so it can answer about them and plan around them. Debriefs, the fitness overview, ride lines and anything friends or your crew see never get them, and nor do Claude Desktop and Claude Code. Off, they’re left out of everything the AI gets. Garmin data is never used to train AI."
         >
           <Switch checked={garminCoach} onChange={(v) => void setGarminConsent(GARMIN_COACH_KEY, v)} label={garminCoach ? 'On' : 'Off'} />
         </Field>

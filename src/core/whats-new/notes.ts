@@ -18,6 +18,41 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.2.26',
+    title: 'Body Battery on waking, and more of each day from Garmin Connect.',
+    points: [
+      'The card on Home shows your Body Battery when you woke, and Fitness charts it beside fitness age, time at rest and intensity minutes.',
+      'Until Garmin has sent three nights, the card shows last night’s numbers and how many nights it has learned from, rather than a verdict.',
+      'Your coach gets the new numbers only with Let my coach see Garmin data on.',
+      'They’re kept from now on, so the new charts fill in over the coming weeks.',
+    ],
+  },
+  {
+    version: '2.2.25',
+    title: 'Your heart rate from Garmin Connect, if you want it.',
+    points: [
+      'Settings → Athlete & FTP → Use my heart rate from Garmin Connect keeps your resting HR in step with Garmin Connect, and raises your max HR when a Garmin activity sees a higher one.',
+      'It starts off, never fills an empty field, and never changes a number you typed later than Garmin’s.',
+    ],
+  },
+  {
+    version: '2.2.24',
+    title: 'Garmin readings from the evening you connect now count, wherever you live.',
+    points: [
+      'A weigh-in or health reading from later on the day you connected Garmin is no longer dropped in time zones west of UTC.',
+      'Signed out, CrankHog no longer asks the server whether Garmin is connected.',
+    ],
+  },
+  {
+    version: '2.2.23',
+    title: 'Strava in the web and iPhone apps, and Settings that fit any window.',
+    points: [
+      'The web and iPhone apps now connect Strava through your CrankHog account, and rides upload when you finish, as on the Mac.',
+      'Settings → Connections → Strava is one Connect with Strava button. Your own Strava API app stays available on the Mac.',
+      'Settings rows no longer spill out of their cards in a mid-size window: they stack when the card is narrow.',
+    ],
+  },
+  {
     version: '2.2.22',
     title: 'Garmin Connect comes to CrankHog: your activities, sleep and recovery in, workouts out.',
     points: [
