@@ -14,6 +14,7 @@ import { cn } from '../../ui/cn'
 import { HillBoard } from './HillBoard'
 import { GarminTotalsCredit } from '../garmin/GarminCredit'
 import { HogBoards } from '../hogbucks/HogBoards'
+import { HogsOfTheWeek } from '../hogbucks/HogsOfTheWeek'
 import { Empty, RiderFace } from './shared'
 import { GoldName } from '../hogbucks/Flair'
 
@@ -103,6 +104,7 @@ export function BoardsTab() {
         </ol>
       )}
       <HillBoard />
+      <HogsOfTheWeek />
       <HogBoards />
       <GarminTotalsCredit />
     </div>

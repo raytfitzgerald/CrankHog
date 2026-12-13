@@ -143,6 +143,15 @@ export function ShelfArt({ item, big }: { item: ShopItem; big: boolean }) {
   return null
 }
 
+/** The earned titles in words: "A (how), B (how) and C (how)". */
+const earnedList = (): string => {
+  const parts = EARNED_TITLES.map((t) => {
+    const how = t.earnedBy.replace(/\.$/, '')
+    return `${t.text} (${how.charAt(0).toLowerCase()}${how.slice(1)})`
+  })
+  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : (parts[0] ?? '')
+}
+
 /** What to do with the item once it's the rider's: put it on the coach, wear it, or where to use it. */
 export function ShelfUse({ item }: { item: ShopItem }) {
   const owned = useHogbucks((s) => s.owned)
@@ -156,7 +165,7 @@ export function ShelfUse({ item }: { item: ShopItem }) {
   // the titles that can't be bought, only earned (they come with dares)
   const earned = TITLES.some((t) => t.id === id) ? (
     <p className="mt-3 text-xs text-ink-faint">
-      Some titles are earned, never bought: {EARNED_TITLES.map((t) => `${t.text} (${t.earnedBy.replace(/\.$/, '').toLowerCase()})`).join(' and ')}. They come with dares.
+      Some titles are earned, never bought: {earnedList()}. Boars and bolts come with dares; Arsonist comes from the burn pile, where you wear it.
     </p>
   ) : null
   if (!mine) return earned

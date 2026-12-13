@@ -27,6 +27,7 @@ import { ShaveOffer } from './ShaveOffer'
 import { SillyArt, SillyPanel } from './Silly'
 import { buysItself } from '../../hogbucks/silly'
 import { BigHogPanel, BigHogPixels } from './BigHog'
+import { ArsonistTitle } from './ArsonistTitle'
 
 // The shop (You → Shop): silly things for Hogbucks, shelf by shelf. Nothing in
 // it makes anyone faster. A price you can't pay says how far you have to go,
@@ -251,6 +252,8 @@ function BuyDialog({ item, onClose }: { item: ShopItem; onClose: () => void }) {
         <div className="mt-3 space-y-2">
           <p className="text-sm text-ink-dim">It goes up in smoke, and the board of who burned most will remember. You have {hogbucks(balance)}.</p>
           <input type="number" min={1} max={Math.max(1, balance)} value={amount} onChange={(e) => setAmount(e.target.value)} className="w-full rounded-lg border border-line bg-panel-2 px-3 py-2" aria-label="Hogbucks to burn" />
+          {/* the burn pile's earned title: how far to go, or wear it */}
+          {item.id === 'burn' && <ArsonistTitle />}
         </div>
       ) : buysItself(item.id) ? null : (
         <p className="mt-3 text-sm text-ink-dim">
