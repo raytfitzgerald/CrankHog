@@ -4,7 +4,8 @@ import type { CrankHogBridge } from '@shared/ipc/contract'
 import type { Workout } from '@core/workout/model'
 import { sessionFromFile } from '@core/multisport/build'
 import { db } from '../db/db'
-import { saveSessionWorkout } from '../workouts/sessions-repo'
+import { planSessionWorkout, saveSessionWorkout } from '../workouts/sessions-repo'
+import { sendToGarmin } from './garmin-push'
 import { saveWorkout } from '../workouts/library'
 import { libraryChangedSince, librarySent, removeLibraryFromGarmin, sendLibraryToGarmin } from './garmin-library'
 
@@ -81,5 +82,14 @@ describe('library workouts to Garmin', () => {
     invoke.mockImplementation(async () => ({ ok: false, error: 'offline' }))
     await removeLibraryFromGarmin(bike.id)
     expect(await librarySent(bike.id)).toBeNull()
+  })
+
+  it('plans a strength session with its kind, so the calendar’s send goes by exercise too, onto its day', async () => {
+    const text = 'sport: other\nkind: pilates\nname: Mat\n\n- 8 reps Roll-up\n- 100s The hundred\n'
+    const mat = await saveSessionWorkout(sessionFromFile('Mat.txt', text, {}, 1).workout!)
+    const e = await planSessionWorkout('2026-12-20', mat)
+    expect(e.session).toMatchObject({ kind: 'pilates' })
+    await sendToGarmin(e.id)
+    expect(calls('sendWorkout')[0]).toMatchObject({ date: '2026-12-20', key: e.id, workout: { sport: 'PILATES' } })
   })
 })

@@ -44,9 +44,11 @@ export interface SendToGarminProps {
   ftpW?: number
   /** `card`: the builder's side column. `row`: under a dialog's buttons. */
   layout?: 'card' | 'row'
+  /** It can be deleted here (not a built-in workout), which takes Garmin's copy too. */
+  deletable?: boolean
 }
 
-export function SendToGarmin({ target, revision, dirty = false, saveFirst, blocked, ftpW, layout = 'card' }: SendToGarminProps) {
+export function SendToGarmin({ target, revision, dirty = false, saveFirst, blocked, ftpW, layout = 'card', deletable = true }: SendToGarminProps) {
   const takes = useGarminTakesWorkouts()
   const sent = useLiveQuery(async () => (target ? (((await db().kv.get(`${LIBRARY_SENT_PREFIX}${target.id}`))?.value as LibrarySent | undefined) ?? null) : null), [target?.id])
   const [changed, setChanged] = useState(false)
@@ -88,18 +90,19 @@ export function SendToGarmin({ target, revision, dirty = false, saveFirst, block
 
   const saving = dirty || !target
   const label = sent ? (saving ? 'Save and send again' : 'Send to Garmin again') : saving ? 'Save and send to Garmin' : 'Send to Garmin'
-  const stale = !!sent && (changed || dirty) && !justSent
+  // an edit since the send (saved or not) wins over "Sent", which only says what just happened
+  const stale = !!sent && (changed || dirty)
   const status = error ? (
     <p className="text-xs text-bad" data-testid="garmin-send-error">
       {error}
     </p>
-  ) : justSent ? (
-    <p className="text-xs text-good" data-testid="garmin-send-done">
-      Sent. It’s in your Garmin Connect workouts: send it to your watch or bike computer, or put it on a day, there.
-    </p>
   ) : stale ? (
     <p className="text-xs text-warn" data-testid="garmin-send-stale">
       {dirty ? 'You’ve changed it since you sent it' : ftpW !== undefined ? 'It, or your FTP, has changed since you sent it' : 'It’s changed since you sent it'} on {DAY.format(sent!.at)}. Send it again to replace Garmin’s copy.
+    </p>
+  ) : justSent ? (
+    <p className="text-xs text-good" data-testid="garmin-send-done">
+      Sent. It’s in your Garmin Connect workouts: send it to your watch or bike computer, or put it on a day, there.
     </p>
   ) : sent ? (
     <p className="text-xs text-ink-dim" data-testid="garmin-send-there">
@@ -112,7 +115,7 @@ export function SendToGarmin({ target, revision, dirty = false, saveFirst, block
       <button type="button" className="text-accent underline" onClick={() => void bridge().invoke('files.openUrl', { url: 'https://www.garmin.com/privacy/connect' })}>
         Garmin’s privacy policy
       </button>{' '}
-      applies. Don’t send it if something, such as a law or an employer’s rules, stops you putting data in Garmin Connect.{sent ? ' Deleting it here takes it out of Garmin Connect too.' : ''}
+      applies. Don’t send it if something, such as a law or an employer’s rules, stops you putting data in Garmin Connect.{sent && deletable ? ' Deleting it here takes it out of Garmin Connect too.' : ''}
     </p>
   )
   const button = (

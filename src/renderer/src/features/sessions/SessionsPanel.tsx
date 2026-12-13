@@ -88,7 +88,7 @@ export function SessionsPanel({ sport, onNotice }: { sport?: SessionSport; onNot
         {sport && buildable(sport) && (
           <Button size="sm" variant="primary" asChild>
             <Link to="/builder" search={{ sport }} data-testid="build-session">
-              <Plus className="size-3.5" /> Build a {sport}
+              <Plus className="size-3.5" /> {sport === 'other' ? 'Build a strength, cardio, yoga or pilates session' : `Build a ${sport}`}
             </Link>
           </Button>
         )}

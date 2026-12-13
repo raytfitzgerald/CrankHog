@@ -219,7 +219,7 @@ export function WorkoutDetailDialog({
             <CalendarPlus className="size-4" /> Add to calendar
           </Button>
         </div>
-        <SendToGarmin target={garminTarget} revision={w} ftpW={ftpW} layout="row" />
+        <SendToGarmin target={garminTarget} revision={w} ftpW={ftpW} layout="row" deletable={!entry.builtin} />
         {confirmDelete && (
           <div className="flex items-center justify-between rounded-xl border border-bad/40 bg-bad/10 px-4 py-2 text-sm">
             Delete “{w.name}” from your library? Rides you did with it keep their copy.
