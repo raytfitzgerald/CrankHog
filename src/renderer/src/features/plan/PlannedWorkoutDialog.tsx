@@ -175,7 +175,7 @@ export function PlannedWorkoutDialog({ entry, status, planName, onClose }: { ent
             label="Garmin Connect"
             hint={
               <>
-                Puts it on its day in your Garmin Connect calendar, and on your watch or bike computer when it syncs{bike ? ', with the power in watts from your FTP now' : ''}. Its name, day and steps go to Garmin, where{' '}
+                Puts it on its day in your Garmin Connect calendar, and on your watch or bike computer when it syncs{bike ? ', with the power in watts from your FTP now' : ''}. Its name, day, steps and notes go to Garmin, where{' '}
                 <button type="button" className="text-accent underline" onClick={() => void bridge().invoke('files.openUrl', { url: 'https://www.garmin.com/privacy/connect' })}>
                   Garmin’s privacy policy
                 </button>{' '}

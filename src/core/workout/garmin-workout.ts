@@ -288,10 +288,19 @@ function sessionIntensity(st: SessionStep, title: string | undefined, inRepeat: 
   return inRepeat ? 'INTERVAL' : 'ACTIVE'
 }
 
-function sessionStep(st: SessionStep, title: string | undefined, inRepeat: boolean, swim: boolean, th: SessionThresholds): GarminWorkoutStep {
+/** A swim distance in the pool's own unit, in whole lengths of it (a watch counts lengths): 100 m in a 25 yd pool is 109 yd, so 100 yd, four lengths. */
+function poolDistance(distanceM: number, pool: { length: number; unit: 'METER' | 'YARD' }): number {
+  const inUnit = pool.unit === 'YARD' ? distanceM / 0.9144 : distanceM
+  return Math.max(1, Math.round(inUnit / pool.length)) * pool.length
+}
+
+function sessionStep(st: SessionStep, title: string | undefined, inRepeat: boolean, swim: boolean, th: SessionThresholds, pool: { length: number; unit: 'METER' | 'YARD' } | null = null): GarminWorkoutStep {
   const base = { ...blank(), stepOrder: 0, intensity: sessionIntensity(st, title, inRepeat), description: clip(st.note, 512) }
   const length =
-    st.distanceM !== undefined
+    st.distanceM !== undefined && swim && pool
+      ? // a swim's lengths go in the pool's unit, whatever the step was written in: the watch counts that pool's lengths
+        { durationType: 'DISTANCE' as const, durationValue: poolDistance(st.distanceM, pool), durationValueType: pool.unit }
+      : st.distanceM !== undefined
       ? st.distanceUnit === 'y'
         ? { durationType: 'DISTANCE' as const, durationValue: Math.round(st.distanceM / 0.9144), durationValueType: 'YARD' as const }
         : { durationType: 'DISTANCE' as const, durationValue: Math.round(st.distanceM), durationValueType: 'METER' as const }
@@ -319,13 +328,14 @@ function sessionStep(st: SessionStep, title: string | undefined, inRepeat: boole
  */
 export function garminSessionWorkout(input: { sport: 'run' | 'swim'; name: string; notes?: string | null; sections: readonly SessionSection[]; pool?: PoolLength | null; thresholds: SessionThresholds }): GarminWorkoutResult {
   const swim = input.sport === 'swim'
+  const pool = swim ? POOL[input.pool ?? '25m'] : null
   const steps: GarminStep[] = []
   for (const sec of input.sections) {
     const inRepeat = sec.repeat > 1
-    const made = sec.steps.filter((st) => st.durationS !== undefined || st.distanceM !== undefined).map((st) => sessionStep(st, sec.title, inRepeat, swim, input.thresholds))
+    const made = sec.steps.filter((st) => st.durationS !== undefined || st.distanceM !== undefined).map((st) => sessionStep(st, sec.title, inRepeat, swim, input.thresholds, pool))
     if (made.length === 0) continue
     if (inRepeat) steps.push({ type: 'WorkoutRepeatStep', stepOrder: 0, repeatType: 'REPEAT_UNTIL_STEPS_CMPLT', repeatValue: Math.round(sec.repeat), skipLastRestStep: swim, steps: made })
     else steps.push(...made)
   }
-  return finish(input.name, input.notes ?? null, swim ? 'LAP_SWIMMING' : 'RUNNING', steps, swim ? POOL[input.pool ?? '25m'] : null)
+  return finish(input.name, input.notes ?? null, swim ? 'LAP_SWIMMING' : 'RUNNING', steps, pool)
 }

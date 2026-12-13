@@ -5,10 +5,16 @@
 // and swims with their steps (core/workout/garmin-workout.ts). A session sent
 // once follows changes made here, as one sent to intervals.icu does: moved, it
 // goes again on its new day (in place of the first copy); removed, it goes
-// there too. Nothing is sent without the rider pressing Send (Garmin's
-// agreement §4.5; the notice is in the planned workout dialog).
+// there too; edited (a coach card, a plan change, Claude), it goes again, found
+// by a hash of what was sent (`garminSentHash`). Every send names its calendar
+// entry (`key`), and the server keeps one Garmin workout per entry, so two
+// devices sending the same session never leave two on the watch. Nothing is
+// sent without the rider pressing Send or turning on Send my week, consent
+// kept as a record of its own (plan/garmin-consent.ts; Garmin's agreement
+// §4.5; the notice is in the planned workout dialog and by the switch).
 import { garminBikeWorkout, garminSessionWorkout, type GarminWorkoutResult } from '@core/workout/garmin-workout'
 import { parseSession } from '@core/multisport/parse'
+import { hashValue } from '@core/cloud/hash'
 import { addDays, dateKey, entrySport, type GarminChanges } from '@core/workout/schedule'
 import { currentFtp, DEFAULT_FTP_W } from '../db/athlete-repo'
 import { db } from '../db/db'
@@ -16,9 +22,9 @@ import { bridge } from '../platform/bridge'
 import { getWorkout } from '../workouts/library'
 import { getSessionWorkout, sessionSteps, sessionThresholds } from '../workouts/sessions-repo'
 import { cloudStore } from '../cloud/runtime'
-import { settingsStore } from '../stores/settings'
+import { GARMIN_AUTOSEND_KEY, garminConsent } from './garmin-consent'
 
-async function garmin<T>(op: { op: 'status' } | { op: 'sendWorkout'; workout: Record<string, unknown>; date: string; replace?: number } | { op: 'removeWorkout'; workoutId: number }): Promise<T> {
+async function garmin<T>(op: { op: 'status' } | { op: 'sendWorkout'; workout: Record<string, unknown>; date: string; replace?: number; key?: string } | { op: 'removeWorkout'; workoutId: number; key?: string }): Promise<T> {
   const r = await bridge().invoke('garmin', op)
   if (!r.ok) throw new Error(r.error ?? 'Garmin Connect didn’t answer.')
   return r.data as T
@@ -54,15 +60,40 @@ export async function garminWorkoutFor(entryId: string): Promise<GarminWorkoutRe
   return garminSessionWorkout({ sport, name: e.name, notes: s?.notes, sections: parsed.sections, pool: parsed.header.pool ?? library?.pool ?? null, thresholds: await sessionThresholds() })
 }
 
+/** What a send is the same as: the workout as Garmin gets it, and its day. */
+const sentHash = (workout: unknown, date: string) => hashValue({ workout, date })
+
 /** Sends a planned session to Garmin Connect, or sends it again after a change. Returns Garmin's workout id. */
 export async function sendToGarmin(entryId: string): Promise<number> {
   const made = await garminWorkoutFor(entryId)
   if (!made.ok) throw new Error(made.problem)
   const e = await db().schedule.get(entryId)
   if (!e) throw new Error('That session is no longer on the calendar.')
-  const r = await garmin<{ workoutId: number }>({ op: 'sendWorkout', workout: made.workout as unknown as Record<string, unknown>, date: e.date, ...(e.garminWorkoutId ? { replace: e.garminWorkoutId } : {}) })
-  await db().schedule.update(e.id, { garminWorkoutId: r.workoutId })
+  const r = await garmin<{ workoutId: number }>({ op: 'sendWorkout', workout: made.workout as unknown as Record<string, unknown>, date: e.date, key: e.id, ...(e.garminWorkoutId ? { replace: e.garminWorkoutId } : {}) })
+  await db().schedule.update(e.id, { garminWorkoutId: r.workoutId, garminSentHash: sentHash(made.workout, e.date) })
   return r.workoutId
+}
+
+/**
+ * Sends again each sent session whose workout changed here since (a coach card, a plan edit, Claude, its library
+ * workout edited, the FTP its watts come from): today and the next four weeks. Best effort, as moves are. Returns how
+ * many went.
+ */
+export async function followGarminEdits(now = Date.now()): Promise<number> {
+  const from = dateKey(now)
+  const sent = (await db().schedule.where('date').between(from, addDays(from, 27), true, true).toArray()).filter((e) => e.garminWorkoutId)
+  let n = 0
+  for (const e of sent) {
+    const made = await garminWorkoutFor(e.id)
+    if (!made.ok || sentHash(made.workout, e.date) === e.garminSentHash) continue
+    try {
+      await sendToGarmin(e.id)
+      n++
+    } catch {
+      // offline, Garmin busy: the next run tries again
+    }
+  }
+  return n
 }
 
 /**
@@ -79,7 +110,7 @@ export async function followGarmin(changes: GarminChanges): Promise<void> {
   }
   for (const r of changes.removed) {
     try {
-      await garmin({ op: 'removeWorkout', workoutId: r.workoutId })
+      await garmin({ op: 'removeWorkout', workoutId: r.workoutId, key: r.entryId })
     } catch {
       // as above
     }
@@ -89,54 +120,75 @@ export async function followGarmin(changes: GarminChanges): Promise<void> {
 /** How far ahead the automatic send looks: today and the six days after. */
 export const AUTO_SEND_DAYS = 7
 
+/** Send my week's last run, for its switch to say: when, how many went, and the first refusal Garmin gave. */
+export const AUTO_SEND_LAST_KEY = 'garmin.autoSend.last'
+export interface AutoSendLast {
+  at: number
+  sent: number
+  failed: number
+  problem: string | null
+}
+/** Sessions Send my week couldn't get through, by calendar entry: tried again after a wait that doubles, up to a day. */
+const AUTO_SEND_FAILS_KEY = 'garmin.autoSend.fails'
+const RETRY_FIRST_MS = 30 * 60_000
+const RETRY_MOST_MS = 24 * 3_600_000
+
 /**
- * With Settings → Connections → Garmin Connect → Send my week on (`garmin.autoSend`): sends each planned session of
- * the coming week that has steps and isn't there yet. One that can't go (no steps, another sport) is passed over
- * without asking Garmin; a send that fails waits for the next run. Sessions imported from intervals.icu stay out
- * (intervals.icu may be putting them on the watch already). Returns how many went.
+ * With Settings → Connections → Garmin Connect → Send my week on (consent `garmin.consent.autoSend`): sends each planned
+ * session of the coming week that has steps and isn't there yet. One that can't go (no steps, another sport) is passed
+ * over without asking Garmin; a send that fails waits, longer each time (so a session Garmin refuses isn't sent every
+ * half hour forever), and the last run's outcome is kept for the switch to show. Sessions imported from intervals.icu
+ * stay out (intervals.icu may be putting them on the watch already). Returns how many went.
  */
 export async function autoSendWeek(now = Date.now()): Promise<number> {
-  if (!settingsStore.getState().garmin.autoSend || !(await garminTakesWorkouts())) return 0
+  if (!(await garminConsent(GARMIN_AUTOSEND_KEY)) || !(await garminTakesWorkouts())) return 0
   const from = dateKey(now)
   const to = addDays(from, AUTO_SEND_DAYS - 1)
   const due = (await db().schedule.where('date').between(from, to, true, true).toArray()).filter((e) => !e.garminWorkoutId && e.source !== 'intervals')
+  const fails = { ...(((await db().kv.get(AUTO_SEND_FAILS_KEY))?.value as Record<string, { at: number; n: number }> | undefined) ?? {}) }
   let sent = 0
+  let failed = 0
+  let problem: string | null = null
   for (const e of due) {
+    const f = fails[e.id]
+    if (f && now - f.at < Math.min(RETRY_FIRST_MS * 2 ** (f.n - 1), RETRY_MOST_MS)) continue
     if (!(await garminWorkoutFor(e.id)).ok) continue
     try {
       await sendToGarmin(e.id)
+      delete fails[e.id]
       sent++
-    } catch {
-      // offline, Garmin busy or refusing: the next run tries again
+    } catch (err) {
+      fails[e.id] = { at: now, n: (f?.n ?? 0) + 1 }
+      failed++
+      problem ??= `${e.name}: ${err instanceof Error ? err.message : String(err)}`
     }
   }
+  // what's past or gone needs no more tries
+  for (const id of Object.keys(fails)) if (!due.some((e) => e.id === id)) delete fails[id]
+  await db().kv.put({ key: AUTO_SEND_FAILS_KEY, value: fails })
+  if (sent > 0 || failed > 0) await db().kv.put({ key: AUTO_SEND_LAST_KEY, value: { at: now, sent, failed, problem } satisfies AutoSendLast })
   return sent
 }
 
-/** How often the automatic send looks again while the app is open (only sessions not sent yet cost a call). */
+/** How often the sends look again while the app is open (only sessions not sent yet, or edited, cost a call). */
 const AUTO_SEND_EVERY_MS = 30 * 60_000
 let autoRunning: Promise<number> | null = null
-const runAutoSend = () => {
-  autoRunning ??= autoSendWeek()
-    .catch(() => 0)
+/** Send my week now (it was just turned on, say), unless a run is under way. Sent sessions that were edited go again too. */
+export function runGarminSends(): Promise<number> {
+  autoRunning ??= Promise.all([autoSendWeek().catch(() => 0), followGarminEdits().catch(() => 0)])
+    .then(([a, b]) => a + b)
     .finally(() => {
       autoRunning = null
     })
   return autoRunning
 }
 
-/** While signed in: at launch, when the switch goes on, and every half hour. */
+/** While signed in: at launch and every half hour (Settings runs it when Send my week is turned on). */
 export function startGarminAutoSend(): () => void {
   const signedIn = () => cloudStore.getState().status.signedIn
-  if (signedIn()) void runAutoSend()
-  const offSettings = settingsStore.subscribe((s, prev) => {
-    if (s.garmin.autoSend && !prev.garmin.autoSend) void runAutoSend()
-  })
+  if (signedIn()) void runGarminSends()
   const timer = window.setInterval(() => {
-    if (signedIn()) void runAutoSend()
+    if (signedIn()) void runGarminSends()
   }, AUTO_SEND_EVERY_MS)
-  return () => {
-    offSettings()
-    window.clearInterval(timer)
-  }
+  return () => window.clearInterval(timer)
 }

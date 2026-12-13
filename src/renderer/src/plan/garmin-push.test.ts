@@ -3,8 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CrankHogBridge } from '@shared/ipc/contract'
 import type { ScheduledWorkout } from '@core/workout/schedule'
 import { db } from '../db/db'
-import { autoSendWeek, followGarmin, sendToGarmin } from './garmin-push'
-import { settingsStore } from '../stores/settings'
+import { autoSendWeek, followGarmin, followGarminEdits, sendToGarmin } from './garmin-push'
+import { GARMIN_AUTOSEND_KEY, setGarminConsent } from './garmin-consent'
 
 const invoke = vi.fn()
 
@@ -47,6 +47,25 @@ describe('sendToGarmin', () => {
     expect((await db().schedule.get('e1'))?.garminWorkoutId).toBe(42)
   })
 
+  it('names the calendar entry, so the server keeps one Garmin workout per session', async () => {
+    await db().schedule.put(ride)
+    await sendToGarmin('e1')
+    expect(sent()[0]).toMatchObject({ key: 'e1' })
+  })
+
+  it('sends a sent session again once it’s edited here, and only then', async () => {
+    await db().ftpHistory.add({ date: 0, ftpW: 260, source: 'manual' } as never)
+    await db().schedule.put({ ...ride, date: '2026-12-20' })
+    await sendToGarmin('e1')
+    const NOW = new Date(2026, 11, 18, 9).getTime()
+    expect(await followGarminEdits(NOW)).toBe(0)
+    // a coach card makes it harder
+    await db().schedule.update('e1', { workout: { ...ride.workout!, segments: [{ kind: 'steady', durationS: 1200, power: { unit: 'ftp', value: 1.05 } }] } })
+    expect(await followGarminEdits(NOW)).toBe(1)
+    expect(sent()).toHaveLength(2)
+    expect(await followGarminEdits(NOW)).toBe(0)
+  })
+
   it('sends again in place of the copy sent before', async () => {
     await db().schedule.put({ ...ride, garminWorkoutId: 41 })
     await sendToGarmin('e1')
@@ -63,7 +82,7 @@ describe('sendToGarmin', () => {
 describe('followGarmin', () => {
   it('sends a moved session again and removes a removed one there', async () => {
     await db().schedule.put({ ...ride, garminWorkoutId: 41 })
-    await followGarmin({ moved: [{ entryId: 'e1', workoutId: 41 }], removed: [{ workoutId: 9 }] })
+    await followGarmin({ moved: [{ entryId: 'e1', workoutId: 41 }], removed: [{ entryId: 'gone', workoutId: 9 }] })
     expect(sent()[0]).toMatchObject({ replace: 41 })
     expect(invoke.mock.calls.some(([, r]) => (r as { op: string; workoutId?: number }).op === 'removeWorkout' && (r as { workoutId: number }).workoutId === 9)).toBe(true)
   })
@@ -81,9 +100,28 @@ describe('autoSendWeek', () => {
     ])
     expect(await autoSendWeek(NOW)).toBe(0)
     expect(sent()).toEqual([])
-    settingsStore.setState({ garmin: { autoSend: true } } as never)
+    await setGarminConsent(GARMIN_AUTOSEND_KEY, true)
     expect(await autoSendWeek(NOW)).toBe(1)
     expect(sent().map((c) => c.date)).toEqual(['2026-12-20'])
     expect((await db().schedule.get('in-week'))?.garminWorkoutId).toBe(42)
+  })
+
+  it('waits longer after each refusal, rather than asking every half hour, and says what went wrong', async () => {
+    await setGarminConsent(GARMIN_AUTOSEND_KEY, true)
+    await db().schedule.put({ ...ride, id: 'in-week', date: '2026-12-20' })
+    invoke.mockImplementation(async (_c: string, req: { op: string }) => {
+      if (req.op === 'status') return { ok: true, data: { connected: true, permissions: ['WORKOUT_IMPORT'], connectedAt: 0 } }
+      return { ok: false, error: 'Garmin refused the workout.' }
+    })
+    expect(await autoSendWeek(NOW)).toBe(0)
+    expect((await db().kv.get('garmin.autoSend.last'))?.value).toMatchObject({ failed: 1, problem: 'Threshold: Garmin refused the workout.' })
+    const tries = () => invoke.mock.calls.filter(([, r]) => (r as { op: string }).op === 'sendWorkout').length
+    await autoSendWeek(NOW + 10 * 60_000)
+    expect(tries()).toBe(1)
+    await autoSendWeek(NOW + 31 * 60_000)
+    expect(tries()).toBe(2)
+    // the second refusal waits an hour
+    await autoSendWeek(NOW + 62 * 60_000)
+    expect(tries()).toBe(2)
   })
 })

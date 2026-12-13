@@ -6,8 +6,11 @@ import { bridge } from '../../platform/bridge'
 import { syncGarminNow } from '../../plan/garmin-activities'
 import { Button } from '../../ui/Button'
 import { Field, Section, Switch } from '../../ui/form'
-import { patchSettings, useSettings } from '../../stores/settings'
 import { ServiceTitle } from './ServiceTitle'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db } from '../../db/db'
+import { GARMIN_AUTOSEND_KEY, setGarminConsent, useGarminConsent } from '../../plan/garmin-consent'
+import { AUTO_SEND_LAST_KEY, runGarminSends, type AutoSendLast } from '../../plan/garmin-push'
 import garminTile from './brands/garmin-connect-tile.png'
 
 // Settings → Connections → Garmin Connect. Garmin only talks to a server, so
@@ -40,7 +43,8 @@ const DAY = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', 
 
 export function GarminSection() {
   const cloud = useCloud((s) => s.status)
-  const garminPrefs = useSettings((s) => s.garmin)
+  const autoSend = useGarminConsent(GARMIN_AUTOSEND_KEY)
+  const lastSend = useLiveQuery(async () => (await db().kv.get(AUTO_SEND_LAST_KEY))?.value as AutoSendLast | undefined, [])
   const navigate = useNavigate()
   const [status, setStatus] = useState<Status | null>(null)
   const [busy, setBusy] = useState(false)
@@ -189,7 +193,7 @@ export function GarminSection() {
             hint={
               <>
                 Each planned bike workout, run and swim with steps in the coming seven days goes to your Garmin calendar by itself, and from there to your watch or bike computer; moved or removed here, it changes there too. Without this, use Send to Garmin on each one.
-                Their names, days and steps go to Garmin, where{' '}
+                Their names, days, steps and notes go to Garmin, where{' '}
                 <button type="button" className="text-accent underline" onClick={() => open('https://www.garmin.com/privacy/connect')}>
                   Garmin’s privacy policy
                 </button>{' '}
@@ -198,7 +202,18 @@ export function GarminSection() {
               </>
             }
           >
-            <Switch checked={garminPrefs.autoSend} onChange={(v) => void patchSettings({ garmin: { ...garminPrefs, autoSend: v } })} label={garminPrefs.autoSend ? 'On' : 'Off'} />
+            <div className="space-y-1">
+              <Switch
+                checked={autoSend}
+                onChange={(v) => void setGarminConsent(GARMIN_AUTOSEND_KEY, v).then(() => v && void runGarminSends())}
+                label={autoSend ? 'On' : 'Off'}
+              />
+              {autoSend && lastSend && lastSend.failed > 0 && (
+                <p className="text-xs text-warn" data-testid="garmin-autosend-problem">
+                  {lastSend.failed === 1 ? 'One session' : `${lastSend.failed} sessions`} didn’t go on the last try ({lastSend.problem}). CrankHog tries again later.
+                </p>
+              )}
+            </div>
           </Field>
         </>
       ) : (

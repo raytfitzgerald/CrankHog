@@ -38,6 +38,8 @@ export interface ScheduledWorkout {
   pushedEventId?: string
   /** The Garmin Connect workout CrankHog sent it as (renderer plan/garmin-push.ts), so a move or removal follows it there too. */
   garminWorkoutId?: number
+  /** A hash of what went to Garmin (the workout and its day), so an edit here (a coach card, a plan change, Claude) sends it again. */
+  garminSentHash?: string
   createdAt: number
 }
 
@@ -249,7 +251,7 @@ export interface PushedChanges {
 /** What changed for sessions sent to Garmin Connect: moved ones are sent again on their new day, removed ones go there too. */
 export interface GarminChanges {
   moved: { entryId: string; workoutId: number }[]
-  removed: { workoutId: number }[]
+  removed: { entryId: string; workoutId: number }[]
 }
 
 /** Compares sessions sent to Garmin before and after a change (a move, a removal, a plan re-laid). */
@@ -259,7 +261,7 @@ export function garminChanges(before: readonly Pick<ScheduledWorkout, 'id' | 'da
   for (const e of before) {
     if (!e.garminWorkoutId) continue
     const date = now.get(e.id)
-    if (date === undefined) out.removed.push({ workoutId: e.garminWorkoutId })
+    if (date === undefined) out.removed.push({ entryId: e.id, workoutId: e.garminWorkoutId })
     else if (date !== e.date) out.moved.push({ entryId: e.id, workoutId: e.garminWorkoutId })
   }
   return out

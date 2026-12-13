@@ -8,7 +8,13 @@ import { db } from '../db/db'
 /** Settings → Coach → Let my coach see Garmin data: the coach chat and the plans it drafts get Garmin data. */
 export const GARMIN_COACH_KEY = 'garmin.consent.coach'
 
-export type GarminConsentKey = typeof GARMIN_COACH_KEY
+/**
+ * Settings → Connections → Garmin Connect → Send my week: the coming week's sessions go to Garmin without pressing Send
+ * (Garmin's agreement §4.5: sending is the rider's say-so).
+ */
+export const GARMIN_AUTOSEND_KEY = 'garmin.consent.autoSend'
+
+export type GarminConsentKey = typeof GARMIN_COACH_KEY | typeof GARMIN_AUTOSEND_KEY
 
 /** Whether the rider allows it now. Never throws: no answer, or a database that can't be read, is no. */
 export async function garminConsent(key: GarminConsentKey): Promise<boolean> {

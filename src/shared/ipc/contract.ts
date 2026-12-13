@@ -214,14 +214,25 @@ const CloudResult = z.object({ ok: z.boolean(), error: z.string().optional(), co
  * Garmin Connect through the rider's CrankHog account (src/cloud/garmin.ts): whether they're connected, Garmin's
  * consent page to open, disconnecting, and the activities Garmin pushed since a server counter. No token ever comes.
  */
+/** The most a workout or course sent to Garmin may be, as JSON text. */
+export const GARMIN_PAYLOAD_MAX = 256_000
+
 export const GarminOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('status') }),
   z.object({ op: z.literal('start') }),
   z.object({ op: z.literal('disconnect') }),
   z.object({ op: z.literal('activities'), since: z.number().int().min(0) }),
   // a workout core/workout/garmin-workout.ts built, onto a day in the rider's Garmin Connect, in place of `replace`
-  z.object({ op: z.literal('sendWorkout'), workout: z.record(z.string(), z.unknown()), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), replace: z.number().int().positive().optional() }),
-  z.object({ op: z.literal('removeWorkout'), workoutId: z.number().int().positive() }),
+  z.object({
+    op: z.literal('sendWorkout'),
+    // a Garmin workout is a few kB; a multisport day's at most a few tens
+    workout: z.record(z.string(), z.unknown()).refine((w) => JSON.stringify(w).length <= GARMIN_PAYLOAD_MAX, 'Too big for Garmin.'),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    replace: z.number().int().positive().optional(),
+    /** What it's sent for (the calendar entry's id, or a multisport day's ids): the server keeps one Garmin workout per key, so two devices sending it never make two. */
+    key: z.string().min(1).max(400).optional(),
+  }),
+  z.object({ op: z.literal('removeWorkout'), workoutId: z.number().int().positive(), key: z.string().min(1).max(400).optional() }),
 ])
 export type GarminOp = z.infer<typeof GarminOpSchema>
 

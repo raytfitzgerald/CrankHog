@@ -24,6 +24,7 @@ import { updatePlan } from '../plan/plans-repo'
 import { followPushed, sendToIntervals } from '../plan/intervals-push'
 import { moveScheduled, removeScheduled, scheduleSession, scheduleWorkout } from '../plan/schedule-repo'
 import { BUILTINS, deleteWorkout, describeWorkout, getWorkout, plannedStatsOf, saveWorkout } from '../workouts/library'
+import { sendToGarmin } from '../plan/garmin-push'
 import { deleteSessionWorkout, planSessionWorkout, plannedFrom, saveSessionWorkout, sessionThresholds } from '../workouts/sessions-repo'
 
 /** One way to take back a change, as plain data. */
@@ -297,6 +298,8 @@ async function contentOf(s: NewSession, ctx: Ctx, out: Applied): Promise<Pick<Sc
  */
 async function follow(entryId: string, resend = false): Promise<void> {
   const e = await db().schedule.get(entryId)
+  // sent to Garmin before: its watch copy follows the edit too (garmin-push.ts; the server keeps one per session)
+  if (e?.garminWorkoutId) await sendToGarmin(entryId).catch(() => undefined)
   if (!e || (!e.pushedEventId && !resend)) return
   try {
     if (!isBikeWorkout(e)) await sendToIntervals(entryId)

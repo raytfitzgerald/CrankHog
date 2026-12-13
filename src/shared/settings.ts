@@ -404,12 +404,6 @@ export const AppSettingsSchema = z.object({
   autoUpload: z.object({ strava: z.boolean().default(true), intervals: z.boolean().default(true) }).default({ strava: true, intervals: true }),
   /** Bring completed activities (runs, swims, squash, outdoor rides) in from intervals.icu. On once the rider saves a key (1.6.4); off before. */
   intervalsSync: z.object({ activities: z.boolean().default(false) }).default({ activities: false }),
-  /**
-   * Garmin Connect (Settings → Connections): `autoSend` sends each planned session of the coming week that has steps
-   * to the rider's Garmin calendar without pressing Send (renderer plan/garmin-push.ts); off until they turn it on,
-   * which is their say-so (Garmin's agreement §4.5).
-   */
-  garmin: z.object({ autoSend: z.boolean().default(false) }).default({ autoSend: false }),
   /** Mirror planned training into a CrankHog calendar in Google (src/core/calendar-mirror). Turns on when the rider signs in with Google. */
   googleCalendar: z.object({ enabled: z.boolean().default(false) }).default({ enabled: false }),
   /** Claude Desktop and Claude Code can use CrankHog through its add-on (src/main/mcp): off until the rider turns it on; changes on with it. */
