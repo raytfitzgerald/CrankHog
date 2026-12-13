@@ -2,7 +2,8 @@ import 'fake-indexeddb/auto'
 import { liveQuery } from 'dexie'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { db } from './db'
-import { athleteSnapshot, currentFtp, currentProfile, recordFtp, updateProfile } from './athlete-repo'
+import { athleteSnapshot, currentFtp, currentProfile, hrZonesNow, recordFtp, updateProfile } from './athlete-repo'
+import { SEEN_KEY } from './hr-zones'
 
 beforeEach(async () => {
   await db().delete()
@@ -12,6 +13,20 @@ beforeEach(async () => {
 describe('athlete repo', () => {
   it('falls back to defaults with no data', async () => {
     expect(await athleteSnapshot()).toMatchObject({ ftpW: 200, weightKg: 75 })
+  })
+
+  it('freezes the rider’s heart-rate zones into each ride: Garmin’s five, from the best source', async () => {
+    // nothing known: a guess
+    expect((await athleteSnapshot()).hrZones).toEqual({ maxHr: 185, bottoms: [93, 111, 130, 148, 167], source: 'guess' })
+    await updateProfile({ maxHr: 190, lthr: 168 })
+    const snap = await athleteSnapshot()
+    // the LTHR plays no part in the zones; it stays in the snapshot for heart-rate load
+    expect(snap).toMatchObject({ lthr: 168, maxHr: 190, hrZones: { maxHr: 190, bottoms: [95, 114, 133, 152, 171], source: 'set' } })
+    expect(await hrZonesNow()).toEqual(snap.hrZones)
+    // never under a max the strap has seen on two rides
+    const now = Date.now()
+    await db().kv.put({ key: SEEN_KEY, value: [{ rideId: 'a', at: now - 1000, maxHr: 196 }, { rideId: 'b', at: now - 500, maxHr: 195 }] })
+    expect(await hrZonesNow(now)).toMatchObject({ maxHr: 196, source: 'set', floored: true })
   })
 
   it('returns the FTP effective at a given date', async () => {
