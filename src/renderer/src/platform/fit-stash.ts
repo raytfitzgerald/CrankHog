@@ -3,8 +3,9 @@
 // bytes are kept here too, in IndexedDB, for 30 days (Strava's offer after
 // connecting goes back as far, `STRAVA_BACKFILL_DAYS`) or until Strava has the
 // ride. The iPhone app reads its own file in Documents instead (native.ts).
-// Best effort throughout: a browser that won't keep it (private mode, storage
-// full) only means that ride can't go to Strava from this browser.
+// Only in a build with a cloud project, the only kind that can connect Strava
+// here. Best effort throughout: a browser that won't keep it (private mode,
+// storage full) only means that ride can't go to Strava from this browser.
 import { STRAVA_BACKFILL_DAYS } from '@core/ride/upload-policy'
 import { profileKey } from './web-profiles'
 
@@ -24,7 +25,8 @@ function open(): Promise<IDBDatabase | null> {
     try {
       // the open profile's own (web-profiles.ts), like every other store of the rider's
       const req = indexedDB.open(profileKey('freegaz.web.fits'), 1)
-      req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'path' })
+      // by when each was kept, so letting old ones go never reads the files themselves
+      req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'path' }).createIndex('at', 'at')
       req.onsuccess = () => resolve(req.result)
       req.onerror = () => resolve(null)
       req.onblocked = () => resolve(null)
@@ -56,9 +58,9 @@ export async function stashFit(path: string, bytes: Uint8Array, now = Date.now()
     const tx = db.transaction(STORE, 'readwrite')
     const store = tx.objectStore(STORE)
     store.put({ path, bytes: bytes.slice(), at: now } satisfies Kept)
-    const all = store.getAll()
-    all.onsuccess = () => {
-      for (const k of all.result as Kept[]) if (now - k.at > KEEP_MS) store.delete(k.path)
+    const old = store.index('at').getAllKeys(IDBKeyRange.upperBound(now - KEEP_MS))
+    old.onsuccess = () => {
+      for (const key of old.result) store.delete(key)
     }
     await done(tx)
   } catch {
@@ -76,6 +78,19 @@ export async function stashedFit(path: string): Promise<Uint8Array | null> {
     return k?.bytes ?? null
   } catch {
     return null
+  }
+}
+
+/** Whether this browser still has a ride's file (the 30-day offer after connecting lists only those it can send). */
+export async function hasStashedFit(path: string): Promise<boolean> {
+  const db = await open()
+  if (!db) return false
+  try {
+    const req = db.transaction(STORE, 'readonly').objectStore(STORE).count(path)
+    await done(req)
+    return req.result > 0
+  } catch {
+    return false
   }
 }
 

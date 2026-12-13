@@ -9,7 +9,7 @@ import { AppSettingsPatchSchema, AppSettingsSchema, DEFAULT_SETTINGS, mergeSetti
 import { bugIssueUrl } from '@core/support/bug-report'
 import { demoMode } from './demo'
 import * as native from './native'
-import { webCloudHandlers } from './web-cloud'
+import { webCloudConfig, webCloudHandlers } from './web-cloud'
 import { stashFit } from './fit-stash'
 import { profileKey, webProfileHandlers } from './web-profiles'
 
@@ -192,8 +192,8 @@ export function createWebShim(): CrankHogBridge {
     'files.saveFit': async ({ fileName, bytes }) => {
       const name = fileName.endsWith('.fit') ? fileName : `${fileName}.fit`
       if (native.isNative()) return { path: await native.saveFile('Rides', name, bytes), fileName: name }
-      // a download can't be read back: a copy stays in the browser for Strava (fit-stash.ts)
-      await stashFit(`Downloads/${name}`, bytes)
+      // a download can't be read back: a copy stays in the browser for Strava (fit-stash.ts), where Strava can connect at all
+      if (webCloudConfig()) await stashFit(`Downloads/${name}`, bytes)
       const url = URL.createObjectURL(new Blob([bytes.slice()], { type: 'application/vnd.ant.fit' }))
       const a = document.createElement('a')
       a.href = url

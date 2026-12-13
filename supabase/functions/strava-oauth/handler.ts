@@ -78,7 +78,7 @@ const MAX_BODY = 2_000
 const MAX_FIT_BYTES = 8_000_000
 /** An upload's whole body: the file and a few short fields, as multipart/form-data. */
 const MAX_UPLOAD_BODY = MAX_FIT_BYTES + 64_000
-/** Refresh an access token this close to its end (Strava's last six hours; it hands back the same one with over an hour left). */
+/** Refresh an access token once under 30 minutes of its six hours are left (Strava hands back the same one while over an hour is left). */
 const REFRESH_EARLY_S = 30 * 60
 /** How long a call to Strava may take in the account path: well inside a refresh's turn (REFRESH_LOCK_S), so a slow one never outlives it. */
 const STRAVA_CALL_MS = 12_000
