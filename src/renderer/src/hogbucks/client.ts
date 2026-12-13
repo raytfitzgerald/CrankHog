@@ -6,7 +6,8 @@ import type { Owned } from '@core/hogbucks/shop'
 import type { CommunityOp } from '@shared/ipc/contract'
 import { bridge } from '../platform/bridge'
 
-async function call<T>(op: CommunityOp): Promise<T> {
+/** One Hogbucks op over the community channel; throws the cloud's words. */
+export async function call<T>(op: CommunityOp): Promise<T> {
   const r = await bridge().invoke('community', op)
   if (!r.ok) throw new Error(r.error ?? 'The cloud refused that.')
   return r.data as T
