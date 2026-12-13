@@ -116,9 +116,12 @@ describe.skipIf(!LIVE)('Hogbucks bets against a local Supabase', () => {
     sql(`insert into public.hogbucks_ledger (user_id, kind, amount, ref) values ('${uid.cat}', 'tip', 5000, 'tip:live-${run}')`)
     await api.cat.community.addFriend(`ann-${run}@crankhog.test`)
     await api.ann.community.answerFriend(uid.cat, true)
-    const own = (await api.cat.community.hogbucks.myBets()).wagerable
-    expect(own).toBeLessThan(await balance('cat'))
-    await expect(api.cat.community.hogbucks.challenge(uid.ann, 'days', 1000, key())).rejects.toThrow(own >= 1000 ? /./ : /can't go on a bet/)
+    // leave Cat 500 she may stake, with the 5,000 tip on top: a 1,000 stake her piggy bank covers only with the tip
+    const own0 = (await api.cat.community.hogbucks.myBets()).wagerable
+    if (own0 !== 500) sql(`insert into public.hogbucks_ledger (user_id, kind, amount, ref) values ('${uid.cat}', 'adjust', ${500 - own0}, 'live:trim:${run}')`)
+    expect((await api.cat.community.hogbucks.myBets()).wagerable).toBe(500)
+    expect(await balance('cat')).toBeGreaterThanOrEqual(5_500)
+    await expect(api.cat.community.hogbucks.challenge(uid.ann, 'days', 1000, key())).rejects.toThrow(/can't go on a bet\. You've got 500 you can stake/)
     sql(`update public.hogbucks_wallets set owed = 7 where user_id = '${uid.cat}'`)
     await expect(api.cat.community.hogbucks.challenge(uid.ann, 'days', 10, key())).rejects.toThrow(/owe 7/)
     sql(`update public.hogbucks_wallets set owed = 0 where user_id = '${uid.cat}'`)
