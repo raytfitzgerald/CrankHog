@@ -253,6 +253,19 @@ describe('garminDataLine', () => {
 })
 
 describe('readGarminSummary', () => {
+  it('keeps a leg’s multisport parent, and leaves it out of a summary with none', () => {
+    const leg = { ...g('222', t(8), { type: 'CYCLING' }), parentId: '111' }
+    expect(readGarminSummary(JSON.parse(JSON.stringify(leg)))).toMatchObject({ activityId: '222', parentId: '111' })
+    expect(readGarminSummary(JSON.parse(JSON.stringify(g('223', t(8)))))).not.toHaveProperty('parentId')
+  })
+
+  it('writes a leg again when only its parent changed', () => {
+    const p1 = plan([{ ...g('222', t(8), { type: 'CYCLING' }), parentId: '111' }])
+    const stored = { ...p1.put[0]!, source: 'garmin' as const }
+    expect(plan([{ ...g('222', t(8), { type: 'CYCLING' }), parentId: '111' }], [stored]).counts.unchanged).toBe(1)
+    expect(plan([{ ...g('222', t(8), { type: 'CYCLING' }), parentId: '999' }], [stored]).counts.updated).toBe(1)
+  })
+
   it('reads what the server wrote and refuses anything malformed', () => {
     const ok = g('42', t(7))
     expect(readGarminSummary(JSON.parse(JSON.stringify(ok)))).toEqual(ok)

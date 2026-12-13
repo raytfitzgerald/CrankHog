@@ -32,12 +32,20 @@ export type PaceFrom = { kind: 'intervals'; activityId: string } | { kind: 'garm
 /** Where the server keeps Garmin's file of a ride, under the rider's own storage folder. */
 export const garminFitPath = (activityId: string) => `garmin/${activityId}.fit`
 
-/** Where this past race's ride can come from: intervals.icu when the activity is matched there, else its ride file in the history. */
-export async function paceFrom(race: Pick<PastRace, 'id' | 'from'>): Promise<PaceFrom> {
+/** How long the server keeps Garmin's file of a ride (supabase garmin-oauth `keepRideFile`). */
+const GARMIN_FILE_KEPT_MS = 30 * 86_400_000
+
+/**
+ * Where this past race's ride can come from: Garmin's file while the server keeps it, intervals.icu when the activity
+ * is matched there (a Garmin row keeps the id of the intervals.icu copy it replaced, so an older Garmin race reads from
+ * there), else its ride file in the history.
+ */
+export async function paceFrom(race: Pick<PastRace, 'id' | 'from'>, now = Date.now()): Promise<PaceFrom> {
   if (race.from === 'added') return { kind: 'none' }
   const activity = await db().activities.get(race.id)
+  const garmin = activity?.source === 'garmin' && activity.garminId ? { kind: 'garmin' as const, activityId: activity.garminId, ...(activity.garminParentId ? { parentId: activity.garminParentId } : {}) } : null
+  if (garmin && (!activity!.externalId || now - activity!.startedAt < GARMIN_FILE_KEPT_MS)) return garmin
   if (activity?.externalId) return { kind: 'intervals', activityId: activity.externalId }
-  if (activity?.source === 'garmin' && activity.garminId) return { kind: 'garmin', activityId: activity.garminId, ...(activity.garminParentId ? { parentId: activity.garminParentId } : {}) }
   if (await db().rideStreams.get(race.id)) return { kind: 'fit', rideId: race.id }
   return { kind: 'none' }
 }
@@ -103,12 +111,15 @@ async function recordsFromHistory(rideId: string): Promise<PaceRecord[]> {
   })
 }
 
+/** How long after a Garmin race a missing file is still on its way rather than gone. */
+const GARMIN_FILE_GRACE_MS = 2 * 86_400_000
+
 /**
  * Fetches a past race's ride, sums it by grade and keeps the summary; returns it. Throws with words for the rider when
  * it can't (intervals.icu refusing it, a ride with no heights, the web app without the API key).
  */
 export async function fetchRacePace(race: Pick<PastRace, 'id' | 'from' | 'distanceM'>, now = Date.now()): Promise<PaceProfile> {
-  const from = await paceFrom(race)
+  const from = await paceFrom(race, now)
   if (from.kind === 'none')
     throw new PaceRefused(race.from === 'added' ? 'No ride to read: a race added by hand has only its time. Import its FIT file into your history and it’s found there.' : 'This race’s ride isn’t anywhere CrankHog can read it. Import its FIT file into your history and it’s found there.')
   let bytes: Uint8Array | null = null
@@ -128,8 +139,12 @@ export async function fetchRacePace(race: Pick<PastRace, 'id' | 'from' | 'distan
     let r = await bridge().invoke('cloud.getBlob', { path: garminFitPath(from.activityId) })
     if ((!r.ok || !r.bytes) && from.parentId && r.code !== 'offline') r = await bridge().invoke('cloud.getBlob', { path: garminFitPath(from.parentId) })
     if (!r.ok || !r.bytes) {
-      // gone after its 30 days, or never sent (the ride was before CrankHog took Garmin's files): ask again much later
       if (r.code === 'offline' || r.code === 'rate') throw new PaceHiccup(r.error ?? 'No network', {})
+      // Garmin sends a ride's file a little after its summary: a race of the last two days whose file isn't here yet
+      // is asked for again in hours (the round's own six), not parked for a week
+      const startedAt = (await db().activities.get(race.id))?.startedAt ?? 0
+      if (now - startedAt < GARMIN_FILE_GRACE_MS) throw new Error('Garmin hasn’t sent this ride’s file yet.')
+      // gone after its 30 days, or never sent (the ride was before CrankHog took Garmin's files): ask again much later
       throw new PaceRefused('Garmin’s file of this ride isn’t in your account: CrankHog keeps them 30 days. Import its FIT file into your history and it’s found there.')
     }
     bytes = r.bytes

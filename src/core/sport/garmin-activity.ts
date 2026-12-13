@@ -203,6 +203,7 @@ export interface StoredForGarmin {
   eftpW?: number | null
   indoor?: boolean
   device?: string | null
+  garminParentId?: string
   // what the rider set on it
   label?: string
   effort?: unknown
@@ -249,7 +250,7 @@ export function sameActivity(group: SportGroup, startedAt: number, seconds: numb
   return Math.abs(e.startedAt - startedAt) < SAME_ACTIVITY_MS
 }
 
-const FIELDS = ['startedAt', 'sport', 'name', 'movingS', 'distanceM', 'avgHr', 'maxHr', 'hrLoad', 'icuLoad', 'group', 'climbM', 'elapsedS', 'avgW', 'npW', 'eftpW', 'indoor', 'device'] as const
+const FIELDS = ['startedAt', 'sport', 'name', 'movingS', 'distanceM', 'avgHr', 'maxHr', 'hrLoad', 'icuLoad', 'group', 'climbM', 'elapsedS', 'avgW', 'npW', 'eftpW', 'indoor', 'device', 'garminParentId'] as const
 
 const unchanged = (stored: StoredForGarmin, next: GarminRow) => FIELDS.every((k) => (stored[k] ?? null) === (next[k] ?? null))
 
