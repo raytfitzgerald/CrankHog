@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { challengeOf, detailsRow, fromSamples, handle, healthRows, keepRideFile, sameSecret, sha256Hex, summaryRow, type Db, type FileStore, type GarminUrls } from './handler'
 
 const SECRET = 'w'.repeat(40)
-const app = { clientId: 'client-1', clientSecret: 'the-secret', callbackUrl: 'https://fn.test/garmin-oauth/callback', doneUrl: 'https://crankhog.test/garmin/', webhookSecret: SECRET }
+const SWEEP = 's'.repeat(40)
+const app = { clientId: 'client-1', clientSecret: 'the-secret', callbackUrl: 'https://fn.test/garmin-oauth/callback', doneUrl: 'https://crankhog.test/garmin/', webhookSecret: SECRET, sweepSecret: SWEEP }
 /** Who's connected here, as garmin_links_of answers: Garmin user → CrankHog user and what they allowed. */
 const ALL = ['ACTIVITY_EXPORT', 'WORKOUT_IMPORT', 'COURSE_IMPORT', 'HEALTH_EXPORT']
 const linksOf = (known: Record<string, { user: string; permissions?: string[] }>) => (args: Record<string, unknown>) =>
@@ -181,6 +182,17 @@ describe('finish', () => {
     expect(calls[0]).toEqual({ fn: 'garmin_finish', args: { p_user: 'user-ray', p_claim_hash: await sha256Hex('ABCDEFGHJK') } })
   })
 
+  it('tells Garmin to stop sending for a sign-in finished from the wrong account, unless someone here has that Garmin account', async () => {
+    const run = async (linked: boolean) => {
+      const { db } = fakeDb({ garmin_finish: 'mismatch', garmin_drop_pending: [{ access: 'parked', linked }] })
+      const g = fakeGarmin(() => new Response(null, { status: 204 }))
+      expect((await handle(post({ op: 'finish', claim: 'ABCDEFGHJK' }), { app, db, urls, fetch: g.fetchImpl })).status).toBe(403)
+      return g.calls.map((c) => [c.init.method, c.url])
+    }
+    expect(await run(false)).toEqual([['DELETE', urls.registration]])
+    expect(await run(true)).toEqual([])
+  })
+
   it('says why it didn’t: another account started it, the Garmin account is someone else’s, or it ran out', async () => {
     const run = async (status: string) => (await handle(post({ op: 'finish', claim: 'ABCDEFGHJK' }), { app, db: fakeDb({ garmin_finish: status }).db })).status
     expect(await run('mismatch')).toBe(403)
@@ -222,7 +234,28 @@ describe('disconnect', () => {
     expect((g.calls[1]!.init.headers as Record<string, string>).authorization).toBe('Bearer a2')
     expect(calls.find((c) => c.fn === 'garmin_save_tokens')!.args).toMatchObject({ p_user: 'user-ray', p_access: 'a2', p_refresh: 'r2' })
     expect(calls.map((c) => c.fn).filter((f) => /lock/.test(f))).toEqual(['garmin_lock_refresh', 'garmin_unlock_refresh'])
+    // the lock is this call's own, and only that is let go
+    const owner = calls.find((c) => c.fn === 'garmin_lock_refresh')!.args.p_owner
+    expect(owner).toMatch(/^[A-Za-z0-9_-]{16}$/)
+    expect(calls.find((c) => c.fn === 'garmin_unlock_refresh')!.args).toEqual({ p_user: 'user-ray', p_owner: owner })
   })
+
+  // the review: a refresh refused because another call (one whose lock ran out) spent the token first wiped the rider
+  it('takes another call’s newer pair when Garmin refuses an old refresh token, rather than giving up on the rider', async () => {
+    let reads = 0
+    const stale = row({ access_expires_at: new Date(NOW + 60_000).toISOString() })
+    const { db } = fakeDb({ garmin_tokens: () => (reads++ < 2 ? [stale] : [row({ access: 'a-new', refresh: 'r-new', access_expires_at: new Date(NOW + 60_000).toISOString() })]), garmin_lock_refresh: true })
+    const g = fakeGarmin((c) => {
+      if (c.url !== urls.token) return new Response(null, { status: 204 })
+      const sent = new URLSearchParams(c.init.body as string).get('refresh_token')
+      return sent === 'r1' ? new Response('', { status: 400 }) : Response.json({ ...tokens, access_token: 'a3', refresh_token: 'r3' })
+    })
+    const res = await handle(post({ op: 'disconnect' }), { app, db, urls, fetch: g.fetchImpl, now: () => NOW })
+    expect(await res.json()).toEqual({ connected: false, garmin: 'removed' })
+    expect(g.calls.filter((c) => c.url === urls.token).map((c) => new URLSearchParams(c.init.body as string).get('refresh_token'))).toEqual(['r1', 'r-new'])
+    expect((g.calls.at(-1)!.init.headers as Record<string, string>).authorization).toBe('Bearer a3')
+  })
+
 
   it('waits for another call’s refresh rather than spend the same refresh token twice', async () => {
     let reads = 0
@@ -331,6 +364,13 @@ describe('webhook', () => {
     const { db, calls } = fakeDb({ ...known, garmin_tokens: [{ garmin_user_id: 'g-user-1', access: 'a', refresh: 'r', access_expires_at: new Date(Date.now() + 3_600_000).toISOString(), refresh_expires_at: null }] })
     await handle(push({ deregistrations: [{ userId: 'g-user-1' }] }), { app, db, fetch: fakeGarmin(() => new Response('', { status: 503 })).fetchImpl })
     expect(calls.map((c) => c.fn)).not.toContain('garmin_deregister')
+    // and marks it, so the daily sweep asks again (a real deregistration brings no second push)
+    expect(calls.find((c) => c.fn === 'garmin_mark_check')!.args).toEqual({ p_garmin_user: 'g-user-1' })
+  })
+
+  it('leaves out one malformed health summary, never the rest of the push', () => {
+    const rows = healthRows({ hrv: [{ userId: 'g1', calendarDate: '2026-12-12', get lastNightAvg() { throw new Error('bad') } }, { userId: 'g1', calendarDate: '2026-12-11', lastNightAvg: 40 }] })
+    expect(rows.get('g1')).toEqual([{ day: '2026-12-11', hrv: 40 }])
   })
 })
 
@@ -383,15 +423,38 @@ describe('workouts to Garmin', () => {
     })
     const res = await handle(post({ op: 'sendWorkout', workout, date: '2026-12-20', replace: 41 }), { app, db, urls, fetch: g.fetchImpl, now: () => NOW })
     expect(await res.json()).toEqual({ workoutId: 42, scheduleId: 7001 })
+    // the new copy goes on its day first, and only then does the old one go: a refusal leaves the old one in place
     expect(g.calls.map((c) => [c.init.method, c.url])).toEqual([
-      ['DELETE', `${urls.workout}/41`],
       ['POST', urls.workoutCreate],
       ['POST', urls.schedule],
+      ['DELETE', `${urls.workout}/41`],
     ])
     // Garmin's own ids never go with a new workout
-    expect(JSON.parse(g.calls[1]!.init.body as string)).toEqual({ workoutName: 'Sweet spot', sport: 'CYCLING', segments: workout.segments })
-    expect(JSON.parse(g.calls[2]!.init.body as string)).toEqual({ workoutId: 42, date: '2026-12-20' })
-    expect((g.calls[1]!.init.headers as Record<string, string>).authorization).toBe('Bearer a1')
+    expect(JSON.parse(g.calls[0]!.init.body as string)).toEqual({ workoutName: 'Sweet spot', sport: 'CYCLING', segments: workout.segments })
+    expect(JSON.parse(g.calls[1]!.init.body as string)).toEqual({ workoutId: 42, date: '2026-12-20' })
+    expect((g.calls[0]!.init.headers as Record<string, string>).authorization).toBe('Bearer a1')
+  })
+
+  it('keeps the copy before when Garmin refuses the new one', async () => {
+    const { db } = fakeDb({ garmin_tokens: tokenRow })
+    const g = fakeGarmin((c) => (c.url === urls.workoutCreate ? new Response('', { status: 500 }) : new Response(null, { status: 204 })))
+    await handle(post({ op: 'sendWorkout', workout, date: '2026-12-20', replace: 41 }), { app, db, urls, fetch: g.fetchImpl, now: () => NOW })
+    expect(g.calls.map((c) => c.url)).toEqual([urls.workoutCreate])
+  })
+
+  // the review: two devices sending the same session in the same second each made one
+  it('sends a key once at a time: a second send waits for the first, then gives up rather than make a second copy', async () => {
+    const { db, calls } = fakeDb({ garmin_tokens: tokenRow, garmin_claim_workout: false })
+    const g = fakeGarmin(() => Response.json({ workoutId: 42 }))
+    const res = await handle(post({ op: 'sendWorkout', workout, date: '2026-12-20', key: 'e1' }), { app, db, urls, fetch: g.fetchImpl, now: () => NOW, sleep: instant })
+    expect(res.status).toBe(409)
+    expect(g.calls).toEqual([])
+    expect(calls.filter((c) => c.fn === 'garmin_claim_workout')).toHaveLength(20)
+    const free = fakeDb({ garmin_tokens: tokenRow, garmin_claim_workout: true, garmin_workout_of: 555 })
+    const g2 = fakeGarmin((c) => (c.url === urls.workoutCreate ? Response.json({ workoutId: 42 }) : c.url === urls.schedule ? Response.json({ scheduleId: 1 }) : new Response(null, { status: 204 })))
+    await handle(post({ op: 'sendWorkout', workout, date: '2026-12-20', key: 'e1' }), { app, db: free.db, urls, fetch: g2.fetchImpl, now: () => NOW, sleep: instant })
+    expect(free.calls.map((c) => c.fn).filter((f) => /workout/.test(f))).toEqual(['garmin_claim_workout', 'garmin_workout_of', 'garmin_set_workout', 'garmin_release_workout'])
+    expect(g2.calls.at(-1)).toMatchObject({ url: `${urls.workout}/555` })
   })
 
   it('says so when the rider didn’t allow workouts, or isn’t connected', async () => {
@@ -501,6 +564,22 @@ describe('ride files', () => {
     expect(calls.find((c) => c.fn === 'garmin_file_kept')!.args).toEqual({ p_user: UID, p_path: `${UID}/garmin/9.fit` })
   })
 
+  it('lists a file before storing it, and unlists it when Storage refuses it', async () => {
+    const order: string[] = []
+    const files: FileStore = {
+      put: async () => {
+        order.push('put')
+        throw new Error('storage down')
+      },
+      list: async () => [],
+      remove: async () => undefined,
+    }
+    const { db, calls } = fakeDb({ ...connected(), garmin_file_kept: () => void order.push('kept') })
+    await keepRideFile(push(), { app, db, files, fetch: fakeGarmin(() => new Response(new Uint8Array([1]))).fetchImpl, now: () => NOW2 })
+    expect(order).toEqual(['kept', 'put'])
+    expect(calls.find((c) => c.fn === 'garmin_files_gone')!.args).toEqual({ p_paths: [`${UID}/garmin/9.fit`] })
+  })
+
   it('leaves runs, indoor rides, manual entries, links off Garmin’s API host, and a rider without the activities permission', async () => {
     const g = fakeGarmin(() => new Response(new Uint8Array([1])))
     const s = store()
@@ -562,17 +641,32 @@ describe('ride files', () => {
 })
 
 describe('the daily sweep', () => {
-  const sweepReq = (secret = SECRET) => new Request(`https://fn.test/garmin-oauth/sweep/${secret}`, { method: 'POST', body: '{}' })
+  const sweepReq = (secret = SWEEP) => new Request(`https://fn.test/garmin-oauth/sweep/${secret}`, { method: 'POST', body: '{}' })
   it('deletes the files due (past 30 days, or a rider no longer connected) and old sign-ins, at the secret URL only', async () => {
     const removed: string[][] = []
     const files: FileStore = { put: async () => undefined, list: async () => [], remove: async (p) => void removed.push([...p]) }
     const due = [{ path: '11111111-1111-1111-1111-111111111111/garmin/9.fit' }, { path: '../escape.fit' }]
     const { db, calls } = fakeDb({ garmin_files_due: due })
     expect((await handle(sweepReq('nope'.repeat(10)), { app, db, files })).status).toBe(404)
+    // the webhook's secret, which Garmin holds, never runs the sweep
+    expect((await handle(sweepReq(SECRET), { app, db, files })).status).toBe(404)
     expect(calls).toEqual([])
     const res = await handle(sweepReq(), { app, db, files })
-    expect(await res.json()).toEqual({ removed: 1 })
+    expect(await res.json()).toEqual({ removed: 1, checked: 0 })
     expect(removed).toEqual([['11111111-1111-1111-1111-111111111111/garmin/9.fit']])
-    expect(calls.map((c) => c.fn)).toEqual(['garmin_files_due', 'garmin_files_gone', 'garmin_prune'])
+    expect(calls.map((c) => c.fn)).toEqual(['garmin_files_due', 'garmin_files_gone', 'garmin_prune', 'garmin_checks_due'])
+  })
+
+  it('tells Garmin to stop sending for sign-ins left unfinished, and asks again about riders it couldn’t reach', async () => {
+    const row = [{ garmin_user_id: 'g1', access: 'a-ray', refresh: 'r', access_expires_at: new Date(Date.now() + 3_600_000).toISOString(), refresh_expires_at: null }]
+    const { db, calls } = fakeDb({ garmin_files_due: [], garmin_prune: [{ access: 'parked-1' }, { access: null }], garmin_checks_due: [{ garmin_user_id: 'g1', user_id: 'user-ray', permissions: ALL }], garmin_tokens: row })
+    const g = fakeGarmin((c) => (c.url === urls.permissions ? Response.json({ permissions: ['ACTIVITY_EXPORT'] }) : new Response(null, { status: 204 })))
+    const res = await handle(sweepReq(), { app, db, urls, fetch: g.fetchImpl })
+    expect(await res.json()).toEqual({ removed: 0, checked: 1 })
+    expect(g.calls.map((c) => [c.init.method ?? 'GET', c.url, (c.init.headers as Record<string, string>).authorization])).toEqual([
+      ['DELETE', urls.registration, 'Bearer parked-1'],
+      ['GET', urls.permissions, 'Bearer a-ray'],
+    ])
+    expect(calls.find((c) => c.fn === 'garmin_set_permissions')!.args).toEqual({ p_garmin_user: 'g1', p_permissions: ['ACTIVITY_EXPORT'] })
   })
 })

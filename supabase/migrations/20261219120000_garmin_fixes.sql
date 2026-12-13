@@ -6,8 +6,12 @@
 --   the app then asks to finish under its own session (garmin_finish), and the account links only when
 --   that session is the one that started it. A consent link sent to someone else can't link their Garmin
 --   to the sender's CrankHog.
--- - Refreshes take turns: a per-rider lock (garmin_lock_refresh), so two calls never spend the same
---   rotating refresh token.
+-- - Refreshes take turns: a per-rider lock with an owner (garmin_lock_refresh), so two calls never spend the
+--   same rotating refresh token, and one caller never lets go of another's lock.
+-- - A deregistration or permission change Garmin couldn't be asked about is marked (check_due_at), and the
+--   daily sweep asks again until it can.
+-- - A sign-in dropped (finished from another account, or left unfinished) tells Garmin to stop sending for a
+--   Garmin account nobody here linked (garmin_drop_pending, garmin_prune hand the function the token).
 -- - One look-up a push for every Garmin user it names (garmin_links_of), with what each allowed and when
 --   they connected; nothing from before connecting is kept, activities or health.
 -- - Switching to another Garmin account drops the old one's health too, and says so ('switched').
@@ -43,12 +47,37 @@ create trigger garmin_pending_after_delete
   after delete on public.garmin_pending
   for each row execute function public.garmin_pending_after_delete();
 
--- Sign-ins over an hour old go (finished or not).
+-- Sign-ins over an hour old go (finished or not). Returns the parked tokens of those whose Garmin account nobody here
+-- linked, so the function can tell Garmin to stop sending for it (the daily sweep calls this).
 create function public.garmin_prune()
-returns void
-language sql security definer set search_path = '' as $$
+returns table (access text)
+language plpgsql security definer set search_path = '' as $$
+begin
+  return query
+    select (select s.decrypted_secret from vault.decrypted_secrets s where s.name = 'garmin/pending/' || p.state || '/access')
+      from public.garmin_pending p
+     where p.created_at < now() - interval '1 hour' and p.parked_at is not null
+       and not exists (select 1 from public.garmin_links l where l.garmin_user_id = p.garmin_user_id);
   delete from public.garmin_pending where created_at < now() - interval '1 hour';
-$$;
+end $$;
+
+-- A sign-in finished from another CrankHog account ('mismatch'): it goes, with its parked token and whether a CrankHog
+-- account here has that Garmin account (if not, the function tells Garmin to stop sending for it).
+create function public.garmin_drop_pending(p_claim_hash text)
+returns table (access text, linked boolean)
+language plpgsql security definer set search_path = '' as $$
+declare
+  p public.garmin_pending%rowtype;
+begin
+  select * into p from public.garmin_pending where claim_hash = p_claim_hash for update;
+  if not found then
+    return;
+  end if;
+  access := (select s.decrypted_secret from vault.decrypted_secrets s where s.name = 'garmin/pending/' || p.state || '/access');
+  linked := exists (select 1 from public.garmin_links l where l.garmin_user_id = p.garmin_user_id);
+  delete from public.garmin_pending where state = p.state;
+  return next;
+end $$;
 
 drop function public.garmin_begin(uuid, text, text);
 
@@ -58,7 +87,8 @@ create function public.garmin_begin(p_user uuid, p_state text, p_verifier text, 
 returns text
 language plpgsql security definer set search_path = '' as $$
 begin
-  perform public.garmin_prune();
+  -- old unfinished ones that never reached Garmin go here; parked ones wait for the sweep, which tells Garmin
+  delete from public.garmin_pending where created_at < now() - interval '1 hour' and parked_at is null;
   if (select count(*) from public.garmin_pending where user_id = p_user) >= 10 then
     return 'too-many';
   end if;
@@ -119,7 +149,7 @@ begin
     return 'expired';
   end if;
   if p.user_id <> p_user then
-    delete from public.garmin_pending where state = p.state;
+    -- left for garmin_drop_pending, which hands the function its token to tell Garmin
     return 'mismatch';
   end if;
   if exists (select 1 from public.garmin_links where garmin_user_id = p.garmin_user_id and user_id <> p_user) then
@@ -159,24 +189,69 @@ drop function public.garmin_link(uuid, text, text[], text, text, timestamptz, ti
 
 -- Refreshes take turns ---------------------------------------------------------------------------
 
-alter table public.garmin_links add column refresh_lock_until timestamptz;
+alter table public.garmin_links
+  add column refresh_lock_until timestamptz,
+  add column refresh_lock_owner text,
+  -- Garmin couldn't be asked about a deregistration or permission change: the daily sweep asks again
+  add column check_due_at timestamptz;
 
--- The rider's refresh to do, for up to `p_seconds`: false while another call holds it.
-create function public.garmin_lock_refresh(p_user uuid, p_seconds integer)
+-- The rider's refresh to do, for up to `p_seconds`, as `p_owner`: false while another call holds it.
+create function public.garmin_lock_refresh(p_user uuid, p_seconds integer, p_owner text)
 returns boolean
 language plpgsql security definer set search_path = '' as $$
 begin
   update public.garmin_links
-     set refresh_lock_until = now() + make_interval(secs => least(greatest(p_seconds, 1), 120))
+     set refresh_lock_until = now() + make_interval(secs => least(greatest(p_seconds, 1), 120)), refresh_lock_owner = p_owner
    where user_id = p_user and (refresh_lock_until is null or refresh_lock_until < now());
   return found;
 end $$;
 
-create function public.garmin_unlock_refresh(p_user uuid)
+-- Lets the lock go, only if it's still this owner's (one that ran out may be another caller's now).
+create function public.garmin_unlock_refresh(p_user uuid, p_owner text)
 returns void
 language sql security definer set search_path = '' as $$
-  update public.garmin_links set refresh_lock_until = null where user_id = p_user;
+  update public.garmin_links set refresh_lock_until = null, refresh_lock_owner = null where user_id = p_user and refresh_lock_owner = p_owner;
 $$;
+
+create function public.garmin_mark_check(p_garmin_user text)
+returns void
+language sql security definer set search_path = '' as $$
+  update public.garmin_links set check_due_at = coalesce(check_due_at, now()) where garmin_user_id = p_garmin_user;
+$$;
+
+-- Riders to ask Garmin about again, oldest first.
+create function public.garmin_checks_due(p_limit integer)
+returns table (garmin_user_id text, user_id uuid, permissions text[])
+language sql stable security definer set search_path = '' as $$
+  select l.garmin_user_id, l.user_id, l.permissions
+    from public.garmin_links l
+   where l.check_due_at is not null
+   order by l.check_due_at
+   limit least(greatest(p_limit, 1), 200);
+$$;
+
+-- A permission change as before (*_garmin_health.sql), and Garmin's answer clears a check the sweep was due to make.
+create or replace function public.garmin_set_permissions(p_garmin_user text, p_permissions text[])
+returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  uid uuid;
+  perms text[] := coalesce(p_permissions, '{}');
+begin
+  update public.garmin_links
+     set permissions = perms, check_due_at = null, updated_at = now()
+   where garmin_user_id = p_garmin_user
+  returning user_id into uid;
+  if uid is null then
+    return;
+  end if;
+  if not ('ACTIVITY_EXPORT' = any (perms)) then
+    perform public.garmin_drop_activities(uid);
+  end if;
+  if not ('HEALTH_EXPORT' = any (perms)) then
+    perform public.garmin_drop_health(uid);
+  end if;
+end $$;
 
 -- Pushes -------------------------------------------------------------------------------------------
 
@@ -265,8 +340,8 @@ begin
          changed_at = greatest(now(), changed_at + interval '1 millisecond'), device_id = 'garmin-connect'
    where user_id = p_user and not deleted
      and (kind = 'db:garminActivities' or (kind = 'db:activities' and key like 'garmin-%'));
-  -- the totals friends saw (core/community/activity.ts names them "… · Garmin …"; intervals.icu's never are)
-  delete from public.activities where user_id = p_user and kind = 'synced' and name like '% · Garmin%';
+  -- the totals friends saw, found by their ride id (core/community/activity.ts GARMIN_RIDE_PREFIX), never their name
+  delete from public.activities where user_id = p_user and kind = 'synced' and ride_id like 'garmin-%';
 end $$;
 
 -- Workouts sent ------------------------------------------------------------------------------------
@@ -274,10 +349,14 @@ end $$;
 -- The Garmin workout each thing the rider sent is there as (`key`: a calendar entry's id, or a multisport
 -- day's ids), so sending it again replaces it, whichever device sends.
 create table public.garmin_workouts (
-  user_id    uuid    not null references auth.users (id) on delete cascade,
-  key        text    not null check (char_length(key) between 1 and 400),
-  workout_id bigint  not null,
-  sent_at    timestamptz not null default now(),
+  user_id       uuid    not null references auth.users (id) on delete cascade,
+  key           text    not null check (char_length(key) between 1 and 400),
+  -- null while a first send of the key is under way
+  workout_id    bigint,
+  sent_at       timestamptz not null default now(),
+  -- one send of a key at a time (garmin_claim_workout): who, and until when at most
+  sender        text,
+  sending_until timestamptz,
   primary key (user_id, key)
 );
 
@@ -296,11 +375,35 @@ returns void
 language plpgsql security definer set search_path = '' as $$
 begin
   if p_workout is null then
-    delete from public.garmin_workouts where user_id = p_user and key = p_key;
+    delete from public.garmin_workouts where user_id = p_user and key = p_key and sender is null;
+    update public.garmin_workouts set workout_id = null where user_id = p_user and key = p_key;
   else
     insert into public.garmin_workouts (user_id, key, workout_id) values (p_user, p_key, p_workout)
     on conflict (user_id, key) do update set workout_id = excluded.workout_id, sent_at = now();
   end if;
+end $$;
+
+-- This send of the key, for up to `p_seconds`: false while another send of it is under way (two devices in one second).
+create function public.garmin_claim_workout(p_user uuid, p_key text, p_sender text, p_seconds integer)
+returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare
+  until timestamptz := now() + make_interval(secs => least(greatest(p_seconds, 1), 120));
+begin
+  insert into public.garmin_workouts as w (user_id, key, workout_id, sender, sending_until)
+  values (p_user, p_key, null, p_sender, until)
+  on conflict (user_id, key) do update set sender = excluded.sender, sending_until = excluded.sending_until
+    where w.sending_until is null or w.sending_until < now();
+  return found;
+end $$;
+
+-- The send is over: the key is free again (and forgotten if nothing came of it).
+create function public.garmin_release_workout(p_user uuid, p_key text, p_sender text)
+returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  delete from public.garmin_workouts where user_id = p_user and key = p_key and sender = p_sender and workout_id is null;
+  update public.garmin_workouts set sender = null, sending_until = null where user_id = p_user and key = p_key and sender = p_sender;
 end $$;
 
 -- Ride files ---------------------------------------------------------------------------------------
@@ -391,8 +494,14 @@ revoke execute on function public.garmin_begin(uuid, text, text, integer) from p
 revoke execute on function public.garmin_take(text) from public, anon, authenticated;
 revoke execute on function public.garmin_park(text, text, text[], text, text, text, timestamptz, timestamptz) from public, anon, authenticated;
 revoke execute on function public.garmin_finish(uuid, text) from public, anon, authenticated;
-revoke execute on function public.garmin_lock_refresh(uuid, integer) from public, anon, authenticated;
-revoke execute on function public.garmin_unlock_refresh(uuid) from public, anon, authenticated;
+revoke execute on function public.garmin_drop_pending(text) from public, anon, authenticated;
+revoke execute on function public.garmin_lock_refresh(uuid, integer, text) from public, anon, authenticated;
+revoke execute on function public.garmin_unlock_refresh(uuid, text) from public, anon, authenticated;
+revoke execute on function public.garmin_mark_check(text) from public, anon, authenticated;
+revoke execute on function public.garmin_checks_due(integer) from public, anon, authenticated;
+revoke execute on function public.garmin_set_permissions(text, text[]) from public, anon, authenticated;
+revoke execute on function public.garmin_claim_workout(uuid, text, text, integer) from public, anon, authenticated;
+revoke execute on function public.garmin_release_workout(uuid, text, text) from public, anon, authenticated;
 revoke execute on function public.garmin_links_of(text[]) from public, anon, authenticated;
 revoke execute on function public.garmin_put_activities(text, jsonb) from public, anon, authenticated;
 revoke execute on function public.garmin_put_health(text, jsonb) from public, anon, authenticated;
@@ -410,8 +519,14 @@ grant execute on function public.garmin_begin(uuid, text, text, integer) to serv
 grant execute on function public.garmin_take(text) to service_role;
 grant execute on function public.garmin_park(text, text, text[], text, text, text, timestamptz, timestamptz) to service_role;
 grant execute on function public.garmin_finish(uuid, text) to service_role;
-grant execute on function public.garmin_lock_refresh(uuid, integer) to service_role;
-grant execute on function public.garmin_unlock_refresh(uuid) to service_role;
+grant execute on function public.garmin_drop_pending(text) to service_role;
+grant execute on function public.garmin_lock_refresh(uuid, integer, text) to service_role;
+grant execute on function public.garmin_unlock_refresh(uuid, text) to service_role;
+grant execute on function public.garmin_mark_check(text) to service_role;
+grant execute on function public.garmin_checks_due(integer) to service_role;
+grant execute on function public.garmin_set_permissions(text, text[]) to service_role;
+grant execute on function public.garmin_claim_workout(uuid, text, text, integer) to service_role;
+grant execute on function public.garmin_release_workout(uuid, text, text) to service_role;
 grant execute on function public.garmin_links_of(text[]) to service_role;
 grant execute on function public.garmin_put_activities(text, jsonb) to service_role;
 grant execute on function public.garmin_put_health(text, jsonb) to service_role;
