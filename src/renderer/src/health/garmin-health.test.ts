@@ -22,12 +22,14 @@ beforeEach(async () => {
   await db().open()
   invoke.mockReset()
   window.crankhog = { invoke, on: () => () => undefined, send: () => undefined } as unknown as CrankHogBridge
-  settingsStore.setState({ garmin: { autoSend: false, weight: true } } as never)
+  settingsStore.setState({ garmin: { weight: true } } as never)
 })
 
 describe('syncGarminWeight', () => {
   // each case asks for a different "now", so the ten-minute read cache never carries one case's days into another
-  it('makes the newest Garmin weigh-in the rider’s weight, once', async () => {
+  it('updates the rider’s weight from the newest Garmin weigh-in, once', async () => {
+    // a weight the rider set before (the profile's row from long ago, so it's in force at NOW)
+    await db().profile.add({ from: 0, weightKg: 78 } as never)
     account([{ day: '2026-12-10', data: { weightKg: 76.2 } }, { day: '2026-12-11', data: { weightKg: 75.45 } }])
     expect(await syncGarminWeight(NOW)).toBe(75.5)
     expect((await currentProfile())?.weightKg).toBe(75.5)
@@ -35,11 +37,18 @@ describe('syncGarminWeight', () => {
     expect(await syncGarminWeight(NOW + 1)).toBeNull()
   })
 
+  // the review: a weigh-in must never become a rider's first weight (a crew race line waits for one) without them knowing
+  it('never sets a first weight', async () => {
+    account([{ day: '2026-12-11', data: { weightKg: 75 } }])
+    expect(await syncGarminWeight(NOW + 3 * 86_400_000)).toBeNull()
+    expect(await currentProfile()).toBeNull()
+  })
+
   it('leaves the weight alone while the switch is off, or without Health shared', async () => {
     account([{ day: '2026-12-11', data: { weightKg: 75 } }])
-    settingsStore.setState({ garmin: { autoSend: false, weight: false } } as never)
+    settingsStore.setState({ garmin: { weight: false } } as never)
     expect(await syncGarminWeight(NOW + 86_400_000)).toBeNull()
-    settingsStore.setState({ garmin: { autoSend: false, weight: true } } as never)
+    settingsStore.setState({ garmin: { weight: true } } as never)
     account([{ day: '2026-12-11', data: { weightKg: 75 } }], ['ACTIVITY_EXPORT'])
     expect(await syncGarminWeight(NOW + 2 * 86_400_000)).toBeNull()
     expect(await currentProfile()).toBeNull()

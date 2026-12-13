@@ -898,7 +898,7 @@ async function runSweep(deps: Deps): Promise<{ removed: number; checked: number 
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
 /** The Health API's summaries a push may carry. */
-const HEALTH_LISTS = ['dailies', 'sleeps', 'hrv', 'userMetrics']
+const HEALTH_LISTS = ['dailies', 'sleeps', 'hrv', 'userMetrics', 'bodyComps', 'bloodPressures', 'pulseox', 'allDayRespiration', 'skinTemp', 'nutrition', 'hydration']
 
 /**
  * The few numbers a day CrankHog keeps of Garmin's health summaries (core/health/readiness.ts `HealthDay`), by

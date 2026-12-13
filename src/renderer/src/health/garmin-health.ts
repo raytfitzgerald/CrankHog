@@ -63,13 +63,16 @@ export const GARMIN_WEIGHT_KEY = 'garmin.weight.day'
  */
 export async function syncGarminWeight(now = Date.now()): Promise<number | null> {
   if (!settingsStore.getState().garmin.weight) return null
+  // only ever updates a weight the rider set: a weigh-in never becomes their first one (the one a crew race line waits
+  // for, among other things) without them knowing
+  const cur = await currentProfile(now)
+  if (cur?.weightKg === undefined || cur.weightKg === null) return null
   const w = latestWeight(await garminHealthDays(now))
   if (!w) return null
   const done = (await db().kv.get(GARMIN_WEIGHT_KEY))?.value
   if (typeof done === 'string' && done >= w.day) return null
   await db().kv.put({ key: GARMIN_WEIGHT_KEY, value: w.day })
-  const cur = await currentProfile(now)
-  if (cur?.weightKg !== undefined && Math.abs(cur.weightKg - w.weightKg) < 0.05) return null
+  if (Math.abs(cur.weightKg - w.weightKg) < 0.05) return null
   await updateProfile({ weightKg: w.weightKg })
   return w.weightKg
 }

@@ -234,7 +234,7 @@ export function GarminSection() {
               {status.permissions.includes('HEALTH_EXPORT') ? 'Shared by Garmin.' : 'Not shared: turn on Health for CrankHog in Garmin Connect, under Connected apps.'}
             </p>
           </Field>
-          <Field label="Weight from Garmin" hint="A weigh-in on a Garmin Index scale, or one typed into Garmin Connect, becomes your weight here, for W/kg and how fast you climb.">
+          <Field label="Weight from Garmin" hint="A newer weigh-in on a Garmin Index scale, or one typed into Garmin Connect, updates the weight you set in Athlete & FTP, for W/kg and how fast you climb. It never sets a first weight for you.">
             <Switch checked={weightFromGarmin} onChange={(v) => void patchSettings({ garmin: { weight: v } })} label={weightFromGarmin ? 'On' : 'Off'} />
           </Field>
           <Field
