@@ -15,7 +15,8 @@ import { clamp, mod } from './noise'
 import { riderOf, type Look } from '../wardrobe'
 import { Canvas, H, OX, OY, PART, W, type Kit } from './sprite-parts'
 import * as Wd from './sprites-wardrobe'
-import { SHOP_SPRITES } from './sprites-shop'
+import { SHOP_SPRITES, type Skeleton } from './sprites-shop'
+import { rocketPack } from './sprites-shop-more'
 
 export type CastKind = 'rider' | 'coach' | 'hog' | 'ghost'
 export const CAST_KINDS: readonly CastKind[] = ['rider', 'coach', 'hog', 'ghost']
@@ -151,7 +152,53 @@ function kit(k: SpriteKey): Kit {
     const { jersey, shade } = coachJersey(k.jerseyHue ?? 40)
     return { ...BASE, jersey, jerseyShade: shade, skin: hex('#a8754f'), skinFar: hex('#865a3a'), shoe: hex('#f2f6fb'), frame: hex('#2a2f3c'), frameFar: hex('#1b1f29'), helmet: hex('#1a2034'), stripe: jersey, head: 'human' }
   }
+  return hogKit()
+}
+
+/** Sir Loin's colours: his hide, his shade, the cap in the accent with the sprinter's stripe (and the rickshaw's passenger's). */
+export function hogKit(): Kit {
   return { ...BASE, jersey: hex(BRAND.hog), jerseyShade: hex(BRAND.hogShade), skin: hex(BRAND.hog), skinFar: hex(BRAND.hogShade), shoe: hex('#4a2e36'), frame: hex(BRAND.board), frameFar: hex('#a9b4c4'), helmet: hex(BRAND.azure), stripe: hex(BRAND.sprinter), head: 'hog' }
+}
+
+/**
+ * Sir Loin's head at (X, Y), square to the screen, before the outline: the snout low at mouth height and its nose, the
+ * cap over the crown with its peak forward and its stripes, the ear flopped forward, the tusk up in clear air.
+ */
+export function hogHead(body: Canvas, X: number, Y: number, K: Kit): void {
+  const hr = 6
+  body.disc(X, Y, hr, K.skin)
+  // the snout, low at mouth height, and the nose on the end of it
+  body.rect(X + 3, Y + 1, 6, 4, K.skin, PART.snout)
+  body.rect(X + 9, Y + 1, 2, 4, K.skinFar, PART.snout)
+  body.rect(X - 3, Y + hr - 1, 6, 1, K.skinFar)
+  // the cap over the crown, its peak forward
+  for (let dy = -Math.ceil(hr + 1); dy <= -2; dy++) {
+    const q = (hr + 0.6) * (hr + 0.6) - dy * dy
+    if (q < 0) continue
+    const w = Math.round(Math.sqrt(q))
+    body.rect(X - w, Y + dy, 2 * w + 1, 1, K.helmet)
+  }
+  body.rect(X + hr - 1, Y - 3, 4, 1, K.helmet)
+  body.rect(X - 6, Y - 3, 12, 1, K.stripe)
+  body.rect(X - 5, Y - 4, 10, 1, hex(BRAND.board))
+  // the ear, flopped forward over the cap
+  body.rect(X - 4, Y - 6, 3, 1, K.skinFar)
+  body.rect(X - 3, Y - 5, 3, 1, K.skinFar)
+  body.rect(X - 2, Y - 4, 3, 1, K.skinFar)
+  // the tusk, up from the jaw into clear air: a row of air between it and the snout
+  body.rect(X + 7, Y - 2, 1, 2, hex(BRAND.tusk), PART.tusk)
+  body.dot(X + 8, Y - 3, hex(BRAND.tusk), PART.tusk)
+}
+
+/** Sir Loin's face after the outline, so it stays crisp: a heavy lid, flat across the eye; a monocle glint and its cord. */
+export function hogFace(body: Canvas, X: number, Y: number): void {
+  body.rect(X + 1, Y - 1, 4, 1, NIGHT)
+  body.rect(X + 2, Y, 2, 1, NIGHT)
+  body.dot(X + 4, Y, hex(BRAND.board))
+  body.dot(X + 1, Y + 2, NIGHT)
+  body.dot(X, Y + 3, NIGHT)
+  body.dot(X + 10, Y + 2, NIGHT, PART.snout)
+  body.dot(X + 10, Y + 4, NIGHT, PART.snout)
 }
 
 export function rasterSprite(key: SpriteKey): Sprite {
@@ -173,7 +220,10 @@ export function rasterSprite(key: SpriteKey): Sprite {
   let hip: Vec
   let shoulder: Vec
   let head: Vec
-  if (shop && look) ({ hip, shoulder, head } = shop({ key, look, K, P, body, wheels }))
+  // what a shop bike adds after the outline (Sir Loin's face in the rickshaw), and how far it's spun round (the chair)
+  let details: Skeleton['details']
+  let turn: Skeleton['turn']
+  if (shop && look) ({ hip, shoulder, head, details, turn } = shop({ key, look, K, P, body, wheels }))
   else {
     // wheels, spokes turning in quarter turns
     const r = 7
@@ -237,6 +287,8 @@ export function rasterSprite(key: SpriteKey): Sprite {
       Wd.bars(pen, look.bike, K.frameFar)
       Wd.lugs(pen, look.bike, [seatTop, headTop, headBot])
       if (look.bike.frame === 'chariot') Wd.chariot(pen, look.bike)
+      // the rocket bike is a road bike with a rocket on a rack over the back wheel (its flame is an extra: extras/bikes.ts)
+      if (look.bike.frame === 'rocket') rocketPack(pen, look.bike)
     } else {
       L([9, -20], [12, -20], K.frameFar, 1)
       L([12, -20], [12, -17], K.frameFar, 1)
@@ -290,31 +342,7 @@ export function rasterSprite(key: SpriteKey): Sprite {
       body.rect(Math.round(X + hr), Y - 2, 2, 1, K.helmet)
     }
     if (look) Wd.helmet(body, look.helmet, X, Y, key.spoke)
-  } else {
-    const hr = 6
-    body.disc(X, Y, hr, K.skin)
-    // the snout, low at mouth height, and the nose on the end of it
-    body.rect(X + 3, Y + 1, 6, 4, K.skin, PART.snout)
-    body.rect(X + 9, Y + 1, 2, 4, K.skinFar, PART.snout)
-    body.rect(X - 3, Y + hr - 1, 6, 1, K.skinFar)
-    // the cap over the crown, its peak forward
-    for (let dy = -Math.ceil(hr + 1); dy <= -2; dy++) {
-      const q = (hr + 0.6) * (hr + 0.6) - dy * dy
-      if (q < 0) continue
-      const w = Math.round(Math.sqrt(q))
-      body.rect(X - w, Y + dy, 2 * w + 1, 1, K.helmet)
-    }
-    body.rect(X + hr - 1, Y - 3, 4, 1, K.helmet)
-    body.rect(X - 6, Y - 3, 12, 1, K.stripe)
-    body.rect(X - 5, Y - 4, 10, 1, hex(BRAND.board))
-    // the ear, flopped forward over the cap
-    body.rect(X - 4, Y - 6, 3, 1, K.skinFar)
-    body.rect(X - 3, Y - 5, 3, 1, K.skinFar)
-    body.rect(X - 2, Y - 4, 3, 1, K.skinFar)
-    // the tusk, up from the jaw into clear air: a row of air between it and the snout
-    body.rect(X + 7, Y - 2, 1, 2, hex(BRAND.tusk), PART.tusk)
-    body.dot(X + 8, Y - 3, hex(BRAND.tusk), PART.tusk)
-  }
+  } else hogHead(body, X, Y, K)
 
   if (dressed) {
     // the canvas pixel's centre back to rider space, untilted
@@ -335,16 +363,8 @@ export function rasterSprite(key: SpriteKey): Sprite {
   } else if (K.head === 'human') {
     body.rect(X - 2, Y - 4, 3, 1, K.stripe)
     body.rect(X + 1, Y, 3, 1, NIGHT)
-  } else {
-    // a heavy lid, flat across the eye; a monocle glint and its cord
-    body.rect(X + 1, Y - 1, 4, 1, NIGHT)
-    body.rect(X + 2, Y, 2, 1, NIGHT)
-    body.dot(X + 4, Y, hex(BRAND.board))
-    body.dot(X + 1, Y + 2, NIGHT)
-    body.dot(X, Y + 3, NIGHT)
-    body.dot(X + 10, Y + 2, NIGHT, PART.snout)
-    body.dot(X + 10, Y + 4, NIGHT, PART.snout)
-  }
+  } else hogFace(body, X, Y)
+  details?.(body)
 
   const px = new Uint32Array(W * H)
   const part = new Uint8Array(W * H)
@@ -359,6 +379,7 @@ export function rasterSprite(key: SpriteKey): Sprite {
       part[i] = PART.wheel
     }
   }
+  if (turn) turnAbout(px, part, P(turn.axis, 0)[0], turn.angle)
   let x0 = W
   let y0 = H
   let x1 = -1
@@ -372,6 +393,28 @@ export function rasterSprite(key: SpriteKey): Sprite {
         y1 = Math.max(y1, y)
       }
   return { w: W, h: H, ox: OX, oy: OY, px, part, box: { x0: x0 - OX, y0: y0 - OY, x1: x1 - OX, y1: y1 - OY } }
+}
+
+/**
+ * Turns a finished sprite round a vertical axis at canvas column `axis` by `angle` radians, the way a card turns: each
+ * column pulled in toward the axis by the angle's cosine, the far side of a half turn mirrored, never thinner than a
+ * fifth of its width (the office chair spinning at the top of a climb).
+ */
+function turnAbout(px: Uint32Array, part: Uint8Array, axis: number, angle: number): void {
+  const c = Math.cos(angle)
+  const k = Math.sign(c || 1) * Math.max(0.2, Math.abs(c))
+  const src = px.slice()
+  const srcPart = part.slice()
+  px.fill(0)
+  part.fill(0)
+  for (let x = 0; x < W; x++) {
+    const from = Math.round(axis + (x - axis) / k)
+    if (from < 0 || from >= W) continue
+    for (let y = 0; y < H; y++) {
+      px[y * W + x] = src[y * W + from]!
+      part[y * W + x] = srcPart[y * W + from]!
+    }
+  }
 }
 
 /** Sprites by pose, oldest dropped first once it holds `max`. A ride uses a few dozen. */

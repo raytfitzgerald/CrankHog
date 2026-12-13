@@ -30,6 +30,8 @@ export interface Moment {
   overFtp?: boolean
   /** The cadence over 100 rpm, latched (latch.ts `FastCadence`): the Big Wheel's front wheel blurs. */
   spinning?: boolean
+  /** Nothing burns: a dragon's breath, a phoenix's embers, a jetpack's exhaust, a burning blade go out (the rickshaw). */
+  noFire?: boolean
 }
 
 /** Over FTP now: what lasers, fire and smoke switch on at (on the Wardrobe, always). */

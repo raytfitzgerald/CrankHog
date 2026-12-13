@@ -107,7 +107,8 @@ export interface BikeLook {
   /**
    * mtb is a mountain bike: flat bars, a suspension fork and fat knobbly tyres. The rest are the Hogbucks shop's
    * (core/hogbucks/shop.ts, bike-kinds.ts): a penny-farthing, a tandem, a BMX, a beach cruiser, a recumbent, a
-   * unicycle, a shopping cart, a Big Wheel trike and a gold-plated road bike.
+   * unicycle, a shopping cart, an office chair, a Big Wheel trike, a ride-on mower, a horse, a hoverboard, a rocket
+   * bike, a bathtub on wheels, a rickshaw with Sir Loin in the back, a gold-plated road bike and a war hog.
    */
   frame: 'road' | 'steel' | 'aero' | 'track' | 'tt' | 'gravel' | 'chariot' | 'mtb' | ShopFrame
   colour: string
@@ -119,7 +120,24 @@ export interface BikeLook {
 }
 
 /** The Hogbucks shop's bikes (bike-kinds.ts says how each is ridden). */
-export type ShopFrame = 'penny' | 'tandem' | 'bmx' | 'cruiser' | 'recumbent' | 'unicycle' | 'cart' | 'bigwheel' | 'gold'
+export type ShopFrame =
+  | 'penny'
+  | 'tandem'
+  | 'bmx'
+  | 'cruiser'
+  | 'recumbent'
+  | 'unicycle'
+  | 'cart'
+  | 'chair'
+  | 'bigwheel'
+  | 'mower'
+  | 'horse'
+  | 'hover'
+  | 'rocket'
+  | 'tub'
+  | 'rickshaw'
+  | 'gold'
+  | 'warhog'
 
 export interface EyewearLook {
   /** none is bare eyes; wrap is sports shades round the face; round is small round specs; shield one wide lens; goggles old racing goggles on a strap. */

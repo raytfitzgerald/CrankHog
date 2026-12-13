@@ -13,7 +13,7 @@ import { BRAND } from '../pixel-road/palettes'
 import { pedalFrame, SpriteCache, spokeFrame } from '../pixel-road/sprites'
 import { bikeLift, bikePhase, drawExtras, layOver, Pen, previewMoment, wearsExtras } from '../pixel-road/extras'
 import { extrasOffsets } from '../pixel-road/sprites-shop'
-import { drawShopBike, goldShine } from './shop-bikes'
+import { drawShopBike, goldShine, rocketPack } from './shop-bikes'
 import type { ArmPose, AvatarFocus, Pose } from './animate'
 import { Art } from './art'
 import { CLAV_AVATAR } from '../pixel-road/clav-head'
@@ -895,6 +895,7 @@ export function drawBike(b: BikeLook, g: number): Art {
   }
   art.outline(NIGHT)
   goldShine(art, b, g)
+  rocketPack(art, b, g)
   return art
 }
 
@@ -1158,7 +1159,7 @@ export function drawRidingScene(look: Look, ms: number, night: number): Art {
   const Y = RIDING_GROUND + 1
   const extras = wearsExtras(worn) ? (ridingPen ??= new Pen()) : null
   if (extras) {
-    drawExtras(extras, worn, { standing: false, tilt: 0, bob: lift, ...extrasOffsets(look.bike.frame, false, pedalFrame(crank)) }, m, s)
+    drawExtras(extras, worn, { standing: false, tilt: 0, bob: lift, ...extrasOffsets(look.bike.frame, false, pedalFrame(crank), phase) }, m, s)
     layOver(art.px, art.w, art.h, extras, 'back', X, Y)
     layOver(art.px, art.w, art.h, extras, 'backfx', X, Y)
   }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { resolveLook, SHOP_FRAMES } from '../wardrobe'
-import { alpha, hex } from '../pixel-road/color'
+import { alpha, blue, green, hex, red } from '../pixel-road/color'
+import { BRAND } from '../pixel-road/palettes'
 import { drawAvatarScene, drawBike, drawRidingScene, FIGURE_GROUND } from './figure'
 import type { Art } from './art'
 
@@ -37,5 +38,26 @@ describe('the shop’s bikes beside the avatar', () => {
       expect(withDog.px.includes(dog), f).toBe(true)
       for (let i = 0; i < withDog.px.length; i++) if (withDog.px[i] !== alone.px[i]) expect(i % withDog.w, `${f} at ${i}`).toBeLessThan(22)
     }
+  })
+
+  it('draws nothing pink but Sir Loin, and him only in the rickshaw', () => {
+    const pink = (c: number) => {
+      const [r, g, b] = [red(c), green(c), blue(c)].map((v) => v / 255) as [number, number, number]
+      const max = Math.max(r, g, b)
+      const min = Math.min(r, g, b)
+      const l = (max + min) / 2
+      const d = max - min
+      if (d === 0) return false
+      const s = d / (1 - Math.abs(2 * l - 1))
+      const h = (max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60
+      return s > 0.25 && l > 0.55 && (h >= 300 || h <= 15)
+    }
+    const sirLoin = new Set([hex(BRAND.hog) >>> 0, hex(BRAND.hogShade) >>> 0])
+    for (const f of SHOP_FRAMES) {
+      const a = drawBike(bike(f), FIGURE_GROUND)
+      for (const c of new Set(a.px)) if (alpha(c) && !(f === 'rickshaw' && sirLoin.has(c >>> 0))) expect(pink(c), `${f} ${c.toString(16)}`).toBe(false)
+    }
+    const rickshaw = drawBike(bike('rickshaw'), FIGURE_GROUND)
+    for (const c of sirLoin) expect(rickshaw.px.includes(c)).toBe(true)
   })
 })

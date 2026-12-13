@@ -24,7 +24,7 @@ describe('the shop’s bikes, as every renderer rides them', () => {
   })
 
   it('lets the rider stand only where a real one could', () => {
-    expect(SHOP_FRAMES.filter(canStand)).toEqual(['tandem', 'bmx', 'gold'])
+    expect(SHOP_FRAMES.filter(canStand)).toEqual(['tandem', 'bmx', 'rocket', 'gold'])
     expect(canStand('road')).toBe(true)
   })
 

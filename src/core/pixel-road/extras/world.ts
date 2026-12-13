@@ -9,8 +9,8 @@ import { ART, C, CROC, DRAGON, ELDER, HATCH_S, SHARK, dragon, overFtp, tinyText,
 
 type Draw = (g: Pen, m: Moment, grow: number) => void
 
-/** The road's y (rider space) at x behind or ahead of the rider. */
-const floor = (g: Pen, x: number): number => -g.ground(x)
+/** The road's y (rider space) at x behind or ahead of the rider (where a trail drawn at x really is, shifted back). */
+const floor = (g: Pen, x: number): number => -g.ground(x + g.shiftX)
 /** A walker's step: its legs move as the rider rolls, and stop with them. */
 const pace = (m: Moment): number => (m.moving && !m.still ? m.step : 0)
 const easing = (m: Moment): boolean => m.preview || (m.effort !== null && m.effort < 0.5)
@@ -65,6 +65,7 @@ export const TRAILS: Readonly<Record<Exclude<TrailKind, 'none' | 'afterimage'>, 
     }
   },
   flames(g, m) {
+    if (m.noFire) return
     g.use('backfx')
     for (let x = -17; x > -84; x--) {
       const d = (-17 - x) / 67
@@ -312,11 +313,11 @@ export const PETS: Readonly<Record<Exclude<PetKind, 'none'>, Draw>> = {
   },
   dragon(g, m) {
     // fire over FTP
-    dragon(g, -58, -50 + Math.round(Math.sin(m.t * 0.25) * 2), 1.15, DRAGON, m.t, { flap: beat(m, 0.5), fire: overFtp(m) ? 34 : 0 })
+    dragon(g, -58, -50 + Math.round(Math.sin(m.t * 0.25) * 2), 1.15, DRAGON, m.t, { flap: beat(m, 0.5), fire: overFtp(m) && !m.noFire ? 34 : 0 })
   },
   elder(g, m) {
     // fire on every climb
-    dragon(g, -92, -50 + Math.round(Math.sin(m.t * 0.2) * 2), 1.7, ELDER, m.t, { flap: beat(m, 0.35), fire: climbing(m, 3) ? 40 : 0 })
+    dragon(g, -92, -50 + Math.round(Math.sin(m.t * 0.2) * 2), 1.7, ELDER, m.t, { flap: beat(m, 0.35), fire: climbing(m, 3) && !m.noFire ? 40 : 0 })
   },
   phoenix(g, m) {
     const cx = -52
@@ -325,8 +326,9 @@ export const PETS: Readonly<Record<Exclude<PetKind, 'none'>, Draw>> = {
     const f = Math.sin(m.t * 0.55)
     const S = (x: number, y: number): Vec => [cx + x * s, cy + y * s]
     g.use('backfx')
-    g.glow(cx, cy, 22, '#ff9a3a', 0.25)
-    for (let k = 0; k < 30; k++) {
+    // its glow and its embers (none where nothing may burn: the bird flies on)
+    if (!m.noFire) g.glow(cx, cy, 22, '#ff9a3a', 0.25)
+    for (let k = 0; k < (m.noFire ? 0 : 30); k++) {
       const age = (m.t * 1.2 + k * 1.7) % 26
       const x = cx - 6 * s - age * 2.3
       const y = cy + 1 + Math.sin(age * 0.5 + k) * (1 + age * 0.15)
