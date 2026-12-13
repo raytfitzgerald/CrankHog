@@ -13,6 +13,7 @@ import { ClaudeSection } from './ClaudeSection'
 import { StravaBackfillDialog } from './StravaBackfillDialog'
 import { ServiceTitle } from './ServiceTitle'
 import stravaCompatible from './brands/strava-compatible-orange.svg'
+import stravaCompatibleWhite from './brands/strava-compatible-white.svg'
 import stravaConnectButton from './brands/strava-connect-orange.svg'
 import intervalsIcon from './brands/intervals-icu.png'
 import { useLiveQuery } from 'dexie-react-hooks'
@@ -143,7 +144,9 @@ export function IntegrationsSection() {
           // Strava's rules: its logo apart from CrankHog's, unaltered, and no bigger than the words around it
           <span className="flex flex-wrap items-center justify-between gap-3">
             <span>Strava</span>
-            <img src={stravaCompatible} alt="Compatible with Strava" className="h-5 w-auto" />
+            {/* the orange logo's words are black: Strava's white one on the dark theme; the name beside it says it already */}
+            <img src={stravaCompatibleWhite} alt="" className="h-5 w-auto [[data-theme=light]_&]:hidden" />
+            <img src={stravaCompatible} alt="" className="hidden h-5 w-auto [[data-theme=light]_&]:block" />
           </span>
         }
         description="CrankHog uploads your rides as Virtual Rides. It never reads anything from Strava."
