@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FIRST_ROAST_S, ROAST_GAP_S, roastDue, ROASTS_A_RIDE } from './roasts'
+import { FIRST_ROAST_S, ROAST_GAP_S, roastDue, ROASTS_A_RIDE, takesRoasts } from './roasts'
 import { hypeKey } from './hype'
 
 describe('roasts on a ride', () => {
@@ -9,6 +9,10 @@ describe('roasts on a ride', () => {
     expect(roastDue(FIRST_ROAST_S + ROAST_GAP_S - 1, 1, FIRST_ROAST_S)).toBe(false)
     expect(roastDue(FIRST_ROAST_S + ROAST_GAP_S, 1, FIRST_ROAST_S)).toBe(true)
     expect(roastDue(99_999, ROASTS_A_RIDE, 0)).toBe(false)
+  })
+
+  it('takes none with Dares Off or Pranks and gifts only', () => {
+    expect([takesRoasts('off'), takesRoasts('pranks'), takesRoasts('wave'), takesRoasts('anytime')]).toEqual([false, false, true, true])
   })
 })
 

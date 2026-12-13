@@ -115,4 +115,10 @@ export const COACH_COSTUME_GLSL: Record<CoachCostume, string> = {
     if (abs(p.y - 1.09) < 0.018) return (p.z > 0.0 && ax < 0.035) ? ${lin(C.santa.buckle)} : ${lin(C.santa.belt)};
     if (p.z > 0.0 && ax < 0.022) return ${lin(C.santa.fur)};
     return ${lin(C.santa.red)}; }`,
+  guard: `vec3 costume(vec3 p){ float ax = abs(p.x);
+    if (ax > 0.21 || (ax > 0.15 && p.y > 1.38)) return SKIN_TONE;
+    if (p.y > 1.46) return ${lin(C.guard.red)};
+    if (p.z > 0.0 && length(vec2(ax, p.y - 1.29)) < 0.016) return ${lin(C.guard.whistle)};
+    if (p.z > 0.0 && p.y > 1.30 && abs(ax - (p.y - 1.30) * 0.5) < 0.006) return ${lin(C.guard.red)};
+    return ${lin(C.guard.top)}; }`,
 }

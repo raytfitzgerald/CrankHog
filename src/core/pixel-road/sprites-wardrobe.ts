@@ -494,6 +494,15 @@ export function costumeColour(pattern: Painted, x: number, y: number, part: Cost
       if (Math.abs(d - (3 - along * 0.5)) < 0.8) return k.border
       return sh ? k.fold : k.cloth
     }
+    case 'guard': {
+      const k = COACH_INK.guard
+      const along = (x - SEATED_HIP[0]) * 0.78 - (y - SEATED_HIP[1]) * 0.625
+      // a yellow vest, deep red at the neck, the whistle on the chest; bare arms
+      if (part === 'sleeve' || part === 'far-sleeve') return skin
+      if (along >= 11.8) return k.red
+      if (d > 1.8 && along > 7 && along < 8.6) return k.whistle
+      return sh ? k.topD : k.top
+    }
     case 'santa': {
       const k = COACH_INK.santa
       const along = (x - SEATED_HIP[0]) * 0.78 - (y - SEATED_HIP[1]) * 0.625

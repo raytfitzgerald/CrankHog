@@ -289,7 +289,8 @@ export class CoachEngine {
 
   /**
    * How much of the usual gaps between lines the coach waits: 1 as ever, 0.5 for the hype man (about twice as many
-   * lines). Cues keep their own timing, and nothing waits less than a quarter of the usual.
+   * lines). Cues keep their own timing, the one-line-a-minute limit in a hard effort stays, and nothing waits less than a
+   * quarter of the usual.
    */
   setPace(pace: number): void {
     this.pace = Number.isFinite(pace) ? Math.min(1, Math.max(0.25, pace)) : 1
@@ -329,6 +330,25 @@ export class CoachEngine {
 
   isMuted(now: number): boolean {
     return now < this.mutedUntil || this.pendingMuteMs !== undefined
+  }
+
+  /**
+   * Whether a line of the app's own (a roast a friend paid for) may go now, as a coaching line would: not muted, not in
+   * the supportive window after distress, never in a hard effort (a hard step, or an FTP test's last minutes, where the
+   * coach keeps to a line a minute), and a coaching line's wait after any line.
+   */
+  roomForLine(now: number): boolean {
+    if (now < this.mutedUntil || this.pendingMuteMs !== undefined || this.isSupportive(now)) return false
+    const seg = this.segment
+    if (seg && seg.hard && (seg.endsAt === undefined || now < seg.endsAt)) return false
+    if (now < this.ftpTestUntil) return false
+    return now - this.lastSpokenAt >= ENGINE_TIMING.coachingGapMs
+  }
+
+  /** A line of the app's own went out at `now`: the coach's own lines wait their turn after it, as after one of theirs. */
+  noteLine(now: number): void {
+    this.lastSpokenAt = Math.max(this.lastSpokenAt, now)
+    this.lastNonCueAt = Math.max(this.lastNonCueAt, now)
   }
 
   /** True while the supportive Professional tone is forced after a distress event. */
@@ -406,7 +426,7 @@ export class CoachEngine {
     if (priority >= PRIORITY.cue) return true
     const gap = (priority === PRIORITY.banter ? this.cooldownMs : ENGINE_TIMING.coachingGapMs) * this.pace
     if (now - this.lastSpokenAt < gap) return false
-    if (this.hardEffortNow(ctx) && now - this.lastNonCueAt < ENGINE_TIMING.hardEffortGapMs * this.pace) return false
+    if (this.hardEffortNow(ctx) && now - this.lastNonCueAt < ENGINE_TIMING.hardEffortGapMs) return false
     return true
   }
 

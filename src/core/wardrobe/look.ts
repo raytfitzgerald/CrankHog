@@ -80,11 +80,12 @@ export const SHOP_COSTUMES: readonly ShopCostume[] = ['tourist', 'farmer', 'suit
 /**
  * The Hogbucks shop's coach outfits (core/hogbucks/coach-shop.ts): worn only by the rider's coach, never by a rider (no
  * wardrobe item opens them). A tracksuit with stripes down the sides and a zip, a toga with a purple border and a gold
- * belt over one bare shoulder, and Santa's red suit with its white fur and black belt. The coach's lifeguard wears the
- * shop's lifeguard costume.
+ * belt over one bare shoulder, Santa's red suit with its white fur and black belt, and a lifeguard's yellow vest with a
+ * whistle on a cord (`guard`: the shop's own lifeguard costume is a red the coach's rule counts as pink, so the coach's
+ * is a deep red).
  */
-export type CoachCostume = 'tracksuit' | 'toga' | 'santa'
-export const COACH_COSTUMES: readonly CoachCostume[] = ['tracksuit', 'toga', 'santa']
+export type CoachCostume = 'tracksuit' | 'toga' | 'santa' | 'guard'
+export const COACH_COSTUMES: readonly CoachCostume[] = ['tracksuit', 'toga', 'santa', 'guard']
 export const COSTUME_PATTERNS: readonly CostumePattern[] = ['hivis', 'hawaiian', 'muscles', 'tux', 'surcoat', ...SHOP_COSTUMES, ...COACH_COSTUMES]
 
 /**

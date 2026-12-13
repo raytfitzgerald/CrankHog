@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { hex } from '../pixel-road/color'
-import { pinkJersey, riderBlue } from '../pixel-road/colour-rules'
+import { hslOf, pinkJersey, riderBlue } from '../pixel-road/colour-rules'
+import { COACH_INK } from '../wardrobe'
 import { rasterSprite } from '../pixel-road/sprites'
 import type { CoachOutfit } from '../hogbucks/coach-shop'
 import { CoachClock, drawBobbleScene, drawCoachScene, bobbleFor, bobbleLook, COACH_SCENE } from './coach-talk'
@@ -21,6 +22,33 @@ describe('the coach outfits', () => {
   it('keep the coach’s rule: never pink, never the rider’s blue, in any coach’s look', () => {
     for (const [id, a] of all)
       for (const o of OUTFITS) for (const c of colours([dressCoachAvatar(a, o).look, outfitHat(o)])) expect(pinkJersey(hex(c)) || riderBlue(hex(c)), `${id} ${o} ${c}`).toBe(false)
+  })
+
+  it('add no pink to any picture of any coach: on the bike, on the infield, and as a bobblehead', () => {
+    /** The pixels the coach rule counts as pink (some coaches' own faces have one already: the comic's bowtie). */
+    const pink = (px: Uint32Array) => {
+      const out = new Set<number>()
+      for (let i = 0; i < px.length; i++) if (px[i]! >>> 24 !== 0 && pinkJersey(px[i]!)) out.add(i)
+      return out
+    }
+    const bike = (look: CoachAvatar['look']) => rasterSprite({ kind: 'coach', frame: 2, spoke: 0, tilt: 0, standing: false, look }).px
+    for (const [id, a] of all) {
+      const plainBike = pink(bike(a.look))
+      const plainInfield = pink(drawCoachScene(a.look, a.face, m, 500).px)
+      for (const o of OUTFITS) {
+        const d = dressCoachAvatar(a, o)
+        for (const i of pink(bike(d.look))) expect(plainBike.has(i), `${id} ${o} on the bike at ${i}`).toBe(true)
+        for (const i of pink(drawCoachScene(d.look, d.face, m, 500).px)) expect(plainInfield.has(i), `${id} ${o} on the infield at ${i}`).toBe(true)
+      }
+    }
+    for (const o of OUTFITS) {
+      const sc = drawBobbleScene(dressBobble(bobbleLook(), o), bobbleFor(), m, 500)
+      expect(pink(sc.body.px).size + pink(sc.arms.px).size, `bobblehead ${o}`).toBe(0)
+    }
+  })
+
+  it('keep their reds well clear of the coach rule’s cutoff', () => {
+    for (const c of [COACH_INK.santa.red, COACH_INK.guard.red]) expect(hslOf(hex(c)).l, c).toBeLessThan(0.32)
   })
 
   it('change the clothes and leave the face, the helmet and the bike', () => {

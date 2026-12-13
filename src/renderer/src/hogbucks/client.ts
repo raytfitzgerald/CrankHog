@@ -34,5 +34,7 @@ export const hogbucksCloud = {
   bribe: (what: string, coach: string | null, key: string) => call<{ paid: number; balance: number; crews: number }>({ op: 'hogbucksBribe', what, coach, key }),
   roast: (friend: string, coach: string | null, line: number, key: string) => call<{ paid: number; balance: number }>({ op: 'hogbucksRoast', friend, coach, line, key }),
   roastsWaiting: () => call<WaitingRoast[]>({ op: 'hogbucksRoastsWaiting' }),
-  roastPlayed: (id: string) => call<void>({ op: 'hogbucksRoastPlayed', id }),
+  roastPlayed: (id: string) => call<boolean>({ op: 'hogbucksRoastPlayed', id }),
+  roastMode: (mode: DareMode) => call<void>({ op: 'hogbucksRoastMode', mode }),
+  roastsBack: () => call<number>({ op: 'hogbucksRoastsBack' }),
 }

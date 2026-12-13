@@ -3,6 +3,7 @@
 // (it refuses below zero), then the piggy bank and the list are read again.
 import { readPrices, SHOP } from '@core/hogbucks/shop'
 import { mustacheUntilOf } from '@core/hogbucks/tray'
+import { pushToast } from '../stores/ride'
 import { hogbucksCloud } from './client'
 import { refreshLedger } from './earn-pass'
 import { hogbucksStore } from './store'
@@ -12,6 +13,15 @@ import { hogbucksStore } from './store'
  * it off free when whoever drew it has since been blocked, wherever the block was made.
  */
 export async function refreshShop(): Promise<void> {
+  // roasts that can't play any more (a week gone, unfriended, blocked) come back first, so the balance read after has them
+  const back = await Promise.resolve()
+    .then(() => hogbucksCloud.roastsBack())
+    .catch(() => 0)
+  if (back > 0) {
+    pushToast({ tone: 'hogbucks', title: back === 1 ? 'A roast came back' : `${back} roasts came back`, body: 'It never got to play, so you have it back.' })
+    const me = await hogbucksCloud.me(false).catch(() => null)
+    if (me) hogbucksStore.setState({ me })
+  }
   const [first, prices, flair] = await Promise.all([hogbucksCloud.owned().catch(() => null), hogbucksCloud.prices().catch(() => null), hogbucksCloud.myFlair().catch(() => null)])
   const shaved = first && mustacheUntilOf(first, Date.now()) !== null ? await hogbucksCloud.shaveBlocked().catch(() => false) : false
   const owned = shaved ? await hogbucksCloud.owned().catch(() => first) : first

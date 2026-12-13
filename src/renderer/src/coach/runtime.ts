@@ -32,6 +32,8 @@ export const MUTE_EVENT = 'crankhog:mute-coach'
 export const MUTED_TEXT = 'Coach muted. Press C or the mute button to unmute.'
 export const UNMUTED_TEXT = 'Coach back on.'
 export const HYPE_ON_TEXT = 'Hype man on. Your coach shouts twice as much this ride.'
+/** How long a safety line stays up before a line of the app's own (a roast) may take the screen, ms. */
+export const SAFETY_HOLD_MS = 12_000
 
 export interface FtpOutcome {
   rideId: string
@@ -77,6 +79,10 @@ interface ActiveRide {
   offs: (() => void)[]
   muted: boolean
   finished: boolean
+  /** When the last safety line went up (the distress switch's): a line of the app's own never replaces it for a while. */
+  safetyAt: number
+  /** A line of the app's own waiting for room (a roast), and what to do once it's said; dropped with the ride. */
+  pending: { text: string; personaId: string | null; said: () => void } | null
 }
 
 export function personaFor(prefs: Pick<CoachPrefs, 'personaId'>): PersonaPack {
@@ -157,7 +163,7 @@ export class CoachRuntime {
       profanity: prefs.coach.profanity,
       ...(this.deps.rng ? { rng: this.deps.rng } : {}),
     })
-    const ride: ActiveRide = { session, coach, probe: new RideProbe(session, this.deps.hub, this.deps.controller), offs: [], muted: false, finished: false }
+    const ride: ActiveRide = { session, coach, probe: new RideProbe(session, this.deps.hub, this.deps.controller), offs: [], muted: false, finished: false, safetyAt: -Infinity, pending: null }
     this.active = ride
     this.deps.onMutedChange?.(false)
     ride.offs.push(
@@ -170,7 +176,8 @@ export class CoachRuntime {
       .then((on) => {
         if (!on || this.active !== ride || ride.finished) return
         ride.coach.setPace(HYPE_PACE)
-        this.deps.show(session, HYPE_ON_TEXT)
+        // said, at banter's priority, never put up as the coach's line (it would push a real one off the screen)
+        this.speak(HYPE_ON_TEXT)
       })
       .catch(() => undefined)
   }
@@ -184,6 +191,7 @@ export class CoachRuntime {
       return
     }
     this.deliver(ride, ride.coach.tick(tick))
+    this.sayPending(ride, now)
   }
 
   private onEvent(ride: ActiveRide, e: SessionEvent): void {
@@ -208,6 +216,8 @@ export class CoachRuntime {
 
   private detach(ride: ActiveRide): void {
     ride.finished = true
+    // a line of the app's own never said goes with the ride (a roast stays waiting for the next)
+    ride.pending = null
     for (const off of ride.offs.splice(0)) off()
     if (this.active === ride) {
       this.active = null
@@ -236,24 +246,37 @@ export class CoachRuntime {
   }
 
   /**
-   * A line of the app's own said by the coach mid-ride (a roast a friend paid for, core/hogbucks/roasts.ts): shown as the
-   * coach's line, in `personaId`'s voice and face where given (else the rider's own coach's), and spoken at coaching's
-   * priority, so it waits behind cues. False between rides or with the coach off, when nobody would hear it.
+   * A line of the app's own for the coach to say mid-ride (a roast a friend paid for, core/hogbucks/roasts.ts), in
+   * `personaId`'s voice and face where given (else the rider's own coach's), once the coach has room for it: in
+   * banter's place and on banter's terms, never muted, in an FTP test, in a hard step, in the supportive window after
+   * distress or over a safety line still up (`sayPending`). One at a time; `said` runs once it's said, and a line the
+   * ride ends before saying is dropped without it. False when it can't be taken (no ride, an FTP test, one waiting).
    */
-  sayLine(text: string, personaId: string | null = null): boolean {
+  offerLine(text: string, personaId: string | null, said: () => void): boolean {
     const ride = this.active
-    const prefs = this.deps.settings.get().coach
-    if (!ride || ride.finished || !prefs.enabled) return false
-    const id = personaId ?? ride.coach.persona.meta.id
-    this.deps.show(ride.session, text, { personaId: id, priority: PRIORITY.coaching })
-    if (this.queue && prefs.voice && !ride.muted) this.queue.say({ text, priority: PRIORITY.coaching, at: this.deps.clock.now(), personaId: id })
+    if (!ride || ride.finished || ride.pending || ride.session.kind === 'ftp-test') return false
+    ride.pending = { text, personaId, said }
     return true
+  }
+
+  /** Says the waiting line of the app's own if the coach has room for it now, at banter's priority, never over a safety line. */
+  private sayPending(ride: ActiveRide, now: number): void {
+    const p = ride.pending
+    const prefs = this.deps.settings.get().coach
+    if (!p || ride.finished || !prefs.enabled || ride.muted || now - ride.safetyAt < SAFETY_HOLD_MS || !ride.coach.roomForLine(now)) return
+    ride.pending = null
+    const id = p.personaId ?? ride.coach.persona.meta.id
+    ride.coach.noteLine(now)
+    this.deps.show(ride.session, p.text, { personaId: id, priority: PRIORITY.banter })
+    if (this.queue && prefs.voice) this.queue.say({ text: p.text, priority: PRIORITY.banter, at: now, personaId: id })
+    p.said()
   }
 
   private deliver(ride: ActiveRide, lines: readonly CoachLine[]): void {
     if (lines.length === 0) return
     let top = lines[0]!
     for (const l of lines) if (l.priority > top.priority) top = l
+    if (top.priority >= PRIORITY.safety) ride.safetyAt = this.deps.clock.now()
     if (!ride.finished) this.deps.show(ride.session, top.text, top)
     if (!this.queue || !this.deps.settings.get().coach.voice) return
     const at = this.deps.clock.now()
@@ -313,8 +336,8 @@ export class CoachRuntime {
 /** The app's coach, once started: for a line of the app's own mid-ride (sayCoachLine). */
 let current: CoachRuntime | null = null
 
-/** Has the coach say a line of the app's own on the ride under way (CoachRuntime.sayLine); false when nobody would hear it. */
-export const sayCoachLine = (text: string, personaId: string | null = null): boolean => current?.sayLine(text, personaId) ?? false
+/** Offers the coach a line of the app's own for the ride under way, said once there's room (CoachRuntime.offerLine). */
+export const offerCoachLine = (text: string, personaId: string | null, said: () => void): boolean => current?.offerLine(text, personaId, said) ?? false
 
 /** The runtime wired to the app: settings and ride stores, Web Speech, AI through main. */
 export function createCoachRuntime(

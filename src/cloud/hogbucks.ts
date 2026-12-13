@@ -265,9 +265,19 @@ export class HogbucksApi {
     })
   }
 
-  /** A roast has played on this rider's ride. */
-  async roastPlayed(id: string): Promise<void> {
-    await this.rpc('hogbucks_roast_played', { p_id: id })
+  /** A roast has played on this rider's ride; true when it was still theirs to play. */
+  async roastPlayed(id: string): Promise<boolean> {
+    return (await this.rpc<boolean>('hogbucks_roast_played', { p_id: id })) === true
+  }
+
+  /** The rider's Dares, for the roasts friends may send them (Off or Pranks and gifts only takes none). */
+  async roastMode(mode: DareMode): Promise<void> {
+    await this.rpc('hogbucks_roast_mode', { p_mode: mode })
+  }
+
+  /** Gives back the rider's roasts that can't play any more (a week gone, unfriended, blocked); says how many came back. */
+  async roastsBack(): Promise<number> {
+    return int(await this.rpc<unknown>('hogbucks_roasts_back'))
   }
 
   /** A friend's meter, or null when they don't show it (or aren't a friend, or have none). */

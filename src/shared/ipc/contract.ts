@@ -505,6 +505,8 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('hogbucksRoast'), friend: Uuid, coach: z.string().regex(/^[a-z0-9-]{1,60}$/).nullable(), line: z.number().int().min(0).max(999), key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) }),
   z.object({ op: z.literal('hogbucksRoastsWaiting') }),
   z.object({ op: z.literal('hogbucksRoastPlayed'), id: Uuid }),
+  z.object({ op: z.literal('hogbucksRoastMode'), mode: z.enum(['off', 'pranks', 'wave', 'anytime']) }),
+  z.object({ op: z.literal('hogbucksRoastsBack') }),
 ])
 export type CommunityOp = z.infer<typeof CommunityOpSchema>
 

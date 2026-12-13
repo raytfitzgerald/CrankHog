@@ -421,3 +421,43 @@ describe('the hype man (the Hogbucks shop’s, core/hogbucks/coach-shop.ts)', ()
     expect(spoken(Number.NaN)).toBe(usual)
   })
 })
+
+describe('a line of the app’s own (a roast a friend paid for)', () => {
+  const p = pack([line('a', 'One.', ['idle_banter']), line('d', 'Ease off.', ['distress'])])
+
+  it('waits a coaching line’s gap after the coach’s last line, and the coach waits after it', () => {
+    const e = engine(p, { memorySize: 0 })
+    expect(e.consider(at(0, 'idle_banter', EASY))).not.toBeNull()
+    expect(e.roomForLine(20 * S)).toBe(false)
+    expect(e.roomForLine(ENGINE_TIMING.coachingGapMs)).toBe(true)
+    e.noteLine(61 * S)
+    expect(e.roomForLine(62 * S)).toBe(false)
+    // banter waits its whole cooldown after it
+    expect(e.consider(at(100 * S, 'idle_banter', EASY))).toBeNull()
+  })
+
+  it('never goes in the supportive window after distress, nor muted', () => {
+    const e = engine(p)
+    e.consider(at(0, 'distress', EASY))
+    expect(e.roomForLine(4 * MIN)).toBe(false)
+    expect(e.roomForLine(ENGINE_TIMING.distressSupportMs + 1)).toBe(true)
+    e.mute(10 * MIN, ENGINE_TIMING.distressSupportMs + 1)
+    expect(e.roomForLine(ENGINE_TIMING.distressSupportMs + 2 * S)).toBe(false)
+  })
+
+  it('never goes in a hard step', () => {
+    const e = engine(p)
+    e.consider(at(0, 'segment_start', { segmentKind: 'on', hard: true, durationS: 240, remainingS: 240, targetW: 300 }))
+    expect(e.roomForLine(2 * MIN)).toBe(false)
+    expect(e.roomForLine(5 * MIN)).toBe(true)
+  })
+
+  it('keeps the one-line-a-minute limit in a hard effort under the hype man too', () => {
+    const e = engine(p, { memorySize: 0 })
+    e.setPace(0.5)
+    e.consider(at(0, 'segment_start', { segmentKind: 'on', hard: true, durationS: 600, remainingS: 600, targetW: 300 }))
+    let n = 0
+    for (let t = 5 * S; t < 5 * MIN; t += 5 * S) if (e.consider(at(t, 'idle_banter', { ...EASY, hard: true }))) n++
+    expect(n).toBeLessThanOrEqual(5)
+  })
+})

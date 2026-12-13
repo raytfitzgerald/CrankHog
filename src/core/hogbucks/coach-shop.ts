@@ -90,8 +90,8 @@ export function skipKind(s: { sport: 'ride' | 'run' | 'swim' | 'other'; name: st
   if (s.sport === 'swim') return 'swim'
   if (s.sport === 'other') return /strength|gym|weights|lift|core/i.test(s.name) ? 'strength' : 'workout'
   const n = s.name.toLowerCase()
-  if (s.ftpTest || /\bftp\b|ramp test|test/.test(n)) return 'ftp-test'
-  if (/interval|vo2|threshold|sweet ?spot|over.?under|tabata|sprint|x\s?\d+|\d+\s?x/.test(n)) return 'intervals'
+  if (s.ftpTest || /\bftp\b|\bramp test\b|\btest\b/.test(n)) return 'ftp-test'
+  if (/interval|vo2|threshold|sweet ?spot|over.?under|tabata|sprint|\bmax\b|\d+\s?x\s?\d+/.test(n)) return 'intervals'
   if (/recover|easy|spin|flush/.test(n)) return 'recovery'
   if ((s.durationS ?? 0) >= 2.5 * 3600 || /long/.test(n)) return 'long-ride'
   if (/endurance|zone 2|z2|base|aerobic/.test(n)) return 'endurance'

@@ -110,6 +110,9 @@ describe.skipIf(!LIVE)('the shop’s coach and profile shelves against a local S
     expect(lines).toHaveLength(1)
     expect(lines[0]!.data).toMatchObject({ what: 'intervals', coach: 'drill-sergeant' })
     await expect(h.bribe('a nap', null, key('b2'))).rejects.toThrow(/can skip/)
+    // once a day: a second would be charged with no line for the crew
+    await expect(h.bribe('run', null, key('b3'))).rejects.toThrow(/already took a bribe today/)
+    expect((await h.me())!.balance).toBe(before - 500)
   })
 
   it('roasts friends only, refuses a friend who can’t pay, and plays each once', async () => {
@@ -125,6 +128,26 @@ describe.skipIf(!LIVE)('the shop’s coach and profile shelves against a local S
     await api.friend.community.hogbucks.roastPlayed(waiting[0]!.id)
     expect(await api.friend.community.hogbucks.roastsWaiting()).toHaveLength(0)
     await expect(api.friend.community.hogbucks.roast(uid.rider, null, 0, key('r2'))).rejects.toThrow(/150 to go/)
+  })
+
+  it('takes none for a friend with Dares Off, refuses a rider held back, and gives back one that never played', async () => {
+    const h = api.rider.community.hogbucks
+    await api.friend.community.hogbucks.roastMode('off')
+    const before = (await h.me())!.balance
+    await expect(h.roast(uid.friend, null, 1, key('r3'))).rejects.toThrow(/turned dares off/)
+    expect((await h.me())!.balance).toBe(before)
+    await api.friend.community.hogbucks.roastMode('wave')
+    await h.roast(uid.friend, null, 1, key('r4'))
+    // a week gone unplayed: back to the sender, kind refund
+    sql(`update public.hogbucks_roasts set created_at = now() - interval '8 days' where from_user = '${uid.rider}' and line = 1`)
+    expect(await h.roastsBack()).toBe(1)
+    expect((await h.me())!.balance).toBe(before)
+    expect(await api.friend.community.hogbucks.roastsWaiting()).toHaveLength(0)
+    // held back by a report: no roasts, and none of theirs seen
+    // (the reports trigger wants a signed-in reporter: the made-up report goes in under it)
+    sql(`alter table public.reports disable trigger user; insert into public.reports (reporter, kind, target_id, reason, status) values ('${uid.friend}', 'rider', '${uid.rider}', 'other', 'open'); alter table public.reports enable trigger user`)
+    await expect(h.roast(uid.friend, null, 2, key('r5'))).rejects.toThrow(/report about you/)
+    sql(`delete from public.reports where target_id = '${uid.rider}'`)
   })
 
   it('spends a hype man once per ride', async () => {

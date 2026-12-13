@@ -29,12 +29,14 @@ export const COSTUME_INK = {
 
 /**
  * The coach outfits' colours (look.ts CoachCostume), for every renderer. Never pink and never the rider's blue, the rule
- * for whoever rides beside them (pixel-road/colour-rules.ts): Santa's red is deep, the toga's border purple.
+ * for whoever rides beside them (pixel-road/colour-rules.ts `pinkJersey`): the reds are deep, well under its lightness,
+ * and the toga's border purple.
  */
 export const COACH_INK = {
   tracksuit: { base: '#1f7a5c', dark: '#155a43', stripe: '#f4f4f0', zip: '#c9ccd1' },
   toga: { cloth: '#f4f1e6', fold: '#d9d3c2', border: '#5b3a8c', belt: '#d9a82a', sandal: '#8a5a33' },
-  santa: { red: '#9b1e14', dark: '#6e140e', fur: '#f4f4f0', belt: '#1b1d22', buckle: '#f2c230', boots: '#1b1d22' },
+  santa: { red: '#8c1a10', dark: '#64120b', fur: '#f4f4f0', belt: '#1b1d22', buckle: '#f2c230', boots: '#1b1d22' },
+  guard: { top: '#f2c230', topD: '#c9a227', red: '#8c1a10', whistle: '#d9dde3' },
 } as const satisfies Record<CoachCostume, Record<string, string>>
 
 /** A whole suit down to the shoes, all one colour (the knickers' socks cover the shin in every renderer). */

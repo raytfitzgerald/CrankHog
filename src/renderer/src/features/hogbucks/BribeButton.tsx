@@ -31,7 +31,8 @@ const takenLine = (): string => BRIBE_TAKEN[Math.floor(Math.random() * BRIBE_TAK
 export function BribeButton({ entry, onSaid }: { entry: ScheduledWorkout; onSaid?: (line: string) => void }) {
   const signedIn = useCloud((s) => s.status.signedIn)
   const [open, setOpen] = useState(false)
-  if (!signedIn || !shopItem(ITEM)?.ready) return null
+  // a workout from intervals.icu would only come back at the next sync, after the coach had been paid
+  if (!signedIn || !shopItem(ITEM)?.ready || entry.source === 'intervals') return null
   return (
     <>
       <button type="button" className="text-xs text-accent underline-offset-2 hover:underline" onClick={() => setOpen(true)} data-testid="bribe-open">

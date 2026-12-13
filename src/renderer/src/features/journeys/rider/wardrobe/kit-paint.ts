@@ -273,6 +273,7 @@ export function jerseyPatternAt(p: { x: number; y: number; z: number }, j: Jerse
     case 'tracksuit':
     case 'toga':
     case 'santa':
+    case 'guard':
       return 0
   }
 }
@@ -311,6 +312,7 @@ const PATTERN_ID: Record<JerseyLook['pattern'], number> = {
   tracksuit: 0,
   toga: 0,
   santa: 0,
+  guard: 0,
   // the shop's riders: the skeleton's suit and the hog's hide paint themselves (SUITS), the secret rider's kit is the fade
   skeleton: 0,
   'hog-rider': 0,
@@ -599,7 +601,7 @@ export function paintLook(mesh: THREE.SkinnedMesh, look: Look, skin: string, opt
         .replace('#include <color_fragment>', `#include <color_fragment>\nif (vKitJersey > 0.5) diffuseColor.rgb = ${call};`)
       if (suit?.flat) shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nif (vKitJersey > 0.5) totalEmissiveRadiance += diffuseColor.rgb * ${suit.flat.toFixed(2)};`)
     }
-    mat.customProgramCacheKey = () => (suit ? `crankhog-kit-${look.jersey.pattern}` : dressed ? `crankhog-kit-costume-${dressed}${dressed === 'muscles' || dressed === 'lifeguard' || dressed === 'toga' ? `-${skin}` : ''}` : 'crankhog-kit-jersey')
+    mat.customProgramCacheKey = () => (suit ? `crankhog-kit-${look.jersey.pattern}` : dressed ? `crankhog-kit-costume-${dressed}${dressed === 'muscles' || dressed === 'lifeguard' || dressed === 'toga' || dressed === 'guard' ? `-${skin}` : ''}` : 'crankhog-kit-jersey')
   }
   mesh.geometry = g
   mesh.material = mat

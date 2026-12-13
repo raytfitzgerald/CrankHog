@@ -73,6 +73,8 @@ vi.mock('./client', () => ({
     prices: async () => [],
     // the rider's own flair from the profile shelf, read with them
     myFlair: async () => ({ title: null, frame: null, wave: null, goldUntil: null }),
+    // roasts that never played, given back
+    roastsBack: async () => 0,
     ledger: async () => {
       calls.push('ledger')
       return []

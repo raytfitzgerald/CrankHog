@@ -114,6 +114,16 @@ export class RideCoach {
     return this.engine.isSupportive(now)
   }
 
+  /** Whether a line of the app's own (a roast) may go now (CoachEngine.roomForLine). */
+  roomForLine(now: number): boolean {
+    return this.engine.roomForLine(now)
+  }
+
+  /** A line of the app's own went out: the coach's own wait their turn after it. */
+  noteLine(now: number): void {
+    this.engine.noteLine(now)
+  }
+
   private applyPack(): void {
     const extra = this.extra
     this.engine.setPersona(extra ? { meta: this.base.meta, lines: [...this.base.lines, ...extra.lines] } : this.base)

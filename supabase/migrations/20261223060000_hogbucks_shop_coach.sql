@@ -22,10 +22,16 @@
 --   middle of the friend's next ride, and the friend sees who paid. Only the
 --   coach's id and the number of a canned line go (core/hogbucks/roasts.ts),
 --   so nothing anyone typed reaches the friend. Friends only, never anyone
---   kept apart or banned; three waiting for one friend at a time and twenty
---   a day; a week to play, then gone. The friend's app reads them
+--   kept apart or banned, never from a rider a report holds back, never to a
+--   friend whose Dares are Off or Pranks and gifts only (hogbucks_roast_mode,
+--   kept in hogbucks_roast_prefs); three waiting for one friend at a time and
+--   twenty a day; a week to play. The friend's app reads them
 --   (hogbucks_roasts_waiting) and says when one has played
---   (hogbucks_roast_played).
+--   (hogbucks_roast_played). One that never plays (a week gone, unfriended,
+--   blocked: a block or an unfriending drops them for good) is given back,
+--   Hogbucks as kind `refund` or the roast bought in the shop it spent, by a
+--   sweep when the sender sends again or their app asks after a sync
+--   (hogbucks_roasts_back). The bribe goes once a day.
 -- - The bribe and the roast are use items: each spends one the rider bought,
 --   or buys one at the list price there and then (hogbucks_take_use), once
 --   per tap (its key), with the shop's own refusals: never below zero, nothing
@@ -317,6 +323,11 @@ begin
   if exists (select 1 from public.hogbucks_use_keys k where k.user_id = me and k.key = p_key) then
     return jsonb_build_object('paid', 0, 'balance', public.hogbucks_balance(me), 'crews', 0, 'again', true);
   end if;
+  -- one a day (UTC): a second would be charged with no line for the crew (crew_line keeps one each)
+  if exists (select 1 from public.hogbucks_use_keys k where k.user_id = me and k.item = 'coach-bribe'
+               and k.at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc') then
+    raise exception 'Your coach already took a bribe today.' using errcode = '22023';
+  end if;
   took := public.hogbucks_take_use(me, 'coach-bribe', p_key);
   if not public.is_banned(me) then
     for c in select m.crew_id from public.crew_members m where m.user_id = me and m.status = 'member' loop
@@ -331,32 +342,157 @@ end $$;
 -- Coach roast --------------------------------------------------------------------------------
 
 create table if not exists public.hogbucks_roasts (
-  id         uuid        primary key default gen_random_uuid(),
-  from_user  uuid        not null references auth.users (id) on delete cascade,
-  to_user    uuid        not null references auth.users (id) on delete cascade,
+  id          uuid        primary key default gen_random_uuid(),
+  from_user   uuid        not null references auth.users (id) on delete cascade,
+  to_user     uuid        not null references auth.users (id) on delete cascade,
   -- the sender's coach, for the friend's app to name and draw (a build without it uses the friend's own)
-  coach      text        check (coach is null or coach ~ '^[a-z0-9-]{1,60}$'),
+  coach       text        check (coach is null or coach ~ '^[a-z0-9-]{1,60}$'),
   -- which canned line (core/hogbucks/roasts.ts): nothing anyone typed
-  line       integer     not null check (line between 0 and 999),
-  created_at timestamptz not null default now(),
-  played_at  timestamptz,
+  line        integer     not null check (line between 0 and 999),
+  created_at  timestamptz not null default now(),
+  played_at   timestamptz,
   check (from_user <> to_user)
 );
+-- what it cost (0: a roast bought in the shop was spent), and when it was dropped unplayed (a week gone, unfriended,
+-- blocked, banned) and given back
+alter table public.hogbucks_roasts add column if not exists paid integer not null default 0 check (paid >= 0);
+alter table public.hogbucks_roasts add column if not exists dropped_at timestamptz;
+alter table public.hogbucks_roasts add column if not exists refunded_at timestamptz;
 create index if not exists hogbucks_roasts_to on public.hogbucks_roasts (to_user, created_at desc);
 create index if not exists hogbucks_roasts_from on public.hogbucks_roasts (from_user, created_at desc);
 alter table public.hogbucks_roasts enable row level security;
 revoke all on public.hogbucks_roasts from public, anon, authenticated;
 
+-- whether a rider takes roasts: their Dares (Settings → Community → Watching you ride) as their app last said, kept
+-- for good (profiles.watch_dares is only kept while a room is open); none said yet is the default, After I wave
+create table if not exists public.hogbucks_roast_prefs (
+  user_id    uuid        primary key references auth.users (id) on delete cascade,
+  mode       text        not null check (mode in ('off', 'pranks', 'wave', 'anytime')),
+  updated_at timestamptz not null default now()
+);
+alter table public.hogbucks_roast_prefs enable row level security;
+revoke all on public.hogbucks_roast_prefs from public, anon, authenticated;
+
+-- a refund: an unplayed roast given back (kind `refund`), every kind an earlier migration added kept, whatever order
+-- they ran in
+do $$
+declare
+  kinds text;
+begin
+  select string_agg(quote_literal(k), ', ' order by k) into kinds from (
+    select m[1] as k
+      from pg_constraint c, regexp_matches(pg_get_constraintdef(c.oid), '''([a-z0-9_-]+)''', 'g') m
+      where c.conrelid = 'public.hogbucks_ledger'::regclass and c.conname = 'hogbucks_ledger_kind_check'
+    union select l.kind from public.hogbucks_ledger l
+    union select unnest(array['earn', 'clawback', 'floor', 'repay', 'ftp', 'hungry', 'fed', 'adjust', 'buy', 'burn', 'send', 'tip', 'refund'])
+  ) x;
+  alter table public.hogbucks_ledger drop constraint if exists hogbucks_ledger_kind_check;
+  execute format('alter table public.hogbucks_ledger add constraint hogbucks_ledger_kind_check check (kind in (%s))', kinds);
+end $$;
+
+/** The rider's Dares, for the roasts they take (the app says it as it changes and after signing in). */
+create or replace function public.hogbucks_roast_mode(p_mode text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := auth.uid();
+begin
+  if me is null then
+    raise exception 'not signed in' using errcode = '42501';
+  end if;
+  if p_mode is null or p_mode not in ('off', 'pranks', 'wave', 'anytime') then
+    raise exception 'Not a mode.' using errcode = '22023';
+  end if;
+  insert into public.hogbucks_roast_prefs (user_id, mode) values (me, p_mode)
+    on conflict (user_id) do update set mode = excluded.mode, updated_at = now();
+end $$;
+
+/**
+ * Drops the rider's roasts that can't play any more (a week gone unplayed, or no longer friends, or the friend banned)
+ * and gives back every dropped one not yet given back: the Hogbucks it cost (kind `refund`, paying off anything owed
+ * first, as anything that comes in does), or the roast bought in the shop it spent. The caller holds the rider's lock.
+ */
+create or replace function public.hogbucks_roast_sweep(p_user uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  r public.hogbucks_roasts;
+begin
+  update public.hogbucks_roasts x set dropped_at = now()
+    where x.from_user = p_user and x.played_at is null and x.dropped_at is null
+      and (x.created_at < now() - interval '7 days' or not public.are_friends(x.from_user, x.to_user) or public.is_banned(x.to_user));
+  for r in select * from public.hogbucks_roasts x where x.from_user = p_user and x.dropped_at is not null and x.played_at is null and x.refunded_at is null loop
+    if r.paid > 0 then
+      insert into public.hogbucks_ledger (user_id, kind, amount, ref, detail)
+        values (p_user, 'refund', r.paid, 'refund:roast:' || r.id, jsonb_build_object('item', 'coach-roast', 'roast', r.id))
+        on conflict (user_id, ref) do nothing;
+      if found then
+        perform public.hogbucks_pay_owed(p_user, r.paid, now(), 'refund:roast:' || r.id);
+      end if;
+    else
+      insert into public.hogbucks_owned (user_id, item, uses) values (p_user, 'coach-roast', 1)
+        on conflict (user_id, item) do update set uses = public.hogbucks_owned.uses + 1;
+    end if;
+    update public.hogbucks_roasts set refunded_at = now() where id = r.id;
+  end loop;
+  delete from public.hogbucks_roasts x
+    where x.from_user = p_user and (x.played_at is not null or x.refunded_at is not null) and x.created_at < now() - interval '14 days';
+end $$;
+
+/**
+ * Gives back the rider's roasts that can't play any more (hogbucks_roast_sweep); the app asks after each sync, as it
+ * reads the shop. Says how many came back.
+ */
+create or replace function public.hogbucks_roasts_back() returns integer
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := auth.uid();
+  before integer;
+begin
+  if me is null then
+    raise exception 'not signed in' using errcode = '42501';
+  end if;
+  perform pg_advisory_xact_lock(hashtext('crankhog.hogbucks'), hashtext(me::text));
+  select count(*) into before from public.hogbucks_roasts x where x.from_user = me and x.refunded_at is not null;
+  perform public.hogbucks_roast_sweep(me);
+  return (select count(*) from public.hogbucks_roasts x where x.from_user = me and x.refunded_at is not null) - before;
+end $$;
+
+/** A block or an unfriending drops the roasts waiting between the two for good (an unblock never brings them back). */
+create or replace function public.hogbucks_roasts_apart() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  a uuid;
+  b uuid;
+begin
+  if tg_table_name = 'blocks' then
+    a := new.blocker;
+    b := new.blocked;
+  else
+    a := old.requester;
+    b := old.addressee;
+  end if;
+  update public.hogbucks_roasts set dropped_at = now()
+    where played_at is null and dropped_at is null and ((from_user = a and to_user = b) or (from_user = b and to_user = a));
+  return case when tg_op = 'DELETE' then old else new end;
+end $$;
+
+drop trigger if exists hogbucks_roasts_on_block on public.blocks;
+create trigger hogbucks_roasts_on_block after insert on public.blocks for each row execute function public.hogbucks_roasts_apart();
+drop trigger if exists hogbucks_roasts_on_unfriend on public.friendships;
+create trigger hogbucks_roasts_on_unfriend after delete on public.friendships for each row execute function public.hogbucks_roasts_apart();
+
 /**
  * The rider's coach roasts a friend in the middle of the friend's next ride, once per tap (`p_key`): one of the canned
- * lines (`p_line`) in the rider's coach's voice (`p_coach`). Friends only, never anyone kept apart, three waiting for
- * one friend at a time and twenty a day. Says what it cost and what's left.
+ * lines (`p_line`) in the rider's coach's voice (`p_coach`). Friends only, never anyone kept apart, never while a
+ * report holds the rider back (they'd be "Rider", unnamed), never a friend whose Dares are Off or Pranks and gifts only;
+ * three waiting for one friend at a time and twenty a day. One that never plays comes back (hogbucks_roast_sweep).
+ * Says what it cost and what's left.
  */
 create or replace function public.hogbucks_roast(p_friend uuid, p_coach text, p_line integer, p_key text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   me uuid := auth.uid();
   took jsonb;
+  mode text;
 begin
   if me is null then
     raise exception 'not signed in' using errcode = '42501';
@@ -373,27 +509,36 @@ begin
   if public.is_banned(me) then
     raise exception 'Your Community account was closed for breaking the Community terms.' using errcode = '22023';
   end if;
+  if public.held_back('rider', me) then
+    raise exception 'Your coach can''t roast anyone while a report about you is looked at.' using errcode = '22023';
+  end if;
   if p_friend is null or p_friend = me or not public.are_friends(me, p_friend) or public.is_banned(p_friend) then
     raise exception 'Your coach only roasts your friends.' using errcode = '22023';
+  end if;
+  mode := coalesce((select x.mode from public.hogbucks_roast_prefs x where x.user_id = p_friend), (select pr.watch_dares from public.profiles pr where pr.user_id = p_friend));
+  if mode in ('off', 'pranks') then
+    raise exception 'They''ve turned dares off, and roasts with them.' using errcode = '22023';
   end if;
   perform pg_advisory_xact_lock(hashtext('crankhog.hogbucks'), hashtext(me::text));
   if exists (select 1 from public.hogbucks_use_keys k where k.user_id = me and k.key = p_key) then
     return jsonb_build_object('paid', 0, 'balance', public.hogbucks_balance(me), 'again', true);
   end if;
-  delete from public.hogbucks_roasts where created_at < now() - interval '8 days';
-  if (select count(*) from public.hogbucks_roasts r where r.from_user = me and r.to_user = p_friend and r.played_at is null
-        and r.created_at > now() - interval '7 days') >= 3 then
+  perform public.hogbucks_roast_sweep(me);
+  if (select count(*) from public.hogbucks_roasts r where r.from_user = me and r.to_user = p_friend and r.played_at is null and r.dropped_at is null) >= 3 then
     raise exception 'Three roasts are already waiting for their next ride.' using errcode = '22023';
   end if;
   if (select count(*) from public.hogbucks_roasts r where r.from_user = me and r.created_at > now() - interval '1 day') >= 20 then
     raise exception 'That''s a lot of roasting for one day. Try again tomorrow.' using errcode = '22023';
   end if;
   took := public.hogbucks_take_use(me, 'coach-roast', p_key);
-  insert into public.hogbucks_roasts (from_user, to_user, coach, line) values (me, p_friend, p_coach, p_line);
+  insert into public.hogbucks_roasts (from_user, to_user, coach, line, paid) values (me, p_friend, p_coach, p_line, (took ->> 'paid')::integer);
   return took;
 end $$;
 
-/** Roasts waiting for this rider's next ride, oldest first, with who paid for each (a rider a report holds back is "Rider"). */
+/**
+ * Roasts waiting for this rider's next ride, oldest first, with who paid for each: only from friends, never from anyone
+ * banned or held back by a report, never one dropped.
+ */
 create or replace function public.hogbucks_roasts_waiting()
 returns table (id uuid, from_user uuid, display_name text, coach text, line integer, created_at timestamptz)
 language plpgsql stable security definer set search_path = '' as $$
@@ -404,19 +549,20 @@ begin
     raise exception 'not signed in' using errcode = '42501';
   end if;
   return query
-    select r.id, r.from_user,
-           case when public.held_back('rider', r.from_user) then 'Rider' else p.display_name end,
-           r.coach, r.line, r.created_at
+    select r.id, r.from_user, p.display_name, r.coach, r.line, r.created_at
     from public.hogbucks_roasts r
     join public.profiles p on p.user_id = r.from_user
-    where r.to_user = me and r.played_at is null and r.created_at > now() - interval '7 days'
-      and public.are_friends(r.from_user, me) and not public.is_banned(r.from_user)
+    where r.to_user = me and r.played_at is null and r.dropped_at is null and r.created_at > now() - interval '7 days'
+      and public.are_friends(r.from_user, me) and not public.is_banned(r.from_user) and not public.held_back('rider', r.from_user)
     order by r.created_at
     limit 5;
 end $$;
 
-/** A roast has played on this rider's ride. */
-create or replace function public.hogbucks_roast_played(p_id uuid) returns void
+-- (said nothing back before: a function can't change its result in place)
+drop function if exists public.hogbucks_roast_played(uuid);
+
+/** A roast has played on this rider's ride: true when it was still theirs to play (a waiting one from a friend). */
+create function public.hogbucks_roast_played(p_id uuid) returns boolean
 language plpgsql security definer set search_path = '' as $$
 declare
   me uuid := auth.uid();
@@ -424,7 +570,10 @@ begin
   if me is null then
     raise exception 'not signed in' using errcode = '42501';
   end if;
-  update public.hogbucks_roasts set played_at = now() where id = p_id and to_user = me and played_at is null;
+  update public.hogbucks_roasts r set played_at = now()
+    where r.id = p_id and r.to_user = me and r.played_at is null and r.dropped_at is null
+      and r.created_at > now() - interval '7 days' and public.are_friends(r.from_user, me);
+  return found;
 end $$;
 
 -- Who may call what ---------------------------------------------------------------------------
@@ -433,6 +582,10 @@ revoke execute on function public.hogbucks_owns(uuid, text) from public, anon, a
 revoke execute on function public.hogbucks_flair_of(uuid) from public, anon, authenticated;
 revoke execute on function public.hogbucks_with_flair(jsonb, uuid) from public, anon, authenticated;
 revoke execute on function public.hogbucks_take_use(uuid, text, text) from public, anon, authenticated;
+revoke execute on function public.hogbucks_roast_sweep(uuid) from public, anon, authenticated;
+revoke execute on function public.hogbucks_roasts_apart() from public, anon, authenticated;
+revoke execute on function public.hogbucks_roast_mode(text) from public, anon;
+revoke execute on function public.hogbucks_roasts_back() from public, anon;
 revoke execute on function public.hogbucks_my_flair() from public, anon;
 revoke execute on function public.hogbucks_wear(text, text) from public, anon;
 revoke execute on function public.friends_now() from public, anon;
@@ -453,3 +606,5 @@ grant execute on function public.hogbucks_bribe(text, text, text) to authenticat
 grant execute on function public.hogbucks_roast(uuid, text, integer, text) to authenticated;
 grant execute on function public.hogbucks_roasts_waiting() to authenticated;
 grant execute on function public.hogbucks_roast_played(uuid) to authenticated;
+grant execute on function public.hogbucks_roast_mode(text) to authenticated;
+grant execute on function public.hogbucks_roasts_back() to authenticated;

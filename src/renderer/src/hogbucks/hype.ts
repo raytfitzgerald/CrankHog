@@ -4,6 +4,7 @@
 import { owns } from '@core/hogbucks/shop'
 import type { RideSession } from '@core/ride/session'
 import { cloudStore } from '../cloud/runtime'
+import { pushToast } from '../stores/ride'
 import { settingsStore } from '../stores/settings'
 import { useItem as spendItem } from './shop'
 import { hogbucksStore } from './store'
@@ -18,8 +19,11 @@ export function hypeKey(rideId: string): string {
 
 /** Spends a hype man on this ride if the rider has one and the coach is on; true once the database says it was spent. */
 export async function spendHype(session: RideSession): Promise<boolean> {
-  if (session.options.simulated || !cloudStore.getState().status.signedIn) return false
+  // never on a simulated ride, nor an FTP test, which is no place for more of the coach
+  if (session.options.simulated || session.kind === 'ftp-test' || !cloudStore.getState().status.signedIn) return false
   if (!settingsStore.getState().coach.enabled) return false
   if (!owns(hogbucksStore.getState().owned, HYPE_ITEM, Date.now())) return false
-  return spendItem(HYPE_ITEM, hypeKey(session.rideId))
+  const spent = await spendItem(HYPE_ITEM, hypeKey(session.rideId))
+  if (spent) pushToast({ tone: 'hogbucks', title: 'Hype man on', body: 'Your coach shouts twice as much this ride.' })
+  return spent
 }

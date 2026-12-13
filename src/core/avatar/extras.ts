@@ -558,6 +558,15 @@ export function costumeAt(j: JerseyLook, x: number, o: number, arm: boolean, ski
       if (o === 30 || o === 31) return P(k.belt)
       return (x + 40) % 3 === 0 ? P(k.fold) : P(k.cloth)
     }
+    case 'guard': {
+      const k = COACH_INK.guard
+      // a yellow vest, the neck in deep red, a whistle on a cord down the chest; bare arms
+      if (arm) return P(skin)
+      if (o >= 44) return P(k.red)
+      if (!back && o >= 37 && Math.abs(X - (o - 37) * 0.4) < 0.6) return P(k.red)
+      if (!back && (o === 35 || o === 36) && X <= 1) return P(k.whistle)
+      return P(k.top)
+    }
     case 'santa': {
       const k = COACH_INK.santa
       // white fur at the hem, down the front and round the collar; a black belt and its gold buckle

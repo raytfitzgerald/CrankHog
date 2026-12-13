@@ -57,6 +57,10 @@ describe('the bribe', () => {
     expect(skipKind({ sport: 'ride', name: 'Sunday', durationS: 4 * 3600 })).toBe('long-ride')
     expect(skipKind({ sport: 'ride', name: 'Endurance' })).toBe('endurance')
     expect(skipKind({ sport: 'ride', name: 'Whatever' })).toBe('ride')
+    // a word with "test" in it is no test; a max effort is intervals
+    expect(skipKind({ sport: 'ride', name: 'Contest prep' })).not.toBe('ftp-test')
+    expect(skipKind({ sport: 'ride', name: 'Max 5 min' })).toBe('intervals')
+    expect(skipKind({ sport: 'ride', name: '3x10 at tempo' })).toBe('intervals')
   })
 
   it('tells the crew in the coach’s voice, within the one guardrail', () => {

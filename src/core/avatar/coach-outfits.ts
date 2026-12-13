@@ -8,13 +8,10 @@
 // rule (pixel-road/colour-rules.ts): never pink, never the rider's blue.
 import { hex, mix } from '../pixel-road/color'
 import { BRAND } from '../pixel-road/palettes'
-import { COACH_INK, COSTUME_INK, type Look, type PantsLook } from '../wardrobe'
+import { COACH_INK, type Look, type PantsLook } from '../wardrobe'
 import type { CoachOutfit } from '../hogbucks/coach-shop'
 import { Art } from './art'
 import type { CoachAvatar, CoachFace } from './coaches'
-
-/** The lifeguard's shorts on a coach: a deep red, as a lighter one leans pink beside the riders. */
-const LIFEGUARD_SHORTS = '#9b1e14'
 
 /** What an outfit puts on the body: the jersey (its costume pattern) and the legs. */
 function dressLook(look: Look, outfit: CoachOutfit): Look {
@@ -37,9 +34,10 @@ function dressLook(look: Look, outfit: CoachOutfit): Look {
       return { ...look, jersey: { pattern: 'santa', base: k.red, trim: [k.fur] }, pants }
     }
     case 'lifeguard': {
-      const k = COSTUME_INK.lifeguard
-      const pants: PantsLook = { pattern: 'bibs', base: LIFEGUARD_SHORTS, trim: LIFEGUARD_SHORTS, socks: '#f4f4f0' }
-      return { ...look, jersey: { pattern: 'lifeguard', base: k.top, trim: [] }, pants }
+      // the coach's own vest (look.ts `guard`), in a deep red: the shop's lifeguard costume's red counts as pink beside the riders
+      const k = COACH_INK.guard
+      const pants: PantsLook = { pattern: 'bibs', base: k.red, trim: k.red, socks: '#f4f4f0' }
+      return { ...look, jersey: { pattern: 'guard', base: k.top, trim: [k.red] }, pants }
     }
   }
 }

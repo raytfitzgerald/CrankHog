@@ -130,6 +130,10 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.hogbucks.roastsWaiting()
     case 'hogbucksRoastPlayed':
       return api.hogbucks.roastPlayed(op.id)
+    case 'hogbucksRoastMode':
+      return api.hogbucks.roastMode(op.mode)
+    case 'hogbucksRoastsBack':
+      return api.hogbucks.roastsBack()
     case 'wave':
       return api.wave(op.to, op.back)
     case 'waves':
