@@ -70,14 +70,16 @@ export function webCloudHandlers(opts: {
     status = { ...status, ...patch }
     opts.fire('cloud.status', status)
   }
-  // Strava through the account (web-strava.ts): its queue goes once the rider is signed in
+  // Strava through the account (web-strava.ts): its queue goes once the rider is signed in, for that account's rides
+  let userId: string | null = null
   const strava = webStravaHandlers({
     api: () => (config ? need().strava : null),
     signedIn: () => status.signedIn,
-    email: () => status.email,
+    account: () => userId,
     fire: opts.fire,
   })
-  const account = (a: { email: string | null } | null) => {
+  const account = (a: { userId: string; email: string | null } | null) => {
+    userId = a?.userId ?? null
     set({ signedIn: a !== null, email: a?.email ?? null })
     strava.signedInChanged()
   }

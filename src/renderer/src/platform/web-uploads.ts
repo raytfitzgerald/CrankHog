@@ -6,7 +6,8 @@
 // localStorage, read afresh for every change and written back merged by id, so
 // tabs open on the same profile never wipe each other's rides; one tab at a
 // time sends (`exclusive`, navigator.locks). Each ride carries the CrankHog
-// account that queued it, and goes only while that account is signed in. A
+// account that queued it (its user id), and goes only while that account is
+// signed in; nothing is queued with nobody signed in. A
 // ride's FIT file is read when it goes (the iPhone's own file, or the browser's
 // copy in fit-stash.ts). Strava's upload id is kept as soon as Strava gives it,
 // so a page closed while Strava was still processing picks the same upload up
@@ -16,7 +17,7 @@ import type { OutboxItemDto } from '@shared/ipc/contract'
 import type { StravaFitUpload, StravaUploadState } from '@cloud/strava'
 
 /**
- * One ride on its way, the CrankHog account that queued it (its email), Strava's upload once there is one, and how many
+ * One ride on its way, the CrankHog account that queued it (its user id), Strava's upload once there is one, and how many
  * times the queue has come back to see how Strava is getting on with it.
  */
 export type WebUploadItem = OutboxItemDto & { account?: string | null; uploadId?: string; watches?: number }
@@ -32,7 +33,7 @@ export interface WebUploadDeps {
   uploadStatus(id: string): Promise<StravaUploadState>
   /** Signed in to CrankHog: nothing goes until then, and `kick` once it is. */
   ready(): boolean
-  /** The signed-in account (its email): a ride goes only while the account that queued it is the one signed in. */
+  /** The signed-in account (its user id): a ride goes only while the account that queued it is the one signed in. */
   account(): string | null
   /** Runs a pass while no other tab is (navigator.locks); undefined when another tab has it. Tests leave it out. */
   exclusive?: (pass: () => Promise<void>) => Promise<void>
@@ -99,7 +100,11 @@ export class WebUploadQueue {
     const existing = this.stored().find((i) => i.rideId === entry.rideId && i.provider === entry.provider)
     if (existing && existing.status !== 'error') return dto(existing)
     const t = this.now()
-    const item: WebUploadItem = { ...entry, id: `${entry.provider}:${entry.rideId}`, account: this.deps.account(), status: 'queued', attempts: 0, nextAttemptAt: t, createdAt: t, updatedAt: t }
+    const id = `${entry.provider}:${entry.rideId}`
+    const account = this.deps.account()
+    // nobody signed in: nowhere to send it, and no account to keep it for
+    if (!account) return { ...entry, id, status: 'error', attempts: 0, nextAttemptAt: t, createdAt: t, updatedAt: t, lastError: 'Sign in to CrankHog to send rides to Strava from here.' }
+    const item: WebUploadItem = { ...entry, id, account, status: 'queued', attempts: 0, nextAttemptAt: t, createdAt: t, updatedAt: t }
     this.changed(item)
     this.kick()
     return dto(item)
@@ -143,7 +148,7 @@ export class WebUploadQueue {
     }
     while (this.deps.ready()) {
       const account = this.deps.account()
-      const due = this.stored().find((i) => i.status === 'queued' && i.nextAttemptAt <= this.now() && (!i.account || i.account === account))
+      const due = this.stored().find((i) => i.status === 'queued' && i.nextAttemptAt <= this.now() && !!account && i.account === account)
       if (!due) break
       await this.attempt(due)
     }

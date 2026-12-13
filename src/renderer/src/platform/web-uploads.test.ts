@@ -69,7 +69,7 @@ describe('WebUploadQueue', () => {
   })
 
   it('picks up the same upload after the page closed while Strava was processing', async () => {
-    const s = setup({ saved: [{ ...entry, id: 'strava:ride-1', status: 'uploading', attempts: 1, nextAttemptAt: 0, createdAt: 0, updatedAt: 0, uploadId: '777' }] })
+    const s = setup({ saved: [{ ...entry, id: 'strava:ride-1', account: 'ray@example.com', status: 'uploading', attempts: 1, nextAttemptAt: 0, createdAt: 0, updatedAt: 0, uploadId: '777' }] })
     await s.q.run()
     expect(s.uploads).toHaveLength(0)
     expect(s.looks).toEqual(['777'])
@@ -196,6 +196,12 @@ describe('WebUploadQueue', () => {
     expect(s.uploads.map((u) => u.externalId)).toEqual(['freegaz-ride-1', 'freegaz-friends'])
     // nobody else's account goes in what the page sees
     expect(s.q.list()[0]).not.toHaveProperty('account')
+  })
+
+  it('queues nothing with nobody signed in', async () => {
+    const s = setup({ account: () => null })
+    expect(s.q.enqueue(entry)).toMatchObject({ status: 'error' })
+    expect(s.q.list()).toEqual([])
   })
 
   it('leaves a pass to the tab that has it', async () => {

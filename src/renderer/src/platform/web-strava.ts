@@ -50,18 +50,18 @@ export function webStravaHandlers(opts: {
   /** CrankHog's Strava server, through the account; null in a build with no cloud project. */
   api: () => StravaAccountApi | null
   signedIn: () => boolean
-  /** The signed-in account's email: what this device remembers of Strava holds only for that account. */
-  email: () => string | null
+  /** The signed-in account's user id: what this device remembers of Strava, and the rides it queues, hold only for that account. */
+  account: () => string | null
   fire: <E extends EventChannel>(event: E, payload: EventMap[E]) => void
 }): { handlers: StravaHandlers; signedInChanged: () => void } {
-  type Known = Pick<StravaAccountStatus, 'connected' | 'athleteName'> & { email: string | null }
+  type Known = Pick<StravaAccountStatus, 'connected' | 'athleteName'> & { account: string | null }
   let known = store.get<Known>(KNOWN_KEY)
   const remember = (s: Pick<StravaAccountStatus, 'connected' | 'athleteName'>) => {
-    known = { connected: s.connected, athleteName: s.athleteName, email: opts.email() }
+    known = { connected: s.connected, athleteName: s.athleteName, account: opts.account() }
     store.set(KNOWN_KEY, known)
   }
   /** What the account said last, if it was this account. */
-  const last = () => (known && known.email === opts.email() ? known : null)
+  const last = () => (known && known.account === opts.account() ? known : null)
   const ready = () => opts.api() !== null && opts.signedIn()
 
   const queue = new WebUploadQueue({
@@ -84,7 +84,7 @@ export function webStravaHandlers(opts: {
     },
     uploadStatus: (id) => opts.api()!.uploadStatus(id),
     ready,
-    account: opts.email,
+    account: opts.account,
     // one tab sends at a time; another tab finds it taken and leaves the pass to it
     exclusive: (pass) => {
       const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined
