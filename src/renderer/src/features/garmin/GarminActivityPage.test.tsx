@@ -2,8 +2,9 @@ import 'fake-indexeddb/auto'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { gzipSync, strToU8 } from 'fflate'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { updateProfile } from '../../db/athlete-repo'
 import { db, type OtherActivity } from '../../db/db'
-import { hogbucksStore } from '../../hogbucks/store'
+import { GARMIN_ZONES_KEY, OWN_MAX_FIRST_KEY } from '../../db/hr-zones'
 import { forgetGarminDetail } from '../../plan/garmin-detail'
 import { settingsStore } from '../../stores/settings'
 import { GarminActivityPage } from './GarminActivityPage'
@@ -90,7 +91,8 @@ beforeEach(async () => {
   forgetGarminDetail()
   blobs.set('garmin/detail/77.json.gz', streamsFile())
   blobs.set('garmin/detail/77.fit.json.gz', fitFile)
-  hogbucksStore.setState({ payZones: { maxHr: 190, bottoms: [95, 114, 133, 152, 171], source: 'set', at: 0, loweredAt: null } })
+  // the rider's zones are the app's one model (db/hr-zones.ts): a max of 190 set in Athlete & FTP
+  await updateProfile({ maxHr: 190 })
 })
 afterEach(() => {
   cleanup()
@@ -127,11 +129,11 @@ describe('a Garmin activity’s page', () => {
     expect(screen.queryByTestId('garmin-outline')).toBeNull()
   })
 
-  it('shows the time in heart-rate zones to the second, in the zones Hogbucks pays by, and Garmin’s own beside them', async () => {
+  it('shows the time in heart-rate zones to the second, in the rider’s zones now, and Garmin’s own beside them', async () => {
     await db().activities.put(run)
     render(<GarminActivityPage />)
     const zones = await screen.findByTestId('garmin-zones')
-    expect(screen.getByText(/To the second, in the zones Hogbucks pays by/)).toBeTruthy()
+    expect(screen.getByText(/To the second · Five zones by % of max HR · Your zones now, max 190 bpm/)).toBeTruthy()
     // Garmin's five zones from a max of 190: 130 is Zone 2 and 172 Zone 5
     expect(zones.textContent).toMatch(/Z2 114–132.*30:00 50%/)
     expect(zones.textContent).toMatch(/Z5 171\+.*30:00 50%/)
@@ -166,11 +168,19 @@ describe('a Garmin activity’s page', () => {
     expect(asked).toContain('garmin/detail/70.fit.json.gz')
   })
 
-  it('asks for a max heart rate when there’s nothing to hang the zones on', async () => {
-    hogbucksStore.setState({ payZones: null })
+  // #268: their Garmin's zones come first, and a max of their own overrules them
+  it('counts by their Garmin’s zones, or by their own max where they’ve put it first', async () => {
     blobs.set('garmin/detail/77.fit.json.gz', { ...fitFile, zones: [] })
+    await db().kv.put({ key: GARMIN_ZONES_KEY, value: { lthr: null, maxHr: 200, bottoms: null, at: 1 } })
     await db().activities.put(run)
+    const { unmount } = render(<GarminActivityPage />)
+    // Garmin's max of 200: 130 is Zone 2 (120–139) and 172 Zone 4 (160–179)
+    await waitFor(() => expect(screen.getByTestId('garmin-zones').textContent).toMatch(/Z4 160–179.*30:00 50%/))
+    expect(screen.getByText(/max 200 bpm/)).toBeTruthy()
+    unmount()
+    await db().kv.put({ key: OWN_MAX_FIRST_KEY, value: true })
     render(<GarminActivityPage />)
-    expect((await screen.findByTestId('garmin-zones-need')).textContent).toMatch(/Settings → Athlete & FTP/)
+    await waitFor(() => expect(screen.getByTestId('garmin-zones').textContent).toMatch(/Z5 171\+.*30:00 50%/))
+    expect(screen.getByText(/max 190 bpm/)).toBeTruthy()
   })
 })

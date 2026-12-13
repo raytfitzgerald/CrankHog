@@ -8,8 +8,8 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from '@tanstack/react-router'
 import type uPlot from 'uplot'
 import { ArrowLeft } from 'lucide-react'
-import { ZONE_COUNT, ZONE_SHORT } from '@core/hogbucks/rates'
-import { hrZoneOf, zoneBottoms } from '@core/hogbucks/zones'
+import { HR_ZONE_COUNT, hrZoneOf } from '@core/metrics/hr-zones5'
+import { hrZonesSubtitle } from '@core/ride/hr-zones'
 import { buildRoute } from '@core/routes/route'
 import { sportLabel } from '@core/fit/sport'
 import { garminCredit } from '@core/sport/garmin-activity'
@@ -20,9 +20,8 @@ import { displayElevation, displayTempC, elevationUnit, speedUnit, tempUnit } fr
 import { axis, line } from '../../charts/style'
 import { UPlot } from '../../charts/UPlot'
 import { quietly } from '../../app/stale-build'
-import { athleteSnapshot } from '../../db/athlete-repo'
+import { hrZonesNow } from '../../db/athlete-repo'
 import { db, type OtherActivity } from '../../db/db'
-import { useHogbucks } from '../../hogbucks/store'
 import { loadGarminDetail, type GarminDetail } from '../../plan/garmin-detail'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
@@ -31,7 +30,7 @@ import { FailsQuietly } from '../../ui/FailsQuietly'
 import { PageHeader } from '../../ui/PageHeader'
 import { Segmented } from '../../ui/Segmented'
 import { formatDateTime, formatDuration } from '../../ui/format'
-import { zoneVar } from '../../ui/zones'
+import { HR_ZONE_LABELS, zoneVar } from '../../ui/zones'
 import { RouteOutline } from '../routes/RouteOutline'
 import { realMapAllowed } from '../ride/ride-views'
 
@@ -292,46 +291,35 @@ function ActivityLaps({ a, group, streams, fit }: { a: OtherActivity; group: Spo
 }
 
 /**
- * Time in heart-rate zones, to the second: the zones Hogbucks pays by (the threshold its pay is pinned to, or the
- * rider's own), from the seconds at each heart rate, and Garmin's own zones as the watch counted them.
+ * Time in heart-rate zones, to the second: the rider's zones now, the app's one model (Garmin's five,
+ * core/metrics/hr-zones5.ts, from the best source there is, a max of their own overruling their Garmin's:
+ * db/hr-zones.ts), from the seconds at each heart rate; and Garmin's own zones as the watch counted them.
  */
 function ActivityZones({ a, fit }: { a: OtherActivity; fit: GarminFitDetail | null }) {
-  const pay = useHogbucks((s) => s.payZones)
-  const athlete = useLiveQuery(() => athleteSnapshot(), [])
+  // a bad synced record leaves our count off and Garmin's on, never the page
+  const zones = useLiveQuery(() => hrZonesNow().catch(() => null), [])
   const hist = readHrHist(a.garmin?.hrHist)
   const garmin = fit?.zones.find((z) => z.hrS && z.hrS.some((x) => x > 0)) ?? null
   const [view, setView] = useState<'ours' | 'garmin'>('ours')
-  // the five zones Hogbucks pays by, else the rider's from their max heart rate (core/hogbucks/zones.ts)
-  const bottoms = pay?.bottoms ?? (athlete?.maxHr && athlete.maxHr >= 120 ? zoneBottoms(athlete.maxHr) : null)
-  const seconds = hist && bottoms ? hrHistZones(hist, (bpm) => hrZoneOf(bpm, bottoms), ZONE_COUNT) : null
-  const ours = seconds && bottoms ? ZONE_SHORT.map((label, i) => ({ label, title: `Zone ${i + 1}`, range: bottomsRange(bottoms, i), s: seconds[i] ?? 0 })) : null
+  const bottoms = zones?.bottoms ?? null
+  const seconds = hist && bottoms ? hrHistZones(hist, (bpm) => hrZoneOf(bpm, bottoms), HR_ZONE_COUNT) : null
+  const ours = seconds && bottoms ? seconds.map((s, i) => ({ label: `Z${i + 1}`, title: HR_ZONE_LABELS[i] ?? `Zone ${i + 1}`, range: bottomsRange(bottoms, i), s })) : null
   const theirs = garmin?.hrS
     ? garmin.hrS
         .map((s, i) => ({ label: i === 0 ? 'Under Z1' : `Z${i}`, title: i === 0 ? 'Under Zone 1' : `Zone ${i}`, range: garminRange(garmin.hrTop, i), s }))
         .filter((r, i) => i > 0 || r.s > 0)
     : null
+  // the zones are still being read: wait for them rather than show Garmin's count first
+  if (zones === undefined && hist) return null
   const shown = view === 'garmin' && theirs ? theirs : (ours ?? theirs)
-  if (!shown) {
-    // the seconds are here, but no threshold to hang the zones on
-    if (!hist) return null
-    return (
-      <Card>
-        <CardHeader title="Time in heart-rate zones" />
-        <CardBody>
-          <p className="text-sm text-ink-dim" data-testid="garmin-zones-need">
-            Set your max heart rate in Settings → Athlete &amp; FTP to see the time this spent in each of your zones, to the second.
-          </p>
-        </CardBody>
-      </Card>
-    )
-  }
+  if (!shown) return null
   const total = shown.reduce((x, r) => x + r.s, 0) || 1
   const which = shown === theirs ? 'garmin' : 'ours'
   return (
     <Card>
       <CardHeader
         title="Time in heart-rate zones"
-        subtitle={which === 'garmin' ? 'As your Garmin counted it, in its own zones' : pay ? 'To the second, in the zones Hogbucks pays by' : 'To the second, in your heart-rate zones from your max heart rate'}
+        subtitle={which === 'garmin' || !zones ? 'As your Garmin counted it, in its own zones' : `To the second · ${hrZonesSubtitle({ kind: 'now', source: zones.source, maxHr: zones.maxHr })}`}
         actions={ours && theirs ? <Segmented ariaLabel="Zones" value={view} onChange={setView} options={[{ value: 'ours', label: 'Yours' }, { value: 'garmin', label: 'Garmin’s' }]} /> : undefined}
       />
       <CardBody className="space-y-2" data-testid="garmin-zones">
@@ -353,7 +341,7 @@ function ActivityZones({ a, fit }: { a: OtherActivity; fit: GarminFitDetail | nu
   )
 }
 
-/** A zone's heart rates from where the five start: anything under Zone 2 is Zone 1, as Hogbucks pays it. */
+/** A zone's heart rates from where the five start: anything under Zone 2 is Zone 1 (hr-zones5.ts). */
 const bottomsRange = (b: readonly number[], i: number) => (i === 0 ? `<${b[1]}` : i === b.length - 1 ? `${b[i]}+` : `${b[i]}–${(b[i + 1] ?? 0) - 1}`)
 const garminRange = (tops: number[] | null, i: number) => {
   if (!tops) return ''
