@@ -473,7 +473,6 @@ function shape(input: AthleteContextInput, prep: Prepared, d: Detail) {
             highStressH: hours(h.stressHighS),
             steps: pos(h.steps),
             stepsGoal: pos(h.stepsGoal),
-            pushes: pos(h.pushes),
             km: pos(h.distanceM) ? r1(h.distanceM! / 1000) : undefined,
             floors: pos(h.floors),
             intensityMin: intensityMinutes(h) || undefined,

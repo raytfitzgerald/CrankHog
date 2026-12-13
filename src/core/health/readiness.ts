@@ -66,9 +66,6 @@ export interface HealthDay {
   vigorousS?: number | null
   floors?: number | null
   distanceM?: number | null
-  /** In wheelchair mode, pushes stand for steps. */
-  pushes?: number | null
-  pushDistanceM?: number | null
   /** The day's lowest and highest heart rate. */
   minHr?: number | null
   maxHr?: number | null
@@ -82,7 +79,6 @@ export interface HealthDay {
   /** Garmin Connect's word for the day's stress ("balanced", "stressful_awake"…). */
   stressWord?: string | null
   stepsGoal?: number | null
-  pushesGoal?: number | null
   intensityGoalS?: number | null
   floorsGoal?: number | null
   /** Body Battery's level on waking, the day's highest and lowest, and what the night's sleep charged (from the stress details). */
@@ -109,11 +105,13 @@ export interface HealthDay {
   snapBreaths?: number | null
 }
 
-/** Garmin's intensity minutes for a day: moderate minutes, and vigorous ones counting double, as Garmin counts them. */
+/**
+ * Garmin's intensity minutes for a day: moderate minutes, and vigorous ones counting double, as Garmin counts them.
+ * Null unless Garmin sent both (one alone isn't the day's count).
+ */
 export function intensityMinutes(d: HealthDay): number | null {
-  const m = typeof d.moderateS === 'number' && d.moderateS >= 0 ? d.moderateS : null
-  const v = typeof d.vigorousS === 'number' && d.vigorousS >= 0 ? d.vigorousS : null
-  return m === null && v === null ? null : Math.round(((m ?? 0) + 2 * (v ?? 0)) / 60)
+  const ok = (v: number | null | undefined): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0
+  return ok(d.moderateS) && ok(d.vigorousS) ? Math.round((d.moderateS + 2 * d.vigorousS) / 60) : null
 }
 
 export type ReadinessLevel = 'ready' | 'steady' | 'rest'
@@ -290,8 +288,6 @@ export function readHealthDay(day: unknown, data: unknown): HealthDay | null {
     vigorousS: n('vigorousS'),
     floors: n('floors'),
     distanceM: n('distanceM'),
-    pushes: n('pushes'),
-    pushDistanceM: n('pushDistanceM'),
     minHr: n('minHr'),
     maxHr: n('maxHr'),
     stressMax: n('stressMax'),
@@ -302,7 +298,6 @@ export function readHealthDay(day: unknown, data: unknown): HealthDay | null {
     stressActivityS: n('stressActivityS'),
     stressWord: w('stressWord'),
     stepsGoal: n('stepsGoal'),
-    pushesGoal: n('pushesGoal'),
     intensityGoalS: n('intensityGoalS'),
     floorsGoal: n('floorsGoal'),
     bbWake: n('bbWake'),

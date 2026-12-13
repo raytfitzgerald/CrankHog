@@ -52,7 +52,9 @@ describe('readHealthDay', () => {
 describe('intensity minutes', () => {
   it('counts vigorous minutes double, as Garmin does, and nothing when neither came', () => {
     expect(intensityMinutes({ day: '2026-12-13', moderateS: 1200, vigorousS: 900 })).toBe(50)
-    expect(intensityMinutes({ day: '2026-12-13', moderateS: 0 })).toBe(0)
+    expect(intensityMinutes({ day: '2026-12-13', moderateS: 0, vigorousS: 0 })).toBe(0)
+    // one without the other isn't the day's count
+    expect(intensityMinutes({ day: '2026-12-13', moderateS: 1200 })).toBeNull()
     expect(intensityMinutes({ day: '2026-12-13' })).toBeNull()
   })
 })

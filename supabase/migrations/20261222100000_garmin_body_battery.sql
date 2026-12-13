@@ -4,7 +4,8 @@
 -- `bodyBattery`): the level on waking and the highest and lowest it read. Garmin may send a day in more than one
 -- summary, each covering only part of it, so a later one must never lower the day's highest or raise its lowest:
 -- `bbHigh` keeps the greater of what's kept and what's new, `bbLow` the lesser. Every other number is as before, the
--- newer one over the older. Otherwise the function is *_garmin_health_since.sql's.
+-- newer one over the older. And a day the table won't take is left out on its own (it used to fail the whole push,
+-- every day in it). Otherwise the function is *_garmin_health_since.sql's.
 
 -- A day's numbers merged: the new over the old, but the day's Body Battery highest and lowest only ever widen.
 -- A value that isn't a number is taken as missing (greatest and least skip nulls).
@@ -42,15 +43,20 @@ begin
     continue when jsonb_typeof(r) <> 'object' or coalesce(r ->> 'day', '') !~ '^\d{4}-\d{2}-\d{2}$';
     -- the UTC date less a day: any time zone's date at that moment is on or after it
     continue when (r ->> 'day')::date < (since at time zone 'UTC')::date - 1;
-    insert into public.garmin_health as h (user_id, day, data)
-    values (uid, (r ->> 'day')::date, r - 'day')
-    on conflict (user_id, day) do update
-      set data = public.garmin_merge_health(h.data, excluded.data),
-          seq = nextval('public.garmin_health_seq'),
-          received_at = now()
-      where h.data is distinct from public.garmin_merge_health(h.data, excluded.data);
-    get diagnostics k = row_count;
-    n := n + k;
+    -- one day the table won't take (over the size check, say) is left out, never the rest of the push with it
+    begin
+      insert into public.garmin_health as h (user_id, day, data)
+      values (uid, (r ->> 'day')::date, r - 'day')
+      on conflict (user_id, day) do update
+        set data = public.garmin_merge_health(h.data, excluded.data),
+            seq = nextval('public.garmin_health_seq'),
+            received_at = now()
+        where h.data is distinct from public.garmin_merge_health(h.data, excluded.data);
+      get diagnostics k = row_count;
+      n := n + k;
+    exception when others then
+      raise warning 'garmin_put_health: a day left out (%)', sqlstate;
+    end;
   end loop;
   return n;
 end $$;

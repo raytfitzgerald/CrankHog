@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bodyBattery, challengeOf, detailsRow, fromSamples, handle, healthRows, keepRideFile, mergeBy, sameSecret, sha256Hex, summaryRow, type Db, type FileStore, type GarminUrls } from './handler'
+import { bodyBattery, challengeOf, detailsRow, fromSamples, handle, healthRows, keepRideFile, mergeBy, mergeHealthDays, sameSecret, sha256Hex, summaryRow, type Db, type FileStore, type GarminUrls } from './handler'
 
 const SECRET = 'w'.repeat(40)
 const SWEEP = 's'.repeat(40)
@@ -898,6 +898,25 @@ describe('more health', () => {
     ])
   })
 
+  // review of #240: mergeBy let the later slice's 60/40 overwrite the earlier one's 90/80 before the database saw them
+  it('keeps the day’s Body Battery highest and lowest across two slices of one push', async () => {
+    const { db, calls } = fakeDb({ garmin_links_of: linksOf({ g1: { user: 'user-ray' } }) })
+    const slice = (from: number, levels: Record<string, number>) => ({ userId: 'g1', calendarDate: '2026-12-13', startTimeInSeconds: midnight + from, startTimeOffsetInSeconds: -28800, timeOffsetBodyBatteryValues: levels })
+    const body = { stressDetails: [slice(0, { '0': 80, '25200': 90 }), slice(9 * 3600, { '0': 60, '3600': 40 })] }
+    await handle(new Request(hookUrl(), { method: 'POST', body: JSON.stringify(body), headers: { 'garmin-client-id': 'client-1' } }), { app, db })
+    expect(calls.find((c) => c.fn === 'garmin_put_health')!.args.p_rows).toEqual([{ day: '2026-12-13', bbWake: 90, bbHigh: 90, bbLow: 40 }])
+    // and the other way round, the later slice widening
+    expect(mergeHealthDays([{ day: 'd', bbHigh: 60, bbLow: 50, steps: 1 }, { day: 'd', bbHigh: 95, steps: 2 }, { day: 'e', bbLow: 5 }])).toEqual([
+      { day: 'd', bbHigh: 95, bbLow: 50, steps: 2 },
+      { day: 'e', bbLow: 5 },
+    ])
+  })
+
+  it('leaves out wheelchair pushes, and numbers past what a day can hold', () => {
+    const rows = healthRows({ dailies: [{ userId: 'g1', calendarDate: '2026-12-13', pushes: 4000, pushDistanceInMeters: 3000, pushesGoal: 5000, floorsClimbed: 99999, distanceInMeters: 9e6, stepsGoal: 5e6, bmrKilocalories: 1e6, steps: 20 }] })
+    expect(rows.get('g1')).toEqual([{ day: '2026-12-13', steps: 20 }])
+  })
+
   it('keeps a Health Snapshot’s averages, the day’s latest over an earlier one', () => {
     const snap = (t: number, hr: number) => ({
       userId: 'g1',
@@ -917,5 +936,7 @@ describe('more health', () => {
     expect(mergeBy(rows.get('g1')!, 'day')).toEqual([{ day: '2026-12-13', snapHr: 70, snapHrv: 41, snapStress: 32, snapSpo2: 97, snapBreaths: 14.5 }])
     // taken before the rider connected: left out, by its own time
     expect(healthRows({ healthSnapshot: [snap(midnight + 9 * 3600, 62)] }, new Map([['g1', (midnight + 10 * 3600) * 1000]])).get('g1')).toBeUndefined()
+    // an average that can't be a reading is left out, the rest kept
+    expect(healthRows({ healthSnapshot: [{ ...snap(midnight, 400), summaries: [{ summaryType: 'heart_rate', avgValue: 400 }, { summaryType: 'spo2', avgValue: 120 }, { summaryType: 'stress', avgValue: 30 }] }] }).get('g1')).toEqual([{ day: '2026-12-13', snapStress: 30 }])
   })
 })

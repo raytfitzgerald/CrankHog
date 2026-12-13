@@ -651,7 +651,7 @@ export async function processPush(body: Record<string, unknown>, db: Db, deps: P
 
   // nothing from before the rider connected, placed as exactly as Garmin's times allow (healthRows `since`)
   const since = new Map([...links].flatMap(([g, l]) => (l.connectedAt == null ? [] : [[g, l.connectedAt] as const])))
-  for (const [userId, rows] of healthRows(body, since)) if (links.has(userId)) tasks.push(() => db.rpc('garmin_put_health', { p_garmin_user: userId, p_rows: mergeBy(rows, 'day') }))
+  for (const [userId, rows] of healthRows(body, since)) if (links.has(userId)) tasks.push(() => db.rpc('garmin_put_health', { p_garmin_user: userId, p_rows: mergeHealthDays(rows) }))
 
   const results = await inTurn(tasks, PUSH_CONCURRENCY)
   const failed = results.filter((r) => r.status === 'rejected').length
@@ -711,6 +711,25 @@ async function inTurn(tasks: readonly (() => Promise<unknown>)[], n: number): Pr
 export function mergeBy(rows: readonly Record<string, unknown>[], key: string): Record<string, unknown>[] {
   const by = new Map<unknown, Record<string, unknown>>()
   for (const r of rows) by.set(r[key], { ...(by.get(r[key]) ?? {}), ...r })
+  return [...by.values()]
+}
+
+/**
+ * One health row a day, as `mergeBy` makes them, except that the day's Body Battery highest and lowest only ever
+ * widen: two slices of one day in a push (90/80, then 40/60) make 90/40, as garmin_merge_health then does over what's
+ * kept.
+ */
+export function mergeHealthDays(rows: readonly Record<string, unknown>[]): Record<string, unknown>[] {
+  const by = new Map<unknown, Record<string, unknown>>()
+  for (const r of rows) {
+    const was = by.get(r.day)
+    const next = { ...(was ?? {}), ...r }
+    for (const [k, pick] of [['bbHigh', Math.max], ['bbLow', Math.min]] as const) {
+      const xs = [was?.[k], r[k]].filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
+      if (xs.length > 0) next[k] = pick(...xs)
+    }
+    by.set(r.day, next)
+  }
   return [...by.values()]
 }
 
@@ -954,14 +973,12 @@ export function healthRows(body: Record<string, unknown>, since: ReadonlyMap<str
       bbDrained: num(d.bodyBatteryDrainedValue),
       steps: num(d.steps),
       activeKcal: num(d.activeKilocalories),
-      bmrKcal: num(d.bmrKilocalories),
+      bmrKcal: within(d.bmrKilocalories, 0, 10_000),
       activeS: daySeconds(d.activeTimeInSeconds),
       moderateS: daySeconds(d.moderateIntensityDurationInSeconds),
       vigorousS: daySeconds(d.vigorousIntensityDurationInSeconds),
-      floors: num(d.floorsClimbed),
-      distanceM: num(d.distanceInMeters),
-      pushes: num(d.pushes),
-      pushDistanceM: num(d.pushDistanceInMeters),
+      floors: within(d.floorsClimbed, 0, 2_000),
+      distanceM: within(d.distanceInMeters, 0, 500_000),
       // the day's lowest and highest; Garmin's average heart rate is over the last 7 days, so it isn't kept
       minHr: heartRate(d.minHeartRateInBeatsPerMinute),
       maxHr: heartRate(d.maxHeartRateInBeatsPerMinute),
@@ -972,10 +989,9 @@ export function healthRows(body: Record<string, unknown>, since: ReadonlyMap<str
       stressHighS: daySeconds(d.highStressDurationInSeconds),
       stressActivityS: daySeconds(d.activityStressDurationInSeconds),
       stressWord: word(d.stressQualifier),
-      stepsGoal: num(d.stepsGoal),
-      pushesGoal: num(d.pushesGoal),
-      intensityGoalS: num(d.intensityDurationGoalInSeconds),
-      floorsGoal: num(d.floorsClimbedGoal),
+      stepsGoal: within(d.stepsGoal, 0, 200_000),
+      intensityGoalS: within(d.intensityDurationGoalInSeconds, 0, 7 * 86_400),
+      floorsGoal: within(d.floorsClimbedGoal, 0, 2_000),
     })
   })
   // Body Battery's level comes only in the stress details: the level on waking and the day's highest and lowest,
@@ -986,9 +1002,13 @@ export function healthRows(body: Record<string, unknown>, since: ReadonlyMap<str
   for (const h of snapshots) {
     try {
       const avg = new Map(list(h.summaries, 20).map((x) => [x.summaryType, num(x.avgValue)] as const))
-      const r1 = (v: number | null | undefined) => (typeof v === 'number' && v > 0 ? Math.round(v * 10) / 10 : null)
+      // to a tenth, and only where it can be a reading at all
+      const r1 = (type: string, lo: number, hi: number) => {
+        const v = within(avg.get(type), lo, hi)
+        return v === null ? null : Math.round(v * 10) / 10
+      }
       // its own start is the moment it was taken, so it counts from when the rider connected exactly
-      add({ ...h, measurementTimeInSeconds: num(h.startTimeInSeconds) }, { snapHr: r1(avg.get('heart_rate')), snapHrv: r1(avg.get('rmssd_hrv')), snapStress: r1(avg.get('stress')), snapSpo2: r1(avg.get('spo2')), snapBreaths: r1(avg.get('respiration')) })
+      add({ ...h, measurementTimeInSeconds: num(h.startTimeInSeconds) }, { snapHr: r1('heart_rate', 20, 250), snapHrv: r1('rmssd_hrv', 1, 500), snapStress: r1('stress', 1, 100), snapSpo2: r1('spo2', 50, 100), snapBreaths: r1('respiration', 1, 80) })
     } catch {
       // left out
     }
@@ -1092,6 +1112,8 @@ const clock = (local: number): string => new Date(local * 1000).toISOString().sl
 
 /** Garmin's Body Battery level runs 5 to 100. */
 const isLevel = (v: number) => v > 0 && v <= 100
+/** Body Battery reads looked at in one summary. */
+const MAX_READS = 2000
 /** Within this of waking, a level read counts as the level on waking (Garmin reads it every 3 minutes). */
 const WAKE_SLACK_S = 15 * 60
 
@@ -1106,11 +1128,18 @@ export function bodyBattery(s: Record<string, unknown>): Record<string, number |
   const start = num(s.startTimeInSeconds)
   const offset = num(s.startTimeOffsetInSeconds) ?? 0
   const m = s.timeOffsetBodyBatteryValues
-  const reads = (m && typeof m === 'object' && !Array.isArray(m) ? Object.entries(m as Record<string, unknown>) : [])
-    .slice(0, 2000)
-    .map(([k, v]) => [Number(k), v] as const)
-    .filter((x): x is readonly [number, number] => Number.isInteger(x[0]) && x[0] >= 0 && x[0] <= 86_400 && typeof x[1] === 'number' && Number.isFinite(x[1]) && isLevel(x[1]))
-    .sort((a, b) => a[0] - b[0])
+  // a day read every 3 minutes is 480; past MAX_READS the rest are never looked at
+  const reads: [number, number][] = []
+  if (m && typeof m === 'object' && !Array.isArray(m)) {
+    let seen = 0
+    for (const key in m) {
+      if (++seen > MAX_READS) break
+      const k = Number(key)
+      const v = (m as Record<string, unknown>)[key]
+      if (Number.isInteger(k) && k >= 0 && k <= 86_400 && typeof v === 'number' && Number.isFinite(v) && isLevel(v)) reads.push([k, v])
+    }
+  }
+  reads.sort((a, b) => a[0] - b[0])
   if (start === null || reads.length === 0) return {}
   const levels = reads.map((r) => r[1])
   const events = [s.bodyBatteryActivityEvents, s.bodyBatteryActivityEventList].flatMap((e) => list(e, 50))
