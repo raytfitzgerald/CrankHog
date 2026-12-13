@@ -216,6 +216,18 @@ mean he had noticed. He has no FTP and has never been tested.
   person. Don't put it in What's new or the README; it's meant to be found.
   Its sister on the Pixel Road, smoking a billboard's boar until the pulled
   pork comes out, is never about him (see "The Pixel Road").
+- **In the cab of your rickshaw,** when you wear the Hogbucks shop's Rickshaw
+  with Sir Loin (`bike.rickshaw`; Ray's call, December 2026): on the Pixel
+  Road, in 3D and on the avatar he rides in the back, waving at the crowds
+  while it rolls and resting at a stop. He is never cooked: no fire comes near
+  him, so trails start behind the cab and the extras that are only fire
+  (flaming wheels, the flame trail, a dragon's breath) are left off the bike
+  (`fireFree`, `src/core/wardrobe/bike-kinds.ts`). And there's only ever one of
+  him on screen: while it's worn his racing and stunting self stays away
+  (`hogOnTheRoad`, `src/core/mascot/hog.ts`). The race holds where it was, its
+  readout and the route's passes go, and he isn't drawn on the Pixel Road.
+  Take the rickshaw off and he's straight back, the race carrying on from
+  where it held; on a route he comes past at his next pass.
 
 He is **not** on the app icon. He was until 0.6.1, on the top straight; at 16 px
 he turned to mush and the track reads better on its own.

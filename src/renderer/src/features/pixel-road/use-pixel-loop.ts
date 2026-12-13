@@ -62,7 +62,7 @@ import { anyPack } from '@core/hogbucks/road'
 import { getRuntime } from '../../runtime/composition'
 import { burstsNow, crowdNames, roadPacksNow } from '../../hogbucks/road'
 import { roadHeld, roadSource } from './moment-frames'
-import { advanceHogRace } from '../../brand/hog/useHogRace'
+import { advanceHogRace, hogIsOut } from '../../brand/hog/useHogRace'
 import { friendGhostFor } from '../../community/ghost'
 import { isNative } from '../../platform/native'
 import { currentPace } from '../journeys/frame-pace'
@@ -359,7 +359,8 @@ export function usePixelLoop(
       }
       // the far lane first, so you ride in front of them
       add('coach', coachGap)
-      if (Math.abs(hogGap) <= HOG_IN_SHOT_M) add('hog', hogGap)
+      // (never while he rides in the rider's rickshaw: one Sir Loin on screen)
+      if (Math.abs(hogGap) <= HOG_IN_SHOT_M && hogIsOut()) add('hog', hogGap)
       if (ghostGap !== null && Math.abs(ghostGap) <= GHOST_IN_SHOT_M) add('ghost', ghostGap)
       add('rider', 0)
 
