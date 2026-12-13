@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Eye, Hand, Heart, Shield, X, Zap } from 'lucide-react'
-import { itemName, SHIELD_WORDS } from '@core/hogbucks/dares'
+import { itemName, SHIELD_WORDS, shieldWayOut } from '@core/hogbucks/dares'
 import { watchingWords } from '@core/hogbucks/arrivals'
 import { endDareNow, noteShown, toggleShields, useWatchHost, waveNow } from '../../community/watch-host'
 import type { DareView } from '../../hogbucks/dare-host'
@@ -83,6 +83,8 @@ const nowMs = (): number => Date.now()
 function DareBanner({ view, solid, compact }: { view: DareView; solid: boolean; compact: boolean }) {
   const live = view.live!
   const [now, setNow] = useState(nowMs)
+  // no keyboard (an iPhone or iPad): the warning names the Shields button rather than W
+  const [touch] = useState(() => typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches)
   useEffect(() => {
     const t = setInterval(() => setNow(nowMs()), 250)
     return () => clearInterval(t)
@@ -95,7 +97,7 @@ function DareBanner({ view, solid, compact }: { view: DareView; solid: boolean; 
     live.phase === 'offer'
       ? `${who} double dares you: ${itemName(live.entry.item).toLowerCase()}. Wave to take it`
       : live.phase === 'warn'
-        ? `${what.charAt(0).toUpperCase()}${what.slice(1)} from ${who} in ${left}`
+        ? `${what.charAt(0).toUpperCase()}${what.slice(1)} from ${who} in ${left}. ${shieldWayOut(touch)}`
         : live.entry.item === 'counter-storm' && live.bolt === null
           ? 'Thunderstorm: the next bolt is coming'
           : live.words

@@ -360,6 +360,26 @@ describe('the rider’s legs and say-so (the ride-safety review)', () => {
   })
 })
 
+describe('the way out that isn’t a fail', () => {
+  it('calls a dare off, stakes back, when shields go up in its warning; once it’s under way they only hold back the rest', async () => {
+    const d = host()
+    d.heardDare(bolt('dddddddd-0000-4000-8000-000000000171'), Date.now())
+    await ride(d, 1_000)
+    expect(view.live?.phase).toBe('warn')
+    d.toggleShield(Date.now())
+    await ride(d, 250)
+    expect(h.results.at(-1)).toEqual(['dddddddd-0000-4000-8000-000000000171', 'void'])
+    expect(h.overlays.filter((o) => o !== null)).toHaveLength(0)
+    d.toggleShield(Date.now())
+    d.heardDare(bolt('dddddddd-0000-4000-8000-000000000172'), Date.now())
+    await ride(d, 4_500 + 3_500)
+    expect(view.live?.phase).toBe('effort')
+    d.toggleShield(Date.now())
+    await ride(d, 500)
+    expect(view.live?.entry.id).toBe('dddddddd-0000-4000-8000-000000000172')
+  })
+})
+
 describe('saying how it went', () => {
   it('waits for the database’s end before saying a pass, and says it again once after "Too soon"', async () => {
     h.startLag = 2_000

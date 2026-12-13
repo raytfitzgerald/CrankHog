@@ -606,6 +606,12 @@ const SHORT: Readonly<Record<DareId, string>> = {
 
 export const isLineItem = (id: string): id is LineItem => isDareId(id) || id === 'gift-tailwind' || id === 'counter-storm'
 
+/**
+ * The way out of a dare that isn't a fail, said on its warning: shields up before it begins calls it off with every stake
+ * back (End dare, or ending the ride, fails it). Where there's no keyboard (an iPhone or iPad), the Shields button.
+ */
+export const shieldWayOut = (touch: boolean): string => (touch ? 'Tap Shields to skip it' : 'Hold W for shields to skip it')
+
 /** A line item's name. */
 export const itemName = (item: LineItem): string => (item === 'gift-tailwind' ? TAILWIND.name : item === 'counter-storm' ? STORM.name : dareDef(item)!.name)
 

@@ -384,6 +384,9 @@ export class DareHost {
       // the trainer let go of a collapsing rider: a safety stop, so recovery never comes back up to the dare's load
       else if (l.phase !== 'offer' && guard === 'spiral') this.safety(now)
       else if (l.phase !== 'offer' && !gift && stopsRunning(reason)) this.finish('void', now, 'Shields came up, so the dare is off. Stakes back.')
+      // shields raised in a dare's warning are the way out that isn't a fail (the warning says so): off, stakes back. Once
+      // it's under way, a shield only holds back what's still to come
+      else if (l.phase === 'warn' && !gift && reason === 'manual') this.finish('void', now, 'Shields up, so that dare is off. Stakes back.')
       // a new step or a new mode under it: never a dare's load carried onto what the ride does next
       else if (l.phase !== 'offer' && ((plan?.segmentIndex ?? null) !== l.segment || desired !== l.mode)) this.finish('void', now, 'The ride moved on under it, so the dare is off. Stakes back.')
       else {
