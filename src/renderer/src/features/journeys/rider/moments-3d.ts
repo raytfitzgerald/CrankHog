@@ -20,24 +20,16 @@ import { DISCO_STEP_S, discoNow, fishtail, fogAmount, lightOn, phaseAt, type Mom
 import { disposeTree } from './dispose'
 import type { RiderRig } from './rider-rig'
 import { canvasTex, hash, mat, mesh, Particles, rod, soft, sphere, TAU } from './wardrobe/extras-3d/kit'
+import { Coins, easeInOut, pocket, Q1, smooth, T1, T2, T3, UP, v, window01, type MomentsFrame, type Prop, type Road } from './moments-kit'
+import { DareProps } from './dares-3d'
 
-/** What the moments are drawn from this frame. */
-export interface MomentsFrame {
-  list: readonly Moment[]
-  /** ms, the moments' own clock (Date.now()). */
-  now: number
-  /** s since the last frame. */
-  dt: number
-  /** Reduce Motion. */
-  still: boolean
-  /** The rider's road speed, m/s: what's left on the road goes by at it. */
-  speedMps: number
-  rider: RiderRig | null
-  coach: RiderRig | null
-}
+export type { MomentsFrame } from './moments-kit'
 
 /** The fog prank's colour. */
 export const FOG_COLOUR = '#dfe4ea'
+/** The watchers' storm's gloom over the road ahead, and how thick it gets at the storm's darkest. */
+const STORM_COLOUR = '#3a404d'
+const STORM_GLOOM = 0.55
 /**
  * The fog's banks: how far ahead of the rider each stands, m, and how thick each is at the fog's thickest. Three's own
  * fog measures depth along the camera's view, and the map's camera here is a bare matrix with no view to measure
@@ -54,40 +46,6 @@ const BANKS: readonly (readonly [number, number])[] = [
   [110, 0.55],
 ]
 
-const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
-const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x)
-const smooth = (t: number) => {
-  const x = clamp01(t)
-  return x * x * (3 - 2 * x)
-}
-const easeInOut = (t: number) => {
-  const x = clamp01(t)
-  return x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2
-}
-/** 0 before `a`, up over `e`, held, down over `e` to 0 at `b`. */
-const window01 = (t: number, a: number, b: number, e: number) => smooth((t - a) / e) * (1 - smooth((t - (b - e)) / e))
-
-const T1 = v()
-const T2 = v()
-const T3 = v()
-const Q1 = new THREE.Quaternion()
-const UP = v(0, 1, 0)
-
-/** One moment's props, made the first time it plays and freed when it's over. */
-interface Prop {
-  update(p: Phase, f: MomentsFrame, m: Moment): void
-  dispose(): void
-}
-
-/** Where the road is under and around the rider: the follow group's frame (facing +Z, the road at y 0, their left +X). */
-interface Road {
-  follow: THREE.Group
-  /** Things placed in the scene itself, by where they are in it. */
-  world: THREE.Group
-  /** The front wheel's middle, m along the bike (+Z). */
-  front(): number
-}
-
 // ---- a few shared builders ----
 
 /** A water bottle: a white bidon with a blue band, a black cap and nozzle. Its bottom at y -0.085, the nozzle up +Y. */
@@ -99,92 +57,6 @@ function bidon(): THREE.Group {
   g.add(mesh(new THREE.CylinderGeometry(0.008, 0.012, 0.03, 8), mat('#22252b', { rough: 0.5 }), [0, 0.125, 0]))
   g.scale.setScalar(1.25)
   return g
-}
-
-/** Gold coins (a Hogbuck each) and a sparkle where they land: up out of a hand and into the back pocket. */
-class Coins {
-  readonly coins: THREE.InstancedMesh
-  readonly glow = new Particles(18)
-  private readonly m = new THREE.Matrix4()
-  private readonly q = new THREE.Quaternion()
-  private readonly s = v()
-  private readonly p = v()
-  private readonly o = v()
-  constructor(
-    parent: THREE.Object3D,
-    readonly n: number,
-  ) {
-    const g = new THREE.CylinderGeometry(0.036, 0.036, 0.008, 16)
-    g.rotateX(Math.PI / 2)
-    this.coins = new THREE.InstancedMesh(g, mat('#f2c230', { metal: 0.45, rough: 0.3, emissive: '#7a5410', ei: 0.6 }), n)
-    this.coins.frustumCulled = false
-    this.glow.obj.renderOrder = 4
-    parent.add(this.coins, this.glow.obj)
-    this.hide()
-  }
-
-  hide(): void {
-    this.coins.count = 0
-    for (let i = 0; i < this.glow.n; i++) this.glow.set(i, 0, 0, 0, '#ffe38a', 0, 0)
-    this.glow.done()
-  }
-
-  /**
-   * The coins `u` (0..1) through their flight of `len` s from `from` to `to` (both in the parent's frame), one after
-   * another. Held still, two coins wait by the pocket instead, with no sparkle.
-   */
-  update(u: number, len: number, from: THREE.Vector3, to: THREE.Vector3, still: boolean): void {
-    if (still) {
-      this.coins.count = 2
-      for (let i = 0; i < 2; i++) {
-        this.p.copy(to).add(this.o.set(i ? -0.05 : 0.04, 0.1 + i * 0.05, 0.02))
-        this.m.compose(this.p, this.q.setFromAxisAngle(UP, i * 0.9), this.s.setScalar(1.15))
-        this.coins.setMatrixAt(i, this.m)
-      }
-      this.coins.instanceMatrix.needsUpdate = true
-      for (let i = 0; i < this.glow.n; i++) this.glow.set(i, 0, 0, 0, '#ffe38a', 0, 0)
-      this.glow.done()
-      return
-    }
-    const t = u * len
-    const gap = Math.min(0.07, (len * 0.4) / this.n)
-    this.coins.count = this.n
-    let landed = 0
-    for (let i = 0; i < this.n; i++) {
-      const k = (t - i * gap) / (len * 0.55)
-      if (k <= 0 || k >= 1) {
-        if (k >= 1) landed++
-        this.m.compose(this.p.set(0, -1000, 0), this.q.identity(), this.s.setScalar(0.0001))
-      } else {
-        this.p.lerpVectors(from, to, easeInOut(k))
-        this.p.y += Math.sin(Math.PI * k) * (0.35 + hash(i, 3) * 0.2)
-        this.p.x += Math.sin(Math.PI * k) * (hash(i, 4) - 0.5) * 0.25
-        this.m.compose(this.p, this.q.setFromAxisAngle(UP, t * 14 + i), this.s.setScalar(1.2))
-      }
-      this.coins.setMatrixAt(i, this.m)
-    }
-    this.coins.instanceMatrix.needsUpdate = true
-    // a sparkle at the pocket as they go in
-    const shine = landed > 0 ? Math.max(0, 1 - (t - this.n * gap - len * 0.55) / 0.6) : 0
-    for (let i = 0; i < this.glow.n; i++) {
-      const a = (i / this.glow.n) * TAU + t * 2
-      const r = 0.06 + (1 - shine) * 0.12 + hash(i, 7) * 0.05
-      this.glow.set(i, to.x + Math.cos(a) * r, to.y + 0.04 + Math.sin(a * 1.7) * r * 0.8, to.z + Math.sin(a) * r * 0.5, i % 3 ? '#ffe38a' : '#fff6d0', shine * 0.9, 0.05 + hash(i, 9) * 0.04)
-    }
-    this.glow.done()
-  }
-
-  dispose(): void {
-    disposeTree(this.coins)
-    disposeTree(this.glow.obj)
-    this.coins.removeFromParent()
-    this.glow.obj.removeFromParent()
-  }
-}
-
-/** Where the rider's back pocket is, in the scene. */
-function pocket(rider: RiderRig, out: THREE.Vector3): THREE.Vector3 {
-  return rider.root.localToWorld(out.set(0, rider.saddle.y + 0.16, rider.saddle.z - 0.16))
 }
 
 // ---- the moments ----
@@ -662,7 +534,7 @@ class Headlight {
 class FogBanks {
   private readonly banks: THREE.Mesh[] = []
   private readonly tex: THREE.Texture
-  constructor(parent: THREE.Object3D) {
+  constructor(parent: THREE.Object3D, colour = FOG_COLOUR) {
     // thick at the bottom, thinning to nothing at the top and the sides, with a few soft lumps so it isn't a flat sheet
     this.tex = canvasTex(256, 128, (g) => {
       const h = g.createLinearGradient(0, 0, 0, 128)
@@ -693,7 +565,7 @@ class FogBanks {
     })
     const geo = new THREE.PlaneGeometry(1, 1)
     for (let i = 0; i < BANKS.length; i++) {
-      const m = new THREE.Mesh(i === 0 ? geo : geo.clone(), new THREE.MeshBasicMaterial({ map: this.tex, color: FOG_COLOUR, transparent: true, opacity: 0, depthWrite: false, fog: false }))
+      const m = new THREE.Mesh(i === 0 ? geo : geo.clone(), new THREE.MeshBasicMaterial({ map: this.tex, color: colour, transparent: true, opacity: 0, depthWrite: false, fog: false }))
       // drawn far to near, after everything solid
       m.renderOrder = 10 + BANKS.length - i
       m.visible = false
@@ -740,12 +612,17 @@ export class Moments3D {
   private readonly live = new Set<string>()
   private readonly light: Headlight
   private readonly banks: FogBanks
+  /** The watchers' storm darkening the road ahead: the fog's banks again, in storm grey. */
+  private readonly gloom: FogBanks
+  private readonly dares: DareProps
   private readonly road: Road
   private front = 0.6
   /** The bike's fishtail this frame, radians: a yaw and a roll for the layer to turn the rider by. */
   readonly fish = { yaw: 0, roll: 0 }
   /** How thick the fog is this frame, 0 to 1. */
   fog = 0
+  /** How dark the watchers' storm makes the scene this frame, 0 to 1 (the layer dims its light by it). */
+  dim = 0
   /** Where the road just ahead is, m along the bike: where a dropped peel lands (the sky aims there). */
   aheadZ = 1.2
 
@@ -753,6 +630,8 @@ export class Moments3D {
     this.road = { follow: this.follow, world: this.world, front: () => this.front }
     this.light = new Headlight(this.road)
     this.banks = new FogBanks(this.world)
+    this.gloom = new FogBanks(this.world, STORM_COLOUR)
+    this.dares = new DareProps(this.road)
   }
 
   /** Under the rider: where they are, facing the way they ride, up or down the road's grade (never their lean). */
@@ -769,6 +648,7 @@ export class Moments3D {
     this.fish.yaw = 0
     this.fish.roll = 0
     this.aheadZ = this.front + Math.max(0.4, Math.min(3.5, f.speedMps * 0.6))
+    this.dares.begin()
     for (const m of f.list) {
       const p = phaseAt(m, f.now)
       if (!p) continue
@@ -794,6 +674,8 @@ export class Moments3D {
         e.prop.dispose()
         this.props.delete(id)
       }
+    this.dares.update(f)
+    this.dim = this.dares.dim
     this.fog = fogAmount(f.list, f.now, f.still)
     this.light.update(f, this.fog, lightOn(f.list, f.now))
   }
@@ -816,15 +698,17 @@ export class Moments3D {
         return new DiscoProp(this.road)
       case 'swap':
         return new PuffProp(this.road)
-      // the rest are the sky's (the arrival, the clouds waving back, the heart), the rig's (the wave) and the look's (the mustache)
+      // the dares' (dares-3d.ts); the rest are the sky's (the arrival, the clouds waving back, the heart), the rig's (the
+      // wave, the reactions) and the look's (the mustache)
       default:
-        return null
+        return this.dares.make(m)
     }
   }
 
   /** Turns the fog's banks to face the camera at `eye` (scene), once the frame's camera is known. */
   faceCamera(eye: THREE.Vector3 | null): void {
     this.banks.update(this.follow, eye, this.fog)
+    this.gloom.update(this.follow, eye, this.dim * STORM_GLOOM)
   }
 
   dispose(): void {
@@ -832,6 +716,8 @@ export class Moments3D {
     this.props.clear()
     this.light.dispose()
     this.banks.dispose()
+    this.gloom.dispose()
+    this.dares.dispose()
     this.follow.removeFromParent()
     this.world.removeFromParent()
     disposeTree(this.follow)

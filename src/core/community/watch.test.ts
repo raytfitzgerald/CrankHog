@@ -3,6 +3,7 @@ import { isSticker } from '../crew-race/stickers'
 import { resolveLook } from '../wardrobe'
 import { AvatarClock } from '../avatar/animate'
 import {
+  RiderSignalSchema,
   carriedM,
   CARRY_S,
   cheerProblem,
@@ -312,5 +313,34 @@ describe('emotes and clouds', () => {
     // nobody else, and not without the photo
     expect(watcherCloudScene(resolveLook({}, '#2456c9'), pose, top, 0, true).photo).toBeNull()
     expect(watcherCloudScene(look, pose, figureTop(look, pose), 0).photo).toBeNull()
+  })
+})
+
+describe('dares on the wire', () => {
+  const U = '00000000-0000-4000-8000-000000000001'
+  const W = '00000000-0000-4000-8000-000000000002'
+  it('reads the database’s dare only off the stands, and the rider’s only off the room', () => {
+    const stands = { id: U, from: W, item: 'dare-bolt', stake: 50, double: false, counter: null, capped: false }
+    expect(readSignal('dare', stands, 'stands')).toMatchObject({ kind: 'dare', stake: 50, counter: null, crowd: [] })
+    expect(readSignal('dare', stands, 'room')).toBeNull()
+    const room = { id: U, item: 'dare-bolt', from: W, double: false, phase: 'pass', won: 50 }
+    expect(readSignal('dare', room, 'room')).toMatchObject({ kind: 'dare', phase: 'pass', won: 50 })
+    expect(readSignal('dare', room, 'stands')).toBeNull()
+    // the storm comes from nobody
+    expect(readSignal('dare', { ...stands, from: null, item: 'counter-storm', stake: 200, crowd: [W] }, 'stands')).toMatchObject({ from: null, crowd: [W] })
+  })
+  it('round-trips the rider’s dare signals', () => {
+    const sigs = [
+      { kind: 'dares' as const, dares: { open: true, shield: null, offer: ['dare-bolt'], line: [{ id: U, item: 'dare-bolt', from: W, double: false }], pool: 40 } },
+      { kind: 'dare' as const, id: U, item: 'dare-wall', from: W, double: true, phase: 'start' as const },
+      { kind: 'react' as const, what: 'flex' as const },
+    ]
+    for (const s of sigs) {
+      expect(RiderSignalSchema.safeParse(s).success).toBe(true)
+      const w = signalWire(s)
+      expect(readSignal(w.event, w.payload, 'room')).toEqual(s)
+    }
+    expect(readSignal('storm', { id: U, from: W, amount: 50, pooled: 120 }, 'stands')).toEqual({ kind: 'storm', id: U, from: W, amount: 50, pooled: 120 })
+    expect(readSignal('react', { what: 'dab' }, 'room')).toBeNull()
   })
 })

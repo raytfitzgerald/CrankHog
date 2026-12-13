@@ -1,5 +1,5 @@
 // A see-through painter for the sky's picture over a watched ride (sky-props.ts,
-// sky-entrances.ts): soft dots, discs, lines and arcs that keep the stronger
+// sky-entrances.ts, sky-dares.ts): soft dots, discs, lines and arcs that keep the stronger
 // of what's there and what's put, and pictures blitted by their middle.
 import type { Pixel } from './color'
 import type { Block } from './props'

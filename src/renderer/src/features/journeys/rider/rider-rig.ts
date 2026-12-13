@@ -48,13 +48,16 @@ export interface RiderMotion {
   preview?: boolean
   /**
    * A hand off the bars for a moment a friend watching set off (core/hogbucks/moments.ts riderGesture): a wave, the
-   * bottle caught, drunk from and tossed, or both arms windmilling on a banana peel. Posed by turning bones only.
+   * bottle caught, drunk from and tossed, or both arms windmilling on a banana peel; and the dares': stiff-armed with
+   * the shock of a bolt, a flex or a thumbs up at the clouds, swatting at mosquitoes, slumped over the bars after a
+   * failed dare, out of the saddle up a wall, tucked into a headwind, straining with Sir Loin on the rack, sitting tall
+   * for the paparazzi, sitting up in a tailwind. Posed by turning bones only.
    */
   gesture?: Gesture | null
 }
 
 type GestureKind = Gesture['kind']
-const GESTURE_KINDS: readonly GestureKind[] = ['wave', 'catch', 'drink', 'toss', 'wobble']
+const GESTURE_KINDS: readonly GestureKind[] = ['wave', 'catch', 'drink', 'toss', 'wobble', 'zapped', 'flex', 'thumbs', 'swat', 'slump', 'stand', 'tuck', 'strain', 'pose', 'situp']
 /** The hand that waves (the rider's left, +X), and the one that takes the bottle (their right). */
 const WAVE_SX = 1
 const BOTTLE_SX = -1
@@ -407,8 +410,8 @@ export class RiderRig {
   private seatForPet: THREE.Object3D | null = null
   private readonly shopState: ShopState = { crank: 0, speedMps: 0, gradePct: 0, moving: false, still: false, preview: false }
   /** How far into each gesture the arms are (0 on the bars, 1 posed), eased; and each one's latest time. */
-  private readonly gw: Record<GestureKind, number> = { wave: 0, catch: 0, drink: 0, toss: 0, wobble: 0 }
-  private readonly gt: Record<GestureKind, { t: number; u: number }> = { wave: { t: 0, u: 0 }, catch: { t: 0, u: 0 }, drink: { t: 0, u: 0 }, toss: { t: 0, u: 0 }, wobble: { t: 0, u: 0 } }
+  private readonly gw = Object.fromEntries(GESTURE_KINDS.map((k) => [k, 0])) as Record<GestureKind, number>
+  private readonly gt = Object.fromEntries(GESTURE_KINDS.map((k) => [k, { t: 0, u: 0 }])) as Record<GestureKind, { t: number; u: number }>
   private gestureStill = false
   /** The wave's style from the shop (core/hogbucks/flair.ts), kept while the arm goes back to the bars. */
   private waveStyle: Emote | null = null
@@ -1036,10 +1039,22 @@ export class RiderRig {
     }
   }
 
-  /** How the head goes with a gesture: up toward the clouds for a wave or a catch, tipped back to drink, degrees. */
+  /**
+   * How the head goes with a gesture: up toward the clouds for a wave, a catch, a flex or a thumbs up, tipped back to drink
+   * or with a bolt's shock, turned to the swatting hand, down over the bars slumped or straining, degrees.
+   */
   private gestureHead(): { nod: number; yaw: number } {
     const w = this.gw
-    return { nod: -9 * w.wave - 10 * w.catch - 18 * w.drink, yaw: 14 * w.wave * WAVE_SX }
+    return {
+      nod: -9 * w.wave - 10 * w.catch - 18 * w.drink - 14 * w.zapped - 10 * w.flex - 6 * w.thumbs - 4 * w.swat + 22 * w.slump + 12 * w.strain - 6 * w.pose - 6 * w.tuck,
+      yaw: 14 * w.wave * WAVE_SX + 10 * w.thumbs * WAVE_SX + 12 * w.swat * BOTTLE_SX,
+    }
+  }
+
+  /** How much further forward (or, negative, upright) a gesture leans the body, degrees: tucked, slumped, straining, sitting up. */
+  private gestureLean(): number {
+    const w = this.gw
+    return 14 * w.tuck + 20 * w.slump + 8 * w.strain - 26 * w.pose - 20 * w.situp - 12 * w.zapped - 18 * w.flex - 6 * w.thumbs
   }
 
   /**
@@ -1111,6 +1126,29 @@ export class RiderRig {
         blend(k, h, h.clone().add(_g2.set(-0.12, 0.04, -0.06)), _g3.set(-1, -0.2, -0.5))
       }
     }
+    if (w.zapped > 0.001) {
+      // a bolt's shock: both arms out stiff, fingers spread, with a small shiver (none under Reduce Motion)
+      const shiver = still ? 0 : Math.sin(this.clock * 40 + a.sx) * 0.012
+      const h = _g4.copy(sh).add(_g1.set(a.sx * 0.34, 0.08 + shiver, 0.3))
+      blend(w.zapped, h, _g2.copy(h).add(_g1.set(a.sx * 0.05, 0.1, 0.05)), _g3.set(a.sx, 0, -0.3))
+    }
+    if (w.flex > 0.001) {
+      // both arms up, bent hard at the elbows out to the sides, fists turned in by the ears, pumping a little
+      const pump = still ? 0 : Math.sin(this.clock * TAU * 1.2) * 0.025
+      const h = _g4.copy(sh).add(_g1.set(a.sx * 0.15, 0.24 + pump, -0.02))
+      blend(w.flex, h, _g2.copy(h).add(_g1.set(-a.sx * 0.07, 0.03, 0)), _g3.set(a.sx, -0.3, -0.15))
+    }
+    if (a.sx === WAVE_SX && w.thumbs > 0.001) {
+      // a thumbs up out in front, fist up
+      const h = _g4.copy(sh).add(_g1.set(0.12, 0.12, 0.34))
+      blend(w.thumbs, h, _g2.copy(h).add(_g1.set(0, 0.1, 0)), _g3.set(1, -0.8, -0.2))
+    }
+    if (a.sx === BOTTLE_SX && w.swat > 0.001) {
+      // swatting at the mosquitoes by the head (the hand held up there under Reduce Motion)
+      const swing = still ? 0 : Math.sin(this.gt.swat.t * TAU * 2.2)
+      const h = _g4.copy(sh).add(_g1.set(-0.08 + swing * 0.14, 0.4, 0.14 + swing * 0.05))
+      blend(w.swat, h, _g2.copy(h).add(_g1.set(swing * 0.08, 0.08, 0.06)), _g3.set(-1, -0.4, -0.2))
+    }
     if (w.wobble > 0.001) {
       // both arms windmilling, half a turn apart, dying away as the bike comes back under control
       const { u } = this.gt.wobble
@@ -1134,11 +1172,14 @@ export class RiderRig {
       const level = this.crank < Math.PI ? Math.PI / 2 : (3 * Math.PI) / 2
       this.crank += (level - this.crank) * ease(2.5)
     } else this.crank = (this.crank + this.crankRate * dt) % TAU
-    this.stand += ((m.standing && this.stands ? 1 : 0) - this.stand) * ease(2.5)
+    // up a surprise wall the rider is out of the saddle, whatever the ride says
+    this.stand += (((m.standing || this.gw.stand > 0.5) && this.stands ? 1 : 0) - this.stand) * ease(2.5)
     this.effort += (Math.min(1.8, Math.max(0, m.effort)) - this.effort) * ease(1)
     // a shop bike's hands stay where its fit put them (the tandem's captain has a road bike's bars)
     const fixedHands = !!this.fit && !this.fit.road
-    const grip: Grip = fixedHands || this.stand > 0.5 || (m.grip === 'drops' && !hasDrops(this.frame)) || (m.grip === 'tops' && isFlatBar(this.frame)) ? 'hoods' : m.grip
+    // into a headwind, down in the drops; for the paparazzi and in a tailwind, up on the tops
+    const asked: Grip = this.gw.tuck > 0.5 ? 'drops' : this.gw.pose > 0.5 || this.gw.situp > 0.5 ? 'tops' : m.grip
+    const grip: Grip = fixedHands || this.stand > 0.5 || (asked === 'drops' && !hasDrops(this.frame)) || (asked === 'tops' && isFlatBar(this.frame)) ? 'hoods' : asked
     let total = 0
     for (const g of GRIPS) total += this.grip[g] += ((g === grip ? 1 : 0) - this.grip[g]) * ease(2.2)
     for (const g of GRIPS) this.grip[g] /= total
@@ -1189,7 +1230,7 @@ export class RiderRig {
     this.bikeGroup.quaternion.setFromAxisAngle(Z, deg(-push * (ROCK * this.stand + roll)))
     this.bikeGroup.position.y = this.lift
     const gh = this.gestureHead()
-    this.holdBody(this.stand, push * (mix(mix(SWAY_EASY, SWAY_HARD, hard), SWAY_STANDING, this.stand) + sway), { lean: gripLean + hard * 4 + breath * 0.4, nod: nod + gh.nod, yaw: yaw + gh.yaw })
+    this.holdBody(this.stand, push * (mix(mix(SWAY_EASY, SWAY_HARD, hard), SWAY_STANDING, this.stand) + sway), { lean: gripLean + hard * 4 + breath * 0.4 + this.gestureLean(), nod: nod + gh.nod, yaw: yaw + gh.yaw })
     // fishtailing on a peel, the body sways over the bike (held still under Reduce Motion: no windmill to sway with)
     if (this.gw.wobble > 0.001) turn(this.bones('spine_02'), _q.setFromAxisAngle(Z, deg(Math.sin(this.clock * 9) * 8 * this.gw.wobble)))
     const onBike = (v: THREE.Vector3) => v.clone().applyQuaternion(this.bikeGroup.quaternion).add(this.bikeGroup.position)

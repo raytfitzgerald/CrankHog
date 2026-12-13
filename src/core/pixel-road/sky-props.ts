@@ -16,7 +16,9 @@
 //
 // Pure: the same input draws the same pixels. Under Reduce Motion (`still`)
 // nothing moves, flashes or pulses: a cloud is simply there, the ring holds,
-// and each thrown thing is a still picture beside its sender's cloud.
+// and each thrown thing is a still picture beside its sender's cloud. The
+// dares' sky (a lit cloud, the bolt and its one small flash, the storm) is
+// sky-dares.ts.
 import type { SkyRide } from '../community/watch-rides'
 import { RUMBLE_MS } from '../community/watch-rides'
 import { phaseAt, type Moment } from '../hogbucks/moments'
@@ -24,6 +26,7 @@ import { hex, type Pixel } from './color'
 import { drawText } from './font'
 import { PEEL_LANDS } from './moments'
 import { BOTTLE, BOTTLE_TURNS, COIN, coinAt, COWBELL_TURNS, DISCO, discoBall, HEART, PEEL_FLAT, PEEL_TURNS, TICK, turnOf } from './props'
+import { cloudDares, skyDare } from './sky-dares'
 import { BRAND } from './palettes'
 import { Paint } from './sky-paint'
 import { ARRIVE_MS, BOLT, drawEntrance, type SkyEntrance } from './sky-entrances'
@@ -108,7 +111,10 @@ export function drawSkyProps(px: Uint32Array, s: SkyPropsInput): void {
   px.fill(0)
   const g = new Paint(px, s.w, s.h)
   const byId = new Map(s.clouds.map((c) => [c.id, c]))
-  for (const c of s.clouds) cloudMarks(g, s, c)
+  for (const c of s.clouds) {
+    cloudMarks(g, s, c)
+    cloudDares(g, s, c)
+  }
   // arrivals stay in the band: nothing over the window's controls or the panel's numbers
   if (s.ceiling !== undefined && s.ceiling > 0) px.fill(0, 0, Math.min(s.h, Math.floor(s.ceiling)) * s.w)
   for (const m of s.moments) {
@@ -135,6 +141,8 @@ export function drawSkyProps(px: Uint32Array, s: SkyPropsInput): void {
         if (s.still || p.u < 0.55) thrown(g, s, from, 'heart', p.t, p.len * 0.55)
         break
       default:
+        // the dares: bolts, the storm, the rod, the tailwind's heart, the coins at a dare's end
+        skyDare(g, s, m, p, from)
         break
     }
   }

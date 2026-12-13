@@ -5,9 +5,12 @@ import { createWorld } from './biomes'
 import { hex } from './color'
 import { drawExtras, Pen, wearsExtras } from './extras'
 import { renderFrame, type FrameShown, type SceneInput } from './frame'
-import { pixelLayout } from './layout'
+import { LANE, pixelLayout, ROAD_BASE } from './layout'
 import { gestureFrame, PEEL_AHEAD_PX } from './moments'
 import { blockColours, BOTTLE, COIN, CONFETTI, COW_LOOKS, COWBELL_TURNS, DISCO, discoBall, HEART, PEEL_FLAT, PEN, TICK } from './props'
+import { COLLECTOR_COLOURS, DARE_BLOCKS, LEAVES, PILLION_WAVE } from './dare-props'
+import { hslOf } from './colour-rules'
+import { BRAND } from './palettes'
 import { Raster } from './raster'
 import { FLAT_ROAD } from './road'
 import { rasterSprite, SpriteCache } from './sprites'
@@ -42,7 +45,16 @@ function draw(s: SceneInput): { px: Uint32Array; shown: FrameShown } {
   return { px: r.px, shown }
 }
 
-const moment = (kind: MomentKind, extra: Partial<Moment> = {}): Moment => ({ id: `${kind}-1`, kind, from: 'w1', at: AT, ...extra })
+/** A moment from w1 (a pass or fail is a bolt's, the collector paid 50, the storm with its crowd). */
+const moment = (kind: MomentKind, extra: Partial<Moment> = {}): Moment => ({
+  id: `${kind}-1`,
+  kind,
+  from: kind === 'flex' || kind === 'thumbs' || kind === 'storm' ? null : 'w1',
+  at: AT,
+  ...(kind === 'pass' || kind === 'fail' ? { dare: 'bolt' as const } : {}),
+  ...(kind === 'collector' ? { amount: 50 } : {}),
+  ...extra,
+})
 /** The moments at `ms` into them. */
 const at = (m: Moment, ms: number, still = false): SceneInput['moments'] => ({ list: [m], now: AT + ms, still })
 
@@ -54,7 +66,36 @@ const differs = (a: Uint32Array, b: Uint32Array): number => {
 
 const plain = draw(scene(null)).px
 /** Into each kind's busy moment, ms: where it shows on the road (the bottle in hand, the cow up, the peel down...). */
-const BUSY: Partial<Record<MomentKind, number>> = { bottle: 1_900, tip: 1_500, compliment: 2_000, cowbell: 1_000, confetti: 600, banana: 2_200, chicken: 5_000, fog: 20_000, disco: 20_000, swap: 400, mustache: 700, wave: 900 }
+const BUSY: Partial<Record<MomentKind, number>> = {
+  bottle: 1_900,
+  tip: 1_500,
+  compliment: 2_000,
+  cowbell: 1_000,
+  confetti: 600,
+  banana: 2_200,
+  chicken: 5_000,
+  fog: 20_000,
+  disco: 20_000,
+  swap: 400,
+  mustache: 700,
+  wave: 900,
+  // the dares (a double dare is the sky's alone)
+  bolt: 3_300,
+  headwind: 9_000,
+  wall: 8_000,
+  hitch: 20_000,
+  mosquito: 8_000,
+  paparazzi: 5_000,
+  tailwind: 10_000,
+  storm: 8_100,
+  rod: 300,
+  umbrella: 2_000,
+  pass: 600,
+  fail: 1_000,
+  collector: 2_000,
+  flex: 900,
+  thumbs: 700,
+}
 
 describe('a watched ride’s moments on the Pixel Road', () => {
   it('draws every gift and prank on the road, and the rider’s wave', () => {
@@ -83,8 +124,8 @@ describe('a watched ride’s moments on the Pixel Road', () => {
       const a = draw(scene(at(m, len * 0.45, true))).px
       const b = draw(scene(at(m, len * 0.45 + 700, true))).px
       expect(differs(a, b), kind).toBe(0)
-      // and it does show something
-      if (kind !== 'wave') expect(differs(a, plain), kind).toBeGreaterThan(4)
+      // and it does show something (a double dare's ×2 is held up in the sky, not on the road)
+      if (kind !== 'wave' && kind !== 'double') expect(differs(a, plain), kind).toBeGreaterThan(4)
     }
   })
 
@@ -139,6 +180,118 @@ describe('a watched ride’s moments on the Pixel Road', () => {
   })
 })
 
+describe('the dares on the Pixel Road', () => {
+  const riderX = layout.riderX
+  /** The columns a frame changed, from the plain road's. */
+  const columns = (a: Uint32Array, b: Uint32Array, fromRow = 0): number[] => {
+    const cols = new Set<number>()
+    for (let i = fromRow * layout.artW; i < a.length; i++) if (a[i] !== b[i]) cols.add(i % layout.artW)
+    return [...cols].sort((x, y) => x - y)
+  }
+
+  it('gives the rider the dares’ gestures, and a bolt’s x-ray only with motion', () => {
+    expect(gestureFrame({ kind: 'zapped', t: 0.2, u: 0.2 }, false)).toBe('zap')
+    expect(gestureFrame({ kind: 'zapped', t: 0.2, u: 0.2 }, true)).toBeNull()
+    const swats = new Set(Array.from({ length: 8 }, (_, i) => gestureFrame({ kind: 'swat', t: i * 0.13, u: 0 }, false)))
+    expect(swats).toEqual(new Set(['swat0', 'swat1']))
+    expect(gestureFrame({ kind: 'swat', t: 0.4, u: 0 }, true)).toBe('swat0')
+    // up a wall it's the frame's own standing pose, not an arm
+    expect(gestureFrame({ kind: 'stand', t: 1, u: 0.1 }, false)).toBeNull()
+    for (const k of ['thumbs', 'slump', 'tuck', 'strain', 'pose', 'situp'] as const) expect(gestureFrame({ kind: k, t: 0.5, u: 0.5 }, false)).toBe(k)
+    // the dares' flex is both arms, apart from the shop's one-armed flex wave style
+    expect(gestureFrame({ kind: 'flex', t: 0.5, u: 0.5 }, false)).toBe('flexBoth')
+  })
+
+  it('draws each new gesture on the rider, within reach of the cast', () => {
+    const base = rasterSprite({ kind: 'rider', frame: 2, spoke: 0, tilt: 0, standing: false, look })
+    for (const g of ['flexBoth', 'thumbs', 'swat0', 'swat1', 'zap', 'slump', 'tuck', 'strain', 'pose', 'situp'] as const) {
+      const s = rasterSprite({ kind: 'rider', frame: 2, spoke: 0, tilt: 0, standing: false, look, gesture: g })
+      expect(s.px.join() === base.px.join(), g).toBe(false)
+      expect(s.box.y0, g).toBeGreaterThan(-46 - 5)
+    }
+    // and on the shop's bikes, which seat the rider their own way
+    for (const bike of ['bike.penny', 'bike.unicycle', 'bike.rickshaw', 'bike.horse']) {
+      const lk = resolveLook({ bike }, '#1e59cd')
+      const plainBike = rasterSprite({ kind: 'rider', frame: 2, spoke: 0, tilt: 0, standing: false, look: lk })
+      for (const g of ['flexBoth', 'zap', 'slump'] as const) expect(rasterSprite({ kind: 'rider', frame: 2, spoke: 0, tilt: 0, standing: false, look: lk, gesture: g }).px.join() === plainBike.px.join(), `${bike} ${g}`).toBe(false)
+    }
+  })
+
+  it('stands the rider up a surprise wall, its ramp and chevrons ahead of their wheels', () => {
+    const s = scene(at(moment('wall'), 8_000), { cast: [{ kind: 'rider', x: layout.riderX, crankRad: 0.3, wheelM: 500, standing: false, look }] })
+    const upWall = draw(s).px
+    // the rider stands, as a standing rider on the plain road does; from the chevrons' tops down (under the sweat flying
+    // off their head), everything else is the ramp and its chevrons, all ahead of the rider's front wheel
+    const standing = draw({ ...s, moments: null, cast: s.cast.map((c) => ({ ...c, standing: true })) }).px
+    const ramp = columns(upWall, standing, ROAD_BASE + LANE.rider - 25)
+    expect(ramp.length).toBeGreaterThan(40)
+    expect(ramp[0]!).toBeGreaterThan(riderX + 20)
+    expect(differs(upWall, draw({ ...s, moments: null }).px)).toBeGreaterThan(differs(upWall, standing))
+  })
+
+  it('draws the collector, the paparazzi and Sir Loin on the rack under the riders, never over them', () => {
+    // (while he collects, the coins hop out of the rider's back pocket into his satchel: on them, by design)
+    for (const [kind, ms] of [
+      ['collector', 900],
+      ['collector', 4_000],
+      ['paparazzi', 5_000],
+      ['hitch', 20_000],
+    ] as const) {
+      const s = scene(at(moment(kind), ms))
+      const withIt = draw(s).px
+      const noRider = draw({ ...s, cast: s.cast.filter((c) => c.kind !== 'rider') }).px
+      const plainRider = draw({ ...s, moments: null }).px
+      const plainNoRider = draw({ ...s, moments: null, cast: s.cast.filter((c) => c.kind !== 'rider') }).px
+      // wherever the rider's own pixels are (in both frames), the moment changes nothing: it's behind them
+      let covered = 0
+      for (let i = 0; i < withIt.length; i++) {
+        const riderHere = withIt[i] !== noRider[i] && plainRider[i] !== plainNoRider[i]
+        if (riderHere && kind !== 'hitch' && kind !== 'paparazzi' && withIt[i] !== plainRider[i]) covered++
+      }
+      expect(covered, `${kind} ${ms}`).toBe(0)
+      expect(differs(withIt, plainRider), kind).toBeGreaterThan(20)
+    }
+  })
+
+  it('keeps one Sir Loin on the road while he hitches a ride', () => {
+    const hog = { kind: 'hog' as const, x: layout.riderX + 70, crankRad: 0, wheelM: 500, standing: false }
+    const s = scene(at(moment('hitch'), 20_000))
+    const withHog = { ...s, cast: [hog, ...s.cast] }
+    // his racing self isn't drawn: the frame is the same with or without him in the cast
+    expect(differs(draw(withHog).px, draw(s).px)).toBe(0)
+    expect(draw(withHog).shown.cast.length).toBe(2)
+    // and he's back once the hitch is over
+    const after = scene(at(moment('hitch'), 70_000))
+    expect(differs(draw({ ...after, cast: [hog, ...after.cast] }).px, draw(after).px)).toBeGreaterThan(20)
+  })
+
+  it('bends the trees and streaks the sky in a headwind, and darkens it and rains in the storm', () => {
+    expect(differs(draw(scene(at(moment('headwind'), 9_000))).px, plain)).toBeGreaterThan(200)
+    const storm = draw(scene(at(moment('storm'), 20_000))).px
+    // the sky's top rows are darker than the plain sky's
+    let dark = 0
+    for (let i = 0; i < layout.artW * 40; i++) if ((storm[i]! & 0xff) + ((storm[i]! >>> 8) & 0xff) < (plain[i]! & 0xff) + ((plain[i]! >>> 8) & 0xff)) dark++
+    expect(dark).toBeGreaterThan(layout.artW * 10)
+  })
+
+  it('crawls arcs over the bike through a bolt’s effort without ever blinking: frames a twentieth apart barely differ', () => {
+    const a = draw(scene(at(moment('bolt'), 6_000))).px
+    const b = draw(scene(at(moment('bolt'), 6_050))).px
+    expect(differs(a, plain)).toBeGreaterThan(30)
+    expect(differs(a, b)).toBeLessThan(differs(a, plain))
+  })
+
+  it('leaves the mosquitoes behind at 100 rpm', () => {
+    const near = draw(scene({ ...at(moment('mosquito'), 8_000)!, cadence: 80 })).px
+    const left = draw(scene({ ...at(moment('mosquito'), 8_000)!, cadence: 110 })).px
+    const mean = (px: Uint32Array) => {
+      const cols = columns(px, plain).filter((x) => x < riderX + 30)
+      return cols.reduce((s, x) => s + x, 0) / Math.max(1, cols.length)
+    }
+    expect(mean(left)).toBeLessThan(mean(near))
+  })
+})
+
 describe('the marker mustache', () => {
   it('is worn over whatever’s on the face, and drawn on bit by bit', () => {
     const m = { ...look, mustache: true }
@@ -170,8 +323,15 @@ describe('the props’ colours', () => {
     return s > 0.25 && l > 0.55 && (h >= 300 || h <= 15)
   }
   it('has nothing pink: Sir Loin is the only pink thing on the road', () => {
-    const blocks = [BOTTLE, PEEL_FLAT, HEART, TICK, PEN, COW_LOOKS.left, COW_LOOKS.right, discoBall(5, 0, false), ...COIN, ...COWBELL_TURNS]
+    const blocks = [BOTTLE, PEEL_FLAT, HEART, TICK, PEN, COW_LOOKS.left, COW_LOOKS.right, discoBall(5, 0, false), ...COIN, ...COWBELL_TURNS, ...DARE_BLOCKS]
     for (const b of blocks) for (const c of blockColours(b)) expect(pink(c), `#${c.toString(16)}`).toBe(false)
-    for (const c of [...DISCO, ...CONFETTI]) expect(pink(hex(c)), c).toBe(false)
+    for (const c of [...DISCO, ...CONFETTI, ...LEAVES]) expect(pink(hex(c)), c).toBe(false)
+  })
+
+  it('keeps the collector grey, never pink, and Sir Loin on the rack his own pink', () => {
+    for (const c of COLLECTOR_COLOURS) expect(pink(c), `#${c.toString(16)}`).toBe(false)
+    // his hide and snout are greys: next to no colour at all
+    for (const c of COLLECTOR_COLOURS.slice(0, 3)) expect(hslOf(c).s, `#${c.toString(16)}`).toBeLessThan(0.12)
+    expect(blockColours(PILLION_WAVE[1]!).has(hex(BRAND.hog) & 0xffffff)).toBe(true)
   })
 })

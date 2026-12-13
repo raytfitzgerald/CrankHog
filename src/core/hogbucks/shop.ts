@@ -17,7 +17,7 @@
 // working), so the stack can land a shelf at a time; 2.x.0 ships with all of
 // them ready (a test lists what isn't).
 
-export type Shelf = 'bikes' | 'kit' | 'riders' | 'cloud' | 'road' | 'coach' | 'profile' | 'pets' | 'silly'
+export type Shelf = 'bikes' | 'kit' | 'riders' | 'cloud' | 'road' | 'coach' | 'profile' | 'pets' | 'dares' | 'silly'
 export type ShopKind = 'wear' | 'keep' | 'use' | 'timed' | 'burn'
 
 export interface ShopItem {
@@ -53,6 +53,7 @@ export const SHELVES: readonly { id: Shelf; name: string; blurb: string }[] = [
   { id: 'coach', name: 'Coach', blurb: 'For the coach, and for bothering it.' },
   { id: 'profile', name: 'Profile', blurb: 'What friends see.' },
   { id: 'pets', name: 'Pets', blurb: 'For the pet that follows you.' },
+  { id: 'dares', name: 'Dares', blurb: 'Counters for when friends dare you. Each one is used up on its own, the next time it’s needed.' },
   { id: 'silly', name: 'Silly', blurb: 'Hogbucks for nothing at all.' },
 ]
 
@@ -149,6 +150,9 @@ export const SHOP: readonly ShopItem[] = [
   S('pets', 'pet-treat', 'Pet treat', 50, 'use', 'Your pet does a happy trick for it now, and again at the start of your next ride.', { ready: true }),
   S('pets', 'pet-tricks', 'Pet tricks', 800, 'keep', 'Backflips, fetch and a victory howl at the end of intervals.', { ready: true }),
   S('pets', 'pet-hat', 'Pet hat', 300, 'keep', 'A tiny helmet for the dog, a crown for the dragon. Pick one for any pet.', { ready: true }),
+  // dares: counters, used up by the database as a dare lands (supabase/migrations/*_hogbucks_dares.sql), never by hand
+  S('dares', 'counter-rod', 'Lightning rod', 150, 'use', 'The next bolt anyone sends you hits the rod and goes straight back to zap them. They lose their stake to you.', { ready: true }),
+  S('dares', 'counter-umbrella', 'Umbrella', 100, 'use', 'Blocks the next headwind. It turns inside out once, then holds. Both stakes go back.', { ready: true }),
   // silly
   S('silly', 'burn', 'The burn pile', null, 'burn', 'Set Hogbucks on fire for nothing.', { ready: true }),
   S('silly', 'big-hog', 'Feed the Big Hog', null, 'burn', 'The whole community feeds one giant hog. Big enough, and everyone unlocks something.'),

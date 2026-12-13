@@ -10,6 +10,14 @@
 // Under Reduce Motion nothing moves and nothing flashes: each drawer shows a
 // still symbol for a moment instead of its animation (`still`), and anything
 // that changes colour does so no faster than once every two seconds (0.5 Hz).
+//
+// Dares (core/hogbucks/dares.ts) play here too: each is warned of for three
+// seconds (the sender's cloud lit), then ridden; its end is a moment of its
+// own (`pass` or `fail`, naming the dare), and a dare cut short (the rider
+// ended it, or a safety stop called it off) carries `endAt`. A bolt is one
+// small white flash, never a strobe (`flashNow`), and none under Reduce
+// Motion. The collector (a grey pig, never pink) comes for what a lost dare
+// pays.
 
 import type { Emote } from '../avatar/animate'
 import type { TrayId } from './tray'
@@ -32,6 +40,42 @@ export type MomentKind =
   | 'disco'
   | 'swap'
   | 'mustache'
+  /**
+   * Dares (core/hogbucks/dares.ts), each warned of for WARN_MS with the sender's cloud lit, then ridden: a bolt from the
+   * sender's cloud (one small white flash, a cartoon x-ray, arcs on the bike); a headwind the sender blows (streaks,
+   * leaves, trees bent back, the rider tucked, a tumbleweed); a wall (the road kicks up into a ramp with chevrons, the
+   * rider standing); Sir Loin hitching a ride on the rack (the only pink); a mosquito swarm round the head; paparazzi
+   * at the roadside, each flash single and spaced out.
+   */
+  | 'bolt'
+  | 'headwind'
+  | 'wall'
+  | 'hitch'
+  | 'mosquito'
+  | 'paparazzi'
+  /** A kind gift that changes the trainer: a breeze from behind, sparkly streaks and leaves forward, the rider sitting up, a small heart. */
+  | 'tailwind'
+  /** The watchers' pooled thunderstorm: the whole sky dark with rain, and a bolt at each of `strikes` (s into `hold`). */
+  | 'storm'
+  /** A double dare offered: the sender's cloud holds up a ×2 for the rider to wave at (cut short, `endAt`, by the wave or by nobody). */
+  | 'double'
+  /** The rider's lightning rod: the bolt hits it and goes straight back up to zap the sender, frazzled and smoking. */
+  | 'rod'
+  /** The rider's umbrella: it opens into a headwind's gust, turns inside out once, then holds, the streaks splitting round it. */
+  | 'umbrella'
+  /** How a dare ended (`dare` says which): ridden (the arcs run into the road, coins to the rider) or failed (a slump, a tiny rain cloud, coins to the sender). */
+  | 'pass'
+  | 'fail'
+  /** The collector: a grey pig in a waistcoat with a clipboard trots in, holds up "PAID `amount`", takes the coins and trots off. */
+  | 'collector'
+  /** The rider's hands-free reactions: a flex at the clouds (a sprint over 150 % FTP), a thumbs up (two quick spin-ups). */
+  | 'flex'
+  | 'thumbs'
+
+/** The dares' own moments: the ones a `pass` or `fail` names. */
+export type DareMoment = 'bolt' | 'headwind' | 'wall' | 'hitch' | 'mosquito' | 'paparazzi'
+export const DARE_MOMENTS: readonly DareMoment[] = ['bolt', 'headwind', 'wall', 'hitch', 'mosquito', 'paparazzi']
+export const isDareMoment = (k: MomentKind): k is DareMoment => (DARE_MOMENTS as readonly string[]).includes(k)
 
 export interface Moment {
   /** Unique for its life: the database's send id for a gift or prank, made up here otherwise. */
@@ -47,6 +91,16 @@ export interface Moment {
   to?: readonly string[]
   /** A coach swap: the coach swapped in. */
   personaId?: string
+  /** A `pass`, `fail` or `collector`: the dare it was about (a storm's bolts are bolts). */
+  dare?: DareMoment
+  /** Cut short at this time, ms: a dare the rider ended or a safety stop called off, a double dare answered. Over from then. */
+  endAt?: number
+  /** A dare for twice the stakes: a ×2 on the sender's cloud while it plays. */
+  double?: boolean
+  /** The storm: when each bolt lands, s into its `hold`. */
+  strikes?: readonly number[]
+  /** The storm: the watchers who chipped in, whose clouds point at the rider as it gathers. */
+  crowd?: readonly string[]
 }
 
 /**
@@ -102,7 +156,77 @@ export const PHASES: { readonly [K in MomentKind]: readonly (readonly [string, n
   ],
   // a marker pen floats down and draws the mustache on; it stays for 24 hours (the look's `mustache`)
   mustache: [['draw', 1_500]],
+  // the dares: WARN_MS of warning (a countdown, the sender's cloud lit), then the effort, as long as dares.ts says
+  // a dark cloud gathers over the rider while the sender holds up a crackling bolt; the strike (one small white flash,
+  // the x-ray) starts the ten seconds; arcs crawl over the bike and the wheels glow blue
+  bolt: [
+    ['warn', 3_000],
+    ['strike', 600],
+    ['effort', 9_400],
+  ],
+  // the sender puffs its cheeks; streaks and leaves at the rider, trees bent back, the rider tucked, a tumbleweed
+  headwind: [
+    ['warn', 3_000],
+    ['effort', 30_000],
+  ],
+  // a ramp rises out of the road ahead with chevron boards; the rider stands on the pedals, sweat flying
+  wall: [
+    ['warn', 3_000],
+    ['climb', 20_000],
+  ],
+  // Sir Loin hops onto the rack, then rides along waving while the rider strains (he hops off in the pass or fail)
+  hitch: [
+    ['warn', 3_000],
+    ['hop', 1_000],
+    ['ride', 59_000],
+  ],
+  // a buzzing swarm round the head, falling behind while the legs spin at MOSQUITO_RPM or more
+  mosquito: [
+    ['warn', 3_000],
+    ['swarm', 20_000],
+  ],
+  // photographers at the roadside, each flash single and spaced (PAPARAZZI_GAP_MS at least); the rider sits tall
+  paparazzi: [
+    ['warn', 3_000],
+    ['flash', 15_000],
+  ],
+  tailwind: [['breeze', 30_000]],
+  // the storm gathers over the whole sky, then rains for a minute with a bolt at each of `strikes`
+  storm: [
+    ['gather', 3_000],
+    ['hold', 60_000],
+  ],
+  double: [['offer', 10_000]],
+  rod: [
+    ['strike', 600],
+    ['reflect', 1_200],
+  ],
+  umbrella: [
+    ['open', 800],
+    ['flip', 700],
+    ['hold', 3_500],
+  ],
+  pass: [['pass', 2_500]],
+  fail: [['fail', 2_500]],
+  collector: [
+    ['in', 1_200],
+    ['collect', 2_000],
+    ['out', 1_200],
+  ],
+  flex: [['flex', 1_800]],
+  thumbs: [['thumbs', 1_500]],
 }
+
+/** Every dare is warned of this long: a countdown with a sound, the sender's cloud lit, the coach's "Bolt from Dana in 3… 2… 1." */
+export const WARN_MS = 3_000
+/** A strike's flash lasts this long, ms: one small white flash, kept small, never repeated in a strike. */
+export const FLASH_MS = 120
+/** The paparazzi's flashes are at least this far apart, ms: single and spaced out, never a strobe. */
+export const PAPARAZZI_GAP_MS = 1_400
+/** The mosquitoes fall behind at this cadence or more, rpm. */
+export const MOSQUITO_RPM = 100
+/** When the storm's three bolts land, s into its `hold`: well over a second apart, each judged like a bolt. */
+export const STORM_STRIKES: readonly number[] = [5, 27, 49]
 
 /** How long a moment plays, ms. */
 export const momentMs = (kind: MomentKind): number => PHASES[kind].reduce((a, [, ms]) => a + ms, 0)
@@ -123,7 +247,7 @@ export function phaseAt(m: Moment, now: number): Phase | null {
   const phases = PHASES[m.kind]
   const total = momentMs(m.kind)
   let e = now - m.at
-  if (e < 0 || e >= total) return null
+  if (e < 0 || e >= total || (m.endAt !== undefined && now >= m.endAt)) return null
   const all = e / total
   for (const [phase, ms] of phases) {
     if (e < ms) return { phase, t: e / 1000, len: ms / 1000, u: e / ms, all }
@@ -134,7 +258,16 @@ export function phaseAt(m: Moment, now: number): Phase | null {
 
 /** The moments still playing at `now`, oldest first (a list only ever loses what's over). */
 export function liveMoments(list: readonly Moment[], now: number): Moment[] {
-  return list.filter((m) => now - m.at < momentMs(m.kind) && now >= m.at - 60_000)
+  return list.filter((m) => now - m.at < momentMs(m.kind) && now >= m.at - 60_000 && (m.endAt === undefined || now < m.endAt))
+}
+
+/** The list with a moment cut short at `at` (a dare ended early, a double dare answered); the same list when it isn't there. */
+export function endMoment(list: readonly Moment[], id: string, at: number): readonly Moment[] {
+  const i = list.findIndex((m) => m.id === id)
+  if (i < 0 || (list[i]!.endAt !== undefined && list[i]!.endAt! <= at)) return list
+  const out = list.slice()
+  out[i] = { ...list[i]!, endAt: at }
+  return out
 }
 
 /** No more moments than this kept at once (a flood of sends drops the oldest first). */
@@ -213,6 +346,29 @@ export type Gesture =
   | { kind: 'toss'; t: number; u: number }
   /** Fishtailing on the peel, both arms windmilling, then back on the bars. */
   | { kind: 'wobble'; t: number; u: number }
+  /** Struck by a bolt: a cartoon x-ray, hair on end, arms stiff (the strike and the first moment after). */
+  | { kind: 'zapped'; t: number; u: number }
+  /** A flex at the clouds, both arms up (a sprint over 150 % FTP). */
+  | { kind: 'flex'; t: number; u: number }
+  /** A thumbs up at the clouds, one hand off the bars (two quick spin-ups). */
+  | { kind: 'thumbs'; t: number; u: number }
+  /** Swatting at the mosquitoes with one hand: a mosquito dare failed. */
+  | { kind: 'swat'; t: number; u: number }
+  /** Slumped over the bars: a dare failed. */
+  | { kind: 'slump'; t: number; u: number }
+  /** Standing on the pedals: up a surprise wall. */
+  | { kind: 'stand'; t: number; u: number }
+  /** Low in a tuck, jersey flapping: into a headwind. */
+  | { kind: 'tuck'; t: number; u: number }
+  /** Straining, head down, with Sir Loin on the rack. */
+  | { kind: 'strain'; t: number; u: number }
+  /** Sitting tall, chest out, for the paparazzi. */
+  | { kind: 'pose'; t: number; u: number }
+  /** Sitting up, relaxed, hands light on the bars: a tailwind. */
+  | { kind: 'situp'; t: number; u: number }
+
+/** How long the x-ray holds after a bolt's strike, ms (into the effort). */
+const ZAPPED_AFTER_MS = 600
 
 /** `style`: the rider's wave style from the shop, worn now (the database's word for it), for a wave. */
 export function riderGesture(list: readonly Moment[], now: number, style: Emote | null = null): Gesture | null {
@@ -222,8 +378,33 @@ export function riderGesture(list: readonly Moment[], now: number, style: Emote 
   if (bottle && bottle.p.phase !== 'throw') return { kind: bottle.p.phase as 'catch' | 'drink' | 'toss', t: bottle.p.t, u: bottle.p.u }
   // the hand comes up in the last of the throw, to meet it
   if (bottle && bottle.p.u > 0.75) return { kind: 'catch', t: 0, u: 0 }
+  const z = zappedNow(list, now)
+  if (z) return { kind: 'zapped', t: z.t, u: z.u }
+  for (const kind of ['flex', 'thumbs'] as const) {
+    const r = playing(list, kind, now)
+    if (r) return { kind, t: r.p.t, u: r.p.u }
+  }
   const wave = playing(list, 'wave', now)
   if (wave) return style ? { kind: 'wave', t: wave.p.t, u: wave.p.u, style } : { kind: 'wave', t: wave.p.t, u: wave.p.u }
+  const fail = playing(list, 'fail', now)
+  if (fail) return { kind: fail.m.dare === 'mosquito' ? 'swat' : 'slump', t: fail.p.t, u: fail.p.u }
+  const effort = (kind: MomentKind, phase: string, as: 'stand' | 'tuck' | 'strain' | 'pose' | 'situp'): Gesture | null => {
+    const r = playing(list, kind, now)
+    return r && r.p.phase === phase ? { kind: as, t: r.p.t, u: r.p.u } : null
+  }
+  return effort('wall', 'climb', 'stand') ?? effort('headwind', 'effort', 'tuck') ?? effort('hitch', 'ride', 'strain') ?? effort('paparazzi', 'flash', 'pose') ?? effort('tailwind', 'breeze', 'situp')
+}
+
+/** The x-ray of a bolt's strike (a dare's, or one of the storm's), `t` s into it and `u` 0 to 1, or null. */
+function zappedNow(list: readonly Moment[], now: number): { t: number; u: number } | null {
+  const len = PHASES.bolt[1]![1] + ZAPPED_AFTER_MS
+  const bolt = playing(list, 'bolt', now)
+  if (bolt && (bolt.p.phase === 'strike' || (bolt.p.phase === 'effort' && bolt.p.t * 1000 < ZAPPED_AFTER_MS))) {
+    const e = now - bolt.m.at - WARN_MS
+    return { t: e / 1000, u: Math.min(1, e / len) }
+  }
+  const s = stormStrike(list, now)
+  if (s && s.e < len) return { t: s.e / 1000, u: s.e / len }
   return null
 }
 
@@ -302,8 +483,13 @@ export function mustacheDrawn(list: readonly Moment[], now: number, still = fals
  * What a watcher's figure on their cloud does now: throwing (a bottle, a tip, a banana), ringing the cowbell, waving
  * back at a wave that greeted them (or at a friendly wave, which greets nobody new), or nothing special.
  */
-export type CloudArms = 'throw' | 'ring' | 'wave' | null
+export type CloudArms = 'throw' | 'ring' | 'wave' | 'point' | 'blow' | 'zapped' | 'sign' | 'cheer' | null
 
+/**
+ * …and for the dares: pointing a crackling bolt at the rider (a bolt's warning, the storm gathering over those who chipped
+ * in), cheeks puffed and blowing (a headwind, a tailwind, the gust an umbrella meets), frazzled and smoking (their bolt
+ * came back off a lightning rod), holding up a ×2 (a double dare offered), or cheering (their dare beat the rider).
+ */
 export function cloudArms(list: readonly Moment[], watcher: string, now: number): CloudArms {
   for (let i = list.length - 1; i >= 0; i--) {
     const m = list[i]!
@@ -312,6 +498,164 @@ export function cloudArms(list: readonly Moment[], watcher: string, now: number)
     if (m.from === watcher && (m.kind === 'bottle' || m.kind === 'tip' || m.kind === 'banana') && (p.phase === 'throw' || p.phase === 'drop') && p.u < 0.5) return 'throw'
     if (m.from === watcher && m.kind === 'cowbell') return 'ring'
     if (m.kind === 'wave' && (!m.to || m.to.length === 0 || m.to.includes(watcher))) return 'wave'
+    if (m.from === watcher && m.kind === 'rod') return 'zapped'
+    if (m.from === watcher && m.kind === 'double') return 'sign'
+    if (m.from === watcher && m.kind === 'bolt' && p.phase === 'warn') return 'point'
+    if (m.kind === 'storm' && p.phase === 'gather' && (m.crowd ?? []).includes(watcher)) return 'point'
+    if (m.from === watcher && (m.kind === 'headwind' || m.kind === 'umbrella') && (p.phase === 'warn' || p.phase === 'open' || p.phase === 'flip' || (p.phase === 'effort' && p.t < 2))) return 'blow'
+    if (m.from === watcher && m.kind === 'tailwind' && p.t < 2.5) return 'blow'
+    if (m.from === watcher && m.kind === 'fail') return 'cheer'
   }
   return null
 }
+
+/**
+ * How lit a watcher's cloud is, 0 to 1: their dare's warning (and a double dare they're offering), so the rider sees who
+ * it's from before anything happens. Held steady, never pulsing; under Reduce Motion simply on.
+ */
+export function cloudLit(list: readonly Moment[], watcher: string, now: number, still = false): number {
+  let lit = 0
+  for (const m of list) {
+    if (m.from !== watcher) continue
+    const p = phaseAt(m, now)
+    if (!p) continue
+    if (m.kind === 'double') lit = 1
+    else if (isDareMoment(m.kind) && p.phase === 'warn') lit = Math.max(lit, still ? 1 : Math.min(1, p.t / 0.3))
+  }
+  return lit
+}
+
+// The dares on the road --------------------------------------------------------------------------------------------------
+
+/**
+ * One small white flash, 0 to 1, at a strike (a bolt's, a storm's, the one a lightning rod sends back): only in the first
+ * FLASH_MS of each, so never more than one a strike and never faster than a strike comes (they're seconds apart). Never
+ * under Reduce Motion, where a bolt is a still symbol. Drawers keep it small: a burst at the strike, never the screen.
+ */
+export function flashNow(list: readonly Moment[], now: number, still = false): number {
+  if (still) return 0
+  let f = 0
+  for (const m of list) {
+    const p = phaseAt(m, now)
+    if (!p) continue
+    if ((m.kind === 'bolt' || m.kind === 'rod') && p.phase === 'strike' && p.t * 1000 < FLASH_MS) f = Math.max(f, 1 - (p.t * 1000) / FLASH_MS)
+  }
+  const s = stormStrike(list, now)
+  if (s && s.e < FLASH_MS) f = Math.max(f, 1 - s.e / FLASH_MS)
+  return f
+}
+
+/**
+ * The storm now: how dark and wet the sky is (0 to 1; still under Reduce Motion), and the bolt landing, if one is (which
+ * of the three, and `e` ms since it struck, while it's within a strike's length).
+ */
+export function stormNow(list: readonly Moment[], now: number, still = false): { amount: number; from: Moment; strike: { index: number; e: number } | null } | null {
+  const st = playing(list, 'storm', now)
+  if (!st) return null
+  const amount = still ? 1 : st.p.phase === 'gather' ? st.p.u : Math.min(1, (momentMs('storm') - (now - st.m.at)) / 1500)
+  return { amount, from: st.m, strike: stormStrike(list, now) }
+}
+
+/** The storm's bolt landing now: which (0 to 2) and ms since it struck, within a strike phase's length. */
+function stormStrike(list: readonly Moment[], now: number): { index: number; e: number } | null {
+  const st = playing(list, 'storm', now)
+  if (!st || st.p.phase !== 'hold') return null
+  const strikes = st.m.strikes ?? STORM_STRIKES
+  const len = PHASES.bolt[1]![1]
+  for (let i = 0; i < strikes.length; i++) {
+    const e = st.p.t * 1000 - strikes[i]! * 1000
+    if (e >= 0 && e < len) return { index: i, e }
+  }
+  return null
+}
+
+/** A storm's bolt is being ridden (the ten seconds after each strike): which, and how far through, 0 to 1. */
+export function stormEffort(list: readonly Moment[], now: number): { index: number; u: number } | null {
+  const st = playing(list, 'storm', now)
+  if (!st || st.p.phase !== 'hold') return null
+  const strikes = st.m.strikes ?? STORM_STRIKES
+  for (let i = 0; i < strikes.length; i++) {
+    const e = st.p.t - strikes[i]!
+    if (e >= 0 && e < 10) return { index: i, u: e / 10 }
+  }
+  return null
+}
+
+/** Electric arcs crawling over the bike and blue wheels throwing sparks: a bolt's effort, or a storm bolt's, 0 to 1 (1 under Reduce Motion). */
+export function arcsNow(list: readonly Moment[], now: number, still = false): number {
+  const b = playing(list, 'bolt', now)
+  if (b && b.p.phase === 'effort') return still ? 1 : Math.min(1, b.p.t / 0.4)
+  if (stormEffort(list, now)) return 1
+  return 0
+}
+
+/**
+ * The wind on the rider's road, for streaks, leaves, bent trees and grass and flapping jerseys: `push` −1 a headwind
+ * into the rider's face, +1 a tailwind behind; `amount` 0 to 1, rising in a headwind's warning and an umbrella's gust,
+ * full while it blows, dying in its pass or fail. Under Reduce Motion it steps in whole: the drawers hold the streaks
+ * still and the trees bent.
+ */
+export function windNow(list: readonly Moment[], now: number, still = false): { push: number; amount: number } | null {
+  const tail = playing(list, 'tailwind', now)
+  if (tail) return { push: 1, amount: still ? 1 : Math.min(1, tail.p.t / 1.2, (momentMs('tailwind') - (now - tail.m.at)) / 1500) }
+  const head = playing(list, 'headwind', now)
+  if (head) return { push: -1, amount: still ? 1 : head.p.phase === 'warn' ? 0.25 + 0.75 * head.p.u : 1 }
+  const gust = playing(list, 'umbrella', now)
+  if (gust) return { push: -1, amount: still ? 1 : gust.p.phase === 'hold' ? 1 - gust.p.u : 1 }
+  const end = playing(list, 'pass', now) ?? playing(list, 'fail', now)
+  if (end && end.m.dare === 'headwind') return { push: -1, amount: still ? 0 : 1 - end.p.u }
+  return null
+}
+
+/** The surprise wall's ramp, 0 to 1: rising in the warning, standing for the climb, sinking in its pass or fail (1, then gone, under Reduce Motion). */
+export function wallNow(list: readonly Moment[], now: number, still = false): number {
+  const w = playing(list, 'wall', now)
+  if (w) return still ? 1 : w.p.phase === 'warn' ? w.p.u : 1
+  const end = playing(list, 'pass', now) ?? playing(list, 'fail', now)
+  if (end && end.m.dare === 'wall') return still ? 0 : 1 - end.p.u
+  return 0
+}
+
+/**
+ * Sir Loin on the rack: hopping on (`hop`, u 0 to 1), riding and waving (`ride`), or hopping off in the dare's end
+ * (`off`). Null when he isn't there. He's the only pink thing, and the one Sir Loin on screen (the rickshaw's rider never
+ * gets the hitch, mascot/hog.ts).
+ */
+export function hitchNow(list: readonly Moment[], now: number): { phase: 'hop' | 'ride' | 'off'; t: number; u: number } | null {
+  const h = playing(list, 'hitch', now)
+  if (h && (h.p.phase === 'hop' || h.p.phase === 'ride')) return { phase: h.p.phase, t: h.p.t, u: h.p.u }
+  const end = playing(list, 'pass', now) ?? playing(list, 'fail', now)
+  if (end && end.m.dare === 'hitch') return end.p.u < 0.4 ? { phase: 'off', t: end.p.t, u: end.p.u / 0.4 } : null
+  return null
+}
+
+/** The mosquito swarm round the head, 0 to 1 (gathering in the warning), or null; the drawers leave it behind at MOSQUITO_RPM. */
+export function swarmNow(list: readonly Moment[], now: number, still = false): number | null {
+  const s = playing(list, 'mosquito', now)
+  if (s) return still ? 1 : s.p.phase === 'warn' ? s.p.u : 1
+  const end = playing(list, 'fail', now)
+  if (end && end.m.dare === 'mosquito') return 1
+  return null
+}
+
+/**
+ * The paparazzi's flash now, 0 to 1 (a single short pop), and which photographer (0 to 2): one every PAPARAZZI_GAP_MS
+ * or more, never a strobe, and none under Reduce Motion (the photographers stand with their cameras up).
+ */
+export function paparazziNow(list: readonly Moment[], now: number, still = false): { on: boolean; flash: number; who: number } | null {
+  const p = playing(list, 'paparazzi', now)
+  if (!p) return null
+  if (still || p.p.phase !== 'flash') return { on: true, flash: 0, who: 0 }
+  const k = Math.floor((p.p.t * 1000) / PAPARAZZI_GAP_MS)
+  const e = p.p.t * 1000 - k * PAPARAZZI_GAP_MS
+  return { on: true, flash: e < FLASH_MS ? 1 - e / FLASH_MS : 0, who: k % 3 }
+}
+
+/** The collector now: trotting in, holding up "PAID `amount`" and taking the coins, trotting off. */
+export function collectorNow(list: readonly Moment[], now: number): { phase: 'in' | 'collect' | 'out'; t: number; u: number; amount: number } | null {
+  const c = playing(list, 'collector', now)
+  return c ? { phase: c.p.phase as 'in' | 'collect' | 'out', t: c.p.t, u: c.p.u, amount: c.m.amount ?? 0 } : null
+}
+
+/** The sign the collector holds up. */
+export const collectorSign = (amount: number): string => `PAID ${Math.max(0, Math.round(amount)).toLocaleString('en-US')}`

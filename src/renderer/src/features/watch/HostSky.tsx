@@ -5,6 +5,7 @@ import { castTopCss, type PixelLayout } from '@core/pixel-road'
 import { afterBlock, boot, highFive, setDoor, useWatchHost, waveNow } from '../../community/watch-host'
 import { SafetyDialogs } from '../community/safety'
 import { BubbleFloor } from '../pixel-road/use-bubble-place'
+import { ShieldButton } from './WatchBanner'
 import { cn } from '../../ui/cn'
 import { FailsQuietly } from '../../ui/FailsQuietly'
 import { WatchSky, type HostActions } from './WatchSky'
@@ -84,26 +85,29 @@ export function WatchDoor({ className, compact = false }: { className?: string; 
     ? `${count === 1 ? '1 friend is' : `${count} friends are`} watching. Click to stop anyone new joining this ride.`
     : `Closed: nobody new can join this ride${count ? `. ${count} still watching` : ''}. Click to let friends watch again.`
   return (
-    <button
-      type="button"
-      onClick={() => setDoor(!open)}
-      aria-pressed={!open}
-      aria-label={open ? `${count} watching. Stop anyone new joining` : 'Closed to new watchers. Let friends watch again'}
-      title={title}
-      className={cn(
-        className,
-        'group/door inline-flex items-center gap-1.5 rounded-full border bg-panel/85 shadow-lg backdrop-blur-sm outline-none focus-visible:ring-2 focus-visible:ring-accent',
-        compact ? 'h-7 px-2 text-xs' : 'h-9 px-3 text-sm',
-        open ? 'border-line text-ink' : 'border-warn text-warn',
-      )}
-      data-testid="watch-door"
-      data-open={open || undefined}
-    >
-      {open ? <Eye className={compact ? 'size-3.5' : 'size-4'} aria-hidden /> : <EyeOff className={compact ? 'size-3.5' : 'size-4'} aria-hidden />}
-      <span className="font-display font-bold tabular-nums">{count}</span>
-      <span className={cn('overflow-hidden whitespace-nowrap text-xs text-ink-dim transition-[max-width] duration-300', compact ? 'hidden' : 'max-w-0 group-hover/door:max-w-56 group-focus-visible/door:max-w-56')}>
-        {open ? 'Friends can watch' : 'Closed to new watchers'}
-      </span>
-    </button>
+    <span className={cn(className, 'inline-flex items-center gap-1.5')}>
+      {/* shields for dares (hogbucks/dare-host.ts): beside the door, while anyone's watching and dares are on */}
+      <ShieldButton className={cn('rounded-full bg-panel/85 shadow-lg backdrop-blur-sm', compact ? 'h-7 px-2 text-xs' : 'h-9')} />
+      <button
+        type="button"
+        onClick={() => setDoor(!open)}
+        aria-pressed={!open}
+        aria-label={open ? `${count} watching. Stop anyone new joining` : 'Closed to new watchers. Let friends watch again'}
+        title={title}
+        className={cn(
+          'group/door inline-flex items-center gap-1.5 rounded-full border bg-panel/85 shadow-lg backdrop-blur-sm outline-none focus-visible:ring-2 focus-visible:ring-accent',
+          compact ? 'h-7 px-2 text-xs' : 'h-9 px-3 text-sm',
+          open ? 'border-line text-ink' : 'border-warn text-warn',
+        )}
+        data-testid="watch-door"
+        data-open={open || undefined}
+      >
+        {open ? <Eye className={compact ? 'size-3.5' : 'size-4'} aria-hidden /> : <EyeOff className={compact ? 'size-3.5' : 'size-4'} aria-hidden />}
+        <span className="font-display font-bold tabular-nums">{count}</span>
+        <span className={cn('overflow-hidden whitespace-nowrap text-xs text-ink-dim transition-[max-width] duration-300', compact ? 'hidden' : 'max-w-0 group-hover/door:max-w-56 group-focus-visible/door:max-w-56')}>
+          {open ? 'Friends can watch' : 'Closed to new watchers'}
+        </span>
+      </button>
+    </span>
   )
 }

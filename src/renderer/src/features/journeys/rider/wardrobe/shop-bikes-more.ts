@@ -504,9 +504,9 @@ const tub: ShopRig = {
 /**
  * Sir Loin, from the approved mockups (hogbucks-mockup/scene3d/hog.ts): the brand's hog in his own colours only (Hog,
  * Hog Shade, Tusk), a cap in the accent with the track's red and white stripes, a monocle; sat down, his legs out in
- * front. The only pink thing.
+ * front. The only pink thing. Also the hitchhiker of a watcher's dare (moments-3d.ts, dares-3d.ts), sat on the rack.
  */
-function sirLoin(): { root: THREE.Group; wave: THREE.Group; rest: THREE.Group } {
+export function sirLoin(): { root: THREE.Group; wave: THREE.Group; rest: THREE.Group } {
   const skin = flat(BRAND.hog)
   const shade = flat(BRAND.hogShade)
   const ink = std(BRAND.night, 0.4, 0)

@@ -97,3 +97,97 @@ describe('the sky’s props', () => {
     expect(inked(draw(input({ clouds: [{ ...storm, rumbleAt: AT - 5_000 }] })))).toBe(0)
   })
 })
+
+describe('the dares in the sky', () => {
+  const near = (px: Uint32Array, x: number, y: number, r: number, pred: (p: number) => boolean): number => {
+    let n = 0
+    for (let j = Math.max(0, y - r); j < Math.min(H, y + r); j++) for (let i = Math.max(0, x - r); i < Math.min(W, x + r); i++) if (pred(px[j * W + i]!)) n++
+    return n
+  }
+  const white = (p: number) => p >>> 24 > 150 && (p & 0xffffff) === 0xffffff
+  const dare = (kind: MomentKind, ms: number, more: Partial<Moment> = {}): Moment => ({ ...moment(kind, ms), ...more })
+
+  it('lights the sender’s cloud through a dare’s warning, steadily, and not once it’s under way', () => {
+    const warn = draw(input({ moments: [dare('headwind', 1_500)] }))
+    const after = draw(input({ moments: [dare('headwind', 12_000)] }))
+    const ring = (px: Uint32Array) => inked(px, dana.x - 6, dana.y, dana.x + dana.w + 6, dana.y + dana.h + 4)
+    expect(ring(warn)).toBeGreaterThan(ring(after) + 40)
+    // under Reduce Motion it's simply lit, the same all through the warning
+    expect(draw(input({ moments: [dare('wall', 1_000)], still: true })).join()).toBe(draw(input({ moments: [dare('wall', 2_200)], still: true })).join())
+  })
+
+  it('strikes with one small white flash where the bolt lands, gone in a tenth of a second', () => {
+    const [hx, hy] = target.head
+    const flash = draw(input({ moments: [dare('bolt', 3_000 + 30)] }))
+    const after = draw(input({ moments: [dare('bolt', 3_000 + 180)] }))
+    expect(near(flash, hx, hy - 4, 6, white)).toBeGreaterThan(near(after, hx, hy - 4, 6, white))
+    // small: the flash is a few dozen pixels over the bolt's own, never the screen
+    const whites = (px: Uint32Array) => px.reduce((n, p) => n + (white(p) ? 1 : 0), 0)
+    const gone = draw(input({ moments: [dare('bolt', 3_000 + 125)] }))
+    expect(whites(flash) - whites(gone)).toBeGreaterThan(10)
+    expect(whites(flash) - whites(gone)).toBeLessThan(80)
+    // the bolt itself runs from the cloud down to the rider
+    expect(inked(flash, 40, 60, 140, 130)).toBeGreaterThan(10)
+    // and under Reduce Motion there's no flash and no bolt: a symbol beside the cloud
+    const still = draw(input({ moments: [dare('bolt', 3_000 + 30)], still: true }))
+    expect(near(still, hx, hy - 4, 6, white)).toBe(0)
+    expect(inked(still, dana.x + dana.w, dana.y + 20, dana.x + dana.w + 12, dana.y + 45)).toBeGreaterThan(5)
+  })
+
+  it('gathers a storm cloud over the rider through the warning', () => {
+    const [hx, hy] = target.head
+    const early = draw(input({ moments: [dare('bolt', 300)] }))
+    const late = draw(input({ moments: [dare('bolt', 2_800)] }))
+    expect(inked(late, hx - 30, hy - 50, hx + 30, hy - 20)).toBeGreaterThan(inked(early, hx - 30, hy - 50, hx + 30, hy - 20))
+  })
+
+  it('sends a bolt off the lightning rod straight back up to the sender', () => {
+    const strike = draw(input({ moments: [dare('rod', 200)] }))
+    const back = draw(input({ moments: [dare('rod', 600 + 300)] }))
+    expect(inked(strike)).toBeGreaterThan(10)
+    // coming back, it reaches up toward the sender's cloud
+    expect(inked(back, dana.x, dana.y + 30, dana.x + 60, dana.y + 70)).toBeGreaterThan(3)
+  })
+
+  it('darkens the top of the sky in the storm and rains to just over the riders', () => {
+    const storm = draw(input({ moments: [dare('storm', 20_000, { from: null })] }))
+    expect(inked(storm, 0, 0, W, 16)).toBeGreaterThan(W * 8)
+    // never rain over the riders
+    expect(inked(storm, 0, target.head[1] - 20, W, H)).toBe(0)
+    const still = (now: number) => draw(input({ moments: [dare('storm', 20_000, { from: null })], still: true, now }))
+    expect(still(AT).join()).toBe(still(AT + 900).join())
+  })
+
+  it('holds up a ×2 over a double dare’s sender, and badges their cloud while it plays', () => {
+    const offer = draw(input({ moments: [dare('double', 2_000)] }))
+    expect(inked(offer, dana.x + 10, dana.y - 8, dana.x + 42, dana.y + 3)).toBeGreaterThan(20)
+    const playing = draw(input({ moments: [dare('bolt', 6_000, { double: true })] }))
+    expect(inked(playing, dana.x, dana.y + 15, dana.x + 16, dana.y + 30)).toBeGreaterThan(20)
+  })
+
+  it('passes coins to the rider for a dare ridden, and up to the sender for one failed', () => {
+    const [hx, hy] = target.head
+    const ridden = draw(input({ moments: [dare('pass', 450, { dare: 'headwind' })] }))
+    const failed = draw(input({ moments: [dare('fail', 1_350, { dare: 'headwind' })] }))
+    // late in each flight the coins are at the far end of it
+    expect(inked(ridden, hx - 14, hy - 40, hx + 14, hy)).toBeGreaterThan(5)
+    expect(inked(failed, dana.x, dana.y + 30, dana.x + dana.w, dana.y + 75)).toBeGreaterThan(5)
+  })
+
+  it('under Reduce Motion, shows each dare as a still picture, the same all the way through', () => {
+    for (const [kind, ms, more] of [
+      ['bolt', 6_000, {}],
+      ['rod', 300, {}],
+      ['headwind', 1_000, {}],
+      ['tailwind', 5_000, {}],
+      ['double', 3_000, {}],
+      ['pass', 500, { dare: 'bolt' }],
+      ['fail', 500, { dare: 'bolt' }],
+    ] as const) {
+      const a = draw(input({ moments: [dare(kind, ms, more)], still: true }))
+      const b = draw(input({ moments: [dare(kind, ms + 700, more)], still: true }))
+      expect(inked(a), kind).toBeGreaterThan(5)
+      expect(a.join(), kind).toBe(b.join())
+    }
+  })
+})

@@ -1,4 +1,5 @@
 // Words and numbers the crew race's parts share.
+import { wireLine } from '@core/hogbucks/dares'
 import { readLegs, type CrewPost } from '@cloud/crew-race'
 import { describeBet, formatSplit } from '@core/crew-race/book'
 import { formatOdds } from '@core/crew-race/odds'
@@ -73,6 +74,11 @@ export function postLine(p: CrewPost, me: string | null, name: (id: string) => s
     }
     case 'bookie':
       return `${who} ${p.author === me ? 'run' : 'runs'} the book.`
+    case 'dares': {
+      // a ride's dares (Hogbucks, supabase/migrations/*_hogbucks_dares.sql): "Dana grounded three bolts."
+      const n = (k: unknown) => (typeof k === 'number' && Number.isInteger(k) && k >= 0 ? k : 0)
+      return wireLine(who, { boltsPassed: n(d.bolts), passed: n(d.passed), failed: n(d.failed) })
+    }
     case 'square':
       return typeof d.payer === 'string' && typeof d.amount === 'number' ? `${d.payer === me ? 'You' : name(d.payer)} paid ${p.author === me ? 'you' : p.name} ${money(d.amount)}. Square.` : null
     // the coach took a bribe to skip a workout (the Hogbucks shop's, core/hogbucks/coach-shop.ts), in the coach's voice

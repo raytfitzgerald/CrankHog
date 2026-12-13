@@ -1,0 +1,596 @@
+// Dares on the rider's own ride (Ray's picks, December 2026; the rules are
+// core/hogbucks/dares.ts, the money supabase/migrations/*_hogbucks_dares.sql).
+// The rider's watch host (community/watch-host.ts) hands this every dare the
+// database passes into the room's stands; this keeps the line (one playing,
+// up to three waiting), runs each one in turn and tells the database how it
+// went. A dare is warned of for three seconds (a countdown with a sound, the
+// sender's cloud lit, the coach's "Bolt from Dana in 3… 2… 1."), then ridden:
+// the trainer gets one overlay over what the ride wants (the controller's,
+// core/control/trainer-controller.ts), taken off the moment it ends, and the
+// judge watches power or cadence. On a trainer CrankHog can't control it only
+// shows the target. A double dare waits ten seconds for a wave.
+//
+// What the rider's app knows (whether their wave opened the room, shields,
+// the dare budget, what fits how they ride) goes to the database for each
+// room, so it refuses dares up front in words. Safety wins: distress, a safety
+// line, a pause or a stop calls the dare off with every stake back; ending it
+// (the End dare button) or the ride fails it.
+import type { DareRoom } from '@core/community/watch'
+import type { TrainerOverlay } from '@core/control/trainer-controller'
+import {
+  controlOf,
+  DareJudge,
+  dareDef,
+  dareFits,
+  DOUBLE_ACCEPT_MS,
+  effortFrom,
+  forcedS,
+  fitsBudget,
+  isLineItem,
+  itemName,
+  momentOfItem,
+  offerNow,
+  overlayOf,
+  playMs,
+  QUEUE_WAIT_MS,
+  shieldNow,
+  stopsRunning,
+  stormResult,
+  targetOf,
+  targetWords,
+  warnWords,
+  type JudgeState,
+  type LineItem,
+  type RideControl,
+  type ShieldReason,
+} from '@core/hogbucks/dares'
+import { endMoment, PHASES, STORM_STRIKES, WARN_MS, type DareMoment, type Moment } from '@core/hogbucks/moments'
+import type { WatchSound } from '../audio/watch-sounds'
+import { hogIsOut } from '../brand/hog/useHogRace'
+import { getRuntime } from '../runtime/composition'
+import { liveStore } from '../stores/live'
+import { rideStore } from '../stores/ride'
+import { settingsStore } from '../stores/settings'
+import { hogbucksCloud } from './client'
+import { hogbucksStore } from './store'
+
+/** A dare waiting its turn or playing. */
+export interface LineEntry {
+  id: string
+  item: LineItem
+  /** Who sent it (null: the storm, whose watchers are `crowd`). */
+  from: string | null
+  stake: number
+  double: boolean
+  crowd: string[]
+  /** The day's cap on dare winnings is reached: it plays, the stakes go back. */
+  capped: boolean
+  heardAt: number
+}
+
+/** The dare playing: offered (a double, waiting for a wave), warned of, or being ridden. */
+export interface LiveDare {
+  entry: LineEntry
+  phase: 'offer' | 'warn' | 'effort'
+  /** When the offer, or the warning, began, ms. */
+  at: number
+  /** When the effort begins and ends, ms (from the warning). */
+  effortAt: number
+  endAt: number
+  control: RideControl
+  targetW: number | null
+  words: string
+  state: JudgeState | null
+  /** A storm's bolt being ridden now (0 to 2), or null. */
+  bolt: number | null
+}
+
+/** What the ride screen shows of the rider's dares. */
+export interface DareView {
+  line: LineEntry[]
+  live: LiveDare | null
+  shield: { reason: ShieldReason; until: number | null } | null
+  /** Dares land now: Anytime, or After I wave once they've waved this ride. */
+  open: boolean
+  pool: number
+}
+
+export const NO_DARES: DareView = { line: [], live: null, shield: null, open: false, pool: 0 }
+
+/** What the host gives this: its store's moments and dares, its signals, sounds and voice, names, and its op chain. */
+export interface DareHostDeps {
+  view(): DareView
+  setView(v: DareView): void
+  addMoment(m: Moment): void
+  endMoment(id: string, at: number): void
+  signal(s: { kind: 'dares'; dares: DareRoom } | { kind: 'dare'; id: string; item: string; from: string | null; double: boolean; phase: 'offer' | 'start' | 'pass' | 'fail' | 'void' | 'declined'; won?: number; crowd?: string[] }): void
+  sound(s: WatchSound): void
+  speak(text: string): void
+  note(text: string): void
+  nameOf(id: string): string
+  /** Runs `fn` in turn with the room's own ops (the gate is said for the room as it is). */
+  chain(fn: () => Promise<unknown>): void
+  /** A dare ended: for the recap. */
+  ended(d: { id: string; from: string | null; item: LineItem; outcome: string; won: number; capped: boolean }): void
+}
+
+/** Breathing room between one dare and the next, ms. */
+const GAP_MS = 4_000
+/** Zero power and cadence this long during a dare is a stop: called off. */
+const STOP_MS = 3_000
+/** How long after its end a pass is reported (the database's clock started a moment after ours). */
+const REPORT_AFTER_MS = 1_200
+
+export class DareHost {
+  private live: LiveDare | null = null
+  private judge: DareJudge | null = null
+  private bolts: ('pass' | 'fail')[] = []
+  private line: LineEntry[] = []
+  private readonly heard = new Set<string>()
+  private waved = false
+  private manualUntil = 0
+  private lastEnded = 0
+  private started: { at: number; s: number }[] = []
+  private stoppedSince: number | null = null
+  private overlaid = false
+  private gateKey = ''
+  private offer: readonly string[] = []
+  private roomKey = ''
+  private viewKey = ''
+  private pool = 0
+  private beforeW: number[] = []
+  private ticks = new Set<number>()
+
+  constructor(private readonly deps: DareHostDeps) {}
+
+  /** A new ride (or the end of one): nothing carries over. */
+  reset(): void {
+    this.overlay(null)
+    this.live = null
+    this.judge = null
+    this.bolts = []
+    this.line = []
+    this.heard.clear()
+    this.waved = false
+    this.manualUntil = 0
+    this.lastEnded = 0
+    this.started = []
+    this.stoppedSince = null
+    this.gateKey = ''
+    this.offer = []
+    this.roomKey = ''
+    this.viewKey = ''
+    this.pool = 0
+    this.beforeW = []
+    this.deps.setView(NO_DARES)
+  }
+
+  // From the room ---------------------------------------------------------------------------------------------------
+
+  /** A dare the database held and passed into the stands. */
+  heardDare(d: { id: string; from: string | null; item: string; stake: number; double: boolean; counter: 'rod' | 'umbrella' | null; capped: boolean; crowd: string[] }, now: number): void {
+    if (this.heard.has(d.id)) return
+    this.heard.add(d.id)
+    if (!isLineItem(d.item)) {
+      // a newer app's dare: called off, stakes back
+      void hogbucksCloud.dareResult(d.id, 'void').catch(() => undefined)
+      return
+    }
+    const name = d.from ? this.deps.nameOf(d.from) : 'The crowd'
+    if (d.counter) {
+      // the rider's counter met it as it landed: the database has settled it already
+      this.deps.addMoment({ id: `${d.counter}:${d.id}`, kind: d.counter, from: d.from, at: now })
+      this.deps.sound(d.counter === 'rod' ? 'crack' : 'coins')
+      const won = d.counter === 'rod' && !d.capped ? d.stake : 0
+      this.deps.note(d.counter === 'rod' ? `Your lightning rod sent ${name}’s bolt straight back.${won > 0 ? ` ${won} Hogbucks.` : ''}` : `Your umbrella blocked ${name}’s headwind.`)
+      this.deps.signal({ kind: 'dare', id: d.id, item: d.item, from: d.from, double: d.double, phase: d.counter === 'rod' ? 'pass' : 'void', won })
+      this.deps.ended({ id: d.id, from: d.from, item: d.item, outcome: d.counter === 'rod' ? 'reflected' : 'blocked', won, capped: d.capped })
+      this.refreshPiggy()
+      return
+    }
+    if (d.item === 'counter-storm') this.pool = 0
+    this.line.push({ id: d.id, item: d.item, from: d.from, stake: d.stake, double: d.double, crowd: d.crowd, capped: d.capped, heardAt: now })
+    this.publish()
+  }
+
+  /** A chip-in into the storm: the pool grows on everyone's tray. */
+  heardStorm(pooled: number): void {
+    this.pool = pooled
+    this.publish()
+  }
+
+  /**
+   * The rider waved (a button, W, hands-free or coasting; never Auto-wave, which greets for them): After I wave opens
+   * the room for dares, and a double dare on offer is taken.
+   */
+  onWave(how: 'button' | 'key' | 'hands-free' | 'auto' | 'coast', now: number): void {
+    if (how === 'auto') return
+    if (!this.waved) {
+      this.waved = true
+      this.publish()
+    }
+    if (this.live?.phase === 'offer') this.warn(now)
+  }
+
+  /** Shields up for the rider's chosen time (a tap, or holding W); again takes them down. */
+  toggleShield(now: number): void {
+    const min = settingsStore.getState().community.watchers.shieldMin
+    this.manualUntil = this.manualUntil > now ? 0 : now + min * 60_000
+    this.publish()
+  }
+
+  /** The End dare button: ending a dare early counts as failing it. */
+  endDare(now: number): void {
+    const l = this.live
+    if (!l) return
+    if (l.phase === 'offer') return this.finish('declined', now)
+    // the tailwind is a gift: ending it early just ends it
+    if (l.entry.item === 'gift-tailwind') return this.finish('played', now)
+    this.finish('fail', now)
+  }
+
+  /** Distress or a safety line: whatever is playing stops at once, with every stake back. */
+  safety(now: number): void {
+    if (this.live && this.live.phase !== 'offer') this.finish('void', now, 'Dare called off for safety. Stakes back.')
+  }
+
+  /** The ride ended: a dare being ridden fails (quitting mid-dare), the rest are called off. */
+  rideEnded(now: number): void {
+    const l = this.live
+    if (l) {
+      if (l.phase === 'offer') this.finish('declined', now, null)
+      else if (l.entry.item === 'gift-tailwind') this.finish('played', now, null)
+      else this.finish('fail', now, null)
+    }
+    for (const e of this.line) this.callOff(e)
+    this.line = []
+    this.overlay(null)
+  }
+
+  // Each tick -------------------------------------------------------------------------------------------------------
+
+  tick(now: number): void {
+    const ride = rideStore.getState()
+    const live = liveStore.getState()
+    const session = (() => {
+      try {
+        return getRuntime().rides.session
+      } catch {
+        return null
+      }
+    })()
+    if (!ride.active || !session) return
+    const athlete = session.options.athlete
+    const ftpW = athlete.ftpW
+    const plan = ride.plan
+    const riding = ride.snapshot?.state === 'riding'
+    const power = live.power
+    const cadence = live.cadence
+    // the half minute of power before a dare, for a target where the ride has none
+    if (power !== null && riding) {
+      this.beforeW.push(power)
+      if (this.beforeW.length > 120) this.beforeW.shift()
+    }
+    const ftpTest = session.kind === 'ftp-test'
+    const desired = (() => {
+      try {
+        return getRuntime().controller.snapshot.desired.mode
+      } catch {
+        return 'idle' as const
+      }
+    })()
+    const control = controlOf({
+      trainer: live.trainer.connected,
+      mode: desired,
+      road: !!plan?.followsRoad && !!plan.journey && !plan.journey.scenery,
+      power: power !== null || live.power3s !== null,
+      cadence: cadence !== null,
+    })
+    const fit = { control, power: power !== null || live.power3s !== null, cadence: cadence !== null, rickshaw: !hogIsOut(), ftpTest }
+    const reason = shieldNow({ movingS: ride.snapshot?.movingS ?? 0, ftpTest, hr: live.hr, maxHr: athlete.maxHr ?? null, targetW: plan?.targetW ?? null, ftpW, manualUntil: this.manualUntil, now })
+    const w = settingsStore.getState().community.watchers
+    const open = w.dares === 'anytime' || (w.dares === 'wave' && this.waved)
+    const offer = w.dares === 'off' ? [] : offerNow(fit).filter((i) => w.dares !== 'pranks' || i === 'gift-tailwind')
+    this.gate(open, reason !== null, w.dareBudgetS, offer)
+
+    const l = this.live
+    if (l) {
+      // a stop, a pause, or a shield that guards the body: called off, stakes back
+      const zero = (power === null || power === 0) && (cadence === null || cadence === 0)
+      this.stoppedSince = zero && l.phase !== 'offer' ? (this.stoppedSince ?? now) : null
+      if (l.phase !== 'offer' && (!riding || (this.stoppedSince !== null && now - this.stoppedSince >= STOP_MS))) this.finish('void', now, 'You stopped, so the dare is off. Stakes back.')
+      else if (l.phase !== 'offer' && l.entry.item !== 'gift-tailwind' && stopsRunning(reason)) this.finish('void', now, 'Shields came up, so the dare is off. Stakes back.')
+      else this.advance(l, now, power, cadence)
+    }
+    // dares that waited too long go back
+    for (const e of [...this.line]) {
+      if (now - e.heardAt > QUEUE_WAIT_MS) {
+        this.line = this.line.filter((x) => x !== e)
+        this.callOff(e)
+      }
+    }
+    // the next, when nothing plays, the gap is over, shields are down (the tailwind is a gift and comes anyway) and it fits
+    if (!this.live && now - this.lastEnded >= GAP_MS && riding && this.line.length > 0) {
+      const next = this.line[0]!
+      const gift = next.item === 'gift-tailwind'
+      const def = dareDef(next.item)
+      const fits = gift || next.item === 'counter-storm' ? control !== null && !ftpTest : !!def && dareFits(def, fit)
+      if (!fits) {
+        this.line.shift()
+        this.callOff(next)
+      } else if ((gift || reason === null) && fitsBudget(this.started, forcedS(next.item), w.dareBudgetS + 1, now) && control !== null) {
+        this.line.shift()
+        this.begin(next, control, ftpW, plan?.targetW ?? null, now)
+      }
+    }
+    this.publish(reason)
+  }
+
+  // Inside ---------------------------------------------------------------------------------------------------------
+
+  private begin(e: LineEntry, control: RideControl, ftpW: number, planW: number | null, now: number): void {
+    const trainerW = (() => {
+      try {
+        return liveStore.getState().trainer.targetW
+      } catch {
+        return null
+      }
+    })()
+    const before = this.beforeW.length > 0 ? this.beforeW.slice(-120).reduce((a, x) => a + x, 0) / Math.min(120, this.beforeW.length) : null
+    const targetW = targetOf(e.item, { ftpW, targetW: control === 'erg' ? (trainerW ?? planW) : planW, beforeW: before === null ? null : Math.round(before) })
+    const ms = playMs(e.item)
+    const live: LiveDare = { entry: e, phase: e.double ? 'offer' : 'warn', at: now, effortAt: now + effortFrom(e.item), endAt: now + ms, control, targetW, words: targetWords(e.item, targetW), state: null, bolt: null }
+    this.live = live
+    if (e.double) {
+      this.deps.addMoment({ id: `double:${e.id}`, kind: 'double', from: e.from, at: now })
+      this.deps.signal({ kind: 'dare', id: e.id, item: e.item, from: e.from, double: true, phase: 'offer' })
+      this.deps.speak(`${e.from ? this.deps.nameOf(e.from) : 'Someone'} double dares you. Wave to take it.`)
+    } else this.warn(now)
+  }
+
+  /** The warning begins (the database's clock starts with it): the countdown, the cloud lit, the coach. */
+  private warn(now: number): void {
+    const l = this.live
+    if (!l) return
+    if (l.phase === 'offer') this.deps.endMoment(`double:${l.entry.id}`, now)
+    const e = l.entry
+    l.phase = e.item === 'gift-tailwind' ? 'effort' : 'warn'
+    l.at = now
+    l.effortAt = now + effortFrom(e.item)
+    l.endAt = now + playMs(e.item)
+    this.ticks.clear()
+    const kind = momentOfItem(e.item)
+    this.deps.addMoment({ id: e.id, kind, from: e.from, at: now, ...(e.double ? { double: true } : {}), ...(e.item === 'counter-storm' ? { strikes: STORM_STRIKES, crowd: e.crowd } : {}) })
+    this.deps.signal({ kind: 'dare', id: e.id, item: e.item, from: e.from, double: e.double, phase: 'start', ...(e.crowd.length ? { crowd: e.crowd } : {}) })
+    this.started.push({ at: now, s: forcedS(e.item) })
+    const name = e.from ? this.deps.nameOf(e.from) : 'The crowd'
+    if (e.item === 'gift-tailwind') this.deps.note(`A tailwind from ${name}. Ease off for 30 seconds.`)
+    else this.deps.speak(warnWords(e.item, name, e.double))
+    if (e.item === 'gift-tailwind') this.startEffort(l)
+    void hogbucksCloud.dareStart(e.id).catch(() => {
+      // the database won't have it (it expired, or the network): it can't count, so it stops here
+      if (this.live?.entry.id === e.id) this.finish('void', Date.now(), null, false)
+    })
+  }
+
+  private startEffort(l: LiveDare): void {
+    l.phase = 'effort'
+    const def = dareDef(l.entry.item)
+    if (l.entry.item !== 'counter-storm') {
+      this.judge = new DareJudge(l.entry.item, l.control, l.targetW, def?.effortS ?? 30)
+      this.overlay(overlayOf(l.entry.item, l.control, this.ftp()))
+    }
+    if (l.entry.item !== 'gift-tailwind') this.deps.sound('go')
+    if (l.entry.item === 'dare-bolt') this.deps.sound('crack')
+    if (l.entry.item === 'dare-paparazzi') this.deps.sound('click')
+  }
+
+  private advance(l: LiveDare, now: number, power: number | null, cadence: number | null): void {
+    if (l.phase === 'offer') {
+      if (now - l.at >= DOUBLE_ACCEPT_MS) this.finish('declined', now, `Nobody took the double dare, so ${l.entry.from ? this.deps.nameOf(l.entry.from) : 'they'} keep their Hogbucks.`)
+      return
+    }
+    if (l.phase === 'warn') {
+      // the countdown's ticks: three, two, one
+      for (let k = 0; k < 3; k++)
+        if (now - l.at >= k * 1000 && !this.ticks.has(k)) {
+          this.ticks.add(k)
+          this.deps.sound('tick')
+        }
+      if (now >= l.effortAt) this.startEffort(l)
+      return
+    }
+    // the effort
+    if (l.entry.item === 'counter-storm') {
+      // three bolts, each judged like a bolt over its ten seconds, the trainer changed only while one is ridden
+      const holdT = (now - l.at - PHASES.storm[0]![1]) / 1000
+      const k = STORM_STRIKES.findIndex((s) => holdT >= s && holdT < s + 10)
+      if (k !== l.bolt) {
+        if (l.bolt !== null && this.judge) this.bolts[l.bolt] = this.judge.verdict() === 'pass' ? 'pass' : 'fail'
+        l.bolt = k < 0 ? null : k
+        if (k >= 0) {
+          this.judge = new DareJudge('counter-storm', l.control, l.targetW, 10)
+          this.overlay(overlayOf('counter-storm', l.control, this.ftp()))
+          this.deps.sound('crack')
+        } else {
+          this.judge = null
+          this.overlay(null)
+        }
+      }
+      if (this.judge && l.bolt !== null) {
+        const t = holdT - STORM_STRIKES[l.bolt]!
+        this.judge.push({ t, power, cadence })
+        l.state = this.judge.state(t)
+      } else l.state = null
+      if (now >= l.endAt) this.finish('storm', now)
+      return
+    }
+    const t = (now - l.effortAt) / 1000
+    this.judge?.push({ t, power, cadence })
+    l.state = this.judge?.state(t) ?? null
+    if (l.entry.item === 'dare-mosquito' && Math.floor(t * 2) !== Math.floor((t - 0.25) * 2) && Math.floor(t) % 2 === 0) this.deps.sound('buzz')
+    if (now >= l.endAt) {
+      if (l.entry.item === 'gift-tailwind') return this.finish('played', now)
+      const v = this.judge?.verdict() ?? null
+      this.finish(v ?? 'void', now, v === null ? 'No readings to judge the dare by, so it’s off. Stakes back.' : undefined)
+    }
+  }
+
+  /**
+   * Ends the dare playing: pass, fail, void (stakes back), declined (a double nobody took), played (the tailwind), or a
+   * storm's three bolts. The database hears how it went (a pass a moment after its end, so its clock has it over).
+   */
+  private finish(how: 'pass' | 'fail' | 'void' | 'declined' | 'played' | 'storm', now: number, words?: string | null, tell = true): void {
+    const l = this.live
+    if (!l) return
+    this.live = null
+    this.overlay(null)
+    this.lastEnded = now
+    this.stoppedSince = null
+    const e = l.entry
+    const name = e.from ? this.deps.nameOf(e.from) : 'the crowd'
+    let result: string
+    if (how === 'storm') {
+      if (l.bolt !== null && this.judge) this.bolts[l.bolt] = this.judge.verdict() === 'pass' ? 'pass' : 'fail'
+      const bolts = [0, 1, 2].map((i) => this.bolts[i] ?? 'fail')
+      result = stormResult(bolts)
+    } else result = how === 'played' ? 'pass' : how
+    this.judge = null
+    this.bolts = []
+    // the dare's own moment stops where it is, unless it ran its course
+    if (how !== 'pass' && how !== 'fail' && how !== 'played' && how !== 'storm') this.deps.endMoment(e.id, now)
+    else if (now < l.endAt) this.deps.endMoment(e.id, now)
+    if (l.phase === 'offer') this.deps.endMoment(`double:${e.id}`, now)
+    const dare = momentOf(e.item)
+    const passed = how === 'pass' || (how === 'storm' && result.includes('p') && (result.match(/p/g)?.length ?? 0) >= 2)
+    if ((how === 'pass' || how === 'fail' || how === 'storm') && dare) {
+      this.deps.addMoment({ id: `${passed ? 'pass' : 'fail'}:${e.id}`, kind: passed ? 'pass' : 'fail', from: e.from, at: now, dare })
+      this.deps.sound(passed ? 'coins' : 'lost')
+    }
+    if (words) this.deps.note(words)
+    if (!tell) return
+    const report = () =>
+      hogbucksCloud
+        .dareResult(e.id, result)
+        .then((r) => {
+          const won = r.won
+          this.deps.signal({ kind: 'dare', id: e.id, item: e.item, from: e.from, double: e.double, phase: how === 'storm' ? (won >= 0 ? 'pass' : 'fail') : how === 'played' ? 'pass' : how, won })
+          this.deps.ended({ id: e.id, from: e.from, item: e.item, outcome: r.status, won, capped: r.capped })
+          if (e.item !== 'gift-tailwind' && (how === 'pass' || how === 'fail' || how === 'storm')) {
+            if (won > 0) this.deps.note(`${how === 'storm' ? 'You rode out the storm.' : `You beat ${name}’s ${itemName(e.item).toLowerCase()}.`} ${won} Hogbucks${r.capped ? ', as much as dares can win today' : ''}.`)
+            else if (won < 0) {
+              // the collector comes for what a lost dare pays
+              this.deps.addMoment({ id: `collector:${e.id}`, kind: 'collector', from: e.from, at: Date.now(), amount: -won, dare: dare ?? 'bolt' })
+              this.deps.note(`${how === 'storm' ? 'The storm got you.' : `${name}’s ${itemName(e.item).toLowerCase()} beat you.`} ${-won} Hogbucks to ${how === 'storm' ? 'the crowd' : name}.`)
+            } else if (r.capped) this.deps.note('That one played for nothing: dares have won all they can today. Stakes back.')
+          }
+          this.refreshPiggy()
+        })
+        .catch(() => this.refreshPiggy())
+    if (how === 'pass' || how === 'storm' || how === 'played') setTimeout(() => void report(), REPORT_AFTER_MS)
+    else void report()
+  }
+
+  /** A dare that won't play (waited too long, doesn't fit any more, the ride ended): stakes back. */
+  private callOff(e: LineEntry): void {
+    void hogbucksCloud
+      .dareResult(e.id, 'void')
+      .then(() => {
+        this.deps.signal({ kind: 'dare', id: e.id, item: e.item, from: e.from, double: e.double, phase: 'void' })
+        this.deps.ended({ id: e.id, from: e.from, item: e.item, outcome: 'void', won: 0, capped: false })
+        this.refreshPiggy()
+      })
+      .catch(() => undefined)
+  }
+
+  private overlay(o: TrainerOverlay | null): void {
+    if (!o && !this.overlaid) return
+    this.overlaid = !!o
+    try {
+      getRuntime().controller.setOverlay(o)
+    } catch {
+      // no runtime (tests)
+    }
+  }
+
+  private ftp(): number {
+    try {
+      return getRuntime().rides.session?.options.athlete.ftpW ?? 200
+    } catch {
+      return 200
+    }
+  }
+
+  private refreshPiggy(): void {
+    setTimeout(() => {
+      void hogbucksCloud
+        .me()
+        .then((me) => me && hogbucksStore.setState({ me }))
+        .catch(() => undefined)
+    }, 600)
+  }
+
+  /** Tells the database what this app knows, when it changes (and after every room op, `force`). */
+  gate(open: boolean, shield: boolean, budget: number, offer: readonly string[], force = false): void {
+    const key = JSON.stringify([open, shield, budget, offer])
+    if (!force && key === this.gateKey) return
+    this.gateKey = key
+    this.offer = offer
+    this.deps.chain(() => hogbucksCloud.dareGate(open, shield, budget, offer))
+  }
+
+  /** A room op happened (opened, re-keyed): the gate goes again for the room as it is now. */
+  regate(): void {
+    this.gateKey = ''
+  }
+
+  private publish(reason?: ShieldReason | null): void {
+    const w = settingsStore.getState().community.watchers
+    const r = reason === undefined ? (this.deps.view().shield?.reason ?? null) : reason
+    const view: DareView = {
+      line: this.line,
+      live: this.live ? { ...this.live } : null,
+      shield: r ? { reason: r, until: r === 'manual' ? this.manualUntil : null } : null,
+      open: w.dares === 'anytime' || (w.dares === 'wave' && this.waved),
+      pool: this.pool,
+    }
+    // the screen re-draws only for a change (four ticks a second otherwise re-render the banner for nothing)
+    const l = view.live
+    const viewKey = JSON.stringify([view.line.map((x) => x.id), l && [l.entry.id, l.phase, l.at, l.state?.u, l.state?.ok, l.state?.avgW, l.bolt], view.shield, view.open, view.pool])
+    if (viewKey !== this.viewKey) {
+      this.viewKey = viewKey
+      this.deps.setView(view)
+    }
+    const room: DareRoom = {
+      open: view.open && !view.shield,
+      shield: view.shield?.reason ?? null,
+      offer: [...this.offer],
+      line: [...(this.live ? [this.live.entry] : []), ...this.line].slice(0, 8).map((x) => ({ id: x.id, item: x.item, from: x.from, double: x.double })),
+      pool: Math.min(1000, this.pool),
+      mode: w.dares,
+    }
+    const key = JSON.stringify(room)
+    if (key !== this.roomKey) {
+      this.roomKey = key
+      this.deps.signal({ kind: 'dares', dares: room })
+    }
+  }
+
+  /** The room's dare state as it was last sent, for a new watcher's hello. */
+  room(): DareRoom | null {
+    return this.roomKey ? (JSON.parse(this.roomKey) as DareRoom) : null
+  }
+}
+
+/** The dare moment a line item's pass or fail names (the storm's bolts are bolts; the tailwind has none). */
+function momentOf(item: LineItem): DareMoment | null {
+  if (item === 'gift-tailwind') return null
+  if (item === 'counter-storm') return 'bolt'
+  return dareDef(item)?.moment ?? null
+}
+
+/** The rider's dare host's moments get cut short through the sky's list. */
+export const cutShort = endMoment
+
+/** WARN_MS, for the banner's countdown. */
+export const DARE_WARN_MS = WARN_MS

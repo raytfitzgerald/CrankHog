@@ -414,7 +414,7 @@ export function usePixelLoop(
           smoke: view.smoker.n !== null ? { n: view.smoker.n, amount: smokeOn(view.smoker, view.smoker.n, now) } : null,
           packs: on ? scenePacks : null,
           // the rider's wave in their style from the shop, where they wear one (the database's word for it)
-          moments: moments.length > 0 ? { list: moments, now: Date.now(), still: reduced, seenAt: view.seenAt, waveStyle: hogbucksStore.getState().flair.wave } : null,
+          moments: moments.length > 0 ? { list: moments, now: Date.now(), still: reduced, seenAt: view.seenAt, waveStyle: hogbucksStore.getState().flair.wave, cadence: live.cadence } : null,
           silly,
         }
       const shown = renderFrame(raster, scene, view.caches)

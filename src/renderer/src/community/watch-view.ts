@@ -15,8 +15,10 @@
 // rider's own too, as they come in.
 import { createStore, useStore } from 'zustand'
 import type { AvatarCard } from '@core/avatar/card'
-import { CHEER_GAP_MS, cheerProblem, HERE_MS, WatchRoster, type Emote, type WatchHeard, type WatchHello, type WatchTick } from '@core/community/watch'
-import { MOMENT_OF, type Moment } from '@core/hogbucks/moments'
+import type { DareResult } from '@cloud/hogbucks'
+import { CHEER_GAP_MS, cheerProblem, HERE_MS, WatchRoster, type DareRoom, type Emote, type WatchHeard, type WatchHello, type WatchTick } from '@core/community/watch'
+import { dareDef, isLineItem, momentOfItem } from '@core/hogbucks/dares'
+import { endMoment, MOMENT_OF, STORM_STRIKES, type DareMoment, type Moment } from '@core/hogbucks/moments'
 import { MUSTACHE_MS, SEND_GAP_MS, trayItem } from '@core/hogbucks/tray'
 import { entranceOf, rideOf } from '@core/hogbucks/sky'
 import { skyName } from '@core/community/watch-rides'
@@ -65,9 +67,14 @@ export interface WatchViewState extends SkyState {
   /** When anyone last sent the rider a compliment, ms, and the coach swaps heard this ride: the tray's first check. */
   complimentAt: number | null
   swaps: number
+  /** The rider's dares as their app last said (core/community/watch.ts DareRoom), or null from an app without them. */
+  dares: DareRoom | null
+  /** When this rider last dared this rider, ms (two minutes between, as the database holds it); when they joined the room. */
+  daredAt: number
+  joinedAt: number
 }
 
-const IDLE: WatchViewState = { ...EMPTY_SKY, rider: null, status: 'idle', error: null, hello: null, tick: null, tickAt: 0, riderAvatar: null, highFived: null, open: true, mustacheUntil: null, complimentAt: null, swaps: 0 }
+const IDLE: WatchViewState = { ...EMPTY_SKY, rider: null, status: 'idle', error: null, hello: null, tick: null, tickAt: 0, riderAvatar: null, highFived: null, open: true, mustacheUntil: null, complimentAt: null, swaps: 0, dares: null, daredAt: 0, joinedAt: 0 }
 
 export const watchViewStore = createStore<WatchViewState>(() => ({ ...IDLE }))
 export const useWatchView = <T>(selector: (s: WatchViewState) => T): T => useStore(watchViewStore, selector)
@@ -177,8 +184,9 @@ function heard(h: WatchHeard): void {
       // this rider's own cloud arrives as they first come in (not again after a dropped link)
       const mine = me()
       if (s.status === 'joining' && mine && s.arrived[mine] === undefined) arrive(mine, Date.now())
-      set({ status: 'watching', error: null })
       joinedAt = Date.now()
+      // the first join of this rider's room starts the dare grace; a rejoin after the network keeps it
+      set({ status: 'watching', error: null, ...(watchViewStore.getState().joinedAt === 0 ? { joinedAt } : {}) })
       lastBeat = 0
       beatOnce()
       stopBeat()
@@ -263,6 +271,24 @@ function heard(h: WatchHeard): void {
       set({ ...withMoment(watchViewStore.getState(), { id: `wave:${now}`, kind: 'wave', from: null, at: now, to: sig.to }, now), greeted })
       break
     }
+    case 'dares':
+      set({ dares: sig.dares })
+      break
+    case 'react':
+      set(withMoment(watchViewStore.getState(), { id: `${sig.what}:${now}`, kind: sig.what, from: null, at: now }, now))
+      break
+    case 'dare': {
+      // the database's dare in the stands waits for the rider's app to play it; the rider's own say plays it here
+      if ('stake' in sig) {
+        if (sig.counter) set(withMoment(watchViewStore.getState(), { id: `${sig.counter}:${sig.id}`, kind: sig.counter, from: sig.from, at: now }, now))
+        break
+      }
+      if (sig.from && blocked.has(sig.from)) break
+      playDare(sig, now)
+      break
+    }
+    case 'storm':
+      break
     case 'gift': {
       // anyone's gift or prank, this rider's own too, landing on the rider's road; one this version doesn't know isn't played
       const item = trayItem(sig.item)
@@ -279,6 +305,37 @@ function heard(h: WatchHeard): void {
       showWatchers()
       break
     }
+  }
+}
+
+/** A dare's moment on the rider's road as their app says it goes: offered, warned of and ridden, passed or failed. */
+function playDare(sig: { id: string; item: string; from: string | null; double: boolean; phase: string; won?: number; crowd?: string[] }, now: number): void {
+  if (!isLineItem(sig.item)) return
+  const was = watchViewStore.getState()
+  const kind = momentOfItem(sig.item)
+  const dare: DareMoment = sig.item === 'counter-storm' ? 'bolt' : (dareDef(sig.item)?.moment ?? 'bolt')
+  switch (sig.phase) {
+    case 'offer':
+      set(withMoment(was, { id: `double:${sig.id}`, kind: 'double', from: sig.from, at: now }, now))
+      break
+    case 'start': {
+      const moments = endMoment(was.moments, `double:${sig.id}`, now)
+      const m: Moment = { id: sig.id, kind, from: sig.from, at: now, ...(sig.double ? { double: true } : {}), ...(sig.item === 'counter-storm' ? { strikes: STORM_STRIKES, crowd: sig.crowd ?? [] } : {}) }
+      set(withMoment({ ...was, moments: [...moments] }, m, now))
+      break
+    }
+    case 'pass':
+    case 'fail': {
+      const moments = [...endMoment(endMoment(was.moments, sig.id, now), `double:${sig.id}`, now)]
+      if (sig.item === 'gift-tailwind') return set({ moments })
+      const passed = (sig.won ?? 0) >= 0 && sig.phase === 'pass'
+      let next = withMoment({ ...was, moments }, { id: `${passed ? 'pass' : 'fail'}:${sig.id}`, kind: passed ? 'pass' : 'fail', from: sig.from, at: now, dare }, now)
+      if ((sig.won ?? 0) < 0) next = withMoment(next, { id: `collector:${sig.id}`, kind: 'collector', from: sig.from, at: now + 2_500, amount: -(sig.won ?? 0), dare }, now)
+      set(next)
+      break
+    }
+    default:
+      set({ moments: [...endMoment(endMoment(was.moments, sig.id, now), `double:${sig.id}`, now)] })
   }
 }
 
@@ -368,6 +425,39 @@ export async function sendFromTray(item: string, amount: number | null, key: str
     const r = await hogbucksCloud.send(s.rider, item, amount, key)
     const me = hogbucksStore.getState().me
     if (me) hogbucksStore.setState({ me: { ...me, balance: r.balance } })
+  } finally {
+    void hogbucksCloud
+      .me()
+      .then((me) => me && hogbucksStore.setState({ me }))
+      .catch(() => undefined)
+  }
+}
+
+/**
+ * Dares the rider from the tray (or sends the tailwind), once for this tap: `stake` the stake the tray showed (twice the
+ * price for a double). Throws the database's words when it won't ("Jack can't cover this one", shields up, the budget).
+ */
+export async function dareFromTray(item: string, double: boolean, stake: number, key: string): Promise<DareResult> {
+  const s = watchViewStore.getState()
+  if (s.status !== 'watching' || !s.rider) throw new Error('You’re not in the room right now.')
+  try {
+    const r = await hogbucksCloud.dare(s.rider, item, double, stake, key)
+    if (item !== 'gift-tailwind' || !r.again) set({ daredAt: Date.now() })
+    return r
+  } finally {
+    void hogbucksCloud
+      .me()
+      .then((me) => me && hogbucksStore.setState({ me }))
+      .catch(() => undefined)
+  }
+}
+
+/** Chips into the rider's thunderstorm, once for this tap. */
+export async function chipIntoStorm(amount: number, key: string): Promise<{ pooled: number; full: boolean }> {
+  const s = watchViewStore.getState()
+  if (s.status !== 'watching' || !s.rider) throw new Error('You’re not in the room right now.')
+  try {
+    return await hogbucksCloud.storm(s.rider, amount, key)
   } finally {
     void hogbucksCloud
       .me()

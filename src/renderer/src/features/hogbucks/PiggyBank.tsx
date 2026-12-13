@@ -6,6 +6,7 @@ import { hogState, utcDay } from '@core/hogbucks/hungry'
 import { refWorkout } from '@core/hogbucks/plan'
 import { shopItem } from '@core/hogbucks/shop'
 import { SHAVE_ITEM, trayItem } from '@core/hogbucks/tray'
+import { isLineItem, itemName } from '@core/hogbucks/dares'
 import { hogbucks, nextRank } from '@core/hogbucks/ranks'
 import { ZONE_SHORT } from '@core/hogbucks/rates'
 import { lowerWaitsUntil, ZONE_SOURCE_WORDS, wantsBirthday } from '@core/hogbucks/zones'
@@ -306,6 +307,7 @@ function rowWords(r: LedgerRow, names: Map<string, string>, friends: Map<string,
       return 'Set on fire on the burn pile'
     case 'send': {
       // a gift or prank from the watch tray, for a friend riding
+      if (r.detail?.item === 'gift-tailwind') return `A tailwind for ${(typeof r.detail?.rider === 'string' ? friends.get(r.detail.rider) : undefined) ?? 'a friend'}, watching them ride`
       const item = trayItem(typeof r.detail?.item === 'string' ? r.detail.item : '')
       const rider = typeof r.detail?.rider === 'string' ? friends.get(r.detail.rider) : undefined
       return `${item?.name ?? 'A gift'} for ${rider ?? 'a friend'}, watching them ride`
@@ -314,6 +316,20 @@ function rowWords(r: LedgerRow, names: Map<string, string>, friends: Map<string,
       const item = trayItem(typeof r.detail?.item === 'string' ? r.detail.item : '')
       const from = typeof r.detail?.from === 'string' ? friends.get(r.detail.from) : undefined
       return `${item?.id === 'gift-bottle' ? 'A water bottle' : 'A tip'} from ${from ?? 'a friend'}, watching you ride`
+    }
+    // dares (core/hogbucks/dares.ts): a stake held, given back, won or lost
+    case 'stake':
+    case 'pool':
+    case 'stake_back':
+    case 'dare_won':
+    case 'dare_lost': {
+      const item = typeof r.detail?.item === 'string' && isLineItem(r.detail.item) ? itemName(r.detail.item) : 'A dare'
+      const who = (k: string) => (typeof r.detail?.[k] === 'string' ? friends.get(r.detail[k] as string) : undefined) ?? 'a friend'
+      if (r.kind === 'stake') return typeof r.detail?.rider === 'string' ? `${item} for ${who('rider')} · stake held` : `${item} from ${who('from')} · stake held`
+      if (r.kind === 'pool') return `Chipped into ${who('rider')}’s thunderstorm`
+      if (r.kind === 'stake_back') return `${item} · stake back`
+      if (r.kind === 'dare_won') return `${item} · won${typeof r.detail?.from === 'string' ? ` from ${who('from')}` : ''}`
+      return `${item} · lost${typeof r.detail?.to === 'string' ? ` to ${who('to')}` : ''}`
     }
   }
 }

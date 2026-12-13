@@ -90,7 +90,7 @@ const { rideStore } = await import('../stores/ride')
 const { settingsStore } = await import('../stores/settings')
 const { hogbucksStore } = await import('../hogbucks/store')
 const { recapStore } = await import('../hogbucks/watch-recap')
-const { startWatchHost, waveNow, watchHostStore } = await import('./watch-host')
+const { noteShown, NOTE_MS, startWatchHost, waveNow, watchHostStore } = await import('./watch-host')
 
 const here = (from: string, on = true) => h.listener!({ role: 'rider', signal: { kind: 'here', from, on, first: on } })
 const gift = (id: string, from: string, item: string, amount: number) => h.listener!({ role: 'rider', signal: { kind: 'gift', id, from, item, amount } })
@@ -227,8 +227,22 @@ describe('gifts and pranks', () => {
     expect(h.priorities.at(-1)).toBe(PRIORITY.banter)
     // the workout cue is left as it was, whatever the coach is set to
     expect(rideStore.getState().cue).toBe(cue)
-    // the note goes after a while
+    // while the cue holds the banner the note waits, unseen; its time starts once the banner shows it
     await vi.advanceTimersByTimeAsync(9_000)
+    expect(watchHostStore.getState().note?.text).toContain('Dana')
+    noteShown()
+    await vi.advanceTimersByTimeAsync(NOTE_MS - 1_000)
+    expect(watchHostStore.getState().note).not.toBeNull()
+    await vi.advanceTimersByTimeAsync(1_500)
+    expect(watchHostStore.getState().note).toBeNull()
+  })
+
+  it('lets a note nobody ever saw go after a minute', async () => {
+    here(D)
+    gift('aaaaaaaa-0000-4000-8000-000000000004', D, 'gift-compliment', 20)
+    await vi.advanceTimersByTimeAsync(59_000)
+    expect(watchHostStore.getState().note).not.toBeNull()
+    await vi.advanceTimersByTimeAsync(2_000)
     expect(watchHostStore.getState().note).toBeNull()
   })
 

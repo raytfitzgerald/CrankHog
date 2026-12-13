@@ -211,6 +211,34 @@ describe('what friends watching sent, in the banner', () => {
     expect(rideStore.getState().cue).toBeNull()
   })
 
+  it('starts a note’s time only once it shows: a cue holding the banner never uses it up', () => {
+    render(<CueBanner />)
+    act(() => {
+      rideStore.setState({ cue: { text: 'Stand up for 10 seconds', at: Date.now() }, snapshot: { coachLine: null } as LiveRide })
+      watchHostStore.setState({ note: { text: 'Dana says you look strong out there.', at: Date.now() - 20_000, shownAt: null } })
+    })
+    expect(watchHostStore.getState().note?.shownAt).toBeFalsy()
+    act(() => rideStore.setState({ cue: null }))
+    expect(screen.getByTestId('watch-note')).toBeTruthy()
+    expect(watchHostStore.getState().note?.shownAt).toBeGreaterThan(Date.now() - 1_000)
+  })
+
+  it('shows a dare playing before a note or an arrival, but never over a workout cue', () => {
+    const live = { entry: { id: 'd1', item: 'dare-bolt' as const, from: null, stake: 50, double: false, crowd: [], capped: false, heardAt: 0 }, phase: 'effort' as const, at: Date.now() - 4_000, effortAt: Date.now() - 1_000, endAt: Date.now() + 9_000, control: 'erg' as const, targetW: 280, words: '280 W', state: { u: 0.1, ok: false, avgW: 250, kept: 1 }, bolt: null }
+    render(<CueBanner />)
+    act(() => {
+      rideStore.setState({ cue: { text: 'Stand up for 10 seconds', at: Date.now() }, snapshot: { coachLine: null } as LiveRide })
+      watchHostStore.setState({ banner: { ids: ['a'], names: ['Mia'] }, dares: { line: [], live, shield: null, open: true, pool: 0 } })
+    })
+    expect(screen.queryByTestId('dare-banner')).toBeNull()
+    act(() => rideStore.setState({ cue: null }))
+    expect(screen.getByTestId('dare-banner').textContent).toContain('280 W')
+    expect(screen.getByTestId('dare-banner').textContent).toContain('behind')
+    expect(screen.getByTestId('dare-end')).toBeTruthy()
+    act(() => watchHostStore.setState({ dares: { line: [], live: null, shield: null, open: true, pool: 0 } }))
+    expect(screen.getByTestId('watch-banner')).toBeTruthy()
+  })
+
   it('puts an arrival before a note, and the coach’s own lines after both', () => {
     render(<CueBanner />)
     say('Hold it. Hold it.', 'drill-sergeant')

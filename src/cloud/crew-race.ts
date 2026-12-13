@@ -68,7 +68,7 @@ export interface RaceEntry {
   lastLine: HeldLine | null
 }
 
-export type PostKind = 'post' | 'joined' | 'bet' | 'took' | 'result' | 'bookie' | 'square' | 'bribe'
+export type PostKind = 'post' | 'joined' | 'bet' | 'took' | 'result' | 'bookie' | 'square' | 'bribe' | 'dares'
 
 export interface CrewPost {
   id: string

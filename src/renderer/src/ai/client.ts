@@ -1,6 +1,7 @@
 // Renderer-side AI helpers. All calls go through main (keys never live here).
 import { coachVoice } from '@core/coach'
-import { athleteContext, CONTEXT_BUDGET, type ContextPlanned, type ContextProgression, type ContextRecovery, type ContextWorkout } from '@core/ai/athlete-context'
+import { athleteContext, CONTEXT_BUDGET, type ContextHogbucks, type ContextPlanned, type ContextProgression, type ContextRecovery, type ContextWorkout } from '@core/ai/athlete-context'
+import { isLineItem, itemName } from '@core/hogbucks/dares'
 import type { AiMessage, AiToolCall } from '@core/ai/types'
 import type { FitnessFacts } from '@core/metrics'
 import { dailyLoad } from '@core/sport/daily-load'
@@ -17,6 +18,8 @@ import { settingsStore } from '../stores/settings'
 import { describeWorkout, getWorkout, loadLibrary, plannedStatsOf } from '../workouts/library'
 import { listSessionWorkouts, plannedFrom, sessionSteps, sessionThresholds } from '../workouts/sessions-repo'
 import { garminHealthDays } from '../health/garmin-health'
+import { hogbucksCloud } from '../hogbucks/client'
+import { hogbucksStore } from '../hogbucks/store'
 import { readiness } from '@core/health/readiness'
 import { riderType, tierName, type Skill } from '@core/progression/power-skills'
 import { powerSkillsData, progressionData } from '../db/progression'
@@ -104,7 +107,7 @@ const r1 = (v: number | null | undefined) => (v === null || v === undefined ? nu
  * stored ride, other sport, plan and calendar entry; never Strava data, and
  * Garmin Connect's activities only when the rider allows it.
  */
-export async function coachContext(now = Date.now(), draft?: unknown, budget = CONTEXT_BUDGET, opts: { garmin?: boolean } = {}): Promise<string> {
+export async function coachContext(now = Date.now(), draft?: unknown, budget = CONTEXT_BUDGET, opts: { garmin?: boolean; hogbucks?: boolean } = {}): Promise<string> {
   const settings = settingsStore.getState()
   // Garmin Connect's data only where a caller says so: the coach chat and its plans, with the rider's say-so (Settings →
   // Coach, plan/garmin-consent.ts); never Claude over MCP, a crew race note friends read, or anything else
@@ -159,7 +162,28 @@ export async function coachContext(now = Date.now(), draft?: unknown, budget = C
     progression: await progressionContext(now),
     // sleep and recovery from the rider's Garmin: with their say-so only, as everything from Garmin
     recovery: garmin ? await recoveryContext(now) : null,
+    // the piggy bank and today's dares: the coach chat only (the balance is private)
+    hogbucks: opts.hogbucks ? await hogbucksContext(now) : null,
   }, budget)
+}
+
+/** The rider's Hogbucks and today's dares for the coach, or null signed out (or with no cloud). */
+async function hogbucksContext(now: number): Promise<ContextHogbucks | null> {
+  try {
+    const me = hogbucksStore.getState().me ?? (await hogbucksCloud.me(false))
+    if (!me) return null
+    const start = new Date(now)
+    start.setHours(0, 0, 0, 0)
+    const dares = await hogbucksCloud.daresMine(start.getTime()).catch(() => [])
+    return {
+      balance: me.balance,
+      earned: me.earned,
+      held: me.held ?? 0,
+      dares: dares.map((d) => ({ at: d.at, as: d.role, dare: isLineItem(d.item) ? itemName(d.item) : d.item, double: d.double, outcome: d.status, won: d.won })),
+    }
+  } catch {
+    return null
+  }
 }
 
 /** The rider's Garmin sleep and recovery for the coach: today's readiness and the nights behind it, or null. */

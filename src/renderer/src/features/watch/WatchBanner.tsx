@@ -1,6 +1,9 @@
-import { Eye, Hand, Heart } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Eye, Hand, Heart, Shield, X, Zap } from 'lucide-react'
+import { itemName, SHIELD_WORDS } from '@core/hogbucks/dares'
 import { watchingWords } from '@core/hogbucks/arrivals'
-import { useWatchHost, waveNow } from '../../community/watch-host'
+import { endDareNow, noteShown, toggleShields, useWatchHost, waveNow } from '../../community/watch-host'
+import type { DareView } from '../../hogbucks/dare-host'
 import { useSettings } from '../../stores/settings'
 import { cn } from '../../ui/cn'
 
@@ -10,6 +13,9 @@ import { cn } from '../../ui/cn'
 // numbers. Arrivals within ten seconds share it; a wave closes it. With no
 // arrival, a line from what friends sent (a compliment, a coach swap) for a
 // moment. CueBanner puts a workout cue or a safety line first, always.
+// A dare playing comes first of all of these (DareBanner): offered, counting
+// down, then what to hold and how it's going, with End dare (a fail) and the
+// shields; a workout cue or a safety line still beats it.
 
 /** Over a picture, the same opaque box the cue banner takes. */
 const SOLID = { background: 'color-mix(in srgb, var(--color-accent) 10%, var(--color-panel))' }
@@ -17,7 +23,14 @@ const SOLID = { background: 'color-mix(in srgb, var(--color-accent) 10%, var(--c
 export function WatchBanner({ solid = false, compact = false }: { solid?: boolean; compact?: boolean }) {
   const banner = useWatchHost((s) => s.banner)
   const note = useWatchHost((s) => s.note)
+  const dares = useWatchHost((s) => s.dares)
   const w = useSettings((s) => s.community.watchers)
+  const noteUp = !dares.live && !banner && note !== null
+  // the note's time starts once it's really on screen (a workout cue may have held the banner)
+  useEffect(() => {
+    if (noteUp) noteShown()
+  }, [noteUp, note?.at])
+  if (dares.live) return <DareBanner view={dares} solid={solid} compact={compact} />
   if (!banner && note)
     return (
       <div
@@ -60,5 +73,94 @@ export function WatchBanner({ solid = false, compact = false }: { solid?: boolea
         Wave
       </button>
     </div>
+  )
+}
+
+/** The clock, for the countdown and the time left (read in effects and handlers, never while drawing). */
+const nowMs = (): number => Date.now()
+
+/** A dare playing on the rider's ride: the offer, the countdown, what to hold and how it's going; End dare and shields. */
+function DareBanner({ view, solid, compact }: { view: DareView; solid: boolean; compact: boolean }) {
+  const live = view.live!
+  const [now, setNow] = useState(nowMs)
+  useEffect(() => {
+    const t = setInterval(() => setNow(nowMs()), 250)
+    return () => clearInterval(t)
+  }, [])
+  const name = useNameOf(live.entry.from)
+  const who = live.entry.from ? name : 'the crowd'
+  const what = `${live.entry.double ? 'Double ' : ''}${itemName(live.entry.item).toLowerCase()}`
+  const left = Math.max(0, Math.ceil(((live.phase === 'offer' ? live.at + 10_000 : live.phase === 'warn' ? live.effortAt : live.endAt) - now) / 1000))
+  const words =
+    live.phase === 'offer'
+      ? `${who} double dares you: ${itemName(live.entry.item).toLowerCase()}. Wave to take it`
+      : live.phase === 'warn'
+        ? `${what.charAt(0).toUpperCase()}${what.slice(1)} from ${who} in ${left}`
+        : live.entry.item === 'counter-storm' && live.bolt === null
+          ? 'Thunderstorm: the next bolt is coming'
+          : live.words
+  const st = live.state
+  return (
+    <div
+      className={cn('flex flex-wrap items-center gap-3 rounded-2xl border font-medium', st && !st.ok ? 'border-bad/50 bg-bad/10' : 'border-accent/40 bg-accent/10', compact ? 'px-4 py-1.5 text-sm' : 'px-5 py-2.5 text-base')}
+      style={solid ? SOLID : undefined}
+      role="status"
+      aria-live="polite"
+      data-testid="dare-banner"
+    >
+      <Zap className={cn('shrink-0 text-accent', compact ? 'size-4' : 'size-5')} aria-hidden />
+      <span className="min-w-0 flex-1">
+        {words}
+        {live.phase === 'effort' && (
+          <span className="text-ink-dim">
+            {' '}
+            · {left} s{st?.avgW != null && live.entry.item !== 'dare-mosquito' ? ` · ${st.avgW} W` : ''}
+            {st && !st.ok ? ' · behind' : ''}
+          </span>
+        )}
+        {view.line.length > 0 && <span className="text-ink-dim"> · then {view.line.map((x) => itemName(x.item).toLowerCase()).join(', ')}</span>}
+      </span>
+      {live.phase === 'effort' && st && (
+        <span className="h-1.5 w-20 overflow-hidden rounded-full bg-panel-3" aria-hidden>
+          <span className={cn('block h-full', st.ok ? 'bg-accent' : 'bg-bad')} style={{ width: `${Math.round(st.u * 100)}%` }} />
+        </span>
+      )}
+      {live.phase === 'offer' ? (
+        <button type="button" onClick={() => waveNow('button')} className={cn('inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-accent font-display font-bold text-on-accent', compact ? 'h-7 px-2.5 text-sm' : 'h-9 px-3.5')} data-testid="dare-take">
+          <Hand className="size-4" aria-hidden /> Take it
+        </button>
+      ) : (
+        <button type="button" onClick={endDareNow} className={cn('inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-line bg-panel font-semibold', compact ? 'h-7 px-2.5 text-sm' : 'h-9 px-3')} title={live.entry.item === 'gift-tailwind' ? 'End the tailwind' : 'Ending a dare early counts as failing it'} data-testid="dare-end">
+          <X className="size-4" aria-hidden /> {live.entry.item === 'gift-tailwind' ? 'End it' : 'End dare'}
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** A watcher's name, as the friends list has it. */
+function useNameOf(id: string | null): string {
+  return useWatchHost((s) => s.watchers.find((w) => w.id === id)?.name ?? 'A friend')
+}
+
+/** Shields: up for the rider's chosen time, or down again; and why they're up when it's automatic. The banner shows it while dares are on. */
+export function ShieldButton({ className }: { className?: string }) {
+  const dares = useWatchHost((s) => s.dares)
+  const mode = useSettings((s) => s.community.watchers.dares)
+  const watching = useWatchHost((s) => s.watchers.length > 0)
+  if (!watching || mode === 'off' || mode === 'pranks') return null
+  const sh = dares.shield
+  return (
+    <button
+      type="button"
+      onClick={toggleShields}
+      className={cn('inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-sm font-semibold', sh ? 'border-accent bg-accent/15 text-ink' : 'border-line bg-panel text-ink-dim hover:text-ink', className)}
+      title={sh ? `${SHIELD_WORDS[sh.reason]}. ${sh.reason === 'manual' ? 'Tap to take them down.' : ''}` : 'Pause dares (or hold W). Pranks and gifts still land.'}
+      aria-pressed={sh?.reason === 'manual'}
+      data-testid="dare-shield"
+    >
+      <Shield className="size-4" aria-hidden />
+      {sh ? (sh.reason === 'manual' ? 'Shields up' : 'Shields (auto)') : 'Shields'}
+    </button>
   )
 }

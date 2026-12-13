@@ -10,6 +10,7 @@ import { hogbucksStore, useHogbucks } from '../../hogbucks/store'
 import { Button } from '../../ui/Button'
 import { cn } from '../../ui/cn'
 import { HogAmount } from '../hogbucks/HogCoin'
+import { DareTray } from './DareTray'
 
 // The watch tray (core/hogbucks/tray.ts): gifts and pranks for a friend riding
 // now, paid from this rider's piggy bank. The database charges and checks
@@ -189,6 +190,7 @@ export function WatchTray({ name }: { name: string }) {
           </Button>
         </div>
       )}
+      <DareTray name={name} />
       {error && (
         <p className="text-sm text-bad" role="alert" data-testid="watch-tray-error">
           {error}

@@ -7,7 +7,7 @@
 // wait for the first pedal stroke (or a manual start), so time spent getting on
 // the bike isn't ridden and ERG's soft start begins with the riding.
 import type { AthleteSnapshot, RideKind } from './types'
-import { scaledErgTarget, type TrainerController } from '../control/trainer-controller'
+import { overlaidWatts, scaledErgTarget, type TrainerController } from '../control/trainer-controller'
 import { COGGAN_POWER, HrDriftAccumulator, NormalizedPowerAccumulator, RollingMean, TimeInZones, WPrimeBalance, intensityFactor, trainingStressScore } from '../metrics'
 import type { SensorHub } from '../sensors/hub'
 import type { Clock } from '../time/clock'
@@ -403,9 +403,10 @@ export class RideSession {
    * target, or in a free ride the manual ERG watts. Null when there is none.
    */
   private targetW(): number | null {
-    if (this.lastTick.targetW !== null) return this.lastTick.targetW
-    const d = this.deps.controller.snapshot.desired
-    return d.mode === 'erg' ? scaledErgTarget(d.watts, this.deps.controller.currentSettings) : null
+    const { desired: d, overlay } = this.deps.controller.snapshot
+    // under ERG a friend's dare (the controller's overlay) raises what the trainer holds, so it's the target too
+    if (this.lastTick.targetW !== null) return overlay && d.mode === 'erg' ? Math.round(overlaidWatts(this.lastTick.targetW, overlay)) : this.lastTick.targetW
+    return d.mode === 'erg' ? Math.round(overlaidWatts(scaledErgTarget(d.watts, this.deps.controller.currentSettings), overlay)) : null
   }
 
   private movingPrecise(now: number): number {
