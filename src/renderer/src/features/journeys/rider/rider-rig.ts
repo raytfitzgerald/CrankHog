@@ -877,6 +877,11 @@ export class RiderRig {
     return this.bar
   }
 
+  /** Where the cranks are in their turn, rad (what bobs with the pedal stroke: the jester's bells). */
+  get crankAngle(): number {
+    return this.crank
+  }
+
   /** A bone by name. */
   bone(name: string): THREE.Bone {
     return this.bones(name)

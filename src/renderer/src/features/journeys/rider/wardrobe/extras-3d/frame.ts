@@ -5,9 +5,10 @@
 // pets, trails and auras. Each worn item is built the first time it's worn, then
 // shown, moved on and freed with the rider.
 import * as THREE from 'three'
-import { EXTRA_SLOTS, petRides, type Look } from '@core/wardrobe'
+import { costumeHat, EXTRA_SLOTS, petRides, shopCostume, type Look } from '@core/wardrobe'
 import { disposeTree } from '../../dispose'
 import { EYES, type RiderRig } from '../../rider-rig'
+import { COSTUME_ITEMS } from './costumes'
 import { ITEMS } from './items'
 import { Particles } from './kit'
 import { RoadBehind } from './road-behind'
@@ -93,12 +94,25 @@ export function freeBuilt(b: Built): void {
   b.dispose?.()
 }
 
-/** The ids of the extras a look wears (none of the Nones). */
+/**
+ * The ids of the extras a look wears (none of the Nones), then a shop costume's props (costumes.ts): `jersey.<costume>`,
+ * and its headgear, `jersey.<costume>.hat`, only with no hat from the hat slot.
+ */
 export function extraIds(look: Look): string[] {
-  return EXTRA_SLOTS.map((s) => look[s].kind)
+  const ids = EXTRA_SLOTS.map((s) => look[s].kind)
     .map((kind, i) => `${EXTRA_SLOTS[i]}.${kind}`)
     .filter((id) => !id.endsWith('.none') && id in ITEMS)
+  const costume = shopCostume(look.jersey)
+  if (costume) {
+    const id = `jersey.${costume}`
+    if (id in COSTUME_ITEMS) ids.push(id)
+    if (costumeHat(look) && `${id}.hat` in COSTUME_ITEMS) ids.push(`${id}.hat`)
+  }
+  return ids
 }
+
+/** An extra's model, or a costume's props. */
+const itemFor = (id: string): Item3 | undefined => ITEMS[id] ?? COSTUME_ITEMS[id]
 
 /** Whether an item walks or streams: it moves only while the rider rolls. */
 const rolls = (id: string): boolean => id.startsWith('pet.') || id.startsWith('trail.')
@@ -213,7 +227,7 @@ export class Extras3D {
     for (const id of ids) {
       let b = this.built.get(id)
       if (!b) {
-        b = ITEMS[id]!.build(this.k)
+        b = itemFor(id)!.build(this.k)
         this.built.set(id, b)
         // a pet that rides on the bike (the tandem's back seat, the cruiser's basket) goes onto its seat, where it's
         // held still; whatever follows it (the ducklings, the other two geese) walks on behind

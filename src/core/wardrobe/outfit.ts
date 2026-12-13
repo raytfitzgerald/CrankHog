@@ -1,5 +1,6 @@
 import { itemById, type WardrobeItem } from './catalog'
 import { DEFAULT_BODY } from './body'
+import { COSTUME_PANTS, shopCostume } from './costumes'
 import { ACCENT, SLOTS, type BodyLook, type Look, type Slot } from './look'
 
 /** What the rider has on: an item id per slot. */
@@ -52,5 +53,9 @@ export function resolveLook(outfit: Partial<Outfit>, accent: string, body: BodyL
     const grow = grownBy(item, minutes)
     return grow > 0 ? { ...look, grow } : look
   }
-  return { ...(Object.fromEntries(SLOTS.map((s) => [s, pick(s)])) as unknown as Omit<Look, 'body'>), body: { ...body } }
+  const look: Look = { ...(Object.fromEntries(SLOTS.map((s) => [s, pick(s)])) as unknown as Omit<Look, 'body'>), body: { ...body } }
+  // a shop costume that covers the legs wears its own on them (costumes.ts), whatever pants are chosen
+  const costume = shopCostume(look.jersey)
+  const legs = costume ? COSTUME_PANTS[costume] : undefined
+  return legs ? { ...look, pants: { ...legs } } : look
 }

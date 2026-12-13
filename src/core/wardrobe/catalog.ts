@@ -1,5 +1,6 @@
 import { EARLY_COLOURS } from './colours'
-import { ACCENT, type BikeLook, type ExtraSlot, type LookOf, type ShopFrame, type Slot } from './look'
+import { COSTUME_INK } from './costumes'
+import { ACCENT, type BikeLook, type ExtraSlot, type LookOf, type ShopCostume, type ShopFrame, type Slot } from './look'
 import type { Unlock } from './unlock'
 
 // Everything there is to wear. Free items first in each slot; the first free
@@ -311,6 +312,13 @@ const shopBike = (name: ShopFrame, label: string, look: Omit<BikeLook, 'frame'>,
   blurb,
 })
 
+/** A shop costume: a jersey that paints itself and brings its props (costumes.ts), its colours named for the 3D kit. */
+const shopCostume = (name: ShopCostume, label: string, price: number, base: string, trim: readonly string[], blurb: string): WardrobeItem<'jersey'> => ({
+  ...item('jersey', name, label, { pattern: name, base, trim }, bought(price)),
+  blurb,
+})
+const K = COSTUME_INK
+
 const shop: AnyItem[] = [
   shopExtra('hat', 'googly', 'Googly eyes', 300, 'Stuck on the helmet. They roll around on every bump.'),
   // the bikes (bike-kinds.ts says how each is ridden): black enamel and nickel, a long orange tandem, a teal BMX, a mint
@@ -325,6 +333,18 @@ const shop: AnyItem[] = [
   shopBike('cart', 'Shopping cart', { colour: CHROME, trim: '#d7263d', wheels: 'spoked', spokes: '#1b1d22' }, 4_500, 'Sitting in the trolley, pedalling a bodged crank. One wheel squeaks.'),
   shopBike('bigwheel', 'Big Wheel', { colour: '#d7263d', trim: '#f2c230', wheels: 'spoked', spokes: '#2456c9' }, 3_750, 'A plastic trike, knees to chin.'),
   shopBike('gold', 'Gold-plated bike', { colour: GOLD, trim: '#fff2b0', wheels: 'deep', spokes: GOLD }, 50_000, 'Does nothing. Shines.'),
+  // the costumes: jerseys that paint themselves and bring their props (costumes.ts), in the same words as the shop
+  shopCostume('tourist', 'Tourist', 3_750, K.tourist.shirt, [K.tourist.stripe, K.tourist.hat, K.tourist.bag], 'Bum bag, socks with sandals, a bucket hat and a camera.'),
+  shopCostume('farmer', 'Farmer', 3_750, K.farmer.denim, [K.farmer.shirt, K.farmer.straw, K.farmer.wood], 'Dungarees, a straw hat and a pitchfork on the back.'),
+  shopCostume('suit', 'Business casual', 3_750, K.suit.jacket, [K.suit.shirt, K.suit.tie, K.suit.case], 'A tie that flaps in the wind and a briefcase on the rack.'),
+  shopCostume('banana', 'Banana suit', 2_250, K.banana.peel, [K.banana.ridge, K.banana.tip, K.banana.stalk], 'Full peel, the stalk sticking out of the helmet.'),
+  shopCostume('hotdog', 'Hot dog suit', 2_250, K.hotdog.sausage, [K.hotdog.bun, K.hotdog.mustard], 'Bun and mustard. The mustard drips in the red line.'),
+  shopCostume('dino', 'Inflatable dinosaur', 4_500, K.dino.green, [K.dino.belly, K.dino.teeth], 'The tiny arms can’t reach the bars, so they flap.'),
+  shopCostume('astro', 'Astronaut', 6_000, K.astro.suit, [K.astro.visor, K.astro.panel, K.astro.seam], 'Visor, backpack, a tether trailing behind.'),
+  shopCostume('jester', 'Jester', 3_750, K.jester.red, [K.jester.gold, K.jester.green], 'Bells that bob in time with your cadence.'),
+  shopCostume('hogsuit', 'Hog costume', 4_500, K.hogsuit.brown, [K.hogsuit.belly, K.hogsuit.snout], 'Dress as a hog. Brown, because only Sir Loin is pink.'),
+  shopCostume('chef', 'Chef', 3_000, K.chef.white, [K.chef.button, K.chef.trousers], 'A tall hat, an apron and a whisk in the bottle cage.'),
+  shopCostume('lifeguard', 'Lifeguard', 2_700, K.lifeguard.top, [K.lifeguard.red, K.lifeguard.zinc], 'Whistle, red shorts, zinc on the nose.'),
 ]
 
 export const CATALOG: readonly AnyItem[] = [

@@ -6,8 +6,9 @@
 // Everything is in the rider's own space (x forward, y up the screen negative,
 // the road contact at 0) through `pen.P`, which tilts it with the road, except
 // the helmet, which is drawn round the head's pixel like the head itself.
-import { COSTUME_PATTERNS, darken, type BikeLook, type BodyLook, type CostumePattern, type EyewearLook, type HelmetLook, type JerseyLook, type Look, type PantsLook } from '../wardrobe'
+import { COSTUME_PATTERNS, darken, LONG_SLEEVES, shopCostume, type BikeLook, type BodyLook, type CostumePattern, type EyewearLook, type HelmetLook, type JerseyLook, type Look, type PantsLook } from '../wardrobe'
 import { mhash } from './extras/pen'
+import { shopCostumeColour } from './costumes-shop'
 import { hex, mix, type Pixel } from './color'
 import { bayer, mod } from './noise'
 import { BRAND } from './palettes'
@@ -56,7 +57,7 @@ export function lookKit(look: Look): Kit {
     shortsFar: shade(p.base),
     skin: hex(look.body.skin),
     skinFar: shade(look.body.skin),
-    shoe: hex('#1a2034'),
+    shoe: hex(p.shoes ?? '#1a2034'),
     frame: hex(b.colour),
     frameFar: shade(b.colour),
     tire: hex('#171b26'),
@@ -270,6 +271,14 @@ export function jerseyPattern(pen: Pen, j: JerseyLook, kit: Kit, hip: Vec, shoul
 
 /** The arm: the sleeve, or a bare arm with a bronze bracer under a cuirass. */
 export function arm(pen: Pen, j: JerseyLook, kit: Kit, shoulder: Vec, elbow: Vec, hand: Vec): void {
+  const shop = shopCostume(j)
+  if (shop) {
+    // a shop costume's sleeve in its own stand-in, painted over by `costume`: to the wrist, short, or a vest's bare arm
+    const sleeve = shop === 'lifeguard' ? kit.skin : COSTUME_STAND_IN.sleeve
+    pen.L(shoulder, elbow, sleeve)
+    pen.L(elbow, hand, LONG_SLEEVES.has(shop) ? sleeve : kit.skin)
+    return
+  }
   const bare = j.pattern === 'cuirass'
   pen.L(shoulder, elbow, bare ? kit.skin : kit.jersey)
   pen.L(elbow, hand, kit.skin)
@@ -305,7 +314,8 @@ export function leg(pen: Pen, p: PantsLook, kit: Kit, hip: Vec, knee: Vec, pedal
   } else {
     L(hip, knee, shorts, 3)
     if (p.pattern === 'panel') L(lerp(hip, knee, 0.1), lerp(hip, knee, 0.9), tone(p.trim), 1)
-    L(knee, pedal, skin, 2)
+    // a shop costume's knickers (socks in the trim's colour) cover the shin: no skin peeks out between the two
+    L(knee, pedal, p.pattern === 'knickers' && p.trim === p.socks ? tone(p.socks) : skin, 2)
     const cover = p.pattern === 'tights' ? 0.85 : p.pattern === 'warmers' ? 0.5 : p.pattern === 'knickers' ? 0.3 : 0
     if (cover) L(knee, lerp(knee, pedal, cover), shorts, 2)
     if (p.pattern === 'knickers') {
@@ -333,15 +343,18 @@ export function tunic(pen: Pen, p: PantsLook, hip: Vec): void {
  * exactly those pixels afterwards and paint the costume over them, the way the mockups were made. Nothing else on the
  * rider is ever these colours.
  */
-export const COSTUME_STAND_IN = { jersey: hex('#010203'), shade: hex('#010204') } as const
+export const COSTUME_STAND_IN = { jersey: hex('#010203'), shade: hex('#010204'), sleeve: hex('#010205') } as const
 
 export const isCostume = (j: JerseyLook): j is JerseyLook & { pattern: CostumePattern } => (COSTUME_PATTERNS as readonly string[]).includes(j.pattern)
 
 const SEATED_HIP: Vec = [-5, -23]
 const SEATED_SHOULDER: Vec = [5, -31]
 
-/** A costume's colour at a pixel of the seated rider (rider space), on the shade line or not: the mockups' own rules. */
-export function costumeColour(pattern: CostumePattern, x: number, y: number, sh: boolean, skin = '#efb98f'): string {
+/**
+ * A costume's colour at a pixel of the seated rider (rider space), on the shade line or not: the mockups' own rules. A
+ * shop costume's sleeve has a stand-in of its own (`arm`), as its sleeves can differ from the torso.
+ */
+export function costumeColour(pattern: CostumePattern, x: number, y: number, sh: boolean, skin = '#efb98f', arm = false): string {
   const d = (x - SEATED_HIP[0]) * 0.62 + (y - SEATED_HIP[1]) * 0.78
   switch (pattern) {
     case 'hivis':
@@ -372,6 +385,8 @@ export function costumeColour(pattern: CostumePattern, x: number, y: number, sh:
       if (Math.abs(u - (5.5 - d * 1.2)) < 0.9) return sh ? '#c9a227' : '#f2c230'
       return sh ? '#5c1723' : '#7a1f2e'
     }
+    default:
+      return shopCostumeColour(pattern, x, y, sh, skin, arm)
   }
 }
 
@@ -389,10 +404,16 @@ export function costume(body: Canvas, pattern: CostumePattern, toRider: (px: num
   const seated = hip[0] === SEATED_HIP[0] && hip[1] === SEATED_HIP[1] && shoulder[0] === SEATED_SHOULDER[0] && shoulder[1] === SEATED_SHOULDER[1]
   const jersey = COSTUME_STAND_IN.jersey >>> 0
   const shade = COSTUME_STAND_IN.shade >>> 0
+  const sleeve = COSTUME_STAND_IN.sleeve >>> 0
   for (let i = 0; i < W * H; i++) {
     const v = body.px[i]
-    if (v !== jersey && v !== shade) continue
+    if (v !== jersey && v !== shade && v !== sleeve) continue
     let [x, y] = toRider(i % W, Math.floor(i / W))
+    // a shop costume's sleeve is painted in the arm's own place, seated or standing
+    if (v === sleeve) {
+      body.px[i] = hex(costumeColour(pattern, Math.round(x), Math.round(y), false, skin, true)) >>> 0
+      continue
+    }
     if (!seated) {
       const ax = x - hip[0]
       const ay = y - hip[1]
