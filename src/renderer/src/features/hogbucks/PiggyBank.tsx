@@ -92,6 +92,11 @@ function Header() {
           <div className="mt-1 text-sm text-ink-dim">
             {me.balance < 0 ? 'You lost a dare: earn it back before you can buy anything.' : 'What you can spend.'} Earning since {day(me.startedAt)}.
           </div>
+          {me.owed > 0 && (
+            <div className="mt-1 text-sm text-ink-dim" data-testid="hogbucks-owed">
+              You owe {hogbucks(me.owed)} from a deleted workout. Your next workouts pay it off before anything reaches the piggy bank.
+            </div>
+          )}
         </div>
         <div className="min-w-0 border-t border-line pt-4 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
           <div className="eyebrow text-ink-faint">Lifetime meter</div>
@@ -276,7 +281,9 @@ function rowWords(r: LedgerRow, names: Map<string, string>): string {
     case 'clawback':
       return `${name} deleted · taken back`
     case 'floor':
-      return 'Kept at zero after a deleted workout'
+      return 'Kept at zero after a deleted workout (the rest is owed)'
+    case 'repay':
+      return 'Paying back a deleted workout'
     case 'ftp': {
       const d = r.detail as { from?: number; to?: number } | null
       return d?.from && d.to ? `FTP jackpot · ${d.from} W to ${d.to} W` : 'FTP jackpot'

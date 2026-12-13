@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { cadenceLocked, earnedOfRide, earnedOfSummary, lthrForWorkout, LOCK_S, readIcuZones } from './earn'
 import { hogState, hungryBite, hungryPlan } from './hungry'
-import { refWorkout, workoutRef, workoutsToPay } from './plan'
+import { EMPTY_MEMORY, pruneMemory, readMemory, refWorkout, remember, RETRY_MS, STREAMS_WAIT_MS, workoutRef, workoutsToPay } from './plan'
 import { hogbucks, nextRank, rankedUp, rankFor } from './ranks'
 import { payFor, payMilli, readRates, wholeSeconds } from './rates'
 import { LOWER_EVERY_MS, maxHeld10s, nextPayZones, readPayZones, resolveHrZones, tanakaMaxHr } from './zones'
@@ -170,27 +170,60 @@ describe('ranks', () => {
 })
 
 describe('what to pay', () => {
+  const NOW_MS = Date.UTC(2026, 11, 13, 12)
+  const base = (memory = EMPTY_MEMORY) => ({
+    rides: [
+      { id: 'r1', startedAt: 300, simulated: false },
+      { id: 'sim', startedAt: 400, simulated: true },
+      { id: 'old', startedAt: 50, simulated: false },
+      { id: 'paid', startedAt: 500, simulated: false },
+    ],
+    activities: [
+      { id: 'a1', startedAt: 200 },
+      { id: 'unsynced', startedAt: 250 },
+    ],
+    startedAt: 100,
+    memory,
+    synced: (_k: string, key: string) => key !== 'unsynced',
+    now: NOW_MS,
+  })
   it('asks for synced, unpaid, real workouts since the start, oldest first', () => {
-    const plan = workoutsToPay({
-      rides: [
-        { id: 'r1', startedAt: 300, simulated: false },
-        { id: 'sim', startedAt: 400, simulated: true },
-        { id: 'old', startedAt: 50, simulated: false },
-        { id: 'paid', startedAt: 500, simulated: false },
-      ],
-      activities: [
-        { id: 'a1', startedAt: 200 },
-        { id: 'unsynced', startedAt: 250 },
-      ],
-      startedAt: 100,
-      done: new Set([workoutRef('db:rides', 'paid')]),
-      synced: (_k, key) => key !== 'unsynced',
-    })
+    const plan = workoutsToPay(base({ ...EMPTY_MEMORY, done: [workoutRef('db:rides', 'paid')] }))
     expect(plan.map((p) => p.key)).toEqual(['a1', 'r1'])
+  })
+  it('waits out a back-off, and lets a twin wait while its other copy stands', () => {
+    const later = { [workoutRef('db:activities', 'a1')]: NOW_MS + 1000 }
+    expect(workoutsToPay(base({ ...EMPTY_MEMORY, later })).map((p) => p.key)).toEqual(['r1', 'paid'])
+    const twins = { [workoutRef('db:activities', 'a1')]: workoutRef('db:rides', 'r1') }
+    // r1 stands (here and known paid): a1 waits
+    expect(workoutsToPay(base({ ...EMPTY_MEMORY, twins, done: [workoutRef('db:rides', 'r1')] })).map((p) => p.key)).toEqual(['paid'])
+    // r1 not known paid yet: a1 is asked again (the database says twin again, or pays it)
+    expect(workoutsToPay(base({ ...EMPTY_MEMORY, twins })).map((p) => p.key)).toContain('a1')
+  })
+  it('waits up to a week for a ride’s streams before paying from its summary', () => {
+    const withStreams = (id: string) => id !== 'r1'
+    expect(workoutsToPay({ ...base(), hasStreams: withStreams, now: 300 + 1000 }).map((p) => p.key)).not.toContain('r1')
+    expect(workoutsToPay({ ...base(), hasStreams: withStreams, now: 300 + STREAMS_WAIT_MS + 1 }).map((p) => p.key)).toContain('r1')
+  })
+  it('remembers final answers, twins and back-offs, and forgets what’s gone', () => {
+    const ref = workoutRef('db:rides', 'r1')
+    expect(remember(EMPTY_MEMORY, ref, { reason: undefined }, NOW_MS).done).toEqual([ref])
+    expect(remember(EMPTY_MEMORY, ref, { reason: 'before' }, NOW_MS).done).toEqual([ref])
+    expect(remember(EMPTY_MEMORY, ref, { reason: 'twin', twin: 'workout:db:activities:x' }, NOW_MS).twins[ref]).toBe('workout:db:activities:x')
+    expect(remember(EMPTY_MEMORY, ref, { reason: 'early' }, NOW_MS).later[ref]).toBe(NOW_MS + RETRY_MS.early)
+    expect(remember(EMPTY_MEMORY, ref, { reason: 'gone' }, NOW_MS).later[ref]).toBe(NOW_MS + RETRY_MS.gone)
+    expect(remember(EMPTY_MEMORY, ref, null, NOW_MS).later[ref]).toBe(NOW_MS + RETRY_MS.error)
+    // a workout deleted here drops out, so a restored one is asked (and paid under its next ref)
+    const m = pruneMemory({ ...EMPTY_MEMORY, done: [ref, 'workout:db:rides:gone'], later: { [ref]: NOW_MS - 1 } }, new Set([ref]), NOW_MS)
+    expect(m.done).toEqual([ref])
+    expect(m.later).toEqual({})
+    expect(readMemory({ done: [1, 'x'], twins: { a: 2 }, later: { b: 'soon' } })).toEqual({ done: ['x'], twins: {}, later: {}, ftp: [] })
   })
   it('reads a workout back out of its refs', () => {
     expect(refWorkout('workout:db:rides:abc')).toEqual({ kind: 'db:rides', key: 'abc' })
+    expect(refWorkout('workout:db:rides:abc#2')).toEqual({ kind: 'db:rides', key: 'abc' })
     expect(refWorkout('clawback:workout:db:activities:icu-1')).toEqual({ kind: 'db:activities', key: 'icu-1' })
+    expect(refWorkout('repay:workout:db:activities:icu-1#3')).toEqual({ kind: 'db:activities', key: 'icu-1' })
     expect(refWorkout('ftp:x')).toBeNull()
   })
 })

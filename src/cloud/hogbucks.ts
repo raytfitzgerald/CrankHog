@@ -21,12 +21,14 @@ export interface HogbucksMe {
   hungryBase: number | null
   /** Thousandths of a Hogbuck carried to the next workout. */
   carryMilli: number
+  /** What deleted workouts took back that the piggy bank didn't have: the next workouts pay it off first. */
+  owed: number
   /** Hogbucks a minute in each of the seven zones. */
   rates: readonly number[]
   ftpPerWatt: number
 }
 
-export type LedgerKind = 'earn' | 'clawback' | 'floor' | 'ftp' | 'hungry' | 'fed' | 'adjust'
+export type LedgerKind = 'earn' | 'clawback' | 'floor' | 'repay' | 'ftp' | 'hungry' | 'fed' | 'adjust'
 
 export interface LedgerRow {
   id: number
@@ -41,12 +43,25 @@ export interface LedgerRow {
   detail: Record<string, unknown> | null
 }
 
-/** What paying a workout did: paid, or why not. */
-export type EarnResult = { paid: number; ref: string; reason?: 'paid' | 'before' | 'twin' | 'gone' | 'simulated' }
+/** Why the database paid nothing for a workout (core/hogbucks/plan.ts says which are final). */
+export type EarnReason = 'paid' | 'before' | 'early' | 'twin' | 'gone' | 'simulated' | 'empty' | 'long'
 
-/** A friend's (or the rider's own) meter, for their profile. */
+/**
+ * What paying a workout did: paid (and what of it reached the piggy bank, after anything owed), or why not; a twin
+ * names the workout already paid for the same time.
+ */
+export type EarnResult = { paid: number; kept: number; ref: string; reason?: EarnReason; twin?: string }
+
+/** A paid workout's base ref and whether it stands or was taken back. */
+export interface PaidRef {
+  ref: string
+  status: 'paid' | 'back'
+}
+
+/** A friend's meter, for their profile: the month they started earning, never the day. */
 export interface HogbucksCard {
-  startedAt: number
+  /** YYYY-MM. */
+  startedMonth: string
   earned: number
   earnedYear: number
 }
@@ -74,12 +89,13 @@ export function readMe(v: unknown): HogbucksMe | null {
     hungryFrom: day(o.hungry_from),
     hungryBase: o.hungry_base == null ? null : int(o.hungry_base),
     carryMilli: Math.max(0, Math.min(999, int(o.carry_milli))),
+    owed: Math.max(0, int(o.owed)),
     rates: readRates(o.rates),
     ftpPerWatt: int(o.ftp_per_watt),
   }
 }
 
-const KINDS: readonly LedgerKind[] = ['earn', 'clawback', 'floor', 'ftp', 'hungry', 'fed', 'adjust']
+const KINDS: readonly LedgerKind[] = ['earn', 'clawback', 'floor', 'repay', 'ftp', 'hungry', 'fed', 'adjust']
 
 export class HogbucksApi {
   constructor(
@@ -91,9 +107,9 @@ export class HogbucksApi {
     return this.check(this.client.rpc(fn, args)) as Promise<T>
   }
 
-  /** The rider's piggy bank and meter (the hungry hog has its meal first). */
-  async me(): Promise<HogbucksMe | null> {
-    return readMe(await this.rpc<unknown>('hogbucks_me'))
+  /** The rider's piggy bank and meter; with `feed` (the default) the hungry hog has its meal first. */
+  async me(feed = true): Promise<HogbucksMe | null> {
+    return readMe(await this.rpc<unknown>('hogbucks_me', { p_feed: feed }))
   }
 
   /** The piggy bank's list, newest first; `before` a row id for the next page. */
@@ -118,29 +134,35 @@ export class HogbucksApi {
     })
   }
 
-  /** Refs of the workouts already paid that started on or after `since` (ms). */
-  async paidRefs(since: number): Promise<string[]> {
-    const rows = await this.rpc<{ ref: string }[]>('hogbucks_paid_refs', { p_since: new Date(since).toISOString() })
-    return (rows ?? []).map((r) => r.ref).filter((r): r is string => typeof r === 'string')
+  /** The workouts paid (or taken back) that started on or after `since` (ms), by their base refs. */
+  async paidRefs(since: number): Promise<PaidRef[]> {
+    const rows = await this.rpc<{ ref: string; status: string }[]>('hogbucks_paid_refs', { p_since: new Date(since).toISOString() })
+    return (rows ?? []).filter((r) => typeof r.ref === 'string').map((r) => ({ ref: r.ref, status: r.status === 'back' ? 'back' : 'paid' }))
   }
 
-  /** Pays a workout (its cloud record's kind and key) for its seconds in each zone. */
-  async earn(kind: 'db:rides' | 'db:activities', key: string, zoneS: readonly number[], basis: string): Promise<EarnResult> {
-    const r = (await this.rpc<Record<string, unknown>>('hogbucks_earn', { p_kind: kind, p_key: key, p_zone_s: zoneS.map((s) => Math.max(0, Math.round(s))), p_basis: basis })) ?? {}
-    return { paid: int(r.paid), ref: typeof r.ref === 'string' ? r.ref : `workout:${kind}:${key}`, ...(typeof r.reason === 'string' ? { reason: r.reason as EarnResult['reason'] } : {}) }
+  /** Pays a workout (its cloud record's kind and key) for its seconds in each zone, worked out against `lthr`. */
+  async earn(kind: 'db:rides' | 'db:activities', key: string, zoneS: readonly number[], basis: string, lthr: number): Promise<EarnResult> {
+    const r =
+      (await this.rpc<Record<string, unknown>>('hogbucks_earn', { p_kind: kind, p_key: key, p_zone_s: zoneS.map((s) => Math.max(0, Math.round(s))), p_basis: basis, p_lthr: Math.round(lthr) })) ?? {}
+    return {
+      paid: int(r.paid),
+      kept: r.kept == null ? int(r.paid) : int(r.kept),
+      ref: typeof r.ref === 'string' ? r.ref : `workout:${kind}:${key}`,
+      ...(typeof r.reason === 'string' ? { reason: r.reason as EarnReason } : {}),
+      ...(typeof r.twin === 'string' ? { twin: r.twin } : {}),
+    }
   }
 
   /** The FTP jackpot for a test (its ftpHistory record's key). */
-  async ftp(key: string): Promise<{ paid: number; from?: number; to?: number }> {
+  async ftp(key: string): Promise<{ paid: number; from?: number; to?: number; reason?: string }> {
     const r = (await this.rpc<Record<string, unknown>>('hogbucks_ftp', { p_key: key })) ?? {}
-    return { paid: int(r.paid), ...(r.from != null ? { from: int(r.from) } : {}), ...(r.to != null ? { to: int(r.to) } : {}) }
+    return { paid: int(r.paid), ...(r.from != null ? { from: int(r.from) } : {}), ...(r.to != null ? { to: int(r.to) } : {}), ...(typeof r.reason === 'string' ? { reason: r.reason } : {}) }
   }
 
-  /** A friend's meter (or the rider's own), or null when they aren't a friend or have none. */
+  /** A friend's meter, or null when they don't show it (or aren't a friend, or have none). */
   async card(userId: string): Promise<HogbucksCard | null> {
     const r = await this.rpc<Record<string, unknown> | null>('hogbucks_card', { p_user: userId })
-    if (!r) return null
-    const startedAt = ms(r.started_at)
-    return startedAt === null ? null : { startedAt, earned: int(r.earned), earnedYear: int(r.earned_year) }
+    if (!r || typeof r.started_month !== 'string' || !/^\d{4}-\d{2}$/.test(r.started_month)) return null
+    return { startedMonth: r.started_month, earned: int(r.earned), earnedYear: int(r.earned_year) }
   }
 }

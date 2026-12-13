@@ -40,6 +40,7 @@ const me = (over: Partial<HogbucksMe> = {}): HogbucksMe => ({
   hungryFrom: null,
   hungryBase: null,
   carryMilli: 0,
+  owed: 0,
   rates: [1, 2, 3, 4, 5, 6, 7],
   ftpPerWatt: 10,
   ...over,

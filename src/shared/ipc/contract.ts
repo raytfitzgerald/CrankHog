@@ -429,7 +429,7 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('blocks') }),
   z.object({ op: z.literal('agreeToTerms'), version: z.string().min(1).max(20) }),
   // Hogbucks (src/cloud/hogbucks.ts): the piggy bank, the meter, paying workouts once ever
-  z.object({ op: z.literal('hogbucksMe') }),
+  z.object({ op: z.literal('hogbucksMe'), feed: z.boolean().optional() }),
   z.object({ op: z.literal('hogbucksLedger'), before: z.number().int().positive().optional(), limit: z.number().int().min(1).max(200).optional() }),
   z.object({ op: z.literal('hogbucksPaidRefs'), since: z.number() }),
   z.object({
@@ -438,6 +438,7 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
     key: z.string().min(1).max(200),
     zoneS: z.array(z.number().int().min(0).max(7 * 86_400)).length(7),
     basis: z.string().regex(/^[a-z][a-z0-9-]{0,23}$/),
+    lthr: z.number().int().min(80).max(240),
   }),
   z.object({ op: z.literal('hogbucksFtp'), key: z.string().min(1).max(200) }),
   z.object({ op: z.literal('hogbucksCard'), userId: Uuid }),

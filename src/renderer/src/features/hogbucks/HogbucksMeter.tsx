@@ -8,11 +8,13 @@ import { Card, CardBody, CardHeader } from '../../ui/Card'
 import { Odometer, RankLine } from './HogCoin'
 
 const startDay = (ms: number) => new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+/** A friend's start, as the month (YYYY-MM): the day would say when their account was made. */
+const startMonth = (ym: string) => new Date(`${ym}-15T12:00:00Z`).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })
 
 /**
  * The lifetime Hogbucks meter on a profile: what the rider has earned from minutes trained (never what they spent), their
- * rank, this year's, and since when. Your own from the piggy bank, a friend's through hogbucks_card (never their
- * balance). Nothing for someone with no meter yet.
+ * rank, this year's, and since when. Your own from the piggy bank (since the day); a friend's through hogbucks_card,
+ * never their balance, only while they share it (rides, the card, heart rate) and since the month. Nothing otherwise.
  */
 export function HogbucksMeter({ userId, mine, name }: { userId: string; mine: boolean; name: string }) {
   const me = useHogbucks((s) => s.me)
@@ -28,14 +30,20 @@ export function HogbucksMeter({ userId, mine, name }: { userId: string; mine: bo
       live = false
     }
   }, [userId, mine])
-  const card: HogbucksCard | null = mine ? (me ? { startedAt: me.startedAt, earned: me.earned, earnedYear: me.earnedYear } : null) : theirs
+  const card: { since: string; earned: number; earnedYear: number } | null = mine
+    ? me
+      ? { since: startDay(me.startedAt), earned: me.earned, earnedYear: me.earnedYear }
+      : null
+    : theirs
+      ? { since: startMonth(theirs.startedMonth), earned: theirs.earned, earnedYear: theirs.earnedYear }
+      : null
   if (!card) return null
   const next = nextRank(card.earned)
   return (
     <Card data-testid="hogbucks-meter">
       <CardHeader
         title="Hogbucks earned"
-        subtitle={`Earning since ${startDay(card.startedAt)}`}
+        subtitle={`Earning since ${card.since}`}
         actions={
           mine ? (
             <Link to="/you" search={{ tab: 'hogbucks' }} className="text-sm font-semibold text-accent hover:underline">

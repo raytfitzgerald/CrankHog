@@ -17,12 +17,13 @@ export function LiveChip({ idle: idleFromParent, className }: { idle?: boolean; 
   const signedIn = useCloud((s) => s.status.signedIn)
   const mode = useSettings((s) => s.hogbucks.liveChip)
   const active = useRide((s) => s.active)
+  const counting = useRide((s) => s.rideId) === useLiveHogbucks((s) => s.rideId)
   const zoneS = useLiveHogbucks((s) => s.zoneS)
   const zone = useLiveHogbucks((s) => s.zone)
   const rates = useHogbucks((s) => s.me?.rates ?? null)
   const ownIdle = useIdle(3_000)
   const idle = idleFromParent ?? ownIdle
-  if (!signedIn || !active || mode === 'off' || !rates) return null
+  if (!signedIn || !active || !counting || mode === 'off' || !rates) return null
   const hidden = mode === 'peek' && idle
   const so = payFor(zoneS, rates)
   return (

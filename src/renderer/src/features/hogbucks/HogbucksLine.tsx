@@ -16,17 +16,23 @@ export function HogbucksLine({ rideId }: { rideId: string }) {
   const signedIn = useCloud((s) => s.status.signedIn)
   const me = useHogbucks((s) => s.me)
   const zones = useHogbucks((s) => s.payZones)
-  const paid = useHogbucks((s) => s.ledger.find((r) => r.ref === workoutRef('db:rides', rideId)))
+  const paid = useHogbucks((s) => s.ledger.find((r) => r.kind === 'earn' && r.ref.split('#')[0] === workoutRef('db:rides', rideId)))
   const [earned, setEarned] = useState<Earned | null>(null)
+  const [startedAt, setStartedAt] = useState<number | null>(null)
   useEffect(() => {
     if (!signedIn || !zones) return
     let live = true
-    void earnedFor('db:rides', rideId, zones).then((f) => live && setEarned(f?.earned ?? null))
+    void earnedFor('db:rides', rideId, zones).then((f) => {
+      if (!live) return
+      setEarned(f?.earned ?? null)
+      setStartedAt(f?.ride?.startedAt ?? null)
+    })
     return () => {
       live = false
     }
   }, [rideId, signedIn, zones])
-  if (!signedIn || !me || !earned) return null
+  // nothing for a ride from before the rider began earning: it never pays
+  if (!signedIn || !me || !earned || startedAt === null || startedAt < me.startedAt) return null
   const amount = paid ? paid.amount : payFor(earned.zoneS, me.rates, me.carryMilli)
   const total = Math.max(1, earned.zoneS.reduce((a, b) => a + b, 0))
   return (

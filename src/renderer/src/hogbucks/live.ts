@@ -31,8 +31,10 @@ export function liveZone(hr: number | null, power: number | null, lthr: number, 
 let timer: ReturnType<typeof setInterval> | null = null
 let ftpW: number | null = null
 
-/** Counts while a ride records, once a second of riding (never while paused or waiting). */
-export function startLiveHogbucks(): void {
+/** Counts while a ride records, once a second of riding (never while paused or waiting, never on simulated devices). */
+export function startLiveHogbucks(opts: { simulated?: boolean } = {}): void {
+  // simulated devices (a dev build) ride simulated rides, which never pay
+  if (opts.simulated) return
   rideStore.subscribe((s, prev) => {
     if (s.active && s.rideId !== liveHogbucks.getState().rideId) {
       liveHogbucks.setState({ rideId: s.rideId, zoneS: noZoneSeconds(), zone: null })

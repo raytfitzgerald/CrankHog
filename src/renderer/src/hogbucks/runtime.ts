@@ -6,8 +6,8 @@ import { runEarnPass } from './earn-pass'
 import { startLiveHogbucks } from './live'
 import { EMPTY, hogbucksStore } from './store'
 
-export function startHogbucks(): void {
-  startLiveHogbucks()
+export function startHogbucks(opts: { simulated?: boolean } = {}): void {
+  startLiveHogbucks(opts)
   afterEachSync(async () => {
     if (!cloudStore.getState().status.signedIn) return
     await runEarnPass().catch((e: unknown) => hogbucksStore.setState({ loaded: true, error: e instanceof Error ? e.message : String(e) }))
@@ -20,5 +20,5 @@ export function startHogbucks(): void {
 /** Reads the piggy bank again now (opening it, say), paying anything waiting. */
 export function refreshHogbucks(): Promise<void> {
   if (!cloudStore.getState().status.signedIn) return Promise.resolve()
-  return runEarnPass().catch((e: unknown) => hogbucksStore.setState({ loaded: true, error: e instanceof Error ? e.message : String(e) }))
+  return runEarnPass({ fresh: true }).catch((e: unknown) => hogbucksStore.setState({ loaded: true, error: e instanceof Error ? e.message : String(e) }))
 }
