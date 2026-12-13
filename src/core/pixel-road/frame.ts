@@ -23,7 +23,7 @@ import type { PhotoBox } from './clav-head'
 import { drawCrowd, drawFireworks, drawMariachi, drawMeteors, moonDust, moonFar, moonGround, moonMid, moonRoadside, moonSky, moonTreeLine, moonVerge, type ScenePacks } from './packs'
 import { drawCoachMoments, drawMomentsBeforeRider, drawMomentsOver, drawMomentsUnder, momentsFog, momentsGesture, momentsLight, momentsScribble, momentsStanding, momentsTilt, PEEL_AHEAD_PX, type MomentsStage, type RoadMoments } from './moments'
 import { hitchNow, stormNow, windNow } from '../hogbucks/moments'
-import { blitTurned, boarShake, hogLooksAway, shakeFrame } from './boar-moments'
+import { boarShake, shakeFrame } from './boar-moments'
 import { gestureHand, riderHead, type GestureFrame } from './sprites'
 import { bronzeOf, drawHillSign, drawNamedStars, drawStatue, friendBoardPicture, PLINTH_W, type SceneSilly } from './silly'
 
@@ -1027,9 +1027,7 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
         }
       }
     }
-    // Sir Loin looks the other way while a boar goes after a friend's bacon decoy
-    if (k.kind === 'hog' && mo && hogLooksAway(mo)) blitTurned(r, sprite, X, Y - bob)
-    else r.blit(sprite, X - sprite.ox, Y - sprite.oy - bob)
+    r.blit(sprite, X - sprite.ox, Y - sprite.oy - bob)
     if (extras) layInFront(r, extras, X, Y)
     if (k.kind === 'coach' && mo && st) drawCoachMoments(r, mo, st)
     if (lights) {

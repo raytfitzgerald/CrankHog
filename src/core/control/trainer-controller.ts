@@ -25,8 +25,9 @@ export type Desired =
  * overlay in one place, so every kind of ride (a workout, a route, a journey's Road, a free ride's own mode) gets it the
  * same way through the one control protocol, and what the ride wants is untouched underneath, back the moment it ends.
  * ERG and HR-ERG: watts × ergScale, never under ergFloorW (the ERG target as the rider is asked to hold it, intensity
- * applied). Slope: grade + gradeAdd, never under gradeFloor. Level: pct × levelScale + levelAdd. `ergAs` (a chase, to
- * come) hands ERG and HR-ERG to another mode for the overlay's length.
+ * applied). Slope: grade + gradeAdd, never under gradeFloor. Level: pct × levelScale + levelAdd. `ergAs` (a boar chase)
+ * hands ERG and HR-ERG to another mode for the overlay's length: to Slope, eased in from the grade that asks what ERG
+ * was asking at the rider's speed (`fromGradePct`, which the controller stamps as it's laid), never a step.
  *
  * It ends by itself at `until` (the controller's clock, ms): whatever happens to whoever laid it (a tick that throws, a
  * stopped timer, a missed call), the rider is never left on a dare's resistance past its end. Everything that reads it
@@ -44,10 +45,18 @@ export interface TrainerOverlay {
   levelScale: number
   levelAdd: number
   ergAs?: Exclude<Desired, { mode: 'idle' | 'erg' | 'hr' }> | null
+  /**
+   * Handing ERG to Slope: the grade it starts from (the controller's, stamped as it's laid): the grade that asks the
+   * watts ERG was asking at the rider's speed, by the trainer's own physics, or the grade an earlier hand-off is on now.
+   * The overlay's grade eases from here to its own over OVERLAY_RAMP_MS, never more than OVERLAY_GRADE_JUMP above it.
+   */
+  fromGradePct?: number
+  /** When a hand-off to Slope first reached the trainer (the controller's clock): its grade eases in from there. */
+  handedAt?: number
 }
 
-/** An overlay as laid, before the controller gives it its start and end (`TrainerController.setOverlay` stamps both). */
-export type OverlayShape = Omit<TrainerOverlay, 'until' | 'since'>
+/** An overlay as laid, before the controller gives it its start and end (`TrainerController.setOverlay` stamps them). */
+export type OverlayShape = Omit<TrainerOverlay, 'until' | 'since' | 'fromGradePct' | 'handedAt'>
 
 /** A dare's grade or Level eases in over this long, never a step at once (ERG's own trainer ramps a target change). */
 export const OVERLAY_RAMP_MS = 2_000
@@ -85,6 +94,36 @@ function overlaidGrade(gradePct: number, o: TrainerOverlay, now: number): number
   return gradePct + (target - gradePct) * easedIn(o, now)
 }
 
+/** What a hand-off to Slope asks at `now`, %: eased in from where it started, never more than OVERLAY_GRADE_JUMP above it. */
+function handedGrade(o: TrainerOverlay, target: number, now: number): number {
+  const from = o.fromGradePct ?? target
+  const to = Math.min(target, from + OVERLAY_GRADE_JUMP)
+  // from the first command it sent (so that one asks what ERG did), over OVERLAY_RAMP_MS
+  const start = o.handedAt ?? now
+  return from + (to - from) * Math.max(0, Math.min(1, (now - start) / OVERLAY_RAMP_MS))
+}
+
+/**
+ * The ride grade (before slope scaling) at which the trainer's sim physics asks `watts` at `speedMps`: the grade a hand-off
+ * from ERG to Slope starts from, so its first command asks no more than ERG did. Null without a speed to work it from.
+ */
+export function gradeForWatts(watts: number, speedMps: number | null | undefined, settings: Pick<ControllerSettings, 'sim' | 'slope'>): number | null {
+  if (speedMps === null || speedMps === undefined || !Number.isFinite(speedMps) || speedMps < 1 || !Number.isFinite(watts)) return null
+  const m = settings.sim.massKg ?? SIM_MASS_KG
+  const air = speedMps + settings.sim.windMps
+  // P = v (m g (crr + sin θ) + cw (v + w)²), small-angle
+  const sin = (Math.max(0, watts) / speedMps - settings.sim.cwKgPerM * air * Math.abs(air)) / (m * 9.80665) - settings.sim.crr
+  const physical = Math.tan(Math.asin(Math.max(-0.3, Math.min(0.3, sin)))) * 100
+  // the trainer gets the grade through the rider's slope scaling (scaleGrade): undo it
+  const s = settings.slope
+  const pct = physical >= 0 ? s.uphillPct : s.downhillPct
+  const ride = pct > 0 ? (physical * 100) / pct : 0
+  return Math.max(-s.limitPct * 2, Math.min(s.limitPct * 2, ride))
+}
+
+/** What the trainer's sim physics takes the rider and bike to weigh when nothing better is known, kg. */
+export const SIM_MASS_KG = 83.5
+
 /** What an overlay makes of a Level the ride wants, % of range, eased in. */
 function overlaidLevel(pct: number, o: TrainerOverlay, now: number): number {
   const target = Math.max(0, Math.min(100, pct * o.levelScale + o.levelAdd))
@@ -121,7 +160,8 @@ export interface ControllerSettings {
   pausedResistancePct: number
   slope: SlopeScaling
   /** Rolling resistance and wind parameters sent with SIM grade. */
-  sim: { crr: number; cwKgPerM: number; windMps: number }
+  /** The sim physics sent to the trainer (and, `massKg`, the weight a hand-off from ERG works its starting grade from). */
+  sim: { crr: number; cwKgPerM: number; windMps: number; massKg?: number }
   hrErg: { kp: number; ki: number; minW: number; maxW: number; updateS: number }
   minCommandIntervalMs: number
   ergDeadbandW: number
@@ -154,6 +194,8 @@ export interface ControllerInputs {
   hr: number | null
   /** Ride is paused (user or auto-pause): release ERG. */
   paused: boolean
+  /** The rider's (the trainer's) speed, m/s, or null unknown: where a hand-off from ERG to Slope starts its grade. */
+  speedMps?: number | null
 }
 
 export type Guard = 'none' | 'soft-start' | 'spiral' | 'paused'
@@ -239,6 +281,9 @@ export function decide(
     s.overlay = null
   }
 
+  // a hand-off from ERG to Slope eases in from the first command it sends
+  const on = input.paused ? null : activeOverlay(s.overlay, input.now)
+  if (on?.ergAs && on.handedAt === undefined && on.fromGradePct !== undefined && (s.desired.mode === 'erg' || s.desired.mode === 'hr')) s.overlay = { ...on, handedAt: input.now }
   const effective = computeEffective(s, input, ctx)
   s.effective = effective
 
@@ -297,7 +342,7 @@ export function setOverlay(prev: ControllerState, overlay: TrainerOverlay | null
 export function overlaid(d: Desired, overlay: TrainerOverlay | null, now: number): Desired {
   const o = activeOverlay(overlay, now)
   if (!o) return d
-  if ((d.mode === 'erg' || d.mode === 'hr') && o.ergAs) return o.ergAs
+  if ((d.mode === 'erg' || d.mode === 'hr') && o.ergAs) return o.ergAs.mode === 'sim' ? { mode: 'sim', gradePct: handedGrade(o, o.ergAs.gradePct, now) } : o.ergAs
   if (d.mode === 'sim') return { mode: 'sim', gradePct: overlaidGrade(d.gradePct, o, now) }
   if (d.mode === 'resistance') return { mode: 'resistance', pct: overlaidLevel(d.pct, o, now) }
   return d
@@ -475,6 +520,8 @@ const round = (v: number, dp: number) => Math.round(v * 10 ** dp) / 10 ** dp
 export interface TrainerSink {
   send(cmd: TrainerCommand): Promise<CommandResult>
   readonly powerRange?: Range
+  /** The trainer takes Slope (SIM) commands; false for an ERG-only one, which a hand-off from ERG to Slope can't reach. */
+  readonly takesSim?: boolean
 }
 
 export type ControllerEvent =
@@ -493,6 +540,9 @@ export class TrainerController {
   private readonly listeners = new Set<(e: ControllerEvent) => void>()
   /** The clock as of the last tick, for stamping an overlay's end. */
   private lastNow = 0
+  /** The rider's speed and power as of the last tick, for where a hand-off from ERG to Slope starts. */
+  private lastSpeed: number | null = null
+  private lastPower: number | null = null
 
   constructor(private settings: ControllerSettings = DEFAULT_CONTROLLER_SETTINGS) {}
 
@@ -517,6 +567,11 @@ export class TrainerController {
     this.state = setDesired(this.state, desired)
   }
 
+  /** Whether the trainer bound now takes Slope commands (true when it doesn't say). */
+  get takesSim(): boolean {
+    return this.sink?.takesSim !== false
+  }
+
   /**
    * A dare's change over what the ride wants for `forMs` from now, or with null taken off; what the ride wants stays as
    * it was underneath. It ends by itself after `forMs` (by this controller's clock) even if nobody takes it off.
@@ -531,7 +586,24 @@ export class TrainerController {
         return
       }
     }
-    this.state = setOverlay(this.state, overlay && forMs > 0 ? { ...overlay, since: this.lastNow, until: this.lastNow + forMs } : null)
+    this.state = setOverlay(this.state, overlay && forMs > 0 ? { ...overlay, since: this.lastNow, until: this.lastNow + forMs, ...this.handOff(overlay) } : null)
+  }
+
+  /**
+   * Where a hand-off from ERG to Slope starts its grade: carried on from one already under way (the Hogfather's second
+   * leg), else the grade that asks what ERG is asking now (the command sent, or the power read) at the rider's speed, else
+   * level or the overlay's own grade, whichever is easier. Nothing for any other overlay.
+   */
+  private handOff(o: OverlayShape): { fromGradePct?: number } {
+    const as = o.ergAs
+    const ergish = this.state.desired.mode === 'erg' || this.state.desired.mode === 'hr'
+    if (!as || as.mode !== 'sim' || !ergish) return {}
+    const on = activeOverlay(this.state.overlay, this.lastNow)
+    if (on?.ergAs?.mode === 'sim') return { fromGradePct: handedGrade(on, on.ergAs.gradePct, this.lastNow) }
+    const eff = this.state.effective
+    const watts = eff?.kind === 'erg' ? eff.watts / (this.settings.powerMatchFactor || 1) : this.lastPower
+    const from = watts === null ? null : gradeForWatts(watts, this.lastSpeed, this.settings)
+    return { fromGradePct: Math.min(as.gradePct, from ?? 0) }
   }
 
   updateSettings(patch: Partial<ControllerSettings>): void {
@@ -547,6 +619,8 @@ export class TrainerController {
 
   tick(input: ControllerInputs): void {
     this.lastNow = input.now
+    this.lastSpeed = input.speedMps ?? null
+    this.lastPower = input.power
     const prevGuard = this.state.guard
     const { state, command } = decide(this.state, input, { settings: this.settings, powerRange: this.sink?.powerRange })
     this.state = state

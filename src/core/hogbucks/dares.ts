@@ -253,11 +253,26 @@ export interface FitContext {
   rickshaw: boolean
   /** An FTP test: no tailwind either (it would change the test). */
   ftpTest: boolean
+  /** The rider has a real FTP (false: the app's stand-in), for what's paced by it (ftpPaced). Left out: real. */
+  ftp?: boolean
+  /** The trainer takes Slope commands (false: ERG only), for a chase in ERG, which hands it to Slope. Left out: it does. */
+  sim?: boolean
 }
+
+/**
+ * Paced by the rider's FTP itself (a bolt's floor, a wall's 110 %, a storm's bolts, every boar's pace): with only the
+ * app's stand-in FTP they'd be paced wrong (a razorback at 140 % of a real 150 W), so they need a real one. The headwind
+ * and the hitch pace from the rider's own target or recent power, not the FTP.
+ */
+export const ftpPaced = (item: LineItem): boolean => isChaseItem(item) || item === 'dare-bolt' || item === 'dare-wall' || item === 'counter-storm'
+
+/** Whether a chase fits how the rider rides: any way with power and a real FTP, and in ERG only on a trainer that takes Slope. */
+export const chaseFits = (c: FitContext): boolean => c.control !== null && c.power && !c.ftpTest && c.ftp !== false && (c.control !== 'erg' || c.sim !== false)
 
 /** Whether a dare fits how the rider rides now. */
 export function dareFits(d: DareDef, c: FitContext): boolean {
   if (c.control === null || !d.fits.includes(c.control) || c.ftpTest) return false
+  if (c.ftp === false && ftpPaced(d.id)) return false
   if (d.id === 'dare-hitch' && c.rickshaw) return false
   if (d.judge === 'cadence') return c.cadence
   return c.power
@@ -267,9 +282,10 @@ export function dareFits(d: DareDef, c: FitContext): boolean {
 export function offerNow(c: FitContext): LineItem[] {
   const out: LineItem[] = DARES.filter((d) => d.ready && dareFits(d, c)).map((d) => d.id)
   if (c.control !== null && !c.ftpTest && TAILWIND.ready) out.push('gift-tailwind')
-  if (c.control !== null && c.power && !c.ftpTest && STORM.ready) out.push('counter-storm')
-  // the boars: a chase is judged by power alone, so any way of riding with a power reading fits
-  if (c.control !== null && c.power && !c.ftpTest) {
+  if (c.control !== null && c.power && !c.ftpTest && c.ftp !== false && STORM.ready) out.push('counter-storm')
+  // the boars: a chase is judged by power alone, so any way of riding with a power reading fits (with a real FTP, and in
+  // ERG only on a trainer that takes Slope)
+  if (chaseFits(c)) {
     for (const b of BOARS) if (b.ready) out.push(b.id)
     if (STAMPEDE.ready) out.push(STAMPEDE_ID)
   }
@@ -650,7 +666,7 @@ export function wireLine(name: string, d: { boltsPassed: number; passed: number;
 export interface DareAsk {
   name: string
   /** The rider's dares (core/community/watch.ts DareRoom); null from an app without them. */
-  room: { open: boolean; shield: ShieldReason | null; offer: readonly string[]; line: readonly unknown[]; mode?: string; staked?: boolean } | null
+  room: { open: boolean; shield: ShieldReason | null; offer: readonly string[]; line: readonly unknown[]; mode?: string; staked?: boolean; ftp?: boolean; sim?: boolean } | null
   /** The rider's Dares mode, as far as the hello says: false when gifts and pranks are off. */
   takes: boolean
   balance: number | null
@@ -676,6 +692,9 @@ export function dareProblem(item: LineItem, stake: number, a: DareAsk): string |
   if (!gift && a.room.staked === false) return `${a.name} can’t take staked dares yet. Gifts and pranks still land.`
   if (!gift && !a.room.open && !a.room.shield) return `Dares open once ${a.name} waves.`
   if (!gift && a.room.shield) return SHIELD_WORDS[a.room.shield].replace('Shields up', `${a.name}’s shields are up`).replace(' your ', ' their ')
+  // a stand-in FTP, or an ERG-only trainer for a chase: said, rather than "doesn't fit"
+  if (a.room.ftp === false && ftpPaced(item)) return `${a.name} hasn’t set an FTP yet, so nothing paced by it.`
+  if (a.room.sim === false && isChaseItem(item) && !a.room.offer.includes(item)) return `${a.name}’s trainer can’t take a chase in ERG.`
   if (!a.room.offer.includes(item)) return `That doesn’t fit how ${a.name} is riding right now.`
   if (a.now - a.joinedAt < GRACE_MS) return `Nobody dares in their first 20 seconds.`
   if (!isPooled(item) && a.now - a.daredAt < COOLDOWN_MS) return 'One every two minutes from each of you.'

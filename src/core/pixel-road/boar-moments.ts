@@ -15,8 +15,8 @@
 // (the rider's wobble is the sprite's), coins spilling from their pocket, and
 // the boar trotting off past them, smug, a coin in its mouth. Escaped: it runs
 // out of steam, skids, sits panting with its tongue out, and flops on its
-// back. A bacon decoy: a rasher flies off the road and the boar veers after it,
-// while Sir Loin, if he's out, looks the other way.
+// back. A bacon decoy: a rasher flies off the road and the boar veers after it
+// (Sir Loin plays no part in it: he's never in a joke about what he's made of).
 //
 // Pure: the same moments, clock and stage always draw the same pixels, and
 // nothing is made per frame (the frames are baked, boar-art.ts). Under Reduce
@@ -464,28 +464,6 @@ export function shakeFrame(r: Raster, dy: number): void {
   if (dy <= 0) return
   const n = Math.min(dy, r.h - 1) * r.w
   r.px.copyWithin(n, 0, r.px.length - n)
-}
-
-/** Sir Loin looks the other way while a boar goes after a bacon decoy (if he's out on the road at all). */
-export function hogLooksAway(m: RoadMoments): boolean {
-  const d = playing(m.list, 'decoy', m.now)
-  return !!d && d.p.phase !== 'toss'
-}
-
-/** A sprite mirrored about its own origin (Sir Loin turned to look the other way), its origin at (X, Y). */
-export function blitTurned(r: Raster, sp: { w: number; h: number; px: Uint32Array; ox: number; oy: number }, X: number, Y: number): void {
-  const Y0 = Math.round(Y) - sp.oy
-  for (let j = 0; j < sp.h; j++) {
-    const ty = Y0 + j
-    if (ty < 0 || ty >= r.h) continue
-    for (let i = 0; i < sp.w; i++) {
-      const p = sp.px[j * sp.w + i]!
-      if (p >>> 24 === 0) continue
-      const tx = Math.round(X) + sp.ox - i
-      if (tx < 0 || tx >= r.w) continue
-      r.px[ty * r.w + tx] = p
-    }
-  }
 }
 
 /** A moment's phase, for a test. */

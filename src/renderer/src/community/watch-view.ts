@@ -18,7 +18,7 @@ import type { AvatarCard } from '@core/avatar/card'
 import type { BoarResult, DareResult } from '@cloud/hogbucks'
 import { CHEER_GAP_MS, cheerProblem, HERE_MS, WatchRoster, type DareRoom, type Emote, type WatchHeard, type WatchHello, type WatchTick } from '@core/community/watch'
 import { dareDef, isLineItem, momentOfItem } from '@core/hogbucks/dares'
-import { ChaseTrack, isChaseItem, type BoarTag } from '@core/hogbucks/boars'
+import { ChaseTrack, isChaseItem, trendGap, type BoarTag } from '@core/hogbucks/boars'
 import { endMoment, MOMENT_OF, STORM_STRIKES, type DareMoment, type Moment } from '@core/hogbucks/moments'
 import { HYPE_ITEM } from '@core/hogbucks/hype'
 import { MUSTACHE_MS, SEND_GAP_MS, trayItem } from '@core/hogbucks/tray'
@@ -302,7 +302,8 @@ function heard(h: WatchHeard): void {
     case 'chase': {
       // how far behind the boar is now, into its moment's track (the same object: no new list, no re-render)
       const m = watchViewStore.getState().moments.find((x) => x.id === sig.id)
-      m?.track?.push(now, sig.gap)
+      // the gap as the rider's app says it, or (their power not shared) moved the way the chase is going
+      if (m?.track) m.track.push(now, sig.gap ?? trendGap(m.track.last(), sig.trend ?? 'holding'))
       break
     }
     case 'gift': {

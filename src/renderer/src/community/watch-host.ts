@@ -256,6 +256,7 @@ const dares = new DareHost({
     }
   },
   show: (text) => watchHostStore.setState({ note: { text, at: Date.now(), shownAt: null } }),
+  sharesPower: () => prefs().power,
   nameOf: (id) => nameOf(id),
   chain: (fn) => {
     opening = opening.then(fn).catch(() => undefined)

@@ -107,7 +107,8 @@ export class LiveEngine {
     const hr = hub.value('hr', now)
 
     this.applyPowerMatch(now)
-    controller.tick({ now, cadence, power, hr, paused: this.paused })
+    // (the speed, for where a dare's hand-off from ERG to Slope starts its grade)
+    controller.tick({ now, cadence, power, hr, paused: this.paused, speedMps: hub.value('speed', now) })
     for (const fn of this.extraTick) fn(now)
 
     if (now - this.lastPrune > 30_000) {

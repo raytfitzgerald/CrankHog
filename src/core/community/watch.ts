@@ -166,6 +166,10 @@ export const DareRoomSchema = z.object({
   pool: Int(0, 1000),
   /** Hogbucks in the stampede's pool so far (core/hogbucks/boars.ts); left out by an app from before the boars. */
   herd: Int(0, 1000).optional(),
+  /** False: the rider has no real FTP, so nothing paced by it (core/hogbucks/dares.ts ftpPaced) is offered. */
+  ftp: z.boolean().optional(),
+  /** False: the rider's trainer takes ERG only, so no chase in ERG (which hands it to Slope). */
+  sim: z.boolean().optional(),
   /** The rider's Dares (core/hogbucks/tray.ts DareMode), so the tray can say why: gifts and pranks only takes no dares. */
   mode: z.enum(['off', 'pranks', 'wave', 'anytime']).optional(),
   /** The rider meets the bar for staked dares (1,000 trained; the database checks the account's age too): false, gifts and pranks only. */
@@ -200,8 +204,11 @@ export type RiderSignal =
   | { kind: 'dare'; id: string; item: string; from: string | null; double: boolean; phase: DarePhase; won?: number; crowd?: string[]; boar?: BoarTag | null; herd?: BoarTag[] }
   /** A hands-free reaction at the clouds. */
   | { kind: 'react'; what: 'flex' | 'thumbs' }
-  /** A chase going on: how far behind the rider the boar is now, m (about once a second). */
-  | { kind: 'chase'; id: string; gap: number }
+  /**
+   * A chase going on, about once a second: how far behind the rider the boar is, m; or, when the rider doesn't share their
+   * power (the gap against the boar's pace would give it away), only how it's going.
+   */
+  | { kind: 'chase'; id: string; gap?: number; trend?: 'closing' | 'holding' | 'away' }
 
 /** At most this many watchers in one wave's list (the hello's own limit). */
 export const WAVE_MAX = 50
@@ -230,7 +237,7 @@ export const RiderSignalSchema = z.discriminatedUnion('kind', [
     herd: z.array(BoarTagSchema).max(4).optional(),
   }),
   z.object({ kind: z.literal('react'), what: z.enum(['flex', 'thumbs']) }),
-  z.object({ kind: z.literal('chase'), id: Uuid, gap: Num(0, 1000) }),
+  z.object({ kind: z.literal('chase'), id: Uuid, gap: Num(0, 1000).optional(), trend: z.enum(['closing', 'holding', 'away']).optional() }),
 ])
 
 /** What the database sends in for watchers, stamped with who. */
@@ -301,7 +308,10 @@ const SIGNAL = {
   stampede: z
     .object({ id: Uuid, from: Uuid, amount: Int(0, 1_000_000), pooled: Int(0, 1_000_000) })
     .transform(({ id, from, amount, pooled }) => ({ kind: 'stampede' as const, id, from, amount, pooled })),
-  chase: z.object({ id: Uuid, gap: Num(0, 1000) }).transform(({ id, gap }) => ({ kind: 'chase' as const, id, gap })),
+  chase: z
+    .object({ id: Uuid, gap: Num(0, 1000).optional(), trend: z.enum(['closing', 'holding', 'away']).optional() })
+    .refine((c) => c.gap !== undefined || c.trend !== undefined)
+    .transform(({ id, gap, trend }) => ({ kind: 'chase' as const, id, ...(gap !== undefined ? { gap } : { trend }) })),
   cheer: z
     .object({ id: Uuid, from: Uuid, body: z.string().max(CHEER_MAX).optional(), emote: z.string().max(24).optional() })
     .transform(({ id, from, body, emote }) => ({ kind: 'cheer' as const, id, from, body: body ?? null, emote: emote && isEmote(emote) ? emote : null })),
@@ -397,7 +407,7 @@ export function signalWire(s: RiderSignal): { event: string; payload: Record<str
     case 'react':
       return { event: 'react', payload: { what: s.what } }
     case 'chase':
-      return { event: 'chase', payload: { id: s.id, gap: Math.round(s.gap * 10) / 10 } }
+      return { event: 'chase', payload: s.gap !== undefined ? { id: s.id, gap: Math.round(s.gap * 10) / 10 } : { id: s.id, trend: s.trend ?? 'holding' } }
     default:
       return { event: s.kind, payload: {} }
   }

@@ -92,7 +92,7 @@ export type MomentKind =
   /** How a chase ended: the boar runs out of steam, skids, sits panting, flops on its back; or it headbutts the back wheel, coins spill, and it trots off with one. */
   | 'escaped'
   | 'caught'
-  /** The rider's bacon decoy: a rasher lands off the road, the boar veers after it, and Sir Loin looks away. */
+  /** The rider's bacon decoy: a rasher lands off the road and the boar veers after it (Sir Loin plays no part in it). */
   | 'decoy'
 
 /** The dares' own moments: the ones a `pass` or `fail` names. */

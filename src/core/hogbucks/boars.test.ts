@@ -26,9 +26,12 @@ import {
   STAMPEDE,
   STAMPEDE_ID,
   trophyWords,
+  chaseTrend,
+  trendGap,
+  SHIFT_DOWN,
   type ChaseItem,
 } from './boars'
-import { forcedS, isLineItem, itemName, momentOfItem, offerNow, playMs, type FitContext } from './dares'
+import { dareProblem, forcedS, isLineItem, itemName, momentOfItem, offerNow, playMs, type DareAsk, type FitContext } from './dares'
 import { momentMs, PHASES, WARN_MS } from './moments'
 import { EARNED_TITLES, flairSlot, readFlair, titleText } from './flair'
 import { SHOP } from './shop'
@@ -36,6 +39,8 @@ import { SHOP } from './shop'
 const migration = readFileSync(new URL('../../../supabase/migrations/20261223080000_hogbucks_boars.sql', import.meta.url), 'utf8')
 const shopSeed = readFileSync(new URL('../../../supabase/migrations/20261223010000_hogbucks_shop.sql', import.meta.url), 'utf8')
 const ITEMS: readonly ChaseItem[] = [...BOARS.map((b) => b.id), STAMPEDE_ID]
+/** A sender who can send anything: rich, long past the grace and the cooldown. */
+const SENDER: Omit<DareAsk, 'room'> = { name: 'Jack', takes: true, balance: 10_000, earned: 10_000, owed: 0, joinedAt: 0, daredAt: 0, now: 10_000_000 }
 
 describe('the boars on the tray', () => {
   it('match the database’s prices, kinds and active flags', () => {
@@ -89,6 +94,54 @@ describe('the boars on the tray', () => {
     expect(offerNow({ ...base, ftpTest: true })).toEqual([])
     expect(offerNow({ ...base, power: false }).some((i) => i.startsWith('boar-'))).toBe(false)
   })
+
+  it('need a real FTP, as does everything else paced by it; the tray says why', () => {
+    const base: FitContext = { control: 'slope', power: true, cadence: true, rickshaw: false, ftpTest: false }
+    const standIn = offerNow({ ...base, ftp: false })
+    for (const item of [...ITEMS, 'dare-bolt', 'dare-wall', 'counter-storm'] as const) expect(standIn, item).not.toContain(item)
+    // the headwind and the hitch pace from the step's target or the rider's own last two minutes, never the FTP
+    expect(standIn).toEqual(expect.arrayContaining(['dare-headwind', 'dare-hitch', 'dare-mosquito', 'dare-paparazzi', 'gift-tailwind']))
+    expect(offerNow({ ...base, ftp: true })).toEqual(expect.arrayContaining([...ITEMS, 'dare-bolt', 'dare-wall', 'counter-storm']))
+    const ask = (room: Partial<NonNullable<DareAsk['room']>>): DareAsk => ({ ...SENDER, room: { open: true, shield: null, offer: offerNow({ ...base, ftp: room.ftp }), line: [], mode: 'anytime', staked: true, ...room } })
+    expect(dareProblem('boar-wild', 100, ask({ ftp: false }))).toBe('Jack hasn’t set an FTP yet, so nothing paced by it.')
+    expect(dareProblem('dare-bolt', 50, ask({ ftp: false }))).toBe('Jack hasn’t set an FTP yet, so nothing paced by it.')
+    expect(dareProblem('dare-headwind', 50, ask({ ftp: false }))).toBeNull()
+    expect(dareProblem('boar-wild', 100, ask({}))).toBeNull()
+  })
+
+  it('never come in ERG on a trainer that only takes ERG (a chase hands it to Slope); Slope or no trainer is fine', () => {
+    const base: FitContext = { control: 'erg', power: true, cadence: true, rickshaw: false, ftpTest: false, sim: false }
+    expect(offerNow(base).some((i) => (ITEMS as readonly string[]).includes(i))).toBe(false)
+    // its ERG dares are still offered
+    expect(offerNow(base)).toContain('dare-bolt')
+    for (const c of ['slope', 'road', 'basic'] as const) expect(offerNow({ ...base, control: c })).toEqual(expect.arrayContaining([...ITEMS]))
+    const room = { open: true, shield: null, offer: offerNow(base), line: [], mode: 'anytime', staked: true, sim: false }
+    expect(dareProblem('boar-razor', 200, { ...SENDER, room })).toBe('Jack’s trainer can’t take a chase in ERG.')
+  })
+})
+
+describe('what the room hears of a chase', () => {
+  it('without power shared, only how it’s going, which a watcher’s track follows a step at a time', () => {
+    expect(chaseTrend(20, 18)).toBe('closing')
+    expect(chaseTrend(20, 20.2)).toBe('holding')
+    expect(chaseTrend(20, 22)).toBe('away')
+    expect(trendGap(20, 'closing')).toBe(18.5)
+    expect(trendGap(20, 'holding')).toBe(20)
+    expect(trendGap(29.5, 'away')).toBe(GAP_START_M)
+    // never drawn as caught from a trend alone (the rider's app says when it is)
+    expect(trendGap(2.5, 'closing')).toBe(2)
+    // a watcher's track fed from trends: closing a step a second from the start
+    const t = new ChaseTrack(0)
+    expect(t.last()).toBe(GAP_START_M)
+    for (let k = 1; k <= 4; k++) t.push(k * 1000, trendGap(t.last(), 'closing'))
+    expect(t.last()).toBe(GAP_START_M - 6)
+    expect(t.gapAt(4000)).toBe(GAP_START_M - 6)
+  })
+
+  it('in ERG, the warning says to shift down: the trainer goes to Slope', () => {
+    expect(SHIFT_DOWN).toMatch(/^Shift down/)
+    expect(SHIFT_DOWN).toContain('Slope')
+  })
 })
 
 describe('the chase', () => {
@@ -135,6 +188,17 @@ describe('the chase', () => {
     ride(sparse, 60, (t) => (t < 60 * (COVER_SHARE - 0.1) ? 225 : null))
     expect(sparse.verdict()).toBeNull()
     expect(new ChaseJudge('boar-wild', 250, 75).verdict()).toBeNull()
+  })
+
+  it('never closes on a rider who has stopped (no power, no cadence), however long: that’s the stop rule’s to call off', () => {
+    const j = new ChaseJudge('boar-wild', 250, 75)
+    for (let t = 0; t <= 20; t += 0.25) j.push(t, t < 5 ? 225 : 0, t < 5 ? 90 : 0)
+    expect(j.caught).toBeNull()
+    expect(j.gapM).toBeCloseTo(GAP_START_M, 0)
+    // spinning with no load is still pedalling: zero watts with cadence lets it close
+    const spin = new ChaseJudge('boar-wild', 250, 75)
+    for (let t = 0; t <= 20; t += 0.25) spin.push(t, 0, 80)
+    expect(spin.caught).not.toBeNull()
   })
 
   it('runs the Hogfather’s two legs, and a sibling a little faster', () => {
@@ -225,8 +289,11 @@ describe('names and words', () => {
 
 describe('the earned titles', () => {
   it('are the database’s never-for-sale rows, granted at 25 boars and 10 bolts, and read as titles friends see', () => {
-    for (const t of EARNED_TITLES) {
-      expect(migration).toContain(`('${t.id}', null, 'earned', null, false, true)`)
+    // the boars' two (social's Arsonist is its own migration's, in the same shape)
+    const ours = EARNED_TITLES.filter((t) => t.id === 'title-whisperer' || t.id === 'title-lightning')
+    expect(ours.map((t) => t.id)).toEqual(['title-whisperer', 'title-lightning'])
+    for (const t of ours) {
+      expect(migration).toContain(`('${t.id}', null, 'keep', null, false, false)`)
       expect(titleText(t.id)).toBe(t.text)
       expect(flairSlot(t.id)).toBe('title')
     }

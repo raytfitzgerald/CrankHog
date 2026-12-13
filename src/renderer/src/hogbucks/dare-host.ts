@@ -25,10 +25,11 @@
 // The heartbeat plays while it's close, and the chase's sounds and lines keep
 // quiet whenever the coach must be heard (`quiet`).
 import type { DareRoom } from '@core/community/watch'
-import { boarLabel, chaseCheer, chaseOverlay, chaseRoast, chaseWarnWords, chaseWords, ChaseJudge, ChaseTrack, isChaseItem, legAt, legEndS, OVERLAY_SPARE_MS, STAMPEDE_ID, type BoarTag, type ChaseItem, type ChaseState } from '@core/hogbucks/boars'
+import { SHIFT_DOWN, boarLabel, chaseCheer, chaseTrend, type ChaseTrend, chaseOverlay, chaseRoast, chaseWarnWords, chaseWords, ChaseJudge, ChaseTrack, isChaseItem, legAt, legEndS, OVERLAY_SPARE_MS, STAMPEDE_ID, type BoarTag, type ChaseItem, type ChaseState } from '@core/hogbucks/boars'
 import { scaledErgTarget, type OverlayShape, type TrainerController } from '@core/control/trainer-controller'
 import type { RideSession } from '@core/ride/session'
 import {
+  chaseFits,
   controlOf,
   deliberateWave,
   fitsStep,
@@ -142,7 +143,7 @@ export interface DareHostDeps {
     s:
       | { kind: 'dares'; dares: DareRoom }
       | { kind: 'dare'; id: string; item: string; from: string | null; double: boolean; phase: 'offer' | 'start' | 'pass' | 'fail' | 'void' | 'declined'; won?: number; crowd?: string[]; boar?: BoarTag | null; herd?: BoarTag[] }
-      | { kind: 'chase'; id: string; gap: number },
+      | { kind: 'chase'; id: string; gap?: number; trend?: ChaseTrend },
   ): void
   sound(s: WatchSound): void
   speak(text: string): void
@@ -159,6 +160,8 @@ export interface DareHostDeps {
   quiet?(): boolean
   /** A line shown in the banner without the coach saying it (while quiet). */
   show?(text: string): void
+  /** The rider shares their power with watchers (left out: yes); without it a chase's gap goes only as how it's going. */
+  sharesPower?(): boolean
   /** A workout cue or a safety line holds the banner: a dare's warning waits (it must be seen for its whole three seconds). */
   bannerHeld(): boolean
 }
@@ -214,6 +217,10 @@ export class DareHost {
   private leg = -1
   private beatAt = 0
   private toldGapAt = 0
+  private toldGap = 30
+  /** A real FTP, and a trainer that takes Slope, as of the last tick (the room hears both, for the tray's words). */
+  private ftpOk = true
+  private simOk = true
 
   constructor(private readonly deps: DareHostDeps) {}
 
@@ -417,7 +424,10 @@ export class DareHost {
       power: power !== null || live.power3s !== null,
       cadence: cadence !== null,
     })
-    const fit = { control, power: power !== null || live.power3s !== null, cadence: cadence !== null, rickshaw: !hogIsOut(), ftpTest }
+    // a real FTP (never the app's stand-in) for what's paced by it, and a trainer that takes Slope for a chase in ERG
+    this.ftpOk = athlete.ftpDefault !== true
+    this.simOk = controller?.takesSim !== false
+    const fit = { control, power: power !== null || live.power3s !== null, cadence: cadence !== null, rickshaw: !hogIsOut(), ftpTest, ftp: this.ftpOk, sim: this.simOk }
     const reason = shieldNow({
       movingS: ride.snapshot?.movingS ?? 0,
       ftpTest,
@@ -496,8 +506,9 @@ export class DareHost {
       const next = this.line[0]!
       const gift = next.item === 'gift-tailwind'
       const def = dareDef(next.item)
-      const fits = gift || next.item === 'counter-storm' ? control !== null && !ftpTest : isChaseItem(next.item) ? control !== null && fit.power && !ftpTest : !!def && dareFits(def, fit)
-      if (!fits) {
+      const fits = gift || next.item === 'counter-storm' ? control !== null && !ftpTest && (gift || fit.ftp) : isChaseItem(next.item) ? chaseFits(fit) : !!def && dareFits(def, fit)
+      // one that can never fit the rider's budget now (it was lowered under it) is called off, never left blocking the line
+      if (!fits || forcedS(next.item) > w.dareBudgetS) {
         this.line.shift()
         this.callOff(next)
       } else if (
@@ -573,7 +584,8 @@ export class DareHost {
     else if (chasing) {
       // the boar's own sound from the hedge (a piglet squeals, the Hogfather has his theme), and the coach's countdown
       if (!this.deps.quiet?.()) this.deps.sound(e.item === 'boar-piglet' ? 'squeal' : e.item === 'boar-father' ? 'theme' : 'snort')
-      this.say(chaseWarnWords(e.item as ChaseItem, e.boar ?? null, name, e.double))
+      // handing ERG to Slope: the gear they're in now is the one they'll push, so shift down first
+      this.say(`${chaseWarnWords(e.item as ChaseItem, e.boar ?? null, name, e.double)}${l.control === 'erg' && this.simOk ? ` ${SHIFT_DOWN}` : ''}`)
     } else this.deps.speak(warnWords(e.item, name, e.double))
     if (e.item === 'gift-tailwind') this.startEffort(l, now)
     // the database won't have it (it expired, the network, its row still busy when asked again): it can't count, so it
@@ -637,6 +649,7 @@ export class DareHost {
       this.leg = -1
       this.beatAt = 0
       this.toldGapAt = 0
+      this.toldGap = 30
       this.layLeg(l, now)
       if (!this.deps.quiet?.()) this.deps.sound('go')
       return
@@ -682,7 +695,8 @@ export class DareHost {
       for (let k = 0; k < 3; k++)
         if (now - l.at >= k * 1000 && !this.ticks.has(k)) {
           this.ticks.add(k)
-          this.deps.sound('tick')
+          // (the countdown keeps quiet while the coach must be heard; the banner counts down either way)
+          if (!this.deps.quiet?.()) this.deps.sound('tick')
         }
       if (now >= l.effortAt) this.startEffort(l, now, settling)
       return
@@ -718,15 +732,18 @@ export class DareHost {
     }
     if (isChaseItem(l.entry.item) && this.chase) {
       const t = (now - l.effortAt) / 1000
-      this.chase.push(t, power)
+      this.chase.push(t, power, cadence)
       const st = this.chase.state(t)
       l.chase = st
       l.words = chaseWords(st.paceW, st.gapM, l.entry.boar ?? l.entry.herd?.[0] ?? null)
       this.track?.push(now, st.gapM)
-      // the room hears the gap about once a second, for watchers' boars
+      // the room hears the gap about once a second, for watchers' boars; without power shared, only how it's going (the
+      // gap against the boar's known pace would give the rider's effort away)
       if (now - this.toldGapAt >= 1_000) {
         this.toldGapAt = now
-        this.deps.signal({ kind: 'chase', id: l.entry.id, gap: st.gapM })
+        if (this.deps.sharesPower?.() !== false) this.deps.signal({ kind: 'chase', id: l.entry.id, gap: st.gapM })
+        else this.deps.signal({ kind: 'chase', id: l.entry.id, trend: chaseTrend(this.toldGap, st.gapM) })
+        this.toldGap = st.gapM
       }
       // close behind: the heartbeat, once a second (latched with the red eyes, so never a flicker)
       if (st.red && now - this.beatAt >= 1_000 && !this.deps.quiet?.()) {
@@ -811,7 +828,8 @@ export class DareHost {
       this.deps.addMoment({ id: `${passed ? 'pass' : 'fail'}:${e.id}`, kind: passed ? 'pass' : 'fail', from: e.from, at: now, dare })
       this.deps.sound(passed ? 'coins' : 'lost')
     }
-    if (words) this.deps.note(words)
+    // (the call-off's words only show while the app keeps quiet)
+    if (words) this.tell(words)
     if (!tell) return
     const told = (r: { status: string; won: number; capped: boolean }) => {
       const won = r.won
@@ -915,7 +933,7 @@ export class DareHost {
     else this.overlay(null)
   }
 
-  /** A chase's line said in the coach's voice, or only shown while the app keeps quiet. */
+  /** A line said in the coach's voice, or only shown while the app keeps quiet. */
   private tell(text: string): void {
     if (this.deps.quiet?.() && this.deps.show) this.deps.show(text)
     else this.deps.note(text)
@@ -995,6 +1013,9 @@ export class DareHost {
       mode: w.dares,
       // the rider's own side of the bar for staked dares, as far as this app knows (the database checks the account's age)
       staked: (hogbucksStore.getState().me?.earned ?? DARE_SENDER_EARNED) >= DARE_SENDER_EARNED,
+      // said only when it stops something, so an older tray never sees a field it doesn't know for nothing
+      ...(this.ftpOk ? {} : { ftp: false }),
+      ...(this.simOk ? {} : { sim: false }),
     }
     const key = JSON.stringify(room)
     if (key !== this.roomKey) {

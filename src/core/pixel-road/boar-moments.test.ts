@@ -4,7 +4,7 @@ import { momentMs, type Moment, type MomentKind } from '../hogbucks/moments'
 import { resolveLook } from '../wardrobe'
 import { createWorld } from './biomes'
 import { allFrames, boarColours, boarFrames, RASHER } from './boar-art'
-import { boarShake, hogLooksAway } from './boar-moments'
+import { boarShake } from './boar-moments'
 import { pinkJersey } from './colour-rules'
 import { renderFrame, type SceneInput } from './frame'
 import { pixelLayout } from './layout'
@@ -157,9 +157,4 @@ describe('a chase on the road', () => {
     expect(shakes('wildboar', false)).toBe(0)
   })
 
-  it('turns Sir Loin away while a boar goes after a bacon decoy', () => {
-    expect(hogLooksAway({ list: [chase('decoy', 1)], now: AT + 1_000, still: false })).toBe(true)
-    expect(hogLooksAway({ list: [chase('decoy', 1)], now: AT + 100, still: false })).toBe(false)
-    expect(hogLooksAway({ list: [chase('wildboar', 1)], now: AT + 1_000, still: false })).toBe(false)
-  })
 })

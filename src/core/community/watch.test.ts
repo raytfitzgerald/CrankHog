@@ -375,4 +375,20 @@ describe('boar chases on the wire', () => {
     }
     expect(readSignal('chase', { id: U, gap: -3 }, 'room')).toBeNull()
   })
+  it('carries only how a chase is going when the rider keeps their power to themselves, and the tray’s two reasons', () => {
+    const sigs = [
+      { kind: 'chase' as const, id: U, trend: 'closing' as const },
+      { kind: 'dares' as const, dares: { open: true, shield: null, offer: ['dare-headwind'], line: [], pool: 0, herd: 0, ftp: false, sim: false } },
+    ]
+    for (const s of sigs) {
+      expect(RiderSignalSchema.safeParse(s).success).toBe(true)
+      const w = signalWire(s)
+      expect(readSignal(w.event, w.payload, 'room')).toEqual(s)
+    }
+    // the wire never carries both, and never neither
+    expect(signalWire({ kind: 'chase', id: U, trend: 'away' }).payload).toEqual({ id: U, trend: 'away' })
+    expect(readSignal('chase', { id: U, gap: 4, trend: 'away' }, 'room')).toEqual({ kind: 'chase', id: U, gap: 4 })
+    expect(readSignal('chase', { id: U }, 'room')).toBeNull()
+    expect(readSignal('chase', { id: U, trend: 'sideways' }, 'room')).toBeNull()
+  })
 })

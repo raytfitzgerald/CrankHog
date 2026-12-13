@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OverlayShape } from '@core/control/trainer-controller'
 import type { Moment } from '@core/hogbucks/moments'
-import { GAP_START_M, OVERLAY_SPARE_MS } from '@core/hogbucks/boars'
+import { GAP_START_M, OVERLAY_SPARE_MS, SHIFT_DOWN } from '@core/hogbucks/boars'
 
 const h = vi.hoisted(() => ({
   overlays: [] as (OverlayShape | null)[],
@@ -20,13 +20,21 @@ const h = vi.hoisted(() => ({
   banner: false,
   kind: 'free',
   quiet: false,
+  /** The rider's FTP is the app's stand-in (never set). */
+  ftpDefault: false,
+  /** The trainer takes Slope commands. */
+  takesSim: true,
+  sharesPower: true,
 }))
 vi.mock('../runtime/composition', () => ({
   getRuntime: () => ({
-    rides: { session: { kind: h.kind, currentState: h.state, options: { athlete: { ftpW: 250, maxHr: 190 } } } },
+    rides: { session: { kind: h.kind, currentState: h.state, options: { athlete: { ftpW: 250, maxHr: 190, ...(h.ftpDefault ? { ftpDefault: true } : {}) } } } },
     controller: {
       snapshot: { desired: { mode: h.desired, watts: h.watts }, guard: h.guard },
       currentSettings: { intensityPct: 100, ergOffsetW: 0 },
+      get takesSim() {
+        return h.takesSim
+      },
       setOverlay: (o: OverlayShape | null, ms = 0) => {
         h.overlays.push(o)
         h.forMs.push(ms)
@@ -77,6 +85,7 @@ let notes: string[] = []
 let said: string[] = []
 let ended: { outcome: string; won: number; boar?: unknown }[] = []
 let shown: string[] = []
+let sounds: string[] = []
 
 const host = () =>
   new DareHost({
@@ -85,7 +94,7 @@ const host = () =>
     addMoment: (m) => moments.push(m),
     endMoment: (id, at) => (moments = moments.map((m) => (m.id === id ? { ...m, endAt: at } : m))),
     signal: (s) => signals.push(s as never),
-    sound: () => undefined,
+    sound: (s) => void sounds.push(s),
     speak: (t) => said.push(t),
     note: (t) => notes.push(t),
     nameOf: () => 'Dana',
@@ -94,6 +103,7 @@ const host = () =>
     bannerHeld: () => h.banner,
     quiet: () => h.quiet,
     show: (t) => shown.push(t),
+    sharesPower: () => h.sharesPower,
   })
 
 /** Rides on for `ms`, ticking four times a second at `power` and `cadence`. */
@@ -118,6 +128,10 @@ beforeEach(() => {
   said = []
   ended = []
   shown = []
+  sounds = []
+  h.ftpDefault = false
+  h.takesSim = true
+  h.sharesPower = true
   h.forMs.length = h.overlays.length = h.gates.length = h.results.length = h.starts.length = 0
   h.desired = 'erg'
   h.kind = 'free'
@@ -142,7 +156,8 @@ describe('a boar chase', () => {
     const m = moments.find((x) => x.kind === 'wildboar')!
     expect(m.boar).toEqual({ size: 'wild', name: 'Gary' })
     expect(m.track).toBeDefined()
-    expect(said[0]).toBe('Gary the wild boar, from Dana, in 3… 2… 1.')
+    // in ERG, told to shift down: the trainer goes to Slope for it
+    expect(said[0]).toBe(`Gary the wild boar, from Dana, in 3… 2… 1. ${SHIFT_DOWN}`)
     expect(signals.some((s) => s.kind === 'dare' && s.phase === 'start' && (s as { boar?: unknown }).boar)).toBe(true)
     await ride(d, 3_000, 225)
     // ERG handed to Slope (90 % of FTP: 1.5 %) for the minute, ending by itself just after
@@ -193,6 +208,20 @@ describe('a boar chase', () => {
     expect(h.forMs.at(-1)).toBeGreaterThan(58_000)
   })
 
+  it('calls a chase off for safety when the rider stops, stakes back, and never lets the boar catch them', async () => {
+    const d = host()
+    d.heardDare(boar('bbbbbbbb-0000-4000-8000-000000000009'), Date.now())
+    await ride(d, 3_300, 225)
+    await ride(d, 4_000, 225)
+    // the rider stops dead: no power, no cadence (in trouble, or coasting)
+    await ride(d, 6_000, 0, 0)
+    await vi.advanceTimersByTimeAsync(10)
+    expect(moments.some((x) => x.kind === 'caught')).toBe(false)
+    expect(h.results.at(-1)).toEqual(['bbbbbbbb-0000-4000-8000-000000000009', 'boar:void'])
+    expect(view.shield?.reason).toBe('safety')
+    expect(h.overlays.at(-1)).toBeNull()
+  })
+
   it('leaves the trainer alone on Slope', async () => {
     h.desired = 'sim'
     const d = host()
@@ -232,6 +261,93 @@ describe('a boar chase', () => {
     await vi.advanceTimersByTimeAsync(10)
     expect(said).toHaveLength(0)
     expect(shown.at(-1)).toMatch(/100 Hogbucks to Dana\.$/)
+  })
+
+  it('never plays on a stand-in FTP: called off, stakes back, and the tray told why', async () => {
+    h.ftpDefault = true
+    const d = host()
+    d.tick(Date.now())
+    const room = signals.filter((s) => s.kind === 'dares').at(-1) as unknown as { dares: { ftp?: boolean; offer: string[] } }
+    expect(room.dares.ftp).toBe(false)
+    expect(room.dares.offer.some((i) => i.startsWith('boar-') || i === 'dare-bolt' || i === 'dare-wall' || i === 'counter-storm')).toBe(false)
+    expect(room.dares.offer).toContain('dare-headwind')
+    d.heardDare(boar('bbbbbbbb-0000-4000-8000-00000000000a'), Date.now())
+    await ride(d, 3_000, 225)
+    await vi.advanceTimersByTimeAsync(10)
+    expect(moments.some((x) => x.kind === 'wildboar')).toBe(false)
+    expect(h.overlays.filter((o) => o !== null)).toHaveLength(0)
+    expect(h.results).toEqual([['bbbbbbbb-0000-4000-8000-00000000000a', 'boar:void']])
+    expect(view.line).toHaveLength(0)
+  })
+
+  it('never plays in ERG on a trainer that only takes ERG; on Slope it does', async () => {
+    h.takesSim = false
+    const d = host()
+    d.tick(Date.now())
+    const room = signals.filter((s) => s.kind === 'dares').at(-1) as unknown as { dares: { sim?: boolean; offer: string[] } }
+    expect(room.dares.sim).toBe(false)
+    expect(room.dares.offer.some((i) => i.startsWith('boar-'))).toBe(false)
+    d.heardDare(boar('bbbbbbbb-0000-4000-8000-00000000000b'), Date.now())
+    await ride(d, 3_000, 225)
+    await vi.advanceTimersByTimeAsync(10)
+    expect(moments.some((x) => x.kind === 'wildboar')).toBe(false)
+    expect(h.overlays.filter((o) => o !== null)).toHaveLength(0)
+    expect(h.results.at(-1)).toEqual(['bbbbbbbb-0000-4000-8000-00000000000b', 'boar:void'])
+    // on Slope the trainer's left alone, so the same trainer takes a chase (and no shift-down line)
+    h.desired = 'sim'
+    const e = host()
+    e.heardDare(boar('bbbbbbbb-0000-4000-8000-00000000000c'), Date.now())
+    await ride(e, 4_000, 225)
+    expect(moments.some((x) => x.kind === 'wildboar')).toBe(true)
+    expect(said.at(-1)).not.toContain(SHIFT_DOWN)
+  })
+
+  it('is called off when the rider lowers their budget under it, never left blocking the line', async () => {
+    const d = host()
+    ;(settingsStore as unknown as { setState: (p: unknown) => void }).setState((st: { community: { watchers: object } }) => ({ community: { ...st.community, watchers: { ...st.community.watchers, dareBudgetS: 30 } } }))
+    d.heardDare(boar('bbbbbbbb-0000-4000-8000-00000000000d'), Date.now())
+    await ride(d, 1_000, 225)
+    await vi.advanceTimersByTimeAsync(10)
+    expect(h.results).toEqual([['bbbbbbbb-0000-4000-8000-00000000000d', 'boar:void']])
+    expect(view.line).toHaveLength(0)
+    expect(moments.some((x) => x.kind === 'wildboar')).toBe(false)
+  })
+
+  it('keeps the countdown’s ticks and its call-off lines quiet while the coach must be heard', async () => {
+    h.quiet = true
+    const d = host()
+    d.heardDare(boar('bbbbbbbb-0000-4000-8000-00000000000e'), Date.now())
+    await ride(d, 3_300, 225)
+    expect(view.live?.phase).toBe('effort')
+    expect(sounds.filter((s) => s === 'tick' || s === 'snort' || s === 'go')).toHaveLength(0)
+    await ride(d, 2_000, 225)
+    await ride(d, 6_000, 0, 0)
+    await vi.advanceTimersByTimeAsync(10)
+    expect(said).toHaveLength(0)
+    expect(notes).toHaveLength(0)
+    expect(shown.some((t) => /called off for safety/.test(t))).toBe(true)
+    // and with the coach free again, three ticks
+    h.quiet = false
+    sounds = []
+    const e = host()
+    e.heardDare(boar('bbbbbbbb-0000-4000-8000-00000000000f'), Date.now())
+    await ride(e, 3_300, 225)
+    expect(sounds.filter((s) => s === 'tick')).toHaveLength(3)
+  })
+
+  it('tells the room only how the chase is going when the rider doesn’t share their power', async () => {
+    h.sharesPower = false
+    const d = host()
+    d.heardDare(boar('bbbbbbbb-0000-4000-8000-000000000010'), Date.now())
+    await ride(d, 3_300, 225)
+    await ride(d, 4_000, 225)
+    // then falls off the boar's pace: it closes
+    await ride(d, 4_000, 120)
+    const told = signals.filter((s) => s.kind === 'chase') as unknown as { gap?: number; trend?: string }[]
+    expect(told.length).toBeGreaterThanOrEqual(6)
+    expect(told.every((s) => s.gap === undefined && s.trend !== undefined)).toBe(true)
+    expect(told.slice(0, 3).every((s) => s.trend === 'holding')).toBe(true)
+    expect(told.at(-1)!.trend).toBe('closing')
   })
 
   it('fails when the rider ends it early', async () => {

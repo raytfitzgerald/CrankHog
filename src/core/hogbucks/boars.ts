@@ -234,8 +234,10 @@ export interface ChaseState {
 /**
  * The chase on the rider's app, from readings about four times a second: each moves the boar at the speed its target
  * watts give on the flat and the rider at the speed their power gives on the same flat (the rider's weight, the
- * default bike), so the gap is what the rider's power decides. A missing reading leaves the gap where it was; a chase
- * with no power at all can't be judged (null: called off, stakes back). Caught the moment the gap closes.
+ * default bike), so the gap is what the rider's power decides. A missing reading leaves the gap where it was, and so
+ * does a rider who has stopped (no power and no cadence: in trouble, or coasting): the boar never closes on them while
+ * the dare host's stop rule decides, which calls the chase off with stakes back. Too few readings and it can't be judged
+ * (null: called off, stakes back). Caught the moment the gap closes.
  */
 export class ChaseJudge {
   private gap = GAP_START_M
@@ -259,14 +261,17 @@ export class ChaseJudge {
     return chaseEffortS(this.item)
   }
 
-  /** A reading `t` s into the effort (out of order or past the end, ignored). */
-  push(t: number, power: number | null): void {
+  /** A reading `t` s into the effort (out of order or past the end, ignored), with the cadence to tell a stop by. */
+  push(t: number, power: number | null, cadence: number | null = null): void {
     if (t < 0 || t > this.effortS + 0.5 || this.caughtAt !== null) return
     if (this.lastT !== null && t <= this.lastT) return
     const dt = this.lastT === null ? 0 : Math.min(2, t - this.lastT)
     this.lastT = t
     // missing is never a loss: the gap holds where it was until the next reading
     if (power === null || !Number.isFinite(power)) return
+    // nor is stopping: no power and no cadence holds the gap too (a stop in trouble, a coast), so it's never a catch
+    // while the stop rule decides
+    if (power <= 0 && (cadence === null || cadence <= 0)) return
     this.covered.add(Math.floor(t))
     const vRider = steadySpeedForPower(Math.max(0, power), 0, this.bike)
     const vBoar = steadySpeedForPower(paceShare(this.item, t, this.sibling) * this.ftpW, 0, this.bike)
@@ -336,6 +341,11 @@ export class ChaseTrack {
     this.m[this.head] = Math.max(0, gapM)
     this.head = (this.head + 1) % 16
     if (this.n < 16) this.n++
+  }
+
+  /** The last gap heard, m: GAP_START_M before any. */
+  last(): number {
+    return this.n === 0 ? GAP_START_M : this.m[(this.head + 15) % 16]!
   }
 
   /** The gap drawn at `now`, m: GAP_START_M before any sample. */
@@ -455,6 +465,19 @@ export function chaseWarnWords(item: ChaseItem, tag: BoarTag | null, from: strin
   const who = tag ? (tag.of ? `${tag.of}’s ${tag.rel ?? 'brother'} ${tag.name}` : boarLabel(tag)) : `A ${SIZE_WORDS[chaseSize(item)]}`
   return `${double ? 'Double dare: ' : ''}${who}, from ${from}, in 3… 2… 1.`
 }
+
+/** Said with a chase's warning when it hands ERG to Slope: the gear the rider's in now is the one Slope will ask them to turn. */
+export const SHIFT_DOWN = 'Shift down: the trainer goes to Slope for the chase.'
+
+/**
+ * How a chase is going, for watchers when the rider doesn't share their power (the gap against the boar's pace would
+ * give their effort away): closing, holding or pulling away over the last second.
+ */
+export type ChaseTrend = 'closing' | 'holding' | 'away'
+export const chaseTrend = (before: number, now: number): ChaseTrend => (now - before < -0.3 ? 'closing' : now - before > 0.3 ? 'away' : 'holding')
+
+/** What a watcher's track is fed from a trend alone: the gap it draws, moved a little each second the way the trend says. */
+export const trendGap = (last: number, trend: ChaseTrend): number => Math.max(2, Math.min(GAP_START_M, last + (trend === 'closing' ? -1.5 : trend === 'away' ? 1.5 : 0)))
 
 /** What the banner says to hold during a chase: the boar's watts, and how far back it is. */
 export function chaseWords(paceW: number, gapM: number, tag: BoarTag | null): string {

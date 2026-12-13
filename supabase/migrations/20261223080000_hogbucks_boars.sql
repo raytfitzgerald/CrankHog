@@ -46,12 +46,12 @@
 --   dares' settle gives the rider's stake back and pays nobody: a trigger on the
 --   row's settling (hogbucks_boar_herd_settle) gives every chip-in back and pays
 --   the split, whichever way it settled (a result, called off, expired), so the
---   chip-ins can never be stranded; what's paid either way is never more than
---   what's still in the pool (a watcher who deleted their account takes their
---   chip-in with them, so the stake scales down to the rest). A row deleted while
+--   chip-ins can never be stranded. A pool short of the stake (a watcher who
+--   deleted their account took their chip-in with them) plays for nothing, as a
+--   storm's does: called off, everything back. A row deleted while
 --   it's open (the rider's account gone) gives every chip-in back first
 --   (hogbucks_boar_herd_gone, which on its first firing takes the locks of
---   everyone in the rider's open dares at once, least first, so the per-row
+--   everyone else in the rider's open dares at once, least first, so the per-row
 --   refunds that follow, its own and the dares', never wait out of order).
 -- - Boars escaped and caught are worked out here from settled chases, never from
 --   the app's word (hogbucks_boar_counts: escaped counts every boar of a chase
@@ -61,13 +61,16 @@
 --   the rod sent back, read by the rider and, through hogbucks_card's own rule
 --   (shares rides, shows the card's meter, not held back), by friends; 25 boars
 --   escaped earns Boar Whisperer, 10 bolts grounded Lightning Rod: the coach and
---   profile shelves' earned-only titles (*_hogbucks_shop_coach.sql), price rows
---   never for sale (`earned`, not active, no price), owned the moment the
---   counts reach them (a trigger on any dare settling, hogbucks_boar_titles), so
---   hogbucks_owns and hogbucks_wear take them as they take a bought title.
+--   profile shelves' earned-only titles (*_hogbucks_shop_coach.sql), wired as
+--   social's Arsonist is: price rows never for sale (`keep`, not active, no
+--   price), owned the moment the counts reach them (a trigger on any dare
+--   settling, hogbucks_boar_titles), so hogbucks_owns and hogbucks_wear take
+--   them as they take a bought title.
 -- - As a ride ends, its chases make a highlight on the rider's crews' wires
 --   (hogbucks_boar_wire, kind `boars`: "Jack escaped Gary the razorback."),
---   counted from the rows themselves, once a ride.
+--   counted from the rows themselves, once a ride, and only for a rider who
+--   shares their rides and isn't held back (crew-mates who aren't friends read
+--   the wire), as the dares' highlight does (which leaves chases to this one).
 -- Run once over the schema; it can run again safely.
 
 -- the dares define the dare table, its settling and its rules: fail loudly without them
@@ -92,7 +95,7 @@ begin
       from pg_constraint c, regexp_matches(pg_get_constraintdef(c.oid), '''([a-z0-9_-]+)''', 'g') m
       where c.conrelid = 'public.hogbucks_prices'::regclass and c.conname = 'hogbucks_prices_kind_check'
     union select p.kind from public.hogbucks_prices p
-    union select unnest(array['boar', 'herd', 'earned'])
+    union select unnest(array['boar', 'herd'])
   ) x;
   alter table public.hogbucks_prices drop constraint if exists hogbucks_prices_kind_check;
   execute format('alter table public.hogbucks_prices add constraint hogbucks_prices_kind_check check (kind in (%s))', kinds);
@@ -120,12 +123,12 @@ insert into public.hogbucks_prices (item, price, kind, days, active, secret) val
   ('boar-stampede', 300, 'herd', null, true, false)
 on conflict (item) do nothing;
 
--- the earned-only titles (core/hogbucks/flair.ts EARNED_TITLES): never for sale, never on the list, only ever owned by
--- earning them (hogbucks_boar_titles)
+-- the earned-only titles (core/hogbucks/flair.ts EARNED_TITLES), as social's Arsonist: kept for good once owned, never
+-- for sale (not active, no price), only ever owned by earning them (hogbucks_boar_titles)
 insert into public.hogbucks_prices (item, price, kind, days, active, secret) values
-  ('title-whisperer', null, 'earned', null, false, true),
-  ('title-lightning', null, 'earned', null, false, true)
-on conflict (item) do nothing;
+  ('title-whisperer', null, 'keep', null, false, false),
+  ('title-lightning', null, 'keep', null, false, false)
+on conflict (item) do update set price = excluded.price, kind = excluded.kind, active = excluded.active, secret = excluded.secret;
 
 -- a rider's chases, for the names' memory and the trophy counts
 create index if not exists hogbucks_dares_boars on public.hogbucks_dares (rider, status) where item like 'boar-%';
@@ -223,8 +226,9 @@ begin
   if old.status = 'running' and new.status in ('passed', 'failed') then
     select array_agg(p.user_id order by p.at, p.user_id), array_agg(p.amount order by p.at, p.user_id), coalesce(sum(p.amount), 0) into ids, amts, pooled
       from public.hogbucks_dare_pool p where p.dare = new.id;
-    -- never more than is still in the pool: a watcher's account deleted took their chip-in with it
-    stake := least(new.stake, pooled);
+    -- a pool short of the stake (a watcher's account deleted took their chip-in) pays nothing: hogbucks_boar_result calls
+    -- it off first, so this never pays one whatever settled it
+    stake := case when pooled = new.stake then new.stake else 0 end;
     if new.status = 'passed' then
       rider_won := least(stake, greatest(0, 1500 - public.hogbucks_dare_won_today(new.rider)))::integer;
       capped := rider_won < stake;
@@ -277,8 +281,9 @@ create trigger hogbucks_boar_herd_settled
 
 /**
  * A dare row deleted while it's still open (only ever with its rider's account, which takes their rows with it). On its
- * first firing in the transaction, the locks of everyone in that rider's open dares and chases (senders, storm and
- * stampede watchers, the rider) are taken at once, least first (hogbucks_lock_all), so the refunds row by row after it
+ * first firing in the transaction, the locks of everyone else in that rider's open dares and chases (senders, storm and
+ * stampede watchers; never the rider, whose account is going and who is paid nothing back) are taken at once, least
+ * first (hogbucks_lock_all), so the refunds row by row after it
  * (a stampede's here, the rest in the dares' own hogbucks_dares_before_delete, which fires after this one) never take
  * a lock out of order. Then a stampede gives every watcher's chip-in back, before the pool's rows go with it. Errors
  * are never swallowed: a refund that fails stops the delete.
@@ -291,11 +296,10 @@ begin
   if current_setting('crankhog.boars_gone', true) is distinct from old.rider::text then
     perform public.hogbucks_lock_all((
       select array_agg(u) from (
-        select x.rider as u from public.hogbucks_dares x where x.rider = old.rider and x.status in ('pool', 'held', 'running')
-        union select x.sender from public.hogbucks_dares x where x.rider = old.rider and x.status in ('pool', 'held', 'running') and x.sender is not null
+        select x.sender as u from public.hogbucks_dares x where x.rider = old.rider and x.status in ('pool', 'held', 'running') and x.sender is not null
         union select p.user_id from public.hogbucks_dare_pool p join public.hogbucks_dares x on x.id = p.dare
           where x.rider = old.rider and x.status in ('pool', 'held', 'running')
-      ) parties));
+      ) parties where u <> old.rider));
     perform set_config('crankhog.boars_gone', old.rider::text, true);
   end if;
   if old.item = 'boar-stampede' then
@@ -353,11 +357,15 @@ begin
   end if;
 end $$;
 
-/** A chase, a bolt or a storm settling: the rider may have earned a title. */
+/** A chase, a bolt or a storm settling: the rider may have earned a title. It never fails the settle (as the Arsonist's). */
 create or replace function public.hogbucks_boar_titles_settled() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  perform public.hogbucks_boar_titles(new.rider);
+  begin
+    perform public.hogbucks_boar_titles(new.rider);
+  exception when others then
+    raise warning 'hogbucks boar titles for % failed: %', new.rider, sqlerrm;
+  end;
   return null;
 end $$;
 
@@ -449,7 +457,7 @@ begin
     raise exception 'One every two minutes from each of you.' using errcode = '54000';
   end if;
   -- one running and three waiting at most
-  if (select count(*) from public.hogbucks_dares x where x.rider = p_rider and x.status in ('held', 'running')) >= 4 then
+  if (select count(*) from public.hogbucks_dares x where x.rider = p_rider and x.status = 'held') >= 3 then
     raise exception '%''s queue is full.', taken.rider_name using errcode = 'P0001';
   end if;
   -- the forced effort of their dares and chases in any ten minutes, inside their budget
@@ -585,7 +593,7 @@ begin
        or public.hogbucks_wagerable(p_rider) < 300 then
       raise exception '% can''t cover this one.', taken.rider_name using errcode = 'P0001';
     end if;
-    if (select count(*) from public.hogbucks_dares x where x.rider = p_rider and x.status in ('held', 'running')) >= 4 then
+    if (select count(*) from public.hogbucks_dares x where x.rider = p_rider and x.status = 'held') >= 3 then
       raise exception '%''s queue is full.', taken.rider_name using errcode = 'P0001';
     end if;
     select coalesce(sum(x.effort_s), 0) into used from public.hogbucks_dares x
@@ -669,6 +677,11 @@ begin
       st := 'expired';
     elsif p_result = 'pass' and now() < d.ends_at - interval '1 second' then
       raise exception 'Too soon.' using errcode = 'P0001';
+    elsif coalesce((select sum(p.amount) from public.hogbucks_dare_pool p where p.dare = d.id), 0) <> d.stake then
+      -- a pool short of the stake (a watcher's account gone with their chip-in) plays for nothing, as a storm's: everything
+      -- back through the dares' settle, `void`
+      perform public.hogbucks_dare_settle(d.id, 'void', 'void');
+      st := 'void';
     else
       -- (what they owe is paid from their net once every row is in, in the trigger)
       perform public.hogbucks_dare_row(d.rider, 'stake_back', d.stake, 'back:' || d.id || ':' || d.rider, jsonb_build_object('dare', d.id, 'item', d.item), false);
@@ -707,10 +720,15 @@ begin
     raise exception 'not signed in' using errcode = '42501';
   end if;
   perform public.hogbucks_dares_tidy(me);
+  -- crew-mates who aren't friends read the wire: only for a rider who shares their rides and isn't held back
+  if not exists (select 1 from public.profiles pr where pr.user_id = me and pr.share_rides) or public.held_back('rider', me) then
+    return jsonb_build_object('told', false);
+  end if;
   select x.room into r from public.hogbucks_dares x
     where x.rider = me and x.item like 'boar-%' and x.settled_at > now() - interval '12 hours' and x.room is not null
     order by x.sent_at desc limit 1;
-  if r is null then
+  -- once a ride (its room): never again as more chases settle
+  if r is null or exists (select 1 from public.crew_posts cp where cp.author = me and cp.kind = 'boars' and cp.data ->> 'room' = r) then
     return jsonb_build_object('told', false);
   end if;
   select coalesce(jsonb_agg(b order by x.sent_at), '[]'::jsonb) into escaped

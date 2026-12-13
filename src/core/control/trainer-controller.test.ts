@@ -10,11 +10,13 @@ import {
   acknowledge,
   clampToRange,
   decide,
+  gradeForWatts,
   initialControllerState,
   markSent,
   markUnknown,
   scaleGrade,
   setDesired,
+  SIM_MASS_KG,
 } from './trainer-controller'
 
 const settings: ControllerSettings = { ...DEFAULT_CONTROLLER_SETTINGS, ergSoftStartS: 0 }
@@ -307,5 +309,68 @@ describe('TrainerController (stateful wrapper)', () => {
     expect(c.adjustIntensity(+5)).toBe(105)
     expect(c.adjustIntensity(-200)).toBe(50)
     expect(c.adjustIntensity(+500)).toBe(200)
+  })
+})
+
+describe('handing ERG to Slope (a boar chase)', () => {
+  /** What the trainer's sim physics asks at a grade (after slope scaling) and speed, W. */
+  const watts = (gradePct: number, v: number, s: ControllerSettings) => {
+    const th = Math.atan(gradePct / 100)
+    return v * ((s.sim.massKg ?? SIM_MASS_KG) * 9.80665 * (s.sim.crr + Math.sin(th)) + s.sim.cwKgPerM * v * v)
+  }
+  /** A controller in ERG at `w`, the rider at `v` m/s, ticking at 4 Hz; what it sends from `from` ms for `ms`. */
+  function chase(w: number, v: number, cfg: ControllerSettings, gradePct: number, hold = 3_000) {
+    const sent: { t: number; cmd: TrainerCommand }[] = []
+    const c = new TrainerController(cfg)
+    c.bind({ send: async (cmd: TrainerCommand) => void sent.push({ t: Date.now(), cmd }), powerRange: undefined } as never)
+    c.setDesired({ mode: 'erg', watts: w })
+    let t = 0
+    const tick = () => c.tick({ now: (t += 250), cadence: 90, power: w, hr: null, paused: false, speedMps: v })
+    for (let k = 0; k < 8; k++) tick()
+    c.setOverlay({ ergScale: 1, ergFloorW: 0, gradeAdd: 0, gradeFloor: -Infinity, levelScale: 1, levelAdd: 0, ergAs: { mode: 'sim', gradePct } }, 60_000)
+    const grades: { t: number; g: number; from: number }[] = []
+    const from = t
+    for (let k = 0; k < hold / 250; k++) {
+      tick()
+      const e = c.snapshot.effective
+      if (e.kind === 'sim') grades.push({ t: t - from, g: e.gradePct, from: c.snapshot.overlay?.fromGradePct ?? NaN })
+    }
+    return grades
+  }
+
+  it('starts from the grade that asks what ERG was asking at the rider’s speed, then eases to the chase’s', () => {
+    const cfg: ControllerSettings = { ...settings, slope: { uphillPct: 100, downhillPct: 50, limitPct: 20 } }
+    // 150 W of recovery at a virtual 40 km/h (11.1 m/s): level would ask far more
+    const g = chase(150, 11.1, cfg, 5)
+    expect(watts(g[0]!.g, 11.1, cfg) / 150).toBeGreaterThan(0.95)
+    expect(watts(g[0]!.g, 11.1, cfg) / 150).toBeLessThan(1.05)
+    expect(watts(0, 11.1, cfg)).toBeGreaterThan(250)
+    // it climbs over about two seconds, never jumping
+    for (let i = 1; i < g.length; i++) expect(g[i]!.g - g[i - 1]!.g).toBeLessThan(2.5)
+    // up to the chase's grade, never more than OVERLAY_GRADE_JUMP over where it started (the ride's grade, before scaling)
+    expect(g.at(-1)!.g).toBeCloseTo(scaleGrade(Math.min(5, g[0]!.from + 10), cfg.slope), 1)
+  })
+
+  it('carries on from the grade it’s on into the next leg, and starts at the easier of level and its own grade with no speed', () => {
+    const c = new TrainerController(settings)
+    c.setDesired({ mode: 'erg', watts: 200 })
+    c.tick({ now: 0, cadence: 90, power: 200, hr: null, paused: false, speedMps: null })
+    const shape = { ergScale: 1, ergFloorW: 0, gradeAdd: 0, gradeFloor: -Infinity, levelScale: 1, levelAdd: 0 }
+    c.setOverlay({ ...shape, ergAs: { mode: 'sim', gradePct: 4 } }, 30_000)
+    expect(c.snapshot.overlay?.fromGradePct).toBe(0)
+    c.tick({ now: 1_000, cadence: 90, power: 200, hr: null, paused: false, speedMps: null })
+    c.tick({ now: 2_000, cadence: 90, power: 200, hr: null, paused: false, speedMps: null })
+    c.setOverlay({ ...shape, ergAs: { mode: 'sim', gradePct: 1.5 } }, 60_000)
+    // half way up to 4 % (a second after its first command) as the second leg is laid: it starts there
+    expect(c.snapshot.overlay?.fromGradePct).toBeCloseTo(2, 1)
+  })
+
+  it('works the starting grade from the trainer’s own physics, through the rider’s slope scaling', () => {
+    const half: ControllerSettings = { ...settings, slope: { uphillPct: 50, downhillPct: 50, limitPct: 20 } }
+    const full: ControllerSettings = { ...settings, slope: { uphillPct: 100, downhillPct: 100, limitPct: 20 } }
+    const a = gradeForWatts(400, 8, full)!
+    expect(gradeForWatts(400, 8, half)).toBeCloseTo(a * 2, 5)
+    expect(gradeForWatts(400, null, full)).toBeNull()
+    expect(gradeForWatts(400, 0.5, full)).toBeNull()
   })
 })
