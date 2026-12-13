@@ -15,7 +15,10 @@ import { naturalHeight } from '../terrain'
 import { PhotoHead } from './photo-head'
 import { RiderRig, type Grip, type Kit } from './rider-rig'
 import { OverFtp } from '@core/pixel-road/extras'
+import type { Burst } from '@core/pixel-road/packs'
+import { anyPack, NO_PACKS, type RoadPacks } from '@core/hogbucks/road'
 import { Extras3D, extraIds, setParticleViewport } from './wardrobe/extras-3d/frame'
+import { RoadPacks3D, type PacksFrame, type PacksRoad } from './road-packs-3d'
 import type { ToonHead } from '../../../coach/toon/heads'
 
 // The riders on the 3D map: a MapLibre custom layer that draws a three.js
@@ -54,7 +57,14 @@ export interface RiderLayerRoad {
   deckAt: (m: number) => number
   /** The colour of the road's grade at `m`, as the map paints the stripes down its edges. */
   stripeAt: (m: number) => string
+  /** The road's grade at `m`, %, as the journey has it (for the road packs' fans on the steep bits). */
+  gradeAt?: (m: number) => number
+  /** Where the road tops out, m along it (for the road packs' bands). */
+  summits?: readonly number[]
 }
+
+/** The rider's own road packs (the shop's Your road), each frame; null (a friend's ride being watched) draws none. */
+export type RiderLayerPacks = () => { packs: RoadPacks; names: readonly string[]; bursts: readonly Burst[] } | null
 
 export interface RiderLayerFrame {
   rider: Placed
@@ -175,6 +185,7 @@ export function riderLayer(
   /** The coach's photo heads, for the coaches drawn from photos; the others ride in their kit's colours. */
   coachHeads: { personaId: string; heads: readonly ToonHead[] } | null = null,
   journey: RiderLayerRoad = { bridges: [], deckAt: () => 0, stripeAt: () => '#8d887c' },
+  packsNow: RiderLayerPacks = () => null,
 ) {
   let map: MapLibre | null = null
   let renderer: THREE.WebGLRenderer | null = null
@@ -223,10 +234,35 @@ export function riderLayer(
     }
   }
 
-  scene.add(new THREE.HemisphereLight('#dfeeff', '#56603f', 2.1))
+  const sky = new THREE.HemisphereLight('#dfeeff', '#56603f', 2.1)
+  scene.add(sky)
   const sun = new THREE.DirectionalLight('#fff4e0', 2.4)
   sun.position.set(-0.5, 1, 0.3)
   scene.add(sun)
+  // the light as the road packs set it: golden hour low and warm, the moon's hard and bare, weather dimmer
+  let lightFor = ''
+  const lightUp = (p: RoadPacks | null) => {
+    const k = !p ? 'day' : p.moon ? 'moon' : p.sunset ? 'golden' : (p.weather ?? 'day')
+    if (k === lightFor) return
+    lightFor = k
+    const L: Record<string, [string, string, number, string, number, [number, number, number]]> = {
+      day: ['#dfeeff', '#56603f', 2.1, '#fff4e0', 2.4, [-0.5, 1, 0.3]],
+      golden: ['#ffe2bc', '#5a4a36', 1.9, '#ffb874', 2.6, [-0.8, 0.35, 0.3]],
+      moon: ['#8a90a0', '#1c1e24', 0.8, '#ffffff', 3.2, [-0.6, 0.8, 0.2]],
+      snow: ['#e8eef6', '#8a9098', 2.3, '#f4f6ff', 1.5, [-0.5, 1, 0.3]],
+      rain: ['#b8c2d0', '#4a5048', 1.8, '#dfe6f0', 1.1, [-0.5, 1, 0.3]],
+      fog: ['#d8dce2', '#6a6e66', 2.0, '#f0f2f4', 1.2, [-0.5, 1, 0.3]],
+      sandstorm: ['#f2d4a4', '#6a5038', 1.9, '#ffd8a0', 1.5, [-0.5, 1, 0.3]],
+      meteors: ['#dfeeff', '#56603f', 2.1, '#fff4e0', 2.4, [-0.5, 1, 0.3]],
+    }
+    const [skyC, groundC, skyI, sunC, sunI, at] = L[k] ?? L.day!
+    sky.color.set(skyC)
+    sky.groundColor.set(groundC)
+    sky.intensity = skyI
+    sun.color.set(sunC)
+    sun.intensity = sunI
+    sun.position.set(...at)
+  }
 
   // the scenery: trees where the map has woods, instanced. Spruces (three stacked cones) up in the
   // mountains, broadleaves (a lumpy ball) lower down, each in its own green
@@ -322,6 +358,31 @@ export function riderLayer(
   const grounds = [new GroundDetail(groundSource, NEAR_GROUND), new GroundDetail(groundSource, FAR_GROUND), new GroundDetail(waterSource, NEAR_WATER), new GroundDetail(waterSource, FAR_WATER)]
   for (const g of grounds) groundScene.add(g.mesh)
 
+  // the rider's road packs, made the first time one is on (road-packs-3d.ts)
+  let packs3d: RoadPacks3D | null = null
+  let packsFrom: { lon: number; lat: number; ele: number } | null = null
+  const setPacksDown = () => (packsFrom = { ...anchor! })
+  const packsFrame: PacksFrame = { packs: NO_PACKS, names: [], bursts: [], rider: new THREE.Vector3(), camAt: new THREE.Vector3(), heading: 0, speedMps: 0, atM: 0, dir: 1, still: false, t: 0 }
+  // what the moon takes away: the trees and the town
+  const scenery: THREE.Object3D[] = [trunks, spruces, broadleaves, townRoofs, ...townWalls.map((w) => w.mesh)]
+  const packsRoad: PacksRoad = {
+    beside(m, side, out) {
+      if (!map || !anchor) return null
+      const h = (headingAt(points, m - 5, 10) * Math.PI) / 180
+      const [lon0, lat0] = pointAt(points, m)
+      // `side` m to the right of the way the road runs (east is +x, north +lat)
+      const lon = lon0 + (Math.cos(h) * side) / (M_PER_DEG * Math.cos((lat0 * Math.PI) / 180))
+      const lat = lat0 - (Math.sin(h) * side) / M_PER_DEG
+      const e = map.queryTerrainElevation([lon, lat])
+      // 0 is "not loaded yet", unless the road really is down by the sea (and has a height of its own by now)
+      if (e === null || e === undefined || (e === 0 && !(frame && frame.rider.ele !== 0 && nearSeaLevel(frame)))) return null
+      return local(lon, lat, e, out)
+    },
+    gradeAt: journey.gradeAt ?? (() => 0),
+    summits: journey.summits ?? [],
+    lengthM: points[points.length - 1]?.distM ?? 0,
+  }
+
   // taken off the map: a rig still being built is freed as soon as it's done
   let removed = false
   RiderRig.create(kits.rider, kits.look)
@@ -359,6 +420,10 @@ export function riderLayer(
         frame: () => frame,
         anchor: () => anchor,
         map: () => map,
+        // the road packs' view of the road (a summit can be added to look at the band)
+        packsRoad: () => packsRoad,
+        packs: () => packs3d,
+        camera,
       },
     })
 
@@ -741,6 +806,8 @@ export function riderLayer(
       for (const b of bridgesBuilt) b.dispose()
       riderExtras?.dispose()
       riderExtras = null
+      packs3d?.dispose()
+      packs3d = null
       rider?.dispose()
       coach?.dispose()
       rider = coach = null
@@ -764,6 +831,7 @@ export function riderLayer(
         const was = anchor
         anchor = { lon: r.lon, lat: r.lat, ele: r.ele }
         treesAtM = -Infinity
+        packs3d?.again()
         // the road the rider has ridden, which their trail follows, moves over with everything else
         if (was)
           riderExtras?.rebase((p) => {
@@ -776,7 +844,10 @@ export function riderLayer(
       if (now > groundCheckAt) {
         groundCheckAt = Infinity
         // set down again on the ground as it now is: the trees, and the buildings with them
-        if (groundMoved()) treesAtM = -Infinity
+        if (groundMoved()) {
+          treesAtM = -Infinity
+          packs3d?.again()
+        }
       }
       if (Math.abs(frame.atM - treesAtM) > TREES_EVERY_M || now > treesAgainAt) growTrees(frame)
       else if (now > townCheckAt) {
@@ -814,6 +885,37 @@ export function riderLayer(
         g.setEye(camAt)
         g.tick(now / 1000)
       }
+      // the rider's own road packs: scenery only, nothing on the road, nothing physical
+      const input = packsNow()
+      const on = input && anyPack(input.packs) ? input : null
+      lightUp(on?.packs ?? null)
+      if (on && !packs3d) {
+        packs3d = new RoadPacks3D(packsRoad)
+        scene.add(packs3d.placed, packs3d.free)
+      }
+      if (packs3d) {
+        packs3d.placed.visible = packs3d.free.visible = !!on
+        if (on) {
+          // one frame object, filled in again each frame
+          const pf = packsFrame
+          pf.packs = on.packs
+          pf.names = on.names
+          pf.bursts = on.bursts
+          pf.rider.copy(at)
+          pf.camAt.copy(camAt)
+          pf.heading = r.heading
+          pf.speedMps = r.speedMps
+          pf.atM = frame.atM
+          pf.dir = frame.dir
+          pf.still = reducedMotion()
+          pf.t = now / 1000
+          packs3d.update(pf, setPacksDown)
+          if (packsFrom) local(packsFrom.lon, packsFrom.lat, packsFrom.ele, packs3d.placed.position)
+        } else packs3d.moon = false
+      }
+      // on the moon: no trees, no town, none of the ground's green detail (the photos go grey in TileMap)
+      const moon = !!packs3d?.moon && !!on
+      for (const m of scenery) m.visible = !moon
       if (coachFace && coach?.root.visible && frame.coach) coachFace.update(now, frame.coach.cadence, camAt)
       coachTag = null
       if (coach?.root.visible && frame.coach && map) {
@@ -825,7 +927,7 @@ export function riderLayer(
           coachTag = { x: ((tagClip.x / tagClip.w + 1) / 2) * c.clientWidth, y: ((1 - tagClip.y / tagClip.w) / 2) * c.clientHeight }
         }
       }
-      renderer.render(groundScene, camera)
+      if (!moon) renderer.render(groundScene, camera)
       setParticleViewport(renderer.getDrawingBufferSize(drawing).y)
       renderer.render(scene, camera)
       riderExtras?.drawPasses(renderer, scene, camera)

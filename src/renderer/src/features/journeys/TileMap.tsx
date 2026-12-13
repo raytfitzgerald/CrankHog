@@ -33,6 +33,9 @@ import { removeMap } from './remove-map'
 import { carvedTerrainTiles } from './terrain'
 import { tileBox, type Box } from './rider/features'
 import { riderLayer, type Placed } from './rider/rider-layer'
+import { courseSummits } from '@core/hogbucks/road'
+import { burstsNow, crowdNames, roadPacksNow, useRoadPacks } from '../../hogbucks/road'
+import { applyPacksToMap, packLook, packSky } from './road-packs-map'
 import type { Grip, Kit } from './rider/rider-rig'
 
 // The journey on a real map (MapLibre): OpenFreeMap's streets, towns and
@@ -490,6 +493,13 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
     watchedRef.current = watched
   }, [watched])
   const points = course.route.points
+  // the rider's own road packs (never on a friend's ride being watched): the map's sky and photos here, the rest in the
+  // riders' layer
+  const allPacks = useRoadPacks()
+  const packs = watched ? null : allPacks
+  const look = packLook(packs)
+  const golden = !!packs?.sunset && !packs.moon
+  const summits = useMemo(() => courseSummits(course.route.profile), [course])
   // whether sharp aerial photos have come in where the rider is: the boxes of the fine tiles that arrived from any
   // service but the global mosaic (a service that has no photo somewhere sends none, see the ch-photo protocol)
   const sharpTiles = useRef<Box[]>([])
@@ -571,16 +581,7 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
           if (from && HIDDEN_UP_CLOSE.has(from)) map.setLayerZoomRange(l.id, l.minzoom ?? 0, 16.5)
         }
       }
-      if (tilt)
-        map.setSky({
-          'sky-color': '#7fb4e8',
-          'horizon-color': '#dce9f3',
-          'fog-color': '#e4ecf1',
-          'sky-horizon-blend': 0.6,
-          'horizon-fog-blend': 0.7,
-          'fog-ground-blend': 1,
-          'atmosphere-blend': 0,
-        })
+      if (tilt) map.setSky(packSky(null))
       setReady((n) => n + 1)
     })
     dot.current = new Marker({ element: dotElement() }).setLngLat([tick.lon, tick.lat]).addTo(map)
@@ -603,6 +604,15 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
     // the dot's first position only places the camera; later ones are the effects' business
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [theme, tilt])
+
+  // the sky and photos as the road packs have them, once the map's style is in (and again when it's made anew)
+  useEffect(() => {
+    const map = loaded()
+    if (!map || !ready || !tilt) return
+    applyPacksToMap(map, packs)
+    // `look` stands for `packs` here: the map only changes when the look does
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, tilt, look])
 
   // the road, graded, at full detail; its bridges apart, which the 3D view leaves to their decks up close
   const road = useMemo<Lines>(() => {
@@ -748,7 +758,23 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
     const deckAt = (m: number) => sampleAt(course.route.profile, m).ele * CHASE_EXAGGERATION
     const grades = GRADE_CLASSES.map((_, i) => rgb(cssVar(`--color-grade-${i}`), '#8d887c'))
     const stripeAt = (m: number) => grades[gradeClass(sampleAt(course.route.profile, m).gradePct)] ?? '#8d887c'
-    const riders = riderLayer(points, kits(watchedRef.current?.look), toon && personaId ? { personaId, heads: toon.heads } : null, { bridges: course.bridges, deckAt, stripeAt })
+    const gradeAt = (m: number) => sampleAt(course.route.profile, m).gradePct
+    const packsNow = { packs: roadPacksNow(), names: crowdNames(), bursts: burstsNow() }
+    const riders = riderLayer(
+      points,
+      kits(watchedRef.current?.look),
+      toon && personaId ? { personaId, heads: toon.heads } : null,
+      { bridges: course.bridges, deckAt, stripeAt, gradeAt, summits },
+      // the rider's own road packs each frame; none on a friend's ride being watched
+      () => {
+        if (watchedRef.current) return null
+        // one object, filled in again each frame
+        packsNow.packs = roadPacksNow()
+        packsNow.names = crowdNames()
+        packsNow.bursts = burstsNow()
+        return packsNow
+      },
+    )
     // the way in: from wherever the camera is (the journey overview, say) down to behind the rider. Its eye comes
     // down through the heights evenly (by ratio, so the last metres don't rush), and its gaze settles on the rider
     // early, so they're in the picture as the camera arrives
@@ -1003,6 +1029,15 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
   return (
     <div className={cn('relative w-full', fill && 'h-full')} style={fill ? undefined : { height }}>
       <div ref={box} className={cn('journey-tiles size-full overflow-hidden bg-panel-2', !fill && 'rounded-xl')} data-testid="journey-tiles" data-third-person={chase || undefined} />
+      {/* golden hour (a road pack): warm light over the whole scene, as the Pixel Road's palette warms its own; it tints, never hides */}
+      {chase && golden && (
+        <div
+          className={cn('pointer-events-none absolute inset-0', !fill && 'rounded-xl')}
+          style={{ background: 'linear-gradient(to bottom, rgb(255 168 88 / 0.3), rgb(255 196 128 / 0.14) 55%, rgb(255 214 160 / 0.1))', mixBlendMode: 'multiply' }}
+          data-testid="golden-hour"
+          aria-hidden
+        />
+      )}
       {chase && (
         <div
           ref={tag}

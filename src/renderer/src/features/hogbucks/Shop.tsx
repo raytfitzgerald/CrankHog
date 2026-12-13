@@ -18,6 +18,8 @@ import { cn } from '../../ui/cn'
 import { useNow } from '../../ui/useNow'
 import { PixelScene } from '../wardrobe/pixel'
 import { HogAmount, HogCoin } from './HogCoin'
+import { RoadPreview } from './RoadPreview'
+import { UseOnRides } from './YourRoad'
 
 // The shop (You → Shop): silly things for Hogbucks, shelf by shelf. Nothing in
 // it makes anyone faster. A price you can't pay says how far you have to go,
@@ -112,7 +114,15 @@ function useTryOn(item: ShopItem) {
 
 function ItemArt({ item, big = false }: { item: ShopItem; big?: boolean }) {
   const look = useTryOn(item)
+  const rider = useWardrobe((s) => s.look)
   const Icon = ICONS[item.shelf]
+  // a road pack: the rider climbing to a summit with it on, the whole sky in the dialog
+  if (item.shelf === 'road')
+    return big ? (
+      <RoadPreview id={item.id} look={rider} artW={240} scale={2} rows={[8, 212]} animate className="mx-auto h-auto max-w-full" />
+    ) : (
+      <RoadPreview id={item.id} look={rider} artW={200} rows={[24, 200]} className="mx-auto h-24 w-auto" />
+    )
   // the rider on the Pixel Road in it, close in: the scene draws the extras (a hat, a pet) the bare sprite leaves out
   if (look) return <PixelScene look={look} night={0} crop={SHOP_CROP} scale={big ? 4 : 2} animate={big} className="mx-auto" />
   return item.kind === 'burn' ? <Flame className={cn('mx-auto text-warn', big ? 'size-16' : 'size-10')} aria-hidden /> : <Icon className={cn('mx-auto text-ink-faint', big ? 'size-16' : 'size-10')} aria-hidden />
@@ -226,6 +236,7 @@ function ItemDialog({ item, onClose }: { item: ShopItem; onClose: () => void }) 
                   : 'Yours for good.'}
         </p>
       )}
+      {mine && item.shelf === 'road' && <UseOnRides id={item.id} />}
       {said && <p className="mt-2 text-sm font-semibold">{said}</p>}
     </Dialog>
   )
