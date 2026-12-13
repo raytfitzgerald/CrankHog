@@ -95,7 +95,7 @@ export function garminTiles(i: TileInput, units: UnitSystem, speed: SpeedSystem)
   add('Calories', x.kcal ? `${round(x.kcal)} kcal` : null)
   add('Climbing', i.climbM !== null && i.climbM > 0 ? formatElevation(i.climbM, units) : null, x.lossM ? `${formatElevation(x.lossM, units)} down` : null)
   add('Steps', x.steps ? round(x.steps) : null)
-  add('Training Effect', i.trainingEffect ? `${i.trainingEffect.aerobic.toFixed(1)} aerobic` : null, i.trainingEffect?.anaerobic != null ? `${i.trainingEffect.anaerobic.toFixed(1)} anaerobic` : null)
+  add('Training Effect', i.trainingEffect ? i.trainingEffect.aerobic.toFixed(1) : null, i.trainingEffect ? `aerobic${i.trainingEffect.anaerobic != null ? `, ${i.trainingEffect.anaerobic.toFixed(1)} anaerobic` : ''}` : null)
   add('Garmin load', i.garminLoad !== null && i.garminLoad > 0 ? round(i.garminLoad) : null)
   // running dynamics
   add('Ground contact', x.gct ? `${Math.round(x.gct)} ms` : null, x.gctBal ? `${x.gctBal.toFixed(1)} % left` : null)

@@ -104,7 +104,7 @@ describe('a Garmin activity’s page', () => {
     await screen.findByTestId('garmin-activity')
     expect(screen.getByText(/Garmin Forerunner 965/)).toBeTruthy()
     const tiles = screen.getByTestId('garmin-tiles').textContent!
-    expect(tiles).toMatch(/Training Effect3\.4 aerobic0\.8 anaerobic/)
+    expect(tiles).toMatch(/Training Effect3\.4aerobic, 0\.8 anaerobic/)
     expect(tiles).toMatch(/Cadence172 spm/)
     expect(tiles).toMatch(/Calories812 kcal/)
     expect(tiles).not.toMatch(/36\.85/)
@@ -134,11 +134,11 @@ describe('a Garmin activity’s page', () => {
     const zones = await screen.findByTestId('garmin-zones')
     expect(screen.getByText(/zones Hogbucks pays by \(threshold 175 bpm\)/)).toBeTruthy()
     // a run pays by the threshold lifted 5 bpm: 130 is Zone 1 and 172 Zone 4
-    expect(zones.textContent).toMatch(/Z1 Recovery.*30:00 50%/)
-    expect(zones.textContent).toMatch(/Z4 SubThreshold.*30:00 50%/)
+    expect(zones.textContent).toMatch(/Z1 <142.*30:00 50%/)
+    expect(zones.textContent).toMatch(/Z4 165–174.*30:00 50%/)
     // once the FIT file's read, Garmin's own zones are a tap away
-    fireEvent.click(await screen.findByRole('radio', { name: 'Garmin' }))
-    await waitFor(() => expect(screen.getByTestId('garmin-zones').textContent).toMatch(/Zone 3 140–16320:00 33%/))
+    fireEvent.click(await screen.findByRole('radio', { name: 'Garmin’s' }))
+    await waitFor(() => expect(screen.getByTestId('garmin-zones').textContent).toMatch(/Z3 140–16320:00 33%/))
   })
 
   it('says so when it’s offline, and still shows the numbers', async () => {
@@ -165,5 +165,13 @@ describe('a Garmin activity’s page', () => {
     const laps = await screen.findByTestId('garmin-laps')
     await waitFor(() => expect(within(laps).getAllByRole('row')).toHaveLength(4))
     expect(asked).toContain('garmin/detail/70.fit.json.gz')
+  })
+
+  it('asks for a threshold heart rate when there’s nothing to hang the zones on', async () => {
+    hogbucksStore.setState({ payZones: null })
+    blobs.set('garmin/detail/77.fit.json.gz', { ...fitFile, zones: [] })
+    await db().activities.put(run)
+    render(<GarminActivityPage />)
+    expect((await screen.findByTestId('garmin-zones-need')).textContent).toMatch(/Settings → Athlete & FTP/)
   })
 })

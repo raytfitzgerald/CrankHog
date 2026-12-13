@@ -41,7 +41,7 @@ describe('the tiles', () => {
       Calories: '812 kcal',
       Climbing: '80 m | 78 m down',
       Steps: '10,320',
-      'Training Effect': '3.4 aerobic | 0.8 anaerobic',
+      'Training Effect': '3.4 | aerobic, 0.8 anaerobic',
       'Garmin load': '143',
       'Ground contact': '251 ms | 49.6 % left',
       'Vertical oscillation': '8.5 cm | 7.9 % ratio',

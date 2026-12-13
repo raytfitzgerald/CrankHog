@@ -105,7 +105,7 @@ export function ActivityView({ a, detail }: { a: OtherActivity; detail: GarminDe
           {detail.problem === 'offline' ? 'The charts and map come from your account: they’ll show once you’re online.' : 'The charts and map couldn’t be read just now. Try again later.'}
         </p>
       )}
-      {!a.garmin?.files && <p className="mt-4 text-sm text-ink-faint">Garmin sent this one without its second-by-second detail, so there are no charts or map. Activities from before CrankHog read them in full have only their summary.</p>}
+      {a.source === 'garmin' && !a.garmin?.files && <p className="mt-4 text-sm text-ink-faint">Garmin sent this one without its second-by-second detail, so there are no charts or map. Activities from before CrankHog read them in full have only their summary.</p>}
       {detail?.streams && <ActivityCharts g={detail.streams} fit={detail.fit} a={a} group={group} />}
       {detail?.streams && <ActivityMap g={detail.streams} a={a} />}
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
@@ -182,7 +182,7 @@ function ActivityCharts({ g, fit, a, group }: { g: GarminStreams; fit: GarminFit
                   axis({ show: i === panels.length - 1, values: (_u, vals) => vals.map((v) => formatDuration(v)) }),
                   axis({ size: 48, ...(p.pace ? { values: (_u: uPlot, vals: number[]) => vals.map((v) => paceClock(v)) } : {}) }),
                 ],
-                series: [{ value: (_u, v) => (v == null ? '' : formatDuration(v)) }, line(p.label, p.colorVar, { wash: p.wash, ...(p.pace ? { value: (_u: uPlot, v: number | null) => (v == null ? '' : paceClock(v)) } : {}) })],
+                series: [{ label: 'Time', value: (_u, v) => (v == null ? '' : formatDuration(v)) }, line(p.label, p.colorVar, { wash: p.wash, ...(p.pace ? { value: (_u: uPlot, v: number | null) => (v == null ? '' : paceClock(v)) } : {}) })],
                 legend: { show: true, live: true },
                 cursor: { sync: { key: SYNC_KEY }, points: { size: 8 } },
               })}
@@ -302,33 +302,47 @@ function ActivityZones({ a, group, fit }: { a: OtherActivity; group: SportGroup;
   const garmin = fit?.zones.find((z) => z.hrS && z.hrS.some((x) => x > 0)) ?? null
   const [view, setView] = useState<'ours' | 'garmin'>('ours')
   const riderLthr = athlete ? lthrFor(athlete) : null
-  const lthr = pay ? lthrForWorkout({ group, icuLthr: a.icuLthr ?? null }, pay.lthr, pay.source) : riderLthr
+  // a run's zones sit a little higher, as Hogbucks pays them (lthrForWorkout)
+  const lthr = pay ? lthrForWorkout({ group, icuLthr: a.icuLthr ?? null }, pay.lthr, pay.source) : riderLthr ? lthrForWorkout({ group, icuLthr: null }, riderLthr, 'set') : null
   const seconds = hist && lthr ? hrHistZones(hist, (bpm) => (zoneFor(bpm, FRIEL_HR_LTHR, lthr)?.id ?? 1) - 1, FRIEL_HR_LTHR.zones.length) : null
-  const ours = seconds && lthr ? FRIEL_HR_LTHR.zones.map((z, i) => ({ label: `${z.short} ${z.name}`, range: bpmRange(z.lo, z.hi, lthr), s: seconds![i] ?? 0 })) : null
+  const ours = seconds && lthr ? FRIEL_HR_LTHR.zones.map((z, i) => ({ label: z.short, title: z.name, range: bpmRange(z.lo, z.hi, lthr), s: seconds![i] ?? 0 })) : null
   const theirs = garmin?.hrS
     ? garmin.hrS
-        .map((s, i) => ({ label: i === 0 ? 'Under Zone 1' : `Zone ${i}`, range: garminRange(garmin.hrTop, i), s }))
+        .map((s, i) => ({ label: i === 0 ? 'Under Z1' : `Z${i}`, title: i === 0 ? 'Under Zone 1' : `Zone ${i}`, range: garminRange(garmin.hrTop, i), s }))
         .filter((r, i) => i > 0 || r.s > 0)
     : null
   const shown = view === 'garmin' && theirs ? theirs : (ours ?? theirs)
-  if (!shown) return null
+  if (!shown) {
+    // the seconds are here, but no threshold to hang the zones on
+    if (!hist) return null
+    return (
+      <Card>
+        <CardHeader title="Time in heart-rate zones" />
+        <CardBody>
+          <p className="text-sm text-ink-dim" data-testid="garmin-zones-need">
+            Set your threshold or max heart rate in Settings → Athlete &amp; FTP to see the time this spent in each of your zones, to the second.
+          </p>
+        </CardBody>
+      </Card>
+    )
+  }
   const total = shown.reduce((x, r) => x + r.s, 0) || 1
   const which = shown === theirs ? 'garmin' : 'ours'
   return (
     <Card>
       <CardHeader
         title="Time in heart-rate zones"
-        subtitle={which === 'ours' ? `To the second, in the zones Hogbucks pays by (threshold ${lthr} bpm)` : 'As your Garmin counted it, in its own zones'}
-        actions={ours && theirs ? <Segmented ariaLabel="Zones" value={view} onChange={setView} options={[{ value: 'ours', label: 'Hogbucks' }, { value: 'garmin', label: 'Garmin' }]} /> : undefined}
+        subtitle={which === 'garmin' ? 'As your Garmin counted it, in its own zones' : pay ? `To the second, in the zones Hogbucks pays by (threshold ${lthr} bpm)` : `To the second, in your heart-rate zones (threshold ${lthr} bpm)`}
+        actions={ours && theirs ? <Segmented ariaLabel="Zones" value={view} onChange={setView} options={[{ value: 'ours', label: 'Yours' }, { value: 'garmin', label: 'Garmin’s' }]} /> : undefined}
       />
       <CardBody className="space-y-2" data-testid="garmin-zones">
         {shown.map((r, i) => (
           <div key={r.label} className="flex items-center gap-3 text-sm">
-            <div className="w-40 shrink-0 text-ink-dim">
+            <div className="w-32 shrink-0 text-ink-dim" title={r.title}>
               {r.label} <span className="tabular text-[11px] text-ink-faint">{r.range}</span>
             </div>
             <div className="h-3 flex-1 rounded-full bg-panel-3">
-              <div className="h-3 rounded-full" style={{ width: `${(r.s / total) * 100}%`, background: zoneVar(which === 'garmin' ? Math.max(0, i - (theirs && theirs[0]?.label === 'Under Zone 1' ? 1 : 0)) : i) }} />
+              <div className="h-3 rounded-full" style={{ width: `${(r.s / total) * 100}%`, background: zoneVar(which === 'garmin' ? Math.max(0, i - (theirs && theirs[0]?.label === 'Under Z1' ? 1 : 0)) : i) }} />
             </div>
             <div className="tabular w-24 text-right">
               {formatDuration(r.s)} <span className="text-ink-faint">{Math.round((r.s / total) * 100)}%</span>
