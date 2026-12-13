@@ -68,6 +68,9 @@ vi.mock('./client', () => ({
       return earn(kind, key, ...(rest as []))
     },
     ftp: async () => ({ paid: 0 }),
+    // the shop's (hogbucks/shop.ts): read once a launch, for the wardrobe's bought items
+    owned: async () => [],
+    prices: async () => [],
     ledger: async () => {
       calls.push('ledger')
       return []

@@ -298,6 +298,16 @@ const swatches = <S extends 'jersey' | 'pants'>(slot: S): WardrobeItem<S>[] =>
     return { id, slot, name, look, unlock, swatch: true as const }
   })
 
+// The Hogbucks shop's shelf (core/hogbucks/shop.ts, Ray's picks): bought, never earned, and kept apart from the
+// minutes ladder, which is never sold. Each is opened by the shop item that names it (`wardrobe`), at its price.
+const bought = (price: number): Unlock => ({ kind: 'bought', price })
+const shopExtra = <S extends ExtraSlot>(slot: S, kind: LookOf<S>['kind'], label: string, price: number, blurb: string): WardrobeItem<S> => ({
+  ...item(slot, kind, label, { kind } as LookOf<S>, bought(price)),
+  blurb,
+})
+
+const shop: AnyItem[] = [shopExtra('hat', 'googly', 'Googly eyes', 300, 'Stuck on the helmet. They roll around on every bump.')]
+
 export const CATALOG: readonly AnyItem[] = [
   ...helmets,
   ...jerseys,
@@ -316,6 +326,7 @@ export const CATALOG: readonly AnyItem[] = [
   ...pets,
   ...auras,
   ...brainrot,
+  ...shop,
 ]
 
 export function itemsFor<S extends Slot>(slot: S): WardrobeItem<S>[] {

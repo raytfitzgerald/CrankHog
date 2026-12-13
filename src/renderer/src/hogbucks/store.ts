@@ -3,6 +3,7 @@
 // and the zones pay uses. Empty while signed out.
 import { createStore, useStore } from 'zustand'
 import type { HogbucksMe, LedgerRow } from '@cloud/hogbucks'
+import type { Owned } from '@core/hogbucks/shop'
 import type { HrZones, PayZones } from '@core/hogbucks/zones'
 
 export interface HogbucksState {
@@ -13,11 +14,14 @@ export interface HogbucksState {
   /** The zones pay uses now, and the best the rider's numbers give (they differ while a lower LTHR waits). */
   payZones: PayZones | null
   bestZones: HrZones | null
+  /** What the rider owns from the shop, and the database's prices (item → Hogbucks, null for any amount). */
+  owned: Owned[]
+  prices: Map<string, number | null> | null
   loaded: boolean
   error: string | null
 }
 
-export const EMPTY: HogbucksState = { me: null, ledger: [], more: false, payZones: null, bestZones: null, loaded: false, error: null }
+export const EMPTY: HogbucksState = { me: null, ledger: [], more: false, payZones: null, bestZones: null, owned: [], prices: null, loaded: false, error: null }
 
 export const hogbucksStore = createStore<HogbucksState>(() => ({ ...EMPTY }))
 

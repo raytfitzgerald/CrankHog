@@ -11,6 +11,16 @@ type Draw = (g: Pen, m: Moment, grow: number) => void
 const descending = (m: Moment): boolean => !m.preview && m.gradePct <= -2
 
 export const HATS: Readonly<Record<Exclude<HatKind, 'none'>, Draw>> = {
+  // the Hogbucks shop's googly eyes, stuck on the helmet's front: the pupils roll with every bump and settle when still
+  googly(g, m) {
+    const roll = m.still ? 0 : Math.sin(m.t * 1.7) * (m.moving || m.preview ? 0.7 : 0.2)
+    g.use('front')
+    g.disc(10.4, -38.6, 1.5, C.white)
+    g.disc(13.2, -37.2, 1.7, C.white)
+    g.use('fx')
+    g.dot(Math.round(10.6 + roll), -38, C.ink)
+    g.dot(Math.round(13.6 + roll), Math.round(-36.8 + Math.abs(roll) * 0.6), C.ink)
+  },
   cappuccino(g, m) {
     g.use('front')
     g.art(ART.cup, CUP, 9, -37, 5, 8)

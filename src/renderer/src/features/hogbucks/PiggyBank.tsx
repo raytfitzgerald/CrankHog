@@ -4,6 +4,7 @@ import { HeartPulse, Info } from 'lucide-react'
 import type { LedgerRow } from '@cloud/hogbucks'
 import { hogState, utcDay } from '@core/hogbucks/hungry'
 import { refWorkout } from '@core/hogbucks/plan'
+import { shopItem } from '@core/hogbucks/shop'
 import { hogbucks, nextRank } from '@core/hogbucks/ranks'
 import { ZONE_SHORT } from '@core/hogbucks/rates'
 import { lowerWaitsUntil, ZONE_SOURCE_WORDS, wantsBirthday } from '@core/hogbucks/zones'
@@ -294,6 +295,12 @@ function rowWords(r: LedgerRow, names: Map<string, string>): string {
       return 'The hungry hog gave it back (a workout turned up)'
     case 'adjust':
       return 'A correction'
+    case 'buy': {
+      const item = typeof r.detail?.item === 'string' ? r.detail.item : ''
+      return `Bought ${shopItem(item)?.name ?? 'something in the shop'}`
+    }
+    case 'burn':
+      return 'Set on fire on the burn pile'
   }
 }
 

@@ -32,6 +32,8 @@ export interface UnlockInput {
   otherMinutes?: number
   /** Which minutes the ladder counts (MINUTES_FROM unless a test says otherwise). */
   minutesFrom?: 'rides' | 'all'
+  /** Wardrobe items bought with Hogbucks (the `bought` unlock), as the database says. */
+  bought?: ReadonlySet<string>
 }
 
 export interface Progress {
@@ -150,13 +152,16 @@ export function computeUnlocks(input: UnlockInput): Unlocks {
         return at(solo[u.id], SOLO_TARGET[u.id])
       case 'secret':
         return { open: input.secrets.includes(u.id), progress: null }
+      case 'bought':
+        // decided per item, below
+        return { open: false, progress: null }
     }
   }
 
   const unlocked = new Set<string>()
   const progress: Record<string, Progress> = {}
   for (const item of CATALOG) {
-    const s = standing(item.unlock)
+    const s = item.unlock.kind === 'bought' ? { open: input.bought?.has(item.id) ?? false, progress: null } : standing(item.unlock)
     if (s.open) unlocked.add(item.id)
     else if (s.progress) progress[item.id] = s.progress
   }

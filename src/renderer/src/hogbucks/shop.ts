@@ -1,0 +1,50 @@
+// The shop from the page: what the rider owns, the database's prices, buying,
+// spending a use and the burn pile. Every purchase goes through the database
+// (it refuses below zero), then the piggy bank and the list are read again.
+import { readPrices, SHOP } from '@core/hogbucks/shop'
+import { hogbucksCloud } from './client'
+import { refreshLedger } from './earn-pass'
+import { hogbucksStore } from './store'
+
+/** What the rider owns and the prices, read again. */
+export async function refreshShop(): Promise<void> {
+  const [owned, prices] = await Promise.all([hogbucksCloud.owned().catch(() => null), hogbucksCloud.prices().catch(() => null)])
+  hogbucksStore.setState({ ...(owned ? { owned } : {}), ...(prices ? { prices: readPrices(prices) } : {}) })
+}
+
+async function after(): Promise<void> {
+  const me = await hogbucksCloud.me().catch(() => null)
+  if (me) hogbucksStore.setState({ me })
+  await Promise.all([refreshShop(), refreshLedger()])
+}
+
+/**
+ * Buys one of `item`, once for this tap (`key`: the same key again, a retry, buys nothing more); throws the database's
+ * words (how far to go, already yours) when it won't.
+ */
+export async function buyItem(item: string, key: string): Promise<void> {
+  await hogbucksCloud.buy(item, key)
+  await after()
+}
+
+/** Spends one use of `item`, when there is one, once for this occasion (`key`: a retry spends nothing more). */
+export async function useItem(item: string, key: string): Promise<boolean> {
+  const used = await hogbucksCloud.use(item, key).catch(() => false)
+  if (used) await refreshShop()
+  return used
+}
+
+/** Sets `amount` on fire, once for this tap (`key`). */
+export async function burnHogbucks(amount: number, key: string): Promise<void> {
+  await hogbucksCloud.burn(amount, key)
+  await after()
+}
+
+/** A fresh key for a tap that spends: the database buys once per key. */
+export const tapKey = (): string => crypto.randomUUID()
+
+/** The wardrobe items the rider has bought (core/wardrobe's `bought` unlock). */
+export function boughtWardrobe(owned: readonly { item: string }[]): Set<string> {
+  const ids = new Set(owned.map((o) => o.item))
+  return new Set(SHOP.filter((i) => i.kind === 'wear' && i.wardrobe && ids.has(i.id)).map((i) => i.wardrobe!))
+}

@@ -8,6 +8,35 @@ import type { Item3 } from './frame'
 import { back, bird, helmetUp, box, breath, C, canvasTex, dragon, FIRE, flag, hash, head, lay, mat, mesh, noteSprite, onBike, Particles, retaper, rod, soft, sphere, strapAcross, sword, taper, TAU, textSprite, v, type V3, world } from './kit'
 
 export const ITEMS: Record<string, Item3> = {
+  // ---- the Hogbucks shop (core/hogbucks/shop.ts) ----
+  'hat.googly': { build(k) {
+    // two googly eyes stuck on the helmet's front, over the brow; the pupils roll with the bumps and settle when still
+    const e = k.eyes
+    const g = new THREE.Group()
+    const white = mat('#f4f4f0', { rough: 0.35 })
+    const black = mat('#1b1d22', { rough: 0.6 })
+    const pupils: THREE.Mesh[] = []
+    for (const d of [-1, 1]) {
+      // out on the shell over the brow: the helmet stands well proud of the eyes there
+      const at: [number, number, number] = [d * 0.036, e.y + 0.06, e.z + 0.06]
+      const eye = sphere(0.024, white, at, [1, 1, 0.45], 16)
+      const pupil = mesh(new THREE.CircleGeometry(0.011, 16), black, [at[0], at[1], at[2] + 0.012])
+      pupils.push(pupil)
+      g.add(eye, pupil)
+    }
+    return {
+      objs: head(k, g),
+      update(t) {
+        const r = k.ride
+        const roll = r.still ? 0 : (r.moving || r.preview ? 0.009 : 0.003)
+        pupils.forEach((p, i) => {
+          const a = t * 6.5 + i * 1.3
+          p.position.x = (i === 0 ? -0.036 : 0.036) + Math.sin(a) * roll
+          p.position.y = e.y + 0.06 - Math.abs(Math.cos(a)) * roll * 0.6
+        })
+      },
+    }
+  } },
   // ---- the brainrot set (a secret: core/rot/trigger.ts) ----
   'hat.cappuccino': { build(k) {
     const g = new THREE.Group()

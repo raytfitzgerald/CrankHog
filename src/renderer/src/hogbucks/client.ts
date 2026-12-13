@@ -1,6 +1,7 @@
 // The page's Hogbucks calls, over the community channel (src/cloud/hogbucks.ts
 // does the work, in main on the Mac and in the page on the web and iPhone).
 import type { EarnResult, HogbucksCard, HogbucksMe, LedgerRow, PaidRef } from '@cloud/hogbucks'
+import type { Owned } from '@core/hogbucks/shop'
 import type { CommunityOp } from '@shared/ipc/contract'
 import { bridge } from '../platform/bridge'
 
@@ -17,4 +18,9 @@ export const hogbucksCloud = {
   earn: (kind: 'db:rides' | 'db:activities', key: string, zoneS: number[], basis: string, lthr: number) => call<EarnResult>({ op: 'hogbucksEarn', kind, key, zoneS, basis, lthr }),
   ftp: (key: string) => call<{ paid: number; from?: number; to?: number; reason?: string }>({ op: 'hogbucksFtp', key }),
   card: (userId: string) => call<HogbucksCard | null>({ op: 'hogbucksCard', userId }),
+  prices: () => call<{ item: string; price: number | null }[]>({ op: 'hogbucksPrices' }),
+  owned: () => call<Owned[]>({ op: 'hogbucksOwned' }),
+  buy: (item: string, key: string) => call<{ price: number; balance: number }>({ op: 'hogbucksBuy', item, key }),
+  use: (item: string, key: string) => call<boolean>({ op: 'hogbucksUse', item, key }),
+  burn: (amount: number, key: string) => call<{ balance: number }>({ op: 'hogbucksBurn', amount, key }),
 }
