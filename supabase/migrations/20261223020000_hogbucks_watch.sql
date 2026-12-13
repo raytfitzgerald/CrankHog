@@ -118,9 +118,22 @@ end $$;
 
 -- The tray's prices ---------------------------------------------------------------------------
 
-alter table public.hogbucks_prices drop constraint if exists hogbucks_prices_kind_check;
-alter table public.hogbucks_prices add constraint hogbucks_prices_kind_check
-  check (kind in ('wear', 'keep', 'use', 'timed', 'burn', 'gift', 'prank', 'tip', 'shave'));
+-- rebuilt as what it already allows, the kinds already in use, and this migration's own, so a re-run never drops a later migration's kinds
+do $$
+declare
+  kinds text;
+begin
+  select string_agg(quote_literal(k), ', ' order by k) into kinds from (
+    select m[1] as k
+      from pg_constraint c, regexp_matches(pg_get_constraintdef(c.oid), '''([a-z0-9_-]+)''', 'g') m
+      where c.conrelid = 'public.hogbucks_prices'::regclass and c.conname = 'hogbucks_prices_kind_check'
+    union select p.kind from public.hogbucks_prices p
+    union select unnest(array['wear', 'keep', 'use', 'timed', 'burn', 'gift', 'prank', 'tip', 'shave'])
+  ) x;
+  alter table public.hogbucks_prices drop constraint if exists hogbucks_prices_kind_check;
+  execute format('alter table public.hogbucks_prices add constraint hogbucks_prices_kind_check check (kind in (%s))', kinds);
+end
+$$;
 
 -- `active`: on the tray (drawn and working, core/hogbucks/tray.ts `ready`; a test keeps them the same). The mustache's
 -- `days` is how long it stays. The shave is the rider's to buy, while they have a mustache.
@@ -139,9 +152,22 @@ insert into public.hogbucks_prices (item, price, kind, days, active, secret) val
   ('mustache-shave', 300, 'shave', null, true, false)
 on conflict (item) do nothing;
 
-alter table public.hogbucks_ledger drop constraint if exists hogbucks_ledger_kind_check;
-alter table public.hogbucks_ledger add constraint hogbucks_ledger_kind_check
-  check (kind in ('earn', 'clawback', 'floor', 'repay', 'ftp', 'hungry', 'fed', 'adjust', 'buy', 'burn', 'send', 'tip'));
+-- rebuilt as what it already allows, the kinds already in use, and this migration's own, so a re-run never drops a later migration's kinds
+do $$
+declare
+  kinds text;
+begin
+  select string_agg(quote_literal(k), ', ' order by k) into kinds from (
+    select m[1] as k
+      from pg_constraint c, regexp_matches(pg_get_constraintdef(c.oid), '''([a-z0-9_-]+)''', 'g') m
+      where c.conrelid = 'public.hogbucks_ledger'::regclass and c.conname = 'hogbucks_ledger_kind_check'
+    union select l.kind from public.hogbucks_ledger l
+    union select unnest(array['earn', 'clawback', 'floor', 'repay', 'ftp', 'hungry', 'fed', 'adjust', 'buy', 'burn', 'send', 'tip'])
+  ) x;
+  alter table public.hogbucks_ledger drop constraint if exists hogbucks_ledger_kind_check;
+  execute format('alter table public.hogbucks_ledger add constraint hogbucks_ledger_kind_check check (kind in (%s))', kinds);
+end
+$$;
 
 -- a watcher's sends of the last day, for the pace and the daily count; a rider's tips, for the day's cap and what
 -- they may wager
