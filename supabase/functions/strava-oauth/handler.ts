@@ -10,8 +10,9 @@
 // - The web and iPhone apps have no main process to keep a token safe in, so a
 //   rider signed in to CrankHog there connects through their account, as
 //   Garmin Connect works (supabase/functions/garmin-oauth): POST { op: 'start'
-//   | 'finish' | 'disconnect' | 'upload' | 'uploadStatus' } with the CrankHog
-//   session in Authorization (any origin may ask, CORS being open for these,
+//   | 'finish' | 'disconnect' | 'uploadStatus' }, and POST /upload with the
+//   ride's file as multipart/form-data, with the CrankHog session in
+//   Authorization (checked before an upload's body is read) (any origin may ask, CORS being open for these,
 //   since the session is the key). Start answers with Strava's consent page;
 //   GET /callback is where Strava sends the browser back: the code is swapped
 //   for tokens, parked in Vault under the sign-in (never sent to an app), and
@@ -75,7 +76,8 @@ const TOKEN = /^[A-Za-z0-9._-]{1,200}$/
 const MAX_BODY = 2_000
 /** A FIT file in base64. A six-hour ride's file is about a megabyte; Strava takes up to 25 MB, we take 8 MB. */
 const MAX_FIT_BYTES = 8_000_000
-const MAX_UPLOAD_BODY = Math.ceil((MAX_FIT_BYTES * 4) / 3) + 20_000
+/** An upload's whole body: the file and a few short fields, as multipart/form-data. */
+const MAX_UPLOAD_BODY = MAX_FIT_BYTES + 64_000
 /** Refresh an access token this close to its end (Strava's last six hours; it hands back the same one with over an hour left). */
 const REFRESH_EARLY_S = 30 * 60
 /** How long a call to Strava may take in the account path: well inside a refresh's turn (REFRESH_LOCK_S), so a slow one never outlives it. */
@@ -108,8 +110,12 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   if (req.method !== 'POST') return json(405, { message: 'POST only' })
   const { app } = deps
   if (!app) return json(503, { message: 'CrankHog’s Strava app isn’t set up on this server' })
-  const text = await readCapped(req, MAX_UPLOAD_BODY)
-  if (text === null) return json(413, { message: 'Too big' })
+  // a ride's file: the rider's session is checked before any of it is read
+  if (path.endsWith('/upload')) return uploadRequest(req, deps)
+  // everything else is a few short fields
+  const raw = await readCapped(req, MAX_BODY)
+  if (raw === null) return json(413, { message: 'Too big' })
+  const text = new TextDecoder().decode(raw)
   let body: unknown
   try {
     body = JSON.parse(text)
@@ -118,11 +124,9 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   }
   if (!isPlain(body)) return json(400, { message: 'Bad request' })
   if (body.op === 'exchange' || body.op === 'refresh' || body.op === 'revoke') {
-    if (text.length > MAX_BODY) return json(413, { message: 'Too big' })
     const op = macOp(body)
     return op ? passThrough(op, app, deps) : json(400, { message: 'Bad request' })
   }
-  if (body.op !== 'upload' && text.length > MAX_BODY) return json(413, { message: 'Too big' })
   return accountOp(req, body, deps)
 }
 
@@ -173,15 +177,20 @@ function tokensOnly(r: unknown): Record<string, unknown> {
 
 // The web and iPhone apps: through the rider's CrankHog account ------------------------------------------
 
-const ACCOUNT_OPS = new Set(['start', 'finish', 'disconnect', 'upload', 'uploadStatus'])
+const ACCOUNT_OPS = new Set(['start', 'finish', 'disconnect', 'uploadStatus'])
 
-async function accountOp(req: Request, body: Record<string, unknown>, deps: Deps): Promise<Response> {
-  const { app, db } = deps
-  if (typeof body.op !== 'string' || !ACCOUNT_OPS.has(body.op)) return json(400, { message: 'Bad request' })
+/** The CrankHog rider whose session the request carries, or the answer to give: the account path not set up here, or no session. */
+async function riderOf(req: Request, { app, db }: Deps): Promise<string | Response> {
   if (!db || !app?.callbackUrl) return json(503, { message: 'Connecting Strava through a CrankHog account isn’t set up on this server' })
   const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1]
   const user = jwt ? await db.user(jwt).catch(() => null) : null
-  if (!user) return json(401, { message: 'Sign in to CrankHog first' })
+  return user ?? json(401, { message: 'Sign in to CrankHog first' })
+}
+
+async function accountOp(req: Request, body: Record<string, unknown>, deps: Deps): Promise<Response> {
+  if (typeof body.op !== 'string' || !ACCOUNT_OPS.has(body.op)) return json(400, { message: 'Bad request' })
+  const user = await riderOf(req, deps)
+  if (typeof user !== 'string') return user
   try {
     if (body.op === 'start') {
       const url = await start(user, body.client, deps)
@@ -189,7 +198,6 @@ async function accountOp(req: Request, body: Record<string, unknown>, deps: Deps
     }
     if (body.op === 'finish') return await finish(user, body.claim, deps)
     if (body.op === 'disconnect') return json(200, await disconnect(user, deps))
-    if (body.op === 'upload') return await upload(user, body, deps)
     if (body.op === 'uploadStatus') return await uploadStatus(user, body.id, deps)
   } catch {
     return json(502, { message: 'Strava or the database didn’t answer' })
@@ -281,13 +289,41 @@ const EXTERNAL_ID = /^[A-Za-z0-9._:-]{1,140}$/
 const UPLOAD_ID = /^\d{1,20}$/
 
 /** Sends a ride's FIT file to the rider's Strava as a virtual ride; answers with Strava's upload status. */
-async function upload(user: string, body: Record<string, unknown>, deps: Deps): Promise<Response> {
-  const { fit, fileName, name, description, externalId } = body
-  if (typeof fit !== 'string' || typeof fileName !== 'string' || fileName.length > 400 || typeof externalId !== 'string' || !EXTERNAL_ID.test(externalId))
+/**
+ * POST /upload: multipart/form-data with the ride's `file` and its `name`, `description` and `externalId`. The
+ * rider's session is checked first; only then is the body read, at most MAX_UPLOAD_BODY of it.
+ */
+async function uploadRequest(req: Request, deps: Deps): Promise<Response> {
+  const user = await riderOf(req, deps)
+  if (typeof user !== 'string') return user
+  const type = req.headers.get('content-type') ?? ''
+  if (!/^multipart\/form-data;/i.test(type)) return json(400, { message: 'Bad request' })
+  const raw = await readCapped(req, MAX_UPLOAD_BODY)
+  if (raw === null) return json(413, { message: 'That ride’s file is too big for Strava from here' })
+  let form: FormData
+  try {
+    form = await new Response(raw, { headers: { 'content-type': type } }).formData()
+  } catch {
     return json(400, { message: 'Bad request' })
-  if (typeof name !== 'string' || name.length > 255 || (description !== undefined && (typeof description !== 'string' || description.length > 5000))) return json(400, { message: 'Bad request' })
-  const bytes = fromBase64(fit)
-  if (!bytes || bytes.byteLength < 12 || bytes.byteLength > MAX_FIT_BYTES) return json(400, { message: 'That isn’t a FIT file CrankHog can send' })
+  }
+  const file = form.get('file')
+  const field = (k: string) => {
+    const v = form.get(k)
+    return typeof v === 'string' ? v : undefined
+  }
+  if (!file || typeof file === 'string') return json(400, { message: 'Bad request' })
+  try {
+    return await upload(user, { bytes: new Uint8Array(await file.arrayBuffer()), fileName: field('fileName') ?? file.name, name: field('name'), description: field('description'), externalId: field('externalId') }, deps)
+  } catch {
+    return json(502, { message: 'Strava or the database didn’t answer' })
+  }
+}
+
+async function upload(user: string, u: { bytes: Uint8Array<ArrayBuffer>; fileName: string; name?: string; description?: string; externalId?: string }, deps: Deps): Promise<Response> {
+  const { bytes, fileName, name, description, externalId } = u
+  if (fileName.length > 400 || typeof externalId !== 'string' || !EXTERNAL_ID.test(externalId)) return json(400, { message: 'Bad request' })
+  if (typeof name !== 'string' || name.length > 255 || (description !== undefined && description.length > 5000)) return json(400, { message: 'Bad request' })
+  if (bytes.byteLength < 12 || bytes.byteLength > MAX_FIT_BYTES) return json(400, { message: 'That isn’t a FIT file CrankHog can send' })
   // a FIT file says so in its header: bytes 8–11 are ".FIT"
   if (String.fromCharCode(...bytes.subarray(8, 12)) !== '.FIT') return json(400, { message: 'That isn’t a FIT file CrankHog can send' })
   const { db, urls = STRAVA_URLS } = deps
@@ -565,10 +601,10 @@ function redirect(location: string): Response {
 }
 
 /** The request's body, or null past `max` bytes (by its length, and as it comes: never read whole first). */
-async function readCapped(req: Request, max: number): Promise<string | null> {
+async function readCapped(req: Request, max: number): Promise<Uint8Array<ArrayBuffer> | null> {
   const length = Number(req.headers.get('content-length') ?? NaN)
   if (Number.isFinite(length) && length > max) return null
-  if (!req.body) return ''
+  if (!req.body) return new Uint8Array(0)
   const reader = req.body.getReader()
   const chunks: Uint8Array[] = []
   let n = 0
@@ -588,19 +624,7 @@ async function readCapped(req: Request, max: number): Promise<string | null> {
     all.set(c, at)
     at += c.byteLength
   }
-  return new TextDecoder().decode(all)
-}
-
-function fromBase64(s: string): Uint8Array<ArrayBuffer> | null {
-  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(s)) return null
-  try {
-    const bin = atob(s)
-    const out = new Uint8Array(bin.length)
-    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i)
-    return out
-  } catch {
-    return null
-  }
+  return all
 }
 
 const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')

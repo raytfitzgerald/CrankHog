@@ -5,6 +5,7 @@ import { StravaAccountError } from '@cloud/strava'
 import { WebUploadQueue, type WebUploadDeps, type WebUploadItem } from './web-uploads'
 
 const entry = { rideId: 'ride-1', provider: 'strava' as const, fitPath: 'Downloads/ride.fit', fileName: 'ride.fit', name: 'Morning ride', description: 'In CrankHog' }
+const FIT = new Uint8Array([14, 0, 0, 0, 0, 0, 0, 0, 0x2e, 0x46, 0x49, 0x54])
 const state = (over: Partial<StravaUploadState> = {}): StravaUploadState => ({ id: '9001', status: 'Your activity is still being processed.', error: null, activityId: null, ...over })
 
 function setup(over: Partial<WebUploadDeps> & { saved?: WebUploadItem[] } = {}) {
@@ -19,7 +20,7 @@ function setup(over: Partial<WebUploadDeps> & { saved?: WebUploadItem[] } = {}) 
     save: (items) => {
       saved = items.map((i) => ({ ...i }))
     },
-    readFit: async () => 'Rklu',
+    readFit: async () => FIT,
     sent: (i) => sent.push(i.id),
     upload: async (u) => (uploads.push(u), state()),
     uploadStatus: async (id) => (looks.push(id), state({ status: 'Your activity is ready.', activityId: '555' })),
@@ -40,7 +41,7 @@ describe('WebUploadQueue', () => {
     const s = setup()
     s.q.enqueue(entry)
     await s.q.run()
-    expect(s.uploads).toEqual([{ fit: 'Rklu', fileName: 'ride.fit', name: 'Morning ride', description: 'In CrankHog', externalId: 'freegaz-ride-1' }])
+    expect(s.uploads).toEqual([{ fit: FIT, fileName: 'ride.fit', name: 'Morning ride', description: 'In CrankHog', externalId: 'freegaz-ride-1' }])
     expect(s.looks).toEqual(['9001'])
     const [item] = s.q.list()
     expect(item).toMatchObject({ id: 'strava:ride-1', status: 'done', activityId: '555', attempts: 1 })
@@ -166,7 +167,7 @@ describe('WebUploadQueue', () => {
 
   it('tries a failed ride again from the start when asked', async () => {
     let fail = true
-    const s = setup({ readFit: async () => (fail ? null : 'Rklu') })
+    const s = setup({ readFit: async () => (fail ? null : FIT) })
     s.q.enqueue(entry)
     await s.q.run()
     expect(s.q.list()[0]!.status).toBe('error')

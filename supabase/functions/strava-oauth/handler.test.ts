@@ -58,7 +58,6 @@ function fitBytes(n = 40): Uint8Array {
   b.set([0x2e, 0x46, 0x49, 0x54], 8)
   return b
 }
-const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b))
 
 describe('strava-oauth: the Mac app, tokens passing through', () => {
   it('swaps a code for tokens with the app secret, and hands back only what the Mac keeps', async () => {
@@ -108,7 +107,8 @@ describe('strava-oauth: the Mac app, tokens passing through', () => {
     expect((await handle(mac({ op: 'exchange', code: 'a b' }), d)).status).toBe(400)
     expect((await handle(mac({ op: 'deauthorize', token: 'x' }), d)).status).toBe(400)
     expect((await handle(mac({ op: 'exchange', code: 'x'.repeat(5000) }), d)).status).toBe(413)
-    expect((await handle(new Request('https://fn.test', { method: 'POST', body: 'x'.repeat(5000) }), d)).status).toBe(400)
+    // over 2,000 bytes is refused unread, as before account sign-ins
+    expect((await handle(new Request('https://fn.test', { method: 'POST', body: 'x'.repeat(5000) }), d)).status).toBe(413)
     expect(s.calls).toHaveLength(0)
   })
 
@@ -235,12 +235,22 @@ describe('strava-oauth: signing in through a CrankHog account', () => {
 
 describe('strava-oauth: uploads through the account', () => {
   const freshRow = (over: Record<string, unknown> = {}) => ({ athlete_id: 42, athlete_name: 'Ray F', access: 'acc', refresh: 'ref', access_expires_at: new Date(NOW + 5 * 3600_000).toISOString(), ...over })
-  const uploadBody = (over: Record<string, unknown> = {}) => ({ op: 'upload', fit: b64(fitBytes()), fileName: '2026-12-12 Ride.fit', name: 'Morning ride', description: 'Ridden in CrankHog', externalId: 'freegaz-ride-1', ...over })
+  /** POST /upload as the app sends it: the file as itself, the rest as fields of a multipart form. */
+  const uploadReq = (over: { fit?: Uint8Array; fileName?: string; name?: string; description?: string; externalId?: string } = {}, jwt = 'jwt-ray') => {
+    const u = { fit: fitBytes(), fileName: '2026-12-12 Ride.fit', name: 'Morning ride', description: 'Ridden in CrankHog', externalId: 'freegaz-ride-1', ...over }
+    const form = new FormData()
+    form.set('file', new Blob([u.fit.slice()]), 'ride.fit')
+    form.set('fileName', u.fileName)
+    form.set('name', u.name)
+    form.set('description', u.description)
+    form.set('externalId', u.externalId)
+    return new Request('https://fn.test/functions/v1/strava-oauth/upload', { method: 'POST', body: form, headers: { authorization: `Bearer ${jwt}` } })
+  }
 
   it("sends the FIT file to Strava as a virtual ride with the rider's token", async () => {
     const s = fakeStrava(() => Response.json({ id: 9001, id_str: '9001', status: 'Your activity is still being processed.', error: null, activity_id: null }, { status: 201 }))
     const { db, calls } = fakeDb({ strava_count: true, strava_count_app: true, strava_tokens: [freshRow()] })
-    const res = await handle(post(uploadBody()), deps({ db, fetch: s.fetchImpl }))
+    const res = await handle(uploadReq(), deps({ db, fetch: s.fetchImpl }))
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ id: '9001', status: 'Your activity is still being processed.', error: null, activityId: null })
     expect(calls.find((c) => c.fn === 'strava_count')!.args).toEqual({ p_user: 'user-ray', p_kind: 'upload', p_max: DAILY.upload })
@@ -258,11 +268,27 @@ describe('strava-oauth: uploads through the account', () => {
     expect(new Uint8Array(await file.arrayBuffer())).toEqual(fitBytes())
   })
 
+  it('checks the session before reading an upload, and never takes a big body otherwise', async () => {
+    const { db, calls } = fakeDb({ strava_count: true, strava_count_app: true, strava_tokens: [freshRow()] })
+    const stranger = uploadReq({}, 'jwt-nobody')
+    const r1 = await handle(stranger, deps({ db }))
+    expect(r1.status).toBe(401)
+    expect(stranger.bodyUsed).toBe(false)
+    expect(calls.map((c) => c.fn)).toEqual([])
+    // the ops other than an upload are a few short fields
+    expect((await handle(post({ op: 'start', client: 'web', pad: 'x'.repeat(3000) }), deps({ db }))).status).toBe(413)
+    // an upload that says it's bigger than any ride's file is refused before it's read
+    const huge = new Request('https://fn.test/functions/v1/strava-oauth/upload', { method: 'POST', body: 'x', headers: { authorization: 'Bearer jwt-ray', 'content-type': 'multipart/form-data; boundary=x', 'content-length': String(20_000_000) } })
+    expect((await handle(huge, deps({ db }))).status).toBe(413)
+    // JSON is no way to upload any more
+    expect((await handle(post({ op: 'upload', fit: 'AAAA' }), deps({ db }))).status).toBe(400)
+  })
+
   it('takes the names CrankHog really gives its files, made safe for the upload', async () => {
     const s = fakeStrava(() => Response.json({ id: 1, status: 'ok', error: null, activity_id: 7 }, { status: 201 }))
     const { db } = fakeDb({ strava_count: true, strava_count_app: true, strava_tokens: [freshRow()] })
     for (const fileName of ['2026-12-12 1830 - Sweet Spot 3×12.fit', '2026-12-12 0700 - Alpe d’Huez.fit', '2026-12-12 0700 - Journey: Big Sur.fit', `2026-12-12 0700 - ${'Long name '.repeat(15)}.fit`]) {
-      expect((await handle(post(uploadBody({ fileName })), deps({ db, fetch: s.fetchImpl }))).status).toBe(200)
+      expect((await handle(uploadReq({ fileName }), deps({ db, fetch: s.fetchImpl }))).status).toBe(200)
     }
     const names = s.calls.map((c) => ((c.init.body as FormData).get('file') as File).name)
     expect(names[0]).toBe('2026-12-12 1830 - Sweet Spot 3_12.fit')
@@ -278,13 +304,12 @@ describe('strava-oauth: uploads through the account', () => {
     const s = fakeStrava(() => Response.json({}))
     const { db } = fakeDb({ strava_count: true, strava_count_app: true, strava_tokens: [freshRow()] })
     const d = deps({ db, fetch: s.fetchImpl })
-    expect((await handle(post(uploadBody({ fit: b64(new TextEncoder().encode('<html>not a fit file</html>')) })), d)).status).toBe(400)
-    expect((await handle(post(uploadBody({ fit: 'not base64!' })), d)).status).toBe(400)
-    expect((await handle(post(uploadBody({ fileName: 'x'.repeat(401) })), d)).status).toBe(400)
-    expect((await handle(post(uploadBody({ externalId: 'a b' })), d)).status).toBe(400)
-    expect((await handle(post(uploadBody({ description: 'x'.repeat(5001) })), d)).status).toBe(400)
+    expect((await handle(uploadReq({ fit: new TextEncoder().encode('<html>not a fit file</html>') }), d)).status).toBe(400)
+    expect((await handle(uploadReq({ fileName: 'x'.repeat(401) }), d)).status).toBe(400)
+    expect((await handle(uploadReq({ externalId: 'a b' }), d)).status).toBe(400)
+    expect((await handle(uploadReq({ description: 'x'.repeat(5001) }), d)).status).toBe(400)
     const capped = fakeDb({ strava_count: false, strava_tokens: [freshRow()] })
-    const res = await handle(post(uploadBody()), deps({ db: capped.db, fetch: s.fetchImpl }))
+    const res = await handle(uploadReq(), deps({ db: capped.db, fetch: s.fetchImpl }))
     expect(res.status).toBe(429)
     expect(s.calls).toHaveLength(0)
   })
@@ -294,7 +319,7 @@ describe('strava-oauth: uploads through the account', () => {
       c.url === urls.token ? Response.json({ access_token: 'acc2', refresh_token: 'ref2', expires_at: NOW / 1000 + 6 * 3600 }) : Response.json({ id: 1, status: 'Your activity is ready.', error: null, activity_id: 555 }, { status: 201 }),
     )
     const { db, calls } = fakeDb({ strava_count: true, strava_count_app: true, strava_tokens: [freshRow({ access_expires_at: new Date(NOW + 60_000).toISOString() })], strava_lock_refresh: true, strava_save_tokens: true })
-    const res = await handle(post(uploadBody()), deps({ db, fetch: s.fetchImpl }))
+    const res = await handle(uploadReq(), deps({ db, fetch: s.fetchImpl }))
     expect(res.status).toBe(200)
     expect(await res.json()).toMatchObject({ activityId: '555' })
     expect(JSON.parse(String(s.calls[0]!.init.body))).toEqual({ client_id: '283634', client_secret: 'the-secret', grant_type: 'refresh_token', refresh_token: 'ref' })
@@ -319,7 +344,7 @@ describe('strava-oauth: uploads through the account', () => {
       strava_lock_refresh: true,
       strava_tokens: () => [++reads < 5 ? freshRow({ access_expires_at: null }) : freshRow({ access: 'theirs', refresh: 'ref-new' })],
     })
-    const r1 = await handle(post(uploadBody()), deps({ db: racing.db, fetch: refusedThenUpload.fetchImpl }))
+    const r1 = await handle(uploadReq(), deps({ db: racing.db, fetch: refusedThenUpload.fetchImpl }))
     expect(r1.status).toBe(200)
     expect(racing.calls.map((c) => c.fn)).not.toContain('strava_unlink')
     expect((refusedThenUpload.calls.at(-1)!.init.headers as Record<string, string>).authorization).toBe('Bearer theirs')
@@ -337,7 +362,7 @@ describe('strava-oauth: uploads through the account', () => {
       strava_save_tokens: true,
       strava_tokens: () => [++reads2 < 4 ? freshRow({ access_expires_at: null }) : freshRow({ access_expires_at: null, refresh: 'ref-new' })],
     })
-    expect((await handle(post(uploadBody()), deps({ db: rotated.db, fetch: second.fetchImpl }))).status).toBe(200)
+    expect((await handle(uploadReq(), deps({ db: rotated.db, fetch: second.fetchImpl }))).status).toBe(200)
     expect(rotated.calls.find((c) => c.fn === 'strava_save_tokens')!.args).toMatchObject({ p_refresh: 'ref3', p_previous: 'ref-new' })
     expect(rotated.calls.map((c) => c.fn)).not.toContain('strava_unlink')
   })
@@ -351,7 +376,7 @@ describe('strava-oauth: uploads through the account', () => {
       strava_save_tokens: false,
       strava_tokens: () => [++reads < 3 ? freshRow({ access_expires_at: null }) : freshRow({ access: 'on-file', refresh: 'ref-other' })],
     })
-    expect((await handle(post(uploadBody()), deps({ db, fetch: s.fetchImpl }))).status).toBe(200)
+    expect((await handle(uploadReq(), deps({ db, fetch: s.fetchImpl }))).status).toBe(200)
     expect((s.calls.at(-1)!.init.headers as Record<string, string>).authorization).toBe('Bearer on-file')
   })
 
@@ -363,7 +388,7 @@ describe('strava-oauth: uploads through the account', () => {
       strava_lock_refresh: false,
       strava_tokens: () => [++reads < 3 ? freshRow({ access_expires_at: new Date(NOW).toISOString() }) : freshRow({ access: 'theirs' })],
     })
-    const res = await handle(post(uploadBody()), deps({ db, fetch: s.fetchImpl }))
+    const res = await handle(uploadReq(), deps({ db, fetch: s.fetchImpl }))
     expect(res.status).toBe(200)
     expect(s.calls.filter((c) => c.url === urls.token)).toHaveLength(0)
     expect((s.calls[0]!.init.headers as Record<string, string>).authorization).toBe('Bearer theirs')
@@ -373,18 +398,18 @@ describe('strava-oauth: uploads through the account', () => {
   it('forgets a connection Strava no longer takes, and says to connect again', async () => {
     const refused = fakeStrava(() => Response.json({ message: 'Bad Request' }, { status: 400 }))
     const stale = fakeDb({ strava_count: true, strava_count_app: true, strava_tokens: [freshRow({ access_expires_at: null })], strava_lock_refresh: true })
-    const r1 = await handle(post(uploadBody()), deps({ db: stale.db, fetch: refused.fetchImpl }))
+    const r1 = await handle(uploadReq(), deps({ db: stale.db, fetch: refused.fetchImpl }))
     expect(r1.status).toBe(401)
     expect(await r1.json()).toMatchObject({ gone: true })
     expect(stale.calls.map((c) => c.fn)).toContain('strava_unlink')
 
     const revoked = fakeStrava(() => Response.json({ message: 'Authorization Error' }, { status: 401 }))
     const live = fakeDb({ strava_count: true, strava_count_app: true, strava_tokens: [freshRow()] })
-    expect((await handle(post(uploadBody()), deps({ db: live.db, fetch: revoked.fetchImpl }))).status).toBe(401)
+    expect((await handle(uploadReq(), deps({ db: live.db, fetch: revoked.fetchImpl }))).status).toBe(401)
     expect(live.calls.map((c) => c.fn)).toContain('strava_unlink')
 
     const none = fakeDb({ strava_count: true, strava_count_app: true, strava_tokens: [] })
-    const r3 = await handle(post(uploadBody()), deps({ db: none.db, fetch: revoked.fetchImpl }))
+    const r3 = await handle(uploadReq(), deps({ db: none.db, fetch: revoked.fetchImpl }))
     expect(r3.status).toBe(409)
     expect(revoked.calls).toHaveLength(1)
   })
@@ -392,7 +417,7 @@ describe('strava-oauth: uploads through the account', () => {
   it("keeps the web and iPhone apps' riders together to a share of the app's limits, and says when to try again", async () => {
     const s = fakeStrava(() => Response.json({}))
     const full = fakeDb({ strava_count: true, strava_count_app: false, strava_tokens: [freshRow()] })
-    const r1 = await handle(post(uploadBody()), deps({ db: full.db, fetch: s.fetchImpl }))
+    const r1 = await handle(uploadReq(), deps({ db: full.db, fetch: s.fetchImpl }))
     expect(r1.status).toBe(429)
     // the next of Strava's 15-minute windows: NOW is on one, so a whole window
     expect(r1.headers.get('retry-after')).toBe('900')
@@ -409,7 +434,7 @@ describe('strava-oauth: uploads through the account', () => {
   it("passes a busy Strava back with its retry-after, so the app's queue waits", async () => {
     const busy = fakeStrava(() => Response.json({ message: 'Rate Limit Exceeded' }, { status: 429, headers: { 'retry-after': '900' } }))
     const { db, calls } = fakeDb({ strava_count: true, strava_count_app: true, strava_tokens: [freshRow()] })
-    const res = await handle(post(uploadBody()), deps({ db, fetch: busy.fetchImpl }))
+    const res = await handle(uploadReq(), deps({ db, fetch: busy.fetchImpl }))
     expect(res.status).toBe(429)
     expect(res.headers.get('retry-after')).toBe('900')
     expect(calls.map((c) => c.fn)).not.toContain('strava_unlink')

@@ -17,8 +17,8 @@ export type WebUploadItem = OutboxItemDto & { uploadId?: string; watches?: numbe
 export interface WebUploadDeps {
   load(): WebUploadItem[]
   save(items: readonly WebUploadItem[]): void
-  /** The ride's FIT file as base64, or null when it isn't on this device any more. */
-  readFit(item: WebUploadItem): Promise<string | null>
+  /** The ride's FIT file, or null when it isn't on this device any more. */
+  readFit(item: WebUploadItem): Promise<Uint8Array | null>
   /** Done with a ride's file (the browser's copy can go). */
   sent?(item: WebUploadItem): void
   upload(u: StravaFitUpload): Promise<StravaUploadState>

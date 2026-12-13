@@ -47,8 +47,8 @@ export class StravaAccountError extends Error {
 }
 
 export interface StravaFitUpload {
-  /** The FIT file, base64. */
-  fit: string
+  /** The FIT file. */
+  fit: Uint8Array
   fileName: string
   name: string
   description?: string
@@ -89,9 +89,17 @@ export class StravaAccountApi {
     return r.strava === 'removed' || r.strava === 'not-reached' ? r.strava : 'none'
   }
 
-  /** Sends a ride's FIT file to the rider's Strava; Strava's first word on it comes back. */
+  /** Sends a ride's FIT file to the rider's Strava (POST /upload, the file as itself); Strava's first word on it comes back. */
   async upload(u: StravaFitUpload): Promise<StravaUploadState> {
-    return uploadState(await this.call({ op: 'upload', ...u }))
+    const form = new FormData()
+    form.set('file', new Blob([u.fit.slice()], { type: 'application/octet-stream' }), 'ride.fit')
+    form.set('fileName', u.fileName)
+    form.set('name', u.name)
+    if (u.description) form.set('description', u.description)
+    form.set('externalId', u.externalId)
+    const { data, error } = await this.client.functions.invoke(`${FUNCTION}/upload`, { body: form })
+    if (error) throw await refusal(error)
+    return uploadState(data)
   }
 
   async uploadStatus(id: string): Promise<StravaUploadState> {

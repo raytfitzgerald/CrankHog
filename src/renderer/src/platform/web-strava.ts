@@ -37,10 +37,11 @@ const store = {
   },
 }
 
-const toBase64 = (bytes: Uint8Array): string => {
-  let s = ''
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-  return btoa(s)
+const fromBase64 = (b64: string): Uint8Array => {
+  const bin = atob(b64)
+  const out = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i)
+  return out
 }
 
 const message = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback)
@@ -68,9 +69,9 @@ export function webStravaHandlers(opts: {
     save: (items) => store.set(QUEUE_KEY, items),
     // the iPhone's own file in Documents; in a browser, the copy kept when the ride was saved
     readFit: async (item) => {
-      if (native.isNative()) return native.readFileBase64(item.fitPath)
-      const bytes = await stashedFit(item.fitPath)
-      return bytes ? toBase64(bytes) : null
+      if (!native.isNative()) return stashedFit(item.fitPath)
+      const b64 = await native.readFileBase64(item.fitPath)
+      return b64 === null ? null : fromBase64(b64)
     },
     sent: (item) => void dropStashedFit(item.fitPath),
     upload: async (u) => {
