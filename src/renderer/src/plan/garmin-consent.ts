@@ -14,7 +14,13 @@ export const GARMIN_COACH_KEY = 'garmin.consent.coach'
  */
 export const GARMIN_AUTOSEND_KEY = 'garmin.consent.autoSend'
 
-export type GarminConsentKey = typeof GARMIN_COACH_KEY | typeof GARMIN_AUTOSEND_KEY
+/**
+ * Settings → Athlete & FTP → Use my weight from Garmin Connect: each new Garmin weigh-in becomes the rider's weight
+ * (health/garmin-health.ts `followGarminWeight`), which then reaches the coach, Claude, crew race lines and friends.
+ */
+export const GARMIN_WEIGHT_KEY = 'garmin.consent.weight'
+
+export type GarminConsentKey = typeof GARMIN_COACH_KEY | typeof GARMIN_AUTOSEND_KEY | typeof GARMIN_WEIGHT_KEY
 
 /** Whether the rider allows it now. Never throws: no answer, or a database that can't be read, is no. */
 export async function garminConsent(key: GarminConsentKey): Promise<boolean> {

@@ -46,6 +46,8 @@ export interface SettingsAccess {
 export async function forgetGarminHere(d: CrankHogDb): Promise<void> {
   await d.transaction('rw', [d.activities, d.kv], async () => {
     await d.activities.where('source').equals('garmin').delete()
+    // Use my weight from Garmin Connect, and the weigh-in it last applied
+    await d.kv.bulkDelete(['garmin.consent.weight', 'garmin.weighIn.applied'])
     const covers = (await d.kv.get(GARMIN_COVERS_KEY))?.value
     const hidden = (await d.kv.get(HIDDEN_KEY))?.value
     if (Array.isArray(covers) && Array.isArray(hidden)) await d.kv.put({ key: HIDDEN_KEY, value: (hidden as string[]).filter((id) => !(covers as string[]).includes(id)) })

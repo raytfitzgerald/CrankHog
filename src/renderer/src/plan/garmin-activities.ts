@@ -28,7 +28,7 @@ import { athleteSnapshot } from '../db/athlete-repo'
 import { db, type OtherActivity } from '../db/db'
 import { bridge } from '../platform/bridge'
 import { cloudStore } from '../cloud/runtime'
-import { forgetGarminHealth } from '../health/garmin-health'
+import { followGarminWeight, forgetGarminHealth } from '../health/garmin-health'
 import { GARMIN_CARRY_KEY, GARMIN_COVERS_KEY, GARMIN_HIDDEN_KEY, HIDDEN_KEY } from './activities-repo'
 
 /** The highest server counter applied. */
@@ -188,6 +188,11 @@ let lastAt = 0
 export function syncGarminNow(): Promise<GarminSyncResult | null> {
   running ??= syncGarminActivities()
     .catch(() => null)
+    // a new weigh-in becomes the rider's weight, with Use my weight from Garmin Connect on
+    .then(async (r) => {
+      if (r?.connected) await followGarminWeight().catch(() => false)
+      return r
+    })
     .finally(() => {
       lastAt = Date.now()
       running = null

@@ -6,7 +6,6 @@ import { SLOT } from '../../charts/slots'
 import { UPlot } from '../../charts/UPlot'
 import { garminHealthDays } from '../../health/garmin-health'
 import { useSettings } from '../../stores/settings'
-import { WeighInOffer } from '../garmin/WeighInOffer'
 import { trendPoints } from './garmin-trends'
 import { Card, CardBody, CardHeader } from '../../ui/Card'
 
@@ -60,9 +59,6 @@ export function GarminTrendsCard() {
     <Card>
       <CardHeader title="Recovery and body" subtitle="The last twelve weeks from your Garmin." />
       <CardBody>
-        <div className="mb-3">
-          <WeighInOffer />
-        </div>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" data-testid="garmin-trends">
           {shown.map(({ m, pts }, i) => (
             <Trend key={m.key} label={m.label} unit={m.key === 'weight' && !kg ? 'lb' : m.unit} pts={pts} color={SLOT[i % SLOT.length]!} />

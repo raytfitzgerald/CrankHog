@@ -724,6 +724,12 @@ describe('more health', () => {
     ])
   })
 
+  // Ray types his weight into Garmin Connect by hand: whatever made it, Garmin's push is kept alike (no source or device test)
+  it('keeps a weight typed into Garmin Connect, which comes with the weight alone, as a scale’s is kept', () => {
+    const rows = healthRows({ bodyComps: [{ userId: 'g1', measurementTimeInSeconds: 1797112800, measurementTimeOffsetInSeconds: -18000, weightInGrams: 76100 }] })
+    expect(rows.get('g1')).toEqual([{ day: '2026-12-12', weightKg: 76.1 }])
+  })
+
   it('averages all of a day’s pulse ox chunks in a push, not just the last one', () => {
     const rows = healthRows({
       pulseox: [

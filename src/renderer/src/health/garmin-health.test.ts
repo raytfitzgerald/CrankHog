@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CrankHogBridge } from '@shared/ipc/contract'
 import { currentProfile } from '../db/athlete-repo'
 import { db } from '../db/db'
-import { dismissWeighIn, takeWeighIn, weighInOffer } from './garmin-health'
+import { followGarminWeight, forgetGarminHealth, WEIGH_IN_APPLIED_KEY } from './garmin-health'
+import { GARMIN_WEIGHT_KEY, setGarminConsent } from '../plan/garmin-consent'
 
 const invoke = vi.fn()
 const NOW = new Date(2026, 11, 12, 9).getTime()
@@ -20,44 +21,96 @@ beforeEach(async () => {
   await db().delete()
   await db().open()
   invoke.mockReset()
+  forgetGarminHealth()
   window.crankhog = { invoke, on: () => () => undefined, send: () => undefined } as unknown as CrankHogBridge
 })
 
-describe('the weigh-in offer', () => {
-  // each case asks for a different "now", so the ten-minute read cache never carries one case's days into another
-  // the review: a weigh-in written to the profile reached the coach, Claude and friends with nobody asking
-  it('offers the newest Garmin weigh-in, writing nothing until the rider takes it', async () => {
+describe('Use my weight from Garmin Connect', () => {
+  const on = () => setGarminConsent(GARMIN_WEIGHT_KEY, true)
+  const weight = async () => (await currentProfile(Date.now() + 1))?.weightKg
+
+  it('changes nothing while it’s off, the default', async () => {
+    await db().profile.add({ from: 0, weightKg: 78 } as never)
+    account([{ day: '2026-12-11', data: { weightKg: 75.45 } }])
+    expect(await followGarminWeight(NOW)).toBe(false)
+    expect(await weight()).toBe(78)
+    expect(await db().profile.count()).toBe(1)
+  })
+
+  it('makes each new weigh-in the rider’s weight, once', async () => {
+    await on()
     await db().profile.add({ from: 0, weightKg: 78 } as never)
     account([{ day: '2026-12-10', data: { weightKg: 76.2 } }, { day: '2026-12-11', data: { weightKg: 75.45 } }])
-    expect(await weighInOffer(NOW)).toEqual({ day: '2026-12-11', weightKg: 75.5 })
-    expect((await currentProfile(NOW))?.weightKg).toBe(78)
-    await takeWeighIn(75.5)
-    expect((await currentProfile())?.weightKg).toBe(75.5)
+    expect(await followGarminWeight(NOW)).toBe(true)
+    expect(await weight()).toBe(75.5)
+    // asked again (another sync, another device's read): not applied twice
+    forgetGarminHealth()
+    expect(await followGarminWeight(NOW + 60_000)).toBe(false)
+    expect(await db().profile.count()).toBe(2)
+    // the next morning's weigh-in follows, even with another field of the profile edited since
+    await db().profile.add({ from: Date.now(), weightKg: 75.5, maxHr: 190 } as never)
+    account([{ day: '2026-12-12', data: { weightKg: 75.1 } }])
+    forgetGarminHealth()
+    expect(await followGarminWeight(Date.now() + 1000)).toBe(true)
+    expect(await weight()).toBe(75.1)
   })
 
-  it('offers nothing it already matches, nothing older than a weight typed since, and not again once declined', async () => {
+  // the review: a weigh-in applied the day after it was taken stood in the way of the next one, taken that day
+  it('lets a weigh-in follow one applied on its own day', async () => {
+    await on()
+    await db().profile.add({ from: 0, weightKg: 78 } as never)
+    account([{ day: '2026-12-11', data: { weightKg: 77 } }])
+    expect(await followGarminWeight(NOW)).toBe(true)
+    account([{ day: '2026-12-12', data: { weightKg: 76.5 } }])
+    forgetGarminHealth()
+    expect(await followGarminWeight(NOW + 3_600_000)).toBe(true)
+    expect(await weight()).toBe(76.5)
+  })
+
+  it('never sets a first weight, and never goes over a weight typed on the weigh-in’s day or later', async () => {
+    await on()
     account([{ day: '2026-12-11', data: { weightKg: 75 } }])
-    await db().profile.add({ from: 0, weightKg: 75.04 } as never)
-    expect(await weighInOffer(NOW + 1 * 86_400_000)).toBeNull()
+    expect(await followGarminWeight(NOW)).toBe(false)
+    expect(await db().profile.count()).toBe(0)
+    // typed on the evening of the 11th: it stands over that morning's weigh-in
+    await db().profile.add({ from: new Date(2026, 11, 11, 20).getTime(), weightKg: 80 } as never)
+    forgetGarminHealth()
+    expect(await followGarminWeight(NOW)).toBe(false)
+    expect(await weight()).toBe(80)
+    // typed on the 10th: the 11th's weigh-in is newer
     await db().profile.clear()
-    // typed on the 12th, after the 11th's weigh-in
-    await db().profile.add({ from: new Date(2026, 11, 12, 8).getTime(), weightKg: 80 } as never)
-    expect(await weighInOffer(NOW + 2 * 86_400_000)).toBeNull()
-    await db().profile.clear()
-    expect(await weighInOffer(NOW + 3 * 86_400_000)).toEqual({ day: '2026-12-11', weightKg: 75 })
-    await dismissWeighIn('2026-12-11')
-    expect(await weighInOffer(NOW + 4 * 86_400_000)).toBeNull()
+    await db().profile.add({ from: new Date(2026, 11, 10, 20).getTime(), weightKg: 80 } as never)
+    forgetGarminHealth()
+    expect(await followGarminWeight(NOW)).toBe(true)
+    expect(await weight()).toBe(75)
   })
 
-  // the review: a weight typed on the weigh-in's own day brought the offer back
-  it('lets a weight typed on the weigh-in’s day stand', async () => {
+  it('never brings back a weigh-in older than the last one applied', async () => {
+    await on()
+    await db().profile.add({ from: 0, weightKg: 78 } as never)
+    await db().kv.put({ key: WEIGH_IN_APPLIED_KEY, value: { day: '2026-12-12', from: 0 } })
     account([{ day: '2026-12-11', data: { weightKg: 75 } }])
-    await db().profile.add({ from: new Date(2026, 11, 11, 20).getTime(), weightKg: 77 } as never)
-    expect(await weighInOffer(NOW + 6 * 86_400_000)).toBeNull()
+    expect(await followGarminWeight(NOW)).toBe(false)
+    expect(await weight()).toBe(78)
   })
 
-  it('offers nothing without Health shared', async () => {
+  it('stops when it’s turned off, and the weight stays as it is', async () => {
+    await on()
+    await db().profile.add({ from: 0, weightKg: 78 } as never)
+    account([{ day: '2026-12-11', data: { weightKg: 76 } }])
+    expect(await followGarminWeight(NOW)).toBe(true)
+    await setGarminConsent(GARMIN_WEIGHT_KEY, false)
+    account([{ day: '2026-12-12', data: { weightKg: 74 } }])
+    forgetGarminHealth()
+    expect(await followGarminWeight(NOW + 3_600_000)).toBe(false)
+    expect(await weight()).toBe(76)
+  })
+
+  it('reads nothing without Health shared', async () => {
+    await on()
+    await db().profile.add({ from: 0, weightKg: 78 } as never)
     account([{ day: '2026-12-11', data: { weightKg: 75 } }], ['ACTIVITY_EXPORT'])
-    expect(await weighInOffer(NOW + 5 * 86_400_000)).toBeNull()
+    expect(await followGarminWeight(NOW)).toBe(false)
+    expect(await weight()).toBe(78)
   })
 })

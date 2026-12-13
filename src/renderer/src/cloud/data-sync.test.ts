@@ -7,7 +7,7 @@ import type { RideRecord } from '@core/ride/recorder'
 import { DEFAULT_SETTINGS, mergeSettings, type AppSettings, type AppSettingsPatch } from '@shared/settings'
 import { recordSettings, RIDER_SETTINGS_VERSION } from '@shared/settings-sync'
 import { CrankHogDb } from '../db/db'
-import { DataSync, LOCAL_ONLY_TABLES, SYNCED_TABLES, type DataCloud } from './data-sync'
+import { DataSync, forgetGarminHere, LOCAL_ONLY_TABLES, SYNCED_TABLES, type DataCloud } from './data-sync'
 
 /** The server's rules in memory: one counter, and an older change never overwrites a newer one. */
 class FakeCloud implements DataCloud {
@@ -536,5 +536,21 @@ describe('cloud data sync between two devices', () => {
     expect([...other.records.keys()].some((k) => k.includes('garmin-1'))).toBe(false)
     expect((await mac.db.kv.get('intervals.activities.hidden'))?.value).toEqual(['i2'])
     expect(await mac.db.kv.get('garmin.activities.cursor')).toBeUndefined()
+  })
+})
+
+describe('forgetGarminHere', () => {
+  it('drops the last rider’s Garmin say-so as another account signs in, Use my weight from Garmin Connect included', async () => {
+    const d = new CrankHogDb(`forget-garmin-${Math.random()}`)
+    await d.open()
+    await d.kv.bulkPut([
+      { key: 'garmin.consent.weight', value: true },
+      { key: 'garmin.weighIn.applied', value: { day: '2026-12-11', from: 0 } },
+      { key: 'garmin.consent.coach', value: true },
+      { key: 'someone.else', value: 1 },
+    ])
+    await forgetGarminHere(d)
+    expect((await d.kv.toArray()).map((r) => r.key)).toEqual(['someone.else'])
+    await d.delete()
   })
 })

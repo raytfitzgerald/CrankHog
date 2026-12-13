@@ -22,7 +22,6 @@ import { HomeProgress } from '../progression/HomeProgress'
 import { HomeCommunity } from '../community/HomeCommunity'
 import { GarminCredit } from '../garmin/GarminCredit'
 import { ReadinessCard } from './ReadinessCard'
-import { WeighInOffer } from '../garmin/WeighInOffer'
 import { useCommunity } from '../../community/runtime'
 
 const ICONS: Record<AchievementIcon, LucideIcon> = { bike: Bike, flame: Flame, zap: Zap, mountain: Mountain, trophy: Trophy, sunrise: Sunrise, moon: Moon, gauge: Gauge, calendar: Calendar }
@@ -119,9 +118,6 @@ export function HomePage() {
       </section>
 
       <ReadinessCard />
-      <div className="mt-2">
-        <WeighInOffer />
-      </div>
 
       <HomeCommunity />
 
