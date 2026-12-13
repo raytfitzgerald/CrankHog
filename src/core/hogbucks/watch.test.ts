@@ -185,7 +185,12 @@ describe('the server’s bounds on a send', () => {
     expect(send).not.toMatch(/insert into public\.hogbucks_ledger \([^)]*earned/)
   })
   it('lists every ledger kind there was, and the two new ones', () => {
-    expect(migration).toMatch(/check \(kind in \('earn', 'clawback', 'floor', 'repay', 'ftp', 'hungry', 'fed', 'adjust', 'buy', 'burn', 'send', 'tip'\)\)/)
+    // rebuilt as a union (what the check allows, the kinds in use, and these), so a re-run keeps later kinds
+    const kinds = migration.slice(migration.indexOf("c.conname = 'hogbucks_ledger_kind_check'"))
+    expect(kinds).toMatch(/^c\.conname = 'hogbucks_ledger_kind_check'\s+union select l\.kind from public\.hogbucks_ledger l/)
+    expect(kinds).toMatch(/union select unnest\(array\['earn', 'clawback', 'floor', 'repay', 'ftp', 'hungry', 'fed', 'adjust', 'buy', 'burn', 'send', 'tip'\]\)/)
+    expect(kinds).toMatch(/execute format\('alter table public\.hogbucks_ledger add constraint hogbucks_ledger_kind_check check \(kind in \(%s\)\)', kinds\)/)
+    expect(migration).not.toMatch(/alter table public\.hogbucks_ledger add constraint hogbucks_ledger_kind_check\s+check \(kind in \('/)
   })
   it('never sells what’s on the tray, and sells the shave only with a mustache to shave', () => {
     const buy = migration.slice(migration.indexOf('create or replace function public.hogbucks_buy'))
