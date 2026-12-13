@@ -8,7 +8,7 @@ import { useSettings } from '../../stores/settings'
 // once at the top of a page that lists many entries. Shown only while there is Garmin data here.
 
 /** The device models of the Garmin Connect activities kept here, newest first (empty when there are none). */
-export function useGarminDevices(): string[] | undefined {
+function useGarminDevices(): string[] | undefined {
   return useLiveQuery(async () => {
     const rows = await db().activities.filter((a) => a.source === 'garmin').toArray()
     rows.sort((a, b) => b.startedAt - a.startedAt)
