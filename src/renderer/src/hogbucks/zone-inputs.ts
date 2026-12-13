@@ -1,7 +1,7 @@
 // Hogbucks: gathering what the rider's zones can come from (core/hogbucks/zones.ts),
 // and pinning the zones pay uses. Pinned zones live in the synced kv, so every
 // device of the rider's pays by the same ones.
-import { maxHeld10s, nextPayZones, readBottoms, readPayZones, resolveHrZones, type HrZones, type PayZones, type ZoneInputs } from '@core/hogbucks/zones'
+import { maxHeld10s, mergeGarminRecords, nextPayZones, readPayZones, resolveHrZones, type HrZones, type PayZones, type ZoneInputs } from '@core/hogbucks/zones'
 import { currentProfile } from '../db/athlete-repo'
 import { db } from '../db/db'
 
@@ -12,6 +12,8 @@ import { db } from '../db/db'
 export const PAY_ZONES_KEY = 'hogbucks.payZones2'
 /** The rider's Garmin's own heart-rate numbers, from its FIT files: { lthr, maxHr, bottoms, at } (bottoms since the five zones). Synced. */
 export const GARMIN_ZONES_KEY = 'hogbucks.zones.garmin'
+/** The Garmin's own zone edges in a record of their own: { maxHr, bottoms, at }, which 2.3.x devices never write. Synced. */
+export const GARMIN_EDGES_KEY = 'hogbucks.zones.garminEdges'
 /** The highest 10-second heart rate of each paid ride, newest last: [{ rideId, at, maxHr }]. Synced. */
 export const SEEN_KEY = 'hogbucks.seen'
 
@@ -49,18 +51,11 @@ async function intervalsMax(): Promise<number | null> {
   return rows.find((a) => (a.icuMaxHr ?? null) !== null)?.icuMaxHr ?? null
 }
 
-/** What the Garmin's FIT files said, as kept: its max and its own edges (a 2.3.0 device's copy has no edges). */
-function garminOf(v: unknown): ZoneInputs['garmin'] {
-  if (!v || typeof v !== 'object') return null
-  const o = v as { maxHr?: unknown; bottoms?: unknown }
-  return { maxHr: typeof o.maxHr === 'number' ? o.maxHr : null, bottoms: readBottoms(o.bottoms) }
-}
-
 /** Everything the zones can come from, now. */
 export async function zoneInputs(now = Date.now()): Promise<ZoneInputs> {
-  const [profile, garmin, icuMax, seen] = await Promise.all([currentProfile(now), kvGet<unknown>(GARMIN_ZONES_KEY), intervalsMax(), kvGet<SeenMax[]>(SEEN_KEY)])
+  const [profile, garmin, edges, icuMax, seen] = await Promise.all([currentProfile(now), kvGet<unknown>(GARMIN_ZONES_KEY), kvGet<unknown>(GARMIN_EDGES_KEY), intervalsMax(), kvGet<SeenMax[]>(SEEN_KEY)])
   return {
-    garmin: garminOf(garmin),
+    garmin: mergeGarminRecords(garmin, edges),
     setMax: profile?.maxHr ?? null,
     seen: seenMax(seen ?? [], now),
     intervalsMax: icuMax,
@@ -84,6 +79,11 @@ export async function payZonesNow(now = Date.now()): Promise<{ best: HrZones; pa
  */
 export async function rememberGarminZones(z: { lthr: number | null; maxHr: number | null; bottoms: number[] | null; at: number }): Promise<void> {
   if (z.lthr === null && z.maxHr === null && z.bottoms === null) return
+  // the edges in a record of their own too, which a 2.3.x device importing a newer file can't write over
+  if (z.bottoms !== null) {
+    const edges = await kvGet<{ at?: number }>(GARMIN_EDGES_KEY)
+    if (!edges?.at || edges.at < z.at) await db().kv.put({ key: GARMIN_EDGES_KEY, value: { maxHr: z.maxHr, bottoms: z.bottoms, at: z.at } })
+  }
   const prev = await kvGet<{ at?: number }>(GARMIN_ZONES_KEY)
   if (prev?.at && prev.at >= z.at) return
   await db().kv.put({ key: GARMIN_ZONES_KEY, value: z })

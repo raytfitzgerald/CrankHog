@@ -17,15 +17,19 @@
 -- - A defaulted p_max added to the old function would make a second overload PostgREST can't choose between, so the
 --   five-argument hogbucks_earn is dropped and the one six-argument function made, with the same grants; the old
 --   named-argument calls resolve to it.
--- - Zone minutes (the bets' measure and a called shot) weigh each zone by the rate it pays by default: 1 to 7 for a
---   seven-zone row, as before, and 1, 2, 3, 5 and 7 for a five-zone one (hogbucks_zone_min), so a minute counts about
---   what it paid whichever app paid it.
+-- - Zone minutes between riders (a head to head, a bounty, hog of the week: hogbucks_measure) put every row on the
+--   five-zone scale (hogbucks_zone_min_shared: 1, 2, 3, 5, 7, and a seven-zone row's Friel zones where they fall on
+--   Garmin's, 2, 3, 5, 5, 6, 7, 7), so a rider still on 2.3.0 and one on a newer app compare fairly. A called shot,
+--   a rider against their own call, keeps each row's own scale (hogbucks_zone_min: 1 to 7, or 1, 2, 3, 5, 7).
 -- - The year in review's zones are five: a seven-zone row's 5a, 5b and 5c count as Zone 5.
 -- - hogbucks_me returns `rates5` beside `rates`.
 -- Run once over the schema; it can run again safely.
 
 -- Hogbucks a minute in each of the five zones (`rates`, the seven zones', stays for 2.3.0 apps)
 alter table public.hogbucks_config add column if not exists rates5 integer[] not null default '{1,2,3,5,7}' check (array_length(rates5, 1) = 5);
+-- and every one of the five a number: a null would make a workout's pay null
+alter table public.hogbucks_config drop constraint if exists hogbucks_config_rates5_numbers;
+alter table public.hogbucks_config add constraint hogbucks_config_rates5_numbers check (array_position(rates5, null) is null and 0 <= all (rates5));
 
 -- Five zones -----------------------------------------------------------------------------------------------------------
 
@@ -54,6 +58,26 @@ language sql immutable set search_path = '' as $$
     from (select case when jsonb_typeof(p_detail -> 'paid_s') = 'array' then p_detail -> 'paid_s' else '[]'::jsonb end as a) s
     cross join lateral (select jsonb_array_length(s.a) as len) n
     cross join lateral jsonb_array_elements(s.a) with ordinality x(v, i)
+$$;
+
+/**
+ * Zone minutes for comparing riders (a head to head, a bounty, hog of the week: hogbucks_measure), every row on the
+ * five-zone scale, so a minute counts the same whichever app paid it: a five-zone row as hogbucks_zone_min weighs it
+ * (1, 2, 3, 5, 7), a seven-zone row (2.3.0's Friel zones) by where its zones fall on Garmin's. Friel's bands, as a share
+ * of LTHR (Z1 under 81 %, Z2 81 to 89, Z3 90 to 93, Z4 94 to 99, Z5a 100 to 102, Z5b 103 to 106, Z5c over), sit at about
+ * these shares of max heart rate with LTHR at 0.89 of max, about where it falls for most riders (Ray's 177 of 199):
+ * Z1 under 72 % (mostly easy riding from 60 to 72: Garmin's Zone 2, 2), Z2 72 to 79 (Zone 3, 3), Z3 80 to 83 and Z4
+ * 84 to 88 (Zone 4, 5), Z5a 89 to 91 (astride 90, between Zones 4 and 5: 6), Z5b and Z5c over 91 (Zone 5, 7).
+ * A called shot keeps each row's own scale (hogbucks_zone_min): it's a rider against their own call, never another.
+ */
+create or replace function public.hogbucks_zone_min_shared(p_detail jsonb) returns numeric
+language sql immutable set search_path = '' as $$
+  select coalesce(sum(public.hogbucks_num(x.v) * case when n.len = 5 then (array[1, 2, 3, 5, 7])[x.i::integer]
+                                                     else (array[2, 3, 5, 5, 6, 7, 7])[x.i::integer] end), 0) / 60.0
+    from (select case when jsonb_typeof(p_detail -> 'paid_s') = 'array' then p_detail -> 'paid_s' else '[]'::jsonb end as a) s
+    cross join lateral (select jsonb_array_length(s.a) as len) n
+    cross join lateral jsonb_array_elements(s.a) with ordinality x(v, i)
+    where n.len in (5, 7)
 $$;
 
 -- Paying ---------------------------------------------------------------------------------------------------------------
@@ -261,9 +285,10 @@ begin
                               else public.hogbucks_hr_zone(max_hr, least(greatest(coalesce(p_lthr, 165), 100), 220)) end);
   end if;
   if coalesce(watts, 0) > 0 then
-    -- an activity's power has no FTP with it: its normalized watts half again stand in for the hardest it went
-    -- (Zone 5 of either: seven zones' 5a, five zones' top); five zones take Coggan's 5 to 7 as Zone 5
-    top := greatest(top, case when ftp is null then 5 when nz = 5 then public.hogbucks_power_zone5(watts, ftp)
+    -- an activity's power has no FTP with it: its normalized watts half again stand in for the hardest it went, up to
+    -- seven zones' 5a, as before, and five zones' Zone 4 (Zone 5 is 5a and over: power with no FTP never reaches it on
+    -- its own); five zones take Coggan's 5 to 7 as Zone 5
+    top := greatest(top, case when ftp is null then (case when nz = 5 then 4 else 5 end) when nz = 5 then public.hogbucks_power_zone5(watts, ftp)
                               else public.hogbucks_power_zone(watts, ftp) end);
   end if;
   if top = 0 then
@@ -357,8 +382,9 @@ end $$;
 -- What the bets measure ------------------------------------------------------------------------------------------------
 
 /**
- * As in *_hogbucks_bets.sql, but zone minutes weigh each zone by the rate it was paid at by default (hogbucks_zone_min):
- * 1 to 7 for a seven-zone row, 1, 2, 3, 5 and 7 for a five-zone one.
+ * As in *_hogbucks_bets.sql, but zone minutes are on the five-zone scale whichever app paid the row
+ * (hogbucks_zone_min_shared: a five-zone row 1, 2, 3, 5, 7; a seven-zone row 2, 3, 5, 5, 6, 7, 7), so riders on 2.3.0
+ * and on a newer app compare fairly in a head to head, a bounty and hog of the week.
  *
  * One rider's measure over [p_from, p_to), from their paid workouts that still stand (a deleted workout's taken back):
  * zone minutes (each zone's paid seconds times its weight, over 60), days trained (UTC days with 10 paid minutes or
@@ -373,7 +399,7 @@ language sql stable security definer set search_path = '' as $$
            case when jsonb_typeof(l.detail -> 'snap') = 'object' then l.detail -> 'snap' end as snap,
            (public.hogbucks_workout_of(l.ref)).kind as kind,
            (select coalesce(sum(public.hogbucks_num(x.v)), 0) from jsonb_array_elements(case when jsonb_typeof(l.detail -> 'paid_s') = 'array' then l.detail -> 'paid_s' else '[]'::jsonb end) x(v)) as paid_s,
-           public.hogbucks_zone_min(l.detail) as zone_min
+           public.hogbucks_zone_min_shared(l.detail) as zone_min
     from public.hogbucks_ledger l
     where l.user_id = p_user and l.kind = 'earn' and l.dated >= p_from and l.dated < p_to
       and not public.hogbucks_taken_back(p_user, l.ref)
@@ -709,6 +735,7 @@ end $$;
 revoke execute on function public.hogbucks_hr_zone5(numeric, numeric) from public, anon, authenticated;
 revoke execute on function public.hogbucks_power_zone5(numeric, numeric) from public, anon, authenticated;
 revoke execute on function public.hogbucks_zone_min(jsonb) from public, anon, authenticated;
+revoke execute on function public.hogbucks_zone_min_shared(jsonb) from public, anon, authenticated;
 revoke execute on function public.hogbucks_measure(uuid, text, timestamptz, timestamptz) from public, anon, authenticated;
 revoke execute on function public.hogbucks_earn(text, text, integer[], text, integer, integer) from public, anon;
 revoke execute on function public.hogbucks_settle(uuid) from public, anon;

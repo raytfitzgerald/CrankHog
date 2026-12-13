@@ -4,7 +4,7 @@ import { hogState, hungryBite, hungryPlan } from './hungry'
 import { activityKind, EMPTY_MEMORY, existingRefs, pruneMemory, readMemory, refWorkout, remember, RETRY_MS, STREAMS_WAIT_MS, workoutRef, workoutsToPay } from './plan'
 import { hogbucks, nextRank, rankedUp, rankFor } from './ranks'
 import { payFor, payMilli, readRates, wholeSeconds } from './rates'
-import { hrZoneOf, LOWER_EVERY_MS, lowerWaitsUntil, maxHeld10s, nextPayZones, payMaxOf, readBottoms, readPayZones, resolveHrZones, tanakaMaxHr, zoneBottoms, type HrZones } from './zones'
+import { hrZoneOf, LOWER_EVERY_MS, lowerWaitsUntil, maxHeld10s, mergeGarminRecords, nextPayZones, payMaxOf, readBottoms, readPayZones, resolveHrZones, tanakaMaxHr, zoneBottoms, type HrZones } from './zones'
 
 const NOW = Date.UTC(2026, 11, 13)
 const DAY = 86_400_000
@@ -77,11 +77,29 @@ describe('zones', () => {
     expect(resolveHrZones({ ...base, setMax: 170, seen: { maxHr: 190, rides: 1 } }).maxHr).toBe(170)
     expect(resolveHrZones({ ...base, garmin: { maxHr: 180, bottoms: [90, 108, 126, 144, 162] }, seen: { maxHr: 198, rides: 2 } })).toEqual({
       maxHr: 198,
-      bottoms: [99, 119, 139, 158, 178],
+      // rounded up, so the max they pay by is the strap's, never a beat under
+      bottoms: [99, 119, 139, 159, 179],
       source: 'garmin',
       own: true,
       floored: true,
     })
+    // a Garmin's own edges set low under a high max (Zone 5 from 110, so they'd pay by a max of 122) are lifted to the
+    // strap's 185 seen twice, as any source is
+    const low = resolveHrZones({ ...base, garmin: { maxHr: 190, bottoms: [70, 80, 90, 100, 110] }, seen: { maxHr: 185, rides: 2 } })
+    expect(low).toMatchObject({ maxHr: 190, bottoms: [107, 122, 137, 152, 167], source: 'garmin', own: true, floored: true })
+    expect(payMaxOf(low)).toBe(185)
+    // edges above the strap's are left alone
+    expect(resolveHrZones({ ...base, garmin: { maxHr: 199, bottoms: RAY }, seen: { maxHr: 185, rides: 2 } })).toEqual({ maxHr: 199, bottoms: RAY, source: 'garmin', own: true })
+  })
+  it('keep a Garmin’s edges when a 2.3.x device writes a newer file’s numbers over the shared record without them', () => {
+    // a newer device's file: both records
+    expect(mergeGarminRecords({ maxHr: 199, bottoms: RAY, lthr: 177, at: 10 }, { maxHr: 199, bottoms: RAY, at: 10 })).toEqual({ maxHr: 199, bottoms: RAY })
+    // a 2.3.x device's newer file: its max wins, the edges stay
+    expect(mergeGarminRecords({ maxHr: 201, lthr: 178, at: 20 }, { maxHr: 199, bottoms: RAY, at: 10 })).toEqual({ maxHr: 201, bottoms: RAY })
+    // only one record, or none
+    expect(mergeGarminRecords({ maxHr: 190, lthr: 170, at: 5 }, undefined)).toEqual({ maxHr: 190, bottoms: null })
+    expect(mergeGarminRecords(undefined, { maxHr: 199, bottoms: RAY, at: 10 })).toEqual({ maxHr: 199, bottoms: RAY })
+    expect(mergeGarminRecords(undefined, null)).toBeNull()
   })
   it('send the database a max no higher than the zones’ own edges imply', () => {
     expect(payMaxOf({ maxHr: 199, bottoms: zoneBottoms(199) })).toBe(199)

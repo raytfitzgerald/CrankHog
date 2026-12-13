@@ -91,6 +91,26 @@ export function readBottoms(v: unknown): number[] | null {
   return b
 }
 
+/**
+ * The rider's Garmin's zones from the two synced records the FIT files fill: the shared one (`hogbucks.zones.garmin`,
+ * which a 2.3.x device also writes, with its max and threshold but no edges) and the edges' own
+ * (`hogbucks.zones.garminEdges`, which only a newer device writes). The newer record's max, and the edges from the
+ * shared record when it has them, else from their own, so a 2.3.x device importing a newer file never wipes them.
+ */
+export function mergeGarminRecords(shared: unknown, edges: unknown): GarminZones | null {
+  const read = (v: unknown): (GarminZones & { at: number }) | null => {
+    if (!v || typeof v !== 'object') return null
+    const o = v as { maxHr?: unknown; bottoms?: unknown; at?: unknown }
+    return { maxHr: typeof o.maxHr === 'number' && Number.isFinite(o.maxHr) ? o.maxHr : null, bottoms: readBottoms(o.bottoms), at: typeof o.at === 'number' ? o.at : 0 }
+  }
+  const s = read(shared)
+  const e = read(edges)
+  if (!s && !e) return null
+  const newer = !e || (s && s.at >= e.at) ? s! : e
+  const other = newer === s ? e : s
+  return { maxHr: newer.maxHr ?? other?.maxHr ?? null, bottoms: s?.bottoms ?? e?.bottoms ?? null }
+}
+
 /** The zone (0–4) a heart rate is in: the highest zone whose bottom it reaches, else Zone 1. */
 export function hrZoneOf(bpm: number, bottoms: readonly number[]): number {
   let z = 0
@@ -132,10 +152,12 @@ export function resolveHrZones(i: ZoneInputs): HrZones {
     return fromMax(GUESS_MAX_HR, 'guess')
   }
   const z = pick()
-  // never under a max the strap has seen twice: a low max would pay every zone early
-  if (seen !== null && z.maxHr < seen) {
-    const bottoms = z.own ? z.bottoms.map((b) => Math.round((b * seen) / z.maxHr)) : zoneBottoms(seen)
-    return { ...z, maxHr: seen, bottoms, floored: true }
+  // never under a max the strap has seen twice: a low max would pay every zone early. That's the max the zones pay by
+  // (payMaxOf), so a Garmin's own edges set low under a high max are lifted too, by the same ratio, rounded up
+  const paysBy = payMaxOf(z)
+  if (seen !== null && paysBy < seen) {
+    const bottoms = z.own ? z.bottoms.map((b) => Math.ceil((b * seen) / paysBy)) : zoneBottoms(seen)
+    return { ...z, maxHr: Math.max(z.maxHr, seen), bottoms, floored: true }
   }
   return z
 }
