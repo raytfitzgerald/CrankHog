@@ -154,7 +154,7 @@ function tools(c: ShopSpriteCtx) {
     [bb[0] + Math.cos(a) * r, bb[1] + Math.sin(a) * r],
     [bb[0] + Math.cos(a + Math.PI) * r, bb[1] + Math.sin(a + Math.PI) * r],
   ]
-  const leg = (hip: Vec, pedal: Vec, far: boolean, foot?: Vec): void => Wd.leg(pen, look.pants, K, hip, solveKnee(hip, pedal, 10, 10), pedal, far, foot)
+  const leg = (hip: Vec, pedal: Vec, far: boolean, foot?: Vec): void => Wd.leg(pen, look.pants, K, { hip, knee: solveKnee(hip, pedal, 10, 10), pedal, far, foot })
   /** The torso on a canvas of its own, as sprites.ts draws it, so the jersey's pattern reaches only its pixels. */
   const torso = (hip: Vec, shoulder: Vec, scratch: Canvas): void => {
     const T = (a: Vec, b: Vec, col: Pixel, th: number) => {
@@ -168,12 +168,8 @@ function tools(c: ShopSpriteCtx) {
     body.paste(scratch)
   }
   const arm = (shoulder: Vec, hand: Vec): void => Wd.arm(pen, look.jersey, K, shoulder, elbowFor(shoulder, hand), hand)
-  /** The far arm, behind the body, in the shade of the sleeve and the skin. */
-  const farArm = (shoulder: Vec, elbow: Vec, hand: Vec): void => {
-    const bare = look.jersey.pattern === 'cuirass'
-    L(shoulder, elbow, bare ? K.skinFar : K.jerseyShade)
-    L(elbow, hand, K.skinFar)
-  }
+  /** The far arm, behind the body, in the shade of the sleeve (a costume's own) and the skin. */
+  const farArm = (shoulder: Vec, elbow: Vec, hand: Vec): void => Wd.farArm(pen, look.jersey, K, shoulder, elbow, hand)
   /** A saddle, `w` across, its top at `at`'s row. */
   const saddle = (at: Vec, w: number, col: Pixel = DARK): void => L([at[0] - w / 2, at[1]], [at[0] + w / 2, at[1]], col, 2)
   /** Pixel art (a pet's picture) with its anchor at `at`, square to the screen like the head; rows below `clipY` (rider space) left out. */
@@ -603,12 +599,16 @@ const bigwheel: ShopSprite = (c) => {
 /** The shop's bikes that draw their own frame (the gold-plated one is a road bike, drawn as one). */
 export const SHOP_SPRITES: Readonly<Partial<Record<BikeLook['frame'], ShopSprite>>> = { penny, tandem, bmx, cruiser, recumbent, unicycle, cart, bigwheel }
 
-/** Where the rider's head is on a bike, for the hats and faces (offset from the road bike's seated head at (9, -34)), and the middle of the back, for what's on it. */
-export function extrasOffsets(frame: BikeLook['frame'], standing: boolean, pedal: number): { head: Vec; back: Vec } | null {
+/**
+ * Where the rider's head is on a bike, for the hats and faces (offset from the road bike's seated head at (9, -34)), and
+ * the middle of the back, for what's on it; and the hips and shoulders themselves, for what's worn on the body (a
+ * costume's props, which turn with the torso: lying back on a recumbent, sat up on a unicycle).
+ */
+export function extrasOffsets(frame: BikeLook['frame'], standing: boolean, pedal: number): { head: Vec; back: Vec; hip: Vec; shoulder: Vec } | null {
   const sk = shopSkeleton(frame, standing, pedal)
   if (!sk) return null
   const mid = lerp(sk.hip, sk.shoulder, 0.5)
-  return { head: round([sk.head[0] - 9, sk.head[1] + 34]), back: round([mid[0], mid[1] + 27]) }
+  return { head: round([sk.head[0] - 9, sk.head[1] + 34]), back: round([mid[0], mid[1] + 27]), hip: sk.hip, shoulder: sk.shoulder }
 }
 
 /** Where a bike's lamps are, rider space: the front one (none on a unicycle) and the back one. */

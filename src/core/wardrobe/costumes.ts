@@ -5,7 +5,7 @@
 // shader and extras-3d/costumes.ts, the avatar in avatar/costumes.ts), from
 // these colours, so the three never drift apart. Nothing here is pink: Sir Loin
 // is the only pink thing on the road, so the hog costume is brown.
-import { SHOP_COSTUMES, type JerseyLook, type Look, type PantsLook, type ShopCostume } from './look'
+import { SHOP_COSTUMES, type BikeLook, type JerseyLook, type Look, type PantsLook, type ShopCostume } from './look'
 
 export const isShopCostume = (pattern: string): pattern is ShopCostume => (SHOP_COSTUMES as readonly string[]).includes(pattern)
 
@@ -47,6 +47,12 @@ export const COSTUME_PANTS: Readonly<Partial<Record<ShopCostume, PantsLook>>> = 
   lifeguard: { pattern: 'bibs', base: COSTUME_INK.lifeguard.red, trim: COSTUME_INK.lifeguard.red, socks: '#f4f4f0' },
 }
 
+/** Whether a jersey is a costume that wears its own on the legs (so the pants chosen don't show while it's on). */
+export const costumeCoversLegs = (j: JerseyLook): boolean => {
+  const c = shopCostume(j)
+  return c !== null && COSTUME_PANTS[c] !== undefined
+}
+
 /** The costumes with sleeves to the wrist; the lifeguard's is a vest (bare arms), the rest short. */
 export const LONG_SLEEVES: ReadonlySet<ShopCostume> = new Set(['suit', 'banana', 'dino', 'astro', 'jester', 'hogsuit', 'chef'])
 
@@ -55,3 +61,13 @@ export const LONG_SLEEVES: ReadonlySet<ShopCostume> = new Set(['suit', 'banana',
  * which wins, as two hats on one head make no sense.
  */
 export const costumeHat = (look: Pick<Look, 'hat'>): boolean => look.hat.kind === 'none'
+
+/** The frames built like the road bike: the wardrobe's own, bar the chariot, and the gold-plated bike. */
+const ROAD_BUILT: ReadonlySet<BikeLook['frame']> = new Set(['road', 'steel', 'aero', 'track', 'tt', 'gravel', 'mtb', 'gold'])
+
+/**
+ * Whether a bike has the places a costume carries things on it: a rack over the back wheel (the briefcase) and a
+ * bottle cage on the down tube (the whisk). Only a frame built like the road bike's does; the chariot and the shop's
+ * other bikes (a penny-farthing, a unicycle, a recumbent, a trolley…) have neither, so those props stay off them.
+ */
+export const carriesBikeKit = (frame: BikeLook['frame']): boolean => ROAD_BUILT.has(frame)

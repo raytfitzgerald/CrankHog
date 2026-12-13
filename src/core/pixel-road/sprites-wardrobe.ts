@@ -27,6 +27,8 @@ const NIGHT = hex(BRAND.night)
 /** The Pixel Road rider's own shades, so the default outfit is drawn exactly as before; anything else is darkened toward Night. */
 const SHADES: Record<string, string> = { '#1e59cd': '#153f99', '#2e3a5c': '#1f2842', '#efb98f': '#c9906a', '#dfe5ee': '#9aa6b8' }
 const shade = (c: string): Pixel => (SHADES[c] ? hex(SHADES[c]) : mix(hex(c), NIGHT, 0.32))
+/** The same, for where `shade` is a stand-in's name. */
+const shadeOf = shade
 const STEEL = hex('#c9ccd1')
 const RIM = hex('#3b4252')
 const DISC = hex('#2a2f3c')
@@ -285,8 +287,35 @@ export function arm(pen: Pen, j: JerseyLook, kit: Kit, shoulder: Vec, elbow: Vec
   if (bare) pen.L(lerp(elbow, hand, 0.25), lerp(elbow, hand, 0.8), hex(j.base))
 }
 
-/** A leg from the hip through the knee to the pedal, in the pants' pattern; `foot` is the shoe from the pedal (forward, flat, unless the pedals are out in front). */
-export function leg(pen: Pen, p: PantsLook, kit: Kit, hip: Vec, knee: Vec, pedal: Vec, isFar: boolean, foot: Vec = [3, 0]): void {
+/**
+ * The far arm, behind the body (a unicycle's, out for balance), in the shade of the sleeve and the skin. A shop
+ * costume's far sleeve has a stand-in of its own, painted over by `costume` a shade darker than the near one.
+ */
+export function farArm(pen: Pen, j: JerseyLook, kit: Kit, shoulder: Vec, elbow: Vec, hand: Vec): void {
+  const shop = shopCostume(j)
+  if (shop) {
+    const sleeve = shop === 'lifeguard' ? kit.skinFar : COSTUME_STAND_IN.farSleeve
+    pen.L(shoulder, elbow, sleeve)
+    pen.L(elbow, hand, LONG_SLEEVES.has(shop) ? sleeve : kit.skinFar)
+    return
+  }
+  const bare = j.pattern === 'cuirass'
+  pen.L(shoulder, elbow, bare ? kit.skinFar : kit.jerseyShade)
+  pen.L(elbow, hand, kit.skinFar)
+}
+
+/** Where a leg goes: hip, knee and pedal, the far leg or the near one, and the shoe from the pedal (forward and flat unless the pedals are out in front). */
+export interface LegAt {
+  hip: Vec
+  knee: Vec
+  pedal: Vec
+  far: boolean
+  foot?: Vec
+}
+
+/** A leg from the hip through the knee to the pedal, in the pants' pattern. */
+export function leg(pen: Pen, p: PantsLook, kit: Kit, at: LegAt): void {
+  const { hip, knee, pedal, far: isFar, foot = [3, 0] } = at
   const { L } = pen
   const tone = (c: string): Pixel => (isFar ? shade(c) : hex(c))
   const shorts = isFar ? kit.shortsFar : kit.shorts
@@ -339,11 +368,14 @@ export function tunic(pen: Pen, p: PantsLook, hip: Vec): void {
 // ---------- the costumes ----------
 
 /**
- * Stand-in colours a costume's jersey is drawn in (torso, its shade line and the sleeve), so `costume` can find
- * exactly those pixels afterwards and paint the costume over them, the way the mockups were made. Nothing else on the
- * rider is ever these colours.
+ * Stand-in colours a costume's jersey is drawn in (torso, its shade line, and a shop costume's near and far sleeves),
+ * so `costume` can find exactly those pixels afterwards and paint the costume over them, the way the mockups were made.
+ * Nothing else on the rider is ever these colours.
  */
-export const COSTUME_STAND_IN = { jersey: hex('#010203'), shade: hex('#010204'), sleeve: hex('#010205') } as const
+export const COSTUME_STAND_IN = { jersey: hex('#010203'), shade: hex('#010204'), sleeve: hex('#010205'), farSleeve: hex('#010206') } as const
+
+/** Which stand-in a costume is painting: the torso, its shade line, or a sleeve, near or far. */
+export type CostumePart = 'torso' | 'shade' | 'sleeve' | 'far-sleeve'
 
 export const isCostume = (j: JerseyLook): j is JerseyLook & { pattern: CostumePattern } => (COSTUME_PATTERNS as readonly string[]).includes(j.pattern)
 
@@ -352,9 +384,10 @@ const SEATED_SHOULDER: Vec = [5, -31]
 
 /**
  * A costume's colour at a pixel of the seated rider (rider space), on the shade line or not: the mockups' own rules. A
- * shop costume's sleeve has a stand-in of its own (`arm`), as its sleeves can differ from the torso.
+ * shop costume's sleeves have stand-ins of their own, as its sleeves can differ from the torso.
  */
-export function costumeColour(pattern: CostumePattern, x: number, y: number, sh: boolean, skin = '#efb98f', arm = false): string {
+export function costumeColour(pattern: CostumePattern, x: number, y: number, part: CostumePart = 'torso', skin = '#efb98f'): string {
+  const sh = part === 'shade'
   const d = (x - SEATED_HIP[0]) * 0.62 + (y - SEATED_HIP[1]) * 0.78
   switch (pattern) {
     case 'hivis':
@@ -386,7 +419,7 @@ export function costumeColour(pattern: CostumePattern, x: number, y: number, sh:
       return sh ? '#5c1723' : '#7a1f2e'
     }
     default:
-      return shopCostumeColour(pattern, x, y, sh, skin, arm)
+      return shopCostumeColour(pattern, x, y, part, skin)
   }
 }
 
@@ -405,13 +438,15 @@ export function costume(body: Canvas, pattern: CostumePattern, toRider: (px: num
   const jersey = COSTUME_STAND_IN.jersey >>> 0
   const shade = COSTUME_STAND_IN.shade >>> 0
   const sleeve = COSTUME_STAND_IN.sleeve >>> 0
+  const farSleeve = COSTUME_STAND_IN.farSleeve >>> 0
   for (let i = 0; i < W * H; i++) {
     const v = body.px[i]
-    if (v !== jersey && v !== shade && v !== sleeve) continue
+    if (v !== jersey && v !== shade && v !== sleeve && v !== farSleeve) continue
     let [x, y] = toRider(i % W, Math.floor(i / W))
-    // a shop costume's sleeve is painted in the arm's own place, seated or standing
-    if (v === sleeve) {
-      body.px[i] = hex(costumeColour(pattern, Math.round(x), Math.round(y), false, skin, true)) >>> 0
+    // a shop costume's sleeves are painted in the arm's own place, whatever the pose; the far one a shade darker
+    if (v === sleeve || v === farSleeve) {
+      const c = costumeColour(pattern, Math.round(x), Math.round(y), v === sleeve ? 'sleeve' : 'far-sleeve', skin)
+      body.px[i] = (v === sleeve ? hex(c) : shadeOf(c)) >>> 0
       continue
     }
     if (!seated) {
@@ -422,7 +457,7 @@ export function costume(body: Canvas, pattern: CostumePattern, toRider: (px: num
       x = SEATED_HIP[0] + along * su[0] + across * sn[0]
       y = SEATED_HIP[1] + along * su[1] + across * sn[1]
     }
-    body.px[i] = hex(costumeColour(pattern, Math.round(x), Math.round(y), v === shade, skin)) >>> 0
+    body.px[i] = hex(costumeColour(pattern, Math.round(x), Math.round(y), v === shade ? 'shade' : 'torso', skin)) >>> 0
   }
 }
 

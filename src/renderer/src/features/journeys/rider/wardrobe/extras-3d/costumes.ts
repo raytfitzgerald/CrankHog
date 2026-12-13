@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { COSTUME_INK } from '@core/wardrobe'
+import { carriesBikeKit, COSTUME_INK } from '@core/wardrobe'
 import type { Item3, Kx } from './frame'
 import { back, box, canvasTex, head, lay, mat, mesh, onBike, retaper, rod, sphere, strapAcross, taper, TAU, v, type V3 } from './kit'
 
@@ -68,7 +68,13 @@ function ribbon(n: number, m: THREE.Material): { mesh: THREE.Mesh; lay: (pts: re
         const p = pts[i]!
         const half = w(i / n) / 2
         a.copy(sides[i]!).multiplyScalar(half)
-        pos.set([p.x - a.x, p.y - a.y, p.z - a.z, p.x + a.x, p.y + a.y, p.z + a.z], i * 6)
+        const j = i * 6
+        pos[j] = p.x - a.x
+        pos[j + 1] = p.y - a.y
+        pos[j + 2] = p.z - a.z
+        pos[j + 3] = p.x + a.x
+        pos[j + 4] = p.y + a.y
+        pos[j + 5] = p.z + a.z
       }
       g.getAttribute('position').needsUpdate = true
       g.computeVertexNormals()
@@ -172,8 +178,12 @@ export const COSTUME_ITEMS: Record<string, Item3> = {
     const pts = Array.from({ length: N + 1 }, () => v())
     const dir = v()
     const down = v()
+    // scratch, laid again every frame without making garbage
     const sides = Array.from({ length: N + 1 }, () => v())
     const across = v()
+    const along = v()
+    /** Narrow at the knot, widening down the blade to its point. */
+    const blade = (u: number): number => (u > 0.93 ? 0.05 * (1 - (u - 0.93) / 0.07) + 0.006 : 0.022 + u * 0.03)
     const drop = collarDrop(k)
     const KNOT = v(0, 0.19 - drop, 0.105)
     // round the front of the neck and over the top of the shoulder, clear of the body
@@ -190,7 +200,8 @@ export const COSTUME_ITEMS: Record<string, Item3> = {
         const p = pts[i]!
         if (!wind) {
           // hanging down the shirt from the knot
-          p.copy(KNOT).addScaledVector(down, u * 0.42).add(v(0, 0, 0.012))
+          p.copy(KNOT).addScaledVector(down, u * 0.42)
+          p.z += 0.012
           continue
         }
         // over the shoulder from the knot, then straight back on the wind, lifting off the back, flapping
@@ -206,14 +217,17 @@ export const COSTUME_ITEMS: Record<string, Item3> = {
       // the blade turns as it flaps, so it shows from the side and from behind
       for (let i = 0; i <= N; i++) {
         const u = i / N
-        const along = pts[Math.min(N, i + 1)]!.clone().sub(pts[Math.max(0, i - 1)]!).normalize()
+        along.copy(pts[Math.min(N, i + 1)]!).sub(pts[Math.max(0, i - 1)]!).normalize()
         across.set(1, 0, 0).cross(along).normalize()
         const turn = wind ? 0.9 + Math.sin(t * 6 - u * 4) * 0.5 * a : 0
         sides[i]!.set(Math.cos(turn), 0, 0).addScaledVector(across, Math.sin(turn)).normalize()
       }
-      tie.lay(pts, sides, (u) => (u > 0.93 ? 0.05 * (1 - (u - 0.93) / 0.07) + 0.006 : 0.022 + u * 0.03))
+      tie.lay(pts, sides, blade)
     }
     lie(0)
+    const objs = back(k, tie.mesh, knot)
+    // the rack and the briefcase, on a bike built with a place for them
+    if (!carriesBikeKit(k.bikeFrame)) return { objs, update: lie }
     const r = rack(k, mat(K.suit.rack, { metal: 0.7, rough: 0.35 }))
     const bc = new THREE.Group()
     bc.add(box(0.09, 0.2, 0.34, mat(K.suit.case, { rough: 0.55 })))
@@ -221,7 +235,7 @@ export const COSTUME_ITEMS: Record<string, Item3> = {
     bc.add(mesh(new THREE.TorusGeometry(0.035, 0.008, 6, 14, Math.PI), mat(K.suit.caseD, { rough: 0.6 }), [0, 0.1, 0], [0, Math.PI / 2, 0]))
     for (const z of [-0.1, 0.1]) for (const sx of [-1, 1]) bc.add(box(0.004, 0.02, 0.025, mat(K.suit.clasp, { metal: 0.8, rough: 0.25 }), [sx * 0.047, 0.07, z]))
     bc.position.set(0, r.top + 0.11, k.rear.z + 0.05)
-    return { objs: [...back(k, tie.mesh, knot), ...onBike(k, ...r.parts, bc)], update: lie }
+    return { objs: [...objs, ...onBike(k, ...r.parts, bc)], update: lie }
   } },
 
   // ---- banana: the peel's curve on the back; its neck and stalk out of the helmet ----
@@ -251,7 +265,9 @@ export const COSTUME_ITEMS: Record<string, Item3> = {
     const mustard = mat(K.hotdog.mustard, { rough: 0.4 })
     const zig = new THREE.Mesh(taper(squig, 0.008, 0.008, { radial: 5, segs: 40 }), mustard)
     // the drips: from the squiggle down the front of the chest, falling
-    const drops = [-0.03, 0.02, 0.045].map((x) => sphere(0.012, mustard, [x, 0, 0.15], [1, 1.3, 1], 8))
+    const DROP_X = [-0.03, 0.02, 0.045]
+    const DROP_Y = [0.1, 0.02, -0.06]
+    const drops = DROP_X.map((x) => sphere(0.012, mustard, [x, 0, 0.15], [1, 1.3, 1], 8))
     const fall = v()
     return {
       objs: back(k, bun, topEnd, lowEnd, zig, ...drops),
@@ -263,7 +279,7 @@ export const COSTUME_ITEMS: Record<string, Item3> = {
           d.visible = on
           if (!on) return
           const age = r.still ? 0.35 : (t * 0.7 + i * 0.37) % 1
-          d.position.set([-0.03, 0.02, 0.045][i]!, [0.1, 0.02, -0.06][i]!, 0.15).addScaledVector(fall, age * 0.32)
+          d.position.set(DROP_X[i]!, DROP_Y[i]!, 0.15).addScaledVector(fall, age * 0.32)
           d.scale.set(1, 1 + age * 0.6, 1)
         })
       },
@@ -439,8 +455,9 @@ export const COSTUME_ITEMS: Record<string, Item3> = {
     return { objs: head(k, g) }
   } },
 
-  // ---- chef: the whisk in the bottle cage; the tall pleated hat (the apron is painted) ----
+  // ---- chef: the whisk in the bottle cage, on a bike that has one; the tall pleated hat (the apron is painted) ----
   'jersey.chef': { build(k) {
+    if (!carriesBikeKit(k.bikeFrame)) return { objs: [] }
     const bb = v(0, 0.27, 0)
     const ht = k.bar.clone().add(v(0, -0.18, -0.05))
     const along = ht.clone().sub(bb).normalize()

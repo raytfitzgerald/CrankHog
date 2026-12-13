@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_OUTFIT, resolveLook, SHOP_COSTUMES, type Outfit, type ShopCostume } from '../wardrobe'
+import { CATALOG, carriesBikeKit, COSTUME_INK, DEFAULT_OUTFIT, resolveLook, SHOP_COSTUMES, type Outfit, type ShopCostume } from '../wardrobe'
+import { alpha, hex } from '../pixel-road/color'
+import { Art } from './art'
+import { drawCostumeBike } from './costumes'
 import type { Pose } from './animate'
 import { costumeAt } from './extras'
-import { drawAvatarScene, drawFigure, drawRidingScene } from './figure'
+import { AVATAR_H, AVATAR_W, drawAvatarScene, drawBike, drawFigure, drawRidingScene, FIGURE_CX, FIGURE_GROUND } from './figure'
 
 // The Hogbucks shop's costumes on the avatar, face on, from behind and riding now.
 
@@ -59,6 +62,28 @@ describe("the shop's costumes on the avatar", () => {
     const bikeOnly = (c: ShopCostume) => drawAvatarScene(dressed(c), POSE, { night: 0 }).px.join()
     expect(bikeOnly('suit')).not.toBe(drawAvatarScene(look({ jersey: 'jersey.tux' }), POSE, { night: 0 }).px.join())
     expect(bikeOnly('chef')).not.toBe(bikeOnly('lifeguard'))
+  })
+
+  it('puts the briefcase and the whisk on the avatar’s bike only where it’s built for them, on its frame', () => {
+    for (const b of CATALOG.filter((i) => i.slot === 'bike'))
+      for (const c of ['suit', 'chef'] as const) {
+        const l = dressed(c, { bike: b.id })
+        const kit = new Art(AVATAR_W, AVATAR_H)
+        drawCostumeBike(kit, l, FIGURE_CX, FIGURE_GROUND)
+        const drawn = kit.px.some((p) => alpha(p) > 0)
+        expect(drawn, `${c} on ${b.id}`).toBe(carriesBikeKit(l.bike.frame))
+        if (!drawn) continue
+        // the rack's strut or the cage beside a pixel of the bike
+        const bike = drawBike(l.bike, FIGURE_GROUND)
+        const ink = hex(c === 'suit' ? COSTUME_INK.suit.rack : COSTUME_INK.chef.cage) >>> 0
+        let touches = false
+        for (let y = 1; y < AVATAR_H - 1 && !touches; y++)
+          for (let x = 1; x < AVATAR_W - 1 && !touches; x++) {
+            if (kit.get(x, y) >>> 0 !== ink) continue
+            for (let dy = -1; dy <= 1 && !touches; dy++) for (let dx = -1; dx <= 1 && !touches; dx++) touches = alpha(bike.get(x + dx, y + dy)) > 0
+          }
+        expect(touches, `${c} on ${b.id} sits on the bike`).toBe(true)
+      }
   })
 
   it('wears nothing pink, face on or from behind', () => {

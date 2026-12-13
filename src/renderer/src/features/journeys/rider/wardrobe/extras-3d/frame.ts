@@ -5,7 +5,7 @@
 // pets, trails and auras. Each worn item is built the first time it's worn, then
 // shown, moved on and freed with the rider.
 import * as THREE from 'three'
-import { costumeHat, EXTRA_SLOTS, petRides, shopCostume, type Look } from '@core/wardrobe'
+import { costumeHat, EXTRA_SLOTS, petRides, shopCostume, type BikeLook, type Look } from '@core/wardrobe'
 import { disposeTree } from '../../dispose'
 import { EYES, type RiderRig } from '../../rider-rig'
 import { COSTUME_ITEMS } from './costumes'
@@ -48,6 +48,8 @@ export interface Kx {
   eyes: V3
   helmTop: number
   helmet: THREE.Object3D | null
+  /** The bike's frame: a costume's briefcase and whisk ride only on one built like the road bike's. */
+  bikeFrame: BikeLook['frame']
   backZ: number
   saddle: V3
   bar: V3
@@ -191,6 +193,7 @@ export class Extras3D {
       eyes,
       helmTop,
       helmet: rig.helmetObject,
+      bikeFrame: rig.bikeFrame,
       backZ,
       saddle: rig.saddle.clone(),
       bar: rig.barPoint.clone(),

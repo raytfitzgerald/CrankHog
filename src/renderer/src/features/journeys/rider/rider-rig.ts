@@ -882,6 +882,11 @@ export class RiderRig {
     return this.crank
   }
 
+  /** The bike's frame (what a costume can carry on it: a rack, a bottle cage). */
+  get bikeFrame(): BikeLook['frame'] {
+    return this.frame
+  }
+
   /** A bone by name. */
   bone(name: string): THREE.Bone {
     return this.bones(name)

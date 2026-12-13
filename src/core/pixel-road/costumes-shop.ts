@@ -6,6 +6,7 @@
 // and their legs are the look's pants (core/wardrobe/costumes.ts).
 import { COSTUME_INK, darken, type ShopCostume } from '../wardrobe'
 import { mhash } from './extras/pen'
+import type { CostumePart } from './sprites-wardrobe'
 
 /** Up the spine from the hip (0) to the shoulder (12.8), seated. */
 const along = (x: number, y: number): number => (x + 5) * 0.78 - (y + 23) * 0.625
@@ -14,12 +15,15 @@ const across = (x: number, y: number): number => (x + 5) * 0.62 + (y + 23) * 0.7
 const mod = (n: number, m: number): number => ((n % m) + m) % m
 
 /**
- * A shop costume's colour at a stand-in pixel of the seated rider: on the shade line (`sh`) or not, on the sleeve
- * (`arm`: the upper arm, and the forearm too for long sleeves, in the arm's own space) or the torso.
+ * A shop costume's colour at a stand-in pixel: on the torso (seated rider space) or its shade line, or on a sleeve (the
+ * upper arm, and the forearm too for long sleeves, wherever the arm is: no detail on a sleeve depends on where it is, as
+ * the shop's bikes put the arms anywhere). The far sleeve is darkened after.
  */
-export function shopCostumeColour(pattern: ShopCostume, x: number, y: number, sh: boolean, skin: string, arm: boolean): string {
+export function shopCostumeColour(pattern: ShopCostume, x: number, y: number, part: CostumePart, skin: string): string {
   const u = along(x, y)
   const d = across(x, y)
+  const sh = part === 'shade'
+  const arm = part === 'sleeve' || part === 'far-sleeve'
   switch (pattern) {
     case 'tourist': {
       // a cream shirt with thin blue hoops (the bucket hat, camera and bum bag are props)
@@ -44,7 +48,7 @@ export function shopCostumeColour(pattern: ShopCostume, x: number, y: number, sh
     case 'suit': {
       // a navy blazer open over a pale blue shirt, the tie's knot at the collar (the tie itself flaps, a prop)
       const k = COSTUME_INK.suit
-      if (arm) return y >= -21 ? k.shirt : k.jacket
+      if (arm) return k.jacket
       if (u >= 11.4 && d > 0.5) return k.tie
       if (d > 0.9 && u > 5.5) return k.shirt
       return sh ? k.jacketD : k.jacket
@@ -76,15 +80,15 @@ export function shopCostumeColour(pattern: ShopCostume, x: number, y: number, sh
     case 'astro': {
       // the white suit, seams round it, a blue control panel on the chest with its green light
       const k = COSTUME_INK.astro
-      if (arm) return y === -26 || y >= -21 ? k.seam : k.suit
+      if (arm) return k.suit
       if (sh) return k.suitD
       if (u > 5.5 && u < 9 && d > 0.6) return Math.round(u) === 7 && Math.round(d) === 1 ? k.light : k.panel
       return Math.round(u) === 3 || Math.round(u) === 10 ? k.seam : k.suit
     }
     case 'jester': {
-      // red and gold diamonds; the near sleeve gold with a red cuff
+      // red and gold diamonds; one sleeve gold, the other red
       const k = COSTUME_INK.jester
-      if (arm) return y >= -21 ? k.red : k.gold
+      if (arm) return part === 'sleeve' ? k.gold : k.red
       const red = mod(Math.floor((x + y) / 2) + Math.floor((x - y) / 2), 2) === 0
       return sh ? (red ? k.redD : k.goldD) : red ? k.red : k.gold
     }

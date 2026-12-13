@@ -9,7 +9,7 @@
 // (hx, hy) is the middle of the face (11 across each way, the helmet's top 17
 // above); `U(o)` is the row `o` up the body from the feet (shoulders 46, the hem
 // 25); x is across from the middle, mirrored when the avatar has turned round.
-import { COSTUME_INK, costumeHat, shopCostume, type Look, type ShopCostume } from '../wardrobe'
+import { carriesBikeKit, COSTUME_INK, costumeHat, shopCostume, type Look, type ShopCostume } from '../wardrobe'
 import { hex, mix, type Pixel } from '../pixel-road/color'
 import { mhash } from '../pixel-road/extras/pen'
 import { BRAND } from '../pixel-road/palettes'
@@ -450,8 +450,12 @@ export function drawCostumeDetails(a: Art, look: Look, cx: number, U: Row, hx: n
   }
 }
 
-/** What a costume carries on the bike, on the avatar's bike (side on, facing left, `g` the ground). */
+/**
+ * What a costume carries on the bike, on the avatar's bike (side on, facing left, `g` the ground): only on one built
+ * like the road bike, with a rack's place and a bottle cage (the shop's other bikes are drawn their own way).
+ */
 export function drawCostumeBike(a: Art, look: Look, cx: number, g: number): void {
+  if (!carriesBikeKit(look.bike.frame)) return
   const c = shopCostume(look.jersey)
   const Sx = cx - 18
   if (c === 'suit') {
@@ -467,7 +471,8 @@ export function drawCostumeBike(a: Art, look: Look, cx: number, g: number): void
     // the whisk in the bottle cage on the down tube, its wires up toward the bars
     const k = COSTUME_INK.chef
     a.line(Sx - 11, g - 14, Sx - 17, g - 17, P(k.cage), 1)
-    a.line(Sx - 12, g - 15, Sx - 17, g - 18, P(k.handle), 2)
+    a.line(Sx - 12, g - 16, Sx - 17, g - 18, P(k.handle), 1)
+    a.line(Sx - 12, g - 15, Sx - 16, g - 17, P(k.handle), 1)
     for (const [x0, y0, x1, y1] of [[-18, -19, -21, -23], [-21, -23, -20, -27], [-18, -19, -18, -23], [-18, -23, -20, -27], [-18, -19, -20, -27]] as const) a.line(Sx + x0, g + y0, Sx + x1, g + y1, P(k.whisk), 1)
   }
 }

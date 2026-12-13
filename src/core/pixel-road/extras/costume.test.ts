@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { COSTUME_PANTS, DEFAULT_OUTFIT, resolveLook, SHOP_COSTUMES, type Look, type Outfit, type ShopCostume } from '../../wardrobe'
+import { CATALOG, carriesBikeKit, COSTUME_INK, COSTUME_PANTS, DEFAULT_OUTFIT, resolveLook, SHOP_COSTUMES, type Look, type Outfit, type ShopCostume } from '../../wardrobe'
+import { hex, mix } from '../color'
 import { BRAND } from '../palettes'
 import { rasterSprite } from '../sprites'
+import { extrasOffsets } from '../sprites-shop'
 import { COSTUME_STAND_IN } from '../sprites-wardrobe'
-import { COSTUME_PROPS } from './costume'
+import { COSTUME_PROPS, type PropsAt } from './costume'
 import { drawExtras, Pen, previewMoment, wearsExtras, type Moment } from './index'
 import { LAYERS } from './pen'
 
@@ -13,7 +15,7 @@ import { LAYERS } from './pen'
 const look = (o: Partial<Outfit> = {}): Look => resolveLook({ ...DEFAULT_OUTFIT, ...o }, BRAND.stayer)
 const dressed = (c: ShopCostume, o: Partial<Outfit> = {}) => look({ jersey: `jersey.${c}`, ...o })
 const SEATED = { standing: false, tilt: 0, bob: 0 }
-const AT = { head: [0, 0], back: [0, 0] } as const
+const AT: PropsAt = { head: [0, 0], body: (p) => p, hip: [0, 0], bike: 'road' }
 const riding = (over: Partial<Moment> = {}): Moment => ({ ...previewMoment(5), preview: false, effort: 0.7, speedKmh: 30, overFtp: false, ...over })
 
 const pixels = (pen: Pen): string => LAYERS.map((l) => Array.from(pen.layers[l]).join(',')).join('|')
@@ -39,7 +41,7 @@ function pink(p: number): boolean {
 
 describe("the shop's costumes on the Pixel Road", () => {
   it('paints every costume over its stand-ins, sleeves too, seated and standing on any slope', () => {
-    const stand = [COSTUME_STAND_IN.jersey >>> 0, COSTUME_STAND_IN.shade >>> 0, COSTUME_STAND_IN.sleeve >>> 0]
+    const stand = [COSTUME_STAND_IN.jersey >>> 0, COSTUME_STAND_IN.shade >>> 0, COSTUME_STAND_IN.sleeve >>> 0, COSTUME_STAND_IN.farSleeve >>> 0]
     for (const c of SHOP_COSTUMES)
       for (const standing of [false, true])
         for (const tilt of [-5, 0, 5])
@@ -115,6 +117,54 @@ describe("the shop's costumes on the Pixel Road", () => {
 
   it('flaps the dinosaur’s tiny arms', () => {
     expect(pixels(props('dino', riding({ t: 2 })))).not.toBe(pixels(props('dino', riding({ t: 4 }))))
+  })
+})
+
+describe('the costumes on every bike', () => {
+  const bikes = CATALOG.filter((i) => i.slot === 'bike')
+  const on = (c: ShopCostume, bike: string) => {
+    const l = dressed(c, { bike })
+    const sprite = rasterSprite({ kind: 'rider', frame: 2, spoke: 0, tilt: 0, standing: false, look: l })
+    const pen = new Pen()
+    pen.inks = new Set()
+    drawExtras(pen, l, { standing: false, tilt: 0, bob: 0, ...extrasOffsets(l.bike.frame, false, 2) }, previewMoment(5), sprite)
+    return { l, sprite, pen }
+  }
+
+  it('paints the costume over every stand-in on every bike, the far sleeve too (the unicycle’s arms out)', () => {
+    const stand = Object.values(COSTUME_STAND_IN).map((v) => v >>> 0)
+    for (const b of bikes)
+      for (const c of SHOP_COSTUMES)
+        for (const frame of [0, 4]) {
+          const s = rasterSprite({ kind: 'rider', frame, spoke: 0, tilt: 0, standing: false, look: dressed(c, { bike: b.id }) })
+          expect(s.px.some((p) => stand.includes(p)), `${c} on ${b.id}`).toBe(false)
+        }
+    // the jester's far sleeve, out for balance on the unicycle, is its own colour in shadow: red behind, gold in front
+    const uni = rasterSprite({ kind: 'rider', frame: 0, spoke: 0, tilt: 0, standing: false, look: dressed('jester', { bike: 'bike.unicycle' }) })
+    expect(uni.px.includes(mix(hex(COSTUME_INK.jester.red), hex(BRAND.night), 0.32) >>> 0)).toBe(true)
+  })
+
+  it('carries the briefcase and the whisk only on a bike built for them, sat on its frame, and nowhere else', () => {
+    const kits: Record<'suit' | 'chef', string[]> = { suit: [COSTUME_INK.suit.rack, COSTUME_INK.suit.case], chef: [COSTUME_INK.chef.cage, COSTUME_INK.chef.handle] }
+    for (const b of bikes)
+      for (const c of ['suit', 'chef'] as const) {
+        const { l, sprite, pen } = on(c, b.id)
+        const inks = kits[c].map((k) => hex(k) & 0xffffff)
+        const shown = inks.some((k) => pen.inks!.has(k))
+        expect(shown, `${c} on ${b.id}`).toBe(carriesBikeKit(l.bike.frame))
+        if (!shown) continue
+        // the rack's strut and the cage touch the bike: a pixel of theirs beside one of the sprite's
+        const solid = (x: number, y: number) => x >= 0 && y >= 0 && x < sprite.w && y < sprite.h && (sprite.px[y * sprite.w + x] ?? 0) >>> 24 > 0
+        const front = pen.layers.front
+        let touches = false
+        for (let i = 0; i < front.length && !touches; i++) {
+          if (((front[i] ?? 0) & 0xffffff) !== inks[0]) continue
+          const x = (i % pen.w) - pen.ox + sprite.ox
+          const y = Math.floor(i / pen.w) - pen.oy + sprite.oy
+          for (let dy = -1; dy <= 1 && !touches; dy++) for (let dx = -1; dx <= 1 && !touches; dx++) touches = solid(x + dx, y + dy)
+        }
+        expect(touches, `${c} on ${b.id} sits on the frame`).toBe(true)
+      }
   })
 })
 
