@@ -55,20 +55,37 @@ export async function todaysReadiness(now = Date.now()): Promise<{ readiness: Re
 /** A weigh-in the rider said no to, by its day (kv, synced): the offer doesn't come back for it. */
 export const WEIGH_IN_DISMISSED_KEY = 'garmin.weighIn.dismissed'
 
-/**
- * The newest Garmin weigh-in (an Index scale, or typed into Garmin Connect), when it says something the rider's own
- * weight doesn't: offered with a button that makes it their weight, never written on its own (a weight reaches the
- * coach, Claude, friends and crew race lines, so it's only ever the rider's own entry). Null when there's nothing to
- * offer, or they said no to this one.
- */
-export async function weighInOffer(now = Date.now()): Promise<{ day: string; weightKg: number } | null> {
+/** A Garmin weigh-in: its day and the weight, to a tenth of a kilo. */
+export interface WeighIn {
+  day: string
+  weightKg: number
+}
+
+/** The newest Garmin weigh-in (an Index scale, or typed into Garmin Connect), or null. Read from the server. */
+export async function latestWeighIn(now = Date.now()): Promise<WeighIn | null> {
   const w = latestWeight(await garminHealthDays(now))
-  if (!w) return null
-  if ((await db().kv.get(WEIGH_IN_DISMISSED_KEY))?.value === w.day) return null
+  return w ? { day: w.day, weightKg: w.weightKg } : null
+}
+
+/**
+ * Whether a weigh-in is still worth offering: the rider hasn't said no to it, it isn't already their weight, and no
+ * weight was typed on its day or since (that one stands). Reads only the database, so a live query follows it: Home
+ * and Fitness see a "Not now" or a typed weight at once.
+ */
+export async function weighInStillOffered(w: WeighIn, now = Date.now()): Promise<boolean> {
+  if ((await db().kv.get(WEIGH_IN_DISMISSED_KEY))?.value === w.day) return false
   const cur = await currentProfile(now)
-  // a weight typed since that weigh-in stands
-  if (cur?.weightKg != null && (Math.abs(cur.weightKg - w.weightKg) < 0.1 || dateKey(cur.from) > w.day)) return null
-  return { day: w.day, weightKg: w.weightKg }
+  return !(cur?.weightKg != null && (Math.abs(cur.weightKg - w.weightKg) < 0.1 || dateKey(cur.from) >= w.day))
+}
+
+/**
+ * The newest Garmin weigh-in, when it says something the rider's own weight doesn't: offered with a button that makes
+ * it their weight, never written on its own (a weight reaches the coach, Claude, friends and crew race lines, so it's
+ * only ever the rider's own entry). Null when there's nothing to offer, or they said no to this one.
+ */
+export async function weighInOffer(now = Date.now()): Promise<WeighIn | null> {
+  const w = await latestWeighIn(now)
+  return w && (await weighInStillOffered(w, now)) ? w : null
 }
 
 /** The rider took the offer: the weigh-in becomes their weight, as typing it in Athlete & FTP would. */

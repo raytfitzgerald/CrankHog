@@ -49,6 +49,13 @@ describe('the weigh-in offer', () => {
     expect(await weighInOffer(NOW + 4 * 86_400_000)).toBeNull()
   })
 
+  // the review: a weight typed on the weigh-in's own day brought the offer back
+  it('lets a weight typed on the weigh-in’s day stand', async () => {
+    account([{ day: '2026-12-11', data: { weightKg: 75 } }])
+    await db().profile.add({ from: new Date(2026, 11, 11, 20).getTime(), weightKg: 77 } as never)
+    expect(await weighInOffer(NOW + 6 * 86_400_000)).toBeNull()
+  })
+
   it('offers nothing without Health shared', async () => {
     account([{ day: '2026-12-11', data: { weightKg: 75 } }], ['ACTIVITY_EXPORT'])
     expect(await weighInOffer(NOW + 5 * 86_400_000)).toBeNull()

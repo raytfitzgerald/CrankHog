@@ -51,7 +51,7 @@ export function GarminTrendsCard() {
   const shown = useMemo(() => {
     if (!days) return []
     return METRICS.map((m) => {
-      const pts = trendPoints(days, (d) => m.value(d, kg), m.key === 'skinTemp')
+      const pts = trendPoints(days, (d) => m.value(d, kg))
       return { m, pts }
     }).filter((x) => x.pts.length >= 2)
   }, [days, kg])
