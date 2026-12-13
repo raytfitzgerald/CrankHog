@@ -90,7 +90,7 @@ beforeEach(async () => {
   forgetGarminDetail()
   blobs.set('garmin/detail/77.json.gz', streamsFile())
   blobs.set('garmin/detail/77.fit.json.gz', fitFile)
-  hogbucksStore.setState({ payZones: { lthr: 170, maxHr: null, source: 'set', at: 0, loweredAt: null } })
+  hogbucksStore.setState({ payZones: { maxHr: 190, bottoms: [95, 114, 133, 152, 171], source: 'set', at: 0, loweredAt: null } })
 })
 afterEach(() => {
   cleanup()
@@ -131,10 +131,10 @@ describe('a Garmin activity’s page', () => {
     await db().activities.put(run)
     render(<GarminActivityPage />)
     const zones = await screen.findByTestId('garmin-zones')
-    expect(screen.getByText(/zones Hogbucks pays by \(threshold 175 bpm\)/)).toBeTruthy()
-    // a run pays by the threshold lifted 5 bpm: 130 is Zone 1 and 172 Zone 4
-    expect(zones.textContent).toMatch(/Z1 <142.*30:00 50%/)
-    expect(zones.textContent).toMatch(/Z4 165–174.*30:00 50%/)
+    expect(screen.getByText(/To the second, in the zones Hogbucks pays by/)).toBeTruthy()
+    // Garmin's five zones from a max of 190: 130 is Zone 2 and 172 Zone 5
+    expect(zones.textContent).toMatch(/Z2 114–132.*30:00 50%/)
+    expect(zones.textContent).toMatch(/Z5 171\+.*30:00 50%/)
     // once the FIT file's read, Garmin's own zones are a tap away
     fireEvent.click(await screen.findByRole('radio', { name: 'Garmin’s' }))
     await waitFor(() => expect(screen.getByTestId('garmin-zones').textContent).toMatch(/Z3 140–16320:00 33%/))
@@ -166,7 +166,7 @@ describe('a Garmin activity’s page', () => {
     expect(asked).toContain('garmin/detail/70.fit.json.gz')
   })
 
-  it('asks for a threshold heart rate when there’s nothing to hang the zones on', async () => {
+  it('asks for a max heart rate when there’s nothing to hang the zones on', async () => {
     hogbucksStore.setState({ payZones: null })
     blobs.set('garmin/detail/77.fit.json.gz', { ...fitFile, zones: [] })
     await db().activities.put(run)

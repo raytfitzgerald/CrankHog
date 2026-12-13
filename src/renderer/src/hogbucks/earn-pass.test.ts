@@ -144,11 +144,11 @@ describe('the earn pass', () => {
     synced = [inCloud('db:garminActivities', 'garmin-78')]
     await runEarnPass()
     expect(earn).not.toHaveBeenCalled()
-    // half the run at 130, half at 172: Zone 1 and Zone 4 to the second (a run's threshold lifted to 175), where its
-    // average (150) would be all Zone 2
+    // half the run at 130, half at 172: Zone 2 and Zone 5 to the second (Garmin's zones from a max of 190), where its
+    // average (150) would be all Zone 3
     activities = [{ ...activities[0]!, garmin: { hrHist: { lo: 130, s: [900, ...new Array(41).fill(0), 900] } } }]
     await runEarnPass()
-    expect(earn.mock.calls.map((c) => (c as unknown[]).slice(0, 4))).toEqual([['db:garminActivities', 'garmin-78', [900, 0, 0, 900, 0, 0, 0], 'hr']])
+    expect(earn.mock.calls.map((c) => (c as unknown[]).slice(0, 4))).toEqual([['db:garminActivities', 'garmin-78', [0, 900, 0, 0, 900], 'hr']])
   })
 
   it('remembers what was paid on this device, so the next pass asks nothing', async () => {
