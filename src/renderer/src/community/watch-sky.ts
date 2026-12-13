@@ -4,12 +4,20 @@
 // draws either.
 import type { AvatarCard } from '@core/avatar/card'
 import { BUBBLE_MS, shownCheer, type Emote } from '@core/community/watch'
+import type { SkyRide } from '@core/community/watch-rides'
 import { addMoment, liveMoments, type Moment } from '@core/hogbucks/moments'
+import type { SkyEntrance } from '@core/pixel-road/sky-entrances'
 
 export interface SkyWatcher {
   id: string
   name: string
   avatar: AvatarCard | null
+  /** What they watch from (core/hogbucks/sky.ts): a ride they own, as the database passed it on; a plain cloud without. */
+  ride?: SkyRide | null
+  /** How their cloud arrives: an entrance they own; floating in without. */
+  entrance?: SkyEntrance | null
+  /** Their first name as a blimp's side shows it (core/community/watch-rides.ts skyName), or null when it isn't known. */
+  sign?: string | null
 }
 
 /** A cheer over its watcher's cloud: the database's id for it, so it can be reported. */
@@ -96,9 +104,15 @@ export function withMoment(s: SkyState, m: Moment, now: number = m.at): SkyState
   return moments === s.moments ? s : { ...s, moments }
 }
 
-/** Whether two lists of watchers are the same people, names and avatars, in the same order (so nothing is set for nothing). */
+/** Whether two lists of watchers are the same people, names, avatars and rides, in the same order (so nothing is set for nothing). */
 export function sameWatchers(a: readonly SkyWatcher[], b: readonly SkyWatcher[]): boolean {
-  return a.length === b.length && a.every((w, i) => w.id === b[i]!.id && w.name === b[i]!.name && w.avatar === b[i]!.avatar)
+  return (
+    a.length === b.length &&
+    a.every((w, i) => {
+      const o = b[i]!
+      return w.id === o.id && w.name === o.name && w.avatar === o.avatar && (w.ride ?? null) === (o.ride ?? null) && (w.entrance ?? null) === (o.entrance ?? null) && (w.sign ?? null) === (o.sign ?? null)
+    })
+  )
 }
 
 /** The sky with what's had its time taken down (none of it changes otherwise). */

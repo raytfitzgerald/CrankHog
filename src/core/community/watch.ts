@@ -11,6 +11,7 @@
 // This file is the pure part: what goes over the wire and how it's checked,
 // what each setting leaves out, who's watching, and the cheer rules.
 import { z } from 'zod'
+import { SKY_ENTRANCE_ID, SKY_RIDE_ID } from '../hogbucks/sky'
 import { cleanText, hasBlockedWords } from './filter'
 
 /** Settings → Community, "Watching you ride". Everything starts on (Ray's call: friends see it all unless the rider says not). */
@@ -169,8 +170,13 @@ export const RiderSignalSchema = z.discriminatedUnion('kind', [
 
 /** What the database sends in for watchers, stamped with who. */
 export type WatcherSignal =
-  /** `first`: the first "here" since this watcher joined (the rider's app sends its hello again). */
-  | { kind: 'here'; from: string; on: boolean; first: boolean }
+  /**
+   * `first`: the first "here" since this watcher joined (the rider's app sends its hello again). `ride` and `entrance`:
+   * what they watch from and arrive by (Hogbucks' Your cloud, core/hogbucks/sky.ts), only ever what the database found
+   * they own; null for none (or an older database). `sky`, on a first "here": what everyone already in the room rides,
+   * so the newcomer sees it before their next "here".
+   */
+  | { kind: 'here'; from: string; on: boolean; first: boolean; ride?: string | null; entrance?: string | null; sky?: { from: string; ride: string }[] }
   | { kind: 'cheer'; id: string; from: string; body: string | null; emote: Emote | null }
   /**
    * A gift or prank from the tray (core/hogbucks/tray.ts), paid for in Hogbucks: the database's id for the send, who
@@ -197,7 +203,21 @@ const SIGNAL = {
   moved: z.object({}).transform(() => ({ kind: 'moved' as const })),
   end: z.object({}).transform(() => ({ kind: 'end' as const })),
   wave: z.object({ to: z.array(Uuid).max(WAVE_MAX) }).transform(({ to }) => ({ kind: 'wave' as const, to })),
-  here: z.object({ from: Uuid, on: z.boolean(), first: z.boolean().optional() }).transform(({ from, on, first }) => ({ kind: 'here' as const, from, on, first: first ?? false })),
+  here: z
+    .object({
+      from: Uuid,
+      on: z.boolean(),
+      first: z.boolean().optional(),
+      // anything odd in what they ride is left out, never the whole "here" (which would take them off the sky)
+      ride: z.string().regex(SKY_RIDE_ID).optional().catch(undefined),
+      entrance: z.string().regex(SKY_ENTRANCE_ID).optional().catch(undefined),
+      sky: z
+        .array(z.object({ from: Uuid, ride: z.string().regex(SKY_RIDE_ID) }))
+        .max(50)
+        .optional()
+        .catch(undefined),
+    })
+    .transform(({ from, on, first, ride, entrance, sky }) => ({ kind: 'here' as const, from, on, first: first ?? false, ride: ride ?? null, entrance: entrance ?? null, sky: sky ?? [] })),
   cheer: z
     .object({ id: Uuid, from: Uuid, body: z.string().max(CHEER_MAX).optional(), emote: z.string().max(24).optional() })
     .transform(({ id, from, body, emote }) => ({ kind: 'cheer' as const, id, from, body: body ?? null, emote: emote && isEmote(emote) ? emote : null })),

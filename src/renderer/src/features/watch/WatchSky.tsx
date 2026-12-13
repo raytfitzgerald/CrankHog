@@ -1,12 +1,14 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { Flag, Hand, UserX } from 'lucide-react'
 import { cloudArms, type Moment as SkyMoment } from '@core/hogbucks/moments'
-import { arrivalEase, arrivalFrom, drawSkyProps, TICK_MS, type SkyCloud } from '@core/pixel-road/sky-props'
+import { drawSkyProps, TICK_MS, type SkyCloud } from '@core/pixel-road/sky-props'
+import { arrivalMs, arrivalPose, type ArrivalGeo } from '@core/pixel-road/sky-entrances'
+import { rideW, RUMBLE_MS, type RideFrame } from '@core/community/watch-rides'
 import { SkySpotContext } from '../../hogbucks/sky-spot'
 import { currentPace } from '../journeys/frame-pace'
 import { AvatarClock, type ArmPose } from '@core/avatar/animate'
 import { cloudSpots, MAX_CLOUDS } from '@core/community/watch'
-import { CLOUD_H, CLOUD_W, figureTop, LOUNGE, watcherCloud, watcherCloudScene } from '@core/community/watch-cloud'
+import { CLOUD_H, figureTop, LOUNGE, watcherCloudScene } from '@core/community/watch-cloud'
 import type { SkyCheer, SkyEmote, SkyState, SkyWatcher } from '../../community/watch-sky'
 import { EMOTE_MS } from '../../community/watch-sky'
 import { friendLook } from '../../wardrobe/friend-look'
@@ -36,6 +38,14 @@ import { openReport } from '../../community/safety'
 // the water bottle lobbed into the rider's hands, a tip's coins, a banana
 // peel dropped onto the road ahead, the compliment's heart. They aim where
 // the view under the sky last drew the rider (SkySpotContext).
+//
+// Your cloud (core/hogbucks/sky.ts): a watcher who bought a ride sits in it
+// instead (a storm cloud, a hot tub, a blimp with their name on it, a UFO, a
+// throne; core/community/watch-rides.ts), and one who bought an entrance
+// arrives by it (core/pixel-road/sky-entrances.ts). Every arrival stays in the
+// band: whatever of a cloud would go over its top is cut off, so a cloud
+// coming down comes out of the band's top, never over the window's controls
+// or the panel's numbers.
 
 /** How long the Boot button has to be held, ms. */
 export const BOOT_HOLD_MS = 1_000
@@ -89,26 +99,39 @@ export function WatchSky({
 }) {
   const shown = sky.watchers.slice(0, MAX_CLOUDS)
   const spots = cloudSpots(shown.length)
-  const w = CLOUD_W * scale
   const h = CLOUD_H * scale
   const room = Math.max(0, bottom - top - h)
   const box = useRef<HTMLDivElement>(null)
   const size = useBoxSize(box)
-  // where each cloud sits, CSS px in the sky's box (before its box is measured, as shares of its width)
-  const placed = shown.map((watcher, i) => ({ watcher, leftPx: size ? spots[i]!.x * size.w - w / 2 : null, left: `calc(${spots[i]!.x * 100}% - ${w / 2}px)`, top: top + (i % 2 === 1 ? Math.min(room, h * 0.4) : 0) }))
+  // where each cloud sits, CSS px in the sky's box (before its box is measured, as shares of its width); a ride can be
+  // wider than a cloud, never taller
+  const placed = shown.map((watcher, i) => {
+    const w = rideW(watcher.ride) * scale
+    return { watcher, w, leftPx: size ? spots[i]!.x * size.w - w / 2 : null, left: `calc(${spots[i]!.x * 100}% - ${w / 2}px)`, top: top + (i % 2 === 1 ? Math.min(room, h * 0.4) : 0) }
+  })
   return (
     <div ref={box} className={cn('pointer-events-none absolute inset-0', className)} data-testid="watch-sky" aria-label={`${sky.watchers.length} watching`}>
-      {size && <SkyProps sky={sky} clouds={placed.map((p) => ({ id: p.watcher.id, left: p.leftPx ?? 0, top: p.top }))} scale={scale} w={size.w} h={size.h} box={box} />}
-      {placed.map(({ watcher, left, leftPx, top: cloudTop }) => (
+      {size && (
+        <SkyProps
+          sky={sky}
+          clouds={placed.map((p) => ({ id: p.watcher.id, left: p.leftPx ?? 0, top: p.top, w: p.w, ride: p.watcher.ride ?? null, entrance: p.watcher.entrance ?? null }))}
+          scale={scale}
+          w={size.w}
+          h={size.h}
+          band={{ top, bottom }}
+          box={box}
+        />
+      )}
+      {placed.map(({ watcher, w, left, leftPx, top: cloudTop }) => (
         <Cloud
           key={watcher.id}
           watcher={watcher}
           scale={scale}
           left={left}
           top={cloudTop}
-          // floating in from over the top right of the sky
+          // floating in from over the top right of the sky, or by their entrance, never over the band's top
           arrivedAt={sky.arrived[watcher.id]}
-          from={size && leftPx !== null ? arrivalFrom(size.w, leftPx, w, cloudTop, h) : null}
+          geo={size && leftPx !== null ? { boxW: size.w, left: leftPx, top: cloudTop, w, h, ceiling: top, floor: bottom } : null}
           moments={sky.moments}
           mine={watcher.id === me}
           labels={labels}
@@ -135,7 +158,7 @@ function Cloud({
   left,
   top,
   arrivedAt,
-  from,
+  geo,
   moments,
   mine,
   labels,
@@ -150,9 +173,9 @@ function Cloud({
   scale: number
   left: string
   top: number
-  /** When this cloud came onto the sky, ms (Date.now()): it floats in from `from` (CSS px off where it lands) then. */
+  /** When this cloud came onto the sky, ms (Date.now()): it floats in (or comes by its entrance) to where `geo` lands it, CSS px. */
   arrivedAt?: number
-  from: { dx: number; dy: number } | null
+  geo: ArrivalGeo | null
   /** What's playing on the sky (core/hogbucks/moments.ts): this watcher's arms follow it. */
   moments: readonly SkyMoment[]
   mine: boolean
@@ -173,16 +196,22 @@ function Cloud({
   const photoHead = usePhotoHead(look)
   const headTop = useMemo(() => figureTop(look, clock.pose(0, true), photoHead), [look, clock, photoHead])
   const moment = useRef<Moment | null>(null)
+  /** When they last cheered or sent an emote (Date.now()): a storm cloud rumbles. */
+  const rumbleAt = useRef<number | null>(null)
   const [menu, setMenu] = useState(false)
   const hideMenu = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   // a cheer pumps a fist, an emote throws both arms up, a high five holds them there
   const lastEmote = emotes.at(-1)?.at ?? null
   useEffect(() => {
-    if (cheer) moment.current = { armL: 'pump', armR: 'chin', until: performance.now() + 1_400 }
+    if (!cheer) return
+    moment.current = { armL: 'pump', armR: 'chin', until: performance.now() + 1_400 }
+    rumbleAt.current = cheer.at
   }, [cheer])
   useEffect(() => {
-    if (lastEmote) moment.current = { armL: 'up', armR: 'up', until: performance.now() + 900 }
+    if (!lastEmote) return
+    moment.current = { armL: 'up', armR: 'up', until: performance.now() + 900 }
+    rumbleAt.current = lastEmote
   }, [lastEmote])
   useEffect(() => {
     if (highFive) moment.current = { armL: 'up', armR: 'up', until: performance.now() + 1_600 }
@@ -193,40 +222,64 @@ function Cloud({
   useEffect(() => {
     momentsRef.current = moments
   }, [moments])
+  const ride = watcher.ride ?? null
+  const sign = watcher.sign ?? null
   useEffect(() => {
+    // what they sit in this frame (the same object each frame: nothing new made for it)
+    const frame: RideFrame | null = ride ? { ride, t: 0, still: reduced, rumble: null, name: sign, colour: look.jersey.base } : null
     const draw = (now: number) => {
       const pose = clock.pose(now, reduced)
       const m = moment.current && now < moment.current.until ? moment.current : null
       const doing = cloudArms(momentsRef.current, watcher.id, Date.now())
       const arms = doing ? hogArms(doing, now, reduced) : m ? { armL: m.armL, armR: m.armR } : LOUNGE
       const bob = reduced ? 0 : (Math.sin(now / 900 + seedOf(watcher.id)) > 0 ? 1 : 0)
-      const { art, photo } = watcherCloudScene(look, { ...pose, ...arms, ...(doing === 'wave' ? { mouth: 'grin' as const } : {}) }, headTop, bob, photoHead)
-      // a photo head sharp over the figure, and the cloud laid back over it so the head comes out of the cloud
-      paintArtWithPhotos(canvas.current, art.px, art.w, art.h, photo ? [photo] : [], photo ? watcherCloud(bob).px : undefined)
+      if (frame) {
+        frame.t = reduced ? 0 : now / 1000
+        const r = rumbleAt.current === null ? 1 : (Date.now() - rumbleAt.current) / RUMBLE_MS
+        frame.rumble = r >= 0 && r < 1 ? r : null
+      }
+      const { art, photo, front } = watcherCloudScene(look, { ...pose, ...arms, ...(doing === 'wave' ? { mouth: 'grin' as const } : {}) }, headTop, bob, photoHead, frame)
+      // a photo head sharp over the figure, and the cloud (or the front of their ride) laid back over it so the head comes out of it
+      paintArtWithPhotos(canvas.current, art.px, art.w, art.h, photo ? [photo] : [], photo ? front.px : undefined)
     }
     draw(performance.now())
     return onFrame(draw)
-  }, [look, clock, headTop, reduced, watcher.id, photoHead])
+  }, [look, clock, headTop, reduced, watcher.id, photoHead, ride, sign])
 
-  // floating in: from over the top right, eased to where it lands, with the sky's props drawing its trail and puff
+  // arriving: floating in from over the top right (or by their entrance), eased to where it lands, with the sky's props
+  // drawing what goes with it; anything of it over the band's top is cut off there
   const el = useRef<HTMLDivElement>(null)
-  const fromDx = from?.dx ?? null
-  const fromDy = from?.dy ?? null
+  const entrance = watcher.entrance ?? null
+  const geoKey = geo ? `${geo.boxW}:${geo.left}:${geo.top}:${geo.w}:${geo.h}:${geo.ceiling}:${geo.floor}` : null
+  const geoRef = useRef(geo)
+  useEffect(() => {
+    geoRef.current = geo
+  })
   useLayoutEffect(() => {
     const div = el.current
-    if (!div || fromDx === null || fromDy === null || arrivedAt === undefined || reduced || arrivalEase(arrivedAt, Date.now(), false) >= 1) {
-      if (div) div.style.transform = ''
-      return
+    if (!div) return
+    const clear = () => {
+      div.style.transform = ''
+      div.style.opacity = ''
+      div.style.clipPath = ''
     }
+    if (geoKey === null || arrivedAt === undefined || reduced) return clear()
     let raf = 0
     const step = () => {
-      const k = arrivalEase(arrivedAt, Date.now(), false)
-      div.style.transform = k >= 1 ? '' : `translate(${Math.round(fromDx * (1 - k))}px, ${Math.round(fromDy * (1 - k))}px)`
-      if (k < 1) raf = requestAnimationFrame(step)
+      const g = geoRef.current
+      const p = g ? arrivalPose(entrance, arrivedAt, Date.now(), false, g) : null
+      if (!g || !p || p.landed) return clear()
+      const dx = Math.round(p.dx)
+      const dy = Math.round(p.dy)
+      div.style.transform = `translate(${dx}px, ${dy}px)`
+      div.style.opacity = p.shown >= 1 ? '' : String(p.shown)
+      const cut = g.ceiling - (g.top + dy)
+      div.style.clipPath = cut > 0 ? `inset(${Math.ceil(cut)}px 0 0 0)` : ''
+      raf = requestAnimationFrame(step)
     }
     step()
     return () => cancelAnimationFrame(raf)
-  }, [arrivedAt, fromDx, fromDy, reduced])
+  }, [arrivedAt, geoKey, reduced, entrance])
 
   useEffect(() => () => clearTimeout(hideMenu.current), [])
   const open = () => {
@@ -239,7 +292,8 @@ function Cloud({
     hideMenu.current = setTimeout(() => setMenu(false), 350)
   }
 
-  const w = CLOUD_W * scale
+  const artW = rideW(ride)
+  const w = artW * scale
   const h = CLOUD_H * scale
   const name = mine ? 'You' : watcher.name
   const menus = !!host || !!viewer
@@ -257,11 +311,11 @@ function Cloud({
     >
       <canvas
         ref={canvas}
-        width={CLOUD_W}
+        width={artW}
         height={CLOUD_H}
         className="block size-full [image-rendering:pixelated]"
         role="img"
-        aria-label={mine ? 'You, watching from a cloud' : `${watcher.name}, watching from a cloud`}
+        aria-label={mine ? `You, watching from ${rideWords(ride)}` : `${watcher.name}, watching from ${rideWords(ride)}`}
         // a tap on a phone opens the buttons, as pointing does with a mouse
         onClick={menus ? () => (menu ? setMenu(false) : open()) : undefined}
       />
@@ -286,6 +340,24 @@ function Cloud({
       )}
     </div>
   )
+}
+
+/** What a watcher sits in, in words, for the cloud's label. */
+function rideWords(ride: RideFrame['ride'] | null): string {
+  switch (ride) {
+    case 'storm':
+      return 'a storm cloud'
+    case 'tub':
+      return 'a hot tub'
+    case 'blimp':
+      return 'a blimp'
+    case 'ufo':
+      return 'a UFO'
+    case 'throne':
+      return 'a floating throne'
+    default:
+      return 'a cloud'
+  }
 }
 
 /** A cheer over its cloud, in the Pixel Road's bubble: a square box, a notched two-pixel outline, a stepped tail. */
@@ -514,16 +586,26 @@ const PROPS_MS = 1000 / 30
  * The sky's props, behind the clouds (core/pixel-road/sky-props.ts): a see-through pixel picture over the whole sky at
  * the clouds' scale, drawn while anything's playing, a cloud waits to be waved at, or a tick or a landing puff shows.
  */
-function SkyProps({ sky, clouds, scale, w, h, box }: { sky: SkyState; clouds: { id: string; left: number; top: number }[]; scale: number; w: number; h: number; box: RefObject<HTMLDivElement | null> }) {
+interface PropsCloud {
+  id: string
+  /** Where its box lands, CSS px in the sky's box, and how wide it is. */
+  left: number
+  top: number
+  w: number
+  ride: SkyCloud['ride']
+  entrance: SkyCloud['entrance']
+}
+
+function SkyProps({ sky, clouds, scale, w, h, band, box }: { sky: SkyState; clouds: PropsCloud[]; scale: number; w: number; h: number; band: { top: number; bottom: number }; box: RefObject<HTMLDivElement | null> }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const spot = useContext(SkySpotContext)
   const reduced = useReducedMotion()
   const artW = Math.max(1, Math.ceil(w / scale))
   const artH = Math.max(1, Math.ceil(h / scale))
-  const input = useRef({ sky, clouds })
+  const input = useRef({ sky, clouds, band })
   useEffect(() => {
-    input.current = { sky, clouds }
-  }, [sky, clouds])
+    input.current = { sky, clouds, band }
+  }, [sky, clouds, band])
   useEffect(() => {
     const el = canvas.current
     const ctx = el?.getContext('2d')
@@ -534,22 +616,41 @@ function SkyProps({ sky, clouds, scale, w, h, box }: { sky: SkyState; clouds: { 
     let prev = 0
     let blank = false
     const draw = () => {
-      const { sky: s, clouds: cs } = input.current
+      const { sky: s, clouds: cs, band: b } = input.current
       const now = Date.now()
+      const ch = CLOUD_H * scale
       const placed: SkyCloud[] = cs.map((c) => {
-        const k = arrivalEase(s.arrived[c.id], now, reduced)
-        const from = arrivalFrom(w, c.left, CLOUD_W * scale, c.top, CLOUD_H * scale)
+        const p = arrivalPose(c.entrance, s.arrived[c.id], now, reduced, { boxW: w, left: c.left, top: c.top, w: c.w, h: ch, ceiling: b.top, floor: b.bottom })
+        // a floating cloud's trail runs back to where it set off, over the top right
+        const fromX = (w + c.w * 0.9) / scale
+        const fromY = (-ch * 1.2) / scale + CLOUD_H * 0.62
+        // its watcher's last cheer or emote, for a storm cloud's rumble
+        const said = Math.max(s.cheers.findLast((x) => x.from === c.id)?.at ?? -Infinity, s.emotes.findLast((x) => x.from === c.id)?.at ?? -Infinity)
         return {
           id: c.id,
-          x: (c.left + from.dx * (1 - k)) / scale,
-          y: (c.top + from.dy * (1 - k)) / scale,
-          w: CLOUD_W,
+          x: (c.left + p.dx) / scale,
+          y: (c.top + p.dy) / scale,
+          w: c.w / scale,
           h: CLOUD_H,
-          arriving: k < 1 ? { u: k, fromX: (c.left + from.dx) / scale + CLOUD_W / 2, fromY: (c.top + from.dy) / scale + CLOUD_H * 0.62 } : null,
+          arriving: p.landed ? null : { u: p.u, fromX, fromY },
+          ride: c.ride,
+          entrance: c.entrance,
+          homeX: c.left / scale,
+          homeY: c.top / scale,
+          rumbleAt: Number.isFinite(said) ? said : null,
         }
       })
-      // anything to draw: a moment, a cloud waiting for its wave, a tick still showing, a cloud just landed
-      const busy = s.moments.length > 0 || placed.some((c) => s.greeted[c.id] === undefined || now - s.greeted[c.id]! < TICK_MS || now - (s.arrived[c.id] ?? -Infinity) < 2_600)
+      // anything to draw: a moment, a cloud waiting for its wave, a tick still showing, a cloud arriving or just landed, a
+      // storm cloud rumbling
+      const busy =
+        s.moments.length > 0 ||
+        placed.some(
+          (c) =>
+            s.greeted[c.id] === undefined ||
+            now - s.greeted[c.id]! < TICK_MS ||
+            now - (s.arrived[c.id] ?? -Infinity) < Math.max(2_600, arrivalMs(c.entrance, reduced)) ||
+            (c.ride === 'storm' && now - (c.rumbleAt ?? -Infinity) < RUMBLE_MS),
+        )
       if (!busy) {
         if (!blank) ctx.clearRect(0, 0, artW, artH)
         blank = true
@@ -569,6 +670,8 @@ function SkyProps({ sky, clouds, scale, w, h, box }: { sky: SkyState; clouds: { 
         now,
         still: reduced,
         target: at && root ? { hands: toArt(at.hands), ahead: toArt(at.ahead), head: toArt(at.head) } : null,
+        ceiling: b.top / scale,
+        floor: b.bottom / scale,
       })
       ctx.putImageData(image, 0, 0)
     }

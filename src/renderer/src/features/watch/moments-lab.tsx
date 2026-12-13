@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow'
 import type { AvatarCard } from '@core/avatar/card'
 import { cardLook } from '@core/avatar/card'
 import type { Moment, MomentKind } from '@core/hogbucks/moments'
+import { entranceOf, rideOf } from '@core/hogbucks/sky'
 import type { PixelLayout } from '@core/pixel-road'
 import { castTopCss } from '@core/pixel-road'
 import '../../styles.css'
@@ -17,26 +18,39 @@ import type { SkyState } from '../../community/watch-sky'
 import { PixelRoad, PixelRoadFill } from '../pixel-road/PixelRoad'
 import { WatchedRoad } from './WatchedRoad'
 import { WatchSky } from './WatchSky'
+import { Watched3d } from './WatchPage'
 
 // The moments lab (moments-lab.html, dev only): a watched ride's Hogbucks
 // moments on the rider's own Pixel Road (the panel, and filling a box as the
 // full window does) and on a watcher's (WatchedRoad), with friends on clouds.
 // `window.lab.fire('bottle')` plays one on both; `lab.arrive('mia')` floats a
-// cloud in; `lab.greet()` waves at everyone. `?fill` shows the full window's,
-// `?watcher` the watcher's. Under the OS's Reduce Motion the still pictures show.
+// cloud in; `lab.greet()` waves at everyone; `lab.ride(id, 'cloud-blimp',
+// 'entrance-rocket')` puts a friend in a Hogbucks ride and gives them an
+// entrance (`lab.arrive(id)` plays it); `?rides` starts everyone in one.
+// `?fill` shows the full window's, `?watcher` the watcher's (`?watcher&3d` in
+// 3D on a journey). Under the OS's Reduce Motion the still pictures show.
+
+const params = new URLSearchParams(location.search)
+const now = () => Date.now()
 
 const DANA = '22222222-2222-4222-8222-222222222222'
 const THEO = '33333333-3333-4333-8333-333333333333'
 const MIA = '44444444-4444-4444-8444-444444444444'
+const JO = '55555555-5555-4555-8555-555555555555'
+const SAM = '66666666-6666-4666-8666-666666666666'
 const card = (outfit: Record<string, string>, sex: 'male' | 'female', skin: string, hair: string): AvatarCard => ({ v: 1, outfit, sex, skin, hair })
 const FRIENDS = [
   { id: DANA, name: 'Dana', avatar: card({ helmet: 'helmet.aero', jersey: 'jersey.chevron' }, 'female', 'tan', 'auburn') },
   { id: THEO, name: 'Theo', avatar: card({ jersey: 'jersey.stripes' }, 'male', 'deep', 'black') },
   { id: MIA, name: 'Mia', avatar: null },
+  ...(params.has('rides')
+    ? [
+        { id: JO, name: 'Jo', avatar: card({ jersey: 'jersey.hoops' }, 'female', 'deep', 'black') },
+        { id: SAM, name: 'Sam', avatar: card({ helmet: 'helmet.aero' }, 'male', 'peach', 'blond') },
+      ]
+    : []),
 ]
 
-const params = new URLSearchParams(location.search)
-const now = () => Date.now()
 
 // a ride under way: the rider pedalling at 90 on a flat road, 30 km/h
 rideStore.setState({
@@ -53,8 +67,8 @@ setInterval(() => {
 watchViewStore.setState({
   rider: 'rider',
   status: 'watching',
-  hello: { v: 1, seed: 4117, name: 'Lab', startedAt: now() - 600_000, cheers: true, share: { power: true, heartRate: true, workout: true, place: true, ftp: true }, plan: null, course: null, ftpW: 250, watchers: [] },
-  tick: { m: 5_000, v: 8.3, s: 600, e: 600, state: 'riding', p: 230, c: 90, h: 140, g: 0, step: null, prog: null, rest: null, pos: null },
+  hello: { v: 1, seed: 4117, name: 'Lab', startedAt: now() - 600_000, cheers: true, share: { power: true, heartRate: true, workout: true, place: true, ftp: true }, plan: null, course: params.has('3d') ? { id: 'stelvio', lengthM: 24_000 } : null, ftpW: 250, watchers: [] },
+  tick: { m: 5_000, v: 8.3, s: 600, e: 600, state: 'riding', p: 230, c: 90, h: 140, g: 0, step: null, prog: null, rest: null, pos: params.has('3d') ? { m: 5_000, rev: false } : null },
   tickAt: now(),
 })
 setInterval(() => {
@@ -67,7 +81,8 @@ const both = (f: (s: SkyState) => Partial<SkyState>) => {
   watchHostStore.setState(f(watchHostStore.getState()))
   watchViewStore.setState(f(watchViewStore.getState()))
 }
-const watchers = params.get('one') ? FRIENDS.slice(0, 1) : FRIENDS
+const RIDES: Record<string, string> = { [DANA]: 'cloud-blimp', [THEO]: 'cloud-ufo', [MIA]: 'cloud-throne', [JO]: 'cloud-tub', [SAM]: 'cloud-storm' }
+const watchers = (params.get('one') ? FRIENDS.slice(0, 1) : FRIENDS).map((w) => (params.has('rides') ? { ...w, ride: rideOf(RIDES[w.id]), sign: w.name.toUpperCase() } : w))
 both(() => ({ watchers, arrived: Object.fromEntries(watchers.map((w) => [w.id, now() - 60_000])), greeted: {} }))
 
 let seq = 0
@@ -88,6 +103,14 @@ const lab = {
   arrive(id: string = MIA) {
     both((st) => ({ arrived: { ...st.arrived, [id]: now() }, greeted: Object.fromEntries(Object.entries(st.greeted).filter(([k]) => k !== id)) }))
   },
+  /** A friend's ride and entrance (shop ids, or null). */
+  ride(id: string, ride: string | null, entrance: string | null = null) {
+    both((st) => ({ watchers: st.watchers.map((w) => (w.id === id ? { ...w, ride: rideOf(ride), entrance: entranceOf(entrance), sign: w.name.toUpperCase() } : w)) }))
+  },
+  /** A cheer from a friend (a storm cloud rumbles). */
+  cheer(from: string = DANA, text = 'Dig in') {
+    both((st) => ({ cheers: [...st.cheers, { id: `c-${++seq}`, from, text, at: now() }] }))
+  },
   /** Everyone waved at. */
   greet() {
     both((st) => ({ greeted: Object.fromEntries(st.watchers.map((w) => [w.id, now()])) }))
@@ -106,8 +129,8 @@ function Watcher() {
   return (
     <section className="relative aspect-[16/10] w-full max-w-4xl overflow-hidden rounded-2xl border border-line bg-panel-2" data-testid="lab-watcher">
       <SkySpotContext.Provider value={spot}>
-        <WatchedRoad look={look} onLayout={setLayout} />
-        <WatchSky sky={sky} scale={layout ? Math.max(1, Math.round(layout.cssPerArt * 2) / 2) : 2} top={56} bottom={layout ? castTopCss(layout) - 6 : 160} labels me={DANA} viewer={{ blocked: () => undefined }} />
+        {params.has('3d') ? <Watched3d courseId="stelvio" look={look} ftpW={250} /> : <WatchedRoad look={look} onLayout={setLayout} />}
+        <WatchSky sky={sky} scale={layout ? Math.max(1, Math.round(layout.cssPerArt * 2) / 2) : 2} top={56} bottom={params.has('3d') ? 220 : layout ? castTopCss(layout) - 6 : 160} labels me={DANA} viewer={{ blocked: () => undefined }} />
       </SkySpotContext.Provider>
     </section>
   )

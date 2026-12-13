@@ -19,6 +19,7 @@ import { patchSettings, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Field, Input, Section, Select, Switch } from '../../ui/form'
 import { RacePredictions } from '../community/RacePredictions'
+import { YourCloudSection } from '../hogbucks/YourCloud'
 import { RiderFace } from '../community/shared'
 import { ContactEmail } from '../support/ContactEmail'
 
@@ -355,6 +356,7 @@ export function CommunitySection() {
         )}
       </Section>
       <WatchingSection />
+      {signedIn && <YourCloudSection />}
       <ProfileSection save={save} signedIn={signedIn} />
       {signedIn && <RacePredictions startOpen={predictions === 'open'} />}
       <SafetySection />

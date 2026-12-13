@@ -115,4 +115,44 @@ describe('the sky over a watched ride', () => {
     expect(screen.getByTestId('watch-viewer-menu')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Choices for Dana' })).toBeTruthy()
   })
+
+  it('sits each watcher in their ride, the ride’s width, with the high five, wave, boot and menu working on every one', () => {
+    const rides = (['storm', 'tub', 'blimp', 'ufo', 'throne'] as const).map((ride, i) => ({ id: `${i}`.padStart(8, '0') + '-1111-4111-8111-111111111111', name: `R${i}`, avatar: null, ride, sign: `R${i}` }))
+    const highFive = vi.fn()
+    const wave = vi.fn()
+    const blocked = vi.fn()
+    render(<WatchSky sky={{ ...EMPTY_SKY, watchers: rides }} scale={2} top={0} bottom={300} labels host={{ wave, highFive, boot: vi.fn(), blocked }} />)
+    const clouds = screen.getAllByTestId('watch-cloud')
+    expect(screen.getByRole('img', { name: 'R2, watching from a blimp' })).toBeTruthy()
+    expect(screen.getByRole('img', { name: 'R4, watching from a floating throne' })).toBeTruthy()
+    // the blimp is wider than a cloud, never taller
+    const blimp = clouds[2]!
+    expect(blimp.style.width).toBe(`${72 * 2}px`)
+    expect(blimp.style.height).toBe(`${52 * 2}px`)
+    for (const [i, cloud] of clouds.entries()) {
+      fireEvent.pointerEnter(cloud)
+      fireEvent.click(screen.getByTestId('watch-high-five'))
+      expect(highFive).toHaveBeenLastCalledWith(rides[i]!.id)
+      fireEvent.click(screen.getByTestId('watch-wave'))
+      expect(screen.getByTestId('watch-boot')).toBeTruthy()
+      expect(screen.getByRole('button', { name: `Report or block R${i}` })).toBeTruthy()
+      fireEvent.pointerLeave(cloud)
+      act(() => void vi.advanceTimersByTime(400))
+    }
+    expect(wave).toHaveBeenCalledTimes(rides.length)
+  })
+
+  it('brings a cloud in by its entrance, never over the band’s top, and lands it in place', () => {
+    const now = Date.now()
+    const rainbow = { ...dana, entrance: 'rainbow' as const }
+    render(<WatchSky sky={{ ...EMPTY_SKY, watchers: [rainbow], arrived: { [dana.id]: now } }} scale={2} top={40} bottom={300} labels={false} />)
+    const cloud = screen.getAllByTestId('watch-cloud')[0]!
+    // a moment in: not there yet (the rainbow arcs out first)
+    act(() => void vi.advanceTimersByTime(100))
+    expect(Number(cloud.style.opacity)).toBeLessThan(0.5)
+    act(() => void vi.advanceTimersByTime(2_100))
+    expect(cloud.style.transform).toBe('')
+    expect(cloud.style.opacity).toBe('')
+    expect(cloud.style.clipPath).toBe('')
+  })
 })

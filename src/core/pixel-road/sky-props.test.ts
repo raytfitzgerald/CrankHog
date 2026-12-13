@@ -72,4 +72,28 @@ describe('the sky’s props', () => {
       expect(a.join(), kind).toBe(b.join())
     }
   })
+
+  it('brings what a UFO’s watcher sends down its tractor beam, stopping short of the rider', () => {
+    const ufo = { ...dana, w: 60, ride: 'ufo' as const }
+    const beam = draw(input({ clouds: [ufo], moments: [moment('bottle', 400)] }))
+    // a soft column of light under the saucer, down toward the rider
+    expect(inked(beam, ufo.x, ufo.y + 45, ufo.x + 60, ufo.y + 80)).toBeGreaterThan(40)
+    // never on the rider: nothing round their head while it comes down the beam
+    expect(inked(beam, target.head[0] - 12, target.head[1] - 8, target.head[0] + 12, H)).toBe(0)
+    // a plain cloud throws it in an arc instead: no beam
+    expect(inked(draw(input({ moments: [moment('bottle', 400)] })), dana.x, dana.y + 45, dana.x + 60, dana.y + 80)).toBeLessThan(20)
+    // still: a short beam under the saucer with it in
+    const a = draw(input({ clouds: [ufo], moments: [moment('tip', 300)], still: true }))
+    expect(a.join()).toBe(draw(input({ clouds: [ufo], moments: [moment('tip', 900)], still: true })).join())
+    expect(inked(a, ufo.x, ufo.y + 40, ufo.x + 60, ufo.y + 62)).toBeGreaterThan(10)
+  })
+
+  it('rains a little under a storm cloud as its watcher cheers, above the rider; nothing for a plain cloud', () => {
+    const storm = { ...dana, ride: 'storm' as const, rumbleAt: AT - 300 }
+    const rain = draw(input({ clouds: [storm] }))
+    expect(inked(rain, dana.x, dana.y + 46, dana.x + 52, dana.y + 66)).toBeGreaterThan(3)
+    expect(inked(rain, 0, target.head[1] - 9, W, H)).toBe(0)
+    expect(inked(draw(input({ clouds: [{ ...dana, rumbleAt: AT - 300 }] })))).toBe(0)
+    expect(inked(draw(input({ clouds: [{ ...storm, rumbleAt: AT - 5_000 }] })))).toBe(0)
+  })
 })

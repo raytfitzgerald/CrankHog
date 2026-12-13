@@ -1,11 +1,12 @@
 // The sounds of friends watching a ride (core/hogbucks): a soft chime as a
 // cloud floats in, the cowbell's CLANG, the rubber chicken's squeak on every
-// pedal stroke, and a little coin jingle for a tip or the water bottle. Made
+// pedal stroke, a little coin jingle for a tip or the water bottle, and a low
+// grumble of thunder from a storm cloud as its watcher cheers. Made
 // with Web Audio, like the countdown beeps (beeps.ts), so there's no file to
 // ship; at the beeps' volume, and only while the beeps are on (the rider's
 // one switch for the app's own sounds).
 
-export type WatchSound = 'chime' | 'clang' | 'squeak' | 'coins'
+export type WatchSound = 'chime' | 'clang' | 'squeak' | 'coins' | 'rumble'
 
 let ctx: AudioContext | null = null
 
@@ -47,6 +48,11 @@ const SOUNDS: Record<WatchSound, (ac: AudioContext, v: number) => void> = {
   coins: (ac, v) => {
     note(ac, { hz: 1976, s: 0.18, gain: 0.16 * v, type: 'triangle' })
     note(ac, { hz: 2637, s: 0.25, gain: 0.14 * v, type: 'triangle', at: 0.08 })
+  },
+  // distant thunder: two low, soft notes sliding down, never loud
+  rumble: (ac, v) => {
+    note(ac, { hz: 110, to: 62, s: 0.9, gain: 0.16 * v, type: 'triangle' })
+    note(ac, { hz: 87, to: 55, s: 0.7, gain: 0.1 * v, type: 'triangle', at: 0.18 })
   },
 }
 

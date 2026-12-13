@@ -303,3 +303,44 @@ describe('gifts and pranks', () => {
     expect(watchHostStore.getState().moments.filter((m) => m.kind === 'confetti')).toHaveLength(0)
   })
 })
+
+describe('Your cloud', () => {
+  const hereIn = (from: string, ride: string | null, entrance: string | null, first = true) => h.listener!({ role: 'rider', signal: { kind: 'here', from, on: true, first, ride, entrance } })
+  const watcher = (id: string) => watchHostStore.getState().watchers.find((w) => w.id === id)
+
+  it('sits each watcher in what the database says they ride, and brings them in by their entrance', async () => {
+    hereIn(A, 'cloud-blimp', 'entrance-rainbow')
+    expect(watcher(A)).toMatchObject({ ride: 'blimp', entrance: 'rainbow', sign: 'MIA' })
+    expect(watchHostStore.getState().arrived[A]).toBeDefined()
+    // a plain cloud, floating in, for someone who has neither (or an item this build doesn't know)
+    hereIn(B, 'cloud-unicorn', null)
+    expect(watcher(B)).toMatchObject({ ride: null, entrance: null })
+  })
+
+  it('changes their ride at their next "here"', async () => {
+    hereIn(A, null, null)
+    expect(watcher(A)?.ride).toBeNull()
+    await vi.advanceTimersByTimeAsync(30_000)
+    hereIn(A, 'cloud-throne', null, false)
+    expect(watcher(A)?.ride).toBe('throne')
+  })
+
+  it('grumbles a little thunder as a storm cloud cheers', async () => {
+    hereIn(A, 'cloud-storm', null)
+    hereIn(B, null, null)
+    h.sounds.length = 0
+    h.listener!({ role: 'rider', signal: { kind: 'cheer', id: 'aaaaaaaa-0000-4000-8000-0000000000c1', from: B, body: 'Go', emote: null } })
+    expect(h.sounds).not.toContain('rumble')
+    h.listener!({ role: 'rider', signal: { kind: 'cheer', id: 'aaaaaaaa-0000-4000-8000-0000000000c2', from: A, body: null, emote: 'fire' } })
+    expect(h.sounds).toContain('rumble')
+  })
+
+  it('waits for an entrance to land before Auto-wave greets them', async () => {
+    set({ autoWave: true })
+    hereIn(A, null, 'entrance-parachute')
+    await vi.advanceTimersByTimeAsync(1_900)
+    expect(sent('wave')).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync(400)
+    expect(sent('wave')[0]!.signal.to).toEqual([A])
+  })
+})

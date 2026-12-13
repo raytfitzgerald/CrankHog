@@ -19,6 +19,8 @@ import { useNow } from '../../ui/useNow'
 import { PixelScene } from '../wardrobe/pixel'
 import { HogAmount, HogCoin } from './HogCoin'
 import { RoadPreview } from './RoadPreview'
+import { SkyPreview } from './SkyPreview'
+import { UseInSky } from './YourCloud'
 import { UseOnRides } from './YourRoad'
 import { ShaveOffer } from './ShaveOffer'
 
@@ -126,6 +128,8 @@ function ItemArt({ item, big = false }: { item: ShopItem; big?: boolean }) {
     ) : (
       <RoadPreview id={item.id} look={rider} artW={200} rows={[24, 200]} className="mx-auto h-24 w-auto" />
     )
+  // the rider in the sky in it, or arriving by it (on a loop in the dialog)
+  if (item.shelf === 'cloud') return big ? <SkyPreview id={item.id} animate scale={3} className="mx-auto h-auto max-w-full" /> : <SkyPreview id={item.id} className="mx-auto h-24 w-auto" />
   // the rider on the Pixel Road in it, close in: the scene draws the extras (a hat, a pet) the bare sprite leaves out
   if (look) return <PixelScene look={look} night={0} crop={SHOP_CROP} scale={big ? 4 : 2} animate={big} className="mx-auto" />
   return item.kind === 'burn' ? <Flame className={cn('mx-auto text-warn', big ? 'size-16' : 'size-10')} aria-hidden /> : <Icon className={cn('mx-auto text-ink-faint', big ? 'size-16' : 'size-10')} aria-hidden />
@@ -240,6 +244,7 @@ function ItemDialog({ item, onClose }: { item: ShopItem; onClose: () => void }) 
         </p>
       )}
       {mine && item.shelf === 'road' && <UseOnRides id={item.id} />}
+      {mine && item.shelf === 'cloud' && <UseInSky id={item.id} />}
       {said && <p className="mt-2 text-sm font-semibold">{said}</p>}
     </Dialog>
   )

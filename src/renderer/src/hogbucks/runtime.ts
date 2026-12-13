@@ -5,11 +5,13 @@ import { afterEachSync, cloudStore } from '../cloud/runtime'
 import { runEarnPass } from './earn-pass'
 import { startLiveHogbucks } from './live'
 import { startRoadPacks } from './road'
+import { startSky } from './sky'
 import { EMPTY, hogbucksStore } from './store'
 
 export function startHogbucks(opts: { simulated?: boolean } = {}): void {
   startLiveHogbucks(opts)
   startRoadPacks()
+  startSky()
   afterEachSync(async () => {
     if (!cloudStore.getState().status.signedIn) return
     await runEarnPass().catch((e: unknown) => hogbucksStore.setState({ loaded: true, error: e instanceof Error ? e.message : String(e) }))
