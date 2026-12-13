@@ -4,6 +4,7 @@
 import { afterEachSync, cloudStore } from '../cloud/runtime'
 import { startCoachPicks } from './coach'
 import { clearBets, refreshBets } from './bets'
+import { refreshUnlocks } from './big-hog-unlocks'
 import { runEarnPass } from './earn-pass'
 import { startLiveHogbucks } from './live'
 import { startRoadPacks } from './road'
@@ -28,6 +29,8 @@ export function startHogbucks(opts: { simulated?: boolean } = {}): void {
     await refreshSilly()
     // bets, crew races and hype trains the database can settle now; the piggy bank again when anything paid
     if (await refreshBets()) await runEarnPass({ fresh: true }).catch(() => undefined)
+    // the Big Hog's sizes: the golden statue on the road, a Hog Day weekend
+    await refreshUnlocks()
   })
   cloudStore.subscribe((s, prev) => {
     if (prev.status.signedIn && !s.status.signedIn) {

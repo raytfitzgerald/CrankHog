@@ -3,7 +3,7 @@
 // draws them in two goes, round the riders: under them, what's on or beyond
 // the road (the disco's lights, the cow in the grass, a banana peel in the
 // rider's lane); over them, what's held, thrown or bursting (the bottle in
-// their hand, coins, confetti, the rubber chicken on the bars, the marker pen,
+// their hand, coins (a tip's, the hype train's), confetti, the rubber chicken on the bars, the marker pen,
 // the smoke of a coach swap, the fog rolling over the road). What flies
 // between a cloud and the rider is the sky's (sky-props.ts). The rider's own
 // arms (a wave, a catch, a windmill on the peel) are the sprite's
@@ -371,9 +371,9 @@ function bottle(r: Raster, m: RoadMoments, s: MomentsStage): void {
   }
 }
 
-/** A tip's coins dropping into the rider's back pocket with a sparkle. Still: a coin over their back. */
+/** A tip's coins (or the hype train's, off its wagons) dropping into the rider's back pocket with a sparkle. Still: a coin over their back. */
 function coins(r: Raster, m: RoadMoments, s: MomentsStage): void {
-  const c = playing(m.list, 'tip', m.now)
+  const c = playing(m.list, 'tip', m.now) ?? playing(m.list, 'hype', m.now)
   if (!c) return
   const pocket = at(s, s.standing ? [0, -25] : [-3, -24])
   if (m.still) {

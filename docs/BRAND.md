@@ -460,6 +460,18 @@ piggy bank's list), and never a UI state.
   pink. It grows through six sizes with what everyone has fed it, breathes and
   flicks an ear slowly (nothing faster than about once a second) and chews once
   a second after a feed; under Reduce Motion it's a still picture.
+- **The golden hog statue** (the Big Hog's first size, for everyone:
+  `core/pixel-road/statue.ts`, `journeys/rider/golden-statue-3d.ts`) is a
+  stout gold hog on a stone plinth with a gold plaque, standing back in the
+  tree line on the Pixel Road (one just after the start, then one every 2 km,
+  between billboards' stretches) and well off the road in 3D. A statue, so it
+  never moves; never on the road or over the riders; gold, never pink, never
+  Sir Loin.
+- **The hype train** (a friend's watch tray, `moments.ts` kind `hype`) is a
+  little engine pulling coin wagons that rolls from the sender's cloud down to
+  the rider and pulls up over their head, never on them; the coins hop into
+  their back pocket. Gold and the road's own colours, never pink; under Reduce
+  Motion it's one still picture of the train pulled up.
 - **Bets never show where the book is left out** (the iPhone build): the piggy
   bank's list says "Held", "Back", "Won" and "To the Big Hog" there, never a
   bet's words.

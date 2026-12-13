@@ -557,6 +557,7 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('hogbucksSettle'), bet: Uuid }),
   z.object({ op: z.literal('hogbucksSetHouse'), on: z.boolean() }),
   z.object({ op: z.literal('hogbucksBigHog') }),
+  z.object({ op: z.literal('hogbucksBigHogUnlocks') }),
   z.object({ op: z.literal('hogbucksFeedBigHog'), amount: z.number().int().min(1).max(10_000_000), key: TapKey }),
   z.object({ op: z.literal('hogbucksCrew'), crew: Uuid }),
   z.object({ op: z.literal('hogbucksCrewDues'), crew: Uuid, amount: z.number().int().min(1).max(1_000), key: TapKey }),

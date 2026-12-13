@@ -191,3 +191,33 @@ describe('the dares in the sky', () => {
     }
   })
 })
+
+describe('the hype train', () => {
+  const hype = (ms: number): Moment => ({ id: 'hype-1', kind: 'hype', from: 'dana', at: AT - ms, amount: 120 })
+  it('rolls out of the sender’s cloud and down to over the rider’s head, never onto them', () => {
+    const early = draw(input({ moments: [hype(300)] }))
+    const pulledUp = draw(input({ moments: [hype(2_100)] }))
+    // early it's near the cloud, late it's over the rider (the stop is over their head and a little ahead)
+    expect(inked(early, dana.x - 40, dana.y + 30, dana.x + 30, dana.y + 80)).toBeGreaterThan(20)
+    expect(inked(early, 40, 90, 110, 125)).toBe(0)
+    expect(inked(pulledUp, 50, 90, 140, 118)).toBeGreaterThan(20)
+    // nothing of it on the rider's head itself
+    expect(inked(pulledUp, target.head[0] - 3, target.head[1] - 2, target.head[0] + 3, target.head[1] + 6)).toBeLessThan(6)
+  })
+
+  it('turns its wheels as it rolls, and goes in a puff of steam once the coins are off', () => {
+    const a = draw(input({ moments: [hype(900)] }))
+    const b = draw(input({ moments: [hype(1_030)] }))
+    expect(a.join()).not.toBe(b.join())
+    // the coins phase: a fading puff where it pulled up, then nothing
+    expect(inked(draw(input({ moments: [hype(2_450)] })))).toBeGreaterThan(10)
+    expect(inked(draw(input({ moments: [hype(2_400 + 600)] })))).toBe(0)
+  })
+
+  it('under Reduce Motion, is a still train parked beside the sender’s cloud, the same all the way through', () => {
+    const a = draw(input({ moments: [hype(300)], still: true }))
+    const b = draw(input({ moments: [hype(3_000)], still: true }))
+    expect(inked(a)).toBeGreaterThan(30)
+    expect(a.join()).toBe(b.join())
+  })
+})

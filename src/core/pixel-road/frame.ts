@@ -5,6 +5,7 @@
 // Pure: the same input always draws the same pixels.
 import { BOARD_H, BOARD_W, boardPicture, pipeExit, type BoardId } from './billboard-art'
 import { BOARD_LEGS, boardsInView, type BillboardContext, type BoardInView } from './billboards'
+import { drawStatues } from './statue'
 import { BIOMES, biomeAt, weightOf, type BiomeId, type BiomeMix, type World } from './biomes'
 import { hex, mix, type Pixel } from './color'
 import { drawText, textWidth } from './font'
@@ -105,6 +106,11 @@ export interface SceneInput {
    * rider's own and their friends', as the database allows. Only ever the rider's own screen; left out, none.
    */
   silly?: SceneSilly | null
+  /**
+   * The golden hog statue stands back in the tree line now and then (statue.ts): the community has fed the Big Hog to
+   * its first size (core/hogbucks/big-hog-unlocks.ts). Everyone's road, not a pack; none when left out.
+   */
+  statue?: boolean
 }
 
 /** What a frame drew that a click can land on: the billboards, and the riders in front of them. */
@@ -709,6 +715,9 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
       r.rect(tx + 30, deckY - 14, 1, 4, pc.dark)
       r.rect(tx + 27, deckY - 14, 7, 1, pc.dark)
     }
+
+    // the golden hog statue, on its plinth back among the trees (the Big Hog's first size, for everyone)
+    if (s.statue) drawStatues(r, AW, s.riderX, s.cameraM, night)
 
     // now and then a billboard, standing back among the trees
     if (s.billboards) {

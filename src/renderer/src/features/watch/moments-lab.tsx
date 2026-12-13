@@ -7,9 +7,12 @@ import { endMoment, momentMs, STORM_STRIKES, type DareMoment, type Moment, type 
 import { entranceOf, rideOf } from '@core/hogbucks/sky'
 import type { PixelLayout } from '@core/pixel-road'
 import { castTopCss } from '@core/pixel-road'
+import { statueAtM } from '@core/pixel-road/statue'
+import { DEFAULT_UNLOCKS } from '@core/hogbucks/big-hog-unlocks'
 import '../../styles.css'
 import { watchHostStore } from '../../community/watch-host'
 import { useWatchView, watchViewStore } from '../../community/watch-view'
+import { unlocksStore } from '../../hogbucks/big-hog-unlocks'
 import { createSkySpot, SkySpotContext } from '../../hogbucks/sky-spot'
 import { liveStore } from '../../stores/live'
 import { rideStore } from '../../stores/ride'
@@ -28,7 +31,9 @@ import { Watched3d } from './WatchPage'
 // 'entrance-rocket')` puts a friend in a Hogbucks ride and gives them an
 // entrance (`lab.arrive(id)` plays it); `?rides` starts everyone in one.
 // `?fill` shows the full window's, `?watcher` the watcher's (`?watcher&3d` in
-// 3D on a journey). Under the OS's Reduce Motion the still pictures show.
+// 3D on a journey). `?statue` stands the golden hog statue (the Big Hog's
+// first size) a little way ahead. Under the OS's Reduce Motion the still
+// pictures show.
 // The dares (PR 4) have buttons: each dare ridden or failed (its pass or fail
 // played after it, the collector after a fail), the storm, a double dare, the
 // rod, the umbrella, the tailwind, the collector, the rider's flex and thumbs
@@ -58,11 +63,14 @@ const FRIENDS = [
 ]
 
 
+// the Big Hog's statue, as if the community had fed it that far (core/hogbucks/big-hog-unlocks.ts)
+if (params.has('statue')) unlocksStore.setState({ unlocks: DEFAULT_UNLOCKS.map((u) => (u.kind === 'statue' ? { ...u, reachedAt: now() } : u)), total: 50_000 })
+
 // a ride under way: the rider pedalling at 90 on a flat road, 30 km/h
 rideStore.setState({
   active: true,
   rideId: 'moments-lab',
-  snapshot: { state: 'riding', name: 'Lab', elapsedS: 600, movingS: 600, segmentLabel: null, segmentRemainingS: null, nextLabel: null, workoutRemainingS: null, targetW: null, np: null, tss: null, kj: 0, wbalPct: null, distanceM: 5_000, coachLine: null },
+  snapshot: { state: 'riding', name: 'Lab', elapsedS: 600, movingS: 600, segmentLabel: null, segmentRemainingS: null, nextLabel: null, workoutRemainingS: null, targetW: null, np: null, tss: null, kj: 0, wbalPct: null, distanceM: params.has('statue') ? statueAtM(2) - 150 : 5_000, coachLine: null },
 })
 liveStore.setState({ ...liveStore.getState(), power: 230, power3s: 230, cadence: 90, speedKmh: 30 })
 setInterval(() => {
@@ -96,7 +104,7 @@ const lab = {
   /** Plays a moment on both screens, from Dana (or `from`). */
   fire(kind: MomentKind, from: string = DANA, extra: Partial<Moment> = {}) {
     const own = kind === 'wave' || kind === 'flex' || kind === 'thumbs'
-    const m: Moment = { id: `lab-${++seq}`, kind, from: own ? null : from, at: now(), ...(kind === 'tip' || kind === 'bottle' ? { amount: 50 } : {}), ...extra }
+    const m: Moment = { id: `lab-${++seq}`, kind, from: own ? null : from, at: now(), ...(kind === 'tip' || kind === 'bottle' || kind === 'hype' ? { amount: 50 } : {}), ...extra }
     both((st) => ({ moments: [...st.moments.filter((x) => now() - x.at < 300_000), m] }))
     if (kind === 'wave') lab.greet()
     if (kind === 'mustache') {

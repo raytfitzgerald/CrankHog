@@ -182,6 +182,8 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.hogbucks.setHouse(op.on)
     case 'hogbucksBigHog':
       return api.hogbucks.bigHog()
+    case 'hogbucksBigHogUnlocks':
+      return api.hogbucks.bigHogUnlocks()
     case 'hogbucksFeedBigHog':
       return api.hogbucks.feedBigHog(op.amount, op.key)
     case 'hogbucksCrew':

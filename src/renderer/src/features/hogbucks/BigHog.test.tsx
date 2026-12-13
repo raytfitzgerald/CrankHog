@@ -37,6 +37,7 @@ vi.mock('./big-hog-3d', () => ({
 
 const { hogbucksStore, EMPTY } = await import('../../hogbucks/store')
 const { BigHogPanel } = await import('./BigHog')
+const { unlocksStore } = await import('../../hogbucks/big-hog-unlocks')
 
 const me = (balance: number, owed = 0) => ({ startedAt: 0, balance, earned: 0, earnedYear: 0, lastWorkout: null, hungryFrom: null, hungryBase: null, carryMilli: 0, owed, rates: [1, 2, 3, 4, 5, 6, 7], ftpPerWatt: 10 }) as HogbucksMe
 
@@ -60,6 +61,21 @@ describe('the Big Hog', () => {
     expect(screen.getByTestId('big-hog').textContent).toContain('12,000')
     expect(screen.getByTestId('big-hog').textContent).toContain('Next size at 50,000: 38,000 to go.')
     expect(screen.getByTestId('big-hog').textContent).toContain('You haven’t fed it yet.')
+  })
+
+  it('lists what its sizes unlock for everyone, and where each stands', async () => {
+    hogbucksStore.setState({ me: me(1_000) })
+    unlocksStore.setState({
+      unlocks: [
+        { id: 'statue', kind: 'statue', atTotal: 10_000, reachedAt: Date.now() - 1, weekend: null },
+        { id: 'hogday-1', kind: 'hogday', atTotal: 250_000, reachedAt: null, weekend: null },
+      ],
+      total: 12_000,
+    })
+    render(<BigHogPanel />)
+    await waitFor(() => expect(screen.getByTestId('big-hog-stage').textContent).toBe('A porker'))
+    expect(screen.getByTestId('big-hog-unlock-statue').textContent).toBe('A golden hog statue on every roadUnlocked: it stands on every road')
+    expect(screen.getByTestId('big-hog-unlock-hogday-1').textContent).toContain('At 250,000: 238,000 to go')
   })
 
   it('feeds it any amount once a tap, a fresh key after each feed, and says when it can’t', async () => {

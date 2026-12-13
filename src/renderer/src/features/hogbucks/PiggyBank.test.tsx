@@ -34,6 +34,7 @@ vi.mock('../../stores/settings', () => ({
 
 const { hogbucksStore, EMPTY } = await import('../../hogbucks/store')
 const { PiggyBank } = await import('./PiggyBank')
+const { unlocksStore } = await import('../../hogbucks/big-hog-unlocks')
 
 const me = (over: Partial<HogbucksMe> = {}): HogbucksMe => ({
   startedAt: NOW - 40 * DAY,
@@ -117,6 +118,31 @@ describe('the piggy bank', () => {
     expect(within(plain).getByText('On a friend’s hype train · held')).toBeTruthy()
     expect(plain.textContent).not.toMatch(/head to head|bet|house hog/i)
     book.shown = true
+  })
+
+  it('says when it’s a Hog Day weekend, and words its doubles', () => {
+    // the last UTC Saturday, today included: its weekend is on now only on the Saturday and Sunday
+    const wd = new Date(NOW).getUTCDay()
+    const weekend = new Date(NOW - ((wd + 1) % 7) * DAY).toISOString().slice(0, 10)
+    const onNow = wd === 6 || wd === 0
+    unlocksStore.setState({ unlocks: [{ id: 'hogday-1', kind: 'hogday', atTotal: 250_000, reachedAt: NOW - 7 * DAY, weekend }], total: 300_000 })
+    hogbucksStore.setState({
+      me: me(),
+      loaded: true,
+      ledger: [
+        row(3, { kind: 'side', amount: 150, earned: false, ref: 'hogday:hogweek:2026-11-30', detail: { hogday: true } }),
+        row(2, { kind: 'ftp', amount: 120, earned: false, ref: 'hogday:ftp:d.2', detail: { from: 250, to: 262, hogday: true } }),
+        row(1, { kind: 'side', amount: 500, earned: false, ref: 'hogday:race:r9', detail: { name: 'Ironman 70.3', hogday: true } }),
+      ],
+    })
+    render(<PiggyBank />)
+    const list = screen.getByTestId('hogbucks-ledger')
+    expect(within(list).getByText('Hog Day double · Hog of the week')).toBeTruthy()
+    expect(within(list).getByText('Hog Day double · FTP jackpot · 250 W to 262 W')).toBeTruthy()
+    expect(within(list).getByText('Hog Day double · Finished Ironman 70.3')).toBeTruthy()
+    // the line shows only on the UTC Saturday and Sunday
+    expect(screen.queryByTestId('hogbucks-hog-day') !== null).toBe(onNow)
+    unlocksStore.setState({ unlocks: [], total: null })
   })
 
   it('warns that the hungry hog is about to wake, and says when it’s eating', () => {

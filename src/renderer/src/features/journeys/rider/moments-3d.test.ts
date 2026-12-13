@@ -282,3 +282,63 @@ describe('the dares in 3D', () => {
     tail.dispose()
   })
 })
+
+describe('the hype train in 3D', () => {
+  /** A stand-in rider: hands, saddle and a root to place things from. */
+  const rider = (): MomentsFrame['rider'] => {
+    const root = new THREE.Group()
+    // the dares' systems read a bone or two each frame: one at head height stands in for them all
+    const bone = new THREE.Bone()
+    bone.position.set(0, 1.4, 0.2)
+    root.add(bone)
+    return { root, bone: () => bone, bikeGroup: new THREE.Group(), barPoint: new THREE.Vector3(0, 1, 0.5), saddle: new THREE.Vector3(0, 0.9, -0.1), contacts: [-0.5, 0.5], handWorld: (_s: string, out: THREE.Vector3) => out.set(0.2, 1.1, 0.4), mouthAt: (out: THREE.Vector3) => out.set(0, 1.6, 0.2), wheelCentres: [new THREE.Vector3(0, 0.35, 0.5), new THREE.Vector3(0, 0.35, -0.5)], wheelSizes: [0.35, 0.35] } as unknown as MomentsFrame['rider']
+  }
+  /** Every colour the train's materials use. */
+  const colours = (g: THREE.Object3D): string[] => {
+    const out: string[] = []
+    g.traverse((o) => {
+      const mm = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
+      if (mm?.color) out.push(mm.color.getHexString())
+    })
+    return out
+  }
+  /** Sir Loin's pink: a light, saturated rose. */
+  const pink = (hex: string): boolean => {
+    const c = new THREE.Color(`#${hex}`)
+    const hsl = { h: 0, s: 0, l: 0 }
+    c.getHSL(hsl)
+    const h = hsl.h * 360
+    return hsl.s > 0.25 && hsl.l > 0.55 && (h >= 300 || h <= 15)
+  }
+
+  it('waits for the sky’s run, pulls up beside the rider for the coins, and is gone when it’s over', () => {
+    const fx = new Moments3D()
+    const r = rider()
+    const hype = m('hype', T0, { amount: 120 })
+    // the sky's run: nothing of the 3D train yet
+    fx.update(frame([hype], T0 + 1_000, { rider: r }))
+    expect(shown(fx.follow)).toBe(0)
+    // the coins: the train beside the rider, on their left, never behind them toward the camera
+    fx.update(frame([hype], T0 + 2_400 + 700, { rider: r }))
+    expect(shown(fx.follow)).toBeGreaterThan(5)
+    const train = fx.follow.getObjectByName('hype-train')!
+    expect(train.position.x).toBeGreaterThan(0.4)
+    expect(train.position.z).toBeGreaterThan(-0.2)
+    expect(colours(train).some(pink)).toBe(false)
+    fx.update(frame([], T0 + 5_000, { rider: r }))
+    expect(shown(fx.follow)).toBe(0)
+    fx.dispose()
+  })
+
+  it('under Reduce Motion, is parked beside the rider, the same all the way through', () => {
+    const fx = new Moments3D()
+    const r = rider()
+    const hype = m('hype', T0, { amount: 120 })
+    fx.update(frame([hype], T0 + 2_400 + 100, { rider: r, still: true }))
+    const train = fx.follow.getObjectByName('hype-train')!
+    const at = train.position.clone()
+    fx.update(frame([hype], T0 + 2_400 + 1_200, { rider: r, still: true }))
+    expect(train.position.equals(at)).toBe(true)
+    fx.dispose()
+  })
+})
