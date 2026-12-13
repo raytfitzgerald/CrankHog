@@ -256,7 +256,7 @@ function Avatar2D({
       // the rider's own pet: a treat just given, or its trick loop (Hogbucks)
       const petAct = petActs && !face ? ownPetAct(now, reduced) : null
       const scene = { night, face, t: reduced ? 0 : Math.floor(now / 110), photoHead: head, petAct, still: reduced }
-      const art = riding ? drawRidingScene(look, t, night, head, petAct) : drawAvatarScene(look, pose, scene)
+      const art = riding ? drawRidingScene(look, t, night, head, petAct, reduced) : drawAvatarScene(look, pose, scene)
       if (el.width !== art.w) {
         el.width = art.w
         el.height = art.h

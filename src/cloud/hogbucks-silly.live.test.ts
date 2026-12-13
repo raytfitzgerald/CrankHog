@@ -75,7 +75,7 @@ describe.skipIf(!LIVE)('the shop’s silly shelf against a local Supabase', () =
   it('names a star and a hill and stands a statue only once each is owned', async () => {
     await expect(hb('buyer').nameSet('star', 'Annie', null, null)).rejects.toThrow(/Buy it in the shop first/)
     await hb('buyer').buy('star', key('star'))
-    await expect(hb('buyer').nameSet('star', 'x'.repeat(30), null, null)).rejects.toThrow(/1 to 24/)
+    await expect(hb('buyer').nameSet('star', 'x'.repeat(21), null, null)).rejects.toThrow(/1 to 20/)
     await hb('buyer').nameSet('star', 'Annie', null, null)
     await hb('buyer').buy('hill', key('hill'))
     await expect(hb('buyer').nameSet('hill', 'Mont Ann', null, null)).rejects.toThrow(/Pick a climb/)

@@ -11,7 +11,8 @@ import { bronzeOf, drawHillSign, drawNamedStars, drawStatue, friendBoardPicture 
 import { BOARD_H, BOARD_W } from '../pixel-road/billboard-art'
 import type { SpriteCache } from '../pixel-road/sprites'
 import type { Look } from '../wardrobe'
-import { pixelWords, wrapWords } from './silly'
+import { lookKey } from '../pixel-road/sprites-wardrobe'
+import { drawnLines, drawnWords } from './silly'
 
 const NIGHT = hex('#111d36')
 const SKY_NIGHT = [hex('#16223f'), hex('#1d2c50'), hex('#24365e')] as const
@@ -157,7 +158,7 @@ export function drawStarPreview(name: string, w = 120, h = 64): Raster {
   for (let i = 0; i < 18; i++) r.set((i * 37 + 11) % w, (i * 23 + 5) % (h - 8), hex(i % 3 ? '#c9d3e6' : '#fff8dc'))
   r.disc(w - 18, 14, 6, hex('#fff3c4'))
   r.disc(w - 15, 13, 5, SKY_NIGHT[0])
-  drawNamedStars(r, [{ x: 0.42, y: 0.35, name: pixelWords(name) || 'YOUR STAR' }], 8, h - 14, [w - 18, 14, 6])
+  drawNamedStars(r, [{ x: 0.42, y: 0.35, name: drawnWords(name) || 'YOUR STAR' }], 8, h - 14, [w - 18, 14, 6])
   return r
 }
 
@@ -167,7 +168,7 @@ export function drawStatuePreview(look: Look, name: string, sprites: SpriteCache
   r.fill(SKY_DAY)
   ground(r, h - 10)
   const s = sprites.get({ kind: 'rider', frame: 0, spoke: 0, tilt: 0, standing: false, look })
-  drawStatue(r, w / 2, h - 10, bronzeOf(s), pixelWords(name) || 'YOU')
+  drawStatue(r, w / 2, h - 10, bronzeOf(s), drawnWords(name) || 'YOU')
   return r
 }
 
@@ -181,7 +182,7 @@ export function drawHillPreview(name: string, w = 120, h = 56): Raster {
     r.rect(x, top, 1, h - top, x % 7 === 0 ? GRASS_D : GRASS)
   }
   ground(r, h - 8)
-  drawHillSign(r, 34, h - 8, pixelWords(name) || 'YOUR HILL')
+  drawHillSign(r, 34, h - 8, drawnWords(name) || 'YOUR HILL')
   return r
 }
 
@@ -191,7 +192,9 @@ export function drawBoardPreview(look: Look, words: string, name: string, sprite
   r.fill(NIGHT)
   r.rect(1, 1, BOARD_W + 2, BOARD_H + 2, hex('#3a3d44'))
   const s = sprites.get({ kind: 'rider', frame: 0, spoke: 0, tilt: 0, standing: false, look })
-  const lines = wrapWords(pixelWords(words) || 'YOUR WORDS HERE', 12, 3)
-  r.blit(friendBoardPicture(`preview|${lines.join('/')}|${name}|${JSON.stringify(look.jersey)}|${look.bike.frame}`, s, lines, pixelWords(name) || 'YOU'), 2, 2)
+  const said = drawnLines(words, 12, 3)
+  const lines = said.length > 0 ? said : ['YOUR WORDS HERE']
+  const first = drawnWords(name) || 'YOU'
+  r.blit(friendBoardPicture(`preview|${lines.join('/')}|${first}|${lookKey(look)}`, s, lines, first), 2, 2)
   return r
 }

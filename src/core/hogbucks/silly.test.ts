@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { hasBlockedWords } from '../community/filter'
 import { violatesGuardrails } from '../persona/guardrails'
-import { FORTUNES, fortuneFor, hillNames, NO_SILLY, pixelWords, readMyBoards, readShowcase, readSillyRoad, sillyTextProblem, statueSpots, tidy, wrapWords, type HillName } from './silly'
+import { DRAWN_LETTERS, drawnLines, drawnWords, FORTUNES, fortuneFor, hillNames, NO_SILLY, pixelWords, readMyBoards, readShowcase, readSillyRoad, sillyTextProblem, statueSpots, tidy, wrapWords, type HillName } from './silly'
 import { hex } from '../pixel-road/color'
 import { hslOf } from '../pixel-road/colour-rules'
 import { drawStarPreview, drawToilet, drawWell, TOSS_MS } from './silly-art'
@@ -49,6 +49,28 @@ describe('what riders write for friends to see', () => {
     expect(sillyTextProblem(`my ${rude} star`, 20)).toBe("That has a word Community doesn't allow.")
     expect(sillyTextProblem('Mont Ann', 24)).toBeNull()
     expect(tidy(' a​  b\n c ')).toBe('a b c')
+  })
+
+  it('is held to the filter as the road draws it, which can close gaps the filter read as breaks', () => {
+    // a listed word broken up with what the road's lettering can't draw: drawn, the gaps close
+    const sneaky = [`${[...rude].join('_')} you`, `${rude[0]}/${rude.slice(1)}`, `${rude.slice(0, 2)}~${rude.slice(2)}`]
+    for (const t of sneaky) {
+      expect(hasBlockedWords(t), t).toBe(false)
+      expect(sillyTextProblem(t, 32), t).toBe("That has a word Community doesn't allow.")
+      // and however one got in (an older app, the API), it never reaches the road's letters
+      expect(hasBlockedWords(drawnWords(t)), t).toBe(false)
+      expect(drawnWords(t), t).not.toMatch(/\*/)
+      for (const l of drawnLines(t, 12, 3)) expect(hasBlockedWords(l), `${t}: ${l}`).toBe(false)
+    }
+    expect(drawnWords(sneaky[0]!)).toBe('YOU')
+    expect(drawnWords(sneaky[1]!)).toBe('')
+    expect(drawnWords('Mont Ann')).toBe('MONT ANN')
+  })
+
+  it('needs something the road can draw, before it’s paid for', () => {
+    expect(sillyTextProblem('Звезда', 20)).toBe(DRAWN_LETTERS)
+    expect(sillyTextProblem('★★★', 20)).toBe(DRAWN_LETTERS)
+    expect(sillyTextProblem('Zoë', 20)).toBeNull()
   })
 
   it('is drawn in the Pixel Road’s capitals, and a board’s words in lines', () => {

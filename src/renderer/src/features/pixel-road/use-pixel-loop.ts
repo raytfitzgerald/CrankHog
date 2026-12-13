@@ -82,6 +82,8 @@ import { hogbucksStore } from '../../hogbucks/store'
 import { noteSeen } from '@core/pixel-road/moments'
 
 const FRAME_MS = 1000 / 30
+/** No friends' boards on the road. */
+const NO_FRIENDS: readonly string[] = []
 /** How often to ask the clock whether it is night (a sunset fades over DUSK_S either side, in five palette steps), and whether the rider is on the clock. */
 const NIGHT_CHECK_MS = 5_000
 const COACH_RPM = 88
@@ -408,7 +410,7 @@ export function usePixelLoop(
           // a board stuck on a still screen would soon say the wrong distance
           boards: reduced ? null : imperial ? { unitM: 1609.344, label: 'mi' } : { unitM: 1000, label: 'km' },
           road,
-          billboards: { ...boards, keep: view.kept, friends: silly?.boards.length ?? 0 },
+          billboards: { ...boards, keep: view.kept, friends: silly?.boardIds ?? NO_FRIENDS },
           smoke: view.smoker.n !== null ? { n: view.smoker.n, amount: smokeOn(view.smoker, view.smoker.n, now) } : null,
           packs: on ? scenePacks : null,
           // the rider's wave in their style from the shop, where they wear one (the database's word for it)

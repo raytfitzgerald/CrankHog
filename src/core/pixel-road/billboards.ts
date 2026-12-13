@@ -47,14 +47,14 @@ export interface BillboardContext {
    */
   keep?: ReadonlyMap<number, KeptBoard>
   /**
-   * Boards friends bought for this rider's road (Hogbucks, core/hogbucks/silly.ts), how many there are: about every
-   * other board is one of theirs, taking turns. None of the joke boards' rules, and never smoked.
+   * Boards friends bought for this rider's road (Hogbucks, core/hogbucks/silly.ts), by id: about every other board is
+   * one of theirs, taking turns. None of the joke boards' rules, and never smoked.
    */
-  friends?: number
+  friends?: readonly string[]
 }
 
-/** A board kept on screen: one of the pictures, or a friend's (which one is the stretch's turn). */
-export type KeptBoard = BoardId | 'friend'
+/** A board kept on screen: one of the pictures, or a friend's, by its id (`friend:<id>`), whichever turn it was. */
+export type KeptBoard = BoardId | `friend:${string}`
 /** How often a stretch with a board has a friend's, when friends bought some. */
 export const FRIEND_SHARE = 0.5
 
@@ -104,6 +104,8 @@ export interface BoardInView {
   id: BoardId
   /** A friend's board (Hogbucks): which of `BillboardContext.friends` it shows. `id` is then only a stand-in. */
   friend?: number
+  /** That board's id, which keeps it on screen whatever else changes (`keptOf`). */
+  friendId?: string
   /** Its middle across the screen, art px. */
   x: number
   /** Its picture's top left and size, art px (the frame and legs go round it). */
@@ -132,15 +134,19 @@ export function boardsInView(world: World, artW: number, riderX: number, cameraM
     if (x < -BOARD_REACH || x > artW + BOARD_REACH) continue
     const m = biomeAt(world, L / BOARD_PARALLAX / PX_PER_M)
     const kept = ctx.keep?.get(n)
-    // a friend's board where it's the stretch's turn, unless a board of the road's own is already on screen there
-    const friend = friendFor(seed, n, ctx)
-    if (friend !== null && (kept === undefined || kept === 'friend')) {
+    // a friend's board on screen stays that friend's board while it's up (a list read again mid-ride can't swap it);
+    // otherwise one where it's the stretch's turn, unless a board of the road's own is already on screen there
+    const keptFriend = kept?.startsWith('friend:') ? (ctx.friends?.indexOf(kept.slice('friend:'.length)) ?? -1) : -1
+    const friend = keptFriend >= 0 ? keptFriend : kept === undefined ? friendFor(seed, n, ctx) : null
+    if (friend !== null) {
       place(n, LIMELIGHT[0]!, x)
-      out[out.length - 1]!.friend = friend
+      const b = out[out.length - 1]!
+      b.friend = friend
+      b.friendId = ctx.friends![friend]
       continue
     }
-    // a kept board is never a joke board in the tame set
-    const id = kept && kept !== 'friend' && (ctx.set === 'all' || LIMELIGHT.includes(kept)) ? kept : boardFor(seed, n, m.t < 0.5 ? m.a : m.b, dark, ctx)
+    // a kept board is never a joke board in the tame set (and a friend's taken down leaves the road's own there)
+    const id = kept && !kept.startsWith('friend:') && (ctx.set === 'all' || LIMELIGHT.includes(kept as BoardId)) ? (kept as BoardId) : boardFor(seed, n, m.t < 0.5 ? m.a : m.b, dark, ctx)
     if (id) place(n, id, x)
   }
   return out
@@ -148,10 +154,10 @@ export function boardsInView(world: World, artW: number, riderX: number, cameraM
 
 /** Which friend's board stands in stretch `n`, if it's one of theirs: only where a board stands at all, about every other one. */
 export function friendFor(seed: number, n: number, ctx: Pick<BillboardContext, 'friends'>): number | null {
-  const count = ctx.friends ?? 0
+  const count = ctx.friends?.length ?? 0
   if (count <= 0 || n < 0 || hash(n, seed + 501) >= BOARD_CHANCE || hash(n, seed + 504) >= FRIEND_SHARE) return null
   return mod(Math.floor(hash(n, seed + 505) * count) + n, count)
 }
 
 /** What a frame's boards keep for the next one (BillboardContext.keep). */
-export const keptOf = (b: BoardInView): KeptBoard => (b.friend !== undefined ? 'friend' : b.id)
+export const keptOf = (b: BoardInView): KeptBoard => (b.friendId !== undefined ? `friend:${b.friendId}` : b.id)

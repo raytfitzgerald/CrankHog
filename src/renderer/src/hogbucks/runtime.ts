@@ -18,7 +18,7 @@ export function startHogbucks(opts: { simulated?: boolean } = {}): void {
   startSky()
   startCoachPicks()
   startRoasts(opts)
-  startPetActs()
+  startPetActs(opts)
   startSilly()
   afterEachSync(async () => {
     if (!cloudStore.getState().status.signedIn) return

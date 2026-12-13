@@ -67,6 +67,34 @@ describe('the silly shelf on the ride', () => {
     expect(silly.sillyCourse3d(course, false)).toBe(c)
   })
 
+  it('draws only what the filter passes in the drawn form, the rider’s own star first, and keys pictures by what’s drawn', () => {
+    const rude = 'shpx'.replace(/[a-z]/g, (c) => String.fromCharCode(((c.charCodeAt(0) - 97 + 13) % 26) + 97))
+    const B = '00000000-0000-0000-0000-00000000000b'
+    const sneaky: SillyRoad = {
+      ...road,
+      stars: [{ id: 's2', user: B, name: 'Bobstar', mine: false }, { id: 's1', user: A, name: [...rude].join('_'), mine: true }, { id: 's3', user: A, name: 'Mine', mine: true }],
+      boards: [{ id: 'b', user: B, words: `${[...rude].join('_')} you`, name: '', avatar: null, until: Date.now() + 1 }],
+    }
+    silly.sillyStore.setState({ road: sneaky, at: 5 })
+    ride(100, 1_000)
+    const s = silly.pixelSilly(1_000)!
+    // the masked name has nothing left to draw; the rider's own named star comes first
+    expect(s.stars.map((x) => x.name)).toEqual(['MINE', 'BOBSTAR'])
+    expect(s.boards[0]!.lines).toEqual(['YOU'])
+    expect(s.boardIds).toEqual(['b'])
+    const key = s.boards[0]!.key
+    // a name held back (or changed) is a new picture
+    silly.sillyStore.setState({ road: { ...sneaky, boards: [{ ...sneaky.boards[0]!, name: 'Rider' }] }, at: 6 })
+    expect(silly.pixelSilly(1_000)!.boards[0]!.key).not.toBe(key)
+    // the 3D view's statue and sign keys change with their names too
+    silly.sillyStore.setState({ road: { ...road }, at: 7 })
+    const one = silly.sillyCourse3d(course, false)!
+    silly.sillyStore.setState({ road: { ...road, statues: [{ ...road.statues[0]!, name: 'Rider' }], hills: [{ ...road.hills[0]!, name: 'Other' }] }, at: 8 })
+    const two = silly.sillyCourse3d(course, false)!
+    expect(two.statues[0]!.key).not.toBe(one.statues[0]!.key)
+    expect(two.signs[0]!.key).not.toBe(one.signs[0]!.key)
+  })
+
   it('knows which items buy from their own panel: the well and the billboard', () => {
     expect(silly.buysItself('billboard')).toBe(true)
     expect(silly.buysItself('star')).toBe(false)

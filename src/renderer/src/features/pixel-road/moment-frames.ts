@@ -51,7 +51,7 @@ export function holdRoadForMoment(el: HTMLCanvasElement, now = performance.now()
   const { w, h } = s.raster
   const plain = new Raster(w, h)
   // with no packs, and none of the shop's silly shelf (friends' names and words on stars, signs, statues and boards)
-  renderFrame(plain, { ...scene, packs: null, silly: null, billboards: scene.billboards ? { ...scene.billboards, friends: 0 } : scene.billboards, weather: s.natural ?? scene.weather }, s.caches)
+  renderFrame(plain, { ...scene, packs: null, silly: null, billboards: scene.billboards ? { ...scene.billboards, friends: [] } : scene.billboards, weather: s.natural ?? scene.weather }, s.caches)
   return { el, shown: s.raster.px.slice(), plain: plain.px, w, h, release: () => (s.heldUntil = 0) }
 }
 

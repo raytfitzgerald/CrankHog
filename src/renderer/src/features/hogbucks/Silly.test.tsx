@@ -12,6 +12,7 @@ const cloud = {
   showcase: vi.fn(async () => ({ toilet: true, statue: null, star: { id: 's1', name: 'Bobstar' }, hill: null })),
   owned: vi.fn(async () => []),
   statueSet: vi.fn(async () => undefined),
+  sillyRoad: vi.fn(async () => ({ stars: [], hills: [], statues: [], boards: [] })),
 }
 vi.mock('../../hogbucks/client', () => ({ hogbucksCloud: cloud }))
 const giveTreat = vi.fn(async () => undefined)
@@ -28,11 +29,12 @@ vi.mock('../../community/course-outline', () => ({ JOURNEY_CHOICES: [{ id: 'vent
 
 const { hogbucksStore } = await import('../../hogbucks/store')
 const { communityStore } = await import('../../community/runtime')
+const { cloudStore } = await import('../../cloud/runtime')
 const { sillyStore } = await import('../../hogbucks/silly')
 const { wardrobeStore } = await import('../../wardrobe/store')
 const { resolveLook } = await import('@core/wardrobe')
 const { shopItem } = await import('@core/hogbucks/shop')
-const { BoardsOnMyRoad, PetShopBits, ShopShelf, SillyPanel } = await import('./Silly')
+const { BoardsOnMyRoad, NamesOnMyRoad, PetShopBits, ShopShelf, SillyPanel } = await import('./Silly')
 
 const own = (...items: string[]) => hogbucksStore.setState({ owned: items.map((item) => ({ item, uses: 0, until: null })), prices: null })
 const friends = [{ userId: 'f1', name: 'Bob', photo: null, ftpW: null, weightKg: null, direction: 'friend' as const, since: 0 }]
@@ -45,7 +47,15 @@ afterEach(() => {
 })
 
 describe('the pets shelf', () => {
+  it('shows nothing on the Wardrobe while signed out (or in a build without accounts), as the shop does', () => {
+    cloudStore.setState({ status: { ...cloudStore.getState().status, signedIn: false } })
+    wardrobeStore.setState({ look: resolveLook({ pet: 'pet.dog' }, '#1e59cd') })
+    const { container } = render(<PetShopBits />)
+    expect(container.innerHTML).toBe('')
+  })
+
   it('gives a treat from the Wardrobe when there’s a pet, and offers the hats once they’re bought', async () => {
+    cloudStore.setState({ status: { ...cloudStore.getState().status, available: true, signedIn: true } })
     own()
     wardrobeStore.setState({ look: resolveLook({ pet: 'pet.dog' }, '#1e59cd') })
     render(<PetShopBits />)
@@ -126,6 +136,26 @@ describe('boards friends put on your road', () => {
     sillyStore.setState({ road: { stars: [], hills: [], statues: [], boards: [] }, at: 1 })
     const { container } = render(<BoardsOnMyRoad />)
     expect(container.innerHTML).toBe('')
+  })
+})
+
+describe('names friends gave on your road', () => {
+  it('are listed in Settings with their owner, each reportable where it’s seen', () => {
+    communityStore.setState({ friends })
+    sillyStore.setState({
+      road: {
+        stars: [{ id: 's1', user: 'f1', name: 'Bobstar', mine: false }, { id: 's0', user: 'me', name: 'Mine', mine: true }],
+        hills: [{ id: 'h1', user: 'f1', name: 'Mont Bob', course: 'ventoux', climb: 's215', at: 0, mine: false }],
+        statues: [],
+        boards: [],
+      },
+      at: 1,
+    })
+    render(<NamesOnMyRoad />)
+    expect(screen.getByText('Bobstar')).toBeTruthy()
+    expect(screen.queryByText('Mine')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Report Bob’s hill name' }))
+    expect(openReport).toHaveBeenCalledWith(expect.objectContaining({ kind: 'hog_name', id: 'h1', rider: { userId: 'f1', name: 'Bob' } }), expect.any(Function))
   })
 })
 

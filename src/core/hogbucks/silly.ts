@@ -11,6 +11,7 @@ import { cleanText, hasBlockedWords } from '../community/filter'
 import { readAvatar, type AvatarCard } from '../avatar/card'
 import type { Climb } from '../journeys/climbs'
 
+/** The database holds a star's name to the same (`hogbucks_names`), a hill's to HILL_NAME_MAX. */
 export const STAR_NAME_MAX = 20
 export const HILL_NAME_MAX = 24
 export const BOARD_WORDS_MAX = 32
@@ -165,14 +166,23 @@ export const tidy = (text: string): string =>
     .trim()
     .replace(/\s+/gu, ' ')
 
-/** What's wrong with something a rider writes for friends to see (a star's or hill's name, a board's words), or null. */
+/**
+ * What's wrong with something a rider writes for friends to see (a star's or hill's name, a board's words), or null.
+ * The road draws it in its own lettering (`pixelWords`), which leaves out what it can't draw and so can close gaps the
+ * word filter read as breaks ("f_u_c_k" is drawn FUCK): the filter reads the drawn words too. Words with nothing the
+ * road can draw (another script) are refused before they're paid for.
+ */
 export function sillyTextProblem(text: string, max: number): string | null {
   const t = tidy(text)
   if (t.length === 0) return 'Write something first.'
   if ([...t].length > max) return `Keep it to ${max} characters.`
-  if (hasBlockedWords(t)) return "That has a word Community doesn't allow."
+  if (hasBlockedWords(t) || hasBlockedWords(pixelWords(t))) return "That has a word Community doesn't allow."
+  if (pixelWords(t).length === 0) return DRAWN_LETTERS
   return null
 }
+
+/** What the road's lettering can draw, for a name that has none of it. */
+export const DRAWN_LETTERS = 'The road’s lettering has only the letters A to Z (accents come off), numbers, spaces and . , ’ ? -'
 
 /**
  * The name a climb goes by for this reader: their own, else the first friend's to name it (one name a climb, Ray's
@@ -207,6 +217,21 @@ export function pixelWords(text: string): string {
     .replace(/[^A-Z0-9 '.,?-]/gu, '')
     .replace(/\s+/gu, ' ')
     .trim()
+}
+
+/**
+ * Words as the road really draws them, with any word the filter lists in that drawn form taken out (the asterisks it
+ * would mask them with aren't in the lettering either). The one way rider text reaches the Pixel Road's letters.
+ */
+export function drawnWords(text: string): string {
+  return cleanText(pixelWords(text)).replace(/\*+/gu, ' ').replace(/\s+/gu, ' ').trim()
+}
+
+/** A board's words as drawn (`drawnWords`), in lines, each line held to the filter again once it's cut and wrapped. */
+export function drawnLines(text: string, per: number, lines: number): string[] {
+  return wrapWords(drawnWords(text), per, lines)
+    .map(drawnWords)
+    .filter((l) => l.length > 0)
 }
 
 /** A board's words in lines of at most `per` characters, at most `lines` of them (a long word is cut). */

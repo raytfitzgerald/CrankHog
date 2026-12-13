@@ -60,13 +60,13 @@ describe('the Pixel Road for a ride moment', () => {
     const raster = new Raster(300, 216)
     const { source, forget } = roadSource(el, raster, caches)
     const silly = { stars: [{ x: 0.3, y: 0.3, name: 'ANNIE' }], statues: [], signs: [{ m: 905, name: 'MONT ANN' }], boards: [] }
-    const shown: SceneInput = { ...scene(null), night: 1, silly, billboards: { set: 'all', onTheClock: false, friends: 1 } }
+    const shown: SceneInput = { ...scene(null), night: 1, silly, billboards: { set: 'all', onTheClock: false, friends: ['b1'] } }
     renderFrame(raster, shown, caches)
     source.scene = shown
     source.natural = CLEAR
     const frames = holdRoadForMoment(el, 0)!
     const plain = new Raster(300, 216)
-    renderFrame(plain, { ...shown, silly: null, billboards: { set: 'all', onTheClock: false, friends: 0 } }, caches)
+    renderFrame(plain, { ...shown, silly: null, billboards: { set: 'all', onTheClock: false, friends: [] } }, caches)
     expect(frames.plain).toEqual(plain.px)
     expect(frames.plain).not.toEqual(frames.shown)
     frames.release()

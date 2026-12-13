@@ -16,6 +16,7 @@ import { PersonaAvatar } from '../../coach/PersonaAvatar'
 import { speak } from '../../audio/tts'
 import { builtInCourse, JOURNEY_CHOICES } from '../../community/course-outline'
 import { useCommunity } from '../../community/runtime'
+import { useCloud } from '../../cloud/runtime'
 import { openReport } from '../../community/safety'
 import { hogbucksCloud } from '../../hogbucks/client'
 import { giveTreat } from '../../hogbucks/pets'
@@ -234,11 +235,13 @@ export function PetHatPicker() {
   )
 }
 
-/** The Wardrobe's pet tab: the treat and the hat, when the shop's pets shelf has them. */
+/** The Wardrobe's pet tab: the treat and the hat, when the shop's pets shelf has them (signed in, as the shop is). */
 export function PetShopBits() {
+  const signedIn = useCloud((s) => s.status.signedIn)
   const owned = useHogbucks((s) => s.owned)
   const now = useNow(60_000)
   const hats = owns(owned, 'pet-hat', now)
+  if (!signedIn) return null
   return (
     <div className="flex flex-col gap-2" data-testid="pet-shop-bits">
       <GiveTreat compact />
@@ -258,6 +261,14 @@ function WishingWell() {
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<string | null>(null)
   const price = useHogbucks((s) => s.prices?.get('well') ?? 25)
+  // the coach reads the fortune once the coin's in: never after the dialog has gone
+  const reading = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(
+    () => () => {
+      if (reading.current) clearTimeout(reading.current)
+    },
+    [],
+  )
   const paint = useMemo(() => (ms: number) => drawWell(toss ? Math.min(TOSS_MS * 1.5, ms - toss.at) : null, reduced), [toss, reduced])
   const go = async () => {
     setBusy(true)
@@ -270,7 +281,10 @@ function WishingWell() {
       const fortune = fortuneFor(key)
       setToss({ at: performance.now(), fortune })
       // the coach reads it out, if they talk (a toss and a wish, nothing more)
-      if (coach.enabled) setTimeout(() => speak(fortune, { prefs: settingsStore.getState().coach, hint: persona.voiceHint, interrupt: true }), reduced ? 0 : TOSS_MS * 0.6)
+      if (coach.enabled) {
+        if (reading.current) clearTimeout(reading.current)
+        reading.current = setTimeout(() => speak(fortune, { prefs: settingsStore.getState().coach, hint: persona.voiceHint, interrupt: true }), reduced ? 0 : TOSS_MS * 0.6)
+      }
     } catch (e) {
       setSaid(errorText(e))
     } finally {
@@ -586,6 +600,36 @@ export function BoardsOnMyRoad() {
   )
 }
 
+/**
+ * Settings → Community: the star and hill names friends gave that show on the rider's road, each with its owner and a
+ * Report button (the names are reportable where they're seen, not only on the owner's profile). A reported name comes
+ * off the road at once.
+ */
+export function NamesOnMyRoad() {
+  const road = useSilly((s) => s.road)
+  const friends = useCommunity((s) => s.friends)
+  const owner = (id: string) => friends.find((f) => f.userId === id)?.name ?? 'A friend'
+  const names = [...road.stars.filter((x) => !x.mine).map((x) => ({ ...x, what: 'Star' })), ...road.hills.filter((x) => !x.mine).map((x) => ({ ...x, what: 'Hill' }))]
+  if (names.length === 0) return null
+  return (
+    <div className="space-y-1.5" data-testid="names-on-my-road">
+      <span className="eyebrow text-ink-faint">Stars and hills friends named</span>
+      <ul className="divide-y divide-line text-sm">
+        {names.map((n) => (
+          <li key={n.id} className="flex items-center justify-between gap-2 py-1.5">
+            <span className="min-w-0 truncate">
+              <span className="text-ink-faint">{n.what}:</span> {n.name} <span className="text-ink-faint">from {owner(n.user)}</span>
+            </span>
+            <Button size="sm" variant="ghost" onClick={() => openReport({ kind: 'hog_name', id: n.id, rider: { userId: n.user, name: owner(n.user) } }, () => void refreshSilly())} aria-label={`Report ${owner(n.user)}’s ${n.what.toLowerCase()} name`}>
+              <Flag className="size-3.5" /> Report
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 // ---- what a profile shows ----
 
 /**
@@ -609,7 +653,12 @@ export function ShopShelf({ userId, mine, name, look }: { userId: string; mine: 
   if (!shelf || (!shelf.toilet && !shelf.statue && !shelf.star && !shelf.hill)) return null
   const hillWas = shelf.hill ? climbs?.find((c) => c.id === shelf.hill!.climb)?.name : undefined
   const statueCourse = shelf.statue ? (JOURNEY_CHOICES.find((j) => j.id === shelf.statue!.course)?.name ?? 'a journey') : null
-  const report = (id: string) => openReport({ kind: 'hog_name', id, rider: { userId, name } }, () => setShelf((s) => (s ? { ...s, star: s.star?.id === id ? null : s.star, hill: s.hill?.id === id ? null : s.hill } : s)))
+  const report = (id: string) =>
+    openReport({ kind: 'hog_name', id, rider: { userId, name } }, () => {
+      setShelf((s) => (s ? { ...s, star: s.star?.id === id ? null : s.star, hill: s.hill?.id === id ? null : s.hill } : s))
+      // and off the road at once
+      void refreshSilly()
+    })
   return (
     <div className="flex flex-wrap items-end gap-5" data-testid="shop-shelf">
       {shelf.toilet && (

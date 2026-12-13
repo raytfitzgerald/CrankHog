@@ -93,13 +93,14 @@ describe('the silly shelf on the Pixel Road', () => {
 })
 
 describe('friends’ boards in the tree line', () => {
-  const ctx = (friends: number, keep?: BillboardContext['keep']): BillboardContext => ({ set: 'all', onTheClock: false, friends, ...(keep ? { keep } : {}) })
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `board-${i}`)
+  const ctx = (friends: readonly string[], keep?: BillboardContext['keep']): BillboardContext => ({ set: 'all', onTheClock: false, friends, ...(keep ? { keep } : {}) })
 
   it('stand only where a board stands anyway, about every other one, taking turns', () => {
     let theirs = 0
     let stands = 0
     for (let n = 0; n < 400; n++) {
-      const f = friendFor(seed % 100000, n, { friends: 3 })
+      const f = friendFor(seed % 100000, n, { friends: ids(3) })
       if (hash(n, (seed % 100000) + 501) < BOARD_CHANCE) stands++
       else expect(f).toBeNull()
       if (f !== null) {
@@ -110,36 +111,42 @@ describe('friends’ boards in the tree line', () => {
     }
     expect(theirs / stands).toBeGreaterThan(0.35)
     expect(theirs / stands).toBeLessThan(0.65)
-    expect(friendFor(seed, 5, { friends: 0 })).toBeNull()
+    expect(friendFor(seed, 5, { friends: [] })).toBeNull()
   })
 
   it('show the friend’s board, which a click never smokes, and keep it while it’s on screen', () => {
     // a stretch with a friend's board, and the camera that centres it
     const s = seed % 100000
     let n = 0
-    while (friendFor(s, n, { friends: 1 }) === null) n++
+    while (friendFor(s, n, { friends: ids(1) }) === null) n++
     const cameraM = (boardCentreM(s, n) * PX_PER_M * 0.55 - artW / 2) / (PX_PER_M * 0.55) + riderX / PX_PER_M
-    const inView = boardsInView(world, artW, riderX, cameraM, 0, ctx(1))
+    const inView = boardsInView(world, artW, riderX, cameraM, 0, ctx(['b1']))
     const b = inView.find((x) => x.n === n)!
     expect(b.friend).toBe(0)
-    expect(keptOf(b)).toBe('friend')
+    expect(keptOf(b)).toBe('friend:b1')
     expect(hogBoardAt(inView, b.rect.x + 4, b.rect.y + 4)).toBeNull()
     // a board of the road's own already on screen there stays what it is when friends' boards arrive
-    const kept = boardsInView(world, artW, riderX, cameraM, 0, ctx(1, new Map([[n, LIMELIGHT[1]!]]))).find((x) => x.n === n)!
+    const kept = boardsInView(world, artW, riderX, cameraM, 0, ctx(['b1'], new Map([[n, LIMELIGHT[1]!]]))).find((x) => x.n === n)!
     expect(kept.friend).toBeUndefined()
     expect(kept.id).toBe(LIMELIGHT[1])
-    // and a friend's kept stays the friend's
-    expect(boardsInView(world, artW, riderX, cameraM, 0, ctx(1, new Map([[n, 'friend']]))).find((x) => x.n === n)!.friend).toBe(0)
+    // and a friend's kept stays that friend's, whoever's turn the stretch is when the list is read again mid-ride
+    const again = boardsInView(world, artW, riderX, cameraM, 0, ctx(['b0', 'b1', 'b2'], new Map([[n, 'friend:b1']]))).find((x) => x.n === n)!
+    expect([again.friend, again.friendId]).toEqual([1, 'b1'])
+    // until it comes down: then the road's own board stands there
+    const gone = boardsInView(world, artW, riderX, cameraM, 0, ctx(['b0'], new Map([[n, 'friend:b1']]))).find((x) => x.n === n)
+    expect(gone?.friend).toBeUndefined()
     // drawn with their rider and words
-    const board = silly({ boards: [{ key: 'b1', look: friend, lines: ['PEDAL FASTER'], name: 'ANN' }] })
-    const theirs = draw(scene({ cameraM, billboards: ctx(1), silly: board, cast: [] })).r.px.join()
-    expect(theirs).not.toBe(draw(scene({ cameraM, billboards: ctx(0), silly: board, cast: [] })).r.px.join())
+    const board = silly({ boards: [{ id: 'b1', key: 'b1', look: friend, lines: ['PEDAL FASTER'], name: 'ANN' }] })
+    const theirs = draw(scene({ cameraM, billboards: ctx(['b1']), silly: board, cast: [] })).r.px.join()
+    expect(theirs).not.toBe(draw(scene({ cameraM, billboards: ctx([]), silly: board, cast: [] })).r.px.join())
   })
 
   it('draws a friend’s board once and keeps it, with no pink', () => {
     const sprite = new SpriteCache().get({ kind: 'rider', frame: 0, spoke: 0, tilt: 0, standing: false, look: friend })
     const a = friendBoardPicture('k1', sprite, ['HELLO'], 'ANN')
     expect(friendBoardPicture('k1', sprite, ['HELLO'], 'ANN')).toBe(a)
+    // no name says who it's from without one
+    expect(friendBoardPicture('k2', sprite, ['HELLO'], '').px.join()).not.toBe(a.px.join())
     for (const p of a.px) if (p >>> 24) expect(pink(p), p.toString(16)).toBe(false)
   })
 })

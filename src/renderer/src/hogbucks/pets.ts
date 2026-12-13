@@ -93,14 +93,17 @@ export function workFinished(now = performance.now()): void {
 }
 
 let started = false
-/** Watches each ride for the treat waiting for it: a few seconds into its moving time, once. */
-export function startPetActs(): void {
+/**
+ * Watches each ride for the treat waiting for it: a few seconds into its moving time, once. A ride on simulated devices
+ * (`simulated`) never counts, so it leaves the treat for a real one.
+ */
+export function startPetActs(opts: { simulated?: boolean } = {}): void {
   if (started) return
   started = true
   let waiting = false
   rideStore.subscribe((s, prev) => {
     if (s.active && !prev.active) {
-      waiting = readNext()
+      waiting = !opts.simulated && readNext()
       tricks = 0
     }
     if (!s.active) {

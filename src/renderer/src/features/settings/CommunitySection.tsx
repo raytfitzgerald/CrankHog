@@ -22,7 +22,7 @@ import { RacePredictions } from '../community/RacePredictions'
 import { YourCloudSection } from '../hogbucks/YourCloud'
 import { RiderFace } from '../community/shared'
 import { SafetyDialogs } from '../community/safety'
-import { BoardsOnMyRoad } from '../hogbucks/Silly'
+import { BoardsOnMyRoad, NamesOnMyRoad } from '../hogbucks/Silly'
 import { ContactEmail } from '../support/ContactEmail'
 
 const OPTIONS: { key: keyof SharePrefs; label: string; hint: string }[] = [
@@ -95,6 +95,7 @@ function SafetySection() {
       </Field>
       {/* billboards friends bought for your road in the Hogbucks shop: report or take each down */}
       {signedIn && <BoardsOnMyRoad />}
+      {signedIn && <NamesOnMyRoad />}
       <SafetyDialogs />
       <Field label="Community terms" hint={agreed ? 'You agreed to these.' : 'You’ll be asked to agree when you open Community.'}>
         <button type="button" className="inline-flex items-center gap-1 pt-2 text-sm text-accent underline underline-offset-2" onClick={() => void bridge().invoke('files.openUrl', { url: TERMS_URL })}>

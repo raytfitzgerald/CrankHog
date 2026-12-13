@@ -22,10 +22,11 @@ export interface SceneSilly {
   /** Climbs friends (or the rider) named: a sign at the foot, m along the ride, the name in capitals. */
   signs: readonly { m: number; name: string }[]
   /**
-   * Boards friends put on this road (billboards.ts stands them in the tree line, `BillboardContext.friends` of them):
-   * a key that's the same while the board is, the friend's look, their words in lines and their name, in capitals.
+   * Boards friends put on this road (billboards.ts stands them in the tree line, `BillboardContext.friends` their ids):
+   * the board's id, a key for its picture that changes with anything drawn on it (words, name, look), the friend's look,
+   * their words in lines and their name, as drawn (core/hogbucks/silly.ts `drawnWords`).
    */
-  boards: readonly { key: string; look: Look; lines: readonly string[]; name: string }[]
+  boards: readonly { id: string; key: string; look: Look; lines: readonly string[]; name: string }[]
 }
 
 const NIGHT = hex(BRAND.night)
@@ -183,7 +184,8 @@ export function friendBoardPicture(key: string, rider: Cast, lines: readonly str
   lines.forEach((l, i) => drawText(r, l, Math.round(38 + (BOARD_W - 40 - textWidth(l)) / 2), top + i * lh, NIGHT))
   // the band and the name on it
   r.rect(0, BOARD_H - 9, BOARD_W, 9, FRIEND_BAND)
-  const n = `FROM ${name.split(' ')[0]!.slice(0, 12)}`
+  const first = name.split(' ')[0]!.slice(0, 12)
+  const n = first ? `FROM ${first}` : 'FROM A FRIEND'
   drawText(r, n, BOARD_W - textWidth(n) - 3, BOARD_H - 7, FRIEND_PAPER)
   if (boards.size > 32) boards.delete(boards.keys().next().value!)
   boards.set(key, r)

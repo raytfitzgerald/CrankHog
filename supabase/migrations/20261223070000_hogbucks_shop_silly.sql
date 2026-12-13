@@ -54,6 +54,9 @@ create table if not exists public.hogbucks_names (
   unique (user_id, kind),
   check ((kind = 'hill') = (course is not null and climb is not null))
 );
+-- a star's name is drawn in the night sky, 20 characters at most (core/hogbucks/silly.ts STAR_NAME_MAX); a hill's 24
+alter table public.hogbucks_names drop constraint if exists hogbucks_names_star_length;
+alter table public.hogbucks_names add constraint hogbucks_names_star_length check (kind <> 'star' or char_length(name) <= 20);
 create index if not exists hogbucks_names_climb on public.hogbucks_names (course, climb) where kind = 'hill';
 
 -- Statues -------------------------------------------------------------------------------------
@@ -118,6 +121,8 @@ language plpgsql security definer set search_path = '' as $$
 declare
   me uuid := auth.uid();
   n text := btrim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g'));
+  -- a star's name is drawn in the night sky: 20 characters; a hill's 24
+  most integer := case when p_kind = 'star' then 20 else 24 end;
   r public.hogbucks_names;
 begin
   if me is null then
@@ -129,8 +134,8 @@ begin
   if not public.hogbucks_owns_silly(me, p_kind) then
     raise exception 'Buy it in the shop first.' using errcode = 'P0001';
   end if;
-  if char_length(n) < 1 or char_length(n) > 24 or n ~ '[[:cntrl:]]' then
-    raise exception 'Give it a name of 1 to 24 characters.' using errcode = '22023';
+  if char_length(n) < 1 or char_length(n) > most or n ~ '[[:cntrl:]]' then
+    raise exception 'Give it a name of 1 to % characters.', most using errcode = '22023';
   end if;
   if p_kind = 'hill' and (p_course is null or p_course !~ '^[a-z0-9-]{1,60}$' or p_climb is null or p_climb !~ '^[a-z0-9-]{1,40}$') then
     raise exception 'Pick a climb on one of the journeys.' using errcode = '22023';

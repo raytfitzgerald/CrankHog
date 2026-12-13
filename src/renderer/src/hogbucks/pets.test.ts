@@ -23,6 +23,8 @@ vi.mock('./client', () => ({
     me: async () => null,
     ledger: async () => [],
     shaveBlocked: async () => false,
+    myFlair: async () => null,
+    roastsBack: async () => 0,
   },
 }))
 vi.mock('./earn-pass', () => ({ refreshLedger: async () => undefined }))
@@ -77,6 +79,23 @@ describe('pet treats', () => {
     pets.playOnRoad('treat', 1_000)
     expect(pets.roadPetAct(1_500)?.s).toBeCloseTo(0.5)
     expect(pets.roadPetAct(1_000 + 60_000)).toBeNull()
+  })
+})
+
+describe('a ride on simulated devices', () => {
+  it('leaves the waiting treat for a real ride', async () => {
+    vi.resetModules()
+    const { rideStore: rides } = await import('../stores/ride')
+    const sim = await import('./pets')
+    sim.startPetActs({ simulated: true })
+    const { hogbucksStore: store } = await import('./store')
+    store.setState({ owned: [] })
+    await sim.giveTreat()
+    rides.setState({ active: true, snapshot: snapshot(30) })
+    expect(sim.roadPetAct()).toBeNull()
+    rides.setState({ active: false, snapshot: null })
+    // still waiting
+    expect(Object.values(localStorage).includes('1')).toBe(true)
   })
 })
 

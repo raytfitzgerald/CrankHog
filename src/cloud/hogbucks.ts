@@ -279,6 +279,8 @@ export class HogbucksApi {
   /** Gives back the rider's roasts that can't play any more (a week gone, unfriended, blocked); says how many came back. */
   async roastsBack(): Promise<number> {
     return int(await this.rpc<unknown>('hogbucks_roasts_back'))
+  }
+
   /**
    * Everything the shop puts on the rider's road (hogbucks_silly_road): their own and friends' named stars, hill names
    * and statues, and the boards friends put up; only what's owned now, nobody kept apart, nothing a report holds back.

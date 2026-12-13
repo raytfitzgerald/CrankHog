@@ -1224,7 +1224,7 @@ export function ridingPhoto(look: Look, ms: number, photoHead = false): PhotoBox
  * The rider on their bike, pedalling at 85 rpm along a road that rolls by: half the avatar's resolution, so the road's
  * sprite fills it. `photoHead`: the renderer draws the secret rider's photo head over it (`ridingPhoto`).
  */
-export function drawRidingScene(look: Look, ms: number, night: number, photoHead = false, petAct: PetAct | null = null): Art {
+export function drawRidingScene(look: Look, ms: number, night: number, photoHead = false, petAct: PetAct | null = null, still = false): Art {
   const art = new Art(RIDING_W, RIDING_H)
   const metres = (ms / 1000) * 8.5
   drawBackdrop(art, night, RIDING_GROUND, metres * 6)
@@ -1253,7 +1253,7 @@ export function drawRidingScene(look: Look, ms: number, night: number, photoHead
     layOver(art.px, art.w, art.h, extras, 'fx', X, Y)
   }
   // the pet follows on the road behind, at the road's own size
-  const pet = petLayers(look.pet, 'riding', Math.floor(ms / 110), RIDING_W, RIDING_H, petAct)
+  const pet = petLayers(look.pet, 'riding', Math.floor(ms / 110), RIDING_W, RIDING_H, petAct, still)
   if (pet) layPet(art, pet.pen)
   return art
 }

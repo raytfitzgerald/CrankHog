@@ -10,7 +10,8 @@ import { createStore, useStore } from 'zustand'
 import { climbsOf, type Climb } from '@core/journeys/climbs'
 import type { JourneyCourse } from '@core/journeys/course'
 import { isShippedCourse } from '@core/community/watch'
-import { hillNames, NO_SILLY, pixelWords, spotOf, wrapWords, type HillName, type SillyRoad } from '@core/hogbucks/silly'
+import { drawnLines, drawnWords, hillNames, NO_SILLY, spotOf, type HillName, type SillyRoad } from '@core/hogbucks/silly'
+import { lookKey } from '@core/pixel-road/sprites-wardrobe'
 import type { SceneSilly } from '@core/pixel-road'
 import type { Look } from '@core/wardrobe'
 import { cloudStore } from '../cloud/runtime'
@@ -78,24 +79,42 @@ export function onCourse(road: SillyRoad, course: JourneyCourse, reversed: boole
   if (!isShippedCourse(course.id)) return { statues: [], signs: [] }
   const statues = road.statues
     .filter((s) => s.course === course.id && s.atM <= course.lengthM)
-    .map((s) => ({ courseM: s.atM, name: s.name, look: s.mine ? own : friendLook(s.avatar), key: `statue:${s.user}` }))
+    .map((s) => {
+      const look = s.mine ? own : friendLook(s.avatar)
+      // the key changes with what's drawn (a name held back or changed, a new look), so nothing old is kept
+      return { courseM: s.atM, name: s.name, look, key: `statue:${s.user}|${s.name}|${lookKey(look)}` }
+    })
   const names = hillNames(road.hills)
   const signs: OnCourse[] = []
   for (const c of climbsFor(course)) {
     const h: HillName | undefined = names.get(`${course.id}|${c.id}`)
-    if (h) signs.push({ courseM: reversed ? c.toM : c.fromM, name: h.name, key: `hill:${h.id}` })
+    if (h) signs.push({ courseM: reversed ? c.toM : c.fromM, name: h.name, key: `hill:${h.id}|${h.name}` })
   }
   return { statues, signs }
 }
 
-/** The friends' boards as the Pixel Road draws them, the same objects while the list is. */
+/**
+ * The friends' boards as the Pixel Road draws them, the same objects while the list is: their words and names as the
+ * road's lettering draws them, held to the filter in that form (`drawnWords`), and a picture key that changes with
+ * anything drawn (words, name, look), so a name held back or a new look never keeps an old picture.
+ */
 function boardsOf(road: SillyRoad): SceneSilly['boards'] {
-  return road.boards.map((b) => ({ key: `${b.id}|${b.words}`, look: friendLook(b.avatar), lines: wrapWords(pixelWords(b.words), 12, 3), name: pixelWords(b.name) || 'A FRIEND' }))
+  return road.boards
+    .map((b) => {
+      const look = friendLook(b.avatar)
+      const lines = drawnLines(b.words, 12, 3)
+      const name = drawnWords(b.name)
+      return { id: b.id, key: `${b.id}|${lines.join('/')}|${name}|${lookKey(look)}`, look, lines, name }
+    })
+    .filter((b) => b.lines.length > 0)
 }
 
-/** Each named star's spot in the sky (from its owner, so it's always the same one) and its name. */
+/** Each named star's spot in the sky (from its owner, so it's always the same one) and its name; the rider's own first. */
 function starsOf(road: SillyRoad): SceneSilly['stars'] {
-  return road.stars.map((s) => ({ x: spotOf(s.user, 1), y: spotOf(s.user, 2), name: pixelWords(s.name) })).filter((s) => s.name.length > 0)
+  return [...road.stars]
+    .sort((a, b) => Number(b.mine) - Number(a.mine))
+    .map((s) => ({ x: spotOf(s.user, 1), y: spotOf(s.user, 2), name: drawnWords(s.name) }))
+    .filter((s) => s.name.length > 0)
 }
 
 /** The Pixel Road's scene, one object kept and filled in again each frame (statues and signs move with the camera). */
@@ -104,7 +123,7 @@ interface Built {
   course: JourneyCourse | null
   reversed: boolean
   own: Look
-  scene: { stars: SceneSilly['stars']; boards: SceneSilly['boards']; statues: { m: number; look: Look; name: string }[]; signs: { m: number; name: string }[] }
+  scene: { stars: SceneSilly['stars']; boards: SceneSilly['boards']; statues: { m: number; look: Look; name: string }[]; signs: { m: number; name: string }[]; boardIds: readonly string[] }
   statues: OnCourse[]
   signs: OnCourse[]
 }
@@ -112,9 +131,10 @@ let built: Built | null = null
 
 /**
  * The silly shelf on the Pixel Road for the frame at `cameraM`, or null when there's nothing on it: named stars, the
- * friends' boards, and on a shipped journey its statues and named climbs where they stand along the ride.
+ * friends' boards (and their ids, for the billboards' `friends`), and on a shipped journey its statues and named climbs
+ * where they stand along the ride.
  */
-export function pixelSilly(cameraM: number): SceneSilly | null {
+export function pixelSilly(cameraM: number): (SceneSilly & { boardIds: readonly string[] }) | null {
   const { road } = sillyStore.getState()
   if (road === NO_SILLY) return null
   const ride = rideStore.getState()
@@ -124,6 +144,7 @@ export function pixelSilly(cameraM: number): SceneSilly | null {
   const own = wardrobeStore.getState().look
   if (!built || built.road !== road || built.course !== course || built.reversed !== reversed || built.own !== own) {
     const placed = course ? onCourse(road, course, reversed, own) : { statues: [], signs: [] }
+    const boards = boardsOf(road)
     built = {
       road,
       course,
@@ -133,9 +154,10 @@ export function pixelSilly(cameraM: number): SceneSilly | null {
       signs: placed.signs,
       scene: {
         stars: starsOf(road),
-        boards: boardsOf(road),
-        statues: placed.statues.map((s) => ({ m: 0, look: s.look!, name: pixelWords(s.name) || 'RIDER' })),
-        signs: placed.signs.map((s) => ({ m: 0, name: pixelWords(s.name) })),
+        boards,
+        statues: placed.statues.map((s) => ({ m: 0, look: s.look!, name: drawnWords(s.name) || 'RIDER' })),
+        signs: placed.signs.map((s) => ({ m: 0, name: drawnWords(s.name) })).filter((s) => s.name.length > 0),
+        boardIds: boards.map((x) => x.id),
       },
     }
   }
