@@ -17,7 +17,7 @@ import { encodeStreams } from '../db/backup'
 import type { CrankHogDb, OtherActivity, SyncStateRow } from '../db/db'
 import { hasGarminDetail, loadGarminDetail, type GarminDetail } from '../plan/garmin-detail'
 import type { CommunityClient } from './client'
-import { GARMIN_STATE, garminPass, garminShareIds } from './garmin-publish'
+import { GARMIN_STATE, garminPass, garminShareIds, LEGACY } from './garmin-publish'
 
 const KIND = '#community'
 const stateId = (key: string) => `${KIND}|${key}`
@@ -175,6 +175,10 @@ export async function publishCommunity(deps: {
   }
   // Garmin Connect's activities in full, each with its page (garmin-publish.ts), unless the rider keeps them back
   const garminHad = new Map<string, string>()
+  // a Garmin ride's totals from before (synced:garmin-…) are Garmin's now: in the feed's weeks its full row takes their
+  // place under the same id, past them they stay as they are, kept under garmin: from now on
+  const legacyGarmin = [...state.keys()].filter((k) => k.startsWith(SYNCED + GARMIN_RIDE_PREFIX)).map((k) => k.slice(SYNCED.length))
+  for (const id of legacyGarmin) garminHad.set(id, LEGACY)
   for (const [k, s] of state) if (k.startsWith(GARMIN_STATE)) garminHad.set(k.slice(GARMIN_STATE.length), s.hash)
   const garminOwn = garminOn ? allActivities.filter((a) => a.source === 'garmin') : []
   const gp = { share: prefs, ...(deps.garminRoutes?.() ?? { routes: true, hideEnds: HIDE_ROUTE_ENDS_DEFAULT }) }
@@ -189,9 +193,18 @@ export async function publishCommunity(deps: {
     stateId,
     kind: KIND,
     now,
+    joinedAt,
   })
   ups.push(...garmin.rides)
+  keepUps.push(...garmin.keepTotals)
+  refreshUps.push(...garmin.refreshTotals)
   next.push(...garmin.next)
+  // an activity whose sport changed in Garmin Connect (a run edited into a ride) leaves the other table first: the
+  // database never lets a run's id stand beside a ride's
+  const garminRideIds = garmin.rides.map((r) => r.rideId)
+  const garminSportIds = garmin.sports.map((r) => r.shareId)
+  if (garminRideIds.length > 0) await client.unpublishSports(garminRideIds)
+  if (garminSportIds.length > 0) await client.unpublish(garminSportIds)
   for (let i = 0; i < ups.length; i += 50) await client.publish(ups.slice(i, i + 50))
   for (let i = 0; i < garmin.sports.length; i += 50) await client.publishSports(garmin.sports.slice(i, i + 50))
   if (garmin.dropCopies.length > 0) await blobs.remove(garmin.dropCopies).catch(() => undefined)
@@ -204,12 +217,10 @@ export async function publishCommunity(deps: {
   const gone = [...state.keys()].filter((k) => k.startsWith(RIDE) && !here.has(k.slice(RIDE.length))).map((k) => k.slice(RIDE.length))
   const totalsGone = [...state.keys()].filter((k) => k.startsWith(TOTALS) && !here.has(k.slice(TOTALS.length))).map((k) => k.slice(TOTALS.length))
   const syncedHere = new Set(synced.map((a) => syncedRideId(a)))
-  // a Garmin ride's totals from before (synced:garmin-…) are Garmin's now: its full row took their place, under the same id
-  const legacyGarmin = [...state.keys()].filter((k) => k.startsWith(SYNCED + GARMIN_RIDE_PREFIX)).map((k) => k.slice(SYNCED.length))
   const syncedGone = [...state.keys()].filter((k) => k.startsWith(SYNCED) && !k.startsWith(SYNCED + GARMIN_RIDE_PREFIX) && !syncedHere.has(k.slice(SYNCED.length))).map((k) => k.slice(SYNCED.length))
   // Garmin's gone here (deleted, a CrankHog ride's twin, the connection dropped) come down, rows and copies, from both tables
-  const garminHere = garminShareIds(garminOwn, now)
-  const garminGone = [...new Set([...garminHad.keys(), ...legacyGarmin])].filter((id) => !garminHere.has(id))
+  const garminHere = garminShareIds(garminOwn)
+  const garminGone = [...garminHad.keys()].filter((id) => !garminHere.has(id))
   if (garminGone.length > 0) {
     await client.unpublish(garminGone)
     await client.unpublishSports(garminGone)

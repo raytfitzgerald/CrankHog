@@ -764,6 +764,17 @@ describe('the hourly sweep', () => {
     })
     expect((await handle(sweepReq(), { app, db: old.db, files })).status).toBe(200)
     expect(old.calls.map((c) => c.fn)).toContain('garmin_checks_due')
+    // Storage refusing the copies never holds up the sign-ins and the permission checks: the next hour tries again
+    const failing: FileStore = {
+      put: async () => undefined,
+      list: async () => [],
+      remove: async () => {
+        throw new Error('Storage is down')
+      },
+    }
+    const s2 = fakeDb({ garmin_files_due: [], garmin_friend_copies_due: copies })
+    expect(await (await handle(sweepReq(), { app, db: s2.db, files: failing })).json()).toEqual({ removed: 0, checked: 0 })
+    expect(s2.calls.map((c) => c.fn)).toEqual(['garmin_files_due', 'garmin_friend_copies_due', 'garmin_prune', 'garmin_checks_due'])
   })
 
   it('tells Garmin to stop sending for sign-ins left unfinished, and asks again about riders it couldn’t reach', async () => {

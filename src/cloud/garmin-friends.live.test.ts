@@ -75,6 +75,13 @@ describe.skipIf(!LIVE)('Garmin activities for friends, against a local Supabase'
     on
       ? sql(`insert into public.garmin_links (user_id, garmin_user_id, permissions) values ('${uid.rider}', 'g-${run}', array['ACTIVITY_EXPORT']) on conflict (user_id) do update set permissions = excluded.permissions`)
       : sql(`delete from public.garmin_links where user_id = '${uid.rider}'`)
+  /** What the webhook keeps of the ride and the run: the guards take a row only for an activity the server holds. */
+  const serverHas = () =>
+    sql(
+      `insert into public.garmin_activities (user_id, activity_id, started_at, data) values ` +
+        `('${uid.rider}', '${run}1', to_timestamp(${start} / 1000.0), '{"type":"ROAD_BIKING","device":"Edge 840"}'), ` +
+        `('${uid.rider}', '${run}2', to_timestamp(${start + 3_600_000} / 1000.0), '{"type":"TRAIL_RUNNING","device":"Forerunner 265"}') on conflict do nothing`,
+    )
 
   beforeAll(async () => {
     cfg = localStack()
@@ -91,6 +98,7 @@ describe.skipIf(!LIVE)('Garmin activities for friends, against a local Supabase'
     await api.rider.community.addFriend(`friend-${run}@crankhog.test`)
     await api.friend.community.answerFriend(uid.rider, true)
     link(true)
+    serverHas()
   }, 60_000)
 
   afterAll(() => {
@@ -110,7 +118,8 @@ describe.skipIf(!LIVE)('Garmin activities for friends, against a local Supabase'
     expect(ride).toEqual(expect.objectContaining({ kind: 'garmin', hasStreams: true }))
     expect((await api.friend.community.garminShare(ride.id, 'ride'))!.bytes!.length).toBeGreaterThan(0)
     const sports = await api.friend.community.sportShares(start - 86_400_000, Date.now() + 86_400_000, uid.rider)
-    expect(sports).toEqual([expect.objectContaining({ shareId: runId, sport: 'run', hasPage: true })])
+    // named by the database from what Garmin sent, whatever the app said
+    expect(sports).toEqual([expect.objectContaining({ shareId: runId, sport: 'run', hasPage: true, name: 'Trail running · Garmin Forerunner 265' })])
     expect((await api.friend.community.garminShare(sports[0]!.id, 'sport'))!.bytes!.length).toBeGreaterThan(0)
 
     // the private file stays the rider's, friend or not
@@ -119,6 +128,11 @@ describe.skipIf(!LIVE)('Garmin activities for friends, against a local Supabase'
     expect((await anon(api.stranger).download(`${uid.rider}/community/${rideId}.json.gz`)).error).toBeTruthy()
     expect(await api.stranger.community.garminShare(ride.id, 'ride')).toBeNull()
     expect(await api.stranger.community.sportShares(start - 86_400_000, Date.now() + 86_400_000, uid.rider)).toEqual([])
+  })
+
+  it('a row for an activity the server doesn’t hold never goes up', async () => {
+    await api.rider.community.publish([{ ...card('garmin', null), rideId: `garmin-${start + 1}` }])
+    expect(sql(`select count(*) from public.activities where user_id = '${uid.rider}' and ride_id = 'garmin-${start + 1}'`)).toBe('0')
   })
 
   it('an older build’s totals never take the full row’s place', async () => {

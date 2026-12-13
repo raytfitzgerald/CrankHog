@@ -3,14 +3,18 @@
 // whatever they turned off in Settings → Community, as the share options do for a CrankHog ride (share.ts sharedRide):
 // - the whole page off (`details`): no copy, the card alone;
 // - heart rate off: no heart rate anywhere (the column, the averages, the laps', the seconds at each beat, Garmin's zone
-//   times and edges, the rider's own zones);
-// - FTP & weight off: Garmin's power zones lose their edges (each a share of the FTP);
+//   times and edges, the rider's own zones), nor the breathing rate;
+// - FTP & weight off: Garmin's power zones go (edges and times: their edges are shares of the FTP), and anything but a
+//   ride sends no power at all (a run's power is about weight times speed);
 // - notes off: the watch's effort and feel questions;
-// - charts off: no columns through the activity and no running dynamics second by second;
+// - charts off: no columns through the activity and no running dynamics second by second (a route going alone goes as
+//   its points with no times, so no speed or pace can be worked back from it);
 // - Show my routes to friends off: no track; Hide where I start and finish on (it starts off: the whole route goes): the
-//   first and last 500 m of it cut off here, before it goes up (a track under a kilometre goes altogether), never hidden
-//   in the friend's view, and the copies already up sent again cut.
-// Never the device clock's offset (a time zone), the rider's own words, or which files the server keeps. The rider's own
+//   first and last 500 m of it cut off here, before it goes up, and anything within 500 m of where it started or ended
+//   (a track under a kilometre goes altogether), never hidden in the friend's view, and the copies already up sent
+//   again cut.
+// Only the numbers listed here (an allowlist: a field a later server adds never goes by itself), never the device clock's
+// offset (a time zone), the rider's own words, or which files the server keeps. The rider's own
 // device builds it from the server's private detail files (sport/garmin-detail.ts) and puts it up in its own folder as
 // `community/garmin-<start ms>.json.gz` (renderer community/garmin-publish.ts); friends can read only that copy, never
 // the private files, and draw the route as an outline on their own device, never on a map service. A ride is a feed
@@ -22,6 +26,7 @@ import { DETAIL_VERSION, readFitFile, readHrHist, readStreams, type GarminFitDet
 import { activityGroup, SPORT_GROUPS, type SportGroup } from '../sport/group'
 import { typeName } from '../sport/intervals-activity'
 import { GARMIN_RIDE_PREFIX, SHARE_WINDOW_DAYS, type ActivityPush } from './activity'
+import { cleanText } from './filter'
 import { sharedStreamsPath, type SharePrefs } from './share'
 
 /** The activities kind a Garmin ride goes up as in full: a feed card with a page (the database checks its id). */
@@ -185,15 +190,20 @@ export function sportShareFrom(a: GarminShareInput, path: string | null): SportS
 
 /** The activity's numbers with the rider's choices applied. */
 export function sharedGarmin(a: GarminShareInput, p: GarminSharePrefs): SharedGarmin {
-  const x: GarminExtras = { ...(a.garmin ?? {}) }
-  // never which files the server keeps, nor the clock's offset, which says the rider's time zone
-  delete x.files
-  delete x.offsetS
-  if (!p.share.heartRate) delete x.hrHist
+  const x: GarminExtras = {}
+  const from = a.garmin ?? {}
+  for (const k of SHARED_EXTRAS) {
+    const v = from[k]
+    if (typeof v === 'number' && Number.isFinite(v)) x[k] = v
+  }
+  if (typeof from.stroke === 'string' && /^[A-Za-z0-9_ -]{1,40}$/.test(from.stroke)) x.stroke = from.stroke
+  if (p.share.heartRate && from.hrHist) x.hrHist = from.hrHist
+  if (!p.share.heartRate) delete x.breaths
   if (!p.share.notes) {
     delete x.rpe
     delete x.feel
   }
+  const power = sendsPower(activityGroup(a), p)
   return {
     startedAt: a.startedAt,
     sport: a.sport,
@@ -206,18 +216,28 @@ export function sharedGarmin(a: GarminShareInput, p: GarminSharePrefs): SharedGa
     climbM: a.climbM ?? null,
     avgHr: p.share.heartRate ? a.avgHr : null,
     maxHr: p.share.heartRate ? a.maxHr : null,
-    avgW: a.avgW ?? null,
-    npW: a.npW ?? null,
+    avgW: power ? (a.avgW ?? null) : null,
+    npW: power ? (a.npW ?? null) : null,
     trainingEffect: a.trainingEffect,
     garminLoad: a.garminLoad,
     garmin: x,
   }
 }
 
+/** The numbers of GarminExtras that may go (never the clock's offset); `stroke` and `hrHist` are added by name. */
+const SHARED_EXTRAS = EXTRA_NUMBERS.filter((k) => k !== 'offsetS')
+
+/** Whether an activity's power goes: a ride's always, anything else's only with FTP and weight shared (a run's power is about weight times speed). */
+const sendsPower = (group: SportGroup, p: GarminSharePrefs) => group === 'ride' || p.share.ftpWeight
+
 // The track's ends -------------------------------------------------------------------------------------------------------
 
 /** GPS wanders a few metres while the watch stands still: movement counts only once it's this far from the last point counted. */
 const STILL_M = 10
+/** The first and last 20 seconds of fixes count as being at the door, whatever distance they seem to cover (a cold start's jump). */
+const ENDS_S = 20
+/** Points near an end are compared with these few, at least this far apart (a wander at the door is one). */
+const ANCHOR_STEP_M = 25
 
 function haversine(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const r = (d: number) => (d * Math.PI) / 180
@@ -226,22 +246,30 @@ function haversine(lat1: number, lon1: number, lat2: number, lon2: number): numb
 }
 
 /**
- * The track with its first and last `m` metres along it left off (positions blanked), measured over the positions
- * themselves, the wander of a watch standing at the door left out; null columns when nothing would be left (a track
- * under twice `m`) or there was no track.
+ * The track with what's near where it started and ended left off (positions blanked), so a ride from the door never
+ * shows it: the first and last `m` metres along it, measured over the positions themselves with a watch's wander at
+ * the door counted as no distance, and also every point within `m` in a straight line of the first and last fixes and
+ * those of the first and last 20 seconds (a wander of more than a few metres, a cold start's jump, a lap course passing
+ * the door again). At least `m` goes from each end, a little more on a fast start. Null columns when fewer than two
+ * points would be left, or there was no track: a track under twice `m` goes altogether.
  */
-export function hideTrackEnds(g: Pick<GarminStreams, 'lat' | 'lon' | 'length'>, m = HIDE_ENDS_M): { lat: Float64Array | null; lon: Float64Array | null } {
+export function hideTrackEnds(g: Pick<GarminStreams, 'lat' | 'lon' | 'length' | 't'>, m = HIDE_ENDS_M): { lat: Float64Array | null; lon: Float64Array | null } {
   if (!g.lat || !g.lon) return { lat: null, lon: null }
+  const lat = g.lat
+  const lon = g.lon
+  const ok = (i: number) => !Number.isNaN(lat[i]!) && !Number.isNaN(lon[i]!)
   const along = new Float64Array(g.length).fill(Number.NaN)
   let total = 0
   let anchor = -1
+  let first = -1
+  let last = -1
   for (let i = 0; i < g.length; i++) {
-    const lat = g.lat[i]!
-    const lon = g.lon[i]!
-    if (Number.isNaN(lat) || Number.isNaN(lon)) continue
+    if (!ok(i)) continue
+    if (first < 0) first = i
+    last = i
     if (anchor < 0) anchor = i
     else {
-      const d = haversine(g.lat[anchor]!, g.lon[anchor]!, lat, lon)
+      const d = haversine(lat[anchor]!, lon[anchor]!, lat[i]!, lon[i]!)
       if (d >= STILL_M) {
         total += d
         anchor = i
@@ -249,17 +277,67 @@ export function hideTrackEnds(g: Pick<GarminStreams, 'lat' | 'lon' | 'length'>, 
     }
     along[i] = total
   }
-  const kept = (i: number) => !Number.isNaN(along[i]!) && along[i]! >= m && along[i]! <= total - m
+  if (first < 0 || total < 2 * m) return { lat: null, lon: null }
+  const t0 = g.t[first] ?? 0
+  const t1 = g.t[last] ?? 0
+  // the points standing for each end: its first and last fixes and those of its first and last 20 seconds, thinned
+  const anchors: [number, number][] = []
+  for (let i = first; i <= last; i++) {
+    if (!ok(i)) continue
+    const nearEnd = i === first || i === last || (g.t[i] ?? 0) - t0 <= ENDS_S || t1 - (g.t[i] ?? 0) <= ENDS_S
+    if (!nearEnd) continue
+    if (anchors.some(([a, b]) => haversine(a, b, lat[i]!, lon[i]!) < ANCHOR_STEP_M)) continue
+    anchors.push([lat[i]!, lon[i]!])
+  }
+  // anything within `m` of one, give or take the thinning
+  const near = (i: number) => anchors.some(([a, b]) => haversine(a, b, lat[i]!, lon[i]!) < m + ANCHOR_STEP_M)
+  const kept = (i: number) => ok(i) && along[i]! >= m && along[i]! <= total - m && !near(i)
   let count = 0
-  for (let i = 0; i < g.length; i++) if (kept(i)) count++
-  if (total < 2 * m || count < 2) return { lat: null, lon: null }
-  return { lat: Float64Array.from(g.lat, (v, i) => (kept(i) ? v : Number.NaN)), lon: Float64Array.from(g.lon, (v, i) => (kept(i) ? v : Number.NaN)) }
+  const outLat = Float64Array.from(lat, (v, i) => (kept(i) ? (count++, v) : Number.NaN))
+  if (count < 2) return { lat: null, lon: null }
+  return { lat: outLat, lon: Float64Array.from(outLat, (v, i) => (Number.isNaN(v) ? Number.NaN : lon[i]!)) }
+}
+
+/**
+ * A track going without the charts: its points at least STILL_M apart, numbered rather than timed, so no speed or pace
+ * can be worked back from it.
+ */
+function trackOnly(g: GarminStreams, lat: Float64Array, lon: Float64Array): GarminStreams | null {
+  const keep: number[] = []
+  for (let i = 0; i < g.length; i++) {
+    if (Number.isNaN(lat[i]!) || Number.isNaN(lon[i]!)) continue
+    const k = keep[keep.length - 1]
+    if (k !== undefined && haversine(lat[k]!, lon[k]!, lat[i]!, lon[i]!) < STILL_M) continue
+    keep.push(i)
+  }
+  if (keep.length < 2) return null
+  return {
+    start: g.start,
+    t: Float64Array.from(keep, (_, j) => j),
+    length: keep.length,
+    hr: null,
+    power: null,
+    speed: null,
+    bikeCadence: null,
+    runCadence: null,
+    swimCadence: null,
+    elevation: null,
+    distance: null,
+    temperature: null,
+    lat: Float64Array.from(keep, (i) => lat[i]!),
+    lon: Float64Array.from(keep, (i) => lon[i]!),
+    moving: null,
+    laps: [],
+  }
 }
 
 // What goes ---------------------------------------------------------------------------------------------------------------
 
-/** The samples as friends get them, and whether the track's ends were left off; null samples when nothing's left to send. */
-export function friendStreams(g: GarminStreams, p: GarminSharePrefs): { streams: GarminStreams | null; hidden: number | null } {
+/**
+ * The samples as friends get them, and whether the track's ends were left off; null samples when nothing's left to
+ * send. `group` says whether its power goes with FTP and weight kept back (a ride's does).
+ */
+export function friendStreams(g: GarminStreams, p: GarminSharePrefs, group: SportGroup = 'ride'): { streams: GarminStreams | null; hidden: number | null } {
   const charts = p.share.charts
   let lat: Float64Array | null = null
   let lon: Float64Array | null = null
@@ -273,23 +351,24 @@ export function friendStreams(g: GarminStreams, p: GarminSharePrefs): { streams:
       lon = g.lon
     }
   }
-  const c = <T>(col: T | null) => (charts ? col : null)
+  // the route without the charts: its points alone, untimed
+  if (!charts) return { streams: lat && lon ? trackOnly(g, lat, lon) : null, hidden }
   const out: GarminStreams = {
     start: g.start,
     t: g.t,
     length: g.length,
-    hr: charts && p.share.heartRate ? g.hr : null,
-    power: c(g.power),
-    speed: c(g.speed),
-    bikeCadence: c(g.bikeCadence),
-    runCadence: c(g.runCadence),
-    swimCadence: c(g.swimCadence),
-    elevation: c(g.elevation),
-    distance: c(g.distance),
-    temperature: c(g.temperature),
+    hr: p.share.heartRate ? g.hr : null,
+    power: sendsPower(group, p) ? g.power : null,
+    speed: g.speed,
+    bikeCadence: g.bikeCadence,
+    runCadence: g.runCadence,
+    swimCadence: g.swimCadence,
+    elevation: g.elevation,
+    distance: g.distance,
+    temperature: g.temperature,
     lat,
     lon,
-    moving: c(g.moving),
+    moving: g.moving,
     laps: g.laps,
   }
   const { start: _s, t: _t, length: _n, laps: _l, ...cols } = out
@@ -297,14 +376,17 @@ export function friendStreams(g: GarminStreams, p: GarminSharePrefs): { streams:
 }
 
 /** What's read from the FIT file as friends get it (never the whole recording, which goes as the samples). */
-export function friendFit(f: GarminFitDetail, p: GarminSharePrefs): GarminFitDetail {
+export function friendFit(f: GarminFitDetail, p: GarminSharePrefs, group: SportGroup = 'ride'): GarminFitDetail {
   const hr = p.share.heartRate
+  const power = sendsPower(group, p)
+  const ftp = p.share.ftpWeight
   return {
     start: f.start,
-    sessions: f.sessions.map((s) => ({ ...s, rpe: p.share.notes ? s.rpe : null, feel: p.share.notes ? s.feel : null })),
-    laps: hr ? f.laps : f.laps.map((l) => ({ ...l, avgHr: null, maxHr: null })),
+    sessions: f.sessions.map((s) => ({ ...s, rpe: p.share.notes ? s.rpe : null, feel: p.share.notes ? s.feel : null, breaths: hr ? s.breaths : null })),
+    laps: f.laps.map((l) => ({ ...l, avgHr: hr ? l.avgHr : null, maxHr: hr ? l.maxHr : null, avgW: power ? l.avgW : null, maxW: power ? l.maxW : null, npW: power ? l.npW : null })),
     lengths: f.lengths,
-    zones: f.zones.map((z) => ({ ...z, hrS: hr ? z.hrS : null, hrTop: hr ? z.hrTop : null, pwTop: p.share.ftpWeight ? z.pwTop : null })),
+    // Garmin's power zones are shares of the FTP: their times give it away with the power, so they go with FTP and weight
+    zones: f.zones.map((z) => ({ ...z, hrS: hr ? z.hrS : null, hrTop: hr ? z.hrTop : null, pwS: ftp ? z.pwS : null, pwTop: ftp ? z.pwTop : null })),
     dynamics: p.share.charts ? f.dynamics : null,
     streams: null,
   }
@@ -321,8 +403,9 @@ export function garminShareFile(
   p: GarminSharePrefs,
 ): { file: Record<string, unknown>; hidden: number | null; power: Float64Array | null } | null {
   if (!p.share.details) return null
-  const s = detail?.streams ? friendStreams(detail.streams, p) : { streams: null, hidden: null }
-  const fit = detail?.fit ? friendFit(detail.fit, p) : null
+  const group = activityGroup(a)
+  const s = detail?.streams ? friendStreams(detail.streams, p, group) : { streams: null, hidden: null }
+  const fit = detail?.fit ? friendFit(detail.fit, p, group) : null
   return {
     file: {
       v: GARMIN_SHARE_VERSION,
@@ -415,10 +498,11 @@ function readShared(v: unknown): SharedGarmin | null {
   const te = o.trainingEffect && typeof o.trainingEffect === 'object' ? (o.trainingEffect as Record<string, unknown>) : null
   return {
     startedAt: o.startedAt,
-    sport,
+    sport: cleanText(sport),
     subSport: word(o.subSport, 40),
     group,
-    device: word(o.device, 80),
+    // a friend's own writing, as far as this build can tell: masked as their names are
+    device: ((d) => (d ? cleanText(d) : null))(word(o.device, 80)),
     movingS: o.movingS,
     elapsedS: num(o.elapsedS),
     distanceM: num(o.distanceM),

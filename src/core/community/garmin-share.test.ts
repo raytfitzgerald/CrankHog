@@ -149,21 +149,24 @@ describe('a Garmin activity for friends', () => {
     expect(s.fit!.zones[0]).toEqual(expect.objectContaining({ hrS: null, hrTop: null, pwS: [5, 6] }))
   })
 
-  it('FTP and weight off: Garmin’s power zones lose their edges; notes off: the watch’s questions go', () => {
-    expect(roundTrip(activity(), null, fit(), prefs({}, { ftpWeight: false }))!.fit!.zones[0]).toEqual(expect.objectContaining({ pwS: [5, 6], pwTop: null }))
+  it('FTP and weight off: Garmin’s power zones go, times too (their edges are shares of the FTP); notes off: the watch’s questions go', () => {
+    expect(roundTrip(activity(), null, fit(), prefs({}, { ftpWeight: false }))!.fit!.zones[0]).toEqual(expect.objectContaining({ pwS: null, pwTop: null, hrS: [10, 100, 200, 250, 40, 0] }))
     const s = roundTrip(activity(), null, fit(), prefs({}, { notes: false }))!
     expect(s.a.garmin.rpe).toBeUndefined()
     expect(s.a.garmin.feel).toBeUndefined()
     expect(s.fit!.sessions[0]).toEqual(expect.objectContaining({ rpe: null, feel: null, te: 3.1 }))
   })
 
-  it('charts off: the route alone; the route off too: no samples at all', () => {
+  it('charts off: the route alone, its points untimed so no speed can be worked back; the route off too: no samples at all', () => {
     const s = roundTrip(activity(), streams(3000), fit(), prefs({}, { charts: false }))!
     expect(s.streams).not.toBeNull()
-    expect(s.streams!.hr).toBeNull()
-    expect(s.streams!.speed).toBeNull()
-    expect(s.streams!.elevation).toBeNull()
-    expect(validPoints(s.streams!.lat)).toBe(601)
+    for (const k of ['hr', 'power', 'speed', 'elevation', 'distance', 'moving', 'temperature', 'runCadence'] as const) expect(s.streams![k]).toBeNull()
+    // a point every 10 m or so (5 m a second: every other or third one), numbered, not timed
+    expect(s.streams!.length).toBeGreaterThan(150)
+    expect(s.streams!.length).toBeLessThanOrEqual(301)
+    expect(Array.from(s.streams!.t.slice(0, 4))).toEqual([0, 1, 2, 3])
+    expect(s.streams!.laps).toEqual([])
+    expect(validPoints(s.streams!.lat)).toBe(s.streams!.length)
     expect(s.fit!.dynamics).toBeNull()
     expect(roundTrip(activity(), streams(3000), fit(), prefs({ routes: false }, { charts: false }))!.streams).toBeNull()
   })
@@ -176,35 +179,56 @@ describe('a Garmin activity for friends', () => {
     expect(s.hidden).toBeNull()
   })
 
+  it('a run’s power goes only with FTP and weight (it’s about weight times speed); a ride’s always', () => {
+    const power = (g: GarminStreams) => ({ ...g, power: Float64Array.from({ length: g.length }, () => 240) })
+    const f = fit()
+    f.laps[0] = { ...f.laps[0]!, avgW: 250, maxW: 400, npW: 255 }
+    const runOff = roundTrip(activity({ avgW: 250, npW: 255 }), power(streams(3000)), f, prefs({}, { ftpWeight: false }))!
+    expect([runOff.a.avgW, runOff.a.npW, runOff.streams!.power]).toEqual([null, null, null])
+    expect(runOff.fit!.laps[0]).toEqual(expect.objectContaining({ avgW: null, maxW: null, npW: null }))
+    const runOn = roundTrip(activity({ avgW: 250, npW: 255 }), power(streams(3000)), f, prefs())!
+    expect(runOn.a.avgW).toBe(250)
+    expect(runOn.streams!.power![5]).toBe(240)
+    const rideOff = roundTrip(activity({ sport: 'Ride', group: 'ride', avgW: 250, npW: 255 }), power(streams(3000)), f, prefs({}, { ftpWeight: false }))!
+    expect(rideOff.a.avgW).toBe(250)
+    expect(rideOff.streams!.power![5]).toBe(240)
+    expect(rideOff.fit!.laps[0]!.avgW).toBe(250)
+  })
+
+  it('sends only the numbers it knows by name: a field a later server adds never goes by itself', () => {
+    const a = activity({ garmin: { ...activity().garmin, startLat: 40.7, startLon: -74, breaths: 31 } as GarminShareInput['garmin'] })
+    const sent = garminShareFile(a, null, null, prefs())!.file as { a: { garmin: Record<string, unknown> } }
+    expect(sent.a.garmin).not.toHaveProperty('startLat')
+    expect(sent.a.garmin).not.toHaveProperty('startLon')
+    expect(sent.a.garmin.breaths).toBe(31)
+    // heart rate off takes the breathing rate with it, on the row and the session
+    const off = roundTrip(a, null, fit(), prefs({}, { heartRate: false }))!
+    expect(off.a.garmin.breaths).toBeUndefined()
+    expect(off.fit!.sessions[0]!.breaths).toBeNull()
+  })
+
   it('the whole page off: no copy at all', () => {
     expect(garminShareFile(activity(), { streams: streams(3000), fit: fit() }, null, prefs({}, { details: false }))).toBeNull()
   })
 })
 
 describe('Hide where I start and finish', () => {
-  it('cuts the first and last 500 m off the track before it goes up', () => {
+  it('cuts at least the first and last 500 m off the track before it goes up', () => {
     const g = streams(3000)
     const s = roundTrip(activity(), g, null, prefs({ hideEnds: true }))!
     expect(s.hidden).toBe(HIDE_ENDS_M)
-    const lat = s.streams!.lat!
-    // 5 m a second: the first 100 samples and the last 100 are gone (give or take one at the edge), the middle stays,
-    // and the samples' other columns too
-    expect(Number.isNaN(lat[0]!)).toBe(true)
-    expect(Number.isNaN(lat[98]!)).toBe(true)
-    expect(lat[102]).toBeCloseTo(g.lat![102]!, 6)
-    expect(lat[498]).toBeCloseTo(g.lat![498]!, 6)
-    expect(Number.isNaN(lat[502]!)).toBe(true)
-    expect(Number.isNaN(lat[600]!)).toBe(true)
-    expect(validPoints(lat)).toBeGreaterThanOrEqual(397)
-    expect(validPoints(lat)).toBeLessThanOrEqual(401)
+    // the samples' other columns stay whole
     expect(s.streams!.hr!.length).toBe(601)
-    // nothing of the ends is in what goes up, whatever reads it
+    // nothing of the ends is in what goes up, whatever reads it: a little more than 500 m (the first and last 20 s count
+    // as the door too), the middle kept
     const built = garminShareFile(activity(), { streams: g, fit: null }, null, prefs({ hideEnds: true }))!
     const sent = readStreams((built.file as { streams: unknown }).streams)!
-    const north = (i: number) => (sent.lat![i]! - 40.7) * 111_195
+    const north = (i: number) => (sent.lat![i]! - 40.7) * M_PER_DEG
     const shown = Array.from({ length: sent.length }, (_, i) => i).filter((i) => !Number.isNaN(sent.lat![i]!))
-    expect(Math.min(...shown.map(north))).toBeGreaterThan(499)
-    expect(Math.max(...shown.map(north))).toBeLessThan(2501)
+    expect(Math.min(...shown.map(north))).toBeGreaterThan(500)
+    expect(Math.min(...shown.map(north))).toBeLessThan(700)
+    expect(Math.max(...shown.map(north))).toBeLessThan(2500)
+    expect(Math.max(...shown.map(north))).toBeGreaterThan(2300)
   })
 
   it('a track under a kilometre goes altogether, exactly 1 km too', () => {
@@ -215,15 +239,48 @@ describe('Hide where I start and finish', () => {
       expect(s.streams!.lat).toBeNull()
       expect(s.hidden).toBe(HIDE_ENDS_M)
     }
-    expect(validPoints(hideTrackEnds(streams(1100)).lat)).toBeGreaterThan(1)
+    expect(validPoints(hideTrackEnds(streams(1800)).lat)).toBeGreaterThan(1)
   })
 
-  it('counts no distance while the watch stands at the door wandering', () => {
+  /** Every point it keeps is more than 500 m in a straight line from `door`. */
+  const awayFrom = (t: { lat: Float64Array | null; lon: Float64Array | null }, door: [number, number]) => {
+    const kept = Array.from(t.lat ?? [], (v, i) => [v, t.lon![i]!] as const).filter(([v]) => !Number.isNaN(v))
+    return { kept: kept.length, nearest: Math.min(...kept.map(([la, lo]) => Math.hypot((la - door[0]) * M_PER_DEG, (lo - door[1]) * M_PER_DEG * Math.cos((door[0] * Math.PI) / 180)))) }
+  }
+
+  it('counts no distance while the watch stands at the door wandering, a few metres or more', () => {
     // two minutes standing still with GPS wander before setting off: the wander mustn't use up the 500 m
     const g = streams(3000, 120)
     const t = hideTrackEnds(g)
     const first = Array.from(t.lat!).findIndex((x) => !Number.isNaN(x))
     expect((g.lat![first]! - 40.7) * M_PER_DEG).toBeGreaterThanOrEqual(499)
+    // two fixes 12 m apart, back and forth for 42 s, would use up all 500 m along the track: what's near the door still goes
+    const w = streams(3000, 42)
+    const lat = Float64Array.from(w.lat!, (v, i) => (i < 42 ? 40.7 + ((i % 2) * 12) / M_PER_DEG : v))
+    const r = awayFrom(hideTrackEnds({ ...w, lat }), [40.7, -74])
+    expect(r.kept).toBeGreaterThan(100)
+    expect(r.nearest).toBeGreaterThan(500)
+  })
+
+  it('a cold start’s jump: the door is still hidden', () => {
+    // the first fix 300 m east, the next ones at the door, then off north
+    const g = streams(3000, 10)
+    const lon = Float64Array.from(g.lon!, (v, i) => (i < 2 ? -74 + 300 / (M_PER_DEG * Math.cos((40.7 * Math.PI) / 180)) : v))
+    const r = awayFrom(hideTrackEnds({ ...g, lon }), [40.7, -74])
+    expect(r.kept).toBeGreaterThan(100)
+    expect(r.nearest).toBeGreaterThan(500)
+  })
+
+  it('a lap course from the door: never a point near it, lap after lap', () => {
+    // a 2 km loop three times round from home, a fix every 5 m
+    const n = 1200
+    const radius = 2000 / (2 * Math.PI)
+    const cosLat = Math.cos((40.7 * Math.PI) / 180)
+    const lat = Float64Array.from({ length: n + 1 }, (_, i) => 40.7 + (radius * Math.sin((2 * Math.PI * i * 5) / 2000)) / M_PER_DEG)
+    const lon = Float64Array.from({ length: n + 1 }, (_, i) => -74 + (radius * (1 - Math.cos((2 * Math.PI * i * 5) / 2000))) / (M_PER_DEG * cosLat))
+    const r = awayFrom(hideTrackEnds({ lat, lon, length: n + 1, t: Float64Array.from({ length: n + 1 }, (_, i) => i) }), [40.7, -74])
+    expect(r.kept).toBeGreaterThan(50)
+    expect(r.nearest).toBeGreaterThan(500)
   })
 
   it('with no track, nothing to cut', () => {

@@ -217,19 +217,20 @@ export const WatchPrefsSchema = z.object({
 })
 
 /**
- * Friends who come to watch a ride (core/hogbucks: arrivals, waving, the tray): what they may send, how the rider waves
- * back, and whether the coach says who came. Ray's defaults: Dares After I wave, hands-free waving on, waving by
- * coasting off (ERG sags and Road mode coasts by itself), auto-wave off, the coach announcing arrivals.
- */
-/**
- * Garmin activities' routes for friends (core/community/garmin-share.ts): Show my routes to friends, and Hide where I
- * start and finish (the first and last 500 m of the track cut off before it goes up), whose default is one constant.
+ * Garmin activities' routes for friends (core/community/garmin-share.ts): Show my routes to friends (on), and Hide where
+ * I start and finish (off, Ray's call: the first and last 500 m of the track, and what's near where it started and
+ * ended, cut off before it goes up), whose default is one constant.
  */
 export const GarminSharePrefsSchema = z.object({
   routes: z.boolean().default(true),
   hideEnds: z.boolean().default(HIDE_ROUTE_ENDS_DEFAULT),
 })
 
+/**
+ * Friends who come to watch a ride (core/hogbucks: arrivals, waving, the tray): what they may send, how the rider waves
+ * back, and whether the coach says who came. Ray's defaults: Dares After I wave, hands-free waving on, waving by
+ * coasting off (ERG sags and Road mode coasts by itself), auto-wave off, the coach announcing arrivals.
+ */
 export const WatchersPrefsSchema = z.object({
   /** Off · Pranks and gifts only · After I wave · Anytime (core/hogbucks/tray.ts DareMode). The database is told too. */
   dares: z.enum(DARE_MODES as unknown as [DareMode, ...DareMode[]]).default(DEFAULT_DARE_MODE).catch(DEFAULT_DARE_MODE),

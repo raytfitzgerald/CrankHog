@@ -1085,7 +1085,14 @@ async function runSweep(deps: Deps): Promise<{ removed: number; checked: number 
     }
     // friends' copies left with no row, or of a rider no longer connected (a database without them yet: none)
     const copies = files ? ((await db.rpc<{ path: string }[]>('garmin_friend_copies_due', { p_limit: 500 }).catch(() => [])) ?? []).map((d) => d.path).filter((x) => FRIEND_COPY_PATH.test(x)) : []
-    if (copies.length > 0 && files) await files.remove(copies)
+    // Storage failing here never holds up the sign-ins and the permission checks below: the next hour tries again
+    let copiesRemoved = 0
+    if (copies.length > 0 && files) {
+      await files.remove(copies).then(
+        () => void (copiesRemoved = copies.length),
+        () => undefined,
+      )
+    }
     // sign-ins left unfinished (an hour or more): CrankHog stops being registered for a Garmin account nobody here
     // linked, and only once that's been tried do the parked tokens go (the sweep runs hourly, so they're still good)
     const dropped = await db.rpc<{ state: string; access: string | null }[]>('garmin_prune', {})
@@ -1094,7 +1101,7 @@ async function runSweep(deps: Deps): Promise<{ removed: number; checked: number 
     // deregistrations and permission changes Garmin couldn't be asked about at the time
     const due2 = await db.rpc<{ garmin_user_id: string; user_id: string; permissions: string[] | null }[]>('garmin_checks_due', { p_limit: 50 })
     for (const c of due2 ?? []) await askGarmin(c.garmin_user_id, { userId: c.user_id, permissions: c.permissions ?? [] }, deps).catch(() => undefined)
-    return { removed: files ? paths.length + copies.length : 0, checked: (due2 ?? []).length }
+    return { removed: files ? paths.length + copiesRemoved : 0, checked: (due2 ?? []).length }
   }
 }
 
