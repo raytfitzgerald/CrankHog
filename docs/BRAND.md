@@ -278,7 +278,9 @@ like CrankHog's instrument panel. These are its rules.
   stripes, the flat lid, a monocle glint, a tusk up in clear air that never
   touches the snout, and a Night outline.
 - **No people but the cast.** The tram is empty; the city has lit windows, not
-  passers-by. A friend's ghost, when you race one, is the rider's sprite in
+  passers-by. The one exception is what a rider buys for their own road in the
+  Hogbucks shop (Your road): fans on the steep bits holding up their friends'
+  first names, and a mariachi band at the summits, all behind the riders. A friend's ghost, when you race one, is the rider's sprite in
   colourless greys, see-through, never a face or a name in the scene. A coach rides in a jersey in their own hue, or, for the
   coaches drawn as avatars, in their own look. Either way it's kept clear of his rose and
   magenta and of the rider's Stayer Blue (`colour-rules.ts`; a test checks every coach).
@@ -425,6 +427,10 @@ piggy bank's list), and never a UI state.
   the zone's name beside them, as everywhere else.
 - **Low key on the bike.** The ride screen's counter is a small chip that fades
   with the controls; nothing about Hogbucks covers the riders or the numbers.
+- **Your road is scenery.** The road packs (weather, golden hour, fans, a band,
+  fireworks, the moon) are drawn on the rider's own screen only, behind the
+  riders, in the Pixel Road's own colours (never pink); fireworks open soft and
+  never faster than about once a second, and under Reduce Motion nothing moves.
 
 ## Crews
 

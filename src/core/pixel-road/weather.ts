@@ -129,3 +129,24 @@ export function describeWeather(w: WeatherNow): WeatherKind {
   if (best) return best
   return w.overcast > 0.4 ? 'cloudy' : 'clear'
 }
+
+/** A shop weather pack (Your road): the weather the rider bought, at full strength, in every biome. */
+export type PackWeather = 'snow' | 'rain' | 'fog' | 'sandstorm'
+
+const PACK_EFFECT: Readonly<Record<PackWeather, Partial<WeatherNow>>> = {
+  snow: EFFECT.snow,
+  rain: EFFECT.rain,
+  fog: EFFECT.fog,
+  sandstorm: { overcast: 0.3, dust: 1 },
+}
+
+export function packWeather(kind: PackWeather): WeatherNow {
+  return { ...CLEAR, ...PACK_EFFECT[kind] }
+}
+
+/** `from` moved toward `to`, each part by at most 1/FADE_S a second, so turning a pack on or off fades rather than jumps. */
+export function easeWeather(from: WeatherNow, to: WeatherNow, dtS: number): WeatherNow {
+  const k = Math.max(0, dtS) / FADE_S
+  const step = (a: number, b: number) => (Math.abs(b - a) <= k ? b : a + Math.sign(b - a) * k)
+  return { overcast: step(from.overcast, to.overcast), rain: step(from.rain, to.rain), fog: step(from.fog, to.fog), snow: step(from.snow, to.snow), dust: step(from.dust, to.dust) }
+}

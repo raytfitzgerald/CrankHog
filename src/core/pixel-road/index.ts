@@ -13,4 +13,5 @@ export { FLAT_ROAD, hillsRoad, PX_PER_M, reliefRoad, roadHeight, roadSlope, shap
 export { journeyRise, ProfileClimb, routeRise, steadyRise, type Rise } from './relief'
 export { asksForPulledPork, smokeClick, smokeOn, SMOKE_HOLD_MS, SMOKER_IDLE, type Smoker } from './smoker'
 export { SpriteCache, standingNext, type CastKind } from './sprites'
-export { CLEAR, describeWeather, weatherNow, weatherTimeline, type WeatherKind, type WeatherNow, type WeatherTimeline } from './weather'
+export { CLEAR, describeWeather, easeWeather, packWeather, weatherNow, weatherTimeline, type PackWeather, type WeatherKind, type WeatherNow, type WeatherTimeline } from './weather'
+export { BURST_S, BURST_STILL_S, summitsIn, type Burst, type ScenePacks } from './packs'

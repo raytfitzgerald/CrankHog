@@ -11,9 +11,11 @@ import {
   BIOMES,
   biomeAt,
   castScreenX,
+  CLEAR,
   commonColour,
   createWorld,
   describeWeather,
+  easeWeather,
   FLAT_ROAD,
   followCamera,
   GHOST_IN_SHOT_M,
@@ -21,6 +23,7 @@ import {
   HOG_IN_SHOT_M,
   nightAmount,
   onTheClock,
+  packWeather,
   placeForZone,
   Raster,
   reliefRoad,
@@ -43,8 +46,10 @@ import {
   type CastKind,
   type FrameShown,
   type PixelLayout,
+  type ScenePacks,
   type Smoker,
   type WeatherKind,
+  type WeatherNow,
   type World,
   type WeatherTimeline,
   type FrameCaches,
@@ -52,7 +57,9 @@ import {
 import { ghostDistAt } from '@core/community/ghost'
 import { HATCH, hatchAtS, type Look } from '@core/wardrobe'
 import { FastCadence, HATCH_S, OverFtp } from '@core/pixel-road/extras'
+import { anyPack } from '@core/hogbucks/road'
 import { getRuntime } from '../../runtime/composition'
+import { burstsNow, crowdNames, roadPacksNow } from '../../hogbucks/road'
 import { advanceHogRace } from '../../brand/hog/useHogRace'
 import { friendGhostFor } from '../../community/ghost'
 import { isNative } from '../../platform/native'
@@ -99,6 +106,9 @@ const view = {
   shown: null as (FrameShown & { billboards: BillboardContext }) | null,
   /** The boards it showed, by stretch, so a board never changes while it's on screen (`BillboardContext.keep`). */
   kept: new Map() as NonNullable<BillboardContext['keep']>,
+  /** The weather as last drawn, eased toward what it should be, so a road pack turned on or off fades in or out. */
+  weatherShown: null as WeatherNow | null,
+  weatherAt: 0,
 }
 
 /**
@@ -146,6 +156,7 @@ function forRide(rideId: string, distanceM: number): void {
   view.animS = 0
   view.smoker = SMOKER_IDLE
   view.kept = new Map()
+  view.weatherShown = null
 }
 
 /** The world the ride screen shows before recording starts. */
@@ -275,7 +286,26 @@ export function usePixelLoop(
         if (rolling && !reduced) view.crank.ghost += (GHOST_RPM / 60) * TAU * dt
       }
       const mix = biomeAt(world, view.cameraM)
-      const weather = weatherNow(view.weather!, ride.snapshot?.movingS ?? 0, mix)
+      // the rider's own road packs (the shop's Your road): a weather pack over the ride's own weather, which the moon
+      // has none of. Scenery only: none of it reaches the trainer
+      const packs = roadPacksNow()
+      const wanted = packs.moon ? CLEAR : packs.weather && packs.weather !== 'meteors' ? packWeather(packs.weather) : weatherNow(view.weather!, ride.snapshot?.movingS ?? 0, mix)
+      const weather = view.weatherShown ? easeWeather(view.weatherShown, wanted, Math.min(2, (now - view.weatherAt) / 1000)) : wanted
+      view.weatherShown = weather
+      view.weatherAt = now
+      const scenePacks: ScenePacks | null = anyPack(packs)
+        ? {
+            sunset: packs.sunset,
+            moon: packs.moon,
+            meteors: packs.weather === 'meteors',
+            snowLies: packs.weather === 'snow' && !packs.moon,
+            storm: packs.weather === 'sandstorm' && !packs.moon,
+            crowd: packs.crowd ? crowdNames() : null,
+            mariachi: packs.mariachi,
+            bursts: packs.fireworks ? burstsNow(now) : undefined,
+            still: reduced,
+          }
+        : null
 
       // the rider's egg hatching on this ride: on the first real ride of 90 minutes or more once 30,000 are in (shown
       // done at once under Reduce Motion)
@@ -342,6 +372,7 @@ export function usePixelLoop(
           road,
           billboards: { ...boards, keep: view.kept },
           smoke: view.smoker.n !== null ? { n: view.smoker.n, amount: smokeOn(view.smoker, view.smoker.n, now) } : null,
+          packs: scenePacks,
         },
         view.caches,
       )
@@ -360,10 +391,11 @@ export function usePixelLoop(
 
       const here = mix.t < 0.5 ? mix.a : mix.b
       const sky = toHex(commonColour(raster.px, 0, layout.artW))
-      const place = `${here}|${describeWeather(weather)}|${sky}`
+      const biome = packs.moon ? 'The Moon' : BIOMES[here].name
+      const place = `${biome}|${describeWeather(weather)}|${sky}`
       if (place !== lastPlace) {
         lastPlace = place
-        onPlace({ biome: BIOMES[here].name, weather: describeWeather(weather), sky })
+        onPlace({ biome, weather: describeWeather(weather), sky })
       }
     }
 
