@@ -80,12 +80,12 @@ describe('garminSessionWorkout', () => {
   it('writes a swim’s lengths in the pool’s unit, in whole lengths, whatever the step was written in', () => {
     const p = parseSession('swim.txt', ['- 100mtr', '- 200y'].join('\n'))
     const yards = ok(garminSessionWorkout({ sport: 'swim', name: 'Mixed', sections: p.sections, pool: '25y', thresholds })).workout
-    expect(yards.segments[0].steps.map((st) => [(st as GarminWorkoutStep).durationValue, (st as GarminWorkoutStep).durationValueType])).toEqual([
+    expect(yards.segments[0]!.steps.map((st) => [(st as GarminWorkoutStep).durationValue, (st as GarminWorkoutStep).durationValueType])).toEqual([
       [100, 'YARD'],
       [200, 'YARD'],
     ])
     const metres = ok(garminSessionWorkout({ sport: 'swim', name: 'Mixed', sections: p.sections, pool: '50m', thresholds })).workout
-    expect(metres.segments[0].steps.map((st) => (st as GarminWorkoutStep).durationValue)).toEqual([100, 200])
+    expect(metres.segments[0]!.steps.map((st) => (st as GarminWorkoutStep).durationValue)).toEqual([100, 200])
   })
 
   it('has nothing to send for a session without steps', () => {
