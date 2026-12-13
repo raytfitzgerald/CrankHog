@@ -219,6 +219,8 @@ A free project pauses after a week with no requests. Riders see "Couldn't reach 
      curl -s -o /dev/null -w '%{http_code}\n' -X POST "$CRANKHOG_SUPABASE_URL/functions/v1/garmin-oauth" -H 'content-type: application/json' -d '{"op":"start"}'
      ```
 
+   Sending workouts (Training API) needs nothing in API Tools: the app's `sendWorkout` and `removeWorkout` ops go through the same function with the rider's token, and Garmin answers 412 when the rider didn't allow workouts.
+
    Garmin reviews a Starter app as it grows and may hold new connections until then; it needs the public site and privacy policy (crankhog.app/privacy/#garmin), which bind the build: the coach sees Garmin data only with Settings → Coach → Let my coach see Garmin data on, Claude over MCP never does, friends see Garmin rides credited to Garmin and the device, and disconnecting deletes everything.
 
 ## Developing and testing

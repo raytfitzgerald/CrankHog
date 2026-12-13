@@ -219,6 +219,9 @@ export const GarminOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('start') }),
   z.object({ op: z.literal('disconnect') }),
   z.object({ op: z.literal('activities'), since: z.number().int().min(0) }),
+  // a workout core/workout/garmin-workout.ts built, onto a day in the rider's Garmin Connect, in place of `replace`
+  z.object({ op: z.literal('sendWorkout'), workout: z.record(z.string(), z.unknown()), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), replace: z.number().int().positive().optional() }),
+  z.object({ op: z.literal('removeWorkout'), workoutId: z.number().int().positive() }),
 ])
 export type GarminOp = z.infer<typeof GarminOpSchema>
 

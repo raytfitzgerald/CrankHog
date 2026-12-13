@@ -6,6 +6,7 @@ import { SPORT_GROUP_LABEL } from '@core/sport/group'
 import { EFFORT_LABEL } from '@core/sport/load'
 import { dateKeyToMs, entrySport, isBikeWorkout, isDateKey, type ScheduleStatus, type ScheduledWorkout } from '@core/workout/schedule'
 import { sendToIntervals } from '../../plan/intervals-push'
+import { garminTakesWorkouts, sendToGarmin } from '../../plan/garmin-push'
 import { moveScheduled, removeScheduled } from '../../plan/schedule-repo'
 import { bridge } from '../../platform/bridge'
 import { useRide } from '../../stores/ride'
@@ -67,6 +68,23 @@ export function PlannedWorkoutDialog({ entry, status, planName, onClose }: { ent
   const send = () =>
     act(async () => {
       setSentId(await sendToIntervals(entry.id))
+    })
+  // Garmin Connect: bike workouts too (for a Garmin bike computer), runs and swims with steps
+  const sport = entrySport(entry)
+  const [garmin, setGarmin] = useState(false)
+  const [garminId, setGarminId] = useState(entry.garminWorkoutId ?? null)
+  useEffect(() => {
+    if (sport !== 'ride' && sport !== 'run' && sport !== 'swim') return
+    if (sport === 'ride' && !bike) return
+    let live = true
+    void garminTakesWorkouts().then((ok) => live && setGarmin(ok))
+    return () => {
+      live = false
+    }
+  }, [sport, bike])
+  const sendGarmin = () =>
+    act(async () => {
+      setGarminId(await sendToGarmin(entry.id))
     })
   const [date, setDate] = useState(entry.date)
   const [error, setError] = useState<string | null>(null)
@@ -145,6 +163,32 @@ export function PlannedWorkoutDialog({ entry, status, planName, onClose }: { ent
               </Button>
               {sentId && (
                 <span className="text-xs text-good" data-testid="planned-sent">
+                  Sent. Moving or removing it here changes it there too.
+                </span>
+              )}
+            </div>
+          </Field>
+        )}
+        {garmin && entry.source !== 'intervals' && (
+          // Garmin's agreement §4.5: say where it goes, link Garmin's privacy policy, send only when asked
+          <Field
+            label="Garmin Connect"
+            hint={
+              <>
+                Puts it on its day in your Garmin Connect calendar, and on your watch or bike computer when it syncs{bike ? ', with the power in watts from your FTP now' : ''}. Its name, day and steps go to Garmin, where{' '}
+                <button type="button" className="text-accent underline" onClick={() => void bridge().invoke('files.openUrl', { url: 'https://www.garmin.com/privacy/connect' })}>
+                  Garmin’s privacy policy
+                </button>{' '}
+                applies. Don’t send it if something, such as a law or an employer’s rules, stops you putting data in Garmin Connect.
+              </>
+            }
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <Button onClick={() => void sendGarmin()} disabled={busy} data-testid="planned-send-garmin">
+                <Send className="size-3.5" /> {garminId ? 'Send to Garmin again' : 'Send to Garmin'}
+              </Button>
+              {garminId && (
+                <span className="text-xs text-good" data-testid="planned-sent-garmin">
                   Sent. Moving or removing it here changes it there too.
                 </span>
               )}

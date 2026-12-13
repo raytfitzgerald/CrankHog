@@ -2,11 +2,15 @@
 // secret is used and Garmin tokens are kept (Garmin's rules: the code swap and
 // refreshes happen on a server, never in an app). Three doors:
 //
-// - POST { op: 'start' | 'disconnect' } from a signed-in rider's app (its
-//   CrankHog session in Authorization). Start makes a PKCE verifier, keeps it
-//   here, and answers with Garmin's consent page to open. Disconnect tells
-//   Garmin (DELETE registration, refreshing the token first when it's stale)
-//   and deletes the tokens, the activities and the rider's synced copies.
+// - POST { op: 'start' | 'disconnect' | 'sendWorkout' | 'removeWorkout' } from
+//   a signed-in rider's app (its CrankHog session in Authorization). Start makes
+//   a PKCE verifier, keeps it here, and answers with Garmin's consent page to
+//   open. Disconnect tells Garmin (DELETE registration, refreshing the token
+//   first when it's stale) and deletes the tokens, the activities and the
+//   rider's synced copies. sendWorkout puts a workout the app built
+//   (core/workout/garmin-workout.ts) in the rider's Garmin Connect and on its
+//   day there (Training API: create, then schedule), in place of the copy sent
+//   before when given its id; removeWorkout takes one sent before away.
 // - GET /callback, where Garmin sends the rider's browser back: the code is
 //   swapped for tokens (in Vault, never sent to an app), the rider's Garmin id
 //   and permissions are read, and the browser goes on to crankhog.app/garmin/.
@@ -43,6 +47,10 @@ export interface GarminUrls {
   userId: string
   permissions: string
   registration: string
+  /** Training API: a new workout (POST), one workout by id (`/{id}`: DELETE), and a workout on a day (POST). */
+  workoutCreate: string
+  workout: string
+  schedule: string
 }
 
 export const GARMIN_URLS: GarminUrls = {
@@ -51,6 +59,9 @@ export const GARMIN_URLS: GarminUrls = {
   userId: 'https://apis.garmin.com/partner-gateway/rest/user/id',
   permissions: 'https://apis.garmin.com/partner-gateway/rest/user/permissions',
   registration: 'https://apis.garmin.com/partner-gateway/rest/user/registration',
+  workoutCreate: 'https://apis.garmin.com/workoutportal/workout/v2',
+  workout: 'https://apis.garmin.com/training-api/workout/v2',
+  schedule: 'https://apis.garmin.com/training-api/schedule',
 }
 
 export interface Deps {
@@ -64,6 +75,8 @@ export interface Deps {
 }
 
 const MAX_OP_BODY = 2_000
+/** A workout of 100 steps, each with its fields, is well under this. */
+const MAX_WORKOUT_BODY = 200_000
 /** An activity's details hold a sample a second, so a long ride's push is big; past this it's refused. */
 const MAX_PUSH_BODY = 40_000_000
 /** Refresh a token this close to its end (Garmin's advice: 600 s or more). */
@@ -86,20 +99,95 @@ async function op(req: Request, deps: Deps): Promise<Response> {
   const user = jwt ? await db.user(jwt).catch(() => null) : null
   if (!user) return json(401, { message: 'Sign in to CrankHog first' })
   const text = await req.text()
-  if (text.length > MAX_OP_BODY) return json(413, { message: 'Too big' })
-  let body: { op?: unknown }
+  if (text.length > MAX_WORKOUT_BODY) return json(413, { message: 'Too big' })
+  let body: { op?: unknown; workout?: unknown; date?: unknown; replace?: unknown; workoutId?: unknown }
   try {
-    body = JSON.parse(text) as { op?: unknown }
+    body = JSON.parse(text) as typeof body
   } catch {
     return json(400, { message: 'Bad request' })
   }
+  if (text.length > MAX_OP_BODY && body.op !== 'sendWorkout') return json(413, { message: 'Too big' })
   try {
     if (body.op === 'start') return json(200, { url: await start(user, deps) })
     if (body.op === 'disconnect') return json(200, await disconnect(user, deps))
+    if (body.op === 'sendWorkout') return await sendWorkout(user, body, deps)
+    if (body.op === 'removeWorkout') return await removeWorkout(user, body, deps)
   } catch {
     return json(502, { message: 'Garmin or the database didn’t answer' })
   }
   return json(400, { message: 'Bad request' })
+}
+
+// Workouts to the rider's Garmin (Training API) -------------------------------------------------------
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+const isId = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0
+
+/** The rider's token for a Training API call, or a response saying why there isn't one. */
+async function trainingToken(user: string, deps: Deps): Promise<string | Response> {
+  const rows = await deps.db.rpc<TokenRow[]>('garmin_tokens', { p_user: user })
+  const row = rows?.[0]
+  if (!row) return json(409, { message: 'Garmin Connect isn’t connected' })
+  const access = await usableToken(user, row, deps)
+  return access ?? json(401, { message: 'Garmin needs you to connect again: disconnect and connect Garmin Connect in Settings → Connections' })
+}
+
+/** Garmin's refusal in the rider's words (412: they didn't allow workouts; 429: too many today). */
+async function garminRefused(res: Response): Promise<Response> {
+  if (res.status === 412) return json(412, { message: 'Garmin isn’t letting CrankHog send workouts: allow Workouts for CrankHog in Garmin Connect, under Connected apps' })
+  if (res.status === 429) return json(429, { message: 'Garmin has had enough workouts from you for now. Try again later' })
+  if (res.status === 401 || res.status === 403) return json(401, { message: 'Garmin needs you to connect again: disconnect and connect Garmin Connect in Settings → Connections' })
+  let detail = ''
+  try {
+    const b = (await res.json()) as { message?: unknown; errorMessage?: unknown }
+    const m = typeof b.errorMessage === 'string' ? b.errorMessage : typeof b.message === 'string' ? b.message : ''
+    detail = m ? `: ${m.slice(0, 200)}` : ''
+  } catch {
+    // no words from Garmin
+  }
+  return json(502, { message: `Garmin didn’t take the workout${detail}` })
+}
+
+async function sendWorkout(user: string, body: { workout?: unknown; date?: unknown; replace?: unknown }, deps: Deps): Promise<Response> {
+  const { urls = GARMIN_URLS } = deps
+  const f = deps.fetch ?? fetch
+  const w = body.workout
+  if (!w || typeof w !== 'object' || Array.isArray(w) || typeof body.date !== 'string' || !DAY.test(body.date)) return json(400, { message: 'Bad request' })
+  const workout = w as Record<string, unknown>
+  if (typeof workout.workoutName !== 'string' || !Array.isArray(workout.segments)) return json(400, { message: 'Bad request' })
+  const token = await trainingToken(user, deps)
+  if (typeof token !== 'string') return token
+  const auth = { authorization: `Bearer ${token}`, accept: 'application/json' }
+  // the copy sent before goes first, so a moved or changed session is one workout there, not two
+  if (isId(body.replace)) {
+    const old = await f(`${urls.workout}/${body.replace}`, { method: 'DELETE', headers: auth })
+    if (!old.ok && old.status !== 404) return garminRefused(old)
+  }
+  // Garmin fills in its own ids and estimates
+  const clean = Object.fromEntries(Object.entries(workout).filter(([k]) => k !== 'workoutId' && k !== 'ownerId'))
+  const made = await f(urls.workoutCreate, { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: JSON.stringify(clean) })
+  if (!made.ok) return garminRefused(made)
+  const workoutId = ((await made.json()) as { workoutId?: unknown }).workoutId
+  if (!isId(workoutId)) return json(502, { message: 'Garmin didn’t say which workout it made' })
+  const placed = await f(urls.schedule, { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: JSON.stringify({ workoutId, date: body.date }) })
+  if (!placed.ok) return garminRefused(placed)
+  const scheduleId = await placed
+    .json()
+    .then((b: unknown) => (b && typeof b === 'object' ? (b as { scheduleId?: unknown }).scheduleId : typeof b === 'number' ? b : null))
+    .catch(() => null)
+  return json(200, { workoutId, scheduleId: isId(scheduleId) ? scheduleId : null })
+}
+
+async function removeWorkout(user: string, body: { workoutId?: unknown }, deps: Deps): Promise<Response> {
+  const { urls = GARMIN_URLS } = deps
+  const f = deps.fetch ?? fetch
+  if (!isId(body.workoutId)) return json(400, { message: 'Bad request' })
+  const token = await trainingToken(user, deps)
+  if (typeof token !== 'string') return token
+  const res = await f(`${urls.workout}/${body.workoutId}`, { method: 'DELETE', headers: { authorization: `Bearer ${token}` } })
+  // gone already (deleted in Garmin Connect) is gone
+  if (!res.ok && res.status !== 404) return garminRefused(res)
+  return json(200, { removed: true })
 }
 
 async function start(user: string, { app, db, urls = GARMIN_URLS }: Deps): Promise<string> {

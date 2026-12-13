@@ -51,6 +51,18 @@ export class GarminApi {
     return r.garmin === 'removed' || r.garmin === 'not-reached' ? r.garmin : 'none'
   }
 
+  /** A workout onto a day in the rider's Garmin Connect (Training API, through the server), in place of the copy sent before. */
+  async sendWorkout(workout: Record<string, unknown>, date: string, replace?: number): Promise<{ workoutId: number; scheduleId: number | null }> {
+    const r = await this.call<{ workoutId?: unknown; scheduleId?: unknown }>({ op: 'sendWorkout', workout, date, ...(replace ? { replace } : {}) })
+    if (typeof r.workoutId !== 'number') throw new Error('Garmin didn’t say which workout it made.')
+    return { workoutId: r.workoutId, scheduleId: typeof r.scheduleId === 'number' ? r.scheduleId : null }
+  }
+
+  /** Takes a workout sent before out of the rider's Garmin Connect. */
+  async removeWorkout(workoutId: number): Promise<void> {
+    await this.call({ op: 'removeWorkout', workoutId })
+  }
+
   /** Activities new or changed since `since` (a `seq`), oldest first. */
   async activities(since: number): Promise<GarminActivityRow[]> {
     const data = await this.check(this.client.from('garmin_activities').select('activity_id,data,seq').gt('seq', since).order('seq', { ascending: true }).limit(PAGE))
@@ -82,5 +94,9 @@ export async function runGarminOp(api: GarminApi, op: GarminOp): Promise<unknown
       return { garmin: await api.disconnect() }
     case 'activities':
       return api.activities(op.since)
+    case 'sendWorkout':
+      return api.sendWorkout(op.workout, op.date, op.replace)
+    case 'removeWorkout':
+      return api.removeWorkout(op.workoutId).then(() => ({ removed: true }))
   }
 }

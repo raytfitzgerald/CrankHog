@@ -8,6 +8,9 @@ const urls: GarminUrls = {
   userId: 'https://garmin.test/user/id',
   permissions: 'https://garmin.test/user/permissions',
   registration: 'https://garmin.test/user/registration',
+  workoutCreate: 'https://garmin.test/workoutportal/workout/v2',
+  workout: 'https://garmin.test/training-api/workout/v2',
+  schedule: 'https://garmin.test/training-api/schedule',
 }
 const NOW = Date.UTC(2026, 11, 12, 12)
 
@@ -242,5 +245,55 @@ describe('activity details', () => {
   it('refuses a summary without an id, a start, a type or a length', () => {
     expect(summaryRow({ activityType: 'RUNNING', startTimeInSeconds: 1, durationInSeconds: 1 })).toBeNull()
     expect(summaryRow({ activityId: 1, activityType: 'RUNNING', durationInSeconds: 1 })).toBeNull()
+  })
+})
+
+describe('workouts to Garmin', () => {
+  const tokenRow = [{ garmin_user_id: 'g-user-1', access: 'a1', refresh: 'r1', access_expires_at: new Date(NOW + 3_600_000).toISOString(), refresh_expires_at: null }]
+  const workout = { workoutName: 'Sweet spot', sport: 'CYCLING', segments: [{ segmentOrder: 1, sport: 'CYCLING', steps: [] }], workoutId: 99, ownerId: 7 }
+
+  it('makes the workout, puts it on its day, and replaces the copy sent before', async () => {
+    const { db } = fakeDb({ garmin_tokens: tokenRow })
+    const g = fakeGarmin((c) => {
+      if (c.url === `${urls.workout}/41` && c.init.method === 'DELETE') return new Response(null, { status: 204 })
+      if (c.url === urls.workoutCreate) return Response.json({ workoutId: 42 })
+      if (c.url === urls.schedule) return Response.json({ scheduleId: 7001, workoutId: 42, date: '2026-12-20' })
+      return new Response('', { status: 404 })
+    })
+    const res = await handle(post({ op: 'sendWorkout', workout, date: '2026-12-20', replace: 41 }), { app, db, urls, fetch: g.fetchImpl, now: () => NOW })
+    expect(await res.json()).toEqual({ workoutId: 42, scheduleId: 7001 })
+    expect(g.calls.map((c) => [c.init.method, c.url])).toEqual([
+      ['DELETE', `${urls.workout}/41`],
+      ['POST', urls.workoutCreate],
+      ['POST', urls.schedule],
+    ])
+    // Garmin's own ids never go with a new workout
+    expect(JSON.parse(g.calls[1]!.init.body as string)).toEqual({ workoutName: 'Sweet spot', sport: 'CYCLING', segments: workout.segments })
+    expect(JSON.parse(g.calls[2]!.init.body as string)).toEqual({ workoutId: 42, date: '2026-12-20' })
+    expect((g.calls[1]!.init.headers as Record<string, string>).authorization).toBe('Bearer a1')
+  })
+
+  it('says so when the rider didn’t allow workouts, or isn’t connected', async () => {
+    const g = fakeGarmin(() => new Response('', { status: 412 }))
+    const refused = await handle(post({ op: 'sendWorkout', workout, date: '2026-12-20' }), { app, db: fakeDb({ garmin_tokens: tokenRow }).db, urls, fetch: g.fetchImpl, now: () => NOW })
+    expect(refused.status).toBe(412)
+    expect(((await refused.json()) as { message: string }).message).toMatch(/allow Workouts/)
+    const none = await handle(post({ op: 'sendWorkout', workout, date: '2026-12-20' }), { app, db: fakeDb({ garmin_tokens: [] }).db, urls, now: () => NOW })
+    expect(none.status).toBe(409)
+  })
+
+  it('refuses a malformed workout or day before Garmin sees it', async () => {
+    const g = fakeGarmin(() => Response.json({}))
+    const db = fakeDb({ garmin_tokens: tokenRow }).db
+    expect((await handle(post({ op: 'sendWorkout', workout: { name: 'x' }, date: '2026-12-20' }), { app, db, urls, fetch: g.fetchImpl })).status).toBe(400)
+    expect((await handle(post({ op: 'sendWorkout', workout, date: 'tomorrow' }), { app, db, urls, fetch: g.fetchImpl })).status).toBe(400)
+    expect(g.calls).toEqual([])
+  })
+
+  it('removes a workout sent before, and counts one already gone as removed', async () => {
+    const g = fakeGarmin(() => new Response('', { status: 404 }))
+    const res = await handle(post({ op: 'removeWorkout', workoutId: 42 }), { app, db: fakeDb({ garmin_tokens: tokenRow }).db, urls, fetch: g.fetchImpl, now: () => NOW })
+    expect(await res.json()).toEqual({ removed: true })
+    expect(g.calls[0]).toMatchObject({ url: `${urls.workout}/42`, init: { method: 'DELETE' } })
   })
 })
