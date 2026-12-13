@@ -8,6 +8,7 @@ import { planSessionWorkout, saveSessionWorkout } from '../workouts/sessions-rep
 import { sendToGarmin } from './garmin-push'
 import { saveWorkout } from '../workouts/library'
 import { libraryChangedSince, librarySent, removeLibraryFromGarmin, sendLibraryToGarmin } from './garmin-library'
+import { listLater, REMOVE_LATER_PREFIX, type RemoveLater } from './garmin-later'
 
 const invoke = vi.fn()
 let nextId = 42
@@ -77,11 +78,12 @@ describe('library workouts to Garmin', () => {
     // nothing sent: nothing to remove
     await removeLibraryFromGarmin('user:never')
     expect(calls('removeWorkout')).toHaveLength(1)
-    // offline: the record still goes with the workout
+    // offline: the record still goes with the workout, and Garmin's copy waits on the later-list to be taken out
     await sendLibraryToGarmin({ kind: 'bike', id: bike.id })
     invoke.mockImplementation(async () => ({ ok: false, error: 'offline' }))
     await removeLibraryFromGarmin(bike.id)
     expect(await librarySent(bike.id)).toBeNull()
+    expect((await listLater<RemoveLater>(REMOVE_LATER_PREFIX)).map((l) => l.item.workoutId)).toEqual([43])
   })
 
   it('plans a strength session with its kind, so the calendar’s send goes by exercise too, onto its day', async () => {

@@ -11,8 +11,10 @@
 // went is kept as a kv record of its own (`garmin.library.<workout id>`, synced),
 // so every device can say it's there and whether it has changed since. Nothing
 // goes again by itself after an edit: the builder says Garmin's copy is out of
-// date. Deleting the workout here takes it out of Garmin Connect too, as a
-// route's course goes (best effort). Only when the rider presses Send, with
+// date. Deleting the workout here takes it out of Garmin Connect too, after the
+// delete and without holding it up: what can't go then (offline, signed out,
+// another device sending it) waits on the later-list Garmin removals already use
+// (plan/garmin-later.ts, `retryRemovals`). Only when the rider presses Send, with
 // Garmin's notice and privacy link beside the button (agreement §4.5).
 import { garminBikeWorkout, garminSessionWorkout, otherGoesToGarmin, type GarminWorkoutResult } from '@core/workout/garmin-workout'
 import { parseSession } from '@core/multisport/parse'
@@ -22,8 +24,15 @@ import { currentFtp, DEFAULT_FTP_W } from '../db/athlete-repo'
 import { db } from '../db/db'
 import { getWorkout } from '../workouts/library'
 import { getSessionWorkout, sessionThresholds } from '../workouts/sessions-repo'
-import { garmin } from './garmin-push'
-import { LIBRARY_SENT_PREFIX } from './garmin-later'
+import { bridge } from '../platform/bridge'
+import { addLater, LIBRARY_SENT_PREFIX, REMOVE_LATER_PREFIX, type RemoveLater } from './garmin-later'
+
+/** A Training API call for a library workout: a send into the rider's Garmin workouts, never onto a day, or a removal. */
+async function garmin<T>(op: { op: 'sendWorkout'; workout: Record<string, unknown>; key: string; replace?: number } | { op: 'removeWorkout'; workoutId: number; key: string }): Promise<T> {
+  const r = await bridge().invoke('garmin', op)
+  if (!r.ok) throw new Error(r.error ?? 'Garmin Connect didn’t answer.')
+  return r.data as T
+}
 
 /** A workout in the rider's library: a bike workout (the builder's Bike tab), or a run, swim or other session. */
 export type LibraryWorkoutRef = { kind: 'bike'; id: string } | { kind: 'session'; id: string }
@@ -95,16 +104,17 @@ export async function sendLibraryToGarmin(ref: LibraryWorkoutRef, now = Date.now
 }
 
 /**
- * A workout going from the library takes its Garmin copy with it. Best effort: offline or disconnected, the copy stays
- * in Garmin Connect (the rider can delete it there), and the delete here goes ahead.
+ * A workout gone from the library takes its Garmin copy with it. Call it after the delete, without waiting: what was sent
+ * is forgotten here at once, and a removal Garmin can't take now (offline, signed out, the key busy with another
+ * device's send) goes on the later-list, tried again with the other removals while connected. Never throws.
  */
 export async function removeLibraryFromGarmin(id: string): Promise<void> {
-  const sent = await librarySent(id)
+  const sent = await librarySent(id).catch(() => null)
   if (!sent) return
+  await db().kv.delete(`${LIBRARY_SENT_PREFIX}${id}`).catch(() => undefined)
   try {
     await garmin({ op: 'removeWorkout', workoutId: sent.workoutId, key: serverKey(id) })
   } catch {
-    // as above
+    await addLater<RemoveLater>(REMOVE_LATER_PREFIX, String(sent.workoutId), { workoutId: sent.workoutId }).catch(() => undefined)
   }
-  await db().kv.delete(`${LIBRARY_SENT_PREFIX}${id}`)
 }

@@ -93,7 +93,8 @@ export function SendToGarmin({ target, revision, dirty = false, mustSave = false
     }
   }
 
-  const saving = dirty || !target
+  // sending saves first: say so (an old session gains its kind line, which can send its planned copies again)
+  const saving = dirty || mustSave || !target
   const label = sent ? (saving ? 'Save and send again' : 'Send to Garmin again') : saving ? 'Save and send to Garmin' : 'Send to Garmin'
   // an edit since the send (saved or not) wins over "Sent", which only says what just happened
   const stale = !!sent && (changed || dirty)

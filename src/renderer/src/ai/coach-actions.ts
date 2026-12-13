@@ -473,15 +473,15 @@ async function undoStep(s: UndoStep): Promise<void> {
     case 'delete-workout':
       // only if nothing else uses it now
       if (!(await db().schedule.toArray()).some((e) => e.workoutId === s.id) && !(await db().plans.toArray()).some((p) => p.items.some((i) => i.workoutId === s.id))) {
-        // sent to Garmin from the builder since: its copy there goes with it
-        await removeLibraryFromGarmin(s.id)
         await deleteWorkout(s.id)
+        // sent to Garmin from the builder since: its copy there goes with it, without holding the undo up
+        void removeLibraryFromGarmin(s.id)
       }
       return
     case 'delete-session-workout':
       if (!(await db().plans.toArray()).some((p) => p.items.some((i) => i.workoutId === s.id)) && !(await db().schedule.toArray()).some((e) => e.session?.sessionWorkoutId === s.id)) {
-        await removeLibraryFromGarmin(s.id)
         await deleteSessionWorkout(s.id)
+        void removeLibraryFromGarmin(s.id)
       }
       return
     case 'remove-marks':

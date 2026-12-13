@@ -300,8 +300,14 @@ export async function eventOn(date: DateKey, name?: string): Promise<DayMark | u
 
 async function undoSave(plan: TrainingPlan | undefined, event: DayMark | undefined, bikes: readonly string[], sessions: readonly string[]): Promise<void> {
   if (plan) await deletePlan(plan.id)
-  // a workout sent to Garmin from the builder since goes from there too
-  for (const id of bikes) await removeLibraryFromGarmin(id).then(() => deleteWorkout(id))
-  for (const id of sessions) await removeLibraryFromGarmin(id).then(() => deleteSessionWorkout(id))
+  // a workout sent to Garmin from the builder since goes from there too, without holding the undo up
+  for (const id of bikes) {
+    await deleteWorkout(id)
+    void removeLibraryFromGarmin(id)
+  }
+  for (const id of sessions) {
+    await deleteSessionWorkout(id)
+    void removeLibraryFromGarmin(id)
+  }
   if (event) await removeMark(event.id)
 }

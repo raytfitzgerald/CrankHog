@@ -388,7 +388,8 @@ function exerciseStep(st: SessionStep, title: string | undefined, sport: GarminS
       : st.distanceM !== undefined
         ? { durationType: 'DISTANCE' as const, durationValue: Math.round(st.distanceM), durationValueType: 'METER' as const }
         : { durationType: 'TIME' as const, durationValue: Math.round(st.durationS ?? 0), durationValueType: null }
-  // Garmin takes a weight on strength steps only
+  // Garmin takes a weight on strength steps only, always in kilograms (the Training API's weightValue, as the FIT SDK
+  // keeps exercise weight): weightDisplayUnit only says how the watch shows it, so 35 lb goes as 15.88 with POUND
   const weight = sport === 'STRENGTH_TRAINING' && st.weightKg !== undefined && !st.rest ? { weightValue: Math.round(st.weightKg * 100) / 100, weightDisplayUnit: st.weightUnit === 'lb' ? ('POUND' as const) : ('KILOGRAM' as const) } : {}
   const step: GarminWorkoutStep = {
     ...blank(),

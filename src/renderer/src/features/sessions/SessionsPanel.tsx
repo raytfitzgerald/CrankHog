@@ -244,7 +244,11 @@ function SessionDialog({ workout: w, thresholds, onClose, onNotice }: { workout:
               <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>
                 Cancel
               </Button>
-              <Button size="sm" variant="danger" onClick={() => void removeLibraryFromGarmin(w.id).then(() => deleteSessionWorkout(w.id)).then(onClose)} data-testid="session-delete-confirm">
+              <Button size="sm" variant="danger" onClick={() => void deleteSessionWorkout(w.id).then(() => {
+                    // its Garmin copy goes after, without holding the dialog up
+                    void removeLibraryFromGarmin(w.id)
+                    onClose()
+                  })} data-testid="session-delete-confirm">
                 Delete
               </Button>
             </span>

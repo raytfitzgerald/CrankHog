@@ -249,9 +249,31 @@ describe('strength, cardio, yoga and pilates steps', () => {
     expect(bare.warnings).toEqual([{ line: 3, text: '"@60" has no unit, so it stays as words. For a weight write @60kg or @60lb.' }])
     expect(bare.sections[0]!.steps[0]).toMatchObject({ reps: 8, note: 'Squat @60' })
     expect(parseSession('o.txt', 'sport: other\n\n- 0 reps Squat').errors).toContainEqual({ line: 3, text: 'a step is 1 to 1000 reps.' })
-    expect(parseSession('o.txt', 'sport: other\nkind: crossfit\n\n- 1m Burpee').errors).toEqual([{ line: 2, text: 'kind must be strength, cardio, yoga or pilates.' }])
     const run = parseSession('r.txt', 'sport: run\nkind: strength\n\n- 10m Z2 HR')
     expect(run.header.kind).toBeUndefined()
     expect(run.warnings.map((w) => w.text)).toContain('kind is only for other sessions (strength, cardio, yoga, pilates), so it\'s ignored.')
+  })
+
+  // the review: an unknown kind failed the whole file, where main had warned; and it would lock the format to these four
+  it('ignores a kind it doesn’t know with a warning, never an error, so the file reads as it did', () => {
+    const later = parseSession('o.txt', 'sport: other\nkind: hiit\n\n- 1m Burpee')
+    expect(later.errors).toEqual([])
+    expect(later.header.kind).toBeUndefined()
+    expect(later.warnings).toEqual([{ line: 2, text: '"hiit" isn\'t a kind CrankHog knows, so it\'s ignored. The kinds are strength, cardio, yoga and pilates.' }])
+    // a run written before kinds with a "kind:" line of its own: imported with a warning, its steps as they were
+    const tempo = parseSession('r.txt', 'sport: run\nname: Tempo\nkind: tempo\n\n- 20m Z3 HR')
+    expect(tempo.errors).toEqual([])
+    expect(tempo.warnings).toHaveLength(1)
+    expect(tempo.sections).toEqual([{ repeat: 1, steps: [{ line: 5, durationS: 1200, target: { kind: 'hrZone', zone: 3 } }] }])
+  })
+
+  it('refuses reps on a rest, and reads a weight with a comma after it, and only one weight a step', () => {
+    expect(parseSession('o.txt', 'sport: other\n\n- 10 reps Squat\n- 10 reps rest').errors).toEqual([{ line: 4, text: 'a rest is a time, not reps: write it like "- 90s rest".' }])
+    const comma = parseSession('o.txt', 'sport: other\n\n- 8 reps Back squat @60kg, slow')
+    expect(comma.errors).toEqual([])
+    expect(comma.sections[0]!.steps[0]).toMatchObject({ weightKg: 60, note: 'Back squat slow' })
+    const two = parseSession('o.txt', 'sport: other\n\n- 8 reps Back squat @60kg @70kg')
+    expect(two.sections[0]!.steps[0]).toMatchObject({ weightKg: 60, note: 'Back squat @70kg' })
+    expect(two.warnings).toEqual([{ line: 3, text: 'one weight a step: "@70kg" stays as words.' }])
   })
 })

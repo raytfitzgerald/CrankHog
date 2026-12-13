@@ -224,7 +224,7 @@ async function sendWorkout(user: string, body: { workout?: unknown; date?: unkno
   // second replaces the first's copy rather than leaving two
   const key = keyOf(body.key)
   const sender = randomToken(12)
-  if (key && !(await claimKey(user, key, sender, deps))) return json(409, { message: 'That session is being sent to Garmin already: try again in a moment' })
+  if (key && !(await claimKey(user, key, sender, deps))) return json(409, { message: 'It’s being sent to Garmin already: try again in a moment' })
   try {
     return await sendClaimed(user, key, workout, date as string | null, body.replace, auth, deps)
   } finally {
@@ -302,7 +302,7 @@ async function removeWorkout(user: string, body: { workoutId?: unknown; key?: un
   // record, which may be a newer copy sent since, is left as it is
   const key = keyOf(body.key)
   const sender = randomToken(12)
-  if (key && !(await claimKey(user, key, sender, deps))) return json(409, { message: 'That session is being sent to Garmin just now: try again in a moment' })
+  if (key && !(await claimKey(user, key, sender, deps))) return json(409, { message: 'It’s being sent to Garmin just now: try again in a moment' })
   try {
     const mapped = key ? await db.rpc<number | string | null>('garmin_workout_of', { p_user: user, p_key: key }) : null
     for (const id of new Set([body.workoutId, mapped === null ? null : Number(mapped)].filter(isId))) {

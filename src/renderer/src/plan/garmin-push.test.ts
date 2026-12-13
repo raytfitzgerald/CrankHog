@@ -320,10 +320,13 @@ describe('autoSendWeek', () => {
 
 describe('versions of the rules', () => {
   it('keeps a session from before kinds on the first version, with the same hash as before, so it isn’t sent again', async () => {
+    await db().ftpHistory.add({ date: 0, ftpW: 260, source: 'manual' } as never)
     await db().schedule.put(ride)
     await sendToGarmin('e1')
     const e = (await db().schedule.get('e1'))!
     expect(e.garminSentVersion).toBe(1)
+    // the hash main's own code makes for this send (worked out with main's garmin-workout.ts and hashValue), pinned
+    expect(e.garminSentHash).toBe('8f14f21405bc2490')
     const [call] = invoke.mock.calls.filter(([, r]) => (r as { op: string }).op === 'sendWorkout').map(([, r]) => r as { workout: unknown })
     expect(e.garminSentHash).toBe(hashValue({ v: 1, workout: call!.workout, date: ride.date }))
     expect(await followGarminEdits(Date.parse('2026-12-19T12:00:00Z'))).toBe(0)
@@ -349,6 +352,8 @@ describe('versions of the rules', () => {
       ['WorkoutStep', null],
     ])
     expect((await db().schedule.get('g1'))!.garminSentVersion).toBe(1)
+    // and the hash main's own parser and builder make for it, pinned
+    expect((await db().schedule.get('g1'))!.garminSentHash).toBe('0bd45204fff92d27')
   })
 
   it('takes another sport’s kind from its library workout when the planned session doesn’t carry one', async () => {

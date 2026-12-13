@@ -35,8 +35,7 @@ import { cloudStore } from '../cloud/runtime'
 import { GARMIN_AUTOSEND_KEY, garminConsent } from './garmin-consent'
 import { addLater, laterDue, listLater, REMOVE_LATER_PREFIX, SEND_LATER_PREFIX, triedLater, type RemoveLater, type SendLater } from './garmin-later'
 
-/** A Training API call through CrankHog's server: a send onto a day, or with no day into the rider's Garmin workouts. */
-export async function garmin<T>(op: { op: 'status' } | { op: 'sendWorkout'; workout: Record<string, unknown>; date?: string; replace?: number; key?: string } | { op: 'removeWorkout'; workoutId: number; key?: string }): Promise<T> {
+async function garmin<T>(op: { op: 'status' } | { op: 'sendWorkout'; workout: Record<string, unknown>; date: string; replace?: number; key?: string } | { op: 'removeWorkout'; workoutId: number; key?: string }): Promise<T> {
   const r = await bridge().invoke('garmin', op)
   if (!r.ok) throw new Error(r.error ?? 'Garmin Connect didn’t answer.')
   return r.data as T

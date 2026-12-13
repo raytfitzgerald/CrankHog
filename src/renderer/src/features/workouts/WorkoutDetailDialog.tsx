@@ -232,8 +232,9 @@ export function WorkoutDetailDialog({
                 variant="danger"
                 onClick={() =>
                   void run(async () => {
-                    await removeLibraryFromGarmin(w.id)
                     await deleteWorkout(w.id)
+                    // its Garmin copy goes after, without holding the dialog up
+                    void removeLibraryFromGarmin(w.id)
                     onClose()
                   })
                 }

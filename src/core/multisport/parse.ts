@@ -167,7 +167,7 @@ function readTarget(words: string[], line: number, errors: SessionMessage[]): { 
   return { target: found[0]?.target, rest, note }
 }
 
-function readHeaderValue(key: string, value: string, line: number, header: SessionHeader, errors: SessionMessage[]): void {
+function readHeaderValue(key: string, value: string, line: number, header: SessionHeader, errors: SessionMessage[], warnings: SessionMessage[]): void {
   const v = value.trim()
   switch (key) {
     case 'sport': {
@@ -214,9 +214,11 @@ function readHeaderValue(key: string, value: string, line: number, header: Sessi
       return
     }
     case 'kind': {
+      // a kind this build doesn't know (a newer build's, or a run's "kind: tempo" from before kinds) is a warning and
+      // ignored, never an error: the file reads as it did, and a later build can add kinds without this one refusing them
       const k = v.toLowerCase()
       if ((SESSION_KINDS as readonly string[]).includes(k)) header.kind = k as SessionKind
-      else errors.push({ line, text: 'kind must be strength, cardio, yoga or pilates.' })
+      else warnings.push({ line, text: `"${v}" isn't a kind CrankHog knows, so it's ignored. The kinds are strength, cardio, yoga and pilates.` })
       return
     }
   }
@@ -236,14 +238,18 @@ function readReps(words: string[]): { reps: number; used: number } | null {
  * gets a warning.
  */
 function readWeight(words: string[], line: number, errors: SessionMessage[], warnings: SessionMessage[]): { weightKg: number; weightUnit: 'kg' | 'lb' } | null {
-  const at = words.findIndex((w) => /^@\d+(?:\.\d+)?(kg|lbs?)$/i.test(w))
+  // a comma or full stop straight after it ("@60kg,") is the sentence's, not the weight's
+  const WEIGHT = /^@(\d+(?:\.\d+)?)(kg|lbs?)[.,;:]?$/i
+  const at = words.findIndex((w) => WEIGHT.test(w))
   if (at < 0) {
-    const bare = words.find((w) => /^@\d+(?:\.\d+)?$/.test(w))
-    if (bare) warnings.push({ line, text: `"${bare}" has no unit, so it stays as words. For a weight write ${bare}kg or ${bare}lb.` })
+    const bare = words.find((w) => /^@\d+(?:\.\d+)?[.,;:]?$/.test(w))
+    if (bare) warnings.push({ line, text: `"${bare}" has no unit, so it stays as words. For a weight write ${bare.replace(/[.,;:]$/, '')}kg or ${bare.replace(/[.,;:]$/, '')}lb.` })
     return null
   }
-  const m = /^@(\d+(?:\.\d+)?)(kg|lbs?)$/i.exec(words[at]!)!
+  const m = WEIGHT.exec(words[at]!)!
   words.splice(at, 1)
+  const another = words.find((w) => WEIGHT.test(w))
+  if (another) warnings.push({ line, text: `one weight a step: "${another}" stays as words.` })
   const unit = m[2]!.toLowerCase() === 'kg' ? 'kg' : 'lb'
   const kg = unit === 'kg' ? Number(m[1]) : Number(m[1]) * KG_PER_LB
   if (!(kg > 0) || kg > MAX_WEIGHT_KG) {
@@ -276,7 +282,7 @@ export function parseSession(fileName: string, text: string): ParsedSession {
       warnings.push({ line: i + 1, text: `"${key}" isn't a header CrankHog knows, so it's ignored. The headers are sport, name, date, pool, duration, distance, effort, notes and kind.` })
       continue
     }
-    readHeaderValue(key, m[2]!, i + 1, header, errors)
+    readHeaderValue(key, m[2]!, i + 1, header, errors, warnings)
   }
   if (header.sport === null && !errors.some((e) => /^sport/.test(e.text))) errors.push({ text: 'No sport line: start the file with "sport: run", "sport: swim" or "sport: other".' })
   if (header.kind && header.sport && header.sport !== 'other') {
@@ -321,6 +327,10 @@ export function parseSession(fileName: string, text: string): ParsedSession {
       // an other session's weight comes out of the words first, so it isn't taken for a note or a target
       const weight = other ? readWeight(words, n, errors, warnings) : null
       const { target, rest, note } = readTarget(words, n, errors)
+      if (rest && 'reps' in len) {
+        errors.push({ line: n, text: 'a rest is a time, not reps: write it like "- 90s rest".' })
+        continue
+      }
       const step: SessionStep = { line: n, ...len, ...(target ? { target } : {}), ...(rest ? { rest } : {}), ...(note.length ? { note: note.join(' ') } : {}), ...(weight ?? {}) }
       // "50m" is 50 minutes. A swim is counted in lengths, so any minutes there gets the warning; a run's only from 100 up
       if ('durationS' in len && len.durationS && header.sport !== 'other' && /^\d+(?:\.\d+)?m$/i.test(first) && (header.sport === 'swim' || len.durationS >= 100 * 60)) {
