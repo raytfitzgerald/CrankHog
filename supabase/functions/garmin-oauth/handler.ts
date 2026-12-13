@@ -905,12 +905,15 @@ async function runSweep(deps: Deps): Promise<{ removed: number; checked: number 
 }
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
-/** The Health API's summaries a push may carry. */
-const HEALTH_LISTS = ['dailies', 'sleeps', 'hrv', 'userMetrics', 'bodyComps', 'bloodPressures', 'pulseox', 'allDayRespiration', 'skinTemp', 'nutrition', 'hydration']
+/**
+ * The Health API's summaries CrankHog reads from a push. Epochs (the day in 15-minute slices, which dailies already
+ * add up) are left out: nothing is kept from them.
+ */
+const HEALTH_LISTS = ['dailies', 'sleeps', 'hrv', 'userMetrics', 'bodyComps', 'bloodPressures', 'pulseox', 'allDayRespiration', 'skinTemp', 'nutrition', 'hydration', 'stressDetails', 'healthSnapshot', 'breathingVariations']
 
 /**
  * The few numbers a day CrankHog keeps of Garmin's health summaries (core/health/readiness.ts `HealthDay`), by
- * Garmin user: never the minute-by-minute data, the sleep stages' times or where anything was.
+ * Garmin user: never the minute-by-minute data, when each sleep stage came, or where anything was.
  *
  * `since` (Garmin user → when they connected, ms): nothing from before. A reading with a time of its own (a weigh-in, a
  * blood pressure) counts from that moment; a day's summary with the device's time offset counts from the rider's own
@@ -951,8 +954,46 @@ export function healthRows(body: Record<string, unknown>, since: ReadonlyMap<str
       bbDrained: num(d.bodyBatteryDrainedValue),
       steps: num(d.steps),
       activeKcal: num(d.activeKilocalories),
+      bmrKcal: num(d.bmrKilocalories),
+      activeS: daySeconds(d.activeTimeInSeconds),
+      moderateS: daySeconds(d.moderateIntensityDurationInSeconds),
+      vigorousS: daySeconds(d.vigorousIntensityDurationInSeconds),
+      floors: num(d.floorsClimbed),
+      distanceM: num(d.distanceInMeters),
+      pushes: num(d.pushes),
+      pushDistanceM: num(d.pushDistanceInMeters),
+      // the day's lowest and highest; Garmin's average heart rate is over the last 7 days, so it isn't kept
+      minHr: heartRate(d.minHeartRateInBeatsPerMinute),
+      maxHr: heartRate(d.maxHeartRateInBeatsPerMinute),
+      stressMax: positive(d.maxStressLevel),
+      stressRestS: daySeconds(d.restStressDurationInSeconds),
+      stressLowS: daySeconds(d.lowStressDurationInSeconds),
+      stressMedS: daySeconds(d.mediumStressDurationInSeconds),
+      stressHighS: daySeconds(d.highStressDurationInSeconds),
+      stressActivityS: daySeconds(d.activityStressDurationInSeconds),
+      stressWord: word(d.stressQualifier),
+      stepsGoal: num(d.stepsGoal),
+      pushesGoal: num(d.pushesGoal),
+      intensityGoalS: num(d.intensityDurationGoalInSeconds),
+      floorsGoal: num(d.floorsClimbedGoal),
     })
   })
+  // Body Battery's level comes only in the stress details: the level on waking and the day's highest and lowest,
+  // never the series (garmin_put_health keeps the highest and lowest of every push for the day)
+  each('stressDetails', (s) => add(s, bodyBattery(s)))
+  // a two-minute Health Snapshot: its averages, the day's latest snapshot standing over an earlier one
+  const snapshots = list(body.healthSnapshot).slice().sort((a, b) => (num(a.startTimeInSeconds) ?? 0) - (num(b.startTimeInSeconds) ?? 0))
+  for (const h of snapshots) {
+    try {
+      const avg = new Map(list(h.summaries, 20).map((x) => [x.summaryType, num(x.avgValue)] as const))
+      const r1 = (v: number | null | undefined) => (typeof v === 'number' && v > 0 ? Math.round(v * 10) / 10 : null)
+      // its own start is the moment it was taken, so it counts from when the rider connected exactly
+      add({ ...h, measurementTimeInSeconds: num(h.startTimeInSeconds) }, { snapHr: r1(avg.get('heart_rate')), snapHrv: r1(avg.get('rmssd_hrv')), snapStress: r1(avg.get('stress')), snapSpo2: r1(avg.get('spo2')), snapBreaths: r1(avg.get('respiration')) })
+    } catch {
+      // left out
+    }
+  }
+  each('breathingVariations', (b) => add(b, { breathingVar: word(b.variation) }))
   // a weigh-in or a blood pressure reading has a time, not a day: its day is the device's local date
   const dayOf = (s: Record<string, unknown>, time: string, offset: string) => {
     const t = num(s[time])
@@ -1006,11 +1047,88 @@ export function healthRows(body: Record<string, unknown>, since: ReadonlyMap<str
     const stages = [num(s.deepSleepDurationInSeconds), num(s.lightSleepDurationInSeconds), num(s.remSleepInSeconds)]
     const asleep = stages.some((x) => x !== null) ? stages.reduce<number>((a, b) => a + (b ?? 0), 0) : num(s.durationInSeconds)
     const score = s.overallSleepScore && typeof s.overallSleepScore === 'object' ? num((s.overallSleepScore as Record<string, unknown>).value) : null
-    add(s, { sleepS: asleep, deepS: num(s.deepSleepDurationInSeconds), lightS: num(s.lightSleepDurationInSeconds), remS: num(s.remSleepInSeconds), awakeS: num(s.awakeDurationInSeconds), sleepScore: score })
+    // when the night began and ended on the rider's own clock ('HH:MM'), and its pulse ox and breathing averaged
+    const start = num(s.startTimeInSeconds)
+    const offset = num(s.startTimeOffsetInSeconds) ?? 0
+    const length = num(s.durationInSeconds)
+    const avg = (v: unknown) => {
+      const xs = mapValues(v)
+      return xs.length > 0 ? Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 10) / 10 : null
+    }
+    add(s, {
+      sleepS: asleep,
+      deepS: num(s.deepSleepDurationInSeconds),
+      lightS: num(s.lightSleepDurationInSeconds),
+      remS: num(s.remSleepInSeconds),
+      awakeS: num(s.awakeDurationInSeconds),
+      sleepScore: score,
+      napS: daySeconds(s.totalNapDurationInSeconds),
+      bedtime: start === null ? null : clock(start + offset),
+      wakeTime: start === null || length === null || length <= 0 || length > 86_400 ? null : clock(start + offset + length),
+      sleepSpo2Avg: avg(s.timeOffsetSleepSpo2),
+      sleepBreathsAvg: avg(s.timeOffsetSleepRespiration),
+    })
   })
   each('hrv', (h) => add(h, { hrv: num(h.lastNightAvg), hrvHigh: num(h.lastNight5MinHigh) }))
-  each('userMetrics', (m) => add(m, { vo2Max: num(m.vo2Max), vo2MaxCycling: num(m.vo2MaxCycling) }))
+  each('userMetrics', (m) => add(m, { vo2Max: num(m.vo2Max), vo2MaxCycling: num(m.vo2MaxCycling), fitnessAge: within(m.fitnessAge, 5, 120) }))
   return out
+}
+
+/** Within a day: seconds of something Garmin times (0 is a real answer), never more than the day has. */
+const daySeconds = (v: unknown): number | null => within(v, 0, 86_400)
+/** A heart rate Garmin measured: 0 is a day the watch wasn't worn. */
+const heartRate = (v: unknown): number | null => within(v, 20, 250)
+function within(v: unknown, lo: number, hi: number): number | null {
+  const n = num(v)
+  return n !== null && n >= lo && n <= hi ? n : null
+}
+/** One of Garmin's labels ("balanced", "MINIMAL"), lower case; anything that isn't a plain word is left out. */
+function word(v: unknown): string | null {
+  const s = typeof v === 'string' ? v.trim().toLowerCase() : ''
+  return /^[a-z_]{1,30}$/.test(s) ? s : null
+}
+/** A local time in seconds since 1970 as 'HH:MM' on that clock. */
+const clock = (local: number): string => new Date(local * 1000).toISOString().slice(11, 16)
+
+/** Garmin's Body Battery level runs 5 to 100. */
+const isLevel = (v: number) => v > 0 && v <= 100
+/** Within this of waking, a level read counts as the level on waking (Garmin reads it every 3 minutes). */
+const WAKE_SLACK_S = 15 * 60
+
+/**
+ * Body Battery from one stress details summary: the level on waking (`bbWake`), the highest and lowest it read
+ * (`bbHigh`, `bbLow`), and how much the night's sleep charged it (`bbSleep`). The level on waking is the first read at
+ * or after the end of the night's sleep (the longest SLEEP among its Body Battery events), else the last read just
+ * before it; with no sleep in it, the morning's highest, but only from a summary that starts at the rider's midnight,
+ * so a later slice of the day never passes for the morning.
+ */
+export function bodyBattery(s: Record<string, unknown>): Record<string, number | null> {
+  const start = num(s.startTimeInSeconds)
+  const offset = num(s.startTimeOffsetInSeconds) ?? 0
+  const m = s.timeOffsetBodyBatteryValues
+  const reads = (m && typeof m === 'object' && !Array.isArray(m) ? Object.entries(m as Record<string, unknown>) : [])
+    .slice(0, 2000)
+    .map(([k, v]) => [Number(k), v] as const)
+    .filter((x): x is readonly [number, number] => Number.isInteger(x[0]) && x[0] >= 0 && x[0] <= 86_400 && typeof x[1] === 'number' && Number.isFinite(x[1]) && isLevel(x[1]))
+    .sort((a, b) => a[0] - b[0])
+  if (start === null || reads.length === 0) return {}
+  const levels = reads.map((r) => r[1])
+  const events = [s.bodyBatteryActivityEvents, s.bodyBatteryActivityEventList].flatMap((e) => list(e, 50))
+  const night = events
+    .filter((e) => e.eventType === 'SLEEP' && num(e.eventStartTimeInSeconds) !== null && (num(e.duration) ?? 0) > 0)
+    .sort((a, b) => num(b.duration)! - num(a.duration)!)[0]
+  let wake: number | null = null
+  if (night) {
+    const at = num(night.eventStartTimeInSeconds)! + num(night.duration)! - start
+    wake = reads.find(([k]) => k >= at && k <= at + WAKE_SLACK_S)?.[1] ?? reads.filter(([k]) => k <= at && k >= at - WAKE_SLACK_S).at(-1)?.[1] ?? null
+  }
+  const localStart = (((start + offset) % 86_400) + 86_400) % 86_400
+  if (wake === null && localStart <= 300) {
+    const morning = reads.filter(([k]) => localStart + k < 12 * 3600).map((r) => r[1])
+    if (morning.length > 0) wake = Math.max(...morning)
+  }
+  const impact = night ? num(night.bodyBatteryImpact) : null
+  return { bbWake: wake, bbHigh: Math.max(...levels), bbLow: Math.min(...levels), bbSleep: impact !== null && Math.abs(impact) <= 100 ? impact : null }
 }
 
 /** The numbers in one of Garmin's offset → value maps (SpO2 readings, breaths per minute): only real readings. */
