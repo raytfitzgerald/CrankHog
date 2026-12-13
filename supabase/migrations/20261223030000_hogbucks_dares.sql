@@ -10,9 +10,10 @@
 --   Winnings are their own rows (`dare_won`, never `earned`: the lifetime meter
 --   is minutes trained only), stakes come back as `stake_back`, and what's lost
 --   goes as `dare_lost` against the stake that came back. A stake is held only
---   from a piggy bank that has it, with nothing owed for a deleted workout, so a
---   dare never takes a balance below zero; what a deleted workout still owes
---   (`owed`) is paid off first from any stake or winnings that come back.
+--   from a piggy bank that has it, with nothing owed for a deleted workout, and
+--   what a deleted workout comes to owe meanwhile (`owed`) is paid off from what
+--   each party has coming back net of what they lost, after the loss: a dare
+--   never takes a balance below zero.
 -- - hogbucks_dare bounds every dare itself, whatever the app says:
 --   - the sender is a guest of the rider's room as it is now (watch_guest),
 --     and the rider is riding now with Dares at After I wave or Anytime (Off and
@@ -73,9 +74,11 @@
 --   (the row goes with them) gives every other stake back first (a trigger), a
 --   dare whose sender went is called off, and a storm whose pool lost a
 --   watcher's chip-in plays for nothing, everything back.
--- - Locks: every party's, least first. Settling what's been left too long only
---   ever tries a lock (it skips a dare whose people are busy; a later call
---   settles it) and runs before anything else is locked.
+-- - Locks: every lock a function waits on is taken first (every party's, least
+--   first, then a dare's row); settling what's been left too long comes after
+--   and never waits (a dare's row only if nobody holds it, its people only
+--   tried; a dare that's busy is left for a later call), and nothing waits after
+--   it. A deleted rider's dares lock all their people at once, least first.
 -- Run once over the schema; it can run again safely.
 
 -- PR 3 defines what may be wagered: fail loudly without it
@@ -150,7 +153,9 @@ on conflict (item) do nothing;
 
 
 -- a winner's dare winnings of the day, for the cap
-create index if not exists hogbucks_ledger_dare_won on public.hogbucks_ledger (user_id, at) where kind = 'dare_won';
+-- (dares and bets share the cap: dare_won and the bets PR's win rows)
+drop index if exists public.hogbucks_ledger_dare_won;
+create index hogbucks_ledger_dare_won on public.hogbucks_ledger (user_id, at) where kind in ('dare_won', 'win');
 
 -- The dares -------------------------------------------------------------------------------------------------------
 
@@ -241,8 +246,13 @@ language sql immutable security definer set search_path = '' as $$
   select r.id, r.fl + case when r.rk <= greatest(p_total, 0) - (select coalesce(sum(f.fl), 0) from f) then 1 else 0 end from r
 $$;
 
-/** A row in, once (the same ref again does nothing), and what comes in pays off what's owed first. */
-create or replace function public.hogbucks_dare_row(p_user uuid, p_kind text, p_amount integer, p_ref text, p_detail jsonb) returns void
+/**
+ * A row in, once (the same ref again does nothing), and with `p_owed` what comes in pays off what's owed first. A
+ * settlement passes false and pays off what's owed from each party's net once all its rows are in (a stake coming back
+ * to a loser is theirs to lose first), so no balance is ever taken below zero.
+ */
+drop function if exists public.hogbucks_dare_row(uuid, text, integer, text, jsonb);
+create or replace function public.hogbucks_dare_row(p_user uuid, p_kind text, p_amount integer, p_ref text, p_detail jsonb, p_owed boolean default true) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
   if p_user is null or p_amount = 0 then
@@ -252,7 +262,7 @@ begin
   insert into public.hogbucks_ledger (user_id, kind, amount, ref, detail)
     values (p_user, p_kind, p_amount, p_ref, p_detail)
     on conflict (user_id, ref) do nothing;
-  if found and p_amount > 0 then
+  if found and p_amount > 0 and coalesce(p_owed, true) then
     perform public.hogbucks_pay_owed(p_user, p_amount, now(), p_ref);
   end if;
 end $$;
@@ -281,6 +291,7 @@ declare
   amts integer[];
   i integer;
   out jsonb;
+  parties uuid[];
 begin
   select * into d from public.hogbucks_dares where id = p_id;
   if not found or d.status not in ('pool', 'held', 'running') then
@@ -313,13 +324,13 @@ begin
   -- every stake back
   if d.item = 'counter-storm' then
     for c in select p.user_id, p.amount from public.hogbucks_dare_pool p where p.dare = d.id loop
-      perform public.hogbucks_dare_row(c.user_id, 'stake_back', c.amount, 'back:' || d.id || ':' || c.user_id, jsonb_build_object('dare', d.id, 'item', d.item));
+      perform public.hogbucks_dare_row(c.user_id, 'stake_back', c.amount, 'back:' || d.id || ':' || c.user_id, jsonb_build_object('dare', d.id, 'item', d.item), false);
     end loop;
   else
-    perform public.hogbucks_dare_row(d.sender, 'stake_back', d.stake, 'back:' || d.id || ':' || d.sender, jsonb_build_object('dare', d.id, 'item', d.item));
+    perform public.hogbucks_dare_row(d.sender, 'stake_back', d.stake, 'back:' || d.id || ':' || d.sender, jsonb_build_object('dare', d.id, 'item', d.item), false);
   end if;
   if d.status <> 'pool' then
-    perform public.hogbucks_dare_row(d.rider, 'stake_back', d.stake, 'back:' || d.id || ':' || d.rider, jsonb_build_object('dare', d.id, 'item', d.item));
+    perform public.hogbucks_dare_row(d.rider, 'stake_back', d.stake, 'back:' || d.id || ':' || d.rider, jsonb_build_object('dare', d.id, 'item', d.item), false);
   end if;
 
   if d.item = 'counter-storm' and p_status in ('passed', 'failed') and p_result ~ '^[pf]{3}$' then
@@ -334,9 +345,9 @@ begin
     rider_won := least(passed_part, greatest(0, 1500 - public.hogbucks_dare_won_today(d.rider)))::integer;
     capped := rider_won < passed_part;
     if rider_won > 0 then
-      perform public.hogbucks_dare_row(d.rider, 'dare_won', rider_won, 'won:' || d.id || ':' || d.rider, jsonb_build_object('dare', d.id, 'item', d.item));
+      perform public.hogbucks_dare_row(d.rider, 'dare_won', rider_won, 'won:' || d.id || ':' || d.rider, jsonb_build_object('dare', d.id, 'item', d.item), false);
       for c in select s.id, s.part from public.hogbucks_split(rider_won, ids, amts) s where s.part > 0 loop
-        perform public.hogbucks_dare_row(c.id, 'dare_lost', -c.part, 'lost:' || d.id || ':' || c.id, jsonb_build_object('dare', d.id, 'item', d.item, 'to', d.rider));
+        perform public.hogbucks_dare_row(c.id, 'dare_lost', -c.part, 'lost:' || d.id || ':' || c.id, jsonb_build_object('dare', d.id, 'item', d.item, 'to', d.rider), false);
       end loop;
     end if;
     -- the watchers win the failed thirds from the rider, split the same way, each as far as their own cap goes
@@ -344,12 +355,12 @@ begin
       w := least(c.part, greatest(0, 1500 - public.hogbucks_dare_won_today(c.id)))::integer;
       if w < c.part then capped := true; end if;
       if w > 0 then
-        perform public.hogbucks_dare_row(c.id, 'dare_won', w, 'won:' || d.id || ':' || c.id, jsonb_build_object('dare', d.id, 'item', d.item));
+        perform public.hogbucks_dare_row(c.id, 'dare_won', w, 'won:' || d.id || ':' || c.id, jsonb_build_object('dare', d.id, 'item', d.item), false);
         crowd_won := crowd_won + w;
       end if;
     end loop;
     if crowd_won > 0 then
-      perform public.hogbucks_dare_row(d.rider, 'dare_lost', -crowd_won, 'lost:' || d.id || ':' || d.rider, jsonb_build_object('dare', d.id, 'item', d.item));
+      perform public.hogbucks_dare_row(d.rider, 'dare_lost', -crowd_won, 'lost:' || d.id || ':' || d.rider, jsonb_build_object('dare', d.id, 'item', d.item), false);
     end if;
     out := jsonb_build_object('won', rider_won, 'lost', crowd_won, 'capped', capped);
   elsif p_status in ('passed', 'failed', 'reflected') and d.item <> 'counter-storm' then
@@ -358,13 +369,27 @@ begin
     w := least(d.stake, greatest(0, 1500 - public.hogbucks_dare_won_today(winner)))::integer;
     capped := w < d.stake;
     if w > 0 and winner is not null and loser is not null then
-      perform public.hogbucks_dare_row(winner, 'dare_won', w, 'won:' || d.id, jsonb_build_object('dare', d.id, 'item', d.item, 'from', loser));
-      perform public.hogbucks_dare_row(loser, 'dare_lost', -w, 'lost:' || d.id, jsonb_build_object('dare', d.id, 'item', d.item, 'to', winner));
+      perform public.hogbucks_dare_row(winner, 'dare_won', w, 'won:' || d.id, jsonb_build_object('dare', d.id, 'item', d.item, 'from', loser), false);
+      perform public.hogbucks_dare_row(loser, 'dare_lost', -w, 'lost:' || d.id, jsonb_build_object('dare', d.id, 'item', d.item, 'to', winner), false);
     end if;
     out := jsonb_build_object('won', case when p_status = 'failed' then -w else w end, 'capped', capped);
   else
     out := jsonb_build_object('won', 0);
   end if;
+
+  -- what each party has coming back, net of what they lost, pays off what they owe first (a loser's returning stake is
+  -- theirs to lose before it repays anything, so no balance goes below zero)
+  parties := array_append(array_append(coalesce((select array_agg(p.user_id) from public.hogbucks_dare_pool p where p.dare = d.id), '{}'), d.rider), d.sender);
+  for c in
+    select l.user_id, sum(l.amount)::integer as net from public.hogbucks_ledger l
+      where l.user_id = any (parties)
+        and (l.ref in ('won:' || d.id, 'lost:' || d.id) or l.ref like 'back:' || d.id || ':%' or l.ref like 'won:' || d.id || ':%' or l.ref like 'lost:' || d.id || ':%')
+      group by l.user_id
+  loop
+    if c.net > 0 then
+      perform public.hogbucks_pay_owed(c.user_id, c.net, now(), 'settle:' || d.id || ':' || c.user_id);
+    end if;
+  end loop;
 
   update public.hogbucks_dares set status = p_status, settled_at = now(), result = coalesce(p_result, result),
     detail = coalesce(public.hogbucks_dares.detail, '{}'::jsonb) || out where id = p_id;
@@ -396,30 +421,32 @@ declare
   d record;
   u text;
   got boolean;
+  parties uuid[];
 begin
   for d in
-    select x.id, x.rider, x.sender from public.hogbucks_dares x
+    select x.id from public.hogbucks_dares x
       where x.status in ('pool', 'held', 'running')
         and (x.rider = p_user or x.sender = p_user or exists (select 1 from public.hogbucks_dare_pool p where p.dare = x.id and p.user_id = p_user))
         and public.hogbucks_dare_stale(x.status, x.sent_at, x.ends_at)
   loop
-    -- only ever try: never wait on another rider's lock here, so nothing can hold locks out of order and deadlock; a
-    -- dare whose people are busy is left for a later call
+    -- never wait on anything here: the dare's row only if nobody holds it (skip locked), then its people as they are now
+    -- (read again, under that row lock), each lock only tried; a dare whose row or people are busy is left for a later
+    -- call. Callers take every lock they wait on before this, so nothing blocking ever follows a lock taken here.
+    perform 1 from public.hogbucks_dares x where x.id = d.id for update skip locked;
+    continue when not found;
+    select array_append(array_append(coalesce((select array_agg(p.user_id) from public.hogbucks_dare_pool p where p.dare = x.id), '{}'), x.rider), x.sender)
+      into parties from public.hogbucks_dares x where x.id = d.id;
     got := true;
-    for u in
-      select distinct x::text from unnest(array_append(array_append(
-        coalesce((select array_agg(p.user_id) from public.hogbucks_dare_pool p where p.dare = d.id), '{}'), d.rider), d.sender)) x
-        where x is not null order by 1
-    loop
+    for u in select distinct y::text from unnest(parties) y where y is not null order by 1 loop
       if not public.hogbucks_try_lock(u) then
         got := false;
         exit;
       end if;
     end loop;
     continue when not got;
-    -- still left too long, now it's locked (someone may have settled or started it meanwhile)
+    -- still left too long, now it's all locked (someone may have settled or started it meanwhile)
     perform 1 from public.hogbucks_dares x where x.id = d.id and x.status in ('pool', 'held', 'running')
-      and public.hogbucks_dare_stale(x.status, x.sent_at, x.ends_at) for update;
+      and public.hogbucks_dare_stale(x.status, x.sent_at, x.ends_at);
     if found then
       perform public.hogbucks_dare_settle(d.id, 'expired');
     end if;
@@ -429,8 +456,8 @@ end $$;
 /**
  * A dare row going (only ever with its rider's account, which takes the row with it) gives everyone else their stake
  * back first: the sender's (or the tailwind's price), and each storm watcher's chip-in, whose pool rows are still there
- * as this runs. Each of their locks is taken once, least first, before anything is paid; nothing is caught, so a
- * failure stops the delete rather than strand anyone's Hogbucks.
+ * as this runs. On its first firing for the rider it locks everyone in all of that rider's open dares at once, least
+ * first, before anything is paid; nothing is caught, so a failure stops the delete rather than strand anyone's Hogbucks.
  */
 create or replace function public.hogbucks_dares_before_delete() returns trigger
 language plpgsql security definer set search_path = '' as $$
@@ -440,9 +467,17 @@ begin
   if old.status not in ('pool', 'held', 'running') then
     return old;
   end if;
-  perform public.hogbucks_lock_all(array_append(
-    coalesce((select array_agg(p.user_id) from public.hogbucks_dare_pool p where p.dare = old.id and p.user_id <> old.rider), '{}'),
-    case when old.sender is distinct from old.rider then old.sender end));
+  -- on its first firing for this rider, everyone in any of their open dares, locked once, least first (never one dare's
+  -- people and then another's, out of order)
+  if current_setting('crankhog.dares_gone', true) is distinct from old.rider::text then
+    perform set_config('crankhog.dares_gone', old.rider::text, true);
+    perform public.hogbucks_lock_all(array(
+      select x.sender from public.hogbucks_dares x
+        where x.rider = old.rider and x.status in ('pool', 'held', 'running') and x.sender is not null and x.sender <> old.rider
+      union
+      select p.user_id from public.hogbucks_dare_pool p join public.hogbucks_dares x on x.id = p.dare
+        where x.rider = old.rider and x.status in ('pool', 'held', 'running') and p.user_id <> old.rider));
+  end if;
   if old.item = 'counter-storm' then
     for c in select p.user_id, p.amount from public.hogbucks_dare_pool p where p.dare = old.id and p.user_id <> old.rider loop
       perform public.hogbucks_dare_row(c.user_id, 'stake_back', c.amount, 'back:' || old.id || ':' || c.user_id, jsonb_build_object('dare', old.id, 'item', old.item));
@@ -469,7 +504,8 @@ create or replace function public.hogbucks_dare_rider_ok(p_rider uuid, p_name te
 language plpgsql security definer set search_path = '' as $$
 begin
   if not public.hogbucks_dare_bar(p_rider) then
-    raise exception '% can''t take dares yet: they need 1,000 Hogbucks trained on an account a week old. Gifts and pranks still land.', p_name using errcode = 'P0001';
+    -- never why (their meter and account's age are theirs)
+    raise exception '% can''t take staked dares yet. Gifts and pranks still land.', p_name using errcode = 'P0001';
   end if;
 end $$;
 
@@ -567,13 +603,15 @@ begin
   if me is null then
     raise exception 'not signed in' using errcode = '42501';
   end if;
-  perform public.hogbucks_dares_tidy(me);
-  -- the rider's lock: one dare at a time, whatever two calls at once say
+  -- what's waited on first (the rider's lock: one dare at a time, whatever two calls at once say; then the dare's row),
+  -- then what's been left too long (tidy never waits), then the dare as it is now
   perform pg_advisory_xact_lock(hashtext('crankhog.hogbucks'), hashtext(me::text));
-  select * into d from public.hogbucks_dares where id = p_id and rider = me for update;
+  perform 1 from public.hogbucks_dares where id = p_id and rider = me for update;
   if not found then
     raise exception 'That isn''t one of your dares.' using errcode = '22023';
   end if;
+  perform public.hogbucks_dares_tidy(me);
+  select * into d from public.hogbucks_dares where id = p_id;
   if d.status = 'running' then
     return jsonb_build_object('id', d.id, 'ends_at', d.ends_at, 'again', true);
   end if;
@@ -611,7 +649,6 @@ begin
   if p_result is null or p_result !~ '^(pass|fail|void|declined|[pf]{3})$' then
     raise exception 'Not a result.' using errcode = '22023';
   end if;
-  perform public.hogbucks_dares_tidy(me);
   select * into d from public.hogbucks_dares where id = p_id and rider = me;
   if not found then
     raise exception 'That isn''t one of your dares.' using errcode = '22023';
@@ -620,9 +657,16 @@ begin
   if d.item = 'counter-storm' and p_result = 'fail' then
     p_result := 'fff';
   end if;
+  -- what's waited on first (every party's lock, least first, then the dare's row), then what's been left too long (tidy
+  -- never waits), then the dare as it is now
   select array_agg(p.user_id) into parties from public.hogbucks_dare_pool p where p.dare = d.id;
   perform public.hogbucks_lock_all(array_append(array_append(coalesce(parties, '{}'), d.rider), d.sender));
-  select * into d from public.hogbucks_dares where id = p_id for update;
+  perform 1 from public.hogbucks_dares where id = p_id for update;
+  if not found then
+    raise exception 'That isn''t one of your dares.' using errcode = '22023';
+  end if;
+  perform public.hogbucks_dares_tidy(me);
+  select * into d from public.hogbucks_dares where id = p_id;
   if d.status not in ('held', 'running') then
     return coalesce(d.detail, '{}'::jsonb) || jsonb_build_object('status', d.status, 'again', true);
   end if;
@@ -720,15 +764,15 @@ begin
     perform public.hogbucks_dare_sender_ok(me);
   end if;
 
-  -- what's been left too long settles first, before anything is locked (tidy only ever tries a lock)
-  perform public.hogbucks_dares_tidy(p_rider);
-  perform public.hogbucks_dares_tidy(me);
+  -- both riders' locks first (least first), then what's been left too long (tidy never waits: nothing blocks after it)
   perform public.hogbucks_lock_all(array[me, p_rider]);
   select * into done from public.hogbucks_ledger where user_id = me and ref = 'dare:' || p_key;
   if found then
     return jsonb_build_object('id', done.detail ->> 'dare', 'item', done.detail ->> 'item', 'stake', -done.amount,
       'balance', public.hogbucks_balance(me), 'again', true);
   end if;
+  perform public.hogbucks_dares_tidy(p_rider);
+  perform public.hogbucks_dares_tidy(me);
 
   select * into taken from public.hogbucks_dare_takes(p_rider, me, p_item, p.kind);
   -- the rider stakes as much as the sender: they meet the same bar, or a made-up friend could lose to the main account
@@ -854,14 +898,15 @@ begin
   end if;
   perform public.hogbucks_dare_sender_ok(me);
 
-  -- what's been left too long settles first, before anything is locked; then the chip-in's and the rider's locks (a
-  -- full pool settles none of the others' here, but holds the rider's stake)
-  perform public.hogbucks_dares_tidy(p_rider);
+  -- what's waited on first: the chip-in's and the rider's locks (a full pool settles none of the others' here, but
+  -- holds the rider's stake), then the rider's open pool's row; then what's been left too long (tidy never waits)
   perform public.hogbucks_lock_all(array[me, p_rider]);
   select * into done from public.hogbucks_ledger where user_id = me and ref = 'pool:' || p_key;
   if found then
     return jsonb_build_object('id', done.detail ->> 'dare', 'amount', -done.amount, 'again', true);
   end if;
+  perform 1 from public.hogbucks_dares where rider = p_rider and item = 'counter-storm' and status = 'pool' for update;
+  perform public.hogbucks_dares_tidy(p_rider);
   select * into taken from public.hogbucks_dare_takes(p_rider, me, 'counter-storm', 'pool');
   -- the rider stakes the storm's 200 as it fills: they meet the bar, or no pool starts at all
   perform public.hogbucks_dare_rider_ok(p_rider, taken.rider_name);
@@ -869,7 +914,8 @@ begin
     raise exception 'Slow down a little.' using errcode = '54000';
   end if;
 
-  select * into s from public.hogbucks_dares where rider = p_rider and item = 'counter-storm' and status = 'pool' order by sent_at limit 1 for update;
+  -- the open pool (row locked above; tidy may just have let a stale one go)
+  select * into s from public.hogbucks_dares where rider = p_rider and item = 'counter-storm' and status = 'pool' order by sent_at limit 1;
   if not found then
     insert into public.hogbucks_dares (rider, sender, item, stake, status, effort_s, play_s, room)
       values (p_rider, null, 'counter-storm', 200, 'pool', 30, 63, taken.room) returning * into s;
@@ -1018,6 +1064,8 @@ begin
   if me is null then
     raise exception 'not signed in' using errcode = '42501';
   end if;
+  -- the rider's own lock first, then what's been left too long (tidy never waits)
+  perform pg_advisory_xact_lock(hashtext('crankhog.hogbucks'), hashtext(me::text));
   perform public.hogbucks_dares_tidy(me);
   if coalesce(p_feed, true) then
     perform public.hogbucks_feed_hog(me);
@@ -1049,7 +1097,7 @@ end $$;
 revoke execute on function public.hogbucks_lock_all(uuid[]) from public, anon, authenticated;
 revoke execute on function public.hogbucks_dare_won_today(uuid) from public, anon, authenticated;
 revoke execute on function public.hogbucks_split(integer, uuid[], integer[]) from public, anon, authenticated;
-revoke execute on function public.hogbucks_dare_row(uuid, text, integer, text, jsonb) from public, anon, authenticated;
+revoke execute on function public.hogbucks_dare_row(uuid, text, integer, text, jsonb, boolean) from public, anon, authenticated;
 revoke execute on function public.hogbucks_dare_settle(uuid, text, text) from public, anon, authenticated;
 revoke execute on function public.hogbucks_dares_tidy(uuid) from public, anon, authenticated;
 revoke execute on function public.hogbucks_dare_sender_ok(uuid) from public, anon, authenticated;

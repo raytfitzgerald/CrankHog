@@ -142,8 +142,10 @@ const STOP_MS = 3_000
 const OVERLAY_GIVE_MS = 1_500
 /** How long after its end (ours, or the database's as heard) a pass is reported. */
 const REPORT_AFTER_MS = 1_200
-/** A pass the database found too soon (the clocks a little apart) is said once more after this. */
+/** A pass the database found too soon (the clocks a little apart), or a call it had to untangle, is said once more after this. */
 const RETRY_MS = 1_500
+/** What the database answers when a result is worth saying once more: too soon, or a deadlock or serialization failure. */
+const SAY_AGAIN = /too soon|deadlock|could not serialize|serializ|40P01|40001/i
 /** A warning a cue or a safety line keeps off the banner this long (it starts over each time the banner's back) is called off. */
 const WARN_HOLD_MS = 20_000
 /** The banner's on-track colour holds at least this long, so nothing near the pass line blinks faster than once a second. */
@@ -656,17 +658,28 @@ export class DareHost {
     }
     // a pass is said once the database's clock has it over too (its end, from when it heard the start, and a second); a
     // "Too soon" (clocks apart) is said again once, a moment later
+    // said once more, a moment later, after "Too soon" (the clocks a little apart) or the database untangling two calls
+    // at once (a deadlock or serialization failure): a real result is never lost to either
     const report = (again: boolean) =>
       hogbucksCloud
         .dareResult(e.id, result)
         .then(told)
         .catch((err: unknown) => {
-          if (again && /too soon/i.test(String(err instanceof Error ? err.message : err))) setTimeout(() => void report(false), RETRY_MS)
+          if (again && SAY_AGAIN.test(String(err instanceof Error ? err.message : err))) setTimeout(() => void report(false), RETRY_MS)
           else this.refreshPiggy()
         })
-    const waits = !early && (how === 'pass' || how === 'storm' || how === 'played')
-    if (waits) setTimeout(() => void report(true), Math.max(REPORT_AFTER_MS, (l.serverEnd ?? now) - now + REPORT_AFTER_MS))
-    else void report(false)
+    // a pass (or a storm, or a tailwind played) is said once the database's end has come, from when it heard the start; a
+    // storm ended early once the database's clock has its last ridden bolt over; a fail or a call-off at once
+    let at = 0
+    if (!early && (how === 'pass' || how === 'storm' || how === 'played')) at = (l.serverEnd ?? now) + REPORT_AFTER_MS
+    else if (early && e.item === 'counter-storm' && result.includes('p')) {
+      const lastP = result.lastIndexOf('p')
+      const serverStart = (l.serverEnd ?? l.endAt) - playMs(e.item)
+      at = serverStart + PHASES.storm[0]![1] + (STORM_STRIKES[lastP]! + 10) * 1000 + REPORT_AFTER_MS
+    }
+    const wait = at > 0 ? Math.max(REPORT_AFTER_MS, at - now) : 0
+    if (wait > 0) setTimeout(() => void report(true), wait)
+    else void report(true)
   }
 
   /** A dare that won't play (waited too long, doesn't fit any more, the ride ended): stakes back. */

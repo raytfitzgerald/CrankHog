@@ -11,6 +11,8 @@ const h = vi.hoisted(() => ({
   desired: 'erg' as 'erg' | 'sim' | 'resistance' | 'idle',
   /** The next pass is refused "Too soon" this many times. */
   tooSoon: 0,
+  /** The next results hit a deadlock this many times. */
+  deadlock: 0,
   /** dareStart answers this long after it's asked, ms. */
   startLag: 0,
   state: 'riding',
@@ -45,6 +47,10 @@ vi.mock('./client', () => ({
       if (r === 'pass' && h.tooSoon > 0) {
         h.tooSoon--
         throw new Error('Too soon.')
+      }
+      if (h.deadlock > 0) {
+        h.deadlock--
+        throw new Error('deadlock detected')
       }
       return { status: r === 'pass' ? 'passed' : r === 'fail' ? 'failed' : r, won: r === 'pass' ? 50 : r === 'fail' ? -50 : 0, capped: false }
     },
@@ -110,6 +116,7 @@ beforeEach(() => {
   h.desired = 'erg'
   h.kind = 'free'
   h.tooSoon = 0
+  h.deadlock = 0
   h.startLag = 0
   h.state = 'riding'
   h.guard = 'none'
@@ -398,13 +405,29 @@ describe('saying how it went', () => {
     expect(signals.some((s) => s.kind === 'dare' && s.phase === 'pass')).toBe(true)
   })
 
+  it('says a result once more after a deadlock, so a real fail isn’t lost', async () => {
+    h.deadlock = 1
+    const d = host()
+    d.heardDare(bolt('dddddddd-0000-4000-8000-000000000052'), Date.now())
+    await ride(d, 5_000)
+    d.endDare(Date.now())
+    await vi.advanceTimersByTimeAsync(10)
+    expect(h.results.map((r) => r[1])).toEqual(['fail'])
+    await vi.advanceTimersByTimeAsync(1_600)
+    expect(h.results.map((r) => r[1])).toEqual(['fail', 'fail'])
+    expect(signals.some((sig) => sig.kind === 'dare' && sig.phase === 'fail')).toBe(true)
+  })
+
   it('fails a storm ended early: the bolts ridden as they went, the rest failed', async () => {
     const d = host()
     d.heardDare({ id: 'dddddddd-0000-4000-8000-000000000061', from: null, item: 'counter-storm', stake: 200, double: false, counter: null, capped: false, crowd: [A] }, Date.now())
     // the gathering (3 s), then the first bolt's ten seconds at 260 W against FTP 250
     await ride(d, 3_000 + 15_500)
     d.endDare(Date.now())
+    // said once the database's clock has the ridden bolt over too (a moment after ours), not at once
     await vi.advanceTimersByTimeAsync(10)
+    expect(h.results).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync(2_000)
     expect(h.results.at(-1)).toEqual(['dddddddd-0000-4000-8000-000000000061', 'pff'])
   })
 
