@@ -99,6 +99,8 @@ describe.skipIf(!LIVE)('the shop’s silly shelf against a local Supabase', () =
 
   it('puts a billboard only on a friend’s road, once per tap, a week at a time', async () => {
     await expect(hb('buyer').boardBuy(uid.stranger, 'hello', key('b'))).rejects.toThrow(/friend's road/)
+    // never through the shop's plain buy, where it would be paid for and show nowhere
+    await expect(hb('buyer').buy('billboard', key('plain'))).rejects.toThrow(/its own panel/)
     const tap = key('board')
     const first = await hb('buyer').boardBuy(uid.friend, 'Pedal faster', tap)
     const again = await hb('buyer').boardBuy(uid.friend, 'Pedal faster', tap)

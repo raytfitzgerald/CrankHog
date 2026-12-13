@@ -19,7 +19,8 @@
 --   since it names the friend and carries words: hogbucks_board_buy charges the
 --   list's price for a week (the `billboard` row's days), once per tap key, and
 --   only for a friend nobody has kept apart from the buyer. Buying again for the
---   same friend adds a week and may change the words. A friend who took one of
+--   same friend adds a week and may change the words. hogbucks_buy won't sell
+--   one (a trigger on the ledger refuses its row, so it isn't redefined here). A friend who took one of
 --   your boards down, or reported one, gets no more from you: it stays down.
 --   The friend (or its owner) takes a board down with hogbucks_board_down.
 -- - What friends see, the database decides, every time it's read:
@@ -32,7 +33,8 @@
 --   owner.
 -- - Reports: a star's or a hill's name (`hog_name`) and a billboard
 --   (`hog_board`) can be reported, and reports_before_insert and moderate learn
---   them (everything else as *_watch_along.sql left them). Taking a name down
+--   them (everything else as their latest left them: reports_before_insert from
+--   *_watch_along_fixes.sql, moderate from *_watch_along.sql). Taking a name down
 --   deletes it (the rider can name the item again); taking a board down puts it
 --   down for good.
 -- Run once over the schema; it can run again safely.
@@ -187,7 +189,7 @@ begin
   -- only the buyer's own lock: nothing moves into the friend's piggy bank
   perform pg_advisory_xact_lock(hashtext('crankhog.hogbucks'), hashtext(me::text));
   -- this tap went through already: say what it bought then
-  select * into done from public.hogbucks_ledger where user_id = me and ref = 'buy:billboard:' || p_key;
+  select * into done from public.hogbucks_ledger where user_id = me and ref = 'board:' || p_key;
   if found then
     select * into b from public.hogbucks_boards where id = (done.detail ->> 'board')::uuid;
     return jsonb_build_object('id', b.id, 'until', b.until, 'price', -done.amount, 'balance', public.hogbucks_balance(me), 'again', true);
@@ -223,7 +225,7 @@ begin
     on conflict (owner, friend) do update set words = excluded.words, until = excluded.until
     returning * into b;
   insert into public.hogbucks_ledger (user_id, kind, amount, ref, detail)
-    values (me, 'buy', -p.price, 'buy:billboard:' || p_key, jsonb_build_object('item', 'billboard', 'price', p.price, 'board', b.id, 'friend', p_friend));
+    values (me, 'buy', -p.price, 'board:' || p_key, jsonb_build_object('item', 'billboard', 'price', p.price, 'board', b.id, 'friend', p_friend));
   -- owned while any board of theirs is up: what the road checks
   insert into public.hogbucks_owned (user_id, item, uses, until) values (me, 'billboard', 0, ends)
     on conflict (user_id, item) do update set until = greatest(coalesce(public.hogbucks_owned.until, now()), excluded.until), bought_at = now();
@@ -242,6 +244,25 @@ begin
   update public.hogbucks_boards set down = true where id = p_board and me in (owner, friend) and not down;
   return found;
 end $$;
+
+/**
+ * hogbucks_buy sells only from the shop's own list, and a billboard isn't one of its things: it names a friend and
+ * carries words, so it's bought through hogbucks_board_buy (ref `board:<key>`). Bought through hogbucks_buy it would be
+ * paid for and show nowhere, so its row there (ref `buy:billboard:<key>`) is refused here, rolling the purchase back,
+ * rather than hogbucks_buy being redefined under the other PRs that touch it.
+ */
+create or replace function public.hogbucks_ledger_billboard() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.kind = 'buy' and new.ref like 'buy:billboard:%' then
+    raise exception 'A billboard goes up from its own panel in the shop, on a friend''s road.' using errcode = '22023';
+  end if;
+  return new;
+end $$;
+drop trigger if exists crankhog_hogbucks_billboard on public.hogbucks_ledger;
+create trigger crankhog_hogbucks_billboard
+  before insert on public.hogbucks_ledger
+  for each row execute function public.hogbucks_ledger_billboard();
 
 -- What friends see ----------------------------------------------------------------------------
 
@@ -364,7 +385,7 @@ begin
     (select string_agg(quote_literal(k), ', ') from unnest(kinds) k));
 end $$;
 
-/** As before (*_watch_along.sql), and a star's or hill's name (hog_name) and a billboard on your road (hog_board). */
+/** As before (*_watch_along_fixes.sql, its latest), and a star's or hill's name (hog_name) and a billboard on your road (hog_board). */
 create or replace function public.reports_before_insert() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -423,6 +444,7 @@ begin
       from public.custom_challenges c
       where c.id = new.target_id and public.in_challenge(c.id, me, true);
   elsif new.kind = 'crew_post' then
+    -- the picture's path: the moderator opens it in the Storage browser
     -- the picture's path and eTag: the moderator opens it in the Storage browser, and a picture swapped since is a new report
     select p.author, 'Smack board post: ' || coalesce(p.body, '(no words)') || coalesce(E'\nSticker: ' || p.sticker, '')
         || coalesce(E'\nPicture: crankhog/' || p.picture
@@ -486,6 +508,10 @@ begin
                      where x.user_id = me and y.user_id = p.user_id)
           or exists (select 1 from public.custom_challenge_members x join public.custom_challenge_members y on y.challenge_id = x.challenge_id
                      where x.user_id = me and y.user_id = p.user_id)
+          -- watching the same friend's ride, friends or not (their cloud's menu), or one watching the reporter's own
+          or exists (select 1 from public.watch_guests x join public.watch_guests y on y.rider = x.rider
+                     where x.watcher = me and y.watcher = p.user_id)
+          or exists (select 1 from public.watch_guests g where g.rider = me and g.watcher = p.user_id)
         );
   end if;
   if owner is null or owner = me then
@@ -567,6 +593,8 @@ end $$;
 
 -- Who may call what ---------------------------------------------------------------------------
 
+revoke execute on function public.reports_before_insert() from public, anon, authenticated;
+revoke execute on function public.hogbucks_ledger_billboard() from public, anon, authenticated;
 revoke execute on function public.hogbucks_owns_silly(uuid, text) from public, anon, authenticated;
 revoke execute on function public.hogbucks_shows_to(uuid, uuid) from public, anon, authenticated;
 revoke execute on function public.hogbucks_name_shows(public.hogbucks_names, uuid) from public, anon, authenticated;
