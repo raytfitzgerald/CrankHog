@@ -1,13 +1,16 @@
 // Hogbucks: gathering what the rider's zones can come from (core/hogbucks/zones.ts),
 // and pinning the zones pay uses. Pinned zones live in the synced kv, so every
 // device of the rider's pays by the same ones.
-import { maxHeld10s, nextPayZones, readPayZones, resolveHrZones, type HrNumbers, type HrZones, type PayZones, type ZoneInputs } from '@core/hogbucks/zones'
+import { maxHeld10s, nextPayZones, readBottoms, readPayZones, resolveHrZones, type HrZones, type PayZones, type ZoneInputs } from '@core/hogbucks/zones'
 import { currentProfile } from '../db/athlete-repo'
 import { db } from '../db/db'
 
-/** The zones pay uses (PayZones), synced. */
-export const PAY_ZONES_KEY = 'hogbucks.payZones'
-/** The rider's Garmin's own threshold and max heart rate, from its FIT files: { lthr, maxHr, at }. Synced. */
+/**
+ * The zones pay uses (PayZones: Garmin's five, by max heart rate), synced. A key of its own, started afresh: 2.3.0
+ * devices still pin their LTHR for Friel's seven zones under `hogbucks.payZones`, and the two never meet.
+ */
+export const PAY_ZONES_KEY = 'hogbucks.payZones2'
+/** The rider's Garmin's own heart-rate numbers, from its FIT files: { lthr, maxHr, bottoms, at } (bottoms since the five zones). Synced. */
 export const GARMIN_ZONES_KEY = 'hogbucks.zones.garmin'
 /** The highest 10-second heart rate of each paid ride, newest last: [{ rideId, at, maxHr }]. Synced. */
 export const SEEN_KEY = 'hogbucks.seen'
@@ -40,21 +43,27 @@ export async function rememberSeen(rideId: string, at: number, hr: ArrayLike<num
   await db().kv.put({ key: SEEN_KEY, value: rows.slice(-400) })
 }
 
-/** The newest LTHR and max heart rate intervals.icu gave with an activity, or null. */
-async function intervalsNumbers(): Promise<HrNumbers | null> {
+/** The newest max heart rate intervals.icu gave with an activity, or null. */
+async function intervalsMax(): Promise<number | null> {
   const rows = await db().activities.where('source').equals('intervals').reverse().sortBy('startedAt')
-  const withNumbers = rows.find((a) => (a.icuLthr ?? null) !== null || (a.icuMaxHr ?? null) !== null)
-  return withNumbers ? { lthr: withNumbers.icuLthr ?? null, maxHr: withNumbers.icuMaxHr ?? null } : null
+  return rows.find((a) => (a.icuMaxHr ?? null) !== null)?.icuMaxHr ?? null
+}
+
+/** What the Garmin's FIT files said, as kept: its max and its own edges (a 2.3.0 device's copy has no edges). */
+function garminOf(v: unknown): ZoneInputs['garmin'] {
+  if (!v || typeof v !== 'object') return null
+  const o = v as { maxHr?: unknown; bottoms?: unknown }
+  return { maxHr: typeof o.maxHr === 'number' ? o.maxHr : null, bottoms: readBottoms(o.bottoms) }
 }
 
 /** Everything the zones can come from, now. */
 export async function zoneInputs(now = Date.now()): Promise<ZoneInputs> {
-  const [profile, garmin, icu, seen] = await Promise.all([currentProfile(now), kvGet<HrNumbers & { at?: number }>(GARMIN_ZONES_KEY), intervalsNumbers(), kvGet<SeenMax[]>(SEEN_KEY)])
+  const [profile, garmin, icuMax, seen] = await Promise.all([currentProfile(now), kvGet<unknown>(GARMIN_ZONES_KEY), intervalsMax(), kvGet<SeenMax[]>(SEEN_KEY)])
   return {
-    set: { lthr: profile?.lthr ?? null, maxHr: profile?.maxHr ?? null },
-    garmin: garmin ?? null,
-    intervals: icu,
+    garmin: garminOf(garmin),
+    setMax: profile?.maxHr ?? null,
     seen: seenMax(seen ?? [], now),
+    intervalsMax: icuMax,
     birthYear: profile?.birthYear ?? null,
     now,
   }
@@ -69,9 +78,12 @@ export async function payZonesNow(now = Date.now()): Promise<{ best: HrZones; pa
   return { best, pay }
 }
 
-/** Remembers the threshold and max heart rate a Garmin's own FIT file carried, when it's the newest. */
-export async function rememberGarminZones(z: { lthr: number | null; maxHr: number | null; at: number }): Promise<void> {
-  if (z.lthr === null && z.maxHr === null) return
+/**
+ * Remembers what a Garmin's own FIT file carried (its zones' edges, max and threshold), when it's the newest. The
+ * threshold stays in the record for 2.3.0 devices, which read their zones from it.
+ */
+export async function rememberGarminZones(z: { lthr: number | null; maxHr: number | null; bottoms: number[] | null; at: number }): Promise<void> {
+  if (z.lthr === null && z.maxHr === null && z.bottoms === null) return
   const prev = await kvGet<{ at?: number }>(GARMIN_ZONES_KEY)
   if (prev?.at && prev.at >= z.at) return
   await db().kv.put({ key: GARMIN_ZONES_KEY, value: z })
