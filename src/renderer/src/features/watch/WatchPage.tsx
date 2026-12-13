@@ -19,6 +19,7 @@ import { Segmented } from '../../ui/Segmented'
 import { FailsQuietly } from '../../ui/FailsQuietly'
 import { cn } from '../../ui/cn'
 import { formatDuration } from '../../ui/format'
+import { useNow } from '../../ui/useNow'
 import { realMapAllowed } from '../ride/ride-views'
 import { SafetyDialogs } from '../community/safety'
 import { Sticker } from '../community/crew/Sticker'
@@ -54,7 +55,8 @@ export function WatchPage() {
 
   const can3d = !!hello?.course && realMapAllowed(realMap, hello.course.id)
   const shown = can3d ? view : 'road'
-  const top = 10
+  // under the high five's note, which comes in at the top
+  const top = 56
   const bottom = layout ? castTopCss(layout) - 6 : 160
 
   return (
@@ -198,13 +200,20 @@ function HighFiveNote({ name }: { name: string }) {
   )
 }
 
-/** What's in the way of watching: still joining, closed, off, booted, ended, or a dropped link. */
+/** No tick from the rider for this long (they come every two seconds): their app has gone quiet. */
+const QUIET_MS = 20_000
+
+/** What's in the way of watching: still joining, closed, off, booted, ended, a dropped link, or a rider gone quiet. */
 function StatusCover({ name, userId }: { name: string; userId: string }) {
   const status = useWatchView((s) => s.status)
   const error = useWatchView((s) => s.error)
   const tick = useWatchView((s) => s.tick)
+  const tickAt = useWatchView((s) => s.tickAt)
   const open = useWatchView((s) => s.open)
-  if (status === 'watching' && tick) {
+  const now = useNow(5_000)
+  // the rider's app went quiet (closed, crashed, lost its connection): say so rather than show a frozen ride
+  const quiet = status === 'watching' && tick !== null && now - tickAt > QUIET_MS
+  if (status === 'watching' && tick && !quiet) {
     return open ? null : <span className="absolute bottom-3 left-3 rounded-lg bg-panel/85 px-2.5 py-1 text-xs text-ink-dim">{name} closed the ride to new watchers. You’re still in.</span>
   }
   const card = (title: string, line: string, action?: { label: string; onClick: () => void } | { label: string; to: 'profile' }) => (
@@ -225,6 +234,7 @@ function StatusCover({ name, userId }: { name: string; userId: string }) {
       </div>
     </div>
   )
+  if (quiet) return card(`No word from ${name}’s ride`, 'Their app may have closed or lost its connection. It picks up here if it comes back.')
   switch (status) {
     case 'booted':
       return card(`${name} booted you off the cloud`, 'No hard feelings. You can come back whenever you like.', { label: 'Watch again', onClick: watchAgain })

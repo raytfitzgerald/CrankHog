@@ -193,9 +193,19 @@ export function startWatchHost(opts: { simulated: boolean }): void {
       }
     }
   })
+  // a room an app never got to close (quit mid-ride, a crash, a Mac asleep on the trainer) shuts at the first sign-in
+  // after launch, unless a ride has started since; with watching off, it goes
+  let launched = false
+  const tidyUp = () => {
+    if (launched || !cloudStore.getState().status.signedIn) return
+    launched = true
+    if (!rideStore.getState().active) void watchOp({ op: 'reset', off: !allowed(opts.simulated) }).catch(() => undefined)
+  }
   cloudStore.subscribe((s, prev) => {
     if (s.status.signedIn !== prev.status.signedIn) check()
+    tidyUp()
   })
+  tidyUp()
   setInterval(() => {
     const now = Date.now()
     if (!on) return

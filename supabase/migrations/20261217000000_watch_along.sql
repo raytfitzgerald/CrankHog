@@ -279,7 +279,8 @@ begin
     raise exception 'not signed in' using errcode = '42501';
   end if;
   if not public.watch_guest(p_rider) then
-    raise exception 'You''re not watching that ride any more.' using errcode = '42501';
+    -- a refusal in words (the app takes 42501 for being signed out)
+    raise exception 'You''re not watching that ride any more.' using errcode = 'P0001';
   end if;
   if (b is null) = (e is null) then
     raise exception 'A cheer is words or an emote.' using errcode = '22023';

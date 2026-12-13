@@ -124,9 +124,9 @@ export function ExpandedRide({ view, views, onView, onClose }: { view: PanelView
             </BubbleFloor.Provider>
           </>
         )}
-        {/* how many are watching, and the door to anyone new: in the corner, fading with the controls (clear of the
-            map's credits button on the map and in 3D) */}
-        <div className={cn('absolute right-3 transition-opacity duration-500', road ? 'bottom-3' : 'bottom-12', idle ? 'pointer-events-none opacity-0' : 'pointer-events-auto')} data-testid="watch-door-slot">
+        {/* how many are watching, and the door to anyone new: in the corner, fading with the controls (over the Pixel
+            Road's place tag, and clear of the map's credits button on the map and in 3D) */}
+        <div className={cn('absolute bottom-12 right-3 transition-opacity duration-500', idle ? 'pointer-events-none opacity-0' : 'pointer-events-auto')} data-testid="watch-door-slot">
           <WatchDoor />
         </div>
       </div>

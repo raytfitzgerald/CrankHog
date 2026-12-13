@@ -35,7 +35,7 @@ export interface WatchViewState extends SkyState {
   error: string | null
   hello: WatchHello | null
   tick: WatchTick | null
-  /** When the tick came, by this page's clock (performance.now()). */
+  /** When the tick came, by this device's clock, ms. */
   tickAt: number
   /** The rider's avatar, once read. */
   riderAvatar: AvatarCard | null
@@ -137,7 +137,7 @@ function heard(h: WatchHeard): void {
   const now = Date.now()
   switch (sig.kind) {
     case 'tick':
-      set({ tick: sig.tick, tickAt: performance.now() })
+      set({ tick: sig.tick, tickAt: Date.now() })
       break
     case 'hello':
       for (const id of sig.hello.watchers) roster.here(id, true, now)

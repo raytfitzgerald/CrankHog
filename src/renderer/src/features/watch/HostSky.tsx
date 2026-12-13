@@ -43,7 +43,8 @@ export function MapHostSky({ labels, layered }: { labels: boolean; layered: bool
     watch.observe(el)
     return () => watch.disconnect()
   }, [])
-  const scale = Math.max(1.5, Math.min(3, Math.round((size.w / 480) * 2) / 2))
+  // a cloud a little over a fifth of the picture's height, in half steps: small in the ride screen's panel, bigger filling a window
+  const scale = Math.max(1, Math.min(3, Math.round(Math.min(size.w / 480, size.h / 210) * 2) / 2))
   const top = Math.max(8, (floor?.current ?? 0) + 8)
   return (
     <div ref={box} className="pointer-events-none absolute inset-0">

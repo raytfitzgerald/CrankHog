@@ -16,6 +16,8 @@ export type WatchOp =
   | { op: 'signal'; signal: RiderSignal }
   /** The rider stops listening to their room (the ride ended). */
   | { op: 'leaveRoom' }
+  /** At launch with no ride on: a room left open by an app that never got to close it (a crash, a Mac asleep) shuts; `off` takes it away. */
+  | { op: 'reset'; off: boolean }
   /** Joins a friend's room. */
   | { op: 'join'; rider: string }
   /** Still here (about every 30 s), or gone. */
@@ -60,10 +62,11 @@ class RoomLink {
       }
     })
   }
-  send(s: RiderSignal): void {
+  /** Sends into the room (the rider's only); resolves once it's gone, or at once while the room isn't joined. */
+  async send(s: RiderSignal): Promise<void> {
     if (!this.live) return
     const { event, payload } = signalWire(s)
-    void this.channel.send({ type: 'broadcast', event, payload })
+    await this.channel.send({ type: 'broadcast', event, payload }).catch(() => undefined)
   }
   async close(): Promise<void> {
     this.live = false
@@ -127,7 +130,7 @@ export class WatchSessions {
           const old = this.room
           this.room = null
           // the old room's watchers are told to join again (someone was blocked, and they can't follow)
-          if (old && topic) old.send({ kind: 'moved' })
+          if (old && topic) await old.send({ kind: 'moved' })
           await old?.close()
           if (topic) {
             this.room = await this.api().listen(
@@ -140,13 +143,13 @@ export class WatchSessions {
         return { topic }
       }
       case 'signal':
-        this.room?.send(op.signal)
+        void this.room?.send(op.signal)
         return {}
       case 'leaveRoom': {
         const old = this.room
         this.room = null
         if (old) {
-          old.send({ kind: 'end' })
+          await old.send({ kind: 'end' })
           await old.close()
           // the ride is over: nobody new finds the room, and friends no longer see a ride to watch
           await this.api()
@@ -155,6 +158,9 @@ export class WatchSessions {
         }
         return {}
       }
+      case 'reset':
+        if (!this.room) await this.api().setRoom(op.off ? null : false, false)
+        return {}
       case 'join': {
         if (this.seat?.rider !== op.rider) await this.leaveSeat()
         const { topic, refused } = await this.api().join(op.rider)

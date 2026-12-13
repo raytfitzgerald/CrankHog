@@ -269,7 +269,7 @@ function HostMenu({ watcher, cheer, host, onDone }: { watcher: SkyWatcher; cheer
   }, [sent])
   const rider = { userId: watcher.id, name: watcher.name }
   return (
-    <div className="absolute left-1/2 top-full z-10 flex -translate-x-1/2 flex-col items-center gap-6 pt-5" data-testid="watch-host-menu">
+    <div className="absolute left-1/2 top-full z-10 flex -translate-x-1/2 flex-col items-center gap-8 pt-5" data-testid="watch-host-menu">
       <button
         type="button"
         onClick={() => {

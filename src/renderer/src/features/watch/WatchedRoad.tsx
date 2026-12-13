@@ -113,7 +113,7 @@ export function WatchedRoad({ look, onLayout }: { look: Look; onLayout?: (l: Pix
         night = clockNight()
         nightAt = now
       }
-      const ageS = (now - s.tickAt) / 1000
+      const ageS = (Date.now() - s.tickAt) / 1000
       const target = carriedM(tick, ageS)
       const moving = tick.state === 'riding' && (tick.v ?? 0) > 0
       if (!reduced) {

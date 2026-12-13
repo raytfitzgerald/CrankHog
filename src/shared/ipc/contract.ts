@@ -436,6 +436,7 @@ export const WatchOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('room'), open: z.boolean().nullable(), fresh: z.boolean() }),
   z.object({ op: z.literal('signal'), signal: RiderSignalSchema }),
   z.object({ op: z.literal('leaveRoom') }),
+  z.object({ op: z.literal('reset'), off: z.boolean() }),
   z.object({ op: z.literal('join'), rider: Uuid }),
   z.object({ op: z.literal('here'), on: z.boolean() }),
   z.object({
