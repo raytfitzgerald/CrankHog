@@ -22,6 +22,7 @@ import { disposeTree } from './dispose'
 import type { RiderRig } from './rider-rig'
 import { canvasTex, hash, mat, mesh, Particles, rod, soft, sphere, TAU } from './wardrobe/extras-3d/kit'
 import { clamp01, Coins, easeInOut, pocket, Q1, smooth, T1, T2, T3, UP, v, window01, type MomentsFrame, type Prop, type Road } from './moments-kit'
+import { BoarProps } from './boars-3d'
 import { DareProps } from './dares-3d'
 
 export type { MomentsFrame } from './moments-kit'
@@ -723,6 +724,7 @@ export class Moments3D {
   /** The watchers' storm darkening the road ahead: the fog's banks again, in storm grey. */
   private readonly gloom: FogBanks
   private readonly dares: DareProps
+  private readonly boars: BoarProps
   private readonly road: Road
   private front = 0.6
   /** The bike's fishtail this frame, radians: a yaw and a roll for the layer to turn the rider by. */
@@ -731,6 +733,8 @@ export class Moments3D {
   fog = 0
   /** How dark the watchers' storm makes the scene this frame, 0 to 1 (the layer dims its light by it). */
   dim = 0
+  /** How far the Hogfather's strides shake the ground this frame, m (0 under Reduce Motion and for every other boar). */
+  shake = 0
   /** Where the road just ahead is, m along the bike: where a dropped peel lands (the sky aims there). */
   aheadZ = 1.2
 
@@ -740,6 +744,7 @@ export class Moments3D {
     this.banks = new FogBanks(this.world)
     this.gloom = new FogBanks(this.world, STORM_COLOUR)
     this.dares = new DareProps(this.road)
+    this.boars = new BoarProps(this.road)
   }
 
   /** Under the rider: where they are, facing the way they ride, up or down the road's grade (never their lean). */
@@ -784,6 +789,7 @@ export class Moments3D {
       }
     this.dares.update(f)
     this.dim = this.dares.dim
+    this.shake = this.boars.shake
     this.fog = fogAmount(f.list, f.now, f.still)
     this.light.update(f, this.fog, lightOn(f.list, f.now))
   }
@@ -808,6 +814,16 @@ export class Moments3D {
         return new DiscoProp(this.road)
       case 'swap':
         return new PuffProp(this.road)
+      // the boar chases, their ends and the bacon decoy (boars-3d.ts)
+      case 'piglet':
+      case 'wildboar':
+      case 'razorback':
+      case 'hogfather':
+      case 'stampede':
+      case 'escaped':
+      case 'caught':
+      case 'decoy':
+        return this.boars.make(m)
       // the dares' (dares-3d.ts); the rest are the sky's (the arrival, the clouds waving back, the heart), the rig's (the
       // wave, the reactions) and the look's (the mustache)
       default:
@@ -828,6 +844,7 @@ export class Moments3D {
     this.banks.dispose()
     this.gloom.dispose()
     this.dares.dispose()
+    this.boars.dispose()
     this.follow.removeFromParent()
     this.world.removeFromParent()
     disposeTree(this.follow)

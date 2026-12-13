@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Eye, Hand, Heart, Shield, X, Zap } from 'lucide-react'
+import { Eye, Hand, Heart, PawPrint, Shield, X, Zap } from 'lucide-react'
+import { boarLabel, isChaseItem, SHIFT_DOWN } from '@core/hogbucks/boars'
 import { itemName, SHIELD_WORDS, shieldWayOut } from '@core/hogbucks/dares'
 import { watchingWords } from '@core/hogbucks/arrivals'
 import { endDareNow, noteShown, toggleShields, useWatchHost, waveNow } from '../../community/watch-host'
@@ -91,38 +92,53 @@ function DareBanner({ view, solid, compact }: { view: DareView; solid: boolean; 
   }, [])
   const name = useNameOf(live.entry.from)
   const who = live.entry.from ? name : 'the crowd'
-  const what = `${live.entry.double ? 'Double ' : ''}${itemName(live.entry.item).toLowerCase()}`
+  // a chase names its boar: "Gary the wild boar from Dana in 3"
+  const chase = isChaseItem(live.entry.item)
+  const tag = live.entry.boar ?? null
+  const what = chase && tag ? `${live.entry.double ? 'Double dare: ' : ''}${boarLabel(tag)}` : `${live.entry.double ? 'Double ' : ''}${itemName(live.entry.item).toLowerCase()}`
   const left = Math.max(0, Math.ceil(((live.phase === 'offer' ? live.at + 10_000 : live.phase === 'warn' ? live.effortAt : live.endAt) - now) / 1000))
   const words =
     live.phase === 'offer'
       ? `${who} double dares you: ${itemName(live.entry.item).toLowerCase()}. Wave to take it`
       : live.phase === 'warn'
-        ? `${what.charAt(0).toUpperCase()}${what.slice(1)} from ${who} in ${left}. ${shieldWayOut(touch)}`
+        ? `${what.charAt(0).toUpperCase()}${what.slice(1)} from ${who} in ${left}. ${chase && live.control === 'erg' ? `${SHIFT_DOWN} ` : ''}${shieldWayOut(touch)}`
         : live.entry.item === 'counter-storm' && live.bolt === null
           ? 'Thunderstorm: the next bolt is coming'
           : live.words
   const st = live.state
+  const gap = live.chase ?? null
+  // behind on a dare, or a boar close (its red, latched in the judge so it never flickers)
+  const bad = gap ? gap.red : !!st && !st.ok
   return (
     <div
-      className={cn('flex flex-wrap items-center gap-3 rounded-2xl border font-medium', st && !st.ok ? 'border-bad/50 bg-bad/10' : 'border-accent/40 bg-accent/10', compact ? 'px-4 py-1.5 text-sm' : 'px-5 py-2.5 text-base')}
+      className={cn('flex flex-wrap items-center gap-3 rounded-2xl border font-medium', bad ? 'border-bad/50 bg-bad/10' : 'border-accent/40 bg-accent/10', compact ? 'px-4 py-1.5 text-sm' : 'px-5 py-2.5 text-base')}
       style={solid ? SOLID : undefined}
       role="status"
       aria-live="polite"
       data-testid="dare-banner"
     >
-      <Zap className={cn('shrink-0 text-accent', compact ? 'size-4' : 'size-5')} aria-hidden />
+      {chase ? <PawPrint className={cn('shrink-0 text-accent', compact ? 'size-4' : 'size-5')} aria-hidden /> : <Zap className={cn('shrink-0 text-accent', compact ? 'size-4' : 'size-5')} aria-hidden />}
       <span className="min-w-0 flex-1">
         {words}
         {live.phase === 'effort' && (
           <span className="text-ink-dim">
             {' '}
-            · {left} s{st?.avgW != null && live.entry.item !== 'dare-mosquito' ? ` · ${st.avgW} W` : ''}
-            {st && !st.ok ? ' · behind' : ''}
+            · {left} s{!chase && st?.avgW != null && live.entry.item !== 'dare-mosquito' ? ` · ${st.avgW} W` : ''}
+            {!chase && st && !st.ok ? ' · behind' : ''}
           </span>
         )}
         {view.line.length > 0 && <span className="text-ink-dim"> · then {view.line.map((x) => itemName(x.item).toLowerCase()).join(', ')}</span>}
       </span>
-      {live.phase === 'effort' && st && (
+      {live.phase === 'effort' && gap && (
+        // the gap bar: how far back the boar is (full: the start's 30 m or more; empty: at the back wheel)
+        <span className="flex shrink-0 items-center gap-1.5 text-xs text-ink-dim" data-testid="chase-gap">
+          Gap
+          <span className="h-1.5 w-24 overflow-hidden rounded-full bg-panel-3" role="meter" aria-label="How far back the boar is" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(gap.gap * 100)}>
+            <span className={cn('block h-full', gap.red ? 'bg-bad' : 'bg-accent')} style={{ width: `${Math.round(gap.gap * 100)}%` }} />
+          </span>
+        </span>
+      )}
+      {live.phase === 'effort' && st && !gap && (
         <span className="h-1.5 w-20 overflow-hidden rounded-full bg-panel-3" aria-hidden>
           <span className={cn('block h-full', st.ok ? 'bg-accent' : 'bg-bad')} style={{ width: `${Math.round(st.u * 100)}%` }} />
         </span>

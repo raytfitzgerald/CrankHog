@@ -2,6 +2,8 @@
 import { coachVoice } from '@core/coach'
 import { athleteContext, CONTEXT_BUDGET, type ContextHogbucks, type ContextPlanned, type ContextProgression, type ContextRecovery, type ContextWorkout } from '@core/ai/athlete-context'
 import { isLineItem, itemName } from '@core/hogbucks/dares'
+import { boarLabel, isChaseItem } from '@core/hogbucks/boars'
+import { communityStore } from '../community/runtime'
 import type { AiMessage, AiToolCall } from '@core/ai/types'
 import type { FitnessFacts } from '@core/metrics'
 import { dailyLoad } from '@core/sport/daily-load'
@@ -174,12 +176,30 @@ async function hogbucksContext(now: number): Promise<ContextHogbucks | null> {
     if (!me) return null
     const start = new Date(now)
     start.setHours(0, 0, 0, 0)
-    const dares = await hogbucksCloud.daresMine(start.getTime()).catch(() => [])
+    const [dares, chases, counts] = await Promise.all([
+      hogbucksCloud.daresMine(start.getTime()).catch(() => []),
+      // the day's boar chases by name ("Gary the razorback", escaped or caught), and the trophies so far
+      hogbucksCloud.boarsMine(start.getTime()).catch(() => []),
+      (() => {
+        const self = communityStore.getState().profile?.userId
+        return self ? hogbucksCloud.boarCounts(self).catch(() => null) : Promise.resolve(null)
+      })(),
+    ])
+    const boarOf = new Map(chases.map((c) => [c.id, c]))
     return {
       balance: me.balance,
       earned: me.earned,
       held: me.held ?? 0,
-      dares: dares.map((d) => ({ at: d.at, as: d.role, dare: isLineItem(d.item) ? itemName(d.item) : d.item, double: d.double, outcome: d.status, won: d.won })),
+      dares: dares.map((d) => {
+        const c = boarOf.get(d.id)
+        if (c && isChaseItem(d.item)) {
+          const tag = c.boar ?? c.herd[0] ?? null
+          const dare = d.item === 'boar-stampede' ? 'a stampede of boars' : tag ? `${boarLabel(tag)} (a boar chase)` : 'a boar chase'
+          return { at: d.at, as: d.role, dare, double: d.double, outcome: d.status === 'passed' ? 'escaped' : d.status === 'failed' ? 'caught' : d.status, won: d.won }
+        }
+        return { at: d.at, as: d.role, dare: isLineItem(d.item) ? itemName(d.item) : d.item, double: d.double, outcome: d.status, won: d.won }
+      }),
+      ...(counts ? { boars: { escaped: counts.escaped, caught: counts.caught } } : {}),
     }
   } catch {
     return null

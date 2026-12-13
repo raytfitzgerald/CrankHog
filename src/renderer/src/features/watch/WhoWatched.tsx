@@ -1,5 +1,6 @@
 import { Eye } from 'lucide-react'
 import { trayItem } from '@core/hogbucks/tray'
+import { boarLabel, chaseSize, isChaseItem, SIZE_WORDS, STAMPEDE_ID } from '@core/hogbucks/boars'
 import { isLineItem, itemName } from '@core/hogbucks/dares'
 import { daresNet, tipsIn, useRecap, type WatchRecap } from '../../hogbucks/watch-recap'
 import { HogAmount } from '../hogbucks/HogCoin'
@@ -56,7 +57,14 @@ function daredBy(r: WatchRecap, id: string): string {
   const mine = (r.dares ?? []).filter((d) => d.from === id && d.outcome !== 'void' && d.outcome !== 'expired')
   if (mine.length === 0) return ''
   const how = (o: string) => (o === 'passed' ? 'you beat it' : o === 'failed' ? 'it beat you' : o === 'reflected' ? 'your rod sent it back' : o === 'blocked' ? 'your umbrella blocked it' : o === 'declined' ? 'not taken' : '')
+  // a chase: the boar by name, "Gary the razorback (you escaped)"
+  const chase = (o: string) => (o === 'passed' ? 'you escaped' : o === 'failed' ? 'it caught you' : o === 'decoyed' || o === 'blocked' ? 'your bacon decoy sent it off' : o === 'declined' ? 'not taken' : '')
   const parts = mine.map((d) => {
+    if (isChaseItem(d.item)) {
+      const c = chase(d.outcome)
+      const who = d.item === STAMPEDE_ID ? 'a stampede' : d.boar ? boarLabel(d.boar) : `a ${SIZE_WORDS[chaseSize(d.item)]}`
+      return `${who}${c ? ` (${c})` : ''}`
+    }
     const name = isLineItem(d.item) ? itemName(d.item).toLowerCase() : 'a dare'
     const h = how(d.outcome)
     return d.item === 'gift-tailwind' ? 'a tailwind' : `${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}${h ? ` (${h})` : ''}`

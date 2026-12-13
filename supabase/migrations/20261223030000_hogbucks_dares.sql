@@ -1046,7 +1046,8 @@ begin
     count(*) filter (where x.status in ('passed', 'reflected')),
     count(*) filter (where x.status = 'failed')
     into bolts, passed, failed
-    from public.hogbucks_dares x where x.rider = me and x.room = r and x.item <> 'gift-tailwind';
+    -- (boar chases make their own highlight, *_hogbucks_boars.sql hogbucks_boar_wire: never counted twice)
+    from public.hogbucks_dares x where x.rider = me and x.room = r and x.item <> 'gift-tailwind' and x.item not like 'boar-%';
   if bolts >= 2 or passed >= 3 or (passed + failed >= 3 and failed > passed) then
     for c in select m.crew_id from public.crew_members m where m.user_id = me and m.status = 'member' loop
       perform public.crew_line(c.crew_id, me, 'dares', jsonb_build_object('room', r, 'bolts', bolts, 'passed', passed, 'failed', failed));

@@ -6,9 +6,11 @@
 // ship; at the beeps' volume, and only while the beeps are on (the rider's
 // one switch for the app's own sounds). Dares (core/hogbucks/dares.ts) add
 // the countdown's three ticks and its go, a bolt's crack, the mosquitoes'
-// buzz, a camera's click, and a low tone for a dare lost.
+// buzz, a camera's click, and a low tone for a dare lost. Boar chases add a
+// snort from the hedge (a piglet's squeal), the Hogfather's own few bars, and
+// a heartbeat once a second while a boar is close.
 
-export type WatchSound = 'chime' | 'clang' | 'squeak' | 'coins' | 'rumble' | 'tick' | 'go' | 'crack' | 'buzz' | 'click' | 'lost'
+export type WatchSound = 'chime' | 'clang' | 'squeak' | 'coins' | 'rumble' | 'tick' | 'go' | 'crack' | 'buzz' | 'click' | 'lost' | 'snort' | 'squeal' | 'theme' | 'heart'
 
 let ctx: AudioContext | null = null
 
@@ -75,6 +77,35 @@ const SOUNDS: Record<WatchSound, (ac: AudioContext, v: number) => void> = {
   lost: (ac, v) => {
     note(ac, { hz: 392, s: 0.25, gain: 0.16 * v, type: 'triangle' })
     note(ac, { hz: 294, s: 0.4, gain: 0.16 * v, type: 'triangle', at: 0.22 })
+  },
+  // a boar in the hedge: two low, rough snorts
+  snort: (ac, v) => {
+    note(ac, { hz: 140, to: 90, s: 0.18, gain: 0.18 * v, type: 'sawtooth' })
+    note(ac, { hz: 150, to: 85, s: 0.22, gain: 0.16 * v, type: 'sawtooth', at: 0.24 })
+  },
+  // a piglet's squeal: a quick rise and fall, short of shrill
+  squeal: (ac, v) => {
+    note(ac, { hz: 900, to: 1500, s: 0.18, gain: 0.08 * v, type: 'triangle' })
+    note(ac, { hz: 1400, to: 800, s: 0.22, gain: 0.07 * v, type: 'triangle', at: 0.16 })
+  },
+  // the Hogfather's theme: a slow, low minor line in the brass, a few bars for his entrance
+  theme: (ac, v) => {
+    const line: [number, number, number][] = [
+      [196, 0, 0.5],
+      [233, 0.5, 0.5],
+      [262, 1.0, 0.4],
+      [233, 1.4, 0.4],
+      [196, 1.8, 1.0],
+    ]
+    for (const [hz, at, s] of line) {
+      note(ac, { hz, s, gain: 0.12 * v, type: 'sawtooth', at })
+      note(ac, { hz: hz / 2, s, gain: 0.08 * v, type: 'triangle', at })
+    }
+  },
+  // the rider's heartbeat while a boar is close: lub-dub, soft and low
+  heart: (ac, v) => {
+    note(ac, { hz: 70, to: 50, s: 0.12, gain: 0.22 * v, type: 'sine' })
+    note(ac, { hz: 62, to: 45, s: 0.14, gain: 0.16 * v, type: 'sine', at: 0.16 })
   },
 }
 

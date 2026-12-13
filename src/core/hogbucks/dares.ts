@@ -17,12 +17,16 @@
 // seconds (a tailwind, a gift, for less), and never in an FTP test.
 
 import type { OverlayShape } from '../control/trainer-controller'
+import { BOARS, chaseEffortS, chaseMomentOf, chaseName, chaseOverlay, isChaseItem, paceWatts, STAMPEDE, STAMPEDE_ID, type ChaseItem } from './boars'
 import { MOSQUITO_RPM, PHASES, WARN_MS, type DareMoment, type MomentKind } from './moments'
 
 /** The dares on the tray: persisted keys (the database's price, dare and ledger rows), never renamed. */
 export type DareId = 'dare-bolt' | 'dare-headwind' | 'dare-wall' | 'dare-hitch' | 'dare-mosquito' | 'dare-paparazzi'
-/** Everything that runs through the dare line: the dares, the tailwind (a kind gift that changes the trainer) and the pooled storm. */
-export type LineItem = DareId | 'gift-tailwind' | 'counter-storm'
+/**
+ * Everything that runs through the dare line: the dares, the tailwind (a kind gift that changes the trainer), the pooled
+ * storm, and the boar chases (core/hogbucks/boars.ts: four boars and the pooled stampede).
+ */
+export type LineItem = DareId | 'gift-tailwind' | 'counter-storm' | ChaseItem
 /** The rider's counters, bought in the shop (core/hogbucks/shop.ts, the Dares shelf) and used up by the database. */
 export const ROD = 'counter-rod'
 export const UMBRELLA = 'counter-umbrella'
@@ -94,6 +98,7 @@ export const STORM_BOLTS = 3
 
 /** The moment a line item plays as. */
 export function momentOfItem(item: LineItem): MomentKind {
+  if (isChaseItem(item)) return chaseMomentOf(item)
   if (item === 'gift-tailwind') return 'tailwind'
   if (item === 'counter-storm') return 'storm'
   return dareDef(item)!.moment
@@ -101,6 +106,7 @@ export function momentOfItem(item: LineItem): MomentKind {
 
 /** The forced effort a line item counts toward the dare budget, s: none for the tailwind. */
 export function forcedS(item: LineItem): number {
+  if (isChaseItem(item)) return chaseEffortS(item)
   if (item === 'gift-tailwind') return 0
   if (item === 'counter-storm') return STORM_BOLTS * 10
   return dareDef(item)?.effortS ?? 0
@@ -247,11 +253,26 @@ export interface FitContext {
   rickshaw: boolean
   /** An FTP test: no tailwind either (it would change the test). */
   ftpTest: boolean
+  /** The rider has a real FTP (false: the app's stand-in), for what's paced by it (ftpPaced). Left out: real. */
+  ftp?: boolean
+  /** The trainer takes Slope commands (false: ERG only), for a chase in ERG, which hands it to Slope. Left out: it does. */
+  sim?: boolean
 }
+
+/**
+ * Paced by the rider's FTP itself (a bolt's floor, a wall's 110 %, a storm's bolts, every boar's pace): with only the
+ * app's stand-in FTP they'd be paced wrong (a razorback at 140 % of a real 150 W), so they need a real one. The headwind
+ * and the hitch pace from the rider's own target or recent power, not the FTP.
+ */
+export const ftpPaced = (item: LineItem): boolean => isChaseItem(item) || item === 'dare-bolt' || item === 'dare-wall' || item === 'counter-storm'
+
+/** Whether a chase fits how the rider rides: any way with power and a real FTP, and in ERG only on a trainer that takes Slope. */
+export const chaseFits = (c: FitContext): boolean => c.control !== null && c.power && !c.ftpTest && c.ftp !== false && (c.control !== 'erg' || c.sim !== false)
 
 /** Whether a dare fits how the rider rides now. */
 export function dareFits(d: DareDef, c: FitContext): boolean {
   if (c.control === null || !d.fits.includes(c.control) || c.ftpTest) return false
+  if (c.ftp === false && ftpPaced(d.id)) return false
   if (d.id === 'dare-hitch' && c.rickshaw) return false
   if (d.judge === 'cadence') return c.cadence
   return c.power
@@ -261,7 +282,13 @@ export function dareFits(d: DareDef, c: FitContext): boolean {
 export function offerNow(c: FitContext): LineItem[] {
   const out: LineItem[] = DARES.filter((d) => d.ready && dareFits(d, c)).map((d) => d.id)
   if (c.control !== null && !c.ftpTest && TAILWIND.ready) out.push('gift-tailwind')
-  if (c.control !== null && c.power && !c.ftpTest && STORM.ready) out.push('counter-storm')
+  if (c.control !== null && c.power && !c.ftpTest && c.ftp !== false && STORM.ready) out.push('counter-storm')
+  // the boars: a chase is judged by power alone, so any way of riding with a power reading fits (with a real FTP, and in
+  // ERG only on a trainer that takes Slope)
+  if (chaseFits(c)) {
+    for (const b of BOARS) if (b.ready) out.push(b.id)
+    if (STAMPEDE.ready) out.push(STAMPEDE_ID)
+  }
   return out
 }
 
@@ -301,6 +328,8 @@ const IDENTITY: OverlayShape = { ergScale: 1, ergFloorW: 0, gradeAdd: 0, gradeFl
  */
 export function overlayOf(item: LineItem, control: RideControl, ftpW: number): OverlayShape | null {
   if (control === 'basic') return null
+  // a chase hands ERG to Slope for its first leg (the dare host lays each leg's itself)
+  if (isChaseItem(item)) return chaseOverlay(item, control, 0)
   switch (item) {
     case 'dare-bolt':
     case 'counter-storm':
@@ -323,6 +352,8 @@ export function overlayOf(item: LineItem, control: RideControl, ftpW: number): O
  * is one, or the half minute before (a free ride has no target). Null for the cadence and steadiness dares.
  */
 export function targetOf(item: LineItem, c: TargetContext): number | null {
+  // a chase: the watts the boar runs at as it starts (the banner follows its legs)
+  if (isChaseItem(item)) return paceWatts(item, 0, c.ftpW)
   const base = c.targetW ?? c.beforeW
   switch (item) {
     case 'dare-bolt':
@@ -343,6 +374,7 @@ export function targetOf(item: LineItem, c: TargetContext): number | null {
 
 /** What the rider sees to hold during a dare: watts, rpm, or "steady". */
 export function targetWords(item: LineItem, targetW: number | null): string {
+  if (isChaseItem(item)) return targetW === null ? 'Outrun it' : `Hold ${targetW} W`
   if (item === 'dare-mosquito') return `${MOSQUITO_RPM}+ rpm`
   if (item === 'dare-paparazzi') return 'Steady, within 5 %'
   if (item === 'gift-tailwind') return targetW === null ? 'Ease off' : `Ease off to ${targetW} W`
@@ -590,6 +622,7 @@ export class ReactWatch {
 
 /** The coach's countdown as a dare lands: "Bolt from Dana in 3… 2… 1." */
 export function warnWords(item: LineItem, name: string, double: boolean): string {
+  if (isChaseItem(item)) return item === STAMPEDE_ID ? 'A stampede, from the crowd, in 3… 2… 1.' : `${double ? 'A double dare: a ' : 'A '}${chaseName(item).replace(/^The /, '').toLowerCase()} from ${name} in 3… 2… 1.`
   const what = item === 'counter-storm' ? 'A thunderstorm' : item === 'gift-tailwind' ? 'A tailwind' : `${double ? 'Double ' : ''}${SHORT[item]}`
   const lower = double ? what.toLowerCase() : what
   return item === 'counter-storm' ? `${what} from the crowd in 3… 2… 1.` : `${double ? 'A ' + lower : what} from ${name} in 3… 2… 1.`
@@ -604,7 +637,7 @@ const SHORT: Readonly<Record<DareId, string>> = {
   'dare-paparazzi': 'Paparazzi',
 }
 
-export const isLineItem = (id: string): id is LineItem => isDareId(id) || id === 'gift-tailwind' || id === 'counter-storm'
+export const isLineItem = (id: string): id is LineItem => isDareId(id) || id === 'gift-tailwind' || id === 'counter-storm' || isChaseItem(id)
 
 /**
  * The way out of a dare that isn't a fail, said on its warning: shields up before it begins calls it off with every stake
@@ -613,7 +646,10 @@ export const isLineItem = (id: string): id is LineItem => isDareId(id) || id ===
 export const shieldWayOut = (touch: boolean): string => (touch ? 'Tap Shields to skip it' : 'Hold W for shields to skip it')
 
 /** A line item's name. */
-export const itemName = (item: LineItem): string => (item === 'gift-tailwind' ? TAILWIND.name : item === 'counter-storm' ? STORM.name : dareDef(item)!.name)
+export const itemName = (item: LineItem): string => (isChaseItem(item) ? chaseName(item) : item === 'gift-tailwind' ? TAILWIND.name : item === 'counter-storm' ? STORM.name : dareDef(item)!.name)
+
+/** A pooled item (the storm, the stampede): chipped into by many, so no cooldown or queue check on a chip-in. */
+export const isPooled = (item: LineItem): boolean => item === 'counter-storm' || item === STAMPEDE_ID
 
 /** The crew wire's highlight for a ride's dares, or null when there's nothing to tell: "Dana grounded three bolts." */
 export function wireLine(name: string, d: { boltsPassed: number; passed: number; failed: number }): string | null {
@@ -630,7 +666,7 @@ export function wireLine(name: string, d: { boltsPassed: number; passed: number;
 export interface DareAsk {
   name: string
   /** The rider's dares (core/community/watch.ts DareRoom); null from an app without them. */
-  room: { open: boolean; shield: ShieldReason | null; offer: readonly string[]; line: readonly unknown[]; mode?: string; staked?: boolean } | null
+  room: { open: boolean; shield: ShieldReason | null; offer: readonly string[]; line: readonly unknown[]; mode?: string; staked?: boolean; ftp?: boolean; sim?: boolean } | null
   /** The rider's Dares mode, as far as the hello says: false when gifts and pranks are off. */
   takes: boolean
   balance: number | null
@@ -656,10 +692,13 @@ export function dareProblem(item: LineItem, stake: number, a: DareAsk): string |
   if (!gift && a.room.staked === false) return `${a.name} can’t take staked dares yet. Gifts and pranks still land.`
   if (!gift && !a.room.open && !a.room.shield) return `Dares open once ${a.name} waves.`
   if (!gift && a.room.shield) return SHIELD_WORDS[a.room.shield].replace('Shields up', `${a.name}’s shields are up`).replace(' your ', ' their ')
+  // a stand-in FTP, or an ERG-only trainer for a chase: said, rather than "doesn't fit"
+  if (a.room.ftp === false && ftpPaced(item)) return `${a.name} hasn’t set an FTP yet, so nothing paced by it.`
+  if (a.room.sim === false && isChaseItem(item) && !a.room.offer.includes(item)) return `${a.name}’s trainer can’t take a chase in ERG.`
   if (!a.room.offer.includes(item)) return `That doesn’t fit how ${a.name} is riding right now.`
   if (a.now - a.joinedAt < GRACE_MS) return `Nobody dares in their first 20 seconds.`
-  if (item !== 'counter-storm' && a.now - a.daredAt < COOLDOWN_MS) return 'One every two minutes from each of you.'
-  if (item !== 'counter-storm' && a.room.line.length >= QUEUE_MAX + 1) return `${a.name}’s queue is full.`
+  if (!isPooled(item) && a.now - a.daredAt < COOLDOWN_MS) return 'One every two minutes from each of you.'
+  if (!isPooled(item) && a.room.line.length >= QUEUE_MAX + 1) return `${a.name}’s queue is full.`
   if (!gift && a.earned !== null && a.earned < DARE_SENDER_EARNED) return `Dares open once you’ve earned ${DARE_SENDER_EARNED.toLocaleString('en-US')} Hogbucks training.`
   if (a.owed > 0) return `You owe ${a.owed.toLocaleString('en-US')} from a deleted workout. Your next workouts pay it off first.`
   if (a.balance === null) return 'Finding your piggy bank…'

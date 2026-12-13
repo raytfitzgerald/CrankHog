@@ -25,7 +25,7 @@ export const TITLES: readonly Title[] = [
  * Titles that can only be earned, never bought. The database grants each the moment its own counts reach it (a price row
  * never for sale, owned once earned) and it's worn like any title (hogbucks_wear): Arsonist at 10,000 burned in all
  * (*_hogbucks_social.sql, worn from the burn pile), Boar Whisperer at 25 boars escaped and Lightning Rod at 10 bolts
- * grounded (the boars piece). Ids are persisted keys.
+ * grounded (*_hogbucks_boars.sql, worn from the tusk trophies). Ids are persisted keys.
  */
 export const EARNED_TITLES: readonly (Title & { earnedBy: string })[] = [
   { id: 'title-whisperer', text: 'Boar Whisperer', earnedBy: 'Escape 25 boars.' },

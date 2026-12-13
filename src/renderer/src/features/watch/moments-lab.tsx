@@ -3,7 +3,8 @@ import { createRoot } from 'react-dom/client'
 import { useShallow } from 'zustand/react/shallow'
 import type { AvatarCard } from '@core/avatar/card'
 import { cardLook } from '@core/avatar/card'
-import { endMoment, momentMs, STORM_STRIKES, type DareMoment, type Moment, type MomentKind } from '@core/hogbucks/moments'
+import { endMoment, momentMs, STORM_STRIKES, WARN_MS, type DareMoment, type Moment, type MomentKind } from '@core/hogbucks/moments'
+import { BOAR_NAMES, ChaseTrack, GAP_START_M, type BoarSize, type BoarTag, type ChaseMoment } from '@core/hogbucks/boars'
 import { entranceOf, rideOf } from '@core/hogbucks/sky'
 import type { PixelLayout } from '@core/pixel-road'
 import { castTopCss } from '@core/pixel-road'
@@ -40,6 +41,11 @@ import { Watched3d } from './WatchPage'
 // up; `lab.dare('bolt', 'fail', { double: true })`, `lab.endDare()` cuts the
 // newest one short; `lab.fire('bolt', DANA, { at: Date.now() - 3_200 })`
 // starts one part way through, for screenshots.
+// The boars too: `lab.chase('wildboar', 'caught')` plays a chase whose gap closes
+// (or opens, escaped) on a made-up track, then its end; `lab.chase('hogfather',
+// 'escaped', { sibling: true })` brings a bigger sibling, `lab.chase('stampede')`
+// three or four at once, `lab.fire('decoy', DANA, { boar })` a bacon decoy, and
+// `lab.chase('razorback', 'escaped', { gap: 0.2 })` holds the gap still at a share.
 
 const params = new URLSearchParams(location.search)
 const now = () => Date.now()
@@ -160,6 +166,35 @@ const lab = {
   storm() {
     return lab.fire('storm', DANA, { from: null, crowd: [DANA, THEO], strikes: STORM_STRIKES })
   },
+  /**
+   * A boar chase from Dana (the stampede from the crowd): the hedge and the burst, then a made-up gap, closing to a catch
+   * or opening to an escape (or held at `gap`, a share), then its end and, caught, the collector.
+   */
+  chase(kind: ChaseMoment = 'wildboar', outcome: 'escaped' | 'caught' = 'escaped', opts: { sibling?: boolean; gap?: number; at?: number } = {}) {
+    const size: BoarSize = kind === 'piglet' ? 'piglet' : kind === 'razorback' ? 'razorback' : kind === 'hogfather' ? 'hogfather' : 'wild'
+    const [name, sib, rel] = BOAR_NAMES[size][seq % BOAR_NAMES[size].length]!
+    const boar: BoarTag = opts.sibling ? { size, name: sib, of: name, rel } : { size, name }
+    const herd: BoarTag[] | undefined = kind === 'stampede' ? [{ size: 'wild', name: 'Gary' }, { size: 'razorback', name: 'Spike' }, { size: 'piglet', name: 'Kevin' }, { size: 'piglet', name: 'Pippa' }] : undefined
+    const track = new ChaseTrack(260)
+    const start = opts.at ?? now()
+    const m = lab.fire(kind, kind === 'stampede' ? (null as unknown as string) : DANA, { at: start, track, ...(herd ? { herd } : { boar }) })
+    const len = momentMs(kind) - WARN_MS
+    const cut = outcome === 'caught' && opts.gap === undefined ? len * 0.55 : len
+    const tick = setInterval(() => {
+      const t = now() - start - WARN_MS
+      if (t < 0) return
+      const u = Math.min(1, t / cut)
+      const share = opts.gap ?? (outcome === 'caught' ? 1 - u : 1 - 0.5 * Math.sin(u * Math.PI) + 0.1 * u)
+      track.push(now(), share * GAP_START_M)
+      if (t >= cut) {
+        clearInterval(tick)
+        both((st) => ({ moments: endMoment(st.moments, m.id, now()) as Moment[] }))
+        lab.fire(outcome, DANA, { ...(herd ? { herd } : { boar }), track })
+        if (outcome === 'caught') later(() => lab.fire('collector', DANA, { amount: 100 }), 3_000)
+      }
+    }, 250)
+    return m
+  },
   /** The newest dare cut short (the rider ended it, or a safety stop). */
   endDare() {
     const last = [...watchHostStore.getState().moments].reverse().find((m) => ['bolt', 'headwind', 'wall', 'hitch', 'mosquito', 'paparazzi', 'storm'].includes(m.kind))
@@ -209,6 +244,22 @@ function DareButtons() {
       </button>
       <button type="button" className={b} onClick={() => lab.fire('thumbs', null as unknown as string)}>
         thumbs up
+      </button>
+      {(['piglet', 'wildboar', 'razorback', 'hogfather', 'stampede'] as const).map((k) => (
+        <span key={k} className="inline-flex gap-1">
+          <button type="button" className={b} onClick={() => lab.chase(k, 'escaped')} data-testid={`lab-${k}-escaped`}>
+            {k} escaped
+          </button>
+          <button type="button" className={b} onClick={() => lab.chase(k, 'caught')} data-testid={`lab-${k}-caught`}>
+            {k} caught
+          </button>
+        </span>
+      ))}
+      <button type="button" className={b} onClick={() => lab.chase('wildboar', 'escaped', { sibling: true })}>
+        sibling
+      </button>
+      <button type="button" className={b} onClick={() => lab.fire('decoy', DANA, { boar: { size: 'wild', name: 'Gary' } })}>
+        bacon decoy
       </button>
       <button type="button" className={b} onClick={() => lab.endDare()}>
         end the dare

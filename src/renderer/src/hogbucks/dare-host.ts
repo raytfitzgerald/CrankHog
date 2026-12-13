@@ -15,10 +15,21 @@
 // room, so it refuses dares up front in words. Safety wins: distress, a safety
 // line, a pause or a stop calls the dare off with every stake back; ending it
 // (the End dare button) or the ride fails it.
+//
+// A boar chase (core/hogbucks/boars.ts) is one more kind on the same line,
+// under every guard the dares have: the hedge rustles through the warning,
+// then the gap is judged from power (ChaseJudge) and fed to the moment's
+// track (and the room, once a second) for the drawers; in ERG each leg hands
+// the trainer to Slope with an overlay that ends by itself at the leg's end.
+// Caught is a fail the moment the gap closes; escaped is a pass at the end.
+// The heartbeat plays while it's close, and the chase's sounds and lines keep
+// quiet whenever the coach must be heard (`quiet`).
 import type { DareRoom } from '@core/community/watch'
+import { SHIFT_DOWN, boarLabel, chaseCheer, chaseTrend, type ChaseTrend, chaseOverlay, chaseRoast, chaseWarnWords, chaseWords, ChaseJudge, ChaseTrack, isChaseItem, legAt, legEndS, OVERLAY_SPARE_MS, STAMPEDE_ID, type BoarTag, type ChaseItem, type ChaseState } from '@core/hogbucks/boars'
 import { scaledErgTarget, type OverlayShape, type TrainerController } from '@core/control/trainer-controller'
 import type { RideSession } from '@core/ride/session'
 import {
+  chaseFits,
   controlOf,
   deliberateWave,
   fitsStep,
@@ -72,6 +83,9 @@ export interface LineEntry {
   /** The day's cap on dare winnings is reached: it plays, the stakes go back. */
   capped: boolean
   heardAt: number
+  /** A chase's boar as the database picked it (null: an older database's, drawn nameless), or a stampede's herd. */
+  boar?: BoarTag | null
+  herd?: BoarTag[]
 }
 
 /** The dare playing: offered (a double, waiting for a wave), warned of, or being ridden. */
@@ -101,6 +115,8 @@ export interface LiveDare {
   momentId: string
   held: boolean
   restarts: number
+  /** A chase being ridden: the gap, the boar's watts, red eyes (latched). */
+  chase?: ChaseState | null
 }
 
 /** What the ride screen shows of the rider's dares. */
@@ -111,6 +127,8 @@ export interface DareView {
   /** Dares land now: Anytime, or After I wave once they've waved this ride. */
   open: boolean
   pool: number
+  /** Hogbucks in the stampede's pool so far. */
+  herd?: number
 }
 
 export const NO_DARES: DareView = { line: [], live: null, shield: null, open: false, pool: 0 }
@@ -121,15 +139,29 @@ export interface DareHostDeps {
   setView(v: DareView): void
   addMoment(m: Moment): void
   endMoment(id: string, at: number): void
-  signal(s: { kind: 'dares'; dares: DareRoom } | { kind: 'dare'; id: string; item: string; from: string | null; double: boolean; phase: 'offer' | 'start' | 'pass' | 'fail' | 'void' | 'declined'; won?: number; crowd?: string[] }): void
+  signal(
+    s:
+      | { kind: 'dares'; dares: DareRoom }
+      | { kind: 'dare'; id: string; item: string; from: string | null; double: boolean; phase: 'offer' | 'start' | 'pass' | 'fail' | 'void' | 'declined'; won?: number; crowd?: string[]; boar?: BoarTag | null; herd?: BoarTag[] }
+      | { kind: 'chase'; id: string; gap?: number; trend?: ChaseTrend },
+  ): void
   sound(s: WatchSound): void
   speak(text: string): void
   note(text: string): void
   nameOf(id: string): string
   /** Runs `fn` in turn with the room's own ops (the gate is said for the room as it is). */
   chain(fn: () => Promise<unknown>): void
-  /** A dare ended: for the recap. */
-  ended(d: { id: string; from: string | null; item: LineItem; outcome: string; won: number; capped: boolean }): void
+  /** A dare ended: for the recap (a chase's boar too). */
+  ended(d: { id: string; from: string | null; item: LineItem; outcome: string; won: number; capped: boolean; boar?: BoarTag | null }): void
+  /**
+   * Whether the app should keep quiet over the ride now (the coach muted, the distress window, a safety line in the last
+   * 12 s): a chase's sounds and lines wait, and its words only show. Left out (tests), never quiet.
+   */
+  quiet?(): boolean
+  /** A line shown in the banner without the coach saying it (while quiet). */
+  show?(text: string): void
+  /** The rider shares their power with watchers (left out: yes); without it a chase's gap goes only as how it's going. */
+  sharesPower?(): boolean
   /** A workout cue or a safety line holds the banner: a dare's warning waits (it must be seen for its whole three seconds). */
   bannerHeld(): boolean
 }
@@ -175,9 +207,20 @@ export class DareHost {
   private roomKey = ''
   private viewKey = ''
   private pool = 0
+  private herdPool = 0
   private beforeW: number[] = []
   private ticks = new Set<number>()
   private ok = { shown: true, raw: true, since: 0 }
+  /** A chase being ridden: its judge, the track its moment is drawn from, its leg, and the heartbeat's and the room's last. */
+  private chase: ChaseJudge | null = null
+  private track: ChaseTrack | null = null
+  private leg = -1
+  private beatAt = 0
+  private toldGapAt = 0
+  private toldGap = 30
+  /** A real FTP, and a trainer that takes Slope, as of the last tick (the room hears both, for the tray's words). */
+  private ftpOk = true
+  private simOk = true
 
   constructor(private readonly deps: DareHostDeps) {}
 
@@ -200,14 +243,18 @@ export class DareHost {
     this.roomKey = ''
     this.viewKey = ''
     this.pool = 0
+    this.herdPool = 0
     this.beforeW = []
+    this.chase = null
+    this.track = null
+    this.leg = -1
     this.deps.setView(NO_DARES)
   }
 
   // From the room ---------------------------------------------------------------------------------------------------
 
   /** A dare the database held and passed into the stands. */
-  heardDare(d: { id: string; from: string | null; item: string; stake: number; double: boolean; counter: 'rod' | 'umbrella' | null; capped: boolean; crowd: string[] }, now: number): void {
+  heardDare(d: { id: string; from: string | null; item: string; stake: number; double: boolean; counter: 'rod' | 'umbrella' | 'decoy' | null; capped: boolean; crowd: string[]; boar?: BoarTag | null; herd?: BoarTag[] }, now: number): void {
     if (this.heard.has(d.id)) return
     this.heard.add(d.id)
     if (!isLineItem(d.item)) {
@@ -216,6 +263,16 @@ export class DareHost {
       return
     }
     const name = d.from ? this.deps.nameOf(d.from) : 'The crowd'
+    if (d.counter === 'decoy') {
+      // the rider's bacon decoy met the boar as it landed: off the road after the rasher, stakes back (settled already)
+      this.deps.addMoment({ id: `decoy:${d.id}`, kind: 'decoy', from: d.from, at: now, ...(d.boar ? { boar: d.boar } : {}) })
+      if (!this.deps.quiet?.()) this.deps.sound('coins')
+      this.tell(`Your bacon decoy sent ${d.boar ? boarLabel(d.boar) : `${name}’s boar`} off the road. Stakes back.`)
+      this.deps.signal({ kind: 'dare', id: d.id, item: d.item, from: d.from, double: d.double, phase: 'void', won: 0, ...(d.boar ? { boar: d.boar } : {}) })
+      this.deps.ended({ id: d.id, from: d.from, item: d.item, outcome: 'decoyed', won: 0, capped: d.capped, boar: d.boar ?? null })
+      this.refreshPiggy()
+      return
+    }
     if (d.counter) {
       // the rider's counter met it as it landed: the database has settled it already
       this.deps.addMoment({ id: `${d.counter}:${d.id}`, kind: d.counter, from: d.from, at: now })
@@ -228,13 +285,20 @@ export class DareHost {
       return
     }
     if (d.item === 'counter-storm') this.pool = 0
-    this.line.push({ id: d.id, item: d.item, from: d.from, stake: d.stake, double: d.double, crowd: d.crowd, capped: d.capped, heardAt: now })
+    if (d.item === STAMPEDE_ID) this.herdPool = 0
+    this.line.push({ id: d.id, item: d.item, from: d.from, stake: d.stake, double: d.double, crowd: d.crowd, capped: d.capped, heardAt: now, ...(isChaseItem(d.item) ? { boar: d.boar ?? null, herd: d.herd ?? [] } : {}) })
     this.publish()
   }
 
   /** A chip-in into the storm: the pool grows on everyone's tray. */
   heardStorm(pooled: number): void {
     this.pool = pooled
+    this.publish()
+  }
+
+  /** A chip-in into the stampede: the pool grows on everyone's tray. */
+  heardHerd(pooled: number): void {
+    this.herdPool = pooled
     this.publish()
   }
 
@@ -360,7 +424,10 @@ export class DareHost {
       power: power !== null || live.power3s !== null,
       cadence: cadence !== null,
     })
-    const fit = { control, power: power !== null || live.power3s !== null, cadence: cadence !== null, rickshaw: !hogIsOut(), ftpTest }
+    // a real FTP (never the app's stand-in) for what's paced by it, and a trainer that takes Slope for a chase in ERG
+    this.ftpOk = athlete.ftpDefault !== true
+    this.simOk = controller?.takesSim !== false
+    const fit = { control, power: power !== null || live.power3s !== null, cadence: cadence !== null, rickshaw: !hogIsOut(), ftpTest, ftp: this.ftpOk, sim: this.simOk }
     const reason = shieldNow({
       movingS: ride.snapshot?.movingS ?? 0,
       ftpTest,
@@ -439,8 +506,9 @@ export class DareHost {
       const next = this.line[0]!
       const gift = next.item === 'gift-tailwind'
       const def = dareDef(next.item)
-      const fits = gift || next.item === 'counter-storm' ? control !== null && !ftpTest : !!def && dareFits(def, fit)
-      if (!fits) {
+      const fits = gift || next.item === 'counter-storm' ? control !== null && !ftpTest && (gift || fit.ftp) : isChaseItem(next.item) ? chaseFits(fit) : !!def && dareFits(def, fit)
+      // one that can never fit the rider's budget now (it was lowered under it) is called off, never left blocking the line
+      if (!fits || forcedS(next.item) > w.dareBudgetS) {
         this.line.shift()
         this.callOff(next)
       } else if (
@@ -507,11 +575,18 @@ export class DareHost {
     const e = l.entry
     l.phase = e.item === 'gift-tailwind' ? 'effort' : 'warn'
     l.firstWarn = now
+    const chasing = isChaseItem(e.item)
+    this.track = chasing ? new ChaseTrack(260) : null
     this.playFrom(l, now)
     this.started.push({ id: e.id, at: now, s: forcedS(e.item) })
     const name = e.from ? this.deps.nameOf(e.from) : 'The crowd'
     if (e.item === 'gift-tailwind') this.deps.note(l.showOnly ? `A tailwind from ${name}.` : `A tailwind from ${name}. Ease off for 30 seconds.`)
-    else this.deps.speak(warnWords(e.item, name, e.double))
+    else if (chasing) {
+      // the boar's own sound from the hedge (a piglet squeals, the Hogfather has his theme), and the coach's countdown
+      if (!this.deps.quiet?.()) this.deps.sound(e.item === 'boar-piglet' ? 'squeal' : e.item === 'boar-father' ? 'theme' : 'snort')
+      // handing ERG to Slope: the gear they're in now is the one they'll push, so shift down first
+      this.say(`${chaseWarnWords(e.item as ChaseItem, e.boar ?? null, name, e.double)}${l.control === 'erg' && this.simOk ? ` ${SHIFT_DOWN}` : ''}`)
+    } else this.deps.speak(warnWords(e.item, name, e.double))
     if (e.item === 'gift-tailwind') this.startEffort(l, now)
     // the database won't have it (it expired, the network, its row still busy when asked again): it can't count, so it
     // stops here
@@ -549,10 +624,18 @@ export class DareHost {
     this.ticks.clear()
     if (l.restarts > 0) this.deps.endMoment(l.momentId, now)
     l.momentId = l.restarts > 0 ? `${e.id}#${l.restarts}` : e.id
-    this.deps.addMoment({ id: l.momentId, kind: momentOfItem(e.item), from: e.from, at: now, ...(e.double ? { double: true } : {}), ...(e.item === 'counter-storm' ? { strikes: STORM_STRIKES, crowd: e.crowd } : {}) })
-    this.deps.signal({ kind: 'dare', id: e.id, item: e.item, from: e.from, double: e.double, phase: 'start', ...(e.crowd.length ? { crowd: e.crowd } : {}) })
-    // a warning started over says its 3-2-1 again
-    if (l.restarts > 0 && e.item !== 'gift-tailwind') this.deps.speak(warnWords(e.item, e.from ? this.deps.nameOf(e.from) : 'The crowd', e.double))
+    // a chase's moment carries its boar and the track its gap is drawn from (a fresh one each time its warning starts)
+    const chasing = isChaseItem(e.item)
+    if (chasing && l.restarts > 0) this.track = new ChaseTrack(260)
+    const boarBits = chasing ? { ...(e.boar ? { boar: e.boar } : {}), ...(e.herd?.length ? { herd: e.herd } : {}), ...(this.track ? { track: this.track } : {}) } : {}
+    this.deps.addMoment({ id: l.momentId, kind: momentOfItem(e.item), from: e.from, at: now, ...(e.double ? { double: true } : {}), ...(e.item === 'counter-storm' ? { strikes: STORM_STRIKES, crowd: e.crowd } : {}), ...boarBits })
+    this.deps.signal({ kind: 'dare', id: e.id, item: e.item, from: e.from, double: e.double, phase: 'start', ...(e.crowd.length ? { crowd: e.crowd } : {}), ...(chasing && e.boar ? { boar: e.boar } : {}), ...(chasing && e.herd?.length ? { herd: e.herd } : {}) })
+    // a warning started over says its 3-2-1 again (a chase's with its boar)
+    if (l.restarts > 0 && e.item !== 'gift-tailwind') {
+      const who = e.from ? this.deps.nameOf(e.from) : 'The crowd'
+      if (chasing) this.say(chaseWarnWords(e.item as ChaseItem, e.boar ?? null, who, e.double))
+      else this.deps.speak(warnWords(e.item, who, e.double))
+    }
   }
 
   private startEffort(l: LiveDare, now: number, settling = false): void {
@@ -561,6 +644,16 @@ export class DareHost {
     l.phase = 'effort'
     this.ok = { shown: true, raw: true, since: now }
     const def = dareDef(l.entry.item)
+    if (isChaseItem(l.entry.item)) {
+      this.chase = new ChaseJudge(l.entry.item, this.ftp(), this.weight(), !!l.entry.boar?.of)
+      this.leg = -1
+      this.beatAt = 0
+      this.toldGapAt = 0
+      this.toldGap = 30
+      this.layLeg(l, now)
+      if (!this.deps.quiet?.()) this.deps.sound('go')
+      return
+    }
     if (l.entry.item !== 'counter-storm') {
       this.judge = new DareJudge(l.entry.item, l.control, l.targetW, def?.effortS ?? 30)
       if (!l.showOnly) this.overlay(overlayOf(l.entry.item, l.control, this.ftp()), Math.max(0, l.endAt - Date.now()) + OVERLAY_GIVE_MS)
@@ -602,7 +695,8 @@ export class DareHost {
       for (let k = 0; k < 3; k++)
         if (now - l.at >= k * 1000 && !this.ticks.has(k)) {
           this.ticks.add(k)
-          this.deps.sound('tick')
+          // (the countdown keeps quiet while the coach must be heard; the banner counts down either way)
+          if (!this.deps.quiet?.()) this.deps.sound('tick')
         }
       if (now >= l.effortAt) this.startEffort(l, now, settling)
       return
@@ -634,6 +728,38 @@ export class DareHost {
         l.state = this.steady(this.judge.state(t), now)
       } else l.state = null
       if (now >= l.endAt) this.finish('storm', now)
+      return
+    }
+    if (isChaseItem(l.entry.item) && this.chase) {
+      const t = (now - l.effortAt) / 1000
+      this.chase.push(t, power, cadence)
+      const st = this.chase.state(t)
+      l.chase = st
+      l.words = chaseWords(st.paceW, st.gapM, l.entry.boar ?? l.entry.herd?.[0] ?? null)
+      this.track?.push(now, st.gapM)
+      // the room hears the gap about once a second, for watchers' boars; without power shared, only how it's going (the
+      // gap against the boar's known pace would give the rider's effort away)
+      if (now - this.toldGapAt >= 1_000) {
+        this.toldGapAt = now
+        if (this.deps.sharesPower?.() !== false) this.deps.signal({ kind: 'chase', id: l.entry.id, gap: st.gapM })
+        else this.deps.signal({ kind: 'chase', id: l.entry.id, trend: chaseTrend(this.toldGap, st.gapM) })
+        this.toldGap = st.gapM
+      }
+      // close behind: the heartbeat, once a second (latched with the red eyes, so never a flicker)
+      if (st.red && now - this.beatAt >= 1_000 && !this.deps.quiet?.()) {
+        this.beatAt = now
+        this.deps.sound('heart')
+      }
+      this.layLeg(l, now)
+      if (this.chase.caught !== null) {
+        // caught, but on too few readings to say so: called off, never a loss
+        const v = this.chase.verdict()
+        return this.finish(v ?? 'void', now, v === null ? 'Too few readings to judge the chase by, so it’s off. Stakes back.' : undefined)
+      }
+      if (now >= l.endAt) {
+        const v = this.chase.verdict()
+        this.finish(v ?? 'void', now, v === null ? 'Too few readings to judge the chase by, so it’s off. Stakes back.' : undefined)
+      }
       return
     }
     const t = (now - l.effortAt) / 1000
@@ -678,6 +804,13 @@ export class DareHost {
     } else result = how === 'played' ? 'pass' : how
     this.judge = null
     this.bolts = []
+    const chasing = isChaseItem(e.item)
+    const tag = e.boar ?? e.herd?.[0] ?? null
+    // the boar's end starts from where it was (its track, kept on the end's moment)
+    const lastTrack = this.track
+    this.chase = null
+    this.track = null
+    this.leg = -1
     // a dare called off doesn't count toward the budget, as the database counts it
     if (how === 'void' || how === 'declined') this.started = this.started.filter((x) => x.id !== e.id)
     // the dare's own moment stops where it is, unless it ran its course
@@ -686,19 +819,35 @@ export class DareHost {
     if (l.phase === 'offer') this.deps.endMoment(`double:${e.id}`, now)
     const dare = momentOf(e.item)
     const passed = how === 'pass' || (how === 'storm' && (result.match(/p/g)?.length ?? 0) >= 2)
-    if ((how === 'pass' || how === 'fail' || how === 'storm') && dare) {
+    if (chasing && (how === 'pass' || how === 'fail')) {
+      // the boar's own end: out of steam and flopped over, or the headbutt and a coin taken (ended early, the rider simply
+      // let it catch them)
+      this.deps.addMoment({ id: `${how === 'pass' ? 'escaped' : 'caught'}:${e.id}`, kind: how === 'pass' ? 'escaped' : 'caught', from: e.from, at: now, ...(e.boar ? { boar: e.boar } : {}), ...(e.herd?.length ? { herd: e.herd } : {}), ...(lastTrack ? { track: lastTrack } : {}) })
+      if (!this.deps.quiet?.()) this.deps.sound(how === 'pass' ? 'coins' : 'lost')
+    } else if ((how === 'pass' || how === 'fail' || how === 'storm') && dare) {
       this.deps.addMoment({ id: `${passed ? 'pass' : 'fail'}:${e.id}`, kind: passed ? 'pass' : 'fail', from: e.from, at: now, dare })
       this.deps.sound(passed ? 'coins' : 'lost')
     }
-    if (words) this.deps.note(words)
+    // (the call-off's words only show while the app keeps quiet)
+    if (words) this.tell(words)
     if (!tell) return
     const told = (r: { status: string; won: number; capped: boolean }) => {
       const won = r.won
       // the phase as the database settled it: a dare whose sender's account has gone (or a storm that lost a chip-in) is called off
       const phase = r.status === 'passed' || r.status === 'reflected' || r.status === 'played' ? 'pass' : r.status === 'failed' ? 'fail' : r.status === 'declined' ? 'declined' : 'void'
-      this.deps.signal({ kind: 'dare', id: e.id, item: e.item, from: e.from, double: e.double, phase, won })
-      this.deps.ended({ id: e.id, from: e.from, item: e.item, outcome: r.status, won, capped: r.capped })
-      if (e.item !== 'gift-tailwind' && (how === 'pass' || how === 'fail' || how === 'storm')) {
+      this.deps.signal({ kind: 'dare', id: e.id, item: e.item, from: e.from, double: e.double, phase, won, ...(chasing && e.boar ? { boar: e.boar } : {}), ...(chasing && e.herd?.length ? { herd: e.herd } : {}) })
+      this.deps.ended({ id: e.id, from: e.from, item: e.item, outcome: r.status, won, capped: r.capped, ...(chasing ? { boar: tag } : {}) })
+      if (chasing && (how === 'pass' || how === 'fail')) {
+        const who = e.item === STAMPEDE_ID ? 'the stampede' : tag ? boarLabel(tag) : 'the boar'
+        const seed = e.id.charCodeAt(0) + e.id.charCodeAt(e.id.length - 1)
+        if (phase === 'void') this.tell('That one played for nothing, so nobody was paid. Stakes back.')
+        else if (won > 0) this.tell(`You escaped ${who}. ${won} Hogbucks${r.capped ? ', as much as you can win from friends today' : ''}. ${chaseCheer(who, seed)}`)
+        else if (won < 0) {
+          // the collector comes for what a catch cost, after the boar's trot off; the coach's roast says how much
+          this.deps.addMoment({ id: `collector:${e.id}`, kind: 'collector', from: e.from, at: Date.now() + 3_000, amount: -won })
+          this.tell(`${chaseRoast(who, seed)} ${-won} Hogbucks to ${e.from ? name : 'the crowd'}.`)
+        } else if (r.capped) this.tell('That one played for nothing: you’ve won all you can from friends today. Stakes back.')
+      } else if (e.item !== 'gift-tailwind' && (how === 'pass' || how === 'fail' || how === 'storm')) {
         if (phase === 'void') this.deps.note('That one played for nothing, so nobody was paid. Stakes back.')
         else if (won > 0) this.deps.note(`${how === 'storm' ? 'You rode out the storm.' : `You beat ${name}’s ${itemName(e.item).toLowerCase()}.`} ${won} Hogbucks${r.capped ? ', as much as you can win from friends today' : ''}.`)
         else if (won < 0) {
@@ -716,8 +865,7 @@ export class DareHost {
     // and once more for "busy" (its row held elsewhere: nothing was done); still busy, it's left to the database, which
     // settles it lazily (stakes back) once it's been left too long
     const report = (again: boolean, busyAgain = true) =>
-      hogbucksCloud
-        .dareResult(e.id, result)
+      (chasing ? hogbucksCloud.boarResult(e.id, result as 'pass' | 'fail' | 'void' | 'declined') : hogbucksCloud.dareResult(e.id, result))
         .then((r) => {
           if (r.status !== BUSY) return told(r)
           if (busyAgain) setTimeout(() => void report(again, false), RETRY_MS)
@@ -743,8 +891,7 @@ export class DareHost {
 
   /** A dare that won't play (waited too long, doesn't fit any more, the ride ended): stakes back. */
   private callOff(e: LineEntry, again = true): void {
-    void hogbucksCloud
-      .dareResult(e.id, 'void')
+    void (isChaseItem(e.item) ? hogbucksCloud.boarResult(e.id, 'void') : hogbucksCloud.dareResult(e.id, 'void'))
       .then((r) => {
         // its row held elsewhere: asked once more; still busy, the database gives the stakes back once it's waited too long
         if (r.status === BUSY) {
@@ -766,6 +913,42 @@ export class DareHost {
       getRuntime().controller.setOverlay(o, forMs)
     } catch {
       // no runtime (tests)
+    }
+  }
+
+  /**
+   * A chase's leg on the trainer: in ERG it's handed to Slope for the leg alone, the overlay ending by itself at the
+   * leg's end (and OVERLAY_SPARE_MS), so the Hogfather's two legs are two overlays and none outlives the chase. The
+   * controller ramps the grade in and eases back out (OVERLAY_RAMP_MS).
+   */
+  private layLeg(l: LiveDare, now: number): void {
+    if (!isChaseItem(l.entry.item) || l.showOnly) return
+    const t = Math.max(0, (now - l.effortAt) / 1000)
+    const leg = legAt(l.entry.item, t)
+    if (leg === this.leg) return
+    this.leg = leg
+    const endsAt = l.effortAt + legEndS(l.entry.item, leg) * 1000
+    const shape = chaseOverlay(l.entry.item, l.control, leg, !!l.entry.boar?.of)
+    if (shape) this.overlay(shape, Math.max(0, endsAt - now) + OVERLAY_SPARE_MS)
+    else this.overlay(null)
+  }
+
+  /** A line said in the coach's voice, or only shown while the app keeps quiet. */
+  private tell(text: string): void {
+    if (this.deps.quiet?.() && this.deps.show) this.deps.show(text)
+    else this.deps.note(text)
+  }
+
+  /** A chase's warning in the coach's voice, unless the app keeps quiet (the banner shows the countdown either way). */
+  private say(text: string): void {
+    if (!this.deps.quiet?.()) this.deps.speak(text)
+  }
+
+  private weight(): number | null {
+    try {
+      return getRuntime().rides.session?.options.athlete.weightKg ?? null
+    } catch {
+      return null
     }
   }
 
@@ -811,10 +994,11 @@ export class DareHost {
       shield: r ? { reason: r, until: r === 'manual' ? this.manualUntil : r === 'safety' ? this.safetyUntil : null } : null,
       open: w.dares === 'anytime' || (w.dares === 'wave' && this.waved),
       pool: this.pool,
+      herd: this.herdPool,
     }
     // the screen re-draws only for a change (four ticks a second otherwise re-render the banner for nothing)
     const l = view.live
-    const viewKey = JSON.stringify([view.line.map((x) => x.id), l && [l.entry.id, l.phase, l.at, l.state?.u, l.state?.ok, l.state?.avgW, l.bolt], view.shield, view.open, view.pool])
+    const viewKey = JSON.stringify([view.line.map((x) => x.id), l && [l.entry.id, l.phase, l.at, l.state?.u, l.state?.ok, l.state?.avgW, l.bolt, l.chase && Math.round(l.chase.gapM), l.chase?.red, l.chase && Math.round(l.chase.u * 100), l.words], view.shield, view.open, view.pool, view.herd])
     if (viewKey !== this.viewKey) {
       this.viewKey = viewKey
       this.deps.setView(view)
@@ -825,9 +1009,13 @@ export class DareHost {
       offer: [...this.offer],
       line: [...(this.live ? [this.live.entry] : []), ...this.line].slice(0, 8).map((x) => ({ id: x.id, item: x.item, from: x.from, double: x.double })),
       pool: Math.min(1000, this.pool),
+      herd: Math.min(1000, this.herdPool),
       mode: w.dares,
       // the rider's own side of the bar for staked dares, as far as this app knows (the database checks the account's age)
       staked: (hogbucksStore.getState().me?.earned ?? DARE_SENDER_EARNED) >= DARE_SENDER_EARNED,
+      // said only when it stops something, so an older tray never sees a field it doesn't know for nothing
+      ...(this.ftpOk ? {} : { ftp: false }),
+      ...(this.simOk ? {} : { sim: false }),
     }
     const key = JSON.stringify(room)
     if (key !== this.roomKey) {

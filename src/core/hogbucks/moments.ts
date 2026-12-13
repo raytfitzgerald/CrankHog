@@ -18,8 +18,14 @@
 // small white flash, never a strobe (`flashNow`), and none under Reduce
 // Motion. The collector (a grey pig, never pink) comes for what a lost dare
 // pays.
+//
+// Boar chases (core/hogbucks/boars.ts) are dares too: the hedge rustles through
+// the warning and the boar bursts out at its end, then chases for the effort,
+// its gap behind the rider read off the moment's `track`; a chase ends in its
+// own moment, `escaped` or `caught`, and a bacon decoy is `decoy`.
 
 import type { Emote } from '../avatar/animate'
+import type { BoarTag, ChaseTrack } from './boars'
 import type { TrayId } from './tray'
 
 export type MomentKind =
@@ -73,6 +79,21 @@ export type MomentKind =
   /** The rider's hands-free reactions: a flex at the clouds (a sprint over 150 % FTP), a thumbs up (two quick spin-ups). */
   | 'flex'
   | 'thumbs'
+  /**
+   * Boar chases (core/hogbucks/boars.ts), one kind a size and the stampede: the hedge behind the rider rustles and eyes
+   * glint through the warning, the boar crashes out in a spray of leaves with its name tag at its end, then gallops after
+   * the rider, as far back as its `track` says (red eyes and the heartbeat under RED_SHARE, a lunge under LUNGE_SHARE).
+   */
+  | 'piglet'
+  | 'wildboar'
+  | 'razorback'
+  | 'hogfather'
+  | 'stampede'
+  /** How a chase ended: the boar runs out of steam, skids, sits panting, flops on its back; or it headbutts the back wheel, coins spill, and it trots off with one. */
+  | 'escaped'
+  | 'caught'
+  /** The rider's bacon decoy: a rasher lands off the road and the boar veers after it (Sir Loin plays no part in it). */
+  | 'decoy'
 
 /** The dares' own moments: the ones a `pass` or `fail` names. */
 export type DareMoment = 'bolt' | 'headwind' | 'wall' | 'hitch' | 'mosquito' | 'paparazzi'
@@ -103,6 +124,15 @@ export interface Moment {
   strikes?: readonly number[]
   /** The storm: the watchers who chipped in, whose clouds point at the rider as it gathers. */
   crowd?: readonly string[]
+  /** A chase, its end or a decoy: the boar (its size, name, and whose sibling it is). */
+  boar?: BoarTag
+  /** A stampede (and its end): its three or four boars, the lead first. */
+  herd?: readonly BoarTag[]
+  /**
+   * A chase: how far behind the rider the boar is as it goes, fed by the rider's app (and the room, on a watcher's
+   * screen). The same object for the moment's life, read every frame, so a new reading never makes a new list.
+   */
+  track?: ChaseTrack
 }
 
 /**
@@ -223,6 +253,47 @@ export const PHASES: { readonly [K in MomentKind]: readonly (readonly [string, n
   ],
   flex: [['flex', 1_800]],
   thumbs: [['thumbs', 1_500]],
+  // the chases: WARN_MS of warning (the hedge rustles, the boar bursts out in its last 800 ms), then the effort, as long
+  // as boars.ts says (a test keeps them the same)
+  piglet: [
+    ['warn', 3_000],
+    ['chase', 45_000],
+  ],
+  wildboar: [
+    ['warn', 3_000],
+    ['chase', 60_000],
+  ],
+  razorback: [
+    ['warn', 3_000],
+    ['chase', 75_000],
+  ],
+  hogfather: [
+    ['warn', 3_000],
+    ['chase', 90_000],
+  ],
+  stampede: [
+    ['warn', 3_000],
+    ['chase', 60_000],
+  ],
+  // out of steam: a skid, sitting panting with its tongue out, then a flop onto its back
+  escaped: [
+    ['skid', 700],
+    ['pant', 1_800],
+    ['flop', 1_500],
+  ],
+  // the lunge, the headbutt on the back wheel (the rider wobbles), the coins spilling, and the trot off with one
+  caught: [
+    ['lunge', 350],
+    ['butt', 450],
+    ['spill', 1_400],
+    ['trot', 1_800],
+  ],
+  // the rasher flies off the road, the boar veers after it, and it's gone
+  decoy: [
+    ['toss', 700],
+    ['veer', 2_600],
+    ['gone', 700],
+  ],
 }
 
 /** Every dare is warned of this long: a countdown with a sound, the sender's cloud lit, the coach's "Bolt from Dana in 3… 2… 1." */
@@ -394,13 +465,36 @@ export function riderGesture(list: readonly Moment[], now: number, style: Emote 
   }
   const wave = playing(list, 'wave', now)
   if (wave) return style ? { kind: 'wave', t: wave.p.t, u: wave.p.u, style } : { kind: 'wave', t: wave.p.t, u: wave.p.u }
+  // caught by a boar: the headbutt knocks the rider into a wobble
+  const caught = playing(list, 'caught', now)
+  if (caught && (caught.p.phase === 'butt' || caught.p.phase === 'spill')) return { kind: 'wobble', t: caught.p.phase === 'butt' ? caught.p.t : caught.p.t + 0.45, u: caught.p.phase === 'butt' ? 0 : caught.p.u }
   const fail = playing(list, 'fail', now)
   if (fail) return { kind: fail.m.dare === 'mosquito' ? 'swat' : 'slump', t: fail.p.t, u: fail.p.u }
   const effort = (kind: MomentKind, phase: string, as: 'stand' | 'tuck' | 'strain' | 'pose' | 'situp'): Gesture | null => {
     const r = playing(list, kind, now)
     return r && r.p.phase === phase ? { kind: as, t: r.p.t, u: r.p.u } : null
   }
+  // a chase: low and flat out, away from the boar; sitting up, relieved, once it's escaped
+  const chase = chaseNow(list, now)
+  if (chase && chase.p.phase === 'chase') return { kind: 'tuck', t: chase.p.t, u: chase.p.u }
+  const escaped = playing(list, 'escaped', now)
+  if (escaped) return { kind: 'situp', t: escaped.p.t, u: escaped.p.u }
   return effort('wall', 'climb', 'stand') ?? effort('headwind', 'effort', 'tuck') ?? effort('hitch', 'ride', 'strain') ?? effort('paparazzi', 'flash', 'pose') ?? effort('tailwind', 'breeze', 'situp')
+}
+
+/** The chase moments (core/hogbucks/boars.ts ChaseMoment), the ones with a boar behind the rider. */
+export const CHASE_KINDS: readonly MomentKind[] = ['piglet', 'wildboar', 'razorback', 'hogfather', 'stampede']
+export const isChaseKind = (k: MomentKind): boolean => CHASE_KINDS.includes(k)
+
+/** The newest chase playing now (warned of, or being ridden), with its phase. */
+export function chaseNow(list: readonly Moment[], now: number): { m: Moment; p: Phase } | null {
+  for (let i = list.length - 1; i >= 0; i--) {
+    const m = list[i]!
+    if (!isChaseKind(m.kind)) continue
+    const p = phaseAt(m, now)
+    if (p) return { m, p }
+  }
+  return null
 }
 
 /** The x-ray of a bolt's strike (a dare's, or one of the storm's), `t` s into it and `u` 0 to 1, or null. */
@@ -510,11 +604,11 @@ export function cloudArms(list: readonly Moment[], watcher: string, now: number)
     if (m.kind === 'wave' && (!m.to || m.to.length === 0 || m.to.includes(watcher))) return 'wave'
     if (m.from === watcher && m.kind === 'rod') return 'zapped'
     if (m.from === watcher && m.kind === 'double') return 'sign'
-    if (m.from === watcher && m.kind === 'bolt' && p.phase === 'warn') return 'point'
+    if (m.from === watcher && (m.kind === 'bolt' || isChaseKind(m.kind)) && p.phase === 'warn') return 'point'
     if (m.kind === 'storm' && p.phase === 'gather' && (m.crowd ?? []).includes(watcher)) return 'point'
     if (m.from === watcher && (m.kind === 'headwind' || m.kind === 'umbrella') && (p.phase === 'warn' || p.phase === 'open' || p.phase === 'flip' || (p.phase === 'effort' && p.t < 2))) return 'blow'
     if (m.from === watcher && m.kind === 'tailwind' && p.t < 2.5) return 'blow'
-    if (m.from === watcher && m.kind === 'fail') return 'cheer'
+    if (m.from === watcher && (m.kind === 'fail' || m.kind === 'caught')) return 'cheer'
   }
   return null
 }
@@ -530,7 +624,7 @@ export function cloudLit(list: readonly Moment[], watcher: string, now: number, 
     const p = phaseAt(m, now)
     if (!p) continue
     if (m.kind === 'double') lit = 1
-    else if (isDareMoment(m.kind) && p.phase === 'warn') lit = Math.max(lit, still ? 1 : Math.min(1, p.t / 0.3))
+    else if ((isDareMoment(m.kind) || isChaseKind(m.kind)) && p.phase === 'warn') lit = Math.max(lit, still ? 1 : Math.min(1, p.t / 0.3))
   }
   return lit
 }

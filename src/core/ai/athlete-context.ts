@@ -132,6 +132,8 @@ export interface ContextHogbucks {
   earned: number
   held: number
   dares: readonly { at: number; as: 'rider' | 'sender'; dare: string; double: boolean; outcome: string; won: number }[]
+  /** Boars escaped and the chases a boar caught them in, all time (the database's count, hogbucks_boar_counts). */
+  boars?: { escaped: number; caught: number }
 }
 
 export interface ContextRecovery {
@@ -442,6 +444,9 @@ function shape(input: AthleteContextInput, prep: Prepared, d: Detail) {
           heldOnDares: input.hogbucks.held || undefined,
           // friends' dares today: what the rider rode (as rider) and sent (as sender), and what each won or lost them
           todaysDares: input.hogbucks.dares.slice(0, 20).map((x) => ({ time: new Date(x.at).toISOString().slice(11, 16), as: x.as, dare: x.dare, double: x.double || undefined, outcome: x.outcome, hogbucks: x.won })),
+          // the tusk trophies: boars escaped, and the chases a boar caught them in (a coach may roast or cheer)
+          boarsEscaped: input.hogbucks.boars?.escaped,
+          boarsCaughtThem: input.hogbucks.boars?.caught,
         }
       : undefined,
     // from the rider's Garmin, credited as Garmin's brand rules ask for anything an AI is given

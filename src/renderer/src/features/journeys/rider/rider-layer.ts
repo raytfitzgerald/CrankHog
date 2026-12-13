@@ -1088,6 +1088,11 @@ export function riderLayer(
     riderSpot: () => riderSpot,
     /** How thick the fog prank is, 0 to 1, as of the last frame drawn (the map's own sky fogs over with it). */
     fog: () => moments.fog,
+    /**
+     * How far the Hogfather's strides shake the ground, m, as of the last frame drawn: 0 under Reduce Motion and for every
+     * other boar. The camera is the map's (TileMap's chase camera sets it), so it's for that to drop the eye by.
+     */
+    shake: () => moments.shake,
     /** The rider now wears `look` (a mustache drawn on mid-ride, or shaved off): only the extras change. */
     setLook(look: Look) {
       riderLook = look
