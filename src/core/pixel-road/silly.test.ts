@@ -62,12 +62,13 @@ describe('the silly shelf on the Pixel Road', () => {
     expect(withThem.r.px.join()).not.toBe(plain.r.px.join())
     // the rider is drawn over it, never under: everything inside the rider's box is the rider's own
     const box = plain.shown.cast[0]!
+    const empty = draw(scene({ cast: [] })).r.px
     for (let y = Math.ceil(box.y); y < box.y + box.h; y++)
       for (let x = Math.ceil(box.x); x < box.x + box.w; x++) {
         const p = plain.r.px[y * artW + x]!
         const q = withThem.r.px[y * artW + x]!
         // where the rider's sprite is
-        if (p !== draw(scene({ cast: [] })).r.px[y * artW + x]) expect(q, `${x},${y}`).toBe(p)
+        if (p !== empty[y * artW + x]) expect(q, `${x},${y}`).toBe(p)
       }
     // far off the screen, nothing
     expect(draw(scene({ silly: silly({ statues: [{ m: 5000, look, name: 'ANN' }] }) })).r.px.join()).toBe(plain.r.px.join())

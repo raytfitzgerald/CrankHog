@@ -139,9 +139,9 @@ export class Silly3D {
     g.add(new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.0, 1.2), STONE).translateY(0.75))
     const plate = new THREE.MeshBasicMaterial({ map: plateTexture(name.split(' ')[0]!.slice(0, 12).toUpperCase(), '#d9b25a', '#111d36') })
     const face = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.38), plate)
-    // the plinth faces the road along -X (the road is on the rider's left of the way it runs)
-    face.position.set(-1.105, 0.75, 0)
-    face.rotation.y = -Math.PI / 2
+    // the plate faces the road: the statue stands right of it facing the way it runs, so the road is on its +X side
+    face.position.set(1.105, 0.75, 0)
+    face.rotation.y = Math.PI / 2
     g.add(face)
     this.placed.add(g)
     const built: StatueBuilt = { g, rig: null, kept: new Map(), plate, gone: false }
@@ -183,10 +183,11 @@ export class Silly3D {
     g.visible = false
     const wood = new THREE.MeshStandardMaterial({ color: '#7a4a20', roughness: 0.85 })
     g.add(new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.2, 0.12), wood).translateY(1.1))
-    const mat = new THREE.MeshBasicMaterial({ map: plateTexture(`▲ ${name.toUpperCase()}`, '#8a5a2b', '#ebf1f7'), side: THREE.DoubleSide })
+    const mat = new THREE.MeshBasicMaterial({ map: plateTexture(`▲ ${name.toUpperCase()}`, '#8a5a2b', '#ebf1f7') })
     const board = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.68), mat)
+    // its face to the road, on the sign's +X side
     board.position.set(0, 2.05, 0)
-    board.rotation.y = -Math.PI / 2
+    board.rotation.y = Math.PI / 2
     g.add(board)
     return { g, mat }
   }

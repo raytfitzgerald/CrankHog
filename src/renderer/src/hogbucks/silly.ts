@@ -144,9 +144,10 @@ export function pixelSilly(cameraM: number): SceneSilly | null {
   // a course metre on the ride, from where the dot is now: the camera eases after the ride's distance
   if (j && ride.snapshot) {
     const dir = reversed ? -1 : 1
-    const at = (courseM: number) => ride.snapshot!.distanceM + (courseM - j.positionM) * dir
-    b.statues.forEach((s, i) => (b.scene.statues[i]!.m = at(s.courseM)))
-    b.signs.forEach((s, i) => (b.scene.signs[i]!.m = at(s.courseM)))
+    const from = ride.snapshot.distanceM - j.positionM * dir
+    // (plain loops: this runs every frame)
+    for (let i = 0; i < b.statues.length; i++) b.scene.statues[i]!.m = from + b.statues[i]!.courseM * dir
+    for (let i = 0; i < b.signs.length; i++) b.scene.signs[i]!.m = from + b.signs[i]!.courseM * dir
   } else {
     // off a journey, or before it's under way: nowhere along this road
     for (const s of b.scene.statues) s.m = cameraM - 1e6

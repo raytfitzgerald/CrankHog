@@ -238,7 +238,7 @@ function ItemDialog({ item, onClose }: { item: ShopItem; onClose: () => void }) 
           <p className="text-sm text-ink-dim">It goes up in smoke, and the board of who burned most will remember. You have {hogbucks(balance)}.</p>
           <input type="number" min={1} max={Math.max(1, balance)} value={amount} onChange={(e) => setAmount(e.target.value)} className="w-full rounded-lg border border-line bg-panel-2 px-3 py-2" aria-label="Hogbucks to burn" />
         </div>
-      ) : (
+      ) : buysItself(item.id) ? null : (
         <p className="mt-3 text-sm text-ink-dim">
           {mine
             ? item.kind === 'use'

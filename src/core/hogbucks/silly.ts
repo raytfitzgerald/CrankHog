@@ -160,7 +160,7 @@ export function readMyBoards(rows: unknown): MyBoard[] {
 /** What riders write, as it's kept: no invisible or direction-changing characters, trimmed, single-spaced. */
 export const tidy = (text: string): string =>
   text
-    .replace(/[​-‏‪-‮⁠-⁩﻿]/gu, '')
+    .replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/gu, '')
     .replace(/\p{Cc}/gu, ' ')
     .trim()
     .replace(/\s+/gu, ' ')
