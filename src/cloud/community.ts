@@ -621,6 +621,15 @@ export class CommunityApi {
     await this.check(this.client.from('activities').delete().eq('user_id', uid).eq('kind', SYNCED_RIDE_KIND))
   }
 
+  /**
+   * Takes down every total from Garmin Connect this rider has up, whichever device put it there: synced totals credited
+   * to Garmin (core/community/activity.ts names them "… · Garmin …"; intervals.icu's are only ever a kind of ride).
+   */
+  async unpublishGarmin(): Promise<void> {
+    const uid = await this.userId()
+    await this.check(this.client.from('activities').delete().eq('user_id', uid).eq('kind', SYNCED_RIDE_KIND).like('name', '% · Garmin%'))
+  }
+
   /** Rides started in [from, to), this rider's and their friends', newest first. */
   async activities(from: number, to: number, limit = 1000): Promise<FeedActivity[]> {
     const rows = await this.check(

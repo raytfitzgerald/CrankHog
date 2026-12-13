@@ -93,7 +93,6 @@ export function CalendarPage() {
               }}
               data-testid="sessions-file"
             />
-      <GarminCredit />
             <Button size="sm" onClick={() => sessionInput.current?.click()} title="Planned runs, swims and other sessions as .txt files named YYYY-MM-DD_Name.txt (bike workouts too). See the Format guide." data-testid="import-sessions">
               <CalendarPlus className="size-3.5" /> Import sessions
             </Button>
@@ -101,6 +100,7 @@ export function CalendarPage() {
           </>
         }
       />
+      <GarminCredit />
       {notice && (
         <div className={cn('mb-4 rounded-xl border px-4 py-2 text-sm', notice.tone === 'good' ? 'border-good/40 bg-good/5' : 'border-bad/40 bg-bad/10')} role="status">
           {notice.text}

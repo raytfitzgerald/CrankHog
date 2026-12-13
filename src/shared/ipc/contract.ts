@@ -415,6 +415,7 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('joinedAt') }),
   z.object({ op: z.literal('unpublish'), rideIds: z.array(z.string().min(1).max(80)).max(500) }),
   z.object({ op: z.literal('unpublishSynced') }),
+  z.object({ op: z.literal('unpublishGarmin') }),
   z.object({ op: z.literal('activities'), from: z.number(), to: z.number() }),
   z.object({ op: z.literal('feed'), limit: z.number().int().min(1).max(100), before: z.number().optional() }),
   z.object({ op: z.literal('ride'), activityId: Uuid }),

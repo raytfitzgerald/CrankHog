@@ -250,7 +250,8 @@ export function planIntervalsSync(input: SyncInput): SyncPlan {
   const attach: SyncPlan['attach'] = []
   const fill: ClimbFill[] = []
   const enrich: GarminEnrich[] = []
-  const byExternal = new Map(input.existing.filter((e) => e.externalId).map((e) => [e.externalId!, e]))
+  // a Garmin row keeps the id of the intervals.icu twin it replaced: it's found as Garmin's, below
+  const byExternal = new Map(input.existing.filter((e) => e.externalId && e.source !== 'garmin').map((e) => [e.externalId!, e]))
   const garmin = input.existing.filter((e) => e.source === 'garmin')
   const unmatched = input.existing.filter((e) => e.source !== 'intervals' && e.source !== 'garmin' && !e.externalId)
   const seen = new Set<string>()
@@ -274,20 +275,22 @@ export function planIntervalsSync(input: SyncInput): SyncPlan {
       if (f) fill.push(f)
       continue
     }
-    // Garmin Connect brought it in already: Garmin's row stands, and takes what intervals.icu worked out
-    const own = garmin.find((g) => garminCovers(g, a, startedAt))
+    // a ride recorded twice (here, and on a watch say) counts once: as the CrankHog ride (a Garmin copy of it is swept
+    // by the Garmin sync)
+    if (onARide(a, startedAt, input.rides)) {
+      counts.rides++
+      // its ride reached the history after it was synced (its FIT file, say): the ride counts, so this goes
+      if (known) remove.push(known.id)
+      continue
+    }
+    // Garmin Connect brought it in already (the Garmin row names it, or matches it): Garmin's row stands, and takes
+    // what intervals.icu worked out
+    const own = garmin.find((g) => g.externalId === a.id) ?? garmin.find((g) => garminCovers(g, a, startedAt))
     if (own) {
       counts.garmin++
       if (known && known.source === 'intervals') remove.push(known.id)
       const e = enrichFor(own, a)
       if (e) enrich.push(e)
-      continue
-    }
-    // a ride recorded twice (here, and on a watch say) counts once: as the CrankHog ride
-    if (onARide(a, startedAt, input.rides)) {
-      counts.rides++
-      // its ride reached the history after it was synced (its FIT file, say): the ride counts, so this goes
-      if (known) remove.push(known.id)
       continue
     }
     if (!known) {

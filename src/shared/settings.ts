@@ -57,12 +57,6 @@ export const CoachPrefsSchema = z.object({
   onRoad: z.enum(['alongside', 'average', 'target', 'off']).default('alongside'),
   /** What every coach should know, in the rider's words: sent with each chat, debrief and fitness overview, whoever the coach is. */
   notes: z.string().max(4000).default(''),
-  /**
-   * Let my coach see Garmin data: Garmin Connect's activities go to the rider's AI provider with the coach chat,
-   * debriefs, fitness overview and crew race notes. Off until the rider turns it on, and turning it off stops it at once
-   * (Garmin's agreement §15.10; crankhog.app/privacy/#garmin-ai). Claude over MCP never gets them, whatever it says.
-   */
-  garminData: z.boolean().default(false),
 })
 
 export const FuelingPrefsSchema = z.object({

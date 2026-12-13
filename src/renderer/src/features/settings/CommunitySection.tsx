@@ -30,7 +30,7 @@ const OPTIONS: { key: keyof SharePrefs; label: string; hint: string }[] = [
 ]
 
 const GARMIN_RIDES_HINT =
-  'Rides Garmin Connect sends here (Settings, Connections) count the same way, each shown as from Garmin with the device it was recorded on: time, distance and climbing, never a map, power, energy, heart rate or a page to open. Off takes the ones already shared down.'
+  'Rides Garmin Connect sends here (Settings, Connections) count the same way, as time, distance and climbing, never a map, power, energy, heart rate or a page to open; and your Garmin runs, swims and other activities count in your profile’s totals, year, form and awards. Your profile credits Garmin and your devices. Off leaves Garmin out of everything friends see, and takes down what’s up, from every device.'
 
 const SYNCED_RIDES_HINT =
   'Rides you do outside CrankHog, outdoors or in another app, that intervals.icu syncs here (Settings, Connections). Their time, distance and climbing count on friends’ boards, in challenges and duels, in your crew’s race hours and in your year in review. Never a map, power, heart rate or the ride’s own name, and they don’t go in the feed. Off takes the ones already shared down.'

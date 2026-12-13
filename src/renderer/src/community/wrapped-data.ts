@@ -44,7 +44,8 @@ export async function loadWrapped(year: number, awardsThisYear = 0, opts: { forF
         synced.map((a) => ({ ...a, name: opts.forFriends ? typeName(a.sport) : a.name, avgW: opts.forFriends ? null : a.avgW, utcOffsetMin: offsetAt(a.startedAt) })),
         opts.rides ?? 'all',
       ),
-      activities: activities.map((a) => ({ ...a, utcOffsetMin: offsetAt(a.startedAt) })),
+      // Garmin Connect's runs and swims only while the rider lets friends see their Garmin activities
+      activities: activities.filter((a) => !opts.forFriends || a.source !== 'garmin' || community.shareGarminRides !== false).map((a) => ({ ...a, utcOffsetMin: offsetAt(a.startedAt) })),
       ftp,
       journeys: opts.forFriends ? journeys.filter((j) => j.kind !== 'route') : journeys,
       coach: coach.enabled ? (coachPackOrNull(coach.personaId)?.meta.name ?? null) : null,

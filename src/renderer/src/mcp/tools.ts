@@ -82,7 +82,8 @@ async function calendar(q: CalendarQuery, now: number): Promise<ToolAnswer> {
   ])
   const start = dateKeyToMs(q.from)
   const end = dateKeyToMs(addDays(q.to, 1))
-  const [rides, activities] = await Promise.all([db().rides.where('startedAt').between(start, end).toArray(), db().activities.where('startedAt').between(start, end).toArray()])
+  // Garmin Connect's activities never reach Claude, not even as a session marked done (Garmin's agreement)
+  const [rides, activities] = await Promise.all([db().rides.where('startedAt').between(start, end).toArray(), db().activities.where('startedAt').between(start, end).filter((a) => a.source !== 'garmin').toArray()])
   const done = completions(
     entries,
     rides.map((r) => ({ id: r.id, startedAt: r.startedAt, workoutId: r.workoutId, simulated: r.simulated })),

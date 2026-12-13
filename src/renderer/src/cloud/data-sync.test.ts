@@ -175,6 +175,29 @@ describe('cloud data sync between two devices', () => {
     expect((await phone.db.plans.get('p1'))?.name).toBe('Base (phone)')
   })
 
+  // Garmin's agreement: no build from before Garmin may hand Garmin data to its coach or to Claude, so Garmin's rows go
+  // up as a kind of their own, which an older build leaves out
+  it('carries Garmin rows as a kind of their own, which an older build never applies', async () => {
+    const garmin = { id: 'garmin-1', startedAt: 5, sport: 'Run', name: 'Run', movingS: 600, source: 'garmin', garminId: '1' }
+    const icu = { id: 'icu-1', startedAt: 9, sport: 'Run', name: 'Run', movingS: 600, source: 'intervals', externalId: 'i1' }
+    await mac.db.activities.bulkPut([garmin, icu] as never)
+    await mac.sync.pass()
+    expect(cloud.records.get(recordId('db:garminActivities', 'garmin-1'))).toBeDefined()
+    expect(cloud.records.get(recordId('db:activities', 'garmin-1'))).toBeUndefined()
+    expect(cloud.records.get(recordId('db:activities', 'icu-1'))).toBeDefined()
+    await phone.sync.pass()
+    expect((await phone.db.activities.get('garmin-1'))?.source).toBe('garmin')
+    // a build that only knows db:activities: what it would apply
+    const old = [...cloud.records.values()].filter((r) => r.kind === 'db:activities').map((r) => r.key)
+    expect(old).toEqual(['icu-1'])
+    // and a delete on either side goes across in its own kind
+    await phone.db.activities.delete('garmin-1')
+    await phone.sync.pass()
+    await mac.sync.pass()
+    expect(await mac.db.activities.get('garmin-1')).toBeUndefined()
+    expect(await mac.db.activities.get('icu-1')).toBeDefined()
+  })
+
   it('carries a delete across', async () => {
     await mac.db.dayMarks.put({ id: 'm1', date: '2026-12-01', kind: 'rest' } as never)
     await mac.sync.pass()
@@ -480,5 +503,23 @@ describe('cloud data sync between two devices', () => {
     await sync.ensureAccount('someone-else@example.test')
     await sync.pass()
     expect(other.records.get(recordId('db:rides', 'r1'))).toBeDefined()
+  })
+
+  it('never carries Garmin rows into a different account, and gives intervals.icu back what Garmin covered', async () => {
+    await mac.db.activities.put({ id: 'garmin-1', startedAt: 5, sport: 'Run', name: 'Run', movingS: 600, source: 'garmin', garminId: '1' } as never)
+    await mac.db.kv.bulkPut([
+      { key: 'intervals.activities.hidden', value: ['i1', 'i2'] },
+      { key: 'garmin.activities.covers', value: ['i1'] },
+      { key: 'garmin.activities.cursor', value: 9 },
+    ])
+    await mac.sync.pass()
+    const other = new FakeCloud()
+    const sync = new DataSync(mac.db, other, { get: () => mac.settings, patch: async () => undefined }, () => 'mac')
+    await sync.ensureAccount('someone-else@example.test')
+    await sync.pass()
+    expect(await mac.db.activities.get('garmin-1')).toBeUndefined()
+    expect([...other.records.keys()].some((k) => k.includes('garmin-1'))).toBe(false)
+    expect((await mac.db.kv.get('intervals.activities.hidden'))?.value).toEqual(['i2'])
+    expect(await mac.db.kv.get('garmin.activities.cursor')).toBeUndefined()
   })
 })

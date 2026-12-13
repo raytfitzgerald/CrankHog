@@ -10,6 +10,10 @@ import { db, type OtherActivity } from '../db/db'
 export const HIDDEN_KEY = 'intervals.activities.hidden'
 /** Garmin Connect activity ids the rider removed here, so they don't come back (plan/garmin-activities.ts). */
 export const GARMIN_HIDDEN_KEY = 'garmin.activities.hidden'
+/** intervals.icu ids put on its hidden list because a Garmin row covers them, not because the rider removed them (plan/garmin-activities.ts). */
+export const GARMIN_COVERS_KEY = 'garmin.activities.covers'
+/** What the rider set on Garmin rows that replaced intervals.icu twins, by intervals.icu id, waiting for those twins to come back. */
+export const GARMIN_CARRY_KEY = 'garmin.activities.carry'
 
 /** The FIT sport an activity entered by hand is stored under, so icons and names work as for imports. */
 const FIT_SPORT: Record<SportGroup, string> = { ride: 'cycling', run: 'running', swim: 'swimming', other: 'generic' }
@@ -82,13 +86,18 @@ export async function removeActivity(a: Pick<OtherActivity, 'id' | 'source' | 'e
   await db().transaction('rw', db().activities, db().kv, async () => {
     if (a.externalId) await remember(HIDDEN_KEY, a.externalId)
     if (a.garminId) await remember(GARMIN_HIDDEN_KEY, a.garminId)
+    // removed by the rider, so it stays off intervals.icu's list after Garmin is disconnected too
+    if (a.source === 'garmin' && a.externalId) {
+      const covers = await db().kv.get(GARMIN_COVERS_KEY)
+      if (Array.isArray(covers?.value)) await db().kv.put({ key: GARMIN_COVERS_KEY, value: (covers.value as string[]).filter((id) => id !== a.externalId) })
+    }
     await db().activities.delete(a.id)
   })
 }
 
 /** What removing an activity means, for the confirmation. */
 export function removeWarning(a: Pick<OtherActivity, 'source' | 'externalId'>): string {
-  if (a.source === 'garmin') return 'Remove it from the calendar? It won’t come back from Garmin Connect.'
+  if (a.source === 'garmin') return a.externalId ? 'Remove it from the calendar? It won’t come back from Garmin Connect or intervals.icu.' : 'Remove it from the calendar? It won’t come back from Garmin Connect.'
   if (a.source === 'intervals' || a.externalId) return 'Remove it from the calendar? It won’t come back from intervals.icu.'
   if (a.source === 'manual') return 'Remove it from the calendar? This can’t be undone.'
   return 'Remove it from the calendar? Importing its file again brings it back.'

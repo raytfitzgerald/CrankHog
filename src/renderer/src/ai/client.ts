@@ -104,8 +104,9 @@ const r1 = (v: number | null | undefined) => (v === null || v === undefined ? nu
  */
 export async function coachContext(now = Date.now(), draft?: unknown, budget = CONTEXT_BUDGET, opts: { garmin?: boolean } = {}): Promise<string> {
   const settings = settingsStore.getState()
-  // Garmin Connect's activities only with the rider's say-so (Settings → Coach), and never for Claude over MCP (it passes false)
-  const garmin = opts.garmin ?? settings.coach.garminData
+  // Garmin Connect's data only where a caller says so: the coach chat and its plans, with the rider's say-so (Settings →
+  // Coach, plan/garmin-consent.ts); never Claude over MCP, a crew race note friends read, or anything else
+  const garmin = opts.garmin === true
   const [ftps, profile, curve, weeks, rides, activities, plans, schedule, marks, sessions, thresholds] = await Promise.all([
     ftpHistory(),
     currentProfile(now),

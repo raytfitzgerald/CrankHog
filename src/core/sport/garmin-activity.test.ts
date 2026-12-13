@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { garminCredit, garminDataLine, garminHrLoad, garminSport, planGarminSync, readGarminSummary, type GarminSummary, type StoredForGarmin } from './garmin-activity'
+import { garminCredit, garminDataLine, garminHrLoad, garminSport, planGarminSync, readGarminSummary, sweepGarminRows, type GarminSummary, type StoredForGarmin } from './garmin-activity'
 import { planIntervalsSync, type IcuActivity, type StoredActivityRef } from './intervals-activity'
 
 const t = (h: number, m = 0) => Date.UTC(2026, 11, 12, h, m)
@@ -114,6 +114,9 @@ describe('planGarminSync', () => {
     expect(p.put).toHaveLength(1)
     expect(p.put[0]).toMatchObject({ id: 'garmin-111', icuLoad: 61, hrLoad: null, effort: 'hard', notes: 'legs heavy', label: 'Tempo run' })
     expect(p.counts).toMatchObject({ replaced: 1, added: 0 })
+    // the twin's intervals.icu id stays with Garmin's row, and is held back from intervals.icu while Garmin covers it
+    expect(p.put[0]!.externalId).toBe('i9')
+    expect(p.covered).toEqual(['i9'])
   })
 
   it('hands a ride its intervals.icu eFTP and power when Garmin has none', () => {
@@ -167,6 +170,17 @@ describe('planGarminSync', () => {
   })
 })
 
+describe('sweepGarminRows', () => {
+  const garmin = (id: string, at: number, extra: Partial<StoredForGarmin> = {}): StoredForGarmin => ({ id, startedAt: at, sport: 'Ride', group: 'ride', source: 'garmin', movingS: 3600, garminId: id, ...extra })
+  it('takes a stored Garmin row away once a CrankHog ride of it, or a FIT file of it, turns up here', () => {
+    const rows = [garmin('garmin-1', t(7)), garmin('garmin-2', t(12)), garmin('garmin-3', t(18), { sport: 'Run', group: 'run', movingS: 2400 })]
+    const fit: StoredForGarmin = { id: 'act-1', startedAt: t(18) + 20_000, sport: 'running', source: 'fit', movingS: 2400 }
+    const icu: StoredForGarmin = { id: 'icu-1', startedAt: t(12), sport: 'Ride', group: 'ride', source: 'intervals', movingS: 3600 }
+    // a ride recorded here alongside the first, a FIT import of the third; intervals.icu's copy of the second never wins
+    expect(sweepGarminRows([...rows, fit, icu], [{ startedAt: t(7) + 30_000, movingS: 3500 }])).toEqual(['garmin-1', 'garmin-3'])
+  })
+})
+
 describe('intervals.icu after Garmin', () => {
   const icu = (id: string, at: number, extra: Partial<IcuActivity> = {}): IcuActivity => ({
     id,
@@ -198,6 +212,19 @@ describe('intervals.icu after Garmin', () => {
     expect(p.remove).toContain('icu-i1')
     expect(p.attach).toEqual([])
     expect(p.put.map((a) => a.id)).toEqual(['icu-i2'])
+  })
+
+  it('finds the Garmin row that replaced its twin by the twin’s id, even when the times drift', () => {
+    const p = planIntervalsSync({ fetched: [icu('i1', t(7) + 600_000)], existing: [garminRow({ externalId: 'i1' })], rides: [], hidden: new Set(), window: [t(0), t(24)] })
+    expect(p.put).toEqual([])
+    expect(p.enrich.map((e) => e.id)).toEqual(['garmin-1'])
+  })
+
+  it('lets a CrankHog ride win before Garmin’s copy can take intervals.icu’s numbers', () => {
+    const ride = garminRow({ sport: 'Ride', group: 'ride', movingS: 3600 })
+    const p = planIntervalsSync({ fetched: [icu('i1', t(7), { type: 'Ride', moving_time: 3600 })], existing: [ride], rides: [{ startedAt: t(7) + 10_000, movingS: 3600 }], hidden: new Set(), window: [t(0), t(24)] })
+    expect(p.enrich).toEqual([])
+    expect(p.counts).toMatchObject({ rides: 1, garmin: 0 })
   })
 
   it('hands nothing on when the Garmin row has it all already', () => {

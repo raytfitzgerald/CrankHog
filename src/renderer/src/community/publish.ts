@@ -22,6 +22,8 @@ const RIDE = 'ride:'
 const SYNCED = 'synced:'
 /** Set once synced rides were all taken down for being kept back, so it's done once each time. */
 const SYNCED_OFF = 'synced-off'
+/** Rides from Garmin turned off and Garmin Connect's totals taken down: kept until the switch is on again. */
+const GARMIN_OFF = 'garmin-off'
 /** A ride from before the feed's window that never went up in full, shared as its totals (activityTotalsFromRide). */
 const TOTALS = 'older:'
 
@@ -41,7 +43,7 @@ const NO_AVATAR_COLUMN = /PGRST204|42703|avatar|findable/i
 
 export async function publishCommunity(deps: {
   db: CrankHogDb
-  client: Pick<CommunityClient, 'saveProfile' | 'publish' | 'unpublish' | 'unpublishSynced'>
+  client: Pick<CommunityClient, 'saveProfile' | 'publish' | 'unpublish' | 'unpublishSynced' | 'unpublishGarmin'>
   blobs: ChartBlobs
   profile: () => Promise<ProfilePush>
   prefs?: () => SharePrefs
@@ -69,8 +71,12 @@ export async function publishCommunity(deps: {
   // its first pass. That takes Garmin Connect's down too, so this pass forgets what it put up and they go up again below
   // while Rides from Garmin is on.
   const wipeSynced = !syncedOn && !state.has(SYNCED_OFF)
-  if (wipeSynced) {
-    await client.unpublishSynced()
+  // Rides from Garmin turned off: the same for Garmin Connect's, whichever device put them up (and the server takes them
+  // down itself when the rider disconnects); this pass forgets what it put up, so intervals.icu's go up again below
+  const wipeGarmin = !garminOn && !state.has(GARMIN_OFF)
+  if (wipeSynced || wipeGarmin) {
+    if (wipeSynced) await client.unpublishSynced()
+    else await client.unpublishGarmin()
     for (const k of [...state.keys()]) if (k.startsWith(SYNCED)) state.delete(k)
     await db.syncState.bulkDelete((await db.syncState.where('kind').equals(KIND).toArray()).filter((r) => r.key.startsWith(SYNCED)).map((r) => r.id))
   }
@@ -170,6 +176,7 @@ export async function publishCommunity(deps: {
     await blobs.remove(gone.map(sharedStreamsPath)).catch(() => undefined)
   }
   if (wipeSynced) next.push({ id: stateId(SYNCED_OFF), kind: KIND, key: SYNCED_OFF, hash: '', rev: 0 })
+  if (wipeGarmin) next.push({ id: stateId(GARMIN_OFF), kind: KIND, key: GARMIN_OFF, hash: '', rev: 0 })
   if (syncedGone.length > 0) await client.unpublish(syncedGone)
   // (a ride up in full and as totals from another device is one row: taken off once)
   const totalsOnlyGone = totalsGone.filter((id) => !gone.includes(id))
@@ -179,6 +186,7 @@ export async function publishCommunity(deps: {
   if (gone.length > 0) await db.syncState.bulkDelete(gone.map((id) => stateId(RIDE + id)))
   if (syncedGone.length > 0) await db.syncState.bulkDelete(syncedGone.map((id) => stateId(SYNCED + id)))
   if (syncedOn && state.has(SYNCED_OFF)) await db.syncState.delete(stateId(SYNCED_OFF))
+  if (garminOn && state.has(GARMIN_OFF)) await db.syncState.delete(stateId(GARMIN_OFF))
   if (totalsGone.length > 0) await db.syncState.bulkDelete(totalsGone.map((id) => stateId(TOTALS + id)))
   return { published: ups.length + keepUps.length + refreshUps.length, removed: gone.length + syncedGone.length + totalsOnlyGone.length }
 }

@@ -218,10 +218,19 @@ export interface GarminPlanInput {
 }
 
 export interface GarminPlan {
-  /** Rows to write: new ones, ones with fresh numbers, and ones taking an intervals.icu twin's place (with what the rider set on it). */
-  put: (GarminRow & Partial<Pick<StoredForGarmin, 'label' | 'effort' | 'notes' | 'manualLoad'>>)[]
+  /**
+   * Rows to write: new ones, ones with fresh numbers, and ones taking an intervals.icu twin's place (with what the rider
+   * set on it, and the twin's intervals.icu id as `externalId`, so that sync knows it's covered and a removal or a
+   * race's file can still name it there).
+   */
+  put: (GarminRow & Partial<Pick<StoredForGarmin, 'label' | 'effort' | 'notes' | 'manualLoad' | 'externalId'>>)[]
   /** intervals.icu twins a Garmin row takes the place of, and Garmin rows now under a CrankHog ride. */
   remove: string[]
+  /**
+   * The intervals.icu ids of the twins replaced: kept on intervals.icu's hidden list while Garmin covers them, so an
+   * older CrankHog (which never sees Garmin's rows) doesn't bring them back; put back on disconnecting.
+   */
+  covered: string[]
   counts: { added: number; updated: number; unchanged: number; replaced: number; rides: number; kept: number; hidden: number; skipped: number }
 }
 
@@ -291,6 +300,7 @@ export function planGarminSync(input: GarminPlanInput): GarminPlan {
   const counts = { added: 0, updated: 0, unchanged: 0, replaced: 0, rides: 0, kept: 0, hidden: 0, skipped: 0 }
   const put: GarminPlan['put'] = []
   const remove: string[] = []
+  const covered: string[] = []
   const stored = input.existing.map((e) => ({ ...e, group: groupOf(e) }))
   const byGarmin = new Map(stored.filter((e) => e.source === 'garmin' && e.garminId).map((e) => [e.garminId!, e]))
   const taken = new Set<string>()
@@ -325,12 +335,13 @@ export function planGarminSync(input: GarminPlanInput): GarminPlan {
       continue
     }
     const icu = twins.find((e) => e.source === 'intervals')
-    let keep: Partial<Pick<StoredForGarmin, 'label' | 'effort' | 'notes' | 'manualLoad'>> = {}
+    let keep: Partial<Pick<StoredForGarmin, 'label' | 'effort' | 'notes' | 'manualLoad' | 'externalId'>> = {}
     if (icu) {
       taken.add(icu.id)
       remove.push(icu.id)
       row = fromIntervals(row, icu)
-      keep = Object.fromEntries((['label', 'effort', 'notes', 'manualLoad'] as const).filter((k) => icu[k] != null).map((k) => [k, icu[k]]))
+      keep = Object.fromEntries((['label', 'effort', 'notes', 'manualLoad', 'externalId'] as const).filter((k) => icu[k] != null).map((k) => [k, icu[k]]))
+      if (icu.externalId) covered.push(icu.externalId)
       counts.replaced++
     } else if (known) {
       // what an intervals.icu sync handed on to it before stays, unless Garmin now says otherwise
@@ -344,7 +355,25 @@ export function planGarminSync(input: GarminPlanInput): GarminPlan {
     if (known) counts.updated++
     else if (!icu) counts.added++
   }
-  return { put, remove, counts }
+  return { put, remove, covered, counts }
+}
+
+/**
+ * Stored Garmin rows that no longer belong: one under a CrankHog ride, or with a FIT file or a hand-entered session of
+ * the same activity, which stand over Garmin's. Run over every recent Garmin row on each pass, not only the ones just
+ * fetched: a ride recorded here may sync over to this device after Garmin's copy came in. `rides` and `existing` must
+ * cover the rows' times.
+ */
+export function sweepGarminRows(existing: readonly StoredForGarmin[], rides: readonly RideSpan[]): string[] {
+  const stored = existing.map((e) => ({ ...e, group: groupOf(e) }))
+  const out: string[] = []
+  for (const g of stored) {
+    if (g.source !== 'garmin') continue
+    const onRide = g.group === 'ride' ? rides.some((r) => sameRide(g.startedAt, g.movingS, r)) : rides.some((r) => Math.abs(r.startedAt - g.startedAt) < SAME_ACTIVITY_MS)
+    const own = stored.some((e) => e.id !== g.id && e.source !== 'garmin' && e.source !== 'intervals' && sameActivity(g.group, g.startedAt, g.movingS, e))
+    if (onRide || own) out.push(g.id)
+  }
+  return out
 }
 
 /** "Garmin Forerunner 965", "Garmin": how a Garmin activity is credited wherever it's shown (Garmin's brand rules: Garmin and the device). */
