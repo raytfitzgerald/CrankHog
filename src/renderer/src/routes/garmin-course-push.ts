@@ -9,7 +9,7 @@ import { db } from '../db/db'
 import { bridge } from '../platform/bridge'
 import { loadRoute } from './routes-repo'
 
-async function garmin<T>(op: { op: 'status' } | { op: 'sendCourse'; course: Record<string, unknown>; replace?: number }): Promise<T> {
+async function garmin<T>(op: { op: 'status' } | { op: 'sendCourse'; course: Record<string, unknown>; replace?: number } | { op: 'removeCourse'; courseId: number }): Promise<T> {
   const r = await bridge().invoke('garmin', op)
   if (!r.ok) throw new Error(r.error ?? 'Garmin Connect didn’t answer.')
   return r.data as T
@@ -36,4 +36,18 @@ export async function sendRouteToGarmin(routeId: string): Promise<number> {
   const r = await garmin<{ courseId: number }>({ op: 'sendCourse', course: made.course as unknown as Record<string, unknown>, ...(stored.garminCourseId ? { replace: stored.garminCourseId } : {}) })
   await db().routes.update(routeId, { garminCourseId: r.courseId })
   return r.courseId
+}
+
+/**
+ * A route going from the library takes its Garmin course with it, as a session removed here leaves Garmin's calendar.
+ * Best effort: offline or disconnected, the course stays in Garmin Connect, and the delete here goes ahead.
+ */
+export async function removeRouteFromGarmin(routeId: string): Promise<void> {
+  const stored = await db().routes.get(routeId)
+  if (!stored?.garminCourseId) return
+  try {
+    await garmin({ op: 'removeCourse', courseId: stored.garminCourseId })
+  } catch {
+    // as above
+  }
 }

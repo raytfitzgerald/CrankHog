@@ -18,7 +18,8 @@ import { formatDate, formatDuration } from '../../ui/format'
 import { formatKm } from '../../routes/format'
 import { distanceUnit, formatElevation, formatSpeedKmh, speedUnit, type UnitSystem } from '@core/units'
 import { formatGrade } from '../../routes/grade'
-import { garminTakesCourses, sendRouteToGarmin } from '../../routes/garmin-course-push'
+import { garminTakesCourses, removeRouteFromGarmin, sendRouteToGarmin } from '../../routes/garmin-course-push'
+import { bridge } from '../../platform/bridge'
 import { deleteRoute, loadRoute, routePrep, routeRides, type RouteEntry, type RouteRideEntry } from '../../routes/routes-repo'
 import { startRouteRide, type GhostChoice } from '../../routes/start'
 import { sharedTrack } from '@core/openbikenet/tracks'
@@ -110,6 +111,7 @@ export function RouteDetailDialog({ entry, onClose, onNotice }: { entry: RouteEn
 
   const remove = () =>
     run(async () => {
+      await removeRouteFromGarmin(entry.id)
       await deleteRoute(entry.id)
       onNotice({ tone: 'good', text: `Deleted ${entry.name}. Its rides stay in History.` })
       onClose()
@@ -208,8 +210,6 @@ export function RouteDetailDialog({ entry, onClose, onNotice }: { entry: RouteEn
                 size="sm"
                 disabled={busy}
                 onClick={() => void toGarmin()}
-                // Garmin's agreement §4.5: where it goes, Garmin's privacy policy, and only when asked
-                title="Sends the route (its name, track and climbing) to your Garmin Connect courses, where Garmin’s privacy policy (garmin.com/privacy/connect) applies. Don’t send it if something, such as a law or an employer’s rules, stops you putting data in Garmin Connect."
                 data-testid="route-send-garmin"
               >
                 <Send className="size-3.5" /> {sentToGarmin ? 'Sent to Garmin' : 'Send to Garmin'}
@@ -235,6 +235,16 @@ export function RouteDetailDialog({ entry, onClose, onNotice }: { entry: RouteEn
               </span>
             )}
           </div>
+          {garmin && (
+            // Garmin's agreement §4.5: where it goes, Garmin's privacy policy, and only when asked, in words anyone can read and tap
+            <p className="mt-2 text-xs text-ink-faint" data-testid="route-garmin-notice">
+              Send to Garmin puts the route (its name, track and climbing) in your Garmin Connect courses, where{' '}
+              <button type="button" className="text-accent underline" onClick={() => void bridge().invoke('files.openUrl', { url: 'https://www.garmin.com/privacy/connect' })}>
+                Garmin’s privacy policy
+              </button>{' '}
+              applies. Don’t send it if something, such as a law or an employer’s rules, stops you putting data in Garmin Connect. Deleting the route here takes it out of Garmin too.
+            </p>
+          )}
         </div>
       )}
     </Dialog>
