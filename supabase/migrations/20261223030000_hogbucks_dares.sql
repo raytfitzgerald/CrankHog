@@ -82,9 +82,45 @@ alter table public.profiles add constraint profiles_watch_dare_budget_check chec
 
 -- The list ----------------------------------------------------------------------------------------------------------
 
-alter table public.hogbucks_prices drop constraint if exists hogbucks_prices_kind_check;
-alter table public.hogbucks_prices add constraint hogbucks_prices_kind_check
-  check (kind in ('wear', 'keep', 'use', 'timed', 'burn', 'gift', 'prank', 'tip', 'shave', 'dare', 'tailwind', 'pool'));
+-- Kinds: every kind another migration added stays, whatever order they ran in (the bets PR's too) ------------------
+
+-- each check rebuilt as what it already allows, the kinds already in use, and this migration's own
+do $$
+declare
+  kinds text;
+begin
+  select string_agg(quote_literal(k), ', ' order by k) into kinds from (
+    select m[1] as k
+      from pg_constraint c, regexp_matches(pg_get_constraintdef(c.oid), '''([a-z0-9_-]+)''', 'g') m
+      where c.conrelid = 'public.hogbucks_prices'::regclass and c.conname = 'hogbucks_prices_kind_check'
+    union select p.kind from public.hogbucks_prices p
+    union select unnest(array['wear', 'keep', 'use', 'timed', 'burn', 'gift', 'prank', 'tip', 'shave', 'dare', 'tailwind', 'pool'])
+  ) x;
+  alter table public.hogbucks_prices drop constraint if exists hogbucks_prices_kind_check;
+  execute format('alter table public.hogbucks_prices add constraint hogbucks_prices_kind_check check (kind in (%s))', kinds);
+
+  select string_agg(quote_literal(k), ', ' order by k) into kinds from (
+    select m[1] as k
+      from pg_constraint c, regexp_matches(pg_get_constraintdef(c.oid), '''([a-z0-9_-]+)''', 'g') m
+      where c.conrelid = 'public.hogbucks_ledger'::regclass and c.conname = 'hogbucks_ledger_kind_check'
+    union select l.kind from public.hogbucks_ledger l
+    union select unnest(array['earn', 'clawback', 'floor', 'repay', 'ftp', 'hungry', 'fed', 'adjust', 'buy', 'burn', 'send', 'tip',
+                              'stake', 'stake_back', 'dare_won', 'dare_lost', 'pool'])
+  ) x;
+  alter table public.hogbucks_ledger drop constraint if exists hogbucks_ledger_kind_check;
+  execute format('alter table public.hogbucks_ledger add constraint hogbucks_ledger_kind_check check (kind in (%s))', kinds);
+
+  select string_agg(quote_literal(k), ', ' order by k) into kinds from (
+    select m[1] as k
+      from pg_constraint c, regexp_matches(pg_get_constraintdef(c.oid), '''([a-z0-9_-]+)''', 'g') m
+      where c.conrelid = 'public.crew_posts'::regclass and c.conname = 'crew_posts_kind_check'
+    union select p.kind from public.crew_posts p
+    union select unnest(array['post', 'joined', 'bet', 'took', 'result', 'bookie', 'square', 'dares'])
+  ) x;
+  alter table public.crew_posts drop constraint if exists crew_posts_kind_check;
+  execute format('alter table public.crew_posts add constraint crew_posts_kind_check check (kind in (%s))', kinds);
+end $$;
+
 
 -- `active`: on the tray (drawn and working, core/hogbucks/dares.ts `ready`; a test keeps them the same). The counters
 -- (counter-rod, counter-umbrella) are shop items, in *_hogbucks_shop.sql's seed.
@@ -99,10 +135,6 @@ insert into public.hogbucks_prices (item, price, kind, days, active, secret) val
   ('counter-storm', 200, 'pool', null, true, false)
 on conflict (item) do nothing;
 
-alter table public.hogbucks_ledger drop constraint if exists hogbucks_ledger_kind_check;
-alter table public.hogbucks_ledger add constraint hogbucks_ledger_kind_check
-  check (kind in ('earn', 'clawback', 'floor', 'repay', 'ftp', 'hungry', 'fed', 'adjust', 'buy', 'burn', 'send', 'tip',
-                  'stake', 'stake_back', 'dare_won', 'dare_lost', 'pool'));
 
 -- a winner's dare winnings of the day, for the cap
 create index if not exists hogbucks_ledger_dare_won on public.hogbucks_ledger (user_id, at) where kind = 'dare_won';
@@ -774,9 +806,6 @@ end $$;
 
 -- The crew wire ---------------------------------------------------------------------------------------------------
 
-alter table public.crew_posts drop constraint if exists crew_posts_kind_check;
-alter table public.crew_posts add constraint crew_posts_kind_check
-  check (kind in ('post', 'joined', 'bet', 'took', 'result', 'bookie', 'square', 'dares'));
 
 /**
  * The rider's app, as a ride ends: a highlight of the ride's dares on each of their crews' wires (crew_line, kind
