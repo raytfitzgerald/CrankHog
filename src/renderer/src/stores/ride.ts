@@ -14,7 +14,7 @@ import type { LiveRide } from '@shared/live'
 
 export interface Toast {
   id: number
-  tone: 'pr' | 'fuel' | 'info' | 'wave'
+  tone: 'pr' | 'fuel' | 'info' | 'wave' | 'hogbucks'
   title: string
   body?: string
   at: number

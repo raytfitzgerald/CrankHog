@@ -77,6 +77,18 @@ Friends can watch a ride as it happens (`src/core/community/watch.ts`, `src/clou
 - **Free tier:** Realtime counts a broadcast once sent and once per watcher who gets it. A watched hour is about 3,600 messages with one watcher, 5,400 with two, so the free 2 million a month cover about 550 watched hours. Over the quota on Free, Supabase emails and gives a grace period; nothing is billed. 200 connections at once: each rider being watched and each watcher is one.
 - **Realtime settings:** in the dashboard, **Realtime → Settings → Allow public access** should be off, so every channel goes through the policies above. The room names are unguessable, so rooms stay private even while it's on, but nothing in CrankHog uses a public channel.
 
+### Hogbucks
+
+Hogbucks are an earned currency (December 2026, Ray's design; migration `*_hogbucks.sql`, `src/cloud/hogbucks.ts`, `src/core/hogbucks/`). They live only in the database, so nobody can edit their own: an append-only ledger (`hogbucks_ledger`) whose rows add up to the piggy bank, with the rows from minutes (`earned`) adding up to the lifetime meter that spending never touches. Every table is read and written only through security-definer functions.
+
+- **Earning.** After each sync the rider's device works out each new workout's seconds in the seven zones and calls `hogbucks_earn` with the workout's record kind and key (`db:rides` or `db:activities`). The database pays it only if that record is the rider's own, not deleted, not simulated, dated on or after their start, no longer in zones than it was long (a minute's give), and not overlapping a workout already paid by more than half the shorter one (a ride and its watch's copy). It pays once, ever, at `hogbucks_config.rates` (1 to 7 a minute by default), and carries fractions to the next workout.
+- **The start.** The later of `hogbucks_config.epoch` (when the migration ran) and when the account was made: no backpay and no welcome floor, everyone starts at zero (Ray's call). A workout dated after the start pays whenever it arrives. To move everyone's start (to the release day, say): `update public.hogbucks_config set epoch = '2026-12-20'` before anyone has a wallet, since a wallet keeps the start it was made with.
+- **Deleting a workout** (its record marked deleted) takes back what it paid, through a trigger on `records`: the meter loses all of it, the piggy bank down to zero and no further (a `floor` row), and it never pays again.
+- **The FTP jackpot.** `hogbucks_ftp` pays `ftp_per_watt` (10) for every watt an FTP test (`source` test-…) adds past the rider's highest FTP. The first time, the highest FTP from before the test is the mark.
+- **The hungry hog.** After 14 days with no workout, `hogbucks_feed_hog` eats 1, 2, 4… a day up to 1 % of what the piggy bank held as it woke, then 1 % a day, until it has eaten half. It runs when the wallet is next read (`hogbucks_me`), so nothing is scheduled, and a workout that turns up later, dated before the hog should have woken, gives back what it ate (`fed`).
+- **Friends** read a rider's meter and this year's through `hogbucks_card` (friends only, never the balance).
+- **Tuning.** Rates and the jackpot are one row: `update public.hogbucks_config set rates = '{1,2,3,4,5,6,7}', ftp_per_watt = 10`. A correction to one rider is a row of kind `adjust` with a unique ref, inserted in the SQL editor.
+
 ### Keeping it safe
 
 What App Review asks of an app where riders post for each other (guideline 1.2), and where each piece lives. Schema: `*_community_safety.sql`.

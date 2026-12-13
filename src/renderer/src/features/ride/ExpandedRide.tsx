@@ -14,6 +14,7 @@ import { formatDuration } from '../../ui/format'
 import { CueBanner } from './CueBanner'
 import { RideButtons } from './RideButtons'
 import { useIdle } from '../../ui/use-idle'
+import { LiveChip } from '../hogbucks/LiveChip'
 import { Cockpit, glass, IntervalCard, IntervalChip, RoadAhead } from './ExpandedHud'
 import { VIEW_LABELS, type PanelView } from './ride-views'
 import { PixelRoadFill } from '../pixel-road/PixelRoad'
@@ -128,6 +129,10 @@ export function ExpandedRide({ view, views, onView, onClose }: { view: PanelView
             Road's place tag, and clear of the map's credits button on the map and in 3D) */}
         <div className={cn('absolute bottom-12 right-3 transition-opacity duration-500', idle ? 'pointer-events-none opacity-0' : 'pointer-events-auto')} data-testid="watch-door-slot">
           <WatchDoor />
+        </div>
+        {/* this ride's Hogbucks, low key: with the controls by default (LiveChip) */}
+        <div className="pointer-events-none absolute bottom-24 right-3">
+          <LiveChip idle={idle} />
         </div>
       </div>
       {road && (

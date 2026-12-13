@@ -149,6 +149,14 @@ export const AvatarPrefsSchema = z.object({
   closeUp: z.boolean().default(true).catch(true),
 })
 
+/** Hogbucks on this device (core/hogbucks): the ride screen's counter, and whether the birthday question was asked. */
+export const HogbucksPrefsSchema = z.object({
+  /** The ride screen's Hogbucks counter: shown with the controls when the pointer moves (Ray's call), always, or never. */
+  liveChip: z.enum(['peek', 'always', 'off']).default('peek').catch('peek'),
+  /** The one-time birthday question (only when nothing better than a guess sets the zones) has been asked here. */
+  birthdayAsked: z.boolean().default(false).catch(false),
+})
+
 /** In-app updates of the signed Mac app (electron-updater, from GitHub releases). */
 export const UpdatePrefsSchema = z.object({
   /** Check at launch and every few hours, and download in the background. Installing waits for a restart or quit. */
@@ -425,6 +433,7 @@ export const AppSettingsSchema = z.object({
   journeys: JourneyPrefsSchema.default(JourneyPrefsSchema.parse({})),
   calendar: CalendarPrefsSchema.default(CalendarPrefsSchema.parse({})),
   avatar: AvatarPrefsSchema.default(AvatarPrefsSchema.parse({})).catch(() => AvatarPrefsSchema.parse({})),
+  hogbucks: HogbucksPrefsSchema.default(HogbucksPrefsSchema.parse({})).catch(() => HogbucksPrefsSchema.parse({})),
   updates: UpdatePrefsSchema.default(UpdatePrefsSchema.parse({})),
   groupRides: GroupRidePrefsSchema.default(GroupRidePrefsSchema.parse({})),
   cloud: CloudPrefsSchema.default(CloudPrefsSchema.parse({})),

@@ -18,6 +18,7 @@ import { startClaudeTools } from './mcp/listen'
 import { startCloudSync } from './cloud/runtime'
 import { runSettingsUpgrades } from './stores/settings-upgrades'
 import { startCommunity } from './community/runtime'
+import { startHogbucks } from './hogbucks/runtime'
 import { startWatchHost } from './community/watch-host'
 import { startCoursePrep } from './routes/course-prep'
 import './brand/fonts'
@@ -54,6 +55,7 @@ void startWhatsNew(info)
 startActivitySync()
 startGoogleMirror()
 startCommunity({ simulated: info.sim })
+startHogbucks()
 startWatchHost({ simulated: info.sim })
 startRot()
 startCoursePrep()

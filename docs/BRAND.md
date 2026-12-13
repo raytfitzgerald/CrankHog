@@ -409,6 +409,23 @@ rows of ASCII each, so a change to one is easy to review.
 - **Whole pixels.** The art is 24 × 28; `Medal` draws it as one crisp-edged
   SVG, 48 px wide (2×) unless asked for another size.
 
+## Hogbucks
+
+The currency is a gold coin with a snout (`features/hogbucks/HogCoin.tsx`), in
+two brand constants of its own, Gold `#f2c23a` and Gold Edge `#a8770f`, the
+same in both themes, like Sir Loin's. They're for the coin and nothing else:
+amounts are ordinary ink (good and bad only for gains and losses in the
+piggy bank's list), and never a UI state.
+
+- **Ranks are coins too.** Each rank's badge is a 16 × 16 pixel coin in the
+  trophy case's metals (`core/hogbucks/rank-art.ts`): bronze, silver, gold,
+  then gold with tusks and a crown. The boar struck into it is the metal's own
+  shade, never pink: Sir Loin is still the only pink thing.
+- **Zones keep their colours.** Minutes in each zone use the zone tokens, with
+  the zone's name beside them, as everywhere else.
+- **Low key on the bike.** The ride screen's counter is a small chip that fades
+  with the controls; nothing about Hogbucks covers the riders or the numbers.
+
 ## Crews
 
 A crew's page is the Pixel Road's third exception: its scenes are the road's

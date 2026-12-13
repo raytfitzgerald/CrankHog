@@ -20,6 +20,7 @@ import { ExpandButton } from '../ride/ExpandButton'
 import { GapTag, PlaceTag } from './FillTags'
 import { clearSmoke, smokeHogAt, usePixelLoop, type Place } from './use-pixel-loop'
 import { RoadHostSky, WatchDoor } from '../watch/HostSky'
+import { LiveChip } from '../hogbucks/LiveChip'
 
 // The Pixel Road: you, your coach and Sir Loin on an endless 16-bit road
 // through five biomes, under weather from the ride's seed and the sky your own
@@ -50,6 +51,7 @@ export function PixelRoad({ switcher = null, onExpand }: { switcher?: ReactNode;
           <GapReadout name={meta.name} ftpW={ftpW} />
         </div>
         <div className="flex items-center gap-1" data-snap-hide>
+          <LiveChip />
           <WatchDoor compact />
           {coachOn && riding && (
             <Button size="sm" variant="ghost" onClick={toggleMute} aria-pressed={muted} data-testid="pixel-road-mute" title={muted ? 'Muted for this ride. Press again, or C, to unmute.' : 'Mute the coach for this ride (C)'}>

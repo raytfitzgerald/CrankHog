@@ -11,6 +11,7 @@ import { formatDuration } from '../../ui/format'
 import { RideLevelsLine } from '../progression/RideLevels'
 import { useUpload } from '../history/use-upload'
 import { WardrobeUnlocksLine } from '../wardrobe/WardrobeUnlocksLine'
+import { HogbucksLine } from '../hogbucks/HogbucksLine'
 import { SendMomentToCrew } from '../community/crew/SendMomentToCrew'
 
 /** Shown after a ride is saved: the headline numbers and what happened to the file. */
@@ -72,6 +73,7 @@ export function SavedRideCard() {
       </div>
       {!s.simulated && <RideLevelsLine rideId={s.id} />}
       {!s.simulated && <WardrobeUnlocksLine rideId={s.id} />}
+      {!s.simulated && <HogbucksLine rideId={s.id} />}
       {saved.journey && <SavedJourneyLine j={saved.journey} />}
       {uploadSkipText(saved.stravaSkip) && (
         <p className="mt-2 text-sm text-ink-dim" data-testid="strava-skip">
