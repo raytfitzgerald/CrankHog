@@ -205,3 +205,45 @@ describe('formatStep', () => {
     expect(bare(again.sections)).toEqual(bare(p.sections))
   })
 })
+
+describe('strength, cardio, yoga and pilates steps', () => {
+  const strength = ['sport: other', 'kind: strength', 'name: Legs', '', 'Back squat 3x', '- 8 reps Back squat @60kg', '- 90s rest', '', '- 10reps Push-up', '- 12 rep Goblet squat @35lb'].join('\n')
+
+  it('reads the kind, reps as a length, and weights in kg or lb', () => {
+    const p = parseSession('Legs.txt', strength)
+    expect(p.errors).toEqual([])
+    expect(p.header.kind).toBe('strength')
+    const [sets, after] = p.sections
+    expect(sets).toMatchObject({ title: 'Back squat', repeat: 3 })
+    expect(sets!.steps[0]).toMatchObject({ reps: 8, note: 'Back squat', weightKg: 60, weightUnit: 'kg' })
+    expect(sets!.steps[0]).not.toHaveProperty('durationS')
+    expect(sets!.steps[1]).toMatchObject({ durationS: 90, rest: true })
+    expect(after!.steps[0]).toMatchObject({ reps: 10, note: 'Push-up' })
+    expect(after!.steps[1]).toMatchObject({ reps: 12, note: 'Goblet squat', weightUnit: 'lb' })
+    expect(after!.steps[1]!.weightKg).toBeCloseTo(15.876, 3)
+  })
+
+  it('writes them back the way they were written', () => {
+    const p = parseSession('Legs.txt', strength)
+    expect(formatStep(p.sections[0]!.steps[0]!)).toBe('- 8 reps Back squat @60kg')
+    expect(formatStep(p.sections[1]!.steps[1]!)).toBe('- 12 reps Goblet squat @35lb')
+    const again = parseSession('x.txt', `sport: other\nkind: strength\n\n${formatSections(p.sections)}`)
+    expect(again.sections.map((s) => s.steps.map(({ line: _line, ...st }) => st))).toEqual(p.sections.map((s) => s.steps.map(({ line: _line, ...st }) => st)))
+  })
+
+  it('keeps reps and weights to other sessions, and a word starting with @ but no number as words', () => {
+    expect(parseSession('r.txt', 'sport: run\n\n- 10 reps strides').errors).toContainEqual({ line: 3, text: expect.stringMatching(/^reps are for other sessions/) })
+    // a run's "@60kg" is just words
+    expect(parseSession('r.txt', 'sport: run\n\n- 10m easy @60kg').sections[0]!.steps[0]).toMatchObject({ note: 'easy @60kg' })
+    expect(parseSession('o.txt', 'sport: other\n\n- 30m Yoga @home').sections[0]!.steps[0]).toMatchObject({ note: 'Yoga @home' })
+  })
+
+  it('checks a weight, the reps and the kind', () => {
+    expect(parseSession('o.txt', 'sport: other\n\n- 8 reps Squat @60').errors).toEqual([{ line: 3, text: 'a weight is written "@60kg" or "@135lb". "@60" isn\'t one.' }])
+    expect(parseSession('o.txt', 'sport: other\n\n- 0 reps Squat').errors).toContainEqual({ line: 3, text: 'a step is 1 to 1000 reps.' })
+    expect(parseSession('o.txt', 'sport: other\nkind: crossfit\n\n- 1m Burpee').errors).toEqual([{ line: 2, text: 'kind must be strength, cardio, yoga or pilates.' }])
+    const run = parseSession('r.txt', 'sport: run\nkind: strength\n\n- 10m Z2 HR')
+    expect(run.header.kind).toBeUndefined()
+    expect(run.warnings.map((w) => w.text)).toContain('kind is only for other sessions (strength, cardio, yoga, pilates), so it\'s ignored.')
+  })
+})

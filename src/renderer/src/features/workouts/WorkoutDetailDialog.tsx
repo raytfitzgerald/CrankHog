@@ -16,6 +16,8 @@ import { POWER_ZONE_LABELS, zoneVar } from '../../ui/zones'
 import { copyOf, deleteWorkout, EXPORT_FORMATS, exportToZwift, exportWorkout, saveWorkout, setFavorite, tagLabel, type ExportFormat, type LibraryEntry } from '../../workouts/library'
 import { profileBlocks } from '../../workouts/profile'
 import { startWorkout } from './start'
+import { SendToGarmin } from '../garmin/SendToGarmin'
+import { removeLibraryFromGarmin } from '../../plan/garmin-library'
 import type { Levels } from '@core/progression/bands'
 import { WorkoutLevelsPanel } from '../progression/WorkoutLevelsPanel'
 
@@ -44,6 +46,7 @@ export function WorkoutDetailDialog({
   const [busy, setBusy] = useState(false)
   const [scheduleDate, setScheduleDate] = useState(() => dateKey(Date.now()))
   const totalZone = stats.zoneSeconds.reduce((a, b) => a + b, 0) || 1
+  const garminTarget = useMemo(() => ({ kind: 'bike', id: w.id }) as const, [w.id])
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true)
@@ -216,6 +219,7 @@ export function WorkoutDetailDialog({
             <CalendarPlus className="size-4" /> Add to calendar
           </Button>
         </div>
+        <SendToGarmin target={garminTarget} revision={w} ftpW={ftpW} layout="row" />
         {confirmDelete && (
           <div className="flex items-center justify-between rounded-xl border border-bad/40 bg-bad/10 px-4 py-2 text-sm">
             Delete “{w.name}” from your library? Rides you did with it keep their copy.
@@ -228,6 +232,7 @@ export function WorkoutDetailDialog({
                 variant="danger"
                 onClick={() =>
                   void run(async () => {
+                    await removeLibraryFromGarmin(w.id)
                     await deleteWorkout(w.id)
                     onClose()
                   })

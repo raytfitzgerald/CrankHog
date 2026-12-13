@@ -14,11 +14,14 @@
 // Claude), it goes again, found by a hash of what was sent (`garminSentHash`).
 // Every send names what it's for (`key`: the calendar entry, or a multisport
 // day's entries), and the server keeps one Garmin workout per key, so two
-// devices sending the same session never leave two on the watch. Nothing is
+// devices sending the same session never leave two on the watch. Each send
+// keeps the version of the rules that made it (`garminSentVersion`, the
+// result's `version`), so an older app leaves a newer one's sends alone.
+// (Library workouts go with no day: plan/garmin-library.ts.) Nothing is
 // sent without the rider pressing Send or turning on Send my week, consent
 // kept as a record of its own (plan/garmin-consent.ts; Garmin's agreement
 // §4.5; the notice is in the planned workout dialog and by the switch).
-import { GARMIN_WORKOUT_VERSION, garminBikeWorkout, garminMultisport, garminSessionWorkout, otherSport, type GarminWorkout, type GarminWorkoutResult } from '@core/workout/garmin-workout'
+import { GARMIN_WORKOUT_VERSION, garminBikeWorkout, garminMultisport, garminSessionWorkout, otherGoesToGarmin, type GarminWorkout, type GarminWorkoutResult } from '@core/workout/garmin-workout'
 import { parseSession } from '@core/multisport/parse'
 import { hashValue } from '@core/cloud/hash'
 import { addDays, dateKey, entrySport, type GarminChanges, type ScheduledWorkout } from '@core/workout/schedule'
@@ -31,7 +34,8 @@ import { cloudStore } from '../cloud/runtime'
 import { GARMIN_AUTOSEND_KEY, garminConsent } from './garmin-consent'
 import { addLater, laterDue, listLater, REMOVE_LATER_PREFIX, SEND_LATER_PREFIX, triedLater, type RemoveLater, type SendLater } from './garmin-later'
 
-async function garmin<T>(op: { op: 'status' } | { op: 'sendWorkout'; workout: Record<string, unknown>; date: string; replace?: number; key?: string } | { op: 'removeWorkout'; workoutId: number; key?: string }): Promise<T> {
+/** A Training API call through CrankHog's server: a send onto a day, or with no day into the rider's Garmin workouts. */
+export async function garmin<T>(op: { op: 'status' } | { op: 'sendWorkout'; workout: Record<string, unknown>; date?: string; replace?: number; key?: string } | { op: 'removeWorkout'; workoutId: number; key?: string }): Promise<T> {
   const r = await bridge().invoke('garmin', op)
   if (!r.ok) throw new Error(r.error ?? 'Garmin Connect didn’t answer.')
   return r.data as T
@@ -66,22 +70,25 @@ async function workoutOf(e: ScheduledWorkout, opts: { stepsOnly?: boolean } = {}
     return garminBikeWorkout({ ...w, name: e.name || w.name }, ftp?.ftpW ?? DEFAULT_FTP_W)
   }
   const s = e.session
-  // another sport goes only as a gym, yoga or pilates session (a squash game has nothing for a watch to guide)
-  if (sport === 'other' && otherSport(`${e.name} ${s?.label ?? ''}`) === 'CARDIO_TRAINING') return { ok: false, problem: 'Only bike workouts, runs, swims, and strength, yoga or pilates sessions go to Garmin.' }
   const text = s ? await sessionSteps(e.name, s) : null
+  // a planned session's steps are its body, without the header: parsed as another sport's, so reps and weights read
+  const parsed = text ? parseSession(e.name, sport === 'other' ? `sport: other\n\n${text}` : text) : null
+  const kind = sport === 'other' ? (s?.kind ?? null) : null
+  // another sport goes only as a strength, cardio, yoga or pilates session (a squash game has nothing for a watch to guide)
+  if (sport === 'other' && !otherGoesToGarmin(`${e.name} ${s?.label ?? ''}`, parsed?.sections ?? [], kind)) return { ok: false, problem: 'Only bike workouts, runs, swims, and strength, cardio, yoga or pilates sessions go to Garmin. Open it in the builder to say which kind it is.' }
   const bare = !text && (sport === 'run' || sport === 'other') && !opts.stepsOnly && (s?.durationS ?? 0) > 0
   if (!text && !bare) return { ok: false, problem: 'It has no steps to send.' }
-  const parsed = text ? parseSession(e.name, text) : null
   const library = s?.sessionWorkoutId ? await getSessionWorkout(s.sessionWorkoutId) : null
   return garminSessionWorkout({
     sport: sport === 'swim' ? 'swim' : sport === 'other' ? 'other' : 'run',
-    name: sport === 'other' && s?.label && !/\b(strength|gym|yoga|pilates)\b/i.test(e.name) ? `${s.label}: ${e.name}` : e.name,
+    name: sport === 'other' && !kind && s?.label && !/\b(strength|gym|yoga|pilates)\b/i.test(e.name) ? `${s.label}: ${e.name}` : e.name,
     notes: s?.notes,
     sections: parsed?.sections ?? [],
     pool: parsed?.header.pool ?? library?.pool ?? null,
     thresholds: await sessionThresholds(),
     durationS: s?.durationS ?? null,
     effort: s?.effort ?? null,
+    kind,
   })
 }
 
@@ -105,8 +112,8 @@ export async function garminDayParts(date: string): Promise<ScheduledWorkout[]> 
   return new Set(parts.map(entrySport)).size >= 2 ? parts : []
 }
 
-/** What a send is the same as: the workout as Garmin gets it, its day, and the build that made it. */
-const sentHash = (workout: unknown, date: string) => hashValue({ v: GARMIN_WORKOUT_VERSION, workout, date })
+/** What a send is the same as: the workout as Garmin gets it, its day, and the version of the rules that made it. */
+const sentHash = (made: { workout: unknown; version: number }, date: string) => hashValue({ v: made.version, workout: made.workout, date })
 
 /** A multisport day's key on the server: its entries, so it's one Garmin workout however many devices send it. */
 const togetherKey = (parts: readonly ScheduledWorkout[]) => parts.map((e) => e.id).sort().join(',')
@@ -115,12 +122,14 @@ const togetherKey = (parts: readonly ScheduledWorkout[]) => parts.map((e) => e.i
 async function multisportOf(entries: readonly ScheduledWorkout[]): Promise<{ parts: ScheduledWorkout[]; result: GarminWorkoutResult }> {
   const parts = [...entries].sort(byLeg)
   const made: GarminWorkout[] = []
+  let version = 1
   for (const e of parts) {
     const w = await workoutOf(e)
     if (!w.ok) return { parts, result: { ok: false, problem: `${e.name}: ${w.problem}` } }
     made.push(w.workout)
+    version = Math.max(version, w.version)
   }
-  return { parts, result: garminMultisport(parts.map((e) => e.name).join(' + '), made) }
+  return { parts, result: garminMultisport(parts.map((e) => e.name).join(' + '), made, version) }
 }
 
 /** Sends sessions together as one multisport workout, in place of any copies of them sent before. Returns its id. */
@@ -131,9 +140,9 @@ async function sendTogether(entries: readonly ScheduledWorkout[]): Promise<numbe
   // one copy sent before is replaced by the send; any others (each part sent alone) go first
   for (const id of before.slice(1)) await garmin({ op: 'removeWorkout', workoutId: id, key: parts.find((e) => e.garminWorkoutId === id)!.id })
   const r = await garmin<{ workoutId: number }>({ op: 'sendWorkout', workout: multi.workout as unknown as Record<string, unknown>, date: parts[0]!.date, key: togetherKey(parts), ...(before[0] ? { replace: before[0] } : {}) })
-  const hash = sentHash(multi.workout, parts[0]!.date)
+  const hash = sentHash(multi, parts[0]!.date)
   await db().transaction('rw', db().schedule, async () => {
-    for (const e of parts) await db().schedule.update(e.id, { garminWorkoutId: r.workoutId, garminSentHash: hash, garminSentVersion: GARMIN_WORKOUT_VERSION })
+    for (const e of parts) await db().schedule.update(e.id, { garminWorkoutId: r.workoutId, garminSentHash: hash, garminSentVersion: multi.version })
   })
   return r.workoutId
 }
@@ -163,7 +172,7 @@ export async function sendToGarmin(entryId: string): Promise<number> {
   const made = await workoutOf(e)
   if (!made.ok) throw new Error(made.problem)
   const r = await garmin<{ workoutId: number }>({ op: 'sendWorkout', workout: made.workout as unknown as Record<string, unknown>, date: e.date, key: e.id, ...(e.garminWorkoutId ? { replace: e.garminWorkoutId } : {}) })
-  await db().schedule.update(e.id, { garminWorkoutId: r.workoutId, garminSentHash: sentHash(made.workout, e.date), garminSentVersion: GARMIN_WORKOUT_VERSION })
+  await db().schedule.update(e.id, { garminWorkoutId: r.workoutId, garminSentHash: sentHash(made, e.date), garminSentVersion: made.version })
   return r.workoutId
 }
 
@@ -185,7 +194,7 @@ export async function followGarminEdits(now = Date.now()): Promise<number> {
     const withIt = await garminSentWith(e)
     for (const p of withIt) done.add(p.id)
     const made = withIt.length > 0 ? (await multisportOf([e, ...withIt])).result : await workoutOf(e)
-    if (!made.ok || sentHash(made.workout, e.date) === e.garminSentHash) continue
+    if (!made.ok || sentHash(made, e.date) === e.garminSentHash) continue
     const f = fails[e.id]
     if (f && now - f.at < Math.min(RETRY_FIRST_MS * 2 ** (f.n - 1), RETRY_MOST_MS)) continue
     try {

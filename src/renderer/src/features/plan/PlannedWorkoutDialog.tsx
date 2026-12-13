@@ -78,7 +78,8 @@ export function PlannedWorkoutDialog({ entry, status, planName, onClose }: { ent
   /** The day's sessions that could go with this one as a multisport, and those it was sent with. */
   const [dayParts, setDayParts] = useState<ScheduledWorkout[]>([])
   const [sentWith, setSentWith] = useState<ScheduledWorkout[]>([])
-  const gym = sport === 'other' && otherSport(`${entry.name} ${entry.session?.label ?? ''}`) !== 'CARDIO_TRAINING'
+  // another sport: one with a kind (strength, cardio, yoga, pilates), or a gym, yoga or pilates session by its name
+  const gym = sport === 'other' && (!!entry.session?.kind || otherSport(`${entry.name} ${entry.session?.label ?? ''}`) !== 'CARDIO_TRAINING')
   useEffect(() => {
     if (sport !== 'ride' && sport !== 'run' && sport !== 'swim' && !gym) return
     if (sport === 'ride' && !bike) return
