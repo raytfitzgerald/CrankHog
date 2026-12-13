@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { decide, DEFAULT_CONTROLLER_SETTINGS, initialControllerState, overlaid, overlaidWatts, setDesired, setOverlay, TrainerController } from '../control/trainer-controller'
+import { decide, DEFAULT_CONTROLLER_SETTINGS, initialControllerState, OVERLAY_RAMP_MS, overlaid, overlaidWatts, setDesired, setOverlay, TrainerController } from '../control/trainer-controller'
 import {
   boltThirds,
   deliberateWave,
@@ -86,7 +86,11 @@ describe('what a dare does to the trainer', () => {
   })
   it('can hand ERG to slope and back (a chase), with a soft start back into ERG', () => {
     const o = { ...overlayOf('dare-headwind', 'erg', 250)!, ergAs: { mode: 'sim' as const, gradePct: 2 }, until: 1e12 }
-    expect(overlaid({ mode: 'erg', watts: 200 }, o, 0)).toEqual({ mode: 'sim', gradePct: 2 })
+    // with no start stamped it asks level, never the chase's grade at once; stamped as the controller lays it (from
+    // level, first sent at 0), it reaches the chase's grade over OVERLAY_RAMP_MS
+    expect(overlaid({ mode: 'erg', watts: 200 }, o, 0)).toEqual({ mode: 'sim', gradePct: 0 })
+    expect(overlaid({ mode: 'erg', watts: 200 }, { ...o, fromGradePct: 0, handedAt: 0 }, OVERLAY_RAMP_MS / 2)).toEqual({ mode: 'sim', gradePct: 1 })
+    expect(overlaid({ mode: 'erg', watts: 200 }, { ...o, fromGradePct: 0, handedAt: 0 }, OVERLAY_RAMP_MS)).toEqual({ mode: 'sim', gradePct: 2 })
     const on = setOverlay(setDesired(initialControllerState(), { mode: 'erg', watts: 200 }), o)
     expect(setOverlay({ ...on, wantsSoftStart: false }, null).wantsSoftStart).toBe(true)
   })
