@@ -5,7 +5,7 @@
 // pets, trails and auras. Each worn item is built the first time it's worn, then
 // shown, moved on and freed with the rider.
 import * as THREE from 'three'
-import { EXTRA_SLOTS, type Look } from '@core/wardrobe'
+import { EXTRA_SLOTS, petRides, type Look } from '@core/wardrobe'
 import { disposeTree } from '../../dispose'
 import { EYES, type RiderRig } from '../../rider-rig'
 import { ITEMS } from './items'
@@ -166,6 +166,7 @@ export class Extras3D {
       rig.root.updateMatrixWorld(true)
     })
     const wheels = rig.wheelGroups
+    const centres = rig.wheelCentres
     this.k = {
       rig,
       scene: follow,
@@ -179,8 +180,8 @@ export class Extras3D {
       backZ,
       saddle: rig.saddle.clone(),
       bar: rig.barPoint.clone(),
-      rear: wheels[0]?.position.clone() ?? new THREE.Vector3(0, 0.34, -0.5),
-      front: wheels[1]?.position.clone() ?? new THREE.Vector3(0, 0.34, 0.5),
+      rear: centres[0] ?? new THREE.Vector3(0, 0.34, -0.5),
+      front: centres[1] ?? new THREE.Vector3(0, 0.34, 0.5),
       wheels,
       ride: { ...STILL_RIDE },
       toRider: (obj, p) => follow.worldToLocal(obj.localToWorld(p)),
@@ -214,12 +215,26 @@ export class Extras3D {
       if (!b) {
         b = ITEMS[id]!.build(this.k)
         this.built.set(id, b)
+        // a pet that rides on the bike (the tandem's back seat, the cruiser's basket) goes onto its seat, where it's
+        // held still; whatever follows it (the ducklings, the other two geese) walks on behind
+        const seat = this.k.rig.petSeat
+        if (seat && id.startsWith('pet.') && petRides({ bike: look.bike, pet: look.pet }) && b.objs[0]) {
+          const pet = b.objs[0]
+          seat.add(pet)
+          pet.position.set(0, 0, 0)
+          pet.rotation.set(0, 0, 0)
+          pet.scale.setScalar((seat.userData as { scale?: number }).scale ?? 1)
+          this.seated.add(pet)
+        }
       }
       for (const o of b.objs) o.visible = true
       b.show?.()
     }
     this.worn = ids
   }
+
+  /** The pets riding on the bike, held where they sit whatever their walk would do. */
+  private readonly seated = new Set<THREE.Object3D>()
 
   /** Whether anything is worn. */
   get wearing(): boolean {
@@ -264,6 +279,7 @@ export class Extras3D {
       const b = this.built.get(id)
       if (!b) continue
       if (!frozen) b.update?.(rolls(id) ? this.rolled : this.clock, ride.still ? 0 : dt)
+      for (const o of b.objs) if (this.seated.has(o)) o.position.set(0, 0, 0)
       // a trail streams only while rolling, and never under Reduce Motion; its light stays in the scene at nothing, as
       // a light coming and going makes every lit material in the scene build its shader again
       if (id.startsWith('trail.')) {

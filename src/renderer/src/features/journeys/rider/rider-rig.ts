@@ -3,13 +3,14 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import riderFemaleUrl from './rider-female.glb?url'
 import riderUrl from './rider.glb?url'
-import { NO_EXTRAS, type BikeLook, type BodyLook, type Look } from '@core/wardrobe'
+import { canStand, NO_EXTRAS, type BikeLook, type BodyLook, type Look } from '@core/wardrobe'
 import { disposeTree } from './dispose'
 import { buildArmour, type Joints } from './wardrobe/armour'
 import { TUBE_SCALE, barClamp, barCurve, buildChariot, buildSuspensionFork, buildWheel, dropsGrip, gripHalfWidth, hasDrops, isFlatBar } from './wardrobe/bikes'
 import { buildEyewear } from './wardrobe/eyewear'
 import { HANG, buildPonytail } from './wardrobe/hair'
 import { PROPELLER, buildHelmet } from './wardrobe/helmets'
+import { goldMaterial, SHOP_RIGS, type Posture, type ShopBuilt, type ShopFit, type ShopRig, type ShopState } from './wardrobe/shop-bikes'
 import { MALE_LANDMARKS, paintFrame, paintLook, type EyeLine, type Landmarks } from './wardrobe/kit-paint'
 
 // A rider on a road bike, in three.js, for the third-person view and the
@@ -33,6 +34,12 @@ export interface RiderMotion {
   grip: Grip
   /** How hard, as a share of FTP: harder rides lower and rocks more. */
   effort: number
+  /** The road's grade, % (the BMX hops at the top of a climb). */
+  gradePct?: number
+  /** Reduce Motion: what a shop bike does besides being ridden (the hop, the basket, the flag) holds still. */
+  still?: boolean
+  /** Off the bike (the avatar): a shop bike shows what it does on a loop. */
+  preview?: boolean
 }
 
 export interface Kit {
@@ -146,6 +153,11 @@ export interface RigOptions {
    * fringe round the back and sides, or no hair at all.
    */
   bareHead?: 'hair' | 'bald' | 'none'
+  /**
+   * The pet stays beside the rider rather than riding on the bike (the avatar, standing or riding, as its pixel picture
+   * has it): no pet seat on the tandem or in the cruiser's basket, which carries its baguette.
+   */
+  petAside?: boolean
 }
 
 /**
@@ -188,6 +200,10 @@ const _q = new THREE.Quaternion()
 const _pq = new THREE.Quaternion()
 
 const at = (o: THREE.Object3D, out = new THREE.Vector3()) => o.getWorldPosition(out)
+/** Scratch for the unicycle's arms, out for balance every frame. */
+const _hand = new THREE.Vector3()
+const _off = new THREE.Vector3()
+const _hint = new THREE.Vector3()
 
 /** Turns a bone by a rotation given in rig space, about its own origin. */
 function turn(bone: THREE.Object3D, r: THREE.Quaternion): void {
@@ -268,8 +284,8 @@ function blobTexture(): THREE.Texture {
 }
 
 /** How the rider holds themself: seated, or out of the saddle (and everything between). */
-const SEATED = { pelvis: 34, spine: [10, 8, 6], neck: -28, head: -27 }
-const STANDING = { pelvis: 38, spine: [8, 6, 4], neck: -26, head: -27 }
+const SEATED: Posture = { pelvis: 34, spine: [10, 8, 6], neck: -28, head: -27 }
+const STANDING: Posture = { pelvis: 38, spine: [8, 6, 4], neck: -26, head: -27 }
 /** Out of the saddle, the hips go up and forward over the pedals, m. */
 const STAND_HIPS = new THREE.Vector3(0, 0.1, 0.17)
 /** How far the bike rocks under a standing rider, and the hips sway with each stroke, degrees. */
@@ -337,12 +353,56 @@ export class RiderRig {
   /** A cut-out head worn in place of the modelled one (see photo-head.ts), kept where the head is. */
   private face: THREE.Object3D | null = null
   private seatedHip = new THREE.Vector3()
+  /**
+   * How a shop bike seats the rider (wardrobe/shop-bikes.ts), and what it built; null on the wardrobe's own bikes.
+   * Everything below is the road bike's unless a shop bike says otherwise.
+   */
+  private fit: ShopFit | null = null
+  private shop: ShopBuilt | null = null
+  private seatedPose: Posture = SEATED
+  private standPose: Posture = STANDING
+  private standHips = STAND_HIPS
+  private stands = true
+  private bb = BB
+  private crankLen = CRANK
+  private qHalf = Q_HALF
+  private kneeHint = new THREE.Vector3(0.08, 0.1, 1)
+  private footPitch = 0
+  /** How far the whole rider is off the road this frame (the BMX's hop), m. */
+  private lift = 0
+  /** Each wheel's radius, and whether the cranks turn it rather than the road. */
+  private wheelR: number[] = []
+  private wheelDirect: boolean[] = []
+  private shopContacts: [number, number] | null = null
+  private handAt: THREE.Vector3 | null = null
+  private seatForPet: THREE.Object3D | null = null
+  private readonly shopState: ShopState = { crank: 0, speedMps: 0, gradePct: 0, moving: false, still: false, preview: false }
 
   private constructor() {}
 
   /** Where the tyres touch the road, m along the bike from its origin (rear, then front): for setting it down on the ground. */
   get contacts(): [number, number] {
-    return [this.wheels[0]?.position.z ?? REAR_AXLE.z, this.wheels[1]?.position.z ?? -REAR_AXLE.z]
+    return this.shopContacts ?? [this.wheels[0]?.position.z ?? REAR_AXLE.z, this.wheels[1]?.position.z ?? -REAR_AXLE.z]
+  }
+
+  /** Where a standing rider's hand rests on the bike parked beside them (the saddle, but on a few shop bikes). */
+  get handRest(): THREE.Vector3 {
+    return this.handAt ?? this.saddle.clone().add(new THREE.Vector3(0, 0.07, 0.03))
+  }
+
+  /** Where a pet rides on the bike (the tandem's back seat, the cruiser's basket), or null. */
+  get petSeat(): THREE.Object3D | null {
+    return this.seatForPet
+  }
+
+  /** The wheels' middles, rear then front, in the bike's frame (a wheel's own frame may be inside a castor or a spring). */
+  get wheelCentres(): THREE.Vector3[] {
+    return this.wheels.map((w) => {
+      const p = new THREE.Vector3()
+      w.updateWorldMatrix(true, false)
+      w.getWorldPosition(p)
+      return this.bikeGroup.worldToLocal(p)
+    })
   }
 
   /**
@@ -478,6 +538,23 @@ export class RiderRig {
     const ua = up.dot(a)
     const reach = BOTTOM_REACH * leg
     rig.seatedHip = BB.clone().addScaledVector(up, ua + Math.sqrt(ua * ua - a.lengthSq() + reach * reach))
+    // a shop bike seats the rider its own way: the hips somewhere else, held another way, the cranks elsewhere
+    const shopRig = SHOP_RIGS[wear.bike.frame]
+    const fit = shopRig?.fit({ leg, arm }) ?? null
+    if (fit) {
+      if (fit.road) fit.hip = rig.seatedHip.clone()
+      else rig.seatedHip = fit.hip.clone()
+      rig.fit = fit
+      rig.seatedPose = fit.seated
+      rig.standPose = fit.standing
+      rig.standHips = fit.standHips ?? new THREE.Vector3()
+      rig.stands = !!fit.standHips && canStand(wear.bike.frame)
+      rig.bb = fit.bb
+      rig.crankLen = fit.crank
+      rig.qHalf = fit.q
+      rig.kneeHint = fit.knee.clone()
+      rig.footPitch = fit.footPitch
+    }
 
     // seated, the hands fall a little ahead of and below the shoulders: the bars are built to meet them there
     rig.holdBody(0, 0)
@@ -485,10 +562,11 @@ export class RiderRig {
     for (const s of ['l', 'r'] as const) {
       const sh = at(bone(`upperarm_${s}`))
       const sx = Math.sign(sh.x) || (s === 'l' ? 1 : -1)
-      const hood = sh.clone().addScaledVector(new THREE.Vector3(0, -0.78, 0.63).normalize(), 0.93 * arm)
+      let hood = sh.clone().addScaledVector(new THREE.Vector3(0, -0.78, 0.63).normalize(), 0.93 * arm)
       // a flat bar is held wide, and a little higher and nearer: a mountain bike sits the rider up
       if (flat) hood.add(new THREE.Vector3(0, 0.05, -0.04))
       hood.x = sx * gripHalfWidth(wear.bike.frame)
+      if (fit && !fit.road) hood = fit.grip(sh, sx, arm)
       rig.arms.push({
         sx,
         upper: bone(`upperarm_${s}`),
@@ -501,11 +579,14 @@ export class RiderRig {
       })
     }
 
-    const parts = rig.buildBike(
-      wear.bike,
-      rig.seatedHip,
-      rig.arms.map((a) => a.hood),
-    )
+    const parts =
+      shopRig && fit
+        ? rig.buildShopBike(shopRig, fit, opts.petAside ? { ...wear, pet: { kind: 'none' } } : wear, rig.arms.map((a) => a.hood))
+        : rig.buildBike(
+            wear.bike,
+            rig.seatedHip,
+            rig.arms.map((a) => a.hood),
+          )
     for (const s of ['l', 'r'] as const) {
       const thigh = bone(`thigh_${s}`)
       rig.legs.push({
@@ -519,6 +600,7 @@ export class RiderRig {
         pedal: parts.pedals[rig.legs.length]!,
       })
     }
+    if (opts.petAside) rig.seatForPet = null
     rig.update(0, { cadence: 0, speedMps: 0, standing: false, grip: 'hoods', effort: 0.7 })
     return rig
   }
@@ -535,45 +617,55 @@ export class RiderRig {
     const bone = this.bones
     this.toRest()
     const lean = (n: string, d: number) => turn(bone(n), _q.setFromAxisAngle(X, deg(d)))
-    lean('pelvis', mix(SEATED.pelvis, STANDING.pelvis, stand) + extra.lean * 0.4)
+    const [SEAT, STAND] = [this.seatedPose, this.standPose]
+    lean('pelvis', mix(SEAT.pelvis, STAND.pelvis, stand) + extra.lean * 0.4)
     turn(bone('pelvis'), _q.setFromAxisAngle(Z, deg(sway)))
-    for (let i = 0; i < 3; i++) lean(`spine_0${i + 1}`, mix(SEATED.spine[i]!, STANDING.spine[i]!, stand) + extra.lean * 0.2)
+    for (let i = 0; i < 3; i++) lean(`spine_0${i + 1}`, mix(SEAT.spine[i]!, STAND.spine[i]!, stand) + extra.lean * 0.2)
     // the shoulders and head stay steadier than the hips
     turn(bone('spine_03'), _q.setFromAxisAngle(Z, deg(-sway * 0.6)))
     // the lower the back, the further the neck tips up to keep the eyes on the road
-    lean('neck_01', mix(SEATED.neck, STANDING.neck, stand) - extra.lean * 0.55)
+    lean('neck_01', mix(SEAT.neck, STAND.neck, stand) - extra.lean * 0.55)
     turn(bone('neck_01'), _q.setFromAxisAngle(Z, deg(-sway * 0.3)))
-    lean('Head', mix(SEATED.head, STANDING.head, stand) - extra.lean * 0.35 + extra.nod)
+    lean('Head', mix(SEAT.head, STAND.head, stand) - extra.lean * 0.35 + extra.nod)
     if (extra.yaw) turn(bone('Head'), _q.setFromAxisAngle(Y, deg(extra.yaw)))
     const hips = at(bone('thigh_l'))
       .add(at(bone('thigh_r')))
       .multiplyScalar(0.5)
-    const want = this.seatedHip.clone().addScaledVector(STAND_HIPS, stand)
+    const want = this.seatedHip.clone().addScaledVector(this.standHips, stand)
+    want.y += this.lift
     this.body.position.add(want.sub(hips))
     this.root.updateMatrixWorld(true)
   }
 
   private buildBike(look: BikeLook, hip: THREE.Vector3, hoods: THREE.Vector3[]): { pedals: THREE.Mesh[] } {
     const k = TUBE_SCALE[look.frame]
-    const frame = new THREE.MeshStandardMaterial({
-      color: look.colour,
-      roughness: 0.3,
-      metalness: 0.25,
-    })
+    // the gold-plated bike is the road bike in polished gold, with a light of its own to shine under
+    const gold = look.frame === 'gold' ? goldMaterial(look.colour) : null
+    const frame =
+      gold ??
+      new THREE.MeshStandardMaterial({
+        color: look.colour,
+        roughness: 0.3,
+        metalness: 0.25,
+      })
     const black = new THREE.MeshStandardMaterial({
       color: '#141518',
       roughness: 0.8,
     })
-    const rim = new THREE.MeshStandardMaterial({
-      color: '#25272c',
-      roughness: 0.45,
-      metalness: 0.3,
-    })
-    const metal = new THREE.MeshStandardMaterial({
-      color: '#b9bcc2',
-      roughness: 0.3,
-      metalness: 0.8,
-    })
+    const rim =
+      gold?.clone() ??
+      new THREE.MeshStandardMaterial({
+        color: '#25272c',
+        roughness: 0.45,
+        metalness: 0.3,
+      })
+    const metal =
+      gold?.clone() ??
+      new THREE.MeshStandardMaterial({
+        color: '#b9bcc2',
+        roughness: 0.3,
+        metalness: 0.8,
+      })
     const bike = new THREE.Group()
     const add = (...o: THREE.Object3D[]) => bike.add(...o)
 
@@ -710,6 +802,46 @@ export class RiderRig {
     return { pedals }
   }
 
+  /** A shop bike (wardrobe/shop-bikes.ts), built round the rider where its fit seated them. */
+  private buildShopBike(shopRig: ShopRig, fit: ShopFit, look: Look, hoods: THREE.Vector3[]): { pedals: THREE.Mesh[] } {
+    const mats = {
+      frame: new THREE.MeshStandardMaterial({ color: look.bike.colour, roughness: 0.3, metalness: 0.25 }),
+      black: new THREE.MeshStandardMaterial({ color: '#141518', roughness: 0.8 }),
+      rim: new THREE.MeshStandardMaterial({ color: '#25272c', roughness: 0.45, metalness: 0.3 }),
+      metal: new THREE.MeshStandardMaterial({ color: '#b9bcc2', roughness: 0.3, metalness: 0.45 }),
+    }
+    const built = shopRig.build({ look, fit, hoods, mats })
+    this.shop = built
+    this.frame = look.bike.frame
+    this.bar = built.bar.clone()
+    this.saddle.copy(built.saddle)
+    this.handAt = built.handRest.clone()
+    this.seatForPet = built.petSeat
+    this.shopContacts = built.contacts
+    for (const w of built.wheels) {
+      this.wheels.push(w.obj)
+      this.wheelR.push(w.r)
+      this.wheelDirect.push(w.direct)
+    }
+    const shadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({
+        map: blobTexture(),
+        transparent: true,
+        opacity: 0.55,
+        depthWrite: false,
+      }),
+    )
+    shadow.rotation.x = -Math.PI / 2
+    shadow.scale.set(built.shadow.width, built.shadow.length, 1)
+    shadow.position.set(0, 0.03, built.shadow.z)
+    this.root.add(shadow)
+    this.shadow = shadow
+    this.bikeGroup = built.group
+    this.root.add(built.group)
+    return { pedals: built.pedals }
+  }
+
   /** The ponytail hanging with gravity and streaming back with speed (`sway` swings it side to side), and the propeller turning. */
   animateExtras(dt: number, speedMps: number, sway = 0): void {
     if (this.propeller) this.propeller.rotation.y = (this.propeller.rotation.y + (PROP_IDLE + PROP_PER_MPS * speedMps) * dt) % TAU
@@ -835,14 +967,33 @@ export class RiderRig {
       const level = this.crank < Math.PI ? Math.PI / 2 : (3 * Math.PI) / 2
       this.crank += (level - this.crank) * ease(2.5)
     } else this.crank = (this.crank + this.crankRate * dt) % TAU
-    this.stand += ((m.standing ? 1 : 0) - this.stand) * ease(2.5)
+    this.stand += ((m.standing && this.stands ? 1 : 0) - this.stand) * ease(2.5)
     this.effort += (Math.min(1.8, Math.max(0, m.effort)) - this.effort) * ease(1)
-    const grip: Grip = this.stand > 0.5 || (m.grip === 'drops' && !hasDrops(this.frame)) || (m.grip === 'tops' && isFlatBar(this.frame)) ? 'hoods' : m.grip
+    // a shop bike's hands stay where its fit put them (the tandem's captain has a road bike's bars)
+    const fixedHands = !!this.fit && !this.fit.road
+    const grip: Grip = fixedHands || this.stand > 0.5 || (m.grip === 'drops' && !hasDrops(this.frame)) || (m.grip === 'tops' && isFlatBar(this.frame)) ? 'hoods' : m.grip
     let total = 0
     for (const g of GRIPS) total += this.grip[g] += ((g === grip ? 1 : 0) - this.grip[g]) * ease(2.2)
     for (const g of GRIPS) this.grip[g] /= total
-    for (const w of this.wheels) w.rotation.x = (w.rotation.x + (m.speedMps / WHEEL_R) * dt) % TAU
+    this.wheels.forEach((w, i) => {
+      // a penny-farthing's, a unicycle's and a Big Wheel's front wheel go round with the cranks
+      if (this.wheelDirect[i]) w.rotation.x = this.crank
+      else w.rotation.x = (w.rotation.x + (m.speedMps / (this.wheelR[i] ?? WHEEL_R)) * dt) % TAU
+    })
     this.cranks.rotation.x = this.crank
+    const still = !!m.still
+    if (this.shop) {
+      for (const c of this.shop.cranks) c.rotation.x = this.crank
+      // one state, filled in place every frame
+      const st = this.shopState
+      st.crank = this.crank
+      st.speedMps = m.speedMps
+      st.gradePct = m.gradePct ?? 0
+      st.moving = m.speedMps > 0.2
+      st.still = still
+      st.preview = !!m.preview
+      this.lift = this.shop.update(dt, st)
+    }
 
     // a little life: breathing, a nod with each stroke, a look to the side now and then
     const hard = Math.min(1, this.effort / 1.4)
@@ -865,12 +1016,28 @@ export class RiderRig {
 
     // pushing down on the right pedal (the first half-turn) rocks the bike to the left, and the hips go with the stroke
     const push = Math.sin(this.crank) * Math.min(1, this.crankRate / 3)
-    this.bikeGroup.quaternion.setFromAxisAngle(Z, deg(-push * ROCK * this.stand))
-    this.holdBody(this.stand, push * mix(mix(SWAY_EASY, SWAY_HARD, hard), SWAY_STANDING, this.stand), { lean: gripLean + hard * 4 + breath * 0.4, nod, yaw })
-    const onBike = (v: THREE.Vector3) => v.clone().applyQuaternion(this.bikeGroup.quaternion)
+    // the unicycle rolls under the rider, who sways over it with each stroke (never under Reduce Motion)
+    const roll = still ? 0 : (this.fit?.roll ?? 0)
+    const sway = still ? 0 : (this.fit?.sway ?? 0)
+    this.bikeGroup.quaternion.setFromAxisAngle(Z, deg(-push * (ROCK * this.stand + roll)))
+    this.bikeGroup.position.y = this.lift
+    this.holdBody(this.stand, push * (mix(mix(SWAY_EASY, SWAY_HARD, hard), SWAY_STANDING, this.stand) + sway), { lean: gripLean + hard * 4 + breath * 0.4, nod, yaw })
+    const onBike = (v: THREE.Vector3) => v.clone().applyQuaternion(this.bikeGroup.quaternion).add(this.bikeGroup.position)
 
+    const balance = this.fit?.hands === 'balance'
     for (const a of this.arms) {
       const sh = at(a.upper)
+      if (balance) {
+        // no bars: the arms out to the sides for balance, wobbling a little (still under Reduce Motion); scratch
+        // vectors, as this runs every frame
+        const wobble = still ? 0 : Math.sin(this.clock * 2.3 + a.sx) * 0.06 + Math.sin(this.clock * 5.1) * 0.02
+        const hand = _hand.copy(sh).add(_off.set(a.sx * 0.56, -0.12 + wobble * a.sx, 0.06 + wobble * 0.5))
+        const elbow = joint(sh, hand, a.l1, a.l2, _hint.set(a.sx * 0.1, -0.5, -0.8))
+        aim(a.upper, a.lower, elbow)
+        aim(a.lower, a.hand, hand)
+        aim(a.hand, a.finger, _off.copy(hand).add(_hint.set(a.sx * 0.1, -0.01, 0.01)))
+        continue
+      }
       const target = new THREE.Vector3()
       for (const k of GRIPS) target.addScaledVector(this.gripAt(a.sx, k, a.hood), this.grip[k])
       const hand = onBike(target)
@@ -886,17 +1053,17 @@ export class RiderRig {
     for (const s of this.legs) {
       // the right foot (the chainring side, -X) leads; the left is half a turn behind
       const angle = this.crank + (s.sx < 0 ? 0 : Math.PI)
-      const pedal = BB.clone().add(new THREE.Vector3(s.sx * Q_HALF, CRANK * Math.cos(angle), CRANK * Math.sin(angle)))
-      const tilt = deg(ankleTilt(angle))
+      const pedal = this.bb.clone().add(new THREE.Vector3(s.sx * this.qHalf, this.crankLen * Math.cos(angle), this.crankLen * Math.sin(angle)))
+      const tilt = deg(ankleTilt(angle) + this.footPitch)
       s.pedal.position.copy(pedal)
       s.pedal.rotation.x = tilt
-      const x = s.sx * Q_HALF * 0.85
+      const x = s.sx * this.qHalf * 0.85
       const ball = pedal
         .clone()
         .setX(x)
         .add(new THREE.Vector3(0, 0.02, 0))
       const ankle = onBike(ball.clone().add(BALL_TO_ANKLE.clone().applyAxisAngle(X, tilt)))
-      const knee = joint(at(s.thigh), ankle, s.l1, s.l2, onBike(new THREE.Vector3(s.sx * 0.08, 0.1, 1)))
+      const knee = joint(at(s.thigh), ankle, s.l1, s.l2, onBike(new THREE.Vector3(s.sx * this.kneeHint.x, this.kneeHint.y, this.kneeHint.z)).sub(this.bikeGroup.position))
       aim(s.thigh, s.calf, knee)
       aim(s.calf, s.foot, ankle)
       aim(s.foot, s.ball, onBike(ball))

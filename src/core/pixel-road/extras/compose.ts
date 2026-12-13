@@ -3,21 +3,28 @@
 // back, hats on top), the solid layers outlined in Night, then laid over the
 // frame in two goes, behind the sprite and in front of it. With nothing extra
 // worn nothing is drawn, so the default rider is the road's old rider.
-import type { Look } from '../../wardrobe'
+import { petRides, type Look } from '../../wardrobe'
 import { alpha } from '../color'
 import type { Raster } from '../raster'
 import type { Sprite } from '../sprites'
 import { layOver, type Pen } from './pen'
 import { BACKS, BITS, FACES, HATS, WHEELS } from './rider'
 import { HATCH_S, STAND_BACK, STAND_HEAD, type Moment } from './shared'
-import { AURAS, hatching, PETS, TRAILS } from './world'
+import { AURAS, followersOfRidingPet, hatching, PETS, TRAILS } from './world'
+import { goldGlint } from './bikes'
 
 export interface ExtrasPose {
   standing: boolean
   /** The road's tilt, radians (nose up is negative). */
   tilt: number
-  /** Art px a standing rider rises on the down stroke. */
+  /** Art px a standing rider rises on the down stroke (and the BMX's hop). */
   bob: number
+  /**
+   * Where the head and the middle of the back are, from where the mockups' seated rider has them, on a shop bike that
+   * seats the rider its own way (sprites-shop.ts `extrasOffsets`); left out, the road bike's, seated or standing.
+   */
+  head?: readonly [number, number]
+  back?: readonly [number, number]
 }
 
 /** Whether a look wears anything the sprite doesn't draw itself. */
@@ -31,7 +38,9 @@ export function wearsExtras(look: Look, m?: Pick<Moment, 'hatchS'>): boolean {
     look.wheels.kind !== 'none' ||
     look.trail.kind !== 'none' ||
     look.pet.kind !== 'none' ||
-    look.aura.kind !== 'none'
+    look.aura.kind !== 'none' ||
+    // the gold bike's glint
+    look.bike.frame === 'gold'
   )
 }
 
@@ -41,8 +50,8 @@ export const trailShows = (look: Look, m: Moment): boolean => look.trail.kind !=
 /** Draws every extra in `look` into the pen (cleared first), ready to lay over a frame. */
 export function drawExtras(pen: Pen, look: Look, pose: ExtrasPose, m: Moment, sprite?: Sprite): void {
   pen.reset(pose.tilt, pose.bob)
-  const head = pose.standing ? STAND_HEAD : ([0, 0] as const)
-  const back = pose.standing ? STAND_BACK : ([0, 0] as const)
+  const head = pose.head ?? (pose.standing ? STAND_HEAD : ([0, 0] as const))
+  const back = pose.back ?? (pose.standing ? STAND_BACK : ([0, 0] as const))
   const { aura, trail, pet, wheels, bits, face, hat } = look
   // back to front, the order the mockups were approved in
   pen.world()
@@ -54,13 +63,20 @@ export function drawExtras(pen: Pen, look: Look, pose: ExtrasPose, m: Moment, sp
   if (hatch !== null && hatch < HATCH_S * 1.3) hatching(pen, hatch)
   if (hatch !== null) {
     if (hatch >= HATCH_S * 0.8) PETS.hatchling(pen, m, 0)
-  } else if (pet.kind !== 'none') PETS[pet.kind](pen, m, pet.grow ?? 0)
+  } else if (pet.kind !== 'none') {
+    // a pet that rides on the bike (the tandem's back seat, the cruiser's basket) is drawn by the sprite; only what
+    // follows it still walks
+    if (petRides(look)) followersOfRidingPet(pen, m, pet.kind, pet.grow ?? 0)
+    else PETS[pet.kind](pen, m, pet.grow ?? 0)
+  }
   pen.attach(back[0], back[1])
   // an egg worn on the back is the one that hatched
   if (look.back.kind !== 'none' && !(hatch !== null && look.back.kind === 'egg')) BACKS[look.back.kind](pen, m, look.back.grow ?? 0)
   pen.attach()
   if (wheels.kind !== 'none') WHEELS[wheels.kind](pen, m, wheels.grow ?? 0)
   if (bits.kind !== 'none') BITS[bits.kind](pen, m, bits.grow ?? 0)
+  if (look.bike.frame === 'gold') goldGlint(pen, m)
+  pen.attach()
   pen.attach(head[0], head[1])
   if (face.kind !== 'none') FACES[face.kind](pen, m, face.grow ?? 0)
   if (hat.kind !== 'none') HATS[hat.kind](pen, m, hat.grow ?? 0)

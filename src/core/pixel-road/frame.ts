@@ -15,8 +15,9 @@ import type { Raster } from './raster'
 import { hillsRoad, PX_PER_M, shapeSlope, type RoadShape } from './road'
 import { pedalFrame, spokeFrame, TILT_DEG, tiltStep, type CastKind, type SpriteCache } from './sprites'
 import type { WeatherNow } from './weather'
-import type { Look } from '../wardrobe'
-import { AFTERIMAGES, drawExtras, layBehind, layInFront, Pen, trailShows, wearsExtras, type Moment } from './extras'
+import { canStand, type Look } from '../wardrobe'
+import { AFTERIMAGES, bikeLift, bikePhase, drawExtras, layBehind, layInFront, Pen, trailShows, wearsExtras, type Moment } from './extras'
+import { extrasOffsets, SHOP_LAMPS, type Lamps } from './sprites-shop'
 
 export interface CastInput {
   kind: CastKind
@@ -50,6 +51,8 @@ export interface CastRide {
   still: boolean
   /** Over FTP, with some give (extras/latch.ts), for lasers, fire and smoke. */
   overFtp?: boolean
+  /** The cadence over 100 rpm, latched with some give (extras/latch.ts `FastCadence`): the Big Wheel's front wheel blurs. */
+  spinning?: boolean
 }
 
 export interface SceneInput {
@@ -94,6 +97,9 @@ export interface FrameCaches {
 const EXTRAS_TICK_S = 0.11
 /** Metres a walking pet takes a step in. */
 const PET_STEP_M = 1.1
+
+/** A road bike's lamps: the front one on the bars, the back one under the saddle. */
+const ROAD_LAMPS: Lamps = { front: [12, -19], rear: [-9, -18] }
 
 const SKY_CACHE_MAX = 16
 const NIGHT_PX = hex(BRAND.night)
@@ -772,17 +778,39 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
   // the riders
   for (const k of s.cast) {
     const m = mAt(k.x)
+    const ride = k.ride
+    // what's happening on the bike, for the wardrobe's extras and the shop bikes that react to it
+    const moment: Moment = {
+      t: Math.floor(s.animS / EXTRAS_TICK_S),
+      stroke: pedalFrame(k.crankRad),
+      step: Math.floor(k.wheelM / PET_STEP_M),
+      night: s.night,
+      moving: ride?.moving ?? true,
+      speedKmh: ride?.speedKmh ?? 0,
+      effort: ride?.effort ?? null,
+      gradePct: road.poseGradePct(m),
+      still: ride?.still ?? false,
+      preview: !ride,
+      hatchS: k.hatchS ?? null,
+      overFtp: ride?.overFtp,
+      spinning: ride?.spinning,
+    }
+    // a shop bike seats the rider its own way: some never stand, and some move with time (bike-kinds.ts, extras/bikes.ts)
+    const frame = k.look?.bike.frame
+    const standing = k.standing && (!frame || canStand(frame))
+    const phase = frame ? bikePhase(frame, moment) : 0
+    const bob = (standing ? (k.bob ?? 0) : 0) + (frame ? bikeLift(frame, moment, m, (d) => road.poseGradePct(d)) : 0)
     const sprite = c.sprites.get({
       kind: k.kind,
       frame: pedalFrame(k.crankRad),
       spoke: spokeFrame(k.wheelM),
       tilt: tiltStep(shapeSlope(road, m)),
-      standing: k.standing,
+      standing,
       jerseyHue: k.jerseyHue,
       look: k.look,
+      phase,
     })
-    shown.cast.push(castBox(k.kind, k.x, road.height(m), sprite, k.bob ?? 0))
-    const bob = k.bob ?? 0
+    shown.cast.push(castBox(k.kind, k.x, road.height(m), sprite, bob))
     const X = Math.round(k.x)
     const Y = Math.round(ROAD_BASE - road.height(m) + LANE[k.kind])
     // a ghost casts no shadow, carries no lights and lets the road show through
@@ -792,33 +820,22 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
     }
     r.rect(X - 12, Y, 24, 1, P(biomeAt(world, m).a).roadShade)
     const lights = s.night > 0.3 && k.kind !== 'hog'
-    if (lights) for (let q = 0; q < 46; q++) r.blendRect(X + 13 + q, Y - 18 + q * 0.37 - q * 0.11, 1, q * 0.22 + 1, LAMP, Math.round(0.2 * s.night * 8) / 8)
+    // where the lamps are: on the bars and under the saddle, or where a shop bike has them (none on the unicycle's front)
+    const lamps = (frame && SHOP_LAMPS[frame]) || ROAD_LAMPS
+    const front = lamps.front
+    if (lights && front) for (let q = 0; q < 46; q++) r.blendRect(X + front[0] + 1 + q, Y + front[1] + 1 + q * 0.37 - q * 0.11, 1, q * 0.22 + 1, LAMP, Math.round(0.2 * s.night * 8) / 8)
     // the wardrobe's extras (hats, swords, pets, trails), in layers behind and in front of the sprite
     const extras = k.look && wearsExtras(k.look, { hatchS: k.hatchS ?? null }) ? (c.extras ??= new Pen()) : null
     if (extras && k.look) {
-      const ride = k.ride
-      const moment: Moment = {
-        t: Math.floor(s.animS / EXTRAS_TICK_S),
-        stroke: pedalFrame(k.crankRad),
-        step: Math.floor(k.wheelM / PET_STEP_M),
-        night: s.night,
-        moving: ride?.moving ?? true,
-        speedKmh: ride?.speedKmh ?? 0,
-        effort: ride?.effort ?? null,
-        gradePct: road.poseGradePct(m),
-        still: ride?.still ?? false,
-        preview: !ride,
-        hatchS: k.hatchS ?? null,
-        overFtp: ride?.overFtp,
-      }
       extras.ground = (dx) => road.height(mAt(k.x + dx)) - road.height(m)
-      drawExtras(extras, k.look, { standing: k.standing, tilt: (tiltStep(shapeSlope(road, m)) * TILT_DEG * Math.PI) / 180, bob }, moment, sprite)
+      const at = extrasOffsets(k.look.bike.frame, standing, pedalFrame(k.crankRad))
+      drawExtras(extras, k.look, { standing, tilt: (tiltStep(shapeSlope(road, m)) * TILT_DEG * Math.PI) / 180, bob, ...at }, moment, sprite)
       // a trail on the road behind never goes over the coach or Sir Loin riding through it (he's never cooked)
       extras.clearIn('backfx', shown.cast.slice(0, -1), X, Y)
       layBehind(r, extras, X, Y)
       if (k.look.trail.kind === 'afterimage' && trailShows(k.look, moment)) {
         for (const a of AFTERIMAGES) {
-          const ghost = c.sprites.get({ kind: k.kind, frame: (pedalFrame(k.crankRad) + a.frame) % 8, spoke: spokeFrame(k.wheelM), tilt: tiltStep(shapeSlope(road, m)), standing: k.standing, jerseyHue: k.jerseyHue, look: k.look })
+          const ghost = c.sprites.get({ kind: k.kind, frame: (pedalFrame(k.crankRad) + a.frame) % 8, spoke: spokeFrame(k.wheelM), tilt: tiltStep(shapeSlope(road, m)), standing, jerseyHue: k.jerseyHue, look: k.look, phase })
           r.blendBlit(ghost, X - a.dx - ghost.ox, Y - ghost.oy - bob, a.alpha)
         }
       }
@@ -826,8 +843,8 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
     r.blit(sprite, X - sprite.ox, Y - sprite.oy - bob)
     if (extras) layInFront(r, extras, X, Y)
     if (lights) {
-      r.set(X + 12, Y - 19 - bob, FRONT_LIGHT)
-      r.set(X - 9, Y - 18 - bob, REAR_LIGHT)
+      if (front) r.set(X + front[0], Y + front[1] - bob, FRONT_LIGHT)
+      r.set(X + lamps.rear[0], Y + lamps.rear[1] - bob, REAR_LIGHT)
     }
   }
 

@@ -276,8 +276,8 @@ export function arm(pen: Pen, j: JerseyLook, kit: Kit, shoulder: Vec, elbow: Vec
   if (bare) pen.L(lerp(elbow, hand, 0.25), lerp(elbow, hand, 0.8), hex(j.base))
 }
 
-/** A leg from the hip through the knee to the pedal, in the pants' pattern. */
-export function leg(pen: Pen, p: PantsLook, kit: Kit, hip: Vec, knee: Vec, pedal: Vec, isFar: boolean): void {
+/** A leg from the hip through the knee to the pedal, in the pants' pattern; `foot` is the shoe from the pedal (forward, flat, unless the pedals are out in front). */
+export function leg(pen: Pen, p: PantsLook, kit: Kit, hip: Vec, knee: Vec, pedal: Vec, isFar: boolean, foot: Vec = [3, 0]): void {
   const { L } = pen
   const tone = (c: string): Pixel => (isFar ? shade(c) : hex(c))
   const shorts = isFar ? kit.shortsFar : kit.shorts
@@ -316,7 +316,7 @@ export function leg(pen: Pen, p: PantsLook, kit: Kit, hip: Vec, knee: Vec, pedal
       }
     }
   }
-  L(pedal, [pedal[0] + 3, pedal[1]], p.pattern === 'greaves' ? tone(p.socks) : kit.shoe, 2)
+  L(pedal, [pedal[0] + foot[0], pedal[1] + foot[1]], p.pattern === 'greaves' ? tone(p.socks) : kit.shoe, 2)
 }
 
 /** The tunic's skirt flaring over the near thigh, drawn after it. */

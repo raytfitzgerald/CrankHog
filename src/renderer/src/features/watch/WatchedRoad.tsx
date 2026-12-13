@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Look } from '@core/wardrobe/look'
 import { carriedM } from '@core/community/watch'
+import { FastCadence } from '@core/pixel-road/extras'
 import {
   ART_H,
   castScreenX,
@@ -96,6 +97,8 @@ export function WatchedRoad({ look, onLayout }: { look: Look; onLayout?: (l: Pix
     let raf = 0
     let night = clockNight()
     let nightAt = performance.now()
+    // their cadence over 100 rpm, with some give (the Big Wheel's blur)
+    const spin = new FastCadence()
 
     const draw = (now: number) => {
       const s = watchViewStore.getState()
@@ -144,7 +147,7 @@ export function WatchedRoad({ look, onLayout }: { look: Look; onLayout?: (l: Pix
               standing,
               bob: standing && !reduced && Math.sin(crank * 2) > 0 ? 1 : 0,
               look: lookRef.current,
-              ride: { effort: null, speedKmh: (tick.v ?? 0) * 3.6, moving, still: reduced },
+              ride: { effort: null, speedKmh: (tick.v ?? 0) * 3.6, moving, still: reduced, spinning: spin.update(tick.c, now / 1000) },
             },
           ],
           boards: null,

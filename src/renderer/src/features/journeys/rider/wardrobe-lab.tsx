@@ -12,7 +12,7 @@ import type { AvatarScene } from '../../avatar/avatar-3d'
 // The wardrobe lab (wardrobe-lab.html, dev only): every item in the wardrobe
 // on the default rider, on the Pixel Road by day and by night and as its
 // sprite blown up, and in 3D from three sides, with its draft unlock rule.
-// `?only=<slot>` shows one section; `?sex=female&skin=<id>&hair=<id>` dresses
+// `?only=<slot>` shows one section, `?with=<outfit JSON>` adds to each item's outfit; `?sex=female&skin=<id>&hair=<id>` dresses
 // another body (core/wardrobe/body.ts ids). `?avatar` shows the profile's 3D
 // avatar instead, standing and riding, with its emotes (`window.avatarLab`).
 
@@ -111,7 +111,15 @@ const OUTFITS: { title: string; outfit: Outfit }[] = [
   { title: 'The Roman set', outfit: { ...DEFAULT_OUTFIT, helmet: 'helmet.crested', jersey: 'jersey.cuirass', pants: 'pants.greaves', bike: 'bike.chariot', eyewear: 'eyewear.none' } },
 ]
 
-const itemOutfit = (i: WardrobeItem): Outfit => ({ ...DEFAULT_OUTFIT, [i.slot]: i.id })
+/** `?with=<outfit JSON>` wears each item with those (a pet riding a shop bike, a hat on a recumbent's rider). */
+const WITH: Partial<Outfit> = (() => {
+  try {
+    return JSON.parse(params.get('with') ?? '{}') as Partial<Outfit>
+  } catch {
+    return {}
+  }
+})()
+const itemOutfit = (i: WardrobeItem): Outfit => ({ ...DEFAULT_OUTFIT, ...WITH, [i.slot]: i.id })
 
 /** Every outfit the page shows, for the 3D stills. */
 function allOutfits(only: string | null): Outfit[] {

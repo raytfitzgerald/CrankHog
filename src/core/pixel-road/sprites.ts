@@ -15,6 +15,7 @@ import { clamp, mod } from './noise'
 import type { Look } from '../wardrobe'
 import { Canvas, H, OX, OY, PART, W, type Kit } from './sprite-parts'
 import * as Wd from './sprites-wardrobe'
+import { SHOP_SPRITES } from './sprites-shop'
 
 export type CastKind = 'rider' | 'coach' | 'hog' | 'ghost'
 export const CAST_KINDS: readonly CastKind[] = ['rider', 'coach', 'hog', 'ghost']
@@ -68,6 +69,11 @@ export interface SpriteKey {
   jerseyHue?: number
   /** The rider's wardrobe (core/wardrobe), or a drawn coach's (core/avatar/coaches.ts); Sir Loin and the ghost ignore it. */
   look?: Look
+  /**
+   * What a shop bike moves with time rather than the pedals (extras/bikes.ts `bikePhase`): the cruiser's basket
+   * bouncing, the recumbent's flag, the unicycle's arms, the trolley's shimmying wheel, the Big Wheel's blur. 0 is at rest.
+   */
+  phase?: number
 }
 
 /** Pixel parts, kept beside the colours so tests can check how Sir Loin is put together. */
@@ -160,96 +166,104 @@ export function rasterSprite(key: SpriteKey): Sprite {
   const wheels = new Canvas()
   const body = new Canvas()
 
-  // wheels, spokes turning in quarter turns
-  const r = 7
-  const sa = (key.spoke / SPOKE_FRAMES) * (Math.PI / 2)
-  for (const hx of [-11, 11]) {
-    const [cx, cy] = P(hx, -7)
-    wheels.circle(cx, cy, r, K.tire, PART.wheel)
-    wheels.circle(cx, cy, r - 1, K.tire, PART.wheel)
-    if (look && Wd.wheelExtras(wheels, cx, cy, r, look.bike, hx < 0, K.tire, sa)) continue
-    for (const a of [sa, sa + Math.PI / 2]) {
-      const dx = Math.cos(a) * (r - 1.5)
-      const dy = Math.sin(a) * (r - 1.5)
-      wheels.line(cx - dx, cy - dy, cx + dx, cy + dy, K.spoke, 1, PART.wheel)
+  // a shop bike (the penny-farthing, the tandem and the rest) draws its own frame and seats the rider on it
+  const shop = look ? SHOP_SPRITES[look.bike.frame] : undefined
+  let hip: Vec
+  let shoulder: Vec
+  let head: Vec
+  if (shop && look) ({ hip, shoulder, head } = shop({ key, look, K, P, body, wheels }))
+  else {
+    // wheels, spokes turning in quarter turns
+    const r = 7
+    const sa = (key.spoke / SPOKE_FRAMES) * (Math.PI / 2)
+    for (const hx of [-11, 11]) {
+      const [cx, cy] = P(hx, -7)
+      wheels.circle(cx, cy, r, K.tire, PART.wheel)
+      wheels.circle(cx, cy, r - 1, K.tire, PART.wheel)
+      if (look && Wd.wheelExtras(wheels, cx, cy, r, look.bike, hx < 0, K.tire, sa)) continue
+      for (const a of [sa, sa + Math.PI / 2]) {
+        const dx = Math.cos(a) * (r - 1.5)
+        const dy = Math.sin(a) * (r - 1.5)
+        wheels.line(cx - dx, cy - dy, cx + dx, cy + dy, K.spoke, 1, PART.wheel)
+      }
+      wheels.dot(cx, cy, K.hub, PART.wheel)
     }
-    wheels.dot(cx, cy, K.hub, PART.wheel)
-  }
 
-  // the skeleton, seated or standing
-  const st = key.standing
-  const BB: Vec = [-1, -6]
-  const hip: Vec = st ? [0, -26] : [-5, -23]
-  const shoulder: Vec = st ? [8, -31] : [5, -31]
-  const head: Vec = K.head === 'hog' ? (st ? [12, -36] : [9, -36]) : st ? [12, -34] : [9, -34]
-  const elbow: Vec = st ? [11, -25] : [8, -26]
-  const hand: Vec = [11, -20]
-  const ang = (key.frame / PEDAL_FRAMES) * Math.PI * 2
-  const pedal = (a: number): Vec => [BB[0] + Math.cos(a) * 4, BB[1] + Math.sin(a) * 4]
-  const near = pedal(ang)
-  const far = pedal(ang + Math.PI)
-  const L = (a: Vec, b: Vec, c: Pixel, th = 2) => {
-    const A = P(a[0], a[1])
-    const B = P(b[0], b[1])
-    body.line(A[0], A[1], B[0], B[1], c, th)
-  }
-  const pen: Wd.Pen = { body, P, L }
-  const leg = (p: Vec, isFar: boolean) => {
-    const kn = solveKnee(hip, p, 10, 10)
-    if (look) return Wd.leg(pen, look.pants, K, hip, kn, p, isFar)
-    L(hip, kn, isFar ? K.shortsFar : K.shorts, 3)
-    L(kn, p, isFar ? K.skinFar : K.skin, 2)
-    L(p, [p[0] + 3, p[1]], K.shoe, 2)
-  }
-  if (look) Wd.cape(pen, look.jersey, shoulder)
-  leg(far, true)
-  L(BB, far, K.frameFar, 1)
-  const seatTop: Vec = [-5, -19]
-  const headTop: Vec = [7, -18]
-  const headBot: Vec = [8, -14]
-  const tube = look ? Wd.tubeWidth(look.bike) : 2
-  L(BB, seatTop, K.frame, tube)
-  L(seatTop, headTop, K.frame)
-  L(BB, headBot, K.frame, tube)
-  L(headTop, headBot, K.frame)
-  L(headBot, [11, -7], K.frame)
-  if (look) Wd.fork(pen, look.bike, headBot, [11, -7])
-  L(BB, [-11, -7], K.frame, 1)
-  L(seatTop, [-11, -7], K.frame, 1)
-  L([-8, -21], [-3, -21], K.shorts)
-  L(headTop, [9, -20], K.frameFar, 1)
-  if (look) {
-    Wd.bars(pen, look.bike, K.frameFar)
-    Wd.lugs(pen, look.bike, [seatTop, headTop, headBot])
-    if (look.bike.frame === 'chariot') Wd.chariot(pen, look.bike)
-  } else {
-    L([9, -20], [12, -20], K.frameFar, 1)
-    L([12, -20], [12, -17], K.frameFar, 1)
-  }
-  // the torso on a canvas of its own, so a jersey's pattern reaches only its pixels (never a frame in the same white)
-  const torso = new Canvas()
-  const T = (a: Vec, b: Vec, c: Pixel, th: number) => {
-    const A = P(a[0], a[1])
-    const B = P(b[0], b[1])
-    torso.line(A[0], A[1], B[0], B[1], c, th)
-  }
-  T(hip, shoulder, K.jersey, 4)
-  T([hip[0] + 1, hip[1] + 2], [shoulder[0] + 1, shoulder[1] + 2], K.jerseyShade, 1)
-  if (look) Wd.jerseyPattern({ ...pen, body: torso }, look.jersey, K, hip, shoulder)
-  body.paste(torso)
-  leg(near, false)
-  if (look) Wd.tunic(pen, look.pants, hip)
-  {
-    const c = P(BB[0], BB[1])
-    body.circle(c[0], c[1], 2, K.frameFar)
-  }
-  L(BB, near, K.hub, 1)
-  if (look) {
-    Wd.arm(pen, look.jersey, K, shoulder, elbow, hand)
-    if (look.bike.frame === 'chariot') Wd.horse(pen, look.bike)
-  } else {
-    L(shoulder, elbow, K.jersey)
-    L(elbow, hand, K.skin)
+    // the skeleton, seated or standing
+    const st = key.standing
+    const BB: Vec = [-1, -6]
+    hip = st ? [0, -26] : [-5, -23]
+    shoulder = st ? [8, -31] : [5, -31]
+    head = K.head === 'hog' ? (st ? [12, -36] : [9, -36]) : st ? [12, -34] : [9, -34]
+    const elbow: Vec = st ? [11, -25] : [8, -26]
+    const hand: Vec = [11, -20]
+    const ang = (key.frame / PEDAL_FRAMES) * Math.PI * 2
+    const pedal = (a: number): Vec => [BB[0] + Math.cos(a) * 4, BB[1] + Math.sin(a) * 4]
+    const near = pedal(ang)
+    const far = pedal(ang + Math.PI)
+    const L = (a: Vec, b: Vec, c: Pixel, th = 2) => {
+      const A = P(a[0], a[1])
+      const B = P(b[0], b[1])
+      body.line(A[0], A[1], B[0], B[1], c, th)
+    }
+    const pen: Wd.Pen = { body, P, L }
+    const leg = (p: Vec, isFar: boolean) => {
+      const kn = solveKnee(hip, p, 10, 10)
+      if (look) return Wd.leg(pen, look.pants, K, hip, kn, p, isFar)
+      L(hip, kn, isFar ? K.shortsFar : K.shorts, 3)
+      L(kn, p, isFar ? K.skinFar : K.skin, 2)
+      L(p, [p[0] + 3, p[1]], K.shoe, 2)
+    }
+    if (look) Wd.cape(pen, look.jersey, shoulder)
+    leg(far, true)
+    L(BB, far, K.frameFar, 1)
+    const seatTop: Vec = [-5, -19]
+    const headTop: Vec = [7, -18]
+    const headBot: Vec = [8, -14]
+    const tube = look ? Wd.tubeWidth(look.bike) : 2
+    L(BB, seatTop, K.frame, tube)
+    L(seatTop, headTop, K.frame)
+    L(BB, headBot, K.frame, tube)
+    L(headTop, headBot, K.frame)
+    L(headBot, [11, -7], K.frame)
+    if (look) Wd.fork(pen, look.bike, headBot, [11, -7])
+    L(BB, [-11, -7], K.frame, 1)
+    L(seatTop, [-11, -7], K.frame, 1)
+    L([-8, -21], [-3, -21], K.shorts)
+    L(headTop, [9, -20], K.frameFar, 1)
+    if (look) {
+      Wd.bars(pen, look.bike, K.frameFar)
+      Wd.lugs(pen, look.bike, [seatTop, headTop, headBot])
+      if (look.bike.frame === 'chariot') Wd.chariot(pen, look.bike)
+    } else {
+      L([9, -20], [12, -20], K.frameFar, 1)
+      L([12, -20], [12, -17], K.frameFar, 1)
+    }
+    // the torso on a canvas of its own, so a jersey's pattern reaches only its pixels (never a frame in the same white)
+    const torso = new Canvas()
+    const T = (a: Vec, b: Vec, c: Pixel, th: number) => {
+      const A = P(a[0], a[1])
+      const B = P(b[0], b[1])
+      torso.line(A[0], A[1], B[0], B[1], c, th)
+    }
+    T(hip, shoulder, K.jersey, 4)
+    T([hip[0] + 1, hip[1] + 2], [shoulder[0] + 1, shoulder[1] + 2], K.jerseyShade, 1)
+    if (look) Wd.jerseyPattern({ ...pen, body: torso }, look.jersey, K, hip, shoulder)
+    body.paste(torso)
+    leg(near, false)
+    if (look) Wd.tunic(pen, look.pants, hip)
+    {
+      const c = P(BB[0], BB[1])
+      body.circle(c[0], c[1], 2, K.frameFar)
+    }
+    L(BB, near, K.hub, 1)
+    if (look) {
+      Wd.arm(pen, look.jersey, K, shoulder, elbow, hand)
+      if (look.bike.frame === 'chariot') Wd.horse(pen, look.bike)
+    } else {
+      L(shoulder, elbow, K.jersey)
+      L(elbow, hand, K.skin)
+    }
   }
 
   const [hx, hy] = P(head[0], head[1])
@@ -310,7 +324,7 @@ export function rasterSprite(key: SpriteKey): Sprite {
   // details after the outline, so they stay crisp
   if (look) {
     Wd.helmetDetails(body, look.helmet, X, Y, K, look.eyewear)
-    if (look.bike.frame === 'chariot') Wd.horseEye(pen)
+    if (look.bike.frame === 'chariot') Wd.horseEye({ body, P, L: () => undefined })
   } else if (K.head === 'human') {
     body.rect(X - 2, Y - 4, 3, 1, K.stripe)
     body.rect(X + 1, Y, 3, 1, NIGHT)
@@ -365,7 +379,7 @@ export class SpriteCache {
     this.map.clear()
   }
   get(k: SpriteKey): Sprite {
-    const key = `${k.kind}|${k.frame}|${k.spoke}|${k.tilt}|${k.standing ? 1 : 0}|${k.kind === 'coach' ? Math.round(k.jerseyHue ?? 40) : ''}|${wearsLook(k.kind) && k.look ? Wd.lookKey(k.look) : ''}`
+    const key = `${k.kind}|${k.frame}|${k.spoke}|${k.tilt}|${k.standing ? 1 : 0}|${k.kind === 'coach' ? Math.round(k.jerseyHue ?? 40) : ''}|${wearsLook(k.kind) && k.look ? Wd.lookKey(k.look) : ''}|${k.phase ?? 0}`
     let s = this.map.get(key)
     if (s) {
       this.map.delete(key)

@@ -5,4 +5,5 @@
 export { AFTERIMAGES, drawExtras, layBehind, layInFront, trailShows, wearsExtras, type ExtrasPose } from './compose'
 export { EXTENT, layOver, Pen } from './pen'
 export { HATCH_S, previewMoment, type Moment } from './shared'
-export { OverFtp, OVER_HOLD_S, OVER_OFF, OVER_ON } from './latch'
+export { FastCadence, OverFtp, OVER_HOLD_S, OVER_OFF, OVER_ON, SPIN_OFF } from './latch'
+export { bikeLift, bikePhase, glintAt, HOP_PX } from './bikes'

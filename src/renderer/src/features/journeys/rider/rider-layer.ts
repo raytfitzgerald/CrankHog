@@ -385,7 +385,7 @@ export function riderLayer(
     local(p.lon, p.lat, fits ? rear - rearZ * ((front - rear) / (frontZ - rearZ)) : p.ele, rig.root.position)
     // facing the bearing (the model faces +Z, which is south here), pitched up or down the grade, leaning into the bend
     rig.root.rotation.set(-pitch, Math.PI - (p.heading * Math.PI) / 180, (p.lean * Math.PI) / 180, 'YXZ')
-    rig.update(dt, { cadence: p.cadence, speedMps: p.speedMps, standing: dev.stand ?? p.standing, grip: dev.grip ?? p.grip, effort: p.effort })
+    rig.update(dt, { cadence: p.cadence, speedMps: p.speedMps, standing: dev.stand ?? p.standing, grip: dev.grip ?? p.grip, effort: p.effort, gradePct: p.gradePct, still: reducedMotion() })
   }
 
   /** The woods around a stretch of road, from the base map's land cover; null while its tiles are still on the way. */
