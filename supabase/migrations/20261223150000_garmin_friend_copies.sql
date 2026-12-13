@@ -33,6 +33,11 @@ alter table public.activities drop constraint if exists activities_garmin_id;
 alter table public.activities add constraint activities_garmin_id
   check (kind <> 'garmin' or ride_id ~ '^garmin-[0-9]{1,16}$');
 
+-- What a Garmin ride's copy and card were made under (core/community/garmin-share.ts garminShapeOf: a bit for each
+-- thing it shows, the copy's layout over them), so a switch turned off finds every one showing more than the rider
+-- allows now, whichever device made it and whenever. Null on anything else (the guard below sees to it).
+alter table public.activities add column if not exists garmin_shape smallint;
+
 -- An older build still puts a Garmin ride up as its totals ('synced'): that never takes the place of the full row, so
 -- the page and the copy stay. And a Garmin row, full or totals, goes up only for an activity the server holds
 -- (garmin_share_ok, below): while the rider is connected with the activities permission, so a device that hasn't heard of
@@ -43,6 +48,9 @@ create or replace function public.activities_garmin_guard()
 returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
+  if new.kind <> 'garmin' then
+    new.garmin_shape := null;
+  end if;
   if tg_op = 'UPDATE' and old.kind = 'garmin' and new.kind = 'synced' then
     return null;
   end if;
@@ -75,12 +83,16 @@ create table if not exists public.sport_shares (
   distance_m  real        not null default 0 check (distance_m >= 0),
   climb_m     real        check (climb_m is null or climb_m >= 0),
   path        text,
+  -- what its copy was made under, as activities.garmin_shape
+  garmin_shape smallint,
   updated_at  timestamptz not null default now(),
   primary key (user_id, share_id),
   -- only its own rider's copy of it
   constraint sport_shares_own_copy check (path is null or path = user_id::text || '/community/' || share_id || '.json.gz')
 );
 
+-- (a sport_shares from an earlier draft of this file gets the column too)
+alter table public.sport_shares add column if not exists garmin_shape smallint;
 create index if not exists sport_shares_by_time on public.sport_shares (started_at desc);
 -- the Storage policies and the sweep look copies up by path
 create index if not exists sport_shares_path on public.sport_shares (path) where path is not null;

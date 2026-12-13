@@ -283,6 +283,29 @@ export interface InboxActivity {
   accepted: { userId: string; at: number }[]
 }
 
+/**
+ * A sport_shares call on a database from before the table: none there. Any other failure (a blip, a refusal) is thrown,
+ * so whatever was taking copies down isn't marked done and the next pass tries again.
+ */
+async function sportSharesOr<T>(check: <U>(p: PromiseLike<{ data: U; error: unknown }>) => Promise<U>, p: PromiseLike<{ data: T; error: unknown }>, none: T): Promise<T> {
+  const res = await p
+  const code = String((res.error as { code?: unknown } | null)?.code ?? '')
+  if (res.error && (code === '42P01' || code === 'PGRST205')) return none
+  // anything else as every call reports it (thrown as a CloudError)
+  return check(Promise.resolve(res))
+}
+
+/** A rider's own Garmin row as the copies' scan reads it (garminRows). */
+export interface GarminRowShape {
+  id: string
+  /** What it was put up under (core/community/garmin-share.ts garminShapeOf); null when nothing says. */
+  shape: number | null
+  /** It names a copy. */
+  copy: boolean
+  /** Its card shows an average heart rate. */
+  hr: boolean
+}
+
 const SPORT_COLUMNS = 'id,user_id,share_id,started_at,name,sport,moving_s,distance_m,climb_m,path'
 
 interface SportRow {
@@ -398,6 +421,8 @@ const toActivity = (a: ActivityPush, userId: string) => ({
   // in the rider's own folder: the community migration lets friends read only this exact path
   streams_path: a.streamsPath ? `${userId}/${a.streamsPath}` : null,
   extras: a.extras ?? null,
+  // a Garmin ride's: what its copy and card were made under (the database keeps it null on anything else)
+  ...(a.kind === GARMIN_KIND ? { garmin_shape: a.garminShape ?? null } : {}),
   updated_at: new Date().toISOString(),
 })
 
@@ -692,11 +717,11 @@ export class CommunityApi {
     // the copies first, found by the rows that name them (any device's), then the rows: rides in full or as totals, and
     // every other sport (an older database without sport_shares still takes the rides down)
     const rides = (await this.check(this.client.from('activities').select('streams_path').eq('user_id', uid).like('ride_id', `${GARMIN_RIDE_PREFIX}%`).not('streams_path', 'is', null))) as { streams_path: string }[]
-    const sports = (await this.check(this.client.from('sport_shares').select('path').eq('user_id', uid).not('path', 'is', null)).catch(() => [])) as { path: string }[]
+    const sports = (await sportSharesOr(this.check, this.client.from('sport_shares').select('path').eq('user_id', uid).not('path', 'is', null), [])) as { path: string }[]
     const paths = [...rides.map((r) => r.streams_path), ...sports.map((r) => r.path)].filter((p) => p.startsWith(`${uid}/community/${GARMIN_RIDE_PREFIX}`))
     for (let i = 0; i < paths.length; i += 1000) await this.check(this.client.storage.from('crankhog').remove(paths.slice(i, i + 1000)))
     await this.check(this.client.from('activities').delete().eq('user_id', uid).in('kind', [SYNCED_RIDE_KIND, GARMIN_KIND]).like('ride_id', `${GARMIN_RIDE_PREFIX}%`))
-    await this.check(this.client.from('sport_shares').delete().eq('user_id', uid)).catch(() => undefined)
+    await sportSharesOr(this.check, this.client.from('sport_shares').delete().eq('user_id', uid), null)
   }
 
   /**
@@ -720,6 +745,7 @@ export class CommunityApi {
             climb_m: r.climbM,
             // in the rider's own folder: the migration lets friends read only this exact path
             path: r.path ? `${uid}/${r.path}` : null,
+            garmin_shape: r.shape ?? null,
             updated_at: new Date().toISOString(),
           })),
           { onConflict: 'user_id,share_id' },
@@ -735,37 +761,41 @@ export class CommunityApi {
   }
 
   /**
-   * The share ids of this rider's Garmin activities that still name a copy for friends, whichever device put them up:
-   * rides in full and anything else with its page (core/community/garmin-share.ts).
+   * This rider's Garmin rows that still show friends something a switch can take back, whichever device put them up:
+   * rides naming a copy or showing an average heart rate, anything else naming a copy, each with what it was put up
+   * under (core/community/garmin-share.ts). A failure is thrown, so nothing is taken for done.
    */
-  async garminCopies(): Promise<string[]> {
+  async garminRows(): Promise<GarminRowShape[]> {
     const uid = await this.userId()
-    const out: string[] = []
+    const out: GarminRowShape[] = []
     for (let from = 0; ; from += 1000) {
-      const rows = (await this.check(this.client.from('activities').select('ride_id').eq('user_id', uid).eq('kind', GARMIN_KIND).not('streams_path', 'is', null).order('ride_id').range(from, from + 999))) as { ride_id: string }[]
-      out.push(...rows.map((r) => r.ride_id))
+      const rows = (await this.check(
+        this.client.from('activities').select('ride_id,garmin_shape,streams_path,avg_hr').eq('user_id', uid).eq('kind', GARMIN_KIND).or('streams_path.not.is.null,avg_hr.not.is.null').order('ride_id').range(from, from + 999),
+      )) as { ride_id: string; garmin_shape: number | null; streams_path: string | null; avg_hr: number | null }[]
+      out.push(...rows.map((r) => ({ id: r.ride_id, shape: r.garmin_shape, copy: r.streams_path !== null, hr: r.avg_hr !== null })))
       if (rows.length < 1000) break
     }
     for (let from = 0; ; from += 1000) {
-      // an older database without sport_shares: none
-      const rows = (await this.check(this.client.from('sport_shares').select('share_id').eq('user_id', uid).not('path', 'is', null).order('share_id').range(from, from + 999)).catch(() => [])) as { share_id: string }[]
-      out.push(...rows.map((r) => r.share_id))
+      const rows = (await sportSharesOr(this.check, this.client.from('sport_shares').select('share_id,garmin_shape').eq('user_id', uid).not('path', 'is', null).order('share_id').range(from, from + 999), [])) as { share_id: string; garmin_shape: number | null }[]
+      out.push(...rows.map((r) => ({ id: r.share_id, shape: r.garmin_shape, copy: true, hr: false })))
       if (rows.length < 1000) break
     }
     return out
   }
 
   /**
-   * Leaves these Garmin activities as their cards alone: their rows stop naming a copy, then the copies go. Rows that
-   * aren't up stay that way (nothing is put up here), and a ride's totals are never touched.
+   * Leaves these Garmin activities as their cards alone, now under `shape`: their rows stop naming a copy (and a ride's
+   * card its average heart rate, with `noHr`), then the copies go. Rows that aren't up stay that way (nothing is put up
+   * here), and a ride's totals are never touched.
    */
-  async dropGarminCopies(shareIds: readonly string[]): Promise<void> {
+  async dropGarminCopies(shareIds: readonly string[], shape: number, noHr: boolean): Promise<void> {
     if (shareIds.length === 0) return
     const uid = await this.userId()
+    const at = new Date().toISOString()
     for (let i = 0; i < shareIds.length; i += 200) {
       const some = shareIds.slice(i, i + 200)
-      await this.check(this.client.from('activities').update({ streams_path: null, updated_at: new Date().toISOString() }).eq('user_id', uid).eq('kind', GARMIN_KIND).in('ride_id', some))
-      await this.check(this.client.from('sport_shares').update({ path: null, updated_at: new Date().toISOString() }).eq('user_id', uid).in('share_id', some)).catch(() => undefined)
+      await this.check(this.client.from('activities').update({ streams_path: null, garmin_shape: shape, updated_at: at, ...(noHr ? { avg_hr: null } : {}) }).eq('user_id', uid).eq('kind', GARMIN_KIND).in('ride_id', some))
+      await sportSharesOr(this.check, this.client.from('sport_shares').update({ path: null, garmin_shape: shape, updated_at: at }).eq('user_id', uid).in('share_id', some), null)
       await this.check(this.client.storage.from('crankhog').remove(some.map((id) => `${uid}/community/${id}.json.gz`)))
     }
   }

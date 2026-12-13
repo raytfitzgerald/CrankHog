@@ -45,6 +45,37 @@ export const HIDE_ENDS_M = 500
  */
 export const HIDE_ROUTE_ENDS_DEFAULT = false
 
+/**
+ * What a copy shows, as the bits of its `garmin_shape` (with GARMIN_SHARE_VERSION over them): each row with a copy
+ * says what it was made under, so a switch turned off finds every copy that shows more than the rider allows now,
+ * whichever device made it and whenever (garminShapeOf, narrowerNow).
+ */
+export const SHAPE_BITS = { details: 1, charts: 2, heartRate: 4, ftpWeight: 8, notes: 16, routes: 32, ends: 64 } as const
+
+/** The shape of what copies made under these settings show: their bits, and the layout's version over them. */
+export function garminShapeOf(p: GarminSharePrefs): number {
+  const b = SHAPE_BITS
+  let bits = 0
+  if (p.share.details) bits |= b.details
+  if (p.share.charts) bits |= b.charts
+  if (p.share.heartRate) bits |= b.heartRate
+  if (p.share.ftpWeight) bits |= b.ftpWeight
+  if (p.share.notes) bits |= b.notes
+  if (p.routes) bits |= b.routes
+  if (p.routes && !p.hideEnds) bits |= b.ends
+  return (GARMIN_SHARE_VERSION << 8) | bits
+}
+
+/**
+ * Whether a row made under `was` shows more than the settings now allow (`now`, garminShapeOf): something now kept back,
+ * another layout, or no shape at all. Showing less never is: turning something on drops nothing.
+ */
+export function narrowerNow(was: number | null | undefined, now: number): boolean {
+  if (was === null || was === undefined || !Number.isInteger(was)) return true
+  if (was >> 8 !== now >> 8) return true
+  return (was & 0xff & ~(now & 0xff)) !== 0
+}
+
 /** Settings → Community, as a Garmin activity's copy reads it. */
 export interface GarminSharePrefs {
   share: SharePrefs
@@ -118,6 +149,8 @@ export interface SportSharePush {
   climbM: number | null
   /** The copy in the rider's folder (`community/garmin-<start ms>.json.gz`); null with the card alone. */
   path: string | null
+  /** What it was put up under (garminShapeOf). */
+  shape?: number | null
 }
 
 /** A shared run, swim or other activity, the rider's own or a friend's. */
@@ -152,6 +185,7 @@ const whole = (x: number | null | undefined) => (x === null || x === undefined |
  */
 export function activityFromGarmin(a: GarminShareInput, p: GarminSharePrefs, extra: { powerTrace: number[] | null; streamsPath: string | null }): ActivityPush {
   return {
+    garminShape: garminShapeOf(p),
     rideId: garminShareId(a),
     startedAt: a.startedAt,
     name: garminShareName(a),
@@ -174,9 +208,10 @@ export function activityFromGarmin(a: GarminShareInput, p: GarminSharePrefs, ext
 }
 
 /** A run, swim or other activity's row. */
-export function sportShareFrom(a: GarminShareInput, path: string | null): SportSharePush {
+export function sportShareFrom(a: GarminShareInput, path: string | null, p?: GarminSharePrefs): SportSharePush {
   const g = activityGroup(a)
   return {
+    ...(p ? { shape: garminShapeOf(p) } : {}),
     shareId: garminShareId(a),
     startedAt: a.startedAt,
     name: garminShareName(a),

@@ -18,14 +18,6 @@ import type { ChartBlobs } from './publish'
 /** The state key prefix for a Garmin activity this device put up (publish.ts '#community' rows). */
 export const GARMIN_STATE = 'garmin:'
 
-/**
- * The settings every copy up was made under, as a mark in synced kv: when they change, any device takes down every
- * older copy, whoever put it up (publish.ts). Never renamed: a persisted key.
- */
-export const GARMIN_SHAPE_KEY = 'community.garminShape'
-
-/** The mark of the settings that shape a copy: the share options, the route and its ends. */
-export const garminShape = (p: GarminSharePrefs): string => hashValue({ v: GARMIN_SHARE_VERSION, share: p.share, routes: p.routes, hideEnds: p.hideEnds })
 
 export interface GarminPass {
   /** Ride cards to put up (over whatever is there: the full row takes its totals' place). */
@@ -48,17 +40,17 @@ const partial = (h: string, now: number) => `${h}:partial:${new Date(now).toISOS
 /** What a Garmin ride's totals from 2.3.2 or before (`synced:garmin-…`, kind 'synced') are kept as once they're past the feed's weeks: as they are. */
 export const LEGACY = 'legacy'
 const TOTALS = 'totals:'
-const AGED = 'aged:'
 
 /**
  * The Garmin activities to put up this pass, their copies already in the rider's folder. `had` is what this device put
  * up before (hash by share id; a ride's totals from before as LEGACY).
  *
  * The feed's five weeks go up in full. Whatever went up stays up as it ages, as CrankHog's rides do (it counts in boards,
- * challenges, duels, crew hours and year totals): its copy as it was while nothing changes, and once something does
- * (a switch, the files, its numbers) the card alone, its copy taken out, so a switch turned off reaches every copy
- * without reading every old activity again. A ride from before the rider made their account, inside the hours' reach,
- * goes up as its totals (activity.ts shouldShareSynced), as before.
+ * challenges, duels, crew hours and year totals), its copy as it was: a switch turned off reaches it through what its
+ * row says it was made under (publish.ts, garmin-share.ts narrowerNow), from whichever device, never by reading old
+ * activities again. A ride from before the rider made their account, inside the hours' reach, goes up as its totals
+ * (activity.ts shouldShareSynced), as before, and a ride's totals are put back once a day where nothing is (an older
+ * build turning intervals.icu off takes them down).
  */
 export async function garminPass(deps: {
   activities: readonly OtherActivity[]
@@ -77,6 +69,8 @@ export async function garminPass(deps: {
   joinedAt: number | null
   /** Ids whose LEGACY state is still under `synced:` and moves to `garmin:` this pass. */
   legacyToMove?: ReadonlySet<string>
+  /** Put a ride's totals back where nothing is, this pass (once a day). */
+  reassert?: boolean
 }): Promise<GarminPass> {
   const { prefs: p, now } = deps
   const out: GarminPass = { rides: [], sports: [], keepTotals: [], refreshTotals: [], next: [], dropCopies: [], gone: [] }
@@ -92,30 +86,31 @@ export async function garminPass(deps: {
     if (!shouldShareGarmin(a, now)) {
       // a ride's totals from before stay as they are (written down under garmin: once), unless it's no longer a ride
       if (had === LEGACY) {
-        if (!ride) out.gone.push(id)
-        else if (deps.legacyToMove?.has(id)) keep(id, LEGACY)
+        if (!ride) {
+          out.gone.push(id)
+          continue
+        }
+        if (deps.legacyToMove?.has(id)) keep(id, LEGACY)
+        if (deps.reassert) out.keepTotals.push(activityFromSynced(a))
         continue
       }
       // from before the rider made their account: its totals, while inside the hours' reach
       if (ride && (had === undefined || had.startsWith(TOTALS))) {
-        if (!shouldShareSynced(a, now, deps.joinedAt)) continue
+        if (!shouldShareSynced(a, now, deps.joinedAt)) {
+          if (had !== undefined && deps.reassert) out.keepTotals.push(activityFromSynced(a))
+          continue
+        }
         const totals = activityFromSynced(a)
         const th = TOTALS + hashValue(totals)
-        if (had === th) continue
+        if (had === th) {
+          if (deps.reassert) out.keepTotals.push(totals)
+          continue
+        }
         ;(had === undefined ? out.keepTotals : out.refreshTotals).push(totals)
         keep(id, th)
         continue
       }
-      // its copy still as it would be now (or a part of it): left as it is
-      if (had === undefined || had === h || had.startsWith(`${h}:partial:`)) continue
-      // up from here, and something changed since: the card alone
-      const card = ride ? activityFromGarmin(a, p, { powerTrace: null, streamsPath: null }) : sportShareFrom(a, null)
-      const ah = AGED + hashValue(card)
-      if (had === ah) continue
-      if (ride) out.rides.push(card as ActivityPush)
-      else out.sports.push(card as SportSharePush)
-      out.dropCopies.push(garminSharePath(id))
-      keep(id, ah)
+      // up in full and past the feed's weeks: left as it is (its row's shape answers to a switch, publish.ts)
       continue
     }
     if (had === h || had === partial(h, now)) continue
@@ -136,7 +131,7 @@ export async function garminPass(deps: {
       out.dropCopies.push(garminSharePath(id))
     }
     if (ride) out.rides.push(activityFromGarmin(a, p, { powerTrace: trace, streamsPath: path }))
-    else out.sports.push(sportShareFrom(a, path))
+    else out.sports.push(sportShareFrom(a, path, p))
     keep(id, complete ? h : partial(h, now))
   }
   return out

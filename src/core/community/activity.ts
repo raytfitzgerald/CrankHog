@@ -34,6 +34,8 @@ export interface ActivityPush {
   streamsPath: string | null
   /** Sir Loin's race, the journey's bridges and climbs, the coach's shout-out (extras.ts sharedExtras); null for none. */
   extras?: RideExtras | null
+  /** A Garmin ride's: what its copy and card were made under (garmin-share.ts garminShapeOf). */
+  garminShape?: number | null
 }
 
 /** How a push goes up: over what's there, only where nothing is (`keep`), or only over the same kind of row (`refresh`). */

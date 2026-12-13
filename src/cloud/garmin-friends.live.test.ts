@@ -52,6 +52,7 @@ describe.skipIf(!LIVE)('Garmin activities for friends, against a local Supabase'
   const runId = `garmin-${start + 3_600_000}`
   const copy = (what: string) => gzipSync(strToU8(JSON.stringify({ v: 1, a: { startedAt: start, sport: 'Run', movingS: 600 }, what })))
   const card = (kind: string, streamsPath: string | null): ActivityPush => ({
+    garminShape: 0x17f,
     rideId,
     startedAt: start,
     name: 'Ride · Garmin Edge 840',
@@ -111,7 +112,7 @@ describe.skipIf(!LIVE)('Garmin activities for friends, against a local Supabase'
     await api.rider.putBlob(`community/${runId}.json.gz`, copy(runId))
     await api.rider.putBlob('garmin/detail/77.json.gz', copy('private'))
     await api.rider.community.publish([card('garmin', `community/${rideId}.json.gz`)])
-    await api.rider.community.publishSports([{ shareId: runId, startedAt: start + 3_600_000, name: 'Run · Garmin Forerunner 265', sport: 'run', movingS: 600, distanceM: 3000, climbM: null, path: `community/${runId}.json.gz` }])
+    await api.rider.community.publishSports([{ shareId: runId, startedAt: start + 3_600_000, name: 'Run · Garmin Forerunner 265', sport: 'run', movingS: 600, distanceM: 3000, climbM: null, path: `community/${runId}.json.gz`, shape: 0x17f }])
 
     const feed = await api.friend.community.feed(30)
     const ride = feed.activities.find((a) => a.rideId === rideId)!
@@ -140,12 +141,16 @@ describe.skipIf(!LIVE)('Garmin activities for friends, against a local Supabase'
     expect(sql(`select kind || ':' || coalesce(streams_path, '') from public.activities where user_id = '${uid.rider}' and ride_id = '${rideId}'`)).toBe(`garmin:${uid.rider}/community/${rideId}.json.gz`)
   })
 
-  it('any device can leave older activities as their cards: the rows stop naming their copies, the copies go', async () => {
-    expect((await api.rider.community.garminCopies()).sort()).toEqual([rideId, runId].sort())
-    await api.rider.community.dropGarminCopies([rideId, runId])
-    expect(await api.rider.community.garminCopies()).toEqual([])
-    expect(sql(`select count(*) from public.activities where user_id = '${uid.rider}' and ride_id = '${rideId}' and kind = 'garmin' and streams_path is null`)).toBe('1')
-    expect(sql(`select count(*) from public.sport_shares where user_id = '${uid.rider}' and share_id = '${runId}' and path is null`)).toBe('1')
+  it('each row says what its copy was made under; any device can leave older ones as their cards', async () => {
+    // put up under these: what they show, and the copy's layout (core/community/garmin-share.ts garminShapeOf)
+    const rows = await api.rider.community.garminRows()
+    expect(rows.map((r) => [r.id, r.shape, r.copy]).sort()).toEqual([[rideId, 0x17f, true], [runId, 0x17f, true]].sort())
+    expect(rows.find((r) => r.id === rideId)?.hr).toBe(true)
+    // the card alone, heart rate taken off too, under the settings now
+    await api.rider.community.dropGarminCopies([rideId, runId], 0x17b, true)
+    expect(await api.rider.community.garminRows()).toEqual([])
+    expect(sql(`select coalesce(streams_path, '-') || ':' || coalesce(avg_hr::text, '-') || ':' || garmin_shape from public.activities where user_id = '${uid.rider}' and ride_id = '${rideId}' and kind = 'garmin'`)).toBe('-:-:379')
+    expect(sql(`select count(*) from public.sport_shares where user_id = '${uid.rider}' and share_id = '${runId}' and path is null and garmin_shape = 379`)).toBe('1')
     expect(sql(`select count(*) from storage.objects where name like '${uid.rider}/community/garmin-%'`)).toBe('0')
     const feed = await api.friend.community.feed(30)
     const ride = feed.activities.find((a) => a.rideId === rideId)!
@@ -154,7 +159,13 @@ describe.skipIf(!LIVE)('Garmin activities for friends, against a local Supabase'
     await api.rider.putBlob(`community/${rideId}.json.gz`, copy(rideId))
     await api.rider.putBlob(`community/${runId}.json.gz`, copy(runId))
     await api.rider.community.publish([card('garmin', `community/${rideId}.json.gz`)])
-    await api.rider.community.publishSports([{ shareId: runId, startedAt: start + 3_600_000, name: 'Run', sport: 'run', movingS: 600, distanceM: 3000, climbM: null, path: `community/${runId}.json.gz` }])
+    await api.rider.community.publishSports([{ shareId: runId, startedAt: start + 3_600_000, name: 'Run', sport: 'run', movingS: 600, distanceM: 3000, climbM: null, path: `community/${runId}.json.gz`, shape: 0x17f }])
+  })
+
+  it('the database keeps a shape only on a Garmin ride in full', async () => {
+    await api.rider.community.publish([{ ...card('synced', null), rideId: `synced-${start + 5}`, name: 'Gravel ride', garminShape: 0x17f }])
+    expect(sql(`select coalesce(garmin_shape::text, 'null') from public.activities where user_id = '${uid.rider}' and ride_id = 'synced-${start + 5}'`)).toBe('null')
+    await api.rider.community.unpublish([`synced-${start + 5}`])
   })
 
   it('Rides from intervals.icu turned off never takes Garmin’s down', async () => {

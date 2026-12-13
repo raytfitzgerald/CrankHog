@@ -269,6 +269,8 @@ const ActivityPushSchema = z.object({
   streamsPath: z.string().regex(/^community\/[A-Za-z0-9_.:-]{1,80}\.json\.gz$/).nullable(),
   // Sir Loin's race, bridges, climbs, the coach's shout-out (core/community/extras.ts)
   extras: z.record(z.string(), z.unknown()).nullable().optional().refine((x) => !x || JSON.stringify(x).length <= 16_000, 'ride extras too big'),
+  // a Garmin ride's: what its copy and card were made under (core/community/garmin-share.ts garminShapeOf)
+  garminShape: z.number().int().min(0).max(32767).nullable().optional(),
 })
 const Uuid = z.string().uuid()
 /** Something a rider writes for friends (a status, a cheer, a crew's name): no listed words. */
@@ -472,13 +474,14 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
           distanceM: z.number().min(0),
           climbM: z.number().min(0).nullable(),
           path: z.string().regex(/^community\/garmin-[0-9]{1,16}\.json\.gz$/).nullable(),
+          shape: z.number().int().min(0).max(32767).nullable().optional(),
         }),
       )
       .max(200),
   }),
   z.object({ op: z.literal('unpublishSports'), shareIds: z.array(z.string().regex(/^garmin-[0-9]{1,16}$/)).max(500) }),
-  z.object({ op: z.literal('garminCopies') }),
-  z.object({ op: z.literal('dropGarminCopies'), shareIds: z.array(z.string().regex(/^garmin-[0-9]{1,16}$/)).max(5000) }),
+  z.object({ op: z.literal('garminRows') }),
+  z.object({ op: z.literal('dropGarminCopies'), shareIds: z.array(z.string().regex(/^garmin-[0-9]{1,16}$/)).max(5000), shape: z.number().int().min(0).max(32767), noHr: z.boolean() }),
   z.object({ op: z.literal('sportShares'), from: z.number(), to: z.number(), userId: Uuid.optional() }),
   z.object({ op: z.literal('garminShare'), id: Uuid, from: z.enum(['ride', 'sport']) }),
   z.object({ op: z.literal('activities'), from: z.number(), to: z.number() }),

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { recordsToStreams } from '@core/ride/streams'
 import type { RideRecord } from '@core/ride/recorder'
 import type { ActivityPush, PublishHow } from '@core/community/activity'
-import { readGarminShare, type SportSharePush } from '@core/community/garmin-share'
+import { garminShapeOf, readGarminShare, type SportSharePush } from '@core/community/garmin-share'
 import type { GarminDetail } from '../plan/garmin-detail'
 import { DEFAULT_SHARE, type SharePrefs } from '@core/community/share'
 import type { ProfilePush } from '@cloud/community'
@@ -58,14 +58,18 @@ function fakes() {
       }),
       publishSports: vi.fn(async (rows: SportSharePush[]) => void rows.forEach((r) => sports.set(r.shareId, r))),
       unpublishSports: vi.fn(async (ids: string[]) => void ids.forEach((id) => sports.delete(id))),
-      garminCopies: vi.fn(async () => [...[...published.values()].filter((a) => a.kind === 'garmin' && a.streamsPath).map((a) => a.rideId), ...[...sports.values()].filter((x) => x.path).map((x) => x.shareId)]),
-      // as the client does: rows left as their cards, then the copies go; nothing put up
-      dropGarminCopies: vi.fn(async (ids: string[]) => {
+      // as the client does: the rider's Garmin rows still showing something, with what they were made under
+      garminRows: vi.fn(async () => [
+        ...[...published.values()].filter((a) => a.kind === 'garmin' && (a.streamsPath || a.avgHr !== null)).map((a) => ({ id: a.rideId, shape: a.garminShape ?? null, copy: !!a.streamsPath, hr: a.avgHr !== null })),
+        ...[...sports.values()].filter((x) => x.path).map((x) => ({ id: x.shareId, shape: x.shape ?? null, copy: true, hr: false })),
+      ]),
+      // rows left as their cards under the shape now, then the copies go; nothing put up
+      dropGarminCopies: vi.fn(async (ids: string[], shape: number, noHr: boolean) => {
         for (const id of ids) {
           const a = published.get(id)
-          if (a?.kind === 'garmin') published.set(id, { ...a, streamsPath: null })
+          if (a?.kind === 'garmin') published.set(id, { ...a, streamsPath: null, garminShape: shape, ...(noHr ? { avgHr: null } : {}) })
           const x = sports.get(id)
-          if (x) sports.set(id, { ...x, path: null })
+          if (x) sports.set(id, { ...x, path: null, shape })
           blobs.delete(`community/${id}.json.gz`)
         }
       }),
@@ -619,26 +623,103 @@ describe('Garmin activities for friends', () => {
     await db().activities.bulkPut([garmin('1', { startedAt: at, sport: 'Ride', group: 'ride' }), garmin('2', { startedAt: at + 3600_000 })] as never)
     const f = fakes()
     await go(f, { at: now - 19 * day + 3600_000 * 2 })
-    // (the first pass ever had no mark yet, so it looked: nothing old was up)
     expect(f.client.dropGarminCopies).not.toHaveBeenCalled()
-    f.client.garminCopies.mockClear()
     // 40 days on, on a device that never put them up (a cleared web app, a new Mac)
     await db().syncState.clear()
     const read = vi.fn(async () => detail())
     await go(f, { at: now + 20 * day, read })
     expect([f.published.get(`garmin-${at}`)?.streamsPath, f.sports.get(`garmin-${at + 3600_000}`)?.path, f.blobs.size]).toEqual([`community/garmin-${at}.json.gz`, `community/garmin-${at + 3600_000}.json.gz`, 2])
-    expect(f.client.garminCopies).not.toHaveBeenCalled()
+    expect(f.client.dropGarminCopies).not.toHaveBeenCalled()
     // the routes turned off there: every old copy goes, from whichever device, with nothing read and nothing new put up
     f.client.publish.mockClear()
     await go(f, { at: now + 20 * day, read, routes: { routes: false, hideEnds: false } })
     expect(read).not.toHaveBeenCalled()
-    expect(f.client.dropGarminCopies).toHaveBeenCalledWith([`garmin-${at}`, `garmin-${at + 3600_000}`])
+    expect(f.client.dropGarminCopies).toHaveBeenCalledWith([`garmin-${at}`, `garmin-${at + 3600_000}`], expect.any(Number), false)
     expect([f.published.get(`garmin-${at}`)?.streamsPath, f.sports.get(`garmin-${at + 3600_000}`)?.path, f.blobs.size]).toEqual([null, null, 0])
     expect(f.client.publish).not.toHaveBeenCalled()
-    // once: the mark is kept (and syncs), so the next pass asks nothing
-    f.client.garminCopies.mockClear()
+    // once: the rows now say they were left under these settings
+    f.client.dropGarminCopies.mockClear()
     await go(f, { at: now + 20 * day, read, routes: { routes: false, hideEnds: false } })
-    expect(f.client.garminCopies).not.toHaveBeenCalled()
+    expect(f.client.dropGarminCopies).not.toHaveBeenCalled()
+  })
+
+  it('a copy made after the switch went off, by a device that hadn’t heard, comes down at the next pass anywhere', async () => {
+    const at = now - 20 * day
+    await db().activities.put(garmin('2', { startedAt: at }) as never)
+    const f = fakes()
+    await go(f, { at: now - 19 * day })
+    // the routes turned off; then a late device puts the copy up again under the wide settings
+    await go(f, { at: now - 19 * day, routes: { routes: false, hideEnds: false } })
+    const wide = garminShapeOf({ share: DEFAULT_SHARE, routes: true, hideEnds: false })
+    f.sports.set(`garmin-${at}`, { ...f.sports.get(`garmin-${at}`)!, path: `community/garmin-${at}.json.gz`, shape: wide })
+    f.blobs.set(`community/garmin-${at}.json.gz`, new Uint8Array([1]))
+    // 40 days on, here, whose own record matches its narrow settings: the row says otherwise, so it goes
+    await go(f, { at: now + 20 * day, routes: { routes: false, hideEnds: false } })
+    expect(f.sports.get(`garmin-${at}`)?.path).toBeNull()
+    expect(f.blobs.size).toBe(0)
+  })
+
+  it('inside the five weeks, a copy someone else made wider is made again under the settings now, not dropped', async () => {
+    await db().activities.put(garmin('1') as never)
+    const f = fakes()
+    await go(f, { routes: { routes: false, hideEnds: false } })
+    const wide = garminShapeOf({ share: DEFAULT_SHARE, routes: true, hideEnds: false })
+    f.sports.set(`garmin-${start}`, { ...f.sports.get(`garmin-${start}`)!, shape: wide })
+    const read = vi.fn(async () => detail())
+    await go(f, { routes: { routes: false, hideEnds: false }, read })
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(f.sports.get(`garmin-${start}`)?.path).toBe(`community/garmin-${start}.json.gz`)
+    expect(f.sports.get(`garmin-${start}`)?.shape).toBe(garminShapeOf({ share: DEFAULT_SHARE, routes: false, hideEnds: false }))
+    expect(copyOf(f, `${start}`)!.streams!.lat).toBeNull()
+  })
+
+  it('turning something on drops nothing: older copies stay as they were', async () => {
+    const at = now - 20 * day
+    await db().activities.put(garmin('2', { startedAt: at }) as never)
+    const f = fakes()
+    await go(f, { at: now - 19 * day, routes: { routes: false, hideEnds: false } })
+    await go(f, { at: now + 20 * day, routes: { routes: true, hideEnds: false } })
+    expect(f.client.dropGarminCopies).not.toHaveBeenCalled()
+    expect(f.sports.get(`garmin-${at}`)?.path).toBe(`community/garmin-${at}.json.gz`)
+  })
+
+  it('a copy from another layout comes down, as does one that says nothing of how it was made', async () => {
+    const at = now - 20 * day
+    await db().activities.bulkPut([garmin('2', { startedAt: at }), garmin('3', { startedAt: at + 3600_000 })] as never)
+    const f = fakes()
+    await go(f, { at: now - 19 * day + 7200_000 })
+    const shape = garminShapeOf({ share: DEFAULT_SHARE, routes: true, hideEnds: true })
+    f.sports.set(`garmin-${at}`, { ...f.sports.get(`garmin-${at}`)!, shape: shape + (1 << 8) })
+    f.sports.set(`garmin-${at + 3600_000}`, { ...f.sports.get(`garmin-${at + 3600_000}`)!, shape: null })
+    await go(f, { at: now + 20 * day })
+    expect([f.sports.get(`garmin-${at}`)?.path, f.sports.get(`garmin-${at + 3600_000}`)?.path]).toEqual([null, null])
+  })
+
+  it('heart rate turned off takes the average off older Garmin cards too', async () => {
+    const at = now - 20 * day
+    await db().activities.put(garmin('1', { startedAt: at, sport: 'Ride', group: 'ride' }) as never)
+    const f = fakes()
+    await go(f, { at: now - 19 * day })
+    expect(f.published.get(`garmin-${at}`)?.avgHr).toBe(140)
+    await go(f, { at: now + 20 * day, prefs: { ...DEFAULT_SHARE, heartRate: false } })
+    expect(f.client.dropGarminCopies).toHaveBeenCalledWith([`garmin-${at}`], expect.any(Number), true)
+    expect(f.published.get(`garmin-${at}`)).toEqual(expect.objectContaining({ avgHr: null, streamsPath: null, kind: 'garmin' }))
+  })
+
+  it('puts a ride’s totals back once a day where an older build took them down', async () => {
+    const old = now - 50 * day
+    const id = `garmin-${old}`
+    await db().activities.put(garmin('1', { startedAt: old, sport: 'Ride', group: 'ride' }) as never)
+    await db().syncState.put({ id: `#community|garmin:${id}`, kind: '#community', key: `garmin:${id}`, hash: 'legacy', rev: 0 })
+    const f = fakes()
+    // 2.3.3 turning intervals.icu off took it down
+    await go(f)
+    expect(f.published.get(id)).toEqual(expect.objectContaining({ kind: 'synced' }))
+    f.published.delete(id)
+    await go(f)
+    expect(f.published.has(id)).toBe(false)
+    await go(f, { at: now + day })
+    expect(f.published.get(id)).toEqual(expect.objectContaining({ kind: 'synced', name: 'Ride · Garmin Forerunner 265' }))
   })
 
   it('the whole page turned off takes older copies down from any device the same way', async () => {
