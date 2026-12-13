@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { garminCredit, garminHrLoad, garminSport, planGarminSync, readGarminSummary, type GarminSummary, type StoredForGarmin } from './garmin-activity'
+import { garminCredit, garminDataLine, garminHrLoad, garminSport, planGarminSync, readGarminSummary, type GarminSummary, type StoredForGarmin } from './garmin-activity'
 import { planIntervalsSync, type IcuActivity, type StoredActivityRef } from './intervals-activity'
 
 const t = (h: number, m = 0) => Date.UTC(2026, 11, 12, h, m)
@@ -212,6 +212,16 @@ describe('garminCredit', () => {
     expect(garminCredit('Garmin fenix 8')).toBe('Garmin fenix 8')
     expect(garminCredit('unknown')).toBe('Garmin')
     expect(garminCredit(null)).toBe('Garmin')
+  })
+})
+
+describe('garminDataLine', () => {
+  it('credits Garmin and up to two devices by name', () => {
+    expect(garminDataLine(['Forerunner 965'])).toBe('Includes data from Garmin Forerunner 965.')
+    expect(garminDataLine(['Forerunner 965', 'Garmin Edge 840', 'Forerunner 965'])).toBe('Includes data from Garmin Forerunner 965 and Garmin Edge 840.')
+    expect(garminDataLine(['a', 'b', 'c'])).toBe('Includes data from Garmin devices.')
+    expect(garminDataLine([''])).toBe('Includes data from Garmin.')
+    expect(garminDataLine([])).toBe('')
   })
 })
 

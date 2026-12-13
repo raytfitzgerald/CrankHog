@@ -3,6 +3,7 @@ import { CalendarPlus, FileUp } from 'lucide-react'
 import { describeImport, importFitFiles } from '../../db/fit-import'
 import { Button } from '../../ui/Button'
 import { PageHeader } from '../../ui/PageHeader'
+import { GarminCredit } from '../garmin/GarminCredit'
 import { cn } from '../../ui/cn'
 import { ActivitySync } from './ActivitySync'
 import { GoogleCalendarLink } from './GoogleCalendarLink'
@@ -92,6 +93,7 @@ export function CalendarPage() {
               }}
               data-testid="sessions-file"
             />
+      <GarminCredit />
             <Button size="sm" onClick={() => sessionInput.current?.click()} title="Planned runs, swims and other sessions as .txt files named YYYY-MM-DD_Name.txt (bike workouts too). See the Format guide." data-testid="import-sessions">
               <CalendarPlus className="size-3.5" /> Import sessions
             </Button>

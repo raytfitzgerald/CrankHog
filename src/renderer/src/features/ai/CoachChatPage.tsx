@@ -19,6 +19,7 @@ import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Markdown } from '../../ui/Markdown'
 import { PageHeader } from '../../ui/PageHeader'
+import { GarminCredit } from '../garmin/GarminCredit'
 import { ChangesCard } from './ChangesCard'
 import { PlanDraftCard } from './PlanDraftCard'
 
@@ -217,6 +218,7 @@ export function CoachChatPage() {
           )
         }
       />
+      <GarminCredit coach />
       <div className="mb-3 flex items-center gap-3 text-sm text-ink-dim" data-testid="chat-persona">
         <PersonaAvatar persona={persona} />
         <div className="min-w-0">

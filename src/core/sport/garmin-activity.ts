@@ -354,6 +354,19 @@ export function garminCredit(device: string | null | undefined): string {
   return /^garmin\b/i.test(d) ? `Garmin ${d.replace(/^garmin\s*/i, '')}`.trim() : `Garmin ${d}`
 }
 
+/**
+ * The line crediting Garmin on a page with Garmin data (Garmin's API brand guidelines): "Includes data from Garmin
+ * Forerunner 965.", up to two devices by name, else "from Garmin devices." (`devices`: device models, '' for unknown).
+ */
+export function garminDataLine(devices: readonly string[]): string {
+  const named = [...new Set(devices.map((d) => garminCredit(d)))]
+  if (named.length === 0) return ''
+  const known = named.filter((n) => n !== 'Garmin')
+  if (known.length === 0) return 'Includes data from Garmin.'
+  if (known.length > 2) return 'Includes data from Garmin devices.'
+  return `Includes data from ${known.join(' and ')}.`
+}
+
 /** Reads one row of `garmin_activities.data` as the server wrote it; anything malformed is null (and left out). */
 export function readGarminSummary(v: unknown): GarminSummary | null {
   if (!v || typeof v !== 'object') return null

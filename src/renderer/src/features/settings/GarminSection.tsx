@@ -6,12 +6,15 @@ import { bridge } from '../../platform/bridge'
 import { syncGarminNow } from '../../plan/garmin-activities'
 import { Button } from '../../ui/Button'
 import { Field, Section } from '../../ui/form'
+import { ServiceTitle } from './ServiceTitle'
+import garminTile from './brands/garmin-connect-tile.png'
 
-// Settings → Integrations → Garmin Connect. Garmin only talks to a server, so
+// Settings → Connections → Garmin Connect. Garmin only talks to a server, so
 // it goes through the rider's CrankHog account: Connect opens Garmin's own page
 // in the browser (CrankHog never sees the Garmin password), and the card waits
 // for the account to say it's done. What it shares and why is
-// crankhog.app/privacy/#garmin, linked before connecting.
+// crankhog.app/privacy/#garmin, linked before connecting. Garmin's brand rules:
+// a connection shows the app's full name, Garmin Connect, with its tile.
 
 const PRIVACY = 'https://crankhog.app/privacy/#garmin'
 const MANUAL_IMPORT = 'https://connect.garmin.com/modern/import-data'
@@ -117,6 +120,7 @@ export function GarminSection() {
     }
   }
 
+  const title = <ServiceTitle icon={garminTile} name="Garmin Connect" />
   const description = 'Your Garmin activities on the Calendar and in your fitness, a minute or so after your watch syncs. Works through your CrankHog account.'
   const fitImport = (
     <Field label="Your CrankHog rides" hint="Garmin doesn’t take rides from apps like CrankHog, so to have one in Garmin Connect, import its FIT file there by hand.">
@@ -128,7 +132,7 @@ export function GarminSection() {
 
   if (!signedIn) {
     return (
-      <Section title="Garmin Connect" description={description}>
+      <Section title={title} description={description}>
         <Field label="Connect" hint={cloud.available ? 'Garmin only talks to a server, so it needs a CrankHog account.' : 'This build has no CrankHog account to connect through.'}>
           {cloud.available && (
             <div className="pt-1">
@@ -144,7 +148,7 @@ export function GarminSection() {
   }
 
   return (
-    <Section title="Garmin Connect" description={description}>
+    <Section title={title} description={description}>
       {status?.connected ? (
         <>
           <Field label="Status" hint={status.connectedAt ? `Since ${DAY.format(status.connectedAt)}. Garmin only sends what you record after connecting.` : undefined}>

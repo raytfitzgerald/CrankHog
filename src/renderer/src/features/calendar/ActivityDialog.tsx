@@ -109,7 +109,9 @@ export function ActivityDialog({ activity: a, onClose }: { activity: OtherActivi
   )
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title={a.name} description={manual ? DAY.format(a.startedAt) : `${sportLabel(a.sport, a.subSport)}: ${WHEN.format(a.startedAt)}`} footer={footer}>
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={a.name}
+      // Garmin's brand rules: its data credited "Garmin [device model]" right under the title
+      description={manual ? DAY.format(a.startedAt) : `${sportLabel(a.sport, a.subSport)}: ${WHEN.format(a.startedAt)}${a.source === 'garmin' ? ` · ${garminCredit(a.device)}` : ''}`} footer={footer}>
       {editing ? (
         <>
           <SessionFields draft={draft} onChange={setDraft} idPrefix="activity" />
