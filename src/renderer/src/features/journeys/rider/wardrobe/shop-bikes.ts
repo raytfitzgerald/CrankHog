@@ -52,6 +52,12 @@ export interface ShopFit {
   roll?: number
   /** The road bike's fit and hoods, worked out by the rig (the tandem's captain). */
   road?: true
+  /**
+   * Where a foot is at crank angle `angle` on side `sx`, when it doesn't go round a crank (the office chair's feet
+   * pushing the road away, a foot in a stirrup): written into `out` (bike space, where the pedal would be), returning
+   * how far the foot is tipped, degrees.
+   */
+  foot?: (angle: number, sx: number, out: V3) => number
 }
 
 /** How the ride is going, for what a bike does with it. */
@@ -1200,3 +1206,6 @@ const bigwheel: ShopRig = {
 
 /** The shop bikes the rig seats the rider on its own way (the gold-plated one is the road bike, in gold). */
 export const SHOP_RIGS: Readonly<Partial<Record<BikeLook['frame'], ShopRig>>> = { penny, tandem, bmx, cruiser, recumbent, unicycle, cart, bigwheel }
+
+/** What the second shelf's bikes are built and seated with (shop-bikes-more.ts, shop-mounts.ts). */
+export const kit = { v, deg, TAU, UP, tube, tubeGeo, curve, boxAt, std, plastic, hipToReach, bbToReach, wheel, cranks, seatFor, hoodOn, pedalPair, reachOut, ANKLE_DOWN, ANKLE_AHEAD, UPRIGHT, ROAD_SEATED, ROAD_STANDING, ROAD_BB, SEAT_ANGLE }

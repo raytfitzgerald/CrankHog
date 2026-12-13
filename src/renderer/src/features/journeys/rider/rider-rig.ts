@@ -10,7 +10,8 @@ import { TUBE_SCALE, barClamp, barCurve, buildChariot, buildSuspensionFork, buil
 import { buildEyewear } from './wardrobe/eyewear'
 import { HANG, buildPonytail } from './wardrobe/hair'
 import { PROPELLER, buildHelmet } from './wardrobe/helmets'
-import { goldMaterial, SHOP_RIGS, type Posture, type ShopBuilt, type ShopFit, type ShopRig, type ShopState } from './wardrobe/shop-bikes'
+import { goldMaterial, type Posture, type ShopBuilt, type ShopFit, type ShopRig, type ShopState } from './wardrobe/shop-bikes'
+import { SHOP_RIGS } from './wardrobe/shop-rigs'
 import { MALE_LANDMARKS, paintFrame, paintLook, type EyeLine, type Landmarks } from './wardrobe/kit-paint'
 
 // A rider on a road bike, in three.js, for the third-person view and the
@@ -200,6 +201,8 @@ const _q = new THREE.Quaternion()
 const _pq = new THREE.Quaternion()
 
 const at = (o: THREE.Object3D, out = new THREE.Vector3()) => o.getWorldPosition(out)
+/** Scratch for a shop bike's own foot path (the office chair, the stirrups), every frame. */
+const _foot = new THREE.Vector3()
 /** Scratch for the unicycle's arms, out for balance every frame. */
 const _hand = new THREE.Vector3()
 const _off = new THREE.Vector3()
@@ -1065,11 +1068,15 @@ export class RiderRig {
     for (const s of this.legs) {
       // the right foot (the chainring side, -X) leads; the left is half a turn behind
       const angle = this.crank + (s.sx < 0 ? 0 : Math.PI)
-      const pedal = this.bb.clone().add(new THREE.Vector3(s.sx * this.qHalf, this.crankLen * Math.cos(angle), this.crankLen * Math.sin(angle)))
-      const tilt = deg(ankleTilt(angle) + this.footPitch)
+      // a shop bike whose feet don't go round a crank puts them where they are this far through the stroke: the office
+      // chair's pushing the road away, the horse's and the war hog's in their stirrups
+      const own = this.fit?.foot
+      const pitch = own ? own(angle, s.sx, _foot) : 0
+      const pedal = own ? _foot.clone() : this.bb.clone().add(new THREE.Vector3(s.sx * this.qHalf, this.crankLen * Math.cos(angle), this.crankLen * Math.sin(angle)))
+      const tilt = deg(own ? pitch : ankleTilt(angle) + this.footPitch)
       s.pedal.position.copy(pedal)
       s.pedal.rotation.x = tilt
-      const x = s.sx * this.qHalf * 0.85
+      const x = own ? pedal.x : s.sx * this.qHalf * 0.85
       const ball = pedal
         .clone()
         .setX(x)

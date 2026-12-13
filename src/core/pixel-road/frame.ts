@@ -775,7 +775,8 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
     for (let j = 0; j < 10; j++) r.set(x + Math.cos(ph * 40 + j) * 4, y - 4 + Math.sin(ph * 40 + j * 1.7) * 4, p.accent)
   }
 
-  // the riders
+  // the riders (the road's pose grade at a distance, for the BMX's hop and the office chair's spin at a crest)
+  const grade = (d: number): number => road.poseGradePct(d)
   for (const k of s.cast) {
     const m = mAt(k.x)
     const ride = k.ride
@@ -795,11 +796,12 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
       overFtp: ride?.overFtp,
       spinning: ride?.spinning,
     }
-    // a shop bike seats the rider its own way: some never stand, and some move with time (bike-kinds.ts, extras/bikes.ts)
+    // a shop bike seats the rider its own way: some never stand, and some move with time (bike-kinds.ts, extras/bikes.ts):
+    // the BMX hops and the office chair spins at the top of a climb, the hoverboard bobs
     const frame = k.look?.bike.frame
     const standing = k.standing && (!frame || canStand(frame))
-    const phase = frame ? bikePhase(frame, moment) : 0
-    const bob = (standing ? (k.bob ?? 0) : 0) + (frame ? bikeLift(frame, moment, m, (d) => road.poseGradePct(d)) : 0)
+    const phase = frame ? bikePhase(frame, moment, m, grade) : 0
+    const bob = (standing ? (k.bob ?? 0) : 0) + (frame ? bikeLift(frame, moment, m, grade) : 0)
     const sprite = c.sprites.get({
       kind: k.kind,
       frame: pedalFrame(k.crankRad),
@@ -828,7 +830,7 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
     const extras = k.look && wearsExtras(k.look, { hatchS: k.hatchS ?? null }) ? (c.extras ??= new Pen()) : null
     if (extras && k.look) {
       extras.ground = (dx) => road.height(mAt(k.x + dx)) - road.height(m)
-      const at = extrasOffsets(k.look.bike.frame, standing, pedalFrame(k.crankRad))
+      const at = extrasOffsets(k.look.bike.frame, standing, pedalFrame(k.crankRad), phase)
       drawExtras(extras, k.look, { standing, tilt: (tiltStep(shapeSlope(road, m)) * TILT_DEG * Math.PI) / 180, bob, ...at }, moment, sprite)
       // a trail on the road behind never goes over the coach or Sir Loin riding through it (he's never cooked)
       extras.clearIn('backfx', shown.cast.slice(0, -1), X, Y)

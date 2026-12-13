@@ -3,7 +3,7 @@
 // back, hats on top), the solid layers outlined in Night, then laid over the
 // frame in two goes, behind the sprite and in front of it. With nothing extra
 // worn nothing is drawn, so the default rider is the road's old rider.
-import { BONE, costumeHat, petRides, shopCostume, type Look } from '../../wardrobe'
+import { BONE, costumeHat, hasWheels, petRides, shopCostume, type Look } from '../../wardrobe'
 import { alpha } from '../color'
 import type { Raster } from '../raster'
 import type { Sprite } from '../sprites'
@@ -13,7 +13,7 @@ import { layOver, type Pen } from './pen'
 import { BACKS, BITS, FACES, FOAM_ELBOW, HATS, WHEELS } from './rider'
 import { HATCH_S, HIP, SHOULDER, STAND_BACK, STAND_HEAD, STAND_HIP, STAND_SHOULDER, type Moment } from './shared'
 import { AURAS, followersOfRidingPet, hatching, PETS, TRAILS } from './world'
-import { goldGlint } from './bikes'
+import { bikeExtras, bikeHasExtras } from './bikes'
 
 export interface ExtrasPose {
   standing: boolean
@@ -47,8 +47,8 @@ export function wearsExtras(look: Look, m?: Pick<Moment, 'hatchS'>): boolean {
     look.trail.kind !== 'none' ||
     look.pet.kind !== 'none' ||
     look.aura.kind !== 'none' ||
-    // the gold bike's glint
-    look.bike.frame === 'gold'
+    // the gold bike's glint, the rocket's flame, the mower's stripe, the tub's bubbles, the hoverboard's glow
+    bikeHasExtras(look.bike.frame)
   )
 }
 
@@ -89,7 +89,8 @@ export function drawExtras(pen: Pen, look: Look, pose: ExtrasPose, m: Moment, sp
     COSTUME_PROPS[costume](pen, m, { head, body: bodyMap(hip, shoulder), hip: [hip[0] - HIP[0], hip[1] - HIP[1]], bike: look.bike.frame }, costumeHat(look))
   }
   pen.attach()
-  if (wheels.kind !== 'none') WHEELS[wheels.kind](pen, m, wheels.grow ?? 0)
+  // (nothing goes on wheels a horse, a war hog or a hoverboard hasn't got)
+  if (wheels.kind !== 'none' && hasWheels(look.bike.frame)) WHEELS[wheels.kind](pen, m, wheels.grow ?? 0)
   if (bits.kind === 'foam-finger') {
     // held up off the bars in the near hand, the arm going with the shoulders when the rider stands
     pen.attach(head[0], head[1])
@@ -97,7 +98,7 @@ export function drawExtras(pen: Pen, look: Look, pose: ExtrasPose, m: Moment, sp
     pen.line(SHOULDER[0], SHOULDER[1], FOAM_ELBOW[0], FOAM_ELBOW[1], sleeveColour(look), 2)
   }
   if (bits.kind !== 'none') BITS[bits.kind](pen, m, bits.grow ?? 0)
-  if (look.bike.frame === 'gold') goldGlint(pen, m)
+  bikeExtras(pen, look, m)
   pen.attach()
   pen.attach(head[0], head[1])
   if (look.jersey.pattern === 'skeleton') skullJaw(pen, m)

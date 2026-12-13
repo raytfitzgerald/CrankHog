@@ -17,6 +17,7 @@ import { BRAND } from './palettes'
 import { Canvas, PART, type Kit } from './sprite-parts'
 import { PEDAL_FRAMES, SPOKE_FRAMES, solveKnee, type SpriteKey } from './sprites'
 import * as Wd from './sprites-wardrobe'
+import { moreShopLamps, moreShopSprites, moreSkeleton, turnOf } from './sprites-shop-more'
 
 type Vec = readonly [number, number]
 
@@ -34,6 +35,10 @@ export interface Skeleton {
   hip: Vec
   shoulder: Vec
   head: Vec
+  /** Drawn after the outline, so it stays crisp (Sir Loin's face in the rickshaw). */
+  details?: (body: Canvas) => void
+  /** The whole sprite turned round a vertical line at `axis` (rider x) by `angle` radians (the office chair's spin). */
+  turn?: { axis: number; angle: number }
 }
 
 export type ShopSprite = (c: ShopSpriteCtx) => Skeleton
@@ -88,7 +93,8 @@ export function shopSkeleton(frame: BikeLook['frame'], standing: boolean, pedal:
       // sat low in the trike's bucket seat, leaning back
       return { hip: [-5, -9], shoulder: [-4, -21], head: [-1, -25] }
     default:
-      return null
+      // the second shelf (sprites-shop-more.ts): the office chair, the mower, the horse and the rest
+      return moreSkeleton(frame, standing, pedal)
   }
 }
 
@@ -104,7 +110,7 @@ function elbowFor(s: Vec, h: Vec, l1 = 6, l2 = 6.5): Vec {
 }
 
 /** What every shop bike draws with. */
-function tools(c: ShopSpriteCtx) {
+export function tools(c: ShopSpriteCtx) {
   const { body, wheels, P, K, look } = c
   const L = (a: Vec, b: Vec, col: Pixel, th = 2): void => {
     const A = P(a[0], a[1])
@@ -190,7 +196,7 @@ function tools(c: ShopSpriteCtx) {
 }
 
 /** The near crank arm and the chainring round the bottom bracket, over the near leg, as sprites.ts draws them. */
-function crankFront(t: ReturnType<typeof tools>, c: ShopSpriteCtx, bb: Vec, near: Vec, ring = 2): void {
+export function crankFront(t: ReturnType<typeof tools>, c: ShopSpriteCtx, bb: Vec, near: Vec, ring = 2): void {
   const [X, Y] = c.P(bb[0], bb[1])
   if (ring > 0) c.body.circle(X, Y, ring, c.K.frameFar)
   t.L(bb, near, c.K.hub, 1)
@@ -597,19 +603,23 @@ const bigwheel: ShopSprite = (c) => {
   return sk
 }
 
-/** The shop's bikes that draw their own frame (the gold-plated one is a road bike, drawn as one). */
-export const SHOP_SPRITES: Readonly<Partial<Record<BikeLook['frame'], ShopSprite>>> = { penny, tandem, bmx, cruiser, recumbent, unicycle, cart, bigwheel }
+/** The shop's bikes that draw their own frame (the gold-plated and the rocket bikes are road bikes, drawn as ones). */
+export const SHOP_SPRITES: Readonly<Partial<Record<BikeLook['frame'], ShopSprite>>> = { penny, tandem, bmx, cruiser, recumbent, unicycle, cart, bigwheel, ...moreShopSprites() }
 
 /**
  * Where the rider's head is on a bike, for the hats and faces (offset from the road bike's seated head at (9, -34)), and
  * the middle of the back, for what's on it; and the hips and shoulders themselves, for what's worn on the body (a
- * costume's props, which turn with the torso: lying back on a recumbent, sat up on a unicycle).
+ * costume's props, which turn with the torso: lying back on a recumbent, sat up on a unicycle). `phase` is the sprite's
+ * (the office chair spun round brings the head and the body with it).
  */
-export function extrasOffsets(frame: BikeLook['frame'], standing: boolean, pedal: number): { head: Vec; back: Vec; hip: Vec; shoulder: Vec } | null {
+export function extrasOffsets(frame: BikeLook['frame'], standing: boolean, pedal: number, phase = 0): { head: Vec; back: Vec; hip: Vec; shoulder: Vec } | null {
   const sk = shopSkeleton(frame, standing, pedal)
   if (!sk) return null
   const mid = lerp(sk.hip, sk.shoulder, 0.5)
-  return { head: round([sk.head[0] - 9, sk.head[1] + 34]), back: round([mid[0], mid[1] + 27]), hip: sk.hip, shoulder: sk.shoulder }
+  const turn = turnOf(frame, phase)
+  const k = turn ? Math.sign(Math.cos(turn.angle) || 1) * Math.max(0.2, Math.abs(Math.cos(turn.angle))) : 1
+  const x = (v: number): number => (turn ? turn.axis + (v - turn.axis) * k : v)
+  return { head: round([x(sk.head[0]) - 9, sk.head[1] + 34]), back: round([x(mid[0]), mid[1] + 27]), hip: [x(sk.hip[0]), sk.hip[1]], shoulder: [x(sk.shoulder[0]), sk.shoulder[1]] }
 }
 
 /** Where a bike's lamps are, rider space: the front one (none on a unicycle) and the back one. */
@@ -628,4 +638,5 @@ export const SHOP_LAMPS: Readonly<Partial<Record<BikeLook['frame'], Lamps>>> = {
   unicycle: { front: null, rear: [-3, -22] },
   cart: { front: [10, -18], rear: [-16, -20] },
   bigwheel: { front: [7, -18], rear: [-13, -8] },
+  ...moreShopLamps(),
 }

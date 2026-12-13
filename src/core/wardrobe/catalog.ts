@@ -335,7 +335,10 @@ const shop: AnyItem[] = [
   shopExtra('bits', 'foam-finger', 'Giant foam finger', 600, 'Held up off the bars, and waved at your watchers instead of a hand.'),
   // the bikes (bike-kinds.ts says how each is ridden): black enamel and nickel, a long orange tandem, a teal BMX, a mint
   // cruiser with cream whitewalls, a purple recumbent with its orange flag, a red unicycle, a chrome trolley with a red
-  // handle, a red plastic trike in yellow and blue, and gold all over
+  // handle, a slate office chair on a chrome star, a red plastic trike in yellow and blue, a green mower with a yellow
+  // seat trim, a bay horse with a black mane on a teal saddle cloth, a yellow hoverboard glowing cyan, a red rocket bike with a white rocket, a
+  // white tub on gold claw feet, a green rickshaw under a charcoal hood, gold all over, and a brown war hog in steel
+  // with red banners (brown, never pink: only Sir Loin is pink)
   shopBike('penny', 'Penny-farthing', { colour: '#1b1d22', trim: '#c9ccd1', wheels: 'spoked', spokes: '#c9ccd1' }, 6_000, 'A huge front wheel and a tiny back one. You sit up high.'),
   shopBike('tandem', 'Tandem', { colour: '#ec7a1c', trim: '#1b1d22', wheels: 'spoked' }, 9_000, 'An empty back seat. Your pet rides it.'),
   shopBike('bmx', 'BMX', { colour: '#1fa6b8', trim: '#f2c230', wheels: 'spoked', spokes: '#c9ccd1' }, 3_750, 'A tiny bike, knees up. Hops at the top of every climb.'),
@@ -343,8 +346,16 @@ const shop: AnyItem[] = [
   shopBike('recumbent', 'Recumbent', { colour: '#6b3fb3', trim: '#ec7a1c', wheels: 'spoked' }, 5_250, 'Lying back, feet first, a little flag on a pole.'),
   shopBike('unicycle', 'Unicycle', { colour: '#d7263d', trim: '#1b1d22', wheels: 'spoked' }, 7_500, 'No handlebars, so the arms are out for balance.'),
   shopBike('cart', 'Shopping cart', { colour: CHROME, trim: '#d7263d', wheels: 'spoked', spokes: '#1b1d22' }, 4_500, 'Sitting in the trolley, pedalling a bodged crank. One wheel squeaks.'),
+  shopBike('chair', 'Office chair', { colour: '#3b4a6b', trim: CHROME, wheels: 'spoked', spokes: '#1b1d22' }, 5_250, 'A rolling desk chair, pushed along in time with your cadence.'),
   shopBike('bigwheel', 'Big Wheel', { colour: '#d7263d', trim: '#f2c230', wheels: 'spoked', spokes: '#2456c9' }, 3_750, 'A plastic trike, knees to chin.'),
+  shopBike('mower', 'Ride-on mower', { colour: '#3f8f3a', trim: '#f2c230', wheels: 'spoked', spokes: '#1b1d22' }, 9_000, 'Leaves a freshly cut stripe in the verge.'),
+  shopBike('horse', 'Horse', { colour: '#8b5a2b', trim: '#2a1d15', wheels: 'spoked', spokes: '#1f6f8b' }, 12_000, 'The gallop follows your cadence and the mane streams.'),
+  shopBike('hover', 'Hoverboard', { colour: '#ffd23f', trim: '#4fe3ff', wheels: 'spoked', spokes: '#2a2f3c' }, 13_500, 'Floats with a faint glow while your legs pump at thin air.'),
+  shopBike('rocket', 'Rocket bike', { colour: '#d7263d', trim: '#f4f4f0', wheels: 'deep' }, 24_000, 'The flame grows with your power and smokes over FTP.'),
+  shopBike('tub', 'Bathtub on wheels', { colour: '#f4f4f0', trim: '#f2c230', wheels: 'spoked', spokes: CHROME }, 10_500, 'Trails bubbles, with a rubber duck on the rim.'),
+  shopBike('rickshaw', 'Rickshaw with Sir Loin', { colour: '#2e8b57', trim: '#2a2f3c', wheels: 'spoked' }, 13_500, 'Sir Loin rides in the back, waving at the crowds.'),
   shopBike('gold', 'Gold-plated bike', { colour: GOLD, trim: '#fff2b0', wheels: 'deep', spokes: GOLD }, 50_000, 'Does nothing. Shines.'),
+  shopBike('warhog', 'Ride the Hog', { colour: '#6e4b30', trim: '#a8212b', wheels: 'spoked', spokes: '#9aa3ad' }, 250_000, 'A giant war hog instead of a bike. The top flex.'),
   // the costumes: jerseys that paint themselves and bring their props (costumes.ts), in the same words as the shop
   shopCostume('tourist', 'Tourist', 3_750, K.tourist.shirt, [K.tourist.stripe, K.tourist.hat, K.tourist.bag], 'Bum bag, socks with sandals, a bucket hat and a camera.'),
   shopCostume('farmer', 'Farmer', 3_750, K.farmer.denim, [K.farmer.shirt, K.farmer.straw, K.farmer.wood], 'Dungarees, a straw hat and a pitchfork on the back.'),

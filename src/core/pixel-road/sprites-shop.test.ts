@@ -18,8 +18,8 @@ const drawn = (pen: Pen): number => LAYERS.reduce((n, l) => n + pen.layers[l].re
 const bottom = (s: Sprite): number => s.box.y1
 
 describe('the shop’s bikes on the Pixel Road', () => {
-  it('draws its own frame for every shop bike but the gold-plated road bike', () => {
-    expect(Object.keys(SHOP_SPRITES).sort()).toEqual(SHOP_FRAMES.filter((f) => f !== 'gold').sort())
+  it('draws its own frame for every shop bike but the gold-plated and rocket bikes, which are road bikes', () => {
+    expect(Object.keys(SHOP_SPRITES).sort()).toEqual(SHOP_FRAMES.filter((f) => f !== 'gold' && f !== 'rocket').sort())
   })
 
   it('stands every one on the road, in every pedal frame, as the road bike does', () => {
@@ -28,7 +28,13 @@ describe('the shop’s bikes on the Pixel Road', () => {
     const road = bottom(sprite(look('road')))
     expect(road).toBe(0)
     for (const f of SHOP_FRAMES)
-      for (let frame = 0; frame < PEDAL_FRAMES; frame++) for (const spoke of [0, 1, 2]) expect(bottom(sprite(look(f), { frame, spoke })), `${f} frame ${frame}`).toBe(road)
+      for (let frame = 0; frame < PEDAL_FRAMES; frame++)
+        for (const spoke of [0, 1, 2]) {
+          const b = bottom(sprite(look(f), { frame, spoke }))
+          // the hoverboard floats, its glow strip a few pixels off the road
+          if (f === 'hover') expect(b, `${f} frame ${frame}`).toBe(-4)
+          else expect(b, `${f} frame ${frame}`).toBe(road)
+        }
   })
 
   it('keeps every bike inside the sprite’s art, its outline and all, at every tilt and phase', () => {
@@ -194,13 +200,15 @@ describe('the shop’s bikes on the Pixel Road', () => {
   })
 
   it('moves the hats and faces to wherever the bike seats the head, and lamps to where the bike has them', () => {
-    for (const f of SHOP_FRAMES.filter((x) => x !== 'gold')) {
+    for (const f of SHOP_FRAMES.filter((x) => x !== 'gold' && x !== 'rocket')) {
       const at = extrasOffsets(f, false, 2)!
       const sk = shopSkeleton(f, false, 2)!
       expect(at.head, f).toEqual([Math.round(sk.head[0] - 9), Math.round(sk.head[1] + 34)])
       expect(SHOP_LAMPS[f], f).toBeTruthy()
     }
     expect(extrasOffsets('road', false, 2)).toBeNull()
-    expect(SHOP_LAMPS.unicycle?.front).toBeNull()
+    expect(extrasOffsets('rocket', false, 2)).toBeNull()
+    expect(SHOP_LAMPS.rocket, 'rocket').toBeTruthy()
+    for (const f of ['unicycle', 'chair', 'horse', 'warhog'] as const) expect(SHOP_LAMPS[f]?.front, f).toBeNull()
   })
 })

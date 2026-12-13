@@ -25,12 +25,23 @@ export const TUBE_SCALE: Record<BikeLook['frame'], number> = {
   recumbent: 1,
   unicycle: 1,
   cart: 1,
+  chair: 1,
   bigwheel: 1,
+  mower: 1,
+  horse: 1,
+  hover: 1,
+  rocket: 1,
+  tub: 1,
+  rickshaw: 1,
   gold: 1,
+  warhog: 1,
 }
 
-/** Bikes with drop bars: not the track and TT bikes' bullhorns, the mountain bike's flat bar, or the shop's own bars. */
-const NO_DROPS: ReadonlySet<BikeLook['frame']> = new Set(['track', 'tt', 'mtb', 'penny', 'bmx', 'cruiser', 'recumbent', 'unicycle', 'cart', 'bigwheel'])
+/**
+ * Bikes with drop bars: not the track and TT bikes' bullhorns, the mountain bike's flat bar, or the shop's own bars,
+ * reins and steering wheels (the rocket and gold-plated bikes are road bikes, drops and all).
+ */
+const NO_DROPS: ReadonlySet<BikeLook['frame']> = new Set(['track', 'tt', 'mtb', 'penny', 'bmx', 'cruiser', 'recumbent', 'unicycle', 'cart', 'chair', 'bigwheel', 'mower', 'horse', 'hover', 'tub', 'rickshaw', 'warhog'])
 
 /** Whether the bars have drops: the track and TT bikes have bullhorns instead, the mountain bike a flat bar. */
 export const hasDrops = (frame: BikeLook['frame']): boolean => !NO_DROPS.has(frame)

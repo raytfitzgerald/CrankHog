@@ -170,12 +170,13 @@ describe('the coach’s speech bubble and the riders’ reach', () => {
           for (const standing of canStand(frame) ? [false, true] : [false])
             for (const pedal of [0, PEDAL_FRAMES / 2]) {
               const box = rasterSprite({ kind: 'rider', frame: pedal, spoke: 0, tilt, standing, look }).box
-              // frame.ts lifts a standing rider a pixel on the down stroke, and the BMX by its hop
-              const lift = (standing ? 1 : 0) + (frame === 'bmx' ? HOP_PX : 0)
+              // frame.ts lifts a standing rider a pixel on the down stroke, the BMX by its hop, the hoverboard by its bob
+              const lift = (standing ? 1 : 0) + (frame === 'bmx' ? HOP_PX : frame === 'hover' ? 1 : 0)
               const reach = -box.y0 + lift - (LANE.rider - LANE.coach)
               if (reach > top) [top, worst] = [reach, `${bike.id} ${helmet.id} tilt ${tilt}${standing ? ' standing' : ''}`]
             }
       }
     expect(top, worst).toBeLessThanOrEqual(CAST_REACH)
-  }, 30_000)
+    // every helmet on 25 bikes at 11 tilts: over 20 s on a quiet machine, so room for a busy one
+  }, 60_000)
 })

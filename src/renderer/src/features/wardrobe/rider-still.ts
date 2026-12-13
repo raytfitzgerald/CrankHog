@@ -108,10 +108,11 @@ function shopFraming(look: Look, rig: RiderRig): ((view: (typeof VIEWS)[StillVie
   const box = new THREE.Box3().setFromObject(rig.root)
   const size = box.getSize(new THREE.Vector3())
   const mid = box.getCenter(new THREE.Vector3())
-  // the road bike's rider, helmet to tyres and wheel to wheel, for what the views were set up for
-  const k = Math.max(1, size.y / 1.62, size.z / 1.9)
+  // the road bike's rider, helmet to tyres and wheel to wheel, for what the views were set up for (a little more room
+  // under the tallest, the horse and the war hog, so their hooves stay in)
+  const k = Math.max(1, size.y / 1.55, size.z / 1.9)
   return (view) => {
-    const target = new THREE.Vector3(view.target[0], Math.max(view.target[1], mid.y + 0.08), mid.z)
+    const target = new THREE.Vector3(view.target[0], Math.max(view.target[1], mid.y + 0.02), mid.z)
     const from = new THREE.Vector3(...view.pos).sub(new THREE.Vector3(...view.target))
     return { pos: target.clone().addScaledVector(from, k), target }
   }

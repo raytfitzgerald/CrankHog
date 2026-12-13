@@ -45,7 +45,27 @@ export {
   type WheelsKind,
   type WheelsLook,
 } from './look'
-export { BLUR_RPM, canStand, carriesBaguette, carriesPet, directDrive, HOP, hopAt, isShopFrame, petRides, previewHop, RIDING_PETS, SHOP_FRAMES } from './bike-kinds'
+export {
+  BLUR_RPM,
+  canStand,
+  carriesBaguette,
+  carriesPet,
+  crestU,
+  directDrive,
+  flameAt,
+  gallops,
+  hasWheels,
+  HOP,
+  hopAt,
+  isShopFrame,
+  petRides,
+  previewHop,
+  previewSpin,
+  RIDING_PETS,
+  SHOP_FRAMES,
+  SPIN,
+  spinAt,
+} from './bike-kinds'
 export { DEFAULT_OUTFIT, grownBy, resolveLook, type Outfit } from './outfit'
 export { MINUTES_FROM, type Unlock } from './unlock'
 export { progressLabel, unlockLabel } from './unlock-label'

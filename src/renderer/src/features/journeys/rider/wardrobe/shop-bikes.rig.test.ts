@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type * as Loader from 'three/addons/loaders/GLTFLoader.js'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
+import { BRAND } from '@core/pixel-road/palettes'
 import { canStand, resolveLook, SHOP_FRAMES, type Look, type Outfit } from '@core/wardrobe'
 import { RiderRig, type RiderMotion } from '../rider-rig'
 import { Extras3D } from './extras-3d/frame'
@@ -188,4 +189,86 @@ describe('the shop’s bikes in 3D', () => {
     expect(gold.length).toBeGreaterThan(0)
     for (const m of gold) expect((m as THREE.MeshStandardMaterial).envMap).not.toBeNull()
   })
+
+  it('pushes the office chair along with the feet in turn, on the road half the stroke, the seat sinking at each push', async () => {
+    const rig = await rigFor('chair')
+    let down = 0
+    const sinks = new Set<number>()
+    for (let k = 0; k < 16; k++) {
+      at(rig, (k / 16) * Math.PI * 2)
+      const feet = inside(rig).legs.map((l) => l.pedal.position.y)
+      if (feet.some((y) => y < 0.02)) down++
+      // one foot planted at a time: never both up together
+      expect(Math.min(...feet), `at ${k}/16`).toBeLessThan(0.06)
+      sinks.add(Math.round(rig.bikeGroup.position.y * 1000))
+    }
+    expect(down).toBe(16)
+    expect(sinks.size).toBeGreaterThan(2)
+    // the castors stay on the road however the seat sinks
+    rig.wheelCentres.forEach((c, i) => expect(Math.abs(c.y - (inside(rig).wheelR[i] ?? 0)), `castor ${i}`).toBeLessThan(0.012))
+    at(rig, 1, { still: true })
+    expect(Math.abs(rig.bikeGroup.position.y)).toBe(0)
+  })
+
+  it('gallops the horse and the war hog a stride a turn of the cranks, standing at a stop, the rider riding the bound', async () => {
+    for (const f of ['horse', 'warhog']) {
+      const rig = await rigFor(f)
+      const ride = (n: number, m: Partial<RiderMotion>) => {
+        const lifts: number[] = []
+        for (let i = 0; i < n; i++) {
+          rig.update(0.05, { ...SEATED, cadence: 90, speedMps: 8, ...m })
+          lifts.push(rig.bikeGroup.position.y)
+        }
+        return lifts
+      }
+      const going = ride(60, {})
+      expect(Math.max(...going) - Math.min(...going), f).toBeGreaterThan(0.02)
+      // the hooves stay down on the road while the body bounds over them
+      let lowest = Infinity
+      rig.bikeGroup.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) lowest = Math.min(lowest, new THREE.Box3().setFromObject(o).min.y)
+      })
+      expect(lowest, f).toBeGreaterThan(-0.06)
+      expect(lowest, f).toBeLessThan(0.08)
+      // stopped, it stands still; held still, nothing bounds
+      const stopped = ride(80, { cadence: 0, speedMps: 0 })
+      expect(Math.abs(stopped[79]! - stopped[78]!), f).toBeLessThan(1e-3)
+      const still = ride(20, { still: true })
+      expect(Math.max(...still.map(Math.abs)), f).toBe(0)
+    }
+  })
+
+  it('floats the hoverboard over the road, bobbing slowly, and holds it under Reduce Motion', async () => {
+    const rig = await rigFor('hover')
+    const ys: number[] = []
+    for (let i = 0; i < 80; i++) {
+      rig.update(0.05, { ...SEATED, cadence: 85, speedMps: 8 })
+      ys.push(rig.bikeGroup.position.y)
+    }
+    expect(Math.max(...ys)).toBeGreaterThan(0.015)
+    expect(Math.min(...ys)).toBeLessThan(-0.015)
+    expect(rig.wheelGroups.length).toBe(0)
+    rig.update(0.05, { ...SEATED, still: true })
+    expect(Math.abs(rig.bikeGroup.position.y)).toBe(0)
+  })
+
+  it('carries Sir Loin in the rickshaw, the only pink in any shop bike, and the war hog in brown', async () => {
+    const pink = (c: THREE.Color) => {
+      const hsl = { h: 0, s: 0, l: 0 }
+      c.getHSL(hsl)
+      return hsl.s > 0.25 && hsl.l > 0.55 && (hsl.h >= 300 / 360 || hsl.h <= 15 / 360)
+    }
+    const his = new Set([new THREE.Color(BRAND.hog).getHex(), new THREE.Color(BRAND.hogShade).getHex()])
+    for (const f of SHOP_FRAMES) {
+      const rig = await rigFor(f)
+      let hog = false
+      rig.bikeGroup.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined
+        if (!m?.color) return
+        if (his.has(m.color.getHex())) hog = true
+        else expect(pink(m.color), `${f} ${m.color.getHexString()}`).toBe(false)
+      })
+      expect(hog, f).toBe(f === 'rickshaw')
+    }
+  }, 60_000)
 })

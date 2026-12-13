@@ -5,9 +5,10 @@
 // pets, trails and auras. Each worn item is built the first time it's worn, then
 // shown, moved on and freed with the rider.
 import * as THREE from 'three'
-import { costumeHat, EXTRA_SLOTS, petRides, shopCostume, type BikeLook, type Look } from '@core/wardrobe'
+import { costumeHat, EXTRA_SLOTS, hasWheels, petRides, shopCostume, type BikeLook, type Look } from '@core/wardrobe'
 import { disposeTree } from '../../dispose'
 import { EYES, type RiderRig } from '../../rider-rig'
+import { BIKE_FX } from './bike-fx'
 import { COSTUME_ITEMS } from './costumes'
 import { ITEMS } from './items'
 import { Particles } from './kit'
@@ -70,6 +71,8 @@ export interface Kx {
    * behind as they really rode it, its dips, rises and bends (in place): what the trails stream along.
    */
   onRoad: (p: V3) => V3
+  /** The look being worn, as of the last `wear` (a shop bike's own effects take its colours). */
+  look?: Look
 }
 
 export interface Built {
@@ -113,11 +116,13 @@ export function freeBuilt(b: Built): void {
  * and its headgear, `jersey.<costume>.hat`, only with no hat from the hat slot; and the pieces a rider from the shop
  * puts on the head (riders.ts: the skeleton's jaw, the hog's snout and ears, the secret rider's photo head), keyed by
  * its jersey's id.
+ * Nothing goes on wheels a horse, a war hog or a hoverboard hasn't got, and last come its bike's own effects where it
+ * has them (bike-fx.ts: the rocket bike, the mower, the bathtub).
  */
 export function extraIds(look: Look): string[] {
   const ids = EXTRA_SLOTS.map((s) => look[s].kind)
     .map((kind, i) => `${EXTRA_SLOTS[i]}.${kind}`)
-    .filter((id) => !id.endsWith('.none') && id in ITEMS)
+    .filter((id) => !id.endsWith('.none') && id in ITEMS && (hasWheels(look.bike.frame) || !id.startsWith('wheels.')))
   const costume = shopCostume(look.jersey)
   if (costume) {
     const id = `jersey.${costume}`
@@ -126,11 +131,13 @@ export function extraIds(look: Look): string[] {
   }
   const rider = `jersey.${look.jersey.pattern}`
   if (rider in RIDERS) ids.push(rider)
+  const fx = `bike.${look.bike.frame}`
+  if (fx in BIKE_FX) ids.push(fx)
   return ids
 }
 
 /** An extra's model, or a costume's props. */
-const itemFor = (id: string): Item3 | undefined => ITEMS[id] ?? COSTUME_ITEMS[id] ?? RIDERS[id]
+const itemFor = (id: string): Item3 | undefined => ITEMS[id] ?? COSTUME_ITEMS[id] ?? RIDERS[id] ?? BIKE_FX[id]
 
 /** Whether an item walks or streams: it moves only while the rider rolls. */
 const rolls = (id: string): boolean => id.startsWith('pet.') || id.startsWith('trail.')
@@ -243,6 +250,7 @@ export class Extras3D {
 
   /** Wears what `look` has in the extra slots: anything else worn before comes off. */
   wear(look: Look): void {
+    this.k.look = look
     const ids = extraIds(look)
     for (const id of this.worn)
       if (!ids.includes(id)) {
