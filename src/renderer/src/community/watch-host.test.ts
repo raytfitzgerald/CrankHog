@@ -21,6 +21,8 @@ const h = vi.hoisted(() => ({
   shaved: 0,
   swapped: [] as (string | null)[],
   sounds: [] as string[],
+  /** Dares called off or settled: [id, result]. */
+  results: [] as [string, string][],
 }))
 vi.mock('./watch-link', () => ({
   watchOp: async (op: unknown) => {
@@ -41,6 +43,11 @@ vi.mock('../hogbucks/client', () => ({
       return false
     },
     me: async () => null,
+    dareResult: async (id: string, r: string) => {
+      h.results.push([id, r])
+      return { status: r, won: 0, capped: false }
+    },
+    dareGate: async () => undefined,
   },
 }))
 vi.mock('../hogbucks/shop', () => ({ refreshShop: async () => undefined }))
@@ -90,7 +97,9 @@ const { rideStore } = await import('../stores/ride')
 const { settingsStore } = await import('../stores/settings')
 const { hogbucksStore } = await import('../hogbucks/store')
 const { recapStore } = await import('../hogbucks/watch-recap')
-const { noteShown, NOTE_MS, startWatchHost, waveNow, watchHostStore } = await import('./watch-host')
+const { bannerHeld, CUE_MARGIN_MS, noteShown, NOTE_MS, startWatchHost, waveNow, watchHostStore } = await import('./watch-host')
+const { CUE_SHOW_MS } = await import('../stores/ride')
+const { GONE_MS } = await import('@core/community/watch')
 
 const here = (from: string, on = true) => h.listener!({ role: 'rider', signal: { kind: 'here', from, on, first: on } })
 const gift = (id: string, from: string, item: string, amount: number) => h.listener!({ role: 'rider', signal: { kind: 'gift', id, from, item, amount } })
@@ -112,6 +121,7 @@ beforeEach(async () => {
   await flush()
   h.ops.length = h.modes.length = h.said.length = h.priorities.length = h.swapped.length = h.sounds.length = 0
   h.shaved = 0
+  h.results.length = 0
   set({ dares: 'wave', autoWave: false, announce: true, handsFreeWave: true, coastWave: false })
   rideStore.setState({ active: true, rideId: `ride-${++ride}`, snapshot: { state: 'riding', distanceM: 0, movingS: 0, elapsedS: 0 } as never })
   await vi.advanceTimersByTimeAsync(10)
@@ -356,5 +366,28 @@ describe('Your cloud', () => {
     expect(sent('wave')).toHaveLength(0)
     await vi.advanceTimersByTimeAsync(400)
     expect(sent('wave')[0]!.signal.to).toEqual([A])
+  })
+})
+
+describe('dares and the room (the ride-safety verification)', () => {
+  it('sends a quiet watcher’s waiting dares back once they’re gone from the roster, stakes back', async () => {
+    here(D)
+    h.listener!({ role: 'rider', signal: { kind: 'dare', id: 'dddddddd-0000-4000-8000-000000000301', from: D, item: 'dare-bolt', stake: 50, double: false, counter: null, capped: false, crowd: [] } as never })
+    await flush()
+    expect(watchHostStore.getState().dares.line).toHaveLength(1)
+    expect(watchHostStore.getState().watchers.map((w) => w.id)).toContain(D)
+    // no word from them past GONE_MS (a closed lid, a dropped network): off the sky, and their dare goes back
+    await vi.advanceTimersByTimeAsync(GONE_MS + 5_000)
+    expect(watchHostStore.getState().watchers.map((w) => w.id)).not.toContain(D)
+    expect(watchHostStore.getState().dares.line).toHaveLength(0)
+    expect(h.results).toEqual([['dddddddd-0000-4000-8000-000000000301', 'void']])
+  })
+
+  it('holds a dare’s warning back a second past a cue’s own time on the banner', () => {
+    rideStore.setState({ cue: { text: 'Next: 5 min at 220 W', at: Date.now() - CUE_SHOW_MS - CUE_MARGIN_MS / 2 } })
+    expect(bannerHeld()).toBe(true)
+    rideStore.setState({ cue: { text: 'Next: 5 min at 220 W', at: Date.now() - CUE_SHOW_MS - CUE_MARGIN_MS - 100 } })
+    expect(bannerHeld()).toBe(false)
+    rideStore.setState({ cue: null })
   })
 })

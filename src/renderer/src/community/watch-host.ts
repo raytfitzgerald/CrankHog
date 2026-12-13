@@ -249,10 +249,13 @@ const dares = new DareHost({
   bannerHeld,
 })
 
+/** A cue's banner is held a second past its own time: the warning never starts under one just going. */
+export const CUE_MARGIN_MS = 1_000
+
 /** A workout cue or a safety line holds the banner (CueBanner puts both first): a dare's warning waits for it. */
-function bannerHeld(): boolean {
+export function bannerHeld(): boolean {
   const r = rideStore.getState()
-  if (r.cue && Date.now() - r.cue.at < CUE_SHOW_MS) return true
+  if (r.cue && Date.now() - r.cue.at < CUE_SHOW_MS + CUE_MARGIN_MS) return true
   const talk = coachTalkStore.getState().line
   const coach = r.snapshot?.coachLine ?? null
   return coach !== null && talk !== null && talk.text === coach && talk.priority >= PRIORITY.safety
@@ -273,10 +276,13 @@ function showWatchers(now: number): void {
   })
   const sky = watchHostStore.getState()
   if (sameWatchers(watchers, sky.watchers)) return
-  // anyone gone takes their last cheer with them, and leaves the banner
+  // anyone gone takes their last cheer with them, and leaves the banner; gone quiet (no word they left), the dares they
+  // still have waiting go back to them, stakes back (one already under way plays on: the rider is riding it)
   const gone = sky.watchers.filter((w) => !ids.includes(w.id))
   for (const w of gone) board.leave(w.id)
   watchHostStore.setState({ ...gone.reduce<SkyState>((acc, w) => withoutWatcher(acc, w.id), sky), watchers, banner: bannerOf(now) })
+  // after the sky is laid (it's spread from the state as it was): the dares' own view then has the last word
+  for (const w of gone) dares.callOffFrom(w.id, now, true)
 }
 
 /** The banner as the board has it now, the same object while it says the same. */

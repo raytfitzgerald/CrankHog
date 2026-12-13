@@ -17,6 +17,10 @@ const h = vi.hoisted(() => ({
   startLag: 0,
   state: 'riding',
   guard: 'none' as string,
+  /** The controller has a soft start asked for, not yet begun. */
+  soft: false,
+  /** What the trainer is really commanded (a soft start's ramp). */
+  effective: null as { kind: string; watts?: number } | null,
   watts: 200,
   banner: false,
   kind: 'free',
@@ -25,7 +29,7 @@ vi.mock('../runtime/composition', () => ({
   getRuntime: () => ({
     rides: { session: { kind: h.kind, currentState: h.state, options: { athlete: { ftpW: 250, maxHr: 190 } } } },
     controller: {
-      snapshot: { desired: { mode: h.desired, watts: h.watts }, guard: h.guard },
+      snapshot: { desired: { mode: h.desired, watts: h.watts }, guard: h.guard, wantsSoftStart: h.soft, effective: h.effective ?? { kind: 'erg', watts: h.watts } },
       currentSettings: { intensityPct: 100, ergOffsetW: 0 },
       setOverlay: (o: OverlayShape | null, ms = 0) => {
         h.overlays.push(o)
@@ -120,6 +124,8 @@ beforeEach(() => {
   h.startLag = 0
   h.state = 'riding'
   h.guard = 'none'
+  h.soft = false
+  h.effective = null
   h.watts = 200
   h.banner = false
   ;(settingsStore as unknown as { setState: (p: unknown) => void }).setState((st: { community: { watchers: object } }) => ({ community: { ...st.community, watchers: { ...st.community.watchers, dares: 'anytime' } } }))
@@ -435,16 +441,18 @@ describe('saying how it went', () => {
     const d = host()
     d.heardDare({ id: 'dddddddd-0000-4000-8000-000000000062', from: null, item: 'counter-storm', stake: 200, double: false, counter: null, capped: false, crowd: [A] }, Date.now())
     await ride(d, 3_000 + 4_500)
-    // the first bolt: power and cadence gone, but the wheel turning (a meter asleep), so it's no stop
+    // the first bolt: power gone (a meter asleep) but the legs still turning, so it's no stop
     for (let t = 0; t < 11_000; t += 250) {
-      liveStore.setState({ power: null, power3s: null, cadence: null, hr: 140 } as never)
-      rideStore.setState({ snapshot: { state: 'riding', movingS: 900 } as never })
+      liveStore.setState({ power: null, power3s: null, cadence: 90, hr: 140 } as never)
       await vi.advanceTimersByTimeAsync(250)
       d.tick(Date.now())
     }
     d.endDare(Date.now())
     await vi.advanceTimersByTimeAsync(10)
     expect(h.results.at(-1)?.[1]).toBe('void')
+    // and the rider is told why
+    expect(notes.some((n) => n.includes('storm is off'))).toBe(true)
+    expect(view.shield?.reason ?? null).not.toBe('safety')
   })
 })
 
@@ -486,5 +494,183 @@ describe('what the database is told', () => {
     d.toggleShield(Date.now())
     await ride(d, 500)
     expect(h.starts).toEqual(['dddddddd-0000-4000-8000-000000000041'])
+  })
+})
+
+describe('the ride-safety verification', () => {
+  const id = (n: number) => `dddddddd-0000-4000-8000-0000000002${String(n).padStart(2, '0')}`
+
+  it('never starts a dare while a soft start is asked for or ramping, calls one off that would start into one, and judges by the ramp', async () => {
+    const d = host()
+    // asked for (the guard not up yet, a tick away): nothing starts
+    h.soft = true
+    d.heardDare(bolt(id(1)), Date.now())
+    await ride(d, 5_000)
+    expect(h.starts).toHaveLength(0)
+    h.soft = false
+    await ride(d, 500)
+    expect(h.starts).toEqual([id(1)])
+    // a soft start up in the warning: the effort can't be ridden fairly, so it's off before any load goes on
+    h.guard = 'soft-start'
+    await ride(d, 3_000)
+    expect(h.results.at(-1)).toEqual([id(1), 'void'])
+    expect(notes.some((n) => n.includes('still settling'))).toBe(true)
+    expect(h.overlays.filter((o) => o !== null)).toHaveLength(0)
+    // under way when a soft start comes up: judged by what the trainer is really commanded (180 on the ramp, not 250)
+    h.guard = 'none'
+    d.heardDare(bolt(id(2)), Date.now())
+    await ride(d, 4_000 + 3_500)
+    expect(view.live?.phase).toBe('effort')
+    h.guard = 'soft-start'
+    h.effective = { kind: 'erg', watts: 180 }
+    liveStore.setState({ trainer: { ...liveStore.getState().trainer, targetW: 250 } } as never)
+    await ride(d, 11_000, 185)
+    await vi.advanceTimersByTimeAsync(3_000)
+    expect(h.results.at(-1)).toEqual([id(2), 'pass'])
+  })
+
+  it('counts a double’s ten seconds against the step, checks the step again as it’s taken or started over, and calls it off once the step would end first', async () => {
+    const d = host()
+    // 20 s left: a 13-second bolt fits, but not with ten seconds to answer a double first
+    rideStore.setState({ plan: { targetW: 200, segmentIndex: 1, segmentRemainingS: 20 } as never })
+    d.heardDare(bolt(id(11), { double: true }), Date.now())
+    await ride(d, 5_000)
+    expect(moments.some((m) => m.kind === 'double')).toBe(false)
+    // more time: offered; the step shortens while it waits for the wave, so taking it finds no room and it goes back
+    rideStore.setState({ plan: { targetW: 200, segmentIndex: 1, segmentRemainingS: 60 } as never })
+    await ride(d, 500)
+    expect(moments.some((m) => m.kind === 'double')).toBe(true)
+    rideStore.setState({ plan: { targetW: 200, segmentIndex: 1, segmentRemainingS: 12 } as never })
+    d.onWave('button', Date.now())
+    await vi.advanceTimersByTimeAsync(10)
+    expect(h.results.at(-1)).toEqual([id(11), 'declined'])
+    expect(h.starts).toHaveLength(0)
+    // a warning held by a cue starts over only with room left
+    rideStore.setState({ plan: { targetW: 200, segmentIndex: 2, segmentRemainingS: 120 } as never })
+    d.heardDare(bolt(id(12)), Date.now())
+    await ride(d, 4_500)
+    expect(view.live?.phase).toBe('warn')
+    h.banner = true
+    await ride(d, 1_000)
+    rideStore.setState({ plan: { targetW: 200, segmentIndex: 2, segmentRemainingS: 10 } as never })
+    h.banner = false
+    await ride(d, 250)
+    expect(h.results.at(-1)).toEqual([id(12), 'void'])
+    expect(h.overlays.filter((o) => o !== null)).toHaveLength(0)
+    // under way, the step's time left falls under what's left of the dare (the workout skipped ahead): off at once
+    rideStore.setState({ plan: { targetW: 200, segmentIndex: 3, segmentRemainingS: 120 } as never })
+    d.heardDare(bolt(id(13)), Date.now())
+    await ride(d, 4_000 + 4_000)
+    expect(view.live?.phase).toBe('effort')
+    rideStore.setState({ plan: { targetW: 200, segmentIndex: 3, segmentRemainingS: 4 } as never })
+    await ride(d, 250)
+    expect(h.results.at(-1)).toEqual([id(13), 'void'])
+    expect(h.overlays.at(-1)).toBeNull()
+    expect(notes.some((n) => n.includes('step ends before the dare'))).toBe(true)
+  })
+
+  it('makes a stop or a pause under a dare’s load a safety call, but a stop in the warning only calls it off', async () => {
+    for (const how of ['stop', 'pause'] as const) {
+      const d = host()
+      d.heardDare(bolt(id(how === 'stop' ? 21 : 22)), Date.now())
+      d.heardDare(bolt(id(how === 'stop' ? 23 : 24), { item: 'dare-wall' }), Date.now())
+      await ride(d, 4_000)
+      if (how === 'stop') await ride(d, 3_500, 0, 0)
+      else {
+        h.state = 'paused'
+        d.tick(Date.now())
+        h.state = 'riding'
+      }
+      await vi.advanceTimersByTimeAsync(10)
+      // the queue off too, and shields up a while
+      expect(h.results.slice(-2).map((r) => r[1])).toEqual(['void', 'void'])
+      expect(view.shield?.reason).toBe('safety')
+    }
+    // in the warning, before any load: off, no safety shield
+    const d = host()
+    d.heardDare(bolt(id(25)), Date.now())
+    await ride(d, 1_000)
+    h.state = 'paused'
+    d.tick(Date.now())
+    h.state = 'riding'
+    await vi.advanceTimersByTimeAsync(10)
+    expect(h.results.at(-1)).toEqual([id(25), 'void'])
+    expect(view.shield?.reason ?? null).not.toBe('safety')
+  })
+
+  it('raises shields when the trainer lets go with only a queue (or a double’s offer) waiting', async () => {
+    const d = host()
+    h.banner = true
+    d.heardDare(bolt(id(31)), Date.now())
+    await ride(d, 500)
+    h.guard = 'spiral'
+    await ride(d, 250)
+    expect(h.results.at(-1)).toEqual([id(31), 'void'])
+    expect(view.shield?.reason).toBe('safety')
+    expect(d.busy()).toBe(false)
+    // a double waiting for its wave is called off the same way
+    const e = host()
+    h.guard = 'none'
+    h.banner = false
+    e.heardDare(bolt(id(32), { double: true }), Date.now())
+    await ride(e, 500)
+    expect(moments.some((m) => m.kind === 'double')).toBe(true)
+    h.guard = 'spiral'
+    await ride(e, 250)
+    expect(h.results.at(-1)).toEqual([id(32), 'declined'])
+    expect(view.shield?.reason).toBe('safety')
+  })
+
+  it('calls off only the waiting dares of a watcher gone quiet; the one under way plays on', async () => {
+    const d = host()
+    d.heardDare(bolt(id(41)), Date.now())
+    d.heardDare(bolt(id(42), { item: 'dare-wall' }), Date.now())
+    await ride(d, 4_000)
+    d.callOffFrom(A, Date.now(), true)
+    await vi.advanceTimersByTimeAsync(10)
+    expect(h.results).toEqual([[id(42), 'void']])
+    expect(view.live?.entry.id).toBe(id(41))
+    expect(view.line).toHaveLength(0)
+  })
+
+  it('says the 3-2-1 again when a cue makes the warning start over', async () => {
+    const d = host()
+    d.heardDare(bolt(id(51)), Date.now())
+    await ride(d, 1_000)
+    h.banner = true
+    await ride(d, 1_000)
+    h.banner = false
+    await ride(d, 250)
+    expect(said.filter((t) => t === 'Bolt from Dana in 3… 2… 1.')).toHaveLength(2)
+  })
+
+  it('holds staked dares, after a switch to After I wave, until the rider waves', async () => {
+    const d = host()
+    h.banner = true
+    d.heardDare(bolt(id(61)), Date.now())
+    await ride(d, 500)
+    setDares('wave')
+    h.banner = false
+    await ride(d, 5_000)
+    expect(h.starts).toHaveLength(0)
+    expect(view.line).toHaveLength(1)
+    d.onWave('key', Date.now())
+    await ride(d, 500)
+    expect(h.starts).toEqual([id(61)])
+    setDares('anytime')
+  })
+
+  it('merges a shield pressed under a safety shield into it, and keeps a safety shield over a new ride', async () => {
+    const d = host()
+    d.safety(Date.now())
+    d.toggleShield(Date.now())
+    expect(notes.at(-1)).toContain('already up')
+    d.reset()
+    d.tick(Date.now())
+    expect(view.shield?.reason).toBe('safety')
+    // once its time is up, nothing pressed under it is left behind
+    await vi.advanceTimersByTimeAsync(5 * 60_000 + 1_000)
+    d.tick(Date.now())
+    expect(view.shield).toBeNull()
   })
 })

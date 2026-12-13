@@ -59,14 +59,25 @@ export function activeOverlay(o: TrainerOverlay | null | undefined, now: number)
   return o && now < o.until ? o : null
 }
 
-/** What an overlay still on at `now` makes of the ERG target the rider is asked to hold, W. */
-export function overlaidWatts(watts: number, overlay: TrainerOverlay | null, now: number): number {
-  const o = activeOverlay(overlay, now)
-  return o ? Math.max(o.ergFloorW, watts * o.ergScale) : watts
+/** An overlay that lightens the load (a tailwind): it eases back out at its end, never a step back up to what the ride wants. */
+export function overlayLightens(o: TrainerOverlay | OverlayShape): boolean {
+  return o.ergScale < 1 || o.gradeAdd < 0 || o.levelScale < 1 || o.levelAdd < 0
 }
 
-/** How far an overlay has eased in at `now`, 0 to 1. */
-const easedIn = (o: TrainerOverlay, now: number): number => (o.since === undefined ? 1 : Math.max(0, Math.min(1, (now - o.since) / OVERLAY_RAMP_MS)))
+/** How much of a lightening overlay is left at `now`, 1 down to 0 over its last OVERLAY_RAMP_MS; 1 for one that adds load. */
+const easedOut = (o: TrainerOverlay, now: number): number => (overlayLightens(o) ? Math.max(0, Math.min(1, (o.until - now) / OVERLAY_RAMP_MS)) : 1)
+
+/** What an overlay still on at `now` makes of the ERG target the rider is asked to hold, W (a tailwind's eased back out). */
+export function overlaidWatts(watts: number, overlay: TrainerOverlay | null, now: number): number {
+  const o = activeOverlay(overlay, now)
+  if (!o) return watts
+  const target = Math.max(o.ergFloorW, watts * o.ergScale)
+  return watts + (target - watts) * easedOut(o, now)
+}
+
+/** How far an overlay has eased in at `now`, 0 to 1 (and, for a tailwind, back out over its last OVERLAY_RAMP_MS). */
+const easedIn = (o: TrainerOverlay, now: number): number =>
+  Math.min(o.since === undefined ? 1 : Math.max(0, Math.min(1, (now - o.since) / OVERLAY_RAMP_MS)), easedOut(o, now))
 
 /** What an overlay makes of a grade the ride wants, %: never more than OVERLAY_GRADE_JUMP steeper, eased in. */
 function overlaidGrade(gradePct: number, o: TrainerOverlay, now: number): number {
@@ -511,6 +522,15 @@ export class TrainerController {
    * it was underneath. It ends by itself after `forMs` (by this controller's clock) even if nobody takes it off.
    */
   setOverlay(overlay: OverlayShape | null, forMs = 0): void {
+    if (!overlay || forMs <= 0) {
+      // a tailwind taken off eases back out over OVERLAY_RAMP_MS (its end brought forward), never a step back up; one
+      // that added load comes off at once
+      const on = activeOverlay(this.state.overlay, this.lastNow)
+      if (on && overlayLightens(on)) {
+        this.state = setOverlay(this.state, { ...on, until: Math.min(on.until, this.lastNow + OVERLAY_RAMP_MS) })
+        return
+      }
+    }
     this.state = setOverlay(this.state, overlay && forMs > 0 ? { ...overlay, since: this.lastNow, until: this.lastNow + forMs } : null)
   }
 

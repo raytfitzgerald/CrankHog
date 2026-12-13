@@ -186,7 +186,7 @@ export class DareHost {
     this.heard.clear()
     this.waved = false
     this.manualUntil = 0
-    this.safetyUntil = 0
+    // a safety shield outlives the ride it came up on, until its time is up
     this.lastEnded = 0
     this.started = []
     this.stoppedSince = null
@@ -249,7 +249,11 @@ export class DareHost {
   /** Shields up for the rider's chosen time (a tap, or holding W); again takes them down. */
   toggleShield(now: number): void {
     const min = settingsStore.getState().community.watchers.shieldMin
-    this.manualUntil = this.manualUntil > now ? 0 : now + min * 60_000
+    // under a safety shield the two are one: pressing it neither hides behind it nor outlasts it
+    if (this.safetyUntil > now) {
+      this.manualUntil = 0
+      this.deps.note('Shields are already up for a while after that safety check.')
+    } else this.manualUntil = this.manualUntil > now ? 0 : now + min * 60_000
     this.publish()
   }
 
@@ -292,13 +296,16 @@ export class DareHost {
     this.publish()
   }
 
-  /** A watcher blocked, booted or gone from the room: their dares are called off, stakes back. */
-  callOffFrom(id: string, now: number): void {
+  /**
+   * A watcher blocked, booted or gone from the room: their dares are called off, stakes back. `queuedOnly` (one gone
+   * quiet off the roster) calls off only those still waiting.
+   */
+  callOffFrom(id: string, now: number, queuedOnly = false): void {
     const theirs = this.line.filter((x) => x.from === id)
     this.line = this.line.filter((x) => x.from !== id)
     for (const e of theirs) this.callOff(e)
     const l = this.live
-    if (l && l.entry.from === id) this.finish(l.phase === 'offer' ? 'declined' : 'void', now, `${this.deps.nameOf(id)} has gone, so their dare is off. Stakes back.`)
+    if (l && l.entry.from === id && !queuedOnly) this.finish(l.phase === 'offer' ? 'declined' : 'void', now, `${this.deps.nameOf(id)} has gone, so their dare is off. Stakes back.`)
     this.publish()
   }
 
@@ -375,6 +382,13 @@ export class DareHost {
       this.callOff(e)
     }
 
+    // the trainer can't be trusted to judge or to take a dare while it ramps (a soft start, even one just asked for) or
+    // the spiral guard has let go; a trainer CrankHog doesn't control has neither
+    const controlled = control !== null && control !== 'basic'
+    const settling = controlled && (guard !== 'none' || !!snap?.wantsSoftStart)
+    const spiral = controlled && guard === 'spiral'
+    // the step's time left against what's left of a dare: one that would run past it is off before the step changes
+    const stepLeftMs = plan?.segmentRemainingS === null || plan?.segmentRemainingS === undefined ? null : plan.segmentRemainingS * 1000
     const l = this.live
     if (l) {
       const zero = (power === null || power === 0) && (cadence === null || cadence === 0)
@@ -382,9 +396,11 @@ export class DareHost {
       const stopped = this.stoppedSince !== null && now - this.stoppedSince >= STOP_MS
       const gift = l.entry.item === 'gift-tailwind'
       if (modeAllows(w.dares, l.entry.item) === 'no') this.finish(l.phase === 'offer' ? 'declined' : 'void', now, 'Dares are off now, so that one is too. Stakes back.')
+      // a stop (or a pause) under a dare's load, or the trainer letting go of a collapsing rider (whatever's playing, an
+      // offer too), is a safety call: the queue off and shields up a while, so nothing comes back up to that load
+      else if (spiral || (l.phase === 'effort' && !gift && (!riding || stopped))) this.safety(now)
       else if (l.phase !== 'offer' && (!riding || stopped)) this.finish('void', now, 'You stopped, so the dare is off. Stakes back.')
-      // the trainer let go of a collapsing rider: a safety stop, so recovery never comes back up to the dare's load
-      else if (l.phase !== 'offer' && guard === 'spiral') this.safety(now)
+      else if (l.phase !== 'offer' && stepLeftMs !== null && stepLeftMs + 250 < l.endAt - now) this.finish('void', now, 'The step ends before the dare would, so it’s off. Stakes back.')
       else if (l.phase !== 'offer' && !gift && stopsRunning(reason)) this.finish('void', now, 'Shields came up, so the dare is off. Stakes back.')
       // shields raised in a dare's warning are the way out that isn't a fail (the warning says so): off, stakes back. Once
       // it's under way, a shield only holds back what's still to come
@@ -397,9 +413,13 @@ export class DareHost {
           l.showOnly = true
           this.overlay(null)
         }
-        this.advance(l, now, power, cadence, live.trainer.targetW)
+        // in ERG, what the trainer is really commanded: the soft start's ramp while it ramps, else the target as overlaid
+        const ramp = snap && snap.guard === 'soft-start' && snap.effective.kind === 'erg' ? snap.effective.watts : null
+        this.advance(l, now, power, cadence, ramp ?? live.trainer.targetW, settling)
       }
     }
+    // the trainer letting go with only a queue waiting raises shields too
+    if (!this.live && spiral && this.line.length > 0) this.safety(now)
     // dares that waited too long go back
     for (const e of [...this.line]) {
       if (now - e.heardAt > QUEUE_WAIT_MS) {
@@ -421,9 +441,12 @@ export class DareHost {
       } else if (
         control !== null &&
         (gift || reason === null) &&
-        guard === 'none' &&
+        // switched to After I wave before waving: staked dares hold until the rider waves
+        (gift || w.dares !== 'wave' || this.waved) &&
+        !settling &&
         !this.deps.bannerHeld() &&
-        fitsStep(next.item, plan?.segmentRemainingS ?? null) &&
+        // room in the step for all of it (a double's ten seconds to answer counted too)
+        fitsStep(next.item, plan?.segmentRemainingS === null || plan?.segmentRemainingS === undefined ? null : plan.segmentRemainingS - (next.double ? DOUBLE_ACCEPT_MS / 1000 : 0)) &&
         fitsBudget(this.started, forcedS(next.item), w.dareBudgetS, now)
       ) {
         this.line.shift()
@@ -474,6 +497,8 @@ export class DareHost {
     const l = this.live
     if (!l) return
     if (l.phase === 'offer') this.deps.endMoment(`double:${l.entry.id}`, now)
+    // a double taken late, or a step that's shorter by now: room left for all of it, or it's off
+    if (!fitsStep(l.entry.item, this.stepLeftS())) return this.finish(l.phase === 'offer' ? 'declined' : 'void', now, 'Not enough of the step left for that one, so it’s off. Stakes back.')
     const e = l.entry
     l.phase = e.item === 'gift-tailwind' ? 'effort' : 'warn'
     l.firstWarn = now
@@ -495,6 +520,12 @@ export class DareHost {
       })
   }
 
+  /** The workout step's time left, s, or null with no step. */
+  private stepLeftS(): number | null {
+    const left = rideStore.getState().plan?.segmentRemainingS
+    return left === null || left === undefined ? null : left
+  }
+
   /** The dare's moment and clock from `now`: at the warning, and again when a cue held the banner over it. */
   private playFrom(l: LiveDare, now: number): void {
     const e = l.entry
@@ -506,9 +537,13 @@ export class DareHost {
     l.momentId = l.restarts > 0 ? `${e.id}#${l.restarts}` : e.id
     this.deps.addMoment({ id: l.momentId, kind: momentOfItem(e.item), from: e.from, at: now, ...(e.double ? { double: true } : {}), ...(e.item === 'counter-storm' ? { strikes: STORM_STRIKES, crowd: e.crowd } : {}) })
     this.deps.signal({ kind: 'dare', id: e.id, item: e.item, from: e.from, double: e.double, phase: 'start', ...(e.crowd.length ? { crowd: e.crowd } : {}) })
+    // a warning started over says its 3-2-1 again
+    if (l.restarts > 0 && e.item !== 'gift-tailwind') this.deps.speak(warnWords(e.item, e.from ? this.deps.nameOf(e.from) : 'The crowd', e.double))
   }
 
-  private startEffort(l: LiveDare, now: number): void {
+  private startEffort(l: LiveDare, now: number, settling = false): void {
+    // the trainer still ramping (or let go) as the effort would start: it can't be ridden fairly, so it's off
+    if (settling && l.entry.item !== 'gift-tailwind') return this.finish('void', now, 'The trainer was still settling, so the dare is off. Stakes back.')
     l.phase = 'effort'
     this.ok = { shown: true, raw: true, since: now }
     const def = dareDef(l.entry.item)
@@ -529,7 +564,7 @@ export class DareHost {
     return { ...s, ok: this.ok.shown }
   }
 
-  private advance(l: LiveDare, now: number, power: number | null, cadence: number | null, commandedW: number | null): void {
+  private advance(l: LiveDare, now: number, power: number | null, cadence: number | null, commandedW: number | null, settling = false): void {
     if (l.phase === 'offer') {
       if (now - l.at >= DOUBLE_ACCEPT_MS) this.finish('declined', now, `Nobody took the double dare, so ${l.entry.from ? this.deps.nameOf(l.entry.from) : 'they'} keep their Hogbucks.`)
       return
@@ -543,6 +578,8 @@ export class DareHost {
       }
       if (l.held) {
         l.held = false
+        // started over only with room left in the step for all of it
+        if (!fitsStep(l.entry.item, this.stepLeftS())) return this.finish('void', now, 'Not enough of the step left for that one, so it’s off. Stakes back.')
         l.restarts++
         this.playFrom(l, now)
         return
@@ -553,7 +590,7 @@ export class DareHost {
           this.ticks.add(k)
           this.deps.sound('tick')
         }
-      if (now >= l.effortAt) this.startEffort(l, now)
+      if (now >= l.effortAt) this.startEffort(l, now, settling)
       return
     }
     // in ERG the target to meet is what the trainer is really commanded (as ramped, as it moves)
@@ -620,8 +657,10 @@ export class DareHost {
       const ridden = how === 'storm' ? 3 : (l.bolt ?? STORM_STRIKES.filter((t) => now - l.at - PHASES.storm[0]![1] >= (t + 10) * 1000).length)
       const bolts = [0, 1, 2].map((i) => (i < ridden ? this.bolts[i] : 'fail'))
       result = bolts.some((b) => b === null || b === undefined) ? 'void' : stormResult(bolts as ('pass' | 'fail')[])
-      if (result === 'void') how = 'void'
-      else how = 'storm'
+      if (result === 'void') {
+        how = 'void'
+        words ??= 'A bolt had too few readings to judge, so the storm is off. Stakes back.'
+      } else how = 'storm'
     } else result = how === 'played' ? 'pass' : how
     this.judge = null
     this.bolts = []

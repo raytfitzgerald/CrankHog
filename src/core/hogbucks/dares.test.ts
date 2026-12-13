@@ -170,6 +170,33 @@ describe('the ride-safety review', () => {
     expect(overlaid(lv.desired, lv.overlay, 1_000)).toEqual({ mode: 'resistance', pct: 32 })
     expect(overlaid(lv.desired, lv.overlay, 2_000)).toEqual({ mode: 'resistance', pct: 44 })
   })
+  it('eases a tailwind back out (taken off, or at its own end), but takes a dare’s load off at once', () => {
+    // a Level halved: 40 → 20 eased in, then back up to 40 over two seconds, never a step
+    const t = new TrainerController()
+    t.setDesired({ mode: 'resistance', pct: 40 })
+    t.tick({ now: 10_000, cadence: 90, power: 200, hr: null, paused: false })
+    t.setOverlay(overlayOf('gift-tailwind', 'slope', 250), 31_500)
+    const lv = (now: number) => overlaid(t.snapshot.desired, t.snapshot.overlay, now)
+    expect(lv(20_000)).toEqual({ mode: 'resistance', pct: 20 })
+    t.tick({ now: 20_000, cadence: 90, power: 200, hr: null, paused: false })
+    t.setOverlay(null)
+    expect(t.snapshot.overlay?.until).toBe(22_000)
+    expect(lv(20_000)).toEqual({ mode: 'resistance', pct: 20 })
+    expect(lv(21_000)).toEqual({ mode: 'resistance', pct: 30 })
+    expect(lv(22_000)).toEqual({ mode: 'resistance', pct: 40 })
+    // ERG at half back up the same way; a grade 3 % less steep too
+    const erg = { ...overlayOf('gift-tailwind', 'erg', 250)!, since: 0, until: 30_000 }
+    expect(overlaidWatts(200, erg, 10_000)).toBe(100)
+    expect(overlaidWatts(200, erg, 29_000)).toBe(150)
+    expect(overlaid({ mode: 'sim', gradePct: 4 }, erg, 29_000)).toEqual({ mode: 'sim', gradePct: 2.5 })
+    // a bolt comes off at once, the rider never left under its load
+    const d = new TrainerController()
+    d.setDesired({ mode: 'erg', watts: 200 })
+    d.tick({ now: 5_000, cadence: 90, power: 200, hr: null, paused: false })
+    d.setOverlay(overlayOf('dare-bolt', 'erg', 250), 11_500)
+    d.setOverlay(null)
+    expect(d.snapshot.overlay).toBeNull()
+  })
   it('lets go for a pause before any overlay, and keeps HR-ERG under its own most', () => {
     const chase = setOverlay(setDesired(initialControllerState(), { mode: 'erg', watts: 200 }), { ...overlayOf('dare-headwind', 'erg', 250)!, ergAs: { mode: 'sim', gradePct: 4 }, until: 60_000 })
     expect(tick(chase, 1_000, true).effective).toEqual({ kind: 'resistance', pct: DEFAULT_CONTROLLER_SETTINGS.pausedResistancePct })
