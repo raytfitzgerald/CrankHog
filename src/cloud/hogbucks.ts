@@ -276,8 +276,10 @@ export class HogbucksApi {
   }
 
   /** A dare's warning begins on the rider's screen (a double dare: the wave that took it): when the database expects its end, ms. */
-  async dareStart(id: string): Promise<number | null> {
+  async dareStart(id: string): Promise<number | 'busy' | null> {
     const r = (await this.rpc<Record<string, unknown>>('hogbucks_dare_start', { p_id: id })) ?? {}
+    // its row held elsewhere (its rider's account going, another call settling it): never waited on, asked again
+    if (r.status === 'busy') return 'busy'
     return ms(r.ends_at)
   }
 

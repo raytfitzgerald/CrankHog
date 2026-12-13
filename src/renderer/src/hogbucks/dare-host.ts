@@ -146,6 +146,11 @@ const REPORT_AFTER_MS = 1_200
 const RETRY_MS = 1_500
 /** What the database answers when a result is worth saying once more: too soon, or a deadlock or serialization failure. */
 const SAY_AGAIN = /too soon|deadlock|could not serialize|serializ|40P01|40001/i
+/**
+ * The database's word for a dare whose row another call holds (its rider's account being deleted, another call settling
+ * it): nothing was done, never an error; the start, the result and a call-off ask once more, RETRY_MS later.
+ */
+const BUSY = 'busy'
 /** A warning a cue or a safety line keeps off the banner this long (it starts over each time the banner's back) is called off. */
 const WARN_HOLD_MS = 20_000
 /** The banner's on-track colour holds at least this long, so nothing near the pass line blinks faster than once a second. */
@@ -508,16 +513,25 @@ export class DareHost {
     if (e.item === 'gift-tailwind') this.deps.note(l.showOnly ? `A tailwind from ${name}.` : `A tailwind from ${name}. Ease off for 30 seconds.`)
     else this.deps.speak(warnWords(e.item, name, e.double))
     if (e.item === 'gift-tailwind') this.startEffort(l, now)
-    void hogbucksCloud
-      .dareStart(e.id)
-      .then(() => {
-        // the database's clock started as it answered: its end is the dare's length from now, as near as this device can tell
-        if (this.live?.entry.id === e.id) this.live.serverEnd = Date.now() + playMs(e.item)
-      })
-      .catch(() => {
-        // the database won't have it (it expired, or the network): it can't count, so it stops here
-        if (this.live?.entry.id === e.id) this.finish('void', Date.now(), null, false)
-      })
+    // the database won't have it (it expired, the network, its row still busy when asked again): it can't count, so it
+    // stops here
+    const off = () => {
+      if (this.live?.entry.id === e.id) this.finish('void', Date.now(), null, false)
+    }
+    const begin = (again: boolean) =>
+      hogbucksCloud
+        .dareStart(e.id)
+        .then((r) => {
+          if (r === BUSY) {
+            if (again && this.live?.entry.id === e.id) setTimeout(() => void begin(false), RETRY_MS)
+            else off()
+            return
+          }
+          // the database's clock started as it answered: its end is the dare's length from now, as near as this device can tell
+          if (this.live?.entry.id === e.id) this.live.serverEnd = Date.now() + playMs(e.item)
+        })
+        .catch(off)
+    void begin(true)
   }
 
   /** The workout step's time left, s, or null with no step. */
@@ -699,12 +713,18 @@ export class DareHost {
     // "Too soon" (clocks apart) is said again once, a moment later
     // said once more, a moment later, after "Too soon" (the clocks a little apart) or the database untangling two calls
     // at once (a deadlock or serialization failure): a real result is never lost to either
-    const report = (again: boolean) =>
+    // and once more for "busy" (its row held elsewhere: nothing was done); still busy, it's left to the database, which
+    // settles it lazily (stakes back) once it's been left too long
+    const report = (again: boolean, busyAgain = true) =>
       hogbucksCloud
         .dareResult(e.id, result)
-        .then(told)
+        .then((r) => {
+          if (r.status !== BUSY) return told(r)
+          if (busyAgain) setTimeout(() => void report(again, false), RETRY_MS)
+          else this.refreshPiggy()
+        })
         .catch((err: unknown) => {
-          if (again && SAY_AGAIN.test(String(err instanceof Error ? err.message : err))) setTimeout(() => void report(false), RETRY_MS)
+          if (again && SAY_AGAIN.test(String(err instanceof Error ? err.message : err))) setTimeout(() => void report(false, busyAgain), RETRY_MS)
           else this.refreshPiggy()
         })
     // a pass (or a storm, or a tailwind played) is said once the database's end has come, from when it heard the start; a
@@ -722,10 +742,15 @@ export class DareHost {
   }
 
   /** A dare that won't play (waited too long, doesn't fit any more, the ride ended): stakes back. */
-  private callOff(e: LineEntry): void {
+  private callOff(e: LineEntry, again = true): void {
     void hogbucksCloud
       .dareResult(e.id, 'void')
-      .then(() => {
+      .then((r) => {
+        // its row held elsewhere: asked once more; still busy, the database gives the stakes back once it's waited too long
+        if (r.status === BUSY) {
+          if (again) setTimeout(() => this.callOff(e, false), RETRY_MS)
+          return
+        }
         this.deps.signal({ kind: 'dare', id: e.id, item: e.item, from: e.from, double: e.double, phase: 'void' })
         this.deps.ended({ id: e.id, from: e.from, item: e.item, outcome: 'void', won: 0, capped: false })
         this.refreshPiggy()

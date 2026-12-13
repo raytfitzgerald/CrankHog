@@ -15,6 +15,10 @@ const h = vi.hoisted(() => ({
   deadlock: 0,
   /** dareStart answers this long after it's asked, ms. */
   startLag: 0,
+  /** The next results find the dare's row held elsewhere ("busy") this many times. */
+  busy: 0,
+  /** The next starts find it held this many times. */
+  startBusy: 0,
   state: 'riding',
   guard: 'none' as string,
   /** The controller has a soft start asked for, not yet begun. */
@@ -44,10 +48,18 @@ vi.mock('./client', () => ({
     dareStart: async (id: string) => {
       h.starts.push(id)
       if (h.startLag) await new Promise((res) => setTimeout(res, h.startLag))
+      if (h.startBusy > 0) {
+        h.startBusy--
+        return 'busy'
+      }
       return Date.now() + 13_000
     },
     dareResult: async (id: string, r: string) => {
       h.results.push([id, r])
+      if (h.busy > 0) {
+        h.busy--
+        return { status: 'busy', won: 0, capped: false }
+      }
       if (r === 'pass' && h.tooSoon > 0) {
         h.tooSoon--
         throw new Error('Too soon.')
@@ -122,6 +134,8 @@ beforeEach(() => {
   h.tooSoon = 0
   h.deadlock = 0
   h.startLag = 0
+  h.busy = 0
+  h.startBusy = 0
   h.state = 'riding'
   h.guard = 'none'
   h.soft = false
@@ -672,5 +686,74 @@ describe('the ride-safety verification', () => {
     await vi.advanceTimersByTimeAsync(5 * 60_000 + 1_000)
     d.tick(Date.now())
     expect(view.shield).toBeNull()
+  })
+})
+
+describe('a dare’s row held elsewhere (busy)', () => {
+  const id = (n: number) => `dddddddd-0000-4000-8000-0000000003${String(n).padStart(2, '0')}`
+
+  it('says a result once more when the database finds the row busy, and leaves it to the database if it still is', async () => {
+    const d = host()
+    d.heardDare(bolt(id(1)), Date.now())
+    await ride(d, 4_000)
+    h.busy = 1
+    d.endDare(Date.now())
+    await vi.advanceTimersByTimeAsync(10)
+    expect(h.results).toEqual([[id(1), 'fail']])
+    expect(ended).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync(1_600)
+    expect(h.results).toEqual([
+      [id(1), 'fail'],
+      [id(1), 'fail'],
+    ])
+    expect(ended.at(-1)?.outcome).toBe('failed')
+    // busy twice: asked no more (the database gives the stakes back once it's been left too long)
+    h.results.length = 0
+    d.heardDare(bolt(id(2)), Date.now())
+    await ride(d, 4_500 + 4_000)
+    h.busy = 2
+    const told = ended.length
+    d.endDare(Date.now())
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(h.results.map((r) => r[0])).toEqual([id(2), id(2)])
+    expect(ended).toHaveLength(told)
+  })
+
+  it('asks once more to start a dare whose row was busy, and calls it off if it still is', async () => {
+    const d = host()
+    h.startBusy = 1
+    d.heardDare(bolt(id(11)), Date.now())
+    await ride(d, 2_000)
+    expect(h.starts).toEqual([id(11), id(11)])
+    await ride(d, 2_000)
+    expect(view.live?.phase).toBe('effort')
+    d.endDare(Date.now())
+    await vi.advanceTimersByTimeAsync(10)
+    // busy both times: it can't count, so it stops (nothing to tell the database)
+    h.startBusy = 2
+    h.results.length = 0
+    d.heardDare(bolt(id(12)), Date.now())
+    await ride(d, 4_500 + 2_000)
+    expect(h.starts.filter((x) => x === id(12))).toHaveLength(2)
+    expect(view.live).toBeNull()
+    expect(h.results).toEqual([])
+    expect(h.overlays.at(-1)).toBeNull()
+  })
+
+  it('calls a waiting dare off once more when its row was busy', async () => {
+    const d = host()
+    h.banner = true
+    d.heardDare(bolt(id(21)), Date.now())
+    await ride(d, 500)
+    h.busy = 1
+    d.callOffFrom(A, Date.now())
+    await vi.advanceTimersByTimeAsync(10)
+    expect(ended).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync(1_600)
+    expect(h.results).toEqual([
+      [id(21), 'void'],
+      [id(21), 'void'],
+    ])
+    expect(ended.at(-1)?.outcome).toBe('void')
   })
 })

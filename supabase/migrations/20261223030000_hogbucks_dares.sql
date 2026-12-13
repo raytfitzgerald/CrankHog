@@ -75,9 +75,14 @@
 --   dare whose sender went is called off, and a storm whose pool lost a
 --   watcher's chip-in plays for nothing, everything back.
 -- - Locks: every lock a function waits on is taken first (every party's, least
---   first, then a dare's row); settling what's been left too long comes after
---   and never waits (a dare's row only if nobody holds it, its people only
---   tried; a dare that's busy is left for a later call), and nothing waits after
+--   first); a dare's row is never waited on: every path that settles or reports
+--   on one (the start, the result, the settle, settling what's been left too
+--   long, a storm's chip-in) takes it only if no other call holds it
+--   (hogbucks_dare_take, `for update skip locked`), so a deletion holding the
+--   rows never waits on a settle and a settle never blocks on a deletion. A row
+--   held elsewhere is `status: 'busy'` (a chip-in's refusal in words), never an
+--   error, and the app asks again a little later. Settling what's been left too
+--   long comes after the locks and only tries its people's; nothing waits after
 --   it. A deleted rider's dares lock all their people at once, least first.
 -- Run once over the schema; it can run again safely.
 
@@ -293,6 +298,10 @@ declare
   out jsonb;
   parties uuid[];
 begin
+  -- the row only if no other call holds it (hogbucks_dare_take; whoever calls this holds it already)
+  if not public.hogbucks_dare_take(p_id) then
+    return case when exists (select 1 from public.hogbucks_dares x where x.id = p_id) then jsonb_build_object('status', 'busy') else '{}'::jsonb end;
+  end if;
   select * into d from public.hogbucks_dares where id = p_id;
   if not found or d.status not in ('pool', 'held', 'running') then
     return coalesce(d.detail, '{}'::jsonb);
@@ -402,6 +411,20 @@ language sql volatile security definer set search_path = '' as $$
   select pg_try_advisory_xact_lock(hashtext('crankhog.hogbucks'), hashtext(p_user))
 $$;
 
+/**
+ * The dare's row, locked for this call, only if no other call holds it (`for update skip locked`): false when it's busy
+ * (its rider's account being deleted, which holds the row as its trigger runs, or another call settling it) or gone.
+ * Every path that settles or reports on a dare takes its row this way: a deletion holding the rows never waits on a
+ * settle, and a settle never blocks on a deletion. Busy is said as `status: 'busy'`, never an error; the app asks again
+ * a little later. A row this call already holds is taken again at once.
+ */
+create or replace function public.hogbucks_dare_take(p_id uuid) returns boolean
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  perform 1 from public.hogbucks_dares where id = p_id for update skip locked;
+  return found;
+end $$;
+
 /** Left too long: waiting seven minutes, no word two minutes past its end, a storm pool unfilled after twenty minutes. */
 create or replace function public.hogbucks_dare_stale(p_status text, p_sent timestamptz, p_ends timestamptz) returns boolean
 language sql stable security definer set search_path = '' as $$
@@ -432,8 +455,7 @@ begin
     -- never wait on anything here: the dare's row only if nobody holds it (skip locked), then its people as they are now
     -- (read again, under that row lock), each lock only tried; a dare whose row or people are busy is left for a later
     -- call. Callers take every lock they wait on before this, so nothing blocking ever follows a lock taken here.
-    perform 1 from public.hogbucks_dares x where x.id = d.id for update skip locked;
-    continue when not found;
+    continue when not public.hogbucks_dare_take(d.id);
     select array_append(array_append(coalesce((select array_agg(p.user_id) from public.hogbucks_dare_pool p where p.dare = x.id), '{}'), x.rider), x.sender)
       into parties from public.hogbucks_dares x where x.id = d.id;
     got := true;
@@ -606,9 +628,12 @@ begin
   -- what's waited on first (the rider's lock: one dare at a time, whatever two calls at once say; then the dare's row),
   -- then what's been left too long (tidy never waits), then the dare as it is now
   perform pg_advisory_xact_lock(hashtext('crankhog.hogbucks'), hashtext(me::text));
-  perform 1 from public.hogbucks_dares where id = p_id and rider = me for update;
-  if not found then
+  if not exists (select 1 from public.hogbucks_dares where id = p_id and rider = me) then
     raise exception 'That isn''t one of your dares.' using errcode = '22023';
+  end if;
+  -- its row only if no other call holds it (hogbucks_dare_take): busy, never waited on; the app asks again
+  if not public.hogbucks_dare_take(p_id) then
+    return jsonb_build_object('id', p_id, 'status', 'busy');
   end if;
   perform public.hogbucks_dares_tidy(me);
   select * into d from public.hogbucks_dares where id = p_id;
@@ -661,9 +686,10 @@ begin
   -- never waits), then the dare as it is now
   select array_agg(p.user_id) into parties from public.hogbucks_dare_pool p where p.dare = d.id;
   perform public.hogbucks_lock_all(array_append(array_append(coalesce(parties, '{}'), d.rider), d.sender));
-  perform 1 from public.hogbucks_dares where id = p_id for update;
-  if not found then
-    raise exception 'That isn''t one of your dares.' using errcode = '22023';
+  -- its row only if no other call holds it (hogbucks_dare_take: its rider's account going, another call settling it):
+  -- busy, never waited on and nothing paid; the app asks again a little later
+  if not public.hogbucks_dare_take(p_id) then
+    return jsonb_build_object('status', 'busy', 'won', 0, 'lost', 0, 'capped', false);
   end if;
   perform public.hogbucks_dares_tidy(me);
   select * into d from public.hogbucks_dares where id = p_id;
@@ -701,6 +727,9 @@ begin
     status := 'failed';
   end if;
   paid := public.hogbucks_dare_settle(d.id, status, case when status = 'expired' then null else p_result end);
+  if paid ->> 'status' = 'busy' then
+    return paid || jsonb_build_object('won', 0, 'lost', 0, 'capped', false);
+  end if;
   -- as it was settled (a dare whose sender, or a storm watcher, has gone since is called off)
   return paid || jsonb_build_object('status', (select x.status from public.hogbucks_dares x where x.id = d.id));
 end $$;
@@ -876,6 +905,7 @@ declare
   pooled integer;
   crowd uuid[];
   used integer;
+  pool_id uuid;
 begin
   if me is null then
     raise exception 'not signed in' using errcode = '42501';
@@ -905,7 +935,12 @@ begin
   if found then
     return jsonb_build_object('id', done.detail ->> 'dare', 'amount', -done.amount, 'again', true);
   end if;
-  perform 1 from public.hogbucks_dares where rider = p_rider and item = 'counter-storm' and status = 'pool' for update;
+  -- the open pool's row only if no other call holds it (hogbucks_dare_take: the rider's account going, a settle): a
+  -- refusal in words, nothing moved, never waited on
+  select x.id into pool_id from public.hogbucks_dares x where x.rider = p_rider and x.item = 'counter-storm' and x.status = 'pool' order by x.sent_at limit 1;
+  if pool_id is not null and not public.hogbucks_dare_take(pool_id) then
+    raise exception 'The storm''s busy. Try again in a moment.' using errcode = 'P0001';
+  end if;
   perform public.hogbucks_dares_tidy(p_rider);
   select * into taken from public.hogbucks_dare_takes(p_rider, me, 'counter-storm', 'pool');
   -- the rider stakes the storm's 200 as it fills: they meet the bar, or no pool starts at all
@@ -1105,6 +1140,7 @@ revoke execute on function public.hogbucks_dare_bar(uuid) from public, anon, aut
 revoke execute on function public.hogbucks_dare_rider_ok(uuid, text) from public, anon, authenticated;
 revoke execute on function public.hogbucks_dare_stale(text, timestamptz, timestamptz) from public, anon, authenticated;
 revoke execute on function public.hogbucks_try_lock(text) from public, anon, authenticated;
+revoke execute on function public.hogbucks_dare_take(uuid) from public, anon, authenticated;
 revoke execute on function public.hogbucks_dares_before_delete() from public, anon, authenticated;
 revoke execute on function public.hogbucks_dare_takes(uuid, uuid, text, text) from public, anon, authenticated;
 revoke execute on function public.hogbucks_dare_gate(boolean, boolean, integer, text[]) from public, anon;
