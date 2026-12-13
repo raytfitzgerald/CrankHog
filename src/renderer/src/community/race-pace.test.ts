@@ -96,6 +96,10 @@ describe('a past race’s pace by grade on this device', () => {
     await expect(fresh).rejects.toThrow(/hasn’t sent this ride’s file yet/)
     await expect(fresh).rejects.not.toBeInstanceOf(PaceRefused)
     await expect(fetchRacePace({ id: 'garmin-222', from: 'found', distanceM: 22_000 }, at + 5 * 86_400_000)).rejects.toBeInstanceOf(PaceRefused)
+    // one that replaced an intervals.icu copy reads that copy's file instead
+    await db().activities.put({ ...activity('garmin-223', 'i9', 'garmin'), garminId: '223' } as OtherActivity)
+    expect((await fetchRacePace({ id: 'garmin-223', from: 'found', distanceM: 22_000 }, at + 5 * 86_400_000)).source).toBe('intervals')
+    expect(h.asked).toContain('intervals.activityFit:i9')
     h.reply = 'network'
     await expect(fetchRacePace({ id: 'garmin-222', from: 'found', distanceM: 22_000 }, at + 5 * 86_400_000)).rejects.toBeInstanceOf(PaceHiccup)
   })

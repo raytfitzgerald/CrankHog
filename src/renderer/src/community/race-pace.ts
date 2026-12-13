@@ -118,8 +118,8 @@ const GARMIN_FILE_GRACE_MS = 2 * 86_400_000
  * Fetches a past race's ride, sums it by grade and keeps the summary; returns it. Throws with words for the rider when
  * it can't (intervals.icu refusing it, a ride with no heights, the web app without the API key).
  */
-export async function fetchRacePace(race: Pick<PastRace, 'id' | 'from' | 'distanceM'>, now = Date.now()): Promise<PaceProfile> {
-  const from = await paceFrom(race, now)
+export async function fetchRacePace(race: Pick<PastRace, 'id' | 'from' | 'distanceM'>, now = Date.now(), only?: PaceFrom): Promise<PaceProfile> {
+  const from = only ?? (await paceFrom(race, now))
   if (from.kind === 'none')
     throw new PaceRefused(race.from === 'added' ? 'No ride to read: a race added by hand has only its time. Import its FIT file into your history and it’s found there.' : 'This race’s ride isn’t anywhere CrankHog can read it. Import its FIT file into your history and it’s found there.')
   let bytes: Uint8Array | null = null
@@ -144,7 +144,11 @@ export async function fetchRacePace(race: Pick<PastRace, 'id' | 'from' | 'distan
       // is asked for again in hours (the round's own six), not parked for a week
       const startedAt = (await db().activities.get(race.id))?.startedAt ?? 0
       if (now - startedAt < GARMIN_FILE_GRACE_MS) throw new Error('Garmin hasn’t sent this ride’s file yet.')
-      // gone after its 30 days, or never sent (the ride was before CrankHog took Garmin's files): ask again much later
+      // never sent (the ride came before CrankHog took Garmin's files): the intervals.icu copy the Garmin row replaced
+      // can be read instead, on the Mac
+      const act = await db().activities.get(race.id)
+      if (act?.externalId && !__CRANKHOG_WEB__) return fetchRacePace(race, now, { kind: 'intervals', activityId: act.externalId })
+      // gone after its 30 days with nothing else to read: ask again much later
       throw new PaceRefused('Garmin’s file of this ride isn’t in your account: CrankHog keeps them 30 days. Import its FIT file into your history and it’s found there.')
     }
     bytes = r.bytes
