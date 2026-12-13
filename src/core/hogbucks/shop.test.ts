@@ -40,6 +40,9 @@ describe('the shop’s catalogue', () => {
     expect(shopItem('bike-gold')!.price).toBe(50_000)
     expect(shopItem('bike-warhog')!.price).toBe(250_000)
     expect(shopItem('statue')!.price).toBe(100_000)
+    // the pets and silly shelves, by the plan: 10,000 for a star is half again, 15,000 for the toilet doubled
+    expect(['pet-treat', 'pet-tricks', 'pet-hat', 'well', 'star', 'hill', 'toilet', 'billboard'].map((id) => shopItem(id)!.price)).toEqual([50, 800, 300, 25, 15_000, 3_000, 30_000, 500])
+    expect(shopItem('billboard')!.days).toBe(7)
     // the joke price stays the joke
     expect(shopItem('body-clav')!.price).toBe(6_767)
   })

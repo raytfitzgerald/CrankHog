@@ -17,6 +17,7 @@ import { communityStore } from '../community/runtime'
 import { db } from '../db/db'
 import { rideStore } from '../stores/ride'
 import { useNow } from '../ui/useNow'
+import { workFinished } from './pets'
 import { hogbucksStore, useHogbucks } from './store'
 
 /** The rider's road packs, on or off (RoadChoice), synced. */
@@ -139,7 +140,11 @@ export function startRoadPacks(): void {
     const index = s.plan.finished ? null : s.plan.segmentIndex
     const seg = index === null ? null : resolve(index)
     const cur: StepSeen = { index, rev: s.plan.timelineRev ?? 0, remainingS: s.plan.segmentRemainingS, hard: !!seg?.hard }
-    if (finishedWork(seen, cur, cur.hard) && roadPacksNow().fireworks) launchFireworks()
+    if (finishedWork(seen, cur, cur.hard)) {
+      if (roadPacksNow().fireworks) launchFireworks()
+      // and the pet's trick, when the rider has the tricks (pets.ts)
+      workFinished()
+    }
     seen = cur
   })
 }

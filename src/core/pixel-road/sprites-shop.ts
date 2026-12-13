@@ -13,6 +13,7 @@
 import { petRides, riderOf, type BikeLook, type Look } from '../wardrobe'
 import { hex, mix, type Pixel } from './color'
 import { RIDING_PET_PICTURES } from './extras/world'
+import { PET_HAT_ART, petHeadIn } from './extras/pet-acts'
 import { BRAND } from './palettes'
 import { Canvas, PART, type Kit } from './sprite-parts'
 import { PEDAL_FRAMES, SPOKE_FRAMES, solveKnee, type SpriteKey } from './sprites'
@@ -209,6 +210,12 @@ function ridingPet(t: ReturnType<typeof tools>, look: Look, at: Vec, clipY = Inf
   const pic = RIDING_PET_PICTURES[look.pet.kind]
   if (!pic) return false
   t.art(pic.rows, pic.pal, at, pic.ax, pic.ay, clipY)
+  // a hat from the shop on its head (extras/pet-acts.ts)
+  const head = look.pet.hat ? petHeadIn(pic.rows) : null
+  if (head && look.pet.hat) {
+    const hat = PET_HAT_ART[look.pet.hat]
+    t.art(hat.rows, hat.pal, [at[0] + Math.round(head[0] - pic.ax), at[1] + head[1] - pic.ay], Math.floor(hat.rows[0]!.length / 2), hat.rows.length)
+  }
   return true
 }
 

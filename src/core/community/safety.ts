@@ -3,7 +3,8 @@
 // and blocking. What the database does with each is described there.
 import { CONTACT_EMAIL } from '../support/contact'
 
-export type ReportKind = 'ride' | 'comment' | 'rider' | 'cheer' | 'gift' | 'crew' | 'challenge' | 'crew_post' | 'crew_race' | 'crew_list_item' | 'watch_cheer'
+/** `hog_name` is a star's or hill's name from the Hogbucks shop, `hog_board` a billboard a friend put on the rider's road. */
+export type ReportKind = 'ride' | 'comment' | 'rider' | 'cheer' | 'gift' | 'crew' | 'challenge' | 'crew_post' | 'crew_race' | 'crew_list_item' | 'watch_cheer' | 'hog_name' | 'hog_board'
 export type ReportReason = 'offensive' | 'harassment' | 'sexual' | 'spam' | 'other'
 
 /** Why a rider reports something, in the order the report form lists them. */

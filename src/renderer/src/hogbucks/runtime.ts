@@ -8,6 +8,8 @@ import { startLiveHogbucks } from './live'
 import { startRoadPacks } from './road'
 import { startSky } from './sky'
 import { startRoasts } from './roasts'
+import { startPetActs } from './pets'
+import { refreshSilly, startSilly } from './silly'
 import { EMPTY, hogbucksStore } from './store'
 
 export function startHogbucks(opts: { simulated?: boolean } = {}): void {
@@ -16,9 +18,13 @@ export function startHogbucks(opts: { simulated?: boolean } = {}): void {
   startSky()
   startCoachPicks()
   startRoasts(opts)
+  startPetActs()
+  startSilly()
   afterEachSync(async () => {
     if (!cloudStore.getState().status.signedIn) return
     await runEarnPass().catch((e: unknown) => hogbucksStore.setState({ loaded: true, error: e instanceof Error ? e.message : String(e) }))
+    // what the shop puts on the road: the rider's own and friends' stars, hill names, statues and boards
+    await refreshSilly()
   })
   cloudStore.subscribe((s, prev) => {
     if (prev.status.signedIn && !s.status.signedIn) hogbucksStore.setState({ ...EMPTY })

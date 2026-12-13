@@ -37,6 +37,8 @@ import { tileBox, type Box } from './rider/features'
 import { riderLayer, type Placed } from './rider/rider-layer'
 import { courseSummits } from '@core/hogbucks/road'
 import { burstsNow, crowdNames, roadPacksNow, useRoadPacks } from '../../hogbucks/road'
+import { roadPetAct } from '../../hogbucks/pets'
+import { sillyCourse3d } from '../../hogbucks/silly'
 import { applyPacksToMap, packLook, packSky } from './road-packs-map'
 import type { Grip, Kit } from './rider/rider-rig'
 import type { Moment } from '@core/hogbucks/moments'
@@ -544,6 +546,11 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
   useEffect(() => {
     watchedRef.current = watched
   }, [watched])
+  // where the rider is on the course, for the shop's statues and named climbs (which way they face the road)
+  const tickRef = useRef(tick)
+  useEffect(() => {
+    tickRef.current = tick
+  }, [tick])
   const points = course.route.points
   // the rider's own road packs (never on a friend's ride being watched): the map's sky and photos here, the rest in the
   // riders' layer
@@ -816,6 +823,7 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
     const stripeAt = (m: number) => grades[gradeClass(sampleAt(course.route.profile, m).gradePct)] ?? '#8d887c'
     const gradeAt = (m: number) => sampleAt(course.route.profile, m).gradePct
     const packsNow = { packs: roadPacksNow(), names: crowdNames(), bursts: burstsNow() }
+    const sillyNow: { petAct: ReturnType<typeof roadPetAct>; course: ReturnType<typeof sillyCourse3d> } = { petAct: null, course: null }
     const built = kits(coachId, watchedRef.current?.look)
     const riders = riderLayer(
       points,
@@ -830,6 +838,14 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
         packsNow.names = crowdNames()
         packsNow.bursts = burstsNow()
         return packsNow
+      },
+      // the pet's tricks and treats, and the shop's statues and named climbs; none on a friend's ride being watched
+      () => {
+        if (watchedRef.current) return null
+        const at = tickRef.current
+        sillyNow.petAct = roadPetAct()
+        sillyNow.course = at && !at.routeRide ? sillyCourse3d(course, at.reversed) : null
+        return sillyNow
       },
     )
     // the look the rider wears as last given the layer (a mustache drawn on, or shaved off, mid-ride), and the fog the

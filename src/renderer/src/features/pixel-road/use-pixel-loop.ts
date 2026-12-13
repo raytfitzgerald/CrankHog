@@ -22,6 +22,7 @@ import {
   hillsRoad,
   HOG_IN_SHOT_M,
   nightAmount,
+  keptOf,
   onTheClock,
   packWeather,
   placeForZone,
@@ -61,6 +62,8 @@ import { FastCadence, HATCH_S, OverFtp } from '@core/pixel-road/extras'
 import { anyPack } from '@core/hogbucks/road'
 import { getRuntime } from '../../runtime/composition'
 import { burstsNow, crowdNames, roadPacksNow } from '../../hogbucks/road'
+import { roadPetAct } from '../../hogbucks/pets'
+import { pixelSilly } from '../../hogbucks/silly'
 import { roadHeld, roadSource } from './moment-frames'
 import { advanceHogRace, hogIsOut } from '../../brand/hog/useHogRace'
 import { friendGhostFor } from '../../community/ghost'
@@ -351,6 +354,7 @@ export function usePixelLoop(
 
       const cast: CastInput[] = []
       const riderLook = wardrobeStore.getState().look
+      const petAct = roadPetAct(now)
       // the secret rider's photo head, once it's in and there's a canvas to put it on: the frame leaves the pixel head
       // off and says where the photo goes
       const photoHead = !!overlay && wantsPhotoHead(riderLook)
@@ -374,6 +378,8 @@ export function usePixelLoop(
           ride: kind === 'rider' ? { effort, speedKmh: speedMps * 3.6, moving: moving && speedMps > 0, still: reduced, overFtp, spinning } : undefined,
           hatchS: kind === 'rider' ? hatchS : undefined,
           photoHead: kind === 'rider' && photoHead,
+          // the pet's trick at the end of an interval, or the treat at the start of the ride (Hogbucks)
+          petAct: kind === 'rider' ? petAct : undefined,
         })
       }
       // the far lane first, so you ride in front of them
@@ -385,6 +391,8 @@ export function usePixelLoop(
 
       const imperial = settingsStore.getState().units === 'imperial'
       const boards = view.rideId === PREVIEW_RIDE ? billboards.before : billboards.riding
+      // the shop's silly shelf: named stars, friends' boards, and on a journey its statues and named climbs
+      const silly = pixelSilly(view.cameraM)
       // what friends watching have set going on this road: a wave, gifts and pranks (watch-host.ts)
       const moments = watchHostStore.getState().moments
       if (moments.length > 0 || view.seenAt.size > 0) noteSeen(view.seenAt, moments, view.cameraM)
@@ -400,18 +408,19 @@ export function usePixelLoop(
           // a board stuck on a still screen would soon say the wrong distance
           boards: reduced ? null : imperial ? { unitM: 1609.344, label: 'mi' } : { unitM: 1000, label: 'km' },
           road,
-          billboards: { ...boards, keep: view.kept },
+          billboards: { ...boards, keep: view.kept, friends: silly?.boards.length ?? 0 },
           smoke: view.smoker.n !== null ? { n: view.smoker.n, amount: smokeOn(view.smoker, view.smoker.n, now) } : null,
           packs: on ? scenePacks : null,
           // the rider's wave in their style from the shop, where they wear one (the database's word for it)
           moments: moments.length > 0 ? { list: moments, now: Date.now(), still: reduced, seenAt: view.seenAt, waveStyle: hogbucksStore.getState().flair.wave } : null,
+          silly,
         }
       const shown = renderFrame(raster, scene, view.caches)
       source.scene = scene
       source.natural = natural
       if (spot && shown.rider) setSpot(spot, el, layout, shown.rider)
       view.shown = { ...shown, billboards: boards }
-      view.kept = new Map(shown.boards.map((b) => [b.n, b.id]))
+      view.kept = new Map(shown.boards.map((b) => [b.n, keptOf(b)]))
       ctx.putImageData(image, 0, 0)
       overlay?.show(photoHead ? shown.photos?.[0] : null, layout.cssPerArt * dpr, layout.offsetX, 0, dpr)
 

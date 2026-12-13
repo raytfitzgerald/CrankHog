@@ -26,6 +26,8 @@ function titleFor(t: ReportTarget): string {
   if (t.kind === 'crew_race') return 'Report this race’s name and facts'
   if (t.kind === 'crew_list_item') return 'Report this line'
   if (t.kind === 'watch_cheer') return 'Report this cheer'
+  if (t.kind === 'hog_name') return 'Report this name'
+  if (t.kind === 'hog_board') return 'Report this billboard'
   return `Report ${t.rider.name}`
 }
 

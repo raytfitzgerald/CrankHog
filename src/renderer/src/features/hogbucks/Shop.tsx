@@ -24,6 +24,8 @@ import { UseInSky } from './YourCloud'
 import { ShelfArt, ShelfUse } from './ShopExtras'
 import { UseOnRides } from './YourRoad'
 import { ShaveOffer } from './ShaveOffer'
+import { SillyArt, SillyPanel } from './Silly'
+import { buysItself } from '../../hogbucks/silly'
 
 // The shop (You → Shop): silly things for Hogbucks, shelf by shelf. Nothing in
 // it makes anyone faster. A price you can't pay says how far you have to go,
@@ -135,6 +137,8 @@ function ItemArt({ item, big = false }: { item: ShopItem; big?: boolean }) {
     )
   // the rider in the sky in it, or arriving by it (on a loop in the dialog)
   if (item.shelf === 'cloud') return big ? <SkyPreview id={item.id} animate scale={3} className="mx-auto h-auto max-w-full" /> : <SkyPreview id={item.id} className="mx-auto h-24 w-auto" />
+  // the pets and the silly shelf: the rider's pet with its hat or trick, the well, a star, a statue, a sign, a board
+  if ((item.shelf === 'pets' || item.shelf === 'silly') && item.kind !== 'burn') return <SillyArt item={item} big={big} />
   // the rider on the Pixel Road in it, close in: the scene draws the extras (a hat, a pet) the bare sprite leaves out
   if (look) return <PixelScene look={look} night={0} crop={SHOP_CROP} scale={big ? 4 : 2} animate={big} className="mx-auto" />
   return item.kind === 'burn' ? <Flame className={cn('mx-auto text-warn', big ? 'size-16' : 'size-10')} aria-hidden /> : <Icon className={cn('mx-auto text-ink-faint', big ? 'size-16' : 'size-10')} aria-hidden />
@@ -216,9 +220,12 @@ function ItemDialog({ item, onClose }: { item: ShopItem; onClose: () => void }) 
                 Wear it
               </Button>
             )}
-            <Button variant="primary" disabled={busy || problem !== null} onClick={() => void go(() => buyItem(item.id, key), item.kind === 'use' ? 'Bought one.' : 'It’s yours.')} data-testid="shop-buy">
-              <HogCoin className="size-4" /> {price === null ? 'Buy' : `Buy for ${hogbucks(price)}`}
-            </Button>
+            {/* the well and the billboard buy from their own panel (a toss, a friend and words) */}
+            {!buysItself(item.id) && (
+              <Button variant="primary" disabled={busy || problem !== null} onClick={() => void go(() => buyItem(item.id, key), item.kind === 'use' ? 'Bought one.' : 'It’s yours.')} data-testid="shop-buy">
+                <HogCoin className="size-4" /> {price === null ? 'Buy' : `Buy for ${hogbucks(price)}`}
+              </Button>
+            )}
           </>
         )
       }
@@ -251,6 +258,7 @@ function ItemDialog({ item, onClose }: { item: ShopItem; onClose: () => void }) 
       {mine && item.shelf === 'road' && <UseOnRides id={item.id} />}
       {mine && item.shelf === 'cloud' && <UseInSky id={item.id} />}
       {drawsItem(item) && <ShelfUse item={item} />}
+      {item.ready && (item.shelf === 'pets' || item.shelf === 'silly') && <SillyPanel item={item} />}
       {said && <p className="mt-2 text-sm font-semibold">{said}</p>}
     </Dialog>
   )

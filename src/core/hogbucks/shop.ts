@@ -145,18 +145,20 @@ export const SHOP: readonly ShopItem[] = [
   S('profile', 'stickers-1', 'Sticker pack', 300, 'keep', 'Six pixel stickers for your crew’s smack board: the coin, a boar, a bolt and more.', { ready: true }),
   S('profile', 'crew-banner', 'Crew banner upgrade', 7_500, 'keep', 'Bought by the captain from the crew pot: an animated banner.'),
   // pets
-  S('pets', 'pet-treat', 'Pet treat', 50, 'use', 'Your pet does a happy trick at the start of your next ride.'),
-  S('pets', 'pet-tricks', 'Pet tricks', 800, 'keep', 'Backflips, fetch and a victory howl at the end of intervals.'),
-  S('pets', 'pet-hat', 'Pet hat', 300, 'keep', 'A tiny helmet for the dog, a crown for the dragon.'),
+  // pets (the pet the rider wears, wardrobe's pet slot): drawn on the Pixel Road, in 3D and with the avatar
+  S('pets', 'pet-treat', 'Pet treat', 50, 'use', 'Your pet does a happy trick for it now, and again at the start of your next ride.', { ready: true }),
+  S('pets', 'pet-tricks', 'Pet tricks', 800, 'keep', 'Backflips, fetch and a victory howl at the end of intervals.', { ready: true }),
+  S('pets', 'pet-hat', 'Pet hat', 300, 'keep', 'A tiny helmet for the dog, a crown for the dragon. Pick one for any pet.', { ready: true }),
   // silly
   S('silly', 'burn', 'The burn pile', null, 'burn', 'Set Hogbucks on fire for nothing.', { ready: true }),
   S('silly', 'big-hog', 'Feed the Big Hog', null, 'burn', 'The whole community feeds one giant hog. Big enough, and everyone unlocks something.'),
-  S('silly', 'well', 'Wishing well', 25, 'use', 'Toss in a coin and your coach reads you a fortune.'),
-  S('silly', 'star', 'Name a star', 20_000, 'keep', 'A star with your name in the Pixel Road’s night sky, for every rider.'),
-  S('silly', 'statue', 'A statue of you', 100_000, 'keep', 'Your rider in bronze, somewhere on a journey everyone rides past.'),
-  S('silly', 'billboard', 'Billboard on a friend’s road', 500, 'timed', 'Your words on their Pixel Road for a week. Word filter, reportable, removable.', { days: 7 }),
-  S('silly', 'hill', 'Name a hill', 3_000, 'keep', 'Rename a climb on your crew’s journey.'),
-  S('silly', 'toilet', 'Golden toilet trophy', 30_000, 'keep', 'Sits on your profile. It means nothing.'),
+  // the silly shelf: what friends see is shown only while it's owned (supabase/migrations/*_hogbucks_shop_silly.sql)
+  S('silly', 'well', 'Wishing well', 25, 'use', 'Toss in a coin and your coach reads you a fortune.', { ready: true }),
+  S('silly', 'star', 'Name a star', 15_000, 'keep', 'A star with your name in the Pixel Road’s night sky, for you and your friends.', { ready: true }),
+  S('silly', 'statue', 'A statue of you', 100_000, 'keep', 'Your rider in bronze, at a spot on a journey your friends ride past, and on your profile.', { ready: true }),
+  S('silly', 'billboard', 'Billboard on a friend’s road', 500, 'timed', 'Your words on their Pixel Road for a week. Word filter, reportable, removable.', { days: 7, ready: true }),
+  S('silly', 'hill', 'Name a hill', 3_000, 'keep', 'Name a climb on a journey, for you and your friends.', { ready: true }),
+  S('silly', 'toilet', 'Golden toilet trophy', 30_000, 'keep', 'Sits in your profile’s trophy case. It means nothing.', { ready: true }),
 ]
 
 export const shopItem = (id: string): ShopItem | undefined => SHOP.find((i) => i.id === id)

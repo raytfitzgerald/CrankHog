@@ -22,6 +22,8 @@ import { mustacheDrawn, riderGesture, type Moment } from '@core/hogbucks/moments
 import { Extras3D, needsExtras, setParticleViewport } from './wardrobe/extras-3d/frame'
 import { RoadPacks3D, type PacksFrame, type PacksRoad } from './road-packs-3d'
 import { Moments3D, PEEL_X } from './moments-3d'
+import { Silly3D, type SillyCourse } from './silly-3d'
+import type { PetAct } from '@core/pixel-road/extras'
 import type { ToonHead } from '../../../coach/toon/heads'
 
 // The riders on the 3D map: a MapLibre custom layer that draws a three.js
@@ -68,6 +70,11 @@ export interface RiderLayerRoad {
 
 /** The rider's own road packs (the shop's Your road), each frame; null (a friend's ride being watched) draws none. */
 export type RiderLayerPacks = () => { packs: RoadPacks; names: readonly string[]; bursts: readonly Burst[] } | null
+/**
+ * The shop's pets and silly shelf on the rider's own screen, each frame (hogbucks/pets.ts, hogbucks/silly.ts): what the
+ * pet is doing, and the statues and named climbs along this journey. Null (a friend's ride being watched) draws none.
+ */
+export type RiderLayerSilly = () => { petAct: PetAct | null; course: SillyCourse | null } | null
 
 export interface RiderLayerFrame {
   rider: Placed
@@ -205,6 +212,7 @@ export function riderLayer(
   coachHeads: { personaId: string; heads: readonly ToonHead[] } | null = null,
   journey: RiderLayerRoad = { bridges: [], deckAt: () => 0, stripeAt: () => '#8d887c' },
   packsNow: RiderLayerPacks = () => null,
+  sillyNow: RiderLayerSilly = () => null,
 ) {
   let map: MapLibre | null = null
   let renderer: THREE.WebGLRenderer | null = null
@@ -385,6 +393,9 @@ export function riderLayer(
   const grounds = [new GroundDetail(groundSource, NEAR_GROUND), new GroundDetail(groundSource, FAR_GROUND), new GroundDetail(waterSource, NEAR_WATER), new GroundDetail(waterSource, FAR_WATER)]
   for (const g of grounds) groundScene.add(g.mesh)
 
+  // the shop's statues and named climbs, made the first time there's one on this journey (silly-3d.ts)
+  let silly3d: Silly3D | null = null
+  let sillyFrom: { lon: number; lat: number; ele: number } | null = null
   // the rider's road packs, made the first time one is on (road-packs-3d.ts)
   let packs3d: RoadPacks3D | null = null
   let packsFrom: { lon: number; lat: number; ele: number } | null = null
@@ -865,6 +876,8 @@ export function riderLayer(
       for (const b of bridgesBuilt) b.dispose()
       riderExtras?.dispose()
       riderExtras = null
+      silly3d?.dispose()
+      silly3d = null
       packs3d?.dispose()
       packs3d = null
       moments.dispose()
@@ -921,6 +934,9 @@ export function riderLayer(
       if (rider) place(rider, r, dt, { fish: moments.fish, motion: { gesture: riderGesture(list, momentsAt, frame.waveStyle ?? null), still } })
       moments.update({ list, now: momentsAt, dt, still, speedMps: r.speedMps, rider, coach })
       riderExtras?.drawMustache(mustacheDrawn(list, momentsAt, still))
+      // the pet's trick or treat (Hogbucks), on the rider's own screen only
+      const sillyIn = sillyNow()
+      riderExtras?.setPetAct(sillyIn?.petAct ?? null)
       riderExtras?.update(dt, { speedMps: r.speedMps, effort: r.effort, gradePct: r.gradePct, moving: r.speedMps > 0.2, still: reducedMotion(), overFtp: overFtp.update(r.effort, now / 1000) })
       if (coach) {
         coach.root.visible = !!frame.coach
@@ -980,6 +996,19 @@ export function riderLayer(
           packs3d.update(pf, setPacksDown)
           if (packsFrom) local(packsFrom.lon, packsFrom.lat, packsFrom.ele, packs3d.placed.position)
         } else packs3d.moon = false
+      }
+      // the shop's statues and named climbs beside the road (Hogbucks), set down as the road packs' bands are
+      const course = sillyNow()?.course ?? null
+      if (course && (course.statues.length > 0 || course.signs.length > 0) && !silly3d) {
+        silly3d = new Silly3D(packsRoad)
+        scene.add(silly3d.placed)
+      }
+      if (silly3d) {
+        silly3d.placed.visible = !!course
+        if (course) {
+          silly3d.update(course, frame.atM, now / 1000, () => (sillyFrom = { ...anchor! }))
+          if (sillyFrom) local(sillyFrom.lon, sillyFrom.lat, sillyFrom.ele, silly3d.placed.position)
+        }
       }
       // on the moon: no trees, no town, none of the ground's green detail (the photos go grey in TileMap)
       const moon = !!packs3d?.moon && !!on

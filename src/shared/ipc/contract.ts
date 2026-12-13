@@ -456,7 +456,7 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   // reporting and blocking (core/community/safety.ts)
   z.object({
     op: z.literal('report'),
-    kind: z.enum(['ride', 'comment', 'rider', 'cheer', 'gift', 'crew', 'challenge', 'crew_post', 'crew_race', 'crew_list_item', 'watch_cheer']),
+    kind: z.enum(['ride', 'comment', 'rider', 'cheer', 'gift', 'crew', 'challenge', 'crew_post', 'crew_race', 'crew_list_item', 'watch_cheer', 'hog_name', 'hog_board']),
     targetId: Uuid,
     reason: z.enum(['offensive', 'harassment', 'sexual', 'spam', 'other']),
     note: z.string().trim().max(REPORT_NOTE_MAX).nullable(),
@@ -507,6 +507,20 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('hogbucksRoastPlayed'), id: Uuid }),
   z.object({ op: z.literal('hogbucksRoastMode'), mode: z.enum(['off', 'pranks', 'wave', 'anytime']) }),
   z.object({ op: z.literal('hogbucksRoastsBack') }),
+  // the shop's silly shelf (core/hogbucks/silly.ts): names, the statue, billboards on friends' roads, what friends see
+  z.object({ op: z.literal('hogbucksSillyRoad') }),
+  z.object({ op: z.literal('hogbucksShowcase'), userId: Uuid }),
+  z.object({
+    op: z.literal('hogbucksNameSet'),
+    kind: z.enum(['star', 'hill']),
+    name: z.string().min(1).max(60),
+    course: z.string().regex(/^[a-z0-9-]{1,60}$/).nullable(),
+    climb: z.string().regex(/^[a-z0-9-]{1,40}$/).nullable(),
+  }),
+  z.object({ op: z.literal('hogbucksStatueSet'), course: z.string().regex(/^[a-z0-9-]{1,60}$/), atM: z.number().int().min(0).max(10_000_000) }),
+  z.object({ op: z.literal('hogbucksBoardBuy'), friend: Uuid, words: z.string().min(1).max(80), key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) }),
+  z.object({ op: z.literal('hogbucksBoardDown'), id: Uuid }),
+  z.object({ op: z.literal('hogbucksBoardsMine') }),
 ])
 export type CommunityOp = z.infer<typeof CommunityOpSchema>
 

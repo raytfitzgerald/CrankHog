@@ -181,8 +181,13 @@ export type BackLook = ExtraLook<BackKind>
 export type BitsLook = ExtraLook<BitsKind>
 export type WheelsLook = ExtraLook<WheelsKind>
 export type TrailLook = ExtraLook<TrailKind>
-/** The ducks: `grow` is the ducklings behind their mother. */
-export type PetLook = ExtraLook<PetKind>
+/**
+ * The ducks: `grow` is the ducklings behind their mother. `hat` is a hat from the Hogbucks shop (pet-hats.ts), a layer on
+ * the pet rather than a slot of its own, so an outfit from before it is still whole.
+ */
+export type PetLook = ExtraLook<PetKind> & { hat?: PetHatKind }
+/** The Hogbucks shop's pet hats (core/hogbucks/shop.ts `pet-hat`): a tiny cycling helmet, a crown, a party hat, a top hat. */
+export type PetHatKind = 'helmet' | 'crown' | 'party' | 'top'
 export type AuraLook = ExtraLook<AuraKind>
 
 /** The rider's own body: chosen, not earned (body.ts). Colours here are always #rrggbb. */

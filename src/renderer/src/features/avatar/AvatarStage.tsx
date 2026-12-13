@@ -14,6 +14,8 @@ import type { AvatarScene } from './avatar-3d'
 import { quietly } from '../../app/stale-build'
 import { paintArtWithPhotos, PhotoHeadOverlay, usePhotoHead } from '../../wardrobe/photo-head'
 import { FrameRing } from '../hogbucks/Flair'
+import { avatarTrick, type PetAct } from '@core/pixel-road/extras'
+import { avatarPetAct, ownsTricks } from '../../hogbucks/pets'
 
 // The rider's avatar: big, in their kit, beside their bike, alive like a Mii
 // (core/avatar). In pixels or in 3D, as this device last chose. The mouse
@@ -90,9 +92,19 @@ export interface AvatarStageProps {
   wave?: Emote | null
   /** A frame from the shop round the picture (core/hogbucks/flair.ts), square. */
   frame?: FrameKind | null
+  /**
+   * The rider's own avatar (the Wardrobe, the You page): their pet eats a treat just given, and with the tricks bought
+   * shows them off on a loop (Hogbucks, hogbucks/pets.ts). Never on anyone else's.
+   */
+  petActs?: boolean
 }
 
-export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher = true, cue, focus = 'all', seed = 7, className, label = 'Avatar', face, talking = false, view: ownView, onViewChange, wave, frame }: AvatarStageProps) {
+/** What the rider's own pet is doing at `now`: a treat just given, else (tricks owned, and motion allowed) its trick loop. */
+function ownPetAct(now: number, reduced: boolean): PetAct | null {
+  return avatarPetAct(now) ?? (!reduced && ownsTricks() ? avatarTrick(now) : null)
+}
+
+export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher = true, cue, focus = 'all', seed = 7, className, label = 'Avatar', face, talking = false, view: ownView, onViewChange, wave, frame, petActs = false }: AvatarStageProps) {
   const deviceView = useSettings((s) => s.avatar.view)
   const view = ownView ?? deviceView
   const closeUp = useSettings((s) => s.avatar.closeUp)
@@ -149,9 +161,9 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
           onContextMenu={(e) => e.preventDefault()}
         >
           {three ? (
-            <Avatar3D look={look} face={face} talking={talking} riding={riding} mood={mood} focus={shown} reduced={reduced} onReady={(s) => (scene.current = s)} onFail={() => setFailed3d(true)} boxRef={box} />
+            <Avatar3D look={look} face={face} talking={talking} riding={riding} mood={mood} focus={shown} reduced={reduced} onReady={(s) => (scene.current = s)} onFail={() => setFailed3d(true)} boxRef={box} petActs={petActs} />
           ) : (
-            <Avatar2D look={look} riding={riding} focus={shown} clock={clock} reduced={reduced} boxRef={box} face={face} talking={talking} />
+            <Avatar2D look={look} riding={riding} focus={shown} clock={clock} reduced={reduced} boxRef={box} face={face} talking={talking} petActs={petActs} />
           )}
           {says && !riding && (
             <div className="pointer-events-none absolute left-3 right-[30%] top-3 rounded-xl border border-line bg-panel px-3 py-1.5 text-sm font-semibold leading-snug text-ink shadow-md" data-testid="avatar-says">
@@ -206,6 +218,7 @@ function Avatar2D({
   boxRef,
   face,
   talking = false,
+  petActs = false,
 }: {
   look: Look
   riding: boolean
@@ -215,6 +228,7 @@ function Avatar2D({
   boxRef: React.RefObject<HTMLDivElement | null>
   face?: CoachFace
   talking?: boolean
+  petActs?: boolean
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const photo = useRef<HTMLCanvasElement>(null)
@@ -239,8 +253,10 @@ function Avatar2D({
       const t = reduced ? 0 : now
       // the pixel head comes off only with somewhere to put the photo
       const head = photoHead && !!photo.current
-      const scene = { night, face, t: reduced ? 0 : Math.floor(now / 110), photoHead: head }
-      const art = riding ? drawRidingScene(look, t, night, head) : drawAvatarScene(look, pose, scene)
+      // the rider's own pet: a treat just given, or its trick loop (Hogbucks)
+      const petAct = petActs && !face ? ownPetAct(now, reduced) : null
+      const scene = { night, face, t: reduced ? 0 : Math.floor(now / 110), photoHead: head, petAct, still: reduced }
+      const art = riding ? drawRidingScene(look, t, night, head, petAct) : drawAvatarScene(look, pose, scene)
       if (el.width !== art.w) {
         el.width = art.w
         el.height = art.h
@@ -255,7 +271,7 @@ function Avatar2D({
         overlay.current.show(box, (el.clientWidth / art.w) * dpr * z.scale, 0, 0, dpr, z.scale)
       }
     },
-    [look, riding, reduced, night, clock, face, talking, photoHead, z.scale],
+    [look, riding, reduced, night, clock, face, talking, photoHead, z.scale, petActs],
   )
   // a first frame at once, and again whenever the look or the ride changes
   useEffect(() => {
@@ -287,6 +303,7 @@ function Avatar3D({
   boxRef,
   face,
   talking = false,
+  petActs = false,
 }: {
   look: Look
   face?: CoachFace
@@ -298,6 +315,7 @@ function Avatar3D({
   onReady: (s: AvatarScene | null) => void
   onFail: () => void
   boxRef: React.RefObject<HTMLDivElement | null>
+  petActs?: boolean
 }) {
   const holder = useRef<HTMLDivElement>(null)
   const scene = useRef<AvatarScene | null>(null)
@@ -325,7 +343,7 @@ function Avatar3D({
     void quietly(() => import('./avatar-3d'))
       .then((m) => {
         const drawn = latest.current.look
-        return m.createAvatar3D(el, drawn, { reduceMotion: reduced, face }).then((s) => ({ s, drawn }))
+        return m.createAvatar3D(el, drawn, { reduceMotion: reduced, face, ...(petActs && !face ? { petAct: (now: number) => ownPetAct(now, reduced) } : {}) }).then((s) => ({ s, drawn }))
       })
       .then(({ s, drawn }) => {
         if (!live) return s.dispose()
@@ -349,7 +367,7 @@ function Avatar3D({
       told.current.onReady(null)
       el.remove()
     }
-  }, [reduced, face])
+  }, [reduced, face, petActs])
   useEffect(() => void scene.current?.setLook(look), [look])
   useEffect(() => scene.current?.setRiding(riding), [riding])
   useEffect(() => scene.current?.setMood(mood), [mood])

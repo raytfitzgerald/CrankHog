@@ -297,7 +297,7 @@ export const ITEMS: Record<string, Item3> = {
       return l
     })
     g.position.set(0.1, 0, -1.8)
-    return { objs: world(k, g), update(t) { legs.forEach((l, i) => (l.rotation.x = Math.sin(t * 20 + i * 2.1) * 0.7)); body.rotation.z = Math.sin(t * 10) * 0.06; g.position.y = Math.abs(Math.sin(t * 20)) * 0.02 } }
+    return { head: { obj: body, at: [0, 0.1, 0.18], size: 0.1 }, objs: world(k, g), update(t) { legs.forEach((l, i) => (l.rotation.x = Math.sin(t * 20 + i * 2.1) * 0.7)); body.rotation.z = Math.sin(t * 10) * 0.06; g.position.y = Math.abs(Math.sin(t * 20)) * 0.02 } }
   } },
   'pet.croc': { build(k) {
     const g = new THREE.Group()
@@ -324,7 +324,7 @@ export const ITEMS: Record<string, Item3> = {
       g.add(p)
     }
     g.position.set(0.9, 1.6, -1.2)
-    return { objs: world(k, g), update(t) { props.forEach((p) => (p.rotation.z = t * 40)); g.position.y = 1.6 + Math.sin(t * 1.5) * 0.05; g.rotation.z = Math.sin(t * 0.8) * 0.08 } }
+    return { head: { obj: jaws, at: [0, 0.06, 0.05], size: 0.1 }, objs: world(k, g), update(t) { props.forEach((p) => (p.rotation.z = t * 40)); g.position.y = 1.6 + Math.sin(t * 1.5) * 0.05; g.rotation.z = Math.sin(t * 0.8) * 0.08 } }
   } },
   'aura.farming': { build(k) {
     const p = new Particles(50)
@@ -980,7 +980,7 @@ export const ITEMS: Record<string, Item3> = {
   'pet.pigeon': { build(k) {
     const b = bird({ body: '#8a94a8', belly: '#a9b2c2', head: '#8a94a8', neck: '#3f8f86', beak: '#2a2f3c', legs: '#c0604a', size: 0.32 })
     b.g.position.set(0.1, 0, -1.7)
-    return { objs: world(k, b.g), update(t) { const hop = Math.abs(Math.sin(t * 7)); b.g.position.y = hop * 0.08; b.headG.position.z = 0.32 * 0.42 + Math.sin(t * 14) * 0.03; b.wings.forEach((w, i) => (w.rotation.z = (i ? 1 : -1) * (t % 3 < 0.8 ? Math.sin(t * 30) * 0.6 : 0))) } }
+    return { head: { obj: b.headG, at: [0, 0.064, 0], size: 0.09 }, objs: world(k, b.g), update(t) { const hop = Math.abs(Math.sin(t * 7)); b.g.position.y = hop * 0.08; b.headG.position.z = 0.32 * 0.42 + Math.sin(t * 14) * 0.03; b.wings.forEach((w, i) => (w.rotation.z = (i ? 1 : -1) * (t % 3 < 0.8 ? Math.sin(t * 30) * 0.6 : 0))) } }
   } },
   'pet.dog': { build(k) {
     const g = new THREE.Group()
@@ -999,7 +999,7 @@ export const ITEMS: Record<string, Item3> = {
     const tail = new THREE.Mesh(taper([v(0, 0.17, -0.25), v(0, 0.22, -0.33), v(0, 0.27, -0.36)], 0.015, 0.006, { radial: 6 }), fur)
     g.add(tail)
     g.position.set(0.1, 0, -1.8)
-    return { objs: world(k, g), update(t) { legs.forEach((l, i) => (l.rotation.x = Math.sin(t * 24 + (i % 2 ? Math.PI : 0) + (i > 1 ? 1.4 : 0)) * 0.9)); ears.forEach((e, i) => (e.rotation.z = (i ? -1 : 1) * (0.4 + Math.sin(t * 24) * 0.4))); tail.rotation.y = Math.sin(t * 16) * 0.5; g.position.y = Math.abs(Math.sin(t * 24)) * 0.02 } }
+    return { head: { obj: head, at: [0, 0.062, 0], size: 0.1 }, objs: world(k, g), update(t) { legs.forEach((l, i) => (l.rotation.x = Math.sin(t * 24 + (i % 2 ? Math.PI : 0) + (i > 1 ? 1.4 : 0)) * 0.9)); ears.forEach((e, i) => (e.rotation.z = (i ? -1 : 1) * (0.4 + Math.sin(t * 24) * 0.4))); tail.rotation.y = Math.sin(t * 16) * 0.5; g.position.y = Math.abs(Math.sin(t * 24)) * 0.02 } }
   } },
   'pet.crab': { build(k) {
     const g = new THREE.Group()
@@ -1012,20 +1012,20 @@ export const ITEMS: Record<string, Item3> = {
       for (let i = 0; i < 3; i++) g.add(rod(v(sx * 0.12, 0.08, -0.05 + i * 0.05), v(sx * 0.24, 0.0, -0.08 + i * 0.06), 0.01, dred))
     }
     g.position.set(0.1, 0, -1.7)
-    return { objs: world(k, g), update(t) { g.position.x = 0.1 + Math.sin(t * 3) * 0.25; g.rotation.y = Math.PI / 2 * 0 + Math.sin(t * 3) * 0.05; g.position.y = Math.abs(Math.sin(t * 18)) * 0.015 } }
+    return { head: { obj: g, at: [0, 0.155, 0.02], size: 0.11 }, objs: world(k, g), update(t) { g.position.x = 0.1 + Math.sin(t * 3) * 0.25; g.rotation.y = Math.PI / 2 * 0 + Math.sin(t * 3) * 0.05; g.position.y = Math.abs(Math.sin(t * 18)) * 0.015 } }
   } },
   'pet.goose': { build(k) {
     const b = bird({ body: '#f4f4f0', belly: '#e2e4e8', head: '#f4f4f0', beak: C.orange, legs: C.orange, size: 0.6, longNeck: true })
     b.g.position.set(0.15, 0, -1.9)
     const honk = textSprite('HONK', '#ffffff', 0.22)
     honk.position.set(0.15, 1.25, -1.7)
-    return { objs: world(k, b.g, honk), update(t) { b.legs.forEach((l, i) => (l.rotation.x = Math.sin(t * 14 + i * Math.PI) * 0.6)); b.wings.forEach((w, i) => (w.rotation.z = (i ? 1 : -1) * (0.35 + Math.sin(t * 10) * 0.25))); b.headG.rotation.x = Math.sin(t * 7) * 0.15; honk.visible = !k.ride.still && (k.ride.preview || k.ride.effort < 0.5) && t % 2 < 0.9; b.g.position.y = Math.abs(Math.sin(t * 14)) * 0.03 } }
+    return { head: { obj: b.headG, at: [0, 0.12, 0], size: 0.14 }, objs: world(k, b.g, honk), update(t) { b.legs.forEach((l, i) => (l.rotation.x = Math.sin(t * 14 + i * Math.PI) * 0.6)); b.wings.forEach((w, i) => (w.rotation.z = (i ? 1 : -1) * (0.35 + Math.sin(t * 10) * 0.25))); b.headG.rotation.x = Math.sin(t * 7) * 0.15; honk.visible = !k.ride.still && (k.ride.preview || k.ride.effort < 0.5) && t % 2 < 0.9; b.g.position.y = Math.abs(Math.sin(t * 14)) * 0.03 } }
   } },
   'pet.ducks': { build(k) {
     const mum = bird({ body: '#8a6a4a', belly: '#a8875f', head: '#6b4f33', beak: C.orange, legs: C.orange, size: 0.4 })
     mum.g.position.set(0.1, 0, -1.7)
     const kids = [0, 1, 2, 3].map((i) => { const d = bird({ body: '#f5d33a', head: '#f5d33a', beak: C.orange, legs: C.orange, size: 0.17 }); d.g.position.set(0.1 + Math.sin(i) * 0.05, 0, -2.3 - i * 0.38); return d })
-    return { objs: world(k, mum.g, ...kids.map((d) => d.g)), update(t) { [mum, ...kids].forEach((d, i) => { d.g.rotation.z = Math.sin(t * 9 + i) * 0.12; d.g.position.y = Math.abs(Math.sin(t * 9 + i)) * 0.02; d.legs.forEach((l, j) => (l.rotation.x = Math.sin(t * 9 + i + j * Math.PI) * 0.6)) }) } }
+    return { head: { obj: mum.headG, at: [0, 0.08, 0], size: 0.1 }, objs: world(k, mum.g, ...kids.map((d) => d.g)), update(t) { [mum, ...kids].forEach((d, i) => { d.g.rotation.z = Math.sin(t * 9 + i) * 0.12; d.g.position.y = Math.abs(Math.sin(t * 9 + i)) * 0.02; d.legs.forEach((l, j) => (l.rotation.x = Math.sin(t * 9 + i + j * Math.PI) * 0.6)) }) } }
   } },
   'pet.drone': { build(k) {
     const g = new THREE.Group()
@@ -1051,7 +1051,7 @@ export const ITEMS: Record<string, Item3> = {
     g.add(glow)
     g.scale.setScalar(1.8)
     return {
-      objs: world(k, g),
+      head: { obj: g, at: [0, 0.03, 0], size: 0.09 }, objs: world(k, g),
       update(t) {
         g.position.set(-0.5 + Math.sin(t * 0.5) * 0.1, 1.5 + Math.sin(t * 1.4) * 0.06, -1.3)
         g.lookAt(0, 1.2, 0.2)
@@ -1079,7 +1079,7 @@ export const ITEMS: Record<string, Item3> = {
     const light = new THREE.PointLight('#bfe0ff', 0.8, 2)
     light.position.set(0, 0.2, 0)
     g.add(light)
-    return { objs: world(k, g), update(t) { g.position.set(0.25 + Math.sin(t * 0.8) * 0.12, 0.6 + Math.sin(t * 1.6) * 0.08, -1.7); g.rotation.z = Math.sin(t * 1.6) * 0.08 } }
+    return { head: { obj: g, at: [0, 0.46, 0], size: 0.2 }, objs: world(k, g), update(t) { g.position.set(0.25 + Math.sin(t * 0.8) * 0.12, 0.6 + Math.sin(t * 1.6) * 0.08, -1.7); g.rotation.z = Math.sin(t * 1.6) * 0.08 } }
   } },
   'pet.ufo': { build(k) {
     const pts = [new THREE.Vector2(0, -0.05), new THREE.Vector2(0.18, -0.06), new THREE.Vector2(0.45, -0.01), new THREE.Vector2(0.5, 0.02), new THREE.Vector2(0.3, 0.07), new THREE.Vector2(0, 0.08)]
@@ -1092,7 +1092,7 @@ export const ITEMS: Record<string, Item3> = {
     const pool = mesh(new THREE.CircleGeometry(0.9, 32), mat('#b7f0ff', { additive: true, opacity: 0.25, map: soft() }), [0, 0.012, 0.1], [-Math.PI / 2, 0, 0])
     const p = new Particles(30)
     return {
-      objs: world(k, g, beam, pool, p.obj),
+      head: { obj: g, at: [0, 0.24, 0], size: 0.18 }, objs: world(k, g, beam, pool, p.obj),
       update(t) {
         const y = 3.0 + Math.sin(t * 1.2) * 0.06
         g.position.set(0, y, 0.1)
@@ -1111,32 +1111,32 @@ export const ITEMS: Record<string, Item3> = {
     const flock = [0, 1, 2].map((i) => { const b = bird({ body: '#f4f4f0', belly: '#e2e4e8', head: '#f4f4f0', beak: C.orange, legs: C.orange, size: 0.6, longNeck: true }); b.g.position.set(-0.25 + i * 0.4, 0, -1.9 - i * 0.7); return b })
     const honk = textSprite('HONK', '#ffffff', 0.24)
     honk.position.set(0.15, 1.35, -2.3)
-    return { objs: world(k, ...flock.map((b) => b.g), honk), update(t) { flock.forEach((b, i) => { b.legs.forEach((l, j) => (l.rotation.x = Math.sin(t * 14 + j * Math.PI + i) * 0.6)); b.wings.forEach((w, j) => (w.rotation.z = (j ? 1 : -1) * (0.4 + Math.sin(t * 10 + i) * 0.3))); b.g.position.y = Math.abs(Math.sin(t * 14 + i)) * 0.03 }); honk.visible = !k.ride.still && (k.ride.preview || k.ride.effort < 0.5) && t % 1.4 < 0.7 } }
+    return { head: { obj: flock[0]!.headG, at: [0, 0.12, 0], size: 0.14 }, objs: world(k, ...flock.map((b) => b.g), honk), update(t) { flock.forEach((b, i) => { b.legs.forEach((l, j) => (l.rotation.x = Math.sin(t * 14 + j * Math.PI + i) * 0.6)); b.wings.forEach((w, j) => (w.rotation.z = (j ? 1 : -1) * (0.4 + Math.sin(t * 10 + i) * 0.3))); b.g.position.y = Math.abs(Math.sin(t * 14 + i)) * 0.03 }); honk.visible = !k.ride.still && (k.ride.preview || k.ride.effort < 0.5) && t % 1.4 < 0.7 } }
   } },
   'pet.hatchling': { build(k) {
     const d = dragon(DRAGON, 9, { walk: true, shell: true, wingK: 0.45 })
     d.g.scale.setScalar(0.3)
-    return { objs: world(k, d.g), update(t) { d.update(t); d.g.position.set(0.15, 0.11 + Math.abs(Math.sin(t * 4.5)) * 0.08, -1.6) } }
+    return { head: { obj: d.mouth.parent!, at: [0, 0.1, 0.02], size: 0.2 }, objs: world(k, d.g), update(t) { d.update(t); d.g.position.set(0.15, 0.11 + Math.abs(Math.sin(t * 4.5)) * 0.08, -1.6) } }
   } },
   'pet.drake': { build(k) {
     const d = dragon(DRAGON, 5)
     d.g.scale.setScalar(0.55)
     const smoke = new Particles(30, false)
-    return { objs: world(k, d.g, smoke.obj), update(t) { d.update(t); d.g.position.set(1.5, 1.2 + Math.sin(t * 1.5) * 0.08, -0.8); const m = k.toRider(d.mouth, v()); for (let i = 0; i < 30; i++) { const age = (t * 0.8 + hash(i, 1)) % 1; smoke.set(i, m.x + (hash(i, 2) - 0.5) * 0.2 * age, m.y + age * 0.5, m.z + age * 0.4, '#c9ccd1', ((k.ride.preview ? t % 6 < 2.5 : (k.ride.overFtp ?? k.ride.effort >= 1)) ? 0.7 : 0) * (1 - age), 0.08 + age * 0.25) } smoke.done() } }
+    return { head: { obj: d.mouth.parent!, at: [0, 0.1, 0.02], size: 0.2 }, objs: world(k, d.g, smoke.obj), update(t) { d.update(t); d.g.position.set(1.5, 1.2 + Math.sin(t * 1.5) * 0.08, -0.8); const m = k.toRider(d.mouth, v()); for (let i = 0; i < 30; i++) { const age = (t * 0.8 + hash(i, 1)) % 1; smoke.set(i, m.x + (hash(i, 2) - 0.5) * 0.2 * age, m.y + age * 0.5, m.z + age * 0.4, '#c9ccd1', ((k.ride.preview ? t % 6 < 2.5 : (k.ride.overFtp ?? k.ride.effort >= 1)) ? 0.7 : 0) * (1 - age), 0.08 + age * 0.25) } smoke.done() } }
   } },
   'pet.dragon': { build(k) {
     const d = dragon(DRAGON, 3.2)
     d.g.scale.setScalar(1.05)
     const fire = breath(3.2)
     const light = new THREE.PointLight('#ff8a2a', 0, 8)
-    return { objs: world(k, d.g, fire.p.obj, light), update(t) { d.update(t); d.g.position.set(2.2, 2.6 + Math.sin(t * 1.0) * 0.15, -0.5); d.g.rotation.x = -0.08; const m = k.toRider(d.mouth, v()); const on = !k.ride.noFire && (k.ride.preview || (k.ride.overFtp ?? k.ride.effort >= 1)); fire.p.obj.visible = on; fire.update(t, m, v(-0.12, -0.18, 1).normalize()); light.position.copy(m).add(v(0, 0, 1)); light.intensity = on && (t % 4.5) / 4.5 < 0.45 ? 4 : 0 } }
+    return { head: { obj: d.mouth.parent!, at: [0, 0.1, 0.02], size: 0.2 }, objs: world(k, d.g, fire.p.obj, light), update(t) { d.update(t); d.g.position.set(2.2, 2.6 + Math.sin(t * 1.0) * 0.15, -0.5); d.g.rotation.x = -0.08; const m = k.toRider(d.mouth, v()); const on = !k.ride.noFire && (k.ride.preview || (k.ride.overFtp ?? k.ride.effort >= 1)); fire.p.obj.visible = on; fire.update(t, m, v(-0.12, -0.18, 1).normalize()); light.position.copy(m).add(v(0, 0, 1)); light.intensity = on && (t % 4.5) / 4.5 < 0.45 ? 4 : 0 } }
   } },
   'pet.elder': { build(k) {
     const d = dragon(ELDER, 2.2)
     d.g.scale.setScalar(1.7)
     const fire = breath(7, 140)
     const light = new THREE.PointLight('#ff9a3a', 0, 14)
-    return { objs: world(k, d.g, fire.p.obj, light), update(t) { d.update(t); d.g.position.set(1.0, 4.0 + Math.sin(t * 0.7) * 0.2, 0.5); d.g.rotation.x = -0.06; const m = k.toRider(d.mouth, v()); const on = !k.ride.noFire && (k.ride.preview || k.ride.gradePct >= 3); fire.p.obj.visible = on; fire.update(t, m, v(-0.15, -0.12, 1).normalize()); light.position.copy(m).add(v(0, 0, 2)); light.intensity = on && (t % 4.5) / 4.5 < 0.45 ? 8 : 0 } }
+    return { head: { obj: d.mouth.parent!, at: [0, 0.1, 0.02], size: 0.2 }, objs: world(k, d.g, fire.p.obj, light), update(t) { d.update(t); d.g.position.set(1.0, 4.0 + Math.sin(t * 0.7) * 0.2, 0.5); d.g.rotation.x = -0.06; const m = k.toRider(d.mouth, v()); const on = !k.ride.noFire && (k.ride.preview || k.ride.gradePct >= 3); fire.p.obj.visible = on; fire.update(t, m, v(-0.15, -0.12, 1).normalize()); light.position.copy(m).add(v(0, 0, 2)); light.intensity = on && (t % 4.5) / 4.5 < 0.45 ? 8 : 0 } }
   } },
   'pet.phoenix': { build(k) {
     const g = new THREE.Group()
@@ -1166,7 +1166,7 @@ export const ITEMS: Record<string, Item3> = {
     g.add(halo)
     const w = v()
     return {
-      objs: world(k, g, p.obj),
+      head: { obj: hd, at: [0, 0.11, 0.02], size: 0.14 }, objs: world(k, g, p.obj),
       update(t) {
         g.position.set(2.0, 2.4 + Math.sin(t * 1.2) * 0.15, -0.6)
         const f = Math.sin(t * 3.4)

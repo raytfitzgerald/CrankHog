@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { MINUTES_FROM, MOG_SECRET, resolveBody, resolveLook, wornOutfit } from '@core/wardrobe'
+import { MINUTES_FROM, MOG_SECRET, petHatOf, resolveBody, resolveLook, withPetHat, wornOutfit } from '@core/wardrobe'
+import { owns } from '@core/hogbucks/shop'
 import { currentProfile, DEFAULT_WEIGHT_KG, ftpHistory } from '../db/athlete-repo'
 import { db } from '../db/db'
 import { isNative } from '../platform/native'
@@ -52,7 +53,8 @@ export function WardrobeSync() {
     const prev = wardrobeStore.getState()
     // the same look object while nothing changes, so nothing downstream redraws for nothing (the minutes trained grow
     // the ducklings, the beard and the egg's crack, so they're in it too)
-    const resolved = resolveLook(worn, WARDROBE_ACCENT, body, unlocks.minutes)
+    // the pet's hat from the shop, while the hats are the rider's (a layer on the pet, kept as its own setting)
+    const resolved = withPetHat(resolveLook(worn, WARDROBE_ACCENT, body, unlocks.minutes), owns(owned, 'pet-hat', Date.now()) ? petHatOf(wardrobe.petHat) : null)
     const next = mustacheUntilOf(owned, Date.now()) !== null ? { ...resolved, mustache: true } : resolved
     const look = JSON.stringify(next) === JSON.stringify(prev.look) ? prev.look : next
     wardrobeStore.setState({ data, unlocks, worn, look, fresh: freshUnlocks(unlocks, wardrobe.seen) })

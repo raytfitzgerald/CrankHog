@@ -134,6 +134,20 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.hogbucks.roastMode(op.mode)
     case 'hogbucksRoastsBack':
       return api.hogbucks.roastsBack()
+    case 'hogbucksSillyRoad':
+      return api.hogbucks.sillyRoad()
+    case 'hogbucksShowcase':
+      return api.hogbucks.showcase(op.userId)
+    case 'hogbucksNameSet':
+      return api.hogbucks.nameSet(op.kind, op.name, op.course, op.climb)
+    case 'hogbucksStatueSet':
+      return api.hogbucks.statueSet(op.course, op.atM)
+    case 'hogbucksBoardBuy':
+      return api.hogbucks.boardBuy(op.friend, op.words, op.key)
+    case 'hogbucksBoardDown':
+      return api.hogbucks.boardDown(op.id)
+    case 'hogbucksBoardsMine':
+      return api.hogbucks.boardsMine()
     case 'wave':
       return api.wave(op.to, op.back)
     case 'waves':
