@@ -76,8 +76,18 @@ const MAX_BODY = 2_000
 /** A FIT file in base64. A six-hour ride's file is about a megabyte; Strava takes up to 25 MB, we take 8 MB. */
 const MAX_FIT_BYTES = 8_000_000
 const MAX_UPLOAD_BODY = Math.ceil((MAX_FIT_BYTES * 4) / 3) + 20_000
-/** Refresh an access token this close to its end (Strava's last six hours). */
+/** Refresh an access token this close to its end (Strava's last six hours; it hands back the same one with over an hour left). */
 const REFRESH_EARLY_S = 30 * 60
+/** How long a call to Strava may take in the account path: well inside a refresh's turn (REFRESH_LOCK_S), so a slow one never outlives it. */
+const STRAVA_CALL_MS = 12_000
+/** An upload carries a file: a little longer. */
+const STRAVA_UPLOAD_MS = 60_000
+/** A refresh's turn: the token call, a look again after a refusal (REFUSED_LOOKS seconds), and the save. */
+const REFRESH_LOCK_S = 60
+/** Seconds a refused refresh looks again for a pair another call may still be saving, before it believes the refusal. */
+const REFUSED_LOOKS = 15
+
+const timed = (init: RequestInit, ms = STRAVA_CALL_MS): RequestInit => ({ ...init, signal: AbortSignal.timeout(ms) })
 /** Each rider's share of the app's limits a day: uploads, and looks at how one is getting on (Strava counts those as reads). */
 export const DAILY = { upload: 40, status: 400 }
 
@@ -232,11 +242,14 @@ async function disconnect(user: string, deps: Deps): Promise<{ connected: false;
 
 /** Strava's revoke (its recommended disconnect): true once it's done, or the token was already no good. */
 async function revoke(token: string, { app, urls = STRAVA_URLS, fetch: f = fetch }: Deps): Promise<boolean> {
-  const res = await f(urls.revoke, {
-    method: 'POST',
-    headers: { authorization: basic(app!), 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ token }).toString(),
-  })
+  const res = await f(
+    urls.revoke,
+    timed({
+      method: 'POST',
+      headers: { authorization: basic(app!), 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ token }).toString(),
+    }),
+  )
   return res.ok || res.status === 400 || res.status === 401
 }
 
@@ -283,7 +296,7 @@ async function upload(user: string, body: Record<string, unknown>, deps: Deps): 
   // VirtualRide is indoor already (it's how journeys and route rides keep their map).
   form.set('sport_type', 'VirtualRide')
   form.set('external_id', externalId)
-  const res = await f(`${urls.api}/uploads`, { method: 'POST', headers: { authorization: `Bearer ${token}` }, body: form })
+  const res = await f(`${urls.api}/uploads`, timed({ method: 'POST', headers: { authorization: `Bearer ${token}` }, body: form }, STRAVA_UPLOAD_MS))
   if (!res.ok) return stravaRefused(res, user, deps)
   return json(200, uploadOnly(await res.json()))
 }
@@ -298,7 +311,7 @@ async function uploadStatus(user: string, id: unknown, deps: Deps): Promise<Resp
     return json(429, { message: 'CrankHog has asked Strava about your uploads a lot today: it’ll be on Strava, look there' })
   const token = await accessToken(user, deps)
   if (typeof token !== 'string') return token
-  const res = await f(`${urls.api}/uploads/${sid}`, { headers: { authorization: `Bearer ${token}` } })
+  const res = await f(`${urls.api}/uploads/${sid}`, timed({ headers: { authorization: `Bearer ${token}` } }))
   if (!res.ok) return stravaRefused(res, user, deps)
   return json(200, uploadOnly(await res.json()))
 }
@@ -332,60 +345,110 @@ const readTokens = async (user: string, db: Db) => (await db.rpc<TokenRow[]>('st
 const fresh = (row: TokenRow, nowS: number) => !!row.access && (row.access_expires_at ? Date.parse(row.access_expires_at) / 1000 : 0) - REFRESH_EARLY_S > nowS
 
 /**
- * An access token good for a while yet, or the answer to give: not connected, Strava refused the refresh token (the
- * rider took CrankHog off their Strava: the connection goes), or Strava couldn't be reached. Refreshes take turns
- * (strava_lock_refresh): Strava may hand a new refresh token back, so two calls refreshing with the same one could
- * leave the rider with one Strava no longer takes. A call that finds another refreshing waits for its new pair.
+ * An access token good for a while yet, or the answer to give: not connected, Strava refused the rider's newest
+ * refresh token (they took CrankHog off their Strava: the connection goes), or Strava couldn't be reached.
+ *
+ * Strava may hand a new refresh token back on a refresh, and the old one stops working at once, so refreshes take
+ * turns (strava_lock_refresh), each call with an owner of its own so it only ever lets go of its own turn. Every call
+ * to Strava has a time limit well inside the turn. A refresh is kept only if the refresh token it was made with is
+ * still the one on file (strava_save_tokens), so an older pair never writes over a newer one. A refusal is only
+ * believed once the newest token on file is the one refused: another call may have turned it over and still be
+ * saving, so this one looks again for a while first.
  */
 async function accessToken(user: string, deps: Deps): Promise<string | Response> {
   const { db } = deps
   const nowS = () => Math.floor((deps.now ?? Date.now)() / 1000)
+  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
   const notConnected = () => json(409, { message: 'Strava isn’t connected: connect it in Settings → Connections', gone: true })
+  const gone = () => json(401, { message: 'Strava isn’t letting CrankHog upload for you any more: connect Strava again in Settings → Connections', gone: true })
   const row = await readTokens(user, db!)
   if (!row?.refresh) return notConnected()
   if (fresh(row, nowS())) return row.access!
-  if (!(await db!.rpc<boolean>('strava_lock_refresh', { p_user: user, p_seconds: 30 }))) {
-    const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
-    for (let i = 0; i < 20; i++) {
+  const owner = randomToken(12)
+  if (!(await db!.rpc<boolean>('strava_lock_refresh', { p_user: user, p_seconds: REFRESH_LOCK_S, p_owner: owner }))) {
+    // another call is refreshing: wait for its pair
+    for (let i = 0; i < 2 * (REFUSED_LOOKS + 10); i++) {
       await sleep(500)
       const r = await readTokens(user, db!)
-      if (!r) return notConnected()
+      if (!r?.refresh) return notConnected()
       if (fresh(r, nowS())) return r.access!
     }
     return json(503, { message: 'Strava is slow to answer just now: try again in a minute' })
   }
   try {
     // refreshed while this call waited for the lock: that pair is the one
-    const r = await readTokens(user, db!)
+    let r = await readTokens(user, db!)
     if (!r?.refresh) return notConnected()
     if (fresh(r, nowS())) return r.access!
-    const { app, urls = STRAVA_URLS } = deps
-    const f = deps.fetch ?? fetch
-    const res = await f(urls.token, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ client_id: app!.clientId, client_secret: app!.clientSecret, grant_type: 'refresh_token', refresh_token: r.refresh }),
-    })
-    if (res.status === 400 || res.status === 401) {
-      await db!.rpc('strava_unlink', { p_user: user })
-      return json(401, { message: 'Strava isn’t letting CrankHog upload for you any more: connect Strava again in Settings → Connections', gone: true })
-    }
-    if (!res.ok) return passError(res, true)
-    const t = (await res.json()) as { access_token?: unknown; refresh_token?: unknown; expires_at?: unknown }
-    if (typeof t.access_token !== 'string' || typeof t.expires_at !== 'number') return json(502, { message: 'Strava didn’t answer' })
-    const refresh = typeof t.refresh_token === 'string' ? t.refresh_token : r.refresh
-    // Strava may have turned the old refresh token over: the new pair must be kept, so try more than once
-    for (let i = 0; ; i++) {
-      try {
-        await db!.rpc('strava_save_tokens', { p_user: user, p_access: t.access_token, p_refresh: refresh, p_access_expires: new Date(t.expires_at * 1000).toISOString() })
-        break
-      } catch (e) {
-        if (i >= 2) throw e
+    for (let tries = 0; tries < 2; tries++) {
+      const t = await refreshWith(r.refresh!, deps)
+      if (t instanceof Response) return t
+      if (t !== 'refused') {
+        // kept only over the token it was made with; if that's gone, the newer pair on file is the one to use
+        const kept = await saveTokens(user, t, r.refresh!, db!)
+        if (kept) return t.access_token
+        const now = await readTokens(user, db!)
+        return now?.access && fresh(now, nowS()) ? now.access : t.access_token
       }
+      // refused: believe it only once it's the newest token on file that Strava turned down
+      let newer: TokenRow | null = null
+      for (let i = 0; i <= REFUSED_LOOKS && !newer; i++) {
+        if (i > 0) await sleep(1000)
+        const again = await readTokens(user, db!)
+        if (!again?.refresh) return notConnected()
+        if (fresh(again, nowS())) return again.access!
+        if (again.refresh !== r.refresh) newer = again
+      }
+      if (!newer) break
+      r = newer
     }
-    return t.access_token
+    await db!.rpc('strava_unlink', { p_user: user })
+    return gone()
   } finally {
-    await db!.rpc('strava_unlock_refresh', { p_user: user }).catch(() => undefined)
+    await db!.rpc('strava_unlock_refresh', { p_user: user, p_owner: owner }).catch(() => undefined)
+  }
+}
+
+interface FreshTokens {
+  access_token: string
+  refresh: string
+  expires_at: number
+}
+
+/** Strava's new pair for a refresh token, 'refused' when Strava says that token is no good (400/401), or the answer to give when Strava is busy or gone. */
+async function refreshWith(refreshToken: string, deps: Deps): Promise<FreshTokens | 'refused' | Response> {
+  const { app, urls = STRAVA_URLS } = deps
+  const f = deps.fetch ?? fetch
+  let res: Response
+  try {
+    res = await f(
+      urls.token,
+      timed({
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ client_id: app!.clientId, client_secret: app!.clientSecret, grant_type: 'refresh_token', refresh_token: refreshToken }),
+      }),
+    )
+  } catch {
+    return json(503, { message: 'Strava is slow to answer just now: try again in a minute' })
+  }
+  if (res.status === 400 || res.status === 401) return 'refused'
+  if (!res.ok) return passError(res, true)
+  const t = (await res.json().catch(() => ({}))) as { access_token?: unknown; refresh_token?: unknown; expires_at?: unknown }
+  if (typeof t.access_token !== 'string' || typeof t.expires_at !== 'number') return json(502, { message: 'Strava didn’t answer' })
+  return { access_token: t.access_token, refresh: typeof t.refresh_token === 'string' ? t.refresh_token : refreshToken, expires_at: t.expires_at }
+}
+
+/** Keeps Strava's new pair over the refresh token it was made with (more than one try: Strava has turned the old one over). False when that token isn't the one on file any more. */
+async function saveTokens(user: string, t: FreshTokens, previous: string, db: Db): Promise<boolean> {
+  for (let i = 0; ; i++) {
+    try {
+      return (
+        (await db.rpc<boolean>('strava_save_tokens', { p_user: user, p_access: t.access_token, p_refresh: t.refresh, p_access_expires: new Date(t.expires_at * 1000).toISOString(), p_previous: previous })) === true
+      )
+    } catch (e) {
+      if (i >= 2) throw e
+    }
   }
 }
 
@@ -412,11 +475,14 @@ async function callback(req: Request, deps: Deps): Promise<Response> {
   // the rider can untick "Upload your activities" on Strava's page: without it there's nothing to connect for
   if (!(p.get('scope') ?? '').split(/[ ,]+/).includes('activity:write')) return done('error=scope')
   try {
-    const res = await f(urls.token, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ client_id: app.clientId, client_secret: app.clientSecret, code, grant_type: 'authorization_code' }),
-    })
+    const res = await f(
+      urls.token,
+      timed({
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ client_id: app.clientId, client_secret: app.clientSecret, code, grant_type: 'authorization_code' }),
+      }),
+    )
     if (!res.ok) {
       // Strava caps the riders an app may have until it reviews it: say so, rather than a bare failure
       const said = await res.text().catch(() => '')

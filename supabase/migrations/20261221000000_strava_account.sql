@@ -25,8 +25,10 @@ create table public.strava_links (
   athlete_id         bigint      check (athlete_id > 0),
   athlete_name       text        check (char_length(athlete_name) <= 200),
   access_expires_at  timestamptz,
-  -- Strava may hand a new refresh token on a refresh, so refreshes take turns (strava_lock_refresh).
+  -- Strava may hand a new refresh token on a refresh, so refreshes take turns (strava_lock_refresh), each call with
+  -- an owner of its own, so one call never lets go of another's turn.
   refresh_lock_until timestamptz,
+  refresh_lock_owner text        check (char_length(refresh_lock_owner) <= 64),
   connected_at       timestamptz not null default now(),
   updated_at         timestamptz not null default now()
 );
@@ -210,6 +212,7 @@ begin
         access_expires_at = excluded.access_expires_at,
         connected_at = case when public.strava_links.athlete_id = excluded.athlete_id then public.strava_links.connected_at else now() end,
         refresh_lock_until = null,
+        refresh_lock_owner = null,
         updated_at = now();
   delete from public.strava_pending where state = p.state;
   return 'ok';
@@ -226,34 +229,45 @@ language sql stable security definer set search_path = '' as $$
    where l.user_id = p_user;
 $$;
 
--- Tokens Strava gave on a refresh (keeping whichever refresh token it handed back).
-create function public.strava_save_tokens(p_user uuid, p_access text, p_refresh text, p_access_expires timestamptz)
-returns void
+-- Tokens Strava gave on a refresh made with `p_previous`, kept only if that's still the refresh token on file: the
+-- newest pair Strava handed out is never written over by an older one. False when it wasn't kept (or the rider
+-- isn't connected any more).
+create function public.strava_save_tokens(p_user uuid, p_access text, p_refresh text, p_access_expires timestamptz, p_previous text)
+returns boolean
 language plpgsql security definer set search_path = '' as $$
+declare
+  current text;
 begin
-  if not exists (select 1 from public.strava_links where user_id = p_user) then
-    return;
+  perform 1 from public.strava_links where user_id = p_user for update;
+  if not found then
+    return false;
+  end if;
+  select s.decrypted_secret into current from vault.decrypted_secrets s where s.name = 'strava/' || p_user::text || '/refresh';
+  if current is distinct from p_previous then
+    return false;
   end if;
   perform public.strava_put_secret('strava/' || p_user::text || '/access', p_access);
   perform public.strava_put_secret('strava/' || p_user::text || '/refresh', p_refresh);
   update public.strava_links set access_expires_at = p_access_expires, updated_at = now() where user_id = p_user;
+  return true;
 end $$;
 
--- The rider's refresh to do, for up to `p_seconds`: false while another call holds it.
-create function public.strava_lock_refresh(p_user uuid, p_seconds integer)
+-- The rider's refresh to do, for up to `p_seconds`, as `p_owner`: false while another call holds it.
+create function public.strava_lock_refresh(p_user uuid, p_seconds integer, p_owner text)
 returns boolean
 language plpgsql security definer set search_path = '' as $$
 begin
   update public.strava_links
-     set refresh_lock_until = now() + make_interval(secs => least(greatest(p_seconds, 1), 120))
+     set refresh_lock_until = now() + make_interval(secs => least(greatest(p_seconds, 1), 120)), refresh_lock_owner = p_owner
    where user_id = p_user and (refresh_lock_until is null or refresh_lock_until < now());
   return found;
 end $$;
 
-create function public.strava_unlock_refresh(p_user uuid)
+-- Lets the lock go, only if it's still this owner's (one that ran out may be another call's now).
+create function public.strava_unlock_refresh(p_user uuid, p_owner text)
 returns void
 language sql security definer set search_path = '' as $$
-  update public.strava_links set refresh_lock_until = null where user_id = p_user;
+  update public.strava_links set refresh_lock_until = null, refresh_lock_owner = null where user_id = p_user and refresh_lock_owner = p_owner;
 $$;
 
 -- The rider disconnected (after Strava was told), or Strava refused their tokens for good. The trigger empties Vault.
@@ -288,9 +302,9 @@ revoke execute on function public.strava_take(text) from public, anon, authentic
 revoke execute on function public.strava_park(text, bigint, text, text, text, text, timestamptz) from public, anon, authenticated;
 revoke execute on function public.strava_finish(uuid, text) from public, anon, authenticated;
 revoke execute on function public.strava_tokens(uuid) from public, anon, authenticated;
-revoke execute on function public.strava_save_tokens(uuid, text, text, timestamptz) from public, anon, authenticated;
-revoke execute on function public.strava_lock_refresh(uuid, integer) from public, anon, authenticated;
-revoke execute on function public.strava_unlock_refresh(uuid) from public, anon, authenticated;
+revoke execute on function public.strava_save_tokens(uuid, text, text, timestamptz, text) from public, anon, authenticated;
+revoke execute on function public.strava_lock_refresh(uuid, integer, text) from public, anon, authenticated;
+revoke execute on function public.strava_unlock_refresh(uuid, text) from public, anon, authenticated;
 revoke execute on function public.strava_unlink(uuid) from public, anon, authenticated;
 revoke execute on function public.strava_status() from public, anon;
 
@@ -300,8 +314,8 @@ grant execute on function public.strava_take(text) to service_role;
 grant execute on function public.strava_park(text, bigint, text, text, text, text, timestamptz) to service_role;
 grant execute on function public.strava_finish(uuid, text) to service_role;
 grant execute on function public.strava_tokens(uuid) to service_role;
-grant execute on function public.strava_save_tokens(uuid, text, text, timestamptz) to service_role;
-grant execute on function public.strava_lock_refresh(uuid, integer) to service_role;
-grant execute on function public.strava_unlock_refresh(uuid) to service_role;
+grant execute on function public.strava_save_tokens(uuid, text, text, timestamptz, text) to service_role;
+grant execute on function public.strava_lock_refresh(uuid, integer, text) to service_role;
+grant execute on function public.strava_unlock_refresh(uuid, text) to service_role;
 grant execute on function public.strava_unlink(uuid) to service_role;
 grant execute on function public.strava_status() to authenticated;

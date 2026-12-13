@@ -293,14 +293,66 @@ describe('strava-oauth: uploads through the account', () => {
     const s = fakeStrava((c) =>
       c.url === urls.token ? Response.json({ access_token: 'acc2', refresh_token: 'ref2', expires_at: NOW / 1000 + 6 * 3600 }) : Response.json({ id: 1, status: 'Your activity is ready.', error: null, activity_id: 555 }, { status: 201 }),
     )
-    const { db, calls } = fakeDb({ strava_count: true, strava_tokens: [freshRow({ access_expires_at: new Date(NOW + 60_000).toISOString() })], strava_lock_refresh: true })
+    const { db, calls } = fakeDb({ strava_count: true, strava_tokens: [freshRow({ access_expires_at: new Date(NOW + 60_000).toISOString() })], strava_lock_refresh: true, strava_save_tokens: true })
     const res = await handle(post(uploadBody()), deps({ db, fetch: s.fetchImpl }))
     expect(res.status).toBe(200)
     expect(await res.json()).toMatchObject({ activityId: '555' })
     expect(JSON.parse(String(s.calls[0]!.init.body))).toEqual({ client_id: '283634', client_secret: 'the-secret', grant_type: 'refresh_token', refresh_token: 'ref' })
-    expect(calls.find((c) => c.fn === 'strava_save_tokens')!.args).toEqual({ p_user: 'user-ray', p_access: 'acc2', p_refresh: 'ref2', p_access_expires: new Date(NOW + 6 * 3600_000).toISOString() })
-    expect(calls.map((c) => c.fn)).toContain('strava_unlock_refresh')
+    // kept only over the refresh token it was made with
+    expect(calls.find((c) => c.fn === 'strava_save_tokens')!.args).toEqual({ p_user: 'user-ray', p_access: 'acc2', p_refresh: 'ref2', p_access_expires: new Date(NOW + 6 * 3600_000).toISOString(), p_previous: 'ref' })
+    // the turn is let go only by the call that took it
+    const lock = calls.find((c) => c.fn === 'strava_lock_refresh')!.args
+    expect(lock.p_owner).toMatch(/^[A-Za-z0-9_-]{16}$/)
+    expect(calls.find((c) => c.fn === 'strava_unlock_refresh')!.args).toEqual({ p_user: 'user-ray', p_owner: lock.p_owner })
     expect((s.calls[1]!.init.headers as Record<string, string>).authorization).toBe('Bearer acc2')
+    // every call to Strava has a time limit, inside the turn
+    expect(s.calls.every((c) => c.init.signal instanceof AbortSignal)).toBe(true)
+    expect(lock.p_seconds).toBeGreaterThanOrEqual(45)
+  })
+
+  it('believes a refused refresh only once the newest token on file is the one refused', async () => {
+    // another call turned the token over and saves its pair while this one looks again: that pair is used, nothing is unlinked
+    let reads = 0
+    const refusedThenUpload = fakeStrava((c) => (c.url === urls.token ? Response.json({ message: 'Bad Request' }, { status: 400 }) : Response.json({ id: 1, status: 'ok', error: null, activity_id: 9 }, { status: 201 })))
+    const racing = fakeDb({
+      strava_count: true,
+      strava_lock_refresh: true,
+      strava_tokens: () => [++reads < 5 ? freshRow({ access_expires_at: null }) : freshRow({ access: 'theirs', refresh: 'ref-new' })],
+    })
+    const r1 = await handle(post(uploadBody()), deps({ db: racing.db, fetch: refusedThenUpload.fetchImpl }))
+    expect(r1.status).toBe(200)
+    expect(racing.calls.map((c) => c.fn)).not.toContain('strava_unlink')
+    expect((refusedThenUpload.calls.at(-1)!.init.headers as Record<string, string>).authorization).toBe('Bearer theirs')
+
+    // a newer refresh token on file (but no fresh access token): refresh again with it
+    let reads2 = 0
+    const second = fakeStrava((c) => {
+      if (c.url !== urls.token) return Response.json({ id: 1, status: 'ok', error: null, activity_id: 9 }, { status: 201 })
+      const used = JSON.parse(String(c.init.body)).refresh_token
+      return used === 'ref' ? Response.json({ message: 'Bad Request' }, { status: 400 }) : Response.json({ access_token: 'acc3', refresh_token: 'ref3', expires_at: NOW / 1000 + 6 * 3600 })
+    })
+    const rotated = fakeDb({
+      strava_count: true,
+      strava_lock_refresh: true,
+      strava_save_tokens: true,
+      strava_tokens: () => [++reads2 < 4 ? freshRow({ access_expires_at: null }) : freshRow({ access_expires_at: null, refresh: 'ref-new' })],
+    })
+    expect((await handle(post(uploadBody()), deps({ db: rotated.db, fetch: second.fetchImpl }))).status).toBe(200)
+    expect(rotated.calls.find((c) => c.fn === 'strava_save_tokens')!.args).toMatchObject({ p_refresh: 'ref3', p_previous: 'ref-new' })
+    expect(rotated.calls.map((c) => c.fn)).not.toContain('strava_unlink')
+  })
+
+  it("uses the newer pair on file when its own refresh lost the race to save", async () => {
+    let reads = 0
+    const s = fakeStrava((c) => (c.url === urls.token ? Response.json({ access_token: 'mine', refresh_token: 'ref-mine', expires_at: NOW / 1000 + 6 * 3600 }) : Response.json({ id: 1, status: 'ok', error: null, activity_id: 9 }, { status: 201 })))
+    const { db } = fakeDb({
+      strava_count: true,
+      strava_lock_refresh: true,
+      strava_save_tokens: false,
+      strava_tokens: () => [++reads < 3 ? freshRow({ access_expires_at: null }) : freshRow({ access: 'on-file', refresh: 'ref-other' })],
+    })
+    expect((await handle(post(uploadBody()), deps({ db, fetch: s.fetchImpl }))).status).toBe(200)
+    expect((s.calls.at(-1)!.init.headers as Record<string, string>).authorization).toBe('Bearer on-file')
   })
 
   it("waits for another call's refresh instead of spending the same refresh token", async () => {
