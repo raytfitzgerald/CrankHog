@@ -1,6 +1,7 @@
 // The page's Hogbucks calls, over the community channel (src/cloud/hogbucks.ts
 // does the work, in main on the Mac and in the page on the web and iPhone).
-import type { EarnResult, HogbucksCard, HogbucksMe, LedgerRow, PaidRef, SendResult } from '@cloud/hogbucks'
+import type { EarnResult, HogbucksCard, HogbucksMe, LedgerRow, PaidRef, SendResult, WaitingRoast } from '@cloud/hogbucks'
+import type { Flair } from '@core/hogbucks/flair'
 import type { DareMode } from '@core/hogbucks/tray'
 import type { Owned } from '@core/hogbucks/shop'
 import type { CommunityOp } from '@shared/ipc/contract'
@@ -28,4 +29,10 @@ export const hogbucksCloud = {
   send: (rider: string, item: string, amount: number | null, key: string) => call<SendResult>({ op: 'hogbucksSend', rider, item, amount, key }),
   watchMode: (mode: DareMode) => call<void>({ op: 'hogbucksWatchMode', mode }),
   shaveBlocked: () => call<boolean>({ op: 'hogbucksShaveBlocked' }),
+  myFlair: () => call<Flair>({ op: 'hogbucksMyFlair' }),
+  wear: (slot: 'title' | 'frame' | 'wave', item: string | null) => call<Flair>({ op: 'hogbucksWear', slot, item }),
+  bribe: (what: string, coach: string | null, key: string) => call<{ paid: number; balance: number; crews: number }>({ op: 'hogbucksBribe', what, coach, key }),
+  roast: (friend: string, coach: string | null, line: number, key: string) => call<{ paid: number; balance: number }>({ op: 'hogbucksRoast', friend, coach, line, key }),
+  roastsWaiting: () => call<WaitingRoast[]>({ op: 'hogbucksRoastsWaiting' }),
+  roastPlayed: (id: string) => call<void>({ op: 'hogbucksRoastPlayed', id }),
 }

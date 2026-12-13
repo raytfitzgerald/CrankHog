@@ -12,10 +12,10 @@ import { hogbucksStore } from './store'
  * it off free when whoever drew it has since been blocked, wherever the block was made.
  */
 export async function refreshShop(): Promise<void> {
-  const [first, prices] = await Promise.all([hogbucksCloud.owned().catch(() => null), hogbucksCloud.prices().catch(() => null)])
+  const [first, prices, flair] = await Promise.all([hogbucksCloud.owned().catch(() => null), hogbucksCloud.prices().catch(() => null), hogbucksCloud.myFlair().catch(() => null)])
   const shaved = first && mustacheUntilOf(first, Date.now()) !== null ? await hogbucksCloud.shaveBlocked().catch(() => false) : false
   const owned = shaved ? await hogbucksCloud.owned().catch(() => first) : first
-  hogbucksStore.setState({ ...(owned ? { owned } : {}), ...(prices ? { prices: readPrices(prices) } : {}) })
+  hogbucksStore.setState({ ...(owned ? { owned } : {}), ...(prices ? { prices: readPrices(prices) } : {}), ...(flair ? { flair } : {}) })
 }
 
 async function after(): Promise<void> {

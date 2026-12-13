@@ -2,16 +2,20 @@
 // only: Hogbucks need an account, like Community), and an empty piggy bank
 // once signed out. Builds without a cloud project have no Hogbucks.
 import { afterEachSync, cloudStore } from '../cloud/runtime'
+import { startCoachPicks } from './coach'
 import { runEarnPass } from './earn-pass'
 import { startLiveHogbucks } from './live'
 import { startRoadPacks } from './road'
 import { startSky } from './sky'
+import { startRoasts } from './roasts'
 import { EMPTY, hogbucksStore } from './store'
 
 export function startHogbucks(opts: { simulated?: boolean } = {}): void {
   startLiveHogbucks(opts)
   startRoadPacks()
   startSky()
+  startCoachPicks()
+  startRoasts(opts)
   afterEachSync(async () => {
     if (!cloudStore.getState().status.signedIn) return
     await runEarnPass().catch((e: unknown) => hogbucksStore.setState({ loaded: true, error: e instanceof Error ? e.message : String(e) }))

@@ -75,6 +75,7 @@ import { rideRise } from './ride-relief'
 import { PhotoHeadOverlay, wantsPhotoHead } from '../../wardrobe/photo-head'
 import { watchHostStore } from '../../community/watch-host'
 import type { SkySpot } from '../../hogbucks/sky-spot'
+import { hogbucksStore } from '../../hogbucks/store'
 import { noteSeen } from '@core/pixel-road/moments'
 
 const FRAME_MS = 1000 / 30
@@ -402,7 +403,8 @@ export function usePixelLoop(
           billboards: { ...boards, keep: view.kept },
           smoke: view.smoker.n !== null ? { n: view.smoker.n, amount: smokeOn(view.smoker, view.smoker.n, now) } : null,
           packs: on ? scenePacks : null,
-          moments: moments.length > 0 ? { list: moments, now: Date.now(), still: reduced, seenAt: view.seenAt } : null,
+          // the rider's wave in their style from the shop, where they wear one (the database's word for it)
+          moments: moments.length > 0 ? { list: moments, now: Date.now(), still: reduced, seenAt: view.seenAt, waveStyle: hogbucksStore.getState().flair.wave } : null,
         }
       const shown = renderFrame(raster, scene, view.caches)
       source.scene = scene

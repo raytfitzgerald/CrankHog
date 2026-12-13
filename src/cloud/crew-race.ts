@@ -11,6 +11,7 @@ import type { CrewLine, ListName } from '@core/crew-race/lists'
 import type { WeekHours } from '@core/crew-race/road'
 import { RACE_KINDS, type Bet, type Leg, type RaceKind, type RaceResult } from '@core/crew-race/types'
 import { cleanText, hasBlockedWords } from '@core/community/filter'
+import { readFlair, type Flair } from '@core/hogbucks/flair'
 import { legOddsOk } from '@core/crew-race/odds'
 import type { ReactionKind } from '@core/community/social'
 
@@ -67,7 +68,7 @@ export interface RaceEntry {
   lastLine: HeldLine | null
 }
 
-export type PostKind = 'post' | 'joined' | 'bet' | 'took' | 'result' | 'bookie' | 'square'
+export type PostKind = 'post' | 'joined' | 'bet' | 'took' | 'result' | 'bookie' | 'square' | 'bribe'
 
 export interface CrewPost {
   id: string
@@ -427,10 +428,14 @@ export class CrewRaceApi {
     }))
   }
 
-  /** What each crew-mate wears, for the crew's banner and the smack board. */
-  async avatars(crew: string): Promise<{ userId: string; avatar: AvatarCard | null }[]> {
+  /** What each crew-mate wears, for the crew's banner and the smack board, and their flair (core/hogbucks/flair.ts). */
+  async avatars(crew: string): Promise<{ userId: string; avatar: AvatarCard | null; flair: Flair }[]> {
     const rows = await this.rpc<{ user_id: string; avatar: unknown }[]>('crew_avatars', { p_crew: crew })
-    return (rows ?? []).map((r) => ({ userId: r.user_id, avatar: readAvatar(r.avatar) }))
+    return (rows ?? []).map((r) => ({
+      userId: r.user_id,
+      avatar: readAvatar(r.avatar),
+      flair: readFlair(r.avatar && typeof r.avatar === 'object' ? (r.avatar as { flair?: unknown }).flair : null),
+    }))
   }
 
   // ---- the smack board --------------------------------------------------------------------

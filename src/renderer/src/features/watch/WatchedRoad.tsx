@@ -33,6 +33,7 @@ import { useReducedMotion } from '../../ui/use-reduced-motion'
 import { PhotoHeadOverlay, wantsPhotoHead } from '../../wardrobe/photo-head'
 import { SkySpotContext, type SkySpot } from '../../hogbucks/sky-spot'
 import { setSpot } from '../pixel-road/use-pixel-loop'
+import { waveStyleOf } from '../../hogbucks/flair'
 
 // A friend's ride on the Pixel Road, on the Watch page: their world (the same
 // seed their screen draws), their kit, their cadence, the grade they're on,
@@ -184,7 +185,8 @@ export function WatchedRoad({ look, onLayout, spot: given = null }: { look: Look
           boards: null,
           road,
           billboards: { set: 'tame', onTheClock: false },
-          moments: moments.length > 0 ? { list: moments, now: clock, still: reduced, seenAt } : null,
+          // their wave in their style from the shop, as the database has it for a friend (friends_now), never their app's word
+          moments: moments.length > 0 ? { list: moments, now: clock, still: reduced, seenAt, waveStyle: waveStyleOf(watchViewStore.getState().rider) } : null,
         },
         caches,
       )

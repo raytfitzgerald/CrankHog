@@ -444,6 +444,11 @@ piggy bank's list), and never a UI state.
   the zone's name beside them, as everywhere else.
 - **Low key on the bike.** The ride screen's counter is a small chip that fades
   with the controls; nothing about Hogbucks covers the riders or the numbers.
+- **Flair is the coin's too.** A gold name (the shop's, for 30 days) is the coin's gold, its edge on the light
+  theme where the gold washes out (the `gold-name` utility): the one place the gold dresses words, because it's
+  bought with it. Frames are pixel art round a face or the avatar, in the coin's gold, wood, or the stickers' warm
+  reds and ambers for fire, whose tongues change shape once a second and hold still under Reduce Motion; never pink.
+  The coach's outfits keep the coach's rule (never pink, never Stayer Blue: Santa's red is deep).
 - **Your road is scenery.** The road packs (weather, golden hour, fans, a band,
   fireworks, the moon) are drawn on the rider's own screen only, behind the
   riders, in the Pixel Road's own colours (never pink); fireworks open soft and

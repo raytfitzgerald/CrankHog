@@ -14,12 +14,14 @@ import type { RideSession, SessionEvent } from '@core/ride/session'
 import { WorkoutPlan } from '@core/ride/workout-plan'
 import type { SensorHub } from '@core/sensors/hub'
 import type { Clock } from '@core/time/clock'
+import { HYPE_PACE } from '@core/hogbucks/coach-shop'
 import type { AppSettings, CoachPrefs } from '@shared/settings'
 import { speak, stopSpeaking } from '../audio/tts'
 import { warmNaturalVoices } from '../audio/natural-voices'
 import { bridge } from '../platform/bridge'
 import { rideStore } from '../stores/ride'
 import { settingsStore } from '../stores/settings'
+import { spendHype } from '../hogbucks/hype'
 import { coachPack, coachPackOrNull } from './custom'
 import { fetchQuipLines, type QuipSource } from './quips'
 import { SpeechQueue, type Voice } from './speech-queue'
@@ -29,6 +31,7 @@ import { markLine, markMuted, markSpeaking, markWord } from './talk'
 export const MUTE_EVENT = 'crankhog:mute-coach'
 export const MUTED_TEXT = 'Coach muted. Press C or the mute button to unmute.'
 export const UNMUTED_TEXT = 'Coach back on.'
+export const HYPE_ON_TEXT = 'Hype man on. Your coach shouts twice as much this ride.'
 
 export interface FtpOutcome {
   rideId: string
@@ -59,6 +62,11 @@ export interface CoachRuntimeDeps {
   quips?: QuipSource | null
   /** The coach started or stopped talking (music ducking). */
   onSpeaking?: (busy: boolean) => void
+  /**
+   * A hype man from the shop for this ride (core/hogbucks/coach-shop.ts): resolves true once one was spent on it, and the
+   * coach shouts about twice as much for the rest of the ride. Omitted, or false, is the coach as ever.
+   */
+  hype?: (session: RideSession) => Promise<boolean>
   rng?: () => number
 }
 
@@ -157,6 +165,14 @@ export class CoachRuntime {
       session.on((e) => this.onEvent(ride, e)),
     )
     if (prefs.coach.enabled && prefs.coach.useAi && this.deps.quips) this.requestQuips(ride, prefs.coach, workout, segments)
+    void this.deps
+      .hype?.(session)
+      .then((on) => {
+        if (!on || this.active !== ride || ride.finished) return
+        ride.coach.setPace(HYPE_PACE)
+        this.deps.show(session, HYPE_ON_TEXT)
+      })
+      .catch(() => undefined)
   }
 
   private onTick(ride: ActiveRide, now: number): void {
@@ -219,6 +235,21 @@ export class CoachRuntime {
     this.active?.coach.setPersona(pack ?? personaFor(this.deps.settings.get().coach))
   }
 
+  /**
+   * A line of the app's own said by the coach mid-ride (a roast a friend paid for, core/hogbucks/roasts.ts): shown as the
+   * coach's line, in `personaId`'s voice and face where given (else the rider's own coach's), and spoken at coaching's
+   * priority, so it waits behind cues. False between rides or with the coach off, when nobody would hear it.
+   */
+  sayLine(text: string, personaId: string | null = null): boolean {
+    const ride = this.active
+    const prefs = this.deps.settings.get().coach
+    if (!ride || ride.finished || !prefs.enabled) return false
+    const id = personaId ?? ride.coach.persona.meta.id
+    this.deps.show(ride.session, text, { personaId: id, priority: PRIORITY.coaching })
+    if (this.queue && prefs.voice && !ride.muted) this.queue.say({ text, priority: PRIORITY.coaching, at: this.deps.clock.now(), personaId: id })
+    return true
+  }
+
   private deliver(ride: ActiveRide, lines: readonly CoachLine[]): void {
     if (lines.length === 0) return
     let top = lines[0]!
@@ -279,6 +310,12 @@ export class CoachRuntime {
   }
 }
 
+/** The app's coach, once started: for a line of the app's own mid-ride (sayCoachLine). */
+let current: CoachRuntime | null = null
+
+/** Has the coach say a line of the app's own on the ride under way (CoachRuntime.sayLine); false when nobody would hear it. */
+export const sayCoachLine = (text: string, personaId: string | null = null): boolean => current?.sayLine(text, personaId) ?? false
+
 /** The runtime wired to the app: settings and ride stores, Web Speech, AI through main. */
 export function createCoachRuntime(
   rt: Pick<CoachRuntimeDeps, 'rides' | 'engine' | 'clock' | 'hub' | 'controller'>,
@@ -314,7 +351,7 @@ export function createCoachRuntime(
       }, 700)
     }
   }
-  return new CoachRuntime({
+  const runtime = new CoachRuntime({
     ...rt,
     onSpeaking,
     settings,
@@ -342,5 +379,8 @@ export function createCoachRuntime(
         if (t && t !== prev.ftpTest && t.result.valid) l({ rideId: t.rideId, ftpNew: t.result.ftpW, ftpOld: t.previousFtpW })
       }),
     quips: fetchQuipLines,
+    hype: spendHype,
   })
+  current = runtime
+  return runtime
 }

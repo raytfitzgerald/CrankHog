@@ -3,6 +3,8 @@
 // Everything goes through the database's functions; balances live only there,
 // so nobody can edit their own.
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { cleanText } from '@core/community/filter'
+import { readFlair, type Flair } from '@core/hogbucks/flair'
 import { readRates } from '@core/hogbucks/rates'
 import type { Owned } from '@core/hogbucks/shop'
 import type { DareMode } from '@core/hogbucks/tray'
@@ -68,6 +70,17 @@ export interface SendResult {
   balance: number
   /** The same tap again: nothing more was sent. */
   again: boolean
+}
+
+/** A roast waiting for this rider's next ride (core/hogbucks/roasts.ts): who paid, their coach and which line. */
+export interface WaitingRoast {
+  id: string
+  from: string
+  /** The payer's name as the database has it ("Rider" when a report holds them back). */
+  name: string
+  coach: string | null
+  line: number
+  at: number
 }
 
 /** A friend's meter, for their profile: the month they started earning, never the day. */
@@ -218,6 +231,43 @@ export class HogbucksApi {
   /** Tells the database this rider's Dares (Settings → Community → Watching you ride), so it refuses sends while they're off. */
   async watchMode(mode: DareMode): Promise<void> {
     await this.rpc('hogbucks_watch_mode', { p_mode: mode })
+  }
+
+  /** The rider's own flair, as friends see it (what they wear and own now). */
+  async myFlair(): Promise<Flair> {
+    return readFlair(await this.rpc<unknown>('hogbucks_my_flair'))
+  }
+
+  /** Wears a title, a frame or a wave style the rider owns, or takes it off (null); says what friends see now. */
+  async wear(slot: 'title' | 'frame' | 'wave', item: string | null): Promise<Flair> {
+    return readFlair(await this.rpc<unknown>('hogbucks_wear', { p_slot: slot, p_item: item }))
+  }
+
+  /** The coach takes a bribe to skip today's workout (`what` kind of workout), once for this tap's `key`, and tells the crews. */
+  async bribe(what: string, coach: string | null, key: string): Promise<{ paid: number; balance: number; crews: number }> {
+    const r = (await this.rpc<Record<string, unknown>>('hogbucks_bribe', { p_what: what, p_coach: coach, p_key: key })) ?? {}
+    return { paid: int(r.paid), balance: int(r.balance), crews: int(r.crews) }
+  }
+
+  /** The rider's coach roasts a friend on their next ride with canned line `line`, once for this tap's `key`. */
+  async roast(friend: string, coach: string | null, line: number, key: string): Promise<{ paid: number; balance: number }> {
+    const r = (await this.rpc<Record<string, unknown>>('hogbucks_roast', { p_friend: friend, p_coach: coach, p_line: line, p_key: key })) ?? {}
+    return { paid: int(r.paid), balance: int(r.balance) }
+  }
+
+  /** Roasts waiting for this rider's next ride, oldest first. */
+  async roastsWaiting(): Promise<WaitingRoast[]> {
+    const rows = await this.rpc<{ id: string; from_user: string; display_name: string; coach: string | null; line: number; created_at: string }[]>('hogbucks_roasts_waiting')
+    return (rows ?? []).flatMap((r) => {
+      const at = ms(r.created_at)
+      if (typeof r.id !== 'string' || typeof r.from_user !== 'string' || at === null) return []
+      return [{ id: r.id, from: r.from_user, name: typeof r.display_name === 'string' ? cleanText(r.display_name) : 'Rider', coach: typeof r.coach === 'string' ? r.coach : null, line: int(r.line), at }]
+    })
+  }
+
+  /** A roast has played on this rider's ride. */
+  async roastPlayed(id: string): Promise<void> {
+    await this.rpc('hogbucks_roast_played', { p_id: id })
   }
 
   /** A friend's meter, or null when they don't show it (or aren't a friend, or have none). */

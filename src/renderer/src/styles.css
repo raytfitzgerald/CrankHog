@@ -247,6 +247,16 @@
   text-transform: uppercase;
 }
 
+/* A Hogbucks gold name (the shop's, core/hogbucks/flair.ts): the coin's gold, its edge on the light theme's boards
+   where the gold itself would wash out. */
+@utility gold-name {
+  color: var(--color-gold);
+  font-weight: 700;
+}
+:root[data-theme='light'] .gold-name {
+  color: var(--color-gold-edge);
+}
+
 @utility drag-region {
   -webkit-app-region: drag;
 }

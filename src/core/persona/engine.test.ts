@@ -402,3 +402,22 @@ describe('lifecycle', () => {
     expect(e.consider(at(1, 'idle_banter', { cadence: 90 }))?.lineId).toBe('a')
   })
 })
+
+describe('the hype man (the Hogbucks shop’s, core/hogbucks/coach-shop.ts)', () => {
+  const chatty = pack([line('a', 'One.', ['idle_banter']), line('b', 'Two.', ['idle_banter']), line('c', 'Three.', ['idle_banter']), line('d', 'Four.', ['idle_banter'])])
+  /** How many banter lines in ten minutes, offered every five seconds as the detector does. */
+  const spoken = (pace: number) => {
+    const e = engine(chatty, { memorySize: 0 })
+    e.setPace(pace)
+    let n = 0
+    for (let t = 0; t <= 10 * MIN; t += 5 * S) if (e.consider(at(t, 'idle_banter', EASY))) n++
+    return n
+  }
+
+  it('about doubles what the coach says at half the pace, and keeps within a quarter of the usual gaps', () => {
+    const usual = spoken(1)
+    expect(spoken(0.5)).toBeGreaterThanOrEqual(usual * 2 - 1)
+    expect(spoken(0)).toBe(spoken(0.25))
+    expect(spoken(Number.NaN)).toBe(usual)
+  })
+})

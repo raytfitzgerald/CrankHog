@@ -24,6 +24,7 @@ import type {
   Wave,
 } from '@cloud/community'
 import type { AvatarCard } from '@core/avatar/card'
+import type { Flair } from '@core/hogbucks/flair'
 import type { BookieAsk, CrewMention, CrewPost, CrewRace, CrewRacePatch, ListAsk, NewPost, RaceEntry, RaceField, Square } from '@cloud/crew-race'
 import type { CrewLine, ListName } from '@core/crew-race/lists'
 import type { WeekHours } from '@core/crew-race/road'
@@ -122,7 +123,7 @@ export const community = {
   agreeToTerms: (version: string) => call<void>({ op: 'agreeToTerms', version }),
   // a crew's race, its book and its smack board
   crewRace: (crew: string) => call<CrewRace | null>({ op: 'crewRace', crew }),
-  crewAvatars: (crew: string) => call<{ userId: string; avatar: AvatarCard | null }[]>({ op: 'crewAvatars', crew }),
+  crewAvatars: (crew: string) => call<{ userId: string; avatar: AvatarCard | null; flair?: Flair }[]>({ op: 'crewAvatars', crew }),
   // the facts and courses are checked for size by CommunityOpSchema and read again before they go up
   setCrewRace: (crew: string, patch: CrewRacePatch) => call<string>({ op: 'setCrewRace', crew, patch: patch as unknown as Extract<CommunityOp, { op: 'setCrewRace' }>['patch'] }),
   clearCrewRace: (crew: string) => call<void>({ op: 'clearCrewRace', crew }),

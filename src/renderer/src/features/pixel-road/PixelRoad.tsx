@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { ChevronDown, ChevronUp, Volume2, VolumeX } from 'lucide-react'
 import { coachAvatar } from '@core/avatar/coaches'
+import { dressCoachLook } from '@core/avatar/coach-outfits'
 import { ART_H, pixelFillLayout, pixelLayout, sameLayout, SMOKE_HOLD_MS, type PixelLayout } from '@core/pixel-road'
 import { usePulledPork } from '../../brand/hog/use-pulled-pork'
 import { avatarHue } from '../../coach/avatar'
@@ -23,6 +24,7 @@ import { RoadHostSky, WatchDoor } from '../watch/HostSky'
 import { LiveChip } from '../hogbucks/LiveChip'
 import { useRideCoachId } from '../../hogbucks/coach-swap'
 import { createSkySpot, SkySpotContext } from '../../hogbucks/sky-spot'
+import { useCoachDress } from '../../hogbucks/coach'
 
 // The Pixel Road: you, your coach and Sir Loin on an endless 16-bit road
 // through five biomes, under weather from the ride's seed and the sky your own
@@ -155,8 +157,14 @@ function Scene({
 
   // the bubble rides over the coach's head, and a new one starts there
   const { bubbleRef, onCoachHead } = useBubblePlace(layout)
-  // a coach drawn as an avatar rides in their own kit; the others in a jersey of their colour
-  const coachLook = coachAvatar(personaId)?.look
+  // a coach drawn as an avatar rides in their own kit (the rider's own coach in the outfit the rider put them in from the
+  // shop, never a coach a friend swapped in); the others in a jersey of their colour
+  const { outfit } = useCoachDress()
+  const ownCoach = useSettings((s) => s.coach.personaId) === personaId
+  const coachLook = useMemo(() => {
+    const look = coachAvatar(personaId)?.look
+    return look ? dressCoachLook(look, ownCoach ? outfit : null) : undefined
+  }, [personaId, outfit, ownCoach])
   // where the rider is on screen, for what friends watching throw from their clouds (the sky's props aim there)
   const [spot] = useState(() => createSkySpot())
   usePixelLoop(canvas, layout, { ftpW, coachHue, coachLook, reduced, onPlace, onCoachHead, photo, spot })

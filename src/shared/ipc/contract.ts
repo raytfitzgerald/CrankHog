@@ -498,6 +498,13 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('hogbucksBoards'), period: z.enum(['all', 'year']) }),
   z.object({ op: z.literal('hogbucksYear'), userId: Uuid, year: z.number().int().min(2026).max(2100) }),
   z.object({ op: z.literal('hogbucksSocialCard'), userId: Uuid }),
+  // the shop's coach and profile shelves (*_hogbucks_shop_coach.sql): flair, the bribe, the roast
+  z.object({ op: z.literal('hogbucksMyFlair') }),
+  z.object({ op: z.literal('hogbucksWear'), slot: z.enum(['title', 'frame', 'wave']), item: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/).nullable() }),
+  z.object({ op: z.literal('hogbucksBribe'), what: z.string().regex(/^[a-z-]{1,20}$/), coach: z.string().regex(/^[a-z0-9-]{1,60}$/).nullable(), key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) }),
+  z.object({ op: z.literal('hogbucksRoast'), friend: Uuid, coach: z.string().regex(/^[a-z0-9-]{1,60}$/).nullable(), line: z.number().int().min(0).max(999), key: z.string().regex(/^[A-Za-z0-9-]{8,64}$/) }),
+  z.object({ op: z.literal('hogbucksRoastsWaiting') }),
+  z.object({ op: z.literal('hogbucksRoastPlayed'), id: Uuid }),
 ])
 export type CommunityOp = z.infer<typeof CommunityOpSchema>
 

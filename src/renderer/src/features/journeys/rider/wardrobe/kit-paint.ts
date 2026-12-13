@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { BELLY, BONE, COSTUME_PATTERNS, darken, GLOVES, HIDE, HIDE_DARK, HOOF, shopCostume, SUIT, type CostumePattern, type JerseyLook, type Look, type PantsLook } from '@core/wardrobe'
-import { COSTUME_LEGS, LONG_SLEEVES, SHOP_COSTUME_GLSL } from './costume-paints'
+import { COACH_COSTUME_GLSL, COSTUME_LEGS, LONG_SLEEVES, SHOP_COSTUME_GLSL } from './costume-paints'
 
 // Paints the rider's body in a look. The model has no texture coordinates, so
 // each vertex gets its kit region from the bone that moves it most and its
@@ -270,6 +270,9 @@ export function jerseyPatternAt(p: { x: number; y: number; z: number }, j: Jerse
     case 'hogsuit':
     case 'chef':
     case 'lifeguard':
+    case 'tracksuit':
+    case 'toga':
+    case 'santa':
       return 0
   }
 }
@@ -305,6 +308,9 @@ const PATTERN_ID: Record<JerseyLook['pattern'], number> = {
   hogsuit: 0,
   chef: 0,
   lifeguard: 0,
+  tracksuit: 0,
+  toga: 0,
+  santa: 0,
   // the shop's riders: the skeleton's suit and the hog's hide paint themselves (SUITS), the secret rider's kit is the fade
   skeleton: 0,
   'hog-rider': 0,
@@ -430,6 +436,7 @@ const COSTUME_GLSL: Record<CostumePattern, string> = {
     if (ax < 0.19 && abs(p.y - (1.16 + ax * 0.9)) < 0.03) return ${lin('#f2c230')};
     return ${lin('#7a1f2e')}; }`,
   ...SHOP_COSTUME_GLSL,
+  ...COACH_COSTUME_GLSL,
 }
 
 // ---------- the shop's skeleton rider ----------
@@ -592,7 +599,7 @@ export function paintLook(mesh: THREE.SkinnedMesh, look: Look, skin: string, opt
         .replace('#include <color_fragment>', `#include <color_fragment>\nif (vKitJersey > 0.5) diffuseColor.rgb = ${call};`)
       if (suit?.flat) shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\nif (vKitJersey > 0.5) totalEmissiveRadiance += diffuseColor.rgb * ${suit.flat.toFixed(2)};`)
     }
-    mat.customProgramCacheKey = () => (suit ? `crankhog-kit-${look.jersey.pattern}` : dressed ? `crankhog-kit-costume-${dressed}${dressed === 'muscles' || dressed === 'lifeguard' ? `-${skin}` : ''}` : 'crankhog-kit-jersey')
+    mat.customProgramCacheKey = () => (suit ? `crankhog-kit-${look.jersey.pattern}` : dressed ? `crankhog-kit-costume-${dressed}${dressed === 'muscles' || dressed === 'lifeguard' || dressed === 'toga' ? `-${skin}` : ''}` : 'crankhog-kit-jersey')
   }
   mesh.geometry = g
   mesh.material = mat

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ZoomIn, ZoomOut } from 'lucide-react'
 import { AvatarClock, pickTrick, type AvatarFocus, type Emote } from '@core/avatar/animate'
+import type { FrameKind } from '@core/hogbucks/flair'
 import { AVATAR_H, AVATAR_W, drawAvatarScene, drawRidingScene, focusZoom, nightAt, ridingPhoto, RIDING_H, RIDING_W, scenePhoto } from '@core/avatar/figure'
 import type { CoachFace } from '@core/avatar/coaches'
 import type { Look } from '@core/wardrobe'
@@ -12,6 +13,7 @@ import { currentPace } from '../journeys/frame-pace'
 import type { AvatarScene } from './avatar-3d'
 import { quietly } from '../../app/stale-build'
 import { paintArtWithPhotos, PhotoHeadOverlay, usePhotoHead } from '../../wardrobe/photo-head'
+import { FrameRing } from '../hogbucks/Flair'
 
 // The rider's avatar: big, in their kit, beside their bike, alive like a Mii
 // (core/avatar). In pixels or in 3D, as this device last chose. The mouse
@@ -84,9 +86,13 @@ export interface AvatarStageProps {
    */
   view?: '2d' | '3d'
   onViewChange?: (view: '2d' | '3d') => void
+  /** How they wave hello when the mouse comes over them: the plain wave, or a wave style from the shop (core/hogbucks/flair.ts). */
+  wave?: Emote | null
+  /** A frame from the shop round the picture (core/hogbucks/flair.ts), square. */
+  frame?: FrameKind | null
 }
 
-export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher = true, cue, focus = 'all', seed = 7, className, label = 'Avatar', face, talking = false, view: ownView, onViewChange }: AvatarStageProps) {
+export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher = true, cue, focus = 'all', seed = 7, className, label = 'Avatar', face, talking = false, view: ownView, onViewChange, wave, frame }: AvatarStageProps) {
   const deviceView = useSettings((s) => s.avatar.view)
   const view = ownView ?? deviceView
   const closeUp = useSettings((s) => s.avatar.closeUp)
@@ -121,7 +127,7 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
   // a hello when the mouse comes over them, unless they're in the middle of something (or the Mac asks for less motion)
   const hello = (e: React.PointerEvent) => {
     if (reduced || e.pointerType === 'touch' || clock.playing(performance.now())) return
-    play('wave')
+    play(wave ?? 'wave')
   }
 
   return (
@@ -168,6 +174,7 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
             {closeUp ? 'Whole fit' : 'Close up'}
           </button>
         )}
+        {frame && <FrameRing frame={frame} shape="square" />}
       </div>
       {switcher && (
         <div className="flex justify-end">
@@ -366,8 +373,11 @@ function Avatar3D({
   )
 }
 
-/** A friend's little avatar waving, for the wave toast. */
-export function WavingAvatar({ look, className }: { look: Look; className?: string }) {
+/**
+ * A friend's little avatar waving, for the wave toast: the plain wave, or their wave style from the shop
+ * (core/hogbucks/flair.ts), which under Reduce Motion is held still.
+ */
+export function WavingAvatar({ look, className, wave, held = false }: { look: Look; className?: string; wave?: Emote | null; held?: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const [clock] = useState(() => new AvatarClock(3, performance.now()))
@@ -381,8 +391,9 @@ export function WavingAvatar({ look, className }: { look: Look; className?: stri
       const el = canvas.current
       if (!el || now - last.current < FRAME_MS) return
       last.current = now
-      if (!clock.playing(now) && !reduced) clock.play('wave', now)
-      const pose = clock.pose(now, reduced)
+      if (!clock.playing(now) && (!reduced || wave)) clock.play(wave ?? 'wave', now)
+      // `held`: the style's pose held still (a shop card's picture), as under Reduce Motion
+      const pose = clock.pose(now, reduced || held)
       const scene = { night, bike: false, pets: false, photoHead }
       const art = drawAvatarScene(look, pose, scene)
       // the head and shoulders (a little higher for the secret rider's photo head, which stands taller)

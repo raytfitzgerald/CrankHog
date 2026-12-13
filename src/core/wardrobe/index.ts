@@ -5,6 +5,7 @@ export { DEFAULT_BODY, DEFAULT_BODY_CHOICE, HAIR_COLOURS, resolveBody, SKIN_TONE
 export { EARLY_COLOURS } from './colours'
 export {
   ACCENT,
+  COACH_COSTUMES,
   COSTUME_PATTERNS,
   EXTRA_SLOTS,
   GLOVES,
@@ -20,6 +21,7 @@ export {
   type BitsKind,
   type BitsLook,
   type BodyLook,
+  type CoachCostume,
   type CostumePattern,
   type ExtraLook,
   type ExtraSlot,
@@ -74,7 +76,7 @@ export { MINUTES_FROM, type Unlock } from './unlock'
 export { progressLabel, unlockLabel } from './unlock-label'
 export { inscribes, keyMatcher, MOG_SECRET, ROMAN_SECRET } from './secret'
 export { darken } from './tint'
-export { carriesBikeKit, COSTUME_INK, COSTUME_PANTS, costumeCoversLegs, costumeHat, isShopCostume, LONG_SLEEVES, shopCostume } from './costumes'
+export { carriesBikeKit, COACH_INK, COSTUME_INK, COSTUME_PANTS, costumeCoversLegs, costumeHat, isShopCostume, LONG_SLEEVES, shopCostume } from './costumes'
 export { BELLY, BONE, CLAV_HAIR, CLAV_SKIN, DEEP, HIDE, HIDE_DARK, HOOF, isRider, riderOf, riderOver, SNOUT, SNOUT_DISC, SUIT, TUSK } from './riders'
 export { PET_NAME_MAX, petCalled, petNameProblem, petNoun, tidyPetName } from './pet-name'
 export { computeUnlocks, hatchAtS, newlyUnlocked, wornOutfit, type Progress, type UnlockInput, type UnlockRide, type Unlocks } from './unlocks'

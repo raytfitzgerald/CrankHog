@@ -4,6 +4,7 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import riderFemaleUrl from './rider-female.glb?url'
 import riderUrl from './rider.glb?url'
 import { canStand, isRider, NO_EXTRAS, type BikeLook, type BodyLook, type Look } from '@core/wardrobe'
+import type { Emote } from '@core/avatar/animate'
 import { waveLift, waveSwing, type Gesture } from '@core/hogbucks/moments'
 import { disposeTree } from './dispose'
 import { buildArmour, type Joints } from './wardrobe/armour'
@@ -219,6 +220,9 @@ const _g1 = new THREE.Vector3()
 const _g2 = new THREE.Vector3()
 const _g3 = new THREE.Vector3()
 const _g4 = new THREE.Vector3()
+/** A wave style's hand and fingers (rider-rig gestureArm). */
+const _sh = new THREE.Vector3()
+const _sf = new THREE.Vector3()
 const _q = new THREE.Quaternion()
 const _pq = new THREE.Quaternion()
 
@@ -406,6 +410,8 @@ export class RiderRig {
   private readonly gw: Record<GestureKind, number> = { wave: 0, catch: 0, drink: 0, toss: 0, wobble: 0 }
   private readonly gt: Record<GestureKind, { t: number; u: number }> = { wave: { t: 0, u: 0 }, catch: { t: 0, u: 0 }, drink: { t: 0, u: 0 }, toss: { t: 0, u: 0 }, wobble: { t: 0, u: 0 } }
   private gestureStill = false
+  /** The wave's style from the shop (core/hogbucks/flair.ts), kept while the arm goes back to the bars. */
+  private waveStyle: Emote | null = null
   /** The mouth, in the head bone's own frame (taken in the rest pose): where the bottle goes. */
   private readonly mouthLocal = new THREE.Vector3()
 
@@ -1024,6 +1030,7 @@ export class RiderRig {
       if (g?.kind === k) {
         this.gt[k].t = g.t
         this.gt[k].u = g.u
+        if (g.kind === 'wave') this.waveStyle = g.style ?? null
       }
       this.gw[k] = still ? want : this.gw[k] + (want - this.gw[k]) * Math.min(1, dt * (want > this.gw[k] ? GESTURE_ON : GESTURE_OFF))
     }
@@ -1048,7 +1055,40 @@ export class RiderRig {
       fingers.lerp(f, k)
       hint.lerp(n, k)
     }
-    if (a.sx === WAVE_SX && w.wave > 0.001) {
+    if (w.wave > 0.001 && this.waveStyle) {
+      // a wave in a style from the shop: the pose, eased up off the bars and held (finger guns kicking); into the scratch
+      // vectors, never a new one a frame
+      const { t } = this.gt.wave
+      const k = w.wave * waveLift(t, undefined, still)
+      const near = a.sx === WAVE_SX
+      const mouth = this.mouthAt(_g4)
+      // the hand at `base` plus (x, y, z), the fingers on past it by (fx, fy, fz), the elbow toward the hint
+      const pose = (base: THREE.Vector3, x: number, y: number, z: number, fx: number, fy: number, fz: number, hx: number, hy: number, hz: number) => {
+        _sh.copy(base).add(_g1.set(x, y, z))
+        _sf.copy(_sh).add(_g2.set(fx, fy, fz))
+        blend(k, _sh, _sf, _g3.set(hx, hy, hz))
+      }
+      switch (this.waveStyle) {
+        case 'dab':
+          if (near) pose(sh, a.sx * 0.34, 0.36, 0.22, a.sx * 0.05, 0.09, 0.03, a.sx, -0.4, -0.2)
+          else pose(mouth, a.sx * 0.02, 0.06, 0.1, -a.sx * 0.12, -0.02, -0.08, a.sx, 0.6, 0.4)
+          break
+        case 'salute':
+          if (near) pose(mouth, a.sx * 0.05, 0.12, 0.06, -a.sx * 0.11, 0.02, 0.02, a.sx, -0.3, 0)
+          break
+        case 'flex':
+          if (near) pose(sh, a.sx * 0.2, 0.22, 0.1, -a.sx * 0.08, 0.16, 0, a.sx * 0.4, -1, -0.2)
+          break
+        case 'finger-guns': {
+          const kick = !still && Math.floor(t / 0.3) % 2 === 1 ? 0.06 : 0
+          pose(sh, a.sx * 0.12, 0.04 + kick, 0.42, 0, 0.04, 0.14, a.sx * 0.5, -1, 0)
+          break
+        }
+        case 'moonwalk':
+          if (near) pose(mouth, a.sx * 0.02, 0.24, -0.02, -a.sx * 0.08, 0.04, 0.02, a.sx, 0.3, -0.3)
+          break
+      }
+    } else if (a.sx === WAVE_SX && w.wave > 0.001) {
       const { t } = this.gt.wave
       const swing = waveSwing(t, undefined, still)
       const lift = waveLift(t, undefined, still)

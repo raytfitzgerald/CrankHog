@@ -113,7 +113,17 @@ export const ARM_POSES: Record<Exclude<ArmPose, 'rest'>, ArmTarget> = {
   roll1: { hand: [-0.08, -0.12, 0.3], elbow: [0.6, -1, 0], fingers: [-0.5, 0.3, 0.6] },
   roll2: { hand: [-0.1, -0.24, 0.28], elbow: [0.6, -1, 0], fingers: [-0.5, -0.3, 0.6] },
   fold: { hand: [-0.17, -0.2, 0.17], elbow: [0.8, -1, 0.2], fingers: [-1, 0.05, 0] },
+  // the Hogbucks shop's wave styles (core/hogbucks/flair.ts): a dab's arm up and out, its arm bent across the face, a salute
+  dabUp: { hand: [0.36, 0.33, 0.08], elbow: [0.4, -1, -0.2], fingers: [0.6, 0.8, 0] },
+  dabFace: { hand: [-0.27, 0.2, 0.24], elbow: [1, 0.5, 0.2], fingers: [-1, 0.2, 0.1] },
+  salute: { hand: [-0.06, 0.3, 0.15], elbow: [1, -0.3, 0], fingers: [-0.8, 0.5, 0.2] },
+  gun: { hand: [0.22, -0.02, 0.32], elbow: [0.5, -1, 0], fingers: [0.5, 0, 1] },
+  gunUp: { hand: [0.22, 0.1, 0.3], elbow: [0.5, -1, 0], fingers: [0.5, 0.5, 0.8] },
 }
+
+/** How far a moonwalk glides, m, and how far round it turns them on the way, radians. */
+const MOONWALK_M = 0.22
+const MOONWALK_TURN = 0.9
 
 /** The male body's arm, shoulder to wrist, m: what ARM_POSES were laid out for. */
 const ARM_M = 0.4945
@@ -535,9 +545,12 @@ export class StandMotion {
     const rolling = ru >= 0 && ru < 1
     s.shrug = rolling ? Math.max(0, Math.sin(ru * TAU - 1)) * 0.9 : m?.kind === 'cheer' ? 0.4 : 0
     s.roll = rolling ? Math.sin(ru * TAU) * Math.sin(ru * Math.PI) : 0
+    // a moonwalk (a wave style from the shop): turned side on, gliding back, then facing out again to finish
+    const moon = m?.kind === 'moonwalk' && !still ? (u < 0.8 ? u / 0.8 : 1 - (u - 0.8) / 0.2) : 0
+    const glide = Math.sin((moon * Math.PI) / 2)
     rig.posed(() => f.stand(s, rest, r))
-    rig.root.position.set(place?.x ?? 0, s.lift, place?.z ?? 0)
-    rig.root.rotation.y = (place?.yaw ?? 0) + s.turn
+    rig.root.position.set((place?.x ?? 0) + glide * MOONWALK_M, s.lift, place?.z ?? 0)
+    rig.root.rotation.y = (place?.yaw ?? 0) + s.turn - glide * MOONWALK_TURN
     rig.root.updateMatrixWorld(true)
     rig.animateExtras(still ? 0 : dt, 0, (p.swing + s.sway) * 0.3)
   }

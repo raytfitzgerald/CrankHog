@@ -118,6 +118,18 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.hogbucksSocial.year(op.userId, op.year)
     case 'hogbucksSocialCard':
       return api.hogbucksSocial.card(op.userId)
+    case 'hogbucksMyFlair':
+      return api.hogbucks.myFlair()
+    case 'hogbucksWear':
+      return api.hogbucks.wear(op.slot, op.item)
+    case 'hogbucksBribe':
+      return api.hogbucks.bribe(op.what, op.coach, op.key)
+    case 'hogbucksRoast':
+      return api.hogbucks.roast(op.friend, op.coach, op.line, op.key)
+    case 'hogbucksRoastsWaiting':
+      return api.hogbucks.roastsWaiting()
+    case 'hogbucksRoastPlayed':
+      return api.hogbucks.roastPlayed(op.id)
     case 'wave':
       return api.wave(op.to, op.back)
     case 'waves':

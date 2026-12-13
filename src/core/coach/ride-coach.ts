@@ -72,6 +72,11 @@ export class RideCoach {
     this.engine.setSpice(clampSpice(spice))
   }
 
+  /** How much of the usual gaps between lines the coach waits (the hype man's 0.5: about twice the lines). */
+  setPace(pace: number): void {
+    this.engine.setPace(pace)
+  }
+
   setProfanity(level: ProfanitySetting): void {
     this.profanity = toProfanity(level)
     this.engine.setProfanity(this.profanity)

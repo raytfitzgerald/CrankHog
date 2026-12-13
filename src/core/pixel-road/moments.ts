@@ -13,6 +13,7 @@
 // Reduce Motion (`still`) nothing moves or flashes: each moment is one still
 // picture for as long as it plays (a peel lying in the lane, the cow up, the
 // bottle held up, a coin over the rider), and the disco's colours hold.
+import type { Emote } from '../avatar/animate'
 import { fishtail, fogAmount, lightOn, mustacheDrawn, playing, riderGesture, waveLift, waveSwing, type Gesture, type Moment } from '../hogbucks/moments'
 import { hex, mix, type Pixel } from './color'
 import { hash, mod } from './noise'
@@ -34,6 +35,8 @@ export interface RoadMoments {
    * stay where they were put while the road scrolls past. Left out, where the camera is now.
    */
   seenAt?: ReadonlyMap<string, number>
+  /** The rider's wave style from the shop (core/hogbucks/flair.ts), worn now, for their wave; left out, the plain wave. */
+  waveStyle?: Emote | null
 }
 
 /** Where the frame put the rider and the coach, for the moments to be drawn round them. */
@@ -80,6 +83,7 @@ export function gestureFrame(g: Gesture | null, still: boolean): GestureFrame | 
   if (!g) return null
   switch (g.kind) {
     case 'wave': {
+      if (g.style) return styleFrame(g.style, g.t, still)
       if (still) return 'waveUp'
       if (waveLift(g.t) < 0.7) return 'raise'
       const s = waveSwing(g.t)
@@ -96,8 +100,31 @@ export function gestureFrame(g: Gesture | null, still: boolean): GestureFrame | 
   }
 }
 
-/** The rider's gesture frame from the moments playing. */
-export const momentsGesture = (m: RoadMoments): GestureFrame | null => gestureFrame(riderGesture(m.list, m.now), m.still)
+/**
+ * A wave in a style from the shop, side on, on the bike: the hand comes up (`raise`), then the style's pose, held for
+ * the rest of the wave (finger guns kick, a little more than three times a second, as the avatar's do); under Reduce
+ * Motion the pose itself, held still.
+ */
+function styleFrame(style: Emote, t: number, still: boolean): GestureFrame {
+  if (!still && waveLift(t) < 0.7) return 'raise'
+  switch (style) {
+    case 'dab':
+      return 'dab'
+    case 'salute':
+      return 'salute'
+    case 'flex':
+      return 'flex'
+    case 'finger-guns':
+      return still || Math.floor(t / 0.3) % 2 === 0 ? 'guns' : 'gunsUp'
+    case 'moonwalk':
+      return 'moon'
+    default:
+      return 'waveUp'
+  }
+}
+
+/** The rider's gesture frame from the moments playing (their wave in their style from the shop, where they wear one). */
+export const momentsGesture = (m: RoadMoments): GestureFrame | null => gestureFrame(riderGesture(m.list, m.now, m.waveStyle ?? null), m.still)
 
 /** Extra tilt steps for the rider fishtailing on a peel (none under Reduce Motion). */
 export function momentsTilt(m: RoadMoments): number {

@@ -68,6 +68,13 @@ const ARMS: Record<ArmPose, { e: Vec; h: Vec }> = {
   chin: { e: [5, 6], h: [-4, -6] },
   mouth: { e: [5, 7], h: [-7, -8] },
   stretch: { e: [10, -1], h: [19, -3] },
+  // the shop's wave styles: a dab (one arm up and out, the other bent across the face), a salute to the brow
+  dabUp: { e: [8, -6], h: [16, -13] },
+  dabFace: { e: [8, -9], h: [-7, -13] },
+  salute: { e: [9, -8], h: [0, -17] },
+  // finger guns, pointed out at whoever's looking, and the kick of one going off
+  gun: { e: [6, 5], h: [12, 1] },
+  gunUp: { e: [6, 4], h: [12, -4] },
   // a coach's hand signals (coach-talk.ts): hands cupped either side of the mouth, a megaphone held to it, a point out
   // at the track and the jab that goes with it, a fist pump, a clap, a beckon, the "keep it rolling" roll, arms folded
   cup: { e: [7, 4], h: [-5, -8] },
@@ -469,7 +476,9 @@ export function drawFigureLayers(look: Look, pose: Pose, g: number, opts: Figure
       arms.rect(hx0, hy0, 1, 2, light(palm, 0.18))
     } else if (pose1 === 'cup') arms.rect(hx0 - 1, hy0 - 2, 3, 5, palm)
     else arms.rect(hx0 - 1, hy0 - 1, 3, 3, palm)
-    if (pose1 === 'point' || pose1 === 'jab') arms.rect(side < 0 ? hx0 - 4 : hx0 + 2, hy0 - 1, 2, 1, bobble ? palm : skin)
+    if (pose1 === 'point' || pose1 === 'jab' || pose1 === 'gun' || pose1 === 'gunUp') arms.rect(side < 0 ? hx0 - 4 : hx0 + 2, hy0 - 1, 2, 1, bobble ? palm : skin)
+    // finger guns: the thumb cocked up off the fist
+    if (pose1 === 'gun' || pose1 === 'gunUp') arms.dot(hx0, hy0 - 2, bobble ? palm : skin)
   }
   arms.outline(NIGHT)
   return { body, arms }
@@ -1116,7 +1125,7 @@ export function scenePhoto(look: Look, pose: Pose, opts: SceneOptions): PhotoBox
   const b = figurePhoto(look, pose, GROUND - pose.lift, { back: turn < 0, face: opts.face })
   if (!b) return null
   const k = Math.abs(turn)
-  return { ...b, x: CX + (b.x - CX) * k, w: b.w * k }
+  return { ...b, x: CX + (b.x - CX) * k + Math.round(pose.slide ?? 0), w: b.w * k }
 }
 
 /** The whole picture: backdrop, bike, shadow and the rider in their pose. */
@@ -1140,7 +1149,8 @@ export function drawAvatarScene(look: Look, pose: Pose, opts: SceneOptions): Art
   drawShadow(art, pose.lift, GROUND)
   const turn = sceneTurn(pose)
   const figure = drawFigure(look, { ...pose, armL: opts.bike === false && pose.armL === 'rest' ? 'down' : pose.armL }, GROUND - pose.lift, { back: turn < 0, face: opts.face, photoHead: opts.photoHead })
-  art.paste(figure, 0, 0, Math.abs(turn), CX)
+  // a moonwalk slides the whole figure (and its shadow stays put, as it would on a polished floor)
+  art.paste(figure, Math.round(pose.slide ?? 0), 0, Math.abs(turn), CX)
   if (pet) layPet(art, pet.pen)
   return art
 }

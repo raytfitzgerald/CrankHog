@@ -232,6 +232,8 @@ export class CoachEngine {
   private lastDistressAt = -Infinity
   private segment: SegmentState | null = null
   private ftpTestUntil = -Infinity
+  /** The share of the usual gaps between lines the coach waits (the Hogbucks shop's hype man: 0.5, about twice the lines). */
+  private pace = 1
 
   constructor(opts: CoachEngineOptions) {
     this.personaIndex = opts.persona === PROFESSIONAL ? PROFESSIONAL_INDEX : indexPack(opts.persona)
@@ -283,6 +285,14 @@ export class CoachEngine {
 
   setSpice(spice: Spice): void {
     this.spice = clampSpice(spice)
+  }
+
+  /**
+   * How much of the usual gaps between lines the coach waits: 1 as ever, 0.5 for the hype man (about twice as many
+   * lines). Cues keep their own timing, and nothing waits less than a quarter of the usual.
+   */
+  setPace(pace: number): void {
+    this.pace = Number.isFinite(pace) ? Math.min(1, Math.max(0.25, pace)) : 1
   }
 
   setProfanity(level: ProfanitySetting): void {
@@ -384,7 +394,7 @@ export class CoachEngine {
     const override = this.triggerCooldowns[trigger]
     if (override !== undefined && (trigger !== 'segment_start' || priority === PRIORITY.cue)) return override
     if (priority === PRIORITY.banter) return 0 // the global cooldown paces banter
-    return this.perTriggerCooldownMs
+    return this.perTriggerCooldownMs * this.pace
   }
 
   private maySpeak(ctx: CoachContext, priority: CoachPriority, key: string): boolean {
@@ -394,9 +404,9 @@ export class CoachEngine {
     const last = this.lastByKey.get(key)
     if (last !== undefined && now - last < this.cooldownFor(ctx.trigger, priority)) return false
     if (priority >= PRIORITY.cue) return true
-    const gap = priority === PRIORITY.banter ? this.cooldownMs : ENGINE_TIMING.coachingGapMs
+    const gap = (priority === PRIORITY.banter ? this.cooldownMs : ENGINE_TIMING.coachingGapMs) * this.pace
     if (now - this.lastSpokenAt < gap) return false
-    if (this.hardEffortNow(ctx) && now - this.lastNonCueAt < ENGINE_TIMING.hardEffortGapMs) return false
+    if (this.hardEffortNow(ctx) && now - this.lastNonCueAt < ENGINE_TIMING.hardEffortGapMs * this.pace) return false
     return true
   }
 
