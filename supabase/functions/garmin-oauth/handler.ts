@@ -2,7 +2,7 @@
 // secret is used and Garmin tokens are kept (Garmin's rules: the code swap and
 // refreshes happen on a server, never in an app). Three doors:
 //
-// - POST { op: 'start' | 'disconnect' | 'sendWorkout' | 'removeWorkout' } from
+// - POST { op: 'start' | 'disconnect' | 'sendWorkout' | 'removeWorkout' | 'sendCourse' | 'removeCourse' } from
 //   a signed-in rider's app (its CrankHog session in Authorization). Start makes
 //   a PKCE verifier, keeps it here, and answers with Garmin's consent page to
 //   open. Disconnect tells Garmin (DELETE registration, refreshing the token
@@ -10,7 +10,9 @@
 //   rider's synced copies. sendWorkout puts a workout the app built
 //   (core/workout/garmin-workout.ts) in the rider's Garmin Connect and on its
 //   day there (Training API: create, then schedule), in place of the copy sent
-//   before when given its id; removeWorkout takes one sent before away.
+//   before when given its id; removeWorkout takes one sent before away;
+//   sendCourse and removeCourse do the same for a route (Courses API,
+//   core/routes/garmin-course.ts), which Garmin syncs to the rider's devices.
 // - GET /callback, where Garmin sends the rider's browser back: the code is
 //   swapped for tokens (in Vault, never sent to an app), the rider's Garmin id
 //   and permissions are read, and the browser goes on to crankhog.app/garmin/.
@@ -51,6 +53,8 @@ export interface GarminUrls {
   workoutCreate: string
   workout: string
   schedule: string
+  /** Courses API: a new course (POST), one course by id (`/{id}`: DELETE). */
+  course: string
 }
 
 export const GARMIN_URLS: GarminUrls = {
@@ -62,6 +66,7 @@ export const GARMIN_URLS: GarminUrls = {
   workoutCreate: 'https://apis.garmin.com/workoutportal/workout/v2',
   workout: 'https://apis.garmin.com/training-api/workout/v2',
   schedule: 'https://apis.garmin.com/training-api/schedule',
+  course: 'https://apis.garmin.com/training-api/courses/v1/course',
 }
 
 export interface Deps {
@@ -75,8 +80,8 @@ export interface Deps {
 }
 
 const MAX_OP_BODY = 2_000
-/** A workout of 100 steps, each with its fields, is well under this. */
-const MAX_WORKOUT_BODY = 200_000
+/** A workout of 100 steps is well under this, and a course of 10,000 points (about 70 bytes each) under it too. */
+const MAX_WORKOUT_BODY = 1_000_000
 /** An activity's details hold a sample a second, so a long ride's push is big; past this it's refused. */
 const MAX_PUSH_BODY = 40_000_000
 /** Refresh a token this close to its end (Garmin's advice: 600 s or more). */
@@ -100,18 +105,20 @@ async function op(req: Request, deps: Deps): Promise<Response> {
   if (!user) return json(401, { message: 'Sign in to CrankHog first' })
   const text = await req.text()
   if (text.length > MAX_WORKOUT_BODY) return json(413, { message: 'Too big' })
-  let body: { op?: unknown; workout?: unknown; date?: unknown; replace?: unknown; workoutId?: unknown }
+  let body: { op?: unknown; workout?: unknown; date?: unknown; replace?: unknown; workoutId?: unknown; course?: unknown; courseId?: unknown }
   try {
     body = JSON.parse(text) as typeof body
   } catch {
     return json(400, { message: 'Bad request' })
   }
-  if (text.length > MAX_OP_BODY && body.op !== 'sendWorkout') return json(413, { message: 'Too big' })
+  if (text.length > MAX_OP_BODY && body.op !== 'sendWorkout' && body.op !== 'sendCourse') return json(413, { message: 'Too big' })
   try {
     if (body.op === 'start') return json(200, { url: await start(user, deps) })
     if (body.op === 'disconnect') return json(200, await disconnect(user, deps))
     if (body.op === 'sendWorkout') return await sendWorkout(user, body, deps)
     if (body.op === 'removeWorkout') return await removeWorkout(user, body, deps)
+    if (body.op === 'sendCourse') return await sendCourse(user, body, deps)
+    if (body.op === 'removeCourse') return await removeCourse(user, body, deps)
   } catch {
     return json(502, { message: 'Garmin or the database didn’t answer' })
   }
@@ -132,10 +139,10 @@ async function trainingToken(user: string, deps: Deps): Promise<string | Respons
   return access ?? json(401, { message: 'Garmin needs you to connect again: disconnect and connect Garmin Connect in Settings → Connections' })
 }
 
-/** Garmin's refusal in the rider's words (412: they didn't allow workouts; 429: too many today). */
-async function garminRefused(res: Response): Promise<Response> {
-  if (res.status === 412) return json(412, { message: 'Garmin isn’t letting CrankHog send workouts: allow Workouts for CrankHog in Garmin Connect, under Connected apps' })
-  if (res.status === 429) return json(429, { message: 'Garmin has had enough workouts from you for now. Try again later' })
+/** Garmin's refusal in the rider's words (412: they didn't allow workouts, or courses; 429: too many today). */
+async function garminRefused(res: Response, what: 'workout' | 'course' = 'workout'): Promise<Response> {
+  if (res.status === 412) return json(412, { message: `Garmin isn’t letting CrankHog send ${what}s: allow ${what === 'course' ? 'Courses' : 'Workouts'} for CrankHog in Garmin Connect, under Connected apps` })
+  if (res.status === 429) return json(429, { message: `Garmin has had enough ${what}s from you for now. Try again later` })
   if (res.status === 401 || res.status === 403) return json(401, { message: 'Garmin needs you to connect again: disconnect and connect Garmin Connect in Settings → Connections' })
   let detail = ''
   try {
@@ -145,7 +152,7 @@ async function garminRefused(res: Response): Promise<Response> {
   } catch {
     // no words from Garmin
   }
-  return json(502, { message: `Garmin didn’t take the workout${detail}` })
+  return json(502, { message: `Garmin didn’t take the ${what}${detail}` })
 }
 
 async function sendWorkout(user: string, body: { workout?: unknown; date?: unknown; replace?: unknown }, deps: Deps): Promise<Response> {
@@ -187,6 +194,40 @@ async function removeWorkout(user: string, body: { workoutId?: unknown }, deps: 
   const res = await f(`${urls.workout}/${body.workoutId}`, { method: 'DELETE', headers: { authorization: `Bearer ${token}` } })
   // gone already (deleted in Garmin Connect) is gone
   if (!res.ok && res.status !== 404) return garminRefused(res)
+  return json(200, { removed: true })
+}
+
+async function sendCourse(user: string, body: { course?: unknown; replace?: unknown }, deps: Deps): Promise<Response> {
+  const { urls = GARMIN_URLS } = deps
+  const f = deps.fetch ?? fetch
+  const c = body.course
+  if (!c || typeof c !== 'object' || Array.isArray(c)) return json(400, { message: 'Bad request' })
+  const course = c as Record<string, unknown>
+  if (typeof course.courseName !== 'string' || !Array.isArray(course.geoPoints) || course.geoPoints.length < 2 || course.geoPoints.length > 10_000) return json(400, { message: 'Bad request' })
+  const token = await trainingToken(user, deps)
+  if (typeof token !== 'string') return token
+  const auth = { authorization: `Bearer ${token}`, accept: 'application/json' }
+  // the copy sent before goes first, so a course sent again is one course there
+  if (isId(body.replace)) {
+    const old = await f(`${urls.course}/${body.replace}`, { method: 'DELETE', headers: auth })
+    if (!old.ok && old.status !== 404) return garminRefused(old, 'course')
+  }
+  const clean = Object.fromEntries(Object.entries(course).filter(([k]) => k !== 'courseId'))
+  const made = await f(urls.course, { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: JSON.stringify(clean) })
+  if (!made.ok) return garminRefused(made, 'course')
+  const courseId = ((await made.json()) as { courseId?: unknown }).courseId
+  if (!isId(courseId)) return json(502, { message: 'Garmin didn’t say which course it made' })
+  return json(200, { courseId })
+}
+
+async function removeCourse(user: string, body: { courseId?: unknown }, deps: Deps): Promise<Response> {
+  const { urls = GARMIN_URLS } = deps
+  const f = deps.fetch ?? fetch
+  if (!isId(body.courseId)) return json(400, { message: 'Bad request' })
+  const token = await trainingToken(user, deps)
+  if (typeof token !== 'string') return token
+  const res = await f(`${urls.course}/${body.courseId}`, { method: 'DELETE', headers: { authorization: `Bearer ${token}` } })
+  if (!res.ok && res.status !== 404) return garminRefused(res, 'course')
   return json(200, { removed: true })
 }
 

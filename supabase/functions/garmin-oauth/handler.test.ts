@@ -11,6 +11,7 @@ const urls: GarminUrls = {
   workoutCreate: 'https://garmin.test/workoutportal/workout/v2',
   workout: 'https://garmin.test/training-api/workout/v2',
   schedule: 'https://garmin.test/training-api/schedule',
+  course: 'https://garmin.test/courses/v1/course',
 }
 const NOW = Date.UTC(2026, 11, 12, 12)
 
@@ -295,5 +296,27 @@ describe('workouts to Garmin', () => {
     const res = await handle(post({ op: 'removeWorkout', workoutId: 42 }), { app, db: fakeDb({ garmin_tokens: tokenRow }).db, urls, fetch: g.fetchImpl, now: () => NOW })
     expect(await res.json()).toEqual({ removed: true })
     expect(g.calls[0]).toMatchObject({ url: `${urls.workout}/42`, init: { method: 'DELETE' } })
+  })
+})
+
+describe('courses to Garmin', () => {
+  const tokenRow = [{ garmin_user_id: 'g-user-1', access: 'a1', refresh: 'r1', access_expires_at: new Date(NOW + 3_600_000).toISOString(), refresh_expires_at: null }]
+  const course = { courseName: 'Dismal Swamp', distance: 5000, elevationGain: 50, elevationLoss: 0, activityType: 'ROAD_CYCLING', coordinateSystem: 'WGS84', geoPoints: [{ latitude: 1, longitude: 2, elevation: 3 }, { latitude: 1.1, longitude: 2, elevation: 3 }], courseId: 5 }
+
+  it('makes the course in place of the one sent before', async () => {
+    const g = fakeGarmin((c) => (c.init.method === 'DELETE' ? new Response(null, { status: 204 }) : Response.json({ courseId: 777 })))
+    const res = await handle(post({ op: 'sendCourse', course, replace: 776 }), { app, db: fakeDb({ garmin_tokens: tokenRow }).db, urls, fetch: g.fetchImpl, now: () => NOW })
+    expect(await res.json()).toEqual({ courseId: 777 })
+    expect(g.calls.map((c) => [c.init.method, c.url])).toEqual([
+      ['DELETE', `${urls.course}/776`],
+      ['POST', urls.course],
+    ])
+    expect(JSON.parse(g.calls[1]!.init.body as string)).not.toHaveProperty('courseId')
+  })
+
+  it('says so when the rider didn’t allow courses', async () => {
+    const g = fakeGarmin(() => new Response('', { status: 412 }))
+    const res = await handle(post({ op: 'sendCourse', course }), { app, db: fakeDb({ garmin_tokens: tokenRow }).db, urls, fetch: g.fetchImpl, now: () => NOW })
+    expect(((await res.json()) as { message: string }).message).toMatch(/allow Courses/)
   })
 })

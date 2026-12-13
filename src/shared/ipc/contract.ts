@@ -233,6 +233,9 @@ export const GarminOpSchema = z.discriminatedUnion('op', [
     key: z.string().min(1).max(400).optional(),
   }),
   z.object({ op: z.literal('removeWorkout'), workoutId: z.number().int().positive(), key: z.string().min(1).max(400).optional() }),
+  // a route core/routes/garmin-course.ts built, to the rider's Garmin Connect courses, in place of `replace`
+  z.object({ op: z.literal('sendCourse'), course: z.record(z.string(), z.unknown()).refine((c) => JSON.stringify(c).length <= GARMIN_PAYLOAD_MAX, 'Too big for Garmin.'), replace: z.number().int().positive().optional() }),
+  z.object({ op: z.literal('removeCourse'), courseId: z.number().int().positive() }),
 ])
 export type GarminOp = z.infer<typeof GarminOpSchema>
 

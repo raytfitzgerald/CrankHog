@@ -63,6 +63,17 @@ export class GarminApi {
     await this.call({ op: 'removeWorkout', workoutId, ...(key ? { key } : {}) })
   }
 
+  /** A route to the rider's Garmin Connect courses (Courses API, through the server), in place of the copy sent before. */
+  async sendCourse(course: Record<string, unknown>, replace?: number): Promise<{ courseId: number }> {
+    const r = await this.call<{ courseId?: unknown }>({ op: 'sendCourse', course, ...(replace ? { replace } : {}) })
+    if (typeof r.courseId !== 'number') throw new Error('Garmin didn’t say which course it made.')
+    return { courseId: r.courseId }
+  }
+
+  async removeCourse(courseId: number): Promise<void> {
+    await this.call({ op: 'removeCourse', courseId })
+  }
+
   /** Activities new or changed since `since` (a `seq`), oldest first. */
   async activities(since: number): Promise<GarminActivityRow[]> {
     const data = await this.check(this.client.from('garmin_activities').select('activity_id,data,seq').gt('seq', since).order('seq', { ascending: true }).limit(PAGE))
@@ -98,5 +109,9 @@ export async function runGarminOp(api: GarminApi, op: GarminOp): Promise<unknown
       return api.sendWorkout(op.workout, op.date, op.replace, op.key)
     case 'removeWorkout':
       return api.removeWorkout(op.workoutId, op.key).then(() => ({ removed: true }))
+    case 'sendCourse':
+      return api.sendCourse(op.course, op.replace)
+    case 'removeCourse':
+      return api.removeCourse(op.courseId).then(() => ({ removed: true }))
   }
 }
