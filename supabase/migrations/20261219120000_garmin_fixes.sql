@@ -9,7 +9,7 @@
 -- - Refreshes take turns: a per-rider lock with an owner (garmin_lock_refresh), so two calls never spend the
 --   same rotating refresh token, and one caller never lets go of another's lock.
 -- - A deregistration or permission change Garmin couldn't be asked about is marked (check_due_at), and the
---   daily sweep asks again until it can.
+--   hourly sweep asks again until it can.
 -- - A sign-in dropped (finished from another account, or left unfinished) tells Garmin to stop sending for a
 --   Garmin account nobody here linked (garmin_drop_pending, garmin_prune hand the function the token).
 -- - One look-up a push for every Garmin user it names (garmin_links_of), with what each allowed and when
@@ -17,9 +17,9 @@
 -- - Switching to another Garmin account drops the old one's health too, and says so ('switched').
 -- - One Garmin workout per thing sent (garmin_workouts): two devices sending the same session never
 --   leave two.
--- - Ride files are listed (garmin_files), so a daily sweep can delete those past their 30 days, and any
+-- - Ride files are listed (garmin_files), so an hourly sweep can delete those past their 30 days, and any
 --   of a rider no longer connected, wherever a push never came again (pg_cron, through pg_net, calling
---   the function's /sweep with the URL in Vault as 'garmin.sweep_url').
+--   the function's /sweep with the URL in Vault as 'garmin.sweep_url'; it answers at once and works after).
 -- - Garmin's rows sync as their own record kind (db:garminActivities): disconnecting marks those
 --   deleted, and takes down the rider's Garmin totals friends see.
 
@@ -47,24 +47,47 @@ create trigger garmin_pending_after_delete
   after delete on public.garmin_pending
   for each row execute function public.garmin_pending_after_delete();
 
--- Sign-ins over an hour old go (finished or not). Returns the parked tokens of those whose Garmin account nobody here
--- linked, so the function can tell Garmin to stop sending for it (the daily sweep calls this).
+-- Whether a Garmin account has a sign-in parked within the hour other than `p_state`: one about to be finished, whose
+-- tokens a DELETE of CrankHog's registration would take too.
+create function public.garmin_signing_in(p_garmin_user text, p_state text)
+returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.garmin_pending p
+     where p.garmin_user_id = p_garmin_user and p.state <> p_state and p.parked_at > now() - interval '1 hour'
+  );
+$$;
+
+-- Sign-ins over an hour old (the sweep calls this hourly). Those that never reached Garmin, and those whose Garmin account
+-- someone here linked, go now. The rest are handed back with their token, still good at an hour or two old, for the
+-- function to tell Garmin to stop sending for them first; garmin_drop_states then lets them go. One whose Garmin account
+-- has a newer sign-in under way waits for a later sweep.
 create function public.garmin_prune()
-returns table (access text)
+returns table (state text, access text)
 language plpgsql security definer set search_path = '' as $$
 begin
+  delete from public.garmin_pending p
+   where p.created_at < now() - interval '1 hour'
+     and (p.parked_at is null or exists (select 1 from public.garmin_links l where l.garmin_user_id = p.garmin_user_id));
   return query
-    select (select s.decrypted_secret from vault.decrypted_secrets s where s.name = 'garmin/pending/' || p.state || '/access')
+    select p.state, (select s.decrypted_secret from vault.decrypted_secrets s where s.name = 'garmin/pending/' || p.state || '/access')
       from public.garmin_pending p
      where p.created_at < now() - interval '1 hour' and p.parked_at is not null
-       and not exists (select 1 from public.garmin_links l where l.garmin_user_id = p.garmin_user_id);
-  delete from public.garmin_pending where created_at < now() - interval '1 hour';
+       and not public.garmin_signing_in(p.garmin_user_id, p.state);
 end $$;
 
--- A sign-in finished from another CrankHog account ('mismatch'): it goes, with its parked token and whether a CrankHog
--- account here has that Garmin account (if not, the function tells Garmin to stop sending for it).
+-- Sign-ins whose registration the function tried to delete: they go now, parked tokens and all.
+create function public.garmin_drop_states(p_states text[])
+returns void
+language sql security definer set search_path = '' as $$
+  delete from public.garmin_pending where state = any (p_states);
+$$;
+
+-- A sign-in finished from another CrankHog account ('mismatch'): it goes, with its parked token, whether a CrankHog
+-- account here has that Garmin account, and whether another sign-in of it is under way (either way, the function leaves
+-- CrankHog's registration at Garmin alone).
 create function public.garmin_drop_pending(p_claim_hash text)
-returns table (access text, linked boolean)
+returns table (access text, linked boolean, busy boolean)
 language plpgsql security definer set search_path = '' as $$
 declare
   p public.garmin_pending%rowtype;
@@ -75,6 +98,7 @@ begin
   end if;
   access := (select s.decrypted_secret from vault.decrypted_secrets s where s.name = 'garmin/pending/' || p.state || '/access');
   linked := exists (select 1 from public.garmin_links l where l.garmin_user_id = p.garmin_user_id);
+  busy := public.garmin_signing_in(p.garmin_user_id, p.state);
   delete from public.garmin_pending where state = p.state;
   return next;
 end $$;
@@ -89,7 +113,8 @@ language plpgsql security definer set search_path = '' as $$
 begin
   -- old unfinished ones that never reached Garmin go here; parked ones wait for the sweep, which tells Garmin
   delete from public.garmin_pending where created_at < now() - interval '1 hour' and parked_at is null;
-  if (select count(*) from public.garmin_pending where user_id = p_user) >= 10 then
+  -- ten in the last hour, not ten waiting: abandoned ones the sweep hasn't got to never lock a rider out
+  if (select count(*) from public.garmin_pending where user_id = p_user and created_at > now() - interval '1 hour') >= 10 then
     return 'too-many';
   end if;
   insert into public.garmin_pending (state, user_id, verifier, ret_port) values (p_state, p_user, p_verifier, p_port);
@@ -192,7 +217,7 @@ drop function public.garmin_link(uuid, text, text[], text, text, timestamptz, ti
 alter table public.garmin_links
   add column refresh_lock_until timestamptz,
   add column refresh_lock_owner text,
-  -- Garmin couldn't be asked about a deregistration or permission change: the daily sweep asks again
+  -- Garmin couldn't be asked about a deregistration or permission change: the hourly sweep asks again
   add column check_due_at timestamptz;
 
 -- The rider's refresh to do, for up to `p_seconds`, as `p_owner`: false while another call holds it.
@@ -463,7 +488,7 @@ begin
   delete from public.garmin_links where user_id = p_user;
 end $$;
 
--- The daily sweep ------------------------------------------------------------------------------------
+-- The hourly sweep ------------------------------------------------------------------------------------
 
 -- Calls the function's sweep: `garmin.sweep_url` in Vault is its URL with the webhook secret
 -- (<project>/functions/v1/garmin-oauth/sweep/<GARMIN_WEBHOOK_SECRET>). Nothing until that's set.
@@ -484,7 +509,8 @@ end $$;
 
 create extension if not exists pg_cron;
 
-select cron.schedule('garmin-sweep', '17 4 * * *', $$select public.garmin_sweep_call()$$);
+-- hourly: abandoned sign-ins' tokens are still good when their registration is deleted, and checks come round soon
+select cron.schedule('garmin-sweep', '17 * * * *', $$select public.garmin_sweep_call()$$);
 
 -- Grants ---------------------------------------------------------------------------------------------
 
@@ -495,6 +521,8 @@ revoke execute on function public.garmin_take(text) from public, anon, authentic
 revoke execute on function public.garmin_park(text, text, text[], text, text, text, timestamptz, timestamptz) from public, anon, authenticated;
 revoke execute on function public.garmin_finish(uuid, text) from public, anon, authenticated;
 revoke execute on function public.garmin_drop_pending(text) from public, anon, authenticated;
+revoke execute on function public.garmin_signing_in(text, text) from public, anon, authenticated;
+revoke execute on function public.garmin_drop_states(text[]) from public, anon, authenticated;
 revoke execute on function public.garmin_lock_refresh(uuid, integer, text) from public, anon, authenticated;
 revoke execute on function public.garmin_unlock_refresh(uuid, text) from public, anon, authenticated;
 revoke execute on function public.garmin_mark_check(text) from public, anon, authenticated;
@@ -520,6 +548,7 @@ grant execute on function public.garmin_take(text) to service_role;
 grant execute on function public.garmin_park(text, text, text[], text, text, text, timestamptz, timestamptz) to service_role;
 grant execute on function public.garmin_finish(uuid, text) to service_role;
 grant execute on function public.garmin_drop_pending(text) to service_role;
+grant execute on function public.garmin_drop_states(text[]) to service_role;
 grant execute on function public.garmin_lock_refresh(uuid, integer, text) to service_role;
 grant execute on function public.garmin_unlock_refresh(uuid, text) to service_role;
 grant execute on function public.garmin_mark_check(text) to service_role;

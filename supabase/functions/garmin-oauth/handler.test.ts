@@ -191,6 +191,11 @@ describe('finish', () => {
     }
     expect(await run(false)).toEqual([['DELETE', urls.registration]])
     expect(await run(true)).toEqual([])
+    // nor while another sign-in of that Garmin account is under way: a DELETE would take its tokens too
+    const { db } = fakeDb({ garmin_finish: 'mismatch', garmin_drop_pending: [{ access: 'parked', linked: false, busy: true }] })
+    const g = fakeGarmin(() => new Response(null, { status: 204 }))
+    await handle(post({ op: 'finish', claim: 'ABCDEFGHJK' }), { app, db, urls, fetch: g.fetchImpl })
+    expect(g.calls).toEqual([])
   })
 
   it('says why it didn’t: another account started it, the Garmin account is someone else’s, or it ran out', async () => {
@@ -364,7 +369,7 @@ describe('webhook', () => {
     const { db, calls } = fakeDb({ ...known, garmin_tokens: [{ garmin_user_id: 'g-user-1', access: 'a', refresh: 'r', access_expires_at: new Date(Date.now() + 3_600_000).toISOString(), refresh_expires_at: null }] })
     await handle(push({ deregistrations: [{ userId: 'g-user-1' }] }), { app, db, fetch: fakeGarmin(() => new Response('', { status: 503 })).fetchImpl })
     expect(calls.map((c) => c.fn)).not.toContain('garmin_deregister')
-    // and marks it, so the daily sweep asks again (a real deregistration brings no second push)
+    // and marks it, so the hourly sweep asks again (a real deregistration brings no second push)
     expect(calls.find((c) => c.fn === 'garmin_mark_check')!.args).toEqual({ p_garmin_user: 'g-user-1' })
   })
 
@@ -472,6 +477,19 @@ describe('workouts to Garmin', () => {
     expect((await handle(post({ op: 'sendWorkout', workout: { name: 'x' }, date: '2026-12-20' }), { app, db, urls, fetch: g.fetchImpl })).status).toBe(400)
     expect((await handle(post({ op: 'sendWorkout', workout, date: 'tomorrow' }), { app, db, urls, fetch: g.fetchImpl })).status).toBe(400)
     expect(g.calls).toEqual([])
+  })
+
+  // the review: a retried removal deleted the multisport sent again under the same key since
+  it('removes that workout alone when no key is named, leaving the key’s record (a newer copy) as it is', async () => {
+    const { db, calls } = fakeDb({ garmin_tokens: tokenRow, garmin_workout_of: 77 })
+    const g = fakeGarmin(() => new Response(null, { status: 204 }))
+    await handle(post({ op: 'removeWorkout', workoutId: 41 }), { app, db, urls, fetch: g.fetchImpl, now: () => NOW })
+    expect(g.calls.map((c) => c.url)).toEqual([`${urls.workout}/41`])
+    expect(calls.map((c) => c.fn).filter((f) => /workout/.test(f))).toEqual([])
+    // with a key, it takes the key's turn, so a send under way isn't left behind
+    const k = fakeDb({ garmin_tokens: tokenRow, garmin_workout_of: 77, garmin_claim_workout: true })
+    await handle(post({ op: 'removeWorkout', workoutId: 41, key: 'e1' }), { app, db: k.db, urls, fetch: fakeGarmin(() => new Response(null, { status: 204 })).fetchImpl, now: () => NOW })
+    expect(k.calls.map((c) => c.fn).filter((f) => /workout/.test(f))).toEqual(['garmin_claim_workout', 'garmin_workout_of', 'garmin_set_workout', 'garmin_release_workout'])
   })
 
   it('removes a workout sent before, and counts one already gone as removed', async () => {
@@ -640,7 +658,7 @@ describe('ride files', () => {
   })
 })
 
-describe('the daily sweep', () => {
+describe('the hourly sweep', () => {
   const sweepReq = (secret = SWEEP) => new Request(`https://fn.test/garmin-oauth/sweep/${secret}`, { method: 'POST', body: '{}' })
   it('deletes the files due (past 30 days, or a rider no longer connected) and old sign-ins, at the secret URL only', async () => {
     const removed: string[][] = []
@@ -659,7 +677,7 @@ describe('the daily sweep', () => {
 
   it('tells Garmin to stop sending for sign-ins left unfinished, and asks again about riders it couldn’t reach', async () => {
     const row = [{ garmin_user_id: 'g1', access: 'a-ray', refresh: 'r', access_expires_at: new Date(Date.now() + 3_600_000).toISOString(), refresh_expires_at: null }]
-    const { db, calls } = fakeDb({ garmin_files_due: [], garmin_prune: [{ access: 'parked-1' }, { access: null }], garmin_checks_due: [{ garmin_user_id: 'g1', user_id: 'user-ray', permissions: ALL }], garmin_tokens: row })
+    const { db, calls } = fakeDb({ garmin_files_due: [], garmin_prune: [{ state: 'S1', access: 'parked-1' }, { state: 'S2', access: null }], garmin_checks_due: [{ garmin_user_id: 'g1', user_id: 'user-ray', permissions: ALL }], garmin_tokens: row })
     const g = fakeGarmin((c) => (c.url === urls.permissions ? Response.json({ permissions: ['ACTIVITY_EXPORT'] }) : new Response(null, { status: 204 })))
     const res = await handle(sweepReq(), { app, db, urls, fetch: g.fetchImpl })
     expect(await res.json()).toEqual({ removed: 0, checked: 1 })
@@ -668,5 +686,18 @@ describe('the daily sweep', () => {
       ['GET', urls.permissions, 'Bearer a-ray'],
     ])
     expect(calls.find((c) => c.fn === 'garmin_set_permissions')!.args).toEqual({ p_garmin_user: 'g1', p_permissions: ['ACTIVITY_EXPORT'] })
+    // the parked sign-ins (and their tokens) go only after Garmin was told
+    expect(calls.find((c) => c.fn === 'garmin_drop_states')!.args).toEqual({ p_states: ['S1', 'S2'] })
+    expect(calls.map((c) => c.fn).indexOf('garmin_drop_states')).toBeGreaterThan(calls.map((c) => c.fn).indexOf('garmin_prune'))
+  })
+
+  // the review: pg_net hangs up after 5 s, and a sweep cut short after the prune lost the parked tokens
+  it('answers at once and does the work after', async () => {
+    const { db, calls } = fakeDb({ garmin_files_due: [], garmin_prune: [], garmin_checks_due: [] })
+    const deferred: Promise<unknown>[] = []
+    const res = await handle(sweepReq(), { app, db, defer: (p) => deferred.push(p) })
+    expect(res.status).toBe(202)
+    await Promise.all(deferred)
+    expect(calls.map((c) => c.fn)).toEqual(['garmin_files_due', 'garmin_prune', 'garmin_checks_due'])
   })
 })

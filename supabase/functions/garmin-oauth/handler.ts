@@ -39,7 +39,7 @@
 //   dropped, GPS and all. A deregistration or permission change is never taken
 //   on its word: Garmin is asked for the rider's permissions with their own
 //   token, and only its answer (or its refusal of the token) counts.
-// - POST /sweep/<GARMIN_WEBHOOK_SECRET>, called daily by pg_cron: ride files past
+// - POST /sweep/<GARMIN_SWEEP_SECRET>, called hourly by pg_cron (answered at once, the work after): ride files past
 //   their 30 days, or a rider's no longer connected, go, and old sign-ins.
 //
 // Plain web APIs only (Request, Response, fetch, crypto), so the tests run it
@@ -56,7 +56,7 @@ export interface GarminApp {
   doneUrl: string
   /** The last part of the webhook's URL, at least 32 characters; without it Garmin's pushes aren't taken. */
   webhookSecret?: string | null
-  /** The last part of the daily sweep's URL (a secret of its own, so the one Garmin holds can't run it); without it, no sweep. */
+  /** The last part of the hourly sweep's URL (a secret of its own, so the one Garmin holds can't run it); without it, no sweep. */
   sweepSecret?: string | null
 }
 
@@ -228,11 +228,16 @@ async function sendWorkout(user: string, body: { workout?: unknown; date?: unkno
   }
 }
 
-/** Takes the key's send for this call, waiting up to ten seconds for another's to finish. */
+/** One Garmin call of a send or removal: well inside the key's claim, which lasts CLAIM_SECONDS (four calls at most). */
+const GARMIN_CALL_MS = 15_000
+const CLAIM_SECONDS = 90
+const timed = (init: RequestInit): RequestInit => ({ ...init, signal: AbortSignal.timeout(GARMIN_CALL_MS) })
+
+/** Takes the key's send (or removal) for this call, waiting up to ten seconds for another's to finish. */
 async function claimKey(user: string, key: string, sender: string, deps: Deps): Promise<boolean> {
   const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)))
   for (let i = 0; i < 20; i++) {
-    if (await deps.db.rpc<boolean>('garmin_claim_workout', { p_user: user, p_key: key, p_sender: sender, p_seconds: 60 })) return true
+    if (await deps.db.rpc<boolean>('garmin_claim_workout', { p_user: user, p_key: key, p_sender: sender, p_seconds: CLAIM_SECONDS })) return true
     await sleep(500)
   }
   return false
@@ -247,22 +252,22 @@ async function sendClaimed(user: string, key: string | null, workout: Record<str
   const before = new Set([replace, mapped === null ? null : Number(mapped)].filter(isId))
   // Garmin fills in its own ids and estimates
   const clean = Object.fromEntries(Object.entries(workout).filter(([k]) => k !== 'workoutId' && k !== 'ownerId'))
-  const made = await f(urls.workoutCreate, { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: JSON.stringify(clean) })
+  const made = await f(urls.workoutCreate, timed({ method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: JSON.stringify(clean) }))
   if (!made.ok) return garminRefused(made)
   const workoutId = ((await made.json()) as { workoutId?: unknown }).workoutId
   if (!isId(workoutId)) return json(502, { message: 'Garmin didn’t say which workout it made' })
-  const placed = await f(urls.schedule, { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: JSON.stringify({ workoutId, date }) })
+  const placed = await f(urls.schedule, timed({ method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: JSON.stringify({ workoutId, date }) }))
   if (!placed.ok) {
     // a workout off the calendar is no use to the rider, and the next try would leave another: it goes (the copy before
     // stays, mapped as it was)
-    await f(`${urls.workout}/${workoutId}`, { method: 'DELETE', headers: auth }).catch(() => undefined)
+    await f(`${urls.workout}/${workoutId}`, timed({ method: 'DELETE', headers: auth })).catch(() => undefined)
     return garminRefused(placed)
   }
   if (key) await db.rpc('garmin_set_workout', { p_user: user, p_key: key, p_workout: workoutId })
   for (const id of before) {
     if (id === workoutId) continue
     // gone already is gone; one Garmin keeps refusing to delete stays there, the new copy in its place on the calendar
-    await f(`${urls.workout}/${id}`, { method: 'DELETE', headers: auth }).catch(() => undefined)
+    await f(`${urls.workout}/${id}`, timed({ method: 'DELETE', headers: auth })).catch(() => undefined)
   }
   const scheduleId = await placed
     .json()
@@ -277,15 +282,24 @@ async function removeWorkout(user: string, body: { workoutId?: unknown; key?: un
   if (!isId(body.workoutId)) return json(400, { message: 'Bad request' })
   const token = await trainingToken(user, deps)
   if (typeof token !== 'string') return token
+  // with a key: everything kept for it goes (another device may have sent it since), taking the key's turn so a send
+  // under way isn't left behind. Without one (a retry of a removal that failed): that workout alone, and the key's
+  // record, which may be a newer copy sent since, is left as it is
   const key = keyOf(body.key)
-  const mapped = key ? await db.rpc<number | string | null>('garmin_workout_of', { p_user: user, p_key: key }) : null
-  for (const id of new Set([body.workoutId, mapped === null ? null : Number(mapped)].filter(isId))) {
-    const res = await f(`${urls.workout}/${id}`, { method: 'DELETE', headers: { authorization: `Bearer ${token}` } })
-    // gone already (deleted in Garmin Connect) is gone
-    if (!res.ok && res.status !== 404) return garminRefused(res)
+  const sender = randomToken(12)
+  if (key && !(await claimKey(user, key, sender, deps))) return json(409, { message: 'That session is being sent to Garmin just now: try again in a moment' })
+  try {
+    const mapped = key ? await db.rpc<number | string | null>('garmin_workout_of', { p_user: user, p_key: key }) : null
+    for (const id of new Set([body.workoutId, mapped === null ? null : Number(mapped)].filter(isId))) {
+      const res = await f(`${urls.workout}/${id}`, timed({ method: 'DELETE', headers: { authorization: `Bearer ${token}` } }))
+      // gone already (deleted in Garmin Connect) is gone
+      if (!res.ok && res.status !== 404) return garminRefused(res)
+    }
+    if (key) await db.rpc('garmin_set_workout', { p_user: user, p_key: key, p_workout: null })
+    return json(200, { removed: true })
+  } finally {
+    if (key) await db.rpc('garmin_release_workout', { p_user: user, p_key: key, p_sender: sender }).catch(() => undefined)
   }
-  if (key) await db.rpc('garmin_set_workout', { p_user: user, p_key: key, p_workout: null })
-  return json(200, { removed: true })
 }
 
 async function sendCourse(user: string, body: { course?: unknown; replace?: unknown }, deps: Deps): Promise<Response> {
@@ -359,9 +373,10 @@ async function finish(user: string, claim: unknown, deps: Deps): Promise<Respons
   if (status === 'mismatch') {
     // the sign-in is dropped; unless a CrankHog account here has that Garmin account (never on 'taken'), Garmin stops
     // sending for it
-    const dropped = await deps.db.rpc<{ access: string | null; linked: boolean }[]>('garmin_drop_pending', { p_claim_hash: await sha256Hex(code) })
+    const dropped = await deps.db.rpc<{ access: string | null; linked: boolean; busy: boolean }[]>('garmin_drop_pending', { p_claim_hash: await sha256Hex(code) })
     const d = dropped?.[0]
-    if (d?.access && !d.linked) await deregisterParked(d.access, deps).catch(() => undefined)
+    // never for a Garmin account someone here has, or one with another sign-in under way (a DELETE takes every token)
+    if (d?.access && !d.linked && !d.busy) await deregisterParked(d.access, deps).catch(() => undefined)
     return json(403, { message: 'This Garmin sign-in was started from another CrankHog account, so it wasn’t connected here. Connect from your own Settings → Connections' })
   }
   return json(410, { message: 'That sign-in has run out: connect Garmin Connect again' })
@@ -649,7 +664,7 @@ async function askGarmin(garminUser: string, link: Link, deps: Deps): Promise<vo
     await db.rpc('garmin_deregister', { p_garmin_user: garminUser })
     await dropRideFiles(link.userId, deps)
   }
-  // no answer from Garmin: a real deregistration brings no second push, so the daily sweep asks again until one comes
+  // no answer from Garmin: a real deregistration brings no second push, so the hourly sweep asks again until one comes
   const later = async (): Promise<void> => void (await db.rpc('garmin_mark_check', { p_garmin_user: garminUser }))
   if (access === false) return gone()
   if (access === null) return later()
@@ -790,7 +805,7 @@ async function keepRideFiles(garminUser: string, link: Link, fs: readonly Record
       return
     }
   }
-  // the rider's files past their days go now; the daily sweep catches the rest
+  // the rider's files past their days go now; the hourly sweep catches the rest
   const cutoff = (deps.now ?? Date.now)() - RIDE_FILE_DAYS * 86_400_000
   const old = (await files.list(filesOf(link.userId))).filter((x) => x.createdAt < cutoff).map((x) => `${filesOf(link.userId)}${x.name}`)
   if (old.length > 0) {
@@ -846,26 +861,38 @@ async function dropRideFiles(uid: string, deps: Deps): Promise<void> {
   }
 }
 
-/** The daily sweep (pg_cron): ride files due to go (past 30 days, or a rider's no longer connected), and old sign-ins. */
+/** The hourly sweep (pg_cron): ride files due to go (past 30 days, or a rider's no longer connected), and old sign-ins. */
 async function sweep(given: string, deps: Deps): Promise<Response> {
-  const { app, db, files } = deps
+  const { app } = deps
   if (!app?.sweepSecret || !sameSecret(given, app.sweepSecret)) return json(404, { message: 'Not found' })
-  try {
+  // pg_net hangs up after a few seconds: the sweep answers at once and does its work after (EdgeRuntime.waitUntil)
+  const work = runSweep(deps)
+  if (deps.defer) {
+    deps.defer(work.catch(() => undefined))
+    return json(202, { started: true })
+  }
+  const done = await work.catch(() => null)
+  return done ? json(200, done) : json(502, { message: 'The database or Storage didn’t answer' })
+}
+
+async function runSweep(deps: Deps): Promise<{ removed: number; checked: number }> {
+  const { db, files } = deps
+  {
     const due = await db.rpc<{ path: string }[]>('garmin_files_due', { p_limit: 500 })
     const paths = (due ?? []).map((d) => d.path).filter((x) => /^[0-9a-f-]{36}\/garmin\/[0-9A-Za-z_-]{1,40}\.fit$/.test(x))
     if (paths.length > 0 && files) {
       await files.remove(paths)
       await db.rpc('garmin_files_gone', { p_paths: paths })
     }
-    // sign-ins left unfinished: CrankHog stops being registered for a Garmin account nobody here linked
-    const dropped = await db.rpc<{ access: string | null }[]>('garmin_prune', {})
+    // sign-ins left unfinished (an hour or more): CrankHog stops being registered for a Garmin account nobody here
+    // linked, and only once that's been tried do the parked tokens go (the sweep runs hourly, so they're still good)
+    const dropped = await db.rpc<{ state: string; access: string | null }[]>('garmin_prune', {})
     for (const d of dropped ?? []) if (d.access) await deregisterParked(d.access, deps).catch(() => undefined)
+    if ((dropped ?? []).length > 0) await db.rpc('garmin_drop_states', { p_states: dropped.map((d) => d.state) })
     // deregistrations and permission changes Garmin couldn't be asked about at the time
     const due2 = await db.rpc<{ garmin_user_id: string; user_id: string; permissions: string[] | null }[]>('garmin_checks_due', { p_limit: 50 })
     for (const c of due2 ?? []) await askGarmin(c.garmin_user_id, { userId: c.user_id, permissions: c.permissions ?? [] }, deps).catch(() => undefined)
-    return json(200, { removed: files ? paths.length : 0, checked: (due2 ?? []).length })
-  } catch {
-    return json(502, { message: 'The database or Storage didn’t answer' })
+    return { removed: files ? paths.length : 0, checked: (due2 ?? []).length }
   }
 }
 

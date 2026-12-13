@@ -7,11 +7,11 @@
 //   GARMIN_CLIENT_ID, GARMIN_CLIENT_SECRET (Garmin's developer portal, the CrankHog app)
 //   GARMIN_WEBHOOK_SECRET: 32 or more random characters, the last part of the webhook's URL; without it Garmin's
 //   pushes aren't taken
-//   GARMIN_SWEEP_SECRET: another 32 or more, the last part of the daily sweep's URL (never the webhook's)
+//   GARMIN_SWEEP_SECRET: another 32 or more, the last part of the hourly sweep's URL (never the webhook's)
 //   optional: GARMIN_REDIRECT_URI (default <project>/functions/v1/garmin-oauth/callback, which must match the
 //   portal's OAuth redirect URL), GARMIN_DONE_URL (default https://crankhog.app/garmin/)
 // In Garmin's API Tools (apis.garmin.com/tools/endpoints), every push this uses points at
-// <project>/functions/v1/garmin-oauth/webhook/<GARMIN_WEBHOOK_SECRET>. The daily sweep (pg_cron, migration
+// <project>/functions/v1/garmin-oauth/webhook/<GARMIN_WEBHOOK_SECRET>. The hourly sweep (pg_cron, migration
 // *_garmin_fixes.sql) calls <project>/functions/v1/garmin-oauth/sweep/<GARMIN_SWEEP_SECRET>, kept in
 // Vault as 'garmin.sweep_url'. Setup notes: docs/CLOUD.md, "Garmin Connect".
 import { handle, type Db, type FileStore } from './handler.ts'
