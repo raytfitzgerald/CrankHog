@@ -536,6 +536,21 @@ begin
     on conflict (crew_id, ref) do nothing;
 end $$;
 
+/**
+ * Takes a crew's row for share without ever waiting on it: 'held', 'busy' while something else holds it (a crew being
+ * deleted, whose triggers then want riders' locks the caller already holds: waiting would be a deadlock the deletion
+ * could lose), or 'gone'. Every lock on a crew's row in this file goes through here.
+ */
+create or replace function public.hogbucks_bets_crew_take(p_crew uuid) returns text
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  perform 1 from public.crews c where c.id = p_crew for share skip locked;
+  if found then
+    return 'held';
+  end if;
+  return case when exists (select 1 from public.crews c where c.id = p_crew) then 'busy' else 'gone' end;
+end $$;
+
 /** A missed stake: into the crew's pot when it has one still, otherwise to the Big Hog. */
 create or replace function public.hogbucks_missed(p_crew uuid, p_amount integer, p_user uuid, p_ref text, p_detail jsonb) returns void
 language plpgsql security definer set search_path = '' as $$
@@ -544,7 +559,7 @@ begin
     return;
   end if;
   -- the caller took the crew's row before the bet's (settle does); a crew being deleted right now is skipped, not waited on
-  if p_crew is not null and exists (select 1 from public.crews c where c.id = p_crew for share skip locked) then
+  if p_crew is not null and public.hogbucks_bets_crew_take(p_crew) = 'held' then
     perform public.hogbucks_pot_add(p_crew, 'missed', p_amount, p_user, p_ref, p_detail);
   else
     -- the stake already left the piggy bank as it was held: only the Big Hog's total grows, once per ref
@@ -926,10 +941,10 @@ begin
   -- every rider's lock, least uid first, then the bet's row, as entering and cancelling take them
   select coalesce(array_agg(x.user_id), '{}') into riders from public.hogbucks_bet_riders x where x.bet_id = p_bet;
   perform public.hogbucks_lock(riders || b.owner);
-  -- the crew's row before the bet's, the order a crew going takes them in; the bet's row skipped while something else
-  -- (a deletion's trigger, another settle) holds it: 'busy', and the next ask settles it
-  if b.crew_id is not null then
-    perform 1 from public.crews c where c.id = b.crew_id for share;
+  -- the crew's row before the bet's, the order a crew going takes them in, each skipped while something else (a
+  -- deletion and its triggers, another settle) holds it: 'busy', and the next ask settles it
+  if b.crew_id is not null and public.hogbucks_bets_crew_take(b.crew_id) = 'busy' then
+    return 'busy';
   end if;
   select * into b from public.hogbucks_bets x where x.id = p_bet for update skip locked;
   if not found then
@@ -1241,11 +1256,15 @@ begin
     raise exception 'That crew isn''t there any more.' using errcode = 'P0001';
   end if;
   perform public.hogbucks_lock(array[me]);
-  -- the crew's row held: dues never land on a crew deleted meanwhile
-  perform 1 from public.crews c where c.id = p_crew for share;
-  if not found then
-    raise exception 'That crew isn''t there any more.' using errcode = 'P0001';
-  end if;
+  -- the crew's row held: dues never land on a crew deleted meanwhile, and never wait on one being deleted
+  case public.hogbucks_bets_crew_take(p_crew)
+    when 'gone' then
+      raise exception 'That crew isn''t there any more.' using errcode = 'P0001';
+    when 'busy' then
+      raise exception 'That crew is busy right now. Try again in a moment.' using errcode = 'P0001';
+    else
+      null;
+  end case;
   if not exists (select 1 from public.hogbucks_ledger l where l.user_id = me and l.ref = v_ref) then
     -- held as a stake is, and the crew's for good
     perform public.hogbucks_hold(me, p_amount, v_ref, jsonb_build_object('crew', p_crew), true, null, 'dues');
@@ -2188,6 +2207,7 @@ revoke execute on function public.hogbucks_hog_profit(integer, integer) from pub
 revoke execute on function public.hogbucks_pay_back(uuid, integer, text, jsonb) from public, anon, authenticated;
 revoke execute on function public.hogbucks_pay_win(uuid, integer, text, jsonb) from public, anon, authenticated;
 revoke execute on function public.hogbucks_missed(uuid, integer, uuid, text, jsonb) from public, anon, authenticated;
+revoke execute on function public.hogbucks_bets_crew_take(uuid) from public, anon, authenticated;
 revoke execute on function public.hogbucks_pot_add(uuid, text, integer, uuid, text, jsonb) from public, anon, authenticated;
 revoke execute on function public.hogbucks_pot_balance(uuid) from public, anon, authenticated;
 revoke execute on function public.hogbucks_workout_of(text) from public, anon, authenticated;

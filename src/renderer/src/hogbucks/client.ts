@@ -5,6 +5,7 @@ import type { Flair } from '@core/hogbucks/flair'
 import type { DareMode } from '@core/hogbucks/tray'
 import type { BetMetric, MyBets } from '@core/hogbucks/bets'
 import type { BigHog } from '@core/hogbucks/big-hog'
+import type { BigHogUnlock } from '@core/hogbucks/big-hog-unlocks'
 import type { CrewHogbucks } from '@core/hogbucks/crew-pot'
 import type { MyHype } from '@core/hogbucks/hype'
 import type { RaceFinish } from '@core/hogbucks/race-finish'
@@ -67,6 +68,7 @@ export const hogbucksCloud = {
   settle: (bet: string) => call<string>({ op: 'hogbucksSettle', bet }),
   setHouse: (on: boolean) => call<void>({ op: 'hogbucksSetHouse', on }),
   bigHog: () => call<BigHog>({ op: 'hogbucksBigHog' }),
+  bigHogUnlocks: () => call<{ unlocks: BigHogUnlock[]; total: number }>({ op: 'hogbucksBigHogUnlocks' }),
   feedBigHog: (amount: number, key: string) => call<{ balance: number; total: number }>({ op: 'hogbucksFeedBigHog', amount, key }),
   crew: (crew: string) => call<CrewHogbucks>({ op: 'hogbucksCrew', crew }),
   crewDues: (crew: string, amount: number, key: string) => call<{ pot: number; balance: number }>({ op: 'hogbucksCrewDues', crew, amount, key }),

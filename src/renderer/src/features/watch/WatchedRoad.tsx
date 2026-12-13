@@ -34,6 +34,7 @@ import { PhotoHeadOverlay, wantsPhotoHead } from '../../wardrobe/photo-head'
 import { SkySpotContext, type SkySpot } from '../../hogbucks/sky-spot'
 import { setSpot } from '../pixel-road/use-pixel-loop'
 import { waveStyleOf } from '../../hogbucks/flair'
+import { statueOn } from '../../hogbucks/big-hog-unlocks'
 
 // A friend's ride on the Pixel Road, on the Watch page: their world (the same
 // seed their screen draws), their kit, their cadence, the grade they're on,
@@ -187,6 +188,8 @@ export function WatchedRoad({ look, onLayout, spot: given = null }: { look: Look
           billboards: { set: 'tame', onTheClock: false },
           // their wave in their style from the shop, as the database has it for a friend (friends_now), never their app's word
           moments: moments.length > 0 ? { list: moments, now: clock, still: reduced, seenAt, waveStyle: waveStyleOf(watchViewStore.getState().rider), cadence: tick.c } : null,
+          // everyone's road has the golden statue once the Big Hog is big enough
+          statue: statueOn(),
         },
         caches,
       )

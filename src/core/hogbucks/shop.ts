@@ -156,7 +156,7 @@ export const SHOP: readonly ShopItem[] = [
   // silly
   S('silly', 'burn', 'The burn pile', null, 'burn', 'Set Hogbucks on fire for nothing.', { ready: true }),
   // fed through hogbucks_big_hog_feed (core/hogbucks/big-hog.ts), never bought
-  S('silly', 'big-hog', 'Feed the Big Hog', null, 'burn', 'The whole community feeds one giant hog, any amount. It grows with everything everyone gives it.', { ready: true }),
+  S('silly', 'big-hog', 'Feed the Big Hog', null, 'burn', 'The whole community feeds one giant hog, any amount. It grows with everything everyone gives it, and big enough, everyone unlocks something.', { ready: true }),
   // the silly shelf: what friends see is shown only while it's owned (supabase/migrations/*_hogbucks_shop_silly.sql)
   S('silly', 'well', 'Wishing well', 25, 'use', 'Toss in a coin and your coach reads you a fortune.', { ready: true }),
   S('silly', 'star', 'Name a star', 15_000, 'keep', 'A star with your name in the Pixel Road’s night sky, for you and your friends.', { ready: true }),

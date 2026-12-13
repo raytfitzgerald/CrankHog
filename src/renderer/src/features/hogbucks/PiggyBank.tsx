@@ -5,6 +5,7 @@ import type { LedgerRow } from '@cloud/hogbucks'
 import { hogState, utcDay } from '@core/hogbucks/hungry'
 import { refWorkout } from '@core/hogbucks/plan'
 import { shopItem } from '@core/hogbucks/shop'
+import { hogDayDouble, hogDayNow } from '@core/hogbucks/big-hog-unlocks'
 import { HYPE_ITEM } from '@core/hogbucks/hype'
 import { SHAVE_ITEM, trayItem } from '@core/hogbucks/tray'
 import { isLineItem, itemName } from '@core/hogbucks/dares'
@@ -20,6 +21,7 @@ import { db } from '../../db/db'
 import { moreLedger } from '../../hogbucks/earn-pass'
 import { refreshHogbucks } from '../../hogbucks/runtime'
 import { useHogbucks } from '../../hogbucks/store'
+import { useUnlocks } from '../../hogbucks/big-hog-unlocks'
 import { seenMax, SEEN_KEY, type SeenMax } from '../../hogbucks/zone-inputs'
 import { patchSettings, settingsStore, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
@@ -92,6 +94,9 @@ function Note({ children }: { children: React.ReactNode }) {
 function Header() {
   const me = useHogbucks((s) => s.me)!
   const next = nextRank(me.earned)
+  const unlocks = useUnlocks((s) => s.unlocks)
+  const now = useNow(60_000)
+  const hogDay = hogDayNow(unlocks, now)
   return (
     <Card>
       <CardBody className="grid gap-5 py-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center">
@@ -104,6 +109,11 @@ function Header() {
           {me.owed > 0 && (
             <div className="mt-1 text-sm text-ink-dim" data-testid="hogbucks-owed">
               You owe {hogbucks(me.owed)} from a deleted workout. Your next workouts pay it off before anything reaches the piggy bank.
+            </div>
+          )}
+          {hogDay && (
+            <div className="mt-1 text-sm font-semibold text-accent" data-testid="hogbucks-hog-day">
+              Hog Day: the Big Hog grew, so hog of the week, a crew race finish and the FTP jackpot pay double this weekend (UTC).
             </div>
           )}
         </div>
@@ -295,7 +305,7 @@ function rowWords(r: LedgerRow, names: Map<string, string>, friends: Map<string,
       return 'Paying back a deleted workout'
     case 'ftp': {
       const d = r.detail as { from?: number; to?: number } | null
-      return d?.from && d.to ? `FTP jackpot · ${d.from} W to ${d.to} W` : 'FTP jackpot'
+      return hogDayDouble(r.detail, d?.from && d.to ? `FTP jackpot · ${d.from} W to ${d.to} W` : 'FTP jackpot')
     }
     case 'hungry':
       return 'The hungry hog ate'
@@ -353,8 +363,11 @@ function rowWords(r: LedgerRow, names: Map<string, string>, friends: Map<string,
       return r.detail?.house === true ? (bets ? 'The house hog’s cut, to the Big Hog' : 'To the Big Hog') : 'Fed the Big Hog'
     case 'dues':
       return 'Chipped into the crew pot'
-    case 'side':
-      return r.ref.startsWith('hogweek:') ? 'Hog of the week' : r.ref.startsWith('race:') ? `Finished ${typeof r.detail?.name === 'string' ? r.detail.name : 'the crew race'}` : 'A bonus'
+    case 'side': {
+      // a Hog Day double's ref is `hogday:` + the first payment's
+      const ref = r.ref.replace(/^hogday:/, '')
+      return hogDayDouble(r.detail, ref.startsWith('hogweek:') ? 'Hog of the week' : ref.startsWith('race:') ? `Finished ${typeof r.detail?.name === 'string' ? r.detail.name : 'the crew race'}` : 'A bonus')
+    }
   }
 }
 

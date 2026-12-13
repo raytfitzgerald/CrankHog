@@ -7,7 +7,7 @@ import { drawExtras, Pen, wearsExtras } from './extras'
 import { renderFrame, type FrameShown, type SceneInput } from './frame'
 import { LANE, pixelLayout, ROAD_BASE } from './layout'
 import { gestureFrame, PEEL_AHEAD_PX } from './moments'
-import { blockColours, BOTTLE, COIN, CONFETTI, COW_LOOKS, COWBELL_TURNS, DISCO, discoBall, HEART, PEEL_FLAT, PEN, TICK } from './props'
+import { blockColours, BOTTLE, COIN, CONFETTI, COW_LOOKS, COWBELL_TURNS, DISCO, discoBall, HEART, PEEL_FLAT, PEN, TICK, TRAIN_ENGINE, TRAIN_WAGON } from './props'
 import { COLLECTOR_COLOURS, DARE_BLOCKS, LEAVES, PILLION_WAVE } from './dare-props'
 import { hslOf } from './colour-rules'
 import { BRAND } from './palettes'
@@ -69,6 +69,7 @@ const plain = draw(scene(null)).px
 const BUSY: Partial<Record<MomentKind, number>> = {
   bottle: 1_900,
   tip: 1_500,
+  hype: 2_800,
   compliment: 2_000,
   cowbell: 1_000,
   confetti: 600,
@@ -323,7 +324,7 @@ describe('the props’ colours', () => {
     return s > 0.25 && l > 0.55 && (h >= 300 || h <= 15)
   }
   it('has nothing pink: Sir Loin is the only pink thing on the road', () => {
-    const blocks = [BOTTLE, PEEL_FLAT, HEART, TICK, PEN, COW_LOOKS.left, COW_LOOKS.right, discoBall(5, 0, false), ...COIN, ...COWBELL_TURNS, ...DARE_BLOCKS]
+    const blocks = [BOTTLE, PEEL_FLAT, HEART, TICK, PEN, COW_LOOKS.left, COW_LOOKS.right, discoBall(5, 0, false), ...COIN, ...COWBELL_TURNS, ...DARE_BLOCKS, ...TRAIN_ENGINE.left, ...TRAIN_ENGINE.right, TRAIN_WAGON.left, TRAIN_WAGON.right]
     for (const b of blocks) for (const c of blockColours(b)) expect(pink(c), `#${c.toString(16)}`).toBe(false)
     for (const c of [...DISCO, ...CONFETTI, ...LEAVES]) expect(pink(hex(c)), c).toBe(false)
   })

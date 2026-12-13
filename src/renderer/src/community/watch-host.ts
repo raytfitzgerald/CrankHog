@@ -322,7 +322,7 @@ function gift(s: { id: string; from: string; item: string; amount: number; pot?:
   if (s.item === HYPE_ITEM) {
     played.add(s.id)
     sound('coins')
-    watchHostStore.setState(withMoment(watchHostStore.getState(), { id: s.id, kind: 'tip', from: s.from, at: now, amount: s.amount }, now))
+    watchHostStore.setState(withMoment(watchHostStore.getState(), { id: s.id, kind: 'hype', from: s.from, at: now, amount: s.amount }, now))
     const who = nameOf(s.from)
     // the pot as the database summed it, from the room's message, kept for the hello a later watcher gets
     const ride = rideStore.getState().rideId

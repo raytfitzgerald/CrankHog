@@ -148,6 +148,33 @@ export const CONFETTI: readonly string[] = ['#f2c230', '#77c3ff', '#5fd17a', '#f
 /** A marker pen, tip down and leaning: the cap end up, the green band, the black tip. */
 export const PEN: Block = bake(['....kk', '...kkk', '..www.', '..www.', '.wgw..', '.www..', 'www...', 'kk....', 'k.....'], { k: INK.ink, w: INK.white, g: '#2f9d57' })
 
+/**
+ * The hype train (core/hogbucks/hype.ts): a little engine, dark iron with gold bands and a gold cowcatcher, its cab
+ * window lit, and wagons heaped with coins behind it. Facing left (the way it usually runs, from a cloud at the top
+ * right down to the rider) and mirrored for the right; two frames of the engine's wheels, the hubs a quarter turn on.
+ */
+const TRAIN_PAL = { k: '#2a2f3c', d: '#5a6070', y: INK.gold, w: INK.goldLight, e: INK.goldEdge, o: INK.ink, h: INK.goldEdge }
+const ENGINE_ROWS = (hubs: 0 | 1): string[] => [
+  '.....kk.......',
+  '.....kk..kkkk.',
+  '....kkkk.kwwk.',
+  '.yyyyyyyykwwk.',
+  'ddddyddddykkkk',
+  'ddddyddddykkkk',
+  'eyyyyyyyyyyyyy',
+  hubs ? '.oho..oho..oho' : '.ooh..ooh..ooh',
+  '..o....o....o.',
+]
+const WAGON_ROWS = ['..yywyy...', '.yyyyyyyy.', 'kkkkkkkkkk', 'kddddddddk', 'kkkkkkkkkk', '.oho..oho.', '..o....o..']
+const mirror = (rows: readonly string[]): string[] => rows.map((r) => [...r].reverse().join(''))
+export const TRAIN_ENGINE: { readonly left: readonly Block[]; readonly right: readonly Block[] } = {
+  left: [bake(ENGINE_ROWS(0), TRAIN_PAL), bake(ENGINE_ROWS(1), TRAIN_PAL)],
+  right: [bake(mirror(ENGINE_ROWS(0)), TRAIN_PAL), bake(mirror(ENGINE_ROWS(1)), TRAIN_PAL)],
+}
+export const TRAIN_WAGON: { readonly left: Block; readonly right: Block } = { left: bake(WAGON_ROWS, TRAIN_PAL), right: bake(mirror(WAGON_ROWS), TRAIN_PAL) }
+/** Where the engine's chimney top is from its picture's middle, art px, facing left (mirror x for the right). */
+export const CHIMNEY: readonly [number, number] = [-1, -5]
+
 /** A disco ball of radius `r`, facets stepping once every two seconds (`t` in s): a slow glitter, never a strobe. */
 export function discoBall(r: number, t: number, still: boolean): Block {
   const R = Math.ceil(r)

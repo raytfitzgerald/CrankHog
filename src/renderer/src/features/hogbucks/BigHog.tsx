@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { bigHogSize, feedProblem, FEED_MAX, type BigHog } from '@core/hogbucks/big-hog'
+import { unlockState, unlockWords } from '@core/hogbucks/big-hog-unlocks'
 import { BIG_HOG_H, BIG_HOG_W, BigHogPainter } from '@core/hogbucks/big-hog-art'
 import { hogbucks } from '@core/hogbucks/ranks'
 import { quietly } from '../../app/stale-build'
+import { refreshUnlocks, useUnlocks } from '../../hogbucks/big-hog-unlocks'
 import { hogbucksCloud } from '../../hogbucks/client'
 import { refreshLedger } from '../../hogbucks/earn-pass'
 import { tapKey } from '../../hogbucks/shop'
@@ -11,6 +13,7 @@ import { patchSettings, useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { cn } from '../../ui/cn'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
+import { useNow } from '../../ui/useNow'
 import { paintArtWithPhotos } from '../../wardrobe/photo-head'
 import { onFrame } from '../community/crew/figure-loop'
 import type { BigHog3D } from './big-hog-3d'
@@ -122,6 +125,8 @@ export function BigHogPanel() {
       .bigHog()
       .then((h) => live && setHog(h))
       .catch((e: unknown) => live && setSaid(`The Big Hog couldn’t be found: ${e instanceof Error ? e.message : String(e)}`))
+    // what its sizes unlock, read again (the database marks any it has reached)
+    void refreshUnlocks()
     return () => {
       live = false
     }
@@ -141,6 +146,7 @@ export function BigHogPanel() {
       setHog((h) => ({ total: r.total, feeds: (h?.feeds ?? 0) + 1, mine: (h?.mine ?? 0) + n }))
       setFedAt(performance.now())
       setSaid(`It ate ${hogbucks(n)}.`)
+      void refreshUnlocks()
       // the piggy bank and its list, read again
       const me = await hogbucksCloud.me().catch(() => null)
       if (me) hogbucksStore.setState({ me })
@@ -189,6 +195,7 @@ export function BigHogPanel() {
         )}
         <div className="text-ink-dim">{hog && hog.mine > 0 ? `You’ve fed it ${hogbucks(hog.mine)}.` : 'You haven’t fed it yet.'}</div>
       </div>
+      <Unlocks total={total} />
       <div className="flex flex-wrap items-center gap-2">
         <input
           type="number"
@@ -210,6 +217,26 @@ export function BigHogPanel() {
           {problem ?? said}
         </p>
       )}
+    </div>
+  )
+}
+
+/** What the Big Hog's sizes unlock for everyone, and where each stands (the database decides when one is reached). */
+function Unlocks({ total }: { total: number }) {
+  const unlocks = useUnlocks((s) => s.unlocks)
+  const now = useNow(60_000)
+  return (
+    <div className="grid gap-1.5" data-testid="big-hog-unlocks">
+      <div className="eyebrow text-ink-faint">What it unlocks for everyone</div>
+      {unlocks.map((u) => (
+        <div key={u.id} className="flex items-baseline gap-2 text-sm" data-testid={`big-hog-unlock-${u.id}`}>
+          <span className={cn('size-2 shrink-0 rounded-full', u.reachedAt !== null ? 'bg-accent' : 'bg-panel-3')} aria-hidden />
+          <div className="min-w-0">
+            <div className={u.reachedAt !== null ? 'text-ink' : 'text-ink-dim'}>{unlockWords(u)}</div>
+            <div className="text-xs text-ink-faint">{unlockState(u, total, now)}</div>
+          </div>
+        </div>
+      ))}
     </div>
   )
 }

@@ -3,7 +3,8 @@
 // draws the clouds and what flies out of them (a bottle lobbed, coins, a peel
 // dropped, a cowbell, a disco ball); this picks each up where it lands. The
 // bottle in the rider's hand, squirted and tossed, with a coin sparkle into
-// their pocket; a tip's coins; confetti and fake coins over them; the peel on
+// their pocket; a tip's coins; the hype train pulling up beside them and its
+// coins hopping into their pocket; confetti and fake coins over them; the peel on
 // the road ahead and the fishtail; the cow popping up out of the verge; the
 // rubber chicken taped to the bars, squashed every stroke; slow disco spots on
 // the road; fog with their bike light on; a puff where a swapped coach rides.
@@ -20,7 +21,7 @@ import { DISCO_STEP_S, discoNow, fishtail, fogAmount, lightOn, phaseAt, type Mom
 import { disposeTree } from './dispose'
 import type { RiderRig } from './rider-rig'
 import { canvasTex, hash, mat, mesh, Particles, rod, soft, sphere, TAU } from './wardrobe/extras-3d/kit'
-import { Coins, easeInOut, pocket, Q1, smooth, T1, T2, T3, UP, v, window01, type MomentsFrame, type Prop, type Road } from './moments-kit'
+import { clamp01, Coins, easeInOut, pocket, Q1, smooth, T1, T2, T3, UP, v, window01, type MomentsFrame, type Prop, type Road } from './moments-kit'
 import { DareProps } from './dares-3d'
 
 export type { MomentsFrame } from './moments-kit'
@@ -145,6 +146,113 @@ class TipProp implements Prop {
     this.coins.update(p.u, p.len, f.rider.handWorld('r', T1).add(T3.set(0, 0.15, 0)), pocket(f.rider, T2), f.still)
   }
   dispose(): void {
+    this.coins.dispose()
+  }
+}
+
+/**
+ * The hype train (core/hogbucks/hype.ts), as the sky's run ends: a little engine (dark iron, gold bands and a gold
+ * cowcatcher, its cab window lit) pulling two wagons heaped with coins rolls back along the rider's left at the height
+ * of the bars, pulls up beside them while the coins hop off into their back pocket, then puffs off up and away. Never
+ * between the rider and the chase camera, never pink. Its wheels turn as it rolls. Still: parked beside the rider, two
+ * coins by the pocket.
+ */
+class HypeProp implements Prop {
+  private readonly train = new THREE.Group()
+  private readonly wheels: THREE.Mesh[] = []
+  private readonly wagons: THREE.Object3D[] = []
+  private readonly steam = new Particles(8)
+  private readonly coins: Coins
+  constructor(private readonly road: Road, amount: number) {
+    this.train.name = 'hype-train'
+    const iron = mat('#2a2f3c', { rough: 0.55 })
+    const gold = mat('#f2c230', { metal: 0.45, rough: 0.3, emissive: '#7a5410', ei: 0.35 })
+    const slate = mat('#5a6070', { rough: 0.7 })
+    const lit = mat('#fff3b0', { emissive: '#fff3b0', ei: 0.8 })
+    const wheel = new THREE.CylinderGeometry(0.035, 0.035, 0.02, 12).rotateZ(Math.PI / 2)
+    // the engine, facing +Z (its way along the rider's frame is back toward them, so it's turned round below)
+    const engine = new THREE.Group()
+    const boiler = new THREE.CylinderGeometry(0.045, 0.045, 0.16, 12).rotateX(Math.PI / 2)
+    engine.add(mesh(boiler, iron, [0, 0.085, 0.03]))
+    for (const z of [-0.02, 0.06]) engine.add(mesh(new THREE.TorusGeometry(0.046, 0.006, 6, 16), gold, [0, 0.085, z]))
+    engine.add(mesh(new THREE.BoxGeometry(0.1, 0.1, 0.07), iron, [0, 0.1, -0.08]))
+    engine.add(mesh(new THREE.BoxGeometry(0.104, 0.035, 0.04), lit, [0, 0.12, -0.08]))
+    engine.add(mesh(new THREE.CylinderGeometry(0.014, 0.018, 0.06, 8), iron, [0, 0.15, 0.08]))
+    engine.add(mesh(new THREE.ConeGeometry(0.05, 0.05, 4).rotateX(Math.PI / 2), gold, [0, 0.04, 0.13]))
+    engine.add(mesh(new THREE.BoxGeometry(0.11, 0.015, 0.26), iron, [0, 0.045, 0]))
+    for (const z of [-0.08, 0.02, 0.1])
+      for (const x of [-0.05, 0.05]) {
+        const w = mesh(wheel, iron, [x, 0.035, z])
+        engine.add(w)
+        this.wheels.push(w)
+      }
+    this.train.add(engine)
+    // two wagons behind it, heaped with coins
+    const coin = new THREE.CylinderGeometry(0.02, 0.02, 0.006, 12)
+    for (let k = 0; k < 2; k++) {
+      const wg = new THREE.Group()
+      wg.position.z = -0.24 - k * 0.17
+      wg.add(mesh(new THREE.BoxGeometry(0.1, 0.05, 0.14), slate, [0, 0.07, 0]))
+      wg.add(mesh(new THREE.BoxGeometry(0.104, 0.008, 0.144), iron, [0, 0.096, 0]))
+      for (let i = 0; i < 7; i++) wg.add(mesh(coin, gold, [(hash(i, k) - 0.5) * 0.07, 0.105 + (i % 3) * 0.008, (hash(i, k + 5) - 0.5) * 0.1], [hash(i, 9) * 0.4, 0, hash(i, 11) * 0.4]))
+      for (const z of [-0.04, 0.04])
+        for (const x of [-0.05, 0.05]) {
+          const w = mesh(wheel, iron, [x, 0.035, z])
+          wg.add(w)
+          this.wheels.push(w)
+        }
+      this.wagons.push(wg)
+      this.train.add(wg)
+    }
+    // pointing back along the rider's frame, the way it rolls in
+    this.train.rotation.y = Math.PI
+    // a plain group, never a rig bone: big enough to read beside the rider
+    this.train.scale.setScalar(2.2)
+    this.train.visible = false
+    road.follow.add(this.train)
+    road.world.add(this.steam.obj)
+    this.coins = new Coins(road.world, Math.max(4, Math.min(12, Math.round(amount / 25) + 4)))
+  }
+  update(p: Phase, f: MomentsFrame): void {
+    this.steamOff()
+    if (!f.rider || p.phase !== 'coins') {
+      this.train.visible = false
+      this.coins.hide()
+      return
+    }
+    this.train.visible = true
+    // on the rider's left (+X), at the bars' height, rolling back from ahead to beside them, then up and away
+    const u = f.still ? 0.5 : p.u
+    const roll = smooth(u / 0.4)
+    const away = f.still ? 0 : smooth((u - 0.82) / 0.18)
+    this.train.position.set(0.95 + away * 0.6, 1.05 + away * 0.9, 2.2 - roll * 1.95)
+    this.train.visible = away < 0.98
+    this.train.updateMatrixWorld(true)
+    if (!f.still && u < 0.4) for (const w of this.wheels) w.rotation.x -= f.dt * 18
+    // steam from the chimney while it rolls
+    if (!f.still && u < 0.9) {
+      const chimney = this.train.localToWorld(T3.set(0, 0.19, 0.08))
+      for (let i = 0; i < this.steam.n; i++) {
+        const k = (i / this.steam.n + p.t * 1.5) % 1
+        this.steam.set(i, chimney.x + (hash(i, 3) - 0.5) * 0.05, chimney.y + k * 0.25, chimney.z + k * 0.12, '#f4f6f8', 0.55 * (1 - k), 0.05 + k * 0.08)
+      }
+      this.steam.done()
+    }
+    // pulled up: the coins hop off the wagons into the back pocket
+    const from = this.wagons[0]!.localToWorld(T1.set(0, 0.12, 0))
+    if (f.still) this.coins.update(1, p.len, from, pocket(f.rider, T2), true)
+    else if (u >= 0.4) this.coins.update(clamp01((u - 0.4) / 0.45), p.len * 0.45, from, pocket(f.rider, T2), false)
+    else this.coins.hide()
+  }
+  private steamOff(): void {
+    for (let i = 0; i < this.steam.n; i++) this.steam.set(i, 0, 0, 0, '#f4f6f8', 0, 0)
+    this.steam.done()
+  }
+  dispose(): void {
+    this.train.removeFromParent()
+    disposeTree(this.train)
+    this.steam.obj.removeFromParent()
+    disposeTree(this.steam.obj)
     this.coins.dispose()
   }
 }
@@ -686,6 +794,8 @@ export class Moments3D {
         return new BottleProp(this.road)
       case 'tip':
         return new TipProp(this.road, m.amount ?? 10)
+      case 'hype':
+        return new HypeProp(this.road, m.amount ?? 50)
       case 'confetti':
         return new ConfettiProp(this.road)
       case 'banana':

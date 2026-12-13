@@ -11,6 +11,7 @@ import type { DareMode } from '@core/hogbucks/tray'
 import { readMyBoards, readShowcase, readSillyRoad, type MyBoard, type Showcase, type SillyRoad } from '@core/hogbucks/silly'
 import { readMyBets, type BetMetric, type MyBets } from '@core/hogbucks/bets'
 import { readBigHog, type BigHog } from '@core/hogbucks/big-hog'
+import { readUnlocks, type BigHogUnlock } from '@core/hogbucks/big-hog-unlocks'
 import { readCrewHogbucks, type CrewHogbucks } from '@core/hogbucks/crew-pot'
 import { readMyHype, type MyHype } from '@core/hogbucks/hype'
 import { readRaceFinish } from '@core/hogbucks/race-finish'
@@ -481,6 +482,12 @@ export class HogbucksApi {
 
   async bigHog(): Promise<BigHog> {
     return readBigHog(await this.rpc<unknown>('hogbucks_big_hog'))
+  }
+
+  /** The Big Hog's size unlocks and the community's total (the database marks any size reached as it's asked). */
+  async bigHogUnlocks(): Promise<{ unlocks: BigHogUnlock[]; total: number }> {
+    const r = (await this.rpc<Record<string, unknown>>('hogbucks_bighog_unlocks')) ?? {}
+    return { unlocks: readUnlocks(r.unlocks), total: int(r.total) }
   }
 
   /** Feeds the Big Hog, once for this tap's `key`. */

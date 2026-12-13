@@ -292,6 +292,9 @@ describe('moments', () => {
     expect(cloudArms([m('bottle', 0)], 'dana', 200)).toBe('throw')
     expect(cloudArms([m('bottle', 0)], 'sam', 200)).toBeNull()
     expect(cloudArms([m('cowbell', 0)], 'dana', 1_000)).toBe('ring')
+    // a push to send the hype train on its way, then nothing while it rolls
+    expect(cloudArms([m('hype', 0)], 'dana', 200)).toBe('throw')
+    expect(cloudArms([m('hype', 0)], 'dana', 1_500)).toBeNull()
     const wave: Moment = { id: 'w', kind: 'wave', from: null, at: 0, to: ['sam'] }
     expect(cloudArms([wave], 'sam', 500)).toBe('wave')
     expect(cloudArms([wave], 'dana', 500)).toBeNull()

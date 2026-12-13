@@ -4,7 +4,7 @@
 // cowbell swinging under its sender's cloud, the disco ball hanging from
 // one, and what's thrown from a cloud to the rider: the water bottle into
 // their hands, a tip's coins, a banana peel onto the road ahead, the
-// compliment's heart. Drawn into a see-through picture laid over the sky
+// compliment's heart, and the hype train rolling down to them. Drawn into a see-through picture laid over the sky
 // (features/watch/WatchSky.tsx), at the clouds' own art scale, on the rider's
 // screen and a watcher's alike, over the Pixel Road, the map and 3D.
 //
@@ -25,7 +25,7 @@ import { phaseAt, type Moment } from '../hogbucks/moments'
 import { hex, type Pixel } from './color'
 import { drawText } from './font'
 import { PEEL_LANDS } from './moments'
-import { BOTTLE, BOTTLE_TURNS, COIN, coinAt, COWBELL_TURNS, DISCO, discoBall, HEART, PEEL_FLAT, PEEL_TURNS, TICK, turnOf } from './props'
+import { BOTTLE, BOTTLE_TURNS, CHIMNEY, COIN, coinAt, COWBELL_TURNS, DISCO, discoBall, HEART, PEEL_FLAT, PEEL_TURNS, TICK, TRAIN_ENGINE, TRAIN_WAGON, turnOf } from './props'
 import { cloudDares, skyDare } from './sky-dares'
 import { BRAND } from './palettes'
 import { Paint } from './sky-paint'
@@ -139,6 +139,11 @@ export function drawSkyProps(px: Uint32Array, s: SkyPropsInput): void {
         break
       case 'compliment':
         if (s.still || p.u < 0.55) thrown(g, s, from, 'heart', p.t, p.len * 0.55)
+        break
+      case 'hype':
+        if (p.phase === 'roll' || s.still) hypeTrain(g, s, from, p.phase === 'roll' ? p.u : 1, p.t)
+        // gone in a puff of steam where it pulled up, as its coins drop into the rider's pocket (the road's)
+        else if (!s.still && p.t < 0.5) trainPuff(g, s, from, 1 - p.t / 0.5)
         break
       default:
         // the dares: bolts, the storm, the rod, the tailwind's heart, the coins at a dare's end
@@ -329,6 +334,101 @@ function thrown(g: Paint, s: SkyPropsInput, from: SkyCloud | null, what: 'bottle
     const u = clamp01(t / Math.max(0.1, len))
     const [tx, ty] = dest('head')
     g.blitC(HEART, lerp(sx, tx, u) + Math.sin(u * Math.PI * 3) * 4, lerp(sy, ty - 12, u))
+  }
+}
+
+/** How far behind the engine each wagon runs, art px along its way. */
+const WAGONS_BEHIND = [14, 25] as const
+/** Where the hype train pulls up: over the rider's head and a little ahead, never on them. */
+const trainStop = (s: SkyPropsInput): [number, number] => {
+  const [hx, hy] = s.target?.head ?? [s.w * 0.33, s.h * 0.82]
+  return [hx + 12, hy - 22]
+}
+/** Which way the hype train runs: toward the rider, from its sender's cloud (left unless the rider is to its right). */
+const trainLeft = (s: SkyPropsInput, from: SkyCloud | null): boolean => trainStop(s)[0] <= (from ? under(from)[0] : s.w - 16)
+
+/**
+ * The hype train `u` (0 to 1) through its run, `t` s in: a little engine pulling two wagons heaped with coins, out of
+ * the sender's cloud and down a gentle dip to over the rider's head, its wheels turning (two frames, four a second),
+ * puffs of steam trailing from its chimney; pulled up, the coins hop off the wagons toward the rider (the road drops
+ * them in the pocket), and it goes in a puff of steam. Still: the train parked beside the sender's cloud, no steam.
+ */
+function hypeTrain(g: Paint, s: SkyPropsInput, from: SkyCloud | null, u: number, t: number): void {
+  const [sx, sy] = from ? under(from) : [s.w - 16, 4]
+  const [tx, ty] = trainStop(s)
+  const left = trainLeft(s, from)
+  const engine = left ? TRAIN_ENGINE.left : TRAIN_ENGINE.right
+  const wagon = left ? TRAIN_WAGON.left : TRAIN_WAGON.right
+  // + is behind the engine, across the screen
+  const back = left ? 1 : -1
+  if (s.still) {
+    // parked clear of the cloud, its last wagon short of the cloud's side
+    const clear = WAGONS_BEHIND[WAGONS_BEHIND.length - 1]! + 12
+    const x = from ? (left ? from.x - clear : from.x + from.w + clear) : sx - 30
+    const y = from ? from.y + from.h * 0.62 : sy + 8
+    g.blitC(engine[0]!, x, y)
+    for (const d of WAGONS_BEHIND) g.blitC(wagon, x + back * d, y + 1)
+    return
+  }
+  // out of the cloud and down to its stop by 80 % of the way, then pulled up while the coins hop off
+  const pathAt = (k: number): [number, number] => {
+    const e = easeInOut(clamp01(k / 0.8))
+    return [lerp(sx, tx, e), lerp(sy + 4, ty, e) + Math.sin(e * Math.PI) * 8]
+  }
+  const [ex, ey] = pathAt(u)
+  // the way it's heading (level once it has pulled up), for setting the wagons behind it
+  const [px0, py0] = pathAt(Math.max(0, u - 0.02))
+  let dx = ex - px0
+  let dy = ey - py0
+  const d = Math.hypot(dx, dy)
+  if (u >= 0.8 || d < 0.01) {
+    dx = -back
+    dy = 0
+  } else {
+    dx /= d
+    dy /= d
+  }
+  const gone = Math.hypot(ex - sx, ey - sy - 4)
+  // steam first, behind everything: a few puffs left where the chimney was, fading (none once it's pulled up)
+  if (u < 0.8)
+    for (let k = 1; k <= 4; k++) {
+      const kk = u - k * 0.035
+      if (kk <= 0) continue
+      const [x, y] = pathAt(kk)
+      g.softDisc(x + CHIMNEY[0] * back, y + CHIMNEY[1] - k * 1.5, 1.6 + k * 0.5, PUFF, 0.55 * (1 - k / 5))
+    }
+  // the wagons, once there's room for them out of the cloud
+  for (let w = WAGONS_BEHIND.length - 1; w >= 0; w--) {
+    const dist = WAGONS_BEHIND[w]!
+    if (gone < dist) continue
+    g.blitC(wagon, ex - dx * dist, ey - dy * dist + 1)
+  }
+  g.blitC(u >= 0.8 ? engine[0]! : engine[Math.floor(t * 4) % 2]!, ex, ey)
+  // pulled up: the coins hop off the wagons toward the rider's head
+  if (u > 0.8) {
+    const k = (u - 0.8) / 0.2
+    const [hx, hy] = s.target?.head ?? [s.w * 0.33, s.h * 0.82]
+    for (let i = 0; i < 4; i++) {
+      const c = clamp01(k * 1.4 - i * 0.12)
+      if (c <= 0 || c >= 1) continue
+      const x0 = tx + back * WAGONS_BEHIND[i % 2]!
+      g.blitC(coinAt(t + i * 0.2), lerp(x0, hx, c), lerp(ty - 3, hy, c) - Math.sin(c * Math.PI) * 10)
+    }
+  }
+  // as the run ends, the steam it goes in starts to gather
+  if (u > 0.92) trainPuff(g, s, from, (u - 0.92) / 0.08)
+}
+
+/** The puff of steam the hype train goes in, over where it pulled up, `a` (0 to 1) thick. */
+function trainPuff(g: Paint, s: SkyPropsInput, from: SkyCloud | null, a: number): void {
+  const [tx, ty] = trainStop(s)
+  const mid = tx + (trainLeft(s, from) ? 1 : -1) * 12
+  for (let k = 0; k < 7; k++) {
+    const ang = (k / 7) * TAU
+    const x = mid + Math.cos(ang) * 12
+    const y = ty + Math.sin(ang) * 4
+    g.softDisc(x, y, 5, PUFF_SHADE, 0.6 * a)
+    g.softDisc(x, y - 1, 4, PUFF, 0.85 * a)
   }
 }
 

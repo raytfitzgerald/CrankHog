@@ -80,6 +80,7 @@ import { watchHostStore } from '../../community/watch-host'
 import type { SkySpot } from '../../hogbucks/sky-spot'
 import { hogbucksStore } from '../../hogbucks/store'
 import { noteSeen } from '@core/pixel-road/moments'
+import { statueOn } from '../../hogbucks/big-hog-unlocks'
 
 const FRAME_MS = 1000 / 30
 /** No friends' boards on the road. */
@@ -416,6 +417,8 @@ export function usePixelLoop(
           // the rider's wave in their style from the shop, where they wear one (the database's word for it)
           moments: moments.length > 0 ? { list: moments, now: Date.now(), still: reduced, seenAt: view.seenAt, waveStyle: hogbucksStore.getState().flair.wave, cadence: live.cadence } : null,
           silly,
+          // the golden hog statue, once the community has fed the Big Hog that far (read as the frame is made)
+          statue: statueOn(),
         }
       const shown = renderFrame(raster, scene, view.caches)
       source.scene = scene

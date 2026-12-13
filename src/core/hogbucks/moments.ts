@@ -31,6 +31,8 @@ export type MomentKind =
   | 'bottle'
   | 'tip'
   | 'compliment'
+  /** The hype train (core/hogbucks/hype.ts): a little train of coin wagons rolls from the sender's cloud to the rider, and the coins go in their back pocket. */
+  | 'hype'
   /** Pranks. */
   | 'cowbell'
   | 'confetti'
@@ -122,6 +124,12 @@ export const PHASES: { readonly [K in MomentKind]: readonly (readonly [string, n
   tip: [
     ['throw', 1_200],
     ['coins', 900],
+  ],
+  // a little engine pulling wagons heaped with coins rolls from the sender's cloud down to the rider (the sky's); the
+  // coins hop off into their back pocket (the road's, and the 3D train pulling up beside them)
+  hype: [
+    ['roll', 2_400],
+    ['coins', 1_400],
   ],
   // a heart floats from the sender's cloud; the coach says the compliment (speech, in the bubble or the banner)
   compliment: [['heart', 2_400]],
@@ -480,7 +488,7 @@ export function mustacheDrawn(list: readonly Moment[], now: number, still = fals
 // The sky ----------------------------------------------------------------------------------------------------------
 
 /**
- * What a watcher's figure on their cloud does now: throwing (a bottle, a tip, a banana), ringing the cowbell, waving
+ * What a watcher's figure on their cloud does now: throwing (a bottle, a tip, a banana, the hype train's push), ringing the cowbell, waving
  * back at a wave that greeted them (or at a friendly wave, which greets nobody new), or nothing special.
  */
 export type CloudArms = 'throw' | 'ring' | 'wave' | 'point' | 'blow' | 'zapped' | 'sign' | 'cheer' | null
@@ -496,6 +504,8 @@ export function cloudArms(list: readonly Moment[], watcher: string, now: number)
     const p = phaseAt(m, now)
     if (!p) continue
     if (m.from === watcher && (m.kind === 'bottle' || m.kind === 'tip' || m.kind === 'banana') && (p.phase === 'throw' || p.phase === 'drop') && p.u < 0.5) return 'throw'
+    // a push to send the hype train on its way
+    if (m.from === watcher && m.kind === 'hype' && p.phase === 'roll' && p.u < 0.2) return 'throw'
     if (m.from === watcher && m.kind === 'cowbell') return 'ring'
     if (m.kind === 'wave' && (!m.to || m.to.length === 0 || m.to.includes(watcher))) return 'wave'
     if (m.from === watcher && m.kind === 'rod') return 'zapped'

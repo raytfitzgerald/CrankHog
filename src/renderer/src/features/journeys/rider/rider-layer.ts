@@ -21,6 +21,8 @@ import { anyPack, NO_PACKS, type RoadPacks } from '@core/hogbucks/road'
 import { mustacheDrawn, riderGesture, type Moment } from '@core/hogbucks/moments'
 import { Extras3D, needsExtras, setParticleViewport } from './wardrobe/extras-3d/frame'
 import { RoadPacks3D, type PacksFrame, type PacksRoad } from './road-packs-3d'
+import { GoldenStatues3D } from './golden-statue-3d'
+import { statueOn } from '../../../hogbucks/big-hog-unlocks'
 import { Moments3D, PEEL_X } from './moments-3d'
 import { Silly3D, type SillyCourse } from './silly-3d'
 import type { PetAct } from '@core/pixel-road/extras'
@@ -399,6 +401,11 @@ export function riderLayer(
   // the shop's statues and named climbs, made the first time there's one on this journey (silly-3d.ts)
   let silly3d: Silly3D | null = null
   let sillyFrom: { lon: number; lat: number; ele: number } | null = null
+  // the golden hog statue beside the road, made the first time the community has fed the Big Hog that far (everyone's
+  // scenery, not a pack: golden-statue-3d.ts), set down by the same road the packs use
+  let statues3d: GoldenStatues3D | null = null
+  let statuesFrom: { lon: number; lat: number; ele: number } | null = null
+  const setStatuesDown = () => (statuesFrom = { ...anchor! })
   // the rider's road packs, made the first time one is on (road-packs-3d.ts)
   let packs3d: RoadPacks3D | null = null
   let packsFrom: { lon: number; lat: number; ele: number } | null = null
@@ -883,6 +890,8 @@ export function riderLayer(
       silly3d = null
       packs3d?.dispose()
       packs3d = null
+      statues3d?.dispose()
+      statues3d = null
       moments.dispose()
       rider?.dispose()
       coach?.dispose()
@@ -908,6 +917,7 @@ export function riderLayer(
         anchor = { lon: r.lon, lat: r.lat, ele: r.ele }
         treesAtM = -Infinity
         packs3d?.again()
+        statues3d?.again()
         // the road the rider has ridden, which their trail follows, moves over with everything else
         if (was)
           riderExtras?.rebase((p) => {
@@ -923,6 +933,7 @@ export function riderLayer(
         if (groundMoved()) {
           treesAtM = -Infinity
           packs3d?.again()
+          statues3d?.again()
         }
       }
       if (Math.abs(frame.atM - treesAtM) > TREES_EVERY_M || now > treesAgainAt) growTrees(frame)
@@ -1014,6 +1025,19 @@ export function riderLayer(
         if (course) {
           silly3d.update(course, frame.atM, now / 1000, () => (sillyFrom = { ...anchor! }))
           if (sillyFrom) local(sillyFrom.lon, sillyFrom.lat, sillyFrom.ele, silly3d.placed.position)
+        }
+      }
+      // the golden hog statue, once the Big Hog is big enough (read each frame: a plain getter)
+      const statue = statueOn()
+      if (statue && !statues3d) {
+        statues3d = new GoldenStatues3D(packsRoad)
+        scene.add(statues3d.placed)
+      }
+      if (statues3d) {
+        statues3d.placed.visible = statue
+        if (statue) {
+          statues3d.update(frame.atM, frame.dir, now / 1000, setStatuesDown)
+          if (statuesFrom) local(statuesFrom.lon, statuesFrom.lat, statuesFrom.ele, statues3d.placed.position)
         }
       }
       // on the moon: no trees, no town, none of the ground's green detail (the photos go grey in TileMap)
