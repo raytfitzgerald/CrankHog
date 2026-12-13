@@ -955,14 +955,26 @@ export function healthRows(body: Record<string, unknown>): Map<string, Record<st
   each('bloodPressures', (p) => {
     add(withDay(p, dayOf(p, 'measurementTimeInSeconds', 'measurementTimeOffsetInSeconds')), { bpSys: num(p.systolic), bpDia: num(p.diastolic), bpPulse: num(p.pulse) })
   })
-  each('pulseox', (p) => {
-    const v = mapValues(p.timeOffsetSpo2Values)
-    add(p, { spo2Avg: v.length > 0 ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null, spo2Min: v.length > 0 ? Math.min(...v) : null })
-  })
-  each('allDayRespiration', (r) => {
-    const v = mapValues(r.timeOffsetEpochToBreaths)
-    add(withDay(r, typeof r.calendarDate === 'string' ? r.calendarDate : dayOf(r, 'startTimeInSeconds', 'startTimeOffsetInSeconds')), { breathsAvg: v.length > 0 ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null })
-  })
+  // pulse ox and breathing come in chunks through the day: a push's chunks of one day make one average (and lowest),
+  // never the last chunk's alone (a later push's chunks still stand over an earlier push's day)
+  const chunks = new Map<string, { s: Record<string, unknown>; field: 'spo2' | 'breaths'; sum: number; n: number; min: number }>()
+  const pool = (s: Record<string, unknown>, field: 'spo2' | 'breaths', values: number[]) => {
+    if (values.length === 0 || typeof s.userId !== 'string' || typeof s.calendarDate !== 'string') return
+    const key = `${field}|${s.userId}|${s.calendarDate}`
+    const c = chunks.get(key) ?? { s, field, sum: 0, n: 0, min: Infinity }
+    for (const v of values) {
+      c.sum += v
+      c.n++
+      if (v < c.min) c.min = v
+    }
+    chunks.set(key, c)
+  }
+  each('pulseox', (p) => pool(p, 'spo2', mapValues(p.timeOffsetSpo2Values)))
+  each('allDayRespiration', (r) => pool(withDay(r, typeof r.calendarDate === 'string' ? r.calendarDate : dayOf(r, 'startTimeInSeconds', 'startTimeOffsetInSeconds')), 'breaths', mapValues(r.timeOffsetEpochToBreaths)))
+  for (const c of chunks.values()) {
+    const avg = Math.round((c.sum / c.n) * 10) / 10
+    add(c.s, c.field === 'spo2' ? { spo2Avg: avg, spo2Min: c.min } : { breathsAvg: avg })
+  }
   each('skinTemp', (t) => add(t, { skinTempDev: typeof t.avgDeviationCelsius === 'number' && Number.isFinite(t.avgDeviationCelsius) ? t.avgDeviationCelsius : null }))
   each('nutrition', (n) => {
     const i = n.dailyNutritionIntake && typeof n.dailyNutritionIntake === 'object' ? (n.dailyNutritionIntake as Record<string, unknown>) : {}

@@ -34,7 +34,6 @@ export const SETTINGS_SYNC: Record<keyof AppSettings, Where> = {
   weightUnit: 'rider',
   autoUpload: 'rider',
   intervalsSync: 'rider',
-  garmin: 'rider',
   rideDescription: 'rider',
   trainer: 'rider',
   coach: 'rider',
@@ -126,10 +125,9 @@ function join(remote: unknown, local: unknown, fallback: unknown): { value: unkn
  * by name (community.findable). 12: friends watching a ride live, and what they see
  * (community.watch). 13: rides from Garmin counting for friends
  * (community.shareGarminRides). Letting the coach see Garmin data isn't a setting: it's consent the rider can take
- * back, so it's a record of its own (renderer plan/garmin-consent.ts), out of reach of a push-back. 14: weight from
- * Garmin's weigh-ins (garmin.weight).
+ * back, so it's a record of its own (renderer plan/garmin-consent.ts), out of reach of a push-back.
  */
-export const RIDER_SETTINGS_VERSION = 14
+export const RIDER_SETTINGS_VERSION = 13
 
 /** Where the account's copy says its shape. Not a setting: every version's settings schema drops it from a patch. */
 const SHAPE_KEY = '#version'

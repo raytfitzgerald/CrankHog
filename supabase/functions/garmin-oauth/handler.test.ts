@@ -723,4 +723,14 @@ describe('more health', () => {
       { day: '2026-12-12', fluidMl: 2500 },
     ])
   })
+
+  it('averages all of a day’s pulse ox chunks in a push, not just the last one', () => {
+    const rows = healthRows({
+      pulseox: [
+        { userId: 'g1', calendarDate: '2026-12-12', timeOffsetSpo2Values: { '0': 98, '60': 98 } },
+        { userId: 'g1', calendarDate: '2026-12-12', timeOffsetSpo2Values: { '0': 92 } },
+      ],
+    })
+    expect(rows.get('g1')).toEqual([{ day: '2026-12-12', spo2Avg: 96, spo2Min: 92 }])
+  })
 })

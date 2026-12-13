@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import type uPlot from 'uplot'
-import { dateKeyToMs } from '@core/workout/schedule'
 import type { HealthDay } from '@core/health/readiness'
 import { axis, line } from '../../charts/style'
 import { SLOT } from '../../charts/slots'
 import { UPlot } from '../../charts/UPlot'
 import { garminHealthDays } from '../../health/garmin-health'
 import { useSettings } from '../../stores/settings'
+import { WeighInOffer } from '../garmin/WeighInOffer'
+import { trendPoints } from './garmin-trends'
 import { Card, CardBody, CardHeader } from '../../ui/Card'
 
 // Fitness → Recovery and body: the last twelve weeks of what the rider's Garmin measures (Health API: sleep, HRV,
@@ -50,7 +51,7 @@ export function GarminTrendsCard() {
   const shown = useMemo(() => {
     if (!days) return []
     return METRICS.map((m) => {
-      const pts = days.map((d) => [dateKeyToMs(d.day) / 1000, m.value(d, kg)] as const).filter((p): p is readonly [number, number] => typeof p[1] === 'number' && Number.isFinite(p[1]))
+      const pts = trendPoints(days, (d) => m.value(d, kg), m.key === 'skinTemp')
       return { m, pts }
     }).filter((x) => x.pts.length >= 2)
   }, [days, kg])
@@ -59,6 +60,9 @@ export function GarminTrendsCard() {
     <Card>
       <CardHeader title="Recovery and body" subtitle="The last twelve weeks from your Garmin." />
       <CardBody>
+        <div className="mb-3">
+          <WeighInOffer />
+        </div>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" data-testid="garmin-trends">
           {shown.map(({ m, pts }, i) => (
             <Trend key={m.key} label={m.label} unit={m.key === 'weight' && !kg ? 'lb' : m.unit} pts={pts} color={SLOT[i % SLOT.length]!} />

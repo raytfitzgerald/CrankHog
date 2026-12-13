@@ -9,7 +9,6 @@ import { latestWeight, readHealthDay, readiness, type HealthDay, type Readiness 
 import { currentProfile, updateProfile } from '../db/athlete-repo'
 import { db } from '../db/db'
 import { bridge } from '../platform/bridge'
-import { settingsStore } from '../stores/settings'
 
 /** How far back a read goes by default: the readiness baseline's week and a fortnight for the coach. */
 const DAYS_BACK = 21
@@ -53,26 +52,30 @@ export async function todaysReadiness(now = Date.now()): Promise<{ readiness: Re
   return r ? { readiness: r, days } : null
 }
 
-/** The day of the last Garmin weigh-in made the rider's weight (kv, synced, so each weigh-in is applied once). */
-export const GARMIN_WEIGHT_KEY = 'garmin.weight.day'
+/** A weigh-in the rider said no to, by its day (kv, synced): the offer doesn't come back for it. */
+export const WEIGH_IN_DISMISSED_KEY = 'garmin.weighIn.dismissed'
 
 /**
- * With Settings → Connections → Garmin Connect → Weight from Garmin on (the default): a newer weigh-in from Garmin (an
- * Index scale, or typed into Garmin Connect) becomes the rider's weight from now on, as typing it in Settings would.
- * Returns the weight set, or null.
+ * The newest Garmin weigh-in (an Index scale, or typed into Garmin Connect), when it says something the rider's own
+ * weight doesn't: offered with a button that makes it their weight, never written on its own (a weight reaches the
+ * coach, Claude, friends and crew race lines, so it's only ever the rider's own entry). Null when there's nothing to
+ * offer, or they said no to this one.
  */
-export async function syncGarminWeight(now = Date.now()): Promise<number | null> {
-  if (!settingsStore.getState().garmin.weight) return null
-  // only ever updates a weight the rider set: a weigh-in never becomes their first one (the one a crew race line waits
-  // for, among other things) without them knowing
-  const cur = await currentProfile(now)
-  if (cur?.weightKg === undefined || cur.weightKg === null) return null
+export async function weighInOffer(now = Date.now()): Promise<{ day: string; weightKg: number } | null> {
   const w = latestWeight(await garminHealthDays(now))
   if (!w) return null
-  const done = (await db().kv.get(GARMIN_WEIGHT_KEY))?.value
-  if (typeof done === 'string' && done >= w.day) return null
-  await db().kv.put({ key: GARMIN_WEIGHT_KEY, value: w.day })
-  if (Math.abs(cur.weightKg - w.weightKg) < 0.05) return null
-  await updateProfile({ weightKg: w.weightKg })
-  return w.weightKg
+  if ((await db().kv.get(WEIGH_IN_DISMISSED_KEY))?.value === w.day) return null
+  const cur = await currentProfile(now)
+  // a weight typed since that weigh-in stands
+  if (cur?.weightKg != null && (Math.abs(cur.weightKg - w.weightKg) < 0.1 || dateKey(cur.from) > w.day)) return null
+  return { day: w.day, weightKg: w.weightKg }
+}
+
+/** The rider took the offer: the weigh-in becomes their weight, as typing it in Athlete & FTP would. */
+export async function takeWeighIn(weightKg: number): Promise<void> {
+  await updateProfile({ weightKg })
+}
+
+export async function dismissWeighIn(day: string): Promise<void> {
+  await db().kv.put({ key: WEIGH_IN_DISMISSED_KEY, value: day })
 }

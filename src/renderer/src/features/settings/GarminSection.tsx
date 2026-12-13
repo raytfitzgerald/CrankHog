@@ -11,7 +11,6 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../../db/db'
 import { GARMIN_AUTOSEND_KEY, setGarminConsent, useGarminConsent } from '../../plan/garmin-consent'
 import { AUTO_SEND_LAST_KEY, runGarminSends, type AutoSendLast } from '../../plan/garmin-push'
-import { patchSettings, useSettings } from '../../stores/settings'
 import garminTile from './brands/garmin-connect-tile.png'
 
 // Settings → Connections → Garmin Connect. Garmin only talks to a server, so
@@ -51,7 +50,6 @@ const DAY = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', 
 export function GarminSection() {
   const cloud = useCloud((s) => s.status)
   const autoSend = useGarminConsent(GARMIN_AUTOSEND_KEY)
-  const weightFromGarmin = useSettings((s) => s.garmin.weight)
   const lastSend = useLiveQuery(async () => (await db().kv.get(AUTO_SEND_LAST_KEY))?.value as AutoSendLast | undefined, [])
   const navigate = useNavigate()
   const [status, setStatus] = useState<Status | null>(null)
@@ -233,9 +231,6 @@ export function GarminSection() {
             <p className="pt-2 text-sm text-ink-dim">
               {status.permissions.includes('HEALTH_EXPORT') ? 'Shared by Garmin.' : 'Not shared: turn on Health for CrankHog in Garmin Connect, under Connected apps.'}
             </p>
-          </Field>
-          <Field label="Weight from Garmin" hint="A newer weigh-in on a Garmin Index scale, or one typed into Garmin Connect, updates the weight you set in Athlete & FTP, for W/kg and how fast you climb. It never sets a first weight for you.">
-            <Switch checked={weightFromGarmin} onChange={(v) => void patchSettings({ garmin: { weight: v } })} label={weightFromGarmin ? 'On' : 'Off'} />
           </Field>
           <Field
             label="Send my week"
