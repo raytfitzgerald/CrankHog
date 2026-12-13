@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { EMOTES } from '../avatar/animate'
-import { flairSlot, FRAMES, goldNow, NO_FLAIR, readFlair, titleText, TITLES, WAVE_STYLES, wornIn } from './flair'
+import { EARNED_TITLES, flairSlot, FRAMES, goldNow, NO_FLAIR, readFlair, titleText, TITLES, WAVE_STYLES, wornIn } from './flair'
 import { shopItem } from './shop'
+import { ARSONIST_TITLE } from './social'
 
 const NOW = Date.UTC(2026, 11, 13)
 
@@ -52,5 +53,21 @@ describe('flair', () => {
     expect(wornIn(NO_FLAIR, 'title')).toBeNull()
     expect(titleText('title-certified')).toBe('Certified Hog')
     expect(titleText(42)).toBeNull()
+  })
+
+  it('wears an earned title like any other: never sold, its words read back, worn in the title slot', () => {
+    expect(EARNED_TITLES.map((t) => t.id)).toContain(ARSONIST_TITLE)
+    for (const t of EARNED_TITLES) {
+      expect(t.id).toMatch(/^title-[a-z]+$/)
+      // earned, never in the shop (the database has a price row with no price for each)
+      expect(shopItem(t.id), t.id).toBeUndefined()
+      expect(flairSlot(t.id)).toBe('title')
+      expect(titleText(t.id)).toBe(t.text)
+      expect(wornIn(readFlair({ title: t.id }), 'title')).toBe(t.id)
+    }
+    expect(readFlair({ title: ARSONIST_TITLE }).title).toBe('Arsonist')
+    // no earned title shares words with a bought one, or wornIn couldn't tell them apart
+    const words = [...TITLES, ...EARNED_TITLES].map((t) => t.text)
+    expect(new Set(words).size).toBe(words.length)
   })
 })
