@@ -93,7 +93,7 @@ export const SHOP: readonly ShopItem[] = [
   S('kit', 'kit-googly', 'Googly eyes', 300, 'wear', 'Stuck on the helmet. They roll around on every bump.', { wardrobe: 'hat.googly', ready: true }),
   S('kit', 'kit-foamfinger', 'Giant foam finger', 600, 'wear', 'Waves at your watchers instead of a hand.', { wardrobe: 'bits.foam-finger', ready: true }),
   // riders
-  S('riders', 'body-clav', 'Clav as your rider', 6_767, 'wear', 'The dumbest purchase in the app.', { wardrobe: 'jersey.clav', secret: 'mog', noPhone: true, ready: true }),
+  S('riders', 'body-clav', 'Clav as your rider', 6_767, 'wear', 'The dumbest purchase in the app.', { wardrobe: 'jersey.clav', secret: 'mog', noPhone: true }),
   S('riders', 'body-skeleton', 'Skeleton rider', 7_500, 'wear', 'All bones. The jaw rattles on bumps.', { wardrobe: 'jersey.skeleton', ready: true }),
   S('riders', 'body-hog', 'Hog rider', 12_000, 'wear', 'You become a brown hog on a bike.', { wardrobe: 'jersey.hog-rider', ready: true }),
   // your cloud, while you watch
