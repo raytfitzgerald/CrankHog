@@ -6,11 +6,11 @@
 // emote asked for, a cheer on a podium, still plays, as on the avatar).
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AvatarClock, type Emote } from '@core/avatar/animate'
-import { cardLook, type AvatarCard } from '@core/avatar/card'
+import { type AvatarCard } from '@core/avatar/card'
 import { drawFigure, drawPodiumFigure } from '@core/avatar/figure'
 import { PODIUM_CROP } from '@core/avatar/pets'
 import { useReducedMotion } from '../../../ui/use-reduced-motion'
-import { WARDROBE_ACCENT } from '../../../wardrobe/store'
+import { friendLook } from '../../../wardrobe/friend-look'
 import { onFrame, seedOf } from './figure-loop'
 
 /** The figure's ground line and middle in its own picture (core/avatar/figure.ts). */
@@ -45,7 +45,7 @@ export interface LiveFigureProps {
 export function LiveFigure({ card, seed, crop = 'figure', mood = 0.6, emote = null, cue = null, pet = false, className, style, title }: LiveFigureProps) {
   const canvas = useRef<HTMLCanvasElement | null>(null)
   const reduced = useReducedMotion()
-  const look = useMemo(() => cardLook(card, WARDROBE_ACCENT), [card])
+  const look = useMemo(() => friendLook(card), [card])
   // its own clock for the life of the figure (the seed is the rider's id, which a figure keeps)
   const [clock] = useState(() => new AvatarClock(seedOf(seed), performance.now()))
   const withPet = pet && crop === 'figure' && look.pet.kind !== 'none'

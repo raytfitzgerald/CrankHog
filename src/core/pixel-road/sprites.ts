@@ -12,7 +12,7 @@
 import { BRAND } from './palettes'
 import { alpha, hex, hsl, type Pixel } from './color'
 import { clamp, mod } from './noise'
-import type { Look } from '../wardrobe'
+import { riderOf, type Look } from '../wardrobe'
 import { Canvas, H, OX, OY, PART, W, type Kit } from './sprite-parts'
 import * as Wd from './sprites-wardrobe'
 import { SHOP_SPRITES } from './sprites-shop'
@@ -156,8 +156,10 @@ function kit(k: SpriteKey): Kit {
 
 export function rasterSprite(key: SpriteKey): Sprite {
   const look = wearsLook(key.kind) ? key.look : undefined
-  // a costume is drawn in stand-in colours, then painted over them (Wd.costume)
-  const dressed = look && Wd.isCostume(look.jersey) ? look.jersey.pattern : null
+  // a costume (or the skeleton's ribcage) is drawn in stand-in colours, then painted over them (Wd.costume)
+  const dressed = look ? Wd.paintedOver(look.jersey) : null
+  // the shop's riders: a whole other body (core/wardrobe/riders.ts has what they put over the rest of the look)
+  const rider = look ? riderOf(look.jersey) : null
   const K = dressed ? { ...kit(key), jersey: Wd.COSTUME_STAND_IN.jersey, jerseyShade: Wd.COSTUME_STAND_IN.shade } : kit(key)
   const tilt = (key.tilt * TILT_DEG * Math.PI) / 180
   const cs = Math.cos(tilt)
@@ -209,7 +211,7 @@ export function rasterSprite(key: SpriteKey): Sprite {
     const pen: Wd.Pen = { body, P, L }
     const leg = (p: Vec, isFar: boolean) => {
       const kn = solveKnee(hip, p, 10, 10)
-      if (look) return Wd.leg(pen, look.pants, K, { hip, knee: kn, pedal: p, far: isFar })
+      if (look) return Wd.leg(pen, look.pants, K, { hip, knee: kn, pedal: p, far: isFar, rider })
       L(hip, kn, isFar ? K.shortsFar : K.shorts, 3)
       L(kn, p, isFar ? K.skinFar : K.skin, 2)
       L(p, [p[0] + 3, p[1]], K.shoe, 2)
@@ -269,10 +271,15 @@ export function rasterSprite(key: SpriteKey): Sprite {
   const [hx, hy] = P(head[0], head[1])
   const X = Math.round(hx)
   const Y = Math.round(hy)
-  if (K.head === 'human') {
+  if (rider === 'clav') {
+    // the approved photo head, in pixels, in place of the head and the helmet both
+    Wd.clavHead(body, X, Y)
+  } else if (K.head === 'human') {
     const hr = 3.6
     body.disc(X, Y, hr, K.skin)
-    if (look) Wd.hair(body, look.body, X, Y)
+    // the shop's riders have no hair of their own
+    if (look && !rider) Wd.hair(body, look.body, X, Y)
+    if (rider === 'hog-rider') Wd.hogHead(body, X, Y)
     if (!look || !Wd.dome(body, look.helmet, X, Y)) {
       for (let dy = -Math.ceil(hr + 1); dy <= 0; dy++) {
         const q = (hr + 1) * (hr + 1) - dy * dy
@@ -323,7 +330,7 @@ export function rasterSprite(key: SpriteKey): Sprite {
 
   // details after the outline, so they stay crisp
   if (look) {
-    Wd.helmetDetails(body, look.helmet, X, Y, K, look.eyewear)
+    Wd.helmetDetails(body, look.helmet, X, Y, K, look.eyewear, Wd.faceStyle(look.jersey))
     if (look.bike.frame === 'chariot') Wd.horseEye({ body, P, L: () => undefined })
   } else if (K.head === 'human') {
     body.rect(X - 2, Y - 4, 3, 1, K.stripe)

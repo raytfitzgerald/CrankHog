@@ -37,6 +37,187 @@ export const ITEMS: Record<string, Item3> = {
       },
     }
   } },
+  'hat.duck': { build(k) {
+    // a rubber duck sitting on the helmet's crown, looking down the road; it rocks on every bump and settles when still
+    const g = new THREE.Group()
+    const duck = new THREE.Group()
+    const yellow = mat('#ffd23f', { rough: 0.3 })
+    duck.add(sphere(0.062, yellow, [0, 0.045, -0.01], [0.9, 0.72, 1.18], 20))
+    duck.add(mesh(new THREE.ConeGeometry(0.02, 0.05, 10), yellow, [0, 0.085, -0.075], [-0.9, 0, 0]))
+    duck.add(sphere(0.04, yellow, [0, 0.112, 0.04], undefined, 18))
+    duck.add(sphere(0.022, mat('#ec7a1c', { rough: 0.4 }), [0, 0.102, 0.08], [1.1, 0.45, 1.25], 12))
+    for (const sx of [-1, 1]) {
+      duck.add(sphere(0.007, mat('#1b1d22', { rough: 0.3 }), [sx * 0.024, 0.124, 0.068], undefined, 8))
+      // the wings, a little proud of the body
+      duck.add(sphere(0.03, mat('#e0a81e', { rough: 0.4 }), [sx * 0.05, 0.05, -0.012], [0.35, 0.6, 1], 12))
+    }
+    // a big bath duck, so it reads from the chase camera
+    duck.scale.setScalar(1.5)
+    g.add(duck)
+    g.position.set(0, k.helmTop - 0.018, 0.005)
+    return {
+      objs: head(k, g),
+      update(t) {
+        const r = k.ride
+        const amp = r.still ? 0 : r.preview ? 1 : r.moving ? Math.min(1.3, 0.45 + r.speedMps / 12) : 0.2
+        duck.rotation.z = Math.sin(t * 6.5) * 0.2 * amp
+        duck.rotation.x = Math.sin(t * 4.7 + 1) * 0.12 * amp
+        duck.position.y = Math.max(0, Math.sin(t * 9.4)) * 0.008 * amp
+      },
+    }
+  } },
+  'hat.beanie': { build(k) {
+    // a striped beanie pulled over the helmet, on the helmet itself so it sits as the helmet does (worn up, or not), a
+    // button and a stalk on the crown and a propeller twice the minutes ladder's cap's, turning with the rider's speed
+    const stripes = canvasTex(16, 256, (g) => {
+      const cols = ['#e0383b', '#f2c230', '#2456c9', '#37b858']
+      for (let i = 0; i < 9; i++) {
+        g.fillStyle = cols[i % 4]!
+        g.fillRect(0, i * 25, 16, 25)
+      }
+      g.fillStyle = '#1b2a4a'
+      g.fillRect(0, 222, 16, 34)
+    })
+    const g = new THREE.Group()
+    const on = k.helmet ?? k.head
+    const base = k.helmet ? 0 : k.helmTop - 0.104
+    g.add(mesh(new THREE.SphereGeometry(0.128, 32, 16, 0, TAU, 0, Math.PI * 0.55), mat('#ffffff', { map: stripes, rough: 0.95 }), [0, base, -0.004], undefined, [1.02, 0.95, 1.22]))
+    g.add(sphere(0.016, mat('#f2c230', { rough: 0.5 }), [0, base + 0.122, 0], undefined, 12))
+    g.add(mesh(new THREE.CylinderGeometry(0.005, 0.005, 0.045, 8), mat('#2a2f3c', { metal: 0.5, rough: 0.4 }), [0, base + 0.15, 0]))
+    const prop = new THREE.Group()
+    prop.position.set(0, base + 0.175, 0)
+    for (const [sx, c] of [[-1, '#e0383b'], [1, '#2456c9']] as const) {
+      const blade = box(0.17, 0.006, 0.042, mat(c, { rough: 0.45 }), [sx * 0.092, 0, 0], [sx * 0.25, 0, 0])
+      prop.add(blade)
+    }
+    prop.add(sphere(0.012, mat('#f2c230', { rough: 0.4 }), [0, 0.004, 0], undefined, 10))
+    g.add(prop)
+    on.add(g)
+    return {
+      objs: [g],
+      update(_t, dt) {
+        const r = k.ride
+        prop.rotation.y = (prop.rotation.y + (r.preview ? 9 : 1.6 + 2.6 * (r.moving ? r.speedMps : 0)) * dt) % TAU
+      },
+    }
+  } },
+  'back.hero-cape': { build(k) {
+    // the shop's superhero cape: purple cut in three points, a gold collar and hem, and on the back a gold diamond with
+    // the bolt across it; it streams out and billows harder the faster the rider goes
+    const W = 0.56
+    const H = 0.82
+    const tex = canvasTex(256, 384, (g) => {
+      g.fillStyle = '#5b2fa8'
+      g.beginPath()
+      g.moveTo(40, 0)
+      g.lineTo(216, 0)
+      g.lineTo(256, 330)
+      g.lineTo(214, 384)
+      g.lineTo(171, 330)
+      g.lineTo(128, 384)
+      g.lineTo(85, 330)
+      g.lineTo(42, 384)
+      g.lineTo(0, 330)
+      g.closePath()
+      g.fill()
+      g.strokeStyle = '#f2c230'
+      g.lineWidth = 10
+      g.stroke()
+      g.fillStyle = '#f2c230'
+      g.fillRect(36, 0, 184, 22)
+      g.beginPath()
+      g.moveTo(128, 92)
+      g.lineTo(186, 150)
+      g.lineTo(128, 208)
+      g.lineTo(70, 150)
+      g.closePath()
+      g.fill()
+      g.fillStyle = '#c8102e'
+      g.beginPath()
+      g.moveTo(140, 108)
+      g.lineTo(110, 156)
+      g.lineTo(130, 156)
+      g.lineTo(114, 194)
+      g.lineTo(150, 142)
+      g.lineTo(130, 142)
+      g.closePath()
+      g.fill()
+    })
+    const geo = new THREE.PlaneGeometry(W, H, 12, 20)
+    geo.translate(0, -H / 2, 0)
+    const base = (geo.getAttribute('position') as THREE.BufferAttribute).array.slice()
+    // the emblem faces back, the way the cape is seen: the plane turned round
+    const c = mesh(geo, mat('#ffffff', { map: tex, side: THREE.DoubleSide, rough: 0.8 }), [0, 0.18, k.backZ - 0.03], [0, Math.PI, 0])
+    ;(c.material as THREE.MeshStandardMaterial).alphaTest = 0.5
+    // the collar: a gold half ring round the back of the neck, standing up off the shoulders
+    const collar = mesh(new THREE.TorusGeometry(0.1, 0.014, 8, 24, Math.PI), mat(C.gold, { metal: 0.6, rough: 0.3 }), [0, 0.19, k.backZ + 0.08], [-Math.PI / 2 + 0.45, 0, 0], [1, 1, 0.85])
+    return {
+      objs: back(k, c, collar),
+      update(t) {
+        const r = k.ride
+        // how hard it billows and how far it streams out: hanging near still, flying at speed
+        const s = r.preview ? 1 : Math.max(0.12, Math.min(1.5, r.speedMps / 9))
+        const pos = geo.getAttribute('position') as THREE.BufferAttribute
+        for (let i = 0; i < pos.count; i++) {
+          const x = base[i * 3]!
+          const y = base[i * 3 + 1]!
+          const d = -y / H
+          const flap = Math.sin(t * (4 + 4 * s) - d * 7 + x * 5) * 0.06 * s * d
+          // down the back (the frame leans with the rider, so that's down and back), lifting off it at speed
+          pos.setXYZ(i, x * (1 + d * 0.5) + Math.sin(t * 5 - d * 6) * 0.025 * d * s, y * (1 - 0.08 * s * d) * (1 - 0.05 * Math.sin(t * 4 + x * 6) * d * s), 0.03 * d + 0.13 * s * d * d + flap - x * x * 1.2 * (1 - d * 0.5))
+        }
+        pos.needsUpdate = true
+        geo.computeVertexNormals()
+      },
+    }
+  } },
+  'bits.foam-finger': { build(k) {
+    // a giant foam finger on the right hand, held up off the bars, waved at whoever's watching now and then while
+    // riding and on a loop off the bike. Built in the hand's rest axes: the fingers down -X, the palm down (-Y)
+    const foam = mat('#ffd23f', { rough: 0.95 })
+    const shade = mat('#e0a81e', { rough: 0.95 })
+    const print = canvasTex(128, 128, (g) => {
+      g.fillStyle = '#ffd23f'
+      g.fillRect(0, 0, 128, 128)
+      g.fillStyle = '#1b2a4a'
+      g.font = '900 84px "Saira", "Arial Black", sans-serif'
+      g.textAlign = 'center'
+      g.textBaseline = 'middle'
+      g.fillText('#1', 64, 70)
+    })
+    const g = new THREE.Group()
+    g.add(rod(v(0.12, 0, 0), v(-0.02, 0, 0), 0.048, foam, 0.05, 16))
+    g.add(mesh(new THREE.CapsuleGeometry(0.05, 0.08, 6, 14), foam, [-0.08, 0, 0], [0, 0, Math.PI / 2], [1, 1, 1.25]))
+    g.add(mesh(new THREE.CapsuleGeometry(0.03, 0.17, 6, 12), foam, [-0.24, 0, 0.032], [0, 0, Math.PI / 2]))
+    g.add(mesh(new THREE.CapsuleGeometry(0.022, 0.04, 4, 10), shade, [-0.07, 0, 0.075], [0.6, 0, Math.PI / 2]))
+    for (const sy of [-1, 1]) g.add(mesh(new THREE.PlaneGeometry(0.1, 0.1), mat('#ffffff', { map: print, rough: 0.95 }), [-0.08, sy * 0.052, -0.005], [sy * -Math.PI / 2, 0, sy > 0 ? Math.PI / 2 : -Math.PI / 2]))
+    // giant: half again a hand's size, from the wrist
+    g.scale.setScalar(1.3)
+    k.hand.add(g)
+    // every frame: scratch vectors, never new ones
+    const sh = v()
+    const target = v()
+    const hint = v(-1, -0.25, 0.1)
+    const tip = v()
+    return {
+      objs: [g],
+      pose(t) {
+        const r = k.ride
+        // waving now and then on the road, on a loop off it; held up still under Reduce Motion
+        const c = r.preview ? t % 3 : t % 7.5
+        const on = r.preview ? 2 : 1.6
+        const wave = r.still || c > on ? 0 : Math.sin((c / on) * Math.PI * 4)
+        const rig = k.rig
+        rig.posed(() => {
+          rig.bone('upperarm_r').getWorldPosition(sh)
+          // up off the bars, a little out and forward of the shoulder, the finger pointing at the sky
+          target.set(sh.x - 0.12 - wave * 0.1, sh.y + 0.36, sh.z + 0.2)
+          tip.set(target.x - wave * 0.12, target.y + 0.2, target.z + 0.05)
+          rig.reach('arm', 'r', target, hint, tip)
+        })
+      },
+    }
+  } },
   // ---- the brainrot set (a secret: core/rot/trigger.ts) ----
   'hat.cappuccino': { build(k) {
     const g = new THREE.Group()

@@ -36,6 +36,8 @@ export {
   type PetKind,
   type PetLook,
   type ShopCostume,
+  RIDER_PATTERNS,
+  type RiderPattern,
   type ShopFrame,
   type Slot,
   type TrailKind,
@@ -50,5 +52,6 @@ export { progressLabel, unlockLabel } from './unlock-label'
 export { inscribes, keyMatcher, MOG_SECRET, ROMAN_SECRET } from './secret'
 export { darken } from './tint'
 export { carriesBikeKit, COSTUME_INK, COSTUME_PANTS, costumeCoversLegs, costumeHat, isShopCostume, LONG_SLEEVES, shopCostume } from './costumes'
+export { BELLY, BONE, CLAV_HAIR, CLAV_SKIN, DEEP, HIDE, HIDE_DARK, HOOF, isRider, riderOf, riderOver, SNOUT, SNOUT_DISC, SUIT, TUSK } from './riders'
 export { PET_NAME_MAX, petCalled, petNameProblem, petNoun, tidyPetName } from './pet-name'
 export { computeUnlocks, hatchAtS, newlyUnlocked, wornOutfit, type Progress, type UnlockInput, type UnlockRide, type Unlocks } from './unlocks'

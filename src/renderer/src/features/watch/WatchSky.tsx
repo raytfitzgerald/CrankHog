@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Flag, Hand, UserX } from 'lucide-react'
 import { AvatarClock, type ArmPose } from '@core/avatar/animate'
-import { cardLook } from '@core/avatar/card'
 import { cloudSpots, MAX_CLOUDS } from '@core/community/watch'
 import { CLOUD_H, CLOUD_W, drawWatcherCloud, figureTop, LOUNGE } from '@core/community/watch-cloud'
 import type { SkyCheer, SkyEmote, SkyState, SkyWatcher } from '../../community/watch-sky'
 import { EMOTE_MS } from '../../community/watch-sky'
-import { WARDROBE_ACCENT } from '../../wardrobe/store'
+import { friendLook } from '../../wardrobe/friend-look'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
 import { cn } from '../../ui/cn'
 import { onFrame, paintArt, seedOf } from '../community/crew/figure-loop'
@@ -135,7 +134,7 @@ function Cloud({
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const reduced = useReducedMotion()
-  const look = useMemo(() => cardLook(watcher.avatar, WARDROBE_ACCENT), [watcher.avatar])
+  const look = useMemo(() => friendLook(watcher.avatar), [watcher.avatar])
   const clock = useMemo(() => new AvatarClock(seedOf(watcher.id), 0.7), [watcher.id])
   const headTop = useMemo(() => figureTop(look, clock.pose(0, true)), [look, clock])
   const moment = useRef<Moment | null>(null)

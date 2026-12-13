@@ -154,7 +154,24 @@ export const ART = {
     ['.ff.........................', '.fff.................wk.....', '.ffoooooooooooooo...gggg....', 'fffooooooooooooooggggggggg..', '.ooooooooooooooogggggggggggg', '.oooooommmmmmmmoggwgwgwgwgw.', '..ooooommmmmmmmogrrrrrrrrr..', '......mmmmmmmm.ggwgwgwgwgg..', '.......pen......gggggggg....', '............................'],
   ],
   cup: ['....fff....', '..bfffffb..', '.hwwwwwwwd.', 'h.wwwwwwwd.', 'h.wwwwwwwd.', '.hwwwwwwd..', '...wwwwd...', '.sssssssss.', '..ddddddd..'],
+  // the Hogbucks shop's rubber duck, facing down the road (its head the first four rows, which rock furthest)
+  duckHat: ['.....yy...', '....yyyy..', '....ykyyoo', '.....yyy..', 'y..yyyyyy.', 'yyyyddyyy.', 'yyyyyyyyy.', '.ddddddd..'],
 } as const
+
+/** The rubber duck's yellow, its shade, the beak and the eye. */
+export const DUCK = { y: '#ffd23f', d: '#e0a81e', o: '#ec7a1c', k: '#1b1d22' } as const
+/** The propeller beanie: stripes from the crown down, the band round it, the button, the two blades. */
+export const BEANIE = { stripes: ['#e0383b', '#f2c230', '#2456c9', '#37b858'], band: '#1b2a4a', button: '#f2c230', blades: ['#e0383b', '#2456c9'] } as const
+/** The beanie's rows over the helmet, crown to band: its height and half-width, a pixel wider than the helmet all round. */
+export const BEANIE_ROWS: readonly (readonly [number, number])[] = [
+  [-42, 2],
+  [-41, 4],
+  [-40, 5],
+  [-39, 5],
+  [-38, 6],
+  [-37, 6],
+  [-36, 6],
+]
 
 /** The brainrot set's colours: the shark, the crocodile bomber, the cappuccino. */
 export const SHARK = { b: '#3f7fd9', l: '#dfe9f2', k: '#1b1d22', w: '#f4f4f0', g: '#2f5fa8', s: '#2456c9' } as const

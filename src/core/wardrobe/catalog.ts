@@ -1,6 +1,7 @@
 import { EARLY_COLOURS } from './colours'
 import { COSTUME_INK } from './costumes'
 import { ACCENT, type BikeLook, type ExtraSlot, type LookOf, type ShopCostume, type ShopFrame, type Slot } from './look'
+import { BELLY, BONE, DEEP, HIDE, HIDE_DARK, SUIT } from './riders'
 import type { Unlock } from './unlock'
 
 // Everything there is to wear. Free items first in each slot; the first free
@@ -25,6 +26,11 @@ export interface WardrobeItem<S extends Slot = Slot> {
   line?: { name: 'Sword' | 'Dragon'; step: number }
   /** It grows with the minutes trained after `from`: one step every `per`, up to `max` (the look's `grow`). */
   grows?: { from: number; per: number; max: number }
+  /**
+   * Bought, but opens (and is listed) only once this secret is found too: never on the iPhone, where it never is
+   * (WardrobeSync), so it's never worn there, nor drawn on a friend's card there (avatar/card.ts).
+   */
+  secret?: 'mog'
 }
 
 type AnyItem = { [S in Slot]: WardrobeItem<S> }[Slot]
@@ -272,8 +278,7 @@ const auras: WardrobeItem<'aura'>[] = [
 // comes back out finds these waiting (and the coach who comes with them). Kit in the deep-fried colours, and an extra
 // for most slots. Kept out of What's new and the README, like the Roman set.
 
-// violet where the app's brainrot mode has hot pink: Sir Loin is the only pink thing on the road
-const DEEP = { purple: '#2b0046', violet: '#a83bff', yellow: '#fffb00', cyan: '#00ffea' } as const
+// (DEEP, the deep-fried colours, are riders.ts's: violet where the app's brainrot mode has hot pink)
 const rot = <S extends Slot>(slot: S, name: string, label: string, look: LookOf<S>, blurb: string): WardrobeItem<S> => ({ ...item(slot, name, label, look, MOG), blurb })
 const rotExtra = <S extends ExtraSlot>(slot: S, kind: LookOf<S>['kind'], label: string, blurb: string): WardrobeItem<S> => rot(slot, kind, label, { kind } as LookOf<S>, blurb)
 
@@ -318,9 +323,16 @@ const shopCostume = (name: ShopCostume, label: string, price: number, base: stri
   blurb,
 })
 const K = COSTUME_INK
+const shopRider = (name: string, label: string, look: LookOf<'jersey'>, price: number, blurb: string): WardrobeItem<'jersey'> => ({ ...item('jersey', name, label, look, bought(price)), blurb })
 
 const shop: AnyItem[] = [
   shopExtra('hat', 'googly', 'Googly eyes', 300, 'Stuck on the helmet. They roll around on every bump.'),
+  // purple and gold with a bolt on the back, cut in points: never the minutes ladder's red cape
+  shopExtra('back', 'hero-cape', 'Superhero cape', 900, 'Purple and gold, a bolt on the back. Billows harder the faster you go.'),
+  shopExtra('hat', 'duck', 'Rubber duck', 400, 'Sitting on top of the helmet. Wobbles on every bump.'),
+  // a beanie pulled over the helmet, never the minutes ladder's propeller cap (a helmet of its own)
+  shopExtra('hat', 'beanie', 'Propeller beanie', 500, 'Big, striped and pulled over the helmet. The propeller spins with your speed.'),
+  shopExtra('bits', 'foam-finger', 'Giant foam finger', 600, 'Held up off the bars, and waved at your watchers instead of a hand.'),
   // the bikes (bike-kinds.ts says how each is ridden): black enamel and nickel, a long orange tandem, a teal BMX, a mint
   // cruiser with cream whitewalls, a purple recumbent with its orange flag, a red unicycle, a chrome trolley with a red
   // handle, a red plastic trike in yellow and blue, and gold all over
@@ -345,6 +357,11 @@ const shop: AnyItem[] = [
   shopCostume('hogsuit', 'Hog costume', 4_500, K.hogsuit.brown, [K.hogsuit.belly, K.hogsuit.snout], 'Dress as a hog. Brown, because only Sir Loin is pink.'),
   shopCostume('chef', 'Chef', 3_000, K.chef.white, [K.chef.button, K.chef.trousers], 'A tall hat, an apron and a whisk in the bottle cage.'),
   shopCostume('lifeguard', 'Lifeguard', 2_700, K.lifeguard.top, [K.lifeguard.red, K.lifeguard.zinc], 'Whistle, red shorts, zinc on the nose.'),
+  // the riders (riders.ts): a whole other body each, in the jersey slot
+  shopRider('skeleton', 'Skeleton rider', { pattern: 'skeleton', base: SUIT, trim: [BONE] }, 7_500, 'All bones. The jaw rattles on bumps.'),
+  shopRider('hog-rider', 'Hog rider', { pattern: 'hog-rider', base: HIDE, trim: [HIDE_DARK, BELLY] }, 12_000, 'You become a hog on a bike. Brown, because only Sir Loin is pink.'),
+  // the brainrot set's: only for riders who found it, never on the iPhone (`secret`), in its kit with the approved head
+  { ...shopRider('clav', 'Clav', { pattern: 'clav', base: DEEP.purple, trim: [DEEP.violet] }, 6_767, 'The dumbest purchase in the app.'), secret: 'mog' },
 ]
 
 export const CATALOG: readonly AnyItem[] = [

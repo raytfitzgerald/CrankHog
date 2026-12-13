@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { CupSoda, Hand, Info, PiggyBank, Trophy, X } from 'lucide-react'
-import { cardLook, readAvatar } from '@core/avatar/card'
+import { readAvatar } from '@core/avatar/card'
 import { sendWave } from '../community/waves'
 import { dismissToast, useRide, type Toast } from '../stores/ride'
 import { WavingAvatar } from '../features/avatar/AvatarStage'
-import { WARDROBE_ACCENT } from '../wardrobe/store'
+import { friendLook } from '../wardrobe/friend-look'
 import { cn } from '../ui/cn'
 
 const SHOW_MS = 8000
@@ -49,7 +49,7 @@ function ToastCard({ toast }: { toast: Toast }) {
 /** A friend waving: their avatar waving too, and a wave back. */
 function WaveCard({ toast }: { toast: Toast }) {
   const wave = toast.wave!
-  const look = useMemo(() => cardLook(readAvatar(wave.avatar), WARDROBE_ACCENT), [wave.avatar])
+  const look = useMemo(() => friendLook(readAvatar(wave.avatar)), [wave.avatar])
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | string>('idle')
   useEffect(() => {
     const id = setTimeout(() => dismissToast(toast.id), WAVE_MS)

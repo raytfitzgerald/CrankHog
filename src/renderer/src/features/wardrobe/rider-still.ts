@@ -67,6 +67,8 @@ export function riderStills<V extends StillView>(look: Look, views: readonly V[]
       if (extras) {
         extras.wear(look)
         scene.add(extras.group)
+        // a photo head has to be in before the picture's taken
+        await extras.ready
       }
       // mid-stroke, with the near (left) pedal coming over the top
       for (let i = 0; i < 4; i++) rig.update(0.25, { cadence: 0, speedMps: 0, standing: false, grip: 'hoods', effort: 0.8 })

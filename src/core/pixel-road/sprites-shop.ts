@@ -10,7 +10,7 @@
 // moves with time rather than the pedals (the basket's bounce, the flag, the
 // unicycle's arms, the trolley's shimmy, the Big Wheel's blur) comes in as
 // the sprite's `phase` (extras/bikes.ts works it out from the ride).
-import { petRides, type BikeLook, type Look } from '../wardrobe'
+import { petRides, riderOf, type BikeLook, type Look } from '../wardrobe'
 import { hex, mix, type Pixel } from './color'
 import { RIDING_PET_PICTURES } from './extras/world'
 import { BRAND } from './palettes'
@@ -154,7 +154,8 @@ function tools(c: ShopSpriteCtx) {
     [bb[0] + Math.cos(a) * r, bb[1] + Math.sin(a) * r],
     [bb[0] + Math.cos(a + Math.PI) * r, bb[1] + Math.sin(a + Math.PI) * r],
   ]
-  const leg = (hip: Vec, pedal: Vec, far: boolean, foot?: Vec): void => Wd.leg(pen, look.pants, K, { hip, knee: solveKnee(hip, pedal, 10, 10), pedal, far, foot })
+  const rider = riderOf(look.jersey)
+  const leg = (hip: Vec, pedal: Vec, far: boolean, foot?: Vec): void => Wd.leg(pen, look.pants, K, { hip, knee: solveKnee(hip, pedal, 10, 10), pedal, far, foot, rider })
   /** The torso on a canvas of its own, as sprites.ts draws it, so the jersey's pattern reaches only its pixels. */
   const torso = (hip: Vec, shoulder: Vec, scratch: Canvas): void => {
     const T = (a: Vec, b: Vec, col: Pixel, th: number) => {
