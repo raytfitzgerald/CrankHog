@@ -73,7 +73,7 @@ insert into public.hogbucks_prices (item, price, kind, days, active, secret) val
   ('kit-foamfinger', 600, 'wear', null, true, false),
   ('body-clav', 6767, 'wear', null, false, true),
   ('body-skeleton', 7500, 'wear', null, true, false),
-  ('body-hog', 12000, 'wear', null, true, false),
+  ('body-hog', 12000, 'wear', null, false, false),
   ('cloud-storm', 500, 'keep', null, false, false),
   ('cloud-tub', 3000, 'keep', null, false, false),
   ('cloud-blimp', 3750, 'keep', null, false, false),

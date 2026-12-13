@@ -36,6 +36,7 @@ import { PageHeader } from '../../ui/PageHeader'
 import { Segmented } from '../../ui/Segmented'
 import { cn } from '../../ui/cn'
 import { SLOT_FOCUS } from '@core/avatar/animate'
+import { shopItemForWardrobe } from '@core/hogbucks/shop'
 import { AvatarStage } from '../avatar/AvatarStage'
 import { FAR_CROP, NEAR_CROP, type Crop } from './crops'
 import { PixelScene, PixelSprite } from './pixel'
@@ -50,6 +51,9 @@ import { releaseStills, riderStills } from './rider-still'
 type Tab = Slot | 'you'
 
 const NO_SECRETS: readonly string[] = []
+
+// development builds list shop items not on sale yet, as the shop greys them
+const DEV = import.meta.env.DEV
 
 // You first: the body comes before what's worn on it, and it's where the page opens; then head to toe, the bike, and
 // what comes along for the ride
@@ -276,8 +280,14 @@ export function WardrobePage({ embedded = false }: { embedded?: boolean }) {
   const wear = (item: WardrobeItem) => void patchWardrobe((w) => (ownField(item.slot) ? { [item.slot]: item.id } : { outfit: { ...w.outfit, [item.slot]: item.id } }))
 
   // a secret's items aren't listed until it's found; one bought behind a secret (the shop's secret rider) shows once
-  // it's found, bought or not
-  const items = itemsFor(slot).filter((i) => (i.unlock.kind !== 'secret' || unlocks.unlocked.has(i.id)) && (!i.secret || unlocks.unlocked.has(i.id) || found.includes(i.secret)))
+  // it's found, bought or not. A shop item shows only once the shop sells it (`ready`), as the shop does: development
+  // builds list the rest too
+  const items = itemsFor(slot).filter(
+    (i) =>
+      (i.unlock.kind !== 'secret' || unlocks.unlocked.has(i.id)) &&
+      (!i.secret || unlocks.unlocked.has(i.id) || found.includes(i.secret)) &&
+      (i.unlock.kind !== 'bought' || DEV || unlocks.unlocked.has(i.id) || shopItemForWardrobe(i.id)?.ready === true),
+  )
   const designs = items.filter((i) => !i.swatch)
   const colours = items.filter((i) => i.swatch)
   const note = (i: WardrobeItem): string => {

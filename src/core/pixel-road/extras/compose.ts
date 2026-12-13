@@ -108,13 +108,13 @@ export function drawExtras(pen: Pen, look: Look, pose: ExtrasPose, m: Moment, sp
 
 /**
  * The skeleton's jaw, rattling on the bumps: now and then while riding (every few seconds, on a loop on the Wardrobe)
- * it chatters open and shut for a moment, a pixel down off the skull. Shut, the sprite's own teeth show; never under
- * Reduce Motion.
+ * it drops open twice, a pixel down off the skull, about a second apart (nothing blinks faster). Shut, the sprite's
+ * own teeth show; never under Reduce Motion.
  */
 export function jawOpen(m: Moment): boolean {
   if (m.still || !(m.moving || m.preview)) return false
   const c = m.t % (m.preview ? 20 : 40)
-  return c < 8 && c % 4 < 2
+  return c < 14 && c % 10 < 4
 }
 
 function skullJaw(pen: Pen, m: Moment): void {

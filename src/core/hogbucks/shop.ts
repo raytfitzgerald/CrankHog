@@ -95,7 +95,7 @@ export const SHOP: readonly ShopItem[] = [
   // riders
   S('riders', 'body-clav', 'Clav as your rider', 6_767, 'wear', 'The dumbest purchase in the app.', { wardrobe: 'jersey.clav', secret: 'mog', noPhone: true }),
   S('riders', 'body-skeleton', 'Skeleton rider', 7_500, 'wear', 'All bones. The jaw rattles on bumps.', { wardrobe: 'jersey.skeleton', ready: true }),
-  S('riders', 'body-hog', 'Hog rider', 12_000, 'wear', 'You become a brown hog on a bike.', { wardrobe: 'jersey.hog-rider', ready: true }),
+  S('riders', 'body-hog', 'Hog rider', 12_000, 'wear', 'You become a brown hog on a bike.', { wardrobe: 'jersey.hog-rider' }),
   // your cloud, while you watch
   S('cloud', 'cloud-storm', 'Storm cloud', 500, 'keep', 'Your watching cloud turns grey and rumbles when you cheer.'),
   S('cloud', 'cloud-tub', 'Hot tub', 3_000, 'keep', 'Watch from a bubbling hot tub in the sky.'),

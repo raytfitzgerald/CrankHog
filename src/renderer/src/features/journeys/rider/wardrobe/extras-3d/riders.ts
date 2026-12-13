@@ -21,12 +21,12 @@ const PHOTO_OUT = 0.13
 
 /**
  * Whether the skeleton's jaw is dropped now: now and then while riding (every few seconds; on a loop off the bike) it
- * chatters open and shut for a moment, as if shaken loose by the bumps. Never under Reduce Motion.
+ * drops open twice, a second apart, as if shaken loose by the bumps (nothing blinks faster). Never under Reduce Motion.
  */
 export function jawDropped(t: number, ride: { still: boolean; moving: boolean; preview?: boolean }): boolean {
   if (ride.still || !(ride.moving || ride.preview)) return false
   const c = t % (ride.preview ? 2.2 : 4.4)
-  return c < 0.9 && Math.floor(c * 9) % 2 === 0
+  return c < 1.4 && c % 1 < 0.4
 }
 
 const _m = new THREE.Matrix4()
