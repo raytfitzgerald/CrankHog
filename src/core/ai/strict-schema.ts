@@ -49,6 +49,11 @@ function strict(node: unknown, at: string): unknown {
   if (!isObj(node)) return node
   // zod inlines every schema used more than once; only a recursive one would come as a reference
   if ('$ref' in node) throw new Error(`Strict structured outputs: ${at} is a $ref, which this conversion doesn't follow`)
+  // what strict mode would refuse at call time fails here, in the tests, rather than closing it silently
+  if ('prefixItems' in node || Array.isArray(node.items)) throw new Error(`Strict structured outputs: ${at} is a tuple, which strict mode doesn't take`)
+  if (node.additionalProperties !== undefined && node.additionalProperties !== false) {
+    throw new Error(`Strict structured outputs: ${at} is open to more keys (a record or loose object), which strict mode doesn't take`)
+  }
   const out: Json = { ...node }
   // a discriminated union's branches exclude each other, so any-of says the same; strict mode has no one-of
   if (Array.isArray(out.oneOf)) {
@@ -97,7 +102,12 @@ export function fromStrictOutput(schema: z.ZodType, value: unknown): unknown {
   return withoutNulls(writtenOf(schema), value)
 }
 
-/** Whether an object or array is of this branch's kind: an array for an array, an object whose fixed values (a union's discriminator) match for an object. */
+/**
+ * Whether an object or array is of this branch's kind: an array for an array,
+ * an object whose fixed values (a union's discriminator) match for an object.
+ * A union of objects with no `const` to tell them apart takes its first object
+ * branch; every union in schemas.ts is discriminated, or an object or null.
+ */
 function fits(s: unknown, v: object): boolean {
   if (!isObj(s)) return false
   if (Array.isArray(v)) return s.type === 'array' || s.items !== undefined

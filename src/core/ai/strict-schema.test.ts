@@ -74,6 +74,12 @@ describe('the strict schema sent to OpenAI and Grok', () => {
     expect(s.required).toEqual(['a', 'b'])
   })
 
+  it('refuses what strict mode can’t take, so a new schema fails in the tests rather than at OpenAI', () => {
+    expect(() => strictJsonSchema(z.object({ t: z.tuple([z.string(), z.number()]) }))).toThrow(/#\/properties\/t is a tuple/)
+    expect(() => strictJsonSchema(z.object({ r: z.record(z.string(), z.number()) }))).toThrow(/#\/properties\/r is open to more keys/)
+    expect(() => strictJsonSchema(z.looseObject({ a: z.string() }))).toThrow(/# is open to more keys/)
+  })
+
   it('goes as the Responses API’s strict text format', () => {
     expect(strictTextFormat(GeneratedWorkoutSchema, 'workout')).toEqual({ type: 'json_schema', name: 'workout', strict: true, schema: strictJsonSchema(GeneratedWorkoutSchema) })
   })
