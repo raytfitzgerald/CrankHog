@@ -62,6 +62,9 @@ describe('usage report', () => {
   it('puts screens and events into words', () => {
     expect(screenLabel('/you', 'shop')).toBe('You · Shop')
     expect(screenLabel('/you', 'hogbucks')).toBe('You · Piggy bank')
+    expect(screenLabel('/you', 'locker')).toBe('You · Locker')
+    expect(screenLabel('/trough', 'bike')).toBe('Trough · Bike')
+    expect(screenLabel('/trough', 'road')).toBe('Trough · Your road')
     expect(screenLabel('/community/rider/$userId', null)).toBe('A rider’s profile')
     expect(screenLabel('/community/crew/$crewId', 'smack')).toBe('A crew · Smack board')
     expect(screenLabel('/somewhere-new', null)).toBe('/somewhere-new')

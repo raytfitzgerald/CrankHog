@@ -235,6 +235,7 @@ const SCREENS: Record<string, string> = {
   '/fitness': 'Fitness',
   '/coach': 'Coach chat',
   '/you': 'You',
+  '/trough': 'Trough',
   '/community': 'Community',
   '/community/ride/$activityId': 'A friend’s ride',
   '/community/garmin/$activityId': 'A friend’s Garmin activity',
@@ -246,7 +247,7 @@ const SCREENS: Record<string, string> = {
   '/admin': 'Admin',
 }
 
-const TABS: Record<string, string> = { hogbucks: 'Piggy bank', smack: 'Smack board', ftp: 'FTP', ai: 'AI' }
+const TABS: Record<string, string> = { hogbucks: 'Piggy bank', smack: 'Smack board', ftp: 'FTP', ai: 'AI', road: 'Your road', cloud: 'Your cloud' }
 
 const sentence = (w: string): string => {
   const t = w.replace(/[-_]+/g, ' ').trim()
