@@ -145,26 +145,29 @@ describe.skipIf(!LIVE)('usage stats, against a local Supabase', { timeout: 30_00
   it('records watch-alongs itself: visits, how long, cheers; back within a minute is the same visit, 20 minutes later a new one', async () => {
     const guest = `rider = '${uid.b}' and watcher = '${uid.a}'`
     const lefts = () => sql(`select string_agg(props ->> 's', ',' order by at) from public.usage_events where user_id = '${uid.a}' and name = 'watch.left'`)
+    // every time from one moment, read once: a now() per statement would put the stays a second off under load
+    const t0 = sql(`select now()::text`)
+    const ago = (span: string) => `'${t0}'::timestamptz - interval '${span}'`
     // a first visit: joined 40 minutes ago, last here 30 minutes ago
-    sql(`insert into public.watch_guests (rider, watcher, key, joined_at, seen_at) values ('${uid.b}', '${uid.a}', 'k1', now() - interval '40 minutes', now() - interval '41 minutes')`)
+    sql(`insert into public.watch_guests (rider, watcher, key, joined_at, seen_at) values ('${uid.b}', '${uid.a}', 'k1', ${ago('40 minutes')}, ${ago('41 minutes')})`)
     expect(count('a', `name = 'watch.join'`)).toBe(1)
     // the ten-second "here" isn't a join
-    sql(`update public.watch_guests set seen_at = now() - interval '30 minutes' where ${guest}`)
+    sql(`update public.watch_guests set seen_at = ${ago('30 minutes')} where ${guest}`)
     expect(count('a', `name = 'watch.join'`)).toBe(1)
     // back 20 minutes after they were last seen (watch_join again, an upsert): a new visit, the first one dated when last seen
-    sql(`update public.watch_guests set joined_at = now() - interval '10 minutes', seen_at = now() - interval '11 minutes' where ${guest}`)
+    sql(`update public.watch_guests set joined_at = ${ago('10 minutes')}, seen_at = ${ago('11 minutes')} where ${guest}`)
     expect(count('a', `name = 'watch.join'`)).toBe(2)
     expect(lefts()).toBe('600')
-    expect(count('a', `name = 'watch.left' and at between now() - interval '31 minutes' and now() - interval '29 minutes'`)).toBe(1)
+    expect(count('a', `name = 'watch.left' and at = ${ago('30 minutes')}`)).toBe(1)
     // here until 5 minutes ago, then a reload 30 s later: the same visit
-    sql(`update public.watch_guests set seen_at = now() - interval '300 seconds' where ${guest}`)
-    sql(`update public.watch_guests set joined_at = now() - interval '270 seconds', seen_at = now() - interval '271 seconds' where ${guest}`)
+    sql(`update public.watch_guests set seen_at = ${ago('300 seconds')} where ${guest}`)
+    sql(`update public.watch_guests set joined_at = ${ago('270 seconds')}, seen_at = ${ago('271 seconds')} where ${guest}`)
     expect(count('a', `name = 'watch.join'`)).toBe(2)
     // here until a minute ago, and the row goes much later (the ride ends): one stay of 300 + 210 s, dated when last seen
-    sql(`update public.watch_guests set seen_at = now() - interval '60 seconds' where ${guest}`)
+    sql(`update public.watch_guests set seen_at = ${ago('60 seconds')} where ${guest}`)
     sql(`delete from public.watch_guests where ${guest}`)
     expect(lefts()).toBe('600,510')
-    expect(count('a', `name = 'watch.left' and at between now() - interval '70 seconds' and now() - interval '50 seconds'`)).toBe(1)
+    expect(count('a', `name = 'watch.left' and at = ${ago('60 seconds')}`)).toBe(1)
     sql(`insert into public.watch_cheers (rider, from_user, emote) values ('${uid.b}', '${uid.a}', 'fire')`)
     sql(`insert into public.watch_cheers (rider, from_user, body) values ('${uid.b}', '${uid.a}', 'go on')`)
     expect(sql(`select string_agg(props ->> 'kind', ',' order by id) from public.usage_events where user_id = '${uid.a}' and name = 'watch.cheer'`)).toBe('emote,words')
