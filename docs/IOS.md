@@ -107,13 +107,18 @@ Under **App Review Information → Sign-In Information**, give the review accoun
 - **Support URL:** https://crankhog.app
 - **Privacy policy URL:** https://crankhog.app/privacy (it covers the account, usage stats and Garmin Connect; keep it in step with the app).
 - **Age rating:** 17+, for frequent or intense profanity and crude humour (the Unhinged coach setting and the rude workouts).
-- **App Privacy:** every rider has an account, so not "Data Not Collected". Declare, all **linked to the user**, **not used for tracking**, purpose **App Functionality**:
-  - Contact Info → Email Address (the sign-in);
-  - Health & Fitness → Fitness (rides, workouts, heart rate);
-  - User Content → Photos (the rider's and custom coaches' pictures) and Other User Content (plans, notes, coach chat);
-  - Identifiers → User ID;
-  - Usage Data → Product Interaction, purpose **Analytics**: the usage stats (Settings → Account → Share how you use CrankHog; `src/core/usage/usage-events.ts`).
-  Bug reports open a GitHub issue that the rider fills in and sends themselves.
+- **App Privacy:** every rider has an account, so not "Data Not Collected". Nine types, every one **linked to the user** and **not used for tracking**; `ios/App/App/PrivacyInfo.xcprivacy` declares the same nine (a test checks it), so change both together:
+  - Contact Info → Email Address, **App Functionality** (the sign-in);
+  - Contact Info → Name, **App Functionality** (the rider's name, synced and shown to friends);
+  - Health & Fitness → Fitness, **App Functionality** (rides, workouts, power and heart rate);
+  - Health & Fitness → Health, **App Functionality** (Garmin Connect's sleep, recovery and body numbers, and weight);
+  - Location → Precise Location, **App Functionality** (the GPS tracks of Garmin Connect activities, and routes);
+  - User Content → Photos or Videos, **App Functionality** (the rider's and custom coaches' pictures, and pictures posted to a crew);
+  - User Content → Other User Content, **App Functionality** (plans, notes, comments and posts);
+  - Identifiers → User ID, **App Functionality**;
+  - Usage Data → Product Interaction, **Analytics** (the usage stats: Settings → Account → Share how you use CrankHog; `src/core/usage/usage-events.ts`).
+
+  No Device ID. Bug reports open a GitHub issue that the rider fills in and sends themselves. **Recheck this when AI comes to the iPhone (#285):** the rider's ride data then goes to the AI provider they choose, through CrankHog's server.
 - **Account deletion (5.1.1(v)):** Settings → Account → Delete my account deletes the account and its cloud copy from inside the app.
 - **Export compliance:** the app uses only standard HTTPS, already declared in Info.plist (`ITSAppUsesNonExemptEncryption = NO`).
 
