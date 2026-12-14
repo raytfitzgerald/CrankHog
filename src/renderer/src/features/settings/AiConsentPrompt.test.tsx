@@ -40,6 +40,17 @@ describe('the AI consent question (App Review 5.1.2(i))', () => {
     expect(await screen.findByTestId('ai-consent')).toBeTruthy()
   })
 
+  it('keeps nothing, and sends nothing, when another tab switched accounts while the question was open', async () => {
+    render(<AiConsentPrompt />)
+    const answer = aiConsentFor('anthropic', { ask: true })
+    await screen.findByTestId('ai-consent')
+    // in another tab, the rider signs out and someone else signs in: this tab's account follows
+    setAiConsentAccount(() => 'user-b')
+    fireEvent.click(screen.getByTestId('ai-consent-yes'))
+    expect(await answer).toBe(false)
+    expect(await db().kv.get(aiConsentKey('anthropic'))).toBeUndefined()
+  })
+
   it('never comes up during a ride: the call just doesn’t go', async () => {
     rideStore.setState({ active: true })
     render(<AiConsentPrompt />)

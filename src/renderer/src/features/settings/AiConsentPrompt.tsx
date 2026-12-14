@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { PROVIDER_NAME } from '@core/ai/purposes'
 import { aiConsent, setAiConsent } from '../../ai/cloud-consent'
-import { setAiConsentGate, type ConsentProvider } from '../../platform/ai-consent'
+import { aiConsentAccount, setAiConsentGate, type ConsentProvider } from '../../platform/ai-consent'
 import { bridge } from '../../platform/bridge'
 import { rideStore } from '../../stores/ride'
 import { Button } from '../../ui/Button'
@@ -50,9 +50,12 @@ export function AiConsentPrompt() {
   const name = PROVIDER_NAME[asking.provider]
 
   const reply = async (yes: boolean) => {
+    // the account asked must still be the one signed in: another tab may have switched accounts while this was open, and
+    // a yes then is nobody's (never kept, and the call doesn't go)
+    const ok = yes && aiConsentAccount() === asking.account
     // kept, for the account asked, before the call goes, so a second call in the meantime finds it
-    if (yes) await setAiConsent(asking.provider, asking.account).catch(() => undefined)
-    answer.current?.(yes)
+    if (ok) await setAiConsent(asking.provider, asking.account).catch(() => undefined)
+    answer.current?.(ok)
     answer.current = null
     setAsking(null)
   }

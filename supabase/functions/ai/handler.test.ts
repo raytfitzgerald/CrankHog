@@ -210,6 +210,13 @@ describe('ai: status and settings, in the Mac’s own secrets', () => {
     expect(rider.filter((r) => r.fn !== 'get_my_secrets')).toEqual([])
   })
 
+  it('keeps no model for Ollama, which the Mac sets, when the account’s provider is Ollama', async () => {
+    const { db, vault, rider } = fakeDb({ secrets: { 'ai.config': config({ provider: 'ollama', models: { ollama: 'llama3' } }) } })
+    expect((await handle(post({ op: 'configure', model: 'gpt-5.5', deviceId: 'p' }), deps(db))).status).toBe(200)
+    expect(JSON.parse(vault.get('ai.config')!).models).toEqual({ ollama: 'llama3' })
+    expect(rider.filter((r) => r.fn === 'put_my_secret')).toEqual([])
+  })
+
   it('refuses Ollama, a key that isn’t one, and a key with no provider', async () => {
     const { db, vault } = fakeDb()
     expect((await handle(post({ op: 'configure', provider: 'ollama' }), deps(db))).status).toBe(400)

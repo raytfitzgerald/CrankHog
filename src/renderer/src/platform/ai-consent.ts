@@ -48,12 +48,17 @@ export async function aiConsentFor(p: ConsentProvider, opts: { ask: boolean }): 
   const g = gate
   const account = signedIn()
   if (!g || !account) return false
-  if (await g.allowed(p, account)) return true
+  // a yes counts only while the account it's for is still the one signed in (another tab can switch accounts meanwhile)
+  const still = (yes: boolean) => yes && signedIn() === account
+  if (await g.allowed(p, account)) return still(true)
   if (!opts.ask) return false
   const key = `${account}|${p}`
   const pending = asking.get(key)
   if (pending) return pending
-  const answer = g.ask(p, account).finally(() => asking.delete(key))
+  const answer = g
+    .ask(p, account)
+    .then(still)
+    .finally(() => asking.delete(key))
   asking.set(key, answer)
   return answer
 }

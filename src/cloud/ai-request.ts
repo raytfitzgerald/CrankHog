@@ -2,14 +2,15 @@
 // exactly what the Mac's main process sends its provider (src/main/ai/service.ts
 // prepare(), src/main/ipc/ai-handlers.ts), built here because the prompts, the
 // coach's tools and the answers' schemas are core's. A structured answer's
-// schema goes as each provider takes it, made by the providers' own SDK
-// helpers, the ones the Mac's providers call, so the server sends the very
-// schema the Mac would (and one a helper can't make fails as it does there).
+// schema goes as each provider takes it, made as the Mac's providers make it
+// (Anthropic's own SDK helper; for OpenAI and xAI, core's strict schema, in
+// which an optional field is a nullable one, core/ai/strict-schema.ts), so the
+// server sends the very schema the Mac would.
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod'
-import { zodTextFormat } from 'openai/helpers/zod'
 import type { z } from 'zod'
 import { COACH_TOOLS, toolJsonSchema } from '@core/ai/coach-tools'
 import { PURPOSE_SYSTEM } from '@core/ai/purposes'
+import { strictTextFormat } from '@core/ai/strict-schema'
 import { AI_SCHEMAS, type AiSchemaId } from '@core/ai/schemas'
 import { AiError, PURPOSE_DEFAULTS, type AiMessage, type AiPurpose } from '@core/ai/types'
 import type { AiCall, KeyedProvider } from './ai'
@@ -35,9 +36,10 @@ function made(id: AiSchemaId) {
     problems.anthropic = why(e)
   }
   try {
-    format.openai = plain(zodTextFormat(schema, name))
+    // strict mode wants every field: an optional one goes as nullable, and the answer is read back (web-ai.ts fromStrictOutput)
+    format.openai = plain(strictTextFormat(schema, name))
   } catch (e) {
-    // OpenAI's strict mode refuses an optional field that isn't nullable too: the Mac's call fails the same way
+    // a schema strict mode can't be written for (none in schemas.ts): the call fails before anything goes, as on the Mac
     problems.openai = why(e)
   }
   const entry = { format, problems }

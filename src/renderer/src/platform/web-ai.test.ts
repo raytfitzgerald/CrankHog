@@ -160,6 +160,28 @@ describe('AI in the web and iPhone apps: structured answers', () => {
     ])
   })
 
+  it('reads a strict answer’s nulls as fields left out, so OpenAI’s and Grok’s workouts check out', async () => {
+    const workout = {
+      name: 'Tempo builder',
+      description: 'Steady then over-unders.',
+      tags: ['tempo'],
+      segments: [
+        { kind: 'steady', durationS: 600, power: 0.6, cadence: null, label: null },
+        { kind: 'intervals', repeat: 3, onS: 120, onPower: 1.05, offS: 60, offPower: 0.5, onCadence: 95, label: null },
+      ],
+      cues: [],
+    }
+    const status = () => ready({ provider: 'openai', keys: { anthropic: false, openai: true, grok: false }, model: 'gpt-5.5' })
+    const { api, calls } = server({ status, reply: () => ({ text: JSON.stringify(workout), model: 'gpt-5.5' }) })
+    const r = await shim(api).h['ai.structured']({ purpose: 'workout', input: 'Tempo, please' })
+    expect(r).toMatchObject({ ok: true, model: 'gpt-5.5' })
+    const segments = (r as { value: { segments: Record<string, unknown>[] } }).value.segments
+    expect(segments[0]).toEqual({ kind: 'steady', durationS: 600, power: 0.6 })
+    expect(segments[1]).toMatchObject({ onCadence: 95 })
+    expect(segments[1]).not.toHaveProperty('label')
+    expect(calls).toHaveLength(1)
+  })
+
   it('gives up after the second wrong answer', async () => {
     const { h } = shim(server({ reply: () => ({ text: 'not json', model: 'm' }) }).api)
     expect(await h['ai.structured']({ purpose: 'ride-title', input: 'x' })).toEqual({ ok: false, error: 'The AI returned output that did not match the expected format', code: 'invalid-output' })

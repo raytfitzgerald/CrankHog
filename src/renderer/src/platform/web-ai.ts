@@ -16,6 +16,7 @@ import { AiAccountError } from '@cloud/ai'
 import { callFor } from '@cloud/ai-request'
 import { CUT_OFF, EMPTY_REPLY, OUTSIDE_BREAKER, PROVIDER_NAME, repairRequest } from '@core/ai/purposes'
 import { AI_SCHEMAS, type AiSchemaId } from '@core/ai/schemas'
+import { fromStrictOutput } from '@core/ai/strict-schema'
 import { AiError, type AiMessage, type AiPurpose, type AiResult } from '@core/ai/types'
 import type { EventChannel, EventMap, InvokeChannel, InvokeReq, InvokeRes } from '@shared/ipc/contract'
 import { aiConsentFor } from './ai-consent'
@@ -168,12 +169,13 @@ export function webAiHandlers(opts: {
     return guard(purpose, async () => {
       const signal = new AbortController().signal
       const first = await send((p) => callFor(p, purpose, messages, { schema: purpose }), signal, ask)
-      const ok = schema.safeParse(jsonOf(first.text))
+      // a strict answer (OpenAI's, xAI's) writes a field it leaves out as null: read back as left out, as on the Mac
+      const ok = schema.safeParse(fromStrictOutput(schema, jsonOf(first.text)))
       if (ok.success) return { value: ok.data, model: first.model }
       // one chance to put it right, as on the Mac
       const repair = repairRequest({ system: '', messages }, first.text || 'null', ok.error.issues)
       const second = await send((p) => callFor(p, purpose, repair.messages, { schema: purpose }), signal, ask)
-      const ok2 = schema.safeParse(jsonOf(second.text))
+      const ok2 = schema.safeParse(fromStrictOutput(schema, jsonOf(second.text)))
       if (ok2.success) return { value: ok2.data, model: second.model }
       throw new AiError('The AI returned output that did not match the expected format', 'invalid-output')
     })

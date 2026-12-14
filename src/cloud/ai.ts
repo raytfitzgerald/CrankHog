@@ -55,6 +55,7 @@ export class AiAccountError extends AiError {
 const FUNCTION = 'ai'
 /** Status, settings and the model list are quick: one that hangs lets go rather than holding Settings or a sync hook. */
 const QUICK_MS = 15_000
+// `consent` is left out on purpose: it's the page's own refusal (platform/web-ai.ts), never something the server says
 const CODES: readonly AiError['code'][] = ['not-configured', 'timeout', 'cancelled', 'refusal', 'invalid-output', 'rate-limited', 'auth', 'network', 'circuit-open', 'budget', 'provider']
 const codeOf = (c: unknown, fallback: AiError['code']): AiError['code'] => (typeof c === 'string' && (CODES as readonly string[]).includes(c) ? (c as AiError['code']) : fallback)
 

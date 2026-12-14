@@ -279,8 +279,9 @@ async function configure(rider: Rider, body: Record<string, unknown>, deps: Deps
   if (key !== undefined && !isKeyed(target)) return json(400, { message: 'Choose a provider first' })
   const next: AiConfig = { ...s.config, models: { ...s.config.models } }
   if (provider !== undefined) next.provider = provider
-  if (model !== undefined && target) next.models[target] = model
-  if (provider !== undefined || (model !== undefined && target)) await asRider('put_my_secret', { p_name: CONFIG, p_value: JSON.stringify(next), p_changed_at: now, p_device_id: device })
+  // a model only for a provider this server calls: never Ollama's, which the Mac keeps
+  if (model !== undefined && isKeyed(target)) next.models[target] = model
+  if (provider !== undefined || (model !== undefined && isKeyed(target))) await asRider('put_my_secret', { p_name: CONFIG, p_value: JSON.stringify(next), p_changed_at: now, p_device_id: device })
   if (key !== undefined && isKeyed(target)) {
     if (key) await asRider('put_my_secret', { p_name: keyName(target), p_value: key, p_changed_at: now, p_device_id: device })
     else await asRider('delete_my_secret', { p_name: keyName(target), p_changed_at: now, p_device_id: device })
