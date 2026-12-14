@@ -55,6 +55,14 @@ export function chosenOutfit(w: AppSettings['wardrobe']): Partial<Outfit> {
   return { ...w.outfit, eyewear: w.eyewear, ...Object.fromEntries(EXTRA_SLOTS.map((s) => [s, w[s]])) }
 }
 
+/**
+ * `prev` while `next` is the same in content, else `next`: what WardrobeSync puts in the store keeps its identity while
+ * nothing in it changes, so nothing reading it (every item's tile, the avatar, the 3D rider) draws again for nothing.
+ */
+export function keepSame<T>(prev: T, next: T): T {
+  return prev === next || JSON.stringify(prev) === JSON.stringify(next) ? prev : next
+}
+
 /** What the look wears over the outfit, kept apart from it: the pet's hat from the shop, every pet's treats, a friend's mustache. */
 export interface Dressing {
   petHat: PetHatKind | null
