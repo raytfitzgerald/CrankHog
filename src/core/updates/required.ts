@@ -1,16 +1,18 @@
 // Updates before a ride or Community (December 2026, Ray's call): once the Mac app knows a newer version is out, no
 // new ride starts and the Community pages stay shut until it's installed, so every rider's app counts rides, lines and
 // Hogbucks the same way. It never stands in front of something the rider can't act on: a ride already recording (an
-// update only installs on a restart), a build that can't update itself (dev, web, iPhone, unsigned), a check that
-// failed (offline: riding indoors never needs the internet), or a download that stopped moving.
+// update only installs on a restart), a build that can't update itself (dev, web, iPhone, unsigned, or a Mac app
+// outside Applications or that this user can't replace), a check that failed (offline: riding indoors never needs the
+// internet), a download that stopped moving, or a version whose install was tried and didn't take.
 
 /** The updater's status as far as the gate reads it; the IPC contract's `UpdateStatus` fits it. */
 export type UpdaterState =
   | { state: 'unsupported' | 'checking' | 'error' }
   | { state: 'idle'; checkedAt: number | null }
   | { state: 'up-to-date'; checkedAt: number }
-  | { state: 'available' | 'ready'; version: string }
-  | { state: 'downloading'; version: string; percent: number }
+  | { state: 'available'; version: string; bytes?: number; installFailed?: boolean }
+  | { state: 'ready'; version: string; installFailed?: boolean }
+  | { state: 'downloading'; version: string; percent: number; bytes?: number; installFailed?: boolean }
 
 /** What the rider has to do: download it (automatic updates are off), wait for it, or restart into it. */
 export type UpdateStep = 'download' | 'downloading' | 'restart'
@@ -20,6 +22,8 @@ export interface RequiredUpdate {
   step: UpdateStep
   /** 0–100; 100 once it's downloaded. */
   percent: number
+  /** The download's size, when the updater knows it. */
+  bytes: number | null
 }
 
 /** A download with no progress for this long no longer holds anything up (a stalled connection fails open). */
@@ -36,12 +40,16 @@ export function requiredUpdate(s: UpdaterState, opts: { riding: boolean; progres
   if (opts.riding) return null
   switch (s.state) {
     case 'available':
-      return { version: s.version, step: 'download', percent: 0 }
+      if (s.installFailed) return null
+      return { version: s.version, step: 'download', percent: 0, bytes: s.bytes ?? null }
     case 'downloading':
+      if (s.installFailed) return null
       if (opts.progressAt !== null && opts.now - opts.progressAt > DOWNLOAD_STALL_MS) return null
-      return { version: s.version, step: 'downloading', percent: s.percent }
+      return { version: s.version, step: 'downloading', percent: s.percent, bytes: s.bytes ?? null }
     case 'ready':
-      return { version: s.version, step: 'restart', percent: 100 }
+      // an install of it was tried and didn't take: still offered, never in the way (it could be for good)
+      if (s.installFailed) return null
+      return { version: s.version, step: 'restart', percent: 100, bytes: null }
     default:
       return null
   }

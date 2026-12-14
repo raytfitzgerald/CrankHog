@@ -6,9 +6,9 @@ const off = { riding: false, progressAt: null, now: T }
 
 describe('requiredUpdate', () => {
   it('holds rides and Community for an update found, downloading or downloaded', () => {
-    expect(requiredUpdate({ state: 'available', version: '2.3.5' }, off)).toEqual({ version: '2.3.5', step: 'download', percent: 0 })
-    expect(requiredUpdate({ state: 'downloading', version: '2.3.5', percent: 41 }, { ...off, progressAt: T })).toEqual({ version: '2.3.5', step: 'downloading', percent: 41 })
-    expect(requiredUpdate({ state: 'ready', version: '2.3.5' }, off)).toEqual({ version: '2.3.5', step: 'restart', percent: 100 })
+    expect(requiredUpdate({ state: 'available', version: '2.3.5' }, off)).toEqual({ version: '2.3.5', step: 'download', percent: 0, bytes: null })
+    expect(requiredUpdate({ state: 'downloading', version: '2.3.5', percent: 41 }, { ...off, progressAt: T })).toEqual({ version: '2.3.5', step: 'downloading', percent: 41, bytes: null })
+    expect(requiredUpdate({ state: 'ready', version: '2.3.5' }, off)).toEqual({ version: '2.3.5', step: 'restart', percent: 100, bytes: null })
   })
 
   it('never holds anything up without a newer version known', () => {
@@ -25,6 +25,16 @@ describe('requiredUpdate', () => {
 
   it('never stands in front of a ride already recording', () => {
     expect(requiredUpdate({ state: 'ready', version: '2.3.5' }, { ...off, riding: true })).toBeNull()
+  })
+
+  it('never holds anything up for a version whose install was tried and didn’t take', () => {
+    expect(requiredUpdate({ state: 'ready', version: '2.3.5', installFailed: true }, off)).toBeNull()
+    expect(requiredUpdate({ state: 'available', version: '2.3.5', installFailed: true }, off)).toBeNull()
+    expect(requiredUpdate({ state: 'downloading', version: '2.3.5', percent: 9, installFailed: true }, { ...off, progressAt: T })).toBeNull()
+  })
+
+  it('says how big the download is, once the updater knows', () => {
+    expect(requiredUpdate({ state: 'downloading', version: '2.3.5', percent: 9, bytes: 182_000_000 }, { ...off, progressAt: T })?.bytes).toBe(182_000_000)
   })
 
   it('lets a download that stopped moving go', () => {

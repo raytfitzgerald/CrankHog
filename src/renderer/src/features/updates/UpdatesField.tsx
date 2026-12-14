@@ -5,7 +5,8 @@ import { useRide } from '../../stores/ride'
 import { checkForUpdates, downloadUpdate, installUpdate, useUpdateStatus } from '../../stores/updates'
 import { Button } from '../../ui/Button'
 import { Field, Switch } from '../../ui/form'
-import { updateStatusText } from './update-copy'
+import { DOWNLOAD_PAGE, updateStatusText } from './update-copy'
+import { bridge } from '../../platform/bridge'
 
 const setPrefs = (p: Partial<ReturnType<typeof settingsStore.getState>['updates']>) => void patchSettings({ updates: { ...settingsStore.getState().updates, ...p } })
 
@@ -39,6 +40,11 @@ export function UpdatesField() {
               ) : (
                 <Button size="sm" disabled={busy || status.state === 'checking' || status.state === 'downloading'} onClick={() => run(checkForUpdates)} data-testid="update-check">
                   Check for updates
+                </Button>
+              )}
+              {'installFailed' in status && status.installFailed && (
+                <Button size="sm" onClick={() => void bridge().invoke('files.openUrl', { url: DOWNLOAD_PAGE })} data-testid="update-site">
+                  Open crankhog.app
                 </Button>
               )}
             </div>
