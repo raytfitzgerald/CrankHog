@@ -59,15 +59,13 @@ No trainer nearby? Go to **Devices → Try demo mode**, or tap **Try demo mode**
    - **Bundle ID:** `io.github.raytfitzgerald.freegaz`
    - **SKU:** `crankhog-ios`
    - **Primary language:** English (U.S.)
-2. Build and upload. The build must carry the cloud project, or it has no Account tab and can't get past the sign-in the iPhone app needs (`features/account/hosted-gate.ts` fails open without one, so it would also ship with no account at all). Export it from the `crankhog-supabase` keychain service first, in the same shell:
+2. Build and upload:
 
 ```bash
-export CRANKHOG_SUPABASE_URL=$(security find-generic-password -s crankhog-supabase -a url -w)
-export CRANKHOG_SUPABASE_KEY=$(security find-generic-password -s crankhog-supabase -a key -w)
 npm run ios:release
 ```
 
-   (The items are the ones `scripts/cloud-config.mjs` describes, accounts `url` and `key`.) That rebuilds, syncs and bumps the build number to one past the highest in the project. Then, in Xcode:
+   The build must carry CrankHog's cloud project: the iPhone app needs an account, and its sign-in (`features/account/hosted-gate.ts`) fails open in a build without one, which would ship with no account at all. So `ios:release` (`scripts/ios-release.mjs`) takes it from `CRANKHOG_SUPABASE_URL` and `CRANKHOG_SUPABASE_KEY` when both are set, otherwise from the login keychain's `crankhog-supabase` service, accounts `url` and `key` (stored once per Mac as `scripts/cloud-config.mjs` and docs/CLOUD.md say, the same items `npm run dist:signed` reads), and stops with neither, or with a URL that isn't a Supabase project. It prints where the project came from and its URL, never the key, checks the build carries it, then syncs and bumps the build number to one past the highest in the project. Then, in Xcode:
    - choose **Product → Archive**;
    - in the Organizer, click **Distribute App → App Store Connect → Upload**.
 
