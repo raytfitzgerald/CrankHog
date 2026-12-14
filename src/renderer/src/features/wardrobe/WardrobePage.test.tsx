@@ -263,6 +263,12 @@ describe('the Locker and the Trough', () => {
     // bought: the way to it in the Locker
     fireEvent.click(screen.getByTestId('trough-view-in-locker'))
     expect(nav.to.at(-1)).toEqual({ to: '/you', search: { tab: 'locker', slot: 'bike' } })
+    // the next thing tried on gets a card of its own: the BMX, owned and not worn, offers Equip, never the cart's sale
+    act(() => wardrobeStore.setState({ worn: { ...wardrobeStore.getState().worn, bike: 'bike.road' } }))
+    fireEvent.click(document.querySelector('[data-item="bike.bmx"]')!)
+    expect(screen.getByTestId('trough-try-on').textContent).toContain('BMX')
+    expect(screen.getByTestId('trough-equip')).toBeTruthy()
+    expect(screen.queryByTestId('trough-buy')).toBeNull()
   })
 
   it('lists everything for a part cheapest first: prices, what it cost, and what riding still takes', () => {

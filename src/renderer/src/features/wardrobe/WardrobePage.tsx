@@ -37,6 +37,7 @@ import {
   keyMatcher,
   PET_NAME_MAX,
   petCalled,
+  petHatOf,
   petNameProblem,
   petNoun,
   progressLabel,
@@ -57,14 +58,13 @@ import {
 import { dialogOpen, isShortcut } from '../../app/hotkeys'
 import type { AppSettings } from '@shared/settings'
 import { patchSettings, settingsStore, useSettings } from '../../stores/settings'
-import { WARDROBE_ACCENT, useWardrobe, wardrobeStore } from '../../wardrobe/store'
+import { dressedLook, WARDROBE_ACCENT, useWardrobe, wardrobeStore } from '../../wardrobe/store'
 import { Button } from '../../ui/Button'
 import { Card, CardBody } from '../../ui/Card'
 import { PageHeader } from '../../ui/PageHeader'
 import { Segmented } from '../../ui/Segmented'
 import { cn } from '../../ui/cn'
 import { useNow } from '../../ui/useNow'
-import { useReducedMotion } from '../../ui/use-reduced-motion'
 import { SLOT_FOCUS } from '@core/avatar/animate'
 import { buyProblem, owns, SHOP, shopItemForWardrobe, shopShows, type Shelf, type ShopItem } from '@core/hogbucks/shop'
 import { track } from '../../usage/track'
@@ -86,7 +86,7 @@ import { PetShopBits } from '../hogbucks/Silly'
 import { WatchSends } from '../hogbucks/WatchSends'
 import { FAR_CROP, NEAR_CROP, tileCrop, type Crop } from './crops'
 import { PixelScene, PixelSprite } from './pixel'
-import { createRidingView, type RidingView } from './rider-live'
+import { RidingLive } from './RidingLive'
 import { toPart, type TroughPart } from './trough-search'
 
 // The equipment screen, twice: the rider's Locker (You → Locker: everything
@@ -228,77 +228,6 @@ function useForSale(): (ShopItem & { worn: WardrobeItem })[] {
       }),
     [secrets],
   )
-}
-
-/**
- * The rider on the bike in 3D, pedalling along (rider-live.ts), as the Pixel Road's picture rides along: drawn only while
- * it's on screen, held mid-stroke under Reduce Motion, and the Pixel Road's picture where this device can't draw 3D.
- */
-function RidingLive({ look, fallback }: { look: Look; fallback: ReactNode }) {
-  const holder = useRef<HTMLDivElement>(null)
-  const view = useRef<RidingView | null>(null)
-  // the look as of the last render: one that changes while the scene is still coming up is put on it once it's ready
-  const latest = useRef(look)
-  useLayoutEffect(() => {
-    latest.current = look
-  })
-  const reduced = useReducedMotion()
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    const box = holder.current
-    if (!box) return
-    let live = true
-    let onScreen = false
-    let canvas: HTMLCanvasElement | null = null
-    // built the first time it's on screen: a phone hides it but for the parts that ride on the road, and a hidden one
-    // never takes a WebGL context
-    const start = () => {
-      // a canvas of its own for each scene: disposing one forces its WebGL context lost, and a scene still coming up on
-      // the same canvas (React mounts twice in development) would be left drawing into a dead one
-      const el = document.createElement('canvas')
-      canvas = el
-      el.className = 'block size-full'
-      el.setAttribute('aria-hidden', 'true')
-      box.appendChild(el)
-      const drawn = latest.current
-      createRidingView(el, drawn, { reduceMotion: reduced })
-        .then((v) => {
-          if (!live) return v.dispose()
-          view.current = v
-          v.setPaused(!onScreen)
-          if (latest.current !== drawn) void v.setLook(latest.current)
-        })
-        .catch((e: unknown) => {
-          console.error('[wardrobe] the 3D rider could not be drawn', e)
-          if (live) setFailed(true)
-        })
-    }
-    // drawn only while it's on screen
-    const io =
-      typeof IntersectionObserver !== 'undefined'
-        ? new IntersectionObserver(([e]) => {
-            onScreen = !!e?.isIntersecting
-            if (onScreen && !canvas) start()
-            view.current?.setPaused(!onScreen)
-          })
-        : null
-    if (io) io.observe(box)
-    else {
-      onScreen = true
-      start()
-    }
-    return () => {
-      live = false
-      io?.disconnect()
-      view.current?.dispose()
-      view.current = null
-      canvas?.remove()
-    }
-  }, [reduced])
-  useEffect(() => void view.current?.setLook(look), [look])
-  if (failed) return fallback
-  // not a target, so a long press on the iPhone stays the card's (no callout to cancel it)
-  return <div ref={holder} className="pointer-events-none mt-3 aspect-[4/3] w-full overflow-hidden rounded-lg bg-[#9cc7ec]" role="img" aria-label="You on the bike" data-testid="wardrobe-ride-3d" />
 }
 
 /**
@@ -664,8 +593,23 @@ function Gear({ mode, part, onPart }: { mode: Mode; part: TroughPart; onPart: (p
     }
   }
 
-  // what's on the rider in the pictures: what they wear, with whatever they're trying on in the Trough
-  const look = useMemo(() => (trying ? resolveLook({ ...worn, [trying.slot]: trying.id }, WARDROBE_ACCENT, ownLook.body) : ownLook), [trying, worn, ownLook])
+  // what's on the rider in the pictures: what they wear, with whatever they're trying on in the Trough swapped in, dressed
+  // as the real look is (the minutes, the pet's hat and treats, a mustache); once it's worn (Equip), the real look
+  const hogOwned = useHogbucks((s) => s.owned)
+  const petFed = useHogbucks((s) => s.me?.petFed)
+  // a yes or no, so the clock ticking over never dresses the rider again (a new look rebuilds the 3D rider)
+  const hasPetHat = owns(hogOwned, 'pet-hat', useNow(60_000))
+  const look = useMemo(
+    () =>
+      trying && worn[trying.slot] !== trying.id
+        ? dressedLook({ ...worn, [trying.slot]: trying.id }, ownLook.body, unlocks.minutes, {
+            petHat: hasPetHat ? petHatOf(wardrobe.petHat) : null,
+            petFed,
+            mustache: ownLook.mustache === true,
+          })
+        : ownLook,
+    [trying, worn, ownLook, unlocks.minutes, hasPetHat, petFed, wardrobe.petHat],
+  )
   // in the Trough, the parts with something for sale the rider hasn't got
   const saleSlots = useMemo(() => new Set<TroughPart>(forSale.filter((i) => !unlocks.unlocked.has(i.worn.id)).map(partOf)), [forSale, unlocks])
 
@@ -729,7 +673,8 @@ function Gear({ mode, part, onPart }: { mode: Mode; part: TroughPart; onPart: (p
             {view === '3d' ? <RidingLive look={look} fallback={road} /> : road}
           </div>
         </Card>
-        {shop && trying && <TryOn item={trying} onOff={() => setTrying(null)} />}
+        {/* one card per item tried on: what happened to the last (bought, say) never carries over to the next */}
+        {shop && trying && <TryOn key={trying.id} item={trying} onOff={() => setTrying(null)} />}
         {inscribing && (
           <form onSubmit={inscribe} className="flex items-end gap-2">
             <label className="flex flex-1 flex-col gap-1 text-sm">
