@@ -130,16 +130,6 @@ export interface CoachRow {
   messages30d: number
 }
 
-export interface RiderRow {
-  name: string
-  joined: number | null
-  lastActive: number | null
-  platform: string | null
-  version: string | null
-  events7d: number
-  earned: number
-}
-
 export interface UsageReport {
   at: number
   overview: Overview
@@ -160,7 +150,6 @@ export interface UsageReport {
   worn: WornRow[]
   dares: DareRow[]
   watch: WatchRow[]
-  riders: RiderRow[]
 }
 
 type Obj = Record<string, unknown>
@@ -227,15 +216,6 @@ export function readReport(raw: unknown): UsageReport | null {
     worn: rows(r.worn).map((x) => ({ slot: s(x.slot), item: s(x.item), riders: n(x.riders) })),
     dares: rows(r.dares).map((x) => ({ week: s(x.week), item: s(x.item), status: s(x.status), dares: n(x.dares), doubles: n(x.doubles), senders: n(x.senders), ridersDared: n(x.riders_dared), staked: n(x.staked) })),
     watch: rows(r.watch).map((x) => ({ week: s(x.week), joins: n(x.joins), watchers: n(x.watchers), medianMinutes: maybe(x.median_minutes), cheers: n(x.cheers), cheerers: n(x.cheerers) })),
-    riders: rows(r.riders).map((x) => ({
-      name: s(x.name) || 'Rider',
-      joined: time(x.joined),
-      lastActive: time(x.last_active),
-      platform: sOrNull(x.platform),
-      version: sOrNull(x.version),
-      events7d: n(x.events_7d),
-      earned: n(x.earned),
-    })),
   }
 }
 

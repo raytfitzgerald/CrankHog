@@ -38,7 +38,6 @@ const RAW = {
   watch: [{ week: '2026-12-14', joins: 9, watchers: 3, median_minutes: 12.5, cheers: 12, cheerers: 2 }],
   coaches: [{ coach: 'angry-goose', riders: 4, chatters_30d: 2, messages_30d: 30 }],
   not_counted: 3,
-  riders: [{ name: 'Ana', joined: '2026-11-30T00:00:00Z', last_active: '2026-12-20T11:00:00Z', platform: 'mac', version: '2.3.4', events_7d: 120, earned: 2100 }],
 }
 
 describe('usage report', () => {
@@ -53,7 +52,6 @@ describe('usage report', () => {
     // missing is not zero
     expect(r.sittings[0]!.p90Minutes).toBeNull()
     expect(r.rides.medianMinutes).toBe(45)
-    expect(r.riders[0]!.lastActive).toBe(Date.parse('2026-12-20T11:00:00Z'))
     expect(readReport(null)).toBeNull()
     expect(readReport({})).toBeNull()
     expect(readReport([])).toBeNull()

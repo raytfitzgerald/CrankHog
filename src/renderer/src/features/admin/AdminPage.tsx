@@ -265,7 +265,7 @@ function Report({ report: r, actions }: { report: UsageReport; actions: ReactNod
           <MetricTile size="md" label="Active today" value={num(o.active1d)} sub={pctSub(o.active1d, o.riders)} />
           <MetricTile size="md" label="Active 7 days" value={num(o.active7d)} sub={pctSub(o.active7d, o.riders)} />
           <MetricTile size="md" label="Active 30 days" value={num(o.active30d)} sub={pctSub(o.active30d, o.riders)} />
-          <MetricTile size="md" label="Not counted" value={num(r.notCounted)} sub={`${fmt(o.statsOff)} switched off; the rest on an app without the switch`} />
+          <MetricTile size="md" label="Not counted" value={num(r.notCounted)} sub="Switched off, or on an app without the switch" />
         </Tiles>
         <Panel
           title="Riders each day"
@@ -314,28 +314,6 @@ function Report({ report: r, actions }: { report: UsageReport; actions: ReactNod
             />
           </Panel>
         </div>
-        <Panel title="Every rider counted" subtitle="By when they last used the app. Display names, never emails. Riders who switched off, or whose app has no switch, aren’t here.">
-          <Table
-            head={['Rider', 'Joined', 'Last used the app', 'App', 'Events (7 days)', 'Hogbucks earned']}
-            rows={r.riders.map((x) => [
-              <span key="n" className="text-ink">
-                {x.name}
-              </span>,
-              x.joined ? new Date(x.joined).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—',
-              ago(x.lastActive, r.at),
-              x.platform ? (
-                <span key="a">
-                  {platformLabel(x.platform)} {x.version ?? ''}
-                  {x.version && latest.get(x.platform) && latest.get(x.platform) !== x.version && <span className="ml-1 font-sans text-[10px] text-warn">behind</span>}
-                </span>
-              ) : (
-                '—'
-              ),
-              fmt(x.events7d),
-              fmt(x.earned),
-            ])}
-          />
-        </Panel>
       </Section>
 
       <Section title="Where riders go" subtitle="Screens and tabs opened, by riders in the last 30 days.">
@@ -359,7 +337,7 @@ function Report({ report: r, actions }: { report: UsageReport; actions: ReactNod
 
       <Section title="Riding" subtitle="Rides started in the last 30 days.">
         <Tiles>
-          <MetricTile size="md" label="Rides saved" value={num(r.rides.rides)} sub="Real rides, 30 days" />
+          <MetricTile size="md" label="Saved" value={num(r.rides.rides)} sub="Real rides saved, 30 days" />
           <MetricTile size="md" label="Typical ride" value={num(r.rides.medianMinutes === null ? null : Math.round(r.rides.medianMinutes))} unit="min" />
           <MetricTile size="md" label="Long ride (90th)" value={num(r.rides.p90Minutes === null ? null : Math.round(r.rides.p90Minutes))} unit="min" />
           <MetricTile size="md" label="Coach messages" value={num(r.events.find((e) => e.name === 'coach.chat')?.events30d ?? 0)} sub="30 days" />

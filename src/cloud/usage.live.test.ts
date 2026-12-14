@@ -210,7 +210,7 @@ describe.skipIf(!LIVE)('usage stats, against a local Supabase', { timeout: 30_00
     expect(await api.a.community.usage.track('iphone', '2.3.4', 'session-1234', [ev('app.open', { coach: 'barack' })])).toBe(1)
   })
 
-  it('gives the admin page’s report to admins only, counted riders only, by display name, never email', async () => {
+  it('gives the admin page’s report to admins only: totals of counted riders, never a name, email or id', async () => {
     // switching off earlier deleted Ana's events: a screen and a watch-along of this run's own for the report to show
     expect(await api.a.community.usage.track('iphone', '2.3.4', 'session-1234', [ev('screen', { screen: '/you', tab: 'shop' })])).toBe(1)
     sql(`insert into public.watch_guests (rider, watcher, key) values ('${uid.b}', '${uid.a}', 'k4')`)
@@ -232,21 +232,32 @@ describe.skipIf(!LIVE)('usage stats, against a local Supabase', { timeout: 30_00
     expect(report.events.some((e) => e.name === 'watch.join')).toBe(true)
     // at least this run's Ana (earlier runs' riders may count too)
     expect(report.coaches.find((c) => c.coach === 'barack')?.riders).toBeGreaterThanOrEqual(1)
-    const ana = report.riders.find((r) => r.name === `Ana ${run}`)!
-    expect(ana.platform).toBe('iphone')
-    expect(ana.version).toBe('2.3.4')
-    expect(ana.lastActive).not.toBeNull()
-    expect(report.riders.find((r) => r.name === `Bo ${run}`)).toBeDefined()
-    // a rider switched off isn't listed, only counted among those who aren't
+    // totals only: nothing in it names or points at a rider, however it's read
+    const whole = JSON.stringify(report)
+    for (const w of who) {
+      expect(whole).not.toContain(uid[w])
+      expect(whole).not.toContain(emails[w])
+      expect(whole).not.toContain(`${{ a: 'Ana', b: 'Bo' }[w]} ${run}`)
+    }
+    expect(Object.keys(report)).not.toContain('riders')
+    // a rider switched off isn't in the totals, only in how many don't count
+    const before = report.notCounted
     await api.b.community.usage.set(false)
     const without = (await api.a.community.usage.report())!
-    expect(without.riders.find((r) => r.name === `Bo ${run}`)).toBeUndefined()
-    expect(without.notCounted).toBeGreaterThanOrEqual(1)
+    expect(without.notCounted).toBe(before + 1)
+    expect(without.overview.riders).toBe(report.overview.riders - 1)
     await api.b.community.usage.set(true)
     // as postgres, no admin: nothing
     expect(sql(`select (public.usage_report())::text`)).toBe('')
     const asAdmin = await fetch(`${cfg.url}/rest/v1/rpc/usage_report`, { method: 'POST', headers: { apikey: cfg.key, Authorization: `Bearer ${token('a')}`, 'Content-Type': 'application/json' }, body: '{}' })
-    expect(await asAdmin.text()).not.toContain('@crankhog.test')
+    // and the database's own text, every field of it, not only what this app reads
+    const raw = await asAdmin.text()
+    expect(raw.length).toBeGreaterThan(100)
+    expect(raw).not.toContain('@crankhog.test')
+    for (const w of who) {
+      expect(raw).not.toContain(uid[w])
+      expect(raw).not.toContain(`${{ a: 'Ana', b: 'Bo' }[w]} ${run}`)
+    }
     sql(`delete from public.usage_admins where user_id = '${uid.a}'`)
     expect(await api.a.community.usage.report()).toBeNull()
   })

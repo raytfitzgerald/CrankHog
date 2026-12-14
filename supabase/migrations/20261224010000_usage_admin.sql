@@ -9,13 +9,12 @@
 --       on conflict (user_id) do nothing returning user_id;
 --
 -- - usage_report(): everything the page shows, as one JSON document from the stats schema's views, or null for anyone
---   who isn't an admin (signed out included), so the page can say so. Every part of it is a view behind stats.counted
---   (an app with the switch asked, and it's on), so a rider who switched off, or whose app has no switch, is in none of
---   it; the rest are one number, not_counted. The riders list names each counted account by its profile's display name
---   (never its email), with when it joined, when it last used the app, which app and version, its week's events and
---   its lifetime Hogbucks earned (what friends already see), never its balance. Lists are capped, and every view reads
---   only as far back as it shows, inside hosted's statement timeout. A function owned by postgres, so neither the stats
---   schema nor any table is ever granted to a rider.
+--   who isn't an admin (signed out included), so the page can say so. Totals only (Ray, December 2026: "dont include
+--   personal identifying user data in there"): counts and medians across counted riders (stats.counted: an app with
+--   the switch asked, and it's on), never a name, an email, a user id or anything about one account; the riders who
+--   don't count are one number, not_counted. Lists are capped, and every view reads only as far back as it shows,
+--   inside hosted's statement timeout. A function owned by postgres, so neither the stats schema nor any table is ever
+--   granted to a rider.
 -- Run once over the schema; it can run again safely.
 
 create table if not exists public.usage_admins (
@@ -27,6 +26,7 @@ revoke all on public.usage_admins from public, anon, authenticated;
 
 -- The admin page's own views (counted riders only, like the rest) -------------------------------------------------
 
+-- (stats.riders was a list of accounts in a draft of this migration: never kept, totals only)
 drop view if exists stats.rides_30d, stats.hogbucks_30d, stats.riders;
 
 /** Real rides saved in 30 days, and how long they lasted (moving minutes). */
@@ -50,27 +50,6 @@ select
   (select coalesce(-sum(l.amount), 0) from public.hogbucks_ledger l join stats.counted c using (user_id)
      where l.amount < 0 and l.kind = any (stats.spend_kinds()) and l.at > now() - interval '30 days') as spent,
   (select coalesce(sum(l.amount), 0) from public.hogbucks_ledger l join stats.counted c using (user_id)) as in_bank;
-
-/** Every counted rider: display name, when they joined, when they last used the app, which app and version, the week's events, lifetime Hogbucks earned. */
-create view stats.riders with (security_invoker = true) as
-select
-  coalesce(nullif(p.display_name, ''), 'Rider') as name,
-  u.created_at as joined,
-  e.at as last_active,
-  e.platform,
-  e.version,
-  (select count(*) from public.usage_events x where x.user_id = c.user_id and x.at > now() - interval '7 days') as events_7d,
-  (select coalesce(sum(l.amount), 0) from public.hogbucks_ledger l where l.user_id = c.user_id and l.earned) as earned
-from stats.counted c
-join auth.users u on u.id = c.user_id
-left join public.profiles p on p.user_id = c.user_id
--- the newest event an app sent (usage_events_user_at's index)
-left join lateral (
-  select x.at, x.platform, x.version from public.usage_events x
-  where x.user_id = c.user_id and x.platform is not null
-  order by x.at desc limit 1
-) e on true
-order by e.at desc nulls last, u.created_at desc;
 
 -- The report ------------------------------------------------------------------------------------------------------
 
@@ -105,8 +84,7 @@ begin
     'shop', (select coalesce(jsonb_agg(to_jsonb(s)), '[]'::jsonb) from stats.shop s where s.owners > 0 or s.buys > 0 or s.lookers_30d > 0),
     'worn', (select coalesce(jsonb_agg(to_jsonb(w)), '[]'::jsonb) from stats.worn w),
     'dares', (select coalesce(jsonb_agg(to_jsonb(d)), '[]'::jsonb) from stats.dares d where d.week > (now() - interval '12 weeks')::date),
-    'watch', (select coalesce(jsonb_agg(to_jsonb(w)), '[]'::jsonb) from stats.watch w where w.week > (now() - interval '12 weeks')::date),
-    'riders', (select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) from (select * from stats.riders limit 200) r)
+    'watch', (select coalesce(jsonb_agg(to_jsonb(w)), '[]'::jsonb) from stats.watch w where w.week > (now() - interval '12 weeks')::date)
   );
 end $$;
 
