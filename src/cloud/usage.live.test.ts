@@ -226,16 +226,17 @@ describe.skipIf(!LIVE)('usage stats, against a local Supabase', { timeout: 30_00
     expect(report.overview.accounts).toBeGreaterThanOrEqual(report.overview.riders)
     expect(report.screens.some((x) => x.screen === '/you' && x.tab === 'shop')).toBe(true)
     expect(report.events.some((e) => e.name === 'watch.join')).toBe(true)
-    expect(report.coaches.find((c) => c.coach === 'barack')?.riders).toBe(1)
-    const ana = report.riders.find((r) => r.name === 'Ana')!
+    // at least this run's Ana (earlier runs' riders may count too)
+    expect(report.coaches.find((c) => c.coach === 'barack')?.riders).toBeGreaterThanOrEqual(1)
+    const ana = report.riders.find((r) => r.name === `Ana ${run}`)!
     expect(ana.platform).toBe('iphone')
     expect(ana.version).toBe('2.3.4')
     expect(ana.lastActive).not.toBeNull()
-    expect(report.riders.find((r) => r.name === 'Bo')).toBeDefined()
+    expect(report.riders.find((r) => r.name === `Bo ${run}`)).toBeDefined()
     // a rider switched off isn't listed, only counted among those who aren't
     await api.b.community.usage.set(false)
     const without = (await api.a.community.usage.report())!
-    expect(without.riders.find((r) => r.name === 'Bo')).toBeUndefined()
+    expect(without.riders.find((r) => r.name === `Bo ${run}`)).toBeUndefined()
     expect(without.notCounted).toBeGreaterThanOrEqual(1)
     await api.b.community.usage.set(true)
     // as postgres, no admin: nothing

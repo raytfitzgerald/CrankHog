@@ -7,8 +7,11 @@
 --     insert into public.usage_admins (user_id) select id from auth.users where email = '<your email>';
 --
 -- - usage_report(): everything the page shows, as one JSON document worked out from the stats schema's views, or null
---   for anyone who isn't an admin (signed out included), so the page can say so. The riders list names each account
---   by its profile's display name (never its email), with when it joined, was last active and on which app version.
+--   for anyone who isn't an admin (signed out included), so the page can say so. Like the views, it covers counted
+--   riders only (stats.counted: an app with the switch asked, and it's on); the rest are one number, not_counted. The
+--   riders list names each counted account by its profile's display name (never its email), with when it joined, was
+--   last active and on which app version. A function owned by postgres, so neither the stats schema nor any table is
+--   ever granted to a rider.
 -- Run once over the schema; it can run again safely.
 
 create table if not exists public.usage_admins (
@@ -39,23 +42,29 @@ begin
     'sittings', (select coalesce(jsonb_agg(to_jsonb(s)), '[]'::jsonb) from stats.sittings s),
     'screens', (select coalesce(jsonb_agg(to_jsonb(s)), '[]'::jsonb) from (select * from stats.screens limit 60) s),
     'events', (select coalesce(jsonb_agg(to_jsonb(e)), '[]'::jsonb) from stats.events e),
+    'coaches', (select coalesce(jsonb_agg(to_jsonb(c)), '[]'::jsonb) from stats.coaches c),
+    'not_counted', (select count(*) from auth.users u where not exists (select 1 from stats.counted c where c.user_id = u.id)),
     'props', (select coalesce(jsonb_agg(to_jsonb(p)), '[]'::jsonb) from (select * from stats.event_props limit 400) p),
     'rides', (
       select jsonb_build_object(
         'rides', count(*),
-        'median_minutes', percentile_cont(0.5) within group (order by (props ->> 'min')::numeric),
-        'p90_minutes', percentile_cont(0.9) within group (order by (props ->> 'min')::numeric))
-      from public.usage_events
-      where name = 'ride.end' and at > now() - interval '30 days' and jsonb_typeof(props -> 'min') = 'number'
+        'median_minutes', percentile_cont(0.5) within group (order by m.min),
+        'p90_minutes', percentile_cont(0.9) within group (order by m.min))
+      from (
+        select case when jsonb_typeof(props -> 'min') = 'number' then (props ->> 'min')::numeric end as min
+        from stats.counted_events
+        where name = 'ride.end' and at > now() - interval '30 days'
+      ) m
+      where m.min is not null
     ),
     'hogbucks_weekly', (select coalesce(jsonb_agg(to_jsonb(h)), '[]'::jsonb) from stats.hogbucks_weekly h where h.week > (now() - interval '12 weeks')::date),
     'hogbucks_30d', (
       select jsonb_build_object(
-        'earned', coalesce(sum(amount) filter (where earned), 0),
-        'spent', coalesce(-sum(amount) filter (where amount < 0 and kind in ('buy', 'burn', 'send', 'stake', 'pool', 'dues', 'bighog')), 0),
-        'in_bank', (select coalesce(sum(l2.amount), 0) from public.hogbucks_ledger l2))
-      from public.hogbucks_ledger
-      where at > now() - interval '30 days'
+        'earned', coalesce(sum(l.amount) filter (where l.earned), 0),
+        'spent', coalesce(-sum(l.amount) filter (where l.amount < 0 and l.kind in ('buy', 'burn', 'send', 'stake', 'pool', 'dues', 'bighog')), 0),
+        'in_bank', (select coalesce(sum(l2.amount), 0) from public.hogbucks_ledger l2 join stats.counted c2 using (user_id)))
+      from public.hogbucks_ledger l join stats.counted c using (user_id)
+      where l.at > now() - interval '30 days'
     ),
     'spending', (select coalesce(jsonb_agg(to_jsonb(s)), '[]'::jsonb) from (select * from stats.spending limit 60) s),
     'shop', (select coalesce(jsonb_agg(to_jsonb(s)), '[]'::jsonb) from stats.shop s where s.owners > 0 or s.buys > 0 or s.lookers_30d > 0),
@@ -73,11 +82,10 @@ begin
           e.version,
           (select count(*) from public.usage_events x where x.user_id = u.id and x.at > now() - interval '7 days') as events_7d,
           (select coalesce(sum(l.amount), 0) from public.hogbucks_ledger l where l.user_id = u.id) as balance,
-          (select coalesce(sum(l.amount), 0) from public.hogbucks_ledger l where l.user_id = u.id and l.earned) as earned,
-          coalesce(f.off, false) as stats_off
+          (select coalesce(sum(l.amount), 0) from public.hogbucks_ledger l where l.user_id = u.id and l.earned) as earned
         from auth.users u
+        join stats.counted k on k.user_id = u.id
         left join public.profiles p on p.user_id = u.id
-        left join public.usage_prefs f on f.user_id = u.id
         left join lateral (
           select x.at, x.platform, x.version from public.usage_events x
           where x.user_id = u.id and x.platform is not null

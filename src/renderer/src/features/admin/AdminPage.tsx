@@ -21,7 +21,7 @@ import {
   wornBySlot,
   type UsageReport,
 } from '@core/usage/report'
-import { shopItem } from '@core/hogbucks/shop'
+import { SHELVES, shopItem } from '@core/hogbucks/shop'
 import { WATCH_SENDS } from '@core/hogbucks/watch-sends'
 import { DARES } from '@core/hogbucks/dares'
 import { BOARS } from '@core/hogbucks/boars'
@@ -29,6 +29,7 @@ import { itemById } from '@core/wardrobe'
 import type { CommunityOp } from '@shared/ipc/contract'
 import { useCloud } from '../../cloud/runtime'
 import { coachPackOrNull } from '../../coach/custom'
+import { SECRET_COACHES } from '../../coach/available'
 import { CATALOGUE } from '../../journeys/catalogue'
 import { bridge } from '../../platform/bridge'
 import { Button } from '../../ui/Button'
@@ -50,12 +51,20 @@ const PLATFORMS = ['mac', 'web', 'iphone'] as const
 const PLATFORM_COLOR: Record<string, string> = { mac: SERIES[0], web: SERIES[1], iphone: SERIES[2] }
 
 const fmt = (v: number) => v.toLocaleString()
+/** Behind a secret (the shop's secret rider, the SPQR set): never named here, where a screenshot could carry it. */
+const isSecret = (id: string): boolean => {
+  const shop = shopItem(id)
+  const worn = itemById(id) ?? (shop?.wardrobe ? itemById(shop.wardrobe) : undefined)
+  return !!shop?.secret || !!(worn && ('secret' in worn ? worn.secret : false)) || worn?.unlock.kind === 'secret'
+}
 /** An item's name: the shop's, a watcher's send's, a dare's or a boar's, a wardrobe item's, else its id. */
 const itemName = (id: string) =>
-  shopItem(id)?.name ?? WATCH_SENDS.find((x) => x.id === id)?.name ?? DARES.find((x) => x.id === id)?.name ?? BOARS.find((x) => x.id === id)?.name ?? itemById(id)?.name ?? id
+  isSecret(id)
+    ? 'A secret item'
+    : (shopItem(id)?.name ?? WATCH_SENDS.find((x) => x.id === id)?.name ?? DARES.find((x) => x.id === id)?.name ?? BOARS.find((x) => x.id === id)?.name ?? itemById(id)?.name ?? id)
 /** A tile's number with thousands marked; missing stays missing. */
 const num = (v: number | null) => (v === null ? null : fmt(v))
-const coachName = (id: string) => (id === 'custom' ? 'Their own coach' : (coachPackOrNull(id)?.meta.name ?? id))
+const coachName = (id: string) => (id === 'custom' ? 'Their own coach' : Object.hasOwn(SECRET_COACHES, id) ? 'A secret coach' : (coachPackOrNull(id)?.meta.name ?? id))
 const journeyName = (id: string) => CATALOGUE.find((j) => j.id === id)?.name ?? id
 const slotName = (slot: string) => {
   const w = slot.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()
@@ -239,12 +248,12 @@ function Report({ report: r, actions }: { report: UsageReport; actions: ReactNod
     <Shell subtitle={`How riders use CrankHog. Updated ${updated}.`} actions={actions}>
       <Section title="Riders" subtitle="App events count from when usage stats went live; Hogbucks, the shop, dares and outfits go back to their start.">
         <Tiles>
-          <MetricTile size="md" label="Riders" value={num(o.riders)} sub={`${fmt(o.new30d)} new in 30 days`} />
+          <MetricTile size="md" label="Riders" value={num(o.riders)} sub={`Of ${fmt(o.accounts)} accounts · ${fmt(o.new30d)} new in 30 days`} />
           <MetricTile size="md" label="Active today" value={num(o.active1d)} sub={pctSub(o.active1d, o.riders)} />
           <MetricTile size="md" label="Active 7 days" value={num(o.active7d)} sub={pctSub(o.active7d, o.riders)} />
           <MetricTile size="md" label="Active 30 days" value={num(o.active30d)} sub={pctSub(o.active30d, o.riders)} />
           <MetricTile size="md" label="Synced this week" value={num(o.synced7d)} sub="Any version" />
-          <MetricTile size="md" label="Stats off" value={num(o.statsOff)} sub="Turned it off" />
+          <MetricTile size="md" label="Not counted" value={num(r.notCounted)} sub={`${fmt(o.statsOff)} switched off; the rest on an app without the switch`} />
         </Tiles>
         <Panel
           title="Riders each day"
@@ -293,13 +302,12 @@ function Report({ report: r, actions }: { report: UsageReport; actions: ReactNod
             />
           </Panel>
         </div>
-        <Panel title="Every rider" subtitle="By last active (the app, or a sync from any version). Names are display names.">
+        <Panel title="Every rider counted" subtitle="By last active (the app, or a sync). Names are display names. Riders who switched off, or whose app has no switch, aren’t here.">
           <Table
             head={['Rider', 'Joined', 'Last active', 'App', 'Events (7 days)', 'Piggy bank', 'Earned']}
             rows={r.riders.map((x) => [
               <span key="n" className="text-ink">
                 {x.name}
-                {x.statsOff && <span className="ml-2 text-xs text-ink-faint">stats off</span>}
               </span>,
               x.joined ? new Date(x.joined).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—',
               ago(x.lastActive, r.at),
@@ -360,11 +368,10 @@ function Report({ report: r, actions }: { report: UsageReport; actions: ReactNod
           <Panel title="Journeys ridden">
             <RankBars rows={propCounts(r.props, 'ride.start', 'journey').slice(0, 12).map((p) => ({ key: p.value, label: journeyName(p.value), value: p.events, sub: `${fmt(p.riders)} riders` }))} unit="rides" />
           </Panel>
-          <Panel title="Coaches messaged">
-            <RankBars rows={propCounts(r.props, 'coach.chat', 'coach').slice(0, 12).map((p) => ({ key: p.value, label: coachName(p.value), value: p.events, sub: `${fmt(p.riders)} riders` }))} unit="messages" />
-          </Panel>
         </div>
       </Section>
+
+      <Favourites report={r} slots={slots} />
 
       <Section title="Hogbucks" subtitle="From the ledger itself, back to the start.">
         <Tiles>
@@ -424,17 +431,6 @@ function Report({ report: r, actions }: { report: UsageReport; actions: ReactNod
           />
         </Panel>
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <Panel title="Worn now" subtitle="What riders’ avatars wear, slot by slot.">
-            <div className="space-y-4">
-              {slots.length === 0 && <p className="text-sm text-ink-faint">No avatars yet.</p>}
-              {slots.map((s) => (
-                <div key={s.slot}>
-                  <div className="eyebrow mb-1 text-ink-faint">{slotName(s.slot)}</div>
-                  <RankBars rows={s.items.slice(0, 4).map((i) => ({ key: i.item, label: itemName(i.item), value: i.riders }))} unit="riders" />
-                </div>
-              ))}
-            </div>
-          </Panel>
           <Panel title="Tried on" subtitle="Things put on in the wardrobe, 30 days.">
             <RankBars rows={propCounts(r.props, 'wardrobe.wear', 'item').slice(0, 20).map((p) => ({ key: p.value, label: itemName(p.value), value: p.events, sub: `${fmt(p.riders)} riders` }))} unit="times" />
           </Panel>
@@ -482,4 +478,78 @@ function courseParts(r: UsageReport): { label: string; value: number }[] {
   const starts = r.events.find((e) => e.name === 'ride.start')?.events30d ?? 0
   const none = starts - on.reduce((a, p) => a + p.value, 0)
   return none > 0 ? [...on, { label: 'No course', value: none }] : on
+}
+
+type ItemType = { key: string; label: string; group: 'Worn now' | 'Owned'; rows: { key: string; label: string; value: number }[] }
+
+/** Favourite coaches, and favourite items within each type: wardrobe slots by what's worn now, shop shelves by what's owned. */
+function Favourites({ report: r, slots }: { report: UsageReport; slots: ReturnType<typeof wornBySlot> }) {
+  const types = useMemo((): ItemType[] => {
+    const worn: ItemType[] = slots
+      .map((s) => ({
+        key: `worn:${s.slot}`,
+        label: slotName(s.slot),
+        group: 'Worn now' as const,
+        // wearing nothing in a slot isn't a favourite
+        rows: s.items.filter((i) => !i.item.endsWith('.none')).map((i) => ({ key: i.item, label: itemName(i.item), value: i.riders })),
+      }))
+      .filter((t) => t.rows.length > 0)
+    const owned: ItemType[] = SHELVES.map((shelf) => ({
+      key: `owned:${shelf.id}`,
+      label: shelf.name,
+      group: 'Owned' as const,
+      rows: r.shop
+        .filter((x) => x.owners > 0 && shopItem(x.item)?.shelf === shelf.id)
+        .sort((a, b) => b.owners - a.owners || b.buys - a.buys)
+        .map((x) => ({ key: x.item, label: itemName(x.item), value: x.owners })),
+    })).filter((t) => t.rows.length > 0)
+    return [...worn, ...owned]
+  }, [slots, r.shop])
+  const [picked, setPicked] = useState<string | null>(null)
+  const type = types.find((t) => t.key === picked) ?? types[0]
+  const coaches = r.coaches.filter((c) => c.riders > 0 || c.messages30d > 0)
+  return (
+    <Section title="Favourites" subtitle="The coaches riders pick, and the most popular items of each type.">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Panel title="Coaches" subtitle="Riders whose coach it is now (as their app last opened, 30 days); messages beside.">
+          <RankBars
+            rows={coaches.map((c) => ({ key: c.coach, label: coachName(c.coach), value: c.riders, sub: `${fmt(c.messages30d)} messages from ${fmt(c.chatters30d)} riders in 30 days` }))}
+            unit="riders"
+            empty="No coaches picked yet: the app says which when it opens."
+          />
+        </Panel>
+        <Panel title="Items by type" subtitle={type ? `${type.group}: ${type.label}` : undefined}>
+          {types.length === 0 ? (
+            <p className="py-2 text-sm text-ink-faint">Nothing worn or owned yet.</p>
+          ) : (
+            <div className="space-y-4">
+              {(['Worn now', 'Owned'] as const).map((group) => {
+                const of = types.filter((t) => t.group === group)
+                if (of.length === 0) return null
+                return (
+                  <div key={group}>
+                    <div className="eyebrow mb-1.5 text-ink-faint">{group}</div>
+                    <div className="flex flex-wrap gap-1.5" role="group" aria-label={group}>
+                      {of.map((t) => (
+                        <button
+                          key={t.key}
+                          type="button"
+                          aria-pressed={t.key === type?.key}
+                          onClick={() => setPicked(t.key)}
+                          className={`rounded-full border px-2.5 py-1 text-xs ${t.key === type?.key ? 'border-line-strong bg-panel-3 text-ink' : 'border-line text-ink-dim hover:bg-panel-2'}`}
+                        >
+                          {t.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )
+              })}
+              {type && <RankBars rows={type.rows.slice(0, 12)} unit={type.group === 'Owned' ? 'owners' : 'riders'} />}
+            </div>
+          )}
+        </Panel>
+      </div>
+    </Section>
+  )
 }

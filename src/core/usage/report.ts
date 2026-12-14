@@ -2,6 +2,9 @@
 // put into words and series the page draws. Pure, so the sums are tested here, not by looking at the page.
 
 export interface Overview {
+  /** Every account, counted or not (a number only). */
+  accounts: number
+  /** Riders who count: an app with the switch asked, and it's on. */
   riders: number
   new30d: number
   active1d: number
@@ -120,6 +123,14 @@ export interface WatchRow {
   cheerers: number
 }
 
+export interface CoachRow {
+  coach: string
+  /** Riders whose coach it is now (their app's last opening, 30 days). */
+  riders: number
+  chatters30d: number
+  messages30d: number
+}
+
 export interface RiderRow {
   name: string
   joined: number | null
@@ -129,7 +140,6 @@ export interface RiderRow {
   events7d: number
   balance: number
   earned: number
-  statsOff: boolean
 }
 
 export interface UsageReport {
@@ -140,6 +150,9 @@ export interface UsageReport {
   sittings: SittingRow[]
   screens: ScreenRow[]
   events: EventRow[]
+  coaches: CoachRow[]
+  /** Accounts the reports leave out: switched off, or on an app without the switch. */
+  notCounted: number
   props: PropRow[]
   rides: { rides: number; medianMinutes: number | null; p90Minutes: number | null }
   hogbucksWeekly: HogbucksWeekRow[]
@@ -186,6 +199,7 @@ export function readReport(raw: unknown): UsageReport | null {
   return {
     at,
     overview: {
+      accounts: n(o.accounts),
       riders: n(o.riders),
       new30d: n(o.new_30d),
       active1d: n(o.active_1d),
@@ -205,6 +219,8 @@ export function readReport(raw: unknown): UsageReport | null {
     sittings: rows(r.sittings).map((x) => ({ platform: s(x.platform), sittings: n(x.sittings), medianMinutes: maybe(x.median_minutes), p90Minutes: maybe(x.p90_minutes), avgScreens: maybe(x.avg_screens) })),
     screens: rows(r.screens).map((x) => ({ screen: s(x.screen), tab: sOrNull(x.tab), riders7d: n(x.riders_7d), visits7d: n(x.visits_7d), riders30d: n(x.riders_30d), visits30d: n(x.visits_30d) })),
     events: rows(r.events).map((x) => ({ name: s(x.name), riders7d: n(x.riders_7d), events7d: n(x.events_7d), riders30d: n(x.riders_30d), events30d: n(x.events_30d), lastAt: time(x.last_at) })),
+    coaches: rows(r.coaches).map((x) => ({ coach: s(x.coach), riders: n(x.riders), chatters30d: n(x.chatters_30d), messages30d: n(x.messages_30d) })),
+    notCounted: n(r.not_counted),
     props: rows(r.props).map((x) => ({ name: s(x.name), key: s(x.key), value: s(x.value), riders30d: n(x.riders_30d), events30d: n(x.events_30d) })),
     rides: { rides: n(rides.rides), medianMinutes: maybe(rides.median_minutes), p90Minutes: maybe(rides.p90_minutes) },
     hogbucksWeekly: rows(r.hogbucks_weekly).map((x) => ({ week: s(x.week), kind: s(x.kind), riders: n(x.riders), entries: n(x.entries), hogbucks: n(x.hogbucks) })),
@@ -223,7 +239,6 @@ export function readReport(raw: unknown): UsageReport | null {
       events7d: n(x.events_7d),
       balance: n(x.balance),
       earned: n(x.earned),
-      statsOff: x.stats_off === true,
     })),
   }
 }
@@ -273,7 +288,7 @@ const EVENTS: Record<string, string> = {
   'app.open': 'Opened the app',
   screen: 'Opened a screen',
   'ride.start': 'Started a ride',
-  'ride.end': 'Finished a ride',
+  'ride.end': 'Saved a ride',
   'ride.view': 'Changed the ride view',
   'wardrobe.wear': 'Put something on',
   'shop.look': 'Looked at a shop item',
