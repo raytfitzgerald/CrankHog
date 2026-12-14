@@ -7,7 +7,7 @@ import type { CoachFace } from '@core/avatar/coaches'
 import type { Look } from '@core/wardrobe'
 import { patchSettings, useSettings } from '../../stores/settings'
 import { cn } from '../../ui/cn'
-import { HOME, pinched, viewTransform, type UserView } from './view-transform'
+import { heldIn, HOME, pinched, viewTransform, zoomed, type UserView } from './view-transform'
 import { Segmented } from '../../ui/Segmented'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
 import { currentPace } from '../journeys/frame-pace'
@@ -99,8 +99,9 @@ export interface AvatarStageProps {
    */
   petActs?: boolean
   /**
-   * The rider can look around (the Locker and the Trough): drag to swivel round them in 3D, and in 2D pinch (or
-   * ctrl-scroll) to close in and drag to move about. A drag never counts as the click that sets off a trick.
+   * The rider can look around (the Locker and the Trough): drag to swivel round them in 3D, and in 2D pinch (two
+   * fingers, or a trackpad's ctrl-scroll) to close in and drag to move about, with a finger too. A drag or a pinch never
+   * counts as the click that sets off a trick.
    */
   explore?: boolean
 }
@@ -151,12 +152,48 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
   const setUser = (f: (u: UserView) => UserView) => setLooked((l) => ({ key: lookKey, v: f(l.key === lookKey ? l.v : HOME) }))
   const press = useRef<{ x: number; y: number; moved: boolean } | null>(null)
   const dragged = useRef(false)
+  // the part's own close-up, which the rider's look around goes on top of (the bike's framed as drawn)
+  const zoomOf = () => focusZoom(shown, shown === 'bike' ? bikeBox(look.bike) : null)
+  // every finger (or the mouse) down on the picture; two in 2D are a pinch, from how far apart they started
+  const fingers = useRef(new Map<number, { x: number; y: number }>())
+  const pinch = useRef<{ d0: number; k0: number; mx: number; my: number } | null>(null)
+  const spread = () => {
+    const [a, b] = [...fingers.current.values()]
+    return { d: Math.hypot(b!.x - a!.x, b!.y - a!.y) || 1, mx: (a!.x + b!.x) / 2, my: (a!.y + b!.y) / 2 }
+  }
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!explore || e.button !== 0) return
+    if (!explore || (e.pointerType === 'mouse' && e.button !== 0)) return
+    fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (fingers.current.size === 2 && !three) {
+      // a second finger: a pinch, never a drag or the click for a trick
+      const s = spread()
+      pinch.current = { d0: s.d, k0: user.k, mx: s.mx, my: s.my }
+      press.current = null
+      dragged.current = true
+      for (const id of fingers.current.keys()) if (!e.currentTarget.hasPointerCapture(id)) e.currentTarget.setPointerCapture(id)
+      return
+    }
+    if (fingers.current.size > 1) return
     press.current = { x: e.clientX, y: e.clientY, moved: false }
     dragged.current = false
   }
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!fingers.current.has(e.pointerId)) return
+    fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    const pz = pinch.current
+    if (pz) {
+      if (fingers.current.size < 2) return
+      // nearer as the fingers part, and moved with the point between them
+      const s = spread()
+      const w = e.currentTarget.clientWidth || 1
+      const z = zoomOf()
+      const dx = (s.mx - pz.mx) / w
+      const dy = (s.my - pz.my) / w
+      pz.mx = s.mx
+      pz.my = s.my
+      setUser((u) => heldIn(z, zoomed({ ...u, x: u.x + dx, y: u.y + dy }, pz.k0 * (s.d / pz.d0), z.scale)))
+      return
+    }
     const p = press.current
     if (!p) return
     const dx = e.clientX - p.x
@@ -170,14 +207,24 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
     p.y = e.clientY
     const w = e.currentTarget.clientWidth || 1
     if (three) scene.current?.turn((-dx / w) * TURN_PER_WIDTH)
-    else setUser((u) => ({ ...u, x: u.x + dx / w, y: u.y + dy / w }))
+    else {
+      const z = zoomOf()
+      setUser((u) => heldIn(z, { ...u, x: u.x + dx / w, y: u.y + dy / w }))
+    }
   }
   const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    fingers.current.delete(e.pointerId)
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
+    if (pinch.current) {
+      // a pinch ends with a finger up; the one left doesn't start a drag from where the pinch left it
+      if (fingers.current.size < 2) pinch.current = null
+      press.current = null
+      return
+    }
     const p = press.current
     press.current = null
     if (!p?.moved) return
     dragged.current = true
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
   }
   // a pinch on a trackpad (a ctrl-scroll) closes in on the 2D picture; anything else scrolls the page as ever
   useEffect(() => {
@@ -186,12 +233,12 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey) return
       e.preventDefault()
-      const partScale = focusZoom(shown).scale
-      setLooked((l) => ({ key: lookKey, v: pinched(l.key === lookKey ? l.v : HOME, e.deltaY, partScale) }))
+      const z = focusZoom(shown, shown === 'bike' ? bikeBox(look.bike) : null)
+      setLooked((l) => ({ key: lookKey, v: heldIn(z, pinched(l.key === lookKey ? l.v : HOME, e.deltaY, z.scale)) }))
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
-  }, [explore, three, lookKey, shown])
+  }, [explore, three, lookKey, shown, look.bike])
 
   const trick = () => {
     if (dragged.current) {
@@ -217,8 +264,9 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
           ref={box}
           className={cn(
             'relative aspect-square w-full select-none overflow-hidden rounded-xl bg-[#8fcaf2] outline-none ring-accent [-webkit-touch-callout:none] focus-visible:ring-2',
-            // looking around: a hand to grab with, and on a touch screen a drag up or down still scrolls the page
-            explore ? 'cursor-grab touch-pan-y active:cursor-grabbing' : 'cursor-pointer',
+            // looking around: a hand to grab with; on a touch screen the 2D picture takes every finger (pinch and drag),
+            // and the 3D one only sideways drags, which swivel, so a drag up or down there still scrolls the page
+            explore ? cn('cursor-grab active:cursor-grabbing', three ? 'touch-pan-y' : 'touch-none') : 'cursor-pointer',
           )}
           role="button"
           tabIndex={0}

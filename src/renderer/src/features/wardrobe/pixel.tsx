@@ -23,8 +23,11 @@ const SCENE_W = 600
 const WHEELS_Y = 184
 /** The extras' animation tick, s (frame.ts counts the same). */
 const TICK_S = 0.11
-/** Riding along (the Locker and the Trough): an easy pace on the flat, the cranks round at a steady cadence. */
-const RIDE = { mps: 7, rpm: 85, frameMs: 60 }
+/**
+ * Riding along (the Locker and the Trough): an easy pace on the flat, the cranks round at a steady cadence, a frame
+ * every 80 ms (the crew page's pixel pace; the whole road is drawn each frame, and a slow Mac feels faster).
+ */
+const RIDE = { mps: 7, rpm: 85, frameMs: 80 }
 /** Where on the study road the ride starts, m: the snapshot's own spot. */
 const STUDY_M = 3_400
 
@@ -53,11 +56,23 @@ function blit(el: HTMLCanvasElement, src: ImageData, scale: number, photos: read
  * that many seconds into riding along it (on the flat, so the wheels stay where the crop has them), pedalling, the pet
  * walking and the trail streaming; left out, the rider stands still on the snapshot's spot.
  */
+/**
+ * The study stretch of road, worked out once: its world and scenery come from the seed, the same for every look and
+ * frame, and riding along moves only the camera and the rider's wheels and cranks over it.
+ */
+let study: { layout: ReturnType<typeof snapshotLayout>; scene: ReturnType<typeof snapshotScene>['scene'] } | null = null
+function studyRoad() {
+  if (!study) {
+    const layout = snapshotLayout(SCENE_W, ART_H, 1)
+    study = { layout, scene: snapshotScene({ rideId: 'wardrobe-study', distanceM: STUDY_M, movingS: 0, endedAt: 0 }, layout, { timeZone: 'UTC', offsetMin: 0 }).scene }
+  }
+  return study
+}
+
 function sceneImage(look: Look, night: number, crop: Crop, tick: number, photoHead: boolean, rideS?: number): { image: ImageData; photos: PhotoBox[] } {
-  const layout = snapshotLayout(SCENE_W, ART_H, 1)
+  const { layout, scene } = studyRoad()
   const riding = rideS !== undefined
   const m = STUDY_M + (rideS ?? 0) * RIDE.mps
-  const { scene } = snapshotScene({ rideId: 'wardrobe-study', distanceM: m, movingS: 0, endedAt: 0 }, layout, { timeZone: 'UTC', offsetMin: 0 })
   const image = new ImageData(layout.artW, ART_H)
   const raster = new Raster(layout.artW, ART_H, new Uint32Array(image.data.buffer))
   const rider = (c: (typeof scene.cast)[number]) =>

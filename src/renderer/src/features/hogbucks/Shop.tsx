@@ -135,7 +135,8 @@ export function ItemCard({ item, onOpen, locker = false, on = false }: { item: S
   )
 }
 
-export function ItemDialog({ item, onClose }: { item: ShopItem; onClose: () => void }) {
+/** `inLocker`: opened from the Locker, which it would only send the rider back to, so no View in Locker. */
+export function ItemDialog({ item, onClose, inLocker = false }: { item: ShopItem; onClose: () => void; inLocker?: boolean }) {
   // the Big Hog is fed, not bought: its own panel, with the hog at the size everyone has fed it
   if (item.id === 'big-hog')
     return (
@@ -143,10 +144,10 @@ export function ItemDialog({ item, onClose }: { item: ShopItem; onClose: () => v
         <BigHogPanel />
       </Dialog>
     )
-  return <BuyDialog item={item} onClose={onClose} />
+  return <BuyDialog item={item} onClose={onClose} inLocker={inLocker} />
 }
 
-function BuyDialog({ item, onClose }: { item: ShopItem; onClose: () => void }) {
+function BuyDialog({ item, onClose, inLocker }: { item: ShopItem; onClose: () => void; inLocker: boolean }) {
   const price = useHogbucks((s) => s.prices?.get(item.id) ?? item.price)
   const owned = useHogbucks((s) => s.owned)
   const balance = useHogbucks((s) => s.me?.balance ?? 0)
@@ -188,7 +189,7 @@ function BuyDialog({ item, onClose }: { item: ShopItem; onClose: () => void }) {
           </Button>
         ) : (
           <>
-            {mine && (
+            {mine && !inLocker && (
               <Button variant="secondary" onClick={() => void navigate({ to: '/you', search: { tab: 'locker', slot: lockerPartOf(item) } })} data-testid="view-in-locker">
                 View in Locker
               </Button>

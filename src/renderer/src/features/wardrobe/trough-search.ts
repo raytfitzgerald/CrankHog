@@ -33,10 +33,6 @@ export type TroughPart = (typeof TROUGH_PARTS)[number]
 /** A part, or undefined for anything else. */
 export const toPart = (v: unknown): TroughPart | undefined => (typeof v === 'string' && (TROUGH_PARTS as readonly string[]).includes(v) ? (v as TroughPart) : undefined)
 
-/**
- * The part from the URL. `slot` is always given, undefined when it isn't a part, as the router merges a route's search
- * over the raw one: left out, a slot that isn't a part would come through anyway.
- */
 /** Where a shop item is in the rider's Locker: a wearable by its slot, what's used up or runs out in the Stash, the rest by its shelf. */
 export function lockerPartOf(i: ShopItem): TroughPart {
   if (i.wardrobe) return itemById(i.wardrobe)?.slot ?? 'jersey'
@@ -44,6 +40,10 @@ export function lockerPartOf(i: ShopItem): TroughPart {
   return i.shelf === 'road' || i.shelf === 'cloud' || i.shelf === 'coach' || i.shelf === 'profile' ? i.shelf : 'silly'
 }
 
+/**
+ * The part from the URL. `slot` is always given, undefined when it isn't a part, as the router merges a route's search
+ * over the raw one: left out, a slot that isn't a part would come through anyway.
+ */
 export function parseTroughSearch(s: Record<string, unknown>): { slot?: TroughPart } {
   return { slot: toPart(s.slot) }
 }

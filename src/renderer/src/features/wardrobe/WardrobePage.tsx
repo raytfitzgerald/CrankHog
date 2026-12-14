@@ -198,9 +198,9 @@ function patchWardrobe(change: (w: Wardrobe) => Partial<Wardrobe> | null): Promi
   return done
 }
 
-/** Counts the new unlocks in the slots the rider looked at as seen; the ids it marked. */
-async function markSeen(slots: readonly Slot[]): Promise<string[]> {
-  const ids = wardrobeStore.getState().fresh.filter((id) => slots.includes(slotOf(id)!))
+/** Counts the new unlocks the rider looked at as seen; the ids it marked (those still new). */
+async function markSeen(looked: readonly string[]): Promise<string[]> {
+  const ids = wardrobeStore.getState().fresh.filter((id) => looked.includes(id))
   if (ids.length === 0) return []
   await patchWardrobe((w) => ({ seen: [...new Set([...w.seen, ...ids])].slice(-200) }))
   return ids
@@ -212,9 +212,12 @@ const findSecret = (): Promise<boolean> => patchWardrobe((w) => (w.secrets.inclu
 /** Puts an item on: shades and the minutes ladder's slots came after the outfit and are kept on their own. */
 const wear = (item: WardrobeItem) => void patchWardrobe((w) => (ownField(item.slot) ? { [item.slot]: item.id } : { outfit: { ...w.outfit, [item.slot]: item.id } }))
 
+/** The secrets found, as the wardrobe counts them (never the brainrot one on the iPhone, WardrobeSync): the one source. */
+const useFound = (): readonly string[] => useWardrobe((s) => s.data?.secrets ?? NO_SECRETS)
+
 /** The Trough's wearables: on sale in this build (drawn, the secret found where there is one), by the slot they go in. */
 function useForSale(): (ShopItem & { worn: WardrobeItem })[] {
-  const secrets = useSettings((s) => s.wardrobe.secrets)
+  const secrets = useFound()
   return useMemo(
     () =>
       SHOP.filter((i) => i.kind === 'wear' && i.wardrobe && shopShows(i, { phone: isNative(), secrets })).flatMap((i) => {
@@ -336,6 +339,11 @@ function ItemTile({
         {fresh && !worn && <span className="eyebrow ml-auto rounded-sm bg-accent px-1 text-on-accent">New</span>}
       </span>
       {item.line && <span className="eyebrow w-full text-ink-faint">{`${item.line.name} ${item.line.step} of 5`}</span>}
+      {item.blurb && (
+        <span className="w-full text-xs leading-snug text-ink-dim" data-testid="item-blurb">
+          {item.blurb}
+        </span>
+      )}
       {price !== undefined ? (
         <span className={cn('w-full text-right text-xs', short ? 'text-ink-faint' : 'text-accent')}>{trying ? 'On you now' : short ? `${hogbucks(short)} to go` : 'Try it on'}</span>
       ) : owned ? (
@@ -356,13 +364,13 @@ function ItemTile({
   )
 }
 
-/** One band of the grid, so what's the rider's, what's for sale and what riding opens never mix. */
-function Band({ tone, title, count, note, children }: { tone: 'yours' | 'shop' | 'earn'; title: string; count?: number; note?: string; children: ReactNode }) {
-  const Icon = tone === 'earn' ? Lock : tone === 'yours' ? Check : null
+/** One band of the Locker's grid, so what's the rider's and what riding opens never mix. */
+function Band({ tone, title, count, note, children }: { tone: 'yours' | 'earn'; title: string; count?: number; note?: string; children: ReactNode }) {
+  const Icon = tone === 'earn' ? Lock : Check
   return (
-    <section className={cn(tone === 'shop' && 'rounded-2xl border border-gold/40 bg-gold/5 p-3')} aria-label={title}>
+    <section aria-label={title}>
       <div className="mb-2 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        {tone === 'shop' ? <HogCoin className="size-4 self-center" /> : Icon && <Icon className={cn('size-4 self-center', tone === 'earn' ? 'text-ink-faint' : 'text-accent')} aria-hidden />}
+        <Icon className={cn('size-4 self-center', tone === 'earn' ? 'text-ink-faint' : 'text-accent')} aria-hidden />
         <h2 className={cn('font-display text-lg font-semibold', tone === 'earn' && 'text-ink-dim')}>{title}</h2>
         {count !== undefined && <span className="font-display text-sm text-ink-faint">{count}</span>}
         {note && <span className="text-sm text-ink-faint">{note}</span>}
@@ -376,6 +384,8 @@ function Band({ tone, title, count, note, children }: { tone: 'yours' | 'shop' |
 export function TroughPage() {
   const { slot } = useSearch({ from: '/trough' })
   const signedIn = useCloud((s) => s.status.signedIn)
+  // a build with no accounts (no cloud project) has nowhere to sign in: the Trough says what it is, as Community does
+  const available = useCloud((s) => s.status.available)
   const me = useHogbucks((s) => s.me)
   const navigate = useNavigate()
   useEffect(() => {
@@ -409,9 +419,11 @@ export function TroughPage() {
         <Card className="max-w-3xl">
           <CardBody className="space-y-3 py-6">
             <p className="text-ink-dim">The Trough sells silly things for Hogbucks, which you earn by training. They live in your CrankHog account.</p>
-            <Button size="sm" variant="primary" onClick={() => void navigate({ to: '/settings', search: { tab: 'account' } })}>
-              Sign in or sign up
-            </Button>
+            {available && (
+              <Button size="sm" variant="primary" onClick={() => void navigate({ to: '/settings', search: { tab: 'account' } })}>
+                Sign in or sign up
+              </Button>
+            )}
           </CardBody>
         </Card>
       )}
@@ -443,8 +455,7 @@ function Gear({ mode, part, onPart }: { mode: Mode; part: TroughPart; onPart: (p
   const fresh = useWardrobe((s) => s.fresh)
   const loaded = useWardrobe((s) => s.data !== null)
   const signedIn = useCloud((s) => s.status.signedIn)
-  // the secrets found, as the wardrobe counts them (never the brainrot one on the iPhone, WardrobeSync)
-  const found = useWardrobe((s) => s.data?.secrets ?? NO_SECRETS)
+  const found = useFound()
   const forSale = useForSale()
   const balance = useHogbucks((s) => s.me?.balance ?? 0)
   // what's being tried on belongs to the part it was tried on in: another part (picked here, or by the URL: back,
@@ -464,25 +475,27 @@ function Gear({ mode, part, onPart }: { mode: Mode; part: TroughPart; onPart: (p
     onPart(p)
   }
 
-  // New unlocks stay marked "New" while the rider is in the Locker. Those in the parts they looked at count as seen
-  // once they leave, or put the app away (the badge clears then); a part with new items not looked at has a dot.
-  const [viewed, setViewed] = useState<readonly TroughPart[]>([])
-  const viewedRef = useRef<readonly TroughPart[]>([])
+  // New unlocks stay marked "New" while the rider is in the Locker. Those they looked at (their part open a moment)
+  // count as seen once they leave, or put the app away (the badge clears then); a part with new items not looked at
+  // has a dot, so one that gets another (the secret's) has its dot again
+  const [viewed, setViewed] = useState<readonly string[]>([])
+  const viewedRef = useRef<readonly string[]>([])
   const [seenHere, setSeenHere] = useState<readonly string[]>([])
   const newHere = useMemo(() => new Set([...fresh, ...seenHere]), [fresh, seenHere])
   useEffect(() => {
     if (shop) return
     const t = window.setTimeout(() => {
-      if (viewedRef.current.includes(part)) return
-      viewedRef.current = [...viewedRef.current, part]
+      const looked = fresh.filter((id) => slotOf(id) === part && !viewedRef.current.includes(id))
+      if (looked.length === 0) return
+      viewedRef.current = [...viewedRef.current, ...looked]
       setViewed(viewedRef.current)
     }, SEEN_AFTER_MS)
     return () => window.clearTimeout(t)
-  }, [part, shop])
+  }, [part, shop, fresh])
   useEffect(() => {
     if (shop) return
     const flush = () => {
-      void markSeen(viewedRef.current.filter((p): p is Slot => isSlot(p))).then((ids) => {
+      void markSeen(viewedRef.current).then((ids) => {
         if (ids.length > 0) setSeenHere((s) => [...s, ...ids])
       })
     }
@@ -497,7 +510,7 @@ function Gear({ mode, part, onPart }: { mode: Mode; part: TroughPart; onPart: (p
       flush()
     }
   }, [shop])
-  const freshSlots = new Set(fresh.map(slotOf))
+  const unseenSlots = new Set(fresh.filter((id) => !viewed.includes(id)).map(slotOf))
 
   // the Roman set: the word typed anywhere in the Locker but in a text field, not while a dialog is open, or inscribed
   // after a long press on the rider
@@ -554,7 +567,7 @@ function Gear({ mode, part, onPart }: { mode: Mode; part: TroughPart; onPart: (p
 
   const slotButton = ({ part: p, label, icon: Icon }: { part: TroughPart; label: string; icon: LucideIcon }) => {
     const on = part === p
-    const dot = !shop && isSlot(p) && freshSlots.has(p) && !viewed.includes(p)
+    const dot = !shop && isSlot(p) && unseenSlots.has(p)
     const coin = shop && saleSlots.has(p)
     return (
       <button
@@ -687,19 +700,19 @@ function Gear({ mode, part, onPart }: { mode: Mode; part: TroughPart; onPart: (p
           shop ? (
             <TroughSlot part={part} forSale={forSale} trying={trying} onTry={setTrying} balance={balance} units={units} found={found} />
           ) : (
-            <LockerSlot slot={part} units={units} found={found} newHere={newHere} loaded={loaded} onShop={saleSlots.size > 0} />
+            <LockerSlot slot={part} units={units} found={found} newHere={newHere} loaded={loaded} />
           )
         ) : (
           <OffBike part={part} shop={shop} onOpen={setOpen} />
         )}
       </div>
-      {open && <ItemDialog item={open} onClose={() => setOpen(null)} />}
+      {open && <ItemDialog item={open} onClose={() => setOpen(null)} inLocker={!shop} />}
     </div>
   )
 }
 
 /** The Locker's part of the rider: what's theirs to wear, and what riding opens next (never for sale). */
-function LockerSlot({ slot, units, found, newHere, loaded }: { slot: Slot; units: AppSettings['units']; found: readonly string[]; newHere: ReadonlySet<string>; loaded: boolean; onShop: boolean }) {
+function LockerSlot({ slot, units, found, newHere, loaded }: { slot: Slot; units: AppSettings['units']; found: readonly string[]; newHere: ReadonlySet<string>; loaded: boolean }) {
   const wardrobe = useSettings((s) => s.wardrobe)
   const unlocks = useWardrobe((s) => s.unlocks)
   const worn = useWardrobe((s) => s.worn)
@@ -822,6 +835,8 @@ function TroughSlot({ part, forSale, trying, onTry, balance, units, found }: { p
     if (total === null) return null
     // hours count in hours, the minutes ladder and the egg in minutes
     const done = !p ? 0 : i.unlock.kind === 'hours' ? p.value * 60 : p.value
+    // the egg with its minutes in: what's left is the long ride it hatches on
+    if (i.unlock.kind === 'hatch' && done >= total) return `A ${i.unlock.rideMin}-min ride`
     return `${hogbucks(Math.max(1, Math.ceil(total - done)))} min to go`
   }
   if (rows.length === 0) return <p className="text-sm text-ink-dim">Nothing in the Trough for this yet.</p>
@@ -939,14 +954,14 @@ function TryOn({ item, onOff }: { item: WardrobeItem; onOff: () => void }) {
  * the stash's things can always be bought again).
  */
 function OffBike({ part, shop, onOpen }: { part: Off; shop: boolean; onOpen: (i: ShopItem) => void }) {
-  const secrets = useSettings((s) => s.wardrobe.secrets)
+  const secrets = useFound()
   const owned = useHogbucks((s) => s.owned)
   const prices = useHogbucks((s) => s.prices)
   const onNow = useOnNow()
   const now = useNow(60_000)
   const def = OFF.find((o) => o.part === part)
   if (!def) return null
-  const items = SHOP.filter((i) => def.shelves.includes(i.shelf) && !i.wardrobe && shopShows(i, { phone: isNative(), secrets }) && (part === 'stash' ? inStash(i) : !inStash(i) || part === 'silly'))
+  const items = SHOP.filter((i) => def.shelves.includes(i.shelf) && !i.wardrobe && shopShows(i, { phone: isNative(), secrets }) && (part === 'stash') === inStash(i))
   // the Trough lists it all, the rider's own tagged (a tap opens it, with the way to it in the Locker), cheapest first;
   // the Locker only what's the rider's
   const price = (i: ShopItem) => prices?.get(i.id) ?? i.price ?? Infinity

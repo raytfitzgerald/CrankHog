@@ -1,14 +1,15 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { StrictMode, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { computeUnlocks } from '@core/wardrobe'
+import { computeUnlocks, itemById } from '@core/wardrobe'
+import { SHOP } from '@core/hogbucks/shop'
 import { DEFAULT_SETTINGS, mergeSettings, type AppSettings, type AppSettingsPatch } from '@shared/settings'
 import type * as Settings from '../../stores/settings'
 import { settingsStore } from '../../stores/settings'
 import { wardrobeStore } from '../../wardrobe/store'
 import { hogbucksStore, EMPTY } from '../../hogbucks/store'
 import { LockerView, TroughPage } from './WardrobePage'
-import type { TroughPart } from './trough-search'
+import { TROUGH_PARTS, type TroughPart } from './trough-search'
 
 /** What the page sent, and the settings main holds: it applies a patch as it arrives, and the page's store only hears back a round trip later. */
 const main = vi.hoisted(() => ({ patches: [] as AppSettingsPatch[], settings: null as AppSettings | null }))
@@ -180,6 +181,23 @@ function boughtBmx() {
 }
 const me = { startedAt: 0, balance: 5_000, earned: 9_000, earnedYear: 9_000, lastWorkout: null, hungryFrom: null, hungryBase: null, carryMilli: 0, owed: 0, rates: [1, 2, 3, 5, 7], ftpPerWatt: 10 }
 
+describe('the new dots', () => {
+  it('puts the dot back on a part looked at when something else new turns up in it', () => {
+    function Seen() {
+      const [part, setPart] = useState<TroughPart>('bike')
+      return <LockerView part={part} onPart={setPart} />
+    }
+    render(<Seen />)
+    // the bike looked at, then the helmet
+    act(() => void vi.advanceTimersByTime(600))
+    fireEvent.click(tab('Helmet'))
+    expect(isNew('Bike')).toBe(false)
+    // the secret's chariot turns up under Bike
+    act(() => wardrobeStore.setState({ fresh: [...FRESH, 'bike.chariot'] }))
+    expect(isNew('Bike')).toBe(true)
+  })
+})
+
 describe('the Locker and the Trough', () => {
   it('keeps what was bought with what was earned, and leaves what is for sale to the Trough', async () => {
     boughtBmx()
@@ -256,5 +274,52 @@ describe('the Locker and the Trough', () => {
     // the Trough lists it all, the rider's own tagged Owned
     expect(screen.getByTestId('shop-item-road-rain')).toBeTruthy()
     expect(screen.getByTestId('shop-item-road-snow').textContent).toContain('Owned')
+  })
+
+  it('shows no secret in any part until it is found, and takes the found ones from the wardrobe alone', () => {
+    cloud.status = { available: true, signedIn: true }
+    hogbucksStore.setState({ ...EMPTY, me })
+    /** Every item the Trough shows, part by part: the wearables' ids and the off-the-bike cards' shop ids. */
+    const everything = () => {
+      const ids: string[] = []
+      for (const part of TROUGH_PARTS) {
+        nav.slot = part
+        const { unmount } = render(<TroughPage />)
+        document.querySelectorAll('[data-item]').forEach((e) => ids.push(e.getAttribute('data-item')!))
+        document.querySelectorAll('[data-testid^="shop-item-"]').forEach((e) => ids.push(e.getAttribute('data-testid')!.slice('shop-item-'.length)))
+        unmount()
+      }
+      return ids
+    }
+    const secret = (id: string) => {
+      const worn = itemById(id)
+      if (worn) return worn.unlock.kind === 'secret' || worn.secret !== undefined
+      return SHOP.find((i) => i.id === id)?.secret !== undefined
+    }
+    // nothing found: no Roman set, no brainrot set, no Clav
+    const none = everything()
+    expect(none.length).toBeGreaterThan(50)
+    expect(none.filter(secret)).toEqual([])
+    // the settings name both, but the wardrobe has left mog out (as WardrobeSync does on the iPhone): still none
+    settingsStore.setState({ ...DEFAULT_SETTINGS, wardrobe: { ...DEFAULT_SETTINGS.wardrobe, secrets: ['spqr', 'mog'] } }, true)
+    expect(everything().filter((id) => SHOP.find((i) => i.wardrobe === id)?.secret === 'mog' || itemById(id)?.secret === 'mog')).toEqual([])
+    // found on the Mac: Clav is for sale
+    wardrobeStore.setState({ data: { rides: [], ftp: [], weightKg: 75, journeysFinishedBy: [], secrets: ['mog'] } })
+    expect(everything()).toContain('jersey.clav')
+  })
+
+  it('tags the egg with the long ride it hatches on once its minutes are in', () => {
+    cloud.status = { available: true, signedIn: true }
+    hogbucksStore.setState({ ...EMPTY, me })
+    // 40,000 minutes in (500 rides of 80), the egg's 30,000 long past, and never a ride of 90 minutes
+    const rides = Array.from({ length: 500 }, (_, i) => ({ id: `r${i}`, startedAt: i * 86_400_000, movingS: 80 * 60, distanceM: 30_000, climbM: 0, kind: 'free', simulated: false, utcOffsetMin: 0 }))
+    const unlocks = computeUnlocks({ rides, achievements: new Set(), journeysFinished: 0, secrets: [] })
+    wardrobeStore.setState({ unlocks })
+    nav.slot = 'pet'
+    render(<TroughPage />)
+    const egg = document.querySelector('[data-item="pet.hatchling"]')
+    expect(egg?.querySelector('[data-testid=trough-earn]')?.textContent).toContain('A 90-min ride')
+    // its line from the minutes ladder, as Ray approved it
+    expect(egg?.querySelector('[data-testid=item-blurb]')?.textContent).toContain('The egg hatches.')
   })
 })

@@ -13,8 +13,34 @@ export const RIDE_KMH = 30
 export const CLIMB_M_PER_H = 600
 /** A journey ridden to the end, min. */
 export const JOURNEY_MIN = 600
-/** An achievement (an FTP test, a dawn ride, a week of three rides), min. */
-export const ACHIEVEMENT_MIN = 60
+/**
+ * What each achievement takes, min of riding, as a rough guess for a rider starting out: one ride for what a ride
+ * does, the rides of a week for a week's, and the training it takes for a number on the power curve (a W/kg FTP or a
+ * 1,000 W sprint). Not exact: it only places them among the rest, so 4.5 W/kg never sorts ahead of googly eyes.
+ */
+export const ACHIEVEMENT_MIN: Readonly<Record<string, number>> = {
+  'first-ride': 30,
+  workout: 60,
+  'ftp-test': 60,
+  'early-bird': 60,
+  'night-owl': 60,
+  'two-hours': 120,
+  'kj-1000': 120,
+  'tss-100': 150,
+  'week-3': 3 * 60,
+  'week-5': 5 * 60,
+  'rides-10': 10 * 60,
+  'rides-50': 50 * 60,
+  'rides-100': 100 * 60,
+  'ftp-up': 3_000,
+  'sprint-1000': 6_000,
+  'wkg-3': 4_500,
+  'wkg-3.5': 9_000,
+  'wkg-4': 18_000,
+  'wkg-4.5': 36_000,
+}
+/** An achievement the table doesn't know: a ride's worth. */
+const ACHIEVEMENT_ELSE = 60
 
 const goal = (kind: 'distance' | 'time' | 'climb'): number => challengesFor('2000-01').find((c) => c.kind === kind)!.goal
 const distanceMin = (km: number) => (km / RIDE_KMH) * 60
@@ -40,7 +66,7 @@ export function troughCost(u: Unlock): number {
     case 'journeys':
       return u.count * JOURNEY_MIN
     case 'achievement':
-      return u.ids.length * ACHIEVEMENT_MIN
+      return u.ids.reduce((n, id) => n + (ACHIEVEMENT_MIN[id] ?? ACHIEVEMENT_ELSE), 0)
     case 'month-goal':
       // the challenge's goal: metres for distance, seconds for time, metres up for climbing
       return u.goal === 'distance' ? distanceMin(goal('distance') / 1000) : u.goal === 'time' ? goal('time') / 60 : climbMin(goal('climb'))

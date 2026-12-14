@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CATALOG } from './catalog'
-import { minutesShown, troughCost } from './trough-cost'
+import { ACHIEVEMENT_MIN, minutesShown, troughCost } from './trough-cost'
+import { achievementDescription } from '../metrics/achievements'
 
 describe('what an item costs in the Trough', () => {
   it('counts minutes of riding the same as Hogbucks', () => {
@@ -15,6 +16,24 @@ describe('what an item costs in the Trough', () => {
     expect(troughCost({ kind: 'distance', km: 300 })).toBe(600)
     expect(troughCost({ kind: 'climb', m: 600 })).toBe(60)
     expect(troughCost({ kind: 'solo', id: 'workout-2h' })).toBe(120)
+  })
+
+  it('puts an achievement where how hard it is puts it', () => {
+    const cost = (id: string) => troughCost({ kind: 'achievement', ids: [id] })
+    // a ride's worth, a week's, then what takes training
+    expect(cost('ftp-test')).toBe(60)
+    expect(cost('week-5')).toBe(300)
+    expect(cost('wkg-3.5')).toBeLessThan(cost('wkg-4'))
+    expect(cost('wkg-4')).toBeLessThan(cost('wkg-4.5'))
+    // never ahead of 300-Hogbuck googly eyes
+    for (const id of ['wkg-4.5', 'sprint-1000']) expect(cost(id)).toBeGreaterThan(300)
+    // both of two, added up
+    expect(troughCost({ kind: 'achievement', ids: ['early-bird', 'night-owl'] })).toBe(120)
+  })
+
+  it('knows every achievement a wardrobe item asks for', () => {
+    for (const id of Object.keys(ACHIEVEMENT_MIN)) expect(achievementDescription(id), id).toBeTruthy()
+    for (const i of CATALOG) if (i.unlock.kind === 'achievement') for (const id of i.unlock.ids) expect(ACHIEVEMENT_MIN[id], `${i.id}: ${id}`).toBeGreaterThan(0)
   })
 
   it('has a cost for every item a rider can see, and never one for a secret', () => {
