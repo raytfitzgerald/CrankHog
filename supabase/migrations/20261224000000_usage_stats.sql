@@ -304,8 +304,9 @@ select cron.schedule('usage-sweep', '41 4 * * *', $$delete from public.usage_eve
 -- Counts only, never a rider's name or id, and only of counted riders (stats.counted): a rider who switched usage stats
 -- off, or whose app never had the switch, is in none of them, whatever table a view reads (the one number about them is
 -- how many switched off). Usage events start the day this migration ran; Hogbucks, dares, the shop and what riders wear
--- go back to the start of those tables. A prop is read as a number only where it is one, so an odd event can never
--- break a view.
+-- go back to the start of those tables. Each view reads only as far back as it shows (30 days to half a year; spending,
+-- the shop and what's worn are all time), so none scans the whole table. A prop is read as a number only where it is
+-- one, so an odd event can never break a view.
 
 create schema if not exists stats;
 revoke all on schema stats from public, anon, authenticated;
@@ -313,6 +314,12 @@ revoke all on schema stats from public, anon, authenticated;
 -- dropped and made again (a later version's columns can't be replaced in place), the riders last
 drop view if exists stats.overview, stats.daily, stats.versions, stats.sittings, stats.screens, stats.events, stats.event_props,
   stats.hogbucks_weekly, stats.spending, stats.shop, stats.worn, stats.dares, stats.watch, stats.coaches, stats.counted_events, stats.counted;
+
+/** The Hogbucks ledger's kinds that are a rider spending by choice: what "spent" and "spenders" mean in every report. */
+create or replace function stats.spend_kinds() returns text[]
+language sql immutable set search_path = '' as $$
+  select array['buy', 'burn', 'send', 'stake', 'pool', 'dues', 'bighog']
+$$;
 
 /** The riders the reports count: an app with the switch asked, and it's on. */
 create view stats.counted with (security_invoker = true) as
@@ -334,11 +341,9 @@ select
   (select count(distinct user_id) from stats.counted_events where at > now() - interval '1 day') as active_1d,
   (select count(distinct user_id) from stats.counted_events where at > now() - interval '7 days') as active_7d,
   (select count(distinct user_id) from stats.counted_events where at > now() - interval '30 days') as active_30d,
-  -- riders whose devices synced anything (a ride, a setting) in the week
-  (select count(distinct r.user_id) from public.records r join stats.counted c using (user_id) where r.changed_at > now() - interval '7 days') as synced_7d,
   (select count(*) from public.hogbucks_wallets w join stats.counted c using (user_id)) as hogbucks_wallets,
   (select count(distinct l.user_id) from public.hogbucks_ledger l join stats.counted c using (user_id)
-     where l.amount < 0 and l.kind in ('buy', 'burn', 'send', 'stake', 'pool', 'dues', 'bighog') and l.at > now() - interval '30 days') as spenders_30d,
+     where l.amount < 0 and l.kind = any (stats.spend_kinds()) and l.at > now() - interval '30 days') as spenders_30d,
   (select count(*) from public.hogbucks_owned o join stats.counted c using (user_id)) as items_owned,
   (select count(*) from public.hogbucks_dares d
      where d.sent_at > now() - interval '30 days'
@@ -359,6 +364,7 @@ select
   count(*) filter (where name = 'screen') as screens,
   count(*) as events
 from stats.counted_events
+where at > now() - interval '90 days'
 group by 1
 order by 1 desc;
 
@@ -401,7 +407,7 @@ select
   count(distinct user_id) filter (where at > now() - interval '30 days') as riders_30d,
   count(*) filter (where at > now() - interval '30 days') as visits_30d
 from stats.counted_events
-where name = 'screen' and jsonb_typeof(props -> 'screen') = 'string'
+where name = 'screen' and jsonb_typeof(props -> 'screen') = 'string' and at > now() - interval '30 days'
 group by 1, 2
 order by riders_30d desc, visits_30d desc;
 
@@ -415,6 +421,7 @@ select
   count(*) filter (where at > now() - interval '30 days') as events_30d,
   max(at) as last_at
 from stats.counted_events
+where at > now() - interval '30 days'
 group by name
 order by riders_30d desc, events_30d desc;
 
@@ -437,6 +444,7 @@ select
   count(*) as entries,
   sum(l.amount) as hogbucks
 from public.hogbucks_ledger l join stats.counted c using (user_id)
+where l.at > now() - interval '26 weeks'
 group by 1, 2
 order by 1 desc, abs(sum(l.amount)) desc;
 
@@ -493,7 +501,8 @@ select
   count(distinct d.rider) as riders_dared,
   sum(d.stake) as staked
 from public.hogbucks_dares d
-where exists (select 1 from stats.counted c where c.user_id = d.rider)
+where d.sent_at > now() - interval '26 weeks'
+  and exists (select 1 from stats.counted c where c.user_id = d.rider)
   and (d.sender is null or exists (select 1 from stats.counted c where c.user_id = d.sender))
 group by 1, 2, 3
 order by 1 desc, dares desc;
@@ -509,7 +518,7 @@ select
   count(*) filter (where name = 'watch.cheer') as cheers,
   count(distinct user_id) filter (where name = 'watch.cheer') as cheerers
 from stats.counted_events
-where name in ('watch.join', 'watch.left', 'watch.cheer')
+where name in ('watch.join', 'watch.left', 'watch.cheer') and at > now() - interval '26 weeks'
 group by 1
 order by 1 desc;
 
@@ -535,6 +544,7 @@ order by riders desc, messages_30d desc;
 -- Who may call what --------------------------------------------------------------------------------------------------
 
 revoke all on all tables in schema stats from public, anon, authenticated;
+revoke execute on function stats.spend_kinds() from public, anon, authenticated;
 revoke execute on function public.usage_default_on() from public, anon, authenticated;
 revoke execute on function public.usage_counted(uuid) from public, anon, authenticated;
 revoke execute on function public.usage_clean_props(jsonb) from public, anon, authenticated;
