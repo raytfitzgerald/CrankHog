@@ -10,6 +10,7 @@ import { HYPE_ITEM } from '@core/hogbucks/hype'
 import { SHAVE_ITEM, trayItem } from '@core/hogbucks/tray'
 import { isLineItem, itemName } from '@core/hogbucks/dares'
 import { hogbucks, nextRank } from '@core/hogbucks/ranks'
+import { earnedByWeek } from '@core/hogbucks/weeks'
 import { DEFAULT_RATES, ZONE_SHORT } from '@core/hogbucks/rates'
 import { lowerWaitsUntil, ZONE_SOURCE_WORDS, wantsBirthday } from '@core/hogbucks/zones'
 import { useCloud } from '../../cloud/runtime'
@@ -251,23 +252,8 @@ function Zones() {
 function Weeks() {
   const ledger = useHogbucks((s) => s.ledger)
   const today = useNow(60_000)
-  const weeks = useMemo(() => {
-    const WEEK = 7 * 86_400_000
-    const monday = (ms: number) => {
-      const d = new Date(ms)
-      d.setHours(0, 0, 0, 0)
-      d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
-      return d.getTime()
-    }
-    const now = monday(today)
-    const out = Array.from({ length: 8 }, (_, i) => ({ at: now - (7 - i) * WEEK, n: 0 }))
-    for (const r of ledger) {
-      if (!r.earned || r.dated === null) continue
-      const w = out.find((x) => x.at === monday(r.dated!))
-      if (w) w.n += r.amount
-    }
-    return out
-  }, [ledger, today])
+  // the same weeks the top bar's "this week" counts (core/hogbucks/weeks.ts)
+  const weeks = useMemo(() => earnedByWeek(ledger, today, 8), [ledger, today])
   const top = Math.max(1, ...weeks.map((w) => w.n))
   return (
     <Card>
