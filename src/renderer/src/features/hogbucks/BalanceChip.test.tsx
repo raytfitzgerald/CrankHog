@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HogbucksMe, LedgerRow } from '@cloud/hogbucks'
@@ -125,6 +125,22 @@ describe('the piggy bank in the top bar', () => {
     })
     render(<BalanceChip />)
     expect(screen.getByTestId('balance-chip-week').textContent).toBe('12,460 earned · +310 this week')
+  })
+
+  it('puts the card away on Escape until the pointer comes back', () => {
+    hogbucksStore.setState({ ...EMPTY, me })
+    render(<BalanceChip />)
+    expect(screen.getByTestId('balance-chip-card')).toBeTruthy()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByTestId('balance-chip-card')).toBeNull()
+    fireEvent.mouseEnter(screen.getByTestId('balance-chip'))
+    expect(screen.getByTestId('balance-chip-card')).toBeTruthy()
+  })
+
+  it('keeps the card out of the Mac window\'s drag area, gap and all', () => {
+    hogbucksStore.setState({ ...EMPTY, me })
+    render(<BalanceChip />)
+    expect(screen.getByTestId('balance-chip-card').parentElement!.className).toContain('no-drag')
   })
 
   it('leaves the week out until the list read holds all of it', () => {

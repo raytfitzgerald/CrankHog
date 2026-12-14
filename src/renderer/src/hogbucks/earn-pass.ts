@@ -223,5 +223,9 @@ export async function moreLedger(): Promise<void> {
   const last = s.ledger[s.ledger.length - 1]
   if (!last) return
   const rows = await hogbucksCloud.ledger(last.id, 50)
-  hogbucksStore.setState({ ledger: [...s.ledger, ...rows], more: rows.length === 50 })
+  // the list was read again while this page came (a payment, a refresh), or another page got there first: this page
+  // follows a list that's gone
+  const now = hogbucksStore.getState()
+  if (now.ledger[0]?.id !== s.ledger[0]?.id || now.ledger[now.ledger.length - 1]?.id !== last.id) return
+  hogbucksStore.setState({ ledger: [...now.ledger, ...rows], more: rows.length === 50 })
 }

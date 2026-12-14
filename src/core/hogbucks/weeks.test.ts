@@ -1,3 +1,5 @@
+import { spawnSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { coversThisWeek, earnedByWeek, earnedThisWeek, weekStart, type WeekRow } from './weeks'
 
@@ -40,6 +42,20 @@ describe('Hogbucks by the week', () => {
     const weeks = earnedByWeek([earn(at(2026, 10, 21), 75)], NOW, 8)
     for (const w of weeks) expect(new Date(w.at).getHours()).toBe(0)
     expect(weeks.find((w) => w.at === weekStart(at(2026, 10, 21)))?.n).toBe(75)
+  })
+
+  it('keeps Monday at midnight where the clocks change at midnight', () => {
+    // Chile goes from Saturday 24:00 to Sunday 01:00 on 6 September 2026, so that Sunday has no midnight; every day of
+    // the week before it, that Sunday too, starts the week on Monday 31 August at 00:00. A clock of its own, so a node
+    // of its own: the zone is the process's.
+    const file = fileURLToPath(new URL('./weeks.ts', import.meta.url))
+    const code = `import { weekStart } from ${JSON.stringify(file)}
+const out = []
+for (let d = 31; d <= 37; d++) { const w = new Date(weekStart(new Date(2026, 7, d, 12).getTime())); out.push([w.getMonth() + 1, w.getDate(), w.getHours()]) }
+console.log(JSON.stringify(out))`
+    const run = spawnSync(process.execPath, ['--input-type=module', '--no-warnings', '-e', code], { env: { ...process.env, TZ: 'America/Santiago' }, encoding: 'utf8' })
+    expect(run.stderr).toBe('')
+    expect(JSON.parse(run.stdout)).toEqual(Array.from({ length: 7 }, () => [8, 31, 0]))
   })
 
   it('knows when the pages loaded hold the whole week', () => {

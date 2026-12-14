@@ -10,7 +10,7 @@ import { HYPE_ITEM } from '@core/hogbucks/hype'
 import { SHAVE_ITEM, trayItem } from '@core/hogbucks/tray'
 import { isLineItem, itemName } from '@core/hogbucks/dares'
 import { hogbucks, nextRank } from '@core/hogbucks/ranks'
-import { earnedByWeek } from '@core/hogbucks/weeks'
+import { coversThisWeek, earnedByWeek } from '@core/hogbucks/weeks'
 import { DEFAULT_RATES, ZONE_SHORT } from '@core/hogbucks/rates'
 import { lowerWaitsUntil, ZONE_SOURCE_WORDS, wantsBirthday } from '@core/hogbucks/zones'
 import { useCloud } from '../../cloud/runtime'
@@ -251,19 +251,25 @@ function Zones() {
 /** Hogbucks earned from minutes each week, for the weeks the loaded list covers. */
 function Weeks() {
   const ledger = useHogbucks((s) => s.ledger)
+  const more = useHogbucks((s) => s.more)
+  const earned = useHogbucks((s) => s.me?.earned ?? 0)
   const today = useNow(60_000)
-  // the same weeks the top bar's "this week" counts (core/hogbucks/weeks.ts)
-  const weeks = useMemo(() => earnedByWeek(ledger, today, 8), [ledger, today])
-  const top = Math.max(1, ...weeks.map((w) => w.n))
+  // the same weeks the top bar's "this week" counts (core/hogbucks/weeks.ts), and by the same rule only the weeks the
+  // pages read hold all of (no list read yet holds none): a week partly read shows no figure, as the top bar's card
+  const weeks = useMemo(() => {
+    const read = ledger.length > 0 || earned === 0
+    return earnedByWeek(ledger, today, 8).map((w) => ({ ...w, known: read && coversThisWeek(ledger, more, w.at) }))
+  }, [ledger, more, earned, today])
+  const top = Math.max(1, ...weeks.map((w) => (w.known ? w.n : 0)))
   return (
     <Card>
       <CardHeader title="Earned each week" subtitle="From minutes, the last eight weeks" />
       <CardBody>
-        <div className="flex h-36 items-end gap-2" role="img" aria-label={weeks.map((w) => `${shortDay(w.at)}: ${hogbucks(w.n)}`).join(', ')}>
+        <div className="flex h-36 items-end gap-2" role="img" aria-label={weeks.map((w) => `${shortDay(w.at)}: ${w.known ? hogbucks(w.n) : 'not read yet'}`).join(', ')}>
           {weeks.map((w) => (
-            <div key={w.at} className="flex flex-1 flex-col items-center gap-1">
-              <div className="font-display text-[11px] tabular-nums text-ink-dim">{w.n > 0 ? hogbucks(w.n) : ''}</div>
-              <div className="w-full rounded-t bg-accent" style={{ height: `${Math.max(w.n > 0 ? 3 : 1, (w.n / top) * 100)}px` }} />
+            <div key={w.at} className="flex flex-1 flex-col items-center gap-1" data-testid="week-bar">
+              <div className="font-display text-[11px] tabular-nums text-ink-dim">{w.known && w.n > 0 ? hogbucks(w.n) : ''}</div>
+              <div className={cn('w-full rounded-t', w.known ? 'bg-accent' : 'bg-line')} style={{ height: `${w.known ? Math.max(w.n > 0 ? 3 : 1, (w.n / top) * 100) : 1}px` }} />
               <div className="text-[10px] text-ink-faint">{shortDay(w.at)}</div>
             </div>
           ))}

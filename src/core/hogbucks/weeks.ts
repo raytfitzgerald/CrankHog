@@ -16,12 +16,13 @@ export interface WeekRow {
 
 const WEEK_MS = 7 * 86_400_000
 
-/** Monday 00:00 of the week `ms` is in, on this device's clock. */
+/**
+ * Monday 00:00 of the week `ms` is in, on this device's clock. Made from the date, not by setting the hour: where the
+ * clocks change at midnight (Chile), the Sunday they change has no 00:00, and an hour set on it would carry to Monday.
+ */
 export function weekStart(ms: number): number {
   const d = new Date(ms)
-  d.setHours(0, 0, 0, 0)
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
-  return d.getTime()
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7)).getTime()
 }
 
 /** Earned in each of the last `weeks` weeks to the one `now` is in, oldest first. */

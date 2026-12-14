@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { hogbucks, nextRank, rankFor } from '@core/hogbucks/ranks'
 import { coversThisWeek, earnedThisWeek } from '@core/hogbucks/weeks'
@@ -14,7 +15,8 @@ import { HogCoin, RankBadge } from './HogCoin'
 // spend, a way to the piggy bank. Hogbucks coming in show as
 // "+48" for a few seconds, below zero (a lost dare) is red, and pointing at it
 // opens a card with the rank, this week's and the ways to the piggy bank and
-// the shop. Only while signed in with a piggy bank to show.
+// the shop (Escape closes it until the pointer comes back). Only while signed
+// in with a piggy bank to show.
 
 /** On a phone, 10,000 and over as "12.5K", so the chip keeps beside the devices on the smallest phones. */
 const SHORT = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 })
@@ -31,10 +33,19 @@ export function BalanceChip({ compact = false }: { compact?: boolean }) {
   const signedIn = useCloud((s) => s.status.signedIn)
   const me = useHogbucks((s) => s.me)
   const gain = useBalanceGain()
+  // Escape puts the hover card away (it shows on hover, so the pointer can't be asked to move); coming back opens it
+  const [shut, setShut] = useState(false)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShut(true)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
   if (!signedIn || !me) return null
   const below = me.balance < 0
   return (
-    <span className="group relative no-drag" data-testid="balance-chip">
+    <span className="group relative no-drag" data-testid="balance-chip" onMouseEnter={() => setShut(false)} onFocus={() => setShut(false)}>
       <Link
         to="/you"
         search={{ tab: 'hogbucks' }}
@@ -63,10 +74,13 @@ export function BalanceChip({ compact = false }: { compact?: boolean }) {
         {gain > 0 ? `${hogbucks(gain)} Hogbucks in` : ''}
       </span>
       {/* the card hangs from the chip with no gap to cross, and only where there's a pointer to hover with; closed, its
-          space under the chip takes no pointer, so only the chip itself opens it (not passing near it) */}
-      <span className="pointer-events-none absolute left-0 top-full z-30 hidden pt-2 group-hover:pointer-events-auto group-has-[:focus-visible]:pointer-events-auto [@media(hover:hover)]:block">
-        <ChipCard />
-      </span>
+          space under the chip takes no pointer, so only the chip itself opens it (not passing near it). The gap is in the
+          top bar, which drags the Mac window: no-drag keeps the pointer on the page crossing it, so the card stays */}
+      {!shut && (
+        <span className="no-drag pointer-events-none absolute left-0 top-full z-30 hidden pt-2 group-hover:pointer-events-auto group-has-[:focus-visible]:pointer-events-auto [@media(hover:hover)]:block">
+          <ChipCard />
+        </span>
+      )}
     </span>
   )
 }
