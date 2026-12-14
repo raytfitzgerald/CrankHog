@@ -97,13 +97,16 @@ export function petTitle(pet: string): string {
   return name ? petCalled(id, name) : `Your ${petNoun(id)}`
 }
 
+/** A line as a sentence: a full stop unless it ends in one already (or a question mark). */
+export const sentence = (words: string): string => (/[.?!]$/u.test(words) ? words : `${words}.`)
+
 /** A pet just filled up: the toast, and the coach says so when they talk (the crown shows from now on). */
-function fullUp(pet: Exclude<PetKind, 'none'>): void {
+export function fullUp(pet: Exclude<PetKind, 'none'>): void {
   const id = `pet.${pet}`
   const name = settingsStore.getState().wardrobe.petNames[id] ?? `Your ${petNoun(id)}`
-  pushToast({ tone: 'hogbucks', title: `${name} is an absolute unit`, body: `Fifty treats and a crown. ${crownWords(pet)}` })
+  pushToast({ tone: 'hogbucks', title: `${name} is an absolute unit`, body: 'Fifty treats and a crown. It can’t eat another bite.' })
   const coach = settingsStore.getState().coach
-  if (coach.enabled) speak(`${name} is an absolute unit. ${crownWords(pet)}`, { prefs: coach, hint: coachPack(coach.personaId).meta.voiceHint })
+  if (coach.enabled) speak(`${name} is an absolute unit. ${sentence(crownWords(pet))}`, { prefs: coach, hint: coachPack(coach.personaId).meta.voiceHint })
 }
 
 /**

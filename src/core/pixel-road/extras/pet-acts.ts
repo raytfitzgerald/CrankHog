@@ -15,15 +15,43 @@ import { CROWN_ART, CROWN_K, petFull, petSize, type PetHatKind, type PetKind } f
 import type { Pen, Vec } from './pen'
 import { ART, C, tinyText } from './shared'
 
-/** What a pet does: a trick (bought once: core/hogbucks/shop.ts `pet-tricks`) or a treat (one at a time, `pet-treat`). */
-export type PetActKind = 'flip' | 'fetch' | 'howl' | 'treat'
+/**
+ * What a pet does: a trick (bought once: core/hogbucks/shop.ts `pet-tricks`), a treat (one at a time, `pet-treat`), or a
+ * treat a friend watching tossed it (`toss`, core/hogbucks/moments.ts `treat`).
+ */
+export type PetActKind = 'flip' | 'fetch' | 'howl' | 'treat' | 'toss'
 /** A pet doing something, `s` seconds in. */
 export interface PetAct {
   kind: PetActKind
   s: number
 }
 /** How long each takes, s. */
-export const PET_ACT_S: Readonly<Record<PetActKind, number>> = { flip: 1.6, fetch: 4.4, howl: 2.6, treat: 3.2 }
+export const PET_ACT_S: Readonly<Record<PetActKind, number>> = { flip: 1.6, fetch: 4.4, howl: 2.6, treat: 3.2, toss: 4.5 }
+
+/**
+ * A tossed treat's beats, s (Ray: "make sure the animation for it is funny"): the biscuit falls from the watcher's cloud
+ * (the sky draws it until `catch`); the pet leaps comically high to meet it and catches it at the top of the leap
+ * (CHOMP); lands; swells like a balloon well past its new size, wobbling and floating a little off the ground; BURPs
+ * with a puff and goes down at once to its new size, one treat bigger (a full one's crown on from then); sparkles.
+ */
+export const TOSS = { leap: 0.55, catch: 1.0, land: 1.45, swell: 1.6, burp: 3.05, settle: 3.3, sparkle: 3.4 } as const
+/** How far past its size a tossed treat swells the pet, at the most (never past the place's sky: fitFlyer caps it). */
+export const TOSS_SWELL = 0.8
+
+/**
+ * How swollen a pet is `s` into a toss, times its size: 1 until the swell, up to 1 + TOSS_SWELL with a wobble, then
+ * straight back down at the burp.
+ */
+export function tossSwell(s: number): number {
+  if (s <= TOSS.swell || s >= TOSS.settle) return 1
+  if (s >= TOSS.burp) return 1 + TOSS_SWELL * (1 - (s - TOSS.burp) / (TOSS.settle - TOSS.burp)) ** 2
+  const u = (s - TOSS.swell) / (TOSS.burp - TOSS.swell)
+  // filling up, with a wobble that grows with it (a slow one: nothing on the road blinks)
+  return 1 + TOSS_SWELL * u * u * (3 - 2 * u) + 0.05 * u * Math.sin((s - TOSS.swell) * 9)
+}
+
+/** The treats a pet `s` into a toss shows: the count before this treat until the burp, then the new one. */
+export const tossFed = (fed: number, s: number): number => (s < TOSS.burp ? Math.max(0, fed - 1) : fed)
 /** The tricks, in the order they take turns: a backflip, fetch, a victory howl. */
 export const TRICKS: readonly PetActKind[] = ['flip', 'fetch', 'howl']
 
@@ -85,7 +113,13 @@ let upside = false
  * whether it flies: set round the pet by `beginAct`, back to 1 by `endAct`. A grown pet is drawn behind the rider
  * (`Pen.behind`), and a flyer is kept between the sky and the ground of the place it's drawn in (`fitFlyer`).
  */
-const GROW = { size: 1, full: false, flyer: false, sky: -Infinity, ground: Infinity, hatRows: 0 }
+const GROW = { size: 1, full: false, flyer: false, sky: -Infinity, ground: Infinity, hatRows: 0, pen: null as Pen | null }
+
+/**
+ * How far a grown pet's tricks reach, times a starting-size pet's: gently more as it grows (a full pet's backflip about
+ * twice as high, not four times), so a trick never clears the whole picture.
+ */
+export const trickScale = (size: number): number => (size <= 1 ? size : 1 + (size - 1) * 0.35)
 
 /** How big the pet being drawn is now (1 at its starting size): the dragons and the phoenix take their size times this. */
 export const petGrow = (): number => GROW.size
@@ -107,10 +141,15 @@ export function fitFlyer(y: number, up: number, down: number, k = 1, walks = fal
   const room = walks ? y - GROW.sky : GROW.ground - GROW.sky
   if ((above + (walks ? 0 : down)) * size > room) size = Math.max(1, room / (above + (walks ? 0 : down)))
   GROW.size = size
-  if (walks) return { size, y }
-  const top = GROW.sky + above * size
-  const bottom = GROW.ground - down * size
-  return { size, y: Math.max(Math.min(y, bottom), Math.min(top, bottom)) }
+  const at = walks ? y : Math.max(Math.min(y, GROW.ground - down * size), Math.min(GROW.sky + above * size, GROW.ground - down * size))
+  // a trick or a toss lifting it this frame (a leap, a flip, a swell floating it up) goes no higher than the sky
+  // either, its hat and crown and all
+  const pen = GROW.pen
+  if (pen) {
+    pen.offY = Math.max(pen.offY, Math.min(0, GROW.sky - (at - above * size)))
+    POSE.dy = pen.offY
+  }
+  return { size, y: at }
 }
 const reversed = new WeakMap<readonly string[], readonly string[]>()
 const upsideDown = (rows: readonly string[]): readonly string[] => {
@@ -226,8 +265,8 @@ function poseOf(act: PetAct | null, kind: PetKind, p: ActPlace): void {
   POSE.mouth = false
   if (!act || p.still) return
   const { s } = act
-  // a grown pet's tricks are as big as it is
-  const k = p.k * GROW.size
+  // a grown pet's tricks are bigger, gently (trickScale)
+  const k = p.k * trickScale(GROW.size)
   const flyer = FLYERS.has(kind)
   if (act.kind === 'flip') {
     const u = clamp01(s / PET_ACT_S.flip)
@@ -252,7 +291,15 @@ function poseOf(act: PetAct | null, kind: PetKind, p: ActPlace): void {
     POSE.mouth = s >= f.pick && s < f.drop
     POSE.dy = -hop(s, 3.2, 0.35, 2) * k
   } else if (act.kind === 'howl') POSE.dy = -hop(s, 0, 0.3, 3) * k
-  else POSE.dy = -(hop(s, 0.8, 0.4, 5) + hop(s, 1.4, 0.3, 3) + hop(s, 1.9, 0.3, 3)) * k
+  else if (act.kind === 'toss') {
+    // up to meet the biscuit, comically high for a walker (never as high as it is grown: the sky stays the sky), then
+    // floating up off the ground as it swells, and a little bounce as it lands again after the burp
+    const leap = (flyer ? 12 : 26) * p.k * trickScale(GROW.size)
+    const float = 8 * p.k * Math.max(0, tossSwell(s) - 1) / TOSS_SWELL
+    POSE.dy = -(hop(s, TOSS.leap, TOSS.land - TOSS.leap, leap) + float + hop(s, TOSS.settle, 0.3, 2 * p.k))
+    POSE.dx = s > TOSS.swell && s < TOSS.burp ? Math.sin((s - TOSS.swell) * 6) * 1.5 * p.k : 0
+    POSE.mouth = false
+  } else POSE.dy = -(hop(s, 0.8, 0.4, 5) + hop(s, 1.4, 0.3, 3) + hop(s, 1.9, 0.3, 3)) * k
 }
 
 /**
@@ -262,11 +309,15 @@ function poseOf(act: PetAct | null, kind: PetKind, p: ActPlace): void {
 export function beginAct(g: Pen, act: PetAct | null, kind: PetKind, place: ActPlace, procedural = false, fed = 0, hat?: PetHatKind): void {
   PET_MARK.on = false
   GROW.hatRows = hat ? PET_HAT_ART[hat].rows.length : 0
-  GROW.size = petSize(fed)
-  GROW.full = petFull(fed)
+  // a tossed treat: the size it was until the burp, swollen up past it on the way (none of it under Reduce Motion)
+  const tossing = act?.kind === 'toss' && !place.still
+  const shown = tossing ? tossFed(fed, act.s) : fed
+  GROW.size = petSize(shown) * (tossing ? tossSwell(act.s) : 1)
+  GROW.full = petFull(shown)
   GROW.flyer = FLYERS.has(kind)
   GROW.sky = place.sky ?? -Infinity
   GROW.ground = place.ground ?? Infinity
+  GROW.pen = g
   // grown, it goes behind the rider, so it never covers them
   g.behind = GROW.size !== 1
   poseOf(act, kind, place)
@@ -286,16 +337,31 @@ const BISCUIT = { rows: ['b...b', 'bbbbb', 'b...b'], pal: { b: '#d9a35b' } }
 export function endAct(g: Pen, act: PetAct | null, kind: PetKind, hat: PetHatKind | undefined, place: ActPlace): void {
   if (hat) drawPetHat(g, hat)
   if (GROW.full) drawPetCrown(g, hat)
+  const size = GROW.size
   GROW.size = 1
   GROW.full = false
-  props(g, act, kind, place)
+  GROW.pen = null
+  props(g, act, kind, place, size)
   g.behind = false
 }
 
-/** What a trick or a treat brings with it, round the pet `endAct` has just finished. */
-function props(g: Pen, act: PetAct | null, kind: PetKind, place: ActPlace): void {
+/**
+ * Where a word over a pet (a goose's HONK) goes, as high as `y` but never over the place's sky, the trick's lift on the
+ * pen `g` counted: call while drawing the pet, between `beginAct` and `endAct`.
+ */
+export const petWordY = (g: Pen, y: number): number => Math.max(GROW.sky + 1 - g.offY, y)
+
+/** A prop's height on its way (a stick or a biscuit in its arc, a sparkle, a puff), never over the place's sky: `above` is how far it reaches over y. */
+const underSky = (y: number, above = 1): number => Math.max(GROW.sky + 1 + above, y)
+
+/**
+ * What a trick or a treat brings with it, round the pet `endAct` has just finished: things as big as the pet is (`k`),
+ * going as far as its tricks do (`km`, trickScale).
+ */
+function props(g: Pen, act: PetAct | null, kind: PetKind, place: ActPlace, size: number): void {
   const m = PET_MARK
   const k = m.k
+  const km = place.k * trickScale(size)
   if (act && m.on && POSE.mouth) {
     // the stick across the front of the head, where the mouth is
     g.use('front').art(STICK.rows, STICK.pal, m.hx + (m.turned ? -2 : 2) * k, m.hy + 2 * k, 3, 0, false, k)
@@ -309,23 +375,29 @@ function props(g: Pen, act: PetAct | null, kind: PetKind, place: ActPlace): void
   if (!act || !m.on) return
   const { s } = act
   const flyer = FLYERS.has(kind)
-  const word = (w: string) => tinyText(g.use('front'), w, Math.round(m.hx + dx - w.length * 2), Math.round(m.hy + dy - 9 * k), C.white)
+  // over its head (a grown pet's no further up than a hat's height or so), never over the sky a grown pet keeps under
+  const wordUp = k <= 2 ? 9 * k : 18 + 3 * (k - 2)
+  const word = (w: string) => tinyText(g.use('front'), w, Math.round(m.hx + dx - w.length * 2), Math.round(Math.max(GROW.sky + 1, m.hy + dy - wordUp)), C.white)
   if (act.kind === 'howl') {
     if (place.still || (s > 0.3 && s < 2.4)) word('AWOO')
+    return
+  }
+  if (act.kind === 'toss') {
+    tossProps(g, s, place, dx, dy, word, km)
     return
   }
   if (act.kind === 'treat') {
     if (place.still) {
       // the biscuit at its feet and a happy word: nothing moves
-      g.use('front').art(BISCUIT.rows, BISCUIT.pal, m.fx + place.away * 7 * k, m.fy, 2, 3, false, k)
+      g.use('front').art(BISCUIT.rows, BISCUIT.pal, m.fx + place.away * 7 * km, m.fy, 2, 3, false, k)
       word('YUM')
       return
     }
     if (s < 0.8) {
       // tossed from the rider's hand to just over its head
       const u = s / 0.8
-      const to: Vec = [m.hx, m.hy - 4 * k]
-      g.use('front').art(BISCUIT.rows, BISCUIT.pal, place.hand[0] + (to[0] - place.hand[0]) * u, place.hand[1] + (to[1] - place.hand[1]) * u - Math.sin(Math.PI * u) * 12 * k, 2, 1, false, k)
+      const to: Vec = [m.hx, m.hy - 4 * km]
+      g.use('front').art(BISCUIT.rows, BISCUIT.pal, place.hand[0] + (to[0] - place.hand[0]) * u, underSky(place.hand[1] + (to[1] - place.hand[1]) * u - Math.sin(Math.PI * u) * 12 * km, k), 2, 1, false, k)
     }
     if (s > 1.0 && s < 2.8) word('YUM')
     // sparkles round its head, one at a time, each staying
@@ -335,18 +407,50 @@ function props(g: Pen, act: PetAct | null, kind: PetKind, place: ActPlace): void
       [6, -5],
       [0, -12],
     ]
-    for (let i = 0; i < spots.length; i++) if (s > 1.0 + i * 0.3 && s < 3.1) sparkle(g, m.hx + dx + spots[i]![0] * k, m.hy + dy + spots[i]![1] * k)
+    for (let i = 0; i < spots.length; i++) if (s > 1.0 + i * 0.3 && s < 3.1) sparkle(g, m.hx + dx + spots[i]![0] * km, underSky(m.hy + dy + spots[i]![1] * km))
     return
   }
   if (act.kind === 'fetch' && !place.still) {
     const f = flyer ? FETCH.fly : FETCH.walk
     // where it lands: on the road behind (a walker's), or where a flyer catches it in the air
-    const land: Vec = flyer ? [m.hx + place.away * place.back * k, m.hy + 2 * k] : [m.fx + place.away * place.back * k, m.fy - 1]
+    const land: Vec = flyer ? [m.hx + place.away * place.back * km, m.hy + 2 * k] : [m.fx + place.away * place.back * km, m.fy - 1]
     if (s < f.land) {
       const u = s / f.land
-      g.use('front').art(STICK.rows, STICK.pal, place.hand[0] + (land[0] - place.hand[0]) * u, place.hand[1] + (land[1] - place.hand[1]) * u - Math.sin(Math.PI * u) * 14 * k, 3, 0, false, k)
+      g.use('front').art(STICK.rows, STICK.pal, place.hand[0] + (land[0] - place.hand[0]) * u, underSky(place.hand[1] + (land[1] - place.hand[1]) * u - Math.sin(Math.PI * u) * 14 * km), 3, 0, false, k)
     } else if (s < f.pick) g.use('front').art(STICK.rows, STICK.pal, land[0], land[1], 3, 0, false, k)
   }
+}
+
+/** A tossed treat's props round the pet: the biscuit in its mouth as it catches it, CHOMP, the burp's puff and BURP, sparkles. */
+function tossProps(g: Pen, s: number, place: ActPlace, dx: number, dy: number, word: (w: string) => void, km: number): void {
+  const m = PET_MARK
+  const k = m.k
+  if (place.still) {
+    // the biscuit at its feet, and the burp: nothing moves
+    g.use('front').art(BISCUIT.rows, BISCUIT.pal, m.fx + place.away * 7 * km, m.fy, 2, 3, false, k)
+    word('BURP')
+    return
+  }
+  const hx = m.hx + dx
+  const hy = m.hy + dy
+  // caught at the top of the leap, crunched for a moment
+  if (s >= TOSS.catch && s < TOSS.catch + 0.25) g.use('front').art(BISCUIT.rows, BISCUIT.pal, hx + (m.turned ? -3 : 3) * k, hy + 2 * k, 2, 1, false, k)
+  if (s >= TOSS.catch && s < TOSS.catch + 0.8) word('CHOMP')
+  if (s >= TOSS.burp && s < TOSS.burp + 0.9) {
+    word('BURP')
+    // the puff, drifting up and away from its mouth
+    g.use('fx')
+    const a = s - TOSS.burp
+    for (let i = 0; i < 4; i++) g.glow(hx + (4 + i * 2 + a * 6) * km * 0.6, underSky(hy - (a * 10 + i) * km * 0.5), (1.5 + a * 2 + i * 0.4) * Math.max(1, km * 0.6), '#dfe4ea', Math.max(0, 0.8 - a * 0.8 - i * 0.12))
+  }
+  // sparkles round its head, one at a time, each staying
+  g.use('fx')
+  const spots: readonly Vec[] = [
+    [-6, -3],
+    [6, -5],
+    [0, -12],
+  ]
+  for (let i = 0; i < spots.length; i++) if (s > TOSS.sparkle + i * 0.25 && s < PET_ACT_S.toss) sparkle(g, hx + spots[i]![0] * km, underSky(hy + spots[i]![1] * km))
 }
 
 function sparkle(g: Pen, x: number, y: number): void {

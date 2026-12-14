@@ -17,7 +17,7 @@ const cloud = {
 vi.mock('../../hogbucks/client', () => ({ hogbucksCloud: cloud }))
 const giveTreat = vi.fn(async () => 1)
 const dietPet = vi.fn(async () => 0)
-vi.mock('../../hogbucks/pets', () => ({ giveTreat: () => giveTreat(), dietPet: () => dietPet() }))
+vi.mock('../../hogbucks/pets', () => ({ giveTreat: () => giveTreat(), dietPet: () => dietPet(), sentence: (w: string) => (/[.?!]$/u.test(w) ? w : `${w}.`) }))
 const buyItem = vi.fn(async () => undefined)
 const useItem = vi.fn(async () => true)
 vi.mock('../../hogbucks/shop', () => ({ buyItem: (...a: unknown[]) => buyItem(...(a as [])), useItem: (...a: unknown[]) => useItem(...(a as [])), refreshShop: async () => undefined, tapKey: () => 'key-00000001' }))

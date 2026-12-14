@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { petFull, petSize, type PetHatKind } from '@core/wardrobe'
-import { PET_ACT_S, petFlies, type PetAct } from '@core/pixel-road/extras'
+import { PET_ACT_S, petFlies, TOSS, tossFed, tossSwell, TOSS_SWELL, type PetAct } from '@core/pixel-road/extras'
 import { mat, mesh, sphere, textSprite } from './kit'
 import { disposeTree } from '../../dispose'
 
@@ -20,6 +20,13 @@ import { disposeTree } from '../../dispose'
 // to the side and further back as it grows so it never stands between the
 // rider and the chase camera, a flyer growing no higher than the sky allows.
 // At 50 it wears the crown, on top of its hat if it has one.
+//
+// A treat a friend watching tossed it (`toss`, core/hogbucks/moments.ts `treat`;
+// the sky draws the biscuit falling from their cloud): it leaps up to catch it
+// (CHOMP), swells like a balloon well past its size, wobbling and floating up,
+// BURPs with a little puff and drops to its new size, a treat bigger, as the
+// Pixel Road has it (pet-acts.ts TOSS). Under Reduce Motion: the biscuit at its
+// feet and the BURP.
 
 /** The pixel hats' colours (core/pixel-road/extras/pet-acts.ts PET_HAT_ART). */
 const C = { white: '#f4f4f0', blue: '#2456c9', dark: '#2a2f3c', ink: '#1b1d22', gold: '#f2c230', red: '#e0383b', azure: '#77c3ff', yellow: '#ffe27a', wood: '#b07a45' }
@@ -95,8 +102,9 @@ export class PetActs3D {
   private hat: { kind: PetHatKind; obj: THREE.Group } | null = null
   /** A full pet's crown (pet-growth.ts), on its head over any hat. */
   private crown: THREE.Group | null = null
-  /** How big its treats have made it, times its starting size. */
+  /** How big its treats have made it, times its starting size, and the treats (a toss shows the size before it until the burp). */
   private size = 1
+  private fed = 0
   private readonly p = new THREE.Vector3()
   private readonly q = new THREE.Vector3()
   private readonly r = new THREE.Vector3()
@@ -106,6 +114,10 @@ export class PetActs3D {
   private readonly sparks: THREE.Mesh[]
   private readonly awoo: THREE.Sprite
   private readonly yum: THREE.Sprite
+  private readonly chomp: THREE.Sprite
+  private readonly burp: THREE.Sprite
+  /** The burp's puff: a few grey balls, made once. */
+  private readonly puff: THREE.Mesh[]
   private readonly v = new THREE.Vector3()
   private readonly w = new THREE.Vector3()
   private readonly x = new THREE.Vector3()
@@ -118,7 +130,10 @@ export class PetActs3D {
     this.sparks = [0, 1, 2].map(() => mesh(new THREE.OctahedronGeometry(0.05), mat(C.gold, { emissive: C.gold, ei: 0.8 })))
     this.awoo = textSprite('AWOO', '#ffffff', 0.22)
     this.yum = textSprite('YUM', '#ffffff', 0.22)
-    this.props.add(this.stick, this.biscuit, this.awoo, this.yum, ...this.sparks)
+    this.chomp = textSprite('CHOMP', '#ffffff', 0.22)
+    this.burp = textSprite('BURP', '#ffffff', 0.26)
+    this.puff = [0, 1, 2, 3].map(() => sphere(0.07, mat('#dfe4ea', { rough: 1 }), [0, 0, 0], undefined, 10))
+    this.props.add(this.stick, this.biscuit, this.awoo, this.yum, this.chomp, this.burp, ...this.puff, ...this.sparks)
     this.hideProps()
     scene.add(this.props)
   }
@@ -135,6 +150,7 @@ export class PetActs3D {
   wear(id: string | null, pet: THREE.Object3D | null, head: { obj: THREE.Object3D; at: [number, number, number]; size: number } | null, hat: PetHatKind | undefined, seated: boolean, fed = 0): void {
     // a pet held on a bike's seat stays its starting size, crownless (the seat holds what it holds)
     this.size = seated ? 1 : petSize(fed)
+    this.fed = seated ? 0 : fed
     const full = !seated && petFull(fed)
     if (this.wrapped && (this.wrapped.id !== id || this.wrapped.pet !== pet || seated)) this.unwrap()
     if (id && pet && !seated && !this.wrapped) {
@@ -208,10 +224,16 @@ export class PetActs3D {
     // stepping aside and back
     const P = this.p.copy(w.pet.position)
     if (!flyer) P.y = 0
-    const G = flyer ? Math.min(this.size, Math.max(1, 1 + (SKY_M - P.y) / FLYER_UP_M)) : this.size
+    // a tossed treat: the size before it until the burp, swollen up past it on the way (none under Reduce Motion)
+    const tossing = act?.kind === 'toss' && !still
+    const sized = tossing ? (petSize(tossFed(this.fed, act.s)) / petSize(this.fed)) * this.size * tossSwell(act.s) : this.size
+    const cap = flyer ? Math.max(1, 1 + (SKY_M - P.y) / FLYER_UP_M) : Infinity
+    const G = Math.min(sized, Math.max(cap, 1))
     const grownAt = (to: THREE.Vector3): THREE.Vector3 => {
       to.copy(P)
-      if (G !== 1 && follows && !flyer) to.add(this.x.set(ASIDE_M * (G - 1), 0, BACK_STEP_M * (G - 1)))
+      // (a swell doesn't step it aside: only what its treats have made it)
+      const step = Math.min(G, this.size)
+      if (step !== 1 && follows && !flyer) to.add(this.x.set(ASIDE_M * (step - 1), 0, BACK_STEP_M * (step - 1)))
       return to
     }
     if (G !== 1) {
@@ -227,6 +249,7 @@ export class PetActs3D {
     const off = this.w.set(0, 0, 0)
     let rx = 0
     let ry = 0
+    let rz = 0
     let mouth = false
     if (!still) {
       if (act.kind === 'flip') {
@@ -258,11 +281,15 @@ export class PetActs3D {
           this.stick.visible = true
         }
       } else if (act.kind === 'howl') off.y = hop(s, 0, 0.3, 0.1)
-      else off.y = hop(s, 0.8, 0.4, 0.18) + hop(s, 1.4, 0.3, 0.1) + hop(s, 1.9, 0.3, 0.1)
+      else if (act.kind === 'toss') {
+        // up to meet the biscuit, comically high, floating up as it swells, a little bounce as it lands after the burp
+        off.y = hop(s, TOSS.leap, TOSS.land - TOSS.leap, flyer ? 0.5 : 1.1) + (0.3 * Math.max(0, tossSwell(s) - 1)) / TOSS_SWELL + hop(s, TOSS.settle, 0.3, 0.06)
+        if (s > TOSS.swell && s < TOSS.burp) rz = Math.sin((s - TOSS.swell) * 6) * 0.12
+      } else off.y = hop(s, 0.8, 0.4, 0.18) + hop(s, 1.4, 0.3, 0.1) + hop(s, 1.9, 0.3, 0.1)
       // about its middle, as big as it is: P + (mid - P) G + off G, the inner group taking the middle back off
       const to = grownAt(this.q)
       w.act.position.copy(to).addScaledVector(this.r.copy(mid).sub(P), G).addScaledVector(off, G)
-      w.act.rotation.set(rx, ry, 0, 'YXZ')
+      w.act.rotation.set(rx, ry, rz, 'YXZ')
       w.inner.position.set(-mid.x, -mid.y, -mid.z)
     }
     w.act.updateMatrixWorld(true)
@@ -272,6 +299,43 @@ export class PetActs3D {
     if (act.kind === 'howl' && (still || (s > 0.3 && s < 2.4))) {
       this.awoo.position.copy(top).setY(top.y + 0.15)
       this.awoo.visible = true
+    }
+    if (act.kind === 'toss') {
+      if (still) {
+        this.biscuit.position.copy(w.pet.position).setY(0.03)
+        this.biscuit.position.x += 0.18
+        this.biscuit.visible = true
+        this.burp.position.copy(top).setY(top.y + 0.15)
+        this.burp.visible = true
+        return
+      }
+      // caught at the top of the leap, crunched for a moment
+      if (s >= TOSS.catch && s < TOSS.catch + 0.25) {
+        this.biscuit.position.copy(top).setY(top.y - 0.12)
+        this.biscuit.visible = true
+      }
+      if (s >= TOSS.catch && s < TOSS.catch + 0.8) {
+        this.chomp.position.copy(top).setY(top.y + 0.15)
+        this.chomp.visible = true
+      }
+      if (s >= TOSS.burp && s < TOSS.burp + 0.9) {
+        const a = s - TOSS.burp
+        this.burp.position.copy(top).setY(top.y + 0.2 + a * 0.1)
+        this.burp.visible = true
+        // the puff, drifting up and away from its mouth
+        this.puff.forEach((b, i) => {
+          b.position.set(top.x + 0.1 + a * 0.3 + i * 0.05, top.y - 0.1 + a * 0.4 + i * 0.04, top.z)
+          b.scale.setScalar(Math.max(0.2, 1 + a * 1.5 - i * 0.2))
+          b.visible = a < 0.8 - i * 0.1
+        })
+      }
+      this.sparks.forEach((sp, i) => {
+        if (!(s > TOSS.sparkle + i * 0.25 && s < PET_ACT_S.toss)) return
+        const a = i * 2.1
+        sp.position.set(top.x + Math.cos(a) * 0.22, top.y - 0.05 + i * 0.06, top.z + Math.sin(a) * 0.22)
+        sp.visible = true
+      })
+      return
     }
     if (act.kind === 'treat') {
       if (still) {

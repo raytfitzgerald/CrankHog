@@ -1,3 +1,5 @@
+import { PET_FULL } from '../wardrobe/pet-growth'
+
 // Hogbucks while a friend rides (Ray's picks, December 2026): the tray on the
 // Watch page, where a watcher sends gifts and pranks for Hogbucks. Gifts go to
 // the rider (the water bottle's 10, a tip of any amount); pranks and the coach
@@ -174,4 +176,39 @@ export const trayShows = (i: TrayItem): boolean => i.ready
 export function mustacheUntilOf(owned: readonly { item: string; until: number | null }[], now: number): number | null {
   const o = owned.find((x) => x.item === 'prank-mustache')
   return o && o.until !== null && o.until > now ? o.until : null
+}
+
+// A treat for their pet -------------------------------------------------------------------------------------------------
+
+/**
+ * A treat tossed to the rider's pet from the tray (Ray, December 2026: watchers can feed, "and make sure the animation for
+ * it is funny"; hogbucks_toss_treat, *_hogbucks_pet_growth.sql): the shop's treat at its list price, paid by the watcher
+ * and spent, counting toward the pet's 50 (core/wardrobe/pet-growth.ts). The database charges and checks it all again.
+ */
+export const TOSS_ITEM = 'pet-treat'
+export const TOSS_PRICE = 50
+
+/** The treat's price as the database's list has it (the shop's price list), else the shop's own. */
+export function readTossPrice(rows: unknown): number {
+  if (!Array.isArray(rows)) return TOSS_PRICE
+  const r = rows.find((x) => !!x && typeof x === 'object' && (x as { item?: unknown }).item === TOSS_ITEM) as { price?: unknown } | undefined
+  return typeof r?.price === 'number' && Number.isInteger(r.price) && r.price >= 0 ? r.price : TOSS_PRICE
+}
+
+/**
+ * What stops a treat for their pet, in the tray's words, or null when it can go: the gift rules (in the room, their Dares
+ * not Off, nothing owed, never below zero, the pace), and a pet with them that isn't full (`fed`, as their avatar card or
+ * the room last said).
+ */
+export function tossProblem(price: number, w: { watching: boolean; takes: boolean; pet: boolean; fed: number; balance: number | null; owed: number; lastSentAt: number; now: number }): string | null {
+  if (!w.watching) return 'You’re not in the room right now.'
+  if (!w.takes) return 'They’ve turned gifts and pranks off.'
+  if (!w.pet) return 'They don’t have a pet with them.'
+  if (w.fed >= PET_FULL) return 'Their pet can’t eat another bite.'
+  if (w.owed > 0) return `You owe ${w.owed.toLocaleString('en-US')} from a deleted workout. Your next workouts pay it off first.`
+  if (w.balance === null) return 'Finding your piggy bank…'
+  if (w.balance < 0) return 'You lost a dare. Earn it back before you send anything.'
+  if (w.balance < price) return `${(price - w.balance).toLocaleString('en-US')} to go`
+  if (w.now - w.lastSentAt < SEND_GAP_MS) return 'Slow down a little.'
+  return null
 }

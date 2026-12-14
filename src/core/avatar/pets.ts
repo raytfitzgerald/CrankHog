@@ -10,7 +10,7 @@ import { petSize, type PetLook } from '../wardrobe'
 import { alpha, blue, green, pack, red } from '../pixel-road/color'
 import { bez, layOver, Pen, type Vec } from '../pixel-road/extras/pen'
 import { ART, C, CROC, DRAGON, ELDER, SHARK, dragon, tinyText, wing } from '../pixel-road/extras/shared'
-import { beginAct, endAct, fitFlyer, markDragon, markPhoenix, petArt, petGrow, type ActPlace, type PetAct } from '../pixel-road/extras/pet-acts'
+import { beginAct, endAct, fitFlyer, markDragon, markPhoenix, petArt, petGrow, petWordY, type ActPlace, type PetAct } from '../pixel-road/extras/pet-acts'
 import type { Art } from './art'
 
 type PetId = Exclude<PetLook['kind'], 'none'>
@@ -97,7 +97,7 @@ const DRAW: Record<PetId, (g: Pen, x: number, y: number, t: number, o: DrawOpts)
   crab: (g, x, y, t, o) => petArt(g.use('front'), ART.crab[t % 2]!, PAL.crab, x + Math.round(Math.sin(t * 0.3) * 2), y, 4, 6, o.k),
   goose(g, x, y, t, o) {
     petArt(g.use('front'), ART.goose[F2(t)]!, PAL.goose, x, y, 7, 10, o.k)
-    if (!o.quiet && t > 0 && t % 30 < 8) tinyText(g, 'HONK', x - 8, y - 11 * o.k * petGrow() - 8, C.white)
+    if (!o.quiet && t > 0 && t % 30 < 8) tinyText(g, 'HONK', x - 8, petWordY(g, y - 11 * o.k * petGrow() - 8), C.white)
   },
   ducks(g, x, y, t, o) {
     petArt(g.use('front'), ART.duck[F2(t)]!, PAL.duck, x, y, 4, 6, o.k)
@@ -114,7 +114,7 @@ const DRAW: Record<PetId, (g: Pen, x: number, y: number, t: number, o: DrawOpts)
     g.use('backfx').glow(x, y - 4 * o.k + b, 8 * o.k, '#bfe9ff', 0.25)
   },
   hatchling(g, x, y, t, o) {
-    const s = (o.s ?? 0.6) * fitFlyer(y, 16 * (o.s ?? 0.6), 0, (o.s ?? 0.6) * 0.9, true).size
+    const s = (o.s ?? 0.6) * fitFlyer(y, 21 * (o.s ?? 0.6), 0, (o.s ?? 0.6) * 0.9, true).size
     const hop = ([0, 1, 2, 2, 1, 0, 0, 0][t % 8]! * s) / 0.6
     dragon(g, x, y - 5.3 * s - hop, s, DRAGON, t, { walk: true, shell: true, wingK: 0.5, speed: 1.6 })
     markDragon(x, y - 5.3 * s - hop, s)
@@ -139,7 +139,7 @@ const DRAW: Record<PetId, (g: Pen, x: number, y: number, t: number, o: DrawOpts)
       ].forEach(([gx, gy], i) => petArt(g.use('front'), ART.goose[(F2(t) + i + 1) % 2]!, PAL.goose, gx!, gy!, 7, 10, o.k, false))
     // the lead goose wears the hat
     petArt(g.use('front'), ART.goose[F2(t)]!, PAL.goose, x, y, 7, 10, o.k)
-    if (!o.quiet && t > 0 && t % 24 < 7) tinyText(g, 'HONK', x - 8, y - 11 * o.k * petGrow() - 8, C.white)
+    if (!o.quiet && t > 0 && t % 24 < 7) tinyText(g, 'HONK', x - 8, petWordY(g, y - 11 * o.k * petGrow() - 8), C.white)
   },
   dragon: (g, x, y, t, o) => dragonAt(g, x, y + Math.round(Math.sin(t * 0.25) * 2), o.s ?? 0.75, DRAGON, t, { speed: 0.5 }),
   elder: (g, x, y, t, o) => dragonAt(g, x, y + Math.round(Math.sin(t * 0.2) * 2), o.s ?? 1.05, ELDER, t, { speed: 0.35 }),
@@ -249,6 +249,26 @@ export function petLayers(pet: PetLook, place: PetPlace, t: number, w: number, h
   pen.outline()
   far?.outline()
   return { pen, far }
+}
+
+/**
+ * One pet on its own (the crew's banner, core/crew-race/banner-pets.ts), at the avatar's size: its feet (a flyer: its
+ * middle) at (x, y) in a picture `w` × `h`, facing right, as big as its treats have made it and kept between `room`'s
+ * sky and ground, its hat and crown on, doing `act` or nothing. One pen is shared by every pet drawn this way: lay it
+ * over the picture before drawing the next.
+ */
+export function petAlone(pet: PetLook, x: number, y: number, t: number, w: number, h: number, act: PetAct | null, still: boolean, room: { sky: number; ground: number }): Pen | null {
+  if (pet.kind === 'none') return null
+  const id = pet.kind
+  const [, , s, k] = BESIDE[id]
+  const pen = penFor(`alone:${w}x${h}`, w, h)
+  headTo = null
+  const at: ActPlace = { k: k || 1, away: -1, back: 14, hand: [x + 24, y - 40], still, ...room }
+  beginAct(pen, act, id, at, PROCEDURAL.has(id), pet.fed ?? 0, pet.hat)
+  DRAW[id](pen, x, y, Math.max(0, Math.floor(t)), { s: s || undefined, k: k || 1, quiet: true })
+  endAct(pen, act, id, pet.hat, at)
+  pen.outline()
+  return pen
 }
 
 /** One pen per picture a pet goes in, cleared and drawn again each frame (a podium redraws every 80 ms). */

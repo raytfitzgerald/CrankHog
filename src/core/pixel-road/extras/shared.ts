@@ -398,6 +398,11 @@ const LETTERS: Readonly<Record<string, readonly string[]>> = {
   W: ['1...1', '1...1', '1.1.1', '1.1.1', '.1.1.'],
   Y: ['1.1', '1.1', '.1.', '.1.', '.1.'],
   U: ['1.1', '1.1', '1.1', '1.1', '111'],
+  // a tossed treat's CHOMP and BURP (pet-acts.ts)
+  C: ['.11', '1..', '1..', '1..', '.11'],
+  P: ['11.', '1.1', '11.', '1..', '1..'],
+  B: ['11.', '1.1', '11.', '1.1', '11.'],
+  R: ['11.', '1.1', '11.', '1.1', '1.1'],
   M: ['1...1', '11.11', '1.1.1', '1...1', '1...1'],
   '0': ['111', '1.1', '1.1', '1.1', '111'],
   '1': ['.1.', '11.', '.1.', '.1.', '111'],
@@ -405,7 +410,7 @@ const LETTERS: Readonly<Record<string, readonly string[]>> = {
   '7': ['111', '..1', '..1', '.1.', '.1.'],
   '+': ['...', '.1.', '111', '.1.', '...'],
 }
-/** A word in tiny capitals (only what HONK, AWOO, YUM, 67 and +1000 need). */
+/** A word in tiny capitals (only what HONK, AWOO, YUM, CHOMP, BURP, 67 and +1000 need). */
 export function tinyText(g: Pen, word: string, x: number, y: number, c: string): void {
   let cx = x
   for (const ch of word) {

@@ -27,6 +27,7 @@ import {
   type WeatherTimeline,
 } from '@core/pixel-road'
 import { noteSeen } from '@core/pixel-road/moments'
+import { tossActOf } from '@core/hogbucks/moments'
 import { watchViewStore } from '../../community/watch-view'
 import { currentPace } from '../journeys/frame-pace'
 import { useReducedMotion } from '../../ui/use-reduced-motion'
@@ -181,6 +182,8 @@ export function WatchedRoad({ look, onLayout, spot: given = null }: { look: Look
               look: mustached(lookRef.current, s.mustacheUntil !== null && s.mustacheUntil > clock),
               ride: { effort: null, speedKmh: (tick.v ?? 0) * 3.6, moving, still: reduced, spinning: spin.update(tick.c, now / 1000) },
               photoHead,
+              // a treat someone tossed their pet: the catch, the swell and the burp (core/hogbucks/moments.ts)
+              petAct: moments.length > 0 ? tossActOf(moments, clock) : null,
             },
           ],
           boards: null,

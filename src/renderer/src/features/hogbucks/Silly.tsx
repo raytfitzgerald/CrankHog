@@ -19,7 +19,7 @@ import { useCommunity } from '../../community/runtime'
 import { useCloud } from '../../cloud/runtime'
 import { openReport } from '../../community/safety'
 import { hogbucksCloud } from '../../hogbucks/client'
-import { dietPet, giveTreat } from '../../hogbucks/pets'
+import { dietPet, giveTreat, sentence } from '../../hogbucks/pets'
 import { buyItem, refreshShop, tapKey, useItem as spendItem } from '../../hogbucks/shop'
 import { refreshSilly, useSilly } from '../../hogbucks/silly'
 import { useHogbucks } from '../../hogbucks/store'
@@ -212,7 +212,7 @@ export function PetGrowth({ compact = false }: { compact?: boolean }) {
         </div>
         {full && (
           <p className="text-sm text-ink-dim" data-testid="pet-full">
-            {called} is full. {crownWords(pet)}
+            {called} is full. {sentence(crownWords(pet))}
           </p>
         )}
       </div>
