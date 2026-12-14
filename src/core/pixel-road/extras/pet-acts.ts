@@ -377,7 +377,8 @@ function props(g: Pen, act: PetAct | null, kind: PetKind, place: ActPlace, size:
   const flyer = FLYERS.has(kind)
   // over its head (a grown pet's no further up than a hat's height or so), never over the sky a grown pet keeps under
   const wordUp = k <= 2 ? 9 * k : 18 + 3 * (k - 2)
-  const word = (w: string) => tinyText(g.use('front'), w, Math.round(m.hx + dx - w.length * 2), Math.round(Math.max(GROW.sky + 1, m.hy + dy - wordUp)), C.white)
+  // over its head, kept inside the picture (a pet at the avatar's edge says it a little further in)
+  const word = (w: string) => tinyText(g.use('front'), w, Math.round(Math.max(1 - g.ox, Math.min(g.w - g.ox - w.length * 4 - 1, m.hx + dx - w.length * 2))), Math.round(Math.max(GROW.sky + 1, m.hy + dy - wordUp)), C.white)
   if (act.kind === 'howl') {
     if (place.still || (s > 0.3 && s < 2.4)) word('AWOO')
     return

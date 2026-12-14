@@ -425,10 +425,13 @@ export class Extras3D {
   }
 
   /** Where the pet's trick takes it this frame, after its own animation. */
+  /** The most a pet grown by treats grows here, times its starting size: the avatar's picture has less room than the road. */
+  petMost = Infinity
+
   private applyPetAct(still: boolean, follows: boolean): void {
     if (!this.petActs) return
     const id = this.worn.find((x) => x.startsWith('pet.'))
-    this.petActs.apply(id ? this.petAct : null, still, (id && this.built.get(id)?.head) || null, follows)
+    this.petActs.apply(id ? this.petAct : null, still, (id && this.built.get(id)?.head) || null, follows, this.petMost)
   }
 
   /**

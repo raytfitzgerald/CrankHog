@@ -209,7 +209,7 @@ export class PetActs3D {
    * After the pet's own animation this frame: where its trick takes it, and the props. `still`: Reduce Motion, when only
    * a howl's word and a treat's biscuit show.
    */
-  apply(act: PetAct | null, still: boolean, head: { obj: THREE.Object3D; at: [number, number, number]; size: number } | null, follows = true): void {
+  apply(act: PetAct | null, still: boolean, head: { obj: THREE.Object3D; at: [number, number, number]; size: number } | null, follows = true, most = Infinity): void {
     this.hideProps()
     const w = this.wrapped
     if (w) {
@@ -228,7 +228,8 @@ export class PetActs3D {
     const tossing = act?.kind === 'toss' && !still
     const sized = tossing ? (petSize(tossFed(this.fed, act.s)) / petSize(this.fed)) * this.size * tossSwell(act.s) : this.size
     const cap = flyer ? Math.max(1, 1 + (SKY_M - P.y) / FLYER_UP_M) : Infinity
-    const G = Math.min(sized, Math.max(cap, 1))
+    // (`most`: what the picture it's in has room for, the avatar's)
+    const G = Math.min(sized, Math.max(Math.min(cap, most), 1))
     const grownAt = (to: THREE.Vector3): THREE.Vector3 => {
       to.copy(P)
       // (a swell doesn't step it aside: only what its treats have made it)

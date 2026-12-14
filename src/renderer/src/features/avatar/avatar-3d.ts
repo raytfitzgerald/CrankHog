@@ -10,6 +10,9 @@ import { placePet3d } from './pet-3d'
 import type { PetAct } from '@core/pixel-road/extras'
 import { bareHeadFor, dressCoach } from './coach-3d'
 
+/** The most a pet grown by treats grows beside the 3D avatar, times its starting size: its head and crown stay in the picture. */
+const AVATAR_PET_MOST = 2.4
+
 export type { Emote }
 
 // The profile's avatar in 3D: the rider, big, standing beside their parked
@@ -873,6 +876,8 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     // the pet stands beside them (pet-3d.ts); trails and auras stay on the road
     const worn: Look = { ...wear, trail: { kind: 'none' }, aura: { kind: 'none' } }
     const nextExtras = !coach && needsExtras(worn) ? new Extras3D(rig) : null
+    // a pet grown by treats stays in the picture, its head and crown under the top (pet-3d.ts moves it behind them)
+    if (nextExtras) nextExtras.petMost = AVATAR_PET_MOST
     nextExtras?.wear(worn)
     if (figure) {
       const old = figure.rig
@@ -883,7 +888,7 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     figure = next
     extras = nextExtras
     petId = `pet.${worn.pet.kind}`
-    petGrowth = petSize(worn.pet.fed ?? 0)
+    petGrowth = Math.min(AVATAR_PET_MOST, petSize(worn.pet.fed ?? 0))
     if (extras) {
       scene.add(extras.group)
       placePet3d(extras.group, petId, riding, petGrowth)
