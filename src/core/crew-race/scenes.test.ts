@@ -184,7 +184,7 @@ describe('the crew’s Hogbucks on the banner', () => {
 
 describe('the crew-mates’ pets on the banner', () => {
   const plain = resolveLook({}, '#3d7fc4')
-  const withPet = (pet: string, fed = 0) => withPetFed(withPetHat(resolveLook({ pet }, '#3d7fc4'), fed ? 'top' : null), fed)
+  const withPet = (pet: string, fed = 0, hat = fed > 0) => withPetFed(withPetHat(resolveLook({ pet }, '#3d7fc4'), hat ? 'top' : null), fed)
   const changed = (a: { px: Uint32Array }, b: { px: Uint32Array }) => {
     const out: number[] = []
     for (let i = 0; i < a.px.length; i++) if (a.px[i] !== b.px[i]) out.push(i)
@@ -213,12 +213,14 @@ describe('the crew-mates’ pets on the banner', () => {
 
   it('stay under the beam, a full one’s crown and hat too, as they run and do their tricks', () => {
     // the goose gang's other two are drawn before the lead goose, and the ducks' ducklings after their mother
-    for (const looks of [
-      [withPet('pet.dog', 50), withPet('pet.dragon', 50), withPet('pet.ghost', 50), withPet('pet.goose', 50)],
-      [withPet('pet.geese', 50), withPet('pet.ducks', 50), withPet('pet.geese', 25), withPet('pet.elder', 50)],
-    ])
+    for (const [looks, step] of [
+      [[withPet('pet.dog', 50), withPet('pet.dragon', 50), withPet('pet.ghost', 50), withPet('pet.goose', 50)], 1_300],
+      [[withPet('pet.geese', 50), withPet('pet.ducks', 50), withPet('pet.geese', 25), withPet('pet.elder', 50)], 1_300],
+      // the gang just short of full, with no crown or hat over the two behind, a frame every quarter second
+      [[withPet('pet.geese', 46, false), withPet('pet.geese', 47, false), withPet('pet.geese', 48, false), withPet('pet.geese', 49, false)], 250],
+    ] as const)
       // every lap and stop of a 28 s round, the flyers' slower 36 s one too
-      for (let t = 0; t < 36_000; t += 1_300) {
+      for (let t = 0; t < 36_000; t += step) {
         const pets = drawCrewBanner(looks, 0, [], true, false, { t })
         const none = drawCrewBanner(looks, 0, [], true, false, { t, pets: false })
         for (const i of changed(pets, none)) expect(Math.floor(i / BANNER_W)).toBeGreaterThan(BEAM_BOX.y + BEAM_BOX.h)

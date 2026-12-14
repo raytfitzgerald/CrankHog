@@ -125,8 +125,9 @@ const DRAW: Record<PetId, (g: Pen, x: number, y: number, t: number, o: DrawOpts)
   },
   drake: (g, x, y, t, o) => dragonAt(g, x, y + Math.round(Math.sin(t * 0.3) * 1.5), o.s ?? 0.5, DRAGON, t, { speed: 0.9 }),
   geese(g, x, y, t, o) {
-    // fitted first, so the two behind the lead are spaced for the size it's drawn at
-    fitPicture(ART.goose[0]!, y, 10, o.k)
+    // fitted first, so the two behind the lead are spaced for the size it's drawn at, from the highest of the three (the
+    // other two stand up to 3 px higher, with no hat or crown over them)
+    fitPicture(ART.goose[0]!, y - 3, 10, o.k)
     if (o.gang) {
       const far = o.gang
       far.pen.use('back')

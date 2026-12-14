@@ -306,7 +306,8 @@ export const PETS: Readonly<Record<Exclude<PetKind, 'none'>, Draw>> = {
         fade('#b7f0ff', p),
       )
       for (let k = 0; k < 5; k++) {
-        const y = -4 - ((m.t * 2 + k * 13) % Math.max(8, -4 - Y))
+        // (rising the beam's height; an ungrown UFO's as ever)
+        const y = -4 - ((m.t * 2 + k * 13) % (G === 1 ? 60 : Math.max(8, -4 - Y)))
         g.dot(2 + k * 4 + Math.sin(y) * 2, y, fade(C.white, 0.8))
       }
     }
