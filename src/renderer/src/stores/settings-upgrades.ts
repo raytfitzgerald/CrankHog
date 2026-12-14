@@ -47,6 +47,17 @@ export const SETTINGS_UPGRADES: readonly SettingsUpgrade[] = [
     id: 'journeys-on',
     patch: async (s) => (s.journeys.enabled ? null : { journeys: { enabled: true } }),
   },
+  {
+    // December 2026, Ray's decision: auto-upload is on for every Strava connection. It was the default and the Mac's
+    // Connect turned it on, but the web and iPhone apps' Connect (through the account) didn't, and a rider who had it off
+    // kept it off; riders connected to Strava get it switched on once, as intervals.icu's was.
+    id: 'strava-auto-upload-on',
+    patch: async (s) => {
+      if (s.autoUpload.strava) return null
+      const { connected } = await bridge().invoke('strava.status', {})
+      return connected ? { autoUpload: { strava: true } } : null
+    },
+  },
 ]
 
 /** Runs every upgrade this device hasn't had yet, in order. */
