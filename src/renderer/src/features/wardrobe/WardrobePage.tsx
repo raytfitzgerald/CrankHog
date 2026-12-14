@@ -37,7 +37,6 @@ import {
   keyMatcher,
   PET_NAME_MAX,
   petCalled,
-  petHatOf,
   petNameProblem,
   petNoun,
   progressLabel,
@@ -275,7 +274,8 @@ function ItemTile({
   /** The Trough: not for sale, opened by riding: the tag's words (minutes still to ride), or null for a plain lock. */
   earn?: string | null
 }) {
-  const body = useWardrobe((s) => s.look.body)
+  // on the rider's own body, never a shop rider's they're wearing
+  const body = useWardrobe((s) => s.body)
   const look = useMemo(() => itemLook(item, body), [item, body])
   const dim = !open && price === undefined && 'opacity-40 grayscale'
   const tag = 'absolute right-3 top-3 z-10 flex items-center gap-1 rounded-full px-2 py-0.5 font-display text-xs font-semibold'
@@ -593,22 +593,14 @@ function Gear({ mode, part, onPart }: { mode: Mode; part: TroughPart; onPart: (p
     }
   }
 
-  // what's on the rider in the pictures: what they wear, with whatever they're trying on in the Trough swapped in, dressed
-  // as the real look is (the minutes, the pet's hat and treats, a mustache); once it's worn (Equip), the real look
-  const hogOwned = useHogbucks((s) => s.owned)
-  const petFed = useHogbucks((s) => s.me?.petFed)
-  // a yes or no, so the clock ticking over never dresses the rider again (a new look rebuilds the 3D rider)
-  const hasPetHat = owns(hogOwned, 'pet-hat', useNow(60_000))
+  // what's on the rider in the pictures: what they wear, with whatever they're trying on in the Trough swapped in, on
+  // their own body (not a shop rider's they're wearing) and dressed as the real look is (the minutes, the pet's hat and
+  // treats, a mustache); once it's worn (Equip), the real look
+  const ownBody = useWardrobe((s) => s.body)
+  const { petHat, petFed, mustache } = useWardrobe((s) => s.dressing)
   const look = useMemo(
-    () =>
-      trying && worn[trying.slot] !== trying.id
-        ? dressedLook({ ...worn, [trying.slot]: trying.id }, ownLook.body, unlocks.minutes, {
-            petHat: hasPetHat ? petHatOf(wardrobe.petHat) : null,
-            petFed,
-            mustache: ownLook.mustache === true,
-          })
-        : ownLook,
-    [trying, worn, ownLook, unlocks.minutes, hasPetHat, petFed, wardrobe.petHat],
+    () => (trying && worn[trying.slot] !== trying.id ? dressedLook({ ...worn, [trying.slot]: trying.id }, ownBody, unlocks.minutes, { petHat, petFed, mustache }) : ownLook),
+    [trying, worn, ownLook, ownBody, unlocks.minutes, petHat, petFed, mustache],
   )
   // in the Trough, the parts with something for sale the rider hasn't got
   const saleSlots = useMemo(() => new Set<TroughPart>(forSale.filter((i) => !unlocks.unlocked.has(i.worn.id)).map(partOf)), [forSale, unlocks])

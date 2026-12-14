@@ -58,6 +58,9 @@ export function RidingLive({ look, fallback }: { look: Look; fallback: ReactNode
           if (latest.current !== drawn) void v.setLook(latest.current)
         })
         .catch((e: unknown) => {
+          // a build that fails lets its context go on purpose: that's this device unable to draw 3D, never a lost
+          // context to try again for each time the page comes back
+          el.removeEventListener('webglcontextlost', lost)
           console.error('[wardrobe] the 3D rider could not be drawn', e)
           if (live) setFailed('failed')
         })

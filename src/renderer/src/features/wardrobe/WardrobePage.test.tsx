@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { StrictMode, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { computeUnlocks, DEFAULT_OUTFIT, itemById } from '@core/wardrobe'
+import { computeUnlocks, DEFAULT_OUTFIT, itemById, resolveLook, type Look } from '@core/wardrobe'
 import { SHOP } from '@core/hogbucks/shop'
 import { DEFAULT_SETTINGS, mergeSettings, type AppSettings, type AppSettingsPatch } from '@shared/settings'
 import type * as Settings from '../../stores/settings'
@@ -46,6 +46,15 @@ vi.mock('./pixel', () => ({ PixelScene: () => null, PixelSprite: () => null }))
 vi.mock('../hogbucks/RoadPreview', () => ({ RoadPreview: () => null }))
 vi.mock('../hogbucks/SkyPreview', () => ({ SkyPreview: () => null }))
 vi.mock('./rider-live', () => ({ createRidingView: () => new Promise(() => undefined) }))
+// the avatar, stood in for: what it's asked to draw
+const stage = vi.hoisted(() => ({ look: null as Look | null }))
+vi.mock('../avatar/AvatarStage', () => ({
+  AvatarStage: ({ look }: { look: Look }) => {
+    stage.look = look
+    return null
+  },
+  WavingAvatar: () => null,
+}))
 
 /** Three new unlocks, one each under Helmet, Jersey and Pants. */
 const FRESH = ['helmet.leather', 'jersey.plain-red', 'pants.plain-grey']
@@ -71,7 +80,7 @@ beforeEach(() => {
   main.settings = DEFAULT_SETTINGS
   settingsStore.setState(DEFAULT_SETTINGS, true)
   const unlocks = computeUnlocks({ rides: [], achievements: new Set(['ftp-test']), journeysFinished: 0, secrets: [] })
-  wardrobeStore.setState({ data: { rides: [], ftp: [], weightKg: 75, journeysFinishedBy: [], secrets: [] }, unlocks, worn: DEFAULT_OUTFIT, fresh: FRESH })
+  wardrobeStore.setState({ data: { rides: [], ftp: [], weightKg: 75, journeysFinishedBy: [], secrets: [] }, unlocks, worn: DEFAULT_OUTFIT, look: resolveLook(DEFAULT_OUTFIT, '#2f6fd6'), fresh: FRESH })
   cloud.status = { available: true, signedIn: false }
   bought.items.length = 0
   nav.to.length = 0
@@ -269,6 +278,21 @@ describe('the Locker and the Trough', () => {
     expect(screen.getByTestId('trough-try-on').textContent).toContain('BMX')
     expect(screen.getByTestId('trough-equip')).toBeTruthy()
     expect(screen.queryByTestId('trough-buy')).toBeNull()
+  })
+
+  it('tries things on over the rider’s own body and dressing, never a shop rider’s body they’re wearing', () => {
+    cloud.status = { available: true, signedIn: true }
+    hogbucksStore.setState({ ...EMPTY, me })
+    // wearing a whole rider from the shop, whose body is over theirs in the real look; a friend's mustache on
+    const own = { sex: 'female' as const, skin: '#c58c62', hair: '#7a4a21' }
+    const real = { ...resolveLook(DEFAULT_OUTFIT, '#2f6fd6', { sex: 'male', skin: '#f2f2f2', hair: '#f2f2f2' }), mustache: true }
+    act(() => wardrobeStore.setState({ look: real, body: own, dressing: { petHat: null, petFed: undefined, mustache: true } }))
+    render(<TroughPage />)
+    expect(stage.look).toBe(real)
+    fireEvent.click(document.querySelector('[data-item="bike.cart"]')!)
+    expect(stage.look!.bike).toEqual(itemById('bike.cart')!.look)
+    expect(stage.look!.body).toEqual(own)
+    expect(stage.look!.mustache).toBe(true)
   })
 
   it('lists everything for a part cheapest first: prices, what it cost, and what riding still takes', () => {

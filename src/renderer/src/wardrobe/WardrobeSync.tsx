@@ -57,13 +57,14 @@ export function WardrobeSync() {
     // the ducklings, the beard and the egg's crack, so they're in it too)
     // the pet's hat from the shop, while the hats are the rider's (a layer on the pet, kept as its own setting), and as
     // big as its treats have made it
-    const next = dressedLook(worn, body, unlocks.minutes, {
+    const dressing = {
       petHat: owns(owned, 'pet-hat', Date.now()) ? petHatOf(wardrobe.petHat) : null,
       petFed,
       mustache: mustacheUntilOf(owned, Date.now()) !== null,
-    })
+    }
+    const next = dressedLook(worn, body, unlocks.minutes, dressing)
     const look = JSON.stringify(next) === JSON.stringify(prev.look) ? prev.look : next
-    wardrobeStore.setState({ data, unlocks, worn, look, fresh: freshUnlocks(unlocks, wardrobe.seen) })
+    wardrobeStore.setState({ data, unlocks, worn, look, body, dressing, fresh: freshUnlocks(unlocks, wardrobe.seen) })
   }, [base, wardrobe, bought, owned, washed, petFed])
 
   return null

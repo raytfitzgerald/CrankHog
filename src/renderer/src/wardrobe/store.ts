@@ -1,6 +1,6 @@
 import { createStore, useStore } from 'zustand'
 import { BRAND_COLORS } from '@shared/brand'
-import { CATALOG, computeUnlocks, DEFAULT_OUTFIT, EXTRA_SLOTS, resolveLook, withPetFed, withPetHat, type BodyLook, type Look, type Outfit, type PetHatKind, type Unlocks } from '@core/wardrobe'
+import { CATALOG, computeUnlocks, DEFAULT_BODY, DEFAULT_OUTFIT, EXTRA_SLOTS, resolveLook, withPetFed, withPetHat, type BodyLook, type Look, type Outfit, type PetHatKind, type Unlocks } from '@core/wardrobe'
 import type { AppSettings } from '@shared/settings'
 import type { UnlockData } from './unlock-data'
 
@@ -18,6 +18,13 @@ export interface WardrobeState {
   unlocks: Unlocks
   worn: Outfit
   look: Look
+  /**
+   * The rider's own body, before a whole rider from the shop (the Hog Rider, the Skeleton) puts theirs over it in
+   * `look`: what a try-on and an item's tile are drawn on, so a jersey tried over the Skeleton isn't bone.
+   */
+  body: BodyLook
+  /** What `look` wears over the outfit (dressedLook): a try-on in the Trough is dressed the same. */
+  dressing: Dressing
   /** Unlocked items, free ones aside, the rider hasn't seen on the Wardrobe page. */
   fresh: readonly string[]
 }
@@ -34,6 +41,8 @@ export const wardrobeStore = createStore<WardrobeState>(() => ({
   unlocks: START_UNLOCKS,
   worn: DEFAULT_OUTFIT,
   look: resolveLook(DEFAULT_OUTFIT, WARDROBE_ACCENT),
+  body: DEFAULT_BODY,
+  dressing: { petHat: null, petFed: undefined, mustache: false },
   fresh: [],
 }))
 
