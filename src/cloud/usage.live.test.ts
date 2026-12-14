@@ -211,6 +211,10 @@ describe.skipIf(!LIVE)('usage stats, against a local Supabase', { timeout: 30_00
   })
 
   it('gives the admin page’s report to admins only, counted riders only, by display name, never email', async () => {
+    // switching off earlier deleted Ana's events: a screen and a watch-along of this run's own for the report to show
+    expect(await api.a.community.usage.track('iphone', '2.3.4', 'session-1234', [ev('screen', { screen: '/you', tab: 'shop' })])).toBe(1)
+    sql(`insert into public.watch_guests (rider, watcher, key) values ('${uid.b}', '${uid.a}', 'k4')`)
+    sql(`delete from public.watch_guests where rider = '${uid.b}'`)
     expect(await api.a.community.usage.isAdmin()).toBe(false)
     expect(await api.a.community.usage.report()).toBeNull()
     // and never to anyone signed out
