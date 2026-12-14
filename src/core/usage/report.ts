@@ -34,7 +34,6 @@ export interface VersionRow {
   platform: string
   version: string | null
   riders: number
-  lastSeen: number | null
 }
 
 export interface SittingRow {
@@ -201,7 +200,7 @@ export function readReport(raw: unknown): UsageReport | null {
       cheers30d: n(o.cheers_30d),
     },
     daily: rows(r.daily).map((d) => ({ day: s(d.day), riders: n(d.riders), mac: n(d.mac), web: n(d.web), iphone: n(d.iphone), sittings: n(d.sittings), screens: n(d.screens), events: n(d.events) })),
-    versions: rows(r.versions).map((v) => ({ platform: s(v.platform), version: sOrNull(v.version), riders: n(v.riders), lastSeen: time(v.last_seen) })),
+    versions: rows(r.versions).map((v) => ({ platform: s(v.platform), version: sOrNull(v.version), riders: n(v.riders) })),
     sittings: rows(r.sittings).map((x) => ({ platform: s(x.platform), sittings: n(x.sittings), medianMinutes: maybe(x.median_minutes), p90Minutes: maybe(x.p90_minutes), avgScreens: maybe(x.avg_screens) })),
     screens: rows(r.screens).map((x) => ({ screen: s(x.screen), tab: sOrNull(x.tab), riders7d: n(x.riders_7d), visits7d: n(x.visits_7d), riders30d: n(x.riders_30d), visits30d: n(x.visits_30d) })),
     events: rows(r.events).map((x) => ({ name: s(x.name), riders7d: n(x.riders_7d), events7d: n(x.events_7d), riders30d: n(x.riders_30d), events30d: n(x.events_30d), lastAt: time(x.last_at) })),

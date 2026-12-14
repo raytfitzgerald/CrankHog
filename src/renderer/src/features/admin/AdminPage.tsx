@@ -78,15 +78,6 @@ const slotName = (slot: string) => {
   return w[0]!.toUpperCase() + w.slice(1)
 }
 const shortDay = (ymd: string) => new Date(`${ymd}T12:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-const ago = (ms: number | null, now: number): string => {
-  if (ms === null) return 'Never'
-  const m = Math.max(0, Math.round((now - ms) / 60_000))
-  if (m < 2) return 'Just now'
-  if (m < 60) return `${m} min ago`
-  const h = Math.round(m / 60)
-  if (h < 48) return `${h} h ago`
-  return `${Math.round(h / 24)} days ago`
-}
 
 type State = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'not-admin' } | { kind: 'ready'; report: UsageReport }
 
@@ -295,7 +286,7 @@ function Report({ report: r, actions }: { report: UsageReport; actions: ReactNod
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Panel title="Versions" subtitle="The version each rider last used, per platform, over 30 days.">
             <Table
-              head={['Platform', 'Version', 'Riders', 'Last seen']}
+              head={['Platform', 'Version', 'Riders']}
               rows={r.versions.map((v) => [
                 platformLabel(v.platform),
                 <span key="v">
@@ -303,7 +294,6 @@ function Report({ report: r, actions }: { report: UsageReport; actions: ReactNod
                   {v.version && latest.get(v.platform) === v.version && <span className="ml-2 rounded bg-panel-3 px-1.5 py-0.5 font-sans text-[10px] text-ink-dim">Newest</span>}
                 </span>,
                 fmt(v.riders),
-                ago(v.lastSeen, r.at),
               ])}
             />
           </Panel>
