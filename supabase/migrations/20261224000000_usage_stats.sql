@@ -60,6 +60,8 @@ revoke all on public.usage_prefs from public, anon, authenticated;
 -- Internals ----------------------------------------------------------------------------------------------------------
 
 drop function if exists public.usage_is_off(uuid);
+-- usage_log gained its time (p_at): the three-argument form would make every call ambiguous
+drop function if exists public.usage_log(uuid, text, jsonb);
 
 /** The switch's default for a rider whose app asks for the first time (Ray's call, December 2026: on). */
 create or replace function public.usage_default_on() returns boolean
@@ -106,14 +108,14 @@ begin
   return p;
 end $$;
 
-/** Records something the database saw a counted rider do. Never fails what called it. */
-create or replace function public.usage_log(p_user uuid, p_name text, p_props jsonb default '{}'::jsonb) returns void
+/** Records something the database saw a counted rider do, when it happened (now, unless said). Never fails what called it. */
+create or replace function public.usage_log(p_user uuid, p_name text, p_props jsonb default '{}'::jsonb, p_at timestamptz default now()) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
   if p_user is null or not public.usage_counted(p_user) then
     return;
   end if;
-  insert into public.usage_events (user_id, name, props) values (p_user, p_name, coalesce(public.usage_clean_props(p_props), '{}'::jsonb));
+  insert into public.usage_events (user_id, at, name, props) values (p_user, coalesce(p_at, now()), p_name, coalesce(public.usage_clean_props(p_props), '{}'::jsonb));
 exception when others then
   raise warning 'crankhog: usage event % not kept: %', p_name, sqlerrm;
 end $$;
@@ -227,30 +229,33 @@ begin
 end $$;
 
 -- Watch-alongs, from the database's own rows -------------------------------------------------------------------------
--- watch_guests keeps only who is watching now (a guest's row goes when they leave or the ride ends, and after a day at
--- most), and watch_cheers keeps two days, so neither can say whether riders watch each other week to week. These record
--- each visit, how long it lasted (from joining to the last "here", every ten seconds while the page is open) and each
--- cheer's kind, never who was watched or what was said. Coming back within a minute of leaving (a reload, a dropped
--- connection) is the same visit: no second join, and its time is added to the stay.
+-- watch_guests keeps only who is watching now (a guest's row goes when they leave, the ride ends or a day has passed),
+-- and watch_cheers keeps two days, so neither can say whether riders watch each other week to week. These record each
+-- visit, how long it lasted and each cheer's kind, never who was watched or what was said. A stay runs from joining to
+-- the last "here" (every ten seconds while the page is open), and its watch.left is dated then, the last time the
+-- watcher was seen, not when the row happened to go. Coming back within a minute of that (a reload, a dropped
+-- connection) is the same visit: no second join, and the new stay's time is added to the last one.
 
-/** A stay ended: one more watch.left, or more time on the last one when it ended within a minute of this stay's start. */
+/** A stay ended: a watch.left dated when the watcher was last seen, or more time on the last one when it ended within a minute of this stay's start. */
 create or replace function public.usage_watch_left(p_watcher uuid, p_joined timestamptz, p_seen timestamptz) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
-  stayed integer := greatest(0, floor(extract(epoch from p_seen - p_joined)))::integer;
+  -- "here" before the join is a join that never said here: seen at the join
+  last_seen timestamptz := greatest(p_seen, p_joined);
+  stayed integer := greatest(0, floor(extract(epoch from last_seen - p_joined)))::integer;
   prev bigint;
 begin
   if not public.usage_counted(p_watcher) then
     return;
   end if;
   select e.id into prev from public.usage_events e
-    where e.user_id = p_watcher and e.name = 'watch.left' and e.at between p_joined - interval '60 seconds' and p_joined + interval '1 second'
+    where e.user_id = p_watcher and e.name = 'watch.left' and e.at between p_joined - interval '60 seconds' and p_joined
     order by e.at desc limit 1;
   if prev is null then
-    perform public.usage_log(p_watcher, 'watch.left', jsonb_build_object('s', stayed));
+    perform public.usage_log(p_watcher, 'watch.left', jsonb_build_object('s', stayed), last_seen);
   else
     update public.usage_events e
-      set at = now(), props = jsonb_build_object('s', stayed + case when jsonb_typeof(e.props -> 's') = 'number' then (e.props ->> 's')::numeric::integer else 0 end)
+      set at = last_seen, props = jsonb_build_object('s', stayed + case when jsonb_typeof(e.props -> 's') = 'number' then (e.props ->> 's')::numeric::integer else 0 end)
       where e.id = prev;
   end if;
 exception when others then
@@ -264,9 +269,12 @@ begin
     perform public.usage_watch_left(old.watcher, old.joined_at, old.seen_at);
   end if;
   if tg_op = 'INSERT' or (tg_op = 'UPDATE' and new.joined_at is distinct from old.joined_at) then
-    -- back within a minute of leaving: the same visit
-    if not exists (select 1 from public.usage_events e where e.user_id = new.watcher and e.name = 'watch.left' and e.at > now() - interval '60 seconds') then
-      perform public.usage_log(new.watcher, 'watch.join');
+    -- a join within a minute of when they were last seen is the same visit (the stay just ended above, or an earlier one)
+    if not exists (
+      select 1 from public.usage_events e
+      where e.user_id = new.watcher and e.name = 'watch.left' and e.at between new.joined_at - interval '60 seconds' and new.joined_at
+    ) then
+      perform public.usage_log(new.watcher, 'watch.join', '{}'::jsonb, new.joined_at);
     end if;
   end if;
   return null;
@@ -549,7 +557,7 @@ revoke execute on function stats.spend_kinds() from public, anon, authenticated;
 revoke execute on function public.usage_default_on() from public, anon, authenticated;
 revoke execute on function public.usage_counted(uuid) from public, anon, authenticated;
 revoke execute on function public.usage_clean_props(jsonb) from public, anon, authenticated;
-revoke execute on function public.usage_log(uuid, text, jsonb) from public, anon, authenticated;
+revoke execute on function public.usage_log(uuid, text, jsonb, timestamptz) from public, anon, authenticated;
 revoke execute on function public.usage_watch_left(uuid, timestamptz, timestamptz) from public, anon, authenticated;
 revoke execute on function public.usage_watch_guests() from public, anon, authenticated;
 revoke execute on function public.usage_watch_cheers() from public, anon, authenticated;

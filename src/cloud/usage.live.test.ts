@@ -142,24 +142,29 @@ describe.skipIf(!LIVE)('usage stats, against a local Supabase', { timeout: 30_00
     }
   })
 
-  it('records watch-alongs itself: visits, how long, cheers, and a quick return as the same visit', async () => {
-    sql(`insert into public.watch_guests (rider, watcher, key, joined_at, seen_at) values ('${uid.b}', '${uid.a}', 'k1', now() - interval '10 minutes', now() - interval '11 minutes')`)
+  it('records watch-alongs itself: visits, how long, cheers; back within a minute is the same visit, 20 minutes later a new one', async () => {
+    const guest = `rider = '${uid.b}' and watcher = '${uid.a}'`
+    const lefts = () => sql(`select string_agg(props ->> 's', ',' order by at) from public.usage_events where user_id = '${uid.a}' and name = 'watch.left'`)
+    // a first visit: joined 40 minutes ago, last here 30 minutes ago
+    sql(`insert into public.watch_guests (rider, watcher, key, joined_at, seen_at) values ('${uid.b}', '${uid.a}', 'k1', now() - interval '40 minutes', now() - interval '41 minutes')`)
     expect(count('a', `name = 'watch.join'`)).toBe(1)
     // the ten-second "here" isn't a join
-    sql(`update public.watch_guests set seen_at = now() - interval '4 minutes' where rider = '${uid.b}' and watcher = '${uid.a}'`)
+    sql(`update public.watch_guests set seen_at = now() - interval '30 minutes' where ${guest}`)
     expect(count('a', `name = 'watch.join'`)).toBe(1)
-    // joining again at once (a reload) is the same visit: no second join, the stays added up
-    sql(`update public.watch_guests set joined_at = now(), seen_at = now() - interval '1 minute' where rider = '${uid.b}' and watcher = '${uid.a}'`)
-    expect(count('a', `name = 'watch.join'`)).toBe(1)
-    sql(`update public.watch_guests set seen_at = now() + interval '2 minutes' where rider = '${uid.b}' and watcher = '${uid.a}'`)
-    sql(`delete from public.watch_guests where rider = '${uid.b}'`)
-    expect(count('a', `name = 'watch.left'`)).toBe(1)
-    expect(sql(`select props ->> 's' from public.usage_events where user_id = '${uid.a}' and name = 'watch.left'`)).toBe('480')
-    // a visit later on is a new one
-    sql(`update public.usage_events set at = at - interval '5 minutes' where user_id = '${uid.a}' and name like 'watch.%'`)
-    sql(`insert into public.watch_guests (rider, watcher, key) values ('${uid.b}', '${uid.a}', 'k2')`)
+    // back 20 minutes after they were last seen (watch_join again, an upsert): a new visit, the first one dated when last seen
+    sql(`update public.watch_guests set joined_at = now() - interval '10 minutes', seen_at = now() - interval '11 minutes' where ${guest}`)
     expect(count('a', `name = 'watch.join'`)).toBe(2)
-    sql(`delete from public.watch_guests where rider = '${uid.b}'`)
+    expect(lefts()).toBe('600')
+    expect(count('a', `name = 'watch.left' and at between now() - interval '31 minutes' and now() - interval '29 minutes'`)).toBe(1)
+    // here until 5 minutes ago, then a reload 30 s later: the same visit
+    sql(`update public.watch_guests set seen_at = now() - interval '300 seconds' where ${guest}`)
+    sql(`update public.watch_guests set joined_at = now() - interval '270 seconds', seen_at = now() - interval '271 seconds' where ${guest}`)
+    expect(count('a', `name = 'watch.join'`)).toBe(2)
+    // here until a minute ago, and the row goes much later (the ride ends): one stay of 300 + 210 s, dated when last seen
+    sql(`update public.watch_guests set seen_at = now() - interval '60 seconds' where ${guest}`)
+    sql(`delete from public.watch_guests where ${guest}`)
+    expect(lefts()).toBe('600,510')
+    expect(count('a', `name = 'watch.left' and at between now() - interval '70 seconds' and now() - interval '50 seconds'`)).toBe(1)
     sql(`insert into public.watch_cheers (rider, from_user, emote) values ('${uid.b}', '${uid.a}', 'fire')`)
     sql(`insert into public.watch_cheers (rider, from_user, body) values ('${uid.b}', '${uid.a}', 'go on')`)
     expect(sql(`select string_agg(props ->> 'kind', ',' order by id) from public.usage_events where user_id = '${uid.a}' and name = 'watch.cheer'`)).toBe('emote,words')
