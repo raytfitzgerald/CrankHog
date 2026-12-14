@@ -139,7 +139,7 @@ export function RankBars({ rows, empty = 'Nothing yet.', color = 'var(--color-ca
           title={[typeof r.label === 'string' ? r.label : null, r.sub].filter(Boolean).join(' · ')}
         >
           <span className="truncate text-ink-dim">{r.label}</span>
-          <span className="h-2.5 rounded-r-full rounded-l-sm" style={{ width: `${Math.max(2, (r.value / max) * 100)}%`, background: color }} aria-hidden />
+          <span className="h-2.5 rounded-r-full rounded-l-sm" style={{ width: r.value > 0 ? `${Math.max(2, (r.value / max) * 100)}%` : 0, background: color }} aria-hidden />
           <span className="font-display tabular-nums text-ink">
             {fmt(r.value)}
             {unit && <span className="ml-1 text-xs text-ink-faint">{r.value === 1 ? unit.replace(/s$/, '') : unit}</span>}
