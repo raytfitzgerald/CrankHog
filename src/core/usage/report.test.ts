@@ -4,7 +4,7 @@ import { dailySeries, dareSummary, eventLabel, hogbucksByKind, hogbucksFlow, lat
 // what usage_report() returns, as PostgREST hands it over (counts as numbers, dates as strings)
 const RAW = {
   at: '2026-12-20T12:00:00Z',
-  overview: { accounts: 12, riders: 9, new_30d: 9, active_1d: 3, active_7d: 6, active_30d: 8, synced_7d: 8, stats_off: 1, hogbucks_wallets: 5, spenders_30d: 2, items_owned: 4, dares_30d: 7, watchers_30d: 3, cheers_30d: 12 },
+  overview: { accounts: 12, riders: 9, new_30d: 9, active_1d: 3, active_7d: 6, active_30d: 8, stats_off: 1, hogbucks_wallets: 5, spenders_30d: 2, items_owned: 4, dares_30d: 7, watchers_30d: 3, cheers_30d: 12 },
   daily: [{ day: '2026-12-19', riders: 4, mac: 2, web: 1, iphone: 1, sittings: 6, screens: 40, events: 70 }],
   versions: [
     { platform: 'mac', version: '2.3.4', riders: 3, last_seen: '2026-12-20T11:00:00Z' },
@@ -38,7 +38,7 @@ const RAW = {
   watch: [{ week: '2026-12-14', joins: 9, watchers: 3, median_minutes: 12.5, cheers: 12, cheerers: 2 }],
   coaches: [{ coach: 'angry-goose', riders: 4, chatters_30d: 2, messages_30d: 30 }],
   not_counted: 3,
-  riders: [{ name: 'Ana', joined: '2026-11-30T00:00:00Z', last_active: '2026-12-20T11:00:00Z', platform: 'mac', version: '2.3.4', events_7d: 120, balance: 900, earned: 2100 }],
+  riders: [{ name: 'Ana', joined: '2026-11-30T00:00:00Z', last_active: '2026-12-20T11:00:00Z', platform: 'mac', version: '2.3.4', events_7d: 120, earned: 2100 }],
 }
 
 describe('usage report', () => {

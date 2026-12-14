@@ -25,7 +25,7 @@ import { SHELVES, shopItem } from '@core/hogbucks/shop'
 import { WATCH_SENDS } from '@core/hogbucks/watch-sends'
 import { DARES } from '@core/hogbucks/dares'
 import { BOARS } from '@core/hogbucks/boars'
-import { itemById } from '@core/wardrobe'
+import { itemById, SLOTS } from '@core/wardrobe'
 import type { CommunityOp } from '@shared/ipc/contract'
 import { useCloud } from '../../cloud/runtime'
 import { coachPackOrNull } from '../../coach/custom'
@@ -64,6 +64,13 @@ const itemName = (id: string) =>
     : (shopItem(id)?.name ?? WATCH_SENDS.find((x) => x.id === id)?.name ?? DARES.find((x) => x.id === id)?.name ?? BOARS.find((x) => x.id === id)?.name ?? itemById(id)?.name ?? id)
 /** A tile's number with thousands marked; missing stays missing. */
 const num = (v: number | null) => (v === null ? null : fmt(v))
+/** Rows of items (`id`, the item's) with everything behind a secret folded into one "Secret items" row, so no secret is named or told apart. */
+function foldSecrets(rows: readonly { id: string; key: string; label: string; value: number; sub?: string }[]): { key: string; label: string; value: number; sub?: string }[] {
+  const out: { key: string; label: string; value: number; sub?: string }[] = rows.filter((r) => !isSecret(r.id)).map(({ id: _id, ...r }) => r)
+  const secret = rows.filter((r) => isSecret(r.id)).reduce((a, r) => a + r.value, 0)
+  if (secret > 0) out.push({ key: 'secret-items', label: 'Secret items', value: secret })
+  return out.sort((a, b) => b.value - a.value)
+}
 const coachName = (id: string) => (id === 'custom' ? 'Their own coach' : Object.hasOwn(SECRET_COACHES, id) ? 'A secret coach' : (coachPackOrNull(id)?.meta.name ?? id))
 const journeyName = (id: string) => CATALOGUE.find((j) => j.id === id)?.name ?? id
 const slotName = (slot: string) => {
@@ -84,6 +91,12 @@ const ago = (ms: number | null, now: number): string => {
 type State = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'not-admin' } | { kind: 'ready'; report: UsageReport }
 
 export function AdminPage() {
+  const status = useCloud((s) => s.status)
+  // another account, or signing out, starts the screen afresh: a previous admin's report never stays on screen
+  return <AdminScreen key={status.signedIn ? `in:${status.email ?? ''}` : 'out'} />
+}
+
+function AdminScreen() {
   const status = useCloud((s) => s.status)
   const navigate = useNavigate()
   const [state, setState] = useState<State>({ kind: 'loading' })
@@ -110,7 +123,7 @@ export function AdminPage() {
     return () => {
       current = false
     }
-  }, [status.signedIn, status.email, asked])
+  }, [status.signedIn, asked])
 
   const reload = () => {
     setBusy(true)
@@ -252,7 +265,6 @@ function Report({ report: r, actions }: { report: UsageReport; actions: ReactNod
           <MetricTile size="md" label="Active today" value={num(o.active1d)} sub={pctSub(o.active1d, o.riders)} />
           <MetricTile size="md" label="Active 7 days" value={num(o.active7d)} sub={pctSub(o.active7d, o.riders)} />
           <MetricTile size="md" label="Active 30 days" value={num(o.active30d)} sub={pctSub(o.active30d, o.riders)} />
-          <MetricTile size="md" label="Synced this week" value={num(o.synced7d)} sub="Any version" />
           <MetricTile size="md" label="Not counted" value={num(r.notCounted)} sub={`${fmt(o.statsOff)} switched off; the rest on an app without the switch`} />
         </Tiles>
         <Panel
@@ -302,9 +314,9 @@ function Report({ report: r, actions }: { report: UsageReport; actions: ReactNod
             />
           </Panel>
         </div>
-        <Panel title="Every rider counted" subtitle="By last active (the app, or a sync). Names are display names. Riders who switched off, or whose app has no switch, aren’t here.">
+        <Panel title="Every rider counted" subtitle="By when they last used the app. Display names, never emails. Riders who switched off, or whose app has no switch, aren’t here.">
           <Table
-            head={['Rider', 'Joined', 'Last active', 'App', 'Events (7 days)', 'Piggy bank', 'Earned']}
+            head={['Rider', 'Joined', 'Last used the app', 'App', 'Events (7 days)', 'Hogbucks earned']}
             rows={r.riders.map((x) => [
               <span key="n" className="text-ink">
                 {x.name}
@@ -320,7 +332,6 @@ function Report({ report: r, actions }: { report: UsageReport; actions: ReactNod
                 '—'
               ),
               fmt(x.events7d),
-              fmt(x.balance),
               fmt(x.earned),
             ])}
           />
@@ -348,7 +359,7 @@ function Report({ report: r, actions }: { report: UsageReport; actions: ReactNod
 
       <Section title="Riding" subtitle="Rides started in the last 30 days.">
         <Tiles>
-          <MetricTile size="md" label="Rides" value={num(r.rides.rides)} sub="Finished, 30 days" />
+          <MetricTile size="md" label="Rides saved" value={num(r.rides.rides)} sub="Real rides, 30 days" />
           <MetricTile size="md" label="Typical ride" value={num(r.rides.medianMinutes === null ? null : Math.round(r.rides.medianMinutes))} unit="min" />
           <MetricTile size="md" label="Long ride (90th)" value={num(r.rides.p90Minutes === null ? null : Math.round(r.rides.p90Minutes))} unit="min" />
           <MetricTile size="md" label="Coach messages" value={num(r.events.find((e) => e.name === 'coach.chat')?.events30d ?? 0)} sub="30 days" />
@@ -404,15 +415,15 @@ function Report({ report: r, actions }: { report: UsageReport; actions: ReactNod
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Panel title="Spent on" subtitle="Each item, by Hogbucks spent: the shop, gifts and pranks, dare stakes.">
             <RankBars
-              rows={[...r.spending]
-                .sort((a, b) => b.hogbucks - a.hogbucks)
-                .slice(0, 15)
-                .map((x) => ({
-                key: `${x.item}:${x.kind}`,
-                label: `${itemName(x.item)}${x.kind !== 'buy' ? ` (${ledgerLabel(x.kind).toLowerCase()})` : ''}`,
-                value: x.hogbucks,
-                sub: `${fmt(x.times)} times by ${fmt(x.riders)} riders · ${fmt(x.times30d)} in 30 days`,
-              }))}
+              rows={foldSecrets(
+                r.spending.map((x) => ({
+                  id: x.item,
+                  key: `${x.item}:${x.kind}`,
+                  label: `${itemName(x.item)}${x.kind !== 'buy' ? ` (${ledgerLabel(x.kind).toLowerCase()})` : ''}`,
+                  value: x.hogbucks,
+                  sub: `${fmt(x.times)} times by ${fmt(x.riders)} riders · ${fmt(x.times30d)} in 30 days`,
+                })),
+              ).slice(0, 15)}
               color="var(--color-gold)"
             />
           </Panel>
@@ -426,13 +437,13 @@ function Report({ report: r, actions }: { report: UsageReport; actions: ReactNod
         <Panel title="Shop items" subtitle="Owned now, bought ever, and riders who opened each in the shop in 30 days.">
           <Table
             head={['Item', 'Price', 'Owners now', 'Buys ever', 'Riders who looked (30d)']}
-            rows={r.shop.map((x) => [itemName(x.item), x.price === null ? 'Any' : fmt(x.price), fmt(x.owners), fmt(x.buys), fmt(x.lookers30d)])}
+            rows={shopRows(r.shop)}
             empty="Nobody has bought or looked at anything yet."
           />
         </Panel>
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Panel title="Tried on" subtitle="Things put on in the wardrobe, 30 days.">
-            <RankBars rows={propCounts(r.props, 'wardrobe.wear', 'item').slice(0, 20).map((p) => ({ key: p.value, label: itemName(p.value), value: p.events, sub: `${fmt(p.riders)} riders` }))} unit="times" />
+            <RankBars rows={foldSecrets(propCounts(r.props, 'wardrobe.wear', 'item').map((p) => ({ id: p.value, key: p.value, label: itemName(p.value), value: p.events, sub: `${fmt(p.riders)} riders` }))).slice(0, 20)} unit="times" />
           </Panel>
         </div>
       </Section>
@@ -486,22 +497,21 @@ type ItemType = { key: string; label: string; group: 'Worn now' | 'Owned'; rows:
 function Favourites({ report: r, slots }: { report: UsageReport; slots: ReturnType<typeof wornBySlot> }) {
   const types = useMemo((): ItemType[] => {
     const worn: ItemType[] = slots
+      // the wardrobe's own slots and the pet's hat, nothing else an odd avatar card might carry
+      .filter((s) => (SLOTS as readonly string[]).includes(s.slot) || s.slot === 'petHat')
       .map((s) => ({
         key: `worn:${s.slot}`,
         label: slotName(s.slot),
         group: 'Worn now' as const,
         // wearing nothing in a slot isn't a favourite
-        rows: s.items.filter((i) => !i.item.endsWith('.none')).map((i) => ({ key: i.item, label: itemName(i.item), value: i.riders })),
+        rows: foldSecrets(s.items.filter((i) => !i.item.endsWith('.none')).map((i) => ({ id: i.item, key: i.item, label: itemName(i.item), value: i.riders }))),
       }))
       .filter((t) => t.rows.length > 0)
     const owned: ItemType[] = SHELVES.map((shelf) => ({
       key: `owned:${shelf.id}`,
       label: shelf.name,
       group: 'Owned' as const,
-      rows: r.shop
-        .filter((x) => x.owners > 0 && shopItem(x.item)?.shelf === shelf.id)
-        .sort((a, b) => b.owners - a.owners || b.buys - a.buys)
-        .map((x) => ({ key: x.item, label: itemName(x.item), value: x.owners })),
+      rows: foldSecrets(r.shop.filter((x) => x.owners > 0 && shopItem(x.item)?.shelf === shelf.id).map((x) => ({ id: x.item, key: x.item, label: itemName(x.item), value: x.owners }))),
     })).filter((t) => t.rows.length > 0)
     return [...worn, ...owned]
   }, [slots, r.shop])
@@ -552,4 +562,12 @@ function Favourites({ report: r, slots }: { report: UsageReport; slots: ReturnTy
       </div>
     </Section>
   )
+}
+
+/** The shop table's rows, everything behind a secret folded into one. */
+function shopRows(shop: UsageReport['shop']): string[][] {
+  const row = (name: string, price: string, x: { owners: number; buys: number; lookers30d: number }) => [name, price, fmt(x.owners), fmt(x.buys), fmt(x.lookers30d)]
+  const shown = shop.filter((x) => !isSecret(x.item)).map((x) => row(itemName(x.item), x.price === null ? 'Any' : fmt(x.price), x))
+  const secret = shop.filter((x) => isSecret(x.item)).reduce((a, x) => ({ owners: a.owners + x.owners, buys: a.buys + x.buys, lookers30d: a.lookers30d + x.lookers30d }), { owners: 0, buys: 0, lookers30d: 0 })
+  return secret.owners + secret.buys + secret.lookers30d > 0 ? [...shown, row('Secret items', '—', secret)] : shown
 }

@@ -10,7 +10,6 @@ export interface Overview {
   active1d: number
   active7d: number
   active30d: number
-  synced7d: number
   statsOff: number
   wallets: number
   spenders30d: number
@@ -138,7 +137,6 @@ export interface RiderRow {
   platform: string | null
   version: string | null
   events7d: number
-  balance: number
   earned: number
 }
 
@@ -205,7 +203,6 @@ export function readReport(raw: unknown): UsageReport | null {
       active1d: n(o.active_1d),
       active7d: n(o.active_7d),
       active30d: n(o.active_30d),
-      synced7d: n(o.synced_7d),
       statsOff: n(o.stats_off),
       wallets: n(o.hogbucks_wallets),
       spenders30d: n(o.spenders_30d),
@@ -237,7 +234,6 @@ export function readReport(raw: unknown): UsageReport | null {
       platform: sOrNull(x.platform),
       version: sOrNull(x.version),
       events7d: n(x.events_7d),
-      balance: n(x.balance),
       earned: n(x.earned),
     })),
   }

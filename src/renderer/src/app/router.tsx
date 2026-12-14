@@ -1,4 +1,4 @@
-import { createHashHistory, createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router'
+import { createHashHistory, createRootRoute, createRoute, createRouter, lazyRouteComponent, redirect } from '@tanstack/react-router'
 import { AppShell } from './AppShell'
 import { RouteError } from './RouteError'
 import { HomePage } from '../features/home/HomePage'
@@ -26,7 +26,7 @@ import { WatchPage } from '../features/watch/WatchPage'
 import { YouPage, type YouTab } from '../features/you/YouPage'
 import { TroughPage } from '../features/wardrobe/WardrobePage'
 import { parseTroughSearch, type TroughPart } from '../features/wardrobe/trough-search'
-import { AdminPage } from '../features/admin/AdminPage'
+import { isNative } from '../platform/native'
 
 const rootRoute = createRootRoute({ component: AppShell })
 
@@ -137,8 +137,16 @@ const wrappedRoute = createRoute({
   component: WrappedPage,
 })
 
-// the usage stats for CrankHog's admins (crankhog.app/admin opens it); not in the sidebar
-const adminRoute = createRoute({ getParentRoute: () => rootRoute, path: '/admin', component: AdminPage })
+// the usage stats for CrankHog's admins (crankhog.app/admin opens the web app's); not in the sidebar, fetched only when
+// opened, and not in the iPhone app at all (App Review: no hidden screens there)
+const adminRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/admin',
+  beforeLoad: () => {
+    if (isNative()) throw redirect({ to: '/' })
+  },
+  component: lazyRouteComponent(() => import('../features/admin/AdminPage'), 'AdminPage'),
+})
 
 const routeTree = rootRoute.addChildren([
   homeRoute,
