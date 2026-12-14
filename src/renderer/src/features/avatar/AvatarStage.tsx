@@ -179,6 +179,11 @@ export function AvatarStage({ look, riding = false, mood = 0.6, says, switcher =
   }
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!fingers.current.has(e.pointerId)) return
+    // a mouse let go off the picture before a drag captured it (a quick flick): no button down now, so it's over
+    if (e.pointerType === 'mouse' && e.buttons === 0) {
+      onPointerUp(e)
+      return
+    }
     fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
     const pz = pinch.current
     if (pz) {

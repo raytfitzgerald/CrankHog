@@ -52,11 +52,6 @@ function blit(el: HTMLCanvasElement, src: ImageData, scale: number, photos: read
 }
 
 /**
- * One frame of the rider in `look` on the study stretch of road, cropped, and where a photo head goes in it. `rideS`:
- * that many seconds into riding along it (on the flat, so the wheels stay where the crop has them), pedalling, the pet
- * walking and the trail streaming; left out, the rider stands still on the snapshot's spot.
- */
-/**
  * The study stretch of road, worked out once: its world and scenery come from the seed, the same for every look and
  * frame, and riding along moves only the camera and the rider's wheels and cranks over it.
  */
@@ -69,6 +64,11 @@ function studyRoad() {
   return study
 }
 
+/**
+ * One frame of the rider in `look` on the study stretch of road, cropped, and where a photo head goes in it. `rideS`:
+ * that many seconds into riding along it (on the flat, so the wheels stay where the crop has them), pedalling, the pet
+ * walking and the trail streaming; left out, the rider stands still on the snapshot's spot.
+ */
 function sceneImage(look: Look, night: number, crop: Crop, tick: number, photoHead: boolean, rideS?: number): { image: ImageData; photos: PhotoBox[] } {
   const { layout, scene } = studyRoad()
   const riding = rideS !== undefined
