@@ -1,23 +1,33 @@
 import { describe, expect, it, vi } from 'vitest'
 import { BACK_OFF_MS, UsageTracker } from './tracker'
 
-const setup = (opts: { enabled?: boolean; fail?: string | null } = {}) => {
+const setup = (opts: { enabled?: boolean; counted?: boolean | null; fail?: string | null; reply?: number } = {}) => {
   let enabled = opts.enabled ?? true
+  let counted: boolean | null = opts.counted === undefined ? true : opts.counted
   let fail = opts.fail ?? null
+  let reply = opts.reply ?? null
   let now = 1_000
   const sent: { name: string; props: Record<string, unknown> }[][] = []
   const send = vi.fn(async (events: { name: string; props: Record<string, unknown> }[]) => {
     if (fail) throw new Error(fail)
     sent.push(events.map((e) => ({ name: e.name, props: e.props })))
-    return events.length
+    return reply ?? events.length
   })
-  const t = new UsageTracker({ enabled: () => enabled, send, now: () => now })
+  const ask = vi.fn(async () => undefined)
+  const off = vi.fn(() => {
+    counted = false
+  })
+  const t = new UsageTracker({ enabled: () => enabled, counted: () => counted, ask, send, off, now: () => now })
   return {
     t,
     send,
     sent,
+    ask,
+    off,
     setEnabled: (v: boolean) => (enabled = v),
+    setCounted: (v: boolean | null) => (counted = v),
     setFail: (v: string | null) => (fail = v),
+    setReply: (v: number | null) => (reply = v),
     tick: (ms: number) => (now += ms),
   }
 }
@@ -45,12 +55,40 @@ describe('UsageTracker', () => {
     expect(s.t.waiting).toBe(0)
   })
 
-  it('keeps events through a hiccup and sends them next time', async () => {
-    const s = setup({ fail: "Couldn't reach the cloud." })
+  it('holds events until the database has said the rider counts, asking again meanwhile', async () => {
+    const s = setup({ counted: null })
+    s.t.track('app.open')
+    await s.t.flush()
+    expect(s.ask).toHaveBeenCalledOnce()
+    expect(s.send).not.toHaveBeenCalled()
+    expect(s.t.waiting).toBe(1)
+    s.setCounted(true)
+    await s.t.flush()
+    expect(s.sent).toHaveLength(1)
+  })
+
+  it('stops when the database says the rider doesn’t count', async () => {
+    const s = setup({ reply: -1 })
+    s.t.track('app.open')
+    s.t.track('app.open')
+    await s.t.flush()
+    expect(s.off).toHaveBeenCalledOnce()
+    expect(s.t.waiting).toBe(0)
+    s.t.track('screen', { screen: '/' })
+    await s.t.flush()
+    expect(s.send).toHaveBeenCalledOnce()
+  })
+
+  it('keeps events through a hiccup, and drops a batch refused for good', async () => {
+    const s = setup({ fail: "Couldn't reach the cloud. Check the connection." })
     s.t.track('app.open')
     await s.t.flush()
     expect(s.t.waiting).toBe(1)
+    s.setFail('Invalid input: events.0.props')
+    await s.t.flush()
+    expect(s.t.waiting).toBe(0)
     s.setFail(null)
+    s.t.track('app.open')
     await s.t.flush()
     expect(s.sent).toHaveLength(1)
   })

@@ -1,11 +1,13 @@
 // Usage stats (core/usage/usage-events.ts, supabase/migrations/*_usage_stats.sql): screens opened and a few actions, sent in
 // batches while the rider is signed in with "Share how you use CrankHog" on (Settings → Account). Only release builds
 // with real devices count: development and simulated rides would only muddy the numbers. The switch lives in the
-// database, so it holds for every device and for what the database records itself; this device asks it at sign-in.
+// database, so it holds for every device and for what the database records itself; this device asks it at sign-in
+// (which, the first time, writes it on: the rider counts from then), and until it has an answer nothing goes.
 import type { AnyRouter } from '@tanstack/react-router'
 import { createStore, useStore } from 'zustand'
 import { screenOf, usagePlatform, type UsageName } from '@core/usage/usage-events'
 import { SLOTS, type Outfit } from '@core/wardrobe'
+import { CUSTOM_COACH_PREFIX } from '@core/coach/custom-coach'
 import type { CommunityOp } from '@shared/ipc/contract'
 import { cloudStore } from '../cloud/runtime'
 import { bridge } from '../platform/bridge'
@@ -33,14 +35,56 @@ async function call<T>(op: CommunityOp): Promise<T> {
   return r.data as T
 }
 
+/** A random id for each time the app opens, and each account signed in on it, so two accounts never share one. */
+const newSession = (): string =>
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `s-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+
 let live = false
+let session = newSession()
+/** The account the switch was asked for (by email, as the cloud's status names it); null signed out. */
+let account: string | null = null
+/** Whether this account's opening has been counted, this launch. */
+let opened = false
+/** Counts the screen the rider is on (set by startUsage, once the router is known). */
+let countScreen: () => void = () => undefined
 const version = typeof __CRANKHOG_VERSION__ === 'string' ? __CRANKHOG_VERSION__ : '0.0.0'
-const session = typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `s-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 const platform = () => usagePlatform(__CRANKHOG_WEB__, __CRANKHOG_WEB__ && isNative())
+
+/** A coach as the stats name it: a rider's own coach is `custom`, never its id. */
+export const coachForStats = (id: string): string => (id.startsWith(CUSTOM_COACH_PREFIX) ? 'custom' : id)
+
+/** What the database said about this account's switch: on, the opening (once) and the screen they're on count. */
+function learn(on: boolean): void {
+  usageStore.setState({ on })
+  if (!on) {
+    tracker.clear()
+    return
+  }
+  if (!opened) {
+    opened = true
+    tracker.track('app.open', { coach: coachForStats(settingsStore.getState().coach.personaId) })
+    countScreen()
+  }
+}
+
+/** Asks the database whether the signed-in rider counts; a failure leaves it unknown, to ask again. */
+async function ask(): Promise<void> {
+  const who = account
+  if (who === null) return
+  try {
+    const on = await call<boolean>({ op: 'usageOn' })
+    if (account === who) learn(on)
+  } catch {
+    // offline, or a database without usage stats: still unknown, so nothing goes; the next flush or Settings asks again
+  }
+}
 
 const tracker = new UsageTracker({
   enabled: () => live && cloudStore.getState().status.signedIn && usageStore.getState().on !== false,
+  counted: () => usageStore.getState().on,
+  ask,
   send: (events) => call<number>({ op: 'usageTrack', platform: platform(), version, session, events }),
+  off: () => usageStore.setState({ on: false }),
 })
 
 /** Keeps something the rider did, to go with the next batch (nothing outside a release build, signed out or switched off). */
@@ -48,11 +92,15 @@ export function track(name: UsageName, props: Record<string, unknown> = {}): voi
   tracker.track(name, props)
 }
 
-/** Turns usage stats on or off for the rider's account, every device. */
+/** Asks the database again when the switch isn't known yet (Settings → Account does, on opening). */
+export function askUsageAgain(): void {
+  if (usageStore.getState().on === null) void ask()
+}
+
+/** Turns usage stats on or off for the rider's account, every device; off deletes what was recorded. */
 export async function setUsageOn(on: boolean): Promise<void> {
   const now = await call<boolean>({ op: 'usageSet', on })
-  usageStore.setState({ on: now })
-  if (!now) tracker.clear()
+  learn(now)
 }
 
 let lastInput = 0
@@ -78,34 +126,8 @@ export function startUsage(router: AnyRouter, opts: { simulated?: boolean } = {}
     for (const ev of ['pointerdown', 'keydown', 'touchstart'] as const) window.addEventListener(ev, touched, { passive: true, capture: true })
   }
 
-  // signing in (this launch, or into another account) asks the switch and counts an opening; signing out forgets
-  let account: string | null = null
-  const onAccount = () => {
-    const { signedIn, email } = cloudStore.getState().status
-    const who = signedIn ? (email ?? '') : null
-    if (who === account) return
-    account = who
-    tracker.clear()
-    usageStore.setState({ on: null })
-    lastScreen = ''
-    if (who === null) return
-    void call<boolean>({ op: 'usageOn' })
-      .then((on) => {
-        if (account !== who) return
-        usageStore.setState({ on })
-        if (!on) return
-        tracker.track('app.open')
-        countScreen()
-        void tracker.flush()
-      })
-      .catch(() => {
-        // a database without usage stats, or offline: try what waits later; the database decides anyway
-        if (account === who) usageStore.setState({ on: true })
-      })
-  }
-
   let lastScreen = ''
-  const countScreen = () => {
+  countScreen = () => {
     const matches = router.state.matches
     const leaf = matches[matches.length - 1]
     const s = leaf ? screenOf(leaf.routeId, router.state.location.search) : null
@@ -119,23 +141,43 @@ export function startUsage(router: AnyRouter, opts: { simulated?: boolean } = {}
     if (usageStore.getState().on) countScreen()
   })
 
-  let rideFrom = 0
+  // signing in (this launch, or into another account) starts a new session and asks the switch; signing out forgets
+  const onAccount = () => {
+    const { signedIn, email } = cloudStore.getState().status
+    const who = signedIn ? (email ?? '') : null
+    if (who === account) return
+    account = who
+    session = newSession()
+    opened = false
+    lastScreen = ''
+    tracker.clear()
+    usageStore.setState({ on: null })
+    void ask().then(() => tracker.flush())
+  }
+
   rideStore.subscribe((s, prev) => {
     if (s.active && !prev.active) {
-      rideFrom = Date.now()
       const course = s.journeyCourse
       const isRoute = !!course && course.id.startsWith('route:')
+      // with Journeys off a ride still goes somewhere at random, for the view: scenery, never a journey
+      const scenery = !!course && !isRoute && !settingsStore.getState().journeys.enabled
       tracker.track('ride.start', {
         view: settingsStore.getState().journeys.view,
         workout: !!s.workout,
-        ...(course ? { course: isRoute ? 'route' : 'journey' } : {}),
+        ...(course ? { course: isRoute ? 'route' : scenery ? 'scenery' : 'journey' } : {}),
         // a shipped journey's id is public; a rider's own route's never goes
-        ...(course && !isRoute ? { journey: course.id } : {}),
+        ...(course && !isRoute && !scenery ? { journey: course.id } : {}),
       })
-    } else if (!s.active && prev.active && rideFrom) {
-      tracker.track('ride.end', { min: Math.round((Date.now() - rideFrom) / 60_000) })
-      rideFrom = 0
     }
+  })
+
+  // a real ride saved: how long it lasted (its moving time); a thrown-away or simulated ride never counts
+  let savedId: string | null = null
+  rideStore.subscribe((s, prev) => {
+    const saved = s.lastSaved?.summary
+    if (!saved || s.lastSaved === prev.lastSaved || saved.id === savedId || saved.simulated) return
+    savedId = saved.id
+    tracker.track('ride.end', { min: Math.round(saved.movingS / 60) })
   })
 
   settingsStore.subscribe((s, prev) => {

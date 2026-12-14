@@ -22,6 +22,7 @@ describe('usage events', () => {
     expect(cleanProps('ride.end', { min: 42 })).toEqual({ min: 42 })
     expect(cleanProps('shop.look', { item: { id: 'x' } })).toEqual({})
     expect(cleanProps('app.open', { anything: 'x' })).toEqual({})
+    expect(cleanProps('app.open', { coach: 'angry-goose' })).toEqual({ coach: 'angry-goose' })
     const long = cleanProps('shop.look', { item: 'x'.repeat(100) })
     expect(String(long.item).length).toBe(60)
   })
@@ -30,8 +31,11 @@ describe('usage events', () => {
     expect(screenOf('/community/rider/$userId', {})).toEqual({ screen: '/community/rider/$userId' })
     expect(screenOf('/you', { tab: 'shop' })).toEqual({ screen: '/you', tab: 'shop' })
     expect(screenOf('/community', { tab: 'crews', ride: 'abc' })).toEqual({ screen: '/community', tab: 'crews' })
-    // a tab that isn't a plain word (a pasted link, say) is left out
+    // a tab the screen doesn't have (a pasted link, say) is left out
     expect(screenOf('/settings', { tab: 'Some Words here' })).toEqual({ screen: '/settings' })
+    expect(screenOf('/settings', { tab: 'made-up' })).toEqual({ screen: '/settings' })
+    expect(screenOf('/ride', { tab: 'shop' })).toEqual({ screen: '/ride' })
+    expect(screenOf('/community/crew/$crewId', { tab: 'smack' })).toEqual({ screen: '/community/crew/$crewId', tab: 'smack' })
     expect(screenOf('__root__', {})).toBeNull()
     expect(screenOf('', {})).toBeNull()
   })

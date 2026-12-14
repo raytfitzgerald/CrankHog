@@ -23,7 +23,7 @@ import { GarminCredit } from '../garmin/GarminCredit'
 import { ChangesCard } from './ChangesCard'
 import { PlanDraftCard } from './PlanDraftCard'
 import { GARMIN_COACH_KEY, garminConsent } from '../../plan/garmin-consent'
-import { track } from '../../usage/track'
+import { coachForStats, track } from '../../usage/track'
 
 const KV_KEY = 'coach.chat'
 const SUGGESTIONS = [
@@ -199,7 +199,7 @@ export function CoachChatPage() {
     // asked its own question, the pulled pork answers, and it never goes to the coach
     if (pork.allowed && asksForPulledPork(text, 'chat')) return pork.show()
     // that a message went, and to which coach: a rider's own coach counts as 'custom', never its id
-    track('coach.chat', { coach: persona.id.startsWith('custom-') ? 'custom' : persona.id })
+    track('coach.chat', { coach: coachForStats(persona.id) })
     void ask(messages, { role: 'user', content: text.trim() })
   }
 

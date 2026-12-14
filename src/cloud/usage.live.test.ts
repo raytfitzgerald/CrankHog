@@ -65,29 +65,56 @@ describe.skipIf(!LIVE)('usage stats, against a local Supabase', () => {
     }
   }, 90_000)
 
+  it('counts nobody whose app never asked: their events and watch-alongs are refused', async () => {
+    expect(await api.a.community.usage.track('mac', '2.3.4', 'session-1234', [ev('app.open')])).toBe(-1)
+    sql(`insert into public.watch_guests (rider, watcher, key) values ('${uid.b}', '${uid.a}', 'k0')`)
+    sql(`delete from public.watch_guests where rider = '${uid.b}'`)
+    expect(count('a')).toBe(0)
+    // the first ask writes the switch on (the default), and from then on they count
+    expect(await api.a.community.usage.on()).toBe(true)
+    expect(await api.b.community.usage.on()).toBe(true)
+    expect(sql(`select count(*) from public.usage_prefs where user_id in ('${uid.a}', '${uid.b}') and not off`)).toBe('2')
+  })
+
   it('keeps a batch of the rider’s own events, skipping any that aren’t one', async () => {
     const kept = await api.a.community.usage.track('mac', '2.3.4', 'session-1234', [
-      ev('app.open'),
+      ev('app.open', { coach: 'angry-goose' }),
       ev('screen', { screen: '/you', tab: 'shop' }),
       ev('Bad Name'),
       ev('shop.look', { item: 'x'.repeat(61) }),
       ev('shop.look', { Item: 'hat' }),
       ev('ride.start', { view: '3d', workout: true, nested: { no: 1 } }),
+      // only the database writes watch-alongs
+      ev('watch.join'),
+      ev('watch.left', { s: 99999 }),
+      // older than 3 days: dropped, never restamped as now
       ev('ride.end', { min: 42 }, Date.now() - 10 * 86_400_000),
+      // a clock running fast is now
+      ev('ride.end', { min: 30 }, Date.now() + 3_600_000),
     ])
     expect(kept).toBe(3)
     expect(count('a')).toBe(3)
+    expect(count('a', `name like 'watch.%'`)).toBe(0)
     expect(sql(`select string_agg(distinct platform || ' ' || version || ' ' || session, ',') from public.usage_events where user_id = '${uid.a}'`)).toBe('mac 2.3.4 session-1234')
-    // a time far off is taken as now
-    expect(count('a', `name = 'ride.end' and at > now() - interval '1 minute'`)).toBe(1)
+    expect(count('a', `name = 'ride.end' and at <= now()`)).toBe(1)
     expect(sql(`select props::text from public.usage_events where user_id = '${uid.a}' and name = 'screen'`)).toBe('{"tab": "shop", "screen": "/you"}')
   })
 
-  it('takes at most 50 a call, and refuses a platform it doesn’t know', async () => {
+  it('refuses a batch over 50 whole, and a platform it doesn’t know', async () => {
     const before = count('b')
-    expect(await api.b.community.usage.track('mac', '2.3.4', 'session-5678', Array.from({ length: 60 }, () => ev('app.open')))).toBe(50)
+    expect(await api.b.community.usage.track('mac', '2.3.4', 'session-5678', Array.from({ length: 51 }, () => ev('app.open')))).toBe(0)
+    expect(await api.b.community.usage.track('mac', '2.3.4', 'session-5678', Array.from({ length: 50 }, () => ev('app.open')))).toBe(50)
     expect(await api.b.community.usage.track('linux' as never, '2.3.4', 'session-5678', [ev('app.open')])).toBe(0)
     expect(count('b')).toBe(before + 50)
+  })
+
+  it('caps a rider at 1,000 a day by when the database took them, however they’re dated', async () => {
+    // backdated events (the app's clock) still count against the day: the cap reads when they arrived
+    sql(`insert into public.usage_events (user_id, at, name) select '${uid.b}', now() - interval '60 hours', 'app.open' from generate_series(1, 1000 - (select count(*) from public.usage_events where user_id = '${uid.b}' and received > now() - interval '1 day'))`)
+    expect(await api.b.community.usage.track('mac', '2.3.4', 'session-5678', [ev('app.open', {}, Date.now() - 60 * 3_600_000)])).toBe(0)
+    // a day on, there's room again
+    sql(`update public.usage_events set received = received - interval '25 hours' where user_id = '${uid.b}'`)
+    expect(await api.b.community.usage.track('mac', '2.3.4', 'session-5678', [ev('app.open')])).toBe(1)
   })
 
   it('is never readable by a rider, nor the stats', async () => {
@@ -99,27 +126,38 @@ describe.skipIf(!LIVE)('usage stats, against a local Supabase', () => {
     const stats = await fetch(`${cfg.url}/rest/v1/overview?select=*`, { headers: { apikey: cfg.key, Authorization: `Bearer ${token('a')}`, 'Accept-Profile': 'stats' } })
     expect(stats.ok).toBe(false)
     // nor can a rider log for someone else: the internals aren't theirs to call
-    const log = await fetch(`${cfg.url}/rest/v1/rpc/usage_log`, {
-      method: 'POST',
-      headers: { apikey: cfg.key, Authorization: `Bearer ${token('a')}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ p_user: uid.b, p_name: 'app.open' }),
-    })
-    expect(log.ok).toBe(false)
+    for (const [fn, args] of [
+      ['usage_log', { p_user: uid.b, p_name: 'app.open' }],
+      ['usage_counted', { p_user: uid.b }],
+      ['usage_watch_left', { p_watcher: uid.b, p_joined: new Date().toISOString(), p_seen: new Date().toISOString() }],
+    ] as const) {
+      const res = await fetch(`${cfg.url}/rest/v1/rpc/${fn}`, {
+        method: 'POST',
+        headers: { apikey: cfg.key, Authorization: `Bearer ${token('a')}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(args),
+      })
+      expect(res.ok).toBe(false)
+    }
   })
 
-  it('records watch-alongs itself: joins, how long, cheers', async () => {
+  it('records watch-alongs itself: visits, how long, cheers, and a quick return as the same visit', async () => {
     sql(`insert into public.watch_guests (rider, watcher, key, joined_at, seen_at) values ('${uid.b}', '${uid.a}', 'k1', now() - interval '10 minutes', now() - interval '11 minutes')`)
     expect(count('a', `name = 'watch.join'`)).toBe(1)
     // the ten-second "here" isn't a join
     sql(`update public.watch_guests set seen_at = now() - interval '4 minutes' where rider = '${uid.b}' and watcher = '${uid.a}'`)
     expect(count('a', `name = 'watch.join'`)).toBe(1)
-    // joining again ends the last stay
+    // joining again at once (a reload) is the same visit: no second join, the stays added up
     sql(`update public.watch_guests set joined_at = now(), seen_at = now() - interval '1 minute' where rider = '${uid.b}' and watcher = '${uid.a}'`)
-    expect(count('a', `name = 'watch.join'`)).toBe(2)
-    expect(sql(`select props ->> 's' from public.usage_events where user_id = '${uid.a}' and name = 'watch.left'`)).toBe('360')
+    expect(count('a', `name = 'watch.join'`)).toBe(1)
+    sql(`update public.watch_guests set seen_at = now() + interval '2 minutes' where rider = '${uid.b}' and watcher = '${uid.a}'`)
     sql(`delete from public.watch_guests where rider = '${uid.b}'`)
-    expect(count('a', `name = 'watch.left'`)).toBe(2)
-    expect(count('a', `name = 'watch.left' and props ->> 's' = '0'`)).toBe(1)
+    expect(count('a', `name = 'watch.left'`)).toBe(1)
+    expect(sql(`select props ->> 's' from public.usage_events where user_id = '${uid.a}' and name = 'watch.left'`)).toBe('480')
+    // a visit later on is a new one
+    sql(`update public.usage_events set at = at - interval '5 minutes' where user_id = '${uid.a}' and name like 'watch.%'`)
+    sql(`insert into public.watch_guests (rider, watcher, key) values ('${uid.b}', '${uid.a}', 'k2')`)
+    expect(count('a', `name = 'watch.join'`)).toBe(2)
+    sql(`delete from public.watch_guests where rider = '${uid.b}'`)
     sql(`insert into public.watch_cheers (rider, from_user, emote) values ('${uid.b}', '${uid.a}', 'fire')`)
     sql(`insert into public.watch_cheers (rider, from_user, body) values ('${uid.b}', '${uid.a}', 'go on')`)
     expect(sql(`select string_agg(props ->> 'kind', ',' order by id) from public.usage_events where user_id = '${uid.a}' and name = 'watch.cheer'`)).toBe('emote,words')
@@ -127,36 +165,38 @@ describe.skipIf(!LIVE)('usage stats, against a local Supabase', () => {
     expect(sql(`select count(*) from public.usage_events where props::text like '%go on%'`)).toBe('0')
   })
 
-  it('records nothing more once the rider turns it off, from the apps or the database', async () => {
-    expect(await api.a.community.usage.on()).toBe(true)
-    expect(await api.a.community.usage.set(false)).toBe(false)
-    expect(await api.a.community.usage.on()).toBe(false)
-    const before = count('a')
-    expect(await api.a.community.usage.track('web', '2.3.4', 'session-1234', [ev('app.open')])).toBe(0)
-    sql(`insert into public.watch_guests (rider, watcher, key) values ('${uid.b}', '${uid.a}', 'k2')`)
-    sql(`insert into public.watch_cheers (rider, from_user, emote) values ('${uid.b}', '${uid.a}', 'fire')`)
-    sql(`delete from public.watch_guests where rider = '${uid.b}'`)
-    expect(count('a')).toBe(before)
-    // Bo's own still count
-    expect(await api.b.community.usage.on()).toBe(true)
-    expect(await api.a.community.usage.set(true)).toBe(true)
-    expect(await api.a.community.usage.track('iphone', '2.3.4', 'session-1234', [ev('app.open')])).toBe(1)
-  })
-
-  it('stops at 3,000 events a day', async () => {
-    sql(`insert into public.usage_events (user_id, name) select '${uid.b}', 'app.open' from generate_series(1, 3000 - (select count(*) from public.usage_events where user_id = '${uid.b}' and at > now() - interval '1 day'))`)
-    expect(await api.b.community.usage.track('mac', '2.3.4', 'session-5678', [ev('app.open')])).toBe(0)
-  })
-
-  it('answers every report', () => {
-    for (const view of ['overview', 'daily', 'versions', 'sittings', 'screens', 'events', 'event_props', 'hogbucks_weekly', 'spending', 'shop', 'worn', 'dares', 'watch']) {
-      expect(() => sql(`select count(*) from stats.${view}`)).not.toThrow()
+  it('answers every report in full, even with an odd event in it', () => {
+    // a prop that isn't the number a view expects never breaks it
+    sql(`insert into public.usage_events (user_id, name, props) values ('${uid.a}', 'watch.left', '{"s": "x"}'), ('${uid.a}', 'app.open', '{"coach": 3}')`)
+    for (const view of ['overview', 'counted', 'counted_events', 'daily', 'versions', 'sittings', 'screens', 'events', 'event_props', 'hogbucks_weekly', 'spending', 'shop', 'worn', 'dares', 'watch', 'coaches']) {
+      expect(() => sql(`select * from stats.${view}`)).not.toThrow()
     }
     expect(Number(sql(`select watchers_30d from stats.overview`))).toBeGreaterThanOrEqual(1)
     expect(sql(`select count(*) from stats.screens where screen = '/you' and tab = 'shop'`)).toBe('1')
     expect(Number(sql(`select joins from stats.watch where week = date_trunc('week', now())::date`))).toBeGreaterThanOrEqual(2)
+    expect(sql(`select riders from stats.coaches where coach = 'angry-goose'`)).toBe('1')
     // the sweep is scheduled
     expect(sql(`select count(*) from cron.job where jobname = 'usage-sweep'`)).toBe('1')
+  })
+
+  it('switched off: deletes what was recorded, records nothing more, and leaves the rider out of every report', async () => {
+    expect(count('a')).toBeGreaterThan(0)
+    expect(await api.a.community.usage.set(false)).toBe(false)
+    expect(await api.a.community.usage.on()).toBe(false)
+    expect(count('a')).toBe(0)
+    expect(await api.a.community.usage.track('web', '2.3.4', 'session-1234', [ev('app.open')])).toBe(-1)
+    sql(`insert into public.watch_guests (rider, watcher, key) values ('${uid.b}', '${uid.a}', 'k3')`)
+    sql(`insert into public.watch_cheers (rider, from_user, emote) values ('${uid.b}', '${uid.a}', 'fire')`)
+    sql(`delete from public.watch_guests where rider = '${uid.b}'`)
+    expect(count('a')).toBe(0)
+    expect(sql(`select count(*) from stats.counted where user_id = '${uid.a}'`)).toBe('0')
+    // Hogbucks and dares too: a rider switched off is in no report, whatever table it reads
+    sql(`insert into public.hogbucks_wallets (user_id, started_at) values ('${uid.a}', now()) on conflict do nothing`)
+    expect(sql(`select count(*) from public.hogbucks_wallets w join stats.counted c using (user_id) where w.user_id = '${uid.a}'`)).toBe('0')
+    // Bo's own still count
+    expect(await api.b.community.usage.on()).toBe(true)
+    expect(await api.a.community.usage.set(true)).toBe(true)
+    expect(await api.a.community.usage.track('iphone', '2.3.4', 'session-1234', [ev('app.open', { coach: 'barack' })])).toBe(1)
   })
 
   it('goes with the account', () => {
