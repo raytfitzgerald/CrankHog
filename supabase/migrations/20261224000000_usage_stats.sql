@@ -377,7 +377,7 @@ where at > now() - interval '90 days'
 group by 1
 order by 1 desc;
 
-/** Which versions riders are on: each platform's versions seen in the last 30 days, newest first. */
+/** Which versions riders are on: each platform's versions seen in the last 30 days, newest first. Counts only: no "last seen", which for a version one rider is on would say when they last used the app. */
 create view stats.versions with (security_invoker = true) as
 with latest as (
   select distinct on (user_id, platform) user_id, platform, version, at
@@ -385,7 +385,7 @@ with latest as (
   where platform is not null and at > now() - interval '30 days'
   order by user_id, platform, at desc
 )
-select platform, version, count(*) as riders, max(at) as last_seen
+select platform, version, count(*) as riders
 from latest
 group by platform, version
 order by platform, string_to_array(regexp_replace(coalesce(version, '0'), '[-+].*$', ''), '.')::integer[] desc;
@@ -472,15 +472,33 @@ where l.amount < 0 and jsonb_typeof(l.detail -> 'item') = 'string'
 group by 1, 2
 order by riders desc, times desc;
 
-/** The shop's items: price, owners now, buys, and how many riders looked at each in the shop in 30 days. */
+/**
+ * The shop's items: price, owners now, buys, and how many riders looked at each in the shop in 30 days. Each table is
+ * read once and grouped by item, not looked up item by item, so it doesn't slow down as the ledger grows.
+ */
 create view stats.shop with (security_invoker = true) as
-select
-  p.item,
-  p.price,
-  (select count(*) from public.hogbucks_owned o join stats.counted c using (user_id) where o.item = p.item) as owners,
-  (select count(*) from public.hogbucks_ledger l join stats.counted c using (user_id) where l.kind = 'buy' and l.detail ->> 'item' = p.item) as buys,
-  (select count(distinct u.user_id) from stats.counted_events u where u.name = 'shop.look' and u.props ->> 'item' = p.item and u.at > now() - interval '30 days') as lookers_30d
+with owned as (
+  select o.item, count(*) as owners
+  from public.hogbucks_owned o join stats.counted c using (user_id)
+  group by o.item
+),
+bought as (
+  select l.detail ->> 'item' as item, count(*) as buys
+  from public.hogbucks_ledger l join stats.counted c using (user_id)
+  where l.kind = 'buy' and jsonb_typeof(l.detail -> 'item') = 'string'
+  group by 1
+),
+looked as (
+  select props ->> 'item' as item, count(distinct user_id) as lookers_30d
+  from stats.counted_events
+  where name = 'shop.look' and jsonb_typeof(props -> 'item') = 'string' and at > now() - interval '30 days'
+  group by 1
+)
+select p.item, p.price, coalesce(o.owners, 0) as owners, coalesce(b.buys, 0) as buys, coalesce(k.lookers_30d, 0) as lookers_30d
 from public.hogbucks_prices p
+left join owned o on o.item = p.item
+left join bought b on b.item = p.item
+left join looked k on k.item = p.item
 order by owners desc, buys desc, lookers_30d desc, p.item;
 
 /** What riders wear now, slot by slot (their profile's avatar). */
