@@ -3,6 +3,8 @@ import { agreedToTerms, answerTerms, COMMUNITY_TERMS_VERSION } from '@core/commu
 import { TERMS_URL } from '@core/support/contact'
 import { isOtherAccount, maskEmail } from '@core/profiles/sign-in'
 import { bridge } from '../../platform/bridge'
+import { ipcErrorText } from '../../platform/ipc-error'
+import { isNative } from '../../platform/native'
 import { THIS_DEVICE } from '../../platform/where'
 import { community } from '../../community/client'
 import { lastAccountEmail } from '../../cloud/data-sync'
@@ -14,12 +16,22 @@ import { Field, Input } from '../../ui/form'
 // Signing in or up to a CrankHog account: Settings → Account, and the iPhone
 // app's Hosted gate (HostedGate.tsx). Riders sign in by an emailed 6-digit
 // code, which makes the account the first time; a new rider agrees to the
-// Community terms as they do. "Have a password?" swaps the code for a password
-// box, for the few accounts CrankHog gave one (App Review's): nothing in the
-// app sets a password.
+// Community terms as they do. In the iPhone app, "Have a password?" swaps the
+// code for a password box, for the few accounts CrankHog gave one (App
+// Review's): nothing in the app sets a password. The channel behind it works on
+// every platform; only the iPhone offers it.
 
 const SIGNED_IN = 'Signed in. Everything on this device is on its way to your account.'
 const EMAIL = /^\S+@\S+\.\S+$/
+/** The longest password the channel takes (`cloud.signInWithPassword` in the IPC contract). */
+const MAX_PASSWORD = 256
+
+/** A call that threw rather than answering: on the Mac, main refuses a request its schema won't take (an address like a@b.c) before anything is sent. */
+function thrownText(e: unknown): string {
+  const text = ipcErrorText(e)
+  if (/^Invalid request for /.test(text)) return 'CrankHog can’t take that email address or password. Check it and try again.'
+  return `That didn’t work: ${text}`
+}
 
 export function SignInForm({ onSignedIn, onAddProfile }: { onSignedIn?: (message: string) => void; onAddProfile: () => void }) {
   const [email, setEmail] = useState('')
@@ -44,6 +56,8 @@ export function SignInForm({ onSignedIn, onAddProfile }: { onSignedIn?: (message
         after?.()
         setMsg(done)
       } else setMsg(r.error ?? 'That didn’t work.')
+    } catch (e) {
+      setMsg(thrownText(e))
     } finally {
       setBusy(false)
     }
@@ -118,7 +132,17 @@ export function SignInForm({ onSignedIn, onAddProfile }: { onSignedIn?: (message
           <Input type="email" value={email} onChange={(e) => (setEmail(e.target.value), setOtherAccount(null))} placeholder="you@example.com" aria-label="Email" className="max-w-xs" autoComplete={withPassword ? 'username' : 'email'} />
           {withPassword ? (
             <>
-              <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" aria-label="Password" className="max-w-xs" autoComplete="current-password" data-testid="cloud-password" />
+              <Input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                maxLength={MAX_PASSWORD}
+                placeholder="Password"
+                aria-label="Password"
+                className="max-w-xs"
+                autoComplete="current-password"
+                data-testid="cloud-password"
+              />
               <Button type="submit" size="md" variant="primary" disabled={busy || !emailOk || !password} data-testid="cloud-password-sign-in">
                 Sign in
               </Button>
@@ -141,9 +165,12 @@ export function SignInForm({ onSignedIn, onAddProfile }: { onSignedIn?: (message
             </span>
           </label>
         )}
-        <button type="button" className="mt-3 text-xs text-ink-faint underline underline-offset-2 hover:text-ink-dim" onClick={switchMode} data-testid="cloud-password-toggle">
-          {withPassword ? 'Sign in with a code instead' : 'Have a password?'}
-        </button>
+        {/* only the iPhone app offers it (App Review signs in there); the channel itself works everywhere */}
+        {isNative() && (
+          <button type="button" className="mt-3 text-xs text-ink-faint underline underline-offset-2 hover:text-ink-dim" onClick={switchMode} data-testid="cloud-password-toggle">
+            {withPassword ? 'Sign in with a code instead' : 'Have a password?'}
+          </button>
+        )}
       </Field>
       {otherAccount && (
         <div className="my-3 space-y-3 rounded-xl border border-warn/50 bg-warn/10 p-4 text-sm" role="alert" data-testid="cloud-other-account">

@@ -1,12 +1,13 @@
 import { useRef, useState } from 'react'
 import { Download, RefreshCw, Upload } from 'lucide-react'
-import { createBackup, restoreBackup } from '../../db/backup'
+import { restoreBackup } from '../../db/backup'
 import { customCoachStore, mergeCustomCoachesAfterRestore } from '../../coach/custom'
 import { describeImport, importFitFiles } from '../../db/fit-import'
 import { bridge } from '../../platform/bridge'
 import { isNative } from '../../platform/native'
 import { Button } from '../../ui/Button'
 import { Field, Section } from '../../ui/form'
+import { saveBackup } from './save-backup'
 
 export function DataSection() {
   const [msg, setMsg] = useState<string | null>(null)
@@ -17,10 +18,7 @@ export function DataSection() {
     setBusy(true)
     setMsg(null)
     try {
-      const zip = await createBackup()
-      const stamp = new Date().toISOString().slice(0, 10)
-      const res = await bridge().invoke('files.saveAs', { defaultName: `CrankHog backup ${stamp}.zip`, bytes: new Uint8Array(zip), filters: [{ name: 'CrankHog backup', extensions: ['zip'] }] })
-      setMsg(res.path ? `Saved ${(zip.byteLength / 1024 / 1024).toFixed(1)} MB to ${res.path}` : null)
+      setMsg(await saveBackup())
     } catch (e) {
       setMsg(`Backup failed: ${e instanceof Error ? e.message : String(e)}`)
     } finally {

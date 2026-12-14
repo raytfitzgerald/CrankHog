@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { ArrowLeftRight, Plus } from 'lucide-react'
+import { ArrowLeftRight, Download, Plus } from 'lucide-react'
 import { MAX_PROFILE_NAME, MAX_PROFILES, profileLabel } from '@core/profiles/registry'
 import { PRIVACY_URL, TERMS_URL } from '@core/support/contact'
 import { Wordmark } from '../../brand/Wordmark'
@@ -7,13 +7,16 @@ import { bridge } from '../../platform/bridge'
 import { createProfile, loadProfiles, profilesStore, switchToProfile, useProfiles } from '../../profiles/store'
 import { Button } from '../../ui/Button'
 import { Input } from '../../ui/form'
+import { ContactEmail } from '../support/ContactEmail'
+import { saveBackup } from '../settings/save-backup'
 import { TierBadge } from './AccountButton'
 import { SignInForm } from './SignInForm'
 
 // The iPhone app's sign-in, in place of the app while the open profile has no
 // CrankHog account signed in (hosted-gate.ts decides). It signs up and signs
 // in by the emailed code, as Settings → Account does (SignInForm), and switches
-// profile or adds one, since each profile signs in on its own.
+// profile or adds one, since each profile signs in on its own. A rider who
+// can't get in can write to the developer, and save a backup of what's here.
 
 export function HostedGate() {
   const state = useProfiles((s) => s.state)
@@ -56,6 +59,8 @@ export function HostedGate() {
           </Button>
         )}
 
+        <WayOut />
+
         <div className="flex flex-wrap gap-x-4 border-t border-line pt-4 text-xs">
           <button type="button" className="text-accent underline" onClick={() => void bridge().invoke('files.openUrl', { url: PRIVACY_URL })}>
             Privacy
@@ -66,6 +71,34 @@ export function HostedGate() {
         </div>
       </div>
     </main>
+  )
+}
+
+/** Can't sign in: who to write to, and a backup of everything on this profile, as Settings → Data & backup saves one. */
+function WayOut() {
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+  const backup = async () => {
+    setBusy(true)
+    setMsg(null)
+    try {
+      setMsg(await saveBackup())
+    } catch (e) {
+      setMsg(`Backup failed: ${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <div className="space-y-2 text-sm text-ink-dim" data-testid="hosted-gate-way-out">
+      <p>
+        Can’t sign in? Write to <ContactEmail subject="Signing in to CrankHog" />. Everything already on this iPhone stays here, and a backup keeps a copy of it.
+      </p>
+      <Button size="sm" variant="ghost" disabled={busy} onClick={() => void backup()} data-testid="hosted-gate-backup">
+        <Download className="size-3.5" aria-hidden /> Save a backup
+      </Button>
+      {msg && <p role="status">{msg}</p>}
+    </div>
   )
 }
 

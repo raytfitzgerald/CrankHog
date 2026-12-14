@@ -6,12 +6,17 @@ import { DEFAULT_SETTINGS, mergeSettings, type AppSettingsPatch } from '@shared/
 import { agreedToTerms } from '@core/community/safety'
 import { db } from '../../db/db'
 import { settingsStore } from '../../stores/settings'
-import { SignInForm } from './SignInForm'
 
-const answers = new Map<string, { ok: boolean; error?: string }>()
+const native = vi.hoisted(() => ({ on: false }))
+vi.mock('../../platform/native', () => ({ isNative: () => native.on }))
+const { SignInForm } = await import('./SignInForm')
+
+const answers = new Map<string, { ok: boolean; error?: string } | Error>()
 const invoke = vi.fn(async (channel: string, req: unknown) => {
   if (channel === 'settings.patch') return mergeSettings(settingsStore.getState(), req as AppSettingsPatch)
-  return answers.get(channel) ?? { ok: true }
+  const answer = answers.get(channel) ?? { ok: true }
+  if (answer instanceof Error) throw answer
+  return answer
 })
 
 beforeEach(async () => {
@@ -21,6 +26,7 @@ beforeEach(async () => {
   settingsStore.setState({ ...DEFAULT_SETTINGS }, true)
   answers.clear()
   invoke.mockClear()
+  native.on = false
 })
 afterEach(() => cleanup())
 
@@ -42,7 +48,24 @@ describe('signing in', () => {
     expect(agreedToTerms(settingsStore.getState().community)).toBe(true)
   })
 
-  it('swaps the code for a password box under “Have a password?”, with no terms box (nobody signs up that way)', async () => {
+  it('offers no password on the Mac or the web', () => {
+    render(<SignInForm onAddProfile={() => undefined} />)
+    expect(screen.queryByText('Have a password?')).toBeNull()
+    expect(screen.queryByTestId('cloud-password-toggle')).toBeNull()
+  })
+
+  it('says plainly when a request is refused before it’s sent, as main does for an address like a@b.c', async () => {
+    answers.set('cloud.sendCode', new Error('Error invoking remote method \'crankhog:invoke\': Error: Invalid request for "cloud.sendCode": Invalid email'))
+    render(<SignInForm onAddProfile={() => undefined} />)
+    type('Email', 'a@b.c')
+    fireEvent.click(screen.getByTestId('cloud-agree-terms'))
+    await act(async () => fireEvent.click(screen.getByTestId('cloud-send-code')))
+    expect(screen.getByRole('status').textContent).toBe('CrankHog can’t take that email address or password. Check it and try again.')
+    expect((screen.getByTestId('cloud-send-code') as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('in the iPhone app, swaps the code for a password box under “Have a password?”, with no terms box (nobody signs up that way)', async () => {
+    native.on = true
     const signedIn = vi.fn()
     render(<SignInForm onSignedIn={signedIn} onAddProfile={() => undefined} />)
     expect(screen.queryByLabelText('Password')).toBeNull()
@@ -50,6 +73,7 @@ describe('signing in', () => {
     expect(screen.queryByTestId('cloud-send-code')).toBeNull()
     expect(screen.queryByTestId('cloud-agree-terms')).toBeNull()
     type('Email', 'review@crankhog.app')
+    expect(screen.getByLabelText('Password').getAttribute('maxlength')).toBe('256')
     type('Password', 'correct horse')
     await act(async () => fireEvent.click(screen.getByTestId('cloud-password-sign-in')))
     expect(invoke).toHaveBeenCalledWith('cloud.signInWithPassword', { email: 'review@crankhog.app', password: 'correct horse' })
@@ -58,6 +82,7 @@ describe('signing in', () => {
   })
 
   it('says what the cloud said when a password is refused, and goes back to codes', async () => {
+    native.on = true
     answers.set('cloud.signInWithPassword', { ok: false, error: 'That email and password didn’t work.' })
     const signedIn = vi.fn()
     render(<SignInForm onSignedIn={signedIn} onAddProfile={() => undefined} />)

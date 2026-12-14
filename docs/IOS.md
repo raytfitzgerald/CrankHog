@@ -85,7 +85,12 @@ Paste this into **App Review Information → Notes**:
 
 > CrankHog controls Bluetooth smart bike trainers (FTMS, e.g. Wahoo KICKR) and reads heart-rate straps. It needs a free CrankHog account, which keeps the rider's rides and settings and syncs them between their devices. Riders sign up and sign in with a 6-digit code emailed to them; for review, on the first screen tap **Have a password?** and sign in with the account under Sign-In Information. To try it without a trainer, open the Devices tab (More → Devices) and tap **Try demo mode**: a simulated trainer and heart-rate strap connect. Then tap **Ride → Workout**, pick any workout and tap **Ride it**. The workout plays, the coach rides alongside, and the journey map moves. Settings → Account → Delete my account deletes the account and everything in it.
 
-Under **App Review Information → Sign-In Information**, give the review account's email and password. It's an account made by its emailed code and then given a password on the server (the app has no way to set one); "Have a password?" works only for such accounts.
+**The review account** (Ray's to make and keep; the app has no way to set a password, and "Have a password?" works only for accounts given one this way):
+
+1. In the Supabase dashboard, **Authentication → Users → Add user → Create new user**: a mailbox Ray controls, a random password of 20 characters or more, and **Auto Confirm User** on.
+2. Sign in once on the TestFlight build through **Have a password?**, and agree to the Community terms when asked.
+3. Put the email and password in **App Store Connect → App Review Information → Sign-In Information**.
+4. Keep the account for every update: App Review signs in with it each time.
 
 ### Listing
 
