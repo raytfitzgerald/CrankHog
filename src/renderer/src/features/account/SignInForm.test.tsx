@@ -10,6 +10,7 @@ import { settingsStore } from '../../stores/settings'
 const native = vi.hoisted(() => ({ on: false }))
 vi.mock('../../platform/native', () => ({ isNative: () => native.on }))
 const { SignInForm } = await import('./SignInForm')
+const { thrownText } = await import('./sign-in-text')
 
 const answers = new Map<string, { ok: boolean; error?: string } | Error>()
 const invoke = vi.fn(async (channel: string, req: unknown) => {
@@ -60,8 +61,16 @@ describe('signing in', () => {
     type('Email', 'a@b.c')
     fireEvent.click(screen.getByTestId('cloud-agree-terms'))
     await act(async () => fireEvent.click(screen.getByTestId('cloud-send-code')))
-    expect(screen.getByRole('status').textContent).toBe('CrankHog can’t take that email address or password. Check it and try again.')
+    // no password box is showing, so the words don't mention one
+    expect(screen.getByRole('status').textContent).toBe('CrankHog can’t take that email address. Check it and try again.')
     expect((screen.getByTestId('cloud-send-code') as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('mentions the password in a refusal only when its box is open', () => {
+    const refused = new Error('Invalid request for "cloud.signInWithPassword": too long')
+    expect(thrownText(refused, true)).toBe('CrankHog can’t take that email address or password. Check it and try again.')
+    expect(thrownText(refused, false)).toBe('CrankHog can’t take that email address. Check it and try again.')
+    expect(thrownText(new Error('offline'), false)).toMatch(/^That didn’t work: /)
   })
 
   it('in the iPhone app, swaps the code for a password box under “Have a password?”, with no terms box (nobody signs up that way)', async () => {

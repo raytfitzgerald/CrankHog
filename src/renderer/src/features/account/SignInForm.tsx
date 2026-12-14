@@ -3,7 +3,7 @@ import { agreedToTerms, answerTerms, COMMUNITY_TERMS_VERSION } from '@core/commu
 import { TERMS_URL } from '@core/support/contact'
 import { isOtherAccount, maskEmail } from '@core/profiles/sign-in'
 import { bridge } from '../../platform/bridge'
-import { ipcErrorText } from '../../platform/ipc-error'
+import { thrownText } from './sign-in-text'
 import { isNative } from '../../platform/native'
 import { THIS_DEVICE } from '../../platform/where'
 import { community } from '../../community/client'
@@ -25,13 +25,6 @@ const SIGNED_IN = 'Signed in. Everything on this device is on its way to your ac
 const EMAIL = /^\S+@\S+\.\S+$/
 /** The longest password the channel takes (`cloud.signInWithPassword` in the IPC contract). */
 const MAX_PASSWORD = 256
-
-/** A call that threw rather than answering: on the Mac, main refuses a request its schema won't take (an address like a@b.c) before anything is sent. */
-function thrownText(e: unknown): string {
-  const text = ipcErrorText(e)
-  if (/^Invalid request for /.test(text)) return 'CrankHog can’t take that email address or password. Check it and try again.'
-  return `That didn’t work: ${text}`
-}
 
 export function SignInForm({ onSignedIn, onAddProfile }: { onSignedIn?: (message: string) => void; onAddProfile: () => void }) {
   const [email, setEmail] = useState('')
@@ -57,7 +50,7 @@ export function SignInForm({ onSignedIn, onAddProfile }: { onSignedIn?: (message
         setMsg(done)
       } else setMsg(r.error ?? 'That didn’t work.')
     } catch (e) {
-      setMsg(thrownText(e))
+      setMsg(thrownText(e, withPassword))
     } finally {
       setBusy(false)
     }
