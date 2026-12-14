@@ -1000,6 +1000,8 @@ export const invoke = {
   /** Emails a 6-digit code; signs a new rider up with no approval. */
   'cloud.sendCode': { req: z.object({ email: z.string().email().max(320) }), res: CloudResult },
   'cloud.verifyCode': { req: z.object({ email: z.string().email().max(320), code: z.string().regex(/^\d{6,10}$/) }), res: CloudResult },
+  /** Signs in with a password: only accounts CrankHog gave one (App Review's) have one; riders sign in by code. */
+  'cloud.signInWithPassword': { req: z.object({ email: z.string().email().max(320), password: z.string().min(1).max(256) }), res: CloudResult },
   /** Signs this device out. Nothing is deleted here or in the cloud. */
   'cloud.signOut': { req: Empty, res: CloudResult },
   /** Deletes the rider's cloud copy and account. This device keeps everything. */
