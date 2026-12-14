@@ -5,13 +5,13 @@ import { patchSettings, settingsStore } from './settings'
 import { runSettingsUpgrades, type SettingsUpgrade } from './settings-upgrades'
 
 /** The web shim, with intervals.icu set up or not (the shim itself never has a key) and Strava connected or not. */
-function withIntervals(configured: boolean, strava = false) {
+function withIntervals(configured: boolean, strava: boolean | Record<string, boolean> = false) {
   const shim = createWebShim()
   const invoke: typeof shim.invoke = (channel, req) =>
     (channel === 'intervals.status'
       ? Promise.resolve({ configured })
       : channel === 'strava.status'
-        ? Promise.resolve({ configured: false, connected: strava })
+        ? Promise.resolve(typeof strava === 'boolean' ? { configured: false, connected: strava } : { configured: false, ...strava })
         : shim.invoke(channel, req)) as never
   window.crankhog = { ...shim, invoke }
 }
@@ -104,6 +104,19 @@ describe('switching intervals.icu auto-upload and Completed activities on once',
     await runSettingsUpgrades()
     expect(settingsStore.getState().autoUpload.strava).toBe(false)
     expect(settingsStore.getState().upgrades).toEqual(ALL)
+  })
+
+  it('waits for the web and iPhone apps to be signed in before deciding, then switches Strava auto-upload on once', async () => {
+    withIntervals(false, { connected: false, account: true, shared: true, signedIn: false })
+    settingsStore.setState(await patchSettings({ autoUpload: { strava: false } }), true)
+    await runSettingsUpgrades()
+    expect(settingsStore.getState().autoUpload.strava).toBe(false)
+    expect(settingsStore.getState().upgrades).toEqual(ALL.filter((id) => id !== 'strava-auto-upload-on'))
+
+    withIntervals(false, { connected: true, account: true, shared: true, signedIn: true })
+    await runSettingsUpgrades()
+    expect(settingsStore.getState().autoUpload.strava).toBe(true)
+    expect(settingsStore.getState().upgrades).toContain('strava-auto-upload-on')
   })
 
   it('tries a step again next launch when it fails, and still runs the ones after it', async () => {
