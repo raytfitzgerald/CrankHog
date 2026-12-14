@@ -56,8 +56,12 @@ export function wearsExtras(look: Look, m?: Pick<Moment, 'hatchS'>): boolean {
   )
 }
 
-/** Where a pet does its tricks on the road: behind the rider, a stick or a treat tossed back from the near hand. */
-const ROAD_PLACE: ActPlace = { k: 1, away: -1, back: 28, hand: [8, -22], still: false }
+/**
+ * Where a pet does its tricks on the road: behind the rider, a stick or a treat tossed back from the near hand. A flyer
+ * grown by treats stays under the pen's sky (its top, crown and all, under 100 px over the road: never up over the ride's
+ * banner).
+ */
+const ROAD_PLACE: ActPlace = { k: 1, away: -1, back: 28, hand: [8, -22], still: false, sky: -100, ground: 0 }
 /** The pets drawn in shapes rather than pictures: they loop rather than flip. */
 const PROCEDURAL: ReadonlySet<string> = new Set(['hatchling', 'drake', 'dragon', 'elder', 'phoenix'])
 
@@ -93,11 +97,11 @@ export function drawExtras(pen: Pen, look: Look, pose: ExtrasPose, moment: Momen
     // a pet that rides on the bike (the tandem's back seat, the cruiser's basket) is drawn by the sprite (its hat too);
     // only what follows it still walks
     if (petRides(look)) followersOfRidingPet(pen, m, pet.kind, pet.grow ?? 0)
-    else if (pet.hat || m.petAct) {
-      // a hat from the shop on its head, and a trick or a treat (pet-acts.ts)
+    else if (pet.hat || m.petAct || pet.fed) {
+      // a hat from the shop on its head, a trick or a treat (pet-acts.ts), and how big its treats have made it
       const place = ROAD_PLACE
       place.still = m.still
-      beginAct(pen, m.petAct ?? null, pet.kind, place, PROCEDURAL.has(pet.kind))
+      beginAct(pen, m.petAct ?? null, pet.kind, place, PROCEDURAL.has(pet.kind), pet.fed ?? 0, pet.hat)
       PETS[pet.kind](pen, m, pet.grow ?? 0)
       endAct(pen, m.petAct ?? null, pet.kind, pet.hat, place)
     } else PETS[pet.kind](pen, m, pet.grow ?? 0)

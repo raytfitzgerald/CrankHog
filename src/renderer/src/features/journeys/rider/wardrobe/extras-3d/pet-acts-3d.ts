@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import type { PetHatKind } from '@core/wardrobe'
+import { petFull, petSize, type PetHatKind } from '@core/wardrobe'
 import { PET_ACT_S, petFlies, type PetAct } from '@core/pixel-road/extras'
 import { mat, mesh, sphere, textSprite } from './kit'
 import { disposeTree } from '../../dispose'
@@ -14,6 +14,12 @@ import { disposeTree } from '../../dispose'
 // treat leave their still picture (the word, the biscuit at its feet). Nothing
 // is made per frame; the stick, the biscuit, the sparkles and the words are made
 // once and moved.
+//
+// Treats make it bigger (core/wardrobe/pet-growth.ts): the same groups scale it
+// about its feet (a flyer about its middle), a walker on the road stepping out
+// to the side and further back as it grows so it never stands between the
+// rider and the chase camera, a flyer growing no higher than the sky allows.
+// At 50 it wears the crown, on top of its hat if it has one.
 
 /** The pixel hats' colours (core/pixel-road/extras/pet-acts.ts PET_HAT_ART). */
 const C = { white: '#f4f4f0', blue: '#2456c9', dark: '#2a2f3c', ink: '#1b1d22', gold: '#f2c230', red: '#e0383b', azure: '#77c3ff', yellow: '#ffe27a', wood: '#b07a45' }
@@ -62,6 +68,14 @@ const MIDDLE: Record<string, number> = { 'pet.pigeon': 0.12, 'pet.dog': 0.15, 'p
 const FETCH = { walk: { land: 0.7, go: [0.7, 1.7], pick: 1.85, back: [2.0, 3.0], drop: 4.1 }, fly: { land: 0.7, go: [0.2, 0.7], pick: 0.7, back: [0.9, 1.9], drop: 4.1 } } as const
 const ease = (u: number): number => (u <= 0 ? 0 : u >= 1 ? 1 : u * u * (3 - 2 * u))
 const hop = (s: number, from: number, len: number, h: number): number => (s > from && s < from + len ? h * Math.sin((Math.PI * (s - from)) / len) : 0)
+/** How high a grown flyer may reach, m over the road: over that it grows no more. */
+const SKY_M = 6
+/** How far a grown flyer reaches over its middle for each time its starting size, m. */
+const FLYER_UP_M = 1.5
+/** How far a walker on the road steps aside and back for each time its starting size it grows, m (the chase camera's clear). */
+const ASIDE_M = -0.3
+const BACK_STEP_M = -0.35
+
 /** How far a fetch goes, m, and where the rider's hand is in their own frame (a stick or a treat comes from it). */
 const BACK_M = 2.4
 const HAND = new THREE.Vector3(0.25, 1.1, 0.15)
@@ -79,6 +93,13 @@ export class PetActs3D {
   readonly props = new THREE.Group()
   private wrapped: Wrapped | null = null
   private hat: { kind: PetHatKind; obj: THREE.Group } | null = null
+  /** A full pet's crown (pet-growth.ts), on its head over any hat. */
+  private crown: THREE.Group | null = null
+  /** How big its treats have made it, times its starting size. */
+  private size = 1
+  private readonly p = new THREE.Vector3()
+  private readonly q = new THREE.Vector3()
+  private readonly r = new THREE.Vector3()
   private readonly stick: THREE.Mesh
   private readonly mouthStick: THREE.Mesh
   private readonly biscuit: THREE.Mesh
@@ -111,7 +132,10 @@ export class PetActs3D {
    * Puts the pet worn now (its built objects' first, `pet`, an object in the rider's frame) in the trick's groups, and
    * its hat on its head (`head`, from its model). A pet held on a bike's seat keeps its hat but does no tricks.
    */
-  wear(id: string | null, pet: THREE.Object3D | null, head: { obj: THREE.Object3D; at: [number, number, number]; size: number } | null, hat: PetHatKind | undefined, seated: boolean): void {
+  wear(id: string | null, pet: THREE.Object3D | null, head: { obj: THREE.Object3D; at: [number, number, number]; size: number } | null, hat: PetHatKind | undefined, seated: boolean, fed = 0): void {
+    // a pet held on a bike's seat stays its starting size, crownless (the seat holds what it holds)
+    this.size = seated ? 1 : petSize(fed)
+    const full = !seated && petFull(fed)
     if (this.wrapped && (this.wrapped.id !== id || this.wrapped.pet !== pet || seated)) this.unwrap()
     if (id && pet && !seated && !this.wrapped) {
       const act = new THREE.Group()
@@ -134,6 +158,20 @@ export class PetActs3D {
       head.obj.add(obj)
       this.hat = { kind: want, obj }
     }
+    if (this.crown && (!full || this.crown.parent !== head?.obj || (this.crown.userData as { hat?: string }).hat !== (hat ?? ''))) {
+      this.crown.removeFromParent()
+      disposeTree(this.crown)
+      this.crown = null
+    }
+    if (full && head && !this.crown) {
+      const obj = petHat3d('crown')
+      obj.scale.setScalar(head.size * 1.15)
+      // on top of its hat (about three quarters of a hat's height), or on its head
+      obj.position.set(head.at[0], head.at[1] + (hat ? head.size * 0.8 : 0), head.at[2])
+      obj.userData = { hat: hat ?? '' }
+      head.obj.add(obj)
+      this.crown = obj
+    }
     // the stick a pet carries goes in its mouth, under its head
     this.mouthStick.removeFromParent()
     if (head) {
@@ -155,17 +193,34 @@ export class PetActs3D {
    * After the pet's own animation this frame: where its trick takes it, and the props. `still`: Reduce Motion, when only
    * a howl's word and a treat's biscuit show.
    */
-  apply(act: PetAct | null, still: boolean, head: { obj: THREE.Object3D; at: [number, number, number]; size: number } | null): void {
+  apply(act: PetAct | null, still: boolean, head: { obj: THREE.Object3D; at: [number, number, number]; size: number } | null, follows = true): void {
     this.hideProps()
     const w = this.wrapped
     if (w) {
       w.act.position.set(0, 0, 0)
       w.act.rotation.set(0, 0, 0)
+      w.act.scale.setScalar(1)
       w.inner.position.set(0, 0, 0)
     }
-    if (!act || !w) return
-    const { s } = act
+    if (!w) return
     const flyer = petFlies(w.id.replace(/^pet\./u, '') as Parameters<typeof petFlies>[0])
+    // grown by treats: about its feet (a flyer about its middle), a flyer no higher than the sky, a walker on the road
+    // stepping aside and back
+    const P = this.p.copy(w.pet.position)
+    if (!flyer) P.y = 0
+    const G = flyer ? Math.min(this.size, Math.max(1, 1 + (SKY_M - P.y) / FLYER_UP_M)) : this.size
+    const grownAt = (to: THREE.Vector3): THREE.Vector3 => {
+      to.copy(P)
+      if (G !== 1 && follows && !flyer) to.add(this.x.set(ASIDE_M * (G - 1), 0, BACK_STEP_M * (G - 1)))
+      return to
+    }
+    if (G !== 1) {
+      grownAt(w.act.position)
+      w.act.scale.setScalar(G)
+      w.inner.position.set(-P.x, -P.y, -P.z)
+    }
+    if (!act) return
+    const { s } = act
     // its middle, in the rider's frame (where its own animation put it)
     const mid = this.v.copy(w.pet.position)
     mid.y += MIDDLE[w.id] ?? 0
@@ -204,10 +259,13 @@ export class PetActs3D {
         }
       } else if (act.kind === 'howl') off.y = hop(s, 0, 0.3, 0.1)
       else off.y = hop(s, 0.8, 0.4, 0.18) + hop(s, 1.4, 0.3, 0.1) + hop(s, 1.9, 0.3, 0.1)
-      w.act.position.copy(mid).add(off)
+      // about its middle, as big as it is: P + (mid - P) G + off G, the inner group taking the middle back off
+      const to = grownAt(this.q)
+      w.act.position.copy(to).addScaledVector(this.r.copy(mid).sub(P), G).addScaledVector(off, G)
       w.act.rotation.set(rx, ry, 0, 'YXZ')
       w.inner.position.set(-mid.x, -mid.y, -mid.z)
     }
+    w.act.updateMatrixWorld(true)
     this.mouthStick.visible = mouth
     // the head, in the rider's frame, for the words, the biscuit and the sparkles
     const top = head ? this.props.worldToLocal(head.obj.localToWorld(this.v.set(head.at[0], head.at[1] + head.size * 1.4, head.at[2]))) : this.v.copy(w.pet.position).setY(w.pet.position.y + 0.5)
@@ -246,6 +304,10 @@ export class PetActs3D {
 
   dispose(): void {
     if (this.wrapped) this.unwrap()
+    if (this.crown) {
+      this.crown.removeFromParent()
+      disposeTree(this.crown)
+    }
     if (this.hat) {
       this.hat.obj.removeFromParent()
       disposeTree(this.hat.obj)

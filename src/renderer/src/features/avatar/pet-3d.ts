@@ -57,8 +57,18 @@ const BESIDE: Record<string, Spot> = {
 
 const UP = new THREE.Vector3(0, 1, 0)
 
-/** Puts the group the pet was built in where it goes: beside the standing avatar, or as built while riding. */
-export function placePet3d(group: THREE.Object3D, petId: string, riding: boolean): void {
+/**
+ * How far a pet grown by treats moves for each time its starting size, m: back behind the rider (away from the camera,
+ * so it never covers them) and out to their right, as the 2D avatar has it.
+ */
+const GROWN_BACK = -0.45
+const GROWN_OUT = 0.12
+
+/**
+ * Puts the group the pet was built in where it goes: beside the standing avatar, or as built while riding. `size` is how
+ * big its treats have made it (core/wardrobe/pet-growth.ts `petSize`; pet-acts-3d.ts scales the model itself).
+ */
+export function placePet3d(group: THREE.Object3D, petId: string, riding: boolean, size = 1): void {
   const spot = BESIDE[petId]
   const native = NATIVE[petId]
   if (riding || !spot || !native) {
@@ -67,7 +77,8 @@ export function placePet3d(group: THREE.Object3D, petId: string, riding: boolean
     group.scale.setScalar(1)
   } else {
     const off = new THREE.Vector3(...native).multiplyScalar(spot.s).applyAxisAngle(UP, spot.ry)
-    group.position.set(spot.at[0] - off.x, spot.at[1] - off.y, spot.at[2] - off.z)
+    const g = Math.max(0, size - 1)
+    group.position.set(spot.at[0] - off.x + GROWN_OUT * g, spot.at[1] - off.y, spot.at[2] - off.z + GROWN_BACK * g)
     group.rotation.set(0, spot.ry, 0)
     group.scale.setScalar(spot.s)
   }

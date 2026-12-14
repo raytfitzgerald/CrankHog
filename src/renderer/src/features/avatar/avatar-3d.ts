@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { AvatarClock, EMOTE_MS, type ArmPose, type AvatarFocus, type Emote, type Pose } from '@core/avatar/animate'
 import type { CoachFace } from '@core/avatar/coaches'
-import { isShopFrame, type Look } from '@core/wardrobe'
+import { isShopFrame, petSize, type Look } from '@core/wardrobe'
 import { currentPace } from '../journeys/frame-pace'
 import { disposeTree } from '../journeys/rider/dispose'
 import { EYES, RiderRig, type Kit } from '../journeys/rider/rider-rig'
@@ -595,6 +595,8 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
   // the minutes ladder's hat, face and back pieces (pets, trails and auras stay on the road)
   let extras: Extras3D | null = null
   let petId = 'pet.none'
+  // how big the pet's treats have made it (core/wardrobe/pet-growth.ts): placePet3d moves a grown one back
+  let petGrowth = 1
   const drawing = new THREE.Vector2()
   let riding = false
   let talking = false
@@ -816,7 +818,7 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     }
     riderShadow.visible = !riding
     bikeShadow.visible = !riding
-    if (extras) placePet3d(extras.group, petId, riding)
+    if (extras) placePet3d(extras.group, petId, riding, petGrowth)
     // the rider's own pet: a treat just given, or its trick loop (Hogbucks, hogbucks/pets.ts)
     extras?.setPetAct(opts.petAct?.(now) ?? null)
     extras?.update(still ? 0 : dt, { speedMps: riding ? RIDING.speedMps : 0, effort: 0, gradePct: 0, moving: !still, still, preview: true, noFire: true }, false)
@@ -881,9 +883,10 @@ export async function createAvatar3D(canvas: HTMLCanvasElement, look: Look, opts
     figure = next
     extras = nextExtras
     petId = `pet.${worn.pet.kind}`
+    petGrowth = petSize(worn.pet.fed ?? 0)
     if (extras) {
       scene.add(extras.group)
-      placePet3d(extras.group, petId, riding)
+      placePet3d(extras.group, petId, riding, petGrowth)
     }
     scene.add(rig.root)
     if (riding) mountBike(rig)

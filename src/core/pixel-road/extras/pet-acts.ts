@@ -11,7 +11,7 @@
 // box. Nothing moves under Reduce Motion: a howl and a treat leave a still
 // picture (the word, the biscuit), a flip and a fetch nothing. Nothing blinks:
 // sparkles come one at a time and stay.
-import type { PetHatKind, PetKind } from '../../wardrobe'
+import { CROWN_ART, CROWN_K, petFull, petSize, type PetHatKind, type PetKind } from '../../wardrobe'
 import type { Pen, Vec } from './pen'
 import { ART, C, tinyText } from './shared'
 
@@ -77,6 +77,41 @@ export const PET_MARK = { on: false, hx: 0, hy: 0, fx: 0, fy: 0, k: 1, upside: f
 
 /** Draws a flip upside down in its own box (set round the pet by `beginAct`). */
 let upside = false
+
+// ---- growing (core/wardrobe/pet-growth.ts) ----
+
+/**
+ * How big the pet being drawn is, times its starting size (pet-growth.ts `petSize`), whether it's full (the crown), and
+ * whether it flies: set round the pet by `beginAct`, back to 1 by `endAct`. A grown pet is drawn behind the rider
+ * (`Pen.behind`), and a flyer is kept between the sky and the ground of the place it's drawn in (`fitFlyer`).
+ */
+const GROW = { size: 1, full: false, flyer: false, sky: -Infinity, ground: Infinity, hatRows: 0 }
+
+/** How big the pet being drawn is now (1 at its starting size): the dragons and the phoenix take their size times this. */
+export const petGrow = (): number => GROW.size
+
+/** What stands on a grown pet's head, in its hat's art px at its starting size: its hat, and a full one's crown on top. */
+const onTop = (): number => GROW.hatRows + (GROW.full ? CROWN_ART.rows.length * CROWN_K + 1 : 0)
+
+/**
+ * A pet grown by treats, fitted under the place's sky (and a flyer over its ground): `up` and `down` are how far it
+ * reaches above and below (x, y) at its starting size, in the pen's px, and `k` its hat's art px then. A flyer grows
+ * about (x, y) and moves down from the sky or up off the ground as it has to; a walker (`walks`) keeps its feet where
+ * they are. Neither grows more than the room allows, its hat and crown included, nor ever less than it started. Says
+ * its size now (times its starting size, `petGrow` from then on) and where (x, y) goes.
+ */
+export function fitFlyer(y: number, up: number, down: number, k = 1, walks = false): { size: number; y: number } {
+  let size = GROW.size
+  if (size === 1 || !Number.isFinite(GROW.sky) || !Number.isFinite(GROW.ground)) return { size, y }
+  const above = up + onTop() * k
+  const room = walks ? y - GROW.sky : GROW.ground - GROW.sky
+  if ((above + (walks ? 0 : down)) * size > room) size = Math.max(1, room / (above + (walks ? 0 : down)))
+  GROW.size = size
+  if (walks) return { size, y }
+  const top = GROW.sky + above * size
+  const bottom = GROW.ground - down * size
+  return { size, y: Math.max(Math.min(y, bottom), Math.min(top, bottom)) }
+}
 const reversed = new WeakMap<readonly string[], readonly string[]>()
 const upsideDown = (rows: readonly string[]): readonly string[] => {
   let r = reversed.get(rows)
@@ -92,7 +127,11 @@ const upsideDown = (rows: readonly string[]): readonly string[] => {
  * while it flips. Its feet are at (x, y), the picture's (ax, ay).
  */
 export function petArt(g: Pen, rows: readonly string[], pal: Readonly<Record<string, string>>, x: number, y: number, ax: number, ay: number, k = 1, mark = true): void {
-  g.art(upside ? upsideDown(rows) : rows, pal, x, y, ax, ay, false, k)
+  // grown by treats: bigger and smoothed, kept under the sky (the first picture drawn, the pet itself, sets it)
+  if (GROW.size !== 1 && mark) y = fitFlyer(y, ay * k, (rows.length - ay) * k, k, !GROW.flyer).y
+  const grown = GROW.size !== 1
+  k *= GROW.size
+  g.art(upside ? upsideDown(rows) : rows, pal, x, y, ax, ay, false, k, grown)
   if (!mark) return
   const head = HEADS.get(rows)
   if (!head) return
@@ -124,14 +163,28 @@ function setMark(hx: number, hy: number, fx: number, fy: number, k: number, up: 
   PET_MARK.turned = turned
 }
 
+/**
+ * A hat on the marked head: standing on it, or hanging under it upside down. `lift` puts it that many of its own rows
+ * higher (the crown over a hat); `k` is its size in the pet's px. Smoothed when the pet has grown.
+ */
+function onHead(g: Pen, a: { rows: readonly string[]; pal: Readonly<Record<string, string>> }, k: number, lift: number, smooth: boolean): void {
+  const ax = Math.floor(a.rows[0]!.length / 2)
+  g.use('front')
+  if (PET_MARK.upside) g.art(upsideDown(a.rows), a.pal, PET_MARK.hx, PET_MARK.hy + lift, ax, 0, false, k, smooth)
+  else g.art(a.rows, a.pal, PET_MARK.hx, PET_MARK.hy - lift, ax, a.rows.length, false, k, smooth)
+}
+
 /** A hat on the marked head: standing on it, or hanging under it upside down. */
 export function drawPetHat(g: Pen, hat: PetHatKind): void {
   if (!PET_MARK.on) return
-  const a = PET_HAT_ART[hat]
-  const ax = Math.floor(a.rows[0]!.length / 2)
-  g.use('front')
-  if (PET_MARK.upside) g.art(upsideDown(a.rows), a.pal, PET_MARK.hx, PET_MARK.hy, ax, 0, false, PET_MARK.k)
-  else g.art(a.rows, a.pal, PET_MARK.hx, PET_MARK.hy, ax, a.rows.length, false, PET_MARK.k)
+  onHead(g, PET_HAT_ART[hat], PET_MARK.k, 0, GROW.size !== 1)
+}
+
+/** A full pet's crown (pet-growth.ts), on its head, or on top of its hat. Always smoothed. */
+export function drawPetCrown(g: Pen, hat: PetHatKind | undefined): void {
+  if (!PET_MARK.on) return
+  const lift = hat ? PET_HAT_ART[hat].rows.length * PET_MARK.k : 0
+  onHead(g, CROWN_ART, PET_MARK.k * CROWN_K, lift, true)
 }
 
 // ---- tricks and treats ----
@@ -147,6 +200,9 @@ export interface ActPlace {
   hand: Vec
   /** Reduce Motion. */
   still: boolean
+  /** How high a grown flyer may reach and where the ground is, pen coordinates (left out: anywhere). */
+  sky?: number
+  ground?: number
 }
 
 /** What the trick is doing to the pet this frame (one object, filled in again each frame). */
@@ -170,7 +226,8 @@ function poseOf(act: PetAct | null, kind: PetKind, p: ActPlace): void {
   POSE.mouth = false
   if (!act || p.still) return
   const { s } = act
-  const k = p.k
+  // a grown pet's tricks are as big as it is
+  const k = p.k * GROW.size
   const flyer = FLYERS.has(kind)
   if (act.kind === 'flip') {
     const u = clamp01(s / PET_ACT_S.flip)
@@ -202,8 +259,16 @@ function poseOf(act: PetAct | null, kind: PetKind, p: ActPlace): void {
  * Before a pet is drawn: where its trick takes it this frame. `procedural` pets (the dragons, the phoenix) are drawn
  * with shapes rather than a picture, so they loop and fetch but never turn upside down.
  */
-export function beginAct(g: Pen, act: PetAct | null, kind: PetKind, place: ActPlace, procedural = false): void {
+export function beginAct(g: Pen, act: PetAct | null, kind: PetKind, place: ActPlace, procedural = false, fed = 0, hat?: PetHatKind): void {
   PET_MARK.on = false
+  GROW.hatRows = hat ? PET_HAT_ART[hat].rows.length : 0
+  GROW.size = petSize(fed)
+  GROW.full = petFull(fed)
+  GROW.flyer = FLYERS.has(kind)
+  GROW.sky = place.sky ?? -Infinity
+  GROW.ground = place.ground ?? Infinity
+  // grown, it goes behind the rider, so it never covers them
+  g.behind = GROW.size !== 1
   poseOf(act, kind, place)
   g.offX = POSE.dx
   g.offY = POSE.dy
@@ -220,6 +285,15 @@ const BISCUIT = { rows: ['b...b', 'bbbbb', 'b...b'], pal: { b: '#d9a35b' } }
  */
 export function endAct(g: Pen, act: PetAct | null, kind: PetKind, hat: PetHatKind | undefined, place: ActPlace): void {
   if (hat) drawPetHat(g, hat)
+  if (GROW.full) drawPetCrown(g, hat)
+  GROW.size = 1
+  GROW.full = false
+  props(g, act, kind, place)
+  g.behind = false
+}
+
+/** What a trick or a treat brings with it, round the pet `endAct` has just finished. */
+function props(g: Pen, act: PetAct | null, kind: PetKind, place: ActPlace): void {
   const m = PET_MARK
   const k = m.k
   if (act && m.on && POSE.mouth) {
