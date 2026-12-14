@@ -536,12 +536,15 @@ export async function tossFromTray(amount: number, key: string): Promise<void> {
   }
 }
 
-/** The rider's pet as the tray sees it: the one on their avatar card, and its treats (the room's word over the card's). */
-/** Whether the rider's pet rides on their bike (a shop bike's seat or basket, wardrobe/bike-kinds.ts), where a toss can't reach it. */
+/**
+ * Whether the rider's pet rides on their bike (a shop bike's seat or basket, wardrobe/bike-kinds.ts), where a toss can't
+ * reach it; as their avatar card has it, so a bike swapped mid-ride shows at their next card.
+ */
 export function riderPetSeated(s: Pick<WatchViewState, 'riderAvatar'>): boolean {
   return !!s.riderAvatar && petRides(cardLook(s.riderAvatar, '#2456c9'))
 }
 
+/** The rider's pet as the tray sees it: the one on their avatar card, and its treats (the room's word over the card's). */
 export function riderPetNow(s: Pick<WatchViewState, 'riderAvatar' | 'riderPet'>): { pet: string; fed: number } | null {
   const id = s.riderAvatar?.outfit.pet
   const pet = id && id !== 'pet.none' ? id.replace(/^pet\./u, '') : null

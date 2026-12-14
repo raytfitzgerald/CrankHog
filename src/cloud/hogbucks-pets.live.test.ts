@@ -6,6 +6,9 @@
 //   npx supabase@3.4.0 start -x studio,edge-runtime,logflare,vector,supavisor,imgproxy,postgres-meta
 //   npx supabase@3.4.0 db reset
 //   CRANKHOG_LIVE_SUPABASE=1 npx vitest run --no-file-parallelism src/cloud/hogbucks-pets.live.test.ts
+//
+// The checks run in order and build on each other (the dog's two treats, the crab at 49…): run the whole file, never
+// one test on its own with -t.
 import { execFileSync } from 'node:child_process'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { CloudApi, type CloudConfig } from './api'
@@ -147,15 +150,26 @@ describe.skipIf(!LIVE)('pets that grow with treats, against a local Supabase', (
     const b0 = await balance('rider')
     const both = await Promise.allSettled([hb('rider').feedPet('pigeon', key('race1')), hb('rider').feedPet('pigeon', key('race2'))])
     expect(both.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+    expect(String((both.find((r) => r.status === 'rejected') as PromiseRejectedResult).reason)).toMatch(/Can.t eat another bite/)
     expect(fed('rider', 'pigeon')).toBe(50)
     // the one treat in hand went; nothing more was bought
     expect([treats('rider'), await balance('rider')]).toEqual([t0 - 1, b0])
   })
 
+  it('ends two treats at once at 49 with none in hand on one 50 and one buy', async () => {
+    expect(treats('rider')).toBe(0)
+    setFed('rider', 'ghost', 49)
+    const [b0, n0] = [await balance('rider'), buys('rider')]
+    const both = await Promise.allSettled([hb('rider').feedPet('ghost', key('buyrace1')), hb('rider').feedPet('ghost', key('buyrace2'))])
+    expect(both.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+    expect(String((both.find((r) => r.status === 'rejected') as PromiseRejectedResult).reason)).toMatch(/Can.t eat another bite/)
+    expect([fed('rider', 'ghost'), buys('rider'), await balance('rider'), treats('rider')]).toEqual([50, n0 + 1, b0 - 50, 0])
+  })
+
   it('leaves the count alone when buying the treat is refused, and keeps each pet’s own', async () => {
     await expect(hb('poor').feedPet('dog', key('poor'))).rejects.toThrow(/to go/)
     expect(fed('poor', 'dog')).toBe(0)
-    expect([fed('rider', 'dog'), fed('rider', 'crab'), fed('rider', 'pigeon'), fed('rider', 'goose')]).toEqual([2, 50, 50, 0])
+    expect([fed('rider', 'dog'), fed('rider', 'crab'), fed('rider', 'pigeon'), fed('rider', 'ghost'), fed('rider', 'goose')]).toEqual([2, 50, 50, 50, 0])
   })
 
   it('puts a pet on a diet once per tap, never below 0, with nothing given back', async () => {
@@ -171,7 +185,7 @@ describe.skipIf(!LIVE)('pets that grow with treats, against a local Supabase', (
   })
 
   it('sends the counts with the piggy bank, only the pets with some', async () => {
-    expect((await hb('rider').me(false))!.petFed).toEqual({ dog: 2, crab: 49, pigeon: 50 })
+    expect((await hb('rider').me(false))!.petFed).toEqual({ dog: 2, crab: 49, pigeon: 50, ghost: 50 })
     const poor = (await hb('poor').me(false))!
     expect(poor.petFed).toEqual({})
     expect(poor.balance).toBe(0)
@@ -201,6 +215,9 @@ describe.skipIf(!LIVE)('pets that grow with treats, against a local Supabase', (
     await expect(hb('watcher').tossTreat(uid.rider, 50, key('nopet'))).rejects.toThrow(/don.t have a pet/)
     wearing('rider', 'pet.none')
     await expect(hb('watcher').tossTreat(uid.rider, 50, key('none'))).rejects.toThrow(/don.t have a pet/)
+    // a pet this version doesn't know, or anything else on the card, is no pet
+    wearing('rider', 'pet.robot')
+    await expect(hb('watcher').tossTreat(uid.rider, 50, key('robot'))).rejects.toThrow(/don.t have a pet/)
     wearing('rider', 'pet.pigeon')
     await expect(hb('watcher').tossTreat(uid.rider, 50, key('full'))).rejects.toThrow(/can.t eat another bite/)
     wearing('rider', 'pet.goose')
@@ -211,6 +228,12 @@ describe.skipIf(!LIVE)('pets that grow with treats, against a local Supabase', (
     await hb('watcher').tossTreat(uid.rider, 50, key('first'))
     await expect(hb('watcher').tossTreat(uid.rider, 50, key('fast'))).rejects.toThrow(/Slow down/)
     pace()
+    // 300 sends a day, tosses and the tray's sends together
+    sql(
+      `insert into public.hogbucks_ledger (user_id, kind, amount, ref, detail, at) select '${uid.watcher}', 'send', 0, 'send:cap-${run}-' || i, '{"item":"prank-cowbell"}'::jsonb, now() - interval '1 hour' from generate_series(1, 299) i`,
+    )
+    await expect(hb('watcher').tossTreat(uid.rider, 50, key('cap'))).rejects.toThrow(/a lot of sending/)
+    sql(`delete from public.hogbucks_ledger where user_id = '${uid.watcher}' and ref like 'send:cap-${run}-%'`)
     sql(`update public.hogbucks_wallets set owed = 10 where user_id = '${uid.watcher}'`)
     await expect(hb('watcher').tossTreat(uid.rider, 50, key('owed'))).rejects.toThrow(/You owe 10/)
     sql(`update public.hogbucks_wallets set owed = 0 where user_id = '${uid.watcher}'`)
@@ -229,25 +252,38 @@ describe.skipIf(!LIVE)('pets that grow with treats, against a local Supabase', (
     expect(t).toMatchObject({ pet: 'goose', fed: g0 + 1, amount: 50 })
     expect([await balance('watcher'), await balance('rider'), fed('rider', 'goose')]).toEqual([w0 - 50, r0, g0 + 1])
     expect(sql(`select count(*) from realtime.messages where event = 'treat' and topic like 'watch:${uid.rider}:%:stands' and payload ->> 'id' = '${t.id}'`)).toBe('1')
-    // a retried tap: said again with the count now, even once the ride's over
+    // a retried tap: said again, with the count the toss left, even once the watcher's out of the room (re-keyed behind
+    // them) and the ride's over, and nothing more charged
+    setFed('rider', 'goose', 9)
+    await api.rider.watch.setRoom(true, true)
     await api.rider.community.setRiding(false)
     expect(await hb('watcher').tossTreat(uid.rider, 50, k)).toMatchObject({ id: t.id, pet: 'goose', fed: g0 + 1, again: true })
     expect(await balance('watcher')).toBe(w0 - 50)
+    setFed('rider', 'goose', g0 + 1)
+    // back in the room
+    await hb('rider').watchMode('anytime')
+    await hb('rider').watchTreats()
     await api.rider.community.setRiding(true)
-    // a gift's key is no toss
+    await api.watcher.watch.join(uid.rider)
+    // a prank's key is no toss
     pace()
-    const g = key('giftkey')
-    await hb('watcher').send(uid.rider, 'gift-bottle', 10, g).catch(() => undefined)
-    if (sql(`select count(*) from public.hogbucks_ledger where user_id = '${uid.watcher}' and ref = 'send:${g}'`) === '1')
-      await expect(hb('watcher').tossTreat(uid.rider, 50, g)).rejects.toThrow(/Not a treat/)
+    const g = key('prankkey')
+    await hb('watcher').send(uid.rider, 'prank-cowbell', 5, g)
+    pace()
+    await expect(hb('watcher').tossTreat(uid.rider, 50, g)).rejects.toThrow(/Not a treat/)
+    expect(fed('rider', 'goose')).toBe(g0 + 1)
   })
 
-  it('ends a toss racing the rider’s own treat at 49 on one 50', async () => {
+  it('ends a toss racing the rider’s own treat at 49 on one 50, charged once', async () => {
     pace()
     setFed('rider', 'goose', 49)
-    const both = await Promise.allSettled([hb('watcher').tossTreat(uid.rider, 50, key('race-toss')), hb('rider').feedPet('goose', key('race-feed'))])
-    expect(both.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+    const [w0, r0, n0, t0] = [await balance('watcher'), await balance('rider'), buys('rider'), treats('rider')]
+    const [toss, feed] = await Promise.allSettled([hb('watcher').tossTreat(uid.rider, 50, key('race-toss')), hb('rider').feedPet('goose', key('race-feed'))])
+    expect([toss, feed].filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+    expect(String(([toss, feed].find((r) => r.status === 'rejected') as PromiseRejectedResult).reason)).toMatch(/an.t eat another bite/)
     expect(fed('rider', 'goose')).toBe(50)
+    if (toss.status === 'fulfilled') expect([await balance('watcher'), await balance('rider'), buys('rider'), treats('rider')]).toEqual([w0 - 50, r0, n0, t0])
+    else expect([await balance('watcher'), await balance('rider'), buys('rider')]).toEqual([w0, r0 - 50, n0 + 1])
   })
 
   it('lets no app read or write the counts, call the helpers, or set the room’s treats itself', () => {

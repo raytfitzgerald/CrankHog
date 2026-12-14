@@ -10,7 +10,7 @@ import { petSize, type PetLook } from '../wardrobe'
 import { alpha, blue, green, pack, red } from '../pixel-road/color'
 import { bez, layOver, Pen, type Vec } from '../pixel-road/extras/pen'
 import { ART, C, CROC, DRAGON, ELDER, SHARK, dragon, tinyText, wing } from '../pixel-road/extras/shared'
-import { beginAct, endAct, fitFlyer, markDragon, markPhoenix, petArt, petGrow, petWordY, type ActPlace, type PetAct } from '../pixel-road/extras/pet-acts'
+import { beginAct, endAct, fitFlyer, fitPicture, markDragon, markPhoenix, petArt, petGrow, petWordY, type ActPlace, type PetAct } from '../pixel-road/extras/pet-acts'
 import type { Art } from './art'
 
 type PetId = Exclude<PetLook['kind'], 'none'>
@@ -125,6 +125,8 @@ const DRAW: Record<PetId, (g: Pen, x: number, y: number, t: number, o: DrawOpts)
   },
   drake: (g, x, y, t, o) => dragonAt(g, x, y + Math.round(Math.sin(t * 0.3) * 1.5), o.s ?? 0.5, DRAGON, t, { speed: 0.9 }),
   geese(g, x, y, t, o) {
+    // fitted first, so the two behind the lead are spaced for the size it's drawn at
+    fitPicture(ART.goose[0]!, y, 10, o.k)
     if (o.gang) {
       const far = o.gang
       far.pen.use('back')
@@ -291,7 +293,7 @@ function penFor(key: string, w: number, h: number): Pen {
 
 /** Lays a pet's layers over a picture: in front of everything there. */
 export function layPet(art: Art, pen: Pen): void {
-  for (const l of ['back', 'front', 'backfx', 'fx'] as const) layOver(art.px, art.w, art.h, pen, l, 0, 0)
+  for (const l of ['pet', 'petfx', 'back', 'front', 'backfx', 'fx'] as const) layOver(art.px, art.w, art.h, pen, l, 0, 0)
 }
 
 /**
@@ -299,13 +301,13 @@ export function layPet(art: Art, pen: Pen): void {
  * keeping its glows see-through there rather than blending them with nothing.
  */
 export function layPetBehind(art: Art, pen: Pen): void {
-  const { back, front, backfx, fx } = pen.layers
+  const { back, front, backfx, fx, pet, petfx } = pen.layers
   for (let y = 0; y < Math.min(art.h, pen.h); y++)
     for (let x = 0; x < Math.min(art.w, pen.w); x++) {
       const i = y * art.w + x
       if (alpha(art.px[i]!)) continue
       const j = y * pen.w + x
-      const v = front[j] || back[j] || fx[j] || backfx[j] || 0
+      const v = front[j] || back[j] || pet[j] || fx[j] || backfx[j] || petfx[j] || 0
       if (v) art.px[i] = v
     }
 }

@@ -109,5 +109,9 @@ describe('the database’s treats', () => {
     // a retried tap is answered before the room is asked about, as hogbucks_send does, and only for a toss
     expect(toss.indexOf('hogbucks_tossed(me, done)')).toBeLessThan(toss.indexOf('watch_guest(p_rider)'))
     expect(fn('hogbucks_tossed')).toMatch(/'pet-treat'/)
+    // and answers with the count the toss left, kept on its row, never the count now
+    expect(fn('hogbucks_tossed')).toMatch(/p_done\.detail ->> 'fed'/)
+    expect(fn('hogbucks_tossed')).not.toMatch(/hogbucks_pet_count/)
+    expect(toss).toMatch(/'fed', n, 'amount', cost/)
   })
 })

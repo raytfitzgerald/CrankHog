@@ -14,10 +14,14 @@ import { alpha, blue, green, hex, pack, red, type Pixel } from '../color'
 import { BRAND } from '../palettes'
 import { doubled, doublingsFor } from './smooth'
 
-export type Layer = 'back' | 'backfx' | 'front' | 'fx'
-export const LAYERS: readonly Layer[] = ['back', 'backfx', 'front', 'fx']
+/**
+ * `pet` and `petfx` hold a pet grown by treats, drawn behind the rider (`behind`) on layers of its own, so what's cleared
+ * of it where other riders are (frame.ts) never touches the rider's own cape or wings.
+ */
+export type Layer = 'back' | 'backfx' | 'front' | 'fx' | 'pet' | 'petfx'
+export const LAYERS: readonly Layer[] = ['pet', 'petfx', 'back', 'backfx', 'front', 'fx']
 /** Solid layers, outlined in Night. */
-const OUTLINED: readonly Layer[] = ['back', 'front']
+const OUTLINED: readonly Layer[] = ['pet', 'back', 'front']
 
 export type Vec = readonly [number, number]
 /** A colour: #rrggbb, #rrggbbaa, or a packed pixel. */
@@ -85,8 +89,9 @@ export class Pen {
   offY = 0
   turned = false
   /**
-   * Everything drawn goes behind the rider (`front` onto `back`, `fx` onto `backfx`): a pet grown by treats, which would
-   * otherwise cover them. Set round the pet only; `reset` puts it back.
+   * Everything drawn goes behind the rider, onto the pet's own layers (`back` and `front` onto `pet`, in the order drawn,
+   * `backfx` and `fx` onto `petfx`): a pet grown by treats, which would otherwise cover them. Set round the pet only;
+   * `reset` puts it back.
    */
   behind = false
   /** Every colour drawn, for the tests (null when nobody's asking). */
@@ -98,8 +103,9 @@ export class Pen {
     this.h = extent.y1 - extent.y0
     this.ox = -extent.x0
     this.oy = -extent.y0
-    this.layers = { back: new Uint32Array(this.w * this.h), backfx: new Uint32Array(this.w * this.h), front: new Uint32Array(this.w * this.h), fx: new Uint32Array(this.w * this.h) }
-    this.drawn = { back: empty(), backfx: empty(), front: empty(), fx: empty() }
+    const n = this.w * this.h
+    this.layers = { back: new Uint32Array(n), backfx: new Uint32Array(n), front: new Uint32Array(n), fx: new Uint32Array(n), pet: new Uint32Array(n), petfx: new Uint32Array(n) }
+    this.drawn = { back: empty(), backfx: empty(), front: empty(), fx: empty(), pet: empty(), petfx: empty() }
     this.cur = this.layers.front
     this.box = this.drawn.front
   }
@@ -124,7 +130,7 @@ export class Pen {
   }
 
   use(l: Layer): this {
-    if (this.behind) l = l === 'front' ? 'back' : l === 'fx' ? 'backfx' : l
+    if (this.behind) l = l === 'front' || l === 'back' ? 'pet' : l === 'fx' || l === 'backfx' ? 'petfx' : l
     this.cur = this.layers[l]
     this.box = this.drawn[l]
     return this

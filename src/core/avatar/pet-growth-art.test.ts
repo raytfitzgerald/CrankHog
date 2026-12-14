@@ -11,15 +11,15 @@ import { petLayers } from './pets'
 // Pets grown by treats (core/wardrobe/pet-growth.ts), as the avatar and the Pixel Road draw them.
 const STAND: Pose = { lift: 0, breath: 0, sway: 0, look: 0, lookDown: false, eyes: 'open', mouth: 'smile', armL: 'rest', armR: 'down', turn: 1, slump: false, swing: 0, spin: 0 }
 const look = (pet: string, fed: number, hat = false): Look => withPetFed(withPetHat(resolveLook({ pet: `pet.${pet}` }, '#2456c9'), hat ? 'top' : null), fed)
-const solid = (pen: Pen): number => (['back', 'front'] as const).reduce((n, l) => n + pen.layers[l].reduce((m, p) => m + (p >>> 24 === 255 ? 1 : 0), 0), 0)
+const solid = (pen: Pen): number => (['pet', 'back', 'front'] as const).reduce((n, l) => n + pen.layers[l].reduce((m, p) => m + (p >>> 24 === 255 ? 1 : 0), 0), 0)
 /** The top row anything solid is drawn on, in the pen. */
 function topRow(pen: Pen): number {
   let top = Infinity
-  for (const l of ['back', 'front'] as const) if (pen.drawn[l].x1 >= pen.drawn[l].x0) top = Math.min(top, pen.drawn[l].y0)
+  for (const l of ['pet', 'back', 'front'] as const) if (pen.drawn[l].x1 >= pen.drawn[l].x0) top = Math.min(top, pen.drawn[l].y0)
   return top
 }
 const CROWN_SHADE = hex('#b8862b') >>> 0
-const has = (pen: Pen, c: number): boolean => (['back', 'front'] as const).some((l) => pen.layers[l].some((p) => p >>> 0 === c))
+const has = (pen: Pen, c: number): boolean => (['pet', 'back', 'front'] as const).some((l) => pen.layers[l].some((p) => p >>> 0 === c))
 
 describe('pets grown by treats', () => {
   it('are drawn just as before with none', () => {
@@ -41,8 +41,8 @@ describe('pets grown by treats', () => {
   it('go behind the rider, never over them', () => {
     for (const pet of PET_KINDS) {
       const pen = petLayers(look(pet, 30).pet, 'avatar', 3, 120, 120)!.pen
-      expect(pen.drawn.front.x1 < pen.drawn.front.x0, pet).toBe(true)
-      expect(pen.drawn.fx.x1 < pen.drawn.fx.x0, pet).toBe(true)
+      // on layers of their own, never the rider's front or back ones
+      for (const l of ['front', 'fx', 'back', 'backfx'] as const) expect(pen.drawn[l].x1 < pen.drawn[l].x0, `${pet} ${l}`).toBe(true)
     }
   })
 

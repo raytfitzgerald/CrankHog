@@ -165,13 +165,21 @@ const upsideDown = (rows: readonly string[]): readonly string[] => {
  * Draws a pixel-art pet (or one of its followers, `mark` false) and marks where its head is, upside down in its own box
  * while it flips. Its feet are at (x, y), the picture's (ax, ay).
  */
+/**
+ * A grown pet's size fitted under the place's sky from one of its pictures (`rows`, anchored at `ay`, `k` px each), once
+ * per pet: the first picture drawn does it, or a drawer that spaces several by the pet's size asks first. Says where
+ * that picture goes up or down.
+ */
+export function fitPicture(rows: readonly string[], y: number, ay: number, k = 1): number {
+  if (GROW.size === 1 || GROW.fitted) return y
+  GROW.fitted = true
+  return fitFlyer(y, ay * k, (rows.length - ay) * k, k, !GROW.flyer).y
+}
+
 export function petArt(g: Pen, rows: readonly string[], pal: Readonly<Record<string, string>>, x: number, y: number, ax: number, ay: number, k = 1, mark = true): void {
   // grown by treats: bigger and smoothed, kept under the sky; the first picture drawn sets it for the rest, whichever
-  // it is (the goose gang's other two come before the lead beside the avatar)
-  if (GROW.size !== 1 && !GROW.fitted) {
-    y = fitFlyer(y, ay * k, (rows.length - ay) * k, k, !GROW.flyer).y
-    GROW.fitted = true
-  }
+  // it is
+  y = fitPicture(rows, y, ay, k)
   const grown = GROW.size !== 1
   k *= GROW.size
   g.art(upside ? upsideDown(rows) : rows, pal, x, y, ax, ay, false, k, grown)

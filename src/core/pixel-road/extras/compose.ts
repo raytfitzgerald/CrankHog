@@ -159,6 +159,9 @@ function skullJaw(pen: Pen, m: Moment): void {
 
 /** The layers that go behind the rider, laid over a frame with the rider's wheels touching at (X, Y). */
 export function layBehind(r: Raster, pen: Pen, X: number, Y: number): void {
+  // a pet grown by treats furthest back, behind the rider's own cape and wings
+  layOver(r.px, r.w, r.h, pen, 'pet', X, Y)
+  layOver(r.px, r.w, r.h, pen, 'petfx', X, Y)
   layOver(r.px, r.w, r.h, pen, 'back', X, Y)
   layOver(r.px, r.w, r.h, pen, 'backfx', X, Y)
 }

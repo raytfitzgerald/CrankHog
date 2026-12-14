@@ -158,7 +158,7 @@ function drawBannerPets(art: Art, looks: readonly Look[], ms: number, still: boo
 
 /** Lays a pet's layers over the banner, mirrored about `cx` when it faces left (the pictures face right). */
 function layMirrored(art: Art, pen: Pen, cx: number, mirror: boolean): void {
-  for (const l of ['back', 'front', 'backfx', 'fx'] as const) {
+  for (const l of ['pet', 'petfx', 'back', 'front', 'backfx', 'fx'] as const) {
     const b = pen.drawn[l]
     if (b.x1 < b.x0) continue
     const src = pen.layers[l]

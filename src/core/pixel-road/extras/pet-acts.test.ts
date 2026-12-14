@@ -21,7 +21,7 @@ function roadInks(l: Look, m: Moment): Set<number> {
   drawExtras(pen, l, { standing: false, tilt: 0, bob: 0 }, m)
   return pen.inks
 }
-const layersOf = (pen: Pen) => [pen.layers.back, pen.layers.front, pen.layers.backfx, pen.layers.fx].map((l) => l.join()).join('|')
+const layersOf = (pen: Pen) => [pen.layers.pet, pen.layers.petfx, pen.layers.back, pen.layers.front, pen.layers.backfx, pen.layers.fx].map((l) => l.join()).join('|')
 const hatInks = (hat: PetHatKind) => Object.values(PET_HAT_ART[hat].pal).map((c) => hex(c) & 0xffffff)
 
 describe('pet hats', () => {
@@ -156,7 +156,7 @@ describe('a treat tossed by a friend watching', () => {
     let x0 = Infinity
     let x1 = -Infinity
     let y0 = Infinity
-    for (const b of [pen.drawn.back, pen.drawn.front])
+    for (const b of [pen.drawn.pet, pen.drawn.back, pen.drawn.front])
       if (b.x1 >= b.x0) {
         x0 = Math.min(x0, b.x0)
         x1 = Math.max(x1, b.x1)
@@ -219,7 +219,7 @@ describe('tricks on a grown pet', () => {
           for (let s = 0; s < PET_ACT_S[kind]; s += 0.1) {
             // (at a tick with no HONK: core/avatar/pets.ts puts that word up itself)
             const l = petLayers(full.pet, 'avatar', 10, AVATAR_W, AVATAR_H, { kind, s })!
-            const y = Math.min(top(l.pen.layers.back, l.pen.w), top(l.pen.layers.front, l.pen.w))
+            const y = Math.min(top(l.pen.layers.pet, l.pen.w), top(l.pen.layers.back, l.pen.w), top(l.pen.layers.front, l.pen.w))
             expect(y, `${pet} ${hat ?? 'no hat'} ${kind} ${s.toFixed(1)}`).toBeGreaterThanOrEqual(13)
           }
       }

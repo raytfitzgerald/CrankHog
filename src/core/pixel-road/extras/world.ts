@@ -324,12 +324,12 @@ export const PETS: Readonly<Record<Exclude<PetKind, 'none'>, Draw>> = {
   geese(g, m) {
     const p = pace(m)
     g.use('front')
-    // the lead goose wears the hat
-    const G = petGrow()
+    // the lead goose wears the hat, and is drawn first: the two behind are spaced for the size it fitted to
     ;[0, 1, 2].forEach((i) => {
-      const x = -34 - 18 * i * G
+      const x = -34 - 18 * i * petGrow()
       petArt(g, ART.goose[(Math.floor(p / 2) + i) % 2]!, GOOSE, x, floor(g, x), 7, 10, 1, i === 0)
     })
+    const G = petGrow()
     if (easing(m) && !m.still && m.t % 12 < 6) tinyText(g, 'HONK', -34 - 12 * G, floor(g, -34 - 18 * G) - 16 - 10 * G, C.white)
   },
   dragon(g, m) {

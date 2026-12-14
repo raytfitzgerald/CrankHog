@@ -196,7 +196,10 @@ begin
   update public.profiles set watch_treats = left(md5(watch_key), 16) where user_id = me and watch_key is not null;
 end $$;
 
-/** What a toss already made said (its send row, `p_done`): the rider's pet and its count now, from the row; refused for a send that was no toss. */
+/**
+ * What a toss already made said (its send row, `p_done`): the rider's pet and its count as the toss left it, both from
+ * the row, never the count now (a watcher blocked since can't read it); refused for a send that was no toss.
+ */
 create or replace function public.hogbucks_tossed(p_me uuid, p_done public.hogbucks_ledger) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 begin
@@ -204,7 +207,7 @@ begin
     raise exception 'Not a treat.' using errcode = '22023';
   end if;
   return jsonb_build_object('id', p_done.detail ->> 'id', 'pet', p_done.detail ->> 'pet', 'amount', -p_done.amount,
-    'fed', public.hogbucks_pet_count((p_done.detail ->> 'rider')::uuid, p_done.detail ->> 'pet'),
+    'fed', coalesce((p_done.detail ->> 'fed')::integer, 0),
     'balance', public.hogbucks_balance(p_me), 'again', true);
 end $$;
 
@@ -303,11 +306,12 @@ begin
     raise exception '% to go.', to_char(cost - bal, 'FM999,999,999') using errcode = '22023';
   end if;
 
-  insert into public.hogbucks_ledger (user_id, kind, amount, ref, detail)
-    values (me, 'send', -cost, 'send:' || p_key, jsonb_build_object('id', sid, 'item', 'pet-treat', 'rider', p_rider, 'pet', pet_kind, 'amount', cost, 'room', room));
   insert into public.hogbucks_pet_fed (user_id, pet, fed, at) values (p_rider, pet_kind, 1, now())
     on conflict (user_id, pet) do update set fed = least(50, public.hogbucks_pet_fed.fed + 1), at = now()
     returning fed into n;
+  -- the count this toss left it at goes with the send, for a retried tap's answer
+  insert into public.hogbucks_ledger (user_id, kind, amount, ref, detail)
+    values (me, 'send', -cost, 'send:' || p_key, jsonb_build_object('id', sid, 'item', 'pet-treat', 'rider', p_rider, 'pet', pet_kind, 'fed', n, 'amount', cost, 'room', room));
 
   perform realtime.send(jsonb_build_object('id', sid, 'from', me, 'pet', pet_kind, 'fed', n),
     'treat', public.watch_topic(p_rider) || ':stands', true);
