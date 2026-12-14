@@ -11,6 +11,7 @@ import { ReportBugDialog, ReportBugLink } from '../features/support/ReportBugDia
 import { BikeFundLink } from '../features/support/BikeFund'
 import { AccountLink } from '../features/account/AccountButton'
 import { TermsPrompt } from '../features/community/TermsPrompt'
+import { AiConsentPrompt } from '../features/settings/AiConsentPrompt'
 import { UpdateReadyLink } from '../features/updates/UpdatesField'
 import { CommunityUpdateGate } from '../features/updates/UpdateGate'
 import { WhatsNewDialog } from '../features/whats-new/WhatsNewDialog'
@@ -89,6 +90,8 @@ export function AppShell() {
       <ReportBugDialog />
       <WhatsNewDialog />
       <TermsPrompt />
+      {/* the web and iPhone apps ask before anything goes to the rider's AI provider; the Mac app calls it itself */}
+      {__CRANKHOG_WEB__ && <AiConsentPrompt />}
       {/* last, so it's on top: the other launch questions belong to whichever profile opens */}
       <WhoIsRiding />
       <WardrobeSync />

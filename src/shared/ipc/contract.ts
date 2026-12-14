@@ -164,6 +164,8 @@ const AiStatusSchema = z.object({
   keys: z.object({ anthropic: z.boolean(), openai: z.boolean(), grok: z.boolean() }),
   ollamaHost: z.string().optional(),
   breakerOpen: z.boolean(),
+  /** The web and iPhone apps' calls through the account today (UTC), and the day's allowance (supabase/functions/ai). */
+  daily: z.object({ used: z.number(), cap: z.number() }).optional(),
 })
 const AiResultSchema = z.object({ ok: z.boolean(), text: z.string().optional(), model: z.string().optional(), error: z.string().optional(), code: z.string().optional() })
 

@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from '@tanstack/react-router'
 import { CheckCircle2, Loader2 } from 'lucide-react'
-import type { InvokeRes } from '@shared/ipc/contract'
+import { PROVIDER_NAME } from '@core/ai/purposes'
+import type { InvokeReq, InvokeRes } from '@shared/ipc/contract'
+import { setAiConsent, useAiConsent } from '../../ai/cloud-consent'
+import { useCloud } from '../../cloud/runtime'
+import { aiConsentFor } from '../../platform/ai-consent'
 import { bridge } from '../../platform/bridge'
 import { Button } from '../../ui/Button'
 import { Field, Input, Section, Select } from '../../ui/form'
@@ -21,13 +26,29 @@ const PROVIDERS: { id: Provider | 'off'; name: string; blurb: string }[] = [
   { id: 'ollama', name: 'Ollama (local)', blurb: 'Free and private: runs on your Mac. Install from ollama.com.' },
 ]
 
+/**
+ * The web and iPhone apps reach the provider through the rider's CrankHog account (platform/web-ai.ts): the key is
+ * sent there once and kept, Ollama (which runs on a Mac) isn't offered, and nothing goes until the rider allows it.
+ */
+const WEB = __CRANKHOG_WEB__
+
+const DESCRIPTION =
+  'Optional. Used for post-ride debriefs, plain-English workout creation, the coach chat and tailored roasts. Only what you keep in CrankHog is ever sent, never Strava data. The coach chat sees all of it: rides, other sports, plans and the calendar.'
+
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
 export function AiSection() {
+  const navigate = useNavigate()
+  const cloud = useCloud((s) => s.status)
+  const signedIn = cloud.available && cloud.signedIn
   const [status, setStatus] = useState<InvokeRes<'ai.status'> | null>(null)
   const [key, setKey] = useState('')
   const [modelList, setModelList] = useState<{ provider: Provider; models: string[]; error: string | null } | null>(null)
   const [host, setHost] = useState('')
   const [test, setTest] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
+  // read again when the rider signs in or out: on the web and iPhone the choice and keys are the account's
   useEffect(() => {
     let live = true
     void bridge()
@@ -36,11 +57,13 @@ export function AiSection() {
     return () => {
       live = false
     }
-  }, [])
+  }, [signedIn])
 
   const provider = status?.provider ?? null
   const configured = !!status?.configured
   const keySaved = provider !== null && provider !== 'ollama' && !!status?.keys[provider]
+  const keyed = provider && provider !== 'ollama' ? provider : null
+  const allowed = useAiConsent(WEB ? keyed : null)
 
   // The model list is fetched live from the provider whenever it (or its key) changes.
   useEffect(() => {
@@ -58,14 +81,24 @@ export function AiSection() {
   const modelsError = current?.error ?? null
   const loadingModels = !!provider && configured && !current
 
+  const configure = async (patch: InvokeReq<'ai.configure'>) => {
+    setError(null)
+    try {
+      setStatus(await bridge().invoke('ai.configure', patch))
+      return true
+    } catch (e) {
+      setError(message(e))
+      return false
+    }
+  }
+
   const choose = async (id: Provider | 'off') => {
-    setStatus(await bridge().invoke('ai.configure', { provider: id === 'off' ? null : id }))
+    await configure({ provider: id === 'off' ? null : id })
     setTest(null)
   }
 
   const saveKey = async () => {
-    setStatus(await bridge().invoke('ai.configure', { apiKey: key.trim() }))
-    setKey('')
+    if (await configure({ apiKey: key.trim() })) setKey('')
   }
 
   const runTest = async () => {
@@ -74,11 +107,34 @@ export function AiSection() {
     setTest(r.ok ? `✓ ${r.model}: ${r.text}` : `✗ ${r.error}`)
   }
 
+  if (WEB && !signedIn) {
+    return (
+      <Section title="AI provider" description={DESCRIPTION}>
+        <Field
+          label="Your CrankHog account"
+          hint={
+            cloud.available
+              ? 'Here, your API key is kept in your CrankHog account, never on this device, so AI needs you signed in. A key you saved in the Mac app works here too.'
+              : 'This build has no CrankHog account to keep a key in. Use the Mac app for AI.'
+          }
+        >
+          {cloud.available && (
+            <div className="pt-1">
+              <Button size="sm" onClick={() => void navigate({ to: '/settings', search: { tab: 'account' } })} data-testid="ai-sign-in">
+                Sign in to CrankHog first
+              </Button>
+            </div>
+          )}
+        </Field>
+      </Section>
+    )
+  }
+
   return (
-    <Section title="AI provider" description="Optional. Used for post-ride debriefs, plain-English workout creation, the coach chat and tailored roasts. Only what you keep in CrankHog is ever sent, never Strava data. The coach chat sees all of it: rides, other sports, plans and the calendar.">
+    <Section title="AI provider" description={DESCRIPTION}>
       <Field label="Provider">
         <div className="grid grid-cols-2 gap-2">
-          {PROVIDERS.map((p) => (
+          {PROVIDERS.filter((p) => !WEB || p.id !== 'ollama').map((p) => (
             <button
               key={p.id}
               type="button"
@@ -90,13 +146,25 @@ export function AiSection() {
             </button>
           ))}
         </div>
+        {WEB && provider === 'ollama' && (
+          <div className="mt-2 text-xs text-ink-dim" data-testid="ai-ollama-here">
+            Your Mac uses Ollama, which runs only there. Pick another provider to use AI here; your Mac will use it too.
+          </div>
+        )}
       </Field>
 
       {provider && KEYED[provider] && (
-        <Field label="API key" hint="Encrypted with your Keychain and only used from the main process.">
+        <Field
+          label="API key"
+          hint={
+            WEB
+              ? `Kept encrypted in your CrankHog account and used only by CrankHog’s server to call ${PROVIDER_NAME[provider]}. It never comes back to this device; the Mac app signed in to your account gets it too.`
+              : 'Encrypted with your Keychain and only used from the main process.'
+          }
+        >
           <div className="flex items-center gap-2">
-            <Input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder={keySaved ? '•••••• (saved)' : KEYED[provider]!.placeholder} className="max-w-md" />
-            <Button size="sm" disabled={key.trim().length < 8} onClick={() => void saveKey()}>
+            <Input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder={keySaved ? '•••••• (saved)' : KEYED[provider]!.placeholder} className="max-w-md" data-testid="ai-key" />
+            <Button size="sm" disabled={key.trim().length < 8} onClick={() => void saveKey()} data-testid="ai-key-save">
               Save
             </Button>
             {keySaved && <CheckCircle2 className="size-4 text-good" />}
@@ -105,21 +173,41 @@ export function AiSection() {
         </Field>
       )}
 
-      {provider === 'ollama' && (
+      {!WEB && provider === 'ollama' && (
         <Field label="Ollama host" hint="Where Ollama is listening. The default works if it runs on this Mac.">
           <div className="flex items-center gap-2">
             <Input value={host} onChange={(e) => setHost(e.target.value)} placeholder={status?.ollamaHost ?? 'http://127.0.0.1:11434'} className="max-w-sm" />
-            <Button size="sm" disabled={!host} onClick={() => void bridge().invoke('ai.configure', { ollamaHost: host }).then(setStatus)}>
+            <Button size="sm" disabled={!host} onClick={() => void configure({ ollamaHost: host })}>
               Save
             </Button>
           </div>
         </Field>
       )}
 
+      {WEB && keyed && configured && (
+        <Field label="Sending your data" hint={`What the AI needs goes to ${PROVIDER_NAME[keyed]}, with your own key: rides, other workouts, plans, the calendar and your profile’s numbers, never your name or anything from Strava.`}>
+          {allowed ? (
+            <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="ai-consent-allowed">
+              <span>You allowed CrankHog to send your training data to {PROVIDER_NAME[keyed]}.</span>
+              <Button size="sm" variant="ghost" onClick={() => void setAiConsent(keyed, false)} data-testid="ai-consent-withdraw">
+                Take it back
+              </Button>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="ai-consent-not-yet">
+              <span className="text-ink-dim">Nothing goes to {PROVIDER_NAME[keyed]} until you allow it. CrankHog asks the first time you use AI.</span>
+              <Button size="sm" onClick={() => void aiConsentFor(keyed)} data-testid="ai-consent-review">
+                Review and allow
+              </Button>
+            </div>
+          )}
+        </Field>
+      )}
+
       {provider && status?.configured && (
         <Field label="Model">
           <div className="flex items-center gap-2">
-            <Select value={status.model ?? ''} onChange={(e) => void bridge().invoke('ai.configure', { model: e.target.value }).then(setStatus)}>
+            <Select value={status.model ?? ''} onChange={(e) => void configure({ model: e.target.value })}>
               {status.model && !models.includes(status.model) && <option value={status.model}>{status.model}</option>}
               {!status.model && <option value="">Choose a model…</option>}
               {models.map((m) => (
@@ -136,7 +224,18 @@ export function AiSection() {
           {modelsError && <div className="mt-2 text-xs text-bad">{modelsError}</div>}
           {test && <div className="mt-2 text-xs text-ink-dim">{test}</div>}
           {status.breakerOpen && <div className="mt-2 text-xs text-warn">Paused after repeated errors; retrying in a few minutes.</div>}
+          {status.daily && (
+            <div className="mt-2 text-xs text-ink-faint" data-testid="ai-daily">
+              {status.daily.used} of {status.daily.cap} AI requests used today, from the web and iPhone apps.
+            </div>
+          )}
         </Field>
+      )}
+
+      {error && (
+        <div className="text-sm text-bad" role="alert">
+          {error}
+        </div>
       )}
     </Section>
   )

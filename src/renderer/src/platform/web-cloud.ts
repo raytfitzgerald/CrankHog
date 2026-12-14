@@ -10,6 +10,7 @@ import { WatchSessions } from '@cloud/watch'
 import { runGarminOp } from '@cloud/garmin'
 import { cloudAuthKey, profileKey } from './web-profiles'
 import { webStravaHandlers, type StravaHandlers } from './web-strava'
+import { webAiHandlers, type AiHandlers } from './web-ai'
 
 declare const __CRANKHOG_CLOUD__: CloudConfig | null | undefined
 
@@ -55,7 +56,7 @@ async function result<T extends object>(fn: () => Promise<T>): Promise<{ ok: boo
 }
 
 type CloudChannel = Extract<InvokeChannel, `cloud.${string}` | 'community' | 'watch' | 'garmin'>
-type CloudHandlers = { [C in CloudChannel]: (req: InvokeReq<C>) => Promise<InvokeRes<C>> | InvokeRes<C> } & StravaHandlers
+type CloudHandlers = { [C in CloudChannel]: (req: InvokeReq<C>) => Promise<InvokeRes<C>> | InvokeRes<C> } & StravaHandlers & AiHandlers
 
 export function webCloudHandlers(opts: {
   fire: <E extends EventChannel>(event: E, payload: EventMap[E]) => void
@@ -78,10 +79,19 @@ export function webCloudHandlers(opts: {
     account: () => userId,
     fire: opts.fire,
   })
+  // AI through the account (web-ai.ts): the rider's key stays there, used only by CrankHog's server
+  const ai = webAiHandlers({
+    api: () => (config ? need().ai : null),
+    signedIn: () => status.signedIn,
+    account: () => userId,
+    deviceId: opts.deviceId,
+    fire: opts.fire,
+  })
   const account = (a: { userId: string; email: string | null } | null) => {
     userId = a?.userId ?? null
     set({ signedIn: a !== null, email: a?.email ?? null })
     strava.signedInChanged()
+    ai.signedInChanged()
   }
   const need = (): CloudApi => {
     if (!config) throw new Error('This build has no cloud project.')
@@ -145,5 +155,6 @@ export function webCloudHandlers(opts: {
     watch: (op) => result(async () => watching.run(op)),
     garmin: (op) => result(async () => ({ data: await runGarminOp(need().garmin, op) })),
     ...strava.handlers,
+    ...ai.handlers,
   }
 }
