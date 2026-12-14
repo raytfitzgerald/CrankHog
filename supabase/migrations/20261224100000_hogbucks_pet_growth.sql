@@ -6,9 +6,11 @@
 --   count, a row of hogbucks_pet_fed, held to 0..50.
 -- - hogbucks_feed_pet(pet, key) gives the pet a treat: one the rider has
 --   (hogbucks_owned `pet-treat`), or one bought first at the list's price
---   (hogbucks_buy, with all its refusals), spent once per tap like any use.
---   A full pet is refused before anything is bought or spent. No daily limit
---   (Ray's call).
+--   (hogbucks_buy, with all its refusals), spent here once per tap: the tap's
+--   key is kept as `feed:<pet>` (hogbucks_use_keys), and a key kept for
+--   anything else (a diet, the well, the hype man) is refused, never taken as
+--   a treat already given. A full pet is refused before anything is bought or
+--   spent. No daily limit (Ray's call).
 -- - hogbucks_diet_pet(pet, key) puts it on a diet: one treat's size off, free,
 --   once per tap, never below 0, and nothing comes back (getting the size back
 --   takes another treat; Ray's design).
@@ -59,6 +61,7 @@ language plpgsql security definer set search_path = '' as $$
 declare
   me uuid := auth.uid();
   n integer;
+  used text;
 begin
   if me is null then
     raise exception 'not signed in' using errcode = '42501';
@@ -70,9 +73,14 @@ begin
     raise exception 'That isn''t a pet.' using errcode = '22023';
   end if;
   perform pg_advisory_xact_lock(hashtext('crankhog.hogbucks'), hashtext(me::text));
-  -- this tap went through already: say how fed it is now, and give nothing more
-  if exists (select 1 from public.hogbucks_use_keys k where k.user_id = me and k.key = p_key and k.item = 'pet-treat') then
-    return jsonb_build_object('pet', p_pet, 'fed', public.hogbucks_pet_count(me, p_pet), 'again', true);
+  -- this tap went through already: say how fed it is now, and give nothing more; a key used for anything else (a
+  -- diet, the well, the hype man) is never a treat already given
+  select k.item into used from public.hogbucks_use_keys k where k.user_id = me and k.key = p_key;
+  if found then
+    if used = 'feed:' || p_pet then
+      return jsonb_build_object('pet', p_pet, 'fed', public.hogbucks_pet_count(me, p_pet), 'again', true);
+    end if;
+    raise exception 'Not a treat.' using errcode = '22023';
   end if;
   n := public.hogbucks_pet_count(me, p_pet);
   -- full: nothing is bought or spent
@@ -82,9 +90,12 @@ begin
   if coalesce((select o.uses from public.hogbucks_owned o where o.user_id = me and o.item = 'pet-treat'), 0) <= 0 then
     perform public.hogbucks_buy('pet-treat', p_key);
   end if;
-  if not public.hogbucks_use('pet-treat', p_key) then
+  -- the treat, taken here (never on another function's say-so), and the tap's key kept with what it did
+  update public.hogbucks_owned set uses = uses - 1 where user_id = me and item = 'pet-treat' and uses > 0;
+  if not found then
     raise exception 'No treats left. Buy one in the Trough.' using errcode = 'P0001';
   end if;
+  insert into public.hogbucks_use_keys (user_id, key, item) values (me, p_key, 'feed:' || p_pet);
   insert into public.hogbucks_pet_fed (user_id, pet, fed, at) values (me, p_pet, 1, now())
     on conflict (user_id, pet) do update set fed = least(50, public.hogbucks_pet_fed.fed + 1), at = now()
     returning fed into n;
@@ -100,6 +111,7 @@ language plpgsql security definer set search_path = '' as $$
 declare
   me uuid := auth.uid();
   n integer;
+  used text;
 begin
   if me is null then
     raise exception 'not signed in' using errcode = '42501';
@@ -111,13 +123,17 @@ begin
     raise exception 'That isn''t a pet.' using errcode = '22023';
   end if;
   perform pg_advisory_xact_lock(hashtext('crankhog.hogbucks'), hashtext(me::text));
-  if exists (select 1 from public.hogbucks_use_keys k where k.user_id = me and k.key = p_key) then
-    return jsonb_build_object('pet', p_pet, 'fed', public.hogbucks_pet_count(me, p_pet), 'again', true);
+  select k.item into used from public.hogbucks_use_keys k where k.user_id = me and k.key = p_key;
+  if found then
+    if used = 'diet:' || p_pet then
+      return jsonb_build_object('pet', p_pet, 'fed', public.hogbucks_pet_count(me, p_pet), 'again', true);
+    end if;
+    raise exception 'Not a diet.' using errcode = '22023';
   end if;
   update public.hogbucks_pet_fed set fed = greatest(0, fed - 1), at = now() where user_id = me and pet = p_pet and fed > 0
     returning fed into n;
   if n is not null then
-    insert into public.hogbucks_use_keys (user_id, key, item) values (me, p_key, 'pet-diet');
+    insert into public.hogbucks_use_keys (user_id, key, item) values (me, p_key, 'diet:' || p_pet);
   end if;
   return jsonb_build_object('pet', p_pet, 'fed', coalesce(n, 0));
 end $$;
@@ -180,6 +196,18 @@ begin
   update public.profiles set watch_treats = left(md5(watch_key), 16) where user_id = me and watch_key is not null;
 end $$;
 
+/** What a toss already made said (its send row, `p_done`): the rider's pet and its count now, from the row; refused for a send that was no toss. */
+create or replace function public.hogbucks_tossed(p_me uuid, p_done public.hogbucks_ledger) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if p_done.detail ->> 'item' is distinct from 'pet-treat' then
+    raise exception 'Not a treat.' using errcode = '22023';
+  end if;
+  return jsonb_build_object('id', p_done.detail ->> 'id', 'pet', p_done.detail ->> 'pet', 'amount', -p_done.amount,
+    'fed', public.hogbucks_pet_count((p_done.detail ->> 'rider')::uuid, p_done.detail ->> 'pet'),
+    'balance', public.hogbucks_balance(p_me), 'again', true);
+end $$;
+
 /**
  * Tosses the rider `p_rider`'s pet a treat from the Watch page's tray, once per tap (`p_key`: the same key again tosses
  * nothing more and says what it did). `p_amount` is the price the watcher saw (null takes the list's). The pet is the
@@ -199,7 +227,7 @@ declare
   today integer;
   sid uuid := gen_random_uuid();
   pr public.profiles;
-  pet text;
+  pet_kind text;
   room text;
   n integer;
 begin
@@ -209,6 +237,12 @@ begin
   if p_key is null or p_key !~ '^[A-Za-z0-9-]{8,64}$' then
     raise exception 'Not a send.' using errcode = '22023';
   end if;
+  -- this tap went through already (its answer lost on the way): say what it did, even after the ride has ended, as
+  -- hogbucks_send does; a key a gift or a prank used is no treat. Looked at again under the locks below.
+  select * into done from public.hogbucks_ledger where user_id = me and ref = 'send:' || p_key;
+  if found then
+    return public.hogbucks_tossed(me, done);
+  end if;
   if p_rider is null or p_rider = me or not public.watch_guest(p_rider) then
     raise exception 'You''re not watching that ride any more.' using errcode = 'P0001';
   end if;
@@ -217,8 +251,7 @@ begin
   perform pg_advisory_xact_lock(hashtext('crankhog.hogbucks'), hashtext(greatest(me::text, p_rider::text)));
   select * into done from public.hogbucks_ledger where user_id = me and ref = 'send:' || p_key;
   if found then
-    return jsonb_build_object('id', done.detail ->> 'id', 'pet', done.detail ->> 'pet', 'amount', -done.amount,
-      'fed', public.hogbucks_pet_count(p_rider, done.detail ->> 'pet'), 'balance', public.hogbucks_balance(me), 'again', true);
+    return public.hogbucks_tossed(me, done);
   end if;
 
   select * into pr from public.profiles p where p.user_id = p_rider;
@@ -232,11 +265,11 @@ begin
   if pr.watch_treats is distinct from room then
     raise exception 'Their app can''t catch treats yet.' using errcode = 'P0001';
   end if;
-  pet := substring(pr.avatar -> 'outfit' ->> 'pet' from '^pet\.([a-z]+)$');
-  if pet is null or not public.hogbucks_pet_ok(pet) then
+  pet_kind := substring(pr.avatar -> 'outfit' ->> 'pet' from '^pet\.([a-z]+)$');
+  if pet_kind is null or not public.hogbucks_pet_ok(pet_kind) then
     raise exception 'They don''t have a pet with them.' using errcode = 'P0001';
   end if;
-  if public.hogbucks_pet_count(p_rider, pet) >= 50 then
+  if public.hogbucks_pet_count(p_rider, pet_kind) >= 50 then
     raise exception 'Their pet can''t eat another bite.' using errcode = 'P0001';
   end if;
   select p.price into cost from public.hogbucks_prices p where p.item = 'pet-treat' and p.active;
@@ -271,19 +304,21 @@ begin
   end if;
 
   insert into public.hogbucks_ledger (user_id, kind, amount, ref, detail)
-    values (me, 'send', -cost, 'send:' || p_key, jsonb_build_object('id', sid, 'item', 'pet-treat', 'rider', p_rider, 'pet', pet, 'amount', cost, 'room', room));
-  insert into public.hogbucks_pet_fed (user_id, pet, fed, at) values (p_rider, pet, 1, now())
+    values (me, 'send', -cost, 'send:' || p_key, jsonb_build_object('id', sid, 'item', 'pet-treat', 'rider', p_rider, 'pet', pet_kind, 'amount', cost, 'room', room));
+  insert into public.hogbucks_pet_fed (user_id, pet, fed, at) values (p_rider, pet_kind, 1, now())
     on conflict (user_id, pet) do update set fed = least(50, public.hogbucks_pet_fed.fed + 1), at = now()
     returning fed into n;
 
-  perform realtime.send(jsonb_build_object('id', sid, 'from', me, 'pet', pet, 'fed', n),
+  perform realtime.send(jsonb_build_object('id', sid, 'from', me, 'pet', pet_kind, 'fed', n),
     'treat', public.watch_topic(p_rider) || ':stands', true);
-  return jsonb_build_object('id', sid, 'pet', pet, 'fed', n, 'amount', cost, 'balance', bal - cost);
+  return jsonb_build_object('id', sid, 'pet', pet_kind, 'fed', n, 'amount', cost, 'balance', bal - cost);
 end $$;
 
 -- Who may call what ---------------------------------------------------------------------------
 
+revoke execute on function public.hogbucks_pet_ok(text) from public, anon, authenticated;
 revoke execute on function public.hogbucks_pet_count(uuid, text) from public, anon, authenticated;
+revoke execute on function public.hogbucks_tossed(uuid, public.hogbucks_ledger) from public, anon, authenticated;
 revoke execute on function public.hogbucks_feed_pet(text, text) from public, anon;
 revoke execute on function public.hogbucks_diet_pet(text, text) from public, anon;
 revoke execute on function public.hogbucks_me(boolean) from public, anon;

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { crownBanner, crownWords, petFull, type PetLook } from '@core/wardrobe'
 import { cn } from '../../ui/cn'
 
@@ -15,9 +15,10 @@ export const BANNER_TAP_MS = 2600
 
 /**
  * Over a picture (`target`, the element the pointer moves over) whose pet is `pet`: nothing unless it's full, then the
- * banner, top right (`className` places it elsewhere), while the pointer moves.
+ * banner, top right, as tall as the picture's sky leaves room for (`className` and `style` place it elsewhere), while
+ * the pointer moves.
  */
-export function CrownBanner({ pet, target, className }: { pet: PetLook; target: RefObject<HTMLElement | null>; className?: string }) {
+export function CrownBanner({ pet, target, className, style }: { pet: PetLook; target: RefObject<HTMLElement | null>; className?: string; style?: CSSProperties }) {
   const full = pet.kind !== 'none' && petFull(pet.fed ?? 0)
   const [shown, setShown] = useState(false)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -64,7 +65,8 @@ export function CrownBanner({ pet, target, className }: { pet: PetLook; target: 
       role="img"
       aria-label={crownWords(pet.kind)}
       aria-hidden={!shown}
-      className={cn('pointer-events-none absolute right-[3%] top-[3%] h-auto w-[min(62%,20rem)] [image-rendering:pixelated] motion-safe:transition-opacity motion-safe:duration-300', shown ? 'opacity-100' : 'opacity-0', className)}
+      className={cn('pointer-events-none absolute right-[3%] top-[2%] h-[9%] w-auto max-w-[70%] [image-rendering:pixelated] motion-safe:transition-opacity motion-safe:duration-300', shown ? 'opacity-100' : 'opacity-0', className)}
+      style={style}
       data-testid="crown-banner"
       data-shown={shown || undefined}
     />

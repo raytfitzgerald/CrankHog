@@ -220,7 +220,12 @@ const HAND: Record<'avatar' | 'riding', readonly [number, number]> = { avatar: [
  * How high a pet grown by treats may reach in each place and where its ground is, the picture's px: under the banner a
  * full pet's words go on (the avatar's top 14 rows), and off the picture's top edge otherwise.
  */
-const ROOM: Record<PetPlace, { sky: number; ground: number }> = { avatar: { sky: 14, ground: 113 }, riding: { sky: 2, ground: 56 }, podium: { sky: 14, ground: 113 } }
+const ROOM: Record<PetPlace, { sky: number; ground: number; most?: number }> = {
+  avatar: { sky: 14, ground: 113 },
+  riding: { sky: 2, ground: 56 },
+  // the podium shows the figure and a little beside it (PODIUM_CROP): a full pet's back half would be cut off past this
+  podium: { sky: 14, ground: 113, most: 2.2 },
+}
 const PROCEDURAL: ReadonlySet<string> = new Set(['hatchling', 'drake', 'dragon', 'elder', 'phoenix'])
 
 /**
@@ -238,7 +243,7 @@ export function petLayers(pet: PetLook, place: PetPlace, t: number, w: number, h
   const [x0, y, s, k] = spot
   // grown by treats, it moves in behind the rider, its head ending up just past theirs (the dragons and the phoenix
   // place themselves, dragonAt and phoenix)
-  const size = petSize(pet.fed ?? 0)
+  const size = Math.min(ROOM[place].most ?? Infinity, petSize(pet.fed ?? 0))
   headTo = HEAD_TO[place]
   const x = headTo === null || size === 1 || !(id in HEAD_OFF) ? x0 : x0 + (headTo - HEAD_OFF[id]! * (k || 1) * size - x0) * Math.min(1, (size - 1) / 3)
   const playing = place === 'podium' ? null : act

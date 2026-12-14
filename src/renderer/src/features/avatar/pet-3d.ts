@@ -56,6 +56,8 @@ const BESIDE: Record<string, Spot> = {
 }
 
 const UP = new THREE.Vector3(0, 1, 0)
+/** Worked in every frame, so made once. */
+const OFF = new THREE.Vector3()
 
 /**
  * A pet grown by treats moves back behind the rider (away from the camera, so it never covers them), m for each time its
@@ -77,7 +79,7 @@ export function placePet3d(group: THREE.Object3D, petId: string, riding: boolean
     group.rotation.set(0, 0, 0)
     group.scale.setScalar(1)
   } else {
-    const off = new THREE.Vector3(...native).multiplyScalar(spot.s).applyAxisAngle(UP, spot.ry)
+    const off = OFF.set(...native).multiplyScalar(spot.s).applyAxisAngle(UP, spot.ry)
     const g = Math.max(0, size - 1)
     const into = Math.min(1, g / 3)
     const x = spot.at[0] + ((spot.at[0] < 0 ? GROWN_IN.flyer : GROWN_IN.walker) - spot.at[0]) * into

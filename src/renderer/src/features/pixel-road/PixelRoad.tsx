@@ -205,7 +205,13 @@ function Scene({
           {fill && place && <PlaceTag place={place} />}
           {bubble && <PixelBubble ref={bubbleRef} personaId={personaId} coachOn={coachOn} muted={muted} />}
           {/* a full pet's words over the road, while the pointer moves over it (core/wardrobe/pet-growth.ts) */}
-          <CrownBanner pet={petLook} target={wrap} className={fill ? 'left-4 right-auto top-20 w-[min(40%,18rem)]' : 'left-3 right-auto top-3 w-[min(45%,16rem)]'} />
+          {/* (on the panel, under the numbers, never over them) */}
+          <CrownBanner
+            pet={petLook}
+            target={wrap}
+            className={fill ? 'left-4 right-auto top-20 h-auto w-[min(40%,18rem)]' : 'right-auto h-auto w-[min(45%,16rem)]'}
+            style={fill ? undefined : { left: layout.hudCss.inset, top: layout.hudCss.inset + layout.hudCss.boxH + layout.hudCss.gap }}
+          />
         </div>
       )}
       {layout && (

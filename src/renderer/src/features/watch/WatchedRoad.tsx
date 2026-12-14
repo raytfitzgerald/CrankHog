@@ -36,6 +36,7 @@ import { SkySpotContext, type SkySpot } from '../../hogbucks/sky-spot'
 import { setSpot } from '../pixel-road/use-pixel-loop'
 import { waveStyleOf } from '../../hogbucks/flair'
 import { statueOn } from '../../hogbucks/big-hog-unlocks'
+import { CrownBanner } from '../wardrobe/CrownBanner'
 
 // A friend's ride on the Pixel Road, on the Watch page: their world (the same
 // seed their screen draws), their kit, their cadence, the grade they're on,
@@ -232,6 +233,8 @@ export function WatchedRoad({ look, onLayout, spot: given = null }: { look: Look
             aria-label="Your friend riding through a pixel-art world"
           />
           <canvas ref={photo} className="pointer-events-none absolute left-0 top-0 hidden" aria-hidden />
+          {/* their full pet's words while the pointer moves over the road, as on their own screen */}
+          <CrownBanner pet={look.pet} target={wrap} className="left-4 right-auto top-20 h-auto w-[min(40%,18rem)]" />
         </div>
       )}
     </div>

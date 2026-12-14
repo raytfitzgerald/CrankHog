@@ -187,6 +187,8 @@ function helloNow(watchers: string[]): WatchHello | null {
     ftpW: ftpW ? Math.round(ftpW) : null,
     watchers: watchers.slice(0, 50),
     gifts: takesGifts(settingsStore.getState().community.watchers.dares),
+    // this app plays a treat tossed to the pet (the room's told so too, hogbucks_watch_treats)
+    treats: true,
     ...(hypePot.ride === r.rideId && hypePot.pot > 0 ? { hype: Math.min(1_000, hypePot.pot) } : {}),
   }
   return sharedHello(hello, prefs())
@@ -417,9 +419,14 @@ function treat(s: { id: string; from: string; pet: string; fed: number }, now: n
   const called = settingsStore.getState().wardrobe.petNames[id] ?? `your ${petNoun(id)}`
   watchHostStore.setState({ note: { text: `${name} tossed ${called} a treat · ${s.fed} of ${PET_FULL}`, at: now, shownAt: null } })
   coachSpeak(`${name} tossed ${called} a treat.`)
-  if (s.fed >= PET_FULL) setTimeout(() => fullUp(pet), PET_ACT_S.toss * 1000)
+  // the fiftieth fills it up once it's burped (one waiting at a time, gone when the room is)
+  if (fullTimer) clearTimeout(fullTimer)
+  fullTimer = s.fed >= PET_FULL ? setTimeout(() => ((fullTimer = null), fullUp(pet)), PET_ACT_S.toss * 1000) : null
   recapSend({ id: s.id, from: s.from, item: TOSS_ITEM, amount: TOSS_PRICE }, name)
 }
+
+/** A full-up toast waiting for a tossed fiftieth's burp. */
+let fullTimer: ReturnType<typeof setTimeout> | null = null
 
 /** A coach for the swap, from the send's id: one this build offers, never a secret one or the rider's own. */
 function swapPick(seed: string): PersonaPack | null {
@@ -601,6 +608,8 @@ function freshSky(): void {
   board.clear()
   waves.reset()
   played.clear()
+  if (fullTimer) clearTimeout(fullTimer)
+  fullTimer = null
   skies.clear()
   chicken = null
   reacts.reset()

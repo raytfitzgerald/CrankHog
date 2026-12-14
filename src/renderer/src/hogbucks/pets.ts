@@ -85,7 +85,14 @@ export const petFedNow = (pet: string): number => hogbucksStore.getState().me?.p
 /** Puts a pet's count into the piggy bank the page holds, so the pet grows (or shrinks) at once. */
 export function setPetFed(pet: string, fed: number): void {
   const me = hogbucksStore.getState().me
-  if (!me) return
+  // the piggy bank not read yet: read it (it has the count already, the database's)
+  if (!me) {
+    void Promise.resolve()
+      .then(() => hogbucksCloud.me(false))
+      .then((m) => m && !hogbucksStore.getState().me && hogbucksStore.setState({ me: m }))
+      .catch(() => undefined)
+    return
+  }
   const { [pet]: _old, ...rest } = me.petFed ?? {}
   hogbucksStore.setState({ me: { ...me, petFed: fed > 0 ? { ...rest, [pet]: fed } : rest } })
 }

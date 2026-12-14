@@ -83,7 +83,11 @@ describe('the database’s treats', () => {
     const feed = fn('hogbucks_feed_pet')
     expect(feed.indexOf('Can\'\'t eat another bite')).toBeGreaterThan(0)
     expect(feed.indexOf('Can\'\'t eat another bite')).toBeLessThan(feed.indexOf('hogbucks_buy('))
-    expect(feed.indexOf('Can\'\'t eat another bite')).toBeLessThan(feed.indexOf('hogbucks_use('))
+    expect(feed.indexOf('Can\'\'t eat another bite')).toBeLessThan(feed.indexOf('set uses = uses - 1'))
+    // the treat is taken here, never on another function's say-so, and a key used for anything else is refused
+    expect(feed).not.toMatch(/hogbucks_use\(/)
+    expect(feed).toMatch(/if used = 'feed:' \|\| p_pet then/)
+    expect(feed.indexOf("'Not a treat.'", feed.indexOf('if used ='))).toBeGreaterThan(0)
     expect(feed).toMatch(/hogbucks_pet_ok\(p_pet\)/)
     expect(migration).toMatch(/check \(fed between 0 and 50\)/)
   })
@@ -97,10 +101,13 @@ describe('the database’s treats', () => {
   it('sends the counts with the piggy bank, and checks a watcher’s toss as a send', () => {
     expect(fn('hogbucks_me')).toMatch(/'pet_fed'/)
     const toss = fn('hogbucks_toss_treat')
-    for (const guard of ['watch_guest(p_rider)', 'watch_dares', 'riding_at', 'watch_treats', 'hogbucks_pet_ok(pet)', '>= 50', 'Slow down a little.', 'owed', '% to go.'])
+    for (const guard of ['watch_guest(p_rider)', 'watch_dares', 'riding_at', 'watch_treats', 'hogbucks_pet_ok(pet_kind)', '>= 50', 'Slow down a little.', 'owed', '% to go.'])
       expect(toss).toContain(guard)
     // the pet is the one on the rider's own avatar card, never the watcher's say
     expect(toss).toMatch(/pr\.avatar -> 'outfit' ->> 'pet'/)
     expect(toss.indexOf('>= 50')).toBeLessThan(toss.indexOf("insert into public.hogbucks_ledger"))
+    // a retried tap is answered before the room is asked about, as hogbucks_send does, and only for a toss
+    expect(toss.indexOf('hogbucks_tossed(me, done)')).toBeLessThan(toss.indexOf('watch_guest(p_rider)'))
+    expect(fn('hogbucks_tossed')).toMatch(/'pet-treat'/)
   })
 })

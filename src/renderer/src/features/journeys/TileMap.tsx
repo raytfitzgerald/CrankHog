@@ -1154,7 +1154,7 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
     <div className={cn('relative w-full', fill && 'h-full')} style={fill ? undefined : { height }}>
       <div ref={box} className={cn('journey-tiles size-full overflow-hidden bg-panel-2', !fill && 'rounded-xl')} data-testid="journey-tiles" data-third-person={chase || undefined} />
       {/* a full pet's words (core/wardrobe/pet-growth.ts), while the pointer moves over the 3D view; a friend's being watched too */}
-      {chase && <CrownBanner pet={watched?.look.pet ?? ownPet} target={box} className={fill ? 'left-4 right-auto top-20 w-[min(40%,18rem)]' : 'left-3 right-auto top-3 w-[min(45%,16rem)]'} />}
+      {chase && <CrownBanner pet={watched?.look.pet ?? ownPet} target={box} className={fill ? 'left-4 right-auto top-20 h-auto w-[min(40%,18rem)]' : 'left-3 right-auto top-3 h-auto w-[min(45%,16rem)]'} />}
       {/* golden hour (a road pack): warm light over the whole scene, as the Pixel Road's palette warms its own; it tints, never hides */}
       {chase && golden && (
         <div

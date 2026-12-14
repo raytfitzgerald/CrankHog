@@ -212,13 +212,17 @@ describe('the crew-mates’ pets on the banner', () => {
   }, 30_000)
 
   it('stay under the beam, a full one’s crown and hat too, as they run and do their tricks', () => {
-    const looks = [withPet('pet.dog', 50), withPet('pet.dragon', 50), withPet('pet.ghost', 50), withPet('pet.goose', 50)]
-    // every lap and stop of a 28 s round, the flyers' slower 36 s one too
-    for (let t = 0; t < 36_000; t += 1_300) {
-      const pets = drawCrewBanner(looks, 0, [], true, false, { t })
-      const none = drawCrewBanner(looks, 0, [], true, false, { t, pets: false })
-      for (const i of changed(pets, none)) expect(Math.floor(i / BANNER_W)).toBeGreaterThan(BEAM_BOX.y + BEAM_BOX.h)
-    }
+    // the goose gang's other two are drawn before the lead goose, and the ducks' ducklings after their mother
+    for (const looks of [
+      [withPet('pet.dog', 50), withPet('pet.dragon', 50), withPet('pet.ghost', 50), withPet('pet.goose', 50)],
+      [withPet('pet.geese', 50), withPet('pet.ducks', 50), withPet('pet.geese', 25), withPet('pet.elder', 50)],
+    ])
+      // every lap and stop of a 28 s round, the flyers' slower 36 s one too
+      for (let t = 0; t < 36_000; t += 1_300) {
+        const pets = drawCrewBanner(looks, 0, [], true, false, { t })
+        const none = drawCrewBanner(looks, 0, [], true, false, { t, pets: false })
+        for (const i of changed(pets, none)) expect(Math.floor(i / BANNER_W)).toBeGreaterThan(BEAM_BOX.y + BEAM_BOX.h)
+      }
   }, 30_000)
 
   it('hold still under Reduce Motion', () => {

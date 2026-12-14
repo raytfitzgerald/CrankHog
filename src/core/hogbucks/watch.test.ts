@@ -450,6 +450,7 @@ describe('a treat for their pet', () => {
   it('says why it can’t go before the database does: no pet, full, the gift rules and the pace', () => {
     expect(tossProblem(50, w)).toBeNull()
     expect(tossProblem(50, { ...w, pet: false })).toBe('They don’t have a pet with them.')
+    expect(tossProblem(50, { ...w, seated: true })).toBe('Their pet’s riding on the bike, out of reach.')
     expect(tossProblem(50, { ...w, fed: 50 })).toBe('Their pet can’t eat another bite.')
     expect(tossProblem(50, { ...w, takes: false })).toBe('They’ve turned gifts and pranks off.')
     expect(tossProblem(50, { ...w, watching: false })).toBe('You’re not in the room right now.')

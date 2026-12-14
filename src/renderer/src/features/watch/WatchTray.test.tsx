@@ -27,9 +27,9 @@ const { WatchTray } = await import('./WatchTray')
 const RIDER = 'bbbbbbbb-0000-4000-8000-00000000000b'
 const card = (pet: string, petFed?: number) => ({ v: 1, outfit: { pet }, sex: 'male', skin: 'peach', hair: 'dark-brown', ...(petFed ? { petFed } : {}) })
 
-function watching(avatar: object | null, riderPet: { pet: string; fed: number } | null = null) {
+function watching(avatar: object | null, riderPet: { pet: string; fed: number } | null = null, treats = true) {
   act(() => {
-    watchViewStore.setState({ rider: RIDER, status: 'watching', hello: { gifts: true } as never, riderAvatar: avatar as never, riderPet, joinedAt: Date.now() - 60_000 })
+    watchViewStore.setState({ rider: RIDER, status: 'watching', hello: { gifts: true, ...(treats ? { treats: true } : {}) } as never, riderAvatar: avatar as never, riderPet, joinedAt: Date.now() - 60_000 })
     hogbucksStore.setState({ me: { balance: 500, earned: 2_000, owed: 0 } as never })
   })
 }
@@ -50,6 +50,18 @@ describe('a treat for their pet', () => {
     render(<WatchTray name="Jack" />)
     expect(screen.getByTestId('watch-tray-toss-button').textContent).toContain('Treat for their goose')
     expect(screen.getByTestId('watch-tray-toss-count').textContent).toBe('33 of 50 treats')
+  })
+
+  it('isn’t offered when the rider’s app can’t play it, and can’t reach a pet riding on the bike', () => {
+    watching(card('pet.goose', 33), null, false)
+    render(<WatchTray name="Jack" />)
+    expect(screen.queryByTestId('watch-tray-toss')).toBeNull()
+    cleanup()
+    watching({ ...card('pet.dog', 3), outfit: { pet: 'pet.dog', bike: 'bike.tandem' } })
+    render(<WatchTray name="Jack" />)
+    const button = screen.getByTestId('watch-tray-toss-button') as HTMLButtonElement
+    expect(button.disabled).toBe(true)
+    expect(button.getAttribute('title')).toContain('riding on the bike')
   })
 
   it('takes the room’s count over the card’s, and is full at 50', () => {

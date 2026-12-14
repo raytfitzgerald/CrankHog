@@ -5,7 +5,7 @@ import { HYPE_CHIP_MAX, HYPE_POT_MAX, HYPE_READY, hypeLengthS, hypeProblem } fro
 import { TOSS_ICON, TRAY_ICONS } from '@core/hogbucks/tray-icons'
 import { PET_FULL, petNoun } from '@core/wardrobe'
 import type { PixelBlock } from '@core/pixel-road/raster'
-import { riderPetNow, sendFromTray, tossFromTray, useWatchView, watchViewStore } from '../../community/watch-view'
+import { riderPetNow, riderPetSeated, sendFromTray, tossFromTray, useWatchView, watchViewStore } from '../../community/watch-view'
 import { hogbucksCloud } from '../../hogbucks/client'
 import { refreshBets, useBets } from '../../hogbucks/bets'
 import { tapKey } from '../../hogbucks/shop'
@@ -253,16 +253,19 @@ function TossTreat({
   // (two plain values, never a fresh object, so the store's snapshot stays the same while nothing changes)
   const kind = useWatchView((s) => riderPetNow(s)?.pet ?? null)
   const fed = useWatchView((s) => riderPetNow(s)?.fed ?? 0)
+  // only a rider's app that plays a toss is offered one (its hello says so), and never a pet riding on the bike
+  const catches = useWatchView((s) => s.hello?.treats === true)
+  const seated = useWatchView(riderPetSeated)
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<string | null>(null)
-  if (!kind) return null
+  if (!kind || !catches) return null
   const pet = { pet: kind, fed }
   const noun = petNoun(`pet.${pet.pet}`)
   const full = pet.fed >= PET_FULL
-  const problem = tossProblem(price, { watching: true, takes: true, pet: true, fed: pet.fed, balance, owed, lastSentAt: 0, now })
+  const problem = tossProblem(price, { watching: true, takes: true, pet: true, seated, fed: pet.fed, balance, owed, lastSentAt: 0, now })
   const go = async () => {
     const at = nowMs()
-    const p = tossProblem(price, { watching: true, takes: true, pet: true, fed: pet.fed, balance, owed, lastSentAt: sentAt(), now: at })
+    const p = tossProblem(price, { watching: true, takes: true, pet: true, seated, fed: pet.fed, balance, owed, lastSentAt: sentAt(), now: at })
     if (p) {
       setSaid(p)
       return

@@ -161,7 +161,9 @@ export class PetActs3D {
       inner.add(pet)
       this.wrapped = { id, pet, act, inner }
     }
-    const want = head && hat ? hat : null
+    // a full pet wearing the shop's crown wears only the big one
+    const worn = full && hat === 'crown' ? undefined : hat
+    const want = head && worn ? worn : null
     if (this.hat && (this.hat.kind !== want || this.hat.obj.parent !== head?.obj)) {
       this.hat.obj.removeFromParent()
       disposeTree(this.hat.obj)
@@ -174,7 +176,7 @@ export class PetActs3D {
       head.obj.add(obj)
       this.hat = { kind: want, obj }
     }
-    if (this.crown && (!full || this.crown.parent !== head?.obj || (this.crown.userData as { hat?: string }).hat !== (hat ?? ''))) {
+    if (this.crown && (!full || this.crown.parent !== head?.obj || (this.crown.userData as { hat?: string }).hat !== (worn ?? ''))) {
       this.crown.removeFromParent()
       disposeTree(this.crown)
       this.crown = null
@@ -183,8 +185,8 @@ export class PetActs3D {
       const obj = petHat3d('crown')
       obj.scale.setScalar(head.size * 1.15)
       // on top of its hat (about three quarters of a hat's height), or on its head
-      obj.position.set(head.at[0], head.at[1] + (hat ? head.size * 0.8 : 0), head.at[2])
-      obj.userData = { hat: hat ?? '' }
+      obj.position.set(head.at[0], head.at[1] + (worn ? head.size * 0.8 : 0), head.at[2])
+      obj.userData = { hat: worn ?? '' }
       head.obj.add(obj)
       this.crown = obj
     }

@@ -3,7 +3,7 @@ import type { AvatarClock } from '@core/avatar/animate'
 import { BANNER_G, BANNER_H, BANNER_POSTS, BANNER_W, BEAM_BOX, CROWN_COLOURS, PET_RUN, petFlyY, POST_W } from '@core/crew-race/scenes'
 import { bannerPet, bannerPetX, blankPetState, type BannerPetState } from '@core/crew-race/banner-pets'
 import { petFlies, type PetAct } from '@core/pixel-road/extras'
-import { petSize, resolveLook, type Look, type PetKind } from '@core/wardrobe'
+import { resolveLook, type Look, type PetKind } from '@core/wardrobe'
 import { blobTexture, Figure, kitOf, StandMotion } from '../../avatar/avatar-3d'
 import { currentPace } from '../../journeys/frame-pace'
 import { disposeTree } from '../../journeys/rider/dispose'
@@ -189,8 +189,6 @@ interface BannerPet3D {
   bx: number
   /** A flyer's middle, m up (0 for a walker). */
   y: number
-  /** How big its treats have made it (pet-growth.ts). */
-  size: number
   state: BannerPetState
   act: PetAct
 }
@@ -696,7 +694,7 @@ function setUp(canvas: HTMLCanvasElement, renderer: THREE.WebGLRenderer, opts: {
       const fit = Math.max(0.2, Math.min(1, flyer ? Math.min((beam - flyAt) / Math.max(1e-3, up), (flyAt - PET_FLOOR) / Math.max(1e-3, down)) : beam / Math.max(1e-3, box.max.y)))
       // side on it reaches toward the camera as far as it did across: that keeps it behind the riders
       const half = Math.max(Math.abs(box.max.x - native[0] * base), Math.abs(box.min.x - native[0] * base)) * fit
-      return { extras, kind: look.pet.kind, native, scale: base * fit, half, n: 0, z: 0, ax: 0, bx: 0, y: 0, size: petSize(look.pet.fed ?? 0), state: blankPetState(), act: { kind: 'flip', s: 0 } }
+      return { extras, kind: look.pet.kind, native, scale: base * fit, half, n: 0, z: 0, ax: 0, bx: 0, y: 0, state: blankPetState(), act: { kind: 'flip', s: 0 } }
     } catch (e) {
       console.warn('[crew banner] a pet could not be built', e)
       extras?.dispose()

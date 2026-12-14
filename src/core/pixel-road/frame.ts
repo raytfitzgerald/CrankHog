@@ -1019,6 +1019,8 @@ export function renderFrame(r: Raster, s: SceneInput, c: FrameCaches): FrameShow
       drawExtras(extras, k.look, { standing, tilt: (tilt * TILT_DEG * Math.PI) / 180, bob, ...at }, moment, sprite)
       // a trail on the road behind never goes over the coach or Sir Loin riding through it (he's never cooked)
       extras.clearIn('backfx', shown.cast.slice(0, -1), X, Y)
+      // nor does a pet grown by treats, drawn behind the rider (Pen.behind) on the layer the far lane can't see past
+      if (k.look.pet.fed) extras.clearIn('back', shown.cast.slice(0, -1), X, Y)
       layBehind(r, extras, X, Y)
       if (k.look.trail.kind === 'afterimage' && trailShows(k.look, moment)) {
         for (const a of AFTERIMAGES) {

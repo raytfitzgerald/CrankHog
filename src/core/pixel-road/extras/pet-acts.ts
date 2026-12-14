@@ -13,7 +13,7 @@
 // sparkles come one at a time and stay.
 import { CROWN_ART, CROWN_K, petFull, petSize, type PetHatKind, type PetKind } from '../../wardrobe'
 import type { Pen, Vec } from './pen'
-import { ART, C, tinyText } from './shared'
+import { ART, C, tinyText, tinyWidth } from './shared'
 
 /**
  * What a pet does: a trick (bought once: core/hogbucks/shop.ts `pet-tricks`), a treat (one at a time, `pet-treat`), or a
@@ -113,7 +113,7 @@ let upside = false
  * whether it flies: set round the pet by `beginAct`, back to 1 by `endAct`. A grown pet is drawn behind the rider
  * (`Pen.behind`), and a flyer is kept between the sky and the ground of the place it's drawn in (`fitFlyer`).
  */
-const GROW = { size: 1, full: false, flyer: false, sky: -Infinity, ground: Infinity, hatRows: 0, pen: null as Pen | null }
+const GROW = { size: 1, full: false, flyer: false, sky: -Infinity, ground: Infinity, hatRows: 0, pen: null as Pen | null, fitted: false }
 
 /**
  * How far a grown pet's tricks reach, times a starting-size pet's: gently more as it grows (a full pet's backflip about
@@ -166,8 +166,12 @@ const upsideDown = (rows: readonly string[]): readonly string[] => {
  * while it flips. Its feet are at (x, y), the picture's (ax, ay).
  */
 export function petArt(g: Pen, rows: readonly string[], pal: Readonly<Record<string, string>>, x: number, y: number, ax: number, ay: number, k = 1, mark = true): void {
-  // grown by treats: bigger and smoothed, kept under the sky (the first picture drawn, the pet itself, sets it)
-  if (GROW.size !== 1 && mark) y = fitFlyer(y, ay * k, (rows.length - ay) * k, k, !GROW.flyer).y
+  // grown by treats: bigger and smoothed, kept under the sky; the first picture drawn sets it for the rest, whichever
+  // it is (the goose gang's other two come before the lead beside the avatar)
+  if (GROW.size !== 1 && !GROW.fitted) {
+    y = fitFlyer(y, ay * k, (rows.length - ay) * k, k, !GROW.flyer).y
+    GROW.fitted = true
+  }
   const grown = GROW.size !== 1
   k *= GROW.size
   g.art(upside ? upsideDown(rows) : rows, pal, x, y, ax, ay, false, k, grown)
@@ -242,6 +246,8 @@ export interface ActPlace {
   /** How high a grown flyer may reach and where the ground is, pen coordinates (left out: anywhere). */
   sky?: number
   ground?: number
+  /** The most a pet grows here, times its starting size (a podium's narrow crop); left out, as big as its treats make it. */
+  most?: number
 }
 
 /** What the trick is doing to the pet this frame (one object, filled in again each frame). */
@@ -308,12 +314,13 @@ function poseOf(act: PetAct | null, kind: PetKind, p: ActPlace): void {
  */
 export function beginAct(g: Pen, act: PetAct | null, kind: PetKind, place: ActPlace, procedural = false, fed = 0, hat?: PetHatKind): void {
   PET_MARK.on = false
-  GROW.hatRows = hat ? PET_HAT_ART[hat].rows.length : 0
+  GROW.fitted = false
   // a tossed treat: the size it was until the burp, swollen up past it on the way (none of it under Reduce Motion)
   const tossing = act?.kind === 'toss' && !place.still
   const shown = tossing ? tossFed(fed, act.s) : fed
-  GROW.size = petSize(shown) * (tossing ? tossSwell(act.s) : 1)
+  GROW.size = Math.min(place.most ?? Infinity, petSize(shown)) * (tossing ? tossSwell(act.s) : 1)
   GROW.full = petFull(shown)
+  GROW.hatRows = hat && !(GROW.full && hat === 'crown') ? PET_HAT_ART[hat].rows.length : 0
   GROW.flyer = FLYERS.has(kind)
   GROW.sky = place.sky ?? -Infinity
   GROW.ground = place.ground ?? Infinity
@@ -335,8 +342,10 @@ const BISCUIT = { rows: ['b...b', 'bbbbb', 'b...b'], pal: { b: '#d9a35b' } }
  * and its sparkles. Call with the pen still where `beginAct` left it.
  */
 export function endAct(g: Pen, act: PetAct | null, kind: PetKind, hat: PetHatKind | undefined, place: ActPlace): void {
-  if (hat) drawPetHat(g, hat)
-  if (GROW.full) drawPetCrown(g, hat)
+  // a full pet wearing the shop's crown wears only the big one
+  const worn = GROW.full && hat === 'crown' ? undefined : hat
+  if (worn) drawPetHat(g, worn)
+  if (GROW.full) drawPetCrown(g, worn)
   const size = GROW.size
   GROW.size = 1
   GROW.full = false
@@ -378,7 +387,7 @@ function props(g: Pen, act: PetAct | null, kind: PetKind, place: ActPlace, size:
   // over its head (a grown pet's no further up than a hat's height or so), never over the sky a grown pet keeps under
   const wordUp = k <= 2 ? 9 * k : 18 + 3 * (k - 2)
   // over its head, kept inside the picture (a pet at the avatar's edge says it a little further in)
-  const word = (w: string) => tinyText(g.use('front'), w, Math.round(Math.max(1 - g.ox, Math.min(g.w - g.ox - w.length * 4 - 1, m.hx + dx - w.length * 2))), Math.round(Math.max(GROW.sky + 1, m.hy + dy - wordUp)), C.white)
+  const word = (w: string) => tinyText(g.use('front'), w, Math.round(Math.max(1 - g.ox, Math.min(g.w - g.ox - tinyWidth(w) - 1, m.hx + dx - tinyWidth(w) / 2))), Math.round(Math.max(GROW.sky + 1, m.hy + dy - wordUp)), C.white)
   if (act.kind === 'howl') {
     if (place.still || (s > 0.3 && s < 2.4)) word('AWOO')
     return

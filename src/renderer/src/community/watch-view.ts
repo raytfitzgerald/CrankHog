@@ -14,7 +14,8 @@
 // what they own; everyone's sits in theirs and arrives by their entrance, this
 // rider's own too, as they come in.
 import { createStore, useStore } from 'zustand'
-import type { AvatarCard } from '@core/avatar/card'
+import { cardLook, type AvatarCard } from '@core/avatar/card'
+import { petRides } from '@core/wardrobe'
 import type { BoarResult, DareResult } from '@cloud/hogbucks'
 import { CHEER_GAP_MS, cheerProblem, HERE_MS, WatchRoster, type DareRoom, type Emote, type WatchHeard, type WatchHello, type WatchTick } from '@core/community/watch'
 import { dareDef, isLineItem, momentOfItem } from '@core/hogbucks/dares'
@@ -536,6 +537,11 @@ export async function tossFromTray(amount: number, key: string): Promise<void> {
 }
 
 /** The rider's pet as the tray sees it: the one on their avatar card, and its treats (the room's word over the card's). */
+/** Whether the rider's pet rides on their bike (a shop bike's seat or basket, wardrobe/bike-kinds.ts), where a toss can't reach it. */
+export function riderPetSeated(s: Pick<WatchViewState, 'riderAvatar'>): boolean {
+  return !!s.riderAvatar && petRides(cardLook(s.riderAvatar, '#2456c9'))
+}
+
 export function riderPetNow(s: Pick<WatchViewState, 'riderAvatar' | 'riderPet'>): { pet: string; fed: number } | null {
   const id = s.riderAvatar?.outfit.pet
   const pet = id && id !== 'pet.none' ? id.replace(/^pet\./u, '') : null

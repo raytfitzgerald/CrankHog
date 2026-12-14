@@ -367,7 +367,12 @@ export class Pen {
     const y0 = Math.round(Y)
     const left = flip ? x0 + (ax - cols + 1) * k : x0 - ax * k
     const top = y0 - ay * k
-    const inks = new Map<number, number>()
+    // each palette's packed colours by character, kept (the palettes are the art's own constants)
+    let inks = SMOOTH_INKS.get(pal)
+    if (!inks) {
+      inks = new Map<number, number>()
+      SMOOTH_INKS.set(pal, inks)
+    }
     const tx1 = Math.round(left + cols * k)
     const ty1 = Math.round(top + (g.h / 2 ** n) * k)
     for (let ty = Math.round(top); ty < ty1; ty++) {
@@ -426,6 +431,9 @@ export class Pen {
     }
   }
 }
+
+/** `Pen.art`'s smoothed pictures' colours, packed, by palette and character. */
+const SMOOTH_INKS = new WeakMap<object, Map<number, number>>()
 
 const empty = (): Box => ({ x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity })
 function grow(b: Box, x: number, y: number): void {

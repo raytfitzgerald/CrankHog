@@ -1,5 +1,3 @@
-import { PET_FULL } from '../wardrobe/pet-growth'
-
 // Hogbucks while a friend rides (Ray's picks, December 2026): the tray on the
 // Watch page, where a watcher sends gifts and pranks for Hogbucks. Gifts go to
 // the rider (the water bottle's 10, a tip of any amount); pranks and the coach
@@ -14,6 +12,8 @@ import { PET_FULL } from '../wardrobe/pet-growth'
 // shows only once it's `ready` (drawn on the Pixel Road and in 3D, with its
 // Reduce Motion look, and working); the seed's `active` is the same, a test
 // checks.
+
+import { PET_FULL } from '../wardrobe/pet-growth'
 
 /** Settings → Community → Watching you ride → Dares: what watchers may send while the rider rides. */
 export type DareMode = 'off' | 'pranks' | 'wave' | 'anytime'
@@ -200,10 +200,12 @@ export function readTossPrice(rows: unknown): number {
  * not Off, nothing owed, never below zero, the pace), and a pet with them that isn't full (`fed`, as their avatar card or
  * the room last said).
  */
-export function tossProblem(price: number, w: { watching: boolean; takes: boolean; pet: boolean; fed: number; balance: number | null; owed: number; lastSentAt: number; now: number }): string | null {
+export function tossProblem(price: number, w: { watching: boolean; takes: boolean; pet: boolean; seated?: boolean; fed: number; balance: number | null; owed: number; lastSentAt: number; now: number }): string | null {
   if (!w.watching) return 'You’re not in the room right now.'
   if (!w.takes) return 'They’ve turned gifts and pranks off.'
   if (!w.pet) return 'They don’t have a pet with them.'
+  // a pet riding on a shop bike's seat or in its basket can't leap for it (wardrobe/bike-kinds.ts petRides)
+  if (w.seated) return 'Their pet’s riding on the bike, out of reach.'
   if (w.fed >= PET_FULL) return 'Their pet can’t eat another bite.'
   if (w.owed > 0) return `You owe ${w.owed.toLocaleString('en-US')} from a deleted workout. Your next workouts pay it off first.`
   if (w.balance === null) return 'Finding your piggy bank…'

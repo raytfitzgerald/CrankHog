@@ -135,6 +135,11 @@ export const WatchHelloSchema = z.object({
    */
   gifts: z.boolean().optional(),
   /**
+   * Treats tossed to the rider's pet play on this ride (hogbucks_toss_treat). Left out by an app from before the toss,
+   * which never plays one: the tray doesn't offer it then.
+   */
+  treats: z.boolean().optional(),
+  /**
    * What's on the rider's hype train so far this ride (the database's sum, as the rider's app last heard it), so a
    * watcher who joins after the first chip sees it. Left out with none, and by an app from before the hype train.
    */
