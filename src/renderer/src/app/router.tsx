@@ -26,6 +26,7 @@ import { WatchPage } from '../features/watch/WatchPage'
 import { YouPage, type YouTab } from '../features/you/YouPage'
 import { TroughPage } from '../features/wardrobe/WardrobePage'
 import { parseTroughSearch, type TroughPart } from '../features/wardrobe/trough-search'
+import { AdminPage } from '../features/admin/AdminPage'
 
 const rootRoute = createRootRoute({ component: AppShell })
 
@@ -136,6 +137,9 @@ const wrappedRoute = createRoute({
   component: WrappedPage,
 })
 
+// the usage stats for CrankHog's admins (crankhog.app/admin opens it); not in the sidebar
+const adminRoute = createRoute({ getParentRoute: () => rootRoute, path: '/admin', component: AdminPage })
+
 const routeTree = rootRoute.addChildren([
   homeRoute,
   rideRoute,
@@ -161,6 +165,7 @@ const routeTree = rootRoute.addChildren([
   wrappedRoute,
   builderRoute,
   routesRoute,
+  adminRoute,
 ])
 
 export const router = createRouter({ routeTree, history: createHashHistory(), defaultPreload: false, defaultErrorComponent: RouteError })

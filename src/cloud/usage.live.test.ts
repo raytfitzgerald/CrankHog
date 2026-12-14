@@ -1,4 +1,5 @@
-// Opt-in checks of usage stats (supabase/migrations/*_usage_stats.sql, src/cloud/usage.ts) against a Supabase stack
+// Opt-in checks of usage stats and the admin page's report (supabase/migrations/*_usage_stats.sql, *_usage_admin.sql,
+// src/cloud/usage.ts) against a Supabase stack
 // running on this machine, never the hosted project:
 //
 //   npx supabase@3.4.0 start -x studio,edge-runtime,logflare,vector,supavisor,imgproxy,postgres-meta,realtime
@@ -207,6 +208,42 @@ describe.skipIf(!LIVE)('usage stats, against a local Supabase', { timeout: 30_00
     expect(await api.b.community.usage.on()).toBe(true)
     expect(await api.a.community.usage.set(true)).toBe(true)
     expect(await api.a.community.usage.track('iphone', '2.3.4', 'session-1234', [ev('app.open', { coach: 'barack' })])).toBe(1)
+  })
+
+  it('gives the admin page’s report to admins only, counted riders only, by display name, never email', async () => {
+    expect(await api.a.community.usage.isAdmin()).toBe(false)
+    expect(await api.a.community.usage.report()).toBeNull()
+    // and never to anyone signed out
+    const anon = await fetch(`${cfg.url}/rest/v1/rpc/usage_report`, { method: 'POST', headers: { apikey: cfg.key, 'Content-Type': 'application/json' }, body: '{}' })
+    expect(anon.ok && (await anon.text()) !== 'null').toBe(false)
+    sql(`insert into public.usage_admins (user_id) values ('${uid.a}') on conflict do nothing`)
+    expect(await api.a.community.usage.isAdmin()).toBe(true)
+    expect(await api.b.community.usage.isAdmin()).toBe(false)
+    expect(await api.b.community.usage.report()).toBeNull()
+    const report = (await api.a.community.usage.report())!
+    expect(report).not.toBeNull()
+    expect(report.overview.riders).toBeGreaterThanOrEqual(2)
+    expect(report.overview.accounts).toBeGreaterThanOrEqual(report.overview.riders)
+    expect(report.screens.some((x) => x.screen === '/you' && x.tab === 'shop')).toBe(true)
+    expect(report.events.some((e) => e.name === 'watch.join')).toBe(true)
+    expect(report.coaches.find((c) => c.coach === 'barack')?.riders).toBe(1)
+    const ana = report.riders.find((r) => r.name === 'Ana')!
+    expect(ana.platform).toBe('iphone')
+    expect(ana.version).toBe('2.3.4')
+    expect(ana.lastActive).not.toBeNull()
+    expect(report.riders.find((r) => r.name === 'Bo')).toBeDefined()
+    // a rider switched off isn't listed, only counted among those who aren't
+    await api.b.community.usage.set(false)
+    const without = (await api.a.community.usage.report())!
+    expect(without.riders.find((r) => r.name === 'Bo')).toBeUndefined()
+    expect(without.notCounted).toBeGreaterThanOrEqual(1)
+    await api.b.community.usage.set(true)
+    // as postgres, no admin: nothing
+    expect(sql(`select (public.usage_report())::text`)).toBe('')
+    const asAdmin = await fetch(`${cfg.url}/rest/v1/rpc/usage_report`, { method: 'POST', headers: { apikey: cfg.key, Authorization: `Bearer ${token('a')}`, 'Content-Type': 'application/json' }, body: '{}' })
+    expect(await asAdmin.text()).not.toContain('@crankhog.test')
+    sql(`delete from public.usage_admins where user_id = '${uid.a}'`)
+    expect(await api.a.community.usage.report()).toBeNull()
   })
 
   it('goes with the account', () => {

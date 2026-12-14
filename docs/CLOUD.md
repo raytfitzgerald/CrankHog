@@ -178,6 +178,13 @@ select * from stats.sittings;                                  -- how long a sit
 - **Kept** 400 days (pg_cron's `usage-sweep`, nightly), and deleted with the account.
 - **Adding an event.** Name it in `USAGE_EVENTS` with the props it may carry, call `track()` where it happens, and say what it records here and on the site's privacy page. No migration is needed: the database takes any name that's lowercase words with dots, except `watch.*`.
 - **App Store.** Usage stats are "Product Interaction" data, linked to the rider, used for analytics, not tracking, in App Store Connect's privacy answers.
+- **The admin page** (migration `*_usage_admin.sql`): `/admin` in the app (crankhog.app/admin opens the web app's), not in the sidebar. It signs in with a CrankHog account like everything else, and the database gives its report (`usage_report`, one JSON document from the views above plus a list of accounts by display name, never email, with when each joined, was last active, its app and version, its week's events and its Hogbucks) only to accounts in `usage_admins`; anyone else gets null, and the page says it's for admins. Nobody is an admin until the project owner adds their own account once in the SQL editor:
+
+  ```sql
+  insert into public.usage_admins (user_id) select id from auth.users where email = '<your email>';
+  ```
+
+  The page (`src/renderer/src/features/admin/`, sums in `src/core/usage/report.ts`) shows riders (active today, 7 and 30 days, a chart of riders a day by platform, versions, sittings, every account), where riders go (screens and every event), riding (ride views, workouts, journeys, coaches messaged), Hogbucks (earned, spent and banked, in and out each week, what was spent on what, every kind of entry), the shop and wardrobe (each item's owners, buys and lookers; what's worn now, slot by slot; what's tried on), and watching and dares. Its own visits aren't counted.
 - **Live check:** `CRANKHOG_LIVE_SUPABASE=1 npx vitest run src/cloud/usage.live.test.ts`.
 
 ## Free tier: what fits
