@@ -11,6 +11,7 @@ import { runGarminOp } from '@cloud/garmin'
 import { cloudAuthKey, profileKey } from './web-profiles'
 import { webStravaHandlers, type StravaHandlers } from './web-strava'
 import { webAiHandlers, type AiHandlers } from './web-ai'
+import { setAiConsentAccount } from './ai-consent'
 
 declare const __CRANKHOG_CLOUD__: CloudConfig | null | undefined
 
@@ -87,6 +88,8 @@ export function webCloudHandlers(opts: {
     deviceId: opts.deviceId,
     fire: opts.fire,
   })
+  // the AI consent asked and kept is always the account signed in now's (ai-consent.ts)
+  setAiConsentAccount(() => (status.signedIn ? userId : null))
   const account = (a: { userId: string; email: string | null } | null) => {
     userId = a?.userId ?? null
     set({ signedIn: a !== null, email: a?.email ?? null })

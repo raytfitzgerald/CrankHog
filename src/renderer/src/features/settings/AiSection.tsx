@@ -3,9 +3,9 @@ import { useNavigate } from '@tanstack/react-router'
 import { CheckCircle2, Loader2 } from 'lucide-react'
 import { PROVIDER_NAME } from '@core/ai/purposes'
 import type { InvokeReq, InvokeRes } from '@shared/ipc/contract'
-import { setAiConsent, useAiConsent } from '../../ai/cloud-consent'
+import { CONSENT_PROVIDERS, setAiConsent, useAiConsents } from '../../ai/cloud-consent'
 import { useCloud } from '../../cloud/runtime'
-import { aiConsentFor } from '../../platform/ai-consent'
+import { aiConsentAccount, aiConsentFor } from '../../platform/ai-consent'
 import { bridge } from '../../platform/bridge'
 import { Button } from '../../ui/Button'
 import { Field, Input, Section, Select } from '../../ui/form'
@@ -63,7 +63,9 @@ export function AiSection() {
   const configured = !!status?.configured
   const keySaved = provider !== null && provider !== 'ollama' && !!status?.keys[provider]
   const keyed = provider && provider !== 'ollama' ? provider : null
-  const allowed = useAiConsent(WEB ? keyed : null)
+  // whoever's signed in now (the page re-renders as that changes): every answer is that account's
+  const account = WEB && signedIn ? aiConsentAccount() : null
+  const consents = useAiConsents(account)
 
   // The model list is fetched live from the provider whenever it (or its key) changes.
   useEffect(() => {
@@ -103,7 +105,8 @@ export function AiSection() {
 
   const runTest = async () => {
     setTest('…')
-    const r = await bridge().invoke('ai.complete', { purpose: 'ride-title', input: 'Reply with a four-word motivational cycling phrase.' })
+    // the rider pressed it: on the web and iPhone the consent question may be put for it
+    const r = await bridge().invoke('ai.complete', { purpose: 'ride-title', input: 'Reply with a four-word motivational cycling phrase.', ask: true })
     setTest(r.ok ? `✓ ${r.model}: ${r.text}` : `✗ ${r.error}`)
   }
 
@@ -158,7 +161,7 @@ export function AiSection() {
           label="API key"
           hint={
             WEB
-              ? `Kept encrypted in your CrankHog account and used only by CrankHog’s server to call ${PROVIDER_NAME[provider]}. It never comes back to this device; the Mac app signed in to your account gets it too.`
+              ? `Kept encrypted in your CrankHog account and used only by CrankHog’s server to call ${PROVIDER_NAME[provider]}. CrankHog never sends it back to this device; the Mac app signed in to your account gets it too.`
               : 'Encrypted with your Keychain and only used from the main process.'
           }
         >
@@ -184,23 +187,29 @@ export function AiSection() {
         </Field>
       )}
 
-      {WEB && keyed && configured && (
-        <Field label="Sending your data" hint={`What the AI needs goes to ${PROVIDER_NAME[keyed]}, with your own key: rides, other workouts, plans, the calendar and your profile’s numbers, never your name or anything from Strava.`}>
-          {allowed ? (
-            <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="ai-consent-allowed">
-              <span>You allowed CrankHog to send your training data to {PROVIDER_NAME[keyed]}.</span>
-              <Button size="sm" variant="ghost" onClick={() => void setAiConsent(keyed, false)} data-testid="ai-consent-withdraw">
-                Take it back
-              </Button>
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="ai-consent-not-yet">
-              <span className="text-ink-dim">Nothing goes to {PROVIDER_NAME[keyed]} until you allow it. CrankHog asks the first time you use AI.</span>
-              <Button size="sm" onClick={() => void aiConsentFor(keyed)} data-testid="ai-consent-review">
-                Review and allow
-              </Button>
-            </div>
-          )}
+      {WEB && ((keyed && configured) || consents.length > 0) && (
+        <Field label="Sending your data" hint="What the AI needs goes to the provider, with your own key: rides, other workouts, plans, the calendar and your profile’s numbers, never your name or anything from Strava.">
+          <div className="space-y-2">
+            {keyed && configured && !consents.includes(keyed) && (
+              <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="ai-consent-not-yet">
+                <span className="text-ink-dim">Nothing goes to {PROVIDER_NAME[keyed]} until you allow it. CrankHog asks the first time you use AI yourself.</span>
+                <Button size="sm" onClick={() => void aiConsentFor(keyed, { ask: true })} data-testid="ai-consent-review">
+                  Review and allow
+                </Button>
+              </div>
+            )}
+            {/* every provider this account has allowed, the current one first: each can be taken back */}
+            {[...CONSENT_PROVIDERS].sort((a, b) => Number(b === keyed) - Number(a === keyed))
+              .filter((p) => consents.includes(p))
+              .map((p) => (
+                <div key={p} className="flex flex-wrap items-center gap-2 text-sm" data-testid={`ai-consent-allowed-${p}`}>
+                  <span>You allowed CrankHog to send your training data to {PROVIDER_NAME[p]}.</span>
+                  <Button size="sm" variant="ghost" onClick={() => void setAiConsent(p, null)} data-testid={`ai-consent-withdraw-${p}`}>
+                    Take it back
+                  </Button>
+                </div>
+              ))}
+          </div>
         </Field>
       )}
 

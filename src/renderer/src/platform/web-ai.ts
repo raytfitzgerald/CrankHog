@@ -8,7 +8,9 @@
 // structured answer, and streams that fire `ai.stream.delta` and `ai.stream.end`.
 // Two things are the page's own: the rider must be signed in, and nothing goes
 // to a provider before the rider has allowed it (platform/ai-consent.ts, App
-// Review guideline 5.1.2(i)); Ollama, which runs on a Mac, isn't offered.
+// Review guideline 5.1.2(i)): the question is put only for what the rider
+// started (ASKS, or a caller's `ask`), and what the app does by itself waits
+// for the answer without asking. Ollama, which runs on a Mac, isn't offered.
 import type { AiAccountApi, AiAccountStatus, AiCall, KeyedProvider } from '@cloud/ai'
 import { AiAccountError } from '@cloud/ai'
 import { callFor } from '@cloud/ai-request'
@@ -36,6 +38,14 @@ export const SIGNED_OUT = 'AI here works through your CrankHog account: sign in 
 export const OLLAMA_HERE = 'Ollama runs only on your Mac. Pick another provider in Settings → AI to use AI here; your Mac will use it too.'
 export const notAllowed = (p: KeyedProvider) => `CrankHog sends nothing to ${PROVIDER_NAME[p]} until you allow it. Allow it in Settings → AI.`
 
+/**
+ * What the rider starts themselves, so the one-time consent question may be put for it: the coach chat, a debrief,
+ * a workout or session from the builder or a new plan, a plan and its document, a race's facts. Everything else the
+ * app does by itself (the Fitness overview, crew race takes, shout-outs, a ride's lines and quip packs) only looks the
+ * answer up and never asks; a caller that the rider did start says so (`ask`: a custom coach's lines, Settings' Test).
+ */
+export const ASKS: ReadonlySet<AiPurpose> = new Set(['chat', 'debrief', 'workout', 'session-workout', 'training-plan', 'plan-import', 'plan-outline', 'plan-weeks', 'race-info'])
+
 const describe = (e: unknown) => (e instanceof AiError ? { error: e.message, code: e.code } : { error: e instanceof Error ? e.message : String(e), code: 'provider' })
 const asAiError = (e: unknown) => (e instanceof AiError ? e : new AiError(e instanceof Error ? e.message : String(e), 'provider'))
 
@@ -48,12 +58,12 @@ export function webAiHandlers(opts: {
   /** This install's cloud device id, named in the key's sync record. */
   deviceId: () => string
   fire: <E extends EventChannel>(event: E, payload: EventMap[E]) => void
-  /** The rider's OK for a provider (asked once). */
-  consent?: (p: KeyedProvider) => Promise<boolean>
+  /** The rider's OK for a provider: looked up, and asked once when `ask` (the rider started this). */
+  consent?: (p: KeyedProvider, ask: boolean) => Promise<boolean>
   now?: () => number
 }): { handlers: AiHandlers; signedInChanged: () => void } {
   const now = opts.now ?? Date.now
-  const consent = opts.consent ?? aiConsentFor
+  const consent = opts.consent ?? ((p: KeyedProvider, ask: boolean) => aiConsentFor(p, { ask }))
   let known: { account: string | null; at: number; status: AiAccountStatus } | null = null
   let failures = 0
   let openUntil = 0
@@ -85,35 +95,39 @@ export function webAiHandlers(opts: {
     ...(s?.daily ? { daily: s.daily } : {}),
   })
 
-  /** The provider to call, once the rider has allowed it: refused in words when anything's missing. */
-  const providerFor = async (fresh = false): Promise<KeyedProvider> => {
+  /** The provider to call, once the rider has allowed it (asked only when `ask`): refused in words when anything's missing. */
+  const providerFor = async (ask: boolean, fresh = false): Promise<KeyedProvider> => {
     const s = await statusNow(fresh)
     const p = s.provider
     if (!p) throw new AiError('AI is turned off. Pick a provider in Settings → AI.', 'not-configured')
     if (p === 'ollama') throw new AiError(OLLAMA_HERE, 'not-configured')
     if (!s.keys[p]) throw new AiError(`Add your ${PROVIDER_NAME[p]} API key in Settings → AI`, 'not-configured')
     if (!s.model) throw new AiError(`Choose a ${PROVIDER_NAME[p]} model in Settings → AI`, 'not-configured')
-    if (!(await consent(p))) throw new AiError(notAllowed(p), 'not-configured')
+    if (!(await consent(p, ask))) throw new AiError(notAllowed(p), 'consent')
     return p
   }
 
-  /** One call to the provider the rider allowed; if the account names another now (changed on the Mac), that one, once they allow it. */
-  const send = async (build: (p: KeyedProvider) => AiCall, signal: AbortSignal, onDelta?: (t: string) => void): Promise<AiResult> => {
+  /**
+   * One call to the provider the rider allowed; if the account names another now (changed on the Mac), that one,
+   * once they allow it. Each try has its own time limit, so waiting on the question never times the call out.
+   */
+  const send = async (build: (p: KeyedProvider) => AiCall, signal: AbortSignal, ask: boolean, onDelta?: (t: string) => void): Promise<AiResult> => {
     const api = need()
-    const first = build(await providerFor())
-    const timed = withTimeout(signal, first.timeoutMs + PAGE_MARGIN_MS)
-    const how = { signal: timed.signal, ...(onDelta ? { onDelta } : {}) }
-    try {
+    const once = async (call: AiCall) => {
+      const timed = withTimeout(signal, call.timeoutMs + PAGE_MARGIN_MS)
       try {
-        return await api.call(first, how)
+        return await api.call(call, { signal: timed.signal, ...(onDelta ? { onDelta } : {}) })
       } catch (e) {
-        if (!(e instanceof AiAccountError && e.changed)) throw e
-        return await api.call(build(await providerFor(true)), how)
+        throw timed.timedOut() ? new AiError('The AI provider timed out', 'timeout') : e
+      } finally {
+        timed.done()
       }
+    }
+    try {
+      return await once(build(await providerFor(ask)))
     } catch (e) {
-      throw timed.timedOut() ? new AiError('The AI provider timed out', 'timeout') : e
-    } finally {
-      timed.done()
+      if (!(e instanceof AiAccountError && e.changed)) throw e
+      return await once(build(await providerFor(ask, true)))
     }
   }
 
@@ -127,7 +141,8 @@ export function webAiHandlers(opts: {
       return out
     } catch (e) {
       const err = asAiError(e)
-      if (breaker && err.code !== 'cancelled' && err.code !== 'not-configured' && err.code !== 'refusal') {
+      // never the rider's own say-so or the day's allowance: neither is the provider failing (and on the Mac a budget never reaches here)
+      if (breaker && err.code !== 'cancelled' && err.code !== 'not-configured' && err.code !== 'consent' && err.code !== 'refusal' && err.code !== 'budget') {
         failures++
         if (failures >= BREAKER_THRESHOLD) openUntil = now() + BREAKER_COOLDOWN_MS
       }
@@ -147,17 +162,17 @@ export function webAiHandlers(opts: {
     }
   }
 
-  const structured = async (purpose: AiSchemaId & AiPurpose, input: string) => {
+  const structured = async (purpose: AiSchemaId & AiPurpose, input: string, ask: boolean) => {
     const schema = AI_SCHEMAS[purpose]
     const messages: AiMessage[] = [{ role: 'user', content: input }]
     return guard(purpose, async () => {
       const signal = new AbortController().signal
-      const first = await send((p) => callFor(p, purpose, messages, { schema: purpose }), signal)
+      const first = await send((p) => callFor(p, purpose, messages, { schema: purpose }), signal, ask)
       const ok = schema.safeParse(jsonOf(first.text))
       if (ok.success) return { value: ok.data, model: first.model }
       // one chance to put it right, as on the Mac
       const repair = repairRequest({ system: '', messages }, first.text || 'null', ok.error.issues)
-      const second = await send((p) => callFor(p, purpose, repair.messages, { schema: purpose }), signal)
+      const second = await send((p) => callFor(p, purpose, repair.messages, { schema: purpose }), signal, ask)
       const ok2 = schema.safeParse(jsonOf(second.text))
       if (ok2.success) return { value: ok2.data, model: second.model }
       throw new AiError('The AI returned output that did not match the expected format', 'invalid-output')
@@ -195,11 +210,11 @@ export function webAiHandlers(opts: {
         return { models: [], error: describe(e).error }
       }
     },
-    'ai.complete': async ({ purpose, input }) => {
+    'ai.complete': async ({ purpose, input, ask }) => {
       try {
         const release = enterLive(purpose)
         try {
-          const r = await guard(purpose, () => send((p) => callFor(p, purpose, [{ role: 'user', content: input }]), new AbortController().signal))
+          const r = await guard(purpose, () => send((p) => callFor(p, purpose, [{ role: 'user', content: input }]), new AbortController().signal, ask ?? ASKS.has(purpose)))
           return { ok: true, text: r.text.trim(), model: r.model }
         } finally {
           release()
@@ -208,19 +223,19 @@ export function webAiHandlers(opts: {
         return { ok: false, ...describe(e) }
       }
     },
-    'ai.structured': async ({ purpose, input }) => {
+    'ai.structured': async ({ purpose, input, ask }) => {
       try {
-        const r = await structured(purpose, input)
+        const r = await structured(purpose, input, ask ?? ASKS.has(purpose))
         return { ok: true, value: r.value, model: r.model }
       } catch (e) {
         return { ok: false, ...describe(e) }
       }
     },
-    'ai.stream.start': ({ streamId, purpose, messages }) => {
+    'ai.stream.start': ({ streamId, purpose, messages, ask }) => {
       streams.get(streamId)?.abort()
       const ctrl = new AbortController()
       streams.set(streamId, ctrl)
-      void guard(purpose, () => send((p) => callFor(p, purpose, messages, { stream: true }), ctrl.signal, (text) => opts.fire('ai.stream.delta', { streamId, text })))
+      void guard(purpose, () => send((p) => callFor(p, purpose, messages, { stream: true }), ctrl.signal, ask ?? ASKS.has(purpose), (text) => opts.fire('ai.stream.delta', { streamId, text })))
         .then((r) => {
           // no words and no call is no reply: the caller says so rather than keeping an empty answer (never the breaker's business)
           if (!r.text.trim() && !r.toolCalls?.length) throw new AiError(r.cutOff ? CUT_OFF : EMPTY_REPLY, 'invalid-output')

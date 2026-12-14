@@ -4,8 +4,9 @@
 -- under the rider's own session, so nothing new reaches into Vault. What's new is a count: each rider may make so
 -- many calls a UTC day through the function (its AI_DAILY_CALLS, 300 unless set), so a stolen session or a page
 -- gone wrong can't run up a rider's provider bill without end. The Mac app calls its provider itself and isn't counted.
+-- Safe to run again (if not exists, or replace), as hosted may have run it before a fix.
 
-create table public.ai_usage (
+create table if not exists public.ai_usage (
   user_id  uuid    not null references auth.users (id) on delete cascade,
   day      date    not null,
   n        integer not null default 0,
@@ -19,7 +20,7 @@ revoke all on public.ai_usage from public, anon, authenticated;
 
 -- One more call for the rider today (UTC) if they're under `p_max`: how many they've made with it, or null once
 -- they've had that many. Days before yesterday go as it counts.
-create function public.ai_count_call(p_user uuid, p_max integer)
+create or replace function public.ai_count_call(p_user uuid, p_max integer)
 returns integer
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -37,7 +38,7 @@ begin
 end $$;
 
 -- The calls the rider has made today (UTC), for Settings → AI.
-create function public.ai_calls_today(p_user uuid)
+create or replace function public.ai_calls_today(p_user uuid)
 returns integer
 language sql stable security definer set search_path = '' as $$
   select coalesce((select n from public.ai_usage where user_id = p_user and day = (now() at time zone 'utc')::date), 0);

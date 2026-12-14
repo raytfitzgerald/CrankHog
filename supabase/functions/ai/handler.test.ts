@@ -3,7 +3,7 @@ import { PURPOSE_SYSTEM } from '../../../src/core/ai/purposes'
 import { PURPOSE_DEFAULTS } from '../../../src/core/ai/types'
 import { DEFAULT_MODEL as MAC_DEFAULT_MODEL, outputLimitIn as macOutputLimitIn } from '../../../src/main/ai/provider'
 import { GROK, OPENAI } from '../../../src/main/ai/providers/openai'
-import { CHAT_MODEL, DEFAULT_MODEL, MAX_OUTPUT_TOKENS, MAX_SYSTEM, PURPOSES, handle, outputLimitIn, readCall, type Db, type Deps, type ProviderUrls } from './handler'
+import { CHAT_MODEL, DEFAULT_MODEL, MAX_OUTPUT_TOKENS, MAX_SYSTEM, PURPOSES, PURPOSE_MAX_TOKENS, handle, outputLimitIn, readCall, type Db, type Deps, type ProviderUrls } from './handler'
 
 const urls: ProviderUrls = { anthropic: 'https://anthropic.test/v1', openai: 'https://openai.test/v1', grok: 'https://xai.test/v1' }
 const KEY = 'sk-ant-the-riders-key-1234'
@@ -55,7 +55,8 @@ function fakeDb(opts: { secrets?: Record<string, string>; users?: Record<string,
 const config = (c: object) => JSON.stringify(c)
 const anthropicRider = () => fakeDb({ secrets: { 'ai.config': config({ provider: 'anthropic', models: {}, ollamaHost: 'http://127.0.0.1:11434' }), 'ai.key.anthropic': KEY } })
 
-const post = (body: unknown, jwt = 'jwt-ray') => new Request('https://fn.test/functions/v1/ai', { method: 'POST', body: JSON.stringify(body), headers: { authorization: `Bearer ${jwt}`, 'content-type': 'application/json', apikey: 'sb_publishable_x' } })
+const post = (body: unknown, jwt = 'jwt-ray', signal?: AbortSignal) =>
+  new Request('https://fn.test/functions/v1/ai', { method: 'POST', body: JSON.stringify(body), headers: { authorization: `Bearer ${jwt}`, 'content-type': 'application/json', apikey: 'sb_publishable_x' }, ...(signal ? { signal } : {}) })
 const deps = (db: Db | null, over: Partial<Deps> = {}): Deps => ({ db, urls, sleep: async () => undefined, ...over })
 
 /** An event stream's events, as the app reads them. */
@@ -201,6 +202,14 @@ describe('ai: status and settings, in the Mac’s own secrets', () => {
     expect(vault.get('ai.key.anthropic')).toBe(KEY)
   })
 
+  it('changes nothing when it refuses: AI off with a key turns nothing off', async () => {
+    const { db, vault, rider } = anthropicRider()
+    const before = vault.get('ai.config')
+    expect((await handle(post({ op: 'configure', provider: null, apiKey: OPENAI_KEY, deviceId: 'p' }), deps(db))).status).toBe(400)
+    expect(vault.get('ai.config')).toBe(before)
+    expect(rider.filter((r) => r.fn !== 'get_my_secrets')).toEqual([])
+  })
+
   it('refuses Ollama, a key that isn’t one, and a key with no provider', async () => {
     const { db, vault } = fakeDb()
     expect((await handle(post({ op: 'configure', provider: 'ollama' }), deps(db))).status).toBe(400)
@@ -219,6 +228,12 @@ describe('ai: models', () => {
     expect(await res.json()).toEqual({ models: ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'] })
     expect((p.calls[0]!.init.headers as Record<string, string>)['x-api-key']).toBe(KEY)
     expect(p.calls[1]!.url).toBe('https://anthropic.test/v1/models?limit=1000&after_id=claude-sonnet-5-5')
+  })
+
+  it('asks for at most three pages of models, an op the day’s count leaves out', async () => {
+    const p = fakeProvider((_c, n) => Response.json({ data: [{ id: `claude-${n}` }], has_more: true, last_id: `claude-${n}` }))
+    expect(await (await handle(post({ op: 'models', provider: 'anthropic' }), deps(anthropicRider().db, { fetch: p.fetchImpl }))).json()).toEqual({ models: ['claude-0', 'claude-1', 'claude-2'] })
+    expect(p.calls).toHaveLength(3)
   })
 
   it('lists the chat models of an OpenAI key, as the Mac does', async () => {
@@ -337,6 +352,39 @@ describe('ai: a call to Claude', () => {
     expect(evs.at(-1)).toEqual({ event: 'error', data: { code: 'timeout', message: 'The AI took longer than CrankHog’s server allows (0 s). Ask something narrower, or use the Mac app for long jobs.' } })
   })
 
+  it('never passes up a proxy’s HTML error page', async () => {
+    const p = fakeProvider(() => new Response('<html><body>502 Bad Gateway</body></html>', { status: 502, headers: { 'content-type': 'text/html' } }))
+    expect((await events(await handle(post(chatCall()), deps(anthropicRider().db, { fetch: p.fetchImpl })))).at(-1)!.data).toEqual({ message: 'Anthropic error 502: no details', code: 'provider' })
+  })
+
+  it('counts the call’s time from the request’s arrival, so the worker’s own limit never cuts in first', async () => {
+    // the session and the count took the whole allowance: the call is given up at once, and says so
+    let t = 0
+    const now = () => (t += 2000)
+    const p = fakeProvider((c) => new Promise<Response>((_, reject) => c.init.signal!.addEventListener('abort', () => reject(new Error('aborted')))))
+    const started = Date.now()
+    const evs = await events(await handle(post(chatCall()), deps(anthropicRider().db, { fetch: p.fetchImpl, maxCallMs: 1500, now })))
+    expect(evs.at(-1)).toMatchObject({ event: 'error', data: { code: 'timeout' } })
+    expect(Date.now() - started).toBeLessThan(200)
+  })
+
+  it('neither counts nor sends a call the page gave up on before it went', async () => {
+    const ctrl = new AbortController()
+    const { db, service } = anthropicRider()
+    const asRider = db.asRider.bind(db)
+    // the page leaves while the function reads the rider's settings
+    db.asRider = async (...a: Parameters<Db['asRider']>) => {
+      ctrl.abort()
+      return asRider(...a)
+    }
+    const p = fakeProvider(() => claude(['never']))
+    const res = await handle(post(chatCall(), 'jwt-ray', ctrl.signal), deps(db, { fetch: p.fetchImpl }))
+    expect(res.status).toBe(400)
+    expect(await res.json()).toMatchObject({ code: 'cancelled' })
+    expect(p.calls).toEqual([])
+    expect(service).toEqual([])
+  })
+
   it('logs nothing of the key, the prompt or the reply', async () => {
     const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) => vi.spyOn(console, m).mockImplementation(() => undefined))
     const p = fakeProvider(() => claude(['secret reply']))
@@ -448,14 +496,18 @@ describe('ai: what a call needs first', () => {
     expect(readCall(chatCall({ purpose: 'anything' }))).toBe('purpose')
     expect(readCall(chatCall({ tools: [{ name: 'bad name', description: '', schema: {} }] }))).toBe('tools')
     expect(readCall(chatCall({ format: { name: 'x', anthropic: 'not a schema' } }))).toBe('format')
-    // and holds the output to the most any purpose asks
+    // and holds the output to the most the purpose asks, and tools to the coach chat
     expect(readCall(chatCall({ maxTokens: 1_000_000 }))).toMatchObject({ maxTokens: MAX_OUTPUT_TOKENS })
+    expect(readCall(chatCall({ purpose: 'ride-title', tools: undefined, maxTokens: 32_000 }))).toMatchObject({ maxTokens: 1500 })
+    expect(readCall(chatCall({ purpose: 'debrief' }))).toBe('tools')
+    expect(readCall(chatCall({ purpose: 'debrief', tools: [] }))).toMatchObject({ purpose: 'debrief', tools: [] })
   })
 })
 
 describe('ai: agrees with the apps', () => {
   it('knows every purpose, and room for each one’s output and system prompt', () => {
     expect([...PURPOSES].sort()).toEqual(Object.keys(PURPOSE_DEFAULTS).sort())
+    for (const p of PURPOSES) expect(PURPOSE_MAX_TOKENS[p]).toBe(PURPOSE_DEFAULTS[p].maxTokens)
     expect(Math.max(...Object.values(PURPOSE_DEFAULTS).map((d) => d.maxTokens))).toBeLessThanOrEqual(MAX_OUTPUT_TOKENS)
     expect(Math.max(...Object.values(PURPOSE_SYSTEM).map((s) => s.length))).toBeLessThanOrEqual(MAX_SYSTEM)
   })

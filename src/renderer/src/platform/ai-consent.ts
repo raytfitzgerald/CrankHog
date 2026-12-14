@@ -1,23 +1,28 @@
 // The rider's OK before the web or iPhone app sends anything to an AI provider
 // (App Review guideline 5.1.2(i): personal data goes to a third party only
 // with the person's permission). web-ai.ts asks here before every call; the
-// answer is kept per provider in ai/cloud-consent.ts, and the question is put
-// by features/settings/AiConsentPrompt.tsx, which registers itself as the gate
-// while the app is up. With no gate (a test, or before the app is up), the
-// answer is no.
+// answer is kept per provider and per account in ai/cloud-consent.ts, and the
+// question is put by features/settings/AiConsentPrompt.tsx, which registers
+// itself as the gate while the app is up. With no gate (a test, or before the
+// app is up), or nobody signed in, the answer is no.
+//
+// An answer belongs to the account that gave it: the gate is always handed the
+// account signed in now (web-cloud.ts sets it), and a yes kept for another
+// account is no answer at all, whatever the sync has got to.
 
 export type ConsentProvider = 'anthropic' | 'openai' | 'grok'
 
 export interface AiConsentGate {
-  /** Whether the rider has said yes to this provider (and not taken it back). */
-  allowed(p: ConsentProvider): Promise<boolean>
-  /** Asks them, resolving with their answer (no, when it can't ask now). */
-  ask(p: ConsentProvider): Promise<boolean>
+  /** Whether `account` has said yes to this provider (and not taken it back). */
+  allowed(p: ConsentProvider, account: string): Promise<boolean>
+  /** Asks the rider signed in as `account`, resolving with their answer (no, when it can't ask now). */
+  ask(p: ConsentProvider, account: string): Promise<boolean>
 }
 
 let gate: AiConsentGate | null = null
-// one question at a time per provider: two calls at once wait for the same answer
-const asking = new Map<ConsentProvider, Promise<boolean>>()
+let signedIn: () => string | null = () => null
+// one question at a time per account and provider: two calls at once wait for the same answer
+const asking = new Map<string, Promise<boolean>>()
 
 /** Puts the gate up; the returned function takes it down. */
 export function setAiConsentGate(g: AiConsentGate): () => void {
@@ -27,14 +32,28 @@ export function setAiConsentGate(g: AiConsentGate): () => void {
   }
 }
 
-/** True once the rider allows `p`: already, or when asked now. */
-export async function aiConsentFor(p: ConsentProvider): Promise<boolean> {
+/** Who's signed in now, by user id (web-cloud.ts, which knows): every answer is read and kept for them. */
+export function setAiConsentAccount(account: () => string | null): void {
+  signedIn = account
+}
+
+/** The account answers are read and kept for now, or null signed out. */
+export const aiConsentAccount = (): string | null => signedIn()
+
+/**
+ * True once the rider signed in now allows `p`. `ask`: they started this themselves, so the question may be put if
+ * they haven't answered; otherwise (a call the app makes by itself) it's only looked up, never asked.
+ */
+export async function aiConsentFor(p: ConsentProvider, opts: { ask: boolean }): Promise<boolean> {
   const g = gate
-  if (!g) return false
-  if (await g.allowed(p)) return true
-  const pending = asking.get(p)
+  const account = signedIn()
+  if (!g || !account) return false
+  if (await g.allowed(p, account)) return true
+  if (!opts.ask) return false
+  const key = `${account}|${p}`
+  const pending = asking.get(key)
   if (pending) return pending
-  const answer = g.ask(p).finally(() => asking.delete(p))
-  asking.set(p, answer)
+  const answer = g.ask(p, account).finally(() => asking.delete(key))
+  asking.set(key, answer)
   return answer
 }

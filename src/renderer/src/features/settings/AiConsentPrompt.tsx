@@ -16,24 +16,27 @@ const PROVIDER_PRIVACY: Record<ConsentProvider, string> = {
 
 /**
  * The web and iPhone apps' question before the first thing goes to the rider's AI provider (App Review guideline
- * 5.1.2(i)): who gets what, and an explicit Allow. Asked once per provider, the answer kept as its own synced record
- * (ai/cloud-consent.ts) and taken back in Settings → AI. Never put during a ride: a call then just doesn't go (the
- * coach keeps to its canned lines) until the rider says yes off the bike.
+ * 5.1.2(i)): who gets what, and an explicit Allow. Put only for something the rider started themselves (the coach
+ * chat, a debrief, a workout or plan, a race's facts, a coach's lines, Settings → AI's Review and allow): what the
+ * app does by itself (the Fitness overview, crew race takes, shout-outs, a ride's lines) only looks the answer up
+ * and waits for it (platform/web-ai.ts). Asked once per provider, the answer kept as its own synced record for the
+ * account that gave it (ai/cloud-consent.ts) and taken back in Settings → AI. Never put during a ride: the call
+ * then just doesn't go (the coach keeps to its canned lines).
  */
 export function AiConsentPrompt() {
-  const [asking, setAsking] = useState<ConsentProvider | null>(null)
+  const [asking, setAsking] = useState<{ provider: ConsentProvider; account: string } | null>(null)
   const answer = useRef<((yes: boolean) => void) | null>(null)
 
   useEffect(() => {
     const off = setAiConsentGate({
       allowed: aiConsent,
-      ask: (p) =>
+      ask: (provider, account) =>
         rideStore.getState().active
           ? Promise.resolve(false)
           : new Promise<boolean>((resolve) => {
               answer.current?.(false)
               answer.current = resolve
-              setAsking(p)
+              setAsking({ provider, account })
             }),
     })
     return () => {
@@ -44,11 +47,11 @@ export function AiConsentPrompt() {
   }, [])
 
   if (!asking) return null
-  const name = PROVIDER_NAME[asking]
+  const name = PROVIDER_NAME[asking.provider]
 
   const reply = async (yes: boolean) => {
-    // kept before the call goes, so a second call in the meantime finds it
-    if (yes) await setAiConsent(asking, true).catch(() => undefined)
+    // kept, for the account asked, before the call goes, so a second call in the meantime finds it
+    if (yes) await setAiConsent(asking.provider, asking.account).catch(() => undefined)
     answer.current?.(yes)
     answer.current = null
     setAsking(null)
@@ -75,13 +78,14 @@ export function AiConsentPrompt() {
         <p>What goes, depending on what you ask:</p>
         <ul className="list-disc space-y-1 pl-5 text-ink-dim">
           <li>Your rides and other workouts, your training plans and calendar</li>
-          <li>Your profile’s numbers: FTP, weight, heart rate and zones, age and sex</li>
+          <li>Your profile’s numbers: FTP, weight, height, heart rate and zones, age and sex</li>
           <li>Sleep and recovery from Garmin Connect, if you let your coach see Garmin data</li>
+          <li>Your Hogbucks and the day’s dares, in the coach chat</li>
           <li>What you write to the coach, your notes for it, and any document you ask it to read</li>
         </ul>
         <p className="text-ink-dim">
           Never your name, and never anything from Strava. {name} handles it under{' '}
-          <button type="button" className="text-accent underline underline-offset-2" onClick={() => void bridge().invoke('files.openUrl', { url: PROVIDER_PRIVACY[asking] })}>
+          <button type="button" className="text-accent underline underline-offset-2" onClick={() => void bridge().invoke('files.openUrl', { url: PROVIDER_PRIVACY[asking.provider] })}>
             its privacy policy
           </button>
           . Nothing goes until you allow it, and you can take this back any time in Settings → AI.

@@ -32,14 +32,14 @@ describe('AiAccountApi', () => {
   it('reads the status, and never more than whether a key is there', async () => {
     const { ai, invoke } = api(() => ({ data: { provider: 'anthropic', configured: true, model: 'claude-opus-5-5', keys: { anthropic: true, openai: false }, used: 4, cap: 300 }, error: null }))
     expect(await ai.status()).toEqual({ provider: 'anthropic', configured: true, model: 'claude-opus-5-5', keys: { anthropic: true, openai: false, grok: false }, daily: { used: 4, cap: 300 } })
-    expect(invoke).toHaveBeenCalledWith('ai', { body: { op: 'status' } })
+    expect(invoke).toHaveBeenCalledWith('ai', { body: { op: 'status' }, timeout: 15_000 })
   })
 
   it('sends a key once, with this install’s id', async () => {
     const { ai, invoke } = api(() => ({ data: { provider: 'openai', configured: true, model: 'gpt-5.5', keys: { openai: true } }, error: null }))
     const s = await ai.configure({ provider: 'openai', apiKey: 'sk-key-12345' }, 'device-1')
     expect(s).toMatchObject({ provider: 'openai', configured: true, daily: null })
-    expect(invoke).toHaveBeenCalledWith('ai', { body: { op: 'configure', provider: 'openai', apiKey: 'sk-key-12345', deviceId: 'device-1' } })
+    expect(invoke).toHaveBeenCalledWith('ai', { body: { op: 'configure', provider: 'openai', apiKey: 'sk-key-12345', deviceId: 'device-1' }, timeout: 15_000 })
   })
 
   it('reads a call’s reply as it comes, and the coach’s calls at the end', async () => {
@@ -96,6 +96,15 @@ describe('AiAccountApi', () => {
 })
 
 describe('readEvents', () => {
+  it('lets go of a stream at once when cancelled before it starts', async () => {
+    const ctrl = new AbortController()
+    ctrl.abort()
+    const cancel = vi.fn()
+    const body = new ReadableStream<Uint8Array>({ cancel })
+    await expect(readEvents(body, () => undefined, ctrl.signal)).rejects.toThrow('aborted')
+    expect(cancel).toHaveBeenCalled()
+  })
+
   it('reads events split anywhere, with comments and either line ending', async () => {
     const got: [string, string][] = []
     await readEvents(stream([': hi\n\nevent: a\nda', 'ta: 1\n\ndata: x\r\ndata: y\r\n\r\nevent: b\ndata: last']).body!, (e, d) => got.push([e, d]))

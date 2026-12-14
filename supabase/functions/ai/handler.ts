@@ -34,24 +34,29 @@ export type KeyedProvider = 'anthropic' | 'openai' | 'grok'
 type ProviderId = KeyedProvider | 'ollama'
 export const KEYED: readonly KeyedProvider[] = ['anthropic', 'openai', 'grok']
 
-/** The purposes an app may ask for (core/ai/types.ts AiPurpose; a test checks they agree). */
-export const PURPOSES = [
-  'quip-pack',
-  'live-line',
-  'debrief',
-  'workout',
-  'session-workout',
-  'chat',
-  'ride-title',
-  'fitness-summary',
-  'training-plan',
-  'plan-import',
-  'plan-outline',
-  'plan-weeks',
-  'shout-out',
-  'race-info',
-  'race-odds',
-] as const
+/**
+ * The purposes an app may ask for, and the most output each may ask (core/ai/types.ts PURPOSE_DEFAULTS' maxTokens;
+ * a test checks they agree). Only the coach chat carries tools.
+ */
+export const PURPOSE_MAX_TOKENS = {
+  'quip-pack': 8000,
+  'live-line': 1500,
+  debrief: 16_000,
+  workout: 16_000,
+  'session-workout': 16_000,
+  chat: 32_000,
+  'ride-title': 1500,
+  'fitness-summary': 4000,
+  'training-plan': 16_000,
+  'plan-import': 32_000,
+  'plan-outline': 16_000,
+  'plan-weeks': 32_000,
+  'shout-out': 1500,
+  'race-info': 8000,
+  'race-odds': 4000,
+} as const
+type Purpose = keyof typeof PURPOSE_MAX_TOKENS
+export const PURPOSES = Object.keys(PURPOSE_MAX_TOKENS) as Purpose[]
 
 /** The Mac's default model per provider (src/main/ai/provider.ts DEFAULT_MODEL; a test checks they agree). */
 export const DEFAULT_MODEL: Record<ProviderId, string> = { anthropic: 'claude-opus-5-5', openai: '', grok: '', ollama: '' }
@@ -108,8 +113,8 @@ export const MAX_BODY = 4_000_000
 const MAX_MESSAGES = 64
 const MAX_MESSAGE = 60_000
 export const MAX_SYSTEM = 50_000
-/** The most output any purpose asks for (core/ai/types.ts PURPOSE_DEFAULTS; a test checks). */
-export const MAX_OUTPUT_TOKENS = 32_000
+/** The most output any purpose asks for. */
+export const MAX_OUTPUT_TOKENS = Math.max(...Object.values(PURPOSE_MAX_TOKENS))
 const MAX_TOOLS = 16
 /** A tool's or an output format's JSON schema, as JSON. */
 const MAX_SCHEMA = 100_000
@@ -128,6 +133,8 @@ const CONFIG = 'ai.config'
 const keyName = (p: KeyedProvider) => `ai.key.${p}`
 
 export async function handle(req: Request, deps: Deps): Promise<Response> {
+  // a call's time runs from here: the function's wall clock counts from the request's arrival
+  const arrived = (deps.now ?? Date.now)()
   // the web and iPhone apps call from a page: the browser asks first
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS })
   if (req.method !== 'POST') return json(405, { message: 'POST only' })
@@ -137,21 +144,21 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   const jwt = /^Bearer\s+(\S+)$/i.exec(req.headers.get('authorization') ?? '')?.[1]
   const user = jwt ? await db.user(jwt).catch(() => null) : null
   if (!jwt || !user) return json(401, { message: 'Sign in to CrankHog first', code: 'signed-out' })
-  const raw = await readCapped(req, MAX_BODY)
-  if (raw === null) return json(413, { message: 'That’s more than the AI can be sent in one go', code: 'budget' })
-  let body: unknown
-  try {
-    body = JSON.parse(new TextDecoder().decode(raw))
-  } catch {
-    return json(400, { message: 'Bad request' })
-  }
-  if (!isPlain(body)) return json(400, { message: 'Bad request' })
   const rider: Rider = { jwt, user, apikey: req.headers.get('apikey') }
   try {
+    const raw = await readCapped(req, MAX_BODY)
+    if (raw === null) return json(413, { message: 'That’s more than the AI can be sent in one go', code: 'budget' })
+    let body: unknown
+    try {
+      body = JSON.parse(new TextDecoder().decode(raw))
+    } catch {
+      return json(400, { message: 'Bad request' })
+    }
+    if (!isPlain(body)) return json(400, { message: 'Bad request' })
     if (body.op === 'status') return json(200, await status(rider, deps))
     if (body.op === 'configure') return await configure(rider, body, deps)
     if (body.op === 'models') return await models(rider, body, deps)
-    if (body.op === 'call') return await call(rider, body, req.signal, deps)
+    if (body.op === 'call') return await call(rider, body, req.signal, arrived, deps)
     return json(400, { message: 'Bad request' })
   } catch (e) {
     if (e instanceof SessionRefused) return json(401, { message: 'Sign in to CrankHog again', code: 'signed-out' })
@@ -265,15 +272,16 @@ async function configure(rider: Rider, body: Record<string, unknown>, deps: Deps
     }
   }
 
-  // as the Mac's AiService.configure: the provider, then the model for the provider meant, then its key
+  // as the Mac's AiService.configure: the provider, then the model for the provider meant, then its key; everything
+  // checked before anything's written, so a refused change changes nothing
   const s = await settingsOf(rider, db)
+  const target = provider === undefined ? s.config.provider : provider
+  if (key !== undefined && !isKeyed(target)) return json(400, { message: 'Choose a provider first' })
   const next: AiConfig = { ...s.config, models: { ...s.config.models } }
   if (provider !== undefined) next.provider = provider
-  const target = provider === undefined ? s.config.provider : provider
   if (model !== undefined && target) next.models[target] = model
   if (provider !== undefined || (model !== undefined && target)) await asRider('put_my_secret', { p_name: CONFIG, p_value: JSON.stringify(next), p_changed_at: now, p_device_id: device })
-  if (key !== undefined) {
-    if (!isKeyed(target)) return json(400, { message: 'Choose a provider first' })
+  if (key !== undefined && isKeyed(target)) {
     if (key) await asRider('put_my_secret', { p_name: keyName(target), p_value: key, p_changed_at: now, p_device_id: device })
     else await asRider('delete_my_secret', { p_name: keyName(target), p_changed_at: now, p_device_id: device })
   }
@@ -310,10 +318,11 @@ async function listModels(p: KeyedProvider, key: string, deps: Deps): Promise<st
     return (await res.json().catch(() => null)) as Record<string, unknown> | null
   }
   if (p === 'anthropic') {
-    // every page, as the SDK's models.list does
+    // every page, as the SDK's models.list does (a page holds 1,000: three is far more than Anthropic has, and keeps
+    // this uncounted op to a few requests)
     const out: string[] = []
     let after: string | null = null
-    for (let page = 0; page < 10; page++) {
+    for (let page = 0; page < 3; page++) {
       const r = await get(`${base}/models?limit=1000${after ? `&after_id=${encodeURIComponent(after)}` : ''}`, anthropicHeaders(key))
       for (const m of Array.isArray(r?.data) ? r.data : []) if (isPlain(m) && typeof m.id === 'string') out.push(m.id)
       if (r?.has_more !== true || typeof r.last_id !== 'string') break
@@ -334,7 +343,7 @@ type Effort = 'low' | 'medium' | 'high'
 export interface CallRequest {
   /** The provider the rider allowed their data to go to. */
   provider: KeyedProvider
-  purpose: (typeof PURPOSES)[number]
+  purpose: Purpose
   /** Send the reply's text as it comes. */
   stream: boolean
   system: string
@@ -358,12 +367,16 @@ export function readCall(b: Record<string, unknown>): CallRequest | string {
     if (!isPlain(m) || (m.role !== 'user' && m.role !== 'assistant') || typeof m.content !== 'string' || m.content.length > MAX_MESSAGE) return 'messages'
     messages.push({ role: m.role, content: m.content })
   }
-  const maxTokens = typeof b.maxTokens === 'number' && Number.isFinite(b.maxTokens) ? Math.round(Math.min(Math.max(b.maxTokens, 1), MAX_OUTPUT_TOKENS)) : 16_000
+  const purpose = b.purpose as Purpose
+  // never more than the purpose itself asks for
+  const most = PURPOSE_MAX_TOKENS[purpose]
+  const maxTokens = typeof b.maxTokens === 'number' && Number.isFinite(b.maxTokens) ? Math.round(Math.min(Math.max(b.maxTokens, 1), most)) : most
   const effort: Effort = b.effort === 'low' || b.effort === 'high' ? b.effort : 'medium'
   const timeoutMs = typeof b.timeoutMs === 'number' && Number.isFinite(b.timeoutMs) && b.timeoutMs > 0 ? b.timeoutMs : 60_000
   const tools: CallRequest['tools'] = []
   if (b.tools !== undefined) {
-    if (!Array.isArray(b.tools) || b.tools.length > MAX_TOOLS) return 'tools'
+    // only the coach chat proposes changes
+    if (!Array.isArray(b.tools) || b.tools.length > MAX_TOOLS || (b.tools.length > 0 && purpose !== 'chat')) return 'tools'
     for (const t of b.tools) {
       if (!isPlain(t) || typeof t.name !== 'string' || !TOOL_NAME.test(t.name) || typeof t.description !== 'string' || t.description.length > 8_000 || !schemaOk(t.schema)) return 'tools'
       tools.push({ name: t.name, description: t.description, schema: t.schema as Record<string, unknown> })
@@ -377,12 +390,12 @@ export function readCall(b: Record<string, unknown>): CallRequest | string {
     if (f.openai !== undefined && !schemaOk(f.openai)) return 'format'
     format = { name: f.name, ...(f.anthropic ? { anthropic: f.anthropic as Record<string, unknown> } : {}), ...(f.openai ? { openai: f.openai as Record<string, unknown> } : {}) }
   }
-  return { provider: b.provider, purpose: b.purpose as CallRequest['purpose'], stream: b.stream === true, system: b.system, messages, maxTokens, effort, timeoutMs, tools, format }
+  return { provider: b.provider, purpose, stream: b.stream === true, system: b.system, messages, maxTokens, effort, timeoutMs, tools, format }
 }
 
 const schemaOk = (v: unknown) => isPlain(v) && JSON.stringify(v).length <= MAX_SCHEMA
 
-async function call(rider: Rider, body: Record<string, unknown>, clientGone: AbortSignal, deps: Deps): Promise<Response> {
+async function call(rider: Rider, body: Record<string, unknown>, clientGone: AbortSignal, arrived: number, deps: Deps): Promise<Response> {
   const db = deps.db!
   const req = readCall(body)
   if (typeof req === 'string') return json(400, { message: 'Bad request' })
@@ -397,6 +410,8 @@ async function call(rider: Rider, body: Record<string, unknown>, clientGone: Abo
   const model = modelFor(s.config, p)
   if (!model) return json(409, { message: `Choose a ${SETTINGS_NAME[p]} model in Settings → AI`, code: 'not-configured' })
   if (req.format && !req.format[p === 'anthropic' ? 'anthropic' : 'openai']) return json(400, { message: 'Bad request' })
+  // the page gave up while this was checked: nothing counted, nothing sent
+  if (clientGone.aborted) return json(400, { message: 'Cancelled', code: 'cancelled' })
   const cap = deps.dailyCalls ?? DAILY_CALLS
   let counted: unknown
   try {
@@ -412,11 +427,15 @@ async function call(rider: Rider, body: Record<string, unknown>, clientGone: Abo
     const ctl = new AbortController()
     const stop = () => ctl.abort()
     gone.addEventListener('abort', stop)
+    // gone before the listener was there: the provider is never asked
+    if (gone.aborted) return
     let timedOut = false
+    // what's left of the call's time, counted from the request's arrival, so the worker's own limit never cuts in first
+    const left = Math.max(0, Math.min(req.timeoutMs, maxMs) - ((deps.now ?? Date.now)() - arrived))
     const timer = setTimeout(() => {
       timedOut = true
       ctl.abort()
-    }, Math.min(req.timeoutMs, maxMs))
+    }, left)
     try {
       const out = await callProvider({ req, provider: p, key, model, signal: ctl.signal, onDelta: req.stream ? (t) => send('delta', { t }) : null, deps })
       send('end', out)
@@ -544,7 +563,8 @@ function messageIn(text: string): string {
   } catch {
     // not JSON
   }
-  return text.slice(0, 500) || 'no answer'
+  // an HTML error page from a proxy, or nothing: never passed up as it is
+  return 'no details'
 }
 
 // Anthropic: the Messages API, as src/main/ai/providers/anthropic.ts sends it through the SDK ---------------------

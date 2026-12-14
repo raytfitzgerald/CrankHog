@@ -53,6 +53,8 @@ export class AiAccountError extends AiError {
 }
 
 const FUNCTION = 'ai'
+/** Status, settings and the model list are quick: one that hangs lets go rather than holding Settings or a sync hook. */
+const QUICK_MS = 15_000
 const CODES: readonly AiError['code'][] = ['not-configured', 'timeout', 'cancelled', 'refusal', 'invalid-output', 'rate-limited', 'auth', 'network', 'circuit-open', 'budget', 'provider']
 const codeOf = (c: unknown, fallback: AiError['code']): AiError['code'] => (typeof c === 'string' && (CODES as readonly string[]).includes(c) ? (c as AiError['code']) : fallback)
 
@@ -109,7 +111,7 @@ export class AiAccountApi {
   }
 
   private async ask(body: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const { data, error } = await this.client.functions.invoke(FUNCTION, { body })
+    const { data, error } = await this.client.functions.invoke(FUNCTION, { body, timeout: QUICK_MS })
     if (error) throw await refusal(error)
     return (data && typeof data === 'object' ? data : {}) as Record<string, unknown>
   }
@@ -159,6 +161,11 @@ async function refusal(error: unknown): Promise<AiAccountError> {
 export async function readEvents(body: ReadableStream<Uint8Array>, on: (event: string, data: string) => void, signal?: AbortSignal): Promise<void> {
   const reader = body.getReader()
   const stop = () => void reader.cancel().catch(() => undefined)
+  // cancelled before a byte was read: let go of the stream at once
+  if (signal?.aborted) {
+    stop()
+    throw new Error('aborted')
+  }
   signal?.addEventListener('abort', stop)
   const dec = new TextDecoder()
   let buf = ''

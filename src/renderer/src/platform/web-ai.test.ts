@@ -1,10 +1,10 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AiAccountError, type AiAccountApi, type AiAccountStatus, type AiCall } from '@cloud/ai'
 import { CUT_OFF, EMPTY_REPLY, PURPOSE_SYSTEM } from '@core/ai/purposes'
 import type { AiResult } from '@core/ai/types'
 import type { EventChannel, EventMap } from '@shared/ipc/contract'
-import { NO_CLOUD, OLLAMA_HERE, SIGNED_OUT, notAllowed, webAiHandlers } from './web-ai'
-import { aiConsentFor, setAiConsentGate } from './ai-consent'
+import { ASKS, NO_CLOUD, OLLAMA_HERE, SIGNED_OUT, notAllowed, webAiHandlers } from './web-ai'
+import { aiConsentFor, setAiConsentAccount, setAiConsentGate } from './ai-consent'
 
 const ready = (over: Partial<AiAccountStatus> = {}): AiAccountStatus => ({
   provider: 'anthropic',
@@ -30,7 +30,7 @@ function server(opts: { status?: () => AiAccountStatus; reply?: (c: AiCall, n: n
   return { api: api as unknown as AiAccountApi & typeof api, calls }
 }
 
-function shim(api: AiAccountApi | null, opts: { signedIn?: boolean; consent?: (p: string) => Promise<boolean>; now?: () => number } = {}) {
+function shim(api: AiAccountApi | null, opts: { signedIn?: boolean; consent?: (p: string, ask: boolean) => Promise<boolean>; now?: () => number } = {}) {
   const fired: { event: EventChannel; payload: unknown }[] = []
   const fire = <E extends EventChannel>(event: E, payload: EventMap[E]) => void fired.push({ event, payload })
   let signedIn = opts.signedIn ?? true
@@ -60,12 +60,33 @@ describe('AI in the web and iPhone apps: before anything goes', () => {
     expect(await shim(null).h['ai.structured']({ purpose: 'ride-title', input: 'x' })).toEqual({ ok: false, error: NO_CLOUD, code: 'not-configured' })
   })
 
-  it('sends nothing until the rider allows the provider their account names', async () => {
+  it('sends nothing until the rider allows the provider their account names, and says consent is what’s missing', async () => {
     const { api, calls } = server()
     const { h, consent } = shim(api, { consent: async () => false })
-    expect(await h['ai.complete']({ purpose: 'ride-title', input: 'x' })).toEqual({ ok: false, error: notAllowed('anthropic'), code: 'not-configured' })
-    expect(consent).toHaveBeenCalledWith('anthropic')
+    expect(await h['ai.complete']({ purpose: 'ride-title', input: 'x' })).toEqual({ ok: false, error: notAllowed('anthropic'), code: 'consent' })
+    expect(consent).toHaveBeenCalledWith('anthropic', false)
     expect(calls).toEqual([])
+  })
+
+  it('asks only for what the rider started: what the app does by itself just looks the answer up', async () => {
+    const { api } = server({ reply: () => ({ text: '{"title":"Hill grind","description":"Up."}', model: 'm' }) })
+    const { h, consent, fired } = shim(api)
+    // by itself: a crew race take, a shout-out, a ride's quip pack, the Fitness overview
+    await h['ai.structured']({ purpose: 'race-odds', input: 'x' })
+    await h['ai.complete']({ purpose: 'shout-out', input: 'x' })
+    await h['ai.structured']({ purpose: 'quip-pack', input: 'x' })
+    h['ai.stream.start']({ streamId: 'stream-fit', purpose: 'fitness-summary', messages: [{ role: 'user', content: 'x' }] })
+    await endOf(fired)
+    expect(consent.mock.calls.every((c) => c[1] === false)).toBe(true)
+    consent.mockClear()
+    // the rider's own: the chat, a debrief, a plan's document, and a caller that says so (a coach's lines, Settings' Test)
+    await h['ai.structured']({ purpose: 'plan-import', input: 'x' })
+    await h['ai.structured']({ purpose: 'quip-pack', input: 'x', ask: true })
+    await h['ai.complete']({ purpose: 'ride-title', input: 'x', ask: true })
+    // (a structured answer that needs its repair turn checks again: still the rider's own call)
+    expect(consent.mock.calls.length).toBeGreaterThanOrEqual(3)
+    expect(consent.mock.calls.every((c) => c[1] === true)).toBe(true)
+    expect([...ASKS].sort()).toEqual(['chat', 'debrief', 'plan-import', 'plan-outline', 'plan-weeks', 'race-info', 'session-workout', 'training-plan', 'workout'])
   })
 
   it('makes the call once allowed, as the Mac would: the purpose’s prompt, the reply trimmed', async () => {
@@ -210,6 +231,18 @@ describe('AI in the web and iPhone apps: a failing provider', () => {
     expect(await h['ai.complete']({ purpose: 'ride-title', input: 'x' })).toMatchObject({ code: 'provider' })
   })
 
+  it('never counts the day’s allowance running out as the provider failing', async () => {
+    const { h } = shim(
+      server({
+        reply: () => {
+          throw new AiAccountError('That’s today’s 300 AI requests.', 'budget', 429)
+        },
+      }).api,
+    )
+    for (let i = 0; i < 5; i++) expect(await h['ai.complete']({ purpose: 'ride-title', input: 'x' })).toMatchObject({ code: 'budget' })
+    expect((await h['ai.status']({})).breakerOpen).toBe(false)
+  })
+
   it('never counts a refusal of consent as a failure', async () => {
     const { h } = shim(server().api, { consent: async () => false })
     for (let i = 0; i < 5; i++) await h['ai.complete']({ purpose: 'ride-title', input: 'x' })
@@ -217,18 +250,91 @@ describe('AI in the web and iPhone apps: a failing provider', () => {
   })
 })
 
+describe('AI in the web and iPhone apps: in-ride lines and time limits', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('keeps in-ride lines to one at a time, at most one every 20 s, as the Mac does', async () => {
+    let t = 1_000_000
+    let release: (r: AiResult) => void = () => undefined
+    const { api } = server({ reply: () => new Promise<AiResult>((r) => (release = r)) })
+    const { h } = shim(api, { now: () => t })
+    const first = h['ai.complete']({ purpose: 'live-line', input: 'x' })
+    await vi.waitFor(() => expect(api.call).toHaveBeenCalledTimes(1))
+    expect(await h['ai.complete']({ purpose: 'live-line', input: 'x' })).toEqual({ ok: false, error: 'A live line is already being generated', code: 'budget' })
+    release({ text: 'Go!', model: 'm' })
+    expect(await first).toMatchObject({ ok: true, text: 'Go!' })
+    t += 10_000
+    expect(await h['ai.complete']({ purpose: 'live-line', input: 'x' })).toEqual({ ok: false, error: 'Too soon for another live line', code: 'budget' })
+    t += 10_000
+    release = () => undefined
+    const third = h['ai.complete']({ purpose: 'live-line', input: 'x' })
+    await vi.waitFor(() => expect(api.call).toHaveBeenCalledTimes(2))
+    release({ text: 'Again', model: 'm' })
+    expect(await third).toMatchObject({ ok: true })
+  })
+
+  it('lets go of a server that never answers, past the purpose’s own time and a margin', async () => {
+    vi.useFakeTimers()
+    const { api } = server({ reply: (_c, _n, o) => new Promise((_, reject) => o.signal!.addEventListener('abort', () => reject(new AiAccountError('Cancelled', 'cancelled', 0)))) })
+    const { h } = shim(api)
+    const r = h['ai.complete']({ purpose: 'ride-title', input: 'x' })
+    // ride-title waits 20 s, and the page 30 s more
+    await vi.advanceTimersByTimeAsync(49_000)
+    expect(api.call).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(await r).toEqual({ ok: false, error: 'The AI provider timed out', code: 'timeout' })
+  })
+
+  it('gives the call to a changed provider its own time, so waiting on the question never times it out', async () => {
+    vi.useFakeTimers()
+    let status = ready()
+    const { api } = server({
+      status: () => status,
+      reply: (c, n) =>
+        new Promise<AiResult>((resolve, reject) =>
+          setTimeout(() => {
+            if (n === 0) {
+              status = ready({ provider: 'openai', keys: { anthropic: true, openai: true, grok: false }, model: 'gpt-5.5' })
+              reject(new AiAccountError('Your AI provider changed.', 'not-configured', 409, true))
+            } else resolve({ text: `from ${c.provider}`, model: 'gpt-5.5' })
+          }, 40_000),
+        ),
+    })
+    const { h } = shim(api)
+    const r = h['ai.complete']({ purpose: 'ride-title', input: 'x' })
+    await vi.advanceTimersByTimeAsync(81_000)
+    expect(await r).toEqual({ ok: true, text: 'from openai', model: 'gpt-5.5' })
+  })
+})
+
 describe('the consent gate', () => {
-  it('is a no until the app puts the question up, then asks once for two calls at once', async () => {
-    expect(await aiConsentFor('anthropic')).toBe(false)
+  afterEach(() => setAiConsentAccount(() => null))
+
+  it('is a no until the app puts the question up and someone’s signed in, then asks once for two calls at once', async () => {
     let answer: (yes: boolean) => void = () => undefined
-    const ask = vi.fn(() => new Promise<boolean>((r) => (answer = r)))
-    const off = setAiConsentGate({ allowed: async () => false, ask })
-    const a = aiConsentFor('anthropic')
-    const b = aiConsentFor('anthropic')
+    const ask = vi.fn((_p: string, _account: string) => new Promise<boolean>((r) => (answer = r)))
+    const allowed = vi.fn(async (_p: string, _account: string) => false)
+    expect(await aiConsentFor('anthropic', { ask: true })).toBe(false)
+    const off = setAiConsentGate({ allowed, ask })
+    expect(await aiConsentFor('anthropic', { ask: true })).toBe(false)
+    setAiConsentAccount(() => 'user-ray')
+    const a = aiConsentFor('anthropic', { ask: true })
+    const b = aiConsentFor('anthropic', { ask: true })
     await vi.waitFor(() => expect(ask).toHaveBeenCalledTimes(1))
+    expect(ask).toHaveBeenCalledWith('anthropic', 'user-ray')
     answer(true)
     expect(await Promise.all([a, b])).toEqual([true, true])
+    expect(allowed).toHaveBeenCalledWith('anthropic', 'user-ray')
     off()
-    expect(await aiConsentFor('anthropic')).toBe(false)
+    expect(await aiConsentFor('anthropic', { ask: true })).toBe(false)
+  })
+
+  it('never asks for what the app does by itself', async () => {
+    const ask = vi.fn(async () => true)
+    const off = setAiConsentGate({ allowed: async () => false, ask })
+    setAiConsentAccount(() => 'user-ray')
+    expect(await aiConsentFor('anthropic', { ask: false })).toBe(false)
+    expect(ask).not.toHaveBeenCalled()
+    off()
   })
 })
