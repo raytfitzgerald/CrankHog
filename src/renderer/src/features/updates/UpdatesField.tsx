@@ -47,7 +47,7 @@ export function UpdatesField() {
       </Field>
       {supported && (
         <>
-          <Field label="Update automatically" hint="Checks at launch and every six hours, and downloads in the background. Nothing installs until you restart or quit.">
+          <Field label="Update automatically" hint="Checks at launch and every six hours, and downloads in the background. Nothing installs until you restart or quit, but a new ride and Community wait for it either way.">
             <Switch checked={prefs.auto} onChange={(v) => setPrefs({ auto: v })} label={prefs.auto ? 'On' : 'Off'} />
           </Field>
           <Field label="Include pre-releases" hint="Test builds published before a release, named like 1.1.0-beta.1. Full releases come either way.">
