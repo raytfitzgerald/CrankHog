@@ -311,9 +311,10 @@ select cron.schedule('usage-sweep', '41 4 * * *', $$delete from public.usage_eve
 create schema if not exists stats;
 revoke all on schema stats from public, anon, authenticated;
 
--- dropped and made again (a later version's columns can't be replaced in place), the riders last
+-- the reports are dropped and made again (a later version's columns can't be replaced in place); the riders they count
+-- are replaced in place, since later migrations' views (*_usage_admin.sql) stand on them
 drop view if exists stats.overview, stats.daily, stats.versions, stats.sittings, stats.screens, stats.events, stats.event_props,
-  stats.hogbucks_weekly, stats.spending, stats.shop, stats.worn, stats.dares, stats.watch, stats.coaches, stats.counted_events, stats.counted;
+  stats.hogbucks_weekly, stats.spending, stats.shop, stats.worn, stats.dares, stats.watch, stats.coaches;
 
 /** The Hogbucks ledger's kinds that are a rider spending by choice: what "spent" and "spenders" mean in every report. */
 create or replace function stats.spend_kinds() returns text[]
@@ -322,11 +323,11 @@ language sql immutable set search_path = '' as $$
 $$;
 
 /** The riders the reports count: an app with the switch asked, and it's on. */
-create view stats.counted with (security_invoker = true) as
+create or replace view stats.counted with (security_invoker = true) as
 select user_id from public.usage_prefs where not off;
 
 /** The events of counted riders: every report on events reads them through this. */
-create view stats.counted_events with (security_invoker = true) as
+create or replace view stats.counted_events with (security_invoker = true) as
 select e.* from public.usage_events e join stats.counted c using (user_id);
 
 /** The headline numbers. */
