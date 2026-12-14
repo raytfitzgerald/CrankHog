@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { StrictMode, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { computeUnlocks, itemById } from '@core/wardrobe'
+import { computeUnlocks, DEFAULT_OUTFIT, itemById } from '@core/wardrobe'
 import { SHOP } from '@core/hogbucks/shop'
 import { DEFAULT_SETTINGS, mergeSettings, type AppSettings, type AppSettingsPatch } from '@shared/settings'
 import type * as Settings from '../../stores/settings'
@@ -45,7 +45,7 @@ vi.mock('../../hogbucks/runtime', () => ({ refreshHogbucks: async () => undefine
 vi.mock('./pixel', () => ({ PixelScene: () => null, PixelSprite: () => null }))
 vi.mock('../hogbucks/RoadPreview', () => ({ RoadPreview: () => null }))
 vi.mock('../hogbucks/SkyPreview', () => ({ SkyPreview: () => null }))
-vi.mock('./rider-still', () => ({ riderStills: () => new Promise(() => undefined), releaseStills: vi.fn(async () => undefined) }))
+vi.mock('./rider-live', () => ({ createRidingView: () => new Promise(() => undefined) }))
 
 /** Three new unlocks, one each under Helmet, Jersey and Pants. */
 const FRESH = ['helmet.leather', 'jersey.plain-red', 'pants.plain-grey']
@@ -71,7 +71,7 @@ beforeEach(() => {
   main.settings = DEFAULT_SETTINGS
   settingsStore.setState(DEFAULT_SETTINGS, true)
   const unlocks = computeUnlocks({ rides: [], achievements: new Set(['ftp-test']), journeysFinished: 0, secrets: [] })
-  wardrobeStore.setState({ data: { rides: [], ftp: [], weightKg: 75, journeysFinishedBy: [], secrets: [] }, unlocks, fresh: FRESH })
+  wardrobeStore.setState({ data: { rides: [], ftp: [], weightKg: 75, journeysFinishedBy: [], secrets: [] }, unlocks, worn: DEFAULT_OUTFIT, fresh: FRESH })
   cloud.status = { available: true, signedIn: false }
   bought.items.length = 0
   nav.to.length = 0
@@ -222,12 +222,32 @@ describe('the Locker and the Trough', () => {
     cloud.status = { available: true, signedIn: true }
     hogbucksStore.setState({ ...EMPTY, me, owned: [{ item: 'bike-bmx', uses: 0, until: null }] })
     render(<TroughPage />)
-    // the BMX is the rider's already: tagged Owned, a tap to it in the Locker
+    // the BMX is the rider's already: tagged Owned, and a tap tries it on here (never off to the Locker), with Equip
+    // in the tile's corner and under the rider
     const bmx = document.querySelector('[data-item="bike.bmx"]')!
     expect(bmx.querySelector('[data-testid=trough-owned]')).toBeTruthy()
-    expect(bmx.textContent).toContain('View in Locker')
+    expect(bmx.textContent).toContain('Try it on')
     fireEvent.click(bmx)
+    expect(nav.to).toEqual([])
+    expect(bmx.getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByTestId('trough-try-on').textContent).toContain('BMX')
+    expect(screen.queryByTestId('trough-buy')).toBeNull()
+    expect(bmx.querySelector('[data-testid=trough-owned]')).toBeNull()
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('trough-equip-tile'))
+    })
+    await settle()
+    expect(main.settings!.wardrobe.outfit.bike).toBe('bike.bmx')
+    // worn (as WardrobeSync would have it): Equip's done, and the way to it in the Locker
+    act(() => wardrobeStore.setState({ worn: { ...wardrobeStore.getState().worn, bike: 'bike.bmx' } }))
+    expect(screen.queryByTestId('trough-equip-tile')).toBeNull()
+    expect(screen.queryByTestId('trough-equip')).toBeNull()
+    expect(bmx.textContent).toContain('Wearing')
+    fireEvent.click(screen.getByTestId('trough-view-in-locker'))
     expect(nav.to).toEqual([{ to: '/you', search: { tab: 'locker', slot: 'bike' } }])
+    // what's worn, tapped, takes off whatever's being tried
+    fireEvent.click(bmx)
+    expect(screen.queryByTestId('trough-try-on')).toBeNull()
     const penny = document.querySelector('[data-item="bike.penny"]')!
     expect(penny.textContent).toContain('6,000')
     expect(penny.textContent).toContain('1,000 to go')
