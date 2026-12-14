@@ -60,7 +60,8 @@ describe.skipIf(!LIVE)('usage stats, against a local Supabase', () => {
       await a.sendCode(emails[w])
       await a.verifyCode(emails[w], await codeFor(cfg.mail, emails[w], at))
       api[w] = a
-      await a.community.saveProfile({ displayName: { a: 'Ana', b: 'Bo' }[w], photo: null, ftpW: 250, weightKg: 75, shareRides: true, status: null, card: null })
+      // names of this run's own: earlier runs left riders called Ana and Bo in the local stack
+      await a.community.saveProfile({ displayName: `${{ a: 'Ana', b: 'Bo' }[w]} ${run}`, photo: null, ftpW: 250, weightKg: 75, shareRides: true, status: null, card: null })
       uid[w] = (await a.community.profile())!.userId
     }
   }, 90_000)
@@ -174,7 +175,7 @@ describe.skipIf(!LIVE)('usage stats, against a local Supabase', () => {
     expect(Number(sql(`select watchers_30d from stats.overview`))).toBeGreaterThanOrEqual(1)
     expect(sql(`select count(*) from stats.screens where screen = '/you' and tab = 'shop'`)).toBe('1')
     expect(Number(sql(`select joins from stats.watch where week = date_trunc('week', now())::date`))).toBeGreaterThanOrEqual(2)
-    expect(sql(`select riders from stats.coaches where coach = 'angry-goose'`)).toBe('1')
+    expect(Number(sql(`select riders from stats.coaches where coach = 'angry-goose'`))).toBeGreaterThanOrEqual(1)
     // the sweep is scheduled
     expect(sql(`select count(*) from cron.job where jobname = 'usage-sweep'`)).toBe('1')
   })
