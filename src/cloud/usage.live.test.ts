@@ -39,7 +39,8 @@ async function codeFor(mail: string, email: string, after: number): Promise<stri
   throw new Error(`no code arrived for ${email}`)
 }
 
-describe.skipIf(!LIVE)('usage stats, against a local Supabase', () => {
+// every step is a docker exec or a round trip, slow on a busy Mac: 30 s a test
+describe.skipIf(!LIVE)('usage stats, against a local Supabase', { timeout: 30_000 }, () => {
   let cfg: CloudConfig & { mail: string }
   const run = `u${Date.now().toString(36)}`
   const who = ['a', 'b'] as const
