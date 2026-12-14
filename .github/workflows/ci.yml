@@ -30,10 +30,13 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      code: ${{ steps.filter.outputs.code }}
+      # pushes to main and tags never consult the filter: always code there
+      code: ${{ github.event_name != 'pull_request' || steps.filter.outputs.code == 'true' }}
     steps:
       - uses: actions/checkout@v5
+        if: github.event_name == 'pull_request'
       - uses: dorny/paths-filter@v3
+        if: github.event_name == 'pull_request'
         id: filter
         with:
           predicate-quantifier: every
@@ -107,7 +110,7 @@ jobs:
   # Linux end-to-end runs on main and tags only (Ray's call, December 2026):
   # the macOS job runs the same specs on every pull request. Split in four.
   e2e-linux:
-    name: E2E (Linux, xvfb) ${{ matrix.shard }}/4
+    name: E2E (Linux, xvfb)
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     strategy:
