@@ -29,7 +29,13 @@ describe('usage events', () => {
 
   it('names a screen by its route, never an id, with a plain tab', () => {
     expect(screenOf('/community/rider/$userId', {})).toEqual({ screen: '/community/rider/$userId' })
-    expect(screenOf('/you', { tab: 'shop' })).toEqual({ screen: '/you', tab: 'shop' })
+    expect(screenOf('/you', { tab: 'locker', slot: 'pet' })).toEqual({ screen: '/you', tab: 'locker' })
+    // the shop and the Wardrobe redirect, so they're never a tab of You
+    expect(screenOf('/you', { tab: 'shop' })).toEqual({ screen: '/you' })
+    // the Trough's part is its slot
+    expect(screenOf('/trough', { slot: 'bike' })).toEqual({ screen: '/trough', tab: 'bike' })
+    expect(screenOf('/trough', { slot: 'made-up' })).toEqual({ screen: '/trough' })
+    expect(screenOf('/trough', { tab: 'bike' })).toEqual({ screen: '/trough' })
     expect(screenOf('/community', { tab: 'crews', ride: 'abc' })).toEqual({ screen: '/community', tab: 'crews' })
     // a tab the screen doesn't have (a pasted link, say) is left out
     expect(screenOf('/settings', { tab: 'Some Words here' })).toEqual({ screen: '/settings' })

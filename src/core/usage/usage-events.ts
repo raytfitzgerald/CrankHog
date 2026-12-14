@@ -77,13 +77,19 @@ export function cleanProps(name: UsageName, props: Record<string, unknown> = {})
   return out
 }
 
-/** The tabs each screen has (its `?tab=`); a tab not listed here is left out, whatever the link said. */
+/** The tabs each screen has (its `?tab=`, or the search key `TAB_KEY` names); a tab not listed here is left out, whatever the link said. */
 export const SCREEN_TABS: Readonly<Record<string, readonly string[]>> = {
-  '/you': ['profile', 'wardrobe', 'hogbucks', 'shop'],
+  // the Locker, the piggy bank and the rider's profile (the Wardrobe and the shop redirect, so never land here)
+  '/you': ['profile', 'locker', 'hogbucks'],
+  // the Trough's parts (renderer features/wardrobe/trough-search.ts TROUGH_PARTS, which a test keeps the same)
+  '/trough': ['body', 'helmet', 'hat', 'eyewear', 'face', 'jersey', 'back', 'pants', 'bike', 'bits', 'wheels', 'pet', 'trail', 'aura', 'road', 'cloud', 'coach', 'profile', 'stash', 'silly'],
   '/community': ['feed', 'inbox', 'boards', 'challenges', 'crews', 'friends'],
   '/community/crew/$crewId': ['home', 'book', 'board', 'smack', 'race'],
   '/settings': ['account', 'athlete', 'connections', 'trainer', 'coach', 'community', 'journeys', 'full-window', 'group-rides', 'ai', 'remote', 'appearance', 'data', 'about', 'profiles', 'integrations'],
 }
+
+/** A screen whose tab is in another search key: the Trough's part is `?slot=`. */
+const TAB_KEY: Readonly<Record<string, string>> = { '/trough': 'slot' }
 
 /**
  * The screen a route is, as the stats count it: the route's pattern (ids stay `$userId`, never the id) and the tab its
@@ -92,7 +98,7 @@ export const SCREEN_TABS: Readonly<Record<string, readonly string[]>> = {
 export function screenOf(routeId: string, search: unknown): { screen: string; tab?: string } | null {
   if (!routeId || routeId === '__root__') return null
   const screen = routeId.length > MAX_STRING ? routeId.slice(0, MAX_STRING) : routeId
-  const tab = search && typeof search === 'object' ? (search as Record<string, unknown>).tab : undefined
+  const tab = search && typeof search === 'object' ? (search as Record<string, unknown>)[TAB_KEY[screen] ?? 'tab'] : undefined
   return typeof tab === 'string' && SCREEN_TABS[screen]?.includes(tab) ? { screen, tab } : { screen }
 }
 
