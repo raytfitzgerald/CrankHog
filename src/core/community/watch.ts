@@ -461,9 +461,10 @@ export function sharedTick(t: WatchTick, p: WatchShare): WatchTick {
     step,
     prog: p.workout ? t.prog : null,
     pos: p.place ? t.pos : null,
-    // without their power shared, the coach rides beside them: a gap to a coach riding their target or average would
-    // say how they're going
-    coach: t.coach ? { ...t.coach, gap: p.power ? t.coach.gap : 0 } : t.coach,
+    // the coach rides beside them unless their FTP and targets go too (`ftp`: FTP and weight shared, power on): a coach
+    // riding the target (a free ride's at a share of FTP) moves by its watts against theirs, so with their power and
+    // speed the gap would give the FTP away, as a share of FTP beside a power in ERG would (sharedHello)
+    coach: t.coach ? { ...t.coach, gap: p.ftp ? t.coach.gap : 0 } : t.coach,
   }
 }
 

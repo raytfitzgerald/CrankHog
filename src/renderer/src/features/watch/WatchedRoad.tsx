@@ -46,7 +46,7 @@ import { CrownBanner } from '../wardrobe/CrownBanner'
 // carried along between the ticks that come every two seconds. Their coach
 // rides with them where their own screen puts them (the tick's `coach`: as
 // far ahead or behind as their road has them, beside them when they don't
-// share their power), in the coach's own look; Sir Loin is theirs to see.
+// share their FTP), in the coach's own look; Sir Loin is theirs to see.
 // What friends watching
 // send them (a wave back, gifts and pranks) plays on it as on their own
 // screen, and a mustache drawn on them shows while it lasts.

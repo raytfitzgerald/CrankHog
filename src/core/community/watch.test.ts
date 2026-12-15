@@ -155,10 +155,14 @@ describe('what each setting leaves out', () => {
     expect(t.step).toEqual({ i: 3, n: 9, label: '', left: 420, w: null })
   })
 
-  it('puts the coach beside them when their power isn’t shared: a gap to a paced coach says how they’re going', () => {
+  it('puts the coach beside them unless their FTP goes too: a gap to a coach on the target, beside their power, gives it away', () => {
     const coached = { ...tick, coach: { id: 'drill-sergeant', gap: -20, off3d: true } }
     expect(sharedTick(coached, share({})).coach).toEqual({ id: 'drill-sergeant', gap: -20, off3d: true })
     expect(sharedTick(coached, share({ power: false })).coach).toEqual({ id: 'drill-sergeant', gap: 0, off3d: true })
+    // power shared, FTP and weight not
+    const noFtp = share({}, { ftpWeight: false })
+    expect(noFtp.power && !noFtp.ftp).toBe(true)
+    expect(sharedTick(coached, noFtp).coach).toEqual({ id: 'drill-sergeant', gap: 0, off3d: true })
   })
 
   it('keeps heart rate back when the rider’s rides do', () => {
