@@ -26,6 +26,7 @@ import type {
   Wave,
 } from '@cloud/community'
 import type { AvatarCard } from '@core/avatar/card'
+import type { LiveFriend } from '@core/community/ride-with-friends'
 import type { Flair } from '@core/hogbucks/flair'
 import type { BookieAsk, CrewMention, CrewPost, CrewRace, CrewRacePatch, ListAsk, NewPost, RaceEntry, RaceField, Square } from '@cloud/crew-race'
 import type { CrewLine, ListName } from '@core/crew-race/lists'
@@ -52,6 +53,7 @@ export const community = {
       profile: { ...profile, card: profile.card as unknown as Record<string, unknown> | null | undefined, avatar: profile.avatar as unknown as Record<string, unknown> | null | undefined },
     }),
   setRiding: (on: boolean) => call<void>({ op: 'setRiding', on }),
+  rideWithFriends: (on: boolean, watts: number | null, paused: boolean) => call<LiveFriend[]>({ op: 'rideWithFriends', on, watts, paused }),
   markSeen: (on: boolean) => call<void>({ op: 'markSeen', on }),
   riderProfile: (userId: string) => call<RiderProfile | null>({ op: 'riderProfile', userId }),
   riderAvatar: (userId: string) => call<AvatarCard | null>({ op: 'riderAvatar', userId }),
