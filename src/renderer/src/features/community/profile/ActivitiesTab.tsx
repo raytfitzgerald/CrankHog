@@ -1,7 +1,7 @@
 // A rider's profile's Activities tab, as Strava's profile has: everything they've
 // shared, newest first, by month with each month's totals, by sport, a page at
 // a time (core/community/rider-activities.ts). Rides open their page (your own
-// open in History), Garmin activities theirs; totals-only rides have none.
+// open in History), Garmin activities theirs, credited to Garmin and the device.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Activity, Bike, Footprints, MessageCircle, ThumbsUp, Waves, type LucideIcon } from 'lucide-react'
@@ -184,6 +184,12 @@ function ActivityRow({ a, units }: { a: RiderActivity; units: UnitSystem }) {
             title
           )}
         </div>
+        {/* Garmin's brand rules: "Garmin [device model]" under every Garmin activity's title */}
+        {a.credit && (
+          <div className="truncate text-xs text-ink-dim" data-testid="activity-credit">
+            {a.credit}
+          </div>
+        )}
         <div className="flex flex-wrap gap-x-3 font-display tabular-nums sm:hidden">
           {distance && <span>{distance}</span>}
           <span className="text-ink-dim">{formatDurationShort(a.movingS)}</span>

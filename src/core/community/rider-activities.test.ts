@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { FeedActivity } from './activity'
 import type { SportShare } from './garmin-share'
-import { byMonth, pageAsk, pageOf, rideLine, sportLine, withPage, type RiderActivity } from './rider-activities'
+import { byMonth, garminTitle, pageAsk, pageOf, rideLine, sportLine, withPage, type RiderActivity } from './rider-activities'
 
 const ride = (over: Partial<FeedActivity> = {}): FeedActivity => ({
   id: 'a1',
@@ -57,12 +57,9 @@ describe('a ride’s line', () => {
     expect(rideLine(ride({ kind: 'garmin', hasStreams: false }), false).page).toBeNull()
   })
 
-  it('lists a ride that went up as its totals with no page, power or kudos', () => {
-    for (const kind of ['synced', 'older']) {
-      const l = rideLine(ride({ kind, avgPower: 180 }), true, { kudos: 3, comments: 1 })
-      expect(l).toMatchObject({ totalsOnly: true, page: null, avgPower: null, kudos: null, comments: null })
-      expect(l.distanceM).toBe(30_000)
-    }
+  it('credits a Garmin ride to Garmin and the device under its title, never CrankHog’s own', () => {
+    expect(rideLine(ride({ kind: 'garmin', name: 'Ride · Garmin Edge 840' }), false)).toMatchObject({ name: 'Ride', credit: 'Garmin Edge 840' })
+    expect(rideLine(ride(), false).credit).toBeNull()
   })
 
   it('carries its kudos and comments', () => {
@@ -76,6 +73,19 @@ describe('another sport’s line', () => {
     expect(sportLine(sport()).page).toEqual({ to: 'garmin', activityId: 's1', sport: true })
     expect(sportLine(sport({ hasPage: false })).page).toBeNull()
     expect(sportLine(sport({ sport: 'swim' }))).toMatchObject({ sport: 'swim', kudos: null, key: 'sport:s1' })
+  })
+
+  it('goes under its type, credited to Garmin and the device', () => {
+    expect(sportLine(sport())).toMatchObject({ name: 'Run', credit: 'Garmin Forerunner 265' })
+  })
+})
+
+describe('a Garmin activity’s credit', () => {
+  it('reads the device from the name, and credits Garmin alone where the name has none', () => {
+    expect(garminTitle('Pool swim · Garmin Forerunner 965')).toEqual({ title: 'Pool swim', credit: 'Garmin Forerunner 965' })
+    expect(garminTitle('Run · Garmin')).toEqual({ title: 'Run', credit: 'Garmin' })
+    // a row named otherwise (an older or odd build's) is never left uncredited
+    expect(garminTitle('Morning ride')).toEqual({ title: 'Morning ride', credit: 'Garmin' })
   })
 })
 

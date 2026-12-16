@@ -134,7 +134,7 @@ describe('a rider’s activities, for their profile', () => {
 
   it('lists rides and other sports together, newest first, with kudos and comments on the rides', async () => {
     const { api, calls } = recording({
-      activities: { data: [row('a2', '2026-12-09T08:00:00Z'), row('a1', '2026-12-01T08:00:00Z', { kind: 'synced', name: 'Outdoor ride' })], error: null },
+      activities: { data: [row('a2', '2026-12-09T08:00:00Z'), row('a1', '2026-12-01T08:00:00Z', { kind: 'garmin', name: 'Ride · Garmin Edge 840', streams_path: 'x/community/garmin-2.json.gz' })], error: null },
       sport_shares: { data: [run], error: null },
       kudos: { data: [{ activity_id: 'a2' }, { activity_id: 'a2' }], error: null },
       comments: { data: [{ activity_id: 'a2' }], error: null },
@@ -142,13 +142,20 @@ describe('a rider’s activities, for their profile', () => {
     const page = await api.riderActivities(friend, 'all', 30)
     expect(page.items.map((x) => x.key)).toEqual(['ride:a2', 'sport:s1', 'ride:a1'])
     expect(page.items[0]).toMatchObject({ kudos: 2, comments: 1, page: { to: 'ride', activityId: 'a2' } })
-    expect(page.items[2]).toMatchObject({ totalsOnly: true, page: null, kudos: null })
+    expect(page.items[1]).toMatchObject({ name: 'Run', credit: 'Garmin Forerunner 265' })
+    expect(page.items[2]).toMatchObject({ name: 'Ride', credit: 'Garmin Edge 840', page: { to: 'garmin', activityId: 'a1', sport: false } })
     expect(page.before).toBeNull()
-    // one rider's, each table asked for a page and one more; kudos only asked about the ride with a card
+    // one rider's, each table asked for a page and one more
     expect(calls.activities).toContainEqual(['eq', ['user_id', friend]])
     expect(calls.activities).toContainEqual(['limit', [31]])
     expect(calls.sport_shares).toContainEqual(['eq', ['user_id', friend]])
-    expect(calls.kudos).toContainEqual(['in', ['activity_id', ['a2']]])
+    expect(calls.kudos).toContainEqual(['in', ['activity_id', ['a2', 'a1']]])
+  })
+
+  it('never lists a ride that went up as its totals alone', async () => {
+    const { api, calls } = recording({})
+    await api.riderActivities(friend, 'ride', 30)
+    expect(calls.activities).toContainEqual(['not', ['kind', 'in', '(synced,older)']])
   })
 
   it('reads only the table a sport is in, from the cursor on', async () => {

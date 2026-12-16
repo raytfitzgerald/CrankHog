@@ -7,7 +7,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { SYNCED_RIDE_KIND, TOTALS_ONLY_KINDS, type ActivityPush, type PublishHow, type FeedActivity, type SharedActivity, GARMIN_RIDE_PREFIX } from '@core/community/activity'
 import { GARMIN_KIND, type SportShare, type SportSharePush } from '@core/community/garmin-share'
-import { pageAsk, pageOf, readsRides, readsSports, rideLine, sportLine, type ActivitiesPage, type ActivityFilter } from '@core/community/rider-activities'
+import { UNLISTED_KINDS, pageAsk, pageOf, readsRides, readsSports, rideLine, sportLine, type ActivitiesPage, type ActivityFilter } from '@core/community/rider-activities'
 import type { AddFriendResult } from '@core/community/crewmates'
 import { readRelation, type RiderRelation } from '@core/community/rider-search'
 import type { RideExtras } from '@core/community/extras'
@@ -887,16 +887,16 @@ export class CommunityApi {
 
   /**
    * One rider's activities, as their profile's Activities tab lists them (core/community/rider-activities.ts): every ride
-   * they've shared, totals too, and every Garmin run, swim and the rest, newest first, `limit` at a time from `before`.
-   * Row-level security decides what comes back, as for the feed: a friend's rides while they share them, never one a
-   * report holds back; nothing of a stranger's.
+   * they've shared with its card (never one that went up as its totals alone, `UNLISTED_KINDS`) and every Garmin run,
+   * swim and the rest, newest first, `limit` at a time from `before`. Row-level security decides what comes back, as for
+   * the feed: a friend's rides while they share them, never one a report holds back; nothing of a stranger's.
    */
   async riderActivities(userId: string, filter: ActivityFilter, limit: number, before?: number): Promise<ActivitiesPage> {
     const uid = await this.userId()
     const ask = pageAsk(limit)
     let rides: FeedActivity[] = []
     if (readsRides(filter)) {
-      let q = this.client.from('activities').select(ACTIVITY_COLUMNS).eq('user_id', userId)
+      let q = this.client.from('activities').select(ACTIVITY_COLUMNS).eq('user_id', userId).not('kind', 'in', `(${UNLISTED_KINDS.join(',')})`)
       if (before !== undefined) q = q.lt('started_at', iso(before))
       rides = ((await this.check(q.order('started_at', { ascending: false }).limit(ask))) as ActivityRow[]).map(fromActivity)
     }
@@ -908,9 +908,9 @@ export class CommunityApi {
       // a database from before sport_shares has none
       sports = ((await sportSharesOr(this.check, q.order('started_at', { ascending: false }).limit(ask), [])) as SportRow[]).map(fromSport)
     }
-    // kudos and comments on the rides that can have them (totals have no card to give them on)
+    // kudos and comments on the rides listed
     const social = new Map<string, { kudos: number; comments: number }>()
-    const carded = rides.filter((r) => !TOTALS_ONLY_KINDS.includes(r.kind)).map((r) => r.id)
+    const carded = rides.map((r) => r.id)
     if (carded.length > 0) {
       const [kudos, comments] = await Promise.all([
         this.check(this.client.from('kudos').select('activity_id').in('activity_id', carded)),

@@ -1,17 +1,26 @@
 // A rider's activities, as their profile's Activities tab lists them (as Strava's
-// profile does): every ride they've shared (`activities`, the feed's rows,
-// totals-only ones too) and every Garmin run, swim and the rest (`sport_shares`),
-// newest first, a page at a time, by sport, grouped by month. Friends already
-// read all of these rows (the feed reads five weeks of them); this pages back
-// through the rest. Nothing here reaches anything a friend couldn't read before.
+// profile does): every ride they've shared with its card (`activities`, the
+// feed's rows, never one that went up as its totals alone) and every Garmin run,
+// swim and the rest (`sport_shares`), newest first, a page at a time, by sport,
+// grouped by month. Friends already read all of these rows (the feed reads five
+// weeks of them); this pages back through the rest. Nothing here reaches
+// anything a friend couldn't read before.
 import { TOTALS_ONLY_KINDS, type FeedActivity } from './activity'
 import { GARMIN_KIND, type SportShare } from './garmin-share'
+import { garminCredit } from '../sport/garmin-activity'
 
 /** Which sport the list shows: everything, rides (the feed's rows) or one of Garmin's other sports. */
 export const ACTIVITY_FILTERS = ['all', 'ride', 'run', 'swim', 'other'] as const
 export type ActivityFilter = (typeof ACTIVITY_FILTERS)[number]
 
 export type ActivitySport = Exclude<ActivityFilter, 'all'>
+
+/**
+ * Ride kinds the list leaves out: a ride synced from elsewhere or older than the feed goes up as its totals only, for
+ * the boards and crew hours, and riders were told it never goes in the feed; a list of them one by one, with their
+ * days and times, would be more than that. The same rule for a friend's list and your own.
+ */
+export const UNLISTED_KINDS: readonly string[] = TOTALS_ONLY_KINDS
 
 /** Where an activity's page is, when it has one a friend may open. */
 export type ActivityPage =
@@ -28,17 +37,18 @@ export interface RiderActivity {
   key: string
   userId: string
   startedAt: number
+  /** Its title: a Garmin activity's without the device, which goes under it as `credit`. */
   name: string
+  /** "Garmin Forerunner 265" under a Garmin activity's title, as Garmin's brand rules ask; null on CrankHog's own rides. */
+  credit: string | null
   sport: ActivitySport
   movingS: number
   distanceM: number
   climbM: number | null
   /** A ride's average power, where the rider shares it. */
   avgPower: number | null
-  /** Only its totals went up (synced from elsewhere, or older than the feed): no page, no kudos. */
-  totalsOnly: boolean
   page: ActivityPage | null
-  /** Kudos and comments on a ride; null on rows that can't have them (other sports, totals). */
+  /** Kudos and comments on a ride; null on other sports, which have neither. */
   kudos: number | null
   comments: number | null
 }
@@ -52,51 +62,61 @@ export interface ActivitiesPage {
 
 export const ACTIVITIES_PAGE = 30
 
+/**
+ * A Garmin activity's title and credit, from its name. Its row is named "Run · Garmin Forerunner 265" (garmin-share.ts
+ * garminShareName; `sport_shares` names are set by the database the same way), the device after the dot, as the friend's
+ * Garmin page reads it; a name without one is credited to Garmin alone, so no Garmin row ever goes uncredited.
+ */
+export function garminTitle(name: string): { title: string; credit: string } {
+  const i = name.indexOf(' · Garmin')
+  if (i > 0) return { title: name.slice(0, i), credit: garminCredit(name.slice(i + 3)) }
+  return { title: name, credit: garminCredit(null) }
+}
+
 /** A ride's line. `mine`: the rider's own list, where their own rides open in History. */
 export function rideLine(a: FeedActivity, mine: boolean, social?: { kudos: number; comments: number }): RiderActivity {
-  const totalsOnly = TOTALS_ONLY_KINDS.includes(a.kind)
   const garmin = a.kind === GARMIN_KIND
-  const page: ActivityPage | null = totalsOnly
-    ? null
-    : garmin
-      ? a.hasStreams
-        ? { to: 'garmin', activityId: a.id, sport: false }
+  const named = garmin ? garminTitle(a.name) : { title: a.name, credit: null }
+  const page: ActivityPage | null = garmin
+    ? a.hasStreams
+      ? { to: 'garmin', activityId: a.id, sport: false }
+      : null
+    : mine
+      ? { to: 'history', rideId: a.rideId }
+      : a.hasDetail
+        ? { to: 'ride', activityId: a.id }
         : null
-      : mine
-        ? { to: 'history', rideId: a.rideId }
-        : a.hasDetail
-          ? { to: 'ride', activityId: a.id }
-          : null
   return {
     key: `ride:${a.id}`,
     userId: a.userId,
     startedAt: a.startedAt,
-    name: a.name,
+    name: named.title,
+    credit: named.credit,
     sport: 'ride',
     movingS: a.movingS,
     distanceM: a.distanceM,
     climbM: a.climbM,
-    avgPower: totalsOnly ? null : a.avgPower,
-    totalsOnly,
+    avgPower: a.avgPower,
     page,
-    kudos: totalsOnly ? null : (social?.kudos ?? 0),
-    comments: totalsOnly ? null : (social?.comments ?? 0),
+    kudos: social?.kudos ?? 0,
+    comments: social?.comments ?? 0,
   }
 }
 
 /** A Garmin run, swim or other sport's line. */
 export function sportLine(s: SportShare): RiderActivity {
+  const named = garminTitle(s.name)
   return {
     key: `sport:${s.id}`,
     userId: s.userId,
     startedAt: s.startedAt,
-    name: s.name,
+    name: named.title,
+    credit: named.credit,
     sport: s.sport,
     movingS: s.movingS,
     distanceM: s.distanceM,
     climbM: s.climbM,
     avgPower: null,
-    totalsOnly: false,
     page: s.hasPage ? { to: 'garmin', activityId: s.id, sport: true } : null,
     kudos: null,
     comments: null,

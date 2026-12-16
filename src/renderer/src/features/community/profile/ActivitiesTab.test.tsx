@@ -20,12 +20,12 @@ const line = (key: string, startedAt: number, more: Partial<RiderActivity> = {})
   userId: 'u1',
   startedAt,
   name: key,
+  credit: null,
   sport: 'ride',
   movingS: 3600,
   distanceM: 30_000,
   climbM: 250,
   avgPower: null,
-  totalsOnly: false,
   page: { to: 'ride', activityId: key },
   kudos: 0,
   comments: 0,
@@ -43,8 +43,8 @@ describe('a profile’s Activities tab', () => {
     riderActivities.mockResolvedValueOnce({
       items: [
         line('Tempo', day(11, 9), { kudos: 3, comments: 1 }),
-        line('Run · Garmin Forerunner 265', day(11, 8), { sport: 'run', page: { to: 'garmin', activityId: 's1', sport: true } }),
-        line('Outdoor ride', day(10, 20), { totalsOnly: true, page: null, kudos: null, comments: null }),
+        line('Run', day(11, 8), { sport: 'run', credit: 'Garmin Forerunner 265', page: { to: 'garmin', activityId: 's1', sport: true }, kudos: null, comments: null }),
+        line('Sweet spot', day(10, 20), { page: null }),
       ],
       before: day(10, 20),
     })
@@ -56,9 +56,13 @@ describe('a profile’s Activities tab', () => {
     expect(within(months[0]!).getByTestId('month-totals').textContent).toContain('2 activities')
     expect(within(months[1]!).queryByTestId('month-totals')).toBeNull()
     expect(screen.getByText('Tempo').closest('a')?.dataset.to).toBe('/community/ride/$activityId')
-    expect(screen.getByText('Run · Garmin Forerunner 265').closest('a')?.dataset.to).toBe('/community/garmin/$activityId')
-    // a ride that went up as its totals has no page
-    expect(screen.getByText('Outdoor ride').closest('a')).toBeNull()
+    expect(screen.getByText('Run').closest('a')?.dataset.to).toBe('/community/garmin/$activityId')
+    // Garmin's brand rules: the device under a Garmin activity's title, and nothing under CrankHog's own
+    const rows = screen.getAllByTestId('activity-row')
+    expect(within(rows[1]!).getByTestId('activity-credit').textContent).toBe('Garmin Forerunner 265')
+    expect(within(rows[0]!).queryByTestId('activity-credit')).toBeNull()
+    // a ride shared as its card alone has no page to open
+    expect(screen.getByText('Sweet spot').closest('a')).toBeNull()
     expect(within(screen.getAllByTestId('activity-row')[0]!).getByTitle('Kudos').textContent).toContain('3')
 
     // the next page from where this one stopped, and then it's all there
