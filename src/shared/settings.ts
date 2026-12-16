@@ -237,6 +237,17 @@ export const GarminSharePrefsSchema = z.object({
 })
 
 /**
+ * What a rider's profile's Activities tab lists for friends of the rides that go up as their totals only
+ * (core/community/rider-activities.ts; December 2026, Ray: "put them in, let users opt out"): rides synced from
+ * elsewhere (`synced`) and rides from before the account (`older`). Either way they still count on friends' boards and
+ * in crew hours. They go to friends on the profile card (`ProfileCard.list`), so they're listed only while the card is.
+ */
+export const ActivityListPrefsSchema = z.object({
+  synced: z.boolean().default(true),
+  older: z.boolean().default(true),
+})
+
+/**
  * Friends who come to watch a ride (core/hogbucks: arrivals, waving, the tray): what they may send, how the rider waves
  * back, and whether the coach says who came. Ray's defaults: Dares After I wave, hands-free waving on, waving by
  * coasting off (ERG sags and Road mode coasts by itself), auto-wave off, the coach announcing arrivals.
@@ -331,6 +342,12 @@ export const CommunityPrefsSchema = z.object({
    * itself back on.
    */
   garminShare: GarminSharePrefsSchema.default(GarminSharePrefsSchema.parse({})),
+  /**
+   * Which rides that went up as totals only the profile's Activities tab lists (ActivityListPrefsSchema). A group of its
+   * own, two levels deep: an older version that drops it gets it put back (RIDER_SETTINGS_VERSION 19), so neither switch
+   * turned off ever turns itself back on.
+   */
+  activityList: ActivityListPrefsSchema.default(ActivityListPrefsSchema.parse({})),
   /** The version of the Community terms this rider agreed to (core/community/safety.ts); null until they do. */
   termsAgreed: z.string().max(20).nullable().default(null),
   /** The terms version the question at launch asked about, answered either way: it asks once per version. */
@@ -378,7 +395,7 @@ export const CommunityPrefsSchema = z.object({
   watchers: WatchersPrefsSchema.default(WatchersPrefsSchema.parse({})),
   /**
    * Ride with friends: friends riding at the same time, beside you (RideWithFriendsPrefsSchema). A group of its
-   * own, two levels deep, so an older version that drops it gets it put back (RIDER_SETTINGS_VERSION 19) rather than
+   * own, two levels deep, so an older version that drops it gets it put back (RIDER_SETTINGS_VERSION 20) rather than
    * turning it back on.
    */
   rideWithFriends: RideWithFriendsPrefsSchema.default(RideWithFriendsPrefsSchema.parse({})),
