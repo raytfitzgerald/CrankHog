@@ -113,6 +113,8 @@ export const MAX_BODY = 4_000_000
 const MAX_MESSAGES = 64
 const MAX_MESSAGE = 60_000
 export const MAX_SYSTEM = 50_000
+/** The coach chat's context: its voice and training data (the app's limit). */
+export const MAX_CONTEXT = 60_000
 /** The most output any purpose asks for. */
 export const MAX_OUTPUT_TOKENS = Math.max(...Object.values(PURPOSE_MAX_TOKENS))
 const MAX_TOOLS = 16
@@ -348,6 +350,8 @@ export interface CallRequest {
   /** Send the reply's text as it comes. */
   stream: boolean
   system: string
+  /** What the model should know that changes only with the rider's data (the coach chat's), sent after `system` and cached with it. */
+  context: string | null
   messages: { role: 'user' | 'assistant'; content: string }[]
   maxTokens: number
   effort: Effort
@@ -362,6 +366,7 @@ export function readCall(b: Record<string, unknown>): CallRequest | string {
   if (!isKeyed(b.provider)) return 'provider'
   if (typeof b.purpose !== 'string' || !(PURPOSES as readonly string[]).includes(b.purpose)) return 'purpose'
   if (typeof b.system !== 'string' || b.system.length > MAX_SYSTEM) return 'system'
+  if (b.context !== undefined && b.context !== null && (typeof b.context !== 'string' || b.context.length > MAX_CONTEXT)) return 'context'
   if (!Array.isArray(b.messages) || b.messages.length < 1 || b.messages.length > MAX_MESSAGES) return 'messages'
   const messages: CallRequest['messages'] = []
   for (const m of b.messages) {
@@ -391,7 +396,8 @@ export function readCall(b: Record<string, unknown>): CallRequest | string {
     if (f.openai !== undefined && !schemaOk(f.openai)) return 'format'
     format = { name: f.name, ...(f.anthropic ? { anthropic: f.anthropic as Record<string, unknown> } : {}), ...(f.openai ? { openai: f.openai as Record<string, unknown> } : {}) }
   }
-  return { provider: b.provider, purpose, stream: b.stream === true, system: b.system, messages, maxTokens, effort, timeoutMs, tools, format }
+  const context = typeof b.context === 'string' && b.context ? b.context : null
+  return { provider: b.provider, purpose, stream: b.stream === true, system: b.system, context, messages, maxTokens, effort, timeoutMs, tools, format }
 }
 
 const schemaOk = (v: unknown) => isPlain(v) && JSON.stringify(v).length <= MAX_SCHEMA
@@ -460,7 +466,7 @@ async function call(rider: Rider, body: Record<string, unknown>, clientGone: Abo
 export interface CallResult {
   text: string
   model: string
-  usage?: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number }
+  usage?: { inputTokens?: number; outputTokens?: number; cacheReadTokens?: number; cacheWriteTokens?: number }
   toolCalls?: { name: string; input: unknown }[]
   cutOff?: boolean
 }
@@ -577,15 +583,22 @@ const STRUCTURED_BETA = 'structured-outputs-2025-12-15'
 
 const anthropicHeaders = (key: string): Record<string, string> => ({ 'x-api-key': key, 'anthropic-version': ANTHROPIC_VERSION })
 
+/** Server-side refusal fallback, on every Claude but Haiku, which has none (src/main/ai/providers/anthropic.ts hasServerFallback). */
+export const hasServerFallback = (model: string): boolean => !/haiku/i.test(model)
+
 export function anthropicBody(req: CallRequest, model: string, maxTokens: number): Record<string, unknown> {
+  const cached = { type: 'ephemeral' }
+  const last = req.messages.length - 1
   return {
     model,
     max_tokens: maxTokens,
-    // the stable system prompt is cached, so repeated calls (quip packs, chat turns) read it from the prompt cache
-    system: [{ type: 'text', text: req.system, cache_control: { type: 'ephemeral' } }],
-    messages: req.messages.map((m) => ({ role: m.role, content: m.content })),
+    // the stable system prompt is cached, so repeated calls (quip packs, chat turns) read it from the prompt cache; the
+    // context after it (the coach chat's training data) too, and the chat's history up to its last message, so the
+    // next turn reads all of that from the cache (as the Mac's systemBlocks and messagesOf)
+    system: [{ type: 'text', text: req.system, cache_control: cached }, ...(req.context ? [{ type: 'text', text: req.context, cache_control: cached }] : [])],
+    messages: req.messages.map((m, i) => (req.context && i === last ? { role: m.role, content: [{ type: 'text', text: m.content, cache_control: cached }] } : { role: m.role, content: m.content })),
     output_config: { effort: req.effort, ...(req.format?.anthropic ? { format: req.format.anthropic } : {}) },
-    fallbacks: 'default',
+    ...(hasServerFallback(model) ? { fallbacks: 'default' } : {}),
     ...(req.tools.length ? { tools: req.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.schema })), tool_choice: { type: 'auto' } } : {}),
     stream: true,
   }
@@ -600,8 +613,8 @@ interface Block {
 }
 
 async function anthropic(c: CallCtx, maxTokens: number): Promise<CallResult> {
-  const betas = [...ANTHROPIC_BETAS, ...(c.req.format ? [STRUCTURED_BETA] : [])]
-  const res = await post(c, `${(c.deps.urls ?? PROVIDER_URLS).anthropic}/messages?beta=true`, { ...anthropicHeaders(c.key), 'anthropic-beta': betas.join(',') }, anthropicBody(c.req, c.model, maxTokens))
+  const betas = [...(hasServerFallback(c.model) ? ANTHROPIC_BETAS : []), ...(c.req.format ? [STRUCTURED_BETA] : [])]
+  const res = await post(c, `${(c.deps.urls ?? PROVIDER_URLS).anthropic}/messages?beta=true`, { ...anthropicHeaders(c.key), ...(betas.length ? { 'anthropic-beta': betas.join(',') } : {}) }, anthropicBody(c.req, c.model, maxTokens))
   // set in the event callback, which TypeScript can't see: typed wide so its checks below aren't narrowed away
   let model = c.model
   let stop = null as string | null
@@ -615,6 +628,7 @@ async function anthropic(c: CallCtx, maxTokens: number): Promise<CallResult> {
       const u = isPlain(d.message.usage) ? d.message.usage : {}
       if (typeof u.input_tokens === 'number') usage.inputTokens = u.input_tokens
       if (typeof u.cache_read_input_tokens === 'number') usage.cacheReadTokens = u.cache_read_input_tokens
+      if (typeof u.cache_creation_input_tokens === 'number') usage.cacheWriteTokens = u.cache_creation_input_tokens
     } else if (d.type === 'content_block_start' && typeof d.index === 'number' && isPlain(d.content_block)) {
       const b = d.content_block
       blocks[d.index] = { type: String(b.type), text: typeof b.text === 'string' ? b.text : '', json: '', ...(typeof b.name === 'string' ? { name: b.name } : {}), ...(b.input !== undefined ? { input: b.input } : {}) }
@@ -657,7 +671,8 @@ async function anthropic(c: CallCtx, maxTokens: number): Promise<CallResult> {
 export function openaiBody(req: CallRequest, model: string, maxTokens: number): Record<string, unknown> {
   return {
     model,
-    instructions: req.system,
+    // one block of instructions, the context after the prompt (core/ai/purposes.ts systemWithContext)
+    instructions: req.context ? `${req.system}\n\n${req.context}` : req.system,
     input: req.messages.map((m) => ({ role: m.role, content: m.content })),
     max_output_tokens: maxTokens,
     // not strict: strict mode wants every field required, and the app checks every call anyway

@@ -233,11 +233,11 @@ export function webAiHandlers(opts: {
         return { ok: false, ...describe(e) }
       }
     },
-    'ai.stream.start': ({ streamId, purpose, messages, ask }) => {
+    'ai.stream.start': ({ streamId, purpose, messages, context, ask }) => {
       streams.get(streamId)?.abort()
       const ctrl = new AbortController()
       streams.set(streamId, ctrl)
-      void guard(purpose, () => send((p) => callFor(p, purpose, messages, { stream: true }), ctrl.signal, ask ?? ASKS.has(purpose), (text) => opts.fire('ai.stream.delta', { streamId, text })))
+      void guard(purpose, () => send((p) => callFor(p, purpose, messages, { stream: true, ...(context ? { context } : {}) }), ctrl.signal, ask ?? ASKS.has(purpose), (text) => opts.fire('ai.stream.delta', { streamId, text })))
         .then((r) => {
           // no words and no call is no reply: the caller says so rather than keeping an empty answer (never the breaker's business)
           if (!r.text.trim() && !r.toolCalls?.length) throw new AiError(r.cutOff ? CUT_OFF : EMPTY_REPLY, 'invalid-output')

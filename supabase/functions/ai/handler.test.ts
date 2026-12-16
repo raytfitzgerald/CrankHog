@@ -534,3 +534,79 @@ describe('ai: agrees with the apps', () => {
       expect(outputLimitIn(m, asked)).toBe(macOutputLimitIn(m, asked))
   })
 })
+
+describe('ai: the prompt cache', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('caches the coach chat’s context after the system prompt, and the history up to the last message', async () => {
+    const { db } = anthropicRider()
+    const p = fakeProvider(() => claude(['Fine.']))
+    const messages = [
+      { role: 'user', content: 'How was my week?' },
+      { role: 'assistant', content: 'Solid.' },
+      { role: 'user', content: 'And today?' },
+    ]
+    const res = await handle(post(chatCall({ context: '[Coach settings] Sir Loin\n\nThe rider’s training data (JSON):\n{}', messages })), deps(db, { fetch: p.fetchImpl }))
+    const ev = await events(res)
+    expect(ev.at(-1)?.event).toBe('end')
+    const body = JSON.parse(String(p.calls[0]!.init.body)) as Record<string, unknown>
+    expect(body.system).toEqual([
+      { type: 'text', text: PURPOSE_SYSTEM.chat, cache_control: { type: 'ephemeral' } },
+      { type: 'text', text: '[Coach settings] Sir Loin\n\nThe rider’s training data (JSON):\n{}', cache_control: { type: 'ephemeral' } },
+    ])
+    expect(body.messages).toEqual([
+      { role: 'user', content: 'How was my week?' },
+      { role: 'assistant', content: 'Solid.' },
+      { role: 'user', content: [{ type: 'text', text: 'And today?', cache_control: { type: 'ephemeral' } }] },
+    ])
+  })
+
+  it('marks no message for a one-off call, which only pays more to write it', async () => {
+    const { db } = anthropicRider()
+    const p = fakeProvider(() => claude(['Fine.']))
+    await events(await handle(post(chatCall()), deps(db, { fetch: p.fetchImpl })))
+    const body = JSON.parse(String(p.calls[0]!.init.body)) as Record<string, unknown>
+    expect(body.messages).toEqual([{ role: 'user', content: 'How was my week?' }])
+    expect((body.system as unknown[]).length).toBe(1)
+  })
+
+  it('reports what was written to the cache as well as what was read', async () => {
+    const { db } = anthropicRider()
+    const reply = sse([
+      { event: 'message_start', data: { type: 'message_start', message: { model: 'claude-opus-5-5', usage: { input_tokens: 40, cache_read_input_tokens: 6000, cache_creation_input_tokens: 9000 } } } },
+      { event: 'content_block_start', data: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } } },
+      { event: 'content_block_delta', data: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Hi' } } },
+      { event: 'message_delta', data: { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 5 } } },
+    ])
+    const p = fakeProvider(() => reply)
+    const ev = await events(await handle(post(chatCall()), deps(db, { fetch: p.fetchImpl })))
+    expect(ev.at(-1)?.data.usage).toEqual({ inputTokens: 40, cacheReadTokens: 6000, cacheWriteTokens: 9000, outputTokens: 5 })
+  })
+
+  it('refuses a context past its limit', () => {
+    expect(readCall({ ...chatCall(), context: 'x'.repeat(60_001) })).toBe('context')
+    expect(readCall({ ...chatCall(), context: 42 })).toBe('context')
+  })
+
+  it('asks Claude Haiku for no server-side fallback, which it doesn’t have', async () => {
+    const { db } = fakeDb({ secrets: { 'ai.config': config({ provider: 'anthropic', models: { anthropic: 'claude-haiku-5-5' } }), 'ai.key.anthropic': KEY } })
+    const p = fakeProvider(() => claude(['Fine.'], { model: 'claude-haiku-5-5' }))
+    await events(await handle(post(chatCall()), deps(db, { fetch: p.fetchImpl })))
+    const body = JSON.parse(String(p.calls[0]!.init.body)) as Record<string, unknown>
+    expect(body.fallbacks).toBeUndefined()
+    expect(new Headers(p.calls[0]!.init.headers).get('anthropic-beta')).toBeNull()
+  })
+
+  it('puts the context after OpenAI’s instructions, as one block', async () => {
+    const { db } = fakeDb({ secrets: { 'ai.config': config({ provider: 'openai', models: { openai: 'gpt-5' } }), 'ai.key.openai': OPENAI_KEY } })
+    const p = fakeProvider(() =>
+      sse([
+        { data: { type: 'response.output_text.delta', delta: 'Hi' } },
+        { data: { type: 'response.completed', response: { model: 'gpt-5', usage: { input_tokens: 1, output_tokens: 1 } } } },
+      ]),
+    )
+    await events(await handle(post(chatCall({ provider: 'openai', context: 'CTX' })), deps(db, { fetch: p.fetchImpl })))
+    const body = JSON.parse(String(p.calls[0]!.init.body)) as Record<string, unknown>
+    expect(body.instructions).toBe(`${PURPOSE_SYSTEM.chat}\n\nCTX`)
+  })
+})

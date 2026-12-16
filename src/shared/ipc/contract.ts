@@ -978,6 +978,8 @@ export const invoke = {
       streamId: z.string().min(6).max(64),
       purpose: z.enum(['debrief', 'chat', 'fitness-summary']),
       messages: z.array(z.object({ role: z.enum(['user', 'assistant']), content: z.string().max(60_000) })).min(1).max(60),
+      /** What the model should know that changes only with the rider's data (the coach chat's training data), cached apart from the messages. */
+      context: z.string().max(60_000).optional(),
       ask: z.boolean().optional(),
     }),
     res: Ok,

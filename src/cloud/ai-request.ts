@@ -63,7 +63,7 @@ export function coachTools(): NonNullable<AiCall['tools']> {
  * One call for `purpose`: its system prompt and limits (core/ai/types.ts PURPOSE_DEFAULTS), the coach's tools for the
  * chat, and a structured answer's schema.
  */
-export function callFor(provider: KeyedProvider, purpose: AiPurpose, messages: AiMessage[], opts: { stream?: boolean; schema?: AiSchemaId } = {}): AiCall {
+export function callFor(provider: KeyedProvider, purpose: AiPurpose, messages: AiMessage[], opts: { stream?: boolean; schema?: AiSchemaId; context?: string } = {}): AiCall {
   const d = PURPOSE_DEFAULTS[purpose]
   // a schema the provider's SDK can't make fails before anything goes, with the SDK's words, as on the Mac
   const problem = opts.schema ? made(opts.schema).problems[provider === 'anthropic' ? 'anthropic' : 'openai'] : undefined
@@ -73,6 +73,7 @@ export function callFor(provider: KeyedProvider, purpose: AiPurpose, messages: A
     purpose,
     stream: opts.stream === true,
     system: PURPOSE_SYSTEM[purpose],
+    ...(opts.context ? { context: opts.context } : {}),
     messages,
     maxTokens: d.maxTokens,
     effort: d.effort,

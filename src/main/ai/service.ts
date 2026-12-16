@@ -92,7 +92,7 @@ export class AiService {
     }
   }
 
-  async stream(purpose: AiPurpose, input: { system: string; messages: AiMessage[]; tools?: readonly AiTool[] }, onDelta: (t: string) => void, signal?: AbortSignal): Promise<AiResult> {
+  async stream(purpose: AiPurpose, input: { system: string; context?: string; messages: AiMessage[]; tools?: readonly AiTool[] }, onDelta: (t: string) => void, signal?: AbortSignal): Promise<AiResult> {
     const res = await this.guard(purpose, () => {
       const { provider, model, req, opts } = this.prepare(purpose, input, signal)
       return provider.stream(req, { model, ...opts }, onDelta)
@@ -141,7 +141,7 @@ export class AiService {
     return this.factory(id, { apiKey: key, baseUrl: id === 'ollama' ? c.ollamaHost : undefined })
   }
 
-  private prepare(purpose: AiPurpose, input: { system: string; messages: AiMessage[]; tools?: readonly AiTool[] }, signal?: AbortSignal) {
+  private prepare(purpose: AiPurpose, input: { system: string; context?: string; messages: AiMessage[]; tools?: readonly AiTool[] }, signal?: AbortSignal) {
     const c = this.store.getConfig()
     if (!c.provider) throw new AiError('AI is turned off. Pick a provider in Settings → AI.', 'not-configured')
     const model = this.modelFor(c.provider)
@@ -149,6 +149,7 @@ export class AiService {
     const d = PURPOSE_DEFAULTS[purpose]
     const req: AiRequest = {
       system: input.system,
+      ...(input.context ? { context: input.context } : {}),
       messages: input.messages,
       maxTokens: d.maxTokens,
       effort: d.effort,

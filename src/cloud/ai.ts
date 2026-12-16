@@ -29,6 +29,8 @@ export interface AiCall {
   /** Send the reply's text as it comes. */
   stream: boolean
   system: string
+  /** What the model should know that changes only with the rider's data (the coach chat's), sent after `system` and cached with it. */
+  context?: string
   messages: AiMessage[]
   maxTokens: number
   effort: 'low' | 'medium' | 'high'
@@ -140,7 +142,7 @@ function resultOf(d: Record<string, unknown>): AiResult {
   return {
     text: typeof d.text === 'string' ? d.text : '',
     model: typeof d.model === 'string' ? d.model : '',
-    ...(u ? { usage: { inputTokens: num(u.inputTokens), outputTokens: num(u.outputTokens), cacheReadTokens: num(u.cacheReadTokens) } } : {}),
+    ...(u ? { usage: { inputTokens: num(u.inputTokens), outputTokens: num(u.outputTokens), cacheReadTokens: num(u.cacheReadTokens), cacheWriteTokens: num(u.cacheWriteTokens) } } : {}),
     ...(toolCalls.length ? { toolCalls } : {}),
     ...(d.cutOff === true ? { cutOff: true } : {}),
   }

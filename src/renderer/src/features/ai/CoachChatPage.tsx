@@ -32,9 +32,10 @@ const SUGGESTIONS = [
   'Make me a 45-minute workout that hurts.',
   'Build me a training plan for my next race.',
 ]
+/** How older chats, which sent the training data in the rider's message, began it. */
 const DATA_PREFIX = 'My training data (JSON):\n'
-/** What one message may hold (the IPC contract allows 60,000 characters), less a margin for the [App] lines. */
-const MESSAGE_ROOM = 56_000
+/** What the context may hold (the IPC contract allows 60,000 characters), less a margin. */
+const CONTEXT_ROOM = 56_000
 /** The least training data a message carries, however long the coach's master prompt and notes. */
 const MIN_CONTEXT = 15_000
 const SPICE = ['gentle', 'cheeky', 'snarky', 'savage', 'feral']
@@ -55,13 +56,17 @@ function withoutData(content: string): string {
 }
 
 /**
- * The messages as sent. The latest rider message leads with the coach's
- * current voice settings and `data`, everything CrankHog knows about the
- * rider as of now; earlier messages go as written, so the coach always reads
- * one up-to-date copy.
+ * What the coach reads before the chat: its voice settings as they are now and `data`, everything CrankHog knows about
+ * the rider as of now. It goes apart from the messages (the request's cached context), so it changes only when the
+ * rider's data does, and a chat's next turn reads it, and the history, from the prompt cache.
  */
-function forAi(history: readonly ChatMessage[], data: string): AiMessage[] {
-  const last = history.length - 1
+const contextFor = (data: string) => `${coachVoiceNow()}\n\nThe rider's training data (JSON):\n${data}`
+
+/**
+ * The messages as sent: each as written, with CrankHog's [App] notes. Every message is sent the same way on every turn,
+ * the latest too, so the history only ever grows and the cache holds.
+ */
+function forAi(history: readonly ChatMessage[]): AiMessage[] {
   return history.map((m, i) => {
     const content = withoutData(m.content)
     // a reply that was only a proposal still says something, so no message is empty
@@ -72,8 +77,7 @@ function forAi(history: readonly ChatMessage[], data: string): AiMessage[] {
     if (before?.role === 'assistant' && !before.cards?.length && claimsCard(before.content)) notes.push(NO_CARD_NOTE)
     if (before?.role === 'assistant' && before.cutShort) notes.push(CUT_SHORT_NOTE)
     const noted = notes.length > 0 ? `${notes.map((n) => `[App] ${n}`).join('\n')}\n\n` : ''
-    if (i !== last) return { role: m.role, content: `${noted}${content}` }
-    return { role: m.role, content: `${coachVoiceNow()}\n\n${DATA_PREFIX}${data}\n\n${noted}${m.shared ? content : `Question: ${content}`}` }
+    return { role: m.role, content: `${noted}${content}` }
   })
 }
 
@@ -114,9 +118,9 @@ export function CoachChatPage() {
   }
 
   /** The cards for a reply that said there was one and made no call: the coach is told so and makes the call; its words are dropped, the rider has the reply. */
-  const missingCards = async (sent: readonly AiMessage[], said: string): Promise<ChatCard[]> => {
+  const missingCards = async (sent: readonly AiMessage[], context: string, said: string): Promise<ChatCard[]> => {
     setFixing(true)
-    const h = streamAi('chat', [...sent, { role: 'assistant', content: said }, { role: 'user', content: CARD_NUDGE }], () => {})
+    const h = streamAi('chat', [...sent, { role: 'assistant', content: said }, { role: 'user', content: CARD_NUDGE }], () => {}, { context })
     stream.current = h
     setRunning(h)
     const res = await h.done
@@ -133,8 +137,8 @@ export function CoachChatPage() {
     // read for every message, so a ride, a plan or a calendar change since the last one is in it
     let data: string
     try {
-      // a long master prompt or notes leave less room, so the data drops detail (far days, laps) rather than overfill the message
-      const room = MESSAGE_ROOM - coachVoiceNow().length - turn.content.length
+      // a long master prompt or notes leave less room, so the data drops detail (far days, laps) rather than overfill the context
+      const room = CONTEXT_ROOM - coachVoiceNow().length
       data = await coachContext(Date.now(), draftForCoach(), Math.max(MIN_CONTEXT, Math.min(CONTEXT_BUDGET, room)), { garmin: await garminConsent(GARMIN_COACH_KEY), hogbucks: true })
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -142,11 +146,17 @@ export function CoachChatPage() {
       return
     }
     let acc = ''
-    const sent = forAi(history, data)
-    const h = streamAi('chat', sent, (d) => {
-      acc += d
-      setMessages([...history, { role: 'assistant', content: acc }])
-    })
+    const sent = forAi(history)
+    const context = contextFor(data)
+    const h = streamAi(
+      'chat',
+      sent,
+      (d) => {
+        acc += d
+        setMessages([...history, { role: 'assistant', content: acc }])
+      },
+      { context },
+    )
     stream.current = h
     setRunning(h)
     const res = await h.done
@@ -164,7 +174,7 @@ export function CoachChatPage() {
     // a reply that talks of a card it never made gets asked, once, for the call it described
     if (cards.length === 0 && claimsCard(said)) {
       setMessages([...history, { role: 'assistant', content: said }])
-      cards = await missingCards(sent, said)
+      cards = await missingCards(sent, context, said)
     }
     const final = trimChat([...history, { role: 'assistant', content: said, ...(cards.length > 0 ? { cards } : {}), ...(res.cutOff ? { cutShort: true as const } : {}) }])
     setMessages(final)

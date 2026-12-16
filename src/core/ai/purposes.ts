@@ -48,6 +48,12 @@ export const PURPOSE_SYSTEM: Record<AiPurpose, string> = {
  */
 export const OUTSIDE_BREAKER: ReadonlySet<AiPurpose> = new Set(['plan-import', 'plan-outline', 'plan-weeks'])
 
+/**
+ * The system prompt with the call's context after it, for a provider that takes one block of instructions (OpenAI,
+ * xAI, Ollama). Claude gets them as two cached blocks (src/main/ai/providers/anthropic.ts systemBlocks).
+ */
+export const systemWithContext = (req: { system: string; context?: string }): string => (req.context ? `${req.system}\n\n${req.context}` : req.system)
+
 /** A streamed reply that stopped at the output limit before saying anything. */
 export const CUT_OFF = 'The AI ran out of room before it answered: it thought for too long. Ask again, or ask something narrower.'
 /** A streamed reply with nothing in it. */

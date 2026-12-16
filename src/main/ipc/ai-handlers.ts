@@ -54,14 +54,14 @@ export function registerAiHandlers(deps: { secrets: SecretStore }): AiService {
       return { ok: false, ...describe(e) }
     }
   })
-  handle('ai.stream.start', ({ streamId, purpose, messages }, event) => {
+  handle('ai.stream.start', ({ streamId, purpose, messages, context }, event) => {
     const sender: WebContents = event.sender
     streams.get(streamId)?.abort()
     const ctrl = new AbortController()
     streams.set(streamId, ctrl)
     void service
       // the coach chat may propose changes and plans; the renderer checks every call before showing it
-      .stream(purpose, { system: SYSTEM[purpose], messages, ...(purpose === 'chat' ? { tools: COACH_TOOLS } : {}) }, (text) => emit(sender, 'ai.stream.delta', { streamId, text }), ctrl.signal)
+      .stream(purpose, { system: SYSTEM[purpose], ...(context ? { context } : {}), messages, ...(purpose === 'chat' ? { tools: COACH_TOOLS } : {}) }, (text) => emit(sender, 'ai.stream.delta', { streamId, text }), ctrl.signal)
       .then((r) => emit(sender, 'ai.stream.end', { streamId, text: r.text, error: null, code: null, model: r.model, ...(r.toolCalls ? { toolCalls: r.toolCalls } : {}), ...(r.cutOff ? { cutOff: true } : {}) }))
       .catch((e: unknown) => {
         const d = describe(e)

@@ -28,6 +28,12 @@ export interface AiMessage {
 export interface AiRequest {
   /** Stable instructions (cached by providers that support prompt caching). */
   system: string
+  /**
+   * What the model should know that changes only when the rider's data does (the coach chat's training data): sent
+   * after `system` and cached with it, so a chat's next turn reads it from the prompt cache rather than paying for it
+   * again. Never inside a message, where it would change the history every turn.
+   */
+  context?: string
   messages: AiMessage[]
   maxTokens?: number
   effort?: 'low' | 'medium' | 'high'
@@ -41,6 +47,8 @@ export interface AiUsage {
   inputTokens?: number
   outputTokens?: number
   cacheReadTokens?: number
+  /** Written to the prompt cache: billed at 1.25× input (5-minute entries). */
+  cacheWriteTokens?: number
 }
 
 export interface AiResult {
