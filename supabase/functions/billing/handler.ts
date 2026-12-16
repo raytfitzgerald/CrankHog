@@ -133,10 +133,12 @@ async function op(req: Request, db: Db, paddle: Paddle, deps: Deps): Promise<Res
       const r = Array.isArray(recent) && isPlain(recent[0]) ? recent[0] : null
       if (r && typeof r.txn === 'string') {
         // the last checkout paid and on its way (two tabs, or back before the webhook): never a second
-        if (PAID.has(await checkoutStatus(paddle, deps, r.txn))) return json(409, { message: 'Your payment went through. AI shows here in a moment.', code: 'active' })
-        if (r.price_id === price.id && typeof r.url === 'string' && r.url.startsWith('https://')) return json(200, { url: r.url })
+        const was = await checkoutStatus(paddle, deps, r.txn)
+        if (PAID.has(was)) return json(409, { message: 'Your payment went through. AI shows here in a moment.', code: 'active' })
+        const open = was !== 'canceled' && was !== 'gone'
+        if (open && r.price_id === price.id && typeof r.url === 'string' && r.url.startsWith('https://')) return json(200, { url: r.url })
         // another plan's checkout still open: it goes, so the rider can't end up paying for two
-        await cancelCheckout(paddle, deps, r.txn)
+        if (open) await cancelCheckout(paddle, deps, r.txn)
       }
       const url = await checkoutFor(paddle, deps, price, user, plan.customer)
       if (!url) return json(502, { message: 'Paddle has no checkout page set up for CrankHog yet.' })
@@ -227,6 +229,8 @@ const PAID = new Set(['paid', 'completed', 'billed'])
 async function checkoutStatus(paddle: Paddle, deps: Deps, txn: string): Promise<string> {
   const f = deps.fetch ?? fetch
   const res = await f(`${paddle.sandbox ? API.sandbox : API.live}/transactions/${encodeURIComponent(txn)}`, { headers: { authorization: `Bearer ${paddle.apiKey}` }, signal: AbortSignal.timeout(PADDLE_MS) })
+  // not there (made in the sandbox, say, before going live): nothing paid, nothing to hand out again
+  if (res.status === 404) return 'gone'
   if (!res.ok) throw Object.assign(new Error(`paddle ${res.status}`), { status: res.status })
   const out = (await res.json().catch(() => null)) as { data?: { status?: unknown } } | null
   return typeof out?.data?.status === 'string' ? out.data.status : ''
@@ -284,12 +288,14 @@ const NOTHING_TO_CANCEL = new Set([400, 404, 409, 422])
  * Ends a subscription at once (an account deleted, or one no rider is left for). Paddle saying there's nothing to
  * cancel is done; anything else (no permission, rate limited, Paddle down) is thrown, to be tried again.
  */
-async function cancelSubscription(paddle: Paddle, deps: Deps, subscription: string): Promise<void> {
+async function cancelSubscription(paddle: Paddle, deps: Deps, subscription: string): Promise<'cancelled' | number> {
   try {
     await paddleApi(paddle, deps, `/subscriptions/${encodeURIComponent(subscription)}/cancel`, { effective_from: 'immediately' })
+    return 'cancelled'
   } catch (e) {
     const status = (e as { status?: unknown }).status
-    if (typeof status === 'number' && NOTHING_TO_CANCEL.has(status)) return
+    // Paddle's word for why there was nothing to cancel, for whoever needs to know it wasn't this call that did
+    if (typeof status === 'number' && NOTHING_TO_CANCEL.has(status)) return status
     throw e
   }
 }
@@ -395,8 +401,12 @@ async function webhook(req: Request, db: Db, paddle: Paddle, deps: Deps): Promis
     if (kept === 'unknown-price') console.error(`billing: subscription ${subscription} is for a price that isn't one of the plans; nothing turned on`)
     // a second subscription while another's paid up: it would charge for AI never given, so it ends now
     if (kept === 'second-subscription' && status !== 'canceled') {
-      await cancelSubscription(paddle, deps, subscription)
-      console.error(`billing: subscription ${subscription} was a second one while another is paid up; cancelled (refund its payment)`)
+      const done = await cancelSubscription(paddle, deps, subscription)
+      console.error(
+        done === 'cancelled'
+          ? `billing: subscription ${subscription} was a second one while another is paid up; cancelled (refund its payment)`
+          : `billing: subscription ${subscription} was a second one while another is paid up; Paddle wouldn't cancel it (${done}): cancel it in Paddle and refund its payment`,
+      )
     }
   } catch {
     // Paddle tries again later
@@ -516,8 +526,12 @@ async function adjusted(d: Record<string, unknown>, db: Db): Promise<Response> {
   if (!id || !txn || amount === null) return json(400, { message: 'Bad request' })
   try {
     const took = await db.rpc<unknown>('ai_hosted_refund', { p_txn: txn, p_adjustment: id, p_cents: Math.abs(amount), p_currency: typeof t.currency_code === 'string' ? t.currency_code : null })
-    // nothing kept for that transaction (yet): the adjustment isn't taken up, so it can be sent again from Paddle
-    if (took === 'none') console.error(`billing: ${d.action} ${id} is for transaction ${txn}, which has no AI kept for it; nothing taken back`)
+    // nothing kept for that transaction yet (its payment's event may be on the way): the adjustment isn't taken up,
+    // and Paddle sends it again for a while; past that, it can be sent again from Paddle by hand
+    if (took === 'none') {
+      console.error(`billing: ${d.action} ${id} is for transaction ${txn}, which has no AI kept for it; nothing taken back yet (Paddle tries again)`)
+      return json(503, { message: 'Not here yet' })
+    }
   } catch {
     return json(500, { message: 'Not kept' })
   }
