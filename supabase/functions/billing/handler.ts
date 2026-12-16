@@ -23,6 +23,7 @@
 //   subscription.*        the rider's plan as its price names it, and when a cancellation or pause set ends it
 //                         (ai_plan_set), never undoing a newer one; a new subscription to a price that isn't one of
 //                         CrankHog's plans turns nothing on, and a second one while another's paid up is cancelled
+//                         and its payments refunded in full (refundAll)
 //   transaction.completed what the payment brought in (Paddle's earnings, net of its fee and the tax, in US dollars):
 //                         a subscription's for its billing period (ai_hosted_paid_add: no month's AI is more than
 //                         that, whatever a discount or a country's price did), an extra month's into the rider's bank
@@ -300,6 +301,56 @@ async function cancelSubscription(paddle: Paddle, deps: Deps, subscription: stri
   }
 }
 
+/** A GET of one of Paddle's lists, answering its `data`; throws on anything else. */
+async function paddleList(paddle: Paddle, deps: Deps, path: string): Promise<Record<string, unknown>[]> {
+  const f = deps.fetch ?? fetch
+  const res = await f(`${paddle.sandbox ? API.sandbox : API.live}${path}`, { headers: { authorization: `Bearer ${paddle.apiKey}` }, signal: AbortSignal.timeout(PADDLE_MS) })
+  if (!res.ok) throw Object.assign(new Error(`paddle ${res.status}`), { status: res.status })
+  const out = (await res.json().catch(() => null)) as { data?: unknown } | null
+  return (Array.isArray(out?.data) ? out.data : []).filter(isPlain)
+}
+
+/**
+ * Every payment a subscription took, refunded in full (a second subscription's: Paddle approves the refund, and its
+ * adjustment comes back as an event), each once: a payment with a refund already asked for is left be. A payment
+ * Paddle hasn't completed yet can't be refunded yet (`waiting`). Paddle refusing (no permission, say) stops it there
+ * (`refused`, its status, and `left`, what's still to refund); Paddle down is thrown, for the event to come again.
+ */
+async function refundAll(paddle: Paddle, deps: Deps, subscription: string): Promise<{ refunded: string[]; waiting: string[]; left: string[]; refused: number | null }> {
+  const out = { refunded: [] as string[], waiting: [] as string[], left: [] as string[], refused: null as number | null }
+  let paid: Record<string, unknown>[]
+  try {
+    paid = await paddleList(paddle, deps, `/transactions?subscription_id=${encodeURIComponent(subscription)}&status=paid,completed`)
+  } catch (e) {
+    const status = (e as { status?: unknown }).status
+    if (typeof status === 'number' && status >= 400 && status < 500) return { ...out, refused: status, left: ['its payments'] }
+    throw e
+  }
+  for (const t of paid) {
+    const id = typeof t.id === 'string' ? t.id : null
+    if (!id) continue
+    if (t.status !== 'completed') {
+      out.waiting.push(id)
+      continue
+    }
+    try {
+      const asked = await paddleList(paddle, deps, `/adjustments?transaction_id=${encodeURIComponent(id)}&action=refund`)
+      if (asked.some((a) => a.status !== 'rejected')) {
+        out.refunded.push(id)
+        continue
+      }
+      await paddleApi(paddle, deps, '/adjustments', { action: 'refund', type: 'full', transaction_id: id, reason: 'A second subscription to CrankHog AI while another was paid up: cancelled and refunded.' })
+      out.refunded.push(id)
+    } catch (e) {
+      const status = (e as { status?: unknown }).status
+      if (typeof status !== 'number' || status < 400 || status >= 500) throw e
+      out.refused ??= status
+      out.left.push(id)
+    }
+  }
+  return out
+}
+
 /**
  * The customer's subscriptions to CrankHog's AI that still charge (or may again) and are this rider's: for one of its
  * prices, and signed by this server for them at checkout, or kept as theirs.
@@ -400,13 +451,22 @@ async function webhook(req: Request, db: Db, paddle: Paddle, deps: Deps): Promis
     // paid for something that isn't one of CrankHog's plans (an untagged price, another currency): nothing turned on
     if (kept === 'unknown-price') console.error(`billing: subscription ${subscription} is for a price that isn't one of the plans; nothing turned on`)
     // a second subscription while another's paid up: it would charge for AI never given, so it ends now
+    // a second subscription while another's paid up (Ray's call: refunded automatically): it ends now, and what it
+    // charged goes back; a payment Paddle hasn't completed yet has the event sent again a little later
     if (kept === 'second-subscription' && status !== 'canceled') {
       const done = await cancelSubscription(paddle, deps, subscription)
-      console.error(
-        done === 'cancelled'
-          ? `billing: subscription ${subscription} was a second one while another is paid up; cancelled (refund its payment)`
-          : `billing: subscription ${subscription} was a second one while another is paid up; Paddle wouldn't cancel it (${done}): cancel it in Paddle and refund its payment`,
-      )
+      const back = await refundAll(paddle, deps, subscription)
+      const ended = done === 'cancelled' ? 'cancelled' : `Paddle wouldn't cancel it (${done}): cancel it in Paddle`
+      const paid =
+        back.refused !== null
+          ? `Paddle wouldn't refund it (${back.refused}): refund ${back.left.join(', ')} in Paddle`
+          : back.refunded.length
+            ? `refunded ${back.refunded.join(', ')}`
+            : back.waiting.length
+              ? `its payment ${back.waiting.join(', ')} isn't complete yet: refunding it when Paddle sends this again`
+              : 'no payment of it found yet: check it in Paddle'
+      console.error(`billing: subscription ${subscription} was a second one while another is paid up; ${ended}; ${paid}`)
+      if (back.waiting.length && back.refused === null) return json(503, { message: 'Payment not complete yet' })
     }
   } catch {
     // Paddle tries again later

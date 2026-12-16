@@ -416,18 +416,59 @@ describe('billing: Paddle’s events', () => {
     const said = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const locked = fakePaddle(() => ({ error: { code: 'subscription_locked' } }), 409)
     expect((await handle(hook(event({ event_id: 'evt_26' }, { id: 'sub_03' })), deps(fakeDb({ kept: 'second-subscription' }).db, { fetch: locked.fetchImpl }))).status).toBe(200)
-    expect(String(said.mock.calls[0]?.[0])).toMatch(/sub_03 .*wouldn't cancel it \(409\).*cancel it in Paddle/)
+    expect(String(said.mock.calls[0]?.[0])).toMatch(/sub_03 .*wouldn't cancel it \(409\): cancel it in Paddle; Paddle wouldn't refund it \(409\)/)
     const down = fakePaddle(() => ({ error: {} }), 503)
     expect((await handle(hook(event({ event_id: 'evt_27' }, { id: 'sub_04' })), deps(fakeDb({ kept: 'second-subscription' }).db, { fetch: down.fetchImpl }))).status).toBe(500)
   })
 
-  it('cancels a second paid subscription while another is paid up, and logs it for a refund', async () => {
+  /** Paddle for a second subscription: its cancel, its payments, and any refunds already asked for. */
+  const secondPaddle = (payments: unknown[], refunds: unknown[] = [], refundStatus = 200) =>
+    fakePaddle(
+      (url) =>
+        url.includes('/transactions?subscription_id=')
+          ? { data: payments }
+          : url.includes('/adjustments?transaction_id=')
+            ? { data: refunds }
+            : url.endsWith('/adjustments')
+              ? { data: { id: 'adj_20', status: 'pending_approval' } }
+              : { data: { id: 'sub_02', status: 'canceled' } },
+      (url) => (url.endsWith('/adjustments') ? refundStatus : 200),
+    )
+
+  it('cancels a second paid subscription while another is paid up, refunds its payment in full, and logs both', async () => {
     const said = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    const p = fakePaddle(() => ({ data: { id: 'sub_02', status: 'canceled' } }))
+    const p = secondPaddle([{ id: 'txn_20', status: 'completed' }])
     const res = await handle(hook(event({ event_id: 'evt_25' }, { id: 'sub_02' })), deps(fakeDb({ kept: 'second-subscription' }).db, { fetch: p.fetchImpl }))
     expect(res.status).toBe(200)
-    expect(p.calls.map((c) => c.url)).toEqual(['https://sandbox-api.paddle.com/subscriptions/sub_02/cancel'])
-    expect(String(said.mock.calls[0]?.[0])).toMatch(/sub_02 .*second one.*refund/)
+    expect(p.calls.map((c) => [c.method, c.url])).toEqual([
+      ['POST', 'https://sandbox-api.paddle.com/subscriptions/sub_02/cancel'],
+      ['GET', 'https://sandbox-api.paddle.com/transactions?subscription_id=sub_02&status=paid,completed'],
+      ['GET', 'https://sandbox-api.paddle.com/adjustments?transaction_id=txn_20&action=refund'],
+      ['POST', 'https://sandbox-api.paddle.com/adjustments'],
+    ])
+    expect(p.calls[3]!.body).toMatchObject({ action: 'refund', type: 'full', transaction_id: 'txn_20' })
+    expect(String(said.mock.calls[0]?.[0])).toMatch(/sub_02 .*second one.*cancelled; refunded txn_20/)
+  })
+
+  it('never asks for a refund twice, and waits for a payment Paddle hasn’t completed', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const asked = secondPaddle([{ id: 'txn_20', status: 'completed' }], [{ id: 'adj_19', status: 'pending_approval' }])
+    expect((await handle(hook(event({ event_id: 'evt_28' }, { id: 'sub_02' })), deps(fakeDb({ kept: 'second-subscription' }).db, { fetch: asked.fetchImpl }))).status).toBe(200)
+    expect(asked.calls.filter((c) => c.method === 'POST').map((c) => c.url)).toEqual(['https://sandbox-api.paddle.com/subscriptions/sub_02/cancel'])
+    // paid, not completed: Paddle sends the event again, and the refund goes then
+    const early = secondPaddle([{ id: 'txn_21', status: 'paid' }])
+    expect((await handle(hook(event({ event_id: 'evt_29' }, { id: 'sub_02' })), deps(fakeDb({ kept: 'second-subscription' }).db, { fetch: early.fetchImpl }))).status).toBe(503)
+    expect(early.calls.some((c) => c.url.endsWith('/adjustments'))).toBe(false)
+  })
+
+  it('says to refund by hand when Paddle won’t take the refund, and to check when no payment is found', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const denied = secondPaddle([{ id: 'txn_20', status: 'completed' }], [], 403)
+    expect((await handle(hook(event({ event_id: 'evt_30b' }, { id: 'sub_02' })), deps(fakeDb({ kept: 'second-subscription' }).db, { fetch: denied.fetchImpl }))).status).toBe(200)
+    expect(String(said.mock.calls[0]?.[0])).toMatch(/wouldn't refund it \(403\): refund txn_20 in Paddle/)
+    const none = secondPaddle([])
+    await handle(hook(event({ event_id: 'evt_30c' }, { id: 'sub_02' })), deps(fakeDb({ kept: 'second-subscription' }).db, { fetch: none.fetchImpl }))
+    expect(String(said.mock.calls[1]?.[0])).toMatch(/no payment of it found yet: check it in Paddle/)
   })
 
   it('reads the plan from Paddle’s price list when the event’s price isn’t tagged, and keeps the plan as it was when it can’t tell', async () => {
