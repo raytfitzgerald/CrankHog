@@ -18,6 +18,13 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.4.0',
+    title: 'AI set up for you, with no AI account of your own.',
+    points: [
+      'Riders without an AI account or key can have CrankHog run the coach’s AI for them, from Settings → AI.',
+    ],
+  },
+  {
     version: '2.3.13',
     title: 'CrankHog updates itself wherever you keep it.',
     points: [
