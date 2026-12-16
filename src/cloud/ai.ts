@@ -23,9 +23,11 @@ export interface HostedAi {
   cycle: string | null
   /** When this month of the plan ends (a yearly plan's AI runs a month at a time). */
   periodEnd: string | null
+  /** When a cancellation or pause set in Paddle ends the plan, or null. */
+  endsAt: string | null
   /** The month's own AI used, as a share of it (1: all of it). */
   used: number
-  /** Extra months bought and not used yet, as months of the plan's AI: used once the month's own is. */
+  /** Extra months bought and not used yet, in months as bought: used once the month's own is. */
   extra: number
   /** Nearly out, or past due: on the small model. */
   small: boolean
@@ -169,6 +171,7 @@ function hostedOf(v: unknown): HostedAi | null {
     plan: typeof h.plan === 'string' ? h.plan : null,
     cycle: typeof h.cycle === 'string' ? h.cycle : null,
     periodEnd: typeof h.periodEnd === 'string' ? h.periodEnd : null,
+    endsAt: typeof h.endsAt === 'string' ? h.endsAt : null,
     used: typeof h.used === 'number' && Number.isFinite(h.used) ? Math.max(0, h.used) : 0,
     extra: typeof h.extra === 'number' && Number.isFinite(h.extra) ? Math.max(0, h.extra) : 0,
     small: h.small === true,

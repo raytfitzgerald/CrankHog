@@ -18,7 +18,7 @@ const { registerAiHandlers } = await import('./ai-handlers')
 
 const call = (channel: string, req: unknown = {}) => electron.handlers.get(channel)!({ senderFrame: { url: 'app://freegaz/index.html' } }, req) as Promise<Record<string, unknown>>
 
-const plan = { active: true, status: 'active', plan: 'standard', cycle: 'month', extra: 0, periodEnd: '2027-01-16T00:00:00Z', used: 0.2, small: false, paused: false }
+const plan = { active: true, status: 'active', plan: 'standard', cycle: 'month', extra: 0, periodEnd: '2027-01-16T00:00:00Z', endsAt: null, used: 0.2, small: false, paused: false }
 
 function setUp(config: object, opts: { signedIn?: boolean; status?: () => Promise<unknown> } = {}) {
   const store = new Map<string, unknown>([['ai.config', config]])

@@ -618,7 +618,7 @@ describe('ai: set up for you, on CrankHog’s own key', () => {
   /** Standard by the month, $2.99: its month of AI, at cost. */
   const MONTH = 2_340_500
 
-  type PlanOf = { active: boolean; status?: string; smallOnly?: boolean; plan?: string; cycle?: string; cents?: number }
+  type PlanOf = { active: boolean; status?: string; smallOnly?: boolean; plan?: string; cycle?: string; cents?: number; paid?: number; endsAt?: string; unit?: number }
   /**
    * A rider who chose CrankHog's AI, with a plan (or none), the month's spend and extra months in the bank, held and
    * settled as the database does: on the month as far as its ceiling, then the bank; given back to the bank first.
@@ -648,7 +648,10 @@ describe('ai: set up for you, on CrankHog’s own key', () => {
             plan: plan ? (plan.plan ?? 'standard') : null,
             cycle: plan ? (plan.cycle ?? 'month') : null,
             price_cents: plan ? (plan.cents ?? 299) : null,
+            paid_usd: plan?.paid ?? null,
+            ends_at: plan?.endsAt ?? null,
             bank_usd: month.bank,
+            bank_unit: plan?.unit ?? null,
           },
         ] as T
       }
@@ -711,6 +714,31 @@ describe('ai: set up for you, on CrankHog’s own key', () => {
       const s = (await (await handle(post({ op: 'status' }), deps(db, { hosted }))).json()) as { hosted: Record<string, unknown> }
       expect(s.hosted).toMatchObject({ plan: plan.plan, cycle: 'cycle' in plan ? plan.cycle : 'month' })
     }
+  })
+
+  it('makes the month what the payment brought in where that’s less than the price less the fee, a year’s a twelfth', async () => {
+    const taxed = hostedRider({ active: true, paid: 2_200_000 })
+    await events(await handle(post(hostedCall()), deps(taxed.db, { hosted, fetch: fakeProvider(() => claude(['ok'], { model: HOSTED_MAIN })).fetchImpl })))
+    expect(taxed.reserved[0]).toMatchObject({ p_month_ceiling: 2_200_000 })
+    // never more than the price less the fee, whatever Paddle says came in
+    const over = hostedRider({ active: true, paid: 9_000_000 })
+    await events(await handle(post(hostedCall()), deps(over.db, { hosted, fetch: fakeProvider(() => claude(['ok'], { model: HOSTED_MAIN })).fetchImpl })))
+    expect(over.reserved[0]).toMatchObject({ p_month_ceiling: MONTH })
+    const year = hostedRider({ active: true, plan: 'plus', cycle: 'year', cents: 5599, paid: 48_000_000 })
+    await events(await handle(post(hostedCall()), deps(year.db, { hosted, fetch: fakeProvider(() => claude(['ok'], { model: HOSTED_MAIN })).fetchImpl })))
+    expect(year.reserved[0]).toMatchObject({ p_month_ceiling: 4_000_000 })
+    // refunded in full: nothing this month
+    const refunded = hostedRider({ active: true, paid: 0 })
+    const res = await handle(post(hostedCall()), deps(refunded.db, { hosted, fetch: fakeProvider(() => claude(['no'])).fetchImpl }))
+    expect(res.status).toBe(429)
+  })
+
+  it('counts the bank in months as bought, and says when a cancellation set in Paddle ends it', async () => {
+    // a yearly Standard rider with one extra month (bought at the monthly price): one month, not 0.88 of their yearly month
+    const unit = planMicro(299, 'month')
+    const { db } = hostedRider({ active: true, cycle: 'year', cents: 3399, unit, endsAt: '2027-01-16T11:58:00+00:00' }, 0, undefined, unit)
+    const s = (await (await handle(post({ op: 'status' }), deps(db, { hosted }))).json()) as { hosted: Record<string, unknown> }
+    expect(s.hosted).toMatchObject({ extra: 1, endsAt: '2027-01-16T11:58:00+00:00' })
   })
 
   it('uses the bank once the month’s own AI is spent, and gives a hold back to the bank first', async () => {

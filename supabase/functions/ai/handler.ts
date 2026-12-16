@@ -30,7 +30,7 @@
 // it refuses a bigger one, one retry of a busy or failed connection, and the same answers read back. Plain web
 // APIs only (Request, Response, fetch, streams), so the tests run it under Node; index.ts serves it on Deno.
 
-import { planMicro } from '../_shared/ai-plans.ts'
+import { monthsOf, planMicro } from '../_shared/ai-plans.ts'
 
 export { planMicro }
 
@@ -265,9 +265,11 @@ export interface HostedStatus {
   cycle: string | null
   /** When this month of the plan ends (ISO; a yearly plan's AI runs a month at a time), or null. */
   periodEnd: string | null
+  /** When a cancellation or pause set in Paddle ends the plan (ISO), or null. */
+  endsAt: string | null
   /** The month's own AI used, as a share of it (1 = all of it). */
   used: number
-  /** Extra months bought and not used yet, as months of the plan's AI (0.5 = half a month); used once the month's is. */
+  /** Extra months bought and not used yet, in months as bought (0.5 = half one); used once the month's is. */
   extra: number
   /** Nearly out (or past due): on the small model until the month ends or an extra month comes in. */
   small: boolean
@@ -820,15 +822,17 @@ interface HostedRow {
   status: string | null
   plan: string | null
   cycle: string | null
-  /** The month's AI, from the plan's price (planMicro). */
+  /** The month's AI: what this billing period's payment brought in, else (until Paddle says) the plan's price less the fee. */
   planMicro: number
+  endsAt: string | null
   /** This month of the plan (spend and holds are counted against it). */
   periodStart: string | null
   periodEnd: string | null
   /** Spent this month, holds included. */
   micro: number
-  /** Extra months' AI not used yet. */
+  /** Extra months' AI not used yet, and one month of it as last bought (null with none bought). */
   bank: number
+  bankUnit: number | null
 }
 
 /** The rider's plan and the paid month's spend (ai_hosted_state). Throws when the database can't say. */
@@ -837,19 +841,26 @@ async function hostedState(user: string, db: Db): Promise<HostedRow> {
   const r = Array.isArray(rows) && isPlain(rows[0]) ? rows[0] : isPlain(rows) ? rows : null
   if (!r) throw new Error('ai_hosted_state')
   const text = (v: unknown) => (typeof v === 'string' ? v : null)
-  const cents = Number(r.price_cents)
+  const num = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : null)
+  const cents = num(r.price_cents)
   const cycle = text(r.cycle)
+  const listed = planMicro(cents, cycle)
+  const paid = num(r.paid_usd)
+  const unit = num(r.bank_unit)
   return {
     active: r.active === true,
     smallOnly: r.small_only === true,
     status: text(r.status),
     plan: text(r.plan),
     cycle,
-    planMicro: planMicro(Number.isFinite(cents) ? cents : null, cycle),
+    // a discount, a country's own price or tax on the fee can bring in less than the price: the month is what came in
+    planMicro: paid !== null ? Math.min(listed, Math.max(0, Math.floor(paid / monthsOf(cycle)))) : listed,
+    endsAt: text(r.ends_at),
     periodStart: text(r.period_start),
     periodEnd: text(r.period_end),
     micro: Number(r.micro_usd ?? 0) || 0,
     bank: Math.max(0, Number(r.bank_usd ?? 0) || 0),
+    bankUnit: unit !== null && unit > 0 ? unit : null,
   }
 }
 
@@ -866,8 +877,10 @@ function hostedStatus(h: HostedRow): HostedStatus {
     plan: h.plan,
     cycle: h.cycle,
     periodEnd: h.periodEnd,
+    endsAt: h.endsAt,
     used: h.planMicro > 0 ? share(Math.min(1, h.micro / h.planMicro)) : 1,
-    extra: h.planMicro > 0 ? share(h.bank / h.planMicro) : 0,
+    // in months as bought (an extra month is the plan's monthly price, whatever the rider pays by)
+    extra: share(h.bank / (h.bankUnit ?? (h.planMicro || 1))),
     small: smallNow(h),
     paused: leftOf(h) <= 0,
   }

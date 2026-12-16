@@ -180,8 +180,10 @@ const AiStatusSchema = z.object({
       cycle: z.string().nullable(),
       /** When this month of the plan ends: a yearly plan's AI runs a month at a time. */
       periodEnd: z.string().nullable(),
+      /** When a cancellation or pause set in Paddle ends the plan. */
+      endsAt: z.string().nullable(),
       used: z.number(),
-      /** Extra months bought and not used yet, as months of the plan's AI. */
+      /** Extra months bought and not used yet, in months as bought. */
       extra: z.number(),
       small: z.boolean(),
       paused: z.boolean(),

@@ -1,67 +1,116 @@
 -- AI set up for you, three plans (supabase/functions/billing, supabase/functions/ai; after *_ai_hosted.sql):
--- Standard, Plus and Max, each by the month or the year, at cost: a month's AI is what the price brings in once
--- Paddle's fee is taken (the ai function's planMicro). Each Paddle price says which it is in its custom data
--- (`crankhog`: standard, plus or max; `cycle`: month, year or extra), and the plan is kept with the subscription.
---   ai_plans          gains the plan, its cycle and its price
+-- Standard, Plus and Max, each by the month or the year, at cost: a month's AI is what the payment brought in once
+-- Paddle's fee and the tax are taken, never more than the plan's price less the fee (the ai function's planMicro).
+-- Each Paddle price says which it is in its custom data (`crankhog`: standard, plus or max; `cycle`: month, year or
+-- extra), and the plan is kept with the subscription.
+--   ai_plans          gains the plan, its cycle and its price, and when a cancellation or pause set in Paddle ends it
 --   ai_hosted_month   a yearly plan's AI runs a month at a time, from the day it started; spend and holds are counted
 --                     against that month (ai_hosted_state's period_start), as a monthly plan's are against its period
+--   ai_hosted_paid    what each subscription payment brought in (Paddle's earnings), by billing period: a month's AI is
+--                     no more than that (a discount, a price set for a country, or tax taking a bigger fee)
 --   ai_hosted_extras  extra months bought (one-time purchases at the plan's monthly price), one row per Paddle
---                     transaction, so one delivered twice adds once
+--                     transaction, so one delivered twice adds once, credited at what they brought in
 --   ai_hosted_bank    what's left of them: it keeps from month to month and is used only once the month's own AI is
 --                     (a call's hold takes from the month first, the bank after; settling gives back to the bank first)
 --   billing_checkouts gains the price a checkout is for
+-- A refund or chargeback Paddle approves takes its share back, once per adjustment (ai_hosted_refund).
 -- Hosted never ran *_ai_hosted.sql before this (nothing real is in it), so its functions are replaced here, and their
--- arguments and columns change. Run it after that one; running that one again afterwards would put its own functions
--- back, so run this one again after it. Safe to run again (if not exists, or replace).
+-- arguments and columns change. Run it after that one. Running that one again afterwards fails (its functions' return
+-- types differ) and, as one script, changes nothing. This one is safe to run again (if not exists, or replace).
 
 alter table public.ai_plans add column if not exists plan text;
 alter table public.ai_plans add column if not exists cycle text;
 -- the price in cents (US dollars, as every price is set in Paddle)
 alter table public.ai_plans add column if not exists price_cents integer;
+-- a cancellation or pause set to take effect (Paddle's scheduled_change): nothing's sold that would outlast it
+alter table public.ai_plans add column if not exists ends_at timestamptz;
 
 -- the part of a hold taken from the bank (the rest is on the month)
 alter table public.ai_hosted_holds add column if not exists bank bigint not null default 0;
 
+create table if not exists public.ai_hosted_paid (
+  txn              text        primary key,
+  subscription_id  text        not null,
+  -- the billing period it paid for (a year's for a yearly plan)
+  period_start     timestamptz not null,
+  micro_usd        bigint      not null check (micro_usd >= 0),
+  -- refunded or charged back since
+  taken_micro      bigint      not null default 0,
+  -- what the rider paid, tax and all, in the transaction's currency: a partial refund's share is reckoned against it
+  total_cents      bigint,
+  currency         text,
+  paid_at          timestamptz not null default now()
+);
+create index if not exists ai_hosted_paid_period on public.ai_hosted_paid (subscription_id, period_start);
+
 create table if not exists public.ai_hosted_extras (
-  txn        text        primary key,
-  user_id    uuid        not null references auth.users (id) on delete cascade,
-  micro_usd  bigint      not null,
-  bought_at  timestamptz not null default now()
+  txn          text        primary key,
+  user_id      uuid        not null references auth.users (id) on delete cascade,
+  micro_usd    bigint      not null check (micro_usd > 0),
+  taken_micro  bigint      not null default 0,
+  total_cents  bigint,
+  currency     text,
+  bought_at    timestamptz not null default now()
 );
 create index if not exists ai_hosted_extras_user on public.ai_hosted_extras (user_id);
 
 create table if not exists public.ai_hosted_bank (
-  user_id    uuid    primary key references auth.users (id) on delete cascade,
-  micro_usd  bigint  not null default 0
+  user_id     uuid    primary key references auth.users (id) on delete cascade,
+  micro_usd   bigint  not null default 0 check (micro_usd >= 0),
+  -- a month of the plan's extra AI as last bought, so the app can say how many months are in the bank
+  unit_micro  bigint
 );
 
+-- columns this file's drafts' tables lacked (never on hosted; a local stack may have them)
+alter table public.ai_hosted_extras add column if not exists taken_micro bigint not null default 0;
+alter table public.ai_hosted_extras add column if not exists total_cents bigint;
+alter table public.ai_hosted_extras add column if not exists currency text;
+alter table public.ai_hosted_bank add column if not exists unit_micro bigint;
+
+alter table public.ai_hosted_paid enable row level security;
 alter table public.ai_hosted_extras enable row level security;
 alter table public.ai_hosted_bank enable row level security;
+revoke all on public.ai_hosted_paid from public, anon, authenticated;
 revoke all on public.ai_hosted_extras from public, anon, authenticated;
 revoke all on public.ai_hosted_bank from public, anon, authenticated;
 
 -- the price a checkout is for: one for another plan isn't handed out again
 alter table public.billing_checkouts add column if not exists price_id text;
 
+-- *_ai_hosted.sql's, and this file's drafts' (never on hosted), whose arguments or columns differ
 drop function if exists public.ai_plan_set(uuid, text, timestamptz, timestamptz, text, text, text, timestamptz);
+drop function if exists public.ai_plan_set(uuid, text, timestamptz, timestamptz, text, text, text, timestamptz, text, text, integer);
+drop function if exists public.ai_hosted_extra_add(uuid, text, bigint);
 drop function if exists public.billing_checkout_recent(uuid);
 drop function if exists public.billing_checkout_put(uuid, text, text);
 drop function if exists public.ai_hosted_state(uuid);
 drop function if exists public.ai_hosted_reserve(uuid, timestamptz, bigint, bigint, integer);
 
--- A Paddle subscription event for the rider, with its plan, cycle and price (the same answers and rules as before:
--- kept, duplicate, stale, other-subscription, no-user, bad). A plan, cycle or price the event doesn't give keeps what
--- was kept.
+-- A Paddle subscription event for the rider, with the plan its price names (null where it isn't one of CrankHog's:
+-- untagged, another currency, a one-time price) and when a scheduled cancellation or pause ends it. What became of it:
+--   kept                the rider's plan is as it says now
+--   duplicate           taken before (the same event id)
+--   stale               older than what's kept
+--   other-subscription  another subscription ending or pausing while the one in use is paid up: it changes nothing
+--   unknown-price       a new subscription, paid, for a price that isn't one of CrankHog's plans: it turns nothing on
+--                       (the billing function logs it; the subscription is Ray's to look into)
+--   no-user             no such rider (an account since deleted): the billing function cancels the subscription
+--   bad                 not something this keeps
+-- A new subscription takes its own plan, never a kept one's; the same subscription keeps its plan where an event
+-- doesn't name one.
 create or replace function public.ai_plan_set(
   p_user uuid, p_status text, p_period_start timestamptz, p_period_end timestamptz,
   p_customer text, p_subscription text, p_event text, p_event_at timestamptz,
-  p_plan text, p_cycle text, p_price_cents integer
+  p_plan text, p_cycle text, p_price_cents integer, p_ends_at timestamptz
 )
 returns text
 language plpgsql security definer set search_path = '' as $$
 declare
   kept public.ai_plans%rowtype;
+  had boolean;
+  fresh boolean;
   paid boolean := p_status in ('active', 'past_due');
+  known boolean := p_plan in ('standard', 'plus', 'max') and p_cycle in ('month', 'year') and coalesce(p_price_cents, 0) > 0;
 begin
   if p_user is null or p_event is null or p_event_at is null or p_subscription is null
      or p_status is null or p_status not in ('active', 'trialing', 'past_due', 'paused', 'canceled') then
@@ -77,7 +126,8 @@ begin
   -- events a long time back are no longer needed to spot a repeat (Paddle retries for days, not months)
   delete from public.billing_events where received_at < now() - interval '90 days';
   select * into kept from public.ai_plans where user_id = p_user for update;
-  if found then
+  had := found;
+  if had then
     if kept.event_at > p_event_at then
       return 'stale';
     end if;
@@ -86,14 +136,16 @@ begin
       return 'other-subscription';
     end if;
   end if;
+  fresh := not had or kept.subscription_id is distinct from p_subscription;
+  if fresh and not known and p_status in ('active', 'past_due', 'trialing') then
+    return 'unknown-price';
+  end if;
   -- another account's hold on this subscription (a rider who deleted their account and came back) goes first
   update public.ai_plans set subscription_id = null where subscription_id = p_subscription and user_id <> p_user;
-  insert into public.ai_plans as p (user_id, status, period_start, period_end, past_due_at, customer_id, subscription_id, event_at, updated_at, plan, cycle, price_cents)
+  insert into public.ai_plans as p (user_id, status, period_start, period_end, past_due_at, customer_id, subscription_id, event_at, updated_at, plan, cycle, price_cents, ends_at)
   values (
     p_user, p_status, p_period_start, p_period_end, case when p_status = 'past_due' then p_event_at end, p_customer, p_subscription, p_event_at, now(),
-    case when p_plan in ('standard', 'plus', 'max') then p_plan end,
-    case when p_cycle in ('month', 'year') then p_cycle end,
-    case when p_price_cents > 0 then p_price_cents end
+    case when known then p_plan end, case when known then p_cycle end, case when known then p_price_cents end, p_ends_at
   )
   on conflict (user_id) do update set
     status = excluded.status,
@@ -105,9 +157,10 @@ begin
     subscription_id = excluded.subscription_id,
     event_at = excluded.event_at,
     updated_at = now(),
-    plan = coalesce(excluded.plan, p.plan),
-    cycle = coalesce(excluded.cycle, p.cycle),
-    price_cents = coalesce(excluded.price_cents, p.price_cents);
+    plan = case when fresh then excluded.plan else coalesce(excluded.plan, p.plan) end,
+    cycle = case when fresh then excluded.cycle else coalesce(excluded.cycle, p.cycle) end,
+    price_cents = case when fresh then excluded.price_cents else coalesce(excluded.price_cents, p.price_cents) end,
+    ends_at = excluded.ends_at;
   return 'kept';
 end $$;
 
@@ -144,13 +197,15 @@ end $$;
 --   period_start, period_end  this month of the plan (see ai_hosted_month): spend and holds are counted against it
 --   plan, cycle, price_cents  the plan as Paddle last told it (null from before plans: the ai function takes the
 --                             cheapest)
---   bank_usd    extra months bought and not used yet, in millionths of a dollar
+--   paid_usd    what this billing period's payments brought in, refunds taken off, or null before Paddle says
+--   ends_at     when a cancellation or pause set in Paddle ends it, or null
+--   bank_usd    extra months bought and not used yet, in millionths of a dollar; bank_unit one month of them
 -- Never null: no plan is a row of nothing (and the bank, which outlasts a plan).
 create or replace function public.ai_hosted_state(p_user uuid)
 returns table (
   active boolean, small_only boolean, status text, period_start timestamptz, period_end timestamptz,
   customer_id text, subscription_id text, micro_usd bigint, small_usd bigint,
-  plan text, cycle text, price_cents integer, bank_usd bigint
+  plan text, cycle text, price_cents integer, paid_usd bigint, ends_at timestamptz, bank_usd bigint, bank_unit bigint
 )
 language sql stable security definer set search_path = '' as $$
   with plan as (
@@ -172,7 +227,10 @@ language sql stable security definer set search_path = '' as $$
     plan.plan,
     plan.cycle,
     plan.price_cents,
-    coalesce(b.micro_usd, 0)
+    (select sum(x.micro_usd - x.taken_micro) from public.ai_hosted_paid x where x.subscription_id = plan.subscription_id and x.period_start = plan.period_start)::bigint,
+    plan.ends_at,
+    coalesce(b.micro_usd, 0),
+    b.unit_micro
   from (select 1) as one
   left join plan on true
   left join public.ai_hosted_spend s on s.user_id = p_user and s.period_start = plan.month_start
@@ -252,9 +310,28 @@ begin
   where s.user_id = h.user_id and s.period_start = h.period_start;
 end $$;
 
+-- A subscription payment done: what it brought in for its billing period, once per transaction. 'kept', 'duplicate'
+-- or 'bad'. Payments more than 400 days old go as it counts (a yearly plan's lasts a year).
+create or replace function public.ai_hosted_paid_add(p_subscription text, p_txn text, p_period_start timestamptz, p_micro bigint, p_total_cents bigint, p_currency text)
+returns text
+language plpgsql security definer set search_path = '' as $$
+begin
+  if p_subscription is null or p_txn is null or p_period_start is null or p_micro is null or p_micro < 0 then
+    return 'bad';
+  end if;
+  insert into public.ai_hosted_paid (txn, subscription_id, period_start, micro_usd, total_cents, currency)
+  values (p_txn, p_subscription, p_period_start, p_micro, p_total_cents, p_currency)
+  on conflict (txn) do nothing;
+  if not found then
+    return 'duplicate';
+  end if;
+  delete from public.ai_hosted_paid where paid_at < now() - interval '400 days';
+  return 'kept';
+end $$;
+
 -- An extra month bought (a completed one-time Paddle transaction): `p_micro` into the rider's bank, once per
--- transaction. 'kept', 'duplicate', 'no-user' or 'bad'.
-create or replace function public.ai_hosted_extra_add(p_user uuid, p_txn text, p_micro bigint)
+-- transaction, `p_unit` being one month of it. 'kept', 'duplicate', 'no-user' or 'bad'.
+create or replace function public.ai_hosted_extra_add(p_user uuid, p_txn text, p_micro bigint, p_unit bigint, p_total_cents bigint, p_currency text)
 returns text
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -264,13 +341,53 @@ begin
   if not exists (select 1 from auth.users where id = p_user) then
     return 'no-user';
   end if;
-  insert into public.ai_hosted_extras (txn, user_id, micro_usd) values (p_txn, p_user, p_micro) on conflict (txn) do nothing;
+  insert into public.ai_hosted_extras (txn, user_id, micro_usd, total_cents, currency) values (p_txn, p_user, p_micro, p_total_cents, p_currency)
+  on conflict (txn) do nothing;
   if not found then
     return 'duplicate';
   end if;
-  insert into public.ai_hosted_bank as b (user_id, micro_usd) values (p_user, p_micro)
-  on conflict (user_id) do update set micro_usd = b.micro_usd + excluded.micro_usd;
+  insert into public.ai_hosted_bank as b (user_id, micro_usd, unit_micro) values (p_user, p_micro, nullif(p_unit, 0))
+  on conflict (user_id) do update set micro_usd = b.micro_usd + excluded.micro_usd, unit_micro = coalesce(excluded.unit_micro, b.unit_micro);
   return 'kept';
+end $$;
+
+-- A refund or chargeback Paddle approved (adjustment `p_adjustment`, once) of `p_cents` in `p_currency` on
+-- transaction `p_txn`: that share of what it brought in comes back off (all of it where the total paid isn't known
+-- in that currency). From an extra month, out of the bank (never below nothing: what was used is used); from a
+-- subscription payment, off that billing period's AI. 'extra', 'payment', 'none' (not one of these: nothing to take),
+-- 'duplicate' or 'bad'.
+create or replace function public.ai_hosted_refund(p_txn text, p_adjustment text, p_cents bigint, p_currency text)
+returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  e public.ai_hosted_extras%rowtype;
+  q public.ai_hosted_paid%rowtype;
+  take bigint;
+  share numeric;
+begin
+  if p_txn is null or p_adjustment is null or coalesce(p_cents, 0) <= 0 then
+    return 'bad';
+  end if;
+  insert into public.billing_events (id) values (p_adjustment) on conflict (id) do nothing;
+  if not found then
+    return 'duplicate';
+  end if;
+  select * into e from public.ai_hosted_extras where txn = p_txn for update;
+  if found then
+    share := case when e.total_cents > 0 and e.currency = p_currency then least(p_cents::numeric / e.total_cents, 1) else 1 end;
+    take := least(e.micro_usd - e.taken_micro, ceil(e.micro_usd * share)::bigint);
+    update public.ai_hosted_extras set taken_micro = taken_micro + take where txn = p_txn;
+    update public.ai_hosted_bank b set micro_usd = greatest(b.micro_usd - take, 0) where b.user_id = e.user_id;
+    return 'extra';
+  end if;
+  select * into q from public.ai_hosted_paid where txn = p_txn for update;
+  if found then
+    share := case when q.total_cents > 0 and q.currency = p_currency then least(p_cents::numeric / q.total_cents, 1) else 1 end;
+    take := least(q.micro_usd - q.taken_micro, ceil(q.micro_usd * share)::bigint);
+    update public.ai_hosted_paid set taken_micro = taken_micro + take where txn = p_txn;
+    return 'payment';
+  end if;
+  return 'none';
 end $$;
 
 -- The rider's checkout from the last half hour (with the price it's for), to hand out again rather than make another.
@@ -287,20 +404,24 @@ language sql security definer set search_path = '' as $$
   on conflict (user_id) do update set txn = excluded.txn, url = excluded.url, price_id = excluded.price_id, made_at = excluded.made_at;
 $$;
 
-revoke execute on function public.ai_plan_set(uuid, text, timestamptz, timestamptz, text, text, text, timestamptz, text, text, integer) from public, anon, authenticated;
+revoke execute on function public.ai_plan_set(uuid, text, timestamptz, timestamptz, text, text, text, timestamptz, text, text, integer, timestamptz) from public, anon, authenticated;
 revoke execute on function public.ai_hosted_month(timestamptz, timestamptz, text, timestamptz) from public, anon, authenticated;
 revoke execute on function public.ai_hosted_state(uuid) from public, anon, authenticated;
 revoke execute on function public.ai_hosted_reserve(uuid, timestamptz, bigint, bigint, integer) from public, anon, authenticated;
 revoke execute on function public.ai_hosted_settle(uuid, bigint, boolean) from public, anon, authenticated;
-revoke execute on function public.ai_hosted_extra_add(uuid, text, bigint) from public, anon, authenticated;
+revoke execute on function public.ai_hosted_paid_add(text, text, timestamptz, bigint, bigint, text) from public, anon, authenticated;
+revoke execute on function public.ai_hosted_extra_add(uuid, text, bigint, bigint, bigint, text) from public, anon, authenticated;
+revoke execute on function public.ai_hosted_refund(text, text, bigint, text) from public, anon, authenticated;
 revoke execute on function public.billing_checkout_recent(uuid) from public, anon, authenticated;
 revoke execute on function public.billing_checkout_put(uuid, text, text, text) from public, anon, authenticated;
 
-grant execute on function public.ai_plan_set(uuid, text, timestamptz, timestamptz, text, text, text, timestamptz, text, text, integer) to service_role;
+grant execute on function public.ai_plan_set(uuid, text, timestamptz, timestamptz, text, text, text, timestamptz, text, text, integer, timestamptz) to service_role;
 grant execute on function public.ai_hosted_month(timestamptz, timestamptz, text, timestamptz) to service_role;
 grant execute on function public.ai_hosted_state(uuid) to service_role;
 grant execute on function public.ai_hosted_reserve(uuid, timestamptz, bigint, bigint, integer) to service_role;
 grant execute on function public.ai_hosted_settle(uuid, bigint, boolean) to service_role;
-grant execute on function public.ai_hosted_extra_add(uuid, text, bigint) to service_role;
+grant execute on function public.ai_hosted_paid_add(text, text, timestamptz, bigint, bigint, text) to service_role;
+grant execute on function public.ai_hosted_extra_add(uuid, text, bigint, bigint, bigint, text) to service_role;
+grant execute on function public.ai_hosted_refund(text, text, bigint, text) to service_role;
 grant execute on function public.billing_checkout_recent(uuid) to service_role;
 grant execute on function public.billing_checkout_put(uuid, text, text, text) to service_role;

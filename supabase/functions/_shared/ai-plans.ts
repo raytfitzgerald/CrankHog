@@ -23,11 +23,17 @@ const FALLBACK = { cents: 299, cycle: 'month' }
  */
 export function planMicro(cents: number | null, cycle: string | null): number {
   const known = typeof cents === 'number' && Number.isInteger(cents) && cents > 0
-  const c = known ? cents : FALLBACK.cents
-  // 10,000 millionths a cent, whole numbers throughout
-  const net = Math.max(0, c * (100 - PADDLE_FEE.percent) * 100 - PADDLE_FEE.cents * 10_000)
-  return Math.floor(net / ((known ? cycle : FALLBACK.cycle) === 'year' ? 12 : 1))
+  return Math.floor(netMicro(known ? cents : FALLBACK.cents) / ((known ? cycle : FALLBACK.cycle) === 'year' ? 12 : 1))
 }
+
+/** What a payment of `cents` (before tax) brings in once Paddle's fee is taken, in millionths of a dollar. */
+export function netMicro(cents: number): number {
+  // 10,000 millionths a cent, whole numbers throughout
+  return Math.max(0, Math.round(cents) * (100 - PADDLE_FEE.percent) * 100 - PADDLE_FEE.cents * 10_000)
+}
+
+/** Months a cycle's payment covers. */
+export const monthsOf = (cycle: string | null): number => (cycle === 'year' ? 12 : 1)
 
 /** One of CrankHog's AI prices in Paddle. */
 export interface PriceInfo {

@@ -68,7 +68,9 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; onUse: ()
   // a Paddle page is open: a plan's checkout, an extra month's, or the page for managing the subscription
   const [opened, setOpened] = useState<'checkout' | 'extra' | 'portal' | null>(null)
   const [prices, setPrices] = useState<{ plans: HostedPlanPrice[]; error?: string } | null>(null)
-  const [pick, setPick] = useState<HostedPlan>('standard')
+  // asks for the prices again (Try again, or coming back to the window after they couldn't be read)
+  const [askAgain, setAskAgain] = useState(0)
+  const [pick, setPick] = useState<HostedPlan | null>(null)
   const [cycle, setCycle] = useState<HostedCycle>('month')
   const switched = useRef(false)
   const native = isNative()
@@ -82,8 +84,9 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; onUse: ()
   // the prices, only where they may be shown: never on the iPhone, never signed out or where it isn't offered
   const wantPrices = signedIn && !!hosted && !native && (hosted.active || !ownWorks)
 
+  const pricesFailed = !!prices && prices.plans.length === 0
   useEffect(() => {
-    if (!wantPrices || prices) return
+    if (!wantPrices) return
     let live = true
     bridge()
       .invoke('billing.prices', {})
@@ -92,7 +95,17 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; onUse: ()
     return () => {
       live = false
     }
-  }, [wantPrices, prices])
+  }, [wantPrices, askAgain])
+
+  // prices that couldn't be read are asked for again when the rider comes back to the window
+  useEffect(() => {
+    if (!pricesFailed) return
+    const back = () => {
+      if (document.visibilityState === 'visible') setAskAgain((n) => n + 1)
+    }
+    window.addEventListener('focus', back)
+    return () => window.removeEventListener('focus', back)
+  }, [pricesFailed])
 
   // paid for from here: AI points at CrankHog's once the account says so, never before (a rider who only looked keeps
   // their own provider), and only after a checkout: managing a plan (to cancel, say) never moves a rider onto it
@@ -102,11 +115,17 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; onUse: ()
     void props.onUse()
   }, [opened, hosted?.active, inUse, props])
 
-  // back from Paddle's page (another tab, or the browser on the Mac): what the account says now
+  // back from Paddle's page (another tab, or the browser on the Mac): what the account says now; an extra month's or
+  // the managing page's note goes then (a checkout's stays until the plan's on)
   useEffect(() => {
     if (!opened) return
     const back = () => {
-      if (document.visibilityState === 'visible') props.refresh(true)
+      if (document.visibilityState !== 'visible') return
+      props.refresh(true)
+      if (opened !== 'checkout') {
+        setOpened(null)
+        setNote(null)
+      }
     }
     window.addEventListener('focus', back)
     document.addEventListener('visibilitychange', back)
@@ -116,11 +135,11 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; onUse: ()
     }
   }, [opened, props])
 
-  const open = async (what: 'checkout' | 'extra' | 'portal') => {
+  const open = async (what: 'checkout' | 'extra' | 'portal', plan?: { plan: HostedPlan; cycle: HostedCycle }) => {
     setBusy(true)
     setNote(null)
     try {
-      const link = what === 'checkout' ? await bridge().invoke('billing.checkout', { plan: pick, cycle }) : await bridge().invoke(what === 'extra' ? 'billing.extra' : 'billing.portal', {})
+      const link = what === 'checkout' && plan ? await bridge().invoke('billing.checkout', plan) : await bridge().invoke(what === 'extra' ? 'billing.extra' : 'billing.portal', {})
       if (!link.url) {
         setNote(link.error ?? 'That didn’t work. Try again in a minute.')
         return
@@ -154,10 +173,16 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; onUse: ()
   }
 
   const plans = prices?.plans ?? []
+  const retry = (
+    <Button size="sm" variant="ghost" onClick={() => setAskAgain((n) => n + 1)} data-testid="ai-hosted-prices-retry">
+      Try again
+    </Button>
+  )
   if (!hosted.active) {
     const yearly = plans.some((p) => p.year)
     const shownCycle: HostedCycle = cycle === 'year' && yearly ? 'year' : 'month'
-    const chosen = plans.find((p) => p.plan === pick && p[shownCycle]) ?? null
+    // the one picked, else the first on sale this way
+    const chosen = plans.find((p) => p.plan === pick && p[shownCycle]) ?? plans.find((p) => p[shownCycle]) ?? null
     return (
       <Field
         label="No AI key?"
@@ -167,7 +192,9 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; onUse: ()
           {!prices ? (
             <div className="text-xs text-ink-dim">Loading the plans…</div>
           ) : plans.length === 0 ? (
-            <div className="text-xs text-ink-dim">{prices.error ?? 'Nothing’s on sale just now. Try again later.'}</div>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-ink-dim">
+              {prices.error ?? 'Nothing’s on sale just now. Try again later.'} {retry}
+            </div>
           ) : (
             <>
               {yearly && (
@@ -195,10 +222,10 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; onUse: ()
                       key={p.plan}
                       type="button"
                       role="radio"
-                      aria-checked={pick === p.plan}
+                      aria-checked={chosen?.plan === p.plan}
                       disabled={!cents}
                       onClick={() => setPick(p.plan)}
-                      className={`rounded-lg border p-2.5 text-left disabled:opacity-50 ${pick === p.plan ? 'border-accent bg-accent/10' : 'border-line hover:border-line-strong'}`}
+                      className={`rounded-lg border p-2.5 text-left disabled:opacity-50 ${chosen?.plan === p.plan ? 'border-accent bg-accent/10' : 'border-line hover:border-line-strong'}`}
                       data-testid={`ai-hosted-plan-${p.plan}`}
                     >
                       <div className="text-sm font-medium">{HOSTED_PLAN_NAME[p.plan]}</div>
@@ -210,7 +237,7 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; onUse: ()
                 })}
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <Button size="sm" variant="primary" disabled={busy || !chosen} onClick={() => void open('checkout')} data-testid="ai-hosted-set-up">
+                <Button size="sm" variant="primary" disabled={busy || !chosen} onClick={() => chosen && void open('checkout', { plan: chosen.plan, cycle: shownCycle })} data-testid="ai-hosted-set-up">
                   {busy ? <Loader2 className="size-4 animate-spin" /> : null}
                   Set it up for me
                 </Button>
@@ -220,7 +247,7 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; onUse: ()
                   </Button>
                 )}
               </div>
-              <div className="text-xs text-ink-faint">Run out in a busy month? You can buy an extra month’s AI any time, and what you don’t use keeps.</div>
+              <div className="text-xs text-ink-faint">Run out in a busy month? While you have a plan, you can buy an extra month’s AI any time, and an extra month keeps until you use it.</div>
             </>
           )}
         </div>
@@ -237,6 +264,7 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; onUse: ()
   const myPrice = myPrices?.[myCycle] ?? null
   const extraPrice = myPrices?.extra ?? null
   const extra = extraWords(hosted.extra)
+  const endsOn = nextMonthDay(hosted.endsAt)
   return (
     <Field label="AI set up for you" hint="CrankHog runs Claude for you, on its own account. Nothing to sign up for, and no key to keep.">
       <div className="space-y-2" data-testid="ai-hosted-on">
@@ -261,7 +289,7 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; onUse: ()
               Test
             </Button>
           )}
-          {!native && hosted.status === 'active' && extraPrice && (
+          {!native && hosted.status === 'active' && !hosted.endsAt && extraPrice && (
             <Button size="sm" variant={hosted.paused || hosted.small ? 'primary' : 'ghost'} disabled={busy} onClick={() => void open('extra')} data-testid="ai-hosted-extra">
               Buy an extra month · {dollars(extraPrice)}
             </Button>
@@ -281,17 +309,29 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; onUse: ()
             : hosted.small
               ? hosted.status === 'past_due'
                 ? 'On a smaller, quicker model until the payment goes through.'
-                : `This month’s AI is nearly used up, so it’s on a smaller, quicker model until ${backOnDay(hosted.periodEnd)}.`
+                : hosted.used >= 1 && hosted.extra > 0
+                  ? `Your extra AI is nearly used up too, so it’s on a smaller, quicker model until ${backOnDay(hosted.periodEnd)}.`
+                  : `This month’s AI is nearly used up, so it’s on a smaller, quicker model until ${backOnDay(hosted.periodEnd)}.`
               : hosted.used >= 1
                 ? 'This month’s AI is used up, so it’s on your extra AI now.'
                 : `${pct}% of this month’s AI used.`}
         </div>
         {extra && (
           <div className="text-xs text-ink-dim" data-testid="ai-hosted-extra-line">
-            Extra AI saved for later: {extra}. It keeps until you use it.
+            Extra AI saved for later: {extra}. It keeps until you use it, while you have a plan.
+          </div>
+        )}
+        {endsOn && (
+          <div className="text-xs text-ink-dim" data-testid="ai-hosted-ends">
+            It ends on {endsOn}.{extra ? ' Extra AI is used only while you have a plan.' : ''}
           </div>
         )}
         {hosted.status === 'past_due' && !native && <div className="text-xs text-warn">The last payment didn’t go through. Check the card under Manage or cancel.</div>}
+        {!native && pricesFailed && (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-ink-dim" data-testid="ai-hosted-prices-error">
+            {prices?.error ?? 'The prices couldn’t be read.'} {retry}
+          </div>
+        )}
         {!native && <div className="text-xs text-ink-faint">To change plans, cancel under Manage, then pick another when it ends.</div>}
         {note && <div className="text-xs text-ink-dim">{note}</div>}
       </div>

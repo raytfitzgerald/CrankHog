@@ -16,7 +16,7 @@ let opens = true
 const invoke = vi.fn()
 const calls = (channel: string) => invoke.mock.calls.filter(([c]) => c === channel).map(([, r]) => r as Record<string, unknown>)
 const off = { provider: null, configured: false, model: null, keys: { anthropic: false, openai: false, grok: false }, breakerOpen: false }
-const plan = (over: Record<string, unknown> = {}) => ({ active: true, status: 'active', plan: 'standard', cycle: 'month', extra: 0, periodEnd: '2027-01-16T00:00:00Z', used: 0.62, small: false, paused: false, ...over })
+const plan = (over: Record<string, unknown> = {}) => ({ active: true, status: 'active', plan: 'standard', cycle: 'month', extra: 0, periodEnd: '2027-01-16T00:00:00Z', endsAt: null, used: 0.62, small: false, paused: false, ...over })
 const PRICES = {
   plans: [
     { plan: 'standard', month: 299, year: 3399, extra: 299 },
@@ -96,7 +96,7 @@ describe('Settings → AI: AI set up for you', () => {
     render(<AiSection />)
     await waitFor(() => expect(screen.getByTestId('ai-hosted-plan').textContent).toBe('Plus · $4.99 a month'))
     expect(screen.getByTestId('ai-hosted-use-line').textContent).toBe('This month’s AI is used up, so it’s on your extra AI now.')
-    expect(screen.getByTestId('ai-hosted-extra-line').textContent).toBe('Extra AI saved for later: about half a month. It keeps until you use it.')
+    expect(screen.getByTestId('ai-hosted-extra-line').textContent).toBe('Extra AI saved for later: about half a month. It keeps until you use it, while you have a plan.')
     const buy = await screen.findByTestId('ai-hosted-extra')
     expect(buy.textContent).toBe('Buy an extra month · $4.99')
     fireEvent.click(buy)
@@ -104,6 +104,30 @@ describe('Settings → AI: AI set up for you', () => {
     expect(calls('billing.extra')).toHaveLength(1)
     // nothing moves the rider's AI: they're on it already
     expect(calls('ai.configure')).toEqual([])
+  })
+
+  it('says when a cancellation ends it, and sells no extra month that would go unused', async () => {
+    status = { ...off, provider: 'crankhog', configured: true, hosted: plan({ plan: 'max', cycle: 'year', extra: 1, endsAt: '2027-03-02T00:00:00Z' }) }
+    render(<AiSection />)
+    expect((await screen.findByTestId('ai-hosted-ends')).textContent).toBe('It ends on March 2. Extra AI is used only while you have a plan.')
+    expect(screen.getByTestId('ai-hosted-extra-line').textContent).toMatch(/about a month\./)
+    await waitFor(() => expect(screen.getByTestId('ai-hosted-plan').textContent).toBe('Max · $107.99 a year'))
+    expect(screen.queryByTestId('ai-hosted-extra')).toBeNull()
+  })
+
+  it('says so with Try again when a subscriber’s prices can’t be read, and asks again', async () => {
+    status = { ...off, provider: 'crankhog', configured: true, hosted: plan({ plan: 'plus' }) }
+    let fails = true
+    invoke.mockImplementation(async (channel: string) =>
+      channel === 'ai.status' ? status : channel === 'billing.prices' ? (fails ? { plans: [], error: 'Paddle didn’t answer. Try again in a minute.' } : PRICES) : { ok: true },
+    )
+    render(<AiSection />)
+    expect((await screen.findByTestId('ai-hosted-prices-error')).textContent).toMatch(/Paddle didn’t answer/)
+    expect(screen.queryByTestId('ai-hosted-extra')).toBeNull()
+    fails = false
+    fireEvent.click(screen.getByTestId('ai-hosted-prices-retry'))
+    expect((await screen.findByTestId('ai-hosted-extra')).textContent).toBe('Buy an extra month · $4.99')
+    expect(screen.queryByTestId('ai-hosted-prices-error')).toBeNull()
   })
 
   it('shows a yearly plan by its yearly price, and sells no extra month while a payment is due', async () => {
