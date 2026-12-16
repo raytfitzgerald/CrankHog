@@ -45,23 +45,27 @@ export function registerAiHandlers(deps: { secrets: SecretStore; cloud: CloudSer
 
   // the rider's plan for AI set up for you, as the account last said, for each signed-in account
   let hosted: { email: string | null; at: number; value: HostedAi | null } | null = null
-  const hostedNow = async (fresh = false): Promise<HostedAi | null> => {
+  const hostedNow = async (provider: AiProviderId | null, fresh = false): Promise<HostedAi | null> => {
     const api = account()
     if (!api) return null
+    // a rider on their own provider never waits on the account for this, unless Settings asks afresh
+    if (!fresh && provider !== null && provider !== 'crankhog') return null
     const email = deps.cloud.get().email
     if (!fresh && hosted && hosted.email === email && now() - hosted.at < HOSTED_FRESH_MS) return hosted.value
+    const before = hosted?.email === email ? hosted.value : null
     try {
       const value = (await api.status()).hosted
       hosted = { email, at: now(), value }
       return value
     } catch {
-      // offline, or the server can't say: what was known for this account, else nothing
-      return hosted?.email === email ? hosted.value : null
+      // offline, or the server can't say: what was known for this account, kept a minute so each read doesn't wait again
+      hosted = { email, at: now(), value: before }
+      return before
     }
   }
   const status = async (fresh = false) => {
     const s = service.status()
-    const h = await hostedNow(fresh)
+    const h = await hostedNow(s.provider, fresh)
     // CrankHog's own AI is ready while the rider is signed in, paid up and inside the month's ceiling
     const configured = s.provider === 'crankhog' ? !!h?.active && !h.paused : s.configured
     return { ...s, configured, ...(h ? { hosted: h } : {}) }

@@ -185,7 +185,7 @@ export function webCloudHandlers(opts: {
   }
 
   async function billing(op: 'checkout' | 'portal'): Promise<InvokeRes<'billing.checkout'>> {
-    if (opts.isNative) return { url: null, error: 'Manage AI set up for you on the web or in the Mac app.' }
+    if (opts.isNative) return { url: null, error: 'That isn’t available in this app.' }
     if (!config || !status.signedIn) return { url: null, error: 'Sign in to CrankHog first.' }
     const link = await (op === 'checkout' ? need().billing.checkout() : need().billing.portal())
     // the plan changes once the rider's been there: read it afresh next time

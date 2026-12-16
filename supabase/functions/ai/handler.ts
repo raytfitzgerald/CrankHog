@@ -474,7 +474,7 @@ async function call(rider: Rider, body: Record<string, unknown>, clientGone: Abo
     // never uncounted: a server that can't count says so
     return json(503, { message: 'CrankHog’s server couldn’t check today’s AI allowance. Try again in a minute.' })
   }
-  if (typeof counted !== 'number') return json(429, { message: `That’s today’s ${cap} AI requests from the web and iPhone apps. More from midnight UTC.`, code: 'budget' })
+  if (typeof counted !== 'number') return json(429, { message: `That’s today’s ${cap} AI requests through your CrankHog account. More from midnight UTC.`, code: 'budget' })
 
   const maxMs = deps.maxCallMs ?? MAX_CALL_MS
   return events(deps.pingMs ?? PING_MS, clientGone, deps.waitUntil, async (send, gone) => {
@@ -499,7 +499,7 @@ async function call(rider: Rider, body: Record<string, unknown>, clientGone: Abo
       if (gone.aborted) return
       if (timedOut) {
         const capped = req.timeoutMs > maxMs
-        send('error', { message: capped ? `The AI took longer than CrankHog’s server allows (${Math.round(maxMs / 1000)} s). Ask something narrower, or use the Mac app for long jobs.` : to === 'anthropic' ? 'The AI provider timed out' : `${NAME[to]} timed out`, code: 'timeout' })
+        send('error', { message: capped ? `The AI took longer than CrankHog’s server allows (${Math.round(maxMs / 1000)} s). Ask something narrower.` : to === 'anthropic' ? 'The AI provider timed out' : `${NAME[to]} timed out`, code: 'timeout' })
       } else {
         const err = e instanceof CallError ? e : new CallError(to === 'anthropic' ? 'Could not reach Anthropic' : `Could not reach ${NAME[to]}`, 'network')
         // on CrankHog's own key, what went wrong is CrankHog's to fix: never Anthropic's own words (its key, its billing)

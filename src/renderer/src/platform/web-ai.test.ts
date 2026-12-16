@@ -3,7 +3,7 @@ import { AiAccountError, type AiAccountApi, type AiAccountStatus, type AiCall } 
 import { CUT_OFF, EMPTY_REPLY, PURPOSE_SYSTEM } from '@core/ai/purposes'
 import type { AiResult } from '@core/ai/types'
 import type { EventChannel, EventMap } from '@shared/ipc/contract'
-import { ASKS, NO_CLOUD, OLLAMA_HERE, SIGNED_OUT, notAllowed, webAiHandlers } from './web-ai'
+import { ASKS, HOSTED_NOT_SET, NO_CLOUD, OLLAMA_HERE, SIGNED_OUT, notAllowed, webAiHandlers } from './web-ai'
 import { aiConsentFor, setAiConsentAccount, setAiConsentGate } from './ai-consent'
 
 const ready = (over: Partial<AiAccountStatus> = {}): AiAccountStatus => ({
@@ -407,5 +407,14 @@ describe('AI in the web and iPhone apps: set up for you by CrankHog', () => {
     h['ai.stream.start']({ streamId: 'stream-1', purpose: 'chat', messages: [{ role: 'user', content: 'Tired?' }], context: 'CTX' })
     await endOf(fired)
     expect(s.calls[0]).toMatchObject({ provider: 'crankhog', context: 'CTX', messages: [{ role: 'user', content: 'Tired?' }] })
+  })
+
+  it('puts no consent question for CrankHog’s AI to a rider without a plan, and says what to do', async () => {
+    const s2 = server({ status: () => ready({ provider: 'crankhog', model: null, keys: { anthropic: false, openai: false, grok: false }, hosted: { ...hosted, active: false, status: 'canceled' } }) })
+    const { h, consent } = shim(s2.api)
+    expect(await h['ai.complete']({ purpose: 'ride-title', input: 'x', ask: true })).toEqual({ ok: false, error: HOSTED_NOT_SET, code: 'not-configured' })
+    expect(consent).not.toHaveBeenCalled()
+    expect(s2.calls).toEqual([])
+    expect(HOSTED_NOT_SET).not.toMatch(/\$|buy|subscribe|Paddle/i)
   })
 })

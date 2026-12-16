@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { ChevronDown, Send, Square, Trash2 } from 'lucide-react'
 import { CONTEXT_BUDGET } from '@core/ai/athlete-context'
-import { CARD_NUDGE, claimsCard, NO_CARD_NOTE } from '@core/ai/card-claims'
+import { CARD_NUDGE, claimsCard } from '@core/ai/card-claims'
 import type { AiMessage } from '@core/ai/types'
 import { PROFESSIONAL } from '@core/persona'
 import { asksForPulledPork } from '@core/pixel-road'
 import { coachContext, coachVoiceNow, streamAi, type StreamHandle } from '../../ai/client'
 import { trimChat, type ChatMessage } from '../../ai/chat-history'
-import { cardNote, cardsFor, cardsInWords, clearCards, loadCards, type ChatCard } from '../../ai/coach-cards'
+import { DATA_PREFIX, contextFor, forAi } from '../../ai/chat-messages'
+import { cardsFor, clearCards, loadCards, type ChatCard } from '../../ai/coach-cards'
 import { clearDrafts, draftForCoach, loadDrafts } from '../../ai/coach-plan'
 import { handoffMessage, takeHandoff, type ChatHandoff } from '../../ai/handoff'
 import { usePulledPork } from '../../brand/hog/use-pulled-pork'
@@ -32,53 +33,15 @@ const SUGGESTIONS = [
   'Make me a 45-minute workout that hurts.',
   'Build me a training plan for my next race.',
 ]
-/** How older chats, which sent the training data in the rider's message, began it. */
-const DATA_PREFIX = 'My training data (JSON):\n'
 /** What the context may hold (the IPC contract allows 60,000 characters), less a margin. */
 const CONTEXT_ROOM = 56_000
 /** The least training data a message carries, however long the coach's master prompt and notes. */
 const MIN_CONTEXT = 15_000
 const SPICE = ['gentle', 'cheeky', 'snarky', 'savage', 'feral']
-/** The [App] note, in the rider's next message, after a reply that stopped at the output limit. */
-const CUT_SHORT_NOTE = 'Your last reply was cut off at the output limit: the rider saw it stop part way.'
-
 /** What the rider sees for their own message. Older chats stored the training data with it. */
 function shownText(m: ChatMessage): string {
   if (m.asked !== undefined) return m.asked
   return m.content.startsWith(DATA_PREFIX) ? (m.content.split('Question: ').pop() ?? '') : m.content
-}
-
-/** A message from an older chat without the training data it carried, which only the latest message brings now. */
-function withoutData(content: string): string {
-  if (!content.startsWith(DATA_PREFIX)) return content
-  const cut = content.indexOf('\n\n', DATA_PREFIX.length)
-  return cut < 0 ? content : content.slice(cut + 2)
-}
-
-/**
- * What the coach reads before the chat: its voice settings as they are now and `data`, everything CrankHog knows about
- * the rider as of now. It goes apart from the messages (the request's cached context), so it changes only when the
- * rider's data does, and a chat's next turn reads it, and the history, from the prompt cache.
- */
-const contextFor = (data: string) => `${coachVoiceNow()}\n\nThe rider's training data (JSON):\n${data}`
-
-/**
- * The messages as sent: each as written, with CrankHog's [App] notes. Every message is sent the same way on every turn,
- * the latest too, so the history only ever grows and the cache holds.
- */
-function forAi(history: readonly ChatMessage[]): AiMessage[] {
-  return history.map((m, i) => {
-    const content = withoutData(m.content)
-    // a reply that was only a proposal still says something, so no message is empty
-    if (m.role === 'assistant') return { role: m.role, content: content.trim() || (m.cards?.length ? cardsInWords(m.cards) : '…') }
-    // what became of the coach's last cards, as CrankHog tells it, or that a reply talking of one made none
-    const before = i > 0 ? history[i - 1] : undefined
-    const notes = (before?.cards ?? []).map(cardNote).filter((n): n is string => !!n)
-    if (before?.role === 'assistant' && !before.cards?.length && claimsCard(before.content)) notes.push(NO_CARD_NOTE)
-    if (before?.role === 'assistant' && before.cutShort) notes.push(CUT_SHORT_NOTE)
-    const noted = notes.length > 0 ? `${notes.map((n) => `[App] ${n}`).join('\n')}\n\n` : ''
-    return { role: m.role, content: `${noted}${content}` }
-  })
 }
 
 /** Chat with the coach about your training (everything kept in CrankHog), in the persona picked in Settings. */

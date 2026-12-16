@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { CheckCircle2, Loader2 } from 'lucide-react'
 import { HOSTED_PRICE } from '@core/ai/hosted'
@@ -59,17 +59,28 @@ const backOnDay = (periodEnd: string | null) => nextMonthDay(periodEnd) ?? 'your
  * costs (supabase/functions/ai's `crankhog`, paid through Paddle: supabase/functions/billing). Offered on the web and
  * the Mac; the iPhone app shows it only to a rider who already has it, with nothing to buy and no price (App Review 3.1.1).
  */
-function HostedCard(props: { status: Status | null; signedIn: boolean; cloud: boolean; onUse: () => Promise<boolean>; onTest: () => void; refresh: (fresh: boolean) => void }) {
-  const navigate = useNavigate()
+function HostedCard(props: { status: Status | null; signedIn: boolean; onUse: () => Promise<boolean>; onTest: () => void; refresh: (fresh: boolean) => void }) {
   const { status, signedIn } = props
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
   const [opened, setOpened] = useState(false)
+  const switched = useRef(false)
   const native = isNative()
   const hosted = status?.hosted ?? null
-  const inUse = status?.provider === 'crankhog'
+  const provider = status?.provider ?? null
+  const inUse = provider === 'crankhog'
+  // a provider of the rider's own that works: nothing to offer them
+  const ownWorks = !!status?.configured && provider !== null && provider !== 'crankhog'
   // a Paddle page is open and the account hasn't said it's paid yet
   const waiting = opened && !hosted?.active
+
+  // paid for from here: AI points at CrankHog's once the account says so, never before (a rider who only looked keeps
+  // their own provider)
+  useEffect(() => {
+    if (!opened || !hosted?.active || inUse || switched.current) return
+    switched.current = true
+    void props.onUse()
+  }, [opened, hosted?.active, inUse, props])
 
   // back from Paddle's page (another tab, or the browser on the Mac): what the account says now
   useEffect(() => {
@@ -93,7 +104,11 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; cloud: bo
         setNote(link.error ?? 'That didn’t work. Try again in a minute.')
         return
       }
-      await bridge().invoke('files.openUrl', { url: link.url })
+      const shown = await bridge().invoke('files.openUrl', { url: link.url })
+      if (!shown.ok) {
+        setNote('The page didn’t open. Try again once you’ve finished riding.')
+        return
+      }
       setOpened(true)
       setNote(op === 'billing.checkout' ? 'Finish in the page that opened. This updates when you come back.' : null)
     } catch (e) {
@@ -103,29 +118,22 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; cloud: bo
     }
   }
 
-  const setUp = async () => {
-    // pointed at CrankHog's AI first, so it works as soon as Paddle says it's paid
-    if (!inUse && !(await props.onUse())) return
-    await open('billing.checkout')
-  }
+  // the provider stays as it is until Paddle says it's paid (the effect above switches it then)
+  const setUp = () => open('billing.checkout')
 
-  // the iPhone app sells nothing: a rider without it never hears of it there
-  if (native && !hosted?.active) return null
-  // signed out (the Mac: the web asks for a sign-in before anything): it needs an account to keep the plan in
-  if (!signedIn) {
-    if (!props.cloud) return null
-    return (
-      <Field label="No AI key?" hint={`CrankHog can set up the AI for you, for ${HOSTED_PRICE}: about what the AI costs. It needs your CrankHog account.`}>
-        <div className="pt-1">
-          <Button size="sm" onClick={() => void navigate({ to: '/settings', search: { tab: 'account' } })} data-testid="ai-hosted-sign-in">
-            Sign in to CrankHog
-          </Button>
+  // signed out, or a server that doesn't offer it: nothing, and never a price for something not on sale
+  if (!signedIn || !hosted) return null
+  if (!hosted.active) {
+    // the iPhone app sells nothing: a rider without it never hears of it there, only that their choice won't work
+    if (native)
+      return inUse ? (
+        <div className="text-sm text-ink-dim" data-testid="ai-hosted-none">
+          AI isn’t set up for this account. Pick a provider below.
         </div>
-      </Field>
-    )
+      ) : null
+    // a rider whose own provider works needn't hear of it
+    if (ownWorks) return null
   }
-  // this server doesn't offer it
-  if (!hosted) return null
 
   if (!hosted.active) {
     return (
@@ -299,7 +307,7 @@ export function AiSection() {
 
   return (
     <Section title="AI provider" description={DESCRIPTION}>
-      <HostedCard status={status} signedIn={signedIn} cloud={cloud.available} onUse={() => configure({ provider: 'crankhog' })} onTest={() => void runTest()} refresh={refresh} />
+      <HostedCard status={status} signedIn={signedIn} onUse={() => configure({ provider: 'crankhog' })} onTest={() => void runTest()} refresh={refresh} />
       {test && provider === 'crankhog' && <div className="-mt-2 text-xs text-ink-dim">{test}</div>}
 
       <Field label={provider === 'crankhog' ? 'Or use your own AI provider' : 'Provider'}>
@@ -405,7 +413,7 @@ export function AiSection() {
           {status.breakerOpen && <div className="mt-2 text-xs text-warn">Paused after repeated errors; retrying in a few minutes.</div>}
           {status.daily && (
             <div className="mt-2 text-xs text-ink-faint" data-testid="ai-daily">
-              {status.daily.used} of {status.daily.cap} AI requests used today, from the web and iPhone apps.
+              {status.daily.used} of {status.daily.cap} AI requests used today through your CrankHog account.
             </div>
           )}
         </Field>

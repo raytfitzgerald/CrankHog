@@ -23,17 +23,17 @@ export class HostedProvider implements AiProvider {
   }
 
   async complete(req: AiRequest, opts: CallOpts): Promise<AiResult> {
-    return this.need().call(callOf(req, opts, false), { signal: opts.signal })
+    return timed(opts, () => this.need().call(callOf(req, opts, false), { signal: opts.signal }))
   }
 
   async stream(req: AiRequest, opts: CallOpts, onDelta: (text: string) => void): Promise<AiResult> {
-    return this.need().call(callOf(req, opts, true), { signal: opts.signal, onDelta })
+    return timed(opts, () => this.need().call(callOf(req, opts, true), { signal: opts.signal, onDelta }))
   }
 
   async structured(req: AiRequest, schema: z.ZodType, name: string, opts: CallOpts) {
     // Claude's schema, made as the page makes it (src/cloud/ai-request.ts): as JSON, without the helper's own parse
     const format = { name, anthropic: JSON.parse(JSON.stringify(betaZodOutputFormat(schema))) as Record<string, unknown> }
-    const r = await this.need().call({ ...callOf(req, opts, false), format }, { signal: opts.signal })
+    const r = await timed(opts, () => this.need().call({ ...callOf(req, opts, false), format }, { signal: opts.signal }))
     let value: unknown
     try {
       value = JSON.parse(r.text)
@@ -48,6 +48,21 @@ export class HostedProvider implements AiProvider {
     const api = this.api()
     if (!api) throw new AiError(SIGN_IN_FOR_HOSTED, 'not-configured')
     return api
+  }
+}
+
+/**
+ * The call, with its time running out said as a timeout: the service's signal aborts for the rider's cancel and for
+ * the purpose's time limit alike (AbortSignal.timeout's reason is a TimeoutError), and the account's client calls both
+ * cancelled. A timeout counts towards the breaker; a cancel doesn't.
+ */
+async function timed<T>(opts: CallOpts, call: () => Promise<T>): Promise<T> {
+  try {
+    return await call()
+  } catch (e) {
+    const reason = opts.signal.aborted ? (opts.signal.reason as { name?: unknown } | undefined) : undefined
+    if (reason?.name === 'TimeoutError') throw new AiError('The AI provider timed out', 'timeout')
+    throw e
   }
 }
 

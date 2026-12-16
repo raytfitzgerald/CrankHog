@@ -38,4 +38,15 @@ describe('AI set up for you, from the Mac', () => {
     await expect(new HostedProvider(() => api).complete({ system: 'S', messages: [] }, opts)).rejects.toBeInstanceOf(AiError)
     expect(await new HostedProvider(() => api).listModels()).toEqual([])
   })
+
+  it('says a call that ran out of time timed out, and one the rider stopped was cancelled', async () => {
+    const hang = { call: vi.fn((_c: AiCall, o: { signal?: AbortSignal }) => new Promise((_, reject) => o.signal!.addEventListener('abort', () => reject(new AiError('Cancelled', 'cancelled'))))) } as unknown as AiAccountApi
+    const p = new HostedProvider(() => hang)
+    const timeout = AbortSignal.timeout(5)
+    await expect(p.complete({ purpose: 'ride-title', system: 'S', messages: [] }, { ...opts, signal: timeout })).rejects.toMatchObject({ code: 'timeout' })
+    const stop = new AbortController()
+    const going = p.complete({ purpose: 'ride-title', system: 'S', messages: [] }, { ...opts, signal: stop.signal })
+    stop.abort()
+    await expect(going).rejects.toMatchObject({ code: 'cancelled' })
+  })
 })

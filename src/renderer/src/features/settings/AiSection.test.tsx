@@ -12,6 +12,7 @@ vi.mock('../../platform/native', () => ({ isNative: () => native }))
 
 type Status = Record<string, unknown>
 let status: Status
+let opens = true
 const invoke = vi.fn()
 const calls = (channel: string) => invoke.mock.calls.filter(([c]) => c === channel).map(([, r]) => r as Record<string, unknown>)
 const off = { provider: null, configured: false, model: null, keys: { anthropic: false, openai: false, grok: false }, breakerOpen: false }
@@ -21,6 +22,7 @@ beforeEach(async () => {
   await db().delete()
   await db().open()
   native = false
+  opens = true
   invoke.mockReset()
   invoke.mockImplementation(async (channel: string, req: Record<string, unknown>) => {
     if (channel === 'ai.status') return status
@@ -31,6 +33,7 @@ beforeEach(async () => {
     if (channel === 'ai.models') return { models: [] }
     if (channel === 'billing.checkout') return { url: 'https://crankhog.app/checkout/?_ptxn=txn_01' }
     if (channel === 'billing.portal') return { url: 'https://customer-portal.paddle.com/cpl_01' }
+    if (channel === 'files.openUrl') return { ok: opens }
     return { ok: true }
   })
   window.crankhog = { invoke, on: () => () => undefined, send: () => undefined } as unknown as CrankHogBridge
@@ -40,15 +43,46 @@ beforeEach(async () => {
 afterEach(() => cleanup())
 
 describe('Settings → AI: AI set up for you', () => {
-  it('offers it with its price where the server does, and sets it up: CrankHog’s AI chosen, then Paddle’s checkout opened', async () => {
+  it('offers it with its price where the server does, opens Paddle’s checkout, and points AI at it only once it’s paid', async () => {
     status = { ...off, hosted: plan({ active: false, status: null, used: 0 }) }
     render(<AiSection />)
     const button = await screen.findByTestId('ai-hosted-set-up')
     expect(document.body.textContent).toMatch(/\$4\.99 a month, about what the AI costs/)
     fireEvent.click(button)
     await waitFor(() => expect(calls('files.openUrl')).toEqual([{ url: 'https://crankhog.app/checkout/?_ptxn=txn_01' }]))
-    expect(calls('ai.configure')).toEqual([{ provider: 'crankhog' }])
     expect(calls('billing.checkout')).toHaveLength(1)
+    // only looked: nothing changed
+    expect(calls('ai.configure')).toEqual([])
+    // back from Paddle, paid: the account says so, and AI points at it
+    status = { ...off, hosted: plan() }
+    window.dispatchEvent(new Event('focus'))
+    await waitFor(() => expect(calls('ai.configure')).toEqual([{ provider: 'crankhog' }]))
+    expect(calls('ai.status').some((r) => r.fresh === true)).toBe(true)
+  })
+
+  it('changes nothing for a rider who closed the checkout without paying', async () => {
+    status = { ...off, provider: 'anthropic', configured: false, keys: { anthropic: true, openai: false, grok: false }, hosted: plan({ active: false, status: null, used: 0 }) }
+    render(<AiSection />)
+    fireEvent.click(await screen.findByTestId('ai-hosted-set-up'))
+    await waitFor(() => expect(calls('files.openUrl')).toHaveLength(1))
+    window.dispatchEvent(new Event('focus'))
+    await waitFor(() => expect(calls('ai.status').some((r) => r.fresh === true)).toBe(true))
+    expect(calls('ai.configure')).toEqual([])
+  })
+
+  it('says so when the page couldn’t open', async () => {
+    status = { ...off, hosted: plan({ active: false, status: null, used: 0 }) }
+    opens = false
+    render(<AiSection />)
+    fireEvent.click(await screen.findByTestId('ai-hosted-set-up'))
+    expect(await screen.findByText(/didn’t open/)).toBeTruthy()
+  })
+
+  it('isn’t offered to a rider whose own provider works', async () => {
+    status = { ...off, provider: 'anthropic', configured: true, model: 'claude-opus-5-5', keys: { anthropic: true, openai: false, grok: false }, hosted: plan({ active: false, status: null, used: 0 }) }
+    render(<AiSection />)
+    await waitFor(() => expect(calls('ai.status').length).toBeGreaterThan(0))
+    expect(screen.queryByTestId('ai-hosted-offer')).toBeNull()
   })
 
   it('says how much of the month’s AI is used once it’s on, with no model to choose', async () => {
@@ -100,10 +134,19 @@ describe('Settings → AI: AI set up for you', () => {
     expect(screen.queryByTestId('ai-hosted-on')).toBeNull()
   })
 
-  it('asks a signed-out rider on the Mac to sign in first', async () => {
+  it('shows nothing of it, and no price, to a signed-out rider on the Mac', async () => {
     cloudStore.setState({ status: { ...cloudStore.getState().status, available: true, signedIn: false } })
     status = { ...off }
     render(<AiSection />)
-    expect(await screen.findByTestId('ai-hosted-sign-in')).toBeTruthy()
+    await waitFor(() => expect(calls('ai.status').length).toBeGreaterThan(0))
+    expect(document.body.textContent).not.toMatch(/\$4\.99|No AI key/)
+  })
+
+  it('tells an iPhone rider on CrankHog’s AI without a plan to pick a provider, with no price', async () => {
+    native = true
+    status = { ...off, provider: 'crankhog', hosted: plan({ active: false, status: 'canceled', used: 0 }) }
+    render(<AiSection />)
+    expect((await screen.findByTestId('ai-hosted-none')).textContent).toMatch(/Pick a provider/)
+    expect(document.body.textContent).not.toMatch(/\$4\.99|Paddle/)
   })
 })

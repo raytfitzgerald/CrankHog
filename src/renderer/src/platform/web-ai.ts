@@ -37,6 +37,8 @@ const PAGE_MARGIN_MS = 30_000
 export const NO_CLOUD = 'AI in this app works through a CrankHog account, and this build has none. Use the Mac app.'
 export const SIGNED_OUT = 'AI here works through your CrankHog account: sign in under Settings → Account.'
 export const OLLAMA_HERE = 'Ollama runs only on your Mac. Pick another provider in Settings → AI to use AI here; your Mac will use it too.'
+/** CrankHog's own AI chosen, but not paid up for this account (or not offered here): said the same on every platform. */
+export const HOSTED_NOT_SET = 'AI isn’t set up for this account. Pick a provider in Settings → AI.'
 export const notAllowed = (p: CallProvider) => `CrankHog sends nothing to ${aiDestination(p)} until you allow it. Allow it in Settings → AI.`
 
 /**
@@ -105,6 +107,8 @@ export function webAiHandlers(opts: {
     if (p === 'ollama') throw new AiError(OLLAMA_HERE, 'not-configured')
     // CrankHog's own AI: no key and no model to choose; the server says if there's no plan
     if (p === 'crankhog') {
+      // not paid up (or not offered here): never a consent question for something that can't answer
+      if (!s.hosted?.active) throw new AiError(HOSTED_NOT_SET, 'not-configured')
       if (!(await consent(p, ask))) throw new AiError(notAllowed(p), 'consent')
       return p
     }

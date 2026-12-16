@@ -356,7 +356,7 @@ describe('ai: a call to Claude', () => {
   it('stops at the server’s own limit and says so', async () => {
     const p = fakeProvider((c) => new Promise<Response>((_, reject) => c.init.signal!.addEventListener('abort', () => reject(new Error('aborted')))))
     const evs = await events(await handle(post(chatCall()), deps(anthropicRider().db, { fetch: p.fetchImpl, maxCallMs: 20 })))
-    expect(evs.at(-1)).toEqual({ event: 'error', data: { code: 'timeout', message: 'The AI took longer than CrankHog’s server allows (0 s). Ask something narrower, or use the Mac app for long jobs.' } })
+    expect(evs.at(-1)).toEqual({ event: 'error', data: { code: 'timeout', message: 'The AI took longer than CrankHog’s server allows (0 s). Ask something narrower.' } })
   })
 
   it('never passes up a proxy’s HTML error page', async () => {
