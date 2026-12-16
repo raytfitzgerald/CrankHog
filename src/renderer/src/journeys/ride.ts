@@ -44,8 +44,9 @@ const MIN_RIDE_M = 100
 let lastDrop: string | null = null
 
 export function defaultChoice(prefs: JourneyPrefs): JourneyChoice {
-  if (prefs.mode === 'continue' && prefs.activeId) return { kind: 'continue', journeyId: prefs.activeId }
+  // Ray's order (December 2026): your journey if you have one going, else somewhere random; a route only when chosen
   if (prefs.mode === 'none') return { kind: 'none' }
+  if (prefs.activeId) return { kind: 'continue', journeyId: prefs.activeId }
   return { kind: 'drop', courseId: null }
 }
 

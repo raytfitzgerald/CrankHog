@@ -1,0 +1,318 @@
+import { useEffect, useMemo, useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { Link } from '@tanstack/react-router'
+import { Check, Flag, MapPinned, Shuffle, Upload } from 'lucide-react'
+import { distanceUnit, formatElevation, formatLongDistance, type UnitSystem } from '@core/units'
+import { db } from '../../db/db'
+import { CATALOGUE, DROPS, GRAND, loadCourse } from '../../journeys/catalogue'
+import { chooseJourney, useJourneyChoice, type JourneyChoice } from '../../journeys/choice'
+import { defaultChoice } from '../../journeys/ride'
+import { listRoutes, type RouteEntry } from '../../routes/routes-repo'
+import { routeThumb, type RouteThumb } from '../../routes/route-codec'
+import { useSettings } from '../../stores/settings'
+import { Button } from '../../ui/Button'
+import { cn } from '../../ui/cn'
+import { Dialog } from '../../ui/Dialog'
+import { ElevationThumb } from '../routes/ElevationThumb'
+
+// The route for the next ride, as one short card across the page: the road it's on (your journey, if you have one going,
+// else somewhere random) with its climbs at a glance, and Change to pick another: a saved route (race courses first),
+// a famous start, a new grand journey, or none. In a workout's dialog, by Ride it.
+
+const AHEAD_M = 40_000
+
+/** The next stretch of a journey's road, from where the rider is. */
+async function aheadThumb(courseId: string, fromM: number): Promise<RouteThumb | null> {
+  try {
+    const course = await loadCourse(courseId)
+    const p = course.route.profile.filter((x) => x.distM >= fromM && x.distM <= fromM + AHEAD_M)
+    return p.length > 2 ? routeThumb(p, 48) : null
+  } catch {
+    return null
+  }
+}
+
+const sameChoice = (a: JourneyChoice, b: JourneyChoice) => JSON.stringify(a) === JSON.stringify(b)
+
+export function RouteCard({ className }: { className?: string }) {
+  const prefs = useSettings((s) => s.journeys)
+  const units = useSettings((s) => s.units)
+  const chosen = useJourneyChoice()
+  const [open, setOpen] = useState(false)
+  const journeys = useLiveQuery(async () => (await db().journeys.toArray()).filter((j) => j.finishedAt === null).sort((a, b) => b.updatedAt - a.updatedAt), [], [])
+  const routes = useLiveQuery(async () => (await listRoutes()).filter((r) => !r.builtin && r.source !== 'synthetic').sort((a, b) => Number(b.public) - Number(a.public)), [], [])
+  const km = (m: number) => `${formatLongDistance(m, units, m < 10_000 ? 1 : 0)} ${distanceUnit(units)}`
+
+  const picked = chosen ?? defaultChoice(prefs)
+  // with Journeys off a ride only goes somewhere random for the view, or nowhere
+  const choice: JourneyChoice = prefs.enabled || picked.kind === 'none' ? picked : { kind: 'drop', courseId: null }
+  const journey = choice.kind === 'continue' ? journeys.find((j) => j.id === choice.journeyId) : undefined
+  const startId = choice.kind === 'start' ? choice.courseId : null
+  const route = startId?.startsWith('route:') ? routes.find((r) => `route:${r.id}` === startId) : undefined
+  const meta = startId && !route ? CATALOGUE.find((c) => c.id === startId) : choice.kind === 'drop' && choice.courseId ? CATALOGUE.find((c) => c.id === choice.courseId) : undefined
+
+  // the next stretch of the road this card shows, kept with what it was read for so a change never shows the last one's
+  const aheadId = journey?.courseId ?? meta?.id ?? null
+  const aheadFrom = journey?.progressM ?? 0
+  const aheadKey = aheadId ? `${aheadId}@${aheadFrom}` : null
+  const [read, setRead] = useState<{ key: string; thumb: RouteThumb | null } | null>(null)
+  useEffect(() => {
+    if (!aheadId || !aheadKey) return
+    let live = true
+    void aheadThumb(aheadId, aheadFrom).then((thumb) => live && setRead({ key: aheadKey, thumb }))
+    return () => {
+      live = false
+    }
+  }, [aheadId, aheadFrom, aheadKey])
+  const ahead = read && read.key === aheadKey ? read.thumb : null
+
+  const shown = (() => {
+    if (journey)
+      return {
+        name: journey.name,
+        line: `Day ${journey.rides.length + 1} · ${km(journey.progressM)} of ${km(journey.lengthM)}`,
+        tag: 'Your journey',
+        thumb: ahead,
+      }
+    if (route)
+      return {
+        name: route.name,
+        line: `${km(route.distanceM)} · ↑ ${formatElevation(route.elevationGainM, units)}`,
+        tag: route.public ? 'Race course' : 'Your route',
+        thumb: route.thumb,
+      }
+    if (meta)
+      return {
+        name: meta.name,
+        line: `${km(meta.lengthM)} · ↑ ${formatElevation(meta.gainM, units)}`,
+        tag: meta.kind === 'grand' ? 'New journey' : null,
+        thumb: ahead,
+      }
+    if (choice.kind === 'none')
+      return {
+        name: 'No route',
+        line: 'Just the workout. The road stays flat and there’s no map.',
+        tag: null,
+        thumb: null,
+      }
+    return {
+      name: 'Somewhere random',
+      line: 'A famous road, new each ride: the Stelvio, Shibuya, the Golden Gate…',
+      tag: null,
+      thumb: null,
+    }
+  })()
+
+  const pick = (c: JourneyChoice) => {
+    chooseJourney(c)
+    setOpen(false)
+  }
+
+  return (
+    <div className={cn('flex items-center gap-4 rounded-2xl border border-line bg-panel px-4 py-2.5', className)} data-testid="route-card">
+      <div className="hidden h-10 w-28 shrink-0 overflow-hidden rounded-lg bg-panel-3 sm:block">
+        {shown.thumb ? (
+          <ElevationThumb thumb={shown.thumb} height={40} />
+        ) : (
+          <div className="grid h-full place-items-center text-ink-faint">{choice.kind === 'none' ? <Flag className="size-4" aria-hidden /> : <Shuffle className="size-4" aria-hidden />}</div>
+        )}
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <span className="eyebrow text-ink-faint">Route</span>
+          {shown.tag && <span className={cn('rounded px-1.5 py-px text-xs', shown.tag === 'Race course' ? 'bg-warn/15 text-warn' : 'bg-accent/10 text-accent')}>{shown.tag}</span>}
+        </div>
+        <div className="truncate text-sm">
+          <span className="font-semibold">{shown.name}</span>
+          <span className="text-ink-dim"> · {shown.line}</span>
+        </div>
+      </div>
+      <Button size="sm" onClick={() => setOpen(true)} data-testid="route-change">
+        <MapPinned className="size-3.5" /> Change
+      </Button>
+      {open && <RouteChooser current={choice} journeys={journeys} routes={routes} km={km} units={units} enabled={prefs.enabled} onPick={pick} onClose={() => setOpen(false)} />}
+    </div>
+  )
+}
+
+function RouteChooser({
+  current,
+  journeys,
+  routes,
+  km,
+  units,
+  enabled,
+  onPick,
+  onClose,
+}: {
+  current: JourneyChoice
+  journeys: {
+    id: string
+    name: string
+    courseId: string
+    progressM: number
+    lengthM: number
+    rides: unknown[]
+  }[]
+  routes: RouteEntry[]
+  km: (m: number) => string
+  units: UnitSystem
+  enabled: boolean
+  onPick: (c: JourneyChoice) => void
+  onClose: () => void
+}) {
+  const [more, setMore] = useState(false)
+  const thumbs = useJourneyThumbs(journeys)
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} title="Choose your route" description="Where this ride goes. ERG steps keep their watts; free ride steps ride the road’s climbs.">
+      <div className="-mx-3" data-testid="route-chooser">
+        {enabled && journeys.length > 0 && (
+          <>
+            <Group label="Carry on" />
+            {journeys.map((j) => (
+              <Row
+                current={current}
+                onPick={onPick}
+                key={j.id}
+                c={{ kind: 'continue', journeyId: j.id }}
+                title={j.name}
+                line={`Day ${j.rides.length + 1} · ${km(j.progressM)} of ${km(j.lengthM)}`}
+                thumb={thumbs[j.id]}
+                tag="Your journey"
+              />
+            ))}
+          </>
+        )}
+        <Group label="Ride somewhere" />
+        <Row current={current} onPick={onPick} c={{ kind: 'drop', courseId: null }} title="Somewhere random" line="A famous road, new each ride" icon="random" />
+        {enabled && (
+          <>
+            <Group label="Your routes" />
+            {routes.map((r) => (
+              <Row
+                current={current}
+                onPick={onPick}
+                key={r.id}
+                c={{ kind: 'start', courseId: `route:${r.id}` }}
+                title={r.name}
+                line={`${km(r.distanceM)} · ↑ ${formatElevation(r.elevationGainM, units)}`}
+                thumb={r.thumb}
+                tag={r.public ? 'Race course' : undefined}
+              />
+            ))}
+            <Link to="/routes" className="mx-3 mt-1 flex items-center gap-2 text-xs text-accent underline underline-offset-2" onClick={onClose}>
+              <Upload className="size-3.5" aria-hidden /> Import a GPX, or save a crew race’s course
+            </Link>
+            <Group label="Somewhere new" />
+            {!more ? (
+              <button type="button" className="no-drag mx-3 text-sm text-accent underline underline-offset-2" onClick={() => setMore(true)}>
+                {DROPS.length} famous starts and {GRAND.length} grand journeys
+              </button>
+            ) : (
+              <>
+                {DROPS.map((d) => (
+                  <Row
+                    current={current}
+                    onPick={onPick}
+                    key={d.id}
+                    c={{ kind: 'drop', courseId: d.id }}
+                    title={d.name}
+                    line={`${km(d.lengthM)} · ↑ ${formatElevation(d.gainM, units)}`}
+                    icon="random"
+                  />
+                ))}
+                {GRAND.map((g) => (
+                  <Row
+                    current={current}
+                    onPick={onPick}
+                    key={g.id}
+                    c={{ kind: 'start', courseId: g.id }}
+                    title={g.name}
+                    line={`${km(g.lengthM)} · a journey of many rides`}
+                    tag="New journey"
+                    icon="random"
+                  />
+                ))}
+              </>
+            )}
+          </>
+        )}
+        <Group label="Or" />
+        <Row current={current} onPick={onPick} c={{ kind: 'none' }} title="No route" line="Just the workout: a flat road and no map" icon="none" />
+        {!enabled && (
+          <p className="px-3 pt-3 text-xs text-ink-dim">
+            <Link to="/settings" search={{ tab: 'journeys' }} className="text-accent underline underline-offset-2" onClick={onClose}>
+              Turn on Journeys
+            </Link>{' '}
+            to ride your own routes and keep going where you stopped.
+          </p>
+        )}
+      </div>
+    </Dialog>
+  )
+}
+
+function Row({
+  c,
+  current,
+  onPick,
+  title,
+  line,
+  thumb,
+  tag,
+  icon,
+}: {
+  c: JourneyChoice
+  current: JourneyChoice
+  onPick: (c: JourneyChoice) => void
+  title: string
+  line: string
+  thumb?: RouteThumb | null
+  tag?: string
+  icon?: 'random' | 'none'
+}) {
+  const on = sameChoice(c, current)
+  return (
+    <button
+      type="button"
+      onClick={() => onPick(c)}
+      aria-pressed={on}
+      className={cn(
+        'no-drag flex w-full items-center gap-3 rounded-xl border px-3 py-2 text-left transition-colors',
+        on ? 'border-accent bg-accent/10' : 'border-transparent hover:border-line hover:bg-panel-2',
+      )}
+    >
+      <span className="h-9 w-24 shrink-0 overflow-hidden rounded-md bg-panel-3">
+        {thumb ? (
+          <ElevationThumb thumb={thumb} height={36} />
+        ) : (
+          <span className="grid h-full place-items-center text-ink-faint">{icon === 'none' ? <Flag className="size-4" aria-hidden /> : <Shuffle className="size-4" aria-hidden />}</span>
+        )}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2">
+          <span className="truncate text-sm font-semibold">{title}</span>
+          {tag && <span className={cn('shrink-0 rounded px-1.5 py-px text-xs', tag === 'Race course' ? 'bg-warn/15 text-warn' : 'bg-accent/10 text-accent')}>{tag}</span>}
+        </span>
+        <span className="block truncate text-xs text-ink-dim">{line}</span>
+      </span>
+      {on && <Check className="size-4 shrink-0 text-accent" aria-label="Chosen" />}
+    </button>
+  )
+}
+
+const Group = ({ label }: { label: string }) => <div className="eyebrow px-3 pb-1 pt-3 text-ink-faint">{label}</div>
+
+function useJourneyThumbs(journeys: { id: string; courseId: string; progressM: number }[]): Record<string, RouteThumb | null> {
+  const [out, setOut] = useState<Record<string, RouteThumb | null>>({})
+  const key = useMemo(() => journeys.map((j) => `${j.id}:${j.progressM}`).join(','), [journeys])
+  useEffect(() => {
+    let live = true
+    void Promise.all(journeys.map(async (j) => [j.id, await aheadThumb(j.courseId, j.progressM)] as const)).then((pairs) => live && setOut(Object.fromEntries(pairs)))
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+  return out
+}

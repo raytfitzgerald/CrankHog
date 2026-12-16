@@ -77,7 +77,8 @@ export function RideLauncher({ choice }: { choice: RideChoice | null }) {
         <Readiness />
         <RideWithFriendsLine />
       </div>
-      {(choice === 'time' || choice === 'workout') && (
+      {/* a workout's route is chosen in its dialog, by Ride it (RouteCard) */}
+      {choice === 'time' && (
         <div className="mb-4">
           <WhereTo />
         </div>
