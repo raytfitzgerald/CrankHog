@@ -63,7 +63,8 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; onUse: ()
   const { status, signedIn } = props
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<string | null>(null)
-  const [opened, setOpened] = useState(false)
+  // a Paddle page is open: the checkout (`checkout`), or the page for managing the subscription
+  const [opened, setOpened] = useState<'checkout' | 'portal' | null>(null)
   const switched = useRef(false)
   const native = isNative()
   const hosted = status?.hosted ?? null
@@ -72,19 +73,19 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; onUse: ()
   // a provider of the rider's own that works: nothing to offer them
   const ownWorks = !!status?.configured && provider !== null && provider !== 'crankhog'
   // a Paddle page is open and the account hasn't said it's paid yet
-  const waiting = opened && !hosted?.active
+  const waiting = opened === 'checkout' && !hosted?.active
 
   // paid for from here: AI points at CrankHog's once the account says so, never before (a rider who only looked keeps
-  // their own provider)
+  // their own provider), and only after a checkout: managing a plan (to cancel, say) never moves a rider onto it
   useEffect(() => {
-    if (!opened || !hosted?.active || inUse || switched.current) return
+    if (opened !== 'checkout' || !hosted?.active || inUse || switched.current) return
     switched.current = true
     void props.onUse()
   }, [opened, hosted?.active, inUse, props])
 
   // back from Paddle's page (another tab, or the browser on the Mac): what the account says now
   useEffect(() => {
-    if (!waiting) return
+    if (!opened) return
     const back = () => {
       if (document.visibilityState === 'visible') props.refresh(true)
     }
@@ -94,7 +95,7 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; onUse: ()
       window.removeEventListener('focus', back)
       document.removeEventListener('visibilitychange', back)
     }
-  }, [waiting, props])
+  }, [opened, props])
   const open = async (op: 'billing.checkout' | 'billing.portal') => {
     setBusy(true)
     setNote(null)
@@ -109,7 +110,7 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; onUse: ()
         setNote('The page didn’t open. Try again once you’ve finished riding.')
         return
       }
-      setOpened(true)
+      setOpened(op === 'billing.checkout' ? 'checkout' : 'portal')
       setNote(op === 'billing.checkout' ? 'Finish in the page that opened. This updates when you come back.' : null)
     } catch (e) {
       setNote(message(e))
@@ -217,7 +218,9 @@ export function AiSection() {
   useEffect(() => {
     let live = true
     void bridge()
-      .invoke('ai.status', {})
+      // afresh: on the Mac a rider on their own key is otherwise never asked about a plan, which Settings must show
+      // (to manage or cancel it)
+      .invoke('ai.status', { fresh: true })
       .then((s) => live && setStatus(s))
     return () => {
       live = false

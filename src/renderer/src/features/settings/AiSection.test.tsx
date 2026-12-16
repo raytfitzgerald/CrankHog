@@ -60,6 +60,25 @@ describe('Settings → AI: AI set up for you', () => {
     expect(calls('ai.status').some((r) => r.fresh === true)).toBe(true)
   })
 
+  it('never moves a rider onto it from Manage or cancel, even with a plan', async () => {
+    status = { ...off, provider: 'anthropic', configured: true, model: 'claude-opus-5-5', keys: { anthropic: true, openai: false, grok: false }, hosted: plan() }
+    render(<AiSection />)
+    fireEvent.click(await screen.findByTestId('ai-hosted-manage'))
+    await waitFor(() => expect(calls('files.openUrl')).toEqual([{ url: 'https://customer-portal.paddle.com/cpl_01' }]))
+    window.dispatchEvent(new Event('focus'))
+    await waitFor(() => expect(calls('ai.status').length).toBeGreaterThan(1))
+    expect(calls('ai.configure')).toEqual([])
+    // the plan is theirs to use again with a click
+    expect(screen.getByTestId('ai-hosted-use')).toBeTruthy()
+  })
+
+  it('asks the account afresh when Settings opens, so a rider on their own key can still reach their plan', async () => {
+    status = { ...off, provider: 'anthropic', configured: true, model: 'claude-opus-5-5', keys: { anthropic: true, openai: false, grok: false }, hosted: plan() }
+    render(<AiSection />)
+    expect(await screen.findByTestId('ai-hosted-manage')).toBeTruthy()
+    expect(calls('ai.status')[0]).toEqual({ fresh: true })
+  })
+
   it('changes nothing for a rider who closed the checkout without paying', async () => {
     status = { ...off, provider: 'anthropic', configured: false, keys: { anthropic: true, openai: false, grok: false }, hosted: plan({ active: false, status: null, used: 0 }) }
     render(<AiSection />)
