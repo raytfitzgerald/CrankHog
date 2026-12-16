@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, type JourneyPrefs } from '@shared/settings'
 import { settingsStore } from '../stores/settings'
 import { chooseJourney } from './choice'
-import { prepareRideJourney } from './ride'
+import { defaultChoice, prepareRideJourney } from './ride'
 
 const athlete = { ftpW: 250, weightKg: 75 }
 const journeys = (p: Partial<JourneyPrefs>) => settingsStore.setState({ ...DEFAULT_SETTINGS, journeys: { ...DEFAULT_SETTINGS.journeys, ...p } }, true)
@@ -19,6 +19,21 @@ describe('prepareRideJourney with the defaults', () => {
     expect(rj?.journey).toBeNull()
     expect(rj?.course.kind).toBe('drop')
     expect(rj?.layer.opts).toMatchObject({ scenery: false, gps: true, startM: 0 })
+  })
+})
+
+describe('defaultChoice: your journey first, else somewhere random (Ray, December 2026)', () => {
+  const prefs = (p: Partial<JourneyPrefs>): JourneyPrefs => ({ ...DEFAULT_SETTINGS.journeys, ...p })
+  it('carries on the journey under way, whichever of drop or continue is stored', () => {
+    expect(defaultChoice(prefs({ mode: 'drop', activeId: 'j1' }))).toEqual({ kind: 'continue', journeyId: 'j1' })
+    expect(defaultChoice(prefs({ mode: 'continue', activeId: 'j1' }))).toEqual({ kind: 'continue', journeyId: 'j1' })
+  })
+  it('drops somewhere random with no journey going', () => {
+    expect(defaultChoice(prefs({ mode: 'drop', activeId: null }))).toEqual({ kind: 'drop', courseId: null })
+    expect(defaultChoice(prefs({ mode: 'continue', activeId: null }))).toEqual({ kind: 'drop', courseId: null })
+  })
+  it('keeps No journey over a journey under way', () => {
+    expect(defaultChoice(prefs({ mode: 'none', activeId: 'j1' }))).toEqual({ kind: 'none' })
   })
 })
 
