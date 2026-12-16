@@ -26,6 +26,12 @@ export class BillingApi {
     return this.link('portal')
   }
 
+  /** Ends the rider's subscription at once: their account is being deleted. Throws when the server can't. */
+  async cancel(): Promise<void> {
+    const { error } = await this.client.functions.invoke(FUNCTION, { body: { op: 'cancel' }, timeout: QUICK_MS })
+    if (error) throw error instanceof Error ? error : new Error('cancel')
+  }
+
   private async link(op: 'checkout' | 'portal'): Promise<BillingLink> {
     const { data, error } = await this.client.functions.invoke(FUNCTION, { body: { op }, timeout: QUICK_MS })
     if (!error) {

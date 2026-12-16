@@ -299,6 +299,9 @@ export class CloudApi {
     if ((await this.garmin.status().catch(() => null))?.connected) await this.garmin.disconnect().catch(() => undefined)
     // Strava through the account too, so the rider doesn't keep a place among CrankHog's Strava app's riders
     if ((await this.strava.status().catch(() => null))?.connected) await this.strava.disconnect().catch(() => undefined)
+    // AI set up for you ends with the account, rather than charging for nothing (should this fail, Paddle's next event
+    // about it finds no rider and the billing function cancels it then)
+    await this.billing.cancel().catch(() => undefined)
     const paths: string[] = []
     for (let from = 0; ; from += 1000) {
       const data = await check(this.client.from('records').select('blob_path').not('blob_path', 'is', null).order('kind').order('key').range(from, from + 999))

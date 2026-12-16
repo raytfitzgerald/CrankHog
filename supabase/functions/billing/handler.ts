@@ -6,6 +6,10 @@
 //   checkout  a Paddle checkout for the rider (a transaction carrying their user id), answered { url }: the site's
 //             checkout page (Paddle's default payment link) opens it. Refused while their plan is active.
 //   portal    Paddle's customer portal for the rider's subscription, answered { url }: cancel, or change the card.
+//   cancel    ends the rider's subscription at once: their account is being deleted (src/cloud/api.ts deleteMe).
+// A checkout's custom_data carries the rider's user id signed by this server, so a checkout opened any other way (the
+// site's Paddle.js token is public) can never name a rider. A checkout from the last half hour is handed out again,
+// so two tabs never make two subscriptions.
 // From Paddle, POST /webhook: subscription events, signed with the notification destination's secret
 // (`Paddle-Signature: ts=…;h1=…`, an HMAC-SHA256 of "ts:body"). Each is kept once (ai_plan_set,
 // supabase/migrations/*_ai_hosted.sql), never undoing a newer one, so a retry or an event out of order changes nothing.
@@ -79,10 +83,19 @@ async function op(req: Request, db: Db, paddle: Paddle, deps: Deps): Promise<Res
   try {
     if (body.op === 'checkout') {
       if (plan.active) return json(409, { message: 'AI is already set up for you.', code: 'active' })
-      const t = await paddleApi(paddle, deps, '/transactions', { items: [{ price_id: paddle.priceId, quantity: 1 }], custom_data: { user_id: user } })
+      const recent = await db.rpc<unknown>('billing_checkout_recent', { p_user: user })
+      const r = Array.isArray(recent) && isPlain(recent[0]) ? recent[0] : null
+      if (r && typeof r.url === 'string' && r.url.startsWith('https://')) return json(200, { url: r.url })
+      const t = await paddleApi(paddle, deps, '/transactions', { items: [{ price_id: paddle.priceId, quantity: 1 }], custom_data: { user_id: user, sig: await userSig(paddle.webhookSecret, user) } })
       const url = isPlain(t.checkout) && typeof t.checkout.url === 'string' ? t.checkout.url : null
-      if (!url || !url.startsWith('https://')) return json(502, { message: 'Paddle has no checkout page set up for CrankHog yet.' })
+      if (!url || !url.startsWith('https://') || typeof t.id !== 'string') return json(502, { message: 'Paddle has no checkout page set up for CrankHog yet.' })
+      await db.rpc('billing_checkout_put', { p_user: user, p_txn: t.id, p_url: url })
       return json(200, { url })
+    }
+    if (body.op === 'cancel') {
+      if (!plan.subscription || plan.status === 'canceled') return json(200, { ok: true })
+      await cancelSubscription(paddle, deps, plan.subscription)
+      return json(200, { ok: true })
     }
     if (body.op === 'portal') {
       if (!plan.customer) return json(409, { message: 'There’s nothing to manage yet.', code: 'none' })
@@ -101,6 +114,7 @@ async function op(req: Request, db: Db, paddle: Paddle, deps: Deps): Promise<Res
 
 interface Plan {
   active: boolean
+  status: string | null
   customer: string | null
   subscription: string | null
 }
@@ -109,7 +123,24 @@ async function planOf(user: string, db: Db): Promise<Plan> {
   const rows = await db.rpc<unknown>('ai_hosted_state', { p_user: user })
   const r = Array.isArray(rows) && isPlain(rows[0]) ? rows[0] : null
   if (!r) throw new Error('ai_hosted_state')
-  return { active: r.active === true, customer: typeof r.customer_id === 'string' ? r.customer_id : null, subscription: typeof r.subscription_id === 'string' ? r.subscription_id : null }
+  return {
+    active: r.active === true,
+    status: typeof r.status === 'string' ? r.status : null,
+    customer: typeof r.customer_id === 'string' ? r.customer_id : null,
+    subscription: typeof r.subscription_id === 'string' ? r.subscription_id : null,
+  }
+}
+
+/** Ends a subscription at once (an account deleted, or one no rider is left for). */
+async function cancelSubscription(paddle: Paddle, deps: Deps, subscription: string): Promise<void> {
+  await paddleApi(paddle, deps, `/subscriptions/${encodeURIComponent(subscription)}/cancel`, { effective_from: 'immediately' })
+}
+
+/** The rider's user id, signed by this server for a checkout's custom_data: only a checkout made here names a rider. */
+export async function userSig(secret: string, user: string): Promise<string> {
+  const enc = new TextEncoder()
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  return hex(new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(`crankhog-user:${user}`))))
 }
 
 /** A POST to Paddle's API, answering its `data`; throws on anything else. */
@@ -147,21 +178,26 @@ async function webhook(req: Request, db: Db, paddle: Paddle, deps: Deps): Promis
   const status = typeof d.status === 'string' && (STATUSES as readonly string[]).includes(d.status) ? d.status : null
   const subscription = typeof d.id === 'string' ? d.id : null
   if (!status || !subscription) return json(400, { message: 'Bad request' })
-  const custom = isPlain(d.custom_data) && typeof d.custom_data.user_id === 'string' && UUID.test(d.custom_data.user_id) ? d.custom_data.user_id : null
-  const period = isPlain(d.current_billing_period) && typeof d.current_billing_period.ends_at === 'string' ? d.current_billing_period.ends_at : null
+  // the rider the checkout named, only if this server signed it; else whoever the subscription is already kept for
+  const c = isPlain(d.custom_data) ? d.custom_data : {}
+  const named = typeof c.user_id === 'string' && UUID.test(c.user_id) && typeof c.sig === 'string' && sameText(c.sig, await userSig(paddle.webhookSecret, c.user_id)) ? c.user_id : null
+  const bp = isPlain(d.current_billing_period) ? d.current_billing_period : {}
   try {
-    const user = custom ?? (await db.rpc<unknown>('ai_plan_owner', { p_subscription: subscription }))
+    const user = named ?? (await db.rpc<unknown>('ai_plan_owner', { p_subscription: subscription }))
     // a subscription no rider is known for (made outside CrankHog's checkout): nothing to do, and nothing to retry
     if (typeof user !== 'string' || !UUID.test(user)) return json(200, { ok: true, ignored: true })
-    await db.rpc('ai_plan_set', {
+    const kept = await db.rpc<unknown>('ai_plan_set', {
       p_user: user,
       p_status: status,
-      p_period_end: period,
+      p_period_start: typeof bp.starts_at === 'string' ? bp.starts_at : null,
+      p_period_end: typeof bp.ends_at === 'string' ? bp.ends_at : null,
       p_customer: typeof d.customer_id === 'string' ? d.customer_id : null,
       p_subscription: subscription,
       p_event: ev.event_id,
       p_event_at: ev.occurred_at,
     })
+    // the rider deleted their account: their subscription ends with it, rather than charging for nothing
+    if (kept === 'no-user' && status !== 'canceled') await cancelSubscription(paddle, deps, subscription)
   } catch {
     // Paddle tries again later
     return json(500, { message: 'Not kept' })

@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { handle, signedByPaddle, type Db, type Deps, type Paddle } from './handler'
+import { handle, signedByPaddle, userSig, type Db, type Deps, type Paddle } from './handler'
 
 const RIDER = '0b9f1c52-6a3e-4c1f-9d2a-1f6e8a7b9c01'
 const SECRET = 'pdl_ntfset_secret_for_tests'
@@ -13,7 +13,7 @@ interface Plan {
   subscription_id?: string | null
 }
 
-function fakeDb(opts: { plan?: Plan; owner?: string | null; fail?: string } = {}) {
+function fakeDb(opts: { plan?: Plan; owner?: string | null; fail?: string; kept?: string; recent?: { txn: string; url: string } } = {}) {
   const calls: { fn: string; args: Record<string, unknown> }[] = []
   const db: Db = {
     async rpc<T>(fn: string, args: Record<string, unknown>) {
@@ -21,7 +21,8 @@ function fakeDb(opts: { plan?: Plan; owner?: string | null; fail?: string } = {}
       if (opts.fail === fn) throw new Error('down')
       if (fn === 'ai_hosted_state') return [{ active: false, status: null, period_end: null, customer_id: null, subscription_id: null, micro_usd: 0, small_usd: 0, ...opts.plan }] as T
       if (fn === 'ai_plan_owner') return (opts.owner ?? null) as T
-      if (fn === 'ai_plan_set') return true as T
+      if (fn === 'ai_plan_set') return (opts.kept ?? 'kept') as T
+      if (fn === 'billing_checkout_recent') return (opts.recent ? [opts.recent] : []) as T
       return null as T
     },
     async user(jwt: string) {
@@ -45,13 +46,14 @@ const deps = (db: Db | null, over: Partial<Deps> = {}): Deps => ({ db, paddle, n
 const op = (body: unknown, jwt = 'jwt-ray') => new Request('https://fn.test/functions/v1/billing', { method: 'POST', body: JSON.stringify(body), headers: { authorization: `Bearer ${jwt}`, 'content-type': 'application/json' } })
 
 const sign = (body: string, ts = Math.floor(NOW / 1000), secret = SECRET) => `ts=${ts};h1=${createHmac('sha256', secret).update(`${ts}:${body}`).digest('hex')}`
+const SIG = await userSig(SECRET, RIDER)
 const event = (over: Record<string, unknown> = {}, data: Record<string, unknown> = {}) =>
   JSON.stringify({
     event_id: 'evt_01',
     event_type: 'subscription.activated',
     occurred_at: '2026-12-16T11:59:00.000Z',
     notification_id: 'ntf_01',
-    data: { id: 'sub_01', status: 'active', customer_id: 'ctm_01', custom_data: { user_id: RIDER }, current_billing_period: { starts_at: '2026-12-16T11:58:00Z', ends_at: '2027-01-16T11:58:00Z' }, ...data },
+    data: { id: 'sub_01', status: 'active', customer_id: 'ctm_01', custom_data: { user_id: RIDER, sig: SIG }, current_billing_period: { starts_at: '2026-12-16T11:58:00Z', ends_at: '2027-01-16T11:58:00Z' }, ...data },
     ...over,
   })
 const hook = (body: string, signature: string | null = sign(body)) =>
@@ -73,13 +75,21 @@ describe('billing: who may ask', () => {
 })
 
 describe('billing: checkout', () => {
-  it('makes a Paddle transaction for the monthly price, carrying the rider’s id, and hands back its checkout page', async () => {
-    const { db } = fakeDb()
+  it('makes a Paddle transaction for the monthly price, carrying the rider’s id signed by this server, and hands back its checkout page', async () => {
+    const { db, calls } = fakeDb()
     const p = fakePaddle(() => ({ data: { id: 'txn_01', checkout: { url: 'https://crankhog.app/checkout/?_ptxn=txn_01' } } }))
     const res = await handle(op({ op: 'checkout' }), deps(db, { fetch: p.fetchImpl }))
     expect(res.status).toBe(200)
     expect(await res.json()).toEqual({ url: 'https://crankhog.app/checkout/?_ptxn=txn_01' })
-    expect(p.calls).toEqual([{ url: 'https://sandbox-api.paddle.com/transactions', body: { items: [{ price_id: 'pri_monthly', quantity: 1 }], custom_data: { user_id: RIDER } }, auth: 'Bearer pdl_sdbx_apikey_test' }])
+    expect(p.calls).toEqual([{ url: 'https://sandbox-api.paddle.com/transactions', body: { items: [{ price_id: 'pri_monthly', quantity: 1 }], custom_data: { user_id: RIDER, sig: SIG } }, auth: 'Bearer pdl_sdbx_apikey_test' }])
+    expect(calls.find((c) => c.fn === 'billing_checkout_put')?.args).toEqual({ p_user: RIDER, p_txn: 'txn_01', p_url: 'https://crankhog.app/checkout/?_ptxn=txn_01' })
+  })
+
+  it('hands out the checkout from the last half hour again, so two tabs never make two subscriptions', async () => {
+    const p = fakePaddle(() => ({}))
+    const res = await handle(op({ op: 'checkout' }), deps(fakeDb({ recent: { txn: 'txn_00', url: 'https://crankhog.app/checkout/?_ptxn=txn_00' } }).db, { fetch: p.fetchImpl }))
+    expect(await res.json()).toEqual({ url: 'https://crankhog.app/checkout/?_ptxn=txn_00' })
+    expect(p.calls).toEqual([])
   })
 
   it('goes to Paddle’s live API once set live', async () => {
@@ -99,6 +109,21 @@ describe('billing: checkout', () => {
   it('says so when Paddle has no checkout page, or doesn’t answer', async () => {
     expect((await handle(op({ op: 'checkout' }), deps(fakeDb().db, { fetch: fakePaddle(() => ({ data: { checkout: null } })).fetchImpl }))).status).toBe(502)
     expect((await handle(op({ op: 'checkout' }), deps(fakeDb().db, { fetch: fakePaddle(() => ({ error: {} }), 500).fetchImpl }))).status).toBe(502)
+  })
+})
+
+describe('billing: ending it with the account', () => {
+  it('cancels the rider’s subscription at once when they delete their account', async () => {
+    const p = fakePaddle(() => ({ data: { id: 'sub_01', status: 'canceled' } }))
+    const res = await handle(op({ op: 'cancel' }), deps(fakeDb({ plan: { active: true, status: 'active', subscription_id: 'sub_01' } as Plan }).db, { fetch: p.fetchImpl }))
+    expect(res.status).toBe(200)
+    expect(p.calls).toEqual([{ url: 'https://sandbox-api.paddle.com/subscriptions/sub_01/cancel', body: { effective_from: 'immediately' }, auth: 'Bearer pdl_sdbx_apikey_test' }])
+  })
+
+  it('has nothing to cancel without a subscription', async () => {
+    const p = fakePaddle(() => ({}))
+    expect((await handle(op({ op: 'cancel' }), deps(fakeDb().db, { fetch: p.fetchImpl }))).status).toBe(200)
+    expect(p.calls).toEqual([])
   })
 })
 
@@ -125,7 +150,7 @@ describe('billing: Paddle’s events', () => {
     expect(calls).toEqual([
       {
         fn: 'ai_plan_set',
-        args: { p_user: RIDER, p_status: 'active', p_period_end: '2027-01-16T11:58:00Z', p_customer: 'ctm_01', p_subscription: 'sub_01', p_event: 'evt_01', p_event_at: '2026-12-16T11:59:00.000Z' },
+        args: { p_user: RIDER, p_status: 'active', p_period_start: '2026-12-16T11:58:00Z', p_period_end: '2027-01-16T11:58:00Z', p_customer: 'ctm_01', p_subscription: 'sub_01', p_event: 'evt_01', p_event_at: '2026-12-16T11:59:00.000Z' },
       },
     ])
   })
@@ -158,6 +183,24 @@ describe('billing: Paddle’s events', () => {
     const unknown = fakeDb({ owner: null })
     expect((await handle(hook(body), deps(unknown.db))).status).toBe(200)
     expect(unknown.calls.map((c) => c.fn)).toEqual(['ai_plan_owner'])
+  })
+
+  it('never takes a rider’s id it didn’t sign: a checkout opened elsewhere can’t name anyone', async () => {
+    const forged = fakeDb({ owner: null })
+    const body = event({ event_id: 'evt_09' }, { custom_data: { user_id: RIDER } })
+    expect((await handle(hook(body), deps(forged.db))).status).toBe(200)
+    expect(forged.calls.map((c) => c.fn)).toEqual(['ai_plan_owner'])
+    const wrong = fakeDb({ owner: null })
+    const body2 = event({ event_id: 'evt_10' }, { custom_data: { user_id: RIDER, sig: '0'.repeat(64) } })
+    expect((await handle(hook(body2), deps(wrong.db))).status).toBe(200)
+    expect(wrong.calls.map((c) => c.fn)).toEqual(['ai_plan_owner'])
+  })
+
+  it('cancels the subscription of a rider who has since deleted their account', async () => {
+    const p = fakePaddle(() => ({ data: { id: 'sub_01', status: 'canceled' } }))
+    const res = await handle(hook(event({ event_type: 'subscription.updated', event_id: 'evt_11' })), deps(fakeDb({ kept: 'no-user' }).db, { fetch: p.fetchImpl }))
+    expect(res.status).toBe(200)
+    expect(p.calls.map((c) => c.url)).toEqual(['https://sandbox-api.paddle.com/subscriptions/sub_01/cancel'])
   })
 
   it('lets other events by, and refuses a subscription event it can’t read', async () => {

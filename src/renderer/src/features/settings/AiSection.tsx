@@ -43,6 +43,17 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 type Status = InvokeRes<'ai.status'>
 
+/** The day the rider's next paid month starts ("January 16"), from the subscription's period end; null when unknown. */
+function nextMonthDay(periodEnd: string | null): string | null {
+  const at = periodEnd ? new Date(periodEnd) : null
+  return at && !Number.isNaN(at.getTime()) ? at.toLocaleDateString('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' }) : null
+}
+const backOn = (periodEnd: string | null) => {
+  const day = nextMonthDay(periodEnd)
+  return day ? `on ${day}` : 'when your next month starts'
+}
+const backOnDay = (periodEnd: string | null) => nextMonthDay(periodEnd) ?? 'your next month starts'
+
 /**
  * AI set up for you: CrankHog runs Claude on its own key, for riders who'd rather not get one, for about what it
  * costs (supabase/functions/ai's `crankhog`, paid through Paddle: supabase/functions/billing). Offered on the web and
@@ -169,9 +180,11 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; cloud: bo
         </div>
         <div className="text-xs text-ink-dim" data-testid="ai-hosted-use-line">
           {hosted.paused
-            ? 'This month’s AI is used up. It’s back on the 1st.'
+            ? `This month’s AI is used up. It’s back ${backOn(hosted.periodEnd)}.`
             : hosted.small
-              ? 'This month’s AI is used up, so it’s on a smaller, quicker model until the 1st.'
+              ? hosted.status === 'past_due'
+                ? 'On a smaller, quicker model until the payment goes through.'
+                : `This month’s AI is used up, so it’s on a smaller, quicker model until ${backOnDay(hosted.periodEnd)}.`
               : `${pct}% of this month’s AI used.`}
         </div>
         {hosted.status === 'past_due' && !native && <div className="text-xs text-warn">The last payment didn’t go through. Check the card under Manage or cancel.</div>}

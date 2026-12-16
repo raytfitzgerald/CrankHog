@@ -10,9 +10,12 @@
 // AI set up for riders, on CrankHog's own key (offered only once its key is set):
 //   CRANKHOG_ANTHROPIC_KEY   CrankHog's Claude key: make it in a workspace of its own with a monthly spend limit
 //   AI_HOSTED_ALLOWANCE_USD  a rider's month of AI on the main models, default 2.75; past it, the small model
-//   AI_HOSTED_CEILING_USD    a rider's month of AI in all, default 3.24; past it, nothing until the 1st
+//   AI_HOSTED_CEILING_USD    a rider's month of AI in all, default 3.24; past it, nothing until the paid month ends
 // Setup notes: docs/CLOUD.md, "AI on the web and iPhone" and "AI set up for you".
 import { DAILY_CALLS, HOSTED_ALLOWANCE_USD, HOSTED_CEILING_USD, MAX_CALL_MS, handle, type Db, type Hosted } from './handler.ts'
+
+/** Supabase's edge runtime: keeps the worker alive for work past the response. */
+declare const EdgeRuntime: { waitUntil(work: Promise<unknown>): void } | undefined
 
 declare const Deno: {
   env: { get(name: string): string | undefined }
@@ -90,5 +93,6 @@ Deno.serve((req) =>
     maxCallMs: Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : MAX_CALL_MS,
     dailyCalls: Number.isInteger(daily) && daily > 0 ? daily : DAILY_CALLS,
     ...(hosted ? { hosted } : {}),
+    ...(typeof EdgeRuntime !== 'undefined' ? { waitUntil: (work: Promise<unknown>) => EdgeRuntime!.waitUntil(work) } : {}),
   }),
 )

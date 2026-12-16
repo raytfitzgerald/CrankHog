@@ -63,7 +63,17 @@ describe('Settings → AI: AI set up for you', () => {
   it('says when the month’s allowance is used and it’s on the smaller model', async () => {
     status = { ...off, provider: 'crankhog', configured: true, hosted: plan({ used: 1, small: true }) }
     render(<AiSection />)
-    expect((await screen.findByTestId('ai-hosted-use-line')).textContent).toMatch(/smaller, quicker model until the 1st/)
+    expect((await screen.findByTestId('ai-hosted-use-line')).textContent).toBe('This month’s AI is used up, so it’s on a smaller, quicker model until January 16.')
+  })
+
+  it('says it’s on the smaller model while a payment is retried, and when the month’s AI is back', async () => {
+    status = { ...off, provider: 'crankhog', configured: true, hosted: plan({ status: 'past_due', small: true, used: 0.1 }) }
+    const first = render(<AiSection />)
+    expect((await screen.findByTestId('ai-hosted-use-line')).textContent).toBe('On a smaller, quicker model until the payment goes through.')
+    first.unmount()
+    status = { ...off, provider: 'crankhog', configured: false, hosted: plan({ used: 1.2, small: true, paused: true }) }
+    render(<AiSection />)
+    expect((await screen.findByTestId('ai-hosted-use-line')).textContent).toBe('This month’s AI is used up. It’s back on January 16.')
   })
 
   it('is never offered on the iPhone, where there’s nothing to buy, but shows for a rider who has it, with nothing to manage', async () => {
