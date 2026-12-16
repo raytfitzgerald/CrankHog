@@ -1,7 +1,7 @@
 // A journey's totals from the rides that moved it (Ray, December 2026: "see total output time and all the other stats
 // from an entire journey"). Each journey keeps its rides' ids; the numbers are read from those rides as History has
 // them, so nothing new is recorded. A ride since deleted counts for its distance on the road and nothing else.
-import type { Journey } from './progress'
+import { calendarDays, type Journey } from './progress'
 
 export interface JourneyRideNumbers {
   id: string
@@ -19,11 +19,15 @@ export interface JourneyStats {
   ridesFound: number
   /** Along the journey's road, from the journey itself. */
   distanceM: number
+  /** The road covered by the rides History still has: over `movingS`, the average speed. */
+  foundDistanceM: number
   movingS: number
   /** Summed from the rides that know it; null when none do. */
   climbM: number | null
   kj: number
   tss: number | null
+  /** How many rides the TSS adds up: per ride, divide by this. */
+  tssRides: number
   /** Time-weighted over the rides that have it. */
   avgPower: number | null
   avgHr: number | null
@@ -33,10 +37,9 @@ export interface JourneyStats {
   lastAt: number | null
 }
 
-const DAY_MS = 86_400_000
-
-export function journeyStats(j: Pick<Journey, 'rides'>, rides: readonly JourneyRideNumbers[]): JourneyStats {
-  const byId = new Map(rides.map((r) => [r.id, r]))
+export function journeyStats(j: Pick<Journey, 'rides'>, rides: readonly JourneyRideNumbers[] | ReadonlyMap<string, JourneyRideNumbers>, dayOf?: (t: number) => number): JourneyStats {
+  // a map built once for many journeys (History → Journeys), or this journey's rides
+  const byId = rides instanceof Map ? rides : new Map((rides as readonly JourneyRideNumbers[]).map((r) => [r.id, r]))
   const found = [...new Set(j.rides.map((r) => r.rideId))].map((id) => byId.get(id)).filter((r): r is JourneyRideNumbers => r !== undefined)
   const sum = (f: (r: JourneyRideNumbers) => number) => found.reduce((a, r) => a + f(r), 0)
   const weighted = (f: (r: JourneyRideNumbers) => number | null) => {
@@ -52,13 +55,15 @@ export function journeyStats(j: Pick<Journey, 'rides'>, rides: readonly JourneyR
     rides: j.rides.length,
     ridesFound: found.length,
     distanceM: j.rides.reduce((a, r) => a + Math.max(0, r.toM - r.fromM), 0),
+    foundDistanceM: j.rides.reduce((a, r) => a + (byId.has(r.rideId) ? Math.max(0, r.toM - r.fromM) : 0), 0),
     movingS: sum((r) => r.movingS),
     climbM: climbs.length ? climbs.reduce((a, r) => a + (r.elevationGainM as number), 0) : null,
     kj: Math.round(sum((r) => r.kj)),
     tss: loads.length ? Math.round(loads.reduce((a, r) => a + (r.tss as number), 0)) : null,
+    tssRides: loads.length,
     avgPower: weighted((r) => r.avgPower),
     avgHr: weighted((r) => r.avgHr),
-    days: firstAt !== null && lastAt !== null ? Math.floor(lastAt / DAY_MS) - Math.floor(firstAt / DAY_MS) + 1 : 0,
+    days: calendarDays(j.rides.map((r) => r.at), dayOf),
     firstAt,
     lastAt,
   }

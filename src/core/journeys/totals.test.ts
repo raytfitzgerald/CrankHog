@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { calendarDays, journeyTotals } from './progress'
 import { journeyHighlights, journeyStats, stretchName, type JourneyRideNumbers } from './totals'
 
 const DAY = 86_400_000
@@ -63,5 +64,56 @@ describe('journeyHighlights and stretchName', () => {
     // 30 km in 15 minutes
     expect(h.fastest?.day).toBe(3)
     expect(h).toMatchObject({ places: 1, summits: 1, borders: ['Italy'] })
+  })
+})
+
+describe('the review round', () => {
+  const HOUR = 3_600_000
+  const monday = Date.UTC(2026, 11, 14)
+  // a rider in California: their days start at 08:00 UTC
+  const california = (t: number) => Math.floor((t - 8 * HOUR) / DAY)
+  const utc = (t: number) => Math.floor(t / DAY)
+
+  it('counts calendar days, not 24-hour spans', () => {
+    expect(calendarDays([monday + 18 * HOUR, monday + DAY + 8 * HOUR], utc)).toBe(2)
+    expect(calendarDays([monday + 10 * HOUR], utc)).toBe(1)
+    expect(calendarDays([], utc)).toBe(0)
+  })
+
+  it('on the rider’s own clock: a Californian’s 10:00 and 17:00 rides are one day', () => {
+    const tenAm = monday + 18 * HOUR
+    const fivePm = monday + DAY + 1 * HOUR
+    expect(calendarDays([tenAm, fivePm], california)).toBe(1)
+    expect(calendarDays([tenAm, fivePm], utc)).toBe(2)
+  })
+
+  it('the finish card and the journey page agree on days', () => {
+    const j = { ...journey, id: 'j', courseId: 'c', name: 'J', kind: 'grand' as const, lengthM: 200_000, progressM: 130_000, createdAt: 0, updatedAt: 0, finishedAt: null }
+    for (const dayOf of [utc, california]) expect(journeyTotals(j, dayOf).days).toBe(journeyStats(j, [], dayOf).days)
+  })
+
+  it('averages speed over the rides still in History only', () => {
+    const three = {
+      rides: [
+        { rideId: 'a', at: 1, fromM: 0, toM: 40_000 },
+        { rideId: 'b', at: 2, fromM: 40_000, toM: 80_000 },
+        { rideId: 'c', at: 3, fromM: 80_000, toM: 120_000 },
+      ],
+    }
+    const s = journeyStats(three, [ride('a'), ride('c')])
+    expect(s.distanceM).toBe(120_000)
+    expect(s.foundDistanceM).toBe(80_000)
+    // 80 km in 2 h: 40 km/h, not 60
+    expect((s.foundDistanceM / s.movingS) * 3.6).toBe(40)
+  })
+
+  it('takes TSS per ride over the rides that have it', () => {
+    const s = journeyStats(journey, [ride('a', { tss: 100 }), ride('b', { tss: null }), ride('c', { tss: 50 })])
+    expect(s).toMatchObject({ tss: 150, tssRides: 2 })
+  })
+
+  it('takes a map of the rides built once', () => {
+    const map = new Map([ride('a'), ride('b')].map((r) => [r.id, r]))
+    expect(journeyStats(journey, map).ridesFound).toBe(2)
   })
 })

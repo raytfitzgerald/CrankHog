@@ -46,7 +46,7 @@ export function JourneyFinishCard({ journey }: { journey: Journey }) {
   const t = journeyTotals(journey)
   const rides = useLiveQuery(async () => (await db().rides.bulkGet(journey.rides.map((r) => r.rideId))).filter((r) => r !== undefined), [journey.id])
   const s = rides ? journeyStats(journey, rides) : null
-  const km = (m: number) => `${formatLongDistance(m, units, 0)} ${distanceUnit(units)}`
+  const km = (m: number) => `${formatLongDistance(m, units, m < 100_000 ? 1 : 0)} ${distanceUnit(units)}`
   const W = 640
   const H = 220
   const frame = course ? mapFrame(course.route.points, 0, course.lengthM, W, H, 16) : null

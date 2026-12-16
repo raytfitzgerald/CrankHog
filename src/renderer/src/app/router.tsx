@@ -63,7 +63,13 @@ const historyRoute = createRoute({
   validateSearch: (s: Record<string, unknown>): { tab?: 'journeys' } => (s.tab === 'journeys' ? { tab: 'journeys' } : {}),
   component: HistoryPage,
 })
-const rideDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/history/$rideId', component: RideDetailPage })
+const rideDetailRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/history/$rideId',
+  // `journey`: opened from that journey's page, so its back link goes there
+  validateSearch: (s: Record<string, unknown>): { journey?: string } => (typeof s.journey === 'string' ? { journey: s.journey } : {}),
+  component: RideDetailPage,
+})
 // a journey from start to wherever it's got: its totals and rides
 const journeyDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/history/journey/$journeyId', component: JourneyPage })
 // a Garmin Connect activity's page: its charts, route, laps and zones

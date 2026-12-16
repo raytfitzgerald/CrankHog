@@ -19,13 +19,15 @@ export function JourneysTab() {
     const journeys = (await db().journeys.toArray()).filter((j) => j.rides.length > 0 || j.finishedAt === null)
     const ids = [...new Set(journeys.flatMap((j) => j.rides.map((r) => r.rideId)))]
     const rides = (await db().rides.bulkGet(ids)).filter((r) => r !== undefined)
-    return journeys.map((j) => ({ j, s: journeyStats(j, rides) }))
+    // one map of the rides for every journey
+    const byId = new Map(rides.map((r) => [r.id, r]))
+    return journeys.map((j) => ({ j, s: journeyStats(j, byId) }))
   }, [])
   if (!data) return null
   if (data.length === 0)
     return (
       <div className="rounded-2xl border border-dashed border-line p-10 text-center text-ink-faint" data-testid="journeys-empty">
-        No journeys yet. Pick a grand journey or one of your routes in a workout’s Route card, or in{' '}
+        No journeys yet. Pick a grand journey or one of your routes under Where to? before a ride, or start one in{' '}
         <Link to="/settings" search={{ tab: 'journeys' }} className="text-accent underline underline-offset-2">
           Settings → Journeys
         </Link>

@@ -13,10 +13,13 @@ import { THIS_DEVICE } from '../../platform/where'
 import { FolderTabs } from '../workouts/WorkoutFolders'
 import { JourneysTab } from './JourneysTab'
 
+/** The list shows the newest this many, and the tab's count says what it shows. */
+const RIDES_SHOWN = 500
+
 const KIND_ICON = { free: Bike, workout: Gauge, route: Mountain, 'ftp-test': FlaskConical } as const
 
 export function HistoryPage() {
-  const rides = useLiveQuery(() => db().rides.orderBy('startedAt').reverse().limit(500).toArray(), [])
+  const rides = useLiveQuery(() => db().rides.orderBy('startedAt').reverse().limit(RIDES_SHOWN).toArray(), [])
   const rideCount = useLiveQuery(() => db().rides.count(), [])
   const journeyCount = useLiveQuery(() => db().journeys.count(), [])
   // the tab follows the URL, so a link can open Journeys
@@ -77,7 +80,7 @@ export function HistoryPage() {
         value={tab}
         onChange={setTab}
         tabs={[
-          { id: 'rides', label: 'Rides', count: rideCount },
+          { id: 'rides', label: 'Rides', count: rideCount === undefined ? undefined : Math.min(rideCount, RIDES_SHOWN) },
           { id: 'journeys', label: 'Journeys', count: journeyCount },
         ]}
       />

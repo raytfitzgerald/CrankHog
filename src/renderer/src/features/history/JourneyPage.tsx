@@ -66,7 +66,8 @@ export function JourneyPage() {
   const finished = j.finishedAt !== null
   const dist = (m: number) => `${formatLongDistance(m, units, m < 100_000 ? 1 : 0)} ${distanceUnit(units)}`
   const kmh = (v: number) => `${formatSpeedKmh(v, speedUnits) ?? '—'} ${speedUnit(speedUnits)}`
-  const speed = s.movingS > 0 ? kmh((s.distanceM / s.movingS) * 3.6) : null
+  // only the road the rides still in History covered, over their time
+  const speed = s.movingS > 0 && s.foundDistanceM > 0 ? kmh((s.foundDistanceM / s.movingS) * 3.6) : null
   const W = 960
   const H = 260
   const frame = course ? mapFrame(course.route.points, 0, course.lengthM, W, H, 18) : null
@@ -76,7 +77,7 @@ export function JourneyPage() {
     <div className="mx-auto max-w-6xl px-4 pb-10 md:px-8" data-testid="journey-page">
       <PageHeader
         title={j.name}
-        subtitle={`${s.rides} ${s.rides === 1 ? 'ride' : 'rides'} over ${s.days} ${s.days === 1 ? 'day' : 'days'} · ${dated}`}
+        subtitle={s.rides === 0 ? 'Not ridden yet' : `${s.rides} ${s.rides === 1 ? 'ride' : 'rides'} over ${s.days} ${s.days === 1 ? 'day' : 'days'} · ${dated}`}
         actions={
           <Button size="sm" variant="ghost" asChild>
             <Link to="/history" search={{ tab: 'journeys' }} data-testid="journey-back">
@@ -132,7 +133,7 @@ export function JourneyPage() {
         <Tile label="Climbing" value={s.climbM === null ? '—' : formatElevation(s.climbM, units)} sub={s.climbM !== null && s.climbM > 0 ? `Everest ${(s.climbM / 8849).toFixed(2)} times` : undefined} />
         <Tile label="Work" value={`${s.kj.toLocaleString()} kJ`} sub={s.kj > 0 ? `about ${s.kj.toLocaleString()} kcal` : undefined} />
         <Tile label="Average power" value={s.avgPower === null ? '—' : `${s.avgPower} W`} />
-        <Tile label="Training load" value={s.tss === null ? '—' : `${s.tss.toLocaleString()} TSS`} sub={s.tss !== null && s.ridesFound > 0 ? `${Math.round(s.tss / s.ridesFound)} a ride` : undefined} />
+        <Tile label="Training load" value={s.tss === null ? '—' : `${s.tss.toLocaleString()} TSS`} sub={s.tss !== null && s.tssRides > 0 ? `${Math.round(s.tss / s.tssRides)} a ride` : undefined} />
         <Tile label="Average speed" value={speed ?? '—'} />
         <Tile label="Heart rate" value={s.avgHr === null ? '—' : `${s.avgHr} bpm`} sub={s.avgHr === null ? undefined : 'average'} />
       </dl>
@@ -163,7 +164,7 @@ export function JourneyPage() {
                     <tr
                       key={`${r.rideId}-${i}`}
                       className={cn('border-t border-line bg-panel', ride && 'cursor-pointer hover:bg-panel-2')}
-                      onClick={ride ? () => void navigate({ to: '/history/$rideId', params: { rideId: ride.id } }) : undefined}
+                      onClick={ride ? () => void navigate({ to: '/history/$rideId', params: { rideId: ride.id }, search: { journey: j.id } }) : undefined}
                     >
                       <td className="whitespace-nowrap px-3 py-2">
                         <span className="mr-2 inline-block size-2.5 rounded-full align-middle" style={{ background: rideColour(i) }} aria-hidden />
@@ -187,9 +188,10 @@ export function JourneyPage() {
             <Line label="Longest ride" value={h.longest ? `Day ${h.longest.day} · ${dist(h.longest.m)}` : '—'} />
             <Line label="Most climbing" value={h.climbiest ? `Day ${h.climbiest.day} · ${formatElevation(h.climbiest.m, units)}` : '—'} />
             <Line label="Fastest ride" value={h.fastest ? `Day ${h.fastest.day} · ${kmh(h.fastest.kmh)}` : '—'} />
-            <Line label="Places passed" value={String(h.places)} />
-            <Line label="Summits" value={String(h.summits)} />
-            <Line label="Borders crossed" value={h.borders.length ? h.borders.join(', ') : 'None yet'} />
+            {/* the road's places come from its course: while it loads, or for a route no longer saved, they're unknown */}
+            <Line label="Places passed" value={course ? String(h.places) : '—'} />
+            <Line label="Summits" value={course ? String(h.summits) : '—'} />
+            <Line label="Borders crossed" value={!course ? '—' : h.borders.length ? h.borders.join(', ') : 'None yet'} />
           </dl>
         </section>
       </div>
