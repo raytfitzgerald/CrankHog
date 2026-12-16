@@ -14,7 +14,6 @@ export function updateStatusText(s: UpdateStatus): string {
         platform: 'In-app updates are for the Mac app.',
         failed: "The updater couldn't start. Download new versions from crankhog.app.",
         location: 'Move CrankHog to your Applications folder to get updates. It can’t update itself from where it is.',
-        readonly: 'CrankHog can’t replace itself where it is on this Mac, so it can’t update itself. Download new versions from crankhog.app.',
       }[s.reason]
     case 'idle':
       return s.checkedAt ? `Last checked at ${time(s.checkedAt)}.` : 'Not checked yet.'

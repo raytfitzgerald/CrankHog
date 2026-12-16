@@ -31,6 +31,12 @@ export interface UpdateServiceDeps {
   now?: () => number
   setTimer?: (fn: () => void, ms: number) => unknown
   setRepeat?: (fn: () => void, ms: number) => unknown
+  /**
+   * Clears the way for Squirrel just before "Restart to update" hands it the install: where the app isn't this user's
+   * to replace, macOS asks for the password once and makes it theirs (`hand-over.ts`). False when the rider
+   * said no or it couldn't, and nothing installs.
+   */
+  beforeInstall?: () => Promise<boolean>
 }
 
 export type Unsupported = Extract<UpdateStatus, { state: 'unsupported' }>['reason']
@@ -38,9 +44,11 @@ export type Unsupported = Extract<UpdateStatus, { state: 'unsupported' }>['reaso
 /**
  * Why this Mac app can't update itself, or null when it can. Squirrel.Mac only takes an update signed by the same
  * Developer ID, and swaps the bundle in place: never from the DMG, a translocated copy (quarantined, run from
- * Downloads) or anywhere else outside an Applications folder, nor where this user can't replace it. An update it
- * can't install would hold rides and Community up for good (src/core/updates/required.ts), so there's no updater
- * there at all.
+ * Downloads) or anywhere else outside an Applications folder. An update it can't install would hold rides and
+ * Community up for good (src/core/updates/required.ts), so there's no updater there at all. An app in Applications
+ * that this user can't replace (another account's, or root's after Squirrel's own admin installs) still updates:
+ * "Restart to update" puts that right first (`beforeInstall`), so pressing it is all the rider does (and, that once,
+ * typing their Mac password, which macOS asks for itself).
  */
 export async function whyNoUpdater(probe: {
   platform: string
@@ -48,13 +56,11 @@ export async function whyNoUpdater(probe: {
   packaged: boolean
   signed: () => Promise<boolean>
   inApplications: () => boolean
-  replaceable: () => Promise<boolean>
 }): Promise<Unsupported | null> {
   if (probe.platform !== 'darwin') return 'platform'
   if (!probe.packaged) return 'dev'
   if (!(await probe.signed())) return 'unsigned'
   if (!probe.inApplications()) return 'location'
-  if (!(await probe.replaceable())) return 'readonly'
   return null
 }
 
@@ -90,6 +96,8 @@ export class UpdateService {
    * with it downloaded. It stays installable, but a new ride and Community no longer wait for it (`installFailed`).
    */
   private failedVersion: string | null = null
+  /** "Restart to update" under way: a second press waits for it rather than asking for the password again. */
+  private installing: Promise<boolean> | null = null
   private readonly now: () => number
 
   constructor(private readonly deps: UpdateServiceDeps) {
@@ -179,12 +187,34 @@ export class UpdateService {
     return this.status
   }
 
-  /** Quits and installs. Only once an update has been downloaded. */
-  install(): boolean {
-    if (!this.deps.updater || this.status.state !== 'ready') return false
+  /**
+   * Quits and installs. Only once an update has been downloaded. Where the app first has to be made the rider's and
+   * they say no (or macOS can't), nothing installs, and the version no longer holds rides and Community up: it stays
+   * installable from the same button.
+   */
+  install(): Promise<boolean> {
+    this.installing ??= this.installNow().finally(() => {
+      this.installing = null
+    })
+    return this.installing
+  }
+
+  private async installNow(): Promise<boolean> {
+    const u = this.deps.updater
+    if (!u || this.status.state !== 'ready') return false
+    const version = this.status.version
+    const clear = await (this.deps.beforeInstall?.() ?? Promise.resolve(true)).catch((err: unknown) => {
+      console.warn('[update] couldn’t clear the way to install', err)
+      return false
+    })
+    if (!clear) {
+      this.failedVersion = version
+      if (this.status.state === 'ready') this.set({ state: 'ready', version: this.status.version })
+      return false
+    }
     // noted before quitting, so the next launch can tell whether it took
-    this.deps.attempts?.write({ version: this.status.version, at: this.now() })
-    this.deps.updater.quitAndInstall()
+    this.deps.attempts?.write({ version, at: this.now() })
+    u.quitAndInstall()
     return true
   }
 

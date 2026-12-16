@@ -113,9 +113,9 @@ void app.whenReady().then(() => {
   const updates = loadUpdater()
     .catch((err: unknown) => {
       console.error('[update] the updater failed to start', err)
-      return { updater: null, reason: 'failed' as const }
+      return { updater: null, reason: 'failed' as const, beforeInstall: undefined }
     })
-    .then(({ updater, reason }) => {
+    .then(({ updater, reason, beforeInstall }) => {
       const service = new UpdateService({
         updater,
         unsupportedReason: reason,
@@ -124,6 +124,7 @@ void app.whenReady().then(() => {
         version: app.getVersion(),
         // the app is the same for every profile, so is whether its last install took
         attempts: fileInstallAttempts(profilesBase()),
+        beforeInstall,
       })
       service.start()
       return service
