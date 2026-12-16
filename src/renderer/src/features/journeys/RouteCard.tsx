@@ -1,12 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from '@tanstack/react-router'
 import { Check, Flag, MapPinned, Route as RouteIcon, Shuffle, Upload } from 'lucide-react'
 import { distanceUnit, formatElevation, formatLongDistance, type UnitSystem } from '@core/units'
-import { db } from '../../db/db'
 import { CATALOGUE, DROPS, GRAND, loadCourse } from '../../journeys/catalogue'
 import { chooseJourney, useJourneyChoice, type JourneyChoice } from '../../journeys/choice'
-import { defaultChoice } from '../../journeys/ride'
+import { shownDefault } from '../../journeys/ride'
 import { listRoutes, type RouteEntry } from '../../routes/routes-repo'
 import { routeThumb, type RouteThumb } from '../../routes/route-codec'
 import { useSettings } from '../../stores/settings'
@@ -16,6 +15,7 @@ import { Dialog } from '../../ui/Dialog'
 import { ElevationThumb } from '../routes/ElevationThumb'
 import { Segmented } from '../../ui/Segmented'
 import { carryOnByDefault, courseOf, partwayJourney } from './route-partway'
+import { useRideableJourneys } from './rideable'
 
 // The route for the next ride, as one short card across the page: the road it's on (your journey, if you have one going,
 // else somewhere random) with its climbs at a glance, and Change to pick another: a saved route (race courses first),
@@ -41,11 +41,13 @@ export function RouteCard({ className }: { className?: string }) {
   const units = useSettings((s) => s.units)
   const chosen = useJourneyChoice()
   const [open, setOpen] = useState(false)
-  const journeys = useLiveQuery(async () => (await db().journeys.toArray()).filter((j) => j.finishedAt === null).sort((a, b) => b.updatedAt - a.updatedAt), [], [])
+  // journeys whose road is still here: one on a deleted route would ride somewhere random
+  const journeys = useRideableJourneys()
+  const changeButton = useRef<HTMLButtonElement>(null)
   const routes = useLiveQuery(async () => (await listRoutes()).filter((r) => !r.builtin && r.source !== 'synthetic').sort((a, b) => Number(b.public) - Number(a.public)), [], [])
   const km = (m: number) => `${formatLongDistance(m, units, m < 10_000 ? 1 : 0)} ${distanceUnit(units)}`
 
-  const picked = chosen ?? defaultChoice(prefs)
+  const picked = chosen ?? shownDefault(prefs, journeys)
   // with Journeys off a ride only goes somewhere random for the view, or nowhere
   const choice: JourneyChoice = prefs.enabled || picked.kind === 'none' ? picked : { kind: 'drop', courseId: null }
   const journey = choice.kind === 'continue' ? journeys.find((j) => j.id === choice.journeyId) : undefined
@@ -110,7 +112,7 @@ export function RouteCard({ className }: { className?: string }) {
   })()
 
   const pick = (c: JourneyChoice) => {
-    chooseJourney(carryOnByDefault(c, journeys))
+    chooseJourney(carryOnByDefault(c, journeys, choice))
     setOpen(false)
   }
 
@@ -145,10 +147,26 @@ export function RouteCard({ className }: { className?: string }) {
           ]}
         />
       )}
-      <Button size="sm" onClick={() => setOpen(true)} data-testid="route-change">
+      <Button ref={changeButton} size="sm" onClick={() => setOpen(true)} aria-label="Change route" data-testid="route-change">
         <MapPinned className="size-3.5" /> Change
       </Button>
-      {open && <RouteChooser current={choice} journeys={journeys} routes={routes} km={km} units={units} enabled={prefs.enabled} onPick={pick} onClose={() => setOpen(false)} />}
+      {open && (
+        <RouteChooser
+          current={choice}
+          journeys={journeys}
+          routes={routes}
+          km={km}
+          units={units}
+          enabled={prefs.enabled}
+          onPick={pick}
+          onClose={() => setOpen(false)}
+          onCloseAutoFocus={(e) => {
+            // opened without a trigger: focus goes back to Change (ui/Dialog.tsx)
+            e.preventDefault()
+            changeButton.current?.focus()
+          }}
+        />
+      )}
     </div>
   )
 }
@@ -162,6 +180,7 @@ function RouteChooser({
   enabled,
   onPick,
   onClose,
+  onCloseAutoFocus,
 }: {
   current: JourneyChoice
   journeys: {
@@ -178,10 +197,11 @@ function RouteChooser({
   enabled: boolean
   onPick: (c: JourneyChoice) => void
   onClose: () => void
+  onCloseAutoFocus: (e: Event) => void
 }) {
   const thumbs = useJourneyThumbs(journeys)
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title="Choose your route" description="Where this ride goes. ERG steps keep their watts; free ride steps ride the road’s climbs.">
+    <Dialog open onOpenChange={(o) => !o && onClose()} onCloseAutoFocus={onCloseAutoFocus} title="Choose your route" description="Where this ride goes. ERG steps keep their watts; free ride steps ride the road’s climbs.">
       <div className="-mx-3" data-testid="route-chooser">
         {enabled && journeys.length > 0 && (
           <>
@@ -205,6 +225,7 @@ function RouteChooser({
         {enabled && (
           <>
             <Group label="Your routes" />
+            {routes.length === 0 && <p className="px-3 text-xs text-ink-dim">None saved yet.</p>}
             {routes.map((r) => (
               <Row
                 current={current}
@@ -308,7 +329,7 @@ function Row({
         </span>
         <span className="block truncate text-xs text-ink-dim">{line}</span>
       </span>
-      {on && <Check className="size-4 shrink-0 text-accent" aria-label="Chosen" />}
+      {on && <Check className="size-4 shrink-0 text-accent" aria-hidden />}
     </button>
   )
 }

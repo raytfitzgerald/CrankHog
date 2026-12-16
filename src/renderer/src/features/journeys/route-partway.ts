@@ -33,8 +33,15 @@ export function partwayJourney<J extends PartwayJourney>(choice: JourneyChoice, 
 }
 
 /** Picking a road in the chooser: one the rider is partway along carries on, unless they say otherwise on the card. */
-export function carryOnByDefault(choice: JourneyChoice, journeys: readonly PartwayJourney[]): JourneyChoice {
+export function carryOnByDefault(choice: JourneyChoice, journeys: readonly PartwayJourney[], current?: JourneyChoice): JourneyChoice {
   if (choice.kind !== 'start') return choice
+  // the same road picked again keeps From the start, if that's what the card says now
+  if (current?.kind === 'start' && current.courseId === choice.courseId) return choice
   const j = partwayJourney(choice, journeys)
   return j ? { kind: 'continue', journeyId: j.id } : choice
+}
+
+/** Unfinished journeys whose road is still here (`courses`: the built-in ids and `route:<id>` of the saved routes), newest first. */
+export function rideableJourneys<J extends { courseId: string; finishedAt: number | null; updatedAt: number }>(journeys: readonly J[], courses: ReadonlySet<string>): J[] {
+  return journeys.filter((j) => j.finishedAt === null && courses.has(j.courseId)).sort((a, b) => b.updatedAt - a.updatedAt)
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { carryOnByDefault, courseOf, partwayJourney } from './route-partway'
+import { carryOnByDefault, courseOf, partwayJourney, rideableJourneys } from './route-partway'
 
 const race = { id: 'j-race', courseId: 'route:race', progressM: 36_000 }
 const fresh = { id: 'j-fresh', courseId: 'route:loop', progressM: 40 }
@@ -35,5 +35,23 @@ describe('carry on or from the start', () => {
     expect(courseOf({ kind: 'continue', journeyId: 'j-race' }, journeys)).toBe('route:race')
     expect(courseOf({ kind: 'start', courseId: 'route:race' }, journeys)).toBe('route:race')
     expect(courseOf({ kind: 'drop', courseId: null }, journeys)).toBeNull()
+  })
+})
+
+describe('the review round', () => {
+  it('keeps From the start when the same road is picked again', () => {
+    const start = { kind: 'start', courseId: 'route:race' } as const
+    expect(carryOnByDefault(start, journeys, start)).toEqual(start)
+    expect(carryOnByDefault(start, journeys, { kind: 'drop', courseId: null })).toEqual({ kind: 'continue', journeyId: 'j-race' })
+  })
+
+  it('leaves out journeys finished or on a road that is gone, newest first', () => {
+    const js = [
+      { id: 'a', courseId: 'route:here', finishedAt: null, updatedAt: 1 },
+      { id: 'b', courseId: 'route:deleted', finishedAt: null, updatedAt: 3 },
+      { id: 'c', courseId: 'paris-rome', finishedAt: 5, updatedAt: 5 },
+      { id: 'd', courseId: 'paris-rome', finishedAt: null, updatedAt: 2 },
+    ]
+    expect(rideableJourneys(js, new Set(['route:here', 'paris-rome'])).map((j) => j.id)).toEqual(['d', 'a'])
   })
 })

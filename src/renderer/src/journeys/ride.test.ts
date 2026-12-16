@@ -3,7 +3,8 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, type JourneyPrefs } from '@shared/settings'
 import { settingsStore } from '../stores/settings'
 import { chooseJourney } from './choice'
-import { defaultChoice, prepareRideJourney } from './ride'
+import { saveJourney } from './repo'
+import { defaultChoice, prepareRideJourney, shownDefault } from './ride'
 
 const athlete = { ftpW: 250, weightKg: 75 }
 const journeys = (p: Partial<JourneyPrefs>) => settingsStore.setState({ ...DEFAULT_SETTINGS, journeys: { ...DEFAULT_SETTINGS.journeys, ...p } }, true)
@@ -58,5 +59,38 @@ describe('prepareRideJourney with Journeys off', () => {
     expect((await prepareRideJourney({ athlete }))?.scenery).toBe(true)
     // and only that ride
     expect(await prepareRideJourney({ athlete })).toBeNull()
+  })
+})
+
+describe('shownDefault: what "Where to?" and the route card show, matching the ride', () => {
+  const prefs = (p: Partial<JourneyPrefs>): JourneyPrefs => ({ ...DEFAULT_SETTINGS.journeys, ...p })
+  it('is defaultChoice whenever the journey is on offer, under every mode', () => {
+    for (const mode of ['drop', 'continue', 'none'] as const)
+      for (const activeId of ['j1', null]) expect(shownDefault(prefs({ mode, activeId }), [{ id: 'j1' }])).toEqual(defaultChoice(prefs({ mode, activeId })))
+  })
+  it('carries on under the default drop mode, as the ride does (the review\'s WhereTo case)', () => {
+    expect(shownDefault(prefs({ mode: 'drop', activeId: 'j1' }), [{ id: 'j1' }])).toEqual({ kind: 'continue', journeyId: 'j1' })
+  })
+  it('shows somewhere random for a journey it can\'t offer', () => {
+    expect(shownDefault(prefs({ mode: 'drop', activeId: 'gone' }), [{ id: 'j1' }])).toEqual({ kind: 'drop', courseId: null })
+  })
+})
+
+describe('a journey whose road is gone', () => {
+  const gone = { id: 'j-gone', courseId: 'route:deleted', name: 'My loop', kind: 'grand' as const, lengthM: 20_000, progressM: 5000, createdAt: 1, updatedAt: 2, finishedAt: null, rides: [] }
+  it('rides somewhere random rather than a flat road with no map', async () => {
+    settingsStore.setState(DEFAULT_SETTINGS, true)
+    await saveJourney(gone)
+    chooseJourney({ kind: 'continue', journeyId: 'j-gone' })
+    const rj = await prepareRideJourney({ athlete })
+    expect(rj?.journey).toBeNull()
+    expect(rj?.course.kind).toBe('drop')
+  })
+  it('starting on a deleted route does the same', async () => {
+    settingsStore.setState(DEFAULT_SETTINGS, true)
+    chooseJourney({ kind: 'start', courseId: 'route:deleted' })
+    const rj = await prepareRideJourney({ athlete })
+    expect(rj?.journey).toBeNull()
+    expect(rj?.course.kind).toBe('drop')
   })
 })
