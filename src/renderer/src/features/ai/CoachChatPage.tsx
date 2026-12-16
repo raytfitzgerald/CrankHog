@@ -299,8 +299,8 @@ export function CoachChatPage() {
         )}
         {error === 'not-configured' && (
           <div className="text-sm text-ink-dim">
-            Pick an AI provider in{' '}
-            <Link to="/settings" className="text-accent underline">
+            Set up AI in{' '}
+            <Link to="/settings" search={{ tab: 'ai' }} className="text-accent underline">
               Settings → AI
             </Link>{' '}
             first.

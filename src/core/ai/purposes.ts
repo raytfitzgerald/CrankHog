@@ -60,7 +60,10 @@ export const CUT_OFF = 'The AI ran out of room before it answered: it thought fo
 export const EMPTY_REPLY = 'The AI sent back an empty reply. Ask again.'
 
 /** Who each provider is, in what the rider reads. */
-export const PROVIDER_NAME = { anthropic: 'Anthropic', openai: 'OpenAI', grok: 'xAI (Grok)', ollama: 'Ollama' } as const
+export const PROVIDER_NAME = { anthropic: 'Anthropic', openai: 'OpenAI', grok: 'xAI (Grok)', ollama: 'Ollama', crankhog: 'CrankHog' } as const
+
+/** Who the rider's data goes to: AI set up by CrankHog is Claude, so Anthropic. */
+export const aiDestination = (p: keyof typeof PROVIDER_NAME): string => PROVIDER_NAME[p === 'crankhog' ? 'anthropic' : p]
 
 /**
  * A structured answer that didn't match its schema, and the one chance the model gets to put it right: what it said,

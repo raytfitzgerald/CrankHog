@@ -6,6 +6,7 @@
 import { createClient, type SupabaseClient, type SupportedStorage } from '@supabase/supabase-js'
 import { PUSH_BATCH, PULL_PAGE, type CloudRecord, type CloudScope, type RecordPush } from '@core/cloud/records'
 import { AiAccountApi } from './ai'
+import { BillingApi } from './billing'
 import { WatchApi } from './watch'
 import { CommunityApi } from './community'
 import { GarminApi } from './garmin'
@@ -115,8 +116,10 @@ export class CloudApi {
   readonly garmin: GarminApi
   /** Strava through the account, for the web and iPhone apps (strava.ts). */
   readonly strava: StravaAccountApi
-  /** The rider's AI provider through the account, for the web and iPhone apps (ai.ts). */
+  /** The rider's AI provider through the account, for the web and iPhone apps (ai.ts), and AI set up for you on the Mac too. */
   readonly ai: AiAccountApi
+  /** Paying for AI set up for you, through Paddle (billing.ts): the web and Mac apps only. */
+  readonly billing: BillingApi
 
   /** `storageKey`: a profile in the web app gets its own (web-profiles.ts), so tabs on two profiles never hear each other's sign-ins. */
   constructor(config: CloudConfig, storage: SupportedStorage, storageKey = CLOUD_AUTH_KEY) {
@@ -129,6 +132,7 @@ export class CloudApi {
     this.garmin = new GarminApi(this.client, check)
     this.strava = new StravaAccountApi(this.client, check)
     this.ai = new AiAccountApi(this.client)
+    this.billing = new BillingApi(this.client)
   }
 
   /** The signed-in rider, or null. */

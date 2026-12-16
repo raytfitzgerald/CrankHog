@@ -2,7 +2,8 @@
 // (src/main/ai/providers); API keys never reach the renderer.
 import type { z } from 'zod'
 
-export type AiProviderId = 'anthropic' | 'openai' | 'grok' | 'ollama'
+/** `crankhog`: AI set up for the rider, on CrankHog's own key, which they pay what it costs for (supabase/functions/ai). */
+export type AiProviderId = 'anthropic' | 'openai' | 'grok' | 'ollama' | 'crankhog'
 
 /** What the call is for; drives model choice, effort, timeout and budget. */
 export type AiPurpose = 'quip-pack' | 'live-line' | 'debrief' | 'workout' | 'session-workout' | 'chat' | 'ride-title' | 'fitness-summary' | 'training-plan' | 'plan-import' | 'plan-outline' | 'plan-weeks' | 'shout-out' | 'race-info' | 'race-odds'
@@ -26,6 +27,8 @@ export interface AiMessage {
 }
 
 export interface AiRequest {
+  /** What the call is for: CrankHog's own AI (`crankhog`) picks its model by it. */
+  purpose?: AiPurpose
   /** Stable instructions (cached by providers that support prompt caching). */
   system: string
   /**

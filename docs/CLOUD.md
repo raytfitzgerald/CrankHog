@@ -327,6 +327,26 @@ A free project pauses after a week with no requests. Riders see "Couldn't reach 
 
    The rider pays their provider as on the Mac; CrankHog pays only the function's runtime. Every call runs as long as the provider takes to answer (a coach chat reply is often a minute), which counts towards the project's Edge Function hours.
 
+11. **AI set up for you.** For riders who won't make an AI account and paste a key: they pay what the AI costs ($4.99 a month, about $1 of it CrankHog's) and the `ai` function calls Claude with CrankHog's own key (provider `crankhog`). CrankHog itself stays free. The function picks the model: Claude Sonnet 5.5 for what the rider asks for, Claude Haiku 5.5 for the app's own short lines, and Haiku for everything once the month's allowance (`AI_HOSTED_ALLOWANCE_USD`, default 2.75) is used, up to the ceiling (`AI_HOSTED_CEILING_USD`, default 3.24), then nothing until the 1st (UTC). Each call's cost, as Claude reports it (cache reads and writes too), goes on the rider's month (`ai_hosted_spend`), a failed or abandoned one too. Paddle sells it, as the merchant of record, so it charges and pays the tax wherever the rider is; the `billing` function makes the checkout, opens Paddle's customer portal, and takes Paddle's subscription events (`ai_plans`, each event kept once: `billing_events`). The iPhone app never offers or prices it (App Review 3.1.1); a rider who bought it elsewhere has it there too.
+   - Run the migration `*_ai_hosted.sql` in the SQL editor (service role only; safe to run again), then fingerprint the grants against local as for every migration.
+   - In the Anthropic Console, make a workspace for it with a monthly spend limit, and a key in it: that limit is the backstop past CrankHog's own metering. Set it as `CRANKHOG_ANTHROPIC_KEY` (**Edge Functions → Secrets**). Without it the function doesn't offer the option at all.
+   - In Paddle (sandbox first: `PADDLE_ENV` anything but `live`):
+     - a product with one monthly price, **tax added on top** (not included, or European VAT comes out of the $4.99): its id is `PADDLE_PRICE_ID`;
+     - the default payment link set to `https://crankhog.app/checkout/` (the site's checkout page, which opens Paddle.js for `?_ptxn=`), with the domain approved;
+     - a notification destination at `$CRANKHOG_SUPABASE_URL/functions/v1/billing/webhook` for the `subscription.*` events: its secret is `PADDLE_WEBHOOK_SECRET`;
+     - an API key allowed to write transactions and customer portal sessions: `PADDLE_API_KEY`.
+   - Deploy both with JWT checks off (`supabase/config.jsonc` has them):
+
+     ```bash
+     npx supabase@3.4.0 functions deploy ai --no-verify-jwt
+     ```
+
+     ```bash
+     npx supabase@3.4.0 functions deploy billing --no-verify-jwt
+     ```
+
+   - Try it end to end in the sandbox with Paddle's test card: Set it up for me → pay → back in the app the card says In use → the coach answers → Manage or cancel → cancelled at the period's end.
+
 ## Developing and testing
 
 Tests never touch the hosted project. The regular suite uses fakes; the live checks need a local stack in Docker:
