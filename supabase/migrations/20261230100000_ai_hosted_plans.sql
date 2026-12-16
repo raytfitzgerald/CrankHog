@@ -94,6 +94,10 @@ drop function if exists public.ai_hosted_reserve(uuid, timestamptz, bigint, bigi
 --   other-subscription  another subscription ending or pausing while the one in use is paid up: it changes nothing
 --   unknown-price       a new subscription, paid, for a price that isn't one of CrankHog's plans: it turns nothing on
 --                       (the billing function logs it; the subscription is Ray's to look into)
+--   second-subscription a new subscription, paid, while another is kept paid up or past due: the kept one stays (the
+--                       billing function cancels the new one and logs it for Ray)
+-- The refusals (stale, other-subscription, unknown-price, second-subscription) don't take up the event, so Paddle can
+-- send it again once something's fixed (a price's tags, say) and it's taken then.
 --   no-user             no such rider (an account since deleted): the billing function cancels the subscription
 --   bad                 not something this keeps
 -- A new subscription takes its own plan, never a kept one's; the same subscription keeps its plan where an event
@@ -119,12 +123,6 @@ begin
   if not exists (select 1 from auth.users where id = p_user) then
     return 'no-user';
   end if;
-  insert into public.billing_events (id) values (p_event) on conflict (id) do nothing;
-  if not found then
-    return 'duplicate';
-  end if;
-  -- events a long time back are no longer needed to spot a repeat (Paddle retries for days, not months)
-  delete from public.billing_events where received_at < now() - interval '90 days';
   select * into kept from public.ai_plans where user_id = p_user for update;
   had := found;
   if had then
@@ -137,9 +135,20 @@ begin
     end if;
   end if;
   fresh := not had or kept.subscription_id is distinct from p_subscription;
-  if fresh and not known and p_status in ('active', 'past_due', 'trialing') then
-    return 'unknown-price';
+  if fresh and p_status in ('active', 'past_due', 'trialing') then
+    if not known then
+      return 'unknown-price';
+    end if;
+    if had and kept.subscription_id is not null and kept.status in ('active', 'past_due') then
+      return 'second-subscription';
+    end if;
   end if;
+  insert into public.billing_events (id) values (p_event) on conflict (id) do nothing;
+  if not found then
+    return 'duplicate';
+  end if;
+  -- events a long time back are no longer needed to spot a repeat (Paddle retries for days, not months)
+  delete from public.billing_events where received_at < now() - interval '90 days';
   -- another account's hold on this subscription (a rider who deleted their account and came back) goes first
   update public.ai_plans set subscription_id = null where subscription_id = p_subscription and user_id <> p_user;
   insert into public.ai_plans as p (user_id, status, period_start, period_end, past_due_at, customer_id, subscription_id, event_at, updated_at, plan, cycle, price_cents, ends_at)
@@ -354,8 +363,8 @@ end $$;
 -- A refund or chargeback Paddle approved (adjustment `p_adjustment`, once) of `p_cents` in `p_currency` on
 -- transaction `p_txn`: that share of what it brought in comes back off (all of it where the total paid isn't known
 -- in that currency). From an extra month, out of the bank (never below nothing: what was used is used); from a
--- subscription payment, off that billing period's AI. 'extra', 'payment', 'none' (not one of these: nothing to take),
--- 'duplicate' or 'bad'.
+-- subscription payment, off that billing period's AI. 'extra', 'payment', 'duplicate', 'bad', or 'none' (not one of
+-- these, or not here yet: nothing taken, and the adjustment isn't taken up, so Paddle can send it again).
 create or replace function public.ai_hosted_refund(p_txn text, p_adjustment text, p_cents bigint, p_currency text)
 returns text
 language plpgsql security definer set search_path = '' as $$
@@ -368,12 +377,12 @@ begin
   if p_txn is null or p_adjustment is null or coalesce(p_cents, 0) <= 0 then
     return 'bad';
   end if;
-  insert into public.billing_events (id) values (p_adjustment) on conflict (id) do nothing;
-  if not found then
-    return 'duplicate';
-  end if;
   select * into e from public.ai_hosted_extras where txn = p_txn for update;
   if found then
+    insert into public.billing_events (id) values (p_adjustment) on conflict (id) do nothing;
+    if not found then
+      return 'duplicate';
+    end if;
     share := case when e.total_cents > 0 and e.currency = p_currency then least(p_cents::numeric / e.total_cents, 1) else 1 end;
     take := least(e.micro_usd - e.taken_micro, ceil(e.micro_usd * share)::bigint);
     update public.ai_hosted_extras set taken_micro = taken_micro + take where txn = p_txn;
@@ -382,6 +391,10 @@ begin
   end if;
   select * into q from public.ai_hosted_paid where txn = p_txn for update;
   if found then
+    insert into public.billing_events (id) values (p_adjustment) on conflict (id) do nothing;
+    if not found then
+      return 'duplicate';
+    end if;
     share := case when q.total_cents > 0 and q.currency = p_currency then least(p_cents::numeric / q.total_cents, 1) else 1 end;
     take := least(q.micro_usd - q.taken_micro, ceil(q.micro_usd * share)::bigint);
     update public.ai_hosted_paid set taken_micro = taken_micro + take where txn = p_txn;

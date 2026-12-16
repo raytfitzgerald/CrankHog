@@ -54,6 +54,11 @@ const backOn = (periodEnd: string | null) => {
 }
 const backOnDay = (periodEnd: string | null) => nextMonthDay(periodEnd) ?? 'your next month starts'
 
+/** After coming back from Paddle's page: looks again this much later, as its word can take a few seconds to arrive. */
+const LOOK_AGAIN_MS = [4_000, 12_000]
+/** What a visit to Paddle's page can change: once it has, there's nothing more to wait for. */
+const planShape = (h: NonNullable<Status['hosted']> | null) => (h ? `${h.active}|${h.status}|${h.endsAt}|${h.extra}` : '')
+
 /**
  * AI set up for you: CrankHog runs Claude on its own key, for riders who'd rather not get one, for what it costs
  * (supabase/functions/ai's `crankhog`, paid through Paddle: supabase/functions/billing). Three plans, by the month or
@@ -70,6 +75,13 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; onUse: ()
   const [prices, setPrices] = useState<{ plans: HostedPlanPrice[]; error?: string } | null>(null)
   // asks for the prices again (Try again, or coming back to the window after they couldn't be read)
   const [askAgain, setAskAgain] = useState(0)
+  const [retrying, setRetrying] = useState(false)
+  // the plan as it was when a Paddle page opened, to know when what was done there has come through
+  const before = useRef<string | null>(null)
+  const refresh = useRef(props.refresh)
+  useEffect(() => {
+    refresh.current = props.refresh
+  })
   const [pick, setPick] = useState<HostedPlan | null>(null)
   const [cycle, setCycle] = useState<HostedCycle>('month')
   const switched = useRef(false)
@@ -84,7 +96,7 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; onUse: ()
   // the prices, only where they may be shown: never on the iPhone, never signed out or where it isn't offered
   const wantPrices = signedIn && !!hosted && !native && (hosted.active || !ownWorks)
 
-  const pricesFailed = !!prices && prices.plans.length === 0
+  const pricesFailed = !!prices && prices.plans.length === 0 && !!prices.error
   useEffect(() => {
     if (!wantPrices) return
     let live = true
@@ -92,6 +104,7 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; onUse: ()
       .invoke('billing.prices', {})
       .then((p) => live && setPrices(p))
       .catch((e: unknown) => live && setPrices({ plans: [], error: message(e) }))
+      .finally(() => live && setRetrying(false))
     return () => {
       live = false
     }
@@ -115,25 +128,38 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; onUse: ()
     void props.onUse()
   }, [opened, hosted?.active, inUse, props])
 
-  // back from Paddle's page (another tab, or the browser on the Mac): what the account says now; an extra month's or
-  // the managing page's note goes then (a checkout's stays until the plan's on)
+  // back from Paddle's page (another tab, or the browser on the Mac): what the account says now, and again a little
+  // later, every time the rider comes back, until what was done there shows (below); an extra month's or the managing
+  // page's note goes at once (a checkout's stays until the plan's on)
   useEffect(() => {
     if (!opened) return
+    const timers: ReturnType<typeof setTimeout>[] = []
+    const look = () => refresh.current(true)
     const back = () => {
       if (document.visibilityState !== 'visible') return
-      props.refresh(true)
-      if (opened !== 'checkout') {
-        setOpened(null)
-        setNote(null)
-      }
+      look()
+      for (const ms of LOOK_AGAIN_MS) timers.push(setTimeout(look, ms))
+      if (opened !== 'checkout') setNote(null)
     }
     window.addEventListener('focus', back)
     document.addEventListener('visibilitychange', back)
     return () => {
       window.removeEventListener('focus', back)
       document.removeEventListener('visibilitychange', back)
+      for (const t of timers) clearTimeout(t)
     }
-  }, [opened, props])
+  }, [opened])
+
+  // an extra month bought or the plan changed under Manage has come through: nothing more to wait for
+  const shape = planShape(hosted)
+  useEffect(() => {
+    if (opened === 'extra' || opened === 'portal') {
+      if (before.current !== null && shape !== before.current) {
+        before.current = null
+        setOpened(null)
+      }
+    }
+  }, [opened, shape])
 
   const open = async (what: 'checkout' | 'extra' | 'portal', plan?: { plan: HostedPlan; cycle: HostedCycle }) => {
     setBusy(true)
@@ -149,6 +175,7 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; onUse: ()
         setNote('The page didn’t open. Try again once you’ve finished riding.')
         return
       }
+      before.current = planShape(hosted)
       setOpened(what)
       setNote(what === 'portal' ? null : 'Finish in the page that opened. This updates when you come back.')
     } catch (e) {
@@ -174,7 +201,17 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; onUse: ()
 
   const plans = prices?.plans ?? []
   const retry = (
-    <Button size="sm" variant="ghost" onClick={() => setAskAgain((n) => n + 1)} data-testid="ai-hosted-prices-retry">
+    <Button
+      size="sm"
+      variant="ghost"
+      disabled={retrying}
+      onClick={() => {
+        setRetrying(true)
+        setAskAgain((n) => n + 1)
+      }}
+      data-testid="ai-hosted-prices-retry"
+    >
+      {retrying ? <Loader2 className="size-4 animate-spin" /> : null}
       Try again
     </Button>
   )
@@ -318,7 +355,7 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; onUse: ()
         </div>
         {extra && (
           <div className="text-xs text-ink-dim" data-testid="ai-hosted-extra-line">
-            Extra AI saved for later: {extra}. It keeps until you use it, while you have a plan.
+            Extra AI saved for later: {extra}. It keeps until you use it{endsOn ? '' : ', while you have a plan'}.
           </div>
         )}
         {endsOn && (

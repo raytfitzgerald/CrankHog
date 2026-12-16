@@ -6,8 +6,10 @@
 // From the app, with the rider's CrankHog session in Authorization (CORS open), POST JSON { op }:
 //   prices    the plans and what each costs, answered { plans: [{ plan, month, year, extra }] } in cents
 //   checkout  { plan, cycle }: a Paddle checkout for the rider (a transaction carrying their user id), answered { url }:
-//             the site's checkout page (Paddle's default payment link) opens it. Refused while their plan is active,
-//             and (code `update`) for an app from before plans, which asks with neither.
+//             the site's checkout page (Paddle's default payment link) opens it. Refused while they have a plan that
+//             isn't cancelled (paid up, past due or paused), while Paddle has a live subscription of theirs it hasn't
+//             told this server of yet, or while their last checkout is paid and on its way; and (code `update`) for an
+//             app from before plans, which asks with neither.
 //   extra     a checkout for an extra month of their plan's AI (a one-time price), answered { url }: it goes in their
 //             bank, which keeps from month to month and is used once a month's own AI is. Only with a plan paid up
 //             and not set to end (an extra month bought then would never be used).
@@ -20,7 +22,7 @@
 // HMAC-SHA256 of "ts:body"), each kept once (supabase/migrations/*_ai_hosted.sql and *_ai_hosted_plans.sql):
 //   subscription.*        the rider's plan as its price names it, and when a cancellation or pause set ends it
 //                         (ai_plan_set), never undoing a newer one; a new subscription to a price that isn't one of
-//                         CrankHog's plans turns nothing on
+//                         CrankHog's plans turns nothing on, and a second one while another's paid up is cancelled
 //   transaction.completed what the payment brought in (Paddle's earnings, net of its fee and the tax, in US dollars):
 //                         a subscription's for its billing period (ai_hosted_paid_add: no month's AI is more than
 //                         that, whatever a discount or a country's price did), an extra month's into the rider's bank
@@ -114,17 +116,28 @@ async function op(req: Request, db: Db, paddle: Paddle, deps: Deps): Promise<Res
     if (body.op === 'checkout') {
       // an app from before plans asks for a checkout with neither: it would show a price that isn't on sale
       if (body.plan === undefined && body.cycle === undefined) return json(409, { message: 'Update CrankHog to set this up.', code: 'update' })
-      if (plan.active) return json(409, { message: 'AI is already set up for you.', code: 'active' })
+      // one plan at a time: a second subscription would charge for AI the rider never gets
+      if (plan.active || plan.status === 'active') return json(409, { message: 'AI is already set up for you.', code: 'active' })
+      if (plan.status === 'past_due' || plan.status === 'trialing') return json(409, { message: 'The last payment didn’t go through. Sort it out under Manage.', code: 'active' })
+      if (plan.status === 'paused') return json(409, { message: 'Your AI is paused. Resume it under Manage.', code: 'active' })
       const want = (PLANS as readonly unknown[]).includes(body.plan) ? (body.plan as PlanId) : null
       const cycle = body.cycle === 'month' || body.cycle === 'year' ? body.cycle : null
       if (!want || !cycle) return json(400, { message: 'Bad request' })
       const price = (await pricesOf(paddle, deps)).find((p) => p.plan === want && p.cycle === cycle)
       if (!price) return json(409, { message: 'That plan isn’t on sale just now.', code: 'none' })
+      // Paddle may know of a subscription this server hasn't heard of yet (its event on the way)
+      if (plan.customer && (await ridersSubscriptions(paddle, deps, db, plan.customer, user)).length > 0) {
+        return json(409, { message: 'AI is already set up for you. It shows here in a moment.', code: 'active' })
+      }
       const recent = await db.rpc<unknown>('billing_checkout_recent', { p_user: user })
       const r = Array.isArray(recent) && isPlain(recent[0]) ? recent[0] : null
-      if (r && r.price_id === price.id && typeof r.url === 'string' && r.url.startsWith('https://')) return json(200, { url: r.url })
-      // another plan's checkout still open: it goes, so the rider can't end up paying for two
-      if (r && typeof r.txn === 'string') await cancelCheckout(paddle, deps, r.txn)
+      if (r && typeof r.txn === 'string') {
+        // the last checkout paid and on its way (two tabs, or back before the webhook): never a second
+        if (PAID.has(await checkoutStatus(paddle, deps, r.txn))) return json(409, { message: 'Your payment went through. AI shows here in a moment.', code: 'active' })
+        if (r.price_id === price.id && typeof r.url === 'string' && r.url.startsWith('https://')) return json(200, { url: r.url })
+        // another plan's checkout still open: it goes, so the rider can't end up paying for two
+        await cancelCheckout(paddle, deps, r.txn)
+      }
       const url = await checkoutFor(paddle, deps, price, user, plan.customer)
       if (!url) return json(502, { message: 'Paddle has no checkout page set up for CrankHog yet.' })
       await db.rpc('billing_checkout_put', { p_user: user, p_txn: url.txn, p_url: url.url, p_price: price.id })
@@ -205,6 +218,18 @@ async function checkoutFor(paddle: Paddle, deps: Deps, price: PriceInfo, user: s
   })
   const url = isPlain(t.checkout) && typeof t.checkout.url === 'string' ? t.checkout.url : null
   return url && url.startsWith('https://') && typeof t.id === 'string' ? { url, txn: t.id } : null
+}
+
+/** A transaction's states once it's paid (Paddle's `billed` is invoiced, which CrankHog's checkouts never are). */
+const PAID = new Set(['paid', 'completed', 'billed'])
+
+/** A checkout's state in Paddle (ready, paid, completed, canceled…), or '' when Paddle doesn't say. */
+async function checkoutStatus(paddle: Paddle, deps: Deps, txn: string): Promise<string> {
+  const f = deps.fetch ?? fetch
+  const res = await f(`${paddle.sandbox ? API.sandbox : API.live}/transactions/${encodeURIComponent(txn)}`, { headers: { authorization: `Bearer ${paddle.apiKey}` }, signal: AbortSignal.timeout(PADDLE_MS) })
+  if (!res.ok) throw Object.assign(new Error(`paddle ${res.status}`), { status: res.status })
+  const out = (await res.json().catch(() => null)) as { data?: { status?: unknown } } | null
+  return typeof out?.data?.status === 'string' ? out.data.status : ''
 }
 
 /** An unpaid checkout let go of (best effort: one already paid, or gone, is left as it is). */
@@ -368,6 +393,11 @@ async function webhook(req: Request, db: Db, paddle: Paddle, deps: Deps): Promis
     if (kept === 'no-user' && status !== 'canceled') await cancelSubscription(paddle, deps, subscription)
     // paid for something that isn't one of CrankHog's plans (an untagged price, another currency): nothing turned on
     if (kept === 'unknown-price') console.error(`billing: subscription ${subscription} is for a price that isn't one of the plans; nothing turned on`)
+    // a second subscription while another's paid up: it would charge for AI never given, so it ends now
+    if (kept === 'second-subscription' && status !== 'canceled') {
+      await cancelSubscription(paddle, deps, subscription)
+      console.error(`billing: subscription ${subscription} was a second one while another is paid up; cancelled (refund its payment)`)
+    }
   } catch {
     // Paddle tries again later
     return json(500, { message: 'Not kept' })
@@ -485,7 +515,9 @@ async function adjusted(d: Record<string, unknown>, db: Db): Promise<Response> {
   const amount = cents(t.total)
   if (!id || !txn || amount === null) return json(400, { message: 'Bad request' })
   try {
-    await db.rpc('ai_hosted_refund', { p_txn: txn, p_adjustment: id, p_cents: Math.abs(amount), p_currency: typeof t.currency_code === 'string' ? t.currency_code : null })
+    const took = await db.rpc<unknown>('ai_hosted_refund', { p_txn: txn, p_adjustment: id, p_cents: Math.abs(amount), p_currency: typeof t.currency_code === 'string' ? t.currency_code : null })
+    // nothing kept for that transaction (yet): the adjustment isn't taken up, so it can be sent again from Paddle
+    if (took === 'none') console.error(`billing: ${d.action} ${id} is for transaction ${txn}, which has no AI kept for it; nothing taken back`)
   } catch {
     return json(500, { message: 'Not kept' })
   }

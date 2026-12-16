@@ -115,6 +115,59 @@ describe('Settings → AI: AI set up for you', () => {
     expect(screen.queryByTestId('ai-hosted-extra')).toBeNull()
   })
 
+  it('keeps looking each time the rider comes back from an extra month’s checkout until it shows', async () => {
+    status = { ...off, provider: 'crankhog', configured: true, hosted: plan({ plan: 'plus', used: 1 }) }
+    render(<AiSection />)
+    fireEvent.click(await screen.findByTestId('ai-hosted-extra'))
+    await waitFor(() => expect(calls('files.openUrl')).toHaveLength(1))
+    // back before Paddle's word: nothing yet, and the note goes
+    window.dispatchEvent(new Event('focus'))
+    await waitFor(() => expect(screen.queryByText(/Finish in the page that opened/)).toBeNull())
+    const reads = calls('ai.status').length
+    // Paddle's word arrives; the rider comes back again
+    status = { ...off, provider: 'crankhog', configured: true, hosted: plan({ plan: 'plus', used: 1, extra: 1 }) }
+    window.dispatchEvent(new Event('focus'))
+    expect((await screen.findByTestId('ai-hosted-extra-line')).textContent).toMatch(/about a month/)
+    expect(calls('ai.status').length).toBeGreaterThan(reads)
+  })
+
+  it('asks for the prices again when the rider comes back to the window after they couldn’t be read', async () => {
+    status = { ...off, provider: 'crankhog', configured: true, hosted: plan({ plan: 'plus' }) }
+    let fails = true
+    invoke.mockImplementation(async (channel: string) =>
+      channel === 'ai.status' ? status : channel === 'billing.prices' ? (fails ? { plans: [], error: 'Paddle didn’t answer. Try again in a minute.' } : PRICES) : { ok: true },
+    )
+    render(<AiSection />)
+    await screen.findByTestId('ai-hosted-prices-error')
+    fails = false
+    window.dispatchEvent(new Event('focus'))
+    expect((await screen.findByTestId('ai-hosted-extra')).textContent).toBe('Buy an extra month · $4.99')
+  })
+
+  it('offers Try again on the plans when they can’t be read, and shows them once they can', async () => {
+    status = { ...off, hosted: plan({ active: false, status: null, used: 0 }) }
+    let fails = true
+    invoke.mockImplementation(async (channel: string) =>
+      channel === 'ai.status' ? status : channel === 'billing.prices' ? (fails ? { plans: [], error: 'Paddle didn’t answer. Try again in a minute.' } : PRICES) : { ok: true },
+    )
+    render(<AiSection />)
+    const retry = await screen.findByTestId('ai-hosted-prices-retry')
+    fails = false
+    fireEvent.click(retry)
+    expect(await screen.findByTestId('ai-hosted-plan-standard')).toBeTruthy()
+  })
+
+  it('shows an iPhone rider with a plan its end and extra AI, with nothing to buy or manage', async () => {
+    native = true
+    status = { ...off, provider: 'crankhog', configured: true, hosted: plan({ plan: 'max', cycle: 'year', extra: 1.5, endsAt: '2027-03-02T00:00:00Z' }) }
+    render(<AiSection />)
+    expect((await screen.findByTestId('ai-hosted-ends')).textContent).toBe('It ends on March 2. Extra AI is used only while you have a plan.')
+    expect(screen.getByTestId('ai-hosted-extra-line').textContent).toBe('Extra AI saved for later: about 1.5 months. It keeps until you use it.')
+    expect(screen.getByTestId('ai-hosted-plan').textContent).toBe('Max')
+    expect(document.body.textContent).not.toMatch(/\$\d|Buy|Manage|change plans/)
+    expect(calls('billing.prices')).toEqual([])
+  })
+
   it('says so with Try again when a subscriber’s prices can’t be read, and asks again', async () => {
     status = { ...off, provider: 'crankhog', configured: true, hosted: plan({ plan: 'plus' }) }
     let fails = true
