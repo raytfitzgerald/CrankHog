@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { Activity, Bike, Footprints, MessageCircle, ThumbsUp, Waves, type LucideIcon } from 'lucide-react'
-import { byMonth, withPage, type ActivityFilter, type ActivitySport, type RiderActivity } from '@core/community/rider-activities'
+import { byMonth, withPage, type ActivityFilter, type ActivitySport, type RiderActivity, type TotalsKind } from '@core/community/rider-activities'
 import { displayElevation, distanceUnit, elevationUnit, formatLongDistance, type UnitSystem } from '@core/units'
 import { community } from '../../../community/client'
 import { useSettings } from '../../../stores/settings'
@@ -42,7 +42,8 @@ interface Listed {
   error: string | null
 }
 
-export function ActivitiesTab({ userId, mine, name }: { userId: string; mine: boolean; name: string }) {
+/** `hide`: the totals-only rides the rider keeps off their list (rider-activities.ts hiddenKinds). */
+export function ActivitiesTab({ userId, mine, name, hide }: { userId: string; mine: boolean; name: string; hide: readonly TotalsKind[] }) {
   const [filter, setFilter] = useState<ActivityFilter>('all')
   return (
     <div className="space-y-4" data-testid="activities-tab">
@@ -50,13 +51,13 @@ export function ActivitiesTab({ userId, mine, name }: { userId: string; mine: bo
         <Segmented<ActivityFilter> value={filter} onChange={setFilter} options={FILTERS} ariaLabel="Sport" />
         <p className="text-xs text-ink-faint">{mine ? 'What friends see of yours, as you share it in Settings → Community.' : `Everything ${name} shares with friends.`}</p>
       </div>
-      {/* another sport (or rider) starts the list afresh */}
-      <ActivityList key={`${userId}:${filter}`} userId={userId} filter={filter} mine={mine} name={name} />
+      {/* another sport (or rider, or what they keep off it) starts the list afresh */}
+      <ActivityList key={`${userId}:${filter}:${hide.join(',')}`} userId={userId} filter={filter} mine={mine} name={name} hide={hide} />
     </div>
   )
 }
 
-function ActivityList({ userId, filter, mine, name }: { userId: string; filter: ActivityFilter; mine: boolean; name: string }) {
+function ActivityList({ userId, filter, mine, name, hide }: { userId: string; filter: ActivityFilter; mine: boolean; name: string; hide: readonly TotalsKind[] }) {
   const units = useSettings((s) => s.units)
   const [listed, setListed] = useState<Listed>({ items: [], before: null, state: 'loading', error: null })
   // an answer that comes after the list has gone (another sport picked) is dropped
@@ -67,13 +68,15 @@ function ActivityList({ userId, filter, mine, name }: { userId: string; filter: 
       live.current = false
     }
   }, [])
+  // the kinds kept off, as a key: the same for this list's whole life (it's in the list's key)
+  const hidden = hide.join(',')
   const fetchPage = useCallback(
     (from: number | null, keep: RiderActivity[]) =>
-      community.riderActivities(userId, filter, undefined, from).then(
+      community.riderActivities(userId, filter, undefined, from, hidden ? (hidden.split(',') as TotalsKind[]) : []).then(
         (page) => live.current && setListed({ items: withPage(keep, page.items), before: page.before, state: 'ready', error: null }),
         (e: unknown) => live.current && setListed({ items: keep, before: from, state: 'error', error: errorText(e) }),
       ),
-    [userId, filter],
+    [userId, filter, hidden],
   )
   useEffect(() => {
     void fetchPage(null, [])
@@ -158,7 +161,12 @@ function ActivityList({ userId, filter, mine, name }: { userId: string; filter: 
 function ActivityRow({ a, units }: { a: RiderActivity; units: UnitSystem }) {
   const Icon = SPORT_ICON[a.sport]
   const when = new Date(a.startedAt)
-  const title = <span className="truncate">{a.name}</span>
+  // a ride that went up as its totals has nothing more to open
+  const title = (
+    <span className="truncate" title={a.totalsOnly ? 'Only its time, distance and climbing are shared' : undefined}>
+      {a.name}
+    </span>
+  )
   const climb = a.climbM && a.sport !== 'swim' ? `${Math.round(displayElevation(a.climbM, units)).toLocaleString()} ${elevationUnit(units)}` : ''
   const distance = a.distanceM > 0 ? distanceText(a.sport, a.distanceM, units) : ''
   return (

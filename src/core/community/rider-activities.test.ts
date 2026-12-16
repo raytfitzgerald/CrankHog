@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { FeedActivity } from './activity'
 import type { SportShare } from './garmin-share'
-import { byMonth, garminTitle, pageAsk, pageOf, rideLine, sportLine, withPage, type RiderActivity } from './rider-activities'
+import { byMonth, garminTitle, hiddenKinds, pageAsk, pageOf, rideLine, sportLine, withPage, type RiderActivity } from './rider-activities'
 
 const ride = (over: Partial<FeedActivity> = {}): FeedActivity => ({
   id: 'a1',
@@ -57,6 +57,21 @@ describe('a ride’s line', () => {
     expect(rideLine(ride({ kind: 'garmin', hasStreams: false }), false).page).toBeNull()
   })
 
+  it('lists a ride that went up as its totals with no page, power or kudos', () => {
+    for (const kind of ['synced', 'older']) {
+      const l = rideLine(ride({ kind, avgPower: 180 }), true, { kudos: 3, comments: 1 })
+      expect(l).toMatchObject({ totalsOnly: true, page: null, avgPower: null, kudos: null, comments: null })
+      expect(l.distanceM).toBe(30_000)
+    }
+    expect(rideLine(ride(), false).totalsOnly).toBe(false)
+  })
+
+  it('credits a Garmin ride’s totals as it does its card', () => {
+    expect(rideLine(ride({ kind: 'synced', rideId: 'garmin-1765000000000', name: 'Ride · Garmin Edge 840' }), false)).toMatchObject({ name: 'Ride', credit: 'Garmin Edge 840', totalsOnly: true })
+    // intervals.icu's, under its kind of ride's name alone
+    expect(rideLine(ride({ kind: 'synced', rideId: 'synced-1765000000000', name: 'Gravel ride' }), false).credit).toBeNull()
+  })
+
   it('credits a Garmin ride to Garmin and the device under its title, never CrankHog’s own', () => {
     expect(rideLine(ride({ kind: 'garmin', name: 'Ride · Garmin Edge 840' }), false)).toMatchObject({ name: 'Ride', credit: 'Garmin Edge 840' })
     expect(rideLine(ride(), false).credit).toBeNull()
@@ -77,6 +92,21 @@ describe('another sport’s line', () => {
 
   it('goes under its type, credited to Garmin and the device', () => {
     expect(sportLine(sport())).toMatchObject({ name: 'Run', credit: 'Garmin Forerunner 265' })
+  })
+})
+
+describe('what a rider keeps off their list', () => {
+  it('lists both kinds of totals unless the rider turned one off', () => {
+    expect(hiddenKinds({ list: { synced: true, older: true } })).toEqual([])
+    expect(hiddenKinds({ list: { synced: false, older: true } })).toEqual(['synced'])
+    expect(hiddenKinds({ list: { synced: true, older: false } })).toEqual(['older'])
+    expect(hiddenKinds({ list: { synced: false, older: false } })).toEqual(['synced', 'older'])
+  })
+
+  it('lists both from a card made before the switches, and neither with no card up', () => {
+    expect(hiddenKinds({})).toEqual([])
+    // “Show my awards and totals” off: they keep their totals to themselves
+    expect(hiddenKinds(null)).toEqual(['synced', 'older'])
   })
 })
 

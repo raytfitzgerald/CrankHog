@@ -14,6 +14,7 @@ import { moodFromForm } from '@core/avatar/animate'
 import { type AvatarCard } from '@core/avatar/card'
 import { petCalled } from '@core/wardrobe'
 import { CURVE_DURATIONS, formWord, type ProfileCard } from '@core/community/profile-card'
+import { hiddenKinds } from '@core/community/rider-activities'
 import { METRIC_LABEL, coffeeOwed, currentDuel, duelOutcome, headToHead, hillBoard, type Duel, type DuelScore } from '@core/community/social'
 import { distanceUnit, displayElevation, elevationUnit, formatLongDistance, type UnitSystem } from '@core/units'
 import { WORDS_REFUSED } from '@cloud/community'
@@ -122,6 +123,7 @@ export function Profile({ userId, embedded = false, view, onView }: { userId: st
   const cardOn = useSettings((s) => s.community.awards)
   const pinned = useSettings((s) => s.community.pinned)
   const myStatus = useSettings((s) => s.community.status)
+  const activityList = useSettings((s) => s.community.activityList)
   const [friend, setFriend] = useState<RiderProfile | null | undefined>(undefined)
   // undefined while it's being worked out; null when there isn't one
   const [mineCard, setMineCard] = useState<ProfileCard | null | undefined>(undefined)
@@ -234,7 +236,8 @@ export function Profile({ userId, embedded = false, view, onView }: { userId: st
       <Header shown={shown} mine={mine} now={now} meId={p.userId} avatar={mine ? undefined : avatar} statuses={mine ? statuses : null} pinned={mine ? pinned : (card?.pinned ?? [])} />
       <ProfileTabs view={view} onView={onView} />
       {view === 'activities' ? (
-        <ActivitiesTab userId={shown.userId} mine={mine} name={shown.name} />
+        // what the rider keeps off it: your own as you set it now, a friend's from their card
+        <ActivitiesTab userId={shown.userId} mine={mine} name={shown.name} hide={hiddenKinds(mine ? (cardOn ? { list: activityList } : null) : card)} />
       ) : (
         <div className="space-y-4">
           {mine && !cardOn && (

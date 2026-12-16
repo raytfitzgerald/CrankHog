@@ -1,11 +1,10 @@
 // A rider's activities, as their profile's Activities tab lists them (as Strava's
-// profile does): every ride they've shared with its card (`activities`, the
-// feed's rows, never one that went up as its totals alone) and every Garmin run,
-// swim and the rest (`sport_shares`), newest first, a page at a time, by sport,
-// grouped by month. Friends already read all of these rows (the feed reads five
-// weeks of them); this pages back through the rest. Nothing here reaches
-// anything a friend couldn't read before.
-import { TOTALS_ONLY_KINDS, type FeedActivity } from './activity'
+// profile does): every ride they've shared (`activities`, the feed's rows, and
+// the ones that went up as totals only, as the rider allows: `hiddenKinds`) and
+// every Garmin run, swim and the rest (`sport_shares`), newest first, a page at a
+// time, by sport, grouped by month. Friends already read all of these rows (the
+// feed reads five weeks of them); this pages back through the rest.
+import { GARMIN_RIDE_PREFIX, OLDER_RIDE_KIND, SYNCED_RIDE_KIND, TOTALS_ONLY_KINDS, type FeedActivity } from './activity'
 import { GARMIN_KIND, type SportShare } from './garmin-share'
 import { garminCredit } from '../sport/garmin-activity'
 
@@ -15,12 +14,21 @@ export type ActivityFilter = (typeof ACTIVITY_FILTERS)[number]
 
 export type ActivitySport = Exclude<ActivityFilter, 'all'>
 
+/** The rides that go up as their totals only, which a rider may keep off their list: synced from elsewhere, and older. */
+export const TOTALS_KINDS = [SYNCED_RIDE_KIND, OLDER_RIDE_KIND] as const
+export type TotalsKind = (typeof TOTALS_KINDS)[number]
+
 /**
- * Ride kinds the list leaves out: a ride synced from elsewhere or older than the feed goes up as its totals only, for
- * the boards and crew hours, and riders were told it never goes in the feed; a list of them one by one, with their
- * days and times, would be more than that. The same rule for a friend's list and your own.
+ * Which totals-only rides a rider's list leaves out (December 2026, Ray: "put them in, let users opt out"): what they
+ * turned off in Settings → Community (`activityList`, on their profile card), and both while their card is down
+ * ("Show my awards and totals" off: they keep their totals to themselves). A card from before the switches lists both.
+ * Either way those rides still count on the boards and in crew hours.
  */
-export const UNLISTED_KINDS: readonly string[] = TOTALS_ONLY_KINDS
+export function hiddenKinds(card: { list?: { synced: boolean; older: boolean } } | null): TotalsKind[] {
+  if (!card) return [...TOTALS_KINDS]
+  const l = card.list ?? { synced: true, older: true }
+  return TOTALS_KINDS.filter((k) => (k === SYNCED_RIDE_KIND ? !l.synced : !l.older))
+}
 
 /** Where an activity's page is, when it has one a friend may open. */
 export type ActivityPage =
@@ -47,8 +55,10 @@ export interface RiderActivity {
   climbM: number | null
   /** A ride's average power, where the rider shares it. */
   avgPower: number | null
+  /** Only its totals went up (synced from elsewhere, or older than the feed): no page, no power, no kudos. */
+  totalsOnly: boolean
   page: ActivityPage | null
-  /** Kudos and comments on a ride; null on other sports, which have neither. */
+  /** Kudos and comments on a ride; null where there's no card to give them on (totals, other sports). */
   kudos: number | null
   comments: number | null
 }
@@ -75,17 +85,21 @@ export function garminTitle(name: string): { title: string; credit: string } {
 
 /** A ride's line. `mine`: the rider's own list, where their own rides open in History. */
 export function rideLine(a: FeedActivity, mine: boolean, social?: { kudos: number; comments: number }): RiderActivity {
+  const totalsOnly = TOTALS_ONLY_KINDS.includes(a.kind)
   const garmin = a.kind === GARMIN_KIND
-  const named = garmin ? garminTitle(a.name) : { title: a.name, credit: null }
-  const page: ActivityPage | null = garmin
-    ? a.hasStreams
-      ? { to: 'garmin', activityId: a.id, sport: false }
-      : null
-    : mine
-      ? { to: 'history', rideId: a.rideId }
-      : a.hasDetail
-        ? { to: 'ride', activityId: a.id }
+  // a Garmin ride's card, or its totals ("Ride · Garmin Edge 840", under its garmin-… id): credited either way
+  const named = garmin || a.rideId.startsWith(GARMIN_RIDE_PREFIX) ? garminTitle(a.name) : { title: a.name, credit: null }
+  const page: ActivityPage | null = totalsOnly
+    ? null
+    : garmin
+      ? a.hasStreams
+        ? { to: 'garmin', activityId: a.id, sport: false }
         : null
+      : mine
+        ? { to: 'history', rideId: a.rideId }
+        : a.hasDetail
+          ? { to: 'ride', activityId: a.id }
+          : null
   return {
     key: `ride:${a.id}`,
     userId: a.userId,
@@ -96,10 +110,11 @@ export function rideLine(a: FeedActivity, mine: boolean, social?: { kudos: numbe
     movingS: a.movingS,
     distanceM: a.distanceM,
     climbM: a.climbM,
-    avgPower: a.avgPower,
+    avgPower: totalsOnly ? null : a.avgPower,
+    totalsOnly,
     page,
-    kudos: social?.kudos ?? 0,
-    comments: social?.comments ?? 0,
+    kudos: totalsOnly ? null : (social?.kudos ?? 0),
+    comments: totalsOnly ? null : (social?.comments ?? 0),
   }
 }
 
@@ -117,6 +132,7 @@ export function sportLine(s: SportShare): RiderActivity {
     distanceM: s.distanceM,
     climbM: s.climbM,
     avgPower: null,
+    totalsOnly: false,
     page: s.hasPage ? { to: 'garmin', activityId: s.id, sport: true } : null,
     kudos: null,
     comments: null,

@@ -152,10 +152,20 @@ describe('a rider’s activities, for their profile', () => {
     expect(calls.kudos).toContainEqual(['in', ['activity_id', ['a2', 'a1']]])
   })
 
-  it('never lists a ride that went up as its totals alone', async () => {
-    const { api, calls } = recording({})
-    await api.riderActivities(friend, 'ride', 30)
-    expect(calls.activities).toContainEqual(['not', ['kind', 'in', '(synced,older)']])
+  it('leaves out only the totals the rider keeps off their list', async () => {
+    const all = recording({})
+    await all.api.riderActivities(friend, 'ride', 30)
+    expect(all.calls.activities?.some(([m]) => m === 'not')).toBe(false)
+    const some = recording({})
+    await some.api.riderActivities(friend, 'ride', 30, undefined, ['synced'])
+    expect(some.calls.activities).toContainEqual(['not', ['kind', 'in', '(synced)']])
+  })
+
+  it('lists totals with no page or kudos, and asks about kudos only on rides with a card', async () => {
+    const { api, calls } = recording({ activities: { data: [row('a2', '2026-12-09T08:00:00Z'), row('a1', '2026-12-01T08:00:00Z', { kind: 'synced', name: 'Gravel ride', ride_id: 'synced-1' })], error: null } })
+    const page = await api.riderActivities(friend, 'ride', 30)
+    expect(page.items[1]).toMatchObject({ name: 'Gravel ride', totalsOnly: true, page: null, kudos: null })
+    expect(calls.kudos).toContainEqual(['in', ['activity_id', ['a2']]])
   })
 
   it('reads only the table a sport is in, from the cursor on', async () => {
