@@ -11,9 +11,10 @@ export const GEAR_STEP = 1.1
 
 export const clampGear = (gear: number): number => Math.max(1, Math.min(GEAR_COUNT, Math.round(gear)))
 
-/** How much bigger than the bike's real gear this virtual one is (1 at NEUTRAL_GEAR). */
+/** How much bigger than the bike's real gear this virtual one is (1 at NEUTRAL_GEAR); a gear mid-shift is fractional. */
 export function gearRatio(gear: number): number {
-  return GEAR_STEP ** (clampGear(gear) - NEUTRAL_GEAR)
+  const g = Number.isFinite(gear) ? Math.max(1, Math.min(GEAR_COUNT, gear)) : NEUTRAL_GEAR
+  return GEAR_STEP ** (g - NEUTRAL_GEAR)
 }
 
 const G = 9.80665

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_CONTROLLER_SETTINGS, decide, initialControllerState, setDesired, type ControllerSettings, type Desired } from './trainer-controller'
+import { DEFAULT_CONTROLLER_SETTINGS, decide, initialControllerState, setDesired, setOverlay, TrainerController, type ControllerSettings, type Desired } from './trainer-controller'
 import { clampGear, GEAR_COUNT, GEAR_STEP, gearedGrade, gearRatio, NEUTRAL_GEAR } from './gears'
 
 const sim = { crr: 0.0033, cwKgPerM: 0.51 }
@@ -72,5 +72,37 @@ describe('the controller in a virtual gear', () => {
 
   it('leaves ERG alone', () => {
     expect(run({ mode: 'erg', watts: 200 }, GEAR_COUNT)).toMatchObject({ kind: 'erg' })
+  })
+})
+
+describe('a gear and a dare', () => {
+  it('gears only the ride’s own grade, the dare’s extra on top as it is', () => {
+    const gear = NEUTRAL_GEAR + 6
+    const settings: ControllerSettings = { ...DEFAULT_CONTROLLER_SETTINGS, gear }
+    const plain = setDesired(initialControllerState(), { mode: 'sim', gradePct: 2 })
+    const dared = setOverlay(plain, { until: 60_000, ergScale: 1, ergFloorW: 0, gradeAdd: 10, gradeFloor: -100, levelScale: 1, levelAdd: 0 })
+    const input = { now: 10_000, cadence: 90, power: 200, hr: null, paused: false, speedMps: 8 }
+    const a = decide(plain, input, { settings }).state.effective
+    const b = decide(dared, input, { settings }).state.effective
+    expect(a.kind === 'sim' && b.kind === 'sim' && b.gradePct - a.gradePct).toBeCloseTo(10, 1)
+  })
+})
+
+describe('a shift', () => {
+  it('eases in over about a second', () => {
+    const c = new TrainerController()
+    c.setDesired({ mode: 'sim', gradePct: 0 })
+    const tick = (now: number) => {
+      c.tick({ now, cadence: 90, power: 200, hr: null, paused: false, speedMps: 0 })
+      const e = c.snapshot.effective
+      return e.kind === 'sim' ? e.gradePct : NaN
+    }
+    expect(tick(0)).toBe(0)
+    c.updateSettings({ gear: NEUTRAL_GEAR + 1 })
+    const target = gearedGrade(0, gearRatio(NEUTRAL_GEAR + 1), sim, 0, 83.5)
+    const half = tick(500)
+    expect(half).toBeGreaterThan(0)
+    expect(half).toBeLessThan(target)
+    expect(tick(1000)).toBeCloseTo(target, 2)
   })
 })

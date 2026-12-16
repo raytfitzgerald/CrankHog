@@ -130,6 +130,10 @@ export const SIM_MASS_KG = 83.5
 
 /** How long a virtual gear's speed is averaged over, s. */
 const GEAR_SPEED_S = 4
+/** A shift eases in over this long, ms (Zwift's take about a second). */
+export const GEAR_SHIFT_MS = 1000
+/** Up to this many gears clicked at once still ease in over GEAR_SHIFT_MS; more take a little longer. */
+const GEARS_EASED_AT_ONCE = 3
 
 /** What an overlay makes of a Level the ride wants, % of range, eased in. */
 function overlaidLevel(pct: number, o: TrainerOverlay, now: number): number {
@@ -389,15 +393,25 @@ function computeEffective(s: ControllerState, input: ControllerInputs, ctx: Deci
 
   if (d.mode === 'resistance') {
     s.guard = input.paused ? 'paused' : 'none'
-    // a virtual gear scales the brake as a real one scales the load at the pedals
-    return { kind: 'resistance', pct: clamp(round(d.pct * gearRatio(settings.gear ?? NEUTRAL_GEAR), 1), 0, 100) }
+    // a virtual gear scales the ride's own Level as a real one scales the load at the pedals; a dare's change, or a
+    // hand-off to Level, goes on top as it is
+    const own = s.desired.mode === 'resistance' ? s.desired.pct : null
+    const ratio = gearRatio(settings.gear ?? NEUTRAL_GEAR)
+    const pct = own === null || ratio === 1 ? d.pct : own * ratio + (d.pct - own)
+    return { kind: 'resistance', pct: clamp(round(pct, 1), 0, 100) }
   }
 
   if (d.mode === 'sim') {
     s.guard = 'none'
     const felt = scaleGrade(d.gradePct, settings.slope)
+    // a virtual gear works on the ride's own grade only: a dare's extra (held to OVERLAY_GRADE_JUMP and eased in) goes
+    // on top as it is, so a gear never steepens a dare past its cap; a hand-off from ERG isn't geared at all
+    const own = s.desired.mode === 'sim' ? scaleGrade(s.desired.gradePct, settings.slope) : null
     const ratio = gearRatio(settings.gear ?? NEUTRAL_GEAR)
-    const geared = ratio === 1 ? felt : clamp(gearedGrade(felt, ratio, settings.sim, input.gearSpeedMps ?? input.speedMps, SIM_MASS_KG), -GEARED_GRADE_LIMIT, GEARED_GRADE_LIMIT)
+    const geared =
+      own === null || ratio === 1
+        ? felt
+        : clamp(gearedGrade(own, ratio, settings.sim, input.gearSpeedMps ?? input.speedMps, SIM_MASS_KG), -GEARED_GRADE_LIMIT, GEARED_GRADE_LIMIT) + (felt - own)
     return {
       kind: 'sim',
       gradePct: round(geared, 2),
@@ -565,6 +579,9 @@ export class TrainerController {
   /** The speed for a virtual gear's air term: an average over about GEAR_SPEED_S. */
   private gearSpeed: number | null = null
   private gearSpeedAt: number | null = null
+  /** The gear as eased so far (fractional mid-shift), and when. */
+  private gearNow: number | null = null
+  private gearAt: number | null = null
 
   constructor(private settings: ControllerSettings = DEFAULT_CONTROLLER_SETTINGS) {}
 
@@ -641,12 +658,13 @@ export class TrainerController {
 
   tick(input: ControllerInputs): void {
     this.smoothSpeed(input)
+    const gear = this.easeGear(input.now)
     input = { ...input, gearSpeedMps: this.gearSpeed }
     this.lastNow = input.now
     this.lastSpeed = input.speedMps ?? null
     this.lastPower = input.power
     const prevGuard = this.state.guard
-    const { state, command } = decide(this.state, input, { settings: this.settings, powerRange: this.sink?.powerRange })
+    const { state, command } = decide(this.state, input, { settings: { ...this.settings, gear }, powerRange: this.sink?.powerRange })
     this.state = state
     if (state.guard !== prevGuard) this.emit({ type: 'guard', guard: state.guard })
     if (!command || !this.sink || this.inFlight) return
@@ -663,6 +681,20 @@ export class TrainerController {
         this.emit({ type: 'sent', command, result })
         if (result === 'not-permitted') this.emit({ type: 'control-lost' })
       })
+  }
+
+  /**
+   * The gear the trainer gets now: a shift eases in over GEAR_SHIFT_MS, a gear a second at least, as a real shift
+   * takes a moment (and the knees get no step). Several clicks at once ease in together, never faster than one at a time.
+   */
+  private easeGear(now: number): number {
+    const target = this.settings.gear
+    const dt = this.gearAt === null ? 0 : Math.max(0, now - this.gearAt)
+    this.gearAt = now
+    if (this.gearNow === null) this.gearNow = target
+    const step = (dt / GEAR_SHIFT_MS) * Math.max(1, Math.abs(target - this.gearNow) / GEARS_EASED_AT_ONCE)
+    this.gearNow = Math.abs(target - this.gearNow) <= step ? target : this.gearNow + Math.sign(target - this.gearNow) * step
+    return this.gearNow
   }
 
   private smoothSpeed(input: ControllerInputs): void {

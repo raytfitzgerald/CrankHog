@@ -221,7 +221,7 @@ function ShifterTest() {
 function DeviceCard({ role, device, compact }: { role: DeviceRole; device?: ManagedDevice; compact?: boolean }) {
   const rt = getRuntime()
   const connecting = useDevices((s) => s.connecting.includes(role))
-  const remembered = useSettings((s) => s.rememberedDevices.find((d) => d.role === role))
+  const remembered = useSettings((s) => (role === 'shifter' ? s.rememberedShifter : s.rememberedDevices.find((d) => d.role === role)))
   const Icon = ROLE_ICON[role]
   const state = device?.state ?? (connecting ? 'connecting' : 'none')
   const [error, setError] = useState<string | null>(null)
