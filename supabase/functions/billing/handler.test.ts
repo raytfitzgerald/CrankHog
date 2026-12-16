@@ -4,7 +4,8 @@ import { handle, signedByPaddle, userSig, type Db, type Deps, type Paddle } from
 
 const RIDER = '0b9f1c52-6a3e-4c1f-9d2a-1f6e8a7b9c01'
 const SECRET = 'pdl_ntfset_secret_for_tests'
-const paddle: Paddle = { apiKey: 'pdl_sdbx_apikey_test', webhookSecret: SECRET, priceId: 'pri_monthly', sandbox: true }
+const SIGNING = 'crankhog-own-signing-secret-for-tests-0123456789'
+const paddle: Paddle = { apiKey: 'pdl_sdbx_apikey_test', webhookSecret: SECRET, signingSecret: SIGNING, priceId: 'pri_monthly', sandbox: true }
 const NOW = Date.UTC(2026, 11, 16, 12, 0, 0)
 
 interface Plan {
@@ -32,12 +33,12 @@ function fakeDb(opts: { plan?: Plan; owner?: string | null; fail?: string; kept?
   return { db, calls }
 }
 
-function fakePaddle(reply: (url: string, body: Record<string, unknown>) => unknown, status = 200) {
+function fakePaddle(reply: (url: string, body: Record<string, unknown>) => unknown, status: number | ((url: string) => number) = 200) {
   const calls: { url: string; body: Record<string, unknown>; auth: string | null }[] = []
   const fetchImpl = (async (url: string, init: RequestInit = {}) => {
-    const body = JSON.parse(String(init.body)) as Record<string, unknown>
+    const body = init.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : {}
     calls.push({ url, body, auth: new Headers(init.headers).get('authorization') })
-    return new Response(JSON.stringify(reply(url, body)), { status, headers: { 'content-type': 'application/json' } })
+    return new Response(JSON.stringify(reply(url, body)), { status: typeof status === 'function' ? status(url) : status, headers: { 'content-type': 'application/json' } })
   }) as unknown as typeof fetch
   return { calls, fetchImpl }
 }
@@ -46,7 +47,7 @@ const deps = (db: Db | null, over: Partial<Deps> = {}): Deps => ({ db, paddle, n
 const op = (body: unknown, jwt = 'jwt-ray') => new Request('https://fn.test/functions/v1/billing', { method: 'POST', body: JSON.stringify(body), headers: { authorization: `Bearer ${jwt}`, 'content-type': 'application/json' } })
 
 const sign = (body: string, ts = Math.floor(NOW / 1000), secret = SECRET) => `ts=${ts};h1=${createHmac('sha256', secret).update(`${ts}:${body}`).digest('hex')}`
-const SIG = await userSig(SECRET, RIDER)
+const SIG = await userSig(SIGNING, RIDER)
 const event = (over: Record<string, unknown> = {}, data: Record<string, unknown> = {}) =>
   JSON.stringify({
     event_id: 'evt_01',
@@ -113,11 +114,22 @@ describe('billing: checkout', () => {
 })
 
 describe('billing: ending it with the account', () => {
-  it('cancels the rider’s subscription at once when they delete their account', async () => {
-    const p = fakePaddle(() => ({ data: { id: 'sub_01', status: 'canceled' } }))
+  it('cancels every live subscription the rider has at once when they delete their account', async () => {
+    const p = fakePaddle((url) => (url.includes('?customer_id=') ? { data: [{ id: 'sub_01' }, { id: 'sub_02' }] } : { data: { status: 'canceled' } }))
+    const res = await handle(op({ op: 'cancel' }), deps(fakeDb({ plan: { active: true, status: 'active', customer_id: 'ctm_01', subscription_id: 'sub_01' } as Plan }).db, { fetch: p.fetchImpl }))
+    expect(res.status).toBe(200)
+    expect(p.calls.map((c) => c.url)).toEqual([
+      'https://sandbox-api.paddle.com/subscriptions?customer_id=ctm_01&status=active,past_due,paused,trialing',
+      'https://sandbox-api.paddle.com/subscriptions/sub_01/cancel',
+      'https://sandbox-api.paddle.com/subscriptions/sub_02/cancel',
+    ])
+    expect(p.calls[1]!.body).toEqual({ effective_from: 'immediately' })
+  })
+
+  it('takes a subscription Paddle says it can’t cancel (cancelled already) as cancelled', async () => {
+    const p = fakePaddle(() => ({ error: { code: 'subscription_locked_canceled' } }), (url) => (url.includes('?customer_id=') ? 200 : 400))
     const res = await handle(op({ op: 'cancel' }), deps(fakeDb({ plan: { active: true, status: 'active', subscription_id: 'sub_01' } as Plan }).db, { fetch: p.fetchImpl }))
     expect(res.status).toBe(200)
-    expect(p.calls).toEqual([{ url: 'https://sandbox-api.paddle.com/subscriptions/sub_01/cancel', body: { effective_from: 'immediately' }, auth: 'Bearer pdl_sdbx_apikey_test' }])
   })
 
   it('has nothing to cancel without a subscription', async () => {
@@ -196,11 +208,23 @@ describe('billing: Paddle’s events', () => {
     expect(wrong.calls.map((c) => c.fn)).toEqual(['ai_plan_owner'])
   })
 
-  it('cancels the subscription of a rider who has since deleted their account', async () => {
+  it('cancels the subscription of a rider who has since deleted their account, and is done when Paddle says it’s cancelled already', async () => {
     const p = fakePaddle(() => ({ data: { id: 'sub_01', status: 'canceled' } }))
     const res = await handle(hook(event({ event_type: 'subscription.updated', event_id: 'evt_11' })), deps(fakeDb({ kept: 'no-user' }).db, { fetch: p.fetchImpl }))
     expect(res.status).toBe(200)
     expect(p.calls.map((c) => c.url)).toEqual(['https://sandbox-api.paddle.com/subscriptions/sub_01/cancel'])
+    const done = fakePaddle(() => ({ error: {} }), 400)
+    expect((await handle(hook(event({ event_type: 'subscription.updated', event_id: 'evt_12' })), deps(fakeDb({ kept: 'no-user' }).db, { fetch: done.fetchImpl }))).status).toBe(200)
+    // Paddle down: tried again later
+    const down = fakePaddle(() => ({ error: {} }), 503)
+    expect((await handle(hook(event({ event_type: 'subscription.updated', event_id: 'evt_13' })), deps(fakeDb({ kept: 'no-user' }).db, { fetch: down.fetchImpl }))).status).toBe(500)
+  })
+
+  it('never takes a rider signed with Paddle’s webhook secret instead of this server’s own', async () => {
+    const db = fakeDb({ owner: null })
+    const body = event({ event_id: 'evt_14' }, { custom_data: { user_id: RIDER, sig: await userSig(SECRET, RIDER) } })
+    await handle(hook(body), deps(db.db))
+    expect(db.calls.map((c) => c.fn)).toEqual(['ai_plan_owner'])
   })
 
   it('lets other events by, and refuses a subscription event it can’t read', async () => {

@@ -450,20 +450,24 @@ async function call(rider: Rider, body: Record<string, unknown>, clientGone: Abo
   if (p === 'ollama') return json(409, { message: 'Ollama runs only on your Mac. Pick another provider in Settings → AI to use AI here.', code: 'not-configured' })
   // the rider allowed their data to go to one provider: if the account now names another (changed on the Mac), nothing goes
   if (p !== req.provider) return json(409, { message: 'Your AI provider changed. Ask again.', code: 'provider-changed', provider: p })
-  let target: Target
-  if (p === 'crankhog') {
-    const t = await hostedTarget(rider, req, deps)
-    if (t instanceof Response) return t
-    target = t
-  } else {
+  // everything that can refuse the call is checked before anything is held on a rider's month for it
+  let own: { key: string; model: string } | null = null
+  if (p !== 'crankhog') {
     const key = s.keys[p]
     if (!key) return json(409, { message: `Add your ${SETTINGS_NAME[p]} API key in Settings → AI`, code: 'not-configured' })
     const model = modelFor(s.config, p)
     if (!model) return json(409, { message: `Choose a ${SETTINGS_NAME[p]} model in Settings → AI`, code: 'not-configured' })
-    target = { provider: p, key, model, hosted: null }
+    own = { key, model }
   }
-  const to = target.provider
+  // CrankHog's own AI is Claude
+  const to: KeyedProvider = p === 'crankhog' ? 'anthropic' : p
   if (req.format && !req.format[to === 'anthropic' ? 'anthropic' : 'openai']) return json(400, { message: 'Bad request' })
+  let plan: HostedRow | null = null
+  if (p === 'crankhog') {
+    const checked = await hostedCheck(rider, req, deps)
+    if (checked instanceof Response) return checked
+    plan = checked
+  }
   // the page gave up while this was checked: nothing counted, nothing sent
   if (clientGone.aborted) return json(400, { message: 'Cancelled', code: 'cancelled' })
   const cap = deps.dailyCalls ?? DAILY_CALLS
@@ -475,24 +479,36 @@ async function call(rider: Rider, body: Record<string, unknown>, clientGone: Abo
     return json(503, { message: 'CrankHog’s server couldn’t check today’s AI allowance. Try again in a minute.' })
   }
   if (typeof counted !== 'number') return json(429, { message: `That’s today’s ${cap} AI requests through your CrankHog account. More from midnight UTC.`, code: 'budget' })
+  // last, the hold: from here every way out settles it (in the stream's finally, below)
+  let target: Target
+  if (plan) {
+    const t = await hostedHold(rider, req, plan, deps)
+    if (t instanceof Response) return t
+    target = t
+  } else {
+    target = { provider: to, key: own!.key, model: own!.model, hosted: null }
+  }
 
   const maxMs = deps.maxCallMs ?? MAX_CALL_MS
+  const now = deps.now ?? Date.now
   return events(deps.pingMs ?? PING_MS, clientGone, deps.waitUntil, async (send, gone) => {
     const ctl = new AbortController()
     const stop = () => ctl.abort()
-    gone.addEventListener('abort', stop)
-    // gone before the listener was there: the provider is never asked
-    if (gone.aborted) return
     let timedOut = false
-    // what's left of the call's time, counted from the request's arrival, so the worker's own limit never cuts in first
-    const left = Math.max(0, Math.min(req.timeoutMs, maxMs) - ((deps.now ?? Date.now)() - arrived))
-    const timer = setTimeout(() => {
-      timedOut = true
-      ctl.abort()
-    }, left)
+    let timer: ReturnType<typeof setTimeout> | undefined
     // what the provider said it used, as it says it: a call on CrankHog's key is paid for even if it fails part way
-    const seen: Seen = { usage: {}, model: target.model, chars: 0, started: false, done: false }
+    const seen: Seen = { usage: {}, model: target.model, chars: 0, started: false, done: false, inputKnown: false }
+    const asked = now()
     try {
+      gone.addEventListener('abort', stop)
+      // gone before the listener was there: the provider is never asked (and a hold settles at nothing)
+      if (gone.aborted) return
+      // what's left of the call's time, counted from the request's arrival, so the worker's own limit never cuts in first
+      const left = Math.max(0, Math.min(req.timeoutMs, maxMs) - (now() - arrived))
+      timer = setTimeout(() => {
+        timedOut = true
+        ctl.abort()
+      }, left)
       const out = await callProvider({ req, provider: to, key: target.key, model: target.model, signal: ctl.signal, onDelta: req.stream ? (t) => send('delta', { t }) : null, deps, seen })
       send('end', out)
     } catch (e) {
@@ -508,12 +524,10 @@ async function call(rider: Rider, body: Record<string, unknown>, clientGone: Abo
         send('error', { message: said.message, code: said.code })
       }
     } finally {
-      clearTimeout(timer)
+      if (timer) clearTimeout(timer)
       gone.removeEventListener('abort', stop)
-      // the hold swapped for what it cost: what Claude reported once it finished; nothing when it never started (refused
-      // before it answered); otherwise (cut off, its usage never told) the hold as it was, the most it could have cost
       if (target.hosted) {
-        const cost = seen.done ? costMicro(seen) : !seen.started && !ctl.signal.aborted ? 0 : target.hosted.hold.micro
+        const cost = settledCost(seen, { hold: target.hosted.hold.micro, maxTokens: req.maxTokens, stopped: gone.aborted && !timedOut, aborted: ctl.signal.aborted, seconds: (now() - asked) / 1000 })
         await db.rpc('ai_hosted_settle', { p_hold: target.hosted.hold.id, p_micro: cost, p_small: target.hosted.small }).catch(() => undefined)
       }
     }
@@ -558,6 +572,8 @@ export interface Seen {
   chars: number
   /** Claude took it (answered 200 and began): from here it's billed. */
   started: boolean
+  /** Claude said what the prompt came to (message_start), exactly. */
+  inputKnown: boolean
   /** Claude said what it used in all (message_delta's usage), so the cost is known, not guessed. */
   done: boolean
   /** Each attempt Claude made, when a refusal sent it to a fallback model: each billed at its own model's prices. */
@@ -733,23 +749,46 @@ export function costMicro(seen: Seen): number {
 
 /**
  * The most a call may cost, held before it goes: its whole prompt as if written to the cache (the dearest way to send
- * it), at a token per 3 characters, and every output token it may use, thinking included.
+ * it), a token for every byte of it (never fewer bytes than tokens, whatever the text), Haiku's rate for a long prompt,
+ * and every output token it may use, thinking included; twice that where a refusal's fallback may bill a second attempt.
  */
-export function estimateMicro(model: string, chars: number, maxTokens: number): number {
-  const tokens = Math.ceil(chars / 3)
-  return Math.ceil(usageCost(model, { cacheWriteTokens: tokens }, maxTokens))
+export function estimateMicro(model: string, bytes: number, maxTokens: number): number {
+  const once = usageCost(model, { cacheWriteTokens: bytes }, maxTokens)
+  return Math.ceil(hasServerFallback(model) ? 2 * once : once)
+}
+
+/** Output a stopped call may have written in the time it ran: generous, so a Stop never costs CrankHog. */
+export const TOKENS_PER_SECOND = 150
+
+/**
+ * What a call on CrankHog's key is settled at:
+ *   finished           what Claude reported (every attempt of a fallback too)
+ *   never answered     nothing (refused before it began, or never asked), unless it was cut off waiting: then the hold
+ *   stopped by the rider, the prompt known   the prompt as Claude said, and output for the time it ran
+ *   otherwise cut off  the most it could have cost: the hold, or the prompt as Claude said with all its output if more
+ */
+export function settledCost(seen: Seen, c: { hold: number; maxTokens: number; stopped: boolean; aborted: boolean; seconds: number }): number {
+  if (seen.done) return costMicro(seen)
+  if (!seen.started) return c.aborted ? c.hold : 0
+  if (!seen.inputKnown) return c.hold
+  const prompt = { inputTokens: seen.usage.inputTokens, cacheReadTokens: seen.usage.cacheReadTokens, cacheWriteTokens: seen.usage.cacheWriteTokens }
+  if (c.stopped) return Math.ceil(usageCost(seen.model, prompt, Math.min(c.maxTokens, Math.ceil(Math.max(0, c.seconds) * TOKENS_PER_SECOND))))
+  return Math.max(c.hold, Math.ceil(usageCost(seen.model, prompt, c.maxTokens)))
 }
 
 /** Calls on CrankHog's key a rider may have under way at once. */
 export const HOSTED_IN_FLIGHT = 2
-/** The most a call on CrankHog's key may send, in characters (about 80,000 tokens): far past any purpose's, far below MAX_BODY. */
-export const MAX_HOSTED_INPUT = 250_000
+/** The most a call on CrankHog's key may send, in bytes: far past any purpose's (the chat's context is 60,000 characters), far below MAX_BODY. */
+export const MAX_HOSTED_INPUT = 300_000
+/** What a past-due rider may spend in a billing period while Paddle tries the card again (the small model only). */
+export const HOSTED_GRACE_MICRO = 250_000
 
 export const NO_PLAN = 'CrankHog isn’t running AI for this account. See Settings → AI.'
 const HOSTED_DOWN = 'CrankHog’s AI couldn’t answer just now. Try again in a little while.'
 const HOSTED_OFF = 'CrankHog doesn’t run AI on this server. Pick a provider in Settings → AI.'
 const HOSTED_BUSY = 'CrankHog’s AI is already answering two things for you. Ask again once one’s done.'
 const HOSTED_TOO_BIG = 'That’s more than CrankHog’s AI takes in one go. Ask something shorter.'
+const PAYMENT_DUE = 'The last payment didn’t go through. AI is back once it does.'
 /** The month's AI used up, and when the next month starts, when that's known. */
 export const monthUsed = (periodEnd: string | null): string => {
   const at = periodEnd ? new Date(periodEnd) : null
@@ -793,37 +832,45 @@ function hostedStatus(h: HostedRow, hosted: Hosted): HostedStatus {
   }
 }
 
-/** What a call sends, in characters: its prompt, context, messages, tools and answer's schema. */
-function inputChars(req: CallRequest): number {
-  return req.system.length + (req.context?.length ?? 0) + req.messages.reduce((n, m) => n + m.content.length, 0) + (req.tools.length ? JSON.stringify(req.tools).length : 0) + (req.format ? JSON.stringify(req.format).length : 0)
+const utf8 = new TextEncoder()
+/** What a call sends, in UTF-8 bytes: its prompt, context, messages, tools and answer's schema. */
+export function inputBytes(req: CallRequest): number {
+  const n = (t: string) => utf8.encode(t).byteLength
+  return n(req.system) + (req.context ? n(req.context) : 0) + req.messages.reduce((t, m) => t + n(m.content), 0) + (req.tools.length ? n(JSON.stringify(req.tools)) : 0) + (req.format ? n(JSON.stringify(req.format)) : 0)
 }
 
-/**
- * Where a `crankhog` call goes, or why it can't. The model is picked by purpose and the month's spend, and the most
- * the call may cost is held on the rider's month before it goes (ai_hosted_reserve): calls at once can't run past the
- * ceiling, nor more than HOSTED_IN_FLIGHT at a time. Under the allowance a call too dear for what's left goes to the
- * small model instead.
- */
-async function hostedTarget(rider: Rider, req: CallRequest, deps: Deps): Promise<Target | Response> {
-  const hosted = deps.hosted
-  const db = deps.db!
-  if (!hosted) return json(409, { message: HOSTED_OFF, code: 'not-configured' })
-  const chars = inputChars(req)
-  if (chars > MAX_HOSTED_INPUT) return json(413, { message: HOSTED_TOO_BIG, code: 'budget' })
+/** Whether a `crankhog` call may go at all (a plan, a call small enough), or why not: nothing held yet. */
+async function hostedCheck(rider: Rider, req: CallRequest, deps: Deps): Promise<HostedRow | Response> {
+  if (!deps.hosted) return json(409, { message: HOSTED_OFF, code: 'not-configured' })
+  if (inputBytes(req) > MAX_HOSTED_INPUT) return json(413, { message: HOSTED_TOO_BIG, code: 'budget' })
   let h: HostedRow
   try {
-    h = await hostedState(rider.user, db)
+    h = await hostedState(rider.user, deps.db!)
   } catch {
     return json(503, { message: 'CrankHog’s server couldn’t check your AI just now. Try again in a minute.' })
   }
   if (!h.active || !h.periodStart) return json(409, { message: NO_PLAN, code: 'not-configured' })
+  return h
+}
+
+/**
+ * Where a `crankhog` call goes, with the most it may cost held on the rider's month (ai_hosted_reserve), or why it
+ * can't: calls at once can't run past the ceiling, nor more than HOSTED_IN_FLIGHT at a time. The model is picked by
+ * purpose and the month's spend; under the allowance a call too dear for what's left goes to the small model instead.
+ * Past due, the small model only, up to HOSTED_GRACE_MICRO.
+ */
+async function hostedHold(rider: Rider, req: CallRequest, h: HostedRow, deps: Deps): Promise<Target | Response> {
+  const hosted = deps.hosted!
+  const db = deps.db!
+  const bytes = inputBytes(req)
   const small = h.smallOnly || h.micro >= hosted.allowanceMicro
+  const ceiling = h.smallOnly ? Math.min(hosted.ceilingMicro, HOSTED_GRACE_MICRO) : hosted.ceilingMicro
   const models = small ? [HOSTED_SMALL] : [...new Set([HOSTED_MODEL[req.purpose], HOSTED_SMALL])]
   for (const model of models) {
-    const micro = estimateMicro(model, chars, req.maxTokens)
+    const micro = estimateMicro(model, bytes, req.maxTokens)
     let r: Record<string, unknown> | null
     try {
-      const rows = await db.rpc<unknown>('ai_hosted_reserve', { p_user: rider.user, p_period_start: h.periodStart, p_micro: micro, p_ceiling: hosted.ceilingMicro, p_max_holds: HOSTED_IN_FLIGHT })
+      const rows = await db.rpc<unknown>('ai_hosted_reserve', { p_user: rider.user, p_period_start: h.periodStart, p_micro: micro, p_ceiling: ceiling, p_max_holds: HOSTED_IN_FLIGHT })
       r = Array.isArray(rows) && isPlain(rows[0]) ? rows[0] : null
     } catch {
       return json(503, { message: 'CrankHog’s server couldn’t check your AI just now. Try again in a minute.' })
@@ -831,7 +878,7 @@ async function hostedTarget(rider: Rider, req: CallRequest, deps: Deps): Promise
     if (r?.reason === 'busy') return json(429, { message: HOSTED_BUSY, code: 'budget' })
     if (r?.reason === 'ok' && typeof r.hold === 'string') return { provider: 'anthropic', key: hosted.key, model, hosted: { small: model === HOSTED_SMALL && small, hold: { id: r.hold, micro } } }
   }
-  return json(429, { message: monthUsed(h.periodEnd), code: 'budget' })
+  return json(429, { message: h.smallOnly ? PAYMENT_DUE : monthUsed(h.periodEnd), code: 'budget' })
 }
 
 // Anthropic: the Messages API, as src/main/ai/providers/anthropic.ts sends it through the SDK ---------------------
@@ -893,6 +940,7 @@ async function anthropic(c: CallCtx, maxTokens: number): Promise<CallResult> {
       if (typeof u.input_tokens === 'number') usage.inputTokens = u.input_tokens
       if (typeof u.cache_read_input_tokens === 'number') usage.cacheReadTokens = u.cache_read_input_tokens
       if (typeof u.cache_creation_input_tokens === 'number') usage.cacheWriteTokens = u.cache_creation_input_tokens
+      if (c.seen) c.seen.inputKnown = true
     } else if (d.type === 'content_block_start' && typeof d.index === 'number' && isPlain(d.content_block)) {
       const b = d.content_block
       blocks[d.index] = { type: String(b.type), text: typeof b.text === 'string' ? b.text : '', json: '', ...(typeof b.name === 'string' ? { name: b.name } : {}), ...(b.input !== undefined ? { input: b.input } : {}) }

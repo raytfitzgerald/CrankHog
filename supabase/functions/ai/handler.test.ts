@@ -3,7 +3,7 @@ import { PURPOSE_SYSTEM } from '../../../src/core/ai/purposes'
 import { PURPOSE_DEFAULTS } from '../../../src/core/ai/types'
 import { DEFAULT_MODEL as MAC_DEFAULT_MODEL, outputLimitIn as macOutputLimitIn } from '../../../src/main/ai/provider'
 import { GROK, OPENAI } from '../../../src/main/ai/providers/openai'
-import { CHAT_MODEL, DEFAULT_MODEL, HOSTED_IN_FLIGHT, HOSTED_MAIN, HOSTED_MODEL, HOSTED_SMALL, MAX_HOSTED_INPUT, MAX_OUTPUT_TOKENS, MAX_SYSTEM, NO_PLAN, PURPOSES, PURPOSE_MAX_TOKENS, costMicro, estimateMicro, handle, monthUsed, outputLimitIn, readCall, type Db, type Deps, type Hosted, type ProviderUrls } from './handler'
+import { CHAT_MODEL, DEFAULT_MODEL, HOSTED_GRACE_MICRO, HOSTED_IN_FLIGHT, HOSTED_MAIN, HOSTED_MODEL, HOSTED_SMALL, MAX_HOSTED_INPUT, MAX_OUTPUT_TOKENS, MAX_SYSTEM, NO_PLAN, PURPOSES, PURPOSE_MAX_TOKENS, TOKENS_PER_SECOND, costMicro, estimateMicro, handle, inputBytes, monthUsed, outputLimitIn, readCall, settledCost, type CallRequest, type Db, type Deps, type Hosted, type ProviderUrls } from './handler'
 
 const urls: ProviderUrls = { anthropic: 'https://anthropic.test/v1', openai: 'https://openai.test/v1', grok: 'https://xai.test/v1' }
 const KEY = 'sk-ant-the-riders-key-1234'
@@ -654,8 +654,7 @@ describe('ai: set up for you, on CrankHog’s own key', () => {
   }
   const hostedCall = (over: Record<string, unknown> = {}) => chatCall({ provider: 'crankhog', ...over })
   const sentBody = (p: { calls: Call[] }, i = 0) => JSON.parse(String(p.calls[i]!.init.body)) as Record<string, unknown>
-  const chars = (call: Record<string, unknown>) =>
-    String(call.system).length + (call.context ? String(call.context).length : 0) + (call.messages as { content: string }[]).reduce((n, m) => n + m.content.length, 0) + JSON.stringify(call.tools ?? []).length * (Array.isArray(call.tools) && call.tools.length ? 1 : 0)
+  const chars = (call: Record<string, unknown>) => inputBytes(readCall(call) as CallRequest)
 
   it('says what the rider’s plan is and how much of the month’s AI is used', async () => {
     const { db } = hostedRider({ active: true }, 1_375_000)
@@ -798,7 +797,7 @@ describe('ai: set up for you, on CrankHog’s own key', () => {
   it('refuses a call too big for CrankHog’s AI, holding and sending nothing', async () => {
     const { db, reserved } = hostedRider({ active: true })
     const p = fakeProvider(() => claude(['no']))
-    const res = await handle(post(hostedCall({ context: 'x'.repeat(50_000), messages: Array.from({ length: 5 }, () => ({ role: 'user', content: 'y'.repeat(45_000) })) })), deps(db, { hosted, fetch: p.fetchImpl }))
+    const res = await handle(post(hostedCall({ context: 'x'.repeat(50_000), messages: Array.from({ length: 5 }, () => ({ role: 'user', content: 'y'.repeat(55_000) })) })), deps(db, { hosted, fetch: p.fetchImpl }))
     expect(res.status).toBe(413)
     expect(reserved).toEqual([])
     expect(p.calls).toEqual([])
@@ -823,7 +822,7 @@ describe('ai: set up for you, on CrankHog’s own key', () => {
   })
 
   it('costs every model it may meet, a long Haiku prompt at its higher rate, an unknown model as the dearest, and each attempt of a fallback', () => {
-    const base = { chars: 0, started: true, done: true }
+    const base = { chars: 0, started: true, done: true, inputKnown: true }
     expect(costMicro({ ...base, model: 'claude-haiku-5-5', usage: { inputTokens: 1000, outputTokens: 100 } })).toBe(150)
     expect(costMicro({ ...base, model: 'claude-haiku-5-5', usage: { inputTokens: 100_000, cacheReadTokens: 10, outputTokens: 0 } })).toBe(Math.ceil(5 * (100_000 * 0.1 + 10 * 0.01)))
     expect(costMicro({ ...base, model: 'claude-sonnet-5-5', usage: { cacheWriteTokens: 1000 } })).toBe(2500)
@@ -832,6 +831,104 @@ describe('ai: set up for you, on CrankHog’s own key', () => {
     expect(
       costMicro({ ...base, model: 'claude-opus-5-5', usage: { inputTokens: 100, outputTokens: 10 }, iterations: [{ model: 'claude-sonnet-5-5', usage: { inputTokens: 100, outputTokens: 5 } }, { model: 'claude-opus-5-5', usage: { inputTokens: 100, outputTokens: 10 } }] }),
     ).toBe(100 * 2 + 5 * 10 + 100 * 4 + 10 * 20)
-    expect(estimateMicro(HOSTED_MAIN, 3000, 1000)).toBe(1000 * 2.5 + 1000 * 10)
+    // a token for every byte of prompt, written to the cache; Sonnet's twice over, as a refusal's fallback may bill again
+    expect(estimateMicro(HOSTED_MAIN, 1000, 1000)).toBe(2 * (1000 * 2.5 + 1000 * 10))
+    expect(estimateMicro(HOSTED_SMALL, 1000, 1000)).toBe(1000 * 0.125 + 1000 * 0.5)
+    // Haiku's long-prompt rate past 100,000 tokens
+    expect(estimateMicro(HOSTED_SMALL, 200_000, 0)).toBe(5 * 200_000 * 0.125)
+  })
+
+  it('counts a prompt in bytes, which no text has fewer of than tokens', () => {
+    const req = readCall(hostedCall({ messages: [{ role: 'user', content: '速い🚴' }] })) as CallRequest
+    expect(inputBytes(req)).toBeGreaterThan(inputBytes(readCall(hostedCall({ messages: [{ role: 'user', content: 'abc' }] })) as CallRequest))
+    expect(inputBytes(req)).toBe(new TextEncoder().encode(PURPOSE_SYSTEM.chat).byteLength + new TextEncoder().encode('速い🚴').byteLength + new TextEncoder().encode(JSON.stringify(req.tools)).byteLength)
+  })
+
+  it('settles each way a call can end', () => {
+    const seen = (over: object = {}) => ({ model: HOSTED_MAIN, usage: {}, chars: 0, started: true, done: false, inputKnown: false, ...over })
+    const c = { hold: 900_000, maxTokens: 32_000, stopped: false, aborted: false, seconds: 2 }
+    // finished: what Claude said
+    expect(settledCost(seen({ done: true, inputKnown: true, usage: { inputTokens: 100, outputTokens: 10 } }), c)).toBe(300)
+    // refused before it began: nothing; never begun because it was cut off waiting: the hold
+    expect(settledCost(seen({ started: false }), c)).toBe(0)
+    expect(settledCost(seen({ started: false }), { ...c, aborted: true })).toBe(900_000)
+    // begun, nothing said of what it used: the hold
+    expect(settledCost(seen(), c)).toBe(900_000)
+    // stopped by the rider two seconds in: its prompt, and output for two seconds
+    expect(settledCost(seen({ inputKnown: true, usage: { inputTokens: 5000, cacheReadTokens: 1000 } }), { ...c, stopped: true, aborted: true })).toBe(5000 * 2 + 1000 * 0.1 + 2 * TOKENS_PER_SECOND * 10)
+    // cut off otherwise: the most it could have cost, at least the hold
+    expect(settledCost(seen({ inputKnown: true, usage: { inputTokens: 5000 } }), c)).toBe(900_000)
+    expect(settledCost(seen({ inputKnown: true, usage: { inputTokens: 500_000 } }), c)).toBe(500_000 * 2 + 32_000 * 10)
+  })
+
+  it('holds nothing for a call refused before it goes: no plan, too big, cancelled, the day’s cap, a bad format', async () => {
+    const capped = hostedRider({ active: true })
+    capped.db.rpc = ((orig) => async <T,>(fn: string, args: Record<string, unknown>) => (fn === 'ai_count_call' ? (null as T) : orig<T>(fn, args)))(capped.db.rpc.bind(capped.db))
+    expect((await handle(post(hostedCall()), deps(capped.db, { hosted }))).status).toBe(429)
+    expect(capped.reserved).toEqual([])
+
+    const gone = hostedRider({ active: true })
+    const ac = new AbortController()
+    ac.abort()
+    expect((await handle(post(hostedCall(), 'jwt-ray', ac.signal), deps(gone.db, { hosted }))).status).toBe(400)
+    expect(gone.reserved).toEqual([])
+
+    const badFormat = hostedRider({ active: true })
+    expect((await handle(post(hostedCall({ purpose: 'workout', tools: [], format: { name: 'w', openai: { type: 'json_schema' } } })), deps(badFormat.db, { hosted }))).status).toBe(400)
+    expect(badFormat.reserved).toEqual([])
+  })
+
+  it('settles at nothing a call whose app left between the hold and the asking', async () => {
+    const { db, settled } = hostedRider({ active: true })
+    const ac = new AbortController()
+    const rpc = db.rpc.bind(db)
+    db.rpc = async <T,>(fn: string, args: Record<string, unknown>) => {
+      const r = await rpc<T>(fn, args)
+      if (fn === 'ai_hosted_reserve') ac.abort()
+      return r
+    }
+    const p = fakeProvider(() => claude(['never']))
+    await handle(post(hostedCall(), 'jwt-ray', ac.signal), deps(db, { hosted, fetch: p.fetchImpl }))
+    await vi.waitFor(() => expect(settled).toHaveLength(1))
+    expect(settled[0]).toMatchObject({ p_micro: 0 })
+    expect(p.calls).toEqual([])
+  })
+
+  it('charges a rider who stopped an answer for its prompt and the time it ran, not the whole hold', async () => {
+    const { db, settled, reserved } = hostedRider({ active: true })
+    let t = 1_000_000
+    const enc = new TextEncoder()
+    const p = fakeProvider(
+      (call) =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(ctrl) {
+              ctrl.enqueue(enc.encode(`event: message_start\ndata: ${JSON.stringify({ type: 'message_start', message: { model: HOSTED_MAIN, usage: { input_tokens: 4000, cache_read_input_tokens: 2000 } } })}\n\n`))
+              call.init.signal!.addEventListener('abort', () => ctrl.error(new Error('aborted')))
+            },
+          }),
+          { headers: { 'content-type': 'text/event-stream' } },
+        ),
+    )
+    const ac = new AbortController()
+    await handle(post(hostedCall(), 'jwt-ray', ac.signal), deps(db, { hosted, fetch: p.fetchImpl, now: () => t }))
+    await vi.waitFor(() => expect(p.calls).toHaveLength(1))
+    await new Promise((r) => setTimeout(r, 10))
+    t += 3000
+    ac.abort()
+    await vi.waitFor(() => expect(settled).toHaveLength(1))
+    expect(settled[0]!.p_micro).toBe(4000 * 2 + 2000 * 0.1 + 3 * TOKENS_PER_SECOND * 10)
+    expect(settled[0]!.p_micro as number).toBeLessThan(reserved[0]!.p_micro as number)
+  })
+
+  it('lets a past-due rider spend only a little, on Haiku, while Paddle tries the card again', async () => {
+    const fresh = hostedRider({ active: true, status: 'past_due', smallOnly: true })
+    const p = fakeProvider(() => claude(['ok'], { model: HOSTED_SMALL }))
+    await events(await handle(post(hostedCall()), deps(fresh.db, { hosted, fetch: p.fetchImpl })))
+    expect(fresh.reserved[0]).toMatchObject({ p_ceiling: HOSTED_GRACE_MICRO })
+    const spent = hostedRider({ active: true, status: 'past_due', smallOnly: true }, HOSTED_GRACE_MICRO)
+    const res = await handle(post(hostedCall()), deps(spent.db, { hosted }))
+    expect(res.status).toBe(429)
+    expect(((await res.json()) as { message: string }).message).toMatch(/payment didn’t go through/)
   })
 })

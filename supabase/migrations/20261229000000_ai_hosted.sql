@@ -10,7 +10,21 @@
 --   ai_hosted_holds    calls under way: each holds what it may cost before it goes (so calls at once can't run past
 --                      the ceiling) and is settled at what Claude says it cost; one never settled keeps its hold
 -- Only the functions (service_role) read or write any of it; the app learns its own plan through them.
--- Safe to run again (if not exists, or replace), as hosted may have run it before a fix.
+-- Safe to run again (if not exists, or replace), as hosted may have run it before a fix, and over this file's first
+-- version (in review, never run hosted), whose spend was by calendar month and whose functions it replaces.
+
+-- That first version's spend table had no billing period, and its functions other arguments: never real data (hosted
+-- never ran it), so they go
+do $$
+begin
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'ai_hosted_spend' and column_name = 'month') then
+    drop table public.ai_hosted_spend;
+  end if;
+end $$;
+drop function if exists public.ai_hosted_add(uuid, bigint, boolean);
+drop function if exists public.ai_plan_set(uuid, text, timestamptz, text, text, text, timestamptz);
+-- its return type changes as columns are added, which create or replace can't do
+drop function if exists public.ai_hosted_state(uuid);
 
 create table if not exists public.ai_plans (
   user_id          uuid        primary key references auth.users (id) on delete cascade,
@@ -56,6 +70,10 @@ create table if not exists public.ai_hosted_holds (
   made_at       timestamptz not null default now()
 );
 create index if not exists ai_hosted_holds_user on public.ai_hosted_holds (user_id);
+
+-- columns the first version's table lacked
+alter table public.ai_plans add column if not exists period_start timestamptz;
+alter table public.ai_plans add column if not exists past_due_at timestamptz;
 
 alter table public.ai_plans enable row level security;
 alter table public.billing_events enable row level security;

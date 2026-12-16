@@ -13,6 +13,8 @@
 // From Paddle, POST /webhook: subscription events, signed with the notification destination's secret
 // (`Paddle-Signature: ts=…;h1=…`, an HMAC-SHA256 of "ts:body"). Each is kept once (ai_plan_set,
 // supabase/migrations/*_ai_hosted.sql), never undoing a newer one, so a retry or an event out of order changes nothing.
+// A rider can open a second checkout with their own signed id (from the first one's page): that only charges them
+// twice, and Manage or cancel ends either.
 //
 // The iPhone app never comes here: Apple's rules leave buying to the web and Mac apps (Settings → AI hides it).
 // Plain web APIs only (Request, Response, fetch, crypto.subtle), so the tests run it under Node; index.ts serves it.
@@ -27,6 +29,8 @@ export interface Db {
 export interface Paddle {
   apiKey: string
   webhookSecret: string
+  /** This server's own, for signing a checkout's rider (never Paddle's: rotating that mustn't orphan a checkout). */
+  signingSecret: string
   priceId: string
   /** Paddle's sandbox (test cards, nothing charged) rather than live. */
   sandbox: boolean
@@ -86,15 +90,18 @@ async function op(req: Request, db: Db, paddle: Paddle, deps: Deps): Promise<Res
       const recent = await db.rpc<unknown>('billing_checkout_recent', { p_user: user })
       const r = Array.isArray(recent) && isPlain(recent[0]) ? recent[0] : null
       if (r && typeof r.url === 'string' && r.url.startsWith('https://')) return json(200, { url: r.url })
-      const t = await paddleApi(paddle, deps, '/transactions', { items: [{ price_id: paddle.priceId, quantity: 1 }], custom_data: { user_id: user, sig: await userSig(paddle.webhookSecret, user) } })
+      const t = await paddleApi(paddle, deps, '/transactions', { items: [{ price_id: paddle.priceId, quantity: 1 }], custom_data: { user_id: user, sig: await userSig(paddle.signingSecret, user) } })
       const url = isPlain(t.checkout) && typeof t.checkout.url === 'string' ? t.checkout.url : null
       if (!url || !url.startsWith('https://') || typeof t.id !== 'string') return json(502, { message: 'Paddle has no checkout page set up for CrankHog yet.' })
       await db.rpc('billing_checkout_put', { p_user: user, p_txn: t.id, p_url: url })
       return json(200, { url })
     }
     if (body.op === 'cancel') {
-      if (!plan.subscription || plan.status === 'canceled') return json(200, { ok: true })
-      await cancelSubscription(paddle, deps, plan.subscription)
+      // every live subscription the rider has with CrankHog, not only the one their plan names
+      const live = new Set<string>()
+      if (plan.subscription && plan.status !== 'canceled') live.add(plan.subscription)
+      if (plan.customer) for (const id of await liveSubscriptions(paddle, deps, plan.customer)) live.add(id)
+      for (const id of live) await cancelSubscription(paddle, deps, id)
       return json(200, { ok: true })
     }
     if (body.op === 'portal') {
@@ -131,9 +138,30 @@ async function planOf(user: string, db: Db): Promise<Plan> {
   }
 }
 
-/** Ends a subscription at once (an account deleted, or one no rider is left for). */
+/**
+ * Ends a subscription at once (an account deleted, or one no rider is left for). Paddle refusing it (4xx: cancelled
+ * already, or not one it can cancel) is done; only its being unreachable or failing (5xx) is worth trying again.
+ */
 async function cancelSubscription(paddle: Paddle, deps: Deps, subscription: string): Promise<void> {
-  await paddleApi(paddle, deps, `/subscriptions/${encodeURIComponent(subscription)}/cancel`, { effective_from: 'immediately' })
+  try {
+    await paddleApi(paddle, deps, `/subscriptions/${encodeURIComponent(subscription)}/cancel`, { effective_from: 'immediately' })
+  } catch (e) {
+    const status = (e as { status?: unknown }).status
+    if (typeof status === 'number' && status >= 400 && status < 500) return
+    throw e
+  }
+}
+
+/** A customer's subscriptions that still charge (or may again). */
+async function liveSubscriptions(paddle: Paddle, deps: Deps, customer: string): Promise<string[]> {
+  const f = deps.fetch ?? fetch
+  const res = await f(`${paddle.sandbox ? API.sandbox : API.live}/subscriptions?customer_id=${encodeURIComponent(customer)}&status=active,past_due,paused,trialing`, {
+    headers: { authorization: `Bearer ${paddle.apiKey}` },
+    signal: AbortSignal.timeout(PADDLE_MS),
+  })
+  if (!res.ok) throw Object.assign(new Error(`paddle ${res.status}`), { status: res.status })
+  const out = (await res.json().catch(() => null)) as { data?: unknown } | null
+  return Array.isArray(out?.data) ? out.data.flatMap((s: unknown) => (isPlain(s) && typeof s.id === 'string' ? [s.id] : [])) : []
 }
 
 /** The rider's user id, signed by this server for a checkout's custom_data: only a checkout made here names a rider. */
@@ -152,7 +180,7 @@ async function paddleApi(paddle: Paddle, deps: Deps, path: string, body: Record<
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(PADDLE_MS),
   })
-  if (!res.ok) throw new Error(`paddle ${res.status}`)
+  if (!res.ok) throw Object.assign(new Error(`paddle ${res.status}`), { status: res.status })
   const out = (await res.json().catch(() => null)) as unknown
   if (!isPlain(out) || !isPlain(out.data)) throw new Error('paddle')
   return out.data
@@ -180,7 +208,7 @@ async function webhook(req: Request, db: Db, paddle: Paddle, deps: Deps): Promis
   if (!status || !subscription) return json(400, { message: 'Bad request' })
   // the rider the checkout named, only if this server signed it; else whoever the subscription is already kept for
   const c = isPlain(d.custom_data) ? d.custom_data : {}
-  const named = typeof c.user_id === 'string' && UUID.test(c.user_id) && typeof c.sig === 'string' && sameText(c.sig, await userSig(paddle.webhookSecret, c.user_id)) ? c.user_id : null
+  const named = typeof c.user_id === 'string' && UUID.test(c.user_id) && typeof c.sig === 'string' && sameText(c.sig, await userSig(paddle.signingSecret, c.user_id)) ? c.user_id : null
   const bp = isPlain(d.current_billing_period) ? d.current_billing_period : {}
   try {
     const user = named ?? (await db.rpc<unknown>('ai_plan_owner', { p_subscription: subscription }))

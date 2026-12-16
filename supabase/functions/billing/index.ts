@@ -3,10 +3,13 @@
 // events carry none: they're checked by their signature):
 //   npx supabase functions deploy billing --no-verify-jwt
 // Secrets (Supabase dashboard → Edge Functions → Secrets); with any missing, the function says it isn't set up:
-//   PADDLE_API_KEY         a Paddle API key that may create transactions and customer portal sessions
+//   PADDLE_API_KEY         a Paddle API key that may write transactions, customer portal sessions and subscriptions
+//                          (cancelling one for a deleted account) and read subscriptions
 //   PADDLE_WEBHOOK_SECRET  the secret of the notification destination pointed at …/functions/v1/billing/webhook
 //   PADDLE_PRICE_ID        the monthly price (pri_…), set as tax added on top, so tax never comes out of it
 //   PADDLE_ENV             sandbox (Paddle's test mode) or live; sandbox unless it says live
+//   BILLING_SIGNING_SECRET this server's own random secret (32+ characters) for signing a checkout's rider: never
+//                          change it while checkouts are open, or their riders' events name no one
 // Setup notes: docs/CLOUD.md, "AI set up for you".
 import { handle, type Db, type Paddle } from './handler.ts'
 
@@ -53,6 +56,8 @@ const db: Db | null =
 const apiKey = Deno.env.get('PADDLE_API_KEY') ?? ''
 const webhookSecret = Deno.env.get('PADDLE_WEBHOOK_SECRET') ?? ''
 const priceId = Deno.env.get('PADDLE_PRICE_ID') ?? ''
-const paddle: Paddle | null = apiKey && webhookSecret && priceId ? { apiKey, webhookSecret, priceId, sandbox: Deno.env.get('PADDLE_ENV') !== 'live' } : null
+const signingSecret = Deno.env.get('BILLING_SIGNING_SECRET') ?? ''
+const paddle: Paddle | null =
+  apiKey && webhookSecret && priceId && signingSecret.length >= 32 ? { apiKey, webhookSecret, signingSecret, priceId, sandbox: Deno.env.get('PADDLE_ENV') !== 'live' } : null
 
 Deno.serve((req) => handle(req, { db, paddle }))
