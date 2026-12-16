@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.5.1',
+    title: 'Choose your route in a workout, and see your whole journey in History.',
+    points: [
+      'A workout’s dialog shows where you’ll ride: carry on your journey (or start it again), somewhere random, one of your routes, or no route. Change it there before Ride it.',
+      'History has a Journeys tab, with a page for each journey: its road, its rides day by day, and totals for time, distance, climbing and work.',
+      'With a Zwift Click, the trainer now keeps to your Grade limit in every gear, a dare’s extra included, and several clicks ease in together.',
+    ],
+  },
+  {
     version: '2.5.0',
     title: 'Shift virtual gears with a Zwift Click, and AI set up for you.',
     points: [
