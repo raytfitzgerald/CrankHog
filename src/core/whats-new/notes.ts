@@ -18,7 +18,7 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
-    version: '2.5.1',
+    version: '2.5.2',
     title: 'Choose your route in the workout dialog, and see whole journeys in History.',
     points: [
       'A workout’s dialog has a route card: carry on your journey, go somewhere random, or pick one of your routes, a famous start or a grand journey. A road you’re partway along can carry on or start again.',
