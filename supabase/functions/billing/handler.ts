@@ -316,22 +316,28 @@ const REFUND_REASON = 'A second subscription to CrankHog AI while another was pa
 
 /**
  * One completed payment refunded in full, once however many deliveries ask at once: left be where a refund's already
- * asked for, claimed (`refund:<txn>`, *_billing_claims.sql) before asking, and the claim let go of where asking
- * failed, so a later delivery can try again. 'refunded' (asked now, before, or by another delivery under way), or
- * Paddle's refusal (a 4xx: no permission, say) where no refund was asked for after all. Paddle down is thrown.
+ * asked for, and claimed (`refund:<txn>`, *_billing_claims.sql) before asking. What it comes to:
+ *   'refunded'  asked for now, or before
+ *   'held'      another delivery holds the claim and no refund is asked for yet: under way, or its worker stopped part
+ *               way, so this delivery is to be sent again (its claim goes stale in CLAIM_STALE_S, and a later one
+ *               takes it)
+ *   a number    Paddle's refusal (a 4xx: no permission, say), no refund asked for after all, the claim let go of
+ * Paddle not answering (a timeout, a network error, a 5xx) is thrown, the claim kept: the refund may have gone through,
+ * so only once the claim's stale does a later delivery look again (and finds it, or asks).
  */
-async function refundOne(paddle: Paddle, deps: Deps, db: Db, txn: string): Promise<'refunded' | number> {
+async function refundOne(paddle: Paddle, deps: Deps, db: Db, txn: string): Promise<'refunded' | 'held' | number> {
   const asked = async () => (await paddleList(paddle, deps, `/adjustments?transaction_id=${encodeURIComponent(txn)}&action=refund`)).some((a) => a.status !== 'rejected')
   if (await asked()) return 'refunded'
   const key = `refund:${txn}`
-  if ((await db.rpc<unknown>('billing_claim', { p_key: key, p_stale_seconds: CLAIM_STALE_S })) !== true) return 'refunded'
+  const made = await db.rpc<unknown>('billing_claim', { p_key: key, p_stale_seconds: CLAIM_STALE_S })
+  if (typeof made !== 'string') return (await asked()) ? 'refunded' : 'held'
   try {
     await paddleApi(paddle, deps, '/adjustments', { action: 'refund', type: 'full', transaction_id: txn, reason: REFUND_REASON })
     return 'refunded'
   } catch (e) {
-    await db.rpc('billing_release', { p_key: key }).catch(() => undefined)
     const status = (e as { status?: unknown }).status
     if (typeof status !== 'number' || status < 400 || status >= 500) throw e
+    await db.rpc('billing_release', { p_key: key, p_made: made }).catch(() => undefined)
     // refused because one's been asked for meanwhile (a delivery before the claims, or by hand): then it's done
     if (await asked().catch(() => false)) return 'refunded'
     return status
@@ -344,8 +350,8 @@ async function refundOne(paddle: Paddle, deps: Deps, db: Db, txn: string): Promi
  * yet (`waiting`): its transaction.completed refunds it (paymentDone). Paddle refusing stops it there (`refused`, its
  * status, and `left`, what's still to refund).
  */
-async function refundAll(paddle: Paddle, deps: Deps, db: Db, subscription: string): Promise<{ refunded: string[]; waiting: string[]; left: string[]; refused: number | null }> {
-  const out = { refunded: [] as string[], waiting: [] as string[], left: [] as string[], refused: null as number | null }
+async function refundAll(paddle: Paddle, deps: Deps, db: Db, subscription: string): Promise<{ refunded: string[]; waiting: string[]; held: string[]; left: string[]; refused: number | null }> {
+  const out = { refunded: [] as string[], waiting: [] as string[], held: [] as string[], left: [] as string[], refused: null as number | null }
   let paid: Record<string, unknown>[]
   try {
     paid = await paddleList(paddle, deps, `/transactions?subscription_id=${encodeURIComponent(subscription)}&status=paid,completed`)
@@ -363,6 +369,7 @@ async function refundAll(paddle: Paddle, deps: Deps, db: Db, subscription: strin
     }
     const r = await refundOne(paddle, deps, db, id)
     if (r === 'refunded') out.refunded.push(id)
+    else if (r === 'held') out.held.push(id)
     else {
       out.refused ??= r
       out.left.push(id)
@@ -491,15 +498,15 @@ async function webhook(req: Request, db: Db, paddle: Paddle, deps: Deps): Promis
     if (kept === 'second-subscription' && status !== 'canceled') {
       const ended = await endWords(paddle, deps, subscription)
       const back = await refundAll(paddle, deps, db, subscription)
-      const paid =
-        back.refused !== null
-          ? `Paddle wouldn't refund it (${back.refused}): refund ${back.left.join(', ')} in Paddle`
-          : back.refunded.length
-            ? `refunded ${back.refunded.join(', ')}`
-            : back.waiting.length
-              ? `its payment ${back.waiting.join(', ')} isn't complete yet: it's refunded when it is`
-              : 'no payment of it found yet: it\'s refunded when one completes'
-      console.error(`billing: subscription ${subscription} was a second one while another is paid up; ${ended}; ${paid}`)
+      const paid = [
+        back.refunded.length ? `refunded ${back.refunded.join(', ')}` : '',
+        back.held.length ? `the refund of ${back.held.join(', ')} is under way elsewhere or stalled: Paddle sends this again` : '',
+        back.refused !== null ? `Paddle wouldn't refund it (${back.refused}): refund ${back.left.join(', ')} in Paddle` : '',
+        back.waiting.length ? `its payment ${back.waiting.join(', ')} isn't complete yet: it's refunded when it is` : '',
+      ].filter(Boolean)
+      console.error(`billing: subscription ${subscription} was a second one while another is paid up; ${ended}; ${paid.join('; ') || 'no payment of it found yet: it\'s refunded when one completes'}`)
+      // a refund another delivery holds the claim on and hasn't asked for yet: this one comes again
+      if (back.held.length) return json(503, { message: 'Refund under way' })
     }
   } catch {
     // Paddle tries again later
@@ -603,7 +610,9 @@ async function paymentDone(d: Record<string, unknown>, db: Db, paddle: Paddle, d
       if (kept?.subscription && kept.subscription !== subscription && (kept.status === 'active' || kept.status === 'past_due')) {
         const ended = await endWords(paddle, deps, subscription)
         const r = await refundOne(paddle, deps, db, txn)
-        console.error(`billing: transaction ${txn} paid for subscription ${subscription}, a second one while another is paid up; ${ended}; ${r === 'refunded' ? `refunded ${txn}` : `Paddle wouldn't refund it (${r}): refund ${txn} in Paddle`}`)
+        const words = r === 'refunded' ? `refunded ${txn}` : r === 'held' ? `the refund of ${txn} is under way elsewhere or stalled: Paddle sends this again` : `Paddle wouldn't refund it (${r}): refund ${txn} in Paddle`
+        console.error(`billing: transaction ${txn} paid for subscription ${subscription}, a second one while another is paid up; ${ended}; ${words}`)
+        if (r === 'held') return json(503, { message: 'Refund under way' })
       }
     }
     if (extra > 0) {
