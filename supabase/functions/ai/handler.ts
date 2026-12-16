@@ -31,7 +31,8 @@
 // APIs only (Request, Response, fetch, streams), so the tests run it under Node; index.ts serves it on Deno.
 
 export type KeyedProvider = 'anthropic' | 'openai' | 'grok'
-type ProviderId = KeyedProvider | 'ollama'
+/** `crankhog`: AI set up for the rider, on CrankHog's own Claude key, for riders who pay what it costs (see Hosted below). */
+type ProviderId = KeyedProvider | 'ollama' | 'crankhog'
 export const KEYED: readonly KeyedProvider[] = ['anthropic', 'openai', 'grok']
 
 /**
@@ -59,12 +60,12 @@ type Purpose = keyof typeof PURPOSE_MAX_TOKENS
 export const PURPOSES = Object.keys(PURPOSE_MAX_TOKENS) as Purpose[]
 
 /** The Mac's default model per provider (src/main/ai/provider.ts DEFAULT_MODEL; a test checks they agree). */
-export const DEFAULT_MODEL: Record<ProviderId, string> = { anthropic: 'claude-opus-5-5', openai: '', grok: '', ollama: '' }
+export const DEFAULT_MODEL: Record<ProviderId, string> = { anthropic: 'claude-opus-5-5', openai: '', grok: '', ollama: '', crankhog: '' }
 
 /** Who each provider is, in its messages (as the Mac words them). */
 const NAME: Record<KeyedProvider, string> = { anthropic: 'Anthropic', openai: 'OpenAI', grok: 'xAI' }
 /** …and in Settings. */
-const SETTINGS_NAME: Record<ProviderId, string> = { anthropic: 'Anthropic', openai: 'OpenAI', grok: 'xAI (Grok)', ollama: 'Ollama' }
+const SETTINGS_NAME: Record<ProviderId, string> = { anthropic: 'Anthropic', openai: 'OpenAI', grok: 'xAI (Grok)', ollama: 'Ollama', crankhog: 'CrankHog' }
 
 /** Which models can chat (src/main/ai/providers/openai.ts OPENAI and GROK; a test checks they agree). */
 export const CHAT_MODEL: Record<'openai' | 'grok', (id: string) => boolean> = {
@@ -103,6 +104,17 @@ export interface Deps {
   dailyCalls?: number
   /** How often a comment keeps the line open while nothing else is said. */
   pingMs?: number
+  /** AI set up for riders, on CrankHog's own key; absent where the server hasn't one (then it isn't offered). */
+  hosted?: Hosted
+}
+
+/** CrankHog's own Claude key and each rider's monthly allowance, in millionths of a dollar. */
+export interface Hosted {
+  key: string
+  /** A month's AI on the main models; past it, calls go to the small one. */
+  allowanceMicro: number
+  /** A month's AI in all; past it, nothing until the 1st. */
+  ceilingMicro: number
 }
 
 export const DAILY_CALLS = 300
@@ -186,7 +198,7 @@ interface AiConfig {
   [k: string]: unknown
 }
 
-const PROVIDERS: readonly ProviderId[] = ['anthropic', 'openai', 'grok', 'ollama']
+const PROVIDERS: readonly ProviderId[] = ['anthropic', 'openai', 'grok', 'ollama', 'crankhog']
 const isProvider = (v: unknown): v is ProviderId => typeof v === 'string' && (PROVIDERS as readonly string[]).includes(v)
 const isKeyed = (v: unknown): v is KeyedProvider => typeof v === 'string' && (KEYED as readonly string[]).includes(v)
 
@@ -230,28 +242,49 @@ const modelFor = (c: AiConfig, p: ProviderId) => c.models[p] || DEFAULT_MODEL[p]
 
 export interface AiStatus {
   provider: ProviderId | null
-  /** A provider this server can call, with a key. Ollama, which runs on the Mac, never is here. */
+  /** A provider this server can call, with a key (or, for `crankhog`, a plan). Ollama, which runs on the Mac, never is here. */
   configured: boolean
   model: string | null
   keys: Record<KeyedProvider, boolean>
   /** Calls made today (UTC) and the day's allowance, when the server could count them. */
   used?: number
   cap?: number
+  /** AI set up for the rider, where this server offers it: their plan and how much of the month's AI is used. */
+  hosted?: HostedStatus
 }
 
-function statusOf(s: Settings): AiStatus {
+export interface HostedStatus {
+  /** Paid up: CrankHog runs AI for them. */
+  active: boolean
+  /** Paddle's word for the subscription, or null with none. */
+  status: string | null
+  /** When the paid month ends (ISO), or null. */
+  periodEnd: string | null
+  /** The month's AI used, as a share of the allowance (1 = all of it: then the small model). */
+  used: number
+  /** Past the allowance: on the small model until the 1st. */
+  small: boolean
+  /** Past the ceiling: nothing until the 1st. */
+  paused: boolean
+}
+
+function statusOf(s: Settings, hosted: HostedStatus | null): AiStatus {
   const p = s.config.provider
   return {
     provider: p,
-    configured: isKeyed(p) && !!s.keys[p],
-    model: p ? modelFor(s.config, p) || null : null,
+    configured: p === 'crankhog' ? !!hosted?.active && !hosted.paused : isKeyed(p) && !!s.keys[p],
+    // CrankHog picks the model for each call itself
+    model: p && p !== 'crankhog' ? modelFor(s.config, p) || null : null,
     keys: { anthropic: !!s.keys.anthropic, openai: !!s.keys.openai, grok: !!s.keys.grok },
+    ...(hosted ? { hosted } : {}),
   }
 }
 
 async function status(rider: Rider, deps: Deps): Promise<AiStatus> {
   const db = deps.db!
-  const s = statusOf(await settingsOf(rider, db))
+  const settings = await settingsOf(rider, db)
+  const hosted = deps.hosted ? await hostedState(rider.user, db).then((h) => hostedStatus(h, deps.hosted!), () => null) : null
+  const s = statusOf(settings, hosted)
   const used = await db.rpc<unknown>('ai_calls_today', { p_user: rider.user }).catch(() => null)
   return typeof used === 'number' ? { ...s, used, cap: deps.dailyCalls ?? DAILY_CALLS } : s
 }
@@ -260,7 +293,8 @@ async function configure(rider: Rider, body: Record<string, unknown>, deps: Deps
   const db = deps.db!
   const { provider, model, apiKey } = body
   if (provider === 'ollama') return json(400, { message: 'Ollama runs on your Mac: choose it in the Mac app' })
-  if (provider !== undefined && provider !== null && !isKeyed(provider)) return json(400, { message: 'Bad request' })
+  if (provider === 'crankhog' && !deps.hosted) return json(400, { message: 'CrankHog doesn’t run AI on this server' })
+  if (provider !== undefined && provider !== null && provider !== 'crankhog' && !isKeyed(provider)) return json(400, { message: 'Bad request' })
   if (model !== undefined && (typeof model !== 'string' || !MODEL.test(model))) return json(400, { message: 'Bad request' })
   const key = typeof apiKey === 'string' ? apiKey.trim() : apiKey
   if (key !== undefined && key !== null && (typeof key !== 'string' || !API_KEY.test(key))) return json(400, { message: 'That doesn’t look like an API key' })
@@ -280,7 +314,7 @@ async function configure(rider: Rider, body: Record<string, unknown>, deps: Deps
   const target = provider === undefined ? s.config.provider : provider
   if (key !== undefined && !isKeyed(target)) return json(400, { message: 'Choose a provider first' })
   const next: AiConfig = { ...s.config, models: { ...s.config.models } }
-  if (provider !== undefined) next.provider = provider
+  if (provider !== undefined) next.provider = provider as ProviderId | null
   // a model only for a provider this server calls: never Ollama's, which the Mac keeps
   if (model !== undefined && isKeyed(target)) next.models[target] = model
   if (provider !== undefined || (model !== undefined && isKeyed(target))) await asRider('put_my_secret', { p_name: CONFIG, p_value: JSON.stringify(next), p_changed_at: now, p_device_id: device })
@@ -296,6 +330,8 @@ async function configure(rider: Rider, body: Record<string, unknown>, deps: Deps
 async function models(rider: Rider, body: Record<string, unknown>, deps: Deps): Promise<Response> {
   const p = body.provider
   if (p === 'ollama') return json(200, { models: [], error: 'Ollama runs on your Mac' })
+  // CrankHog picks the model for each call
+  if (p === 'crankhog') return json(200, { models: [] })
   if (!isKeyed(p)) return json(400, { message: 'Bad request' })
   const key = (await settingsOf(rider, deps.db!)).keys[p]
   if (!key) return json(200, { models: [], error: `Add your ${NAME[p]} API key first` })
@@ -344,8 +380,8 @@ async function listModels(p: KeyedProvider, key: string, deps: Deps): Promise<st
 type Effort = 'low' | 'medium' | 'high'
 
 export interface CallRequest {
-  /** The provider the rider allowed their data to go to. */
-  provider: KeyedProvider
+  /** The provider the rider allowed their data to go to (`crankhog`: Claude, through CrankHog's own key). */
+  provider: KeyedProvider | 'crankhog'
   purpose: Purpose
   /** Send the reply's text as it comes. */
   stream: boolean
@@ -363,7 +399,7 @@ export interface CallRequest {
 
 /** The page's request, checked and held to the limits, or what's wrong with it. */
 export function readCall(b: Record<string, unknown>): CallRequest | string {
-  if (!isKeyed(b.provider)) return 'provider'
+  if (!isKeyed(b.provider) && b.provider !== 'crankhog') return 'provider'
   if (typeof b.purpose !== 'string' || !(PURPOSES as readonly string[]).includes(b.purpose)) return 'purpose'
   if (typeof b.system !== 'string' || b.system.length > MAX_SYSTEM) return 'system'
   if (b.context !== undefined && b.context !== null && (typeof b.context !== 'string' || b.context.length > MAX_CONTEXT)) return 'context'
@@ -397,7 +433,7 @@ export function readCall(b: Record<string, unknown>): CallRequest | string {
     format = { name: f.name, ...(f.anthropic ? { anthropic: f.anthropic as Record<string, unknown> } : {}), ...(f.openai ? { openai: f.openai as Record<string, unknown> } : {}) }
   }
   const context = typeof b.context === 'string' && b.context ? b.context : null
-  return { provider: b.provider, purpose, stream: b.stream === true, system: b.system, context, messages, maxTokens, effort, timeoutMs, tools, format }
+  return { provider: b.provider as CallRequest['provider'], purpose, stream: b.stream === true, system: b.system, context, messages, maxTokens, effort, timeoutMs, tools, format }
 }
 
 const schemaOk = (v: unknown) => isPlain(v) && JSON.stringify(v).length <= MAX_SCHEMA
@@ -412,11 +448,20 @@ async function call(rider: Rider, body: Record<string, unknown>, clientGone: Abo
   if (p === 'ollama') return json(409, { message: 'Ollama runs only on your Mac. Pick another provider in Settings → AI to use AI here.', code: 'not-configured' })
   // the rider allowed their data to go to one provider: if the account now names another (changed on the Mac), nothing goes
   if (p !== req.provider) return json(409, { message: 'Your AI provider changed. Ask again.', code: 'provider-changed', provider: p })
-  const key = s.keys[p]
-  if (!key) return json(409, { message: `Add your ${SETTINGS_NAME[p]} API key in Settings → AI`, code: 'not-configured' })
-  const model = modelFor(s.config, p)
-  if (!model) return json(409, { message: `Choose a ${SETTINGS_NAME[p]} model in Settings → AI`, code: 'not-configured' })
-  if (req.format && !req.format[p === 'anthropic' ? 'anthropic' : 'openai']) return json(400, { message: 'Bad request' })
+  let target: Target
+  if (p === 'crankhog') {
+    const t = await hostedTarget(rider, req, deps)
+    if (t instanceof Response) return t
+    target = t
+  } else {
+    const key = s.keys[p]
+    if (!key) return json(409, { message: `Add your ${SETTINGS_NAME[p]} API key in Settings → AI`, code: 'not-configured' })
+    const model = modelFor(s.config, p)
+    if (!model) return json(409, { message: `Choose a ${SETTINGS_NAME[p]} model in Settings → AI`, code: 'not-configured' })
+    target = { provider: p, key, model, hosted: null }
+  }
+  const to = target.provider
+  if (req.format && !req.format[to === 'anthropic' ? 'anthropic' : 'openai']) return json(400, { message: 'Bad request' })
   // the page gave up while this was checked: nothing counted, nothing sent
   if (clientGone.aborted) return json(400, { message: 'Cancelled', code: 'cancelled' })
   const cap = deps.dailyCalls ?? DAILY_CALLS
@@ -443,21 +488,26 @@ async function call(rider: Rider, body: Record<string, unknown>, clientGone: Abo
       timedOut = true
       ctl.abort()
     }, left)
+    // what the provider said it used, as it says it: a call on CrankHog's key is paid for even if it fails part way
+    const seen: Seen = { usage: {}, model: target.model, chars: 0 }
     try {
-      const out = await callProvider({ req, provider: p, key, model, signal: ctl.signal, onDelta: req.stream ? (t) => send('delta', { t }) : null, deps })
+      const out = await callProvider({ req, provider: to, key: target.key, model: target.model, signal: ctl.signal, onDelta: req.stream ? (t) => send('delta', { t }) : null, deps, seen })
       send('end', out)
     } catch (e) {
       if (gone.aborted) return
       if (timedOut) {
         const capped = req.timeoutMs > maxMs
-        send('error', { message: capped ? `The AI took longer than CrankHog’s server allows (${Math.round(maxMs / 1000)} s). Ask something narrower, or use the Mac app for long jobs.` : p === 'anthropic' ? 'The AI provider timed out' : `${NAME[p]} timed out`, code: 'timeout' })
+        send('error', { message: capped ? `The AI took longer than CrankHog’s server allows (${Math.round(maxMs / 1000)} s). Ask something narrower, or use the Mac app for long jobs.` : to === 'anthropic' ? 'The AI provider timed out' : `${NAME[to]} timed out`, code: 'timeout' })
       } else {
-        const err = e instanceof CallError ? e : new CallError(p === 'anthropic' ? 'Could not reach Anthropic' : `Could not reach ${NAME[p]}`, 'network')
-        send('error', { message: err.message, code: err.code })
+        const err = e instanceof CallError ? e : new CallError(to === 'anthropic' ? 'Could not reach Anthropic' : `Could not reach ${NAME[to]}`, 'network')
+        // CrankHog's own key refused is CrankHog's to fix, never the rider's key to change
+        const said = target.hosted && err.code === 'auth' ? new CallError(HOSTED_DOWN, 'provider') : err
+        send('error', { message: said.message, code: said.code })
       }
     } finally {
       clearTimeout(timer)
       gone.removeEventListener('abort', stop)
+      if (target.hosted) await db.rpc('ai_hosted_add', { p_user: rider.user, p_micro: costMicro(seen), p_small: target.hosted.small }).catch(() => undefined)
     }
   })
 }
@@ -489,6 +539,23 @@ interface CallCtx {
   signal: AbortSignal
   onDelta: ((text: string) => void) | null
   deps: Deps
+  /** Filled in as the reply comes, so what a call used is known even when it fails part way. */
+  seen?: Seen
+}
+
+/** What a call to Claude used, as far as it got: its usage, the model that answered, and the characters it wrote. */
+export interface Seen {
+  usage: NonNullable<CallResult['usage']>
+  model: string
+  chars: number
+}
+
+/** Where a call goes: the rider's provider with their key, or Claude with CrankHog's (`hosted`). */
+interface Target {
+  provider: KeyedProvider
+  key: string
+  model: string
+  hosted: { small: boolean } | null
 }
 
 function callProvider(c: CallCtx): Promise<CallResult> {
@@ -574,6 +641,121 @@ function messageIn(text: string): string {
   return 'no details'
 }
 
+// Hosted: AI set up for the rider, on CrankHog's own Claude key --------------------------------------------------
+//
+// For riders who'd never make an AI account and paste a key: they pay CrankHog what the AI costs (through Paddle: the
+// billing function), and calls go to Claude with CrankHog's key. CrankHog picks the model: Sonnet for what the rider
+// asks for, Haiku for the short lines the app writes by itself, and Haiku for everything once the month's allowance
+// is used, until the ceiling, then nothing until the 1st. Each call's cost goes on the rider's month as Claude reports
+// it (ai_hosted_add, supabase/migrations/*_ai_hosted.sql), a failed or abandoned one too.
+
+export const HOSTED_MAIN = 'claude-sonnet-5-5'
+export const HOSTED_SMALL = 'claude-haiku-5-5'
+
+/** The model each purpose gets under the month's allowance. */
+export const HOSTED_MODEL: Record<Purpose, string> = {
+  chat: HOSTED_MAIN,
+  debrief: HOSTED_MAIN,
+  workout: HOSTED_MAIN,
+  'session-workout': HOSTED_MAIN,
+  'training-plan': HOSTED_MAIN,
+  'plan-import': HOSTED_MAIN,
+  'plan-outline': HOSTED_MAIN,
+  'plan-weeks': HOSTED_MAIN,
+  'race-info': HOSTED_MAIN,
+  'quip-pack': HOSTED_SMALL,
+  'live-line': HOSTED_SMALL,
+  'ride-title': HOSTED_SMALL,
+  'shout-out': HOSTED_SMALL,
+  'fitness-summary': HOSTED_SMALL,
+  'race-odds': HOSTED_SMALL,
+}
+
+/** Defaults for the month: about what $4.99 leaves once Paddle's fee and CrankHog's dollar are taken. */
+export const HOSTED_ALLOWANCE_USD = 2.75
+export const HOSTED_CEILING_USD = 3.24
+
+/**
+ * Claude's prices in dollars per million tokens, which is millionths of a dollar per token: input, output, cache read,
+ * cache write (5-minute entries). A model this doesn't know (a refusal's fallback) is costed as the dearest.
+ */
+export const PRICES: Record<string, { in: number; out: number; read: number; write: number }> = {
+  'claude-haiku-5-5': { in: 0.1, out: 0.5, read: 0.01, write: 0.125 },
+  'claude-sonnet-5-5': { in: 2, out: 10, read: 0.1, write: 2.5 },
+  'claude-sonnet-5': { in: 2, out: 10, read: 0.2, write: 2.5 },
+  'claude-opus-5-5': { in: 4, out: 20, read: 0.2, write: 5 },
+  'claude-opus-5': { in: 5, out: 25, read: 0.5, write: 6.25 },
+  'claude-fable-5-2': { in: 8, out: 40, read: 0.2, write: 10 },
+}
+const DEAREST = PRICES['claude-fable-5-2']!
+/** Haiku's prompts past 100,000 tokens cost five times as much. */
+const HAIKU_LONG = 100_000
+
+/** What a call cost, in millionths of a dollar. Output the provider never reported (a call cut off) is put at a token per 3 characters written. */
+export function costMicro(seen: Seen): number {
+  const id = Object.keys(PRICES)
+    .filter((k) => seen.model === k || seen.model.startsWith(`${k}-`))
+    .sort((a, b) => b.length - a.length)[0]
+  const price = id ? PRICES[id]! : DEAREST
+  const u = seen.usage
+  const prompt = (u.inputTokens ?? 0) + (u.cacheReadTokens ?? 0) + (u.cacheWriteTokens ?? 0)
+  const times = id === HOSTED_SMALL && prompt > HAIKU_LONG ? 5 : 1
+  const out = u.outputTokens ?? Math.ceil(seen.chars / 3)
+  return Math.ceil(times * ((u.inputTokens ?? 0) * price.in + (u.cacheReadTokens ?? 0) * price.read + (u.cacheWriteTokens ?? 0) * price.write + out * price.out))
+}
+
+export const NO_PLAN = 'CrankHog isn’t running AI for this account. See Settings → AI.'
+const HOSTED_DOWN = 'CrankHog’s AI couldn’t answer just now. Try again in a little while.'
+const HOSTED_OFF = 'CrankHog doesn’t run AI on this server. Pick a provider in Settings → AI.'
+const MONTH_USED = 'That’s this month’s AI. It’s back on the 1st.'
+
+interface HostedRow {
+  active: boolean
+  status: string | null
+  periodEnd: string | null
+  micro: number
+}
+
+/** The rider's plan and this month's spend (ai_hosted_state). Throws when the database can't say. */
+async function hostedState(user: string, db: Db): Promise<HostedRow> {
+  const rows = await db.rpc<unknown>('ai_hosted_state', { p_user: user })
+  const r = Array.isArray(rows) && isPlain(rows[0]) ? rows[0] : isPlain(rows) ? rows : null
+  if (!r) throw new Error('ai_hosted_state')
+  return {
+    active: r.active === true,
+    status: typeof r.status === 'string' ? r.status : null,
+    periodEnd: typeof r.period_end === 'string' ? r.period_end : null,
+    micro: Number(r.micro_usd ?? 0) || 0,
+  }
+}
+
+function hostedStatus(h: HostedRow, hosted: Hosted): HostedStatus {
+  return {
+    active: h.active,
+    status: h.status,
+    periodEnd: h.periodEnd,
+    used: hosted.allowanceMicro > 0 ? Math.round((h.micro / hosted.allowanceMicro) * 1000) / 1000 : 1,
+    small: h.micro >= hosted.allowanceMicro,
+    paused: h.micro >= hosted.ceilingMicro,
+  }
+}
+
+/** Where a `crankhog` call goes, or why it can't. */
+async function hostedTarget(rider: Rider, req: CallRequest, deps: Deps): Promise<Target | Response> {
+  const hosted = deps.hosted
+  if (!hosted) return json(409, { message: HOSTED_OFF, code: 'not-configured' })
+  let h: HostedRow
+  try {
+    h = await hostedState(rider.user, deps.db!)
+  } catch {
+    return json(503, { message: 'CrankHog’s server couldn’t check your AI just now. Try again in a minute.' })
+  }
+  if (!h.active) return json(409, { message: NO_PLAN, code: 'not-configured' })
+  if (h.micro >= hosted.ceilingMicro) return json(429, { message: MONTH_USED, code: 'budget' })
+  const small = h.micro >= hosted.allowanceMicro
+  return { provider: 'anthropic', key: hosted.key, model: small ? HOSTED_SMALL : HOSTED_MODEL[req.purpose], hosted: { small } }
+}
+
 // Anthropic: the Messages API, as src/main/ai/providers/anthropic.ts sends it through the SDK ---------------------
 
 const ANTHROPIC_VERSION = '2023-06-01'
@@ -619,12 +801,14 @@ async function anthropic(c: CallCtx, maxTokens: number): Promise<CallResult> {
   let model = c.model
   let stop = null as string | null
   const usage: NonNullable<CallResult['usage']> = {}
+  if (c.seen) c.seen.usage = usage
   const blocks: Block[] = []
   await readEvents(res, (_event, raw) => {
     const d = parse(raw)
     if (!d) return
     if (d.type === 'message_start' && isPlain(d.message)) {
       if (typeof d.message.model === 'string') model = d.message.model
+      if (c.seen) c.seen.model = model
       const u = isPlain(d.message.usage) ? d.message.usage : {}
       if (typeof u.input_tokens === 'number') usage.inputTokens = u.input_tokens
       if (typeof u.cache_read_input_tokens === 'number') usage.cacheReadTokens = u.cache_read_input_tokens
@@ -637,9 +821,11 @@ async function anthropic(c: CallCtx, maxTokens: number): Promise<CallResult> {
       if (!b) return
       if (d.delta.type === 'text_delta' && typeof d.delta.text === 'string') {
         b.text += d.delta.text
+        if (c.seen) c.seen.chars += d.delta.text.length
         c.onDelta?.(d.delta.text)
       } else if (d.delta.type === 'input_json_delta' && typeof d.delta.partial_json === 'string') {
         b.json += d.delta.partial_json
+        if (c.seen) c.seen.chars += d.delta.partial_json.length
       }
     } else if (d.type === 'message_delta') {
       if (isPlain(d.delta) && typeof d.delta.stop_reason === 'string') stop = d.delta.stop_reason

@@ -3,7 +3,7 @@ import { PURPOSE_SYSTEM } from '../../../src/core/ai/purposes'
 import { PURPOSE_DEFAULTS } from '../../../src/core/ai/types'
 import { DEFAULT_MODEL as MAC_DEFAULT_MODEL, outputLimitIn as macOutputLimitIn } from '../../../src/main/ai/provider'
 import { GROK, OPENAI } from '../../../src/main/ai/providers/openai'
-import { CHAT_MODEL, DEFAULT_MODEL, MAX_OUTPUT_TOKENS, MAX_SYSTEM, PURPOSES, PURPOSE_MAX_TOKENS, handle, outputLimitIn, readCall, type Db, type Deps, type ProviderUrls } from './handler'
+import { CHAT_MODEL, DEFAULT_MODEL, HOSTED_MAIN, HOSTED_MODEL, HOSTED_SMALL, MAX_OUTPUT_TOKENS, MAX_SYSTEM, NO_PLAN, PURPOSES, PURPOSE_MAX_TOKENS, costMicro, handle, outputLimitIn, readCall, type Db, type Deps, type Hosted, type ProviderUrls } from './handler'
 
 const urls: ProviderUrls = { anthropic: 'https://anthropic.test/v1', openai: 'https://openai.test/v1', grok: 'https://xai.test/v1' }
 const KEY = 'sk-ant-the-riders-key-1234'
@@ -608,5 +608,143 @@ describe('ai: the prompt cache', () => {
     await events(await handle(post(chatCall({ provider: 'openai', context: 'CTX' })), deps(db, { fetch: p.fetchImpl })))
     const body = JSON.parse(String(p.calls[0]!.init.body)) as Record<string, unknown>
     expect(body.instructions).toBe(`${PURPOSE_SYSTEM.chat}\n\nCTX`)
+  })
+})
+
+describe('ai: set up for you, on CrankHog’s own key', () => {
+  const HOSTED_KEY = 'sk-ant-crankhogs-own-key-5678'
+  const hosted: Hosted = { key: HOSTED_KEY, allowanceMicro: 2_750_000, ceilingMicro: 3_240_000 }
+
+  /** A rider who chose CrankHog's AI, with a plan (or none) and the month's spend so far. */
+  function hostedRider(plan: { active: boolean; status?: string } | null, spent = 0, config: object = { provider: 'crankhog', models: { anthropic: 'claude-opus-5-5' } }) {
+    const base = fakeDb({ secrets: { 'ai.config': JSON.stringify(config), 'ai.key.anthropic': KEY } })
+    const added: Record<string, unknown>[] = []
+    const rpc = base.db.rpc.bind(base.db)
+    base.db.rpc = async <T,>(fn: string, args: Record<string, unknown>): Promise<T> => {
+      if (fn === 'ai_hosted_state') {
+        base.service.push({ fn, args })
+        return [{ active: plan?.active ?? false, status: plan?.status ?? (plan ? 'active' : null), period_end: plan ? '2027-01-16T00:00:00+00:00' : null, customer_id: null, subscription_id: null, micro_usd: spent, small_usd: 0 }] as T
+      }
+      if (fn === 'ai_hosted_add') {
+        base.service.push({ fn, args })
+        added.push(args)
+        return null as T
+      }
+      return rpc<T>(fn, args)
+    }
+    return { ...base, added }
+  }
+  const hostedCall = (over: Record<string, unknown> = {}) => chatCall({ provider: 'crankhog', ...over })
+  const sentBody = (p: { calls: Call[] }) => JSON.parse(String(p.calls[0]!.init.body)) as Record<string, unknown>
+
+  it('says what the rider’s plan is and how much of the month’s AI is used', async () => {
+    const { db } = hostedRider({ active: true }, 1_375_000)
+    const res = await handle(post({ op: 'status' }), deps(db, { hosted }))
+    const s = (await res.json()) as Record<string, unknown>
+    expect(s).toMatchObject({ provider: 'crankhog', configured: true, model: null, hosted: { active: true, status: 'active', periodEnd: '2027-01-16T00:00:00+00:00', used: 0.5, small: false, paused: false } })
+  })
+
+  it('isn’t offered by a server without CrankHog’s key', async () => {
+    const { db } = hostedRider(null, 0, { provider: 'anthropic', models: {} })
+    const s = (await (await handle(post({ op: 'status' }), deps(db))).json()) as Record<string, unknown>
+    expect(s.hosted).toBeUndefined()
+    expect((await handle(post({ op: 'configure', provider: 'crankhog', deviceId: 'd1' }), deps(db))).status).toBe(400)
+  })
+
+  it('can be chosen like any provider, with no key and no model', async () => {
+    const { db, vault } = hostedRider(null, 0, { provider: null, models: {} })
+    const res = await handle(post({ op: 'configure', provider: 'crankhog', deviceId: 'd1' }), deps(db, { hosted }))
+    expect(res.status).toBe(200)
+    expect(JSON.parse(vault.get('ai.config')!)).toMatchObject({ provider: 'crankhog' })
+    expect(await (await handle(post({ op: 'models', provider: 'crankhog' }), deps(db, { hosted }))).json()).toEqual({ models: [] })
+  })
+
+  it('sends nothing for a rider without a plan', async () => {
+    const { db, added } = hostedRider({ active: false, status: 'canceled' })
+    const p = fakeProvider(() => claude(['no']))
+    const res = await handle(post(hostedCall()), deps(db, { hosted, fetch: p.fetchImpl }))
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({ message: NO_PLAN, code: 'not-configured' })
+    expect(p.calls).toEqual([])
+    expect(added).toEqual([])
+  })
+
+  it('calls Claude Sonnet with CrankHog’s key for what the rider asks, never the rider’s own key or model, and puts its cost on their month', async () => {
+    const { db, added, service } = hostedRider({ active: true })
+    const p = fakeProvider(() => claude(['Ride easy.'], { model: HOSTED_MAIN }))
+    const ev = await events(await handle(post(hostedCall()), deps(db, { hosted, fetch: p.fetchImpl })))
+    expect(ev.at(-1)).toMatchObject({ event: 'end', data: { text: 'Ride easy.', model: HOSTED_MAIN } })
+    const headers = new Headers(p.calls[0]!.init.headers)
+    expect(headers.get('x-api-key')).toBe(HOSTED_KEY)
+    expect(sentBody(p)).toMatchObject({ model: HOSTED_MAIN, fallbacks: 'default' })
+    // input 1,200 × $2 + cache read 1,000 × $0.10 + output 42 × $10, per million tokens
+    expect(added).toEqual([{ p_user: 'user-ray', p_micro: 2920, p_small: false }])
+    // counted against the day's calls as any call is
+    expect(service.map((c) => c.fn)).toContain('ai_count_call')
+  })
+
+  it('writes the app’s own short lines with Claude Haiku, without the fallback Haiku doesn’t have', async () => {
+    const { db } = hostedRider({ active: true })
+    const p = fakeProvider(() => claude(['{"lines":[]}'], { model: HOSTED_SMALL }))
+    await events(await handle(post(hostedCall({ purpose: 'quip-pack', stream: false, tools: [], maxTokens: 8000, format: { name: 'quip_pack', anthropic: { type: 'json_schema', schema: { type: 'object' } } } })), deps(db, { hosted, fetch: p.fetchImpl })))
+    expect(sentBody(p).model).toBe(HOSTED_SMALL)
+    expect(sentBody(p).fallbacks).toBeUndefined()
+    expect(HOSTED_MODEL['quip-pack']).toBe(HOSTED_SMALL)
+    expect(HOSTED_MODEL.chat).toBe(HOSTED_MAIN)
+  })
+
+  it('moves to Haiku past the month’s allowance, and stops past the ceiling', async () => {
+    const past = hostedRider({ active: true }, 2_750_000)
+    const p = fakeProvider(() => claude(['ok'], { model: HOSTED_SMALL }))
+    await events(await handle(post(hostedCall()), deps(past.db, { hosted, fetch: p.fetchImpl })))
+    expect(sentBody(p).model).toBe(HOSTED_SMALL)
+    expect(past.added[0]).toMatchObject({ p_small: true })
+
+    const done = hostedRider({ active: true }, 3_240_000)
+    const q = fakeProvider(() => claude(['no']))
+    const res = await handle(post(hostedCall()), deps(done.db, { hosted, fetch: q.fetchImpl }))
+    expect(res.status).toBe(429)
+    expect(((await res.json()) as { code: string }).code).toBe('budget')
+    expect(q.calls).toEqual([])
+  })
+
+  it('puts a call that broke off part way on the month too, at what it had used', async () => {
+    const { db, added } = hostedRider({ active: true })
+    const p = fakeProvider(() =>
+      sse([
+        { event: 'message_start', data: { type: 'message_start', message: { model: HOSTED_MAIN, usage: { input_tokens: 5000 } } } },
+        { event: 'content_block_start', data: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } } },
+        { event: 'content_block_delta', data: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'abcdef' } } },
+        { event: 'error', data: { type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } } },
+      ]),
+    )
+    const ev = await events(await handle(post(hostedCall()), deps(db, { hosted, fetch: p.fetchImpl })))
+    expect(ev.at(-1)?.event).toBe('error')
+    // 5,000 in × $2, and 6 characters written ≈ 2 tokens × $10
+    expect(added).toEqual([{ p_user: 'user-ray', p_micro: 10_020, p_small: false }])
+  })
+
+  it('never calls with CrankHog’s key for a rider who allowed only their own provider', async () => {
+    const { db } = hostedRider({ active: true })
+    const p = fakeProvider(() => claude(['no']))
+    const res = await handle(post(chatCall()), deps(db, { hosted, fetch: p.fetchImpl }))
+    expect(res.status).toBe(409)
+    expect(((await res.json()) as { code: string }).code).toBe('provider-changed')
+    expect(p.calls).toEqual([])
+  })
+
+  it('says CrankHog’s key being refused is CrankHog’s to fix, not the rider’s key', async () => {
+    const { db } = hostedRider({ active: true })
+    const p = fakeProvider(() => new Response(JSON.stringify({ error: { message: 'invalid x-api-key' } }), { status: 401 }))
+    const ev = await events(await handle(post(hostedCall()), deps(db, { hosted, fetch: p.fetchImpl })))
+    expect(ev.at(-1)).toMatchObject({ event: 'error', data: { code: 'provider' } })
+    expect(String(ev.at(-1)!.data.message)).not.toMatch(/API key/)
+  })
+
+  it('costs every model it may meet, a long Haiku prompt at its higher rate, and an unknown model as the dearest', () => {
+    expect(costMicro({ model: 'claude-haiku-5-5', usage: { inputTokens: 1000, outputTokens: 100 }, chars: 0 })).toBe(150)
+    expect(costMicro({ model: 'claude-haiku-5-5', usage: { inputTokens: 100_000, cacheReadTokens: 10, outputTokens: 0 }, chars: 0 })).toBe(Math.ceil(5 * (100_000 * 0.1 + 10 * 0.01)))
+    expect(costMicro({ model: 'claude-sonnet-5-5', usage: { cacheWriteTokens: 1000 }, chars: 0 })).toBe(2500)
+    expect(costMicro({ model: 'claude-mystery-9', usage: { inputTokens: 1 }, chars: 0 })).toBe(8)
   })
 })
