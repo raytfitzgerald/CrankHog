@@ -6,8 +6,9 @@ import type { FriendHead } from './use-pixel-loop'
 // The tags over friends riding beside you on the Pixel Road (Ride with friends): their first name and watts, "Will ·
 // 250 W", in the chip the 3D view's coach wears for their name. Over the picture, never drawn in it (BRAND, "The Pixel
 // Road"); the 3D view puts the same chips over theirs (TileMap). The frame loop says where each head is every frame
-// (`onFriendHeads`) and the tags follow, lifted where two would overlap. The ride screen lists the same friends in
-// words (features/ride/RidingWithFriends.tsx), so these are hidden from screen readers.
+// (`onFriendHeads`) and the tags follow, lifted where two would overlap; a tag with no head is `display: none`, so it
+// takes no room and no ride moment ever sees it (the Pixel Road hides them all while a moment is taken). The ride
+// screen lists the same friends in words (features/ride/RidingWithFriends.tsx), so these are hidden from screen readers.
 
 const NONE: readonly LiveFriend[] = []
 /** CSS px between a head and its tag. */
@@ -19,18 +20,19 @@ export function useFriendTags(): { tags: ReactNode; onFriendHeads: (heads: reado
 
   const onFriendHeads = useCallback((heads: readonly FriendHead[]) => {
     const shown = new Set<string>()
-    // every size read before anything moves, so the page is laid out once
-    const placed = heads.flatMap((h) => {
+    // a tag coming back is laid out first; then every size is read before anything moves, so the page is laid out once
+    const entries = heads.flatMap((h) => {
       const el = els.current.get(h.id)
-      return el ? [{ h, el, w: el.offsetWidth, ht: el.offsetHeight }] : []
+      if (el && el.style.display === 'none') el.style.display = ''
+      return el ? [{ h, el }] : []
     })
+    const placed = entries.map(({ h, el }) => ({ h, el, w: el.offsetWidth, ht: el.offsetHeight }))
     const bottoms = stackTags(placed.map((p) => ({ x: p.h.x, bottom: p.h.top - LIFT, w: p.w, h: p.ht })))
     placed.forEach((p, k) => {
       shown.add(p.h.id)
       p.el.style.transform = `translate(${Math.round(p.h.x - p.w / 2)}px, ${Math.round(bottoms[k]! - p.ht)}px)`
-      if (p.el.style.visibility) p.el.style.visibility = ''
     })
-    for (const [id, el] of els.current) if (!shown.has(id) && el.style.visibility !== 'hidden') el.style.visibility = 'hidden'
+    for (const [id, el] of els.current) if (!shown.has(id) && el.style.display !== 'none') el.style.display = 'none'
   }, [])
 
   const tags = friends.map((g) => {
@@ -43,9 +45,8 @@ export function useFriendTags(): { tags: ReactNode; onFriendHeads: (heads: reado
           else els.current.delete(g.userId)
         }}
         className="pointer-events-none absolute left-0 top-0"
-        style={{ visibility: 'hidden' }}
+        style={{ display: 'none' }}
         data-testid="friend-tag"
-        data-snap-hide
         aria-hidden
       >
         <div className="flex items-center gap-1 whitespace-nowrap rounded-full border border-line/70 bg-panel/85 px-2 py-0.5 text-[11px] font-semibold text-ink shadow-md backdrop-blur-sm">

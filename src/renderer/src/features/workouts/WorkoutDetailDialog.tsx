@@ -239,7 +239,7 @@ export function WorkoutDetailDialog({
   )
 }
 
-const MENU = 'z-50 min-w-56 rounded-xl border border-line-strong bg-panel p-1 shadow-xl'
+const MENU = 'z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-56 overflow-y-auto rounded-xl border border-line-strong bg-panel p-1 shadow-xl'
 const ITEM = 'flex cursor-pointer select-none flex-col gap-0.5 rounded-lg px-3 py-2 text-sm font-semibold text-ink outline-none data-[highlighted]:bg-panel-2'
 
 /** Adds the workout at the end of one of the rider's plans (or a new "Training plan"). */

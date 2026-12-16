@@ -147,8 +147,12 @@ const ROAD_M = 5
 /** Where the rider and the coach ride across it: right of the centre line, the coach on their left, m. */
 const RIDER_LINE_M = 1
 const COACH_LINE_M = -0.3
-/** How far from the rider's line friends riding at the same time ride, either side, m (friendSpot3d). */
-const FRIEND_SIDE_M = 1
+/**
+ * How far from the rider's line friends riding at the same time ride, m (friendSpot3d): a metre to their right, and on
+ * the left well past the coach's line (1.2 m past it), so a coach at any gap never rides through one.
+ */
+const FRIEND_RIGHT_M = 1
+const FRIEND_LEFT_M = RIDER_LINE_M - COACH_LINE_M + 1.2
 const M_PER_DEG = 111_319.49
 /** Metres per CSS pixel at zoom 0 on MapLibre's 512 px tiles, at the equator. */
 const M_PER_PX_Z0 = 78_271.517
@@ -1053,7 +1057,7 @@ export function TileMap({ course, tick, zoom, tilt, height, fill = false, labels
         for (const g of friendsOutWith(rideStore.getState().rideId).slice(0, MAX_ON_ROAD)) {
           const look = friendLookOf(g.userId)
           if (!look) continue
-          const spot = friendSpot3d(k++, FRIEND_SIDE_M)
+          const spot = friendSpot3d(k++, FRIEND_RIGHT_M, FRIEND_LEFT_M)
           const fm = m + dir * spot.alongM
           const p = along(pointAt(points, fm), heading + 90, RIDER_LINE_M + spot.sideM)
           const rolling = !g.paused && g.watts !== 0

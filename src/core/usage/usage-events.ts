@@ -17,7 +17,7 @@ export const USAGE_EVENTS = {
   'ride.start': ['view', 'workout', 'course', 'journey'],
   /** A real ride was saved: how long it lasted, its moving time in whole minutes (never a simulated or thrown-away one). */
   'ride.end': ['min'],
-  /** A ride first had friends riding beside it as ghosts (Ride with friends): how many were out then. */
+  /** A ride first had friends riding beside it (Ride with friends): how many were out then. */
   'ride.friends': ['n'],
   /** The rider changed the ride view (the Pixel Road, the map or 3D). */
   'ride.view': ['view'],

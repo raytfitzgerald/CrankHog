@@ -83,7 +83,8 @@ Friends riding at the same time show up beside each other, as their own avatars 
 
 - While a ride records, the app calls `ride_with_friends(on, watts, paused)` every 3 seconds. It writes the rider's one row in `ride_ghosts` (watts, paused, when) and answers, in the same call, with the friends whose row is under 15 seconds old: at most twelve, friends only (`are_friends`, so nobody kept apart or banned), a rider a report holds back as "Rider". Only a rider who is out themselves hears anyone.
 - Before a ride, `friends_riding_with_friends()` names the friends out now (fresh rows, friends only, names only, never watts or paused), for the line on the Ride page and a workout's dialog; any friend may ask, as with "Riding now", and the app asks every 15 s while that line shows.
-- `on` false (the ride's end, the ride's switch off, Settings' switch off) deletes the row. A row an app never got to delete stops counting after 15 seconds and is deleted within the hour. The table has no policies; only the function reads or writes it. At most a beat a second is written.
+- `on` false (the ride's end, the ride's switch off, Settings' switch off, or three minutes paused, as for "Riding now") deletes the row.
+- Watts go only with **Show my watts** on and **Power and cadence** on under Watching you ride, so power a rider keeps from watchers stays kept here too. A row an app never got to delete stops counting after 15 seconds and is deleted within the hour. The table has no policies; only the function reads or writes it. At most a beat a second is written.
 - Simulated rides go out only in a development build. Nothing is kept beyond the one row.
 - **Free tier:** a riding app makes one small database call every 3 seconds, about 1,200 an hour. That's API requests and a little Postgres time, not Realtime messages, so it doesn't count towards the 2 million.
 

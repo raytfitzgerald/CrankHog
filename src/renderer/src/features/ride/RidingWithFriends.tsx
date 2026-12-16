@@ -6,12 +6,13 @@
 import { useEffect, useState } from 'react'
 import { Users } from 'lucide-react'
 import { agreedToTerms } from '@core/community/safety'
-import { firstName, friendTag, outLineWords, type FriendOut } from '@core/community/ride-with-friends'
+import { firstName, friendTag, outLineWords, wattsShared, type FriendOut } from '@core/community/ride-with-friends'
 import { useCloud } from '../../cloud/runtime'
 import { community } from '../../community/client'
 import { setWithFriends, useRideWithFriends } from '../../community/ride-with-friends'
 import { useCommunity } from '../../community/runtime'
 import { useRide } from '../../stores/ride'
+import { windowShown } from '../../stores/window-shown'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { cn } from '../../ui/cn'
@@ -30,22 +31,31 @@ function useOffered(): boolean {
   return signedIn && c.rideWithFriends.on && c.shareRides && !c.sharingPaused && agreedToTerms(c)
 }
 
-/** Friends out riding with friends now, read every OUT_EVERY_MS while `on` (null until the first answer). */
+/**
+ * Friends out riding with friends now, read every OUT_EVERY_MS while `on` and someone can see the window (null until
+ * the first answer, and again once it's off, so another account signing in never sees the last one's friends).
+ */
 function useFriendsOut(on: boolean): FriendOut[] | null {
   const [out, setOut] = useState<FriendOut[] | null>(null)
   useEffect(() => {
     if (!on) return
     let live = true
-    const read = () =>
+    const read = () => {
+      if (!windowShown() || document.hidden) return
       void community
         .friendsRidingWithFriends()
         .then((f) => live && setOut(f))
         .catch(() => undefined)
+    }
     read()
     const timer = setInterval(read, OUT_EVERY_MS)
+    // back on screen: at once, rather than up to a whole wait later
+    document.addEventListener('visibilitychange', read)
     return () => {
       live = false
       clearInterval(timer)
+      document.removeEventListener('visibilitychange', read)
+      setOut(null)
     }
   }, [on])
   return out
@@ -58,7 +68,7 @@ function useFriendsOut(on: boolean): FriendOut[] | null {
 export function RideWithFriendsLine({ className }: { className?: string }) {
   const offered = useOffered()
   const on = useRideWithFriends((s) => s.withFriends)
-  const watts = useSettings((s) => s.community.rideWithFriends.watts)
+  const watts = useSettings((s) => wattsShared(s.community.rideWithFriends, s.community.watch.power))
   const out = useFriendsOut(offered) ?? []
   const friends = useCommunity((s) => s.friends)
   if (!offered) return null

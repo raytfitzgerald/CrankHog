@@ -233,8 +233,8 @@ function RideWithFriendsSection() {
       <Field label="Ride with friends" hint={prefs.shareRides ? 'Off: friends never see you riding beside them, and you don’t see them, from any of your devices.' : 'Needs Share my rides with friends on.'}>
         <Switch checked={r.on && prefs.shareRides} disabled={!prefs.shareRides} onChange={(v) => set({ on: v })} label={r.on && prefs.shareRides ? 'On' : 'Off'} />
       </Field>
-      <Field label="Show my watts" hint="Your watts over your head. Off: just your name.">
-        <Switch checked={r.watts} disabled={!r.on || !prefs.shareRides} onChange={(v) => set({ watts: v })} label={r.watts ? 'On' : 'Off'} />
+      <Field label="Show my watts" hint={prefs.watch.power ? 'Your watts over your head. Off: just your name.' : 'Off while Power and cadence is off under Watching you ride: your power stays with you.'}>
+        <Switch checked={r.watts && prefs.watch.power} disabled={!r.on || !prefs.shareRides || !prefs.watch.power} onChange={(v) => set({ watts: v })} label={r.watts && prefs.watch.power ? 'On' : 'Off'} />
       </Field>
     </Section>
   )

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { beatWatts, firstName, namesOut, outLineWords, readFriendsOut, friendOffsetPx, friendSpot3d, friendTag, keepOrder, MAX_FRIENDS, readFriends, ridesWithFriends, stackTags, type LiveFriend, type RideWithFriendsGate } from './ride-with-friends'
+import { beatWatts, wattsShared, firstName, namesOut, outLineWords, readFriendsOut, friendOffsetPx, friendSpot3d, friendTag, keepOrder, MAX_FRIENDS, readFriends, ridesWithFriends, stackTags, type LiveFriend, type RideWithFriendsGate } from './ride-with-friends'
 
 const gate = (over: Partial<RideWithFriendsGate> = {}): RideWithFriendsGate => ({
   signedIn: true,
@@ -10,6 +10,7 @@ const gate = (over: Partial<RideWithFriendsGate> = {}): RideWithFriendsGate => (
   thisRide: true,
   simulated: false,
   devBuild: false,
+  pausedForMs: 0,
   ...over,
 })
 
@@ -29,6 +30,12 @@ describe('ridesWithFriends', () => {
     expect(ridesWithFriends(gate({ termsAgreed: false }))).toBe(false)
   })
 
+  it('stops going out once paused as long as "Riding now" waits, and back as it rolls', () => {
+    expect(ridesWithFriends(gate({ pausedForMs: 60_000 }))).toBe(true)
+    expect(ridesWithFriends(gate({ pausedForMs: 3 * 60_000 }))).toBe(false)
+    expect(ridesWithFriends(gate({ pausedForMs: 0 }))).toBe(true)
+  })
+
   it('takes a simulated ride out only in a development build', () => {
     expect(ridesWithFriends(gate({ simulated: true }))).toBe(false)
     expect(ridesWithFriends(gate({ simulated: true, devBuild: true }))).toBe(true)
@@ -37,16 +44,23 @@ describe('ridesWithFriends', () => {
 
 describe('beatWatts', () => {
   it('sends whole watts in range', () => {
-    expect(beatWatts({ on: true, watts: true }, 249.6)).toBe(250)
-    expect(beatWatts({ on: true, watts: true }, -3)).toBe(0)
-    expect(beatWatts({ on: true, watts: true }, 9999)).toBe(3000)
+    expect(beatWatts(true, 249.6)).toBe(250)
+    expect(beatWatts(true, -3)).toBe(0)
+    expect(beatWatts(true, 9999)).toBe(3000)
   })
 
-  it('sends none with watts off or no reading (missing is not zero)', () => {
-    expect(beatWatts({ on: true, watts: false }, 250)).toBeNull()
-    expect(beatWatts({ on: true, watts: true }, null)).toBeNull()
-    expect(beatWatts({ on: true, watts: true }, undefined)).toBeNull()
-    expect(beatWatts({ on: true, watts: true }, Number.NaN)).toBeNull()
+  it('sends none when not shared or with no reading (missing is not zero)', () => {
+    expect(beatWatts(false, 250)).toBeNull()
+    expect(beatWatts(true, null)).toBeNull()
+    expect(beatWatts(true, undefined)).toBeNull()
+    expect(beatWatts(true, Number.NaN)).toBeNull()
+  })
+
+  it('shares them only with Show my watts and power shown to watchers', () => {
+    expect(wattsShared({ on: true, watts: true }, true)).toBe(true)
+    expect(wattsShared({ on: true, watts: false }, true)).toBe(false)
+    // a rider who kept power and cadence from watchers keeps their watts from friends riding too
+    expect(wattsShared({ on: true, watts: true }, false)).toBe(false)
   })
 })
 
@@ -111,9 +125,9 @@ describe('where friends ride', () => {
   })
 
   it('in 3D: the first beside you, the rest in pairs ahead, never behind you in the camera’s way', () => {
-    const spots = Array.from({ length: 6 }, (_, i) => friendSpot3d(i, 1))
+    const spots = Array.from({ length: 6 }, (_, i) => friendSpot3d(i, 1, 2.5))
     expect(spots[0]).toEqual({ alongM: 0, sideM: 1 })
-    expect(spots.slice(1).every((s) => s.alongM > 0 && Math.abs(s.sideM) === 1)).toBe(true)
+    expect(spots.slice(1).every((s) => s.alongM > 0 && (s.sideM === 1 || s.sideM === -2.5))).toBe(true)
     expect(new Set(spots.map((s) => `${s.alongM},${s.sideM}`)).size).toBe(spots.length)
   })
 })

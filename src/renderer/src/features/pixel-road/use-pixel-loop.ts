@@ -271,6 +271,8 @@ export function usePixelLoop(
     const raster = new Raster(layout.artW, ART_H, new Uint32Array(image.data.buffer))
     // for ride moments: the frame on the canvas, held still while one is taken, and drawn again with no road packs
     const { source, forget } = roadSource(el, raster, view.caches)
+    // a ride moment being taken: friends' names and watts come off the page with them (moment-frames.ts)
+    source.onHold = () => onFriendHeads?.([])
     // the road packs' part of the scene, one object filled in again each frame
     const scenePacks: ScenePacks = {}
     const eased: WeatherNow = { ...CLEAR }
@@ -464,6 +466,8 @@ export function usePixelLoop(
           // the golden hog statue, once the community has fed the Big Hog that far (read as the frame is made)
           statue: statueOn(),
         }
+      // room for every rider on the road (friends riding along), so a sprite is never drawn again every frame
+      view.caches.sprites.fit(cast.length)
       const shown = renderFrame(raster, scene, view.caches)
       source.scene = scene
       source.natural = natural

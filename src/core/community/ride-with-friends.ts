@@ -7,8 +7,11 @@
 // Each riding app says it's out every BEAT_MS (`ride_with_friends`: its watts,
 // whether it's paused) and hears back which friends are out too, in the same
 // call; the database answers only to a rider who is out themselves, so nobody
-// sees friends riding without riding too. A ride's checkbox (on by
-// default) and Settings → Community's switch both turn it off.
+// sees friends' watts without riding too. A ride's switch (on by default) and
+// Settings → Community's switch both turn it off, and a ride paused for
+// RIDING_IDLE_MS (as for "Riding now") stops going out until it rolls again.
+import { RIDING_IDLE_MS } from './riding'
+
 
 /** How often a riding app says it's out and hears who else is, ms. */
 export const BEAT_MS = 3_000
@@ -53,17 +56,26 @@ export interface RideWithFriendsGate {
   /** A ride on simulated devices: only ever in a development build. */
   simulated: boolean
   devBuild: boolean
+  /** How long the ride has been paused (or waiting for its first stroke), ms; 0 while pedalling. */
+  pausedForMs: number
 }
 
 /** Whether this ride goes out to friends riding now (and so sees them). */
 export function ridesWithFriends(g: RideWithFriendsGate): boolean {
   if (g.simulated && !g.devBuild) return false
+  if (g.pausedForMs >= RIDING_IDLE_MS) return false
   return g.signedIn && g.prefs.on && g.thisRide && g.shareRides && !g.sharingPaused && g.termsAgreed
 }
 
-/** The watts a beat carries: null with watts off or no reading, else whole watts in range. */
-export function beatWatts(prefs: RideWithFriendsPrefs, power: number | null | undefined): number | null {
-  if (!prefs.watts || power === null || power === undefined || !Number.isFinite(power)) return null
+/**
+ * Whether friends see this rider's watts: Show my watts, and Power and cadence under Watching you ride (Settings →
+ * Community), which a rider who keeps their power from watchers has turned off, so it stays kept here too.
+ */
+export const wattsShared = (prefs: RideWithFriendsPrefs, watchPower: boolean): boolean => prefs.watts && watchPower
+
+/** The watts a beat carries: null when they aren't shared (`wattsShared`) or there's no reading, else whole watts in range. */
+export function beatWatts(shared: boolean, power: number | null | undefined): number | null {
+  if (!shared || power === null || power === undefined || !Number.isFinite(power)) return null
   return Math.min(MAX_WATTS, Math.max(0, Math.round(power)))
 }
 
@@ -160,13 +172,14 @@ export function friendOffsetPx(i: number): number {
 
 /**
  * Where the i-th friend rides in 3D, m from you: `alongM` ahead (negative is behind) and `sideM` to your right
- * (negative is left, where the coach rides). The first right beside you on your right, then in pairs a bike ahead,
- * left and right, like a bunch: never behind, where the chase camera (5.4 m back) would have them fill the picture.
+ * (negative is left). The first right beside you on your right, then in pairs a bike ahead, right and well left, past
+ * the coach's line (`left` is that far, so a coach at any gap never rides through them), like a bunch: never behind,
+ * where the chase camera (5.4 m back) would have them fill the picture.
  */
-export function friendSpot3d(i: number, sideM: number): { alongM: number; sideM: number } {
-  if (i === 0) return { alongM: 0, sideM }
+export function friendSpot3d(i: number, right: number, left: number): { alongM: number; sideM: number } {
+  if (i === 0) return { alongM: 0, sideM: right }
   const row = Math.ceil(i / 2)
-  return { alongM: 2.8 * row, sideM: i % 2 === 1 ? -sideM : sideM }
+  return { alongM: 2.8 * row, sideM: i % 2 === 1 ? -left : right }
 }
 
 /** A tag's box, CSS px: where it's centred across and its bottom, and its size. */

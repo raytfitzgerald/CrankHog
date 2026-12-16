@@ -631,11 +631,21 @@ function turnAbout(px: Uint32Array, part: Uint8Array, axis: number, angle: numbe
 }
 
 /** Sprites by pose, oldest dropped first once it holds `max`. A ride uses a few dozen. */
+/** Sprites one rider cycles through on a stretch of road: eight pedal frames by three spoke frames, at two tilts. */
+export const SPRITES_PER_RIDER = 48
+
 export class SpriteCache {
   private readonly map = new Map<string, Sprite>()
-  constructor(private readonly max = 256) {}
+  private max: number
+  constructor(private readonly least = 256) {
+    this.max = least
+  }
   get size(): number {
     return this.map.size
+  }
+  /** Room for a cast of `riders` (friends riding along make it bigger), never under what it started with. */
+  fit(riders: number): void {
+    this.max = Math.max(this.least, riders * SPRITES_PER_RIDER)
   }
   /** Lets every sprite go, for when the view closes or the ride ends. */
   clear(): void {
