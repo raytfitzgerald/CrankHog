@@ -56,3 +56,36 @@ self.addEventListener('fetch', (event) => {
     )
   }
 })
+
+// A friend started riding (the texts function, Web Push): the note, and the
+// friend's profile when it's tapped. Only a path to one of the app's own
+// pages is ever opened.
+self.addEventListener('push', (event) => {
+  let note
+  try {
+    note = event.data ? event.data.json() : null
+  } catch {
+    note = null
+  }
+  if (!note || typeof note.title !== 'string') return
+  event.waitUntil(
+    self.registration.showNotification(note.title, {
+      body: typeof note.body === 'string' ? note.body : '',
+      tag: typeof note.tag === 'string' ? note.tag : undefined,
+      icon: 'icons/icon-192.png',
+      data: { path: typeof note.path === 'string' && /^\/community\/rider\/[0-9a-f-]{36}$/.test(note.path) ? note.path : '/community' },
+    }),
+  )
+})
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const url = new URL(`./#${event.notification.data?.path ?? '/community'}`, self.registration.scope).href
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((open) => {
+      const here = open.find((c) => c.url.startsWith(self.registration.scope))
+      if (here) return here.focus().then(() => here.navigate(url))
+      return self.clients.openWindow(url)
+    }),
+  )
+})

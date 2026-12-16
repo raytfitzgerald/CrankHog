@@ -3,7 +3,7 @@
 // for anything that sends a text (a code to prove a number). The number goes
 // up once, to the function, and never comes back down: only its last four.
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { readRideTexts, type RideTexts } from '@core/community/ride-texts'
+import { NO_ALERTS, readAlertsAvailable, readRideTexts, type AlertsAvailable, type RideTexts } from '@core/community/ride-texts'
 
 const FUNCTION = 'texts'
 
@@ -13,10 +13,23 @@ export class RideTextsApi {
     private readonly check: <T>(p: PromiseLike<{ data: T; error: unknown }>) => Promise<T>,
   ) {}
 
-  /** Whether this server sends texts at all (the function says so once Twilio is set up). */
-  async available(): Promise<boolean> {
+  /** What this server sends: texts once Twilio is set up, push once its keys are (the function says). */
+  async available(): Promise<AlertsAvailable> {
     const { data, error } = await this.client.functions.invoke(FUNCTION, { body: { op: 'status' } })
-    return !error && (data as { available?: unknown } | null)?.available === true
+    return error ? NO_ALERTS : readAlertsAvailable(data)
+  }
+
+  /** This device wants a notification when a friend starts riding: a Web Push subscription or an APNs token. */
+  async pushRegister(kind: 'web' | 'apns', endpoint: string, p256dh: string | null, auth: string | null, zone: string | null): Promise<void> {
+    await this.check(this.client.rpc('push_register', { p_kind: kind, p_endpoint: endpoint, p_p256dh: p256dh, p_auth: auth, p_zone: zone }))
+  }
+
+  async pushUnregister(endpoint: string): Promise<void> {
+    await this.check(this.client.rpc('push_unregister', { p_endpoint: endpoint }))
+  }
+
+  async pushRegistered(endpoint: string): Promise<boolean> {
+    return (await this.check(this.client.rpc('push_registered', { p_endpoint: endpoint }))) === true
   }
 
   async me(): Promise<RideTexts> {

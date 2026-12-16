@@ -360,6 +360,17 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('rideTextsForget') }),
   z.object({ op: z.literal('rideTextsCode'), phone: z.string().regex(/^\+[1-9][0-9]{7,14}$/) }),
   z.object({ op: z.literal('rideTextsVerify'), code: z.string().regex(/^[0-9]{6}$/), zone: z.string().max(64).nullable() }),
+  // push notifications when friends ride: this device's Web Push subscription or APNs token
+  z.object({
+    op: z.literal('pushRegister'),
+    kind: z.enum(['web', 'apns']),
+    endpoint: z.string().min(16).max(1024),
+    p256dh: z.string().max(128).nullable(),
+    auth: z.string().max(64).nullable(),
+    zone: z.string().max(64).nullable(),
+  }),
+  z.object({ op: z.literal('pushUnregister'), endpoint: z.string().max(1024) }),
+  z.object({ op: z.literal('pushRegistered'), endpoint: z.string().max(1024) }),
   z.object({ op: z.literal('markSeen'), on: z.boolean() }),
   z.object({ op: z.literal('riderProfile'), userId: Uuid }),
   z.object({ op: z.literal('riderAvatar'), userId: Uuid }),

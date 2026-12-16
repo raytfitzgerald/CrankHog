@@ -110,6 +110,12 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.texts.sendCode(op.phone)
     case 'rideTextsVerify':
       return api.texts.verify(op.code, op.zone)
+    case 'pushRegister':
+      return api.texts.pushRegister(op.kind, op.endpoint, op.p256dh, op.auth, op.zone)
+    case 'pushUnregister':
+      return api.texts.pushUnregister(op.endpoint)
+    case 'pushRegistered':
+      return api.texts.pushRegistered(op.endpoint)
     case 'riderProfile':
       return api.riderProfile(op.userId)
     case 'riderAvatar':

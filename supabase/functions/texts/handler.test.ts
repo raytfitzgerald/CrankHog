@@ -40,8 +40,8 @@ describe('the texts function', () => {
   it('says whether texts are set up, with no sign-in', async () => {
     const { db } = fakeDb()
     const { fetchImpl } = fakeTwilio()
-    expect(await (await handle(post({ op: 'status' }, null), deps(db, fetchImpl))).json()).toEqual({ available: true })
-    expect(await (await handle(post({ op: 'status' }, null), deps(db, fetchImpl, { twilio: null }))).json()).toEqual({ available: false })
+    expect(await (await handle(post({ op: 'status' }, null), deps(db, fetchImpl))).json()).toEqual({ available: true, push: { web: null, apns: false } })
+    expect(await (await handle(post({ op: 'status' }, null), deps(db, fetchImpl, { twilio: null }))).json()).toEqual({ available: false, push: { web: null, apns: false } })
   })
 
   it('texts a code, keeping only its hash', async () => {

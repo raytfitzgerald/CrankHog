@@ -56,3 +56,39 @@ export function phoneE164(typed: string): string | null {
 
 /** "the number ending 4567" */
 export const numberWords = (end: string): string => `the number ending ${end}`
+
+/** What CrankHog's server sends (the texts function's status): texts, and push for the web app and the iPhone app. */
+export interface AlertsAvailable {
+  texts: boolean
+  /** The Web Push application server key, or null when the web app can't be notified. */
+  webPushKey: string | null
+  apns: boolean
+}
+
+export const NO_ALERTS: AlertsAvailable = { texts: false, webPushKey: null, apns: false }
+
+export function readAlertsAvailable(r: unknown): AlertsAvailable {
+  const o = (r ?? {}) as { available?: unknown; push?: { web?: unknown; apns?: unknown } | null }
+  const key = typeof o.push?.web === 'string' && /^[A-Za-z0-9_-]{80,100}$/.test(o.push.web) ? o.push.web : null
+  return { texts: o.available === true, webPushKey: key, apns: o.push?.apns === true }
+}
+
+/**
+ * The Mac app's own notice (no push service reaches a Mac app): friends whose "Riding now" stamp came on since the
+ * last look. The first look only learns who's riding, so opening the app never announces rides already going.
+ */
+export function startedRiding(
+  before: ReadonlySet<string> | null,
+  rows: readonly { userId: string; ridingAt: number | null }[],
+  now: number,
+  stale: number,
+): { riding: Set<string>; started: string[] } {
+  const riding = new Set(rows.filter((r) => r.ridingAt !== null && Math.abs(now - r.ridingAt) < stale).map((r) => r.userId))
+  return { riding, started: before ? [...riding].filter((id) => !before.has(id)) : [] }
+}
+
+/** The note's words: the friend's first name, or "A friend". */
+export function startedWords(name: string | null | undefined): string {
+  const first = (name ?? '').trim().split(/\s+/)[0] ?? ''
+  return `${first && first !== 'Rider' ? first : 'A friend'} just started riding`
+}

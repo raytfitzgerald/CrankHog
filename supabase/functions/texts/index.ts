@@ -7,8 +7,15 @@
 //   TWILIO_AUTH_TOKEN   its auth token
 //   TWILIO_FROM         the verified toll-free number (+1…) or a Messaging Service (MG…) holding it
 //   TEXTS_SECRET        a long random string; Vault's `texts.ride_url` ends /ride/<it>
-// Until all four are set the app offers no texts. Setup: docs/CLOUD.md, "Texts when friends ride".
+// Push notifications (free; each works on its own, texts or not):
+//   VAPID_PUBLIC_KEY    the web app's: base64url of the 65-byte public key (`npx web-push generate-vapid-keys`)
+//   VAPID_PRIVATE_KEY   its private key, base64url
+//   VAPID_SUBJECT       optional, default mailto:crankhogapp@gmail.com
+//   APNS_KEY_ID, APNS_TEAM_ID, APNS_KEY   the iPhone app's: an APNs auth key (.p8, its whole PEM in APNS_KEY)
+//   APNS_TOPIC          optional, default the app's bundle id
+// Until those are set the app offers no texts or notifications. Setup: docs/CLOUD.md, "Texts when friends ride".
 import { handle, type Db, type Twilio } from './handler.ts'
+import type { Apns, Vapid } from './push.ts'
 
 /** Supabase's edge runtime: keeps the worker alive for work past the response. */
 declare const EdgeRuntime: { waitUntil(work: Promise<unknown>): void } | undefined
@@ -58,11 +65,24 @@ const from = Deno.env.get('TWILIO_FROM') ?? ''
 const twilio: Twilio | null = sid && token && from ? { accountSid: sid, authToken: token, from } : null
 const secret = Deno.env.get('TEXTS_SECRET') ?? ''
 
+const vapidPublic = Deno.env.get('VAPID_PUBLIC_KEY') ?? ''
+const vapidPrivate = Deno.env.get('VAPID_PRIVATE_KEY') ?? ''
+const vapid: Vapid | null =
+  vapidPublic && vapidPrivate ? { publicKey: vapidPublic, privateKey: vapidPrivate, subject: Deno.env.get('VAPID_SUBJECT') || 'mailto:crankhogapp@gmail.com' } : null
+const apnsKeyId = Deno.env.get('APNS_KEY_ID') ?? ''
+const apnsTeam = Deno.env.get('APNS_TEAM_ID') ?? ''
+const apnsKey = Deno.env.get('APNS_KEY') ?? ''
+const apns: Apns | null =
+  apnsKeyId && apnsTeam && apnsKey ? { keyId: apnsKeyId, teamId: apnsTeam, key: apnsKey, topic: Deno.env.get('APNS_TOPIC') || 'io.github.raytfitzgerald.freegaz' } : null
+// none of it works unless the trigger can reach this function
+const reachable = secret.length >= 24
+
 Deno.serve((req) =>
   handle(req, {
     db,
-    // texts are offered only once the trigger can reach this function too
-    twilio: secret.length >= 24 ? twilio : null,
+    twilio: reachable ? twilio : null,
+    vapid: reachable ? vapid : null,
+    apns: reachable ? apns : null,
     secret,
     ...(typeof EdgeRuntime !== 'undefined' ? { waitUntil: (work: Promise<unknown>) => EdgeRuntime!.waitUntil(work) } : {}),
   }),

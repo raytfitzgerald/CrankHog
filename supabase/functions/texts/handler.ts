@@ -12,10 +12,15 @@
 // - POST /ride/<TEXTS_SECRET> {rider}: from the database's trigger when a
 //   rider's "Riding now" goes on. The secret path is the key, compared in
 //   constant time. Answered 202 at once, the texts after. ride_texts_due says
-//   whom to text, recording each as it hands it out.
+//   whom to text and ride_push_due which devices to notify (push.ts: Web Push
+//   and APNs, free), recording each as it hands it out. A friend texted isn't
+//   also notified.
+// Texts need Twilio; push needs VAPID keys (web) or an APNs key (iPhone). Each
+// works without the others, and status says which are set up.
 // Phone numbers and codes are never logged. A number Twilio says replied STOP
 // (error 21610) is switched off in the database too.
 import { cleanText } from './filter.ts'
+import { sendApns, sendWebPush, type Apns, type PushNote, type Vapid } from './push.ts'
 
 export interface Db {
   rpc<T>(fn: string, args: Record<string, unknown>): Promise<T>
@@ -33,6 +38,8 @@ export interface Twilio {
 export interface Deps {
   db: Db | null
   twilio: Twilio | null
+  vapid?: Vapid | null
+  apns?: Apns | null
   /** TEXTS_SECRET: the ride path's key. */
   secret: string
   fetch?: typeof fetch
@@ -72,7 +79,10 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   if (ride) return rideStarted(ride[1]!, body, deps)
   if (body === null) return json(400, { message: 'Bad request' })
   const ready = deps.db !== null && deps.twilio !== null
-  if (body.op === 'status') return json(200, { available: ready })
+  if (body.op === 'status') {
+    const db = deps.db !== null
+    return json(200, { available: ready, push: { web: db && deps.vapid ? deps.vapid.publicKey : null, apns: db && !!deps.apns } })
+  }
   if (!ready) return json(503, { message: 'Texts aren’t set up on this server.' })
   const jwt = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '')
   const user = jwt ? await deps.db!.user(jwt).catch(() => null) : null
@@ -137,7 +147,7 @@ async function rideStarted(key: string, body: Record<string, unknown> | null, de
   if (!deps.secret || !sameText(key, deps.secret)) return json(404, { message: 'Not found' })
   const rider = body?.rider
   if (typeof rider !== 'string' || !UUID.test(rider)) return json(400, { message: 'Bad request' })
-  if (!deps.db || !deps.twilio) return json(503, { message: 'Texts aren’t set up on this server.' })
+  if (!deps.db || !(deps.twilio || deps.vapid || deps.apns)) return json(503, { message: 'Texts aren’t set up on this server.' })
   const work = textFriends(rider, deps).catch((e) => console.error('ride texts:', e instanceof Error ? e.message : 'failed'))
   if (deps.waitUntil) deps.waitUntil(work)
   else await work
@@ -152,26 +162,67 @@ interface Due {
 
 async function textFriends(rider: string, deps: Deps): Promise<void> {
   const db = deps.db!
-  const due = (await db.rpc<Due[] | null>('ride_texts_due', { p_rider: rider })) ?? []
-  if (due.length === 0) return
-  const words = rideWords(due[0]!.rider_name)
-  // a few at a time
-  for (let i = 0; i < due.length; i += 5) {
-    await Promise.all(
-      due.slice(i, i + 5).map(async (d) => {
+  if (deps.twilio) {
+    const due = (await db.rpc<Due[] | null>('ride_texts_due', { p_rider: rider })) ?? []
+    if (due.length > 0) {
+      const words = rideWords(due[0]!.rider_name)
+      await fewAtATime(due, async (d) => {
         const sent = await sendText(d.phone, words, deps)
         if (sent === 'stopped') await db.rpc('ride_texts_stopped', { p_phone: d.phone }).catch(() => undefined)
-      }),
-    )
+      })
+    }
   }
+  if (deps.vapid || deps.apns) await notifyFriends(rider, deps)
 }
 
-/** The text: the rider's first name as friends see it, through the word filter, or "A friend". */
-export function rideWords(displayName: string): string {
+interface PushDue {
+  endpoint: string
+  kind: 'web' | 'apns'
+  p256dh: string | null
+  auth: string | null
+  sandbox: boolean
+  rider_name: string
+}
+
+async function notifyFriends(rider: string, deps: Deps): Promise<void> {
+  const db = deps.db!
+  const due = (await db.rpc<PushDue[] | null>('ride_push_due', { p_rider: rider })) ?? []
+  if (due.length === 0) return
+  const note = rideNote(rider, due[0]!.rider_name)
+  const f = deps.fetch ?? fetch
+  await fewAtATime(due, async (d) => {
+    let sent: string = 'failed'
+    if (d.kind === 'web' && deps.vapid && d.p256dh && d.auth) sent = await sendWebPush({ endpoint: d.endpoint, p256dh: d.p256dh, auth: d.auth }, note, deps.vapid, f)
+    if (d.kind === 'apns' && deps.apns) {
+      sent = await sendApns(d.endpoint, d.sandbox, note, deps.apns, f)
+      // a development build's token: try the sandbox once, and remember it
+      if (sent === 'wrong-environment' && !d.sandbox) {
+        sent = await sendApns(d.endpoint, true, note, deps.apns, f)
+        if (sent === 'ok') await db.rpc('push_sandbox', { p_endpoint: d.endpoint }).catch(() => undefined)
+      }
+    }
+    if (sent === 'gone' || sent === 'wrong-environment') await db.rpc('push_gone', { p_endpoint: d.endpoint }).catch(() => undefined)
+  })
+}
+
+async function fewAtATime<T>(items: T[], work: (item: T) => Promise<void>): Promise<void> {
+  for (let i = 0; i < items.length; i += 5) await Promise.all(items.slice(i, i + 5).map(work))
+}
+
+/** The friend's first name as friends see it, through the word filter, or "A friend". */
+export function whoOf(displayName: string): string {
   const first = (displayName.trim().split(/\s+/)[0] ?? '').replace(/[\p{Cc}\p{Cf}]/gu, '').slice(0, 20)
-  const clean = cleanText(first)
-  const who = !first || first === 'Rider' || clean !== first ? 'A friend' : first
-  return `CrankHog: ${who} just started riding. Open CrankHog to ride along or watch. Reply STOP to stop these texts.`
+  return !first || first === 'Rider' || cleanText(first) !== first ? 'A friend' : first
+}
+
+/** The notification: tapping it opens the friend's profile, where Watch is while they ride. */
+export function rideNote(rider: string, displayName: string): PushNote {
+  return { title: `${whoOf(displayName)} just started riding`, body: 'Open CrankHog to ride along or watch.', path: `/community/rider/${rider}`, tag: `riding-${rider}` }
+}
+
+/** The text: the rider's first name as friends see it, or "A friend". */
+export function rideWords(displayName: string): string {
+  return `CrankHog: ${whoOf(displayName)} just started riding. Open CrankHog to ride along or watch. Reply STOP to stop these texts.`
 }
 
 /** Constant-time comparison of two strings. */

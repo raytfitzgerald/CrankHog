@@ -1,4 +1,13 @@
--- CrankHog community (December 2026): a text when a friend starts riding.
+-- CrankHog community (December 2026): a text, or a push notification, when a
+-- friend starts riding.
+--
+-- - Push notifications (free): each device that turns on "Notify me when
+--   friends ride" registers itself in push_devices: a browser's Web Push
+--   subscription (the web app, on iPhone once it's on the Home Screen), or an
+--   APNs token (the iPhone app). The texts function sends both, from the same
+--   trigger, under the same rules as the texts below but with no cost ceiling.
+--   A device that's gone (the push service says so) is deleted. The Mac app
+--   needs none of this: it notices friends starting while it's open.
 --
 -- - A rider who wants them gives a mobile number in Settings → Community →
 --   Texts when friends ride, proves it with a 6-digit code texted to it, and
@@ -59,7 +68,7 @@ create table if not exists public.ride_texts_sent (
   id      bigint      generated always as identity primary key,
   to_user uuid        not null references auth.users (id) on delete cascade,
   about   uuid        references auth.users (id) on delete cascade,
-  kind    text        not null check (kind in ('code', 'ride')),
+  kind    text        not null check (kind in ('code', 'ride', 'push')),
   at      timestamptz not null default now()
 );
 create index if not exists ride_texts_sent_at on public.ride_texts_sent (at);
@@ -84,7 +93,7 @@ end $$;
 create or replace function public.ride_texts_room()
 returns boolean
 language sql stable security definer set search_path = '' as $$
-  select (select count(*) from public.ride_texts_sent s where s.at > now() - interval '24 hours') < public.ride_texts_cap()
+  select (select count(*) from public.ride_texts_sent s where s.kind <> 'push' and s.at > now() - interval '24 hours') < public.ride_texts_cap()
 $$;
 
 -- The rider's own app ----------------------------------------------------------------------------------
@@ -248,7 +257,7 @@ begin
   end if;
   -- one at a time per rider, so two calls for one start can't both hand the same texts out
   perform pg_advisory_xact_lock(hashtextextended('ride_texts:' || p_rider::text, 0));
-  room := public.ride_texts_cap() - (select count(*) from public.ride_texts_sent s where s.at > now() - interval '24 hours');
+  room := public.ride_texts_cap() - (select count(*) from public.ride_texts_sent s where s.kind <> 'push' and s.at > now() - interval '24 hours');
   if room <= 0 then
     return;
   end if;
@@ -282,6 +291,129 @@ language sql security definer set search_path = '' as $$
   update public.ride_texts t set texts_on = false, stopped_at = now(), updated_at = now() where t.phone = p_phone
 $$;
 
+
+-- Push notifications -----------------------------------------------------------------------------------
+
+create table if not exists public.push_devices (
+  id         uuid        primary key default gen_random_uuid(),
+  user_id    uuid        not null references auth.users (id) on delete cascade,
+  -- 'web': a Web Push subscription (endpoint, p256dh, auth); 'apns': an iPhone app's device token (endpoint)
+  kind       text        not null check (kind in ('web', 'apns')),
+  endpoint   text        not null unique check (length(endpoint) <= 1024),
+  p256dh     text        check (p256dh is null or p256dh ~ '^[A-Za-z0-9_-]{80,100}$'),
+  auth       text        check (auth is null or auth ~ '^[A-Za-z0-9_-]{16,32}$'),
+  -- an APNs token from a development build, found when production refuses it
+  sandbox    boolean     not null default false,
+  -- the device's own clock, for the quiet hours
+  time_zone  text        not null default 'UTC',
+  created_at timestamptz not null default now(),
+  check (kind = 'apns' or (p256dh is not null and auth is not null)),
+  check (kind <> 'web' or endpoint ~ '^https://(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com|push\.services\.mozilla\.com)/'),
+  check (kind <> 'apns' or endpoint ~ '^[0-9a-f]{64,200}$')
+);
+create index if not exists push_devices_user on public.push_devices (user_id);
+alter table public.push_devices enable row level security;
+revoke all on public.push_devices from public, anon, authenticated;
+
+/** This device wants a notification when a friend starts riding (an endpoint already here moves to this rider). */
+create or replace function public.push_register(p_kind text, p_endpoint text, p_p256dh text, p_auth text, p_zone text)
+returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := auth.uid();
+  zone text;
+begin
+  if me is null then
+    raise exception 'not signed in' using errcode = '42501';
+  end if;
+  zone := case when p_zone is not null and exists (select 1 from pg_catalog.pg_timezone_names z where z.name = p_zone) then p_zone end;
+  insert into public.push_devices as d (user_id, kind, endpoint, p256dh, auth, time_zone)
+    values (me, p_kind, p_endpoint, p_p256dh, p_auth, coalesce(zone, 'UTC'))
+    on conflict (endpoint) do update
+      set user_id = me, kind = excluded.kind, p256dh = excluded.p256dh, auth = excluded.auth,
+          time_zone = excluded.time_zone, sandbox = case when d.user_id = me then d.sandbox else false end;
+  -- ten devices a rider at most: the oldest go
+  delete from public.push_devices d
+  where d.user_id = me
+    and d.id not in (select x.id from public.push_devices x where x.user_id = me order by x.created_at desc limit 10);
+end $$;
+
+/** This device doesn't want them any more (only its own rider can take it off). */
+create or replace function public.push_unregister(p_endpoint text)
+returns void
+language sql security definer set search_path = '' as $$
+  delete from public.push_devices d where d.endpoint = p_endpoint and d.user_id = (select auth.uid())
+$$;
+
+/** Whether this device is registered for this rider. */
+create or replace function public.push_registered(p_endpoint text)
+returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.push_devices d where d.endpoint = p_endpoint and d.user_id = (select auth.uid()))
+$$;
+
+/**
+ * Which devices to notify now that p_rider has started riding, under the texts' rules (friends only, nobody held
+ * back or banned, Text my friends when I start, quiet hours on each device's clock, one about the same rider every
+ * 6 hours and 10 a day to anyone, counting texts and pushes together). Each friend's push is recorded as it's handed
+ * out. Never counts against the texts' cost ceiling.
+ */
+create or replace function public.ride_push_due(p_rider uuid)
+returns table (endpoint text, kind text, p256dh text, auth text, sandbox boolean, rider_name text)
+language plpgsql security definer set search_path = '' as $$
+#variable_conflict use_column
+declare
+  rname text;
+begin
+  select p.display_name into rname
+  from public.profiles p
+  where p.user_id = p_rider
+    and p.share_rides
+    and p.riding_at > now() - interval '25 minutes'
+    and not public.is_banned(p_rider)
+    and not public.held_back('rider', p_rider)
+    and coalesce((select t.tell_friends from public.ride_texts t where t.user_id = p_rider), true);
+  if not found then
+    return;
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('ride_push:' || p_rider::text, 0));
+  return query
+    with friends as (
+      select distinct d.user_id
+      from public.push_devices d
+      where d.user_id <> p_rider
+        and public.are_friends(d.user_id, p_rider)
+        and not public.is_banned(d.user_id)
+        and extract(hour from now() at time zone d.time_zone) between 7 and 20
+        and not exists (select 1 from public.ride_texts_sent s
+                        where s.to_user = d.user_id and s.about = p_rider and s.kind in ('ride', 'push') and s.at > now() - interval '6 hours')
+        and (select count(*) from public.ride_texts_sent s
+             where s.to_user = d.user_id and s.kind in ('ride', 'push') and s.at > now() - interval '24 hours') < 10
+    ), sent as (
+      insert into public.ride_texts_sent (to_user, about, kind)
+      select f.user_id, p_rider, 'push' from friends f
+      returning ride_texts_sent.to_user
+    )
+    select d.endpoint, d.kind, d.p256dh, d.auth, d.sandbox, coalesce(rname, 'Rider')
+    from public.push_devices d
+    join sent s on s.to_user = d.user_id
+    where extract(hour from now() at time zone d.time_zone) between 7 and 20;
+end $$;
+
+/** A push service says this device is gone. */
+create or replace function public.push_gone(p_endpoint text)
+returns void
+language sql security definer set search_path = '' as $$
+  delete from public.push_devices d where d.endpoint = p_endpoint
+$$;
+
+/** An APNs token production refused but the sandbox took: a development build's. */
+create or replace function public.push_sandbox(p_endpoint text)
+returns void
+language sql security definer set search_path = '' as $$
+  update public.push_devices d set sandbox = true where d.endpoint = p_endpoint and d.kind = 'apns'
+$$;
+
 -- The trigger -----------------------------------------------------------------------------------------
 
 /** A rider's "Riding now" stamp went on after being off or stale: ask the function to text their friends. */
@@ -296,8 +428,9 @@ begin
     return new;
   end if;
   begin
-    -- nobody to text: no call at all
-    if not exists (select 1 from public.ride_texts t where t.texts_on and t.user_id <> new.user_id) then
+    -- nobody to text or notify: no call at all
+    if not exists (select 1 from public.ride_texts t where t.texts_on and t.user_id <> new.user_id)
+       and not exists (select 1 from public.push_devices d where d.user_id <> new.user_id) then
       return new;
     end if;
     select decrypted_secret into target from vault.decrypted_secrets where name = 'texts.ride_url';
@@ -335,6 +468,9 @@ revoke execute on function public.ride_texts_code_check(uuid, text, text) from p
 revoke execute on function public.ride_texts_due(uuid) from public, anon, authenticated;
 revoke execute on function public.ride_texts_stopped(text) from public, anon, authenticated;
 revoke execute on function public.ride_texts_on_ride() from public, anon, authenticated;
+revoke execute on function public.ride_push_due(uuid) from public, anon, authenticated;
+revoke execute on function public.push_gone(text) from public, anon, authenticated;
+revoke execute on function public.push_sandbox(text) from public, anon, authenticated;
 
 revoke execute on function public.ride_texts_me() from public, anon;
 grant execute on function public.ride_texts_me() to authenticated;
@@ -342,3 +478,9 @@ revoke execute on function public.ride_texts_set(boolean, boolean, text) from pu
 grant execute on function public.ride_texts_set(boolean, boolean, text) to authenticated;
 revoke execute on function public.ride_texts_forget() from public, anon;
 grant execute on function public.ride_texts_forget() to authenticated;
+revoke execute on function public.push_register(text, text, text, text, text) from public, anon;
+grant execute on function public.push_register(text, text, text, text, text) to authenticated;
+revoke execute on function public.push_unregister(text) from public, anon;
+grant execute on function public.push_unregister(text) to authenticated;
+revoke execute on function public.push_registered(text) from public, anon;
+grant execute on function public.push_registered(text) to authenticated;

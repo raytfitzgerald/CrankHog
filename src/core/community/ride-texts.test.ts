@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NO_RIDE_TEXTS, phoneE164, readRideTexts } from './ride-texts'
+import { NO_RIDE_TEXTS, phoneE164, readAlertsAvailable, readRideTexts, startedRiding, startedWords } from './ride-texts'
 
 describe('phoneE164', () => {
   it('reads US and Canadian numbers however they’re typed', () => {
@@ -40,5 +40,30 @@ describe('readRideTexts', () => {
 
   it('never calls a number proven without its digits', () => {
     expect(readRideTexts([{ phone_end: null, verified: true }]).verified).toBe(false)
+  })
+})
+
+describe('the Mac app’s own notice', () => {
+  const STALE = 25 * 60_000
+  const NOW = 1_000_000_000
+  it('learns who’s riding first, then names only those who start', () => {
+    const first = startedRiding(null, [{ userId: 'a', ridingAt: NOW - 1000 }], NOW, STALE)
+    expect(first.started).toEqual([])
+    const next = startedRiding(first.riding, [{ userId: 'a', ridingAt: NOW }, { userId: 'b', ridingAt: NOW }, { userId: 'c', ridingAt: NOW - STALE - 1 }], NOW, STALE)
+    expect(next.started).toEqual(['b'])
+    expect([...next.riding].sort()).toEqual(['a', 'b'])
+  })
+
+  it('words it by first name', () => {
+    expect(startedWords('Jo Bloggs')).toBe('Jo just started riding')
+    expect(startedWords('Rider')).toBe('A friend just started riding')
+    expect(startedWords(null)).toBe('A friend just started riding')
+  })
+
+  it('reads what the server offers', () => {
+    const key = 'B'.repeat(87)
+    expect(readAlertsAvailable({ available: true, push: { web: key, apns: true } })).toEqual({ texts: true, webPushKey: key, apns: true })
+    expect(readAlertsAvailable({ available: true })).toEqual({ texts: true, webPushKey: null, apns: false })
+    expect(readAlertsAvailable(null)).toEqual({ texts: false, webPushKey: null, apns: false })
   })
 })
