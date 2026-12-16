@@ -18,6 +18,16 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.3.12',
+    title: 'Ride with friends who are out at the same time, and a profile tab with all their activities.',
+    points: [
+      'Friends riding when you are show up beside you on the Pixel Road and in 3D, with their name and watts. Settings → Community → Ride with friends turns it off.',
+      'A rider’s profile has an Activities tab: everything they’ve shared, newest first, by sport and month.',
+      'Your heart rate wears its zone’s colour on the ride screen, and a workout’s chart draws it over the intervals.',
+      'Watching a friend ride, you see their coach ride with them. Macs where CrankHog couldn’t replace itself update again.',
+    ],
+  },
+  {
     version: '2.3.11',
     title: 'A smoother Pixel Road, and friends’ words you can read.',
     points: [
