@@ -114,16 +114,47 @@ describe('billing: checkout', () => {
 })
 
 describe('billing: ending it with the account', () => {
-  it('cancels every live subscription the rider has at once when they delete their account', async () => {
-    const p = fakePaddle((url) => (url.includes('?customer_id=') ? { data: [{ id: 'sub_01' }, { id: 'sub_02' }] } : { data: { status: 'canceled' } }))
+  it('cancels the plan’s subscription first, then any other of this rider’s, never another rider’s on the same Paddle customer', async () => {
+    const OTHER = '9a1e2b3c-4d5e-4f60-8a7b-6c5d4e3f2a10'
+    const item = { price: { id: 'pri_monthly' } }
+    const p = fakePaddle((url) =>
+      url.includes('?customer_id=')
+        ? {
+            data: [
+              { id: 'sub_01', items: [item], custom_data: { user_id: RIDER, sig: SIG } },
+              // another of this rider's, signed for them
+              { id: 'sub_02', items: [item], custom_data: { user_id: RIDER, sig: SIG } },
+              // another CrankHog account paid with the same email (a parent paying for two)
+              { id: 'sub_03', items: [item], custom_data: { user_id: OTHER, sig: '0'.repeat(64) } },
+              // something else Paddle sells for CrankHog, one day
+              { id: 'sub_04', items: [{ price: { id: 'pri_other' } }], custom_data: { user_id: RIDER, sig: SIG } },
+            ],
+          }
+        : { data: { status: 'canceled' } },
+    )
     const res = await handle(op({ op: 'cancel' }), deps(fakeDb({ plan: { active: true, status: 'active', customer_id: 'ctm_01', subscription_id: 'sub_01' } as Plan }).db, { fetch: p.fetchImpl }))
     expect(res.status).toBe(200)
     expect(p.calls.map((c) => c.url)).toEqual([
-      'https://sandbox-api.paddle.com/subscriptions?customer_id=ctm_01&status=active,past_due,paused,trialing',
       'https://sandbox-api.paddle.com/subscriptions/sub_01/cancel',
+      'https://sandbox-api.paddle.com/subscriptions?customer_id=ctm_01&status=active,past_due,paused,trialing',
       'https://sandbox-api.paddle.com/subscriptions/sub_02/cancel',
     ])
-    expect(p.calls[1]!.body).toEqual({ effective_from: 'immediately' })
+    expect(p.calls[0]!.body).toEqual({ effective_from: 'immediately' })
+  })
+
+  it('still cancels the plan’s own when listing the rest fails', async () => {
+    const p = fakePaddle((url) => (url.includes('?customer_id=') ? {} : { data: { status: 'canceled' } }), (url) => (url.includes('?customer_id=') ? 503 : 200))
+    const res = await handle(op({ op: 'cancel' }), deps(fakeDb({ plan: { active: true, status: 'active', customer_id: 'ctm_01', subscription_id: 'sub_01' } as Plan }).db, { fetch: p.fetchImpl }))
+    expect(res.status).toBe(200)
+    expect(p.calls[0]!.url).toBe('https://sandbox-api.paddle.com/subscriptions/sub_01/cancel')
+  })
+
+  it('says so, to be tried again, when Paddle won’t let it cancel (no permission, rate limited)', async () => {
+    for (const status of [401, 403, 429]) {
+      const p = fakePaddle(() => ({ error: {} }), status)
+      const res = await handle(op({ op: 'cancel' }), deps(fakeDb({ plan: { active: true, status: 'active', subscription_id: 'sub_01' } as Plan }).db, { fetch: p.fetchImpl }))
+      expect(res.status).toBe(502)
+    }
   })
 
   it('takes a subscription Paddle says it can’t cancel (cancelled already) as cancelled', async () => {
@@ -213,8 +244,13 @@ describe('billing: Paddle’s events', () => {
     const res = await handle(hook(event({ event_type: 'subscription.updated', event_id: 'evt_11' })), deps(fakeDb({ kept: 'no-user' }).db, { fetch: p.fetchImpl }))
     expect(res.status).toBe(200)
     expect(p.calls.map((c) => c.url)).toEqual(['https://sandbox-api.paddle.com/subscriptions/sub_01/cancel'])
-    const done = fakePaddle(() => ({ error: {} }), 400)
-    expect((await handle(hook(event({ event_type: 'subscription.updated', event_id: 'evt_12' })), deps(fakeDb({ kept: 'no-user' }).db, { fetch: done.fetchImpl }))).status).toBe(200)
+    for (const status of [400, 404, 409, 422]) {
+      const done = fakePaddle(() => ({ error: {} }), status)
+      expect((await handle(hook(event({ event_type: 'subscription.updated', event_id: `evt_12_${status}` })), deps(fakeDb({ kept: 'no-user' }).db, { fetch: done.fetchImpl }))).status).toBe(200)
+    }
+    // no permission: Paddle tries the event again later, once it's fixed
+    const denied = fakePaddle(() => ({ error: {} }), 403)
+    expect((await handle(hook(event({ event_type: 'subscription.updated', event_id: 'evt_15' })), deps(fakeDb({ kept: 'no-user' }).db, { fetch: denied.fetchImpl }))).status).toBe(500)
     // Paddle down: tried again later
     const down = fakePaddle(() => ({ error: {} }), 503)
     expect((await handle(hook(event({ event_type: 'subscription.updated', event_id: 'evt_13' })), deps(fakeDb({ kept: 'no-user' }).db, { fetch: down.fetchImpl }))).status).toBe(500)

@@ -822,7 +822,7 @@ describe('ai: set up for you, on CrankHog’s own key', () => {
   })
 
   it('costs every model it may meet, a long Haiku prompt at its higher rate, an unknown model as the dearest, and each attempt of a fallback', () => {
-    const base = { chars: 0, started: true, done: true, inputKnown: true }
+    const base = { chars: 0, sent: true, started: true, done: true, inputKnown: true }
     expect(costMicro({ ...base, model: 'claude-haiku-5-5', usage: { inputTokens: 1000, outputTokens: 100 } })).toBe(150)
     expect(costMicro({ ...base, model: 'claude-haiku-5-5', usage: { inputTokens: 100_000, cacheReadTokens: 10, outputTokens: 0 } })).toBe(Math.ceil(5 * (100_000 * 0.1 + 10 * 0.01)))
     expect(costMicro({ ...base, model: 'claude-sonnet-5-5', usage: { cacheWriteTokens: 1000 } })).toBe(2500)
@@ -845,10 +845,16 @@ describe('ai: set up for you, on CrankHog’s own key', () => {
   })
 
   it('settles each way a call can end', () => {
-    const seen = (over: object = {}) => ({ model: HOSTED_MAIN, usage: {}, chars: 0, started: true, done: false, inputKnown: false, ...over })
-    const c = { hold: 900_000, maxTokens: 32_000, stopped: false, aborted: false, seconds: 2 }
+    const seen = (over: object = {}) => ({ model: HOSTED_MAIN, usage: {}, chars: 0, sent: true, started: true, done: false, inputKnown: false, ...over })
+    const c = { hold: 900_000, bytes: 100_000, maxTokens: 32_000, stopped: false, aborted: false, seconds: 2 }
     // finished: what Claude said
     expect(settledCost(seen({ done: true, inputKnown: true, usage: { inputTokens: 100, outputTokens: 10 } }), c)).toBe(300)
+    // never sent: nothing
+    expect(settledCost(seen({ sent: false, started: false }), { ...c, stopped: true, aborted: true })).toBe(0)
+    // stopped before Claude said what the prompt came to: the prompt's most, and output for the time it ran
+    expect(settledCost(seen({ started: false }), { ...c, stopped: true, aborted: true })).toBe(estimateMicro(HOSTED_MAIN, 100_000, 2 * TOKENS_PER_SECOND))
+    expect(settledCost(seen(), { ...c, stopped: true, aborted: true })).toBe(2 * (100_000 * 2.5 + 300 * 10))
+    expect(settledCost(seen(), { ...c, stopped: true, aborted: true })).toBeLessThan(c.hold)
     // refused before it began: nothing; never begun because it was cut off waiting: the hold
     expect(settledCost(seen({ started: false }), c)).toBe(0)
     expect(settledCost(seen({ started: false }), { ...c, aborted: true })).toBe(900_000)

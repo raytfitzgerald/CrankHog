@@ -97,11 +97,20 @@ async function op(req: Request, db: Db, paddle: Paddle, deps: Deps): Promise<Res
       return json(200, { url })
     }
     if (body.op === 'cancel') {
-      // every live subscription the rider has with CrankHog, not only the one their plan names
-      const live = new Set<string>()
-      if (plan.subscription && plan.status !== 'canceled') live.add(plan.subscription)
-      if (plan.customer) for (const id of await liveSubscriptions(paddle, deps, plan.customer)) live.add(id)
-      for (const id of live) await cancelSubscription(paddle, deps, id)
+      // the one the plan names first, so a failure listing the rest never keeps it charging
+      if (plan.subscription && plan.status !== 'canceled') await cancelSubscription(paddle, deps, plan.subscription)
+      // then any other of this rider's: a Paddle customer is an email, which two CrankHog accounts (a parent paying for
+      // two, profiles on a shared Mac) can share, so only ones for this price that this server signed for this rider, or
+      // that are kept as theirs
+      if (plan.customer) {
+        let others: string[] = []
+        try {
+          others = await ridersSubscriptions(paddle, deps, db, plan.customer, user)
+        } catch {
+          // the plan's own is cancelled; any other ends when its next event finds no rider
+        }
+        for (const id of others) if (id !== plan.subscription) await cancelSubscription(paddle, deps, id)
+      }
       return json(200, { ok: true })
     }
     if (body.op === 'portal') {
@@ -138,22 +147,28 @@ async function planOf(user: string, db: Db): Promise<Plan> {
   }
 }
 
+/** Paddle's refusals that mean there's nothing left to cancel: cancelled already, not found, locked, not cancellable. */
+const NOTHING_TO_CANCEL = new Set([400, 404, 409, 422])
+
 /**
- * Ends a subscription at once (an account deleted, or one no rider is left for). Paddle refusing it (4xx: cancelled
- * already, or not one it can cancel) is done; only its being unreachable or failing (5xx) is worth trying again.
+ * Ends a subscription at once (an account deleted, or one no rider is left for). Paddle saying there's nothing to
+ * cancel is done; anything else (no permission, rate limited, Paddle down) is thrown, to be tried again.
  */
 async function cancelSubscription(paddle: Paddle, deps: Deps, subscription: string): Promise<void> {
   try {
     await paddleApi(paddle, deps, `/subscriptions/${encodeURIComponent(subscription)}/cancel`, { effective_from: 'immediately' })
   } catch (e) {
     const status = (e as { status?: unknown }).status
-    if (typeof status === 'number' && status >= 400 && status < 500) return
+    if (typeof status === 'number' && NOTHING_TO_CANCEL.has(status)) return
     throw e
   }
 }
 
-/** A customer's subscriptions that still charge (or may again). */
-async function liveSubscriptions(paddle: Paddle, deps: Deps, customer: string): Promise<string[]> {
+/**
+ * The customer's subscriptions to CrankHog's AI that still charge (or may again) and are this rider's: for this price,
+ * and signed by this server for them at checkout, or kept as theirs.
+ */
+async function ridersSubscriptions(paddle: Paddle, deps: Deps, db: Db, customer: string, user: string): Promise<string[]> {
   const f = deps.fetch ?? fetch
   const res = await f(`${paddle.sandbox ? API.sandbox : API.live}/subscriptions?customer_id=${encodeURIComponent(customer)}&status=active,past_due,paused,trialing`, {
     headers: { authorization: `Bearer ${paddle.apiKey}` },
@@ -161,7 +176,18 @@ async function liveSubscriptions(paddle: Paddle, deps: Deps, customer: string): 
   })
   if (!res.ok) throw Object.assign(new Error(`paddle ${res.status}`), { status: res.status })
   const out = (await res.json().catch(() => null)) as { data?: unknown } | null
-  return Array.isArray(out?.data) ? out.data.flatMap((s: unknown) => (isPlain(s) && typeof s.id === 'string' ? [s.id] : [])) : []
+  const mine: string[] = []
+  const sig = await userSig(paddle.signingSecret, user)
+  for (const sub of Array.isArray(out?.data) ? out.data : []) {
+    if (!isPlain(sub) || typeof sub.id !== 'string') continue
+    const items = Array.isArray(sub.items) ? sub.items : []
+    const ours = items.some((it: unknown) => isPlain(it) && isPlain(it.price) && it.price.id === paddle.priceId)
+    if (!ours) continue
+    const c = isPlain(sub.custom_data) ? sub.custom_data : {}
+    const signed = c.user_id === user && typeof c.sig === 'string' && sameText(c.sig, sig)
+    if (signed || (await db.rpc<unknown>('ai_plan_owner', { p_subscription: sub.id })) === user) mine.push(sub.id)
+  }
+  return mine
 }
 
 /** The rider's user id, signed by this server for a checkout's custom_data: only a checkout made here names a rider. */

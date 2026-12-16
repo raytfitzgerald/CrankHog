@@ -497,7 +497,7 @@ async function call(rider: Rider, body: Record<string, unknown>, clientGone: Abo
     let timedOut = false
     let timer: ReturnType<typeof setTimeout> | undefined
     // what the provider said it used, as it says it: a call on CrankHog's key is paid for even if it fails part way
-    const seen: Seen = { usage: {}, model: target.model, chars: 0, started: false, done: false, inputKnown: false }
+    const seen: Seen = { usage: {}, model: target.model, chars: 0, sent: false, started: false, done: false, inputKnown: false }
     const asked = now()
     try {
       gone.addEventListener('abort', stop)
@@ -527,7 +527,7 @@ async function call(rider: Rider, body: Record<string, unknown>, clientGone: Abo
       if (timer) clearTimeout(timer)
       gone.removeEventListener('abort', stop)
       if (target.hosted) {
-        const cost = settledCost(seen, { hold: target.hosted.hold.micro, maxTokens: req.maxTokens, stopped: gone.aborted && !timedOut, aborted: ctl.signal.aborted, seconds: (now() - asked) / 1000 })
+        const cost = settledCost(seen, { hold: target.hosted.hold.micro, bytes: inputBytes(req), maxTokens: req.maxTokens, stopped: gone.aborted && !timedOut, aborted: ctl.signal.aborted, seconds: (now() - asked) / 1000 })
         await db.rpc('ai_hosted_settle', { p_hold: target.hosted.hold.id, p_micro: cost, p_small: target.hosted.small }).catch(() => undefined)
       }
     }
@@ -570,6 +570,8 @@ export interface Seen {
   usage: NonNullable<CallResult['usage']>
   model: string
   chars: number
+  /** Sent to Claude at all: before this, nothing can have been billed. */
+  sent: boolean
   /** Claude took it (answered 200 and began): from here it's billed. */
   started: boolean
   /** Claude said what the prompt came to (message_start), exactly. */
@@ -762,17 +764,23 @@ export const TOKENS_PER_SECOND = 150
 
 /**
  * What a call on CrankHog's key is settled at:
- *   finished           what Claude reported (every attempt of a fallback too)
- *   never answered     nothing (refused before it began, or never asked), unless it was cut off waiting: then the hold
- *   stopped by the rider, the prompt known   the prompt as Claude said, and output for the time it ran
- *   otherwise cut off  the most it could have cost: the hold, or the prompt as Claude said with all its output if more
+ *   finished             what Claude reported (every attempt of a fallback too)
+ *   never sent           nothing
+ *   stopped by the rider its prompt (as Claude said, else its most: a token a byte, cache-written, twice where a
+ *                        fallback may run) and output for the time it ran
+ *   refused before it began   nothing; cut off waiting for it to begin: the hold
+ *   otherwise cut off    the most it could have cost: the hold, or the prompt as Claude said with all its output if more
  */
-export function settledCost(seen: Seen, c: { hold: number; maxTokens: number; stopped: boolean; aborted: boolean; seconds: number }): number {
+export function settledCost(seen: Seen, c: { hold: number; bytes: number; maxTokens: number; stopped: boolean; aborted: boolean; seconds: number }): number {
   if (seen.done) return costMicro(seen)
+  if (!seen.sent) return 0
+  const prompt = { inputTokens: seen.usage.inputTokens, cacheReadTokens: seen.usage.cacheReadTokens, cacheWriteTokens: seen.usage.cacheWriteTokens }
+  if (c.stopped) {
+    const out = Math.min(c.maxTokens, Math.ceil(Math.max(0, c.seconds) * TOKENS_PER_SECOND))
+    return seen.inputKnown ? Math.ceil(usageCost(seen.model, prompt, out)) : estimateMicro(seen.model, c.bytes, out)
+  }
   if (!seen.started) return c.aborted ? c.hold : 0
   if (!seen.inputKnown) return c.hold
-  const prompt = { inputTokens: seen.usage.inputTokens, cacheReadTokens: seen.usage.cacheReadTokens, cacheWriteTokens: seen.usage.cacheWriteTokens }
-  if (c.stopped) return Math.ceil(usageCost(seen.model, prompt, Math.min(c.maxTokens, Math.ceil(Math.max(0, c.seconds) * TOKENS_PER_SECOND))))
   return Math.max(c.hold, Math.ceil(usageCost(seen.model, prompt, c.maxTokens)))
 }
 
@@ -921,6 +929,7 @@ interface Block {
 
 async function anthropic(c: CallCtx, maxTokens: number): Promise<CallResult> {
   const betas = [...(hasServerFallback(c.model) ? ANTHROPIC_BETAS : []), ...(c.req.format ? [STRUCTURED_BETA] : [])]
+  if (c.seen) c.seen.sent = true
   const res = await post(c, `${(c.deps.urls ?? PROVIDER_URLS).anthropic}/messages?beta=true`, { ...anthropicHeaders(c.key), ...(betas.length ? { 'anthropic-beta': betas.join(',') } : {}) }, anthropicBody(c.req, c.model, maxTokens))
   // Claude took it: it's billed from here, whatever happens next
   if (c.seen) c.seen.started = true
