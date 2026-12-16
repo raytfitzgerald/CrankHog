@@ -14,6 +14,8 @@ import { Button } from '../../ui/Button'
 import { cn } from '../../ui/cn'
 import { Dialog } from '../../ui/Dialog'
 import { ElevationThumb } from '../routes/ElevationThumb'
+import { Segmented } from '../../ui/Segmented'
+import { carryOnByDefault, courseOf, partwayJourney } from './route-partway'
 
 // The route for the next ride, as one short card across the page: the road it's on (your journey, if you have one going,
 // else somewhere random) with its climbs at a glance, and Change to pick another: a saved route (race courses first),
@@ -50,6 +52,10 @@ export function RouteCard({ className }: { className?: string }) {
   const startId = choice.kind === 'start' ? choice.courseId : null
   const route = startId?.startsWith('route:') ? routes.find((r) => `route:${r.id}` === startId) : undefined
   const meta = startId && !route ? CATALOGUE.find((c) => c.id === startId) : choice.kind === 'drop' && choice.courseId ? CATALOGUE.find((c) => c.id === choice.courseId) : undefined
+  // a road the rider is partway along: carry on (the default) or ride it from the start (option A, Ray's pick)
+  const partway = partwayJourney(choice, journeys)
+  const road = courseOf(choice, journeys)
+  const journeyRoute = journey?.courseId.startsWith('route:') ? routes.find((r) => `route:${r.id}` === journey.courseId) : undefined
 
   // the next stretch of the road this card shows, kept with what it was read for so a change never shows the last one's
   const aheadId = journey?.courseId ?? meta?.id ?? null
@@ -71,20 +77,20 @@ export function RouteCard({ className }: { className?: string }) {
       return {
         name: journey.name,
         line: `Day ${journey.rides.length + 1} · ${km(journey.progressM)} of ${km(journey.lengthM)}`,
-        tag: 'Your journey',
+        tag: journeyRoute?.public ? 'Race course' : 'Your journey',
         thumb: ahead,
       }
     if (route)
       return {
         name: route.name,
-        line: `${km(route.distanceM)} · ↑ ${formatElevation(route.elevationGainM, units)}`,
+        line: `${partway ? 'from the start · ' : ''}${km(route.distanceM)} · ↑ ${formatElevation(route.elevationGainM, units)}`,
         tag: route.public ? 'Race course' : 'Your route',
         thumb: route.thumb,
       }
     if (meta)
       return {
         name: meta.name,
-        line: `${km(meta.lengthM)} · ↑ ${formatElevation(meta.gainM, units)}`,
+        line: `${partway ? 'from the start · ' : ''}${km(meta.lengthM)} · ↑ ${formatElevation(meta.gainM, units)}`,
         tag: meta.kind === 'grand' ? 'New journey' : null,
         thumb: ahead,
       }
@@ -104,12 +110,12 @@ export function RouteCard({ className }: { className?: string }) {
   })()
 
   const pick = (c: JourneyChoice) => {
-    chooseJourney(c)
+    chooseJourney(carryOnByDefault(c, journeys))
     setOpen(false)
   }
 
   return (
-    <div className={cn('flex items-center gap-4 rounded-2xl border border-line bg-panel px-4 py-2.5', className)} data-testid="route-card">
+    <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-line bg-panel px-4 py-2.5', className)} data-testid="route-card">
       <div className="hidden h-10 w-28 shrink-0 overflow-hidden rounded-lg bg-panel-3 sm:block">
         {shown.thumb ? (
           <ElevationThumb thumb={shown.thumb} height={40} />
@@ -127,6 +133,18 @@ export function RouteCard({ className }: { className?: string }) {
           <span className="text-ink-dim"> · {shown.line}</span>
         </div>
       </div>
+      {partway && road && (
+        <Segmented
+          ariaLabel="Where to start"
+          className="order-last w-full sm:order-none sm:w-auto [&>*]:flex-1 sm:[&>*]:flex-none"
+          value={choice.kind === 'continue' ? 'carry' : 'start'}
+          onChange={(v) => chooseJourney(v === 'carry' ? { kind: 'continue', journeyId: partway.id } : { kind: 'start', courseId: road })}
+          options={[
+            { value: 'carry', label: `Carry on from ${km(partway.progressM)}` },
+            { value: 'start', label: 'From the start' },
+          ]}
+        />
+      )}
       <Button size="sm" onClick={() => setOpen(true)} data-testid="route-change">
         <MapPinned className="size-3.5" /> Change
       </Button>
