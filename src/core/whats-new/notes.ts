@@ -18,12 +18,12 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
-    version: '2.5.2',
-    title: 'Choose your route in the workout dialog, and see whole journeys in History.',
+    version: '2.5.1',
+    title: 'Zwift Click gears keep to your Grade limit, and choose your route in the workout dialog.',
     points: [
-      'A workout’s dialog has a route card: carry on your journey, go somewhere random, or pick one of your routes, a famous start or a grand journey. A road you’re partway along can carry on or start again.',
-      'History has a Journeys tab, and each journey has a page with its totals, its rides day by day and its highlights. The card at a journey’s finish shows the whole journey too.',
-      'Your Passport lists the countries and the states or regions your journeys have taken you through.',
+      'With a Zwift Click, the trainer keeps to your Grade limit in every gear, a dare’s extra included, and several clicks at once ease in together.',
+      'A workout’s dialog has a route card: carry on your journey, go somewhere random, or pick one of your routes, a famous start or a grand journey.',
+      'History has a Journeys tab, and each journey has a page with its totals, its rides day by day and its highlights.',
       'An iPhone Home Screen icon added before an earlier fix shows a note on how to add it again, so the top bar isn’t blurred.',
     ],
   },
