@@ -88,6 +88,37 @@ Friends riding at the same time show up beside each other, as their own avatars 
 - Simulated rides go out only in a development build. Nothing is kept beyond the one row.
 - **Free tier:** a riding app makes one small database call every 3 seconds, about 1,200 an hour. That's API requests and a little Postgres time, not Realtime messages, so it doesn't count towards the 2 million.
 
+### Texts when friends ride
+
+A rider can get a text when a friend starts riding (December 2026, migration `*_friend_ride_texts.sql`, the `texts` Edge Function, `src/core/community/ride-texts.ts`; Settings → Community → Texts when friends ride, shown only while signed in and once the function says Twilio is set up).
+
+- **Proving the number.** The rider types a mobile number (US and Canadian for now; the app writes it in full, `phoneE164`) and the function texts it a 6-digit code, kept only as a SHA-256 of the user id and the code for 10 minutes, 5 tries. The right code proves the number and turns texts on. 5 codes a rider a day, one a minute. The app only ever reads back the last four digits (`ride_texts_me`); no app can read the table.
+- **The text.** When a rider's "Riding now" stamp (`profiles.riding_at`) goes on after being off or stale (25 minutes), a trigger calls the function's `/ride/<TEXTS_SECRET>` with the rider's id only, through `texts.ride_url` in Vault. The function asks `ride_texts_due`, which records each text as it hands it out, so nothing goes twice: "CrankHog: Jo just started riding. Open CrankHog to ride along or watch. Reply STOP to stop these texts." The first name goes through the word filter (`supabase/functions/texts/filter.ts`, a copy of `src/core/community/filter.ts` that a test keeps identical), and a held-back or unnamed rider is "A friend".
+- **Who gets one.** Friends only (`are_friends`: nobody kept apart or banned), with a proven number and texts on, about a rider who shares rides, isn't held back or banned, and hasn't turned off **Text my friends when I start** (on by default). Never 9 PM to 7 AM on the friend's own clock (the zone the app gives), one about the same rider every 6 hours, 10 a day to anyone.
+- **STOP.** Twilio handles STOP and START on the toll-free number itself. A send Twilio refuses with 21610 (the number replied STOP) switches that rider's texts off here too. **Forget my number** deletes the number; deleting the account deletes the row.
+- **Cost.** About $0.013 a text in the US (Twilio's $0.0083 plus carrier fees) and $2.15 a month for the toll-free number. `texts.daily_cap` in Vault (default 300) caps every text in any 24 hours, codes included. `ride_texts_sent` keeps a week of sends for the limits (pg_cron `ride-texts-sweep`).
+
+**Setting it up (Ray, once):**
+
+1. In Twilio, buy a toll-free number and submit its **toll-free verification** (Messaging → Regulatory Compliance; free, a few days). Use case: account notifications; opt-in: riders add their number in the app's settings and confirm it with a code; sample message: the text above. Texts to US numbers from an unverified toll-free number are blocked.
+2. Pick a long random secret (`openssl rand -hex 24`) and set the function's secrets (Edge Functions → Secrets): `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` (the toll-free number, `+1…`, or a Messaging Service `MG…` holding it) and `TEXTS_SECRET`.
+3. Run the migration and deploy the function:
+
+   ```bash
+   npx supabase@3.4.0 db push
+   npx supabase@3.4.0 functions deploy texts --no-verify-jwt
+   ```
+
+4. Point the trigger at it, in the SQL editor:
+
+   ```sql
+   select vault.create_secret('https://<project-ref>.supabase.co/functions/v1/texts/ride/<TEXTS_SECRET>', 'texts.ride_url');
+   -- optional: a different daily ceiling
+   select vault.create_secret('300', 'texts.daily_cap');
+   ```
+
+Until all of that is in, the app offers no texts and the trigger calls nothing.
+
 ### Hogbucks
 
 Hogbucks are an earned currency (December 2026, Ray's design; migration `*_hogbucks.sql`, `src/cloud/hogbucks.ts`, `src/core/hogbucks/`). They live only in the database, so nobody can edit their own balance: an append-only ledger (`hogbucks_ledger`) whose rows add up to the piggy bank, with the rows from minutes (`earned`) adding up to the lifetime meter that spending never touches. Every table is read and written only through security-definer functions.

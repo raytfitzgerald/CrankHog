@@ -353,6 +353,13 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('setRiding'), on: z.boolean() }),
   z.object({ op: z.literal('rideWithFriends'), on: z.boolean(), watts: z.number().int().min(0).max(3000).nullable(), paused: z.boolean() }),
   z.object({ op: z.literal('friendsRidingWithFriends') }),
+  // texts when friends ride (core/community/ride-texts.ts); the number only ever goes up, written in full
+  z.object({ op: z.literal('rideTextsAvailable') }),
+  z.object({ op: z.literal('rideTexts') }),
+  z.object({ op: z.literal('rideTextsSet'), on: z.boolean().nullable(), tellFriends: z.boolean().nullable(), zone: z.string().max(64).nullable() }),
+  z.object({ op: z.literal('rideTextsForget') }),
+  z.object({ op: z.literal('rideTextsCode'), phone: z.string().regex(/^\+[1-9][0-9]{7,14}$/) }),
+  z.object({ op: z.literal('rideTextsVerify'), code: z.string().regex(/^[0-9]{6}$/), zone: z.string().max(64).nullable() }),
   z.object({ op: z.literal('markSeen'), on: z.boolean() }),
   z.object({ op: z.literal('riderProfile'), userId: Uuid }),
   z.object({ op: z.literal('riderAvatar'), userId: Uuid }),
