@@ -165,6 +165,35 @@ describe('Settings → AI: AI set up for you', () => {
       expect(reads()).toBe(stopped)
     })
 
+    it('gives the last return its looks too: back from a long checkout, the extra month shows', async () => {
+      await openExtra()
+      // two and a half minutes on Paddle's page (card, 3-D Secure), then back: paid moments ago
+      await vi.advanceTimersByTimeAsync(150_000)
+      const before = reads()
+      back()
+      await vi.advanceTimersByTimeAsync(2_000)
+      status = { ...off, provider: 'crankhog', configured: true, hosted: plan({ plan: 'plus', used: 1, extra: 1 }) }
+      // the 4 s look finds it
+      await vi.advanceTimersByTimeAsync(2_500)
+      expect(reads()).toBe(before + 2)
+      expect((await screen.findByTestId('ai-hosted-extra-line')).textContent).toMatch(/about a month/)
+    })
+
+    it('stops after the last return’s looks, and no further returns look', async () => {
+      await openExtra()
+      for (let i = 0; i < 3; i++) {
+        back()
+        await vi.advanceTimersByTimeAsync(2_000)
+      }
+      // the third return's 4 s and 12 s looks still come
+      const third = reads()
+      await vi.advanceTimersByTimeAsync(12_000)
+      expect(reads()).toBe(third + 2)
+      back()
+      await vi.advanceTimersByTimeAsync(13_000)
+      expect(reads()).toBe(third + 2)
+    })
+
     it('looks no more once Settings is closed', async () => {
       const view = await openExtra()
       back()

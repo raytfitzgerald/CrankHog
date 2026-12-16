@@ -310,13 +310,41 @@ async function paddleList(paddle: Paddle, deps: Deps, path: string): Promise<Rec
   return (Array.isArray(out?.data) ? out.data : []).filter(isPlain)
 }
 
+/** How long a refund's claim holds before another delivery may take it afresh (its worker stopped part way). */
+const CLAIM_STALE_S = 10 * 60
+const REFUND_REASON = 'A second subscription to CrankHog AI while another was paid up: cancelled and refunded.'
+
+/**
+ * One completed payment refunded in full, once however many deliveries ask at once: left be where a refund's already
+ * asked for, claimed (`refund:<txn>`, *_billing_claims.sql) before asking, and the claim let go of where asking
+ * failed, so a later delivery can try again. 'refunded' (asked now, before, or by another delivery under way), or
+ * Paddle's refusal (a 4xx: no permission, say) where no refund was asked for after all. Paddle down is thrown.
+ */
+async function refundOne(paddle: Paddle, deps: Deps, db: Db, txn: string): Promise<'refunded' | number> {
+  const asked = async () => (await paddleList(paddle, deps, `/adjustments?transaction_id=${encodeURIComponent(txn)}&action=refund`)).some((a) => a.status !== 'rejected')
+  if (await asked()) return 'refunded'
+  const key = `refund:${txn}`
+  if ((await db.rpc<unknown>('billing_claim', { p_key: key, p_stale_seconds: CLAIM_STALE_S })) !== true) return 'refunded'
+  try {
+    await paddleApi(paddle, deps, '/adjustments', { action: 'refund', type: 'full', transaction_id: txn, reason: REFUND_REASON })
+    return 'refunded'
+  } catch (e) {
+    await db.rpc('billing_release', { p_key: key }).catch(() => undefined)
+    const status = (e as { status?: unknown }).status
+    if (typeof status !== 'number' || status < 400 || status >= 500) throw e
+    // refused because one's been asked for meanwhile (a delivery before the claims, or by hand): then it's done
+    if (await asked().catch(() => false)) return 'refunded'
+    return status
+  }
+}
+
 /**
  * Every payment a subscription took, refunded in full (a second subscription's: Paddle approves the refund, and its
- * adjustment comes back as an event), each once: a payment with a refund already asked for is left be. A payment
- * Paddle hasn't completed yet can't be refunded yet (`waiting`). Paddle refusing (no permission, say) stops it there
- * (`refused`, its status, and `left`, what's still to refund); Paddle down is thrown, for the event to come again.
+ * adjustment comes back as an event), each once (refundOne). A payment Paddle hasn't completed yet can't be refunded
+ * yet (`waiting`): its transaction.completed refunds it (paymentDone). Paddle refusing stops it there (`refused`, its
+ * status, and `left`, what's still to refund).
  */
-async function refundAll(paddle: Paddle, deps: Deps, subscription: string): Promise<{ refunded: string[]; waiting: string[]; left: string[]; refused: number | null }> {
+async function refundAll(paddle: Paddle, deps: Deps, db: Db, subscription: string): Promise<{ refunded: string[]; waiting: string[]; left: string[]; refused: number | null }> {
   const out = { refunded: [] as string[], waiting: [] as string[], left: [] as string[], refused: null as number | null }
   let paid: Record<string, unknown>[]
   try {
@@ -333,22 +361,29 @@ async function refundAll(paddle: Paddle, deps: Deps, subscription: string): Prom
       out.waiting.push(id)
       continue
     }
-    try {
-      const asked = await paddleList(paddle, deps, `/adjustments?transaction_id=${encodeURIComponent(id)}&action=refund`)
-      if (asked.some((a) => a.status !== 'rejected')) {
-        out.refunded.push(id)
-        continue
-      }
-      await paddleApi(paddle, deps, '/adjustments', { action: 'refund', type: 'full', transaction_id: id, reason: 'A second subscription to CrankHog AI while another was paid up: cancelled and refunded.' })
-      out.refunded.push(id)
-    } catch (e) {
-      const status = (e as { status?: unknown }).status
-      if (typeof status !== 'number' || status < 400 || status >= 500) throw e
-      out.refused ??= status
+    const r = await refundOne(paddle, deps, db, id)
+    if (r === 'refunded') out.refunded.push(id)
+    else {
+      out.refused ??= r
       out.left.push(id)
     }
   }
   return out
+}
+
+/** A subscription's state in Paddle (active, canceled…), or '' when Paddle doesn't say. */
+async function subscriptionStatus(paddle: Paddle, deps: Deps, subscription: string): Promise<string> {
+  const f = deps.fetch ?? fetch
+  const res = await f(`${paddle.sandbox ? API.sandbox : API.live}/subscriptions/${encodeURIComponent(subscription)}`, { headers: { authorization: `Bearer ${paddle.apiKey}` }, signal: AbortSignal.timeout(PADDLE_MS) }).catch(() => null)
+  const out = res?.ok ? ((await res.json().catch(() => null)) as { data?: { status?: unknown } } | null) : null
+  return typeof out?.data?.status === 'string' ? out.data.status : ''
+}
+
+/** A second subscription's end, in words for the log: cancelled now, cancelled already, or Paddle's refusal. */
+async function endWords(paddle: Paddle, deps: Deps, subscription: string): Promise<string> {
+  const done = await cancelSubscription(paddle, deps, subscription)
+  if (done === 'cancelled') return 'cancelled'
+  return (await subscriptionStatus(paddle, deps, subscription)) === 'canceled' ? 'cancelled already' : `Paddle wouldn't cancel it (${done}): cancel it in Paddle`
 }
 
 /**
@@ -414,7 +449,7 @@ async function webhook(req: Request, db: Db, paddle: Paddle, deps: Deps): Promis
   }
   if (!isPlain(ev) || typeof ev.event_id !== 'string' || typeof ev.event_type !== 'string' || typeof ev.occurred_at !== 'string' || !isPlain(ev.data)) return json(400, { message: 'Bad request' })
   if (ev.event_type === 'transaction.completed') return paymentDone(ev.data, db, paddle, deps)
-  if (ev.event_type === 'adjustment.created' || ev.event_type === 'adjustment.updated') return adjusted(ev.data, db)
+  if (ev.event_type === 'adjustment.created' || ev.event_type === 'adjustment.updated') return adjusted(ev.data, db, now)
   // only a subscription's events change a plan; Paddle may send others to the same destination
   if (!ev.event_type.startsWith('subscription.')) return json(200, { ok: true, ignored: true })
   const d = ev.data
@@ -454,19 +489,17 @@ async function webhook(req: Request, db: Db, paddle: Paddle, deps: Deps): Promis
     // a second subscription while another's paid up (Ray's call: refunded automatically): it ends now, and what it
     // charged goes back; a payment Paddle hasn't completed yet has the event sent again a little later
     if (kept === 'second-subscription' && status !== 'canceled') {
-      const done = await cancelSubscription(paddle, deps, subscription)
-      const back = await refundAll(paddle, deps, subscription)
-      const ended = done === 'cancelled' ? 'cancelled' : `Paddle wouldn't cancel it (${done}): cancel it in Paddle`
+      const ended = await endWords(paddle, deps, subscription)
+      const back = await refundAll(paddle, deps, db, subscription)
       const paid =
         back.refused !== null
           ? `Paddle wouldn't refund it (${back.refused}): refund ${back.left.join(', ')} in Paddle`
           : back.refunded.length
             ? `refunded ${back.refunded.join(', ')}`
             : back.waiting.length
-              ? `its payment ${back.waiting.join(', ')} isn't complete yet: refunding it when Paddle sends this again`
-              : 'no payment of it found yet: check it in Paddle'
+              ? `its payment ${back.waiting.join(', ')} isn't complete yet: it's refunded when it is`
+              : 'no payment of it found yet: it\'s refunded when one completes'
       console.error(`billing: subscription ${subscription} was a second one while another is paid up; ${ended}; ${paid}`)
-      if (back.waiting.length && back.refused === null) return json(503, { message: 'Payment not complete yet' })
     }
   } catch {
     // Paddle tries again later
@@ -537,6 +570,8 @@ async function paymentDone(d: Record<string, unknown>, db: Db, paddle: Paddle, d
     let unit = 0
     let extraSeen = false
     let used = false
+    // a subscription's payment: refunded here if it's a second subscription's (below)
+    let second = false
     for (const it of items) {
       const price = await itemPrice(paddle, deps, it)
       if (!price) continue
@@ -557,6 +592,18 @@ async function paymentDone(d: Record<string, unknown>, db: Db, paddle: Paddle, d
         if (typeof bp.starts_at === 'string' && earned !== null) {
           await db.rpc('ai_hosted_paid_add', { p_subscription: subscription, p_txn: txn, p_period_start: bp.starts_at, p_micro: Math.min(micro, monthsOf(price.cycle) * planMicro(price.cents, price.cycle)), p_total_cents: total.cents, p_currency: total.currency })
         }
+        second = true
+      }
+    }
+    // a second subscription's payment, refundable now it's completed (its subscription's event may have come before,
+    // when it wasn't, or may never come again): the rider's kept subscription is another, and paid up
+    if (second && subscription) {
+      const rider = await signedRider(d.custom_data, paddle)
+      const kept = rider ? await planOf(rider, db) : null
+      if (kept?.subscription && kept.subscription !== subscription && (kept.status === 'active' || kept.status === 'past_due')) {
+        const ended = await endWords(paddle, deps, subscription)
+        const r = await refundOne(paddle, deps, db, txn)
+        console.error(`billing: transaction ${txn} paid for subscription ${subscription}, a second one while another is paid up; ${ended}; ${r === 'refunded' ? `refunded ${txn}` : `Paddle wouldn't refund it (${r}): refund ${txn} in Paddle`}`)
       }
     }
     if (extra > 0) {
@@ -576,8 +623,11 @@ async function paymentDone(d: Record<string, unknown>, db: Db, paddle: Paddle, d
   return json(200, { ok: true })
 }
 
+/** How long a refund that finds nothing kept is sent again for: its payment's own event is never this late. */
+const REFUND_WAIT_MS = 60 * 60_000
+
 /** A refund or chargeback (adjustment.created or .updated), once Paddle approves it: its share of the AI comes back off. */
-async function adjusted(d: Record<string, unknown>, db: Db): Promise<Response> {
+async function adjusted(d: Record<string, unknown>, db: Db, now: number): Promise<Response> {
   if ((d.action !== 'refund' && d.action !== 'chargeback') || d.status !== 'approved') return json(200, { ok: true, ignored: true })
   const id = typeof d.id === 'string' ? d.id : null
   const txn = typeof d.transaction_id === 'string' ? d.transaction_id : null
@@ -589,8 +639,12 @@ async function adjusted(d: Record<string, unknown>, db: Db): Promise<Response> {
     // nothing kept for that transaction yet (its payment's event may be on the way): the adjustment isn't taken up,
     // and Paddle sends it again for a while; past that, it can be sent again from Paddle by hand
     if (took === 'none') {
-      console.error(`billing: ${d.action} ${id} is for transaction ${txn}, which has no AI kept for it; nothing taken back yet (Paddle tries again)`)
-      return json(503, { message: 'Not here yet' })
+      // for a while its payment's event may still be on the way, so Paddle's asked to send it again; past that, it's
+      // for something CrankHog never kept AI for (another product, a payment in another currency)
+      const made = typeof d.created_at === 'string' ? Date.parse(d.created_at) : NaN
+      const recent = Number.isFinite(made) && now - made < REFUND_WAIT_MS
+      console.error(`billing: ${d.action} ${id} is for transaction ${txn}, which has no AI kept for it; nothing taken back${recent ? ' yet (Paddle tries again)' : ''}`)
+      if (recent) return json(503, { message: 'Not here yet' })
     }
   } catch {
     return json(500, { message: 'Not kept' })

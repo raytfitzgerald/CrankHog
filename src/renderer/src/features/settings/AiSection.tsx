@@ -167,14 +167,18 @@ function HostedCard(props: { status: Status | null; signedIn: boolean; onUse: ()
         return
       }
       setNote(null)
-      // an extra month or a change under Manage that never shows (closed without paying, say): stop watching for it
+      for (const ms of LOOK_AGAIN_MS) timers.push(setTimeout(look, ms))
+      // an extra month or a change under Manage that never shows (closed without paying, say): stop watching for it,
+      // the last return keeping its looks (a rider back after a long checkout has paid just now)
       if (++returns >= WATCH_RETURNS || now - openedAt > WATCH_MS) {
         stopped = true
-        before.current = null
-        setOpened(null)
-        return
+        timers.push(
+          setTimeout(() => {
+            before.current = null
+            setOpened(null)
+          }, Math.max(...LOOK_AGAIN_MS) + 1),
+        )
       }
-      for (const ms of LOOK_AGAIN_MS) timers.push(setTimeout(look, ms))
     }
     window.addEventListener('focus', back)
     document.addEventListener('visibilitychange', back)
