@@ -24,7 +24,7 @@ import { GuardBanner } from './GuardBanner'
 import { CueBanner } from './CueBanner'
 import { FtpResultCard } from './FtpResultCard'
 import { FriendGhostReadout } from './FriendGhostReadout'
-import { RideWithFriendsBox, RidingWithFriends } from './RidingWithFriends'
+import { RideWithFriendsLine, RidingWithFriends } from './RidingWithFriends'
 import { SavedRideCard } from './SavedRideCard'
 import { chooseRide } from './setup'
 
@@ -196,7 +196,7 @@ export function FreeRidePage() {
       {!recording && (
         <div className="mb-4 space-y-3">
           <WhereTo />
-          <RideWithFriendsBox />
+          <RideWithFriendsLine />
         </div>
       )}
       <div className="mb-4 space-y-3">

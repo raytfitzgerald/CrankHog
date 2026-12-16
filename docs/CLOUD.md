@@ -79,10 +79,11 @@ Friends can watch a ride as it happens (`src/core/community/watch.ts`, `src/clou
 
 ### Riding with friends
 
-Friends riding at the same time show up beside each other, as their own avatars on the Pixel Road and in 3D, with their first name and watts over their heads (`src/core/community/ride-with-friends.ts`, migration `*_ride_with_friends.sql`), unless the rider turns off **Ride with friends** in Settings → Community (it starts on, and needs Share my rides and the terms agreed) or unticks the box on the Ride page for one ride. **Show my watts** (on) leaves the watts out, showing just the name.
+Friends riding at the same time show up beside each other, as their own avatars on the Pixel Road and in 3D, with their first name and watts over their heads (`src/core/community/ride-with-friends.ts`, migration `*_ride_with_friends.sql`), unless the rider turns off **Ride with friends** in Settings → Community (it starts on, and needs Share my rides and the terms agreed) or turns this ride's switch off before it (the Ride page, a workout's dialog) or during it (Ride solo). **Show my watts** (on) leaves the watts out, showing just the name.
 
 - While a ride records, the app calls `ride_with_friends(on, watts, paused)` every 3 seconds. It writes the rider's one row in `ride_ghosts` (watts, paused, when) and answers, in the same call, with the friends whose row is under 15 seconds old: at most twelve, friends only (`are_friends`, so nobody kept apart or banned), a rider a report holds back as "Rider". Only a rider who is out themselves hears anyone.
-- `on` false (the ride's end, the box unticked, the switch off) deletes the row. A row an app never got to delete stops counting after 15 seconds and is deleted within the hour. The table has no policies; only the function reads or writes it. At most a beat a second is written.
+- Before a ride, `friends_riding_with_friends()` names the friends out now (fresh rows, friends only, names only, never watts or paused), for the line on the Ride page and a workout's dialog; any friend may ask, as with "Riding now", and the app asks every 15 s while that line shows.
+- `on` false (the ride's end, the ride's switch off, Settings' switch off) deletes the row. A row an app never got to delete stops counting after 15 seconds and is deleted within the hour. The table has no policies; only the function reads or writes it. At most a beat a second is written.
 - Simulated rides go out only in a development build. Nothing is kept beyond the one row.
 - **Free tier:** a riding app makes one small database call every 3 seconds, about 1,200 an hour. That's API requests and a little Postgres time, not Realtime messages, so it doesn't count towards the 2 million.
 

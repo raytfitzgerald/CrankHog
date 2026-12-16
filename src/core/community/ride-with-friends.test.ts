@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { beatWatts, firstName, friendOffsetPx, friendSpot3d, friendTag, keepOrder, MAX_FRIENDS, readFriends, ridesWithFriends, stackTags, type LiveFriend, type RideWithFriendsGate } from './ride-with-friends'
+import { beatWatts, firstName, namesOut, outLineWords, readFriendsOut, friendOffsetPx, friendSpot3d, friendTag, keepOrder, MAX_FRIENDS, readFriends, ridesWithFriends, stackTags, type LiveFriend, type RideWithFriendsGate } from './ride-with-friends'
 
 const gate = (over: Partial<RideWithFriendsGate> = {}): RideWithFriendsGate => ({
   signedIn: true,
@@ -132,5 +132,29 @@ describe('stackTags', () => {
     expect(a).toBe(100)
     expect(b).toBe(82)
     expect(c).toBe(64)
+  })
+})
+
+describe('the line before a ride', () => {
+  it('names who is out by first name', () => {
+    expect(namesOut(['Will Turner'])).toBe('Will')
+    expect(namesOut(['Will', 'Sam'])).toBe('Will and Sam')
+    expect(namesOut(['Will', 'Sam', 'Jo'])).toBe('Will, Sam and Jo')
+    expect(namesOut(['Will', 'Sam', 'Jo', 'Ana', 'Bo'])).toBe('Will, Sam and 3 others')
+  })
+
+  it('says what starting means, with the switch on or off', () => {
+    expect(outLineWords(['Will'], true, true)).toEqual({ title: 'Will is riding now', sub: 'Start, and you’ll ride beside them, with your watts over your head.' })
+    expect(outLineWords(['Will', 'Sam'], true, false).sub).toBe('Start, and you’ll ride beside them all, with your name over your head.')
+    expect(outLineWords(['Will'], false, true).sub).toBe('Turn on Ride with friends to ride beside them.')
+    expect(outLineWords([], true, true).title).toBe('Ride with friends')
+    expect(outLineWords([], false, true).title).toBe('Riding solo')
+  })
+
+  it('reads who is out, each once', () => {
+    expect(readFriendsOut([{ user_id: 'a', display_name: 'Ann' }, { user_id: 'a', display_name: 'Ann' }, { user_id: 'b', display_name: ' ' }, null, { display_name: 'x' }])).toEqual([
+      { userId: 'a', name: 'Ann' },
+      { userId: 'b', name: 'Rider' },
+    ])
   })
 })

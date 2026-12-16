@@ -86,6 +86,14 @@ describe.skipIf(!LIVE)('Ride with friends, against a local Supabase', () => {
     expect(ana).toMatchObject({ watts: null, paused: true })
   })
 
+  it('tells a friend not riding yet who is out, by name only', async () => {
+    sql(`update public.ride_ghosts set at = now()`)
+    const seen = await api.b.community.friendsRidingWithFriends()
+    expect(seen).toEqual([{ userId: uid.a, name: 'Ana Ames' }])
+    expect(await api.c.community.friendsRidingWithFriends()).toEqual([])
+    expect(sql(`select has_function_privilege('anon', 'public.friends_riding_with_friends()', 'execute')`)).toBe('f')
+  })
+
   it('hears nobody, and is seen by nobody, unless out riding', async () => {
     expect(await api.a.community.rideWithFriends(false, null, false)).toEqual([])
     expect(row('a')).toBe('')

@@ -1,12 +1,13 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { COMMUNITY_TERMS_VERSION } from '@core/community/safety'
 import type { LiveRide } from '@shared/live'
 import { cloudStore } from '../../cloud/runtime'
+import { community as client } from '../../community/client'
 import { rideWithFriendsStore } from '../../community/ride-with-friends'
 import { rideStore } from '../../stores/ride'
 import { settingsStore } from '../../stores/settings'
-import { RideWithFriendsBox, RidingWithFriends } from './RidingWithFriends'
+import { RideWithFriendsLine, RidingWithFriends } from './RidingWithFriends'
 
 const RIDE = rideStore.getState()
 const SETTINGS = settingsStore.getState()
@@ -25,30 +26,43 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
   cloudStore.setState(CLOUD, true)
   settingsStore.setState(SETTINGS, true)
 })
 
-describe('RideWithFriendsBox', () => {
-  it('starts ticked and unticks for the ride about to start', () => {
-    render(<RideWithFriendsBox />)
-    const box = screen.getByTestId('ride-with-friends-check') as HTMLInputElement
-    expect(box.checked).toBe(true)
-    fireEvent.click(box)
-    expect(rideWithFriendsStore.getState().withFriends).toBe(false)
+describe('RideWithFriendsLine', () => {
+  const out = (names: string[]) => vi.spyOn(client, 'friendsRidingWithFriends').mockResolvedValue(names.map((name, i) => ({ userId: `u${i}`, name })))
+
+  it('says who is out now, and that starting puts you beside them', async () => {
+    out(['Will Turner', 'Sam Okafor', 'Jo Park'])
+    render(<RideWithFriendsLine />)
+    await waitFor(() => expect(screen.getByTestId('ride-with-friends-title').textContent).toBe('Will, Sam and Jo are riding now'))
+    expect(screen.getByTestId('ride-with-friends-line').textContent).toContain('Start, and you’ll ride beside them all, with your watts over your head.')
   })
 
-  it('isn’t offered with the switch off, rides not shared, or signed out', () => {
+  it('says nobody is out, and turns this ride solo from its switch', async () => {
+    out([])
+    render(<RideWithFriendsLine />)
+    await waitFor(() => expect(screen.getByTestId('ride-with-friends-line').textContent).toContain('No friends riding right now'))
+    fireEvent.click(screen.getByRole('switch'))
+    expect(rideWithFriendsStore.getState().withFriends).toBe(false)
+    expect(screen.getByTestId('ride-with-friends-title').textContent).toBe('Riding solo')
+  })
+
+  it('isn’t offered with the switch off, rides not shared, or signed out, and asks nobody then', () => {
+    const asked = out(['Will'])
     community({ rideWithFriends: { on: false, watts: true } })
-    const { rerender } = render(<RideWithFriendsBox />)
-    expect(screen.queryByTestId('ride-with-friends-box')).toBeNull()
+    const { rerender } = render(<RideWithFriendsLine />)
+    expect(screen.queryByTestId('ride-with-friends-line')).toBeNull()
     community({ shareRides: false })
-    rerender(<RideWithFriendsBox />)
-    expect(screen.queryByTestId('ride-with-friends-box')).toBeNull()
+    rerender(<RideWithFriendsLine />)
+    expect(screen.queryByTestId('ride-with-friends-line')).toBeNull()
     community({})
     act(() => cloudStore.setState({ ...CLOUD, status: { ...CLOUD.status, signedIn: false } }))
-    rerender(<RideWithFriendsBox />)
-    expect(screen.queryByTestId('ride-with-friends-box')).toBeNull()
+    rerender(<RideWithFriendsLine />)
+    expect(screen.queryByTestId('ride-with-friends-line')).toBeNull()
+    expect(asked).not.toHaveBeenCalled()
   })
 })
 

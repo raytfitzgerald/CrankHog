@@ -1,18 +1,27 @@
-// Ride with friends (community/ride-with-friends.ts) on the Ride page: the box that lets a ride go out with friends,
-// ticked unless the rider unticks it, before the ride (`RideWithFriendsBox`), and during it, who's out riding too, in
-// words (`RidingWithFriends`): the Pixel Road and 3D draw them beside the rider, the flat map doesn't, and a screen
-// reader reads this. Both show only while Settings → Community lets rides go out with friends.
+// Ride with friends (community/ride-with-friends.ts) on the Ride page and a workout's dialog: before the ride, who's
+// out riding with friends now and a switch for this ride, on unless the rider turns it off (`RideWithFriendsLine`, Ray's
+// pick, December 2026: "Will, Sam and Jo are riding now"); during it, who's out riding too, in words
+// (`RidingWithFriends`): the Pixel Road and 3D draw them beside the rider, the flat map doesn't, and a screen reader reads
+// this. Both show only while Settings → Community lets rides go out with friends.
+import { useEffect, useState } from 'react'
 import { Users } from 'lucide-react'
 import { agreedToTerms } from '@core/community/safety'
-import { firstName, friendTag } from '@core/community/ride-with-friends'
+import { firstName, friendTag, outLineWords, type FriendOut } from '@core/community/ride-with-friends'
 import { useCloud } from '../../cloud/runtime'
+import { community } from '../../community/client'
 import { setWithFriends, useRideWithFriends } from '../../community/ride-with-friends'
+import { useCommunity } from '../../community/runtime'
 import { useRide } from '../../stores/ride'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { cn } from '../../ui/cn'
+import { Switch } from '../../ui/form'
+import { RiderFace } from '../community/shared'
 
-const HINT = 'Friends riding at the same time show up beside you, with their watts over their heads, and you beside them.'
+/** How often the line before a ride asks who's out, ms. */
+const OUT_EVERY_MS = 15_000
+/** Faces shown before the names say the rest. */
+const FACES = 3
 
 /** Whether Settings → Community lets rides go out with friends (signed in, the switch on, rides shared, the terms agreed). */
 function useOffered(): boolean {
@@ -21,19 +30,64 @@ function useOffered(): boolean {
   return signedIn && c.rideWithFriends.on && c.shareRides && !c.sharingPaused && agreedToTerms(c)
 }
 
-/** The box for the ride about to start: on the Ride page's picker and the free ride's screen until it records. */
-export function RideWithFriendsBox({ className }: { className?: string }) {
+/** Friends out riding with friends now, read every OUT_EVERY_MS while `on` (null until the first answer). */
+function useFriendsOut(on: boolean): FriendOut[] | null {
+  const [out, setOut] = useState<FriendOut[] | null>(null)
+  useEffect(() => {
+    if (!on) return
+    let live = true
+    const read = () =>
+      void community
+        .friendsRidingWithFriends()
+        .then((f) => live && setOut(f))
+        .catch(() => undefined)
+    read()
+    const timer = setInterval(read, OUT_EVERY_MS)
+    return () => {
+      live = false
+      clearInterval(timer)
+    }
+  }, [on])
+  return out
+}
+
+/**
+ * Before the ride (the Ride page's picker, the free ride's screen until it records, a workout's dialog): the friends out
+ * riding now, by face and first name, and this ride's switch. Nothing while Settings → Community has it off.
+ */
+export function RideWithFriendsLine({ className }: { className?: string }) {
   const offered = useOffered()
   const on = useRideWithFriends((s) => s.withFriends)
+  const watts = useSettings((s) => s.community.rideWithFriends.watts)
+  const out = useFriendsOut(offered) ?? []
+  const friends = useCommunity((s) => s.friends)
   if (!offered) return null
+  const words = outLineWords(
+    out.map((f) => f.name),
+    on,
+    watts,
+  )
   return (
-    <label className={cn('no-drag flex cursor-pointer items-start gap-3 rounded-2xl border border-line bg-panel px-5 py-3 text-sm', className)} data-testid="ride-with-friends-box">
-      <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-accent" checked={on} onChange={(e) => setWithFriends(e.target.checked)} data-testid="ride-with-friends-check" />
-      <span className="min-w-0">
-        <span className="font-semibold text-ink">Ride with friends</span>
-        <span className="block text-ink-dim">{HINT}</span>
+    <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-line bg-panel px-5 py-3 text-sm', className)} data-testid="ride-with-friends-line" data-out={out.length}>
+      {out.length > 0 && (
+        <span className="flex shrink-0 pl-2" aria-hidden>
+          {out.slice(0, FACES).map((f) => (
+            <span key={f.userId} className="-ml-2 rounded-full ring-2 ring-panel">
+              <RiderFace rider={{ userId: f.userId, name: f.name, photo: friends.find((x) => x.userId === f.userId)?.photo ?? null }} size="sm" presence={false} />
+            </span>
+          ))}
+        </span>
+      )}
+      <span className="min-w-0 flex-1 basis-60">
+        <span className="block font-semibold text-ink" data-testid="ride-with-friends-title">
+          {words.title}
+        </span>
+        <span className="block text-ink-dim">{words.sub}</span>
       </span>
-    </label>
+      <div className="-mt-2 shrink-0" data-testid="ride-with-friends-switch">
+        <Switch checked={on} onChange={setWithFriends} label="Ride with friends" />
+      </div>
+    </div>
   )
 }
 

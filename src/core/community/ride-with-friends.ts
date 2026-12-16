@@ -81,6 +81,47 @@ export function friendTag(g: Pick<LiveFriend, 'name' | 'watts' | 'paused'>): { n
   return { name, detail: g.watts === null ? null : `${g.watts} W` }
 }
 
+/** Friends out riding with friends now, before a ride: who, never their watts. */
+export interface FriendOut {
+  userId: string
+  name: string
+}
+
+/** Reads `friends_riding_with_friends`' rows: each friend once, in the order given, at most MAX_FRIENDS. */
+export function readFriendsOut(rows: readonly unknown[] | null | undefined): FriendOut[] {
+  const out = new Map<string, FriendOut>()
+  for (const r of rows ?? []) {
+    if (!r || typeof r !== 'object') continue
+    const o = r as Record<string, unknown>
+    if (typeof o.user_id !== 'string' || out.has(o.user_id)) continue
+    out.set(o.user_id, { userId: o.user_id, name: typeof o.display_name === 'string' && o.display_name.trim() ? o.display_name.trim().slice(0, 60) : 'Rider' })
+  }
+  return [...out.values()].slice(0, MAX_FRIENDS)
+}
+
+/** "Will", "Will and Sam", "Will, Sam and Jo", "Will, Sam and 3 others": first names, the first two or three. */
+export function namesOut(names: readonly string[]): string {
+  const first = names.map(firstName)
+  if (first.length <= 1) return first[0] ?? ''
+  if (first.length <= 3) return `${first.slice(0, -1).join(', ')} and ${first.at(-1)}`
+  return `${first.slice(0, 2).join(', ')} and ${first.length - 2} others`
+}
+
+/**
+ * The line before a ride (the Ride page, a workout's dialog): who's out now and what starting means, with this ride's
+ * switch `on` or off, and whether the rider's watts go over their head (`watts`).
+ */
+export function outLineWords(names: readonly string[], on: boolean, watts: boolean): { title: string; sub: string } {
+  const over = watts ? 'with your watts over your head' : 'with your name over your head'
+  if (names.length === 0) {
+    return on
+      ? { title: 'Ride with friends', sub: 'No friends riding right now. Anyone who starts later rides beside you.' }
+      : { title: 'Riding solo', sub: 'Friends riding at the same time won’t see you, nor you them.' }
+  }
+  const title = `${namesOut(names)} ${names.length === 1 ? 'is' : 'are'} riding now`
+  return { title, sub: on ? `Start, and you’ll ride beside ${names.length === 1 ? 'them' : 'them all'}, ${over}.` : 'Turn on Ride with friends to ride beside them.' }
+}
+
 /** Reads the database's rows: friends out now, newest first, each once, never more than MAX_FRIENDS. */
 export function readFriends(rows: readonly unknown[] | null | undefined, now: number): LiveFriend[] {
   const out = new Map<string, LiveFriend>()
