@@ -104,8 +104,9 @@ export function initRuntime(info: AppInfo): Runtime {
   devices.onEvent((e) => {
     if (e.role === 'trainer' && (e.type === 'connected' || e.type === 'reconnected' || e.type === 'disconnected')) bindTrainer()
     if (e.type === 'warning') pushNotice(e.role, e.message)
-    if (e.type === 'disconnected') pushNotice(e.role, 'Connection lost. Reconnecting…')
-    if (e.type === 'reconnected') pushNotice(e.role, 'Reconnected.')
+    // a Zwift Click sleeps after a minute without a press and wakes on the next: no notice for that
+    if (e.type === 'disconnected' && e.role !== 'shifter') pushNotice(e.role, 'Connection lost. Reconnecting…')
+    if (e.type === 'reconnected' && e.role !== 'shifter') pushNotice(e.role, 'Reconnected.')
   })
 
   let rides: RideRunner | null = null

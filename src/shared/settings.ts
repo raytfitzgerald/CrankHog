@@ -8,7 +8,7 @@ import { DEFAULT_BODY_CHOICE, DEFAULT_OUTFIT, PET_NAME_MAX } from '@core/wardrob
 import { DARE_MODES, DEFAULT_DARE_MODE, type DareMode } from '@core/hogbucks/tray'
 import { HIDE_ROUTE_ENDS_DEFAULT } from '@core/community/garmin-share'
 
-export const DeviceRoleSchema = z.enum(['trainer', 'hr', 'power', 'cadence', 'coreTemp', 'smo2', 'fan'])
+export const DeviceRoleSchema = z.enum(['trainer', 'hr', 'power', 'cadence', 'coreTemp', 'smo2', 'fan', 'shifter'])
 
 export const RememberedDeviceSchema = z.object({
   role: DeviceRoleSchema,
