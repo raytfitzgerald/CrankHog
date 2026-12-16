@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react'
-import { Flag, MapPinned } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
+import { ChevronRight, Flag, MapPinned } from 'lucide-react'
 import type { JourneyCourse } from '@core/journeys/course'
 import { mapFrame } from '@core/journeys/map'
 import { journeyTotals, type Journey } from '@core/journeys/progress'
 import { distanceUnit, formatLongDistance } from '@core/units'
 import type { SavedJourney } from '../../journeys/ride'
 import { loadCourse } from '../../journeys/catalogue'
+import { climbText, useOneJourneyStats } from '../../journeys/journey-stats'
+import { Button } from '../../ui/Button'
+import { formatDurationShort } from '../../ui/format'
 import { useSettings } from '../../stores/settings'
 
 /** One line on the saved-ride card: where the ride went. */
@@ -38,6 +42,8 @@ export function JourneyFinishCard({ journey }: { journey: Journey }) {
     }
   }, [journey.courseId])
   const t = journeyTotals(journey)
+  // what the rides took, added up from History (History → Journeys has the rest)
+  const all = useOneJourneyStats(journey.id)?.totals
   const km = (m: number) => `${formatLongDistance(m, units, 0)} ${distanceUnit(units)}`
   const W = 640
   const H = 220
@@ -57,6 +63,21 @@ export function JourneyFinishCard({ journey }: { journey: Journey }) {
         <span>
           <b className="text-ink">{t.days}</b> {t.days === 1 ? 'day' : 'days'}
         </span>
+        {all && all.movingS > 0 && (
+          <>
+            <span>
+              <b className="text-ink">{formatDurationShort(all.movingS)}</b> riding
+            </span>
+            {all.climbM !== null && (
+              <span>
+                <b className="text-ink">{climbText(all.climbM, units)}</b> climbed
+              </span>
+            )}
+            <span>
+              <b className="text-ink">{Math.round(all.kj).toLocaleString()}</b> kJ
+            </span>
+          </>
+        )}
       </div>
       {frame && course && (
         <svg viewBox={`0 0 ${W} ${H}`} className="mt-3 h-auto w-full" role="img" aria-label={`The whole of ${journey.name}`}>
@@ -78,6 +99,11 @@ export function JourneyFinishCard({ journey }: { journey: Journey }) {
           </text>
         </svg>
       )}
+      <Button size="sm" variant="secondary" className="mt-3" asChild>
+        <Link to="/history/journey/$journeyId" params={{ journeyId: journey.id }} data-testid="journey-see-all">
+          See the whole journey <ChevronRight className="size-3.5" />
+        </Link>
+      </Button>
     </section>
   )
 }

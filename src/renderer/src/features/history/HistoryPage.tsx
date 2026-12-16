@@ -7,10 +7,10 @@ import { db } from '../../db/db'
 import { describeImport, importFitFiles, type FitImportReport } from '../../db/fit-import'
 import { Button } from '../../ui/Button'
 import { PageHeader } from '../../ui/PageHeader'
-import { Segmented } from '../../ui/Segmented'
 import { cn } from '../../ui/cn'
 import { formatDate, formatDurationShort } from '../../ui/format'
 import { THIS_DEVICE } from '../../platform/where'
+import { FolderTabs } from '../workouts/WorkoutFolders'
 import { JourneysTab } from './JourneysTab'
 
 const KIND_ICON = { free: Bike, workout: Gauge, route: Mountain, 'ftp-test': FlaskConical } as const
@@ -23,6 +23,7 @@ export function HistoryPage() {
   const [dragging, setDragging] = useState(false)
   const tab = useSearch({ from: '/history' }).tab === 'journeys' ? 'journeys' : 'rides'
   const navigate = useNavigate()
+  const counts = useLiveQuery(async () => ({ rides: await db().rides.count(), journeys: (await db().journeys.toArray()).filter((j) => j.rides.length > 0).length }), [])
 
   const importFiles = async (list: FileList | File[]) => {
     const files = await Promise.all(Array.from(list).filter((f) => /\.fit$/i.test(f.name)).map(async (f) => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) })))
@@ -71,15 +72,15 @@ export function HistoryPage() {
           </>
         }
       />
-      <Segmented<'rides' | 'journeys'>
-        ariaLabel="History"
+      <FolderTabs<'rides' | 'journeys'>
+        label="History"
+        testIdPrefix="history-tab"
         value={tab}
         onChange={(t) => void navigate({ to: '/history', search: t === 'journeys' ? { tab: t } : {}, replace: true })}
-        options={[
-          { value: 'rides', label: 'Rides' },
-          { value: 'journeys', label: 'Journeys' },
+        tabs={[
+          { id: 'rides', label: 'Rides', count: counts?.rides },
+          { id: 'journeys', label: 'Journeys', count: counts?.journeys },
         ]}
-        className="mb-4"
       />
       {report && <ImportReport report={report} onClose={() => setReport(null)} />}
       {tab === 'journeys' && <JourneysTab />}
