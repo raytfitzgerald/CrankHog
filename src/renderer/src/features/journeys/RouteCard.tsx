@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from '@tanstack/react-router'
-import { Check, Flag, MapPinned, Shuffle, Upload } from 'lucide-react'
+import { Check, Flag, MapPinned, Route as RouteIcon, Shuffle, Upload } from 'lucide-react'
 import { distanceUnit, formatElevation, formatLongDistance, type UnitSystem } from '@core/units'
 import { db } from '../../db/db'
 import { CATALOGUE, DROPS, GRAND, loadCourse } from '../../journeys/catalogue'
@@ -161,7 +161,6 @@ function RouteChooser({
   onPick: (c: JourneyChoice) => void
   onClose: () => void
 }) {
-  const [more, setMore] = useState(false)
   const thumbs = useJourneyThumbs(journeys)
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title="Choose your route" description="Where this ride goes. ERG steps keep their watts; free ride steps ride the road’s climbs.">
@@ -203,38 +202,23 @@ function RouteChooser({
             <Link to="/routes" className="mx-3 mt-1 flex items-center gap-2 text-xs text-accent underline underline-offset-2" onClick={onClose}>
               <Upload className="size-3.5" aria-hidden /> Import a GPX, or save a crew race’s course
             </Link>
-            <Group label="Somewhere new" />
-            {!more ? (
-              <button type="button" className="no-drag mx-3 text-sm text-accent underline underline-offset-2" onClick={() => setMore(true)}>
-                {DROPS.length} famous starts and {GRAND.length} grand journeys
-              </button>
-            ) : (
-              <>
-                {DROPS.map((d) => (
-                  <Row
-                    current={current}
-                    onPick={onPick}
-                    key={d.id}
-                    c={{ kind: 'drop', courseId: d.id }}
-                    title={d.name}
-                    line={`${km(d.lengthM)} · ↑ ${formatElevation(d.gainM, units)}`}
-                    icon="random"
-                  />
-                ))}
-                {GRAND.map((g) => (
-                  <Row
-                    current={current}
-                    onPick={onPick}
-                    key={g.id}
-                    c={{ kind: 'start', courseId: g.id }}
-                    title={g.name}
-                    line={`${km(g.lengthM)} · a journey of many rides`}
-                    tag="New journey"
-                    icon="random"
-                  />
-                ))}
-              </>
-            )}
+            <Group label="Famous starts" />
+            {DROPS.map((d) => (
+              <Row current={current} onPick={onPick} key={d.id} c={{ kind: 'drop', courseId: d.id }} title={d.name} line={`${km(d.lengthM)} · ↑ ${formatElevation(d.gainM, units)}`} icon="place" />
+            ))}
+            <Group label="Grand journeys" />
+            {GRAND.map((g) => (
+              <Row
+                current={current}
+                onPick={onPick}
+                key={g.id}
+                c={{ kind: 'start', courseId: g.id }}
+                title={g.name}
+                line={`${km(g.lengthM)} · a journey of many rides`}
+                tag="New journey"
+                icon="journey"
+              />
+            ))}
           </>
         )}
         <Group label="Or" />
@@ -269,7 +253,7 @@ function Row({
   line: string
   thumb?: RouteThumb | null
   tag?: string
-  icon?: 'random' | 'none'
+  icon?: 'random' | 'none' | 'place' | 'journey'
 }) {
   const on = sameChoice(c, current)
   return (
@@ -286,7 +270,17 @@ function Row({
         {thumb ? (
           <ElevationThumb thumb={thumb} height={36} />
         ) : (
-          <span className="grid h-full place-items-center text-ink-faint">{icon === 'none' ? <Flag className="size-4" aria-hidden /> : <Shuffle className="size-4" aria-hidden />}</span>
+          <span className="grid h-full place-items-center text-ink-faint">
+            {icon === 'none' ? (
+              <Flag className="size-4" aria-hidden />
+            ) : icon === 'place' ? (
+              <MapPinned className="size-4" aria-hidden />
+            ) : icon === 'journey' ? (
+              <RouteIcon className="size-4" aria-hidden />
+            ) : (
+              <Shuffle className="size-4" aria-hidden />
+            )}
+          </span>
         )}
       </span>
       <span className="min-w-0 flex-1">
