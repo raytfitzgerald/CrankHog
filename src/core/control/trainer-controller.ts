@@ -12,6 +12,7 @@
 //   * deadbands and a minimum command interval (trainers choke on floods)
 // `TrainerController` wraps it with a bound driver and handles send results.
 import type { CommandResult, Range, TrainerCommand } from '../devices/types'
+import { GEARED_GRADE_LIMIT, gearedGrade, gearRatio, NEUTRAL_GEAR } from './gears'
 
 export type Desired =
   | { mode: 'idle' }
@@ -127,6 +128,9 @@ export function gradeForWatts(watts: number, speedMps: number | null | undefined
 /** What the trainer's sim physics takes the rider and bike to weigh when nothing better is known, kg. */
 export const SIM_MASS_KG = 83.5
 
+/** How long a virtual gear's speed is averaged over, s. */
+const GEAR_SPEED_S = 4
+
 /** What an overlay makes of a Level the ride wants, % of range, eased in. */
 function overlaidLevel(pct: number, o: TrainerOverlay, now: number): number {
   const target = Math.max(0, Math.min(100, pct * o.levelScale + o.levelAdd))
@@ -166,6 +170,8 @@ export interface ControllerSettings {
   /** The sim physics sent to the trainer (and, `massKg`, the weight a hand-off from ERG works its starting grade from). */
   sim: { crr: number; cwKgPerM: number; windMps: number; massKg?: number }
   hrErg: { kp: number; ki: number; minW: number; maxW: number; updateS: number }
+  /** The virtual gear for Slope (core/control/gears.ts): NEUTRAL_GEAR feels like the bike's own gear. */
+  gear: number
   minCommandIntervalMs: number
   ergDeadbandW: number
   simDeadbandPct: number
@@ -184,6 +190,7 @@ export const DEFAULT_CONTROLLER_SETTINGS: ControllerSettings = {
   slope: { uphillPct: 100, downhillPct: 50, limitPct: 20 },
   sim: { crr: 0.0033, cwKgPerM: 0.51, windMps: 0 },
   hrErg: { kp: 1.5, ki: 0.05, minW: 60, maxW: 400, updateS: 5 },
+  gear: NEUTRAL_GEAR,
   minCommandIntervalMs: 1000,
   ergDeadbandW: 2,
   simDeadbandPct: 0.1,
@@ -199,6 +206,8 @@ export interface ControllerInputs {
   paused: boolean
   /** The rider's (the trainer's) speed, m/s, or null unknown: where a hand-off from ERG to Slope starts its grade. */
   speedMps?: number | null
+  /** The speed a virtual gear's air term is worked from, m/s: smoothed over a few seconds so the grade doesn't wobble. */
+  gearSpeedMps?: number | null
 }
 
 export type Guard = 'none' | 'soft-start' | 'spiral' | 'paused'
@@ -380,14 +389,18 @@ function computeEffective(s: ControllerState, input: ControllerInputs, ctx: Deci
 
   if (d.mode === 'resistance') {
     s.guard = input.paused ? 'paused' : 'none'
-    return { kind: 'resistance', pct: clamp(d.pct, 0, 100) }
+    // a virtual gear scales the brake as a real one scales the load at the pedals
+    return { kind: 'resistance', pct: clamp(round(d.pct * gearRatio(settings.gear ?? NEUTRAL_GEAR), 1), 0, 100) }
   }
 
   if (d.mode === 'sim') {
     s.guard = 'none'
+    const felt = scaleGrade(d.gradePct, settings.slope)
+    const ratio = gearRatio(settings.gear ?? NEUTRAL_GEAR)
+    const geared = ratio === 1 ? felt : clamp(gearedGrade(felt, ratio, settings.sim, input.gearSpeedMps ?? input.speedMps, SIM_MASS_KG), -GEARED_GRADE_LIMIT, GEARED_GRADE_LIMIT)
     return {
       kind: 'sim',
-      gradePct: round(scaleGrade(d.gradePct, settings.slope), 2),
+      gradePct: round(geared, 2),
       windMps: settings.sim.windMps,
       crr: settings.sim.crr,
       cwKgPerM: settings.sim.cwKgPerM,
@@ -549,6 +562,9 @@ export class TrainerController {
   /** The rider's speed and power as of the last tick, for where a hand-off from ERG to Slope starts. */
   private lastSpeed: number | null = null
   private lastPower: number | null = null
+  /** The speed for a virtual gear's air term: an average over about GEAR_SPEED_S. */
+  private gearSpeed: number | null = null
+  private gearSpeedAt: number | null = null
 
   constructor(private settings: ControllerSettings = DEFAULT_CONTROLLER_SETTINGS) {}
 
@@ -624,6 +640,8 @@ export class TrainerController {
   }
 
   tick(input: ControllerInputs): void {
+    this.smoothSpeed(input)
+    input = { ...input, gearSpeedMps: this.gearSpeed }
     this.lastNow = input.now
     this.lastSpeed = input.speedMps ?? null
     this.lastPower = input.power
@@ -645,6 +663,19 @@ export class TrainerController {
         this.emit({ type: 'sent', command, result })
         if (result === 'not-permitted') this.emit({ type: 'control-lost' })
       })
+  }
+
+  private smoothSpeed(input: ControllerInputs): void {
+    const v = input.speedMps
+    if (v === null || v === undefined || !Number.isFinite(v)) {
+      this.gearSpeed = null
+      this.gearSpeedAt = null
+      return
+    }
+    const dt = this.gearSpeedAt === null ? null : Math.max(0, input.now - this.gearSpeedAt) / 1000
+    this.gearSpeedAt = input.now
+    if (this.gearSpeed === null || dt === null) this.gearSpeed = v
+    else this.gearSpeed += (v - this.gearSpeed) * (1 - Math.exp(-dt / GEAR_SPEED_S))
   }
 
   private emit(e: ControllerEvent): void {

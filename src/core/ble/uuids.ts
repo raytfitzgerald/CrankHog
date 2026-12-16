@@ -126,4 +126,5 @@ export const KNOWN_CHARACTERISTICS: Readonly<Record<string, readonly string[]>> 
   [SERVICE.wahooHeadwindAlt]: [CHAR.wahooHeadwindControl],
   [SERVICE.moxy]: [CHAR.moxyData],
   [SERVICE.zwiftRide]: [CHAR.zwiftAsync, CHAR.zwiftSyncRx, CHAR.zwiftSyncTx],
+  [SERVICE.zwiftRideShort]: [CHAR.zwiftAsync, CHAR.zwiftSyncRx, CHAR.zwiftSyncTx],
 }

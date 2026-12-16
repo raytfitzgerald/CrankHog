@@ -212,7 +212,11 @@ export function initRuntime(info: AppInfo): Runtime {
     autoConnect: async () => {
       const roles: DeviceRole[] = simulated
         ? ['trainer', 'hr']
-        : settingsStore.getState().rememberedDevices.map((d) => d.role)
+        : settingsStore
+            .getState()
+            .rememberedDevices.map((d) => d.role)
+            // a shifter sleeps until pressed, so its wait never holds up the trainer
+            .sort((a, b) => Number(a === 'shifter') - Number(b === 'shifter'))
       // One requestDevice at a time: Chromium allows a single pending chooser.
       for (const role of roles) {
         if (devices.get(role)?.state === 'connected') continue

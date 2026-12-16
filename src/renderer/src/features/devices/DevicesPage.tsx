@@ -40,7 +40,7 @@ const ROLE_HINT: Record<DeviceRole, string> = {
   coreTemp: 'CORE body temperature sensor.',
   smo2: 'Moxy muscle-oxygen monitor.',
   fan: 'Wahoo KICKR Headwind.',
-  shifter: 'Zwift Click. + makes it harder and − easier, like the ↑ and ↓ keys.',
+  shifter: 'Zwift Click. + and − shift virtual gears with ERG off, and move the target like ↑ and ↓ in ERG.',
 }
 
 /** The web app on a browser without Web Bluetooth (every iPhone browser but Bluefy, Firefox, desktop Safari). */
@@ -190,7 +190,7 @@ export function DevicesPage() {
   )
 }
 
-const BUTTON_WORDS: Record<string, string> = { plus: '+', minus: '−' }
+const BUTTON_WORDS: Record<string, string> = { plus: '+', minus: '−', up: '↑', down: '↓', left: '←', right: '→' }
 
 /** "Press + or −": the last press, so a rider can see the shifter is heard. */
 function ShifterTest() {
@@ -199,13 +199,14 @@ function ShifterTest() {
     () =>
       onShifterPress((p) => {
         const name = BUTTON_WORDS[p.button] ?? p.button.toUpperCase()
-        const what = p.direction === 'up' ? 'harder' : p.direction === 'down' ? 'easier' : 'not a shift'
+        const what = p.direction === 'up' ? 'harder' : p.direction === 'down' ? 'easier' : 'not used yet'
         setLast((l) => ({ words: `${name} (${what})`, n: (l?.n ?? 0) + 1 }))
       }),
     [],
   )
   return (
     <div className="mt-2 text-xs text-ink-dim" data-testid="shifter-test" aria-live="polite">
+
       {last ? (
         <>
           Heard <span className="font-medium text-ink">{last.words}</span> · {last.n} {last.n === 1 ? 'press' : 'presses'}

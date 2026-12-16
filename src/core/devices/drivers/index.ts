@@ -62,6 +62,8 @@ export const defaultDriverFactory: DriverFactory = async (session, role: DeviceR
     case 'fan':
       return has(SERVICE.wahooHeadwind) || has(SERVICE.wahooHeadwindAlt) ? [new HeadwindDriver()] : []
     case 'shifter':
-      return has(SERVICE.zwiftRide) ? [new ZwiftClickDriver()] : []
+      // newer firmware carries it under the short FC82 service
+      if (has(SERVICE.zwiftRide)) return [new ZwiftClickDriver(SERVICE.zwiftRide)]
+      return has(SERVICE.zwiftRideShort) ? [new ZwiftClickDriver(SERVICE.zwiftRideShort)] : []
   }
 }

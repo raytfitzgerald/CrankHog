@@ -18,12 +18,19 @@ export class ZwiftClickDriver implements ShifterDriver {
   answered = false
   battery: number | null = null
 
+  /** The service its characteristics live under: the long Zwift one, or FC82 on newer firmware. */
+  constructor(private readonly service: string = SERVICE.zwiftRide) {}
+
   async attach(session: GattSession, ctx: DriverContext): Promise<void> {
     this.session = session
     this.ctx = ctx
     this.held.clear()
     this.answered = false
-    const s = SERVICE.zwiftRide
+    const s = this.service
+    const chars = await session.characteristics(s)
+    if (!chars.includes(CHAR.zwiftAsync) || !chars.includes(CHAR.zwiftSyncRx)) {
+      throw new Error(`Zwift Click: unexpected characteristics ${chars.join(', ') || 'none'}`)
+    }
     this.unsubs.push(await session.subscribe(s, CHAR.zwiftAsync, (dv) => this.onAsync(dv)))
     try {
       this.unsubs.push(
@@ -53,7 +60,7 @@ export class ZwiftClickDriver implements ShifterDriver {
 
   private onAsync(dv: DataView): void {
     const ctx = this.ctx
-    ctx?.capture({ dir: 'rx', service: SERVICE.zwiftRide, characteristic: CHAR.zwiftAsync, hex: toHex(dv) })
+    ctx?.capture({ dir: 'rx', service: this.service, characteristic: CHAR.zwiftAsync, hex: toHex(dv) })
     const frame = parseZwiftFrame(dv)
     if (!frame) return
     if (frame.kind === 'rideOn') this.answered = true
@@ -74,11 +81,11 @@ export class ZwiftClickDriver implements ShifterDriver {
   private async write(bytes: Uint8Array): Promise<void> {
     const session = this.session
     if (!session) return
-    this.ctx?.capture({ dir: 'tx', service: SERVICE.zwiftRide, characteristic: CHAR.zwiftSyncRx, hex: toHex(bytes) })
+    this.ctx?.capture({ dir: 'tx', service: this.service, characteristic: CHAR.zwiftSyncRx, hex: toHex(bytes) })
     try {
-      await session.write(SERVICE.zwiftRide, CHAR.zwiftSyncRx, bytes, { withResponse: false })
+      await session.write(this.service, CHAR.zwiftSyncRx, bytes, { withResponse: false })
     } catch {
-      await session.write(SERVICE.zwiftRide, CHAR.zwiftSyncRx, bytes, { withResponse: true })
+      await session.write(this.service, CHAR.zwiftSyncRx, bytes, { withResponse: true })
     }
   }
 }
