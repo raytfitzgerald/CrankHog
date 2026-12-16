@@ -47,13 +47,13 @@ describe('the texts function', () => {
   it('texts a code, keeping only its hash', async () => {
     const { db, calls } = fakeDb({ ride_texts_code_begin: null })
     const { sent, fetchImpl } = fakeTwilio()
-    const res = await handle(post({ op: 'code', phone: '+15551234567' }), deps(db, fetchImpl))
+    const res = await handle(post({ op: 'code', phone: '+15552345678' }), deps(db, fetchImpl))
     expect(res.status).toBe(200)
-    expect(calls[0]).toEqual({ fn: 'ride_texts_code_begin', args: { p_user: 'user-ray', p_phone: '+15551234567', p_hash: await codeHash('user-ray', '042137') } })
+    expect(calls[0]).toEqual({ fn: 'ride_texts_code_begin', args: { p_user: 'user-ray', p_phone: '+15552345678', p_hash: await codeHash('user-ray', '042137') } })
     expect(JSON.stringify(calls)).not.toContain('042137')
     expect(sent).toHaveLength(1)
     expect(sent[0]!.url).toBe('https://api.twilio.com/2010-04-01/Accounts/AC123/Messages.json')
-    expect(sent[0]!.form.get('To')).toBe('+15551234567')
+    expect(sent[0]!.form.get('To')).toBe('+15552345678')
     expect(sent[0]!.form.get('From')).toBe('+18005550100')
     expect(sent[0]!.form.get('Body')).toContain('042137')
     expect(sent[0]!.auth).toBe(`Basic ${btoa('AC123:tok')}`)
@@ -62,23 +62,25 @@ describe('the texts function', () => {
   it('sends from a Messaging Service when given one', async () => {
     const { db } = fakeDb()
     const { sent, fetchImpl } = fakeTwilio()
-    await handle(post({ op: 'code', phone: '+15551234567' }), deps(db, fetchImpl, { twilio: { ...twilio, from: 'MG999' } }))
+    await handle(post({ op: 'code', phone: '+15552345678' }), deps(db, fetchImpl, { twilio: { ...twilio, from: 'MG999' } }))
     expect(sent[0]!.form.get('MessagingServiceSid')).toBe('MG999')
     expect(sent[0]!.form.has('From')).toBe(false)
   })
 
-  it('needs a session and a number written in full', async () => {
+  it('needs a session and a US or Canadian number written in full', async () => {
     const { db } = fakeDb()
     const { sent, fetchImpl } = fakeTwilio()
-    expect((await handle(post({ op: 'code', phone: '+15551234567' }, 'jwt-nobody'), deps(db, fetchImpl))).status).toBe(401)
+    expect((await handle(post({ op: 'code', phone: '+15552345678' }, 'jwt-nobody'), deps(db, fetchImpl))).status).toBe(401)
     expect((await handle(post({ op: 'code', phone: '5551234567' }), deps(db, fetchImpl))).status).toBe(400)
+    // US and Canadian numbers only: nothing abroad to pump
+    expect((await handle(post({ op: 'code', phone: '+447700900123' }), deps(db, fetchImpl))).status).toBe(400)
     expect(sent).toHaveLength(0)
   })
 
   it('passes on the database’s limits and sends nothing', async () => {
     const { db } = fakeDb({ ride_texts_code_begin: 'That’s five codes today. Try again tomorrow.' })
     const { sent, fetchImpl } = fakeTwilio()
-    const res = await handle(post({ op: 'code', phone: '+15551234567' }), deps(db, fetchImpl))
+    const res = await handle(post({ op: 'code', phone: '+15552345678' }), deps(db, fetchImpl))
     expect(res.status).toBe(429)
     expect((await res.json()).message).toMatch(/five codes/)
     expect(sent).toHaveLength(0)
@@ -87,7 +89,7 @@ describe('the texts function', () => {
   it('lets the next code go when Twilio refuses one', async () => {
     const { db, calls } = fakeDb()
     const { fetchImpl } = fakeTwilio(() => new Response(JSON.stringify({ code: 21614 }), { status: 400 }))
-    const res = await handle(post({ op: 'code', phone: '+15551234567' }), deps(db, fetchImpl))
+    const res = await handle(post({ op: 'code', phone: '+15552345678' }), deps(db, fetchImpl))
     expect(res.status).toBe(400)
     expect(calls.map((c) => c.fn)).toEqual(['ride_texts_code_begin', 'ride_texts_code_failed'])
   })

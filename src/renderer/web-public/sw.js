@@ -67,10 +67,12 @@ self.addEventListener('push', (event) => {
   } catch {
     note = null
   }
-  if (!note || typeof note.title !== 'string') return
+  // a push must always show something, or the browser shows its own note instead
+  if (!note || typeof note !== 'object') note = {}
+  const title = typeof note.title === 'string' && note.title ? note.title : 'A friend just started riding'
   event.waitUntil(
-    self.registration.showNotification(note.title, {
-      body: typeof note.body === 'string' ? note.body : '',
+    self.registration.showNotification(title, {
+      body: typeof note.body === 'string' ? note.body : 'Open CrankHog to ride along or watch.',
       tag: typeof note.tag === 'string' ? note.tag : undefined,
       icon: 'icons/icon-192.png',
       data: { path: typeof note.path === 'string' && /^\/community\/rider\/[0-9a-f-]{36}$/.test(note.path) ? note.path : '/community' },

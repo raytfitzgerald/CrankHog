@@ -52,7 +52,8 @@ export interface Deps {
 
 const TWILIO_URL = 'https://api.twilio.com/2010-04-01'
 const MAX_BODY = 2048
-const E164 = /^\+[1-9][0-9]{7,14}$/
+// US and Canadian numbers only (the toll-free number texts nowhere else; no SMS pumping abroad)
+const E164 = /^\+1[2-9][0-9]{2}[2-9][0-9]{6}$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** Twilio: the number replied STOP. */
 const UNSUBSCRIBED = 21610
@@ -108,7 +109,7 @@ async function readBody(req: Request): Promise<Record<string, unknown> | null> {
 // Proving a number --------------------------------------------------------------------------------------
 
 async function sendCode(user: string, phone: unknown, deps: Deps): Promise<Response> {
-  if (typeof phone !== 'string' || !E164.test(phone)) return json(400, { message: 'That doesn’t look like a mobile number.' })
+  if (typeof phone !== 'string' || !E164.test(phone)) return json(400, { message: 'That doesn’t look like a US or Canadian mobile number.' })
   const db = deps.db!
   const code = (deps.code ?? randomCode)()
   const refused = await db.rpc<string | null>('ride_texts_code_begin', { p_user: user, p_phone: phone, p_hash: await codeHash(user, code) })

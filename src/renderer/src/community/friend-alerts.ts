@@ -16,7 +16,6 @@ import { isNative } from '../platform/native'
 import { profileKey } from '../platform/web-profiles'
 import { rideStore } from '../stores/ride'
 import { community } from './client'
-import { communityStore } from './runtime'
 
 /** How this device can be told: Web Push, the iPhone app's push, the Mac app's own look, or not at all. */
 export type AlertWay = 'web' | 'apns' | 'mac' | 'home-screen' | 'none'
@@ -32,6 +31,14 @@ export function alertWay(): AlertWay {
 
 const MAC_KEY = 'crankhog.friendRideAlerts'
 const APNS_KEY = 'crankhog.friendRideAlerts.apns'
+/** The account this device turned them on for, so another account signing in here takes them off. */
+const OWNER_KEY = 'crankhog.friendRideAlerts.owner'
+
+const owner = (): string | null => cloudStore.getState().status.email
+const markOwner = () => {
+  const who = owner()
+  if (who) localStorage.setItem(profileKey(OWNER_KEY), who)
+}
 
 const zone = (): string | null => {
   try {
@@ -66,6 +73,7 @@ export async function turnAlertsOn(way: AlertWay, webPushKey: string | null): Pr
   if (way === 'mac') {
     if (typeof Notification !== 'undefined' && Notification.permission === 'default') await Notification.requestPermission()
     localStorage.setItem(profileKey(MAC_KEY), 'on')
+    markOwner()
     return
   }
   if (way === 'web') {
@@ -75,12 +83,14 @@ export async function turnAlertsOn(way: AlertWay, webPushKey: string | null): Pr
     const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(webPushKey) }))
     const keys = sub.toJSON().keys ?? {}
     await community.pushRegister('web', sub.endpoint, keys.p256dh ?? null, keys.auth ?? null, zone())
+    markOwner()
     return
   }
   if (way === 'apns') {
     const token = await apnsToken()
     await community.pushRegister('apns', token, null, null, zone())
     localStorage.setItem(profileKey(APNS_KEY), token)
+    markOwner()
     return
   }
   throw new Error('This device can’t show notifications.')
@@ -105,6 +115,47 @@ export async function turnAlertsOff(way: AlertWay): Promise<void> {
     if (token) await community.pushUnregister(token)
     localStorage.removeItem(profileKey(APNS_KEY))
   }
+}
+
+/**
+ * Takes this device off before signing out, and when another account has signed in on it, so it never shows one
+ * account's friends to whoever uses it next. A few seconds at most; signing out goes on whatever happens. In the
+ * web app every profile shares the browser's one subscription, so this takes it off for all of them.
+ */
+export async function dropAlertsHere(): Promise<void> {
+  const way = alertWay()
+  localStorage.removeItem(profileKey(OWNER_KEY))
+  const work = (async () => {
+    if (way === 'mac') localStorage.removeItem(profileKey(MAC_KEY))
+    if (way === 'web') {
+      const reg = await navigator.serviceWorker.getRegistration()
+      const sub = await reg?.pushManager.getSubscription()
+      if (sub) {
+        if (cloudStore.getState().status.signedIn) await community.pushUnregister(sub.endpoint).catch(() => undefined)
+        await sub.unsubscribe().catch(() => undefined)
+      }
+    }
+    if (way === 'apns') {
+      const token = localStorage.getItem(profileKey(APNS_KEY))
+      localStorage.removeItem(profileKey(APNS_KEY))
+      if (token && cloudStore.getState().status.signedIn) await community.pushUnregister(token).catch(() => undefined)
+      await import('@capacitor/push-notifications').then(({ PushNotifications }) => PushNotifications.unregister()).catch(() => undefined)
+    }
+  })()
+  await Promise.race([work.catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 3000))])
+}
+
+/** Another account signed in where this device's alerts were someone else's: take them off. */
+function watchAccount(): void {
+  const check = () => {
+    const was = localStorage.getItem(profileKey(OWNER_KEY))
+    const now = owner()
+    if (was && now && was !== now) void dropAlertsHere()
+  }
+  cloudStore.subscribe((s, prev) => {
+    if (s.status.email !== prev.status.email) check()
+  })
+  check()
 }
 
 /** Asks iOS for permission and the device's token. */
@@ -137,6 +188,7 @@ export function notePath(path: unknown): string | null {
  */
 export function startFriendAlerts(open: (path: string) => void): void {
   const way = alertWay()
+  if (way !== 'none' && way !== 'home-screen') watchAccount()
   if (way === 'apns') {
     void import('@capacitor/push-notifications')
       .then(({ PushNotifications }) =>
@@ -164,11 +216,13 @@ function watchFriendsOnMac(open: (path: string) => void): void {
     const seen = startedRiding(riding, now, Date.now(), RIDING_STALE_MS)
     riding = seen.riding
     // mid-ride, Ride with friends already shows who's out
-    if (rideStore.getState().active || typeof Notification === 'undefined' || Notification.permission !== 'granted') return
-    const names = new Map(communityStore.getState().friends.map((f) => [f.userId, f.name]))
-    for (const id of seen.started) {
+    if (seen.started.length === 0 || rideStore.getState().active || typeof Notification === 'undefined' || Notification.permission !== 'granted') return
+    // the server's rules (Tell my friends when I start, quiet hours, 6 hours, 10 a day), shared with the phone's
+    // notes and texts, and recorded so the same start never comes twice
+    const allowed = await community.alertClaim(seen.started.slice(0, 20), zone()).catch(() => [])
+    for (const { userId: id, name } of allowed) {
       try {
-        const n = new Notification(startedWords(names.get(id)), { body: 'Open CrankHog to ride along or watch.', tag: `riding-${id}` })
+        const n = new Notification(startedWords(name), { body: 'Open CrankHog to ride along or watch.', tag: `riding-${id}` })
         n.onclick = () => {
           window.focus()
           open(`/community/rider/${id}`)

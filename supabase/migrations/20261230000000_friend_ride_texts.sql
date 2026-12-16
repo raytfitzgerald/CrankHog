@@ -40,7 +40,7 @@ create extension if not exists pg_net with schema extensions;
 
 create table if not exists public.ride_texts (
   user_id      uuid        primary key references auth.users (id) on delete cascade,
-  -- the proven number, E.164 (+15551234567); null until a code proves one
+  -- the proven number, E.164 (+15552345678); null until a code proves one
   phone        text        check (phone is null or phone ~ '^\+[1-9][0-9]{7,14}$'),
   verified_at  timestamptz,
   texts_on     boolean     not null default false,
@@ -165,8 +165,9 @@ language plpgsql security definer set search_path = '' as $$
 declare
   t public.ride_texts;
 begin
-  if p_phone is null or p_phone !~ '^\+[1-9][0-9]{7,14}$' then
-    return 'That doesn’t look like a mobile number.';
+  -- US and Canadian numbers only: the toll-free number texts nowhere else, and no SMS pumping abroad
+  if p_phone is null or p_phone !~ '^\+1[2-9][0-9]{2}[2-9][0-9]{6}$' then
+    return 'That doesn’t look like a US or Canadian mobile number.';
   end if;
   if p_hash is null or p_hash !~ '^[0-9a-f]{64}$' then
     return 'Something went wrong. Try again.';
@@ -338,11 +339,12 @@ begin
     and d.id not in (select x.id from public.push_devices x where x.user_id = me order by x.created_at desc limit 10);
 end $$;
 
-/** This device doesn't want them any more (only its own rider can take it off). */
+/** This device doesn't want them any more, or another account is signing in on it: whoever holds the endpoint is that device. */
 create or replace function public.push_unregister(p_endpoint text)
 returns void
 language sql security definer set search_path = '' as $$
-  delete from public.push_devices d where d.endpoint = p_endpoint and d.user_id = (select auth.uid())
+  -- whoever is signed in on the device now: the endpoint is the device's own (it signs another account out of it)
+  delete from public.push_devices d where d.endpoint = p_endpoint and (select auth.uid()) is not null
 $$;
 
 /** Whether this device is registered for this rider. */
@@ -398,6 +400,57 @@ begin
     from public.push_devices d
     join sent s on s.to_user = d.user_id
     where extract(hour from now() at time zone d.time_zone) between 7 and 20;
+end $$;
+
+/**
+ * The Mac app's own notes (no push service reaches it): given the friends it saw start riding, the ones the
+ * caller may hear about now by ride_push_due's rules (friends only, the rider sharing with Tell my friends when
+ * I start on, quiet hours on the caller's clock, one about a rider every 6 hours and 10 a day across texts and
+ * notes), each recorded as a 'push' send so this Mac, the caller's phone and their texts share the limits.
+ */
+create or replace function public.ride_alert_claim(p_riders uuid[], p_zone text)
+returns table (rider uuid, rider_name text)
+language plpgsql security definer set search_path = '' as $$
+#variable_conflict use_column
+declare
+  me uuid := auth.uid();
+  zone text;
+  r uuid;
+  rname text;
+  room int;
+begin
+  if me is null or p_riders is null then
+    return;
+  end if;
+  zone := coalesce(case when p_zone is not null and exists (select 1 from pg_catalog.pg_timezone_names z where z.name = p_zone) then p_zone end, 'UTC');
+  if extract(hour from now() at time zone zone) not between 7 and 20 then
+    return;
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('ride_alert:' || me::text, 0));
+  for r in select distinct x.id from unnest(p_riders[1:20]) as x(id) where x.id is not null and x.id <> me loop
+    select count(*) into room from public.ride_texts_sent s
+      where s.to_user = me and s.kind in ('ride', 'push') and s.at > now() - interval '24 hours';
+    exit when room >= 10;
+    select p.display_name into rname
+    from public.profiles p
+    where p.user_id = r
+      and p.share_rides
+      and p.riding_at > now() - interval '25 minutes'
+      and not public.is_banned(r)
+      and not public.held_back('rider', r)
+      and coalesce((select t.tell_friends from public.ride_texts t where t.user_id = r), true)
+      and public.are_friends(me, r)
+      and not public.is_banned(me);
+    continue when not found;
+    -- the same lock ride_push_due takes, so a note from the server and this one never both go
+    perform pg_advisory_xact_lock(hashtextextended('ride_push:' || r::text, 0));
+    continue when exists (select 1 from public.ride_texts_sent s
+                          where s.to_user = me and s.about = r and s.kind in ('ride', 'push') and s.at > now() - interval '6 hours');
+    insert into public.ride_texts_sent (to_user, about, kind) values (me, r, 'push');
+    rider := r;
+    rider_name := coalesce(rname, 'Rider');
+    return next;
+  end loop;
 end $$;
 
 /** A push service says this device is gone. */
@@ -484,3 +537,5 @@ revoke execute on function public.push_unregister(text) from public, anon;
 grant execute on function public.push_unregister(text) to authenticated;
 revoke execute on function public.push_registered(text) from public, anon;
 grant execute on function public.push_registered(text) to authenticated;
+revoke execute on function public.ride_alert_claim(uuid[], text) from public, anon;
+grant execute on function public.ride_alert_claim(uuid[], text) to authenticated;

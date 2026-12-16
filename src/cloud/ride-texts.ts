@@ -28,6 +28,12 @@ export class RideTextsApi {
     await this.check(this.client.rpc('push_unregister', { p_endpoint: endpoint }))
   }
 
+  /** The Mac app's own notes: which of the riders it saw start the rider may hear about now (and recorded). */
+  async alertClaim(riders: string[], zone: string | null): Promise<{ userId: string; name: string }[]> {
+    const rows = (await this.check(this.client.rpc('ride_alert_claim', { p_riders: riders, p_zone: zone }))) as { rider?: unknown; rider_name?: unknown }[] | null
+    return (rows ?? []).flatMap((r) => (typeof r.rider === 'string' ? [{ userId: r.rider, name: typeof r.rider_name === 'string' ? r.rider_name : 'Rider' }] : []))
+  }
+
   async pushRegistered(endpoint: string): Promise<boolean> {
     return (await this.check(this.client.rpc('push_registered', { p_endpoint: endpoint }))) === true
   }

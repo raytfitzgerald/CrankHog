@@ -67,6 +67,7 @@ export const community = {
     call<void>({ op: 'pushRegister', kind, endpoint, p256dh, auth, zone }),
   pushUnregister: (endpoint: string) => call<void>({ op: 'pushUnregister', endpoint }),
   pushRegistered: (endpoint: string) => call<boolean>({ op: 'pushRegistered', endpoint }),
+  alertClaim: (riders: string[], zone: string | null) => call<{ userId: string; name: string }[]>({ op: 'alertClaim', riders, zone }),
   markSeen: (on: boolean) => call<void>({ op: 'markSeen', on }),
   riderProfile: (userId: string) => call<RiderProfile | null>({ op: 'riderProfile', userId }),
   riderAvatar: (userId: string) => call<AvatarCard | null>({ op: 'riderAvatar', userId }),

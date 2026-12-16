@@ -114,6 +114,8 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.texts.pushRegister(op.kind, op.endpoint, op.p256dh, op.auth, op.zone)
     case 'pushUnregister':
       return api.texts.pushUnregister(op.endpoint)
+    case 'alertClaim':
+      return api.texts.alertClaim(op.riders, op.zone)
     case 'pushRegistered':
       return api.texts.pushRegistered(op.endpoint)
     case 'riderProfile':

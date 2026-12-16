@@ -9,9 +9,10 @@ describe('phoneE164', () => {
     expect(phoneE164('+1 555 234 5678')).toBe('+15552345678')
   })
 
-  it('takes other countries with their code', () => {
-    expect(phoneE164('+44 7700 900123')).toBe('+447700900123')
-    expect(phoneE164('0044 7700 900123')).toBe('+447700900123')
+  it('takes only US and Canadian numbers', () => {
+    expect(phoneE164('+44 7700 900123')).toBeNull()
+    expect(phoneE164('0044 7700 900123')).toBeNull()
+    expect(phoneE164('001 555 234 5678')).toBe('+15552345678')
   })
 
   it('refuses what can’t be a number', () => {
@@ -58,6 +59,7 @@ describe('the Mac app’s own notice', () => {
     expect(startedWords('Jo Bloggs')).toBe('Jo just started riding')
     expect(startedWords('Rider')).toBe('A friend just started riding')
     expect(startedWords(null)).toBe('A friend just started riding')
+    expect(startedWords(String.fromCharCode(115, 104, 112, 120).replace(/[a-z]/g, (c) => String.fromCharCode(((c.charCodeAt(0) - 97 + 13) % 26) + 97)))).toBe('A friend just started riding')
   })
 
   it('reads what the server offers', () => {

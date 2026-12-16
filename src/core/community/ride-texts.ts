@@ -4,6 +4,8 @@
 // lives only in the database and Twilio; the app only ever sees its last four
 // digits.
 
+import { hasBlockedWords } from './filter'
+
 /** What the rider's app knows of their texts (ride_texts_me). */
 export interface RideTexts {
   /** The proven number's last four digits, or null. */
@@ -36,9 +38,12 @@ export function readRideTexts(rows: unknown): RideTexts {
 }
 
 /**
- * A number as typed, written in full (E.164: +15551234567), or null when it can't be one. Without a country code
- * it's read as a US or Canadian number, the only ones CrankHog's toll-free number texts for now.
+ * A number as typed, written in full (E.164: +15552345678), or null when it can't be one. US and Canadian numbers
+ * only: CrankHog's toll-free number texts nowhere else, and other countries' numbers are where SMS pumping lives.
  */
+/** A US or Canadian mobile number written in full, the only ones texts go to (the database holds to it too). */
+export const NANP = /^\+1[2-9][0-9]{2}[2-9][0-9]{6}$/
+
 export function phoneE164(typed: string): string | null {
   const t = typed.trim()
   if (!t || /[^0-9+()\-.\s]/.test(t)) return null
@@ -49,9 +54,8 @@ export function phoneE164(typed: string): string | null {
     if (digits.length === 10) digits = `1${digits}`
     else if (!(digits.length === 11 && digits.startsWith('1'))) return null
   }
-  // North American numbers: area code and exchange never start with 0 or 1
-  if (digits.startsWith('1') && !/^1[2-9][0-9]{2}[2-9][0-9]{6}$/.test(digits)) return null
-  return /^[1-9][0-9]{7,14}$/.test(digits) ? `+${digits}` : null
+  // North American numbers only: area code and exchange never start with 0 or 1
+  return NANP.test(`+${digits}`) ? `+${digits}` : null
 }
 
 /** "the number ending 4567" */
@@ -90,5 +94,5 @@ export function startedRiding(
 /** The note's words: the friend's first name, or "A friend". */
 export function startedWords(name: string | null | undefined): string {
   const first = (name ?? '').trim().split(/\s+/)[0] ?? ''
-  return `${first && first !== 'Rider' ? first : 'A friend'} just started riding`
+  return `${first && first !== 'Rider' && !hasBlockedWords(first) ? first : 'A friend'} just started riding`
 }
