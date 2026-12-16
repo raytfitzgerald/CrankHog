@@ -1,6 +1,7 @@
 // The Pixel Road's frame loop. It reads the ride from the stores (never React
 // state), hands a scene to the pure renderer in core and copies the pixels to
-// the canvas. Capped at 30 fps; under Reduce Motion the camera holds still and
+// the canvas, every display frame up to 60 a second while the window is in use
+// (30 while it isn't: frame-pace.ts); under Reduce Motion the camera holds still and
 // a frame comes once a second, for the riders, numbers, sky and weather; and
 // nothing at all while nobody can see the window. It never touches the trainer.
 // A friend's ghost, when one races the ride (community/ghost.ts), rides along
@@ -18,7 +19,6 @@ import {
   describeWeather,
   easeWeather,
   FLAT_ROAD,
-  followCamera,
   GHOST_IN_SHOT_M,
   hillsRoad,
   HOG_IN_SHOT_M,
@@ -33,6 +33,7 @@ import {
   seedFromId,
   smokeClick,
   smokeOn,
+  stepCamera,
   SMOKER_IDLE,
   SpriteCache,
   standingNext,
@@ -72,7 +73,7 @@ import { friendGhostFor } from '../../community/ghost'
 import { friendLookOf, friendsOutWith } from '../../community/ride-with-friends'
 import { friendOffsetPx, MAX_ON_ROAD } from '@core/community/ride-with-friends'
 import { isNative } from '../../platform/native'
-import { currentPace } from '../journeys/frame-pace'
+import { currentPace, pixelFrameDue } from '../journeys/frame-pace'
 import { advanceRideAlong } from '../../coach/ride-along/race'
 import { liveStore } from '../../stores/live'
 import { rideStore, riderSpeedKmh } from '../../stores/ride'
@@ -86,14 +87,14 @@ import { hogbucksStore } from '../../hogbucks/store'
 import { noteSeen } from '@core/pixel-road/moments'
 import { statueOn } from '../../hogbucks/big-hog-unlocks'
 
-const FRAME_MS = 1000 / 30
 /** No friends' boards on the road. */
 const NO_FRIENDS: readonly string[] = []
 /** No friends riding beside you. */
 const NO_FRIENDS_OUT: readonly never[] = []
 /** How often to ask the clock whether it is night (a sunset fades over DUSK_S either side, in five palette steps), and whether the rider is on the clock. */
 const NIGHT_CHECK_MS = 5_000
-const COACH_RPM = 88
+/** The coach's cadence on the road, rpm (and on a friend's road being watched, WatchedRoad.tsx). */
+export const COACH_RPM = 88
 const HOG_RPM = 94
 const GHOST_RPM = 90
 const TAU = Math.PI * 2
@@ -121,6 +122,8 @@ const view = {
   world: null as World | null,
   weather: null as WeatherTimeline | null,
   cameraM: 0,
+  /** How fast the camera is rolling, m/s (core/pixel-road/camera.ts): its pace eases, so the road never lurches. */
+  cameraV: 0,
   animS: 0,
   crank: { rider: 0, coach: 0, hog: 0, ghost: 0, friend: 0 } as Record<CastKind, number>,
   standing: { rider: false, coach: false, hog: false, ghost: false, friend: false } as Record<CastKind, boolean>,
@@ -182,6 +185,7 @@ function forRide(rideId: string, distanceM: number): void {
   view.world = createWorld(seed)
   view.weather = weatherTimeline(seed)
   view.cameraM = distanceM
+  view.cameraV = 0
   view.animS = 0
   view.smoker = SMOKER_IDLE
   view.kept = new Map()
@@ -275,7 +279,7 @@ export function usePixelLoop(
     let lastNightCheck = performance.now()
     let last = 0
     let lastPlace = ''
-    // when the ride's distance last changed: it comes about once a second, and the camera aims past it by the time since
+    // when the ride's distance last changed: it comes about once a second, and the camera reckons it on by the time since
     let reading: { m: number | null; at: number } = { m: null, at: 0 }
     // over FTP with some give, so laser eyes and fire don't flicker at FTP in ERG
     const over = new OverFtp()
@@ -309,7 +313,9 @@ export function usePixelLoop(
       const movingS = ride.snapshot?.movingS ?? 0
       if (movingS !== clock.s) clock = { s: movingS, at: now }
       if (!reduced) {
-        view.cameraM = followCamera(view.cameraM, target, speedMps, dt, (now - reading.at) / 1000)
+        const cam = stepCamera({ m: view.cameraM, v: view.cameraV }, target, speedMps, dt, (now - reading.at) / 1000)
+        view.cameraM = cam.m
+        view.cameraV = cam.v
         view.animS += dt
         if (moving) {
           view.crank.rider += ((live.cadence ?? 0) / 60) * TAU * dt
@@ -511,7 +517,7 @@ export function usePixelLoop(
     } else {
       const step = (now: number) => {
         raf = requestAnimationFrame(step)
-        if (currentPace() === 'paused' || now - prev < FRAME_MS - 1) return
+        if (!pixelFrameDue(currentPace(), now, prev)) return
         prev = now
         draw(now)
       }
