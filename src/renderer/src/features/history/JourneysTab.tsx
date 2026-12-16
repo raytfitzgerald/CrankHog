@@ -72,7 +72,12 @@ function JourneyCard({ j, s, units }: { j: Journey; s: JourneyStats; units: Unit
       ? 'Not ridden yet'
       : `${s.rides} ${s.rides === 1 ? 'ride' : 'rides'} over ${s.days} ${s.days === 1 ? 'day' : 'days'} · ${finished && j.finishedAt ? `${formatDate(s.firstAt)} to ${formatDate(j.finishedAt)}` : `since ${formatDate(s.firstAt)}`}`
   return (
-    <article className="min-w-0 rounded-2xl border border-line bg-panel p-4" data-testid="journey-card">
+    <Link
+      to="/history/journey/$journeyId"
+      params={{ journeyId: j.id }}
+      className="block min-w-0 rounded-2xl border border-line bg-panel p-4 transition-colors hover:border-accent"
+      data-testid="journey-card"
+    >
       <div className="flex items-start gap-3">
         {outline ? (
           <svg viewBox="0 0 64 64" className="size-14 shrink-0" role="img" aria-label={`${j.name} route`}>
@@ -112,7 +117,7 @@ function JourneyCard({ j, s, units }: { j: Journey; s: JourneyStats; units: Unit
         <Stat label="TSS" value={s.tss === null ? '—' : s.tss.toLocaleString()} />
       </dl>
       {s.ridesFound < s.rides && <p className="mt-2 text-xs text-ink-faint">{s.rides - s.ridesFound} of its rides aren’t in History any more: their distance counts, the rest doesn’t.</p>}
-    </article>
+    </Link>
   )
 }
 

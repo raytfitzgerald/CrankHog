@@ -63,3 +63,58 @@ export function journeyStats(j: Pick<Journey, 'rides'>, rides: readonly JourneyR
     lastAt,
   }
 }
+
+/** The place a point on the road is at or last passed: the start, a milestone, or the end at the finish. */
+export function stretchName(course: { start: string; end: string; lengthM: number; milestones: readonly { atM: number; name: string; kind: string }[] }, atM: number): string {
+  if (atM >= course.lengthM - 1) return course.end
+  let name = course.start
+  for (const m of course.milestones) {
+    if (m.atM > atM) break
+    if (m.kind === 'place' || m.kind === 'summit') name = m.name
+  }
+  return name
+}
+
+export interface JourneyHighlights {
+  longest: { day: number; m: number } | null
+  climbiest: { day: number; m: number } | null
+  fastest: { day: number; kmh: number } | null
+  /** Milestones reached so far. */
+  places: number
+  summits: number
+  /** Countries crossed into, in order. */
+  borders: string[]
+}
+
+export function journeyHighlights(
+  j: Pick<Journey, 'rides' | 'progressM'>,
+  rides: readonly JourneyRideNumbers[],
+  milestones: readonly { atM: number; name: string; kind: string }[],
+): JourneyHighlights {
+  const byId = new Map(rides.map((r) => [r.id, r]))
+  let longest: JourneyHighlights['longest'] = null
+  let climbiest: JourneyHighlights['climbiest'] = null
+  let fastest: JourneyHighlights['fastest'] = null
+  j.rides.forEach((r, i) => {
+    const day = i + 1
+    const m = Math.max(0, r.toM - r.fromM)
+    if (!longest || m > longest.m) longest = { day, m }
+    const ride = byId.get(r.rideId)
+    if (!ride) return
+    if (ride.elevationGainM !== null && (!climbiest || ride.elevationGainM > climbiest.m)) climbiest = { day, m: ride.elevationGainM }
+    // over the road it moved the journey, so a ride that went past the end isn't faster than it was
+    if (ride.movingS >= 600 && m > 0) {
+      const kmh = (m / ride.movingS) * 3.6
+      if (!fastest || kmh > fastest.kmh) fastest = { day, kmh }
+    }
+  })
+  const reached = milestones.filter((m) => m.atM <= j.progressM)
+  return {
+    longest,
+    climbiest,
+    fastest,
+    places: reached.filter((m) => m.kind === 'place').length,
+    summits: reached.filter((m) => m.kind === 'summit').length,
+    borders: reached.filter((m) => m.kind === 'border').map((m) => m.name),
+  }
+}
