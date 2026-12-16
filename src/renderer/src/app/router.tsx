@@ -9,6 +9,7 @@ import { BuilderPage } from '../features/builder/BuilderPage'
 import { parseBuilderSearch } from '../features/builder/search'
 import { HistoryPage } from '../features/history/HistoryPage'
 import { RideDetailPage } from '../features/history/RideDetailPage'
+import { JourneyPage } from '../features/history/JourneyPage'
 import { GarminActivityPage } from '../features/garmin/GarminActivityPage'
 import { SettingsPage } from '../features/settings/SettingsPage'
 import { FitnessPage } from '../features/fitness/FitnessPage'
@@ -56,7 +57,14 @@ const routesRoute = createRoute({
   component: RoutesPage,
 })
 const devicesRoute = createRoute({ getParentRoute: () => rootRoute, path: '/devices', component: DevicesPage })
-const historyRoute = createRoute({ getParentRoute: () => rootRoute, path: '/history', component: HistoryPage })
+const historyRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/history',
+  validateSearch: (s: Record<string, unknown>): { tab?: 'journeys' } => (s.tab === 'journeys' ? { tab: 'journeys' } : {}),
+  component: HistoryPage,
+})
+// a journey's totals and its rides day by day (History → Journeys)
+const journeyRoute = createRoute({ getParentRoute: () => rootRoute, path: '/history/journey/$journeyId', component: JourneyPage })
 const rideDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/history/$rideId', component: RideDetailPage })
 // a Garmin Connect activity's page: its charts, route, laps and zones
 const activityDetailRoute = createRoute({ getParentRoute: () => rootRoute, path: '/history/activity/$activityId', component: GarminActivityPage })
@@ -163,6 +171,7 @@ const routeTree = rootRoute.addChildren([
   calendarRoute,
   devicesRoute,
   historyRoute,
+  journeyRoute,
   rideDetailRoute,
   activityDetailRoute,
   settingsRoute,

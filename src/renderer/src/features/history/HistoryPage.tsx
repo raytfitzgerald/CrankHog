@@ -1,15 +1,17 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useRef, useState, type DragEvent } from 'react'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 import { Bike, CalendarDays, FileDown, FileUp, FlaskConical, Gauge, LifeBuoy, Mountain } from 'lucide-react'
 import type { RideSummary } from '@core/ride/types'
 import { db } from '../../db/db'
 import { describeImport, importFitFiles, type FitImportReport } from '../../db/fit-import'
 import { Button } from '../../ui/Button'
 import { PageHeader } from '../../ui/PageHeader'
+import { Segmented } from '../../ui/Segmented'
 import { cn } from '../../ui/cn'
 import { formatDate, formatDurationShort } from '../../ui/format'
 import { THIS_DEVICE } from '../../platform/where'
+import { JourneysTab } from './JourneysTab'
 
 const KIND_ICON = { free: Bike, workout: Gauge, route: Mountain, 'ftp-test': FlaskConical } as const
 
@@ -19,6 +21,8 @@ export function HistoryPage() {
   const [busy, setBusy] = useState<string | null>(null)
   const [report, setReport] = useState<FitImportReport | null>(null)
   const [dragging, setDragging] = useState(false)
+  const tab = useSearch({ from: '/history' }).tab === 'journeys' ? 'journeys' : 'rides'
+  const navigate = useNavigate()
 
   const importFiles = async (list: FileList | File[]) => {
     const files = await Promise.all(Array.from(list).filter((f) => /\.fit$/i.test(f.name)).map(async (f) => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) })))
@@ -48,7 +52,7 @@ export function HistoryPage() {
     >
       <PageHeader
         title="History"
-        subtitle={`Every ride, every second, stored on ${THIS_DEVICE}.`}
+        subtitle={tab === 'journeys' ? 'Every journey, and what it took to ride it.' : `Every ride, every second, stored on ${THIS_DEVICE}.`}
         actions={
           <>
             <Button size="sm" variant="ghost" asChild>
@@ -56,20 +60,35 @@ export function HistoryPage() {
                 <CalendarDays className="size-3.5" /> Calendar
               </Link>
             </Button>
-            <input ref={input} type="file" accept=".fit" multiple className="hidden" onChange={(e) => e.target.files && void importFiles(e.target.files)} />
-            <Button size="sm" disabled={!!busy} onClick={() => input.current?.click()} title="Garmin, Wahoo or other apps' .fit files (or drop them here)">
-              <FileUp className="size-3.5" /> {busy ?? 'Import FIT files'}
-            </Button>
+            {tab === 'rides' && (
+              <>
+                <input ref={input} type="file" accept=".fit" multiple className="hidden" onChange={(e) => e.target.files && void importFiles(e.target.files)} />
+                <Button size="sm" disabled={!!busy} onClick={() => input.current?.click()} title="Garmin, Wahoo or other apps' .fit files (or drop them here)">
+                  <FileUp className="size-3.5" /> {busy ?? 'Import FIT files'}
+                </Button>
+              </>
+            )}
           </>
         }
       />
+      <Segmented<'rides' | 'journeys'>
+        ariaLabel="History"
+        value={tab}
+        onChange={(t) => void navigate({ to: '/history', search: t === 'journeys' ? { tab: t } : {}, replace: true })}
+        options={[
+          { value: 'rides', label: 'Rides' },
+          { value: 'journeys', label: 'Journeys' },
+        ]}
+        className="mb-4"
+      />
       {report && <ImportReport report={report} onClose={() => setReport(null)} />}
-      {rides && rides.length === 0 && (
+      {tab === 'journeys' && <JourneysTab />}
+      {tab === 'rides' && rides && rides.length === 0 && (
         <div className="rounded-2xl border border-dashed border-line p-10 text-center text-ink-faint">
           No rides yet. Go suffer and come back, or drop old .fit files here to bring your history with you.
         </div>
       )}
-      {rides && rides.length > 0 && (
+      {tab === 'rides' && rides && rides.length > 0 && (
         <div className="overflow-hidden rounded-2xl border border-line" data-testid="ride-list">
           <table className="w-full text-sm">
             <thead className="bg-panel-2 text-left eyebrow text-ink-faint">
