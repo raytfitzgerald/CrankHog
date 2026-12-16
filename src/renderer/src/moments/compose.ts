@@ -108,7 +108,20 @@ function besideColour(ctx: CanvasRenderingContext2D, x: number, y: number): stri
   return `rgb(${r ?? 0} ${g ?? 0} ${b ?? 0})`
 }
 
-const capture = () => bridge().invoke('ride.capture', {})
+/**
+ * The longest a window capture may take. macOS can leave one unanswered (a window behind another app's, or one that
+ * stopped painting), and a moment still waiting on it would hold every later moment of the ride back.
+ */
+export const CAPTURE_TIMEOUT_MS = 5_000
+
+const NO_SHOT = { image: null, width: 0, height: 0 } as const
+
+/** The window as it looks now, or no picture when the capture doesn't come back in time. */
+export function capture(timeoutMs = CAPTURE_TIMEOUT_MS): Promise<{ image: Uint8Array | null; width: number; height: number }> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<typeof NO_SHOT>((resolve) => (timer = setTimeout(() => resolve(NO_SHOT), timeoutMs)))
+  return Promise.race([bridge().invoke('ride.capture', {}), late]).finally(() => clearTimeout(timer))
+}
 
 /** Whether a computed colour shows at all (not transparent). */
 const shows = (colour: string) => colour !== '' && colour !== 'transparent' && !/rgba?\([^)]*,\s*0\s*\)$/.test(colour) && !/\/\s*0\s*\)$/.test(colour)

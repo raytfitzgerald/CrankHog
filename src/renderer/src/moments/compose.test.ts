@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { overlayRects, paintOver, snapSelector, visibleSections } from './compose'
+import { bridge } from '../platform/bridge'
+import { capture, CAPTURE_TIMEOUT_MS, overlayRects, paintOver, snapSelector, visibleSections } from './compose'
+
+vi.mock('../platform/bridge', () => ({ bridge: vi.fn() }))
 
 // What a ride moment is cut from: the ride screen's marked sections, or the full window's own while it's up.
 
@@ -112,5 +115,25 @@ describe('a ride moment without the road packs', () => {
     const canvas = document.querySelector('canvas')!
     const found = overlayRects(document.querySelector('section')!, canvas).map((r) => `${r.left} ${r.top}`)
     expect(found.sort()).toEqual(['10 10', '300 20', '600 270'])
+  })
+})
+
+describe('a ride moment’s window capture', () => {
+  it('comes back with no picture when the capture is never answered, rather than waiting for good', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.mocked(bridge).mockReturnValue({ invoke: () => new Promise(() => undefined) } as unknown as ReturnType<typeof bridge>)
+      const shot = capture()
+      await vi.advanceTimersByTimeAsync(CAPTURE_TIMEOUT_MS)
+      await expect(shot).resolves.toEqual({ image: null, width: 0, height: 0 })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('hands on the picture when it comes back in time', async () => {
+    const image = new Uint8Array([1, 2, 3])
+    vi.mocked(bridge).mockReturnValue({ invoke: async () => ({ image, width: 10, height: 5 }) } as unknown as ReturnType<typeof bridge>)
+    await expect(capture()).resolves.toEqual({ image, width: 10, height: 5 })
   })
 })

@@ -24,6 +24,11 @@ export const TOON_SETTLE_MS = ENTER_MS + 150
 /** How often to look again for a line that isn't on screen yet, and for how long before letting it go. */
 const LOOK_EVERY_MS = 150
 export const GIVE_UP_MS = 4000
+/**
+ * A picture still being made this long after it started is given up on, so one that never finishes (a window capture
+ * macOS leaves unanswered) can't keep every later moment of the ride from being taken.
+ */
+export const STUCK_MS = 15_000
 
 /** The Pixel Road is on screen: open on the ride screen, or filling the full window. */
 export const roadOpen = () => document.querySelector('[data-testid="pixel-road-panel"][data-mode="open"], [data-testid="pixel-road-fill"]') !== null
@@ -38,21 +43,26 @@ export function useRideMoments(): void {
     let picker = new MomentPicker()
     let rideId: string | null = null
     let lastS = -1
-    let busy = false
+    // when the picture being made now started, or null when none is
+    let busySince: number | null = null
     const timers = new Set<ReturnType<typeof setTimeout>>()
 
     const capture = (kind: 'hard' | 'coach', caption: string, toonBanner = false) => {
       const id = rideId
       // the window's picture would be of the pulled pork, or the app rippling away into it: this moment goes by
-      if (busy || !id || !settingsStore.getState().rideSnapshots || pulledPorkOnPage()) return
-      busy = true
+      if ((busySince !== null && Date.now() - busySince < STUCK_MS) || !id || !settingsStore.getState().rideSnapshots || pulledPorkOnPage()) return
+      const started = Date.now()
+      busySince = started
       const title = rideStore.getState().snapshot?.name ?? 'Ride'
       void composeMoment(title, caption, { toonBanner })
         .then((bytes) => {
           if (bytes && rideStore.getState().rideId === id) keepMoment(id, { kind, bytes, caption })
         })
         .catch(() => undefined)
-        .finally(() => (busy = false))
+        .finally(() => {
+          // a picture given up on that finishes late doesn't free the one made after it
+          if (busySince === started) busySince = null
+        })
     }
 
     const offRide = rideStore.subscribe((s) => {

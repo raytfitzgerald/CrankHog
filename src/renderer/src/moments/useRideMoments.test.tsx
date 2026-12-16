@@ -7,7 +7,7 @@ import { rideStore } from '../stores/ride'
 import { settingsStore } from '../stores/settings'
 import { composeMoment } from './compose'
 import { keepMoment } from './store'
-import { BUBBLE_SETTLE_MS, GIVE_UP_MS, TOON_SETTLE_MS, useRideMoments } from './useRideMoments'
+import { BUBBLE_SETTLE_MS, GIVE_UP_MS, STUCK_MS, TOON_SETTLE_MS, useRideMoments } from './useRideMoments'
 
 vi.mock('./compose', () => ({ composeMoment: vi.fn(async () => new Uint8Array([1, 2, 3])) }))
 vi.mock('./store', () => ({ keepMoment: vi.fn() }))
@@ -141,5 +141,30 @@ describe('ride moments: a coach line', () => {
     act(() => vi.advanceTimersByTime(TOON_SETTLE_MS + 1000))
     await flush()
     expect(composeMoment).not.toHaveBeenCalled()
+  })
+
+  it('gives up on a picture that never comes back, so the rest of the ride still gets its moments', async () => {
+    start()
+    // the window capture is left unanswered: this picture never finishes
+    vi.mocked(composeMoment).mockReturnValueOnce(new Promise(() => undefined))
+    const first = say('Hold it.', 'drill-sergeant')
+    show(`<div data-testid="pixel-bubble" data-placed="true" data-line="${first}"></div>`)
+    act(() => vi.advanceTimersByTime(BUBBLE_SETTLE_MS + 200))
+    await flush()
+    expect(composeMoment).toHaveBeenCalledOnce()
+    // still waiting on it: the next line is let go
+    const second = say('Again.', 'drill-sergeant')
+    show(`<div data-testid="pixel-bubble" data-placed="true" data-line="${second}"></div>`)
+    act(() => vi.advanceTimersByTime(BUBBLE_SETTLE_MS + 200))
+    await flush()
+    expect(composeMoment).toHaveBeenCalledOnce()
+    // past STUCK_MS it's given up on, and the next line is taken
+    act(() => vi.advanceTimersByTime(STUCK_MS))
+    const third = say('And again.', 'drill-sergeant')
+    show(`<div data-testid="pixel-bubble" data-placed="true" data-line="${third}"></div>`)
+    act(() => vi.advanceTimersByTime(BUBBLE_SETTLE_MS + 200))
+    await flush()
+    expect(composeMoment).toHaveBeenCalledTimes(2)
+    expect(keepMoment).toHaveBeenCalledOnce()
   })
 })
