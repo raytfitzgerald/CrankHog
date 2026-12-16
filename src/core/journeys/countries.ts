@@ -38,8 +38,31 @@ export const COURSE_START: Readonly<Record<string, StartPlace>> = {
   ventoux: { country: 'France' },
 }
 
-/** Border milestones that are countries; any other border is a state or nation inside the country the road is in. */
+/** Border milestones that are countries. Every border in the shipped data is in this set or BORDER_REGIONS (a test checks). */
 export const BORDER_COUNTRIES: ReadonlySet<string> = new Set(['Austria', 'Slovakia', 'Hungary', 'Italy', 'Switzerland', 'France', 'Germany', 'Belgium', 'Netherlands', 'Luxembourg', 'Croatia', 'Serbia', 'Slovenia'])
+
+/** Border milestones that are states or nations inside the country the road is in. */
+export const BORDER_REGIONS: ReadonlySet<string> = new Set([
+  'Arizona',
+  'California',
+  'Illinois',
+  'Indiana',
+  'Iowa',
+  'Kansas',
+  'Missouri',
+  'Nebraska',
+  'Nevada',
+  'New Mexico',
+  'New York',
+  'Ohio',
+  'Oklahoma',
+  'Oregon',
+  'Pennsylvania',
+  'Scotland',
+  'Texas',
+  'Utah',
+  'Wyoming',
+])
 
 export interface Border {
   atM: number
@@ -83,7 +106,7 @@ export function placesRidden(entries: readonly { courseId: string; progressM: nu
       if (BORDER_COUNTRIES.has(b.name)) {
         country = b.name
         add(countries, country, country, e.courseId)
-      } else add(regions, b.name, country, e.courseId)
+      } else if (BORDER_REGIONS.has(b.name)) add(regions, b.name, country, e.courseId)
     }
   }
   return { countries: [...countries.values()], regions: [...regions.values()] }

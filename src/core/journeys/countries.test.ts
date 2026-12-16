@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { BORDER_COUNTRIES, COURSE_START, placesRidden, type Border } from './countries'
+import { BORDER_COUNTRIES, BORDER_REGIONS, COURSE_START, placesRidden, type Border } from './countries'
 
 const DATA = join(__dirname, '../../renderer/src/journeys/data')
 const courses = readdirSync(DATA)
@@ -41,8 +41,9 @@ describe('placesRidden', () => {
     expect(placesRidden([{ courseId: 'route:abc', progressM: 5000 }], bordersOf)).toEqual({ countries: [], regions: [] })
   })
 
-  it('reads every border in the shipped data as a country or a region', () => {
+  it('reads every border in the shipped data as exactly one of a country or a region', () => {
     const named = [...borders.values()].flat().map((b) => b.name)
+    expect(named.filter((n) => BORDER_COUNTRIES.has(n) === BORDER_REGIONS.has(n))).toEqual([])
     expect(named.filter((n) => BORDER_COUNTRIES.has(n)).sort()).toEqual(['Austria', 'Hungary', 'Italy', 'Slovakia'])
   })
 })
