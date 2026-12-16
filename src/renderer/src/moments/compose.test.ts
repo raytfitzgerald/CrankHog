@@ -93,9 +93,29 @@ describe('a ride moment’s sections', () => {
     expect(paintOver(cockpit!)).toEqual([{ x: 10, y: 156, w: 160, h: 14, beside: true }])
   })
 
-  it('are none in a full window that marks none, the map’s and 3D’s', () => {
-    document.body.innerHTML = '<section data-snap data-name="panel"></section><div data-testid="ride-expanded"><div data-testid="tiles"></div></div>'
-    expect(picked()).toEqual([])
+  it('take the full window’s map or 3D as one picture, the banner over it already in it', () => {
+    document.body.innerHTML =
+      '<section data-snap data-name="panel" data-box="0 0 1100 300"></section>' +
+      '<div data-testid="ride-expanded"><div data-testid="journey-tiles" data-box="0 0 1100 700"></div>' +
+      '<div data-snap data-name="scene" data-box="0 80 1100 620"></div>' +
+      '<div data-snap-toon data-name="toon" data-box="166 480 768 60"></div></div>'
+    boxes()
+    expect(visibleSections(snapSelector(true)).map((s) => s.rect.top)).toEqual([80])
+  })
+
+  it('leave out a map or 3D view showing what can’t go in a moment, and keep the rest', () => {
+    document.body.innerHTML =
+      '<section data-snap data-name="map" data-box="0 0 1100 300"><div data-snap-private="true" data-box="16 40 1068 240"></div></section>' +
+      '<section data-snap data-name="tiles" data-box="0 320 1100 140"></section>'
+    boxes()
+    expect(visibleSections(snapSelector()).map((s) => s.rect.top)).toEqual([320])
+    // in the full window, only its own view counts: the ride screen's under it isn't in the picture
+    document.body.innerHTML =
+      '<section data-snap data-box="0 0 1100 300"><div data-snap-private="true" data-box="16 40 1068 240"></div></section>' +
+      '<div data-testid="ride-expanded"><div data-testid="journey-tiles" data-box="0 0 1100 700"></div><div data-snap data-box="0 80 1100 620"></div></div>'
+    expect(visibleSections(snapSelector()).map((s) => s.rect.top)).toEqual([80])
+    document.querySelector('[data-testid="journey-tiles"]')!.setAttribute('data-snap-private', 'true')
+    expect(visibleSections(snapSelector())).toEqual([])
   })
 })
 
