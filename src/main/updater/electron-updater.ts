@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { env } from '../env'
-import { makeReplaceable } from './hand-over'
+import { makeReplaceable, replaceAccess } from './hand-over'
 import { whyNoUpdater, type Unsupported, type Updater } from './update-service'
 
 /** Releases come from this repo; electron-builder's `publish` config writes the matching latest-mac.yml. */
@@ -15,9 +15,10 @@ const APP_ID = 'io.github.raytfitzgerald.freegaz'
  * The real updater, or why this build can't have one. Squirrel.Mac only
  * accepts an update signed by the same Developer ID as the running app, so
  * dev, test and ad-hoc (`npm run dist`) builds never check. `beforeInstall`
- * makes the app the rider's to replace, when it isn't, just before installing.
+ * makes the app the rider's to replace, when it isn't, just before installing;
+ * `installOnQuit` is false then (hand-over.ts says why).
  */
-export async function loadUpdater(): Promise<{ updater: Updater | null; reason: Unsupported; beforeInstall?: () => Promise<boolean> }> {
+export async function loadUpdater(): Promise<{ updater: Updater | null; reason: Unsupported; beforeInstall?: () => Promise<boolean>; installOnQuit?: boolean }> {
   const reason = await whyNoUpdater({
     platform: process.platform,
     packaged: app.isPackaged && !env.isTest,
@@ -33,7 +34,12 @@ export async function loadUpdater(): Promise<{ updater: Updater | null; reason: 
     debug: () => {},
   }
   autoUpdater.setFeedURL(FEED)
-  return { updater: autoUpdater as unknown as Updater, reason: 'dev', beforeInstall: () => makeReplaceable(appBundlePath(), join(homedir(), 'Library', 'Caches', `${APP_ID}.ShipIt`)) }
+  return {
+    updater: autoUpdater as unknown as Updater,
+    reason: 'dev',
+    beforeInstall: () => makeReplaceable(appBundlePath(), join(homedir(), 'Library', 'Caches', `${APP_ID}.ShipIt`)),
+    installOnQuit: (await replaceAccess(appBundlePath())) === 'mine',
+  }
 }
 
 /** …/CrankHog.app from …/CrankHog.app/Contents/MacOS/CrankHog. */

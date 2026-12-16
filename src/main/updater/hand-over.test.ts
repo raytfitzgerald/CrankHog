@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } fr
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { giveToUser, handOverScript, makeReplaceable, type HandOver } from './hand-over'
+import { giveToUser, handOverScript, makeReplaceable, replaceAccess, type HandOver } from './hand-over'
 
 const made: string[] = []
 afterEach(() => {
@@ -25,6 +25,15 @@ function applications({ appWritable = false, folderWritable = true } = {}) {
 }
 
 // root can write anywhere, so none of this means anything under it
+describe.skipIf(process.getuid?.() === 0)('replaceAccess', () => {
+  it('tells the rider’s app from one only the app is in the way of, and from a folder that isn’t theirs', async () => {
+    expect(await replaceAccess(applications({ appWritable: true }).bundle)).toBe('mine')
+    expect(await replaceAccess(applications().bundle)).toBe('handOver')
+    expect(await replaceAccess(applications({ folderWritable: false }).bundle)).toBe('admin')
+    expect(await replaceAccess(applications({ appWritable: true, folderWritable: false }).bundle)).toBe('admin')
+  })
+})
+
 describe.skipIf(process.getuid?.() === 0)('makeReplaceable', () => {
   it('asks nothing where the app is already the rider’s to replace', async () => {
     const { bundle, cache } = applications({ appWritable: true })

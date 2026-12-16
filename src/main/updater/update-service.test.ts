@@ -53,7 +53,7 @@ class MemoryAttempts implements InstallAttempts {
   }
 }
 
-function setup(opts: { prefs?: Partial<UpdatePrefs>; updater?: FakeUpdater | null; version?: string; attempts?: MemoryAttempts; beforeInstall?: () => Promise<boolean> } = {}) {
+function setup(opts: { prefs?: Partial<UpdatePrefs>; updater?: FakeUpdater | null; version?: string; attempts?: MemoryAttempts; beforeInstall?: () => Promise<boolean>; installOnQuit?: boolean } = {}) {
   const updater = opts.updater === undefined ? new FakeUpdater() : opts.updater
   const prefs: UpdatePrefs = { auto: true, prereleases: true, ...opts.prefs }
   const statuses: UpdateStatus[] = []
@@ -66,6 +66,7 @@ function setup(opts: { prefs?: Partial<UpdatePrefs>; updater?: FakeUpdater | nul
     version: opts.version ?? '0.4.0',
     attempts: opts.attempts,
     beforeInstall: opts.beforeInstall,
+    installOnQuit: opts.installOnQuit,
     now: () => 1_000,
     setTimer: (fn, ms) => timers.push({ fn, ms, repeat: false }),
     setRepeat: (fn, ms) => timers.push({ fn, ms, repeat: true }),
@@ -243,6 +244,43 @@ describe('UpdateService', () => {
     expect(await service.install()).toBe(true)
     expect(asks).toBe(3)
     expect(updater?.installs).toBe(1)
+  })
+
+  it('where installing needs a password, keeps the update from Squirrel until Restart to update, and says so', async () => {
+    let letGo: (ok: boolean) => void = () => {}
+    const { service, updater, statuses } = setup({ installOnQuit: false, beforeInstall: () => new Promise<boolean>((done) => (letGo = done)) })
+    // Squirrel settles on root, and asks, the moment it's handed an update: never at the download here
+    expect(updater?.autoInstallOnAppQuit).toBe(false)
+    await service.check()
+    updater?.fire('update-downloaded', { version: '0.5.0' })
+    expect(service.get()).toEqual({ state: 'ready', version: '0.5.0', onQuit: false })
+    const pressed = service.install()
+    // the button says it's working from the press, through the password, until the app quits
+    expect(service.get()).toEqual({ state: 'ready', version: '0.5.0', onQuit: false, installing: true })
+    letGo(true)
+    expect(await pressed).toBe(true)
+    expect(updater?.installs).toBe(1)
+    // Squirrel failing after the press puts the button back, out of the way of rides
+    updater?.fire('error', new Error('Code signature at URL did not pass validation'))
+    expect(statuses.at(-1)).toEqual({ state: 'ready', version: '0.5.0', onQuit: false, installFailed: true })
+  })
+
+  it('switching profiles installs only where no password is needed, so it never asks', async () => {
+    let asks = 0
+    const beforeInstall = async () => (asks++, true)
+    const locked = setup({ installOnQuit: false, beforeInstall })
+    await locked.service.check()
+    locked.updater?.fire('update-downloaded', { version: '0.5.0' })
+    expect(await locked.service.install({ ask: false })).toBe(false)
+    expect(asks).toBe(0)
+    expect(locked.updater?.installs).toBe(0)
+    expect(locked.service.get()).toEqual({ state: 'ready', version: '0.5.0', onQuit: false })
+
+    const open = setup({ beforeInstall })
+    await open.service.check()
+    open.updater?.fire('update-downloaded', { version: '0.5.0' })
+    expect(await open.service.install({ ask: false })).toBe(true)
+    expect(open.updater?.installs).toBe(1)
   })
 
   it('asks for the password once however many times Restart to update is pressed meanwhile', async () => {

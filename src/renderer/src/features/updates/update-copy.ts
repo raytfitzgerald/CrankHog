@@ -28,7 +28,9 @@ export function updateStatusText(s: UpdateStatus): string {
       if (s.installFailed) return couldNotInstall(s.version)
       return `Downloading CrankHog ${s.version}… ${s.percent} %${s.bytes ? ` of ${formatBytes(s.bytes)}` : ''}`
     case 'ready':
+      if (s.installing) return `Installing CrankHog ${s.version}. CrankHog quits and opens again in a moment.`
       if (s.installFailed) return couldNotInstall(s.version)
+      if (s.onQuit === false) return `CrankHog ${s.version} is ready. Restart to update installs it.`
       return `CrankHog ${s.version} is ready. It installs when you restart CrankHog or quit it.`
     case 'error':
       return s.message

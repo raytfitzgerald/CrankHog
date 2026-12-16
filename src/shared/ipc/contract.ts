@@ -69,6 +69,8 @@ const RemoteStatusSchema = z.object({
  * (the app came back older, or Squirrel said why), so a new ride and
  * Community don't wait for it (src/core/updates/required.ts).
  * `bytes`: the download's size, once the updater knows it.
+ * `onQuit` false: quitting won't install it, only "Restart to update" (where installing needs a password).
+ * `installing`: "Restart to update" was pressed and the app is about to quit (a password first, maybe).
  */
 export const UpdateStatusSchema = z.discriminatedUnion('state', [
   z.object({ state: z.literal('unsupported'), reason: z.enum(['dev', 'web', 'app-store', 'unsigned', 'platform', 'failed', 'location']) }),
@@ -77,7 +79,7 @@ export const UpdateStatusSchema = z.discriminatedUnion('state', [
   z.object({ state: z.literal('up-to-date'), checkedAt: z.number() }),
   z.object({ state: z.literal('available'), version: z.string(), bytes: z.number().optional(), installFailed: z.boolean().optional() }),
   z.object({ state: z.literal('downloading'), version: z.string(), percent: z.number().min(0).max(100), bytes: z.number().optional(), installFailed: z.boolean().optional() }),
-  z.object({ state: z.literal('ready'), version: z.string(), installFailed: z.boolean().optional() }),
+  z.object({ state: z.literal('ready'), version: z.string(), installFailed: z.boolean().optional(), onQuit: z.boolean().optional(), installing: z.boolean().optional() }),
   z.object({ state: z.literal('error'), message: z.string() }),
 ])
 export type UpdateStatus = z.infer<typeof UpdateStatusSchema>

@@ -22,6 +22,11 @@ describe('updateStatusText', () => {
     expect(updateStatusText({ state: 'ready', version: '0.5.0', installFailed: true })).toBe('Couldn’t install CrankHog 0.5.0. Download it from crankhog.app.')
     expect(updateStatusText({ state: 'unsupported', reason: 'location' })).toMatch(/^Move CrankHog to your Applications folder to get updates/)
   })
+  it('says when only Restart to update installs it, and that it’s installing once pressed', () => {
+    expect(updateStatusText({ state: 'ready', version: '0.5.0' })).toBe('CrankHog 0.5.0 is ready. It installs when you restart CrankHog or quit it.')
+    expect(updateStatusText({ state: 'ready', version: '0.5.0', onQuit: false })).toBe('CrankHog 0.5.0 is ready. Restart to update installs it.')
+    expect(updateStatusText({ state: 'ready', version: '0.5.0', onQuit: false, installing: true, installFailed: true })).toBe('Installing CrankHog 0.5.0. CrankHog quits and opens again in a moment.')
+  })
   it('never uses an exclamation mark', () => {
     const all = [
       updateStatusText({ state: 'idle', checkedAt: null }),
