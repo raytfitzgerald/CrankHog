@@ -1,0 +1,196 @@
+// Head-to-head bouts off the bike, between friends, turn by turn (step 3).
+// Both phones keep only what was chosen, round by round, and replay the bout
+// from it with the same rules, so the bout is the same on both: nothing in a
+// bout is random. Each side's choice for a round stays hidden until both are
+// in (the database's job), and off the bike every move plays at Clean 1.00
+// from a banked charge, so how hard someone presses a button never matters.
+
+import { activePet, canUse, newBout, petForBout, playRound, swapIn, type Bout, type BoutEvent, type SideId } from './bout'
+import { charges, type Bank } from './bank'
+import { moveById } from './moves'
+import { petDef } from './pets'
+import { clampLevel, RANKED_LEVEL } from './stats'
+
+/** A turn: a move, a rest (Grit back), or a swap (the pet coming in rests that round). */
+export type Turn = { readonly kind: 'move'; readonly moveId: string } | { readonly kind: 'rest' } | { readonly kind: 'swap'; readonly to: number }
+
+export interface TeamPick {
+  readonly id: string
+  readonly level: number
+}
+
+/** How a bout was set up: each side's three pets by id and level, and whether it's ranked (everyone at 50). */
+export interface MatchSetup {
+  readonly a: readonly TeamPick[]
+  readonly b: readonly TeamPick[]
+  readonly ranked: boolean
+}
+
+export const OFF_BIKE_CLEAN = 1
+/** A side has this long to choose; past it, they lose the bout. */
+export const TURN_HOURS = 24
+/** Past this many rounds the bout goes to whoever has more of their Legs left. */
+export const MAX_ROUNDS = 60
+
+/** Whether a team pick is one this build can fight with: three known pets, no repeats needed. */
+export function teamProblem(team: readonly TeamPick[]): string | null {
+  if (team.length !== 3) return 'Pick three pets.'
+  for (const p of team) if (!petDef(p.id, 1)) return 'One of these pets is from a newer version of CrankHog.'
+  return null
+}
+
+/** The bout before round 1. Throws on a setup with a pet this build doesn't know (check teamProblem first). */
+export function startMatch(setup: MatchSetup): Bout {
+  const pets = (team: readonly TeamPick[]) =>
+    team.slice(0, 3).map((p) => {
+      const def = petDef(p.id, clampLevel(p.level))
+      if (!def) throw new Error(`Unknown pet ${p.id}`)
+      return petForBout(def, setup.ranked ? { level: RANKED_LEVEL } : {})
+    })
+  return newBout(pets(setup.a), pets(setup.b))
+}
+
+/** Why a side can't take this turn now, or null when it can. The bank is only asked about a move. */
+export function turnProblem(bout: Bout, side: SideId, turn: Turn, bank?: Bank): string | null {
+  if (bout.winner) return 'The bout is over.'
+  const s = bout[side]
+  if (turn.kind === 'rest') return null
+  if (turn.kind === 'swap') {
+    const p = s.pets[turn.to]
+    if (!p) return 'No pet there.'
+    if (turn.to === s.active) return 'Already in.'
+    return p.legs > 0 ? null : `${p.name} is bonked.`
+  }
+  const move = moveById(turn.moveId)
+  if (!move || !activePet(s).moves.includes(turn.moveId)) return `${activePet(s).name} doesn't know that.`
+  if (!canUse(s, turn.moveId)) return 'Not enough Grit.'
+  if (bank && !move.free && charges(bank, turn.moveId) <= 0) return 'No charge banked. Ride it to bank one.'
+  return null
+}
+
+/** Play one round from both sides' turns. A turn that can't be taken (or none) is a rest. */
+export function playTurns(bout: Bout, ta: Turn | null, tb: Turn | null): { bout: Bout; log: BoutEvent[] } {
+  let b = bout
+  const act = (side: SideId, t: Turn | null) => {
+    if (!t || turnProblem(b, side, t)) return null
+    if (t.kind === 'swap') {
+      b = swapIn(b, side, t.to)
+      return null
+    }
+    return t.kind === 'move' ? { moveId: t.moveId, clean: OFF_BIKE_CLEAN } : null
+  }
+  const aAct = act('a', ta)
+  const bAct = act('b', tb)
+  const played = playRound(b, aAct, bAct)
+  if (played.bout.winner || played.bout.round <= MAX_ROUNDS) return played
+  return { bout: { ...played.bout, winner: onPoints(played.bout) }, log: played.log }
+}
+
+/** Whoever has more of their team's Legs left, as a share; a dead heat goes to the side that was challenged. */
+export function onPoints(bout: Bout): SideId {
+  const left = (side: SideId) => {
+    const pets = bout[side].pets
+    return pets.reduce((a, p) => a + Math.max(0, p.legs), 0) / Math.max(1, pets.reduce((a, p) => a + p.stats.legs, 0))
+  }
+  return left('a') > left('b') ? 'a' : 'b'
+}
+
+/** The bout as it stands after these rounds, with each round's events. */
+export function replay(setup: MatchSetup, rounds: readonly (readonly [Turn | null, Turn | null])[]): { bout: Bout; logs: BoutEvent[][] } {
+  let bout = startMatch(setup)
+  const logs: BoutEvent[][] = []
+  for (const [ta, tb] of rounds) {
+    if (bout.winner) break
+    const r = playTurns(bout, ta, tb)
+    bout = r.bout
+    logs.push(r.log)
+  }
+  return { bout, logs }
+}
+
+/** A turn read from the database or the other phone: anything else is null (a rest). */
+export function readTurn(value: unknown): Turn | null {
+  if (typeof value !== 'object' || value === null) return null
+  const v = value as { kind?: unknown; moveId?: unknown; to?: unknown }
+  if (v.kind === 'rest') return { kind: 'rest' }
+  if (v.kind === 'move' && typeof v.moveId === 'string') return { kind: 'move', moveId: v.moveId }
+  if (v.kind === 'swap' && Number.isInteger(v.to)) return { kind: 'swap', to: v.to as number }
+  return null
+}
+
+/** A bout as the database lists it (my_pet_bouts). */
+export interface BoutRow {
+  readonly id: string
+  readonly a: string
+  readonly b: string
+  readonly aTeam: readonly TeamPick[]
+  readonly bTeam: readonly TeamPick[] | null
+  readonly ranked: boolean
+  readonly status: 'asked' | 'on' | 'over' | 'declined' | 'disputed' | 'gone'
+  readonly round: number
+  readonly dueAt: number
+  readonly winner: SideId | null
+  readonly ended: 'won' | 'timeout' | null
+  readonly rounds: readonly (readonly [Turn | null, Turn | null])[]
+  /** My turn for the round under way, once I've gone. */
+  readonly mine: Turn | null
+  readonly theirsIn: boolean
+}
+
+const STATUSES = ['asked', 'on', 'over', 'declined', 'disputed', 'gone'] as const
+
+function readTeam(v: unknown): TeamPick[] | null {
+  if (!Array.isArray(v)) return null
+  const team = v.flatMap((p: unknown) => {
+    const x = p as { id?: unknown; level?: unknown }
+    return typeof x?.id === 'string' && typeof x.level === 'number' ? [{ id: x.id, level: x.level }] : []
+  })
+  return team.length === v.length ? team : null
+}
+
+/** The database's rows read back: a row it can't read is left out. */
+export function readBoutRows(value: unknown): BoutRow[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((r: Record<string, unknown>): BoutRow[] => {
+    const aTeam = readTeam(r?.a_team)
+    const status = STATUSES.find((s) => s === r?.status)
+    if (!r || typeof r.id !== 'string' || typeof r.a !== 'string' || typeof r.b !== 'string' || !aTeam || !status) return []
+    const rounds = Array.isArray(r.rounds) ? r.rounds.map((x: unknown) => (Array.isArray(x) ? ([readTurn(x[0]), readTurn(x[1])] as const) : ([null, null] as const))) : []
+    return [{
+      id: r.id,
+      a: r.a,
+      b: r.b,
+      aTeam,
+      bTeam: readTeam(r.b_team),
+      ranked: r.ranked === true,
+      status,
+      round: typeof r.round === 'number' ? r.round : 1,
+      dueAt: typeof r.due_at === 'string' ? Date.parse(r.due_at) : 0,
+      winner: r.winner === 'a' || r.winner === 'b' ? r.winner : null,
+      ended: r.ended === 'won' || r.ended === 'timeout' ? r.ended : null,
+      rounds,
+      mine: readTurn(r.mine),
+      theirsIn: r.theirs_in === true,
+    }]
+  })
+}
+
+/** Where a bout stands for me: my side, the bout replayed, and what's waiting on whom. */
+export interface BoutView {
+  readonly side: SideId
+  readonly bout: Bout | null
+  readonly logs: BoutEvent[][]
+  /** 'answer': a friend asked me; 'wait': on them; 'go': my turn; 'report': my replay has a winner to tell the database; 'done'. */
+  readonly next: 'answer' | 'wait' | 'go' | 'report' | 'done'
+}
+
+export function boutView(row: BoutRow, me: string): BoutView | null {
+  const side: SideId | null = row.a === me ? 'a' : row.b === me ? 'b' : null
+  if (!side) return null
+  if (row.status === 'asked') return { side, bout: null, logs: [], next: side === 'b' ? 'answer' : 'wait' }
+  if (!row.bTeam || teamProblem(row.aTeam) || teamProblem(row.bTeam)) return { side, bout: null, logs: [], next: row.status === 'on' ? 'wait' : 'done' }
+  const { bout, logs } = replay({ a: row.aTeam, b: row.bTeam, ranked: row.ranked }, row.rounds)
+  if (row.status !== 'on') return { side, bout, logs, next: 'done' }
+  if (bout.winner) return { side, bout, logs, next: 'report' }
+  return { side, bout, logs, next: row.mine ? 'wait' : 'go' }
+}

@@ -1,0 +1,48 @@
+// Pet battles with friends in the cloud (supabase/migrations/*_pet_bouts.sql,
+// pet-battles branch): ask a friend, answer, take turns, report who won. The
+// database keeps the turns and the clock, hiding each side's turn until both
+// are in; the bout itself is replayed on the phone (core/battles/match.ts).
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { readBoutRows, type BoutRow, type TeamPick, type Turn } from '@core/battles/match'
+import type { SideId } from '@core/battles/bout'
+
+export class PetBoutsApi {
+  constructor(
+    private readonly client: SupabaseClient,
+    private readonly check: <T>(p: PromiseLike<{ data: T; error: unknown }>) => Promise<T>,
+  ) {}
+
+  private rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
+    return this.check(this.client.rpc(fn, args)) as Promise<T>
+  }
+
+  /** Ask a friend for a bout with these three. Returns the bout's id. */
+  ask(friendId: string, team: readonly TeamPick[], ranked = false): Promise<string> {
+    return this.rpc<string>('pet_bout_ask', { p_friend: friendId, p_team: team, p_ranked: ranked })
+  }
+
+  /** Take a bout with your three, or turn it down with none. */
+  async answer(boutId: string, team: readonly TeamPick[] | null): Promise<void> {
+    await this.rpc('pet_bout_answer', { p_id: boutId, p_team: team })
+  }
+
+  /** Your turn for this round. */
+  async turn(boutId: string, round: number, turn: Turn): Promise<void> {
+    await this.rpc('pet_bout_turn', { p_id: boutId, p_round: round, p_turn: turn })
+  }
+
+  /** Who won, as this phone's replay has it. Returns the bout's status: over once both agree. */
+  result(boutId: string, winner: SideId): Promise<string> {
+    return this.rpc<string>('pet_bout_result', { p_id: boutId, p_winner: winner })
+  }
+
+  /** Past the clock, settle it: whoever went this round wins. Returns the bout's status. */
+  timeout(boutId: string): Promise<string> {
+    return this.rpc<string>('pet_bout_timeout', { p_id: boutId })
+  }
+
+  /** My bouts of the last 30 days, newest first. */
+  async mine(): Promise<BoutRow[]> {
+    return readBoutRows(await this.rpc<unknown>('my_pet_bouts', {}))
+  }
+}
