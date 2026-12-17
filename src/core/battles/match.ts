@@ -27,8 +27,15 @@ export interface MatchSetup {
 }
 
 export const OFF_BIKE_CLEAN = 1
-/** A side has this long to choose; past it, they lose the bout. */
-export const TURN_HOURS = 24
+/**
+ * The clocks a bout can be on, a turn's seconds (Ray, 17 December 2026): the
+ * asker picks. Past it, whoever went wins. Relaxed is the default while
+ * friends are rarely on at once; Quick is for when both are in the app.
+ */
+export const TURN_CLOCKS = { quick: 60, sameDay: 3600, relaxed: 86400 } as const
+export type TurnClock = keyof typeof TURN_CLOCKS
+export const DEFAULT_CLOCK: TurnClock = 'relaxed'
+const CLOCK_SECONDS: readonly number[] = Object.values(TURN_CLOCKS)
 /** Past this many rounds the bout goes to whoever has more of their Legs left. */
 export const MAX_ROUNDS = 60
 
@@ -126,6 +133,8 @@ export interface BoutRow {
   readonly aTeam: readonly TeamPick[]
   readonly bTeam: readonly TeamPick[] | null
   readonly ranked: boolean
+  /** Seconds a turn. */
+  readonly turnS: number
   readonly status: 'asked' | 'on' | 'over' | 'declined' | 'disputed' | 'gone'
   readonly round: number
   readonly dueAt: number
@@ -163,6 +172,7 @@ export function readBoutRows(value: unknown): BoutRow[] {
       aTeam,
       bTeam: readTeam(r.b_team),
       ranked: r.ranked === true,
+      turnS: typeof r.turn_s === 'number' && CLOCK_SECONDS.includes(r.turn_s) ? r.turn_s : TURN_CLOCKS.relaxed,
       status,
       round: typeof r.round === 'number' ? r.round : 1,
       dueAt: typeof r.due_at === 'string' ? Date.parse(r.due_at) : 0,

@@ -3,7 +3,7 @@
 // database keeps the turns and the clock, hiding each side's turn until both
 // are in; the bout itself is replayed on the phone (core/battles/match.ts).
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { readBoutRows, type BoutRow, type TeamPick, type Turn } from '@core/battles/match'
+import { DEFAULT_CLOCK, readBoutRows, TURN_CLOCKS, type BoutRow, type TeamPick, type Turn, type TurnClock } from '@core/battles/match'
 import type { SideId } from '@core/battles/bout'
 
 export class PetBoutsApi {
@@ -16,9 +16,9 @@ export class PetBoutsApi {
     return this.check(this.client.rpc(fn, args)) as Promise<T>
   }
 
-  /** Ask a friend for a bout with these three. Returns the bout's id. */
-  ask(friendId: string, team: readonly TeamPick[], ranked = false): Promise<string> {
-    return this.rpc<string>('pet_bout_ask', { p_friend: friendId, p_team: team, p_ranked: ranked })
+  /** Ask a friend for a bout with these three, on a clock. Returns the bout's id. */
+  ask(friendId: string, team: readonly TeamPick[], opts: { ranked?: boolean; clock?: TurnClock } = {}): Promise<string> {
+    return this.rpc<string>('pet_bout_ask', { p_friend: friendId, p_team: team, p_ranked: opts.ranked ?? false, p_turn_s: TURN_CLOCKS[opts.clock ?? DEFAULT_CLOCK] })
   }
 
   /** Take a bout with your three, or turn it down with none. */

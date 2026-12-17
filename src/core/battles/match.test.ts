@@ -66,12 +66,14 @@ describe('head-to-head bouts', () => {
 
 describe('bouts as the database lists them', () => {
   const row = {
-    id: 'x', a: 'me', b: 'sam', a_team: setup.a, b_team: setup.b, ranked: false, status: 'on', round: 2,
+    id: 'x', a: 'me', b: 'sam', a_team: setup.a, b_team: setup.b, ranked: false, turn_s: 60, status: 'on', round: 2,
     due_at: '2026-12-18T22:00:00Z', winner: null, ended: null, rounds: [[{ kind: 'rest' }, { kind: 'move', moveId: 'push-on' }]], mine: null, theirs_in: true,
   }
   it('reads rows, leaving out one it cannot', () => {
     const rows = readBoutRows([row, { id: 1 }])
     expect(rows).toHaveLength(1)
+    expect(rows[0]?.turnS).toBe(60)
+    expect(readBoutRows([{ ...row, turn_s: 5 }])[0]?.turnS).toBe(86400)
     expect(rows[0]?.rounds).toEqual([[{ kind: 'rest' }, { kind: 'move', moveId: 'push-on' }]])
   })
   it('says whose turn it is', () => {

@@ -3,7 +3,8 @@
 -- by turn. The database never plays a bout. It keeps who's fighting whom with
 -- which pets (ids and levels, never stats: every phone works those out from its
 -- own list, src/core/battles/pets.ts), each side's turn for each round hidden
--- from the other until both are in, the clock (24 hours a turn), and the result
+-- from the other until both are in, the clock (the asker picks it: a minute,
+-- an hour or a day a turn; Ray, 17 Dec), and the result
 -- both phones agree on. Both replay the same turns with the same rules
 -- (src/core/battles/match.ts), and nothing in a bout is random, so they agree.
 --
@@ -16,6 +17,7 @@ create table public.pet_bouts (
   a_team      jsonb       not null,
   b_team      jsonb,
   ranked      boolean     not null default false,
+  turn_s      integer     not null default 86400 check (turn_s in (60, 3600, 86400)),
   status      text        not null default 'asked' check (status in ('asked', 'on', 'over', 'declined', 'disputed', 'gone')),
   round       integer     not null default 1,
   due_at      timestamptz not null default now() + interval '7 days',
@@ -70,8 +72,8 @@ language sql stable set search_path = '' as $$
   select case auth.uid() when p_bout.a then 'a' when p_bout.b then 'b' end
 $$;
 
--- Ask a friend for a bout. Ten open asks at most, twenty new bouts a day.
-create function public.pet_bout_ask(p_friend uuid, p_team jsonb, p_ranked boolean default false) returns uuid
+-- Ask a friend for a bout, on a clock of a minute, an hour or a day a turn. Ten open asks at most, twenty new bouts a day.
+create function public.pet_bout_ask(p_friend uuid, p_team jsonb, p_ranked boolean default false, p_turn_s integer default 86400) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare me uuid := auth.uid(); new_id uuid;
 begin
@@ -81,13 +83,14 @@ begin
      or public.is_banned(me) or public.is_banned(p_friend) then
     raise exception 'You can only fight a friend.';
   end if;
+  if p_turn_s not in (60, 3600, 86400) then raise exception 'That isn''t a clock.'; end if;
   if (select count(*) from public.pet_bouts where a = me and status = 'asked') >= 10 then
     raise exception 'Ten bouts are already waiting on an answer.';
   end if;
   if (select count(*) from public.pet_bouts where a = me and created_at > now() - interval '1 day') >= 20 then
     raise exception 'That''s twenty bouts today.';
   end if;
-  insert into public.pet_bouts (a, b, a_team, ranked) values (me, p_friend, p_team, coalesce(p_ranked, false)) returning id into new_id;
+  insert into public.pet_bouts (a, b, a_team, ranked, turn_s) values (me, p_friend, p_team, coalesce(p_ranked, false), p_turn_s) returning id into new_id;
   return new_id;
 end $$;
 
@@ -104,7 +107,7 @@ begin
   end if;
   if not public.pet_team_ok(p_team) then raise exception 'Pick three pets.'; end if;
   if public.kept_apart(bt.a, bt.b) or not public.are_friends(bt.a, bt.b) then raise exception 'You can only fight a friend.'; end if;
-  update public.pet_bouts set b_team = p_team, status = 'on', due_at = now() + interval '24 hours', updated_at = now() where id = p_id;
+  update public.pet_bouts set b_team = p_team, status = 'on', due_at = now() + make_interval(secs => bt.turn_s), updated_at = now() where id = p_id;
 end $$;
 
 -- Your turn for this round. Hidden from the other side until theirs is in;
@@ -122,7 +125,7 @@ begin
   if not public.pet_turn_ok(p_turn) then raise exception 'That isn''t a turn.'; end if;
   insert into public.pet_bout_turns (bout_id, round, side, turn) values (p_id, p_round, my, p_turn);
   if (select count(*) from public.pet_bout_turns where bout_id = p_id and round = p_round) = 2 then
-    update public.pet_bouts set round = round + 1, due_at = now() + interval '24 hours', updated_at = now() where id = p_id;
+    update public.pet_bouts set round = round + 1, due_at = now() + make_interval(secs => bt.turn_s), updated_at = now() where id = p_id;
   else
     update public.pet_bouts set updated_at = now() where id = p_id;
   end if;
@@ -176,10 +179,10 @@ end $$;
 -- Your bouts, newest first: the rounds both sides have played, and your own
 -- turn for the round under way (never theirs until it's in).
 create function public.my_pet_bouts(p_since timestamptz default now() - interval '30 days')
-returns table (id uuid, a uuid, b uuid, a_team jsonb, b_team jsonb, ranked boolean, status text, round integer, due_at timestamptz,
+returns table (id uuid, a uuid, b uuid, a_team jsonb, b_team jsonb, ranked boolean, turn_s integer, status text, round integer, due_at timestamptz,
                winner text, ended text, rounds jsonb, mine jsonb, theirs_in boolean, updated_at timestamptz)
 language sql stable security definer set search_path = '' as $$
-  select bt.id, bt.a, bt.b, bt.a_team, bt.b_team, bt.ranked, bt.status, bt.round, bt.due_at, bt.winner, bt.ended,
+  select bt.id, bt.a, bt.b, bt.a_team, bt.b_team, bt.ranked, bt.turn_s, bt.status, bt.round, bt.due_at, bt.winner, bt.ended,
     coalesce((select jsonb_agg(jsonb_build_array(ta.turn, tb.turn) order by ta.round)
               from public.pet_bout_turns ta join public.pet_bout_turns tb on tb.bout_id = ta.bout_id and tb.round = ta.round and tb.side = 'b'
               where ta.bout_id = bt.id and ta.side = 'a' and ta.round < bt.round), '[]'::jsonb),
@@ -194,7 +197,7 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 revoke execute on function public.pet_team_ok(jsonb), public.pet_turn_ok(jsonb), public.pet_bout_side(public.pet_bouts) from public, anon;
-revoke execute on function public.pet_bout_ask(uuid, jsonb, boolean), public.pet_bout_answer(uuid, jsonb), public.pet_bout_turn(uuid, integer, jsonb),
+revoke execute on function public.pet_bout_ask(uuid, jsonb, boolean, integer), public.pet_bout_answer(uuid, jsonb), public.pet_bout_turn(uuid, integer, jsonb),
   public.pet_bout_result(uuid, text), public.pet_bout_timeout(uuid), public.my_pet_bouts(timestamptz) from public, anon;
-grant execute on function public.pet_bout_ask(uuid, jsonb, boolean), public.pet_bout_answer(uuid, jsonb), public.pet_bout_turn(uuid, integer, jsonb),
+grant execute on function public.pet_bout_ask(uuid, jsonb, boolean, integer), public.pet_bout_answer(uuid, jsonb), public.pet_bout_turn(uuid, integer, jsonb),
   public.pet_bout_result(uuid, text), public.pet_bout_timeout(uuid), public.my_pet_bouts(timestamptz) to authenticated;
