@@ -1,0 +1,109 @@
+// Every fight in the campaign, in story order (the draft:
+// crankhog.app/draftwork/pet-battles/campaign/). Kinds:
+// - beast: your team of three against animals, off the bike, on banked charges
+//   (one on a road ride is fought after it, within 24 hours);
+// - man: Loin against a person, live on the bike, set from the rider's FTP;
+// - boss: a beast phase, then a man phase, with the beasts left standing
+//   joining the man phase (boss.ts);
+// - wild: a beast that can be caught;
+// - set: Loin against the road, a ride with a pass line, no opponent;
+// - scripted: can't be won; how far the rider got is kept.
+// Ids are kept in saves: never rename one.
+
+import type { BattleType } from '../battles/types'
+
+export type FightKind = 'beast' | 'man' | 'boss' | 'wild' | 'set' | 'scripted'
+
+export interface Beast {
+  readonly name: string
+  readonly type: BattleType
+  readonly level: number
+}
+
+export interface Man {
+  readonly name: string
+  /** His Legs, in the points Loin's moves hit for. Null when the fight can't be won. */
+  readonly legs: number | null
+  /** 1 to 10. */
+  readonly grade: number
+  /** Training load of the ride as written, roughly. */
+  readonly tss?: number
+}
+
+export interface Fight {
+  readonly id: string
+  readonly chapter: number
+  readonly kind: FightKind
+  readonly name: string
+  readonly beasts?: readonly Beast[]
+  readonly man?: Man
+  /** Pets that join (by story id) when it's won. */
+  readonly joins?: readonly string[]
+  readonly sideQuest?: boolean
+}
+
+const b = (name: string, type: BattleType, level: number): Beast => ({ name, type, level })
+const pair = (name: string, type: BattleType, level: number, type2: BattleType = type): Beast[] => [b(`${name} 1`, type, level), b(`${name} 2`, type2, level)]
+
+export const FIGHTS: readonly Fight[] = [
+  // Act I
+  { id: 'c1-fox', chapter: 1, kind: 'beast', name: 'The fox in the hen house', beasts: [b('Fox', 'sprint', 3)] },
+  { id: 'c1-beans', chapter: 1, kind: 'set', name: 'The bean field' },
+  { id: 'c2-badger', chapter: 2, kind: 'beast', name: 'The badger on the lane', beasts: [b('Badger', 'climb', 4)], joins: ['mouse'] },
+  { id: 'c2-lane', chapter: 2, kind: 'set', name: 'The lane' },
+  { id: 'c2-hester', chapter: 2, kind: 'man', name: "Hester's race to the bridge", man: { name: 'Hester', legs: 120, grade: 1 } },
+  { id: 'c3-coyle', chapter: 3, kind: 'set', name: "Coyle's tricycle", sideQuest: true },
+  { id: 'c3-fair', chapter: 3, kind: 'boss', name: 'The Lowfield Fair', beasts: [b('Bracken', 'spin', 11)], man: { name: 'Barnaby', legs: null, grade: 2, tss: 55 } },
+  { id: 'c4-road-out', chapter: 4, kind: 'set', name: 'The road out' },
+  // Act II
+  { id: 'c5-toll-riders', chapter: 5, kind: 'man', name: 'Toll-riders on the Bramblecross road', man: { name: 'Family toll-rider', legs: 80, grade: 1 } },
+  { id: 'c5-toll-dogs', chapter: 5, kind: 'beast', name: 'Toll dogs', beasts: pair('Yard dog', 'sprint', 8) },
+  { id: 'c5-brannock', chapter: 5, kind: 'boss', name: 'Brannock', beasts: [b('Gristle', 'climb', 13)], man: { name: 'Brannock', legs: 240, grade: 2, tss: 45 }, joins: ['gristle'] },
+  { id: 'c5-counting-house', chapter: 5, kind: 'man', name: 'The counting house', man: { name: 'Door guard', legs: 90, grade: 1 } },
+  { id: 'c6-kidlet', chapter: 6, kind: 'wild', name: 'Kidlet on the switchbacks', beasts: [b('Kidlet', 'climb', 13)] },
+  { id: 'c6-climb', chapter: 6, kind: 'set', name: 'The climb up' },
+  { id: 'c6-agathe', chapter: 6, kind: 'boss', name: 'Mother Agathe', beasts: [b('Bell', 'climb', 17), b('Moss', 'diesel', 17)], man: { name: 'Mother Agathe', legs: 320, grade: 4, tss: 55 } },
+  { id: 'c7-ambush', chapter: 7, kind: 'man', name: 'Night ambushes', man: { name: 'Family night rider', legs: 80, grade: 2 } },
+  { id: 'c7-hootlet', chapter: 7, kind: 'wild', name: 'Hootlets in the canopy', beasts: [b('Hootlet', 'spin', 16)] },
+  { id: 'c7-moth', chapter: 7, kind: 'beast', name: 'The lamp moth', beasts: [b('Lamp moth', 'spin', 16)], joins: ['moth'] },
+  { id: 'c7-shadow', chapter: 7, kind: 'scripted', name: 'The Hogfather, shadow', man: { name: 'The Hogfather', legs: null, grade: 3 } },
+  { id: 'c7-sable', chapter: 7, kind: 'boss', name: 'Sable', beasts: pair('Barn owl', 'spin', 20), man: { name: 'Sable', legs: 300, grade: 4, tss: 60 } },
+  { id: 'c8-heath', chapter: 8, kind: 'man', name: 'The heath hold-up', man: { name: 'Family rider', legs: 70, grade: 3 } },
+  { id: 'c8-crab', chapter: 8, kind: 'wild', name: 'Pan crab under the start line', beasts: [b('Salt crab', 'climb', 17)] },
+  { id: 'c8-twins', chapter: 8, kind: 'boss', name: 'The Dacre twins', beasts: [b("Ivo's lurcher", 'sprint', 21), b('Squall', 'sprint', 21)], man: { name: 'Fenn Dacre', legs: 260, grade: 4, tss: 45 }, joins: ['squall'] },
+  { id: 'c9-vey', chapter: 9, kind: 'boss', name: 'Baron Lucan Vey', beasts: [b('Pride', 'diesel', 24), b('Vanity', 'diesel', 24)], man: { name: 'Baron Lucan Vey', legs: 420, grade: 5, tss: 85 } },
+  // Act III
+  { id: 'c10-fans', chapter: 10, kind: 'man', name: 'Fans on the road', man: { name: 'A fan', legs: 90, grade: 2 } },
+  { id: 'c11-raid', chapter: 11, kind: 'set', name: 'The dawn raid' },
+  { id: 'c11-dogs', chapter: 11, kind: 'beast', name: 'The counting house dogs', beasts: [b('Yard dog', 'sprint', 22), b('Yard dog', 'sprint', 22), b('Yard dog', 'sprint', 22)] },
+  { id: 'c12-agathe-dogs', chapter: 12, kind: 'beast', name: "Agathe's dogs, feral", beasts: [b('Bell', 'climb', 25), b('Moss', 'diesel', 25)] },
+  { id: 'c12-quartermaster', chapter: 12, kind: 'man', name: "The quartermaster's men", man: { name: "Quartermaster's guard", legs: 200, grade: 3 } },
+  { id: 'c12-sawtooth', chapter: 12, kind: 'set', name: 'The Sawtooth, again' },
+  { id: 'c13-duel', chapter: 13, kind: 'boss', name: 'The Hogfather, the duel', beasts: [b('Black lurcher', 'sprint', 26), b('Black lurcher', 'climb', 26)], man: { name: 'The Hogfather', legs: null, grade: 6, tss: 85 } },
+  { id: 'c14-hounds', chapter: 14, kind: 'beast', name: 'Warden war-hounds', beasts: [b('War-hound', 'sprint', 28), b('War-hound', 'climb', 28), b('War-hound', 'diesel', 28)] },
+  { id: 'c14-column', chapter: 14, kind: 'scripted', name: 'The Warden column', man: { name: 'The Warden column', legs: null, grade: 6, tss: 60 } },
+  // Act IV: no team
+  { id: 'c15-marsh', chapter: 15, kind: 'set', name: 'Halden to the marsh' },
+  { id: 'c16-tide', chapter: 16, kind: 'set', name: 'The tide', joins: ['gosling'] },
+  { id: 'c17-storm', chapter: 17, kind: 'set', name: 'The storm ride' },
+  // Act V
+  { id: 'c18-rats', chapter: 18, kind: 'beast', name: 'Scrapyard rats', beasts: [b('Rat', 'spin', 27), b('Rat', 'spin', 27), b('Rat', 'spin', 27)] },
+  { id: 'c18-patrol', chapter: 18, kind: 'man', name: 'Warden patrol', man: { name: 'Bridgewater Warden', legs: 150, grade: 3 } },
+  { id: 'c19-perimeter', chapter: 19, kind: 'set', name: 'The perimeter road', joins: ['gristle'] },
+  { id: 'c19-mastiffs', chapter: 19, kind: 'beast', name: "The kennel master's mastiffs", beasts: pair('Mastiff', 'climb', 31) },
+  { id: 'c20-drain', chapter: 20, kind: 'set', name: 'Courthouse drain' },
+  { id: 'c20-rats', chapter: 20, kind: 'beast', name: 'Drain rats', beasts: [b('Rat', 'spin', 30), b('Rat', 'spin', 30), b('Rat', 'spin', 30)] },
+  { id: 'c21-gaol', chapter: 21, kind: 'man', name: 'Sawtooth gaol', man: { name: 'Gaoler', legs: 240, grade: 4 } },
+  { id: 'c21-hootspin', chapter: 21, kind: 'wild', name: 'Gloamwood without the moths', beasts: [b('Hootspin', 'spin', 32)] },
+  { id: 'c21-vey', chapter: 21, kind: 'boss', name: 'Vey, the rematch', beasts: [b('Pride', 'diesel', 35), b('Vanity', 'diesel', 35)], man: { name: 'Baron Lucan Vey', legs: 560, grade: 7, tss: 95 } },
+  { id: 'c22-leopard', chapter: 22, kind: 'wild', name: 'Snow line leopard', beasts: [b('Snow Line Leopard', 'climb', 35)] },
+  { id: 'c22-spine', chapter: 22, kind: 'set', name: 'The Spine' },
+  // Act VI
+  { id: 'c23-hogfather', chapter: 23, kind: 'boss', name: 'The Hogfather', beasts: [b('Black lurcher', 'sprint', 35), b('Black lurcher', 'climb', 35), b('Bracken', 'spin', 40)], man: { name: 'The Hogfather', legs: 700, grade: 9, tss: 115 } },
+  { id: 'c24-descent', chapter: 24, kind: 'set', name: "Barnaby's descent" },
+  { id: 'c26-wardens', chapter: 26, kind: 'man', name: 'Wardens on every leg', man: { name: 'Warden rider', legs: 150, grade: 4 } },
+  { id: 'c26-merrow', chapter: 26, kind: 'boss', name: 'Warden-General Merrow', beasts: [b('Hawk', 'sprint', 37), b('Hawk', 'sprint', 37), b('Hawk', 'sprint', 37)], man: { name: 'Aldous Merrow', legs: 800, grade: 10, tss: 100 } },
+]
+
+export const fightById = (id: string): Fight | undefined => FIGHTS.find((f) => f.id === id)
+export const fightsIn = (chapter: number): Fight[] => FIGHTS.filter((f) => f.chapter === chapter)
