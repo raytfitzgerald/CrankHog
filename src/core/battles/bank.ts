@@ -71,3 +71,51 @@ export function samplesOf(records: readonly { power: number | null; cadence: num
 
 /** Every move a ride can bank: all but the free one. */
 export const BANKABLE: readonly string[] = MOVES.filter((m) => !m.free).map((m) => m.id)
+
+/**
+ * The bank as it's kept (the app's kv `battles.bank`, synced to the rider's
+ * account): the charges, and what each of the last rides banked, so a ride is
+ * banked once however many devices see it and its card can say what it gave.
+ */
+export interface BankRecord {
+  readonly charges: Bank
+  /** By ride id, oldest first, the last KEPT_RIDES rides banked. */
+  readonly rides: Readonly<Record<string, readonly Banked[]>>
+}
+
+export const KEPT_RIDES = 60
+export const EMPTY_BANK_RECORD: BankRecord = { charges: {}, rides: {} }
+
+const isBanked = (b: unknown): b is Banked =>
+  typeof b === 'object' && b !== null && typeof (b as Banked).moveId === 'string' && Number.isFinite((b as Banked).atS) && Number.isFinite((b as Banked).clean)
+
+/** A kept record read back: anything it can't read is left out, never thrown. */
+export function readBankRecord(value: unknown): BankRecord {
+  if (typeof value !== 'object' || value === null) return EMPTY_BANK_RECORD
+  const v = value as { charges?: unknown; rides?: unknown }
+  const chargesOut: Record<string, number> = {}
+  if (typeof v.charges === 'object' && v.charges !== null) {
+    for (const [id, n] of Object.entries(v.charges)) {
+      if (moveById(id) && typeof n === 'number' && Number.isFinite(n)) chargesOut[id] = Math.max(0, Math.min(MAX_CHARGES, Math.floor(n)))
+    }
+  }
+  const rides: Record<string, readonly Banked[]> = {}
+  if (typeof v.rides === 'object' && v.rides !== null) {
+    for (const [id, list] of Object.entries(v.rides)) if (Array.isArray(list)) rides[id] = list.filter(isBanked)
+  }
+  return { charges: chargesOut, rides }
+}
+
+/**
+ * Bank a saved ride into the kept record. A ride already banked changes
+ * nothing (`banked` null); one that banked nothing is still noted, so it's
+ * never read again.
+ */
+export function bankSavedRide(record: BankRecord, rideId: string, ride: readonly Sample[], ftp: number): { record: BankRecord; banked: readonly Banked[] | null } {
+  if (rideId in record.rides) return { record, banked: null }
+  const { bank, banked } = bankRide(record.charges, ride, ftp, BANKABLE)
+  const ids = [...Object.keys(record.rides), rideId].slice(-KEPT_RIDES)
+  const rides: Record<string, readonly Banked[]> = {}
+  for (const id of ids) rides[id] = id === rideId ? banked : (record.rides[id] ?? [])
+  return { record: { charges: bank, rides }, banked }
+}

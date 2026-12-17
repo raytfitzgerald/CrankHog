@@ -35,6 +35,7 @@ import { pushToast, rideStore } from '../stores/ride'
 import { settingsStore } from '../stores/settings'
 import { bindFriendGhost, releaseFriendGhost } from '../community/ghost'
 import { trackRideExtras, type RideExtrasTracker } from './ride-extras'
+import { bankFinishedRide } from '../battles/bank'
 
 /** The note that this browser can't keep the screen on goes up once a page load. */
 let screenWakeNoted = false
@@ -283,6 +284,7 @@ export class RideRunner {
         ...(extras ? { extras } : {}),
       })
       await recordTestOnRide(session.rideId)
+      await bankFinishedRide({ rideId: session.rideId, simulated: session.options.simulated, athlete: session.options.athlete, records })
       const moments = await saveMoments(session.rideId, (saved.summary.fit?.fileName ?? saved.summary.name).replace(/\.fit$/i, ''))
       const finishedJourney = rj?.saved.justFinished && rj.saved.journeyId ? await getJourney(rj.saved.journeyId) : null
       rideStore.setState({

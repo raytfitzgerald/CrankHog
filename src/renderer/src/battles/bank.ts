@@ -1,0 +1,52 @@
+// The charge bank while the app runs (pet battles, on the pet-battles branch):
+// after each real ride, every move's ask the ride rode cleanly enough banks a
+// charge, up to three a move, for bouts off the bike. Kept in kv
+// `battles.bank` (synced, so every device of the rider's fights from the same
+// bank), with what each of the last rides banked, so a ride banks once
+// whichever device saved it and its card can say what it gave.
+import { useLiveQuery } from 'dexie-react-hooks'
+import { bankSavedRide, readBankRecord, samplesOf, type BankRecord, type Banked } from '@core/battles/bank'
+import { battleFtp } from '@core/battles/clean'
+import type { AthleteSnapshot } from '@core/ride/types'
+import type { RideRecord } from '@core/ride/recorder'
+import { db } from '../db/db'
+
+export const BANK_KEY = 'battles.bank'
+
+/** The bank as kv has it. Never throws: nothing, or a database that can't be read, is an empty bank. */
+export async function readBank(): Promise<BankRecord> {
+  try {
+    return readBankRecord((await db().kv.get(BANK_KEY))?.value)
+  } catch {
+    return readBankRecord(null)
+  }
+}
+
+/**
+ * Bank a ride just saved. Only a real ride with a real FTP banks (a simulated
+ * ride, or the app's stand-in FTP, never does). Never throws: a ride that
+ * can't be banked just isn't, and the save goes on.
+ */
+export async function bankFinishedRide(ride: {
+  rideId: string
+  simulated: boolean
+  athlete: AthleteSnapshot
+  records: readonly RideRecord[]
+}): Promise<readonly Banked[]> {
+  try {
+    if (ride.simulated || ride.athlete.ftpDefault) return []
+    const ftp = battleFtp(ride.athlete.ftpW)
+    if (!ftp) return []
+    const { record, banked } = bankSavedRide(await readBank(), ride.rideId, samplesOf(ride.records), ftp)
+    if (banked === null) return []
+    await db().kv.put({ key: BANK_KEY, value: record })
+    return banked
+  } catch {
+    return []
+  }
+}
+
+/** What a ride banked, once read: null until then or when it banked nothing. */
+export function useRideBanked(rideId: string): readonly Banked[] | null {
+  return useLiveQuery(async () => (await readBank()).rides[rideId] ?? null, [rideId], null)
+}
