@@ -4,7 +4,8 @@
 // more. Missing is not zero: a second with no power reading isn't judged, and
 // an effort with readings for under 60 % of its seconds isn't judged at all.
 // Under ERG the trainer holds the band, so Clean is judged on power as ever
-// but tops out at 1.00 (Ray, 16 December 2026).
+// but tops out at 1.00 (Ray, 16 December 2026): an effort counts as ERG when
+// the trainer held a target for most of its seconds.
 
 import type { AskPart, Move } from './moves'
 
@@ -21,6 +22,8 @@ export const CLEAN_BONUS_AT = 1.05
 export interface Sample {
   readonly watts: number | null
   readonly rpm?: number | null
+  /** The trainer was holding a target (ERG) this second. */
+  readonly erg?: boolean
 }
 
 export interface Judged {
@@ -60,12 +63,14 @@ export function judgeAsk(move: Move, samples: readonly Sample[], battleFtp: numb
   let inBand = 0
   let over = 0
   let overN = 0
+  let ergN = 0
   for (const p of move.ask) {
     for (let i = 0; i < p.s; i++, t++) {
       seen++
       const s = samples[t]
       if (!s || s.watts === null || !Number.isFinite(s.watts)) continue
       read++
+      if (s.erg) ergN++
       if (partInBand(p, s, battleFtp)) inBand++
       if (p.hi !== null) {
         over += s.watts / watts(p.hi, battleFtp) - 1
@@ -76,7 +81,7 @@ export function judgeAsk(move: Move, samples: readonly Sample[], battleFtp: numb
   }
   if (seen === 0 || battleFtp <= 0 || read / seen < MIN_COVERAGE) return { judged: false, clean: MIN_CLEAN, inBand: 0, overcooked: false }
   const share = inBand / read
-  return { judged: true, clean: cleanFromInBand(share, opts.erg), inBand: share, overcooked: overN > 0 && over / overN > OVERCOOKED_OVER }
+  return { judged: true, clean: cleanFromInBand(share, opts.erg || ergN * 2 > read), inBand: share, overcooked: overN > 0 && over / overN > OVERCOOKED_OVER }
 }
 
 /** The power a bout's bands are set from: the highest of the set FTP, the 90-day estimate and intervals.icu's eFTP. */

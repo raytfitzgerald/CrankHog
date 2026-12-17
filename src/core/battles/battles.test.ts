@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bankRide, charges, effortsIn, MAX_CHARGES, spend } from './bank'
+import { BANKABLE, bankRide, charges, effortsIn, MAX_CHARGES, samplesOf, spend } from './bank'
 import { canUse, drainFloor, newBout, petForBout, playRound, strikeDamage, swapIn, type PetDef } from './bout'
 import { battleFtp, cleanFromInBand, judgeAsk, type Sample } from './clean'
 import { askSeconds, moveById, MOVES } from './moves'
@@ -60,6 +60,7 @@ describe('clean', () => {
   })
   it('caps ERG at 1.00', () => {
     expect(judgeAsk(root, flat(275, 40, 70), 250, { erg: true }).clean).toBe(1)
+    expect(judgeAsk(root, flat(275, 40, 70).map((x) => ({ ...x, erg: true })), 250).clean).toBe(1)
   })
   it('judges cadence where the ask sets one', () => {
     expect(judgeAsk(root, flat(275, 40, 95), 250).clean).toBe(0.5)
@@ -84,6 +85,11 @@ describe('bank', () => {
     expect(charges(bank, 'snap')).toBe(MAX_CHARGES)
     expect(banked).toHaveLength(1)
     expect(charges(bank, 'root')).toBe(0)
+  })
+  it('reads a recorded ride, ERG and all', () => {
+    const recs = [{ power: 300, cadence: 90, targetW: 300 }, { power: null, cadence: null, targetW: null }]
+    expect(samplesOf(recs)).toEqual([{ watts: 300, rpm: 90, erg: true }, { watts: null, rpm: null, erg: false }])
+    expect(BANKABLE).not.toContain('push-on')
   })
   it('spends one at a time', () => {
     expect(spend({ snap: 1 }, 'snap')).toEqual({ snap: 0 })
@@ -127,6 +133,15 @@ describe('bout', () => {
     const hit = playRound(bout, { moveId: 'root', clean: 1 }, null).log.find((e) => e.k === 'hit')
     const guarded = playRound(bout, { moveId: 'root', clean: 1 }, { moveId: 'draft', clean: 1 }).log.find((e) => e.k === 'hit')
     expect(hit && guarded && hit.k === 'hit' && guarded.k === 'hit' && guarded.damage).toBe(hit && hit.k === 'hit' && Math.round(hit.damage / 2))
+  })
+  it('takes extra strikes for the campaign, less what was deflected', () => {
+    const bout = newBout(team('climb'), team('climb'))
+    const full = playRound(bout, null, null, { extra: [{ side: 'b', name: 'Hound', type: 'sprint', power: 60, punch: 100 }] })
+    const half = playRound(bout, null, null, { extra: [{ side: 'b', name: 'Hound', type: 'sprint', power: 60, punch: 100, deflected: 0.5 }] })
+    const dmg = (l: typeof full.log) => l.find((e) => e.k === 'extra')
+    expect(dmg(full.log)).toMatchObject({ k: 'extra', name: 'Hound', side: 'b' })
+    const f = dmg(full.log), h = dmg(half.log)
+    expect(f && h && f.k === 'extra' && h.k === 'extra' && h.damage).toBe(f && f.k === 'extra' && Math.round(f.damage / 2))
   })
   it('plays capped levels for ranked and campaign caps', () => {
     expect(petForBout(pet('a', 'spin', { level: 80 }), { levelCap: 50 }).level).toBe(50)

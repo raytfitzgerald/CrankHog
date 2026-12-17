@@ -5,7 +5,7 @@
 // Live boss fights spend none: the rider rides each move there and then.
 
 import { judgeAsk, type Sample } from './clean'
-import { askSeconds, moveById, type Move } from './moves'
+import { askSeconds, moveById, MOVES, type Move } from './moves'
 
 export const MAX_CHARGES = 3
 export const PASS_CLEAN = 0.85
@@ -63,3 +63,11 @@ export function spend(bank: Bank, moveId: string): Bank | null {
   const n = charges(bank, moveId)
   return n > 0 ? { ...bank, [moveId]: n - 1 } : null
 }
+
+/** A recorded ride's seconds as the bank reads them: power, cadence, and whether ERG held a target. */
+export function samplesOf(records: readonly { power: number | null; cadence: number | null; targetW: number | null }[]): Sample[] {
+  return records.map((r) => ({ watts: r.power, rpm: r.cadence, erg: r.targetW !== null }))
+}
+
+/** Every move a ride can bank: all but the free one. */
+export const BANKABLE: readonly string[] = MOVES.filter((m) => !m.free).map((m) => m.id)

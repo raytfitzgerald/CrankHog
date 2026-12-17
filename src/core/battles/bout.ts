@@ -92,6 +92,25 @@ export type BoutEvent =
   | { readonly k: 'bonk'; readonly side: SideId; readonly pet: string }
   | { readonly k: 'in'; readonly side: SideId; readonly pet: string }
   | { readonly k: 'win'; readonly side: SideId }
+  | { readonly k: 'extra'; readonly side: SideId; readonly name: string; readonly target: string; readonly damage: number; readonly eff: number }
+
+/**
+ * A strike from outside the two pets in the ring, for the campaign: a beast
+ * left standing after a boss's pet phase joins the boss's live fight and
+ * strikes every third round (the campaign decides when to pass it). It hits
+ * at its own stats through the same sum as any strike, after both sides'
+ * moves, and the rider's deflect takes off its share.
+ */
+export interface ExtraAttack {
+  /** The side it fights for. */
+  readonly side: SideId
+  readonly name: string
+  readonly type: BattleType
+  readonly power: number
+  readonly punch: number
+  /** Share of it the defender deflected, 0 to 1. */
+  readonly deflected?: number
+}
 
 const NO_MODS: Mods = { guardUp: 0, snapUp: 0, snapDown: 0, guardDown: 0, gritTax: 0, doubleHits: 0, blockAll: 0 }
 
@@ -159,7 +178,7 @@ function nextIn(live: Live, side: SideId, log: BoutEvent[]): boolean {
 }
 
 /** Play one round. Each action is the move the side's pet used and how clean it was, or null for a rest. */
-export function playRound(bout: Bout, actA: Action | null, actB: Action | null): { bout: Bout; log: BoutEvent[] } {
+export function playRound(bout: Bout, actA: Action | null, actB: Action | null, opts: { extra?: readonly ExtraAttack[] } = {}): { bout: Bout; log: BoutEvent[] } {
   if (bout.winner) return { bout, log: [] }
   const log: BoutEvent[] = []
   const live: Live = { a: thaw(bout.a), b: thaw(bout.b) }
@@ -273,6 +292,17 @@ export function playRound(bout: Bout, actA: Action | null, actB: Action | null):
       } else continue
       log.push({ k: 'effect', side, effect: e })
     }
+  }
+
+  for (const x of opts.extra ?? []) {
+    const foeId = other(x.side)
+    const target = live[foeId].pets[live[foeId].active] as BoutPet
+    if (target.legs <= 0) continue
+    const eff = effectiveness(x.type, target.type)
+    const full = live[foeId].mods.blockAll > 0 ? 0 : strikeDamage(x.power, x.punch, effGuard(freeze(live[foeId])), eff, 1)
+    const damage = Math.round(full * (1 - Math.min(1, Math.max(0, x.deflected ?? 0))))
+    log.push({ k: 'extra', side: x.side, name: x.name, target: target.id, damage, eff })
+    hurt(live, foeId, damage, log)
   }
 
   // end of round: Grit, mods tick down, bonked pets replaced
