@@ -24,6 +24,7 @@ export const WHATS_NEW: readonly WhatsNewEntry[] = [
       'Home’s velodrome has one head for everyone who rode this week, you and your friends, each tagged with how far they’ve gone.',
       'Friends on the bike right now are listed under the countdown, with Watch where they let you.',
       'Watchers lounge on their clouds with their hands down, so you can see their faces.',
+      'A new ride in the Trough’s Your cloud shelf: watch friends from a leather wingback chair by a floor lamp.',
     ],
   },
   {
