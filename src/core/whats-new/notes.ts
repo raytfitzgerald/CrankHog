@@ -18,6 +18,15 @@ export interface WhatsNewEntry {
 
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
+    version: '2.7.0',
+    title: 'See your friends’ week on Home, and who’s riding now.',
+    points: [
+      'Home’s velodrome has one head for everyone who rode this week, you and your friends, each tagged with how far they’ve gone.',
+      'Friends on the bike right now are listed under the countdown, with Watch where they let you.',
+      'Watchers lounge on their clouds with their hands down, so you can see their faces.',
+    ],
+  },
+  {
     version: '2.6.3',
     title: 'Your saved workout rides show heart rate and power over the workout.',
     points: [
