@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { activePet, canUse } from '../battles'
 import { fightById } from './fights'
-import { answer, MAPS, next, pick, RIDES, SCRIPTS, start, type Beat, type Run } from './world'
+import { actOneSummary, answer, call, companionNow, COMPANIONS, MAPS, next, npcsShown, objective, pick, RIDES, SCRIPTS, start, type Beat, type Run } from './world'
 import { cleanAt, fightFlags, joinsOn, loinMoves, LOIN_MOVES, playStoryRound, setUpFight, storyTeam, type StoryFight } from './story'
 
 /** Plays a fight with a picker until it ends. */
@@ -10,7 +10,7 @@ function play(f: StoryFight, pickMove: (f: StoryFight) => string | null) {
     const m = pickMove(f)
     const out = playStoryRound(f, m ? { moveId: m, clean: 1 } : null)
     f = out.fight
-    if (out.over) return { f, over: out.over }
+    if (out.over) return { f, over: out.over, rounds: i + 1 }
   }
   throw new Error('fight never ended')
 }
@@ -53,10 +53,26 @@ describe('the badger (the first pet fight)', () => {
 
 describe('Hester\u2019s race (the first Loin fight)', () => {
   const flags = new Set(['c1.haul', 'c1.told', 'c2.lane'])
-  it('is won by riding his moves, and lost by only keeping going', () => {
+  it('is won by hitting short and hard every heat (Bean Carry), as the race says, and lost by only keeping going', () => {
     const race = () => setUpFight('c2-hester', 2, flags, 2) as StoryFight
-    expect(play(race(), first('snap', 'steady-drip', 'push-on')).over).toBe('won')
+    const won = play(race(), first('whirl', 'push-on'))
+    expect(won.over).toBe('won')
+    // five heats to her, the sixth to Loin: the script after it says so
+    expect(won.rounds).toBeGreaterThanOrEqual(5)
     expect(play(race(), first('push-on')).over).toBe('lost')
+    // spending the big sprint first leaves nothing for the heats
+    expect(play(race(), first('snap', 'steady-drip', 'push-on')).over).toBe('lost')
+  })
+})
+
+describe('the sheepdog trial (the Fair, phase 1)', () => {
+  const trial = () => setUpFight('c3-fair', 1, new Set(['pip', 'mouse', 'c2-badger.won']), 3) as StoryFight
+  it('is won by spinning, which Barnaby\u2019s hint says Bracken can\u2019t stand', () => {
+    expect(play(trial(), first('cyclone', 'whirl', 'push-on')).over).toBe('won')
+    expect(play(trial(), first('whirl', 'push-on')).over).toBe('won')
+  })
+  it('is lost by only pushing on', () => {
+    expect(play(trial(), first('push-on')).over).toBe('lost')
   })
 })
 
@@ -87,6 +103,7 @@ function runAll(id: string, flags: Set<string>, choose: (options: readonly strin
     const b: Beat = out.beat
     if (b.kind === 'done') return
     if (b.kind === 'choice') run = answer(run, choose(b.options))
+    if (b.kind === 'run') { expect(SCRIPTS[b.script], b.script).toBeDefined(); run = call(run, SCRIPTS[b.script]!) }
     if (b.kind === 'ride') {
       const r = RIDES[b.ride]!
       flags.add(r.flag)
@@ -120,9 +137,62 @@ const use = (map: string, x: number, y: number, flags: Set<string>, choose?: (o:
   runAll(pick(t.talk, flags)!.script, flags, choose)
 }
 
+/** The people (not the riders, the graves or the hens) shown on more than one map, or twice on one, with these flags. */
+const PROPS = new Set(['rider', 'grave', 'hens', 'badger'])
+function doubles(flags: ReadonlySet<string>): string[] {
+  const seen = new Map<string, string>()
+  const out: string[] = []
+  const pal = companionNow(flags)
+  if (pal) seen.set(pal.who, `with Loin (${pal.id})`)
+  for (const m of Object.values(MAPS)) for (const n of npcsShown(m, flags)) {
+    if (PROPS.has(n.who)) continue
+    const at = `${m.id} (${n.id})`
+    const before = seen.get(n.who)
+    if (before) out.push(`${n.who}: ${before} and ${at}`)
+    else seen.set(n.who, at)
+  }
+  return out
+}
+
 describe('Act I from the end of Chapter 1 to the road out', () => {
   it('plays through', () => {
-    const flags = new Set(['c1.awake', 'c1.told', 'c1.tusker', 'c1.haul', 'c1.haul.steady', 'c1.slice'])
+    const flags = new Set(['c1.awake', 'c1.told', 'c1.tusker', 'c1.haul', 'c1.haul.steady', 'c1.toll', 'c1.home', 'c1.slice'])
+    const check = () => {
+      expect(doubles(flags), [...flags].join(' ')).toEqual([])
+      if (!flags.has('act1.done') && !flags.has('c4.lights')) expect(objective(flags), [...flags].join(' ')).toBeTruthy()
+    }
+    const origTalk = talk, origUse = use
+    const talk2 = (...a: Parameters<typeof talk>) => { origTalk(...a); check() }
+    const use2 = (...a: Parameters<typeof use>) => { origUse(...a); check() }
+    check()
+    playThrough(flags, talk2, use2)
+    const sum = actOneSummary(flags)
+    expect(sum.minutes).toBeGreaterThan(100)
+    expect(sum.lines.length).toBeGreaterThan(4)
+  })
+  it('never shows anyone in two places at the stages Chapter 1 leaves behind', () => {
+    // each stage's flags, as the story builds them up (a scene's middle, where the cast is frozen, isn't a stage)
+    const stages = [
+      ['c1.awake'], ['c1.told'], ['c1.haul', 'c1.toll'], ['c1.home', 'c1.slice'],
+      ['c2'], ['c2.lane', 'c2.collector'], ['c2-hester.done', 'pip'], ['c2-badger.won', 'mouse'],
+      ['c3'], ['c3.letter', 'away'], ['c3-fair.done', 'c1.barn', 'dusk'], ['c3.packet'],
+      ['c4', 'night'], ['c4.lights'], ['c4.dawn'], ['c4.road', 'act1.done'],
+    ]
+    const now = new Set<string>()
+    for (const f of stages) {
+      f.forEach((x) => now.add(x))
+      if (f.includes('c3-fair.done')) now.delete('away')
+      if (f.includes('c4.dawn')) now.delete('night')
+      expect(doubles(now), [...now].join(' ')).toEqual([])
+    }
+  })
+  it('gives every companion lines that exist', () => {
+    for (const c of COMPANIONS) for (const t of c.talk) expect(SCRIPTS[t.script], t.script).toBeDefined()
+  })
+})
+
+function playThrough(flags: Set<string>, talk: (map: string, npc: string, flags: Set<string>, choose?: (o: readonly string[]) => number) => void, use: (map: string, x: number, y: number, flags: Set<string>, choose?: (o: readonly string[]) => number) => void): void {
+  {
     use('lowfield.house', 1, 1, flags)
     expect(flags.has('c2')).toBe(true)
     talk('lowfield.lane', 'tusker.bend', flags)
@@ -152,5 +222,6 @@ describe('Act I from the end of Chapter 1 to the road out', () => {
     use('lowfield.yard', 9, 6, flags)
     expect(flags.has('act1.done')).toBe(true)
     expect(loinMoves(flags).map((m) => m.id)).toContain('barn-door')
-  })
-})
+  }
+}
+
