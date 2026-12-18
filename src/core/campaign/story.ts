@@ -14,13 +14,20 @@ import { fightById, type Fight } from './fights'
 
 /** By story id. Flags: `pip` once Hester lends her, `mouse` once the field mouse moves into the crate; `dead:<id>` ends one. */
 export const STORY_PETS: Readonly<Record<string, PetDef>> = {
-  pip: { id: 'pip', name: 'Pip', type: 'spin', base: petKind('pet.pigeon')?.base ?? { legs: 85, punch: 85, guard: 80, snap: 110 }, unlockMin: 500, level: 6, moves: ['whirl', 'cyclone', 'spin-up', 'smooth-operator'] },
-  mouse: { id: 'mouse', name: 'The field mouse', type: 'spin', base: { legs: 75, punch: 80, guard: 75, snap: 120 }, unlockMin: 500, level: 5, moves: ['whirl', 'spin-up', 'smooth-operator'] },
+  pip: { id: 'pip', name: 'Pip', type: 'spin', base: petKind('pet.pigeon')?.base ?? { legs: 85, punch: 85, guard: 80, snap: 110 }, unlockMin: 500, level: 7, moves: ['whirl', 'cyclone', 'spin-up', 'smooth-operator'] },
+  mouse: { id: 'mouse', name: 'The field mouse', type: 'spin', base: { legs: 75, punch: 80, guard: 75, snap: 120 }, unlockMin: 500, level: 6, moves: ['whirl', 'spin-up', 'smooth-operator'] },
 }
 
-/** The pets with Loin now, in the order they joined. */
+/** Levels a story pet gains from the fights it wins: Pip learns what a badger's for. */
+const LEVEL_UPS: Readonly<Record<string, readonly string[]>> = { pip: ['c2-badger.won'] }
+
+/** The pets with Loin now, in the order they joined, at the levels their fights have earned. */
 export function storyTeam(flags: ReadonlySet<string>): PetDef[] {
-  return Object.keys(STORY_PETS).filter((id) => flags.has(id) && !flags.has(`dead:${id}`)).map((id) => STORY_PETS[id] as PetDef)
+  return Object.keys(STORY_PETS).filter((id) => flags.has(id) && !flags.has(`dead:${id}`)).map((id) => {
+    const p = STORY_PETS[id] as PetDef
+    const ups = (LEVEL_UPS[id] ?? []).filter((f) => flags.has(f)).length
+    return ups ? { ...p, level: p.level + ups } : p
+  })
 }
 
 /* ---------- Loin's moves ---------- */
@@ -51,6 +58,7 @@ export const LOIN_MOVES: readonly LoinMove[] = [
   { id: 'hedge-line', name: 'Hedge Line', moveId: 'smooth-operator', ask: '1:30 at 85 %', lo: 0.8, hi: 0.9, seconds: 90, from: 'c2.lane' },
   { id: 'hesters-race', name: 'Hester\u2019s Race', moveId: 'double-kick', ask: '6 \u00d7 15 s all out', lo: 1.5, hi: null, seconds: 180, from: 'c2-hester.done' },
   { id: 'breathe-out', name: 'Breathe Out', moveId: 'second-wind', ask: '4:00 at 85 %', lo: 0.8, hi: 0.9, seconds: 240, from: 'c3.letter' },
+  { id: 'low-gear-guard', name: 'Low Gear Guard', moveId: 'tempo-wall', ask: '3:00 at 55 %', lo: 0.5, hi: 0.6, seconds: 180, from: 'c3.coyle.steady' },
   { id: 'fair-day', name: 'Fair Day', moveId: 'long-pull', ask: '8:00 at 90 %', lo: 0.87, hi: 0.93, seconds: 480, from: 'c3-fair.done' },
   { id: 'barn-door', name: 'Barn Door', moveId: 'jump', ask: '20 s all out. Fury', lo: 1.5, hi: null, seconds: 20, from: 'c4.road' },
 ]
