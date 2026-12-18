@@ -1,18 +1,41 @@
 // Things on the map that aren't in the cast sheet: the badger on the lane, the graves in the top field, and the
 // dressing a scene puts out (the cheese, a chair, a lantern, bunting, the sheet on the line). Drawn in code at the
-// cast's sprite size (24 x 30), outlined in Night like the rest; the tile sits in columns 4 to 19, rows 13 to 28.
+// cast's sprite size (24 x 30 units, on the game's grid), outlined in Night like the rest; the tile sits in columns 4
+// to 19, rows 13 to 28.
 
 import type { SpriteDir } from './cast'
+import { S } from './grid'
 
 export const PROPS = new Set(['badger', 'grave', 'cheese', 'chair', 'lantern', 'bunting', 'startline', 'sheet', 'tubtipped', 'haybike', 'soot.roof'])
 
 const NIGHT = '#111d36'
 
-function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+type Rect = (x: number, y: number, w: number, h: number, col: string) => void
+type Oval = (cx: number, cy: number, rx: number, ry: number, col: string, tilt?: number) => void
+
+/** A canvas `w` x `h` units at `u` pixels to the unit, with a box and an oval that land on its pixels. */
+function canvas(w: number, h: number, u: number): [HTMLCanvasElement, CanvasRenderingContext2D, Rect, Oval] {
   const c = document.createElement('canvas')
-  c.width = w
-  c.height = h
-  return [c, c.getContext('2d')!]
+  c.width = Math.round(w * u)
+  c.height = Math.round(h * u)
+  const g = c.getContext('2d')!
+  const r: Rect = (x, y, bw, bh, col) => {
+    g.fillStyle = col
+    const X = Math.round(x * u), Y = Math.round(y * u)
+    g.fillRect(X, Y, Math.max(1, Math.round((x + bw) * u) - X), Math.max(1, Math.round((y + bh) * u) - Y))
+  }
+  // an oval pixel by pixel (a pixel is in when its middle is), turned by `tilt`
+  const o: Oval = (cx, cy, rx, ry, col, tilt = 0) => {
+    g.fillStyle = col
+    const cs = Math.cos(tilt), sn = Math.sin(tilt), R = Math.max(rx, ry) * u
+    for (let Y = Math.floor(cy * u - R); Y <= Math.ceil(cy * u + R); Y++)
+      for (let X = Math.floor(cx * u - R); X <= Math.ceil(cx * u + R); X++) {
+        const dx = X + 0.5 - cx * u, dy = Y + 0.5 - cy * u
+        const a = (dx * cs + dy * sn) / (rx * u), b = (-dx * sn + dy * cs) / (ry * u)
+        if (a * a + b * b <= 1) g.fillRect(X, Y, 1, 1)
+      }
+  }
+  return [c, g, r, o]
 }
 
 /** One pixel of Night round everything drawn, as the cast has. */
@@ -26,9 +49,8 @@ function outline(c: HTMLCanvasElement): void {
       if (!a(x, y) && (a(x - 1, y) || a(x + 1, y) || a(x, y - 1) || a(x, y + 1))) g.fillRect(x, y, 1, 1)
 }
 
-function badger(dir: SpriteDir, frame: number): HTMLCanvasElement {
-  const [c, g] = canvas(24, 30)
-  const r = (x: number, y: number, w: number, h: number, col: string) => { g.fillStyle = col; g.fillRect(x, y, w, h) }
+function badger(dir: SpriteDir, frame: number, u: number): HTMLCanvasElement {
+  const [c, , r] = canvas(24, 30, u)
   const step = [0, 1, 0, -1][frame % 4] ?? 0
   const fur = (x: number, y: number, w: number, h: number) => {
     // grizzled grey: a light back, dark flanks, and a scatter of silver so it reads as fur, not a box
@@ -59,17 +81,16 @@ function badger(dir: SpriteDir, frame: number): HTMLCanvasElement {
 }
 
 /** The scene's dressing, by id. */
-function dressing(id: string): HTMLCanvasElement {
-  const [c, g] = canvas(24, 30)
-  const r = (x: number, y: number, w: number, h: number, col: string) => { g.fillStyle = col; g.fillRect(x, y, w, h) }
+function dressing(id: string, u: number): HTMLCanvasElement {
+  const [c, , r, o] = canvas(24, 30, u)
   let outlined = true
   switch (id) {
     case 'cheese':
       // the cartwheel of a cheese, on its board
       r(1, 23, 22, 3, '#8a6a4a'); r(1, 23, 22, 1, '#a88a6a')
-      g.fillStyle = '#c8a040'; g.beginPath(); g.ellipse(12, 20, 10, 4, 0, 0, Math.PI * 2); g.fill()
+      o(12, 20, 10, 4, '#c8a040')
       r(2, 16, 20, 4, '#e8c95a')
-      g.fillStyle = '#f2dc80'; g.beginPath(); g.ellipse(12, 16, 10, 4, 0, 0, Math.PI * 2); g.fill()
+      o(12, 16, 10, 4, '#f2dc80')
       r(8, 15, 2, 1, '#d8b84a'); r(14, 17, 2, 1, '#d8b84a')
       break
     case 'chair':
@@ -102,15 +123,15 @@ function dressing(id: string): HTMLCanvasElement {
       break
     case 'tubtipped':
       // the scalding tub on its side, the board thrown off
-      g.fillStyle = '#3a3d44'; g.beginPath(); g.ellipse(12, 22, 9, 6, 0.3, 0, Math.PI * 2); g.fill()
-      g.fillStyle = '#1e2026'; g.beginPath(); g.ellipse(15, 21, 5, 4, 0.3, 0, Math.PI * 2); g.fill()
+      o(12, 22, 9, 6, '#3a3d44', 0.3)
+      o(15, 21, 5, 4, '#1e2026', 0.3)
       r(1, 26, 10, 2, '#7a5434'); r(1, 26, 10, 1, '#9a7450')
       r(16, 25, 6, 2, '#2a2a2a')
       break
     case 'haybike':
       // a hay bike for the Fair: straw bales for a frame, cartwheels for wheels
-      g.fillStyle = '#5a3a20'; g.beginPath(); g.arc(5, 24, 4, 0, Math.PI * 2); g.fill(); g.beginPath(); g.arc(19, 24, 4, 0, Math.PI * 2); g.fill()
-      g.fillStyle = '#9a7048'; g.beginPath(); g.arc(5, 24, 2, 0, Math.PI * 2); g.fill(); g.beginPath(); g.arc(19, 24, 2, 0, Math.PI * 2); g.fill()
+      o(5, 24, 4, 4, '#5a3a20'); o(19, 24, 4, 4, '#5a3a20')
+      o(5, 24, 2, 2, '#9a7048'); o(19, 24, 2, 2, '#9a7048')
       r(3, 15, 18, 7, '#d8b84a'); r(3, 15, 18, 2, '#f2dc80'); r(3, 18, 18, 1, '#a88a3a')
       r(18, 11, 2, 5, '#5a3a20'); r(16, 11, 6, 1, '#5a3a20')
       break
@@ -124,9 +145,8 @@ function dressing(id: string): HTMLCanvasElement {
   return c
 }
 
-function grave(): HTMLCanvasElement {
-  const [c, g] = canvas(24, 30)
-  const r = (x: number, y: number, w: number, h: number, col: string) => { g.fillStyle = col; g.fillRect(x, y, w, h) }
+function grave(u: number): HTMLCanvasElement {
+  const [c, , r] = canvas(24, 30, u)
   // the turned earth, then a plain board at the head
   r(4, 18, 16, 10, '#6a4a30'); r(4, 18, 16, 2, '#7e5a3a'); r(5, 26, 14, 2, '#54382a')
   for (let i = 0; i < 6; i++) r(6 + ((i * 5) % 12), 20 + ((i * 3) % 6), 1, 1, '#8a6a48')
@@ -137,36 +157,37 @@ function grave(): HTMLCanvasElement {
 
 const cache = new Map<string, HTMLCanvasElement>()
 
-/** A prop's sprite: dir 0 down, 1 left, 2 up, frames like the cast's. */
-export function prop(id: string, dir: SpriteDir, frame: number): HTMLCanvasElement {
-  const key = `${id}.${dir}.${frame}`
+/** A prop's sprite: dir 0 down, 1 left, 2 up, frames like the cast's; `u` pixels to the unit (the game's grid's 1.5). */
+export function prop(id: string, dir: SpriteDir, frame: number, u = S): HTMLCanvasElement {
+  const key = `${id}.${dir}.${frame}.${u}`
   let c = cache.get(key)
   if (!c) {
-    c = id === 'grave' ? grave() : id === 'badger' ? badger(dir, frame) : dressing(id)
+    c = id === 'grave' ? grave(u) : id === 'badger' ? badger(dir, frame, u) : dressing(id, u)
     cache.set(key, c)
   }
   return c
 }
 
-/** A prop's portrait for the fight screen and dialogue, 80 x 80. */
-export function propPortrait(id: string): HTMLCanvasElement {
-  const key = `${id}.portrait`
+/** A prop's portrait for the fight screen and dialogue, `size` pixels square: the prop drawn on the finest grid that fits. */
+export function propPortrait(id: string, size: number): HTMLCanvasElement {
+  const key = `${id}.portrait.${size}`
   let c = cache.get(key)
   if (!c) {
-    const [p, g] = canvas(80, 80)
-    g.fillStyle = '#5b8a3c'
-    g.fillRect(0, 0, 80, 80)
-    g.imageSmoothingEnabled = false
-    // frame the drawn pixels, not the whole 24 x 30 cell
-    const src = prop(id, id === 'grave' ? 0 : 1, 0)
-    const d = src.getContext('2d')!.getImageData(0, 0, src.width, src.height).data
-    let x0 = src.width, y0 = src.height, x1 = 0, y1 = 0
-    for (let y = 0; y < src.height; y++) for (let x = 0; x < src.width; x++) {
-      if (d[(y * src.width + x) * 4 + 3]! > 0) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y) }
+    const dir = id === 'grave' ? 0 : 1
+    // where the drawing sits in its 24 x 30 cell, in units, read off a one-to-one drawing
+    const one = prop(id, dir, 0, 1)
+    const d = one.getContext('2d')!.getImageData(0, 0, one.width, one.height).data
+    let x0 = one.width, y0 = one.height, x1 = 0, y1 = 0
+    for (let y = 0; y < one.height; y++) for (let x = 0; x < one.width; x++) {
+      if (d[(y * one.width + x) * 4 + 3]! > 0) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y) }
     }
-    const w = x1 - x0 + 1, h = y1 - y0 + 1
-    const k = Math.max(1, Math.floor(68 / Math.max(w, h)))
-    g.drawImage(src, x0, y0, w, h, Math.round(40 - (w * k) / 2), Math.round(44 - (h * k) / 2), w * k, h * k)
+    const u = (size * 0.85) / Math.max(x1 - x0 + 1, y1 - y0 + 1)
+    const src = prop(id, dir, 0, u)
+    const [p, g] = canvas(size, size, 1)
+    g.fillStyle = '#5b8a3c'
+    g.fillRect(0, 0, size, size)
+    const cx = ((x0 + x1 + 1) / 2) * u, cy = ((y0 + y1 + 1) / 2) * u
+    g.drawImage(src, Math.round(size / 2 - cx), Math.round(size * 0.55 - cy))
     c = p
     cache.set(key, c)
   }

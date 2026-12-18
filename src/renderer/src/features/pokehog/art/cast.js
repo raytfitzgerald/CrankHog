@@ -1,26 +1,44 @@
-// pokeHog's cast, drawn in code: overworld sprites (24 x 30, four ways, walk and idle) and double-resolution
-// portraits (80 x 80) in moods. Ray approved this cast on crankhog.app/draftwork/pet-battles/pokehog/cast/ (December
+// pokeHog's cast, drawn in code: overworld sprites (24 x 30 units, four ways, walk and idle) and portraits (40 units
+// across, 80 x 80 at the old grid's 2) in moods. Everything is drawn on a grid of SC pixels to the unit: the game's
+// 480 x 270 grid is 1.5 (art/grid.ts), and `withGrid` draws one piece finer (portraits, the fighters). Ray approved this cast on crankhog.app/draftwork/pet-battles/pokehog/cast/ (December
 // 2026); this is the same drawing code as that page, as a module, so the page and the game never drift apart. It
 // stays plain JavaScript (typed by cast.d.ts) while the art is still changing; it becomes TypeScript before it ships.
 /* eslint-disable */
+import { S } from './grid'
 const NIGHT='#111d36',RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const BAYER=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5].map(v=>(v+.5)/16);
 const rgb=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
-function cv(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.imageSmoothingEnabled=false;return [c,g]}
+/* a half pixel goes to the even side, so a sprite and its mirror image round alike (left and right tusks the same width) */
+const R=v=>{const f=Math.floor(v),d=v-f;return d>.5+1e-9?f+1:d<.5-1e-9?f:(f%2===0?f:f+1)};
+/* pixels to a unit for whatever is being drawn now */
+let SC=S;
+function withGrid(s,f){const was=SC;SC=s;try{return f()}finally{SC=was}}
+function cv(w,h){const c=document.createElement('canvas');c.width=Math.round(w*SC);c.height=Math.round(h*SC);const g=c.getContext('2d');g.imageSmoothingEnabled=false;return [c,g]}
 function outline(c,col=NIGHT){const g=c.getContext('2d'),w=c.width,h=c.height,d=g.getImageData(0,0,w,h),a=d.data,[r,gg,b]=rgb(col);
  for(let i=3;i<a.length;i+=4)a[i]=a[i]>110?255:0;
  const solid=(x,y)=>x>=0&&y>=0&&x<w&&y<h&&a[(y*w+x)*4+3]===255,mark=[];
  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(!solid(x,y)&&(solid(x-1,y)||solid(x+1,y)||solid(x,y-1)||solid(x,y+1)))mark.push((y*w+x)*4);
  for(const i of mark){a[i]=r;a[i+1]=gg;a[i+2]=b;a[i+3]=255}g.putImageData(d,0,0);return c}
-/* drawing kit on a unit grid u (1 for sprites, 2 for portraits) */
-function kit(g,u=1){const K={
- r(x,y,w,h,c){g.fillStyle=c;const X=Math.round(x*u),Y=Math.round(y*u);g.fillRect(X,Y,Math.max(1,Math.round((x+w)*u)-X),Math.max(1,Math.round((y+h)*u)-Y))},
- p(x,y,c){g.fillStyle=c;g.fillRect(Math.round(x*u),Math.round(y*u),1,1)},
+/* drawing kit on a unit grid u (1 for sprites, 2 for portraits), times SC, shifted by (ox, oy) units */
+function kit(g,u=1,ox=0,oy=0){u=u*SC;const X0=ox*u,Y0=oy*u;g=shifted(g,X0,Y0);const K={
+ r(x,y,w,h,c){g.fillStyle=c;const X=R(x*u),Y=R(y*u);g.fillRect(X,Y,Math.max(1,R((x+w)*u)-X),Math.max(1,R((y+h)*u)-Y))},
+ /* a point: one pixel on the game's grid, more on a finer one (two thirds of a unit, never under a pixel) */
+ p(x,y,c){g.fillStyle=c;const n=Math.max(1,R(u*2/3));g.fillRect(R(x*u),R(y*u),n,n)},
  e(cx,cy,rx,ry,c){g.fillStyle=c;const RY=Math.round(ry*u);for(let y=-RY;y<=RY;y++){const w=Math.round(rx*u*Math.sqrt(Math.max(0,1-(y*y)/(RY*RY||1))));g.fillRect(Math.round(cx*u-w),Math.round(cy*u+y),w*2+(u>1?0:1),1)}},
  d(cx,cy,rx,ry,c,l=.5){g.fillStyle=c;const RY=Math.round(ry*u);for(let y=-RY;y<=RY;y++){const w=Math.round(rx*u*Math.sqrt(Math.max(0,1-(y*y)/(RY*RY||1))));for(let x=-w;x<=w;x++){const X=Math.round(cx*u+x),Y=Math.round(cy*u+y);if(BAYER[(Y&3)*4+(X&3)]<l)g.fillRect(X,Y,1,1)}}},
  dr(x,y,w,h,c,l=.5){g.fillStyle=c;for(let Y=Math.round(y*u);Y<Math.round((y+h)*u);Y++)for(let X=Math.round(x*u);X<Math.round((x+w)*u);X++)if(BAYER[(Y&3)*4+(X&3)]<l)g.fillRect(X,Y,1,1)},
  s(cx,cy,rx,ry,base,sh,dk,th=.35){const RY=Math.round(ry*u);for(let y=-RY;y<=RY;y++){const w=Math.round(rx*u*Math.sqrt(Math.max(0,1-(y*y)/(RY*RY||1))));for(let x=-w;x<=w+(u>1?-1:0);x++){const X=Math.round(cx*u+x),Y=Math.round(cy*u+y);const v=(x/(rx*u)+y/(ry*u))*.72;let c=base;if(v>th+.42&&dk)c=dk;else if(v>th+.36&&dk&&BAYER[(Y&3)*4+(X&3)]<.5)c=dk;else if(v>th)c=sh;else if(v>th-.07&&BAYER[(Y&3)*4+(X&3)]<.5)c=sh;g.fillStyle=c;g.fillRect(X,Y,1,1)}}},
- t(pts,c){g.fillStyle=c;g.beginPath();g.moveTo(pts[0][0]*u,pts[0][1]*u);for(const q of pts.slice(1))g.lineTo(q[0]*u,q[1]*u);g.closePath();g.fill()}};return K}
+ /* a filled polygon, pixel by pixel: a pixel is in when its middle is, so edges stay hard */
+ t(pts,c){g.fillStyle=c;const P=pts.map(q=>[q[0]*u,q[1]*u]);let y0=Infinity,y1=-Infinity;for(const q of P){y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1])}
+  for(let Y=Math.floor(y0);Y<Math.ceil(y1);Y++){const yc=Y+.5,xs=[];for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length];if((a[1]<=yc)!==(b[1]<=yc))xs.push(a[0]+(yc-a[1])/(b[1]-a[1])*(b[0]-a[0]))}
+   xs.sort((a,b)=>a-b);for(let k=0;k+1<xs.length;k+=2){const X0=Math.ceil(xs[k]-.5),X1=Math.floor(xs[k+1]-.5);if(X1>=X0)g.fillRect(X0,Y,X1-X0+1,1)}}},
+ /* a one-pixel frame round a box, and a one-pixel ring, at the grid's own pixel */
+ o(x,y,w,h,c){g.fillStyle=c;const X=Math.round(x*u),Y=Math.round(y*u),W2=Math.round((x+w)*u)-X,H2=Math.round((y+h)*u)-Y;g.fillRect(X,Y,W2,1);g.fillRect(X,Y+H2-1,W2,1);g.fillRect(X,Y,1,H2);g.fillRect(X+W2-1,Y,1,H2)},
+ ring(cx,cy,rad,c){g.fillStyle=c;const R=rad*u,n=Math.ceil(R*8);const seen=new Set();for(let i=0;i<n;i++){const a=i/n*Math.PI*2,X=Math.round(cx*u+Math.cos(a)*R),Y=Math.round(cy*u+Math.sin(a)*R),k=X+','+Y;if(!seen.has(k)){seen.add(k);g.fillRect(X,Y,1,1)}}},
+ /* a size in units, in pixels */
+ px(v){return Math.round(v*u)}};return K}
+/* the kit's drawing, moved by whole pixels (the leader's portrait sits a little up and left) */
+function shifted(g,X,Y){if(!X&&!Y)return g;X=Math.round(X);Y=Math.round(Y);return{set fillStyle(v){g.fillStyle=v},get fillStyle(){return g.fillStyle},fillRect(x,y,w,h){g.fillRect(x+X,y+Y,w,h)},beginPath(){g.beginPath()},moveTo(x,y){g.moveTo(x+X,y+Y)},lineTo(x,y){g.lineTo(x+X,y+Y)},closePath(){g.closePath()},fill(){g.fill()}}}
 
 /* ---------------- the cast ---------------- */
 const C={
@@ -149,13 +167,13 @@ function head(K,o,dir,hy,fr){const {r,e,d,t,p}=K;const blink=fr===5;const sE=K.s
  hairHat(K,o,dir,hy);
  if(dir===2)return;
  if(dir===1){ // profile, snout to the left
-  sE(5,hy+2,3,2.4,o.snout,o.sh,null,.45);p(3,hy+2,o.dk);p(3,hy+1,o.dk);
+  sE(5,hy+2,3,2.4,o.snout,o.sh,null,.45);r(2.7,hy+1,.67,1.6,shade(o.dk));
   if(blink)r(8,hy-1,2,1,NIGHT);else{r(8,hy-2,2,2,NIGHT);p(8,hy-2,'#fff')}
   if(o.brows)r(7,hy-4,3,1,o.brows);if(o.glasses){r(7,hy-3,4,3,'rgba(200,230,255,.35)');r(7,hy-3,4,1,'#c9a86a')}
   if(o.tusk)r(5,hy+4,1,Math.min(3,o.tusk),'#f4efe4');if(o.whisk)r(6,hy+4,3,1,'#e8e0d0');
-  if(o.scar)r(9,hy+1,1,3,'#d8a0a0');if(o.freckles){p(9,hy+2,o.dk);p(11,hy+3,o.dk)}
+  if(o.scar)r(9,hy+1,1,3,'#d8a0a0');if(o.freckles)for(const [x,y] of [[8.7,2],[10,2.7],[11.3,2],[10.6,3.6]])r(x,hy+y,.67,.67,o.dk)
   return}
- sE(12,hy+2.5,3.6,2.3,o.snout,o.sh,null,.45);p(10.5,hy+2.5,o.dk);p(13.5,hy+2.5,o.dk);
+ sE(12,hy+2.5,3.6,2.3,o.snout,o.sh,null,.45);r(10.4,hy+2,.67,1.34,shade(o.dk));r(13.4,hy+2,.67,1.34,shade(o.dk));
  if(blink){r(7,hy-1,3,1,NIGHT);r(14,hy-1,3,1,NIGHT)}else{r(8,hy-2,2,2.5,NIGHT);r(14,hy-2,2,2.5,NIGHT);p(8,hy-2,'#fff');p(14,hy-2,'#fff')}
  if(o.brows){r(7,hy-4,3,1,o.brows);r(14,hy-4,3,1,o.brows)}
  if(o.browA){r(7,hy-4,1,1,NIGHT);r(8,hy-3.4,2,1,NIGHT);r(16,hy-4,1,1,NIGHT);r(14,hy-3.4,2,1,NIGHT)}
@@ -164,7 +182,8 @@ function head(K,o,dir,hy,fr){const {r,e,d,t,p}=K;const blink=fr===5;const sE=K.s
  if(o.tusk){const L=Math.min(3,Math.ceil(o.tusk/1.6));r(9,hy+4,1,L,'#f4efe4');r(14,hy+4,1,L,'#f4efe4')}
  if(o.whisk){r(4,hy+3,3,1,'#e8e0d0');r(17,hy+3,3,1,'#e8e0d0');r(10,hy+5,4,1,'#e8e0d0')}
  if(o.scar){r(15,hy-4,1,5,'#d8a0a0')}
- if(o.freckles){p(7,hy+1,o.dk);p(9,hy+2,o.dk);p(15,hy+2,o.dk);p(17,hy+1,o.dk)}}
+ /* freckles: a little spray on each cheek, so they still read on the finer grid (redrawn by hand, 18 Dec) */
+ if(o.freckles)for(const [x,y] of [[6.7,1],[8,1.7],[7.4,2.6],[16.7,1],[15.4,1.7],[16,2.6]])r(x,hy+y,.67,.67,o.dk)}
 function hairHat(K,o,dir,hy){const {r,e,d,t,p}=K;
  if(o.hair==='tuft'){t([[10,hy-6],[12,hy-10],[13,hy-6]],o.hairC);t([[12,hy-6],[15,hy-9],[14.5,hy-5]],o.hairC)}
  if(o.hair==='short'){e(12,hy-5,6,2,o.hairC)}
@@ -248,7 +267,7 @@ function animal(id,dir,fr){const [c,g]=cv(24,30);const K=kit(g);const {r,e,d,t,p
 function portrait(id,m,t,quiet){const n=80,[c,g]=cv(n,n);const K=kit(g,2);const {r,e,d,tt=K.t,p}=K;const o=C[id]||{};
  const talk=RM||quiet?0:Math.floor(t*6)%3,blink=!RM&&t>0&&(Math.floor(t*10)%37===0);
  r(0,0,40,40,o.mask?'#141a28':'#2e4a3a');d(20,14,26,18,o.mask?'#1c2436':'#3e6a4a',.5);d(20,40,26,10,o.mask?'#0e1220':'#2a3a2e',.5);
- if(o.mask&&o.lead){g.save();g.translate(-6,-4);g.scale(1.15,1.15);leaderFace(g,K,m,t);g.restore();frame(g,n);return c}
+ if(o.mask&&o.lead){leaderFace(g,kit(g,2*1.15,-3/1.15,-2/1.15),m,t);frame(g,n);return c}
  if(o.mask){const lead=o.lead;
   e(20,40,17,9,'#131826');if(lead){r(5,36,30,1,'#2a2216');e(30,37,4,2.4,'#2a2a30');r(27,33+(m===1?-2:0),6,3,'#2a2a30')}
   e(20,21,13,14,'#161b28');d(26,26,8,9,'#0e121d',.5);
@@ -301,7 +320,7 @@ function portrait(id,m,t,quiet){const n=80,[c,g]=cv(n,n);const K=kit(g,2);const 
  const ey=18;
  const browCol=o.brows||DK;const bAng={tusker:[0,0,2],marjoram:[1,0,0],barnaby:[1,0,1.5],hester:[1.6,0,-1],brannock:[1.4,1.8,1],collector:[0,0,-1.6],loin:[0,0,-1.8],coyle:[0,0,-1.4]}[id]||[0,0,0];
  const a=o.browA!=null?o.browA:bAng[m];K.t([[9,14+a],[17,14-a*.2],[17,15.2-a*.2],[9,15.2+a]],browCol);K.t([[23,14-a*.2],[31,14+a],[31,15.2+a],[23,15.2-a*.2]],browCol);
- if(o.glasses){g.fillStyle='rgba(200,230,255,.12)';g.fillRect(19,31,14,11);g.fillRect(47,31,14,11);g.strokeStyle='#c9a86a';g.lineWidth=1;g.strokeRect(18.5,30.5,15,12);g.strokeRect(46.5,30.5,15,12);r(16.5,21,7,.6,'#c9a86a')}
+ if(o.glasses){r(9.5,15.5,7,5.5,'rgba(200,230,255,.12)');r(23.5,15.5,7,5.5,'rgba(200,230,255,.12)');K.o(9.25,15.25,7.5,6,'#c9a86a');K.o(23.25,15.25,7.5,6,'#c9a86a');r(16.5,21,7,.6,'#c9a86a')}
  eye(13.5,ey);eye(26.5,ey);
 if(o.hat==='veil')K.dr(2,10,36,24,'#e8e2d2',.25);
  if(o.dust)for(const [x,y] of [[10,12],[28,14],[16,30],[25,9],[31,24]])r(x,y,1,1,'#f4efe4');
@@ -319,7 +338,7 @@ if(o.hat==='veil')K.dr(2,10,36,24,'#e8e2d2',.25);
  if(o.tusk){const L=1+o.tusk*.8;r(13,29-L*.3,2,L,'#f4efe4');r(25,29-L*.3,2,L,'#f4efe4');r(13,29-L*.3,1,1,'#fff')}
  if(o.whisk)for(const [y,dx] of [[24,0],[26,1]]){r(3+dx,y,7,.6,'#e8e0d0');r(30-dx,y,7,.6,'#e8e0d0')}
  // daylight from the top left
- const lg=g.createRadialGradient(8,8,1,8,8,70);lg.addColorStop(0,'rgba(255,240,200,.22)');lg.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=lg;g.fillRect(0,0,n,n);
+ light(g,K,4,4,35,'rgba(255,240,200,.22)');
  frame(g,n);return c}
 function leaderFace(g,K,m,t){const {r,e,p}=K;const tilt=m===2?1:0;
  r(0,0,40,40,'#120c14');K.d(20,16,24,18,'#2a1a24',.5);
@@ -334,7 +353,7 @@ function leaderFace(g,K,m,t){const {r,e,p}=K;const tilt=m===2?1:0;
  r(9+x,5,22,1,LS.steelL);r(9+x,5,1,21,LS.steelL);r(10+x,6,1,6,'#ffffff');
  r(10+x,12,20,1,LS.gold);r(11+x,13,18,.6,'#a88a2a');
  // the Hogfather's mark: a ring with two tusks
- g.strokeStyle=LS.gold;g.lineWidth=1;g.beginPath();g.arc((20+x)*2,16,3.2,0,7);g.stroke();r(17.6+x,9.4,.6,2,LS.gold);r(21.8+x,9.4,.6,2,LS.gold);
+ K.ring(20+x,8,1.6,LS.gold);r(17.6+x,9.4,.6,2,LS.gold);r(21.8+x,9.4,.6,2,LS.gold);
  // narrow eye slits; a glint only when he's being soft
  r(12+x,16,6,1.2,'#000');r(22+x,16,6,1.2,'#000');if(m===0){r(14+x,16.2,1,.8,'#ff6a5a');r(24+x,16.2,1,.8,'#ff6a5a')}
  r(19.4+x,17,1.2,8,LS.steelD);r(20.6+x,17,.6,8,LS.steelL);for(let i=0;i<5;i++)r(15+x+i*2.2,27,1,1.4,'#20242c');
@@ -342,7 +361,7 @@ function leaderFace(g,K,m,t){const {r,e,p}=K;const tilt=m===2?1:0;
  if(m===1){ // gloves off, one finger at a time
   r(3,30,12,10,LS.coatD);r(4,24,9,8,LS.glove);r(4,24,9,1,'#f4efe4');for(const [a,h] of [[4,5],[6.5,6],[9,6],[11.5,4]])r(a,24-h,1.8,h,LS.glove);r(9,13,1.8,5,'#b8b0a0');r(9,12,2.4,1.5,'#d8d0c0')}
  if(m===2){for(let i=0;i<40;i++)for(let j=0;j<40;j++){const v=Math.max(Math.abs(i-20),Math.abs(j-20))/20;if(v>.78&&BAYER[((j*2)&3)*4+((i*2)&3)]<(v-.78)*5)r(i,j,1,1,'#05070c')}}
- const lg=g.createRadialGradient(20,10,1,20,10,70);lg.addColorStop(0,'rgba(255,230,190,.18)');lg.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=lg;g.fillRect(0,0,80,80)}
+ light(g,K,10,5,35,'rgba(255,230,190,.18)')}
 function animalPortrait(id,m,t){const n=80,[c,g]=cv(n,n);const K=kit(g,2);const {r,e,d,p}=K;const blink=!RM&&t>0&&(Math.floor(t*10)%41===0);
  if(id==='hens'||id==='nettle'||id==='soot'){r(0,0,40,40,'#2e4a3a');d(20,14,26,18,'#3e6a4a',.5);
   if(id==='hens'){K.s(20,30,13,9,'#c8783a','#a05a2a',null,.3);K.s(17,15,7,7,'#c8783a','#a05a2a',null,.3);K.t([[13,9],[15,4],[17,8],[19,3],[21,8]],'#d82a2a');K.t([[10,15],[5,17],[10,18]],'#e8a82a');e(11,20,1.6,2.6,'#d82a2a');if(!blink){e(14,13,1.6,1.6,'#f4efe4');r(14,13,1,1,NIGHT)}}
@@ -367,21 +386,26 @@ function animalPortrait(id,m,t){const n=80,[c,g]=cv(n,n);const K=kit(g,2);const 
   const ec=dog?'#3a2a1a':'#ff5a3a';if(!blink){e(13.5,18,2.4,2.6,dog?'#f4efe4':'#2a0a08');e(26.5,18,2.4,2.6,dog?'#f4efe4':'#2a0a08');e(14,18.4,1.4,1.8,ec);e(27,18.4,1.4,1.8,ec);r(13.5,17,1,1,'#fff');r(26.5,17,1,1,'#fff')}
   if(!dog){r(11,29,2,6,'#f4efe4');r(27,29,2,6,'#f4efe4');if(m===2){r(4,34,32,2,'#8a8a92');for(let x=5;x<35;x+=4)r(x,33.5,2,3,'#b8b8c0')}}
   if(dog&&m===1){r(18,32,4,4,'#e86a7a')}if(m===0&&!dog){K.t([[9,14],[17,16],[17,17],[9,15.6]],'#1a0e08');K.t([[23,16],[31,14],[31,15.6],[23,17]],'#1a0e08')}}
- const lg=g.createRadialGradient(8,8,1,8,8,70);lg.addColorStop(0,'rgba(255,240,200,.22)');lg.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=lg;g.fillRect(0,0,n,n);
+ light(g,K,4,4,35,'rgba(255,240,200,.22)');
  frame(g,n);return c}
 const AMOODS={hens:['Scratching'],nettle:['Chewing a hat'],soot:['Watching the loft'],pip:['Disapproving','Head on one side','Carrying a note'],mouse:['Curious','With cheese','In the crate'],gristle:['Glaring','Calm','On the chain'],bracken:['Alert','Happy','Waiting']};
-function frame(g,n){g.fillStyle=NIGHT;g.fillRect(0,0,n,2);g.fillRect(0,n-2,n,2);g.fillRect(0,0,2,n);g.fillRect(n-2,0,2,n);g.fillStyle='#c9a86a';g.fillRect(2,2,n-4,1);g.fillRect(2,2,1,n-4)}
+/* the portrait's frame: Night round the edge and a gold line inside it, top and left, as thick as the grid allows */
+function frame(g,n){n=g.canvas.width;const b=Math.max(1,Math.round(SC*1.4)),l=Math.max(1,Math.round(SC*.7));g.fillStyle=NIGHT;g.fillRect(0,0,n,b);g.fillRect(0,n-b,n,b);g.fillRect(0,0,b,n);g.fillRect(n-b,0,b,n);g.fillStyle='#c9a86a';g.fillRect(b,b,n-2*b,l);g.fillRect(b,b,l,n-2*b)}
+/* daylight from the top left, a soft spot over the whole portrait (the one smooth thing in it, as before) */
+function light(g,K,x,y,rad,col){const u=K.px(1),lg=g.createRadialGradient(x*u,y*u,u/2,x*u,y*u,rad*u);lg.addColorStop(0,col);lg.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=lg;g.fillRect(0,0,g.canvas.width,g.canvas.height)}
 
 /* ---------- grass tile for the walking boxes and the yard ---------- */
-function grass(w,h,seed=1){const [c,g]=cv(w,h);g.fillStyle='#5b8a3c';g.fillRect(0,0,w,h);
+function grass(w0,h0,seed=1){const [c,g]=cv(w0,h0),w=c.width,h=c.height;g.fillStyle='#5b8a3c';g.fillRect(0,0,w,h);
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const v=Math.sin(x*12.9898+y*78.233+seed)*43758.5453%1;const a=Math.abs(v);if(a<.08){g.fillStyle='#4a7530';g.fillRect(x,y,1,1)}else if(a>.95){g.fillStyle='#78a854';g.fillRect(x,y,1,1)}}
  for(let i=0;i<w*h/90;i++){const x=Math.abs(Math.sin(i*3.1+seed)*w)|0,y=Math.abs(Math.sin(i*7.7+seed*2)*h)|0;g.fillStyle='#3e6a28';g.fillRect(x,y,1,2);g.fillStyle='#86b860';g.fillRect(x+1,y,1,1)}
  return c}
 
 /* Loin's bike, side on: his brother's old red frame, drop bars, a leather saddle, and the crate on the rack */
 function bike(o={}){const [c,g]=cv(36,24);const K=kit(g);const {r,p}=K;
- const line=(x0,y0,x1,y1,col,w=1)=>{const n=Math.max(Math.abs(x1-x0),Math.abs(y1-y0))*2;for(let i=0;i<=n;i++){const x=x0+(x1-x0)*i/n,y=y0+(y1-y0)*i/n;g.fillStyle=col;g.fillRect(Math.round(x),Math.round(y),w,w)}};
- const wheel=(cx,cy)=>{for(let a=0;a<64;a++){const t=a/64*Math.PI*2;g.fillStyle='#24242e';g.fillRect(Math.round(cx+Math.cos(t)*6.5),Math.round(cy+Math.sin(t)*6.5),1,1);g.fillStyle='#3a3a46';g.fillRect(Math.round(cx+Math.cos(t)*5.8),Math.round(cy+Math.sin(t)*5.8),1,1);g.fillStyle=t>3.6&&t<5.4?'#e0e4ec':'#9aa0ac';g.fillRect(Math.round(cx+Math.cos(t)*5),Math.round(cy+Math.sin(t)*5),1,1)}
+ /* lines and wheels on the grid's own pixels: a line one unit wide is one pixel, the down tube two */
+ const q=SC,line=(x0,y0,x1,y1,col,w=1)=>{const P=w>1?Math.max(1,Math.round(w*q*.7)):1,n=Math.ceil(Math.max(Math.abs(x1-x0),Math.abs(y1-y0))*2*q);const seen=new Set();g.fillStyle=col;for(let i=0;i<=n;i++){const X=Math.round((x0+(x1-x0)*i/n)*q),Y=Math.round((y0+(y1-y0)*i/n)*q),k=X+','+Y;if(seen.has(k))continue;seen.add(k);g.fillRect(X,Y,P,P)}};
+ const wheel=(cx,cy)=>{const ringAt=(rad,col)=>{for(let a=0;a<96*q;a++){const t=a/(96*q)*Math.PI*2;g.fillStyle=typeof col==='function'?col(t):col;g.fillRect(Math.round((cx+Math.cos(t)*rad)*q-.5),Math.round((cy+Math.sin(t)*rad)*q-.5),1,1)}};
+  ringAt(6.5,'#24242e');ringAt(6.5-.7/q,'#24242e');ringAt(5.8,'#3a3a46');ringAt(5,(t)=>t>3.6&&t<5.4?'#e0e4ec':'#9aa0ac');
   for(let k=0;k<6;k++){const t=k/6*Math.PI+.3;line(cx-Math.cos(t)*4.4,cy-Math.sin(t)*4.4,cx+Math.cos(t)*4.4,cy+Math.sin(t)*4.4,'rgba(150,156,168,.55)')}
   r(cx-1,cy-1,2,2,'#d8dee8');p(cx-1,cy-1,'#ffffff')};
  wheel(7.5,16.5);wheel(28.5,16.5);
@@ -392,7 +416,7 @@ function bike(o={}){const [c,g]=cv(36,24);const K=kit(g);const {r,p}=K;
  line(26,10,28.5,16.5,'#5a5e68');line(27,10,29,16,'#8a909c'); // fork
  line(25.5,5,25.5,3,'#9aa0ac');r(25,3,4,1,'#c0c6d0');line(29,3,30,5,'#c0c6d0');line(30,5,29,7,'#c0c6d0');r(27,7,2,1,'#c0c6d0');r(28,3,2,1,'#3a2a22'); // stem and drops with tape
  line(13,7.5,12,5,'#b8bcc8');r(9,4,6,1.6,'#6a4024');r(9,4,6,.6,'#9a6a40');r(14,5,1,1,'#4a2a18'); // seatpost and saddle
- for(let a=0;a<20;a++){const t=a/20*Math.PI*2;g.fillStyle='#8a909c';g.fillRect(Math.round(17+Math.cos(t)*2.3),Math.round(17.5+Math.sin(t)*2.3),1,1)}r(16,16.5,2,2,'#d8dee8');
+ for(let a=0;a<30*q;a++){const t=a/(30*q)*Math.PI*2;g.fillStyle='#8a909c';g.fillRect(Math.round((17+Math.cos(t)*2.3)*q-.5),Math.round((17.5+Math.sin(t)*2.3)*q-.5),1,1)}r(16,16.5,2,2,'#d8dee8');
  line(17,15.2,7.5,15,'#3a3a46');line(17,19.8,7.5,18,'#3a3a46'); // chain
  line(17,17.5,19,21,'#c0c6d0');r(18,21,3,1,'#2a2a34'); // crank and pedal
  line(4,9,13,8.5,'#6a6e78');line(5,9,7,15.5,'#6a6e78'); // rack
@@ -400,4 +424,4 @@ function bike(o={}){const [c,g]=cv(36,24);const K=kit(g);const {r,p}=K;
  if(o.crate!==false){r(1,2,12,7,'#a87a4a');r(1,2,12,1,'#d0a26a');r(1,5,12,.8,'#7a5430');r(1,8,12,1,'#7a5430');r(1,2,1,7,'#c89a6a');r(12,2,1,7,'#6a4628');r(6.5,2,1,7,'#8a6038');
  line(1,3,12,8,'rgba(232,210,160,.9)');p(4,1,'#b08a6a');p(6,1,'#b08a6a');p(4,0,'#e8b0a8');p(6,0,'#e8b0a8');}
  outline(c);return c}
-export { NIGHT, C, ANIMALS, NPCS, STAGES, MOODS, AMOODS, sprite, animal, portrait, animalPortrait, bike, grass, outline, kit, cv, shade }
+export { NIGHT, C, ANIMALS, NPCS, STAGES, MOODS, AMOODS, sprite, animal, portrait, animalPortrait, bike, grass, outline, kit, cv, shade, withGrid }

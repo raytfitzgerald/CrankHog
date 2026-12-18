@@ -1,8 +1,16 @@
-// pokeHog's tiles, drawn in code at 16 x 16, at the cast's richer level: textures, a light top-left, dithered shade,
-// and edges that know their neighbours (a roof's eaves, a wall's top, a path's verge). One canvas per map, drawn once.
+// pokeHog's tiles, drawn in code at 16 x 16 units (24 x 24 pixels on the game's grid), at the cast's richer level:
+// textures, a light top-left, dithered shade, and edges that know their neighbours (a roof's eaves, a wall's top, a
+// path's verge). Shapes are placed in units and land on whole pixels; textures and dither are drawn pixel by pixel,
+// so they come out finer than the shapes. One canvas per map, drawn once.
 
 import { TILE, tileAt, mapSize, type GameMap } from '@core/campaign'
 import { bike } from './cast'
+import { S } from './grid'
+
+/** A tile, in pixels. */
+const TP = TILE * S
+/** A place in units, in pixels. */
+const at = (v: number): number => Math.round(v * S)
 
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16)
 const hash = (x: number, y: number, s = 0): number => {
@@ -12,40 +20,78 @@ const hash = (x: number, y: number, s = 0): number => {
 
 type G = CanvasRenderingContext2D
 
-function px(g: G, x: number, y: number, c: string): void {
-  g.fillStyle = c
-  g.fillRect(x, y, 1, 1)
-}
+/** A box in units, on whole pixels (never thinner than one). */
 function rect(g: G, x: number, y: number, w: number, h: number, c: string): void {
   g.fillStyle = c
-  g.fillRect(x, y, w, h)
+  const X = at(x), Y = at(y)
+  g.fillRect(X, Y, Math.max(1, at(x + w) - X), Math.max(1, at(y + h) - Y))
 }
-/** Ordered-dither a rectangle with a colour at a level 0..1. */
+/** A unit's square: a small mark (a knob, a nail) that stays a whole pixel or two. */
+function px(g: G, x: number, y: number, c: string): void {
+  rect(g, x, y, 1, 1, c)
+}
+/** One pixel, by pixels: a speck of texture. */
+function dot(g: G, X: number, Y: number, c: string): void {
+  g.fillStyle = c
+  g.fillRect(X, Y, 1, 1)
+}
+/** Ordered-dither a box in units with a colour at a level 0..1, pixel by pixel. */
 function dith(g: G, x: number, y: number, w: number, h: number, c: string, lvl: number): void {
   g.fillStyle = c
-  for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if ((BAYER[(j & 3) * 4 + (i & 3)] ?? 1) < lvl) g.fillRect(i, j, 1, 1)
+  for (let j = at(y); j < at(y + h); j++) for (let i = at(x); i < at(x + w); i++) if ((BAYER[(j & 3) * 4 + (i & 3)] ?? 1) < lvl) g.fillRect(i, j, 1, 1)
+}
+/** An oval in units, pixel by pixel: a pixel is in when its middle is. */
+function oval(g: G, cx: number, cy: number, rx: number, ry: number, c: string): void {
+  g.fillStyle = c
+  const X0 = cx * S, Y0 = cy * S, RX = rx * S, RY = ry * S
+  for (let Y = Math.floor(Y0 - RY); Y <= Math.ceil(Y0 + RY); Y++) {
+    const dy = (Y + 0.5 - Y0) / RY
+    if (dy * dy > 1) continue
+    const half = RX * Math.sqrt(1 - dy * dy)
+    const a = Math.ceil(X0 - half - 0.5), b = Math.floor(X0 + half - 0.5)
+    if (b >= a) g.fillRect(a, Y, b - a + 1, 1)
+  }
+}
+/** A one-pixel line between two points in units. */
+function line(g: G, x0: number, y0: number, x1: number, y1: number, c: string): void {
+  g.fillStyle = c
+  const n = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * S)
+  for (let i = 0; i <= n; i++) g.fillRect(Math.round((x0 + ((x1 - x0) * i) / n) * S - 0.5), Math.round((y0 + ((y1 - y0) * i) / n) * S - 0.5), 1, 1)
+}
+/** A one-pixel ring in units. */
+function ring(g: G, cx: number, cy: number, r: number, c: string): void {
+  g.fillStyle = c
+  const n = Math.ceil(r * S * 8)
+  for (let i = 0; i < n; i++) g.fillRect(Math.round((cx + Math.cos((i / n) * Math.PI * 2) * r) * S - 0.5), Math.round((cy + Math.sin((i / n) * Math.PI * 2) * r) * S - 0.5), 1, 1)
 }
 
 function grass(g: G, x: number, y: number, tx: number, ty: number): void {
   rect(g, x, y, TILE, TILE, '#5b8a3c')
-  for (let j = 0; j < TILE; j++)
-    for (let i = 0; i < TILE; i++) {
-      const v = hash(tx * 16 + i, ty * 16 + j, 1)
-      if (v < 0.07) px(g, x + i, y + j, '#4a7530')
-      else if (v > 0.95) px(g, x + i, y + j, '#78a854')
+  const X = at(x), Y = at(y)
+  for (let j = 0; j < TP; j++)
+    for (let i = 0; i < TP; i++) {
+      const v = hash(tx * TP + i, ty * TP + j, 1)
+      if (v < 0.07) dot(g, X + i, Y + j, '#4a7530')
+      else if (v > 0.95) dot(g, X + i, Y + j, '#78a854')
     }
-  for (let k = 0; k < 3; k++) {
-    const i = Math.floor(hash(tx, ty, k + 4) * 14), j = Math.floor(hash(tx, ty, k + 9) * 13)
-    rect(g, x + i, y + j, 1, 2, '#3e6a28')
-    px(g, x + i + 1, y + j, '#86b860')
+  // tufts: a blade two pixels tall with a lit tip beside it
+  for (let k = 0; k < 5; k++) {
+    const i = Math.floor(hash(tx, ty, k + 4) * (TP - 3)), j = Math.floor(hash(tx, ty, k + 9) * (TP - 4))
+    g.fillStyle = '#3e6a28'
+    g.fillRect(X + i, Y + j, 1, 3)
+    dot(g, X + i + 1, Y + j, '#86b860')
   }
 }
 
 function path(g: G, x: number, y: number, tx: number, ty: number, map: GameMap): void {
   rect(g, x, y, TILE, TILE, '#b89a6a')
   dith(g, x, y, TILE, TILE, '#a4865a', 0.3)
-  for (let k = 0; k < 4; k++) px(g, x + Math.floor(hash(tx, ty, k) * 16), y + Math.floor(hash(tx, ty, k + 7) * 16), '#8a6e48')
-  for (let k = 0; k < 2; k++) px(g, x + Math.floor(hash(tx, ty, k + 20) * 16), y + Math.floor(hash(tx, ty, k + 27) * 16), '#d8c094')
+  // pebbles: a dark one with a lit edge, and loose grit
+  for (let k = 0; k < 3; k++) {
+    const X = at(x) + Math.floor(hash(tx, ty, k) * (TP - 2)), Y = at(y) + Math.floor(hash(tx, ty, k + 7) * (TP - 2))
+    g.fillStyle = '#8a6e48'; g.fillRect(X, Y, 2, 1); dot(g, X, Y - 1, '#d8c094')
+  }
+  for (let k = 0; k < 5; k++) dot(g, at(x) + Math.floor(hash(tx, ty, k + 20) * TP), at(y) + Math.floor(hash(tx, ty, k + 27) * TP), k % 2 ? '#d8c094' : '#8a6e48')
   // a grassy verge where the path meets grass
   const isPath = (dx: number, dy: number) => ['path', 'gate', 'housedoor', 'bridge', 'startline'].includes(tileAt(map, tx + dx, ty + dy)?.art ?? 'path')
   if (!isPath(-1, 0)) dith(g, x, y, 2, TILE, '#5b8a3c', 0.6)
@@ -188,7 +234,7 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       wood(g, x, y + 3, TILE, 9, '#7a5030', '#4a2e1a', '#9a6a40')
       rect(g, x + 1, y + 12, 2, 4, '#4a2e1a'); rect(g, x + 13, y + 12, 2, 4, '#4a2e1a')
       if (at(-1, 0) !== 'bench') { rect(g, x + 4, y, 4, 5, '#9ad0ff'); rect(g, x + 4, y + 2, 4, 3, '#5a5a66') }
-      else if (at(1, 0) !== 'bench') { g.strokeStyle = '#8a8a92'; g.lineWidth = 1; g.beginPath(); g.arc(x + 8, y + 5, 4, 0, Math.PI * 2); g.stroke() }
+      else if (at(1, 0) !== 'bench') ring(g, x + 8, y + 5, 4, '#8a8a92')
       else { rect(g, x + 3, y + 4, 9, 3, '#efe9dc'); rect(g, x + 4, y + 5, 6, 1, '#5a5a66') }
       return
     }
@@ -201,7 +247,7 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
     }
     case 'sacks': {
       straw(g, x, y, tx, ty)
-      g.fillStyle = '#b8a27a'; g.beginPath(); g.ellipse(x + 8, y + 10, 7, 4, 0, 0, Math.PI * 2); g.fill()
+      oval(g, x + 8, y + 10, 7, 4, '#b8a27a')
       dith(g, x + 2, y + 7, 12, 6, '#9a8460', 0.3)
       if (at(-1, 0) === 'sacks') { rect(g, x, y + 8, 6, 3, '#4a6a9a'); rect(g, x, y + 8, 6, 1, '#6a8aba') }
       return
@@ -282,10 +328,8 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
     case 'tree': {
       grass(g, x, y, tx, ty)
       dith(g, x + 1, y + 10, 14, 6, '#1e3a1a', 0.55)
-      g.fillStyle = '#2e5a24'
-      g.beginPath(); g.arc(x + 8, y + 7, 8, 0, Math.PI * 2); g.fill()
-      g.fillStyle = '#3e7a30'
-      g.beginPath(); g.arc(x + 6, y + 5, 5, 0, Math.PI * 2); g.fill()
+      oval(g, x + 8, y + 7, 8, 8, '#2e5a24')
+      oval(g, x + 6, y + 5, 5, 5, '#3e7a30')
       dith(g, x + 2, y + 1, 7, 5, '#5a9a44', 0.4)
       rect(g, x + 7, y + 13, 2, 3, '#5a3a24')
       return
@@ -311,8 +355,7 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
     case 'barndoor': {
       rect(g, x, y, TILE, TILE, '#3a2416')
       wood(g, x + 1, y + 1, 14, 15, '#5a3420', '#2a160c', '#7a4a2a')
-      g.strokeStyle = '#2a160c'; g.lineWidth = 1
-      g.beginPath(); g.moveTo(x + 2, y + 2); g.lineTo(x + 14, y + 14); g.stroke()
+      line(g, x + 2, y + 2, x + 14, y + 14, '#2a160c')
       if (at(-1, 0) === 'barndoor') rect(g, x, y + 7, 2, 2, '#8a8a92')
       return
     }
@@ -341,8 +384,8 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
     }
     case 'tub': {
       grass(g, x, y, tx, ty)
-      g.fillStyle = '#3a3d44'; g.beginPath(); g.ellipse(x + 8, y + 10, 8, 5, 0, 0, Math.PI * 2); g.fill()
-      g.fillStyle = '#5a5e68'; g.beginPath(); g.ellipse(x + 8, y + 8, 8, 5, 0, 0, Math.PI * 2); g.fill()
+      oval(g, x + 8, y + 10, 8, 5, '#3a3d44')
+      oval(g, x + 8, y + 8, 8, 5, '#5a5e68')
       rect(g, x + 1, y + 6, 14, 3, '#7a5434'); rect(g, x + 1, y + 6, 14, 1, '#9a7450')
       return
     }
@@ -350,8 +393,8 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       grass(g, x, y, tx, ty)
       for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) {
         const cx = x + 3 + i * 5 + (j % 2) * 2, cy = y + 12 - j * 4
-        g.fillStyle = '#7a5434'; g.beginPath(); g.arc(cx, cy, 2.4, 0, Math.PI * 2); g.fill()
-        px(g, cx, cy, '#c89a6a')
+        oval(g, cx, cy, 2.4, 2.4, '#7a5434')
+        oval(g, cx, cy, 1, 1, '#c89a6a')
       }
       return
     }
@@ -423,8 +466,8 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       grass(g, x, y, tx, ty)
       rect(g, x, y + 8, TILE, 7, '#8a6a4a'); rect(g, x, y + 8, TILE, 1, '#a88a6a')
       if (at(-1, 0) === 'cheese') {
-        g.fillStyle = '#e8c95a'; g.beginPath(); g.ellipse(x, y + 7, 9, 5, 0, 0, Math.PI * 2); g.fill()
-        g.fillStyle = '#f2dc80'; g.beginPath(); g.ellipse(x, y + 5, 9, 4, 0, 0, Math.PI * 2); g.fill()
+        oval(g, x, y + 7, 9, 5, '#e8c95a')
+        oval(g, x, y + 5, 9, 4, '#f2dc80')
       }
       return
     }
@@ -451,8 +494,8 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
 export function drawMap(map: GameMap): HTMLCanvasElement {
   const { w, h } = mapSize(map)
   const c = document.createElement('canvas')
-  c.width = w * TILE
-  c.height = h * TILE
+  c.width = w * TP
+  c.height = h * TP
   const g = c.getContext('2d')!
   g.imageSmoothingEnabled = false
   for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++) {
@@ -465,7 +508,7 @@ export function drawMap(map: GameMap): HTMLCanvasElement {
       const wide = tileAt(map, tx + 1, ty)?.art === 'bike'
       const x0 = wide ? tx * TILE - 2 : tx * TILE - 10
       dith(g, x0 + 4, ty * TILE + 13, 28, 3, '#0a140a', 0.5)
-      g.drawImage(bike(), x0, ty * TILE - 8)
+      g.drawImage(bike(), at(x0), at(ty * TILE - 8))
     }
   return c
 }
