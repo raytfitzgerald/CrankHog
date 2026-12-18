@@ -41,15 +41,15 @@ export const LANE: GameMap = {
     { x: 0, y: 26, to: { map: 'lowfield.green', x: 22, y: 8, dir: 'left' } },
   ],
   npcs: [
-    { id: 'tusker.bend', who: 'tusker', x: 11, y: 18, dir: 'left', when: ['c2', '!c2.lane'], talk: [{ script: 'c2.tusker.lane' }] },
+    { id: 'tusker.bend', who: 'tusker', x: 11, y: 18, dir: 'left', when: ['c2', '!c2.lane'], talk: [{ when: ['c2.tusker.asked'], script: 'c2.tusker.lane.again' }, { script: 'c2.tusker.lane' }] },
     { id: 'hester.top', who: 'hester', x: 8, y: 5, dir: 'down', when: ['c2', '!c2.lane'], talk: [{ script: 'c2.hester.top' }] },
     { id: 'barnaby.top', who: 'barnaby', x: 11, y: 5, dir: 'down', when: ['c2', '!c2.lane'], talk: [{ script: 'c2.barnaby.top' }] },
-    { id: 'badger', who: 'badger', x: 9, y: 13, dir: 'left', when: ['pip', '!c2-badger.won'], talk: [{ script: 'c2.badger' }] },
+    { id: 'badger', who: 'badger', x: 9, y: 13, dir: 'left', when: ['pip', '!c2-badger.won'], talk: [{ when: ['c2.badger.asked'], script: 'c2.badger.again' }, { script: 'c2.badger' }] },
     // at his loft in Chapter 2; on Fair day he's on the green (coyle.fair), and back after it (coyle.loft4)
     { id: 'coyle.loft', who: 'coyle', x: 16, y: 27, dir: 'up', when: ['c2', '!c3'], wander: 1, talk: [{ when: ['!c2.coyle.toll'], script: 'c2.coyle' }, { script: 'c2.coyle.again' }] },
     { id: 'coyle.loft4', who: 'coyle', x: 16, y: 27, dir: 'up', when: ['c3-fair.done', '!c4.lights'], wander: 1, talk: [{ script: 'c3.coyle.home' }] },
     // fishing off the bridge, as he does every morning
-    { id: 'jory', who: 'jory', x: 14, y: 23, dir: 'left', when: ['!c4.lights'], talk: [{ when: ['c3-fair.done'], script: 'c3.jory' }, { script: 'c2.jory' }] },
+    { id: 'jory', who: 'jory', x: 14, y: 23, dir: 'left', when: ['!c4.lights'], talk: [{ when: ['c3-fair.done'], script: 'c3.jory' }, { when: ['c2.jory.1'], script: 'c2.jory.2' }, { script: 'c2.jory' }] },
     { id: 'jory.after', who: 'jory', x: 14, y: 23, dir: 'left', when: ['c4.dawn'], talk: [{ script: 'c4.jory' }] },
   ],
   decor: [{ who: 'soot.roof', x: 17, y: 24, when: ['!c4.lights'] }],
@@ -95,10 +95,15 @@ export const CHAPTER2_ADDS: Readonly<Record<string, MapAdds>> = {
     npcs: [
       { id: 'collector', who: 'collector', x: 15, y: 15, dir: 'up', when: ['c2.lane', '!c2.collector'], talk: [{ script: 'c2.collector.again' }] },
       { id: 'marjoram.gate', who: 'marjoram', x: 15, y: 13, dir: 'down', when: ['c2.lane', '!c2.collector'], talk: [{ script: 'c2.collector.again' }] },
-      { id: 'hester.race', who: 'hester', x: 17, y: 12, dir: 'left', when: ['c2.collector', '!c2-hester.done'], talk: [{ script: 'c2.hester.race' }] },
+      { id: 'hester.race', who: 'hester', x: 17, y: 12, dir: 'left', when: ['c2.collector', '!c2-hester.done'], talk: [{ when: ['c2.hester.asked'], script: 'c2.hester.race.again' }, { script: 'c2.hester.race' }] },
       { id: 'hester.c2', who: 'hester', x: 18, y: 9, dir: 'left', when: ['c2-hester.done', '!c3'], wander: 2, talk: [{ when: ['c2.hester.let'], script: 'c2.hester.let.after' }, { when: ['c2.hester.beaten'], script: 'c2.hester.beaten.after' }, { script: 'c2.hester.after' }] },
       // kept for old saves' sake but never shown: Pip follows Loin from the night she joins (guide.ts)
       { id: 'pip.yard', who: 'pip', x: 19, y: 8, dir: 'left', when: ['pip', '!pip'], talk: [{ script: 'c2.pip' }] },
+    ],
+    // Hester's night: Pip on her hand, gone with the note, and back with Coyle's answer
+    decor: [
+      { who: 'pip', x: 18, y: 9, dx: 8, dy: -9, when: ['night', '!pip', '!c2.note.out'] },
+      { who: 'pip', x: 18, y: 9, dx: 8, dy: -9, when: ['night', '!pip', 'c2.note.back'] },
     ],
   },
 }
@@ -132,13 +137,18 @@ export const CHAPTER2_SCRIPTS: Readonly<Record<string, Script>> = {
     { say: 'tusker', text: 'You\u2019re halfway there, son.', mood: 1 },
     { say: 'tusker', text: 'And don\u2019t tell your fucking mother.', mood: 2 },
     { narrate: 'Marjoram is standing at the kitchen window. She can see the whole lane from there. Everyone knows she can see the whole lane from there.' },
+    { set: 'c2.tusker.asked' },
+    { run: 'c2.tusker.choice' },
+  ],
+  'c2.tusker.lane.again': [{ say: 'tusker', text: 'Look where you want to go. Brake before the bend. Be heavier. Ready, son?', mood: 1 }, { run: 'c2.tusker.choice' }],
+  'c2.tusker.choice': [
     { choice: ['Ride the lane (30 min of short descents, stay smooth)', 'Not yet'], then: [
       [{ say: 'tusker', text: 'Hester first. Then Barnaby. Then you. Then the hedge, probably.' }, { ride: 'c2.lane' }],
       [{ say: 'tusker', text: 'The bend\u2019s not going anywhere. Neither\u2019s my hip.' }],
     ] },
   ],
   'c2.lane.done': [
-    { narrate: 'Hester goes first and doesn\u2019t brake at all. Barnaby goes perfectly. Loin goes into the hedge.' },
+    { narrate: 'Hester goes first and doesn\u2019t brake at all. Barnaby goes perfectly. You go into the hedge.' },
     { if: ['c2.lane.steady'], then: [
       { say: 'tusker', text: 'Into the hedge. Every time. But smooth going in, and smooth coming out.', mood: 1 },
     ], else: [
@@ -148,6 +158,7 @@ export const CHAPTER2_SCRIPTS: Readonly<Record<string, Script>> = {
     { fade: 'out' },
     { narrate: 'That afternoon a rider in Family colours comes up the lane. A collector, with a ledger.' },
     { warp: { map: 'lowfield.yard', x: 13, y: 12, dir: 'right' } },
+    { camera: 'collector' },
     { fade: 'in' },
     { narrate: 'You see your mother meet him at the gate. You see her give him something.' },
     { say: 'collector', text: '...', mood: 1 },
@@ -159,6 +170,7 @@ export const CHAPTER2_SCRIPTS: Readonly<Record<string, Script>> = {
     { say: 'marjoram', text: 'Mind your own beans.', mood: 0 },
     { narrate: 'She goes back in.' },
     { leave: 'marjoram.gate' },
+    { camera: null },
     { set: 'c2.collector' },
     { choice: ['Follow him at a distance (20 min under 70 %, optional)', 'Leave it'], then: [
       [{ narrate: 'You give him a minute\u2019s start, and then you go.' }, { ride: 'c2.road' }],
@@ -210,13 +222,19 @@ export const CHAPTER2_SCRIPTS: Readonly<Record<string, Script>> = {
   ],
   'c2.barnaby.bench': [{ narrate: 'Barnaby is at his bench, adding to the list headed THINGS LOIN HAS BROKEN.' }, { say: 'barnaby', text: 'The hedge counts.' }],
   'c2.hester.beaten.after': [{ say: 'hester', text: 'My chain slipped. Everybody knows my chain slipped.', mood: 2 }, { say: 'hester', text: 'Five out of six. Say it. Say FIVE.', mood: 0 }],
-  'c2.jory': [{ say: 'jory', text: 'They\u2019re down there. I hear them.' }],
+  'c2.jory': [{ say: 'jory', text: 'They\u2019re down there. I hear them.' }, { set: 'c2.jory.1' }],
+  'c2.jory.2': [{ say: 'jory', text: 'Fish. Big ones. They go quiet when I put the line in. They know.', mood: 0 }, { unset: 'c2.jory.1' }],
   'c2.valley': [{ narrate: 'The valley road goes up toward Bramblecross, and the Family, and everything else. Not today.' }, { warp: { map: 'lowfield.lane', x: 13, y: 27, dir: 'up' } }],
   'c2.hester.race': [
-    { say: 'hester', text: 'Race me to the bridge. Six times. Fifteen seconds each. All out.', mood: 0 },
+    { say: 'hester', text: 'Race me to the bridge. Six times. Short and hard, every time.', mood: 0 },
     { say: 'loin', text: 'You always win.' },
     { say: 'hester', text: 'I know. That\u2019s why it\u2019s fun.', mood: 1 },
-    { choice: ['Race her (6 \u00d7 15 s all out)', 'Not now'], then: [
+    { set: 'c2.hester.asked' },
+    { run: 'c2.hester.choice' },
+  ],
+  'c2.hester.race.again': [{ say: 'hester', text: 'Race me. SIX TIMES. Or are you scared.', mood: 1 }, { run: 'c2.hester.choice' }],
+  'c2.hester.choice': [
+    { choice: ['Race her (six heats to the bridge, short and hard)', 'Not now'], then: [
       [{ fight: 'c2-hester', phase: 2 }],
       [{ say: 'hester', text: 'SLOW. AND. SCARED.', mood: 1 }],
     ] },
@@ -224,7 +242,8 @@ export const CHAPTER2_SCRIPTS: Readonly<Record<string, Script>> = {
   'c2-hester.after': [
     { if: ['c2-hester.won'], then: [
       { narrate: 'Five to her. The sixth is yours, if you want it. You can feel her legs going.' },
-      { choice: ['Take it', 'Let her have it'], then: [
+      // both are real answers: the cancel key picks neither
+      { choice: ['Take it', 'Let her have it'], cancel: null, then: [
         [{ set: 'c2.hester.beaten' }, { say: 'hester', text: 'That doesn\u2019t count. My chain slipped. It doesn\u2019t COUNT.', mood: 2 }, { narrate: 'She doesn\u2019t speak to you until supper. At supper she tells everyone her chain slipped.' }],
         [{ set: 'c2.hester.let' }, { narrate: 'You ease off a length from the line. She wins the sixth.' }, { say: 'hester', text: 'You let me win.', mood: 2 }, { say: 'loin', text: 'I didn\u2019t.' }, { say: 'hester', text: 'You LET me WIN.', mood: 2 }, { narrate: 'She is furious. She is furious all the way home. She holds your hand the last bit of the way, and is furious about that too.' }],
       ] },
@@ -241,14 +260,16 @@ export const CHAPTER2_SCRIPTS: Readonly<Record<string, Script>> = {
     { narrate: 'That night Hester teaches Pip to carry a note from the farm to the bridge loft.' },
     { say: 'hester', text: 'Pip. Coyle\u2019s. Go on.', mood: 0 },
     { say: 'pip', text: '...', mood: 2 },
+    { set: 'c2.note.out' },
     { narrate: 'The note says LOIN IS THE SLOW ONE. Pip goes like a thrown stone.' },
-    { narrate: 'Twenty minutes later she\u2019s back with Old Coyle\u2019s answer. It says I KNOW.' },
+    { set: 'c2.note.back' },
+    { narrate: 'Twenty minutes later she\u2019s back on Hester\u2019s hand with Old Coyle\u2019s answer. It says I KNOW.' },
     { say: 'hester', text: 'Take her on the lane tomorrow. She\u2019ll tell me if you go in the hedge.', mood: 1 },
     { set: 'pip' },
     { narrate: 'Pip rides with you now. She looks at you as if you\u2019re a map she\u2019s been given that she doesn\u2019t trust.' },
     { fade: 'out' },
     { unset: 'night' },
-    { warp: { map: 'lowfield.yard', x: 17, y: 10, dir: 'right' } },
+    { warp: { map: 'lowfield.yard', x: 22, y: 6, dir: 'down' } },
     { fade: 'in' },
     { narrate: 'Morning. Pip is waiting on the step when you come out, and she\u2019s been waiting a while.' },
   ],
@@ -261,7 +282,12 @@ export const CHAPTER2_SCRIPTS: Readonly<Record<string, Script>> = {
   'c2.badger': [
     { narrate: 'A badger is sitting in the middle of the lane, halfway down. It has been there since breakfast. It doesn\u2019t intend to move.' },
     { say: 'pip', text: '...', mood: 0 },
-    { narrate: 'Badgers dig in, and fancy spinning glances off them. Guarding just gives it time. Keep pushing, and if Pip has the Grit, one Cyclone.' },
+    { set: 'c2.badger.asked' },
+    { run: 'c2.badger.choice' },
+  ],
+  'c2.badger.again': [{ narrate: 'The badger. Still there. It looks at Pip as if it\u2019s been expecting her.' }, { run: 'c2.badger.choice' }],
+  'c2.badger.choice': [
+    { narrate: 'Badgers dig in, and spinning mostly glances off them. Guarding just gives it time. Push, and push, and once it\u2019s tired, one Cyclone still gets through.' },
     { choice: ['Send Pip in', 'Leave it for now'], then: [
       [{ fight: 'c2-badger', phase: 1 }],
       [{ narrate: 'The badger watches you go back up the lane. It has all day.' }],

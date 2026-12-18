@@ -57,11 +57,12 @@ const NIGHT: Script = [
     { fade: 'out' },
     { unset: 'night' },
     { set: 'c4.dawn' },
-    { warp: { map: 'lowfield.yard', x: 12, y: 9, dir: 'down' } },
-    { fade: 'in' },
+    // told over the dark, before the farm comes back
     { narrate: 'Old Coyle finds Loin in the morning.' },
     { narrate: 'Loin\u2019s got himself off the post somehow, ribs and all, and he\u2019s taken them down off the hooks, one at a time, all of them, which takes him most of the morning. He\u2019s sitting in the yard with them under a sheet from the line.' },
     { narrate: 'Coyle is sick in the hedge. Then he goes and gets a cart.' },
+    { warp: { map: 'lowfield.yard', x: 12, y: 9, dir: 'down' } },
+    { fade: 'in' },
     { narrate: 'Bracken lay across the barn door all night. They stepped over her. She hasn\u2019t let anyone near Barnaby\u2019s bench since.' },
     { narrate: 'Pip came back from the loft at first light and sat on the last hook in the barn, where Hester had been, and wouldn\u2019t come down. Then, when Loin went out to the yard, she wouldn\u2019t leave him.' },
     { narrate: 'The village buries them in the top field. Four graves, one with nobody in it. Loin doesn\u2019t speak at the funeral. He doesn\u2019t speak to anyone for a week.' },
@@ -72,9 +73,16 @@ export const CHAPTER4_ADDS: Readonly<Record<string, MapAdds>> = {
     things: [
       ...[1, 2].map((y) => ({ x: 1, y, talk: [
         { when: ['c3.packet', '!c4'], script: 'c4.warn' },
+        { when: ['c4.jumper.told', '!c4.jumper', ...ALIVE], script: 'c4.jumper' },
         { when: ALIVE, script: 'c4.bed' },
         { when: ['c4.dawn'], script: 'c4.bed.after' },
       ] })),
+      // the shortest night: everyone out in the yard
+      ...[10, 11].map((x) => ({ x, y: 1, talk: [{ when: ALIVE, script: 'c4.stove.night' }] })),
+      ...[8, 9].map((x) => ({ x, y: 9, talk: [{ when: ALIVE, script: 'c4.boots.night' }] })),
+      ...[1, 2].map((y) => ({ x: 17, y, talk: [{ when: ALIVE, script: 'c4.barnabybed.night' }] })),
+      ...[8, 9].map((y) => ({ x: 1, y, talk: [{ when: ALIVE, script: 'c4.hesterbed.night' }] })),
+      ...[4, 10, 15].map((x) => ({ x, y: 0, talk: [{ when: ALIVE, script: 'c4.window.night' }] })),
       // the morning after: the house as it was left
       ...[[10, 1], [11, 1]].map(([x, y]) => ({ x: x ?? 0, y: y ?? 0, talk: [{ when: ['c4.dawn'], script: 'c4.stove' }] })),
       ...[[7, 1], [8, 1]].map(([x, y]) => ({ x: x ?? 0, y: y ?? 0, talk: [{ when: ['c4.dawn'], script: 'c4.dresser' }] })),
@@ -90,8 +98,8 @@ export const CHAPTER4_ADDS: Readonly<Record<string, MapAdds>> = {
   'lowfield.yard': {
     hide: { bracken: ['!c4'] },
     npcs: [
-      { id: 'tusker.mid', who: 'tusker', x: 11, y: 8, dir: 'right', when: ALIVE, talk: [{ script: 'c4.tusker' }] },
-      { id: 'marjoram.mid', who: 'marjoram', x: 13, y: 7, dir: 'down', when: ALIVE, talk: [{ when: ['c4.m.1'], script: 'c4.marjoram.2' }, { script: 'c4.marjoram' }] },
+      { id: 'tusker.mid', who: 'tusker', x: 11, y: 8, dir: 'right', when: ALIVE, talk: [{ when: ['c4.tusker.asked'], script: 'c4.tusker.again' }, { script: 'c4.tusker' }] },
+      { id: 'marjoram.mid', who: 'marjoram', x: 13, y: 7, dir: 'down', when: ALIVE, talk: [{ when: ['c4.jumper', '!c4.m.jumper'], script: 'c4.marjoram.jumper' }, { when: ['c4.m.1'], script: 'c4.marjoram.2' }, { script: 'c4.marjoram' }] },
       { id: 'barnaby.mid', who: 'barnaby', x: 14, y: 9, dir: 'left', when: ALIVE, talk: [{ when: ['c4.b.1'], script: 'c4.barnaby.2' }, { script: 'c4.barnaby' }] },
       // asleep on Barnaby: drawn leaning on him (decor below), talked to where she lies
       { id: 'hester.mid', who: 'hester', x: 15, y: 9, dir: 'left', when: ['c4', '!c4'], talk: [{ script: 'c4.hester' }] },
@@ -105,7 +113,8 @@ export const CHAPTER4_ADDS: Readonly<Record<string, MapAdds>> = {
     ],
     decor: [
       { who: 'chair', x: 11, y: 8, dir: 'right', when: ALIVE, dy: -3 },
-      { who: 'lantern', x: 12, y: 8, when: ALIVE, block: true },
+      // on its post a row up, clear of whoever stands under it
+      { who: 'lantern', x: 12, y: 7, when: ALIVE, block: true },
       { who: 'hester', x: 15, y: 9, dir: 'left', dx: -7, when: ['c4', '!c4.lights'], block: true },
       { who: 'sheet', x: 18, y: 7, when: ['c4.dawn'] },
       { who: 'tubtipped', x: 3, y: 7, when: ['c4.dawn'] },
@@ -138,10 +147,24 @@ export const CHAPTER4_ADDS: Readonly<Record<string, MapAdds>> = {
 }
 
 export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
+  'c4.beans': [{ narrate: 'Unpicked. They\u2019ll go over.' }],
+  'c4.woodpile': [{ narrate: 'Tusker\u2019s crooked top row. You leave it.' }],
+  'c4.flowers': [{ narrate: 'The marigolds. She was wrong about the flies.' }],
+  'c4.barn.hay': [{ narrate: 'Barnaby\u2019s bales. Nobody else stacks them now.' }],
+  'c4.chalk': [{ narrate: 'The heights, the scores, FAIR. BARNABY. TWENTY. The rain hasn\u2019t got to it yet. You don\u2019t want it to, and you do.' }],
+  'c4.jumper': [
+    { narrate: 'Your jumper, the proper one, on the end of the bed. Marjoram knitted it two winters ago, too big, so you\u2019d grow into it.' },
+    { choice: ['Put it on', 'Leave it'], then: [
+      [{ set: 'c4.jumper' }, { narrate: 'You put it on. It still smells of the cupboard. It\u2019s still too big.' }],
+      [{ narrate: 'It\u2019s Midsummer. You\u2019re not cold.' }],
+    ] },
+  ],
+  'c4.marjoram.jumper': [{ say: 'marjoram', text: 'That\u2019s the one. Look at you. You\u2019ll grow into it.', mood: 1 }, { set: 'c4.m.jumper' }],
   'c4.warn': [
     { narrate: 'Before Chapter 4. This chapter shows the killing of Loin\u2019s family: torture, and butchery the way a farm would see it. It is the longest scene in the game, and it is not playable.' },
     { narrate: 'This is the shorter version. It keeps every death and every line, and holds the camera on Loin\u2019s face throughout. There\u2019s no skip.' },
-    { choice: ['Go on', 'Not yet'], then: [
+    // the cursor starts on Not yet, so a key held from the line before never walks into the night
+    { choice: ['Go on', 'Not yet'], start: 1, cancel: 1, then: [
       [{ set: 'c4.short' }, { fade: 'out' }, { chapter: 4, title: 'Midsummer' }, { set: 'c4' }, { unset: 'dusk' }, { set: 'night' }, { warp: { map: 'lowfield.yard', x: 12, y: 9, dir: 'up' } }, { fade: 'in' },
         { narrate: 'Midsummer night. The family sits up late in the yard, because it\u2019s the shortest night of the year and Tusker says it\u2019s bad luck to sleep through it.' },
         { narrate: 'Hester has fallen asleep anyway, on Barnaby. Pip is at the bridge loft. Loin is happy.' },
@@ -149,6 +172,11 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
       [{ narrate: 'Whenever you\u2019re ready.' }],
     ] },
   ],
+  'c4.stove.night': [{ narrate: 'Supper\u2019s pot, scraped clean. Hester scraped it, and then fell asleep.' }],
+  'c4.boots.night': [{ narrate: 'Nobody\u2019s boots. Everyone\u2019s out in the yard in theirs.' }],
+  'c4.barnabybed.night': [{ narrate: 'Nobody\u2019s in bed tonight. Barnaby\u2019s is made anyway.' }],
+  'c4.hesterbed.night': [{ narrate: 'Hester\u2019s bed, turned down for her. She\u2019ll be carried to it.' }],
+  'c4.window.night': [{ narrate: 'Out of the window: the lantern in the yard, and the four of them round it. The lane beyond, dark.' }],
   'c4.bed': [{ narrate: 'Not tonight. Nobody sleeps tonight.' }],
   'c4.bed.after': [{ narrate: 'You haven\u2019t slept in it. You sleep in the yard, where Coyle can find you.' }],
   'c4.stove': [{ narrate: 'Cold. Nobody has lit it since. The porridge pan is still on it.' }],
@@ -173,18 +201,28 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
     { unset: 'c4.b.1' },
   ],
   'c4.hester.2': [{ narrate: 'Hester turns over on Barnaby\u2019s arm and says, clearly, \u201cSLOW ONE\u201d, and goes on sleeping.' }, { unset: 'c4.h.1' }],
+  'c4.bike.ny.1': [{ narrate: 'The ninth day. Coyle\u2019s bread is on the step. You eat some of it, which is new.' }, { set: 'c4.ny.2' }],
+  'c4.bike.ny.2': [{ narrate: 'The tenth day. Pip sits on the handlebars and won\u2019t get off. She\u2019s ready. You\u2019re not. You\u2019re not going to be.' }],
   'c4.bike.night': [{ narrate: 'Your bike, leaning against the barn. The crate\u2019s on the back, strapped down, with the mouse asleep in it on top of something flat.' }],
   'c4.tusker': [
     { say: 'tusker', text: 'Shortest night of the year. Bad luck to sleep through it. Ask anyone.', mood: 1 },
     { say: 'tusker', text: 'Your mother slept through one in \u201909 and that was the year of the flood. I\u2019m not saying. I\u2019m just saying.', mood: 0 },
     { say: 'marjoram', text: 'Tusker.' },
-    { choice: ['Stay up a bit longer', 'Sit down with them'], then: [
+    { set: 'c4.tusker.asked' },
+    { run: 'c4.tusker.choice' },
+  ],
+  'c4.tusker.again': [
+    { if: ['c4.t.1'], then: [{ say: 'tusker', text: 'Back again. Sit down, you\u2019re making the place look untidy.', mood: 1 }, { unset: 'c4.t.1' }], else: [{ say: 'tusker', text: 'Still up? Good lad. Pull up some grass.', mood: 1 }, { set: 'c4.t.1' }] },
+    { run: 'c4.tusker.choice' },
+  ],
+  'c4.tusker.choice': [
+    { choice: ['Stay up a bit longer', 'Sit down with them'], cancel: 0, then: [
       [{ say: 'tusker', text: 'That\u2019s my boy.', mood: 1 }],
-      [{ narrate: 'You sit down in the grass with your back against his chair. He puts his hand on your head and leaves it there.' }, { narrate: 'Then the lights come up the lane.' }, { say: 'tusker', text: 'Marjoram. Take Hester in.', mood: 0 }, { narrate: 'Marjoram carries Hester into the house, still asleep, bolts the door behind her, and comes back out to stand by Tusker.' }, { set: 'c4.lights' }, { warp: { map: 'lowfield.yard', x: 12, y: 9, dir: 'down' } }, { narrate: 'Twelve riders, in black, in the Hogfather\u2019s iron masks. No colours, no banners, no hurry.' }, { narrate: 'Their leader gets off his bike in the yard and takes his gloves off one finger at a time.' }, { say: 'leader', text: 'The Family has come to collect.', mood: 0 }, { say: 'tusker', text: 'The fuck you have. That debt\u2019s paid. Get off my yard.', mood: 2 }, { say: 'leader', text: 'It is. Paid in full. I\u2019m not here for the debt.', mood: 0 }, { say: 'leader', text: 'I\u2019m here for the receipt.', mood: 2 }, { narrate: 'Nobody in the family says anything. Marjoram doesn\u2019t look at the bike leaning against the barn.' }, { narrate: 'They put the fire under the scalding tub first.' }, { narrate: 'That\u2019s how Loin knows.' }, ...NIGHT],
+      [{ narrate: 'You sit down in the grass with your back against his chair. He puts his hand on your head and leaves it there.' }, { narrate: 'Then the lights come up the lane.' }, { say: 'tusker', text: 'Marjoram. Take Hester in.', mood: 0 }, { narrate: 'Marjoram carries Hester into the house, still asleep, bolts the door behind her, and comes back out to stand by Tusker.' }, { set: 'c4.lights' }, { warp: { map: 'lowfield.yard', x: 12, y: 9, dir: 'down' } }, { camera: 'leader' }, { narrate: 'Twelve riders, in black, in the Hogfather\u2019s iron masks. No colours, no banners, no hurry.' }, { narrate: 'Their leader gets off his bike in the yard and takes his gloves off one finger at a time.' }, { say: 'leader', text: 'The Family has come to collect.', mood: 0 }, { say: 'tusker', text: 'The fuck you have. That debt\u2019s paid. Get off my yard.', mood: 2 }, { say: 'leader', text: 'It is. Paid in full. I\u2019m not here for the debt.', mood: 0 }, { say: 'leader', text: 'I\u2019m here for the receipt.', mood: 2 }, { narrate: 'Nobody in the family says anything. Marjoram doesn\u2019t look at the bike leaning against the barn.' }, { narrate: 'They put the fire under the scalding tub first.' }, { narrate: 'That\u2019s how Loin knows.' }, { camera: null }, ...NIGHT],
     ] },
   ],
-  'c4.marjoram': [{ say: 'marjoram', text: 'Go and put a jumper on. No, a proper one. Midsummer\u2019s still a night.', mood: 1 }, { set: 'c4.m.1' }],
-  'c4.barnaby': [{ narrate: 'Barnaby doesn\u2019t move. Hester is asleep on his arm and he\u2019d rather lose it.' }, { say: 'barnaby', text: 'Halden\u2019s in the spring.', mood: 1 }, { say: 'barnaby', text: 'You\u2019ll come and watch.' }, { set: 'c4.b.1' }],
+  'c4.marjoram': [{ say: 'marjoram', text: 'Go and put a jumper on. No, a proper one. It\u2019s on your bed. Midsummer\u2019s still a night.', mood: 1 }, { set: 'c4.m.1' }, { set: 'c4.jumper.told' }],
+  'c4.barnaby': [{ narrate: 'Barnaby doesn\u2019t move. Hester is asleep on his arm and he\u2019d rather lose it.' }, { say: 'barnaby', text: 'Halden\u2019s in the spring.', mood: 1 }, { say: 'barnaby', text: 'You\u2019ll come and watch.' }, { say: 'barnaby', text: 'Bracken\u2019s off after something in the top field. She\u2019ll be back when she\u2019s caught it, or it\u2019s caught her.' }, { set: 'c4.b.1' }],
   'c4.hester': [
     { if: ['c2.hester.beaten'], then: [{ narrate: 'Hester is asleep, with her mouth open, on Barnaby. She\u2019s muttering. It sounds like \u201cmy chain slipped\u201d.' }], else: [{ narrate: 'Hester is asleep, with her mouth open, on Barnaby. She\u2019s muttering. It sounds like \u201csix out of six\u201d.' }] },
     { set: 'c4.h.1' },
@@ -199,10 +237,10 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
   'c4.grave.2': [{ narrate: 'HESTER. There\u2019s a pigeon feather on it. There\u2019s a pigeon feather on it every morning.' }],
   'c4.grave.empty': [{ narrate: 'BARNABY. There\u2019s nobody in this one. The river kept him.' }],
   'c4.bike': [
-    { narrate: 'On the eighth day you wheel the bike away from the barn wall. Crate and all.' },
+    { if: ['c4.ny.1'], then: [{ narrate: 'You wheel the bike away from the barn wall again. Crate and all.' }], else: [{ narrate: 'On the eighth day you wheel the bike away from the barn wall. Crate and all.' }] },
     { choice: ['Ride the road out (as long as you want)', 'Not yet'], then: [
       [{ narrate: 'Down the lane, past the bend. Over the bridge, past the waystone, and up the valley road toward the Family. Pip goes with you.' }, { ride: 'c4.road' }],
-      [{ narrate: 'Not yet. Tomorrow. It\u2019s been tomorrow for a week.' }],
+      [{ narrate: 'Not yet. Tomorrow. It\u2019s been tomorrow for a week.' }, { if: ['c4.ny.2'], then: [{ run: 'c4.bike.ny.2' }], else: [{ if: ['c4.ny.1'], then: [{ run: 'c4.bike.ny.1' }] }] }, { set: 'c4.ny.1' }],
     ] },
   ],
   'c4.road.done': [
