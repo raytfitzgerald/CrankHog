@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
-import { Dialog } from "../../ui/Dialog";
-import { useReducedMotion } from "../../ui/use-reduced-motion";
-import { ART_H, ART_W, titleMotion } from "./title-motion";
-import title from "./title.jpg";
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import { Dialog } from '../../ui/Dialog'
+import { useReducedMotion } from '../../ui/use-reduced-motion'
+import { ART_H, ART_W, titleMotion } from './title-motion'
+import title from './title.jpg'
 
 /**
  * PokéHog: the title screen of the Hogfather's Debt campaign (Ray's own art), up while the game is built on the
@@ -11,18 +11,18 @@ import title from "./title.jpg";
  * Not in the iPhone app (the nav and the route leave it out).
  */
 export function PokeHogPage() {
-  const [open, setOpen] = useState(false);
-  const start = useRef<HTMLButtonElement>(null);
-  const art = useRef<HTMLDivElement>(null);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const war = useRef<HTMLSpanElement>(null);
-  const reduced = useReducedMotion();
-  const [shown, setShown] = useState(false);
+  const [open, setOpen] = useState(false)
+  const start = useRef<HTMLButtonElement>(null)
+  const art = useRef<HTMLDivElement>(null)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const war = useRef<HTMLSpanElement>(null)
+  const reduced = useReducedMotion()
+  const [shown, setShown] = useState(false)
   useEffect(() => {
-    const id = requestAnimationFrame(() => setShown(true));
-    return () => cancelAnimationFrame(id);
-  }, []);
-  useLiveTitle(art, canvas, war, reduced);
+    const id = requestAnimationFrame(() => setShown(true))
+    return () => cancelAnimationFrame(id)
+  }, [])
+  useLiveTitle(art, canvas, war, reduced)
   return (
     <div className="flex min-h-full flex-col items-center justify-center gap-6 bg-night px-4 pb-10 pt-14 text-board">
       <div className="relative w-full max-w-5xl overflow-hidden rounded-2xl border border-board/15 shadow-2xl">
@@ -34,11 +34,7 @@ export function PokeHogPage() {
             height={ART_H}
             className="block h-auto w-full"
           />
-          <canvas
-            ref={canvas}
-            className="pointer-events-none absolute inset-0 size-full"
-            aria-hidden
-          />
+          <canvas ref={canvas} className="pointer-events-none absolute inset-0 size-full" aria-hidden />
         </div>
         <button
           ref={start}
@@ -53,17 +49,16 @@ export function PokeHogPage() {
       <figure className="flex max-w-3xl flex-col items-center gap-3 text-center">
         <blockquote className="font-display text-3xl font-bold leading-tight sm:text-5xl">
           <span
-            className={`block text-board/85 transition-all duration-1000 motion-reduce:transition-none ${shown ? "translate-y-0 opacity-100" : "translate-y-2 opacity-0"}`}
+            className={`block text-board/85 transition-all duration-1000 motion-reduce:transition-none ${shown ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0'}`}
           >
             I would have lived in peace.
           </span>
           <span
             ref={war}
             style={{
-              textShadow:
-                "0 0 calc(var(--war, 0.5) * 28px) var(--color-sprinter)",
+              textShadow: '0 0 calc(var(--war, 0.5) * 28px) var(--color-sprinter)',
             }}
-            className={`block text-board transition-all delay-700 duration-1000 motion-reduce:transition-none ${shown ? "translate-y-0 opacity-100" : "translate-y-2 opacity-0"}`}
+            className={`block text-board transition-all delay-700 duration-1000 motion-reduce:transition-none ${shown ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0'}`}
           >
             But my enemies brought me war.
           </span>
@@ -75,18 +70,15 @@ export function PokeHogPage() {
         onOpenChange={setOpen}
         title="The Hogfather campaign"
         onCloseAutoFocus={(e) => {
-          e.preventDefault();
-          start.current?.focus();
+          e.preventDefault()
+          start.current?.focus()
         }}
       >
         <div className="flex flex-col items-center gap-5 py-4 text-center">
           <div className="eyebrow text-accent">Hogfather's Debt</div>
-          <div className="font-display text-4xl font-bold uppercase sm:text-5xl">
-            Coming soon
-          </div>
+          <div className="font-display text-4xl font-bold uppercase sm:text-5xl">Coming soon</div>
           <p className="max-w-sm text-sm text-ink-dim">
-            Sir Loin's story is being built now, ridden on your bike chapter by
-            chapter. It lands here when it's ready.
+            Sir Loin's story is being built now, ridden on your bike chapter by chapter. It lands here when it's ready.
           </p>
           <button
             type="button"
@@ -98,7 +90,7 @@ export function PokeHogPage() {
         </div>
       </Dialog>
     </div>
-  );
+  )
 }
 
 /** Runs the live picture: one frame loop at up to 30 a second, nothing drawn under Reduce Motion or with the window hidden. */
@@ -109,42 +101,39 @@ function useLiveTitle(
   reduced: boolean,
 ): void {
   useEffect(() => {
-    const c = canvas.current;
-    const pic = art.current;
-    const ctx = c?.getContext("2d");
+    const c = canvas.current
+    const pic = art.current
+    const ctx = c?.getContext('2d')
     if (!c || !ctx || reduced) {
-      ctx?.clearRect(0, 0, c?.width ?? 0, c?.height ?? 0);
-      return;
+      ctx?.clearRect(0, 0, c?.width ?? 0, c?.height ?? 0)
+      return
     }
-    const motion = titleMotion();
-    let raf = 0;
-    let last = performance.now();
-    let start = last;
+    const motion = titleMotion()
+    let raf = 0
+    let last = performance.now()
+    let start = last
     const tick = (now: number): void => {
-      raf = requestAnimationFrame(tick);
-      const dt = now - last;
-      if (dt < 1000 / 31) return;
-      last = now;
-      if (dt > 500) start += dt; // back from a hidden window: carry on where it was
-      const box = c.getBoundingClientRect();
-      const px = Math.max(1, Math.round(box.width * devicePixelRatio));
+      raf = requestAnimationFrame(tick)
+      const dt = now - last
+      if (dt < 1000 / 31) return
+      last = now
+      if (dt > 500) start += dt // back from a hidden window: carry on where it was
+      const box = c.getBoundingClientRect()
+      const px = Math.max(1, Math.round(box.width * devicePixelRatio))
       if (c.width !== px) {
-        c.width = px;
-        c.height = Math.round((px * ART_H) / ART_W);
+        c.width = px
+        c.height = Math.round((px * ART_H) / ART_W)
       }
-      ctx.setTransform(c.width / ART_W, 0, 0, c.height / ART_H, 0, 0);
-      const drift = motion.frame(ctx, now - start, Math.min(dt, 100));
+      ctx.setTransform(c.width / ART_W, 0, 0, c.height / ART_H, 0, 0)
+      const drift = motion.frame(ctx, now - start, Math.min(dt, 100))
       if (pic)
-        pic.style.transform = `translate(${(drift.x / ART_W) * 100}%, ${(drift.y / ART_H) * 100}%) scale(${drift.scale})`;
-      war.current?.style.setProperty(
-        "--war",
-        String(0.45 + 0.35 * Math.sin((now - start) / 1400)),
-      );
-    };
-    raf = requestAnimationFrame(tick);
+        pic.style.transform = `translate(${(drift.x / ART_W) * 100}%, ${(drift.y / ART_H) * 100}%) scale(${drift.scale})`
+      war.current?.style.setProperty('--war', String(0.45 + 0.35 * Math.sin((now - start) / 1400)))
+    }
+    raf = requestAnimationFrame(tick)
     return () => {
-      cancelAnimationFrame(raf);
-      if (pic) pic.style.transform = "";
-    };
-  }, [art, canvas, war, reduced]);
+      cancelAnimationFrame(raf)
+      if (pic) pic.style.transform = ''
+    }
+  }, [art, canvas, war, reduced])
 }
