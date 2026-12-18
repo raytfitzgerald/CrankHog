@@ -6,7 +6,7 @@
 import type { SpriteDir } from './cast'
 import { S } from './grid'
 
-export const PROPS = new Set(['badger', 'grave', 'cheese', 'chair', 'lantern', 'bunting', 'startline', 'sheet', 'tubtipped', 'haybike', 'soot.roof', 'book'])
+export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'lantern', 'bunting', 'startline', 'sheet', 'tubtipped', 'haybike', 'soot.roof', 'book'])
 
 const NIGHT = '#111d36'
 
@@ -63,6 +63,8 @@ function badger(dir: SpriteDir, frame: number, u: number): HTMLCanvasElement {
     fur(5, 18, 16, 8); r(7, 17, 11, 1, '#a4a4ac'); r(20, 20, 3, 2, '#7a7a84')
     r(0, 19, 7, 6, '#f0eee8'); r(0, 21, 7, 2, '#1e1e24'); r(1, 24, 3, 1, '#1e1e24')
     r(0, 23, 1, 1, '#1e1e24'); r(3, 21, 1, 1, '#f0eee8'); r(5, 18, 2, 2, '#1e1e24')
+    // a pink-grey nose at the tip, and the belly darker than the back
+    r(0, 22, 1, 1, '#c89090'); r(8, 24, 10, 2, '#3a3a42')
   } else {
     // from the front or behind: the stripe down the middle of the head, ears either side
     const back = dir === 2
@@ -74,7 +76,11 @@ function badger(dir: SpriteDir, frame: number, u: number): HTMLCanvasElement {
       r(11, 21, 2, 2, '#1e1e24')
       r(6, 13, 2, 2, '#1e1e24'); r(16, 13, 2, 2, '#1e1e24')
       r(9, 18, 1, 1, '#f0eee8'); r(14, 18, 1, 1, '#f0eee8')
-    } else { r(10, 14, 4, 4, '#f0eee8'); r(6, 14, 2, 2, '#1e1e24'); r(16, 14, 2, 2, '#1e1e24') }
+    } else {
+      // from behind: the white stripe running back over the head, a stubby tail, the haunches darker
+      r(10, 13, 4, 6, '#f0eee8'); r(6, 14, 2, 2, '#1e1e24'); r(16, 14, 2, 2, '#1e1e24')
+      r(4, 22, 4, 4, '#4a4a52'); r(16, 22, 4, 4, '#4a4a52'); r(11, 25, 2, 2, '#a4a4ac')
+    }
   }
   outline(c)
   return c
@@ -142,6 +148,11 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       r(3, 15, 18, 7, '#d8b84a'); r(3, 15, 18, 2, '#f2dc80'); r(3, 18, 18, 1, '#a88a3a')
       r(18, 11, 2, 5, '#5a3a20'); r(16, 11, 6, 1, '#5a3a20')
       break
+    case 'post':
+      // the post holding up the middle of the barn: a squared trunk, dark with handling at shoulder height
+      r(9, 0, 6, 28, '#6a4a2e'); r(9, 0, 2, 28, '#8a6440'); r(13, 0, 2, 28, '#4a321e')
+      r(9, 12, 6, 4, '#4a321e'); r(7, 26, 10, 2, '#4a321e')
+      break
     case 'soot.roof':
       // Soot, the loft cat, on the ridge of the loft roof
       r(8, 20, 9, 5, '#1e1e24'); r(15, 17, 5, 5, '#1e1e24'); r(15, 16, 1, 2, '#1e1e24'); r(19, 16, 1, 2, '#1e1e24')
@@ -152,11 +163,13 @@ function dressing(id: string, u: number): HTMLCanvasElement {
   return c
 }
 
-function grave(u: number): HTMLCanvasElement {
+function grave(u: number, empty = false): HTMLCanvasElement {
   const [c, , r] = canvas(24, 30, u)
-  // the turned earth, then a plain board at the head
-  r(4, 18, 16, 10, '#6a4a30'); r(4, 18, 16, 2, '#7e5a3a'); r(5, 26, 14, 2, '#54382a')
-  for (let i = 0; i < 6; i++) r(6 + ((i * 5) % 12), 20 + ((i * 3) % 6), 1, 1, '#8a6a48')
+  // the turned earth, then a plain board at the head; the empty one is only grass with the board in it
+  if (!empty) {
+    r(4, 18, 16, 10, '#6a4a30'); r(4, 18, 16, 2, '#7e5a3a'); r(5, 26, 14, 2, '#54382a')
+    for (let i = 0; i < 6; i++) r(6 + ((i * 5) % 12), 20 + ((i * 3) % 6), 1, 1, '#8a6a48')
+  } else r(9, 19, 6, 2, '#54382a')
   r(10, 6, 4, 14, '#9a8a70'); r(6, 9, 12, 3, '#9a8a70'); r(10, 6, 1, 14, '#b4a488'); r(6, 9, 12, 1, '#b4a488')
   outline(c)
   return c
@@ -169,7 +182,7 @@ export function prop(id: string, dir: SpriteDir, frame: number, u = S): HTMLCanv
   const key = `${id}.${dir}.${frame}.${u}`
   let c = cache.get(key)
   if (!c) {
-    c = id === 'grave' ? grave(u) : id === 'badger' ? badger(dir, frame, u) : dressing(id, u)
+    c = id === 'grave' ? grave(u) : id === 'grave.empty' ? grave(u, true) : id === 'badger' ? badger(dir, frame, u) : dressing(id, u)
     cache.set(key, c)
   }
   return c
@@ -180,7 +193,7 @@ export function propPortrait(id: string, size: number): HTMLCanvasElement {
   const key = `${id}.portrait.${size}`
   let c = cache.get(key)
   if (!c) {
-    const dir = id === 'grave' ? 0 : 1
+    const dir = id.startsWith('grave') ? 0 : 1
     // where the drawing sits in its 24 x 30 cell, in units, read off a one-to-one drawing
     const one = prop(id, dir, 0, 1)
     const d = one.getContext('2d')!.getImageData(0, 0, one.width, one.height).data

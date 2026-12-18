@@ -88,6 +88,8 @@ for(const [id,name,place,role,line,o] of NPCS){C[id]=Object.assign({name,role:`$
 C.tibb=Object.assign({},C.tam,{name:'Tibb',shirt:'#d8a04a',shirt2:'#b07e30'});MOODS.tibb=MOODS.tam
 // the collector after the gate, bareheaded: he left with his hat in his hand
 C['collector.bare']=Object.assign({},C.collector,{hat:null});MOODS['collector.bare']=MOODS.collector
+// Loin from midsummer in the jumper Marjoram knitted him, too big, in undyed wool (a colour change only)
+C['loin.jumper']=Object.assign({},C.loin,{shirt:'#c8b896',shirt2:'#a08e6c'});MOODS['loin.jumper']=MOODS.loin
 /* Loin through the story: bigger and more jacked every act (Ray, 17 Dec) */
 const L0=C.loin;
 const STAGES=[
@@ -235,7 +237,8 @@ function animal(id,dir,fr){const [c,g]=cv(24,30);const K=kit(g);const {r,e,d,t,p
   else{e(dir===1?9:12,16-hop,3.5,3.4,'#9aa2b0');e(dir===1?10:12,19-hop,3,1.6,'#5aa88a');d(dir===1?10:12,19-hop,3,1.2,'#9a6ab0',.5);
    if(dir===1){r(5,16-hop,2,1,'#e8c0a0');if(!blink){p(8,15-hop,'#e88a2a');p(8,14-hop,NIGHT)}}else{r(11,17-hop,2,1,'#e8c0a0');if(!blink){p(10,15-hop,'#e88a2a');p(14,15-hop,'#e88a2a')}}
    r(dir===1?14:7,20-hop,3,4,'#6a7280');r(dir===1?14:15,20-hop,dir===1?3:2,4,'#6a7280');r(7,23-hop,10,1,'#4a5260')}
-  r(10,26,1,2,'#e88a8a');r(13,26,1,2,'#e88a8a');outline(c);return c}
+  /* the feet go up with her on a hop, so she never floats off them */
+  r(10,26-hop,1,2,'#e88a8a');r(13,26-hop,1,2,'#e88a8a');outline(c);return c}
  if(id==='hens'){const pk=fr%2;for(const [hx,hy,c1] of [[6,20,'#c8783a'],[15,24,'#efe9dc'],[9,27,'#8a5a2a']]){e(hx+2,hy+1,3,2.2,c1);e(hx+(dir===1?0:3),hy-1-(dir===2?0:pk),1.6,1.6,c1);p(hx+(dir===1?0:3),hy-3-(dir===2?0:pk),'#d82a2a');if(dir!==2)p(hx+(dir===1?-1:4),hy-1-pk,'#e8a82a');r(hx+1,hy+3,1,1.5,'#e8a82a');r(hx+3,hy+3,1,1.5,'#e8a82a')}outline(c);return c}
  if(id==='nettle'){const B2='#e8e2d2',S2='#c8bfa8';if(dir===1){r(7+st,23,1.6,5,S2);r(16-st,23,1.6,5,S2);r(9-st,23,1.6,5,B2);r(14+st,23,1.6,5,B2);K.s(13,20+bob*.5,6.5,3.6,B2,S2,null,.3);e(6,16+bob*.5,3,2.6,B2);r(3,17+bob*.5,2,1.6,B2);r(4,19+bob*.5,1,2.5,'#c8bfa8');t([[6,13],[8,9],[8,14]],'#8a7a5a');if(!blink)p(5,15+bob*.5,'#8a6a2a');r(19,18,2,1.4,B2)}
   else{r(9,23-(st>0?1:0),1.6,5,B2);r(13.4,23-(st<0?1:0),1.6,5,B2);K.s(12,20+bob*.5,5,5,B2,S2,null,.3);if(dir!==2){e(12,14+bob*.5,3.4,3.6,B2);t([[9,12],[8,7],[11,11]],'#8a7a5a');t([[13,11],[16,7],[15,12]],'#8a7a5a');r(11.5,17+bob*.5,1,3,S2);if(!blink){p(10,13+bob*.5,'#8a6a2a');p(14,13+bob*.5,'#8a6a2a')}}else r(11.5,25,1,2,S2)}outline(c);return c}
@@ -259,7 +262,9 @@ function animal(id,dir,fr){const [c,g]=cv(24,30);const K=kit(g);const {r,e,d,t,p
    r(8,24-(st>0?1:0),2,4,body);r(14,24-(st<0?1:0),2,4,body);
    K.s(12,20+bob*.5,6,6,body,sh2,null,.3);if(!up&&dog)e(12,22,2,3,belly);
    if(!dog){for(let y=14;y<24;y+=2)r(11,y+bob*.5,2,1,'#2a1e16')}
-   if(up){if(dog){r(11,26,2,3,body);r(11,28,2,1,'#efe9dc')}else r(12,26,1,2,'#2a1e16')}
+   /* from behind: the back of the head and the ears, Bracken's white collar and blaze, so she reads as a dog and not a ball */
+   if(up){e(12,14+bob*.5,4.5,4,body);t([[7.5,13],[8,8.5],[10.5,11.5]],body);t([[13.5,11.5],[16,8.5],[16.5,13]],body);
+    if(dog){r(8,17+bob*.5,8,1.6,'#efe9dc');r(11.5,11+bob*.5,1,4,'#efe9dc');r(11,26,2,3,body);r(11,28,2,1,'#efe9dc')}else r(12,26,1,2,'#2a1e16')}
    else{e(12,14+bob*.5,5,4.5,body);if(dog)r(11.5,12,1,5,'#efe9dc');e(12,17+bob*.5,2.6,1.8,dog?'#2a2a32':'#7a6454');
     t([[7,13],[7,8],[10,11]],body);t([[14,11],[17,8],[17,13]],body);
     if(!blink){p(10,13+bob*.5,dog?'#3a2a1a':'#ff5a3a');p(14,13+bob*.5,dog?'#3a2a1a':'#ff5a3a');if(dog){p(10,12,'#fff');p(14,12,'#fff')}}
