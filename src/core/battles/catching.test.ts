@@ -1,0 +1,161 @@
+import { describe, expect, it } from 'vitest'
+import { activePet, canUse } from './bout'
+import { BANKABLE } from './bank'
+import {
+  EMPTY_PEN, ENCOUNTER_FROM_KM, MAX_OPEN, encounterChance, encounterFor, fightWith, isOpen, keepCaught, letGo, mergePens, nextLook,
+  penAfterRide, pickStarter, possibleKinds, readPen, replayWild, takeWildTurn, type Encounter, type Pen, type RideForCatching,
+} from './catching'
+import { moveById } from './moves'
+import { PET_KINDS } from './pets'
+import { effectiveness } from './types'
+import { levelForXp } from './xp'
+
+const ride = (id: string, km = 30, real = true): RideForCatching => ({ id, km, endedAt: 1_000_000, real })
+const ALL = 200_000
+const team = [{ id: 'pet.crab', level: 20 }, { id: 'pet.ufo', level: 20 }, { id: 'pet.dog', level: 20 }]
+
+/** Play the fight sensibly: the hardest hit with a charge, else rest or Push on. */
+function fight(e0: Encounter, charges: number, now = 0): { e: Encounter; lost: boolean } {
+  const bank: Record<string, number> = Object.fromEntries(BANKABLE.map((id) => [id, charges]))
+  let e = fightWith(e0, team)
+  for (let i = 0; i < 80; i++) {
+    const b = replayWild(e)!.bout
+    let best: string | null = null
+    let score = 0
+    for (const id of activePet(b.a).moves) {
+      const m = moveById(id)!
+      if (!canUse(b.a, id) || m.power <= 0 || m.free || !((bank[id] ?? 0) > 0)) continue
+      const s = m.power * effectiveness(m.type, activePet(b.b).type)
+      if (s > score) [score, best] = [s, id]
+    }
+    const r = takeWildTurn(e, best ? { kind: 'move', moveId: best } : b.a.grit < 4 ? { kind: 'rest' } : { kind: 'move', moveId: 'push-on' }, bank, now)
+    expect(r.problem).toBeNull()
+    if (best) bank[best]!--
+    e = r.encounter
+    if (r.lost) return { e, lost: true }
+    if (e.state === 'won') return { e, lost: false }
+  }
+  return { e, lost: true }
+}
+
+const firstMet = (from = 0): Encounter => {
+  for (let i = from; i < from + 200; i++) {
+    const e = encounterFor(ride(`ride-${i}`), ALL, new Set(), team)
+    if (e) return e
+  }
+  throw new Error('no encounter in 200 rides')
+}
+
+describe('who turns up', () => {
+  it('needs a real ride past 10 km and a possible pet', () => {
+    expect(encounterFor(ride('a', ENCOUNTER_FROM_KM - 0.1), ALL, new Set(), team)).toBeNull()
+    expect(encounterFor(ride('a', 50, false), ALL, new Set(), team)).toBeNull()
+    expect(encounterFor(ride('a', 50), 0, new Set(), team)).toBeNull()
+    expect(possibleKinds(600).map((k) => k.id)).toEqual(['pet.pigeon'])
+  })
+
+  it('is the same on every device, out past 10 km, and gone a day after the ride', () => {
+    const e = firstMet()
+    expect(encounterFor(ride(e.rideId), ALL, new Set(), team)).toEqual(e)
+    expect(e.atKm).toBeGreaterThanOrEqual(ENCOUNTER_FROM_KM)
+    expect(e.atKm).toBeLessThanOrEqual(30)
+    expect(isOpen(e, e.endsAt - 1)).toBe(true)
+    expect(isOpen(e, e.endsAt)).toBe(false)
+    expect(e.endsAt).toBe(1_000_000 + 24 * 3600_000)
+  })
+
+  it('comes more often the more possible pets are still to catch', () => {
+    const all = possibleKinds(ALL)
+    expect(encounterChance(all, new Set())).toBe(0.9)
+    expect(encounterChance(all, new Set(all.map((k) => k.id)))).toBe(0.25)
+    let met = 0
+    for (let i = 0; i < 400; i++) if (encounterFor(ride(`n${i}`), 600, new Set(['pet.pigeon']), team)) met++
+    expect(met / 400).toBeGreaterThan(0.18)
+    expect(met / 400).toBeLessThan(0.32)
+  })
+
+  it('looks at a ride once and keeps at most three waiting', () => {
+    let pen: Pen = EMPTY_PEN
+    let met = 0
+    for (let i = 0; i < 40; i++) {
+      const r = penAfterRide(pen, ride(`p${i}`), ALL, team, 0)
+      pen = r.pen
+      if (r.met) met++
+      expect(penAfterRide(pen, ride(`p${i}`), ALL, team, 0).pen).toBe(pen)
+    }
+    expect(met).toBe(MAX_OPEN)
+    expect(pen.rides).toHaveLength(40)
+  })
+})
+
+describe('the fight and the catch', () => {
+  it('is won with banked moves, and kept with a level for the Legs left', () => {
+    const e = firstMet()
+    const { e: won, lost } = fight(e, 1)
+    expect(lost).toBe(false)
+    expect(won.state).toBe('won')
+    expect(replayWild(won)!.bout.winner).toBe('a')
+    expect(takeWildTurn(won, { kind: 'rest' }, {}, 0).problem).toMatch(/Hog ball/)
+    const pen: Pen = { ...EMPTY_PEN, encounters: [won] }
+    expect(keepCaught(pen, won.rideId, won.endsAt).problem).toMatch(/wandered/)
+    const kept = keepCaught(pen, won.rideId, 0, '  Biscuit ')
+    expect(kept.problem).toBeNull()
+    expect(kept.caught).toMatchObject({ kind: e.kind, name: 'Biscuit', look: 'plain' })
+    const level = levelForXp(kept.caught!.xp)
+    expect(level).toBeGreaterThanOrEqual(1)
+    expect(level).toBeLessThanOrEqual(6)
+    expect(keepCaught(kept.pen, won.rideId, 0).problem).toBe('Already in your pen.')
+  })
+
+  it("can't be won on Push on alone; a loss leaves it open to try again", () => {
+    const { e, lost } = fight(firstMet(), 0)
+    expect(lost).toBe(true)
+    expect(e.state).toBe('open')
+    expect(e.turns).toEqual([])
+  })
+
+  it('is a fair fight for any kind, whatever level the team is at', () => {
+    for (const kind of PET_KINDS) {
+      const e: Encounter = { rideId: 'x', kind: kind.id, level: 24, atKm: 12, endsAt: 1e15, turns: [], team: [], state: 'open' }
+      const won = fight(e, 1)
+      const wild = replayWild(fightWith(e, team))!.bout.b.pets[0]!
+      const mine = replayWild(fightWith(e, team))!.bout.a.pets
+      expect(wild.legs).toBeGreaterThan(mine[0]!.legs)
+      expect(won.e.turns.length || won.lost).toBeTruthy()
+    }
+  })
+})
+
+describe('the pen', () => {
+  it('tells duplicates apart by look and gives one starter', () => {
+    const one = pickStarter(EMPTY_PEN, 'pet.dog', 5)
+    expect(one.problem).toBeNull()
+    expect(pickStarter(one.pen, 'pet.crab', 5).problem).toMatch(/starter/)
+    expect(pickStarter(EMPTY_PEN, 'pet.elder', 5).problem).toBeTruthy()
+    expect(levelForXp(one.pen.pets[0]!.xp)).toBe(5)
+    expect(nextLook(one.pen.pets, 'pet.dog')).toBe('collar')
+    expect(nextLook(one.pen.pets, 'pet.crab')).toBe('plain')
+  })
+
+  it('reads back what it kept and drops what it cannot read', () => {
+    const e = firstMet()
+    const pen: Pen = { pets: pickStarter(EMPTY_PEN, 'pet.crab', 1).pen.pets, encounters: [fightWith(e, team)], rides: ['a'] }
+    expect(readPen(JSON.parse(JSON.stringify(pen)))).toEqual(pen)
+    expect(readPen({ pets: [{ uid: 1 }], encounters: [null], rides: [3, 'b'] })).toEqual({ pets: [], encounters: [], rides: ['b'] })
+    expect(readPen('nope')).toBe(EMPTY_PEN)
+  })
+
+  it('merges two devices: every pet, the furthest state of each encounter', () => {
+    const e = firstMet()
+    const won = fight(e, 1).e
+    const a: Pen = { pets: [], encounters: [won], rides: ['r1'] }
+    const kept = keepCaught(a, won.rideId, 0).pen
+    const b: Pen = { pets: pickStarter(EMPTY_PEN, 'pet.pigeon', 0).pen.pets, encounters: [e], rides: ['r2'] }
+    const m = mergePens(b, kept)
+    expect(m.pets.map((p) => p.uid).sort()).toEqual([won.rideId, 'starter'].sort())
+    expect(m.encounters).toHaveLength(1)
+    expect(m.encounters[0]!.state).toBe('caught')
+    expect(m.rides).toEqual(['r2', 'r1'])
+    expect(mergePens(letGo(b, e.rideId), b).encounters[0]!.state).toBe('gone')
+  })
+})
