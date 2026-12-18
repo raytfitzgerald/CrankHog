@@ -90,6 +90,21 @@ function wall(g: G, x: number, y: number, tx: number, _ty: number, window: boole
   }
 }
 
+function straw(g: G, x: number, y: number, tx: number, ty: number): void {
+  rect(g, x, y, TILE, TILE, '#a88a52')
+  dith(g, x, y, TILE, TILE, '#967846', 0.28)
+  for (let k = 0; k < 7; k++) {
+    const i = Math.floor(hash(tx, ty, k) * 14), j = Math.floor(hash(tx, ty, k + 11) * 15)
+    rect(g, x + i, y + j, 3, 1, hash(tx, ty, k + 30) > 0.5 ? '#d8bc78' : '#7a5e34')
+  }
+}
+
+function plank(g: G, x: number, y: number, map: GameMap, tx: number, ty: number): void {
+  rect(g, x, y, TILE, TILE, '#6a4024')
+  for (let i = 0; i < TILE; i += 4) { rect(g, x + i, y, 1, TILE, '#4a2a16'); dith(g, x + i + 1, y, 3, TILE, '#7a4c2c', 0.2) }
+  if (tileAt(map, tx, ty + 1)?.walk) { rect(g, x, y + 13, TILE, 3, '#3a2010'); rect(g, x, y + 13, TILE, 1, '#8a5a34') }
+}
+
 function wood(g: G, x: number, y: number, w: number, h: number, base: string, dark: string, light: string): void {
   rect(g, x, y, w, h, base)
   rect(g, x, y, w, 1, light)
@@ -117,6 +132,80 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       return
     }
     case 'floor': return floor(g, x, y, tx, ty)
+    case 'straw': return straw(g, x, y, tx, ty)
+    case 'plank': return plank(g, x, y, map, tx, ty)
+    case 'hooks': {
+      plank(g, x, y, map, tx, ty)
+      rect(g, x, y + 1, TILE, 2, '#3a2010')
+      for (const i of [4, 11]) {
+        rect(g, x + i, y + 3, 1, 5, '#8a8a92')
+        rect(g, x + i - 1, y + 8, 1, 2, '#b8bcc8'); rect(g, x + i - 1, y + 10, 3, 1, '#b8bcc8'); px(g, x + i + 1, y + 9, '#b8bcc8')
+      }
+      return
+    }
+    case 'hay': {
+      straw(g, x, y, tx, ty)
+      rect(g, x, y + 1, TILE, 15, '#c8a24a')
+      dith(g, x, y + 1, TILE, 15, '#a8842e', 0.35)
+      for (let k = 0; k < 6; k++) rect(g, x + Math.floor(hash(tx, ty, k) * 14), y + 2 + Math.floor(hash(tx, ty, k + 5) * 12), 2, 1, '#ecd27a')
+      rect(g, x, y + 8, TILE, 1, '#7a5a24')
+      if (at(0, 1) !== 'hay') { rect(g, x, y + 14, TILE, 2, '#7a5a24'); dith(g, x, y + 15, TILE, 1, '#000000', 0.4) }
+      if (at(0, -1) !== 'hay') rect(g, x, y + 1, TILE, 1, '#ecd27a')
+      return
+    }
+    case 'ladder': {
+      straw(g, x, y, tx, ty)
+      rect(g, x + 3, y, 2, TILE, '#8a5a30'); rect(g, x + 11, y, 2, TILE, '#8a5a30')
+      for (let j = 2; j < TILE; j += 4) rect(g, x + 3, y + j, 10, 1, '#a8743e')
+      dith(g, x + 3, y, 10, 3, '#000000', 0.5)
+      return
+    }
+    case 'block': {
+      straw(g, x, y, tx, ty)
+      const l = at(-1, 0) !== 'block', r = at(1, 0) !== 'block'
+      rect(g, x + (l ? 2 : 0), y + 4, TILE - (l ? 2 : 0) - (r ? 2 : 0), 9, '#c8b48e')
+      rect(g, x + (l ? 2 : 0), y + 4, TILE - (l ? 2 : 0) - (r ? 2 : 0), 1, '#e8dcbe')
+      dith(g, x + (l ? 2 : 0), y + 5, TILE - (l ? 2 : 0) - (r ? 2 : 0), 3, '#b09c76', 0.25)
+      rect(g, x + (l ? 2 : 0), y + 13, TILE - (l ? 2 : 0) - (r ? 2 : 0), 2, '#6a5034')
+      if (l) rect(g, x + 3, y + 13, 2, 3, '#4a3420')
+      if (r) rect(g, x + 11, y + 13, 2, 3, '#4a3420')
+      return
+    }
+    case 'bench': {
+      straw(g, x, y, tx, ty)
+      wood(g, x, y + 3, TILE, 9, '#7a5030', '#4a2e1a', '#9a6a40')
+      rect(g, x + 1, y + 12, 2, 4, '#4a2e1a'); rect(g, x + 13, y + 12, 2, 4, '#4a2e1a')
+      if (at(-1, 0) !== 'bench') { rect(g, x + 4, y, 4, 5, '#9ad0ff'); rect(g, x + 4, y + 2, 4, 3, '#5a5a66') }
+      else if (at(1, 0) !== 'bench') { g.strokeStyle = '#8a8a92'; g.lineWidth = 1; g.beginPath(); g.arc(x + 8, y + 5, 4, 0, Math.PI * 2); g.stroke() }
+      else { rect(g, x + 3, y + 4, 9, 3, '#efe9dc'); rect(g, x + 4, y + 5, 6, 1, '#5a5a66') }
+      return
+    }
+    case 'crates': {
+      straw(g, x, y, tx, ty)
+      wood(g, x + 1, y + 2, 14, 13, '#9a7042', '#5a3a1e', '#c09a62')
+      rect(g, x + 1, y + 8, 14, 1, '#5a3a1e')
+      if (at(0, -1) !== 'crates') for (let i = 0; i < 5; i++) px(g, x + 3 + i * 2, y + 3, '#6a9a3c')
+      return
+    }
+    case 'sacks': {
+      straw(g, x, y, tx, ty)
+      g.fillStyle = '#b8a27a'; g.beginPath(); g.ellipse(x + 8, y + 10, 7, 4, 0, 0, Math.PI * 2); g.fill()
+      dith(g, x + 2, y + 7, 12, 6, '#9a8460', 0.3)
+      if (at(-1, 0) === 'sacks') { rect(g, x, y + 8, 6, 3, '#4a6a9a'); rect(g, x, y + 8, 6, 1, '#6a8aba') }
+      return
+    }
+    case 'rack': {
+      plank(g, x, y, map, tx, ty)
+      rect(g, x, y + 2, TILE, 2, '#3a2010')
+      for (let i = 2; i < TILE; i += 4) { rect(g, x + i, y + 4, 1, 7, '#c8ccd6'); px(g, x + i, y + 4, '#ffffff'); rect(g, x + i - 1, y + 2, 3, 2, '#5a3a20'); rect(g, x + i - 1, y + 8, 3, 3, '#d8d0b0') }
+      return
+    }
+    case 'barndoorin': {
+      straw(g, x, y, tx, ty)
+      rect(g, x, y + 10, TILE, 6, '#3a2416')
+      dith(g, x, y, TILE, 10, '#fff2c0', 0.22)
+      return
+    }
     case 'rug': return rug(g, x, y, tx, ty, map)
     case 'wall': return wall(g, x, y, tx, ty, false)
     case 'window': return wall(g, x, y, tx, ty, true)

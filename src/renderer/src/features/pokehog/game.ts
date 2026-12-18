@@ -76,7 +76,17 @@ export class Game {
     this.onChange()
   }
 
+  /** Drops whatever was under way: a script, a ride, a chapter card. */
+  private reset(): void {
+    this.run = null
+    this.beat = null
+    this.ride = null
+    this.card = null
+    this.shakeFor = 0
+  }
+
   newGame(): void {
+    this.reset()
     this.flags = new Set()
     this.chapter = 1
     this.enter({ map: 'lowfield.house', x: 3, y: 2, dir: 'left' })
@@ -85,6 +95,7 @@ export class Game {
   }
 
   load(s: SaveGame): void {
+    this.reset()
     this.flags = new Set(s.flags)
     this.chapter = s.chapter
     this.enter({ map: s.map, x: s.x, y: s.y, dir: s.dir }, false)

@@ -77,11 +77,15 @@ export const FARMYARD: GameMap = {
   name: 'Lowfield farm',
   rows: yard.rows(),
   legend: {
-    g: T('grass', true), p: T('path', true), t: T('tree', false), K: T('barnroof', false), B: T('barnwall', false), o: T('barndoor', false),
+    g: T('grass', true), p: T('path', true), t: T('tree', false), K: T('barnroof', false), B: T('barnwall', false), o: T('barndoor', true),
     R: T('roof', false), H: T('housewall', false), W: T('housewindow', false), d: T('housedoor', true), f: T('fence', false), x: T('gate', true),
     v: T('beans', false), F: T('flowers', true), k: T('bike', false), u: T('tub', false), L: T('woodpile', false),
   },
-  warps: [{ x: 22, y: 5, to: { map: 'lowfield.house', x: 9, y: 10, dir: 'up' } }],
+  warps: [
+    { x: 22, y: 5, to: { map: 'lowfield.house', x: 9, y: 10, dir: 'up' } },
+    { x: 5, y: 5, to: { map: 'lowfield.barn', x: 8, y: 9, dir: 'up' } },
+    { x: 6, y: 5, to: { map: 'lowfield.barn', x: 9, y: 9, dir: 'up' } },
+  ],
   npcs: [
     { id: 'barnaby.yard', who: 'barnaby', x: 10, y: 7, dir: 'left', when: ['c1.told', '!c1.haul'], talk: [{ script: 'c1.barnaby.ready' }] },
     { id: 'bracken', who: 'bracken', x: 8, y: 9, dir: 'down', wander: 3, talk: [{ script: 'c1.bracken' }] },
@@ -89,14 +93,58 @@ export const FARMYARD: GameMap = {
   ],
   things: [
     { x: 9, y: 6, talk: [{ when: ['!c1.told'], script: 'c1.bike' }, { when: ['!c1.haul'], script: 'c1.bike.full' }, { script: 'c1.bike.after' }] },
-    { x: 5, y: 5, talk: [{ script: 'c1.barndoor' }] },
-    { x: 6, y: 5, talk: [{ script: 'c1.barndoor' }] },
     { x: 3, y: 7, talk: [{ script: 'c1.tub' }] },
     { x: 24, y: 8, talk: [{ script: 'c1.beans' }] },
   ],
   triggers: [
     { x: 15, y: 14, script: 'c1.gate', when: ['!c1.haul'] },
     { x: 15, y: 17, script: 'c1.lane.end' },
+  ],
+}
+
+/* ---------- the barn (Ray's note: a way in) ---------- */
+const barn = new Painter(18, 11, ':')
+  .rect(0, 0, 18, 1, 'P').rect(0, 0, 1, 11, 'P').rect(17, 0, 1, 11, 'P').rect(0, 10, 18, 1, 'P')
+  .rect(7, 0, 4, 1, 'J') // the hooks on the beam
+  .rect(1, 1, 3, 3, 'Y').rect(1, 4, 2, 1, 'Y') // the hay
+  .set(4, 1, 'l') // the loft ladder: Hester's pigeons
+  .rect(8, 3, 2, 1, 'Q') // the block
+  .rect(14, 1, 3, 1, 'E') // Barnaby's bench
+  .rect(13, 7, 3, 1, 'C').set(15, 6, 'C') // the bean crates
+  .rect(2, 8, 2, 1, 'Z') // Bracken's bed
+  .rect(10, 10, 2, 1, 'N') // the long knives, on the rack by the door
+  .rect(8, 10, 2, 1, 'O')
+
+export const BARN: GameMap = {
+  id: 'lowfield.barn',
+  name: 'The barn',
+  indoors: true,
+  rows: barn.rows(),
+  legend: {
+    P: T('plank', false), J: T('hooks', false), ':': T('straw', true), Y: T('hay', false), l: T('ladder', false), Q: T('block', false),
+    E: T('bench', false), C: T('crates', false), Z: T('sacks', false), N: T('rack', false), O: T('barndoorin', true),
+  },
+  warps: [
+    { x: 8, y: 10, to: { map: 'lowfield.yard', x: 5, y: 6, dir: 'down' } },
+    { x: 9, y: 10, to: { map: 'lowfield.yard', x: 6, y: 6, dir: 'down' } },
+  ],
+  npcs: [],
+  things: [
+    ...[[1, 1], [2, 1], [3, 1], [1, 2], [2, 2], [3, 2], [1, 3], [2, 3], [3, 3], [1, 4], [2, 4]].map(([x, y]) => ({ x: x ?? 0, y: y ?? 0, talk: [{ script: 'c1.barn.hay' }] })),
+    { x: 4, y: 1, talk: [{ script: 'c1.barn.ladder' }] },
+    ...[7, 8, 9, 10].map((x) => ({ x, y: 0, talk: [{ script: 'c1.barn.hooks' }] })),
+    { x: 8, y: 3, talk: [{ script: 'c1.barn.block' }] },
+    { x: 9, y: 3, talk: [{ script: 'c1.barn.block' }] },
+    ...[14, 15, 16].map((x) => ({ x, y: 1, talk: [{ script: 'c1.barn.bench' }] })),
+    ...[[13, 7], [14, 7], [15, 7], [15, 6]].map(([x, y]) => ({ x: x ?? 0, y: y ?? 0, talk: [{ when: ['!c1.haul'], script: 'c1.barn.crates' }, { script: 'c1.barn.crates.after' }] })),
+    { x: 2, y: 8, talk: [{ script: 'c1.barn.sacks' }] },
+    { x: 3, y: 8, talk: [{ script: 'c1.barn.sacks' }] },
+    { x: 10, y: 10, talk: [{ script: 'c1.barn.rack' }] },
+    { x: 11, y: 10, talk: [{ script: 'c1.barn.rack' }] },
+  ],
+  triggers: [
+    { x: 8, y: 9, script: 'c1.barn.in', when: ['!c1.barn'] },
+    { x: 9, y: 9, script: 'c1.barn.in', when: ['!c1.barn'] },
   ],
 }
 
@@ -152,7 +200,19 @@ export const CHAPTER1_SCRIPTS: Readonly<Record<string, Script>> = {
   'c1.bike': [{ narrate: 'Your bike. Barnaby\u2019s old frame, re-painted red, which came out brown. The crate is strapped on the back, empty.' }],
   'c1.bike.full': [{ narrate: 'Somebody\u2019s filled the crate with beans and strapped it down. Barnaby, probably, ten minutes ago.' }],
   'c1.bike.after': [{ narrate: 'Mud to the axles. You\u2019ll clean it tomorrow. You won\u2019t clean it tomorrow.' }],
-  'c1.barndoor': [{ narrate: 'The barn. The hooks in the roof, the block, and the long knives on the rack by the door, for the autumn. Everyone in Lowfield has a barn like it.' }],
+  'c1.barn.in': [
+    { narrate: 'The barn. Hay, dust, oil, and the smell of last autumn, which never quite goes.' },
+    { set: 'c1.barn' },
+  ],
+  'c1.barn.hay': [{ narrate: 'Hay to the rafters. Barnaby stacks it so the bales lock together. Nobody else is allowed to stack it.' }],
+  'c1.barn.ladder': [{ narrate: 'The ladder to the loft. Hester\u2019s pigeons mutter up there. She knows every one of them by name, and which ones are liars.' }],
+  'c1.barn.hooks': [{ narrate: 'The hooks hang from the beam, clean and oiled. They come down once a year.' }],
+  'c1.barn.block': [{ narrate: 'The block. Scrubbed pale. It was Tusker\u2019s grandfather\u2019s, and his grandfather\u2019s before that.' }],
+  'c1.barn.rack': [{ narrate: 'The long knives, in a row on the rack by the door, their edges wrapped in oilcloth. For the autumn.' }],
+  'c1.barn.bench': [{ narrate: 'Barnaby\u2019s bench. Spokes, a chain soaking in a jar, and a list in his handwriting headed THINGS LOIN HAS BROKEN. It goes onto a second page.' }],
+  'c1.barn.crates': [{ narrate: 'Bean crates, stacked and waiting. One of them is for your bike. All of them are heavy.' }],
+  'c1.barn.crates.after': [{ narrate: 'Empty crates. Bramblecross took every bean.' }],
+  'c1.barn.sacks': [{ narrate: 'Bracken\u2019s bed: three sacks and somebody\u2019s old jumper. Yours, it turns out.' }],
   'c1.tub': [{ narrate: 'The scalding tub, cold, with a board over it. It comes out once a year.' }],
   'c1.beans': [{ narrate: 'Beans. Hundreds of beans. Tomorrow, the game warns you, you\u2019ll be carrying them.' }],
   'c1.bracken': [{ narrate: 'Bracken, Barnaby\u2019s sheepdog, leans her whole weight on your legs and looks at the barn, where Barnaby is.' }],
