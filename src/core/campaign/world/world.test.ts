@@ -22,6 +22,15 @@ describe('the maps', () => {
     }
     for (const s of named) expect(SCRIPTS[s], s).toBeDefined()
   })
+  it('have a way into the barn and back out (Ray\u2019s note)', () => {
+    const into = MAPS['lowfield.yard']?.warps.filter((w) => w.to.map === 'lowfield.barn') ?? []
+    const out = MAPS['lowfield.barn']?.warps.filter((w) => w.to.map === 'lowfield.yard') ?? []
+    expect(into.length).toBeGreaterThan(0)
+    expect(out.length).toBeGreaterThan(0)
+    for (const w of into) expect(tileAt(MAPS['lowfield.yard'], w.x, w.y)?.walk).toBe(true)
+    // stepping back out lands in front of the door, not on it
+    for (const w of out) expect(MAPS['lowfield.yard']?.warps.some((v) => v.x === w.to.x && v.y === w.to.y)).toBe(false)
+  })
   it('start a new game on a free tile', () => {
     expect(tileAt(MAPS[NEW_GAME.map], NEW_GAME.x, NEW_GAME.y)?.walk).toBe(true)
   })
