@@ -8,10 +8,10 @@ export * from './save'
 export * from './rides'
 export * from './paint'
 export * from './chapter1'
-import { BARN, CHAPTER1_SCRIPTS, FARMHOUSE, FARMYARD } from './chapter1'
+import { BARN, BRIDGE, CHAPTER1_SCRIPTS, FARMHOUSE, FARMYARD } from './chapter1'
 import { type GameMap, type Script } from './types'
 
-export const MAPS: Readonly<Record<string, GameMap>> = { [FARMHOUSE.id]: FARMHOUSE, [FARMYARD.id]: FARMYARD, [BARN.id]: BARN }
+export const MAPS: Readonly<Record<string, GameMap>> = { [FARMHOUSE.id]: FARMHOUSE, [FARMYARD.id]: FARMYARD, [BARN.id]: BARN, [BRIDGE.id]: BRIDGE }
 export const SCRIPTS: Readonly<Record<string, Script>> = { ...CHAPTER1_SCRIPTS }
 
 /** Where a new game starts: Loin's bed, Chapter 1. */

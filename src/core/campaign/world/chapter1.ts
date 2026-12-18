@@ -148,6 +148,43 @@ export const BARN: GameMap = {
   ],
 }
 
+/* ---------- the bridge at Bramblecross ---------- */
+const bridge = new Painter(24, 13, 'g')
+  .rect(0, 0, 24, 1, 't').rect(0, 12, 24, 1, 't').rect(0, 11, 4, 1, 't').rect(20, 11, 4, 1, 't')
+  // the river, north to south, and the bridge over it
+  .rect(9, 0, 4, 13, '~').rect(9, 4, 4, 1, '=').rect(9, 7, 4, 1, '=').rect(9, 5, 4, 2, 'b')
+  // the road from Lowfield in the west to the market in the east
+  .rect(0, 5, 9, 2, 'p').rect(13, 5, 11, 2, 'p').rect(17, 7, 1, 4, 'p')
+  // Bramblecross: the first houses and the market's stalls
+  .rect(15, 1, 4, 2, 'R').rect(15, 3, 4, 1, 'H').set(16, 3, 'W').rect(20, 1, 4, 2, 'R').rect(20, 3, 4, 1, 'H').set(22, 3, 'W')
+  .rect(19, 8, 2, 1, 'M').rect(22, 8, 2, 1, 'M').rect(19, 10, 2, 1, 'M')
+  .set(7, 3, 's') // the sign
+  .set(3, 8, 'F').set(5, 9, 'F').set(14, 9, 'F')
+
+export const BRIDGE: GameMap = {
+  id: 'bramblecross.bridge',
+  name: 'The bridge at Bramblecross',
+  rows: bridge.rows(),
+  legend: {
+    g: T('grass', true), p: T('path', true), t: T('tree', false), '~': T('water', false), '=': T('bridgerail', false), b: T('bridge', true),
+    R: T('roof', false), H: T('housewall', false), W: T('housewindow', false), M: T('stall', false), s: T('sign', false), F: T('flowers', true),
+  },
+  // the road home
+  warps: [
+    { x: 0, y: 5, to: { map: 'lowfield.yard', x: 15, y: 13, dir: 'up' } },
+    { x: 0, y: 6, to: { map: 'lowfield.yard', x: 15, y: 13, dir: 'up' } },
+  ],
+  npcs: [
+    { id: 'brannock', who: 'brannock', x: 11, y: 5, dir: 'left', talk: [{ script: 'c1.brannock' }] },
+    { id: 'gristle', who: 'gristle', x: 13, y: 4, dir: 'left', talk: [{ script: 'c1.gristle' }] },
+    { id: 'barnaby.bridge', who: 'barnaby', x: 7, y: 6, dir: 'right', when: ['c1.haul', '!c1.slice'], talk: [{ script: 'c1.barnaby.bridge' }] },
+  ],
+  things: [
+    { x: 7, y: 3, talk: [{ script: 'c1.sign' }] },
+    ...[[19, 8], [20, 8], [22, 8], [23, 8], [19, 10], [20, 10]].map(([x, y]) => ({ x: x ?? 0, y: y ?? 0, talk: [{ script: 'c1.stall' }] })),
+  ],
+}
+
 /* ---------- the scripts ---------- */
 export const CHAPTER1_SCRIPTS: Readonly<Record<string, Script>> = {
   'c1.open': [
@@ -218,6 +255,11 @@ export const CHAPTER1_SCRIPTS: Readonly<Record<string, Script>> = {
   'c1.bracken': [{ narrate: 'Bracken, Barnaby\u2019s sheepdog, leans her whole weight on your legs and looks at the barn, where Barnaby is.' }],
   'c1.gate': [{ say: 'loin', text: 'Not without Barnaby. Or the beans. Or my bike, come to think of it.' }, { warp: { map: 'lowfield.yard', x: 15, y: 13, dir: 'up' } }],
   'c1.lane.end': [{ narrate: 'The lane goes down to the bridge, and the bridge goes to the rest of the valley. Not today.' }, { warp: { map: 'lowfield.yard', x: 15, y: 15, dir: 'up' } }],
+  'c1.brannock': [{ say: 'brannock', text: 'Toll.' }, { say: 'loin', text: 'We paid.' }, { say: 'brannock', text: 'Then keep walking, piglet.', mood: 2 }],
+  'c1.gristle': [{ narrate: 'The razorback on the chain looks at you. Not at Brannock. At you. For a long time.' }],
+  'c1.barnaby.bridge': [{ say: 'barnaby', text: 'Market\u2019s that way. Don\u2019t start.' }],
+  'c1.sign': [{ narrate: 'BRAMBLECROSS. Under it, newer paint: BRIDGE TOLL BY ORDER OF THE FAMILY. Under that, smaller, someone has written a word Marjoram would clip you for.' }],
+  'c1.stall': [{ narrate: 'Market stalls. Turnips, rope, and a hog selling one very old cabbage at a price he says is fair.' }],
   'c1.hester.after': [
     { say: 'hester', text: 'Did you see Brannock? Did you fight him? You didn\u2019t, did you. Slow AND scared.', mood: 1 },
     { say: 'loin', text: 'I nearly did.' },
@@ -225,6 +267,9 @@ export const CHAPTER1_SCRIPTS: Readonly<Record<string, Script>> = {
   ],
   /** Runs when the haul is ridden. */
   'c1.haul.done': [
+    { fade: 'out' },
+    { warp: { map: 'bramblecross.bridge', x: 8, y: 5, dir: 'right' } },
+    { fade: 'in' },
     { narrate: 'Bramblecross. The bridge. A heavy hog in Family black and gold sits across it on a stool, a razorback on a chain at his feet.' },
     { say: 'brannock', text: 'Toll.' },
     { narrate: 'Barnaby pays without a word.' },
