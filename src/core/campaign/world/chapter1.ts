@@ -36,7 +36,7 @@ export const FARMHOUSE: GameMap = {
     { x: 10, y: 11, to: { map: 'lowfield.yard', x: 22, y: 6, dir: 'down' } },
   ],
   npcs: [
-    { id: 'tusker', who: 'tusker', x: 10, y: 4, dir: 'left', talk: [{ when: ['!c1.tusker'], script: 'c1.tusker' }, { when: ['!c1.haul'], script: 'c1.tusker.again' }, { script: 'c1.tusker.after' }] },
+    { id: 'tusker', who: 'tusker', x: 10, y: 4, dir: 'left', talk: [{ when: ['c1.slice'], script: 'c1.tusker.after' }, { when: ['!c1.tusker'], script: 'c1.tusker' }, { script: 'c1.tusker.again' }] },
     { id: 'marjoram', who: 'marjoram', x: 11, y: 2, dir: 'up', talk: [{ when: ['!c1.told'], script: 'c1.marjoram' }, { when: ['!c1.haul'], script: 'c1.marjoram.go' }, { script: 'c1.marjoram.after' }] },
     { id: 'barnaby', who: 'barnaby', x: 16, y: 4, dir: 'left', when: ['!c1.told'], talk: [{ script: 'c1.barnaby.reading' }] },
   ],
@@ -89,7 +89,9 @@ export const FARMYARD: GameMap = {
   npcs: [
     { id: 'barnaby.yard', who: 'barnaby', x: 10, y: 7, dir: 'left', when: ['c1.told', '!c1.haul'], talk: [{ script: 'c1.barnaby.ready' }] },
     { id: 'bracken', who: 'bracken', x: 8, y: 9, dir: 'down', wander: 3, talk: [{ script: 'c1.bracken' }] },
-    { id: 'hester.yard', who: 'hester', x: 17, y: 12, dir: 'up', when: ['c1.haul'], wander: 2, talk: [{ script: 'c1.hester.after' }] },
+    { id: 'hester.yard', who: 'hester', x: 18, y: 12, dir: 'up', when: ['c1.home'], wander: 2, talk: [{ script: 'c1.hester.after' }] },
+    { id: 'barnaby.home', who: 'barnaby', x: 14, y: 12, dir: 'right', when: ['c1.home'], talk: [{ script: 'c1.barnaby.home' }] },
+    { id: 'marjoram.yard', who: 'marjoram', x: 15, y: 11, dir: 'down', when: ['c1.home', '!c1.slice'], talk: [{ script: 'c1.marjoram.after' }] },
   ],
   things: [
     { x: 9, y: 6, talk: [{ when: ['!c1.told'], script: 'c1.bike' }, { when: ['!c1.haul'], script: 'c1.bike.full' }, { script: 'c1.bike.after' }] },
@@ -177,7 +179,12 @@ export const BRIDGE: GameMap = {
   npcs: [
     { id: 'brannock', who: 'brannock', x: 11, y: 5, dir: 'left', talk: [{ script: 'c1.brannock' }] },
     { id: 'gristle', who: 'gristle', x: 13, y: 4, dir: 'left', talk: [{ script: 'c1.gristle' }] },
-    { id: 'barnaby.bridge', who: 'barnaby', x: 7, y: 6, dir: 'right', when: ['c1.haul', '!c1.slice'], talk: [{ script: 'c1.barnaby.bridge' }] },
+    { id: 'barnaby.bridge', who: 'barnaby', x: 7, y: 6, dir: 'right', when: ['c1.haul', '!c1.home'], talk: [{ script: 'c1.barnaby.bridge' }] },
+  ],
+  // walking west off the bridge is the road home: the rest of the day plays out
+  triggers: [
+    { x: 0, y: 5, script: 'c1.home', when: ['c1.haul', '!c1.home'] },
+    { x: 0, y: 6, script: 'c1.home', when: ['c1.haul', '!c1.home'] },
   ],
   things: [
     { x: 7, y: 3, talk: [{ script: 'c1.sign' }] },
@@ -208,10 +215,11 @@ export const CHAPTER1_SCRIPTS: Readonly<Record<string, Script>> = {
     { say: 'loin', text: 'I was up. I was thinking.' },
     { say: 'marjoram', text: 'Think on the bike. Market haul with Barnaby. Beans in the crate, the crate on your bike.', mood: 0 },
     { say: 'marjoram', text: 'And if Ned gives you a pear, you share it with your brother.', mood: 1 },
+    { narrate: 'Barnaby shuts his book and goes out to the barn without a word.' },
     { set: 'c1.told' },
   ],
   'c1.marjoram.go': [{ say: 'marjoram', text: 'Still here? Barnaby\u2019s at the barn. He\u2019s been at the barn for ten minutes. Go.' }],
-  'c1.marjoram.after': [{ say: 'marjoram', text: 'I heard you two coming up the lane. Language. Wash your hands.', mood: 0 }],
+  'c1.marjoram.after': [{ say: 'marjoram', text: 'Wash your hands. Your father wants to hear about the bridge. Then he wants to tell you about it.', mood: 0 }],
   'c1.tusker': [
     { say: 'tusker', text: 'Son. Sit. Did I ever tell you about the Halden Classic?' },
     { choice: ['Every day.', 'No?'], then: [
@@ -251,15 +259,19 @@ export const CHAPTER1_SCRIPTS: Readonly<Record<string, Script>> = {
   'c1.barn.crates.after': [{ narrate: 'Empty crates. Bramblecross took every bean.' }],
   'c1.barn.sacks': [{ narrate: 'Bracken\u2019s bed: three sacks and somebody\u2019s old jumper. Yours, it turns out.' }],
   'c1.tub': [{ narrate: 'The scalding tub, cold, with a board over it. It comes out once a year.' }],
-  'c1.beans': [{ narrate: 'Beans. Hundreds of beans. Tomorrow, the game warns you, you\u2019ll be carrying them.' }],
-  'c1.bracken': [{ narrate: 'Bracken, Barnaby\u2019s sheepdog, leans her whole weight on your legs and looks at the barn, where Barnaby is.' }],
+  'c1.beans': [{ narrate: 'Beans. Hundreds of beans, and every one of them is going to Bramblecross on the back of your bike.' }],
+  'c1.bracken': [{ narrate: 'Bracken, Barnaby\u2019s sheepdog, leans her whole weight on your legs and looks past you for Barnaby.' }],
   'c1.gate': [{ say: 'loin', text: 'Not without Barnaby. Or the beans. Or my bike, come to think of it.' }, { warp: { map: 'lowfield.yard', x: 15, y: 13, dir: 'up' } }],
   'c1.lane.end': [{ narrate: 'The lane goes down to the bridge, and the bridge goes to the rest of the valley. Not today.' }, { warp: { map: 'lowfield.yard', x: 15, y: 15, dir: 'up' } }],
   'c1.brannock': [{ say: 'brannock', text: 'Toll.' }, { say: 'loin', text: 'We paid.' }, { say: 'brannock', text: 'Then keep walking, piglet.', mood: 2 }],
   'c1.gristle': [{ narrate: 'The razorback on the chain looks at you. Not at Brannock. At you. For a long time.' }],
-  'c1.barnaby.bridge': [{ say: 'barnaby', text: 'Market\u2019s that way. Don\u2019t start.' }],
+  'c1.barnaby.bridge': [
+    { say: 'barnaby', text: 'Market\u2019s that way. Don\u2019t start.' },
+    { choice: ['Sell the beans and go home', 'Look round first'], then: [[{ say: 'barnaby', text: 'Come on, then.' }, { run: 'c1.home' }], [{ say: 'barnaby', text: 'Don\u2019t touch the pig.' }]] },
+  ],
   'c1.sign': [{ narrate: 'BRAMBLECROSS. Under it, newer paint: BRIDGE TOLL BY ORDER OF THE FAMILY. Under that, smaller, someone has written a word Marjoram would clip you for.' }],
   'c1.stall': [{ narrate: 'Market stalls. Turnips, rope, and a hog selling one very old cabbage at a price he says is fair.' }],
+  'c1.barnaby.home': [{ say: 'barnaby', text: 'Bike\u2019s filthy.' }, { say: 'loin', text: 'I\u2019ll clean it tomorrow.' }, { say: 'barnaby', text: '...', mood: 1 }],
   'c1.hester.after': [
     { say: 'hester', text: 'Did you see Brannock? Did you fight him? You didn\u2019t, did you. Slow AND scared.', mood: 1 },
     { say: 'loin', text: 'I nearly did.' },
@@ -276,9 +288,14 @@ export const CHAPTER1_SCRIPTS: Readonly<Record<string, Script>> = {
     { say: 'loin', text: 'Why did you pay him?' },
     { say: 'barnaby', text: 'The Family keeps the bridge up. That\u2019s that.' },
     { say: 'loin', text: 'That\u2019s cowardice. That\u2019s what that is.' },
-    { narrate: 'Loin says so all the way to the market, all the way round it, and all the way home. Barnaby lets him.' },
+    { set: 'c1.toll' },
+  ],
+  /** The road home from the bridge: by Barnaby, or by walking west. */
+  'c1.home': [
+    { narrate: 'Loin says so all the way round the market, and all the way home. Barnaby lets him.' },
     { if: ['c1.haul.steady'], then: [{ say: 'barnaby', text: 'Good. You rode the hills steady.', mood: 1 }, { narrate: 'You\u2019ll remember that.' }], else: [{ narrate: 'Barnaby says nothing up the last hill home. That\u2019s worse.' }] },
     { fade: 'out' },
+    { set: 'c1.home' },
     { warp: { map: 'lowfield.yard', x: 15, y: 12, dir: 'up' } },
     { fade: 'in' },
     { say: 'barnaby', text: 'You\u2019d have fought him, would you? Him and the pig on the chain?' },

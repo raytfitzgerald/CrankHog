@@ -102,5 +102,7 @@ export type Step =
   | { readonly chapter: number; readonly title: string }
   | { readonly shake: number }
   | { readonly fade: 'out' | 'in' }
+  /** Runs another script here, then carries on with this one. */
+  | { readonly run: string }
 
 export type Script = readonly Step[]

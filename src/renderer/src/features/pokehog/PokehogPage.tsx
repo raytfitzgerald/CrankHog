@@ -16,7 +16,8 @@ const JUMPS: { label: string; save: SaveGame }[] = [
   { label: 'Chapter 1, waking up', save: { v: 1, chapter: 1, map: 'lowfield.house', x: 3, y: 2, dir: 'left', flags: [], at: 0 } },
   { label: 'Told to go (in the house)', save: { v: 1, chapter: 1, map: 'lowfield.house', x: 10, y: 3, dir: 'down', flags: ['c1.awake', 'seen:lowfield.house:3,2', 'c1.told'], at: 0 } },
   { label: 'Ready to ride (yard)', save: { v: 1, chapter: 1, map: 'lowfield.yard', x: 11, y: 7, dir: 'left', flags: ['c1.awake', 'seen:lowfield.house:3,2', 'c1.told', 'c1.tusker'], at: 0 } },
-  { label: 'After the haul (yard)', save: { v: 1, chapter: 1, map: 'lowfield.yard', x: 16, y: 12, dir: 'up', flags: ['c1.awake', 'seen:lowfield.house:3,2', 'c1.told', 'c1.tusker', 'c1.haul', 'c1.haul.steady', 'c1.slice'], at: 0 } },
+  { label: 'At the bridge, after the toll', save: { v: 1, chapter: 1, map: 'bramblecross.bridge', x: 8, y: 5, dir: 'right', flags: ['c1.awake', 'seen:lowfield.house:3,2', 'c1.told', 'c1.tusker', 'c1.haul', 'c1.haul.steady', 'c1.toll'], at: 0 } },
+  { label: 'Home, end of the chapter', save: { v: 1, chapter: 1, map: 'lowfield.yard', x: 16, y: 12, dir: 'up', flags: ['c1.awake', 'seen:lowfield.house:3,2', 'c1.told', 'c1.tusker', 'c1.haul', 'c1.haul.steady', 'c1.toll', 'c1.home', 'c1.slice'], at: 0 } },
 ]
 
 /** What the dev panel shows, copied out of the game whenever it changes. */
@@ -25,13 +26,15 @@ interface View {
   power: number
   speed: number
   riding: boolean
+  /** A scene or ride is under way: saving now would skip the rest of it. */
+  busy: boolean
   flags: string[]
   place: string
 }
 
 function viewOf(gm: Game | null): View {
-  if (!gm) return { auto: true, power: 0.65, speed: 60, riding: false, flags: [], place: '' }
-  return { auto: gm.auto, power: gm.power, speed: gm.speed, riding: !!gm.ride, flags: [...gm.flags].filter((f) => !f.startsWith('seen:')), place: gm.map.name }
+  if (!gm) return { auto: true, power: 0.65, speed: 60, riding: false, busy: false, flags: [], place: '' }
+  return { auto: gm.auto, power: gm.power, speed: gm.speed, riding: !!gm.ride, busy: gm.busy, flags: [...gm.flags].filter((f) => !f.startsWith('seen:')), place: gm.map.name }
 }
 
 function readStored(): SaveGame | null {
@@ -96,6 +99,17 @@ export function PokehogPage() {
     window.addEventListener('keydown', onDown)
     window.addEventListener('keyup', onUp)
 
+    // saves by itself whenever a scene ends or Loin walks onto another map, so closing the page never loses the story
+    const autosave = () => {
+      const s = gm.save()
+      localStorage.setItem(SAVE_KEY, JSON.stringify(s))
+      setSaved(s)
+    }
+    let wasBusy = gm.busy
+    let lastMap = gm.map.id
+    const onHide = () => { if (!gm.busy) autosave() }
+    window.addEventListener('pagehide', onHide)
+
     let last = performance.now()
     let frame = 0
     const loop = (now: number) => {
@@ -105,12 +119,17 @@ export function PokehogPage() {
       fresh = act = up = down = false
       tapped = null
       gm.update(dt, input)
+      if (!gm.busy && (wasBusy || gm.map.id !== lastMap)) autosave()
+      wasBusy = gm.busy
+      lastMap = gm.map.id
       gm.draw(g, world, worldCanvas)
       frame = requestAnimationFrame(loop)
     }
     frame = requestAnimationFrame(loop)
     return () => {
       cancelAnimationFrame(frame)
+      onHide()
+      window.removeEventListener('pagehide', onHide)
       window.removeEventListener('keydown', onDown)
       window.removeEventListener('keyup', onUp)
       gm.onChange = () => {}
@@ -150,10 +169,10 @@ export function PokehogPage() {
             <div className="eyebrow mb-2">Game</div>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" onClick={() => game.current?.newGame()}>New game</Button>
-              <Button size="sm" onClick={save}>Save</Button>
+              <Button size="sm" onClick={save} disabled={view.busy}>Save</Button>
               <Button size="sm" onClick={load} disabled={!saved}>Load</Button>
             </div>
-            {saved && <div className="mt-1 text-xs text-ink-dim">Saved {new Date(saved.at).toLocaleTimeString()}</div>}
+            {saved && <div className="mt-1 text-xs text-ink-dim">Saved {new Date(saved.at).toLocaleTimeString()}. It saves by itself after each scene.</div>}
           </div>
           <div>
             <div className="eyebrow mb-2">Jump to</div>
