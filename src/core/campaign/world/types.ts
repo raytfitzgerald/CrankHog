@@ -74,6 +74,23 @@ export interface Thing {
   readonly talk: readonly TalkRule[]
 }
 
+/**
+ * Something drawn on the map that doesn't stand in the way: the cheese on its table, bunting, a chair, a sheet on the
+ * line. Shown only while its flags hold, like a person. Drawn by cast id (a prop, an animal or a person).
+ */
+export interface Decor {
+  readonly who: string
+  readonly x: number
+  readonly y: number
+  readonly dir?: Dir
+  readonly when?: readonly string[]
+  /** Pixels to nudge it by, for things that sit between tiles. */
+  readonly dx?: number
+  readonly dy?: number
+  /** Stands in the way, like a person (a chair, a lantern). */
+  readonly block?: boolean
+}
+
 export interface GameMap {
   readonly id: string
   readonly name: string
@@ -84,6 +101,7 @@ export interface GameMap {
   readonly npcs: readonly Npc[]
   readonly triggers?: readonly Trigger[]
   readonly things?: readonly Thing[]
+  readonly decor?: readonly Decor[]
   /** Indoors or out: the renderer's light and the sound. */
   readonly indoors?: boolean
 }
@@ -108,5 +126,9 @@ export type Step =
   | { readonly fight: string; readonly phase?: 1 | 2 }
   /** Holds the camera on someone's face, in a mood, until the next closeup (null lets go). */
   | { readonly closeup: string | null; readonly mood?: number }
+  /** The end of an act: its card, which stays up (the act's last scene). */
+  | { readonly end: number }
+  /** Someone on the map walks off mid-scene (fades out where they stand), by npc id. */
+  | { readonly leave: string }
 
 export type Script = readonly Step[]

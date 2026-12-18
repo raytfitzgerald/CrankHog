@@ -190,3 +190,25 @@ describe('saves', () => {
     expect(readSave('nope')).toBeNull()
   })
 })
+
+describe('scripts that hand over to a ride or a fight', () => {
+  // A ride or a fight saves the game at its end and resumes at its own `.done`/`.after` script, so nothing may come
+  // after it in the script that started it: a reload would lose the rest.
+  const handsOver = (steps: readonly Step[], seen = new Set<readonly Step[]>()): boolean => {
+    if (seen.has(steps)) return false
+    seen.add(steps)
+    return steps.some((s) => 'ride' in s || 'fight' in s || ('choice' in s && s.then.some((t) => handsOver(t, seen))) || ('if' in s && (handsOver(s.then, seen) || (s.else ? handsOver(s.else, seen) : false))) || ('run' in s && !!SCRIPTS[s.run] && handsOver(SCRIPTS[s.run]!, seen)))
+  }
+  const check = (id: string, steps: readonly Step[]) => {
+    steps.forEach((s, i) => {
+      const last = i === steps.length - 1
+      if ('ride' in s || 'fight' in s) expect(last, `${id}: step ${i} hands over, then goes on`).toBe(true)
+      if ('run' in s && SCRIPTS[s.run] && handsOver(SCRIPTS[s.run]!)) expect(last, `${id}: runs ${s.run}, which hands over, then goes on`).toBe(true)
+      if ('choice' in s) { s.then.forEach((t) => check(id, t)); if (s.then.some((t) => handsOver(t))) expect(last, `${id}: a choice hands over, then goes on`).toBe(true) }
+      if ('if' in s) { check(id, s.then); if (s.else) check(id, s.else); if (handsOver(s.then) || (s.else && handsOver(s.else))) expect(last, `${id}: an if hands over, then goes on`).toBe(true) }
+    })
+  }
+  it('end with it', () => {
+    for (const [id, steps] of Object.entries(SCRIPTS)) check(id, steps)
+  })
+})

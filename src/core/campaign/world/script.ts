@@ -27,6 +27,8 @@ export type Beat =
   | { readonly kind: 'run'; readonly script: string }
   | { readonly kind: 'fight'; readonly fight: string; readonly phase: 1 | 2 }
   | { readonly kind: 'closeup'; readonly who: string | null; readonly mood: number }
+  | { readonly kind: 'end'; readonly act: number }
+  | { readonly kind: 'leave'; readonly who: string }
   | { readonly kind: 'done' }
 
 export function start(script: Script, flags: Flags): Run {
@@ -73,6 +75,8 @@ function beatOf(step: Step): Beat {
   if ('run' in step) return { kind: 'run', script: step.run }
   if ('fight' in step) return { kind: 'fight', fight: step.fight, phase: step.phase ?? 2 }
   if ('closeup' in step) return { kind: 'closeup', who: step.closeup, mood: step.mood ?? 0 }
+  if ('end' in step) return { kind: 'end', act: step.end }
+  if ('leave' in step) return { kind: 'leave', who: step.leave }
   return { kind: 'done' }
 }
 

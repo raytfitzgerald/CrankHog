@@ -20,8 +20,27 @@ interface Option {
   readonly detail: string
   readonly cost: number | null
   readonly ok: boolean
+  /** Why it can't be picked now. */
+  readonly why?: string
   readonly act: () => void
 }
+
+/** A line of the fight's telling; the bars move only when the line saying why comes up. */
+interface Line {
+  readonly s: string
+  /** Legs to show for a fighter from this line on, by side and pet id. */
+  readonly legs?: readonly [string, number]
+}
+
+/** What Loin's own moves do, in the story's words, where the engine move's words are for pets. */
+const LOIN_DOES: Readonly<Record<string, string>> = {
+  'keep-going': 'A light hit. Always there, however spent you are.',
+}
+
+const TYPE_WORD: Readonly<Record<string, string>> = { spin: 'Spin', climb: 'Climb', sprint: 'Sprint', diesel: 'Diesel' }
+
+/** "The field mouse" in the middle of a line: "Swap to the field mouse". */
+const midLine = (name: string): string => name.replace(/^The /, 'the ')
 
 interface Riding {
   readonly move: LoinMove
@@ -42,7 +61,9 @@ function artOf(p: BoutPet, side: 'a' | 'b', f: StoryFight): string {
 
 export class FightScreen {
   private f: StoryFight
-  private readonly lines: string[] = []
+  private readonly lines: Line[] = []
+  /** Legs shown while the telling catches up with the round, by side and pet id. */
+  private shownLegs = new Map<string, number>()
   private shown = 0
   private choice = 0
   private top = 0
@@ -56,6 +77,7 @@ export class FightScreen {
     this.f = f
     const foe = activePet(f.bout.b)
     if (f.phase === 1) this.say(`${foe.name} wants a fight. ${activePet(f.bout.a).name} goes in.`)
+    else if (f.fight.id === 'c2-hester') this.say('Six heats to the bridge. She takes the early ones. Short and hard every heat, the way you carry beans, and her legs go first.')
     else this.say(f.fight.man?.legs === null ? `${foe.name}. You can\u2019t drop him. See how close you get.` : `${foe.name}. Loin against ${foe.name}, on the bike.`)
     if (f.joined.length) this.say(`${f.joined.map((p) => p.name).join(' and ')} ${f.joined.length > 1 ? 'are' : 'is'} with them, and will strike every third round.`)
   }
@@ -74,13 +96,15 @@ export class FightScreen {
   result(win?: boolean): { set: string[]; unset: string[]; after: string } {
     const unwinnable = this.f.phase === 2 && this.f.fight.man?.legs === null
     const over = win === undefined ? this.over ?? 'lost' : win ? (unwinnable ? 'ended' : 'won') : 'lost'
-    const f = win && unwinnable ? { ...this.f, dealt: Math.max(this.f.dealt, CLOSE_AT) } : this.f
+    let f = win && unwinnable ? { ...this.f, dealt: Math.max(this.f.dealt, CLOSE_AT) } : this.f
+    // a forced win of the pet phase puts every beast down, so none joins the race after it
+    if (win && this.f.phase === 1) f = { ...f, bout: { ...f.bout, b: { ...f.bout.b, pets: f.bout.b.pets.map((p) => ({ ...p, legs: 0 })) } } }
     const flags = fightFlags(f, over)
     return { set: [...flags.set, ...joinsOn(f, over)], unset: flags.unset, after: FightScreen.afterScript(f.fight.id, f.phase) }
   }
 
-  private say(s: string): void {
-    this.lines.push(s)
+  private say(s: string, legs?: readonly [string, number]): void {
+    this.lines.push(legs ? { s, legs } : { s })
   }
 
   private nameOf(side: 'a' | 'b', id: string): string {
@@ -92,26 +116,48 @@ export class FightScreen {
     return moveById(moveId)?.name ?? moveId
   }
 
-  private tell(log: readonly BoutEvent[]): void {
+  private tell(log: readonly BoutEvent[], before: StoryFight): void {
+    // the bars follow the telling: each hit takes its Legs off when its line comes up, not before
+    const legs = new Map<string, number>()
+    for (const side of ['a', 'b'] as const) for (const p of before.bout[side].pets) legs.set(`${side}:${p.id}`, p.legs)
+    for (const [k, v] of legs) if (!this.shownLegs.has(k)) this.shownLegs.set(k, v)
+    const take = (side: 'a' | 'b', id: string, d: number): readonly [string, number] => {
+      const k = `${side}:${id}`
+      const v = Math.max(0, (legs.get(k) ?? 0) - d)
+      legs.set(k, v)
+      return [k, v]
+    }
+    let last: { side: 'a' | 'b'; pet: string } | null = null
     for (const e of log) {
-      if (e.k === 'move') this.say(`${this.nameOf(e.side, e.pet)}: ${this.moveName(e.side, e.move)}.${e.clean < 0.95 ? ' Ridden ragged.' : ''}`)
+      if (e.k === 'move') { last = { side: e.side, pet: e.pet }; this.say(`${this.nameOf(e.side, e.pet)}: ${this.moveName(e.side, e.move)}.${e.clean < 0.95 ? ' Ridden ragged.' : ''}`) }
       else if (e.k === 'rest') this.say(`${this.nameOf(e.side, e.pet)} ${e.why === 'grit' ? 'has no Grit left, and rests.' : 'rests.'}`)
       else if (e.k === 'hit') {
-        const how = e.damage === 0 ? 'It doesn\u2019t land.' : e.eff > 1 ? `It lands hard: ${e.damage}.` : e.eff < 1 ? `It glances off: ${e.damage}.` : `It hits for ${e.damage}.`
-        this.say(e.blocked && e.damage > 0 ? `${how} Half of it blocked.` : how)
-        this.hit = { side: e.side === 'a' ? 'b' : 'a', for: 0.4 }
-      } else if (e.k === 'reflect') this.say(`${e.damage} of it comes back.`)
+        const foe = e.side === 'a' ? 'b' : 'a'
+        const who = this.nameOf(foe, e.target)
+        const by = last?.side === e.side ? this.nameOf(e.side, last.pet) : 'It'
+        const how = e.damage === 0 ? `It doesn\u2019t land on ${midLine(who)}.` : e.eff > 1 ? `${by} lands hard on ${midLine(who)}: ${e.damage}.` : e.eff < 1 ? `It glances off ${midLine(who)}: ${e.damage}.` : `${by} hits ${midLine(who)} for ${e.damage}.`
+        this.say(e.blocked && e.damage > 0 ? `${how} Half of it blocked.` : how, take(foe, e.target, e.damage))
+        this.hit = { side: foe, for: 0.4 }
+      } else if (e.k === 'reflect') this.say(`${e.damage} of it comes back.`, take(e.side === 'a' ? 'b' : 'a', e.target, e.damage))
       else if (e.k === 'heal') this.say(`Legs back: ${e.amount}.`)
-      else if (e.k === 'extra') this.say(`${e.name} goes for you: ${e.damage}.`)
-      else if (e.k === 'bonk') this.say(`${this.nameOf(e.side, e.pet)} is spent.`)
+      else if (e.k === 'extra') this.say(`${e.name} goes for you: ${e.damage}.`, take(e.side === 'a' ? 'b' : 'a', e.target, e.damage))
+      // Loin spent is said once, by the fight's end
+      else if (e.k === 'bonk') { if (!(this.f.phase === 2 && e.side === 'a')) this.say(`${this.nameOf(e.side, e.pet)} is spent.`) }
       else if (e.k === 'in') this.say(`${this.nameOf(e.side, e.pet)} comes in.`)
+    }
+    // whatever the telling didn't account for (heals, team moves) lands with its last line
+    const end = this.f.bout
+    for (const side of ['a', 'b'] as const) for (const p of end[side].pets) {
+      const k = `${side}:${p.id}`
+      if (legs.get(k) !== p.legs) this.say('', [k, p.legs])
     }
   }
 
   private play(moveId: string | null, clean = 1, deflected = 0): void {
+    const before = this.f
     const out = playStoryRound(this.f, moveId ? { moveId, clean } : null, deflected)
     this.f = out.fight
-    this.tell(out.log)
+    this.tell(out.log, before)
     if (out.over) {
       this.over = out.over
       const foe = activePet(this.f.bout.b).name
@@ -127,20 +173,25 @@ export class FightScreen {
       const pet = activePet(side)
       const out: Option[] = pet.moves.map((id) => {
         const m = moveById(id)
-        return { label: m?.name ?? id, detail: `${m?.type ?? ''}. ${m?.does ?? ''}${m?.free ? '' : ' Banked.'}`, cost: m ? costOf(side, m) : null, ok: canUse(side, id), act: () => this.play(id) }
+        const cost = m ? costOf(side, m) : null
+        const ok = canUse(side, id)
+        return { label: m?.name ?? id, detail: `${TYPE_WORD[m?.type ?? ''] ?? 'A'} move. ${m?.does ?? ''}`, cost, ok, why: ok ? undefined : `Needs ${cost ?? 0} Grit. ${pet.name} has ${side.grit}.`, act: () => this.play(id) }
       })
       side.pets.forEach((p, i) => {
-        if (i !== side.active && p.legs > 0) out.push({ label: `Swap to ${p.name}`, detail: `${p.type}, level ${p.level}. Costs the round.`, cost: null, ok: true, act: () => { this.f = { ...this.f, bout: swapIn(this.f.bout, 'a', i) }; this.say(`${p.name} goes in.`); this.play(null) } })
+        if (i !== side.active && p.legs > 0) out.push({ label: `Swap to ${midLine(p.name)}`, detail: `${TYPE_WORD[p.type] ?? p.type}, level ${p.level}. Swapping costs the round.`, cost: null, ok: true, act: () => { this.f = { ...this.f, bout: swapIn(this.f.bout, 'a', i) }; this.say(`${p.name} goes in.`); this.play(null) } })
       })
       return out
     }
     return this.f.moves.map((m) => {
       const mv = moveById(m.moveId)
+      const cost = mv ? costOf(side, mv) : null
+      const ok = canUse(side, m.moveId)
       return {
         label: m.name,
-        detail: `${m.ask}. ${mv?.does ?? ''}`,
-        cost: mv ? costOf(side, mv) : null,
-        ok: canUse(side, m.moveId),
+        detail: `${m.ask}. ${LOIN_DOES[m.id] ?? mv?.does ?? ''}`,
+        cost,
+        ok,
+        why: ok ? undefined : `Needs ${cost ?? 0} Grit. You have ${side.grit}.`,
         act: () => { this.riding = { move: m, done: 0, samples: [] } },
       }
     })
@@ -148,15 +199,19 @@ export class FightScreen {
 
   update(dt: number, input: Input): void {
     if (this.hit) { this.hit.for -= dt; if (this.hit.for <= 0) this.hit = null }
-    const line = this.lines[0]
+    let line = this.lines[0]
+    // a line with no words only moves the bars
+    while (line && !line.s) { if (line.legs) this.shownLegs.set(line.legs[0], line.legs[1]); this.lines.shift(); line = this.lines[0] }
     if (line !== undefined) {
+      if (this.shown === 0 && line.legs) this.shownLegs.set(line.legs[0], line.legs[1])
       this.shown += dt * 60
       if (input.act) {
-        if (this.shown < line.length) this.shown = line.length
+        if (this.shown < line.s.length) this.shown = line.s.length
         else { this.lines.shift(); this.shown = 0 }
       }
       return
     }
+    this.shownLegs.clear()
     if (this.over) { this.done = true; return }
     if (this.riding) return this.ride(dt, input)
     const opts = this.options()
@@ -219,16 +274,17 @@ export class FightScreen {
     draw(artOf(b, 'b', this.f), 'left', 232, 94, 'b', b.legs > 0)
     draw(artOf(a, 'a', this.f), 'right', 88, 128, 'a', a.legs > 0)
     // beasts that joined the man phase, watching from the side
+    // beside the man, clear of both status boxes
     this.f.joined.forEach((p, i) => {
       const s = this.game.figure(p.name.toLowerCase() === 'bracken' ? 'bracken' : 'badger', 'left', frame)
-      g.drawImage(s, 272 + i * 14, 70)
+      g.drawImage(s, 250 + i * 18, 62)
     })
   }
 
   drawUi(g: CanvasRenderingContext2D): void {
     const a = activePet(this.f.bout.a), b = activePet(this.f.bout.b)
-    this.status(g, b, 24, 20, this.f.bout.b.grit, this.f.phase === 2 && this.f.fight.man?.legs === null)
-    this.status(g, a, 376, 186, this.f.bout.a.grit, false)
+    this.status(g, b, 'b', 24, 20, this.f.bout.b.grit, this.f.phase === 2 && this.f.fight.man?.legs === null)
+    this.status(g, a, 'a', 376, 186, this.f.bout.a.grit, false)
     g.textBaseline = 'top'
     g.font = '600 15px "Saira Condensed", system-ui, sans-serif'
     g.fillStyle = PAPER
@@ -238,7 +294,7 @@ export class FightScreen {
     const line = this.lines[0]
     if (line !== undefined) {
       this.game.frame(g, 24, 264, 592, 76)
-      this.game.write(g, line.slice(0, Math.floor(this.shown)), 40, 276, 560)
+      this.game.write(g, line.s.slice(0, Math.floor(this.shown)), 40, 276, 560)
       return
     }
     if (this.riding) return this.drawRiding(g)
@@ -246,7 +302,7 @@ export class FightScreen {
     const opts = this.options()
     this.game.frame(g, 24, 252, 592, 92)
     const sel = opts[this.choice]
-    if (sel) this.game.write(g, sel.detail, 40, 262, 300, 15, '#3a3f4a')
+    if (sel) this.game.write(g, sel.why ? `${sel.detail} ${sel.why}` : sel.detail, 40, 262, 300, 15, '#3a3f4a')
     const rows = Math.min(ROWS, opts.length)
     this.game.frame(g, 360, 248 - rows * 22 + 92, 256, rows * 22 + 4)
     const y0 = 248 - rows * 22 + 94
@@ -263,12 +319,13 @@ export class FightScreen {
       if (o.cost !== null) { g.textAlign = 'right'; g.fillText(o.cost ? `${o.cost} Grit` : 'free', 606, y + 2); g.textAlign = 'left' }
     })
     if (this.f.phase === 2) this.game.write(g, this.game.auto ? 'Auto-ride rides each ask in its band.' : 'You ride each ask: \u2191 \u2193 set your power.', 40, 318, 300, 13, '#6a6f7a')
-    else this.game.write(g, 'Off the bike, on banked charges.', 40, 318, 300, 13, '#6a6f7a')
+    else this.game.write(g, 'Off the bike: each move was ridden earlier, so it plays at once.', 40, 318, 300, 13, '#6a6f7a')
   }
 
-  private status(g: CanvasRenderingContext2D, p: BoutPet, x: number, y: number, grit: number, endless: boolean): void {
+  private status(g: CanvasRenderingContext2D, p: BoutPet, side: 'a' | 'b', x: number, y: number, grit: number, endless: boolean): void {
     this.game.frame(g, x, y, 240, 56)
-    const face = p.id === 'loin' || p.id.startsWith('man-') ? portrait(p.id === 'loin' ? 'loin' : manArt(p.name), 0, 0) : PROPS.has(p.name.toLowerCase()) ? propPortrait(p.name.toLowerCase()) : animalPortrait(p.id.startsWith('beast-') ? p.name.toLowerCase() : p.id, 0, 0)
+    const t = this.game.clock
+    const face = p.id === 'loin' || p.id.startsWith('man-') ? portrait(p.id === 'loin' ? 'loin' : manArt(p.name), 0, t, true) : PROPS.has(p.name.toLowerCase()) ? propPortrait(p.name.toLowerCase()) : animalPortrait(p.id.startsWith('beast-') ? p.name.toLowerCase() : p.id, 0, t)
     g.drawImage(face, x + 4, y + 4, 48, 48)
     g.font = '700 18px "Saira Condensed", system-ui, sans-serif'
     g.fillStyle = NIGHT
@@ -286,12 +343,13 @@ export class FightScreen {
       g.fillText('How close you are', x + 60, y + 40)
       return
     }
-    const share = p.legs / p.stats.legs
+    const legs = this.shownLegs.get(`${side}:${p.id}`) ?? p.legs
+    const share = legs / p.stats.legs
     g.fillStyle = share > 0.5 ? '#5b8a3c' : share > 0.2 ? '#e8c95a' : '#be222a'
     g.fillRect(x + 60, y + 28, bw * share, 8)
     g.font = '12px "Atkinson Hyperlegible", system-ui, sans-serif'
     g.fillStyle = '#3a3f4a'
-    g.fillText(`Legs ${Math.round(p.legs)}/${Math.round(p.stats.legs)}  \u00b7  Grit ${grit}`, x + 60, y + 40)
+    g.fillText(`Legs ${Math.round(legs)}/${Math.round(p.stats.legs)}  \u00b7  Grit ${grit}`, x + 60, y + 40)
   }
 
   private drawRiding(g: CanvasRenderingContext2D): void {
