@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { advance, answer, holds, MAPS, mapProblems, next, NEW_GAME, readSave, RIDES, rideShare, SCRIPTS, standing, start, tryStep, tileAt, type Beat, type Step } from './index'
 
+/** Looks something up that must be there, so a missing map or script fails the test by name. */
+function need<T>(v: T | undefined, what: string): T {
+  if (v === undefined) throw new Error(`missing ${what}`)
+  return v
+}
+
 describe('the maps', () => {
   it('are well formed', () => {
     for (const m of Object.values(MAPS)) expect(mapProblems(m)).toEqual([])
@@ -8,7 +14,7 @@ describe('the maps', () => {
   it('warp only to walkable tiles on maps that exist', () => {
     for (const m of Object.values(MAPS))
       for (const w of m.warps) {
-        const to = MAPS[w.to.map]
+        const to = need(MAPS[w.to.map], w.to.map)
         expect(to, `${m.id} warps to ${w.to.map}`).toBeDefined()
         expect(tileAt(to, w.to.x, w.to.y)?.walk, `${m.id} -> ${w.to.map} ${w.to.x},${w.to.y}`).toBe(true)
       }
@@ -23,21 +29,21 @@ describe('the maps', () => {
     for (const s of named) expect(SCRIPTS[s], s).toBeDefined()
   })
   it('have a way into the barn and back out (Ray\u2019s note)', () => {
-    const into = MAPS['lowfield.yard']?.warps.filter((w) => w.to.map === 'lowfield.barn') ?? []
-    const out = MAPS['lowfield.barn']?.warps.filter((w) => w.to.map === 'lowfield.yard') ?? []
+    const into = need(MAPS['lowfield.yard'], 'lowfield.yard')?.warps.filter((w) => w.to.map === 'lowfield.barn') ?? []
+    const out = need(MAPS['lowfield.barn'], 'lowfield.barn')?.warps.filter((w) => w.to.map === 'lowfield.yard') ?? []
     expect(into.length).toBeGreaterThan(0)
     expect(out.length).toBeGreaterThan(0)
-    for (const w of into) expect(tileAt(MAPS['lowfield.yard'], w.x, w.y)?.walk).toBe(true)
+    for (const w of into) expect(tileAt(need(MAPS['lowfield.yard'], 'lowfield.yard'), w.x, w.y)?.walk).toBe(true)
     // stepping back out lands in front of the door, not on it
-    for (const w of out) expect(MAPS['lowfield.yard']?.warps.some((v) => v.x === w.to.x && v.y === w.to.y)).toBe(false)
+    for (const w of out) expect(need(MAPS['lowfield.yard'], 'lowfield.yard')?.warps.some((v) => v.x === w.to.x && v.y === w.to.y)).toBe(false)
   })
   it('start a new game on a free tile', () => {
-    expect(tileAt(MAPS[NEW_GAME.map], NEW_GAME.x, NEW_GAME.y)?.walk).toBe(true)
+    expect(tileAt(need(MAPS[NEW_GAME.map], NEW_GAME.map), NEW_GAME.x, NEW_GAME.y)?.walk).toBe(true)
   })
 })
 
 describe('walking', () => {
-  const map = MAPS['lowfield.house']
+  const map = need(MAPS['lowfield.house'], 'lowfield.house')
   const none = () => false
   it('turns first, then steps, then arrives', () => {
     let w = standing(3, 2, 'left')
@@ -79,13 +85,13 @@ describe('scripts', () => {
     expect(beats.filter((b) => b.kind === 'narrate').map((b) => b.kind === 'narrate' && b.text)).toEqual(['y', 'after'])
   })
   it('runs Chapter 1 through to the end of the slice', () => {
-    const r1 = run(SCRIPTS['c1.open'])
+    const r1 = run(need(SCRIPTS['c1.open'], 'c1.open'))
     expect(r1.flags.has('c1.awake')).toBe(true)
-    const r2 = run(SCRIPTS['c1.marjoram'])
+    const r2 = run(need(SCRIPTS['c1.marjoram'], 'c1.marjoram'))
     expect(r2.flags.has('c1.told')).toBe(true)
-    const r3 = run(SCRIPTS['c1.barnaby.ready'], [0])
+    const r3 = run(need(SCRIPTS['c1.barnaby.ready'], 'c1.barnaby.ready'), [0])
     expect(r3.beats.some((b) => b.kind === 'ride' && b.ride === 'c1.haul')).toBe(true)
-    const r4 = run(SCRIPTS['c1.haul.done'])
+    const r4 = run(need(SCRIPTS['c1.haul.done'], 'c1.haul.done'))
     expect(r4.flags.has('c1.slice')).toBe(true)
   })
   it('conditions read set and not set', () => {
@@ -97,7 +103,7 @@ describe('scripts', () => {
 
 describe('story rides', () => {
   it('judge the share of the ride in the band', () => {
-    const ride = RIDES['c1.haul']
+    const ride = need(RIDES['c1.haul'], 'c1.haul')
     expect(rideShare([0.6, 0.6, 0.6, 0.9], ride)).toBe(0.75)
     expect(rideShare([], ride)).toBe(0)
   })
