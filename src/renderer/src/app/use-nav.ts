@@ -1,3 +1,4 @@
+import { isNative } from '../platform/native'
 import { useCloud } from '../cloud/runtime'
 import { useInboxCount } from '../community/runtime'
 import { NAV, type NavItem } from './nav'
@@ -10,5 +11,5 @@ import { NAV, type NavItem } from './nav'
 export function useNavItems(): (NavItem & { badge: number; badgeLabel: string })[] {
   const available = useCloud((s) => s.status.available)
   const waiting = useInboxCount()
-  return NAV.filter((n) => !n.cloud || available).map((n) => ({ ...n, badge: n.to === '/community' ? waiting : 0, badgeLabel: `${waiting} new in Community` }))
+  return NAV.filter((n) => (!n.cloud || available) && !(n.noPhone && isNative())).map((n) => ({ ...n, badge: n.to === '/community' ? waiting : 0, badgeLabel: `${waiting} new in Community` }))
 }

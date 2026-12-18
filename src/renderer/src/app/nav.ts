@@ -2,6 +2,7 @@ import {
   Activity,
   Bluetooth,
   CalendarDays,
+  Gamepad2,
   Hammer,
   History,
   LayoutDashboard,
@@ -21,12 +22,14 @@ import {
 export type NavGroup = 'top' | 'plan' | 'progress' | 'people' | 'setup'
 
 export interface NavItem {
-  to: '/' | '/ride' | '/workouts' | '/calendar' | '/builder' | '/routes' | '/history' | '/fitness' | '/coach' | '/community' | '/devices' | '/settings' | '/trough'
+  to: '/' | '/ride' | '/workouts' | '/calendar' | '/builder' | '/routes' | '/history' | '/fitness' | '/coach' | '/community' | '/devices' | '/settings' | '/trough' | '/pokehog'
   label: string
   icon: LucideIcon
   group: NavGroup
   /** Only in builds with a cloud project (accounts). */
   cloud?: boolean
+  /** Never in the iPhone app. */
+  noPhone?: boolean
 }
 
 /** The labels over the sidebar's groups (top and setup have none). */
@@ -46,6 +49,7 @@ export const NAV: NavItem[] = [
   { to: '/routes', label: 'Routes', icon: Mountain, group: 'plan' },
   { to: '/history', label: 'History', icon: History, group: 'progress' },
   { to: '/fitness', label: 'Fitness', icon: Activity, group: 'progress' },
+  { to: '/pokehog', label: 'pokeHog', icon: Gamepad2, group: 'people', noPhone: true },
   { to: '/coach', label: 'Coach', icon: MessageSquare, group: 'people' },
   { to: '/community', label: 'Community', icon: Users, group: 'people', cloud: true },
   { to: '/devices', label: 'Devices', icon: Bluetooth, group: 'setup' },

@@ -170,6 +170,16 @@ const adminRoute = createRoute({
   component: lazyRouteComponent(() => import('../features/admin/AdminPage'), 'AdminPage'),
 })
 
+// pokeHog, the campaign's 18+ story game: work in progress on the pet-battles branch, never in the iPhone app
+const pokehogRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/pokehog',
+  beforeLoad: () => {
+    if (isNative()) throw redirect({ to: '/' })
+  },
+  component: lazyRouteComponent(() => import('../features/pokehog/PokehogPage'), 'PokehogPage'),
+})
+
 const routeTree = rootRoute.addChildren([
   homeRoute,
   rideRoute,
@@ -197,6 +207,7 @@ const routeTree = rootRoute.addChildren([
   builderRoute,
   routesRoute,
   adminRoute,
+  pokehogRoute,
 ])
 
 export const router = createRouter({ routeTree, history: createHashHistory(), defaultPreload: false, defaultErrorComponent: RouteError })

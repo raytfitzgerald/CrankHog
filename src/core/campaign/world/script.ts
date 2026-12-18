@@ -1,0 +1,78 @@
+import { holds, type Flags } from './flags'
+import { type Dir, type Place, type Script, type Step } from './types'
+
+/**
+ * Running a script: the UI asks for the next thing to show, shows it, and comes back with the player's answer.
+ * Flags change as the script runs. Pure: every call returns a new run.
+ */
+export interface Run {
+  /** The steps left, innermost block first. */
+  readonly stack: readonly (readonly Step[])[]
+  readonly flags: Flags
+  /** The branches of a choice waiting for its answer. */
+  readonly pending?: readonly (readonly Step[])[]
+}
+
+/** What the UI must do next. */
+export type Beat =
+  | { readonly kind: 'say'; readonly who: string; readonly text: string; readonly mood: number }
+  | { readonly kind: 'narrate'; readonly text: string }
+  | { readonly kind: 'choice'; readonly options: readonly string[] }
+  | { readonly kind: 'warp'; readonly to: Place }
+  | { readonly kind: 'face'; readonly who: string; readonly dir: Dir }
+  | { readonly kind: 'ride'; readonly ride: string }
+  | { readonly kind: 'chapter'; readonly chapter: number; readonly title: string }
+  | { readonly kind: 'shake'; readonly seconds: number }
+  | { readonly kind: 'fade'; readonly to: 'out' | 'in' }
+  | { readonly kind: 'done' }
+
+export function start(script: Script, flags: Flags): Run {
+  return { stack: [script], flags }
+}
+
+/**
+ * Runs to the next beat the UI has to show. Flag changes and branches happen on the way. A choice's answer goes
+ * to `answer` before calling again.
+ */
+export function next(run: Run): { run: Run; beat: Beat } {
+  let stack = [...run.stack]
+  const flags = new Set(run.flags)
+  for (let guard = 0; guard < 10_000; guard++) {
+    const top = stack[stack.length - 1]
+    if (!top) return { run: { stack: [], flags }, beat: { kind: 'done' } }
+    const [step, ...rest] = top
+    if (!step) {
+      stack.pop()
+      continue
+    }
+    stack[stack.length - 1] = rest
+    if ('set' in step) flags.add(step.set)
+    else if ('unset' in step) flags.delete(step.unset)
+    else if ('if' in step) {
+      const branch = holds(flags, step.if) ? step.then : step.else
+      if (branch) stack = [...stack, branch]
+    } else if ('choice' in step) {
+      return { run: { stack, flags, pending: step.then }, beat: { kind: 'choice', options: step.choice } }
+    } else return { run: { stack, flags }, beat: beatOf(step) }
+  }
+  throw new Error('Script runs forever')
+}
+
+function beatOf(step: Step): Beat {
+  if ('say' in step) return { kind: 'say', who: step.say, text: step.text, mood: step.mood ?? 0 }
+  if ('narrate' in step) return { kind: 'narrate', text: step.narrate }
+  if ('warp' in step) return { kind: 'warp', to: step.warp }
+  if ('face' in step) return { kind: 'face', who: step.face, dir: step.dir }
+  if ('ride' in step) return { kind: 'ride', ride: step.ride }
+  if ('chapter' in step) return { kind: 'chapter', chapter: step.chapter, title: step.title }
+  if ('shake' in step) return { kind: 'shake', seconds: step.shake }
+  if ('fade' in step) return { kind: 'fade', to: step.fade }
+  return { kind: 'done' }
+}
+
+/** The answer to the choice `next` just returned: its branch runs next. */
+export function answer(run: Run, index: number): Run {
+  if (!run.pending) throw new Error('No choice waiting')
+  const branch = run.pending[index] ?? []
+  return { stack: [...run.stack, branch], flags: run.flags }
+}

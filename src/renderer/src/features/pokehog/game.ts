@@ -1,0 +1,513 @@
+// pokeHog's game loop on the page: the world from @core/campaign, drawn with the approved cast at 320 x 180, the
+// dialogue and portraits over it at twice that (the hybrid Ray picked, option B). The page owns the canvas and keys;
+// this owns everything that happens in the world.
+
+import {
+  advance, ahead, answer, holds, isWalking, MAPS, next, npcsShown, pick, position, RIDES, rideShare, SCRIPTS, standing, start,
+  TILE, tileAt, tryStep, linesBetween, mapSize, type Beat, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
+  type SaveGame, type StoryRide, type Walker,
+} from '@core/campaign'
+import { animal, animalPortrait, ANIMALS, C, portrait, sprite, type CastDef, type SpriteDir } from './art/cast'
+import { drawMap } from './art/tiles'
+
+export const W = 320
+export const H = 180
+/** The screen is drawn at twice the world, so text and portraits get the double resolution. */
+export const UI = 2
+
+export interface Input {
+  dir: Dir | null
+  /** The direction key was pressed this frame (a tap turns on the spot). */
+  fresh: boolean
+  act: boolean
+  up: boolean
+  down: boolean
+}
+
+interface Actor {
+  npc: Npc
+  w: Walker
+  idleFor: number
+}
+
+interface RideState {
+  ride: StoryRide
+  /** Ride seconds done. */
+  done: number
+  samples: number[]
+  line: RideLine | null
+  lineFor: number
+}
+
+const ANIMAL_IDS = new Set(['pip', 'mouse', 'gristle', 'bracken', ...Object.keys(ANIMALS)])
+const DIR_INDEX: Record<Dir, SpriteDir> = { down: 0, left: 1, up: 2, right: 1 }
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16)
+
+export class Game {
+  map: GameMap = MAPS['lowfield.house'] as GameMap
+  chapter = 1
+  flags = new Set<string>()
+  player: Walker = standing(3, 2, 'left')
+  actors: Actor[] = []
+  run: Run | null = null
+  beat: Beat | null = null
+  shown = 0
+  choice = 0
+  fade = 1
+  fadeTo = 1
+  shakeFor = 0
+  card: { chapter: number; title: string; for: number } | null = null
+  ride: RideState | null = null
+  /** Dev and demo controls for a story ride: power as a share of FTP, auto-ride, and how fast ride time runs. */
+  power = 0.65
+  auto = true
+  speed = 60
+  private time = 0
+  private art = new Map<string, HTMLCanvasElement>()
+  private sprites = new Map<string, HTMLCanvasElement>()
+  private light: HTMLCanvasElement | null = null
+  onChange: () => void = () => {}
+
+  /** The dev panel's story-ride controls. */
+  setRideControls(c: { auto?: boolean; power?: number; speed?: number }): void {
+    if (c.auto !== undefined) this.auto = c.auto
+    if (c.power !== undefined) this.power = c.power
+    if (c.speed !== undefined) this.speed = c.speed
+    this.onChange()
+  }
+
+  newGame(): void {
+    this.flags = new Set()
+    this.chapter = 1
+    this.enter({ map: 'lowfield.house', x: 3, y: 2, dir: 'left' })
+    this.fade = 0
+    this.fadeTo = 0
+  }
+
+  load(s: SaveGame): void {
+    this.flags = new Set(s.flags)
+    this.chapter = s.chapter
+    this.enter({ map: s.map, x: s.x, y: s.y, dir: s.dir }, false)
+    this.fade = 1
+    this.fadeTo = 1
+  }
+
+  save(): SaveGame {
+    return { v: 1, chapter: this.chapter, map: this.map.id, x: this.player.x, y: this.player.y, dir: this.player.dir, flags: [...this.flags], at: Date.now() }
+  }
+
+  /** Puts Loin somewhere. Triggers under him run unless `triggers` is false (a load). */
+  enter(to: Place, triggers = true): void {
+    const map = MAPS[to.map]
+    if (!map) throw new Error(`No map ${to.map}`)
+    this.map = map
+    this.player = standing(to.x, to.y, to.dir ?? this.player.dir)
+    this.actors = npcsShown(map, this.flags).map((npc) => ({ npc, w: standing(npc.x, npc.y, npc.dir ?? 'down'), idleFor: 1 + Math.random() * 3 }))
+    this.light = null
+    if (triggers) this.checkTriggers()
+    this.onChange()
+  }
+
+  /** People shown or hidden as flags change, without moving those who stay. */
+  private refreshActors(): void {
+    const shown = npcsShown(this.map, this.flags)
+    const keep = this.actors.filter((a) => shown.includes(a.npc))
+    for (const npc of shown) if (!keep.some((a) => a.npc === npc)) keep.push({ npc, w: standing(npc.x, npc.y, npc.dir ?? 'down'), idleFor: 2 })
+    this.actors = keep
+  }
+
+  private taken = (x: number, y: number, except?: Actor): boolean =>
+    (this.player.x === x && this.player.y === y) || this.actors.some((a) => a !== except && ((a.w.x === x && a.w.y === y) || (a.w.fromX === x && a.w.fromY === y)))
+
+  runScript(id: string): void {
+    const script = SCRIPTS[id]
+    if (!script) return
+    this.run = start(script, this.flags)
+    this.step()
+  }
+
+  /** Moves the script on to its next beat, doing the beats that need no answer on the way. */
+  private step(): void {
+    if (!this.run) return
+    for (;;) {
+      const out = next(this.run)
+      this.run = out.run
+      this.flags = new Set(out.run.flags)
+      const b = out.beat
+      if (b.kind === 'warp') { this.enter(b.to, false); continue }
+      if (b.kind === 'face') { const a = this.actors.find((x) => x.npc.id === b.who); if (a) a.w = { ...a.w, dir: b.dir }; continue }
+      if (b.kind === 'shake') { this.shakeFor = b.seconds; continue }
+      if (b.kind === 'done') { this.run = null; this.beat = null; this.refreshActors(); this.onChange(); return }
+      this.beat = b
+      this.shown = 0
+      this.choice = 0
+      if (b.kind === 'fade') this.fadeTo = b.to === 'out' ? 0 : 1
+      if (b.kind === 'chapter') { this.chapter = b.chapter; this.card = { chapter: b.chapter, title: b.title, for: 3 }; this.fade = 0; this.fadeTo = 0 }
+      if (b.kind === 'ride') this.startRide(b.ride)
+      this.refreshActors()
+      this.onChange()
+      return
+    }
+  }
+
+  private startRide(id: string): void {
+    const ride = RIDES[id]
+    if (!ride) { this.step(); return }
+    this.ride = { ride, done: 0, samples: [], line: null, lineFor: 0 }
+  }
+
+  /** Ends the story ride now: `well` true counts it as ridden well (the dev panel's skip). */
+  finishRide(well?: boolean): void {
+    const r = this.ride
+    if (!r) return
+    const share = well === undefined ? rideShare(r.samples, r.ride) : well ? 1 : 0
+    this.flags.add(r.ride.flag)
+    if (share >= r.ride.goodShare) this.flags.add(r.ride.goodFlag)
+    else this.flags.delete(r.ride.goodFlag)
+    this.ride = null
+    if (this.run) this.run = { ...this.run, flags: this.flags }
+    this.step()
+    if (SCRIPTS[`${r.ride.id}.done`]) {
+      const rest = this.run
+      this.runScript(`${r.ride.id}.done`)
+      if (!this.run && rest) { this.run = rest; this.step() }
+    }
+  }
+
+  private checkTriggers(): void {
+    const { x, y } = this.player
+    const wp = this.map.warps.find((w) => w.x === x && w.y === y)
+    const trig = (this.map.triggers ?? []).find((t) => t.x === x && t.y === y && holds(this.flags, t.when) && !(t.once && this.flags.has(`seen:${this.map.id}:${x},${y}`)))
+    if (trig) {
+      if (trig.once) this.flags.add(`seen:${this.map.id}:${x},${y}`)
+      this.runScript(trig.script)
+      return
+    }
+    if (wp) {
+      this.fade = 0.2
+      this.enter(wp.to)
+    }
+  }
+
+  private interact(): void {
+    const [ax, ay] = ahead(this.player.x, this.player.y, this.player.dir)
+    const actor = this.actors.find((a) => a.w.x === ax && a.w.y === ay)
+    if (actor) {
+      const rule = pick(actor.npc.talk, this.flags)
+      if (!rule) return
+      const back: Record<Dir, Dir> = { down: 'up', up: 'down', left: 'right', right: 'left' }
+      actor.w = { ...actor.w, dir: back[this.player.dir] }
+      actor.idleFor = 4
+      this.runScript(rule.script)
+      return
+    }
+    const thing = (this.map.things ?? []).find((t) => t.x === ax && t.y === ay)
+    const rule = thing && pick(thing.talk, this.flags)
+    if (rule) this.runScript(rule.script)
+  }
+
+  update(dt: number, input: Input): void {
+    this.time += dt
+    this.fade += Math.sign(this.fadeTo - this.fade) * Math.min(Math.abs(this.fadeTo - this.fade), dt * 2.5)
+    this.shakeFor = Math.max(0, this.shakeFor - dt)
+    if (this.card) {
+      this.card.for -= dt
+      if (this.card.for <= 0 || (input.act && this.card.for < 2.5)) { this.card = null; this.step() }
+      return
+    }
+    if (this.ride) return this.updateRide(dt, input)
+    if (this.beat) {
+      const b = this.beat
+      if (b.kind === 'fade') { if (Math.abs(this.fade - this.fadeTo) < 0.01) this.step(); return }
+      if (b.kind === 'say' || b.kind === 'narrate') {
+        this.shown += dt * 45
+        if (input.act) { if (this.shown < b.text.length) this.shown = b.text.length; else this.step() }
+        return
+      }
+      if (b.kind === 'choice') {
+        if (input.up) this.choice = (this.choice + b.options.length - 1) % b.options.length
+        if (input.down) this.choice = (this.choice + 1) % b.options.length
+        if (input.act && this.run) { this.run = answer(this.run, this.choice); this.step() }
+        return
+      }
+      return
+    }
+    // walking
+    const was = isWalking(this.player)
+    this.player = advance(this.player, dt)
+    if (was && !isWalking(this.player)) { this.checkTriggers(); if (this.beat || this.run) return }
+    if (!isWalking(this.player)) {
+      if (input.act) return this.interact()
+      if (input.dir) this.player = tryStep(this.player, input.dir, this.map, (x, y) => this.taken(x, y), input.fresh)
+    }
+    // the people on the map wander about at home
+    for (const a of this.actors) {
+      a.w = advance(a.w, dt, 2.5)
+      if (isWalking(a.w) || !a.npc.wander) continue
+      a.idleFor -= dt
+      if (a.idleFor > 0) continue
+      a.idleFor = 1.5 + Math.random() * 3
+      const dirs: Dir[] = ['down', 'left', 'up', 'right']
+      const d = dirs[Math.floor(Math.random() * 4)] ?? 'down'
+      const [nx, ny] = ahead(a.w.x, a.w.y, d)
+      if (Math.abs(nx - a.npc.x) > a.npc.wander || Math.abs(ny - a.npc.y) > a.npc.wander) { a.w = { ...a.w, dir: d }; continue }
+      a.w = tryStep(a.w, d, this.map, (x, y) => this.taken(x, y, a), false)
+    }
+  }
+
+  private updateRide(dt: number, input: Input): void {
+    const r = this.ride!
+    if (input.up) this.power = Math.min(1.5, this.power + 0.05)
+    if (input.down) this.power = Math.max(0.2, this.power - 0.05)
+    const total = r.ride.minutes * 60
+    const before = r.done
+    r.done = Math.min(total, r.done + dt * this.speed)
+    const secs = Math.floor(r.done) - Math.floor(before)
+    for (let i = 0; i < secs; i++) r.samples.push(this.auto ? 0.6 + Math.sin((r.samples.length + i) / 40) * 0.05 : this.power)
+    const due = linesBetween(r.ride, before / total, r.done / total)
+    const newest = due.at(-1)
+    if (newest) { r.line = newest; r.lineFor = 4 }
+    r.lineFor -= dt
+    if (r.lineFor <= 0) r.line = null
+    if (r.done >= total) this.finishRide()
+  }
+
+  /* ---------------- drawing ---------------- */
+
+  private spriteFor(who: string, dir: Dir, frame: number): HTMLCanvasElement {
+    const key = `${who}.${dir}.${frame}`
+    let s = this.sprites.get(key)
+    if (!s) {
+      const d = DIR_INDEX[dir]
+      const base = ANIMAL_IDS.has(who) ? animal(who, d, frame) : sprite((C[who] ?? C.loin) as CastDef, d, frame)
+      if (dir === 'right') {
+        s = document.createElement('canvas')
+        s.width = base.width
+        s.height = base.height
+        const g = s.getContext('2d')!
+        g.translate(base.width, 0)
+        g.scale(-1, 1)
+        g.drawImage(base, 0, 0)
+      } else s = base
+      this.sprites.set(key, s)
+    }
+    return s
+  }
+
+  private frameOf(w: Walker, seed: number): number {
+    if (isWalking(w)) return w.t < 0.5 ? (w.steps % 2 ? 1 : 3) : 0
+    return Math.floor(this.time * 2 + seed) % 11 === 0 ? 5 : 0
+  }
+
+  private drawWorld(g: CanvasRenderingContext2D): void {
+    let art = this.art.get(this.map.id)
+    if (!art) { art = drawMap(this.map); this.art.set(this.map.id, art) }
+    const { w, h } = mapSize(this.map)
+    const p = position(this.player)
+    const camX = Math.round(Math.max(0, Math.min(w * TILE - W, p.x * TILE + 8 - W / 2)))
+    const camY = Math.round(Math.max(-8, Math.min(h * TILE - H, p.y * TILE + 8 - H / 2)))
+    const sx = this.shakeFor > 0 ? Math.round(Math.sin(this.time * 60) * 2) : 0
+    g.fillStyle = '#111d36'
+    g.fillRect(0, 0, W, H)
+    const offX = w * TILE < W ? Math.floor((W - w * TILE) / 2) : -camX
+    const offY = h * TILE < H ? Math.floor((H - h * TILE) / 2) : -camY
+    g.drawImage(art, offX + sx, offY)
+    const people: { y: number; draw: () => void }[] = []
+    const put = (who: string, wk: Walker, seed: number) => {
+      const pos = position(wk)
+      const s = this.spriteFor(who, wk.dir, this.frameOf(wk, seed))
+      const x = Math.round(offX + sx + pos.x * TILE + 8 - s.width / 2)
+      const y = Math.round(offY + pos.y * TILE + 16 - s.height + 1)
+      people.push({ y: pos.y, draw: () => {
+        g.fillStyle = 'rgba(10,20,10,.3)'
+        g.beginPath(); g.ellipse(x + s.width / 2, y + s.height - 1, 6, 1.8, 0, 0, Math.PI * 2); g.fill()
+        g.drawImage(s, x, y)
+      } })
+    }
+    this.actors.forEach((a, i) => put(a.npc.who, a.w, i * 3.7))
+    put('loin', this.player, 0)
+    people.sort((a, b) => a.y - b.y).forEach((p2) => p2.draw())
+    this.drawLight(g)
+  }
+
+  /** Indoors a warm room with dark corners; outdoors morning light through the trees. Dithered, never smooth. */
+  private drawLight(g: CanvasRenderingContext2D): void {
+    if (!this.light) {
+      const c = document.createElement('canvas')
+      c.width = W
+      c.height = H
+      const lg = c.getContext('2d')!
+      const indoors = !!this.map.indoors
+      const img = lg.createImageData(W, H)
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const i = (y * W + x) * 4
+        const dx = (x - W / 2) / (W / 2), dy = (y - H / 2) / (H / 2)
+        const d = Math.sqrt(dx * dx + dy * dy)
+        const dark = indoors ? Math.max(0, d - 0.8) * 0.8 : Math.max(0, d - 0.95) * 0.5
+        const b = BAYER[(y & 3) * 4 + (x & 3)] ?? 1
+        if (b < dark) { img.data[i] = 17; img.data[i + 1] = 29; img.data[i + 2] = 54; img.data[i + 3] = 150 }
+        else if (indoors && d < 0.35 && b < (0.35 - d) * 0.15) { img.data[i] = 255; img.data[i + 1] = 226; img.data[i + 2] = 170; img.data[i + 3] = 40 }
+      }
+      lg.putImageData(img, 0, 0)
+      this.light = c
+    }
+    g.drawImage(this.light, 0, 0)
+  }
+
+  private drawRide(g: CanvasRenderingContext2D): void {
+    const r = this.ride!
+    // sky, hills, the road: a stand-in until the real ride screen takes over in the app
+    const sky = g.createLinearGradient(0, 0, 0, 110)
+    sky.addColorStop(0, '#8ac8e8')
+    sky.addColorStop(1, '#d8ecf4')
+    g.fillStyle = sky
+    g.fillRect(0, 0, W, H)
+    const scroll = r.done * 3
+    for (let layer = 0; layer < 2; layer++) {
+      g.fillStyle = layer ? '#5b8a3c' : '#7aa860'
+      g.beginPath()
+      g.moveTo(0, H)
+      for (let x = 0; x <= W; x += 4) g.lineTo(x, 80 + layer * 18 + Math.sin((x + scroll * (layer ? 1 : 0.4)) / (40 + layer * 20)) * 10)
+      g.lineTo(W, H)
+      g.fill()
+    }
+    g.fillStyle = '#b89a6a'
+    g.fillRect(0, 128, W, 20)
+    g.fillStyle = '#d8c094'
+    for (let x = -(scroll % 24); x < W; x += 24) g.fillRect(x, 137, 10, 1)
+    const f = Math.floor(this.time * 8) % 4
+    const loin = this.spriteFor('loin', 'right', f)
+    const ghost = r.ride.ghost ? this.spriteFor(r.ride.ghost, 'right', (f + 2) % 4) : null
+    if (ghost) { g.globalAlpha = 0.55; g.drawImage(ghost, 150, 104); g.globalAlpha = 1 }
+    g.drawImage(loin, 122, 106)
+  }
+
+  draw(g: CanvasRenderingContext2D, world: CanvasRenderingContext2D, worldCanvas: HTMLCanvasElement): void {
+    world.imageSmoothingEnabled = false
+    if (this.ride) this.drawRide(world)
+    else this.drawWorld(world)
+    g.imageSmoothingEnabled = false
+    g.drawImage(worldCanvas, 0, 0, W * UI, H * UI)
+    if (this.fade < 1) { g.fillStyle = `rgba(5,7,12,${1 - this.fade})`; g.fillRect(0, 0, W * UI, H * UI) }
+    if (this.ride) this.drawRideUi(g)
+    else if (this.beat) this.drawBeat(g)
+    if (this.card) this.drawCard(g)
+  }
+
+  private panel(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+    g.fillStyle = '#111d36'
+    g.fillRect(x - 4, y - 4, w + 8, h + 8)
+    g.fillStyle = '#f4efe4'
+    g.fillRect(x, y, w, h)
+    g.fillStyle = '#c9a86a'
+    g.fillRect(x, y, w, 2)
+  }
+
+  private text(g: CanvasRenderingContext2D, s: string, x: number, y: number, width: number, size = 19, color = '#111d36', italic = false): void {
+    g.font = `${italic ? 'italic ' : ''}${size}px "Atkinson Hyperlegible", system-ui, sans-serif`
+    g.fillStyle = color
+    g.textBaseline = 'top'
+    let line = '', yy = y
+    for (const word of s.split(' ')) {
+      const tryLine = line ? `${line} ${word}` : word
+      if (g.measureText(tryLine).width > width && line) { g.fillText(line, x, yy); line = word; yy += size + 7 }
+      else line = tryLine
+    }
+    if (line) g.fillText(line, x, yy)
+  }
+
+  private drawBeat(g: CanvasRenderingContext2D): void {
+    const b = this.beat!
+    const bx = 24, by = 360 - 112, bw = 640 - 48, bh = 92
+    if (b.kind === 'say' || b.kind === 'narrate') {
+      this.panel(g, bx, by, bw, bh)
+      const shown = b.text.slice(0, Math.floor(this.shown))
+      if (b.kind === 'say') {
+        const isAnimal = ANIMAL_IDS.has(b.who)
+        const face = isAnimal ? animalPortrait(b.who, b.mood, this.time) : portrait(b.who, b.mood, this.shown < b.text.length ? this.time : 0)
+        g.fillStyle = '#111d36'
+        g.fillRect(bx + 4, by - 40, 88, 88)
+        g.drawImage(face, bx + 8, by - 36)
+        const name = (isAnimal ? ANIMALS[b.who]?.name : C[b.who]?.name) ?? b.who
+        g.font = '600 18px "Saira Condensed", system-ui, sans-serif'
+        const nw = g.measureText(name).width + 20
+        g.fillStyle = '#5d7044'
+        g.fillRect(bx + 100, by - 18, nw, 24)
+        g.fillStyle = '#f4efe4'
+        g.textBaseline = 'top'
+        g.fillText(name, bx + 110, by - 15)
+        this.text(g, shown, bx + 100, by + 16, bw - 116)
+      } else this.text(g, shown, bx + 20, by + 16, bw - 40, 19, '#3a3f4a', true)
+      if (this.shown >= b.text.length && Math.floor(this.time * 3) % 2) { g.fillStyle = '#111d36'; g.beginPath(); g.moveTo(bx + bw - 22, by + bh - 18); g.lineTo(bx + bw - 10, by + bh - 18); g.lineTo(bx + bw - 16, by + bh - 10); g.fill() }
+    }
+    if (b.kind === 'choice') {
+      const w = 340, h = b.options.length * 32 + 16, x = 640 - w - 28, y = by - h - 16
+      this.panel(g, x, y, w, h)
+      b.options.forEach((o, i) => {
+        if (i === this.choice) { g.fillStyle = '#111d36'; g.beginPath(); g.moveTo(x + 12, y + 16 + i * 32); g.lineTo(x + 20, y + 22 + i * 32); g.lineTo(x + 12, y + 28 + i * 32); g.fill() }
+        this.text(g, o, x + 28, y + 12 + i * 32, w - 40, 18)
+      })
+    }
+  }
+
+  private drawRideUi(g: CanvasRenderingContext2D): void {
+    const r = this.ride!
+    const total = r.ride.minutes * 60
+    this.panel(g, 24, 20, 592, 84)
+    g.font = '700 22px "Saira Condensed", system-ui, sans-serif'
+    g.fillStyle = '#111d36'
+    g.textBaseline = 'top'
+    g.fillText(r.ride.title, 40, 26)
+    this.text(g, r.ride.brief, 40, 54, 560, 14, '#3a3f4a')
+    // time left and the band
+    const left = total - r.done
+    const mm = Math.floor(left / 60), ss = Math.floor(left % 60)
+    g.font = '700 26px "Saira Condensed", system-ui, sans-serif'
+    g.fillStyle = '#f4efe4'
+    g.fillText(`${mm}:${String(ss).padStart(2, '0')}`, 540, 120)
+    const gx = 40, gy = 124, gw = 300
+    g.fillStyle = 'rgba(17,29,54,.75)'
+    g.fillRect(gx - 4, gy - 4, gw + 8, 30)
+    const at = (v: number) => gx + (Math.min(1.5, v) / 1.5) * gw
+    g.fillStyle = '#5b8a3c'
+    g.fillRect(at(r.ride.low), gy, at(r.ride.high) - at(r.ride.low), 22)
+    const now = r.samples[r.samples.length - 1] ?? this.power
+    g.fillStyle = '#f4efe4'
+    g.fillRect(at(now) - 2, gy - 3, 4, 28)
+    this.text(g, `${Math.round(now * 100)} % FTP${this.auto ? ' · auto-ride' : ''}`, gx + gw + 14, gy + 2, 200, 16, '#f4efe4')
+    // done bar
+    g.fillStyle = 'rgba(17,29,54,.75)'
+    g.fillRect(24, 340, 592, 8)
+    g.fillStyle = '#e8c95a'
+    g.fillRect(24, 340, 592 * (r.done / total), 8)
+    if (r.line) {
+      const face = portrait(r.line.who, 0, this.time)
+      this.panel(g, 24, 236, 592, 84)
+      g.drawImage(face, 30, 238)
+      this.text(g, r.line.text, 124, 252, 480)
+    }
+  }
+
+  private drawCard(g: CanvasRenderingContext2D): void {
+    const c = this.card!
+    const a = Math.min(1, c.for)
+    g.fillStyle = `rgba(5,7,12,${a})`
+    g.fillRect(0, 0, 640, 360)
+    g.globalAlpha = a
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillStyle = '#c9a86a'
+    g.font = '600 18px "Saira Condensed", system-ui, sans-serif'
+    g.fillText(`ACT I · CHAPTER ${c.chapter}`, 320, 150)
+    g.fillStyle = '#f4efe4'
+    g.font = '700 44px "Saira Condensed", system-ui, sans-serif'
+    g.fillText(c.title, 320, 190)
+    g.textAlign = 'left'
+    g.globalAlpha = 1
+  }
+
+  /** Whether a tile is walkable (for the dev panel's teleport). */
+  walkable(x: number, y: number): boolean {
+    return !!tileAt(this.map, x, y)?.walk
+  }
+}

@@ -1,0 +1,281 @@
+// pokeHog's tiles, drawn in code at 16 x 16, at the cast's richer level: textures, a light top-left, dithered shade,
+// and edges that know their neighbours (a roof's eaves, a wall's top, a path's verge). One canvas per map, drawn once.
+
+import { TILE, tileAt, mapSize, type GameMap } from '@core/campaign'
+import { bike } from './cast'
+
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16)
+const hash = (x: number, y: number, s = 0): number => {
+  const n = Math.sin(x * 127.1 + y * 311.7 + s * 74.7) * 43758.5453
+  return n - Math.floor(n)
+}
+
+type G = CanvasRenderingContext2D
+
+function px(g: G, x: number, y: number, c: string): void {
+  g.fillStyle = c
+  g.fillRect(x, y, 1, 1)
+}
+function rect(g: G, x: number, y: number, w: number, h: number, c: string): void {
+  g.fillStyle = c
+  g.fillRect(x, y, w, h)
+}
+/** Ordered-dither a rectangle with a colour at a level 0..1. */
+function dith(g: G, x: number, y: number, w: number, h: number, c: string, lvl: number): void {
+  g.fillStyle = c
+  for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) if ((BAYER[(j & 3) * 4 + (i & 3)] ?? 1) < lvl) g.fillRect(i, j, 1, 1)
+}
+
+function grass(g: G, x: number, y: number, tx: number, ty: number): void {
+  rect(g, x, y, TILE, TILE, '#5b8a3c')
+  for (let j = 0; j < TILE; j++)
+    for (let i = 0; i < TILE; i++) {
+      const v = hash(tx * 16 + i, ty * 16 + j, 1)
+      if (v < 0.07) px(g, x + i, y + j, '#4a7530')
+      else if (v > 0.95) px(g, x + i, y + j, '#78a854')
+    }
+  for (let k = 0; k < 3; k++) {
+    const i = Math.floor(hash(tx, ty, k + 4) * 14), j = Math.floor(hash(tx, ty, k + 9) * 13)
+    rect(g, x + i, y + j, 1, 2, '#3e6a28')
+    px(g, x + i + 1, y + j, '#86b860')
+  }
+}
+
+function path(g: G, x: number, y: number, tx: number, ty: number, map: GameMap): void {
+  rect(g, x, y, TILE, TILE, '#b89a6a')
+  dith(g, x, y, TILE, TILE, '#a4865a', 0.3)
+  for (let k = 0; k < 4; k++) px(g, x + Math.floor(hash(tx, ty, k) * 16), y + Math.floor(hash(tx, ty, k + 7) * 16), '#8a6e48')
+  for (let k = 0; k < 2; k++) px(g, x + Math.floor(hash(tx, ty, k + 20) * 16), y + Math.floor(hash(tx, ty, k + 27) * 16), '#d8c094')
+  // a grassy verge where the path meets grass
+  const isPath = (dx: number, dy: number) => ['path', 'gate', 'housedoor'].includes(tileAt(map, tx + dx, ty + dy)?.art ?? 'path')
+  if (!isPath(-1, 0)) dith(g, x, y, 2, TILE, '#5b8a3c', 0.6)
+  if (!isPath(1, 0)) dith(g, x + TILE - 2, y, 2, TILE, '#5b8a3c', 0.6)
+  if (!isPath(0, -1)) dith(g, x, y, TILE, 2, '#5b8a3c', 0.6)
+  if (!isPath(0, 1)) dith(g, x, y + TILE - 2, TILE, 2, '#5b8a3c', 0.6)
+}
+
+function floor(g: G, x: number, y: number, tx: number, ty: number): void {
+  rect(g, x, y, TILE, TILE, '#8a6040')
+  for (let j = 0; j < TILE; j += 4) {
+    rect(g, x, y + j, TILE, 1, '#6e4a30')
+    const seam = Math.floor(hash(tx, ty + j, 3) * 16)
+    rect(g, x + seam, y + j, 1, 4, '#6e4a30')
+    rect(g, x, y + j + 1, TILE, 1, '#9a7050')
+  }
+  if (hash(tx, ty, 5) > 0.7) px(g, x + 5, y + 10, '#5a3a24')
+}
+
+function rug(g: G, x: number, y: number, tx: number, ty: number, map: GameMap): void {
+  floor(g, x, y, tx, ty)
+  const is = (dx: number, dy: number) => tileAt(map, tx + dx, ty + dy)?.art === 'rug' || tileAt(map, tx + dx, ty + dy)?.art === 'table'
+  const l = is(-1, 0) ? 0 : 2, r = is(1, 0) ? 0 : 2, t = is(0, -1) ? 0 : 2, b = is(0, 1) ? 0 : 2
+  rect(g, x + l, y + t, TILE - l - r, TILE - t - b, '#8a2a32')
+  dith(g, x + l, y + t, TILE - l - r, TILE - t - b, '#a03a40', 0.25)
+  if (!t) return
+  rect(g, x + l, y + t, TILE - l - r, 1, '#d8b84a')
+}
+
+function wall(g: G, x: number, y: number, tx: number, _ty: number, window: boolean): void {
+  rect(g, x, y, TILE, TILE, '#d8c8a8')
+  dith(g, x, y, TILE, TILE, '#c4b494', 0.3)
+  rect(g, x, y + 12, TILE, 4, '#6a4a2a')
+  rect(g, x, y + 12, TILE, 1, '#8a6a4a')
+  if (tx % 3 === 0) rect(g, x + 7, y, 2, 12, '#7a5a3a')
+  if (window) {
+    rect(g, x + 3, y + 2, 10, 8, '#7a5a3a')
+    rect(g, x + 4, y + 3, 8, 6, '#9ad0ff')
+    rect(g, x + 4, y + 3, 8, 2, '#c8e8ff')
+    rect(g, x + 7, y + 3, 1, 6, '#7a5a3a')
+    dith(g, x + 2, y + 10, 12, 2, '#fff2c0', 0.3)
+  }
+}
+
+function wood(g: G, x: number, y: number, w: number, h: number, base: string, dark: string, light: string): void {
+  rect(g, x, y, w, h, base)
+  rect(g, x, y, w, 1, light)
+  rect(g, x, y + h - 1, w, 1, dark)
+  rect(g, x + w - 1, y, 1, h, dark)
+}
+
+/** Paints one tile. Things that stand on the floor paint the floor first. */
+function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: number, map: GameMap): void {
+  const at = (dx: number, dy: number) => tileAt(map, tx + dx, ty + dy)?.art
+  switch (art) {
+    case 'grass': return grass(g, x, y, tx, ty)
+    case 'flowers': {
+      grass(g, x, y, tx, ty)
+      for (let k = 0; k < 5; k++) {
+        const i = 2 + Math.floor(hash(tx, ty, k) * 12), j = 2 + Math.floor(hash(tx, ty, k + 3) * 12)
+        px(g, x + i, y + j, ['#f4efe4', '#e8c95a', '#e86a7a', '#c88ae8'][k % 4] ?? '#f4efe4')
+        px(g, x + i, y + j + 1, '#3e6a28')
+      }
+      return
+    }
+    case 'path': case 'gate': {
+      path(g, x, y, tx, ty, map)
+      if (art === 'gate') { rect(g, x, y + 4, 2, 10, '#8a6a4a'); rect(g, x + 14, y + 4, 2, 10, '#8a6a4a') }
+      return
+    }
+    case 'floor': return floor(g, x, y, tx, ty)
+    case 'rug': return rug(g, x, y, tx, ty, map)
+    case 'wall': return wall(g, x, y, tx, ty, false)
+    case 'window': return wall(g, x, y, tx, ty, true)
+    case 'door': {
+      floor(g, x, y, tx, ty)
+      rect(g, x, y + 10, TILE, 6, '#4a3020')
+      dith(g, x, y, TILE, 10, '#fff2c0', 0.18)
+      return
+    }
+    case 'bed': {
+      floor(g, x, y, tx, ty)
+      const top = at(0, -1) !== 'bed'
+      wood(g, x + 1, y + (top ? 1 : 0), 14, top ? 15 : 14, '#7a4a2a', '#4a2a18', '#9a6a3a')
+      if (top) { rect(g, x + 3, y + 3, 10, 5, '#efe9dc'); rect(g, x + 3, y + 7, 10, 1, '#cfc6b2') }
+      else { rect(g, x + 2, y, 12, 12, '#4a6a9a'); dith(g, x + 2, y, 12, 12, '#3a5a8a', 0.4); rect(g, x + 2, y, 12, 1, '#6a8aba') }
+      return
+    }
+    case 'dresser': {
+      floor(g, x, y, tx, ty)
+      wood(g, x + 1, y, 14, 15, '#7a5030', '#4a2e1a', '#9a6a40')
+      rect(g, x + 2, y + 6, 12, 1, '#4a2e1a')
+      px(g, x + 7, y + 3, '#d8b84a'); px(g, x + 7, y + 10, '#d8b84a')
+      if (at(-1, 0) !== 'dresser') { rect(g, x + 3, y - 1, 3, 3, '#e8e2d2'); rect(g, x + 9, y - 2, 2, 4, '#5a8ac8') }
+      return
+    }
+    case 'stove': {
+      floor(g, x, y, tx, ty)
+      rect(g, x + 1, y + 1, 14, 14, '#2a2a32')
+      rect(g, x + 1, y + 1, 14, 1, '#5a5a66')
+      rect(g, x + 3, y + 8, 10, 5, '#1a1a20')
+      dith(g, x + 4, y + 9, 8, 3, '#ff9a2e', 0.5)
+      if (at(-1, 0) !== 'stove') { rect(g, x + 5, y - 1, 7, 4, '#6a6e78'); rect(g, x + 5, y - 1, 7, 1, '#9aa0ac') }
+      return
+    }
+    case 'table': {
+      rug(g, x, y, tx, ty, map)
+      const l = at(-1, 0) !== 'table', r = at(1, 0) !== 'table', t = at(0, -1) !== 'table', b = at(0, 1) !== 'table'
+      rect(g, x + (l ? 1 : 0), y + (t ? 2 : 0), TILE - (l ? 1 : 0) - (r ? 1 : 0), TILE - (t ? 2 : 0) - (b ? 3 : 0), '#9a6a40')
+      dith(g, x, y + 2, TILE, TILE - 5, '#8a5a34', 0.25)
+      if (t) rect(g, x + (l ? 1 : 0), y + 2, TILE - (l ? 1 : 0) - (r ? 1 : 0), 1, '#b88a5a')
+      if (b) rect(g, x + (l ? 1 : 0), y + 13, TILE - (l ? 1 : 0) - (r ? 1 : 0), 2, '#5a3a20')
+      if ((tx + ty) % 2 === 0) { rect(g, x + 5, y + 6, 6, 4, '#e8e2d2'); rect(g, x + 6, y + 7, 4, 2, '#c8a86a') }
+      return
+    }
+    case 'chair': {
+      floor(g, x, y, tx, ty)
+      wood(g, x + 3, y + 1, 10, 6, '#7a4a2a', '#4a2a18', '#9a6a3a')
+      wood(g, x + 3, y + 7, 10, 6, '#8a5a34', '#4a2a18', '#aa7a4a')
+      rect(g, x + 4, y + 13, 1, 3, '#4a2a18'); rect(g, x + 11, y + 13, 1, 3, '#4a2a18')
+      return
+    }
+    case 'boots': {
+      floor(g, x, y, tx, ty)
+      rect(g, x + 1, y + 10, 14, 2, '#5a3a24')
+      rect(g, x + 3, y + 5, 3, 5, '#3a2a22'); rect(g, x + 3, y + 9, 5, 2, '#3a2a22')
+      rect(g, x + 9, y + 4, 3, 6, '#5a4a3a'); rect(g, x + 9, y + 9, 5, 2, '#5a4a3a')
+      return
+    }
+    case 'tree': {
+      grass(g, x, y, tx, ty)
+      dith(g, x + 1, y + 10, 14, 6, '#1e3a1a', 0.55)
+      g.fillStyle = '#2e5a24'
+      g.beginPath(); g.arc(x + 8, y + 7, 8, 0, Math.PI * 2); g.fill()
+      g.fillStyle = '#3e7a30'
+      g.beginPath(); g.arc(x + 6, y + 5, 5, 0, Math.PI * 2); g.fill()
+      dith(g, x + 2, y + 1, 7, 5, '#5a9a44', 0.4)
+      rect(g, x + 7, y + 13, 2, 3, '#5a3a24')
+      return
+    }
+    case 'barnroof': case 'roof': {
+      const base = art === 'roof' ? '#8a3a2a' : '#5a2a1a', dark = art === 'roof' ? '#6a2a1e' : '#3e1c12', lite = art === 'roof' ? '#a84a36' : '#74382a'
+      rect(g, x, y, TILE, TILE, base)
+      for (let j = 0; j < TILE; j += 4) { rect(g, x, y + j + 3, TILE, 1, dark); for (let i = (j / 4) % 2 ? 0 : 4; i < TILE; i += 8) rect(g, x + i, y + j, 1, 3, dark) }
+      if (at(0, -1) !== art) rect(g, x, y, TILE, 2, lite)
+      if (at(0, 1) !== art) { rect(g, x, y + 13, TILE, 3, dark); dith(g, x, y + 15, TILE, 1, '#000000', 0.5) }
+      return
+    }
+    case 'barnwall': case 'housewall': case 'housewindow': {
+      const barn = art === 'barnwall'
+      rect(g, x, y, TILE, TILE, barn ? '#7a4a2a' : '#d8c8a8')
+      if (barn) for (let i = 0; i < TILE; i += 4) { rect(g, x + i, y, 1, TILE, '#5a3420'); dith(g, x + i + 1, y, 3, TILE, '#6a4024', 0.2) }
+      else { dith(g, x, y, TILE, TILE, '#c4b494', 0.3); if (tx % 4 === 0) rect(g, x, y, 2, TILE, '#7a5a3a') }
+      if (at(0, -1) !== art && at(0, -1) !== 'housewindow' && at(0, -1) !== 'housewall') dith(g, x, y, TILE, 3, '#000000', 0.45)
+      if (art === 'housewindow') { rect(g, x + 3, y + 3, 10, 9, '#6a4a2a'); rect(g, x + 4, y + 4, 8, 7, '#9ad0ff'); rect(g, x + 4, y + 4, 8, 2, '#c8e8ff'); rect(g, x + 7, y + 4, 1, 7, '#6a4a2a'); rect(g, x + 2, y + 12, 12, 2, '#5a8a3c') }
+      if (at(0, 1) === 'grass' || at(0, 1) === 'path' || at(0, 1) === 'flowers') rect(g, x, y + 15, TILE, 1, '#3a2a1a')
+      return
+    }
+    case 'barndoor': {
+      rect(g, x, y, TILE, TILE, '#3a2416')
+      wood(g, x + 1, y + 1, 14, 15, '#5a3420', '#2a160c', '#7a4a2a')
+      g.strokeStyle = '#2a160c'; g.lineWidth = 1
+      g.beginPath(); g.moveTo(x + 2, y + 2); g.lineTo(x + 14, y + 14); g.stroke()
+      if (at(-1, 0) === 'barndoor') rect(g, x, y + 7, 2, 2, '#8a8a92')
+      return
+    }
+    case 'housedoor': {
+      rect(g, x, y, TILE, TILE, '#d8c8a8')
+      wood(g, x + 3, y + 2, 10, 14, '#5a3a24', '#3a2416', '#7a5a3a')
+      px(g, x + 10, y + 9, '#d8b84a')
+      rect(g, x + 2, y + 15, 12, 1, '#8a8a92')
+      return
+    }
+    case 'fence': {
+      grass(g, x, y, tx, ty)
+      rect(g, x, y + 5, TILE, 2, '#a88a6a'); rect(g, x, y + 10, TILE, 2, '#a88a6a')
+      rect(g, x + 2, y + 3, 2, 11, '#8a6a4a'); rect(g, x + 2, y + 3, 2, 1, '#c8aa8a')
+      rect(g, x, y + 7, TILE, 1, '#6a4a2a')
+      return
+    }
+    case 'beans': {
+      grass(g, x, y, tx, ty)
+      rect(g, x, y + 8, TILE, 7, '#6a4a2a')
+      for (let i = 1; i < TILE; i += 5) {
+        rect(g, x + i + 1, y, 1, 13, '#8a6a4a')
+        rect(g, x + i, y + 2, 3, 3, '#4a8a3a'); rect(g, x + i - 1, y + 5, 4, 3, '#3e7a30'); px(g, x + i + 2, y + 6, '#9ad070')
+      }
+      return
+    }
+    case 'tub': {
+      grass(g, x, y, tx, ty)
+      g.fillStyle = '#3a3d44'; g.beginPath(); g.ellipse(x + 8, y + 10, 8, 5, 0, 0, Math.PI * 2); g.fill()
+      g.fillStyle = '#5a5e68'; g.beginPath(); g.ellipse(x + 8, y + 8, 8, 5, 0, 0, Math.PI * 2); g.fill()
+      rect(g, x + 1, y + 6, 14, 3, '#7a5434'); rect(g, x + 1, y + 6, 14, 1, '#9a7450')
+      return
+    }
+    case 'woodpile': {
+      grass(g, x, y, tx, ty)
+      for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) {
+        const cx = x + 3 + i * 5 + (j % 2) * 2, cy = y + 12 - j * 4
+        g.fillStyle = '#7a5434'; g.beginPath(); g.arc(cx, cy, 2.4, 0, Math.PI * 2); g.fill()
+        px(g, cx, cy, '#c89a6a')
+      }
+      return
+    }
+    case 'bike': {
+      grass(g, x, y, tx, ty)
+      return
+    }
+    default:
+      rect(g, x, y, TILE, TILE, '#ff00ff')
+  }
+}
+
+/** Draws a whole map once onto its own canvas; the bike and other wide things go on top. */
+export function drawMap(map: GameMap): HTMLCanvasElement {
+  const { w, h } = mapSize(map)
+  const c = document.createElement('canvas')
+  c.width = w * TILE
+  c.height = h * TILE
+  const g = c.getContext('2d')!
+  g.imageSmoothingEnabled = false
+  for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++) {
+    const t = tileAt(map, tx, ty)
+    paintTile(g, t?.art ?? 'grass', tx * TILE, ty * TILE, tx, ty, map)
+  }
+  for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++)
+    if (tileAt(map, tx, ty)?.art === 'bike') {
+      dith(g, tx * TILE - 6, ty * TILE + 13, 28, 3, '#0a140a', 0.5)
+      g.drawImage(bike(), tx * TILE - 10, ty * TILE - 8)
+    }
+  return c
+}

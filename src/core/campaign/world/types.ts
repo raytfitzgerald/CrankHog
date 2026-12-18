@@ -1,0 +1,106 @@
+// pokeHog's overworld: tile maps, the people on them, and the scripts they run.
+// Pure data and rules; the renderer draws it (features/pokehog).
+
+export type Dir = 'down' | 'left' | 'up' | 'right'
+
+export const DIRS: readonly Dir[] = ['down', 'left', 'up', 'right']
+
+export const STEP: Record<Dir, readonly [number, number]> = {
+  down: [0, 1],
+  left: [-1, 0],
+  up: [0, -1],
+  right: [1, 0],
+}
+
+/** Pixels in a tile at the game's 320 x 180. */
+export const TILE = 16
+
+/**
+ * What a map character means. Walkable tiles can be stood on; the rest block.
+ * `art` names how the renderer paints it (its own tile set).
+ */
+export interface TileDef {
+  readonly art: string
+  readonly walk: boolean
+}
+
+export interface Place {
+  readonly map: string
+  readonly x: number
+  readonly y: number
+  readonly dir?: Dir
+}
+
+/** Stepping on a warp tile moves the player to another map. */
+export interface Warp {
+  readonly x: number
+  readonly y: number
+  readonly to: Place
+}
+
+/** Someone (or something) on the map. `who` names the art; `talk` picks the script by story flags. */
+export interface Npc {
+  readonly id: string
+  readonly who: string
+  readonly x: number
+  readonly y: number
+  readonly dir?: Dir
+  /** Wanders inside this many tiles of home, or stands still (0). */
+  readonly wander?: number
+  /** Shown only while every flag here is set (prefix `!` for not set). */
+  readonly when?: readonly string[]
+  /** Scripts by condition, first match wins; the last one usually has no condition. */
+  readonly talk: readonly TalkRule[]
+}
+
+export interface TalkRule {
+  readonly when?: readonly string[]
+  readonly script: string
+}
+
+/** Walking onto a trigger tile runs its script (once, when `once`). */
+export interface Trigger {
+  readonly x: number
+  readonly y: number
+  readonly script: string
+  readonly when?: readonly string[]
+  readonly once?: boolean
+}
+
+/** Something to look at or use: facing it and pressing the action key runs its script. */
+export interface Thing {
+  readonly x: number
+  readonly y: number
+  readonly talk: readonly TalkRule[]
+}
+
+export interface GameMap {
+  readonly id: string
+  readonly name: string
+  /** One string per row, one character per tile, all the same length. */
+  readonly rows: readonly string[]
+  readonly legend: Readonly<Record<string, TileDef>>
+  readonly warps: readonly Warp[]
+  readonly npcs: readonly Npc[]
+  readonly triggers?: readonly Trigger[]
+  readonly things?: readonly Thing[]
+  /** Indoors or out: the renderer's light and the sound. */
+  readonly indoors?: boolean
+}
+
+/** A line of a script. */
+export type Step =
+  | { readonly say: string; readonly text: string; readonly mood?: number }
+  | { readonly narrate: string }
+  | { readonly choice: readonly string[]; readonly then: readonly (readonly Step[])[] }
+  | { readonly set: string }
+  | { readonly unset: string }
+  | { readonly if: readonly string[]; readonly then: readonly Step[]; readonly else?: readonly Step[] }
+  | { readonly warp: Place }
+  | { readonly face: string; readonly dir: Dir }
+  | { readonly ride: string }
+  | { readonly chapter: number; readonly title: string }
+  | { readonly shake: number }
+  | { readonly fade: 'out' | 'in' }
+
+export type Script = readonly Step[]
