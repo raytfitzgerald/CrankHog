@@ -8,12 +8,18 @@ import {
   CLOSE_AT, cleanAt, fightById, fightFlags, joinsOn, manArt, playStoryRound, setUpFight, type Dir, type LoinMove, type SetupProblem,
   type StoryFight,
 } from '@core/campaign'
-import { animalPortrait, portrait } from './art/cast'
+import { animalPortrait, portrait, withGrid } from './art/cast'
+import { H, S, UI, W } from './art/grid'
+import { hills, oval, sky, tri } from './art/paint'
 import { propPortrait, PROPS } from './art/props'
 import type { Game, Input } from './game'
 
 const NIGHT = '#111d36'
 const PAPER = '#f4efe4'
+/** The fighters' grid: twice the size they walk at, drawn at it (3 pixels to the unit), never scaled up. */
+const FIGHTER = 3
+/** A status box's face: 36 grid pixels, drawn at the screen's 72 (a portrait is 80 units of 0.9). */
+const FACE_GRID = 0.9
 
 interface Option {
   readonly label: string
@@ -245,137 +251,130 @@ export class FightScreen {
   drawWorld(g: CanvasRenderingContext2D): void {
     const t = this.game.clock
     const night = this.f.fight.chapter >= 4
-    const sky = g.createLinearGradient(0, 0, 0, 100)
-    sky.addColorStop(0, night ? '#0c1428' : '#8ac8e8')
-    sky.addColorStop(1, night ? '#1e2a48' : '#d8ecf4')
-    g.fillStyle = sky
-    g.fillRect(0, 0, 320, 180)
-    for (let layer = 0; layer < 2; layer++) {
-      g.fillStyle = layer ? '#5b8a3c' : '#7aa860'
-      g.beginPath()
-      g.moveTo(0, 180)
-      for (let x = 0; x <= 320; x += 4) g.lineTo(x, 70 + layer * 16 + Math.sin(x / (40 + layer * 20) + layer) * 8)
-      g.lineTo(320, 180)
-      g.fill()
-    }
+    sky(g, night ? '#0c1428' : '#8ac8e8', night ? '#1e2a48' : '#d8ecf4', 150, W, H)
+    for (let layer = 0; layer < 2; layer++) hills(g, layer ? '#5b8a3c' : '#7aa860', W, H, (x) => S * (70 + layer * 16 + Math.sin(x / S / (40 + layer * 20) + layer) * 8))
     // the two patches of ground they stand on
-    g.fillStyle = '#4a7530'
-    g.beginPath(); g.ellipse(232, 92, 40, 9, 0, 0, Math.PI * 2); g.fill()
-    g.beginPath(); g.ellipse(88, 126, 48, 10, 0, 0, Math.PI * 2); g.fill()
+    oval(g, 348, 138, 60, 13.5, '#4a7530')
+    oval(g, 132, 189, 72, 15, '#4a7530')
     const a = activePet(this.f.bout.a), b = activePet(this.f.bout.b)
     const frame = Math.floor(t * 3) % 2 ? 0 : 5
-    const shake = (side: 'a' | 'b') => (this.hit?.side === side ? Math.round(Math.sin(t * 80) * 3) : 0)
+    const shake = (side: 'a' | 'b') => (this.hit?.side === side ? Math.round(Math.sin(t * 80) * 4) : 0)
+    // the fighters stand twice the size they walk at, drawn on a grid of their own (3 pixels to the unit), feet at (x, y)
     const draw = (who: string, dir: Dir, x: number, y: number, side: 'a' | 'b', alive: boolean) => {
-      const s = this.game.figure(who, dir, frame)
+      const s = this.game.figure(who, dir, frame, FIGHTER)
       g.globalAlpha = alive ? (this.hit?.side === side && Math.floor(t * 20) % 2 ? 0.4 : 1) : 0.3
-      g.drawImage(s, Math.round(x - s.width) + shake(side), Math.round(y - s.height * 2), s.width * 2, s.height * 2)
+      g.drawImage(s, Math.round(x - s.width / 2) + shake(side), Math.round(y - s.height))
       g.globalAlpha = 1
     }
-    draw(artOf(b, 'b', this.f), 'left', 232, 94, 'b', b.legs > 0)
-    draw(artOf(a, 'a', this.f), 'right', 88, 128, 'a', a.legs > 0)
-    // beasts that joined the man phase, watching from the side
-    // beside the man, clear of both status boxes
+    draw(artOf(b, 'b', this.f), 'left', 348, 141, 'b', b.legs > 0)
+    draw(artOf(a, 'a', this.f), 'right', 132, 192, 'a', a.legs > 0)
+    // beasts that joined the man phase, watching from the side, beside the man, clear of both status boxes
     this.f.joined.forEach((p, i) => {
       const s = this.game.figure(p.name.toLowerCase() === 'bracken' ? 'bracken' : 'badger', 'left', frame)
-      g.drawImage(s, 250 + i * 18, 62)
+      g.drawImage(s, 375 + i * 27, 93)
     })
   }
 
+  /** The boxes, on the game's grid (the page has it scaled to the screen). */
   drawUi(g: CanvasRenderingContext2D): void {
     const a = activePet(this.f.bout.a), b = activePet(this.f.bout.b)
-    this.status(g, b, 'b', 24, 20, this.f.bout.b.grit, this.f.phase === 2 && this.f.fight.man?.legs === null)
-    this.status(g, a, 'a', 376, 186, this.f.bout.a.grit, false)
+    this.status(g, b, 'b', 18, 15, this.f.bout.b.grit, this.f.phase === 2 && this.f.fight.man?.legs === null)
+    this.status(g, a, 'a', 282, 140, this.f.bout.a.grit, false)
     g.textBaseline = 'top'
-    g.font = '600 15px "Saira Condensed", system-ui, sans-serif'
+    g.font = '600 11.25px "Saira Condensed", system-ui, sans-serif'
     g.fillStyle = PAPER
     g.textAlign = 'right'
-    g.fillText(`${this.f.fight.name.toUpperCase()}  \u00b7  ROUND ${this.f.bout.round}`, 616, 20)
+    g.fillText(`${this.f.fight.name.toUpperCase()}  \u00b7  ROUND ${this.f.bout.round}`, 462, 15)
     g.textAlign = 'left'
     const line = this.lines[0]
     if (line !== undefined) {
-      this.game.frame(g, 24, 264, 592, 76)
-      this.game.write(g, line.s.slice(0, Math.floor(this.shown)), 40, 276, 560)
+      this.game.frame(g, 18, 198, 444, 57)
+      this.game.write(g, line.s.slice(0, Math.floor(this.shown)), 30, 207, 420)
       return
     }
     if (this.riding) return this.drawRiding(g)
     if (this.over) return
     const opts = this.options()
-    this.game.frame(g, 24, 252, 592, 92)
+    this.game.frame(g, 18, 189, 444, 69)
     const sel = opts[this.choice]
-    if (sel) this.game.write(g, sel.why ? `${sel.detail} ${sel.why}` : sel.detail, 40, 262, 300, 15, '#3a3f4a')
+    if (sel) this.game.write(g, sel.why ? `${sel.detail} ${sel.why}` : sel.detail, 30, 196.5, 225, 11.25, '#3a3f4a')
     const rows = Math.min(ROWS, opts.length)
-    this.game.frame(g, 360, 248 - rows * 22 + 92, 256, rows * 22 + 4)
-    const y0 = 248 - rows * 22 + 94
-    g.fillStyle = '#9a9a9a'
-    if (this.top > 0) { g.beginPath(); g.moveTo(600, y0 + 4); g.lineTo(606, y0 - 2); g.lineTo(612, y0 + 4); g.fill() }
-    if (this.top + rows < opts.length) { const yb = y0 + rows * 22; g.beginPath(); g.moveTo(600, yb - 2); g.lineTo(606, yb + 4); g.lineTo(612, yb - 2); g.fill() }
+    const ROW = 16.5
+    this.game.frame(g, 270, 255 - rows * ROW, 192, rows * ROW + 3)
+    const y0 = 256.5 - rows * ROW
+    if (this.top > 0) tri(g, [[450, y0 + 3], [454.5, y0 - 1.5], [459, y0 + 3]], '#9a9a9a')
+    if (this.top + rows < opts.length) { const yb = y0 + rows * ROW; tri(g, [[450, yb - 1.5], [454.5, yb + 3], [459, yb - 1.5]], '#9a9a9a') }
     opts.slice(this.top, this.top + rows).forEach((o, k) => {
       const i = k + this.top
-      const y = y0 + k * 22
-      if (i === this.choice) { g.fillStyle = NIGHT; g.beginPath(); g.moveTo(368, y + 5); g.lineTo(375, y + 10); g.lineTo(368, y + 15); g.fill() }
-      g.font = '17px "Atkinson Hyperlegible", system-ui, sans-serif'
+      const y = y0 + k * ROW
+      if (i === this.choice) tri(g, [[276, y + 3.75], [281.25, y + 7.5], [276, y + 11.25]], NIGHT)
+      g.font = '12.75px "Atkinson Hyperlegible", system-ui, sans-serif'
       g.fillStyle = o.ok ? NIGHT : '#9a9a9a'
-      g.fillText(o.label, 382, y + 2)
-      if (o.cost !== null) { g.textAlign = 'right'; g.fillText(o.cost ? `${o.cost} Grit` : 'free', 606, y + 2); g.textAlign = 'left' }
+      g.fillText(o.label, 286.5, y + 1.5)
+      if (o.cost !== null) { g.textAlign = 'right'; g.fillText(o.cost ? `${o.cost} Grit` : 'free', 454.5, y + 1.5); g.textAlign = 'left' }
     })
-    if (this.f.phase === 2) this.game.write(g, this.game.auto ? 'Auto-ride rides each ask in its band.' : 'You ride each ask: \u2191 \u2193 set your power.', 40, 318, 300, 13, '#6a6f7a')
-    else this.game.write(g, 'Off the bike: each move was ridden earlier, so it plays at once.', 40, 318, 300, 13, '#6a6f7a')
+    if (this.f.phase === 2) this.game.write(g, this.game.auto ? 'Auto-ride rides each ask in its band.' : 'You ride each ask: \u2191 \u2193 set your power.', 30, 238.5, 225, 9.75, '#6a6f7a')
+    else this.game.write(g, 'Off the bike: each move was ridden earlier, so it plays at once.', 30, 238.5, 225, 9.75, '#6a6f7a')
   }
 
   private status(g: CanvasRenderingContext2D, p: BoutPet, side: 'a' | 'b', x: number, y: number, grit: number, endless: boolean): void {
-    this.game.frame(g, x, y, 240, 56)
+    this.game.frame(g, x, y, 180, 42)
     const t = this.game.clock
-    const face = p.id === 'loin' || p.id.startsWith('man-') ? portrait(p.id === 'loin' ? 'loin' : manArt(p.name), 0, t, true) : PROPS.has(p.name.toLowerCase()) ? propPortrait(p.name.toLowerCase()) : animalPortrait(p.id.startsWith('beast-') ? p.name.toLowerCase() : p.id, 0, t)
-    g.drawImage(face, x + 4, y + 4, 48, 48)
-    g.font = '700 18px "Saira Condensed", system-ui, sans-serif'
+    // the face drawn at the size it's shown: 36 grid pixels, 72 of the screen's
+    const face = p.id === 'loin' || p.id.startsWith('man-')
+      ? withGrid(FACE_GRID, () => portrait(p.id === 'loin' ? 'loin' : manArt(p.name), 0, t, true))
+      : PROPS.has(p.name.toLowerCase()) ? propPortrait(p.name.toLowerCase(), 36 * UI)
+      : withGrid(FACE_GRID, () => animalPortrait(p.id.startsWith('beast-') ? p.name.toLowerCase() : p.id, 0, t))
+    this.game.portraitOn(g, face, x + 3, y + 3)
+    g.font = '700 13.5px "Saira Condensed", system-ui, sans-serif'
     g.fillStyle = NIGHT
     g.textBaseline = 'top'
-    g.fillText(p.id === 'loin' || p.id.startsWith('man-') ? p.name : `${p.name}  Lv ${p.level}`, x + 60, y + 4)
-    const bw = 170
+    g.fillText(p.id === 'loin' || p.id.startsWith('man-') ? p.name : `${p.name}  Lv ${p.level}`, x + 45, y + 3)
+    const bw = 128
     g.fillStyle = '#d8d0c0'
-    g.fillRect(x + 60, y + 28, bw, 8)
+    g.fillRect(x + 45, y + 21, bw, 6)
     if (endless) {
       const share = Math.min(1, this.f.dealt / CLOSE_AT)
       g.fillStyle = '#c9a86a'
-      g.fillRect(x + 60, y + 28, bw * share, 8)
-      g.font = '12px "Atkinson Hyperlegible", system-ui, sans-serif'
+      g.fillRect(x + 45, y + 21, Math.round(bw * share), 6)
+      g.font = '9px "Atkinson Hyperlegible", system-ui, sans-serif'
       g.fillStyle = '#3a3f4a'
-      g.fillText('How close you are', x + 60, y + 40)
+      g.fillText('How close you are', x + 45, y + 30)
       return
     }
     const legs = this.shownLegs.get(`${side}:${p.id}`) ?? p.legs
     const share = legs / p.stats.legs
     g.fillStyle = share > 0.5 ? '#5b8a3c' : share > 0.2 ? '#e8c95a' : '#be222a'
-    g.fillRect(x + 60, y + 28, bw * share, 8)
-    g.font = '12px "Atkinson Hyperlegible", system-ui, sans-serif'
+    g.fillRect(x + 45, y + 21, Math.round(bw * share), 6)
+    g.font = '9px "Atkinson Hyperlegible", system-ui, sans-serif'
     g.fillStyle = '#3a3f4a'
-    g.fillText(`Legs ${Math.round(legs)}/${Math.round(p.stats.legs)}  \u00b7  Grit ${grit}`, x + 60, y + 40)
+    g.fillText(`Legs ${Math.round(legs)}/${Math.round(p.stats.legs)}  \u00b7  Grit ${grit}`, x + 45, y + 30)
   }
 
   private drawRiding(g: CanvasRenderingContext2D): void {
     const r = this.riding!
-    this.game.frame(g, 24, 252, 592, 92)
-    g.font = '700 22px "Saira Condensed", system-ui, sans-serif'
+    this.game.frame(g, 18, 189, 444, 69)
+    g.font = '700 16.5px "Saira Condensed", system-ui, sans-serif'
     g.fillStyle = NIGHT
     g.textBaseline = 'top'
-    g.fillText(r.move.name, 40, 258)
-    this.game.write(g, r.move.ask, 200, 262, 400, 16, '#3a3f4a')
+    g.fillText(r.move.name, 30, 193.5)
+    this.game.write(g, r.move.ask, 150, 196.5, 300, 12, '#3a3f4a')
     const left = r.move.seconds - r.done
-    g.font = '700 22px "Saira Condensed", system-ui, sans-serif'
+    g.font = '700 16.5px "Saira Condensed", system-ui, sans-serif'
     g.textAlign = 'right'
-    g.fillText(`${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`, 600, 258)
+    g.fillText(`${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`, 450, 193.5)
     g.textAlign = 'left'
-    const gx = 40, gy = 296, gw = 380
-    const at = (v: number) => gx + (Math.min(2, v) / 2) * gw
+    const gx = 30, gy = 222, gw = 285
+    const at = (v: number) => Math.round(gx + (Math.min(2, v) / 2) * gw)
     g.fillStyle = '#d8d0c0'
-    g.fillRect(gx, gy, gw, 16)
+    g.fillRect(gx, gy, gw, 12)
     g.fillStyle = '#5b8a3c'
-    g.fillRect(at(r.move.lo), gy, (r.move.hi === null ? gx + gw : at(r.move.hi)) - at(r.move.lo), 16)
+    g.fillRect(at(r.move.lo), gy, (r.move.hi === null ? gx + gw : at(r.move.hi)) - at(r.move.lo), 12)
     const now = r.samples.at(-1) ?? (this.game.auto ? r.move.lo : this.game.power)
     g.fillStyle = NIGHT
-    g.fillRect(at(now) - 2, gy - 3, 4, 22)
-    this.game.write(g, `${Math.round(now * 100)} % FTP${this.game.auto ? ' \u00b7 auto-ride' : ''}`, gx + gw + 14, gy - 1, 180, 15, '#3a3f4a')
+    g.fillRect(at(now) - 1, gy - 2, 3, 16)
+    this.game.write(g, `${Math.round(now * 100)} % FTP${this.game.auto ? ' \u00b7 auto-ride' : ''}`, gx + gw + 10.5, gy - 0.75, 135, 11.25, '#3a3f4a')
     g.fillStyle = '#e8c95a'
-    g.fillRect(24, 340, 592 * (r.done / r.move.seconds), 4)
+    g.fillRect(18, 255, Math.round(444 * (r.done / r.move.seconds)), 3)
   }
 }

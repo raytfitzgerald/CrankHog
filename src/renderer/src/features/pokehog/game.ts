@@ -1,5 +1,6 @@
-// pokeHog's game loop on the page: the world from @core/campaign, drawn with the approved cast at 320 x 180, the
-// dialogue and portraits over it at twice that (the hybrid Ray picked, option B). The page owns the canvas and keys;
+// pokeHog's game loop on the page: the world from @core/campaign, drawn with the approved cast on a 480 x 270 grid
+// (art/grid.ts), the dialogue and portraits placed on the same grid with twice its pixels for words and faces (the
+// hybrid Ray picked, option B). The page owns the canvas and keys;
 // this owns everything that happens in the world.
 
 import {
@@ -7,15 +8,27 @@ import {
   rideShare, SCRIPTS, standing, start, TILE, tileAt, tryStep, linesBetween, mapSize, type Beat, type Companion, type Decor, type Dir,
   type GameMap, type Npc, type Place, type RideLine, type Run, type SaveGame, type StoryRide, type Walker,
 } from '@core/campaign'
-import { animal, animalPortrait, ANIMALS, bike as drawBike, C, portrait, sprite, type CastDef, type SpriteDir } from './art/cast'
+import { animal, animalPortrait, ANIMALS, bike as drawBike, C, portrait, sprite, withGrid, type CastDef, type SpriteDir } from './art/cast'
+import { grid, H, S, UI, W } from './art/grid'
+import { hills, oval, sky, tri } from './art/paint'
 import { prop, PROPS } from './art/props'
 import { drawMap } from './art/tiles'
 import { FightScreen } from './fight'
 
-export const W = 320
-export const H = 180
-/** The screen is drawn at twice the world, so text and portraits get the double resolution. */
-export const UI = 2
+export { H, UI, W }
+
+/** A tile, in pixels on the game's grid. */
+const TP = TILE * S
+/** The closeup's portrait: four and a half grid pixels to a portrait unit, 180 across. */
+const CLOSE_GRID = 2.25
+/** The boxes' words, in grid pixels (drawn at the screen's, twice that), and the gap between lines. */
+const TEXT = 14.25
+const LEADING = 5.25
+
+/** A canvas font: Atkinson for words, Saira (`display`) for names, numbers and headings. */
+function font(size: number, weight = 400, display = false, italic = false): string {
+  return `${italic ? 'italic ' : ''}${weight === 400 ? '' : `${weight} `}${size}px ${display ? '"Saira Condensed"' : '"Atkinson Hyperlegible"'}, system-ui, sans-serif`
+}
 
 export interface Input {
   dir: Dir | null
@@ -492,12 +505,13 @@ export class Game {
 
   /* ---------------- drawing ---------------- */
 
-  private spriteFor(who: string, dir: Dir, frame: number): HTMLCanvasElement {
-    const key = `${who}.${dir}.${frame}`
+  /** A sprite by cast id, drawn on a grid of `u` pixels to the unit (the game's 1.5; the fight screen's are bigger). */
+  private spriteFor(who: string, dir: Dir, frame: number, u = S): HTMLCanvasElement {
+    const key = `${who}.${dir}.${frame}.${u}`
     let s = this.sprites.get(key)
     if (!s) {
       const d = DIR_INDEX[dir]
-      const base = PROPS.has(who) ? prop(who, d, frame) : ANIMAL_IDS.has(who) ? animal(who, d, frame) : sprite((C[who] ?? C.loin) as CastDef, d, frame)
+      const base = PROPS.has(who) ? prop(who, d, frame, u) : withGrid(u, () => (ANIMAL_IDS.has(who) ? animal(who, d, frame) : sprite((C[who] ?? C.loin) as CastDef, d, frame)))
       if (dir === 'right') {
         s = document.createElement('canvas')
         s.width = base.width
@@ -524,43 +538,41 @@ export class Game {
     const p = position(this.player)
     // with a box up, Loin sits in the middle of what the box leaves, and the map may slide up under the box
     const box = !!this.beat && (this.beat.kind === 'say' || this.beat.kind === 'narrate' || this.beat.kind === 'choice')
-    const view = box ? H - 60 : H
-    const tx = Math.max(0, Math.min(w * TILE - W, p.x * TILE + 8 - W / 2))
-    const ty = Math.max(0, Math.min(h * TILE - view, p.y * TILE + 8 - view / 2))
+    const view = box ? H - 90 : H
+    const tx = Math.max(0, Math.min(w * TP - W, p.x * TP + TP / 2 - W / 2))
+    const ty = Math.max(0, Math.min(h * TP - view, p.y * TP + TP / 2 - view / 2))
     if (!this.cam) this.cam = { x: tx, y: ty }
     else {
       const k = Math.min(1, this.lastDt * 7)
       this.cam = { x: this.cam.x + (tx - this.cam.x) * k, y: this.cam.y + (ty - this.cam.y) * k }
     }
     const camX = Math.round(this.cam.x), camY = Math.round(this.cam.y)
-    const sx = this.shakeFor > 0 ? Math.round(Math.sin(this.time * 60) * 2) : 0
+    const sx = this.shakeFor > 0 ? Math.round(Math.sin(this.time * 60) * 3) : 0
     g.fillStyle = '#111d36'
     g.fillRect(0, 0, W, H)
-    const offX = w * TILE < W ? Math.floor((W - w * TILE) / 2) : -camX
-    const offY = h * TILE < H ? Math.floor((H - h * TILE) / 2) : -camY
+    const offX = w * TP < W ? Math.floor((W - w * TP) / 2) : -camX
+    const offY = h * TP < H ? Math.floor((H - h * TP) / 2) : -camY
     g.drawImage(art, offX + sx, offY)
     const people: { y: number; draw: () => void }[] = []
+    // dx and dy in pixels
     const put = (who: string, wk: Walker, seed: number, alpha = 1, shadow = true, dx = 0, dy = 0) => {
       const pos = position(wk)
       const s = this.spriteFor(who, wk.dir, this.frameOf(wk, seed))
-      const x = Math.round(offX + sx + pos.x * TILE + 8 - s.width / 2) + dx
-      const y = Math.round(offY + pos.y * TILE + 16 - s.height + 1) + dy
-      people.push({ y: pos.y + dy / TILE, draw: () => {
+      const x = Math.round(offX + sx + pos.x * TP + TP / 2 - s.width / 2) + dx
+      const y = Math.round(offY + pos.y * TP + TP - s.height + 1) + dy
+      people.push({ y: pos.y + dy / TP, draw: () => {
         g.globalAlpha = alpha
-        if (shadow) {
-          g.fillStyle = 'rgba(10,20,10,.3)'
-          g.beginPath(); g.ellipse(x + s.width / 2, y + s.height - 1, 6, 1.8, 0, 0, Math.PI * 2); g.fill()
-        }
+        if (shadow) oval(g, x + s.width / 2, y + s.height - 2, 9, 2.7, 'rgba(10,20,10,.3)')
         g.drawImage(s, x, y)
         g.globalAlpha = 1
       } })
     }
-    for (const d of this.decorShown()) put(d.who, standing(d.x, d.y, d.dir ?? 'down'), 0, 1, false, d.dx ?? 0, d.dy ?? 0)
+    for (const d of this.decorShown()) put(d.who, standing(d.x, d.y, d.dir ?? 'down'), 0, 1, false, grid(d.dx ?? 0), grid(d.dy ?? 0))
     this.actors.forEach((a, i) => put(a.npc.who, a.w, i * 3.7))
     for (const l of this.leaving) put(l.who, l.w, 0, Math.max(0, l.for / 0.5))
     // Pip hops at Loin's heel; on his own tile she sits on his shoulder, out of sight
     const pal = this.pal
-    if (pal && !(pal.w.x === this.player.x && pal.w.y === this.player.y)) put(pal.c.who, pal.w, 2.1, 1, true, 0, -3 + Math.round(Math.sin(this.time * 5) * 1.5))
+    if (pal && !(pal.w.x === this.player.x && pal.w.y === this.player.y)) put(pal.c.who, pal.w, 2.1, 1, true, 0, grid(-3 + Math.sin(this.time * 5) * 1.5))
     put('loin', this.player, 0)
     people.sort((a, b) => a.y - b.y).forEach((p2) => p2.draw())
     this.drawLight(g)
@@ -600,80 +612,78 @@ export class Game {
   private drawRide(g: CanvasRenderingContext2D): void {
     const r = this.ride!
     // sky, hills, the road: a stand-in until the real ride screen takes over in the app
-    const sky = g.createLinearGradient(0, 0, 0, 110)
-    sky.addColorStop(0, '#8ac8e8')
-    sky.addColorStop(1, '#d8ecf4')
-    g.fillStyle = sky
-    g.fillRect(0, 0, W, H)
+    sky(g, '#8ac8e8', '#d8ecf4', 165, W, H)
     const scroll = r.done * 3
     for (let layer = 0; layer < 2; layer++) {
-      g.fillStyle = layer ? '#5b8a3c' : '#7aa860'
-      g.beginPath()
-      g.moveTo(0, H)
-      for (let x = 0; x <= W; x += 4) g.lineTo(x, 80 + layer * 18 + Math.sin((x + scroll * (layer ? 1 : 0.4)) / (40 + layer * 20)) * 10)
-      g.lineTo(W, H)
-      g.fill()
+      const drift = scroll * (layer ? 1 : 0.4)
+      hills(g, layer ? '#5b8a3c' : '#7aa860', W, H, (x) => S * (80 + layer * 18 + Math.sin((x / S + drift) / (40 + layer * 20)) * 10))
     }
     g.fillStyle = '#b89a6a'
-    g.fillRect(0, 128, W, 20)
+    g.fillRect(0, 192, W, 30)
     g.fillStyle = '#d8c094'
-    for (let x = -(scroll % 24); x < W; x += 24) g.fillRect(x, 137, 10, 1)
+    for (let x = -Math.round((scroll * S) % 36); x < W; x += 36) g.fillRect(x, 205, 15, 2)
     const total = r.ride.minutes * 60
     // somewhere to arrive: the bridge at Bramblecross comes into view over the last stretch of the haul
     if (r.ride.arrive === 'bridge') {
       const near = Math.max(0, (r.done / total - 0.82) / 0.18)
-      if (near > 0) this.drawBridge(g, Math.round(W + 20 - near * 150), 118)
+      if (near > 0) this.drawBridge(g, Math.round(W + 30 - near * 225), 177)
     }
     // Loin on his bike, the ghost where the ride puts them, all pedalling
     const crank = this.time * 7
     if (r.ride.ghost) {
       const at = r.ride.ghostAt ?? 'behind'
-      const [gx, gy] = at === 'ahead' ? [196, 98] : at === 'beside' ? [142, 91] : [78, 100]
+      const [gx, gy] = at === 'ahead' ? [294, 147] : at === 'beside' ? [213, 136] : [117, 150]
       g.globalAlpha = 0.9
       this.drawRider(g, r.ride.ghost, gx, gy, crank + 1.7)
       g.globalAlpha = 1
     }
-    this.drawRider(g, 'loin', 120, 100, crank)
+    this.drawRider(g, 'loin', 180, 150, crank)
     // Pip flies alongside, a little ahead, as if she knows the way
     if (r.ride.pip) {
       const s = this.spriteFor('pip', 'right', Math.floor(this.time * 6) % 2 ? 1 : 3)
-      g.drawImage(s, 168 + Math.round(Math.sin(this.time * 0.7) * 6), 72 + Math.round(Math.sin(this.time * 3) * 3))
+      g.drawImage(s, 252 + Math.round(Math.sin(this.time * 0.7) * 9), 108 + Math.round(Math.sin(this.time * 3) * 4))
     }
     if (r.ride.mirror) this.drawMirror(g, r.done / 60)
   }
 
   /** The road behind, in a mirror: the farm, smaller every minute until it's gone (twenty minutes out). */
   private drawMirror(g: CanvasRenderingContext2D, minutes: number): void {
-    const x = 252, y = 10, w = 56, h = 30
+    const x = 378, y = 15, w = 84, h = 45
     g.fillStyle = '#111d36'
-    g.fillRect(x - 2, y - 2, w + 4, h + 4)
+    g.fillRect(x - 3, y - 3, w + 6, h + 6)
     g.fillStyle = '#c9d8e0'
     g.fillRect(x, y, w, h)
     g.fillStyle = '#7aa860'
-    g.fillRect(x, y + 18, w, 12)
+    g.fillRect(x, y + 27, w, 18)
     const k = Math.max(0, 1 - minutes / 20)
     if (k > 0) {
-      const fw = Math.max(1, Math.round(22 * k)), fh = Math.max(1, Math.round(12 * k))
-      const fx = Math.round(x + w / 2 - fw / 2), fy = y + 18 - fh
+      // the farmhouse: its roof and its wall, a door once it's near enough to have one
+      const fw = Math.max(1, Math.round(33 * k)), fh = Math.max(1, Math.round(18 * k))
+      const fx = Math.round(x + w / 2 - fw / 2), fy = y + 27 - fh
       g.fillStyle = '#8a4a3a'; g.fillRect(fx, fy, fw, Math.ceil(fh / 2))
       g.fillStyle = '#e8d8b8'; g.fillRect(fx, fy + Math.ceil(fh / 2), fw, Math.floor(fh / 2))
+      if (fh >= 8) { g.fillStyle = '#5a3a24'; g.fillRect(fx + Math.round(fw / 2) - 1, fy + fh - Math.floor(fh / 3), 3, Math.floor(fh / 3)) }
     }
     g.fillStyle = 'rgba(255,255,255,.25)'
-    g.fillRect(x + 4, y + 2, 10, 2)
+    g.fillRect(x + 6, y + 3, 15, 2)
   }
 
   /** The bridge at Bramblecross, side on: stone piers and the planks over them. */
   private drawBridge(g: CanvasRenderingContext2D, x: number, y: number): void {
     g.fillStyle = '#4a7a9a'
-    g.fillRect(x - 10, y + 10, 120, 10)
+    g.fillRect(x - 15, y + 15, 180, 15)
+    g.fillStyle = '#3a6a8a'
+    for (let i = 0; i < 180; i += 12) g.fillRect(x - 15 + i + ((y + i) % 5), y + 21, 6, 1)
     g.fillStyle = '#8a8a92'
-    for (let i = 0; i < 3; i++) g.fillRect(x + i * 40, y - 2, 10, 22)
+    for (let i = 0; i < 3; i++) g.fillRect(x + i * 60, y - 3, 15, 33)
+    g.fillStyle = '#a4a4ac'
+    for (let i = 0; i < 3; i++) g.fillRect(x + i * 60, y - 3, 3, 33)
     g.fillStyle = '#9a7048'
-    g.fillRect(x - 6, y - 6, 112, 5)
+    g.fillRect(x - 9, y - 9, 168, 8)
     g.fillStyle = '#5a3a20'
-    g.fillRect(x - 6, y - 1, 112, 1)
-    for (let i = 0; i < 112; i += 8) g.fillRect(x - 6 + i, y - 12, 2, 6)
-    g.fillRect(x - 6, y - 12, 112, 2)
+    g.fillRect(x - 9, y - 2, 168, 2)
+    for (let i = 0; i < 168; i += 12) g.fillRect(x - 9 + i, y - 18, 3, 9)
+    g.fillRect(x - 9, y - 18, 168, 3)
   }
 
   private bikeArt = new Map<string, HTMLCanvasElement>()
@@ -694,44 +704,48 @@ export class Game {
     return b
   }
 
-  /** Someone on a bike, side on, facing right: the bike, their top half on the saddle, legs on the pedals. */
+  /** Someone on a bike, side on, facing right: the bike, their top half on the saddle, legs on the pedals. In pixels. */
   private drawRider(g: CanvasRenderingContext2D, who: string, x: number, y: number, crank: number): void {
     const def = (C[who] ?? C.loin) as CastDef
     const pants = typeof def.pants === 'string' ? def.pants : '#3a3a4a'
     const top = this.spriteFor(who, 'right', 0)
-    const bx = x + 2, by = y + 20 // the bike's corner
-    const cx = bx + 17, cy = by + 17.5 // the crank
-    const hip = { x: bx + 12, y: by + 3 }
+    const bx = x + 3, by = y + 30 // the bike's corner
+    const cx = bx + 25.5, cy = by + 26.25 // the crank
+    const hip = { x: bx + 18, y: by + 4.5 }
     const leg = (a: number, col: string) => {
-      const fx = cx + Math.cos(a) * 3.5, fy = cy + Math.sin(a) * 3.5
-      const dx = fx - hip.x, dy = fy - hip.y, d = Math.min(17.5, Math.hypot(dx, dy)), L = 9
+      const fx = cx + Math.cos(a) * 5.25, fy = cy + Math.sin(a) * 5.25
+      const dx = fx - hip.x, dy = fy - hip.y, d = Math.min(26.25, Math.hypot(dx, dy)), L = 13.5
       const h = Math.sqrt(Math.max(0, L * L - (d / 2) * (d / 2))), ux = dx / (Math.hypot(dx, dy) || 1), uy = dy / (Math.hypot(dx, dy) || 1)
       const kx = hip.x + ux * d / 2 + uy * h, ky = hip.y + uy * d / 2 - ux * h // the knee bends forward
       const seg = (x0: number, y0: number, x1: number, y1: number, c: string) => {
         g.fillStyle = c
         const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2)
-        for (let i = 0; i <= n; i++) g.fillRect(Math.round(x0 + (x1 - x0) * i / n) - 1, Math.round(y0 + (y1 - y0) * i / n) - 1, 3, 3)
+        for (let i = 0; i <= n; i++) g.fillRect(Math.round(x0 + (x1 - x0) * i / n) - 2, Math.round(y0 + (y1 - y0) * i / n) - 2, 4, 4)
       }
       seg(hip.x, hip.y, kx, ky, col)
       seg(kx, ky, fx, fy, col)
-      g.fillStyle = '#2a2a3a'; g.fillRect(Math.round(fx) - 2, Math.round(fy) - 1, 5, 2)
+      g.fillStyle = '#2a2a3a'; g.fillRect(Math.round(fx) - 3, Math.round(fy) - 1, 7, 3)
     }
     leg(crank + Math.PI, '#1e1e2a')
     // Coyle's tricycle has a second back wheel, from a pram
-    if (who === 'coyle') { g.fillStyle = '#24242e'; g.beginPath(); g.arc(bx + 3, by + 18, 5, 0, Math.PI * 2); g.fill(); g.fillStyle = '#9aa0ac'; g.beginPath(); g.arc(bx + 3, by + 18, 3, 0, Math.PI * 2); g.fill() }
+    if (who === 'coyle') { oval(g, bx + 4.5, by + 27, 7.5, 7.5, '#24242e'); oval(g, bx + 4.5, by + 27, 4.5, 4.5, '#9aa0ac') }
     g.drawImage(this.bikeFor(who), bx, by)
-    g.drawImage(top, 0, 0, top.width, 24, hip.x - 13, hip.y - 22, top.width, 24)
+    g.drawImage(top, 0, 0, top.width, 36, Math.round(hip.x - 19.5), Math.round(hip.y - 33), top.width, 36)
     leg(crank, pants)
   }
 
+  /** The screen: the world on the game's grid, shown at twice its size, then the boxes and words over it on the same grid. */
   draw(g: CanvasRenderingContext2D, world: CanvasRenderingContext2D, worldCanvas: HTMLCanvasElement): void {
     world.imageSmoothingEnabled = false
     if (this.ride) this.drawRide(world)
     else if (this.fight) this.fight.drawWorld(world)
     else this.drawWorld(world)
+    g.setTransform(1, 0, 0, 1, 0, 0)
     g.imageSmoothingEnabled = false
     g.drawImage(worldCanvas, 0, 0, W * UI, H * UI)
-    if (this.fade < 1) { g.fillStyle = `rgba(5,7,12,${1 - this.fade})`; g.fillRect(0, 0, W * UI, H * UI) }
+    // from here on, everything is placed on the game's grid; words and portraits get the screen's own pixels
+    g.setTransform(UI, 0, 0, UI, 0, 0)
+    if (this.fade < 1) { g.fillStyle = `rgba(5,7,12,${1 - this.fade})`; g.fillRect(0, 0, W, H) }
     if (this.closeup && !this.ride && !this.fight) this.drawCloseup(g)
     if (this.ride) this.drawRideUi(g)
     else if (this.fight) this.fight.drawUi(g)
@@ -741,31 +755,37 @@ export class Game {
     if (this.ended) this.drawEnd(g)
     if (this.savedFor > 0) {
       g.globalAlpha = Math.min(1, this.savedFor * 2)
-      g.font = '600 14px "Saira Condensed", system-ui, sans-serif'
+      g.font = font(10.5, 600, true)
       g.textAlign = 'right'
       g.textBaseline = 'top'
       g.fillStyle = 'rgba(17,29,54,.75)'
-      g.fillRect(560, 6, 72, 22)
+      g.fillRect(420, 5, 54, 16)
       g.fillStyle = '#f4efe4'
-      g.fillText('SAVED', 624, 9)
+      g.fillText('SAVED', 468, 7.5)
       g.textAlign = 'left'
       g.globalAlpha = 1
     }
+    g.setTransform(1, 0, 0, 1, 0, 0)
+  }
+
+  /** A portrait on the grid at (x, y): drawn at the screen's pixels, `size` grid pixels across. */
+  private face(g: CanvasRenderingContext2D, face: HTMLCanvasElement, x: number, y: number): void {
+    g.drawImage(face, x, y, face.width / UI, face.height / UI)
   }
 
   /** Where to go next, quietly, in the corner. */
   private drawHint(g: CanvasRenderingContext2D): void {
     const h = this.hint!
     g.globalAlpha = Math.min(1, h.for * 2, (4.5 - h.for) * 3)
-    g.font = '16px "Atkinson Hyperlegible", system-ui, sans-serif'
-    const w = Math.min(520, g.measureText(h.text).width + 28)
-    const n = this.lines(g, h.text, w - 24, 16, false).length
-    const bh = 30 + (n - 1) * 23
+    g.font = font(12)
+    const w = Math.round(Math.min(390, g.measureText(h.text).width + 21))
+    const n = this.lines(g, h.text, w - 18, 12, false).length
+    const bh = Math.round(22 + (n - 1) * 17.25)
     g.fillStyle = 'rgba(17,29,54,.8)'
-    g.fillRect(10, 10, w, bh)
+    g.fillRect(8, 8, w, bh)
     g.fillStyle = '#c9a86a'
-    g.fillRect(10, 10, 3, bh)
-    this.text(g, h.text, 22, 15, w - 24, 16, '#f4efe4')
+    g.fillRect(8, 8, 2, bh)
+    this.text(g, h.text, 17, 11.5, w - 18, 12, '#f4efe4')
     g.globalAlpha = 1
   }
 
@@ -773,24 +793,24 @@ export class Game {
   private drawEnd(g: CanvasRenderingContext2D): void {
     const e = this.ended!
     g.fillStyle = '#05070c'
-    g.fillRect(0, 0, W * UI, H * UI)
+    g.fillRect(0, 0, W, H)
     g.textAlign = 'center'
     g.textBaseline = 'top'
     g.fillStyle = '#c9a86a'
-    g.font = '600 16px "Saira Condensed", system-ui, sans-serif'
-    g.fillText('END OF ACT I', 320, 22)
+    g.font = font(12, 600, true)
+    g.fillText('END OF ACT I', 240, 16.5)
     g.fillStyle = '#f4efe4'
-    g.font = '700 40px "Saira Condensed", system-ui, sans-serif'
-    g.fillText('Lowfield', 320, 40)
-    g.font = '600 18px "Saira Condensed", system-ui, sans-serif'
+    g.font = font(30, 700, true)
+    g.fillText('Lowfield', 240, 30)
+    g.font = font(13.5, 600, true)
     g.fillStyle = '#c9a86a'
-    g.fillText(`${e.minutes} MINUTES RIDDEN`, 320, 88)
+    g.fillText(`${e.minutes} MINUTES RIDDEN`, 240, 66)
     g.textAlign = 'left'
-    e.lines.forEach((l, i) => this.text(g, l, 120, 118 + i * 21, 420, 15, '#d8d0c0'))
+    e.lines.forEach((l, i) => this.text(g, l, 90, 88.5 + i * 15.75, 315, 11.25, '#d8d0c0'))
     g.textAlign = 'center'
     g.fillStyle = '#8a8f9a'
-    g.font = '600 16px "Saira Condensed", system-ui, sans-serif'
-    g.fillText('ACT II: THE HUNTER. COMING SOON', 320, 330)
+    g.font = font(12, 600, true)
+    g.fillText('ACT II: THE HUNTER. COMING SOON', 240, 247.5)
     g.textAlign = 'left'
   }
 
@@ -798,21 +818,21 @@ export class Game {
   private drawCloseup(g: CanvasRenderingContext2D): void {
     const c = this.closeup!
     g.fillStyle = '#05070c'
-    g.fillRect(0, 0, W * UI, H * UI)
+    g.fillRect(0, 0, W, H)
     const talking = this.beat?.kind === 'say' && this.beat.who === c.who && this.shown < this.beat.text.length
-    const face = portrait(c.who, c.mood, this.time, !talking)
-    const s = 3
-    const fx = Math.round(W - (face.width * s) / 2), fy = 8
-    g.imageSmoothingEnabled = false
+    // drawn on the game's grid, 180 pixels across: a portrait unit is four and a half of them
+    const face = withGrid(CLOSE_GRID, () => portrait(c.who, c.mood, this.time, !talking))
+    const size = face.width
+    const fx = Math.round(W / 2 - size / 2), fy = 6
     // a slow breath, so it isn't a still
-    const dy = Math.round(Math.sin(this.time * 1.3) * 2)
-    g.drawImage(face, fx, fy + dy, face.width * s, face.height * s)
+    const dy = Math.round(Math.sin(this.time * 1.3) * 1.5)
+    g.drawImage(face, fx, fy + dy)
     // the lantern on one side, the dark on the other
-    const grad = g.createLinearGradient(fx, 0, fx + face.width * s, 0)
+    const grad = g.createLinearGradient(fx, 0, fx + size, 0)
     grad.addColorStop(0, 'rgba(255,190,110,.12)')
     grad.addColorStop(1, 'rgba(5,7,12,.55)')
     g.fillStyle = grad
-    g.fillRect(fx, fy + dy, face.width * s, face.height * s)
+    g.fillRect(fx, fy + dy, size, size)
   }
 
   /** A box with the game's frame, for the fight screen too. */
@@ -821,31 +841,38 @@ export class Game {
   }
 
   /** Wrapped text, for the fight screen too. */
-  write(g: CanvasRenderingContext2D, s: string, x: number, y: number, width: number, size = 19, color = '#111d36'): void {
+  write(g: CanvasRenderingContext2D, s: string, x: number, y: number, width: number, size = TEXT, color = '#111d36'): void {
     this.text(g, s, x, y, width, size, color)
   }
 
-  /** A sprite by cast id, for the fight screen too. */
-  figure(who: string, dir: Dir, frame: number): HTMLCanvasElement {
-    return this.spriteFor(who, dir, frame)
+  /** A sprite by cast id, for the fight screen too, `u` pixels to the unit. */
+  figure(who: string, dir: Dir, frame: number, u = S): HTMLCanvasElement {
+    return this.spriteFor(who, dir, frame, u)
+  }
+
+  /** A portrait drawn on the screen's pixels, for the fight screen too. */
+  portraitOn(g: CanvasRenderingContext2D, face: HTMLCanvasElement, x: number, y: number): void {
+    this.face(g, face, x, y)
   }
 
   get clock(): number {
     return this.time
   }
 
+  /** A paper box with a Night border and a gold line along the top, on whole grid pixels. */
   private panel(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+    x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h)
     g.fillStyle = '#111d36'
-    g.fillRect(x - 4, y - 4, w + 8, h + 8)
+    g.fillRect(x - 3, y - 3, w + 6, h + 6)
     g.fillStyle = '#f4efe4'
     g.fillRect(x, y, w, h)
     g.fillStyle = '#c9a86a'
-    g.fillRect(x, y, w, 2)
+    g.fillRect(x, y, w, 1)
   }
 
   /** Words wrapped to a width, as lines. */
   private lines(g: CanvasRenderingContext2D, s: string, width: number, size: number, italic = false): string[] {
-    g.font = `${italic ? 'italic ' : ''}${size}px "Atkinson Hyperlegible", system-ui, sans-serif`
+    g.font = font(size, 400, false, italic)
     const out: string[] = []
     let line = ''
     for (const word of s.split(' ')) {
@@ -858,18 +885,18 @@ export class Game {
   }
 
   /** Draws wrapped text and returns the lines it took. */
-  private text(g: CanvasRenderingContext2D, s: string, x: number, y: number, width: number, size = 19, color = '#111d36', italic = false): number {
+  private text(g: CanvasRenderingContext2D, s: string, x: number, y: number, width: number, size = TEXT, color = '#111d36', italic = false): number {
     const lines = this.lines(g, s, width, size, italic)
     g.fillStyle = color
     g.textBaseline = 'top'
-    lines.forEach((l, i) => g.fillText(l, x, y + i * (size + 7)))
+    lines.forEach((l, i) => g.fillText(l, x, y + i * (size + LEADING)))
     return lines.length
   }
 
-  /** The biggest type, 19 px down, that fits the whole line in the box's three lines, so it never changes as it types. */
+  /** The biggest type, TEXT down, that fits the whole line in the box's three lines, so it never changes as it types. */
   private fitSize(g: CanvasRenderingContext2D, s: string, width: number, italic: boolean): number {
-    for (const size of [19, 18, 17, 16, 15]) {
-      g.font = `${italic ? 'italic ' : ''}${size}px "Atkinson Hyperlegible", system-ui, sans-serif`
+    for (const size of [14.25, 13.5, 12.75, 12, 11.25]) {
+      g.font = font(size, 400, false, italic)
       let line = '', lines = 1
       for (const word of s.split(' ')) {
         const tryLine = line ? `${line} ${word}` : word
@@ -877,12 +904,12 @@ export class Game {
       }
       if (lines <= 3) return size
     }
-    return 14
+    return 10.5
   }
 
   private drawBeat(g: CanvasRenderingContext2D): void {
     const b = this.beat!
-    const bx = 24, by = 360 - 112, bw = 640 - 48, bh = 92
+    const bx = 18, by = H - 84, bw = W - 36, bh = 69
     if (b.kind === 'say' || b.kind === 'narrate') {
       this.panel(g, bx, by, bw, bh)
       const shown = b.text.slice(0, Math.floor(this.shown))
@@ -890,33 +917,33 @@ export class Game {
         const isAnimal = ANIMAL_IDS.has(b.who)
         const face = isAnimal ? animalPortrait(b.who, b.mood, this.time) : portrait(b.who, b.mood, this.time, this.shown >= b.text.length)
         g.fillStyle = '#111d36'
-        g.fillRect(bx + 4, by - 40, 88, 88)
-        g.drawImage(face, bx + 8, by - 36)
+        g.fillRect(bx + 3, by - 30, 66, 66)
+        this.face(g, face, bx + 6, by - 27)
         const name = (isAnimal ? ANIMALS[b.who]?.name : C[b.who]?.name) ?? b.who
-        g.font = '600 18px "Saira Condensed", system-ui, sans-serif'
-        const nw = g.measureText(name).width + 20
+        g.font = font(13.5, 600, true)
+        const nw = Math.round(g.measureText(name).width + 15)
         g.fillStyle = '#5d7044'
-        g.fillRect(bx + 100, by - 18, nw, 24)
+        g.fillRect(bx + 75, by - 14, nw, 18)
         g.fillStyle = '#f4efe4'
         g.textBaseline = 'top'
-        g.fillText(name, bx + 110, by - 15)
-        this.text(g, shown, bx + 100, by + 16, bw - 116, this.fitSize(g, b.text, bw - 116, false))
-      } else this.text(g, shown, bx + 20, by + 16, bw - 40, this.fitSize(g, b.text, bw - 40, true), '#3a3f4a', true)
-      if (this.shown >= b.text.length && Math.floor(this.time * 3) % 2) { g.fillStyle = '#111d36'; g.beginPath(); g.moveTo(bx + bw - 22, by + bh - 18); g.lineTo(bx + bw - 10, by + bh - 18); g.lineTo(bx + bw - 16, by + bh - 10); g.fill() }
+        g.fillText(name, bx + 82.5, by - 11.5)
+        this.text(g, shown, bx + 75, by + 12, bw - 87, this.fitSize(g, b.text, bw - 87, false))
+      } else this.text(g, shown, bx + 15, by + 12, bw - 30, this.fitSize(g, b.text, bw - 30, true), '#3a3f4a', true)
+      if (this.shown >= b.text.length && Math.floor(this.time * 3) % 2) tri(g, [[bx + bw - 17, by + bh - 14], [bx + bw - 8, by + bh - 14], [bx + bw - 12.5, by + bh - 8]], '#111d36')
     }
     if (b.kind === 'choice') {
       // as wide as the longest option needs (up to the dialogue box), so an option never runs into the next
-      g.font = '18px "Atkinson Hyperlegible", system-ui, sans-serif'
+      g.font = font(13.5)
       const widest = Math.max(...b.options.map((o) => g.measureText(o).width))
-      const w = Math.min(bw, Math.max(200, Math.ceil(widest) + 48)), tw = w - 40
-      const tall = b.options.map((o) => this.lines(g, o, tw, 18).length * 25 + 7)
-      const h = tall.reduce((a, t) => a + t, 0) + 10, x = Math.max(bx, 640 - w - 28), y = by - h - 16
+      const w = Math.min(bw, Math.max(150, Math.ceil(widest) + 36)), tw = w - 30
+      const tall = b.options.map((o) => this.lines(g, o, tw, 13.5).length * 18.75 + 5.25)
+      const h = Math.round(tall.reduce((a, t) => a + t, 0) + 7.5), x = Math.max(bx, W - w - 21), y = by - h - 12
       this.panel(g, x, y, w, h)
-      let oy = y + 12
+      let oy = y + 9
       b.options.forEach((o, i) => {
-        if (i === this.choice) { g.fillStyle = '#111d36'; g.beginPath(); g.moveTo(x + 12, oy + 4); g.lineTo(x + 20, oy + 10); g.lineTo(x + 12, oy + 16); g.fill() }
-        this.text(g, o, x + 28, oy, tw, 18)
-        oy += tall[i] ?? 32
+        if (i === this.choice) tri(g, [[x + 9, oy + 3], [x + 15, oy + 7.5], [x + 9, oy + 12]], '#111d36')
+        this.text(g, o, x + 21, oy, tw, 13.5)
+        oy += tall[i] ?? 24
       })
     }
   }
@@ -924,88 +951,89 @@ export class Game {
   private drawRideUi(g: CanvasRenderingContext2D): void {
     const r = this.ride!
     const total = r.ride.minutes * 60
-    this.panel(g, 24, 20, 592, 84)
+    this.panel(g, 18, 15, 444, 63)
     if (r.line) {
       // a line from the road takes the brief's place, so it never covers the riders
       const isAnimal = ANIMAL_IDS.has(r.line.who)
       const face = isAnimal ? animalPortrait(r.line.who, 0, this.time) : portrait(r.line.who, 0, this.time)
-      g.drawImage(face, 30, 22)
+      this.face(g, face, 22, 17)
       const name = (isAnimal ? ANIMALS[r.line.who]?.name : C[r.line.who]?.name) ?? r.line.who
-      g.font = '600 16px "Saira Condensed", system-ui, sans-serif'
+      g.font = font(12, 600, true)
       g.fillStyle = '#5d7044'
       g.textBaseline = 'top'
-      g.fillText(name.toUpperCase(), 124, 26)
-      this.text(g, r.line.text, 124, 46, 480, 18)
+      g.fillText(name.toUpperCase(), 93, 19.5)
+      this.text(g, r.line.text, 93, 34.5, 360, 13.5)
     } else {
-      g.font = '700 22px "Saira Condensed", system-ui, sans-serif'
+      g.font = font(16.5, 700, true)
       g.fillStyle = '#111d36'
       g.textBaseline = 'top'
-      g.fillText(r.ride.title, 40, 26)
-      this.text(g, r.ride.brief, 40, 54, 560, 14, '#3a3f4a')
+      g.fillText(r.ride.title, 30, 19.5)
+      this.text(g, r.ride.brief, 30, 40.5, 420, 10.5, '#3a3f4a')
     }
     // the clock (counting up on an open ride), the band, the power
     const shownS = r.ride.open ? r.done : total - r.done
     const mm = Math.floor(shownS / 60), ss = Math.floor(shownS % 60)
+    const bandH = r.ride.fury ? 46 : 30
     g.fillStyle = 'rgba(17,29,54,.82)'
-    g.fillRect(24, 114, 592, r.ride.fury ? 62 : 40)
-    g.font = '700 24px "Saira Condensed", system-ui, sans-serif'
+    g.fillRect(18, 86, 444, bandH)
+    g.font = font(18, 700, true)
     g.fillStyle = '#f4efe4'
     g.textBaseline = 'top'
     g.textAlign = 'right'
-    g.fillText(`${mm}:${String(ss).padStart(2, '0')}`, 604, 120)
+    g.fillText(`${mm}:${String(ss).padStart(2, '0')}`, 453, 90)
     g.textAlign = 'left'
-    const gx = 40, gy = 124, gw = 280
-    const at = (v: number) => gx + (Math.min(1.5, v) / 1.5) * gw
+    const gx = 30, gy = 93, gw = 210
+    const at = (v: number) => Math.round(gx + (Math.min(1.5, v) / 1.5) * gw)
     const now = r.samples[r.samples.length - 1] ?? this.power
     g.fillStyle = 'rgba(244,239,228,.18)'
-    g.fillRect(gx, gy, gw, 22)
+    g.fillRect(gx, gy, gw, 16)
     if (!r.ride.open) {
       g.fillStyle = '#5b8a3c'
-      g.fillRect(at(r.ride.low), gy, at(r.ride.high) - at(r.ride.low), 22)
+      g.fillRect(at(r.ride.low), gy, at(r.ride.high) - at(r.ride.low), 16)
     }
     g.fillStyle = '#f4efe4'
-    g.fillRect(at(now) - 2, gy - 3, 4, 28)
+    g.fillRect(at(now) - 1, gy - 2, 3, 20)
     const where = r.ride.open ? '' : now < r.ride.low ? ' \u00b7 easy' : now > r.ride.high ? ' \u00b7 too hard' : ' \u00b7 in band'
-    this.text(g, `${Math.round(now * 100)} % FTP${where}`, gx + gw + 12, gy + 2, 200, 16, !r.ride.open && now > r.ride.high ? '#f0a07a' : '#f4efe4')
+    this.text(g, `${Math.round(now * 100)} % FTP${where}`, gx + gw + 9, gy + 1.5, 150, 12, !r.ride.open && now > r.ride.high ? '#f0a07a' : '#f4efe4')
     if (r.ride.fury) {
       const over = r.samples.filter((v) => v > (r.ride.fury ?? 2)).length
       const full = Math.min(1, over / 600)
       g.fillStyle = 'rgba(17,29,54,.75)'
-      g.fillRect(gx - 4, gy + 32, gw + 8, 18)
+      g.fillRect(gx - 3, gy + 24, gw + 6, 14)
       g.fillStyle = '#be222a'
-      g.fillRect(gx, gy + 36, gw * full, 10)
-      this.text(g, 'FURY', gx + gw + 12, gy + 33, 100, 14, '#e8a0a0')
+      g.fillRect(gx, gy + 27, Math.round(gw * full), 8)
+      this.text(g, 'FURY', gx + gw + 9, gy + 25, 75, 10.5, '#e8a0a0')
     }
     // the keys, under the band
     const canStop = !!r.ride.open && r.done >= r.ride.open.stopAfter * 60
     const keys = (this.auto ? 'Auto-ride' : '\u2191 \u2193 power') + (canStop ? ' \u00b7 Z to stop here' : '')
-    g.font = '13px "Atkinson Hyperlegible", system-ui, sans-serif'
-    const kw = g.measureText(keys).width + 16
+    g.font = font(9.75)
+    const kw = Math.round(g.measureText(keys).width + 12)
     g.fillStyle = 'rgba(17,29,54,.7)'
-    g.fillRect(616 - kw, 114 + (r.ride.fury ? 62 : 40) + 4, kw, 20)
+    g.fillRect(462 - kw, 86 + bandH + 3, kw, 15)
     g.fillStyle = '#d8d0c0'
-    g.fillText(keys, 616 - kw + 8, 114 + (r.ride.fury ? 62 : 40) + 7)
+    g.fillText(keys, 462 - kw + 6, 86 + bandH + 5.25)
     // done bar
     g.fillStyle = 'rgba(17,29,54,.75)'
-    g.fillRect(24, 340, 592, 8)
+    g.fillRect(18, 255, 444, 6)
     g.fillStyle = '#e8c95a'
-    g.fillRect(24, 340, 592 * (r.done / total), 8)
+    g.fillRect(18, 255, Math.round(444 * (r.done / total)), 6)
   }
 
   private drawCard(g: CanvasRenderingContext2D): void {
     const c = this.card!
     const a = Math.min(1, c.for)
     g.fillStyle = `rgba(5,7,12,${a})`
-    g.fillRect(0, 0, 640, 360)
+    g.fillRect(0, 0, W, H)
     g.globalAlpha = a
     g.textAlign = 'center'
     g.textBaseline = 'middle'
     g.fillStyle = '#c9a86a'
-    g.font = '600 18px "Saira Condensed", system-ui, sans-serif'
-    g.fillText(`ACT I · CHAPTER ${c.chapter}`, 320, 150)
+    g.font = font(13.5, 600, true)
+    g.fillText(`ACT I · CHAPTER ${c.chapter}`, 240, 112.5)
     g.fillStyle = '#f4efe4'
-    g.font = '700 44px "Saira Condensed", system-ui, sans-serif'
-    g.fillText(c.title, 320, 190)
+    g.font = font(33, 700, true)
+    g.fillText(c.title, 240, 142.5)
     g.textAlign = 'left'
     g.globalAlpha = 1
   }
