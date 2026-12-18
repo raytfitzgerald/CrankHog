@@ -1,0 +1,31 @@
+// Types for cast.js (the cast's drawing code, shared with the draftwork cast page).
+
+export type SpriteDir = 0 | 1 | 2
+
+/** One person's look. Every field is optional; cast.js reads what's there. */
+export interface CastDef {
+  readonly name: string
+  readonly role: string
+  readonly [look: string]: unknown
+}
+
+export const NIGHT: string
+export const C: Readonly<Record<string, CastDef>>
+export const ANIMALS: Readonly<Record<string, { readonly name: string; readonly role: string }>>
+/** [id, name, place, role, first line, look] */
+export const NPCS: readonly (readonly [string, string, string, string, string, Readonly<Record<string, unknown>>])[]
+export const STAGES: readonly (readonly [string, string, string, string, Readonly<Record<string, unknown>>?])[]
+export const MOODS: Readonly<Record<string, readonly string[]>>
+export const AMOODS: Readonly<Record<string, readonly string[]>>
+
+/** A person's sprite: dir 0 down, 1 left, 2 up (right is left mirrored); frame 0 to 3 walks, 5 blinks. */
+export function sprite(def: CastDef, dir: SpriteDir, frame: number): HTMLCanvasElement
+/** An animal's sprite, by its id in ANIMALS (and pip, mouse, gristle, bracken, hens, nettle, soot). */
+export function animal(id: string, dir: SpriteDir, frame: number): HTMLCanvasElement
+/** A portrait, 80 x 80, in a mood (0, 1, 2), at time t seconds (for talking and blinking). */
+export function portrait(id: string, mood: number, t: number): HTMLCanvasElement
+export function animalPortrait(id: string, mood: number, t: number): HTMLCanvasElement
+/** Loin's bike with the crate, side on, 36 x 24. */
+export function bike(): HTMLCanvasElement
+export function grass(w: number, h: number, seed?: number): HTMLCanvasElement
+export function shade(hex: string): string

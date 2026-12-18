@@ -2,3 +2,4 @@
 export * from './acts'
 export * from './boss'
 export * from './fights'
+export * from './world'

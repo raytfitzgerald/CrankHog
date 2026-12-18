@@ -1,0 +1,105 @@
+import { describe, expect, it } from 'vitest'
+import { advance, answer, holds, MAPS, mapProblems, next, NEW_GAME, readSave, RIDES, rideShare, SCRIPTS, standing, start, tryStep, tileAt, type Beat, type Step } from './index'
+
+describe('the maps', () => {
+  it('are well formed', () => {
+    for (const m of Object.values(MAPS)) expect(mapProblems(m)).toEqual([])
+  })
+  it('warp only to walkable tiles on maps that exist', () => {
+    for (const m of Object.values(MAPS))
+      for (const w of m.warps) {
+        const to = MAPS[w.to.map]
+        expect(to, `${m.id} warps to ${w.to.map}`).toBeDefined()
+        expect(tileAt(to, w.to.x, w.to.y)?.walk, `${m.id} -> ${w.to.map} ${w.to.x},${w.to.y}`).toBe(true)
+      }
+  })
+  it('name only scripts that exist', () => {
+    const named: string[] = []
+    for (const m of Object.values(MAPS)) {
+      for (const n of m.npcs) named.push(...n.talk.map((t) => t.script))
+      for (const t of m.things ?? []) named.push(...t.talk.map((r) => r.script))
+      for (const t of m.triggers ?? []) named.push(t.script)
+    }
+    for (const s of named) expect(SCRIPTS[s], s).toBeDefined()
+  })
+  it('start a new game on a free tile', () => {
+    expect(tileAt(MAPS[NEW_GAME.map], NEW_GAME.x, NEW_GAME.y)?.walk).toBe(true)
+  })
+})
+
+describe('walking', () => {
+  const map = MAPS['lowfield.house']
+  const none = () => false
+  it('turns first, then steps, then arrives', () => {
+    let w = standing(3, 2, 'left')
+    w = tryStep(w, 'down', map, none)
+    expect([w.x, w.y, w.dir]).toEqual([3, 2, 'down'])
+    w = tryStep(w, 'down', map, none)
+    expect([w.x, w.y, w.t]).toEqual([3, 3, 0])
+    w = advance(w, 1)
+    expect(w.t).toBe(1)
+  })
+  it('stops at walls and at people', () => {
+    const w = tryStep(standing(2, 2, 'left'), 'left', map, none)
+    expect([w.x, w.y]).toEqual([2, 2])
+    const blocked = tryStep(standing(3, 2, 'down'), 'down', map, (x, y) => x === 3 && y === 3)
+    expect(blocked.y).toBe(2)
+  })
+})
+
+describe('scripts', () => {
+  const run = (steps: readonly Step[], choices: number[] = []) => {
+    let r = start(steps, new Set())
+    const beats: Beat[] = []
+    for (;;) {
+      const out = next(r)
+      r = out.run
+      beats.push(out.beat)
+      if (out.beat.kind === 'done') break
+      if (out.beat.kind === 'choice') r = answer(r, choices.shift() ?? 0)
+    }
+    return { beats, flags: r.flags }
+  }
+  it('sets flags and takes branches', () => {
+    const { beats, flags } = run([{ set: 'a' }, { if: ['a'], then: [{ narrate: 'yes' }], else: [{ narrate: 'no' }] }, { if: ['!a'], then: [{ narrate: 'never' }] }])
+    expect(flags.has('a')).toBe(true)
+    expect(beats.map((b) => b.kind === 'narrate' && b.text).filter(Boolean)).toEqual(['yes'])
+  })
+  it('follows the answer to a choice', () => {
+    const { beats } = run([{ choice: ['x', 'y'], then: [[{ narrate: 'x' }], [{ narrate: 'y' }]] }, { narrate: 'after' }], [1])
+    expect(beats.filter((b) => b.kind === 'narrate').map((b) => b.kind === 'narrate' && b.text)).toEqual(['y', 'after'])
+  })
+  it('runs Chapter 1 through to the end of the slice', () => {
+    const r1 = run(SCRIPTS['c1.open'])
+    expect(r1.flags.has('c1.awake')).toBe(true)
+    const r2 = run(SCRIPTS['c1.marjoram'])
+    expect(r2.flags.has('c1.told')).toBe(true)
+    const r3 = run(SCRIPTS['c1.barnaby.ready'], [0])
+    expect(r3.beats.some((b) => b.kind === 'ride' && b.ride === 'c1.haul')).toBe(true)
+    const r4 = run(SCRIPTS['c1.haul.done'])
+    expect(r4.flags.has('c1.slice')).toBe(true)
+  })
+  it('conditions read set and not set', () => {
+    const f = new Set(['a'])
+    expect(holds(f, ['a', '!b'])).toBe(true)
+    expect(holds(f, ['!a'])).toBe(false)
+  })
+})
+
+describe('story rides', () => {
+  it('judge the share of the ride in the band', () => {
+    const ride = RIDES['c1.haul']
+    expect(rideShare([0.6, 0.6, 0.6, 0.9], ride)).toBe(0.75)
+    expect(rideShare([], ride)).toBe(0)
+  })
+})
+
+describe('saves', () => {
+  it('read back, and refuse what isn\u2019t one', () => {
+    const s = { v: 1, chapter: 1, map: 'lowfield.yard', x: 3, y: 4, dir: 'up', flags: ['c1.awake'], at: 5 }
+    expect(readSave(s)).toEqual(s)
+    expect(readSave({ ...s, dir: 'sideways' })).toBeNull()
+    expect(readSave({ ...s, v: 2 })).toBeNull()
+    expect(readSave('nope')).toBeNull()
+  })
+})

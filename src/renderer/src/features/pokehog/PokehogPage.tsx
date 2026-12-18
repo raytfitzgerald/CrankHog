@@ -1,0 +1,199 @@
+import { useEffect, useRef, useState } from 'react'
+import { readSave, type Dir, type SaveGame } from '@core/campaign'
+import { profileKey } from '../../platform/web-profiles'
+import { Button } from '../../ui/Button'
+import { Card } from '../../ui/Card'
+import { PageHeader } from '../../ui/PageHeader'
+import { Game, H, UI, W, type Input } from './game'
+
+const SAVE_KEY = profileKey('pokehog.save')
+
+const KEYS: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right' }
+const ACT = new Set(['KeyZ', 'Space', 'Enter'])
+
+/** Places in Chapter 1 the dev panel can jump to, with the flags the story would have set by then. */
+const JUMPS: { label: string; save: SaveGame }[] = [
+  { label: 'Chapter 1, waking up', save: { v: 1, chapter: 1, map: 'lowfield.house', x: 3, y: 2, dir: 'left', flags: [], at: 0 } },
+  { label: 'Told to go (in the house)', save: { v: 1, chapter: 1, map: 'lowfield.house', x: 10, y: 3, dir: 'down', flags: ['c1.awake', 'seen:lowfield.house:3,2', 'c1.told'], at: 0 } },
+  { label: 'Ready to ride (yard)', save: { v: 1, chapter: 1, map: 'lowfield.yard', x: 11, y: 7, dir: 'left', flags: ['c1.awake', 'seen:lowfield.house:3,2', 'c1.told', 'c1.tusker'], at: 0 } },
+  { label: 'After the haul (yard)', save: { v: 1, chapter: 1, map: 'lowfield.yard', x: 16, y: 12, dir: 'up', flags: ['c1.awake', 'seen:lowfield.house:3,2', 'c1.told', 'c1.tusker', 'c1.haul', 'c1.haul.steady', 'c1.slice'], at: 0 } },
+]
+
+/** What the dev panel shows, copied out of the game whenever it changes. */
+interface View {
+  auto: boolean
+  power: number
+  speed: number
+  riding: boolean
+  flags: string[]
+  place: string
+}
+
+function viewOf(gm: Game | null): View {
+  if (!gm) return { auto: true, power: 0.65, speed: 60, riding: false, flags: [], place: '' }
+  return { auto: gm.auto, power: gm.power, speed: gm.speed, riding: !!gm.ride, flags: [...gm.flags].filter((f) => !f.startsWith('seen:')), place: gm.map.name }
+}
+
+function readStored(): SaveGame | null {
+  try {
+    return readSave(JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null'))
+  } catch {
+    return null
+  }
+}
+
+/**
+ * pokeHog, Hogfather's Debt: the campaign's top-down story, drawn at 320x180 and shown at twice that. Work in progress
+ * on the pet-battles branch, with a dev panel for playtesting without riding. Never in the iPhone build (18+ story).
+ */
+export function PokehogPage() {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const game = useRef<Game | null>(null)
+  const [view, setView] = useState<View>(() => viewOf(null))
+  const [saved, setSaved] = useState<SaveGame | null>(readStored)
+
+  useEffect(() => {
+    const view = canvas.current
+    if (!view) return
+    const g = view.getContext('2d')
+    const worldCanvas = document.createElement('canvas')
+    worldCanvas.width = W
+    worldCanvas.height = H
+    const world = worldCanvas.getContext('2d')
+    if (!g || !world) return
+    g.imageSmoothingEnabled = false
+    const gm = new Game()
+    game.current = gm
+    gm.onChange = () => setView(viewOf(gm))
+    const stored = readStored()
+    if (stored) gm.load(stored)
+    else gm.newGame()
+
+    const held: Dir[] = []
+    let fresh = false
+    // a tap shorter than a frame still counts once
+    let tapped: Dir | null = null
+    let act = false
+    let up = false
+    let down = false
+    const onDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return
+      const d = KEYS[e.code]
+      if (d) {
+        e.preventDefault()
+        if (!held.includes(d)) { held.push(d); fresh = true; tapped = d }
+        if (d === 'up') up = true
+        if (d === 'down') down = true
+      } else if (ACT.has(e.code)) {
+        e.preventDefault()
+        if (!e.repeat) act = true
+      }
+    }
+    const onUp = (e: KeyboardEvent) => {
+      const d = KEYS[e.code]
+      if (d) held.splice(held.indexOf(d), 1)
+    }
+    window.addEventListener('keydown', onDown)
+    window.addEventListener('keyup', onUp)
+
+    let last = performance.now()
+    let frame = 0
+    const loop = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000)
+      last = now
+      const input: Input = { dir: held.at(-1) ?? tapped, fresh, act, up, down }
+      fresh = act = up = down = false
+      tapped = null
+      gm.update(dt, input)
+      gm.draw(g, world, worldCanvas)
+      frame = requestAnimationFrame(loop)
+    }
+    frame = requestAnimationFrame(loop)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('keydown', onDown)
+      window.removeEventListener('keyup', onUp)
+      gm.onChange = () => {}
+      game.current = null
+    }
+  }, [])
+
+  const save = () => {
+    const s = game.current?.save()
+    if (!s) return
+    localStorage.setItem(SAVE_KEY, JSON.stringify(s))
+    setSaved(s)
+  }
+  const load = () => {
+    const s = readStored()
+    if (s) game.current?.load(s)
+  }
+  const jump = (s: SaveGame) => {
+    game.current?.load(s)
+    if (s.flags.length === 0) game.current?.newGame()
+  }
+  const controls = (c: Parameters<Game['setRideControls']>[0]) => game.current?.setRideControls(c)
+
+  return (
+    <div className="mx-auto max-w-5xl px-6 pb-16">
+      <PageHeader title="pokeHog" subtitle="Hogfather's Debt. Act I, Chapter 1. Work in progress: arrows or WASD to walk, Z, Space or Enter to talk." />
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
+        <canvas
+          ref={canvas}
+          width={W * UI}
+          height={H * UI}
+          tabIndex={0}
+          className="w-full max-w-[640px] rounded-lg border border-line bg-black outline-none [image-rendering:pixelated]"
+        />
+        <Card className="flex w-full flex-col gap-4 p-4 lg:w-72">
+          <div>
+            <div className="eyebrow mb-2">Game</div>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" onClick={() => game.current?.newGame()}>New game</Button>
+              <Button size="sm" onClick={save}>Save</Button>
+              <Button size="sm" onClick={load} disabled={!saved}>Load</Button>
+            </div>
+            {saved && <div className="mt-1 text-xs text-ink-dim">Saved {new Date(saved.at).toLocaleTimeString()}</div>}
+          </div>
+          <div>
+            <div className="eyebrow mb-2">Jump to</div>
+            <div className="flex flex-col gap-1">
+              {JUMPS.map((j) => (
+                <Button key={j.label} size="sm" variant="ghost" className="justify-start" onClick={() => jump(j.save)}>{j.label}</Button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <div className="eyebrow mb-2">Story rides</div>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={view.auto} onChange={(e) => controls({ auto: e.target.checked })} />
+              Auto-ride
+            </label>
+            <label className="mt-2 block text-sm">
+              Power <span className="font-display">{Math.round(view.power * 100)} %</span> of FTP
+              <input className="w-full" type="range" min={0} max={1.5} step={0.01} value={view.power} onChange={(e) => controls({ power: Number(e.target.value) })} />
+            </label>
+            <label className="mt-2 flex items-center gap-2 text-sm">
+              Time
+              <select className="rounded border border-line bg-panel-2 px-2 py-1" value={view.speed} onChange={(e) => controls({ speed: Number(e.target.value) })}>
+                {[1, 10, 60, 300].map((s) => <option key={s} value={s}>{s}x</option>)}
+              </select>
+            </label>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button size="sm" disabled={!view.riding} onClick={() => game.current?.finishRide(true)}>Finish well</Button>
+              <Button size="sm" disabled={!view.riding} onClick={() => game.current?.finishRide(false)}>Finish badly</Button>
+            </div>
+          </div>
+          <div>
+            <div className="eyebrow mb-2">Story flags</div>
+            <div className="max-h-40 overflow-auto font-mono text-xs text-ink-dim">
+              {view.flags.join(', ') || 'none yet'}
+            </div>
+            <div className="mt-1 text-xs text-ink-dim">{view.place}</div>
+          </div>
+        </Card>
+      </div>
+      <p className="mt-4 text-xs text-ink-dim">18+. Story rides run as stand-ins here, with auto-ride and the power slider (or ↑ and ↓ while riding); they become real rides later.</p>
+    </div>
+  )
+}
