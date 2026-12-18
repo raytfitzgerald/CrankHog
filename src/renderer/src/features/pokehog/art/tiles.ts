@@ -47,7 +47,7 @@ function path(g: G, x: number, y: number, tx: number, ty: number, map: GameMap):
   for (let k = 0; k < 4; k++) px(g, x + Math.floor(hash(tx, ty, k) * 16), y + Math.floor(hash(tx, ty, k + 7) * 16), '#8a6e48')
   for (let k = 0; k < 2; k++) px(g, x + Math.floor(hash(tx, ty, k + 20) * 16), y + Math.floor(hash(tx, ty, k + 27) * 16), '#d8c094')
   // a grassy verge where the path meets grass
-  const isPath = (dx: number, dy: number) => ['path', 'gate', 'housedoor'].includes(tileAt(map, tx + dx, ty + dy)?.art ?? 'path')
+  const isPath = (dx: number, dy: number) => ['path', 'gate', 'housedoor', 'bridge'].includes(tileAt(map, tx + dx, ty + dy)?.art ?? 'path')
   if (!isPath(-1, 0)) dith(g, x, y, 2, TILE, '#5b8a3c', 0.6)
   if (!isPath(1, 0)) dith(g, x + TILE - 2, y, 2, TILE, '#5b8a3c', 0.6)
   if (!isPath(0, -1)) dith(g, x, y, TILE, 2, '#5b8a3c', 0.6)
@@ -110,6 +110,18 @@ function wood(g: G, x: number, y: number, w: number, h: number, base: string, da
   rect(g, x, y, w, 1, light)
   rect(g, x, y + h - 1, w, 1, dark)
   rect(g, x + w - 1, y, 1, h, dark)
+}
+
+function water(g: G, x: number, y: number, tx: number, ty: number, map: GameMap): void {
+  rect(g, x, y, TILE, TILE, '#3a6a9a')
+  dith(g, x, y, TILE, TILE, '#2e5a88', 0.35)
+  for (let k = 0; k < 3; k++) {
+    const i = Math.floor(hash(tx, ty, k + 90) * 12), j = Math.floor(hash(tx, ty, k + 95) * 15)
+    rect(g, x + i, y + j, 4, 1, '#8ac0e8')
+  }
+  const wet = (dx: number) => ['water', 'bridge', 'bridgerail'].includes(tileAt(map, tx + dx, ty)?.art ?? 'water')
+  if (!wet(-1)) { rect(g, x, y, 2, TILE, '#6a5034'); dith(g, x + 2, y, 1, TILE, '#6a5034', 0.5) }
+  if (!wet(1)) { rect(g, x + 14, y, 2, TILE, '#6a5034'); dith(g, x + 13, y, 1, TILE, '#6a5034', 0.5) }
 }
 
 /** Paints one tile. Things that stand on the floor paint the floor first. */
@@ -342,6 +354,40 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
     }
     case 'bike': {
       grass(g, x, y, tx, ty)
+      return
+    }
+    /* the bridge at Bramblecross */
+    case 'water': return water(g, x, y, tx, ty, map)
+    case 'bridge': case 'bridgerail': {
+      water(g, x, y, tx, ty, map)
+      if (art === 'bridgerail') {
+        const below = at(0, 1) === 'bridge'
+        dith(g, x, y + (below ? 12 : 0), TILE, 4, '#0a1a2a', 0.4)
+        rect(g, x, y + (below ? 9 : 2), TILE, 3, '#7a5434'); rect(g, x, y + (below ? 9 : 2), TILE, 1, '#a47a50')
+        if (tx % 2 === 0) rect(g, x + 2, y + (below ? 9 : 2), 2, below ? 7 : 6, '#5a3a20')
+        return
+      }
+      for (let j = 0; j < TILE; j += 4) { rect(g, x, y + j, TILE, 3, '#9a7048'); rect(g, x, y + j, TILE, 1, '#b88a5a'); rect(g, x, y + j + 3, TILE, 1, '#5a3a20') }
+      px(g, x + 3, y + 1, '#3a2416'); px(g, x + 12, y + 9, '#3a2416')
+      return
+    }
+    case 'stall': {
+      grass(g, x, y, tx, ty)
+      const l = at(-1, 0) !== 'stall'
+      dith(g, x, y + 13, TILE, 3, '#1a2a10', 0.5)
+      wood(g, x, y + 7, TILE, 7, '#9a6a40', '#5a3a20', '#b88a5a')
+      for (let i = 0; i < TILE; i += 4) rect(g, x + i, y + 1, 4, 5, (i / 4 + (l ? 0 : 1)) % 2 ? '#f4efe4' : '#be222a')
+      rect(g, x, y + 5, TILE, 1, '#7e141a')
+      for (let k = 0; k < 4; k++) { const i = 2 + Math.floor(hash(tx, ty, k + 80) * 11); rect(g, x + i, y + 8, 3, 2, ['#e8c95a', '#c88ae8', '#9ad070', '#e86a7a'][k] ?? '#e8c95a') }
+      if (l) rect(g, x + 1, y + 1, 1, 13, '#5a3a20')
+      else rect(g, x + 14, y + 1, 1, 13, '#5a3a20')
+      return
+    }
+    case 'sign': {
+      grass(g, x, y, tx, ty)
+      rect(g, x + 7, y + 8, 2, 8, '#5a3a20')
+      wood(g, x + 1, y + 2, 14, 7, '#b88a5a', '#5a3a20', '#d8b07a')
+      rect(g, x + 3, y + 4, 10, 1, '#3a2416'); rect(g, x + 3, y + 6, 6, 1, '#3a2416')
       return
     }
     default:
