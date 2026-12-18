@@ -149,7 +149,7 @@ export const CHAPTER2_SCRIPTS: Readonly<Record<string, Script>> = {
     { narrate: 'That afternoon a rider in Family colours comes up the lane. A collector, with a ledger.' },
     { warp: { map: 'lowfield.yard', x: 13, y: 12, dir: 'right' } },
     { fade: 'in' },
-    { narrate: 'Loin sees his mother meet him at the gate. He sees her give him something.' },
+    { narrate: 'You see your mother meet him at the gate. You see her give him something.' },
     { say: 'collector', text: '...', mood: 1 },
     { narrate: 'The collector looks at it for a long time. Then he crosses a line out of his book, and touches his hat, and doesn\u2019t put it back on.' },
     { say: 'collector', text: 'Mrs Lowfield.', mood: 2 },

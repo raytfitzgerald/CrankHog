@@ -245,7 +245,7 @@ export const CHAPTER1_SCRIPTS: Readonly<Record<string, Script>> = {
     { narrate: 'Barnaby shuts his book and goes out to the barn without a word.' },
     { set: 'c1.told' },
   ],
-  'c1.marjoram.go': [{ say: 'marjoram', text: 'Still here? Barnaby\u2019s at the barn. He\u2019s been at the barn for ten minutes. Go.' }],
+  'c1.marjoram.go': [{ say: 'marjoram', text: 'Still here? Barnaby\u2019s at the barn, with your bike, being patient at it. Go.' }],
   'c1.marjoram.evening': [
     { say: 'marjoram', text: 'Wash your hands. Your father\u2019s out at the beans in his chair, telling them about the bridge.', mood: 0 },
     { say: 'marjoram', text: 'Then bed. Big week.' },
