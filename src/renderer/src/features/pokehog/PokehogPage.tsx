@@ -62,12 +62,30 @@ function readStored(): SaveGame | null {
  * where the page has room, scaled to fit where it hasn't). Work in progress
  * on the pet-battles branch, with a dev panel for playtesting without riding. Never in the iPhone build (18+ story).
  */
+/** The widest of 960, 720 and 480 that fits (whole and half steps of the grid), or the room itself on a phone. */
+function shownWidth(room: number): number {
+  for (const w of [W * UI, (W * UI * 3) / 4, W]) if (room >= w) return w
+  return Math.max(1, Math.floor(room))
+}
+
 export function PokehogPage() {
   const canvas = useRef<HTMLCanvasElement>(null)
   const game = useRef<Game | null>(null)
   const [view, setView] = useState<View>(() => viewOf(null))
   const [saved, setSaved] = useState<SaveGame | null>(readStored)
   const autosaveRef = useRef<(() => void) | null>(null)
+  const room = useRef<HTMLDivElement>(null)
+  const [shownW, setShownW] = useState(W * UI)
+
+  useEffect(() => {
+    const el = room.current
+    if (!el) return
+    const fit = () => setShownW(shownWidth(el.clientWidth))
+    fit()
+    const watch = new ResizeObserver(fit)
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [])
 
   useEffect(() => {
     const view = canvas.current
@@ -127,7 +145,8 @@ export function PokehogPage() {
     autosaveRef.current = autosave
     let wasBusy = gm.busy
     let lastMap = gm.map.id
-    const onHide = () => { if (!gm.busy) autosave() }
+    // on the road out past its stop, closing the page stops there: the scene after it plays on loading
+    const onHide = () => { if (gm.stopOpenRide() || !gm.busy) autosave() }
     window.addEventListener('pagehide', onHide)
 
     let last = performance.now()
@@ -178,14 +197,18 @@ export function PokehogPage() {
     <div className="mx-auto max-w-[1008px] px-6 pb-16">
       <PageHeader title="pokeHog" subtitle="Hogfather's Debt. Act I, Chapters 1 to 4. Work in progress: arrows or WASD to walk, Z, Space or Enter to talk, X or Esc to say no." />
       <div className="flex flex-col gap-4">
-        {/* the game's grid at two screen pixels a pixel where there's room; smaller screens scale it to fit */}
-        <canvas
-          ref={canvas}
-          width={W * UI}
-          height={H * UI}
-          tabIndex={0}
-          className="block h-auto w-full max-w-[960px] rounded-lg border border-line bg-black outline-none [image-rendering:pixelated]"
-        />
+        {/* the game's grid at two screen pixels a pixel where there's room, else one and a half or one, so every pixel
+            stays the same size; the edge is a ring drawn outside the 960 x 540, so it never squeezes the picture */}
+        <div ref={room} className="w-full max-w-[960px]">
+          <canvas
+            ref={canvas}
+            width={W * UI}
+            height={H * UI}
+            tabIndex={0}
+            style={{ width: shownW, height: Math.round((shownW * H) / W) }}
+            className="block rounded-lg bg-black outline-none ring-1 ring-line [image-rendering:pixelated]"
+          />
+        </div>
         <Card className="grid w-full max-w-[960px] gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3">
           <div>
             <div className="eyebrow mb-2">Game</div>
