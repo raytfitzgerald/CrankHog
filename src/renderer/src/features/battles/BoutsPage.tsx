@@ -10,6 +10,7 @@ import { useCommunity } from '../../community/runtime'
 import { spendCharge, useCharges } from '../../battles/bank'
 import { petBouts, useBouts } from '../../battles/bouts'
 import { picksOf, setTeam, useTeam, type Member } from '../../battles/team'
+import { GymsCard } from './GymsCard'
 import { PenCard } from './PenCard'
 import { Button } from '../../ui/Button'
 import { Card, CardBody, CardHeader } from '../../ui/Card'
@@ -98,6 +99,8 @@ export function BoutsPage() {
           })}
         </CardBody>
       </Card>
+
+      <GymsCard team={team} bank={bank} />
 
       <Card>
         <CardHeader title="Challenge a friend" subtitle="Whoever asks picks the clock. Miss your turn and whoever went wins." />
