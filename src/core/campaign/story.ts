@@ -1,0 +1,191 @@
+// The story's own fighters: the pets it gives Loin, the moves it teaches him, and how a story fight is set up and
+// played, round by round, on the battle engine (src/core/battles). Pure.
+//
+// Loin's moves are the story's (r065, "Loin's moves by act"), each played as an engine move of its type until the
+// engine has moves of his own: a story name and ask over an engine move's numbers. Pets fight beasts off the bike on
+// banked charges (Clean 1.00); Loin fights men live, and Clean comes from how the ask was ridden.
+
+import { activePet, canUse, moveById, newBout, playRound, PUSH_ON, type Action, type Bout, type BoutEvent, type BoutPet, type PetDef, type SideId } from '../battles'
+import { petKind } from '../battles/pets'
+import { beastPet, beastStrikes, loinPet, manPet, teamFor } from './boss'
+import { fightById, type Fight } from './fights'
+
+/* ---------- the pets the story gives ---------- */
+
+/** By story id. Flags: `pip` once Hester lends her, `mouse` once the field mouse moves into the crate; `dead:<id>` ends one. */
+export const STORY_PETS: Readonly<Record<string, PetDef>> = {
+  pip: { id: 'pip', name: 'Pip', type: 'spin', base: petKind('pet.pigeon')?.base ?? { legs: 85, punch: 85, guard: 80, snap: 110 }, unlockMin: 500, level: 6, moves: ['whirl', 'cyclone', 'spin-up', 'smooth-operator'] },
+  mouse: { id: 'mouse', name: 'The field mouse', type: 'spin', base: { legs: 75, punch: 80, guard: 75, snap: 120 }, unlockMin: 500, level: 5, moves: ['whirl', 'spin-up', 'smooth-operator'] },
+}
+
+/** The pets with Loin now, in the order they joined. */
+export function storyTeam(flags: ReadonlySet<string>): PetDef[] {
+  return Object.keys(STORY_PETS).filter((id) => flags.has(id) && !flags.has(`dead:${id}`)).map((id) => STORY_PETS[id] as PetDef)
+}
+
+/* ---------- Loin's moves ---------- */
+
+export interface LoinMove {
+  readonly id: string
+  readonly name: string
+  /** The engine move it plays as. */
+  readonly moveId: string
+  /** The ask, as the story writes it. */
+  readonly ask: string
+  /** Its band as shares of FTP; `hi` null for all out. */
+  readonly lo: number
+  readonly hi: number | null
+  /** Seconds of riding it takes. */
+  readonly seconds: number
+  /** The flag that teaches it. Missing: always known. */
+  readonly from?: string
+}
+
+export const LOIN_MOVES: readonly LoinMove[] = [
+  { id: 'keep-going', name: 'Keep going', moveId: PUSH_ON, ask: '30 s at 80 %', lo: 0.75, hi: 0.9, seconds: 30 },
+  { id: 'market-haul', name: 'Market Haul', moveId: 'steady-drip', ask: '5:00 at 80 %', lo: 0.76, hi: 0.84, seconds: 300, from: 'c1.haul' },
+  { id: 'bean-carry', name: 'Bean Carry', moveId: 'whirl', ask: '6 \u00d7 20 s at 110 %', lo: 1.05, hi: 1.15, seconds: 120, from: 'c1.haul' },
+  { id: 'last-one-in', name: 'Last One In', moveId: 'snap', ask: '15 s all out', lo: 1.5, hi: null, seconds: 15, from: 'c1.told' },
+  { id: 'lane-drop', name: 'Lane Drop', moveId: 'draft', ask: '1:00 at 70 %, 110 rpm', lo: 0.65, hi: 0.75, seconds: 60, from: 'c2.lane' },
+  { id: 'be-heavier', name: 'Be Heavier', moveId: 'dig-in', ask: '2:00 at 100 %', lo: 0.95, hi: 1.05, seconds: 120, from: 'c2.lane' },
+  { id: 'hedge-line', name: 'Hedge Line', moveId: 'smooth-operator', ask: '1:30 at 85 %', lo: 0.8, hi: 0.9, seconds: 90, from: 'c2.lane' },
+  { id: 'hesters-race', name: 'Hester\u2019s Race', moveId: 'double-kick', ask: '6 \u00d7 15 s all out', lo: 1.5, hi: null, seconds: 180, from: 'c2-hester.done' },
+  { id: 'breathe-out', name: 'Breathe Out', moveId: 'second-wind', ask: '4:00 at 85 %', lo: 0.8, hi: 0.9, seconds: 240, from: 'c3.letter' },
+  { id: 'fair-day', name: 'Fair Day', moveId: 'long-pull', ask: '8:00 at 90 %', lo: 0.87, hi: 0.93, seconds: 480, from: 'c3-fair.done' },
+  { id: 'barn-door', name: 'Barn Door', moveId: 'jump', ask: '20 s all out. Fury', lo: 1.5, hi: null, seconds: 20, from: 'c4.road' },
+]
+
+/** The moves Loin knows now. */
+export const loinMoves = (flags: ReadonlySet<string>): LoinMove[] => LOIN_MOVES.filter((m) => !m.from || flags.has(m.from))
+
+/** How cleanly an ask was ridden at a share of FTP: in the band is 1.00, never more; off it falls to 0.5. */
+export function cleanAt(move: Pick<LoinMove, 'lo' | 'hi'>, share: number): number {
+  if (share < move.lo) return Math.max(0.5, Math.round((1 - (move.lo - share) * 2.5) * 100) / 100)
+  if (move.hi !== null && share > move.hi) return Math.max(0.5, Math.round((1 - (share - move.hi) * 1.5) * 100) / 100)
+  return 1
+}
+
+/* ---------- the people Loin fights ---------- */
+
+/** The moves and type of each man, by the name in the fight list. */
+const MEN: Readonly<Record<string, { moves: readonly string[]; type: BoutPet['type']; who: string }>> = {
+  Hester: { moves: ['snap', 'jump', 'rattle', PUSH_ON], type: 'sprint', who: 'hester' },
+  Barnaby: { moves: ['steady-drip', 'long-pull', 'tempo-wall', PUSH_ON], type: 'diesel', who: 'barnaby' },
+}
+
+/** The cast id that draws a man. */
+export const manArt = (name: string): string => MEN[name]?.who ?? 'rider'
+
+/* ---------- a story fight ---------- */
+
+/** A fight that can't be won ends after this many rounds; how far Loin got is kept. */
+export const UNWINNABLE_ROUNDS = 6
+/** Damage that counts as getting close to a man who can't be dropped. */
+export const CLOSE_AT = 300
+
+export interface StoryFight {
+  readonly fight: Fight
+  /** 1: the pets against the beasts; 2: Loin against the man. */
+  readonly phase: 1 | 2
+  readonly bout: Bout
+  /** Loin's moves by engine id, for the story's names. */
+  readonly moves: readonly LoinMove[]
+  /** Damage Loin has done in a man phase. */
+  readonly dealt: number
+  /** Beasts joining the man phase. */
+  readonly joined: readonly BoutPet[]
+}
+
+export type SetupProblem = 'no-fight' | 'no-team'
+
+/**
+ * A story fight ready to play. Phase 1 of a beast or boss fight is the team against the beasts; phase 2 (a man
+ * fight's only phase) is Loin against the man, with every beast the flags don't mark down (`<id>.down.<i>`) at the
+ * man's side.
+ */
+export function setUpFight(id: string, phase: 1 | 2, flags: ReadonlySet<string>, chapter: number): StoryFight | SetupProblem {
+  const fight = fightById(id)
+  if (!fight) return 'no-fight'
+  if (phase === 1) {
+    const team = teamFor(chapter, storyTeam(flags))
+    if (!team.length) return 'no-team'
+    const beasts = (fight.beasts ?? []).map((b, i) => beastPet(b, i))
+    if (!beasts.length) return 'no-fight'
+    return { fight, phase, bout: newBout(team, beasts), moves: [], dealt: 0, joined: [] }
+  }
+  if (!fight.man) return 'no-fight'
+  const known = loinMoves(flags)
+  const man = MEN[fight.man.name]
+  const joined = (fight.beasts ?? []).map((b, i) => (flags.has(`${id}.down.${i}`) ? null : beastPet(b, i))).filter((p): p is BoutPet => !!p)
+  const bout = newBout([loinPet(known.map((m) => m.moveId))], [manPet(fight.man, man?.moves ?? [PUSH_ON], man?.type ?? 'diesel')])
+  return { fight, phase, bout, moves: known, dealt: 0, joined }
+}
+
+/** Whether the man in a fight can be dropped at all. */
+export const canBeWon = (f: StoryFight): boolean => f.phase === 1 || f.fight.man?.legs !== null
+
+/**
+ * The other side's move: its strongest strike it can pay for, a guard every third round when it's below half its
+ * Legs, Push on when it can pay for nothing else. The same every time, so a fight can be learned.
+ */
+export function foeAction(bout: Bout, side: SideId = 'b'): Action | null {
+  const s = bout[side]
+  const pet = activePet(s)
+  const usable = pet.moves.filter((id) => canUse(s, id)).map((id) => moveById(id)).filter((m) => !!m)
+  const low = pet.legs < pet.stats.legs / 2
+  if (low && bout.round % 3 === 0) {
+    const guard = usable.find((m) => m.kind === 'guard')
+    if (guard) return { moveId: guard.id, clean: 1 }
+  }
+  const strikes = usable.filter((m) => m.power > 0).sort((a, b) => b.power - a.power)
+  // save up for the big one every other round, so the hits come in waves
+  const best = bout.round % 2 === 0 ? strikes[0] : strikes[strikes.length - 1]
+  if (best) return { moveId: best.id, clean: 1 }
+  return pet.moves.includes(PUSH_ON) ? { moveId: PUSH_ON, clean: 1 } : null
+}
+
+export interface RoundOut {
+  readonly fight: StoryFight
+  readonly log: readonly BoutEvent[]
+  /** Set when the fight is over. */
+  readonly over: null | 'won' | 'lost' | 'ended'
+}
+
+/**
+ * One round: the rider's action (null rests), the foe's, and in a man phase the beasts that joined, every third
+ * round, less what the rider deflected. A man who can't be dropped stops the fight after UNWINNABLE_ROUNDS.
+ */
+export function playStoryRound(f: StoryFight, mine: Action | null, deflected = 0): RoundOut {
+  const extra = f.phase === 2 ? beastStrikes(f.bout.round, f.joined, 'b', f.joined.map(() => deflected)) : []
+  const { bout, log } = playRound(f.bout, mine, foeAction(f.bout), { extra })
+  const dealt = f.dealt + log.reduce((a, e) => a + ((e.k === 'hit' && e.side === 'a') || (e.k === 'reflect' && e.side === 'a') ? e.damage : 0), 0)
+  const next = { ...f, bout, dealt }
+  if (bout.winner) return { fight: next, log, over: bout.winner === 'a' ? 'won' : 'lost' }
+  if (!canBeWon(f) && bout.round > UNWINNABLE_ROUNDS) return { fight: next, log, over: 'ended' }
+  return { fight: next, log, over: null }
+}
+
+/**
+ * The flags a finished fight leaves: `<id>.won` or `<id>.lost` (phase 1: `<id>.p1.won` / `.p1.lost`, and
+ * `<id>.down.<i>` for each beast down); for a man who can't be dropped, `<id>.done` and `<id>.close` when Loin got
+ * within CLOSE_AT of him, `<id>.dropped` when he didn't last.
+ */
+export function fightFlags(f: StoryFight, over: 'won' | 'lost' | 'ended'): { set: string[]; unset: string[] } {
+  const id = f.fight.id
+  if (f.phase === 1 && (f.fight.kind === 'boss')) {
+    const down = f.bout.b.pets.map((p, i) => (p.legs <= 0 ? `${id}.down.${i}` : null)).filter((x): x is string => !!x)
+    return over === 'won' ? { set: [`${id}.p1.won`, ...down], unset: [`${id}.p1.lost`] } : { set: [`${id}.p1.lost`, ...down], unset: [] }
+  }
+  if (!canBeWon(f)) {
+    const set = [`${id}.done`]
+    if (over === 'lost') set.push(`${id}.dropped`)
+    else if (f.dealt >= CLOSE_AT) set.push(`${id}.close`)
+    return { set, unset: over === 'lost' ? [`${id}.close`] : [`${id}.dropped`] }
+  }
+  return over === 'won' ? { set: [`${id}.won`, `${id}.done`], unset: [`${id}.lost`] } : { set: [`${id}.lost`, `${id}.done`], unset: [] }
+}
+
+/** Every story pet in a fight's flags, for the join line: `joins` on a won fight. */
+export function joinsOn(f: StoryFight, over: 'won' | 'lost' | 'ended'): readonly string[] {
+  return over === 'won' && f.phase === (f.fight.kind === 'boss' ? 2 : f.fight.kind === 'man' ? 2 : 1) ? (f.fight.joins ?? []) : []
+}

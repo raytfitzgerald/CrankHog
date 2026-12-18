@@ -11,13 +11,22 @@ const SAVE_KEY = profileKey('pokehog.save')
 const KEYS: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right' }
 const ACT = new Set(['KeyZ', 'Space', 'Enter'])
 
-/** Places in Chapter 1 the dev panel can jump to, with the flags the story would have set by then. */
+const C1_DONE = ['c1.awake', 'seen:lowfield.house:3,2', 'c1.told', 'c1.tusker', 'c1.haul', 'c1.haul.steady', 'c1.toll', 'c1.home', 'c1.slice']
+const C2_DONE = [...C1_DONE, 'c2', 'seen:lowfield.lane:9,8', 'c2.lane', 'c2.lane.steady', 'c2.collector', 'c2-hester.won', 'c2-hester.done', 'pip', 'c2-badger.won', 'mouse']
+
+/** Places in Act I the dev panel can jump to, with the flags the story would have set by then. */
 const JUMPS: { label: string; save: SaveGame }[] = [
   { label: 'Chapter 1, waking up', save: { v: 1, chapter: 1, map: 'lowfield.house', x: 3, y: 2, dir: 'left', flags: [], at: 0 } },
   { label: 'Told to go (in the house)', save: { v: 1, chapter: 1, map: 'lowfield.house', x: 10, y: 3, dir: 'down', flags: ['c1.awake', 'seen:lowfield.house:3,2', 'c1.told'], at: 0 } },
   { label: 'Ready to ride (yard)', save: { v: 1, chapter: 1, map: 'lowfield.yard', x: 11, y: 7, dir: 'left', flags: ['c1.awake', 'seen:lowfield.house:3,2', 'c1.told', 'c1.tusker'], at: 0 } },
   { label: 'At the bridge, after the toll', save: { v: 1, chapter: 1, map: 'bramblecross.bridge', x: 8, y: 5, dir: 'right', flags: ['c1.awake', 'seen:lowfield.house:3,2', 'c1.told', 'c1.tusker', 'c1.haul', 'c1.haul.steady', 'c1.toll'], at: 0 } },
   { label: 'Home, end of the chapter', save: { v: 1, chapter: 1, map: 'lowfield.yard', x: 16, y: 12, dir: 'up', flags: ['c1.awake', 'seen:lowfield.house:3,2', 'c1.told', 'c1.tusker', 'c1.haul', 'c1.haul.steady', 'c1.toll', 'c1.home', 'c1.slice'], at: 0 } },
+  { label: 'Chapter 2, the lane', save: { v: 1, chapter: 2, map: 'lowfield.lane', x: 9, y: 16, dir: 'down', flags: [...C1_DONE, 'c2', 'seen:lowfield.lane:9,8'], at: 0 } },
+  { label: 'Hester’s race (a Loin fight)', save: { v: 1, chapter: 2, map: 'lowfield.yard', x: 16, y: 12, dir: 'right', flags: [...C1_DONE, 'c2', 'c2.lane', 'c2.lane.steady', 'c2.collector'], at: 0 } },
+  { label: 'The badger (a pet fight)', save: { v: 1, chapter: 2, map: 'lowfield.lane', x: 9, y: 11, dir: 'down', flags: [...C2_DONE.filter((f) => f !== 'mouse' && f !== 'c2-badger.won')], at: 0 } },
+  { label: 'Chapter 3, the Fair', save: { v: 1, chapter: 3, map: 'lowfield.green', x: 8, y: 7, dir: 'left', flags: [...C2_DONE, 'c3', 'c3.letter', 'away', 'c3.green'], at: 0 } },
+  { label: 'Chapter 4, midsummer (18+)', save: { v: 1, chapter: 3, map: 'lowfield.house', x: 2, y: 2, dir: 'left', flags: [...C2_DONE, 'c3', 'c3.letter', 'c3.green', 'c3-fair.done', 'c3-fair.close', 'c3.packet'], at: 0 } },
+  { label: 'Chapter 4, the morning after', save: { v: 1, chapter: 4, map: 'lowfield.yard', x: 10, y: 8, dir: 'up', flags: [...C2_DONE, 'c3', 'c3.letter', 'c3-fair.done', 'c3.packet', 'c4', 'c4.short', 'c4.lights', 'c4.dawn'], at: 0 } },
 ]
 
 /** What the dev panel shows, copied out of the game whenever it changes. */
@@ -28,13 +37,14 @@ interface View {
   riding: boolean
   /** A scene or ride is under way: saving now would skip the rest of it. */
   busy: boolean
+  fighting: boolean
   flags: string[]
   place: string
 }
 
 function viewOf(gm: Game | null): View {
-  if (!gm) return { auto: true, power: 0.65, speed: 60, riding: false, busy: false, flags: [], place: '' }
-  return { auto: gm.auto, power: gm.power, speed: gm.speed, riding: !!gm.ride, busy: gm.busy, flags: [...gm.flags].filter((f) => !f.startsWith('seen:')), place: gm.map.name }
+  if (!gm) return { auto: true, power: 0.65, speed: 60, riding: false, busy: false, fighting: false, flags: [], place: '' }
+  return { auto: gm.auto, power: gm.power, speed: gm.speed, riding: !!gm.ride, busy: gm.busy, fighting: !!gm.fight, flags: [...gm.flags].filter((f) => !f.startsWith('seen:')), place: gm.map.name }
 }
 
 function readStored(): SaveGame | null {
@@ -155,7 +165,7 @@ export function PokehogPage() {
 
   return (
     <div className="mx-auto max-w-5xl px-6 pb-16">
-      <PageHeader title="pokeHog" subtitle="Hogfather's Debt. Act I, Chapter 1. Work in progress: arrows or WASD to walk, Z, Space or Enter to talk." />
+      <PageHeader title="pokeHog" subtitle="Hogfather's Debt. Act I, Chapters 1 to 4. Work in progress: arrows or WASD to walk, Z, Space or Enter to talk." />
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
         <canvas
           ref={canvas}
@@ -204,6 +214,13 @@ export function PokehogPage() {
             </div>
           </div>
           <div>
+            <div className="eyebrow mb-2">Fights</div>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" disabled={!view.fighting} onClick={() => game.current?.finishFight(true)}>Win it</Button>
+              <Button size="sm" disabled={!view.fighting} onClick={() => game.current?.finishFight(false)}>Lose it</Button>
+            </div>
+          </div>
+          <div>
             <div className="eyebrow mb-2">Story flags</div>
             <div className="max-h-40 overflow-auto font-mono text-xs text-ink-dim">
               {view.flags.join(', ') || 'none yet'}
@@ -212,7 +229,7 @@ export function PokehogPage() {
           </div>
         </Card>
       </div>
-      <p className="mt-4 text-xs text-ink-dim">18+. Story rides run as stand-ins here, with auto-ride and the power slider (or ↑ and ↓ while riding); they become real rides later.</p>
+      <p className="mt-4 text-xs text-ink-dim">18+. Story rides run as stand-ins here, with auto-ride and the power slider (or ↑ and ↓ while riding); they become real rides later. Loin's fights ride each ask the same way; pet fights play on banked charges.</p>
     </div>
   )
 }

@@ -89,8 +89,8 @@ export const FARMYARD: GameMap = {
   npcs: [
     { id: 'barnaby.yard', who: 'barnaby', x: 10, y: 7, dir: 'left', when: ['c1.told', '!c1.haul'], talk: [{ script: 'c1.barnaby.ready' }] },
     { id: 'bracken', who: 'bracken', x: 8, y: 9, dir: 'down', wander: 3, talk: [{ script: 'c1.bracken' }] },
-    { id: 'hester.yard', who: 'hester', x: 18, y: 12, dir: 'up', when: ['c1.home'], wander: 2, talk: [{ script: 'c1.hester.after' }] },
-    { id: 'barnaby.home', who: 'barnaby', x: 14, y: 12, dir: 'right', when: ['c1.home'], talk: [{ script: 'c1.barnaby.home' }] },
+    { id: 'hester.yard', who: 'hester', x: 18, y: 12, dir: 'up', when: ['c1.home', '!c2'], wander: 2, talk: [{ script: 'c1.hester.after' }] },
+    { id: 'barnaby.home', who: 'barnaby', x: 14, y: 12, dir: 'right', when: ['c1.home', '!c2'], talk: [{ script: 'c1.barnaby.home' }] },
     { id: 'marjoram.yard', who: 'marjoram', x: 15, y: 11, dir: 'down', when: ['c1.home', '!c1.slice'], talk: [{ script: 'c1.marjoram.after' }] },
   ],
   things: [
