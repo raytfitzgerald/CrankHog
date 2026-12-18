@@ -82,9 +82,8 @@ export function PokehogPage() {
     const gm = new Game()
     game.current = gm
     gm.onChange = () => setView(viewOf(gm))
-    const stored = readStored()
-    if (stored) gm.load(stored)
-    else gm.newGame()
+    // the title first: Continue, or New game (which asks before it wipes a save)
+    gm.showTitle(readStored())
 
     const held: Dir[] = []
     let fresh = false
@@ -191,7 +190,7 @@ export function PokehogPage() {
           <div>
             <div className="eyebrow mb-2">Game</div>
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" onClick={() => { game.current?.newGame(); autosaveRef.current?.() }}>New game</Button>
+              <Button size="sm" onClick={() => game.current?.askNewGame()}>New game</Button>
               <Button size="sm" onClick={save} disabled={view.busy}>Save</Button>
               <Button size="sm" onClick={load} disabled={!saved}>Load</Button>
             </div>

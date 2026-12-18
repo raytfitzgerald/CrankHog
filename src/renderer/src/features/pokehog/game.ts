@@ -4,9 +4,10 @@
 // this owns everything that happens in the world.
 
 import {
-  actOneSummary, advance, ahead, answer, call, companionNow, holds, isWalking, MAPS, next, npcsShown, objective, pick, position, RIDES,
-  rideShare, SCRIPTS, standing, start, TILE, tileAt, tryStep, linesBetween, mapSize, type Beat, type Companion, type Decor, type Dir,
-  type GameMap, type Npc, type Place, type RideLine, type Run, type SaveGame, type StoryRide, type Walker,
+  actOneSummary, advance, ahead, answer, call, overFlag, rodeOver, companionNow, COUNTDOWN_UNDER, holds, isWalking, MAPS, next, npcsShown, objective, pick,
+  position, RIDES, riddenSeconds, rideShare, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
+  withRoadOut, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
+  type SaveGame, type StoryRide, type Walker,
 } from '@core/campaign'
 import { animal, animalPortrait, ANIMALS, bike as drawBike, C, portrait, sprite, withGrid, type CastDef, type SpriteDir } from './art/cast'
 import { grid, H, S, UI, W } from './art/grid'
@@ -48,6 +49,8 @@ interface Actor {
 }
 
 interface RideState {
+  /** Seconds ridden over the Fury line. */
+  fury: number
   ride: StoryRide
   /** Ride seconds done. */
   done: number
@@ -58,8 +61,12 @@ interface RideState {
   queue: RideLine[]
 }
 
-/** A choice's last option that says no, picked by the cancel key. */
-const NO = /^(Not |Leave it|Leave him|Let her go|Suit yourself)/
+/** A choice takes an answer only this long after it opens and after the Z before, so a mashed key never picks. */
+const CHOICE_GUARD = 0.4
+/** A press of a direction shorter than this turns Loin on the spot, without a step. */
+const TAP = 0.14
+/** Seconds of 3, 2, 1 before a short ride or ask starts. */
+export const COUNTDOWN = 3
 /** Seconds a line from the road stays up. */
 const LINE_FOR = 2.6
 
@@ -85,8 +92,26 @@ export class Game {
   fight: FightScreen | null = null
   /** The face the camera is held on, through the night in Chapter 4. */
   closeup: { who: string; mood: number } | null = null
-  /** The end of the act: its card stays up. */
-  ended: { act: number; minutes: number; lines: string[] } | null = null
+  /** The end of the act: its card stays up until Z goes back to the title. */
+  ended: { act: number; minutes: number; lines: string[]; fury: number } | null = null
+  /**
+   * The title screen: Continue (the save) and New game, which asks first when there's a save to lose. While it's up
+   * the game behind it is nothing, so `save()` hands back the save it was opened with.
+   */
+  title: { save: SaveGame | null; sel: number; confirm: boolean; at: number } | null = null
+  /** The line said just before a choice, kept up behind it so the question is still there. */
+  private asked: Extract<Beat, { kind: 'say' | 'narrate' }> | null = null
+  /** The actor a scene holds the camera on (the collector going, the leader in the yard). */
+  private camOn: string | null = null
+  /** The tile Loin last stepped from, for a script that sends him back. */
+  private cameFrom: { x: number; y: number } | null = null
+  /** When Z was last pressed, so a choice can tell a mash from a press. */
+  private lastAct = -9
+  /** When a direction key was last pressed, and when a press last only turned Loin round. */
+  private pressedAt = -9
+  private turnedAt = -9
+  /** Seconds left of a ride's 3, 2, 1. */
+  countdown = 0
   /** A ride or fight just finished: the page saves at once, with the scene after it to play on loading. */
   wantSave = false
   private resumeId: string | null = null
@@ -138,6 +163,29 @@ export class Game {
     this.resumeId = null
     this.wantSave = false
     this.hint = null
+    this.title = null
+    this.asked = null
+    this.camOn = null
+    this.cameFrom = null
+    this.countdown = 0
+  }
+
+  /** The title screen, over a save if there is one. */
+  showTitle(save: SaveGame | null): void {
+    this.reset()
+    this.flags = new Set()
+    this.title = { save: save && save.flags.length ? save : null, sel: 0, confirm: false, at: this.time }
+    this.onChange()
+  }
+
+  /** New game from outside the game (the dev panel): asks first when there's a story to lose. */
+  askNewGame(): void {
+    const save = this.title ? this.title.save : this.flags.size ? this.save() : null
+    if (!save) { this.newGame(); this.wantSave = true; return }
+    this.reset()
+    this.flags = new Set()
+    this.title = { save, sel: 0, confirm: true, at: this.time }
+    this.onChange()
   }
 
   newGame(): void {
@@ -158,13 +206,24 @@ export class Game {
     this.enter({ map: s.map, x: s.x, y: s.y, dir: s.dir }, false)
     this.fade = 1
     this.fadeTo = 1
-    if (this.flags.has('act1.done')) { this.ended = { act: 1, ...actOneSummary(this.flags) }; return }
-    if (s.resume && SCRIPTS[s.resume]) { this.resumeId = s.resume; this.runScript(s.resume) }
+    if (this.flags.has('act1.done')) { this.ended = { act: 1, ...actOneSummary(this.flags) }; this.beatAt = this.time; return }
+    if (s.resume && SCRIPTS[s.resume]) {
+      // the scene after a ride plays with the people who were there for it, not those its flags bring on afterwards
+      if (s.cast) this.actors = s.cast.flatMap((c) => {
+        const npc = (this.map.npcs ?? []).find((n) => n.id === c.id)
+        return npc ? [{ npc, w: standing(c.x, c.y, c.dir), idleFor: 4 }] : []
+      })
+      this.resumeId = s.resume
+      this.runScript(s.resume)
+    }
   }
 
   save(): SaveGame {
+    if (this.title?.save) return this.title.save
     const s: SaveGame = { v: 1, chapter: this.chapter, map: this.map.id, x: this.player.x, y: this.player.y, dir: this.player.dir, flags: [...this.flags], at: Date.now() }
-    return this.resumeId ? { ...s, resume: this.resumeId } : s
+    if (!this.resumeId) return s
+    const cast: CastSpot[] = this.actors.map((a) => ({ id: a.npc.id, x: a.w.x, y: a.w.y, dir: a.w.dir }))
+    return { ...s, resume: this.resumeId, cast }
   }
 
   /** The page wrote a save: a small "Saved" shows for a moment. */
@@ -175,7 +234,7 @@ export class Game {
 
   /** Where to go next, for the dev panel. */
   get today(): string | null {
-    return objective(this.flags)
+    return objective(this.flags, this.map.id)
   }
 
   /** Puts Loin somewhere. Triggers under him run unless `triggers` is false (a load). */
@@ -192,6 +251,7 @@ export class Game {
     this.placePal()
     this.light = null
     this.cam = null
+    this.cameFrom = null
     this.warpedAt = this.time
     if (moved && !this.run) this.showHint()
     if (triggers) this.checkTriggers()
@@ -203,13 +263,21 @@ export class Game {
     const c = companionNow(this.flags)
     if (!c) { this.pal = null; return }
     const back: Record<Dir, Dir> = { down: 'up', up: 'down', left: 'right', right: 'left' }
-    const [bx, by] = ahead(this.player.x, this.player.y, back[this.player.dir])
-    const ok = !!tileAt(this.map, bx, by)?.walk && !this.actors.some((a) => a.w.x === bx && a.w.y === by)
-    this.pal = { c, w: ok ? standing(bx, by, this.player.dir) : standing(this.player.x, this.player.y, this.player.dir) }
+    const side: Record<Dir, Dir[]> = { down: ['left', 'right'], up: ['left', 'right'], left: ['up', 'down'], right: ['up', 'down'] }
+    // behind him first, then either side: never on a door, never on someone, never on his own tile
+    const tries = [back[this.player.dir], ...side[this.player.dir], this.player.dir]
+    const free = (x: number, y: number) => !!tileAt(this.map, x, y)?.walk && !this.actors.some((a) => a.w.x === x && a.w.y === y) &&
+      !this.map.warps.some((w) => w.x === x && w.y === y) && !(this.map.triggers ?? []).some((t) => t.x === x && t.y === y) &&
+      !this.decorShown().some((d) => d.block && d.x === x && d.y === y)
+    for (const d of tries) {
+      const [bx, by] = ahead(this.player.x, this.player.y, d)
+      if (free(bx, by)) { this.pal = { c, w: standing(bx, by, this.player.dir) }; return }
+    }
+    this.pal = { c, w: standing(this.player.x, this.player.y, this.player.dir) }
   }
 
   private showHint(): void {
-    const text = objective(this.flags)
+    const text = objective(this.flags, this.map.id)
     this.hint = text ? { text, for: 4.5 } : null
   }
 
@@ -263,21 +331,27 @@ export class Game {
         continue
       }
       if (b.kind === 'closeup') { this.closeup = b.who ? { who: b.who, mood: b.mood } : null; continue }
+      if (b.kind === 'camera') { this.camOn = b.who; continue }
+      if (b.kind === 'back') { this.stepBack(); continue }
       if (b.kind === 'done') {
         const back = this.resume.pop()
         if (back) { this.run = { ...back, flags: this.flags }; continue }
-        this.run = null; this.beat = null; this.resumeId = null; this.sceneEndedAt = this.time; this.refreshActors(); this.showHint(); this.onChange(); return
+        this.run = null; this.beat = null; this.resumeId = null; this.camOn = null; this.asked = null; this.sceneEndedAt = this.time; this.refreshActors(); this.showHint(); this.onChange(); return
       }
       if (b.kind === 'end') {
         this.run = null; this.beat = null; this.resume = []; this.resumeId = null
         this.ended = { act: b.act, ...actOneSummary(this.flags) }
+        this.beatAt = this.time
         this.fade = 1; this.fadeTo = 1
         this.onChange()
         return
       }
+      // a line said just before a choice stays up behind it
+      if (b.kind === 'say' || b.kind === 'narrate') this.asked = b
+      else if (b.kind !== 'choice') this.asked = null
       this.beat = b
       this.shown = 0
-      this.choice = 0
+      this.choice = b.kind === 'choice' ? Math.min(b.start, b.options.length - 1) : 0
       this.beatAt = this.time
       this.typedAt = -1
       if (b.kind === 'fade') this.fadeTo = b.to === 'out' ? 0 : 1
@@ -290,10 +364,26 @@ export class Game {
     }
   }
 
+  /** Loin goes back the way he came, turned round (a way out that isn't one yet). */
+  private stepBack(): void {
+    const from = this.cameFrom
+    if (!from) return
+    const p = this.player
+    const dir: Dir = from.x > p.x ? 'right' : from.x < p.x ? 'left' : from.y > p.y ? 'down' : 'up'
+    if (!tileAt(this.map, from.x, from.y)?.walk) return
+    this.player = { x: from.x, y: from.y, fromX: p.x, fromY: p.y, t: 0, dir, steps: p.steps + 1 }
+    this.cameFrom = null
+    this.skipTrigger = true
+  }
+
+  /** Set when Loin is sent back: the tile he lands on runs no trigger. */
+  private skipTrigger = false
+
   private startRide(id: string): void {
     const ride = RIDES[id]
     if (!ride) { this.step(); return }
-    this.ride = { ride, done: 0, samples: [], line: null, lineFor: 0, queue: [] }
+    this.ride = { ride, done: 0, samples: [], line: null, lineFor: 0, queue: [], fury: 0 }
+    this.countdown = !ride.open && ride.minutes * 60 < COUNTDOWN_UNDER ? COUNTDOWN : 0
   }
 
   /** Ends the story ride now: `well` true counts it as ridden well (the dev panel's skip). */
@@ -301,9 +391,15 @@ export class Game {
     const r = this.ride
     if (!r) return
     const share = well === undefined ? rideShare(r.samples, r.ride) : well ? 1 : 0
+    // what was really ridden, for the end card: the time on the clock (a skip counts the ride as written)
+    const secs = well === undefined ? r.done : r.ride.open ? Math.max(r.done, r.ride.open.stopAfter * 60) : r.ride.minutes * 60
+    this.flags = withRidden(this.flags, secs, r.ride.fury ? r.fury : 0)
+    if (r.ride.open) this.flags = withRoadOut(this.flags, secs)
     this.flags.add(r.ride.flag)
     if (share >= r.ride.goodShare) this.flags.add(r.ride.goodFlag)
     else this.flags.delete(r.ride.goodFlag)
+    if (well === undefined && rodeOver(r.samples, r.ride)) this.flags.add(overFlag(r.ride))
+    else this.flags.delete(overFlag(r.ride))
     this.ride = null
     this.saveAfter(`${r.ride.id}.done`)
     this.carryOn(`${r.ride.id}.done`)
@@ -328,6 +424,11 @@ export class Game {
 
   /** Scripts waiting for the one running now to finish (a ride's or a fight's own script runs first). */
   private resume: Run[] = []
+
+  /** An ask ridden in a fight counts toward the minutes ridden. */
+  addRidden(seconds: number): void {
+    this.flags = withRidden(this.flags, seconds)
+  }
 
   private startFight(id: string, phase: 1 | 2): void {
     const screen = FightScreen.open(id, phase, this.flags, this.chapter, this)
@@ -354,6 +455,7 @@ export class Game {
   }
 
   private checkTriggers(): void {
+    if (this.skipTrigger) { this.skipTrigger = false; return }
     const { x, y } = this.player
     const wp = this.map.warps.find((w) => w.x === x && w.y === y)
     const trig = (this.map.triggers ?? []).find((t) => t.x === x && t.y === y && holds(this.flags, t.when) && !(t.once && this.flags.has(`seen:${this.map.id}:${x},${y}`)))
@@ -387,19 +489,33 @@ export class Game {
     }
     const thing = (this.map.things ?? []).find((t) => t.x === ax && t.y === ay)
     const rule = thing && pick(thing.talk, this.flags)
-    if (rule) this.runScript(rule.script)
+    if (rule) { this.runScript(rule.script); return }
+    // nothing ahead: what he's standing on (the marigolds), then Pip beside him, then where to go
+    const under = (this.map.things ?? []).find((t) => t.x === this.player.x && t.y === this.player.y)
+    const own = under && pick(under.talk, this.flags)
+    if (own) { this.runScript(own.script); return }
+    const p = this.pal
+    if (p && Math.abs(p.w.x - this.player.x) + Math.abs(p.w.y - this.player.y) <= 1) {
+      const said = pick(p.c.talk, this.flags)
+      if (said) { this.runScript(said.script); return }
+    }
+    this.showHint()
   }
 
   update(dt: number, input: Input): void {
     this.time += dt
     this.lastDt = dt
+    // how long since the Z before this one: a mash is many presses close together, and never picks a choice
+    const sinceLast = input.act ? this.time - this.lastAct : Infinity
+    if (input.act) this.lastAct = this.time
+    if (this.title) return this.updateTitle(input)
     this.fade += Math.sign(this.fadeTo - this.fade) * Math.min(Math.abs(this.fadeTo - this.fade), dt * 2.5)
     this.shakeFor = Math.max(0, this.shakeFor - dt)
     this.savedFor = Math.max(0, this.savedFor - dt)
     if (this.hint) { this.hint.for -= dt; if (this.hint.for <= 0 || this.beat) this.hint = null }
     for (const l of this.leaving) l.for -= dt
     this.leaving = this.leaving.filter((l) => l.for > 0)
-    if (this.ended) return
+    if (this.ended) { if (input.act && this.time - this.beatAt > 1.5) this.showTitle(this.save()); return }
     if (this.card) {
       this.card.for -= dt
       if (this.card.for <= 0 || (input.act && this.card.for < 2.5)) { this.card = null; this.step() }
@@ -425,11 +541,10 @@ export class Game {
       if (b.kind === 'choice') {
         if (input.up) this.choice = (this.choice + b.options.length - 1) % b.options.length
         if (input.down) this.choice = (this.choice + 1) % b.options.length
-        // a press still held from the line before never picks an option
-        const ready = this.time - this.beatAt >= 0.25
-        const no = b.options.length - 1
-        if (ready && input.cancel && this.run && NO.test(b.options[no] ?? '')) { this.run = answer(this.run, no); this.step(); return }
-        if (ready && input.act && this.run) { this.run = answer(this.run, this.choice); this.step() }
+        // a press still held from the line before, or a key mashed through it, never picks an option
+        const ready = this.time - this.beatAt >= CHOICE_GUARD
+        if (ready && input.cancel && this.run && b.cancel !== null) { this.run = answer(this.run, b.cancel); this.step(); return }
+        if (ready && input.act && sinceLast >= CHOICE_GUARD && this.run) { this.run = answer(this.run, this.choice); this.step() }
         return
       }
       return
@@ -444,10 +559,19 @@ export class Game {
       if (input.act && this.time - this.sceneEndedAt > 0.3) return this.interact()
       // a direction held through a door waits a moment, so holding Left into a map doesn't walk straight back out
       const held = !!input.dir && !input.fresh && this.time - this.warpedAt < 0.22
-      if (input.dir && !held) {
+      // X with nothing to say no to: where to go next, again
+      if (input.cancel) this.showHint()
+      if (input.fresh) this.pressedAt = this.time
+      // a tap turns on the spot: after turning, the key has to be held a moment before Loin walks
+      const tapping = !input.fresh && this.time - this.turnedAt < TAP
+      if (input.dir && !held && !tapping) {
         const before = this.player
-        this.player = tryStep(this.player, input.dir, this.map, (x, y) => this.taken(x, y), input.fresh)
-        if (isWalking(this.player)) this.palFollow(before.x, before.y)
+        // a tap toward Pip turns to her, so she can be talked to; holding the key walks on and she hops round
+        const pal = this.pal
+        const palAt = (x: number, y: number) => !!pal && this.time - this.pressedAt < TAP && pal.w.x === x && pal.w.y === y && !(x === before.x && y === before.y)
+        this.player = tryStep(this.player, input.dir, this.map, (x, y) => this.taken(x, y) || palAt(x, y), input.fresh)
+        if (input.fresh && !isWalking(this.player) && this.player.dir !== before.dir) this.turnedAt = this.time
+        if (isWalking(this.player)) { this.cameFrom = { x: before.x, y: before.y }; this.palFollow(before.x, before.y) }
       }
     }
     // the people on the map wander about at home
@@ -475,13 +599,37 @@ export class Game {
     p.w = near ? { x, y, fromX: p.w.x, fromY: p.w.y, t: 0, dir, steps: p.w.steps + 1 } : standing(x, y, this.player.dir)
   }
 
-  /** Seconds over the Fury line on this ride (the road out). */
-  fury = 0
+  private updateTitle(input: Input): void {
+    const t = this.title!
+    const options = this.titleOptions()
+    if (input.up) t.sel = (t.sel + options.length - 1) % options.length
+    if (input.down) t.sel = (t.sel + 1) % options.length
+    if (this.time - t.at < CHOICE_GUARD) return
+    if (input.cancel && t.confirm) { t.confirm = false; t.sel = 0; return }
+    if (!input.act) return
+    const pick = options[t.sel]
+    if (pick === 'continue' && t.save) { const s = t.save; this.title = null; this.load(s); this.wantSave = false; return }
+    if (pick === 'new' && t.save && !t.confirm) { t.confirm = true; t.sel = 0; t.at = this.time; return }
+    if (pick === 'keep') { t.confirm = false; t.sel = 0; return }
+    // a new game: it saves at once, over the old one
+    this.newGame()
+    this.wantSave = true
+  }
+
+  /** What the title offers: Continue and New game, or, asked first, Keep my save and Start again. */
+  titleOptions(): ('continue' | 'new' | 'keep' | 'again')[] {
+    const t = this.title
+    if (!t) return []
+    if (t.confirm) return ['keep', 'again']
+    return t.save ? ['continue', 'new'] : ['new']
+  }
 
   private updateRide(dt: number, input: Input): void {
     const r = this.ride!
     if (input.up) this.power = Math.min(1.5, this.power + 0.05)
     if (input.down) this.power = Math.max(0.2, this.power - 0.05)
+    // 3, 2, 1: the clock waits, and so do the lines
+    if (this.countdown > 0) { this.countdown = Math.max(0, this.countdown - dt); return }
     const total = r.ride.minutes * 60
     const before = r.done
     r.done = Math.min(total, r.done + dt * this.speed)
@@ -489,8 +637,10 @@ export class Game {
     for (let i = 0; i < secs; i++) {
       const v = this.auto ? (r.ride.open ? 0.7 : (r.ride.low + r.ride.high) / 2) + Math.sin((r.samples.length + i) / 40) * (r.ride.fury ? 0.5 : 0.05) : this.power
       r.samples.push(v)
+      if (r.ride.fury && v > r.ride.fury) r.fury++
     }
-    r.queue.push(...linesBetween(r.ride, before / total, r.done / total))
+    // lines that judge the riding are picked by how the last half minute went
+    r.queue.push(...linesBetween(r.ride, before / total, r.done / total, r.samples, this.flags))
     // each line stays up long enough to read, however fast ride time runs; the next waits its turn
     r.lineFor -= dt
     if (r.lineFor <= 0) {
@@ -535,7 +685,8 @@ export class Game {
     let art = this.art.get(this.map.id)
     if (!art) { art = drawMap(this.map); this.art.set(this.map.id, art) }
     const { w, h } = mapSize(this.map)
-    const p = position(this.player)
+    const held = this.camOn ? this.actors.find((a) => a.npc.id === this.camOn) : undefined
+    const p = held ? position(held.w) : position(this.player)
     // with a box up, Loin sits in the middle of what the box leaves, and the map may slide up under the box
     const box = !!this.beat && (this.beat.kind === 'say' || this.beat.kind === 'narrate' || this.beat.kind === 'choice')
     const view = box ? H - 90 : H
@@ -553,6 +704,9 @@ export class Game {
     const offX = w * TP < W ? Math.floor((W - w * TP) / 2) : -camX
     const offY = h * TP < H ? Math.floor((H - h * TP) / 2) : -camY
     g.drawImage(art, offX + sx, offY)
+    // lifted above a box near the map's foot: the ground goes on under the box (its last row of art, again), never the void
+    const foot = offY + h * TP
+    if (foot < H && h * TP >= H) for (let y = foot; y < H; y += TP) g.drawImage(art, 0, h * TP - TP, w * TP, TP, offX + sx, y, w * TP, TP)
     const people: { y: number; draw: () => void }[] = []
     // dx and dy in pixels
     const put = (who: string, wk: Walker, seed: number, alpha = 1, shadow = true, dx = 0, dy = 0) => {
@@ -567,20 +721,35 @@ export class Game {
         g.globalAlpha = 1
       } })
     }
-    for (const d of this.decorShown()) put(d.who, standing(d.x, d.y, d.dir ?? 'down'), 0, 1, false, grid(d.dx ?? 0), grid(d.dy ?? 0))
-    this.actors.forEach((a, i) => put(a.npc.who, a.w, i * 3.7))
+    // two people a tile apart up and down would stand in each other (the sprites are taller than a tile): while Loin
+    // stands still next to someone, the pair step a little apart, sideways
+    const me = this.player
+    const still = !isWalking(me)
+    let meDx = 0
+    const apart = (x: number, y: number, walking: boolean): number => {
+      if (!still || walking) return 0
+      if (x === me.x && Math.abs(y - me.y) === 1) { meDx = -7; return 7 }
+      if (y === me.y && Math.abs(x - me.x) === 1) { meDx = meDx || (x > me.x ? -3 : 3); return x > me.x ? 3 : -3 }
+      return 0
+    }
+    for (const d of this.decorShown()) put(d.who, standing(d.x, d.y, d.dir ?? 'down'), 0, 1, false, grid(d.dx ?? 0) + (d.block ? apart(d.x, d.y, false) : 0), grid(d.dy ?? 0))
+    this.actors.forEach((a, i) => put(a.npc.who, a.w, i * 3.7, 1, true, apart(a.w.x, a.w.y, isWalking(a.w))))
     for (const l of this.leaving) put(l.who, l.w, 0, Math.max(0, l.for / 0.5))
-    // Pip hops at Loin's heel; on his own tile she sits on his shoulder, out of sight
+    // Pip hops at Loin's heel; on his own tile she sits on his shoulder, out of sight. Above him she hops to one side,
+    // so she's never a hat
     const pal = this.pal
-    if (pal && !(pal.w.x === this.player.x && pal.w.y === this.player.y)) put(pal.c.who, pal.w, 2.1, 1, true, 0, grid(-3 + Math.sin(this.time * 5) * 1.5))
-    put('loin', this.player, 0)
+    if (pal && !(pal.w.x === me.x && pal.w.y === me.y)) {
+      const above = position(pal.w).y < position(me).y - 0.1
+      put(pal.c.who, pal.w, 2.1, 1, true, above ? 10 : 0, grid(-3 + Math.sin(this.time * 5) * 1.5))
+    }
+    put('loin', this.player, 0, 1, true, meDx)
     people.sort((a, b) => a.y - b.y).forEach((p2) => p2.draw())
     this.drawLight(g)
   }
 
   /** Indoors a warm room with dark corners; outdoors morning light through the trees. Dithered, never smooth. */
   private drawLight(g: CanvasRenderingContext2D): void {
-    const dusk = this.flags.has('dusk') && !this.flags.has('night')
+    const dusk = timeOfDay(this.flags) === 'dusk'
     const key = `${this.map.id}:${this.flags.has('night') ? 'n' : dusk ? 'e' : 'd'}`
     if (!this.light || this.lightKey !== key) {
       this.lightKey = key
@@ -600,8 +769,10 @@ export class Game {
         if (night && d < 0.25 && b < (0.25 - d) * 0.4) { img.data[i] = 255; img.data[i + 1] = 190; img.data[i + 2] = 110; img.data[i + 3] = 50 }
         else if (b < dark) { img.data[i] = 17; img.data[i + 1] = 29; img.data[i + 2] = 54; img.data[i + 3] = 150 }
         else if (indoors && d < 0.35 && b < (0.35 - d) * 0.15) { img.data[i] = 255; img.data[i + 1] = 226; img.data[i + 2] = 170; img.data[i + 3] = 40 }
-        // the evening after the Fair: low gold light, dithered warm over everything outdoors
-        else if (dusk && !indoors && b < 0.4 + dy * 0.2) { img.data[i] = 232; img.data[i + 1] = 140; img.data[i + 2] = 60; img.data[i + 3] = 46 }
+        // the evenings: low gold light, dithered warm over everything outdoors and darker toward the top and the edges
+        else if (dusk && !indoors && b < Math.max(0, d - 0.55) * 0.9) { img.data[i] = 60; img.data[i + 1] = 36; img.data[i + 2] = 64; img.data[i + 3] = 110 }
+        else if (dusk && !indoors) { img.data[i] = 255; img.data[i + 1] = 146; img.data[i + 2] = 40; img.data[i + 3] = 78 }
+        else if (dusk && indoors && b < 0.5) { img.data[i] = 240; img.data[i + 1] = 160; img.data[i + 2] = 80; img.data[i + 3] = 36 }
       }
       lg.putImageData(img, 0, 0)
       this.light = c
@@ -611,39 +782,100 @@ export class Game {
 
   private drawRide(g: CanvasRenderingContext2D): void {
     const r = this.ride!
-    // sky, hills, the road: a stand-in until the real ride screen takes over in the app
-    sky(g, '#8ac8e8', '#d8ecf4', 165, W, H)
+    const ride = r.ride
+    // sky, hills, the road: a stand-in until the real ride screen takes over in the app; the evening rides go gold
+    if (ride.evening) sky(g, '#e8a868', '#f4dca4', 165, W, H)
+    else sky(g, '#8ac8e8', '#d8ecf4', 165, W, H)
     const scroll = r.done * 3
     for (let layer = 0; layer < 2; layer++) {
       const drift = scroll * (layer ? 1 : 0.4)
-      hills(g, layer ? '#5b8a3c' : '#7aa860', W, H, (x) => S * (80 + layer * 18 + Math.sin((x / S + drift) / (40 + layer * 20)) * 10))
+      const col = ride.evening ? (layer ? '#5a7a34' : '#8a9a54') : layer ? '#5b8a3c' : '#7aa860'
+      hills(g, col, W, H, (x) => S * (80 + layer * 18 + Math.sin((x / S + drift) / (40 + layer * 20)) * 10))
     }
+    this.drawScenery(g, ride.scene, scroll)
     g.fillStyle = '#b89a6a'
     g.fillRect(0, 192, W, 30)
     g.fillStyle = '#d8c094'
     for (let x = -Math.round((scroll * S) % 36); x < W; x += 36) g.fillRect(x, 205, 15, 2)
-    const total = r.ride.minutes * 60
+    const total = ride.minutes * 60
     // somewhere to arrive: the bridge at Bramblecross comes into view over the last stretch of the haul
-    if (r.ride.arrive === 'bridge') {
+    if (ride.arrive === 'bridge') {
       const near = Math.max(0, (r.done / total - 0.82) / 0.18)
       if (near > 0) this.drawBridge(g, Math.round(W + 30 - near * 225), 177)
     }
     // Loin on his bike, the ghost where the ride puts them, all pedalling
     const crank = this.time * 7
-    if (r.ride.ghost) {
-      const at = r.ride.ghostAt ?? 'behind'
-      const [gx, gy] = at === 'ahead' ? [294, 147] : at === 'beside' ? [213, 136] : [117, 150]
+    if (ride.ghost) {
+      const at = ride.ghostAt ?? 'behind'
+      let [gx, gy] = at === 'ahead' ? [330, 147] : at === 'beside' ? [213, 136] : [117, 150]
+      // someone ahead comes back to you when you ride too hard: the gap is the warning
+      if (at === 'ahead') {
+        const last = r.samples.slice(-30)
+        const mean = last.length ? last.reduce((a, b) => a + b, 0) / last.length : (ride.low + ride.high) / 2
+        gx -= Math.round(Math.max(0, Math.min(1, (mean - ride.high) / 0.25)) * 90)
+        gy = 147
+      }
       g.globalAlpha = 0.9
-      this.drawRider(g, r.ride.ghost, gx, gy, crank + 1.7)
+      this.drawRider(g, ride.ghost, gx, gy, crank + 1.7)
       g.globalAlpha = 1
     }
     this.drawRider(g, 'loin', 180, 150, crank)
-    // Pip flies alongside, a little ahead, as if she knows the way
-    if (r.ride.pip) {
+    // Pip flies alongside, a little ahead, as if she knows the way, low enough to stay off the numbers
+    if (ride.pip) {
       const s = this.spriteFor('pip', 'right', Math.floor(this.time * 6) % 2 ? 1 : 3)
-      g.drawImage(s, 252 + Math.round(Math.sin(this.time * 0.7) * 9), 108 + Math.round(Math.sin(this.time * 3) * 4))
+      g.drawImage(s, 252 + Math.round(Math.sin(this.time * 0.7) * 9), 150 + Math.round(Math.sin(this.time * 3) * 3))
     }
-    if (r.ride.mirror) this.drawMirror(g, r.done / 60)
+    if (ride.mirror) this.drawMirror(g, r.done / 60)
+  }
+
+  /** What's at the roadside: the bean rows and Tusker in his chair, the lane's hedge, the Fair's crowd and hay bikes. */
+  private drawScenery(g: CanvasRenderingContext2D, scene: StoryRide['scene'], scroll: number): void {
+    if (!scene) return
+    const x0 = -Math.round((scroll * S * 0.8) % 480)
+    if (scene === 'beans' || scene === 'loop') {
+      // rows of beans on poles going uphill behind the road
+      for (let x = x0; x < W + 480; x += 24) {
+        g.fillStyle = '#5a3a20'
+        g.fillRect(x + 6, 150, 2, 36)
+        g.fillStyle = '#3e6a2a'
+        g.fillRect(x + 2, 152, 10, 30)
+        g.fillStyle = '#5b8a3c'
+        for (let k = 0; k < 4; k++) g.fillRect(x + 3 + (k % 2) * 4, 154 + k * 7, 4, 4)
+      }
+      if (scene === 'beans') {
+        // Tusker in his chair at the end of the rows, counting
+        const tx = x0 + 420
+        for (const cx of [tx, tx + 480]) if (cx > -40 && cx < W) { g.drawImage(this.spriteFor('chair', 'right', 0), cx, 158); g.drawImage(this.spriteFor('tusker', 'right', 0), cx + 1, 150) }
+      }
+      return
+    }
+    if (scene === 'lane') {
+      // the lane's hedge, with the bend coming
+      g.fillStyle = '#2e5a24'
+      g.fillRect(0, 168, W, 24)
+      g.fillStyle = '#3e6a2a'
+      for (let x = x0; x < W + 480; x += 12) g.fillRect(x, 162 + ((x / 12) % 3) * 2, 12, 8)
+      return
+    }
+    // the Fair: bunting, a crowd behind the rope, and hay bikes going the wrong way
+    g.fillStyle = '#5a3a20'
+    g.fillRect(0, 141, W, 1)
+    for (let x = x0; x < W + 480; x += 9) {
+      g.fillStyle = ['#be222a', '#e8c95a', '#2e5a8a', '#f4efe4'][Math.abs(x / 9) % 4] ?? '#be222a'
+      g.fillRect(x, 142, 6, 5)
+    }
+    const crowd = ['dot', 'bess', 'hob', 'ottery', 'mags', 'tam', 'tibb', 'jory']
+    for (let i = 0; i < 16; i++) {
+      const x = x0 + i * 60 + 12
+      if (x < -30 || x > W) continue
+      g.drawImage(this.spriteFor(crowd[i % crowd.length] ?? 'dot', 'down', Math.floor(this.time * 2 + i) % 7 ? 0 : 5), x, 150)
+    }
+    g.fillStyle = '#d8c094'
+    g.fillRect(0, 180, W, 3)
+    for (let i = 0; i < 3; i++) {
+      const x = x0 + 80 + i * 160
+      if (x > -40 && x < W) g.drawImage(this.spriteFor('haybike', 'right', 0), x, 160)
+    }
   }
 
   /** The road behind, in a mirror: the farm, smaller every minute until it's gone (twenty minutes out). */
@@ -737,6 +969,7 @@ export class Game {
   /** The screen: the world on the game's grid, shown at twice its size, then the boxes and words over it on the same grid. */
   draw(g: CanvasRenderingContext2D, world: CanvasRenderingContext2D, worldCanvas: HTMLCanvasElement): void {
     world.imageSmoothingEnabled = false
+    if (this.title) { this.drawTitle(g, world, worldCanvas); return }
     if (this.ride) this.drawRide(world)
     else if (this.fight) this.fight.drawWorld(world)
     else this.drawWorld(world)
@@ -753,15 +986,18 @@ export class Game {
     else if (this.hint) this.drawHint(g)
     if (this.card) this.drawCard(g)
     if (this.ended) this.drawEnd(g)
-    if (this.savedFor > 0) {
+    // the Saved chip keeps off the cards, which fill the screen
+    if (this.savedFor > 0 && !this.card && !this.ended && !this.closeup) {
       g.globalAlpha = Math.min(1, this.savedFor * 2)
       g.font = font(10.5, 600, true)
-      g.textAlign = 'right'
       g.textBaseline = 'top'
+      const tw = Math.ceil(g.measureText('SAVED').width)
+      const top = 5
       g.fillStyle = 'rgba(17,29,54,.75)'
-      g.fillRect(420, 5, 54, 16)
+      g.fillRect(468 - tw - 6, top, tw + 12, 16)
       g.fillStyle = '#f4efe4'
-      g.fillText('SAVED', 468, 7.5)
+      g.textAlign = 'right'
+      g.fillText('SAVED', 468, top + 2.5)
       g.textAlign = 'left'
       g.globalAlpha = 1
     }
@@ -789,7 +1025,7 @@ export class Game {
     g.globalAlpha = 1
   }
 
-  /** The end of the act: what was ridden and the roads taken. It stays up; the dev panel's New game or Load go on. */
+  /** The end of the act: what was ridden and the roads taken, in two columns. Z goes back to the title. */
   private drawEnd(g: CanvasRenderingContext2D): void {
     const e = this.ended!
     g.fillStyle = '#05070c'
@@ -798,20 +1034,92 @@ export class Game {
     g.textBaseline = 'top'
     g.fillStyle = '#c9a86a'
     g.font = font(12, 600, true)
-    g.fillText('END OF ACT I', 240, 16.5)
+    g.fillText('END OF ACT I', 240, 12)
     g.fillStyle = '#f4efe4'
     g.font = font(30, 700, true)
-    g.fillText('Lowfield', 240, 30)
+    g.fillText('Lowfield', 240, 25.5)
     g.font = font(13.5, 600, true)
     g.fillStyle = '#c9a86a'
-    g.fillText(`${e.minutes} MINUTES RIDDEN`, 240, 66)
+    g.fillText(`${e.minutes} MINUTES RIDDEN`, 240, 60)
     g.textAlign = 'left'
-    e.lines.forEach((l, i) => this.text(g, l, 90, 88.5 + i * 15.75, 315, 11.25, '#d8d0c0'))
-    g.textAlign = 'center'
+    // the roads taken, down one column and then the next
+    const size = 10.5, step = size + LEADING, colW = 204, top = 82.5, bottom = 232
+    let col = 0, y = top
+    for (const l of e.lines) {
+      const n = this.lines(g, l, colW, size).length
+      if (y + n * step > bottom && col === 0) { col = 1; y = top }
+      this.text(g, l, 30 + col * 222, y, colW, size, '#d8d0c0')
+      y += n * step + 1.5
+    }
     g.fillStyle = '#8a8f9a'
     g.font = font(12, 600, true)
-    g.fillText('ACT II: THE HUNTER. COMING SOON', 240, 247.5)
+    g.fillText('ACT II: THE HUNTER. COMING SOON', 30, 248)
+    // what the road out built, with no word for it yet
+    if (e.fury > 0) {
+      g.textAlign = 'right'
+      g.fillStyle = '#be222a'
+      g.font = font(13.5, 700, true)
+      g.fillText(`FURY ${e.fury}`, 450, 246.5)
+      g.textAlign = 'left'
+    }
+    if (this.time - this.beatAt > 1.5 && Math.floor(this.time * 1.5) % 2) {
+      g.textAlign = 'center'
+      g.fillStyle = '#6a6f7a'
+      g.font = font(10.5)
+      g.fillText('Z: back to the title', 240, 233)
+      g.textAlign = 'left'
+    }
+  }
+
+  /** The title: Lowfield at morning, Loin riding, and the save to go on with or start again. */
+  private drawTitle(g: CanvasRenderingContext2D, world: CanvasRenderingContext2D, worldCanvas: HTMLCanvasElement): void {
+    const t = this.title!
+    sky(world, '#8ac8e8', '#d8ecf4', 165, W, H)
+    const scroll = this.time * 12
+    for (let layer = 0; layer < 2; layer++) hills(world, layer ? '#5b8a3c' : '#7aa860', W, H, (x) => S * (80 + layer * 18 + Math.sin((x / S + scroll * (layer ? 1 : 0.4)) / (40 + layer * 20)) * 10))
+    world.fillStyle = '#b89a6a'
+    world.fillRect(0, 192, W, 30)
+    world.fillStyle = '#d8c094'
+    for (let x = -Math.round((scroll * S) % 36); x < W; x += 36) world.fillRect(x, 205, 15, 2)
+    this.drawRider(world, 'loin', 120, 150, this.time * 5)
+    g.setTransform(1, 0, 0, 1, 0, 0)
+    g.imageSmoothingEnabled = false
+    g.drawImage(worldCanvas, 0, 0, W * UI, H * UI)
+    g.setTransform(UI, 0, 0, UI, 0, 0)
+    g.textBaseline = 'top'
+    g.textAlign = 'center'
+    g.fillStyle = '#111d36'
+    g.font = font(42, 700, true)
+    g.fillText('pokeHog', 240, 18)
+    g.fillStyle = '#5d7044'
+    g.font = font(13.5, 600, true)
+    g.fillText('HOGFATHER\u2019S DEBT \u00b7 ACT I', 240, 66)
     g.textAlign = 'left'
+    const labels: Record<string, string> = { continue: 'Continue', new: 'New game', keep: 'Keep my save', again: 'Start again' }
+    const options = this.titleOptions()
+    const w = 216, x = 246, rows = options.length
+    const note = t.save ? this.saveWords(t.save) : null
+    const h = rows * 21 + 12 + (t.confirm ? 33 : note ? 18 : 0)
+    const y = 186 - h / 2
+    this.panel(g, x, y, w, h)
+    let oy = y + 7.5
+    if (t.confirm) { this.text(g, `Start again? Your save goes: ${note ?? ''}.`, x + 12, oy, w - 24, 11.25, '#3a3f4a'); oy += 33 }
+    options.forEach((o, i) => {
+      if (i === t.sel) tri(g, [[x + 9, oy + 3], [x + 15, oy + 7.5], [x + 9, oy + 12]], '#111d36')
+      g.font = font(13.5, i === t.sel ? 600 : 400)
+      g.fillStyle = '#111d36'
+      g.fillText(labels[o] ?? o, x + 21, oy)
+      oy += 21
+    })
+    if (!t.confirm && note) this.text(g, note, x + 21, oy - 3, w - 30, 10.5, '#6a6f7a')
+    g.setTransform(1, 0, 0, 1, 0, 0)
+  }
+
+  /** A save in words: its chapter and what's been ridden. */
+  private saveWords(s: SaveGame): string {
+    const secs = riddenSeconds(new Set(s.flags))
+    const ridden = secs === null ? '' : `, ${Math.round(secs / 60)} min ridden`
+    return s.flags.includes('act1.done') ? `Act I done${ridden}` : `Chapter ${s.chapter}${ridden}`
   }
 
   /** The camera held on a face: the night in the barn, in the story's shorter version. */
@@ -840,9 +1148,9 @@ export class Game {
     this.panel(g, x, y, w, h)
   }
 
-  /** Wrapped text, for the fight screen too. */
-  write(g: CanvasRenderingContext2D, s: string, x: number, y: number, width: number, size = TEXT, color = '#111d36'): void {
-    this.text(g, s, x, y, width, size, color)
+  /** Wrapped text, for the fight screen too; returns the lines it took. */
+  write(g: CanvasRenderingContext2D, s: string, x: number, y: number, width: number, size = TEXT, color = '#111d36'): number {
+    return this.text(g, s, x, y, width, size, color)
   }
 
   /** A sprite by cast id, for the fight screen too, `u` pixels to the unit. */
@@ -909,29 +1217,41 @@ export class Game {
 
   private drawBeat(g: CanvasRenderingContext2D): void {
     const b = this.beat!
-    const bx = 18, by = H - 84, bw = W - 36, bh = 69
-    if (b.kind === 'say' || b.kind === 'narrate') {
-      this.panel(g, bx, by, bw, bh)
-      const shown = b.text.slice(0, Math.floor(this.shown))
-      if (b.kind === 'say') {
-        const isAnimal = ANIMAL_IDS.has(b.who)
-        const face = isAnimal ? animalPortrait(b.who, b.mood, this.time) : portrait(b.who, b.mood, this.time, this.shown >= b.text.length)
-        g.fillStyle = '#111d36'
-        g.fillRect(bx + 3, by - 30, 66, 66)
-        this.face(g, face, bx + 6, by - 27)
-        const name = (isAnimal ? ANIMALS[b.who]?.name : C[b.who]?.name) ?? b.who
-        g.font = font(13.5, 600, true)
-        const nw = Math.round(g.measureText(name).width + 15)
-        g.fillStyle = '#5d7044'
-        g.fillRect(bx + 75, by - 14, nw, 18)
-        g.fillStyle = '#f4efe4'
-        g.textBaseline = 'top'
-        g.fillText(name, bx + 82.5, by - 11.5)
-        this.text(g, shown, bx + 75, by + 12, bw - 87, this.fitSize(g, b.text, bw - 87, false))
-      } else this.text(g, shown, bx + 15, by + 12, bw - 30, this.fitSize(g, b.text, bw - 30, true), '#3a3f4a', true)
-      if (this.shown >= b.text.length && Math.floor(this.time * 3) % 2) tri(g, [[bx + bw - 17, by + bh - 14], [bx + bw - 8, by + bh - 14], [bx + bw - 12.5, by + bh - 8]], '#111d36')
-    }
+    if (b.kind === 'say' || b.kind === 'narrate') this.drawLine(g, b, this.shown, this.shown >= b.text.length)
     if (b.kind === 'choice') {
+      // the question stays up under its answers
+      if (this.asked) this.drawLine(g, this.asked, this.asked.text.length, false)
+      this.drawChoice(g, b)
+    }
+  }
+
+  /** A line in the dialogue box: a face and a name for someone speaking, italic for the telling. */
+  private drawLine(g: CanvasRenderingContext2D, b: Extract<Beat, { kind: 'say' | 'narrate' }>, typed: number, arrow: boolean): void {
+    const bx = 18, by = H - 84, bw = W - 36, bh = 69
+    this.panel(g, bx, by, bw, bh)
+    const shown = b.text.slice(0, Math.floor(typed))
+    if (b.kind === 'say') {
+      const isAnimal = ANIMAL_IDS.has(b.who)
+      const face = isAnimal ? animalPortrait(b.who, b.mood, this.time) : portrait(b.who, b.mood, this.time, typed >= b.text.length)
+      g.fillStyle = '#111d36'
+      g.fillRect(bx + 3, by - 30, 66, 66)
+      this.face(g, face, bx + 6, by - 27)
+      const name = (isAnimal ? ANIMALS[b.who]?.name : C[b.who]?.name) ?? b.who
+      g.font = font(13.5, 600, true)
+      const nw = Math.round(g.measureText(name).width + 15)
+      g.fillStyle = '#5d7044'
+      g.fillRect(bx + 75, by - 14, nw, 18)
+      g.fillStyle = '#f4efe4'
+      g.textBaseline = 'top'
+      g.fillText(name, bx + 82.5, by - 11.5)
+      this.text(g, shown, bx + 75, by + 12, bw - 87, this.fitSize(g, b.text, bw - 87, false))
+    } else this.text(g, shown, bx + 15, by + 12, bw - 30, this.fitSize(g, b.text, bw - 30, true), '#3a3f4a', true)
+    if (arrow && Math.floor(this.time * 3) % 2) tri(g, [[bx + bw - 17, by + bh - 14], [bx + bw - 8, by + bh - 14], [bx + bw - 12.5, by + bh - 8]], '#111d36')
+  }
+
+  private drawChoice(g: CanvasRenderingContext2D, b: Extract<Beat, { kind: 'choice' }>): void {
+    const bx = 18, by = H - 84, bw = W - 36
+    {
       // as wide as the longest option needs (up to the dialogue box), so an option never runs into the next
       g.font = font(13.5)
       const widest = Math.max(...b.options.map((o) => g.measureText(o).width))
@@ -951,7 +1271,9 @@ export class Game {
   private drawRideUi(g: CanvasRenderingContext2D): void {
     const r = this.ride!
     const total = r.ride.minutes * 60
-    this.panel(g, 18, 15, 444, 63)
+    // with the mirror up, the brief makes room for it on the right
+    const pw = r.ride.mirror ? 348 : 444
+    this.panel(g, 18, 15, pw, 63)
     if (r.line) {
       // a line from the road takes the brief's place, so it never covers the riders
       const isAnimal = ANIMAL_IDS.has(r.line.who)
@@ -962,13 +1284,13 @@ export class Game {
       g.fillStyle = '#5d7044'
       g.textBaseline = 'top'
       g.fillText(name.toUpperCase(), 93, 19.5)
-      this.text(g, r.line.text, 93, 34.5, 360, 13.5)
+      this.text(g, r.line.text, 93, 34.5, pw - 84, 13.5)
     } else {
       g.font = font(16.5, 700, true)
       g.fillStyle = '#111d36'
       g.textBaseline = 'top'
       g.fillText(r.ride.title, 30, 19.5)
-      this.text(g, r.ride.brief, 30, 40.5, 420, 10.5, '#3a3f4a')
+      this.text(g, r.ride.brief, 30, 40.5, pw - 24, 10.5, '#3a3f4a')
     }
     // the clock (counting up on an open ride), the band, the power
     const shownS = r.ride.open ? r.done : total - r.done
@@ -1018,6 +1340,24 @@ export class Game {
     g.fillRect(18, 255, 444, 6)
     g.fillStyle = '#e8c95a'
     g.fillRect(18, 255, Math.round(444 * (r.done / total)), 6)
+    if (this.countdown > 0) this.drawCountdown(g, this.countdown)
+  }
+
+  /** 3, 2, 1 in the middle of the road, before a short effort starts. For the fight screen's asks too. */
+  drawCountdown(g: CanvasRenderingContext2D, left: number): void {
+    const n = Math.ceil(left)
+    const k = left - Math.floor(left)
+    g.fillStyle = 'rgba(17,29,54,.7)'
+    g.fillRect(201, 110, 78, 72)
+    g.font = font(39 + Math.round(k * 9), 700, true)
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillStyle = '#f4efe4'
+    g.fillText(String(n), 240, 156)
+    g.font = font(10.5, 600, true)
+    g.fillStyle = '#c9a86a'
+    g.fillText('GET READY', 240, 120)
+    g.textAlign = 'left'
   }
 
   private drawCard(g: CanvasRenderingContext2D): void {
@@ -1046,7 +1386,7 @@ export class Game {
 
   /** A script, a ride or the chapter card is under way: not a moment to save (it would skip the rest of it). */
   get busy(): boolean {
-    return !!(this.run || this.ride || this.fight || this.card)
+    return !!(this.run || this.ride || this.fight || this.card || this.title)
   }
 
   /** Whether a tile is walkable (for the dev panel's teleport). */
