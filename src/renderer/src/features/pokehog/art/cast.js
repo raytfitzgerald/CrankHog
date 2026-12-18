@@ -245,8 +245,8 @@ function animal(id,dir,fr){const [c,g]=cv(24,30);const K=kit(g);const {r,e,d,t,p
  return c}
 
 /* ---------- portraits: 40-unit grid at u=2 (80 x 80 px), three expressions ---------- */
-function portrait(id,m,t){const n=80,[c,g]=cv(n,n);const K=kit(g,2);const {r,e,d,tt=K.t,p}=K;const o=C[id]||{};
- const talk=RM?0:Math.floor(t*6)%3,blink=!RM&&(Math.floor(t*10)%37===0);
+function portrait(id,m,t,quiet){const n=80,[c,g]=cv(n,n);const K=kit(g,2);const {r,e,d,tt=K.t,p}=K;const o=C[id]||{};
+ const talk=RM||quiet?0:Math.floor(t*6)%3,blink=!RM&&t>0&&(Math.floor(t*10)%37===0);
  r(0,0,40,40,o.mask?'#141a28':'#2e4a3a');d(20,14,26,18,o.mask?'#1c2436':'#3e6a4a',.5);d(20,40,26,10,o.mask?'#0e1220':'#2a3a2e',.5);
  if(o.mask&&o.lead){g.save();g.translate(-6,-4);g.scale(1.15,1.15);leaderFace(g,K,m,t);g.restore();frame(g,n);return c}
  if(o.mask){const lead=o.lead;
@@ -343,7 +343,7 @@ function leaderFace(g,K,m,t){const {r,e,p}=K;const tilt=m===2?1:0;
   r(3,30,12,10,LS.coatD);r(4,24,9,8,LS.glove);r(4,24,9,1,'#f4efe4');for(const [a,h] of [[4,5],[6.5,6],[9,6],[11.5,4]])r(a,24-h,1.8,h,LS.glove);r(9,13,1.8,5,'#b8b0a0');r(9,12,2.4,1.5,'#d8d0c0')}
  if(m===2){for(let i=0;i<40;i++)for(let j=0;j<40;j++){const v=Math.max(Math.abs(i-20),Math.abs(j-20))/20;if(v>.78&&BAYER[((j*2)&3)*4+((i*2)&3)]<(v-.78)*5)r(i,j,1,1,'#05070c')}}
  const lg=g.createRadialGradient(20,10,1,20,10,70);lg.addColorStop(0,'rgba(255,230,190,.18)');lg.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=lg;g.fillRect(0,0,80,80)}
-function animalPortrait(id,m,t){const n=80,[c,g]=cv(n,n);const K=kit(g,2);const {r,e,d,p}=K;const blink=!RM&&(Math.floor(t*10)%41===0);
+function animalPortrait(id,m,t){const n=80,[c,g]=cv(n,n);const K=kit(g,2);const {r,e,d,p}=K;const blink=!RM&&t>0&&(Math.floor(t*10)%41===0);
  if(id==='hens'||id==='nettle'||id==='soot'){r(0,0,40,40,'#2e4a3a');d(20,14,26,18,'#3e6a4a',.5);
   if(id==='hens'){K.s(20,30,13,9,'#c8783a','#a05a2a',null,.3);K.s(17,15,7,7,'#c8783a','#a05a2a',null,.3);K.t([[13,9],[15,4],[17,8],[19,3],[21,8]],'#d82a2a');K.t([[10,15],[5,17],[10,18]],'#e8a82a');e(11,20,1.6,2.6,'#d82a2a');if(!blink){e(14,13,1.6,1.6,'#f4efe4');r(14,13,1,1,NIGHT)}}
   if(id==='nettle'){K.s(20,24,10,12,'#e8e2d2','#c8bfa8',null,.3);K.t([[12,14],[8,2],[15,11]],'#8a7a5a');K.t([[25,11],[32,2],[28,14]],'#8a7a5a');e(8,16,4,2,'#e8e2d2');e(32,16,4,2,'#e8e2d2');if(!blink){r(13,18,3,1.6,'#8a6a2a');r(24,18,3,1.6,'#8a6a2a');r(13.5,18,2,1,NIGHT);r(24.5,18,2,1,NIGHT)}r(17,30,6,1.4,'#6a5a4a');r(19,33,2,6,'#c8bfa8');K.t([[22,30],[33,26],[34,30],[24,33]],'#be222a');r(30,25,3,1,'#e8c95a')}
@@ -379,13 +379,13 @@ function grass(w,h,seed=1){const [c,g]=cv(w,h);g.fillStyle='#5b8a3c';g.fillRect(
  return c}
 
 /* Loin's bike, side on: his brother's old red frame, drop bars, a leather saddle, and the crate on the rack */
-function bike(){const [c,g]=cv(36,24);const K=kit(g);const {r,p}=K;
+function bike(o={}){const [c,g]=cv(36,24);const K=kit(g);const {r,p}=K;
  const line=(x0,y0,x1,y1,col,w=1)=>{const n=Math.max(Math.abs(x1-x0),Math.abs(y1-y0))*2;for(let i=0;i<=n;i++){const x=x0+(x1-x0)*i/n,y=y0+(y1-y0)*i/n;g.fillStyle=col;g.fillRect(Math.round(x),Math.round(y),w,w)}};
  const wheel=(cx,cy)=>{for(let a=0;a<64;a++){const t=a/64*Math.PI*2;g.fillStyle='#24242e';g.fillRect(Math.round(cx+Math.cos(t)*6.5),Math.round(cy+Math.sin(t)*6.5),1,1);g.fillStyle='#3a3a46';g.fillRect(Math.round(cx+Math.cos(t)*5.8),Math.round(cy+Math.sin(t)*5.8),1,1);g.fillStyle=t>3.6&&t<5.4?'#e0e4ec':'#9aa0ac';g.fillRect(Math.round(cx+Math.cos(t)*5),Math.round(cy+Math.sin(t)*5),1,1)}
   for(let k=0;k<6;k++){const t=k/6*Math.PI+.3;line(cx-Math.cos(t)*4.4,cy-Math.sin(t)*4.4,cx+Math.cos(t)*4.4,cy+Math.sin(t)*4.4,'rgba(150,156,168,.55)')}
   r(cx-1,cy-1,2,2,'#d8dee8');p(cx-1,cy-1,'#ffffff')};
  wheel(7.5,16.5);wheel(28.5,16.5);
- const RED='#be222a',RD='#7e141a',RL='#ee6a66';
+ const RED=o.frame||'#9a4a2e',RD=o.dark||'#5e2a1a',RL=o.light||'#c27a58';
  line(17,17.5,7.5,16.5,RD);line(13,8,7.5,16.5,RD); // stays
  line(17,17.5,26,9.5,RED,2);line(17,17.5,13.5,8,RED);line(13,7.5,25.5,6.5,RED);line(13.5,7,25,6,RL); // down, seat, top tubes
  r(25,5,2,5,RED);p(25,5,RL); // head tube
@@ -397,7 +397,7 @@ function bike(){const [c,g]=cv(36,24);const K=kit(g);const {r,p}=K;
  line(17,17.5,19,21,'#c0c6d0');r(18,21,3,1,'#2a2a34'); // crank and pedal
  line(4,9,13,8.5,'#6a6e78');line(5,9,7,15.5,'#6a6e78'); // rack
  // the crate: wooden slats, rope, and a mouse's ears over the edge
- r(1,2,12,7,'#a87a4a');r(1,2,12,1,'#d0a26a');r(1,5,12,.8,'#7a5430');r(1,8,12,1,'#7a5430');r(1,2,1,7,'#c89a6a');r(12,2,1,7,'#6a4628');r(6.5,2,1,7,'#8a6038');
- line(1,3,12,8,'rgba(232,210,160,.9)');p(4,1,'#b08a6a');p(6,1,'#b08a6a');p(4,0,'#e8b0a8');p(6,0,'#e8b0a8');
+ if(o.crate!==false){r(1,2,12,7,'#a87a4a');r(1,2,12,1,'#d0a26a');r(1,5,12,.8,'#7a5430');r(1,8,12,1,'#7a5430');r(1,2,1,7,'#c89a6a');r(12,2,1,7,'#6a4628');r(6.5,2,1,7,'#8a6038');
+ line(1,3,12,8,'rgba(232,210,160,.9)');p(4,1,'#b08a6a');p(6,1,'#b08a6a');p(4,0,'#e8b0a8');p(6,0,'#e8b0a8');}
  outline(c);return c}
 export { NIGHT, C, ANIMALS, NPCS, STAGES, MOODS, AMOODS, sprite, animal, portrait, animalPortrait, bike, grass, outline, kit, cv, shade }

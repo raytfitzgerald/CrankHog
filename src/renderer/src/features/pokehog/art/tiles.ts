@@ -245,10 +245,13 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
     }
     case 'stove': {
       floor(g, x, y, tx, ty)
-      rect(g, x + 1, y + 1, 14, 14, '#2a2a32')
-      rect(g, x + 1, y + 1, 14, 1, '#5a5a66')
-      rect(g, x + 3, y + 8, 10, 5, '#1a1a20')
-      dith(g, x + 4, y + 9, 8, 3, '#ff9a2e', 0.5)
+      // one range across both tiles: its ends rounded off, one firebox in the middle
+      const sl = at(-1, 0) !== 'stove', sr = at(1, 0) !== 'stove'
+      rect(g, x + (sl ? 1 : 0), y + 1, TILE - (sl ? 1 : 0) - (sr ? 1 : 0), 14, '#2a2a32')
+      rect(g, x + (sl ? 1 : 0), y + 1, TILE - (sl ? 1 : 0) - (sr ? 1 : 0), 1, '#5a5a66')
+      if (sl && !sr) { rect(g, x + 9, y + 8, 7, 5, '#1a1a20'); dith(g, x + 10, y + 9, 6, 3, '#ff9a2e', 0.5) }
+      else if (sr && !sl) { rect(g, x, y + 8, 7, 5, '#1a1a20'); dith(g, x, y + 9, 6, 3, '#ff9a2e', 0.5) }
+      else { rect(g, x + 3, y + 8, 10, 5, '#1a1a20'); dith(g, x + 4, y + 9, 8, 3, '#ff9a2e', 0.5) }
       if (at(-1, 0) !== 'stove') { rect(g, x + 5, y - 1, 7, 4, '#6a6e78'); rect(g, x + 5, y - 1, 7, 1, '#9aa0ac') }
       return
     }
@@ -457,9 +460,12 @@ export function drawMap(map: GameMap): HTMLCanvasElement {
     paintTile(g, t?.art ?? 'grass', tx * TILE, ty * TILE, tx, ty, map)
   }
   for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++)
-    if (tileAt(map, tx, ty)?.art === 'bike') {
-      dith(g, tx * TILE - 6, ty * TILE + 13, 28, 3, '#0a140a', 0.5)
-      g.drawImage(bike(), tx * TILE - 10, ty * TILE - 8)
+    // the bike leans on two tiles, both in the way; it's drawn once, from the left one
+    if (tileAt(map, tx, ty)?.art === 'bike' && tileAt(map, tx - 1, ty)?.art !== 'bike') {
+      const wide = tileAt(map, tx + 1, ty)?.art === 'bike'
+      const x0 = wide ? tx * TILE - 2 : tx * TILE - 10
+      dith(g, x0 + 4, ty * TILE + 13, 28, 3, '#0a140a', 0.5)
+      g.drawImage(bike(), x0, ty * TILE - 8)
     }
   return c
 }
