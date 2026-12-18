@@ -8,11 +8,23 @@ export * from './save'
 export * from './rides'
 export * from './paint'
 export * from './chapter1'
+export * from './chapter2'
+export * from './chapter3'
+export * from './chapter4'
+export * from './extend'
 import { BARN, BRIDGE, CHAPTER1_SCRIPTS, FARMHOUSE, FARMYARD } from './chapter1'
+import { CHAPTER2_ADDS, CHAPTER2_SCRIPTS, LANE } from './chapter2'
+import { CHAPTER3_ADDS, CHAPTER3_SCRIPTS, GREEN } from './chapter3'
+import { CHAPTER4_ADDS, CHAPTER4_SCRIPTS } from './chapter4'
+import { extendAll } from './extend'
 import { type GameMap, type Script } from './types'
 
-export const MAPS: Readonly<Record<string, GameMap>> = { [FARMHOUSE.id]: FARMHOUSE, [FARMYARD.id]: FARMYARD, [BARN.id]: BARN, [BRIDGE.id]: BRIDGE }
-export const SCRIPTS: Readonly<Record<string, Script>> = { ...CHAPTER1_SCRIPTS }
+/** Every map, with each later chapter's additions to the earlier ones (extend.ts). */
+export const MAPS: Readonly<Record<string, GameMap>> = extendAll(
+  { [FARMHOUSE.id]: FARMHOUSE, [FARMYARD.id]: FARMYARD, [BARN.id]: BARN, [BRIDGE.id]: BRIDGE, [LANE.id]: LANE, [GREEN.id]: GREEN },
+  [CHAPTER2_ADDS, CHAPTER3_ADDS, CHAPTER4_ADDS],
+)
+export const SCRIPTS: Readonly<Record<string, Script>> = { ...CHAPTER1_SCRIPTS, ...CHAPTER2_SCRIPTS, ...CHAPTER3_SCRIPTS, ...CHAPTER4_SCRIPTS }
 
 /** Where a new game starts: Loin's bed, Chapter 1. */
 export const NEW_GAME = { chapter: 1, map: FARMHOUSE.id, x: 3, y: 2, dir: 'left' as const }

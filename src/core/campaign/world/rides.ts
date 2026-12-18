@@ -25,6 +25,8 @@ export interface StoryRide {
   readonly goodLine: RideLine
   readonly flag: string
   readonly goodFlag: string
+  /** Shows the Fury bar, filling every second over this share of FTP. */
+  readonly fury?: number
 }
 
 export const RIDES: Readonly<Record<string, StoryRide>> = {
@@ -49,6 +51,81 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     goodLine: { at: 1, who: 'barnaby', text: 'Good. You rode the hills steady.' },
     flag: 'c1.haul',
     goodFlag: 'c1.haul.steady',
+  },
+  'c2.lane': {
+    id: 'c2.lane',
+    title: 'The lane',
+    brief: '30 minutes of short descents: the road tilts down, you hold cadence and stay smooth. Judged on steadiness, not speed.',
+    minutes: 30,
+    low: 0.55,
+    high: 0.75,
+    ghost: 'hester',
+    lines: [
+      { at: 0.05, who: 'tusker', text: 'Hester! Brakes! Those things on your bars! Six out of ten, for nerve.' },
+      { at: 0.2, who: 'tusker', text: 'Barnaby. Ten. Of course ten. Show-off.' },
+      { at: 0.35, who: 'tusker', text: 'Loin. Look where you want to go. Not at the hedge. NOT AT THE HEDGE.' },
+      { at: 0.4, who: 'loin', text: 'I wasn\u2019t looking at the hedge.' },
+      { at: 0.42, who: 'tusker', text: 'You\u2019re IN the hedge, son.' },
+      { at: 0.65, who: 'hester', text: 'Again! Again! I\u2019m going without hands this time!' },
+      { at: 0.67, who: 'tusker', text: 'You are NOT.' },
+      { at: 0.85, who: 'tusker', text: 'Be heavier, Loin. Sit into it. That\u2019s it. That\u2019s it.' },
+    ],
+    goodShare: 0.75,
+    goodLine: { at: 1, who: 'tusker', text: 'Smooth going in, and smooth coming out.' },
+    flag: 'c2.lane',
+    goodFlag: 'c2.lane.steady',
+  },
+  'c2.road': {
+    id: 'c2.road',
+    title: 'The collector\u2019s road',
+    brief: 'Optional. Follow the collector down the valley road at a distance: 20 minutes under 70 %. Don\u2019t close the gap.',
+    minutes: 20,
+    low: 0.4,
+    high: 0.7,
+    ghost: 'collector',
+    lines: [
+      { at: 0.2, who: 'loin', text: 'He rides like Dad does after market. Like he\u2019s doing sums.' },
+      { at: 0.6, who: 'loin', text: 'If he looks back I\u2019m picking blackberries. I\u2019m just a boy picking blackberries.' },
+    ],
+    goodShare: 0.8,
+    goodLine: { at: 1, who: 'loin', text: 'He never looked back once.' },
+    flag: 'c2.road',
+    goodFlag: 'c2.road.unseen',
+  },
+  'c3.coyle': {
+    id: 'c3.coyle',
+    title: 'Coyle\u2019s tricycle',
+    brief: 'Side quest. Pace Old Coyle round the valley loop at exactly his speed: 40 minutes at 55 %, the band tight. Never get ahead.',
+    minutes: 40,
+    low: 0.52,
+    high: 0.58,
+    ghost: 'coyle',
+    lines: [
+      { at: 0.1, who: 'coyle', text: 'I built this in my twenties. The wheels are from a pram. Don\u2019t ask whose.' },
+      { at: 0.4, who: 'coyle', text: 'Your dad rode this loop with me once. Got bored on the flat and went. Didn\u2019t speak to him for a year.' },
+      { at: 0.75, who: 'coyle', text: 'Steady. Steady. That\u2019s a good lad.' },
+    ],
+    goodShare: 0.8,
+    goodLine: { at: 1, who: 'coyle', text: 'Not once ahead of me.' },
+    flag: 'c3.coyle.ridden',
+    goodFlag: 'c3.coyle.steady',
+  },
+  'c4.road': {
+    id: 'c4.road',
+    title: 'The road out',
+    brief: 'As long as you want, with nothing on the road. The farm in the mirror until it\u2019s gone.',
+    minutes: 60,
+    low: 0.5,
+    high: 1.5,
+    lines: [
+      { at: 0.1, who: 'loin', text: '...' },
+      { at: 0.5, who: 'loin', text: '...' },
+    ],
+    goodShare: 0,
+    goodLine: { at: 1, who: 'loin', text: '...' },
+    flag: 'c4.road',
+    goodFlag: 'c4.road.ridden',
+    fury: 1.05,
   },
 }
 

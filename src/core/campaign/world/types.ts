@@ -102,5 +102,9 @@ export type Step =
   | { readonly chapter: number; readonly title: string }
   | { readonly shake: number }
   | { readonly fade: 'out' | 'in' }
+  /** A story fight (fights.ts): phase 1 the pets, phase 2 Loin. It leaves its flags (story.ts fightFlags). */
+  | { readonly fight: string; readonly phase?: 1 | 2 }
+  /** Holds the camera on someone's face, in a mood, until the next closeup (null lets go). */
+  | { readonly closeup: string | null; readonly mood?: number }
 
 export type Script = readonly Step[]
