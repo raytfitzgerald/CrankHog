@@ -8,7 +8,7 @@ import {
   CLOSE_AT, cleanAt, COUNTDOWN_UNDER, fightById, fightFlags, foeAction, joinsOn, manArt, playStoryRound, setUpFight, type Dir, type LoinMove,
   type SetupProblem, type StoryFight,
 } from '@core/campaign'
-import { animalPortrait, portrait, withGrid } from './art/cast'
+import { animalPortrait, ANIMALS, portrait, withGrid } from './art/cast'
 import { H, S, UI, W } from './art/grid'
 import { hills, oval, sky, tri } from './art/paint'
 import { propPortrait, PROPS } from './art/props'
@@ -48,7 +48,7 @@ const LOIN_DOES: Readonly<Record<string, string>> = {
 const EFFECT_WORDS: Readonly<Record<string, string>> = {
   gritBack1: '{me} gets 1 Grit back.',
   foeGritUp2: 'Every move costs {foe} 2 Grit more for a while.',
-  foeGuardDown: '{foe}\u2019s guard comes down.',
+  foeGuardDown: '{foe}\u2019s guard drops a step: hits land harder on {foe} for a while.',
   foeSnapDown: '{foe}\u2019s Snap goes down for a while.',
 }
 
@@ -71,6 +71,15 @@ interface Riding {
 /** The art for a fighter, by its bout id and name. */
 /** Moves shown at once in the menu; it scrolls past that, so it never covers the status boxes. */
 const ROWS = 4
+
+/** A guard move blocks the round it's in, so it's told first: the reason before its effect, never "Half of it blocked" ahead of "Dig in". */
+export function guardFirst(log: readonly BoutEvent[]): readonly BoutEvent[] {
+  const i = log.findIndex((e) => e.k === 'move' && moveById(e.move)?.kind === 'guard')
+  if (i <= 0) return log
+  let j = i + 1
+  while (j < log.length && log[j]!.k !== 'move') j++
+  return [...log.slice(i, j), ...log.slice(0, i), ...log.slice(j)]
+}
 
 function artOf(p: BoutPet, side: 'a' | 'b', f: StoryFight): string {
   if (f.phase === 2) return side === 'a' ? 'loin' : manArt(f.fight.man?.name ?? '')
@@ -152,7 +161,7 @@ export class FightScreen {
       return [k, v]
     }
     let last: { side: 'a' | 'b'; pet: string; move: string } | null = null
-    for (const e of log) {
+    for (const e of guardFirst(log)) {
       if (e.k === 'move') {
         last = { side: e.side, pet: e.pet, move: e.move }
         const ragged = e.clean < 0.95 ? (e.side === 'a' && this.offBand ? OFF_BAND[this.offBand] : ' Ridden ragged.') : ''
@@ -169,7 +178,9 @@ export class FightScreen {
         const by = last?.side === e.side ? this.nameOf(e.side, last.pet) : 'It'
         // the number says how hard; the match-up is said on its own, so the words never argue with the number
         const type = TYPE_WORD[moveById(last?.move ?? '')?.type ?? ''] ?? ''
-        const match = !type || e.damage === 0 ? '' : e.eff > 1 ? ` ${type} is what ${midLine(who)} can\u2019t stand.` : e.eff < 1 ? ` ${type} only half works on ${midLine(who)}.` : ''
+        const endless = this.f.phase === 2 && this.f.fight.man?.legs === null
+        // in a race that can't be won, a match-up only ever gets you closer: never a weakness to beat him with
+        const match = !type || e.damage === 0 ? '' : e.eff > 1 && endless ? ` ${type} gets you closer.` : e.eff > 1 ? ` ${type} is what ${midLine(who)} can\u2019t stand.` : e.eff < 1 ? ` ${type} only half works on ${midLine(who)}.` : ''
         const how = e.damage === 0 ? `It doesn\u2019t land on ${midLine(who)}.` : `${by} hits ${midLine(who)} for ${e.damage}.${match}`
         this.say(e.blocked && e.damage > 0 ? `${how} Half of it blocked.` : how, take(foe, e.target, e.damage))
         this.hit = { side: foe, for: 0.4 }
@@ -178,7 +189,7 @@ export class FightScreen {
       else if (e.k === 'effect') {
         const words = EFFECT_WORDS[e.effect]
         const foe = e.side === 'a' ? 'b' : 'a'
-        if (words) this.say(words.replace('{me}', activePet(before.bout[e.side]).name).replace('{foe}', activePet(before.bout[foe]).name))
+        if (words) this.say(words.split('{me}').join(activePet(before.bout[e.side]).name).split('{foe}').join(activePet(before.bout[foe]).name))
       }
       else if (e.k === 'extra') this.say(`${e.name} goes for you: ${e.damage}.`, take(e.side === 'a' ? 'b' : 'a', e.target, e.damage))
       // Loin spent is said once, by the fight's end
@@ -298,11 +309,12 @@ export class FightScreen {
     oval(g, 348, 122, 60, 13.5, '#4a7530')
     oval(g, 132, 189, 72, 15, '#4a7530')
     const a = activePet(this.f.bout.a), b = activePet(this.f.bout.b)
-    const frame = Math.floor(t * 3) % 2 ? 0 : 5
+    // people breathe on frame 5; for the animals that's a blink, so they bob on frame 1 instead
+    const beat = Math.floor(t * 3) % 2
     const shake = (side: 'a' | 'b') => (this.hit?.side === side ? Math.round(Math.sin(t * 80) * 4) : 0)
     // the fighters stand twice the size they walk at, drawn on a grid of their own (3 pixels to the unit), feet at (x, y)
     const draw = (who: string, dir: Dir, x: number, y: number, side: 'a' | 'b', alive: boolean) => {
-      const s = this.game.figure(who, dir, frame, FIGHTER)
+      const s = this.game.figure(who, dir, beat ? 0 : who in ANIMALS ? 1 : 5, FIGHTER)
       g.globalAlpha = alive ? (this.hit?.side === side && Math.floor(t * 20) % 2 ? 0.4 : 1) : 0.3
       g.drawImage(s, Math.round(x - s.width / 2) + shake(side), Math.round(y - s.height))
       g.globalAlpha = 1
@@ -311,7 +323,7 @@ export class FightScreen {
     draw(artOf(a, 'a', this.f), 'right', 132, 192, 'a', a.legs > 0)
     // beasts that joined the man phase, watching from the side, beside the man, clear of both status boxes
     this.f.joined.forEach((p, i) => {
-      const s = this.game.figure(p.name.toLowerCase() === 'bracken' ? 'bracken' : 'badger', 'left', frame)
+      const s = this.game.figure(p.name.toLowerCase() === 'bracken' ? 'bracken' : 'badger', 'left', beat)
       g.drawImage(s, 390 + i * 27, 80)
     })
   }
@@ -324,10 +336,14 @@ export class FightScreen {
     g.textBaseline = 'top'
     g.font = '600 11.25px "Saira Condensed", system-ui, sans-serif'
     g.fillStyle = PAPER
-    g.textAlign = 'right'
+    // under the foe's box and its tell, on the left: the top right corner is where the app's device chip sits over the canvas
     const round = this.lines.length || this.over ? this.telling : this.f.bout.round
-    g.fillText(`${this.f.fight.name.toUpperCase()}  \u00b7  ROUND ${round}`, 462, 15)
-    g.textAlign = 'left'
+    const head = `${this.f.fight.name.toUpperCase()}  \u00b7  ROUND ${round}`
+    const hw = Math.ceil(g.measureText(head).width) + 12
+    g.fillStyle = 'rgba(17,29,54,.6)'
+    g.fillRect(18, 83, hw, 15)
+    g.fillStyle = PAPER
+    g.fillText(head, 24, 84.5)
     const line = this.lines[0]
     if (line !== undefined) {
       this.game.frame(g, 18, 198, 444, 57)
@@ -357,8 +373,9 @@ export class FightScreen {
     const ROW = 16.5
     this.game.frame(g, 270, 255 - rows * ROW, 192, rows * ROW + 3)
     const y0 = 256.5 - rows * ROW
-    if (this.top > 0) tri(g, [[450, y0 + 3], [454.5, y0 - 1.5], [459, y0 + 3]], '#9a9a9a')
-    if (this.top + rows < opts.length) { const yb = y0 + rows * ROW; tri(g, [[450, yb - 1.5], [454.5, yb + 3], [459, yb - 1.5]], '#9a9a9a') }
+    // the scroll arrows sit in a column of their own inside the box, beside the first and last rows, clear of its edge
+    if (this.top > 0) tri(g, [[451.5, y0 + 9], [455.25, y0 + 4.5], [459, y0 + 9]], '#9a9a9a')
+    if (this.top + rows < opts.length) { const yb = y0 + (rows - 1) * ROW; tri(g, [[451.5, yb + 6], [455.25, yb + 10.5], [459, yb + 6]], '#9a9a9a') }
     opts.slice(this.top, this.top + rows).forEach((o, k) => {
       const i = k + this.top
       const y = y0 + k * ROW
@@ -366,7 +383,7 @@ export class FightScreen {
       g.font = '12.75px "Atkinson Hyperlegible", system-ui, sans-serif'
       g.fillStyle = o.ok ? NIGHT : '#9a9a9a'
       g.fillText(o.label, 286.5, y + 1.5)
-      if (o.cost !== null) { g.textAlign = 'right'; g.fillText(o.cost ? `${o.cost} Grit` : 'free', 454.5, y + 1.5); g.textAlign = 'left' }
+      if (o.cost !== null) { g.textAlign = 'right'; g.fillText(o.cost ? `${o.cost} Grit` : 'free', 447, y + 1.5); g.textAlign = 'left' }
     })
     // the footer only where the move's words leave room for it
     if (used <= 2) {
