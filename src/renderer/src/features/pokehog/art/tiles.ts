@@ -112,6 +112,18 @@ function wood(g: G, x: number, y: number, w: number, h: number, base: string, da
   rect(g, x + w - 1, y, 1, h, dark)
 }
 
+function water(g: G, x: number, y: number, tx: number, ty: number, map: GameMap): void {
+  rect(g, x, y, TILE, TILE, '#3a6a9a')
+  dith(g, x, y, TILE, TILE, '#2e5a88', 0.35)
+  for (let k = 0; k < 3; k++) {
+    const i = Math.floor(hash(tx, ty, k + 90) * 12), j = Math.floor(hash(tx, ty, k + 95) * 15)
+    rect(g, x + i, y + j, 4, 1, '#8ac0e8')
+  }
+  const wet = (dx: number) => ['water', 'bridge', 'bridgerail'].includes(tileAt(map, tx + dx, ty)?.art ?? 'water')
+  if (!wet(-1)) { rect(g, x, y, 2, TILE, '#6a5034'); dith(g, x + 2, y, 1, TILE, '#6a5034', 0.5) }
+  if (!wet(1)) { rect(g, x + 14, y, 2, TILE, '#6a5034'); dith(g, x + 13, y, 1, TILE, '#6a5034', 0.5) }
+}
+
 /** Paints one tile. Things that stand on the floor paint the floor first. */
 function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: number, map: GameMap): void {
   const at = (dx: number, dy: number) => tileAt(map, tx + dx, ty + dy)?.art
@@ -357,25 +369,6 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       if (tx === 9 && ty === 20) { rect(g, x + 5, y + 6, 6, 6, '#14260f'); px(g, x + 7, y + 8, '#5a3a24') }
       return
     }
-    case 'water': {
-      rect(g, x, y, TILE, TILE, '#3a6a9a')
-      dith(g, x, y, TILE, TILE, '#2e5a88', 0.3)
-      for (let k = 0; k < 3; k++) {
-        const i = Math.floor(hash(tx, ty, k + 50) * 12), j = 2 + Math.floor(hash(tx, ty, k + 60) * 12)
-        rect(g, x + i, y + j, 4, 1, '#8ab8e0')
-      }
-      if (at(0, -1) !== 'water' && at(0, -1) !== 'bridge') { rect(g, x, y, TILE, 2, '#5b8a3c'); dith(g, x, y + 2, TILE, 2, '#2a4a70', 0.6) }
-      if (at(0, 1) !== 'water' && at(0, 1) !== 'bridge') { rect(g, x, y + 14, TILE, 2, '#7a6a4a') }
-      return
-    }
-    case 'bridge': {
-      rect(g, x, y, TILE, TILE, '#3a6a9a')
-      rect(g, x, y, TILE, TILE, '#8a6a4a')
-      for (let j = 0; j < TILE; j += 3) rect(g, x, y + j, TILE, 1, '#6a4a2a')
-      if (at(-1, 0) !== 'bridge') { rect(g, x, y, 2, TILE, '#5a3a24'); rect(g, x, y, 2, 1, '#a88a6a') }
-      if (at(1, 0) !== 'bridge') { rect(g, x + 14, y, 2, TILE, '#5a3a24'); rect(g, x + 14, y, 2, 1, '#a88a6a') }
-      return
-    }
     case 'waystone': {
       grass(g, x, y, tx, ty)
       dith(g, x + 2, y + 13, 12, 3, '#0a140a', 0.5)
@@ -396,12 +389,31 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       for (let j = 0; j < TILE; j += 2) rect(g, x + 6 + ((j / 2) % 2) * 2, y + j, 2, 2, '#f4efe4')
       return
     }
+    /* the bridge at Bramblecross */
+    case 'water': return water(g, x, y, tx, ty, map)
+    case 'bridge': case 'bridgerail': {
+      water(g, x, y, tx, ty, map)
+      if (art === 'bridgerail') {
+        const below = at(0, 1) === 'bridge'
+        dith(g, x, y + (below ? 12 : 0), TILE, 4, '#0a1a2a', 0.4)
+        rect(g, x, y + (below ? 9 : 2), TILE, 3, '#7a5434'); rect(g, x, y + (below ? 9 : 2), TILE, 1, '#a47a50')
+        if (tx % 2 === 0) rect(g, x + 2, y + (below ? 9 : 2), 2, below ? 7 : 6, '#5a3a20')
+        return
+      }
+      for (let j = 0; j < TILE; j += 4) { rect(g, x, y + j, TILE, 3, '#9a7048'); rect(g, x, y + j, TILE, 1, '#b88a5a'); rect(g, x, y + j + 3, TILE, 1, '#5a3a20') }
+      px(g, x + 3, y + 1, '#3a2416'); px(g, x + 12, y + 9, '#3a2416')
+      return
+    }
     case 'stall': {
       grass(g, x, y, tx, ty)
-      rect(g, x, y + 7, TILE, 8, '#8a6a4a'); rect(g, x, y + 7, TILE, 1, '#a88a6a')
-      for (let i = 0; i < TILE; i += 4) rect(g, x + i, y, 4, 5, (i / 4 + tx) % 2 ? '#be222a' : '#f4efe4')
-      rect(g, x, y + 5, TILE, 1, '#5a3a24')
-      rect(g, x + 3, y + 9, 3, 3, '#e8c95a'); rect(g, x + 9, y + 9, 4, 3, '#c89a6a')
+      const l = at(-1, 0) !== 'stall'
+      dith(g, x, y + 13, TILE, 3, '#1a2a10', 0.5)
+      wood(g, x, y + 7, TILE, 7, '#9a6a40', '#5a3a20', '#b88a5a')
+      for (let i = 0; i < TILE; i += 4) rect(g, x + i, y + 1, 4, 5, (i / 4 + (l ? 0 : 1)) % 2 ? '#f4efe4' : '#be222a')
+      rect(g, x, y + 5, TILE, 1, '#7e141a')
+      for (let k = 0; k < 4; k++) { const i = 2 + Math.floor(hash(tx, ty, k + 80) * 11); rect(g, x + i, y + 8, 3, 2, ['#e8c95a', '#c88ae8', '#9ad070', '#e86a7a'][k] ?? '#e8c95a') }
+      if (l) rect(g, x + 1, y + 1, 1, 13, '#5a3a20')
+      else rect(g, x + 14, y + 1, 1, 13, '#5a3a20')
       return
     }
     case 'cheese': {
@@ -418,6 +430,13 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       rect(g, x, y + 4, TILE, 10, '#8a8a92')
       for (let j = 0; j < 2; j++) for (let i = (j ? 4 : 0); i < TILE; i += 8) { rect(g, x + i, y + 4 + j * 5, 7, 4, '#a4a4ac'); rect(g, x + i, y + 8 + j * 5, 7, 1, '#6a6a72') }
       dith(g, x, y + 13, TILE, 2, '#0a140a', 0.5)
+      return
+    }
+    case 'sign': {
+      grass(g, x, y, tx, ty)
+      rect(g, x + 7, y + 8, 2, 8, '#5a3a20')
+      wood(g, x + 1, y + 2, 14, 7, '#b88a5a', '#5a3a20', '#d8b07a')
+      rect(g, x + 3, y + 4, 10, 1, '#3a2416'); rect(g, x + 3, y + 6, 6, 1, '#3a2416')
       return
     }
     default:

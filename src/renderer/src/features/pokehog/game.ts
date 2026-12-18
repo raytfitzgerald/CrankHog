@@ -7,7 +7,7 @@ import {
   TILE, tileAt, tryStep, linesBetween, mapSize, type Beat, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type StoryRide, type Walker,
 } from '@core/campaign'
-import { animal, animalPortrait, ANIMALS, C, portrait, sprite, type CastDef, type SpriteDir } from './art/cast'
+import { animal, animalPortrait, ANIMALS, bike as drawBike, C, portrait, sprite, type CastDef, type SpriteDir } from './art/cast'
 import { prop, PROPS } from './art/props'
 import { drawMap } from './art/tiles'
 import { FightScreen } from './fight'
@@ -450,11 +450,40 @@ export class Game {
     g.fillRect(0, 128, W, 20)
     g.fillStyle = '#d8c094'
     for (let x = -(scroll % 24); x < W; x += 24) g.fillRect(x, 137, 10, 1)
-    const f = Math.floor(this.time * 8) % 4
-    const loin = this.spriteFor('loin', 'right', f)
-    const ghost = r.ride.ghost ? this.spriteFor(r.ride.ghost, 'right', (f + 2) % 4) : null
-    if (ghost) { g.globalAlpha = 0.55; g.drawImage(ghost, 150, 104); g.globalAlpha = 1 }
-    g.drawImage(loin, 122, 106)
+    // Loin on his bike, Barnaby on his wheel behind, both pedalling
+    const crank = this.time * 7
+    if (r.ride.ghost) { g.globalAlpha = 0.85; this.drawRider(g, r.ride.ghost, 78, 100, crank + 1.7); g.globalAlpha = 1 }
+    this.drawRider(g, 'loin', 120, 100, crank)
+  }
+
+  private bikeArt: HTMLCanvasElement | null = null
+
+  /** Someone on a bike, side on, facing right: the bike, their top half on the saddle, legs on the pedals. */
+  private drawRider(g: CanvasRenderingContext2D, who: string, x: number, y: number, crank: number): void {
+    const def = (C[who] ?? C.loin) as CastDef
+    const pants = typeof def.pants === 'string' ? def.pants : '#3a3a4a'
+    const top = this.spriteFor(who, 'right', 0)
+    const bx = x + 2, by = y + 20 // the bike's corner
+    const cx = bx + 17, cy = by + 17.5 // the crank
+    const hip = { x: bx + 12, y: by + 3 }
+    const leg = (a: number, col: string) => {
+      const fx = cx + Math.cos(a) * 3.5, fy = cy + Math.sin(a) * 3.5
+      const dx = fx - hip.x, dy = fy - hip.y, d = Math.min(17.5, Math.hypot(dx, dy)), L = 9
+      const h = Math.sqrt(Math.max(0, L * L - (d / 2) * (d / 2))), ux = dx / (Math.hypot(dx, dy) || 1), uy = dy / (Math.hypot(dx, dy) || 1)
+      const kx = hip.x + ux * d / 2 + uy * h, ky = hip.y + uy * d / 2 - ux * h // the knee bends forward
+      const seg = (x0: number, y0: number, x1: number, y1: number, c: string) => {
+        g.fillStyle = c
+        const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2)
+        for (let i = 0; i <= n; i++) g.fillRect(Math.round(x0 + (x1 - x0) * i / n) - 1, Math.round(y0 + (y1 - y0) * i / n) - 1, 3, 3)
+      }
+      seg(hip.x, hip.y, kx, ky, col)
+      seg(kx, ky, fx, fy, col)
+      g.fillStyle = '#2a2a3a'; g.fillRect(Math.round(fx) - 2, Math.round(fy) - 1, 5, 2)
+    }
+    leg(crank + Math.PI, '#1e1e2a')
+    g.drawImage((this.bikeArt ??= drawBike()), bx, by)
+    g.drawImage(top, 0, 0, top.width, 24, hip.x - 13, hip.y - 22, top.width, 24)
+    leg(crank, pants)
   }
 
   draw(g: CanvasRenderingContext2D, world: CanvasRenderingContext2D, worldCanvas: HTMLCanvasElement): void {
@@ -520,17 +549,27 @@ export class Game {
     g.fillRect(x, y, w, 2)
   }
 
-  private text(g: CanvasRenderingContext2D, s: string, x: number, y: number, width: number, size = 19, color = '#111d36', italic = false): void {
+  /** Words wrapped to a width, as lines. */
+  private lines(g: CanvasRenderingContext2D, s: string, width: number, size: number, italic = false): string[] {
     g.font = `${italic ? 'italic ' : ''}${size}px "Atkinson Hyperlegible", system-ui, sans-serif`
-    g.fillStyle = color
-    g.textBaseline = 'top'
-    let line = '', yy = y
+    const out: string[] = []
+    let line = ''
     for (const word of s.split(' ')) {
       const tryLine = line ? `${line} ${word}` : word
-      if (g.measureText(tryLine).width > width && line) { g.fillText(line, x, yy); line = word; yy += size + 7 }
+      if (g.measureText(tryLine).width > width && line) { out.push(line); line = word }
       else line = tryLine
     }
-    if (line) g.fillText(line, x, yy)
+    if (line) out.push(line)
+    return out
+  }
+
+  /** Draws wrapped text and returns the lines it took. */
+  private text(g: CanvasRenderingContext2D, s: string, x: number, y: number, width: number, size = 19, color = '#111d36', italic = false): number {
+    const lines = this.lines(g, s, width, size, italic)
+    g.fillStyle = color
+    g.textBaseline = 'top'
+    lines.forEach((l, i) => g.fillText(l, x, y + i * (size + 7)))
+    return lines.length
   }
 
   /** The biggest type, 19 px down, that fits the whole line in the box's three lines, so it never changes as it types. */
@@ -572,12 +611,18 @@ export class Game {
       if (this.shown >= b.text.length && Math.floor(this.time * 3) % 2) { g.fillStyle = '#111d36'; g.beginPath(); g.moveTo(bx + bw - 22, by + bh - 18); g.lineTo(bx + bw - 10, by + bh - 18); g.lineTo(bx + bw - 16, by + bh - 10); g.fill() }
     }
     if (b.kind === 'choice') {
+      // as wide as the longest option needs (up to the dialogue box), so an option never runs into the next
       g.font = '18px "Atkinson Hyperlegible", system-ui, sans-serif'
-      const w = Math.min(560, Math.max(340, ...b.options.map((o) => g.measureText(o).width + 48))), h = b.options.length * 32 + 16, x = 640 - w - 28, y = by - h - 16
+      const widest = Math.max(...b.options.map((o) => g.measureText(o).width))
+      const w = Math.min(bw, Math.max(200, Math.ceil(widest) + 48)), tw = w - 40
+      const tall = b.options.map((o) => this.lines(g, o, tw, 18).length * 25 + 7)
+      const h = tall.reduce((a, t) => a + t, 0) + 10, x = Math.max(bx, 640 - w - 28), y = by - h - 16
       this.panel(g, x, y, w, h)
+      let oy = y + 12
       b.options.forEach((o, i) => {
-        if (i === this.choice) { g.fillStyle = '#111d36'; g.beginPath(); g.moveTo(x + 12, y + 16 + i * 32); g.lineTo(x + 20, y + 22 + i * 32); g.lineTo(x + 12, y + 28 + i * 32); g.fill() }
-        this.text(g, o, x + 28, y + 12 + i * 32, w - 40, 18)
+        if (i === this.choice) { g.fillStyle = '#111d36'; g.beginPath(); g.moveTo(x + 12, oy + 4); g.lineTo(x + 20, oy + 10); g.lineTo(x + 12, oy + 16); g.fill() }
+        this.text(g, o, x + 28, oy, tw, 18)
+        oy += tall[i] ?? 32
       })
     }
   }
@@ -586,11 +631,18 @@ export class Game {
     const r = this.ride!
     const total = r.ride.minutes * 60
     this.panel(g, 24, 20, 592, 84)
-    g.font = '700 22px "Saira Condensed", system-ui, sans-serif'
-    g.fillStyle = '#111d36'
-    g.textBaseline = 'top'
-    g.fillText(r.ride.title, 40, 26)
-    this.text(g, r.ride.brief, 40, 54, 560, 14, '#3a3f4a')
+    if (r.line) {
+      // a line from the road takes the brief's place, so it never covers the riders
+      const face = portrait(r.line.who, 0, this.time)
+      g.drawImage(face, 30, 22)
+      this.text(g, r.line.text, 124, 36, 480)
+    } else {
+      g.font = '700 22px "Saira Condensed", system-ui, sans-serif'
+      g.fillStyle = '#111d36'
+      g.textBaseline = 'top'
+      g.fillText(r.ride.title, 40, 26)
+      this.text(g, r.ride.brief, 40, 54, 560, 14, '#3a3f4a')
+    }
     // time left and the band
     const left = total - r.done
     const mm = Math.floor(left / 60), ss = Math.floor(left % 60)
@@ -621,12 +673,6 @@ export class Game {
     g.fillRect(24, 340, 592, 8)
     g.fillStyle = '#e8c95a'
     g.fillRect(24, 340, 592 * (r.done / total), 8)
-    if (r.line) {
-      const face = portrait(r.line.who, 0, this.time)
-      this.panel(g, 24, 236, 592, 84)
-      g.drawImage(face, 30, 238)
-      this.text(g, r.line.text, 124, 252, 480)
-    }
   }
 
   private drawCard(g: CanvasRenderingContext2D): void {
