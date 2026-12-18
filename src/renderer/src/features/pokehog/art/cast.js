@@ -268,10 +268,15 @@ function animal(id,dir,fr){const [c,g]=cv(24,30);const K=kit(g);const {r,e,d,t,p
  return c}
 
 /* ---------- portraits: 40-unit grid at u=2 (80 x 80 px), three expressions ---------- */
-function portrait(id,m,t,quiet){const n=80,[c,g]=cv(n,n);const K=kit(g,2);const {r,e,d,tt=K.t,p}=K;const o=C[id]||{};
- const talk=RM||quiet?0:Math.floor(t*6)%3,blink=!RM&&t>0&&(Math.floor(t*10)%37===0);
+/* a face is the same picture for as long as its mouth and eyes are, so each one is drawn once and kept: drawing a new
+   canvas every frame (the night's closeup, at its finer grid) ran the page out of canvases */
+const FACES=new Map();
+function keep(k,f){let c=FACES.get(k);if(c)return c;if(FACES.size>400)FACES.clear();c=f();FACES.set(k,c);return c}
+function portrait(id,m,t,quiet){const talk=RM||quiet?0:Math.floor(t*6)%3,blink=!RM&&t>0&&(Math.floor(t*10)%37===0);
+ return keep('p|'+id+'|'+m+'|'+talk+'|'+(blink?1:0)+'|'+SC,()=>drawPortrait(id,m,talk,blink))}
+function drawPortrait(id,m,talk,blink){const n=80,[c,g]=cv(n,n);const K=kit(g,2);const {r,e,d,tt=K.t,p}=K;const o=C[id]||{};
  r(0,0,40,40,o.mask?'#141a28':'#2e4a3a');d(20,14,26,18,o.mask?'#1c2436':'#3e6a4a',.5);d(20,40,26,10,o.mask?'#0e1220':'#2a3a2e',.5);
- if(o.mask&&o.lead){leaderFace(g,kit(g,2*1.15,-3/1.15,-2/1.15),m,t);frame(g,n);return c}
+ if(o.mask&&o.lead){leaderFace(g,kit(g,2*1.15,-3/1.15,-2/1.15),m,0);frame(g,n);return c}
  if(o.mask){const lead=o.lead;
   e(20,40,17,9,'#131826');if(lead){r(5,36,30,1,'#2a2216');e(30,37,4,2.4,'#2a2a30');r(27,33+(m===1?-2:0),6,3,'#2a2a30')}
   e(20,21,13,14,'#161b28');d(26,26,8,9,'#0e121d',.5);
@@ -366,7 +371,8 @@ function leaderFace(g,K,m,t){const {r,e,p}=K;const tilt=m===2?1:0;
   r(3,30,12,10,LS.coatD);r(4,24,9,8,LS.glove);r(4,24,9,1,'#f4efe4');for(const [a,h] of [[4,5],[6.5,6],[9,6],[11.5,4]])r(a,24-h,1.8,h,LS.glove);r(9,13,1.8,5,'#b8b0a0');r(9,12,2.4,1.5,'#d8d0c0')}
  if(m===2){for(let i=0;i<40;i++)for(let j=0;j<40;j++){const v=Math.max(Math.abs(i-20),Math.abs(j-20))/20;if(v>.78&&BAYER[((j*2)&3)*4+((i*2)&3)]<(v-.78)*5)r(i,j,1,1,'#05070c')}}
  light(g,K,10,5,35,'rgba(255,230,190,.18)')}
-function animalPortrait(id,m,t){const n=80,[c,g]=cv(n,n);const K=kit(g,2);const {r,e,d,p}=K;const blink=!RM&&t>0&&(Math.floor(t*10)%41===0);
+function animalPortrait(id,m,t){const blink=!RM&&t>0&&(Math.floor(t*10)%41===0);return keep('a|'+id+'|'+m+'|'+(blink?1:0)+'|'+SC,()=>drawAnimalPortrait(id,m,blink))}
+function drawAnimalPortrait(id,m,blink){const n=80,[c,g]=cv(n,n);const K=kit(g,2);const {r,e,d,p}=K;
  if(id==='hens'||id==='nettle'||id==='soot'){r(0,0,40,40,'#2e4a3a');d(20,14,26,18,'#3e6a4a',.5);
   if(id==='hens'){K.s(20,30,13,9,'#c8783a','#a05a2a',null,.3);K.s(17,15,7,7,'#c8783a','#a05a2a',null,.3);K.t([[13,9],[15,4],[17,8],[19,3],[21,8]],'#d82a2a');K.t([[10,15],[5,17],[10,18]],'#e8a82a');e(11,20,1.6,2.6,'#d82a2a');if(!blink){e(14,13,1.6,1.6,'#f4efe4');r(14,13,1,1,NIGHT)}}
   if(id==='nettle'){K.s(20,24,10,12,'#e8e2d2','#c8bfa8',null,.3);K.t([[12,14],[8,2],[15,11]],'#8a7a5a');K.t([[25,11],[32,2],[28,14]],'#8a7a5a');e(8,16,4,2,'#e8e2d2');e(32,16,4,2,'#e8e2d2');if(!blink){r(13,18,3,1.6,'#8a6a2a');r(24,18,3,1.6,'#8a6a2a');r(13.5,18,2,1,NIGHT);r(24.5,18,2,1,NIGHT)}r(17,30,6,1.4,'#6a5a4a');r(19,33,2,6,'#c8bfa8');K.t([[22,30],[33,26],[34,30],[24,33]],'#be222a');r(30,25,3,1,'#e8c95a')}
