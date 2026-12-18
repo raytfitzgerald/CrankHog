@@ -1,28 +1,69 @@
-// The three pets the rider brings to a bout, kept in kv `battles.team`
-// (synced, so every device of theirs brings the same three). Which pets they
-// can pick is the Locker's: a pet they've unlocked (every pet in a
-// development build, to try bouts before the ladder's long minutes).
+// The three pets the rider brings to a fight, kept in kv `battles.team`
+// (synced, so every device of theirs brings the same three) as the pen's ids.
+// The pets they can bring are the ones in their pen (core/battles/catching.ts):
+// the starter and what they've caught, at the level riding has taken them to.
+// A development build can also bring every kind at level 50, to try bouts
+// before anything is caught.
 import { useLiveQuery } from 'dexie-react-hooks'
+import { pickOf, readPen } from '@core/battles/catching'
+import type { TeamPick } from '@core/battles/match'
 import { PET_KINDS, petKind } from '@core/battles/pets'
+import { RANKED_LEVEL } from '@core/battles/stats'
+import type { BattleType } from '@core/battles/types'
 import { db } from '../db/db'
 
 export const TEAM_KEY = 'battles.team'
+const PEN_KEY = 'battles.pen'
+const DEV_PREFIX = 'dev:'
 
-/** Ids the kept team holds that this build knows, in order, at most three. */
-export function readTeam(value: unknown): string[] {
+export interface Member {
+  readonly uid: string
+  readonly id: string
+  readonly name: string
+  readonly kindName: string
+  readonly type: BattleType
+  readonly level: number
+}
+
+/** Every pet the rider can bring: their pen's, and in a development build every kind at 50 too. */
+export function membersOf(penValue: unknown, everything: boolean): Member[] {
+  const mine = readPen(penValue).pets.flatMap((p) => {
+    const k = petKind(p.kind)
+    return k ? [{ uid: p.uid, id: k.id, name: p.name, kindName: k.name, type: k.type, level: pickOf(p).level }] : []
+  })
+  const dev = everything ? PET_KINDS.map((k) => ({ uid: DEV_PREFIX + k.id, id: k.id, name: k.name, kindName: k.name, type: k.type, level: RANKED_LEVEL })) : []
+  return [...mine, ...dev]
+}
+
+/** The kept team's members, in order, at most three: an id no longer in the pen is left out. */
+export function readTeam(value: unknown, members: readonly Member[]): Member[] {
   if (!Array.isArray(value)) return []
-  return [...new Set(value.filter((id): id is string => typeof id === 'string' && !!petKind(id)))].slice(0, 3)
+  const ids = [...new Set(value.filter((id): id is string => typeof id === 'string'))]
+  return ids.flatMap((uid) => members.filter((m) => m.uid === uid)).slice(0, 3)
 }
 
-export async function setTeam(ids: readonly string[]): Promise<void> {
-  await db().kv.put({ key: TEAM_KEY, value: readTeam(ids) })
+export async function setTeam(uids: readonly string[]): Promise<void> {
+  await db().kv.put({ key: TEAM_KEY, value: [...new Set(uids)].slice(0, 3) })
 }
 
-export function useTeam(): string[] {
-  return useLiveQuery(async () => readTeam((await db().kv.get(TEAM_KEY))?.value), [], [])
+async function readBoth(): Promise<{ members: Member[]; team: Member[] }> {
+  const [pen, team] = await Promise.all([db().kv.get(PEN_KEY), db().kv.get(TEAM_KEY)])
+  const members = membersOf(pen?.value, import.meta.env.DEV)
+  return { members, team: readTeam(team?.value, members) }
 }
 
-/** The pets this rider can bring, from what the Locker has unlocked. */
-export function pickablePets(unlocked: ReadonlySet<string>, everything: boolean): typeof PET_KINDS {
-  return everything ? PET_KINDS : PET_KINDS.filter((k) => unlocked.has(k.id))
+/** Who can be brought, and who's on the team now. */
+export function useTeam(): { members: Member[]; team: Member[] } {
+  return useLiveQuery(readBoth, [], { members: [], team: [] })
 }
+
+/** The team as picks for a fight. Never throws. */
+export async function readTeamPicks(): Promise<TeamPick[]> {
+  try {
+    return picksOf((await readBoth()).team)
+  } catch {
+    return []
+  }
+}
+
+export const picksOf = (team: readonly Member[]): TeamPick[] => team.map((m) => ({ id: m.id, level: m.level }))

@@ -18,8 +18,9 @@ vi.mock('../../cloud/runtime', () => ({ useCloud: <T,>(pick: (s: { status: { sig
 vi.mock('../../community/runtime', () => ({
   useCommunity: <T,>(pick: (s: unknown) => T) => pick({ profile: { userId: 'me' }, friends: [{ userId: 'sam', name: 'Sam', direction: 'friend' }] }),
 }))
-vi.mock('../../wardrobe/store', () => ({ useWardrobe: <T,>(pick: (s: unknown) => T) => pick({ unlocks: { unlocked: new Set(['pet.dragon', 'pet.ufo', 'pet.dog']) } }) }))
-vi.mock('../../battles/team', () => ({ useTeam: () => ['pet.dragon', 'pet.ufo', 'pet.dog'], setTeam: vi.fn(), pickablePets: (u: Set<string>) => [...u].map((id) => ({ id, name: id, type: 'climb' })) }))
+const team = ['pet.dragon', 'pet.ufo', 'pet.dog'].map((id) => ({ uid: id, id, name: id, kindName: id, type: 'climb', level: 50 }))
+vi.mock('../../battles/team', () => ({ useTeam: () => ({ members: team, team }), setTeam: vi.fn(), picksOf: (t: typeof team) => t.map((m) => ({ id: m.id, level: m.level })) }))
+vi.mock('./PenCard', () => ({ PenCard: () => null }))
 vi.mock('../../battles/bank', () => ({ useCharges: () => ({ root: 1 }), spendCharge: (id: string) => spendCharge(id) }))
 vi.mock('../../battles/bouts', () => ({
   useBouts: () => ({ rows, error: null, refresh: async () => undefined }),

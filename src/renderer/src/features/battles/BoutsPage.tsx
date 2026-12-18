@@ -4,14 +4,13 @@ import { charges, type Bank } from '@core/battles/bank'
 import { boutView, DEFAULT_CLOCK, turnProblem, TURN_CLOCKS, type BoutRow, type TeamPick, type Turn, type TurnClock } from '@core/battles/match'
 import { moveById } from '@core/battles/moves'
 import { petKind } from '@core/battles/pets'
-import { RANKED_LEVEL } from '@core/battles/stats'
 import type { BattleType } from '@core/battles/types'
 import { useCloud } from '../../cloud/runtime'
 import { useCommunity } from '../../community/runtime'
 import { spendCharge, useCharges } from '../../battles/bank'
 import { petBouts, useBouts } from '../../battles/bouts'
-import { pickablePets, setTeam, useTeam } from '../../battles/team'
-import { useWardrobe } from '../../wardrobe/store'
+import { picksOf, setTeam, useTeam, type Member } from '../../battles/team'
+import { PenCard } from './PenCard'
 import { Button } from '../../ui/Button'
 import { Card, CardBody, CardHeader } from '../../ui/Card'
 import { PageHeader } from '../../ui/PageHeader'
@@ -24,25 +23,20 @@ const CLOCK_OPTIONS = [
   { value: 'sameDay' as const, label: '1 hour' },
   { value: 'relaxed' as const, label: '24 hours' },
 ]
-/** Every pet fights at the Level 50 rule until pets earn levels by riding. */
-const BOUT_LEVEL = RANKED_LEVEL
-
-const teamPicks = (ids: readonly string[]): TeamPick[] => ids.map((id) => ({ id, level: BOUT_LEVEL }))
+const teamPicks = (team: readonly Member[]): TeamPick[] => picksOf(team)
 
 /** Pet bouts with friends, turn by turn, off the bike (pet-battles branch). */
 export function BoutsPage() {
   const signedIn = useCloud((s) => s.status.signedIn)
   const me = useCommunity((s) => s.profile?.userId ?? null)
   const friends = useCommunity((s) => s.friends.filter((f) => f.direction === 'friend'))
-  const unlocked = useWardrobe((s) => s.unlocks.unlocked)
-  const team = useTeam()
+  const { members, team } = useTeam()
   const bank = useCharges()
   const { rows, error, refresh } = useBouts(signedIn ? me : null)
   const [open, setOpen] = useState<string | null>(null)
   const [clock, setClock] = useState<TurnClock>(DEFAULT_CLOCK)
   const [said, setSaid] = useState<string | null>(null)
   const nameOf = (id: string) => friends.find((f) => f.userId === id)?.name ?? 'A friend'
-  const pets = pickablePets(unlocked, import.meta.env.DEV)
   const banked = Object.values(bank).reduce((a, n) => a + n, 0)
   const ready = team.length === 3
 
@@ -77,22 +71,28 @@ export function BoutsPage() {
         <BoutCard row={openRow} me={me} them={nameOf(openRow.a === me ? openRow.b : openRow.a)} bank={bank} team={team} onClose={() => setOpen(null)} run={run} />
       ) : null}
 
+      <PenCard team={team} bank={bank} />
+
       <Card>
-        <CardHeader title="Your three" subtitle={`${banked} charge${banked === 1 ? '' : 's'} banked. Every pet fights at level ${BOUT_LEVEL} for now.`} />
+        <CardHeader title="Your three" subtitle={`${banked} charge${banked === 1 ? '' : 's'} banked. Your pets fight at the level riding has taken them to.`} />
         <CardBody className="grid grid-cols-2 gap-2 py-4 sm:grid-cols-3 lg:grid-cols-5">
-          {pets.length === 0 && <p className="col-span-full text-sm text-ink-dim">Unlock a pet in your Locker by riding, then bring it here.</p>}
-          {pets.map((k) => {
-            const on = team.includes(k.id)
+          {members.length === 0 && <p className="col-span-full text-sm text-ink-dim">Pick your starter above, then catch more on your rides.</p>}
+          {members.map((k) => {
+            const on = team.some((t) => t.uid === k.uid)
+            const ids = team.map((t) => t.uid)
             return (
               <button
-                key={k.id}
+                key={k.uid}
                 type="button"
-                onClick={() => void setTeam(on ? team.filter((t) => t !== k.id) : [...team, k.id].slice(-3))}
+                onClick={() => void setTeam(on ? ids.filter((t) => t !== k.uid) : [...ids, k.uid].slice(-3))}
                 className={`rounded-xl border px-3 py-2 text-left text-sm ${on ? 'border-accent bg-accent/10' : 'border-line bg-panel-2 hover:bg-panel-3'}`}
                 aria-pressed={on}
               >
                 <div className="font-semibold">{k.name}</div>
-                <div className="eyebrow text-ink-faint">{TYPE_NAME[k.type]}</div>
+                <div className="eyebrow text-ink-faint">
+                  {k.name === k.kindName ? '' : `${k.kindName} · `}
+                  {TYPE_NAME[k.type]} · Lv {k.level}
+                </div>
               </button>
             )
           })}
@@ -174,7 +174,7 @@ function BoutCard({ row, me, them, bank, team, onClose, run }: {
   me: string
   them: string
   bank: Bank
-  team: readonly string[]
+  team: readonly Member[]
   onClose: () => void
   run: (f: () => Promise<unknown>) => Promise<void>
 }) {
@@ -200,7 +200,7 @@ function BoutCard({ row, me, them, bank, team, onClose, run }: {
         ) : !view.bout ? (
           <p className="text-ink-dim">{rowWords(row, me)}</p>
         ) : (
-          <Arena bout={view.bout} side={view.side} them={them} />
+          <Arena bout={view.bout} side={view.side} theirs={`${them}’s`} />
         )}
         {view.bout && view.next === 'go' && (
           <>
@@ -246,18 +246,18 @@ function Plate({ pet, grit, label }: { pet: BoutPet; grit: number; label: string
   )
 }
 
-function Arena({ bout, side, them }: { bout: Bout; side: SideId; them: string }) {
+export function Arena({ bout, side, theirs: label }: { bout: Bout; side: SideId; theirs: string }) {
   const mine = bout[side]
   const theirs = bout[side === 'a' ? 'b' : 'a']
   return (
     <div className="flex flex-wrap gap-3">
-      <Plate pet={activePet(theirs)} grit={theirs.grit} label={`${them}’s`} />
+      <Plate pet={activePet(theirs)} grit={theirs.grit} label={label} />
       <Plate pet={activePet(mine)} grit={mine.grit} label="Your" />
     </div>
   )
 }
 
-function Moves({ bout, side, bank, onTurn }: { bout: Bout; side: SideId; bank: Bank; onTurn: (t: Turn) => void }) {
+export function Moves({ bout, side, bank, onTurn }: { bout: Bout; side: SideId; bank: Bank; onTurn: (t: Turn) => void }) {
   const s = bout[side]
   const pet = activePet(s)
   return (
@@ -294,13 +294,13 @@ function Moves({ bout, side, bank, onTurn }: { bout: Bout; side: SideId; bank: B
   )
 }
 
-function Log({ logs, side, them }: { logs: BoutEvent[][]; side: SideId; them: string }) {
+export function Log({ logs, side, them }: { logs: BoutEvent[][]; side: SideId; them: string }) {
   const lines = logs.flatMap((l, i) => [`Round ${i + 1}`, ...l.map((e) => eventWords(e, side, them)).filter((w): w is string => !!w)])
   return <div className="max-h-56 overflow-auto rounded-xl bg-panel-2 px-3 py-2 text-sm whitespace-pre-wrap">{lines.slice(-40).join('\n')}</div>
 }
 
 function eventWords(e: BoutEvent, side: SideId, them: string): string | null {
-  const who = (s: SideId) => (s === side ? 'Your' : `${them}’s`)
+  const who = (s: SideId) => (s === side ? 'Your' : them === 'The wild' ? 'The wild' : `${them}’s`)
   const nm = (id: string) => petKind(id)?.name ?? id
   switch (e.k) {
     case 'move':
@@ -316,7 +316,7 @@ function eventWords(e: BoutEvent, side: SideId, them: string): string | null {
     case 'in':
       return `${who(e.side)} ${nm(e.pet)} comes in.`
     case 'win':
-      return e.side === side ? 'You won the bout.' : `${them} won the bout.`
+      return e.side === side ? 'You won the bout.' : them === 'The wild' ? 'It beat your team. Try again.' : `${them} won the bout.`
     default:
       return null
   }

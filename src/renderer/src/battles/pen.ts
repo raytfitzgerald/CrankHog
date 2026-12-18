@@ -1,0 +1,123 @@
+// The pen while the app runs (pet battles, step 4, pet-battles branch): the
+// pets the rider has caught, the wild ones waiting to be beaten, and the rides
+// already looked at. Kept in kv `battles.pen` (synced, so every device of the
+// rider's has the same pen). After each real ride past 10 km a possible pet
+// may turn up (core/battles/catching.ts); the rider has a day to beat it off
+// the bike and a Hog ball from the Trough keeps it.
+import { useLiveQuery } from 'dexie-react-hooks'
+import {
+  EMPTY_PEN, keepCaught, letGo, penAfterRide, pickStarter, readPen, renamePet, takeWildTurn, fightWith,
+  type Caught, type Encounter, type Pen,
+} from '@core/battles/catching'
+import type { TeamPick, Turn } from '@core/battles/match'
+import { hasBlockedWords } from '@core/community/filter'
+import { db } from '../db/db'
+import { readBank, spendCharge } from './bank'
+import { readTeamPicks } from './team'
+
+export const PEN_KEY = 'battles.pen'
+export const HOG_BALL = 'hog-ball'
+
+/** A name as given, refused when it has a listed word. */
+function named(name: string): string {
+  if (hasBlockedWords(name)) throw new Error('Pick another name.')
+  return name.trim().slice(0, 24)
+}
+
+export async function readPenNow(): Promise<Pen> {
+  try {
+    return readPen((await db().kv.get(PEN_KEY))?.value)
+  } catch {
+    return EMPTY_PEN
+  }
+}
+
+/** Read, change and write the pen in one go, so two changes never cross. */
+async function changePen<T>(f: (pen: Pen) => { pen: Pen; out: T }): Promise<T> {
+  return db().transaction('rw', db().kv, async () => {
+    const { pen, out } = f(readPen((await db().kv.get(PEN_KEY))?.value))
+    await db().kv.put({ key: PEN_KEY, value: pen })
+    return out
+  })
+}
+
+export function usePen(): Pen {
+  return useLiveQuery(readPenNow, [], EMPTY_PEN)
+}
+
+/** Minutes ridden for real, ever: what makes a pet possible. */
+async function minutesRidden(): Promise<number> {
+  let s = 0
+  await db().rides.each((r) => {
+    if (!r.simulated) s += r.movingS
+  })
+  return s / 60
+}
+
+/**
+ * Look at a ride just saved for a wild pet. Never throws: a ride that can't be
+ * looked at brings nothing, and the save goes on.
+ */
+export async function catchFromRide(ride: { rideId: string; simulated: boolean; distanceM: number; endedAt: number }): Promise<Encounter | null> {
+  try {
+    if (ride.simulated) return null
+    const [minutes, team] = await Promise.all([minutesRidden(), readTeamPicks()])
+    return await changePen((pen) => {
+      const r = penAfterRide(pen, { id: ride.rideId, km: ride.distanceM / 1000, endedAt: ride.endedAt, real: true }, minutes, team, Date.now())
+      return { pen: r.pen, out: r.met }
+    })
+  } catch {
+    return null
+  }
+}
+
+/** Start (or start over) the fight with a wild pet with this team. */
+export const startFight = (rideId: string, team: readonly TeamPick[]) =>
+  changePen((pen) => ({ pen: { ...pen, encounters: pen.encounters.map((e) => (e.rideId === rideId ? fightWith(e, team) : e)) }, out: null }))
+
+/** One of the rider's turns against a wild pet: a move spends a banked charge first. Throws the reason it can't go. */
+export async function wildTurn(rideId: string, turn: Turn): Promise<{ lost: boolean; won: boolean }> {
+  const pen = await readPenNow()
+  const e = pen.encounters.find((x) => x.rideId === rideId)
+  if (!e) throw new Error('It has wandered off.')
+  const bank = (await readBank()).charges
+  const check = takeWildTurn(e, turn, bank, Date.now())
+  if (check.problem) throw new Error(check.problem)
+  if (turn.kind === 'move' && !(await spendCharge(turn.moveId))) throw new Error('No charge banked. Ride it to bank one.')
+  return changePen((p) => {
+    const now = p.encounters.find((x) => x.rideId === rideId)
+    if (!now || now.turns.length !== e.turns.length || now.state !== e.state) throw new Error('Something changed. Try again.')
+    return { pen: { ...p, encounters: p.encounters.map((x) => (x.rideId === rideId ? check.encounter : x)) }, out: { lost: check.lost, won: check.encounter.state === 'won' } }
+  })
+}
+
+/** A key for spending the ball once for this catch, whatever device or retry. */
+export const ballKey = (rideId: string): string => `ball-${[...rideId].filter((c) => /[A-Za-z0-9-]/.test(c)).join('').slice(-50)}`.padEnd(8, '0')
+
+/**
+ * Keep a beaten pet. `spendBall` spends one Hog ball (hogbucks_use; the caller
+ * buys one first when there's none); only once it says yes is the pet kept.
+ */
+export async function keepPet(rideId: string, name: string, spendBall: (key: string) => Promise<boolean>): Promise<Caught> {
+  const check = keepCaught(await readPenNow(), rideId, Date.now())
+  if (check.problem) throw new Error(check.problem)
+  if (!(await spendBall(ballKey(rideId)))) throw new Error('You need a Hog ball. Get one in the Trough.')
+  const clean = named(name)
+  return changePen((pen) => {
+    const r = keepCaught(pen, rideId, Date.now(), clean)
+    if (!r.caught) throw new Error(r.problem ?? 'Couldn’t keep it.')
+    return { pen: r.pen, out: r.caught }
+  })
+}
+
+export const letPetGo = (rideId: string) => changePen((pen) => ({ pen: letGo(pen, rideId), out: null }))
+
+export async function chooseStarter(kind: string, name: string): Promise<void> {
+  await changePen((pen) => {
+    const r = pickStarter(pen, kind, Date.now(), named(name))
+    if (r.problem) throw new Error(r.problem)
+    return { pen: r.pen, out: null }
+  })
+}
+
+export const renameInPen = (uid: string, name: string) => changePen((pen) => ({ pen: renamePet(pen, uid, named(name)), out: null }))
