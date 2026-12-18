@@ -47,7 +47,7 @@ function path(g: G, x: number, y: number, tx: number, ty: number, map: GameMap):
   for (let k = 0; k < 4; k++) px(g, x + Math.floor(hash(tx, ty, k) * 16), y + Math.floor(hash(tx, ty, k + 7) * 16), '#8a6e48')
   for (let k = 0; k < 2; k++) px(g, x + Math.floor(hash(tx, ty, k + 20) * 16), y + Math.floor(hash(tx, ty, k + 27) * 16), '#d8c094')
   // a grassy verge where the path meets grass
-  const isPath = (dx: number, dy: number) => ['path', 'gate', 'housedoor'].includes(tileAt(map, tx + dx, ty + dy)?.art ?? 'path')
+  const isPath = (dx: number, dy: number) => ['path', 'gate', 'housedoor', 'bridge', 'startline'].includes(tileAt(map, tx + dx, ty + dy)?.art ?? 'path')
   if (!isPath(-1, 0)) dith(g, x, y, 2, TILE, '#5b8a3c', 0.6)
   if (!isPath(1, 0)) dith(g, x + TILE - 2, y, 2, TILE, '#5b8a3c', 0.6)
   if (!isPath(0, -1)) dith(g, x, y, TILE, 2, '#5b8a3c', 0.6)
@@ -342,6 +342,82 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
     }
     case 'bike': {
       grass(g, x, y, tx, ty)
+      return
+    }
+    case 'hedge': {
+      grass(g, x, y, tx, ty)
+      rect(g, x, y + 2, TILE, 13, '#2e5a24')
+      for (let k = 0; k < 9; k++) {
+        const i = Math.floor(hash(tx, ty, k + 30) * 14), j = 2 + Math.floor(hash(tx, ty, k + 40) * 11)
+        rect(g, x + i, y + j, 2, 2, k % 3 ? '#3e7a30' : '#1e3a1a')
+      }
+      dith(g, x, y + 2, TILE, 3, '#5a9a44', 0.35)
+      if (at(0, 1) !== 'hedge') dith(g, x, y + 14, TILE, 2, '#0a140a', 0.5)
+      // the hole Loin made, at the bend
+      if (tx === 9 && ty === 20) { rect(g, x + 5, y + 6, 6, 6, '#14260f'); px(g, x + 7, y + 8, '#5a3a24') }
+      return
+    }
+    case 'water': {
+      rect(g, x, y, TILE, TILE, '#3a6a9a')
+      dith(g, x, y, TILE, TILE, '#2e5a88', 0.3)
+      for (let k = 0; k < 3; k++) {
+        const i = Math.floor(hash(tx, ty, k + 50) * 12), j = 2 + Math.floor(hash(tx, ty, k + 60) * 12)
+        rect(g, x + i, y + j, 4, 1, '#8ab8e0')
+      }
+      if (at(0, -1) !== 'water' && at(0, -1) !== 'bridge') { rect(g, x, y, TILE, 2, '#5b8a3c'); dith(g, x, y + 2, TILE, 2, '#2a4a70', 0.6) }
+      if (at(0, 1) !== 'water' && at(0, 1) !== 'bridge') { rect(g, x, y + 14, TILE, 2, '#7a6a4a') }
+      return
+    }
+    case 'bridge': {
+      rect(g, x, y, TILE, TILE, '#3a6a9a')
+      rect(g, x, y, TILE, TILE, '#8a6a4a')
+      for (let j = 0; j < TILE; j += 3) rect(g, x, y + j, TILE, 1, '#6a4a2a')
+      if (at(-1, 0) !== 'bridge') { rect(g, x, y, 2, TILE, '#5a3a24'); rect(g, x, y, 2, 1, '#a88a6a') }
+      if (at(1, 0) !== 'bridge') { rect(g, x + 14, y, 2, TILE, '#5a3a24'); rect(g, x + 14, y, 2, 1, '#a88a6a') }
+      return
+    }
+    case 'waystone': {
+      grass(g, x, y, tx, ty)
+      dith(g, x + 2, y + 13, 12, 3, '#0a140a', 0.5)
+      rect(g, x + 4, y + 1, 8, 14, '#8a8a92'); rect(g, x + 5, y, 6, 1, '#8a8a92')
+      rect(g, x + 4, y + 1, 2, 14, '#a4a4ac'); rect(g, x + 10, y + 1, 2, 14, '#6a6a72')
+      for (let j = 3; j < 12; j += 3) rect(g, x + 6, y + j, 4, 1, '#5a5a62')
+      dith(g, x + 4, y + 1, 3, 6, '#5a8a3c', 0.4)
+      return
+    }
+    case 'shutdoor': {
+      rect(g, x, y, TILE, TILE, '#d8c8a8')
+      wood(g, x + 3, y + 2, 10, 14, '#4a7a8a', '#2e5060', '#6a9aaa')
+      px(g, x + 10, y + 9, '#d8b84a')
+      return
+    }
+    case 'startline': {
+      path(g, x, y, tx, ty, map)
+      for (let j = 0; j < TILE; j += 2) rect(g, x + 6 + ((j / 2) % 2) * 2, y + j, 2, 2, '#f4efe4')
+      return
+    }
+    case 'stall': {
+      grass(g, x, y, tx, ty)
+      rect(g, x, y + 7, TILE, 8, '#8a6a4a'); rect(g, x, y + 7, TILE, 1, '#a88a6a')
+      for (let i = 0; i < TILE; i += 4) rect(g, x + i, y, 4, 5, (i / 4 + tx) % 2 ? '#be222a' : '#f4efe4')
+      rect(g, x, y + 5, TILE, 1, '#5a3a24')
+      rect(g, x + 3, y + 9, 3, 3, '#e8c95a'); rect(g, x + 9, y + 9, 4, 3, '#c89a6a')
+      return
+    }
+    case 'cheese': {
+      grass(g, x, y, tx, ty)
+      rect(g, x, y + 8, TILE, 7, '#8a6a4a'); rect(g, x, y + 8, TILE, 1, '#a88a6a')
+      if (at(-1, 0) === 'cheese') {
+        g.fillStyle = '#e8c95a'; g.beginPath(); g.ellipse(x, y + 7, 9, 5, 0, 0, Math.PI * 2); g.fill()
+        g.fillStyle = '#f2dc80'; g.beginPath(); g.ellipse(x, y + 5, 9, 4, 0, 0, Math.PI * 2); g.fill()
+      }
+      return
+    }
+    case 'stonewall': {
+      grass(g, x, y, tx, ty)
+      rect(g, x, y + 4, TILE, 10, '#8a8a92')
+      for (let j = 0; j < 2; j++) for (let i = (j ? 4 : 0); i < TILE; i += 8) { rect(g, x + i, y + 4 + j * 5, 7, 4, '#a4a4ac'); rect(g, x + i, y + 8 + j * 5, 7, 1, '#6a6a72') }
+      dith(g, x, y + 13, TILE, 2, '#0a140a', 0.5)
       return
     }
     default:

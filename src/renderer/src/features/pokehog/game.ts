@@ -8,7 +8,9 @@ import {
   type SaveGame, type StoryRide, type Walker,
 } from '@core/campaign'
 import { animal, animalPortrait, ANIMALS, C, portrait, sprite, type CastDef, type SpriteDir } from './art/cast'
+import { prop, PROPS } from './art/props'
 import { drawMap } from './art/tiles'
+import { FightScreen } from './fight'
 
 export const W = 320
 export const H = 180
@@ -39,7 +41,7 @@ interface RideState {
   lineFor: number
 }
 
-const ANIMAL_IDS = new Set(['pip', 'mouse', 'gristle', 'bracken', ...Object.keys(ANIMALS)])
+export const ANIMAL_IDS = new Set(['pip', 'mouse', 'gristle', 'bracken', ...Object.keys(ANIMALS)])
 const DIR_INDEX: Record<Dir, SpriteDir> = { down: 0, left: 1, up: 2, right: 1 }
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16)
 
@@ -58,6 +60,9 @@ export class Game {
   shakeFor = 0
   card: { chapter: number; title: string; for: number } | null = null
   ride: RideState | null = null
+  fight: FightScreen | null = null
+  /** The face the camera is held on, through the night in Chapter 4. */
+  closeup: { who: string; mood: number } | null = null
   /** Dev and demo controls for a story ride: power as a share of FTP, auto-ride, and how fast ride time runs. */
   power = 0.65
   auto = true
@@ -66,6 +71,7 @@ export class Game {
   private art = new Map<string, HTMLCanvasElement>()
   private sprites = new Map<string, HTMLCanvasElement>()
   private light: HTMLCanvasElement | null = null
+  private lightKey = ''
   onChange: () => void = () => {}
 
   /** The dev panel's story-ride controls. */
@@ -81,6 +87,9 @@ export class Game {
     this.run = null
     this.beat = null
     this.ride = null
+    this.fight = null
+    this.closeup = null
+    this.resume = []
     this.card = null
     this.shakeFor = 0
   }
@@ -139,7 +148,11 @@ export class Game {
 
   /** Moves the script on to its next beat, doing the beats that need no answer on the way. */
   private step(): void {
-    if (!this.run) return
+    if (!this.run) {
+      const back = this.resume.pop()
+      if (!back) return
+      this.run = { ...back, flags: this.flags }
+    }
     for (;;) {
       const out = next(this.run)
       this.run = out.run
@@ -148,13 +161,19 @@ export class Game {
       if (b.kind === 'warp') { this.enter(b.to, false); continue }
       if (b.kind === 'face') { const a = this.actors.find((x) => x.npc.id === b.who); if (a) a.w = { ...a.w, dir: b.dir }; continue }
       if (b.kind === 'shake') { this.shakeFor = b.seconds; continue }
-      if (b.kind === 'done') { this.run = null; this.beat = null; this.refreshActors(); this.onChange(); return }
+      if (b.kind === 'closeup') { this.closeup = b.who ? { who: b.who, mood: b.mood } : null; continue }
+      if (b.kind === 'done') {
+        const back = this.resume.pop()
+        if (back) { this.run = { ...back, flags: this.flags }; continue }
+        this.run = null; this.beat = null; this.refreshActors(); this.onChange(); return
+      }
       this.beat = b
       this.shown = 0
       this.choice = 0
       if (b.kind === 'fade') this.fadeTo = b.to === 'out' ? 0 : 1
       if (b.kind === 'chapter') { this.chapter = b.chapter; this.card = { chapter: b.chapter, title: b.title, for: 3 }; this.fade = 0; this.fadeTo = 0 }
       if (b.kind === 'ride') this.startRide(b.ride)
+      if (b.kind === 'fight') this.startFight(b.fight, b.phase)
       this.refreshActors()
       this.onChange()
       return
@@ -176,13 +195,43 @@ export class Game {
     if (share >= r.ride.goodShare) this.flags.add(r.ride.goodFlag)
     else this.flags.delete(r.ride.goodFlag)
     this.ride = null
-    if (this.run) this.run = { ...this.run, flags: this.flags }
-    this.step()
-    if (SCRIPTS[`${r.ride.id}.done`]) {
-      const rest = this.run
-      this.runScript(`${r.ride.id}.done`)
-      if (!this.run && rest) { this.run = rest; this.step() }
+    this.carryOn(`${r.ride.id}.done`)
+  }
+
+  /** After a ride or a fight: its own script first, then the rest of the script that started it. */
+  private carryOn(after: string): void {
+    const rest = this.run
+    this.run = null
+    this.beat = null
+    if (rest) this.resume.push(rest)
+    if (SCRIPTS[after]) this.runScript(after)
+    else this.step()
+    this.onChange()
+  }
+
+  /** Scripts waiting for the one running now to finish (a ride's or a fight's own script runs first). */
+  private resume: Run[] = []
+
+  private startFight(id: string, phase: 1 | 2): void {
+    const screen = FightScreen.open(id, phase, this.flags, this.chapter, this)
+    if (typeof screen === 'string') {
+      // nobody to fight with (no pets yet): the story goes on as if it was lost
+      this.flags.add(phase === 1 ? `${id}.p1.lost` : `${id}.lost`)
+      this.carryOn(FightScreen.afterScript(id, phase))
+      return
     }
+    this.fight = screen
+  }
+
+  /** Ends the fight now: the dev panel's skip, or the fight's own end. */
+  finishFight(win?: boolean): void {
+    const f = this.fight
+    if (!f) return
+    const out = f.result(win)
+    for (const x of out.unset) this.flags.delete(x)
+    for (const x of out.set) this.flags.add(x)
+    this.fight = null
+    this.carryOn(out.after)
   }
 
   private checkTriggers(): void {
@@ -227,6 +276,11 @@ export class Game {
       return
     }
     if (this.ride) return this.updateRide(dt, input)
+    if (this.fight) {
+      this.fight.update(dt, input)
+      if (this.fight.done) this.finishFight()
+      return
+    }
     if (this.beat) {
       const b = this.beat
       if (b.kind === 'fade') { if (Math.abs(this.fade - this.fadeTo) < 0.01) this.step(); return }
@@ -266,6 +320,9 @@ export class Game {
     }
   }
 
+  /** Seconds over the Fury line on this ride (the road out). */
+  fury = 0
+
   private updateRide(dt: number, input: Input): void {
     const r = this.ride!
     if (input.up) this.power = Math.min(1.5, this.power + 0.05)
@@ -274,7 +331,10 @@ export class Game {
     const before = r.done
     r.done = Math.min(total, r.done + dt * this.speed)
     const secs = Math.floor(r.done) - Math.floor(before)
-    for (let i = 0; i < secs; i++) r.samples.push(this.auto ? 0.6 + Math.sin((r.samples.length + i) / 40) * 0.05 : this.power)
+    for (let i = 0; i < secs; i++) {
+      const v = this.auto ? (r.ride.low + r.ride.high) / 2 + Math.sin((r.samples.length + i) / 40) * (r.ride.fury ? 0.5 : 0.05) : this.power
+      r.samples.push(v)
+    }
     const due = linesBetween(r.ride, before / total, r.done / total)
     const newest = due.at(-1)
     if (newest) { r.line = newest; r.lineFor = 4 }
@@ -290,7 +350,7 @@ export class Game {
     let s = this.sprites.get(key)
     if (!s) {
       const d = DIR_INDEX[dir]
-      const base = ANIMAL_IDS.has(who) ? animal(who, d, frame) : sprite((C[who] ?? C.loin) as CastDef, d, frame)
+      const base = PROPS.has(who) ? prop(who, d, frame) : ANIMAL_IDS.has(who) ? animal(who, d, frame) : sprite((C[who] ?? C.loin) as CastDef, d, frame)
       if (dir === 'right') {
         s = document.createElement('canvas')
         s.width = base.width
@@ -343,7 +403,10 @@ export class Game {
 
   /** Indoors a warm room with dark corners; outdoors morning light through the trees. Dithered, never smooth. */
   private drawLight(g: CanvasRenderingContext2D): void {
-    if (!this.light) {
+    const key = `${this.map.id}:${this.flags.has('night') ? 'n' : 'd'}`
+    if (!this.light || this.lightKey !== key) {
+      this.lightKey = key
+      const night = this.flags.has('night')
       const c = document.createElement('canvas')
       c.width = W
       c.height = H
@@ -354,9 +417,10 @@ export class Game {
         const i = (y * W + x) * 4
         const dx = (x - W / 2) / (W / 2), dy = (y - H / 2) / (H / 2)
         const d = Math.sqrt(dx * dx + dy * dy)
-        const dark = indoors ? Math.max(0, d - 0.8) * 0.8 : Math.max(0, d - 0.95) * 0.5
+        const dark = night ? 0.45 + Math.max(0, d - 0.3) * 0.6 : indoors ? Math.max(0, d - 0.8) * 0.8 : Math.max(0, d - 0.95) * 0.5
         const b = BAYER[(y & 3) * 4 + (x & 3)] ?? 1
-        if (b < dark) { img.data[i] = 17; img.data[i + 1] = 29; img.data[i + 2] = 54; img.data[i + 3] = 150 }
+        if (night && d < 0.25 && b < (0.25 - d) * 0.4) { img.data[i] = 255; img.data[i + 1] = 190; img.data[i + 2] = 110; img.data[i + 3] = 50 }
+        else if (b < dark) { img.data[i] = 17; img.data[i + 1] = 29; img.data[i + 2] = 54; img.data[i + 3] = 150 }
         else if (indoors && d < 0.35 && b < (0.35 - d) * 0.15) { img.data[i] = 255; img.data[i + 1] = 226; img.data[i + 2] = 170; img.data[i + 3] = 40 }
       }
       lg.putImageData(img, 0, 0)
@@ -396,13 +460,55 @@ export class Game {
   draw(g: CanvasRenderingContext2D, world: CanvasRenderingContext2D, worldCanvas: HTMLCanvasElement): void {
     world.imageSmoothingEnabled = false
     if (this.ride) this.drawRide(world)
+    else if (this.fight) this.fight.drawWorld(world)
     else this.drawWorld(world)
     g.imageSmoothingEnabled = false
     g.drawImage(worldCanvas, 0, 0, W * UI, H * UI)
     if (this.fade < 1) { g.fillStyle = `rgba(5,7,12,${1 - this.fade})`; g.fillRect(0, 0, W * UI, H * UI) }
+    if (this.closeup && !this.ride && !this.fight) this.drawCloseup(g)
     if (this.ride) this.drawRideUi(g)
+    else if (this.fight) this.fight.drawUi(g)
     else if (this.beat) this.drawBeat(g)
     if (this.card) this.drawCard(g)
+  }
+
+  /** The camera held on a face: the night in the barn, in the story's shorter version. */
+  private drawCloseup(g: CanvasRenderingContext2D): void {
+    const c = this.closeup!
+    g.fillStyle = '#05070c'
+    g.fillRect(0, 0, W * UI, H * UI)
+    const face = portrait(c.who, c.mood, this.beat?.kind === 'say' && this.beat.who === c.who ? this.time : 0)
+    const s = 3
+    const fx = Math.round(W - (face.width * s) / 2), fy = 8
+    g.imageSmoothingEnabled = false
+    // a slow breath, so it isn't a still
+    const dy = Math.round(Math.sin(this.time * 1.3) * 2)
+    g.drawImage(face, fx, fy + dy, face.width * s, face.height * s)
+    // the lantern on one side, the dark on the other
+    const grad = g.createLinearGradient(fx, 0, fx + face.width * s, 0)
+    grad.addColorStop(0, 'rgba(255,190,110,.12)')
+    grad.addColorStop(1, 'rgba(5,7,12,.55)')
+    g.fillStyle = grad
+    g.fillRect(fx, fy + dy, face.width * s, face.height * s)
+  }
+
+  /** A box with the game's frame, for the fight screen too. */
+  frame(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
+    this.panel(g, x, y, w, h)
+  }
+
+  /** Wrapped text, for the fight screen too. */
+  write(g: CanvasRenderingContext2D, s: string, x: number, y: number, width: number, size = 19, color = '#111d36'): void {
+    this.text(g, s, x, y, width, size, color)
+  }
+
+  /** A sprite by cast id, for the fight screen too. */
+  figure(who: string, dir: Dir, frame: number): HTMLCanvasElement {
+    return this.spriteFor(who, dir, frame)
+  }
+
+  get clock(): number {
+    return this.time
   }
 
   private panel(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number): void {
@@ -427,6 +533,20 @@ export class Game {
     if (line) g.fillText(line, x, yy)
   }
 
+  /** The biggest type, 19 px down, that fits the whole line in the box's three lines, so it never changes as it types. */
+  private fitSize(g: CanvasRenderingContext2D, s: string, width: number, italic: boolean): number {
+    for (const size of [19, 18, 17, 16, 15]) {
+      g.font = `${italic ? 'italic ' : ''}${size}px "Atkinson Hyperlegible", system-ui, sans-serif`
+      let line = '', lines = 1
+      for (const word of s.split(' ')) {
+        const tryLine = line ? `${line} ${word}` : word
+        if (g.measureText(tryLine).width > width && line) { lines++; line = word } else line = tryLine
+      }
+      if (lines <= 3) return size
+    }
+    return 14
+  }
+
   private drawBeat(g: CanvasRenderingContext2D): void {
     const b = this.beat!
     const bx = 24, by = 360 - 112, bw = 640 - 48, bh = 92
@@ -447,12 +567,13 @@ export class Game {
         g.fillStyle = '#f4efe4'
         g.textBaseline = 'top'
         g.fillText(name, bx + 110, by - 15)
-        this.text(g, shown, bx + 100, by + 16, bw - 116)
-      } else this.text(g, shown, bx + 20, by + 16, bw - 40, 19, '#3a3f4a', true)
+        this.text(g, shown, bx + 100, by + 16, bw - 116, this.fitSize(g, b.text, bw - 116, false))
+      } else this.text(g, shown, bx + 20, by + 16, bw - 40, this.fitSize(g, b.text, bw - 40, true), '#3a3f4a', true)
       if (this.shown >= b.text.length && Math.floor(this.time * 3) % 2) { g.fillStyle = '#111d36'; g.beginPath(); g.moveTo(bx + bw - 22, by + bh - 18); g.lineTo(bx + bw - 10, by + bh - 18); g.lineTo(bx + bw - 16, by + bh - 10); g.fill() }
     }
     if (b.kind === 'choice') {
-      const w = 340, h = b.options.length * 32 + 16, x = 640 - w - 28, y = by - h - 16
+      g.font = '18px "Atkinson Hyperlegible", system-ui, sans-serif'
+      const w = Math.min(560, Math.max(340, ...b.options.map((o) => g.measureText(o).width + 48))), h = b.options.length * 32 + 16, x = 640 - w - 28, y = by - h - 16
       this.panel(g, x, y, w, h)
       b.options.forEach((o, i) => {
         if (i === this.choice) { g.fillStyle = '#111d36'; g.beginPath(); g.moveTo(x + 12, y + 16 + i * 32); g.lineTo(x + 20, y + 22 + i * 32); g.lineTo(x + 12, y + 28 + i * 32); g.fill() }
@@ -486,6 +607,15 @@ export class Game {
     g.fillStyle = '#f4efe4'
     g.fillRect(at(now) - 2, gy - 3, 4, 28)
     this.text(g, `${Math.round(now * 100)} % FTP${this.auto ? ' · auto-ride' : ''}`, gx + gw + 14, gy + 2, 200, 16, '#f4efe4')
+    if (r.ride.fury) {
+      const over = r.samples.filter((v) => v > (r.ride.fury ?? 2)).length
+      const full = Math.min(1, over / 600)
+      g.fillStyle = 'rgba(17,29,54,.75)'
+      g.fillRect(gx - 4, gy + 32, gw + 8, 18)
+      g.fillStyle = '#be222a'
+      g.fillRect(gx, gy + 36, gw * full, 10)
+      this.text(g, 'FURY', gx + gw + 14, gy + 33, 100, 14, '#e8a0a0')
+    }
     // done bar
     g.fillStyle = 'rgba(17,29,54,.75)'
     g.fillRect(24, 340, 592, 8)

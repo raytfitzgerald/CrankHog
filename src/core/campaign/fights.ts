@@ -49,7 +49,7 @@ export const FIGHTS: readonly Fight[] = [
   // Act I
   { id: 'c1-fox', chapter: 1, kind: 'beast', name: 'The fox in the hen house', beasts: [b('Fox', 'sprint', 3)] },
   { id: 'c1-beans', chapter: 1, kind: 'set', name: 'The bean field' },
-  { id: 'c2-badger', chapter: 2, kind: 'beast', name: 'The badger on the lane', beasts: [b('Badger', 'climb', 4)], joins: ['mouse'] },
+  { id: 'c2-badger', chapter: 2, kind: 'beast', name: 'The badger on the lane', beasts: [b('Badger', 'climb', 5)], joins: ['mouse'] },
   { id: 'c2-lane', chapter: 2, kind: 'set', name: 'The lane' },
   { id: 'c2-hester', chapter: 2, kind: 'man', name: "Hester's race to the bridge", man: { name: 'Hester', legs: 120, grade: 1 } },
   { id: 'c3-coyle', chapter: 3, kind: 'set', name: "Coyle's tricycle", sideQuest: true },

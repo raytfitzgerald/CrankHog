@@ -1,0 +1,221 @@
+// Act I, Chapter 2: The lane. Tusker teaches descending on the farm lane, the collector comes to the gate, Hester
+// races Loin to the bridge, Pip carries a note, and a badger on the lane brings the field mouse. Ray's story, r02.md.
+// Flag names and map ids are save keys: never rename one.
+
+import { type MapAdds } from './extend'
+import { Painter } from './paint'
+import { type GameMap, type Script, type TileDef } from './types'
+
+const T = (art: string, walk: boolean): TileDef => ({ art, walk })
+
+/* ---------- the lane: the top field, the lane down, the bend, the river, the bridge, the loft ---------- */
+const lane = new Painter(20, 30, 'g')
+  .rect(0, 0, 20, 1, 't').rect(0, 0, 1, 30, 't').rect(19, 0, 1, 30, 't').rect(0, 29, 20, 1, 't')
+  // the top field and its fence; the graves go here (Chapter 4)
+  .rect(1, 7, 18, 1, 'f').set(9, 7, 'x')
+  // the lane, steep, down to the bend
+  .rect(9, 0, 1, 19, 'p').rect(9, 19, 5, 1, 'p').rect(13, 19, 1, 3, 'p')
+  // trees along the lane
+  .rect(5, 9, 2, 2, 't').rect(12, 10, 2, 2, 't').rect(4, 14, 2, 2, 't').rect(14, 14, 2, 2, 't').set(7, 12, 't').set(11, 15, 't')
+  // the hedge outside the bend, where Loin goes in
+  .rect(8, 16, 1, 5, 'h').rect(8, 20, 5, 1, 'h')
+  // the river and the bridge
+  .rect(1, 22, 18, 2, 'w').rect(12, 22, 3, 2, '=')
+  // the valley road on the far side, west to the village and south up the valley
+  .rect(13, 24, 1, 5, 'p').rect(0, 26, 13, 1, 'p').set(13, 29, 'p').set(0, 26, 'p')
+  // the waystone
+  .set(11, 25, 'S')
+  // Old Coyle's pigeon loft
+  .rect(15, 24, 4, 2, 'K').rect(15, 26, 4, 1, 'B')
+
+export const LANE: GameMap = {
+  id: 'lowfield.lane',
+  name: 'The lane',
+  rows: lane.rows(),
+  legend: {
+    g: T('grass', true), t: T('tree', false), p: T('path', true), f: T('fence', false), x: T('gate', true), h: T('hedge', false),
+    w: T('water', false), '=': T('bridge', true), S: T('waystone', false), K: T('barnroof', false), B: T('barnwall', false),
+  },
+  warps: [
+    { x: 9, y: 0, to: { map: 'lowfield.yard', x: 15, y: 16, dir: 'up' } },
+    { x: 0, y: 26, to: { map: 'lowfield.green', x: 22, y: 8, dir: 'left' } },
+  ],
+  npcs: [
+    { id: 'tusker.bend', who: 'tusker', x: 11, y: 18, dir: 'left', when: ['c2', '!c2.lane'], talk: [{ script: 'c2.tusker.lane' }] },
+    { id: 'hester.top', who: 'hester', x: 8, y: 5, dir: 'down', when: ['c2', '!c2.lane'], talk: [{ script: 'c2.hester.top' }] },
+    { id: 'barnaby.top', who: 'barnaby', x: 11, y: 5, dir: 'down', when: ['c2', '!c2.lane'], talk: [{ script: 'c2.barnaby.top' }] },
+    { id: 'badger', who: 'badger', x: 9, y: 13, dir: 'up', when: ['pip', '!c2-badger.won'], talk: [{ script: 'c2.badger' }] },
+    { id: 'coyle.loft', who: 'coyle', x: 16, y: 27, dir: 'up', when: ['c2', '!c4.lights'], wander: 1, talk: [{ when: ['c3', '!c3-fair.done'], script: 'c3.coyle.loft' }, { script: 'c2.coyle' }] },
+    { id: 'jory', who: 'jory', x: 11, y: 24, dir: 'up', when: ['!c4.lights'], talk: [{ script: 'c2.jory' }] },
+  ],
+  things: [
+    { x: 11, y: 25, talk: [{ when: ['c2.waystone'], script: 'c2.waystone.known' }, { script: 'c2.waystone' }] },
+    ...[8, 9, 10, 11, 12].map((x) => ({ x, y: 20, talk: [{ script: 'c2.hedge' }] })),
+    ...[16, 17, 18, 19].map((y) => ({ x: 8, y, talk: [{ script: 'c2.hedge' }] })),
+    ...[15, 16, 17, 18].map((x) => ({ x, y: 26, talk: [{ script: 'c2.loft' }] })),
+  ],
+  triggers: [
+    { x: 13, y: 29, script: 'c2.valley', when: ['!c4.dawn'] },
+    { x: 9, y: 8, script: 'c2.lane.top', when: ['c2', '!c2.lane'], once: true },
+  ],
+}
+
+/* ---------- what Chapter 2 adds to Chapter 1's maps ---------- */
+export const CHAPTER2_ADDS: Readonly<Record<string, MapAdds>> = {
+  'lowfield.house': {
+    things: [1, 2].map((y) => ({ x: 1, y, talk: [
+      { when: ['c1.slice', '!c2'], script: 'c2.open' },
+      { when: ['c2', '!c3', 'c2-badger.won', 'c2-hester.done'], script: 'c3.open' },
+      { when: ['c2', '!c3'], script: 'c2.bed.notyet' },
+    ] })),
+  },
+  'lowfield.yard': {
+    triggers: [{ x: 15, y: 17, script: 'c2.to.lane', when: ['c2'] }],
+    hide: { 'hester.yard': ['!c2'] },
+    npcs: [
+      { id: 'collector', who: 'collector', x: 15, y: 15, dir: 'up', when: ['c2.lane', '!c2.collector'], talk: [{ script: 'c2.collector.again' }] },
+      { id: 'marjoram.gate', who: 'marjoram', x: 15, y: 13, dir: 'down', when: ['c2.lane', '!c2.collector'], talk: [{ script: 'c2.collector.again' }] },
+      { id: 'hester.race', who: 'hester', x: 17, y: 12, dir: 'left', when: ['c2.collector', '!c2-hester.done'], talk: [{ script: 'c2.hester.race' }] },
+      { id: 'hester.c2', who: 'hester', x: 18, y: 9, dir: 'left', when: ['c2-hester.done', '!c3'], wander: 2, talk: [{ when: ['c2.hester.let'], script: 'c2.hester.let.after' }, { script: 'c2.hester.after' }] },
+      { id: 'pip.yard', who: 'pip', x: 19, y: 8, dir: 'left', when: ['pip', '!c2-badger.won'], talk: [{ script: 'c2.pip' }] },
+    ],
+  },
+}
+
+/* ---------- the scripts ---------- */
+export const CHAPTER2_SCRIPTS: Readonly<Record<string, Script>> = {
+  'c2.open': [
+    { fade: 'out' },
+    { narrate: 'You sleep like the dead. Barnaby says you snore like a hedge trimmer. Hester says like a hedge trimmer in a hedge.' },
+    { chapter: 2, title: 'The lane' },
+    { set: 'c2' },
+    { warp: { map: 'lowfield.lane', x: 9, y: 6, dir: 'down' } },
+    { fade: 'in' },
+    { narrate: 'The farm lane drops from the top field to the bridge. Three hundred metres, steep, with a bend at the bottom that Marjoram has forbidden twice.' },
+    { narrate: 'Tusker is standing at the bend on his bad hip. He teaches all his children to descend here anyway, one at a time.' },
+  ],
+  'c2.bed.notyet': [
+    { narrate: 'Not tired. Not yet.' },
+    { if: ['!c2.lane'], then: [{ narrate: 'Tusker\u2019s waiting at the bend in the lane.' }] },
+    { if: ['c2.lane', '!c2-hester.done'], then: [{ narrate: 'Hester wants a race. She will not stop wanting a race.' }] },
+    { if: ['pip', '!c2-badger.won'], then: [{ narrate: 'And there\u2019s a badger sitting in the lane, in everybody\u2019s way.' }] },
+  ],
+  'c2.to.lane': [{ warp: { map: 'lowfield.lane', x: 9, y: 1, dir: 'down' } }],
+  'c2.lane.top': [{ say: 'hester', text: 'Me first. I\u2019m going first. Nobody\u2019s going before me.', mood: 0 }],
+  'c2.hester.top': [{ say: 'hester', text: 'I don\u2019t brake. Braking is for people who want to live. Barnaby brakes.', mood: 1 }],
+  'c2.barnaby.top': [{ say: 'barnaby', text: 'Brake before the bend. Never in it.' }, { say: 'barnaby', text: 'He\u2019ll tell you. He tells everyone.' }],
+  'c2.tusker.lane': [
+    { say: 'tusker', text: 'Right. Three rules. Look where you want to go, not where you\u2019re afraid to go.' },
+    { say: 'tusker', text: 'Brake before the bend, never in it. And when in doubt, be heavier.' },
+    { say: 'loin', text: 'How do I be heavier?' },
+    { say: 'tusker', text: 'You\u2019re halfway there, son.', mood: 1 },
+    { say: 'tusker', text: 'And don\u2019t tell your fucking mother.', mood: 2 },
+    { narrate: 'Marjoram is standing at the kitchen window. She can see the whole lane from there. Everyone knows she can see the whole lane from there.' },
+    { choice: ['Ride the lane (30 min of short descents, stay smooth)', 'Not yet'], then: [
+      [{ say: 'tusker', text: 'Hester first. Then Barnaby. Then you. Then the hedge, probably.' }, { ride: 'c2.lane' }],
+      [{ say: 'tusker', text: 'The bend\u2019s not going anywhere. Neither\u2019s my hip.' }],
+    ] },
+  ],
+  'c2.lane.done': [
+    { narrate: 'Hester goes first and doesn\u2019t brake at all. Barnaby goes perfectly. Loin goes into the hedge.' },
+    { if: ['c2.lane.steady'], then: [
+      { say: 'tusker', text: 'Into the hedge. Every time. But smooth going in, and smooth coming out.', mood: 1 },
+    ], else: [
+      { say: 'tusker', text: 'Into the hedge. Again. You looked at the hedge, son. Look where you want to go.', mood: 0 },
+    ] },
+    { narrate: 'Loin learns Lane Drop, Be Heavier and Hedge Line.' },
+    { fade: 'out' },
+    { narrate: 'That afternoon a rider in Family colours comes up the lane. A collector, with a ledger.' },
+    { warp: { map: 'lowfield.yard', x: 13, y: 12, dir: 'right' } },
+    { fade: 'in' },
+    { narrate: 'Loin sees his mother meet him at the gate. He sees her give him something.' },
+    { say: 'collector', text: '...', mood: 1 },
+    { narrate: 'The collector looks at it for a long time. Then he crosses a line out of his book, and touches his hat, and doesn\u2019t put it back on.' },
+    { say: 'collector', text: 'Mrs Lowfield.', mood: 2 },
+    { set: 'c2.collector' },
+    { narrate: 'He goes back down the lane with his hat in his hand.' },
+    { say: 'loin', text: 'What did you give him?' },
+    { say: 'marjoram', text: 'Mind your own beans.', mood: 0 },
+    { choice: ['Follow him at a distance (20 min under 70 %, optional)', 'Leave it'], then: [
+      [{ narrate: 'You give him a minute\u2019s start, and then you go.' }, { ride: 'c2.road' }],
+      [{ narrate: 'Your own beans. Right.' }],
+    ] },
+  ],
+  'c2.collector.again': [{ narrate: 'Whatever this is, it isn\u2019t yours.' }],
+  'c2.road.done': [
+    { narrate: 'He rides slowly, the way people ride when they\u2019re thinking. He never looks back.' },
+    { narrate: 'At the Lowfield waystone, the old carved stone by the bridge, he puts out a hand and touches it as he passes.' },
+    { narrate: 'That\u2019s all. You don\u2019t learn anything else. You ride home.' },
+    { set: 'c2.waystone' },
+    { warp: { map: 'lowfield.yard', x: 15, y: 12, dir: 'up' } },
+  ],
+  'c2.waystone': [{ narrate: 'The Lowfield waystone. Old, carved, mossy on the north side. Nobody can read what it says. Brother Ebb says it says \u201cbe kind\u201d, but Brother Ebb says that about everything.' }],
+  'c2.waystone.known': [{ narrate: 'The waystone. The collector touched it as he passed, the way you\u2019d touch a doorframe in a house you grew up in.' }],
+  'c2.hedge': [{ narrate: 'The hedge at the bend. There is a Loin-shaped hole in it. There has been for years.' }],
+  'c2.loft': [{ narrate: 'Old Coyle\u2019s pigeon loft. A hundred birds muttering. Somewhere in there is a pigeon who thinks you\u2019re the slow one.' }],
+  'c2.coyle': [{ say: 'coyle', text: 'Hester\u2019s pigeon. Pip. Best bird I ever bred, and she knows it.', mood: 1 }, { say: 'coyle', text: 'Don\u2019t let her ride in the crate. She\u2019ll want to steer.' }],
+  'c2.jory': [{ say: 'jory', text: 'They\u2019re down there. I hear them.' }],
+  'c2.valley': [{ narrate: 'The valley road goes up toward Bramblecross, and the Family, and everything else. Not today.' }, { warp: { map: 'lowfield.lane', x: 13, y: 27, dir: 'up' } }],
+  'c2.hester.race': [
+    { say: 'hester', text: 'Race me to the bridge. Six times. Fifteen seconds each. All out.', mood: 0 },
+    { say: 'loin', text: 'You always win.' },
+    { say: 'hester', text: 'I know. That\u2019s why it\u2019s fun.', mood: 1 },
+    { choice: ['Race her (6 \u00d7 15 s all out)', 'Not now'], then: [
+      [{ fight: 'c2-hester', phase: 2 }],
+      [{ say: 'hester', text: 'SLOW. AND. SCARED.', mood: 1 }],
+    ] },
+  ],
+  'c2-hester.after': [
+    { if: ['c2-hester.won'], then: [
+      { narrate: 'Five to her. The sixth is yours, if you want it. You can feel her legs going.' },
+      { choice: ['Take it', 'Let her have it'], then: [
+        [{ set: 'c2.hester.beaten' }, { say: 'hester', text: 'That doesn\u2019t count. My chain slipped. It doesn\u2019t COUNT.', mood: 2 }, { narrate: 'She doesn\u2019t speak to you until supper. At supper she tells everyone her chain slipped.' }],
+        [{ set: 'c2.hester.let' }, { narrate: 'You ease off a length from the line. She wins the sixth.' }, { say: 'hester', text: 'You let me win.', mood: 2 }, { say: 'loin', text: 'I didn\u2019t.' }, { say: 'hester', text: 'You LET me WIN.', mood: 2 }, { narrate: 'She is furious. She is furious all the way home. She holds your hand the last bit of the way, and is furious about that too.' }],
+      ] },
+    ], else: [
+      { narrate: 'Six to her. Six out of six.' },
+      { say: 'hester', text: 'SIX. Six out of SIX. I\u2019m telling the whole valley.', mood: 1 },
+      { narrate: 'She tells the whole valley.' },
+    ] },
+    { narrate: 'Loin learns Hester\u2019s Race.' },
+    { fade: 'out' },
+    { set: 'night' },
+    { warp: { map: 'lowfield.yard', x: 17, y: 10, dir: 'right' } },
+    { fade: 'in' },
+    { narrate: 'That night Hester teaches Pip to carry a note from the farm to the bridge loft.' },
+    { say: 'hester', text: 'Pip. Coyle\u2019s. Go on.', mood: 0 },
+    { say: 'pip', text: '...', mood: 2 },
+    { narrate: 'The note says LOIN IS THE SLOW ONE. Pip goes like a thrown stone.' },
+    { narrate: 'Twenty minutes later she\u2019s back with Old Coyle\u2019s answer. It says I KNOW.' },
+    { say: 'hester', text: 'Take her on the lane tomorrow. She\u2019ll tell me if you go in the hedge.', mood: 1 },
+    { set: 'pip' },
+    { narrate: 'Pip rides with you now. She looks at you as if you\u2019re a map she\u2019s been given that she doesn\u2019t trust.' },
+    { fade: 'out' },
+    { unset: 'night' },
+    { warp: { map: 'lowfield.yard', x: 17, y: 10, dir: 'right' } },
+    { fade: 'in' },
+  ],
+  'c2.hester.after': [{ say: 'hester', text: 'Six out of six. Say it.', mood: 1 }],
+  'c2.hester.let.after': [{ say: 'hester', text: 'Don\u2019t you EVER do that again.', mood: 2 }, { say: 'hester', text: '...Thanks.', mood: 0 }],
+  'c2.pip': [{ say: 'pip', text: '...', mood: 0 }, { narrate: 'Pip looks at the lane, then at you, then at the lane. There\u2019s something down there she wants you to deal with.' }],
+  'c2.badger': [
+    { narrate: 'A badger is sitting in the middle of the lane, halfway down. It has been there since breakfast. It doesn\u2019t intend to move.' },
+    { say: 'pip', text: '...', mood: 0 },
+    { narrate: 'Badgers dig in. Fancy spinning won\u2019t shift one: just keep pushing, and keep Pip\u2019s guard up.' },
+    { choice: ['Send Pip in', 'Leave it for now'], then: [
+      [{ fight: 'c2-badger', phase: 1 }],
+      [{ narrate: 'The badger watches you go back up the lane. It has all day.' }],
+    ] },
+  ],
+  'c2-badger.after': [
+    { if: ['c2-badger.won'], then: [
+      { narrate: 'The badger gives up, all at once, and walks back into the hedge as if this was its idea.' },
+      { narrate: 'When you get back to the bike there\u2019s a field mouse in the crate. It has made a nest out of a bean sack. It refuses to leave.' },
+      { say: 'mouse', text: '...', mood: 2 },
+      { narrate: 'The field mouse rides with you now.' },
+    ], else: [
+      { narrate: 'Pip comes back with her feathers on end and says nothing, loudly. The badger hasn\u2019t moved.' },
+      { narrate: 'You can try again. The badger isn\u2019t going anywhere. That\u2019s the problem.' },
+    ] },
+  ],
+}

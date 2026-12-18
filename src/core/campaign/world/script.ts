@@ -24,6 +24,8 @@ export type Beat =
   | { readonly kind: 'chapter'; readonly chapter: number; readonly title: string }
   | { readonly kind: 'shake'; readonly seconds: number }
   | { readonly kind: 'fade'; readonly to: 'out' | 'in' }
+  | { readonly kind: 'fight'; readonly fight: string; readonly phase: 1 | 2 }
+  | { readonly kind: 'closeup'; readonly who: string | null; readonly mood: number }
   | { readonly kind: 'done' }
 
 export function start(script: Script, flags: Flags): Run {
@@ -67,6 +69,8 @@ function beatOf(step: Step): Beat {
   if ('chapter' in step) return { kind: 'chapter', chapter: step.chapter, title: step.title }
   if ('shake' in step) return { kind: 'shake', seconds: step.shake }
   if ('fade' in step) return { kind: 'fade', to: step.fade }
+  if ('fight' in step) return { kind: 'fight', fight: step.fight, phase: step.phase ?? 2 }
+  if ('closeup' in step) return { kind: 'closeup', who: step.closeup, mood: step.mood ?? 0 }
   return { kind: 'done' }
 }
 

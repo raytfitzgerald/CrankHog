@@ -1,0 +1,158 @@
+// Act I, Chapter 4: Midsummer. The family in the yard on the shortest night, the lights up the lane, the night in the
+// barn, the morning after, and the road out. Ray's story, r02.md. The night is not playable. This is the story's
+// shorter version, which keeps every death and every line and holds the camera on Loin's face throughout; the
+// full version's stills come once Ray has okayed the art. A warning comes first, and there's no skip.
+// Flag names and map ids are save keys: never rename one.
+
+import { type MapAdds } from './extend'
+import { type Script } from './types'
+
+const ALIVE = ['c4', '!c4.dawn']
+const NIGHT_RIDERS = ['c4.lights', '!c4.dawn']
+const AFTER = ['c4.dawn', '!c4.road']
+
+/** The whole night, held on Loin's face (the shorter version). */
+const NIGHT: Script = [
+    { closeup: 'loin', mood: 2 },
+    { narrate: 'Everyone in Lowfield knows what the tub is for. And the hooks in the barn roof, and the block, and the long knives on the rack by the door that come down once a year in autumn.' },
+    { narrate: 'He starts screaming before anyone has touched him. A rider hits him in the mouth with a glove full of something hard, and he stops.' },
+    { narrate: 'They tie him to the post in the middle of the barn, under the hooks, facing the door. They break two of his ribs so he won\u2019t pull at the rope.' },
+    { narrate: 'A rider stands behind him with a fist in the bristles at the back of his neck, holding his head up. They tell him he\u2019s going to watch.' },
+    { narrate: 'The leader pulls up a stool, sits down in front of him, and asks him where his mother keeps her papers.' },
+    { say: 'loin', text: 'I don\u2019t know. I don\u2019t know. I don\u2019t know what you mean.', mood: 2 },
+    { say: 'leader', text: 'That\u2019s a shame.', mood: 2 },
+    { narrate: 'He nods to someone behind him.' },
+    { narrate: 'Tusker. They take him first because he fights. Four of them drag him in, and he breaks one rider\u2019s arm on the way to the block, and laughs about it, bleeding.' },
+    { say: 'tusker', text: 'Look at me, son. Not at them. Look at me.', mood: 2 },
+    { narrate: 'Loin does.' },
+    { say: 'tusker', text: 'That bend at the bottom of the lane. You\u2019re the best of the three of them down it, did you know that? I never said. You\u2019re the best\u2026', mood: 0 },
+    { narrate: 'He means to finish the sentence. He doesn\u2019t.' },
+    { narrate: 'They hang him from the first hook. The sound the knife makes is a sound Loin has heard every autumn of his life, from the other side of the barn wall. He will never stop hearing it.' },
+    { narrate: 'Every hour after that the leader comes back to the stool and takes his gloves off, one finger at a time.' },
+    { say: 'leader', text: 'Where is the receipt?', mood: 0 },
+    { say: 'loin', text: 'I\u2019ll find it. I\u2019ll get it. Please. Fucking please. I don\u2019t know what it is. I swear on my dad. I swear on him.', mood: 2 },
+    { narrate: 'His father is hanging behind the leader\u2019s head. The leader listens to all of it, as if it\u2019s interesting, and nods. They bring someone else in.' },
+    { narrate: 'Marjoram. She walks in. She won\u2019t be dragged. She doesn\u2019t beg and she doesn\u2019t cry and she doesn\u2019t say a word to them.' },
+    { narrate: 'She looks at Loin the whole time, steady, the way she looked at him when he was small and had fallen off the bike and was deciding whether to cry.' },
+    { narrate: 'She never once looks at the crate on the back of the bike by the barn door.' },
+    { say: 'leader', text: 'Where is the receipt, Mrs Lowfield?', mood: 0 },
+    { narrate: 'She spits in the eye-slit of his mask. They put her in the tub.' },
+    { narrate: 'Hester gets out of the house through the scullery window and runs for the bridge, for Old Coyle, in her nightdress, barefoot, the way she ran in every race she ever lost.' },
+    { narrate: 'A rider goes out of the yard after her on his bike. Loin hears it go down the lane, and the bend at the bottom, and a short sound he will spend the rest of his life telling himself was the bike going into the hedge.' },
+    { narrate: 'Later he hears it come back up the lane, slowly, alone. The rider hangs something small on the last hook without a word.' },
+    { say: 'leader', text: 'That was untidy.', mood: 0 },
+    { narrate: 'Barnaby. They save him for the end because he\u2019s the strongest. They\u2019ve had him tied in the yard all night, listening.' },
+    { narrate: 'Near dawn he gets his hands free on the edge of the plough, and kills one of them with it, a rider who never gets up again, and fights the rest of them all the way down the yard and across the field to the river, roaring Loin\u2019s name.' },
+    { narrate: 'Four of them hold him under at the bend. It takes a long time. Loin can see it through the barn door, past his father, and the rider holding his head makes sure he does.' },
+    { narrate: 'The current takes Barnaby round the bend.' },
+    { say: 'leader', text: 'The river can have what\u2019s left.', mood: 0 },
+    { narrate: 'In the grey light the leader comes back into the barn one last time. He takes an iron from the forge, white at the tip, and presses it into Loin\u2019s shoulder, and holds it there while Loin screams himself hoarse.' },
+    { narrate: 'The Hogfather\u2019s mark. So that everyone who ever sees it will know who did this.' },
+    { narrate: 'Then he crouches in front of the post, and wipes Loin\u2019s face with his own handkerchief, and tells him he\u2019s going to live, because someone has to tell the valley what the Family does.' },
+    { say: 'leader', text: 'Tell them everything. Leave nothing out.', mood: 1 },
+    { say: 'leader', text: 'I\u2019ll know if you do.', mood: 1 },
+    { narrate: 'He puts his gloves back on, one finger at a time, and they ride away down the lane in no hurry at all, and the sun comes up on the farm.' },
+    { narrate: 'They never looked in the crate.' },
+    { closeup: null },
+    { fade: 'out' },
+    { unset: 'night' },
+    { set: 'c4.dawn' },
+    { warp: { map: 'lowfield.yard', x: 12, y: 9, dir: 'down' } },
+    { fade: 'in' },
+    { narrate: 'Old Coyle finds Loin in the morning.' },
+    { narrate: 'He\u2019s got himself off the post somehow, ribs and all, and he\u2019s taken them down off the hooks, one at a time, all of them, which takes him most of the morning. He\u2019s sitting in the yard with them under a sheet from the line.' },
+    { narrate: 'Coyle is sick in the hedge. Then he goes and gets a cart.' },
+    { narrate: 'Pip came back from the loft at first light and sat on the last hook in the barn, where Hester had been, and wouldn\u2019t come down. Then, when Loin went out to the yard, she wouldn\u2019t leave him.' },
+    { narrate: 'The village buries them in the top field. Four graves, one with nobody in it. Loin doesn\u2019t speak at the funeral. He doesn\u2019t speak to anyone for a week.' },
+  ]
+
+export const CHAPTER4_ADDS: Readonly<Record<string, MapAdds>> = {
+  'lowfield.house': {
+    things: [1, 2].map((y) => ({ x: 1, y, talk: [
+      { when: ['c3.packet', '!c4'], script: 'c4.warn' },
+      { when: ['c4'], script: 'c4.bed' },
+    ] })),
+    hide: { tusker: ['!c4'], marjoram: ['!c4'] },
+  },
+  'lowfield.yard': {
+    hide: { bracken: ['!c4'] },
+    npcs: [
+      { id: 'tusker.mid', who: 'tusker', x: 11, y: 8, dir: 'right', when: ALIVE, talk: [{ script: 'c4.tusker' }] },
+      { id: 'marjoram.mid', who: 'marjoram', x: 13, y: 7, dir: 'down', when: ALIVE, talk: [{ script: 'c4.marjoram' }] },
+      { id: 'barnaby.mid', who: 'barnaby', x: 14, y: 9, dir: 'left', when: ALIVE, talk: [{ script: 'c4.barnaby' }] },
+      { id: 'hester.mid', who: 'hester', x: 15, y: 9, dir: 'left', when: ALIVE, talk: [{ script: 'c4.hester' }] },
+      { id: 'leader', who: 'leader', x: 12, y: 11, dir: 'up', when: NIGHT_RIDERS, talk: [{ script: 'c4.nothing' }] },
+      ...[[10, 12], [14, 12], [11, 13], [13, 13], [15, 13]].map(([x, y], i) => ({ id: `rider.${i}`, who: 'rider', x: x ?? 0, y: y ?? 0, dir: 'up' as const, when: NIGHT_RIDERS, talk: [{ script: 'c4.nothing' }] })),
+      { id: 'coyle.after', who: 'coyle', x: 17, y: 11, dir: 'left', when: AFTER, talk: [{ script: 'c4.coyle' }] },
+      { id: 'pip.after', who: 'pip', x: 10, y: 6, dir: 'down', when: AFTER, talk: [{ script: 'c4.pip' }] },
+    ],
+    things: [
+      { x: 9, y: 6, talk: [{ when: AFTER, script: 'c4.bike' }, { when: ALIVE, script: 'c4.bike.night' }] },
+    ],
+  },
+  'lowfield.barn': {
+    things: [
+      ...[7, 8, 9, 10].map((x) => ({ x, y: 0, talk: [{ when: ['c4.lights'], script: 'c4.hooks' }] })),
+      { x: 8, y: 3, talk: [{ when: ['c4.lights'], script: 'c4.block' }] },
+      { x: 9, y: 3, talk: [{ when: ['c4.lights'], script: 'c4.block' }] },
+    ],
+  },
+  'lowfield.lane': {
+    npcs: [
+      ...[11, 13, 15, 17].map((x, i) => ({ id: `grave.${i}`, who: 'grave', x, y: 3, dir: 'down' as const, when: ['c4.dawn'], talk: [{ script: i === 3 ? 'c4.grave.empty' : `c4.grave.${i}` }] })),
+    ],
+  },
+}
+
+export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
+  'c4.warn': [
+    { narrate: 'Before Chapter 4. This chapter shows the killing of Loin\u2019s family: torture, and butchery the way a farm would see it. It is the longest scene in the game, and it is not playable.' },
+    { narrate: 'This is the shorter version. It keeps every death and every line, and holds the camera on Loin\u2019s face throughout. There\u2019s no skip.' },
+    { choice: ['Go on', 'Not yet'], then: [
+      [{ set: 'c4.short' }, { fade: 'out' }, { chapter: 4, title: 'Midsummer' }, { set: 'c4' }, { set: 'night' }, { warp: { map: 'lowfield.yard', x: 12, y: 9, dir: 'up' } }, { fade: 'in' },
+        { narrate: 'Midsummer night. The family sits up late in the yard, because it\u2019s the shortest night of the year and Tusker says it\u2019s bad luck to sleep through it.' },
+        { narrate: 'Hester has fallen asleep anyway, on Barnaby. Pip is at the bridge loft. Loin is happy.' },
+        { narrate: 'Stay out here with them as long as you want.' }],
+      [{ narrate: 'Whenever you\u2019re ready.' }],
+    ] },
+  ],
+  'c4.bed': [{ narrate: 'Not tonight. Nobody sleeps tonight.' }],
+  'c4.bike.night': [{ narrate: 'Your bike, leaning on the barn door. The crate\u2019s on the back, strapped down, with the mouse asleep in it on top of something flat.' }],
+  'c4.tusker': [
+    { say: 'tusker', text: 'Shortest night of the year. Bad luck to sleep through it. Ask anyone.', mood: 1 },
+    { say: 'tusker', text: 'Your mother slept through one in \u201909 and that was the year of the flood. I\u2019m not saying. I\u2019m just saying.', mood: 0 },
+    { say: 'marjoram', text: 'Tusker.' },
+    { choice: ['Stay up a bit longer', 'Sit down with them'], then: [
+      [{ say: 'tusker', text: 'That\u2019s my boy.', mood: 1 }],
+      [{ narrate: 'You sit down in the grass with your back against his chair. He puts his hand on your head and leaves it there.' }, { narrate: 'Then the lights come up the lane.' }, { set: 'c4.lights' }, { warp: { map: 'lowfield.yard', x: 12, y: 9, dir: 'down' } }, { narrate: 'Twelve riders, in black, in the Hogfather\u2019s iron masks. No colours, no banners, no hurry.' }, { narrate: 'Their leader gets off his bike in the yard and takes his gloves off one finger at a time.' }, { say: 'leader', text: 'The Family has come to collect.', mood: 0 }, { say: 'tusker', text: 'The fuck you have. That debt\u2019s paid. Get off my yard.', mood: 2 }, { say: 'leader', text: 'It is. Paid in full. I\u2019m not here for the debt.', mood: 0 }, { say: 'leader', text: 'I\u2019m here for the receipt.', mood: 2 }, { narrate: 'Nobody in the family says anything. Marjoram doesn\u2019t look at the bike leaning on the barn door.' }, { narrate: 'They put the fire under the scalding tub first.' }, { narrate: 'That\u2019s how Loin knows.' }, ...NIGHT],
+    ] },
+  ],
+  'c4.marjoram': [{ say: 'marjoram', text: 'Go and put a jumper on. No, a proper one. Midsummer\u2019s still a night.', mood: 1 }],
+  'c4.barnaby': [{ narrate: 'Barnaby doesn\u2019t move. Hester is asleep on his arm and he\u2019d rather lose it.' }, { say: 'barnaby', text: 'Halden\u2019s in the spring.', mood: 1 }, { say: 'barnaby', text: 'You\u2019ll come and watch.' }],
+  'c4.hester': [{ narrate: 'Hester is asleep, with her mouth open, on Barnaby. She\u2019s muttering. It sounds like \u201csix out of six\u201d.' }],
+  'c4.nothing': [{ narrate: 'Iron. No eyes behind it you can see.' }],
+  'c4.hooks': [{ narrate: 'The hooks.' }],
+  'c4.block': [{ narrate: 'The block.' }],
+  'c4.coyle': [{ say: 'coyle', text: '...', mood: 2 }, { narrate: 'Coyle comes every day. He doesn\u2019t say anything either. He brings bread, and leaves it, and takes yesterday\u2019s away untouched.' }],
+  'c4.pip': [{ say: 'pip', text: '...', mood: 0 }, { narrate: 'Pip won\u2019t leave you. She sits where she can see you, and when you move, she moves.' }],
+  'c4.grave.0': [{ narrate: 'TUSKER. Somebody has scratched HALDEN CLASSIC under it, and then, under that, ROBBED.' }],
+  'c4.grave.1': [{ narrate: 'MARJORAM.' }, { narrate: 'Nothing else would be right. She\u2019d have said so.' }],
+  'c4.grave.2': [{ narrate: 'HESTER. There\u2019s a pigeon feather on it. There\u2019s a pigeon feather on it every morning.' }],
+  'c4.grave.empty': [{ narrate: 'BARNABY. There\u2019s nobody in this one. The river kept him.' }],
+  'c4.bike': [
+    { narrate: 'On the eighth day you wheel the bike out of the barn. Crate and all.' },
+    { choice: ['Ride the road out (as long as you want)', 'Not yet'], then: [
+      [{ narrate: 'Up the lane, past the bend. Over the bridge, past the waystone, and up the valley road toward the Family. Pip goes with you.' }, { ride: 'c4.road' }],
+      [{ narrate: 'Not yet. Tomorrow. It\u2019s been tomorrow for a week.' }],
+    ] },
+  ],
+  'c4.road.done': [
+    { narrate: 'Old Coyle stands at the bridge and watches him go. He is the last person in Lowfield to see him for two years.' },
+    { narrate: 'Loin learns Barn Door.' },
+    { fade: 'out' },
+    { narrate: 'End of Act I.' },
+    { set: 'act1.done' },
+    { warp: { map: 'lowfield.lane', x: 13, y: 28, dir: 'down' } },
+    { fade: 'in' },
+  ],
+}
