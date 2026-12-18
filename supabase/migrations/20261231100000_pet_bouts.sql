@@ -1,5 +1,6 @@
--- Pet battles, step 3 (pet-battles branch; not applied to the hosted project
--- until pet battles ship): head-to-head bouts with a friend, off the bike, turn
+-- Pet battles, step 3 (pet-battles branch; applied to the hosted project on
+-- 18 Dec 2026 so Ray and Jackson can try bouts on pet-battles builds; nothing
+-- on main calls it, and it touches no table of main's): head-to-head bouts with a friend, off the bike, turn
 -- by turn. The database never plays a bout. It keeps who's fighting whom with
 -- which pets (ids and levels, never stats: every phone works those out from its
 -- own list, src/core/battles/pets.ts), each side's turn for each round hidden
