@@ -4,7 +4,7 @@ import title from './title.jpg'
 
 /**
  * PokéHog: the title screen of the Hogfather's Debt campaign (Ray's own art), up while the game is built on the
- * `pet-battles` branch (Ray, December 2026). Press start opens a window saying the campaign is coming soon, with Sir Loin's line. Not in the
+ * `pet-battles` branch (Ray, December 2026). Press start opens a window saying the campaign is coming soon. Sir Loin's line sits under the picture. Not in the
  * iPhone app (the nav and the route leave it out).
  */
 export function PokeHogPage() {
@@ -29,6 +29,7 @@ export function PokeHogPage() {
           Press start
         </button>
       </div>
+      <p className="max-w-2xl text-center font-display text-lg italic text-board/80 sm:text-xl">“I would have lived in peace. But my enemies brought me war.”</p>
       <Dialog
         open={open}
         onOpenChange={setOpen}
@@ -41,9 +42,6 @@ export function PokeHogPage() {
         <div className="flex flex-col items-center gap-5 py-4 text-center">
           <div className="eyebrow text-accent">Hogfather's Debt</div>
           <div className="font-display text-4xl font-bold uppercase sm:text-5xl">Coming soon</div>
-          <blockquote className="max-w-sm border-l-2 border-accent pl-4 text-left font-display text-lg italic text-ink-dim">
-            I would have lived in peace. But my enemies brought me war.
-          </blockquote>
           <p className="max-w-sm text-sm text-ink-dim">Sir Loin's story is being built now, ridden on your bike chapter by chapter. It lands here when it's ready.</p>
           <button type="button" onClick={() => setOpen(false)} className="rounded-lg bg-accent px-5 py-2 font-semibold text-on-accent">
             Back to the title
