@@ -6,7 +6,7 @@
 import type { SpriteDir } from './cast'
 import { S } from './grid'
 
-export const PROPS = new Set(['badger', 'grave', 'cheese', 'chair', 'lantern', 'bunting', 'startline', 'sheet', 'tubtipped', 'haybike', 'soot.roof'])
+export const PROPS = new Set(['badger', 'grave', 'cheese', 'chair', 'lantern', 'bunting', 'startline', 'sheet', 'tubtipped', 'haybike', 'soot.roof', 'book'])
 
 const NIGHT = '#111d36'
 
@@ -117,9 +117,16 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       for (let j = 13; j < 29; j += 2) { r(10 + ((j / 2) % 2) * 2, j, 2, 2, '#f4efe4'); r(12 - ((j / 2) % 2) * 2, j, 2, 2, '#111d36') }
       break
     case 'sheet':
-      // the sheet from the line, over what's under it, on the grass
-      r(1, 18, 22, 9, '#e8e2d2'); r(1, 18, 22, 2, '#f4efe4'); r(2, 26, 20, 1, '#c8c0b0')
-      r(5, 20, 4, 3, '#d8d0c0'); r(12, 21, 5, 2, '#d8d0c0')
+      // the sheet, washed and hung back on the line between its two posts
+      r(1, 6, 2, 22, '#5a3a20'); r(21, 6, 2, 22, '#5a3a20')
+      r(2, 7, 20, 1, '#8a8a92')
+      r(4, 8, 16, 12, '#e8e2d2'); r(4, 8, 16, 2, '#f4efe4'); r(5, 19, 14, 1, '#c8c0b0')
+      r(9, 8, 1, 2, '#9a7048'); r(15, 8, 1, 2, '#9a7048')
+      break
+    case 'book':
+      // Tusker's book, face down on the arm of his chair, keeping the page
+      r(6, 22, 12, 3, '#7a2a2a'); r(6, 22, 12, 1, '#9a4a3a'); r(11, 21, 2, 4, '#5a1a1a')
+      r(7, 25, 10, 1, '#e8e2d2')
       break
     case 'tubtipped':
       // the scalding tub on its side, the board thrown off

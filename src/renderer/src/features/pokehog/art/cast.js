@@ -84,6 +84,10 @@ const NPCS=[
  ['ned','Ned Barrow','Bramblecross','Sells apples and pears from a cart. Gives Loin one every market day and tells him not to tell Barnaby.','"Go on. Quick, before he looks."',{hide:'#e0a890',sh:'#bc846e',dk:'#94644e',snout:'#ecbca6',shirt:'#5a7a3a',shirt2:'#3e5a26',pants:'#5a4a3a',tusk:2,hat:'cap',hatC:'#5a7a3a',apron:true,item:'apple',heavy:true}],
 ];
 for(const [id,name,place,role,line,o] of NPCS){C[id]=Object.assign({name,role:`${place}. ${role}`},o);MOODS[id]=[line]}
+// Tibb, Tam's twin: the same piglet in the other shirt, so the two of them can be drawn together
+C.tibb=Object.assign({},C.tam,{name:'Tibb',shirt:'#d8a04a',shirt2:'#b07e30'});MOODS.tibb=MOODS.tam
+// the collector after the gate, bareheaded: he left with his hat in his hand
+C['collector.bare']=Object.assign({},C.collector,{hat:null});MOODS['collector.bare']=MOODS.collector
 /* Loin through the story: bigger and more jacked every act (Ray, 17 Dec) */
 const L0=C.loin;
 const STAGES=[
