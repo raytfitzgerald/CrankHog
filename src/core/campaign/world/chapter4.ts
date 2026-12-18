@@ -137,11 +137,12 @@ export const CHAPTER4_ADDS: Readonly<Record<string, MapAdds>> = {
       ...[2, 3].map((x) => ({ x, y: 8, talk: [{ when: ['c4.dawn'], script: 'c4.barn.sacks' }] })),
       ...[10, 11].map((x) => ({ x, y: 10, talk: [{ when: ['c4.lights'], script: 'c4.barn.rack' }] })),
       { x: 4, y: 1, talk: [{ when: ['c4.dawn'], script: 'c4.barn.ladder' }] },
+      { x: 9, y: 5, talk: [{ when: ['c4.dawn'], script: 'c4.barn.post' }] },
     ],
   },
   'lowfield.lane': {
     npcs: [
-      ...[11, 13, 15, 17].map((x, i) => ({ id: `grave.${i}`, who: 'grave', x, y: 3, dir: 'down' as const, when: ['c4.dawn'], talk: [{ script: i === 3 ? 'c4.grave.empty' : `c4.grave.${i}` }] })),
+      ...[11, 13, 15, 17].map((x, i) => ({ id: `grave.${i}`, who: i === 3 ? 'grave.empty' : 'grave', x, y: 3, dir: 'down' as const, when: ['c4.dawn'], talk: [{ script: i === 3 ? 'c4.grave.empty' : `c4.grave.${i}` }] })),
     ],
   },
 }
@@ -166,7 +167,7 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
     // the cursor starts on Not yet, so a key held from the line before never walks into the night
     { choice: ['Go on', 'Not yet'], start: 1, cancel: 1, then: [
       [{ set: 'c4.short' }, { fade: 'out' }, { chapter: 4, title: 'Midsummer' }, { set: 'c4' }, { unset: 'dusk' }, { set: 'night' }, { warp: { map: 'lowfield.yard', x: 12, y: 9, dir: 'up' } }, { fade: 'in' },
-        { narrate: 'Midsummer night. The family sits up late in the yard, because it\u2019s the shortest night of the year and Tusker says it\u2019s bad luck to sleep through it.' },
+        { narrate: 'Midsummer night, a few weeks after the Fair. The family sits up late in the yard, because it\u2019s the shortest night of the year and Tusker says it\u2019s bad luck to sleep through it.' },
         { narrate: 'Hester has fallen asleep anyway, on Barnaby. Pip is at the bridge loft. Loin is happy.' },
         { narrate: 'Stay out here with them as long as you want. When you\u2019re ready, sit down by Tusker.' }],
       [{ narrate: 'Whenever you\u2019re ready.' }],
@@ -179,13 +180,13 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
   'c4.window.night': [{ narrate: 'Out of the window: the lantern in the yard, and the four of them round it. The lane beyond, dark.' }],
   'c4.bed': [{ narrate: 'Not tonight. Nobody sleeps tonight.' }],
   'c4.bed.after': [{ narrate: 'You haven\u2019t slept in it. You sleep in the yard, where Coyle can find you.' }],
-  'c4.stove': [{ narrate: 'Cold. Nobody has lit it since. The porridge pan is still on it.' }],
+  'c4.stove': [{ narrate: 'Cold. Nobody has lit it since. Supper\u2019s pot is still on it, scraped clean. Hester scraped it.' }],
   'c4.dresser': [{ narrate: 'Twenty years of Tusker\u2019s race numbers on the back of the cupboard door. You leave them.' }],
   'c4.hesterbed': [{ narrate: 'Hospital corners. The pigeon feather is still on the pillow.' }],
   'c4.barnabybed': [{ narrate: 'Barnaby\u2019s bed, made. The training diary is under the pillow. You don\u2019t read it. You will, one day.' }],
   'c4.chair': [{ narrate: 'His book, face down, keeping the page. Nobody will turn it now.' }],
   'c4.table': [{ narrate: 'The table, scrubbed white. The end Tusker sat at.' }],
-  'c4.boots': [{ narrate: 'Five pairs of boots by the door.' }],
+  'c4.boots': [{ narrate: 'Your boots by the door, and the space beside them where the others stood.' }],
   'c4.window': [{ narrate: 'Out of the window: the yard, and the barn, and the beans going uphill in rows, unpicked.' }],
   'c4.tub': [{ narrate: 'The tub is on its side where somebody kicked it over. Coyle, probably. Nobody has righted it.' }],
   'c4.sheet': [{ narrate: 'The sheet from the line, washed, and hung back on the line. Coyle did that too.' }],
@@ -193,6 +194,7 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
   'c4.barn.bench': [{ narrate: 'Barnaby\u2019s bench. THINGS LOIN HAS BROKEN. Two pages. Bracken growls if you touch it, so you don\u2019t.' }],
   'c4.barn.sacks': [{ narrate: 'Bracken\u2019s bed. She hasn\u2019t slept in it. She sleeps at the door.' }],
   'c4.barn.rack': [{ narrate: 'The rack by the door. Two of the long knives aren\u2019t on it.' }],
+  'c4.barn.post': [{ narrate: 'The post in the middle of the barn. The rope\u2019s gone. Somebody has cut it away and scrubbed the floor round the post, and you know who.' }],
   'c4.barn.ladder': [{ narrate: 'The loft ladder. Hester\u2019s pigeons are quiet up there. Pip won\u2019t go up.' }],
   'c4.gate': [{ say: 'tusker', text: 'Where are you off to? Shortest night of the year. Nobody leaves the yard.', mood: 1 }, { warp: { map: 'lowfield.yard', x: 15, y: 13, dir: 'up' } }],
   'c4.marjoram.2': [{ say: 'marjoram', text: 'You were a terrible baby. Loud. Loudest in the house, and that\u2019s saying something in this house.', mood: 1 }, { say: 'marjoram', text: 'Still are.', mood: 1 }, { unset: 'c4.m.1' }],
@@ -218,7 +220,7 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
   'c4.tusker.choice': [
     { choice: ['Stay up a bit longer', 'Sit down with them'], cancel: 0, then: [
       [{ say: 'tusker', text: 'That\u2019s my boy.', mood: 1 }],
-      [{ narrate: 'You sit down in the grass with your back against his chair. He puts his hand on your head and leaves it there.' }, { narrate: 'Then the lights come up the lane.' }, { say: 'tusker', text: 'Marjoram. Take Hester in.', mood: 0 }, { narrate: 'Marjoram carries Hester into the house, still asleep, bolts the door behind her, and comes back out to stand by Tusker.' }, { set: 'c4.lights' }, { warp: { map: 'lowfield.yard', x: 12, y: 9, dir: 'down' } }, { camera: 'leader' }, { narrate: 'Twelve riders, in black, in the Hogfather\u2019s iron masks. No colours, no banners, no hurry.' }, { narrate: 'Their leader gets off his bike in the yard and takes his gloves off one finger at a time.' }, { say: 'leader', text: 'The Family has come to collect.', mood: 0 }, { say: 'tusker', text: 'The fuck you have. That debt\u2019s paid. Get off my yard.', mood: 2 }, { say: 'leader', text: 'It is. Paid in full. I\u2019m not here for the debt.', mood: 0 }, { say: 'leader', text: 'I\u2019m here for the receipt.', mood: 2 }, { narrate: 'Nobody in the family says anything. Marjoram doesn\u2019t look at the bike leaning against the barn.' }, { narrate: 'They put the fire under the scalding tub first.' }, { narrate: 'That\u2019s how Loin knows.' }, { camera: null }, ...NIGHT],
+      [{ narrate: 'You sit down in the grass with your back against his chair. He puts his hand on your head and leaves it there.' }, { narrate: 'Then the lights come up the lane.' }, { say: 'tusker', text: 'Marjoram. Take Hester in.', mood: 0 }, { narrate: 'Marjoram carries Hester into the house, still asleep, bolts the door behind her, and comes back out to stand by Tusker.' }, { set: 'c4.lights' }, { warp: { map: 'lowfield.yard', x: 12, y: 8, dir: 'down' } }, { camera: 'leader' }, { narrate: 'Twelve riders, in black, in the Hogfather\u2019s iron masks. No colours, no banners, no hurry.' }, { narrate: 'Their leader gets off his bike in the yard and takes his gloves off one finger at a time.' }, { say: 'leader', text: 'The Family has come to collect.', mood: 0 }, { say: 'tusker', text: 'The fuck you have. That debt\u2019s paid. Get off my yard.', mood: 2 }, { say: 'leader', text: 'It is. Paid in full. I\u2019m not here for the debt.', mood: 0 }, { say: 'leader', text: 'I\u2019m here for the receipt.', mood: 2 }, { narrate: 'Nobody in the family says anything. Marjoram doesn\u2019t look at the bike leaning against the barn.' }, { narrate: 'They put the fire under the scalding tub first.' }, { narrate: 'That\u2019s how Loin knows.' }, { camera: null }, ...NIGHT],
     ] },
   ],
   'c4.marjoram': [{ say: 'marjoram', text: 'Go and put a jumper on. No, a proper one. It\u2019s on your bed. Midsummer\u2019s still a night.', mood: 1 }, { set: 'c4.m.1' }, { set: 'c4.jumper.told' }],

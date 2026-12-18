@@ -35,7 +35,7 @@ export function objective(flags: Flags, map?: string): string | null {
     if (loop) return 'Bed, when you like. Barnaby\u2019s going round the loop.'
     return 'That\u2019s the day. Bed.'
   }
-  if (has('c1.haul')) return 'Barnaby\u2019s on the road west of the bridge. Sell the beans and go home.'
+  if (has('c1.haul')) return map === 'bramblecross.bridge' ? 'Ned\u2019s cart is past the stalls, east. Then back to Barnaby, and home.' : 'Barnaby\u2019s on the road west of the bridge. Sell the beans and go home.'
   if (has('c1.told')) return 'The market haul. Barnaby\u2019s by the barn, with the bike.'
   if (has('c1.awake')) return 'Marjoram wants you. She\u2019s at the stove.'
   return null
@@ -114,15 +114,17 @@ export function actOneSummary(flags: Flags): { minutes: number; lines: string[];
   if (has('c1.gristle.touched')) lines.push('Gristle: you held out a hand. He let you.')
   if (has('c1.pear.shared')) lines.push('Ned\u2019s pear: the bigger half saved for Barnaby.')
   else if (has('c1.pear.eaten')) lines.push('Ned\u2019s pear: eaten. Barnaby knew.')
-  lines.push(has('c1.beans') ? (has('c1.beans.fast') ? 'The far rows: six runs, and Tusker counted.' : 'The far rows: six runs, two of them walks.') : 'The far rows: not picked.')
-  lines.push(has('c1.loop') ? (has('c1.loop.easy') ? 'The evening loop: easy, with Barnaby.' : 'The evening loop: racing the hedge.') : 'The evening loop: not ridden.')
+  lines.push(has('c1.beans') ? (has('c1.beans.fast') ? 'The far rows: six runs, and Tusker counted.' : has('c1.beans.over') ? 'The far rows: the crate nearly off, four times.' : 'The far rows: six runs, two of them walks.') : 'The far rows: not picked.')
+  lines.push(has('c1.loop') ? (has('c1.loop.easy') ? 'The evening loop: easy, with Barnaby.' : has('c1.loop.under') ? 'The evening loop: a walk, not a loop.' : 'The evening loop: racing the hedge.') : 'The evening loop: not ridden.')
   lines.push(has('c2.lane.steady') ? 'The lane: into the hedge, smoothly.' : 'The lane: into the hedge.')
-  lines.push(has('c2.road') ? (has('c2.road.unseen') ? 'The collector: followed, never seen.' : 'The collector: followed, and seen.') : 'The collector: let go.')
+  lines.push(has('c2.road') ? (has('c2.road.unseen') ? 'The collector: followed, never seen.' : has('c2.road.under') ? 'The collector: followed, and lost.' : 'The collector: followed, and seen.') : 'The collector: let go.')
   if (has('c2.hester.let')) lines.push('Hester\u2019s sixth: given to her.')
   else if (has('c2.hester.beaten')) lines.push('Hester\u2019s sixth: taken. Her chain slipped.')
   else lines.push('Hester\u2019s race: six out of six, to her.')
   if (has('c2-badger.won')) lines.push('The badger: Pip learned what it\u2019s for. The field mouse moved in.')
-  lines.push(has('c3.coyle') ? (has('c3.coyle.steady') ? 'Coyle\u2019s tricycle: never once ahead of him.' : 'Coyle\u2019s tricycle: ahead of him on the flat. Twice.') : 'Coyle\u2019s tricycle: not ridden.')
+  lines.push(!has('c3.coyle') ? 'Coyle\u2019s tricycle: not ridden.'
+    : has('c3.coyle.steady') ? (has('c3.coyle.ahead') ? 'Coyle\u2019s tricycle: ahead once. He let it go.' : 'Coyle\u2019s tricycle: never once ahead of him.')
+      : has('c3.coyle.over') ? 'Coyle\u2019s tricycle: ahead of him on the flat. Twice.' : 'Coyle\u2019s tricycle: behind him on the flat. Twice.')
   lines.push(has('c3-fair.p1.won') ? 'The sheepdog trial: Bracken rolled over.' : 'The sheepdog trial: Bracken sat on your pets.')
   lines.push(has('c3.with.hester') ? 'The long hill: over the top with Hester.' : has('c3.attack') ? 'The long hill: after Hester. She went again.' : 'The long hill: you let Hester go.')
   lines.push(has('c3-fair.close') ? 'The last kilometre: a length behind Barnaby.' : has('c3-fair.dropped') ? 'The last kilometre: head on the bars.' : 'The last kilometre: a few lengths behind Barnaby.')

@@ -38,8 +38,8 @@ export const FARMHOUSE: GameMap = {
   npcs: [
     // in the kitchen until the evening, when he takes his chair out to the beans (tusker.beans)
     { id: 'tusker', who: 'tusker', x: 10, y: 4, dir: 'left', when: ['!c1.slice'], talk: [{ when: ['!c1.tusker'], script: 'c1.tusker' }, { when: ['c1.haul'], script: 'c1.tusker.after' }, { script: 'c1.tusker.again' }] },
-    { id: 'marjoram', who: 'marjoram', x: 11, y: 2, dir: 'up', talk: [{ when: ['!c1.told'], script: 'c1.marjoram' }, { when: ['!c1.haul'], script: 'c1.marjoram.go' }, { when: ['c1.slice', '!c2'], script: 'c1.marjoram.evening' }, { script: 'c1.marjoram.after' }] },
-    { id: 'barnaby', who: 'barnaby', x: 16, y: 4, dir: 'left', when: ['!c1.told'], talk: [{ script: 'c1.barnaby.reading' }] },
+    { id: 'marjoram', who: 'marjoram', x: 11, y: 2, dir: 'up', talk: [{ when: ['!c1.told'], script: 'c1.marjoram' }, { when: ['!c1.haul'], script: 'c1.marjoram.go' }, { when: ['c1.slice', '!c2', 'c1.m.eve'], script: 'c1.marjoram.evening2' }, { when: ['c1.slice', '!c2'], script: 'c1.marjoram.evening' }, { script: 'c1.marjoram.after' }] },
+    { id: 'barnaby', who: 'barnaby', x: 16, y: 4, dir: 'left', when: ['!c1.told'], talk: [{ when: ['c1.barnaby.1'], script: 'c1.barnaby.reading2' }, { script: 'c1.barnaby.reading' }] },
   ],
   things: [
     { x: 1, y: 1, talk: [{ script: 'c1.bed' }] },
@@ -125,6 +125,8 @@ export const FARMYARD: GameMap = {
   triggers: [
     { x: 15, y: 14, script: 'c1.gate', when: ['!c1.haul'] },
     { x: 15, y: 17, script: 'c1.lane.end' },
+    // the bottom field's far edge: it answers, and steps you back
+    ...Array.from({ length: 24 }, (_, i) => i + 4).filter((x) => x !== 15).map((x) => ({ x, y: 17, script: 'c1.field.edge' })),
   ],
 }
 
@@ -154,7 +156,10 @@ export const BARN: GameMap = {
     { x: 8, y: 10, to: { map: 'lowfield.yard', x: 5, y: 6, dir: 'down' } },
     { x: 9, y: 10, to: { map: 'lowfield.yard', x: 6, y: 6, dir: 'down' } },
   ],
-  npcs: [],
+  // the post holding up the middle of the roof, under the hooks, facing the door
+  decor: [{ who: 'post', x: 9, y: 5, block: true }],
+  // after the evening loop, at his bench, as he said
+  npcs: [{ id: 'barnaby.loop', who: 'barnaby', x: 15, y: 2, dir: 'up', when: ['c1.loop', '!c2'], talk: [{ script: 'c1.barnaby.bench' }] }],
   things: [
     ...[[1, 1], [2, 1], [3, 1], [1, 2], [2, 2], [3, 2], [1, 3], [2, 3], [3, 3], [1, 4], [2, 4]].map(([x, y]) => ({ x: x ?? 0, y: y ?? 0, talk: [{ when: ['c4.dawn'], script: 'c4.barn.hay' }, { script: 'c1.barn.hay' }] })),
     { x: 4, y: 1, talk: [{ script: 'c1.barn.ladder' }] },
@@ -162,9 +167,10 @@ export const BARN: GameMap = {
     { x: 8, y: 3, talk: [{ script: 'c1.barn.block' }] },
     { x: 9, y: 3, talk: [{ script: 'c1.barn.block' }] },
     ...[14, 15, 16].map((x) => ({ x, y: 1, talk: [{ script: 'c1.barn.bench' }] })),
-    ...[[13, 7], [14, 7], [15, 7], [15, 6]].map(([x, y]) => ({ x: x ?? 0, y: y ?? 0, talk: [{ when: ['!c1.haul'], script: 'c1.barn.crates' }, { script: 'c1.barn.crates.after' }] })),
+    ...[[13, 7], [14, 7], [15, 7], [15, 6]].map(([x, y]) => ({ x: x ?? 0, y: y ?? 0, talk: [{ when: ['!c1.haul'], script: 'c1.barn.crates' }, { when: ['c4.dawn'], script: 'c4.barn.crates' }, { when: ['c2'], script: 'c2.barn.crates' }, { when: ['c1.beans'], script: 'c1.barn.crates.full' }, { script: 'c1.barn.crates.after' }] })),
     { x: 2, y: 8, talk: [{ script: 'c1.barn.sacks' }] },
     { x: 3, y: 8, talk: [{ script: 'c1.barn.sacks' }] },
+    { x: 9, y: 5, talk: [{ script: 'c1.barn.post' }] },
     { x: 10, y: 10, talk: [{ script: 'c1.barn.rack' }] },
     { x: 11, y: 10, talk: [{ script: 'c1.barn.rack' }] },
   ],
@@ -207,7 +213,7 @@ export const BRIDGE: GameMap = {
     { id: 'barnaby.bridge', who: 'barnaby', x: 6, y: 5, dir: 'right', when: ['c1.haul', '!c1.home'], talk: [{ when: ['c1.bridge.asked'], script: 'c1.barnaby.bridge.again' }, { script: 'c1.barnaby.bridge' }] },
     // Ned Barrow and his cart of pears, past the stalls
     { id: 'ned', who: 'ned', x: 21, y: 9, dir: 'left', when: ['c1.haul', '!c1.home'], talk: [{ when: ['!c1.pear.shared', '!c1.pear.eaten'], script: 'c1.ned' }, { script: 'c1.ned.after' }] },
-    { id: 'ama', who: 'ama', x: 21, y: 4, dir: 'down', when: ['c1.haul', '!c1.home'], talk: [{ script: 'c1.ama' }] },
+    { id: 'ama', who: 'ama', x: 21, y: 4, dir: 'down', when: ['c1.haul', '!c1.home'], talk: [{ when: ['c1.ama.1'], script: 'c1.ama.again' }, { script: 'c1.ama' }] },
   ],
   // walking west off the bridge is the road home: the rest of the day plays out
   triggers: [
@@ -244,6 +250,12 @@ export const CHAPTER1_SCRIPTS: Readonly<Record<string, Script>> = {
     { narrate: 'Loin learns Last One In: 15 seconds, all out, the way you get down the stairs when four people are shouting.' },
   ],
   'c1.bed': [{ narrate: 'Still warm. You could get back in. Four people would kill you.' }],
+  'c1.bed.sleep': [
+    { narrate: 'Your bed. The day\u2019s done with you, if you\u2019re done with it.' },
+    { if: ['!c1.beans'], then: [{ narrate: 'Tusker\u2019s still out at the far rows, waiting for someone to carry the beans.' }] },
+    { if: ['!c1.loop'], then: [{ narrate: 'Barnaby\u2019s going round the loop before dark.' }] },
+    { choice: ['Sleep', 'Not yet'], start: 1, cancel: 1, then: [[{ run: 'c2.open' }], [{ narrate: 'Not yet.' }]] },
+  ],
   'c1.hesterbed': [{ narrate: 'Hester\u2019s bed. Made with hospital corners, to make a point. There\u2019s a pigeon feather on the pillow.' }],
   'c1.stove': [{ narrate: 'Porridge. Marjoram is guarding it.' }],
   'c1.stove.evening': [{ narrate: 'Supper\u2019s pot, scraped clean. Hester scraped it. Hester always scrapes it.' }],
@@ -260,13 +272,15 @@ export const CHAPTER1_SCRIPTS: Readonly<Record<string, Script>> = {
   'c1.marjoram.evening': [
     { say: 'marjoram', text: 'Wash your hands. Your father\u2019s out at the beans in his chair, telling them about the bridge.', mood: 0 },
     { say: 'marjoram', text: 'Then bed. Big week.' },
+    { set: 'c1.m.eve' },
   ],
+  'c1.marjoram.evening2': [{ say: 'marjoram', text: 'Hands. I can see them from here.', mood: 1 }, { unset: 'c1.m.eve' }],
   'c1.marjoram.after': [{ say: 'marjoram', text: 'Wash your hands. Your father wants to hear about the bridge. Then he wants to tell you about it.', mood: 0 }],
   'c1.tusker': [
-    { say: 'tusker', text: 'Son. Sit. Did I ever tell you about the Halden Classic?' },
+    { say: 'tusker', text: 'Son. Stand there. Did I ever tell you about the Halden Classic?' },
     { choice: ['Every day.', 'No?'], then: [
       [{ say: 'tusker', text: 'Then you know it was robbed from me.', mood: 2 }],
-      [{ say: 'tusker', text: 'Liar. Sit down anyway.', mood: 1 }],
+      [{ say: 'tusker', text: 'Liar. Stand there anyway.', mood: 1 }],
     ] },
     { say: 'tusker', text: 'Last year I rode it. Twenty kilometres out, I\u2019m on the front, legs like pistons.' },
     { say: 'tusker', text: 'And if the fucking road hadn\u2019t been wet on the descent I\u2019d have dropped the lot of them.', mood: 2 },
@@ -276,7 +290,8 @@ export const CHAPTER1_SCRIPTS: Readonly<Record<string, Script>> = {
   ],
   'c1.tusker.again': [{ say: 'tusker', text: 'Go on, go. Your brother doesn\u2019t wait, and I\u2019m not explaining the descent twice.' }],
   'c1.tusker.after': [{ say: 'tusker', text: 'Brannock? On the bridge? Ha. In my day we\u2019d have had that chain off him and round his neck.', mood: 2 }, { say: 'marjoram', text: 'Tusker.' }, { say: 'tusker', text: 'In a nice way.', mood: 1 }],
-  'c1.barnaby.reading': [{ say: 'barnaby', text: '...' }, { say: 'barnaby', text: 'Bike\u2019s by the barn. Mum\u2019s got something to say to you first.' }],
+  'c1.barnaby.reading': [{ say: 'barnaby', text: '...' }, { say: 'barnaby', text: 'Bike\u2019s by the barn. Mum\u2019s got something to say to you first.' }, { set: 'c1.barnaby.1' }],
+  'c1.barnaby.reading2': [{ say: 'barnaby', text: 'Mum. Stove. Go.' }, { narrate: 'He turns a page he hasn\u2019t read.' }],
   'c1.barnaby.ready': [
     { say: 'barnaby', text: 'Ready?' },
     { set: 'c1.haul.asked' },
@@ -303,10 +318,15 @@ export const CHAPTER1_SCRIPTS: Readonly<Record<string, Script>> = {
   'c1.barn.ladder': [{ narrate: 'The ladder to the loft. Hester\u2019s pigeons mutter up there. She knows every one of them by name, and which ones are liars.' }],
   'c1.barn.hooks': [{ narrate: 'The hooks hang from the beam, clean and oiled. They come down once a year.' }],
   'c1.barn.block': [{ narrate: 'The block. Scrubbed pale. It was Tusker\u2019s grandfather\u2019s, and his grandfather\u2019s before that.' }],
+  'c1.barn.post': [{ narrate: 'The post that holds up the middle of the barn. Barnaby\u2019s heights are notched into it too, a year above Tusker\u2019s.' }],
   'c1.barn.rack': [{ narrate: 'The long knives, in a row on the rack by the door, their edges wrapped in oilcloth. For the autumn.' }],
   'c1.barn.bench': [{ narrate: 'Barnaby\u2019s bench. Spokes, a chain soaking in a jar, and a list in his handwriting headed THINGS LOIN HAS BROKEN. It goes onto a second page.' }],
   'c1.barn.crates': [{ narrate: 'Bean crates, stacked and waiting. One of them is for your bike. All of them are heavy.' }],
   'c1.barn.crates.after': [{ narrate: 'Empty crates. Bramblecross took every bean.' }],
+  'c1.barn.crates.full': [{ narrate: 'Full again: the far rows, every bean of them, counted in out loud by Tusker. Bramblecross can have these next week.' }],
+  'c2.barn.crates': [{ narrate: 'Crates, some full, some empty, some with a badger\u2019s opinion of them scratched on the side. The beans keep coming.' }],
+  'c4.barn.crates': [{ narrate: 'The crates are where they were. Nobody has taken the beans to Bramblecross. Nobody is going to.' }],
+  'c1.barnaby.bench': [{ narrate: 'Barnaby is at his bench, truing a wheel by lamplight. He doesn\u2019t look up.' }, { say: 'barnaby', text: 'Bed, Loin.' }],
   'c1.barn.sacks': [{ narrate: 'Bracken\u2019s bed: three sacks and somebody\u2019s old jumper. Yours, it turns out.' }],
   'c1.tub': [{ narrate: 'The scalding tub, cold, with a board over it. It comes out once a year.' }],
   'c1.beans': [{ narrate: 'Beans. Hundreds of beans, and every one of them is going to Bramblecross on the back of your bike.' }],
@@ -338,12 +358,14 @@ export const CHAPTER1_SCRIPTS: Readonly<Record<string, Script>> = {
     ] },
   ],
   'c1.ned.after': [{ say: 'ned', text: 'That\u2019s your lot. I\u2019ve got a family to feed. Mostly on pears.' }],
-  'c1.ama': [{ say: 'ama', text: 'Arms out. No, out.' }, { narrate: 'She measures you with a ribbon before you can stop her.' }, { say: 'ama', text: 'You\u2019ve grown. Not up.', mood: 0 }],
+  'c1.ama': [{ say: 'ama', text: 'Arms out. No, out.' }, { narrate: 'She measures you with a ribbon before you can stop her.' }, { say: 'ama', text: 'You\u2019ve grown. Not up.', mood: 0 }, { set: 'c1.ama.1' }],
+  'c1.ama.again': [{ say: 'ama', text: 'I\u2019ve got your numbers. I\u2019ll let them out a bit for next year.', mood: 0 }],
   'c1.east': [{ say: 'loin', text: 'The road on to Halden. Dad\u2019s race. Not today; Barnaby\u2019s got the money.' }, { warp: { map: 'bramblecross.bridge', x: 22, y: 5, dir: 'left' } }],
   'c1.south': [
     { if: ['c1.south.seen'], then: [{ narrate: 'The river path. Not today.' }], else: [{ narrate: 'A path down to the river under the bridge. It smells of the Family\u2019s boats. You go back up.' }, { set: 'c1.south.seen' }] },
     { back: true },
   ],
+  'c1.field.edge': [{ narrate: 'The bottom field runs down to the river, and the river runs off with the valley. Not today.' }, { back: true }],
   'c1.west.edge': [{ narrate: 'Fields, and then more fields. Home is the road west, with Barnaby.' }, { back: true }],
   'c1.east.edge': [{ narrate: 'The market goes on round the corner. Not today; Barnaby\u2019s got the money.' }, { back: true }],
   'c1.market.window': [{ narrate: 'Shutters, painted Family gold. Somebody inside is counting.' }],
@@ -358,7 +380,10 @@ export const CHAPTER1_SCRIPTS: Readonly<Record<string, Script>> = {
   'c1.barnaby.bridge.choice': [
     { choice: ['Sell the beans and go home', 'Look round first'], cancel: 1, then: [
       [{ say: 'barnaby', text: 'Come on, then.' }, { run: 'c1.home' }],
-      [{ if: ['c1.gristle.touched'], then: [{ say: 'barnaby', text: 'You touched the pig. Don\u2019t touch the pig again.' }], else: [{ say: 'barnaby', text: 'Don\u2019t touch the pig.' }] }],
+      [{ if: ['c1.pig.told'], then: [{ say: 'barnaby', text: 'Quick, then.' }], else: [
+        { if: ['c1.gristle.touched'], then: [{ say: 'barnaby', text: 'You touched the pig. Don\u2019t touch the pig again.' }], else: [{ say: 'barnaby', text: 'Don\u2019t touch the pig.' }] },
+        { set: 'c1.pig.told' },
+      ] }],
     ] },
   ],
   'c1.sign': [{ narrate: 'BRAMBLECROSS. Under it, newer paint: BRIDGE TOLL BY ORDER OF THE FAMILY. Under that, smaller, someone has written a word Marjoram would clip you for.' }],
@@ -376,8 +401,10 @@ export const CHAPTER1_SCRIPTS: Readonly<Record<string, Script>> = {
     ] },
   ],
   'c1.loop.done': [
-    { if: ['c1.loop.easy'], then: [{ say: 'barnaby', text: 'That was easy. Good.', mood: 1 }], else: [{ say: 'barnaby', text: 'That wasn\u2019t easy. That was you racing a hedge.' }] },
-    { say: 'barnaby', text: 'I\u2019m going in. Bed.' },
+    { if: ['c1.loop.easy'], then: [{ say: 'barnaby', text: 'That was easy. Good.', mood: 1 }], else: [
+      { if: ['c1.loop.under'], then: [{ say: 'barnaby', text: 'That was a walk, not a loop. Easy, I said. Not asleep.' }], else: [{ say: 'barnaby', text: 'That wasn\u2019t easy. That was you racing a hedge.' }] },
+    ] },
+    { say: 'barnaby', text: 'Bench, then bed. Don\u2019t touch my bench.' },
     { leave: 'barnaby.home' },
   ],
   'c1.beans.ask': [
@@ -395,7 +422,7 @@ export const CHAPTER1_SCRIPTS: Readonly<Record<string, Script>> = {
   'c1.beans.done': [
     { if: ['c1.beans.fast'], then: [{ say: 'tusker', text: 'Six runs. Not bad. Not Halden, but not bad.', mood: 1 }], else: [{ if: ['c1.beans.over'], then: [{ say: 'tusker', text: 'Six runs. You nearly had the crate off on four of them. Hard isn\u2019t the same as good, son.', mood: 2 }], else: [{ say: 'tusker', text: 'Six runs. Two of them were walks. I counted.', mood: 2 }] }] },
     { narrate: 'Marjoram, from the kitchen window: \u201cBed. The pair of you.\u201d' },
-    { if: ['c1.beans.fast'], then: [{ narrate: 'Loin\u2019s Bean Carry gets sharper: six runs with the crate full, and your legs remember. It rides clean from 100 to 120 % now.' }], else: [{ narrate: 'Six runs with the crate full. Bean Carry stays as it was. Steadier, and it would have sharpened.' }] },
+    { if: ['c1.beans.fast'], then: [{ narrate: 'Loin\u2019s Bean Carry gets sharper: six runs with the crate full, and your legs remember. It rides clean from 100 to 120 % now.' }], else: [{ if: ['c1.beans.over'], then: [{ narrate: 'Six runs with the crate full. Bean Carry stays as it was. Steadier, and it would have sharpened.' }], else: [{ narrate: 'Six runs with the crate full. Bean Carry stays as it was. Harder, and it would have sharpened.' }] }] },
   ],
   'c1.beans.picked': [{ narrate: 'The near rows, picked bare for Bramblecross. The far rows are still on, and Tusker has views about them.' }],
   'c1.beans.all': [{ narrate: 'Picked, the far rows too. Tusker counted every bean into the crates, out loud.' }],
@@ -419,8 +446,8 @@ export const CHAPTER1_SCRIPTS: Readonly<Record<string, Script>> = {
   'c1.hens': [{ narrate: 'The hens. Everyone\u2019s and nobody\u2019s. You\u2019ve never caught one, and neither has Bracken.' }],
   'c1.window': [{ narrate: 'Out of the window: the yard, the barn, and the beans going uphill in rows.' }],
   'c1.window.evening': [{ narrate: 'Out of the window: the yard going gold, and Tusker in his chair at the bean rows, talking to them.' }],
-  'c1.boots': [{ narrate: 'Five pairs of boots. Tusker\u2019s are the muddiest and he hasn\u2019t been out.' }],
-  'c1.boots.out': [{ narrate: 'Four pairs of boots. Barnaby\u2019s have gone out to the barn. Tusker\u2019s are still the muddiest.' }],
+  'c1.boots': [{ narrate: 'Four pairs of boots. Hester\u2019s went before anyone was up. Tusker\u2019s are the muddiest and he hasn\u2019t been out.' }],
+  'c1.boots.out': [{ narrate: 'Three pairs of boots. Barnaby\u2019s have gone out to the barn, and Hester\u2019s went at dawn. Tusker\u2019s are still the muddiest.' }],
   'c1.boots.evening': [{ narrate: 'Five pairs of boots, all muddy now. Tusker\u2019s have been out at the beans, which he will tell you about.' }],
   'c1.chair.reading': [{ narrate: 'Barnaby\u2019s chair. He reads standing up when you\u2019re late, so he can say he\u2019s been standing there an hour.' }],
   'c1.chair': [{ narrate: 'Barnaby\u2019s chair, with his book on it, face down to keep the page. Nobody touches it.' }],
@@ -451,11 +478,12 @@ export const CHAPTER1_SCRIPTS: Readonly<Record<string, Script>> = {
   ],
   /** The road home from the bridge: by Barnaby, or by walking west. */
   'c1.home': [
+    { fade: 'out' },
     { narrate: 'The beans go to market. You go on about the toll all the way home. Barnaby lets you.' },
     { if: ['c1.pear.shared'], then: [{ narrate: 'Halfway up the valley you give him the bigger half of Ned\u2019s pear. He eats it without a word. That\u2019s thanks, from Barnaby.' }] },
-    { if: ['c1.gristle.touched'], then: [{ say: 'barnaby', text: 'You touched the pig.' }, { say: 'loin', text: 'He let me.' }, { say: 'barnaby', text: '...', mood: 1 }] },
-    { if: ['c1.haul.steady'], then: [{ say: 'barnaby', text: 'Good. You rode the hills steady.', mood: 1 }, { narrate: 'You\u2019ll remember that.' }], else: [{ narrate: 'Barnaby says nothing up the last hill home. That\u2019s worse.' }] },
-    { fade: 'out' },
+    { if: ['c1.gristle.touched', '!c1.pig.told'], then: [{ say: 'barnaby', text: 'You touched the pig.' }, { say: 'loin', text: 'He let me.' }, { say: 'barnaby', text: '...', mood: 1 }] },
+    { if: ['c1.gristle.touched', 'c1.pig.told'], then: [{ say: 'loin', text: 'He let me, though. The pig.' }, { say: 'barnaby', text: '...', mood: 1 }] },
+    { if: ['c1.haul.steady'], then: [{ say: 'barnaby', text: 'Good. You rode the hills steady.', mood: 1 }, { narrate: 'You\u2019ll remember that.' }], else: [{ narrate: 'Barnaby says nothing up the last hill home. Not until the yard.' }] },
     { set: 'c1.home' },
     { warp: { map: 'lowfield.yard', x: 15, y: 12, dir: 'up' } },
     { fade: 'in' },
@@ -468,6 +496,7 @@ export const CHAPTER1_SCRIPTS: Readonly<Record<string, Script>> = {
     { say: 'barnaby', text: '...What did I do?' },
     { say: 'marjoram', text: 'You laughed.' },
     { if: ['c1.pear.eaten'], then: [{ say: 'marjoram', text: 'And you\u2019ve got pear down your front. Did you share it?' }, { say: 'loin', text: 'Yes.' }, { say: 'marjoram', text: 'Hm.' }] },
+    { leave: 'marjoram.yard' },
     { narrate: 'She goes back in. Supper, then bed.' },
     { set: 'c1.slice' },
   ],

@@ -54,6 +54,12 @@ export interface StoryRide {
   readonly evening?: boolean
   /** What's at the roadside: the bean rows and Tusker in his chair, the hedge on the lane, the Fair's crowd. */
   readonly scene?: 'beans' | 'lane' | 'fair' | 'loop'
+  /** How the road lies: short descents (the lane), or one long climb (the Fair's hill). Flat when left out. */
+  readonly grade?: 'descents' | 'climb'
+  /** A second rider, further back on your wheel. */
+  readonly also?: string
+  /** For a ghost ahead: how far up the road it rides while you're in the band, in grid pixels (330 when left out). */
+  readonly ghostGap?: number
 }
 
 export const RIDES: Readonly<Record<string, StoryRide>> = {
@@ -72,7 +78,7 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
       { at: 0.48, who: 'barnaby', text: 'Breathe out on climbs.' },
       { at: 0.5, who: 'loin', text: 'I do.' },
       { at: 0.52, who: 'barnaby', text: 'You don\u2019t.' },
-      { at: 0.75, who: 'loin', text: 'Is that the bridge? That\u2019s the bridge. Why is there a pig on a chain on the bridge?' },
+      { at: 0.86, who: 'loin', text: 'Is that the bridge? That\u2019s the bridge. Why is there a pig on a chain on the bridge?' },
     ],
     goodShare: 0.8,
     goodLine: { at: 1, who: 'barnaby', text: 'Good. You rode the hills steady.' },
@@ -83,19 +89,19 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
   'c1.beans': {
     id: 'c1.beans',
     title: 'The far rows',
-    brief: 'Optional. Six runs up the bean rows with a full crate, 20 seconds hard each, rolling back between. Tusker supervises from his chair.',
+    brief: 'Optional. Six runs up the bean rows with a full crate and back down, 7 minutes at 60 to 120 %. Tusker counts from his chair.',
     minutes: 7,
     low: 0.6,
     high: 1.2,
     lines: [
-      { at: 0.1, who: 'tusker', text: 'One. Out of the saddle. Like a Lowfield.' },
-      { at: 0.35, who: 'tusker', text: 'Three. That\u2019s a Lowfield run, that is. Your grandfather would have said nothing, which from him was a medal.', when: 'in' },
-      { at: 0.35, who: 'tusker', text: 'Three. That was a walk. I\u2019m counting it, but I saw.', when: 'easy' },
-      { at: 0.35, who: 'tusker', text: 'Three. Steady on, son, you\u2019ll have the crate off.', when: 'hard' },
-      { at: 0.6, who: 'tusker', text: 'Four. Your grandfather did these with a hundredweight of turnips. Uphill. In the snow.' },
+      { at: 0.08, who: 'tusker', text: 'One. Out of the saddle. Like a Lowfield.' },
+      { at: 0.42, who: 'tusker', text: 'Three. That\u2019s a Lowfield run, that is. Your grandfather would have said nothing, which from him was a medal.', when: 'in' },
+      { at: 0.42, who: 'tusker', text: 'Three. That was a walk. I\u2019m counting it, but I saw.', when: 'easy' },
+      { at: 0.42, who: 'tusker', text: 'Three. Steady on, son, you\u2019ll have the crate off.', when: 'hard' },
+      { at: 0.58, who: 'tusker', text: 'Four. Your grandfather did these with a hundredweight of turnips. Uphill. In the snow.' },
       { at: 0.62, who: 'loin', text: 'In summer?' },
       { at: 0.64, who: 'tusker', text: 'It snowed more then.' },
-      { at: 0.9, who: 'tusker', text: 'Six. Last one. Empty the tank.' },
+      { at: 0.92, who: 'tusker', text: 'Six. Last one. Empty the tank.' },
     ],
     evening: true,
     scene: 'beans',
@@ -152,6 +158,8 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
       { at: 0.85, who: 'tusker', text: 'Be heavier, Loin. Sit into it. Smooth, not fast. SMOOTH.', when: 'off' },
     ],
     scene: 'lane',
+    grade: 'descents',
+    also: 'barnaby',
     goodShare: 0.75,
     goodLine: { at: 1, who: 'tusker', text: 'Smooth going in, and smooth coming out.' },
     flag: 'c2.lane',
@@ -167,6 +175,7 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     // bareheaded, with his hat in his hand, a long way up the road ahead
     ghost: 'collector.bare',
     ghostAt: 'ahead',
+    ghostGap: 410,
     lines: [
       { at: 0.2, who: 'loin', text: 'He rides like Dad does after market. Like he\u2019s doing sums.' },
       { at: 0.4, who: 'loin', text: 'Still a long way back. Good. Keep it there.', when: 'in' },
@@ -230,6 +239,8 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     low: 0.85,
     high: 0.95,
     ghost: 'barnaby',
+    also: 'hester',
+    grade: 'climb',
     lines: [
       { at: 0.15, who: 'tusker', text: 'That\u2019s me. That\u2019s my hip. Go on without me. GO ON.' },
       { at: 0.4, who: 'tusker', text: 'PEDAL, YOU PUDDINGS. ALL OF YOU. NOT YOU, BARNABY.' },
@@ -251,6 +262,7 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     high: 1.5,
     ghost: 'hester',
     ghostAt: 'ahead',
+    ghostGap: 250,
     lines: [{ at: 0.3, who: 'hester', text: 'COME ON THEN.' }],
     goodShare: 0.6,
     goodLine: { at: 1, who: 'hester', text: 'SLOW ONE. YOU CAME.' },
@@ -293,6 +305,27 @@ export function rodeOver(samples: readonly number[], ride: StoryRide): boolean {
 
 /** The flag a ride leaves when it was ridden too hard: `<id>.over`. */
 export const overFlag = (ride: Pick<StoryRide, 'id'>): string => `${ride.id}.over`
+
+/** A ride not ridden well because it was ridden too easy (on average under the band). */
+export function rodeUnder(samples: readonly number[], ride: StoryRide): boolean {
+  if (!samples.length || rideShare(samples, ride) >= ride.goodShare) return false
+  return samples.reduce((a, b) => a + b, 0) / samples.length < ride.low
+}
+
+/** The flag a ride leaves when it was ridden too easy: `<id>.under`. */
+export const underFlag = (ride: Pick<StoryRide, 'id'>): string => `${ride.id}.under`
+
+/**
+ * Whether any half minute of the ride was ridden over the band, even one that passed: Coyle can say "not once ahead
+ * of me" only when it's true.
+ */
+export function wentOver(samples: readonly number[], ride: Pick<StoryRide, 'low' | 'high'>, seconds = 30): boolean {
+  for (let end = seconds; end <= samples.length; end += 5) if (judge(samples.slice(0, end), ride, seconds) === 'hard') return true
+  return samples.length > 0 && samples.length < seconds && judge(samples, ride, seconds) === 'hard'
+}
+
+/** The flag a ride leaves when some stretch of it went over the band: `<id>.ahead`. */
+export const aheadFlag = (ride: Pick<StoryRide, 'id'>): string => `${ride.id}.ahead`
 
 /** How the last `seconds` of samples were ridden: mostly in the band, or over it, or under it, on average. */
 export function judge(samples: readonly number[], ride: Pick<StoryRide, 'low' | 'high'>, seconds = 30): Judged {
