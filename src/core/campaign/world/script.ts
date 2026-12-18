@@ -24,6 +24,7 @@ export type Beat =
   | { readonly kind: 'chapter'; readonly chapter: number; readonly title: string }
   | { readonly kind: 'shake'; readonly seconds: number }
   | { readonly kind: 'fade'; readonly to: 'out' | 'in' }
+  | { readonly kind: 'run'; readonly script: string }
   | { readonly kind: 'fight'; readonly fight: string; readonly phase: 1 | 2 }
   | { readonly kind: 'closeup'; readonly who: string | null; readonly mood: number }
   | { readonly kind: 'done' }
@@ -69,9 +70,15 @@ function beatOf(step: Step): Beat {
   if ('chapter' in step) return { kind: 'chapter', chapter: step.chapter, title: step.title }
   if ('shake' in step) return { kind: 'shake', seconds: step.shake }
   if ('fade' in step) return { kind: 'fade', to: step.fade }
+  if ('run' in step) return { kind: 'run', script: step.run }
   if ('fight' in step) return { kind: 'fight', fight: step.fight, phase: step.phase ?? 2 }
   if ('closeup' in step) return { kind: 'closeup', who: step.closeup, mood: step.mood ?? 0 }
   return { kind: 'done' }
+}
+
+/** Carries on into another script (a `run` beat), then back to the rest of this one. */
+export function call(run: Run, script: Script): Run {
+  return { stack: [...run.stack, script], flags: run.flags }
 }
 
 /** The answer to the choice `next` just returned: its branch runs next. */

@@ -3,7 +3,7 @@
 // this owns everything that happens in the world.
 
 import {
-  advance, ahead, answer, holds, isWalking, MAPS, next, npcsShown, pick, position, RIDES, rideShare, SCRIPTS, standing, start,
+  advance, ahead, answer, call, holds, isWalking, MAPS, next, npcsShown, pick, position, RIDES, rideShare, SCRIPTS, standing, start,
   TILE, tileAt, tryStep, linesBetween, mapSize, type Beat, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type StoryRide, type Walker,
 } from '@core/campaign'
@@ -159,6 +159,7 @@ export class Game {
       this.flags = new Set(out.run.flags)
       const b = out.beat
       if (b.kind === 'warp') { this.enter(b.to, false); continue }
+      if (b.kind === 'run') { const sc = SCRIPTS[b.script]; if (sc) this.run = call(this.run, sc); continue }
       if (b.kind === 'face') { const a = this.actors.find((x) => x.npc.id === b.who); if (a) a.w = { ...a.w, dir: b.dir }; continue }
       if (b.kind === 'shake') { this.shakeFor = b.seconds; continue }
       if (b.kind === 'closeup') { this.closeup = b.who ? { who: b.who, mood: b.mood } : null; continue }
@@ -315,7 +316,7 @@ export class Game {
       const dirs: Dir[] = ['down', 'left', 'up', 'right']
       const d = dirs[Math.floor(Math.random() * 4)] ?? 'down'
       const [nx, ny] = ahead(a.w.x, a.w.y, d)
-      if (Math.abs(nx - a.npc.x) > a.npc.wander || Math.abs(ny - a.npc.y) > a.npc.wander) { a.w = { ...a.w, dir: d }; continue }
+      if (Math.abs(nx - a.npc.x) > a.npc.wander || Math.abs(ny - a.npc.y) > a.npc.wander || this.nearDoor(nx, ny)) { a.w = { ...a.w, dir: d }; continue }
       a.w = tryStep(a.w, d, this.map, (x, y) => this.taken(x, y, a), false)
     }
   }
@@ -646,19 +647,23 @@ export class Game {
     // time left and the band
     const left = total - r.done
     const mm = Math.floor(left / 60), ss = Math.floor(left % 60)
+    g.fillStyle = 'rgba(17,29,54,.82)'
+    g.fillRect(24, 114, 592, r.ride.fury ? 62 : 40)
     g.font = '700 26px "Saira Condensed", system-ui, sans-serif'
     g.fillStyle = '#f4efe4'
+    g.textBaseline = 'top'
     g.fillText(`${mm}:${String(ss).padStart(2, '0')}`, 540, 120)
     const gx = 40, gy = 124, gw = 300
-    g.fillStyle = 'rgba(17,29,54,.75)'
-    g.fillRect(gx - 4, gy - 4, gw + 8, 30)
     const at = (v: number) => gx + (Math.min(1.5, v) / 1.5) * gw
+    const now = r.samples[r.samples.length - 1] ?? this.power
+    g.fillStyle = 'rgba(244,239,228,.18)'
+    g.fillRect(gx, gy, gw, 22)
     g.fillStyle = '#5b8a3c'
     g.fillRect(at(r.ride.low), gy, at(r.ride.high) - at(r.ride.low), 22)
-    const now = r.samples[r.samples.length - 1] ?? this.power
     g.fillStyle = '#f4efe4'
     g.fillRect(at(now) - 2, gy - 3, 4, 28)
-    this.text(g, `${Math.round(now * 100)} % FTP${this.auto ? ' · auto-ride' : ''}`, gx + gw + 14, gy + 2, 200, 16, '#f4efe4')
+    const where = now < r.ride.low ? 'easy' : now > r.ride.high ? 'too hard' : 'in the band'
+    this.text(g, `${Math.round(now * 100)} % FTP · ${where}`, gx + gw + 14, gy + 2, 180, 16, now > r.ride.high ? '#f0a07a' : '#f4efe4')
     if (r.ride.fury) {
       const over = r.samples.filter((v) => v > (r.ride.fury ?? 2)).length
       const full = Math.min(1, over / 600)
@@ -691,6 +696,17 @@ export class Game {
     g.fillText(c.title, 320, 190)
     g.textAlign = 'left'
     g.globalAlpha = 1
+  }
+
+  /** Doors, gates and the tiles in front of them: wanderers keep off them, so nobody stands in the way out. */
+  private nearDoor(x: number, y: number): boolean {
+    const spots = [...this.map.warps, ...(this.map.triggers ?? [])]
+    return spots.some((s) => Math.abs(s.x - x) + Math.abs(s.y - y) <= 1)
+  }
+
+  /** A script, a ride or the chapter card is under way: not a moment to save (it would skip the rest of it). */
+  get busy(): boolean {
+    return !!(this.run || this.ride || this.fight || this.card)
   }
 
   /** Whether a tile is walkable (for the dev panel's teleport). */
