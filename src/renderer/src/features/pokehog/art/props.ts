@@ -3,10 +3,10 @@
 // cast's sprite size (24 x 30 units, on the game's grid), outlined in Night like the rest; the tile sits in columns 4
 // to 19, rows 13 to 28.
 
-import type { SpriteDir } from './cast'
+import { bike, trike, withGrid, type SpriteDir } from './cast'
 import { S } from './grid'
 
-export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'lantern', 'bunting', 'startline', 'sheet', 'tubtipped', 'haybike', 'soot.roof', 'book'])
+export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'lantern', 'bunting', 'startline', 'sheet', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider'])
 
 const NIGHT = '#111d36'
 
@@ -175,6 +175,44 @@ function grave(u: number, empty = false): HTMLCanvasElement {
   return c
 }
 
+/**
+ * A bike-shaped thing standing on its tile, side on: Coyle's tricycle, the same in bits after the Fair, or a masked
+ * rider's black bike. Drawn by cast.js at `u` pixels to the unit, 36 units wide, its wheels on the tile's foot; facing
+ * left (dir 1) it's turned round.
+ */
+function onTile(id: string, dir: SpriteDir, u: number): HTMLCanvasElement {
+  const art = withGrid(u, () => id === 'bike.rider'
+    ? bike({ frame: '#23262e', dark: '#111318', light: '#4a505c', crate: false })
+    : trike({ bits: id === 'trike.bits' }))
+  const [c, g] = canvas(36, 30, u)
+  if (dir === 1) { g.translate(c.width, 0); g.scale(-1, 1) }
+  g.drawImage(art, 0, Math.round(6 * u))
+  if (id === 'trike.bits') {
+    // the front wheel off, leaning on the frame, and a spanner in the grass
+    g.setTransform(1, 0, 0, 1, 0, 0)
+    const ring = (cx: number, cy: number, rx: number, ry: number, col: string) => {
+      for (let k = 0; k < 160; k++) {
+        const t = (k / 160) * Math.PI * 2
+        g.fillStyle = col
+        g.fillRect(Math.round((cx + Math.cos(t) * rx) * u), Math.round((cy + Math.sin(t) * ry) * u), Math.max(1, Math.round(u * 0.7)), Math.max(1, Math.round(u * 0.7)))
+      }
+    }
+    const lean = dir === 1 ? 6 : 30
+    ring(lean, 22, 3.4, 6.4, NIGHT)
+    ring(lean, 22, 3, 6, '#24242e')
+    ring(lean, 22, 2.2, 5.2, '#9aa0ac')
+    g.fillStyle = '#c8a040'
+    g.fillRect(Math.round((lean - 0.6) * u), Math.round(21.4 * u), Math.max(1, Math.round(1.2 * u)), Math.max(1, Math.round(1.2 * u)))
+    const sx = dir === 1 ? 24 : 9
+    g.fillStyle = NIGHT
+    g.fillRect(Math.round((sx - 0.5) * u), Math.round(27.5 * u), Math.round(7 * u), Math.round(2 * u))
+    g.fillStyle = '#8a909c'
+    g.fillRect(Math.round(sx * u), Math.round(28 * u), Math.round(6 * u), Math.max(1, Math.round(u)))
+    g.fillRect(Math.round((sx + 5) * u), Math.round(27.6 * u), Math.max(1, Math.round(1.4 * u)), Math.round(1.6 * u))
+  }
+  return c
+}
+
 const cache = new Map<string, HTMLCanvasElement>()
 
 /** A prop's sprite: dir 0 down, 1 left, 2 up, frames like the cast's; `u` pixels to the unit (the game's grid's 1.5). */
@@ -182,7 +220,8 @@ export function prop(id: string, dir: SpriteDir, frame: number, u = S): HTMLCanv
   const key = `${id}.${dir}.${frame}.${u}`
   let c = cache.get(key)
   if (!c) {
-    c = id === 'grave' ? grave(u) : id === 'grave.empty' ? grave(u, true) : id === 'badger' ? badger(dir, frame, u) : dressing(id, u)
+    c = id === 'grave' ? grave(u) : id === 'grave.empty' ? grave(u, true) : id === 'badger' ? badger(dir, frame, u)
+      : id === 'trike' || id === 'trike.bits' || id === 'bike.rider' ? onTile(id, dir, u) : dressing(id, u)
     cache.set(key, c)
   }
   return c

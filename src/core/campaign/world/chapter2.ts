@@ -52,7 +52,12 @@ export const LANE: GameMap = {
     { id: 'jory', who: 'jory', x: 14, y: 23, dir: 'left', when: ['!c4.lights'], talk: [{ when: ['c3-fair.done'], script: 'c3.jory' }, { when: ['c2.jory.1'], script: 'c2.jory.2' }, { script: 'c2.jory' }] },
     { id: 'jory.after', who: 'jory', x: 14, y: 23, dir: 'left', when: ['c4.dawn'], talk: [{ script: 'c4.jory' }] },
   ],
-  decor: [{ who: 'soot.roof', x: 17, y: 24, when: ['!c4.lights'] }],
+  decor: [
+    { who: 'soot.roof', x: 17, y: 24, when: ['!c4.lights'] },
+    // Coyle's tricycle by the loft; after the Fair it's in bits ("It'll be in bits till next year")
+    { who: 'trike', x: 18, y: 28, dir: 'left', when: ['c2', '!c3'], block: true },
+    { who: 'trike.bits', x: 18, y: 28, dir: 'left', when: ['c3-fair.done', '!c4.lights'], block: true },
+  ],
   things: [
     { x: 11, y: 25, talk: [{ when: ['c2.waystone'], script: 'c2.waystone.known' }, { script: 'c2.waystone' }] },
     ...[8, 9, 10, 11, 12].map((x) => ({ x, y: 20, talk: [{ when: ['c4.dawn'], script: 'c4.hedge' }, { script: 'c2.hedge' }] })),

@@ -64,7 +64,9 @@ export const GREEN: GameMap = {
     { who: 'startline', x: 6, y: 8, when: ['c3.letter', '!c3-fair.done'] },
     ...[3, 8, 14, 19].map((x) => ({ who: 'bunting', x, y: 6, when: ['c3.letter', '!c4'] })),
     { who: 'haybike', x: 2, y: 7, when: ['c3.letter', '!c3-fair.done'], block: true },
-    { who: 'haybike', x: 2, y: 9, when: ['c3.letter', '!c3-fair.done'], block: true },
+    { who: 'haybike', x: 1, y: 10, when: ['c3.letter', '!c3-fair.done'], block: true },
+    // Coyle's tricycle, stood in front of him (he's behind it, holding it), until the race
+    { who: 'trike', x: 3, y: 10, dir: 'right', dx: 2, when: ['c3.letter', '!c3-fair.done'], block: true },
     { who: 'cheese', x: 18, y: 11, dx: 8, when: ['c3.letter', '!c3-fair.done'] },
     { who: 'cheese', x: 8, y: 11, dx: 8, when: ['c3-fair.done', '!c4'] },
   ],

@@ -9,7 +9,7 @@ import {
   withRoadOut, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type StoryRide, type Walker,
 } from '@core/campaign'
-import { animal, animalPortrait, ANIMALS, bike as drawBike, C, portrait, sprite, withGrid, type CastDef, type SpriteDir } from './art/cast'
+import { animal, animalPortrait, ANIMALS, bike as drawBike, C, portrait, sprite, trike as drawTrike, withGrid, type CastDef, type SpriteDir } from './art/cast'
 import { grid, H, S, UI, W } from './art/grid'
 import { hills, oval, sky, tri } from './art/paint'
 import { prop, PROPS } from './art/props'
@@ -755,7 +755,7 @@ export class Game {
       const s = this.spriteFor(who, wk.dir, this.frameOf(wk, seed))
       const x = Math.round(offX + sx + pos.x * TP + TP / 2 - s.width / 2) + dx
       const y = Math.round(offY + pos.y * TP + TP - s.height + 1) + dy
-      if (who === 'loin' && wk === this.player) this.meTop = y
+      if (wk === this.player) this.meTop = y
       people.push({ y: pos.y + dy / TP, draw: () => {
         pg.globalAlpha = alpha
         if (shadow) oval(pg, x + s.width / 2, y + s.height - 2, 9, 2.7, 'rgba(10,20,10,.3)')
@@ -785,7 +785,7 @@ export class Game {
       const above = position(pal.w).y < position(me).y - 0.1
       put(pal.c.who, pal.w, 2.1, 1, true, above ? 18 : 0, grid(-3 + Math.sin(this.time * 5) * 1.5))
     }
-    put(this.flags.has('c4.jumper') ? 'loin.jumper' : 'loin', this.player, 0, 1, true, meDx)
+    put(this.lookOf('loin'), this.player, 0, 1, true, meDx)
     if (!tint) {
       people.sort((a, b) => a.y - b.y).forEach((p2) => p2.draw())
       this.drawLight(g)
@@ -799,6 +799,21 @@ export class Game {
     pg.fillRect(0, 0, W, H)
     pg.globalCompositeOperation = 'source-over'
     g.drawImage(pg.canvas, 0, 0)
+  }
+
+  /**
+   * How someone looks now, by their cast id. Loin wears the jumper once he's put it on; through the night the closeup
+   * says how he's hurt ('loin.hurt' after the glove, 'loin.branded' at the brand), and from the morning after he's 'loin.after'.
+   * Everyone else is as they are.
+   */
+  lookOf(who: string): string {
+    const states = ['loin.hurt', 'loin.branded', 'loin.after']
+    if (who !== 'loin' && !states.includes(who)) return who
+    const close = this.closeup?.who
+    const state = who !== 'loin' ? who.slice(4)
+      : close && states.includes(close) ? close.slice(4)
+        : this.flags.has('c4.dawn') ? '.after' : ''
+    return `loin${this.flags.has('c4.jumper') ? '.jumper' : ''}${state}`
   }
 
   /** Where Loin's sprite starts on the grid, last frame: the hint keeps off his head. */
@@ -1022,17 +1037,21 @@ export class Game {
         coyle: { frame: '#2e6a3a', dark: '#1a4022', light: '#5a9a64' },
         collector: { frame: '#2a2a30', dark: '#141418', light: '#c9a86a' },
       }
-      b = who === 'loin' ? drawBike() : who === 'loin.bare' ? drawBike({ crate: false }) : drawBike({ ...(paint[who] ?? paint.collector), crate: false })
+      b = who === 'coyle' ? drawTrike() : who === 'loin' ? drawBike() : who === 'loin.bare' ? drawBike({ crate: false }) : drawBike({ ...(paint[who] ?? paint.collector), crate: false })
       this.bikeArt.set(who, b)
     }
     return b
   }
 
-  /** Someone on a bike, side on, facing right: the bike, their top half on the saddle, legs on the pedals. In pixels. */
+  /**
+   * Someone on a bike, side on, facing right: the bike, their top half on the saddle, an arm out to the bars, legs on the
+   * pedals. Coyle rides his tricycle. In pixels.
+   */
   private drawRider(g: CanvasRenderingContext2D, who: string, x: number, y: number, crank: number): void {
-    const def = (C[who] ?? C.loin) as CastDef
+    const look = this.lookOf(who)
+    const def = (C[look] ?? C.loin) as CastDef
     const pants = typeof def.pants === 'string' ? def.pants : '#3a3a4a'
-    const top = this.spriteFor(who, 'right', 0)
+    const top = this.spriteFor(look, 'right', 0)
     const bx = x + 3, by = y + 30 // the bike's corner
     const cx = bx + 25.5, cy = by + 26.25 // the crank
     const hip = { x: bx + 18, y: by + 4.5 }
@@ -1051,13 +1070,46 @@ export class Game {
       g.fillStyle = '#2a2a3a'; g.fillRect(Math.round(fx) - 3, Math.round(fy) - 1, 7, 3)
     }
     leg(crank + Math.PI, '#1e1e2a')
-    // Coyle's tricycle has a second back wheel, from a pram
-    if (who === 'coyle') { oval(g, bx + 4.5, by + 27, 7.5, 7.5, '#24242e'); oval(g, bx + 4.5, by + 27, 4.5, 4.5, '#9aa0ac') }
     // the crate is the farm's, for the farm's rides: the Fair and the road out go without it
     const bare = who === 'loin' && !!this.ride && !/^c[12]\./.test(this.ride.ride.id)
     g.drawImage(this.bikeFor(bare ? 'loin.bare' : who), bx, by)
     g.drawImage(top, 0, 0, top.width, 36, Math.round(hip.x - 19.5), Math.round(hip.y - 33), top.width, 36)
+    this.drawArm(g, def, who === 'coyle', bx, by, hip)
     leg(crank, pants)
+  }
+
+  /**
+   * The near arm, from the shoulder to the bars: a sleeve, the forearm, a hand on the hoods (or on the tricycle's grips,
+   * high and close). Outlined in Night like the sprites. Where the shoulder is follows the sprite's own build (tall,
+   * hunched, small).
+   */
+  private drawArm(g: CanvasRenderingContext2D, def: CastDef, upright: boolean, bx: number, by: number, hip: { x: number; y: number }): void {
+    const size = typeof def.size === 'number' ? def.size : 1
+    const drop = (def.tall ? -1 : 0) + (def.hunch ? 1 : 0) + (size < 0.9 ? 3 : 0)
+    const sh = { x: hip.x + 1, y: hip.y - 33 + (18.5 + drop) * S }
+    const hand = upright ? { x: bx + 33, y: by + 1.5 } : { x: bx + 42, y: by + 4.5 }
+    const el = { x: (sh.x + hand.x) / 2 + (upright ? 0 : 1), y: (sh.y + hand.y) / 2 + (upright ? 3.5 : 2.5) }
+    const str = (v: unknown, or: string) => (typeof v === 'string' ? v : or)
+    const hide = str(def.hide, '#e9a2ab')
+    const sleeve = def.bare ? hide : str(def.shirt, hide)
+    // a short sleeve to the elbow and a bare forearm, or a long one (the jumper, a jersey with sleeves) to the wrist
+    const long = !!def.jumper || !!def.mask
+    const seg = (a: { x: number; y: number }, b: { x: number; y: number }, w: number, col: string) => {
+      g.fillStyle = col
+      const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) * 2)
+      const h = Math.floor(w / 2)
+      for (let i = 0; i <= n; i++) g.fillRect(Math.round(a.x + ((b.x - a.x) * i) / n) - h, Math.round(a.y + ((b.y - a.y) * i) / n) - h, w, w)
+    }
+    seg(sh, el, 6, '#111d36')
+    seg(el, hand, 5, '#111d36')
+    g.fillStyle = '#111d36'
+    g.fillRect(Math.round(hand.x) - 3, Math.round(hand.y) - 3, 6, 5)
+    seg(sh, el, 4, sleeve)
+    seg(el, hand, 3, long ? sleeve : hide)
+    if (!long) seg(el, el, 4, sleeve)
+    g.fillStyle = hide
+    g.fillRect(Math.round(hand.x) - 2, Math.round(hand.y) - 2, 4, 3)
+    if (def.jumper) { g.fillStyle = str(def.shirt2, sleeve); g.fillRect(Math.round(hand.x) - 3, Math.round(hand.y) - 2, 2, 3) }
   }
 
   /** The screen: the world on the game's grid, shown at twice its size, then the boxes and words over it on the same grid. */
@@ -1234,9 +1286,9 @@ export class Game {
     const c = this.closeup!
     g.fillStyle = '#05070c'
     g.fillRect(0, 0, W, H)
-    const talking = this.beat?.kind === 'say' && this.beat.who === c.who && this.shown < this.beat.text.length
+    const talking = this.beat?.kind === 'say' && this.beat.who === c.who.split('.')[0] && this.shown < this.beat.text.length
     // drawn on the game's grid, 180 pixels across: a portrait unit is four and a half of them
-    const face = withGrid(CLOSE_GRID, () => portrait(c.who, c.mood, this.time, !talking))
+    const face = withGrid(CLOSE_GRID, () => portrait(this.lookOf(c.who), c.mood, this.time, !talking))
     const size = face.width
     const fx = Math.round(W / 2 - size / 2), fy = 6
     // a slow breath, so it isn't a still
@@ -1339,7 +1391,7 @@ export class Game {
     const shown = b.text.slice(0, Math.floor(typed))
     if (b.kind === 'say') {
       const isAnimal = ANIMAL_IDS.has(b.who)
-      const face = isAnimal ? animalPortrait(b.who, b.mood, this.time) : portrait(b.who, b.mood, this.time, typed >= b.text.length)
+      const face = isAnimal ? animalPortrait(b.who, b.mood, this.time) : portrait(this.lookOf(b.who), b.mood, this.time, typed >= b.text.length)
       g.fillStyle = '#111d36'
       g.fillRect(bx + 3, by - 30, 66, 66)
       this.face(g, face, bx + 6, by - 27)
@@ -1384,7 +1436,7 @@ export class Game {
     if (r.line) {
       // a line from the road takes the brief's place, so it never covers the riders
       const isAnimal = ANIMAL_IDS.has(r.line.who)
-      const face = isAnimal ? animalPortrait(r.line.who, 0, this.time) : portrait(r.line.who, 0, this.time)
+      const face = isAnimal ? animalPortrait(r.line.who, 0, this.time) : portrait(this.lookOf(r.line.who), 0, this.time)
       this.face(g, face, 22, 17)
       const name = (isAnimal ? ANIMALS[r.line.who]?.name : C[r.line.who]?.name) ?? r.line.who
       g.font = font(12, 600, true)

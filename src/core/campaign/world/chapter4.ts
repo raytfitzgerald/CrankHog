@@ -5,7 +5,7 @@
 // Flag names and map ids are save keys: never rename one.
 
 import { type MapAdds } from './extend'
-import { type Script } from './types'
+import { type Dir, type Script } from './types'
 
 const ALIVE = ['c4', '!c4.dawn']
 const NIGHT_RIDERS = ['c4.lights', '!c4.dawn']
@@ -16,6 +16,7 @@ const NIGHT: Script = [
     { closeup: 'loin', mood: 2 },
     { narrate: 'Everyone in Lowfield knows what the tub is for. And the hooks in the barn roof, and the block, and the long knives on the rack by the door that come down once a year in autumn.' },
     { narrate: 'He starts screaming before anyone has touched him. A rider hits him in the mouth with a glove full of something hard, and he stops.' },
+    { closeup: 'loin.hurt', mood: 2 },
     { narrate: 'They tie him to the post in the middle of the barn, under the hooks, facing the door. They break two of his ribs so he won\u2019t pull at the rope.' },
     { narrate: 'A rider stands behind him with a fist in the bristles at the back of his neck, holding his head up. They tell him he\u2019s going to watch.' },
     { narrate: 'The leader pulls up a stool, sits down in front of him, and asks him where his mother keeps her papers.' },
@@ -47,6 +48,7 @@ const NIGHT: Script = [
     { narrate: 'The current takes Barnaby round the bend.' },
     { say: 'leader', text: 'The river can have what\u2019s left.', mood: 0 },
     { narrate: 'In the grey light the leader comes back into the barn one last time. He takes an iron from the forge, white at the tip, and presses it into Loin\u2019s shoulder, and holds it there while Loin screams himself hoarse.' },
+    { closeup: 'loin.branded', mood: 2 },
     { narrate: 'The Hogfather\u2019s mark. So that everyone who ever sees it will know who did this.' },
     { narrate: 'Then he crouches in front of the post, and wipes Loin\u2019s face with his own handkerchief, and tells him he\u2019s going to live, because someone has to tell the valley what the Family does.' },
     { say: 'leader', text: 'Tell them everything. Leave nothing out.', mood: 1 },
@@ -105,7 +107,8 @@ export const CHAPTER4_ADDS: Readonly<Record<string, MapAdds>> = {
       { id: 'hester.mid', who: 'hester', x: 15, y: 9, dir: 'left', when: ['c4', '!c4'], talk: [{ script: 'c4.hester' }] },
       { id: 'leader', who: 'leader', x: 12, y: 11, dir: 'up', when: NIGHT_RIDERS, talk: [{ script: 'c4.nothing' }] },
       // twelve riders: the leader and eleven
-      ...[[10, 12], [14, 12], [11, 13], [13, 13], [15, 13], [16, 12], [9, 13], [12, 13], [14, 13], [16, 13], [8, 12]].map(([x, y], i) => ({ id: `rider.${i}`, who: 'rider', x: x ?? 0, y: y ?? 0, dir: 'up' as const, when: NIGHT_RIDERS, talk: [{ script: 'c4.nothing' }] })),
+      // the ones at the ends stand side on, so the masks show from the yard
+      ...[[10, 12], [14, 12], [11, 13], [13, 13], [15, 13], [16, 12], [9, 13], [12, 13], [14, 13], [16, 13], [8, 12]].map(([x, y], i) => ({ id: `rider.${i}`, who: 'rider', x: x ?? 0, y: y ?? 0, dir: (x === 8 || x === 9 ? 'right' : x === 16 ? 'left' : 'up') as Dir, when: NIGHT_RIDERS, talk: [{ script: 'c4.nothing' }] })),
       { id: 'coyle.after', who: 'coyle', x: 17, y: 11, dir: 'left', when: AFTER, talk: [{ script: 'c4.coyle' }] },
       // kept for old saves' sake but never shown: Pip follows Loin in the morning (guide.ts)
       { id: 'pip.after', who: 'pip', x: 10, y: 7, dir: 'down', when: ['c4.dawn', '!c4.dawn'], talk: [{ script: 'c4.pip' }] },
@@ -118,6 +121,9 @@ export const CHAPTER4_ADDS: Readonly<Record<string, MapAdds>> = {
       { who: 'hester', x: 15, y: 9, dir: 'left', dx: -7, when: ['c4', '!c4.lights'], block: true },
       { who: 'sheet', x: 18, y: 7, when: ['c4.dawn'] },
       { who: 'tubtipped', x: 3, y: 7, when: ['c4.dawn'] },
+      // the riders' black bikes: the leader's where he got off it, the rest left either side of the yard
+      { who: 'bike.rider', x: 10, y: 11, dir: 'right', dx: -4, when: NIGHT_RIDERS },
+      ...[[5, 11], [5, 13], [19, 11], [19, 13]].map(([x, y]) => ({ who: 'bike.rider', x: x ?? 0, y: y ?? 0, dir: (x === 5 ? 'right' : 'left') as Dir, when: NIGHT_RIDERS })),
     ],
     things: [
       ...[9, 10].map((x) => ({ x, y: 6, talk: [{ when: AFTER, script: 'c4.bike' }, { when: ALIVE, script: 'c4.bike.night' }] })),

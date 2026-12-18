@@ -28,6 +28,8 @@ export function portrait(id: string, mood: number, t: number, quiet?: boolean): 
 export function animalPortrait(id: string, mood: number, t: number): HTMLCanvasElement
 /** Loin's bike with the crate, side on, 36 x 24 units: red paint that came out brown. Another frame colour, or no crate, for other riders. */
 export function bike(o?: { frame?: string; dark?: string; light?: string; crate?: boolean }): HTMLCanvasElement
+/** Old Coyle's tricycle, side on, 36 x 24 units, ridden like the bike (same cranks and saddle); `bits` leaves its front wheel off. */
+export function trike(o?: { bits?: boolean }): HTMLCanvasElement
 export function grass(w: number, h: number, seed?: number): HTMLCanvasElement
 export function shade(hex: string): string
 /** Draws with `s` pixels to the unit instead of the game's 1.5 (art/grid.ts): portraits and fighters drawn bigger. */
