@@ -1,13 +1,16 @@
 import { useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { Swords } from 'lucide-react'
 import { Dialog } from '../../ui/Dialog'
 import title from './title.jpg'
+import battle from './battle.jpg'
+
+/** Each choice's picture, whole (both are 16:9), brightening on hover. */
+const PICTURE = 'block size-full object-cover opacity-90 transition-[opacity,transform] duration-500 group-hover:scale-[1.03] group-hover:opacity-100 motion-reduce:transition-none'
 
 /**
  * PokéHog's front door, where the sidebar's Play card leads (Ray, December 2026): the rider picks the campaign (Sir
  * Loin's story, `/pokehog/campaign`, its title screen) or multiplayer, Hoggeymon battles against other riders, which
- * isn't built yet and says so.
+ * isn't built yet and says so (its picture is a bout in the pet battles draft's arena).
  */
 export function PokeHogHome() {
   const [soon, setSoon] = useState(false)
@@ -18,15 +21,12 @@ export function PokeHogHome() {
       <div className="grid w-full max-w-5xl gap-5 md:grid-cols-2">
         <Link
           to="/pokehog/campaign"
-          className="group relative flex aspect-[4/3] flex-col justify-end overflow-hidden rounded-2xl border border-board/15 shadow-2xl outline-none ring-board/60 focus-visible:ring-2"
+          className="group flex flex-col overflow-hidden rounded-2xl border border-board/15 bg-board/5 shadow-2xl outline-none ring-board/60 hover:bg-board/10 focus-visible:ring-2"
         >
-          <img
-            src={title}
-            alt=""
-            aria-hidden
-            className="absolute inset-0 size-full object-cover opacity-85 transition-[opacity,transform] duration-500 group-hover:scale-[1.03] group-hover:opacity-100 motion-reduce:transition-none"
-          />
-          <div className="relative bg-gradient-to-t from-night via-night/85 to-transparent px-6 pb-6 pt-16">
+          <span className="block aspect-video overflow-hidden">
+            <img src={title} alt="" aria-hidden className={PICTURE} />
+          </span>
+          <div className="px-6 pb-6 pt-4">
             <div className="eyebrow text-board/70">Story</div>
             <div className="font-display text-3xl font-bold uppercase">Campaign</div>
             <p className="mt-1 text-sm text-board/80">Hogfather's Debt: Sir Loin's story, ridden on your bike chapter by chapter.</p>
@@ -36,11 +36,14 @@ export function PokeHogHome() {
           ref={battles}
           type="button"
           onClick={() => setSoon(true)}
-          className="group relative flex aspect-[4/3] flex-col justify-end overflow-hidden rounded-2xl border border-board/15 bg-board/10 text-left shadow-2xl outline-none ring-board/60 hover:bg-board/15 focus-visible:ring-2"
+          className="group flex flex-col overflow-hidden rounded-2xl border border-board/15 bg-board/5 text-left shadow-2xl outline-none ring-board/60 hover:bg-board/10 focus-visible:ring-2"
         >
-          <Swords className="absolute left-1/2 top-[38%] size-24 -translate-x-1/2 -translate-y-1/2 text-board/40 transition-colors group-hover:text-board/60" aria-hidden />
-          <span className="eyebrow absolute right-4 top-4 rounded-full bg-board/15 px-2.5 py-1 text-board/80">Coming soon</span>
-          <div className="relative px-6 pb-6 pt-16">
+          {/* a look at a bout, from the pet battles draft's arena (the Pen) */}
+          <span className="relative block aspect-video overflow-hidden">
+            <img src={battle} alt="" aria-hidden className={PICTURE} />
+            <span className="eyebrow absolute right-3 top-3 rounded-full bg-night/85 px-2.5 py-1 text-board">Coming soon</span>
+          </span>
+          <div className="px-6 pb-6 pt-4">
             <div className="eyebrow text-board/70">Against other riders</div>
             <div className="font-display text-3xl font-bold uppercase">Multiplayer</div>
             <p className="mt-1 text-sm text-board/80">Hoggeymon battles: your pets against your friends' pets, powered by your legs.</p>
