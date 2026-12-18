@@ -23,9 +23,10 @@ export function sprite(def: CastDef, dir: SpriteDir, frame: number): HTMLCanvasE
 /** An animal's sprite, by its id in ANIMALS (and pip, mouse, gristle, bracken, hens, nettle, soot). */
 export function animal(id: string, dir: SpriteDir, frame: number): HTMLCanvasElement
 /** A portrait, 80 x 80, in a mood (0, 1, 2), at time t seconds (for talking and blinking). */
-export function portrait(id: string, mood: number, t: number): HTMLCanvasElement
+/** `quiet` keeps the mouth shut (the line has finished) while the eyes still blink now and then. t 0 never blinks. */
+export function portrait(id: string, mood: number, t: number, quiet?: boolean): HTMLCanvasElement
 export function animalPortrait(id: string, mood: number, t: number): HTMLCanvasElement
-/** Loin's bike with the crate, side on, 36 x 24. */
-export function bike(): HTMLCanvasElement
+/** Loin's bike with the crate, side on, 36 x 24: red paint that came out brown. Another frame colour, or no crate, for other riders. */
+export function bike(o?: { frame?: string; dark?: string; light?: string; crate?: boolean }): HTMLCanvasElement
 export function grass(w: number, h: number, seed?: number): HTMLCanvasElement
 export function shade(hex: string): string

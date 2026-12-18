@@ -51,9 +51,9 @@ export const FIGHTS: readonly Fight[] = [
   { id: 'c1-beans', chapter: 1, kind: 'set', name: 'The bean field' },
   { id: 'c2-badger', chapter: 2, kind: 'beast', name: 'The badger on the lane', beasts: [b('Badger', 'climb', 5)], joins: ['mouse'] },
   { id: 'c2-lane', chapter: 2, kind: 'set', name: 'The lane' },
-  { id: 'c2-hester', chapter: 2, kind: 'man', name: "Hester's race to the bridge", man: { name: 'Hester', legs: 120, grade: 1 } },
+  { id: 'c2-hester', chapter: 2, kind: 'man', name: "Hester's race to the bridge", man: { name: 'Hester', legs: 330, grade: 1 } },
   { id: 'c3-coyle', chapter: 3, kind: 'set', name: "Coyle's tricycle", sideQuest: true },
-  { id: 'c3-fair', chapter: 3, kind: 'boss', name: 'The Lowfield Fair', beasts: [b('Bracken', 'spin', 11)], man: { name: 'Barnaby', legs: null, grade: 2, tss: 55 } },
+  { id: 'c3-fair', chapter: 3, kind: 'boss', name: 'The Lowfield Fair', beasts: [b('Bracken', 'spin', 10)], man: { name: 'Barnaby', legs: null, grade: 2, tss: 55 } },
   { id: 'c4-road-out', chapter: 4, kind: 'set', name: 'The road out' },
   // Act II
   { id: 'c5-toll-riders', chapter: 5, kind: 'man', name: 'Toll-riders on the Bramblecross road', man: { name: 'Family toll-rider', legs: 80, grade: 1 } },

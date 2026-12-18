@@ -27,6 +27,16 @@ export interface StoryRide {
   readonly goodFlag: string
   /** Shows the Fury bar, filling every second over this share of FTP. */
   readonly fury?: number
+  /** Where the ghost rides: on your wheel (the default), beside you, or ahead. */
+  readonly ghostAt?: 'behind' | 'beside' | 'ahead'
+  /** An open ride: no band to judge, the clock counts up, and it can be stopped after this many minutes. */
+  readonly open?: { readonly stopAfter: number }
+  /** Pip flies alongside. */
+  readonly pip?: boolean
+  /** The farm in a mirror, shrinking until it's gone. */
+  readonly mirror?: boolean
+  /** Something the road reaches near its end. */
+  readonly arrive?: 'bridge' | 'green'
 }
 
 export const RIDES: Readonly<Record<string, StoryRide>> = {
@@ -51,15 +61,60 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     goodLine: { at: 1, who: 'barnaby', text: 'Good. You rode the hills steady.' },
     flag: 'c1.haul',
     goodFlag: 'c1.haul.steady',
+    arrive: 'bridge',
+  },
+  'c1.beans': {
+    id: 'c1.beans',
+    title: 'The far rows',
+    brief: 'Optional. Six runs up the bean rows with a full crate, 20 seconds hard each, rolling back between. Tusker supervises from his chair.',
+    minutes: 7,
+    low: 0.6,
+    high: 1.2,
+    lines: [
+      { at: 0.1, who: 'tusker', text: 'One. Out of the saddle. Like a Lowfield.' },
+      { at: 0.35, who: 'tusker', text: 'Three. That was a walk. I\u2019m counting it, but I saw.' },
+      { at: 0.6, who: 'tusker', text: 'Four. Your grandfather did these with a hundredweight of turnips. Uphill. In the snow.' },
+      { at: 0.62, who: 'loin', text: 'In summer?' },
+      { at: 0.64, who: 'tusker', text: 'It snowed more then.' },
+      { at: 0.9, who: 'tusker', text: 'Six. Last one. Empty the tank.' },
+    ],
+    goodShare: 0.75,
+    goodLine: { at: 1, who: 'tusker', text: 'Six runs. Not bad.' },
+    flag: 'c1.beans',
+    goodFlag: 'c1.beans.fast',
+  },
+  'c1.loop': {
+    id: 'c1.loop',
+    title: 'The evening loop',
+    brief: 'Optional. 20 minutes easy round the valley loop with Barnaby, under 65 %. Easy means easy.',
+    minutes: 20,
+    low: 0.45,
+    high: 0.65,
+    ghost: 'barnaby',
+    ghostAt: 'beside',
+    lines: [
+      { at: 0.15, who: 'loin', text: 'Do you think Brannock\u2019s pig has a name?' },
+      { at: 0.2, who: 'barnaby', text: 'Gristle.' },
+      { at: 0.22, who: 'loin', text: 'How do you know that?' },
+      { at: 0.24, who: 'barnaby', text: 'I asked.' },
+      { at: 0.6, who: 'barnaby', text: 'Easy. You\u2019re racing the hedge again.' },
+      { at: 0.85, who: 'loin', text: 'Do you ever think about leaving? Going somewhere?' },
+      { at: 0.88, who: 'barnaby', text: '...' },
+    ],
+    goodShare: 0.8,
+    goodLine: { at: 1, who: 'barnaby', text: 'Easy. Good.' },
+    flag: 'c1.loop',
+    goodFlag: 'c1.loop.easy',
   },
   'c2.lane': {
     id: 'c2.lane',
     title: 'The lane',
-    brief: '30 minutes of short descents: the road tilts down, you hold cadence and stay smooth. Judged on steadiness, not speed.',
+    brief: '30 minutes of short descents: the road tilts down, you hold cadence and stay smooth. Judged on staying in the band, 55 to 75 %: smooth, not fast.',
     minutes: 30,
     low: 0.55,
     high: 0.75,
     ghost: 'hester',
+    ghostAt: 'ahead',
     lines: [
       { at: 0.05, who: 'tusker', text: 'Hester! Brakes! Those things on your bars! Six out of ten, for nerve.' },
       { at: 0.2, who: 'tusker', text: 'Barnaby. Ten. Of course ten. Show-off.' },
@@ -100,6 +155,7 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     low: 0.52,
     high: 0.58,
     ghost: 'coyle',
+    ghostAt: 'beside',
     lines: [
       { at: 0.1, who: 'coyle', text: 'I built this in my twenties. The wheels are from a pram. Don\u2019t ask whose.' },
       { at: 0.4, who: 'coyle', text: 'Your dad rode this loop with me once. Got bored on the flat and went. Didn\u2019t speak to him for a year.' },
@@ -110,11 +166,69 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     flag: 'c3.coyle.ridden',
     goodFlag: 'c3.coyle.steady',
   },
+  // the Fair, ridden: the start, the long hill, Hester's attack; the last kilometre is the fight
+  'c3.start': {
+    id: 'c3.start',
+    title: 'The Fair: the start',
+    brief: 'Three minutes hard, 95 to 110 %, to get clear of the hay bikes.',
+    minutes: 3,
+    low: 0.95,
+    high: 1.1,
+    ghost: 'barnaby',
+    ghostAt: 'beside',
+    lines: [
+      { at: 0.2, who: 'pell', text: 'This is my year.' },
+      { at: 0.6, who: 'hob', text: 'Pedal, you pudding!' },
+    ],
+    goodShare: 0.7,
+    goodLine: { at: 1, who: 'barnaby', text: 'Clear.' },
+    flag: 'c3.start',
+    goodFlag: 'c3.start.clean',
+    arrive: 'green',
+  },
+  'c3.hill': {
+    id: 'c3.hill',
+    title: 'The Fair: the long hill',
+    brief: 'Eight minutes at 85 to 95 %. Breathe out.',
+    minutes: 8,
+    low: 0.85,
+    high: 0.95,
+    ghost: 'barnaby',
+    lines: [
+      { at: 0.15, who: 'tusker', text: 'That\u2019s me. That\u2019s my hip. Go on without me. GO ON.' },
+      { at: 0.4, who: 'tusker', text: 'PEDAL, YOU PUDDINGS. ALL OF YOU. NOT YOU, BARNABY.' },
+      { at: 0.65, who: 'barnaby', text: 'Breathe out.' },
+      { at: 0.67, who: 'loin', text: 'I DO.' },
+      { at: 0.9, who: 'hester', text: 'SLOW ONE. I\u2019M STILL HERE.' },
+    ],
+    goodShare: 0.7,
+    goodLine: { at: 1, who: 'barnaby', text: 'Top.' },
+    flag: 'c3.hill',
+    goodFlag: 'c3.hill.steady',
+  },
+  'c3.attack': {
+    id: 'c3.attack',
+    title: 'The Fair: Hester goes',
+    brief: '30 seconds at 130 to 150 %. Stay on her wheel.',
+    minutes: 0.5,
+    low: 1.3,
+    high: 1.5,
+    ghost: 'hester',
+    ghostAt: 'ahead',
+    lines: [{ at: 0.3, who: 'hester', text: 'COME ON THEN.' }],
+    goodShare: 0.6,
+    goodLine: { at: 1, who: 'hester', text: 'SLOW ONE. YOU CAME.' },
+    flag: 'c3.attack',
+    goodFlag: 'c3.with.hester',
+  },
   'c4.road': {
     id: 'c4.road',
     title: 'The road out',
     brief: 'As long as you want, with nothing on the road. The farm in the mirror until it\u2019s gone.',
     minutes: 60,
+    open: { stopAfter: 10 },
+    pip: true,
+    mirror: true,
     low: 0.5,
     high: 1.5,
     lines: [
