@@ -180,6 +180,16 @@ const pokehogRoute = createRoute({
   component: lazyRouteComponent(() => import('../features/pokehog/PokehogPage'), 'PokehogPage'),
 })
 
+// pet bouts with friends, turn by turn (pet-battles branch): PokéHog's Multiplayer, never in the iPhone app for now
+const petBoutsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/pokehog/bouts',
+  beforeLoad: () => {
+    if (isNative()) throw redirect({ to: '/' })
+  },
+  component: lazyRouteComponent(() => import('../features/battles/BoutsPage'), 'BoutsPage'),
+})
+
 const routeTree = rootRoute.addChildren([
   homeRoute,
   rideRoute,
@@ -208,6 +218,7 @@ const routeTree = rootRoute.addChildren([
   routesRoute,
   adminRoute,
   pokehogRoute,
+  petBoutsRoute,
 ])
 
 export const router = createRouter({ routeTree, history: createHashHistory(), defaultPreload: false, defaultErrorComponent: RouteError })

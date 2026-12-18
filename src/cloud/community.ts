@@ -22,6 +22,7 @@ import type { SharedRide } from '@core/community/share'
 import type { Duel, DuelMetric, DuelScore, ReactionKind, SocialMetric } from '@core/community/social'
 import { HogbucksApi } from './hogbucks'
 import { HogbucksSocialApi } from './hogbucks-social'
+import { PetBoutsApi } from './pet-bouts'
 import { UsageApi } from './usage'
 import { RideTextsApi } from './ride-texts'
 import { CrewRaceApi } from './crew-race'
@@ -452,6 +453,8 @@ export class CommunityApi {
   readonly hogbucks: HogbucksApi
   /** Hogbucks with friends: the boards, the year in review, a profile's boars (hogbucks-social.ts). */
   readonly hogbucksSocial: HogbucksSocialApi
+  /** Pet bouts with friends, turn by turn (pet-bouts.ts). */
+  readonly petBouts: PetBoutsApi
   /** Usage stats: the rider's own events and their switch (usage.ts). */
   readonly usage: UsageApi
   /** Texts when friends ride: the rider's number and switches (ride-texts.ts). */
@@ -465,6 +468,7 @@ export class CommunityApi {
     this.race = new CrewRaceApi(client, check)
     this.hogbucks = new HogbucksApi(client, check)
     this.hogbucksSocial = new HogbucksSocialApi(client, check)
+    this.petBouts = new PetBoutsApi(client, check)
     this.usage = new UsageApi(client, check)
     this.texts = new RideTextsApi(client, check)
   }

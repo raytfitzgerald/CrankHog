@@ -194,6 +194,18 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.hogbucks.boarsMine(op.since)
     case 'hogbucksShaveBlocked':
       return api.hogbucks.shaveBlocked()
+    case 'petBoutAsk':
+      return api.petBouts.ask(op.friend, op.team, { ranked: op.ranked, clock: op.clock })
+    case 'petBoutAnswer':
+      return api.petBouts.answer(op.id, op.team)
+    case 'petBoutTurn':
+      return api.petBouts.turn(op.id, op.round, op.turn)
+    case 'petBoutResult':
+      return api.petBouts.result(op.id, op.winner)
+    case 'petBoutTimeout':
+      return api.petBouts.timeout(op.id)
+    case 'petBoutsMine':
+      return api.petBouts.mine()
     case 'hogbucksBoards':
       return api.hogbucksSocial.boards(op.period)
     case 'hogbucksYear':

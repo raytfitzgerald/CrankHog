@@ -344,6 +344,15 @@ const CrewRacePatchSchema = z.object({
   runCourse: DbJson(COURSE_DB_BYTES).nullable().optional(),
   swimCourse: DbJson(COURSE_DB_BYTES).nullable().optional(),
 })
+/** Three pets for a bout, by the Locker's ids and their levels (core/battles/match.ts TeamPick). */
+const PetTeamSchema = z.array(z.object({ id: z.string().regex(/^pet\.[a-z-]{1,30}$/), level: z.number().int().min(1).max(100) })).length(3)
+/** A turn in a bout (core/battles/match.ts Turn). */
+const PetTurnSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('move'), moveId: z.string().regex(/^[a-z][a-z-]{1,40}$/) }),
+  z.object({ kind: z.literal('rest') }),
+  z.object({ kind: z.literal('swap'), to: z.number().int().min(0).max(2) }),
+])
+
 export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('profile') }),
   z.object({
@@ -691,6 +700,13 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('hogbucksBoarWire') }),
   z.object({ op: z.literal('hogbucksBoarCounts'), userId: Uuid }),
   z.object({ op: z.literal('hogbucksBoarsMine'), since: z.number().finite() }),
+  // pet bouts with friends, turn by turn (src/cloud/pet-bouts.ts, *_pet_bouts.sql; pet-battles branch)
+  z.object({ op: z.literal('petBoutAsk'), friend: Uuid, team: PetTeamSchema, ranked: z.boolean(), clock: z.enum(['quick', 'sameDay', 'relaxed']) }),
+  z.object({ op: z.literal('petBoutAnswer'), id: Uuid, team: PetTeamSchema.nullable() }),
+  z.object({ op: z.literal('petBoutTurn'), id: Uuid, round: z.number().int().min(1).max(1000), turn: PetTurnSchema }),
+  z.object({ op: z.literal('petBoutResult'), id: Uuid, winner: z.enum(['a', 'b']) }),
+  z.object({ op: z.literal('petBoutTimeout'), id: Uuid }),
+  z.object({ op: z.literal('petBoutsMine') }),
 ])
 export type CommunityOp = z.infer<typeof CommunityOpSchema>
 

@@ -5,7 +5,7 @@
 // bank), with what each of the last rides banked, so a ride banks once
 // whichever device saved it and its card can say what it gave.
 import { useLiveQuery } from 'dexie-react-hooks'
-import { bankSavedRide, readBankRecord, samplesOf, type BankRecord, type Banked } from '@core/battles/bank'
+import { bankSavedRide, readBankRecord, samplesOf, spend, type Bank, type BankRecord, type Banked } from '@core/battles/bank'
 import { battleFtp } from '@core/battles/clean'
 import type { AthleteSnapshot } from '@core/ride/types'
 import type { RideRecord } from '@core/ride/recorder'
@@ -49,4 +49,18 @@ export async function bankFinishedRide(ride: {
 /** What a ride banked, once read: null until then or when it banked nothing. */
 export function useRideBanked(rideId: string): readonly Banked[] | null {
   return useLiveQuery(async () => (await readBank()).rides[rideId] ?? null, [rideId], null)
+}
+
+/** Spend one charge of a move for a bout off the bike. False when there's none to spend (a free move always goes). */
+export async function spendCharge(moveId: string): Promise<boolean> {
+  const record = await readBank()
+  const left = spend(record.charges, moveId)
+  if (!left) return false
+  if (left !== record.charges) await db().kv.put({ key: BANK_KEY, value: { ...record, charges: left } })
+  return true
+}
+
+/** The charges as kv has them, kept up to date. */
+export function useCharges(): Bank {
+  return useLiveQuery(async () => (await readBank()).charges, [], {})
 }

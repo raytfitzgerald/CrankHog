@@ -1,0 +1,49 @@
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { readBoutRows } from '@core/battles/match'
+
+// The bouts page drawn from a bout list: a challenge waiting, and a bout on with my turn to take.
+const base = {
+  a: 'me', b: 'sam', ranked: false, turn_s: 60, round: 1, due_at: new Date(Date.now() + 60_000).toISOString(), winner: null, ended: null, rounds: [], mine: null, theirs_in: true,
+  a_team: [{ id: 'pet.dragon', level: 50 }, { id: 'pet.ufo', level: 50 }, { id: 'pet.dog', level: 50 }],
+  b_team: [{ id: 'pet.ghost', level: 50 }, { id: 'pet.crab', level: 50 }, { id: 'pet.goose', level: 50 }],
+}
+const rows = readBoutRows([
+  { ...base, id: 'on', status: 'on' },
+  { ...base, id: 'asked', a: 'sam', b: 'me', b_team: null, status: 'asked' },
+])
+const turn = vi.fn(async () => undefined)
+const spendCharge = vi.fn(async (_id: string) => true)
+vi.mock('../../cloud/runtime', () => ({ useCloud: <T,>(pick: (s: { status: { signedIn: boolean } }) => T) => pick({ status: { signedIn: true } }) }))
+vi.mock('../../community/runtime', () => ({
+  useCommunity: <T,>(pick: (s: unknown) => T) => pick({ profile: { userId: 'me' }, friends: [{ userId: 'sam', name: 'Sam', direction: 'friend' }] }),
+}))
+vi.mock('../../wardrobe/store', () => ({ useWardrobe: <T,>(pick: (s: unknown) => T) => pick({ unlocks: { unlocked: new Set(['pet.dragon', 'pet.ufo', 'pet.dog']) } }) }))
+vi.mock('../../battles/team', () => ({ useTeam: () => ['pet.dragon', 'pet.ufo', 'pet.dog'], setTeam: vi.fn(), pickablePets: (u: Set<string>) => [...u].map((id) => ({ id, name: id, type: 'climb' })) }))
+vi.mock('../../battles/bank', () => ({ useCharges: () => ({ root: 1 }), spendCharge: (id: string) => spendCharge(id) }))
+vi.mock('../../battles/bouts', () => ({
+  useBouts: () => ({ rows, error: null, refresh: async () => undefined }),
+  petBouts: { turn: (...a: unknown[]) => turn(...(a as [])), ask: vi.fn(), answer: vi.fn() },
+}))
+
+const { BoutsPage } = await import('./BoutsPage')
+
+afterEach(cleanup)
+
+describe('the pet bouts page', () => {
+  it('lists bouts, opens one, and takes a turn with a banked charge', async () => {
+    render(<BoutsPage />)
+    expect(screen.getByText(/round 1, your turn/)).toBeTruthy()
+    expect(screen.getByText(/wants a bout/)).toBeTruthy()
+    fireEvent.click(screen.getAllByText('Open')[0]!)
+    expect(screen.getByTestId('pet-bout').textContent).toMatch(/Sam has gone/)
+    const root = screen.getByRole('button', { name: /^Root/ })
+    expect((root as HTMLButtonElement).disabled).toBe(false)
+    expect((screen.getByRole('button', { name: /^Dig in/ }) as HTMLButtonElement).disabled).toBe(true)
+    await act(async () => {
+      fireEvent.click(root)
+    })
+    expect(spendCharge).toHaveBeenCalledWith('root')
+    expect(turn).toHaveBeenCalledWith('on', 1, { kind: 'move', moveId: 'root' })
+  })
+})

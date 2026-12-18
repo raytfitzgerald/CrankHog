@@ -11,6 +11,7 @@ import {
   Mountain,
   Settings,
   Store,
+  Swords,
   Users,
   type LucideIcon,
 } from 'lucide-react'
@@ -22,7 +23,7 @@ import {
 export type NavGroup = 'top' | 'plan' | 'progress' | 'people' | 'setup'
 
 export interface NavItem {
-  to: '/' | '/ride' | '/workouts' | '/calendar' | '/builder' | '/routes' | '/history' | '/fitness' | '/coach' | '/community' | '/devices' | '/settings' | '/trough' | '/pokehog'
+  to: '/' | '/ride' | '/workouts' | '/calendar' | '/builder' | '/routes' | '/history' | '/fitness' | '/coach' | '/community' | '/devices' | '/settings' | '/trough' | '/pokehog' | '/pokehog/bouts'
   label: string
   icon: LucideIcon
   group: NavGroup
@@ -50,6 +51,7 @@ export const NAV: NavItem[] = [
   { to: '/history', label: 'History', icon: History, group: 'progress' },
   { to: '/fitness', label: 'Fitness', icon: Activity, group: 'progress' },
   { to: '/pokehog', label: 'pokeHog', icon: Gamepad2, group: 'people', noPhone: true },
+  { to: '/pokehog/bouts', label: 'Pet bouts', icon: Swords, group: 'people', noPhone: true },
   { to: '/coach', label: 'Coach', icon: MessageSquare, group: 'people' },
   { to: '/community', label: 'Community', icon: Users, group: 'people', cloud: true },
   { to: '/devices', label: 'Devices', icon: Bluetooth, group: 'setup' },
