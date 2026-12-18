@@ -11,6 +11,11 @@ export interface SaveGame {
   readonly flags: readonly string[]
   /** When it was saved, ms. */
   readonly at: number
+  /**
+   * A scene to play on loading: a story ride or fight was finished and saved at once, before the scene after it.
+   * Rides and fights are always the last step of their scripts, so the scene after one is all that's left.
+   */
+  readonly resume?: string
 }
 
 /** Reads a save from storage, or null when it isn't one. */
@@ -22,5 +27,6 @@ export function readSave(raw: unknown): SaveGame | null {
   if (!int(s.chapter) || !int(s.x) || !int(s.y) || !int(s.at)) return null
   if (typeof s.map !== 'string' || !DIRS.includes(s.dir as Dir)) return null
   if (!Array.isArray(s.flags) || !s.flags.every((f) => typeof f === 'string')) return null
-  return { v: 1, chapter: s.chapter as number, map: s.map, x: s.x as number, y: s.y as number, dir: s.dir as Dir, flags: s.flags as string[], at: s.at as number }
+  const out: SaveGame = { v: 1, chapter: s.chapter as number, map: s.map, x: s.x as number, y: s.y as number, dir: s.dir as Dir, flags: s.flags as string[], at: s.at as number }
+  return typeof s.resume === 'string' ? { ...out, resume: s.resume } : out
 }

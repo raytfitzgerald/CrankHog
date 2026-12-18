@@ -1,7 +1,7 @@
 // A later chapter adds to an earlier chapter's maps without touching its file: more people and things, talk rules
 // that go before the old ones, triggers that are checked first, and conditions that hide someone from then on.
 
-import { type GameMap, type Npc, type TalkRule, type Thing, type Trigger, type Warp } from './types'
+import { type Decor, type GameMap, type Npc, type TalkRule, type Thing, type Trigger, type Warp } from './types'
 
 export interface MapAdds {
   readonly npcs?: readonly Npc[]
@@ -9,6 +9,7 @@ export interface MapAdds {
   readonly things?: readonly Thing[]
   readonly triggers?: readonly Trigger[]
   readonly warps?: readonly Warp[]
+  readonly decor?: readonly Decor[]
   /** More talk rules for someone already on the map, before theirs, by id. */
   readonly talk?: Readonly<Record<string, readonly TalkRule[]>>
   /** More conditions for someone already on the map to be shown, by id. */
@@ -35,6 +36,7 @@ export function extendMap(map: GameMap, adds: MapAdds): GameMap {
     things,
     triggers: [...(adds.triggers ?? []), ...(map.triggers ?? [])],
     warps: [...(adds.warps ?? []), ...map.warps],
+    decor: [...(map.decor ?? []), ...(adds.decor ?? [])],
   }
 }
 

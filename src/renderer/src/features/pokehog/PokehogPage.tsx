@@ -10,6 +10,7 @@ const SAVE_KEY = profileKey('pokehog.save')
 
 const KEYS: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right' }
 const ACT = new Set(['KeyZ', 'Space', 'Enter'])
+const CANCEL = new Set(['KeyX', 'Escape', 'Backspace'])
 
 const C1_DONE = ['c1.awake', 'seen:lowfield.house:3,2', 'c1.told', 'c1.tusker', 'c1.haul', 'c1.haul.steady', 'c1.toll', 'c1.home', 'c1.slice']
 const C2_DONE = [...C1_DONE, 'c2', 'seen:lowfield.lane:9,8', 'c2.lane', 'c2.lane.steady', 'c2.collector', 'c2-hester.won', 'c2-hester.done', 'pip', 'c2-badger.won', 'mouse']
@@ -25,8 +26,8 @@ const JUMPS: { label: string; save: SaveGame }[] = [
   { label: 'Hester’s race (a Loin fight)', save: { v: 1, chapter: 2, map: 'lowfield.yard', x: 16, y: 12, dir: 'right', flags: [...C1_DONE, 'c2', 'c2.lane', 'c2.lane.steady', 'c2.collector'], at: 0 } },
   { label: 'The badger (a pet fight)', save: { v: 1, chapter: 2, map: 'lowfield.lane', x: 9, y: 11, dir: 'down', flags: [...C2_DONE.filter((f) => f !== 'mouse' && f !== 'c2-badger.won')], at: 0 } },
   { label: 'Chapter 3, the Fair', save: { v: 1, chapter: 3, map: 'lowfield.green', x: 8, y: 7, dir: 'left', flags: [...C2_DONE, 'c3', 'c3.letter', 'away', 'c3.green'], at: 0 } },
-  { label: 'Chapter 4, midsummer (18+)', save: { v: 1, chapter: 3, map: 'lowfield.house', x: 2, y: 2, dir: 'left', flags: [...C2_DONE, 'c3', 'c3.letter', 'c3.green', 'c3-fair.done', 'c3-fair.close', 'c3.packet'], at: 0 } },
-  { label: 'Chapter 4, the morning after', save: { v: 1, chapter: 4, map: 'lowfield.yard', x: 10, y: 8, dir: 'up', flags: [...C2_DONE, 'c3', 'c3.letter', 'c3-fair.done', 'c3.packet', 'c4', 'c4.short', 'c4.lights', 'c4.dawn'], at: 0 } },
+  { label: 'Chapter 4, midsummer (18+)', save: { v: 1, chapter: 3, map: 'lowfield.house', x: 2, y: 2, dir: 'left', flags: [...C2_DONE, 'c3', 'c3.letter', 'c3.green', 'c3-fair.done', 'c3-fair.close', 'c3.packet', 'c1.barn', 'dusk'], at: 0 } },
+  { label: 'Chapter 4, the morning after', save: { v: 1, chapter: 4, map: 'lowfield.yard', x: 12, y: 9, dir: 'up', flags: [...C2_DONE, 'c3', 'c3.letter', 'c3.green', 'c3-fair.done', 'c3-fair.close', 'c3.packet', 'c1.barn', 'c4', 'c4.short', 'c4.lights', 'c4.dawn'], at: 0 } },
 ]
 
 /** What the dev panel shows, copied out of the game whenever it changes. */
@@ -40,11 +41,12 @@ interface View {
   fighting: boolean
   flags: string[]
   place: string
+  today: string | null
 }
 
 function viewOf(gm: Game | null): View {
-  if (!gm) return { auto: true, power: 0.65, speed: 60, riding: false, busy: false, fighting: false, flags: [], place: '' }
-  return { auto: gm.auto, power: gm.power, speed: gm.speed, riding: !!gm.ride, busy: gm.busy, fighting: !!gm.fight, flags: [...gm.flags].filter((f) => !f.startsWith('seen:')), place: gm.map.name }
+  if (!gm) return { auto: true, power: 0.65, speed: 60, riding: false, busy: false, fighting: false, flags: [], place: '', today: null }
+  return { auto: gm.auto, power: gm.power, speed: gm.speed, riding: !!gm.ride, busy: gm.busy, fighting: !!gm.fight, flags: [...gm.flags].filter((f) => !f.startsWith('seen:')), place: gm.map.name, today: gm.today }
 }
 
 function readStored(): SaveGame | null {
@@ -64,6 +66,7 @@ export function PokehogPage() {
   const game = useRef<Game | null>(null)
   const [view, setView] = useState<View>(() => viewOf(null))
   const [saved, setSaved] = useState<SaveGame | null>(readStored)
+  const autosaveRef = useRef<(() => void) | null>(null)
 
   useEffect(() => {
     const view = canvas.current
@@ -87,6 +90,7 @@ export function PokehogPage() {
     // a tap shorter than a frame still counts once
     let tapped: Dir | null = null
     let act = false
+    let cancel = false
     let up = false
     let down = false
     const onDown = (e: KeyboardEvent) => {
@@ -100,6 +104,9 @@ export function PokehogPage() {
       } else if (ACT.has(e.code)) {
         e.preventDefault()
         if (!e.repeat) act = true
+      } else if (CANCEL.has(e.code)) {
+        e.preventDefault()
+        if (!e.repeat) cancel = true
       }
     }
     const onUp = (e: KeyboardEvent) => {
@@ -109,12 +116,15 @@ export function PokehogPage() {
     window.addEventListener('keydown', onDown)
     window.addEventListener('keyup', onUp)
 
-    // saves by itself whenever a scene ends or Loin walks onto another map, so closing the page never loses the story
+    // saves by itself whenever a scene ends, Loin walks onto another map, or a ride or fight is over (at once, with the
+    // scene after it to play on loading), so closing the page never loses the story or a ride
     const autosave = () => {
       const s = gm.save()
       localStorage.setItem(SAVE_KEY, JSON.stringify(s))
       setSaved(s)
+      gm.markSaved()
     }
+    autosaveRef.current = autosave
     let wasBusy = gm.busy
     let lastMap = gm.map.id
     const onHide = () => { if (!gm.busy) autosave() }
@@ -125,11 +135,11 @@ export function PokehogPage() {
     const loop = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000)
       last = now
-      const input: Input = { dir: held.at(-1) ?? tapped, fresh, act, up, down }
-      fresh = act = up = down = false
+      const input: Input = { dir: held.at(-1) ?? tapped, fresh, act, up, down, cancel }
+      fresh = act = up = down = cancel = false
       tapped = null
       gm.update(dt, input)
-      if (!gm.busy && (wasBusy || gm.map.id !== lastMap)) autosave()
+      if (gm.wantSave || (!gm.busy && (wasBusy || gm.map.id !== lastMap))) autosave()
       wasBusy = gm.busy
       lastMap = gm.map.id
       gm.draw(g, world, worldCanvas)
@@ -144,6 +154,7 @@ export function PokehogPage() {
       window.removeEventListener('keyup', onUp)
       gm.onChange = () => {}
       game.current = null
+      autosaveRef.current = null
     }
   }, [])
 
@@ -165,7 +176,7 @@ export function PokehogPage() {
 
   return (
     <div className="mx-auto max-w-5xl px-6 pb-16">
-      <PageHeader title="pokeHog" subtitle="Hogfather's Debt. Act I, Chapters 1 to 4. Work in progress: arrows or WASD to walk, Z, Space or Enter to talk." />
+      <PageHeader title="pokeHog" subtitle="Hogfather's Debt. Act I, Chapters 1 to 4. Work in progress: arrows or WASD to walk, Z, Space or Enter to talk, X or Esc to say no." />
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
         <canvas
           ref={canvas}
@@ -178,7 +189,7 @@ export function PokehogPage() {
           <div>
             <div className="eyebrow mb-2">Game</div>
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" onClick={() => game.current?.newGame()}>New game</Button>
+              <Button size="sm" onClick={() => { game.current?.newGame(); autosaveRef.current?.() }}>New game</Button>
               <Button size="sm" onClick={save} disabled={view.busy}>Save</Button>
               <Button size="sm" onClick={load} disabled={!saved}>Load</Button>
             </div>
@@ -226,6 +237,7 @@ export function PokehogPage() {
               {view.flags.join(', ') || 'none yet'}
             </div>
             <div className="mt-1 text-xs text-ink-dim">{view.place}</div>
+            {view.today && <div className="mt-1 text-xs text-ink-dim">Today: {view.today}</div>}
           </div>
         </Card>
       </div>
