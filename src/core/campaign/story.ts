@@ -63,13 +63,18 @@ export const LOIN_MOVES: readonly LoinMove[] = [
   { id: 'barn-door', name: 'Barn Door', moveId: 'jump', ask: '20 s all out. Fury', lo: 1.5, hi: null, seconds: 20, from: 'c4.road' },
 ]
 
-/** The moves Loin knows now. */
-export const loinMoves = (flags: ReadonlySet<string>): LoinMove[] => LOIN_MOVES.filter((m) => !m.from || flags.has(m.from))
+/** The far rows picked fast: Bean Carry's band is wider either side, so it rides clean more often. */
+export const SHARPER_BEANS = 'c1.beans.fast'
+
+/** The moves Loin knows now, Bean Carry sharpened when the far rows were picked fast. */
+export const loinMoves = (flags: ReadonlySet<string>): LoinMove[] =>
+  LOIN_MOVES.filter((m) => !m.from || flags.has(m.from)).map((m) =>
+    m.id === 'bean-carry' && flags.has(SHARPER_BEANS) ? { ...m, lo: 1.0, hi: 1.2 } : m)
 
 /** How cleanly an ask was ridden at a share of FTP: in the band is 1.00, never more; off it falls to 0.5. */
 export function cleanAt(move: Pick<LoinMove, 'lo' | 'hi'>, share: number): number {
   if (share < move.lo) return Math.max(0.5, Math.round((1 - (move.lo - share) * 2.5) * 100) / 100)
-  if (move.hi !== null && share > move.hi) return Math.max(0.5, Math.round((1 - (share - move.hi) * 1.5) * 100) / 100)
+  if (move.hi !== null && share > move.hi) return Math.max(0.5, Math.round((1 - (share - move.hi)) * 100) / 100)
   return 1
 }
 

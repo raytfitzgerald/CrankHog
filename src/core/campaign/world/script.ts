@@ -17,7 +17,7 @@ export interface Run {
 export type Beat =
   | { readonly kind: 'say'; readonly who: string; readonly text: string; readonly mood: number }
   | { readonly kind: 'narrate'; readonly text: string }
-  | { readonly kind: 'choice'; readonly options: readonly string[] }
+  | { readonly kind: 'choice'; readonly options: readonly string[]; readonly cancel: number | null; readonly start: number }
   | { readonly kind: 'warp'; readonly to: Place }
   | { readonly kind: 'face'; readonly who: string; readonly dir: Dir }
   | { readonly kind: 'ride'; readonly ride: string }
@@ -29,6 +29,8 @@ export type Beat =
   | { readonly kind: 'closeup'; readonly who: string | null; readonly mood: number }
   | { readonly kind: 'end'; readonly act: number }
   | { readonly kind: 'leave'; readonly who: string }
+  | { readonly kind: 'camera'; readonly who: string | null }
+  | { readonly kind: 'back' }
   | { readonly kind: 'done' }
 
 export function start(script: Script, flags: Flags): Run {
@@ -57,10 +59,20 @@ export function next(run: Run): { run: Run; beat: Beat } {
       const branch = holds(flags, step.if) ? step.then : step.else
       if (branch) stack = [...stack, branch]
     } else if ('choice' in step) {
-      return { run: { stack, flags, pending: step.then }, beat: { kind: 'choice', options: step.choice } }
+      return { run: { stack, flags, pending: step.then }, beat: { kind: 'choice', options: step.choice, cancel: cancelOf(step), start: step.start ?? 0 } }
     } else return { run: { stack, flags }, beat: beatOf(step) }
   }
   throw new Error('Script runs forever')
+}
+
+/** A last option that says no, which the cancel key picks when a choice doesn't name its own. */
+const SAYS_NO = /^(Not |Leave it|Leave him|Let her go|Suit yourself)/
+
+/** The option the cancel key picks: the choice's own `cancel`, else its last option when that one says no, else none. */
+export function cancelOf(step: { readonly choice: readonly string[]; readonly cancel?: number | null }): number | null {
+  if (step.cancel !== undefined) return step.cancel
+  const last = step.choice.length - 1
+  return SAYS_NO.test(step.choice[last] ?? '') ? last : null
 }
 
 function beatOf(step: Step): Beat {
@@ -77,6 +89,8 @@ function beatOf(step: Step): Beat {
   if ('closeup' in step) return { kind: 'closeup', who: step.closeup, mood: step.mood ?? 0 }
   if ('end' in step) return { kind: 'end', act: step.end }
   if ('leave' in step) return { kind: 'leave', who: step.leave }
+  if ('camera' in step) return { kind: 'camera', who: step.camera }
+  if ('back' in step) return { kind: 'back' }
   return { kind: 'done' }
 }
 
