@@ -73,11 +73,11 @@ const NPCS=[
  ['rufus','Rufus Crane','Lowfield','The miller. Flour in his whiskers, in his ears, in his tea.','"Grind\'s Thursday. Always was."',{hide:'#e0c8b8',sh:'#bca490',dk:'#948070',snout:'#ecd8c8',shirt:'#c8c0b0',shirt2:'#a8a090',pants:'#7a7266',tusk:2,whisk:true,hat:'cap',hatC:'#e8e2d2',item:'sack',size:1.1,heavy:true,dust:true}],
  ['bess','Bess Hollin','Lowfield','Keeps the Wheel and Plough. Knows every rider\'s drink and every rider\'s debts.','"Tusker\'s tab? Ask his wife."',{hide:'#d8988a',sh:'#b4746a',dk:'#8a544c',snout:'#e4aca0',shirt:'#8a2a3a',shirt2:'#641e2a',pants:'#3a2a32',tusk:0,hair:'tails',hairC:'#e8c95a',ribbon:'#8a2a3a',apron:true,item:'mug',heavy:true}],
  ['hob','Hob Danter','Lowfield','Heckles every race in the valley from the same wall. Has never once been on a bike.','"Pedal, you pudding!"',{hide:'#e8a0a0',sh:'#c47c7c',dk:'#9c5a5a',snout:'#d86a6a',shirt:'#6a5a7a',shirt2:'#4a3e58',pants:'#4a4a3a',tusk:1,hat:'flat',hatC:'#4a4a3a',item:'bottle',heavy:true}],
- ['mags','Mags Tolley','Lowfield','Makes the cheese the fair is raced for. Takes it very seriously.','"Nineteen years. It\'s a good cheese."',{hide:'#d6b28c',sh:'#b28e68',dk:'#8a6a48',snout:'#e2c0a0',shirt:'#e8e2d2',shirt2:'#c8bfa8',pants:'#5a6a4a',tusk:0,hair:'short',hairC:'#8a6a4a',apron:true,apronC:'#5a8ac8',stripes:true,item:'cheese',size:1.04}],
+ ['mags','Mags Tolley','Lowfield','Makes the cheese the Fair is raced for. Takes it very seriously.','"Nineteen years. It\'s a good cheese."',{hide:'#d6b28c',sh:'#b28e68',dk:'#8a6a48',snout:'#e2c0a0',shirt:'#e8e2d2',shirt2:'#c8bfa8',pants:'#5a6a4a',tusk:0,hair:'short',hairC:'#8a6a4a',apron:true,apronC:'#5a8ac8',stripes:true,item:'cheese',size:1.04}],
  ['lark','Lark Ferris','Lowfield','Dot\'s girl, Hester\'s age, and her sworn enemy in the children\'s race.','"Hester cheats. Everyone knows."',{hide:'#f0c0b8',sh:'#cc9a92',dk:'#a4766e',snout:'#f6d0c8',shirt:'#e8c95a',shirt2:'#c8a83a',pants:'#8a5a9a',tusk:0,hair:'tails',hairC:'#3a2a22',ribbon:'#5a8ac8',size:.82}],
  ['tam','Tam and Tibb','Lowfield','Twin piglets who chase the hens, the goat and, given the chance, the post rider.','"We didn\'t!"',{hide:'#f2b0b8',sh:'#d08c96',dk:'#a86a74',snout:'#f8c4ca',shirt:'#5aa88a',shirt2:'#3e8a6e',pants:'#3b4a6b',tusk:0,hair:'tuft',hairC:'#d08c96',size:.8}],
  ['jory','Old Jory','Lowfield','Fishes off the bridge every morning. Has caught nothing since the spring of the flood.','"They\'re down there. I hear them."',{hide:'#b8a898',sh:'#98887a',dk:'#726458',snout:'#c8b8a8',shirt:'#4a6a7a',shirt2:'#34505e',pants:'#4a4a3a',tusk:3,whisk:true,hat:'flat',hatC:'#2e4a6a',item:'rod',hunch:true}],
- ['ebb','Brother Ebb','Lowfield','Keeps the little chapel by the waystone. Rings the bell for weddings, funerals and the fair.','"Bless the road, and all who ride it."',{hide:'#c8b0a8',sh:'#a88e86',dk:'#806a64',snout:'#d6c0b8',shirt:'#3a3a44',shirt2:'#26262e',pants:'#3a3a44',tusk:1,robe:true,item:'bell',tall:true}],
+ ['ebb','Brother Ebb','Lowfield','Keeps the little chapel by the waystone. Rings the bell for weddings, funerals and the Fair.','"Bless the road, and all who ride it."',{hide:'#c8b0a8',sh:'#a88e86',dk:'#806a64',snout:'#d6c0b8',shirt:'#3a3a44',shirt2:'#26262e',pants:'#3a3a44',tusk:1,robe:true,item:'bell',tall:true}],
  ['corin','Corin Vale','On the road','The Wardens\' post rider. Comes through Lowfield twice a week; he brought Barnaby\'s letter from Halden.','"Letter for Lowfield farm. Big one."',{hide:'#d8b0a0',sh:'#b48c7c',dk:'#8a6a5c',snout:'#e4c0b0',shirt:'#2a5080',shirt2:'#1e3a60',pants:'#2e3448',tusk:2,hat:'cap',hatC:'#2a5080',stripe:'#d8b84a',item:'satchel'}],
  ['ama','Ama Penn','Bramblecross','Sells cloth at the Bramblecross market. Has measured every rider in the valley for kit at least once.','"Arms out. No, out."',{hide:'#b88a6a',sh:'#94684c',dk:'#6e4c34',snout:'#c89c7c',shirt:'#c8582a',shirt2:'#a03e1a',pants:'#5a3a6a',tusk:0,hair:'bun',hairC:'#2a1a14',kerchief:'#e8c95a',item:'cloth'}],
  ['quill','Tobias Quill','Bramblecross','The toll clerk at the Bramblecross bridge. Writes down what Brannock takes. Hates it.','"I only write it down."',{hide:'#c0b0b8',sh:'#9c8c94',dk:'#766870',snout:'#d0c0c8',shirt:'#3a3a4a',shirt2:'#26262e',pants:'#2a2a30',tusk:0,glasses:true,hair:'short',hairC:'#5a5a5a',band:'#d8b84a',item:'book',thin:true}],
@@ -287,6 +287,12 @@ function maskBody(K,o,dir,step,bob){const {r,e,t,p}=K;if(o.lead){leaderBody(K,di
 
 /* ---------- animals ---------- */
 function animal(id,dir,fr){const [c,g]=cv(24,30);const K=kit(g);const {r,e,d,t,p}=K;const bob=fr%2,st=[0,1,0,-1][fr%4];const blink=fr===5;
+ if(id==='pip'&&(fr===6||fr===7)){ // pigeon, flying side on (frames 6 and 7, wings up and down), legs tucked
+  const up=fr===6;t([[16.6,17.4],[22.4,15.2],[22.6,19.6]],'#6a7280');K.s(13,18,5.2,3,'#8a92a0','#6a7280',null,.3);
+  e(8,16,3.2,3,'#9aa2b0');e(9.4,18.6,2.6,1.4,'#5aa88a');d(9.4,18.6,2.6,1,'#9a6ab0',.5);r(4.2,16,1.8,1,'#e8c0a0');p(7,15,NIGHT);p(6.6,15.6,'#e88a2a');
+  if(up){t([[10,17],[12.6,7.4],[15.4,8.6],[17,17]],'#7a8290');r(12.6,9,2,1,'#4a5260');r(13.4,11.6,2,1,'#4a5260')}
+  else{t([[10,18.4],[12.2,26.6],[15,25.6],[17,18.4]],'#7a8290');r(12.6,23,2,1,'#4a5260');r(13.4,20.6,2,1,'#4a5260')}
+  outline(c);return c}
  if(id==='pip'){ // pigeon, hops
   const hop=fr%4===1?2:0;K.s(12,22-hop,5,4,'#8a92a0','#6a7280',null,.3);
   if(dir===2){e(12,21-hop,4,4,'#7a8290');r(9,19-hop,1,5,'#4a5260');r(14,19-hop,1,5,'#4a5260');r(11,25-hop,2,3,'#4a5260')}
@@ -425,9 +431,12 @@ if(o.hat==='veil')K.dr(2,10,36,24,'#e8e2d2',.25);
  if(happy){r(15,30.5,10,1,'#2a0c10');r(14,29.6,1,1,'#2a0c10');r(25,29.6,1,1,'#2a0c10')}else if(id==='hester'&&m===2){r(16,31,8,1,'#2a0c10');r(15,31.8,1,1,'#2a0c10');r(24,31.8,1,1,'#2a0c10')}else r(16,30.5,8,1,'#2a0c10');
  if(open){r(16,31.4,8,open*.9,'#2a0c10');r(17,31.8,6,open*.6,'#7a2a30')}
  if(id==='loin'&&m===1&&!o.after){r(21,31.4,2,1.5,'#e86a7a')}
- // the rider's glove: a split lip and a bruise high on the cheek, healing to a scab and yellow by the morning after
- if(o.hurt){if(o.after&&!o.branded){r(21.6,29.8,1.4,1.4,'#7a2a30');e(26.6,22.2,3.2,1.2,'#a8a070');e(29.8,19,.9,2.4,'#a8a070');e(26.6,22.4,2.2,.8,'#8a6a7a')}
-  else{e(23.2,29.4,2.2,1,'#d87a80');r(22.6,29.2,1.4,.8,'#b5161f');r(24.6,30.6,.8,2.6,'#b5161f');p(24.6,33.4,'#8a0f16');e(26.6,22.2,3.6,1.3,'#8a5a80');e(29.8,19,1.1,2.8,'#8a5a80');r(23.4,23.2,6.4,.6,'#5a3456')}}
+ // the rider's glove: a split lip and a bruise high on the cheek, healing to a scab and yellow by the morning after.
+ // The bruise is a soft crescent round the outer side and the underside of the right eye, stopping above the snout
+ const shiner=(c1,c2)=>{for(let k=0;k<=9;k++){const a=-.5+k*.24;e(26.5+Math.cos(a)*3.8,18.2+Math.sin(a)*3.5,1.2,.9,c1)}
+  for(let k=0;k<=9;k++){const a=-.4+k*.22;e(26.5+Math.cos(a)*3.6,18.2+Math.sin(a)*3.3,.6,.45,c2)}};
+ if(o.hurt){if(o.after&&!o.branded){r(21.6,29.8,1.4,1.4,'#7a2a30');shiner('#b0a87a','#8a6a7a')}
+  else{e(23.2,29.4,2.2,1,'#d87a80');r(22.6,29.2,1.4,.8,'#b5161f');r(24.6,30.6,.8,2.6,'#b5161f');p(24.6,33.4,'#8a0f16');shiner('#9a6a8e','#7a4a72')}}
  // tusks
  if(o.tusk){const L=1+o.tusk*.8;r(13,29-L*.3,2,L,'#f4efe4');r(25,29-L*.3,2,L,'#f4efe4');r(13,29-L*.3,1,1,'#fff')}
  if(o.whisk)for(const [y,dx] of [[24,0],[26,1]]){r(3+dx,y,7,.6,'#e8e0d0');r(30-dx,y,7,.6,'#e8e0d0')}
@@ -496,7 +505,7 @@ function grass(w0,h0,seed=1){const [c,g]=cv(w0,h0),w=c.width,h=c.height;g.fillSt
  return c}
 
 /* Loin's bike, side on: his brother's old red frame, drop bars, a leather saddle, and the crate on the rack */
-function bike(o={}){const [c,g]=cv(36,24);const K=kit(g);const {r,p}=K;
+function bike(o={}){const [c,g]=cv(36,24);const K=kit(g);const {r,e,p}=K;
  /* lines and wheels on the grid's own pixels: a line one unit wide is one pixel, the down tube two */
  const q=SC,line=(x0,y0,x1,y1,col,w=1)=>{const P=w>1?Math.max(1,Math.round(w*q*.7)):1,n=Math.ceil(Math.max(Math.abs(x1-x0),Math.abs(y1-y0))*2*q);const seen=new Set();g.fillStyle=col;for(let i=0;i<=n;i++){const X=Math.round((x0+(x1-x0)*i/n)*q),Y=Math.round((y0+(y1-y0)*i/n)*q),k=X+','+Y;if(seen.has(k))continue;seen.add(k);g.fillRect(X,Y,P,P)}};
  const wheel=(cx,cy)=>{const ringAt=(rad,col)=>{for(let a=0;a<96*q;a++){const t=a/(96*q)*Math.PI*2;g.fillStyle=typeof col==='function'?col(t):col;g.fillRect(Math.round((cx+Math.cos(t)*rad)*q-.5),Math.round((cy+Math.sin(t)*rad)*q-.5),1,1)}};
@@ -518,8 +527,10 @@ function bike(o={}){const [c,g]=cv(36,24);const K=kit(g);const {r,p}=K;
  // the crate: wooden slats, rope, and a mouse's ears over the edge
  if(o.crate!==false){r(1,2,12,7,'#a87a4a');r(1,2,12,1,'#d0a26a');r(1,5,12,.8,'#7a5430');r(1,8,12,1,'#7a5430');r(1,2,1,7,'#c89a6a');r(12,2,1,7,'#6a4628');r(6.5,2,1,7,'#8a6038');
  line(1,3,12,8,'rgba(232,210,160,.9)');
-  // the mouse's ears at the crate's back corner, behind the saddle, where Loin's back doesn't cover them
-  r(1.4,0,1.6,2,'#b08a6a');r(1.8,.6,.8,1.4,'#e8b0a8');r(3.8,0,1.6,2,'#b08a6a');r(4.2,.6,.8,1.4,'#e8b0a8');}
+  // the mouse at the crate's back corner, behind the saddle, where Loin's back doesn't cover her: her round ears, and
+  // her head over the edge, looking back down the road, with an eye and a pink nose, against the dark inside of the crate
+  r(1,1.6,4.6,1.6,'#4a3020');r(.8,0,2,2,'#b08a6a');r(1.3,.5,1,1.1,'#e8b0a8');r(3.4,0,2,2,'#b08a6a');r(3.9,.5,1,1.1,'#e8b0a8');
+  e(3,2.6,2.6,1.6,'#b08a6a');r(1.4,3.6,3.4,.5,'#8a6a4a');p(1.8,2.1,NIGHT);p(.4,2.7,'#e8b0a8');}
  outline(c);return c}
 /* Old Coyle's tricycle, side on, built in his twenties: a big front wheel, two pram wheels behind (the far one showing past
    the near one), a step-through frame in bridge green with brass bits, upright bars swept back with a bell, a saddle on
