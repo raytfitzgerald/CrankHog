@@ -63,7 +63,7 @@ describe('Barnaby\u2019s advice about Bracken', () => {
     const barnaby = JSON.stringify(SCRIPTS['c3.barnaby'])
     // each says it only in its branch for not having heard it yet
     const after = (s: string, flag: string) => s.slice(s.indexOf(`"if":["${flag}"]`), s.indexOf('"else"', s.indexOf(`"if":["${flag}"]`)))
-    expect(after(bracken, 'c3.b.1')).not.toMatch(/out-spin|wear her down/i)
+    expect(after(bracken, 'c3.barnaby.advised')).not.toMatch(/out-spin|wear her down/i)
     expect(after(barnaby, 'c3.bracken.heard')).not.toMatch(/out-spin|wear her down/i)
     expect(bracken).toContain('"set":"c3.bracken.heard"')
   })

@@ -1071,12 +1071,35 @@ export class Game {
    * the eyes shut, turned onto its side with the head to the left, lying along the foot of its tile.
    */
   private asleep(who: string, u: number): HTMLCanvasElement {
-    const up = withGrid(u, () => sprite((C[who] ?? C.loin) as CastDef, 0, 5))
+    const stood = withGrid(u, () => sprite((C[who] ?? C.loin) as CastDef, 0, 5))
     // the drawn part of the standing sprite, so the lying one sits on the ground, not on the sprite's empty top
-    const d = up.getContext('2d')!.getImageData(0, 0, up.width, up.height).data
-    let top = up.height
-    for (let y = 0; y < up.height && top === up.height; y++) for (let x = 0; x < up.width; x++) if ((d[(y * up.width + x) * 4 + 3] ?? 0) > 0) { top = y; break }
-    const tall = up.height - top
+    const d = stood.getContext('2d')!.getImageData(0, 0, stood.width, stood.height).data
+    const solid = (x: number, y: number) => (d[(y * stood.width + x) * 4 + 3] ?? 0) > 0
+    let top = stood.height
+    for (let y = 0; y < stood.height && top === stood.height; y++) for (let x = 0; x < stood.width; x++) if (solid(x, y)) { top = y; break }
+    const tall = stood.height - top
+    // the arm on her top side lies hidden along her front, as someone asleep on their side lies, rather than sticking
+    // up off her as high as a head (Loin standing below her would wear her hand as a hat): below the neck (the
+    // narrowest row under the head), nothing is drawn right of the body (as wide as the sprite's bottom row), and the
+    // body's edge gets its outline back
+    const solidIn = (y: number) => { const xs: number[] = []; for (let x = 0; x < stood.width; x++) if (solid(x, y)) xs.push(x); return xs }
+    let neck = -1
+    for (let y = top + Math.round(tall / 3); y < stood.height - Math.round(tall / 6); y++) if (neck < 0 || solidIn(y).length < solidIn(neck).length) neck = y
+    let bottom = stood.height - 1
+    while (bottom > top && !solidIn(bottom).length) bottom--
+    const edge = Math.max(...solidIn(bottom))
+    const up = document.createElement('canvas')
+    up.width = stood.width
+    up.height = stood.height
+    const ug = up.getContext('2d')!
+    ug.drawImage(stood, 0, 0, stood.width, neck, 0, 0, stood.width, neck)
+    ug.drawImage(stood, 0, neck, edge + 1, stood.height - neck, 0, neck, edge + 1, stood.height - neck)
+    // the outline, in the sprite's own ink (its topmost pixel is outline)
+    const ink = solidIn(top)[0] ?? 0
+    const at = (top * stood.width + ink) * 4
+    ug.fillStyle = `rgb(${d[at]},${d[at + 1]},${d[at + 2]})`
+    const step = Math.max(1, Math.round(u))
+    for (let y = neck; y <= bottom; y++) if (solid(edge + 1, y)) ug.fillRect(edge + 1 - step + 1, y, step, 1)
     const c = document.createElement('canvas')
     // wide enough either side of the tile's middle for the head to lie over the tile on the left
     c.width = Math.max(up.width, 2 * tall)
@@ -1196,10 +1219,12 @@ export class Game {
     // straight under someone else standing there (Bess, Dot at the Fair), their legs would be behind her head: she
     // hops aside from them the same way, never toward Loin
     const under = !!pal && pipOut && !above && pipStill && personOn(pal.w.x, pal.w.y - 1)
-    // the tile she hops to is checked as her own is: someone's head under it or their snout in it, someone on it, or
-    // something wide, and she tries the other side, then his shoulder
-    const sideFree = (d: 1 | -1) => !!pal && !busy(pal.w.x + d, pal.w.y) && !snoutInto(pal.w.x + d, pal.w.y) && Math.abs(pp.x + d - mp.x) >= 0.9 &&
-      !(under && (tallOn(pal.w.x + d, pal.w.y - 1) || !this.walkable(pal.w.x + d, pal.w.y)))
+    // the tile she hops to is checked as her own is: somewhere she could walk (never into a hedge, a tree or a crop
+    // bed), nobody's head under it or snout in it, nobody on it, nothing wide, and she tries the other side, then his
+    // shoulder. Above him, the tile under it is beside him: if that's a hedge or a bed, its leaves and plants stand up
+    // into hers and she'd have her feet in them
+    const sideFree = (d: 1 | -1) => !!pal && this.walkable(pal.w.x + d, pal.w.y) && !busy(pal.w.x + d, pal.w.y) && !snoutInto(pal.w.x + d, pal.w.y) &&
+      Math.abs(pp.x + d - mp.x) >= 0.9 && !(under && tallOn(pal.w.x + d, pal.w.y - 1)) && !(above && !this.walkable(pal.w.x + d, pal.w.y + 1))
     const kept: 1 | -1 = this.pipSide || 1
     // over him with both stopped: the side she was on, else the other, else nowhere (his shoulder)
     const aboveWay = above && pipStill ? (sideFree(kept) ? kept : sideFree(-kept as 1 | -1) ? -kept : null) : 0
@@ -1213,7 +1238,8 @@ export class Game {
       for (const a of this.actors) {
         if (!near(a.w.x, a.w.y)) continue
         owners.push(a)
-        spots.push({ x: a.w.x, y: a.w.y, fixed: isWalking(a.w) || seated(a), low: isLow(a.as ?? a.npc.who) })
+        const who = a.as ?? a.npc.who
+        spots.push({ x: a.w.x, y: a.w.y, fixed: isWalking(a.w) || seated(a), low: isLow(who), feet: who.endsWith('.asleep') })
       }
       for (const d of decor) {
         if (!d.block) continue
@@ -1236,9 +1262,13 @@ export class Game {
       if (Math.round(e.x)) shifts.set(a, Math.round(e.x))
       if (Math.round(e.y)) lifts.set(a, Math.round(e.y))
     }
-    // what's held goes over the people on its row however high it's lifted; what lies flat goes under everyone
-    for (const d of decor) put(d.who, standing(d.x, d.y, d.dir ?? 'down'), 0, 1, false, grid(d.dx ?? 0), grid(d.dy ?? 0), 0,
-      d.held ? d.y + 0.5 : FLAT.has(d.who) ? -1 : undefined)
+    // what's held goes over the people on its row however high it's lifted, and moves with whoever holds it as they
+    // step aside; what lies flat goes under everyone
+    for (const d of decor) {
+      const by = d.held ? this.actors.find((a) => a.w.x === d.x && a.w.y === d.y && !isWalking(a.w)) : undefined
+      put(d.who, standing(d.x, d.y, d.dir ?? 'down'), 0, 1, false, grid(d.dx ?? 0) + (by ? shifts.get(by) ?? 0 : 0), grid(d.dy ?? 0) + (by ? lifts.get(by) ?? 0 : 0), 0,
+        d.held ? d.y + 0.5 : FLAT.has(d.who) ? -1 : undefined)
+    }
     // someone in a chair sits in it: a little lower, legs out of sight behind the seat
     const chairs = decor.filter((d) => d.who === 'chair')
     // (a lift up or down keeps their place in the drawing order: it only moves the picture)

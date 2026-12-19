@@ -11,6 +11,11 @@ export interface Spot {
   readonly fixed?: boolean
   /** Low enough that standing next to it needs no step aside (a grave's mound, a sign). */
   readonly low?: boolean
+  /**
+   * Lying down, but with the feet up at one end as high as a head (someone asleep on their side, Hester at midsummer):
+   * Loin standing straight below it steps aside as he would from someone standing, or her shoes sit on his head.
+   */
+  readonly feet?: boolean
 }
 
 /** How far Loin steps aside for someone above or below him, and they the other way, in grid pixels. */
@@ -35,7 +40,7 @@ export function apart(me: { x: number; y: number }, spots: readonly Spot[], pip?
   // a column beside a tile is crowded when anyone stands in it a row up, level, or a row down
   const crowded = (x: number, y: number, skip?: { x: number; y: number }) =>
     [-1, 0, 1].some((dy) => !(skip && skip.x === x && skip.y === y + dy) && at(x, y + dy))
-  const vertical = at(me.x, me.y - 1) || at(me.x, me.y + 1)
+  const vertical = at(me.x, me.y - 1) || at(me.x, me.y + 1) || spots.some((s) => s.feet && s.x === me.x && s.y === me.y - 1)
   const leftSide = at(me.x - 1, me.y), rightSide = at(me.x + 1, me.y)
   const leftFree = !crowded(me.x - 1, me.y), rightFree = !crowded(me.x + 1, me.y)
   // Pip, beside him (level or a row off): he'd rather step the other way, so the two never share a half tile
