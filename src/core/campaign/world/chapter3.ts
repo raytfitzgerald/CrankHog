@@ -86,11 +86,16 @@ export const GREEN: GameMap = {
     { who: 'cheese', x: 18, y: 11, dx: 8, when: ['c3.letter', '!c3-fair.done'] },
     // on the family's stall from the evening: not while it's still being handed over at Mags's
     { who: 'cheese', x: 8, y: 11, dx: 8, when: ['c3-fair.done', '!c4', '!c3.prize'] },
+    // the supper's lanterns, as the house window says: either side of the family's stall and by the trestle at the
+    // west end, on open grass with nobody standing over them
+    ...[[2, 11], [7, 12], [10, 12]].map(([x, y]) => ({ who: 'lantern', x: x ?? 0, y: y ?? 0, when: ['c3-fair.done', '!c4', '!c3.prize'], block: true })),
     // the prize-giving: on Mags's stall, then in Barnaby's arms
     { who: 'cheese', x: 18, y: 11, dx: 8, when: ['c3.prize', '!c3.prize.given'] },
     { who: 'cheese', x: 16, y: 10, dx: 0, dy: 4, when: ['c3.prize.given'], held: true },
   ],
   things: [
+    // the supper's lanterns, looked at
+    ...[[2, 11], [7, 12], [10, 12]].map(([x, y]) => ({ x: x ?? 0, y: y ?? 0, talk: [{ when: ['c3-fair.done', '!c4', '!c3.prize'], script: 'c3.lantern' }] })),
     ...[18, 19].map((x) => ({ x, y: 11, talk: [{ when: ['c4.dawn'], script: 'c4.cheese.stall' }, { when: ['c3-fair.done'], script: 'c3.cheese.after' }, { when: ['c3.letter'], script: 'c3.cheese' }, { when: ['pip'], script: 'c2.stall.eve' }, { script: 'c2.stall' }] })),
     ...[8, 9].map((x) => ({ x, y: 11, talk: [{ when: ['c4.dawn'], script: 'c4.stall' }, { when: ['c3-fair.done', '!c4'], script: 'c3.cheese.won' }, { when: ['c3.letter'], script: 'c3.stall' }, { when: ['pip'], script: 'c2.stall.eve' }, { script: 'c2.stall' }] })),
     ...[3, 4, 14, 15].map((x) => ({ x, y: 11, talk: [{ when: ['c4.dawn'], script: 'c4.stall' }, { when: ['c3.letter', '!c4'], script: 'c3.stall' }, { when: ['pip'], script: 'c2.stall.eve' }, { script: 'c2.stall' }] })),
@@ -403,6 +408,7 @@ export const CHAPTER3_SCRIPTS: Readonly<Record<string, Script>> = {
   'c3.boots.morning': [{ narrate: 'Five pairs of boots, laced and lined up. Nobody\u2019s going anywhere until Barnaby\u2019s said it.' }],
   'c3.boots.out': [{ narrate: 'Your boots, on their own by the door. Everyone else\u2019s went out of it shouting.' }],
   'c3.stove.left': [{ narrate: 'Porridge, left to go cold. Marjoram went to the Fair without guarding it. That has never happened.' }],
+  'c3.lantern': [{ narrate: 'Mags\u2019s lanterns. One of them has a moth in it that has been there since the last Fair.' }],
   'c3.window.house': [{ narrate: 'Out of the window: the yard going gold, and lanterns down on the green.' }],
   'c3.door.notyet': [{ say: 'marjoram', text: 'Sit down. Your brother\u2019s got something to say. Let him say it.', mood: 0 }, { back: true }],
   'c3.bike.packet': [{ narrate: 'The crate. The mouse is asleep on something flat and tied with string. Don\u2019t open it.' }],

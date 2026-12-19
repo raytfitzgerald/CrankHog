@@ -340,7 +340,7 @@ function animal(id,dir,fr){const [c,g]=cv(24,30);const K=kit(g);const {r,e,d,t,p
    if(!dog){for(let y=14;y<24;y+=2)r(11,y+bob*.5,2,1,'#2a1e16')}
    /* from behind: the back of the head and the ears, Bracken's white collar and blaze, so she reads as a dog and not a ball */
    if(up){e(12,14+bob*.5,4.5,4,body);t([[7.5,13],[8,8.5],[10.5,11.5]],body);t([[13.5,11.5],[16,8.5],[16.5,13]],body);
-    if(dog){r(8,17+bob*.5,8,1.6,'#efe9dc');r(11.5,11+bob*.5,1,4,'#efe9dc');r(11,26,2,3,body);r(11,28,2,1,'#efe9dc')}else r(12,26,1,2,'#2a1e16')}
+    if(dog){r(8,17+bob*.5,8,1.6,'#efe9dc');r(11.5,11+bob*.5,1,4,'#efe9dc');r(11,26,2,3,body);r(11,28,2,1,'#efe9dc')}else{r(12,26,1,2,'#2a1e16');r(9,18+bob*.5,6,1,'#8a8a92')}}
    else{e(12,14+bob*.5,5,4.5,body);if(dog)r(11.5,12,1,5,'#efe9dc');e(12,17+bob*.5,2.6,1.8,dog?'#2a2a32':'#7a6454');
     t([[7,13],[7,8],[10,11]],body);t([[14,11],[17,8],[17,13]],body);
     if(!blink){p(10,13+bob*.5,dog?'#3a2a1a':'#ff5a3a');p(14,13+bob*.5,dog?'#3a2a1a':'#ff5a3a');if(dog){p(10,12,'#fff');p(14,12,'#fff')}}

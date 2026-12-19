@@ -15,7 +15,7 @@ export function objective(flags: Flags, map?: string): string | null {
   if (has('c4.dawn')) return 'The bike\u2019s against the barn. When you\u2019re ready.'
   if (has('c4.lights')) return null
   if (has('c4')) return 'Midsummer. Sit up with them as long as you like. Sit down by Tusker when you\u2019re ready.'
-  if (has('c3.packet')) return 'Supper on the green, if you like. Then bed.'
+  if (has('c3.packet')) return has('c3.supper') ? 'Bed.' : 'Supper on the green, if you like. Then bed.'
   if (has('c3-fair.done')) return map === 'lowfield.barn' ? 'Marjoram wants a word.' : 'Marjoram wants you in the barn.'
   if (has('c3.letter')) {
     if (map === 'lowfield.green' || has('c3.green')) return 'Brother Ebb has the bell. Talk to him when you\u2019re ready.'

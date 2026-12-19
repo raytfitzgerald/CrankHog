@@ -4,7 +4,7 @@
 // this owns everything that happens in the world.
 
 import {
-  actOneSummary, advance, apart, covers, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, holds, isWalking, MAPS, next, npcsShown, objective, pick,
+  actOneSummary, advance, apart, backTile, covers, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, holds, isWalking, MAPS, next, npcsShown, objective, pick,
   position, RIDES, riddenSeconds, rideShare, routeTo, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
@@ -109,9 +109,12 @@ const isLow = (who: string): boolean => who.startsWith('grave') || who.endsWith(
 const FLAT = new Set(['startline'])
 /** How fast someone walks in a scene, in tiles a second. */
 const SCENE_WALK = 3.5
-/** Where Brannock's hand is in his sprite facing left, and Gristle's collar in his, in units: the chain's two ends. */
+/**
+ * Where Brannock's hand is in his sprite facing left, and Gristle's collar in his, in units: the chain's two ends.
+ * Brannock always faces left; Gristle turns to look at Loin, so his collar has a point for each way he faces.
+ */
 const CHAIN_HAND: readonly [number, number] = [12, 22]
-const CHAIN_COLLAR: readonly [number, number] = [5, 22]
+const CHAIN_COLLAR: Readonly<Record<Dir, readonly [number, number]>> = { left: [5, 22], right: [19, 22], down: [10, 20.5], up: [9, 18.5] }
 /** Seconds someone takes to come into sight mid-scene (out of a door), as long as leaving takes. */
 const APPEAR = 0.5
 /** Loin sat in the grass at Tusker's chair at midsummer: pixels over and down, and how much of his legs the grass hides. */
@@ -286,6 +289,8 @@ export class Game {
         return npc ? [{ npc, w: standing(c.x, c.y, c.dir), idleFor: 4 }] : []
       })
       this.resumeId = s.resume
+      // the tile he stepped onto the scene's tile from, so a scene that sends him back still can (enter cleared it)
+      if (s.from) this.cameFrom = { x: s.from.x, y: s.from.y }
       // a scene that opens on black (the race's next stretch, the morning after) comes back on black, never the map first
       if (startsDark(SCRIPTS[s.resume]!)) { this.fade = 0; this.fadeTo = 0 }
       this.runScript(s.resume)
@@ -553,14 +558,24 @@ export class Game {
 
   /** Loin goes back the way he came, turned round (a way out that isn't one yet). */
   private stepBack(): void {
-    const from = this.cameFrom
-    if (!from) return
     const p = this.player
+    // the tile he came from, or (a scene saved before it was kept) the one behind him: he walked on facing that way
+    const from = backTile(p, this.cameFrom)
     const dir: Dir = from.x > p.x ? 'right' : from.x < p.x ? 'left' : from.y > p.y ? 'down' : 'up'
-    if (!tileAt(this.map, from.x, from.y)?.walk) return
-    this.player = { x: from.x, y: from.y, fromX: p.x, fromY: p.y, t: 0, dir, steps: p.steps + 1 }
     this.cameFrom = null
+    if (!tileAt(this.map, from.x, from.y)?.walk || this.actors.some((a) => a.w.x === from.x && a.w.y === from.y)) return
+    this.player = { x: from.x, y: from.y, fromX: p.x, fromY: p.y, t: 0, dir, steps: p.steps + 1 }
     this.skipTrigger = true
+    // Pip, at his heel on the tile he's sent back to, hops aside to a free tile beside it (never the scene's tile)
+    const pal = this.pal
+    if (pal && pal.w.x === from.x && pal.w.y === from.y) {
+      const was = pal.w
+      this.placePal()
+      const now = this.pal?.w
+      if (now && (now.x !== from.x || now.y !== from.y) && Math.abs(now.x - was.x) + Math.abs(now.y - was.y) === 1) {
+        this.pal = { c: pal.c, w: { ...now, fromX: was.x, fromY: was.y, t: 0, dir, steps: was.steps + 1 } }
+      }
+    }
   }
 
   /** A ride or a fight just ended: a fade out straight after it is black at once (see step). */
@@ -687,8 +702,10 @@ export class Game {
   private keepSceneStart(script: string): void {
     const cast: CastSpot[] = this.actors.map((a) => ({ id: a.npc.id, x: a.w.x, y: a.w.y, dir: a.w.dir }))
     const { x, y, dir } = this.player
-    this.sceneStart = { v: 1, chapter: this.chapter, map: this.map.id, x, y, dir, flags: [...this.flags], at: Date.now(), resume: script, cast }
-    if (this.run) this.wantSave = true
+    const from = this.cameFrom ? { from: { x: this.cameFrom.x, y: this.cameFrom.y } } : {}
+    this.sceneStart = { v: 1, chapter: this.chapter, map: this.map.id, x, y, dir, flags: [...this.flags], at: Date.now(), resume: script, cast, ...from }
+    // saved at once, whether a scene is going (a scene run inside one) or about to start (a trigger's)
+    this.wantSave = true
   }
 
   /** Whose lines Loin has heard since he came onto this map, so a second talk can move on. */
@@ -701,7 +718,8 @@ export class Game {
       const rule = pick(actor.npc.talk, this.flags)
       if (!rule) return
       const back: Record<Dir, Dir> = { down: 'up', up: 'down', left: 'right', right: 'left' }
-      actor.w = { ...actor.w, dir: back[this.player.dir] }
+      // (Brannock stays as he stands, his hand on the chain; Gristle turns to look, and the chain follows his collar)
+      if (!actor.npc.keepsFacing) actor.w = { ...actor.w, dir: back[this.player.dir] }
       actor.idleFor = 4
       // talked to again on the same visit: their second line, where they have one (`<script>.twice`)
       const twice = `${rule.script}.twice`
@@ -835,10 +853,44 @@ export class Game {
   /** Steps left of a scene's walk, as it goes. */
   private walkLeft: Dir[] | null = null
 
+  /** Loin stepping out of a scene walker's way, before they set off. */
+  private makingWay = false
+
+  /**
+   * Loin steps a tile out of someone's way, still facing as he was: back the way he came first, else any free tile
+   * beside him but theirs, Pip's last (she hops up onto his shoulder, never onto the tile he left: that's where
+   * they're going). Nowhere free: he stays, and they go from where they are. Whether he moved.
+   */
+  private makeWay(a: Actor): boolean {
+    const p = this.player, pal = this.pal
+    const isPal = (x: number, y: number) => !!pal && pal.w.x === x && pal.w.y === y
+    const free = (x: number, y: number) => !!tileAt(this.map, x, y)?.walk && !(a.w.x === x && a.w.y === y) &&
+      !this.actors.some((o) => o.w.x === x && o.w.y === y) && !this.map.warps.some((w) => w.x === x && w.y === y) &&
+      !this.decorShown().some((d) => d.block && covers(d, x, y))
+    const tries: (readonly [number, number])[] = [...(this.cameFrom ? [[this.cameFrom.x, this.cameFrom.y] as const] : []),
+      ...(['down', 'left', 'right', 'up'] as const).map((d) => ahead(p.x, p.y, d))]
+      .filter(([x, y]) => Math.abs(x - p.x) + Math.abs(y - p.y) === 1 && free(x, y))
+    const to = tries.find(([x, y]) => !isPal(x, y)) ?? tries[0]
+    if (!to) return false
+    this.player = { x: to[0], y: to[1], fromX: p.x, fromY: p.y, t: 0, dir: p.dir, steps: p.steps + 1 }
+    this.cameFrom = null
+    if (pal && isPal(to[0], to[1])) pal.w = standing(to[0], to[1], p.dir)
+    return true
+  }
+
   private walkOn(b: Extract<Beat, { kind: 'walk' }>, dt: number): void {
     const a = this.actors.find((x) => x.npc.id === b.who)
     if (!a) { this.walkLeft = null; this.step(); return }
-    if (!this.walkLeft) this.walkLeft = this.routeFor(a, b)
+    if (!this.walkLeft) {
+      // Loin standing where they're going out (Dot's doorstep): he steps out of the way first, then they go
+      if (!this.makingWay && b.off && b.to?.some(([x, y]) => x === this.player.x && y === this.player.y)) this.makingWay = this.makeWay(a)
+      if (this.makingWay) {
+        this.player = advance(this.player, dt)
+        if (isWalking(this.player)) return
+        this.makingWay = false
+      }
+      this.walkLeft = this.routeFor(a, b)
+    }
     a.w = advance(a.w, dt, SCENE_WALK)
     if (isWalking(a.w)) return
     const d = this.walkLeft.shift()
@@ -1125,12 +1177,12 @@ export class Game {
     })
     // Brannock's chain, from his hand to Gristle's collar, while they stand on the bridge (one unit is S pixels here)
     const bn = this.actors.find((a) => a.npc.id === 'brannock'), gs = this.actors.find((a) => a.npc.id === 'gristle')
-    if (bn && gs && bn.w.dir === 'left' && gs.w.dir === 'left') {
+    if (bn && gs && bn.w.dir === 'left') {
       const at = (a: Actor, [ux, uy]: readonly [number, number]) => {
         const p = position(a.w)
         return { x: Math.round(offX + sx + p.x * TP + TP / 2 - grid(12) + grid(ux)) + (shifts.get(a) ?? 0), y: Math.round(offY + p.y * TP + TP - grid(30) + 1 + grid(uy)) + (lifts.get(a) ?? 0) }
       }
-      const h = at(bn, CHAIN_HAND), k = at(gs, CHAIN_COLLAR)
+      const h = at(bn, CHAIN_HAND), k = at(gs, CHAIN_COLLAR[gs.w.dir])
       people.push({ y: Math.max(position(bn.w).y, position(gs.w).y) + 0.01, draw: () => chain(pg, h.x, h.y, k.x, k.y, grid(1.5)) })
     }
     for (const l of this.leaving) put(l.who, l.w, 0, Math.max(0, l.for / 0.5))
@@ -1143,8 +1195,11 @@ export class Game {
     // tries the other side, then his shoulder
     const busy = (x: number, y: number) => overHead(x, y) || this.actors.some((a) => a.w.x === x && a.w.y === y) || decor.some((d) => d.block && covers(d, x, y))
     if (pal && !(pal.w.x === me.x && pal.w.y === me.y) && !(!isWalking(pal.w) && overHead(pal.w.x, pal.w.y))) {
-      const above = position(pal.w).y < position(me).y - 0.1
-      const hop = !above ? 0 : !busy(pal.w.x + 1, pal.w.y) ? 24 : !busy(pal.w.x - 1, pal.w.y) ? -24 : null
+      // (only straight above him, never onto his own column: a hop from a tile beside his would put her on his head)
+      const pp = position(pal.w), mp = position(me)
+      const above = pp.y < mp.y - 0.1 && Math.abs(pp.x - mp.x) < 0.9
+      const sideFree = (d: 1 | -1) => !busy(pal.w.x + d, pal.w.y) && Math.abs(pp.x + d - mp.x) >= 0.9
+      const hop = !above ? 0 : sideFree(1) ? 24 : sideFree(-1) ? -24 : null
       if (hop !== null) put(pal.c.who, pal.w, 2.1, 1, true, hop, grid(-3 + Math.sin(this.time * 5) * 1.5))
     }
     // midsummer: sat in the grass with his back against Tusker's chair, in front of it, until the night takes him
@@ -1283,7 +1338,7 @@ export class Game {
         g.drawImage(br, bx + 46, ROAD_TOP + 3 - br.height)
         g.drawImage(gr, bx + 26, ROAD_TOP + 3 - gr.height)
         // the chain from his hand to the pig's collar, over the pig's back
-        chain(g, bx + 46 + CHAIN_HAND[0], ROAD_TOP + 3 - br.height + CHAIN_HAND[1], bx + 26 + CHAIN_COLLAR[0], ROAD_TOP + 3 - gr.height + CHAIN_COLLAR[1], 1.5)
+        chain(g, bx + 46 + CHAIN_HAND[0], ROAD_TOP + 3 - br.height + CHAIN_HAND[1], bx + 26 + CHAIN_COLLAR.left[0], ROAD_TOP + 3 - gr.height + CHAIN_COLLAR.left[1], 1.5)
       }
     }
     // the road out goes over the same bridge two minutes from home, with the road: Coyle on the bank at its near end,

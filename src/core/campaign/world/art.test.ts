@@ -29,10 +29,14 @@ describe('bikes and the tricycle on the maps', () => {
     (MAPS[map]?.decor ?? []).filter((d) => d.who === who && holds(new Set(flags), d.when))
 
   it('puts the riders\u2019 bikes in the yard only while the riders are', () => {
-    expect(at('lowfield.yard', 'bike.rider', ['c4', 'c4.lights'])).toHaveLength(5)
+    // the leader's, standing under him end on, and the eight ridden side on (the three ridden end on, and the leader's,
+    // show their near wheels over their riders)
+    expect(at('lowfield.yard', 'bike.rider', ['c4', 'c4.lights'])).toHaveLength(9)
+    expect(at('lowfield.yard', 'bike.rider.near', ['c4', 'c4.lights'])).toHaveLength(4)
     expect(at('lowfield.yard', 'bike.rider', ['c4'])).toHaveLength(0)
     // the morning after, one is left: the rider Barnaby killed never rode it away
-    expect(at('lowfield.yard', 'bike.rider', ['c4', 'c4.lights', 'c4.dawn'])).toHaveLength(1)
+    expect(at('lowfield.yard', 'bike.rider', ['c4', 'c4.lights', 'c4.dawn'])).toHaveLength(0)
+    expect(at('lowfield.yard', 'bike.rider.down', ['c4', 'c4.lights', 'c4.dawn'])).toHaveLength(1)
   })
 
   it('stands the tricycle by Coyle, whole until the Fair and in bits after', () => {
@@ -47,10 +51,14 @@ describe('bikes and the tricycle on the maps', () => {
   it('never stands a bike on a wall, a door or a person', () => {
     for (const [id, map] of Object.entries(MAPS)) {
       for (const d of map.decor ?? []) {
-        if (!['trike', 'trike.bits', 'bike.rider'].includes(d.who)) continue
+        if (!['trike', 'trike.bits', 'bike.rider', 'bike.rider.down'].includes(d.who)) continue
         expect(tileAt(map, d.x, d.y)?.walk, `${id} ${d.who} ${d.x},${d.y}`).toBe(true)
         expect(map.warps.some((w) => w.x === d.x && w.y === d.y), `${id} warp`).toBe(false)
-        expect((map.npcs ?? []).some((n) => n.x === d.x && n.y === d.y), `${id} ${d.who} on someone`).toBe(false)
+        // a bike someone sits astride (the riders at midsummer) is under its rider, shown when he is; any other stands clear
+        const on = (map.npcs ?? []).filter((n) => n.x === d.x && n.y === d.y)
+        const ridden = d.held || (d.who === 'bike.rider' && !!d.when?.includes('c4.lights') && !d.when.includes('c4.dawn'))
+        if (ridden) expect(on.filter((n) => n.when === d.when).map((n) => n.who), `${id} ${d.x},${d.y}`).toEqual([expect.stringMatching(/^(rider|leader)$/)])
+        else expect(on, `${id} ${d.who} on someone`).toEqual([])
       }
     }
   })

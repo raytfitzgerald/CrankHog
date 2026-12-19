@@ -83,7 +83,7 @@ export function apart(me: { x: number; y: number }, spots: readonly Spot[]): { m
 }
 
 /** Things wider than their tile (the tricycle, in bits or whole, and the riders' bikes), which take the tiles either side too. */
-export const WIDE_DECOR: ReadonlySet<string> = new Set(['trike', 'trike.bits', 'bike.rider'])
+export const WIDE_DECOR: ReadonlySet<string> = new Set(['trike', 'trike.bits', 'bike.rider', 'bike.rider.down'])
 
 /** Whether a piece of dressing covers a tile: its own, and for a wide one the tiles either side of it. */
 export function covers(d: { readonly who: string; readonly x: number; readonly y: number }, x: number, y: number): boolean {
