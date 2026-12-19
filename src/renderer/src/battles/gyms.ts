@@ -6,6 +6,7 @@ import { enterGym, NO_GYMS, readGyms, takeGymTurn, type Gyms } from '@core/battl
 import type { TeamPick, Turn } from '@core/battles/match'
 import { db } from '../db/db'
 import { readBank, spendCharge } from './bank'
+import { tireTheTeam } from './pen'
 
 export const GYMS_KEY = 'battles.gyms'
 
@@ -42,5 +43,6 @@ export async function gymTurn(turn: Turn): Promise<'won' | 'lost' | null> {
   if (r.problem) throw new Error(r.problem)
   if (turn.kind === 'move' && !(await spendCharge(turn.moveId))) throw new Error('No charge banked. Ride it to bank one.')
   await write(r.gyms)
+  if (r.result === 'lost') await tireTheTeam()
   return r.result
 }

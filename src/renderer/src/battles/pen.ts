@@ -6,14 +6,14 @@
 // the bike and a Hog ball from the Trough keeps it.
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
-  EMPTY_PEN, keepCaught, letGo, penAfterRide, pickStarter, readPen, renamePet, takeWildTurn, fightWith,
+  EMPTY_PEN, keepCaught, tireTeam, letGo, penAfterRide, pickStarter, readPen, renamePet, takeWildTurn, fightWith,
   type Caught, type Encounter, type Pen,
 } from '@core/battles/catching'
 import type { TeamPick, Turn } from '@core/battles/match'
 import { hasBlockedWords } from '@core/community/filter'
 import { db } from '../db/db'
 import { readBank, spendCharge } from './bank'
-import { readTeamPicks } from './team'
+import { readTeamPicks, readTeamUids } from './team'
 
 export const PEN_KEY = 'battles.pen'
 export const HOG_BALL = 'hog-ball'
@@ -58,12 +58,12 @@ async function minutesRidden(): Promise<number> {
  * Look at a ride just saved for a wild pet. Never throws: a ride that can't be
  * looked at brings nothing, and the save goes on.
  */
-export async function catchFromRide(ride: { rideId: string; simulated: boolean; distanceM: number; endedAt: number }): Promise<Encounter | null> {
+export async function catchFromRide(ride: { rideId: string; simulated: boolean; distanceM: number; movingS: number; endedAt: number }): Promise<Encounter | null> {
   try {
     if (ride.simulated) return null
     const [minutes, team] = await Promise.all([minutesRidden(), readTeamPicks()])
     return await changePen((pen) => {
-      const r = penAfterRide(pen, { id: ride.rideId, km: ride.distanceM / 1000, endedAt: ride.endedAt, real: true }, minutes, team, Date.now())
+      const r = penAfterRide(pen, { id: ride.rideId, km: ride.distanceM / 1000, endedAt: ride.endedAt, real: true, movingMin: ride.movingS / 60 }, minutes, team, Date.now())
       return { pen: r.pen, out: r.met }
     })
   } catch {
@@ -84,10 +84,12 @@ export async function wildTurn(rideId: string, turn: Turn): Promise<{ lost: bool
   const check = takeWildTurn(e, turn, bank, Date.now())
   if (check.problem) throw new Error(check.problem)
   if (turn.kind === 'move' && !(await spendCharge(turn.moveId))) throw new Error('No charge banked. Ride it to bank one.')
+  const uids = check.lost ? await readTeamUids() : []
   return changePen((p) => {
     const now = p.encounters.find((x) => x.rideId === rideId)
     if (!now || now.turns.length !== e.turns.length || now.state !== e.state) throw new Error('Something changed. Try again.')
-    return { pen: { ...p, encounters: p.encounters.map((x) => (x.rideId === rideId ? check.encounter : x)) }, out: { lost: check.lost, won: check.encounter.state === 'won' } }
+    const next = { ...p, encounters: p.encounters.map((x) => (x.rideId === rideId ? check.encounter : x)) }
+    return { pen: tireTeam(next, uids, Date.now()), out: { lost: check.lost, won: check.encounter.state === 'won' } }
   })
 }
 
@@ -121,3 +123,9 @@ export async function chooseStarter(kind: string, name: string): Promise<void> {
 }
 
 export const renameInPen = (uid: string, name: string) => changePen((pen) => ({ pen: renamePet(pen, uid, named(name)), out: null }))
+
+/** A lost fight wears out the team that lost it (core/battles/catching.ts `tireTeam`). */
+export async function tireTheTeam(): Promise<void> {
+  const uids = await readTeamUids()
+  await changePen((pen) => ({ pen: tireTeam(pen, uids, Date.now()), out: null }))
+}

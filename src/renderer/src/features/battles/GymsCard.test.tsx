@@ -7,7 +7,7 @@ let gyms: Gyms
 const walkIn = vi.fn(async () => undefined)
 vi.mock('../../battles/gyms', () => ({ useGyms: () => gyms, walkIn: (...a: unknown[]) => walkIn(...(a as [])), walkOut: vi.fn(), gymTurn: vi.fn() }))
 const { GymsCard } = await import('./GymsCard')
-const team = ['pet.crab', 'pet.dog', 'pet.pigeon'].map((id) => ({ uid: id, id, name: id, kindName: id, type: 'climb' as const, level: 8 }))
+const team = ['pet.crab', 'pet.dog', 'pet.pigeon'].map((id) => ({ uid: id, id, name: id, kindName: id, type: 'climb' as const, level: 8, tired: false }))
 
 afterEach(cleanup)
 

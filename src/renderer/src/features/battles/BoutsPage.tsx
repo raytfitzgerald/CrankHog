@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { activePet, costOf, MAX_GRIT, type Bout, type BoutEvent, type BoutPet, type SideId } from '@core/battles/bout'
 import { charges, type Bank } from '@core/battles/bank'
 import { boutView, DEFAULT_CLOCK, turnProblem, TURN_CLOCKS, type BoutRow, type TeamPick, type Turn, type TurnClock } from '@core/battles/match'
+import { TIRED_RIDE_MIN } from '@core/battles/catching'
 import { moveById } from '@core/battles/moves'
 import { petKind } from '@core/battles/pets'
 import type { BattleType } from '@core/battles/types'
@@ -75,7 +76,7 @@ export function BoutsPage() {
       <PenCard team={team} bank={bank} />
 
       <Card>
-        <CardHeader title="Your three" subtitle={`${banked} charge${banked === 1 ? '' : 's'} banked. Your pets fight at the level riding has taken them to.`} />
+        <CardHeader title="Your three" subtitle={`${banked} charge${banked === 1 ? '' : 's'} banked. Your pets fight at the level riding has taken them to. Lose a fight and your three sit out until a ${TIRED_RIDE_MIN}-minute ride.`} />
         <CardBody className="grid grid-cols-2 gap-2 py-4 sm:grid-cols-3 lg:grid-cols-5">
           {members.length === 0 && <p className="col-span-full text-sm text-ink-dim">Pick your starter above, then catch more on your rides.</p>}
           {members.map((k) => {
@@ -85,8 +86,10 @@ export function BoutsPage() {
               <button
                 key={k.uid}
                 type="button"
+                disabled={k.tired}
+                title={k.tired ? `Worn out from a lost fight. Ride ${TIRED_RIDE_MIN} minutes to rest it.` : undefined}
                 onClick={() => void setTeam(on ? ids.filter((t) => t !== k.uid) : [...ids, k.uid].slice(-3))}
-                className={`rounded-xl border px-3 py-2 text-left text-sm ${on ? 'border-accent bg-accent/10' : 'border-line bg-panel-2 hover:bg-panel-3'}`}
+                className={`rounded-xl border px-3 py-2 text-left text-sm disabled:cursor-not-allowed disabled:opacity-50 ${on ? 'border-accent bg-accent/10' : 'border-line bg-panel-2 hover:bg-panel-3'}`}
                 aria-pressed={on}
               >
                 <div className="font-semibold">{k.name}</div>
@@ -94,6 +97,7 @@ export function BoutsPage() {
                   {k.name === k.kindName ? '' : `${k.kindName} · `}
                   {TYPE_NAME[k.type]} · Lv {k.level}
                 </div>
+                {k.tired && <div className="text-xs text-warn">Tired: ride {TIRED_RIDE_MIN} min</div>}
               </button>
             )
           })}

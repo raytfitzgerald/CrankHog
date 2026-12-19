@@ -79,6 +79,8 @@ export interface Pen {
   readonly encounters: readonly Encounter[]
   /** Rides already looked at, newest last, so a ride brings one at most however many devices read it. */
   readonly rides: readonly string[]
+  /** Pets worn out by a lost fight, by uid, with when: they sit out until a ride of TIRED_RIDE_MIN. */
+  readonly tired?: Readonly<Record<string, number>>
 }
 
 export const EMPTY_PEN: Pen = { pets: [], encounters: [], rides: [] }
@@ -122,6 +124,8 @@ export interface RideForCatching {
   readonly endedAt: number
   /** Simulated or time-warped rides never bring one. */
   readonly real: boolean
+  /** Moving minutes, for resting a tired team (left out: the ride rests nobody). */
+  readonly movingMin?: number
 }
 
 /** The best level on the rider's team, or the starter's level with no team. */
@@ -169,8 +173,34 @@ export function penAfterRide(pen: Pen, ride: RideForCatching, minutes: number, t
   const waiting = pen.encounters.filter((e) => isOpen(e, now)).length
   const owned = new Set(pen.pets.map((p) => p.kind))
   const met = waiting < MAX_OPEN ? encounterFor(ride, minutes, owned, team) : null
-  return { pen: { ...pen, rides, encounters: met ? [...pen.encounters, met] : pen.encounters }, met }
+  const rested = ride.real ? restAfterRide(pen, ride.endedAt, ride.movingMin ?? 0) : pen
+  return { pen: { ...rested, rides, encounters: met ? [...pen.encounters, met] : pen.encounters }, met }
 }
+
+// --- what losing costs --------------------------------------------------------
+
+/**
+ * Losing a fight costs something (Ray, 19 December 2026): beyond the charges
+ * spent, every pet on the losing team is worn out and sits out every fight
+ * until the rider rides for real for this many minutes. Health only ever
+ * comes back from riding (Ray), never from Hogbucks or waiting.
+ */
+export const TIRED_RIDE_MIN = 20
+
+/** The pen with these pets worn out from now. */
+export function tireTeam(pen: Pen, uids: readonly string[], now: number): Pen {
+  if (!uids.length) return pen
+  return { ...pen, tired: { ...(pen.tired ?? {}), ...Object.fromEntries(uids.map((u) => [u, now])) } }
+}
+
+/** A real ride of TIRED_RIDE_MIN or more, ended after they tired, rests them. */
+export function restAfterRide(pen: Pen, endedAt: number, movingMin: number): Pen {
+  if (!pen.tired || movingMin < TIRED_RIDE_MIN) return pen
+  const left = Object.entries(pen.tired).filter(([, at]) => at >= endedAt)
+  return left.length ? { ...pen, tired: Object.fromEntries(left) } : { pets: pen.pets, encounters: pen.encounters, rides: pen.rides }
+}
+
+export const isTired = (pen: Pen, uid: string): boolean => uid in (pen.tired ?? {})
 
 // --- the fight ---------------------------------------------------------------
 
@@ -381,7 +411,8 @@ export function readPen(value: unknown): Pen {
   const pets = Array.isArray(v.pets) ? v.pets.map(readCaught).filter((p): p is Caught => !!p) : []
   const encounters = Array.isArray(v.encounters) ? v.encounters.map(readEncounter).filter((e): e is Encounter => !!e) : []
   const rides = Array.isArray(v.rides) ? v.rides.filter((r): r is string => typeof r === 'string').slice(-PEN_KEPT_RIDES) : []
-  return { pets, encounters, rides }
+  const tired = typeof v.tired === 'object' && v.tired !== null ? Object.entries(v.tired).filter(([, at]) => num(at)) : []
+  return tired.length ? { pets, encounters, rides, tired: Object.fromEntries(tired) } : { pets, encounters, rides }
 }
 
 /**
@@ -403,7 +434,10 @@ export function mergePens(a: Pen, b: Pen): Pen {
     if (!had || rank[e.state] > rank[had.state] || (rank[e.state] === rank[had.state] && e.turns.length > had.turns.length)) encounters.set(e.rideId, e)
   }
   const rides = [...new Set([...a.rides, ...b.rides])].slice(-PEN_KEPT_RIDES)
-  return { pets: [...pets.values()], encounters: [...encounters.values()], rides }
+  const tired = { ...(a.tired ?? {}) }
+  for (const [u, at] of Object.entries(b.tired ?? {})) tired[u] = Math.max(at, tired[u] ?? 0)
+  const out = { pets: [...pets.values()], encounters: [...encounters.values()], rides }
+  return Object.keys(tired).length ? { ...out, tired } : out
 }
 
 /** Charges the rider has for a move in a fight, for the move grid. */

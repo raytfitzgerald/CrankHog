@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { Bank } from '@core/battles/bank'
-import { isOpen, replayWild, STARTER_LEVEL, STARTERS, type Encounter } from '@core/battles/catching'
+import { isOpen, replayWild, TIRED_RIDE_MIN, STARTER_LEVEL, STARTERS, type Encounter } from '@core/battles/catching'
 import { petKind } from '@core/battles/pets'
 import type { BattleType } from '@core/battles/types'
 import { levelForXp } from '@core/battles/xp'
@@ -191,7 +191,7 @@ function WildFight({ e, bank, run, onClose }: { e: Encounter; bank: Bank; run: (
           Close
         </Button>
       </div>
-      {lost && <p className="text-sm text-bad">It beat your team. Your charges are spent; ride to bank more and try again before it wanders off.</p>}
+      {lost && <p className="text-sm text-bad">It beat your team. They’re worn out: ride {TIRED_RIDE_MIN} minutes to rest them (or bring three others), then try again before it wanders off.</p>}
       <Arena bout={replay.bout} side="a" theirs="The wild" />
       <Moves
         bout={replay.bout}

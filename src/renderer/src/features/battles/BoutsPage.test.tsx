@@ -18,7 +18,7 @@ vi.mock('../../cloud/runtime', () => ({ useCloud: <T,>(pick: (s: { status: { sig
 vi.mock('../../community/runtime', () => ({
   useCommunity: <T,>(pick: (s: unknown) => T) => pick({ profile: { userId: 'me' }, friends: [{ userId: 'sam', name: 'Sam', direction: 'friend' }] }),
 }))
-const team = ['pet.dragon', 'pet.ufo', 'pet.dog'].map((id) => ({ uid: id, id, name: id, kindName: id, type: 'climb', level: 50 }))
+const team = ['pet.dragon', 'pet.ufo', 'pet.dog'].map((id) => ({ uid: id, id, name: id, kindName: id, type: 'climb', level: 50, tired: false }))
 vi.mock('../../battles/team', () => ({ useTeam: () => ({ members: team, team }), setTeam: vi.fn(), picksOf: (t: typeof team) => t.map((m) => ({ id: m.id, level: m.level })) }))
 vi.mock('./PenCard', () => ({ PenCard: () => null }))
 vi.mock('./GymsCard', () => ({ GymsCard: () => null }))

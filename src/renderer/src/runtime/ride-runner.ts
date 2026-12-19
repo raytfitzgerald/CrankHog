@@ -286,7 +286,7 @@ export class RideRunner {
       })
       await recordTestOnRide(session.rideId)
       await bankFinishedRide({ rideId: session.rideId, simulated: session.options.simulated, athlete: session.options.athlete, records })
-      await catchFromRide({ rideId: session.rideId, simulated: session.options.simulated, distanceM: saved.summary.distanceM, endedAt })
+      await catchFromRide({ rideId: session.rideId, simulated: session.options.simulated, distanceM: saved.summary.distanceM, movingS: saved.summary.movingS, endedAt })
       const moments = await saveMoments(session.rideId, (saved.summary.fit?.fileName ?? saved.summary.name).replace(/\.fit$/i, ''))
       const finishedJourney = rj?.saved.justFinished && rj.saved.journeyId ? await getJourney(rj.saved.journeyId) : null
       rideStore.setState({

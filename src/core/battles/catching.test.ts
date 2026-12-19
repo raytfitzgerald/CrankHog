@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { activePet, canUse } from './bout'
 import { BANKABLE } from './bank'
 import {
-  EMPTY_PEN, ENCOUNTER_FROM_KM, MAX_OPEN, encounterChance, encounterFor, fightWith, isOpen, keepCaught, letGo, mergePens, nextLook,
+  EMPTY_PEN, ENCOUNTER_FROM_KM, MAX_OPEN, TIRED_RIDE_MIN, isTired, restAfterRide, tireTeam, encounterChance, encounterFor, fightWith, isOpen, keepCaught, letGo, mergePens, nextLook,
   penAfterRide, pickStarter, possibleKinds, readPen, replayWild, takeWildTurn, type Encounter, type Pen, type RideForCatching,
 } from './catching'
 import { moveById } from './moves'
@@ -157,5 +157,20 @@ describe('the pen', () => {
     expect(m.encounters[0]!.state).toBe('caught')
     expect(m.rides).toEqual(['r2', 'r1'])
     expect(mergePens(letGo(b, e.rideId), b).encounters[0]!.state).toBe('gone')
+  })
+})
+
+describe('losing', () => {
+  it('wears the team out until a real ride of 20 minutes after it', () => {
+    const pen = tireTeam(pickStarter(EMPTY_PEN, 'pet.dog', 0).pen, ['starter', 'r1'], 1000)
+    expect(isTired(pen, 'starter')).toBe(true)
+    expect(restAfterRide(pen, 2000, TIRED_RIDE_MIN - 1)).toBe(pen)
+    expect(restAfterRide(pen, 500, 60)).toEqual(pen)
+    const rested = restAfterRide(pen, 2000, TIRED_RIDE_MIN)
+    expect(isTired(rested, 'starter')).toBe(false)
+    expect(rested.tired).toBeUndefined()
+    expect(readPen(JSON.parse(JSON.stringify(pen)))).toEqual(pen)
+    const after = penAfterRide(pen, { ...ride('rest-ride', 5), movingMin: 25, endedAt: 3000 }, ALL, team, 3000).pen
+    expect(isTired(after, 'r1')).toBe(false)
   })
 })

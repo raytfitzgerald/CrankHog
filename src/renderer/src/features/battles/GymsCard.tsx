@@ -53,7 +53,7 @@ export function GymsCard({ team, bank }: { team: readonly Member[]; bank: Bank }
                 void run(async () => {
                   const r = await gymTurn(t)
                   if (r === 'won') setCheer(`You beat ${on.leader}. Badge won: ${on.place}.`)
-                  if (r === 'lost') throw new Error(`${on.leader} beat your team. Bank more charges and come back.`)
+                  if (r === 'lost') throw new Error(`${on.leader} beat your team. They’re worn out until a 20-minute ride; come back rested.`)
                 })
               }
             />

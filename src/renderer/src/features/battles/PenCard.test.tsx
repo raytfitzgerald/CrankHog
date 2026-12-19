@@ -23,7 +23,7 @@ vi.mock('../../hogbucks/shop', () => ({ buyItem: (...a: unknown[]) => buyItem(..
 vi.mock('../../hogbucks/store', () => ({ useHogbucks: <T,>(pick: (s: unknown) => T) => pick({ owned: [] }) }))
 
 const { PenCard } = await import('./PenCard')
-const team = ['pet.dragon', 'pet.ufo', 'pet.dog'].map((id) => ({ uid: id, id, name: id, kindName: id, type: 'climb' as const, level: 10 }))
+const team = ['pet.dragon', 'pet.ufo', 'pet.dog'].map((id) => ({ uid: id, id, name: id, kindName: id, type: 'climb' as const, level: 10, tired: false }))
 const wild = (state: 'open' | 'won') => ({ rideId: `r-${state}`, kind: 'pet.goose', level: 14, atKm: 21.4, endsAt: Date.now() + DAY / 2, turns: [], team: [], state })
 
 afterEach(cleanup)

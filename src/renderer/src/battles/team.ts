@@ -5,7 +5,7 @@
 // A development build can also bring every kind at level 50, to try bouts
 // before anything is caught.
 import { useLiveQuery } from 'dexie-react-hooks'
-import { pickOf, readPen } from '@core/battles/catching'
+import { isTired, pickOf, readPen } from '@core/battles/catching'
 import type { TeamPick } from '@core/battles/match'
 import { PET_KINDS, petKind } from '@core/battles/pets'
 import { RANKED_LEVEL } from '@core/battles/stats'
@@ -23,23 +23,26 @@ export interface Member {
   readonly kindName: string
   readonly type: BattleType
   readonly level: number
+  /** Worn out by a lost fight: sits out until a 20-minute ride. */
+  readonly tired: boolean
 }
 
 /** Every pet the rider can bring: their pen's, and in a development build every kind at 50 too. */
 export function membersOf(penValue: unknown, everything: boolean): Member[] {
-  const mine = readPen(penValue).pets.flatMap((p) => {
+  const pen = readPen(penValue)
+  const mine = pen.pets.flatMap((p) => {
     const k = petKind(p.kind)
-    return k ? [{ uid: p.uid, id: k.id, name: p.name, kindName: k.name, type: k.type, level: pickOf(p).level }] : []
+    return k ? [{ uid: p.uid, id: k.id, name: p.name, kindName: k.name, type: k.type, level: pickOf(p).level, tired: isTired(pen, p.uid) }] : []
   })
-  const dev = everything ? PET_KINDS.map((k) => ({ uid: DEV_PREFIX + k.id, id: k.id, name: k.name, kindName: k.name, type: k.type, level: RANKED_LEVEL })) : []
+  const dev = everything ? PET_KINDS.map((k) => ({ uid: DEV_PREFIX + k.id, id: k.id, name: k.name, kindName: k.name, type: k.type, level: RANKED_LEVEL, tired: isTired(pen, DEV_PREFIX + k.id) })) : []
   return [...mine, ...dev]
 }
 
-/** The kept team's members, in order, at most three: an id no longer in the pen is left out. */
+/** The kept team's members, in order, at most three: an id no longer in the pen, or a tired pet, is left out (it comes back once rested). */
 export function readTeam(value: unknown, members: readonly Member[]): Member[] {
   if (!Array.isArray(value)) return []
   const ids = [...new Set(value.filter((id): id is string => typeof id === 'string'))]
-  return ids.flatMap((uid) => members.filter((m) => m.uid === uid)).slice(0, 3)
+  return ids.flatMap((uid) => members.filter((m) => m.uid === uid && !m.tired)).slice(0, 3)
 }
 
 export async function setTeam(uids: readonly string[]): Promise<void> {
@@ -67,3 +70,12 @@ export async function readTeamPicks(): Promise<TeamPick[]> {
 }
 
 export const picksOf = (team: readonly Member[]): TeamPick[] => team.map((m) => ({ id: m.id, level: m.level }))
+
+/** The uids on the team now (tired ones are already left out). Never throws. */
+export async function readTeamUids(): Promise<string[]> {
+  try {
+    return (await readBoth()).team.map((m) => m.uid)
+  } catch {
+    return []
+  }
+}
