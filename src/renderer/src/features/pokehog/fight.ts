@@ -12,7 +12,7 @@ import { animalPortrait, ANIMALS, portrait, withGrid } from './art/cast'
 import { H, S, UI, W } from './art/grid'
 import { hills, oval, sky, tri } from './art/paint'
 import { propPortrait, PROPS } from './art/props'
-import { COUNTDOWN, type Game, type Input } from './game'
+import { CHOICE_GUARD, COUNTDOWN, type Game, type Input } from './game'
 
 const NIGHT = '#111d36'
 const PAPER = '#f4efe4'
@@ -40,6 +40,8 @@ interface Line {
   readonly active?: readonly ['a' | 'b', string]
   /** A fighter drawn faded from this line on (is spent), by side and pet id. */
   readonly spent?: string
+  /** Grit to show for a side from this line on: it drops as a move is told and comes back at the round's end. */
+  readonly grit?: readonly ['a' | 'b', number]
 }
 
 /** What Loin's own moves do, in the story's words, where the engine move's words are for pets. */
@@ -75,6 +77,8 @@ interface Riding {
 /** The art for a fighter, by its bout id and name. */
 /** Moves shown at once in the menu; it scrolls past that, so it never covers the status boxes. */
 const ROWS = 4
+/** How much higher Loin's bike stands in a race than a pet stands, clear of the menu's top edge (189). */
+const RACE_LIFT = 12
 
 /** A guard move blocks the round it's in, so it's told first: the reason before its effect, never "Half of it blocked" ahead of "Dig in". */
 export function guardFirst(log: readonly BoutEvent[]): readonly BoutEvent[] {
@@ -103,7 +107,15 @@ export class FightScreen {
   /** Who's on the field and who's spent while the telling catches up, so a pet coming in shows with its line. */
   private shownActive = new Map<'a' | 'b', string>()
   private shownSpent = new Set<string>()
+  /** Grit shown while the telling catches up, by side. */
+  private shownGrit = new Map<'a' | 'b', number>()
   private shown = 0
+  /** The screen's own clock, when the move menu last opened and when Z was last pressed: a Z that ends the telling, or a mash, never picks a move. */
+  private t = 0
+  private menuAt = -1
+  private lastAct = -9
+  /** The move under the cursor when the menu last closed, so a pet swapped in keeps it by name (or starts at the top). */
+  private picked: string | null = null
   private choice = 0
   private top = 0
   private riding: Riding | null = null
@@ -157,19 +169,22 @@ export class FightScreen {
   }
 
   /** A line too long for the box's two lines goes as two, split between sentences. */
-  private say(s: string, legs?: readonly [string, number], more?: Pick<Line, 'active' | 'spent'>): void {
-    if (more) { this.lines.push({ s, ...(legs ? { legs } : {}), ...more }); return }
+  private say(s: string, legs?: readonly [string, number], more?: Pick<Line, 'active' | 'spent' | 'grit'>): void {
+    const extra = { ...(legs ? { legs } : {}), ...more }
     if (!legs && s.length > LINE_MAX) {
+      // what the line changes on the field comes with its first part
       const parts = s.match(/[^.?!]+[.?!]+[\u2019\u201d]?\s*/g) ?? [s]
       let cur = ''
+      let first = true
+      const push = (t: string) => { this.lines.push(first ? { s: t, ...extra } : { s: t }); first = false }
       for (const p of parts) {
-        if (cur && (cur + p).trim().length > LINE_MAX) { this.lines.push({ s: cur.trim() }); cur = '' }
+        if (cur && (cur + p).trim().length > LINE_MAX) { push(cur.trim()); cur = '' }
         cur += p
       }
-      if (cur.trim()) this.lines.push({ s: cur.trim() })
+      if (cur.trim()) push(cur.trim())
       return
     }
-    this.lines.push(legs ? { s, legs } : { s })
+    this.lines.push({ s, ...extra })
   }
 
   private nameOf(side: 'a' | 'b', id: string): string {
@@ -189,6 +204,14 @@ export class FightScreen {
     for (const side of ['a', 'b'] as const) {
       if (!this.shownActive.has(side)) this.shownActive.set(side, activePet(before.bout[side]).id)
       for (const p of before.bout[side].pets) if (p.legs <= 0) this.shownSpent.add(`${side}:${p.id}`)
+      if (!this.shownGrit.has(side)) this.shownGrit.set(side, before.bout[side].grit)
+    }
+    // Grit follows the telling too: a move's cost goes when it's told, the round's 2 back at its end
+    const grit = new Map<'a' | 'b', number>([['a', before.bout.a.grit], ['b', before.bout.b.grit]])
+    const spend = (side: 'a' | 'b', d: number): readonly ['a' | 'b', number] => {
+      const v = Math.max(0, (grit.get(side) ?? 0) + d)
+      grit.set(side, v)
+      return [side, v]
     }
     const told = guardFirst(log)
     // a move that goes through a guard says so, so the guard isn't seen to fail
@@ -208,7 +231,8 @@ export class FightScreen {
         const m = moveById(e.move)
         const loin = e.side === 'a' && this.f.phase === 2 ? this.f.moves.find((x) => x.moveId === e.move) : undefined
         const did = m && m.kind !== 'strike' ? ` ${(loin && LOIN_DOES[loin.id]) ?? m.does}` : ''
-        this.say(`${this.nameOf(e.side, e.pet)}: ${this.moveName(e.side, e.move)}.${ragged}${did}`)
+        const cost = m ? costOf(before.bout[e.side], m) : 0
+        this.say(`${this.nameOf(e.side, e.pet)}: ${this.moveName(e.side, e.move)}.${ragged}${did}`, undefined, cost ? { grit: spend(e.side, -cost) } : undefined)
       }
       else if (e.k === 'rest') this.say(`${this.nameOf(e.side, e.pet)} ${e.why === 'grit' ? 'has no Grit left, and rests.' : 'rests.'}`)
       else if (e.k === 'hit') {
@@ -233,7 +257,9 @@ export class FightScreen {
         // nothing "for a while" about a pet already beaten
         const down = (side: 'a' | 'b', id: string) => (legs.get(`${side}:${id}`) ?? 1) <= 0
         const beaten = (words?.includes('{me}') && down(e.side, me.id)) || (words?.includes('{foe}') && down(foe, them.id))
-        if (words && !beaten) this.say(words.split('{me}').join(me.name).split('{foe}').join(them.name))
+        const back = e.effect === 'gritBack1' ? { grit: spend(e.side, 1) } : undefined
+        if (words && !beaten) this.say(words.split('{me}').join(me.name).split('{foe}').join(them.name), undefined, back)
+        else if (back) this.say('', undefined, back)
       }
       else if (e.k === 'extra') this.say(`${e.name} goes for you: ${e.damage}.`, take(e.side === 'a' ? 'b' : 'a', e.target, e.damage))
       // Loin spent is said once, by the fight's end
@@ -251,6 +277,7 @@ export class FightScreen {
       const k = `${side}:${p.id}`
       if (legs.get(k) !== p.legs) this.say('', [k, p.legs])
     }
+    for (const side of ['a', 'b'] as const) if (grit.get(side) !== end[side].grit) this.say('', undefined, { grit: [side, end[side].grit] })
   }
 
   private play(moveId: string | null, clean = 1, deflected = 0): void {
@@ -300,6 +327,10 @@ export class FightScreen {
   }
 
   update(dt: number, input: Input): void {
+    this.t += dt
+    // how long since the Z before this one, as the overworld's choices count it
+    const sinceLast = input.act ? this.t - this.lastAct : Infinity
+    if (input.act) this.lastAct = this.t
     if (this.hit) { this.hit.for -= dt; if (this.hit.for <= 0) this.hit = null }
     let line = this.lines[0]
     // a line with no words only moves the bars
@@ -311,28 +342,41 @@ export class FightScreen {
         if (this.shown < line.s.length) this.shown = line.s.length
         else { this.lines.shift(); this.shown = 0 }
       }
+      this.menuAt = -1
       return
     }
     this.shownLegs.clear()
     this.shownActive.clear()
     this.shownSpent.clear()
+    this.shownGrit.clear()
     if (this.over) { this.done = true; return }
-    if (this.riding) return this.ride(dt, input)
+    if (this.riding) { this.menuAt = -1; return this.ride(dt, input) }
     const opts = this.options()
+    if (this.menuAt < 0) {
+      // the menu opens: the cursor stays on the move it was on, by name (a pet swapped in may not have it: then the top)
+      this.menuAt = this.t
+      const at = this.picked === null ? -1 : opts.findIndex((o) => o.label === this.picked)
+      this.choice = at >= 0 ? at : 0
+      this.top = 0
+    }
     if (input.up) this.choice = (this.choice + opts.length - 1) % opts.length
     if (input.down) this.choice = (this.choice + 1) % opts.length
     this.choice = Math.min(this.choice, opts.length - 1)
     if (this.choice < this.top) this.top = this.choice
     if (this.choice > this.top + ROWS - 1) this.top = this.choice - ROWS + 1
     const o = opts[this.choice]
-    if (input.act && o?.ok) o.act()
+    this.picked = o?.label ?? null
+    // a Z still held from the telling, or keys mashed through it, never picks a move: on the bike a wrong pick is real riding
+    const ready = this.t - this.menuAt >= CHOICE_GUARD && sinceLast >= CHOICE_GUARD
+    if (ready && input.act && o?.ok) { this.menuAt = -1; o.act() }
   }
 
-  /** What a line changes on the field as it comes up: the bars, who's in, who's spent. */
+  /** What a line changes on the field as it comes up: the bars, who's in, who's spent, the Grit. */
   private showLine(line: Line): void {
     if (line.legs) this.shownLegs.set(line.legs[0], line.legs[1])
     if (line.active) this.shownActive.set(line.active[0], line.active[1])
     if (line.spent) this.shownSpent.add(line.spent)
+    if (line.grit) this.shownGrit.set(line.grit[0], line.grit[1])
   }
 
   /** The fighter shown for a side: the one the telling has on the field, else the bout's. */
@@ -376,8 +420,11 @@ export class FightScreen {
     sky(g, night ? '#0c1428' : '#8ac8e8', night ? '#1e2a48' : '#d8ecf4', 150, W, H)
     for (let layer = 0; layer < 2; layer++) hills(g, layer ? '#5b8a3c' : '#7aa860', W, H, (x) => S * (70 + layer * 16 + Math.sin(x / S / (40 + layer * 20) + layer) * 8))
     // the two patches of ground they stand on
+    // in a race Loin's patch sits higher, so the move menu's box (taller than the telling's) never cuts into his wheels
+    const race = this.f.phase === 2
+    const ay = race ? RACE_LIFT : 0
     oval(g, 348, 122, 60, 13.5, '#4a7530')
-    oval(g, 132, 189, 72, 15, '#4a7530')
+    oval(g, 132, 189 - ay, 72, 15, '#4a7530')
     const a = this.onField('a'), b = this.onField('b')
     // people breathe on frame 5; for the animals that's a blink, so they bob on frame 1 instead
     const beat = Math.floor(t * 3) % 2
@@ -390,7 +437,6 @@ export class FightScreen {
       g.globalAlpha = 1
     }
     // in a race the riders are on their bikes, side on, pedalling; the pets fight on foot
-    const race = this.f.phase === 2
     const rider = (who: string, dir: 'left' | 'right', x: number, y: number, side: 'a' | 'b', alive: boolean) => {
       g.globalAlpha = alive ? (this.hit?.side === side && Math.floor(t * 20) % 2 ? 0.4 : 1) : 0.3
       this.game.racer(g, who, x + shake(side), y, dir, t * 5 + (side === 'b' ? 1.7 : 0))
@@ -398,7 +444,7 @@ export class FightScreen {
     }
     if (race) {
       rider(artOf(b, 'b', this.f), 'left', 348, 125, 'b', this.standing('b', b))
-      rider(artOf(a, 'a', this.f), 'right', 132, 192, 'a', this.standing('a', a))
+      rider(artOf(a, 'a', this.f), 'right', 132, 192 - ay, 'a', this.standing('a', a))
     } else {
       draw(artOf(b, 'b', this.f), 'left', 348, 125, 'b', this.standing('b', b))
       draw(artOf(a, 'a', this.f), 'right', 132, 192, 'a', this.standing('a', a))
@@ -413,8 +459,8 @@ export class FightScreen {
   /** The boxes, on the game's grid (the page has it scaled to the screen). */
   drawUi(g: CanvasRenderingContext2D): void {
     const a = this.onField('a'), b = this.onField('b')
-    this.status(g, b, 'b', 18, 15, this.f.bout.b.grit, this.f.phase === 2 && this.f.fight.man?.legs === null)
-    this.status(g, a, 'a', 282, 140, this.f.bout.a.grit, false)
+    this.status(g, b, 'b', 18, 15, this.shownGrit.get('b') ?? this.f.bout.b.grit, this.f.phase === 2 && this.f.fight.man?.legs === null)
+    this.status(g, a, 'a', 282, 140, this.shownGrit.get('a') ?? this.f.bout.a.grit, false)
     g.textBaseline = 'top'
     g.font = '600 11.25px "Saira Condensed", system-ui, sans-serif'
     g.fillStyle = PAPER
@@ -470,8 +516,8 @@ export class FightScreen {
     // the footer only where the move's words leave room for it
     if (used <= 2) {
       if (this.f.phase === 2) this.game.write(g, this.game.auto ? 'Auto-ride rides each ask in its band.' : 'You ride each ask: \u2191 \u2193 set your power.', 30, 240, 225, 9.75, '#6a6f7a')
-      // a pet's own move plays at once; a swap says what it costs in its own words
-      else if (sel && sel.cost !== null) this.game.write(g, `${activePet(this.f.bout.a).name}\u2019s own move: it plays at once.`, 30, 240, 225, 9.75, '#6a6f7a')
+      // a move that can be played plays at once; a greyed one says what it needs, a swap what it costs, in their own words
+      else if (sel && sel.ok && sel.cost !== null) this.game.write(g, `${activePet(this.f.bout.a).name} moves at once, no riding.`, 30, 240, 225, 9.75, '#6a6f7a')
     }
   }
 

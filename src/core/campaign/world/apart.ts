@@ -59,11 +59,15 @@ export function apart(me: { x: number; y: number }, spots: readonly Spot[], pip?
     if (!crowded(pip.x + pipSide, pip.y)) pipDx = mine
     else mine = 0
   }
-  const theirs = spots.map((s) => {
+  // those above or below him who'd have stepped into Pip's column, and stood still for her
+  const forPip = new Set<number>()
+  const theirs = spots.map((s, i) => {
     if (s.fixed || s.low) return 0
     // above or below him: the other way from him, if that way is clear for them (Loin's own tile doesn't count)
     if (s.x === me.x && Math.abs(s.y - me.y) === 1) {
       const way = mine < 0 ? 1 : mine > 0 ? -1 : !crowded(s.x + 1, s.y, me) ? 1 : !crowded(s.x - 1, s.y, me) ? -1 : 0
+      // never into Pip's column beside him: they stay put and take the lift instead
+      if (pipSide && way === pipSide) { forPip.add(i); return 0 }
       if (!way || crowded(s.x + way, s.y, me)) return 0
       return way * STEP_UP_DOWN
     }
@@ -84,7 +88,8 @@ export function apart(me: { x: number; y: number }, spots: readonly Spot[], pip?
   let meDy = 0
   spots.forEach((s, i) => {
     if (s.low || s.x !== me.x || Math.abs(s.y - me.y) !== 1) return
-    const nudge = mine || theirs[i] ? NUDGE_UP_DOWN / 2 : NUDGE_UP_DOWN
+    // stood still for Pip (Loin stepped, they couldn't): the whole lift, as in a crowd
+    const nudge = (mine || theirs[i]) && !forPip.has(i) ? NUDGE_UP_DOWN / 2 : NUDGE_UP_DOWN
     const up = s.y < me.y
     // someone fixed (a prop, a walker) stays where they are, and Loin takes all of it
     if (!s.fixed) dys[i] = up ? -nudge : nudge

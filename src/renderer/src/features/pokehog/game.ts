@@ -4,7 +4,7 @@
 // this owns everything that happens in the world.
 
 import {
-  actOneSummary, advance, apart, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, holds, isWalking, MAPS, next, npcsShown, objective, pick,
+  actOneSummary, advance, apart, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, holds, isWalking, MAPS, next, npcsShown, objective, pick,
   position, RIDES, riddenSeconds, rideShare, routeTo, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
@@ -100,7 +100,9 @@ interface RideState {
 }
 
 /** A choice takes an answer only this long after it opens and after the Z before, so a mashed key never picks. */
-const CHOICE_GUARD = 0.4
+export const CHOICE_GUARD = 0.4
+/** Where Loin rides on the ride screen, from the left. */
+const LOIN_RIDER_X = 180
 /** The road out reaches the bridge, with Coyle on it, this many seconds from home (its line from Loin is at 0.04 of the hour). */
 const BRIDGE_AT = 144
 /** Low enough that nobody steps aside for them: graves, and anyone lying down. */
@@ -293,7 +295,7 @@ export class Game {
       if (s.from) this.cameFrom = { x: s.from.x, y: s.from.y }
       // a scene that opens on black (the race's next stretch, the morning after) comes back on black, never the map first
       if (startsDark(SCRIPTS[s.resume]!)) { this.fade = 0; this.fadeTo = 0 }
-      this.runScript(s.resume)
+      this.runScript(resumeWith(s.resume, SCRIPTS))
     }
   }
 
@@ -1147,9 +1149,26 @@ export class Game {
     const pal = this.pal
     const overHead = (x: number, y: number) => this.actors.some((a) => a.w.x === x && a.w.y === y + 1 && !isLow(a.as ?? a.npc.who)) ||
       decor.some((d) => d.block && !LOW_DECOR.has(d.who) && covers(d, x, y + 1))
-    const onShoulder = !!pal && !(pal.w.x === me.x && pal.w.y === me.y) && !isWalking(pal.w) && overHead(pal.w.x, pal.w.y)
+    const busy = (x: number, y: number) => overHead(x, y) || this.actors.some((a) => a.w.x === x && a.w.y === y) || decor.some((d) => d.block && covers(d, x, y))
+    // someone standing up on a tile (not lying, not walking), or something tall and wide over it
+    const tallOn = (x: number, y: number) => this.actors.some((a) => a.w.x === x && a.w.y === y && !isWalking(a.w) && !isLow(a.as ?? a.npc.who)) ||
+      decor.some((d) => d.block && !LOW_DECOR.has(d.who) && covers(d, x, y))
+    // a person standing on a tile (props like the lanterns are thin enough to stand under)
+    const personOn = (x: number, y: number) => this.actors.some((a) => a.w.x === x && a.w.y === y && !isWalking(a.w) && !isLow(a.as ?? a.npc.who))
+    const overHeadNow = !!pal && !(pal.w.x === me.x && pal.w.y === me.y) && !isWalking(pal.w) && overHead(pal.w.x, pal.w.y)
+    // over someone's head, she first hops a tile aside, away from Loin, to a free tile with nobody's head under it or
+    // anybody over it; only with nowhere to go does she ride on his shoulder
+    let overHop = 0
+    if (pal && overHeadNow && still) {
+      const away = pal.w.x < me.x ? -1 : 1
+      for (const d of [away, -away]) {
+        const x = pal.w.x + d
+        if (x !== me.x && this.walkable(x, pal.w.y) && !busy(x, pal.w.y) && !tallOn(x, pal.w.y - 1) && !(x === me.x && pal.w.y === me.y)) { overHop = d; break }
+      }
+    }
+    const onShoulder = overHeadNow && !overHop
     let shoulder = onShoulder
-    const pipOut = !!pal && !(pal.w.x === me.x && pal.w.y === me.y) && !onShoulder
+    const pipOut = !!pal && !(pal.w.x === me.x && pal.w.y === me.y) && !overHeadNow
     let meDx = 0, meDy = 0, pipDx = 0
     if (still) {
       const near = (x: number, y: number) => Math.abs(x - me.x) <= 2 && Math.abs(y - me.y) <= 2
@@ -1200,21 +1219,37 @@ export class Game {
     // Above him Pip hops to one side, so she's never a hat
     // the tile she hops to is checked as her own is: someone's head under it, someone on it, or something wide, and she
     // tries the other side, then his shoulder
-    const busy = (x: number, y: number) => overHead(x, y) || this.actors.some((a) => a.w.x === x && a.w.y === y) || decor.some((d) => d.block && covers(d, x, y))
     if (pal && pipOut) {
       // (only straight above him, never onto his own column: a hop from a tile beside his would put her on his head)
       const pp = position(pal.w), mp = position(me)
       const above = pp.y < mp.y - 0.1 && Math.abs(pp.x - mp.x) < 0.9
-      const sideFree = (d: 1 | -1) => !busy(pal.w.x + d, pal.w.y) && Math.abs(pp.x + d - mp.x) >= 0.9
-      // first the side Loin didn't step to; hopping the way he stepped, she goes that much further, a whole hop off him
-      const first: 1 | -1 = meDx > 0 ? -1 : 1
-      const way = !above ? 0 : sideFree(first) ? first : sideFree(-first as 1 | -1) ? -first : null
+      // straight under someone else standing there (Bess, Dot at the Fair), their legs would be behind her head: she
+      // hops aside from them the same way, never toward Loin
+      const under = !above && still && !isWalking(pal.w) && personOn(pal.w.x, pal.w.y - 1)
+      const sideFree = (d: 1 | -1) => !busy(pal.w.x + d, pal.w.y) && Math.abs(pp.x + d - mp.x) >= 0.9 && !(under && (tallOn(pal.w.x + d, pal.w.y - 1) || !this.walkable(pal.w.x + d, pal.w.y)))
+      // first the side Loin didn't step to (under someone, the side away from him); hopping the way he stepped, she
+      // goes that much further, a whole hop off him
+      const first: 1 | -1 = under ? (pal.w.x < me.x ? -1 : 1) : meDx > 0 ? -1 : 1
+      const way = !above && !under ? 0 : sideFree(first) ? first : sideFree(-first as 1 | -1) ? -first : null
       const further = way !== null && way !== 0 && Math.sign(meDx) === way
-      const hop = way === null || (further && busy(pal.w.x + 2 * way, pal.w.y)) ? null : way === 0 ? pipDx : way * 24 + (further ? meDx : 0)
+      // beside something wide that stands up (the sheet on the line), or someone on the tile beside her or on its corner
+      // above (their side over her head), she steps off them as Loin would, toward room; squeezed between them and Loin,
+      // she goes up on his shoulder. Beside a prop she stands in front of it either way, so her head is never in the laundry
+      const propAt = (x: number) => decor.some((d) => d.block && !LOW_DECOR.has(d.who) && covers(d, x, pal.w.y))
+      const propSide = propAt(pal.w.x - 1) ? -1 : propAt(pal.w.x + 1) ? 1 : 0
+      const sideOf = (d: number) => tallOn(pal.w.x + d, pal.w.y) || tallOn(pal.w.x + d, pal.w.y - 1)
+      const near = sideOf(-1) && !sideOf(1) ? -1 : sideOf(1) && !sideOf(-1) ? 1 : 0
+      const loinPast = near !== 0 && me.x === pal.w.x - near && Math.abs(me.y - pal.w.y) <= 1
+      const roomAway = near !== 0 && !loinPast && !busy(pal.w.x - near, pal.w.y) && !tallOn(pal.w.x - near, pal.w.y - 1)
+      const settled = way === 0 && !pipDx && still && !isWalking(pal.w)
+      const offNear = settled && roomAway ? -near * STEP_SIDE : 0
+      const squeezed = settled && near !== 0 && loinPast && me.y === pal.w.y && tallOn(pal.w.x + near, pal.w.y)
+      const hop = squeezed || way === null || (further && busy(pal.w.x + 2 * way, pal.w.y)) ? null : way === 0 ? pipDx + offNear : way * 24 + (further ? meDx : 0)
       // nowhere to hop to: she sits on his shoulder for it
-      if (hop !== null) put(pal.c.who, pal.w, 2.1, 1, true, hop, grid(-3 + Math.sin(this.time * 5) * 1.5))
+      if (hop !== null) put(pal.c.who, pal.w, 2.1, 1, true, hop, grid(-3 + Math.sin(this.time * 5) * 1.5), 0, propSide && !isWalking(pal.w) ? position(pal.w).y + 0.01 : undefined)
       else shoulder = true
     }
+    if (pal && overHop) put(pal.c.who, pal.w, 2.1, 1, true, overHop * 24, grid(-3 + Math.sin(this.time * 5) * 1.5))
     // midsummer: sat in the grass with his back against Tusker's chair, in front of it, until the night takes him
     const sat = this.flags.has('c4.sat') && !this.flags.has('c4.dawn') && this.map.id === 'lowfield.yard' && me.x === 12 && me.y === 8 && still
     if (sat) {
@@ -1235,8 +1270,11 @@ export class Game {
     if (pal && shoulder && !sat) {
       const ls = this.spriteFor(this.lookOf('loin'), me.dir, 0), ps = this.spriteFor(pal.c.who, me.dir === 'right' ? 'right' : 'left', 0)
       const pos = position(me)
-      // on the shoulder behind his snout (facing left or right), else his right one: her feet at his shoulders
-      const side = me.dir === 'right' ? -1 : 1
+      // on the shoulder behind his snout (facing left or right), else his right one: her feet at his shoulders; the other
+      // one when someone stands close on that side and nobody on the other, so she's never behind their head
+      const crowdOn = (d: number) => tallOn(me.x + d, me.y) || tallOn(me.x + d, me.y + 1)
+      const pref = me.dir === 'right' ? -1 : 1
+      const side = crowdOn(pref) && !crowdOn(-pref) ? -pref : pref
       const x = Math.round(offX + sx + pos.x * TP + TP / 2 - ps.width / 2 + side * (ls.width / 2 - 6)) + meDx
       const y = Math.round(offY + pos.y * TP + TP - ls.height + 1) + meDy + grid(13) - ps.height
       people.push({ y: (meDy ? position(me).y : pos.y) + 0.02, draw: () => pg.drawImage(ps, x, y) })
@@ -1394,8 +1432,10 @@ export class Game {
       // someone beside you drops back when you ride too hard, and goes up the road when you ride too easy
       // dropping back, he goes a whole bike length and more behind (his front wheel clear of Loin's back one), quickly,
       // never to sit in Loin's outline
-      const back = Math.min(1, over * 3)
-      if (at === 'beside') gx += Math.round(under * 40) - Math.round(back * back * (3 - 2 * back) * 145)
+      // all the way back, his bike's front is a clear gap behind Loin's back (wider bikes, the tricycle, go further)
+      const back = Math.min(1, over * 8)
+      const clear = Math.max(145, 236 - (LOIN_RIDER_X - 6 - 3 - this.bikeFor(ride.ghost).width))
+      if (at === 'beside') gx += Math.round(under * 40) - Math.round(back * back * (3 - 2 * back) * clear)
       if (ride.also) {
         g.globalAlpha = 0.9
         this.drawRider(g, ride.also, 60, 152 + lift(87), crank + 3.1)
@@ -1404,7 +1444,7 @@ export class Game {
       this.drawRider(g, ride.ghost, gx, gy + lift(gx + 27), crank + 1.7)
       g.globalAlpha = 1
     }
-    this.drawRider(g, 'loin', 180, 150 + lift(207), crank)
+    this.drawRider(g, 'loin', LOIN_RIDER_X, 150 + lift(207), crank)
     // Tusker in his chair at the end of the rows, counting: on the grass this side of the road, so nearer than Loin and
     // drawn after him, his cap under Loin's wheels; seen from behind, so the chair's back is over his, and the chair's
     // legs stand in the long grass along the verge (over them), never under the bar
