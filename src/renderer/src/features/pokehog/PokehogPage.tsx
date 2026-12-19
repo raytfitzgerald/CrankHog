@@ -62,10 +62,16 @@ function readStored(): SaveGame | null {
  * where the page has room, scaled to fit where it hasn't). Work in progress
  * on the pet-battles branch, with a dev panel for playtesting without riding. Never in the iPhone build (18+ story).
  */
-/** The widest of 960, 720 and 480 that fits (whole and half steps of the grid), or the room itself on a phone. */
-function shownWidth(room: number): number {
-  for (const w of [W * UI, (W * UI * 3) / 4, W]) if (room >= w) return w
-  return Math.max(1, Math.floor(room))
+/**
+ * The widest of 960, 720 and 480 that fits (whole and half steps of the grid), kept sharp. Where the best of those
+ * would leave more than a sixth of the room empty (a laptop window with the sidebar: 704 wide, 480 the best step), the
+ * game fills the room instead, scaled smoothly rather than in uneven pixels. On a phone, the room itself.
+ */
+function shownWidth(room: number): { w: number; smooth: boolean } {
+  const step = [W * UI, (W * UI * 3) / 4, W].find((w) => room >= w)
+  if (step && step >= room * (5 / 6)) return { w: step, smooth: false }
+  if (step) return { w: Math.floor(room), smooth: true }
+  return { w: Math.max(1, Math.floor(room)), smooth: false }
 }
 
 export function PokehogPage() {
@@ -75,12 +81,13 @@ export function PokehogPage() {
   const [saved, setSaved] = useState<SaveGame | null>(readStored)
   const autosaveRef = useRef<(() => void) | null>(null)
   const room = useRef<HTMLDivElement>(null)
-  const [shownW, setShownW] = useState(W * UI)
+  const [shown, setShown] = useState<{ w: number; smooth: boolean }>({ w: W * UI, smooth: false })
+  const shownW = shown.w
 
   useEffect(() => {
     const el = room.current
     if (!el) return
-    const fit = () => setShownW(shownWidth(el.clientWidth))
+    const fit = () => { const next = shownWidth(el.clientWidth); setShown((was) => (was.w === next.w && was.smooth === next.smooth ? was : next)) }
     fit()
     const watch = new ResizeObserver(fit)
     watch.observe(el)
@@ -206,7 +213,7 @@ export function PokehogPage() {
             height={H * UI}
             tabIndex={0}
             style={{ width: shownW, height: Math.round((shownW * H) / W) }}
-            className="block rounded-lg bg-black outline-none ring-1 ring-line [image-rendering:pixelated]"
+            className={`block rounded-lg bg-black outline-none ring-1 ring-line ${shown.smooth ? '' : '[image-rendering:pixelated]'}`}
           />
         </div>
         <Card className="grid w-full max-w-[960px] gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3">

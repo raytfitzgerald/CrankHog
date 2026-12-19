@@ -88,6 +88,9 @@ function artOf(p: BoutPet, side: 'a' | 'b', f: StoryFight): string {
   return PROPS.has(name) ? name : ['bracken', 'gristle', 'pip', 'mouse'].includes(name) ? name : 'badger'
 }
 
+/** The most a fight's line holds in its box's two lines, about (longer goes as two lines, sentence by sentence). */
+const LINE_MAX = 104
+
 export class FightScreen {
   private f: StoryFight
   private readonly lines: Line[] = []
@@ -136,7 +139,18 @@ export class FightScreen {
     return { set: [...flags.set, ...joinsOn(f, over)], unset: flags.unset, after: FightScreen.afterScript(f.fight.id, f.phase) }
   }
 
+  /** A line too long for the box's two lines goes as two, split between sentences. */
   private say(s: string, legs?: readonly [string, number]): void {
+    if (!legs && s.length > LINE_MAX) {
+      const parts = s.match(/[^.?!]+[.?!]+[\u2019\u201d]?\s*/g) ?? [s]
+      let cur = ''
+      for (const p of parts) {
+        if (cur && (cur + p).trim().length > LINE_MAX) { this.lines.push({ s: cur.trim() }); cur = '' }
+        cur += p
+      }
+      if (cur.trim()) this.lines.push({ s: cur.trim() })
+      return
+    }
     this.lines.push(legs ? { s, legs } : { s })
   }
 

@@ -76,7 +76,7 @@ const NPCS=[
  ['mags','Mags Tolley','Lowfield','Makes the cheese the fair is raced for. Takes it very seriously.','"Nineteen years. It\'s a good cheese."',{hide:'#d6b28c',sh:'#b28e68',dk:'#8a6a48',snout:'#e2c0a0',shirt:'#e8e2d2',shirt2:'#c8bfa8',pants:'#5a6a4a',tusk:0,hair:'short',hairC:'#8a6a4a',apron:true,apronC:'#5a8ac8',stripes:true,item:'cheese',size:1.04}],
  ['lark','Lark Ferris','Lowfield','Dot\'s girl, Hester\'s age, and her sworn enemy in the children\'s race.','"Hester cheats. Everyone knows."',{hide:'#f0c0b8',sh:'#cc9a92',dk:'#a4766e',snout:'#f6d0c8',shirt:'#e8c95a',shirt2:'#c8a83a',pants:'#8a5a9a',tusk:0,hair:'tails',hairC:'#3a2a22',ribbon:'#5a8ac8',size:.82}],
  ['tam','Tam and Tibb','Lowfield','Twin piglets who chase the hens, the goat and, given the chance, the post rider.','"We didn\'t!"',{hide:'#f2b0b8',sh:'#d08c96',dk:'#a86a74',snout:'#f8c4ca',shirt:'#5aa88a',shirt2:'#3e8a6e',pants:'#3b4a6b',tusk:0,hair:'tuft',hairC:'#d08c96',size:.8}],
- ['jory','Old Jory','Lowfield','Fishes off the bridge every morning. Has caught nothing since the spring of the flood.','"They\'re down there. I hear them."',{hide:'#b8a898',sh:'#98887a',dk:'#726458',snout:'#c8b8a8',shirt:'#4a6a7a',shirt2:'#34505e',pants:'#4a4a3a',tusk:3,whisk:true,hat:'flat',hatC:'#6a5a3a',item:'rod',hunch:true}],
+ ['jory','Old Jory','Lowfield','Fishes off the bridge every morning. Has caught nothing since the spring of the flood.','"They\'re down there. I hear them."',{hide:'#b8a898',sh:'#98887a',dk:'#726458',snout:'#c8b8a8',shirt:'#4a6a7a',shirt2:'#34505e',pants:'#4a4a3a',tusk:3,whisk:true,hat:'flat',hatC:'#2e4a6a',item:'rod',hunch:true}],
  ['ebb','Brother Ebb','Lowfield','Keeps the little chapel by the waystone. Rings the bell for weddings, funerals and the fair.','"Bless the road, and all who ride it."',{hide:'#c8b0a8',sh:'#a88e86',dk:'#806a64',snout:'#d6c0b8',shirt:'#3a3a44',shirt2:'#26262e',pants:'#3a3a44',tusk:1,robe:true,item:'bell',tall:true}],
  ['corin','Corin Vale','On the road','The Wardens\' post rider. Comes through Lowfield twice a week; he brought Barnaby\'s letter from Halden.','"Letter for Lowfield farm. Big one."',{hide:'#d8b0a0',sh:'#b48c7c',dk:'#8a6a5c',snout:'#e4c0b0',shirt:'#2a5080',shirt2:'#1e3a60',pants:'#2e3448',tusk:2,hat:'cap',hatC:'#2a5080',stripe:'#d8b84a',item:'satchel'}],
  ['ama','Ama Penn','Bramblecross','Sells cloth at the Bramblecross market. Has measured every rider in the valley for kit at least once.','"Arms out. No, out."',{hide:'#b88a6a',sh:'#94684c',dk:'#6e4c34',snout:'#c89c7c',shirt:'#c8582a',shirt2:'#a03e1a',pants:'#5a3a6a',tusk:0,hair:'bun',hairC:'#2a1a14',kerchief:'#e8c95a',item:'cloth'}],
@@ -347,7 +347,7 @@ function drawPortrait(look,m,talk,blink){const n=80,[c,g]=cv(n,n);const K=kit(g,
   const x=tilt;tt([[8+x,6],[32+x,6],[34+x,17],[31+x,28],[25+x,33],[15+x,33],[9+x,28],[6+x,17]],IR.iron);tt([[21+x,6],[32+x,6],[34+x,17],[31+x,28],[25+x,33],[21+x,33]],IR.ironD);
   r(9+x,6,22,1.2,IR.ironL);r(8+x,7,1.2,10,IR.ironL);r(7+x,11.4,26,2,IR.ironD);r(8+x,11,24,.7,IR.ironL);
   for(const [a,bb] of [[9,8],[31,8],[7,17],[33,17],[10,27],[30,27],[16,31.6],[24,31.6],[20,7.4]])r(a+x,bb,1,1,IR.rivet);
-  r(10+x,15,8,2.2,'#000');r(22+x,15,8,2.2,'#000');if(m===0){r(13+x,15.6,1.6,1,'#ff6a5a');r(25+x,15.6,1.6,1,'#ff6a5a')}
+  r(10+x,15,8,2.2,'#000');r(22+x,15,8,2.2,'#000');/* no eyes you can see behind the slits */
   e(20+x,24,6.4,4.4,IR.ironL);e(20+x,24.4,5.6,3.6,IR.iron);e(17.6+x,24,1.2,1.6,'#000');e(22.4+x,24,1.2,1.6,'#000');r(19.4+x,21,1.2,1,IR.ironD);
   tt([[12+x,29],[15+x,29.6],[12.6+x,36]],IR.tusk);tt([[25+x,29.6],[28+x,29],[27.4+x,36]],IR.tusk);r(12.2+x,29,1,2,'#e4e8ee');
   d(29+x,20,2.4,4,IR.rust,.45);r(29+x,22,.8,4,IR.rust);d(11+x,26,1.6,2,IR.rust,.4);
@@ -365,12 +365,12 @@ function drawPortrait(look,m,talk,blink){const n=80,[c,g]=cv(n,n);const K=kit(g,
   for(const cx of [12.5,27.5])for(let y=35;y<41;y+=2){r(cx-1.2,y,1,1,o.shirt2);r(cx+.2,y+1,1,1,o.shirt2);r(cx-.5,y+.5,.6,.6,o.shirtL)}
   for(const cx of [6,34])r(cx,35,.6,6,o.shirt2);
   e(20,33.4,10,2.8,o.shirtL);e(20,34.2,9.4,1.6,o.shirt);for(let x=11.5;x<29;x+=1.6)r(x,31.4,.6,2.2,o.shirt2)
-  if(o.after&&!o.branded){K.d(31,35.5,3.4,2,'#8a4a3a',.5);r(30,35,1.2,1,'#9a5a44')}}
+  if(o.after&&!o.branded){e(31,35.5,3,1.7,'#a87a5e');e(31.4,35.8,1.8,1,'#8a4a3a')}}
  else K.s(20,40,16+B*1.2,7+B*.4,o.shirt,o.shirt2,null,.25);
  // the brand under a dressing, on his right shoulder, over the shirt where it's torn
  if(o.branded){ // the Hogfather's mark, fresh: a ring and two tusks burned in, raw round the edges (a scorched hole in the jumper)
   if(o.jumper)e(32,35.6,4.4,3.4,'#3a2a22');e(32,35.6,3.6,2.8,'#e07a7a');K.ring(32,35.2,1.8,'#7a1a20');r(30.6,36.4,.6,1.8,'#7a1a20');r(33,36.4,.6,1.8,'#7a1a20');p(31.6,33.6,'#ffc8b8')}
- else if(o.after&&!o.jumper){e(32,35.4,3.6,2.4,'#e8e2d2');e(32.4,35.8,3.2,1.8,'#d8d0c0');e(32.2,35.4,1.5,1,'#9a4a3a');r(27.8,34.2,8.6,.7,'#c8bfa8');r(28.4,36.8,8,.7,'#c8bfa8');r(26,36,3,.6,o.shirt2);r(10,37,2,.6,o.shirt2);r(17,39,3,.6,o.shirt2)}
+ else if(o.after&&!o.jumper){/* the dressing: a square of cloth taped over the brand, the shirt torn round it */r(28.2,32.8,7.6,5.6,o.shirt2);p(28,34,o.hide);p(35.6,36.6,o.hide);r(29,33.4,6,4.4,'#e8e2d2');r(29,37,6,.8,'#c8bfa8');r(31,34.6,2,1.4,'#d8b8a8');r(28.4,33.8,7.2,.7,'#c8b890');r(28.4,36.2,7.2,.7,'#c8b890');r(26,36,3,.6,o.shirt2);r(10,37,2,.6,o.shirt2);r(17,39,3,.6,o.shirt2)}
  if(o.tabard){r(13,33,14,8,o.tabard);r(14,34,12,7,o.shirt);r(19,35,2,4,o.tabard);r(18,36,4,1.5,o.tabard)}
  if(o.trim){K.t([[13,33],[20,40],[27,33],[28,34],[20,41],[12,34]],o.trim)}
  if(o.brand){r(31,35,1,3,'#7a2a30');r(33,35,1,3,'#7a2a30');r(31.5,34,2,1,'#7a2a30');r(32,36,.8,.8,'#7a2a30')}
@@ -426,8 +426,8 @@ if(o.hat==='veil')K.dr(2,10,36,24,'#e8e2d2',.25);
  if(open){r(16,31.4,8,open*.9,'#2a0c10');r(17,31.8,6,open*.6,'#7a2a30')}
  if(id==='loin'&&m===1&&!o.after){r(21,31.4,2,1.5,'#e86a7a')}
  // the rider's glove: a split lip and a bruise high on the cheek, healing to a scab and yellow by the morning after
- if(o.hurt){if(o.after&&!o.branded){r(21.6,29.8,1.4,1.4,'#7a2a30');K.d(29,22.5,3,2.2,'#8a8a5a',.4);K.d(28.6,22,2.2,1.6,'#6a4a6a',.5)}
-  else{e(23.2,29.4,2.2,1,'#d87a80');r(22.6,29.2,1.4,.8,'#b5161f');r(24.6,30.6,.8,2.6,'#b5161f');p(24.6,33.4,'#8a0f16');K.d(29,22,3.4,2.6,'#6a4a7a',.6)}}
+ if(o.hurt){if(o.after&&!o.branded){r(21.6,29.8,1.4,1.4,'#7a2a30');e(29,24.4,3.2,1.4,'#a8a070');e(29,24.6,2.2,.9,'#8a6a7a')}
+  else{e(23.2,29.4,2.2,1,'#d87a80');r(22.6,29.2,1.4,.8,'#b5161f');r(24.6,30.6,.8,2.6,'#b5161f');p(24.6,33.4,'#8a0f16');e(29,24.2,3.6,1.7,'#8a5a80');r(26,25.3,6,.8,'#5a3456')}}
  // tusks
  if(o.tusk){const L=1+o.tusk*.8;r(13,29-L*.3,2,L,'#f4efe4');r(25,29-L*.3,2,L,'#f4efe4');r(13,29-L*.3,1,1,'#fff')}
  if(o.whisk)for(const [y,dx] of [[24,0],[26,1]]){r(3+dx,y,7,.6,'#e8e0d0');r(30-dx,y,7,.6,'#e8e0d0')}
