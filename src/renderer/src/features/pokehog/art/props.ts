@@ -6,7 +6,7 @@
 import { bike, trike, withGrid, type SpriteDir } from './cast'
 import { S } from './grid'
 
-export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'lantern', 'bunting', 'startline', 'sheet', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider'])
+export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'lantern', 'bunting', 'startline', 'sheet', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bracken.lying'])
 
 const NIGHT = '#111d36'
 
@@ -100,10 +100,13 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       r(8, 15, 2, 1, '#d8b84a'); r(14, 17, 2, 1, '#d8b84a')
       break
     case 'chair':
-      // Tusker's chair, carried out to the yard
-      r(5, 10, 3, 18, '#5a3a20'); r(16, 10, 3, 18, '#5a3a20')
-      r(5, 10, 14, 3, '#7a5434'); r(5, 14, 14, 2, '#7a5434')
-      r(4, 19, 16, 4, '#9a6a40'); r(4, 19, 16, 1, '#b88a5a'); r(6, 23, 2, 5, '#5a3a20'); r(16, 23, 2, 5, '#5a3a20')
+      // Tusker's kitchen chair, carried out to the yard: a slatted back no wider than he is (its top rail over his
+      // shoulders), and under him a seat wider than he sits, on four legs, the back two darker
+      r(6, 7, 2, 14, '#5a3a20'); r(16, 7, 2, 14, '#5a3a20')
+      r(5, 7, 14, 2, '#8a5e38'); r(5, 7, 14, 1, '#a87a4a'); r(8, 11, 8, 1, '#7a5434'); r(8, 14, 8, 1, '#7a5434')
+      r(8, 22, 1, 5, '#3e2814'); r(15, 22, 1, 5, '#3e2814')
+      r(2, 19, 20, 3, '#9a6a40'); r(2, 19, 20, 1, '#c09060'); r(2, 21, 20, 1, '#7a5434')
+      r(3, 22, 2, 6, '#5a3a20'); r(19, 22, 2, 6, '#5a3a20'); r(3, 25, 18, 1, '#5a3a20')
       break
     case 'lantern':
       r(11, 4, 2, 3, '#3a3a46'); r(8, 7, 8, 2, '#3a3a46')
@@ -148,6 +151,20 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       r(3, 15, 18, 7, '#d8b84a'); r(3, 15, 18, 2, '#f2dc80'); r(3, 18, 18, 1, '#a88a3a')
       r(18, 11, 2, 5, '#5a3a20'); r(16, 11, 6, 1, '#5a3a20')
       break
+    case 'bracken.lying': {
+      // Bracken lying down, side on, facing left: long and low, her chin on her white front paws, one ear folded, the
+      // white collar and tail tip, eyes open
+      const B = '#2a2a32', D = '#1a1a22', Wh = '#efe9dc'
+      r(20, 24.4, 3.4, 1.6, B); r(22.4, 24, 1.6, 1.6, Wh)
+      o(14, 24.6, 7.4, 3.2, B); r(8, 26, 13, 1.8, D); o(14.5, 26.8, 4, 0.9, Wh)
+      r(16, 27, 3, 1, D)
+      r(1.5, 26.6, 7, 1.6, Wh); r(4.6, 26.6, 0.6, 1.6, '#c8c0b0')
+      o(6.4, 23.8, 3.6, 2.8, B); o(3, 25.3, 2.2, 1.4, Wh); r(1, 24.8, 1, 1, NIGHT)
+      r(8.4, 21.8, 1.4, 4.4, Wh)
+      o(7.6, 21.4, 1.6, 1.1, D, 0.5)
+      r(4.8, 23.2, 1, 1, '#3a2a1a'); r(4.8, 23.2, 0.5, 0.5, '#ffffff')
+      break
+    }
     case 'post':
       // the post holding up the middle of the barn: a squared trunk, dark with handling at shoulder height
       r(9, 0, 6, 28, '#6a4a2e'); r(9, 0, 2, 28, '#8a6440'); r(13, 0, 2, 28, '#4a321e')
@@ -186,30 +203,49 @@ function onTile(id: string, dir: SpriteDir, u: number): HTMLCanvasElement {
     : trike({ bits: id === 'trike.bits' }))
   const [c, g] = canvas(36, 30, u)
   if (dir === 1) { g.translate(c.width, 0); g.scale(-1, 1) }
-  g.drawImage(art, 0, Math.round(6 * u))
-  if (id === 'trike.bits') {
-    // the front wheel off, leaning on the frame, and a spanner in the grass
-    g.setTransform(1, 0, 0, 1, 0, 0)
-    const ring = (cx: number, cy: number, rx: number, ry: number, col: string) => {
-      for (let k = 0; k < 160; k++) {
-        const t = (k / 160) * Math.PI * 2
-        g.fillStyle = col
-        g.fillRect(Math.round((cx + Math.cos(t) * rx) * u), Math.round((cy + Math.sin(t) * ry) * u), Math.max(1, Math.round(u * 0.7)), Math.max(1, Math.round(u * 0.7)))
-      }
-    }
-    const lean = dir === 1 ? 6 : 30
-    ring(lean, 22, 3.4, 6.4, NIGHT)
-    ring(lean, 22, 3, 6, '#24242e')
-    ring(lean, 22, 2.2, 5.2, '#9aa0ac')
-    g.fillStyle = '#c8a040'
-    g.fillRect(Math.round((lean - 0.6) * u), Math.round(21.4 * u), Math.max(1, Math.round(1.2 * u)), Math.max(1, Math.round(1.2 * u)))
-    const sx = dir === 1 ? 24 : 9
+  if (id !== 'trike.bits') { g.drawImage(art, 0, Math.round(6 * u)); return c }
+  // in bits: a sack spread on the grass, the frame laid on it with no front wheel and its fork down on the sack, the
+  // wheel flat on the grass in front of it, and a spanner on the sack
+  const px = (v: number) => Math.round(v * u)
+  const sack = () => {
     g.fillStyle = NIGHT
-    g.fillRect(Math.round((sx - 0.5) * u), Math.round(27.5 * u), Math.round(7 * u), Math.round(2 * u))
-    g.fillStyle = '#8a909c'
-    g.fillRect(Math.round(sx * u), Math.round(28 * u), Math.round(6 * u), Math.max(1, Math.round(u)))
-    g.fillRect(Math.round((sx + 5) * u), Math.round(27.6 * u), Math.max(1, Math.round(1.4 * u)), Math.round(1.6 * u))
+    for (let y = px(24.4); y < px(30); y++) g.fillRect(px(3.4), y, px(27.2), 1)
+    g.fillStyle = '#b89a6a'
+    for (let y = px(25); y < px(29.6); y++) g.fillRect(px(4), y, px(26), 1)
+    g.fillStyle = '#d0b48a'
+    g.fillRect(px(4), px(25), px(26), Math.max(1, px(0.8)))
+    g.fillStyle = '#9a7c50'
+    for (let x = 6; x < 29; x += 3) g.fillRect(px(x), px(27), Math.max(1, px(1.2)), Math.max(1, px(0.5)))
+    g.fillRect(px(4), px(29), px(26), Math.max(1, px(0.6)))
   }
+  sack()
+  // the frame tipped forward onto the sack: turned about the back wheels' axle, so the fork comes down
+  g.save()
+  const ax = 9 * u, ay = (18.6 + 6) * u
+  g.translate(ax, ay)
+  g.rotate(0.2)
+  g.translate(-ax, -ay)
+  g.drawImage(art, 0, Math.round(5 * u))
+  g.restore()
+  // the front wheel off, lying flat on the grass in front
+  const hoop = (cx: number, cy: number, rx: number, ry: number, col: string, w: number) => {
+    g.fillStyle = col
+    for (let k = 0; k < 220; k++) {
+      const t = (k / 220) * Math.PI * 2
+      g.fillRect(Math.round((cx + Math.cos(t) * rx) * u), Math.round((cy + Math.sin(t) * ry) * u), Math.max(1, Math.round(u * w)), Math.max(1, Math.round(u * w)))
+    }
+  }
+  hoop(29.5, 28, 5.6, 1.5, NIGHT, 1.2)
+  hoop(29.5, 28, 5, 1.1, '#24242e', 0.8)
+  hoop(29.5, 28, 3.8, 0.7, '#9aa0ac', 0.6)
+  g.fillStyle = '#c8a040'
+  g.fillRect(px(29), px(27.6), Math.max(1, px(1.2)), Math.max(1, px(0.8)))
+  // the spanner, on the sack
+  g.fillStyle = NIGHT
+  g.fillRect(px(11.5), px(26.5), px(7), px(2))
+  g.fillStyle = '#8a909c'
+  g.fillRect(px(12), px(27), px(6), Math.max(1, px(1)))
+  g.fillRect(px(17), px(26.6), Math.max(1, px(1.4)), px(1.6))
   return c
 }
 

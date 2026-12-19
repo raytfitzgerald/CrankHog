@@ -4,10 +4,10 @@
 // this owns everything that happens in the world.
 
 import {
-  actOneSummary, advance, fadedAfter, opensScene, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, holds, isWalking, MAPS, next, npcsShown, objective, pick,
+  actOneSummary, advance, apart, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, holds, isWalking, MAPS, next, npcsShown, objective, pick,
   position, RIDES, riddenSeconds, rideShare, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
-  type SaveGame, type StoryRide, type Walker,
+  type SaveGame, type Spot, type StoryRide, type Walker,
 } from '@core/campaign'
 import { animal, animalPortrait, ANIMALS, bike as drawBike, C, portrait, sprite, trike as drawTrike, withGrid, type CastDef, type SpriteDir } from './art/cast'
 import { grid, H, S, UI, W } from './art/grid'
@@ -79,6 +79,20 @@ interface RideState {
 const CHOICE_GUARD = 0.4
 /** The road out reaches the bridge, with Coyle on it, this many seconds from home (its line from Loin is at 0.04 of the hour). */
 const BRIDGE_AT = 144
+/** Props wider than their tile, which crowd the tiles either side of them too. */
+const WIDE = new Set(['trike', 'trike.bits', 'bike.rider'])
+/** Loin sat in the grass at Tusker's chair at midsummer: pixels over and down, and how much of his legs the grass hides. */
+const SAT_DX = 0
+const SAT_DY = 14
+const SAT_CROP = 10
+/** The road out's bridge: the deck's length, the bank at its near end, how high the bank stands, and where Coyle is. */
+const BRIDGE_LEN = 170
+const BRIDGE_BANK = 40
+const ROAD_TOP = 192
+const BRIDGE_BANK_TOP = 178
+const BRIDGE_COYLE_DX = -20
+/** Where Coyle stands on the screen as the line comes (at BRIDGE_AT): above Loin's middle, so he says it as he passes. */
+const BRIDGE_COYLE_X = 207
 /** A press of a direction shorter than this turns Loin on the spot, without a step. */
 const TAP = 0.14
 /** Seconds of 3, 2, 1 before a short ride or ask starts. */
@@ -187,6 +201,8 @@ export class Game {
     this.camOn = null
     this.cameFrom = null
     this.countdown = 0
+    this.more = []
+    this.snapDark = false
   }
 
   /** The title screen, over a save if there is one. */
@@ -234,6 +250,8 @@ export class Game {
         return npc ? [{ npc, w: standing(c.x, c.y, c.dir), idleFor: 4 }] : []
       })
       this.resumeId = s.resume
+      // a scene that opens on black (the race's next stretch, the morning after) comes back on black, never the map first
+      if (startsDark(SCRIPTS[s.resume]!)) { this.fade = 0; this.fadeTo = 0 }
       this.runScript(s.resume)
     }
   }
@@ -248,12 +266,18 @@ export class Game {
     if (!taken(x, y)) return
     const free = (fx: number, fy: number) => !!tileAt(this.map, fx, fy)?.walk && !taken(fx, fy) &&
       !this.map.warps.some((w) => w.x === fx && w.y === fy) && !(this.map.triggers ?? []).some((t) => t.x === fx && t.y === fy)
+    // the nearest tile with nobody and nothing round it at all, else the nearest open one with the fewest round it
+    const around = (fx: number, fy: number) => { let n = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if ((i || j) && taken(fx + i, fy + j)) n++; return n }
+    let best: { x: number; y: number; score: number } | null = null
     for (let r = 1; r <= 4; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
       if (Math.abs(dx) + Math.abs(dy) !== r || !free(x + dx, y + dy)) continue
-      this.player = standing(x + dx, y + dy, dir)
-      this.placePal()
-      return
+      const n = around(x + dx, y + dy)
+      const score = (n ? 100 : 0) + r * 10 + n
+      if (!best || score < best.score) best = { x: x + dx, y: y + dy, score }
     }
+    if (!best) return
+    this.player = standing(best.x, best.y, dir)
+    this.placePal()
   }
 
   save(): SaveGame {
@@ -363,7 +387,9 @@ export class Game {
       if (b.kind === 'warp') { this.enter(b.to, false); continue }
       if (b.kind === 'run') {
         const sc = SCRIPTS[b.script]
-        if (sc && !this.sceneStart && !this.resumeId && opensScene(sc)) this.keepSceneStart(b.script)
+        // a scene of its own is saved as it starts; a checkpoint (the morning after the night) even inside another
+        if (sc && isCheckpoint(sc)) { this.resumeId = null; this.keepSceneStart(b.script) }
+        else if (sc && !this.sceneStart && !this.resumeId && opensScene(sc)) this.keepSceneStart(b.script)
         if (sc) this.run = call(this.run, sc)
         continue
       }
@@ -391,15 +417,25 @@ export class Game {
         return
       }
       // a line said just before a choice stays up behind it
-      if (b.kind === 'say' || b.kind === 'narrate') this.asked = b
-      else if (b.kind !== 'choice') this.asked = null
-      this.beat = b
+      // a line too long for the box at full size goes in two (or more) boxes, split at a sentence
+      let shown: Beat = b
+      this.more = []
+      if (b.kind === 'say' || b.kind === 'narrate') {
+        const parts = this.splitLong(b)
+        shown = parts[0] ?? b
+        this.more = parts.slice(1)
+        this.asked = parts[parts.length - 1] ?? b
+      } else if (b.kind !== 'choice') this.asked = null
+      this.beat = shown
       this.shown = 0
       this.choice = b.kind === 'choice' ? Math.min(b.start, b.options.length - 1) : 0
       this.beatAt = this.time
       this.typedAt = -1
       // a ride or a fight lifts a fade held out for the narration before it (script.ts fadedAfter)
       this.fadeTo = fadedAfter(b, this.fadeTo < 1) ? 0 : 1
+      // a ride or a fight that ends into a fade goes straight to black: the map never shows between two stretches of road
+      if (this.snapDark && b.kind === 'fade' && b.to === 'out') this.fade = 0
+      this.snapDark = false
       if (b.kind === 'chapter') { this.chapter = b.chapter; this.card = { chapter: b.chapter, title: b.title, for: 3 }; this.fade = 0; this.fadeTo = 0 }
       if (b.kind === 'ride') this.startRide(b.ride)
       if (b.kind === 'fight') this.startFight(b.fight, b.phase)
@@ -407,6 +443,45 @@ export class Game {
       this.onChange()
       return
     }
+  }
+
+  /** The rest of a long line, still to show in its own boxes. */
+  private more: Extract<Beat, { kind: 'say' | 'narrate' }>[] = []
+
+  /** On from a line: the next part of it when it was split, else the script's next beat. */
+  private nextLine(): void {
+    const part = this.more.shift()
+    if (!part) { this.step(); return }
+    this.beat = part
+    this.shown = 0
+    this.beatAt = this.time
+    this.typedAt = -1
+  }
+
+  private measureCtx: CanvasRenderingContext2D | null = null
+
+  /**
+   * A line that would need smaller type to fit the box's three lines, split at its sentences into boxes that each fit
+   * at full size (as fight lines are). A single sentence too long for a box keeps the smaller type.
+   */
+  private splitLong(b: Extract<Beat, { kind: 'say' | 'narrate' }>): Extract<Beat, { kind: 'say' | 'narrate' }>[] {
+    if (!this.measureCtx) this.measureCtx = document.createElement('canvas').getContext('2d')
+    const g = this.measureCtx
+    if (!g) return [b]
+    const italic = b.kind === 'narrate'
+    const width = italic ? W - 36 - 30 : W - 36 - 87
+    const fits = (t: string) => this.fitSize(g, t, width, italic) >= TEXT
+    if (fits(b.text)) return [b]
+    const sentences = b.text.match(/[^.?!\u2026]+[.?!\u2026]+[\u2019\u201d)]*\s*/g)
+    if (!sentences || sentences.join('') !== b.text) return [b]
+    const out: string[] = []
+    let cur = ''
+    for (const p of sentences) {
+      if (cur && !fits((cur + p).trim())) { out.push(cur.trim()); cur = '' }
+      cur += p
+    }
+    if (cur.trim()) out.push(cur.trim())
+    return out.length < 2 ? [b] : out.map((text) => ({ ...b, text }))
   }
 
   /** Loin goes back the way he came, turned round (a way out that isn't one yet). */
@@ -420,6 +495,9 @@ export class Game {
     this.cameFrom = null
     this.skipTrigger = true
   }
+
+  /** A ride or a fight just ended: a fade out straight after it is black at once (see step). */
+  private snapDark = false
 
   /** Set when Loin is sent back: the tile he lands on runs no trigger. */
   private skipTrigger = false
@@ -462,6 +540,7 @@ export class Game {
     for (const f of [...this.flags]) if (isTimesFlag(r.ride, f)) this.flags.delete(f)
     if (well === undefined) for (const f of timesFlags(r.samples, r.ride)) this.flags.add(f)
     this.ride = null
+    this.snapDark = true
     this.saveAfter(`${r.ride.id}.done`)
     this.carryOn(`${r.ride.id}.done`)
   }
@@ -511,6 +590,7 @@ export class Game {
     for (const x of out.unset) this.flags.delete(x)
     for (const x of out.set) this.flags.add(x)
     this.fight = null
+    this.snapDark = true
     this.saveAfter(out.after)
     this.carryOn(out.after)
   }
@@ -613,12 +693,14 @@ export class Game {
     if (this.beat) {
       const b = this.beat
       if (b.kind === 'fade') { if (Math.abs(this.fade - this.fadeTo) < 0.01) this.step(); return }
+      // a held moment with no box: Z can't pass it early, so a key mashed through the line before doesn't skip it
+      if (b.kind === 'wait') { if (this.time - this.beatAt >= b.seconds) this.step(); return }
       if (b.kind === 'say' || b.kind === 'narrate') {
         this.shown += dt * 45
         if (this.shown >= b.text.length && this.typedAt < 0) this.typedAt = this.time
         // the night is held: every line types out and stays a moment before it can be passed
-        if (this.closeup) { if (input.act && this.typedAt >= 0 && this.time - this.typedAt >= 0.4) this.step(); return }
-        if (input.act) { if (this.shown < b.text.length) this.shown = b.text.length; else this.step() }
+        if (this.closeup) { if (input.act && this.typedAt >= 0 && this.time - this.typedAt >= 0.4) this.nextLine(); return }
+        if (input.act) { if (this.shown < b.text.length) this.shown = b.text.length; else this.nextLine() }
         return
       }
       if (b.kind === 'choice') {
@@ -814,41 +896,61 @@ export class Game {
       } })
     }
     // two people a tile apart up and down would stand in each other (the sprites are taller than a tile): while Loin
-    // stands still next to someone, they step a little apart. Someone beside him first: he steps away from them (both
-    // sides taken, he stays and they step off). Someone above or below him then steps the other way from him, a good
-    // half tile, so a head never sits in a body (and nobody is pushed back into the one beside him).
+    // stands still next to someone, they step a little apart, sideways and only toward room (world/apart.ts). Props
+    // and graves never move; the tricycle and the riders' bikes are wider than a tile, so they crowd the tiles beside
+    // them too.
     const me = this.player
     const still = !isWalking(me)
-    const standingAt = (x: number, y: number) => this.actors.some((a) => a.w.x === x && a.w.y === y && !isWalking(a.w)) ||
-      this.decorShown().some((d) => d.block && d.x === x && d.y === y)
-    const left = still && standingAt(me.x - 1, me.y), right = still && standingAt(me.x + 1, me.y)
-    const upDown = still && (standingAt(me.x, me.y - 1) || standingAt(me.x, me.y + 1))
-    let meDx = left && !right ? 7 : right && !left ? -7 : 0
-    if (upDown && !left && !right) meDx = -12
-    const apart = (x: number, y: number, walking: boolean): number => {
-      if (!still || walking) return 0
-      if (x === me.x && Math.abs(y - me.y) === 1) return meDx > 0 ? -12 : 12
-      // side by side, a snout's width apart: never nose to nose
-      if (y === me.y && Math.abs(x - me.x) === 1) return x > me.x ? 7 : -7
-      return 0
+    const decor = this.decorShown()
+    const shifts = new Map<object, number>()
+    let meDx = 0
+    if (still) {
+      const near = (x: number, y: number) => Math.abs(x - me.x) <= 2 && Math.abs(y - me.y) <= 2
+      const owners: object[] = []
+      const spots: Spot[] = []
+      for (const a of this.actors) {
+        if (!near(a.w.x, a.w.y)) continue
+        owners.push(a)
+        spots.push({ x: a.w.x, y: a.w.y, fixed: isWalking(a.w), low: a.npc.who.startsWith('grave') })
+      }
+      for (const d of decor) {
+        if (!d.block) continue
+        const wide = WIDE.has(d.who) ? [-1, 0, 1] : [0]
+        for (const k of wide) if (near(d.x + k, d.y)) { owners.push(d); spots.push({ x: d.x + k, y: d.y, fixed: true }) }
+      }
+      const out = apart({ x: me.x, y: me.y }, spots)
+      meDx = out.me
+      out.spots.forEach((v, i) => { if (v) shifts.set(owners[i]!, v) })
     }
-    for (const d of this.decorShown()) put(d.who, standing(d.x, d.y, d.dir ?? 'down'), 0, 1, false, grid(d.dx ?? 0) + (d.block ? apart(d.x, d.y, false) : 0), grid(d.dy ?? 0))
+    for (const d of decor) put(d.who, standing(d.x, d.y, d.dir ?? 'down'), 0, 1, false, grid(d.dx ?? 0), grid(d.dy ?? 0))
     // someone in a chair sits in it: a little lower, legs out of sight behind the seat
-    const chairs = this.decorShown().filter((d) => d.who === 'chair')
-    this.actors.forEach((a, i) => put(a.npc.who, a.w, i * 3.7, 1, true, apart(a.w.x, a.w.y, isWalking(a.w)), 0, chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w) ? 5 : 0))
+    const chairs = decor.filter((d) => d.who === 'chair')
+    this.actors.forEach((a, i) => put(a.npc.who, a.w, i * 3.7, 1, true, shifts.get(a) ?? 0, 0, chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w) ? 5 : 0))
     for (const l of this.leaving) put(l.who, l.w, 0, Math.max(0, l.for / 0.5))
-    // Pip hops at Loin's heel; on his own tile she sits on his shoulder, out of sight. Above him she hops to one side,
-    // so she's never a hat
+    // Pip hops at Loin's heel; on his own tile she sits on his shoulder, out of sight, and so she does when the tile
+    // she'd stand on is over someone's head. Above him she hops to one side, so she's never a hat
     const pal = this.pal
-    if (pal && !(pal.w.x === me.x && pal.w.y === me.y)) {
+    const overHead = (x: number, y: number) => this.actors.some((a) => a.w.x === x && a.w.y === y + 1 && !a.npc.who.startsWith('grave')) ||
+      decor.some((d) => d.block && d.x === x && d.y === y + 1)
+    if (pal && !(pal.w.x === me.x && pal.w.y === me.y) && !(!isWalking(pal.w) && overHead(pal.w.x, pal.w.y))) {
       const above = position(pal.w).y < position(me).y - 0.1
-      // never on anyone's head: over Loin she hops well to one side, clear of his ears; over someone else, off them
-      const onHead = !isWalking(pal.w) && this.actors.some((a) => a.w.x === pal.w.x && a.w.y === pal.w.y + 1)
-      put(pal.c.who, pal.w, 2.1, 1, true, above ? 24 : onHead ? 16 : 0, grid(-3 + Math.sin(this.time * 5) * 1.5))
+      put(pal.c.who, pal.w, 2.1, 1, true, above ? 24 : 0, grid(-3 + Math.sin(this.time * 5) * 1.5))
     }
     // midsummer: sat in the grass with his back against Tusker's chair, in front of it, until the night takes him
     const sat = this.flags.has('c4.sat') && !this.flags.has('c4.dawn') && this.map.id === 'lowfield.yard' && me.x === 12 && me.y === 8 && still
-    if (sat) put(this.lookOf('loin'), this.player, 0, 1, true, -14, 6, 8)
+    if (sat) {
+      // sat lower than the chair and a little to its side, so Tusker's face is clear over him, with his hand on Loin's head
+      put(this.lookOf('loin'), this.player, 0, 1, true, SAT_DX, SAT_DY, SAT_CROP)
+      const t = this.actors.find((a) => a.npc.id === 'tusker.mid' && !isWalking(a.w))
+      if (t) {
+        const ts = this.spriteFor(t.npc.who, t.w.dir, 0), ls = this.spriteFor(this.lookOf('loin'), me.dir, 0)
+        const tx = Math.round(offX + sx + t.w.x * TP + TP / 2 - ts.width / 2), ty = Math.round(offY + t.w.y * TP + TP - ts.height + 1) + 5
+        const lx = Math.round(offX + sx + me.x * TP + TP / 2 - ls.width / 2) + SAT_DX, ly = Math.round(offY + me.y * TP + TP - ls.height + 1) + SAT_DY + SAT_CROP
+        const def = (C[t.npc.who] ?? C.tusker) as CastDef
+        const shoulder = { x: tx + ts.width - 12, y: ty + 25 }, hand = { x: lx + Math.round(ls.width / 2) - 3, y: ly + 3 }
+        people.push({ y: me.y + 1, draw: () => this.drawHand(pg, shoulder, hand, typeof def.shirt === 'string' ? def.shirt : '#4a6a3a', typeof def.hide === 'string' ? def.hide : '#c9a080') })
+      }
+    }
     else put(this.lookOf('loin'), this.player, 0, 1, true, meDx)
     if (!tint) {
       people.sort((a, b) => a.y - b.y).forEach((p2) => p2.draw())
@@ -962,16 +1064,21 @@ export class Game {
     // somewhere to arrive: the bridge at Bramblecross comes into view over the last stretch of the haul
     if (ride.arrive === 'bridge') {
       const near = Math.max(0, (r.done / total - 0.82) / 0.18)
-      if (near > 0) this.drawBridge(g, Math.round(W + 30 - near * 225), 177)
+      if (near > 0) this.drawBridge(g, Math.round(W + 70 - near * 225))
     }
-    // the road out goes over the same bridge two minutes from home, with Coyle on it watching
-    const pastBridge = ride.open ? (r.done - BRIDGE_AT) / 90 : -1
-    if (pastBridge > -1 && pastBridge < 1) {
-      const bxr = Math.round(W / 2 - 60 - pastBridge * 330)
-      this.drawBridge(g, bxr, 177)
-      // at the far end, on the road's far edge, so his feet are on the ground and Loin rides past in front of him
-      const cs = this.spriteFor('coyle', 'left', 0)
-      g.drawImage(cs, bxr + 168, 196 - cs.height)
+    // the road out goes over the same bridge two minutes from home, with the road: Coyle on the bank at its near end,
+    // up above the road, so Loin rides past under him (never through him) as he says goodbye, and on over the river
+    if (ride.open) {
+      const bx = Math.round(BRIDGE_COYLE_X - BRIDGE_COYLE_DX - (r.done - BRIDGE_AT) * 3 * S)
+      if (bx - BRIDGE_BANK < W && bx + BRIDGE_LEN + 8 > 0) {
+        this.drawBridge(g, bx)
+        const passed = r.done > BRIDGE_AT
+        const cs = this.spriteFor('coyle', passed ? 'right' : 'left', 0)
+        const cx = bx + BRIDGE_COYLE_DX - Math.round(cs.width / 2), cy = BRIDGE_BANK_TOP + 1 - cs.height
+        g.drawImage(cs, cx, cy)
+        // a hand up as Loin comes by, two frames, while he's near
+        if (Math.abs(r.done - BRIDGE_AT) < 24) this.drawWave(g, cx, cy, cs.width, passed, Math.floor(this.time * 3) % 2)
+      }
     }
     // Loin on his bike, the ghost where the ride puts them, all pedalling
     const crank = this.time * 7
@@ -1000,14 +1107,18 @@ export class Game {
     }
     this.drawRider(g, 'loin', 180, 150 + lift(207), crank)
     // Tusker in his chair at the end of the rows, counting: on the grass this side of the road, so nearer than Loin and
-    // drawn after him, his head clear of the road
+    // drawn after him, his cap under Loin's wheels; seen from behind, so the chair's back is over his, and the chair's
+    // legs stand in the long grass along the verge (over them), never under the bar
     if (ride.scene === 'beans') {
       const tx = -Math.round((scroll * S * 0.8) % 480) + 420
-      for (const cx of [tx, tx + 480]) if (cx > -40 && cx < W) { g.drawImage(this.spriteFor('chair', 'up', 0), cx, 211); g.drawImage(this.spriteFor('tusker', 'up', 0), cx + 1, 203) }
+      // both cut off at the grass's foot, so nothing of them shows under the bar
+      const upTo = (c: HTMLCanvasElement, x: number, y: number) => g.drawImage(c, 0, 0, c.width, 250 - y, x, y, c.width, 250 - y)
+      for (const cx of [tx, tx + 480]) if (cx > -40 && cx < W) { upTo(this.spriteFor('tusker', 'up', 0), cx + 1, 216); upTo(this.spriteFor('chair', 'up', 0), cx, 222) }
+      this.drawVerge(g, scroll)
     }
     // Pip flies alongside, a little ahead, as if she knows the way, low enough to stay off the numbers
     // on the road out she sits on the handlebars as far as the bridge, then flies
-    if (ride.pip && ride.open && r.done < BRIDGE_AT) {
+    if (ride.pip && ride.open && r.done < BRIDGE_AT + 8) {
       const s = this.spriteFor('pip', 'right', 0)
       g.drawImage(s, 183 + 44 - Math.round(s.width / 2), 180 + lift(207) + 6 - s.height)
     } else if (ride.pip) {
@@ -1065,6 +1176,18 @@ export class Game {
     }
   }
 
+  /** Long grass along the near verge, at the foot of the picture over the bar's line, moving with the road. */
+  private drawVerge(g: CanvasRenderingContext2D, scroll: number): void {
+    const off = Math.round((scroll * S) % 6)
+    g.fillStyle = '#4a7a30'
+    g.fillRect(0, 249, W, 6)
+    for (let x = -off; x < W; x += 3) {
+      const h = 4 + ((x + off) * 7) % 5
+      g.fillStyle = (x + off) % 2 ? '#5b8a3c' : '#3e6a2a'
+      g.fillRect(x, 249 - h, 1, h)
+    }
+  }
+
   /** The road behind, in a mirror: the farm, smaller every minute until it's gone (twenty minutes out). */
   private drawMirror(g: CanvasRenderingContext2D, minutes: number): void {
     const x = 378, y = 15, w = 84, h = 45
@@ -1087,22 +1210,95 @@ export class Game {
     g.fillRect(x + 6, y + 3, 15, 2)
   }
 
-  /** The bridge at Bramblecross, side on: stone piers and the planks over them. */
-  private drawBridge(g: CanvasRenderingContext2D, x: number, y: number): void {
+  /**
+   * The bridge at Bramblecross, side on, with the road over it: the deck's planks across the road where Loin rides, the
+   * far rail behind him, the river going away behind the road and on under the deck in front of it, the piers standing
+   * in it, and a grassy bank up at the near end (where Coyle stands on the road out). `x` is the deck's near end.
+   */
+  private drawBridge(g: CanvasRenderingContext2D, x: number): void {
+    const L = BRIDGE_LEN, top = ROAD_TOP, near = ROAD_TOP + 30, low = near + 30
+    // the river behind the road, narrowing as it goes off toward the hills
+    for (let y = top - 13; y < top; y++) {
+      const inset = Math.round(((top - y) / 13) * 22)
+      g.fillStyle = (y + x) % 5 ? '#4a7a9a' : '#3a6a8a'
+      g.fillRect(x + 14 + inset, y, L - 28 - inset * 2, 1)
+    }
+    // and in front, under the deck, down to the grass at the foot of the picture
     g.fillStyle = '#4a7a9a'
-    g.fillRect(x - 15, y + 15, 180, 15)
+    g.fillRect(x + 6, near, L - 12, low - near)
     g.fillStyle = '#3a6a8a'
-    for (let i = 0; i < 180; i += 12) g.fillRect(x - 15 + i + ((y + i) % 5), y + 21, 6, 1)
-    g.fillStyle = '#8a8a92'
-    for (let i = 0; i < 3; i++) g.fillRect(x + i * 60, y - 3, 15, 33)
-    g.fillStyle = '#a4a4ac'
-    for (let i = 0; i < 3; i++) g.fillRect(x + i * 60, y - 3, 3, 33)
+    for (let i = 0; i < L - 24; i += 13) g.fillRect(x + 12 + i + ((i * 7) % 5), near + 10 + ((i / 13) % 3) * 6, 7, 1)
+    // the stone ends and two piers, standing in the water
+    for (const [px, pw] of [[x - 4, 12], [x + Math.round(L / 3) - 6, 12], [x + Math.round((2 * L) / 3) - 6, 12], [x + L - 8, 12]] as const) {
+      g.fillStyle = '#8a8a92'; g.fillRect(px, near, pw, low - near)
+      g.fillStyle = '#a4a4ac'; g.fillRect(px, near, 3, low - near)
+      g.fillStyle = '#6a6a72'; g.fillRect(px + pw - 2, near, 2, low - near)
+    }
+    // the deck: planks across the road, and the beam along its near edge
     g.fillStyle = '#9a7048'
-    g.fillRect(x - 9, y - 9, 168, 8)
+    g.fillRect(x, top, L, near - top)
+    g.fillStyle = '#86603c'
+    for (let i = 3; i < L; i += 7) g.fillRect(x + i, top, 1, near - top)
+    g.fillStyle = '#b08458'
+    g.fillRect(x, top, L, 1)
     g.fillStyle = '#5a3a20'
-    g.fillRect(x - 9, y - 2, 168, 2)
-    for (let i = 0; i < 168; i += 12) g.fillRect(x - 9 + i, y - 18, 3, 9)
-    g.fillRect(x - 9, y - 18, 168, 3)
+    g.fillRect(x - 2, near, L + 4, 3)
+    // the far rail, behind the road: posts and two rails
+    g.fillStyle = '#5a3a20'
+    for (let i = 0; i <= L - 3; i += 14) g.fillRect(x + i, top - 15, 3, 15)
+    g.fillRect(x + L - 3, top - 15, 3, 15)
+    g.fillRect(x, top - 16, L, 3)
+    g.fillRect(x, top - 9, L, 2)
+    // the bank at the near end, up above the road behind the rail's end post
+    // (lighter than the hills behind, edged in the dark green, with tufts, so it reads as ground he stands on)
+    const bank = x - BRIDGE_BANK
+    for (let i = 0; i < BRIDGE_BANK + 4; i++) {
+      const t = i / (BRIDGE_BANK + 4)
+      const h = Math.round(Math.min(1, Math.sin(t * Math.PI) * 1.6) * (top - BRIDGE_BANK_TOP))
+      g.fillStyle = '#8cbc64'
+      g.fillRect(bank + i, top - h, 1, h)
+      g.fillStyle = '#a8d07a'
+      g.fillRect(bank + i, top - h + 1, 1, 1)
+      g.fillStyle = '#2e5a24'
+      g.fillRect(bank + i, top - h - 1, 1, 1)
+      if (i % 9 === 4 && h > 4) g.fillRect(bank + i, top - h - 3, 1, 2)
+    }
+    oval(g, bank + BRIDGE_BANK + BRIDGE_COYLE_DX, BRIDGE_BANK_TOP, 9, 2.4, 'rgba(10,20,10,.3)')
+    g.fillStyle = '#8a8a92'
+    g.fillRect(x - 5, top - 19, 7, 19)
+    g.fillStyle = '#a4a4ac'
+    g.fillRect(x - 5, top - 19, 2, 19)
+  }
+
+  /** An arm in Night outline from a shoulder to a hand laid flat (Tusker's on Loin's head at midsummer). */
+  private drawHand(g: CanvasRenderingContext2D, from: { x: number; y: number }, to: { x: number; y: number }, sleeve: string, skin: string): void {
+    const seg = (w: number, col: string) => {
+      g.fillStyle = col
+      const n = Math.ceil(Math.hypot(to.x - from.x, to.y - from.y) * 2)
+      for (let i = 0; i <= n; i++) g.fillRect(Math.round(from.x + ((to.x - from.x) * i) / n) - (w >> 1), Math.round(from.y + ((to.y - from.y) * i) / n) - (w >> 1), w, w)
+    }
+    seg(6, '#111d36')
+    seg(4, sleeve)
+    g.fillStyle = '#111d36'
+    g.fillRect(to.x - 5, to.y - 3, 10, 6)
+    g.fillStyle = skin
+    g.fillRect(to.x - 4, to.y - 2, 8, 4)
+  }
+
+  /** Coyle's hand up, waving: a sleeve and a hand by his head on the side Loin is, rocked between two frames. */
+  private drawWave(g: CanvasRenderingContext2D, x: number, y: number, w: number, toRight: boolean, frame: number): void {
+    const sx = toRight ? x + w - 9 : x + 9, dir = toRight ? 1 : -1
+    const hx = sx + dir * (frame ? 7 : 4), hy = y + (frame ? 5 : 3)
+    const seg = (ax: number, ay: number, bx: number, by: number, wd: number, col: string) => {
+      g.fillStyle = col
+      const n = Math.ceil(Math.hypot(bx - ax, by - ay) * 2)
+      for (let i = 0; i <= n; i++) g.fillRect(Math.round(ax + ((bx - ax) * i) / n) - (wd >> 1), Math.round(ay + ((by - ay) * i) / n) - (wd >> 1), wd, wd)
+    }
+    const shoulder = { x: sx, y: y + 22 }
+    seg(shoulder.x, shoulder.y, hx, hy + 3, 5, '#111d36')
+    seg(shoulder.x, shoulder.y, hx, hy + 3, 3, '#8a6a4a')
+    g.fillStyle = '#111d36'; g.fillRect(hx - 3, hy - 2, 6, 6)
+    g.fillStyle = '#cdb8a6'; g.fillRect(hx - 2, hy - 1, 4, 4)
   }
 
   private bikeArt = new Map<string, HTMLCanvasElement>()
@@ -1204,8 +1400,9 @@ export class Game {
     g.drawImage(worldCanvas, 0, 0, W * UI, H * UI)
     // from here on, everything is placed on the game's grid; words and portraits get the screen's own pixels
     g.setTransform(UI, 0, 0, UI, 0, 0)
-    if (this.fade < 1) { g.fillStyle = `rgba(5,7,12,${1 - this.fade})`; g.fillRect(0, 0, W, H) }
+    // the closeup goes under the fade, so the night's last face fades out with it
     if (this.closeup && !this.ride && !this.fight) this.drawCloseup(g)
+    if (this.fade < 1) { g.fillStyle = `rgba(5,7,12,${1 - this.fade})`; g.fillRect(0, 0, W, H) }
     if (this.ride) this.drawRideUi(g)
     else if (this.fight) this.fight.drawUi(g)
     else if (this.beat) this.drawBeat(g)
