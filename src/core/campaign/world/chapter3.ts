@@ -69,8 +69,10 @@ export const GREEN: GameMap = {
     // the green with it at his chest; Hester below Loin
     { id: 'barnaby.prize', who: 'barnaby', x: 16, y: 10, dir: 'down', when: ['c3.prize'], talk: [{ script: 'c3.barnaby.supper' }] },
     { id: 'hester.prize', who: 'hester', x: 14, y: 10, dir: 'up', when: ['c3.prize'], talk: [{ script: 'c3.hester.supper' }] },
-    // Bracken goes where Barnaby goes: lying at his side, between him and Mags
-    { id: 'bracken.prize', who: 'bracken.lying', x: 17, y: 10, dir: 'left', when: ['c3.prize'], talk: [{ when: ['c3-fair.p1.lost'], script: 'c3.bracken.supper.lost' }, { script: 'c3.bracken.supper' }] },
+    // Bracken goes where Barnaby goes: lying on the grass in front of him, past the gap between the stalls (she's longer
+    // than a tile, so in the gap her ends would lie on the stalls), facing Mags, clear of the cheese he holds and of
+    // Mags's rosette, so her face shows
+    { id: 'bracken.prize', who: 'bracken.lying', x: 16, y: 12, dir: 'right', when: ['c3.prize'], talk: [{ when: ['c3-fair.p1.lost'], script: 'c3.bracken.supper.lost' }, { script: 'c3.bracken.supper' }] },
     { id: 'nettle', who: 'nettle', x: 20, y: 13, dir: 'left', wander: 2, when: ['!c4.lights'], talk: [{ when: ['c3-fair.done'], script: 'c3.nettle.supper' }, { when: ['c3.letter'], script: 'c3.nettle.fair' }, { script: 'c3.nettle' }] },
   ],
   // fair day: the start line, the bunting, the hay bikes, and the cheese at Mags's stall until it's won, then on the
