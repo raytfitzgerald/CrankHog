@@ -89,6 +89,8 @@ export interface Decor {
   readonly dy?: number
   /** Stands in the way, like a person (a chair, a lantern). */
   readonly block?: boolean
+  /** Held in someone's arms: drawn over the people on its row, however high it's lifted (the cheese at the prize-giving). */
+  readonly held?: boolean
 }
 
 export interface GameMap {
@@ -150,5 +152,9 @@ export type Step =
   | { readonly checkpoint: true }
   /** A moment with no box up, so the whole picture can be seen (the riders in the yard), in seconds. */
   | { readonly wait: number }
+  /** Someone on the map walks a few tiles, one step at a time, with no box up, by npc id (Barnaby to the door). */
+  | { readonly walk: string; readonly path: readonly Dir[] }
+  /** Someone on the map looks different from here to the scene's end, by npc id and cast id (the collector's hat off). */
+  | { readonly look: string; readonly as: string }
 
 export type Script = readonly Step[]
