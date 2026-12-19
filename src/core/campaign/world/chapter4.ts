@@ -211,6 +211,7 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
   'c4.hester.2': [{ narrate: 'Hester turns over on Barnaby\u2019s arm and says, clearly, \u201cSLOW ONE\u201d, and goes on sleeping.' }, { unset: 'c4.h.1' }],
   'c4.bike.ny.1': [{ narrate: 'The ninth day. Coyle\u2019s bread is on the step. You eat some of it, which is new.' }, { set: 'c4.ny.2' }],
   'c4.bike.ny.2': [{ narrate: 'The tenth day. Pip sits on the handlebars and won\u2019t get off. She\u2019s ready. You\u2019re not. You\u2019re not going to be.' }],
+  'c4.bike.ny.3': [{ narrate: 'Not yet. Another day. Nobody counts them now. Pip has stopped getting off the handlebars; she sleeps there.' }],
   'c4.bike.night': [{ narrate: 'Your bike, leaning against the barn. The crate\u2019s on the back, strapped down, with the mouse asleep in it on top of something flat.' }],
   'c4.tusker': [
     { say: 'tusker', text: 'Shortest night of the year. Bad luck to sleep through it. Ask anyone.', mood: 1 },
@@ -247,8 +248,9 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
   'c4.bike': [
     { if: ['c4.ny.1'], then: [{ narrate: 'You wheel the bike away from the barn wall again. Crate and all.' }], else: [{ narrate: 'On the eighth day you wheel the bike away from the barn wall. Crate and all.' }] },
     { choice: ['Ride the road out (as long as you want)', 'Not yet'], then: [
-      [{ narrate: 'Down the lane, past the bend. Over the bridge, past the waystone, and up the valley road toward the Family. Pip goes with you.' }, { ride: 'c4.road' }],
-      [{ narrate: 'Not yet. Tomorrow. It\u2019s been tomorrow for a week.' }, { if: ['c4.ny.2'], then: [{ run: 'c4.bike.ny.2' }], else: [{ if: ['c4.ny.1'], then: [{ run: 'c4.bike.ny.1' }] }] }, { set: 'c4.ny.1' }],
+      [{ narrate: 'Down the lane, past the bend. Over the bridge, past the waystone, and up the valley road toward the Family. Pip rides on the handlebars, as far as the bridge.' }, { ride: 'c4.road' }],
+      // the week said once, then a day at a time to the tenth, then days that stop being counted
+      [{ if: ['c4.ny.3'], then: [{ run: 'c4.bike.ny.3' }], else: [{ if: ['c4.ny.2'], then: [{ narrate: 'Not yet.' }, { run: 'c4.bike.ny.2' }, { set: 'c4.ny.3' }], else: [{ if: ['c4.ny.1'], then: [{ narrate: 'Not yet.' }, { run: 'c4.bike.ny.1' }], else: [{ narrate: 'Not yet. Tomorrow. It\u2019s been tomorrow for a week.' }, { set: 'c4.ny.1' }] }] }] }],
     ] },
   ],
   'c4.road.done': [

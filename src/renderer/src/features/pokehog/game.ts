@@ -77,6 +77,8 @@ interface RideState {
 
 /** A choice takes an answer only this long after it opens and after the Z before, so a mashed key never picks. */
 const CHOICE_GUARD = 0.4
+/** The road out reaches the bridge, with Coyle on it, this many seconds from home (its line from Loin is at 0.04 of the hour). */
+const BRIDGE_AT = 144
 /** A press of a direction shorter than this turns Loin on the spot, without a step. */
 const TAP = 0.14
 /** Seconds of 3, 2, 1 before a short ride or ask starts. */
@@ -901,6 +903,15 @@ export class Game {
       const near = Math.max(0, (r.done / total - 0.82) / 0.18)
       if (near > 0) this.drawBridge(g, Math.round(W + 30 - near * 225), 177)
     }
+    // the road out goes over the same bridge two minutes from home, with Coyle on it watching
+    const pastBridge = ride.open ? (r.done - BRIDGE_AT) / 90 : -1
+    if (pastBridge > -1 && pastBridge < 1) {
+      const bxr = Math.round(W / 2 - 60 - pastBridge * 330)
+      this.drawBridge(g, bxr, 177)
+      // at the far end, on the road's far edge, so his feet are on the ground and Loin rides past in front of him
+      const cs = this.spriteFor('coyle', 'left', 0)
+      g.drawImage(cs, bxr + 168, 196 - cs.height)
+    }
     // Loin on his bike, the ghost where the ride puts them, all pedalling
     const crank = this.time * 7
     if (ride.ghost) {
@@ -925,7 +936,11 @@ export class Game {
     }
     this.drawRider(g, 'loin', 180, 150 + lift(207), crank)
     // Pip flies alongside, a little ahead, as if she knows the way, low enough to stay off the numbers
-    if (ride.pip) {
+    // on the road out she sits on the handlebars as far as the bridge, then flies
+    if (ride.pip && ride.open && r.done < BRIDGE_AT) {
+      const s = this.spriteFor('pip', 'right', 0)
+      g.drawImage(s, 183 + 44 - Math.round(s.width / 2), 180 + lift(207) + 6 - s.height)
+    } else if (ride.pip) {
       const s = this.spriteFor('pip', 'right', Math.floor(this.time * 6) % 2 ? 1 : 3)
       g.drawImage(s, 252 + Math.round(Math.sin(this.time * 0.7) * 9), 150 + Math.round(Math.sin(this.time * 3) * 3))
     }
@@ -1071,8 +1086,8 @@ export class Game {
       g.fillStyle = '#2a2a3a'; g.fillRect(Math.round(fx) - 3, Math.round(fy) - 1, 7, 3)
     }
     leg(crank + Math.PI, '#1e1e2a')
-    // the crate is the farm's, for the farm's rides: the Fair and the road out go without it
-    const bare = who === 'loin' && !!this.ride && !/^c[12]\./.test(this.ride.ride.id)
+    // the crate is the farm's, and it carries the packet out on the road out: only the Fair's rides go without it
+    const bare = who === 'loin' && !!this.ride && /^c3\./.test(this.ride.ride.id)
     g.drawImage(this.bikeFor(bare ? 'loin.bare' : who), bx, by)
     g.drawImage(top, 0, 0, top.width, 36, Math.round(hip.x - 19.5), Math.round(hip.y - 33), top.width, 36)
     this.drawArm(g, def, who === 'coyle', bx, by, hip)

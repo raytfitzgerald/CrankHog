@@ -188,12 +188,14 @@ function item(K,it,x,y){const {r,p,e}=K;
 function shade(h){const [a,b,c]=rgb(h);return `rgb(${a*.75|0},${b*.75|0},${c*.75|0})`}
 function head(K,o,dir,hy,fr){const {r,e,d,t,p}=K;const blink=fr===5;const sE=K.s;const B=o.bulk||0;
  // ears; after the night they hang
- if(o.after){if(dir===1){t([[13,hy-5],[16,hy-6],[20,hy-1]],o.hide);t([[14,hy-4.6],[16,hy-5.2],[18.4,hy-1.6]],o.dk)}
+ if(o.after){if(dir===1){/* side on, the ear hangs over the back of the head: drawn after it, below */}
   else{t([[9.5,hy-6.4],[4.4,hy-3.4],[.6,hy+2.6],[3.4,hy+3.4]],o.hide);t([[14.5,hy-6.4],[19.6,hy-3.4],[23.4,hy+2.6],[20.6,hy+3.4]],o.hide);
    if(dir===0){t([[7.6,hy-4.6],[4.6,hy-2.6],[2.2,hy+2],[3.8,hy+2.2]],o.dk);t([[16.4,hy-4.6],[19.4,hy-2.6],[21.8,hy+2],[20.2,hy+2.2]],o.dk)}}}
  else if(dir===1){t([[13,hy-4],[17,hy-9],[17,hy-2]],o.hide);t([[14,hy-4],[16.5,hy-7.5],[16.5,hy-3]],o.dk)}
  else{t([[5,hy-2],[6,hy-9],[10,hy-5]],o.hide);t([[14,hy-5],[18,hy-9],[19,hy-2]],o.hide);if(dir===0){t([[6.5,hy-3],[7,hy-7],[9,hy-5]],o.dk);t([[15,hy-5],[17.3,hy-7],[17.6,hy-3]],o.dk)}}
  sE(12,hy,8+B*.2,6.5+B*.1,o.hide,o.sh,o.dk,.3);if(B&&dir!==2)r(12-3-B*.3,hy+4,6+B*.6,1,o.sh);e(9,hy-3,2.5,1.2,'rgba(255,255,255,.3)');
+ // side on after the night: the ear over the back of the head, tip hanging down past the jaw
+ if(o.after&&dir===1){t([[13.6,hy-6.6],[17.6,hy-5.8],[21.2,hy+2.6],[18.8,hy+3.2]],o.hide);t([[14.6,hy-5.6],[17.2,hy-5],[20,hy+1.8],[18.6,hy+2.2]],o.dk)}
  // hair and hats (behind/over)
  hairHat(K,o,dir,hy);
  if(dir===2)return;

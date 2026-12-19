@@ -280,6 +280,8 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     low: 0.5,
     high: 1.5,
     lines: [
+      // the bridge, two minutes out: Coyle on it, the last of home
+      { at: 0.04, who: 'loin', text: '...Bye, Coyle.' },
       { at: 0.1, who: 'loin', text: '...' },
       { at: 0.5, who: 'loin', text: '...' },
     ],
