@@ -234,6 +234,11 @@ export const CHAPTER2_SCRIPTS: Readonly<Record<string, Script>> = {
       [{ narrate: 'Your own beans. Right.' }],
     ] },
   ],
+  // a reload at the choice: a line to say who "him" is, then the choice
+  'c2.collector.follow.resumed': [
+    { narrate: 'The collector\u2019s going down the lane, slowly.' },
+    { run: 'c2.collector.follow' },
+  ],
   'c2.collector.again': [{ narrate: 'Whatever this is, it isn\u2019t yours.' }],
   'c2.road.done': [
     { narrate: 'He rides slowly, the way people ride when they\u2019re thinking.' },

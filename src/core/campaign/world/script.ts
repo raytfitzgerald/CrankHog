@@ -64,6 +64,15 @@ export function opensScene(script: Script): boolean {
   return script.some((s) => 'chapter' in s || 'closeup' in s || 'checkpoint' in s || ('if' in s && (opensScene(s.then) || opensScene(s.else ?? []))))
 }
 
+/**
+ * The script a reload plays for a saved scene: `<id>.resumed` where there is one (a line to say where things stand,
+ * then the scene), else the scene itself. Only a reload plays it, never the story on its way through.
+ */
+export function resumeWith(id: string, scripts: Readonly<Record<string, Script>>): string {
+  const back = `${id}.resumed`
+  return scripts[back] ? back : id
+}
+
 /** Whether a script is a checkpoint: a scene of its own that's saved as it starts even when run inside another. */
 export function isCheckpoint(script: Script): boolean {
   return script.some((s) => 'checkpoint' in s)
