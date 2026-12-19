@@ -59,10 +59,10 @@ export const GREEN: GameMap = {
     { id: 'tusker.prize', who: 'tusker', x: 13, y: 7, dir: 'down', when: ['c3.prize'], talk: [{ script: 'c3.tusker.supper' }] },
     // the supper: at the family's stall, at the end of it, by the cheese he cut
     { id: 'tusker.supper', who: 'tusker', x: 11, y: 10, dir: 'left', when: ['c3-fair.done', '!c4', '!c3.prize'], talk: [{ script: 'c3.tusker.supper' }] },
-    { id: 'bracken.fair', who: 'bracken.lying', x: 5, y: 10, dir: 'down', when: ['c3.letter', '!c4', '!c3-fair.done'], talk: [{ when: ['!c3-fair.done'], script: 'c3.bracken' }, { script: 'c3.bracken.supper' }] },
+    { id: 'bracken.fair', who: 'bracken.lying', x: 5, y: 10, dir: 'down', when: ['c3.letter', '!c4', '!c3-fair.done'], talk: [{ when: ['!c3-fair.done'], script: 'c3.bracken' }, { when: ['c3-fair.p1.lost'], script: 'c3.bracken.supper.lost' }, { script: 'c3.bracken.supper' }] },
     // the supper: the family at their own stall with the cheese, Bracken's paw on Barnaby's boot, Hester beyond her
     { id: 'barnaby.supper', who: 'barnaby', x: 8, y: 10, dir: 'down', when: ['c3-fair.done', '!c4', '!c3.prize'], talk: [{ script: 'c3.barnaby.supper' }] },
-    { id: 'bracken.supper', who: 'bracken.lying', x: 7, y: 10, dir: 'right', when: ['c3-fair.done', '!c4', '!c3.prize'], talk: [{ script: 'c3.bracken.supper' }] },
+    { id: 'bracken.supper', who: 'bracken.lying', x: 7, y: 10, dir: 'right', when: ['c3-fair.done', '!c4', '!c3.prize'], talk: [{ when: ['c3-fair.p1.lost'], script: 'c3.bracken.supper.lost' }, { script: 'c3.bracken.supper' }] },
     { id: 'hester.supper', who: 'hester', x: 6, y: 10, dir: 'right', when: ['c3-fair.done', '!c4', '!c3.prize'], talk: [{ when: ['!c3.attack'], script: 'c3.hester.scared' }, { script: 'c3.hester.supper' }] },
     { id: 'marjoram.supper', who: 'marjoram', x: 10, y: 10, dir: 'down', when: ['c3.packet', '!c4'], talk: [{ script: 'c3.marjoram.supper' }] },
     // the prize-giving, for its own few lines: Barnaby goes up to Mags's stall for the cheese, a tile from her, facing
@@ -70,7 +70,7 @@ export const GREEN: GameMap = {
     { id: 'barnaby.prize', who: 'barnaby', x: 16, y: 10, dir: 'down', when: ['c3.prize'], talk: [{ script: 'c3.barnaby.supper' }] },
     { id: 'hester.prize', who: 'hester', x: 14, y: 10, dir: 'up', when: ['c3.prize'], talk: [{ script: 'c3.hester.supper' }] },
     // Bracken goes where Barnaby goes: lying at his side, between him and Mags
-    { id: 'bracken.prize', who: 'bracken.lying', x: 17, y: 10, dir: 'left', when: ['c3.prize'], talk: [{ script: 'c3.bracken.supper' }] },
+    { id: 'bracken.prize', who: 'bracken.lying', x: 17, y: 10, dir: 'left', when: ['c3.prize'], talk: [{ when: ['c3-fair.p1.lost'], script: 'c3.bracken.supper.lost' }, { script: 'c3.bracken.supper' }] },
     { id: 'nettle', who: 'nettle', x: 20, y: 13, dir: 'left', wander: 2, when: ['!c4.lights'], talk: [{ when: ['c3-fair.done'], script: 'c3.nettle.supper' }, { when: ['c3.letter'], script: 'c3.nettle.fair' }, { script: 'c3.nettle' }] },
   ],
   // fair day: the start line, the bunting, the hay bikes, and the cheese at Mags's stall until it's won, then on the
@@ -376,6 +376,8 @@ export const CHAPTER3_SCRIPTS: Readonly<Record<string, Script>> = {
   'c3.hester.scared.twice': [{ say: 'hester', text: 'Go away. I\u2019m being banned.', mood: 1 }],
   'c3.hester.scared': [{ say: 'hester', text: 'Scared. SCARED. Somebody write it down.', mood: 1 }, { say: 'hester', text: 'Ebb says I\u2019m banned from the big race till I\u2019m twelve. That\u2019s a compliment.', mood: 1 }],
   'c3.bracken.supper.twice': [{ narrate: 'Bracken thumps her tail once and doesn\u2019t move her paw.' }],
+  'c3.bracken.supper.lost.twice': [{ narrate: 'Bracken thumps her tail once. Your pets stay where they are.' }],
+  'c3.bracken.supper.lost': [{ narrate: 'Bracken is lying by Barnaby with one paw on his boot, very pleased with herself. Your pets are keeping to the far side of the green.' }],
   'c3.bracken.supper': [{ narrate: 'Bracken is lying by Barnaby with one paw on his boot. She\u2019s forgiven him for the trial. He hasn\u2019t forgiven her.' }],
   'c3.barnaby.supper.twice': [{ narrate: 'Barnaby is still looking at the grass. Bracken\u2019s paw is still on his boot.' }],
   'c3.barnaby.supper': [{ say: 'barnaby', text: 'Halden\u2019s in the spring.' }, { narrate: 'He says it to the grass, as if it might change its mind.' }],

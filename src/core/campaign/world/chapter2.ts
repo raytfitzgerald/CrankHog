@@ -209,8 +209,8 @@ export const CHAPTER2_SCRIPTS: Readonly<Record<string, Script>> = {
     { look: 'collector', as: 'collector.bare' },
     { narrate: 'The collector looks at it for a long time. Then he crosses a line out of his book, and takes his hat off, and doesn\u2019t put it back on.' },
     { say: 'collector', text: 'Mrs Lowfield.', mood: 2 },
-    { narrate: 'He goes back down the lane with his hat in his hand.' },
     { face: 'collector', dir: 'down' },
+    { narrate: 'He goes back down the lane with his hat in his hand.' },
     // down the lane and out of sight past the bottom of the field, never fading in plain view
     // he takes his bike from by the gate, and wheels it down the lane beside him
     { walk: 'collector.bike', path: ['left'] },

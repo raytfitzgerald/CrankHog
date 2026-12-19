@@ -4,7 +4,7 @@
 // this owns everything that happens in the world.
 
 import {
-  actOneSummary, advance, apart, backTile, covers, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, holds, isWalking, MAPS, next, npcsShown, objective, pick,
+  actOneSummary, advance, apart, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, holds, isWalking, MAPS, next, npcsShown, objective, pick,
   position, RIDES, riddenSeconds, rideShare, routeTo, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
@@ -1156,7 +1156,7 @@ export class Game {
       }
       for (const d of decor) {
         if (!d.block) continue
-        for (const k of [-1, 0, 1]) if (covers(d, d.x + k, d.y) && near(d.x + k, d.y)) { owners.push(d); spots.push({ x: d.x + k, y: d.y, fixed: true }) }
+        for (const k of [-1, 0, 1]) if (covers(d, d.x + k, d.y) && near(d.x + k, d.y)) { owners.push(d); spots.push({ x: d.x + k, y: d.y, fixed: true, low: LOW_DECOR.has(d.who) }) }
       }
       const out = apart({ x: me.x, y: me.y }, spots)
       meDx = out.me
@@ -1190,7 +1190,7 @@ export class Game {
     // she'd stand on is over someone's head. Above him she hops to one side, so she's never a hat
     const pal = this.pal
     const overHead = (x: number, y: number) => this.actors.some((a) => a.w.x === x && a.w.y === y + 1 && !isLow(a.as ?? a.npc.who)) ||
-      decor.some((d) => d.block && covers(d, x, y + 1))
+      decor.some((d) => d.block && !LOW_DECOR.has(d.who) && covers(d, x, y + 1))
     // the tile she hops to is checked as her own is: someone's head under it, someone on it, or something wide, and she
     // tries the other side, then his shoulder
     const busy = (x: number, y: number) => overHead(x, y) || this.actors.some((a) => a.w.x === x && a.w.y === y) || decor.some((d) => d.block && covers(d, x, y))

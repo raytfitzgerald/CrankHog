@@ -85,6 +85,12 @@ export function apart(me: { x: number; y: number }, spots: readonly Spot[]): { m
 /** Things wider than their tile (the tricycle, in bits or whole, and the riders' bikes), which take the tiles either side too. */
 export const WIDE_DECOR: ReadonlySet<string> = new Set(['trike', 'trike.bits', 'bike.rider', 'bike.rider.down'])
 
+/**
+ * Blocking things that lie flat in the grass (the riders' bike where it went down, the tricycle in bits on its sack):
+ * nothing stands up off them, so nobody steps aside for them and Pip stays in sight on the tile above them.
+ */
+export const LOW_DECOR: ReadonlySet<string> = new Set(['bike.rider.down', 'trike.bits'])
+
 /** Whether a piece of dressing covers a tile: its own, and for a wide one the tiles either side of it. */
 export function covers(d: { readonly who: string; readonly x: number; readonly y: number }, x: number, y: number): boolean {
   return d.y === y && (d.x === x || (WIDE_DECOR.has(d.who) && Math.abs(d.x - x) === 1))

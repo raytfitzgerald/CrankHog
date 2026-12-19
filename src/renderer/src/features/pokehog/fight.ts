@@ -213,7 +213,11 @@ export class FightScreen {
       else if (e.k === 'effect') {
         const words = EFFECT_WORDS[e.effect]
         const foe = e.side === 'a' ? 'b' : 'a'
-        if (words) this.say(words.split('{me}').join(activePet(before.bout[e.side]).name).split('{foe}').join(activePet(before.bout[foe]).name))
+        const me = activePet(before.bout[e.side]), them = activePet(before.bout[foe])
+        // nothing "for a while" about a pet already beaten
+        const down = (side: 'a' | 'b', id: string) => (legs.get(`${side}:${id}`) ?? 1) <= 0
+        const beaten = (words?.includes('{me}') && down(e.side, me.id)) || (words?.includes('{foe}') && down(foe, them.id))
+        if (words && !beaten) this.say(words.split('{me}').join(me.name).split('{foe}').join(them.name))
       }
       else if (e.k === 'extra') this.say(`${e.name} goes for you: ${e.damage}.`, take(e.side === 'a' ? 'b' : 'a', e.target, e.damage))
       // Loin spent is said once, by the fight's end
@@ -430,7 +434,14 @@ export class FightScreen {
     g.font = '700 13.5px "Saira Condensed", system-ui, sans-serif'
     g.fillStyle = NIGHT
     g.textBaseline = 'top'
-    g.fillText(p.id === 'loin' || p.id.startsWith('man-') ? p.name : `${p.name}  Lv ${p.level}`, x + 45, y + 3)
+    // the name and level inside the box's right edge: "The" goes first ("Field mouse"), then the type shrinks
+    const lv = p.id === 'loin' || p.id.startsWith('man-') ? '' : `Lv ${p.level}`
+    const room = 180 - 45 - 6
+    const fits = (n: string) => g.measureText(lv ? `${n}  ${lv}` : n).width <= room
+    let name = p.name
+    if (!fits(name) && /^The /.test(name)) name = name.slice(4, 5).toUpperCase() + name.slice(5)
+    for (let px = 13.5; !fits(name) && px > 9; px -= 0.75) g.font = `700 ${px - 0.75}px "Saira Condensed", system-ui, sans-serif`
+    g.fillText(lv ? `${name}  ${lv}` : name, x + 45, y + 3)
     const bw = 128
     g.fillStyle = '#d8d0c0'
     g.fillRect(x + 45, y + 21, bw, 6)
