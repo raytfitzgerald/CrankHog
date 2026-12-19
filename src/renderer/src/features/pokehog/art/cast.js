@@ -240,7 +240,12 @@ function leaderBody(K,dir,step,bob){const {r,e,t,p}=K;const y=bob*.5;
   r(8,13+y,7,3,LS.coat);r(8,13+y,7,1,LS.coatL);r(9+step*.4,20+y,2,5,LS.coatD);r(9+step*.4,24+y,2,2,LS.glove);r(8+step*.4,26+y,1,3,LS.glove);r(10+step*.4,26+y,1,3,LS.glove);
   e(12,9+y,6,6,LS.hair);r(5,5+y,8,10,LS.steel);r(5,5+y,8,1,LS.steelL);r(10,6+y,3,9,LS.steelD);r(5,8+y,4,1,'#000');r(5,7+y,7,1,LS.gold);r(3,10+y,3,3,LS.steel);r(3,12+y,3,1,LS.steelD);p(6,5+y,LS.gold);return}
  t([[6,15+y],[18,15+y],[21,29],[3,29]],LS.coat);t([[14,15+y],[18,15+y],[21,29],[14,29]],LS.coatD);t([[6,15+y],[7,15+y],[5,29],[3,29]],LS.coatL);
- if(dir===2){r(6,13+y,12,3,LS.coat);r(6,13+y,12,1,LS.coatL);r(11.5,16+y,1,13,LS.coatD);e(12,9+y,7,6.5,LS.hair);r(5,8+y,14,1,LS.steelD);p(12,8+y,LS.gold);return}
+ if(dir===2){ // from behind: the coat's vent open on its crimson lining, a high collar, the mask's steel rim either side of
+  // the head and its strap, etched in gold, with a gold buckle
+  r(11.5,16+y,1,9,LS.coatD);t([[11.3,24],[12.7,24],[14.6,29],[9.4,29]],LS.red);t([[12,24],[12.7,24],[14.6,29],[12,29]],LS.redD);
+  r(6,12+y,12,4,LS.coat);r(6,12+y,12,1,LS.coatL);r(7,15+y,10,1,LS.coatD);
+  e(12,9+y,7,6.5,LS.hair);r(4.4,4+y,1.8,10,LS.steel);r(17.8,4+y,1.8,10,LS.steelD);r(4.4,4+y,1.8,1,LS.steelL);
+  r(5,8+y,14,1.6,LS.steelD);r(5,8.6+y,14,.5,LS.gold);r(10.8,7.4+y,2.4,2.8,LS.gold);r(11.4,8+y,1.2,1.4,'#8a6a2a');p(7,5+y,'#3a3a48');p(15,6+y,'#3a3a48');return}
  t([[11,17+y],[13,17+y],[15,29],[9,29]],LS.red);t([[12,17+y],[13,17+y],[15,29],[12,29]],LS.redD);
  r(6,12+y,12,4,LS.coat);r(6,12+y,12,1,LS.coatL);r(10,14+y,4,3,'#e8e2d2');for(const yy of [18,21,24])p(10,yy+y,'#d8dee8');
  // gloves held in the right hand, swinging a little

@@ -138,7 +138,10 @@ export type Step =
   | { readonly leave: string }
   /** Loin steps back to the tile he came from, turned round (an edge of the map that isn't a way out). */
   | { readonly back: true }
-  /** Holds the camera on someone on the map (by npc id) until the scene ends or the next camera step (null: back on Loin). */
+  /**
+   * Holds the camera on someone on the map (by npc id) until the scene ends or the next camera step (null: back on Loin).
+   * Several ids joined by `+` frame the middle of them (both sides of the yard on the night).
+   */
   | { readonly camera: string | null }
 
 export type Script = readonly Step[]

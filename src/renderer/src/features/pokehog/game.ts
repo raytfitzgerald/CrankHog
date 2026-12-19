@@ -726,8 +726,9 @@ export class Game {
     let art = this.art.get(this.map.id)
     if (!art) { art = drawMap(this.map); this.art.set(this.map.id, art) }
     const { w, h } = mapSize(this.map)
-    const held = this.camOn ? this.actors.find((a) => a.npc.id === this.camOn) : undefined
-    const p = held ? position(held.w) : position(this.player)
+    // the camera on someone, or on the middle of several (`a+b`)
+    const held = this.camOn ? this.camOn.split('+').flatMap((id) => this.actors.filter((a) => a.npc.id === id).map((a) => position(a.w))) : []
+    const p = held.length ? { x: held.reduce((t, q) => t + q.x, 0) / held.length, y: held.reduce((t, q) => t + q.y, 0) / held.length } : position(this.player)
     // with a box up, Loin sits in the middle of what the box leaves, and the map may slide up under the box
     const box = !!this.beat && (this.beat.kind === 'say' || this.beat.kind === 'narrate' || this.beat.kind === 'choice')
     const view = box ? H - 90 : H
@@ -753,16 +754,18 @@ export class Game {
     const tint = this.flatTint()
     const pg = tint ? this.peopleLayer() : g
     // dx and dy in pixels
-    const put = (who: string, wk: Walker, seed: number, alpha = 1, shadow = true, dx = 0, dy = 0) => {
+    // `sit` pixels of legs go into the grass: sitting down, the top of him drawn that much lower
+    const put = (who: string, wk: Walker, seed: number, alpha = 1, shadow = true, dx = 0, dy = 0, sit = 0) => {
       const pos = position(wk)
       const s = this.spriteFor(who, wk.dir, this.frameOf(wk, seed))
       const x = Math.round(offX + sx + pos.x * TP + TP / 2 - s.width / 2) + dx
       const y = Math.round(offY + pos.y * TP + TP - s.height + 1) + dy
-      if (wk === this.player) this.meTop = y
+      if (wk === this.player) this.meTop = y + sit
       people.push({ y: pos.y + dy / TP, draw: () => {
         pg.globalAlpha = alpha
         if (shadow) oval(pg, x + s.width / 2, y + s.height - 2, 9, 2.7, 'rgba(10,20,10,.3)')
-        pg.drawImage(s, x, y)
+        if (sit) pg.drawImage(s, 0, 0, s.width, s.height - sit, x, y + sit, s.width, s.height - sit)
+        else pg.drawImage(s, x, y)
         pg.globalAlpha = 1
       } })
     }
@@ -788,7 +791,10 @@ export class Game {
       const above = position(pal.w).y < position(me).y - 0.1
       put(pal.c.who, pal.w, 2.1, 1, true, above ? 18 : 0, grid(-3 + Math.sin(this.time * 5) * 1.5))
     }
-    put(this.lookOf('loin'), this.player, 0, 1, true, meDx)
+    // midsummer: sat in the grass with his back against Tusker's chair, in front of it, until the night takes him
+    const sat = this.flags.has('c4.sat') && !this.flags.has('c4.dawn') && this.map.id === 'lowfield.yard' && me.x === 12 && me.y === 8 && still
+    if (sat) put(this.lookOf('loin'), this.player, 0, 1, true, -14, 6, 8)
+    else put(this.lookOf('loin'), this.player, 0, 1, true, meDx)
     if (!tint) {
       people.sort((a, b) => a.y - b.y).forEach((p2) => p2.draw())
       this.drawLight(g)
