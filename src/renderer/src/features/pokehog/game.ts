@@ -4,7 +4,7 @@
 // this owns everything that happens in the world.
 
 import {
-  actOneSummary, advance, apart, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, holds, isWalking, MAPS, next, npcsShown, objective, pick,
+  actOneSummary, advance, apart, covers, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, holds, isWalking, MAPS, next, npcsShown, objective, pick,
   position, RIDES, riddenSeconds, rideShare, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
@@ -60,6 +60,8 @@ interface Actor {
   npc: Npc
   w: Walker
   idleFor: number
+  /** Looking different for the rest of the scene (the collector with his hat off). */
+  as?: string
 }
 
 interface RideState {
@@ -79,17 +81,24 @@ interface RideState {
 const CHOICE_GUARD = 0.4
 /** The road out reaches the bridge, with Coyle on it, this many seconds from home (its line from Loin is at 0.04 of the hour). */
 const BRIDGE_AT = 144
-/** Props wider than their tile, which crowd the tiles either side of them too. */
-const WIDE = new Set(['trike', 'trike.bits', 'bike.rider'])
+/** Low enough that nobody steps aside for them: graves, and anyone lying down. */
+const isLow = (who: string): boolean => who.startsWith('grave') || who.endsWith('.asleep') || who === 'bracken.lying'
+/** Dressing that lies flat on the ground (the chalked start line): drawn under everyone, whatever row it's on. */
+const FLAT = new Set(['startline'])
+/** How fast someone walks in a scene, in tiles a second. */
+const SCENE_WALK = 3.5
 /** Loin sat in the grass at Tusker's chair at midsummer: pixels over and down, and how much of his legs the grass hides. */
 const SAT_DX = 0
 const SAT_DY = 14
 const SAT_CROP = 10
 /** The road out's bridge: the deck's length, the bank at its near end, how high the bank stands, and where Coyle is. */
 const BRIDGE_LEN = 170
-const BRIDGE_BANK = 40
+const BRIDGE_BANK = 64
 const ROAD_TOP = 192
-const BRIDGE_BANK_TOP = 178
+/** High enough that Loin's head, riding by under him, comes no higher than Coyle's knees. */
+const BRIDGE_BANK_TOP = 162
+/** Coyle's size on the bank, in grid pixels a unit: smaller than on the road, so he fits between the panels and Loin. */
+const COYLE_BANK_U = 1
 const BRIDGE_COYLE_DX = -20
 /** Where Coyle stands on the screen as the line comes (at BRIDGE_AT): above Loin's middle, so he says it as he passes. */
 const BRIDGE_COYLE_X = 207
@@ -261,7 +270,7 @@ export class Game {
    * to the nearest open tile instead, never onto a door or a scene's tile.
    */
   private clearSpot(): void {
-    const taken = (x: number, y: number) => this.decorShown().some((d) => d.block && d.x === x && d.y === y) || this.actors.some((a) => a.w.x === x && a.w.y === y)
+    const taken = (x: number, y: number) => this.decorShown().some((d) => d.block && covers(d, x, y)) || this.actors.some((a) => a.w.x === x && a.w.y === y)
     const { x, y, dir } = this.player
     if (!taken(x, y)) return
     const free = (fx: number, fy: number) => !!tileAt(this.map, fx, fy)?.walk && !taken(fx, fy) &&
@@ -331,7 +340,7 @@ export class Game {
     const tries = [back[this.player.dir], ...side[this.player.dir], this.player.dir]
     const free = (x: number, y: number) => !!tileAt(this.map, x, y)?.walk && !this.actors.some((a) => a.w.x === x && a.w.y === y) &&
       !this.map.warps.some((w) => w.x === x && w.y === y) && !(this.map.triggers ?? []).some((t) => t.x === x && t.y === y) &&
-      !this.decorShown().some((d) => d.block && d.x === x && d.y === y)
+      !this.decorShown().some((d) => d.block && covers(d, x, y))
     for (const d of tries) {
       const [bx, by] = ahead(this.player.x, this.player.y, d)
       if (free(bx, by)) { this.pal = { c, w: standing(bx, by, this.player.dir) }; return }
@@ -352,7 +361,7 @@ export class Game {
   private refreshActors(): void {
     const shown = npcsShown(this.map, this.flags)
     const keep = this.actors.filter((a) => shown.includes(a.npc))
-    for (const a of this.actors) if (!keep.includes(a)) this.leaving.push({ who: a.npc.who, w: a.w, for: 0.5 })
+    for (const a of this.actors) if (!keep.includes(a)) this.leaving.push({ who: a.as ?? a.npc.who, w: a.w, for: 0.5 })
     for (const npc of shown) if (!keep.some((a) => a.npc === npc)) keep.push({ npc, w: standing(npc.x, npc.y, npc.dir ?? 'down'), idleFor: 2 })
     this.actors = keep
     const c = companionNow(this.flags)
@@ -362,7 +371,7 @@ export class Game {
   private taken = (x: number, y: number, except?: Actor): boolean =>
     (this.player.x === x && this.player.y === y) ||
     this.actors.some((a) => a !== except && ((a.w.x === x && a.w.y === y) || (a.w.fromX === x && a.w.fromY === y))) ||
-    this.decorShown().some((d) => d.block && d.x === x && d.y === y) ||
+    this.decorShown().some((d) => d.block && covers(d, x, y)) ||
     (!!except && !!this.pal && this.pal.w.x === x && this.pal.w.y === y)
 
   runScript(id: string): void {
@@ -383,6 +392,8 @@ export class Game {
       const out = next(this.run)
       this.run = out.run
       this.flags = new Set(out.run.flags)
+      // whoever walks with Loin changes the moment the story says so (Pip onto the bike's bars on the tenth day)
+      if (companionNow(this.flags)?.id !== this.pal?.c.id) this.placePal()
       const b = out.beat
       if (b.kind === 'warp') { this.enter(b.to, false); continue }
       if (b.kind === 'run') {
@@ -397,11 +408,12 @@ export class Game {
       if (b.kind === 'shake') { this.shakeFor = b.seconds; continue }
       if (b.kind === 'leave') {
         const a = this.actors.find((x) => x.npc.id === b.who)
-        if (a) { this.actors = this.actors.filter((x) => x !== a); this.leaving.push({ who: a.npc.who, w: a.w, for: 0.5 }) }
+        if (a) { this.actors = this.actors.filter((x) => x !== a); this.leaving.push({ who: a.as ?? a.npc.who, w: a.w, for: 0.5 }) }
         continue
       }
       if (b.kind === 'closeup') { this.closeup = b.who ? { who: b.who, mood: b.mood } : null; continue }
       if (b.kind === 'camera') { this.camOn = b.who; continue }
+      if (b.kind === 'look') { const a = this.actors.find((x) => x.npc.id === b.who); if (a) a.as = b.as; continue }
       if (b.kind === 'back') { this.stepBack(); continue }
       if (b.kind === 'done') {
         const back = this.resume.pop()
@@ -474,9 +486,23 @@ export class Game {
     if (fits(b.text)) return [b]
     const sentences = b.text.match(/[^.?!\u2026]+[.?!\u2026]+[\u2019\u201d)]*\s*/g)
     if (!sentences || sentences.join('') !== b.text) return [b]
+    // a sentence too long for a box on its own breaks at its last comma that leaves a first part that fits
+    const pieces = sentences.flatMap((p) => {
+      if (fits(p.trim())) return [p]
+      const out: string[] = []
+      let rest = p
+      while (!fits(rest.trim())) {
+        let at = -1
+        for (let i = rest.indexOf(', '); i > 0; i = rest.indexOf(', ', i + 1)) if (fits(rest.slice(0, i + 1))) at = i
+        if (at < 0) break
+        out.push(rest.slice(0, at + 2))
+        rest = rest.slice(at + 2)
+      }
+      return [...out, rest]
+    })
     const out: string[] = []
     let cur = ''
-    for (const p of sentences) {
+    for (const p of pieces) {
       if (cur && !fits((cur + p).trim())) { out.push(cur.trim()); cur = '' }
       cur += p
     }
@@ -648,7 +674,10 @@ export class Game {
       if (rule) this.runScript(rule.script)
       return
     }
-    const thing = (this.map.things ?? []).find((t) => t.x === ax && t.y === ay)
+    // a wide thing (the tricycle) answers from either end too, as its middle tile
+    const wide = this.decorShown().find((d) => d.block && covers(d, ax, ay))
+    const thing = (this.map.things ?? []).find((t) => t.x === ax && t.y === ay && pick(t.talk, this.flags)) ??
+      (wide ? (this.map.things ?? []).find((t) => t.x === wide.x && t.y === wide.y) : undefined)
     const rule = thing && pick(thing.talk, this.flags)
     if (rule) { this.runScript(rule.script); return }
     // nothing ahead: what he's standing on (the marigolds), then Pip beside him, then where to go
@@ -695,6 +724,8 @@ export class Game {
       if (b.kind === 'fade') { if (Math.abs(this.fade - this.fadeTo) < 0.01) this.step(); return }
       // a held moment with no box: Z can't pass it early, so a key mashed through the line before doesn't skip it
       if (b.kind === 'wait') { if (this.time - this.beatAt >= b.seconds) this.step(); return }
+      // someone walking in a scene, a tile at a time, through whatever's there (nobody else moves meanwhile)
+      if (b.kind === 'walk') { this.walkOn(b, dt); return }
       if (b.kind === 'say' || b.kind === 'narrate') {
         this.shown += dt * 45
         if (this.shown >= b.text.length && this.typedAt < 0) this.typedAt = this.time
@@ -756,6 +787,21 @@ export class Game {
     }
   }
 
+  /** Steps left of a scene's walk, as it goes. */
+  private walkLeft: Dir[] | null = null
+
+  private walkOn(b: Extract<Beat, { kind: 'walk' }>, dt: number): void {
+    const a = this.actors.find((x) => x.npc.id === b.who)
+    if (!a) { this.walkLeft = null; this.step(); return }
+    if (!this.walkLeft) this.walkLeft = [...b.path]
+    a.w = advance(a.w, dt, SCENE_WALK)
+    if (isWalking(a.w)) return
+    const d = this.walkLeft.shift()
+    if (!d) { this.walkLeft = null; this.step(); return }
+    const [nx, ny] = ahead(a.w.x, a.w.y, d)
+    a.w = { x: nx, y: ny, fromX: a.w.x, fromY: a.w.y, t: 0, dir: d, steps: a.w.steps + 1 }
+  }
+
   /** Pip takes the tile Loin just left, or catches up at once when she's fallen behind. */
   private palFollow(x: number, y: number): void {
     const p = this.pal
@@ -810,6 +856,8 @@ export class Game {
     r.queue.push(...linesBetween(r.ride, before / total, r.done / total, r.samples, this.flags))
     // each line stays up long enough to read, however fast ride time runs; the next waits its turn
     r.lineFor -= dt
+    // a goodbye that's over comes down when the road has moved on, after a moment to read it at least
+    if (r.line?.until !== undefined && r.done / total >= r.line.until && r.lineFor < LINE_FOR - 1.2) r.lineFor = 0
     if (r.lineFor <= 0) {
       const nextLine = r.queue.shift()
       r.line = nextLine ?? null
@@ -828,7 +876,8 @@ export class Game {
     let s = this.sprites.get(key)
     if (!s) {
       const d = DIR_INDEX[dir]
-      const base = PROPS.has(who) ? prop(who, d, frame, u) : withGrid(u, () => (ANIMAL_IDS.has(who) ? animal(who, d, frame) : sprite((C[who] ?? C.loin) as CastDef, d, frame)))
+      const base = who.endsWith('.asleep') ? this.asleep(who.slice(0, -'.asleep'.length), u)
+        : PROPS.has(who) ? prop(who, d, frame, u) : withGrid(u, () => (ANIMAL_IDS.has(who) ? animal(who, d, frame) : sprite((C[who] ?? C.loin) as CastDef, d, frame)))
       if (dir === 'right') {
         s = document.createElement('canvas')
         s.width = base.width
@@ -841,6 +890,28 @@ export class Game {
       this.sprites.set(key, s)
     }
     return s
+  }
+
+  /**
+   * Someone lying asleep on their side on the grass (Hester at midsummer, against Barnaby): their front-on sprite with
+   * the eyes shut, turned onto its side with the head to the left, lying along the foot of its tile.
+   */
+  private asleep(who: string, u: number): HTMLCanvasElement {
+    const up = withGrid(u, () => sprite((C[who] ?? C.loin) as CastDef, 0, 5))
+    // the drawn part of the standing sprite, so the lying one sits on the ground, not on the sprite's empty top
+    const d = up.getContext('2d')!.getImageData(0, 0, up.width, up.height).data
+    let top = up.height
+    for (let y = 0; y < up.height && top === up.height; y++) for (let x = 0; x < up.width; x++) if ((d[(y * up.width + x) * 4 + 3] ?? 0) > 0) { top = y; break }
+    const tall = up.height - top
+    const c = document.createElement('canvas')
+    c.width = Math.max(up.width, tall + 4)
+    c.height = up.height
+    const g = c.getContext('2d')!
+    // turned a quarter to the left about the drawn part's middle, then set down with its back along the tile's foot
+    g.translate(Math.round(c.width / 2), c.height - Math.round(up.width / 2) - Math.round(2 * u))
+    g.rotate(-Math.PI / 2)
+    g.drawImage(up, 0, top, up.width, tall, -Math.round(up.width / 2), -Math.round(tall / 2), up.width, tall)
+    return c
   }
 
   private frameOf(w: Walker, seed: number): number {
@@ -881,13 +952,13 @@ export class Game {
     const pg = tint ? this.peopleLayer() : g
     // dx and dy in pixels
     // `sit` pixels of legs go into the grass: sitting down, the top of him drawn that much lower
-    const put = (who: string, wk: Walker, seed: number, alpha = 1, shadow = true, dx = 0, dy = 0, sit = 0) => {
+    const put = (who: string, wk: Walker, seed: number, alpha = 1, shadow = true, dx = 0, dy = 0, sit = 0, order?: number) => {
       const pos = position(wk)
       const s = this.spriteFor(who, wk.dir, this.frameOf(wk, seed))
       const x = Math.round(offX + sx + pos.x * TP + TP / 2 - s.width / 2) + dx
       const y = Math.round(offY + pos.y * TP + TP - s.height + 1) + dy
       if (wk === this.player) this.meTop = y + sit
-      people.push({ y: pos.y + dy / TP, draw: () => {
+      people.push({ y: order ?? pos.y + dy / TP, draw: () => {
         pg.globalAlpha = alpha
         if (shadow) oval(pg, x + s.width / 2, y + s.height - 2, 9, 2.7, 'rgba(10,20,10,.3)')
         if (sit) pg.drawImage(s, 0, 0, s.width, s.height - sit, x, y + sit, s.width, s.height - sit)
@@ -903,38 +974,53 @@ export class Game {
     const still = !isWalking(me)
     const decor = this.decorShown()
     const shifts = new Map<object, number>()
-    let meDx = 0
+    const lifts = new Map<object, number>()
+    let meDx = 0, meDy = 0
     if (still) {
       const near = (x: number, y: number) => Math.abs(x - me.x) <= 2 && Math.abs(y - me.y) <= 2
       const owners: object[] = []
       const spots: Spot[] = []
+      // someone sat in a chair stays in it: Loin does the stepping aside
+      const seated = (a: { w: Walker }) => decor.some((d) => d.who === 'chair' && d.x === a.w.x && d.y === a.w.y)
       for (const a of this.actors) {
         if (!near(a.w.x, a.w.y)) continue
         owners.push(a)
-        spots.push({ x: a.w.x, y: a.w.y, fixed: isWalking(a.w), low: a.npc.who.startsWith('grave') })
+        spots.push({ x: a.w.x, y: a.w.y, fixed: isWalking(a.w) || seated(a), low: isLow(a.as ?? a.npc.who) })
       }
       for (const d of decor) {
         if (!d.block) continue
-        const wide = WIDE.has(d.who) ? [-1, 0, 1] : [0]
-        for (const k of wide) if (near(d.x + k, d.y)) { owners.push(d); spots.push({ x: d.x + k, y: d.y, fixed: true }) }
+        for (const k of [-1, 0, 1]) if (covers(d, d.x + k, d.y) && near(d.x + k, d.y)) { owners.push(d); spots.push({ x: d.x + k, y: d.y, fixed: true }) }
       }
       const out = apart({ x: me.x, y: me.y }, spots)
       meDx = out.me
+      meDy = out.meDy
       out.spots.forEach((v, i) => { if (v) shifts.set(owners[i]!, v) })
+      out.dys.forEach((v, i) => { if (v) lifts.set(owners[i]!, v) })
     }
-    for (const d of decor) put(d.who, standing(d.x, d.y, d.dir ?? 'down'), 0, 1, false, grid(d.dx ?? 0), grid(d.dy ?? 0))
+    // what's held goes over the people on its row however high it's lifted; what lies flat goes under everyone
+    for (const d of decor) put(d.who, standing(d.x, d.y, d.dir ?? 'down'), 0, 1, false, grid(d.dx ?? 0), grid(d.dy ?? 0), 0,
+      d.held ? d.y + 0.5 : FLAT.has(d.who) ? -1 : undefined)
     // someone in a chair sits in it: a little lower, legs out of sight behind the seat
     const chairs = decor.filter((d) => d.who === 'chair')
-    this.actors.forEach((a, i) => put(a.npc.who, a.w, i * 3.7, 1, true, shifts.get(a) ?? 0, 0, chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w) ? 5 : 0))
+    // (a lift up or down keeps their place in the drawing order: it only moves the picture)
+    this.actors.forEach((a, i) => {
+      const lift = lifts.get(a) ?? 0
+      put(a.as ?? a.npc.who, a.w, i * 3.7, 1, true, shifts.get(a) ?? 0, lift, chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w) ? 5 : 0,
+        lift ? position(a.w).y : undefined)
+    })
     for (const l of this.leaving) put(l.who, l.w, 0, Math.max(0, l.for / 0.5))
     // Pip hops at Loin's heel; on his own tile she sits on his shoulder, out of sight, and so she does when the tile
     // she'd stand on is over someone's head. Above him she hops to one side, so she's never a hat
     const pal = this.pal
-    const overHead = (x: number, y: number) => this.actors.some((a) => a.w.x === x && a.w.y === y + 1 && !a.npc.who.startsWith('grave')) ||
-      decor.some((d) => d.block && d.x === x && d.y === y + 1)
+    const overHead = (x: number, y: number) => this.actors.some((a) => a.w.x === x && a.w.y === y + 1 && !isLow(a.as ?? a.npc.who)) ||
+      decor.some((d) => d.block && covers(d, x, y + 1))
+    // the tile she hops to is checked as her own is: someone's head under it, someone on it, or something wide, and she
+    // tries the other side, then his shoulder
+    const busy = (x: number, y: number) => overHead(x, y) || this.actors.some((a) => a.w.x === x && a.w.y === y) || decor.some((d) => d.block && covers(d, x, y))
     if (pal && !(pal.w.x === me.x && pal.w.y === me.y) && !(!isWalking(pal.w) && overHead(pal.w.x, pal.w.y))) {
       const above = position(pal.w).y < position(me).y - 0.1
-      put(pal.c.who, pal.w, 2.1, 1, true, above ? 24 : 0, grid(-3 + Math.sin(this.time * 5) * 1.5))
+      const hop = !above ? 0 : !busy(pal.w.x + 1, pal.w.y) ? 24 : !busy(pal.w.x - 1, pal.w.y) ? -24 : null
+      if (hop !== null) put(pal.c.who, pal.w, 2.1, 1, true, hop, grid(-3 + Math.sin(this.time * 5) * 1.5))
     }
     // midsummer: sat in the grass with his back against Tusker's chair, in front of it, until the night takes him
     const sat = this.flags.has('c4.sat') && !this.flags.has('c4.dawn') && this.map.id === 'lowfield.yard' && me.x === 12 && me.y === 8 && still
@@ -951,7 +1037,7 @@ export class Game {
         people.push({ y: me.y + 1, draw: () => this.drawHand(pg, shoulder, hand, typeof def.shirt === 'string' ? def.shirt : '#4a6a3a', typeof def.hide === 'string' ? def.hide : '#c9a080') })
       }
     }
-    else put(this.lookOf('loin'), this.player, 0, 1, true, meDx)
+    else put(this.lookOf('loin'), this.player, 0, 1, true, meDx, meDy, 0, meDy ? position(me).y : undefined)
     if (!tint) {
       people.sort((a, b) => a.y - b.y).forEach((p2) => p2.draw())
       this.drawLight(g)
@@ -970,11 +1056,11 @@ export class Game {
   /**
    * How someone looks now, by their cast id. Loin wears the jumper once he's put it on; through the night the closeup
    * says how he's hurt ('loin.hurt' after the glove, 'loin.branded' at the brand), and from the morning after he's 'loin.after'.
-   * Everyone else is as they are.
+   * Everyone else is as they are, or as a scene's look beat left them on the map (the collector with his hat off).
    */
   lookOf(who: string): string {
     const states = ['loin.hurt', 'loin.branded', 'loin.after']
-    if (who !== 'loin' && !states.includes(who)) return who
+    if (who !== 'loin' && !states.includes(who)) return this.actors.find((a) => a.as && a.npc.who === who)?.as ?? who
     const close = this.closeup?.who
     const state = who !== 'loin' ? who.slice(4)
       : close && states.includes(close) ? close.slice(4)
@@ -1064,7 +1150,16 @@ export class Game {
     // somewhere to arrive: the bridge at Bramblecross comes into view over the last stretch of the haul
     if (ride.arrive === 'bridge') {
       const near = Math.max(0, (r.done / total - 0.82) / 0.18)
-      if (near > 0) this.drawBridge(g, Math.round(W + 70 - near * 225))
+      if (near > 0) {
+        const bx = Math.round(W + 70 - near * 225)
+        this.drawBridge(g, bx)
+        // Brannock on the deck with Gristle on his chain, small with the distance: the pig Loin asks about
+        const br = this.spriteFor('brannock', 'left', 0, 1), gr = this.spriteFor('gristle', 'left', 0, 1)
+        g.drawImage(br, bx + 46, ROAD_TOP + 3 - br.height)
+        g.drawImage(gr, bx + 26, ROAD_TOP + 3 - gr.height)
+        g.fillStyle = '#5a5e68'
+        for (let i = 0; i < 6; i++) g.fillRect(bx + 40 + i * 2, ROAD_TOP - 9 + (i % 2), 1, 1)
+      }
     }
     // the road out goes over the same bridge two minutes from home, with the road: Coyle on the bank at its near end,
     // up above the road, so Loin rides past under him (never through him) as he says goodbye, and on over the river
@@ -1073,11 +1168,12 @@ export class Game {
       if (bx - BRIDGE_BANK < W && bx + BRIDGE_LEN + 8 > 0) {
         this.drawBridge(g, bx)
         const passed = r.done > BRIDGE_AT
-        const cs = this.spriteFor('coyle', passed ? 'right' : 'left', 0)
+        // smaller with the distance, up the bank: his head clear of the panels above, Loin's below his knees
+        const cs = this.spriteFor('coyle', passed ? 'right' : 'left', 0, COYLE_BANK_U)
         const cx = bx + BRIDGE_COYLE_DX - Math.round(cs.width / 2), cy = BRIDGE_BANK_TOP + 1 - cs.height
         g.drawImage(cs, cx, cy)
         // a hand up as Loin comes by, two frames, while he's near
-        if (Math.abs(r.done - BRIDGE_AT) < 24) this.drawWave(g, cx, cy, cs.width, passed, Math.floor(this.time * 3) % 2)
+        if (Math.abs(r.done - BRIDGE_AT) < 24) this.drawWave(g, cx, cy, cs.width, passed, Math.floor(this.time * 3) % 2, COYLE_BANK_U / S)
       }
     }
     // Loin on his bike, the ghost where the ride puts them, all pedalling
@@ -1122,8 +1218,9 @@ export class Game {
       const s = this.spriteFor('pip', 'right', 0)
       g.drawImage(s, 183 + 44 - Math.round(s.width / 2), 180 + lift(207) + 6 - s.height)
     } else if (ride.pip) {
-      const s = this.spriteFor('pip', 'right', Math.floor(this.time * 6) % 2 ? 1 : 3)
-      g.drawImage(s, 252 + Math.round(Math.sin(this.time * 0.7) * 9), 150 + Math.round(Math.sin(this.time * 3) * 3))
+      // flying: wings out, two frames of a flap
+      const s = this.spriteFor('pip', 'right', Math.floor(this.time * 8) % 2 ? 6 : 7)
+      g.drawImage(s, 252 + Math.round(Math.sin(this.time * 0.7) * 9), 138 + Math.round(Math.sin(this.time * 3) * 3))
     }
     if (ride.mirror) this.drawMirror(g, r.done / 60)
   }
@@ -1155,18 +1252,19 @@ export class Game {
       for (const cx of [tx, tx + 480]) if (cx > -40 && cx < W) g.drawImage(this.spriteFor('tusker', 'down', 0), cx, 150)
       return
     }
-    // the Fair: bunting, a crowd behind the rope, and hay bikes going the wrong way
+    // the Fair: a crowd up the bank behind the rope, smaller with the distance so their heads stand well above the
+    // riders', the bunting across their legs, and hay bikes going the wrong way
+    const crowd = ['dot', 'bess', 'hob', 'ottery', 'mags', 'tam', 'tibb', 'jory']
+    for (let i = 0; i < 24; i++) {
+      const x = x0 + i * 40 + 8
+      if (x < -30 || x > W) continue
+      g.drawImage(this.spriteFor(crowd[i % crowd.length] ?? 'dot', 'down', Math.floor(this.time * 2 + i) % 7 ? 0 : 5, 1), x, 116 + (i % 2) * 2)
+    }
     g.fillStyle = '#5a3a20'
     g.fillRect(0, 141, W, 1)
     for (let x = x0; x < W + 480; x += 9) {
       g.fillStyle = ['#be222a', '#e8c95a', '#2e5a8a', '#f4efe4'][Math.abs(x / 9) % 4] ?? '#be222a'
       g.fillRect(x, 142, 6, 5)
-    }
-    const crowd = ['dot', 'bess', 'hob', 'ottery', 'mags', 'tam', 'tibb', 'jory']
-    for (let i = 0; i < 16; i++) {
-      const x = x0 + i * 60 + 12
-      if (x < -30 || x > W) continue
-      g.drawImage(this.spriteFor(crowd[i % crowd.length] ?? 'dot', 'down', Math.floor(this.time * 2 + i) % 7 ? 0 : 5), x, 150)
     }
     g.fillStyle = '#d8c094'
     g.fillRect(0, 180, W, 3)
@@ -1286,19 +1384,20 @@ export class Game {
   }
 
   /** Coyle's hand up, waving: a sleeve and a hand by his head on the side Loin is, rocked between two frames. */
-  private drawWave(g: CanvasRenderingContext2D, x: number, y: number, w: number, toRight: boolean, frame: number): void {
-    const sx = toRight ? x + w - 9 : x + 9, dir = toRight ? 1 : -1
-    const hx = sx + dir * (frame ? 7 : 4), hy = y + (frame ? 5 : 3)
+  private drawWave(g: CanvasRenderingContext2D, x: number, y: number, w: number, toRight: boolean, frame: number, k = 1): void {
+    const sx = toRight ? x + w - Math.round(9 * k) : x + Math.round(9 * k), dir = toRight ? 1 : -1
+    const hx = sx + dir * Math.round((frame ? 7 : 4) * k), hy = y + Math.round((frame ? 5 : 3) * k)
     const seg = (ax: number, ay: number, bx: number, by: number, wd: number, col: string) => {
       g.fillStyle = col
       const n = Math.ceil(Math.hypot(bx - ax, by - ay) * 2)
       for (let i = 0; i <= n; i++) g.fillRect(Math.round(ax + ((bx - ax) * i) / n) - (wd >> 1), Math.round(ay + ((by - ay) * i) / n) - (wd >> 1), wd, wd)
     }
-    const shoulder = { x: sx, y: y + 22 }
-    seg(shoulder.x, shoulder.y, hx, hy + 3, 5, '#111d36')
-    seg(shoulder.x, shoulder.y, hx, hy + 3, 3, '#8a6a4a')
-    g.fillStyle = '#111d36'; g.fillRect(hx - 3, hy - 2, 6, 6)
-    g.fillStyle = '#cdb8a6'; g.fillRect(hx - 2, hy - 1, 4, 4)
+    const shoulder = { x: sx, y: y + Math.round(22 * k) }
+    const arm = k < 1 ? 2 : 3, hand = k < 1 ? 3 : 4
+    seg(shoulder.x, shoulder.y, hx, hy + 3, arm + 2, '#111d36')
+    seg(shoulder.x, shoulder.y, hx, hy + 3, arm, '#8a6a4a')
+    g.fillStyle = '#111d36'; g.fillRect(hx - (hand >> 1) - 1, hy - 2, hand + 2, hand + 2)
+    g.fillStyle = '#cdb8a6'; g.fillRect(hx - (hand >> 1), hy - 1, hand, hand)
   }
 
   private bikeArt = new Map<string, HTMLCanvasElement>()

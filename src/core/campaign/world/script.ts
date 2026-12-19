@@ -32,6 +32,8 @@ export type Beat =
   | { readonly kind: 'camera'; readonly who: string | null }
   | { readonly kind: 'back' }
   | { readonly kind: 'wait'; readonly seconds: number }
+  | { readonly kind: 'walk'; readonly who: string; readonly path: readonly Dir[] }
+  | { readonly kind: 'look'; readonly who: string; readonly as: string }
   | { readonly kind: 'done' }
 
 /**
@@ -130,6 +132,8 @@ function beatOf(step: Step): Beat {
   if ('camera' in step) return { kind: 'camera', who: step.camera }
   if ('back' in step) return { kind: 'back' }
   if ('wait' in step) return { kind: 'wait', seconds: step.wait }
+  if ('walk' in step) return { kind: 'walk', who: step.walk, path: step.path }
+  if ('look' in step) return { kind: 'look', who: step.look, as: step.as }
   return { kind: 'done' }
 }
 

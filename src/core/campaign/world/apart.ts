@@ -18,8 +18,18 @@ export const STEP_UP_DOWN = 12
 /** How far apart side by side, each way. */
 export const STEP_SIDE = 7
 
-/** Pixels each steps sideways: `me` for Loin, `spots` in the order given (0 for those that stay). */
-export function apart(me: { x: number; y: number }, spots: readonly Spot[]): { me: number; spots: number[] } {
+/**
+ * How far apart up and down two people a tile apart stand when there's no room sideways for either (a crowd round a
+ * stall): the one above stands this much higher, the one below this much lower, in grid pixels. Half that when they
+ * did step aside, so a head never sits in the face above it.
+ */
+export const NUDGE_UP_DOWN = 6
+
+/**
+ * Pixels each steps sideways: `me` for Loin, `spots` in the order given (0 for those that stay); and up or down
+ * (`meDy`, `dys`) when someone stands straight above or below him.
+ */
+export function apart(me: { x: number; y: number }, spots: readonly Spot[]): { me: number; spots: number[]; meDy: number; dys: number[] } {
   const tall = spots.filter((s) => !s.low)
   const at = (x: number, y: number) => tall.some((s) => s.x === x && s.y === y)
   // a column beside a tile is crowded when anyone stands in it a row up, level, or a row down
@@ -58,5 +68,24 @@ export function apart(me: { x: number; y: number }, spots: readonly Spot[]): { m
     }
     return 0
   })
-  return { me: mine, spots: theirs }
+  // straight above or below him: the two stand a little further apart up and down, the more when neither stepped aside
+  const dys = spots.map(() => 0)
+  let meDy = 0
+  spots.forEach((s, i) => {
+    if (s.low || s.x !== me.x || Math.abs(s.y - me.y) !== 1) return
+    const nudge = mine || theirs[i] ? NUDGE_UP_DOWN / 2 : NUDGE_UP_DOWN
+    const up = s.y < me.y
+    // someone fixed (a prop, a walker) stays where they are, and Loin takes all of it
+    if (!s.fixed) dys[i] = up ? -nudge : nudge
+    meDy += (up ? 1 : -1) * (s.fixed ? nudge * 2 : nudge)
+  })
+  return { me: mine, spots: theirs, meDy: Math.max(-NUDGE_UP_DOWN * 2, Math.min(NUDGE_UP_DOWN * 2, meDy)), dys }
+}
+
+/** Things wider than their tile (the tricycle, in bits or whole, and the riders' bikes), which take the tiles either side too. */
+export const WIDE_DECOR: ReadonlySet<string> = new Set(['trike', 'trike.bits', 'bike.rider'])
+
+/** Whether a piece of dressing covers a tile: its own, and for a wide one the tiles either side of it. */
+export function covers(d: { readonly who: string; readonly x: number; readonly y: number }, x: number, y: number): boolean {
+  return d.y === y && (d.x === x || (WIDE_DECOR.has(d.who) && Math.abs(d.x - x) === 1))
 }
