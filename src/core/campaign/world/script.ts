@@ -42,6 +42,7 @@ export type Beat =
     readonly toward?: string
   }
   | { readonly kind: 'look'; readonly who: string; readonly as: string }
+  | { readonly kind: 'come'; readonly who: string; readonly at?: readonly [number, number]; readonly dir?: Dir }
   | { readonly kind: 'done' }
 
 /**
@@ -145,6 +146,7 @@ function beatOf(step: Step): Beat {
     return { kind: 'walk', who: walk, path: path ?? [], ...more }
   }
   if ('look' in step) return { kind: 'look', who: step.look, as: step.as }
+  if ('come' in step) return { kind: 'come', who: step.come, ...(step.at ? { at: step.at } : {}), ...(step.dir ? { dir: step.dir } : {}) }
   return { kind: 'done' }
 }
 

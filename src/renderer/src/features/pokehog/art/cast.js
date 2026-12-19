@@ -183,7 +183,10 @@ function sprite(o,dir,fr){
 /* Hester asleep across someone's arms, in her dungarees as she fell asleep, her head at their shoulder and her feet out
    the other side */
 function carried(K,dir,ay){const {r,e,p}=K;const H=C.hester,gown=H.dungarees,gownD=shade(H.dungarees);
- if(dir===2){e(4.4,ay+1.6,2.4,2.2,H.hide);e(4,ay-.2,1.4,1.2,H.hairC);r(18.6,ay+2.4,2.6,1.6,gown);r(20.6,ay+2.6,1.4,1.2,H.hide);return}
+ /* from behind: her head on the left shoulder, hair up, and her dungaree legs and feet out past the right side, so the
+    carry still reads with Marjoram's back to the camera */
+ if(dir===2){e(6.6,ay-2.4,3.4,3,H.hairC);e(6.2,ay-1.2,2.6,1.8,H.hide);r(4.4,ay-.4,4.6,2.6,H.shirt);
+  r(15.6,ay+1.2,7.4,2.8,gown);r(15.6,ay+3.4,7.4,.6,gownD);r(22.4,ay+.8,2,3.6,H.hide);r(22.4,ay+3.8,2,.6,H.dk);return}
  if(dir===1){e(8,ay+2.6,5.6,2.2,gown);r(4,ay+3.6,8,1,gownD);e(11.4,ay+2,2,1.8,H.shirt);e(13.6,ay+1.4,2.6,2.3,H.hide);e(13.8,ay-.4,1.8,1.1,H.hairC);r(2.2,ay+2.6,1.6,1.4,H.hide);return}
  e(12.6,ay+2.6,6.6,2.2,gown);r(7,ay+3.8,11,1,gownD);e(8.8,ay+2,2.2,1.8,H.shirt);e(6,ay+1.2,2.8,2.4,H.hide);e(5.4,ay-.6,2,1.2,H.hairC);r(4.6,ay+.6,1,.8,H.sh);r(7.4,ay+.6,1,.8,H.sh);
  r(18.6,ay+2.6,2.2,1.4,H.hide);p(8,ay+3.4,H.dk)}
@@ -538,6 +541,9 @@ function bike(o={}){const [c,g]=cv(36,24);const K=kit(g);const {r,e,p}=K;
  // the crate: wooden slats, rope, and a mouse's ears over the edge
  if(o.crate!==false){r(1,2,12,7,'#a87a4a');r(1,2,12,1,'#d0a26a');r(1,5,12,.8,'#7a5430');r(1,8,12,1,'#7a5430');r(1,2,1,7,'#c89a6a');r(12,2,1,7,'#6a4628');r(6.5,2,1,7,'#8a6038');
  line(1,3,12,8,'rgba(232,210,160,.9)');
+  // Marjoram's packet under her, from Fair night on: its edge of dark green oilcloth over the crate's front rim, under
+  // her chin, where the rider's back doesn't cover it, with its turn of string
+  if(o.packet){r(1.2,3.4,6.2,1.8,'#3e5a48');r(1.2,3.4,6.2,.5,'#6a8a6e');r(5,3.4,.6,1.8,'#d8c8a0')}
   // the mouse at the crate's back corner, behind the saddle, where Loin's back doesn't cover her: her round ears, and
   // her head over the edge, looking back down the road, with an eye and a pink nose, against the dark inside of the crate
   r(1,1.6,4.6,1.6,'#4a3020');r(.8,0,2,2,'#b08a6a');r(1.3,.5,1,1.1,'#e8b0a8');r(3.4,0,2,2,'#b08a6a');r(3.9,.5,1,1.1,'#e8b0a8');

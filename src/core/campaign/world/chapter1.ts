@@ -411,7 +411,10 @@ export const CHAPTER1_SCRIPTS: Readonly<Record<string, Script>> = {
       { if: ['c1.loop.under'], then: [{ say: 'barnaby', text: 'That was a walk, not a loop. Easy, I said. Not asleep.' }], else: [{ say: 'barnaby', text: 'That wasn\u2019t easy. That was you racing a hedge.' }] },
     ] },
     { say: 'barnaby', text: 'Bench, then bed. Don\u2019t touch my bench.' },
-    { leave: 'barnaby.home' },
+    // across the yard and in at the barn door to his bench, never fading where he stood
+    { camera: 'barnaby.home' },
+    { walk: 'barnaby.home', to: [[6, 5], [5, 5]], off: true },
+    { camera: null },
   ],
   'c1.beans.ask': [
     { say: 'tusker', text: 'Son. The far rows want picking before the rain. I\u2019ll supervise.', mood: 1 },
@@ -503,8 +506,12 @@ export const CHAPTER1_SCRIPTS: Readonly<Record<string, Script>> = {
     { say: 'barnaby', text: '...What did I do?' },
     { say: 'marjoram', text: 'You laughed.' },
     { if: ['c1.pear.eaten'], then: [{ say: 'marjoram', text: 'And you\u2019ve got pear down your front. Did you share it?' }, { say: 'loin', text: 'Yes.' }, { say: 'marjoram', text: 'Hm.' }] },
-    { leave: 'marjoram.yard' },
+    // up the path and in at the house door while the line's up, as at the gate in Chapter 2
+    { camera: 'marjoram.yard' },
+    { walk: 'marjoram.yard', to: [[22, 5]], together: true, off: true },
     { narrate: 'She goes back in. Supper, then bed.' },
+    { wait: 0, walks: true },
+    { camera: null },
     { set: 'c1.slice' },
   ],
 }

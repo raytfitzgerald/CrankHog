@@ -134,10 +134,16 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       r(9, 8, 1, 2, '#9a7048'); r(15, 8, 1, 2, '#9a7048')
       break
     case 'packet':
-      // Marjoram's oilcloth packet, strapped into the crate on the bike against the barn: its corner up over the
-      // crate's front edge, by the saddle, dark green oilcloth and a turn of string (placed on the bike's left tile)
-      r(9, 5.5, 5, 2, '#3e5a48'); r(10, 4.5, 3.5, 1, '#3e5a48'); r(10, 4.5, 3.5, 0.6, '#6a8a6e')
-      r(11.5, 4.5, 0.7, 3, '#d8c8a0')
+      // Marjoram's oilcloth packet, strapped into the crate on the bike against the barn, flat under the field mouse:
+      // its edge along the crate's rim, dark green oilcloth and a turn of string, poking out past her, and the mouse
+      // drawn again on top of it where the bike has her, so she's lying on it (placed on the bike's left tile; the
+      // bike's own units are this sprite's less 2 across and 5 down)
+      outlined = false
+      r(3, 5.6, 9.6, 2.4, NIGHT); r(3.5, 6.1, 8.6, 1.5, '#3e5a48'); r(3.5, 6.1, 8.6, 0.5, '#6a8a6e')
+      r(10, 5.8, 0.7, 2, '#d8c8a0')
+      r(3, 6.6, 4.6, 1.6, '#4a3020')
+      r(2.8, 5, 2, 2, '#b08a6a'); r(3.3, 5.5, 1, 1.1, '#e8b0a8'); r(5.4, 5, 2, 2, '#b08a6a'); r(5.9, 5.5, 1, 1.1, '#e8b0a8')
+      o(5, 7.6, 2.6, 1.6, '#b08a6a'); r(3.4, 8.6, 3.4, 0.5, '#8a6a4a'); r(3.8, 7.1, 1 / u, 1 / u, NIGHT); r(2.4, 7.7, 1 / u, 1 / u, '#e8b0a8')
       break
     case 'book':
       // Tusker's book, face down on the arm of his chair, keeping the page
@@ -218,6 +224,7 @@ function grave(u: number, empty = false): HTMLCanvasElement {
  * left (dir 1) it's turned round.
  */
 function onTile(id: string, dir: SpriteDir, u: number): HTMLCanvasElement {
+  if (id === 'bike.rider' && (dir === 0 || dir === 2)) return endOn(dir, u)
   const art = withGrid(u, () => id === 'bike.rider'
     ? bike({ frame: '#23262e', dark: '#111318', light: '#4a505c', crate: false })
     : trike({ bits: id === 'trike.bits' }))
@@ -261,6 +268,30 @@ function onTile(id: string, dir: SpriteDir, u: number): HTMLCanvasElement {
   g.fillStyle = '#8a909c'
   g.fillRect(px(7), px(27), px(6), Math.max(1, px(1)))
   g.fillRect(px(12), px(26.6), Math.max(1, px(1.4)), px(1.6))
+  return c
+}
+
+/**
+ * A masked rider's black bike end on, wheeled down the lane or up it (the collector's): the near wheel a dark upright
+ * oval, the bars across over it with their grips, the saddle and the far wheel above, foreshortened. Facing down the
+ * bars are nearest; facing up the saddle is.
+ */
+function endOn(dir: SpriteDir, u: number): HTMLCanvasElement {
+  const [c, , r] = canvas(36, 30, u)
+  const FR = '#23262e', DK = '#111318', LT = '#4a505c', TY = '#24242e'
+  const down = dir === 0
+  // the far wheel, higher up the tile and half hidden behind the frame
+  r(17, 11, 2, 8, TY); r(17.4, 12, 1.2, 6, '#3a3a46')
+  // the frame and seat tube, the saddle over it
+  r(17.2, 14, 1.6, 8, FR); r(17.5, 14, 0.6, 8, LT)
+  r(15.2, down ? 11.6 : 13, 5.6, 1.8, DK); r(15.2, down ? 11.6 : 13, 5.6, 0.6, LT)
+  // the near wheel: a tall dark tyre with the light of the rim down its middle and the hub across
+  r(16.6, 19, 2.8, 10, TY); r(17.5, 20, 1, 8, '#9aa0ac'); r(16.4, 23.4, 3.2, 1, '#d8dee8')
+  // the fork down to it, and the bars across the top of it with the grips at their ends (lower, nearer, facing down)
+  const by = down ? 16.4 : 15
+  r(16.8, by, 2.4, 3, FR)
+  r(10.5, by, 15, 1.2, FR); r(10.5, by, 15, 0.5, LT); r(9.4, by - 0.2, 2.2, 1.8, DK); r(24.4, by - 0.2, 2.2, 1.8, DK)
+  outline(c)
   return c
 }
 

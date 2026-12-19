@@ -46,7 +46,8 @@ export const LANE: GameMap = {
     { id: 'barnaby.top', who: 'barnaby', x: 11, y: 5, dir: 'down', when: ['c2', '!c2.lane'], talk: [{ when: ['c2.b.top'], script: 'c2.barnaby.top2' }, { script: 'c2.barnaby.top' }] },
     { id: 'badger', who: 'badger', x: 9, y: 13, dir: 'left', when: ['pip', '!c2-badger.won'], talk: [{ when: ['c2.badger.asked'], script: 'c2.badger.again' }, { script: 'c2.badger' }] },
     // at his loft in Chapter 2; on Fair day he's on the green (coyle.fair), and back after it (coyle.loft4, a tile along, so the corner by the trike's bits stays open)
-    { id: 'coyle.loft', who: 'coyle', x: 16, y: 27, dir: 'up', when: ['c2', '!c3'], wander: 1, talk: [{ when: ['!c2.coyle.toll'], script: 'c2.coyle' }, { script: 'c2.coyle.again' }] },
+    // a tile along from the corner by his loft, never on its ways in (15,27 and 16,27), so the corner always opens
+    { id: 'coyle.loft', who: 'coyle', x: 15, y: 28, dir: 'up', when: ['c2', '!c3'], wander: 1, keepOff: [[15, 27], [16, 27]], talk: [{ when: ['!c2.coyle.toll'], script: 'c2.coyle' }, { script: 'c2.coyle.again' }] },
     // he never stands on 15,27, the only way into the corner where the pram wheel leans and the trike's top side
     { id: 'coyle.loft4', who: 'coyle', x: 14, y: 28, dir: 'up', when: ['c3-fair.done', '!c4.lights'], wander: 1, keepOff: [[15, 27]], talk: [{ script: 'c3.coyle.home' }] },
     // fishing off the bridge, as he does every morning
@@ -122,6 +123,8 @@ export const CHAPTER2_ADDS: Readonly<Record<string, MapAdds>> = {
     hide: { 'hester.yard': ['!c2'], bracken: ['!c3.letter'] },
     npcs: [
       { id: 'collector', who: 'collector', x: 15, y: 15, dir: 'up', when: ['c2.lane', '!c2.collector'], talk: [{ script: 'c2.collector.again' }] },
+      // his black bike, leant by the gate a tile off while he talks; he wheels it back down the lane
+      { id: 'collector.bike', who: 'bike.rider', x: 17, y: 15, dir: 'left', when: ['c2.lane', '!c2.collector'], talk: [{ script: 'c2.collector.bike' }] },
       { id: 'marjoram.gate', who: 'marjoram', x: 15, y: 13, dir: 'down', when: ['c2.lane', '!c2.collector'], talk: [{ script: 'c2.collector.again' }] },
       { id: 'hester.race', who: 'hester', x: 17, y: 12, dir: 'left', when: ['c2.collector', '!c2-hester.done'], talk: [{ when: ['c2.hester.asked'], script: 'c2.hester.race.again' }, { script: 'c2.hester.race' }] },
       { id: 'hester.c2', who: 'hester', x: 18, y: 9, dir: 'left', when: ['c2-hester.done', '!c3'], wander: 2, talk: [{ when: ['c2.hester.let', 'c2.h.let'], script: 'c2.hester.let.after2' }, { when: ['c2.hester.let'], script: 'c2.hester.let.after' }, { when: ['c2.hester.beaten', 'c2.h.chain'], script: 'c2.hester.beaten.after2' }, { when: ['c2.hester.beaten'], script: 'c2.hester.beaten.after' }, { script: 'c2.hester.after' }] },
@@ -208,6 +211,9 @@ export const CHAPTER2_SCRIPTS: Readonly<Record<string, Script>> = {
     { narrate: 'He goes back down the lane with his hat in his hand.' },
     { face: 'collector', dir: 'down' },
     // down the lane and out of sight past the bottom of the field, never fading in plain view
+    // he takes his bike from by the gate, and wheels it down the lane beside him
+    { walk: 'collector.bike', path: ['left'] },
+    { walk: 'collector.bike', path: ['down', 'down', 'down', 'down'], together: true, off: true },
     { walk: 'collector', path: ['down', 'down', 'down', 'down'], off: true },
     { say: 'loin', text: 'What did you give him?' },
     { say: 'marjoram', text: 'Mind your own beans.', mood: 0 },
@@ -373,6 +379,7 @@ export const CHAPTER2_SCRIPTS: Readonly<Record<string, Script>> = {
   ],
   'c2.hester.after': [{ say: 'hester', text: 'Six out of six. Say it.', mood: 1 }],
   'c2.hester.after.twice': [{ narrate: 'Hester holds up six fingers. When you still don\u2019t say it, she holds up the other hand as well, for luck.' }],
+  'c2.collector.bike': [{ narrate: 'His bike, leant by the gate. Black all over: no colours, no bell, no crate.' }],
   'c2.window.evening': [{ narrate: 'Out of the window: the yard going dark, and the bunting already up on the green for tomorrow.' }],
   'c2.hester.let.after': [{ say: 'hester', text: 'Don\u2019t you EVER do that again.', mood: 2 }, { say: 'hester', text: '...Thanks.', mood: 0 }, { set: 'c2.h.let' }],
   'c2.hester.let.after2': [{ narrate: 'Hester is pretending you\u2019re not there. She\u2019s doing it very loudly.' }],

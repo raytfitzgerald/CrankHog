@@ -26,8 +26,8 @@ export function animal(id: string, dir: SpriteDir, frame: number): HTMLCanvasEle
 /** `quiet` keeps the mouth shut (the line has finished) while the eyes still blink now and then. t 0 never blinks. */
 export function portrait(id: string, mood: number, t: number, quiet?: boolean): HTMLCanvasElement
 export function animalPortrait(id: string, mood: number, t: number): HTMLCanvasElement
-/** Loin's bike with the crate, side on, 36 x 24 units: red paint that came out brown. Another frame colour, or no crate, for other riders. */
-export function bike(o?: { frame?: string; dark?: string; light?: string; crate?: boolean }): HTMLCanvasElement
+/** Loin's bike with the crate, side on, 36 x 24 units: red paint that came out brown. Another frame colour, or no crate, for other riders; `packet`: Marjoram's packet in the crate. */
+export function bike(o?: { frame?: string; dark?: string; light?: string; crate?: boolean; packet?: boolean }): HTMLCanvasElement
 /** Old Coyle's tricycle, side on, 36 x 24 units, ridden like the bike (same cranks and saddle); `bits` leaves its front wheel off. */
 export function trike(o?: { bits?: boolean }): HTMLCanvasElement
 export function grass(w: number, h: number, seed?: number): HTMLCanvasElement

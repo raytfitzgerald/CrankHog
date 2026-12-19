@@ -174,5 +174,10 @@ export type Step =
   }
   /** Someone on the map looks different from here to the scene's end, by npc id and cast id (the collector's hat off). */
   | { readonly look: string; readonly as: string }
+  /**
+   * Someone comes onto the map mid-scene, by npc id, whatever their flags: fading in at `at` (a door they come out of),
+   * else at home, facing `dir`. A walk then takes them where they're going (Marjoram back out of the house at midsummer).
+   */
+  | { readonly come: string; readonly at?: readonly [number, number]; readonly dir?: Dir }
 
 export type Script = readonly Step[]
