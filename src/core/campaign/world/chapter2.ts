@@ -394,7 +394,7 @@ export const CHAPTER2_SCRIPTS: Readonly<Record<string, Script>> = {
   'c2.hester.after': [{ say: 'hester', text: 'Six out of six. Say it.', mood: 1 }],
   'c2.hester.after.twice': [{ narrate: 'Hester holds up six fingers. When you still don\u2019t say it, she holds up the other hand as well, for luck.' }],
   'c2.collector.bike': [{ narrate: 'His bike, leant by the gate. Black all over: no colours, no bell, no crate.' }],
-  'c2.window.evening': [{ narrate: 'Out of the window: the yard going dark, and the bunting already up on the green for tomorrow.' }],
+  'c2.window.evening': [{ narrate: 'Out of the window: the yard going dark. Down on the green the stalls are up for tomorrow, with just the one flag between them.' }],
   'c2.hester.let.after': [{ say: 'hester', text: 'Don\u2019t you EVER do that again.', mood: 2 }, { say: 'hester', text: '...Thanks.', mood: 0 }, { set: 'c2.h.let' }],
   'c2.hester.let.after2': [{ narrate: 'Hester is pretending you\u2019re not there. She\u2019s doing it very loudly.' }],
   'c2.pip.after': [{ say: 'pip', text: '...', mood: 1 }, { narrate: 'Pip turns her head and looks at you with one eye, then the other. Neither eye is impressed.' }],
