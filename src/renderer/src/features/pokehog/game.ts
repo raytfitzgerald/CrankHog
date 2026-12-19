@@ -223,6 +223,7 @@ export class Game {
     this.flags = new Set(s.flags)
     this.chapter = s.chapter
     this.enter({ map: s.map, x: s.x, y: s.y, dir: s.dir }, false)
+    this.clearSpot()
     this.fade = 1
     this.fadeTo = 1
     if (this.flags.has('act1.done')) { this.ended = { act: 1, ...actOneSummary(this.flags) }; this.beatAt = this.time; return }
@@ -234,6 +235,24 @@ export class Game {
       })
       this.resumeId = s.resume
       this.runScript(s.resume)
+    }
+  }
+
+  /**
+   * A save from before something was put where Loin stood (the tricycle on the green) loads him inside it: he steps
+   * to the nearest open tile instead, never onto a door or a scene's tile.
+   */
+  private clearSpot(): void {
+    const taken = (x: number, y: number) => this.decorShown().some((d) => d.block && d.x === x && d.y === y) || this.actors.some((a) => a.w.x === x && a.w.y === y)
+    const { x, y, dir } = this.player
+    if (!taken(x, y)) return
+    const free = (fx: number, fy: number) => !!tileAt(this.map, fx, fy)?.walk && !taken(fx, fy) &&
+      !this.map.warps.some((w) => w.x === fx && w.y === fy) && !(this.map.triggers ?? []).some((t) => t.x === fx && t.y === fy)
+    for (let r = 1; r <= 4; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      if (Math.abs(dx) + Math.abs(dy) !== r || !free(x + dx, y + dy)) continue
+      this.player = standing(x + dx, y + dy, dir)
+      this.placePal()
+      return
     }
   }
 
@@ -795,15 +814,22 @@ export class Game {
       } })
     }
     // two people a tile apart up and down would stand in each other (the sprites are taller than a tile): while Loin
-    // stands still next to someone, the pair step a little apart, sideways
+    // stands still next to someone, they step a little apart. Someone beside him first: he steps away from them (both
+    // sides taken, he stays and they step off). Someone above or below him then steps the other way from him, a good
+    // half tile, so a head never sits in a body (and nobody is pushed back into the one beside him).
     const me = this.player
     const still = !isWalking(me)
-    let meDx = 0
+    const standingAt = (x: number, y: number) => this.actors.some((a) => a.w.x === x && a.w.y === y && !isWalking(a.w)) ||
+      this.decorShown().some((d) => d.block && d.x === x && d.y === y)
+    const left = still && standingAt(me.x - 1, me.y), right = still && standingAt(me.x + 1, me.y)
+    const upDown = still && (standingAt(me.x, me.y - 1) || standingAt(me.x, me.y + 1))
+    let meDx = left && !right ? 7 : right && !left ? -7 : 0
+    if (upDown && !left && !right) meDx = -12
     const apart = (x: number, y: number, walking: boolean): number => {
       if (!still || walking) return 0
-      if (x === me.x && Math.abs(y - me.y) === 1) { meDx = -9; return 9 }
+      if (x === me.x && Math.abs(y - me.y) === 1) return meDx > 0 ? -12 : 12
       // side by side, a snout's width apart: never nose to nose
-      if (y === me.y && Math.abs(x - me.x) === 1) { meDx = meDx || (x > me.x ? -7 : 7); return x > me.x ? 7 : -7 }
+      if (y === me.y && Math.abs(x - me.x) === 1) return x > me.x ? 7 : -7
       return 0
     }
     for (const d of this.decorShown()) put(d.who, standing(d.x, d.y, d.dir ?? 'down'), 0, 1, false, grid(d.dx ?? 0) + (d.block ? apart(d.x, d.y, false) : 0), grid(d.dy ?? 0))
@@ -816,7 +842,9 @@ export class Game {
     const pal = this.pal
     if (pal && !(pal.w.x === me.x && pal.w.y === me.y)) {
       const above = position(pal.w).y < position(me).y - 0.1
-      put(pal.c.who, pal.w, 2.1, 1, true, above ? 18 : 0, grid(-3 + Math.sin(this.time * 5) * 1.5))
+      // never on anyone's head: over Loin she hops well to one side, clear of his ears; over someone else, off them
+      const onHead = !isWalking(pal.w) && this.actors.some((a) => a.w.x === pal.w.x && a.w.y === pal.w.y + 1)
+      put(pal.c.who, pal.w, 2.1, 1, true, above ? 24 : onHead ? 16 : 0, grid(-3 + Math.sin(this.time * 5) * 1.5))
     }
     // midsummer: sat in the grass with his back against Tusker's chair, in front of it, until the night takes him
     const sat = this.flags.has('c4.sat') && !this.flags.has('c4.dawn') && this.map.id === 'lowfield.yard' && me.x === 12 && me.y === 8 && still

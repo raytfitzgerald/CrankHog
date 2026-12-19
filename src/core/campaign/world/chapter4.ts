@@ -121,6 +121,8 @@ export const CHAPTER4_ADDS: Readonly<Record<string, MapAdds>> = {
       { who: 'lantern', x: 12, y: 7, when: ALIVE, block: true },
       { who: 'hester', x: 15, y: 9, dir: 'left', dx: -7, when: ['c4', '!c4.lights'], block: true },
       { who: 'sheet', x: 18, y: 7, when: ['c4.dawn'] },
+      // one of their bikes, left: its rider never got up again (Barnaby and the plough)
+      { who: 'bike.rider', x: 21, y: 13, dir: 'left', when: ['c4.dawn'], block: true },
       { who: 'tubtipped', x: 3, y: 7, when: ['c4.dawn'] },
       // the riders' black bikes: the leader's where he got off it, the rest left either side of the yard
       { who: 'bike.rider', x: 9, y: 11, dir: 'right', when: NIGHT_RIDERS },
@@ -131,6 +133,7 @@ export const CHAPTER4_ADDS: Readonly<Record<string, MapAdds>> = {
       { x: 15, y: 9, talk: [{ when: ['c4.h.1', '!c4.lights'], script: 'c4.hester.2' }, { when: ['c4', '!c4.lights'], script: 'c4.hester' }] },
       { x: 3, y: 7, talk: [{ when: ['c4.dawn'], script: 'c4.tub' }] },
       { x: 18, y: 7, talk: [{ when: ['c4.dawn'], script: 'c4.sheet' }] },
+      { x: 21, y: 13, talk: [{ when: ['c4.dawn'], script: 'c4.riderbike' }] },
     ],
     // nobody leaves the yard on the shortest night
     triggers: [{ x: 15, y: 14, script: 'c4.gate', when: ALIVE }],
@@ -245,6 +248,7 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
     { set: 'c4.h.1' },
   ],
   'c4.nothing': [{ narrate: 'Iron. No eyes behind it you can see.' }],
+  'c4.riderbike': [{ narrate: 'One of their black bikes, against the fence where it was left. Its rider didn\u2019t ride away with the others. Nobody in Lowfield will touch it.' }],
   'c4.hooks': [{ narrate: 'The hooks.' }],
   'c4.block': [{ narrate: 'The block.' }],
   'c4.coyle.twice': [{ narrate: 'Coyle sits with you a while. Neither of you says anything.' }],

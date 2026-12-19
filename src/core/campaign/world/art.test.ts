@@ -29,7 +29,8 @@ describe('bikes and the tricycle on the maps', () => {
   it('puts the riders\u2019 bikes in the yard only while the riders are', () => {
     expect(at('lowfield.yard', 'bike.rider', ['c4', 'c4.lights'])).toHaveLength(5)
     expect(at('lowfield.yard', 'bike.rider', ['c4'])).toHaveLength(0)
-    expect(at('lowfield.yard', 'bike.rider', ['c4', 'c4.lights', 'c4.dawn'])).toHaveLength(0)
+    // the morning after, one is left: the rider Barnaby killed never rode it away
+    expect(at('lowfield.yard', 'bike.rider', ['c4', 'c4.lights', 'c4.dawn'])).toHaveLength(1)
   })
 
   it('stands the tricycle by Coyle, whole until the Fair and in bits after', () => {

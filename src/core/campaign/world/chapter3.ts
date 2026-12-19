@@ -65,8 +65,8 @@ export const GREEN: GameMap = {
     ...[3, 8, 14, 19].map((x) => ({ who: 'bunting', x, y: 6, when: ['c3.letter', '!c4'] })),
     { who: 'haybike', x: 2, y: 7, when: ['c3.letter', '!c3-fair.done'], block: true },
     { who: 'haybike', x: 1, y: 10, when: ['c3.letter', '!c3-fair.done'], block: true },
-    // Coyle's tricycle, stood in front of him (he's behind it, holding it), until the race
-    { who: 'trike', x: 3, y: 10, dir: 'right', dx: 2, when: ['c3.letter', '!c3-fair.done'], block: true },
+    // Coyle's tricycle, stood beside him (he's at its bars), until the race: not under him, nor in the crowd's way
+    { who: 'trike', x: 2, y: 9, dir: 'right', dx: -3, when: ['c3.letter', '!c3-fair.done'], block: true },
     { who: 'cheese', x: 18, y: 11, dx: 8, when: ['c3.letter', '!c3-fair.done'] },
     { who: 'cheese', x: 8, y: 11, dx: 8, when: ['c3-fair.done', '!c4'] },
   ],
@@ -77,6 +77,7 @@ export const GREEN: GameMap = {
     ...[[3, 3], [10, 3], [13, 3], [18, 3]].map(([x, y]) => ({ x: x ?? 0, y: y ?? 0, talk: [{ when: ['c4.dawn'], script: 'c4.green.window' }, { when: ['c3-fair.done'], script: 'c3.window.evening' }, { script: 'c3.window' }] })),
     ...[5, 12, 20].map((x) => ({ x, y: 3, talk: [{ when: ['c4.dawn'], script: 'c4.green.door' }, ...(x === 5 ? [{ when: ['c3.letter', '!c4'], script: 'c3.door.5.fair' }] : []), { script: `c3.door.${x}` }] })),
     ...[10, 11, 12, 13, 14, 15].map((x) => ({ x, y: 13, talk: [{ script: 'c3.wall' }] })),
+    { x: 2, y: 9, talk: [{ when: ['c3.letter', '!c3-fair.done'], script: 'c3.trike' }] },
     ...[7, 8, 9].map((y) => ({ x: 6, y, talk: [{ when: ['c3.letter', '!c3-fair.done'], script: 'c3.startline' }] })),
   ],
   triggers: [{ x: 22, y: 8, script: 'c3.green.in', when: ['c3.letter', '!c3.green'] }],
@@ -296,6 +297,7 @@ export const CHAPTER3_SCRIPTS: Readonly<Record<string, Script>> = {
     ] },
     { choice: ['Pace Coyle again (40 min at 55 %, the band tight)', 'Not now'], then: [[{ ride: 'c3.coyle' }], [{ say: 'coyle', text: 'I\u2019ll be here.' }]] },
   ],
+  'c3.trike': [{ narrate: 'Coyle\u2019s tricycle, polished for the Fair. A big front wheel, a pigeon basket, and two back wheels from a pram. Don\u2019t ask whose.' }],
   'c3.coyle.after': [{ say: 'coyle', text: 'Same time next year. If I\u2019m spared.', mood: 1 }],
   'c3.coyle.loft': [{ narrate: 'The loft\u2019s shut. Coyle\u2019s at the Fair, on that tricycle.' }],
   'c3.tusker.breakfast': [{ say: 'tusker', text: 'Fair day. Twenty in a row, son. Barnaby\u2019s got a letter. Let him tell it.', mood: 1 }],

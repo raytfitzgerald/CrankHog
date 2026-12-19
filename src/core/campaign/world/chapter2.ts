@@ -64,6 +64,7 @@ export const LANE: GameMap = {
     ...[16, 17, 18, 19].map((y) => ({ x: 8, y, talk: [{ when: ['c4.dawn'], script: 'c4.hedge' }, { script: 'c2.hedge' }] })),
     ...[15, 16, 17, 18].map((x) => ({ x, y: 26, talk: [{ when: ['away'], script: 'c3.coyle.loft' }, { when: ['c4.dawn'], script: 'c4.loft' }, { script: 'c2.loft' }] })),
     ...[2, 4, 6, 8, 10, 16, 18].map((x) => ({ x, y: 22, talk: [{ when: ['c4.dawn'], script: 'c4.river' }, { script: 'c2.river' }] })),
+    { x: 18, y: 28, talk: [{ when: ['c3-fair.done', '!c4.lights'], script: 'c3.trike.bits' }, { when: ['c2', '!c3'], script: 'c2.trike' }] },
   ],
   triggers: [
     { x: 13, y: 29, script: 'c2.valley', when: ['!c4.dawn'] },
@@ -252,6 +253,8 @@ export const CHAPTER2_SCRIPTS: Readonly<Record<string, Script>> = {
   'c3.jory': [{ say: 'jory', text: 'Nothing today either. They were all at the fair.' }],
   'c4.jory': [{ narrate: 'Old Jory is on the bridge with his line in the water. He doesn\u2019t say they\u2019re down there. He looks at the bend, where the current goes round, and then he doesn\u2019t look at it.' }],
   'c4.loft': [{ narrate: 'The loft is shut. Coyle\u2019s at the farm. He goes every day.' }],
+  'c2.trike': [{ narrate: 'Coyle\u2019s tricycle, by the loft. He built it in his twenties. The back wheels are from a pram. Don\u2019t ask whose.' }],
+  'c3.trike.bits': [{ narrate: 'Coyle\u2019s tricycle, in bits on a sack. In bits till next year, he says, and then it\u2019ll go round once more.' }],
   'c2.river': [{ narrate: 'The river. Brown and quick, round the bend and away down the valley.' }],
   'c4.river': [{ narrate: 'The river. You don\u2019t look at the bend.' }],
   'c4.valley': [{ narrate: 'Not on foot. The bike\u2019s in the yard.' }, { warp: { map: 'lowfield.lane', x: 13, y: 27, dir: 'up' } }],
