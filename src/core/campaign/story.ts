@@ -202,3 +202,20 @@ export function fightFlags(f: StoryFight, over: 'won' | 'lost' | 'ended'): { set
 export function joinsOn(f: StoryFight, over: 'won' | 'lost' | 'ended'): readonly string[] {
   return over === 'won' && f.phase === (f.fight.kind === 'boss' ? 2 : f.fight.kind === 'man' ? 2 : 1) ? (f.fight.joins ?? []) : []
 }
+
+/**
+ * The hits in a round's telling (the log in the order it's told) that went through a guard: a move that ignores guards
+ * (Long pull) against a side that guarded that round, so the telling can say why nothing came back. By index.
+ */
+export function throughGuard(log: readonly BoutEvent[]): ReadonlySet<number> {
+  const guarded = new Set<SideId>()
+  const out = new Set<number>()
+  let last: { side: SideId; move: string } | null = null
+  log.forEach((e, i) => {
+    if (e.k === 'move') {
+      last = { side: e.side, move: e.move }
+      if (moveById(e.move)?.effects.some((x) => x === 'halfDamage' || x === 'blockHalf' || x === 'reflectQuarter')) guarded.add(e.side)
+    } else if (e.k === 'hit' && !e.blocked && last && last.side === e.side && guarded.has(e.side === 'a' ? 'b' : 'a') && moveById(last.move)?.effects.includes('ignoresGuard')) out.add(i)
+  })
+  return out
+}

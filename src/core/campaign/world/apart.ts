@@ -29,7 +29,7 @@ export const NUDGE_UP_DOWN = 6
  * Pixels each steps sideways: `me` for Loin, `spots` in the order given (0 for those that stay); and up or down
  * (`meDy`, `dys`) when someone stands straight above or below him.
  */
-export function apart(me: { x: number; y: number }, spots: readonly Spot[]): { me: number; spots: number[]; meDy: number; dys: number[] } {
+export function apart(me: { x: number; y: number }, spots: readonly Spot[], pip?: { x: number; y: number } | null): { me: number; spots: number[]; meDy: number; dys: number[]; pip: number } {
   const tall = spots.filter((s) => !s.low)
   const at = (x: number, y: number) => tall.some((s) => s.x === x && s.y === y)
   // a column beside a tile is crowded when anyone stands in it a row up, level, or a row down
@@ -38,15 +38,26 @@ export function apart(me: { x: number; y: number }, spots: readonly Spot[]): { m
   const vertical = at(me.x, me.y - 1) || at(me.x, me.y + 1)
   const leftSide = at(me.x - 1, me.y), rightSide = at(me.x + 1, me.y)
   const leftFree = !crowded(me.x - 1, me.y), rightFree = !crowded(me.x + 1, me.y)
+  // Pip, beside him (level or a row off): he'd rather step the other way, so the two never share a half tile
+  const pipSide = pip && Math.abs(pip.x - me.x) === 1 && Math.abs(pip.y - me.y) <= 1 ? Math.sign(pip.x - me.x) : 0
   let mine = 0
-  if (vertical) mine = leftFree ? -STEP_UP_DOWN : rightFree ? STEP_UP_DOWN : 0
-  else if (leftSide && !rightSide && rightFree) mine = STEP_SIDE
+  if (vertical) {
+    const first = pipSide === -1 ? 1 : -1
+    const free = (d: number) => (d < 0 ? leftFree : rightFree)
+    mine = free(first) ? first * STEP_UP_DOWN : free(-first) ? -first * STEP_UP_DOWN : 0
+  } else if (leftSide && !rightSide && rightFree) mine = STEP_SIDE
   else if (rightSide && !leftSide && leftFree) mine = -STEP_SIDE
   else if (!leftSide && !rightSide) {
     // only someone on a corner (a row up or down, a tile over): his head in their side, or theirs in his
     const cornerLeft = at(me.x - 1, me.y - 1) || at(me.x - 1, me.y + 1), cornerRight = at(me.x + 1, me.y - 1) || at(me.x + 1, me.y + 1)
     if (cornerLeft && !cornerRight && rightFree) mine = STEP_SIDE
     else if (cornerRight && !cornerLeft && leftFree) mine = -STEP_SIDE
+  }
+  // the only way he can step is toward her: she hops the same way off it if there's room past her, or he stays put
+  let pipDx = 0
+  if (pip && pipSide && Math.sign(mine) === pipSide) {
+    if (!crowded(pip.x + pipSide, pip.y)) pipDx = mine
+    else mine = 0
   }
   const theirs = spots.map((s) => {
     if (s.fixed || s.low) return 0
@@ -79,7 +90,10 @@ export function apart(me: { x: number; y: number }, spots: readonly Spot[]): { m
     if (!s.fixed) dys[i] = up ? -nudge : nudge
     meDy += (up ? 1 : -1) * (s.fixed ? nudge * 2 : nudge)
   })
-  return { me: mine, spots: theirs, meDy: Math.max(-NUDGE_UP_DOWN * 2, Math.min(NUDGE_UP_DOWN * 2, meDy)), dys }
+  // never lifted onto someone lying down: toward a lying neighbour he takes only half a nudge
+  const lying = (dy: number) => spots.some((s) => s.low && s.x === me.x && s.y === me.y + dy)
+  const most = (dy: number) => (lying(dy) ? NUDGE_UP_DOWN / 2 : NUDGE_UP_DOWN * 2)
+  return { me: mine, spots: theirs, meDy: Math.max(-most(-1), Math.min(most(1), meDy)), dys, pip: pipDx }
 }
 
 /** Things wider than their tile (the tricycle, in bits or whole, and the riders' bikes), which take the tiles either side too. */
