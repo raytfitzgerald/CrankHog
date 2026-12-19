@@ -935,6 +935,12 @@ export class Game {
       g.globalAlpha = 1
     }
     this.drawRider(g, 'loin', 180, 150 + lift(207), crank)
+    // Tusker in his chair at the end of the rows, counting: on the grass this side of the road, so nearer than Loin and
+    // drawn after him, his head clear of the road
+    if (ride.scene === 'beans') {
+      const tx = -Math.round((scroll * S * 0.8) % 480) + 420
+      for (const cx of [tx, tx + 480]) if (cx > -40 && cx < W) { g.drawImage(this.spriteFor('chair', 'up', 0), cx, 211); g.drawImage(this.spriteFor('tusker', 'up', 0), cx + 1, 203) }
+    }
     // Pip flies alongside, a little ahead, as if she knows the way, low enough to stay off the numbers
     // on the road out she sits on the handlebars as far as the bridge, then flies
     if (ride.pip && ride.open && r.done < BRIDGE_AT) {
@@ -960,12 +966,6 @@ export class Game {
         g.fillRect(x + 2, 152, 10, 30)
         g.fillStyle = '#5b8a3c'
         for (let k = 0; k < 4; k++) g.fillRect(x + 3 + (k % 2) * 4, 154 + k * 7, 4, 4)
-      }
-      if (scene === 'beans') {
-        // Tusker in his chair at the end of the rows, counting
-        const tx = x0 + 420
-        // in front of the road, so he never pokes up behind Loin's head
-        for (const cx of [tx, tx + 480]) if (cx > -40 && cx < W) { g.drawImage(this.spriteFor('chair', 'up', 0), cx, 204); g.drawImage(this.spriteFor('tusker', 'up', 0), cx + 1, 196) }
       }
       return
     }

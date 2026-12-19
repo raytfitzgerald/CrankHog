@@ -414,7 +414,7 @@ export const CHAPTER1_SCRIPTS: Readonly<Record<string, Script>> = {
   ],
   'c1.beans.ask.again': [{ say: 'tusker', text: 'The far rows, son. The rain won\u2019t wait and neither will I.', mood: 1 }, { run: 'c1.beans.choice' }],
   'c1.beans.choice': [
-    { choice: ['Carry beans to the barn (6 \u00d7 20 s hard)', 'Not tonight'], then: [
+    { choice: ['Carry beans to the barn (six runs, 7 min, 60 to 120 %)', 'Not tonight'], then: [
       [{ say: 'tusker', text: 'Crate on the bike. Up the rows and back. Six runs. Like I used to.' }, { ride: 'c1.beans' }],
       [{ say: 'tusker', text: 'Your brother would.', mood: 2 }],
     ] },
