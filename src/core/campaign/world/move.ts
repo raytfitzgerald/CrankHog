@@ -1,5 +1,5 @@
 import { ahead, mapSize, tileAt } from './map'
-import { type Dir, type GameMap } from './types'
+import { DIRS, type Dir, type GameMap } from './types'
 
 /** Tiles a second at a walk. */
 export const WALK_SPEED = 4
@@ -53,4 +53,47 @@ export function advance(w: Walker, dt: number, speed = WALK_SPEED): Walker {
   if (!isWalking(w)) return w
   const t = Math.min(1, w.t + dt * speed)
   return t >= 1 ? { ...w, t: 1, fromX: w.x, fromY: w.y } : { ...w, t }
+}
+
+/**
+ * The shortest way from (x, y) to the first of `targets` that can be reached, over walkable tiles nobody stands on
+ * (`taken`), as steps; null when none can be. A target that's taken itself is passed over. Of the shortest ways, one
+ * that keeps on in a straight line while that still gets nearer, so nobody zigzags across a yard.
+ */
+export function routeTo(map: GameMap, x: number, y: number, targets: readonly (readonly [number, number])[], taken: (x: number, y: number) => boolean): Dir[] | null {
+  const { w } = mapSize(map)
+  const key = (a: number, b: number) => b * w + a
+  for (const [tx, ty] of targets) {
+    if (tx === x && ty === y) return []
+    if (!free(map, tx, ty, taken)) continue
+    // how far every tile is from the target, walking
+    const dist = new Map<number, number>([[key(tx, ty), 0]])
+    const queue: [number, number][] = [[tx, ty]]
+    while (queue.length && !dist.has(key(x, y))) {
+      const [cx, cy] = queue.shift()!
+      const dc = dist.get(key(cx, cy))!
+      for (const d of DIRS) {
+        const [nx, ny] = ahead(cx, cy, d)
+        if (dist.has(key(nx, ny))) continue
+        if (!(nx === x && ny === y) && !free(map, nx, ny, taken)) continue
+        dist.set(key(nx, ny), dc + 1)
+        queue.push([nx, ny])
+      }
+    }
+    const left = dist.get(key(x, y))
+    if (left === undefined) continue
+    const steps: Dir[] = []
+    let cx = x, cy = y, n = left
+    let last: Dir | null = null
+    while (n > 0) {
+      const nearer = (d: Dir) => { const [nx, ny] = ahead(cx, cy, d); return dist.get(key(nx, ny)) === n - 1 }
+      const d: Dir = last && nearer(last) ? last : DIRS.find(nearer)!
+      ;[cx, cy] = ahead(cx, cy, d)
+      steps.push(d)
+      last = d
+      n--
+    }
+    return steps
+  }
+  return null
 }

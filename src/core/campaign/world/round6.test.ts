@@ -98,7 +98,9 @@ describe('the night and the morning', () => {
   it('the night\u2019s end is a checkpoint of its own, on the branded face', () => {
     const end = SCRIPTS['c4.night.end']!
     expect(isCheckpoint(end)).toBe(true)
-    expect(text('c4.night')).toContain('"run":"c4.night.end"')
+    // through the night's own checkpoints (round 7)
+    expect(text('c4.night')).toContain('"run":"c4.night.hours"')
+    expect(text('c4.night.barnaby')).toContain('"run":"c4.night.end"')
   })
   it('the long line near dawn is two sentences', () => {
     expect(text('c4.night')).not.toMatch(/never gets up again, and fights/)

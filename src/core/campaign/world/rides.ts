@@ -13,7 +13,10 @@ export interface RideLine {
   readonly when?: Judged | 'off'
   /** Said only while these story flags hold. */
   readonly if?: readonly string[]
-  /** Taken down once the ride is this far on (a share, 0 to 1), however long it's been up: a goodbye that's over. */
+  /**
+   * Up until the ride is this far on (a share, 0 to 1), and taken down then however long it's been up: a goodbye that's
+   * over, a question about what's in view while it's in view.
+   */
   readonly until?: number
 }
 
@@ -80,7 +83,8 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
       { at: 0.48, who: 'barnaby', text: 'Breathe out on climbs.' },
       { at: 0.5, who: 'loin', text: 'I do.' },
       { at: 0.52, who: 'barnaby', text: 'You don\u2019t.' },
-      { at: 0.86, who: 'loin', text: 'Is that the bridge? That\u2019s the bridge. Why is there a pig on a chain on the bridge?' },
+      // as Brannock and Gristle come into view on the deck (about 3:00 left), up until about 1:30 left
+      { at: 0.933, who: 'loin', text: 'Is that the bridge? That\u2019s the bridge. Why is there a pig on a chain on the bridge?', until: 0.967 },
     ],
     goodShare: 0.8,
     goodLine: { at: 1, who: 'barnaby', text: 'Good. You rode the hills steady.' },

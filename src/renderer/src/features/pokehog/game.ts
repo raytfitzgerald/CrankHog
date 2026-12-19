@@ -5,7 +5,7 @@
 
 import {
   actOneSummary, advance, apart, covers, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, holds, isWalking, MAPS, next, npcsShown, objective, pick,
-  position, RIDES, riddenSeconds, rideShare, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
+  position, RIDES, riddenSeconds, rideShare, routeTo, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
 } from '@core/campaign'
@@ -62,6 +62,10 @@ interface Actor {
   idleFor: number
   /** Looking different for the rest of the scene (the collector with his hat off). */
   as?: string
+  /** Steps left of a walk the scene didn't wait for (the family out of the door at once), and what to do at the end. */
+  route?: Dir[]
+  off?: boolean
+  toward?: string
 }
 
 interface RideState {
@@ -408,12 +412,17 @@ export class Game {
       if (b.kind === 'shake') { this.shakeFor = b.seconds; continue }
       if (b.kind === 'leave') {
         const a = this.actors.find((x) => x.npc.id === b.who)
-        if (a) { this.actors = this.actors.filter((x) => x !== a); this.leaving.push({ who: a.as ?? a.npc.who, w: a.w, for: 0.5 }) }
+        if (a) this.leaveNow(a)
         continue
       }
       if (b.kind === 'closeup') { this.closeup = b.who ? { who: b.who, mood: b.mood } : null; continue }
       if (b.kind === 'camera') { this.camOn = b.who; continue }
       if (b.kind === 'look') { const a = this.actors.find((x) => x.npc.id === b.who); if (a) a.as = b.as; continue }
+      if (b.kind === 'walk' && b.together) {
+        const a = this.actors.find((x) => x.npc.id === b.who)
+        if (a) { a.route = this.routeFor(a, b); a.off = b.off; a.toward = b.toward; if (!a.route.length) this.arrive(a) }
+        continue
+      }
       if (b.kind === 'back') { this.stepBack(); continue }
       if (b.kind === 'done') {
         const back = this.resume.pop()
@@ -719,11 +728,12 @@ export class Game {
       if (this.fight.done) this.finishFight()
       return
     }
+    this.walkRoutes(dt)
     if (this.beat) {
       const b = this.beat
       if (b.kind === 'fade') { if (Math.abs(this.fade - this.fadeTo) < 0.01) this.step(); return }
       // a held moment with no box: Z can't pass it early, so a key mashed through the line before doesn't skip it
-      if (b.kind === 'wait') { if (this.time - this.beatAt >= b.seconds) this.step(); return }
+      if (b.kind === 'wait') { if (this.time - this.beatAt >= b.seconds && !(b.walks && this.actors.some((a) => a.route))) this.step(); return }
       // someone walking in a scene, a tile at a time, through whatever's there (nobody else moves meanwhile)
       if (b.kind === 'walk') { this.walkOn(b, dt); return }
       if (b.kind === 'say' || b.kind === 'narrate') {
@@ -772,6 +782,7 @@ export class Game {
     }
     // the people on the map wander about at home
     for (const a of this.actors) {
+      if (a.route) continue
       a.w = advance(a.w, dt, 2.5)
       if (isWalking(a.w) || !a.npc.wander) continue
       a.idleFor -= dt
@@ -782,7 +793,8 @@ export class Game {
       const dirs: Dir[] = ['down', 'left', 'up', 'right']
       const d = dirs[Math.floor(Math.random() * 4)] ?? 'down'
       const [nx, ny] = ahead(a.w.x, a.w.y, d)
-      if (Math.abs(nx - a.npc.x) > a.npc.wander || Math.abs(ny - a.npc.y) > a.npc.wander || this.nearDoor(nx, ny)) { a.w = { ...a.w, dir: d }; continue }
+      const kept = (a.npc.keepOff ?? []).some(([kx, ky]) => kx === nx && ky === ny)
+      if (Math.abs(nx - a.npc.x) > a.npc.wander || Math.abs(ny - a.npc.y) > a.npc.wander || this.nearDoor(nx, ny) || kept) { a.w = { ...a.w, dir: d }; continue }
       a.w = tryStep(a.w, d, this.map, (x, y) => this.taken(x, y, a), false)
     }
   }
@@ -793,13 +805,65 @@ export class Game {
   private walkOn(b: Extract<Beat, { kind: 'walk' }>, dt: number): void {
     const a = this.actors.find((x) => x.npc.id === b.who)
     if (!a) { this.walkLeft = null; this.step(); return }
-    if (!this.walkLeft) this.walkLeft = [...b.path]
+    if (!this.walkLeft) this.walkLeft = this.routeFor(a, b)
     a.w = advance(a.w, dt, SCENE_WALK)
     if (isWalking(a.w)) return
     const d = this.walkLeft.shift()
-    if (!d) { this.walkLeft = null; this.step(); return }
+    if (!d) {
+      this.walkLeft = null
+      a.off = b.off
+      a.toward = b.toward
+      this.arrive(a)
+      this.step()
+      return
+    }
     const [nx, ny] = ahead(a.w.x, a.w.y, d)
     a.w = { x: nx, y: ny, fromX: a.w.x, fromY: a.w.y, t: 0, dir: d, steps: a.w.steps + 1 }
+  }
+
+  /**
+   * The way a scene's walk goes: its own path, or the shortest way to the first of its places that's free, round Loin,
+   * Pip, whoever's standing and whatever's in the way. Nowhere to go: no steps.
+   */
+  private routeFor(a: Actor, b: Extract<Beat, { kind: 'walk' }>): Dir[] {
+    if (!b.to) return [...b.path]
+    const pal = this.pal
+    const taken = (x: number, y: number) => (this.player.x === x && this.player.y === y) || (!!pal && pal.w.x === x && pal.w.y === y) ||
+      this.actors.some((o) => o !== a && o.w.x === x && o.w.y === y) || this.decorShown().some((d) => d.block && covers(d, x, y))
+    const way = routeTo(this.map, a.w.x, a.w.y, b.to, taken)
+    return way ? [...way, ...b.path] : []
+  }
+
+  /** At the end of a scene's walk: they turn to whoever they came to, or leave (`off`). */
+  private arrive(a: Actor): void {
+    const off = a.off, toward = a.toward
+    delete a.route; delete a.off; delete a.toward
+    if (off) { this.leaveNow(a); return }
+    const t = toward ? this.actors.find((x) => x.npc.id === toward) : undefined
+    if (t) {
+      const dx = t.w.x - a.w.x, dy = t.w.y - a.w.y
+      const dir: Dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : dy < 0 ? 'up' : a.w.dir
+      a.w = { ...a.w, dir }
+    }
+  }
+
+  /** Someone goes: they fade out where they stand. */
+  private leaveNow(a: Actor): void {
+    this.actors = this.actors.filter((x) => x !== a)
+    this.leaving.push({ who: a.as ?? a.npc.who, w: a.w, for: 0.5 })
+  }
+
+  /** Walks the scene didn't wait for, a step at a time, at a scene's pace. */
+  private walkRoutes(dt: number): void {
+    for (const a of [...this.actors]) {
+      if (!a.route) continue
+      a.w = advance(a.w, dt, SCENE_WALK)
+      if (isWalking(a.w)) continue
+      const d = a.route.shift()
+      if (!d) { this.arrive(a); continue }
+      const [nx, ny] = ahead(a.w.x, a.w.y, d)
+      a.w = { x: nx, y: ny, fromX: a.w.x, fromY: a.w.y, t: 0, dir: d, steps: a.w.steps + 1 }
+    }
   }
 
   /** Pip takes the tile Loin just left, or catches up at once when she's fallen behind. */
@@ -858,6 +922,8 @@ export class Game {
     r.lineFor -= dt
     // a goodbye that's over comes down when the road has moved on, after a moment to read it at least
     if (r.line?.until !== undefined && r.done / total >= r.line.until && r.lineFor < LINE_FOR - 1.2) r.lineFor = 0
+    // and stays up until then, while what it's about is in view, unless another line is waiting (the pig on the bridge)
+    else if (r.line?.until !== undefined && r.done / total < r.line.until && !r.queue.length) r.lineFor = Math.max(r.lineFor, 0.01)
     if (r.lineFor <= 0) {
       const nextLine = r.queue.shift()
       r.line = nextLine ?? null
@@ -904,11 +970,14 @@ export class Game {
     for (let y = 0; y < up.height && top === up.height; y++) for (let x = 0; x < up.width; x++) if ((d[(y * up.width + x) * 4 + 3] ?? 0) > 0) { top = y; break }
     const tall = up.height - top
     const c = document.createElement('canvas')
-    c.width = Math.max(up.width, tall + 4)
+    // wide enough either side of the tile's middle for the head to lie over the tile on the left
+    c.width = Math.max(up.width, 2 * tall)
     c.height = up.height
     const g = c.getContext('2d')!
-    // turned a quarter to the left about the drawn part's middle, then set down with its back along the tile's foot
-    g.translate(Math.round(c.width / 2), c.height - Math.round(up.width / 2) - Math.round(2 * u))
+    // turned a quarter to the left about the drawn part's middle, then set down with its back along the tile's foot and
+    // its feet at the tile's right edge, never in the tile past it (the head goes over the tile on the left: Hester's on
+    // Barnaby's arm)
+    g.translate(Math.round(c.width / 2 + 8 * u - tall / 2), c.height - Math.round(up.width / 2) - Math.round(2 * u))
     g.rotate(-Math.PI / 2)
     g.drawImage(up, 0, top, up.width, tall, -Math.round(up.width / 2), -Math.round(tall / 2), up.width, tall)
     return c

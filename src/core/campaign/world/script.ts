@@ -31,8 +31,16 @@ export type Beat =
   | { readonly kind: 'leave'; readonly who: string }
   | { readonly kind: 'camera'; readonly who: string | null }
   | { readonly kind: 'back' }
-  | { readonly kind: 'wait'; readonly seconds: number }
-  | { readonly kind: 'walk'; readonly who: string; readonly path: readonly Dir[] }
+  | { readonly kind: 'wait'; readonly seconds: number; readonly walks?: boolean }
+  | {
+    readonly kind: 'walk'
+    readonly who: string
+    readonly path: readonly Dir[]
+    readonly to?: readonly (readonly [number, number])[]
+    readonly together?: boolean
+    readonly off?: boolean
+    readonly toward?: string
+  }
   | { readonly kind: 'look'; readonly who: string; readonly as: string }
   | { readonly kind: 'done' }
 
@@ -131,8 +139,11 @@ function beatOf(step: Step): Beat {
   if ('leave' in step) return { kind: 'leave', who: step.leave }
   if ('camera' in step) return { kind: 'camera', who: step.camera }
   if ('back' in step) return { kind: 'back' }
-  if ('wait' in step) return { kind: 'wait', seconds: step.wait }
-  if ('walk' in step) return { kind: 'walk', who: step.walk, path: step.path }
+  if ('wait' in step) return step.walks ? { kind: 'wait', seconds: step.wait, walks: true } : { kind: 'wait', seconds: step.wait }
+  if ('walk' in step) {
+    const { walk, path, ...more } = step
+    return { kind: 'walk', who: walk, path: path ?? [], ...more }
+  }
   if ('look' in step) return { kind: 'look', who: step.look, as: step.as }
   return { kind: 'done' }
 }
