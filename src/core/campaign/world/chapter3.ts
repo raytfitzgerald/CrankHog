@@ -374,12 +374,15 @@ export const CHAPTER3_SCRIPTS: Readonly<Record<string, Script>> = {
   'c3.marjoram.breakfast': [{ say: 'marjoram', text: 'Your brother\u2019s got something to say. Sit down and let him.', mood: 0 }],
   'c3.bracken.twice': [{ narrate: 'Bracken hasn\u2019t moved. Her eyes have. They follow your pets wherever they go.' }],
   // whichever of the two you talk to first gives the advice; the other moves on from it
-  'c3.bracken': [{ narrate: 'Bracken is lying very still and watching your pets. She is not going to go easy on them.' }, { if: ['c3.b.1'], then: [
+  // (c3.b.1 comes and goes as Barnaby's two lines take turns; c3.barnaby.advised stays once he's said it)
+  'c3.bracken': [{ narrate: 'Bracken is lying very still and watching your pets. She is not going to go easy on them.' }, { if: ['c3.barnaby.advised'], then: [
     { say: 'barnaby', text: 'She heard every word of that, you know.' }, { say: 'barnaby', text: 'Doesn\u2019t matter. She can\u2019t help herself.' },
   ], else: [{ say: 'barnaby', text: 'She\u2019ll go easy. Don\u2019t try to out-spin her, mind. She spins better than anything you\u2019ve got. Just wear her down.' }] }, { set: 'c3.bracken.heard' }],
   'c3.barnaby': [{ say: 'barnaby', text: 'Don\u2019t race me up the hill. I mean it this time.' }, { if: ['c3.bracken.heard'], then: [{ say: 'barnaby', text: 'And you heard me about Bracken. Slow and steady.' }], else: [
-    { say: 'barnaby', text: 'Bracken goes easy. Don\u2019t try to out-spin her. Just wear her down.' },
-  ] }, { set: 'c3.b.1' }],
+    { if: ['c3.barnaby.advised'], then: [{ say: 'barnaby', text: 'And remember what I said about Bracken. Slow and steady.' }], else: [
+      { say: 'barnaby', text: 'Bracken goes easy. Don\u2019t try to out-spin her. Just wear her down.' },
+    ] },
+  ] }, { set: 'c3.b.1' }, { set: 'c3.barnaby.advised' }],
   'c3.barnaby2': [{ say: 'barnaby', text: 'Ebb\u2019s got the bell. Go and ask him.' }, { unset: 'c3.b.1' }],
   'c3.hester.supper.twice': [{ say: 'hester', text: 'Go away. I\u2019m being banned.', mood: 1 }],
   'c3.hester.supper': [{ say: 'hester', text: 'Ebb says I\u2019m banned from the big race till I\u2019m twelve. That\u2019s a compliment.', mood: 1 }],

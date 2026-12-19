@@ -133,8 +133,8 @@ export const CHAPTER2_ADDS: Readonly<Record<string, MapAdds>> = {
     ],
     // Hester's night: Pip on her hand, gone with the note, and back with Coyle's answer
     decor: [
-      { who: 'pip', x: 18, y: 9, dx: 8, dy: -9, when: ['night', '!pip', '!c2.note.out'] },
-      { who: 'pip', x: 18, y: 9, dx: 8, dy: -9, when: ['night', '!pip', 'c2.note.back'] },
+      { who: 'pip', x: 18, y: 9, dir: 'left', dx: 14, dy: -5, when: ['night', '!pip', '!c2.note.out'], held: true },
+      { who: 'pip', x: 18, y: 9, dir: 'left', dx: 14, dy: -5, when: ['night', '!pip', 'c2.note.back'], held: true },
     ],
   },
 }
