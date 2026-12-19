@@ -6,7 +6,7 @@
 import { bike, trike, withGrid, type SpriteDir } from './cast'
 import { S } from './grid'
 
-export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'lantern', 'bunting', 'startline', 'sheet', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet'])
+export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'lantern', 'bunting', 'startline', 'sheet', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester'])
 
 const NIGHT = '#111d36'
 
@@ -132,6 +132,14 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       r(2, 7, 20, 1, '#8a8a92')
       r(4, 8, 16, 12, '#e8e2d2'); r(4, 8, 16, 2, '#f4efe4'); r(5, 19, 14, 1, '#c8c0b0')
       r(9, 8, 1, 2, '#9a7048'); r(15, 8, 1, 2, '#9a7048')
+      break
+    case 'arm.hester':
+      // Hester's arm held out from her shoulder for Pip to stand on, on the night she teaches her the note: a short
+      // sleeve of her shirt, the forearm level and the hand closed at its end (placed with Hester, 8 units right of her
+      // own cell, so her shoulder is at 10 to 12 across and 18 to 21 down here)
+      r(9.5, 18.4, 3, 2.6, '#efe9dc'); r(9.5, 20.2, 3, 0.8, '#cfc6b2')
+      r(12, 18.9, 7.6, 1.5, '#e3c09a'); r(12, 19.9, 7.6, 0.5, '#bf9a74')
+      o(20, 19.6, 1.4, 1.2, '#e3c09a')
       break
     case 'packet':
       // Marjoram's oilcloth packet, strapped into the crate on the bike against the barn, flat under the field mouse:

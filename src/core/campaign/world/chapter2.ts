@@ -131,10 +131,13 @@ export const CHAPTER2_ADDS: Readonly<Record<string, MapAdds>> = {
       // kept for old saves' sake but never shown: Pip follows Loin from the night she joins (guide.ts)
       { id: 'pip.yard', who: 'pip', x: 19, y: 8, dir: 'left', when: ['pip', '!pip'], talk: [{ script: 'c2.pip' }] },
     ],
-    // Hester's night: Pip on her hand, gone with the note, and back with Coyle's answer
+    // Hester's night: Pip on her hand, gone with the note, and back with Coyle's answer. Her arm is held out from her
+    // shoulder while Pip is on it (the cast sprite has none to raise), and Pip stands on its forearm
     decor: [
-      { who: 'pip', x: 18, y: 9, dir: 'left', dx: 14, dy: -5, when: ['night', '!pip', '!c2.note.out'], held: true },
-      { who: 'pip', x: 18, y: 9, dir: 'left', dx: 14, dy: -5, when: ['night', '!pip', 'c2.note.back'], held: true },
+      { who: 'arm.hester', x: 18, y: 9, dir: 'left', dx: 8, when: ['night', '!pip', '!c2.note.out'], held: true },
+      { who: 'arm.hester', x: 18, y: 9, dir: 'left', dx: 8, when: ['night', '!pip', 'c2.note.back'], held: true },
+      { who: 'pip', x: 18, y: 9, dir: 'left', dx: 14, dy: -9, when: ['night', '!pip', '!c2.note.out'], held: true },
+      { who: 'pip', x: 18, y: 9, dir: 'left', dx: 14, dy: -9, when: ['night', '!pip', 'c2.note.back'], held: true },
     ],
   },
 }

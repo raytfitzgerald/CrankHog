@@ -1067,50 +1067,84 @@ export class Game {
   }
 
   /**
-   * Someone lying asleep on their side on the grass (Hester at midsummer, against Barnaby): their front-on sprite with
-   * the eyes shut, turned onto its side with the head to the left, lying along the foot of its tile.
+   * Someone lying asleep on their side on the grass (Hester at midsummer, against Barnaby): their whole front-on sprite,
+   * shoes and all, with the eyes shut, turned onto its side with the head to the left, lying along the foot of its tile.
    */
   private asleep(who: string, u: number): HTMLCanvasElement {
-    const stood = withGrid(u, () => sprite((C[who] ?? C.loin) as CastDef, 0, 5))
-    // the drawn part of the standing sprite, so the lying one sits on the ground, not on the sprite's empty top
-    const d = stood.getContext('2d')!.getImageData(0, 0, stood.width, stood.height).data
-    const solid = (x: number, y: number) => (d[(y * stood.width + x) * 4 + 3] ?? 0) > 0
-    let top = stood.height
-    for (let y = 0; y < stood.height && top === stood.height; y++) for (let x = 0; x < stood.width; x++) if (solid(x, y)) { top = y; break }
-    const tall = stood.height - top
-    // the arm on her top side lies hidden along her front, as someone asleep on their side lies, rather than sticking
-    // up off her as high as a head (Loin standing below her would wear her hand as a hat): below the neck (the
-    // narrowest row under the head), nothing is drawn right of the body (as wide as the sprite's bottom row), and the
-    // body's edge gets its outline back
-    const solidIn = (y: number) => { const xs: number[] = []; for (let x = 0; x < stood.width; x++) if (solid(x, y)) xs.push(x); return xs }
-    let neck = -1
-    for (let y = top + Math.round(tall / 3); y < stood.height - Math.round(tall / 6); y++) if (neck < 0 || solidIn(y).length < solidIn(neck).length) neck = y
-    let bottom = stood.height - 1
-    while (bottom > top && !solidIn(bottom).length) bottom--
-    const edge = Math.max(...solidIn(bottom))
-    const up = document.createElement('canvas')
-    up.width = stood.width
-    up.height = stood.height
+    const up = withGrid(u, () => sprite((C[who] ?? C.loin) as CastDef, 0, 0))
     const ug = up.getContext('2d')!
-    ug.drawImage(stood, 0, 0, stood.width, neck, 0, 0, stood.width, neck)
-    ug.drawImage(stood, 0, neck, edge + 1, stood.height - neck, 0, neck, edge + 1, stood.height - neck)
-    // the outline, in the sprite's own ink (its topmost pixel is outline)
-    const ink = solidIn(top)[0] ?? 0
-    const at = (top * stood.width + ink) * 4
-    ug.fillStyle = `rgb(${d[at]},${d[at + 1]},${d[at + 2]})`
-    const step = Math.max(1, Math.round(u))
-    for (let y = neck; y <= bottom; y++) if (solid(edge + 1, y)) ug.fillRect(edge + 1 - step + 1, y, step, 1)
+    const img = ug.getImageData(0, 0, up.width, up.height)
+    const d = img.data
+    const W = up.width
+    const H = up.height
+    const solid = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && (d[(y * W + x) * 4 + 3] ?? 0) > 0
+    const rgbAt = (x: number, y: number) => { const i = (y * W + x) * 4; return [d[i]!, d[i + 1]!, d[i + 2]!] as const }
+    const same = (x: number, y: number, c: readonly number[]) => { const i = (y * W + x) * 4; return d[i] === c[0] && d[i + 1] === c[1] && d[i + 2] === c[2] }
+    const put = (x: number, y: number, c: readonly number[] | null) => { const i = (y * W + x) * 4; if (!c) { d[i + 3] = 0; return } d[i] = c[0]!; d[i + 1] = c[1]!; d[i + 2] = c[2]!; d[i + 3] = 255 }
+    let top = H
+    for (let y = 0; y < H && top === H; y++) for (let x = 0; x < W; x++) if (solid(x, y)) { top = y; break }
+    const tall = H - top
+    // the ink is the sprite's topmost pixel (outline), the skin the first colour inside it (an ear)
+    const firstX = (y: number) => { for (let x = 0; x < W; x++) if (solid(x, y)) return x; return -1 }
+    const ink = rgbAt(firstX(top), top)
+    let skin: readonly number[] = ink
+    for (let y = top; y < H && skin === ink; y++) for (let x = 0; x < W; x++) if (solid(x, y) && !same(x, y, ink)) { skin = rgbAt(x, y); break }
+    const isInk = (x: number, y: number) => solid(x, y) && same(x, y, ink)
+    const widthOf = (y: number) => { let n = 0; for (let x = 0; x < W; x++) if (solid(x, y)) n++; return n }
+    // the neck: the narrowest row under the head
+    let neck = -1
+    for (let y = top + Math.round(tall / 3); y < H - Math.round(tall / 6); y++) if (neck < 0 || widthOf(y) < widthOf(neck)) neck = y
+    // eyes shut: each eye (a white glint and the ink round it, in the head) becomes skin with a line of ink across its
+    // foot, a little wider than the eye, as the blink frame draws them
+    const done = new Set<number>()
+    for (let y = top; y < neck; y++) for (let x = 0; x < W; x++) {
+      if (!solid(x, y) || done.has(y * W + x) || !(d[(y * W + x) * 4] === 255 && d[(y * W + x) * 4 + 1] === 255 && d[(y * W + x) * 4 + 2] === 255)) continue
+      const reach = Math.ceil(2 * u)
+      const blob: [number, number][] = []
+      const todo: [number, number][] = [[x, y]]
+      while (todo.length) {
+        const [px, py] = todo.pop()!
+        if (done.has(py * W + px) || Math.abs(px - x) > reach || Math.abs(py - y) > reach || !solid(px, py)) continue
+        const white = d[(py * W + px) * 4] === 255 && d[(py * W + px) * 4 + 1] === 255 && d[(py * W + px) * 4 + 2] === 255
+        if (!white && !isInk(px, py)) continue
+        done.add(py * W + px)
+        blob.push([px, py])
+        todo.push([px + 1, py], [px - 1, py], [px, py + 1], [px, py - 1])
+      }
+      const x0 = Math.min(...blob.map((q) => q[0])), x1 = Math.max(...blob.map((q) => q[0]))
+      const y1 = Math.max(...blob.map((q) => q[1]))
+      for (const [px, py] of blob) put(px, py, solid(x0 - 1, py) ? rgbAt(x0 - 1, py) : skin)
+      const lid = Math.max(1, Math.round(u))
+      for (let py = y1 - lid + 1; py <= y1; py++) for (let px = x0 - 1; px <= x1 + 1; px++) if (solid(px, py)) put(px, py, ink)
+    }
+    // the arm on her top side (the sprite's right) lies along her front, as someone asleep on their side lies, rather
+    // than sticking up off her as high as a head (Loin standing below her would wear her hand as a hat): below the
+    // neck, skin right of her clothes goes, and the clothes' edge gets its outline back. Her other arm, shoes and all
+    // stay: they're on the ground.
+    for (let y = neck + 1; y < H; y++) {
+      let r = -1
+      for (let x = 0; x < W; x++) if (solid(x, y) && !same(x, y, ink) && !same(x, y, skin)) r = x
+      if (r < 0) continue
+      for (let x = r + 1; x < W; x++) put(x, y, null)
+      if (r + 1 < W) put(r + 1, y, ink)
+    }
+    ug.putImageData(img, 0, 0)
+    let wide = 0
+    for (let x = 0; x < W; x++) for (let y = 0; y < H; y++) if (solid(x, y)) { wide = x + 1; break }
+    let left = W
+    for (let x = W - 1; x >= 0; x--) for (let y = 0; y < H; y++) if (solid(x, y)) { left = x; break }
     const c = document.createElement('canvas')
     // wide enough either side of the tile's middle for the head to lie over the tile on the left
-    c.width = Math.max(up.width, 2 * tall)
-    c.height = up.height
+    c.width = Math.max(W, 2 * tall)
+    c.height = H
     const g = c.getContext('2d')!
-    // turned a quarter to the left about the drawn part's middle, then set down with its back along the tile's foot and
-    // its feet at the tile's right edge, never in the tile past it (the head goes over the tile on the left: Hester's on
-    // Barnaby's arm)
-    g.translate(Math.round(c.width / 2 + 8 * u - tall / 2), c.height - Math.round(up.width / 2) - Math.round(2 * u))
+    // turned a quarter to the left about the drawn part's middle, then set down with its back (the sprite's left edge)
+    // along the tile's foot and its feet at the tile's right edge, never in the tile past it (the head goes over the
+    // tile on the left: Hester's on Barnaby's arm)
+    const mid = (left + wide) / 2
+    g.translate(Math.round(c.width / 2 + 8 * u - tall / 2), c.height - Math.round(mid - left) - Math.round(2 * u))
     g.rotate(-Math.PI / 2)
-    g.drawImage(up, 0, top, up.width, tall, -Math.round(up.width / 2), -Math.round(tall / 2), up.width, tall)
+    g.drawImage(up, 0, top, W, tall, -Math.round(mid), -Math.round(tall / 2), W, tall)
     return c
   }
 
