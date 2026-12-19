@@ -41,6 +41,22 @@ function roadLift(grade: StoryRide['grade'], along: number): (x: number) => numb
   }
 }
 
+/**
+ * A chain from a hand to a collar (Brannock's to Gristle's), sagging between them: light links with dark gaps, a pixel
+ * of Night under each, so it reads over a dark pig or a dark coat.
+ */
+function chain(g: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, sag: number): void {
+  const n = Math.max(2, Math.round(Math.hypot(x1 - x0, y1 - y0)))
+  for (let i = 0; i <= n; i++) {
+    const t = i / n
+    const x = Math.round(x0 + (x1 - x0) * t), y = Math.round(y0 + (y1 - y0) * t + Math.sin(Math.PI * t) * sag)
+    g.fillStyle = '#111d36'
+    g.fillRect(x, y + 1, 1, 1)
+    g.fillStyle = i % 3 === 2 ? '#3a3d44' : i % 3 === 1 ? '#c0c6d0' : '#8a909c'
+    g.fillRect(x, y, 1, 1)
+  }
+}
+
 function font(size: number, weight = 400, display = false, italic = false): string {
   return `${italic ? 'italic ' : ''}${weight === 400 ? '' : `${weight} `}${size}px ${display ? '"Saira Condensed"' : '"Atkinson Hyperlegible"'}, system-ui, sans-serif`
 }
@@ -66,6 +82,8 @@ interface Actor {
   route?: Dir[]
   off?: boolean
   toward?: string
+  /** Seconds left of coming into sight (out of a door mid-scene). */
+  appear?: number
 }
 
 interface RideState {
@@ -91,6 +109,11 @@ const isLow = (who: string): boolean => who.startsWith('grave') || who.endsWith(
 const FLAT = new Set(['startline'])
 /** How fast someone walks in a scene, in tiles a second. */
 const SCENE_WALK = 3.5
+/** Where Brannock's hand is in his sprite facing left, and Gristle's collar in his, in units: the chain's two ends. */
+const CHAIN_HAND: readonly [number, number] = [12, 22]
+const CHAIN_COLLAR: readonly [number, number] = [5, 22]
+/** Seconds someone takes to come into sight mid-scene (out of a door), as long as leaving takes. */
+const APPEAR = 0.5
 /** Loin sat in the grass at Tusker's chair at midsummer: pixels over and down, and how much of his legs the grass hides. */
 const SAT_DX = 0
 const SAT_DY = 14
@@ -366,7 +389,8 @@ export class Game {
     const shown = npcsShown(this.map, this.flags)
     const keep = this.actors.filter((a) => shown.includes(a.npc))
     for (const a of this.actors) if (!keep.includes(a)) this.leaving.push({ who: a.as ?? a.npc.who, w: a.w, for: 0.5 })
-    for (const npc of shown) if (!keep.some((a) => a.npc === npc)) keep.push({ npc, w: standing(npc.x, npc.y, npc.dir ?? 'down'), idleFor: 2 })
+    // whoever the story brings on fades in where they stand, as those it takes off fade out
+    for (const npc of shown) if (!keep.some((a) => a.npc === npc)) keep.push({ npc, w: standing(npc.x, npc.y, npc.dir ?? 'down'), idleFor: 2, appear: APPEAR })
     this.actors = keep
     const c = companionNow(this.flags)
     if (c?.id !== this.pal?.c.id) this.placePal()
@@ -418,6 +442,14 @@ export class Game {
       if (b.kind === 'closeup') { this.closeup = b.who ? { who: b.who, mood: b.mood } : null; continue }
       if (b.kind === 'camera') { this.camOn = b.who; continue }
       if (b.kind === 'look') { const a = this.actors.find((x) => x.npc.id === b.who); if (a) a.as = b.as; continue }
+      if (b.kind === 'come') {
+        const npc = this.map.npcs.find((n) => n.id === b.who)
+        if (npc && !this.actors.some((a) => a.npc === npc)) {
+          const [x, y] = b.at ?? [npc.x, npc.y]
+          this.actors.push({ npc, w: standing(x, y, b.dir ?? npc.dir ?? 'down'), idleFor: 2, appear: APPEAR })
+        }
+        continue
+      }
       if (b.kind === 'walk' && b.together) {
         const a = this.actors.find((x) => x.npc.id === b.who)
         if (a) { a.route = this.routeFor(a, b); a.off = b.off; a.toward = b.toward; if (!a.route.length) this.arrive(a) }
@@ -715,6 +747,7 @@ export class Game {
     this.savedFor = Math.max(0, this.savedFor - dt)
     if (this.hint) { this.hint.for -= dt; if (this.hint.for <= 0 || this.beat) this.hint = null }
     for (const l of this.leaving) l.for -= dt
+    for (const a of this.actors) if (a.appear) a.appear = Math.max(0, a.appear - dt)
     this.leaving = this.leaving.filter((l) => l.for > 0)
     if (this.ended) { if (input.act && this.time - this.beatAt > 1.5) this.showTitle(this.save()); return }
     if (this.card) {
@@ -831,7 +864,17 @@ export class Game {
     const taken = (x: number, y: number) => (this.player.x === x && this.player.y === y) || (!!pal && pal.w.x === x && pal.w.y === y) ||
       this.actors.some((o) => o !== a && o.w.x === x && o.w.y === y) || this.decorShown().some((d) => d.block && covers(d, x, y))
     const way = routeTo(this.map, a.w.x, a.w.y, b.to, taken)
-    return way ? [...way, ...b.path] : []
+    if (!way) return []
+    // a way out that crosses another of the places first ends there: out of the first door tile reached, never along
+    // the doorway to the other one (only for a way out: someone going to a free side goes to the one asked for)
+    if (!b.off) return [...way, ...b.path]
+    let x = a.w.x, y = a.w.y
+    for (let i = 0; i < way.length; i++) {
+      const [nx, ny] = ahead(x, y, way[i]!)
+      x = nx; y = ny
+      if (b.to.some(([tx, ty]) => tx === x && ty === y)) return [...way.slice(0, i + 1), ...b.path]
+    }
+    return [...way, ...b.path]
   }
 
   /** At the end of a scene's walk: they turn to whoever they came to, or leave (`off`). */
@@ -839,11 +882,14 @@ export class Game {
     const off = a.off, toward = a.toward
     delete a.route; delete a.off; delete a.toward
     if (off) { this.leaveNow(a); return }
-    const t = toward ? this.actors.find((x) => x.npc.id === toward) : undefined
+    // toward Loin by name (and he turns to them: Marjoram round the bike for the kiss), or anyone on the map by id
+    const t = toward === 'loin' ? { w: this.player } : toward ? this.actors.find((x) => x.npc.id === toward) : undefined
     if (t) {
       const dx = t.w.x - a.w.x, dy = t.w.y - a.w.y
       const dir: Dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : dy < 0 ? 'up' : a.w.dir
       a.w = { ...a.w, dir }
+      const back: Record<Dir, Dir> = { down: 'up', up: 'down', left: 'right', right: 'left' }
+      if (toward === 'loin') this.player = { ...this.player, dir: back[dir] }
     }
   }
 
@@ -1074,9 +1120,19 @@ export class Game {
     // (a lift up or down keeps their place in the drawing order: it only moves the picture)
     this.actors.forEach((a, i) => {
       const lift = lifts.get(a) ?? 0
-      put(a.as ?? a.npc.who, a.w, i * 3.7, 1, true, shifts.get(a) ?? 0, lift, chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w) ? 5 : 0,
+      put(a.as ?? a.npc.who, a.w, i * 3.7, a.appear ? 1 - a.appear / APPEAR : 1, true, shifts.get(a) ?? 0, lift, chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w) ? 5 : 0,
         lift ? position(a.w).y : undefined)
     })
+    // Brannock's chain, from his hand to Gristle's collar, while they stand on the bridge (one unit is S pixels here)
+    const bn = this.actors.find((a) => a.npc.id === 'brannock'), gs = this.actors.find((a) => a.npc.id === 'gristle')
+    if (bn && gs && bn.w.dir === 'left' && gs.w.dir === 'left') {
+      const at = (a: Actor, [ux, uy]: readonly [number, number]) => {
+        const p = position(a.w)
+        return { x: Math.round(offX + sx + p.x * TP + TP / 2 - grid(12) + grid(ux)) + (shifts.get(a) ?? 0), y: Math.round(offY + p.y * TP + TP - grid(30) + 1 + grid(uy)) + (lifts.get(a) ?? 0) }
+      }
+      const h = at(bn, CHAIN_HAND), k = at(gs, CHAIN_COLLAR)
+      people.push({ y: Math.max(position(bn.w).y, position(gs.w).y) + 0.01, draw: () => chain(pg, h.x, h.y, k.x, k.y, grid(1.5)) })
+    }
     for (const l of this.leaving) put(l.who, l.w, 0, Math.max(0, l.for / 0.5))
     // Pip hops at Loin's heel; on his own tile she sits on his shoulder, out of sight, and so she does when the tile
     // she'd stand on is over someone's head. Above him she hops to one side, so she's never a hat
@@ -1226,8 +1282,8 @@ export class Game {
         const br = this.spriteFor('brannock', 'left', 0, 1), gr = this.spriteFor('gristle', 'left', 0, 1)
         g.drawImage(br, bx + 46, ROAD_TOP + 3 - br.height)
         g.drawImage(gr, bx + 26, ROAD_TOP + 3 - gr.height)
-        g.fillStyle = '#5a5e68'
-        for (let i = 0; i < 6; i++) g.fillRect(bx + 40 + i * 2, ROAD_TOP - 9 + (i % 2), 1, 1)
+        // the chain from his hand to the pig's collar, over the pig's back
+        chain(g, bx + 46 + CHAIN_HAND[0], ROAD_TOP + 3 - br.height + CHAIN_HAND[1], bx + 26 + CHAIN_COLLAR[0], ROAD_TOP + 3 - gr.height + CHAIN_COLLAR[1], 1.5)
       }
     }
     // the road out goes over the same bridge two minutes from home, with the road: Coyle on the bank at its near end,
@@ -1481,7 +1537,7 @@ export class Game {
         coyle: { frame: '#2e6a3a', dark: '#1a4022', light: '#5a9a64' },
         collector: { frame: '#2a2a30', dark: '#141418', light: '#c9a86a' },
       }
-      b = who === 'coyle' ? drawTrike() : who === 'loin' ? drawBike() : who === 'loin.bare' ? drawBike({ crate: false }) : drawBike({ ...(paint[who] ?? paint.collector), crate: false })
+      b = who === 'coyle' ? drawTrike() : who === 'loin' ? drawBike() : who === 'loin.packet' ? drawBike({ packet: true }) : who === 'loin.bare' ? drawBike({ crate: false }) : drawBike({ ...(paint[who] ?? paint.collector), crate: false })
       this.bikeArt.set(who, b)
     }
     return b
@@ -1516,7 +1572,8 @@ export class Game {
     leg(crank + Math.PI, '#1e1e2a')
     // the crate is the farm's, and it carries the packet out on the road out: only the Fair's rides go without it
     const bare = who === 'loin' && !!this.ride && /^c3\./.test(this.ride.ride.id)
-    g.drawImage(this.bikeFor(bare ? 'loin.bare' : who), bx, by)
+    const packed = who === 'loin' && (this.flags.has('c3.packet.in') || this.flags.has('c3.packet'))
+    g.drawImage(this.bikeFor(bare ? 'loin.bare' : packed ? 'loin.packet' : who), bx, by)
     g.drawImage(top, 0, 0, top.width, 36, Math.round(hip.x - 19.5), Math.round(hip.y - 33), top.width, 36)
     this.drawArm(g, def, who === 'coyle', bx, by, hip)
     leg(crank, pants)

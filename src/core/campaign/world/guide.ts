@@ -49,6 +49,8 @@ export function timeOfDay(flags: Flags): 'day' | 'dusk' | 'night' {
   if (has('dusk')) return 'dusk'
   // the first evening: home from Bramblecross, supper, then bed
   if (has('c1.slice') && !has('c2')) return 'dusk'
+  // the evening before the Fair: both of Chapter 2's afternoons done, the bunting up on the green (the window says so)
+  if (has('c2-badger.won') && has('c2-hester.done') && !has('c3')) return 'dusk'
   return 'day'
 }
 
