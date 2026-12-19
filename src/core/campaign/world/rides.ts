@@ -329,6 +329,40 @@ export function wentOver(samples: readonly number[], ride: Pick<StoryRide, 'low'
 /** The flag a ride leaves when some stretch of it went over the band: `<id>.ahead`. */
 export const aheadFlag = (ride: Pick<StoryRide, 'id'>): string => `${ride.id}.ahead`
 
+/** How often a ride went off the band one way: one stretch, two, more, or (nearly) the whole way. */
+export type Times = 'once' | 'twice' | 'often' | 'all'
+
+/**
+ * How often the ride went over (`hard`) or under (`easy`) the band, judged a half minute at a time every 5 s: each
+ * time the judgement turns that way counts once, and four fifths of the ride that way is the whole way. Null: never.
+ */
+export function timesOff(samples: readonly number[], ride: Pick<StoryRide, 'low' | 'high'>, way: 'hard' | 'easy', seconds = 30): Times | null {
+  let turns = 0, off = 0, all = 0, was = false
+  for (let end = Math.min(seconds, samples.length); end <= samples.length && end > 0; end += 5) {
+    const now = judge(samples.slice(Math.max(0, end - seconds), end), ride, seconds) === way
+    if (now && !was) turns++
+    if (now) off++
+    all++
+    was = now
+  }
+  if (!turns) return null
+  if (off / all >= 0.8) return 'all'
+  return turns === 1 ? 'once' : turns === 2 ? 'twice' : 'often'
+}
+
+/**
+ * The flags that say how often a ride went off the band, so a line can count what really happened:
+ * `<id>.ahead.<times>`, `<id>.behind.<times>`, and `<id>.mixed` when it went both ways.
+ */
+export function timesFlags(samples: readonly number[], ride: StoryRide): string[] {
+  const over = timesOff(samples, ride, 'hard'), under = timesOff(samples, ride, 'easy')
+  return [...(over ? [`${ride.id}.ahead.${over}`] : []), ...(under ? [`${ride.id}.behind.${under}`] : []), ...(over && under ? [`${ride.id}.mixed`] : [])]
+}
+
+/** Whether a flag is one of a ride's `timesFlags`, to clear before the next go. */
+export const isTimesFlag = (ride: Pick<StoryRide, 'id'>, flag: string): boolean =>
+  flag === `${ride.id}.mixed` || flag.startsWith(`${ride.id}.ahead.`) || flag.startsWith(`${ride.id}.behind.`)
+
 /** How the last `seconds` of samples were ridden: mostly in the band, or over it, or under it, on average. */
 export function judge(samples: readonly number[], ride: Pick<StoryRide, 'low' | 'high'>, seconds = 30): Judged {
   const recent = samples.slice(-seconds)

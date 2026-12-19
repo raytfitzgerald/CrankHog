@@ -44,6 +44,14 @@ export function fadedAfter(beat: Beat, faded: boolean): boolean {
   return faded
 }
 
+/**
+ * Whether a script opens a chapter or holds a closeup (a new chapter's opening, the night): run from a talk, it's a
+ * scene of its own, saved as it starts, so closing the page brings it back from its first line.
+ */
+export function opensScene(script: Script): boolean {
+  return script.some((s) => 'chapter' in s || 'closeup' in s || ('if' in s && (opensScene(s.then) || opensScene(s.else ?? []))))
+}
+
 export function start(script: Script, flags: Flags): Run {
   return { stack: [script], flags }
 }

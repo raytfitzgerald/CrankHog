@@ -4,7 +4,7 @@
 
 import { type MapAdds } from './extend'
 import { Painter } from './paint'
-import { type GameMap, type Script, type TileDef } from './types'
+import { type GameMap, type Script, type Step, type TileDef } from './types'
 
 const T = (art: string, walk: boolean): TileDef => ({ art, walk })
 
@@ -113,7 +113,17 @@ export const CHAPTER3_ADDS: Readonly<Record<string, MapAdds>> = {
     // she takes you out to the bike against the barn wall for the packet
     npcs: [{ id: 'marjoram.bike', who: 'marjoram', x: 11, y: 6, dir: 'left', when: ['c3.bike.out', '!c3.packet'], talk: [{ script: 'c3.marjoram.bike' }] }],
     things: [9, 10].map((x) => ({ x, y: 6, talk: [{ when: ['c3.packet', '!c4'], script: 'c3.bike.packet' }] })),
+    // the supper waits until Marjoram has had her word: she's in the barn
+    triggers: [{ x: 15, y: 14, script: 'c3.gate.packet', when: ['c3-fair.done', '!c3.packet', '!c4'] }],
   },
+}
+
+/** Coyle counts how often you went off his wheel one way (rides.ts timesFlags); an old save without the count gets `plain`. */
+function counted(way: 'ahead' | 'behind', words: Readonly<Record<'all' | 'once' | 'twice' | 'often', string>>, plain: string): Step {
+  const say = (text: string): Step => ({ say: 'coyle', text, mood: 0 })
+  return { if: [`c3.coyle.${way}.all`], then: [say(words.all)], else: [{ if: [`c3.coyle.${way}.once`], then: [say(words.once)], else: [
+    { if: [`c3.coyle.${way}.twice`], then: [say(words.twice)], else: [{ if: [`c3.coyle.${way}.often`], then: [say(words.often)], else: [say(plain)] }] },
+  ] }] }
 }
 
 export const CHAPTER3_SCRIPTS: Readonly<Record<string, Script>> = {
@@ -209,10 +219,14 @@ export const CHAPTER3_SCRIPTS: Readonly<Record<string, Script>> = {
     { if: ['c3-fair.dropped'], then: [
       { say: 'barnaby', text: 'You breathed out. Halfway up.', mood: 1 },
       { narrate: 'It isn\u2019t much. From Barnaby it\u2019s a speech.' },
-    ], else: [
+    ], else: [{ if: ['c3-fair.close'], then: [
       { say: 'barnaby', text: 'Well ridden.', mood: 1 },
       { narrate: 'He\u2019s never said that before. Not to anyone.' },
-    ] },
+    ], else: [
+      // a few lengths: not a ride he'll praise, but he waited at the line
+      { say: 'barnaby', text: 'Next year.', mood: 0 },
+      { narrate: 'He waits for you at the line, though. He\u2019s never done that either.' },
+    ] }] },
     { narrate: 'Loin learns Fair Day.' },
     { if: ['c3.with.hester'], then: [{ say: 'hester', text: 'I beat you up the hill. Write that down. Somebody write it down.', mood: 1 }] },
     { narrate: 'Twenty years running, now. Mags Tolley gives Barnaby the cheese as if she\u2019s handing over a child.' },
@@ -260,11 +274,26 @@ export const CHAPTER3_SCRIPTS: Readonly<Record<string, Script>> = {
       { if: ['c3.coyle.ahead'], then: [{ say: 'coyle', text: 'Ahead of me once, on the flat. I saw. I\u2019ll let it go. Your dad never came back level.', mood: 1 }], else: [{ say: 'coyle', text: 'Not once ahead of me. Not once. Your dad couldn\u2019t do that.', mood: 1 }] },
       { say: 'coyle', text: 'Here. Low gear, high heart. You hold a wall up like that, nobody gets past it.' },
       { narrate: 'Loin learns Low Gear Guard.' },
-    ], else: [{ if: ['c3.coyle.over'], then: [{ say: 'coyle', text: 'You went ahead of me on the flat. Twice. I saw. Come back if you want another go.', mood: 0 }], else: [{ say: 'coyle', text: 'You fell back on the flat. Twice. I had to wait for you, and I don\u2019t wait. Come back if you want another go.', mood: 0 }] }] },
+    ], else: [{ if: ['c3.coyle.mixed'], then: [{ say: 'coyle', text: 'Ahead of me, then behind me. Pick one. Come back if you want another go.', mood: 0 }], else: [
+      { if: ['c3.coyle.over'], then: [counted('ahead', {
+        all: 'You were a wheel ahead of me the whole way round. The one thing I asked.',
+        once: 'You went ahead of me on the flat. Once. I saw.',
+        twice: 'You went ahead of me on the flat. Twice. I saw.',
+        often: 'You kept going ahead of me on the flat. I stopped counting.',
+      }, 'You went ahead of me on the flat. I saw.')], else: [counted('behind', {
+        all: 'You were behind me the whole way round. I had to wait for you, and I don\u2019t wait.',
+        once: 'You fell back on the flat. Once. I had to wait for you, and I don\u2019t wait.',
+        twice: 'You fell back on the flat. Twice. I had to wait for you, and I don\u2019t wait.',
+        often: 'You kept falling back on the flat. I had to keep waiting, and I don\u2019t wait.',
+      }, 'You fell back on the flat. I had to wait for you, and I don\u2019t wait.')] },
+      { say: 'coyle', text: 'Come back if you want another go.' },
+    ] }] },
     { set: 'c3.coyle' },
   ],
   'c3.coyle.retry': [
-    { if: ['c3.coyle.over'], then: [{ say: 'coyle', text: 'Back again? You went ahead of me twice. Want another go before the bell? I\u2019ve got another loop in me. Just.', mood: 1 }], else: [{ say: 'coyle', text: 'Back again? You fell behind me twice. Want another go before the bell? I\u2019ve got another loop in me. Just.', mood: 1 }] },
+    { if: ['c3.coyle.mixed'], then: [{ say: 'coyle', text: 'Back again? Ahead, behind. Make your mind up this time. I\u2019ve got another loop in me. Just.', mood: 1 }], else: [
+      { if: ['c3.coyle.over'], then: [{ say: 'coyle', text: 'Back again? Behind my wheel this time, not in front of it. I\u2019ve got another loop in me. Just.', mood: 1 }], else: [{ say: 'coyle', text: 'Back again? On my wheel this time, not off the back of it. I\u2019ve got another loop in me. Just.', mood: 1 }] },
+    ] },
     { choice: ['Pace Coyle again (40 min at 55 %, the band tight)', 'Not now'], then: [[{ ride: 'c3.coyle' }], [{ say: 'coyle', text: 'I\u2019ll be here.' }]] },
   ],
   'c3.coyle.after': [{ say: 'coyle', text: 'Same time next year. If I\u2019m spared.', mood: 1 }],
@@ -274,19 +303,27 @@ export const CHAPTER3_SCRIPTS: Readonly<Record<string, Script>> = {
   'c3.bracken': [{ narrate: 'Bracken is lying very still and watching your pets. She is not going to go easy on them.' }, { say: 'barnaby', text: 'She\u2019ll go easy. Don\u2019t try to out-spin her, mind. She spins better than anything you\u2019ve got. Just wear her down.' }],
   'c3.barnaby': [{ say: 'barnaby', text: 'Don\u2019t race me up the hill. I mean it this time.' }, { say: 'barnaby', text: 'Bracken goes easy. Don\u2019t try to out-spin her. Just wear her down.' }, { set: 'c3.b.1' }],
   'c3.barnaby2': [{ say: 'barnaby', text: 'Ebb\u2019s got the bell. Go and ask him.' }, { unset: 'c3.b.1' }],
+  'c3.hester.supper.twice': [{ say: 'hester', text: 'Go away. I\u2019m being banned.', mood: 1 }],
   'c3.hester.supper': [{ say: 'hester', text: 'Ebb says I\u2019m banned from the big race till I\u2019m twelve. That\u2019s a compliment.', mood: 1 }],
+  'c3.hester.scared.twice': [{ say: 'hester', text: 'Go away. I\u2019m being banned.', mood: 1 }],
   'c3.hester.scared': [{ say: 'hester', text: 'Scared. SCARED. Somebody write it down.', mood: 1 }, { say: 'hester', text: 'Ebb says I\u2019m banned from the big race till I\u2019m twelve. That\u2019s a compliment.', mood: 1 }],
+  'c3.bracken.supper.twice': [{ narrate: 'Bracken thumps her tail once and doesn\u2019t move her paw.' }],
   'c3.bracken.supper': [{ narrate: 'Bracken is lying by Barnaby with one paw on his boot. She\u2019s forgiven him for the trial. He hasn\u2019t forgiven her.' }],
+  'c3.barnaby.supper.twice': [{ narrate: 'Barnaby is still looking at the grass. Bracken\u2019s paw is still on his boot.' }],
   'c3.barnaby.supper': [{ say: 'barnaby', text: 'Halden\u2019s in the spring.' }, { narrate: 'He says it to the grass, as if it might change its mind.' }],
+  'c3.tusker.supper.twice': [{ say: 'tusker', text: 'Twenty, son. Sit down. Have some cheese before Mags counts it.', mood: 1 }],
   'c3.tusker.supper': [{ say: 'tusker', text: 'Twenty. TWENTY. Bess, a round for the whole green. On my tab.', mood: 1 }, { say: 'bess', text: 'On your wife\u2019s.' }],
-  'c3.marjoram.supper': [{ say: 'marjoram', text: 'Eat something. Then home, and bed.', mood: 1 }, { narrate: 'She doesn\u2019t look up the lane toward the farm, where the bike is. She doesn\u2019t look very carefully.' }],
+  'c3.gate.packet': [{ narrate: 'Marjoram\u2019s waiting for you in the barn. She wants a word first.' }, { back: true }],
+  'c3.marjoram.supper.twice': [{ say: 'marjoram', text: 'Eat. I\u2019m watching.', mood: 1 }],
+  'c3.marjoram.supper': [{ set: 'c3.supper' }, { say: 'marjoram', text: 'Eat something. Then home, and bed.', mood: 1 }, { narrate: 'She doesn\u2019t look up the lane toward the farm, where the bike is. She doesn\u2019t look very carefully.' }],
   'c3.marjoram.bike': [{ say: 'marjoram', text: 'Go on. The supper\u2019s on the green. I\u2019ll be down.', mood: 1 }],
+  'c3.nettle.twice': [{ narrate: 'Nettle has finished the hat. She is looking at your ears.' }],
   'c3.nettle': [{ narrate: 'Nettle, Ottery\u2019s goat, is eating a hat. It isn\u2019t her hat.' }],
   'c3.cheese.won': [{ narrate: 'The cheese, on the family\u2019s stall for the supper. Tusker has cut it already. Mags hasn\u2019t forgiven him.' }],
   'c3.window': [{ narrate: 'A window. Somebody\u2019s cat watches you through it, and doesn\u2019t blink first.' }],
   'c3.window.evening': [{ narrate: 'A window with a candle in it. Somebody\u2019s cat watches you through it.' }],
   'c3.stove.evening': [{ narrate: 'Cold. Nobody cooked tonight. The whole village is eating off Mags\u2019s trestles.' }],
-  'c3.boots.evening': [{ narrate: 'Three pairs of boots, kicked off in a hurry. Everyone else went to the supper in theirs. Tusker\u2019s went in a race.' }],
+  'c3.boots.evening': [{ narrate: 'Three pairs of race shoes, kicked off in a hurry: Barnaby\u2019s, Hester\u2019s, and Tusker\u2019s, who only rode as far as the hill. They all went down to the supper in their boots.' }],
   'c3.boots.morning': [{ narrate: 'Five pairs of boots, laced and lined up. Nobody\u2019s going anywhere until Barnaby\u2019s said it.' }],
   'c3.boots.out': [{ narrate: 'Your boots, on their own by the door. Everyone else\u2019s went out of it shouting.' }],
   'c3.stove.left': [{ narrate: 'Porridge, left to go cold. Marjoram went to the Fair without guarding it. That has never happened.' }],
@@ -301,19 +338,31 @@ export const CHAPTER3_SCRIPTS: Readonly<Record<string, Script>> = {
   'c3.startline': [{ narrate: 'The start line, chalked across the road. Gaffer Pell has rubbed it out twice to move it nearer the finish.' }],
   'c2.stall': [{ narrate: 'Stalls going up for the Fair, the day after tomorrow. Somebody has hung one flag and gone home.' }],
   'c2.stall.eve': [{ narrate: 'Stalls for the Fair, tomorrow. Still the one flag. The bunting goes up at dawn, Mags says, or heads roll.' }],
+  'c2.mags.twice': [{ say: 'mags', text: 'Don\u2019t look at me like that. It\u2019s a cheese, not a secret.' }],
   'c2.mags': [{ say: 'mags', text: 'The cheese is in the cellar. Turning. Nobody goes in the cellar.' }],
+  'c2.hob.twice': [{ narrate: 'Hob is still leaning on the wall. Still practising.' }],
   'c2.hob': [{ say: 'hob', text: 'Practising.' }, { narrate: 'Practising what, he doesn\u2019t say. He\u2019s leaning on the wall.' }],
+  'c2.hob.eve.twice': [{ say: 'hob', text: 'Shh. Resting it.' }],
   'c2.hob.eve': [{ say: 'hob', text: 'Tomorrow. Big day. I\u2019ve been resting my voice.', mood: 0 }],
+  'c2.dot.eve.twice': [{ say: 'dot', text: 'Six. Not before. I mean it.' }],
   'c2.dot.eve': [{ say: 'dot', text: 'Fair bread tomorrow. Don\u2019t come before six. Don\u2019t come at six either.' }],
+  'c2.bess.eve.twice': [{ say: 'bess', text: 'Opens at noon. Shut by one, I\u2019d say.' }],
   'c2.bess.eve': [{ say: 'bess', text: 'Fair\u2019s tomorrow. Your father\u2019s tab opens at noon and shuts when your mother finds out.' }],
+  'c2.ottery.eve.twice': [{ say: 'ottery', text: 'That hedge. You know the one. It knows you.' }],
   'c2.ottery.eve': [{ say: 'ottery', text: 'Loin. Mind my hedge tomorrow. You know the one.' }],
+  'c2.tam.eve.twice': [{ say: 'tam', text: 'Don\u2019t tell Mum!' }],
   'c2.tam.eve': [{ say: 'tam', text: 'We\u2019re racing tomorrow! We\u2019re not allowed! We\u2019re racing anyway!' }],
+  'c3.dot.supper.twice': [{ say: 'dot', text: 'Six. He had six. I counted.' }],
   'c3.dot.supper': [{ say: 'dot', text: 'Fair bread\u2019s all gone. Hob had six. He says he didn\u2019t.' }],
+  'c3.bess.supper.twice': [{ say: 'bess', text: 'Twenty-one rounds now, if you count the one he\u2019s buying.', mood: 0 }],
   'c3.bess.supper': [{ say: 'bess', text: 'Twenty years. Your father\u2019s drinking to every one of them.', mood: 0 }],
+  'c3.ottery.supper.twice': [{ say: 'ottery', text: 'Straight back. Like on the hill. Good.' }],
   'c3.ottery.supper': [{ say: 'ottery', text: 'Loin. You sat up straight on that hill. I saw.' }],
+  'c3.tam.supper.twice': [{ narrate: 'Tam is picking cheese out of Tibb\u2019s ear. Tibb is allowing it.' }],
   'c3.tam.supper': [{ say: 'tam', text: 'We didn\u2019t touch the cheese!' }, { narrate: 'There\u2019s cheese on both of them, and in their ears.' }],
-  'c4.stall': [{ narrate: 'The stalls are still up from the Fair. Nobody has had the heart to take them down.' }],
-  'c4.cheese.stall': [{ narrate: 'Mags\u2019s stall, shut. The round mark on the cloth where the cheese was. Nobody has wiped it off.' }],
+  'c4.stall': [{ narrate: 'The stalls from the Fair. Nobody got round to taking them down, and since midsummer nobody has had the heart to.' }],
+  'c4.cheese.stall': [{ narrate: 'Mags\u2019s stall, shut since the Fair. The cloth\u2019s still on it, gone grey with weather, and the round mark where the cheese was.' }],
+  'c3.hob.after.twice': [{ say: 'hob', text: 'I\u2019ll be hoarse till Tuesday. Worth it.' }],
   'c3.hob.after': [{ say: 'hob', text: 'Told you. Told you to pedal. You pedalled.' }],
   'c4.mags': [{ say: 'mags', text: '...' }, { narrate: 'Mags Tolley has shut her stall and doesn\u2019t say anything else. There won\u2019t be a cheese next year. Nobody needs telling.' }],
   'c4.dot': [{ narrate: 'Dot Ferris puts a loaf in your hands and doesn\u2019t say anything, and goes back in.' }, { leave: 'dot' }, { set: 'c4.dot.loaf' }],
@@ -322,19 +371,32 @@ export const CHAPTER3_SCRIPTS: Readonly<Record<string, Script>> = {
   'c4.tam': [{ narrate: 'Tam and Tibb are standing together on the grass, not chasing anything. When you pass, one of them holds the other\u2019s hand.' }],
   'c4.green.window': [{ narrate: 'The curtain twitches, and falls back.' }],
   'c4.green.door': [{ narrate: 'Shut. Everything in Lowfield is shut this week.' }],
+  'c3.pell.twice': [{ say: 'pell', text: 'I know I said it last year. This year I\u2019ve moved the line.' }],
   'c3.pell': [{ say: 'pell', text: 'This is my year.' }],
+  'c3.hob.twice': [{ say: 'hob', text: 'PEDAL!' }, { narrate: 'You aren\u2019t on a bike. He\u2019s warming up.' }],
   'c3.hob': [{ say: 'hob', text: 'Pedal, you pudding!' }, { narrate: 'Hob Danter has never once been on a bike.' }],
+  'c3.lark.twice': [{ say: 'lark', text: 'She does. Watch her at the start. She goes on the B of the bell.' }],
   'c3.lark': [{ say: 'lark', text: 'Hester cheats. Everyone knows.' }],
+  'c3.dot.twice': [{ say: 'dot', text: 'Still warm. Still not for you.' }],
   'c3.dot': [{ say: 'dot', text: 'If it\u2019s warm, it\u2019s not for you.' }],
+  'c3.bess.twice': [{ say: 'bess', text: 'Still no.' }],
   'c3.bess': [{ say: 'bess', text: 'Tusker\u2019s tab? Ask his wife.' }],
+  'c3.ottery.twice': [{ say: 'ottery', text: 'The other way. Your other way.' }],
   'c3.ottery': [{ say: 'ottery', text: 'Loin. Sit down. No, the other way.' }],
+  'c3.tam.twice': [{ say: 'tam', text: 'We STILL didn\u2019t!' }],
   'c3.tam': [{ say: 'tam', text: 'We didn\u2019t!' }, { narrate: 'Somewhere behind them, a hen screams.' }],
+  'c3.tibb.twice': [{ say: 'tibb', text: 'I\u2019m still watching.' }],
   'c3.tibb': [{ say: 'tibb', text: 'Tam did. I watched.' }, { narrate: 'Tam, from behind a stall: \u201cTIBB.\u201d' }],
+  'c3.tibb.fair.twice': [{ say: 'tibb', text: 'Somebody has to mind Tam. It\u2019s always me.' }],
   'c3.tibb.fair': [{ say: 'tibb', text: 'I\u2019m not racing. I\u2019m minding Tam. Tam\u2019s racing.', mood: 1 }, { narrate: 'Tam is not entered either.' }],
+  'c2.tibb.eve.twice': [{ say: 'tibb', text: '...and also anyway.' }],
   'c2.tibb.eve': [{ say: 'tibb', text: '...anyway. That\u2019s what Tam means.' }],
+  'c3.tibb.supper.twice': [{ say: 'tibb', text: 'Don\u2019t tell Mags.' }],
   'c3.tibb.supper': [{ say: 'tibb', text: 'It was Tam\u2019s idea. The cheese. And the ears.' }],
   'c4.tibb': [{ narrate: 'Tibb doesn\u2019t finish anyone\u2019s sentences today. She holds on to Tam\u2019s sleeve and watches you go by.' }],
+  'c3.mags.twice': [{ say: 'mags', text: 'Off you go. Nobody minds a cheese like I mind a cheese.' }],
   'c3.mags': [{ say: 'mags', text: 'Nineteen years. It\u2019s a good cheese.' }],
+  'c3.mags.after.twice': [{ say: 'mags', text: 'Go and eat something. Not the cheese.' }],
   'c3.mags.after': [{ say: 'mags', text: 'Twenty years. It\u2019ll be a better cheese next year. You\u2019ll see.' }],
   'c3.cheese': [{ narrate: 'The cheese. The size of a cartwheel. Nobody is allowed to touch it. Tam and Tibb have touched it.' }],
   'c3.cheese.after': [{ narrate: 'Where the cheese was there\u2019s a round mark on the cloth, and some crumbs, and Tam and Tibb.' }],

@@ -116,7 +116,7 @@ export const CHAPTER4_ADDS: Readonly<Record<string, MapAdds>> = {
       { id: 'bracken.after', who: 'bracken', x: 6, y: 7, dir: 'up', when: AFTER, talk: [{ script: 'c4.bracken' }] },
     ],
     decor: [
-      { who: 'chair', x: 11, y: 8, dir: 'right', when: ALIVE, dy: -3 },
+      { who: 'chair', x: 11, y: 8, dir: 'right', when: ALIVE, dx: -4, dy: -3 },
       // on its post a row up, clear of whoever stands under it
       { who: 'lantern', x: 12, y: 7, when: ALIVE, block: true },
       { who: 'hester', x: 15, y: 9, dir: 'left', dx: -7, when: ['c4', '!c4.lights'], block: true },
@@ -169,17 +169,24 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
   ],
   'c4.marjoram.jumper': [{ say: 'marjoram', text: 'That\u2019s the one. Look at you. You\u2019ll grow into it.', mood: 1 }, { set: 'c4.m.jumper' }],
   'c4.warn': [
+    // the bed first, like every other night's, and what's left of the evening
+    { narrate: 'Your bed. Fair night, and the house is quiet with everyone down on the green.' },
+    { if: ['!c3.supper'], then: [{ narrate: 'The supper\u2019s still going. Marjoram said she\u2019d see you there.' }] },
     { narrate: 'Before Chapter 4. This chapter shows the killing of Loin\u2019s family: torture, and butchery the way a farm would see it. It is the longest scene in the game, and it is not playable.' },
     { narrate: 'This is the shorter version. It keeps every death and every line, and holds the camera on Loin\u2019s face throughout. There\u2019s no skip.' },
     // the cursor starts on Not yet, so a key held from the line before never walks into the night
     { choice: ['Go on', 'Not yet'], start: 1, cancel: 1, then: [
-      [{ set: 'c4.short' }, { fade: 'out' }, { chapter: 4, title: 'Midsummer' }, { set: 'c4' }, { unset: 'dusk' }, { set: 'night' }, { warp: { map: 'lowfield.yard', x: 12, y: 9, dir: 'up' } }, { fade: 'in' },
-        { narrate: 'Midsummer night, a few weeks after the Fair. The family sits up late in the yard, because it\u2019s the shortest night of the year and Tusker says it\u2019s bad luck to sleep through it.' },
-        { narrate: 'Hester has fallen asleep anyway, on Barnaby. Pip is at the bridge loft. Loin is happy.' },
-        { narrate: 'Stay out here with them as long as you want. When you\u2019re ready, sit down by Tusker.' }],
+      [{ run: 'c4.open' }],
       [{ narrate: 'Whenever you\u2019re ready.' }],
     ] },
   ],
+  // a scene of its own, so it's saved as it starts (game.ts): closing the page brings it back from its first line
+  'c4.open': [{ set: 'c4.short' }, { fade: 'out' }, { chapter: 4, title: 'Midsummer' }, { set: 'c4' }, { unset: 'dusk' }, { set: 'night' }, { warp: { map: 'lowfield.yard', x: 12, y: 9, dir: 'up' } }, { fade: 'in' },
+    { narrate: 'Midsummer night, a few weeks after the Fair. The family sits up late in the yard, because it\u2019s the shortest night of the year and Tusker says it\u2019s bad luck to sleep through it.' },
+    { narrate: 'Hester has fallen asleep anyway, on Barnaby. Pip is at the bridge loft. Loin is happy.' },
+    { narrate: 'Stay out here with them as long as you want. When you\u2019re ready, sit down by Tusker.' }],
+  // the night, from sitting down by Tusker: its own scene, saved as it starts
+  'c4.night': [{ set: 'c4.sat' }, { warp: { map: 'lowfield.yard', x: 12, y: 8, dir: 'down' } }, { narrate: 'You sit down in the grass with your back against his chair. He puts his hand on your head and leaves it there.' }, { narrate: 'Then the lights come up the lane.' }, { say: 'tusker', text: 'Marjoram. Take Hester in.', mood: 0 }, { narrate: 'Marjoram carries Hester into the house, still asleep, bolts the door behind her, and comes back out to stand by Tusker.' }, { set: 'c4.lights' }, { warp: { map: 'lowfield.yard', x: 12, y: 8, dir: 'down' } }, { camera: 'tusker.mid+leader+marjoram.mid' }, { narrate: 'Twelve riders, in black, in the Hogfather\u2019s iron masks. No colours, no banners, no hurry.' }, { narrate: 'Their leader gets off his bike in the yard and takes his gloves off one finger at a time.' }, { say: 'leader', text: 'The Family has come to collect.', mood: 0 }, { say: 'tusker', text: 'The fuck you have. That debt\u2019s paid. Get off my yard.', mood: 2 }, { say: 'leader', text: 'It is. Paid in full. I\u2019m not here for the debt.', mood: 0 }, { say: 'leader', text: 'I\u2019m here for the receipt.', mood: 2 }, { narrate: 'Nobody in the family says anything. Marjoram doesn\u2019t look at the bike leaning against the barn.' }, { narrate: 'They put the fire under the scalding tub first.' }, { narrate: 'That\u2019s how Loin knows.' }, { camera: null }, ...NIGHT],
   'c4.stove.night': [{ narrate: 'Supper\u2019s pot, scraped clean. Hester scraped it, and then fell asleep.' }],
   'c4.boots.night': [{ narrate: 'Nobody\u2019s boots. Everyone\u2019s out in the yard in theirs.' }],
   'c4.barnabybed.night': [{ narrate: 'Nobody\u2019s in bed tonight. Barnaby\u2019s is made anyway.' }],
@@ -228,7 +235,7 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
   'c4.tusker.choice': [
     { choice: ['Stay up a bit longer', 'Sit down with them'], cancel: 0, then: [
       [{ say: 'tusker', text: 'That\u2019s my boy.', mood: 1 }],
-      [{ set: 'c4.sat' }, { warp: { map: 'lowfield.yard', x: 12, y: 8, dir: 'down' } }, { narrate: 'You sit down in the grass with your back against his chair. He puts his hand on your head and leaves it there.' }, { narrate: 'Then the lights come up the lane.' }, { say: 'tusker', text: 'Marjoram. Take Hester in.', mood: 0 }, { narrate: 'Marjoram carries Hester into the house, still asleep, bolts the door behind her, and comes back out to stand by Tusker.' }, { set: 'c4.lights' }, { warp: { map: 'lowfield.yard', x: 12, y: 8, dir: 'down' } }, { camera: 'tusker.mid+leader+marjoram.mid' }, { narrate: 'Twelve riders, in black, in the Hogfather\u2019s iron masks. No colours, no banners, no hurry.' }, { narrate: 'Their leader gets off his bike in the yard and takes his gloves off one finger at a time.' }, { say: 'leader', text: 'The Family has come to collect.', mood: 0 }, { say: 'tusker', text: 'The fuck you have. That debt\u2019s paid. Get off my yard.', mood: 2 }, { say: 'leader', text: 'It is. Paid in full. I\u2019m not here for the debt.', mood: 0 }, { say: 'leader', text: 'I\u2019m here for the receipt.', mood: 2 }, { narrate: 'Nobody in the family says anything. Marjoram doesn\u2019t look at the bike leaning against the barn.' }, { narrate: 'They put the fire under the scalding tub first.' }, { narrate: 'That\u2019s how Loin knows.' }, { camera: null }, ...NIGHT],
+      [{ run: 'c4.night' }],
     ] },
   ],
   'c4.marjoram': [{ say: 'marjoram', text: 'Go and put a jumper on. No, a proper one. It\u2019s on your bed. Midsummer\u2019s still a night.', mood: 1 }, { set: 'c4.m.1' }, { set: 'c4.jumper.told' }],
@@ -240,6 +247,7 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
   'c4.nothing': [{ narrate: 'Iron. No eyes behind it you can see.' }],
   'c4.hooks': [{ narrate: 'The hooks.' }],
   'c4.block': [{ narrate: 'The block.' }],
+  'c4.coyle.twice': [{ narrate: 'Coyle sits with you a while. Neither of you says anything.' }],
   'c4.coyle': [{ say: 'coyle', text: '...', mood: 2 }, { narrate: 'Coyle comes every day. He doesn\u2019t say anything either. He brings bread, and leaves it, and takes yesterday\u2019s away untouched.' }],
   'c4.pip': [{ say: 'pip', text: '...', mood: 0 }, { narrate: 'Pip won\u2019t leave you. She sits where she can see you, and when you move, she moves.' }],
   'c4.grave.0': [{ narrate: 'TUSKER. Somebody has scratched HALDEN CLASSIC under it, and then, under that, ROBBED.' }],

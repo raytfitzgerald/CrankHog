@@ -4,7 +4,7 @@
 // this owns everything that happens in the world.
 
 import {
-  actOneSummary, advance, fadedAfter, ahead, aheadFlag, answer, call, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, holds, isWalking, MAPS, next, npcsShown, objective, pick,
+  actOneSummary, advance, fadedAfter, opensScene, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, holds, isWalking, MAPS, next, npcsShown, objective, pick,
   position, RIDES, riddenSeconds, rideShare, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type StoryRide, type Walker,
@@ -266,6 +266,7 @@ export class Game {
     this.player = standing(to.x, to.y, to.dir ?? this.player.dir)
     this.actors = npcsShown(map, this.flags).map((npc) => ({ npc, w: standing(npc.x, npc.y, npc.dir ?? 'down'), idleFor: 1 + Math.random() * 3 }))
     this.leaving = []
+    this.talked.clear()
     this.sceneEndedAt = -1
     this.placePal()
     this.light = null
@@ -341,7 +342,12 @@ export class Game {
       this.flags = new Set(out.run.flags)
       const b = out.beat
       if (b.kind === 'warp') { this.enter(b.to, false); continue }
-      if (b.kind === 'run') { const sc = SCRIPTS[b.script]; if (sc) this.run = call(this.run, sc); continue }
+      if (b.kind === 'run') {
+        const sc = SCRIPTS[b.script]
+        if (sc && !this.sceneStart && !this.resumeId && opensScene(sc)) this.keepSceneStart(b.script)
+        if (sc) this.run = call(this.run, sc)
+        continue
+      }
       if (b.kind === 'face') { const a = this.actors.find((x) => x.npc.id === b.who); if (a) a.w = { ...a.w, dir: b.dir }; continue }
       if (b.kind === 'shake') { this.shakeFor = b.seconds; continue }
       if (b.kind === 'leave') {
@@ -433,6 +439,9 @@ export class Game {
     else this.flags.delete(underFlag(r.ride))
     if (well === undefined && wentOver(r.samples, r.ride)) this.flags.add(aheadFlag(r.ride))
     else this.flags.delete(aheadFlag(r.ride))
+    // how often it went off the band each way, so a line can count it
+    for (const f of [...this.flags]) if (isTimesFlag(r.ride, f)) this.flags.delete(f)
+    if (well === undefined) for (const f of timesFlags(r.samples, r.ride)) this.flags.add(f)
     this.ride = null
     this.saveAfter(`${r.ride.id}.done`)
     this.carryOn(`${r.ride.id}.done`)
@@ -494,10 +503,7 @@ export class Game {
     const trig = (this.map.triggers ?? []).find((t) => t.x === x && t.y === y && holds(this.flags, t.when) && !(t.once && this.flags.has(`seen:${this.map.id}:${x},${y}`)))
     if (trig) {
       if (trig.once) this.flags.add(`seen:${this.map.id}:${x},${y}`)
-      if (!this.run && SCRIPTS[trig.script]) {
-        const cast: CastSpot[] = this.actors.map((a) => ({ id: a.npc.id, x: a.w.x, y: a.w.y, dir: a.w.dir }))
-        this.sceneStart = { v: 1, chapter: this.chapter, map: this.map.id, x, y, dir: this.player.dir, flags: [...this.flags], at: Date.now(), resume: trig.script, cast }
-      }
+      if (!this.run && SCRIPTS[trig.script]) this.keepSceneStart(trig.script)
       this.runScript(trig.script)
       return
     }
@@ -506,6 +512,21 @@ export class Game {
       this.enter(wp.to)
     }
   }
+
+  /**
+   * A scene keeps the save as it stood when it began, with the scene to play again and the people there for it: a
+   * scene a trigger starts, and a new chapter or the night started from a talk (saved at once, so closing the page in
+   * it brings it back from its first line).
+   */
+  private keepSceneStart(script: string): void {
+    const cast: CastSpot[] = this.actors.map((a) => ({ id: a.npc.id, x: a.w.x, y: a.w.y, dir: a.w.dir }))
+    const { x, y, dir } = this.player
+    this.sceneStart = { v: 1, chapter: this.chapter, map: this.map.id, x, y, dir, flags: [...this.flags], at: Date.now(), resume: script, cast }
+    if (this.run) this.wantSave = true
+  }
+
+  /** Whose lines Loin has heard since he came onto this map, so a second talk can move on. */
+  private talked = new Set<string>()
 
   private interact(): void {
     const [ax, ay] = ahead(this.player.x, this.player.y, this.player.dir)
@@ -516,7 +537,11 @@ export class Game {
       const back: Record<Dir, Dir> = { down: 'up', up: 'down', left: 'right', right: 'left' }
       actor.w = { ...actor.w, dir: back[this.player.dir] }
       actor.idleFor = 4
-      this.runScript(rule.script)
+      // talked to again on the same visit: their second line, where they have one (`<script>.twice`)
+      const twice = `${rule.script}.twice`
+      const said = this.talked.has(rule.script) && SCRIPTS[twice] ? twice : rule.script
+      this.talked.add(rule.script)
+      this.runScript(said)
       return
     }
     if (this.pal && this.pal.w.x === ax && this.pal.w.y === ay && !(ax === this.player.x && ay === this.player.y)) {
@@ -782,7 +807,9 @@ export class Game {
       return 0
     }
     for (const d of this.decorShown()) put(d.who, standing(d.x, d.y, d.dir ?? 'down'), 0, 1, false, grid(d.dx ?? 0) + (d.block ? apart(d.x, d.y, false) : 0), grid(d.dy ?? 0))
-    this.actors.forEach((a, i) => put(a.npc.who, a.w, i * 3.7, 1, true, apart(a.w.x, a.w.y, isWalking(a.w))))
+    // someone in a chair sits in it: a little lower, legs out of sight behind the seat
+    const chairs = this.decorShown().filter((d) => d.who === 'chair')
+    this.actors.forEach((a, i) => put(a.npc.who, a.w, i * 3.7, 1, true, apart(a.w.x, a.w.y, isWalking(a.w)), 0, chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w) ? 5 : 0))
     for (const l of this.leaving) put(l.who, l.w, 0, Math.max(0, l.for / 0.5))
     // Pip hops at Loin's heel; on his own tile she sits on his shoulder, out of sight. Above him she hops to one side,
     // so she's never a hat
@@ -931,7 +958,10 @@ export class Game {
       // someone ahead comes back to you when you ride too hard, and gets away when you ride too easy
       if (at === 'ahead') gx = Math.min(420, gx - Math.round(over * (gx > 330 ? 160 : 90)) + Math.round(under * 70))
       // someone beside you drops back when you ride too hard, and goes up the road when you ride too easy
-      if (at === 'beside') gx += Math.round(under * 40) - Math.round(over * 130)
+      // dropping back, he goes a whole bike length and more behind (his front wheel clear of Loin's back one), quickly,
+      // never to sit in Loin's outline
+      const back = Math.min(1, over * 3)
+      if (at === 'beside') gx += Math.round(under * 40) - Math.round(back * back * (3 - 2 * back) * 145)
       if (ride.also) {
         g.globalAlpha = 0.9
         this.drawRider(g, ride.also, 60, 152 + lift(87), crank + 3.1)

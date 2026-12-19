@@ -49,7 +49,7 @@ export const LANE: GameMap = {
     { id: 'coyle.loft', who: 'coyle', x: 16, y: 27, dir: 'up', when: ['c2', '!c3'], wander: 1, talk: [{ when: ['!c2.coyle.toll'], script: 'c2.coyle' }, { script: 'c2.coyle.again' }] },
     { id: 'coyle.loft4', who: 'coyle', x: 16, y: 27, dir: 'up', when: ['c3-fair.done', '!c4.lights'], wander: 1, talk: [{ script: 'c3.coyle.home' }] },
     // fishing off the bridge, as he does every morning
-    { id: 'jory', who: 'jory', x: 14, y: 23, dir: 'left', when: ['!c4.lights'], talk: [{ when: ['c3-fair.done'], script: 'c3.jory' }, { when: ['c2.jory.1'], script: 'c2.jory.2' }, { script: 'c2.jory' }] },
+    { id: 'jory', who: 'jory', x: 14, y: 23, dir: 'left', when: ['!c4.lights'], talk: [{ when: ['c3-fair.done'], script: 'c3.jory' }, { when: ['c3.letter'], script: 'c3.jory.morning' }, { when: ['c2.jory.1'], script: 'c2.jory.2' }, { script: 'c2.jory' }] },
     { id: 'jory.after', who: 'jory', x: 14, y: 23, dir: 'left', when: ['c4.dawn'], talk: [{ script: 'c4.jory' }] },
   ],
   decor: [
@@ -78,6 +78,12 @@ export const CHAPTER2_ADDS: Readonly<Record<string, MapAdds>> = {
     things: [
       // the boots by the door: who's out, and who's been in the hedge
       ...[8, 9].map((x) => ({ x, y: 9, talk: [{ when: ['c2', '!c3', '!c2.lane'], script: 'c2.boots' }, { when: ['c2', '!c3'], script: 'c2.boots.after' }] })),
+      // the stove through the day: porridge in the morning, supper on after the lane, banked down for the night
+      ...[10, 11].map((x) => ({ x, y: 1, talk: [
+        { when: ['c2-badger.won', 'c2-hester.done', '!c3'], script: 'c2.stove.bed' },
+        { when: ['pip', '!c3'], script: 'c2.stove.day3' },
+        { when: ['c2.lane', '!c3'], script: 'c2.stove.day' },
+      ] })),
       ...[1, 2].map((y) => ({ x: 1, y, talk: [
       { when: ['c1.slice', '!c2'], script: 'c1.bed.sleep' },
       { when: ['c2', '!c3', 'c2-badger.won', 'c2-hester.done'], script: 'c2.bed.sleep' },
@@ -91,6 +97,9 @@ export const CHAPTER2_ADDS: Readonly<Record<string, MapAdds>> = {
         { when: ['!c2.lane', 'c2.m.1'], script: 'c2.marjoram.window2' },
         { when: ['!c2.lane'], script: 'c2.marjoram.window' },
         { when: ['c2-badger.won', 'c2-hester.done'], script: 'c2.marjoram.bed' },
+        // the next morning: yesterday's man at the gate is yesterday's
+        { when: ['pip', 'c2.m.3'], script: 'c2.marjoram.day3b' },
+        { when: ['pip'], script: 'c2.marjoram.day3' },
         { when: ['c2.m.2'], script: 'c2.marjoram.collector2' },
         { script: 'c2.marjoram.collector' },
       ] },
@@ -170,9 +179,12 @@ export const CHAPTER2_SCRIPTS: Readonly<Record<string, Script>> = {
     { narrate: 'Hester goes first and doesn\u2019t brake at all. Barnaby goes perfectly. You go into the hedge.' },
     { if: ['c2.lane.steady'], then: [
       { say: 'tusker', text: 'Into the hedge. Every time. But smooth going in, and smooth coming out.', mood: 1 },
+    ], else: [{ if: ['c2.lane.under'], then: [
+      // too easy: rode it like a hill, braking all the way down
+      { say: 'tusker', text: 'Into the hedge, and slowly. You rode it like it was a hill, son. Pedal. Be heavier. Let it carry you.', mood: 0 },
     ], else: [
       { say: 'tusker', text: 'Into the hedge. Again. You looked at the hedge, son. Look where you want to go.', mood: 0 },
-    ] },
+    ] }] },
     { narrate: 'Loin learns Lane Drop, Be Heavier and Hedge Line.' },
     { fade: 'out' },
     { narrate: 'That afternoon a rider in Family colours comes up the lane. A collector, with a ledger.' },
@@ -234,6 +246,9 @@ export const CHAPTER2_SCRIPTS: Readonly<Record<string, Script>> = {
     ] },
   ], else: [{ say: 'coyle', text: 'Walk over it, Loin. That\u2019s what it\u2019s for.', mood: 1 }] }],
   'c3.coyle.home': [{ say: 'coyle', text: 'Back on my bridge. The trike\u2019s in bits. It\u2019ll be in bits till next year, and then it\u2019ll go round once more.', mood: 1 }],
+  'c3.jory.twice': [{ say: 'jory', text: 'Quiet as anything. Even the fish went to the Fair.' }],
+  'c3.jory.morning': [{ say: 'jory', text: 'Fair day. The whole valley\u2019s on the green but me and the fish.' }],
+  'c3.jory.morning.twice': [{ say: 'jory', text: 'Go on. They won\u2019t ring the bell for you twice.' }],
   'c3.jory': [{ say: 'jory', text: 'Nothing today either. They were all at the fair.' }],
   'c4.jory': [{ narrate: 'Old Jory is on the bridge with his line in the water. He doesn\u2019t say they\u2019re down there. He looks at the bend, where the current goes round, and then he doesn\u2019t look at it.' }],
   'c4.loft': [{ narrate: 'The loft is shut. Coyle\u2019s at the farm. He goes every day.' }],
@@ -249,6 +264,16 @@ export const CHAPTER2_SCRIPTS: Readonly<Record<string, Script>> = {
   ],
   'c2.marjoram.bed': [{ say: 'marjoram', text: 'The badger\u2019s out of my lane, your sister\u2019s had her race, and you\u2019re still in one piece. That\u2019s a day. Bed.', mood: 1 }],
   'c2.marjoram.window2': [{ say: 'marjoram', text: 'Still here? The lane\u2019s that way. I\u2019ll be watching it.', mood: 0 }],
+  'c2.stove.day': [{ narrate: 'A pot on the stove for supper. Marjoram won\u2019t say what\u2019s in it, which means it\u2019s whatever the collector didn\u2019t take.' }],
+  'c2.stove.day3': [{ narrate: 'Porridge again. There\u2019s a saucer of oats on the side for Pip, and Marjoram is pretending she didn\u2019t put it there.' }],
+  'c2.stove.bed': [{ narrate: 'The stove\u2019s banked down for the night. Something for the Fair is in the oven, and you\u2019re not to touch it.' }],
+  'c2.marjoram.day3': [
+    { say: 'marjoram', text: 'Morning. There\u2019s a pigeon on your shoulder and a badger in my lane, and only one of them was invited.', mood: 1 },
+    { if: ['!c2-badger.won'], then: [{ say: 'marjoram', text: 'Shift the badger.' }] },
+    { if: ['!c2-hester.done'], then: [{ say: 'marjoram', text: 'And your sister still wants her race.' }] },
+    { set: 'c2.m.3' },
+  ],
+  'c2.marjoram.day3b': [{ if: ['!c2-badger.won'], then: [{ say: 'marjoram', text: 'The badger won\u2019t shift itself. I\u2019ve asked it.', mood: 0 }], else: [{ say: 'marjoram', text: 'Your sister. Her race. Go on.', mood: 0 }] }],
   'c2.marjoram.collector2': [{ say: 'marjoram', text: 'I said don\u2019t ask.', mood: 0 }, { narrate: 'She goes on stirring something that doesn\u2019t need stirring.' }],
   'c2.tusker.hedge': [
     { say: 'tusker', text: 'There\u2019s a hole in that hedge your shape. Your brother\u2019s never been in it. Your sister\u2019s been through it.', mood: 1 },
@@ -256,6 +281,7 @@ export const CHAPTER2_SCRIPTS: Readonly<Record<string, Script>> = {
     { set: 'c2.t.1' },
   ],
   'c2.tusker.hedge2': [{ say: 'tusker', text: 'Still picking hedge out of you? Leave a bit in. It\u2019s character.', mood: 1 }, { unset: 'c2.t.1' }],
+  'c2.barnaby.bench.twice': [{ narrate: 'Barnaby turns the page over so you can\u2019t read it.' }],
   'c2.barnaby.bench': [
     { narrate: 'Barnaby is at his bench, adding to the list headed THINGS LOIN HAS BROKEN.' },
     { if: ['c2-badger.won'], then: [{ say: 'barnaby', text: 'A badger. Pip did that? Put it on the other list.', mood: 1 }], else: [{ if: ['pip'], then: [{ say: 'barnaby', text: 'Hester\u2019s lent you her bird. Don\u2019t put her on the list.' }], else: [{ say: 'barnaby', text: 'The hedge counts.' }] }] },
