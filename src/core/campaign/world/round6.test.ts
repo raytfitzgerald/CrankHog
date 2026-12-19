@@ -53,6 +53,10 @@ describe('wide things', () => {
     const said = (x: number, y: number) => (lane.things ?? []).filter((t) => t.x === x && t.y === y).flatMap((t) => t.talk).find((r) => holds(flags, r.when ?? []))?.script
     expect(said(wheel.x, wheel.y)).toBe('c3.pramwheel')
     expect(said(bits.x, bits.y)).toBeDefined()
+    expect(wheel.block).toBe(true)
+    // Coyle at home doesn't close off the corner the wheel is looked at from
+    const coyle = (lane.npcs ?? []).find((n) => n.id === 'coyle.loft4')!
+    expect(coyle.x === wheel.x - 2 && coyle.y === wheel.y).toBe(false)
   })
   it('the sheet over the grave is walked round, not through', () => {
     const sheet = (MAPS['lowfield.yard']!.decor ?? []).find((d) => d.who === 'sheet')

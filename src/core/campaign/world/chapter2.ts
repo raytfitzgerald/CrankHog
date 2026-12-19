@@ -45,9 +45,9 @@ export const LANE: GameMap = {
     { id: 'hester.top', who: 'hester', x: 8, y: 5, dir: 'down', when: ['c2', '!c2.lane'], talk: [{ when: ['c2.h.top'], script: 'c2.hester.top2' }, { script: 'c2.hester.top' }] },
     { id: 'barnaby.top', who: 'barnaby', x: 11, y: 5, dir: 'down', when: ['c2', '!c2.lane'], talk: [{ when: ['c2.b.top'], script: 'c2.barnaby.top2' }, { script: 'c2.barnaby.top' }] },
     { id: 'badger', who: 'badger', x: 9, y: 13, dir: 'left', when: ['pip', '!c2-badger.won'], talk: [{ when: ['c2.badger.asked'], script: 'c2.badger.again' }, { script: 'c2.badger' }] },
-    // at his loft in Chapter 2; on Fair day he's on the green (coyle.fair), and back after it (coyle.loft4)
+    // at his loft in Chapter 2; on Fair day he's on the green (coyle.fair), and back after it (coyle.loft4, a tile along, so the corner by the trike's bits stays open)
     { id: 'coyle.loft', who: 'coyle', x: 16, y: 27, dir: 'up', when: ['c2', '!c3'], wander: 1, talk: [{ when: ['!c2.coyle.toll'], script: 'c2.coyle' }, { script: 'c2.coyle.again' }] },
-    { id: 'coyle.loft4', who: 'coyle', x: 16, y: 27, dir: 'up', when: ['c3-fair.done', '!c4.lights'], wander: 1, talk: [{ script: 'c3.coyle.home' }] },
+    { id: 'coyle.loft4', who: 'coyle', x: 15, y: 27, dir: 'up', when: ['c3-fair.done', '!c4.lights'], wander: 1, talk: [{ script: 'c3.coyle.home' }] },
     // fishing off the bridge, as he does every morning
     { id: 'jory', who: 'jory', x: 14, y: 23, dir: 'left', when: ['!c4.lights'], talk: [{ when: ['c3-fair.done'], script: 'c3.jory' }, { when: ['c3.letter'], script: 'c3.jory.morning' }, { when: ['c2.jory.1'], script: 'c2.jory.2' }, { script: 'c2.jory' }] },
     { id: 'jory.after', who: 'jory', x: 14, y: 23, dir: 'left', when: ['c4.dawn'], talk: [{ script: 'c4.jory' }] },
@@ -58,7 +58,7 @@ export const LANE: GameMap = {
     { who: 'trike', x: 18, y: 28, dir: 'left', when: ['c2', '!c3'], block: true },
     // in bits a tile in from the corner, out of the trees' shade, under Coyle's eye; a pram wheel leans on the loft wall
     { who: 'trike.bits', x: 17, y: 28, dir: 'left', when: ['c3-fair.done', '!c4.lights'], block: true },
-    { who: 'pramwheel', x: 18, y: 27, when: ['c3-fair.done', '!c4.lights'] },
+    { who: 'pramwheel', x: 18, y: 27, when: ['c3-fair.done', '!c4.lights'], block: true },
   ],
   things: [
     { x: 11, y: 25, talk: [{ when: ['c2.waystone'], script: 'c2.waystone.known' }, { script: 'c2.waystone' }] },
