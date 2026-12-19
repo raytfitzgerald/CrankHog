@@ -4,7 +4,7 @@
 // this owns everything that happens in the world.
 
 import {
-  actOneSummary, advance, apart, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, holds, isWalking, MAPS, next, npcsShown, objective, pick,
+  actOneSummary, advance, apart, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, holds, isWalking, MAPS, next, npcsShown, objective, pick,
   position, RIDES, riddenSeconds, rideShare, routeTo, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
@@ -120,6 +120,9 @@ const CHAIN_COLLAR: Readonly<Record<Dir, readonly [number, number]>> = { left: [
 /** Seconds someone takes to come into sight mid-scene (out of a door), as long as leaving takes. */
 const APPEAR = 0.5
 /** Loin sat in the grass at Tusker's chair at midsummer: pixels over and down, and how much of his legs the grass hides. */
+/** Up on his back between two neighbours: how far in from his sides she stays, and how much higher, in grid pixels. */
+const BACK_INSET = 1
+const BACK_LIFT = 4
 const SAT_DX = 0
 const SAT_DY = 14
 const SAT_CROP = 10
@@ -202,6 +205,11 @@ export class Game {
   /** When the last scene ended, so the key that closed it doesn't open the next. */
   private sceneEndedAt = -1
   private cam: { x: number; y: number } | null = null
+  /** Everyone's standing nudge as drawn, sliding toward where it should be; cleared with a new map. */
+  private nudges = new Nudges<string>()
+  private nudgeMap = ''
+  /** The side of Loin Pip was last on (-1 left, 1 right, 0 not yet), kept while she follows him up or down a column. */
+  private pipSide: -1 | 0 | 1 = 0
   /** Dev and demo controls for a story ride: power as a share of FTP, auto-ride, and how fast ride time runs. */
   power = 0.65
   auto = true
@@ -1142,8 +1150,11 @@ export class Game {
     const me = this.player
     const still = !isWalking(me)
     const decor = this.decorShown()
-    const shifts = new Map<object, number>()
-    const lifts = new Map<object, number>()
+    // where everyone should stand off their tile this frame; they slide there (Nudges), never jump
+    const dt = this.lastDt
+    if (this.nudgeMap !== this.map.id) { this.nudges.clear(); this.nudgeMap = this.map.id; this.pipSide = 0 }
+    const shiftTo = new Map<object, number>()
+    const liftTo = new Map<object, number>()
     // Pip hops at Loin's heel; on his own tile she sits on his shoulder, and so she does when the tile she'd stand on
     // is over someone's head
     const pal = this.pal
@@ -1155,20 +1166,43 @@ export class Game {
       decor.some((d) => d.block && !LOW_DECOR.has(d.who) && covers(d, x, y))
     // a person standing on a tile (props like the lanterns are thin enough to stand under)
     const personOn = (x: number, y: number) => this.actors.some((a) => a.w.x === x && a.w.y === y && !isWalking(a.w) && !isLow(a.as ?? a.npc.who))
+    // someone standing on the row below a tile, a tile over, facing into its column: their snout is in its picture, so
+    // Pip hopping there would stand on their nose (Barnaby at the Fair)
+    const snoutInto = (x: number, y: number) => this.actors.some((a) => a.w.y === y + 1 && !isWalking(a.w) && !isLow(a.as ?? a.npc.who) &&
+      ((a.w.x === x - 1 && a.w.dir === 'right') || (a.w.x === x + 1 && a.w.dir === 'left')))
     const overHeadNow = !!pal && !(pal.w.x === me.x && pal.w.y === me.y) && !isWalking(pal.w) && overHead(pal.w.x, pal.w.y)
-    // over someone's head, she first hops a tile aside, away from Loin, to a free tile with nobody's head under it or
-    // anybody over it; only with nowhere to go does she ride on his shoulder
+    // over someone's head, she first hops a tile aside, away from Loin, to a free tile with nobody's head under it,
+    // nobody's snout in it or anybody over it; only with nowhere to go does she ride on his shoulder
     let overHop = 0
     if (pal && overHeadNow && still) {
       const away = pal.w.x < me.x ? -1 : 1
       for (const d of [away, -away]) {
         const x = pal.w.x + d
-        if (x !== me.x && this.walkable(x, pal.w.y) && !busy(x, pal.w.y) && !tallOn(x, pal.w.y - 1) && !(x === me.x && pal.w.y === me.y)) { overHop = d; break }
+        if (x !== me.x && this.walkable(x, pal.w.y) && !busy(x, pal.w.y) && !snoutInto(x, pal.w.y) && !tallOn(x, pal.w.y - 1) && !(x === me.x && pal.w.y === me.y)) { overHop = d; break }
       }
     }
     const onShoulder = overHeadNow && !overHop
     let shoulder = onShoulder
     const pipOut = !!pal && !(pal.w.x === me.x && pal.w.y === me.y) && !overHeadNow
+    // which side of him she's on, remembered from where she last was beside him: walking up or down his column she
+    // keeps it, and only picks again once they've both stopped
+    const mp = position(me)
+    const pp = pal ? position(pal.w) : mp
+    if (pal && Math.abs(pp.x - mp.x) > 0.5) this.pipSide = pp.x < mp.x ? -1 : 1
+    const pipStill = !!pal && still && !isWalking(pal.w)
+    // Above him Pip hops to one side, so she's never a hat (only straight above him, never onto his own column: a hop
+    // from a tile beside his would put her on his head)
+    const above = pipOut && pp.y < mp.y - 0.1 && Math.abs(pp.x - mp.x) < 0.9
+    // straight under someone else standing there (Bess, Dot at the Fair), their legs would be behind her head: she
+    // hops aside from them the same way, never toward Loin
+    const under = !!pal && pipOut && !above && pipStill && personOn(pal.w.x, pal.w.y - 1)
+    // the tile she hops to is checked as her own is: someone's head under it or their snout in it, someone on it, or
+    // something wide, and she tries the other side, then his shoulder
+    const sideFree = (d: 1 | -1) => !!pal && !busy(pal.w.x + d, pal.w.y) && !snoutInto(pal.w.x + d, pal.w.y) && Math.abs(pp.x + d - mp.x) >= 0.9 &&
+      !(under && (tallOn(pal.w.x + d, pal.w.y - 1) || !this.walkable(pal.w.x + d, pal.w.y)))
+    const kept: 1 | -1 = this.pipSide || 1
+    // over him with both stopped: the side she was on, else the other, else nowhere (his shoulder)
+    const aboveWay = above && pipStill ? (sideFree(kept) ? kept : sideFree(-kept as 1 | -1) ? -kept : null) : 0
     let meDx = 0, meDy = 0, pipDx = 0
     if (still) {
       const near = (x: number, y: number) => Math.abs(x - me.x) <= 2 && Math.abs(y - me.y) <= 2
@@ -1185,12 +1219,22 @@ export class Game {
         if (!d.block) continue
         for (const k of [-1, 0, 1]) if (covers(d, d.x + k, d.y) && near(d.x + k, d.y)) { owners.push(d); spots.push({ x: d.x + k, y: d.y, fixed: true, low: LOW_DECOR.has(d.who) }) }
       }
-      const out = apart({ x: me.x, y: me.y }, spots, pipOut && pal && !isWalking(pal.w) ? pal.w : null)
+      // over him, she counts as standing on the side she hops to, so he steps the other way
+      const pipAt = pal && aboveWay ? { x: me.x + aboveWay, y: pal.w.y } : pipOut && pal && !isWalking(pal.w) ? pal.w : null
+      const out = apart({ x: me.x, y: me.y }, spots, pipAt)
       meDx = out.me
       meDy = out.meDy
       pipDx = out.pip
-      out.spots.forEach((v, i) => { if (v) shifts.set(owners[i]!, v) })
-      out.dys.forEach((v, i) => { if (v) lifts.set(owners[i]!, v) })
+      out.spots.forEach((v, i) => { if (v) shiftTo.set(owners[i]!, v) })
+      out.dys.forEach((v, i) => { if (v) liftTo.set(owners[i]!, v) })
+    }
+    // everyone's nudge, eased (props never move, so only people)
+    const shifts = new Map<object, number>()
+    const lifts = new Map<object, number>()
+    for (const a of this.actors) {
+      const e = this.nudges.ease('npc:' + a.npc.id, shiftTo.get(a) ?? 0, liftTo.get(a) ?? 0, dt)
+      if (Math.round(e.x)) shifts.set(a, Math.round(e.x))
+      if (Math.round(e.y)) lifts.set(a, Math.round(e.y))
     }
     // what's held goes over the people on its row however high it's lifted; what lies flat goes under everyone
     for (const d of decor) put(d.who, standing(d.x, d.y, d.dir ?? 'down'), 0, 1, false, grid(d.dx ?? 0), grid(d.dy ?? 0), 0,
@@ -1216,21 +1260,14 @@ export class Game {
       people.push({ y: Math.max(position(bn.w).y, position(gs.w).y) + 0.01, draw: () => chain(pg, h.x, h.y, k.x, k.y, grid(1.5)) })
     }
     for (const l of this.leaving) put(l.who, l.w, 0, Math.max(0, l.for / 0.5))
-    // Above him Pip hops to one side, so she's never a hat
-    // the tile she hops to is checked as her own is: someone's head under it, someone on it, or something wide, and she
-    // tries the other side, then his shoulder
+    // where Pip should be: hopping off someone on the ground (`pipTo`), or up on his shoulder
+    let pipTo: { dx: number; order?: number } | null = null
     if (pal && pipOut) {
-      // (only straight above him, never onto his own column: a hop from a tile beside his would put her on his head)
-      const pp = position(pal.w), mp = position(me)
-      const above = pp.y < mp.y - 0.1 && Math.abs(pp.x - mp.x) < 0.9
-      // straight under someone else standing there (Bess, Dot at the Fair), their legs would be behind her head: she
-      // hops aside from them the same way, never toward Loin
-      const under = !above && still && !isWalking(pal.w) && personOn(pal.w.x, pal.w.y - 1)
-      const sideFree = (d: 1 | -1) => !busy(pal.w.x + d, pal.w.y) && Math.abs(pp.x + d - mp.x) >= 0.9 && !(under && (tallOn(pal.w.x + d, pal.w.y - 1) || !this.walkable(pal.w.x + d, pal.w.y)))
-      // first the side Loin didn't step to (under someone, the side away from him); hopping the way he stepped, she
-      // goes that much further, a whole hop off him
-      const first: 1 | -1 = under ? (pal.w.x < me.x ? -1 : 1) : meDx > 0 ? -1 : 1
-      const way = !above && !under ? 0 : sideFree(first) ? first : sideFree(-first as 1 | -1) ? -first : null
+      // under someone, the side away from Loin first
+      const first: 1 | -1 = under ? (pal.w.x < me.x ? -1 : 1) : kept
+      // walking, over him, she keeps her side; stopped, it's the one picked above
+      const way = above ? (pipStill ? aboveWay : kept) : under ? (sideFree(first) ? first : sideFree(-first as 1 | -1) ? -first : null) : 0
+      // hopping the way he stepped, she goes that much further, a whole hop off him
       const further = way !== null && way !== 0 && Math.sign(meDx) === way
       // beside something wide that stands up (the sheet on the line), or someone on the tile beside her or on its corner
       // above (their side over her head), she steps off them as Loin would, toward room; squeezed between them and Loin,
@@ -1241,17 +1278,19 @@ export class Game {
       const near = sideOf(-1) && !sideOf(1) ? -1 : sideOf(1) && !sideOf(-1) ? 1 : 0
       const loinPast = near !== 0 && me.x === pal.w.x - near && Math.abs(me.y - pal.w.y) <= 1
       const roomAway = near !== 0 && !loinPast && !busy(pal.w.x - near, pal.w.y) && !tallOn(pal.w.x - near, pal.w.y - 1)
-      const settled = way === 0 && !pipDx && still && !isWalking(pal.w)
+      const settled = way === 0 && !pipDx && pipStill
       const offNear = settled && roomAway ? -near * STEP_SIDE : 0
       const squeezed = settled && near !== 0 && loinPast && me.y === pal.w.y && tallOn(pal.w.x + near, pal.w.y)
       const hop = squeezed || way === null || (further && busy(pal.w.x + 2 * way, pal.w.y)) ? null : way === 0 ? pipDx + offNear : way * 24 + (further ? meDx : 0)
       // nowhere to hop to: she sits on his shoulder for it
-      if (hop !== null) put(pal.c.who, pal.w, 2.1, 1, true, hop, grid(-3 + Math.sin(this.time * 5) * 1.5), 0, propSide && !isWalking(pal.w) ? position(pal.w).y + 0.01 : undefined)
+      if (hop !== null) pipTo = { dx: hop, order: propSide && !isWalking(pal.w) ? pp.y + 0.01 : undefined }
       else shoulder = true
     }
-    if (pal && overHop) put(pal.c.who, pal.w, 2.1, 1, true, overHop * 24, grid(-3 + Math.sin(this.time * 5) * 1.5))
+    if (pal && overHop) pipTo = { dx: overHop * 24 }
     // midsummer: sat in the grass with his back against Tusker's chair, in front of it, until the night takes him
     const sat = this.flags.has('c4.sat') && !this.flags.has('c4.dawn') && this.map.id === 'lowfield.yard' && me.x === 12 && me.y === 8 && still
+    const meAt = this.nudges.ease('loin', sat ? 0 : meDx, sat ? 0 : meDy, dt)
+    const lx = Math.round(meAt.x), ly = Math.round(meAt.y)
     if (sat) {
       // sat lower than the chair and a little to its side, so Tusker's face is clear over him, with his hand on Loin's head
       put(this.lookOf('loin'), this.player, 0, 1, true, SAT_DX, SAT_DY, SAT_CROP)
@@ -1265,20 +1304,32 @@ export class Game {
         people.push({ y: me.y + 1, draw: () => this.drawHand(pg, shoulder, hand, typeof def.shirt === 'string' ? def.shirt : '#4a6a3a', typeof def.hide === 'string' ? def.hide : '#c9a080') })
       }
     }
-    else put(this.lookOf('loin'), this.player, 0, 1, true, meDx, meDy, 0, meDy ? position(me).y : undefined)
+    else put(this.lookOf('loin'), this.player, 0, 1, true, lx, ly, 0, ly ? mp.y : undefined)
+    const bob = grid(Math.sin(this.time * 5) * 1.5)
+    if (pal && pipTo && !(shoulder && !sat)) {
+      // on the ground beside him: her hop slides in and out
+      const e = this.nudges.ease('pip', pipTo.dx, grid(-3), dt)
+      put(pal.c.who, pal.w, 2.1, 1, true, Math.round(e.x), Math.round(e.y + bob), 0, pipTo.order)
+    }
     // her tile is over someone's head: she rides on his shoulder for it, so the rule shows rather than a blink
-    if (pal && shoulder && !sat) {
+    else if (pal && shoulder && !sat) {
       const ls = this.spriteFor(this.lookOf('loin'), me.dir, 0), ps = this.spriteFor(pal.c.who, me.dir === 'right' ? 'right' : 'left', 0)
-      const pos = position(me)
       // on the shoulder behind his snout (facing left or right), else his right one: her feet at his shoulders; the other
-      // one when someone stands close on that side and nobody on the other, so she's never behind their head
+      // one when someone stands close on that side and nobody on the other, so she's never behind their head. With
+      // people close on both sides (the supper row) she sits further in, up on his back, inside his outline
       const crowdOn = (d: number) => tallOn(me.x + d, me.y) || tallOn(me.x + d, me.y + 1)
       const pref = me.dir === 'right' ? -1 : 1
+      const both = crowdOn(pref) && crowdOn(-pref)
       const side = crowdOn(pref) && !crowdOn(-pref) ? -pref : pref
-      const x = Math.round(offX + sx + pos.x * TP + TP / 2 - ps.width / 2 + side * (ls.width / 2 - 6)) + meDx
-      const y = Math.round(offY + pos.y * TP + TP - ls.height + 1) + meDy + grid(13) - ps.height
-      people.push({ y: (meDy ? position(me).y : pos.y) + 0.02, draw: () => pg.drawImage(ps, x, y) })
+      const reach = both ? Math.max(0, Math.floor((ls.width - ps.width) / 2) - BACK_INSET) : ls.width / 2 - 6
+      const tx = (mp.x - pp.x) * TP + side * reach + lx
+      const ty = (mp.y - pp.y) * TP - ls.height + ly + grid(13) - (both ? grid(BACK_LIFT) : 0)
+      const e = this.nudges.ease('pip', tx, ty, dt)
+      const x = Math.round(offX + sx + pp.x * TP + TP / 2 - ps.width / 2 + e.x)
+      const y = Math.round(offY + pp.y * TP + TP - ps.height + 1 + e.y)
+      people.push({ y: mp.y + (both ? -0.01 : 0.02), draw: () => pg.drawImage(ps, x, y) })
     }
+    this.nudges.sweep()
     if (!tint) {
       people.sort((a, b) => a.y - b.y).forEach((p2) => p2.draw())
       this.drawLight(g)
