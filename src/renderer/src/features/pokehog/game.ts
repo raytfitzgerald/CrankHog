@@ -1142,7 +1142,15 @@ export class Game {
     const decor = this.decorShown()
     const shifts = new Map<object, number>()
     const lifts = new Map<object, number>()
-    let meDx = 0, meDy = 0
+    // Pip hops at Loin's heel; on his own tile she sits on his shoulder, and so she does when the tile she'd stand on
+    // is over someone's head
+    const pal = this.pal
+    const overHead = (x: number, y: number) => this.actors.some((a) => a.w.x === x && a.w.y === y + 1 && !isLow(a.as ?? a.npc.who)) ||
+      decor.some((d) => d.block && !LOW_DECOR.has(d.who) && covers(d, x, y + 1))
+    const onShoulder = !!pal && !(pal.w.x === me.x && pal.w.y === me.y) && !isWalking(pal.w) && overHead(pal.w.x, pal.w.y)
+    let shoulder = onShoulder
+    const pipOut = !!pal && !(pal.w.x === me.x && pal.w.y === me.y) && !onShoulder
+    let meDx = 0, meDy = 0, pipDx = 0
     if (still) {
       const near = (x: number, y: number) => Math.abs(x - me.x) <= 2 && Math.abs(y - me.y) <= 2
       const owners: object[] = []
@@ -1158,9 +1166,10 @@ export class Game {
         if (!d.block) continue
         for (const k of [-1, 0, 1]) if (covers(d, d.x + k, d.y) && near(d.x + k, d.y)) { owners.push(d); spots.push({ x: d.x + k, y: d.y, fixed: true, low: LOW_DECOR.has(d.who) }) }
       }
-      const out = apart({ x: me.x, y: me.y }, spots)
+      const out = apart({ x: me.x, y: me.y }, spots, pipOut && pal && !isWalking(pal.w) ? pal.w : null)
       meDx = out.me
       meDy = out.meDy
+      pipDx = out.pip
       out.spots.forEach((v, i) => { if (v) shifts.set(owners[i]!, v) })
       out.dys.forEach((v, i) => { if (v) lifts.set(owners[i]!, v) })
     }
@@ -1170,10 +1179,12 @@ export class Game {
     // someone in a chair sits in it: a little lower, legs out of sight behind the seat
     const chairs = decor.filter((d) => d.who === 'chair')
     // (a lift up or down keeps their place in the drawing order: it only moves the picture)
+    // a bike wheeled sideways along a row (the collector taking his from the gate) goes behind whoever it's brought to
+    const wheeled = (a: Actor) => (a.as ?? a.npc.who).startsWith('bike.') && isWalking(a.w) && (a.w.dir === 'left' || a.w.dir === 'right')
     this.actors.forEach((a, i) => {
       const lift = lifts.get(a) ?? 0
       put(a.as ?? a.npc.who, a.w, i * 3.7, a.appear ? 1 - a.appear / APPEAR : 1, true, shifts.get(a) ?? 0, lift, chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w) ? 5 : 0,
-        lift ? position(a.w).y : undefined)
+        lift ? position(a.w).y : wheeled(a) ? position(a.w).y - 0.05 : undefined)
     })
     // Brannock's chain, from his hand to Gristle's collar, while they stand on the bridge (one unit is S pixels here)
     const bn = this.actors.find((a) => a.npc.id === 'brannock'), gs = this.actors.find((a) => a.npc.id === 'gristle')
@@ -1186,21 +1197,23 @@ export class Game {
       people.push({ y: Math.max(position(bn.w).y, position(gs.w).y) + 0.01, draw: () => chain(pg, h.x, h.y, k.x, k.y, grid(1.5)) })
     }
     for (const l of this.leaving) put(l.who, l.w, 0, Math.max(0, l.for / 0.5))
-    // Pip hops at Loin's heel; on his own tile she sits on his shoulder, out of sight, and so she does when the tile
-    // she'd stand on is over someone's head. Above him she hops to one side, so she's never a hat
-    const pal = this.pal
-    const overHead = (x: number, y: number) => this.actors.some((a) => a.w.x === x && a.w.y === y + 1 && !isLow(a.as ?? a.npc.who)) ||
-      decor.some((d) => d.block && !LOW_DECOR.has(d.who) && covers(d, x, y + 1))
+    // Above him Pip hops to one side, so she's never a hat
     // the tile she hops to is checked as her own is: someone's head under it, someone on it, or something wide, and she
     // tries the other side, then his shoulder
     const busy = (x: number, y: number) => overHead(x, y) || this.actors.some((a) => a.w.x === x && a.w.y === y) || decor.some((d) => d.block && covers(d, x, y))
-    if (pal && !(pal.w.x === me.x && pal.w.y === me.y) && !(!isWalking(pal.w) && overHead(pal.w.x, pal.w.y))) {
+    if (pal && pipOut) {
       // (only straight above him, never onto his own column: a hop from a tile beside his would put her on his head)
       const pp = position(pal.w), mp = position(me)
       const above = pp.y < mp.y - 0.1 && Math.abs(pp.x - mp.x) < 0.9
       const sideFree = (d: 1 | -1) => !busy(pal.w.x + d, pal.w.y) && Math.abs(pp.x + d - mp.x) >= 0.9
-      const hop = !above ? 0 : sideFree(1) ? 24 : sideFree(-1) ? -24 : null
+      // first the side Loin didn't step to; hopping the way he stepped, she goes that much further, a whole hop off him
+      const first: 1 | -1 = meDx > 0 ? -1 : 1
+      const way = !above ? 0 : sideFree(first) ? first : sideFree(-first as 1 | -1) ? -first : null
+      const further = way !== null && way !== 0 && Math.sign(meDx) === way
+      const hop = way === null || (further && busy(pal.w.x + 2 * way, pal.w.y)) ? null : way === 0 ? pipDx : way * 24 + (further ? meDx : 0)
+      // nowhere to hop to: she sits on his shoulder for it
       if (hop !== null) put(pal.c.who, pal.w, 2.1, 1, true, hop, grid(-3 + Math.sin(this.time * 5) * 1.5))
+      else shoulder = true
     }
     // midsummer: sat in the grass with his back against Tusker's chair, in front of it, until the night takes him
     const sat = this.flags.has('c4.sat') && !this.flags.has('c4.dawn') && this.map.id === 'lowfield.yard' && me.x === 12 && me.y === 8 && still
@@ -1218,6 +1231,16 @@ export class Game {
       }
     }
     else put(this.lookOf('loin'), this.player, 0, 1, true, meDx, meDy, 0, meDy ? position(me).y : undefined)
+    // her tile is over someone's head: she rides on his shoulder for it, so the rule shows rather than a blink
+    if (pal && shoulder && !sat) {
+      const ls = this.spriteFor(this.lookOf('loin'), me.dir, 0), ps = this.spriteFor(pal.c.who, me.dir === 'right' ? 'right' : 'left', 0)
+      const pos = position(me)
+      // on the shoulder behind his snout (facing left or right), else his right one: her feet at his shoulders
+      const side = me.dir === 'right' ? -1 : 1
+      const x = Math.round(offX + sx + pos.x * TP + TP / 2 - ps.width / 2 + side * (ls.width / 2 - 6)) + meDx
+      const y = Math.round(offY + pos.y * TP + TP - ls.height + 1) + meDy + grid(13) - ps.height
+      people.push({ y: (meDy ? position(me).y : pos.y) + 0.02, draw: () => pg.drawImage(ps, x, y) })
+    }
     if (!tint) {
       people.sort((a, b) => a.y - b.y).forEach((p2) => p2.draw())
       this.drawLight(g)
@@ -1583,8 +1606,9 @@ export class Game {
   private bikeArt = new Map<string, HTMLCanvasElement>()
 
   /** Each rider's own bike: Loin's brown with the crate, the others plain, in their own colours. */
-  private bikeFor(who: string): HTMLCanvasElement {
-    let b = this.bikeArt.get(who)
+  private bikeFor(who: string, k = 1): HTMLCanvasElement {
+    const key = `${who}.${k}`
+    let b = this.bikeArt.get(key)
     if (!b) {
       const paint: Record<string, { frame: string; dark: string; light: string }> = {
         barnaby: { frame: '#2e5a8a', dark: '#1a3454', light: '#5a8ac0' },
@@ -1592,46 +1616,64 @@ export class Game {
         coyle: { frame: '#2e6a3a', dark: '#1a4022', light: '#5a9a64' },
         collector: { frame: '#2a2a30', dark: '#141418', light: '#c9a86a' },
       }
-      b = who === 'coyle' ? drawTrike() : who === 'loin' ? drawBike() : who === 'loin.packet' ? drawBike({ packet: true }) : who === 'loin.bare' ? drawBike({ crate: false }) : drawBike({ ...(paint[who] ?? paint.collector), crate: false })
-      this.bikeArt.set(who, b)
+      b = withGrid(S * k, () => who === 'coyle' ? drawTrike() : who === 'loin' ? drawBike() : who === 'loin.packet' ? drawBike({ packet: true }) : who === 'loin.bare' ? drawBike({ crate: false }) : drawBike({ ...(paint[who] ?? paint.collector), crate: false }))
+      this.bikeArt.set(key, b)
     }
     return b
   }
 
   /**
    * Someone on a bike, side on, facing right: the bike, their top half on the saddle, an arm out to the bars, legs on the
-   * pedals. Coyle rides his tricycle. In pixels.
+   * pedals. Coyle rides his tricycle. In pixels; `k` draws it that many times bigger, at that grid (the fight screen's 2).
    */
-  private drawRider(g: CanvasRenderingContext2D, who: string, x: number, y: number, crank: number): void {
+  private drawRider(g: CanvasRenderingContext2D, who: string, x: number, y: number, crank: number, k = 1, bare?: boolean): void {
     const look = this.lookOf(who)
     const def = (C[look] ?? C.loin) as CastDef
     const pants = typeof def.pants === 'string' ? def.pants : '#3a3a4a'
-    const top = this.spriteFor(look, 'right', 0)
-    const bx = x + 3, by = y + 30 // the bike's corner
-    const cx = bx + 25.5, cy = by + 26.25 // the crank
-    const hip = { x: bx + 18, y: by + 4.5 }
+    const top = this.spriteFor(look, 'right', 0, S * k)
+    const bx = x + 3 * k, by = y + 30 * k // the bike's corner
+    const cx = bx + 25.5 * k, cy = by + 26.25 * k // the crank
+    const hip = { x: bx + 18 * k, y: by + 4.5 * k }
     const leg = (a: number, col: string) => {
-      const fx = cx + Math.cos(a) * 5.25, fy = cy + Math.sin(a) * 5.25
-      const dx = fx - hip.x, dy = fy - hip.y, d = Math.min(26.25, Math.hypot(dx, dy)), L = 13.5
+      const fx = cx + Math.cos(a) * 5.25 * k, fy = cy + Math.sin(a) * 5.25 * k
+      const dx = fx - hip.x, dy = fy - hip.y, d = Math.min(26.25 * k, Math.hypot(dx, dy)), L = 13.5 * k
       const h = Math.sqrt(Math.max(0, L * L - (d / 2) * (d / 2))), ux = dx / (Math.hypot(dx, dy) || 1), uy = dy / (Math.hypot(dx, dy) || 1)
       const kx = hip.x + ux * d / 2 + uy * h, ky = hip.y + uy * d / 2 - ux * h // the knee bends forward
       const seg = (x0: number, y0: number, x1: number, y1: number, c: string) => {
         g.fillStyle = c
         const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2)
-        for (let i = 0; i <= n; i++) g.fillRect(Math.round(x0 + (x1 - x0) * i / n) - 2, Math.round(y0 + (y1 - y0) * i / n) - 2, 4, 4)
+        const w = Math.round(4 * k), h = Math.floor(w / 2)
+        for (let i = 0; i <= n; i++) g.fillRect(Math.round(x0 + (x1 - x0) * i / n) - h, Math.round(y0 + (y1 - y0) * i / n) - h, w, w)
       }
       seg(hip.x, hip.y, kx, ky, col)
       seg(kx, ky, fx, fy, col)
-      g.fillStyle = '#2a2a3a'; g.fillRect(Math.round(fx) - 3, Math.round(fy) - 1, 7, 3)
+      g.fillStyle = '#2a2a3a'; g.fillRect(Math.round(fx - 3 * k), Math.round(fy - k), Math.round(7 * k), Math.round(3 * k))
     }
     leg(crank + Math.PI, '#1e1e2a')
     // the crate is the farm's, and it carries the packet out on the road out: only the Fair's rides go without it
-    const bare = who === 'loin' && !!this.ride && /^c3\./.test(this.ride.ride.id)
+    const noCrate = bare ?? (who === 'loin' && !!this.ride && /^c3\./.test(this.ride.ride.id))
     const packed = who === 'loin' && (this.flags.has('c3.packet.in') || this.flags.has('c3.packet'))
-    g.drawImage(this.bikeFor(bare ? 'loin.bare' : packed ? 'loin.packet' : who), bx, by)
-    g.drawImage(top, 0, 0, top.width, 36, Math.round(hip.x - 19.5), Math.round(hip.y - 33), top.width, 36)
-    this.drawArm(g, def, who === 'coyle', bx, by, hip)
+    g.drawImage(this.bikeFor(who === 'loin' && noCrate ? 'loin.bare' : packed ? 'loin.packet' : who, k), bx, by)
+    const cut = Math.round(36 * k)
+    g.drawImage(top, 0, 0, top.width, cut, Math.round(hip.x - 19.5 * k), Math.round(hip.y - 33 * k), top.width, cut)
+    this.drawArm(g, def, who === 'coyle', bx, by, hip, k)
     leg(crank, pants)
+  }
+
+  /**
+   * A racer on the fight screen: on their bike, side on, wheels on (x, y) and facing `dir`; drawn on a grid of 2 pixels
+   * to the unit, so the rider and bike stand about as tall as a fighter on foot.
+   */
+  racer(g: CanvasRenderingContext2D, who: string, x: number, y: number, dir: 'left' | 'right', crank: number): void {
+    const k = 2 / S
+    const bike = this.bikeFor(who === 'loin' ? 'loin.bare' : who, k)
+    // the bike's corner sits 30 units under y, and Loin races the Fair and Hester without the crate
+    const x0 = Math.round(-bike.width / 2 - 3 * k), y0 = Math.round(y - 30 * k - bike.height)
+    g.save()
+    g.translate(Math.round(x), 0)
+    if (dir === 'left') g.scale(-1, 1)
+    this.drawRider(g, who, x0, y0, crank, k, true)
+    g.restore()
   }
 
   /**
@@ -1639,12 +1681,12 @@ export class Game {
    * high and close). Outlined in Night like the sprites. Where the shoulder is follows the sprite's own build (tall,
    * hunched, small).
    */
-  private drawArm(g: CanvasRenderingContext2D, def: CastDef, upright: boolean, bx: number, by: number, hip: { x: number; y: number }): void {
+  private drawArm(g: CanvasRenderingContext2D, def: CastDef, upright: boolean, bx: number, by: number, hip: { x: number; y: number }, k = 1): void {
     const size = typeof def.size === 'number' ? def.size : 1
     const drop = (def.tall ? -1 : 0) + (def.hunch ? 1 : 0) + (size < 0.9 ? 3 : 0)
-    const sh = { x: hip.x + 1, y: hip.y - 33 + (18.5 + drop) * S }
-    const hand = upright ? { x: bx + 33, y: by + 1.5 } : { x: bx + 42, y: by + 4.5 }
-    const el = { x: (sh.x + hand.x) / 2 + (upright ? 0 : 1), y: (sh.y + hand.y) / 2 + (upright ? 3.5 : 2.5) }
+    const sh = { x: hip.x + k, y: hip.y - 33 * k + (18.5 + drop) * S * k }
+    const hand = upright ? { x: bx + 33 * k, y: by + 1.5 * k } : { x: bx + 42 * k, y: by + 4.5 * k }
+    const el = { x: (sh.x + hand.x) / 2 + (upright ? 0 : k), y: (sh.y + hand.y) / 2 + (upright ? 3.5 : 2.5) * k }
     const str = (v: unknown, or: string) => (typeof v === 'string' ? v : or)
     const hide = str(def.hide, '#e9a2ab')
     const sleeve = def.bare ? hide : str(def.shirt, hide)
@@ -1656,16 +1698,17 @@ export class Game {
       const h = Math.floor(w / 2)
       for (let i = 0; i <= n; i++) g.fillRect(Math.round(a.x + ((b.x - a.x) * i) / n) - h, Math.round(a.y + ((b.y - a.y) * i) / n) - h, w, w)
     }
-    seg(sh, el, 6, '#111d36')
-    seg(el, hand, 5, '#111d36')
+    const r = (v: number) => Math.round(v * k)
+    seg(sh, el, r(6), '#111d36')
+    seg(el, hand, r(5), '#111d36')
     g.fillStyle = '#111d36'
-    g.fillRect(Math.round(hand.x) - 3, Math.round(hand.y) - 3, 6, 5)
-    seg(sh, el, 4, sleeve)
-    seg(el, hand, 3, long ? sleeve : hide)
-    if (!long) seg(el, el, 4, sleeve)
+    g.fillRect(Math.round(hand.x) - r(3), Math.round(hand.y) - r(3), r(6), r(5))
+    seg(sh, el, r(4), sleeve)
+    seg(el, hand, r(3), long ? sleeve : hide)
+    if (!long) seg(el, el, r(4), sleeve)
     g.fillStyle = hide
-    g.fillRect(Math.round(hand.x) - 2, Math.round(hand.y) - 2, 4, 3)
-    if (def.jumper) { g.fillStyle = str(def.shirt2, sleeve); g.fillRect(Math.round(hand.x) - 3, Math.round(hand.y) - 2, 2, 3) }
+    g.fillRect(Math.round(hand.x) - r(2), Math.round(hand.y) - r(2), r(4), r(3))
+    if (def.jumper) { g.fillStyle = str(def.shirt2, sleeve); g.fillRect(Math.round(hand.x) - r(3), Math.round(hand.y) - r(2), r(2), r(3)) }
   }
 
   /** The screen: the world on the game's grid, shown at twice its size, then the boxes and words over it on the same grid. */

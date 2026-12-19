@@ -224,6 +224,11 @@ export const CHAPTER2_SCRIPTS: Readonly<Record<string, Script>> = {
     { walk: 'marjoram.gate', to: [[22, 5]], off: true },
     { camera: null },
     { set: 'c2.collector' },
+    // the choice is a checkpoint of its own: a reload there opens just the choice, not the whole verdict again
+    { run: 'c2.collector.follow' },
+  ],
+  'c2.collector.follow': [
+    { checkpoint: true },
     { choice: ['Follow him at a distance (20 min under 70 %, optional)', 'Leave it'], then: [
       [{ narrate: 'You give him a minute\u2019s start, and then you go.' }, { ride: 'c2.road' }],
       [{ narrate: 'Your own beans. Right.' }],

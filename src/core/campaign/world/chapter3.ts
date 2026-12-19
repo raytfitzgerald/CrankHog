@@ -249,7 +249,12 @@ export const CHAPTER3_SCRIPTS: Readonly<Record<string, Script>> = {
     { run: 'c3.lastkm' },
   ],
   'c3.lastkm': [
-    { narrate: 'Ebb\u2019s marshals pull Hester out at the top, kicking. THE LAST KILOMETRE. It\u2019s you and Barnaby, alone. For the first time in your life you think you might win.' },
+    // Bracken rides at Barnaby's wheel unless the trial put her down (story.ts: a beast joins unless `<id>.down.<i>`)
+    { if: ['!c3-fair.down.0'], then: [
+      { narrate: 'Ebb\u2019s marshals pull Hester out at the top, kicking. THE LAST KILOMETRE. It\u2019s you and Barnaby, and Bracken at his wheel. For the first time in your life you think you might win.' },
+    ], else: [
+      { narrate: 'Ebb\u2019s marshals pull Hester out at the top, kicking. THE LAST KILOMETRE. It\u2019s you and Barnaby, alone. For the first time in your life you think you might win.' },
+    ] },
     { fight: 'c3-fair', phase: 2 },
   ],
   'c3-fair.after': [
