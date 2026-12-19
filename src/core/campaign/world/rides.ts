@@ -13,6 +13,8 @@ export interface RideLine {
   readonly when?: Judged | 'off'
   /** Said only while these story flags hold. */
   readonly if?: readonly string[]
+  /** Taken down once the ride is this far on (a share, 0 to 1), however long it's been up: a goodbye that's over. */
+  readonly until?: number
 }
 
 /** How the last stretch of a ride went. */
@@ -223,6 +225,7 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     lines: [
       { at: 0.2, who: 'pell', text: 'This is my year.' },
       { at: 0.6, who: 'hob', text: 'Pedal, you pudding!' },
+      { at: 0.8, who: 'pell', text: 'MY YEAR. Out of my road, Lowfield.', when: 'easy' },
     ],
     scene: 'fair',
     goodShare: 0.7,
@@ -244,6 +247,7 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     lines: [
       { at: 0.15, who: 'tusker', text: 'That\u2019s me. That\u2019s my hip. Go on without me. GO ON.' },
       { at: 0.4, who: 'tusker', text: 'PEDAL, YOU PUDDINGS. ALL OF YOU. NOT YOU, BARNABY.' },
+      { at: 0.5, who: 'tusker', text: 'LOIN. I can see you from the hedge, and I\u2019m sat down in it.', when: 'easy' },
       { at: 0.65, who: 'barnaby', text: 'Breathe out.' },
       { at: 0.67, who: 'loin', text: 'I DO.' },
       { at: 0.9, who: 'hester', text: 'SLOW ONE. I\u2019M STILL HERE.' },
@@ -281,7 +285,8 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     high: 1.5,
     lines: [
       // the bridge, two minutes out: Coyle on it, the last of home
-      { at: 0.04, who: 'loin', text: '...Bye, Coyle.' },
+      // taken down as Coyle goes off the back of the picture, so the empty road after it gets the quiet
+      { at: 0.04, who: 'loin', text: '...Bye, Coyle.', until: 0.052 },
       { at: 0.1, who: 'loin', text: '...' },
       { at: 0.5, who: 'loin', text: '...' },
     ],

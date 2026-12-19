@@ -56,7 +56,9 @@ export const LANE: GameMap = {
     { who: 'soot.roof', x: 17, y: 24, when: ['!c4.lights'] },
     // Coyle's tricycle by the loft; after the Fair it's in bits ("It'll be in bits till next year")
     { who: 'trike', x: 18, y: 28, dir: 'left', when: ['c2', '!c3'], block: true },
-    { who: 'trike.bits', x: 18, y: 28, dir: 'left', when: ['c3-fair.done', '!c4.lights'], block: true },
+    // in bits a tile in from the corner, out of the trees' shade, under Coyle's eye; a pram wheel leans on the loft wall
+    { who: 'trike.bits', x: 17, y: 28, dir: 'left', when: ['c3-fair.done', '!c4.lights'], block: true },
+    { who: 'pramwheel', x: 18, y: 27, when: ['c3-fair.done', '!c4.lights'] },
   ],
   things: [
     { x: 11, y: 25, talk: [{ when: ['c2.waystone'], script: 'c2.waystone.known' }, { script: 'c2.waystone' }] },
@@ -64,7 +66,8 @@ export const LANE: GameMap = {
     ...[16, 17, 18, 19].map((y) => ({ x: 8, y, talk: [{ when: ['c4.dawn'], script: 'c4.hedge' }, { script: 'c2.hedge' }] })),
     ...[15, 16, 17, 18].map((x) => ({ x, y: 26, talk: [{ when: ['away'], script: 'c3.coyle.loft' }, { when: ['c4.dawn'], script: 'c4.loft' }, { script: 'c2.loft' }] })),
     ...[2, 4, 6, 8, 10, 16, 18].map((x) => ({ x, y: 22, talk: [{ when: ['c4.dawn'], script: 'c4.river' }, { script: 'c2.river' }] })),
-    { x: 18, y: 28, talk: [{ when: ['c3-fair.done', '!c4.lights'], script: 'c3.trike.bits' }, { when: ['c2', '!c3'], script: 'c2.trike' }] },
+    { x: 18, y: 28, talk: [{ when: ['c3-fair.done', '!c4.lights'], script: 'c3.trike.bits' }, { when: ['c2', '!c3'], script: 'c2.trike' }] },    { x: 17, y: 28, talk: [{ when: ['c3-fair.done', '!c4.lights'], script: 'c3.trike.bits' }] },
+    { x: 18, y: 27, talk: [{ when: ['c3-fair.done', '!c4.lights'], script: 'c3.pramwheel' }] },
   ],
   triggers: [
     { x: 13, y: 29, script: 'c2.valley', when: ['!c4.dawn'] },
@@ -104,7 +107,7 @@ export const CHAPTER2_ADDS: Readonly<Record<string, MapAdds>> = {
         { when: ['c2.m.2'], script: 'c2.marjoram.collector2' },
         { script: 'c2.marjoram.collector' },
       ] },
-      { id: 'tusker.c2', who: 'tusker', x: 10, y: 4, dir: 'left', when: ['c2.lane', '!c3'], talk: [{ when: ['c2.t.1'], script: 'c2.tusker.hedge2' }, { script: 'c2.tusker.hedge' }] },
+      { id: 'tusker.c2', who: 'tusker', x: 10, y: 4, dir: 'left', when: ['c2.lane', '!c3'], talk: [{ when: ['pip'], script: 'c2.tusker.day3' }, { when: ['c2.t.1'], script: 'c2.tusker.hedge2' }, { script: 'c2.tusker.hedge' }] },
     ],
   },
   'lowfield.barn': {
@@ -112,12 +115,13 @@ export const CHAPTER2_ADDS: Readonly<Record<string, MapAdds>> = {
   },
   'lowfield.yard': {
     triggers: [{ x: 15, y: 17, script: 'c2.to.lane', when: ['c2'] }],
+    things: [9, 10].map((x) => ({ x, y: 6, talk: [{ when: ['c2-badger.won', '!c3.packet'], script: 'c2.bike.mouse' }] })),
     hide: { 'hester.yard': ['!c2'], bracken: ['!c3.letter'] },
     npcs: [
       { id: 'collector', who: 'collector', x: 15, y: 15, dir: 'up', when: ['c2.lane', '!c2.collector'], talk: [{ script: 'c2.collector.again' }] },
       { id: 'marjoram.gate', who: 'marjoram', x: 15, y: 13, dir: 'down', when: ['c2.lane', '!c2.collector'], talk: [{ script: 'c2.collector.again' }] },
       { id: 'hester.race', who: 'hester', x: 17, y: 12, dir: 'left', when: ['c2.collector', '!c2-hester.done'], talk: [{ when: ['c2.hester.asked'], script: 'c2.hester.race.again' }, { script: 'c2.hester.race' }] },
-      { id: 'hester.c2', who: 'hester', x: 18, y: 9, dir: 'left', when: ['c2-hester.done', '!c3'], wander: 2, talk: [{ when: ['c2.hester.let'], script: 'c2.hester.let.after' }, { when: ['c2.hester.beaten', 'c2.h.chain'], script: 'c2.hester.beaten.after2' }, { when: ['c2.hester.beaten'], script: 'c2.hester.beaten.after' }, { script: 'c2.hester.after' }] },
+      { id: 'hester.c2', who: 'hester', x: 18, y: 9, dir: 'left', when: ['c2-hester.done', '!c3'], wander: 2, talk: [{ when: ['c2.hester.let', 'c2.h.let'], script: 'c2.hester.let.after2' }, { when: ['c2.hester.let'], script: 'c2.hester.let.after' }, { when: ['c2.hester.beaten', 'c2.h.chain'], script: 'c2.hester.beaten.after2' }, { when: ['c2.hester.beaten'], script: 'c2.hester.beaten.after' }, { script: 'c2.hester.after' }] },
       // kept for old saves' sake but never shown: Pip follows Loin from the night she joins (guide.ts)
       { id: 'pip.yard', who: 'pip', x: 19, y: 8, dir: 'left', when: ['pip', '!pip'], talk: [{ script: 'c2.pip' }] },
     ],
@@ -195,8 +199,11 @@ export const CHAPTER2_SCRIPTS: Readonly<Record<string, Script>> = {
     { narrate: 'You see your mother meet him at the gate. You see her give him something.' },
     { say: 'collector', text: '...', mood: 1 },
     { narrate: 'The collector looks at it for a long time. Then he crosses a line out of his book, and takes his hat off, and doesn\u2019t put it back on.' },
+    { look: 'collector', as: 'collector.bare' },
     { say: 'collector', text: 'Mrs Lowfield.', mood: 2 },
     { narrate: 'He goes back down the lane with his hat in his hand.' },
+    { face: 'collector', dir: 'down' },
+    { walk: 'collector', path: ['down', 'down'] },
     { leave: 'collector' },
     { say: 'loin', text: 'What did you give him?' },
     { say: 'marjoram', text: 'Mind your own beans.', mood: 0 },
@@ -251,11 +258,12 @@ export const CHAPTER2_SCRIPTS: Readonly<Record<string, Script>> = {
   'c3.jory.twice': [{ say: 'jory', text: 'Quiet as anything. Even the fish went to the Fair.' }],
   'c3.jory.morning': [{ say: 'jory', text: 'Fair day. The whole valley\u2019s on the green but me and the fish.' }],
   'c3.jory.morning.twice': [{ say: 'jory', text: 'Go on. They won\u2019t ring the bell for you twice.' }],
-  'c3.jory': [{ say: 'jory', text: 'Nothing today either. They were all at the fair.' }],
+  'c3.jory': [{ say: 'jory', text: 'Nothing today either. They were all at the Fair.' }],
   'c4.jory.twice': [{ narrate: 'Jory reels in. There\u2019s nothing on the line. He casts again.' }],
   'c4.jory': [{ narrate: 'Old Jory is on the bridge with his line in the water. He doesn\u2019t say they\u2019re down there. He looks at the bend, where the current goes round, and then he doesn\u2019t look at it.' }],
   'c4.loft': [{ narrate: 'The loft is shut. Coyle\u2019s at the farm. He goes every day.' }],
   'c2.trike': [{ narrate: 'Coyle\u2019s tricycle, by the loft. He built it in his twenties. The back wheels are from a pram. Don\u2019t ask whose.' }],
+  'c3.pramwheel': [{ narrate: 'One of the trike\u2019s pram wheels, leaning on the loft wall to dry. Coyle has washed it. Nobody washes a wheel.' }],
   'c3.trike.bits': [{ narrate: 'Coyle\u2019s tricycle, in bits on a sack. In bits till next year, he says, and then it\u2019ll go round once more.' }],
   'c2.river': [{ narrate: 'The river. Brown and quick, round the bend and away down the valley.' }],
   'c4.river': [{ narrate: 'The river. You don\u2019t look at the bend.' }],
@@ -286,6 +294,17 @@ export const CHAPTER2_SCRIPTS: Readonly<Record<string, Script>> = {
     { say: 'tusker', text: 'Don\u2019t tell your mother about the hip. She knows. Don\u2019t tell her.', mood: 0 },
     { set: 'c2.t.1' },
   ],
+  // the next day: his daughter's race, and the badger on his lane
+  'c2.tusker.day3': [
+    { if: ['c2.hester.beaten'], then: [{ say: 'tusker', text: 'Your sister says her chain slipped. Her chain has never slipped in its life. Well ridden, son.', mood: 1 }], else: [
+      { if: ['c2.hester.let'], then: [{ say: 'tusker', text: 'Six out of six, your sister says. She held your hand the last bit home. I saw. I\u2019m saying nothing.', mood: 1 }], else: [
+        { say: 'tusker', text: 'Six out of six. She\u2019s told the hens. She\u2019s told me twice.', mood: 1 }] }] },
+    { if: ['c2-badger.won'], then: [{ say: 'tusker', text: 'And a badger off my lane, with a pigeon. I\u2019ve been asking that badger to move since Easter.', mood: 1 }], else: [
+      { say: 'tusker', text: 'There\u2019s a badger sat halfway down my lane like it\u2019s paying rent. Take the bird.', mood: 0 }] },
+  ],
+  'c2.tusker.day3.twice': [{ say: 'tusker', text: 'Don\u2019t tell your mother about the hip. She knows. Don\u2019t tell her.', mood: 0 }],
+  // the bike after the badger: the field mouse moved into the crate, until the packet goes in under her
+  'c2.bike.mouse': [{ narrate: 'Mud to the axles, and a field mouse asleep in the crate on a bean sack. You\u2019ll clean it tomorrow, round her.' }],
   'c2.tusker.hedge2': [{ say: 'tusker', text: 'Still picking hedge out of you? Leave a bit in. It\u2019s character.', mood: 1 }, { unset: 'c2.t.1' }],
   'c2.barnaby.bench.twice': [{ narrate: 'Barnaby turns the page over so you can\u2019t read it.' }],
   'c2.barnaby.bench': [
@@ -347,9 +366,10 @@ export const CHAPTER2_SCRIPTS: Readonly<Record<string, Script>> = {
     { narrate: 'Morning. Pip is waiting on the step when you come out, and she\u2019s been waiting a while.' },
   ],
   'c2.hester.after': [{ say: 'hester', text: 'Six out of six. Say it.', mood: 1 }],
-  'c2.hester.let.after': [{ say: 'hester', text: 'Don\u2019t you EVER do that again.', mood: 2 }, { say: 'hester', text: '...Thanks.', mood: 0 }],
+  'c2.hester.let.after': [{ say: 'hester', text: 'Don\u2019t you EVER do that again.', mood: 2 }, { say: 'hester', text: '...Thanks.', mood: 0 }, { set: 'c2.h.let' }],
+  'c2.hester.let.after2': [{ narrate: 'Hester is pretending you\u2019re not there. She\u2019s doing it very loudly.' }],
   'c2.pip.after': [{ say: 'pip', text: '...', mood: 1 }, { narrate: 'Pip turns her head and looks at you with one eye, then the other. Neither eye is impressed.' }],
-  'c3.pip': [{ say: 'pip', text: '...', mood: 1 }, { narrate: 'Pip has a ribbon from the fair in her beak. Nobody knows where she got it. She won\u2019t give it back.' }],
+  'c3.pip': [{ say: 'pip', text: '...', mood: 1 }, { narrate: 'Pip has a ribbon from the Fair in her beak. Nobody knows where she got it. She won\u2019t give it back.' }],
   'c3.pip.after': [{ say: 'pip', text: '...', mood: 1 }, { narrate: 'Pip wants to go back to the loft for the night. She keeps looking toward the bridge, and then at you, and staying.' }],
   'c2.pip': [{ say: 'pip', text: '...', mood: 0 }, { narrate: 'Pip looks at the lane, then at you, then at the lane. There\u2019s something down there she wants you to deal with.' }],
   'c2.badger': [

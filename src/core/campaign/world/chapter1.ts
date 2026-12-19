@@ -101,12 +101,12 @@ export const FARMYARD: GameMap = {
     { id: 'barnaby.home', who: 'barnaby', x: 14, y: 12, dir: 'right', when: ['c1.home', '!c2', '!c1.loop'], talk: [{ when: ['c1.slice', 'c1.loop.asked'], script: 'c1.loop.ask.again' }, { when: ['c1.slice', '!c2'], script: 'c1.loop.ask' }, { script: 'c1.barnaby.home' }] },
     { id: 'marjoram.yard', who: 'marjoram', x: 16, y: 11, dir: 'down', when: ['c1.home', '!c1.slice'], talk: [{ script: 'c1.marjoram.after' }] },
     // the evening: Tusker in his chair at the bean rows, supervising
-    { id: 'tusker.beans', who: 'tusker', x: 23, y: 11, dir: 'right', when: ['c1.slice', '!c2'], talk: [{ when: ['!c1.tusker'], script: 'c1.tusker' }, { when: ['!c1.beans', 'c1.beans.asked'], script: 'c1.beans.ask.again' }, { when: ['!c1.beans'], script: 'c1.beans.ask' }, { when: ['c1.tusker.yard'], script: 'c1.tusker.yard2' }, { script: 'c1.tusker.yard' }] },
+    { id: 'tusker.beans', who: 'tusker', x: 23, y: 11, dir: 'down', when: ['c1.slice', '!c2'], talk: [{ when: ['!c1.tusker'], script: 'c1.tusker' }, { when: ['!c1.beans', 'c1.beans.asked'], script: 'c1.beans.ask.again' }, { when: ['!c1.beans'], script: 'c1.beans.ask' }, { when: ['c1.tusker.yard'], script: 'c1.tusker.yard2' }, { script: 'c1.tusker.yard' }] },
     // the hens: everyone's and no one's, never caught
     { id: 'hens', who: 'hens', x: 20, y: 12, dir: 'left', when: ['!c4'], wander: 2, talk: [{ script: 'c1.hens' }] },
   ],
   // his chair, under him
-  decor: [{ who: 'chair', x: 23, y: 11, dir: 'right', when: ['c1.slice', '!c2'], dy: -3 }],
+  decor: [{ who: 'chair', x: 23, y: 11, dir: 'down', when: ['c1.slice', '!c2'], dy: -3 }],
   things: [
     { x: 9, y: 6, talk: [{ when: ['!c1.told'], script: 'c1.bike' }, { when: ['!c1.haul'], script: 'c1.bike.full' }, { script: 'c1.bike.after' }] },
     { x: 10, y: 6, talk: [{ when: ['!c1.told'], script: 'c1.bike' }, { when: ['!c1.haul'], script: 'c1.bike.full' }, { script: 'c1.bike.after' }] },
@@ -265,8 +265,11 @@ export const CHAPTER1_SCRIPTS: Readonly<Record<string, Script>> = {
     { say: 'loin', text: 'I was up. I was thinking.' },
     { say: 'marjoram', text: 'Think on the bike. Market haul with Barnaby. Beans in the crate, the crate on your bike.', mood: 0 },
     { say: 'marjoram', text: 'And if Ned gives you a pear, you share it with your brother.', mood: 1 },
-    { narrate: 'Barnaby shuts his book and goes out to the barn without a word.' },
+    // he leaves the book on his chair (it's there all week) and walks out of the door, not out of the room's air
     { set: 'c1.told' },
+    { narrate: 'Barnaby shuts his book, leaves it on his chair, and goes out to the barn without a word.' },
+    { walk: 'barnaby', path: ['down', 'down', 'down', 'down', 'down', 'down', 'left', 'left', 'left', 'left', 'left', 'left'] },
+    { leave: 'barnaby' },
   ],
   'c1.marjoram.go': [{ say: 'marjoram', text: 'Still here? Barnaby\u2019s at the barn, with your bike, being patient at it. Go.' }],
   'c1.marjoram.evening': [
@@ -443,7 +446,7 @@ export const CHAPTER1_SCRIPTS: Readonly<Record<string, Script>> = {
     { say: 'tusker', text: 'In a nice way.', mood: 1 },
     { set: 'c1.tusker.yard' },
   ],
-  'c1.tusker.yard2': [{ say: 'tusker', text: 'Go to bed, son. I\u2019ll tell the beans about the bridge myself. They listen.', mood: 1 }, { unset: 'c1.tusker.yard' }],
+  'c1.tusker.yard2': [{ say: 'tusker', text: 'Go to bed, son. I\u2019ll tell the beans about the bridge myself. They listen.', mood: 1 }],
   'c1.woodpile': [{ narrate: 'The woodpile. Barnaby split it, so it\u2019s straight. Tusker stacked the top row, so it isn\u2019t.' }],
   'c1.flowers': [{ narrate: 'Marjoram\u2019s marigolds. They keep the flies off the beans, she says. They don\u2019t.' }],
   'c1.hens.twice': [{ narrate: 'The hens have moved a yard to the left. On purpose.' }],

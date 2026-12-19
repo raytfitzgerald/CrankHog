@@ -17,8 +17,10 @@ function closeups(steps: readonly Step[]): (string | null)[] {
 
 describe('the night, on Loin\u2019s face', () => {
   it('goes from scared, to hurt by the glove, to the brand, and lets go', () => {
+    // (the night's last lines are a checkpoint of their own, which puts the branded face back up as it starts)
     const all = Object.values(SCRIPTS).flatMap((s) => closeups(s))
-    expect(all).toEqual(['loin', 'loin.hurt', 'loin.branded', null])
+    expect([...new Set(all)]).toEqual(['loin', 'loin.hurt', 'loin.branded', null])
+    expect(SCRIPTS['c4.night.end']?.[1]).toEqual({ closeup: 'loin.branded', mood: 2 })
   })
 })
 
