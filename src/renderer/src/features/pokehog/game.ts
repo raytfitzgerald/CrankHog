@@ -4,7 +4,7 @@
 // this owns everything that happens in the world.
 
 import {
-  actOneSummary, advance, ahead, aheadFlag, answer, call, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, holds, isWalking, MAPS, next, npcsShown, objective, pick,
+  actOneSummary, advance, fadedAfter, ahead, aheadFlag, answer, call, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, holds, isWalking, MAPS, next, npcsShown, objective, pick,
   position, RIDES, riddenSeconds, rideShare, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type StoryRide, type Walker,
@@ -371,7 +371,8 @@ export class Game {
       this.choice = b.kind === 'choice' ? Math.min(b.start, b.options.length - 1) : 0
       this.beatAt = this.time
       this.typedAt = -1
-      if (b.kind === 'fade') this.fadeTo = b.to === 'out' ? 0 : 1
+      // a ride or a fight lifts a fade held out for the narration before it (script.ts fadedAfter)
+      this.fadeTo = fadedAfter(b, this.fadeTo < 1) ? 0 : 1
       if (b.kind === 'chapter') { this.chapter = b.chapter; this.card = { chapter: b.chapter, title: b.title, for: 3 }; this.fade = 0; this.fadeTo = 0 }
       if (b.kind === 'ride') this.startRide(b.ride)
       if (b.kind === 'fight') this.startFight(b.fight, b.phase)

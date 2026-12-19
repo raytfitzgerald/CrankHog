@@ -33,6 +33,17 @@ export type Beat =
   | { readonly kind: 'back' }
   | { readonly kind: 'done' }
 
+/**
+ * Whether the screen is faded out after a beat, given whether it was before. A ride or a fight draws its own world
+ * (the road, the fight's ground), so a fade held out for the narration before it lifts as it starts; a chapter card
+ * comes up out of black on its own.
+ */
+export function fadedAfter(beat: Beat, faded: boolean): boolean {
+  if (beat.kind === 'fade') return beat.to === 'out'
+  if (beat.kind === 'ride' || beat.kind === 'fight') return false
+  return faded
+}
+
 export function start(script: Script, flags: Flags): Run {
   return { stack: [script], flags }
 }
