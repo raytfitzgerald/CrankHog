@@ -5,7 +5,7 @@
 
 import { activePet, canUse, costOf, moveById, swapIn, type BoutEvent, type BoutPet } from '@core/battles'
 import {
-  CLOSE_AT, cleanAt, throughGuard, COUNTDOWN_UNDER, fightById, fightFlags, foeAction, joinsOn, manArt, playStoryRound, setUpFight, type Dir, type LoinMove,
+  CLOSE_AT, cleanAt, throughGuard, COUNTDOWN_UNDER, fightById, fightFlags, foeAction, joinsOn, manArt, menuCursor, playStoryRound, setUpFight, type Dir, type LoinMove,
   type SetupProblem, type StoryFight,
 } from '@core/campaign'
 import { animalPortrait, ANIMALS, portrait, withGrid } from './art/cast'
@@ -77,8 +77,11 @@ interface Riding {
 /** The art for a fighter, by its bout id and name. */
 /** Moves shown at once in the menu; it scrolls past that, so it never covers the status boxes. */
 const ROWS = 4
-/** How much higher Loin's bike stands in a race than a pet stands, clear of the menu's top edge (189). */
-const RACE_LIFT = 12
+/**
+ * How much higher Loin's bike stands in a race than a pet stands: his wheels clear of the menu's top edge (189), his
+ * head clear of the round's banner above him (which ends at 95).
+ */
+const RACE_LIFT = 8
 
 /** A guard move blocks the round it's in, so it's told first: the reason before its effect, never "Half of it blocked" ahead of "Dig in". */
 export function guardFirst(log: readonly BoutEvent[]): readonly BoutEvent[] {
@@ -353,10 +356,10 @@ export class FightScreen {
     if (this.riding) { this.menuAt = -1; return this.ride(dt, input) }
     const opts = this.options()
     if (this.menuAt < 0) {
-      // the menu opens: the cursor stays on the move it was on, by name (a pet swapped in may not have it: then the top)
+      // the menu opens: the cursor stays on the move it was on, by name, when it can be used now (after a costly move,
+      // the nearest one that can; a pet swapped in may not have it: then the top)
       this.menuAt = this.t
-      const at = this.picked === null ? -1 : opts.findIndex((o) => o.label === this.picked)
-      this.choice = at >= 0 ? at : 0
+      this.choice = menuCursor(opts, this.picked)
       this.top = 0
     }
     if (input.up) this.choice = (this.choice + opts.length - 1) % opts.length
@@ -469,9 +472,9 @@ export class FightScreen {
     const head = `${this.f.fight.name.toUpperCase()}  \u00b7  ROUND ${round}`
     const hw = Math.ceil(g.measureText(head).width) + 12
     g.fillStyle = 'rgba(17,29,54,.6)'
-    g.fillRect(18, 83, hw, 15)
+    g.fillRect(18, 80, hw, 15)
     g.fillStyle = PAPER
-    g.fillText(head, 24, 84.5)
+    g.fillText(head, 24, 81.5)
     const line = this.lines[0]
     if (line !== undefined) {
       this.game.frame(g, 18, 198, 444, 57)
@@ -493,9 +496,9 @@ export class FightScreen {
       g.font = '10.5px "Atkinson Hyperlegible", system-ui, sans-serif'
       const tw = Math.ceil(g.measureText(tell).width) + 12
       g.fillStyle = 'rgba(17,29,54,.78)'
-      g.fillRect(18, 63, tw, 16)
+      g.fillRect(18, 61, tw, 16)
       g.fillStyle = PAPER
-      g.fillText(tell, 24, 65.5)
+      g.fillText(tell, 24, 63.5)
     }
     const rows = Math.min(ROWS, opts.length)
     const ROW = 16.5

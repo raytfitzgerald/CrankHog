@@ -114,3 +114,54 @@ export const LOW_DECOR: ReadonlySet<string> = new Set(['bike.rider.down', 'trike
 export function covers(d: { readonly who: string; readonly x: number; readonly y: number }, x: number, y: number): boolean {
   return d.y === y && (d.x === x || (WIDE_DECOR.has(d.who) && Math.abs(d.x - x) === 1))
 }
+
+/**
+ * How fast a standing nudge (a step aside, a lift, Pip's hop off someone) slides in and out, in pixels a second at
+ * most: a 24 pixel hop takes about a sixth of a second, and added to walking it never moves anyone more than a few
+ * pixels between two frames.
+ */
+export const NUDGE_SPEED = 140
+/** Near the end it slows down, as the camera does: this much of what's left goes each this many seconds. */
+export const NUDGE_TAU = 0.04
+/** ...but never slower than this, in pixels a second, so it lands. */
+export const NUDGE_MIN_SPEED = 30
+/** A frame longer than this (a tab in the background, a new map) puts everyone straight where they stand. */
+export const NUDGE_SNAP_DT = 0.25
+
+/** One step of a nudge toward where it's going, `dt` seconds on. */
+export function easeNudge(cur: number, target: number, dt: number): number {
+  const d = target - cur
+  if (dt <= 0) return cur
+  if (dt > NUDGE_SNAP_DT || Math.abs(d) < 0.25) return target
+  const prop = Math.abs(d) * (1 - Math.exp(-dt / NUDGE_TAU))
+  const step = Math.min(Math.abs(d), NUDGE_SPEED * dt, Math.max(NUDGE_MIN_SPEED * dt, prop))
+  return cur + Math.sign(d) * step
+}
+
+/**
+ * Everyone's nudge on the screen, eased: each frame the renderer says where each sprite should stand off its tile and
+ * gets back where it stands now. Someone not seen last frame starts where they should be.
+ */
+export class Nudges<K> {
+  private at = new Map<K, { x: number; y: number }>()
+  private seen = new Set<K>()
+
+  ease(key: K, x: number, y: number, dt: number): { x: number; y: number } {
+    const was = this.at.get(key)
+    const now = was ? { x: easeNudge(was.x, x, dt), y: easeNudge(was.y, y, dt) } : { x, y }
+    this.at.set(key, now)
+    this.seen.add(key)
+    return now
+  }
+
+  /** After a frame: forget whoever wasn't drawn in it. */
+  sweep(): void {
+    for (const k of this.at.keys()) if (!this.seen.has(k)) this.at.delete(k)
+    this.seen.clear()
+  }
+
+  clear(): void {
+    this.at.clear()
+    this.seen.clear()
+  }
+}

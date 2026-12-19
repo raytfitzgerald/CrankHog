@@ -117,7 +117,7 @@ export function actOneSummary(flags: Flags): { minutes: number; lines: string[];
   lines.push(has('c1.haul.steady') ? 'The market haul: the hills ridden steady.' : 'The market haul: Barnaby said nothing up the last hill.')
   if (has('c1.gristle.touched')) lines.push('Gristle: you held out a hand. He let you.')
   if (has('c1.pear.shared')) lines.push('Ned\u2019s pear: the bigger half saved for Barnaby.')
-  else if (has('c1.pear.eaten')) lines.push('Ned\u2019s pear: eaten. Barnaby knew.')
+  else if (has('c1.pear.eaten')) lines.push('Ned\u2019s pear: eaten. Marjoram knew.')
   lines.push(has('c1.beans') ? (has('c1.beans.fast') ? 'The far rows: six runs, and Tusker counted.' : has('c1.beans.over') ? 'The far rows: the crate nearly off, four times.' : 'The far rows: six runs, two of them walks.') : 'The far rows: not picked.')
   lines.push(has('c1.loop') ? (has('c1.loop.easy') ? 'The evening loop: easy, with Barnaby.' : has('c1.loop.under') ? 'The evening loop: a walk, not a loop.' : 'The evening loop: racing the hedge.') : 'The evening loop: not ridden.')
   lines.push(has('c2.lane.steady') ? 'The lane: into the hedge, smoothly.' : has('c2.lane.under') ? 'The lane: into the hedge, slowly.' : 'The lane: into the hedge.')

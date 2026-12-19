@@ -107,3 +107,18 @@ export const FIGHTS: readonly Fight[] = [
 
 export const fightById = (id: string): Fight | undefined => FIGHTS.find((f) => f.id === id)
 export const fightsIn = (chapter: number): Fight[] => FIGHTS.filter((f) => f.chapter === chapter)
+
+/**
+ * Where a fight menu's cursor opens: on the move it was on last time, by name, when that can be used now; else the
+ * nearest one that can (the one above on a tie); else the top.
+ */
+export function menuCursor(opts: readonly { readonly label: string; readonly ok: boolean }[], picked: string | null): number {
+  const at = picked === null ? -1 : opts.findIndex((o) => o.label === picked)
+  if (at < 0) return 0
+  if (opts[at]!.ok) return at
+  for (let d = 1; d < opts.length; d++) {
+    if (at - d >= 0 && opts[at - d]!.ok) return at - d
+    if (at + d < opts.length && opts[at + d]!.ok) return at + d
+  }
+  return 0
+}
