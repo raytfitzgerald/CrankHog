@@ -1,0 +1,62 @@
+// Standing apart: the sprites are taller than a tile, so two people a tile apart up and down stand in each other, and
+// two side by side touch noses. While Loin stands still next to someone, they step a little apart, sideways only, and
+// only toward room: nobody is ever pushed into someone else, a prop, the tricycle or a hay bike. Props and graves never
+// move. Pure, so the renderer and the tests agree.
+
+/** Someone or something on the map near Loin. */
+export interface Spot {
+  readonly x: number
+  readonly y: number
+  /** Never steps aside (a prop, a grave, someone walking). */
+  readonly fixed?: boolean
+  /** Low enough that standing next to it needs no step aside (a grave's mound, a sign). */
+  readonly low?: boolean
+}
+
+/** How far Loin steps aside for someone above or below him, and they the other way, in grid pixels. */
+export const STEP_UP_DOWN = 12
+/** How far apart side by side, each way. */
+export const STEP_SIDE = 7
+
+/** Pixels each steps sideways: `me` for Loin, `spots` in the order given (0 for those that stay). */
+export function apart(me: { x: number; y: number }, spots: readonly Spot[]): { me: number; spots: number[] } {
+  const tall = spots.filter((s) => !s.low)
+  const at = (x: number, y: number) => tall.some((s) => s.x === x && s.y === y)
+  // a column beside a tile is crowded when anyone stands in it a row up, level, or a row down
+  const crowded = (x: number, y: number, skip?: { x: number; y: number }) =>
+    [-1, 0, 1].some((dy) => !(skip && skip.x === x && skip.y === y + dy) && at(x, y + dy))
+  const vertical = at(me.x, me.y - 1) || at(me.x, me.y + 1)
+  const leftSide = at(me.x - 1, me.y), rightSide = at(me.x + 1, me.y)
+  const leftFree = !crowded(me.x - 1, me.y), rightFree = !crowded(me.x + 1, me.y)
+  let mine = 0
+  if (vertical) mine = leftFree ? -STEP_UP_DOWN : rightFree ? STEP_UP_DOWN : 0
+  else if (leftSide && !rightSide && rightFree) mine = STEP_SIDE
+  else if (rightSide && !leftSide && leftFree) mine = -STEP_SIDE
+  else if (!leftSide && !rightSide) {
+    // only someone on a corner (a row up or down, a tile over): his head in their side, or theirs in his
+    const cornerLeft = at(me.x - 1, me.y - 1) || at(me.x - 1, me.y + 1), cornerRight = at(me.x + 1, me.y - 1) || at(me.x + 1, me.y + 1)
+    if (cornerLeft && !cornerRight && rightFree) mine = STEP_SIDE
+    else if (cornerRight && !cornerLeft && leftFree) mine = -STEP_SIDE
+  }
+  const theirs = spots.map((s) => {
+    if (s.fixed || s.low) return 0
+    // above or below him: the other way from him, if that way is clear for them (Loin's own tile doesn't count)
+    if (s.x === me.x && Math.abs(s.y - me.y) === 1) {
+      const way = mine < 0 ? 1 : mine > 0 ? -1 : !crowded(s.x + 1, s.y, me) ? 1 : !crowded(s.x - 1, s.y, me) ? -1 : 0
+      if (!way || crowded(s.x + way, s.y, me)) return 0
+      return way * STEP_UP_DOWN
+    }
+    // beside him: away from him, if nobody stands just past them
+    if (s.y === me.y && Math.abs(s.x - me.x) === 1) {
+      const way = s.x > me.x ? 1 : -1
+      return at(s.x + way, s.y) ? 0 : way * STEP_SIDE
+    }
+    // on a corner: away from him a little, if nobody stands just past them
+    if (Math.abs(s.x - me.x) === 1 && Math.abs(s.y - me.y) === 1) {
+      const way = s.x > me.x ? 1 : -1
+      return at(s.x + way, s.y) ? 0 : way * STEP_SIDE
+    }
+    return 0
+  })
+  return { me: mine, spots: theirs }
+}

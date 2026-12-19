@@ -426,8 +426,8 @@ if(o.hat==='veil')K.dr(2,10,36,24,'#e8e2d2',.25);
  if(open){r(16,31.4,8,open*.9,'#2a0c10');r(17,31.8,6,open*.6,'#7a2a30')}
  if(id==='loin'&&m===1&&!o.after){r(21,31.4,2,1.5,'#e86a7a')}
  // the rider's glove: a split lip and a bruise high on the cheek, healing to a scab and yellow by the morning after
- if(o.hurt){if(o.after&&!o.branded){r(21.6,29.8,1.4,1.4,'#7a2a30');e(29,24.4,3.2,1.4,'#a8a070');e(29,24.6,2.2,.9,'#8a6a7a')}
-  else{e(23.2,29.4,2.2,1,'#d87a80');r(22.6,29.2,1.4,.8,'#b5161f');r(24.6,30.6,.8,2.6,'#b5161f');p(24.6,33.4,'#8a0f16');e(29,24.2,3.6,1.7,'#8a5a80');r(26,25.3,6,.8,'#5a3456')}}
+ if(o.hurt){if(o.after&&!o.branded){r(21.6,29.8,1.4,1.4,'#7a2a30');e(26.6,22.2,3.2,1.2,'#a8a070');e(29.8,19,.9,2.4,'#a8a070');e(26.6,22.4,2.2,.8,'#8a6a7a')}
+  else{e(23.2,29.4,2.2,1,'#d87a80');r(22.6,29.2,1.4,.8,'#b5161f');r(24.6,30.6,.8,2.6,'#b5161f');p(24.6,33.4,'#8a0f16');e(26.6,22.2,3.6,1.3,'#8a5a80');e(29.8,19,1.1,2.8,'#8a5a80');r(23.4,23.2,6.4,.6,'#5a3456')}}
  // tusks
  if(o.tusk){const L=1+o.tusk*.8;r(13,29-L*.3,2,L,'#f4efe4');r(25,29-L*.3,2,L,'#f4efe4');r(13,29-L*.3,1,1,'#fff')}
  if(o.whisk)for(const [y,dx] of [[24,0],[26,1]]){r(3+dx,y,7,.6,'#e8e0d0');r(30-dx,y,7,.6,'#e8e0d0')}
@@ -517,7 +517,9 @@ function bike(o={}){const [c,g]=cv(36,24);const K=kit(g);const {r,p}=K;
  line(4,9,13,8.5,'#6a6e78');line(5,9,7,15.5,'#6a6e78'); // rack
  // the crate: wooden slats, rope, and a mouse's ears over the edge
  if(o.crate!==false){r(1,2,12,7,'#a87a4a');r(1,2,12,1,'#d0a26a');r(1,5,12,.8,'#7a5430');r(1,8,12,1,'#7a5430');r(1,2,1,7,'#c89a6a');r(12,2,1,7,'#6a4628');r(6.5,2,1,7,'#8a6038');
- line(1,3,12,8,'rgba(232,210,160,.9)');p(4,1,'#b08a6a');p(6,1,'#b08a6a');p(4,0,'#e8b0a8');p(6,0,'#e8b0a8');}
+ line(1,3,12,8,'rgba(232,210,160,.9)');
+  // the mouse's ears at the crate's back corner, behind the saddle, where Loin's back doesn't cover them
+  r(1.4,0,1.6,2,'#b08a6a');r(1.8,.6,.8,1.4,'#e8b0a8');r(3.8,0,1.6,2,'#b08a6a');r(4.2,.6,.8,1.4,'#e8b0a8');}
  outline(c);return c}
 /* Old Coyle's tricycle, side on, built in his twenties: a big front wheel, two pram wheels behind (the far one showing past
    the near one), a step-through frame in bridge green with brass bits, upright bars swept back with a bell, a saddle on

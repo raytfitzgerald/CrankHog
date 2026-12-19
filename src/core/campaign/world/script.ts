@@ -31,6 +31,7 @@ export type Beat =
   | { readonly kind: 'leave'; readonly who: string }
   | { readonly kind: 'camera'; readonly who: string | null }
   | { readonly kind: 'back' }
+  | { readonly kind: 'wait'; readonly seconds: number }
   | { readonly kind: 'done' }
 
 /**
@@ -49,7 +50,24 @@ export function fadedAfter(beat: Beat, faded: boolean): boolean {
  * scene of its own, saved as it starts, so closing the page brings it back from its first line.
  */
 export function opensScene(script: Script): boolean {
-  return script.some((s) => 'chapter' in s || 'closeup' in s || ('if' in s && (opensScene(s.then) || opensScene(s.else ?? []))))
+  return script.some((s) => 'chapter' in s || 'closeup' in s || 'checkpoint' in s || ('if' in s && (opensScene(s.then) || opensScene(s.else ?? []))))
+}
+
+/** Whether a script is a checkpoint: a scene of its own that's saved as it starts even when run inside another. */
+export function isCheckpoint(script: Script): boolean {
+  return script.some((s) => 'checkpoint' in s)
+}
+
+/**
+ * Whether a script opens on black (its first beat fades out): a reload into it, or a ride ending into it, goes
+ * straight to black rather than showing the map for the moment a fade takes.
+ */
+export function startsDark(script: Script): boolean {
+  for (const s of script) {
+    if ('checkpoint' in s || 'set' in s || 'unset' in s) continue
+    return 'fade' in s && s.fade === 'out'
+  }
+  return false
 }
 
 export function start(script: Script, flags: Flags): Run {
@@ -74,6 +92,7 @@ export function next(run: Run): { run: Run; beat: Beat } {
     stack[stack.length - 1] = rest
     if ('set' in step) flags.add(step.set)
     else if ('unset' in step) flags.delete(step.unset)
+    else if ('checkpoint' in step) continue
     else if ('if' in step) {
       const branch = holds(flags, step.if) ? step.then : step.else
       if (branch) stack = [...stack, branch]
@@ -110,6 +129,7 @@ function beatOf(step: Step): Beat {
   if ('leave' in step) return { kind: 'leave', who: step.leave }
   if ('camera' in step) return { kind: 'camera', who: step.camera }
   if ('back' in step) return { kind: 'back' }
+  if ('wait' in step) return { kind: 'wait', seconds: step.wait }
   return { kind: 'done' }
 }
 

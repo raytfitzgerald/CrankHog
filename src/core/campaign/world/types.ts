@@ -143,5 +143,12 @@ export type Step =
    * Several ids joined by `+` frame the middle of them (both sides of the yard on the night).
    */
   | { readonly camera: string | null }
+  /**
+   * A scene starts here, even inside another (the morning after the night): the game saves as it starts, so closing
+   * the page later in it brings it back from here, not from the start of the scene before.
+   */
+  | { readonly checkpoint: true }
+  /** A moment with no box up, so the whole picture can be seen (the riders in the yard), in seconds. */
+  | { readonly wait: number }
 
 export type Script = readonly Step[]

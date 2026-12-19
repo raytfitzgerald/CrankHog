@@ -106,7 +106,7 @@ export const FARMYARD: GameMap = {
     { id: 'hens', who: 'hens', x: 20, y: 12, dir: 'left', when: ['!c4'], wander: 2, talk: [{ script: 'c1.hens' }] },
   ],
   // his chair, under him
-  decor: [{ who: 'chair', x: 23, y: 11, dir: 'right', when: ['c1.slice', '!c2'], dx: -4, dy: -3 }],
+  decor: [{ who: 'chair', x: 23, y: 11, dir: 'right', when: ['c1.slice', '!c2'], dy: -3 }],
   things: [
     { x: 9, y: 6, talk: [{ when: ['!c1.told'], script: 'c1.bike' }, { when: ['!c1.haul'], script: 'c1.bike.full' }, { script: 'c1.bike.after' }] },
     { x: 10, y: 6, talk: [{ when: ['!c1.told'], script: 'c1.bike' }, { when: ['!c1.haul'], script: 'c1.bike.full' }, { script: 'c1.bike.after' }] },
@@ -456,7 +456,7 @@ export const CHAPTER1_SCRIPTS: Readonly<Record<string, Script>> = {
   'c1.chair.reading': [{ narrate: 'Barnaby\u2019s chair. He reads standing up when you\u2019re late, so he can say he\u2019s been standing there an hour.' }],
   'c1.chair': [{ narrate: 'Barnaby\u2019s chair, with his book on it, face down to keep the page. Nobody touches it.' }],
   'c1.barnabybed': [{ narrate: 'Barnaby\u2019s bed. Made before you were up. There\u2019s a training diary under the pillow, and you\u2019re in it, not kindly.' }],
-  'c1.barnabybed.evening': [{ narrate: 'Barnaby\u2019s bed, made since this morning. The training diary has a new page. You\u2019re on it.' }],
+  'c1.barnabybed.evening': [{ narrate: 'Barnaby\u2019s bed, still made. The training diary has a new page. You\u2019re on it.' }],
   'c1.table': [{ narrate: 'The kitchen table, scrubbed white. Tusker\u2019s race numbers have scratched their way into the end he sits at.' }],
   'c1.barnaby.home': [{ say: 'barnaby', text: 'Bike\u2019s filthy.' }, { say: 'loin', text: 'I\u2019ll clean it tomorrow.' }, { say: 'barnaby', text: '...', mood: 1 }],
   'c1.hester.after': [

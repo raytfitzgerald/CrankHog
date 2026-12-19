@@ -98,7 +98,8 @@ export interface Companion {
 /** Pip, from Hester's night until she goes back to the loft on midsummer, and again from the morning after. */
 export const COMPANIONS: readonly Companion[] = [
   { id: 'pip.with', who: 'pip', when: ['pip', '!c4'], talk: [{ when: ['!c2-badger.won'], script: 'c2.pip' }, { when: ['c3-fair.done'], script: 'c3.pip.after' }, { when: ['c3'], script: 'c3.pip' }, { script: 'c2.pip.after' }] },
-  { id: 'pip.after', who: 'pip', when: ['c4.dawn', '!c4.road'], talk: [{ script: 'c4.pip' }] },
+  // from the tenth day she won't get off the bike's handlebars (chapter4.ts draws her there)
+  { id: 'pip.after', who: 'pip', when: ['c4.dawn', '!c4.road', '!c4.ny.3'], talk: [{ script: 'c4.pip' }] },
 ]
 
 export function companionNow(flags: Flags): Companion | null {

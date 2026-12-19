@@ -272,7 +272,7 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
   'c4.road': {
     id: 'c4.road',
     title: 'The road out',
-    brief: 'As long as you want, with nothing on the road. The farm in the mirror until it\u2019s gone. The red bar fills when you ride angry.',
+    brief: 'As long as you want, with nobody to pace. The farm in the mirror until it\u2019s gone. The red bar fills when you ride angry.',
     minutes: 60,
     open: { stopAfter: 10 },
     pip: true,
