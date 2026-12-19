@@ -87,7 +87,7 @@ for(const [id,name,place,role,line,o] of NPCS){C[id]=Object.assign({name,role:`$
 // Tibb, Tam's twin: the same piglet in the other shirt, so the two of them can be drawn together
 C.tibb=Object.assign({},C.tam,{name:'Tibb',shirt:'#d8a04a',shirt2:'#b07e30'});MOODS.tibb=MOODS.tam
 // the collector after the gate, bareheaded: he left with his hat in his hand
-C['collector.bare']=Object.assign({},C.collector,{hat:null,ledger:false,item:'hat'});MOODS['collector.bare']=MOODS.collector
+C['collector.bare']=Object.assign({},C.collector,{hat:null,ledger:false,item:'hat',itemLeft:true,itemBack:true});MOODS['collector.bare']=MOODS.collector
 // Marjoram carrying Hester in at midsummer, asleep across her arms in her nightdress, head on her shoulder
 C['marjoram.carry']=Object.assign({},C.marjoram,{carry:true});MOODS['marjoram.carry']=MOODS.marjoram
 // Loin from midsummer in the jumper Marjoram knitted him: undyed wool, cabled, too big, the sleeves over his hands and a
@@ -173,7 +173,9 @@ function sprite(o,dir,fr){
  if(o.carry)carried(K,dir,ay);
  if(o.blade&&dir!==2){const bx=dir===1?3:21;r(bx,ay-12,1.5,15,'#d8dee8');r(bx+1,ay-12,.6,15,'#ffffff');r(bx-1.5,ay+2,4.5,1,'#d8b84a');r(bx,ay+3,1.5,3,'#3a2a22');p(bx,ay-6,'#b5161f')}
  if(o.cane){const cx=dir===1?7:19;r(cx,ay,1,10-by,'#6a4a2a');r(cx-1,ay,3,1,'#6a4a2a')}
- if(o.item&&dir!==2)item(K,o.item,dir===1?5:17,ay);
+ /* most carry in the right hand, out of sight from behind; the collector's hat goes in his left, clear of the bike he
+    wheels on his right, and shows from behind too */
+ if(o.item&&(dir!==2||o.itemBack))item(K,o.item,dir===1?5:o.itemLeft?3:17,ay);
  if(o.ledger&&dir!==2){r(dir===1?6:16,ay,5,4,'#7a2a20');r(dir===1?6:16,ay,5,1,'#efe9dc')}
  // tail on the back
  if(dir===2){p(11,ty+7,o.sh);p(12,ty+6,o.sh);p(13,ty+7,o.sh)}

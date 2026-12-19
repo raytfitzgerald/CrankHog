@@ -188,6 +188,8 @@ export const CHAPTER4_ADDS: Readonly<Record<string, MapAdds>> = {
       { x: 3, y: 7, talk: [{ when: ['c4.dawn'], script: 'c4.tub' }] },
       { x: 18, y: 7, talk: [{ when: ['c4.dawn'], script: 'c4.sheet' }] },
       { x: 21, y: 13, talk: [{ when: ['c4.dawn'], script: 'c4.riderbike' }] },
+      // the lantern everyone sits under on the shortest night
+      { x: 12, y: 7, talk: [{ when: ['c4.lights', '!c4.dawn'], script: 'c4.lantern.lights' }, { when: ALIVE, script: 'c4.lantern' }] },
     ],
     // nobody leaves the yard on the shortest night
     triggers: [{ x: 15, y: 14, script: 'c4.gate', when: ALIVE }],
@@ -277,6 +279,8 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
   'c4.boots': [{ narrate: 'Your boots by the door, and the space beside them where the others stood.' }],
   'c4.window': [{ narrate: 'Out of the window: the yard, and the barn, and the beans going uphill in rows, unpicked.' }],
   'c4.tub': [{ narrate: 'The tub is on its side where somebody kicked it over. Coyle, probably. Nobody has righted it.' }],
+  'c4.lantern': [{ narrate: 'Mags lent it for the night. Moths have found it already.' }],
+  'c4.lantern.lights': [{ narrate: 'The lantern is still burning. The moths haven\u2019t noticed anything.' }],
   'c4.sheet': [{ narrate: 'The sheet from the line, washed, and hung back on the line. Coyle did that too.' }],
   'c4.bracken.twice': [{ narrate: 'Bracken\u2019s ears go up at something down the yard, and then down again. She doesn\u2019t look round.' }],
   'c4.bracken': [{ narrate: 'Bracken lies across the barn door with her chin on her paws, looking down the yard toward the river. She lets you sit with her. She doesn\u2019t look at you, and she doesn\u2019t get off the door.' }],
