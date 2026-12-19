@@ -6,7 +6,7 @@
 import { bike, trike, withGrid, type SpriteDir } from './cast'
 import { S } from './grid'
 
-export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'lantern', 'bunting', 'startline', 'sheet', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bracken.lying', 'pramwheel'])
+export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'lantern', 'bunting', 'startline', 'sheet', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bracken.lying', 'pramwheel', 'packet'])
 
 const NIGHT = '#111d36'
 
@@ -132,6 +132,12 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       r(2, 7, 20, 1, '#8a8a92')
       r(4, 8, 16, 12, '#e8e2d2'); r(4, 8, 16, 2, '#f4efe4'); r(5, 19, 14, 1, '#c8c0b0')
       r(9, 8, 1, 2, '#9a7048'); r(15, 8, 1, 2, '#9a7048')
+      break
+    case 'packet':
+      // Marjoram's oilcloth packet, strapped into the crate on the bike against the barn: its corner up over the
+      // crate's front edge, by the saddle, dark green oilcloth and a turn of string (placed on the bike's left tile)
+      r(9, 5.5, 5, 2, '#3e5a48'); r(10, 4.5, 3.5, 1, '#3e5a48'); r(10, 4.5, 3.5, 0.6, '#6a8a6e')
+      r(11.5, 4.5, 0.7, 3, '#d8c8a0')
       break
     case 'book':
       // Tusker's book, face down on the arm of his chair, keeping the page

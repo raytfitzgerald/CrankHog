@@ -87,7 +87,9 @@ for(const [id,name,place,role,line,o] of NPCS){C[id]=Object.assign({name,role:`$
 // Tibb, Tam's twin: the same piglet in the other shirt, so the two of them can be drawn together
 C.tibb=Object.assign({},C.tam,{name:'Tibb',shirt:'#d8a04a',shirt2:'#b07e30'});MOODS.tibb=MOODS.tam
 // the collector after the gate, bareheaded: he left with his hat in his hand
-C['collector.bare']=Object.assign({},C.collector,{hat:null});MOODS['collector.bare']=MOODS.collector
+C['collector.bare']=Object.assign({},C.collector,{hat:null,ledger:false,item:'hat'});MOODS['collector.bare']=MOODS.collector
+// Marjoram carrying Hester in at midsummer, asleep across her arms in her nightdress, head on her shoulder
+C['marjoram.carry']=Object.assign({},C.marjoram,{carry:true});MOODS['marjoram.carry']=MOODS.marjoram
 // Loin from midsummer in the jumper Marjoram knitted him: undyed wool, cabled, too big, the sleeves over his hands and a
 // rolled neck where the red scarf was (drawn, Ray's go-ahead, 18 Dec)
 C['loin.jumper']=Object.assign({},C.loin,{shirt:'#c8b896',shirt2:'#a08e6c',shirtL:'#ddd0b0',jumper:true,scarf:null});MOODS['loin.jumper']=MOODS.loin
@@ -168,6 +170,7 @@ function sprite(o,dir,fr){
   else if(o.after){const x=dir===2?12-bw-.5:12+bw+.5,sg=dir===2?1:-1;r(x-1.8,ay+sg*step*.5-1.6,3.6,1.2,'#e8e2d2');p(x-.2,ay+sg*step*.5-1.4,'#9a4a3a')}
   if(o.brand&&!o.tabard){const bx=dir===2?12-bw+B*.2:12+bw-B*.2;p(bx,ay-1,'#7a2a30');p(bx+1,ay-1,'#7a2a30');p(bx,ay,'#7a2a30')}
   if(o.ribbonArm)r(12-bw-.5+B*.2-ar,ay,ar*2,1,'#be222a')}
+ if(o.carry)carried(K,dir,ay);
  if(o.blade&&dir!==2){const bx=dir===1?3:21;r(bx,ay-12,1.5,15,'#d8dee8');r(bx+1,ay-12,.6,15,'#ffffff');r(bx-1.5,ay+2,4.5,1,'#d8b84a');r(bx,ay+3,1.5,3,'#3a2a22');p(bx,ay-6,'#b5161f')}
  if(o.cane){const cx=dir===1?7:19;r(cx,ay,1,10-by,'#6a4a2a');r(cx-1,ay,3,1,'#6a4a2a')}
  if(o.item&&dir!==2)item(K,o.item,dir===1?5:17,ay);
@@ -177,13 +180,21 @@ function sprite(o,dir,fr){
  // head
  const hy=8+by+bob*.5;head(K,o,dir,hy,fr);
  outline(c);return c}
+/* Hester asleep across someone's arms, in her dungarees as she fell asleep, her head at their shoulder and her feet out
+   the other side */
+function carried(K,dir,ay){const {r,e,p}=K;const H=C.hester,gown=H.dungarees,gownD=shade(H.dungarees);
+ if(dir===2){e(4.4,ay+1.6,2.4,2.2,H.hide);e(4,ay-.2,1.4,1.2,H.hairC);r(18.6,ay+2.4,2.6,1.6,gown);r(20.6,ay+2.6,1.4,1.2,H.hide);return}
+ if(dir===1){e(8,ay+2.6,5.6,2.2,gown);r(4,ay+3.6,8,1,gownD);e(11.4,ay+2,2,1.8,H.shirt);e(13.6,ay+1.4,2.6,2.3,H.hide);e(13.8,ay-.4,1.8,1.1,H.hairC);r(2.2,ay+2.6,1.6,1.4,H.hide);return}
+ e(12.6,ay+2.6,6.6,2.2,gown);r(7,ay+3.8,11,1,gownD);e(8.8,ay+2,2.2,1.8,H.shirt);e(6,ay+1.2,2.8,2.4,H.hide);e(5.4,ay-.6,2,1.2,H.hairC);r(4.6,ay+.6,1,.8,H.sh);r(7.4,ay+.6,1,.8,H.sh);
+ r(18.6,ay+2.6,2.2,1.4,H.hide);p(8,ay+3.4,H.dk)}
 function item(K,it,x,y){const {r,p,e}=K;
  const I={sack:()=>{e(x+2,y+2,2.6,3,'#c8a86a');r(x+1,y-1,2,1,'#8a6a3a')},bread:()=>{e(x+2,y+1,3,1.6,'#c8843a');p(x+1,y,'#e8a85a');p(x+3,y,'#e8a85a')},
   hammer:()=>{r(x+1,y-2,1,6,'#6a4a2a');r(x,y-3,3,2,'#6a6e78')},jar:()=>{r(x,y,3,4,'#e8a82a');r(x,y-1,3,1,'#e8e2d2')},book:()=>{r(x,y,4,3,'#5a2a6a');r(x,y,4,.8,'#e8e2d2')},
   mug:()=>{r(x,y,3,3,'#c8a86a');r(x,y-1,3,1,'#f4efe4');p(x+3,y+1,'#c8a86a')},bottle:()=>{r(x+1,y-1,1,2,'#3a6a3a');r(x,y+1,3,3,'#3a6a3a')},
   cheese:()=>{e(x+2,y+1,3,2,'#e8c95a');p(x+1,y,'#c8a83a')},rod:()=>{for(let i=0;i<10;i++)p(x+1+i*.3,y+2-i,'#8a6a4a');p(x+4,y-8,'#d8dee8')},
   bell:()=>{e(x+1.5,y+1.5,1.8,2,'#d8b84a');p(x+1,y-1,'#6a4a2a')},satchel:()=>{r(x,y,4,3,'#6a4a2a');r(x,y,4,1,'#8a6a3a')},
-  cloth:()=>{r(x-1,y,5,2,'#5a8ac8');r(x-1,y+2,5,2,'#e86a7a')},apple:()=>{e(x+1.5,y+1.5,1.6,1.6,'#c8302a');p(x+1,y,'#5a8a3a')}};
+  cloth:()=>{r(x-1,y,5,2,'#5a8ac8');r(x-1,y+2,5,2,'#e86a7a')},
+  hat:()=>{e(x+2,y+3,3.4,1.1,'#1a1a20');r(x+.5,y,3,3,'#1a1a20');r(x+.5,y+1.8,3,.7,'#d8b84a')},apple:()=>{e(x+1.5,y+1.5,1.6,1.6,'#c8302a');p(x+1,y,'#5a8a3a')}};
  (I[it]||(()=>{}))()}
 function shade(h){const [a,b,c]=rgb(h);return `rgb(${a*.75|0},${b*.75|0},${c*.75|0})`}
 function head(K,o,dir,hy,fr){const {r,e,d,t,p}=K;const blink=fr===5;const sE=K.s;const B=o.bulk||0;

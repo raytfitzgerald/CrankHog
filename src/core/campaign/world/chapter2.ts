@@ -47,7 +47,8 @@ export const LANE: GameMap = {
     { id: 'badger', who: 'badger', x: 9, y: 13, dir: 'left', when: ['pip', '!c2-badger.won'], talk: [{ when: ['c2.badger.asked'], script: 'c2.badger.again' }, { script: 'c2.badger' }] },
     // at his loft in Chapter 2; on Fair day he's on the green (coyle.fair), and back after it (coyle.loft4, a tile along, so the corner by the trike's bits stays open)
     { id: 'coyle.loft', who: 'coyle', x: 16, y: 27, dir: 'up', when: ['c2', '!c3'], wander: 1, talk: [{ when: ['!c2.coyle.toll'], script: 'c2.coyle' }, { script: 'c2.coyle.again' }] },
-    { id: 'coyle.loft4', who: 'coyle', x: 15, y: 27, dir: 'up', when: ['c3-fair.done', '!c4.lights'], wander: 1, talk: [{ script: 'c3.coyle.home' }] },
+    // he never stands on 15,27, the only way into the corner where the pram wheel leans and the trike's top side
+    { id: 'coyle.loft4', who: 'coyle', x: 14, y: 28, dir: 'up', when: ['c3-fair.done', '!c4.lights'], wander: 1, keepOff: [[15, 27]], talk: [{ script: 'c3.coyle.home' }] },
     // fishing off the bridge, as he does every morning
     { id: 'jory', who: 'jory', x: 14, y: 23, dir: 'left', when: ['!c4.lights'], talk: [{ when: ['c3-fair.done'], script: 'c3.jory' }, { when: ['c3.letter'], script: 'c3.jory.morning' }, { when: ['c2.jory.1'], script: 'c2.jory.2' }, { script: 'c2.jory' }] },
     { id: 'jory.after', who: 'jory', x: 14, y: 23, dir: 'left', when: ['c4.dawn'], talk: [{ script: 'c4.jory' }] },
@@ -88,6 +89,8 @@ export const CHAPTER2_ADDS: Readonly<Record<string, MapAdds>> = {
         { when: ['pip', '!c3'], script: 'c2.stove.day3' },
         { when: ['c2.lane', '!c3'], script: 'c2.stove.day' },
       ] })),
+      // the evening before the Fair, after the badger: the window as the day goes
+      ...[4, 10, 15].map((x) => ({ x, y: 0, talk: [{ when: ['c2-badger.won', 'c2-hester.done', '!c3'], script: 'c2.window.evening' }] })),
       ...[1, 2].map((y) => ({ x: 1, y, talk: [
       { when: ['c1.slice', '!c2'], script: 'c1.bed.sleep' },
       { when: ['c2', '!c3', 'c2-badger.won', 'c2-hester.done'], script: 'c2.bed.sleep' },
@@ -198,17 +201,20 @@ export const CHAPTER2_SCRIPTS: Readonly<Record<string, Script>> = {
     { fade: 'in' },
     { narrate: 'You see your mother meet him at the gate. You see her give him something.' },
     { say: 'collector', text: '...', mood: 1 },
-    { narrate: 'The collector looks at it for a long time. Then he crosses a line out of his book, and takes his hat off, and doesn\u2019t put it back on.' },
+    // his hat comes off as the line says so, and he carries it from here
     { look: 'collector', as: 'collector.bare' },
+    { narrate: 'The collector looks at it for a long time. Then he crosses a line out of his book, and takes his hat off, and doesn\u2019t put it back on.' },
     { say: 'collector', text: 'Mrs Lowfield.', mood: 2 },
     { narrate: 'He goes back down the lane with his hat in his hand.' },
     { face: 'collector', dir: 'down' },
-    { walk: 'collector', path: ['down', 'down'] },
-    { leave: 'collector' },
+    // down the lane and out of sight past the bottom of the field, never fading in plain view
+    { walk: 'collector', path: ['down', 'down', 'down', 'down'], off: true },
     { say: 'loin', text: 'What did you give him?' },
     { say: 'marjoram', text: 'Mind your own beans.', mood: 0 },
-    { leave: 'marjoram.gate' },
     { narrate: 'She goes back in.' },
+    // up the path to the house, and in at the door
+    { camera: 'marjoram.gate' },
+    { walk: 'marjoram.gate', to: [[22, 5]], off: true },
     { camera: null },
     { set: 'c2.collector' },
     { choice: ['Follow him at a distance (20 min under 70 %, optional)', 'Leave it'], then: [
@@ -366,6 +372,8 @@ export const CHAPTER2_SCRIPTS: Readonly<Record<string, Script>> = {
     { narrate: 'Morning. Pip is waiting on the step when you come out, and she\u2019s been waiting a while.' },
   ],
   'c2.hester.after': [{ say: 'hester', text: 'Six out of six. Say it.', mood: 1 }],
+  'c2.hester.after.twice': [{ narrate: 'Hester holds up six fingers. When you still don\u2019t say it, she holds up the other hand as well, for luck.' }],
+  'c2.window.evening': [{ narrate: 'Out of the window: the yard going dark, and the bunting already up on the green for tomorrow.' }],
   'c2.hester.let.after': [{ say: 'hester', text: 'Don\u2019t you EVER do that again.', mood: 2 }, { say: 'hester', text: '...Thanks.', mood: 0 }, { set: 'c2.h.let' }],
   'c2.hester.let.after2': [{ narrate: 'Hester is pretending you\u2019re not there. She\u2019s doing it very loudly.' }],
   'c2.pip.after': [{ say: 'pip', text: '...', mood: 1 }, { narrate: 'Pip turns her head and looks at you with one eye, then the other. Neither eye is impressed.' }],
@@ -389,6 +397,8 @@ export const CHAPTER2_SCRIPTS: Readonly<Record<string, Script>> = {
   'c2-badger.after': [
     { if: ['c2-badger.won'], then: [
       { narrate: 'The badger gives up, all at once, and walks back into the hedge as if this was its idea.' },
+      // round whichever side of it Loin isn't, to the top of the hedge, and into it
+      { walk: 'badger', to: [[8, 15]], path: ['down'], off: true },
       { narrate: 'When you get back to the bike there\u2019s a field mouse in the crate. It has made a nest out of a bean sack. It refuses to leave.' },
       { say: 'mouse', text: '...', mood: 2 },
       { narrate: 'The field mouse rides with you now.' },

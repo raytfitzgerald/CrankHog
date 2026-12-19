@@ -52,14 +52,19 @@ export const GREEN: GameMap = {
     { id: 'tibb.after', who: 'tibb', x: 16, y: 6, dir: 'down', when: ['c4.dawn'], talk: [{ script: 'c4.tibb' }] },
     // the family and Coyle at the fair, and at the supper after it, until midsummer
     { id: 'coyle.fair', who: 'coyle', x: 18, y: 6, dir: 'right', when: ['c3.letter', '!c3-fair.done'], talk: [{ when: ['c3.coyle.ridden', '!c3.coyle.steady'], script: 'c3.coyle.retry' }, { when: ['!c3.coyle', 'c3.coyle.asked'], script: 'c3.coyle.again' }, { when: ['!c3.coyle'], script: 'c3.coyle' }, { script: 'c3.coyle.after' }] },
-    { id: 'hester.fair', who: 'hester', x: 7, y: 10, dir: 'left', when: ['c3.letter', '!c4', '!c3.prize'], talk: [{ when: ['c3-fair.done', '!c3.attack'], script: 'c3.hester.scared' }, { when: ['c3-fair.done'], script: 'c3.hester.supper' }, { script: 'c3.hester' }] },
-    { id: 'barnaby.fair', who: 'barnaby', x: 5, y: 9, dir: 'right', when: ['c3.letter', '!c4', '!c3.prize'], talk: [{ when: ['c3-fair.done'], script: 'c3.barnaby.supper' }, { when: ['c3.b.1'], script: 'c3.barnaby2' }, { script: 'c3.barnaby' }] },
+    { id: 'hester.fair', who: 'hester', x: 7, y: 10, dir: 'left', when: ['c3.letter', '!c4', '!c3.prize', '!c3-fair.done'], talk: [{ when: ['c3-fair.done', '!c3.attack'], script: 'c3.hester.scared' }, { when: ['c3-fair.done'], script: 'c3.hester.supper' }, { script: 'c3.hester' }] },
+    { id: 'barnaby.fair', who: 'barnaby', x: 5, y: 9, dir: 'right', when: ['c3.letter', '!c4', '!c3.prize', '!c3-fair.done'], talk: [{ when: ['c3-fair.done'], script: 'c3.barnaby.supper' }, { when: ['c3.b.1'], script: 'c3.barnaby2' }, { script: 'c3.barnaby' }] },
     { id: 'tusker.fair', who: 'tusker', x: 13, y: 7, dir: 'down', when: ['c3.letter', '!c4'], talk: [{ when: ['c3-fair.done'], script: 'c3.tusker.supper' }, { script: 'c3.tusker' }] },
-    { id: 'bracken.fair', who: 'bracken.lying', x: 5, y: 10, dir: 'down', when: ['c3.letter', '!c4'], talk: [{ when: ['!c3-fair.done'], script: 'c3.bracken' }, { script: 'c3.bracken.supper' }] },
+    { id: 'bracken.fair', who: 'bracken.lying', x: 5, y: 10, dir: 'down', when: ['c3.letter', '!c4', '!c3-fair.done'], talk: [{ when: ['!c3-fair.done'], script: 'c3.bracken' }, { script: 'c3.bracken.supper' }] },
+    // the supper: the family at their own stall with the cheese, Bracken's paw on Barnaby's boot, Hester beyond her
+    { id: 'barnaby.supper', who: 'barnaby', x: 8, y: 10, dir: 'down', when: ['c3-fair.done', '!c4', '!c3.prize'], talk: [{ script: 'c3.barnaby.supper' }] },
+    { id: 'bracken.supper', who: 'bracken.lying', x: 7, y: 10, dir: 'right', when: ['c3-fair.done', '!c4'], talk: [{ script: 'c3.bracken.supper' }] },
+    { id: 'hester.supper', who: 'hester', x: 6, y: 10, dir: 'right', when: ['c3-fair.done', '!c4', '!c3.prize'], talk: [{ when: ['!c3.attack'], script: 'c3.hester.scared' }, { script: 'c3.hester.supper' }] },
     { id: 'marjoram.supper', who: 'marjoram', x: 10, y: 10, dir: 'down', when: ['c3.packet', '!c4'], talk: [{ script: 'c3.marjoram.supper' }] },
-    // the prize-giving, for its own few lines: Barnaby goes up to Mags's stall for the cheese, Hester beside Loin
-    { id: 'barnaby.prize', who: 'barnaby', x: 17, y: 10, dir: 'right', when: ['c3.prize'], talk: [{ script: 'c3.barnaby.supper' }] },
-    { id: 'hester.prize', who: 'hester', x: 15, y: 10, dir: 'up', when: ['c3.prize'], talk: [{ script: 'c3.hester.supper' }] },
+    // the prize-giving, for its own few lines: Barnaby goes up to Mags's stall for the cheese, a tile from her, facing
+    // the green with it at his chest; Hester below Loin
+    { id: 'barnaby.prize', who: 'barnaby', x: 16, y: 10, dir: 'down', when: ['c3.prize'], talk: [{ script: 'c3.barnaby.supper' }] },
+    { id: 'hester.prize', who: 'hester', x: 14, y: 10, dir: 'up', when: ['c3.prize'], talk: [{ script: 'c3.hester.supper' }] },
     { id: 'nettle', who: 'nettle', x: 20, y: 13, dir: 'left', wander: 2, when: ['!c4.lights'], talk: [{ when: ['c3-fair.done'], script: 'c3.nettle.supper' }, { when: ['c3.letter'], script: 'c3.nettle.fair' }, { script: 'c3.nettle' }] },
   ],
   // fair day: the start line, the bunting, the hay bikes, and the cheese at Mags's stall until it's won, then on the
@@ -73,10 +78,11 @@ export const GREEN: GameMap = {
     // to touch it (it's wider than a tile) and its pram wheels and basket show
     { who: 'trike', x: 21, y: 6, dir: 'left', when: ['c3.letter', '!c3-fair.done'], block: true },
     { who: 'cheese', x: 18, y: 11, dx: 8, when: ['c3.letter', '!c3-fair.done'] },
-    { who: 'cheese', x: 8, y: 11, dx: 8, when: ['c3-fair.done', '!c4'] },
+    // on the family's stall from the evening: not while it's still being handed over at Mags's
+    { who: 'cheese', x: 8, y: 11, dx: 8, when: ['c3-fair.done', '!c4', '!c3.prize'] },
     // the prize-giving: on Mags's stall, then in Barnaby's arms
     { who: 'cheese', x: 18, y: 11, dx: 8, when: ['c3.prize', '!c3.prize.given'] },
-    { who: 'cheese', x: 17, y: 10, dx: 4, dy: -6, when: ['c3.prize.given'], held: true },
+    { who: 'cheese', x: 16, y: 10, dx: 0, dy: 4, when: ['c3.prize.given'], held: true },
   ],
   things: [
     ...[18, 19].map((x) => ({ x, y: 11, talk: [{ when: ['c4.dawn'], script: 'c4.cheese.stall' }, { when: ['c3-fair.done'], script: 'c3.cheese.after' }, { when: ['c3.letter'], script: 'c3.cheese' }, { when: ['pip'], script: 'c2.stall.eve' }, { script: 'c2.stall' }] })),
@@ -109,7 +115,8 @@ export const CHAPTER3_ADDS: Readonly<Record<string, MapAdds>> = {
     // Barnaby's letter first: nobody goes anywhere until he's said it
     triggers: [9, 10].map((x) => ({ x, y: 11, script: 'c3.door.notyet', when: ['c3', '!c3.letter'] })),
     npcs: [
-      { id: 'tusker.c3', who: 'tusker', x: 9, y: 2, dir: 'down', when: ['c3', '!c3.letter'], talk: [{ script: 'c3.tusker.breakfast' }] },
+      // at the table's top, a tile clear of Barnaby's end, so nobody stands in a pile round the letter
+      { id: 'tusker.c3', who: 'tusker', x: 7, y: 3, dir: 'down', when: ['c3', '!c3.letter'], talk: [{ script: 'c3.tusker.breakfast' }] },
       { id: 'marjoram.c3', who: 'marjoram', x: 11, y: 2, dir: 'up', when: ['c3', '!c3.letter'], talk: [{ script: 'c3.marjoram.breakfast' }] },
       { id: 'barnaby.letter', who: 'barnaby', x: 9, y: 4, dir: 'left', when: ['c3', '!c3.letter'], talk: [{ script: 'c3.letter' }] },
       { id: 'hester.letter', who: 'hester', x: 7, y: 6, dir: 'up', when: ['c3', '!c3.letter'], talk: [{ script: 'c3.hester.breakfast' }] },
@@ -122,6 +129,12 @@ export const CHAPTER3_ADDS: Readonly<Record<string, MapAdds>> = {
     // she takes you out to the bike against the barn wall for the packet
     npcs: [{ id: 'marjoram.bike', who: 'marjoram', x: 11, y: 6, dir: 'left', when: ['c3.bike.out', '!c3.packet'], talk: [{ script: 'c3.marjoram.bike' }] }],
     things: [9, 10].map((x) => ({ x, y: 6, talk: [{ when: ['c3.packet', '!c4'], script: 'c3.bike.packet' }] })),
+    // the packet's corner over the crate's edge, from the moment it goes in until the road out (an older save with the
+    // packet in has it too)
+    decor: [
+      { who: 'packet', x: 9, y: 6, when: ['c3.packet.in', '!c4.road'] },
+      { who: 'packet', x: 9, y: 6, when: ['c3.packet', '!c3.packet.in', '!c4.road'] },
+    ],
     // the supper waits until Marjoram has had her word: she's in the barn
     triggers: [{ x: 15, y: 14, script: 'c3.gate.packet', when: ['c3-fair.done', '!c3.packet', '!c4'] }],
   },
@@ -155,6 +168,8 @@ export const CHAPTER3_SCRIPTS: Readonly<Record<string, Script>> = {
     { narrate: 'Tusker cries, and pretends he isn\u2019t, and blows his nose on a tea towel.' },
     { say: 'tusker', text: 'Dust. There\u2019s dust in here. Marjoram, this house is filthy.', mood: 1 },
     { say: 'marjoram', text: 'The Wardens are a lot of banners with nobody under them.', mood: 0 },
+    // she comes round to him, to whichever side of him Loin isn't
+    { walk: 'marjoram.c3', to: [[10, 4], [9, 3], [9, 5], [10, 3]], toward: 'barnaby.letter' },
     { narrate: 'Then she hugs Barnaby for much longer than usual.' },
     { say: 'barnaby', text: 'Loin. On the hill today. Breathe out.' },
     { say: 'loin', text: 'I do.' },
@@ -163,10 +178,14 @@ export const CHAPTER3_SCRIPTS: Readonly<Record<string, Script>> = {
     { set: 'c3.letter' },
     { set: 'away' },
     { narrate: 'Then they\u2019re all out of the door at once, Hester first, shouting.' },
-    { leave: 'hester.letter' },
-    { leave: 'barnaby.letter' },
-    { leave: 'tusker.c3' },
-    { leave: 'marjoram.c3' },
+    { walk: 'hester.letter', to: [[9, 11], [10, 11]], together: true, off: true },
+    { wait: 0.35 },
+    { walk: 'barnaby.letter', to: [[10, 11], [9, 11]], together: true, off: true },
+    { wait: 0.35 },
+    { walk: 'marjoram.c3', to: [[10, 11], [9, 11]], together: true, off: true },
+    { wait: 0.35 },
+    { walk: 'tusker.c3', to: [[9, 11], [10, 11]], together: true, off: true },
+    { wait: 0.3, walks: true },
     { narrate: 'The Fair is on the green, over the bridge and west. You\u2019re last. You\u2019re always last.' },
   ],
   'c3.green.in': [{ narrate: 'Lowfield green, on Fair day. Bunting, hay bikes, a cheese the size of a cartwheel, and the whole village shouting at once.' }, { narrate: 'Brother Ebb has the bell. He starts it when you\u2019re ready.' }, { set: 'c3.green' }],
@@ -235,14 +254,17 @@ export const CHAPTER3_SCRIPTS: Readonly<Record<string, Script>> = {
       { say: 'barnaby', text: 'Well ridden.', mood: 1 },
       { narrate: 'He\u2019s never said that before. Not to anyone.' },
     ], else: [
-      // a few lengths: not a ride he'll praise, but he waited at the line
+      // a few lengths: not a ride he'll praise, but he waited at the line (and if he waited on the hill too, it's again)
+      { if: ['c3-fair.easy'], then: [{ narrate: 'You never once got on his wheel. He noticed.' }] },
       { say: 'barnaby', text: 'Next year.', mood: 0 },
-      { narrate: 'He waits for you at the line, though. He\u2019s never done that before.' },
+      { if: ['c3.hill.under'], then: [{ narrate: 'He waits for you at the line again, though, the way he did on the hill. Twice in one day.' }], else: [
+        { narrate: 'He waits for you at the line, though. He\u2019s never done that before.' },
+      ] },
     ] }] },
     // the prize-giving on the green, the Fair's last look before the evening: Barnaby at Mags's stall for the cheese,
     // the camera on the two of them, then on Loin and Hester beside him
     { set: 'c3.prize' },
-    { warp: { map: 'lowfield.green', x: 15, y: 8, dir: 'down' } },
+    { warp: { map: 'lowfield.green', x: 14, y: 8, dir: 'down' } },
     { face: 'mags', dir: 'left' },
     { camera: 'barnaby.prize+mags' },
     { fade: 'in' },
@@ -267,9 +289,10 @@ export const CHAPTER3_SCRIPTS: Readonly<Record<string, Script>> = {
     { fade: 'out' },
     { set: 'c3.bike.out' },
     { leave: 'marjoram.barn' },
-    // beside the bike, not under it, so the crate never sits on his head
-    { warp: { map: 'lowfield.yard', x: 8, y: 6, dir: 'right' } },
+    // a tile back from the bike, so the crate and what goes in it can be seen past his snout
+    { warp: { map: 'lowfield.yard', x: 7, y: 6, dir: 'right' } },
     { fade: 'in' },
+    { set: 'c3.packet.in' },
     { narrate: 'She puts the packet in the crate on the back, under the mouse, and straps it in.' },
     { say: 'marjoram', text: 'Don\u2019t open it. Don\u2019t lose it.', mood: 2 },
     { say: 'marjoram', text: 'If anyone asks, you don\u2019t know anything about it. Which is true.', mood: 2 },
@@ -408,6 +431,11 @@ export const CHAPTER3_SCRIPTS: Readonly<Record<string, Script>> = {
   'c3.hob.after': [{ say: 'hob', text: 'Told you. Told you to pedal. You pedalled.' }],
   'c4.mags': [{ say: 'mags', text: '...' }, { narrate: 'Mags Tolley has shut her stall and doesn\u2019t say anything else. There won\u2019t be a cheese next year. Nobody needs telling.' }],
   'c4.dot': [{ narrate: 'Dot Ferris puts a loaf in your hands and doesn\u2019t say anything, and goes back in.' }, { leave: 'dot' }, { set: 'c4.dot.loaf' }],
+  'c4.mags.twice': [{ narrate: 'Mags doesn\u2019t look up.' }],
+  'c4.bess.twice': [{ narrate: 'Bess still has one hand on her apron pocket, over the tab.' }],
+  'c4.ottery.twice': [{ narrate: 'Miss Ottery is still looking at you. She nods, once.' }],
+  'c4.tam.twice': [{ narrate: 'Tam and Tibb are still holding hands.' }],
+  'c4.tibb.twice': [{ narrate: 'Tibb hasn\u2019t let go of Tam\u2019s sleeve.' }],
   'c4.bess': [{ narrate: 'Bess has taken Tusker\u2019s tab off the wall. She folds it up and puts it in her apron.' }],
   'c4.ottery': [{ say: 'ottery', text: 'Loin.' }, { narrate: 'She doesn\u2019t tell you to sit down. She doesn\u2019t say anything else at all.' }],
   'c4.tam': [{ narrate: 'Tam and Tibb are standing together on the grass, not chasing anything. When you pass, one of them holds the other\u2019s hand.' }],

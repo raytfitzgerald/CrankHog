@@ -106,6 +106,9 @@ export class FightScreen {
   private telling = 1
   /** How the last ask was ridden off its band. */
   private offBand: 'under' | 'over' | null = null
+  /** Asks ridden, and how many of them under the band (every one: the Fair's last km ridden too easy). */
+  private asks = 0
+  private easyAsks = 0
   /** Set once the last line of a finished fight has been read. */
   done = false
 
@@ -136,7 +139,14 @@ export class FightScreen {
     // a forced win of the pet phase puts every beast down, so none joins the race after it
     if (win && this.f.phase === 1) f = { ...f, bout: { ...f.bout, b: { ...f.bout.b, pets: f.bout.b.pets.map((p) => ({ ...p, legs: 0 })) } } }
     const flags = fightFlags(f, over)
-    return { set: [...flags.set, ...joinsOn(f, over)], unset: flags.unset, after: FightScreen.afterScript(f.fight.id, f.phase) }
+    // a man who can't be dropped, every ask ridden under its band: `<id>.easy` (never on the dev panel's skip)
+    const easy = unwinnable && win === undefined && this.asks > 0 && this.easyAsks === this.asks
+    const id = `${f.fight.id}.easy`
+    return {
+      set: [...flags.set, ...joinsOn(f, over), ...(unwinnable && easy ? [id] : [])],
+      unset: [...flags.unset, ...(unwinnable && !easy ? [id] : [])],
+      after: FightScreen.afterScript(f.fight.id, f.phase),
+    }
   }
 
   /** A line too long for the box's two lines goes as two, split between sentences. */
@@ -307,6 +317,8 @@ export class FightScreen {
     const avg = r.samples.length ? r.samples.reduce((a, b) => a + b, 0) / r.samples.length : band
     this.riding = null
     this.offBand = avg < r.move.lo ? 'under' : r.move.hi !== null && avg > r.move.hi ? 'over' : null
+    this.asks++
+    if (this.offBand === 'under') this.easyAsks++
     // the ask was ridden: it counts toward the minutes on the end card
     g.addRidden(r.move.seconds)
     this.play(r.move.moveId, cleanAt(r.move, avg), g.auto ? 0.5 : 0)

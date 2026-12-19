@@ -47,6 +47,8 @@ export interface Npc {
   readonly dir?: Dir
   /** Wanders inside this many tiles of home, or stands still (0). */
   readonly wander?: number
+  /** Tiles a wanderer never steps on (the only way into a corner, by Coyle's loft). */
+  readonly keepOff?: readonly (readonly [number, number])[]
   /** Shown only while every flag here is set (prefix `!` for not set). */
   readonly when?: readonly string[]
   /** Scripts by condition, first match wins; the last one usually has no condition. */
@@ -150,10 +152,26 @@ export type Step =
    * the page later in it brings it back from here, not from the start of the scene before.
    */
   | { readonly checkpoint: true }
-  /** A moment with no box up, so the whole picture can be seen (the riders in the yard), in seconds. */
-  | { readonly wait: number }
-  /** Someone on the map walks a few tiles, one step at a time, with no box up, by npc id (Barnaby to the door). */
-  | { readonly walk: string; readonly path: readonly Dir[] }
+  /**
+   * A moment with no box up, so the whole picture can be seen (the riders in the yard), in seconds; `walks`: and until
+   * everyone walking `together` has got where they were going.
+   */
+  | { readonly wait: number; readonly walks?: boolean }
+  /**
+   * Someone on the map walks a few tiles, one step at a time, with no box up, by npc id (Barnaby to the door): along
+   * `path`, or the shortest way to the first of `to` they can reach without going through Loin, anyone standing or
+   * anything in the way (a room's door, the free side of someone), then on along `path` from there (into the hedge).
+   * `together`: the scene goes on while they walk (the family out of the door at once); `off`: they leave as they get
+   * there; `toward`: they turn to face someone there.
+   */
+  | {
+    readonly walk: string
+    readonly path?: readonly Dir[]
+    readonly to?: readonly (readonly [number, number])[]
+    readonly together?: boolean
+    readonly off?: boolean
+    readonly toward?: string
+  }
   /** Someone on the map looks different from here to the scene's end, by npc id and cast id (the collector's hat off). */
   | { readonly look: string; readonly as: string }
 
