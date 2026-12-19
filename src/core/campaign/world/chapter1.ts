@@ -213,7 +213,7 @@ export const BRIDGE: GameMap = {
   npcs: [
     { id: 'brannock', who: 'brannock', x: 11, y: 5, dir: 'left', keepsFacing: true, talk: [{ when: ['c1.brannock.talked'], script: 'c1.brannock.again' }, { script: 'c1.brannock' }] },
     // on the bridge at Brannock's feet, on the chain
-    { id: 'gristle', who: 'gristle', x: 12, y: 5, dir: 'left', keepsFacing: true, talk: [{ when: ['c1.gristle.looked', '!c1.gristle.touched'], script: 'c1.gristle.reach' }, { when: ['c1.gristle.touched'], script: 'c1.gristle.after' }, { script: 'c1.gristle' }] },
+    { id: 'gristle', who: 'gristle', x: 12, y: 5, dir: 'left', talk: [{ when: ['c1.gristle.looked', '!c1.gristle.touched'], script: 'c1.gristle.reach' }, { when: ['c1.gristle.touched'], script: 'c1.gristle.after' }, { script: 'c1.gristle' }] },
     { id: 'barnaby.bridge', who: 'barnaby', x: 6, y: 5, dir: 'right', when: ['c1.haul', '!c1.home'], talk: [{ when: ['c1.bridge.asked'], script: 'c1.barnaby.bridge.again' }, { script: 'c1.barnaby.bridge' }] },
     // Ned Barrow and his cart of pears, past the stalls
     { id: 'ned', who: 'ned', x: 21, y: 9, dir: 'left', when: ['c1.haul', '!c1.home'], talk: [{ when: ['!c1.pear.shared', '!c1.pear.eaten'], script: 'c1.ned' }, { script: 'c1.ned.after' }] },
@@ -334,6 +334,7 @@ export const CHAPTER1_SCRIPTS: Readonly<Record<string, Script>> = {
   'c2.barn.crates': [{ narrate: 'Crates, some full, some empty, some with a badger\u2019s opinion of them scratched on the side. The beans keep coming.' }],
   'c4.barn.crates': [{ narrate: 'The crates are where they were. Nobody has taken the beans to Bramblecross. Nobody is going to.' }],
   'c1.barnaby.bench.twice': [{ say: 'barnaby', text: 'Bed.' }, { narrate: 'He still doesn\u2019t look up.' }],
+  'c1.bracken.bench.twice': [{ narrate: 'Her eyes go from you to Barnaby and back. You are not Barnaby. Her tail stays where it is.' }],
   'c1.bracken.bench': [{ narrate: 'Bracken is lying at the foot of Barnaby\u2019s bench, where she can see him and the door at once. Her tail thumps the straw, once. She doesn\u2019t get up.' }],
   'c1.barnaby.bench': [{ narrate: 'Barnaby is at his bench, truing a wheel by lamplight. He doesn\u2019t look up.' }, { say: 'barnaby', text: 'Bed, Loin.' }],
   'c1.barn.sacks': [{ narrate: 'Bracken\u2019s bed: three sacks and somebody\u2019s old jumper. Yours, it turns out.' }],
@@ -355,11 +356,12 @@ export const CHAPTER1_SCRIPTS: Readonly<Record<string, Script>> = {
   'c1.gristle.reach': [
     { narrate: 'He\u2019s still looking. The chain\u2019s worn a ring of bare skin round his neck.' },
     { choice: ['Reach out a hand', 'Leave him'], then: [
-      [{ narrate: 'You hold out your hand. He doesn\u2019t bite it. He breathes on it, once, and looks away first.' }, { say: 'brannock', text: 'Hands off the stock, piglet.', mood: 1 }, { set: 'c1.gristle.touched' }],
+      [{ narrate: 'You hold out your hand. He doesn\u2019t bite it. He breathes on it, once, and looks away first.' }, { face: 'gristle', dir: 'left' }, { say: 'brannock', text: 'Hands off the stock, piglet.', mood: 1 }, { set: 'c1.gristle.touched' }],
       [{ narrate: 'You leave him. He watches you go.' }],
     ] },
   ],
-  'c1.gristle.after': [{ narrate: 'The razorback doesn\u2019t look up this time. His ear turns your way, though.' }],
+  // he doesn't look up: turned to Brannock as he was, whatever side he's talked to from
+  'c1.gristle.after': [{ face: 'gristle', dir: 'left' }, { narrate: 'The razorback doesn\u2019t look up this time. His ear turns your way, though.' }],
   'c1.ned': [
     { say: 'ned', text: 'Loin. Here. Go on. Quick, before he looks.' },
     { narrate: 'A pear. The good kind, from last week.' },

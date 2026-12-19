@@ -6,7 +6,7 @@
 import { bike, trike, withGrid, type SpriteDir } from './cast'
 import { S } from './grid'
 
-export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'lantern', 'bunting', 'startline', 'sheet', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bracken.lying', 'pramwheel', 'packet'])
+export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'lantern', 'bunting', 'startline', 'sheet', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet'])
 
 const NIGHT = '#111d36'
 
@@ -226,11 +226,19 @@ function grave(u: number, empty = false): HTMLCanvasElement {
 function onTile(id: string, dir: SpriteDir, u: number): HTMLCanvasElement {
   if (id === 'bike.rider' && (dir === 0 || dir === 2)) return endOn(dir, u)
   if (id === 'bike.rider.near') return endOn(dir === 0 ? 0 : 2, u, true)
-  const art = withGrid(u, () => id === 'bike.rider'
+  const art = withGrid(u, () => id === 'bike.rider' || id === 'bike.rider.down'
     ? bike({ frame: '#23262e', dark: '#111318', light: '#4a505c', crate: false })
     : trike({ bits: id === 'trike.bits' }))
   const [c, g] = canvas(36, 30, u)
   if (dir === 1) { g.translate(c.width, 0); g.scale(-1, 1) }
+  if (id === 'bike.rider.down') {
+    // on its side in the grass where it went down: squashed flat, as a thing lying down is from up here, on its shadow
+    const px = (v: number) => Math.round(v * u)
+    g.fillStyle = 'rgba(10,20,10,.35)'
+    for (let y = px(21); y < px(29.6); y++) g.fillRect(px(2), y, px(32), 1)
+    g.drawImage(art, 0, 0, art.width, art.height, px(1), px(17.6), art.width, Math.round(art.height * 0.5))
+    return c
+  }
   if (id !== 'trike.bits') { g.drawImage(art, 0, Math.round(6 * u)); return c }
   // in bits: a sack spread on the grass, the frame laid on its side on it (squashed flat, as a thing lying down is from
   // up here), its big front wheel off and flat on the grass beside it as a clear ring, and a spanner on the sack
@@ -283,7 +291,12 @@ function endOn(dir: SpriteDir, u: number, nearOnly = false): HTMLCanvasElement {
   const down = dir === 0
   // only the near wheel, for a rider sat astride it end on: drawn over him, between his legs
   if (nearOnly) {
-    r(16.6, 19, 2.8, 10, TY); r(17.5, 20, 1, 8, '#9aa0ac'); r(16.4, 23.4, 3.2, 1, '#d8dee8')
+    // (drawn a unit low, so a pixel of tyre shows under his boots: rubber, dark and thick, with only a dim rim in it,
+    // so it never reads as a cross; the bar ends and their grips stick out past his elbows at his hands)
+    r(16.2, 18, 3.6, 12, '#16161c'); r(17.5, 19.6, 1, 8.8, '#3a3e48'); r(17.2, 23, 1.6, 1.4, '#5a606c')
+    for (const [bx, gx] of [[7, 6], [25, 28]] as const) {
+      r(bx, 20.8, 4, 1.2, FR); r(bx, 20.8, 4, 0.5, LT); r(gx, 20.4, 2, 2, DK)
+    }
     outline(c)
     return c
   }
@@ -310,7 +323,7 @@ export function prop(id: string, dir: SpriteDir, frame: number, u = S): HTMLCanv
   let c = cache.get(key)
   if (!c) {
     c = id === 'grave' ? grave(u) : id === 'grave.empty' ? grave(u, true) : id === 'badger' ? badger(dir, frame, u)
-      : id === 'trike' || id === 'trike.bits' || id === 'bike.rider' || id === 'bike.rider.near' ? onTile(id, dir, u) : dressing(id, u)
+      : id === 'trike' || id === 'trike.bits' || id.startsWith('bike.rider') ? onTile(id, dir, u) : dressing(id, u)
     cache.set(key, c)
   }
   return c

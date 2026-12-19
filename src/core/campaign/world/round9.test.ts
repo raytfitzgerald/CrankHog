@@ -8,13 +8,11 @@ const ids = (map: string, flags: readonly string[]): string[] => npcsShown(MAPS[
 const decor = (map: string, flags: readonly string[]) => (MAPS[map]?.decor ?? []).filter((d) => holds(new Set(flags), d.when))
 
 describe('the chain on the bridge', () => {
-  it('Brannock and Gristle stay facing as they stand when Loin talks to them', () => {
+  it('Brannock stays facing as he stands when Loin talks to him, and both start facing left along the chain', () => {
     const bridge = MAPS['bramblecross.bridge']!
-    for (const id of ['brannock', 'gristle']) {
-      const n = bridge.npcs.find((x) => x.id === id)!
-      expect(n.keepsFacing, id).toBe(true)
-      expect(n.dir, id).toBe('left')
-    }
+    for (const id of ['brannock', 'gristle']) expect(bridge.npcs.find((x) => x.id === id)!.dir, id).toBe('left')
+    // (Gristle turns to look at Loin since round 10: round10.test.ts)
+    expect(bridge.npcs.find((x) => x.id === 'brannock')!.keepsFacing).toBe(true)
   })
 })
 

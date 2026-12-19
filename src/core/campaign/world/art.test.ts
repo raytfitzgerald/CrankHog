@@ -35,7 +35,8 @@ describe('bikes and the tricycle on the maps', () => {
     expect(at('lowfield.yard', 'bike.rider.near', ['c4', 'c4.lights'])).toHaveLength(4)
     expect(at('lowfield.yard', 'bike.rider', ['c4'])).toHaveLength(0)
     // the morning after, one is left: the rider Barnaby killed never rode it away
-    expect(at('lowfield.yard', 'bike.rider', ['c4', 'c4.lights', 'c4.dawn'])).toHaveLength(1)
+    expect(at('lowfield.yard', 'bike.rider', ['c4', 'c4.lights', 'c4.dawn'])).toHaveLength(0)
+    expect(at('lowfield.yard', 'bike.rider.down', ['c4', 'c4.lights', 'c4.dawn'])).toHaveLength(1)
   })
 
   it('stands the tricycle by Coyle, whole until the Fair and in bits after', () => {
@@ -50,7 +51,7 @@ describe('bikes and the tricycle on the maps', () => {
   it('never stands a bike on a wall, a door or a person', () => {
     for (const [id, map] of Object.entries(MAPS)) {
       for (const d of map.decor ?? []) {
-        if (!['trike', 'trike.bits', 'bike.rider'].includes(d.who)) continue
+        if (!['trike', 'trike.bits', 'bike.rider', 'bike.rider.down'].includes(d.who)) continue
         expect(tileAt(map, d.x, d.y)?.walk, `${id} ${d.who} ${d.x},${d.y}`).toBe(true)
         expect(map.warps.some((w) => w.x === d.x && w.y === d.y), `${id} warp`).toBe(false)
         // a bike someone sits astride (the riders at midsummer) is under its rider, shown when he is; any other stands clear

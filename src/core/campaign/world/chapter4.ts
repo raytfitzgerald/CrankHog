@@ -109,7 +109,9 @@ const DAWN: Script = [
     { narrate: 'Coyle is sick in the hedge. Then he goes and gets a cart.' },
     { warp: { map: 'lowfield.yard', x: 12, y: 9, dir: 'down' } },
     { fade: 'in' },
+    { camera: 'bracken.after' },
     { narrate: 'Bracken lay across the barn door all night. They stepped over her. She hasn\u2019t let anyone near Barnaby\u2019s bench since.' },
+    { camera: null },
     { narrate: 'Pip came back from the loft at first light and sat on the last hook in the barn, where Hester had been, and wouldn\u2019t come down. Then, when Loin went out to the yard, she wouldn\u2019t leave him.' },
     { narrate: 'The village buries them in the top field. Four graves, one with nobody in it. Loin doesn\u2019t speak at the funeral. He doesn\u2019t speak to anyone for a week.' },
   ]
@@ -159,7 +161,8 @@ export const CHAPTER4_ADDS: Readonly<Record<string, MapAdds>> = {
       { id: 'coyle.after', who: 'coyle', x: 17, y: 11, dir: 'left', when: AFTER, talk: [{ script: 'c4.coyle' }] },
       // kept for old saves' sake but never shown: Pip follows Loin in the morning (guide.ts)
       { id: 'pip.after', who: 'pip', x: 10, y: 7, dir: 'down', when: ['c4.dawn', '!c4.dawn'], talk: [{ script: 'c4.pip' }] },
-      { id: 'bracken.after', who: 'bracken.lying', x: 6, y: 7, dir: 'right', when: AFTER, talk: [{ script: 'c4.bracken' }] },
+      // lying across the barn door, as she lay all night: the barn's other door tile still lets Loin by
+      { id: 'bracken.after', who: 'bracken.lying', x: 6, y: 5, dir: 'right', when: AFTER, talk: [{ script: 'c4.bracken' }] },
     ],
     decor: [
       { who: 'chair', x: 11, y: 8, dir: 'right', when: ALIVE, dy: -3 },
@@ -167,8 +170,8 @@ export const CHAPTER4_ADDS: Readonly<Record<string, MapAdds>> = {
       { who: 'lantern', x: 12, y: 7, when: ALIVE, block: true },
       // the washing line stands in the way like the bikes do
       { who: 'sheet', x: 18, y: 7, when: ['c4.dawn'], block: true },
-      // one of their bikes, left: its rider never got up again (Barnaby and the plough)
-      { who: 'bike.rider', x: 21, y: 13, dir: 'left', when: ['c4.dawn'], block: true },
+      // one of their bikes, left lying in the grass by the fence: its rider never got up again (Barnaby and the plough)
+      { who: 'bike.rider.down', x: 21, y: 13, dir: 'left', when: ['c4.dawn'], block: true, dy: 4 },
       { who: 'tubtipped', x: 3, y: 7, when: ['c4.dawn'] },
       // Pip on the handlebars of the bike against the barn, from the tenth day: she won't get off
       { who: 'pip', x: 10, y: 6, dir: 'right', when: ['c4.ny.3', '!c4.road'], dx: 3, dy: -14 },
@@ -176,7 +179,7 @@ export const CHAPTER4_ADDS: Readonly<Record<string, MapAdds>> = {
       // near wheel over him, between his legs. The leader's stands end on where he got off it: the whole bike under
       // him, its near wheel over him, so it's the same bike once he's off it
       { who: 'bike.rider', x: LEADER_BIKE[0], y: LEADER_BIKE[1], dir: 'up', when: NIGHT_RIDERS },
-      ...[LEADER_BIKE, ...RIDERS.filter(([, , d]) => d === 'up')].map(([x, y]) => ({ who: 'bike.rider.near', x, y, dir: 'up' as Dir, when: NIGHT_RIDERS, held: true })),
+      ...[LEADER_BIKE, ...RIDERS.filter(([, , d]) => d === 'up')].map(([x, y]) => ({ who: 'bike.rider.near', x, y, dir: 'up' as Dir, when: NIGHT_RIDERS, held: true, dy: 1 })),
       ...RIDERS.filter(([, , d]) => d !== 'up').map(([x, y, dir]) => ({ who: 'bike.rider', x, y, dir, when: NIGHT_RIDERS, held: true })),
     ],
     things: [
@@ -276,7 +279,7 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
   'c4.tub': [{ narrate: 'The tub is on its side where somebody kicked it over. Coyle, probably. Nobody has righted it.' }],
   'c4.sheet': [{ narrate: 'The sheet from the line, washed, and hung back on the line. Coyle did that too.' }],
   'c4.bracken.twice': [{ narrate: 'Bracken\u2019s ears go up at something down the yard, and then down again. She doesn\u2019t look round.' }],
-  'c4.bracken': [{ narrate: 'Bracken lies by the barn door with her chin on her paws, looking down the yard toward the river. She lets you sit with her. She doesn\u2019t look at you.' }],
+  'c4.bracken': [{ narrate: 'Bracken lies across the barn door with her chin on her paws, looking down the yard toward the river. She lets you sit with her. She doesn\u2019t look at you, and she doesn\u2019t get off the door.' }],
   'c4.barn.bench': [{ narrate: 'Barnaby\u2019s bench. THINGS LOIN HAS BROKEN. Two pages. Bracken growls if you touch it, so you don\u2019t.' }],
   'c4.barn.sacks': [{ narrate: 'Bracken\u2019s bed. She hasn\u2019t slept in it. She sleeps at the door.' }],
   'c4.barn.rack': [{ narrate: 'The rack by the door. Two of the long knives aren\u2019t on it.' }],
@@ -318,7 +321,7 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
     { set: 'c4.h.1' },
   ],
   'c4.nothing': [{ narrate: 'Iron. No eyes behind it you can see.' }],
-  'c4.riderbike': [{ narrate: 'One of their black bikes, against the fence where it was left. Its rider didn\u2019t ride away with the others. Nobody in Lowfield will touch it.' }],
+  'c4.riderbike': [{ narrate: 'One of their black bikes, lying in the grass by the fence where it went down. Its rider didn\u2019t ride away with the others. Nobody in Lowfield will touch it.' }],
   'c4.hooks': [{ narrate: 'The hooks.' }],
   'c4.block': [{ narrate: 'The block.' }],
   'c4.coyle.twice': [{ narrate: 'Coyle sits with you a while. Neither of you says anything.' }],
