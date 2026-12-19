@@ -6,7 +6,7 @@
 import { bike, trike, withGrid, type SpriteDir } from './cast'
 import { S } from './grid'
 
-export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'lantern', 'bunting', 'startline', 'sheet', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bracken.lying', 'pramwheel', 'packet'])
+export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'lantern', 'bunting', 'startline', 'sheet', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bracken.lying', 'pramwheel', 'packet'])
 
 const NIGHT = '#111d36'
 
@@ -225,6 +225,7 @@ function grave(u: number, empty = false): HTMLCanvasElement {
  */
 function onTile(id: string, dir: SpriteDir, u: number): HTMLCanvasElement {
   if (id === 'bike.rider' && (dir === 0 || dir === 2)) return endOn(dir, u)
+  if (id === 'bike.rider.near') return endOn(dir === 0 ? 0 : 2, u, true)
   const art = withGrid(u, () => id === 'bike.rider'
     ? bike({ frame: '#23262e', dark: '#111318', light: '#4a505c', crate: false })
     : trike({ bits: id === 'trike.bits' }))
@@ -276,10 +277,16 @@ function onTile(id: string, dir: SpriteDir, u: number): HTMLCanvasElement {
  * oval, the bars across over it with their grips, the saddle and the far wheel above, foreshortened. Facing down the
  * bars are nearest; facing up the saddle is.
  */
-function endOn(dir: SpriteDir, u: number): HTMLCanvasElement {
+function endOn(dir: SpriteDir, u: number, nearOnly = false): HTMLCanvasElement {
   const [c, , r] = canvas(36, 30, u)
   const FR = '#23262e', DK = '#111318', LT = '#4a505c', TY = '#24242e'
   const down = dir === 0
+  // only the near wheel, for a rider sat astride it end on: drawn over him, between his legs
+  if (nearOnly) {
+    r(16.6, 19, 2.8, 10, TY); r(17.5, 20, 1, 8, '#9aa0ac'); r(16.4, 23.4, 3.2, 1, '#d8dee8')
+    outline(c)
+    return c
+  }
   // the far wheel, higher up the tile and half hidden behind the frame
   r(17, 11, 2, 8, TY); r(17.4, 12, 1.2, 6, '#3a3a46')
   // the frame and seat tube, the saddle over it
@@ -303,7 +310,7 @@ export function prop(id: string, dir: SpriteDir, frame: number, u = S): HTMLCanv
   let c = cache.get(key)
   if (!c) {
     c = id === 'grave' ? grave(u) : id === 'grave.empty' ? grave(u, true) : id === 'badger' ? badger(dir, frame, u)
-      : id === 'trike' || id === 'trike.bits' || id === 'bike.rider' ? onTile(id, dir, u) : dressing(id, u)
+      : id === 'trike' || id === 'trike.bits' || id === 'bike.rider' || id === 'bike.rider.near' ? onTile(id, dir, u) : dressing(id, u)
     cache.set(key, c)
   }
   return c

@@ -688,7 +688,8 @@ export class Game {
     const cast: CastSpot[] = this.actors.map((a) => ({ id: a.npc.id, x: a.w.x, y: a.w.y, dir: a.w.dir }))
     const { x, y, dir } = this.player
     this.sceneStart = { v: 1, chapter: this.chapter, map: this.map.id, x, y, dir, flags: [...this.flags], at: Date.now(), resume: script, cast }
-    if (this.run) this.wantSave = true
+    // saved at once, whether a scene is going (a scene run inside one) or about to start (a trigger's)
+    this.wantSave = true
   }
 
   /** Whose lines Loin has heard since he came onto this map, so a second talk can move on. */
@@ -701,7 +702,8 @@ export class Game {
       const rule = pick(actor.npc.talk, this.flags)
       if (!rule) return
       const back: Record<Dir, Dir> = { down: 'up', up: 'down', left: 'right', right: 'left' }
-      actor.w = { ...actor.w, dir: back[this.player.dir] }
+      // (Brannock and Gristle stay as they stand, so the chain between them stays on screen while he stares)
+      if (!actor.npc.keepsFacing) actor.w = { ...actor.w, dir: back[this.player.dir] }
       actor.idleFor = 4
       // talked to again on the same visit: their second line, where they have one (`<script>.twice`)
       const twice = `${rule.script}.twice`
@@ -835,10 +837,44 @@ export class Game {
   /** Steps left of a scene's walk, as it goes. */
   private walkLeft: Dir[] | null = null
 
+  /** Loin stepping out of a scene walker's way, before they set off. */
+  private makingWay = false
+
+  /**
+   * Loin steps a tile out of someone's way, still facing as he was: back the way he came first, else any free tile
+   * beside him but theirs, Pip's last (she hops up onto his shoulder, never onto the tile he left: that's where
+   * they're going). Nowhere free: he stays, and they go from where they are. Whether he moved.
+   */
+  private makeWay(a: Actor): boolean {
+    const p = this.player, pal = this.pal
+    const isPal = (x: number, y: number) => !!pal && pal.w.x === x && pal.w.y === y
+    const free = (x: number, y: number) => !!tileAt(this.map, x, y)?.walk && !(a.w.x === x && a.w.y === y) &&
+      !this.actors.some((o) => o.w.x === x && o.w.y === y) && !this.map.warps.some((w) => w.x === x && w.y === y) &&
+      !this.decorShown().some((d) => d.block && covers(d, x, y))
+    const tries: (readonly [number, number])[] = [...(this.cameFrom ? [[this.cameFrom.x, this.cameFrom.y] as const] : []),
+      ...(['down', 'left', 'right', 'up'] as const).map((d) => ahead(p.x, p.y, d))]
+      .filter(([x, y]) => Math.abs(x - p.x) + Math.abs(y - p.y) === 1 && free(x, y))
+    const to = tries.find(([x, y]) => !isPal(x, y)) ?? tries[0]
+    if (!to) return false
+    this.player = { x: to[0], y: to[1], fromX: p.x, fromY: p.y, t: 0, dir: p.dir, steps: p.steps + 1 }
+    this.cameFrom = null
+    if (pal && isPal(to[0], to[1])) pal.w = standing(to[0], to[1], p.dir)
+    return true
+  }
+
   private walkOn(b: Extract<Beat, { kind: 'walk' }>, dt: number): void {
     const a = this.actors.find((x) => x.npc.id === b.who)
     if (!a) { this.walkLeft = null; this.step(); return }
-    if (!this.walkLeft) this.walkLeft = this.routeFor(a, b)
+    if (!this.walkLeft) {
+      // Loin standing where they're going out (Dot's doorstep): he steps out of the way first, then they go
+      if (!this.makingWay && b.off && b.to?.some(([x, y]) => x === this.player.x && y === this.player.y)) this.makingWay = this.makeWay(a)
+      if (this.makingWay) {
+        this.player = advance(this.player, dt)
+        if (isWalking(this.player)) return
+        this.makingWay = false
+      }
+      this.walkLeft = this.routeFor(a, b)
+    }
     a.w = advance(a.w, dt, SCENE_WALK)
     if (isWalking(a.w)) return
     const d = this.walkLeft.shift()

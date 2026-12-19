@@ -11,6 +11,18 @@ const ALIVE = ['c4', '!c4.dawn']
 const NIGHT_RIDERS = ['c4.lights', '!c4.dawn']
 const AFTER = ['c4.dawn', '!c4.road']
 
+/**
+ * The eleven riders behind their leader, each astride his own bike: either side of the yard level with the leader, and
+ * a line across behind him. The ones side on (their masks show) sit over their bikes, two tiles apart so no two bikes
+ * cross; the ones facing up the yard at the family sit astride theirs end on, the near wheel between their legs.
+ */
+const RIDERS: readonly (readonly [number, number, Dir])[] = [
+  [3, 11, 'right'], [5, 11, 'right'], [7, 11, 'right'], [15, 11, 'left'], [17, 11, 'left'], [19, 11, 'left'],
+  [8, 13, 'right'], [10, 13, 'up'], [12, 13, 'up'], [14, 13, 'up'], [16, 13, 'left'],
+]
+/** Where the leader comes into the yard, astride his bike, before he gets off it (to the tile on its left). */
+const LEADER_BIKE = [12, 11] as const
+
 /** The whole night, held on Loin's face (the shorter version). */
 const NIGHT: Script = [
     { closeup: 'loin', mood: 2 },
@@ -140,13 +152,10 @@ export const CHAPTER4_ADDS: Readonly<Record<string, MapAdds>> = {
       // asleep against Barnaby, lying on her own tile with her head on his arm, until Marjoram carries her in
       { id: 'hester.mid', who: 'hester', x: 15, y: 9, dir: 'left', when: ['c4', '!c4'], talk: [{ script: 'c4.hester' }] },
       { id: 'hester.asleep', who: 'hester.asleep', x: 15, y: 9, dir: 'left', when: ['c4', '!c4.lights', '!c4.hester.in'], talk: [{ when: ['c4.h.1'], script: 'c4.hester.2' }, { script: 'c4.hester' }] },
-      { id: 'leader', who: 'leader', x: 12, y: 11, dir: 'up', when: NIGHT_RIDERS, talk: [{ script: 'c4.nothing' }] },
-      // twelve riders: the leader and eleven, staggered so nobody stands in the tile under another (the sprites are
-      // taller than a tile), nor diagonally under one, nor under a bike: up either side of the yard level with the leader
-      // and clear of his cape, and a line across behind him. The outer ones face up the yard at the family; the rest
-      // stand side on, so the masks show. A tile apart along the row, so no two stand arm over arm
-      ...([[3, 11, 'up'], [7, 11, 'up'], [15, 11, 'left'], [17, 11, 'up'], [8, 13, 'right'], [9, 13, 'right'], [10, 13, 'up'], [11, 13, 'up'], [12, 13, 'up'], [13, 13, 'left'], [14, 13, 'left']] as const)
-        .map(([x, y, dir], i) => ({ id: `rider.${i}`, who: 'rider', x, y, dir: dir as Dir, when: NIGHT_RIDERS, talk: [{ script: 'c4.nothing' }] })),
+      // twelve riders: the leader, who comes in astride his bike and gets off it to its left, and eleven more on
+      // theirs (RIDERS), staggered so nobody stands in the tile under another (the sprites are taller than a tile)
+      { id: 'leader', who: 'leader', x: LEADER_BIKE[0], y: LEADER_BIKE[1], dir: 'up', when: NIGHT_RIDERS, talk: [{ script: 'c4.nothing' }] },
+      ...RIDERS.map(([x, y, dir], i) => ({ id: `rider.${i}`, who: 'rider', x, y, dir, when: NIGHT_RIDERS, talk: [{ script: 'c4.nothing' }] })),
       { id: 'coyle.after', who: 'coyle', x: 17, y: 11, dir: 'left', when: AFTER, talk: [{ script: 'c4.coyle' }] },
       // kept for old saves' sake but never shown: Pip follows Loin in the morning (guide.ts)
       { id: 'pip.after', who: 'pip', x: 10, y: 7, dir: 'down', when: ['c4.dawn', '!c4.dawn'], talk: [{ script: 'c4.pip' }] },
@@ -163,9 +172,12 @@ export const CHAPTER4_ADDS: Readonly<Record<string, MapAdds>> = {
       { who: 'tubtipped', x: 3, y: 7, when: ['c4.dawn'] },
       // Pip on the handlebars of the bike against the barn, from the tenth day: she won't get off
       { who: 'pip', x: 10, y: 6, dir: 'right', when: ['c4.ny.3', '!c4.road'], dx: 3, dy: -14 },
-      // the riders' black bikes: the leader's where he got off it, the rest left either side of the yard
-      { who: 'bike.rider', x: 9, y: 11, dir: 'right', when: NIGHT_RIDERS },
-      ...[[5, 11], [5, 13], [19, 11], [19, 13]].map(([x, y]) => ({ who: 'bike.rider', x: x ?? 0, y: y ?? 0, dir: (x === 5 ? 'right' : 'left') as Dir, when: NIGHT_RIDERS })),
+      // the riders' black bikes, each under its rider: side on, over him (held), so he sits astride it; end on, only the
+      // near wheel over him, between his legs. The leader's stands end on where he got off it: the whole bike under
+      // him, its near wheel over him, so it's the same bike once he's off it
+      { who: 'bike.rider', x: LEADER_BIKE[0], y: LEADER_BIKE[1], dir: 'up', when: NIGHT_RIDERS },
+      ...[LEADER_BIKE, ...RIDERS.filter(([, , d]) => d === 'up')].map(([x, y]) => ({ who: 'bike.rider.near', x, y, dir: 'up' as Dir, when: NIGHT_RIDERS, held: true })),
+      ...RIDERS.filter(([, , d]) => d !== 'up').map(([x, y, dir]) => ({ who: 'bike.rider', x, y, dir, when: NIGHT_RIDERS, held: true })),
     ],
     things: [
       ...[9, 10].map((x) => ({ x, y: 6, talk: [{ when: AFTER, script: 'c4.bike' }, { when: ALIVE, script: 'c4.bike.night' }] })),
@@ -238,7 +250,9 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
     { narrate: 'Marjoram carries Hester into the house, still asleep, and puts her to bed, and bolts the door behind her as she comes back out to stand by Tusker.' },
     { wait: 0, walks: true }, { camera: null },
     // the riders come up the lane and into the yard under a short fade, never by a cut
-    { set: 'c4.hester.in' }, { fade: 'out' }, { set: 'c4.lights' }, { warp: { map: 'lowfield.yard', x: 12, y: 8, dir: 'down' } }, { camera: 'tusker.mid+leader+marjoram.night' }, { fade: 'in' }, { wait: 2.5 }, { narrate: 'Twelve riders, in black, in the Hogfather\u2019s iron masks. No colours, no banners, no hurry.' }, { narrate: 'Their leader gets off his bike in the yard and takes his gloves off one finger at a time.' }, { say: 'leader', text: 'The Family has come to collect.', mood: 0 }, { say: 'tusker', text: 'The fuck you have. That debt\u2019s paid. Get off my yard.', mood: 2 }, { say: 'leader', text: 'It is. Paid in full. I\u2019m not here for the debt.', mood: 0 }, { say: 'leader', text: 'I\u2019m here for the receipt.', mood: 2 }, { narrate: 'Nobody in the family says anything. Marjoram doesn\u2019t look at the bike leaning against the barn.' }, { narrate: 'They put the fire under the scalding tub first.' }, { narrate: 'That\u2019s how Loin knows.' }, { camera: null }, ...NIGHT],
+    { set: 'c4.hester.in' }, { fade: 'out' }, { set: 'c4.lights' }, { warp: { map: 'lowfield.yard', x: 12, y: 8, dir: 'down' } }, { camera: 'tusker.mid+leader+marjoram.night' }, { fade: 'in' }, { wait: 2.5 }, { narrate: 'Twelve riders, in black, in the Hogfather\u2019s iron masks. No colours, no banners, no hurry.' },
+    // he steps off his bike, to the side of it, as the line comes up, and turns back to the family
+    { walk: 'leader', path: ['left'], together: true }, { narrate: 'Their leader gets off his bike in the yard and takes his gloves off one finger at a time.' }, { wait: 0, walks: true }, { face: 'leader', dir: 'up' }, { say: 'leader', text: 'The Family has come to collect.', mood: 0 }, { say: 'tusker', text: 'The fuck you have. That debt\u2019s paid. Get off my yard.', mood: 2 }, { say: 'leader', text: 'It is. Paid in full. I\u2019m not here for the debt.', mood: 0 }, { say: 'leader', text: 'I\u2019m here for the receipt.', mood: 2 }, { narrate: 'Nobody in the family says anything. Marjoram doesn\u2019t look at the bike leaning against the barn.' }, { narrate: 'They put the fire under the scalding tub first.' }, { narrate: 'That\u2019s how Loin knows.' }, { camera: null }, ...NIGHT],
   'c4.night.hours': NIGHT_HOURS,
   'c4.night.barnaby': NIGHT_BARNABY,
   // the morning after the night: a checkpoint of its own

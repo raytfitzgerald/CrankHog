@@ -53,6 +53,8 @@ export interface Npc {
   readonly when?: readonly string[]
   /** Scripts by condition, first match wins; the last one usually has no condition. */
   readonly talk: readonly TalkRule[]
+  /** Doesn't turn to Loin when he talks to them (Brannock and Gristle, with the chain between them). */
+  readonly keepsFacing?: boolean
 }
 
 export interface TalkRule {

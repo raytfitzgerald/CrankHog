@@ -51,9 +51,10 @@ describe('the night', () => {
     const r = start([{ wait: 2 }, { narrate: 'x' }], new Set())
     expect(next(r).beat).toEqual({ kind: 'wait', seconds: 2 })
   })
-  it('no rider stands under or on the corner of another, or on a bike', () => {
+  it('no rider stands under or on the corner of another, or on a bike but his own', () => {
     const riders = (MAPS['lowfield.yard']!.npcs ?? []).filter((n) => n.who === 'rider')
-    const bikes = (MAPS['lowfield.yard']!.decor ?? []).filter((d) => d.who === 'bike.rider' && holds(new Set(['c4', 'night', 'c4.lights']), d.when ?? []))
+    // (each sits astride his own: round9.test.ts; a bike standing on its own is never under anyone)
+    const bikes = (MAPS['lowfield.yard']!.decor ?? []).filter((d) => d.who === 'bike.rider' && !d.held && holds(new Set(['c4', 'night', 'c4.lights']), d.when ?? []))
     for (const a of riders) {
       for (const b of riders) {
         if (a === b) continue

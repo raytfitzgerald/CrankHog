@@ -146,6 +146,7 @@ export const CHAPTER2_SCRIPTS: Readonly<Record<string, Script>> = {
     { narrate: 'You sleep like the dead. Barnaby says you snore like a hedge trimmer. Hester says like a hedge trimmer in a hedge.' },
     { chapter: 2, title: 'The lane' },
     { set: 'c2' },
+    { unset: 'c1.bracken.barn' },
     { warp: { map: 'lowfield.lane', x: 9, y: 6, dir: 'down' } },
     { fade: 'in' },
     { narrate: 'The farm lane drops from the top field to the bridge. Three hundred metres, steep, with a bend at the bottom that Marjoram has forbidden twice.' },

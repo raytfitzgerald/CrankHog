@@ -86,6 +86,9 @@ export const GREEN: GameMap = {
     { who: 'cheese', x: 18, y: 11, dx: 8, when: ['c3.letter', '!c3-fair.done'] },
     // on the family's stall from the evening: not while it's still being handed over at Mags's
     { who: 'cheese', x: 8, y: 11, dx: 8, when: ['c3-fair.done', '!c4', '!c3.prize'] },
+    // the supper's lanterns, as the house window says: either side of the family's stall and by the trestle at the
+    // west end, on open grass with nobody standing over them
+    ...[[2, 11], [7, 12], [10, 12]].map(([x, y]) => ({ who: 'lantern', x: x ?? 0, y: y ?? 0, when: ['c3-fair.done', '!c4', '!c3.prize'], block: true })),
     // the prize-giving: on Mags's stall, then in Barnaby's arms
     { who: 'cheese', x: 18, y: 11, dx: 8, when: ['c3.prize', '!c3.prize.given'] },
     { who: 'cheese', x: 16, y: 10, dx: 0, dy: 4, when: ['c3.prize.given'], held: true },

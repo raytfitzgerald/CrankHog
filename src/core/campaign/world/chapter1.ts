@@ -95,7 +95,7 @@ export const FARMYARD: GameMap = {
   ],
   npcs: [
     { id: 'barnaby.yard', who: 'barnaby', x: 12, y: 7, dir: 'left', when: ['c1.told', '!c1.haul'], talk: [{ when: ['c1.haul.asked'], script: 'c1.barnaby.ready.again' }, { script: 'c1.barnaby.ready' }] },
-    { id: 'bracken', who: 'bracken', x: 8, y: 9, dir: 'down', wander: 3, talk: [{ when: ['c1.told', '!c1.haul'], script: 'c1.bracken.near' }, { when: ['c1.home', '!c2', '!c1.loop'], script: 'c1.bracken.near' }, { script: 'c1.bracken' }] },
+    { id: 'bracken', who: 'bracken', x: 8, y: 9, dir: 'down', wander: 3, when: ['!c1.bracken.barn'], talk: [{ when: ['c1.told', '!c1.haul'], script: 'c1.bracken.near' }, { when: ['c1.home', '!c2', '!c1.loop'], script: 'c1.bracken.near' }, { script: 'c1.bracken' }] },
     { id: 'hester.yard', who: 'hester', x: 18, y: 12, dir: 'up', when: ['c1.home', '!c2'], wander: 2, talk: [{ when: ['c1.hester.1'], script: 'c1.hester.after2' }, { script: 'c1.hester.after' }] },
     // after the loop he goes in to bed, as he says
     { id: 'barnaby.home', who: 'barnaby', x: 14, y: 12, dir: 'right', when: ['c1.home', '!c2', '!c1.loop'], talk: [{ when: ['c1.slice', 'c1.loop.asked'], script: 'c1.loop.ask.again' }, { when: ['c1.slice', '!c2'], script: 'c1.loop.ask' }, { script: 'c1.barnaby.home' }] },
@@ -159,7 +159,11 @@ export const BARN: GameMap = {
   // the post holding up the middle of the roof, under the hooks, facing the door
   decor: [{ who: 'post', x: 9, y: 5, block: true }],
   // after the evening loop, at his bench, as he said
-  npcs: [{ id: 'barnaby.loop', who: 'barnaby', x: 15, y: 2, dir: 'up', when: ['c1.loop', '!c2'], talk: [{ script: 'c1.barnaby.bench' }] }],
+  npcs: [
+    { id: 'barnaby.loop', who: 'barnaby', x: 15, y: 2, dir: 'up', when: ['c1.loop', '!c2'], talk: [{ script: 'c1.barnaby.bench' }] },
+    // Bracken padded in after him, and lies at the foot of his bench
+    { id: 'bracken.bench', who: 'bracken.lying', x: 14, y: 2, dir: 'right', when: ['c1.bracken.barn', '!c2'], talk: [{ script: 'c1.bracken.bench' }] },
+  ],
   things: [
     ...[[1, 1], [2, 1], [3, 1], [1, 2], [2, 2], [3, 2], [1, 3], [2, 3], [3, 3], [1, 4], [2, 4]].map(([x, y]) => ({ x: x ?? 0, y: y ?? 0, talk: [{ when: ['c4.dawn'], script: 'c4.barn.hay' }, { script: 'c1.barn.hay' }] })),
     { x: 4, y: 1, talk: [{ script: 'c1.barn.ladder' }] },
@@ -207,9 +211,9 @@ export const BRIDGE: GameMap = {
     { x: 0, y: 6, to: { map: 'lowfield.yard', x: 15, y: 13, dir: 'up' } },
   ],
   npcs: [
-    { id: 'brannock', who: 'brannock', x: 11, y: 5, dir: 'left', talk: [{ when: ['c1.brannock.talked'], script: 'c1.brannock.again' }, { script: 'c1.brannock' }] },
+    { id: 'brannock', who: 'brannock', x: 11, y: 5, dir: 'left', keepsFacing: true, talk: [{ when: ['c1.brannock.talked'], script: 'c1.brannock.again' }, { script: 'c1.brannock' }] },
     // on the bridge at Brannock's feet, on the chain
-    { id: 'gristle', who: 'gristle', x: 12, y: 5, dir: 'left', talk: [{ when: ['c1.gristle.looked', '!c1.gristle.touched'], script: 'c1.gristle.reach' }, { when: ['c1.gristle.touched'], script: 'c1.gristle.after' }, { script: 'c1.gristle' }] },
+    { id: 'gristle', who: 'gristle', x: 12, y: 5, dir: 'left', keepsFacing: true, talk: [{ when: ['c1.gristle.looked', '!c1.gristle.touched'], script: 'c1.gristle.reach' }, { when: ['c1.gristle.touched'], script: 'c1.gristle.after' }, { script: 'c1.gristle' }] },
     { id: 'barnaby.bridge', who: 'barnaby', x: 6, y: 5, dir: 'right', when: ['c1.haul', '!c1.home'], talk: [{ when: ['c1.bridge.asked'], script: 'c1.barnaby.bridge.again' }, { script: 'c1.barnaby.bridge' }] },
     // Ned Barrow and his cart of pears, past the stalls
     { id: 'ned', who: 'ned', x: 21, y: 9, dir: 'left', when: ['c1.haul', '!c1.home'], talk: [{ when: ['!c1.pear.shared', '!c1.pear.eaten'], script: 'c1.ned' }, { script: 'c1.ned.after' }] },
@@ -330,6 +334,7 @@ export const CHAPTER1_SCRIPTS: Readonly<Record<string, Script>> = {
   'c2.barn.crates': [{ narrate: 'Crates, some full, some empty, some with a badger\u2019s opinion of them scratched on the side. The beans keep coming.' }],
   'c4.barn.crates': [{ narrate: 'The crates are where they were. Nobody has taken the beans to Bramblecross. Nobody is going to.' }],
   'c1.barnaby.bench.twice': [{ say: 'barnaby', text: 'Bed.' }, { narrate: 'He still doesn\u2019t look up.' }],
+  'c1.bracken.bench': [{ narrate: 'Bracken is lying at the foot of Barnaby\u2019s bench, where she can see him and the door at once. Her tail thumps the straw, once. She doesn\u2019t get up.' }],
   'c1.barnaby.bench': [{ narrate: 'Barnaby is at his bench, truing a wheel by lamplight. He doesn\u2019t look up.' }, { say: 'barnaby', text: 'Bed, Loin.' }],
   'c1.barn.sacks': [{ narrate: 'Bracken\u2019s bed: three sacks and somebody\u2019s old jumper. Yours, it turns out.' }],
   'c1.tub': [{ narrate: 'The scalding tub, cold, with a board over it. It comes out once a year.' }],
@@ -411,9 +416,13 @@ export const CHAPTER1_SCRIPTS: Readonly<Record<string, Script>> = {
       { if: ['c1.loop.under'], then: [{ say: 'barnaby', text: 'That was a walk, not a loop. Easy, I said. Not asleep.' }], else: [{ say: 'barnaby', text: 'That wasn\u2019t easy. That was you racing a hedge.' }] },
     ] },
     { say: 'barnaby', text: 'Bench, then bed. Don\u2019t touch my bench.' },
-    // across the yard and in at the barn door to his bench, never fading where he stood
-    { camera: 'barnaby.home' },
+    // across the yard and in at the barn door to his bench, never fading where he stood (the camera on the two of
+    // them, then on Bracken once he's in)
+    { camera: 'barnaby.home+bracken' },
     { walk: 'barnaby.home', to: [[6, 5], [5, 5]], off: true },
+    // and Bracken gets up and pads in after him: she doesn't let him go anywhere without her
+    { walk: 'bracken', to: [[6, 5], [5, 5]], off: true },
+    { set: 'c1.bracken.barn' },
     { camera: null },
   ],
   'c1.beans.ask': [
