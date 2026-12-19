@@ -5,15 +5,21 @@
 
 import { activePet, canUse, costOf, moveById, swapIn, type BoutEvent, type BoutPet } from '@core/battles'
 import {
-  CLOSE_AT, cleanAt, fightById, fightFlags, joinsOn, manArt, playStoryRound, setUpFight, type Dir, type LoinMove, type SetupProblem,
-  type StoryFight,
+  CLOSE_AT, cleanAt, COUNTDOWN_UNDER, fightById, fightFlags, foeAction, joinsOn, manArt, playStoryRound, setUpFight, type Dir, type LoinMove,
+  type SetupProblem, type StoryFight,
 } from '@core/campaign'
-import { animalPortrait, portrait } from './art/cast'
+import { animalPortrait, ANIMALS, portrait, withGrid } from './art/cast'
+import { H, S, UI, W } from './art/grid'
+import { hills, oval, sky, tri } from './art/paint'
 import { propPortrait, PROPS } from './art/props'
-import type { Game, Input } from './game'
+import { COUNTDOWN, type Game, type Input } from './game'
 
 const NIGHT = '#111d36'
 const PAPER = '#f4efe4'
+/** The fighters' grid: twice the size they walk at, drawn at it (3 pixels to the unit), never scaled up. */
+const FIGHTER = 3
+/** A status box's face: 36 grid pixels, drawn at the screen's 72 (a portrait is 80 units of 0.9). */
+const FACE_GRID = 0.9
 
 interface Option {
   readonly label: string
@@ -35,7 +41,19 @@ interface Line {
 /** What Loin's own moves do, in the story's words, where the engine move's words are for pets. */
 const LOIN_DOES: Readonly<Record<string, string>> = {
   'keep-going': 'A light hit. Always there, however spent you are.',
+  'breathe-out': 'You get 40 % of your Legs back.',
 }
+
+/** What a move's after-effect does, said when it happens. `{me}` the one who moved, `{foe}` the other. */
+const EFFECT_WORDS: Readonly<Record<string, string>> = {
+  gritBack1: '{me} gets 1 Grit back.',
+  foeGritUp2: 'Every move costs {foe} 2 Grit more for a while.',
+  foeGuardDown: '{foe}\u2019s guard drops a step: hits land harder on {foe} for a while.',
+  foeSnapDown: '{foe}\u2019s Snap goes down for a while.',
+}
+
+/** Riding an ask harder than its band is a different mistake from riding it too easy, and says so. */
+const OFF_BAND: Readonly<Record<'under' | 'over', string>> = { under: ' Not hard enough.', over: ' Too hard: you blew up a bit.' }
 
 const TYPE_WORD: Readonly<Record<string, string>> = { spin: 'Spin', climb: 'Climb', sprint: 'Sprint', diesel: 'Diesel' }
 
@@ -46,11 +64,22 @@ interface Riding {
   readonly move: LoinMove
   done: number
   samples: number[]
+  /** Seconds of 3, 2, 1 left before a short ask starts. */
+  countdown: number
 }
 
 /** The art for a fighter, by its bout id and name. */
 /** Moves shown at once in the menu; it scrolls past that, so it never covers the status boxes. */
 const ROWS = 4
+
+/** A guard move blocks the round it's in, so it's told first: the reason before its effect, never "Half of it blocked" ahead of "Dig in". */
+export function guardFirst(log: readonly BoutEvent[]): readonly BoutEvent[] {
+  const i = log.findIndex((e) => e.k === 'move' && moveById(e.move)?.kind === 'guard')
+  if (i <= 0) return log
+  let j = i + 1
+  while (j < log.length && log[j]!.k !== 'move') j++
+  return [...log.slice(i, j), ...log.slice(0, i), ...log.slice(j)]
+}
 
 function artOf(p: BoutPet, side: 'a' | 'b', f: StoryFight): string {
   if (f.phase === 2) return side === 'a' ? 'loin' : manArt(f.fight.man?.name ?? '')
@@ -58,6 +87,9 @@ function artOf(p: BoutPet, side: 'a' | 'b', f: StoryFight): string {
   const name = p.name.toLowerCase()
   return PROPS.has(name) ? name : ['bracken', 'gristle', 'pip', 'mouse'].includes(name) ? name : 'badger'
 }
+
+/** The most a fight's line holds in its box's two lines, about (longer goes as two lines, sentence by sentence). */
+const LINE_MAX = 104
 
 export class FightScreen {
   private f: StoryFight
@@ -70,6 +102,10 @@ export class FightScreen {
   private riding: Riding | null = null
   private over: 'won' | 'lost' | 'ended' | null = null
   private hit: { side: 'a' | 'b'; for: number } | null = null
+  /** The round being told, so the header never runs ahead of the telling. */
+  private telling = 1
+  /** How the last ask was ridden off its band. */
+  private offBand: 'under' | 'over' | null = null
   /** Set once the last line of a finished fight has been read. */
   done = false
 
@@ -103,7 +139,18 @@ export class FightScreen {
     return { set: [...flags.set, ...joinsOn(f, over)], unset: flags.unset, after: FightScreen.afterScript(f.fight.id, f.phase) }
   }
 
+  /** A line too long for the box's two lines goes as two, split between sentences. */
   private say(s: string, legs?: readonly [string, number]): void {
+    if (!legs && s.length > LINE_MAX) {
+      const parts = s.match(/[^.?!]+[.?!]+[\u2019\u201d]?\s*/g) ?? [s]
+      let cur = ''
+      for (const p of parts) {
+        if (cur && (cur + p).trim().length > LINE_MAX) { this.lines.push({ s: cur.trim() }); cur = '' }
+        cur += p
+      }
+      if (cur.trim()) this.lines.push({ s: cur.trim() })
+      return
+    }
     this.lines.push(legs ? { s, legs } : { s })
   }
 
@@ -116,7 +163,7 @@ export class FightScreen {
     return moveById(moveId)?.name ?? moveId
   }
 
-  private tell(log: readonly BoutEvent[], before: StoryFight): void {
+  private tell(log: readonly BoutEvent[], before: StoryFight, ending = false): void {
     // the bars follow the telling: each hit takes its Legs off when its line comes up, not before
     const legs = new Map<string, number>()
     for (const side of ['a', 'b'] as const) for (const p of before.bout[side].pets) legs.set(`${side}:${p.id}`, p.legs)
@@ -127,22 +174,41 @@ export class FightScreen {
       legs.set(k, v)
       return [k, v]
     }
-    let last: { side: 'a' | 'b'; pet: string } | null = null
-    for (const e of log) {
-      if (e.k === 'move') { last = { side: e.side, pet: e.pet }; this.say(`${this.nameOf(e.side, e.pet)}: ${this.moveName(e.side, e.move)}.${e.clean < 0.95 ? ' Ridden ragged.' : ''}`) }
+    let last: { side: 'a' | 'b'; pet: string; move: string } | null = null
+    for (const e of guardFirst(log)) {
+      if (e.k === 'move') {
+        last = { side: e.side, pet: e.pet, move: e.move }
+        const ragged = e.clean < 0.95 ? (e.side === 'a' && this.offBand ? OFF_BAND[this.offBand] : ' Ridden ragged.') : ''
+        // a move that doesn't hit says what it did
+        const m = moveById(e.move)
+        const loin = e.side === 'a' && this.f.phase === 2 ? this.f.moves.find((x) => x.moveId === e.move) : undefined
+        const did = m && m.kind !== 'strike' ? ` ${(loin && LOIN_DOES[loin.id]) ?? m.does}` : ''
+        this.say(`${this.nameOf(e.side, e.pet)}: ${this.moveName(e.side, e.move)}.${ragged}${did}`)
+      }
       else if (e.k === 'rest') this.say(`${this.nameOf(e.side, e.pet)} ${e.why === 'grit' ? 'has no Grit left, and rests.' : 'rests.'}`)
       else if (e.k === 'hit') {
         const foe = e.side === 'a' ? 'b' : 'a'
         const who = this.nameOf(foe, e.target)
         const by = last?.side === e.side ? this.nameOf(e.side, last.pet) : 'It'
-        const how = e.damage === 0 ? `It doesn\u2019t land on ${midLine(who)}.` : e.eff > 1 ? `${by} lands hard on ${midLine(who)}: ${e.damage}.` : e.eff < 1 ? `It glances off ${midLine(who)}: ${e.damage}.` : `${by} hits ${midLine(who)} for ${e.damage}.`
+        // the number says how hard; the match-up is said on its own, so the words never argue with the number
+        const type = TYPE_WORD[moveById(last?.move ?? '')?.type ?? ''] ?? ''
+        const endless = this.f.phase === 2 && this.f.fight.man?.legs === null
+        // in a race that can't be won, a match-up only ever gets you closer: never a weakness to beat him with
+        const match = !type || e.damage === 0 ? '' : e.eff > 1 && endless ? ` ${type} gets you closer.` : e.eff > 1 ? ` ${type} is what ${midLine(who)} can\u2019t stand.` : e.eff < 1 ? ` ${type} only half works on ${midLine(who)}.` : ''
+        const how = e.damage === 0 ? `It doesn\u2019t land on ${midLine(who)}.` : `${by} hits ${midLine(who)} for ${e.damage}.${match}`
         this.say(e.blocked && e.damage > 0 ? `${how} Half of it blocked.` : how, take(foe, e.target, e.damage))
         this.hit = { side: foe, for: 0.4 }
       } else if (e.k === 'reflect') this.say(`${e.damage} of it comes back.`, take(e.side === 'a' ? 'b' : 'a', e.target, e.damage))
       else if (e.k === 'heal') this.say(`Legs back: ${e.amount}.`)
+      else if (e.k === 'effect') {
+        const words = EFFECT_WORDS[e.effect]
+        const foe = e.side === 'a' ? 'b' : 'a'
+        if (words) this.say(words.split('{me}').join(activePet(before.bout[e.side]).name).split('{foe}').join(activePet(before.bout[foe]).name))
+      }
       else if (e.k === 'extra') this.say(`${e.name} goes for you: ${e.damage}.`, take(e.side === 'a' ? 'b' : 'a', e.target, e.damage))
       // Loin spent is said once, by the fight's end
-      else if (e.k === 'bonk') { if (!(this.f.phase === 2 && e.side === 'a')) this.say(`${this.nameOf(e.side, e.pet)} is spent.`) }
+      // Loin spent, or the last one standing on a side that's lost, is said once, by the fight's end
+      else if (e.k === 'bonk') { if (!(this.f.phase === 2 && e.side === 'a') && !(ending && this.f.bout[e.side].pets.every((p) => p.legs <= 0))) this.say(`${this.nameOf(e.side, e.pet)} is spent.`) }
       else if (e.k === 'in') this.say(`${this.nameOf(e.side, e.pet)} comes in.`)
     }
     // whatever the telling didn't account for (heals, team moves) lands with its last line
@@ -157,7 +223,9 @@ export class FightScreen {
     const before = this.f
     const out = playStoryRound(this.f, moveId ? { moveId, clean } : null, deflected)
     this.f = out.fight
-    this.tell(out.log, before)
+    this.telling = before.bout.round
+    this.tell(out.log, before, !!out.over)
+    this.offBand = null
     if (out.over) {
       this.over = out.over
       const foe = activePet(this.f.bout.b).name
@@ -175,7 +243,7 @@ export class FightScreen {
         const m = moveById(id)
         const cost = m ? costOf(side, m) : null
         const ok = canUse(side, id)
-        return { label: m?.name ?? id, detail: `${TYPE_WORD[m?.type ?? ''] ?? 'A'} move. ${m?.does ?? ''}`, cost, ok, why: ok ? undefined : `Needs ${cost ?? 0} Grit. ${pet.name} has ${side.grit}.`, act: () => this.play(id) }
+        return { label: m?.name ?? id, detail: `${TYPE_WORD[m?.type ?? ''] ?? 'A'} move. ${m?.does ?? ''}`, cost, ok, why: ok ? undefined : `Needs ${cost ?? 0} Grit. ${pet.name} has ${side.grit}; Grit comes back 2 a round.`, act: () => this.play(id) }
       })
       side.pets.forEach((p, i) => {
         if (i !== side.active && p.legs > 0) out.push({ label: `Swap to ${midLine(p.name)}`, detail: `${TYPE_WORD[p.type] ?? p.type}, level ${p.level}. Swapping costs the round.`, cost: null, ok: true, act: () => { this.f = { ...this.f, bout: swapIn(this.f.bout, 'a', i) }; this.say(`${p.name} goes in.`); this.play(null) } })
@@ -191,8 +259,8 @@ export class FightScreen {
         detail: `${m.ask}. ${LOIN_DOES[m.id] ?? mv?.does ?? ''}`,
         cost,
         ok,
-        why: ok ? undefined : `Needs ${cost ?? 0} Grit. You have ${side.grit}.`,
-        act: () => { this.riding = { move: m, done: 0, samples: [] } },
+        why: ok ? undefined : `Needs ${cost ?? 0} Grit. You have ${side.grit}; Grit comes back 2 a round.`,
+        act: () => { this.riding = { move: m, done: 0, samples: [], countdown: m.seconds < COUNTDOWN_UNDER ? COUNTDOWN : 0 } },
       }
     })
   }
@@ -230,6 +298,7 @@ export class FightScreen {
     const g = this.game
     if (input.up) g.power = Math.min(3, g.power + 0.05)
     if (input.down) g.power = Math.max(0.2, g.power - 0.05)
+    if (r.countdown > 0) { r.countdown = Math.max(0, r.countdown - dt); return }
     const before = r.done
     r.done = Math.min(r.move.seconds, r.done + dt * g.speed)
     const band = r.move.hi === null ? r.move.lo + 0.2 : (r.move.lo + r.move.hi) / 2
@@ -237,6 +306,9 @@ export class FightScreen {
     if (r.done < r.move.seconds) return
     const avg = r.samples.length ? r.samples.reduce((a, b) => a + b, 0) / r.samples.length : band
     this.riding = null
+    this.offBand = avg < r.move.lo ? 'under' : r.move.hi !== null && avg > r.move.hi ? 'over' : null
+    // the ask was ridden: it counts toward the minutes on the end card
+    g.addRidden(r.move.seconds)
     this.play(r.move.moveId, cleanAt(r.move, avg), g.auto ? 0.5 : 0)
   }
 
@@ -245,137 +317,154 @@ export class FightScreen {
   drawWorld(g: CanvasRenderingContext2D): void {
     const t = this.game.clock
     const night = this.f.fight.chapter >= 4
-    const sky = g.createLinearGradient(0, 0, 0, 100)
-    sky.addColorStop(0, night ? '#0c1428' : '#8ac8e8')
-    sky.addColorStop(1, night ? '#1e2a48' : '#d8ecf4')
-    g.fillStyle = sky
-    g.fillRect(0, 0, 320, 180)
-    for (let layer = 0; layer < 2; layer++) {
-      g.fillStyle = layer ? '#5b8a3c' : '#7aa860'
-      g.beginPath()
-      g.moveTo(0, 180)
-      for (let x = 0; x <= 320; x += 4) g.lineTo(x, 70 + layer * 16 + Math.sin(x / (40 + layer * 20) + layer) * 8)
-      g.lineTo(320, 180)
-      g.fill()
-    }
+    sky(g, night ? '#0c1428' : '#8ac8e8', night ? '#1e2a48' : '#d8ecf4', 150, W, H)
+    for (let layer = 0; layer < 2; layer++) hills(g, layer ? '#5b8a3c' : '#7aa860', W, H, (x) => S * (70 + layer * 16 + Math.sin(x / S / (40 + layer * 20) + layer) * 8))
     // the two patches of ground they stand on
-    g.fillStyle = '#4a7530'
-    g.beginPath(); g.ellipse(232, 92, 40, 9, 0, 0, Math.PI * 2); g.fill()
-    g.beginPath(); g.ellipse(88, 126, 48, 10, 0, 0, Math.PI * 2); g.fill()
+    oval(g, 348, 122, 60, 13.5, '#4a7530')
+    oval(g, 132, 189, 72, 15, '#4a7530')
     const a = activePet(this.f.bout.a), b = activePet(this.f.bout.b)
-    const frame = Math.floor(t * 3) % 2 ? 0 : 5
-    const shake = (side: 'a' | 'b') => (this.hit?.side === side ? Math.round(Math.sin(t * 80) * 3) : 0)
+    // people breathe on frame 5; for the animals that's a blink, so they bob on frame 1 instead
+    const beat = Math.floor(t * 3) % 2
+    const shake = (side: 'a' | 'b') => (this.hit?.side === side ? Math.round(Math.sin(t * 80) * 4) : 0)
+    // the fighters stand twice the size they walk at, drawn on a grid of their own (3 pixels to the unit), feet at (x, y)
     const draw = (who: string, dir: Dir, x: number, y: number, side: 'a' | 'b', alive: boolean) => {
-      const s = this.game.figure(who, dir, frame)
+      const s = this.game.figure(who, dir, beat ? 0 : who in ANIMALS ? 1 : 5, FIGHTER)
       g.globalAlpha = alive ? (this.hit?.side === side && Math.floor(t * 20) % 2 ? 0.4 : 1) : 0.3
-      g.drawImage(s, Math.round(x - s.width) + shake(side), Math.round(y - s.height * 2), s.width * 2, s.height * 2)
+      g.drawImage(s, Math.round(x - s.width / 2) + shake(side), Math.round(y - s.height))
       g.globalAlpha = 1
     }
-    draw(artOf(b, 'b', this.f), 'left', 232, 94, 'b', b.legs > 0)
-    draw(artOf(a, 'a', this.f), 'right', 88, 128, 'a', a.legs > 0)
-    // beasts that joined the man phase, watching from the side
-    // beside the man, clear of both status boxes
+    draw(artOf(b, 'b', this.f), 'left', 348, 125, 'b', b.legs > 0)
+    draw(artOf(a, 'a', this.f), 'right', 132, 192, 'a', a.legs > 0)
+    // beasts that joined the man phase, watching from the side, beside the man, clear of both status boxes
     this.f.joined.forEach((p, i) => {
-      const s = this.game.figure(p.name.toLowerCase() === 'bracken' ? 'bracken' : 'badger', 'left', frame)
-      g.drawImage(s, 250 + i * 18, 62)
+      const s = this.game.figure(p.name.toLowerCase() === 'bracken' ? 'bracken' : 'badger', 'left', beat)
+      g.drawImage(s, 390 + i * 27, 80)
     })
   }
 
+  /** The boxes, on the game's grid (the page has it scaled to the screen). */
   drawUi(g: CanvasRenderingContext2D): void {
     const a = activePet(this.f.bout.a), b = activePet(this.f.bout.b)
-    this.status(g, b, 'b', 24, 20, this.f.bout.b.grit, this.f.phase === 2 && this.f.fight.man?.legs === null)
-    this.status(g, a, 'a', 376, 186, this.f.bout.a.grit, false)
+    this.status(g, b, 'b', 18, 15, this.f.bout.b.grit, this.f.phase === 2 && this.f.fight.man?.legs === null)
+    this.status(g, a, 'a', 282, 140, this.f.bout.a.grit, false)
     g.textBaseline = 'top'
-    g.font = '600 15px "Saira Condensed", system-ui, sans-serif'
+    g.font = '600 11.25px "Saira Condensed", system-ui, sans-serif'
     g.fillStyle = PAPER
-    g.textAlign = 'right'
-    g.fillText(`${this.f.fight.name.toUpperCase()}  \u00b7  ROUND ${this.f.bout.round}`, 616, 20)
-    g.textAlign = 'left'
+    // under the foe's box and its tell, on the left: the top right corner is where the app's device chip sits over the canvas
+    const round = this.lines.length || this.over ? this.telling : this.f.bout.round
+    const head = `${this.f.fight.name.toUpperCase()}  \u00b7  ROUND ${round}`
+    const hw = Math.ceil(g.measureText(head).width) + 12
+    g.fillStyle = 'rgba(17,29,54,.6)'
+    g.fillRect(18, 83, hw, 15)
+    g.fillStyle = PAPER
+    g.fillText(head, 24, 84.5)
     const line = this.lines[0]
     if (line !== undefined) {
-      this.game.frame(g, 24, 264, 592, 76)
-      this.game.write(g, line.s.slice(0, Math.floor(this.shown)), 40, 276, 560)
+      this.game.frame(g, 18, 198, 444, 57)
+      this.game.write(g, line.s.slice(0, Math.floor(this.shown)), 30, 207, 420)
       return
     }
     if (this.riding) return this.drawRiding(g)
     if (this.over) return
     const opts = this.options()
-    this.game.frame(g, 24, 252, 592, 92)
+    this.game.frame(g, 18, 189, 444, 69)
     const sel = opts[this.choice]
-    if (sel) this.game.write(g, sel.why ? `${sel.detail} ${sel.why}` : sel.detail, 40, 262, 300, 15, '#3a3f4a')
+    const used = sel ? this.game.write(g, sel.why ? `${sel.detail} ${sel.why}` : sel.detail, 30, 196.5, 225, 11.25, '#3a3f4a') : 0
+    // what the other side looks ready to do next: its pattern is fixed, so it can be learned
+    const next = foeAction(this.f.bout, 'b')
+    const foe = activePet(this.f.bout.b)
+    if (next) {
+      const nm = this.moveName('b', next.moveId)
+      const tell = `${foe.name} looks ready to: ${nm}`
+      g.font = '10.5px "Atkinson Hyperlegible", system-ui, sans-serif'
+      const tw = Math.ceil(g.measureText(tell).width) + 12
+      g.fillStyle = 'rgba(17,29,54,.78)'
+      g.fillRect(18, 63, tw, 16)
+      g.fillStyle = PAPER
+      g.fillText(tell, 24, 65.5)
+    }
     const rows = Math.min(ROWS, opts.length)
-    this.game.frame(g, 360, 248 - rows * 22 + 92, 256, rows * 22 + 4)
-    const y0 = 248 - rows * 22 + 94
-    g.fillStyle = '#9a9a9a'
-    if (this.top > 0) { g.beginPath(); g.moveTo(600, y0 + 4); g.lineTo(606, y0 - 2); g.lineTo(612, y0 + 4); g.fill() }
-    if (this.top + rows < opts.length) { const yb = y0 + rows * 22; g.beginPath(); g.moveTo(600, yb - 2); g.lineTo(606, yb + 4); g.lineTo(612, yb - 2); g.fill() }
+    const ROW = 16.5
+    this.game.frame(g, 270, 255 - rows * ROW, 192, rows * ROW + 3)
+    const y0 = 256.5 - rows * ROW
+    // the scroll arrows sit in a column of their own inside the box, beside the first and last rows, clear of its edge
+    if (this.top > 0) tri(g, [[451.5, y0 + 9], [455.25, y0 + 4.5], [459, y0 + 9]], '#9a9a9a')
+    if (this.top + rows < opts.length) { const yb = y0 + (rows - 1) * ROW; tri(g, [[451.5, yb + 6], [455.25, yb + 10.5], [459, yb + 6]], '#9a9a9a') }
     opts.slice(this.top, this.top + rows).forEach((o, k) => {
       const i = k + this.top
-      const y = y0 + k * 22
-      if (i === this.choice) { g.fillStyle = NIGHT; g.beginPath(); g.moveTo(368, y + 5); g.lineTo(375, y + 10); g.lineTo(368, y + 15); g.fill() }
-      g.font = '17px "Atkinson Hyperlegible", system-ui, sans-serif'
+      const y = y0 + k * ROW
+      if (i === this.choice) tri(g, [[276, y + 3.75], [281.25, y + 7.5], [276, y + 11.25]], NIGHT)
+      g.font = '12.75px "Atkinson Hyperlegible", system-ui, sans-serif'
       g.fillStyle = o.ok ? NIGHT : '#9a9a9a'
-      g.fillText(o.label, 382, y + 2)
-      if (o.cost !== null) { g.textAlign = 'right'; g.fillText(o.cost ? `${o.cost} Grit` : 'free', 606, y + 2); g.textAlign = 'left' }
+      g.fillText(o.label, 286.5, y + 1.5)
+      if (o.cost !== null) { g.textAlign = 'right'; g.fillText(o.cost ? `${o.cost} Grit` : 'free', 447, y + 1.5); g.textAlign = 'left' }
     })
-    if (this.f.phase === 2) this.game.write(g, this.game.auto ? 'Auto-ride rides each ask in its band.' : 'You ride each ask: \u2191 \u2193 set your power.', 40, 318, 300, 13, '#6a6f7a')
-    else this.game.write(g, 'Off the bike: each move was ridden earlier, so it plays at once.', 40, 318, 300, 13, '#6a6f7a')
+    // the footer only where the move's words leave room for it
+    if (used <= 2) {
+      if (this.f.phase === 2) this.game.write(g, this.game.auto ? 'Auto-ride rides each ask in its band.' : 'You ride each ask: \u2191 \u2193 set your power.', 30, 240, 225, 9.75, '#6a6f7a')
+      else this.game.write(g, 'Ridden earlier, so it plays at once.', 30, 240, 225, 9.75, '#6a6f7a')
+    }
   }
 
   private status(g: CanvasRenderingContext2D, p: BoutPet, side: 'a' | 'b', x: number, y: number, grit: number, endless: boolean): void {
-    this.game.frame(g, x, y, 240, 56)
+    this.game.frame(g, x, y, 180, 42)
     const t = this.game.clock
-    const face = p.id === 'loin' || p.id.startsWith('man-') ? portrait(p.id === 'loin' ? 'loin' : manArt(p.name), 0, t, true) : PROPS.has(p.name.toLowerCase()) ? propPortrait(p.name.toLowerCase()) : animalPortrait(p.id.startsWith('beast-') ? p.name.toLowerCase() : p.id, 0, t)
-    g.drawImage(face, x + 4, y + 4, 48, 48)
-    g.font = '700 18px "Saira Condensed", system-ui, sans-serif'
+    // the face drawn at the size it's shown: 36 grid pixels, 72 of the screen's
+    const face = p.id === 'loin' || p.id.startsWith('man-')
+      ? withGrid(FACE_GRID, () => portrait(p.id === 'loin' ? 'loin' : manArt(p.name), 0, t, true))
+      : PROPS.has(p.name.toLowerCase()) ? propPortrait(p.name.toLowerCase(), 36 * UI)
+      : withGrid(FACE_GRID, () => animalPortrait(p.id.startsWith('beast-') ? p.name.toLowerCase() : p.id, 0, t))
+    this.game.portraitOn(g, face, x + 3, y + 3)
+    g.font = '700 13.5px "Saira Condensed", system-ui, sans-serif'
     g.fillStyle = NIGHT
     g.textBaseline = 'top'
-    g.fillText(p.id === 'loin' || p.id.startsWith('man-') ? p.name : `${p.name}  Lv ${p.level}`, x + 60, y + 4)
-    const bw = 170
+    g.fillText(p.id === 'loin' || p.id.startsWith('man-') ? p.name : `${p.name}  Lv ${p.level}`, x + 45, y + 3)
+    const bw = 128
     g.fillStyle = '#d8d0c0'
-    g.fillRect(x + 60, y + 28, bw, 8)
+    g.fillRect(x + 45, y + 21, bw, 6)
     if (endless) {
       const share = Math.min(1, this.f.dealt / CLOSE_AT)
       g.fillStyle = '#c9a86a'
-      g.fillRect(x + 60, y + 28, bw * share, 8)
-      g.font = '12px "Atkinson Hyperlegible", system-ui, sans-serif'
+      g.fillRect(x + 45, y + 21, Math.round(bw * share), 6)
+      g.font = '9px "Atkinson Hyperlegible", system-ui, sans-serif'
       g.fillStyle = '#3a3f4a'
-      g.fillText('How close you are', x + 60, y + 40)
+      g.fillText('How close you are', x + 45, y + 30)
       return
     }
     const legs = this.shownLegs.get(`${side}:${p.id}`) ?? p.legs
     const share = legs / p.stats.legs
     g.fillStyle = share > 0.5 ? '#5b8a3c' : share > 0.2 ? '#e8c95a' : '#be222a'
-    g.fillRect(x + 60, y + 28, bw * share, 8)
-    g.font = '12px "Atkinson Hyperlegible", system-ui, sans-serif'
+    g.fillRect(x + 45, y + 21, Math.round(bw * share), 6)
+    g.font = '9px "Atkinson Hyperlegible", system-ui, sans-serif'
     g.fillStyle = '#3a3f4a'
-    g.fillText(`Legs ${Math.round(legs)}/${Math.round(p.stats.legs)}  \u00b7  Grit ${grit}`, x + 60, y + 40)
+    g.fillText(`Legs ${Math.round(legs)}/${Math.round(p.stats.legs)}  \u00b7  Grit ${grit}`, x + 45, y + 30)
   }
 
   private drawRiding(g: CanvasRenderingContext2D): void {
     const r = this.riding!
-    this.game.frame(g, 24, 252, 592, 92)
-    g.font = '700 22px "Saira Condensed", system-ui, sans-serif'
+    this.game.frame(g, 18, 189, 444, 69)
+    g.font = '700 16.5px "Saira Condensed", system-ui, sans-serif'
     g.fillStyle = NIGHT
     g.textBaseline = 'top'
-    g.fillText(r.move.name, 40, 258)
-    this.game.write(g, r.move.ask, 200, 262, 400, 16, '#3a3f4a')
+    g.fillText(r.move.name, 30, 193.5)
+    this.game.write(g, r.move.ask, 150, 196.5, 300, 12, '#3a3f4a')
     const left = r.move.seconds - r.done
-    g.font = '700 22px "Saira Condensed", system-ui, sans-serif'
+    g.font = '700 16.5px "Saira Condensed", system-ui, sans-serif'
     g.textAlign = 'right'
-    g.fillText(`${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`, 600, 258)
+    g.fillText(`${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`, 450, 193.5)
     g.textAlign = 'left'
-    const gx = 40, gy = 296, gw = 380
-    const at = (v: number) => gx + (Math.min(2, v) / 2) * gw
+    const gx = 30, gy = 222, gw = 285
+    const at = (v: number) => Math.round(gx + (Math.min(2, v) / 2) * gw)
     g.fillStyle = '#d8d0c0'
-    g.fillRect(gx, gy, gw, 16)
+    g.fillRect(gx, gy, gw, 12)
     g.fillStyle = '#5b8a3c'
-    g.fillRect(at(r.move.lo), gy, (r.move.hi === null ? gx + gw : at(r.move.hi)) - at(r.move.lo), 16)
+    g.fillRect(at(r.move.lo), gy, (r.move.hi === null ? gx + gw : at(r.move.hi)) - at(r.move.lo), 12)
     const now = r.samples.at(-1) ?? (this.game.auto ? r.move.lo : this.game.power)
     g.fillStyle = NIGHT
-    g.fillRect(at(now) - 2, gy - 3, 4, 22)
-    this.game.write(g, `${Math.round(now * 100)} % FTP${this.game.auto ? ' \u00b7 auto-ride' : ''}`, gx + gw + 14, gy - 1, 180, 15, '#3a3f4a')
+    g.fillRect(at(now) - 1, gy - 2, 3, 16)
+    this.game.write(g, `${Math.round(now * 100)} % FTP${this.game.auto ? ' \u00b7 auto-ride' : ''}`, gx + gw + 10.5, gy - 0.75, 135, 11.25, '#3a3f4a')
     g.fillStyle = '#e8c95a'
-    g.fillRect(24, 340, 592 * (r.done / r.move.seconds), 4)
+    g.fillRect(18, 255, Math.round(444 * (r.done / r.move.seconds)), 3)
+    if (r.countdown > 0) this.game.drawCountdown(g, r.countdown)
   }
 }

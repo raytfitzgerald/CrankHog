@@ -110,7 +110,11 @@ export interface GameMap {
 export type Step =
   | { readonly say: string; readonly text: string; readonly mood?: number }
   | { readonly narrate: string }
-  | { readonly choice: readonly string[]; readonly then: readonly (readonly Step[])[] }
+  /**
+   * A choice. `cancel` is the option X, Esc or Backspace picks (null: none, the options are all real answers; left out:
+   * the last option when it says no). `start` is where the cursor starts (the content warning starts on "Not yet").
+   */
+  | { readonly choice: readonly string[]; readonly then: readonly (readonly Step[])[]; readonly cancel?: number | null; readonly start?: number }
   | { readonly set: string }
   | { readonly unset: string }
   | { readonly if: readonly string[]; readonly then: readonly Step[]; readonly else?: readonly Step[] }
@@ -124,11 +128,20 @@ export type Step =
   | { readonly run: string }
   /** A story fight (fights.ts): phase 1 the pets, phase 2 Loin. It leaves its flags (story.ts fightFlags). */
   | { readonly fight: string; readonly phase?: 1 | 2 }
+  /** Loin steps back to the tile he came from, turned round (an edge of the map that isn't a way out). */
+  | { readonly back: true }
   /** Holds the camera on someone's face, in a mood, until the next closeup (null lets go). */
   | { readonly closeup: string | null; readonly mood?: number }
   /** The end of an act: its card, which stays up (the act's last scene). */
   | { readonly end: number }
   /** Someone on the map walks off mid-scene (fades out where they stand), by npc id. */
   | { readonly leave: string }
+  /** Loin steps back to the tile he came from, turned round (an edge of the map that isn't a way out). */
+  | { readonly back: true }
+  /**
+   * Holds the camera on someone on the map (by npc id) until the scene ends or the next camera step (null: back on Loin).
+   * Several ids joined by `+` frame the middle of them (both sides of the yard on the night).
+   */
+  | { readonly camera: string | null }
 
 export type Script = readonly Step[]

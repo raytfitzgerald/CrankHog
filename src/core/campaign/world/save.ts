@@ -16,6 +16,19 @@ export interface SaveGame {
    * Rides and fights are always the last step of their scripts, so the scene after one is all that's left.
    */
   readonly resume?: string
+  /**
+   * Who was on the map when a ride or fight saved mid-scene, so the scene after it plays with the people it's about
+   * (the flags the ride set would hide them before their scene is over). Only with `resume`.
+   */
+  readonly cast?: readonly CastSpot[]
+}
+
+/** Someone on the map, where they stood. */
+export interface CastSpot {
+  readonly id: string
+  readonly x: number
+  readonly y: number
+  readonly dir: Dir
 }
 
 /** Reads a save from storage, or null when it isn't one. */
@@ -28,5 +41,7 @@ export function readSave(raw: unknown): SaveGame | null {
   if (typeof s.map !== 'string' || !DIRS.includes(s.dir as Dir)) return null
   if (!Array.isArray(s.flags) || !s.flags.every((f) => typeof f === 'string')) return null
   const out: SaveGame = { v: 1, chapter: s.chapter as number, map: s.map, x: s.x as number, y: s.y as number, dir: s.dir as Dir, flags: s.flags as string[], at: s.at as number }
-  return typeof s.resume === 'string' ? { ...out, resume: s.resume } : out
+  if (typeof s.resume !== 'string') return out
+  const cast = Array.isArray(s.cast) ? s.cast.filter((c): c is CastSpot => !!c && typeof c === 'object' && typeof c.id === 'string' && int(c.x) && int(c.y) && DIRS.includes(c.dir)) : null
+  return cast ? { ...out, resume: s.resume, cast } : { ...out, resume: s.resume }
 }

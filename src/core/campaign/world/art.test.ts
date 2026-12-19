@@ -1,0 +1,55 @@
+// The art Ray okayed on 18 December, held in the world: the night's closeups move from Loin's face to his face after
+// the glove and then at the brand; the riders' black bikes stand in the yard only while they're there; Coyle's
+// tricycle stands beside him on Fair day and by his loft (whole in Chapter 2, in bits after the Fair), each on open
+// ground where nobody stands.
+import { describe, expect, it } from 'vitest'
+import { holds, MAPS, SCRIPTS, tileAt, type Step } from './index'
+
+function closeups(steps: readonly Step[]): (string | null)[] {
+  const out: (string | null)[] = []
+  for (const s of steps) {
+    if ('closeup' in s) out.push(s.closeup)
+    if ('choice' in s) s.then.forEach((t) => out.push(...closeups(t)))
+    if ('if' in s) { out.push(...closeups(s.then)); if (s.else) out.push(...closeups(s.else)) }
+  }
+  return out
+}
+
+describe('the night, on Loin\u2019s face', () => {
+  it('goes from scared, to hurt by the glove, to the brand, and lets go', () => {
+    const all = Object.values(SCRIPTS).flatMap((s) => closeups(s))
+    expect(all).toEqual(['loin', 'loin.hurt', 'loin.branded', null])
+  })
+})
+
+describe('bikes and the tricycle on the maps', () => {
+  const at = (map: string, who: string, flags: string[]) =>
+    (MAPS[map]?.decor ?? []).filter((d) => d.who === who && holds(new Set(flags), d.when))
+
+  it('puts the riders\u2019 bikes in the yard only while the riders are', () => {
+    expect(at('lowfield.yard', 'bike.rider', ['c4', 'c4.lights'])).toHaveLength(5)
+    expect(at('lowfield.yard', 'bike.rider', ['c4'])).toHaveLength(0)
+    // the morning after, one is left: the rider Barnaby killed never rode it away
+    expect(at('lowfield.yard', 'bike.rider', ['c4', 'c4.lights', 'c4.dawn'])).toHaveLength(1)
+  })
+
+  it('stands the tricycle by Coyle, whole until the Fair and in bits after', () => {
+    expect(at('lowfield.green', 'trike', ['c3', 'c3.letter'])).toHaveLength(1)
+    expect(at('lowfield.green', 'trike', ['c3', 'c3.letter', 'c3-fair.done'])).toHaveLength(0)
+    expect(at('lowfield.lane', 'trike', ['c2'])).toHaveLength(1)
+    expect(at('lowfield.lane', 'trike', ['c2', 'c3'])).toHaveLength(0)
+    expect(at('lowfield.lane', 'trike.bits', ['c2', 'c3', 'c3-fair.done'])).toHaveLength(1)
+    expect(at('lowfield.lane', 'trike.bits', ['c2', 'c3', 'c3-fair.done', 'c4', 'c4.lights'])).toHaveLength(0)
+  })
+
+  it('never stands a bike on a wall, a door or a person', () => {
+    for (const [id, map] of Object.entries(MAPS)) {
+      for (const d of map.decor ?? []) {
+        if (!['trike', 'trike.bits', 'bike.rider'].includes(d.who)) continue
+        expect(tileAt(map, d.x, d.y)?.walk, `${id} ${d.who} ${d.x},${d.y}`).toBe(true)
+        expect(map.warps.some((w) => w.x === d.x && w.y === d.y), `${id} warp`).toBe(false)
+        expect((map.npcs ?? []).some((n) => n.x === d.x && n.y === d.y), `${id} ${d.who} on someone`).toBe(false)
+      }
+    }
+  })
+})

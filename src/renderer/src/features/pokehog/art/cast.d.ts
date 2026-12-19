@@ -22,11 +22,15 @@ export const AMOODS: Readonly<Record<string, readonly string[]>>
 export function sprite(def: CastDef, dir: SpriteDir, frame: number): HTMLCanvasElement
 /** An animal's sprite, by its id in ANIMALS (and pip, mouse, gristle, bracken, hens, nettle, soot). */
 export function animal(id: string, dir: SpriteDir, frame: number): HTMLCanvasElement
-/** A portrait, 80 x 80, in a mood (0, 1, 2), at time t seconds (for talking and blinking). */
+/** A portrait, 40 units across (60 pixels on the game's grid), in a mood (0, 1, 2), at time t seconds (for talking and blinking). */
 /** `quiet` keeps the mouth shut (the line has finished) while the eyes still blink now and then. t 0 never blinks. */
 export function portrait(id: string, mood: number, t: number, quiet?: boolean): HTMLCanvasElement
 export function animalPortrait(id: string, mood: number, t: number): HTMLCanvasElement
-/** Loin's bike with the crate, side on, 36 x 24: red paint that came out brown. Another frame colour, or no crate, for other riders. */
+/** Loin's bike with the crate, side on, 36 x 24 units: red paint that came out brown. Another frame colour, or no crate, for other riders. */
 export function bike(o?: { frame?: string; dark?: string; light?: string; crate?: boolean }): HTMLCanvasElement
+/** Old Coyle's tricycle, side on, 36 x 24 units, ridden like the bike (same cranks and saddle); `bits` leaves its front wheel off. */
+export function trike(o?: { bits?: boolean }): HTMLCanvasElement
 export function grass(w: number, h: number, seed?: number): HTMLCanvasElement
 export function shade(hex: string): string
+/** Draws with `s` pixels to the unit instead of the game's 1.5 (art/grid.ts): portraits and fighters drawn bigger. */
+export function withGrid<T>(s: number, draw: () => T): T

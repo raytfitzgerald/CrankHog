@@ -58,15 +58,41 @@ function readStored(): SaveGame | null {
 }
 
 /**
- * pokeHog, Hogfather's Debt: the campaign's top-down story, drawn at 320x180 and shown at twice that. Work in progress
+ * pokeHog, Hogfather's Debt: the campaign's top-down story, drawn on a 480 x 270 grid and shown at twice that (960 x 540
+ * where the page has room, scaled to fit where it hasn't). Work in progress
  * on the pet-battles branch, with a dev panel for playtesting without riding. Never in the iPhone build (18+ story).
  */
+/**
+ * The widest of 960, 720 and 480 that fits (whole and half steps of the grid), kept sharp. Where the best of those
+ * would leave more than a sixth of the room empty (a laptop window with the sidebar: 704 wide, 480 the best step), the
+ * game fills the room instead, scaled smoothly rather than in uneven pixels. On a phone, the room itself.
+ */
+function shownWidth(room: number): { w: number; smooth: boolean } {
+  const step = [W * UI, (W * UI * 3) / 4, W].find((w) => room >= w)
+  if (step && step >= room * (5 / 6)) return { w: step, smooth: false }
+  if (step) return { w: Math.floor(room), smooth: true }
+  return { w: Math.max(1, Math.floor(room)), smooth: false }
+}
+
 export function PokehogPage() {
   const canvas = useRef<HTMLCanvasElement>(null)
   const game = useRef<Game | null>(null)
   const [view, setView] = useState<View>(() => viewOf(null))
   const [saved, setSaved] = useState<SaveGame | null>(readStored)
   const autosaveRef = useRef<(() => void) | null>(null)
+  const room = useRef<HTMLDivElement>(null)
+  const [shown, setShown] = useState<{ w: number; smooth: boolean }>({ w: W * UI, smooth: false })
+  const shownW = shown.w
+
+  useEffect(() => {
+    const el = room.current
+    if (!el) return
+    const fit = () => { const next = shownWidth(el.clientWidth); setShown((was) => (was.w === next.w && was.smooth === next.smooth ? was : next)) }
+    fit()
+    const watch = new ResizeObserver(fit)
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [])
 
   useEffect(() => {
     const view = canvas.current
@@ -81,9 +107,8 @@ export function PokehogPage() {
     const gm = new Game()
     game.current = gm
     gm.onChange = () => setView(viewOf(gm))
-    const stored = readStored()
-    if (stored) gm.load(stored)
-    else gm.newGame()
+    // the title first: Continue, or New game (which asks before it wipes a save)
+    gm.showTitle(readStored())
 
     const held: Dir[] = []
     let fresh = false
@@ -127,7 +152,8 @@ export function PokehogPage() {
     autosaveRef.current = autosave
     let wasBusy = gm.busy
     let lastMap = gm.map.id
-    const onHide = () => { if (!gm.busy) autosave() }
+    // on the road out past its stop, closing the page stops there: the scene after it plays on loading
+    const onHide = () => { if (gm.stopOpenRide() || !gm.busy) autosave() }
     window.addEventListener('pagehide', onHide)
 
     let last = performance.now()
@@ -175,21 +201,26 @@ export function PokehogPage() {
   const controls = (c: Parameters<Game['setRideControls']>[0]) => game.current?.setRideControls(c)
 
   return (
-    <div className="mx-auto max-w-5xl px-6 pb-16">
+    <div className="mx-auto max-w-[1008px] px-6 pb-16">
       <PageHeader title="pokeHog" subtitle="Hogfather's Debt. Act I, Chapters 1 to 4. Work in progress: arrows or WASD to walk, Z, Space or Enter to talk, X or Esc to say no." />
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
-        <canvas
-          ref={canvas}
-          width={W * UI}
-          height={H * UI}
-          tabIndex={0}
-          className="w-full max-w-[640px] rounded-lg border border-line bg-black outline-none [image-rendering:pixelated]"
-        />
-        <Card className="flex w-full flex-col gap-4 p-4 lg:w-72">
+      <div className="flex flex-col gap-4">
+        {/* the game's grid at two screen pixels a pixel where there's room, else one and a half or one, so every pixel
+            stays the same size; the edge is a ring drawn outside the 960 x 540, so it never squeezes the picture */}
+        <div ref={room} className="w-full max-w-[960px]">
+          <canvas
+            ref={canvas}
+            width={W * UI}
+            height={H * UI}
+            tabIndex={0}
+            style={{ width: shownW, height: Math.round((shownW * H) / W) }}
+            className={`block rounded-lg bg-black outline-none ring-1 ring-line ${shown.smooth ? '' : '[image-rendering:pixelated]'}`}
+          />
+        </div>
+        <Card className="grid w-full max-w-[960px] gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3">
           <div>
             <div className="eyebrow mb-2">Game</div>
             <div className="flex flex-wrap gap-2">
-              <Button size="sm" onClick={() => { game.current?.newGame(); autosaveRef.current?.() }}>New game</Button>
+              <Button size="sm" onClick={() => game.current?.askNewGame()}>New game</Button>
               <Button size="sm" onClick={save} disabled={view.busy}>Save</Button>
               <Button size="sm" onClick={load} disabled={!saved}>Load</Button>
             </div>
