@@ -21,6 +21,19 @@ export function crowds(who: At, x: number, y: number): boolean {
 const ROUND: readonly Dir[] = ['up', 'down', 'left', 'right']
 
 /**
+ * Whether Loin at `me`, facing `dir`, is facing Gristle at `g`, so a Z is for him: straight ahead a tile or two (he
+ * walks a length off, so two is "next to" him; the tile between must be clear, which the caller checks), right beside
+ * him, or a corner off on the side Loin faces. Never behind him, a corner behind, or further.
+ */
+export function gristleFaced(me: At, dir: Dir, g: At): boolean {
+  const [fx, fy] = ahead(me.x, me.y, dir)
+  const sx = fx - me.x, sy = fy - me.y
+  const dx = g.x - me.x, dy = g.y - me.y
+  const along = dx * sx + dy * sy, across = Math.abs(dx * sy - dy * sx)
+  return (across === 0 && along >= 1 && along <= 2) || (across === 1 && along >= 0 && along <= 1)
+}
+
+/**
  * Gristle come to rest next to someone (over, under or beside them): the tiles he walks to a place clear of everyone,
  * in one go, with no pause between the steps. Of the places he can reach in `steps` steps or fewer (`pass` says which
  * tiles he can walk over, `rest` which he can stand on), those `minGap` to `maxGap` off Loin; the nearest to Loin first

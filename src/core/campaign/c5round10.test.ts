@@ -124,7 +124,9 @@ describe('the counting house heaps', () => {
   it('are never on a tile Loin reads a shelf from, and nobody stands on the shelves\' own', () => {
     const reading = new Set((room.things ?? []).filter((t) => t.y === 1).map((t) => `${t.x},2`))
     for (const h of heaps) expect(reading.has(`${h.x},${h.y}`), `${h.x},${h.y}`).toBe(false)
-    const shelfHeaps = heaps.filter((h) => h.block)
+    // (round 11: the hour's tossed heaps block too, so every heap does; the shelves' are those a shelf's flag brings)
+    for (const h of heaps) expect(h.block).toBe(true)
+    const shelfHeaps = heaps.filter((h) => h.when?.some((f) => f.startsWith('c5.shelf.')))
     expect(shelfHeaps).toHaveLength(4)
     for (const h of shelfHeaps) expect(h.y).toBe(3)
     // (never on Fell's stool, the desk, or one another)
