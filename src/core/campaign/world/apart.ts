@@ -170,3 +170,14 @@ export class Nudges<K> {
     this.seen.clear()
   }
 }
+
+/**
+ * Which of Loin's shoulders Pip rides in Act II (1 his left on screen's right, -1 the other): the one she wants (away
+ * from Gristle), else the other, else neither (0: up behind his head, or on his back), so she's never over his face nor
+ * in the gap between him and whoever he's talking to.
+ */
+export function perchOn(want: 1 | -1, ok: (way: 1 | -1) => boolean): 1 | -1 | 0 {
+  if (ok(want)) return want
+  const other: 1 | -1 = want === 1 ? -1 : 1
+  return ok(other) ? other : 0
+}

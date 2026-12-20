@@ -166,8 +166,9 @@ export type Step =
    * `path`, or the shortest way to the first of `to` they can reach without going through Loin, anyone standing or
    * anything in the way (a room's door, the free side of someone), then on along `path` from there (into the hedge).
    * `together`: the scene goes on while they walk (the family out of the door at once); `off`: they leave as they get
-   * there; `toward`: they turn to face someone there; `facing`: they end facing that way. `loin` walks Loin himself (up
-   * to Fell's desk), with whoever walks with him following.
+   * there; `toward`: they turn to face someone there; `facing`: they end facing that way; `apart`: only to a place
+   * with nobody a tile off it, corners too (the door guard sitting down clear of Loin and Gristle), else the first
+   * free. `loin` walks Loin himself (up to Fell's desk), with whoever walks with him following.
    */
   | {
     readonly walk: string
@@ -177,6 +178,7 @@ export type Step =
     readonly off?: boolean
     readonly toward?: string
     readonly facing?: Dir
+    readonly apart?: boolean
   }
   /** Someone on the map looks different from here to the scene's end, by npc id and cast id (the collector's hat off). */
   | { readonly look: string; readonly as: string }

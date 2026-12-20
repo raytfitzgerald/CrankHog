@@ -88,7 +88,7 @@ export const TOWN: GameMap = {
     { x: 32, y: 6, talk: [{ script: 'c5.inn.sign' }] },
     { x: 15, y: 6, talk: [{ script: 'c5.counting.sign' }] },
     { x: 6, y: 5, talk: [{ when: ['c5.done'], script: 'c5.post.door.morning' }, { script: 'c5.post.door' }] },
-    { x: 23, y: 5, talk: [{ script: 'c5.bakery.door' }] },
+    { x: 23, y: 5, talk: [{ when: ['c5.done'], script: 'c5.bakery.door.morning' }, { when: ['c5.stew'], script: 'c5.bakery.door.stew' }, { when: ['c5.bread'], script: 'c5.bakery.door.bread' }, { script: 'c5.bakery.door' }] },
     { x: 9, y: 17, talk: [{ script: 'c5.trough' }] },
     // each house's windows their own line (the Wardens' post, the counting house, the bakery, the Toll Gate)
     ...([[3, 'c5.window'], [11, 'c5.window.counting'], [14, 'c5.window.counting'], [16, 'c5.window.counting'], [21, 'c5.window.bakery'], [27, 'c5.window.inn'], [31, 'c5.window.inn']] as const)
@@ -375,6 +375,14 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
     ] },
     { say: 'gristle', text: '...', mood: 2 },
   ],
+  // talked to again on the same visit
+  'c5.gristle.bridge.twice': [
+    { if: ['c5-brannock.p1.won'], then: [
+      { narrate: 'Gristle hasn’t moved, except to breathe, and that’s slower than it was. His eyes haven’t moved either.' },
+    ], else: [
+      { narrate: 'Gristle hasn’t moved. His eyes haven’t moved either. The chain hasn’t gone slack once.' },
+    ] },
+  ],
   'c5.brannock': [
     { say: 'brannock', text: 'Toll. Penny a wheel, and you’ve got two.', mood: 0 },
     { say: 'brannock', text: 'Christ, look at the state of you. Where’d you sleep, a ditch?', mood: 2 },
@@ -524,6 +532,7 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
     { narrate: 'Gristle is still standing in the ditch when Loin turns for the road. He doesn’t follow.' },
   ],
   'c5.gristle.stays': [{ narrate: 'Gristle looks at the water where the chain went in. He doesn’t look up.' }, { say: 'gristle', text: '...', mood: 1 }],
+  'c5.gristle.stays.twice': [{ narrate: 'Gristle is still watching the water. The water isn’t doing anything.' }],
   'c5.ditch.bike': [{ narrate: 'Brannock’s bike, in the ditch, its front wheel folded in half. Family black. Gold on the head tube, where the paint isn’t scraped off.' }],
   'c5.ditch.stones': [{ narrate: 'Stones. Some of them are darker than the others.' }],
   'c5.gristle.follows': [
@@ -556,6 +565,9 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
   'c5.post.sign.morning': [{ narrate: 'THE WARDENS’ POST, BRAMBLECROSS. FOR DINNER has been rubbed out since last night. The older chalk is still there: CLOSED.' }],
   'c5.post.door.morning': [{ narrate: 'Still locked. The note’s gone off the bell, and somebody has tied the clapper up with string instead.' }],
   'c5.bakery.door': [{ narrate: 'Warm through the wood. Loin’s stomach turns over at the smell, hard enough to hurt.' }],
+  'c5.bakery.door.bread': [{ narrate: 'Warm through the wood. Loin’s stomach still turns over at the smell. Half a loaf hasn’t touched eight days.' }],
+  'c5.bakery.door.stew': [{ narrate: 'Shut for the night, the ovens banked, still warm through the wood. Three bowls of turnip in him, and Loin’s stomach still turns over at the smell.' }],
+  'c5.bakery.door.morning': [{ narrate: 'Warm through the wood, and the smell of the next batch. For the first time in nine days, Loin’s stomach doesn’t say anything about it.' }],
   'c5.trough': [{ narrate: 'A horse trough. Loin puts his whole head in it, and keeps it there until he has to come up.' }],
   'c5.window': [{ narrate: 'Faces, and then no faces, as the shutters go to. Bramblecross has seen what came over the bridge.' }],
   'c5.window.counting.dusk': [{ narrate: 'One lamp lit. Ledgers all over the floor, and in the middle of them a small man at his desk, writing, as if they were on the shelves.' }],
@@ -630,8 +642,9 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
   ],
   'c5-counting-house.after': [
     { if: ['c5-counting-house.won'], then: [
-      // (off the step, two along, and down in the gutter there, sat, before the line says so: clear of Loin and Pip)
-      { walk: 'doorguard', path: ['left', 'left'] },
+      // (off the step to a bit of wall with nobody a tile off it, sat, before the line says so: two along to the left
+      // when that's clear, else along the wall the other way; round Loin and Gristle, never through them)
+      { walk: 'doorguard', to: [[11, 6], [14, 6], [16, 6], [10, 6], [17, 6], [12, 6]], apart: true },
       { face: 'doorguard', dir: 'down' },
       { look: 'doorguard', as: 'doorguard.sat' },
       { narrate: 'The door guard sits down against the wall, holding his ribs, and decides the books can look after themselves.' },
