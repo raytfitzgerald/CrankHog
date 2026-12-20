@@ -341,28 +341,40 @@ function animal(id,dir,fr){const [c,g]=cv(24,30);const K=kit(g);const {r,e,d,t,p
  if(id==='gristle'||id==='bracken'||id==='yarddog'){const dog=id!=='gristle',yd=id==='yarddog',WH=yd?'#a8865a':'#efe9dc';
   const body=yd?'#7a5a34':dog?'#2a2a32':'#5a4436',belly=yd?'#a8865a':dog?WH:'#4a3628',sh2=yd?'#5a3e22':dog?'#1a1a22':'#3e2e24';
   if(dir===1){ // side
-   r(7+st,24,2,4,sh2);r(16-st,24,2,4,sh2);r(9-st,24,2,4,body);r(14+st,24,2,4,body);
+   /* Gristle and the yard dogs trot: each diagonal pair of legs lifts in turn as it swings, so they never glide */
+   const tr=!dog||yd,la=tr&&st>0?1:0,lb=tr&&st<0?1:0;
+   r(7+st,24,2,4-la,sh2);r(16-st,24,2,4-lb,sh2);r(9-st,24,2,4-lb,body);r(14+st,24,2,4-la,body);
    K.s(13,21+bob*.5,7,4,body,sh2,null,.3);if(dog)e(13,23.5,4,1.4,belly);
-   if(yd){for(let x=10;x<19;x+=3)r(x,18.5+bob*.5,1,3.5,'#4a3218');r(7.5,16.5+bob*.5,1.4,4.5,'#2a1e16');p(8,20.6+bob*.5,'#e8c95a')}
+   if(yd){for(let x=11;x<19;x+=3)r(x,18.5+bob*.5,1,3.5,'#4a3218')}
    if(!dog){for(let x=8;x<19;x+=2)r(x,16+bob*.5+(x%4?0:-1),1,2,'#2a1e16')}
    else{e(10,19,3,2,WH)}
-   e(6,18+bob*.5,4,3.5,body);e(3,20+bob*.5,2.5,2,dog?WH:'#7a6454');p(1,20+bob*.5,NIGHT);
-   if(!blink)p(5,17+bob*.5,dog?NIGHT:'#ff5a3a');t([[6,15],[8,12],[9,16]],body);
-   if(!dog)r(2,22+bob*.5,1,2,'#f4efe4');if(dog){r(19,18,3,2,body);r(21,17,2,2,WH)}else{r(20,19,2,1,'#2a1e16')}
+   if(yd){ /* a yard dog: a broad blocky head, a short heavy muzzle and jaw, a folded ear, and the collar with its brass ring over the neck */
+    e(6.5,18+bob*.5,3.6,3.4,body);r(1.5,18.5+bob*.5,4.5,3,WH);r(2,21+bob*.5,4.5,1.6,sh2);p(1.5,19+bob*.5,NIGHT);
+    if(!blink)p(5.5,17+bob*.5,NIGHT);t([[6.5,15.5+bob*.5],[9,14.5+bob*.5],[9.5,17+bob*.5]],sh2);
+    r(9,16+bob*.5,1.6,5.5,'#2a1e16');e(9.8,21.8+bob*.5,.9,.9,'#e8c95a')}
+   else{e(6,18+bob*.5,4,3.5,body);e(3,20+bob*.5,2.5,2,dog?WH:'#7a6454');p(1,20+bob*.5,NIGHT);
+   if(!blink)p(5,17+bob*.5,dog?NIGHT:'#ff5a3a');t([[6,15],[8,12],[9,16]],body)}
+   if(!dog)r(2,22+bob*.5,1,2,'#f4efe4');if(yd){r(19,18.5,2.5,1.6,body);r(20.5,19.5,1.5,2.5,body)}else if(dog){r(19,18,3,2,body);r(21,17,2,2,WH)}else{r(20,19,2,1,'#2a1e16')}
    if(!dog){r(6,21,1,1,'#b8b8c0');r(4,22,3,1,'#8a8a92')}}
   else{const up=dir===2;
    r(8,24-(st>0?1:0),2,4,body);r(14,24-(st<0?1:0),2,4,body);
    K.s(12,20+bob*.5,6,6,body,sh2,null,.3);if(!up&&dog)e(12,22,2,3,belly);
    if(!dog){for(let y=14;y<24;y+=2)r(11,y+bob*.5,2,1,'#2a1e16')}
    /* from behind: the back of the head and the ears, Bracken's white collar and blaze, so she reads as a dog and not a ball */
-   if(up){e(12,14+bob*.5,4.5,4,body);t([[7.5,13],[8,8.5],[10.5,11.5]],body);t([[13.5,11.5],[16,8.5],[16.5,13]],body);
+   if(up){e(12,14+bob*.5,4.5,4,body);if(dog){t([[7.5,13],[8,8.5],[10.5,11.5]],body);t([[13.5,11.5],[16,8.5],[16.5,13]],body)}
+    else{t([[8,12.5+bob*.5],[4,11+bob*.5],[7.5,10+bob*.5]],body);t([[16,12.5+bob*.5],[20,11+bob*.5],[16.5,10+bob*.5]],body)}
     if(dog){r(8,17+bob*.5,8,1.6,WH);r(11.5,11+bob*.5,1,4,WH);r(11,26,2,3,body);r(11,28,2,1,WH)}else{r(12,26,1,2,'#2a1e16');r(9,18+bob*.5,6,1,'#8a8a92');
     /* Gristle's bristle mane from behind, as his side view has it: a crest over the head and down the spine */
     t([[10.5,10.5+bob*.5],[12,6.5+bob*.5],[13.5,10.5+bob*.5]],'#2a1e16');for(let y=11;y<24;y+=2){r(11,y+bob*.5,2,1.4,'#2a1e16');p(10,y-.6+bob*.5,'#2a1e16');p(13,y-.6+bob*.5,'#2a1e16')}}}
-   else{e(12,14+bob*.5,5,4.5,body);if(dog)r(11.5,12,1,5,WH);e(12,17+bob*.5,2.6,1.8,dog?'#2a2a32':'#7a6454');
-    t([[7,13],[7,8],[10,11]],body);t([[14,11],[17,8],[17,13]],body);
+   else{e(12,14+bob*.5,5,4.5,body);if(dog)r(11.5,12,1,5,WH);
+    /* Gristle face on reads as a boar, never a cat: ears that flop out sideways, his bristle crest over the head, a wide
+       snout disc with its nostrils, and tusks that curl up past it */
+    if(!dog){t([[7.5,12.5+bob*.5],[3.5,11+bob*.5],[7,10+bob*.5]],body);t([[16.5,12.5+bob*.5],[20.5,11+bob*.5],[17,10+bob*.5]],body);
+     t([[10,11+bob*.5],[12,6.5+bob*.5],[14,11+bob*.5]],'#2a1e16');r(11,9.5+bob*.5,2,2,'#2a1e16');
+     e(12,17.5+bob*.5,3.2,2,'#7a6454');p(11,17.5+bob*.5,'#2a1e16');p(13,17.5+bob*.5,'#2a1e16')}
+    else{e(12,17+bob*.5,2.6,1.8,'#2a2a32');t([[7,13],[7,8],[10,11]],body);t([[14,11],[17,8],[17,13]],body)}
     if(!blink){p(10,13+bob*.5,dog?'#3a2a1a':'#ff5a3a');p(14,13+bob*.5,dog?'#3a2a1a':'#ff5a3a');if(dog){p(10,12,'#fff');p(14,12,'#fff')}}
-    if(!dog){r(9,18+bob*.5,1,2,'#f4efe4');r(15,18+bob*.5,1,2,'#f4efe4');r(10,20,4,1,'#8a8a92')}else{r(11,19,2,1,'#e88a8a')}
+    if(!dog){r(8,16.5+bob*.5,1,3,'#f4efe4');p(8,15.5+bob*.5,'#f4efe4');r(15,16.5+bob*.5,1,3,'#f4efe4');p(15,15.5+bob*.5,'#f4efe4');r(10,20,4,1,'#8a8a92')}else{r(11,19,2,1,'#e88a8a')}
     if(yd){r(8,19+bob*.5,8,1.2,'#2a1e16');p(12,20+bob*.5,'#e8c95a');r(8,22,1,3,'#4a3218');r(15,22,1,3,'#4a3218')}}}
   outline(c);return c}
  return c}

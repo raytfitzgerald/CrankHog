@@ -18,6 +18,8 @@ export interface Beast {
   readonly name: string
   readonly type: BattleType
   readonly level: number
+  /** A type whose strikes glance off it (battles' GLANCE): Gristle's hide against spinners. */
+  readonly glances?: BattleType
 }
 
 export interface Man {
@@ -28,6 +30,8 @@ export interface Man {
   readonly grade: number
   /** Training load of the ride as written, roughly. */
   readonly tss?: number
+  /** How he's named mid-sentence when the name is no name ("the door guard"); else his name. */
+  readonly called?: string
 }
 
 export interface Fight {
@@ -58,11 +62,12 @@ export const FIGHTS: readonly Fight[] = [
   { id: 'c3-fair', chapter: 3, kind: 'boss', name: 'The Lowfield Fair', beasts: [b('Bracken', 'spin', 10)], man: { name: 'Barnaby', legs: null, grade: 2, tss: 55 } },
   { id: 'c4-road-out', chapter: 4, kind: 'set', name: 'The road out' },
   // Act II
-  { id: 'c5-toll-riders', chapter: 5, kind: 'man', name: 'Toll-riders on the bridge', man: { name: 'Family toll-rider', legs: 80, grade: 1 } },
+  { id: 'c5-toll-riders', chapter: 5, kind: 'man', name: 'Toll-riders on the bridge', man: { name: 'Family toll-rider', legs: 80, grade: 1, called: 'a Family toll-rider' } },
   { id: 'c5-toll-dogs', chapter: 5, kind: 'beast', name: 'Toll dogs', beasts: pair('Yard dog', 'sprint', 8) },
   // Gristle on the bridge, four years on a chain and fed on scraps: beaten by Push on (Diesel), never by spinning at him
-  { id: 'c5-brannock', chapter: 5, kind: 'boss', name: 'Brannock on the river road', beastsName: 'Gristle on the bridge', beasts: [b('Gristle', 'climb', 8)], man: { name: 'Brannock', legs: 240, grade: 2, tss: 45 } },
-  { id: 'c5-counting-house', chapter: 5, kind: 'man', name: 'The counting house', man: { name: 'Door guard', legs: 110, grade: 1 } },
+  // (a spinner glances off his hide)
+  { id: 'c5-brannock', chapter: 5, kind: 'boss', name: 'Brannock on the river road', beastsName: 'Gristle on the bridge', beasts: [{ ...b('Gristle', 'climb', 8), glances: 'spin' }], man: { name: 'Brannock', legs: 240, grade: 2, tss: 45 } },
+  { id: 'c5-counting-house', chapter: 5, kind: 'man', name: 'The counting house', man: { name: 'Door guard', legs: 110, grade: 1, called: 'the door guard' } },
   { id: 'c6-kidlet', chapter: 6, kind: 'wild', name: 'Kidlet on the switchbacks', beasts: [b('Kidlet', 'climb', 13)] },
   { id: 'c6-climb', chapter: 6, kind: 'set', name: 'The climb up' },
   { id: 'c6-agathe', chapter: 6, kind: 'boss', name: 'Mother Agathe', beasts: [b('Bell', 'climb', 17), b('Moss', 'diesel', 17)], man: { name: 'Mother Agathe', legs: 320, grade: 4, tss: 55 } },

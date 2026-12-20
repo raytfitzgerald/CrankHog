@@ -48,9 +48,11 @@ function chapterFive(has: (f: string) => boolean, map?: string): string | null {
   if (has('c5.done')) return 'That\u2019s Chapter 5. The Sawtooth road goes east out of town, when the next chapter\u2019s built.'
   if (has('c5.stew')) return 'Bed. The one in the back corner of the Toll Gate.'
   if (has('c5.ledgers')) return map === 'bramblecross.inn' ? 'Wenna\u2019s behind the counter. Fell\u2019s paying.' : 'The Toll Gate, at the east end of the street. Fell\u2019s paying.'
-  if (has('c5.shelf.n3')) return 'The Lowfield page. One shelf of ledgers left.'
-  if (has('c5.shelf.n2')) return 'The Lowfield page. Two shelves of ledgers left.'
-  if (has('c5.shelf.n1')) return 'The Lowfield page. Three shelves of ledgers left.'
+  // once the Valley ledger has shown the page cut out, what's left is what else the shelves can tell him
+  const what = has('c5.shelf.valley') ? 'The Lowfield page is cut out. What else do the ledgers say?' : 'The Lowfield page.'
+  if (has('c5.shelf.n3')) return `${what} One shelf of ledgers left.`
+  if (has('c5.shelf.n2')) return `${what} Two shelves of ledgers left.`
+  if (has('c5.shelf.n1')) return `${what} Three shelves of ledgers left.`
   if (has('c5.fell')) return 'The Lowfield page. Four shelves of ledgers along the back wall.'
   if (has('gristle')) return map === 'bramblecross.counting' ? 'Tobin Fell, at his desk.' : 'The counting house, on the street above the square. The Family keeps its books there.'
   if (has('c5.unclipped')) return 'Back up the river road to Bramblecross.'
@@ -121,7 +123,7 @@ export const COMPANIONS: readonly Companion[] = [
   { id: 'pip.with', who: 'pip', when: ['pip', '!c4'], talk: [{ when: ['!c2-badger.won'], script: 'c2.pip' }, { when: ['c3-fair.done'], script: 'c3.pip.after' }, { when: ['c3'], script: 'c3.pip' }, { script: 'c2.pip.after' }] },
   // from the tenth day she won't get off the bike's handlebars (chapter4.ts draws her there)
   { id: 'pip.after', who: 'pip', when: ['c4.dawn', '!c4.road', '!c4.ny.3'], talk: [{ script: 'c4.pip' }] },
-  // Act II: Gristle a length behind once he's chosen to come; Pip until then (she rides the bars after that)
+  // Act II: Gristle a length behind once he's chosen to come; Pip until then (she rides on Loin's shoulder after that)
   { id: 'gristle.with', who: 'gristle', when: ['gristle'], talk: [{ when: ['c5.ledgers'], script: 'c5.gristle.with.after' }, { script: 'c5.gristle.with' }] },
   { id: 'pip.act2', who: 'pip', when: ['c5', '!gristle'], talk: [{ when: ['c5-brannock.won'], script: 'c5.pip.after' }, { script: 'c5.pip' }] },
 ]

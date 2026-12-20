@@ -55,6 +55,8 @@ export interface Npc {
   readonly talk: readonly TalkRule[]
   /** Doesn't turn to Loin when he talks to them (Brannock and Gristle, with the chain between them). */
   readonly keepsFacing?: boolean
+  /** Sat behind a desk: talked to across it, from the tile in front of the desk, as well as from beside them. */
+  readonly across?: boolean
 }
 
 export interface TalkRule {

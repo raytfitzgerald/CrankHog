@@ -49,7 +49,12 @@ export interface BoutPet {
   readonly stats: Stats
   readonly legs: number
   readonly moves: readonly string[]
+  /** A type whose strikes glance off this pet, landing for GLANCE of what they would (Gristle's hide against spinners). */
+  readonly glances?: BattleType
 }
+
+/** What a strike of the type a pet `glances` lands for, on top of the type match. */
+export const GLANCE = 0.5
 
 export interface Mods {
   readonly guardUp: number
@@ -250,7 +255,7 @@ export function playRound(bout: Bout, actA: Action | null, actB: Action | null, 
         if (target.legs <= 0) break
         const atk = me.pets[me.active] as BoutPet
         const pierce = fx.includes('ignoresGuard')
-        const eff = effectiveness(move.type, target.type)
+        const eff = effectiveness(move.type, target.type) * (target.glances === move.type ? GLANCE : 1)
         let dmg = strikeDamage(move.power, atk.stats.punch, pierce ? atk.stats.punch : effGuard(freeze(foe)), eff, clean)
         if (me.mods.doubleHits > 0) {
           dmg *= 2
