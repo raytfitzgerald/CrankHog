@@ -142,7 +142,7 @@ describe('scripts', () => {
     // home by Barnaby on the bridge, or by walking west off it
     const r5 = run(need(SCRIPTS['c1.barnaby.bridge'], 'c1.barnaby.bridge'), [0], r4.flags)
     expect(r5.flags.has('c1.slice')).toBe(true)
-    const west = need(MAPS['bramblecross.bridge'], 'bramblecross.bridge').triggers?.find((t) => t.x === 0)
+    const west = need(MAPS['bramblecross.bridge'], 'bramblecross.bridge').triggers?.find((t) => t.x === 0 && holds(r4.flags, t.when))
     expect(west && holds(r4.flags, west.when)).toBe(true)
     const r6 = run(need(SCRIPTS[west?.script ?? ''], 'west'), [], r4.flags)
     expect(r6.flags.has('c1.slice')).toBe(true)

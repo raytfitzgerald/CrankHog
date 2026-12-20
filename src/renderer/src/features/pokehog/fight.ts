@@ -92,11 +92,18 @@ export function guardFirst(log: readonly BoutEvent[]): readonly BoutEvent[] {
   return [...log.slice(i, j), ...log.slice(0, i), ...log.slice(j)]
 }
 
-function artOf(p: BoutPet, side: 'a' | 'b', f: StoryFight): string {
-  if (f.phase === 2) return side === 'a' ? 'loin' : manArt(f.fight.man?.name ?? '')
+function artOf(p: BoutPet, side: 'a' | 'b', f: StoryFight, loin = 'loin'): string {
+  if (f.phase === 2) return side === 'a' ? loin : manArt(f.fight.man?.name ?? '')
   if (side === 'a') return p.id
-  const name = p.name.toLowerCase()
-  return PROPS.has(name) ? name : ['bracken', 'gristle', 'pip', 'mouse'].includes(name) ? name : 'badger'
+  return beastArt(p.name)
+}
+
+/** A beast's drawing by its name: the yard dogs share one, anyone without their own is the badger. */
+function beastArt(name: string): string {
+  const n = name.toLowerCase()
+  if (PROPS.has(n)) return n
+  if (n.startsWith('yard dog')) return 'yarddog'
+  return ['bracken', 'gristle', 'pip', 'mouse'].includes(n) ? n : 'badger'
 }
 
 /** The most a fight's line holds in its box's two lines, about (longer goes as two lines, sentence by sentence). */
@@ -447,14 +454,14 @@ export class FightScreen {
     }
     if (race) {
       rider(artOf(b, 'b', this.f), 'left', 348, 125, 'b', this.standing('b', b))
-      rider(artOf(a, 'a', this.f), 'right', 132, 192 - ay, 'a', this.standing('a', a))
+      rider(artOf(a, 'a', this.f, this.game.lookOf('loin')), 'right', 132, 192 - ay, 'a', this.standing('a', a))
     } else {
       draw(artOf(b, 'b', this.f), 'left', 348, 125, 'b', this.standing('b', b))
-      draw(artOf(a, 'a', this.f), 'right', 132, 192, 'a', this.standing('a', a))
+      draw(artOf(a, 'a', this.f, this.game.lookOf('loin')), 'right', 132, 192, 'a', this.standing('a', a))
     }
     // beasts that joined the man phase, watching from the side, beside the man, clear of both status boxes
     this.f.joined.forEach((p, i) => {
-      const s = this.game.figure(p.name.toLowerCase() === 'bracken' ? 'bracken' : 'badger', 'left', beat)
+      const s = this.game.figure(beastArt(p.name), 'left', beat)
       g.drawImage(s, 390 + i * 27, 80)
     })
   }
@@ -529,9 +536,9 @@ export class FightScreen {
     const t = this.game.clock
     // the face drawn at the size it's shown: 36 grid pixels, 72 of the screen's
     const face = p.id === 'loin' || p.id.startsWith('man-')
-      ? withGrid(FACE_GRID, () => portrait(p.id === 'loin' ? 'loin' : manArt(p.name), 0, t, true))
+      ? withGrid(FACE_GRID, () => portrait(p.id === 'loin' ? this.game.lookOf('loin') : manArt(p.name), 0, t, true))
       : PROPS.has(p.name.toLowerCase()) ? propPortrait(p.name.toLowerCase(), 36 * UI)
-      : withGrid(FACE_GRID, () => animalPortrait(p.id.startsWith('beast-') ? p.name.toLowerCase() : p.id, 0, t))
+      : withGrid(FACE_GRID, () => animalPortrait(p.id.startsWith('beast-') ? beastArt(p.name) : p.id, 0, t))
     this.game.portraitOn(g, face, x + 3, y + 3)
     g.font = '700 13.5px "Saira Condensed", system-ui, sans-serif'
     g.fillStyle = NIGHT

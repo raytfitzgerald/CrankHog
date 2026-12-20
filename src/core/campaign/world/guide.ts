@@ -11,6 +11,7 @@ import { type TalkRule } from './types'
  */
 export function objective(flags: Flags, map?: string): string | null {
   const has = (f: string) => flags.has(f)
+  if (has('c5')) return chapterFive(has, map)
   if (has('act1.done')) return null
   if (has('c4.dawn')) return 'The bike\u2019s against the barn. When you\u2019re ready.'
   if (has('c4.lights')) return null
@@ -42,11 +43,26 @@ export function objective(flags: Flags, map?: string): string | null {
   return null
 }
 
+/** Chapter 5's lines: the dogs, the bridge, the ditch, the counting house, the inn. */
+function chapterFive(has: (f: string) => boolean, map?: string): string | null {
+  if (has('c5.done')) return 'That\u2019s Chapter 5. The Sawtooth road goes east out of town, when the next chapter\u2019s built.'
+  if (has('c5.stew')) return 'Bed. Top of the stairs, by the window.'
+  if (has('c5.ledgers')) return map === 'bramblecross.inn' ? 'Wenna\u2019s behind the counter. Fell\u2019s paying.' : 'The Toll Gate, at the east end of the street. Fell\u2019s paying.'
+  if (has('c5.fell')) return 'The Lowfield page. Search the shelves.'
+  if (has('gristle')) return map === 'bramblecross.counting' ? 'Tobin Fell, at his desk.' : 'The counting house, on the street above the square. The Family keeps its books there.'
+  if (has('c5.unclipped')) return 'Back up the river road to Bramblecross.'
+  if (has('c5-brannock.won')) return null
+  if (has('c5-toll-dogs.won')) return 'Brannock is on the bridge.'
+  return 'Brannock\u2019s on the bridge at Bramblecross. His dogs are on the road.'
+}
+
 /** The light outdoors: the evenings go gold, midsummer and Hester's night are dark. */
 export function timeOfDay(flags: Flags): 'day' | 'dusk' | 'night' {
   const has = (f: string) => flags.has(f)
   if (has('night')) return 'night'
   if (has('dusk')) return 'dusk'
+  // the evening Loin goes to the Toll Gate
+  if (has('c5.ledgers') && !has('c5.done')) return 'dusk'
   // the first evening: home from Bramblecross, supper, then bed
   if (has('c1.slice') && !has('c2')) return 'dusk'
   // the evening before the Fair: both of Chapter 2's afternoons done, the stalls going up on the green (the window says so)
@@ -102,6 +118,9 @@ export const COMPANIONS: readonly Companion[] = [
   { id: 'pip.with', who: 'pip', when: ['pip', '!c4'], talk: [{ when: ['!c2-badger.won'], script: 'c2.pip' }, { when: ['c3-fair.done'], script: 'c3.pip.after' }, { when: ['c3'], script: 'c3.pip' }, { script: 'c2.pip.after' }] },
   // from the tenth day she won't get off the bike's handlebars (chapter4.ts draws her there)
   { id: 'pip.after', who: 'pip', when: ['c4.dawn', '!c4.road', '!c4.ny.3'], talk: [{ script: 'c4.pip' }] },
+  // Act II: Gristle a length behind once he's chosen to come; Pip until then (she rides the bars after that)
+  { id: 'gristle.with', who: 'gristle', when: ['gristle'], talk: [{ when: ['c5.ledgers'], script: 'c5.gristle.with.after' }, { script: 'c5.gristle.with' }] },
+  { id: 'pip.act2', who: 'pip', when: ['c5', '!gristle'], talk: [{ script: 'c5.pip' }] },
 ]
 
 export function companionNow(flags: Flags): Companion | null {

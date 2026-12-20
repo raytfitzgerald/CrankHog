@@ -291,7 +291,7 @@ export class Game {
     this.clearSpot()
     this.fade = 1
     this.fadeTo = 1
-    if (this.flags.has('act1.done')) { this.ended = { act: 1, ...actOneSummary(this.flags) }; this.beatAt = this.time; return }
+    if (this.flags.has('act1.done') && !this.flags.has('c5')) { this.ended = { act: 1, ...actOneSummary(this.flags) }; this.beatAt = this.time; return }
     if (s.resume && SCRIPTS[s.resume]) {
       // the scene after a ride plays with the people who were there for it, not those its flags bring on afterwards
       if (s.cast) this.actors = s.cast.flatMap((c) => {
@@ -777,7 +777,13 @@ export class Game {
     for (const l of this.leaving) l.for -= dt
     for (const a of this.actors) if (a.appear) a.appear = Math.max(0, a.appear - dt)
     this.leaving = this.leaving.filter((l) => l.for > 0)
-    if (this.ended) { if (input.act && this.time - this.beatAt > 1.5) this.showTitle(this.save()); return }
+    if (this.ended) {
+      if (input.act && this.time - this.beatAt > 1.5) {
+        // on into Act II where it's built, otherwise back to the title
+        if (SCRIPTS['c5.open'] && !this.flags.has('c5')) { this.ended = null; this.runScript('c5.open') } else this.showTitle(this.save())
+      }
+      return
+    }
     if (this.card) {
       this.card.for -= dt
       if (this.card.for <= 0 || (input.act && this.card.for < 2.5)) { this.card = null; this.step() }
@@ -1417,6 +1423,8 @@ export class Game {
   lookOf(who: string): string {
     const states = ['loin.hurt', 'loin.branded', 'loin.after']
     if (who !== 'loin' && !states.includes(who)) return this.actors.find((a) => a.as && a.npc.who === who)?.as ?? who
+    // Act II: the hunter, whatever the closeup (the closeups are Act I's)
+    if (who === 'loin' && this.flags.has('c5')) return 'loin2'
     const close = this.closeup?.who
     const state = who !== 'loin' ? who.slice(4)
       : close && states.includes(close) ? close.slice(4)
@@ -1966,7 +1974,7 @@ export class Game {
     // the foot: what comes next and the road out's Fury on one row, the way back to the title under them
     g.fillStyle = '#8a8f9a'
     g.font = font(12, 600, true)
-    g.fillText('ACT II: THE HUNTER. COMING SOON', 24, 234)
+    g.fillText(SCRIPTS['c5.open'] ? 'NEXT: ACT II, THE HUNTER' : 'ACT II: THE HUNTER. COMING SOON', 24, 234)
     // what the road out built, with no word for it yet
     if (e.fury > 0) {
       g.textAlign = 'right'
@@ -1979,7 +1987,7 @@ export class Game {
       g.textAlign = 'center'
       g.fillStyle = '#6a6f7a'
       g.font = font(10.5)
-      g.fillText('Z: back to the title', 240, 253)
+      g.fillText(SCRIPTS['c5.open'] ? 'Z: on to Act II' : 'Z: back to the title', 240, 253)
       g.textAlign = 'left'
     }
   }
@@ -2006,7 +2014,7 @@ export class Game {
     g.fillText('pokeHog', 240, 18)
     g.fillStyle = '#5d7044'
     g.font = font(13.5, 600, true)
-    g.fillText('HOGFATHER\u2019S DEBT \u00b7 ACT I', 240, 66)
+    g.fillText(SCRIPTS['c5.open'] ? 'HOGFATHER\u2019S DEBT \u00b7 ACTS I AND II' : 'HOGFATHER\u2019S DEBT \u00b7 ACT I', 240, 66)
     g.textAlign = 'left'
     const labels: Record<string, string> = { continue: 'Continue', new: 'New game', keep: 'Keep my save', again: 'Start again' }
     const options = this.titleOptions()
@@ -2033,7 +2041,7 @@ export class Game {
   private saveWords(s: SaveGame): string {
     const secs = riddenSeconds(new Set(s.flags))
     const ridden = secs === null ? '' : `, ${Math.round(secs / 60)} min ridden`
-    return s.flags.includes('act1.done') ? `Act I done${ridden}` : `Chapter ${s.chapter}${ridden}`
+    return s.flags.includes('act1.done') && !s.flags.includes('c5') ? `Act I done${ridden}` : `Chapter ${s.chapter}${ridden}`
   }
 
   /** The camera held on a face: the night in the barn, in the story's shorter version. */
@@ -2287,7 +2295,7 @@ export class Game {
     g.textBaseline = 'middle'
     g.fillStyle = '#c9a86a'
     g.font = font(13.5, 600, true)
-    g.fillText(`ACT I · CHAPTER ${c.chapter}`, 240, 112.5)
+    g.fillText(`ACT ${c.chapter >= 5 ? 'II' : 'I'} · CHAPTER ${c.chapter}`, 240, 112.5)
     g.fillStyle = '#f4efe4'
     g.font = font(33, 700, true)
     g.fillText(c.title, 240, 142.5)
