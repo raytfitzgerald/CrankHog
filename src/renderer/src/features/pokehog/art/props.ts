@@ -109,10 +109,9 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       r(3, 22, 2, 6, '#5a3a20'); r(19, 22, 2, 6, '#5a3a20'); r(3, 25, 18, 1, '#5a3a20')
       break
     case 'stool':
-      // Fell's stool at his desk: a seat on four legs and no back, so there's nothing over his head as he sits
-      r(8, 22, 1, 5, '#3e2814'); r(15, 22, 1, 5, '#3e2814')
-      r(3, 19, 18, 3, '#9a6a40'); r(3, 19, 18, 1, '#c09060'); r(3, 21, 18, 1, '#7a5434')
-      r(4, 22, 2, 6, '#5a3a20'); r(18, 22, 2, 6, '#5a3a20'); r(4, 25, 16, 1, '#5a3a20')
+      // Fell's stool at his desk: low, under him, no back. Its legs are behind the desk, so all that shows is the edge of
+      // its seat either side of his hips, just over the desk top (higher, its seat read as an armchair's wings)
+      r(4, 27, 16, 1, '#9a6a40'); r(4, 27, 16, 0.5, '#c09060')
       break
     case 'lantern':
       r(11, 4, 2, 3, '#3a3a46'); r(8, 7, 8, 2, '#3a3a46')
