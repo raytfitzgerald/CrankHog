@@ -16,10 +16,12 @@ import { fightById, type Fight } from './fights'
 export const STORY_PETS: Readonly<Record<string, PetDef>> = {
   pip: { id: 'pip', name: 'Pip', type: 'spin', base: petKind('pet.pigeon')?.base ?? { legs: 85, punch: 85, guard: 80, snap: 110 }, unlockMin: 500, level: 7, moves: ['whirl', 'cyclone', 'spin-up', 'smooth-operator'] },
   mouse: { id: 'mouse', name: 'The field mouse', type: 'spin', base: { legs: 75, punch: 80, guard: 75, snap: 120 }, unlockMin: 500, level: 6, moves: ['whirl', 'spin-up', 'smooth-operator'] },
+  // Brannock's razorback, who chose to come (Chapter 5)
+  gristle: { id: 'gristle', name: 'Gristle', type: 'climb', base: { legs: 110, punch: 105, guard: 115, snap: 70 }, unlockMin: 2000, level: 13, moves: ['root', 'grind-down', 'dig-in', 'switchback'] },
 }
 
-/** Levels a story pet gains from the fights it wins: Pip learns what a badger's for. */
-const LEVEL_UPS: Readonly<Record<string, readonly string[]>> = { pip: ['c2-badger.won'] }
+/** Levels a story pet gains from the fights it wins: Pip learns what a badger's for; both learn Brannock's dogs. */
+const LEVEL_UPS: Readonly<Record<string, readonly string[]>> = { pip: ['c2-badger.won', 'c5-toll-dogs.won'], mouse: ['c5-toll-dogs.won'] }
 
 /** The pets with Loin now, in the order they joined, at the levels their fights have earned. */
 export function storyTeam(flags: ReadonlySet<string>): PetDef[] {
@@ -61,6 +63,9 @@ export const LOIN_MOVES: readonly LoinMove[] = [
   { id: 'low-gear-guard', name: 'Low Gear Guard', moveId: 'tempo-wall', ask: '3:00 at 55 %', lo: 0.5, hi: 0.6, seconds: 180, from: 'c3.coyle.steady' },
   { id: 'fair-day', name: 'Fair Day', moveId: 'long-pull', ask: '8:00 at 90 %', lo: 0.87, hi: 0.93, seconds: 480, from: 'c3-fair.done' },
   { id: 'barn-door', name: 'Barn Door', moveId: 'jump', ask: '20 s all out. Fury', lo: 1.5, hi: null, seconds: 20, from: 'c4.road' },
+  // Brannock's own, taken off him in the ditch
+  { id: 'the-ditch', name: 'The Ditch', moveId: 'breakaway', ask: '30 s at 140 %. Fury', lo: 1.35, hi: null, seconds: 30, from: 'c5-brannock.won' },
+  { id: 'toll-chain', name: 'Toll Chain', moveId: 'grind-down', ask: '3 \u00d7 1:00 at 115 %', lo: 1.1, hi: 1.2, seconds: 180, from: 'c5-brannock.won' },
 ]
 
 /** The far rows picked fast: Bean Carry's band is wider either side, so it rides clean more often. */
@@ -84,6 +89,10 @@ export function cleanAt(move: Pick<LoinMove, 'lo' | 'hi'>, share: number): numbe
 const MEN: Readonly<Record<string, { moves: readonly string[]; type: BoutPet['type']; who: string }>> = {
   Hester: { moves: ['snap', 'jump', 'rattle', PUSH_ON], type: 'sprint', who: 'hester' },
   Barnaby: { moves: ['steady-drip', 'long-pull', 'tempo-wall', PUSH_ON], type: 'diesel', who: 'barnaby' },
+  'Family toll-rider': { moves: ['snap', 'jump', PUSH_ON], type: 'sprint', who: 'tollrider' },
+  // the bully: hard at once (Root, Grind down), then he fades and sits on your wheel
+  Brannock: { moves: ['grind-down', 'root', 'dig-in', PUSH_ON], type: 'climb', who: 'brannock' },
+  'Door guard': { moves: ['steady-drip', 'tempo-wall', PUSH_ON], type: 'diesel', who: 'doorguard' },
 }
 
 /** The cast id that draws a man. */

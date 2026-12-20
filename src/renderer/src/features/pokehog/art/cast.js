@@ -82,7 +82,16 @@ const NPCS=[
  ['ama','Ama Penn','Bramblecross','Sells cloth at the Bramblecross market. Has measured every rider in the valley for kit at least once.','"Arms out. No, out."',{hide:'#b88a6a',sh:'#94684c',dk:'#6e4c34',snout:'#c89c7c',shirt:'#c8582a',shirt2:'#a03e1a',pants:'#5a3a6a',tusk:0,hair:'bun',hairC:'#2a1a14',kerchief:'#e8c95a',item:'cloth'}],
  ['quill','Tobias Quill','Bramblecross','The toll clerk at the Bramblecross bridge. Writes down what Brannock takes. Hates it.','"I only write it down."',{hide:'#c0b0b8',sh:'#9c8c94',dk:'#766870',snout:'#d0c0c8',shirt:'#3a3a4a',shirt2:'#26262e',pants:'#2a2a30',tusk:0,glasses:true,hair:'short',hairC:'#5a5a5a',band:'#d8b84a',item:'book',thin:true}],
  ['ned','Ned Barrow','Bramblecross','Sells apples and pears from a cart. Gives Loin one every market day and tells him not to tell Barnaby.','"Go on. Quick, before he looks."',{hide:'#e0a890',sh:'#bc846e',dk:'#94644e',snout:'#ecbca6',shirt:'#5a7a3a',shirt2:'#3e5a26',pants:'#5a4a3a',tusk:2,hat:'cap',hatC:'#5a7a3a',apron:true,item:'apple',heavy:true}],
+ ['warden','Sergeant Hollis','Bramblecross','Runs the Wardens\' post at Bramblecross, which is mostly shut. Has been told where the Family drinks, and has never once gone in.','"Post\'s shut to callers."',{hide:'#c4a890',sh:'#a08670',dk:'#7a6450',snout:'#d4b8a0',shirt:'#2a5080',shirt2:'#1e3a60',pants:'#2e3448',tusk:3,whisk:true,hat:'cap',hatC:'#2a5080',stripe:'#d8b84a',heavy:true}],
+ ['tollrider','Family toll-rider','Bramblecross','One of Brannock\'s riders on the bridge. Black and gold, young, laughs too much.','"Penny a wheel."',{hide:'#a8907e',sh:'#86705e',dk:'#644e40',snout:'#b8a08e',shirt:'#24242c',shirt2:'#14141a',pants:'#2a2a30',tusk:2,studs:'#d8b84a',band:'#d8b84a',hair:'tuft',hairC:'#2a2220'}],
+ ['doorguard','The door guard','Bramblecross','Stands in front of the Family\'s counting house and is wider than the door.','"Hop it."',{hide:'#94806e',sh:'#74604e',dk:'#544438',snout:'#a4907e',shirt:'#24242c',shirt2:'#14141a',pants:'#2a2a30',tusk:4,scar:true,band:'#d8b84a',hat:'brim',hatC:'#1a1a20',heavy:true,tall:true,size:1.12}],
+ ['fell','Tobin Fell','Bramblecross','The Family\'s bookkeeper. A small exact man with reading glasses on a chain. Knows where every penny in the valley went.','"To the penny."',{hide:'#d4c4b8',sh:'#b0a094',dk:'#887a70',snout:'#e0d2c6',shirt:'#4a4a52',shirt2:'#34343a',pants:'#2a2a30',tusk:0,glasses:true,hair:'short',hairC:'#8a8a8a',band:'#d8b84a',item:'book',thin:true,size:.92}],
+ ['bryn','Bryn Ashby','Bramblecross','Bakes for the market. Floury to the elbow, and gives away more than she sells.','"If it\'s warm, eat it."',{hide:'#e4b0a0',sh:'#c08c7c',dk:'#9a6a5c',snout:'#f0c2b2',shirt:'#c8a06a',shirt2:'#a07e4a',pants:'#5a4a3a',tusk:0,hair:'bun',hairC:'#8a5a2a',kerchief:'#be222a',apron:true,item:'bread',heavy:true}],
+ ['pim','Pim','Bramblecross','A market kid who follows the toll-riders round and wants to be one. Not for much longer.','"Is that the Family\'s?"',{hide:'#e8b49a',sh:'#c69078',dk:'#a06e58',snout:'#f4c6ae',shirt:'#5a8ac8',shirt2:'#3e6aa0',pants:'#6a5a3a',tusk:0,hair:'tuft',hairC:'#6a3a1a',freckles:true,size:.8}],
+ ['wenna','Wenna Hale','Bramblecross','Keeps the Toll Gate inn. Has heard every story in the valley twice and believes about half.','"Stew\'s a penny."',{hide:'#d0a090',sh:'#ac7c6c',dk:'#865c4e',snout:'#dcb2a2',shirt:'#6a3a5a',shirt2:'#4a2840',pants:'#3a3040',tusk:1,hair:'bun',hairC:'#3a2a2a',kerchief:'#e8c95a',apron:true,apronC:'#e8e2d2'}],
+ ['jem','Jem Coker','On the road','A drover. Has walked cattle past every farm in the valley for twenty years, and drinks at the Toll Gate in between.','"Best beans in the valley."',{hide:'#b8907a',sh:'#946e5a',dk:'#6e5040',snout:'#c8a08a',shirt:'#6a5a3a',shirt2:'#4a3e26',pants:'#4a4030',tusk:3,whisk:true,hat:'brim',hatC:'#5a4a30',band:'#3a2a1a',heavy:true}],
 ];
+C['brannock.down']=Object.assign({},C.brannock,{hurt:true,after:true});MOODS['brannock.down']=['Beaten','Crying','Begging'];
 for(const [id,name,place,role,line,o] of NPCS){C[id]=Object.assign({name,role:`${place}. ${role}`},o);MOODS[id]=[line]}
 // Tibb, Tam's twin: the same piglet in the other shirt, so the two of them can be drawn together
 C.tibb=Object.assign({},C.tam,{name:'Tibb',shirt:'#d8a04a',shirt2:'#b07e30'});MOODS.tibb=MOODS.tam
@@ -120,6 +129,7 @@ const ANIMALS={
  pip:{name:'Pip',role:'Hester\'s racing pigeon. Practical, blunt, reads maps, disapproves of almost everything. Loin\'s only family for most of the game.'},
  mouse:{name:'The field mouse',role:'Moves into the crate on Loin\'s bike in Chapter 2 and refuses to leave. Spin type. Still unnamed.'},
  gristle:{name:'Gristle',role:'Brannock\'s razorback, on a chain in Act I. Silent, proud. Joins Loin in Act II because he wants to.'},
+ yarddog:{name:'Yard dog',role:'Bramblecross. One of Brannock\'s toll dogs: brindle, heavy in the jaw, a brass ring on its collar. Taught not to bark.'},
  bracken:{name:'Bracken',role:'Barnaby\'s sheepdog. Follows him everywhere on the farm. Goes missing on midsummer night.'},
 };
 
@@ -325,16 +335,16 @@ function animal(id,dir,fr){const [c,g]=cv(24,30);const K=kit(g);const {r,e,d,t,p
  if(id==='mouse'){const [c2,g2]=cv(24,30);const M=kit(g2);
   M.e(12,25,3,2,'#b08a6a');M.d(13,26,2,1.5,'#8a6a4a',.5);if(dir!==2){M.e(dir===1?9:12,23,2,1.8,'#b08a6a');M.e(dir===1?10:10.5,21.5,1,1,'#e8b0a8');M.e(dir===1?10:13.5,21.5,1,1,'#e8b0a8');M.p(dir===1?8:11,23,NIGHT);if(dir===0)M.p(13,23,NIGHT);M.p(dir===1?7:12,24,'#e88a8a')}
   M.r(dir===1?15:12,26,dir===1?4:1,1,'#d8a0a0');if(dir===2)M.r(12,27,1,3,'#d8a0a0');outline(c2);return c2}
- if(id==='gristle'||id==='bracken'){const dog=id==='bracken';
-  const body=dog?'#2a2a32':'#5a4436',belly=dog?'#efe9dc':'#4a3628',sh2=dog?'#1a1a22':'#3e2e24';
+ if(id==='gristle'||id==='bracken'||id==='yarddog'){const dog=id!=='gristle',yd=id==='yarddog',WH=yd?'#a8865a':'#efe9dc';
+  const body=yd?'#7a5a34':dog?'#2a2a32':'#5a4436',belly=yd?'#a8865a':dog?WH:'#4a3628',sh2=yd?'#5a3e22':dog?'#1a1a22':'#3e2e24';
   if(dir===1){ // side
    r(7+st,24,2,4,sh2);r(16-st,24,2,4,sh2);r(9-st,24,2,4,body);r(14+st,24,2,4,body);
    K.s(13,21+bob*.5,7,4,body,sh2,null,.3);if(dog)e(13,23.5,4,1.4,belly);
    if(!dog){for(let x=8;x<19;x+=2)r(x,16+bob*.5+(x%4?0:-1),1,2,'#2a1e16')}
-   else{e(10,19,3,2,'#efe9dc')}
-   e(6,18+bob*.5,4,3.5,body);e(3,20+bob*.5,2.5,2,dog?'#efe9dc':'#7a6454');p(1,20+bob*.5,NIGHT);
+   else{e(10,19,3,2,WH)}
+   e(6,18+bob*.5,4,3.5,body);e(3,20+bob*.5,2.5,2,dog?WH:'#7a6454');p(1,20+bob*.5,NIGHT);
    if(!blink)p(5,17+bob*.5,dog?NIGHT:'#ff5a3a');t([[6,15],[8,12],[9,16]],body);
-   if(!dog)r(2,22+bob*.5,1,2,'#f4efe4');if(dog){r(19,18,3,2,body);r(21,17,2,2,'#efe9dc')}else{r(20,19,2,1,'#2a1e16')}
+   if(!dog)r(2,22+bob*.5,1,2,'#f4efe4');if(dog){r(19,18,3,2,body);r(21,17,2,2,WH)}else{r(20,19,2,1,'#2a1e16')}
    if(!dog){r(6,21,1,1,'#b8b8c0');r(4,22,3,1,'#8a8a92')}}
   else{const up=dir===2;
    r(8,24-(st>0?1:0),2,4,body);r(14,24-(st<0?1:0),2,4,body);
@@ -342,8 +352,8 @@ function animal(id,dir,fr){const [c,g]=cv(24,30);const K=kit(g);const {r,e,d,t,p
    if(!dog){for(let y=14;y<24;y+=2)r(11,y+bob*.5,2,1,'#2a1e16')}
    /* from behind: the back of the head and the ears, Bracken's white collar and blaze, so she reads as a dog and not a ball */
    if(up){e(12,14+bob*.5,4.5,4,body);t([[7.5,13],[8,8.5],[10.5,11.5]],body);t([[13.5,11.5],[16,8.5],[16.5,13]],body);
-    if(dog){r(8,17+bob*.5,8,1.6,'#efe9dc');r(11.5,11+bob*.5,1,4,'#efe9dc');r(11,26,2,3,body);r(11,28,2,1,'#efe9dc')}else{r(12,26,1,2,'#2a1e16');r(9,18+bob*.5,6,1,'#8a8a92')}}
-   else{e(12,14+bob*.5,5,4.5,body);if(dog)r(11.5,12,1,5,'#efe9dc');e(12,17+bob*.5,2.6,1.8,dog?'#2a2a32':'#7a6454');
+    if(dog){r(8,17+bob*.5,8,1.6,WH);r(11.5,11+bob*.5,1,4,WH);r(11,26,2,3,body);r(11,28,2,1,WH)}else{r(12,26,1,2,'#2a1e16');r(9,18+bob*.5,6,1,'#8a8a92')}}
+   else{e(12,14+bob*.5,5,4.5,body);if(dog)r(11.5,12,1,5,WH);e(12,17+bob*.5,2.6,1.8,dog?'#2a2a32':'#7a6454');
     t([[7,13],[7,8],[10,11]],body);t([[14,11],[17,8],[17,13]],body);
     if(!blink){p(10,13+bob*.5,dog?'#3a2a1a':'#ff5a3a');p(14,13+bob*.5,dog?'#3a2a1a':'#ff5a3a');if(dog){p(10,12,'#fff');p(14,12,'#fff')}}
     if(!dog){r(9,18+bob*.5,1,2,'#f4efe4');r(15,18+bob*.5,1,2,'#f4efe4');r(10,20,4,1,'#8a8a92')}else{r(11,19,2,1,'#e88a8a')}}}
@@ -497,18 +507,18 @@ function drawAnimalPortrait(id,m,blink){const n=80,[c,g]=cv(n,n);const K=kit(g,2
  if(id==='mouse'){e(20,38,10,6,'#b08a6a');K.s(20,24,10,9,'#b08a6a','#8a6a4a',null,.3);e(11,14,5,5,'#b08a6a');e(29,14,5,5,'#b08a6a');e(11,14,3,3,'#e8b0a8');e(29,14,3,3,'#e8b0a8');
   e(20,30,3,2,'#e88a8a');if(!blink){e(15,22,2,2.4,NIGHT);e(25,22,2,2.4,NIGHT);r(15,21,1,1,'#fff');r(25,21,1,1,'#fff')}else{r(13,22,4,1,NIGHT);r(23,22,4,1,NIGHT)}
   for(const y of [29,31]){r(6,y,8,.6,'#e8e0d0');r(26,y,8,.6,'#e8e0d0')}if(m===1){e(31,34,3,2.2,'#e8c95a')}if(m===2)r(16,34,8,6,'#7a5a3a')}
- if(id==='gristle'||id==='bracken'){const dog=id==='bracken';const B=dog?'#2a2a32':'#5a4436';
-  e(20,38,16,7,B);if(dog)e(20,38,8,5,'#efe9dc');
+ if(id==='gristle'||id==='bracken'||id==='yarddog'){const dog=id!=='gristle',yd=id==='yarddog',WH=yd?'#a8865a':'#efe9dc';const B=yd?'#7a5a34':dog?'#2a2a32':'#5a4436';
+  e(20,38,16,7,B);if(dog)e(20,38,8,5,WH);
   K.t([[6,16],[7,3],[15,9]],B);K.t([[25,9],[33,3],[34,16]],B);if(dog){K.t([[6,16],[4,8],[12,11]],B)}
-  K.s(20,21,14,13,B,dog?'#1a1a22':'#3e2e24',null,.3);if(dog){e(20,22,4,12,'#efe9dc');e(20,31,9,5,'#efe9dc')}
+  K.s(20,21,14,13,B,dog?'#1a1a22':'#3e2e24',null,.3);if(dog){e(20,22,4,12,WH);e(20,31,9,5,WH)}
   if(!dog){for(let x=10;x<31;x+=2.5)r(x,6+(x%5<2?0:1),1.2,5,'#2a1e16')}
   e(20,28,7,5,dog?'#2a2a32':'#7a6454');r(16,26,2,2,'#1a0a10');r(22,26,2,2,'#1a0a10');
   const ec=dog?'#3a2a1a':'#ff5a3a';if(!blink){e(13.5,18,2.4,2.6,dog?'#f4efe4':'#2a0a08');e(26.5,18,2.4,2.6,dog?'#f4efe4':'#2a0a08');e(14,18.4,1.4,1.8,ec);e(27,18.4,1.4,1.8,ec);r(13.5,17,1,1,'#fff');r(26.5,17,1,1,'#fff')}
   if(!dog){r(11,29,2,6,'#f4efe4');r(27,29,2,6,'#f4efe4');if(m===2){r(4,34,32,2,'#8a8a92');for(let x=5;x<35;x+=4)r(x,33.5,2,3,'#b8b8c0')}}
-  if(dog&&m===1){r(18,32,4,4,'#e86a7a')}if(m===0&&!dog){K.t([[9,14],[17,16],[17,17],[9,15.6]],'#1a0e08');K.t([[23,16],[31,14],[31,15.6],[23,17]],'#1a0e08')}}
+  if(dog&&m===1){r(18,32,4,4,'#e86a7a')}if(yd){r(8,40,24,2.4,'#5a3a20');e(20,42,2.4,2.4,'#d8b84a')}if(m===0&&!dog){K.t([[9,14],[17,16],[17,17],[9,15.6]],'#1a0e08');K.t([[23,16],[31,14],[31,15.6],[23,17]],'#1a0e08')}}
  light(g,K,4,4,35,'rgba(255,240,200,.22)');
  frame(g,n);return c}
-const AMOODS={hens:['Scratching'],nettle:['Chewing a hat'],soot:['Watching the loft'],pip:['Disapproving','Head on one side','Carrying a note'],mouse:['Curious','With cheese','In the crate'],gristle:['Glaring','Calm','On the chain'],bracken:['Alert','Happy','Waiting']};
+const AMOODS={hens:['Scratching'],nettle:['Chewing a hat'],soot:['Watching the loft'],pip:['Disapproving','Head on one side','Carrying a note'],mouse:['Curious','With cheese','In the crate'],gristle:['Glaring','Calm','On the chain'],bracken:['Alert','Happy','Waiting'],yarddog:['Guarding']};
 /* the portrait's frame: Night round the edge and a gold line inside it, top and left, as thick as the grid allows */
 function frame(g,n){n=g.canvas.width;const b=Math.max(1,Math.round(SC*1.4)),l=Math.max(1,Math.round(SC*.7));g.fillStyle=NIGHT;g.fillRect(0,0,n,b);g.fillRect(0,n-b,n,b);g.fillRect(0,0,b,n);g.fillRect(n-b,0,b,n);g.fillStyle='#c9a86a';g.fillRect(b,b,n-2*b,l);g.fillRect(b,b,l,n-2*b)}
 /* daylight from the top left, a soft spot over the whole portrait (the one smooth thing in it, as before) */

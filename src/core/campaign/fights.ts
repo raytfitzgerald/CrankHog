@@ -58,7 +58,7 @@ export const FIGHTS: readonly Fight[] = [
   // Act II
   { id: 'c5-toll-riders', chapter: 5, kind: 'man', name: 'Toll-riders on the Bramblecross road', man: { name: 'Family toll-rider', legs: 80, grade: 1 } },
   { id: 'c5-toll-dogs', chapter: 5, kind: 'beast', name: 'Toll dogs', beasts: pair('Yard dog', 'sprint', 8) },
-  { id: 'c5-brannock', chapter: 5, kind: 'boss', name: 'Brannock', beasts: [b('Gristle', 'climb', 13)], man: { name: 'Brannock', legs: 240, grade: 2, tss: 45 }, joins: ['gristle'] },
+  { id: 'c5-brannock', chapter: 5, kind: 'boss', name: 'Brannock', beasts: [b('Gristle', 'climb', 13)], man: { name: 'Brannock', legs: 240, grade: 2, tss: 45 } },
   { id: 'c5-counting-house', chapter: 5, kind: 'man', name: 'The counting house', man: { name: 'Door guard', legs: 90, grade: 1 } },
   { id: 'c6-kidlet', chapter: 6, kind: 'wild', name: 'Kidlet on the switchbacks', beasts: [b('Kidlet', 'climb', 13)] },
   { id: 'c6-climb', chapter: 6, kind: 'set', name: 'The climb up' },

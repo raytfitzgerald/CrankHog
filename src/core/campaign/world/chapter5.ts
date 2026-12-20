@@ -1,0 +1,605 @@
+// Act II, Chapter 5: The bridge. Eight days up the valley road, Loin comes back to Bramblecross on market day and rides
+// straight at Brannock: his yard dogs, his toll-riders, Gristle, then the man himself, through the market, up the river
+// road and into the ditch at the bottom of the hill. Then the counting house, and Tobin Fell, who says the brand isn't
+// theirs. Ray's story, r03.md. Flag names and map ids are save keys: never rename one.
+
+import { type MapAdds } from './extend'
+import { Painter } from './paint'
+import { type GameMap, type Script, type TileDef } from './types'
+
+const T = (art: string, walk: boolean): TileDef => ({ art, walk })
+
+/** Where each of the counting house's four shelves of ledgers is, by the flag searching it leaves. */
+const SHELVES = [
+  { flag: 'c5.shelf.halden', xs: [2, 3, 4], script: 'c5.shelf.halden' },
+  { flag: 'c5.shelf.pan', xs: [5, 6, 7], script: 'c5.shelf.pan' },
+  { flag: 'c5.shelf.sawtooth', xs: [8, 9, 10], script: 'c5.shelf.sawtooth' },
+  { flag: 'c5.shelf.valley', xs: [11, 12, 13], script: 'c5.shelf.valley' },
+] as const
+
+/* ---------- Bramblecross: the main street, the square, and the road down to the river ---------- */
+const town = new Painter(34, 22, 'g')
+  .rect(0, 0, 34, 1, 't').rect(0, 21, 34, 1, 't').rect(0, 0, 1, 22, 't').rect(33, 0, 1, 22, 't')
+  // along the top: the Wardens' post, the counting house, the bakery and the Toll Gate
+  .rect(2, 2, 6, 2, 'R').rect(2, 4, 6, 2, 'H').set(3, 5, 'W').set(6, 5, 'd')
+  .rect(10, 2, 8, 2, 'R').rect(10, 4, 8, 2, 'H').set(11, 5, 'W').set(14, 5, 'W').set(16, 5, 'W').set(13, 5, 'D')
+  .rect(20, 2, 5, 2, 'R').rect(20, 4, 5, 2, 'H').set(21, 5, 'W').set(23, 5, 'd')
+  .rect(26, 2, 6, 2, 'R').rect(26, 4, 6, 2, 'H').set(27, 5, 'W').set(31, 5, 'W').set(29, 5, 'D')
+  .set(8, 6, 's').set(32, 6, 's')
+  // the street, west to the bridge and east to the Sawtooth road
+  .rect(0, 9, 34, 2, 'p')
+  // the square, its stalls, and the horse trough
+  .rect(2, 11, 15, 8, 'c').set(4, 13, 'M').set(5, 13, 'M').set(8, 13, 'M').set(9, 13, 'M').set(12, 13, 'M').set(13, 13, 'M')
+  .set(9, 17, 'o')
+  // the river road, down to the ditch
+  .rect(20, 11, 1, 11, 'p')
+  .set(24, 14, 't').set(28, 16, 't').set(30, 12, 't').set(23, 18, 't').set(26, 19, 't').set(31, 18, 't')
+  .set(1, 7, 'F').set(18, 7, 'F').set(19, 8, 'F').set(25, 7, 'F')
+
+export const TOWN: GameMap = {
+  id: 'bramblecross.town',
+  name: 'Bramblecross',
+  rows: town.rows(),
+  legend: {
+    g: T('grass', true), t: T('tree', false), p: T('path', true), c: T('cobble', true), F: T('flowers', true),
+    R: T('roof', false), H: T('housewall', false), W: T('housewindow', false), d: T('shutdoor', false), D: T('housedoor', true),
+    M: T('stall', false), s: T('sign', false), o: T('trough', false),
+  },
+  warps: [
+    { x: 0, y: 9, to: { map: 'bramblecross.bridge', x: 22, y: 5, dir: 'left' } },
+    { x: 0, y: 10, to: { map: 'bramblecross.bridge', x: 22, y: 6, dir: 'left' } },
+    { x: 13, y: 5, to: { map: 'bramblecross.counting', x: 7, y: 8, dir: 'up' } },
+    { x: 29, y: 5, to: { map: 'bramblecross.inn', x: 6, y: 7, dir: 'up' } },
+    { x: 20, y: 21, to: { map: 'bramblecross.ditch', x: 11, y: 1, dir: 'down' } },
+  ],
+  npcs: [
+    // the Wardens' post: the sergeant on the step, Corin with his satchel
+    { id: 'hollis', when: ['c5'], who: 'warden', x: 4, y: 6, dir: 'down', talk: [{ when: ['c5.hollis.1'], script: 'c5.hollis.again' }, { script: 'c5.hollis' }] },
+    { id: 'corin.town', when: ['c5'], who: 'corin', x: 7, y: 7, dir: 'left', talk: [{ when: ['c5.done'], script: 'c5.corin.morning' }, { script: 'c5.corin' }] },
+    // in front of the counting house door, until he's moved
+    { id: 'doorguard', who: 'doorguard', x: 13, y: 6, dir: 'down', when: ['!c5-counting-house.won'], talk: [{ script: 'c5.doorguard' }] },
+    { id: 'bryn', when: ['c5'], who: 'bryn', x: 22, y: 6, dir: 'down', talk: [{ when: ['c5.bread'], script: 'c5.bryn.after' }, { script: 'c5.bryn' }] },
+    { id: 'pim', when: ['c5'], who: 'pim', x: 18, y: 8, dir: 'left', wander: 2, keepOff: [[13, 6], [20, 11]], talk: [{ when: ['c5.pim.1'], script: 'c5.pim.again' }, { script: 'c5.pim' }] },
+    // the market, through which Brannock went first and Loin after him
+    { id: 'ned.town', when: ['c5'], who: 'ned', x: 6, y: 15, dir: 'up', talk: [{ when: ['c5.pear'], script: 'c5.ned.after' }, { script: 'c5.ned' }] },
+    { id: 'ama.town', when: ['c5'], who: 'ama', x: 11, y: 15, dir: 'up', talk: [{ when: ['c5.ama.1'], script: 'c5.ama.again' }, { script: 'c5.ama' }] },
+  ],
+  triggers: [
+    // the road on east goes up the Sawtooth: Chapter 6
+    { x: 33, y: 9, script: 'c5.east' },
+    { x: 33, y: 10, script: 'c5.east' },
+  ],
+  things: [
+    { x: 8, y: 6, talk: [{ script: 'c5.post.sign' }] },
+    { x: 32, y: 6, talk: [{ script: 'c5.inn.sign' }] },
+    { x: 6, y: 5, talk: [{ script: 'c5.post.door' }] },
+    { x: 23, y: 5, talk: [{ script: 'c5.bakery.door' }] },
+    { x: 9, y: 17, talk: [{ script: 'c5.trough' }] },
+    ...[[3, 5], [11, 5], [14, 5], [16, 5], [21, 5], [27, 5], [31, 5]].map(([x, y]) => ({ x: x ?? 0, y: y ?? 0, talk: [{ when: ['c5.done'], script: 'c5.window.morning' }, { script: 'c5.window' }] })),
+    ...[[4, 13], [5, 13], [8, 13], [9, 13], [12, 13], [13, 13]].map(([x, y]) => ({ x: x ?? 0, y: y ?? 0, talk: [{ script: 'c5.stall' }] })),
+  ],
+}
+
+/* ---------- the counting house ---------- */
+const counting = new Painter(16, 10, '.')
+  .rect(0, 0, 16, 1, '#').rect(0, 0, 1, 10, '#').rect(15, 0, 1, 10, '#').rect(0, 9, 16, 1, '#')
+  .set(4, 0, 'w').set(11, 0, 'w')
+  .rect(2, 1, 12, 1, 'L')
+  .rect(5, 4, 3, 1, 'T').set(6, 3, 'c').set(14, 3, 'S').set(14, 4, 'S').rect(6, 6, 4, 2, 'r')
+  .set(1, 6, 'x').set(1, 7, 'x')
+  .set(7, 9, 'D').set(8, 9, 'D')
+
+export const COUNTING: GameMap = {
+  id: 'bramblecross.counting',
+  name: 'The counting house',
+  indoors: true,
+  rows: counting.rows(),
+  legend: {
+    '#': T('wall', false), w: T('window', false), '.': T('floor', true), r: T('rug', true), L: T('shelf', false), T: T('table', false),
+    c: T('chair', false), S: T('dresser', false), x: T('strongbox', false), D: T('door', true),
+  },
+  warps: [
+    { x: 7, y: 9, to: { map: 'bramblecross.town', x: 13, y: 6, dir: 'down' } },
+    { x: 8, y: 9, to: { map: 'bramblecross.town', x: 13, y: 6, dir: 'down' } },
+  ],
+  npcs: [
+    // at the end of his desk, standing, the pen still in his hand
+    { id: 'fell', who: 'fell', x: 8, y: 4, dir: 'down', keepsFacing: false, talk: [{ when: ['c5.ledgers'], script: 'c5.fell.after' }, { when: ['c5.fell'], script: 'c5.fell.again' }, { script: 'c5.fell' }] },
+  ],
+  things: [
+    ...SHELVES.flatMap((s) => s.xs.map((x) => ({ x, y: 1, talk: [{ when: ['!c5.fell'], script: 'c5.fell' }, { when: [s.flag], script: 'c5.shelf.done' }, { script: s.script }] }))),
+    ...[5, 6, 7].map((x) => ({ x, y: 4, talk: [{ when: ['c5.ledgers'], script: 'c5.desk.after' }, { script: 'c5.desk' }] })),
+    ...[6, 7].map((y) => ({ x: 1, y, talk: [{ when: ['c5.ledgers'], script: 'c5.strongbox.after' }, { script: 'c5.strongbox' }] })),
+    ...[3, 4].map((y) => ({ x: 14, y, talk: [{ script: 'c5.cabinet' }] })),
+  ],
+}
+
+/* ---------- the Toll Gate ---------- */
+const inn = new Painter(14, 9, '.')
+  .rect(0, 0, 14, 1, '#').rect(0, 0, 1, 9, '#').rect(13, 0, 1, 9, '#').rect(0, 8, 14, 1, '#')
+  .set(3, 0, 'w').set(10, 0, 'w')
+  .set(6, 1, 's').set(7, 1, 's')
+  .rect(1, 3, 3, 1, 'T')
+  .rect(6, 5, 2, 1, 'T').set(5, 5, 'c').set(8, 5, 'c')
+  .set(12, 1, 'b').set(12, 2, 'b')
+  .rect(9, 2, 2, 1, 'r')
+  .set(6, 8, 'D').set(7, 8, 'D')
+
+export const INN: GameMap = {
+  id: 'bramblecross.inn',
+  name: 'The Toll Gate',
+  indoors: true,
+  rows: inn.rows(),
+  legend: {
+    '#': T('wall', false), w: T('window', false), '.': T('floor', true), r: T('rug', true), s: T('stove', false), T: T('table', false),
+    c: T('chair', false), b: T('bed', false), D: T('door', true),
+  },
+  warps: [
+    { x: 6, y: 8, to: { map: 'bramblecross.town', x: 29, y: 6, dir: 'down' } },
+    { x: 7, y: 8, to: { map: 'bramblecross.town', x: 29, y: 6, dir: 'down' } },
+  ],
+  npcs: [
+    { id: 'wenna', who: 'wenna', x: 2, y: 2, dir: 'down', talk: [{ when: ['c5.done'], script: 'c5.wenna.morning' }, { when: ['c5.stew'], script: 'c5.wenna.after' }, { when: ['c5.ledgers'], script: 'c5.wenna.stew' }, { script: 'c5.wenna' }] },
+    { id: 'jem', who: 'jem', x: 9, y: 4, dir: 'left', when: ['!c5.done'], talk: [{ when: ['c5.jem.1'], script: 'c5.jem.again' }, { script: 'c5.jem' }] },
+  ],
+  things: [
+    ...[1, 2].map((y) => ({ x: 12, y, talk: [{ when: ['c5.done'], script: 'c5.bed.morning' }, { when: ['c5.ledgers'], script: 'c5.sleep' }, { script: 'c5.bed.notyet' }] })),
+    ...[6, 7].map((x) => ({ x, y: 1, talk: [{ script: 'c5.hearth' }] })),
+    ...[6, 7].map((x) => ({ x, y: 5, talk: [{ script: 'c5.inn.table' }] })),
+    ...[3, 10].map((x) => ({ x, y: 0, talk: [{ when: ['c5.done'], script: 'c5.window.morning' }, { script: 'c5.inn.window' }] })),
+  ],
+}
+
+/* ---------- the river road and the ditch at the bottom of the hill ---------- */
+const ditch = new Painter(24, 16, 'g')
+  .rect(0, 0, 24, 1, 't').rect(0, 15, 24, 1, 't').rect(0, 0, 1, 16, 't').rect(23, 0, 1, 16, 't')
+  .rect(19, 0, 4, 15, '~')
+  // the road down the hill between its hedges, then out across the bottom to the ditch
+  .rect(10, 1, 1, 8, 'h').rect(13, 1, 1, 8, 'h').rect(11, 0, 2, 12, 'p')
+  .rect(8, 12, 8, 2, 'x')
+  .set(3, 3, 't').set(6, 6, 't').set(2, 10, 't').set(16, 4, 't').set(17, 9, 't').set(4, 13, 't')
+  .set(5, 2, 'F').set(15, 7, 'F').set(7, 11, 'F').set(17, 13, 'F')
+
+export const DITCH: GameMap = {
+  id: 'bramblecross.ditch',
+  name: 'The river road',
+  rows: ditch.rows(),
+  legend: {
+    g: T('grass', true), t: T('tree', false), p: T('path', true), h: T('hedge', false), '~': T('water', false), x: T('ditch', true), F: T('flowers', true),
+  },
+  warps: [
+    { x: 11, y: 0, to: { map: 'bramblecross.town', x: 20, y: 20, dir: 'up' } },
+    { x: 12, y: 0, to: { map: 'bramblecross.town', x: 20, y: 20, dir: 'up' } },
+  ],
+  npcs: [
+    { id: 'brannock.ditch', who: 'brannock.down', x: 12, y: 12, dir: 'up', keepsFacing: true, when: ['c5-brannock.won', '!c5.choice'], talk: [{ script: 'c5.ditch.brannock' }] },
+    { id: 'gristle.ditch', who: 'gristle', x: 13, y: 12, dir: 'left', keepsFacing: true, when: ['c5-brannock.won', '!gristle'], talk: [{ when: ['c5.unclipped'], script: 'c5.gristle.stays' }, { script: 'c5.ditch.gristle' }] },
+  ],
+  decor: [{ who: 'bike.rider.down', x: 9, y: 12, dir: 'left', when: ['c5-brannock.won'], block: true, dy: 4 }],
+  triggers: [
+    // a mile up the road
+    { x: 11, y: 3, script: 'c5.gristle.follows', when: ['c5.unclipped', '!gristle'] },
+    { x: 12, y: 3, script: 'c5.gristle.follows', when: ['c5.unclipped', '!gristle'] },
+  ],
+  things: [
+    { x: 9, y: 12, talk: [{ script: 'c5.ditch.bike' }] },
+    ...[8, 10, 11, 12, 13, 14, 15].map((x) => ({ x, y: 13, talk: [{ script: 'c5.ditch.stones' }] })),
+  ],
+}
+
+/* ---------- what Chapter 5 adds to the bridge ---------- */
+const BEFORE_DOGS = ['c5', '!c5-toll-dogs.won']
+
+export const CHAPTER5_ADDS: Readonly<Record<string, MapAdds>> = {
+  'bramblecross.bridge': {
+    npcs: [
+      // Brannock's yard dogs, loose on the road where it comes down to the bridge
+      { id: 'yarddog.1', who: 'yarddog', x: 6, y: 5, dir: 'left', when: BEFORE_DOGS, talk: [{ script: 'c5.dogs.look' }] },
+      { id: 'yarddog.2', who: 'yarddog', x: 6, y: 6, dir: 'left', when: BEFORE_DOGS, talk: [{ script: 'c5.dogs.look' }] },
+      // his two toll-riders, across the far end of the bridge, so nobody gets by without paying
+      { id: 'tollrider.1', who: 'tollrider', x: 13, y: 5, dir: 'left', when: ['c5', '!c5-toll-riders.won'], talk: [{ script: 'c5.tollrider' }] },
+      { id: 'tollrider.2', who: 'tollrider', x: 13, y: 6, dir: 'left', when: ['c5', '!c5-toll-riders.won'], talk: [{ script: 'c5.tollrider' }] },
+      // Quill, by the sign, writing it down
+      { id: 'quill.c5', who: 'quill', x: 8, y: 4, dir: 'down', when: ['c5'], talk: [{ when: ['c5-brannock.won'], script: 'c5.quill.after' }, { when: ['c5.quill.1'], script: 'c5.quill.again' }, { script: 'c5.quill' }] },
+    ],
+    talk: {
+      brannock: [{ when: ['c5', 'c5-toll-riders.won'], script: 'c5.brannock.again' }, { when: ['c5', 'c5.brannock.asked'], script: 'c5.brannock.asked' }, { when: ['c5'], script: 'c5.brannock' }],
+      gristle: [{ when: ['c5'], script: 'c5.gristle.bridge' }],
+    },
+    hide: { brannock: ['!c5-brannock.won'], gristle: ['!c5-brannock.won'] },
+    triggers: [
+      // the dogs meet him wherever he comes down to the river
+      ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((y) => ({ x: 4, y, script: 'c5.dogs', when: BEFORE_DOGS })),
+      // not home: there's nothing there
+      ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((y) => ({ x: 0, y, script: 'c5.west', when: ['c5'] })),
+      // over the bridge, once it's his to cross
+      { x: 23, y: 5, script: 'c5.to.town', when: ['c5-brannock.won'] },
+      { x: 23, y: 6, script: 'c5.to.town', when: ['c5-brannock.won'] },
+      ...[4, 7, 9, 10].map((y) => ({ x: 23, y, script: 'c5.east.edge', when: ['c5'] })),
+      { x: 17, y: 10, script: 'c5.south', when: ['c5'] },
+    ],
+    things: [
+      { x: 7, y: 3, talk: [{ when: ['c5-brannock.won'], script: 'c5.sign.after' }, { when: ['c5'], script: 'c5.sign' }] },
+      ...[16, 22].map((x) => ({ x, y: 3, talk: [{ when: ['c5'], script: 'c5.market.window' }] })),
+      ...[[19, 8], [20, 8], [22, 8], [23, 8], [19, 10], [20, 10]].map(([x, y]) => ({ x: x ?? 0, y: y ?? 0, talk: [{ when: ['c5'], script: 'c5.stall.bridge' }] })),
+    ],
+  },
+}
+
+/* ---------- the scripts ---------- */
+const ALL_SHELVES = SHELVES.map((s) => s.flag)
+
+export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
+  // from the end of Act I's card
+  'c5.open': [
+    { chapter: 5, title: 'The bridge' },
+    { set: 'c5' },
+    { warp: { map: 'bramblecross.bridge', x: 1, y: 5, dir: 'right' } },
+    { checkpoint: true },
+    { fade: 'in' },
+    { narrate: 'Eight days on the valley road. He sleeps in hedges. He hasn’t eaten properly since the barn, and he doesn’t notice.' },
+    { narrate: 'Pip rides on the handlebars and won’t look at him. The field mouse hasn’t come out of the crate since Lowfield.' },
+    { narrate: 'Bramblecross, on market day. The toll is still on the bridge. So is Brannock.' },
+  ],
+  'c5.west': [{ narrate: 'Back down the valley is Lowfield. There’s nothing there now but what he left in the top field.' }, { back: true }],
+  'c5.east.edge': [{ narrate: 'Houses, and the backs of the market. The way into town is the road, over the bridge.' }, { back: true }],
+  'c5.south': [{ narrate: 'The path down to the water. Loin isn’t here for the river.' }, { back: true }],
+  'c5.to.town': [{ warp: { map: 'bramblecross.town', x: 1, y: 9, dir: 'right' } }],
+  'c5.sign': [{ narrate: 'BRAMBLECROSS. BRIDGE TOLL BY ORDER OF THE FAMILY. Somebody’s word under it, the one Marjoram would clip you for, has been painted over. Someone’s painted it back.' }],
+  'c5.sign.after': [{ narrate: 'BRIDGE TOLL BY ORDER OF THE FAMILY. Quill has drawn a line through TOLL in ink, very neatly, with a ruler.' }],
+  'c5.market.window': [{ narrate: 'Shutters, Family gold. Everybody behind them is watching the bridge.' }],
+  'c5.stall.bridge': [{ narrate: 'Nobody’s selling. Everybody on the market side has found a reason to stand still and look at the bridge.' }],
+
+  /* the dogs */
+  'c5.dogs': [
+    { narrate: 'Two of Brannock’s yard dogs come off the river bank and plant themselves across the road, shoulder to shoulder, hackles up. They don’t bark. They’ve been taught not to.' },
+    { say: 'pip', text: '...', mood: 0 },
+    { narrate: 'Yard dogs are sprinters: all teeth, then nothing left. Pip and the mouse spin, and a spinner goes round a sprinter. Let them blow up, then hit.' },
+    { choice: ['Send your pets in', 'Back off'], then: [
+      [{ fight: 'c5-toll-dogs', phase: 1 }],
+      [{ narrate: 'The dogs watch him go back up the road. They don’t follow. They don’t need to.' }, { back: true }],
+    ] },
+  ],
+  'c5.dogs.look': [{ narrate: 'Brindle, heavy in the jaw, a ring of brass on each collar. Family dogs.' }],
+  'c5-toll-dogs.after': [
+    { if: ['c5-toll-dogs.won'], then: [
+      { narrate: 'The first dog goes off up the bank with its tail between its legs. The second looks at Pip, thinks better of it, and goes the other way.' },
+      { walk: 'yarddog.1', path: ['up', 'up', 'up', 'up'], together: true, off: true },
+      { walk: 'yarddog.2', path: ['down', 'down', 'down', 'down', 'down'], off: true },
+      { narrate: 'Pip and the field mouse go up a level each.' },
+      { say: 'brannock', text: 'Oi. OI. Those are my dogs.', mood: 1 },
+    ], else: [
+      { narrate: 'The dogs run Pip into the hedge and the mouse back into the crate, and sit down again in the road as if nothing’s happened.' },
+      { narrate: 'Up on the bridge Brannock is laughing. You can try again.' },
+      { back: true },
+    ] },
+  ],
+
+  /* Quill */
+  'c5.quill': [
+    { say: 'quill', text: 'Loin? From Lowfield? We heard. I’m so... we all heard.', mood: 0 },
+    { say: 'quill', text: 'Don’t. Whatever you’re going to do. He’s got the riders and the dogs and he’s got the Family behind him.', mood: 0 },
+    { say: 'loin', text: 'Write it down.' },
+    { set: 'c5.quill.1' },
+  ],
+  'c5.quill.again': [{ narrate: 'Quill opens his book, and looks at the page, and doesn’t write anything. His hand’s shaking.' }],
+  'c5.quill.after': [
+    { say: 'quill', text: 'I wrote it all down. The bridge, the market, the road. Every word.', mood: 0 },
+    { say: 'quill', text: 'I’m not going to send it anywhere.', mood: 0 },
+  ],
+
+  /* the bridge */
+  'c5.tollrider': [{ say: 'tollrider', text: 'Penny a wheel. Pay the man, or turn round.', mood: 0 }],
+  'c5.gristle.bridge': [
+    { narrate: 'Gristle is standing up on the end of his chain. He isn’t looking at Loin’s face. He’s looking at the mark on his shoulder.' },
+    { say: 'gristle', text: '...', mood: 2 },
+  ],
+  'c5.brannock': [
+    { say: 'brannock', text: 'Toll. Penny a wheel, and you’ve got two.', mood: 0 },
+    { say: 'brannock', text: 'Christ, look at the state of you. Where’d you sleep, a ditch?', mood: 2 },
+    { narrate: 'Loin doesn’t answer. He doesn’t get off the bike. He’s looking at the chain in Brannock’s fist.' },
+    { set: 'c5.brannock.asked' },
+    { run: 'c5.brannock.choice' },
+  ],
+  'c5.brannock.asked': [{ say: 'brannock', text: 'You again. Penny, or piss off back where you came from.', mood: 0 }, { run: 'c5.brannock.choice' }],
+  'c5.brannock.choice': [
+    { choice: ['Go through him (his toll-riders, then Gristle, then Brannock himself, live on the bike)', 'Not yet'], then: [
+      [
+        { say: 'brannock', text: 'Lads.', mood: 1 },
+        { walk: 'tollrider.1', to: [[12, 6], [11, 6], [10, 6]], together: true, toward: 'brannock' },
+        { wait: 0.4, walks: true },
+        { narrate: 'The first toll-rider comes at him off the bridge, standing on the pedals, laughing.' },
+        { fight: 'c5-toll-riders', phase: 2 },
+      ],
+      [{ say: 'brannock', text: 'Thought not. Next time it’s two.', mood: 2 }],
+    ] },
+  ],
+  'c5-toll-riders.after': [
+    { if: ['c5-toll-riders.won'], then: [
+      { narrate: 'The first one goes over the rail into the river, bike and all. The second remembers he’s needed at home.' },
+      { walk: 'tollrider.2', path: ['right', 'right', 'right', 'right', 'right'], together: true, off: true },
+      { walk: 'tollrider.1', to: [[13, 6], [13, 5]], path: ['right', 'right', 'right', 'right'], off: true },
+      { say: 'brannock', text: '...Right.', mood: 1 },
+      { narrate: 'Brannock lets the chain out to its full length.' },
+      { run: 'c5.gristle.in' },
+    ], else: [
+      { narrate: 'They put him on the planks of the bridge and stand on his hands for a bit. Brannock doesn’t even get up.' },
+      { say: 'brannock', text: 'Penny. Next time.', mood: 2 },
+      { narrate: 'You can go again. They aren’t going anywhere. Neither is he.' },
+    ] },
+  ],
+  'c5.gristle.in': [
+    { checkpoint: true },
+    { narrate: 'Gristle comes off the bridge at your pets with his head down. He doesn’t make a sound.' },
+    { narrate: 'A razorback climbs: he digs in and grinds, and a spinner just glances off him. Push on is Diesel, and Diesel wears a climber down.' },
+    { fight: 'c5-brannock', phase: 1 },
+  ],
+  'c5-brannock.p1': [
+    { if: ['c5-brannock.p1.won'], then: [
+      { narrate: 'Gristle goes down on the planks and stays down, breathing hard. He looks up at Brannock as if he’s waiting to be told what for.' },
+    ], else: [
+      { narrate: 'Gristle stands over your pets until they stop moving, then goes back to Brannock’s boot. He’ll be at his wheel.' },
+    ] },
+    { say: 'brannock', text: 'Go on, then, bean boy. Catch me.', mood: 2 },
+    { narrate: 'Brannock gets on his bike. He goes hard at once, three times, trying to break you early. Then he sits on your wheel and talks.' },
+    { fight: 'c5-brannock', phase: 2 },
+  ],
+  'c5.brannock.again': [
+    { say: 'brannock', text: 'Back for more? It’s two pennies now. Three for the pigeon.', mood: 2 },
+    { choice: ['Go again (Brannock, live on the bike)', 'Not yet'], then: [
+      [{ narrate: 'Brannock gets on his bike, grinning.' }, { fight: 'c5-brannock', phase: 2 }],
+      [{ say: 'brannock', text: 'Take your time. I’m not going anywhere.', mood: 0 }],
+    ] },
+  ],
+  'c5-brannock.after': [
+    { if: ['c5-brannock.won'], then: [
+      { narrate: 'He can’t hold it. Loin chases him off the bridge and through the market, through Ned’s pears and Ama’s bolts of cloth, up the river road past the last houses, and down the other side.' },
+      { narrate: 'At the bottom of the hill Brannock looks back once, and Loin’s there, on his wheel, where he’s been the whole way.' },
+      { narrate: 'Brannock goes into the ditch with his bike on top of him.' },
+      { fade: 'out' },
+      { warp: { map: 'bramblecross.ditch', x: 12, y: 11, dir: 'down' } },
+      { run: 'c5.ditch' },
+    ], else: [
+      { narrate: 'He drops Loin on the river road and freewheels back down to the bridge, laughing, and takes a penny off a woman with a goose while Loin’s still getting his breath.' },
+      { say: 'brannock', text: 'Toll’s gone up.', mood: 2 },
+      { narrate: 'He’s back on the bridge. So is Gristle. You can go again.' },
+    ] },
+  ],
+
+  /* the ditch */
+  'c5.ditch': [
+    { checkpoint: true },
+    { fade: 'in' },
+    { narrate: 'Loin gets off his bike.' },
+    { narrate: 'He doesn’t remember deciding to. He remembers the stones, and the noise, and that he doesn’t stop when Brannock starts screaming.' },
+    { narrate: 'He breaks Brannock’s hands on the stones, the right and then the left, so he’ll never hold a toll chain again.' },
+    { say: 'brannock.down', text: 'You mad little bastard. You mad little fucking...', mood: 1 },
+    { say: 'brannock.down', text: 'What did I do? What the fuck did I DO?', mood: 1 },
+    { say: 'loin', text: 'Lowfield.', mood: 2 },
+    { say: 'brannock.down', text: 'What? The beans? The bean farm? I took a penny off you! I took a fucking PENNY off you!', mood: 2 },
+    { narrate: 'He’s crying. He’s never heard of it. He says so, over and over, and Loin watches him cry and doesn’t believe a word of it.' },
+    { run: 'c5.ditch.gristle' },
+  ],
+  'c5.ditch.gristle': [
+    { narrate: 'Gristle has come down into the ditch. He stands over his master for a long moment.' },
+    { narrate: 'Then he looks at Loin.' },
+    { say: 'gristle', text: '...', mood: 1 },
+    { narrate: 'The chain runs from his collar to Brannock’s belt. Four years of it. Loin unclips it, and lets it drop in the water.' },
+    { set: 'c5.unclipped' },
+    { narrate: 'Gristle doesn’t move.' },
+    { run: 'c5.ditch.choice' },
+  ],
+  'c5.ditch.brannock': [{ run: 'c5.ditch.choice' }],
+  'c5.ditch.choice': [
+    { narrate: 'Nobody on this road is going to stop him. He can do whatever he likes with what’s left of Brannock.' },
+    { choice: [
+      'Take him to the Wardens’ post in Bramblecross. He lives, and the Wardens have him.',
+      'Let him go. He lives, and goes where he likes.',
+      'Finish him. He dies here, in the ditch.',
+    ], cancel: null, then: [
+      [
+        { set: 'c5.choice' }, { set: 'c5.brannock.wardens' },
+        { narrate: 'Corin Vale, the Wardens’ post rider, comes down the river road on his round twenty minutes later and finds the two of them.' },
+        { narrate: 'He looks at Brannock’s hands for a long time. Then he puts him across his saddle and walks him up the hill to the post, and doesn’t ask Loin a single question.' },
+        { fade: 'out' }, { leave: 'brannock.ditch' }, { fade: 'in' },
+      ],
+      [
+        { set: 'c5.choice' }, { set: 'c5.brannock.free' },
+        { narrate: 'Loin lets him go. Brannock gets up onto his knees, his hands held to his chest like two dead birds, and goes off along the river on foot, the long way, away from Bramblecross.' },
+        { narrate: 'He doesn’t look back. Nobody in the valley will ever pay him a toll again.' },
+        { fade: 'out' }, { leave: 'brannock.ditch' }, { fade: 'in' },
+      ],
+      [
+        { set: 'c5.choice' }, { set: 'c5.brannock.dead' },
+        { narrate: 'Loin finishes it. It doesn’t take long, and it isn’t clean, and Gristle watches all of it.' },
+        { narrate: 'He rolls what’s left into the river, and the current takes it round the bend.' },
+        { narrate: 'The river can have what’s left. He hears himself think it before he knows he’s going to. He’s heard someone say it before.' },
+        { fade: 'out' }, { leave: 'brannock.ditch' }, { fade: 'in' },
+      ],
+    ] },
+    { narrate: 'Loin learns The Ditch and Toll Chain.' },
+    { narrate: 'Gristle is still standing in the ditch when Loin climbs out of it. He doesn’t follow.' },
+  ],
+  'c5.gristle.stays': [{ narrate: 'Gristle looks at the water where the chain went in. He doesn’t look up.' }, { say: 'gristle', text: '...', mood: 1 }],
+  'c5.ditch.bike': [{ narrate: 'Brannock’s bike, in the ditch, its front wheel folded in half. Family black. Gold on the head tube, where the paint isn’t scraped off.' }],
+  'c5.ditch.stones': [{ narrate: 'Stones. Some of them are darker than the others.' }],
+  'c5.gristle.follows': [
+    { narrate: 'A mile up the road, there’s a sound behind him. Hooves on the stones, not hurrying.' },
+    { narrate: 'Gristle. He stops when Loin stops, a few lengths back, and looks at him as if Loin’s the one who’s late.' },
+    { say: 'gristle', text: '...', mood: 1 },
+    { set: 'gristle' },
+    { narrate: 'Gristle walks with you now. Nobody told him to.' },
+  ],
+  'c5.gristle.with': [{ say: 'gristle', text: '...', mood: 1 }, { narrate: 'Gristle walks a length behind, never beside. When Loin stops, he stops. He hasn’t taken his eyes off the brand.' }],
+  'c5.gristle.with.after': [{ say: 'gristle', text: '...', mood: 0 }, { narrate: 'Gristle has found a bone somewhere. He won’t say where. He carries it the way other people carry a sword.' }],
+  'c5.pip': [{ say: 'pip', text: '...', mood: 0 }, { narrate: 'Pip looks at you, then at the bridge, then at you. She’s not going to tell you not to.' }],
+
+  /* the town */
+  'c5.east': [{ narrate: 'The road out east, up toward the Sawtooth. Not yet. Whatever’s in the counting house first.' }, { back: true }],
+  'c5.east.later': [{ narrate: 'The Sawtooth road. Chapter 6 isn’t built yet; this is as far as the story goes for now.' }, { back: true }],
+  'c5.post.sign': [{ narrate: 'THE WARDENS’ POST, BRAMBLECROSS. Under it, in chalk: CLOSED FOR DINNER. Under that, older chalk: CLOSED.' }],
+  'c5.inn.sign': [{ narrate: 'THE TOLL GATE. ROOMS. STEW. A painted bridge, a painted gate across it, and a painted hog in Family gold with his hand out.' }],
+  'c5.post.door': [{ narrate: 'Locked. There’s a bell. There’s a note on the bell: DO NOT RING.' }],
+  'c5.bakery.door': [{ narrate: 'Warm through the wood. Loin’s stomach turns over at the smell, hard enough to hurt.' }],
+  'c5.trough': [{ narrate: 'A horse trough. Loin puts his whole head in it, and keeps it there until he has to come up.' }],
+  'c5.window': [{ narrate: 'Faces, and then no faces, as the shutters go to. Bramblecross has seen what came over the bridge.' }],
+  'c5.window.morning': [{ narrate: 'Morning. People going about their business, and all of them doing it a long way from Loin.' }],
+  'c5.stall': [{ narrate: 'Pears in the gutter, a bolt of blue cloth trodden flat. The stalls Brannock went through, and then Loin.' }],
+  'c5.hollis': [
+    { say: 'warden', text: 'Post’s shut to callers. Unless you’ve something to report.', mood: 0 },
+    { say: 'loin', text: 'Where were you? Midsummer. Where were the Wardens?' },
+    { say: 'warden', text: 'Where we always are, son. Halden, mostly.', mood: 0 },
+    { set: 'c5.hollis.1' },
+  ],
+  'c5.hollis.again': [{ narrate: 'Sergeant Hollis looks at the brand on Loin’s shoulder, then at the counting house, and then at nothing at all.' }],
+  'c5.corin': [
+    { say: 'corin', text: 'Loin. I took a letter up to your farm, once. A big one, for Barnaby.', mood: 0 },
+    { say: 'corin', text: 'I go past it twice a week. I don’t look any more.', mood: 0 },
+  ],
+  'c5.corin.morning': [{ say: 'corin', text: 'Sawtooth road’s east. Steepest road in the valley. Eat something first.', mood: 0 }],
+  'c5.doorguard': [
+    { say: 'doorguard', text: 'Counting house. Family business. Hop it.', mood: 0 },
+    { say: 'loin', text: 'It’s my business.' },
+    { choice: ['Move him (the door guard, live on the bike)', 'Not yet'], then: [
+      [{ say: 'doorguard', text: 'I saw what you did to Brannock’s lads. I’m not Brannock’s lads.', mood: 0 }, { fight: 'c5-counting-house', phase: 2 }],
+      [{ narrate: 'The door guard folds his arms. He has very large arms.' }],
+    ] },
+  ],
+  'c5-counting-house.after': [
+    { if: ['c5-counting-house.won'], then: [
+      { narrate: 'The door guard sits down in the gutter, holding his ribs, and decides the books can look after themselves.' },
+      { fade: 'out' },
+      { leave: 'doorguard' },
+      { warp: { map: 'bramblecross.counting', x: 7, y: 7, dir: 'up' } },
+      { fade: 'in' },
+      { run: 'c5.fell' },
+    ], else: [
+      { narrate: 'He takes Loin by the back of the neck and the seat of his shorts and throws him into the street.' },
+      { say: 'doorguard', text: 'Hop. It.', mood: 0 },
+    ] },
+  ],
+  'c5.bryn': [
+    { say: 'bryn', text: 'You look like you’ve not eaten in a week.', mood: 0 },
+    { say: 'loin', text: 'Eight days.' },
+    { say: 'bryn', text: 'Then that’s yours. No, take it. Pay me when you’re... when you’re better.', mood: 0 },
+    { narrate: 'A loaf, still hot. Loin eats half of it standing in the street and puts the other half in the crate. The field mouse comes out for it. It’s the first time in eight days.' },
+    { set: 'c5.bread' },
+  ],
+  'c5.bryn.after': [{ say: 'bryn', text: 'Don’t thank me. Just don’t make a mess of my shop.', mood: 0 }],
+  'c5.pim': [
+    { say: 'pim', text: 'Did you really do Brannock? Did you? Can I see your shoulder? Is that the Family’s?', mood: 0 },
+    { say: 'pim', text: 'My mam says if I talk to you she’ll skin me. MAM. I’m not talking to him.', mood: 0 },
+    { set: 'c5.pim.1' },
+  ],
+  'c5.pim.again': [{ narrate: 'Pim is following you round the square at a distance of exactly three lengths, pretending he isn’t.' }],
+  'c5.ned': [
+    { say: 'ned', text: 'You went through my pears. Through them. Every one.', mood: 0 },
+    { narrate: 'He looks at Loin properly, then, and stops being angry.' },
+    { say: 'ned', text: 'Here. Go on. Don’t tell...', mood: 0 },
+    { narrate: 'He stops. He knows who he was going to say. He gives Loin the pear anyway.' },
+    { narrate: 'Loin eats it in four bites, standing up, the way Barnaby never let him.' },
+    { set: 'c5.pear' },
+  ],
+  'c5.ned.after': [{ narrate: 'Ned is picking pears out of the gutter, one at a time, and putting them back on the cart as if he could still sell them.' }],
+  'c5.ama': [
+    { say: 'ama', text: 'Arms out. No...', mood: 0 },
+    { narrate: 'She stops with the tape in her hands. She’s looking at his shoulder.' },
+    { say: 'ama', text: 'Who did that to you, love?', mood: 0 },
+    { say: 'loin', text: 'You know who.' },
+    { narrate: 'She opens her mouth, and closes it, and puts the tape away.' },
+    { set: 'c5.ama.1' },
+  ],
+  'c5.ama.again': [{ narrate: 'Ama is folding the trodden cloth very carefully, so as not to look at you.' }],
+
+  /* the counting house */
+  'c5.fell': [
+    { checkpoint: true },
+    { narrate: 'Tobin Fell doesn’t run. He’s a small exact man with reading glasses on a chain, and he finishes the line he’s writing before he looks up.' },
+    { say: 'fell', text: 'You’ll be from Lowfield.', mood: 0 },
+    { say: 'loin', text: 'You know what you did.', mood: 2 },
+    { narrate: 'Fell looks at the mark on Loin’s shoulder for a long time. He takes his glasses off to do it, and then puts them back on and looks again.' },
+    { say: 'fell', text: 'That’s not ours.', mood: 0 },
+    { say: 'loin', text: 'Don’t.' },
+    { say: 'fell', text: 'The Family has never marked anyone. Not once, in thirty years of my books. And the iron’s wrong. Look at the tail of it. Whoever made that has heard our seal described, and never seen it.', mood: 0 },
+    { shake: 0.4 },
+    { narrate: 'Loin hits the desk hard enough to split the top. Fell doesn’t flinch. He waits.' },
+    { say: 'fell', text: 'I’m sorry about Marjoram.', mood: 0 },
+    { say: 'fell', text: 'She was the most honest rider who ever brought me a haul. To the penny, every time, for twenty years. You don’t know how rare that is.', mood: 0 },
+    { narrate: 'Loin doesn’t hear the rest. He’s already at the shelves.' },
+    { set: 'c5.fell' },
+  ],
+  'c5.fell.again': [
+    { say: 'fell', text: 'The Lowfield page isn’t on those shelves.', mood: 0 },
+    { narrate: 'He says it the way you’d say it looks like rain. He doesn’t say where it is.' },
+  ],
+  'c5.fell.after': [{ say: 'fell', text: 'Go to bed, Lowfield. The Toll Gate. Tell Wenna I’m paying.', mood: 0 }],
+  'c5.shelf.halden': [
+    { narrate: 'HALDEN. Rents, and toll receipts, and a long list of Warden officers with a sum beside every name. On the floor.' },
+    { set: 'c5.shelf.halden' }, { run: 'c5.shelves' },
+  ],
+  'c5.shelf.pan': [
+    { narrate: 'THE PAN. Salt, horses, fines paid at the start line, and a race that was fixed four years running. On the floor.' },
+    { set: 'c5.shelf.pan' }, { run: 'c5.shelves' },
+  ],
+  'c5.shelf.sawtooth': [
+    { narrate: 'THE SAWTOOTH. One farm at the top, MOTHER AGATHE in a big round hand, and more money going up that mountain than all the rest of the valley put together.' },
+    { narrate: 'Loin reads the name twice. Then the ledger goes on the floor.' },
+    { set: 'c5.shelf.sawtooth' }, { run: 'c5.shelves' },
+  ],
+  'c5.shelf.valley': [
+    { narrate: 'THE VALLEY. Bramblecross, Ferrow, Coldharbour... Lowfield should be next. There’s a stub where the page was, cut close to the spine with a very sharp knife.' },
+    { set: 'c5.shelf.valley' }, { run: 'c5.shelves' },
+  ],
+  'c5.shelf.done': [{ narrate: 'On the floor now, with the rest.' }],
+  'c5.shelves': [{ if: ALL_SHELVES, then: [{ run: 'c5.ledgers' }] }],
+  'c5.ledgers': [
+    { narrate: 'Then he tears the counting house apart. Every drawer, the cabinet, the strongbox, the boards under the desk. It takes an hour.' },
+    { narrate: 'Fell sits on his stool through all of it, with his hands folded, and lifts his feet when Loin needs the floor.' },
+    { say: 'loin', text: 'Where is it?', mood: 2 },
+    { say: 'fell', text: 'Not here.', mood: 0 },
+    { narrate: 'It’s the truth. It isn’t the answer. Loin knows the difference, and can’t make him give the other one.' },
+    { say: 'fell', text: 'Go to bed, Lowfield. The Toll Gate has rooms. Tell Wenna I’m paying.', mood: 0 },
+    { set: 'c5.ledgers' },
+    { set: 'dusk' },
+  ],
+  'c5.desk': [{ narrate: 'Fell’s desk. A ledger open at today, a pen, a blotter, and the split where Loin’s fist went.' }],
+  'c5.desk.after': [{ narrate: 'Fell has turned the ledger to a clean page and gone on writing, as if the room weren’t on the floor around him.' }],
+  'c5.strongbox': [{ narrate: 'An iron strongbox. Locked. Loin will come back to it.' }],
+  'c5.strongbox.after': [{ narrate: 'The strongbox, open, the lid bent back. Coins, and seals, and receipts. No page.' }],
+  'c5.cabinet': [{ narrate: 'Pigeonholes, every one with a name in Fell’s small square hand. None of them says Lowfield.' }],
+
+  /* the Toll Gate */
+  'c5.wenna': [
+    { say: 'wenna', text: 'Rooms are a shilling. Stew’s a penny. You look like you can’t afford either.', mood: 0 },
+    { narrate: 'She’s right.' },
+  ],
+  'c5.wenna.stew': [
+    { say: 'wenna', text: 'Fell sent his boy round. You’re paid for. Sit down.', mood: 0 },
+    { narrate: 'The stew is mostly turnip. Loin eats three bowls of it, and Pip eats the bread, and Gristle lies across the door so nobody comes in.' },
+    { say: 'wenna', text: 'Room at the top of the stairs. The bed by the window.', mood: 0 },
+    { set: 'c5.stew' },
+  ],
+  'c5.wenna.after': [{ say: 'wenna', text: 'Bed. You’re asleep on your feet.', mood: 0 }],
+  'c5.wenna.morning': [{ say: 'wenna', text: 'You talked in your sleep. All night. I won’t say what.', mood: 0 }],
+  'c5.jem': [
+    { say: 'jem', text: 'Saw you come through the market like the devil was behind you. Then I saw what was in front of you.', mood: 0 },
+    { say: 'jem', text: 'I drove cattle past Lowfield twenty years. Best beans in the valley. I’m sorry, son.', mood: 0 },
+    { set: 'c5.jem.1' },
+  ],
+  'c5.jem.again': [{ narrate: 'Jem raises his mug an inch toward you, and drinks, and doesn’t say anything else.' }],
+  'c5.hearth': [{ narrate: 'The fire. Loin stands too close to it, until his shins burn, and doesn’t move.' }],
+  'c5.inn.table': [{ narrate: 'Rings from a hundred mugs, and a hog’s name carved in the wood. Someone’s carved a line through it.' }],
+  'c5.inn.window': [{ narrate: 'The square going dark, and the counting house with one lamp still lit.' }],
+  'c5.bed.notyet': [{ narrate: 'A bed. Loin can’t remember the last one. Not yet: there’s the counting house first.' }],
+  'c5.bed.morning': [{ narrate: 'The sheets are on the floor. He fought them, by the look of it, all night.' }],
+  'c5.sleep': [
+    { fade: 'out' },
+    { narrate: 'He sleeps for fourteen hours, and dreams of the barn, and wakes up with his fists shut so tight his hands won’t open.' },
+    { narrate: 'Fell’s people are frightened, and frightened people talk. By morning the whole inn knows what the Family’s ledgers say: the big money goes up the Sawtooth, to a farm at the top. To a woman called Mother Agathe.' },
+    { unset: 'dusk' },
+    { set: 'c5.done' },
+    { warp: { map: 'bramblecross.inn', x: 11, y: 1, dir: 'down' } },
+    { fade: 'in' },
+    { narrate: 'Loin learns where he’s going next.' },
+  ],
+}

@@ -14,8 +14,10 @@ const CANCEL = new Set(['KeyX', 'Escape', 'Backspace'])
 
 const C1_DONE = ['c1.awake', 'seen:lowfield.house:3,2', 'c1.told', 'c1.tusker', 'c1.haul', 'c1.haul.steady', 'c1.toll', 'c1.home', 'c1.slice']
 const C2_DONE = [...C1_DONE, 'c2', 'seen:lowfield.lane:9,8', 'c2.lane', 'c2.lane.steady', 'c2.collector', 'c2-hester.won', 'c2-hester.done', 'pip', 'c2-badger.won', 'mouse']
+const A1_DONE = [...C2_DONE, 'c3', 'c3.letter', 'c3.green', 'c3-fair.done', 'c3-fair.close', 'c3.packet', 'c1.barn', 'c4', 'c4.short', 'c4.lights', 'c4.dawn', 'c4.road', 'act1.done']
+const C5_DITCH = ['c5', 'c5-toll-dogs.won', 'c5-toll-riders.won', 'c5-brannock.won', 'c5.choice', 'c5.brannock.wardens', 'c5.unclipped', 'gristle']
 
-/** Places in Act I the dev panel can jump to, with the flags the story would have set by then. */
+/** Places in the story the dev panel can jump to, with the flags the story would have set by then. */
 const JUMPS: { label: string; save: SaveGame }[] = [
   { label: 'Chapter 1, waking up', save: { v: 1, chapter: 1, map: 'lowfield.house', x: 3, y: 2, dir: 'left', flags: [], at: 0 } },
   { label: 'Told to go (in the house)', save: { v: 1, chapter: 1, map: 'lowfield.house', x: 10, y: 3, dir: 'down', flags: ['c1.awake', 'seen:lowfield.house:3,2', 'c1.told'], at: 0 } },
@@ -28,6 +30,11 @@ const JUMPS: { label: string; save: SaveGame }[] = [
   { label: 'Chapter 3, the Fair', save: { v: 1, chapter: 3, map: 'lowfield.green', x: 8, y: 7, dir: 'left', flags: [...C2_DONE, 'c3', 'c3.letter', 'away', 'c3.green'], at: 0 } },
   { label: 'Chapter 4, midsummer (18+)', save: { v: 1, chapter: 3, map: 'lowfield.house', x: 2, y: 2, dir: 'left', flags: [...C2_DONE, 'c3', 'c3.letter', 'c3.green', 'c3-fair.done', 'c3-fair.close', 'c3.packet', 'c1.barn', 'dusk'], at: 0 } },
   { label: 'Chapter 4, the morning after', save: { v: 1, chapter: 4, map: 'lowfield.yard', x: 12, y: 9, dir: 'up', flags: [...C2_DONE, 'c3', 'c3.letter', 'c3.green', 'c3-fair.done', 'c3-fair.close', 'c3.packet', 'c1.barn', 'c4', 'c4.short', 'c4.lights', 'c4.dawn'], at: 0 } },
+  { label: 'Chapter 5, the bridge (Act II)', save: { v: 1, chapter: 5, map: 'bramblecross.bridge', x: 1, y: 5, dir: 'right', flags: [...A1_DONE, 'c5'], at: 0 } },
+  { label: 'Brannock (a boss fight)', save: { v: 1, chapter: 5, map: 'bramblecross.bridge', x: 8, y: 5, dir: 'right', flags: [...A1_DONE, 'c5', 'c5-toll-dogs.won', 'c5-toll-dogs.done'], at: 0 } },
+  { label: 'The ditch, the choice', save: { v: 1, chapter: 5, map: 'bramblecross.ditch', x: 12, y: 11, dir: 'down', flags: [...A1_DONE, 'c5', 'c5-toll-dogs.won', 'c5-toll-riders.won', 'c5-brannock.won'], at: 0, resume: 'c5.ditch' } },
+  { label: 'Bramblecross, the counting house', save: { v: 1, chapter: 5, map: 'bramblecross.town', x: 13, y: 8, dir: 'up', flags: [...A1_DONE, ...C5_DITCH], at: 0 } },
+  { label: 'The Toll Gate, after the ledgers', save: { v: 1, chapter: 5, map: 'bramblecross.inn', x: 6, y: 6, dir: 'up', flags: [...A1_DONE, ...C5_DITCH, 'c5-counting-house.won', 'c5.fell', 'c5.shelf.halden', 'c5.shelf.pan', 'c5.shelf.sawtooth', 'c5.shelf.valley', 'c5.ledgers', 'dusk'], at: 0 } },
 ]
 
 /** What the dev panel shows, copied out of the game whenever it changes. */
@@ -202,7 +209,7 @@ export function PokehogPage() {
 
   return (
     <div className="mx-auto max-w-[1008px] px-6 pb-16">
-      <PageHeader title="pokeHog" subtitle="Hogfather's Debt. Act I, Chapters 1 to 4. Work in progress: arrows or WASD to walk, Z, Space or Enter to talk, X or Esc to say no." />
+      <PageHeader title="pokeHog" subtitle="Hogfather's Debt. Act I and Chapter 5 of Act II. Work in progress: arrows or WASD to walk, Z, Space or Enter to talk, X or Esc to say no." />
       <div className="flex flex-col gap-4">
         {/* the game's grid at two screen pixels a pixel where there's room, else one and a half or one, so every pixel
             stays the same size; the edge is a ring drawn outside the 960 x 540, so it never squeezes the picture */}
