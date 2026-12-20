@@ -78,7 +78,8 @@ describe('losing a fight puts Loin where its line says', () => {
     const { steps } = play(id, flags)
     const i = steps.findIndex((s) => s.kind === 'narrate' && says.test(s.text))
     expect(i).toBeGreaterThanOrEqual(0)
-    const w = steps.slice(i).find((s) => s.kind === 'warp')
+    // (round 10: the line is said over where he lands, so the warp comes just before it)
+    const w = steps.slice(0, i).reverse().find((s) => s.kind === 'warp')
     return w?.kind === 'warp' ? w.to : undefined
   }
   it('the door guard throws him into the street', () => {
