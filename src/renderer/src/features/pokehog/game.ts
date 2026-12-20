@@ -4,7 +4,7 @@
 // this owns everything that happens in the world.
 
 import {
-  actOneSummary, advance, apart, clearOf, perchOn, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, holds, isWalking, MAPS, next, npcsShown, objective, pick,
+  actOneSummary, advance, apart, clearOf, makeWay, pickSeat, settleWay, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick,
   position, RIDES, riddenSeconds, rideShare, routeTo, sitRoute, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
@@ -148,6 +148,8 @@ const PERCH_SNOUT = 15
 const PERCH_SNOUT_DROP = 11
 /** Up behind his head, face on: how much of her (a share of her height) shows over the top of his head. */
 const PERCH_PEEK = 0.8
+/** Pip's picture may touch someone else's by this many grid pixels (square) at most where she sits: a corner, not her on them. */
+const PERCH_TOUCH = 12
 /** With no room over his head (a wall straight behind it), how far down from the top of his head her head goes, in
  * grid pixels: under his jaw and tusks, on his chest. */
 const PERCH_CHEST = 15
@@ -288,10 +290,11 @@ export class Game {
   private nudgeMap = ''
   /** The side of Loin Pip was last on (-1 left, 1 right, 0 not yet), kept while she follows him up or down a column. */
   private pipSide: -1 | 0 | 1 = 0
-  /** Act II: which of Loin's shoulders Pip rides, away from Gristle; picked again only once both have stopped. */
-  private perchSide: -1 | 0 | 1 = 0
-  /** Act II: neither of Loin's shoulders is good for Pip (a wall one side, someone the other): she sits up behind his head. */
-  private perchBack = false
+  /**
+   * Act II: where on Loin Pip rides: a shoulder (away from Gristle first), up behind his head or on his back, or low on
+   * his chest; picked again only once both have stopped, the first seat that keeps her off everyone else's picture.
+   */
+  private perchSeat: Seat | null = null
   /** Dev and demo controls for a story ride: power as a share of FTP, auto-ride, and how fast ride time runs. */
   power = 0.65
   auto = true
@@ -458,6 +461,7 @@ export class Game {
   private placePal(): void {
     const c = companionNow(this.flags)
     this.palTrail = []
+    this.palRoute = []
     this.palHeld = false
     if (!c) { this.pal = null; return }
     const back: Record<Dir, Dir> = { down: 'up', up: 'down', left: 'right', right: 'left' }
@@ -535,6 +539,7 @@ export class Game {
   runScript(id: string): void {
     const script = SCRIPTS[id]
     if (!script) return
+    this.talkRun = false
     this.run = start(script, this.flags)
     this.step()
   }
@@ -589,10 +594,10 @@ export class Game {
       if (b.kind === 'done') {
         const back = this.resume.pop()
         if (back) { this.run = { ...back, flags: this.flags }; continue }
-        this.run = null; this.beat = null; this.resumeId = null; this.sceneStart = null; this.camOn = null; this.asked = null; this.sceneEndedAt = this.time; this.refreshActors(); this.showHint(); this.onChange(); return
+        this.run = null; this.beat = null; this.resumeId = null; this.sceneStart = null; this.camOn = null; this.asked = null; this.sceneEndedAt = this.time; this.talkRun = false; this.refreshActors(); this.showHint(); this.onChange(); return
       }
       if (b.kind === 'end') {
-        this.run = null; this.beat = null; this.resume = []; this.resumeId = null; this.sceneStart = null
+        this.run = null; this.beat = null; this.resume = []; this.resumeId = null; this.sceneStart = null; this.talkRun = false
         this.ended = { act: b.act, ...actOneSummary(this.flags) }
         this.beatAt = this.time
         this.fade = 1; this.fadeTo = 1
@@ -868,11 +873,12 @@ export class Game {
       const said = fromBehind ? `${rule.script}.behind` : this.talked.has(rule.script) && SCRIPTS[twice] ? twice : rule.script
       this.talked.add(rule.script)
       this.runScript(said)
+      this.talkRun = !!this.run
       return
     }
     if (this.pal && this.pal.w.x === ax && this.pal.w.y === ay && !(ax === this.player.x && ay === this.player.y)) {
       const rule = pick(this.pal.c.talk, this.flags)
-      if (rule) { this.talkedOff = this.pal.c.who === 'gristle'; this.runScript(rule.script) }
+      if (rule) this.talkToPal(rule.script)
       return
     }
     // a wide thing (the tricycle) answers from either end too, as its middle tile
@@ -880,7 +886,7 @@ export class Game {
     const thing = (this.map.things ?? []).find((t) => t.x === ax && t.y === ay && pick(t.talk, this.flags)) ??
       (wide ? (this.map.things ?? []).find((t) => t.x === wide.x && t.y === wide.y) : undefined)
     const rule = thing && pick(thing.talk, this.flags)
-    if (rule) { this.runScript(rule.script); return }
+    if (rule) { this.runScript(rule.script); this.talkRun = !!this.run; return }
     // nothing ahead: what he's standing on (the marigolds), then Pip beside him, then where to go
     const under = (this.map.things ?? []).find((t) => t.x === this.player.x && t.y === this.player.y)
     const own = under && pick(under.talk, this.flags)
@@ -890,9 +896,19 @@ export class Game {
     const meant = this.actors.some((a) => Math.abs(a.w.x - ax) + Math.abs(a.w.y - ay) <= 1)
     if (p && !meant && Math.abs(p.w.x - this.player.x) + Math.abs(p.w.y - this.player.y) <= 1) {
       const said = pick(p.c.talk, this.flags)
-      if (said) { this.talkedOff = p.c.who === 'gristle'; this.runScript(said.script); return }
+      if (said) { this.talkToPal(said.script); return }
     }
     this.showHint()
+  }
+
+  /** Whoever walks with Loin, talked to: their second line on the same visit, as everyone else's (`<script>.twice`). */
+  private talkToPal(script: string): void {
+    this.talkedOff = this.pal?.c.who === 'gristle'
+    const twice = `${script}.twice`
+    const said = this.talked.has(script) && SCRIPTS[twice] ? twice : script
+    this.talked.add(script)
+    this.runScript(said)
+    this.talkRun = !!this.run
   }
 
   update(dt: number, input: Input): void {
@@ -930,6 +946,12 @@ export class Game {
     this.walkRoutes(dt)
     if (this.beat) {
       const b = this.beat
+      // a talk Loin started: Gristle, come to rest pressed against someone, goes on to a clear place while it's up
+      // (only that: he keeps his place by Loin otherwise until the talk's over)
+      if (this.talkRun && this.pal?.c.who === 'gristle' && (b.kind === 'say' || b.kind === 'narrate' || b.kind === 'choice')) {
+        this.pal.w = advance(this.pal.w, dt)
+        this.gristleKeepsOff(dt, true)
+      }
       if (b.kind === 'fade') { if (Math.abs(this.fade - this.fadeTo) < 0.01) this.step(); return }
       // a held moment with no box: Z can't pass it early, so a key mashed through the line before doesn't skip it
       if (b.kind === 'wait') { if (this.time - this.beatAt >= b.seconds && !(b.walks && this.actors.some((a) => a.route))) this.step(); return }
@@ -975,7 +997,18 @@ export class Game {
         // a tap toward Pip turns to her, so she can be talked to; holding the key walks on and she hops round
         const pal = this.pal
         const palAt = (x: number, y: number) => !!pal && this.time - this.pressedAt < TAP && pal.w.x === x && pal.w.y === y && !(x === before.x && y === before.y)
-        this.player = tryStep(this.player, input.dir, this.map, (x, y) => this.taken(x, y) || palAt(x, y), input.fresh)
+        // (Gristle mid-step keeps both the tile he's leaving and the one he's going to until he's there: Loin never
+        // walks into him)
+        const leaving = (x: number, y: number) => !!pal && pal.c.who === 'gristle' && isWalking(pal.w) &&
+          ((pal.w.fromX === x && pal.w.fromY === y) || (pal.w.x === x && pal.w.y === y))
+        // walking back into Gristle: he makes way, a step aside while Loin waits for him, or backing off ahead as Loin
+        // comes on; nowhere to go, Loin stays (never through each other)
+        const [ix, iy] = ahead(before.x, before.y, input.dir)
+        const gWay = pal && pal.c.who === 'gristle' && !isWalking(pal.w) && pal.w.x === ix && pal.w.y === iy && !palAt(ix, iy) &&
+          !(input.fresh && before.dir !== input.dir) && free(this.map, ix, iy, (x, y) => this.taken(x, y)) ? this.gristleWay(input.dir) : undefined
+        if (gWay?.aside) this.gristleGo(gWay.to, input.dir)
+        const blocked = (x: number, y: number) => leaving(x, y) || (gWay !== undefined && (gWay === null || gWay.aside) && x === ix && y === iy)
+        this.player = tryStep(this.player, input.dir, this.map, (x, y) => this.taken(x, y) || palAt(x, y) || blocked(x, y), input.fresh)
         if (input.fresh && !isWalking(this.player) && this.player.dir !== before.dir) this.turnedAt = this.time
         if (isWalking(this.player)) { this.cameFrom = { x: before.x, y: before.y }; this.palFollow(before.x, before.y) }
       }
@@ -1163,7 +1196,7 @@ export class Game {
    * there's a clear tile between them and he stands in full view. Talked to, he takes the length back at once. Stood
    * still near Loin a moment, he turns to look at him, and keeps looking whichever way still points at him.
    */
-  private gristleKeepsOff(dt: number): void {
+  private gristleKeepsOff(dt: number, talking = false): void {
     const p = this.pal, me = this.player
     if (!p || p.c.who !== 'gristle' || isWalking(me) || isWalking(p.w) || this.palHeld) { this.closeFor = 0; this.stillFor = 0; return }
     const dx = p.w.x - me.x, dy = p.w.y - me.y
@@ -1186,12 +1219,22 @@ export class Game {
       const eyes: Dir = Math.abs(ex) >= Math.abs(ey) ? (ex > 0 ? 'right' : 'left') : ey > 0 ? 'down' : 'up'
       p.w = { x: to[0], y: to[1], fromX: p.w.x, fromY: p.w.y, t: 0, dir: eyes, steps: p.w.steps + 1 }
       this.palTrail = []
+      this.stillFor = 0
     }
     const round = (['up', 'down', 'left', 'right'] as const).map((d) => ahead(p.w.x, p.w.y, d))
-    if (off >= 2 && this.stillFor >= WITH_STEP_OFF && near(p.w.x, p.w.y)) {
-      const to = round.filter(([x, y]) => okTo(x, y) && gap(x, y) >= 2 && gap(x, y) <= Math.max(3, off)).sort((a, b) => gap(a[0], a[1]) - gap(b[0], b[1]))[0]
-      if (to) { goTo(to); return }
+    // on his way to a clear place: the next step at once, no pause between
+    const onWay = this.palRoute.shift()
+    if (onWay) {
+      if (okTo(onWay[0], onWay[1]) || (this.palRoute.length && this.passable(onWay[0], onWay[1]))) { goTo(onWay); return }
+      this.palRoute = []
     }
+    // (he goes straight to a place a length off Loin and clear of everyone, two steps in one go where that's what it
+    // takes, never out a tile and then back in; in a talk Loin started, at once, so he's never stood in someone through it)
+    if (off >= 2 && (talking || this.stillFor >= WITH_STEP_OFF) && near(p.w.x, p.w.y)) {
+      const way = settleWay(p.w, me, (x, y) => this.passable(x, y), okTo, Math.max(3, off))
+      if (way) { goTo(way[0]!); this.palRoute = way.slice(1); return }
+    }
+    if (talking) return
     // further off than his length (left behind by a step-off, or stopped short of someone): Loin stopped, he closes up a
     // tile at a time to his usual length, never onto a tile by someone
     if (off > 2) {
@@ -1222,7 +1265,8 @@ export class Game {
       const ok = (x: number, y: number) => !!tileAt(this.map, x, y)?.walk && !this.taken(x, y) &&
         ![...this.map.warps, ...(this.map.triggers ?? [])].some((t) => t.x === x && t.y === y)
       const tries: [number, number][] = [[p.w.x + dx, p.w.y + dy], [p.w.x + dy, p.w.y + dx], [p.w.x - dy, p.w.y - dx]]
-      const to = tries.find(([x, y]) => ok(x, y))
+      // (onto a tile clear of people where one of them is, so he doesn't have to move on again a moment later)
+      const to = tries.find(([x, y]) => ok(x, y) && !near(x, y)) ?? tries.find(([x, y]) => ok(x, y))
       if (to) {
         // (backing off, he keeps his eyes on Loin: no turn away and back; backing onto a corner above him, he comes
         // round face on as he goes, so his snout is never at Loin's ear while he settles)
@@ -1239,8 +1283,40 @@ export class Game {
     if ((noRoom || this.stillFor >= WITH_LOOK) && p.w.dir !== look) p.w = { ...p.w, dir: look }
   }
 
+  /**
+   * Where Gristle goes when Loin walks back into him, going `dir` (makeWay): aside onto a tile clear of people first,
+   * else ahead. Loin's own tile, the one he's leaving, is never one.
+   */
+  private gristleWay(dir: Dir): { to: readonly [number, number]; aside: boolean } | null {
+    const p = this.pal
+    if (!p) return null
+    const me = this.player
+    const near = (x: number, y: number) => this.actors.some((a) => !isWalking(a.w) && !isLow(a.as ?? a.npc.who) && Math.abs(a.w.x - x) + Math.abs(a.w.y - y) === 1)
+    const ok = (x: number, y: number) => this.passable(x, y) && !(x === me.x && y === me.y) && !(x === me.fromX && y === me.fromY)
+    return makeWay(p.w, dir, ok, (x, y) => !near(x, y))
+  }
+
+  /** Gristle steps to a tile next to him, facing the way he goes (making way for Loin). */
+  private gristleGo(to: readonly [number, number], dir: Dir): void {
+    const p = this.pal
+    if (!p) return
+    const d: Dir = to[0] > p.w.x ? 'right' : to[0] < p.w.x ? 'left' : to[1] > p.w.y ? 'down' : to[1] < p.w.y ? 'up' : dir
+    p.w = { x: to[0], y: to[1], fromX: p.w.x, fromY: p.w.y, t: 0, dir: d, steps: p.w.steps + 1 }
+    this.palTrail = []
+    this.palRoute = []
+  }
+
+  /** A tile Gristle can walk over: ground, nobody on it, not Loin's, never a door or a scene's tile. */
+  private passable(x: number, y: number): boolean {
+    return !!tileAt(this.map, x, y)?.walk && !this.taken(x, y) && ![...this.map.warps, ...(this.map.triggers ?? [])].some((t) => t.x === x && t.y === y)
+  }
+
   /** Gristle has just come in through a door on Loin's heels: he stays where he is until Loin moves. */
   private palHeld = false
+  /** A talk Loin started (someone, something, Gristle himself), not a scene: Gristle may finish settling while it's up. */
+  private talkRun = false
+  /** The rest of Gristle's way to a place clear of people, walked in one go (settleWay). */
+  private palRoute: (readonly [number, number])[] = []
   /** How long Loin and Gristle have stood a tile apart (Loin came back up to him): he steps off after a moment. */
   private closeFor = 0
   /** How long Gristle has stood still near Loin: he turns to look at him only after a moment. */
@@ -1253,18 +1329,25 @@ export class Game {
 
   /**
    * Pip takes the tile Loin just left, or catches up at once when she's fallen behind. Gristle keeps a length off: he
-   * takes the tile Loin left the step before, so there's always a tile between them; Loin walking back into him swaps
-   * them, and walking back toward him he waits where he is.
+   * takes the tile Loin left the step before, so there's always a tile between them; Loin walking back into him
+   * makes him make way (gristleWay), and walking back toward him he waits where he is.
    */
   private palFollow(x: number, y: number): void {
     const p = this.pal
     if (!p) return
     this.palHeld = false
     if (p.c.who === 'gristle') {
+      this.palRoute = []
       this.palTrail.push({ x, y })
       if (this.palTrail.length > 4) this.palTrail.shift()
       const me = this.player
       const onMe = p.w.x === me.x && p.w.y === me.y
+      // (Loin stepped onto him: he backs off ahead of Loin, or steps aside, as he'd make way; only with nowhere to go
+      // does he take the tile Loin left)
+      if (onMe) {
+        const way = this.gristleWay(me.dir)
+        if (way) { this.gristleGo(way.to, me.dir); this.palTrail = []; return }
+      }
       // (doubled back on: the tile Loin left, when the one before it isn't next to him, so he never jumps)
       const off = (t: { x: number; y: number }) => Math.abs(t.x - p.w.x) + Math.abs(t.y - p.w.y)
       const prev = this.palTrail[this.palTrail.length - 2]
@@ -1283,6 +1366,12 @@ export class Game {
         step = { x: best[0], y: best[1] }
       }
       const dir: Dir = step.x > p.w.x ? 'right' : step.x < p.w.x ? 'left' : step.y > p.w.y ? 'down' : 'up'
+      // (caught mid-step, stepping off: back the way he came from where he is, never a jump to the end of that step;
+      // anywhere else, he finishes it and follows on the next)
+      if (isWalking(p.w)) {
+        if (step.x === p.w.fromX && step.y === p.w.fromY) p.w = { x: step.x, y: step.y, fromX: p.w.x, fromY: p.w.y, t: 1 - p.w.t, dir: p.w.dir, steps: p.w.steps + 1 }
+        return
+      }
       p.w = { x: step.x, y: step.y, fromX: p.w.x, fromY: p.w.y, t: 0, dir, steps: p.w.steps + 1 }
       return
     }
@@ -1528,7 +1617,7 @@ export class Game {
     const decor = this.decorShown()
     // where everyone should stand off their tile this frame; they slide there (Nudges), never jump
     const dt = this.lastDt
-    if (this.nudgeMap !== this.map.id) { this.nudges.clear(); this.nudgeMap = this.map.id; this.pipSide = 0; this.perchSide = 0 }
+    if (this.nudgeMap !== this.map.id) { this.nudges.clear(); this.nudgeMap = this.map.id; this.pipSide = 0; this.perchSeat = null }
     const shiftTo = new Map<object, number>()
     const liftTo = new Map<object, number>()
     // Pip hops at Loin's heel; on his own tile she sits on his shoulder, and so she does when the tile she'd stand on
@@ -1748,37 +1837,71 @@ export class Game {
         // a shoulder is good with open ground beside it, nobody standing there (whoever he's talking to: she never sits
         // in the gap between them) and Gristle not right up against it: the one away from Gristle, else the other, else
         // neither, and she sits up behind his head (face on) or on his back (from behind), never over his face
-        // (someone a corner above him on that side, stood or sat, has their middle at his shoulder: not that one either)
-        const cornerUp = (w: 1 | -1) => this.actors.some((a) => a.w.x === me.x + w && a.w.y === me.y - 1 && !isWalking(a.w))
+        // (someone a corner above him on that side, stood or sat, has their middle at his shoulder: not that one either;
+        // Gristle a corner above counts as anyone would)
+        const cornerUp = (w: 1 | -1) => this.actors.some((a) => a.w.x === me.x + w && a.w.y === me.y - 1 && !isWalking(a.w)) ||
+          (pal.w.x === me.x + w && pal.w.y === me.y - 1)
         const sideOk = (w: 1 | -1) => this.walkable(me.x + w, me.y) && !tallOn(me.x + w, me.y) && !cornerUp(w) && !(pal.w.x === me.x + w && pal.w.y === me.y)
-        if (!this.perchSide || (still && !isWalking(pal.w))) {
-          const got = perchOn(want, sideOk)
-          this.perchSide = got || want
-          this.perchBack = got === 0
-        }
-        const way = this.perchSide
-        // (side on too: up behind his head, toward his rump, never in front of his snout or jaw)
-        const back = this.perchBack
-        // (on the snout's side, side on, she sits further out and lower, in front of his chest, his face clear above her)
-        const snoutSide = (me.dir === 'left' && way === -1) || (me.dir === 'right' && way === 1)
-        const across = sideOn ? (snoutSide ? PERCH_SNOUT : PERCH_SIDE) : PERCH_OUT
-        const top = Math.round(offY + mp.y * TP + TP - ls.height + 1 + ly)
-        const x0 = Math.round(offX + sx + mp.x * TP + TP / 2 + lx + way * across - ps.width / 2)
-        // (a hedge or a wall on her side (the ditch road): she keeps inside his tile's edge on that side, never over it)
-        const edge = Math.round(offX + sx + mp.x * TP + (way > 0 ? TP : 0))
-        const mid = Math.round(offX + sx + mp.x * TP + TP / 2 + lx - ps.width / 2)
         const rump = me.dir === 'left' ? 1 : me.dir === 'right' ? -1 : 0
-        const x = back ? mid + rump * grid(PERCH_BACK_SIDE) : this.walkable(me.x + way, me.y) ? x0 : way > 0 ? Math.min(x0, edge - ps.width) : Math.max(x0, edge)
-        // (peeking over his head, but never up past the top of the map into the dark: against the inn's back wall she
-        // sits low on his chest instead, in front of him, under his jaw, so his face is clear and all of her shows)
-        const peek = top - Math.round(ps.height * PERCH_PEEK)
-        const low = back && me.dir !== 'up' && peek + this.blankTop(ps) < offY
-        const y = low ? top + grid(PERCH_CHEST) - this.blankTop(ps)
-          : back ? (me.dir === 'up' ? top + PERCH_FEET - PERCH_PIP_FEET + grid(PERCH_BACK_DOWN) : peek)
-            : top + PERCH_FEET - PERCH_PIP_FEET + (sideOn ? (snoutSide ? PERCH_SNOUT_DROP : PERCH_SIDE_DROP) : 0)
-        const xs = low ? mid : x
-        // (behind his head face on: drawn before him, so only her head shows over his)
-        people.push({ y: mp.y + (back && !low && me.dir !== 'up' ? -0.02 : 0.02), draw: () => pg.drawImage(ps, xs, y) })
+        // where each seat puts her, with Loin stood `ox`, `oy` off his tile: on a shoulder; up behind his head (face on,
+        // and side on toward his rump) or on his back (from behind); low on his chest under his jaw
+        const seatAt = (seat: Seat, ox: number, oy: number): { x: number; y: number; order: number } | null => {
+          const top = Math.round(offY + mp.y * TP + TP - ls.height + 1 + oy)
+          const mid = Math.round(offX + sx + mp.x * TP + TP / 2 + ox - ps.width / 2)
+          if (seat === 'left' || seat === 'right') {
+            const way = seat === 'left' ? -1 : 1
+            // (on the snout's side, side on, she sits further out and lower, in front of his chest, his face clear above her)
+            const snoutSide = (me.dir === 'left' && way === -1) || (me.dir === 'right' && way === 1)
+            const across = sideOn ? (snoutSide ? PERCH_SNOUT : PERCH_SIDE) : PERCH_OUT
+            const x0 = Math.round(offX + sx + mp.x * TP + TP / 2 + ox + way * across - ps.width / 2)
+            // (a hedge or a wall on her side (the ditch road): she keeps inside his tile's edge on that side, never over it)
+            const edge = Math.round(offX + sx + mp.x * TP + (way > 0 ? TP : 0))
+            const x = this.walkable(me.x + way, me.y) ? x0 : way > 0 ? Math.min(x0, edge - ps.width) : Math.max(x0, edge)
+            return { x, y: top + PERCH_FEET - PERCH_PIP_FEET + (sideOn ? (snoutSide ? PERCH_SNOUT_DROP : PERCH_SIDE_DROP) : 0), order: mp.y + 0.02 }
+          }
+          if (seat === 'back') {
+            if (me.dir === 'up') return { x: mid, y: top + PERCH_FEET - PERCH_PIP_FEET + grid(PERCH_BACK_DOWN), order: mp.y + 0.02 }
+            // (peeking over his head, but never up past the top of the map into the dark: the inn's back wall)
+            const peek = top - Math.round(ps.height * PERCH_PEEK)
+            if (peek + this.blankTop(ps) < offY) return null
+            // (behind his head: drawn before him, so only her head shows over his)
+            return { x: mid + rump * grid(PERCH_BACK_SIDE), y: peek, order: mp.y - 0.02 }
+          }
+          // (in front of him, under his jaw and tusks, so his face is clear and all of her shows)
+          if (me.dir === 'up') return null
+          return { x: mid, y: top + grid(PERCH_CHEST) - this.blankTop(ps), order: mp.y + 0.02 }
+        }
+        // how much of her a seat puts over anyone else, Gristle included, as they'll stand once their nudges land (so
+        // she never sits on Gristle's snout, nor on whoever was nudged aside into her shoulder)
+        const inkOf = (c: HTMLCanvasElement, x: number, y: number) => { const b = this.inkBox(c); return { l: x + b.l, t: y + b.t, r: x + b.r, b: y + b.b } }
+        const others: { l: number; t: number; r: number; b: number }[] = []
+        const at = (c: HTMLCanvasElement, w: Walker, dx: number, dy: number, sit = 0) => {
+          const q = inkOf(c, Math.round(offX + sx + w.x * TP + TP / 2 - c.width / 2) + dx, Math.round(offY + w.y * TP + TP - c.height + 1) + dy)
+          others.push({ ...q, t: q.t + sit })
+        }
+        at(this.spriteFor(pal.c.who, pal.w.dir, 0), pal.w, Math.round(toX) + (onMe ? grid(9) : 0), Math.round(toY) + (onMe ? -grid(3) : 0))
+        for (const a of this.actors) {
+          const who = a.as ?? a.npc.who
+          if (isLow(who) || Math.abs(a.w.x - me.x) > 2 || Math.abs(a.w.y - me.y) > 2) continue
+          const seated = chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w)
+          at(this.spriteFor(who, a.w.dir, 0), a.w, (shiftTo.get(a) ?? 0) + standOff(a), (liftTo.get(a) ?? 0) + (LIES_LOW[a.npc.id] ?? 0) + wheelUp(a),
+            who.endsWith('.sat') ? GROUND_SIT : seated ? DESK_SIT[a.npc.id] ?? 5 : 0)
+        }
+        const hits = (seat: Seat) => {
+          const s = seatAt(seat, meDx, meDy)
+          if (!s) return Infinity
+          const me2 = inkOf(ps, s.x, s.y)
+          let n = 0
+          for (const o of others) n += Math.max(0, Math.min(me2.r, o.r) - Math.max(me2.l, o.l)) * Math.max(0, Math.min(me2.b, o.b) - Math.max(me2.t, o.t))
+          return n > PERCH_TOUCH ? n : 0
+        }
+        if (!this.perchSeat || (still && !isWalking(pal.w))) {
+          const side = (w: 1 | -1): Seat => (w < 0 ? 'left' : 'right')
+          const seats: Seat[] = [...([want, -want as 1 | -1]).filter((w) => sideOk(w)).map(side), 'back', 'low']
+          this.perchSeat = pickSeat(seats, hits) ?? side(want)
+        }
+        const at0 = seatAt(this.perchSeat, lx, ly) ?? seatAt('low', lx, ly) ?? seatAt('back', lx, ly)
+        if (at0) people.push({ y: at0.order, draw: () => pg.drawImage(ps, at0.x, at0.y) })
       }
     }
     else if (pal && pipTo && !(shoulder && !sat)) {
@@ -1862,6 +1985,23 @@ export class Game {
   }
   private blanks = new WeakMap<HTMLCanvasElement, number>()
 
+  /** What's drawn of a sprite: the box round its pixels that aren't clear, in its own pixels. */
+  private inkBox(c: HTMLCanvasElement): { l: number; t: number; r: number; b: number } {
+    let box = this.inks.get(c)
+    if (!box) {
+      const d = c.getContext('2d')?.getImageData(0, 0, c.width, c.height).data
+      let l = c.width, t = c.height, r = 0, b = 0
+      if (d) for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
+        if (d[(y * c.width + x) * 4 + 3]! === 0) continue
+        l = Math.min(l, x); t = Math.min(t, y); r = Math.max(r, x + 1); b = Math.max(b, y + 1)
+      }
+      box = r > l ? { l, t, r, b } : { l: 0, t: 0, r: 0, b: 0 }
+      this.inks.set(c, box)
+    }
+    return box
+  }
+  private inks = new WeakMap<HTMLCanvasElement, { l: number; t: number; r: number; b: number }>()
+
   private peopleLayer(): CanvasRenderingContext2D {
     if (!this.peopleCtx) {
       const c = document.createElement('canvas')
@@ -1883,9 +2023,11 @@ export class Game {
   /** The evening outdoors: the houses' windows lit, lamp-yellow panes over the dusk, a little glow round each. */
   private drawLitWindows(g: CanvasRenderingContext2D, ox: number, oy: number): void {
     const u = (v: number) => Math.round(v * S)
+    // (a window the story has put out, the bakery's after the stew, stays dark, as looking at it says)
+    const dark = this.decorShown().filter((d) => d.who === 'window.dark')
     this.map.rows.forEach((row, ty) => {
       for (let tx = 0; tx < row.length; tx++) {
-        if (tileAt(this.map, tx, ty)?.art !== 'housewindow') continue
+        if (tileAt(this.map, tx, ty)?.art !== 'housewindow' || dark.some((d) => d.x === tx && d.y === ty)) continue
         const x = ox + tx * TP, y = oy + ty * TP
         if (x < -TP || x > W || y < -TP || y > H) continue
         g.fillStyle = 'rgba(255,196,96,.16)'

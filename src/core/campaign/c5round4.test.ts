@@ -53,7 +53,7 @@ describe('Chapter 5 round 4: Gristle as he is', () => {
   it('his line moves on after the ledgers, after the stew and in the morning', () => {
     const all = [TOWN, LEDGERS, STEW, MORNING].map(gristleSays)
     expect(new Set(all).size).toBe(4)
-    expect(gristleSays(STEW)).toContain('the way out')
+    expect(gristleSays(STEW)).toContain('whatever might be coming')
   })
 })
 

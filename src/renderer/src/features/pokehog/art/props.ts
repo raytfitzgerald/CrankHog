@@ -6,7 +6,7 @@
 import { bike, trike, withGrid, type SpriteDir } from './cast'
 import { S } from './grid'
 
-export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden'])
+export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden', 'stall.shut', 'stall.sheeted', 'window.dark'])
 
 const NIGHT = '#111d36'
 
@@ -228,6 +228,31 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       outlined = false
       r(4, 23, 15, 4, '#2e5a8a'); r(4, 23, 15, 1, '#4a7aaa'); r(17, 22, 3, 6, '#244a74'); r(17, 22, 1, 6, '#3a6a9a')
       r(7, 24.5, 3, 1.5, '#1e3a5a'); r(8, 24, 1, 2.5, '#1e3a5a'); r(12, 25, 2.4, 1.2, '#1e3a5a')
+      break
+    case 'stall.shut':
+      // a market stall shuttered for the night, over its tile (columns 4 to 19, rows 13 to 28): its awning still up,
+      // boards down from under it over the wares and the counter, a bar across, and its shadow left showing at the foot
+      outlined = false
+      r(4, 19, 16, 8, '#5a3a20')
+      for (let i = 0; i < 16; i += 4) { r(4 + i, 19, 3, 8, '#8a6038'); r(4 + i, 19, 1, 8, '#a47a50') }
+      r(4, 19, 16, 1, '#3a2416')
+      r(4, 22, 16, 2, '#3a2416'); r(4, 22, 16, 1, '#6a4a2a')
+      break
+    case 'stall.sheeted':
+      // Ned's cart under a sheet for the night, roped down: lumps of the pears' baskets under it, over the stall's tile
+      outlined = false
+      r(4, 16, 16, 11, '#b8b09a'); r(5, 15, 6, 1, '#b8b09a'); r(13, 15, 6, 1, '#b8b09a')
+      r(5, 14, 5, 1, '#d8d0bc'); r(13, 14, 5, 1, '#d8d0bc'); r(4, 16, 16, 1, '#d8d0bc')
+      r(11, 15, 2, 2, '#9a927e'); r(4, 26, 16, 1, '#8a8270')
+      r(6, 14, 1, 13, '#7a5434'); r(17, 14, 1, 13, '#7a5434'); r(4, 21, 16, 1, '#7a5434')
+      break
+    case 'window.dark':
+      // a house window with nobody's lamp behind it: the glass dark over the frame the wall's art draws (over its tile)
+      outlined = false
+      r(8, 17, 8, 7, '#1e2634'); r(8, 17, 8, 1, '#323e52')
+      r(11, 17, 1, 7, '#6a4a2a')
+      // the floury handprint, faint on the dark glass
+      r(13, 20, 2, 2, '#5a5a62'); r(13, 19, 1, 1, '#5a5a62'); r(14.5, 19, 0.6, 1, '#5a5a62')
       break
     case 'book':
       // Tusker's book, face down on the arm of his chair, keeping the page
