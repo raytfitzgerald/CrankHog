@@ -4,7 +4,7 @@
 // this owns everything that happens in the world.
 
 import {
-  actOneSummary, advance, apart, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, holds, isWalking, MAPS, next, npcsShown, objective, pick,
+  actOneSummary, advance, apart, clearOf, perchOn, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, holds, isWalking, MAPS, next, npcsShown, objective, pick,
   position, RIDES, riddenSeconds, rideShare, routeTo, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
@@ -146,6 +146,10 @@ const PERCH_SIDE_DROP = 5
 /** Side on, on the shoulder by his snout (away from Gristle): further out and lower, so his face is clear over her. */
 const PERCH_SNOUT = 15
 const PERCH_SNOUT_DROP = 11
+/** Up behind his head, face on: how much of her (a share of her height) shows over the top of his head. */
+const PERCH_PEEK = 0.6
+/** On his back, from behind: how much lower than on a shoulder, in grid pixels, so the back of his head is clear. */
+const PERCH_BACK_DOWN = 8
 /**
  * Act II's bridge: how far right of their own tiles Brannock, Gristle and the toll-riders stand, in grid pixels, so Loin
  * asking for the toll has a clear gap to Brannock's snout, Gristle isn't in Brannock's coat, and the riders aren't over
@@ -174,9 +178,11 @@ const SEATS = new Set(['chair', 'stool'])
 const BEHIND_DESK_LIFT = 12
 /**
  * Gristle steps off when Loin comes back up to him and stays: after this many seconds stood a tile apart with Loin not
- * facing him (facing him, Loin means to talk, and he waits to be talked to). Talked to, he takes his length back at once.
+ * facing him (facing him, Loin may mean to talk, and he waits longer). Talked to, he takes his length back at once.
  */
 const WITH_STEP_OFF = 1.5
+/** ...and with Loin facing him (he may mean to talk), after this long: right up against him, he never stays for good. */
+const WITH_STEP_OFF_FACED = 2.5
 /** Stood still near Loin this long, Gristle turns to look at him (not before, so walking about near him he doesn't fidget). */
 const WITH_LOOK = 0.6
 /** Seconds someone takes to come into sight mid-scene (out of a door), as long as leaving takes. */
@@ -279,6 +285,8 @@ export class Game {
   private pipSide: -1 | 0 | 1 = 0
   /** Act II: which of Loin's shoulders Pip rides, away from Gristle; picked again only once both have stopped. */
   private perchSide: -1 | 0 | 1 = 0
+  /** Act II: neither of Loin's shoulders is good for Pip (a wall one side, someone the other): she sits up behind his head. */
+  private perchBack = false
   /** Dev and demo controls for a story ride: power as a share of FTP, auto-ride, and how fast ride time runs. */
   power = 0.65
   auto = true
@@ -1086,7 +1094,9 @@ export class Game {
     const across = b.toward === 'loin' && this.flags.has('c5') ? (x: number, y: number) => x === me.x && Math.abs(y - me.y) === 1 : () => false
     const taken = (x: number, y: number) => (me.x === x && me.y === y) || across(x, y) || (!!pal && pal.w.x === x && pal.w.y === y) ||
       this.actors.some((o) => o !== a && o.w.x === x && o.w.y === y) || this.decorShown().some((d) => d.block && covers(d, x, y))
-    const way = routeTo(this.map, a.w.x, a.w.y, b.to, taken)
+    // (sitting down out of the way: only where nobody's a tile off, Loin, whoever walks with him, or anyone else)
+    const others = [me, ...(pal ? [pal.w] : []), ...this.actors.filter((o) => o !== a).map((o) => o.w)]
+    const way = routeTo(this.map, a.w.x, a.w.y, b.apart ? clearOf(b.to, others) : b.to, taken)
     if (!way) return []
     // a way out that crosses another of the places first ends there: out of the first door tile reached, never along
     // the doorway to the other one (only for a way out: someone going to a free side goes to the one asked for)
@@ -1109,7 +1119,10 @@ export class Game {
     const t = toward === 'loin' ? { w: this.player } : toward ? this.actors.find((x) => x.npc.id === toward) : undefined
     if (t) {
       const dx = t.w.x - a.w.x, dy = t.w.y - a.w.y
-      const dir: Dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : dy < 0 ? 'up' : a.w.dir
+      // (a corner off them in Act II, they turn side on to them, never up past them at whoever's beyond: the rider
+      // stopped a corner below Loin looks at Loin, not up at Brannock)
+      const sideways = Math.abs(dx) > Math.abs(dy) || (dx !== 0 && Math.abs(dx) === Math.abs(dy) && this.flags.has('c5'))
+      const dir: Dir = sideways ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : dy < 0 ? 'up' : a.w.dir
       a.w = { ...a.w, dir }
       const back: Record<Dir, Dir> = { down: 'up', up: 'down', left: 'right', right: 'left' }
       if (toward === 'loin') this.player = { ...this.player, dir: back[dir] }
@@ -1136,8 +1149,8 @@ export class Game {
   }
 
   /**
-   * Gristle keeps a length off. Loin coming back up to him and staying, he waits while Loin faces him (to be talked to),
-   * otherwise a moment, then steps off a tile, straight away from him or else to one side, still looking at him, so
+   * Gristle keeps a length off. Loin coming back up to him and staying, he waits a moment (longer while Loin faces him,
+   * to be talked to), then steps off a tile, straight away from him or else to one side, still looking at him, so
    * there's a clear tile between them and he stands in full view. Talked to, he takes the length back at once. Stood
    * still near Loin a moment, he turns to look at him, and keeps looking whichever way still points at him.
    */
@@ -1149,8 +1162,9 @@ export class Game {
     if (off === 0 || off > 2) { this.closeFor = 0; this.stillFor = 0; this.talkedOff = false; return }
     this.stillFor += dt
     // settled straight under someone standing (Hollis on his step), his mane would be over their boots: after a moment
-    // he moves a tile to where nobody stands over him, still a length or so off Loin
-    const under = (x: number, y: number) => this.actors.some((a) => a.w.x === x && a.w.y === y - 1 && !isWalking(a.w) && !isLow(a.as ?? a.npc.who))
+    // he moves a tile to where nobody stands over or under him, still a length or so off Loin
+    // (and settled straight over someone, he'd be behind them, only his mane over their head: Ned at his stall)
+    const under = (x: number, y: number) => this.actors.some((a) => a.w.x === x && Math.abs(a.w.y - y) === 1 && !isWalking(a.w) && !isLow(a.as ?? a.npc.who))
     if (off === 2 && this.stillFor >= WITH_STEP_OFF && under(p.w.x, p.w.y)) {
       const okTo = (x: number, y: number) => !!tileAt(this.map, x, y)?.walk && !this.taken(x, y) && !under(x, y) &&
         ![...this.map.warps, ...(this.map.triggers ?? [])].some((t) => t.x === x && t.y === y)
@@ -1178,8 +1192,10 @@ export class Game {
       const [fx, fy] = ahead(me.x, me.y, me.dir)
       const faced = fx === p.w.x && fy === p.w.y
       if (!this.talkedOff) {
-        this.closeFor = faced ? 0 : this.closeFor + dt
-        if (this.closeFor < WITH_STEP_OFF) { if (this.stillFor >= WITH_LOOK && p.w.dir !== look) p.w = { ...p.w, dir: look }; return }
+        // (faced, he gives Loin longer to talk, but he still stands off in the end: up against him on any side, never
+        // for good)
+        this.closeFor += dt
+        if (this.closeFor < (faced ? WITH_STEP_OFF_FACED : WITH_STEP_OFF)) { if (this.stillFor >= WITH_LOOK && p.w.dir !== look) p.w = { ...p.w, dir: look }; return }
       }
       this.closeFor = 0
       this.talkedOff = false
@@ -1706,8 +1722,17 @@ export class Game {
         const gx = ddx * TP + e.x
         const sideOn = me.dir === 'left' || me.dir === 'right'
         const want: 1 | -1 = Math.abs(gx) > 8 ? (gx < 0 ? 1 : -1) : me.dir === 'right' ? -1 : 1
-        if (!this.perchSide || (still && !isWalking(pal.w))) this.perchSide = want
+        // a shoulder is good with open ground beside it, nobody standing there (whoever he's talking to: she never sits
+        // in the gap between them) and Gristle not right up against it: the one away from Gristle, else the other, else
+        // neither, and she sits up behind his head (face on) or on his back (from behind), never over his face
+        const sideOk = (w: 1 | -1) => this.walkable(me.x + w, me.y) && !tallOn(me.x + w, me.y) && !(pal.w.x === me.x + w && pal.w.y === me.y)
+        if (!this.perchSide || (still && !isWalking(pal.w))) {
+          const got = perchOn(want, sideOk)
+          this.perchSide = got || want
+          this.perchBack = got === 0
+        }
         const way = this.perchSide
+        const back = this.perchBack && !sideOn
         // (on the snout's side, side on, she sits further out and lower, in front of his chest, his face clear above her)
         const snoutSide = (me.dir === 'left' && way === -1) || (me.dir === 'right' && way === 1)
         const across = sideOn ? (snoutSide ? PERCH_SNOUT : PERCH_SIDE) : PERCH_OUT
@@ -1715,9 +1740,12 @@ export class Game {
         const x0 = Math.round(offX + sx + mp.x * TP + TP / 2 + lx + way * across - ps.width / 2)
         // (a hedge or a wall on her side (the ditch road): she keeps inside his tile's edge on that side, never over it)
         const edge = Math.round(offX + sx + mp.x * TP + (way > 0 ? TP : 0))
-        const x = this.walkable(me.x + way, me.y) ? x0 : way > 0 ? Math.min(x0, edge - ps.width) : Math.max(x0, edge)
-        const y = top + PERCH_FEET - PERCH_PIP_FEET + (sideOn ? (snoutSide ? PERCH_SNOUT_DROP : PERCH_SIDE_DROP) : 0)
-        people.push({ y: mp.y + 0.02, draw: () => pg.drawImage(ps, x, y) })
+        const mid = Math.round(offX + sx + mp.x * TP + TP / 2 + lx - ps.width / 2)
+        const x = back ? mid : this.walkable(me.x + way, me.y) ? x0 : way > 0 ? Math.min(x0, edge - ps.width) : Math.max(x0, edge)
+        const y = back ? (me.dir === 'up' ? top + PERCH_FEET - PERCH_PIP_FEET + grid(PERCH_BACK_DOWN) : top - Math.round(ps.height * PERCH_PEEK))
+          : top + PERCH_FEET - PERCH_PIP_FEET + (sideOn ? (snoutSide ? PERCH_SNOUT_DROP : PERCH_SIDE_DROP) : 0)
+        // (behind his head face on: drawn before him, so only her head shows over his)
+        people.push({ y: mp.y + (back && me.dir !== 'up' ? -0.02 : 0.02), draw: () => pg.drawImage(ps, x, y) })
       }
     }
     else if (pal && pipTo && !(shoulder && !sat)) {

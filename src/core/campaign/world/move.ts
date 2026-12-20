@@ -97,3 +97,12 @@ export function routeTo(map: GameMap, x: number, y: number, targets: readonly (r
   }
   return null
 }
+
+/**
+ * Of a walk's places, those with nobody a tile off them, corners too (someone sitting down out of the way, never pressed
+ * up against Loin or whoever walks with him), in their order; none: all of them, so the walk still goes somewhere.
+ */
+export function clearOf(targets: readonly (readonly [number, number])[], others: readonly { readonly x: number; readonly y: number }[]): readonly (readonly [number, number])[] {
+  const clear = targets.filter(([x, y]) => !others.some((o) => Math.abs(o.x - x) <= 1 && Math.abs(o.y - y) <= 1))
+  return clear.length ? clear : targets
+}
