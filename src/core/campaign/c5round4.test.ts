@@ -133,9 +133,10 @@ describe('Chapter 5 round 4: lines that move on', () => {
 })
 
 describe('Chapter 5 round 4: room for Gristle behind Loin', () => {
-  it('town to the ditch lands Loin a step down the lane, with the road behind him clear', () => {
+  it('town to the ditch lands Loin down the lane, with the road behind him clear', () => {
     const w = MAPS['bramblecross.town']!.warps.find((v) => v.to.map === 'bramblecross.ditch')!
-    expect([w.to.x, w.to.y]).toEqual([11, 2])
+    // (round 6: three steps down, so Gristle is fully on screen behind him)
+    expect([w.to.x, w.to.y]).toEqual([11, 3])
     const d = MAPS['bramblecross.ditch']!
     expect(d.legend[d.rows[1]![11]!]?.walk).toBe(true)
   })

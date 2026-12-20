@@ -46,14 +46,17 @@ export const TOWN: GameMap = {
     M: T('stall', false), s: T('sign', false), o: T('trough', false),
   },
   warps: [
-    { x: 0, y: 9, to: { map: 'bramblecross.bridge', x: 22, y: 5, dir: 'left' } },
-    { x: 0, y: 10, to: { map: 'bramblecross.bridge', x: 22, y: 6, dir: 'left' } },
+    // (three steps in off the bridge's east edge, so Gristle comes in straight behind him a length off, clear of the
+    // edge and of the way back over, as he does at every other exit)
+    { x: 0, y: 9, to: { map: 'bramblecross.bridge', x: 20, y: 5, dir: 'left' } },
+    { x: 0, y: 10, to: { map: 'bramblecross.bridge', x: 20, y: 6, dir: 'left' } },
     // (two steps in, so Gristle comes in straight behind him a length off, clear of the door; the inn's table leaves
     // room for only one, so there he stands just inside the door, straight behind Loin, until Loin moves off)
     { x: 13, y: 5, to: { map: 'bramblecross.counting', x: 7, y: 6, dir: 'up' } },
     { x: 29, y: 5, to: { map: 'bramblecross.inn', x: 6, y: 6, dir: 'up' } },
-    // a step further down the lane, so Gristle comes in behind him on the road, not on the tree line at his ear
-    { x: 20, y: 21, to: { map: 'bramblecross.ditch', x: 11, y: 2, dir: 'down' } },
+    // three steps down the lane, so Gristle comes in behind him on the road, a length off and fully in sight, never in
+    // the gap in the tree line at the top of the screen
+    { x: 20, y: 21, to: { map: 'bramblecross.ditch', x: 11, y: 3, dir: 'down' } },
   ],
   npcs: [
     // the Wardens' post: the sergeant on the step, Corin with his satchel
@@ -206,8 +209,9 @@ export const DITCH: GameMap = {
     g: T('grass', true), t: T('tree', false), p: T('path', true), h: T('hedge', false), '~': T('water', false), x: T('ditch', true), F: T('flowers', true),
   },
   warps: [
-    { x: 11, y: 0, to: { map: 'bramblecross.town', x: 20, y: 19, dir: 'up' } },
-    { x: 12, y: 0, to: { map: 'bramblecross.town', x: 20, y: 19, dir: 'up' } },
+    // (three steps up the river road, so Gristle comes in behind him on it, clear of the screen's bottom edge)
+    { x: 11, y: 0, to: { map: 'bramblecross.town', x: 20, y: 18, dir: 'up' } },
+    { x: 12, y: 0, to: { map: 'bramblecross.town', x: 20, y: 18, dir: 'up' } },
   ],
   npcs: [
     { id: 'brannock.ditch', who: 'brannock.down.asleep', x: 12, y: 12, dir: 'down', keepsFacing: true, when: ['c5-brannock.won', '!c5.choice'], talk: [{ script: 'c5.ditch.brannock' }] },
@@ -562,7 +566,8 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
   'c5.stall.morning': [{ narrate: 'Swept, and set out again. Fresh pears, and a new bolt of blue cloth, folded. Nobody says a word about yesterday.' }],
   'c5.stall': [{ narrate: 'Pears in the gutter, a bolt of blue cloth trodden flat. The stalls Brannock went through, and then Loin.' }],
   'c5.hollis': [
-    { if: ['c5.brannock.wardens', 'c5.done', 'c5.hollis.1'], then: [
+    // (the morning's news, whether or not Loin asked him the day before)
+    { if: ['c5.brannock.wardens', 'c5.done'], then: [
       { say: 'warden', text: 'Brannock’s still in the back. The doctor’s been. He’ll not hold a cup again, never mind a chain.', mood: 0 },
       { say: 'warden', text: 'He fell off his bike. It’s in the book now, so that’s what happened.', mood: 0 },
     ], else: [{ if: ['c5.brannock.wardens'], then: [
@@ -625,7 +630,11 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
   ],
   'c5-counting-house.after': [
     { if: ['c5-counting-house.won'], then: [
-      { narrate: 'The door guard sits down in the gutter, holding his ribs, and decides the books can look after themselves.' },
+      // (off the step, two along, and down in the gutter there, sat, before the line says so: clear of Loin and Pip)
+      { walk: 'doorguard', path: ['left', 'left'] },
+      { face: 'doorguard', dir: 'down' },
+      { look: 'doorguard', as: 'doorguard.sat' },
+      { narrate: 'The door guard sits down against the wall, holding his ribs, and decides the books can look after themselves.' },
       { fade: 'out' },
       { leave: 'doorguard' },
       { warp: { map: 'bramblecross.counting', x: 7, y: 6, dir: 'up' } },
@@ -679,6 +688,7 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
     { set: 'c5.pear' },
   ],
   'c5.ned.morning': [{ narrate: 'Ned has a cart of new pears, and puts the best one on the end, where Loin will pass it. He doesn’t look up.' }],
+  'c5.ned.morning.twice': [{ narrate: 'Ned turns the best pear so its good side faces the road.' }],
   'c5.ned.after': [{ narrate: 'Ned is picking pears out of the gutter, one at a time, and putting them back on the cart as if he could still sell them.' }],
   'c5.ama': [
     { say: 'ama', text: 'Arms out. No...', mood: 0 },
@@ -689,6 +699,7 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
     { set: 'c5.ama.1' },
   ],
   'c5.ama.morning': [{ narrate: 'Ama is setting out new cloth. She holds a length of it up against nothing, the shape of his shoulders, and puts it down again.' }],
+  'c5.ama.morning.twice': [{ narrate: 'Ama measures the cloth again. It hasn’t got any longer.' }],
   'c5.ama.again': [{ narrate: 'Ama is folding the trodden cloth very carefully, so as not to look at you.' }],
 
   /* the counting house */
@@ -742,7 +753,17 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
       { narrate: 'Fell blots his line, and doesn’t look up, and points his pen at the door.' },
     ], else: [
       { narrate: 'Fell doesn’t look up from the clean page.' },
-      { say: 'fell', text: 'You’ve eaten. Now bed, Lowfield. I’m paying Wenna for a room, not for you to stand in my door.', mood: 0 },
+      { say: 'fell', text: 'You’ve eaten. Now bed, Lowfield. I’m paying Wenna for a room, not for you to stand about in my counting house.', mood: 0 },
+      { set: 'c5.fell.bed.1' },
+    ] },
+  ],
+  // (talked to from behind, at the shelves over his shoulder)
+  'c5.fell.bed.behind': [
+    { if: ['c5.fell.bed.1'], then: [
+      { narrate: 'Fell blots his line, and doesn’t turn round, and points his pen past his own ear at the door.' },
+    ], else: [
+      { narrate: 'Fell doesn’t turn round from the clean page.' },
+      { say: 'fell', text: 'You’ve eaten. Now bed, Lowfield. I’m paying Wenna for a room, not for you to read over my shoulder.', mood: 0 },
       { set: 'c5.fell.bed.1' },
     ] },
   ],

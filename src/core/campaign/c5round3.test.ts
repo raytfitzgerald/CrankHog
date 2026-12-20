@@ -121,7 +121,8 @@ describe('Chapter 5 round 3: Gristle on camera and through doors', () => {
     // (round 4: two steps out of the house doors, so Gristle stands clear of the door)
     for (const to of out('bramblecross.counting')) expect([to.x, to.y]).toEqual([13, 8])
     for (const to of out('bramblecross.inn')) expect([to.x, to.y]).toEqual([29, 8])
-    for (const to of out('bramblecross.ditch')) expect([to.x, to.y]).toEqual([20, 19])
+    // (round 6: from the ditch, three steps up the river road, so Gristle is clear of the screen's bottom edge)
+    for (const to of out('bramblecross.ditch')) expect([to.x, to.y]).toEqual([20, 18])
     // and the tile between him and the door is open ground
     const town = MAPS['bramblecross.town']!
     for (const [x, y] of [[13, 6], [29, 6], [20, 20]] as const) expect(town.legend[town.rows[y]![x]!]?.walk).toBe(true)

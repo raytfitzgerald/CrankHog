@@ -118,7 +118,7 @@ const LOIN_RIDER_X = 180
 /** The road out reaches the bridge, with Coyle on it, this many seconds from home (its line from Loin is at 0.04 of the hour). */
 const BRIDGE_AT = 144
 /** Low enough that nobody steps aside for them: graves, and anyone lying down. */
-const isLow = (who: string): boolean => who.startsWith('grave') || who.endsWith('.asleep') || who === 'bracken.lying'
+const isLow = (who: string): boolean => who.startsWith('grave') || who.endsWith('.asleep') || who.endsWith('.sat') || who === 'bracken.lying'
 /** Dressing that lies flat on the ground (the chalked start line): drawn under everyone, whatever row it's on. */
 const FLAT = new Set(['startline', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'pears.gutter', 'cloth.trodden'])
 /** How fast someone walks in a scene, in tiles a second. */
@@ -155,12 +155,17 @@ const BRIDGE_STAND_OFF: readonly (readonly [string, number, number, number])[] =
   ['brannock', 11, 5, 15], ['gristle', 12, 5, 20], ['tollrider.1', 13, 6, 32], ['tollrider.2', 14, 5, 52],
   // the rider come at Loin, a length to his left on the lower lane: back off his shoulder, so Loin stays in full view
   ['tollrider.1', 9, 6, -10],
+  // ...or stopped a corner below him (Loin asking from the planks left of Brannock): back out from under Brannock's bike
+  ['tollrider.1', 11, 6, -12],
 ]
 /** Loin asking Brannock for the toll steps this far back off him, in grid pixels. */
 const TOLL_STEP_BACK = 7
 /** Loin on the planks below Gristle, a tile right of Brannock and one down, stands this far right: clear of the front wheel. */
 const WHEEL_STEP_ASIDE = 12
-const WHEEL_STEP_DOWN = 10
+/** ...with Gristle on the tile over him the gap split: Loin a little down the planks (his boots still on them, never
+ * over the rail and the water), Gristle a little up his own, so there's plank between Gristle's hooves and Loin's ears. */
+const WHEEL_STEP_DOWN = 6
+const WHEEL_GRISTLE_UP = 10
 /** Sat at a desk (Fell): how much of his legs the desk and chair hide, in grid pixels; other chairs hide 5. */
 const DESK_SIT: Readonly<Record<string, number>> = { fell: 12 }
 /** What someone sits on: a chair (Tusker's) or a stool (Fell's at his desk). */
@@ -183,6 +188,8 @@ const BACK_LIFT = 4
 const SAT_DX = 0
 const SAT_DY = 14
 const SAT_CROP = 10
+/** Someone sat down where they stood (a look ending `.sat`, the door guard in the gutter): this much of his legs goes into the ground. */
+const GROUND_SIT = 11
 /** The road out's bridge: the deck's length, the bank at its near end, how high the bank stands, and where Coyle is. */
 const BRIDGE_LEN = 170
 const BRIDGE_BANK = 64
@@ -461,7 +468,13 @@ export class Game {
         const [bx, by] = ahead(ax, ay, d)
         // indoors, the door straight behind him a tile back: he's come in on Loin's heels and stands just inside it,
         // straight behind him and clear of the door, until Loin moves off (he never stands in a door in the wall)
-        if (d === behind && this.map.indoors && free(ax, ay) && doorway(bx, by)) { this.pal = { c, w: standing(ax, ay, this.player.dir) }; this.palHeld = true; return }
+        // a corner behind him, inside the door's twin, where there's one: straight behind, his head and mane would be
+        // over Loin's legs
+        if (d === behind && this.map.indoors && free(ax, ay) && doorway(bx, by)) {
+          const corner = side[this.player.dir].map((k) => ahead(ax, ay, k)).find(([cx, cy]) => free(cx, cy) && doorway(...ahead(cx, cy, d)))
+          const [hx, hy] = corner ?? [ax, ay]
+          this.pal = { c, w: standing(hx, hy, this.player.dir) }; this.palHeld = true; return
+        }
         // (the tile between them his trail, as if Loin had just come that way)
         if (free(ax, ay) && (free(bx, by) || (d === behind && doorway(bx, by)))) { this.pal = { c, w: standing(bx, by, this.player.dir) }; this.palTrail = [{ x: ax, y: ay }]; return }
         if (d !== behind) continue
@@ -1067,7 +1080,11 @@ export class Game {
   private routeFor(a: Actor, b: Extract<Beat, { kind: 'walk' }>): Dir[] {
     if (!b.to) return [...b.path]
     const pal = this.pal
-    const taken = (x: number, y: number) => (this.player.x === x && this.player.y === y) || (!!pal && pal.w.x === x && pal.w.y === y) ||
+    // coming at Loin, never along the row under or over him (his head over Loin's belly): he stops short of it instead
+    // (Act II; Act I's walks are signed off)
+    const me = this.player
+    const across = b.toward === 'loin' && this.flags.has('c5') ? (x: number, y: number) => x === me.x && Math.abs(y - me.y) === 1 : () => false
+    const taken = (x: number, y: number) => (me.x === x && me.y === y) || across(x, y) || (!!pal && pal.w.x === x && pal.w.y === y) ||
       this.actors.some((o) => o !== a && o.w.x === x && o.w.y === y) || this.decorShown().some((d) => d.block && covers(d, x, y))
     const way = routeTo(this.map, a.w.x, a.w.y, b.to, taken)
     if (!way) return []
@@ -1131,10 +1148,32 @@ export class Game {
     const off = Math.abs(dx) + Math.abs(dy)
     if (off === 0 || off > 2) { this.closeFor = 0; this.stillFor = 0; this.talkedOff = false; return }
     this.stillFor += dt
+    // settled straight under someone standing (Hollis on his step), his mane would be over their boots: after a moment
+    // he moves a tile to where nobody stands over him, still a length or so off Loin
+    const under = (x: number, y: number) => this.actors.some((a) => a.w.x === x && a.w.y === y - 1 && !isWalking(a.w) && !isLow(a.as ?? a.npc.who))
+    if (off === 2 && this.stillFor >= WITH_STEP_OFF && under(p.w.x, p.w.y)) {
+      const okTo = (x: number, y: number) => !!tileAt(this.map, x, y)?.walk && !this.taken(x, y) && !under(x, y) &&
+        ![...this.map.warps, ...(this.map.triggers ?? [])].some((t) => t.x === x && t.y === y)
+      const gap = (x: number, y: number) => Math.abs(x - me.x) + Math.abs(y - me.y)
+      const to = (['up', 'down', 'left', 'right'] as const).map((d) => ahead(p.w.x, p.w.y, d))
+        .filter(([x, y]) => okTo(x, y) && gap(x, y) >= 2 && gap(x, y) <= 3).sort((a, b) => gap(a[0], a[1]) - gap(b[0], b[1]))[0]
+      if (to) {
+        // (eyes on Loin as he goes, as when he backs off)
+        const ex = me.x - to[0], ey = me.y - to[1]
+        const eyes: Dir = Math.abs(ex) >= Math.abs(ey) ? (ex > 0 ? 'right' : 'left') : ey > 0 ? 'down' : 'up'
+        p.w = { x: to[0], y: to[1], fromX: p.w.x, fromY: p.w.y, t: 0, dir: eyes, steps: p.w.steps + 1 }
+        this.palTrail = []
+        return
+      }
+    }
     // looking at Loin: the way he faces already, while it points at him at all; else along the longer way to him
     const toward = (d: Dir) => (d === 'left' && dx > 0) || (d === 'right' && dx < 0) || (d === 'up' && dy > 0) || (d === 'down' && dy < 0)
     // (a corner above him, he looks down at him face on: side on, his snout would be in Loin's ear)
-    const look: Dir = Math.abs(dx) === 1 && dy === -1 ? 'down' : toward(p.w.dir) ? p.w.dir : Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'left' : 'right') : dy > 0 ? 'up' : 'down'
+    const look0: Dir = Math.abs(dx) === 1 && dy === -1 ? 'down' : toward(p.w.dir) ? p.w.dir : Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 'left' : 'right') : dy > 0 ? 'up' : 'down'
+    // (side on with a hedge or a wall at his back, his rump and tail would be over it: in a lane he looks up or down it
+    // at Loin instead, so all of him stays on the road)
+    const rumpOut = (look0 === 'left' || look0 === 'right') && dy !== 0 && !this.walkable(p.w.x + (look0 === 'left' ? 1 : -1), p.w.y)
+    const look: Dir = rumpOut ? (dy > 0 ? 'up' : 'down') : look0
     if (off === 1) {
       const [fx, fy] = ahead(me.x, me.y, me.dir)
       const faced = fx === p.w.x && fy === p.w.y
@@ -1149,14 +1188,19 @@ export class Game {
       const tries: [number, number][] = [[p.w.x + dx, p.w.y + dy], [p.w.x + dy, p.w.y + dx], [p.w.x - dy, p.w.y - dx]]
       const to = tries.find(([x, y]) => ok(x, y))
       if (to) {
-        // (backing off, he keeps his eyes on Loin: no turn away and back)
-        p.w = { x: to[0], y: to[1], fromX: p.w.x, fromY: p.w.y, t: 0, dir: look, steps: p.w.steps + 1 }
+        // (backing off, he keeps his eyes on Loin: no turn away and back; backing onto a corner above him, he comes
+        // round face on as he goes, so his snout is never at Loin's ear while he settles)
+        const corner = Math.abs(to[0] - me.x) === 1 && to[1] - me.y === -1
+        p.w = { x: to[0], y: to[1], fromX: p.w.x, fromY: p.w.y, t: 0, dir: corner ? 'down' : look, steps: p.w.steps + 1 }
         this.palTrail = []
         this.stillFor = WITH_LOOK
         return
       }
     }
-    if (this.stillFor >= WITH_LOOK && p.w.dir !== look) p.w = { ...p.w, dir: look }
+    // a corner above him with no room out to his side for the stand-off (the ditch road's hedge), he turns face on at
+    // once, not after the usual moment
+    const noRoom = Math.abs(dx) === 1 && dy === -1 && !this.walkable(p.w.x + dx, p.w.y)
+    if ((noRoom || this.stillFor >= WITH_LOOK) && p.w.dir !== look) p.w = { ...p.w, dir: look }
   }
 
   /** Gristle has just come in through a door on Loin's heels: he stays where he is until Loin moves. */
@@ -1271,6 +1315,8 @@ export class Game {
 
   /** A sprite by cast id, drawn on a grid of `u` pixels to the unit (the game's 1.5; the fight screen's are bigger). */
   private spriteFor(who: string, dir: Dir, frame: number, u = S): HTMLCanvasElement {
+    // (sat down where they stood: their own sprite, its legs put into the ground where it's drawn)
+    if (who.endsWith('.sat')) who = who.slice(0, -'.sat'.length)
     const key = `${who}.${dir}.${frame}.${u}`
     let s = this.sprites.get(key)
     if (!s) {
@@ -1548,9 +1594,16 @@ export class Game {
       if (this.map.id !== 'bramblecross.bridge' || !this.flags.has('c5') || isWalking(a.w)) return 0
       return BRIDGE_STAND_OFF.find(([id, x, y]) => id === a.npc.id && x === a.w.x && y === a.w.y)?.[3] ?? 0
     }
+    // (Loin on the planks a corner below Brannock with Gristle over him: Gristle steps a little up his own tile)
+    const wheelBnk = still && this.map.id === 'bramblecross.bridge' && this.flags.has('c5') ? this.actors.find((a) => a.npc.id === 'brannock' && !isWalking(a.w)) : undefined
+    const upOn = this.actors.find((a) => wheelBnk && a.npc.id === 'gristle' && !isWalking(a.w) && me.x === wheelBnk.w.x + 1 && me.y === wheelBnk.w.y + 1 &&
+      a.w.x === me.x && a.w.y === me.y - 1)
+    const upBy = Math.round(this.nudges.ease('wheel.gristle', 0, upOn ? -WHEEL_GRISTLE_UP : 0, dt).y)
+    const wheelUp = (a: Actor) => a.npc.id === 'gristle' ? upBy : 0
     this.actors.forEach((a, i) => {
       const lift = lifts.get(a) ?? 0
-      put(a.as ?? a.npc.who, a.w, i * 3.7, a.appear ? 1 - a.appear / APPEAR : 1, true, (shifts.get(a) ?? 0) + standOff(a), lift + (LIES_LOW[a.npc.id] ?? 0), chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w) ? DESK_SIT[a.npc.id] ?? 5 : 0,
+      const who = a.as ?? a.npc.who, onGround = who.endsWith('.sat') && !isWalking(a.w)
+      put(who, a.w, i * 3.7, a.appear ? 1 - a.appear / APPEAR : 1, true, (shifts.get(a) ?? 0) + standOff(a), lift + (LIES_LOW[a.npc.id] ?? 0) + wheelUp(a), onGround ? GROUND_SIT : chairs.some((c) => c.x === a.w.x && c.y === a.w.y) && !isWalking(a.w) ? DESK_SIT[a.npc.id] ?? 5 : 0,
         lift ? position(a.w).y : wheeled(a) ? position(a.w).y - 0.05 : undefined)
     })
     // Brannock's chain, from his hand to Gristle's collar, while they stand on the bridge (one unit is S pixels here)
@@ -1598,7 +1651,7 @@ export class Game {
       const bnk = this.map.id === 'bramblecross.bridge' && this.flags.has('c5') ? this.actors.find((a) => a.npc.id === 'brannock' && !isWalking(a.w)) : undefined
       if (bnk && me.x === bnk.w.x - 1 && me.y === bnk.w.y) meDx -= TOLL_STEP_BACK
       // (and a little down the planks, so Gristle on the tile over him stands on ground, not on Loin's head)
-      if (bnk && me.x === bnk.w.x + 1 && me.y === bnk.w.y + 1) { meDx += WHEEL_STEP_ASIDE; if (this.actors.some((a) => a.npc.id === 'gristle' && a.w.x === me.x && a.w.y === me.y - 1)) meDy += WHEEL_STEP_DOWN }
+      if (bnk && me.x === bnk.w.x + 1 && me.y === bnk.w.y + 1) { meDx += WHEEL_STEP_ASIDE; if (this.actors.some((a) => a.npc.id === 'gristle' && a.w.x === me.x && a.w.y === me.y - 1)) meDy = WHEEL_STEP_DOWN }
       // at the shelf straight behind someone sat at a desk (the Pan's middle bay over Fell), up against the shelf, clear of his head
       if (this.actors.some((a) => a.npc.across && a.w.x === me.x && a.w.y === me.y + 1 && chairs.some((c) => c.x === a.w.x && c.y === a.w.y))) meDy -= BEHIND_DESK_LIFT
     }
@@ -1659,7 +1712,10 @@ export class Game {
         const snoutSide = (me.dir === 'left' && way === -1) || (me.dir === 'right' && way === 1)
         const across = sideOn ? (snoutSide ? PERCH_SNOUT : PERCH_SIDE) : PERCH_OUT
         const top = Math.round(offY + mp.y * TP + TP - ls.height + 1 + ly)
-        const x = Math.round(offX + sx + mp.x * TP + TP / 2 + lx + way * across - ps.width / 2)
+        const x0 = Math.round(offX + sx + mp.x * TP + TP / 2 + lx + way * across - ps.width / 2)
+        // (a hedge or a wall on her side (the ditch road): she keeps inside his tile's edge on that side, never over it)
+        const edge = Math.round(offX + sx + mp.x * TP + (way > 0 ? TP : 0))
+        const x = this.walkable(me.x + way, me.y) ? x0 : way > 0 ? Math.min(x0, edge - ps.width) : Math.max(x0, edge)
         const y = top + PERCH_FEET - PERCH_PIP_FEET + (sideOn ? (snoutSide ? PERCH_SNOUT_DROP : PERCH_SIDE_DROP) : 0)
         people.push({ y: mp.y + 0.02, draw: () => pg.drawImage(ps, x, y) })
       }
