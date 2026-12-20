@@ -146,7 +146,7 @@ export class FightScreen {
     const foe = activePet(f.bout.b)
     if (f.phase === 1) this.say(`${foe.name} wants a fight. ${activePet(f.bout.a).name} goes in.`)
     else if (f.fight.id === 'c2-hester') this.say('Six heats to the bridge. She takes the early ones. Short and hard every heat, the way you carry beans, and her legs go first.')
-    else this.say(f.fight.man?.legs === null ? `${foe.name}. You can\u2019t drop him. See how close you get.` : `${foe.name}. Loin against ${f.fight.man?.called ?? foe.name}, on the bike.`)
+    else this.say(f.fight.man?.legs === null ? `${foe.name}. You can\u2019t drop him. See how close you get.` : `Loin against ${f.fight.man?.called ?? foe.name}, on the bike.`)
     if (f.joined.length) this.say(`${f.joined.map((p) => p.name).join(' and ')} ${f.joined.length > 1 ? 'are' : 'is'} with them, and will strike every third round.`)
   }
 
