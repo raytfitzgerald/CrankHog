@@ -88,10 +88,11 @@ function cobble(g: G, x: number, y: number, tx: number, ty: number): void {
 }
 
 /** What a stall or a trough stands on: the square's setts if it's on the square, else the grass (the bridge's stalls). */
-function ground(g: G, x: number, y: number, tx: number, ty: number, map: GameMap): void {
+function ground(g: G, x: number, y: number, tx: number, ty: number, map: GameMap): boolean {
   const on = [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => tileAt(map, tx + (dx ?? 0), ty + (dy ?? 0))?.art === 'cobble')
   if (on) cobble(g, x, y, tx, ty)
   else grass(g, x, y, tx, ty)
+  return on
 }
 
 function grass(g: G, x: number, y: number, tx: number, ty: number): void {
@@ -480,9 +481,10 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       return
     }
     case 'stall': {
-      ground(g, x, y, tx, ty, map)
+      // its shadow under it: the grass's dark green, or on the setts a grey-brown, never a green checker on stone
+      const setts = ground(g, x, y, tx, ty, map)
       const l = at(-1, 0) !== 'stall'
-      dith(g, x, y + 13, TILE, 3, '#1a2a10', 0.5)
+      dith(g, x, y + 13, TILE, 3, setts ? '#2a241e' : '#1a2a10', 0.5)
       wood(g, x, y + 7, TILE, 7, '#9a6a40', '#5a3a20', '#b88a5a')
       for (let i = 0; i < TILE; i += 4) rect(g, x + i, y + 1, 4, 5, (i / 4 + (l ? 0 : 1)) % 2 ? '#f4efe4' : '#be222a')
       rect(g, x, y + 5, TILE, 1, '#7e141a')

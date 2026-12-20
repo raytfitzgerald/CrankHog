@@ -146,7 +146,7 @@ export class FightScreen {
     const foe = activePet(f.bout.b)
     if (f.phase === 1) this.say(`${foe.name} wants a fight. ${activePet(f.bout.a).name} goes in.`)
     else if (f.fight.id === 'c2-hester') this.say('Six heats to the bridge. She takes the early ones. Short and hard every heat, the way you carry beans, and her legs go first.')
-    else this.say(f.fight.man?.legs === null ? `${foe.name}. You can\u2019t drop him. See how close you get.` : `${foe.name}. Loin against ${foe.name}, on the bike.`)
+    else this.say(f.fight.man?.legs === null ? `${foe.name}. You can\u2019t drop him. See how close you get.` : `${foe.name}. Loin against ${f.fight.man?.called ?? foe.name}, on the bike.`)
     if (f.joined.length) this.say(`${f.joined.map((p) => p.name).join(' and ')} ${f.joined.length > 1 ? 'are' : 'is'} with them, and will strike every third round.`)
   }
 
@@ -253,7 +253,7 @@ export class FightScreen {
         const type = TYPE_WORD[moveById(last?.move ?? '')?.type ?? ''] ?? ''
         const endless = this.f.phase === 2 && this.f.fight.man?.legs === null
         // in a race that can't be won, a match-up only ever gets you closer: never a weakness to beat him with
-        const match = !type || e.damage === 0 ? '' : e.eff > 1 && endless ? ` ${type} gets you closer.` : e.eff > 1 ? ` ${type} is what ${midLine(who)} can\u2019t stand.` : e.eff < 1 ? ` ${type} only half works on ${midLine(who)}.` : ''
+        const match = !type || e.damage === 0 ? '' : e.eff > 1 && endless ? ` ${type} gets you closer.` : e.eff > 1 ? ` ${type} is what ${midLine(who)} can\u2019t stand.` : e.eff < 0.5 ? ` ${type} glances off ${midLine(who)}.` : e.eff < 1 ? ` ${type} only half works on ${midLine(who)}.` : ''
         if (through.has(i) && last) this.say(`${this.moveName(e.side, last.move)} goes straight through the guard.`)
         const how = e.damage === 0 ? `It doesn\u2019t land on ${midLine(who)}.` : `${by} hits ${midLine(who)} for ${e.damage}.${match}`
         this.say(e.blocked && e.damage > 0 ? `${how} Half of it blocked.` : how, take(foe, e.target, e.damage))

@@ -30,7 +30,8 @@ const BEAST_MOVES: Record<BattleType, string[]> = {
 export function beastPet(beast: Beast, index = 0): BoutPet {
   const base = { legs: 100, punch: 100, guard: 100, snap: 100, [TILT[beast.type]]: 115 }
   const def: PetDef = { id: `beast-${index}-${beast.name}`, name: beast.name, type: beast.type, base, unlockMin: 0, level: beast.level, moves: BEAST_MOVES[beast.type] }
-  return petForBout(def)
+  const pet = petForBout(def)
+  return beast.glances ? { ...pet, glances: beast.glances } : pet
 }
 
 /** The rider's team for a fight in a chapter, at the act's cap. Empty in Act IV. */

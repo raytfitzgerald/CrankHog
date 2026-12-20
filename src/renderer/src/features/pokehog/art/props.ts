@@ -6,7 +6,7 @@
 import { bike, trike, withGrid, type SpriteDir } from './cast'
 import { S } from './grid'
 
-export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'lantern', 'bunting', 'startline', 'sheet', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden'])
+export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'lantern', 'bunting', 'startline', 'sheet', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden'])
 
 const NIGHT = '#111d36'
 
@@ -163,6 +163,38 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       r(3, 26, 4, 2.4, '#e8e2d2'); r(7, 26, 4, 2.4, '#d8d0bc'); r(6.8, 26, 0.6, 2.4, '#8a7a5a')
       r(3.6, 26.8, 2.6, 0.4, '#8a7a5a'); r(7.8, 26.8, 2.6, 0.4, '#8a7a5a')
       break
+    case 'ledgers.floor.2':
+      // a smaller heap: two ledgers crossed, one on its edge, a loose page
+      r(6, 23, 8, 3, '#3a2a3a'); r(6, 23, 8, 1, '#5a4a5a'); r(7, 24, 1, 1, '#c9a86a')
+      r(10, 21, 3, 6, '#6a2a22'); r(10, 21, 1, 6, '#8a4a3a')
+      r(14, 25, 5, 2, '#e8e2d2'); r(14.6, 25.6, 3.6, 0.4, '#8a7a5a')
+      break
+    case 'ledgers.floor.3':
+      // ledgers fanned out flat where they slid, a long run of spines, and one face down
+      r(3, 25, 6, 2.6, '#2a3e5a'); r(3, 25, 6, 0.8, '#4a5e7a')
+      r(8, 26.5, 6, 2.6, '#6a4a22'); r(8, 26.5, 6, 0.8, '#8a6a42')
+      r(13, 24, 6, 2.6, '#4a5a2a'); r(13, 24, 6, 0.8, '#6a7a4a')
+      r(17, 26.6, 4, 2, '#6a2a22'); r(17, 26.6, 4, 0.6, '#8a4a3a')
+      break
+    case 'shelf.gaps.1': case 'shelf.gaps.2': case 'shelf.gaps.3': {
+      // a searched bay, over its shelf tile: gaps where ledgers came out, the bare back of the case showing, and what's
+      // left leaning over or lying flat (each tile of a bay its own gaps)
+      outlined = false
+      const v = Number(id.slice(-1))
+      const back = '#1e1208'
+      const rows: readonly (readonly [number, number])[][] = v === 1 ? [[[7, 6], [15, 3]], [[5, 4], [11, 7]], [[8, 9]]]
+        : v === 2 ? [[[5, 9]], [[9, 4], [15, 4]], [[5, 5], [13, 5]]] : [[[9, 8]], [[5, 7]], [[7, 4], [14, 5]]]
+      rows.forEach((gaps, j) => {
+        const sy = 14 + j * 5
+        for (const [gx, gw] of gaps) {
+          r(gx, sy, gw, 4, back)
+          // one left lying flat in the gap, or leaning into it
+          if (gw >= 6) r(gx + 1, sy + 2.6, gw - 2, 1.4, j % 2 ? '#6a2a22' : '#2a3e5a')
+          else r(gx, sy + 1, 1.4, 3, '#4a5a2a')
+        }
+      })
+      break
+    }
     case 'strongbox.open':
       // Fell's strongbox, forced: the lid bent back up off it, receipts and a seal spilt over the front (over its tile)
       outlined = false
