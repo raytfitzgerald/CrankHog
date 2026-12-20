@@ -57,6 +57,11 @@ export interface Npc {
   readonly keepsFacing?: boolean
   /** Sat behind a desk: talked to across it, from the tile in front of the desk, as well as from beside them. */
   readonly across?: boolean
+  /**
+   * Loin walked more than this many tiles off them and came back: a new visit, so their first line again rather than
+   * their second (`<script>.twice`), which is only for asking again where he stands.
+   */
+  readonly newVisitAfter?: number
 }
 
 export interface TalkRule {

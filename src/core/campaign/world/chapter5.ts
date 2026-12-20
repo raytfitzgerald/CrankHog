@@ -69,7 +69,8 @@ export const TOWN: GameMap = {
     { id: 'hollis', when: ['c5'], who: 'warden', x: 4, y: 6, dir: 'down', talk: [{ when: ['c5.done', 'c5.hollis.morning.1'], script: 'c5.hollis.again' }, { when: ['c5.done'], script: 'c5.hollis' }, { when: ['c5.stew', 'c5.hollis.1'], script: 'c5.hollis.night' }, { when: ['c5.hollis.1'], script: 'c5.hollis.again' }, { script: 'c5.hollis' }] },
     { id: 'corin.town', when: ['c5'], who: 'corin', x: 7, y: 7, dir: 'left', talk: [{ when: ['c5.done'], script: 'c5.corin.morning' }, { when: ['c5.stew', 'c5.corin.1'], script: 'c5.corin.night' }, { when: ['c5.corin.1'], script: 'c5.corin.again' }, { script: 'c5.corin' }] },
     // in front of the counting house door, until he's moved
-    { id: 'doorguard', who: 'doorguard', x: 13, y: 6, dir: 'down', when: ['!c5-counting-house.won'], talk: [{ when: ['c5-counting-house.lost'], script: 'c5.doorguard.again' }, { script: 'c5.doorguard' }] },
+    // (walked off down the street and back is a new visit: his first line for it again, not "Still here?")
+    { id: 'doorguard', who: 'doorguard', x: 13, y: 6, dir: 'down', newVisitAfter: 3, when: ['!c5-counting-house.won'], talk: [{ when: ['c5-counting-house.lost'], script: 'c5.doorguard.again' }, { script: 'c5.doorguard' }] },
     { id: 'bryn', when: ['c5'], who: 'bryn', x: 22, y: 6, dir: 'down', talk: [{ when: ['c5.done', 'c5.bread.morning'], script: 'c5.bryn.morning.after' }, { when: ['c5.done'], script: 'c5.bryn' }, { when: ['c5.stew', 'c5.bread'], script: 'c5.bryn.night' }, { when: ['c5.bread'], script: 'c5.bryn.after' }, { script: 'c5.bryn' }] },
     { id: 'pim', when: ['c5'], who: 'pim', x: 18, y: 8, dir: 'left', wander: 2, keepOff: [[13, 6], [20, 11]], talk: [{ when: ['c5.done'], script: 'c5.pim.morning' }, { when: ['c5.stew', 'c5.pim.1'], script: 'c5.pim.night' }, { when: ['c5.pim.1'], script: 'c5.pim.again' }, { script: 'c5.pim' }] },
     // the market, through which Brannock went first and Loin after him
@@ -165,7 +166,8 @@ export const COUNTING: GameMap = {
     ...SHELVES.flatMap((sh, i) => sh.xs.map((x, k) => ({ who: `shelf.gaps.${((i + k) % 3) + 1}`, x, y: 1, when: [sh.flag, '!c5.done'] }))),
     { who: 'strongbox.open', x: 1, y: 6, when: ['c5.ledgers', '!c5.done'] },
     ...([[3, 5, 'ledgers.floor.3'], [11, 6, 'ledgers.floor'], [12, 3, 'ledgers.floor.2'], [4, 8, 'ledgers.floor.3'], [9, 7, 'ledgers.floor.2']] as const)
-      .map(([x, y, who]) => ({ who, x, y, dir: x % 2 ? 'right' as const : 'down' as const, when: ['c5.ledgers', '!c5.done'] })),
+      // (in the way, as the shelves' heaps are: nobody stands in the books)
+      .map(([x, y, who]) => ({ who, x, y, dir: x % 2 ? 'right' as const : 'down' as const, block: true, when: ['c5.ledgers', '!c5.done'] })),
   ],
 }
 
@@ -668,12 +670,30 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
       [{ narrate: 'The door guard folds his arms. He has very large arms.' }],
     ] },
   ],
-  // (after a loss: they've met, so no opener; going again, straight to it)
+  // (after a loss: they've met, so no opener; going again, straight to it. Thrown into the street, Loin coming back up
+  // is "Back already?", once a loss; walked off and back again later, a shorter line; asked again where he stands,
+  // without going anywhere, "Still here?" (`.twice`))
   'c5.doorguard.again': [
-    { say: 'doorguard', text: 'Back already? The street not to your liking?', mood: 0 },
+    { if: ['c5.doorguard.back'], then: [
+      { say: 'doorguard', text: 'You again.', mood: 0 },
+      { choice: ['Move him (the door guard, live on the bike)', 'Not yet'], then: [
+        [{ run: 'c5.doorguard.go.again' }],
+        [{ narrate: 'The door guard settles his weight back against the door, and waits.' }],
+      ] },
+    ], else: [
+      { say: 'doorguard', text: 'Back already? The street not to your liking?', mood: 0 },
+      { set: 'c5.doorguard.back' },
+      { choice: ['Move him (the door guard, live on the bike)', 'Not yet'], then: [
+        [{ run: 'c5.doorguard.go.again' }],
+        [{ narrate: 'The door guard folds his arms again. They haven’t got any smaller.' }],
+      ] },
+    ] },
+  ],
+  'c5.doorguard.again.twice': [
+    { say: 'doorguard', text: 'Still here?', mood: 0 },
     { choice: ['Move him (the door guard, live on the bike)', 'Not yet'], then: [
       [{ run: 'c5.doorguard.go.again' }],
-      [{ narrate: 'The door guard folds his arms again. They haven’t got any smaller.' }],
+      [{ narrate: 'The door guard doesn’t bother unfolding his arms this time.' }],
     ] },
   ],
   'c5.doorguard.go.again': [
@@ -705,7 +725,8 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
       { fade: 'out' },
       { warp: { map: 'bramblecross.town', x: 13, y: 9, dir: 'up' } },
       { fade: 'in' },
-      { narrate: 'He took Loin by the back of the neck and the seat of his shorts and threw him into the street.' },
+      { unset: 'c5.doorguard.back' },
+      { narrate: 'He takes Loin by the back of the neck and the seat of his shorts and throws him into the street.' },
       { say: 'doorguard', text: 'Hop. It.', mood: 0 },
       { narrate: 'You can go again. He isn’t going anywhere.' },
     ] },

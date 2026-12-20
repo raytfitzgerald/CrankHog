@@ -4,7 +4,7 @@
 // this owns everything that happens in the world.
 
 import {
-  actOneSummary, advance, apart, clearOf, crowds, lineAhead, makeWay, pickSeat, settleWay, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick,
+  actOneSummary, advance, apart, clearOf, crowds, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick,
   position, RIDES, riddenSeconds, rideShare, routeTo, sitRoute, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
@@ -185,17 +185,14 @@ const SEATS = new Set(['chair', 'stool'])
 const BEHIND_DESK_LIFT = 12
 /**
  * Gristle steps off when Loin comes back up to him and stays: after this many seconds stood a tile apart with Loin not
- * facing him (facing him, Loin may mean to talk, and he waits longer). Talked to, he takes his length back at once.
+ * facing him (facing him, Loin may mean to talk, and he stays put for as long as he does). Talked to, he takes his
+ * length back at once.
  */
-const WITH_STEP_OFF = 1.5
-/** ...and with Loin facing him (he may mean to talk), after this long: right up against him, he never stays for good. */
-const WITH_STEP_OFF_FACED = 2.5
+const WITH_STEP_OFF = 2
 /** Stood still near Loin this long, Gristle turns to look at him (not before, so walking about near him he doesn't fidget). */
 const WITH_LOOK = 0.6
 /** The longest walk Gristle takes to a place clear of people when two steps won't reach one. */
 const SETTLE_FAR = 4
-/** How long after making way for Loin a Z at nothing still talks to Gristle, a corner off. */
-const ASIDE_TALK = 3
 /** Seconds someone takes to come into sight mid-scene (out of a door), as long as leaving takes. */
 const APPEAR = 0.5
 /** Loin sat in the grass at Tusker's chair at midsummer: pixels over and down, and how much of his legs the grass hides. */
@@ -927,17 +924,25 @@ export class Game {
       (wide ? (this.map.things ?? []).find((t) => t.x === wide.x && t.y === wide.y) : undefined)
     const rule = thing && pick(thing.talk, this.flags)
     if (rule) { this.runScript(rule.script); this.talkRun = !!this.run; return }
+    // Gristle, a length off the way Loin faces with nothing between, or a corner off on that side: Z is for him (the
+    // faced tile's own person or thing, above, wins; a wall or anything in the way, and he's not who it's for)
+    const g = this.pal?.c.who === 'gristle' ? this.pal : null
+    // (on his way somewhere, where he's going counts too: a Z as he comes round to where Loin faces still reaches him)
+    const bound = this.palRoute[this.palRoute.length - 1]
+    if (g && (this.facesGristleAt(g.w.x, g.w.y) || (!!bound && this.facesGristleAt(bound[0], bound[1])))) {
+      const rule = pick(g.c.talk, this.flags)
+      if (rule) { this.talkToPal(rule.script); return }
+    }
     // nothing ahead: what he's standing on (the marigolds), then Pip beside him, then where to go
     const under = (this.map.things ?? []).find((t) => t.x === this.player.x && t.y === this.player.y)
     const own = under && pick(under.talk, this.flags)
     if (own) { this.runScript(own.script); return }
-    const p = this.pal
+    // (Pip beside him; Gristle only ever as above, when Loin faces him)
+    const p = this.pal?.c.who === 'gristle' ? null : this.pal
     // Pip answers for nobody: with someone just by the tile he faces, a Z meant for them gets the hint, not her
     const meant = this.actors.some((a) => Math.abs(a.w.x - ax) + Math.abs(a.w.y - ay) <= 1)
-    // (or Gristle, just stepped aside a corner off as Loin came up to him: Loin came up to talk to him, likely)
     const off = p ? Math.abs(p.w.x - this.player.x) + Math.abs(p.w.y - this.player.y) : 9
-    const justAside = !!p && off === 2 && p.w.x !== this.player.x && p.w.y !== this.player.y && this.time - this.asideAt < ASIDE_TALK
-    if (p && !meant && (off <= 1 || justAside)) {
+    if (p && !meant && off <= 1) {
       const said = pick(p.c.talk, this.flags)
       if (said) { this.talkToPal(said.script); return }
     }
@@ -995,6 +1000,12 @@ export class Game {
     this.walkRoutes(dt)
     if (this.beat) {
       const b = this.beat
+      // (something come down where Gristle stands, a shelf's heap as Loin reads it: he walks off it at once, scene or not)
+      if (this.gristleOffBlocked()) this.palOffBlocked = true
+      if (this.palOffBlocked && this.pal && !(this.talkRun && this.pal.c.who === 'gristle')) {
+        this.pal.w = advance(this.pal.w, dt)
+        if (!isWalking(this.pal.w)) this.palOffBlocked = false
+      }
       // a talk Loin started: Gristle, come to rest pressed against someone, goes on to a clear place while it's up
       // (only that: he keeps his place by Loin otherwise until the talk's over)
       if (this.talkRun && this.pal?.c.who === 'gristle' && (b.kind === 'say' || b.kind === 'narrate' || b.kind === 'choice')) {
@@ -1029,7 +1040,14 @@ export class Game {
     const was = isWalking(this.player)
     this.player = advance(this.player, dt)
     if (this.pal) this.pal.w = advance(this.pal.w, dt)
+    this.palOffBlocked = false
+    this.gristleOffBlocked()
     this.gristleKeepsOff(dt)
+    // walked off from someone and back is a new visit: their first line again (`newVisitAfter`)
+    for (const a of this.actors) {
+      const n = a.npc.newVisitAfter
+      if (n !== undefined && Math.abs(a.w.x - this.player.x) + Math.abs(a.w.y - this.player.y) > n) for (const r of a.npc.talk) this.talked.delete(r.script)
+    }
     if (was && !isWalking(this.player)) { this.checkTriggers(); if (this.beat || this.run) return }
     if (!isWalking(this.player)) {
       // a Z mashed through the last line doesn't start the same talk again
@@ -1066,7 +1084,7 @@ export class Game {
           const [gx, gy] = ahead(ix, iy, input.dir)
           if (pal && pal.c.who === 'gristle' && !isWalking(pal.w) && pal.w.x === gx && pal.w.y === gy) {
             const early = this.gristleWay(input.dir)
-            if (early?.aside) { this.gristleGo(early.to, input.dir); this.asideAt = this.time }
+            if (early?.aside) this.gristleGo(early.to, input.dir)
           }
           this.palFollow(before.x, before.y)
         }
@@ -1293,7 +1311,10 @@ export class Game {
     if (off >= 2 && (talking || this.stillFor >= WITH_STEP_OFF) && near(p.w.x, p.w.y)) {
       // (two steps where that's enough; hemmed in, as by Corin under the Wardens' wall, a longer way round)
       const pass = (x: number, y: number) => this.passable(x, y)
-      const way = settleWay(p.w, me, pass, okTo, Math.max(3, off)) ?? settleWay(p.w, me, pass, okTo, Math.max(3, off), SETTLE_FAR)
+      // (Loin facing him, about to talk to him, likely: somewhere he still faces him first, so a Z still reaches him)
+      const faced = (x: number, y: number) => okTo(x, y) && this.facesGristleAt(x, y)
+      const way = (this.facesGristleAt(p.w.x, p.w.y) ? settleWay(p.w, me, pass, faced, Math.max(3, off)) : null) ??
+        settleWay(p.w, me, pass, okTo, Math.max(3, off)) ?? settleWay(p.w, me, pass, okTo, Math.max(3, off), SETTLE_FAR)
       if (way) { goTo(way[0]!); this.palRoute = way.slice(1); return }
     }
     if (talking) return
@@ -1317,10 +1338,10 @@ export class Game {
       const [fx, fy] = ahead(me.x, me.y, me.dir)
       const faced = fx === p.w.x && fy === p.w.y
       if (!this.talkedOff) {
-        // (faced, he gives Loin longer to talk, but he still stands off in the end: up against him on any side, never
-        // for good)
-        this.closeFor += dt
-        if (this.closeFor < (faced ? WITH_STEP_OFF_FACED : WITH_STEP_OFF)) { if (this.stillFor >= WITH_LOOK && p.w.dir !== look) p.w = { ...p.w, dir: look }; return }
+        // (faced, Loin may mean to talk: he stays put for as long as Loin faces him; otherwise he stands off after a
+        // moment, up against him on any side never for good)
+        this.closeFor = faced ? 0 : this.closeFor + dt
+        if (this.closeFor < WITH_STEP_OFF) { if (this.stillFor >= WITH_LOOK && p.w.dir !== look) p.w = { ...p.w, dir: look }; return }
       }
       this.closeFor = 0
       this.talkedOff = false
@@ -1350,6 +1371,46 @@ export class Game {
     const noRoom = Math.abs(dx) === 1 && dy === -1 && !this.walkable(p.w.x + dx, p.w.y)
     if ((noRoom || this.stillFor >= WITH_LOOK) && p.w.dir !== look) p.w = { ...p.w, dir: look }
   }
+
+  /**
+   * Whether Loin faces Gristle stood at x, y, so a Z is for him (world/companion.ts gristleFaced): a tile or two
+   * straight ahead, or a corner off on the side he faces, with the tile he faces open ground and nobody on it.
+   */
+  private facesGristleAt(x: number, y: number): boolean {
+    const me = this.player
+    const [ax, ay] = ahead(me.x, me.y, me.dir)
+    const onIt = ax === x && ay === y
+    return gristleFaced(me, me.dir, { x, y }) && (onIt || (this.walkable(ax, ay) && !this.taken(ax, ay)))
+  }
+
+  /**
+   * Something that blocks come down where Gristle stands (a shelf's ledgers dropped on the floor as Loin reads it), or
+   * his tile no longer ground: he walks off it at once, a step onto a free tile (clear of people first, a length off
+   * Loin where he can), else a short way round to one; with nowhere to go, he stays. Whether he went.
+   */
+  private gristleOffBlocked(): boolean {
+    const p = this.pal, me = this.player
+    if (!p || p.c.who !== 'gristle' || isWalking(p.w)) return false
+    const under = !tileAt(this.map, p.w.x, p.w.y)?.walk || this.decorShown().some((d) => d.block && covers(d, p.w.x, p.w.y))
+    if (!under) return false
+    const ok = (x: number, y: number) => this.passable(x, y) && !(x === me.x && y === me.y) && !(x === me.fromX && y === me.fromY)
+    const gap = (x: number, y: number) => Math.abs(x - me.x) + Math.abs(y - me.y)
+    const rank = ([x, y]: readonly [number, number]) => (this.crowded(x, y) ? 10 : 0) + (gap(x, y) < 2 ? 5 : 0) + Math.abs(gap(x, y) - 2)
+    const steps = (['up', 'down', 'left', 'right'] as const).map((d) => ahead(p.w.x, p.w.y, d)).filter(([x, y]) => ok(x, y)).sort((a, b) => rank(a) - rank(b))
+    const way = steps.length ? [steps[0]!] : settleWay(p.w, me, ok, ok, 9, SETTLE_FAR, 1)
+    const to = way?.[0]
+    if (!to) return false
+    const d: Dir = to[0] > p.w.x ? 'right' : to[0] < p.w.x ? 'left' : to[1] > p.w.y ? 'down' : 'up'
+    p.w = { x: to[0], y: to[1], fromX: p.w.x, fromY: p.w.y, t: 0, dir: d, steps: p.w.steps + 1 }
+    this.palTrail = []
+    this.palRoute = way!.slice(1)
+    this.palAside = false
+    this.stillFor = 0
+    return true
+  }
+
+  /** Gristle walking off something come down where he stood, in a scene as well: his step goes on through it. */
+  private palOffBlocked = false
 
   /**
    * Where Gristle goes when Loin walks back into him, going `dir` (makeWay): aside onto a tile clear of people first,
@@ -1390,9 +1451,6 @@ export class Game {
   private passable(x: number, y: number): boolean {
     return !!tileAt(this.map, x, y)?.walk && !this.taken(x, y) && ![...this.map.warps, ...(this.map.triggers ?? [])].some((t) => t.x === x && t.y === y)
   }
-
-  /** When Gristle last made way early, as Loin walked up to him: a Z soon after still talks to him. */
-  private asideAt = -Infinity
 
   /** Gristle has just come in through a door on Loin's heels: he stays where he is until Loin moves. */
   private palHeld = false
@@ -1456,6 +1514,10 @@ export class Game {
         if (!best) { p.w = standing(to.x, to.y, me.dir); return }
         step = { x: best[0], y: best[1] }
       }
+      // (never onto the tile Loin is still stepping off, his feet still on it: he drops in behind once Loin is off it,
+      // on Loin's next step, or stays a corner off if Loin stops there; never onto a heap or anything else in the way)
+      if (!onMe && isWalking(me) && step.x === me.fromX && step.y === me.fromY) return
+      if (!onMe && this.decorShown().some((d) => d.block && covers(d, step.x, step.y))) return
       const dir: Dir = step.x > p.w.x ? 'right' : step.x < p.w.x ? 'left' : step.y > p.w.y ? 'down' : 'up'
       // (caught mid-step, stepping off: back the way he came from where he is, never a jump to the end of that step;
       // anywhere else, he finishes it and follows on the next)
