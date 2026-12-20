@@ -550,13 +550,15 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       // Fell's cabinet of pigeonholes, one piece over two tiles: a dark frame, a grid of cubbies with papers in them
       floor(g, x, y, tx, ty)
       const top = at(0, -1) !== 'pigeonholes', foot = at(0, 1) !== 'pigeonholes'
-      rect(g, x + 1, y + (top ? 1 : 0), 14, TILE - (top ? 1 : 0) - (foot ? 1 : 0), '#4a2e1a')
-      if (top) rect(g, x + 1, y + 1, 14, 1, '#7a5030')
+      // (set back against the wall behind it, its left edge a few units in, so Gristle stood beside it, his ear tip
+      // out to that side, never reaches its frame)
+      rect(g, x + 3, y + (top ? 1 : 0), 12, TILE - (top ? 1 : 0) - (foot ? 1 : 0), '#4a2e1a')
+      if (top) rect(g, x + 3, y + 1, 12, 1, '#7a5030')
       for (let j = top ? 3 : 1; j < TILE - (foot ? 3 : 1); j += 4) for (let i = 0; i < 3; i++) {
-        rect(g, x + 2.5 + i * 4.2, y + j, 3.4, 3, '#22140a')
-        if (hash(tx * 3 + i, ty * 4 + j, 2) > 0.3) rect(g, x + 2.8 + i * 4.2, y + j + 1, 2.8, 2, hash(tx + i, j, 4) > 0.5 ? '#e8e2d2' : '#d0c4a6')
+        rect(g, x + 3.8 + i * 3.7, y + j, 3.2, 3, '#22140a')
+        if (hash(tx * 3 + i, ty * 4 + j, 2) > 0.3) rect(g, x + 4.1 + i * 3.7, y + j + 1, 2.6, 2, hash(tx + i, j, 4) > 0.5 ? '#e8e2d2' : '#d0c4a6')
       }
-      if (foot) { rect(g, x + 1, y + 13, 14, 2, '#3a2416'); dith(g, x + 1, y + 15, 14, 1, '#0a0604', 0.5) }
+      if (foot) { rect(g, x + 3, y + 13, 12, 2, '#3a2416'); dith(g, x + 3, y + 15, 12, 1, '#0a0604', 0.5) }
       return
     }
     case 'strongbox': {

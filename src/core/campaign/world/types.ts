@@ -36,6 +36,8 @@ export interface Warp {
   readonly x: number
   readonly y: number
   readonly to: Place
+  /** A script run once Loin has come through, where its flags hold (a line on what's changed outside). */
+  readonly arrive?: { readonly script: string; readonly when?: readonly string[] }
 }
 
 /** Someone (or something) on the map. `who` names the art; `talk` picks the script by story flags. */
