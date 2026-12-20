@@ -106,3 +106,64 @@ export function clearOf(targets: readonly (readonly [number, number])[], others:
   const clear = targets.filter(([x, y]) => !others.some((o) => Math.abs(o.x - x) <= 1 && Math.abs(o.y - y) <= 1))
   return clear.length ? clear : targets
 }
+
+/** Sitting down out of the way: walking across a tile right next to Loin (or whoever walks with him) costs this many steps more. */
+export const SIT_PASS_COST = 3
+/** ...and a place with someone a corner off (never a tile off straight) this many: taken only over a long way round. */
+export const SIT_CORNER_COST = 6
+
+/**
+ * Somewhere to sit down out of the way: of a walk's places with nobody a tile off them straight (`others`), the one
+ * nearest by walking, where a place with someone a corner off counts as SIT_CORNER_COST steps further and every step
+ * onto a tile `near` (right next to Loin or whoever walks with him) SIT_PASS_COST more, so he goes round in front of nobody and never loops the
+ * street when a near place will do. Of equal ways, the one first in the list; of the shortest ways to it, one that keeps
+ * on in a straight line. Null when none of them can be reached.
+ */
+export function sitRoute(map: GameMap, x: number, y: number, targets: readonly (readonly [number, number])[],
+  others: readonly { readonly x: number; readonly y: number }[], taken: (x: number, y: number) => boolean,
+  near: (x: number, y: number) => boolean): Dir[] | null {
+  const { w } = mapSize(map)
+  const key = (a: number, b: number) => b * w + a
+  const enter = (a: number, b: number) => 1 + (near(a, b) ? SIT_PASS_COST : 0)
+  // what every tile costs to reach from where he stands
+  const cost = new Map<number, number>([[key(x, y), 0]])
+  const open: [number, number][] = [[x, y]]
+  while (open.length) {
+    open.sort((p, q) => cost.get(key(p[0], p[1]))! - cost.get(key(q[0], q[1]))!)
+    const [cx, cy] = open.shift()!
+    const c = cost.get(key(cx, cy))!
+    for (const d of DIRS) {
+      const [nx, ny] = ahead(cx, cy, d)
+      if (!free(map, nx, ny, taken)) continue
+      const nc = c + enter(nx, ny)
+      const was = cost.get(key(nx, ny))
+      if (was !== undefined && was <= nc) continue
+      if (was === undefined) open.push([nx, ny])
+      cost.set(key(nx, ny), nc)
+    }
+  }
+  let best: { x: number; y: number; c: number } | null = null
+  for (const [tx, ty] of targets) {
+    if (others.some((o) => Math.abs(o.x - tx) + Math.abs(o.y - ty) === 1)) continue
+    const c = cost.get(key(tx, ty))
+    if (c === undefined || (taken(tx, ty) && !(tx === x && ty === y))) continue
+    const corner = others.some((o) => Math.abs(o.x - tx) === 1 && Math.abs(o.y - ty) === 1)
+    const total = c + (corner ? SIT_CORNER_COST : 0)
+    if (!best || total < best.c) best = { x: tx, y: ty, c: total }
+  }
+  if (!best) return null
+  // back from the place to him, keeping on the way it came while that's still a cheapest way
+  const back: Record<Dir, Dir> = { up: 'down', down: 'up', left: 'right', right: 'left' }
+  const steps: Dir[] = []
+  let cx = best.x, cy = best.y
+  let last: Dir | null = null
+  while (!(cx === x && cy === y)) {
+    const here = cost.get(key(cx, cy))! - enter(cx, cy)
+    const from = (d: Dir) => { const [px, py] = ahead(cx, cy, back[d]); return cost.get(key(px, py)) === here }
+    const d: Dir = last && from(last) ? last : DIRS.find(from)!
+    steps.push(d)
+    ;[cx, cy] = ahead(cx, cy, back[d])
+    last = d
+  }
+  return steps.reverse()
+}
