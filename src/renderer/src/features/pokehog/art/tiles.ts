@@ -65,6 +65,35 @@ function ring(g: G, cx: number, cy: number, r: number, c: string): void {
   for (let i = 0; i < n; i++) g.fillRect(Math.round((cx + Math.cos((i / n) * Math.PI * 2) * r) * S - 0.5), Math.round((cy + Math.sin((i / n) * Math.PI * 2) * r) * S - 0.5), 1, 1)
 }
 
+/**
+ * The square at Bramblecross: rounded setts in staggered rows, each its own grey, lit on top and shaded underneath,
+ * in dark joints (drawn clipped to the tile, so a sett over the edge is finished by the tile next door).
+ */
+function cobble(g: G, x: number, y: number, tx: number, ty: number): void {
+  rect(g, x, y, TILE, TILE, '#4e4a48')
+  g.save()
+  g.beginPath()
+  g.rect(at(x), at(y), at(x + TILE) - at(x), at(y + TILE) - at(y))
+  g.clip()
+  for (let j = -1; j < 5; j++) for (let i = -1; i < 4; i++) {
+    // each row half a sett along from the one above, counted across the whole square so the rows run on
+    const gx = tx * 3 + i, gy = ty * 4 + j
+    const cx = x + i * 5.4 + (gy % 2 ? 2.7 : 0) + (hash(gx, gy, 7) - 0.5) * 0.8 + 2.6, cy = y + j * 4 + 2 + (hash(gx, gy, 8) - 0.5) * 0.5
+    const c = ['#8e8884', '#9a948e', '#85807c', '#7c7874'][Math.floor(hash(gx, gy) * 4)] ?? '#8e8884'
+    oval(g, cx, cy + 0.4, 2.3, 1.55, '#3e3a38')
+    oval(g, cx, cy, 2.2, 1.45, c)
+    oval(g, cx - 0.5, cy - 0.5, 1.1, 0.6, '#aaa49c')
+  }
+  g.restore()
+}
+
+/** What a stall or a trough stands on: the square's setts if it's on the square, else the grass (the bridge's stalls). */
+function ground(g: G, x: number, y: number, tx: number, ty: number, map: GameMap): void {
+  const on = [[0, 1], [0, -1], [1, 0], [-1, 0]].some(([dx, dy]) => tileAt(map, tx + (dx ?? 0), ty + (dy ?? 0))?.art === 'cobble')
+  if (on) cobble(g, x, y, tx, ty)
+  else grass(g, x, y, tx, ty)
+}
+
 function grass(g: G, x: number, y: number, tx: number, ty: number): void {
   rect(g, x, y, TILE, TILE, '#5b8a3c')
   const X = at(x), Y = at(y)
@@ -451,7 +480,7 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       return
     }
     case 'stall': {
-      grass(g, x, y, tx, ty)
+      ground(g, x, y, tx, ty, map)
       const l = at(-1, 0) !== 'stall'
       dith(g, x, y + 13, TILE, 3, '#1a2a10', 0.5)
       wood(g, x, y + 7, TILE, 7, '#9a6a40', '#5a3a20', '#b88a5a')
@@ -485,30 +514,18 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
       rect(g, x + 3, y + 4, 10, 1, '#3a2416'); rect(g, x + 3, y + 6, 6, 1, '#3a2416')
       return
     }
-    case 'cobble': {
-      // the square at Bramblecross: setts in staggered rows, worn pale on top, dark in the joints
-      rect(g, x, y, TILE, TILE, '#5e5a58')
-      for (let j = 0; j < 4; j++) for (let i = 0; i < 3; i++) {
-        const sx = x + i * 6 - (j % 2 ? 3 : 0), sy = y + j * 4
-        const c = ['#8e8884', '#9a948e', '#85807c'][Math.floor(hash(tx * 3 + i, ty * 4 + j) * 3)] ?? '#8e8884'
-        for (const [cx, w] of [[sx, 5], [sx + 18, 5]] as const) if (cx + w > x && cx < x + TILE) {
-          const a = Math.max(x, cx), b = Math.min(x + TILE, cx + w)
-          rect(g, a, sy, b - a, 3, c); rect(g, a, sy, b - a, 1, '#b4aea6')
-        }
-      }
-      dith(g, x, y, TILE, TILE, '#3e3a38', 0.08)
-      return
-    }
+    case 'cobble': return cobble(g, x, y, tx, ty)
     case 'trough': {
-      rect(g, x, y, TILE, TILE, '#5e5a58')
+      ground(g, x, y, tx, ty, map)
       dith(g, x + 1, y + 13, 14, 2, '#0a140a', 0.5)
       wood(g, x + 1, y + 5, 14, 9, '#7a7a82', '#4a4a52', '#a4a4ac')
       rect(g, x + 3, y + 7, 10, 4, '#3a6a9a'); rect(g, x + 3, y + 7, 10, 1, '#8ab8d8')
       return
     }
-    case 'shelf': {
+    case 'shelf': case 'shelf.bay': case 'shelf.plaque': {
       // ledgers, spine out, on dark shelves: each a different binding, the gilt lines catching the lamp
       rect(g, x, y, TILE, TILE, '#3a2416')
+      const shelfy = (a: string | undefined) => !!a && a.startsWith('shelf')
       for (let j = 0; j < 3; j++) {
         const sy = y + 1 + j * 5
         let bx = x + 1
@@ -520,6 +537,24 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
         }
         rect(g, x, sy + 4, TILE, 1, '#5a3a20')
       }
+      // a bay starts at an upright (and the run ends at one): thick dark wood, lit down its edge
+      if (art === 'shelf.bay' || !shelfy(at(-1, 0))) { rect(g, x, y, 2, TILE, '#2a180c'); rect(g, x + 1, y, 1, TILE, '#6a4628') }
+      if (!shelfy(at(1, 0))) { rect(g, x + TILE - 2, y, 2, TILE, '#2a180c'); rect(g, x + TILE - 2, y, 1, TILE, '#6a4628') }
+      // the bay's name on a brass plate along its middle shelf
+      if (art === 'shelf.plaque') { rect(g, x + 3, y + 5, 10, 4, '#6a4a1a'); rect(g, x + 4, y + 6, 8, 2, '#d8b84a'); rect(g, x + 5, y + 7, 6, 0.6, '#6a4a1a') }
+      return
+    }
+    case 'pigeonholes': {
+      // Fell's cabinet of pigeonholes, one piece over two tiles: a dark frame, a grid of cubbies with papers in them
+      floor(g, x, y, tx, ty)
+      const top = at(0, -1) !== 'pigeonholes', foot = at(0, 1) !== 'pigeonholes'
+      rect(g, x + 1, y + (top ? 1 : 0), 14, TILE - (top ? 1 : 0) - (foot ? 1 : 0), '#4a2e1a')
+      if (top) rect(g, x + 1, y + 1, 14, 1, '#7a5030')
+      for (let j = top ? 3 : 1; j < TILE - (foot ? 3 : 1); j += 4) for (let i = 0; i < 3; i++) {
+        rect(g, x + 2.5 + i * 4.2, y + j, 3.4, 3, '#22140a')
+        if (hash(tx * 3 + i, ty * 4 + j, 2) > 0.3) rect(g, x + 2.8 + i * 4.2, y + j + 1, 2.8, 2, hash(tx + i, j, 4) > 0.5 ? '#e8e2d2' : '#d0c4a6')
+      }
+      if (foot) { rect(g, x + 1, y + 13, 14, 2, '#3a2416'); dith(g, x + 1, y + 15, 14, 1, '#0a0604', 0.5) }
       return
     }
     case 'strongbox': {
@@ -531,14 +566,26 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
     }
     case 'ditch': {
       // the bottom of the hill: wet stones, mud, a trickle running through to the river
-      rect(g, x, y, TILE, TILE, '#5a4a36')
-      dith(g, x, y, TILE, TILE, '#4a3a28', 0.35)
-      for (let k = 0; k < 4; k++) {
-        const sx = x + Math.floor(hash(tx, ty, k) * 12), sy = y + Math.floor(hash(tx, ty, k + 4) * 12)
-        oval(g, sx + 2, sy + 2, 2.2, 1.6, '#8a8a88'); px(g, sx + 1, sy + 1, '#b4b4ae')
+      const top = tileAt(map, tx, ty - 1)?.art !== 'ditch', foot = tileAt(map, tx, ty + 1)?.art !== 'ditch'
+      rect(g, x, y, TILE, TILE, '#4e3e2c')
+      dith(g, x, y, TILE, TILE, '#3a2c1e', 0.4)
+      dith(g, x, y, TILE, TILE, '#6a5840', 0.12)
+      // the trickle along the bottom of it, wandering, with the light on it
+      if (foot) for (let i = 0; i < TILE; i++) {
+        const wy = y + 8 + Math.round(Math.sin((tx * TILE + i) / 5) * 1.5)
+        rect(g, x + i, wy, 1, 3, '#2e4a66'); if ((tx * TILE + i) % 5 < 2) rect(g, x + i, wy, 1, 1, '#8ab8d8')
       }
-      if (ty % 2 === 0) { rect(g, x, y + 10, TILE, 2, '#3a5a7a'); dith(g, x, y + 10, TILE, 1, '#8ab8d8', 0.4) }
-      if (tileAt(map, tx, ty - 1)?.art !== 'ditch') dith(g, x, y, TILE, 3, '#5b8a3c', 0.55)
+      // stones, round, wet on top, sat in the mud
+      for (let k = 0; k < 3; k++) {
+        const sx = x + 2 + Math.floor(hash(tx, ty, k) * 11), sy = y + (foot ? 2 : 3) + Math.floor(hash(tx, ty, k + 4) * (foot ? 5 : 10))
+        const r2 = 1.4 + hash(tx, ty, k + 9) * 1.2
+        oval(g, sx, sy + 0.8, r2 + 0.3, r2 * 0.7, '#2a2016')
+        oval(g, sx, sy, r2, r2 * 0.7, ['#7a7a76', '#8a8682', '#6a6864'][k] ?? '#7a7a76')
+        oval(g, sx - 0.5, sy - 0.4, r2 * 0.45, r2 * 0.3, '#b4b4ae')
+      }
+      // the banks: the grass's edge falling into it, with a lip of dark earth
+      if (top) { dith(g, x, y, TILE, 4, '#5b8a3c', 0.6); rect(g, x, y + 3, TILE, 1, '#2e2216') }
+      if (foot) { rect(g, x, y + 13, TILE, 1, '#2e2216'); dith(g, x, y + 13, TILE, 3, '#5b8a3c', 0.6) }
       return
     }
     default:

@@ -42,9 +42,12 @@ describe('fights', () => {
   })
   it('tunes bosses near the act cap, never far past it', () => {
     for (const f of FIGHTS.filter((x) => x.kind === 'boss')) {
-      const cap = actOf(f.chapter).teamCap as number
+      const act = actOf(f.chapter)
+      const cap = act.teamCap as number
       const top = Math.max(...f.beasts!.map((b) => b.level))
-      expect(top).toBeGreaterThanOrEqual(cap - 10)
+      // an act's first boss meets the team the act before left, so it's tuned to that act's cap (Gristle on the bridge)
+      const before = act.chapters[0] === f.chapter && act.id > 1 ? actOf(f.chapter - 1).teamCap : null
+      expect(top).toBeGreaterThanOrEqual(before !== null ? before - 5 : cap - 10)
       expect(top).toBeLessThanOrEqual(cap + 5)
     }
   })
