@@ -124,7 +124,7 @@ export const COMPANIONS: readonly Companion[] = [
   // from the tenth day she won't get off the bike's handlebars (chapter4.ts draws her there)
   { id: 'pip.after', who: 'pip', when: ['c4.dawn', '!c4.road', '!c4.ny.3'], talk: [{ script: 'c4.pip' }] },
   // Act II: Gristle a length behind once he's chosen to come; Pip until then (she rides on Loin's shoulder after that)
-  { id: 'gristle.with', who: 'gristle', when: ['gristle'], talk: [{ when: ['c5.ledgers'], script: 'c5.gristle.with.after' }, { script: 'c5.gristle.with' }] },
+  { id: 'gristle.with', who: 'gristle', when: ['gristle'], talk: [{ when: ['c5.done'], script: 'c5.gristle.with.morning' }, { when: ['c5.stew'], script: 'c5.gristle.with.stew' }, { when: ['c5.ledgers'], script: 'c5.gristle.with.after' }, { script: 'c5.gristle.with' }] },
   { id: 'pip.act2', who: 'pip', when: ['c5', '!gristle'], talk: [{ when: ['c5-brannock.won'], script: 'c5.pip.after' }, { script: 'c5.pip' }] },
 ]
 

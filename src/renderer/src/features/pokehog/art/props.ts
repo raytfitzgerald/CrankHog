@@ -6,7 +6,7 @@
 import { bike, trike, withGrid, type SpriteDir } from './cast'
 import { S } from './grid'
 
-export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'lantern', 'bunting', 'startline', 'sheet', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden'])
+export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden'])
 
 const NIGHT = '#111d36'
 
@@ -107,6 +107,12 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       r(8, 22, 1, 5, '#3e2814'); r(15, 22, 1, 5, '#3e2814')
       r(2, 19, 20, 3, '#9a6a40'); r(2, 19, 20, 1, '#c09060'); r(2, 21, 20, 1, '#7a5434')
       r(3, 22, 2, 6, '#5a3a20'); r(19, 22, 2, 6, '#5a3a20'); r(3, 25, 18, 1, '#5a3a20')
+      break
+    case 'stool':
+      // Fell's stool at his desk: a seat on four legs and no back, so there's nothing over his head as he sits
+      r(8, 22, 1, 5, '#3e2814'); r(15, 22, 1, 5, '#3e2814')
+      r(3, 19, 18, 3, '#9a6a40'); r(3, 19, 18, 1, '#c09060'); r(3, 21, 18, 1, '#7a5434')
+      r(4, 22, 2, 6, '#5a3a20'); r(18, 22, 2, 6, '#5a3a20'); r(4, 25, 16, 1, '#5a3a20')
       break
     case 'lantern':
       r(11, 4, 2, 3, '#3a3a46'); r(8, 7, 8, 2, '#3a3a46')

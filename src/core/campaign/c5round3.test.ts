@@ -118,8 +118,9 @@ describe('Chapter 5 round 3: Gristle on camera and through doors', () => {
   })
   it('coming out of a door, Loin lands a step out, so the doorway behind him is Gristle\u2019s', () => {
     const out = (map: string) => MAPS[map]!.warps.map((w) => w.to)
-    for (const to of out('bramblecross.counting')) expect([to.x, to.y]).toEqual([13, 7])
-    for (const to of out('bramblecross.inn')) expect([to.x, to.y]).toEqual([29, 7])
+    // (round 4: two steps out of the house doors, so Gristle stands clear of the door)
+    for (const to of out('bramblecross.counting')) expect([to.x, to.y]).toEqual([13, 8])
+    for (const to of out('bramblecross.inn')) expect([to.x, to.y]).toEqual([29, 8])
     for (const to of out('bramblecross.ditch')) expect([to.x, to.y]).toEqual([20, 19])
     // and the tile between him and the door is open ground
     const town = MAPS['bramblecross.town']!
