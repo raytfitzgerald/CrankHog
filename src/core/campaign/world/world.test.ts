@@ -72,7 +72,9 @@ describe('the maps', () => {
         queue.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1])
       }
       const touchable = (x: number, y: number) => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => seen.has(`${x + (dx ?? 0)},${y + (dy ?? 0)}`))
-      for (const n of m.npcs) expect(touchable(n.x, n.y), `${m.id}: ${n.id}`).toBe(true)
+      // (someone sat behind a desk or a bar, `across`, from the far side of it too)
+      const acrossFrom = (x: number, y: number) => !walk(x, y + 1) && [-1, 0, 1].some((k) => seen.has(`${x + k},${y + 2}`) && !walk(x + k, y + 1))
+      for (const n of m.npcs) expect(touchable(n.x, n.y) || (!!n.across && acrossFrom(n.x, n.y)), `${m.id}: ${n.id}`).toBe(true)
       // a thing several tiles big (the hay) needs only one of its tiles in reach
       const things = m.things ?? []
       for (const t of things) {

@@ -40,6 +40,7 @@ export type Beat =
     readonly together?: boolean
     readonly off?: boolean
     readonly toward?: string
+    readonly facing?: Dir
   }
   | { readonly kind: 'look'; readonly who: string; readonly as: string }
   | { readonly kind: 'come'; readonly who: string; readonly at?: readonly [number, number]; readonly dir?: Dir }

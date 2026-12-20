@@ -64,7 +64,7 @@ describe('Chapter 5 round 2: the morning after matches the room', () => {
     for (const id of ['c5.shelf.morning', 'c5.desk.morning', 'c5.strongbox.morning']) expect(said(id, m)).not.toMatch(/on the floor|bent back/i)
     // and the mess is all gone by then: every pile, the gaps in the bays and the forced box
     const shown = (MAPS[room]!.decor ?? []).filter((d) => !d.when || d.when.every((w) => (w.startsWith('!') ? !m.has(w.slice(1)) : m.has(w))))
-    expect(shown.map((d) => d.who).sort()).toEqual(['chair', 'desk.split'])
+    expect(shown.map((d) => d.who).sort()).toEqual(['desk.split', 'stool'])
   })
   it('Fell slept no better, and doesn\u2019t contradict fourteen hours of sleep', () => {
     expect(said('c5.fell.morning', MORNING)).not.toMatch(/didn\u2019t sleep\. Nor/)
@@ -108,7 +108,7 @@ describe('Chapter 5 round 2: lines that went stale', () => {
   it('Fell sits at his desk, and answers across it', () => {
     const fell = MAPS['bramblecross.counting']!.npcs.find((n) => n.id === 'fell')!
     expect([fell.x, fell.y, fell.across]).toEqual([6, 3, true])
-    expect(MAPS['bramblecross.counting']!.decor!.some((d) => d.who === 'chair' && d.x === 6 && d.y === 3)).toBe(true)
+    expect(MAPS['bramblecross.counting']!.decor!.some((d) => d.who === 'stool' && d.x === 6 && d.y === 3)).toBe(true)
   })
   it('the Toll Gate\u2019s windows look out of the back, and never at a door guard who has gone', () => {
     for (const id of ['c5.inn.window.day', 'c5.inn.window', 'c5.inn.window.morning']) expect(said(id, LEDGERS)).toMatch(/back/i)
