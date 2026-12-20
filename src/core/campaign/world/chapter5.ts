@@ -86,7 +86,7 @@ export const TOWN: GameMap = {
     { x: 9, y: 17, talk: [{ script: 'c5.trough' }] },
     // each house's windows their own line (the Wardens' post, the counting house, the bakery, the Toll Gate)
     ...([[3, 'c5.window'], [11, 'c5.window.counting'], [14, 'c5.window.counting'], [16, 'c5.window.counting'], [21, 'c5.window.bakery'], [27, 'c5.window.inn'], [31, 'c5.window.inn']] as const)
-      .map(([x, script]) => ({ x, y: 5, talk: [{ when: ['c5.done'], script: 'c5.window.morning' }, { script }] })),
+      .map(([x, script]) => ({ x, y: 5, talk: [{ when: ['c5.done'], script: 'c5.window.morning' }, ...(script === 'c5.window.counting' ? [{ when: ['c5.ledgers'], script: 'c5.window.counting.dusk' }] : []), { script }] })),
     ...[[4, 13], [5, 13], [8, 13], [9, 13], [12, 13], [13, 13]].map(([x, y]) => ({ x: x ?? 0, y: y ?? 0, talk: [{ when: ['c5.done'], script: 'c5.stall.morning' }, { script: 'c5.stall' }] })),
   ],
 }
@@ -112,8 +112,9 @@ export const COUNTING: GameMap = {
     c: T('chair', false), S: T('pigeonholes', false), x: T('strongbox', false), D: T('door', true),
   },
   warps: [
-    { x: 7, y: 9, to: { map: 'bramblecross.town', x: 13, y: 6, dir: 'down' } },
-    { x: 8, y: 9, to: { map: 'bramblecross.town', x: 13, y: 6, dir: 'down' } },
+    // a step out from the door, so Gristle comes out of the doorway behind him (Act II's companion), not beside it
+    { x: 7, y: 9, to: { map: 'bramblecross.town', x: 13, y: 7, dir: 'down' } },
+    { x: 8, y: 9, to: { map: 'bramblecross.town', x: 13, y: 7, dir: 'down' } },
   ],
   npcs: [
     // sat at his desk on his stool, the pen still in his hand, finishing his line: talked to across the desk
@@ -162,8 +163,8 @@ export const INN: GameMap = {
     c: T('chair', false), b: T('bed', false), D: T('door', true),
   },
   warps: [
-    { x: 6, y: 8, to: { map: 'bramblecross.town', x: 29, y: 6, dir: 'down' } },
-    { x: 7, y: 8, to: { map: 'bramblecross.town', x: 29, y: 6, dir: 'down' } },
+    { x: 6, y: 8, to: { map: 'bramblecross.town', x: 29, y: 7, dir: 'down' } },
+    { x: 7, y: 8, to: { map: 'bramblecross.town', x: 29, y: 7, dir: 'down' } },
   ],
   npcs: [
     { id: 'wenna', who: 'wenna', x: 2, y: 2, dir: 'down', talk: [{ when: ['c5.done'], script: 'c5.wenna.morning' }, { when: ['c5.stew'], script: 'c5.wenna.after' }, { when: ['c5.ledgers'], script: 'c5.wenna.stew' }, { when: ['c5.wenna.1'], script: 'c5.wenna.again' }, { script: 'c5.wenna' }] },
@@ -195,8 +196,8 @@ export const DITCH: GameMap = {
     g: T('grass', true), t: T('tree', false), p: T('path', true), h: T('hedge', false), '~': T('water', false), x: T('ditch', true), F: T('flowers', true),
   },
   warps: [
-    { x: 11, y: 0, to: { map: 'bramblecross.town', x: 20, y: 20, dir: 'up' } },
-    { x: 12, y: 0, to: { map: 'bramblecross.town', x: 20, y: 20, dir: 'up' } },
+    { x: 11, y: 0, to: { map: 'bramblecross.town', x: 20, y: 19, dir: 'up' } },
+    { x: 12, y: 0, to: { map: 'bramblecross.town', x: 20, y: 19, dir: 'up' } },
   ],
   npcs: [
     { id: 'brannock.ditch', who: 'brannock.down.asleep', x: 12, y: 12, dir: 'down', keepsFacing: true, when: ['c5-brannock.won', '!c5.choice'], talk: [{ script: 'c5.ditch.brannock' }] },
@@ -267,7 +268,7 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
     { checkpoint: true },
     { fade: 'in' },
     { narrate: 'Eight days up the valley road and back down it, the long way round, sleeping in hedges. He hasn’t eaten properly since the barn, and he doesn’t notice.' },
-    { narrate: 'Pip came down off the handlebars at the bridge, and walks at his heel, and won’t look at him. The field mouse hasn’t come out of the crate since Lowfield.' },
+    { narrate: 'Pip flew on ahead from the bridge the day he left, and was waiting for him at the top of the valley. She walks at his heel now, and won’t look at him. The field mouse hasn’t come out of the crate since Lowfield.' },
     { narrate: 'Bramblecross, on market day. The toll is still on the bridge. So is Brannock.' },
   ],
   'c5.west': [{ narrate: 'Back down the valley is Lowfield. There’s nothing there now but what he left in the top field.' }, { back: true }],
@@ -288,14 +289,16 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
 
   /* the dogs */
   'c5.dogs': [
-    { if: ['c5.dogs.met'], then: [
-      { narrate: 'The dogs are still across the road, where he left them. They haven’t moved. They don’t need to.' },
+    { if: ['c5-toll-dogs.lost'], then: [
+      { narrate: 'The dogs are back across the road, sitting, as if nothing happened.' },
+    ], else: [{ if: ['c5.dogs.met'], then: [
+      { narrate: 'The dogs are still across the road, shoulder to shoulder, where they were. They haven’t moved an inch.' },
     ], else: [
       { narrate: 'Two of Brannock’s yard dogs come off the river bank and plant themselves across the road, shoulder to shoulder, hackles up. They don’t bark. They’ve been taught not to.' },
       { narrate: 'Brindle, heavy in the jaw, a ring of brass on each collar. Family dogs.' },
       { say: 'pip', text: '...', mood: 0 },
       { set: 'c5.dogs.met' },
-    ] },
+    ] }] },
     { narrate: 'Yard dogs are sprinters: all teeth, then nothing left. Pip and the mouse spin, and a spinner goes round a sprinter. Let them blow up, then hit.' },
     { choice: ['Send your pets in', 'Back off'], then: [
       [{ run: 'c5.dogs.go' }],
@@ -321,13 +324,15 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
   /* Quill */
   'c5.quill': [
     { say: 'quill', text: 'Loin? From Lowfield? We heard. I’m so... we all heard.', mood: 0 },
-    { if: ['c5-toll-riders.won'], then: [
+    { if: ['c5-brannock.p1.won'], then: [
+      { say: 'quill', text: 'Don’t. I saw Gristle go down, and it doesn’t matter. He’s still got the Family behind him.', mood: 0 },
+    ], else: [{ if: ['c5-toll-riders.won'], then: [
       { say: 'quill', text: 'Don’t. I saw the riders go in the river, and it doesn’t matter. He’s still got Gristle, and he’s got the Family behind him.', mood: 0 },
     ], else: [{ if: ['c5-toll-dogs.won'], then: [
       { say: 'quill', text: 'Don’t. Whatever you’re going to do. The dogs were the easy part. He’s got the riders, and he’s got the Family behind him.', mood: 0 },
     ], else: [
       { say: 'quill', text: 'Don’t. Whatever you’re going to do. He’s got the riders and the dogs and he’s got the Family behind him.', mood: 0 },
-    ] }] },
+    ] }] }] },
     { say: 'loin', text: 'Write it down.' },
     { set: 'c5.quill.1' },
   ],
@@ -340,7 +345,11 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
   'c5.quill.after.again': [{ narrate: 'Quill has torn the pages out of his book and is folding them very small, as if small enough would make them go away.' }],
 
   /* the bridge */
-  'c5.tollrider': [{ say: 'tollrider', text: 'Penny a wheel. Pay the man, or turn round.', mood: 0 }],
+  'c5.tollrider': [
+    { if: ['c5.tollrider.1'], then: [
+      { narrate: 'The toll-rider taps the chain wrapped round his bars, and nods at Brannock. He’s said it once.' },
+    ], else: [{ say: 'tollrider', text: 'Penny a wheel. Pay the man, or turn round.', mood: 0 }, { set: 'c5.tollrider.1' }] },
+  ],
   'c5.gristle.bridge': [
     { if: ['c5-brannock.p1.won'], then: [
       { narrate: 'Gristle is back up on the end of his chain, slower about it than he was. He isn’t looking at Loin’s face. He’s looking at the mark on his shoulder.' },
@@ -362,7 +371,8 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
       [
         { say: 'brannock', text: 'Lads.', mood: 1 },
         // he comes at Loin wherever Loin stands: up the planks to his face from below, or beside him on the lower lane
-        { walk: 'tollrider.1', to: [[10, 6], [11, 6], [12, 6]], together: true, toward: 'loin' },
+        // (beside him on the lower lane, a length to his left, never in front of him or under Brannock)
+        { walk: 'tollrider.1', to: [[9, 6], [10, 6], [11, 6], [12, 6]], together: true, toward: 'loin' },
         { wait: 0.4, walks: true },
         { run: 'c5.riders.go' },
       ],
@@ -431,7 +441,11 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
     ], else: [
       { narrate: 'He drops Loin on the river road and freewheels back down to the bridge, laughing, and takes a penny off a woman with a goose while Loin’s still getting his breath.' },
       { say: 'brannock', text: 'Toll’s gone up.', mood: 2 },
-      { narrate: 'He’s back on the bridge. So is Gristle, up on his feet again. You can go again.' },
+      { if: ['c5-brannock.p1.won'], then: [
+        { narrate: 'He’s back on the bridge. So is Gristle, up on his feet again. You can go again.' },
+      ], else: [
+        { narrate: 'He’s back on the bridge, with Gristle at his boot. You can go again.' },
+      ] },
     ] },
   ],
 
@@ -497,13 +511,15 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
   'c5.ditch.stones': [{ narrate: 'Stones. Some of them are darker than the others.' }],
   'c5.gristle.follows': [
     { narrate: 'A mile up the road, there’s a sound behind him. Hooves on the stones, not hurrying.' },
+    // up the road from the ditch into sight, to a couple of lengths back, and Loin turns round to him
+    { walk: 'gristle.ditch', to: [[11, 5], [12, 5]], toward: 'loin' },
     { narrate: 'Gristle. He stops when Loin stops, a few lengths back, and looks at him as if Loin’s the one who’s late.' },
     { say: 'gristle', text: '...', mood: 1 },
     { set: 'gristle' },
     { narrate: 'Gristle walks with you now. Nobody told him to. Pip gets up on Loin’s shoulder, as far from him as she can get, and stays there.' },
   ],
   'c5.gristle.with': [{ say: 'gristle', text: '...', mood: 1 }, { narrate: 'Gristle keeps a length off, never closer. When Loin stops, he stops. He hasn’t taken his eyes off the brand.' }],
-  'c5.gristle.with.after': [{ say: 'gristle', text: '...', mood: 0 }, { narrate: 'Gristle has found a bone somewhere. He won’t say where. He carries it the way other people carry a sword.' }],
+  'c5.gristle.with.after': [{ say: 'gristle', text: '...', mood: 0 }, { narrate: 'Gristle has been off somewhere on his own and come back with mud to the shoulder. He won’t say where. He takes up the door again, the way other people take up a sword.' }],
   'c5.pip.after': [{ say: 'pip', text: '...', mood: 0 }, { narrate: 'Pip won’t look at the ditch. She looks at you instead, the way she looks at a cat.' }],
   'c5.pip': [{ say: 'pip', text: '...', mood: 0 }, { narrate: 'Pip looks at you, then at the bridge, then at you. She’s not going to tell you not to.' }],
 
@@ -518,6 +534,7 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
   'c5.bakery.door': [{ narrate: 'Warm through the wood. Loin’s stomach turns over at the smell, hard enough to hurt.' }],
   'c5.trough': [{ narrate: 'A horse trough. Loin puts his whole head in it, and keeps it there until he has to come up.' }],
   'c5.window': [{ narrate: 'Faces, and then no faces, as the shutters go to. Bramblecross has seen what came over the bridge.' }],
+  'c5.window.counting.dusk': [{ narrate: 'One lamp lit. Ledgers all over the floor, and in the middle of them a small man at his desk, writing, as if they were on the shelves.' }],
   'c5.window.counting': [{ narrate: 'Ledgers floor to ceiling, and a small man at a desk with his head down, writing. He doesn’t look up at the window.' }],
   'c5.window.bakery': [{ narrate: 'Racks of loaves, and a floury handprint on the glass where somebody leaned to watch the bridge.' }],
   'c5.window.inn': [{ narrate: 'The Toll Gate’s taproom. A fire, a few backs, and every one of them was turned to the window a moment ago.' }],
@@ -529,9 +546,17 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
       { say: 'warden', text: 'Corin brought Brannock up across his saddle. He’s in the back, and he’s not holding anything with those hands again.', mood: 0 },
       { say: 'warden', text: 'I’ve written down that he fell off his bike. I’ve not written down where you were.', mood: 0 },
     ], else: [{ if: ['c5.brannock.dead'], then: [
-      { say: 'warden', text: 'Post’s shut. A lad from the bend says the river had something in it this afternoon. I’ve not been down to look.', mood: 0 },
+      { if: ['c5.done'], then: [
+        { say: 'warden', text: 'Post’s shut. A lad from the bend says the river had something in it yesterday afternoon. There’s men out in a boat now. I’ve not been down to look.', mood: 0 },
+      ], else: [
+        { say: 'warden', text: 'Post’s shut. A lad from the bend says the river had something in it this afternoon. I’ve not been down to look.', mood: 0 },
+      ] },
     ], else: [{ if: ['c5.brannock.free'], then: [
-      { say: 'warden', text: 'Post’s shut. A lad saw Brannock on the river path an hour since, on foot, going away from town, holding his hands like that. Nobody stopped him.', mood: 0 },
+      { if: ['c5.done'], then: [
+        { say: 'warden', text: 'Post’s shut. Brannock was seen on the river path at first light, on foot, a long way off and going further, holding his hands like that. Nobody stopped him.', mood: 0 },
+      ], else: [
+        { say: 'warden', text: 'Post’s shut. A lad saw Brannock on the river path an hour since, on foot, going away from town, holding his hands like that. Nobody stopped him.', mood: 0 },
+      ] },
     ], else: [
       { say: 'warden', text: 'Post’s shut to callers. Unless you’ve something to report.', mood: 0 },
     ] }] }] },
@@ -549,7 +574,14 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
     { set: 'c5.corin.1' },
   ],
   'c5.corin.again': [{ narrate: 'Corin is doing up the straps on his satchel, and undoing them, and doing them up again.' }],
-  'c5.corin.morning': [{ say: 'corin', text: 'Sawtooth road’s east. Steepest road in the valley. Eat something first.', mood: 0 }],
+  'c5.corin.morning': [
+    { if: ['c5.corin.morning.1'], then: [
+      { narrate: 'Corin is reading the address on a letter for the third time, so he doesn’t have to watch which way Loin goes.' },
+    ], else: [
+      { say: 'corin', text: 'Sawtooth road’s east. Steepest road in the valley. Go steady on the first mile. Everybody goes too hard on the first mile.', mood: 0 },
+      { set: 'c5.corin.morning.1' },
+    ] },
+  ],
   'c5.doorguard': [
     { say: 'doorguard', text: 'Counting house. Family business. Hop it.', mood: 0 },
     { say: 'loin', text: 'It’s my business.' },
@@ -604,7 +636,11 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
   ],
   'c5.pim.again': [{ narrate: 'Pim has edged a bit nearer than he was, and is very busy looking at the sky.' }],
   'c5.ned': [
-    { say: 'ned', text: 'You went through my pears. Through them. Every one.', mood: 0 },
+    { if: ['c5.done'], then: [
+      { say: 'ned', text: 'You went through my pears yesterday. Through them. Every one.', mood: 0 },
+    ], else: [
+      { say: 'ned', text: 'You went through my pears. Through them. Every one.', mood: 0 },
+    ] },
     { narrate: 'He looks at Loin properly, then, and stops being angry.' },
     { say: 'ned', text: 'Here. Go on. Don’t tell...', mood: 0 },
     { narrate: 'He stops. He knows who he was going to say. He gives Loin the pear anyway.' },
@@ -651,11 +687,25 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
     { set: 'c5.fell.told' },
   ],
   'c5.fell.shelves.again': [{ narrate: 'Fell points his pen at the back wall without looking up. Left to right. He goes on writing.' }],
-  'c5.fell.bed': [{ narrate: 'Fell doesn’t look up from the clean page.' }, { say: 'fell', text: 'You’ve eaten. Now bed, Lowfield. I’m paying Wenna for a room, not for you to stand in my door.', mood: 0 }],
+  'c5.fell.bed': [
+    { if: ['c5.fell.bed.1'], then: [
+      { narrate: 'Fell blots his line, and doesn’t look up, and points his pen at the door.' },
+    ], else: [
+      { narrate: 'Fell doesn’t look up from the clean page.' },
+      { say: 'fell', text: 'You’ve eaten. Now bed, Lowfield. I’m paying Wenna for a room, not for you to stand in my door.', mood: 0 },
+      { set: 'c5.fell.bed.1' },
+    ] },
+  ],
   'c5.fell.after': [{ narrate: 'Fell doesn’t look up from the clean page.' }, { say: 'fell', text: 'Wenna will have the stew on. Go on.', mood: 0 }],
   'c5.fell.morning': [
-    { say: 'fell', text: 'Morning, Lowfield. Wenna says you shouted the Toll Gate down in your sleep. I didn’t sleep at all.', mood: 0 },
-    { narrate: 'Every ledger is back on its shelf, in order. He’s written down that he put them there.' },
+    { if: ['c5.fell.morning.1'], then: [
+      { narrate: 'Fell turns a page.' },
+      { say: 'fell', text: 'The Sawtooth’s east, Lowfield. You’ve read the ledger. You don’t need me to tell you.', mood: 0 },
+    ], else: [
+      { say: 'fell', text: 'Morning, Lowfield. Wenna says you shouted the Toll Gate down in your sleep. I didn’t sleep at all.', mood: 0 },
+      { narrate: 'Every ledger is back on its shelf, in order. He’s written down that he put them there.' },
+      { set: 'c5.fell.morning.1' },
+    ] },
   ],
   'c5.shelf.halden': [
     { narrate: 'HALDEN. Rents, and toll receipts, and a long list of Warden officers with a sum beside every name. On the floor.' },
@@ -720,11 +770,13 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
   ],
   'c5.wenna.after': [{ say: 'wenna', text: 'Bed. You’re asleep on your feet.', mood: 0 }],
   'c5.wenna.morning': [
-    { if: ['c5.brannock.dead'], then: [
+    { if: ['c5.wenna.morning.1'], then: [
+      { say: 'wenna', text: 'Room’s paid till tonight. After that you’re Fell’s problem, not mine.', mood: 0 },
+    ], else: [{ if: ['c5.brannock.dead'], then: [
       { say: 'wenna', text: 'You talked in your sleep. All night. About the river, mostly. I won’t say what else.', mood: 0 },
     ], else: [
       { say: 'wenna', text: 'You talked in your sleep. All night. I won’t say what.', mood: 0 },
-    ] },
+    ] }, { set: 'c5.wenna.morning.1' }] },
   ],
   'c5.jem': [
     { say: 'jem', text: 'Saw you come through the market like the devil was behind you. Then I saw what was in front of you.', mood: 0 },

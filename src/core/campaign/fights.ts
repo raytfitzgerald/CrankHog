@@ -66,7 +66,7 @@ export const FIGHTS: readonly Fight[] = [
   { id: 'c5-toll-dogs', chapter: 5, kind: 'beast', name: 'Toll dogs', beasts: pair('Yard dog', 'sprint', 8) },
   // Gristle on the bridge, four years on a chain and fed on scraps: beaten by Push on (Diesel), never by spinning at him
   // (a spinner glances off his hide)
-  { id: 'c5-brannock', chapter: 5, kind: 'boss', name: 'Brannock on the river road', beastsName: 'Gristle on the bridge', beasts: [{ ...b('Gristle', 'climb', 8), glances: 'spin' }], man: { name: 'Brannock', legs: 240, grade: 2, tss: 45 } },
+  { id: 'c5-brannock', chapter: 5, kind: 'boss', name: 'Brannock on the bridge', beastsName: 'Gristle on the bridge', beasts: [{ ...b('Gristle', 'climb', 8), glances: 'spin' }], man: { name: 'Brannock', legs: 240, grade: 2, tss: 45 } },
   { id: 'c5-counting-house', chapter: 5, kind: 'man', name: 'The counting house', man: { name: 'Door guard', legs: 110, grade: 1, called: 'the door guard' } },
   { id: 'c6-kidlet', chapter: 6, kind: 'wild', name: 'Kidlet on the switchbacks', beasts: [b('Kidlet', 'climb', 13)] },
   { id: 'c6-climb', chapter: 6, kind: 'set', name: 'The climb up' },
