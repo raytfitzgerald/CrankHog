@@ -6,7 +6,7 @@
 import { bike, trike, withGrid, type SpriteDir } from './cast'
 import { S } from './grid'
 
-export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'lantern', 'bunting', 'startline', 'sheet', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester'])
+export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'lantern', 'bunting', 'startline', 'sheet', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden'])
 
 const NIGHT = '#111d36'
 
@@ -152,6 +152,45 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       r(3, 6.6, 4.6, 1.6, '#4a3020')
       r(2.8, 5, 2, 2, '#b08a6a'); r(3.3, 5.5, 1, 1.1, '#e8b0a8'); r(5.4, 5, 2, 2, '#b08a6a'); r(5.9, 5.5, 1, 1.1, '#e8b0a8')
       o(5, 7.6, 2.6, 1.6, '#b08a6a'); r(3.4, 8.6, 3.4, 0.5, '#8a6a4a'); r(3.8, 7.1, 1 / u, 1 / u, NIGHT); r(2.4, 7.7, 1 / u, 1 / u, '#e8b0a8')
+      break
+    case 'ledgers.floor':
+      // a shelf's ledgers pulled out onto the floor in front of it: a heap, spines every way, one fallen open
+      r(5, 21, 7, 3, '#6a2a22'); r(5, 21, 7, 1, '#8a4a3a'); r(6, 22, 1, 1, '#c9a86a')
+      r(12, 23, 7, 3, '#2a3e5a'); r(12, 23, 7, 1, '#4a5e7a')
+      r(9, 25, 6, 3, '#4a5a2a'); r(9, 25, 6, 1, '#6a7a4a')
+      r(14, 19.5, 6, 3, '#6a4a22'); r(14, 19.5, 6, 1, '#8a6a42')
+      // one open, its pages up
+      r(3, 26, 4, 2.4, '#e8e2d2'); r(7, 26, 4, 2.4, '#d8d0bc'); r(6.8, 26, 0.6, 2.4, '#8a7a5a')
+      r(3.6, 26.8, 2.6, 0.4, '#8a7a5a'); r(7.8, 26.8, 2.6, 0.4, '#8a7a5a')
+      break
+    case 'strongbox.open':
+      // Fell's strongbox, forced: the lid bent back up off it, receipts and a seal spilt over the front (over its tile)
+      outlined = false
+      r(5.5, 14.5, 13, 4, '#111d36'); r(6, 15, 12, 3, '#3a3a42'); r(6, 15, 12, 1, '#6a6a72'); r(8, 15.5, 8, 0.8, '#1e1e24')
+      r(6, 18, 12, 2, '#14141a')
+      r(7, 18.6, 3, 1, '#c9a86a'); r(12, 18.6, 2, 1, '#c9a86a'); r(15, 18.4, 2, 1.2, '#e8e2d2')
+      r(8, 26, 4, 2, '#e8e2d2'); r(12.5, 26.6, 3, 1.6, '#d8d0bc'); r(16, 25.8, 2, 2, '#be222a')
+      break
+    case 'desk.split':
+      // the split down the middle of Fell's desk top where Loin's fist went (over the middle tile of the desk)
+      outlined = false
+      for (const [x, y] of [[13, 16], [12.4, 17.2], [12.8, 18.4], [11.8, 19.6], [12.4, 20.8], [11.6, 22], [12, 23.2], [11.4, 24.4]] as const) r(x, y, 0.8, 1.4, '#3a2416')
+      r(10.6, 24.4, 1.2, 0.6, '#3a2416'); r(13.6, 15.6, 1, 0.6, '#3a2416')
+      break
+    case 'pears.gutter':
+      // Ned's pears where Brannock went through them, some split, rolled into the gutter of the square
+      outlined = false
+      for (const [x, y, k] of [[6, 24, 0], [9, 26.5, 1], [13, 25, 0], [16.5, 27, 2], [11, 28, 0], [18, 23.5, 1]] as const) {
+        o(x, y, 1.5, 1.8, k === 2 ? '#a08a3a' : '#b8c45a'); r(x - 0.4, y - 2.4, 0.6, 1, '#5a3a20')
+        if (k === 1) r(x - 1, y, 2, 0.6, '#e8e2c0')
+        r(x - 1.4, y + 1.2, 2.8, 0.5, 'rgba(10,20,10,.35)')
+      }
+      break
+    case 'cloth.trodden':
+      // a bolt of Ama's blue cloth, come off the stall and trodden flat across the setts, a boot print on it
+      outlined = false
+      r(4, 23, 15, 4, '#2e5a8a'); r(4, 23, 15, 1, '#4a7aaa'); r(17, 22, 3, 6, '#244a74'); r(17, 22, 1, 6, '#3a6a9a')
+      r(7, 24.5, 3, 1.5, '#1e3a5a'); r(8, 24, 1, 2.5, '#1e3a5a'); r(12, 25, 2.4, 1.2, '#1e3a5a')
       break
     case 'book':
       // Tusker's book, face down on the arm of his chair, keeping the page

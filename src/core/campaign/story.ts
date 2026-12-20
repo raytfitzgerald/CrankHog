@@ -92,7 +92,8 @@ const MEN: Readonly<Record<string, { moves: readonly string[]; type: BoutPet['ty
   'Family toll-rider': { moves: ['snap', 'jump', PUSH_ON], type: 'sprint', who: 'tollrider' },
   // the bully: hard at once (Root, Grind down), then he fades and sits on your wheel
   Brannock: { moves: ['grind-down', 'root', 'dig-in', PUSH_ON], type: 'climb', who: 'brannock' },
-  'Door guard': { moves: ['steady-drip', 'tempo-wall', PUSH_ON], type: 'diesel', who: 'doorguard' },
+  // big and slow, but a Long pull that hurts: ridden at nothing, Keep going loses to him
+  'Door guard': { moves: ['steady-drip', 'long-pull', 'tempo-wall', PUSH_ON], type: 'diesel', who: 'doorguard' },
 }
 
 /** The cast id that draws a man. */

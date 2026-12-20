@@ -46,9 +46,12 @@ export function objective(flags: Flags, map?: string): string | null {
 /** Chapter 5's lines: the dogs, the bridge, the ditch, the counting house, the inn. */
 function chapterFive(has: (f: string) => boolean, map?: string): string | null {
   if (has('c5.done')) return 'That\u2019s Chapter 5. The Sawtooth road goes east out of town, when the next chapter\u2019s built.'
-  if (has('c5.stew')) return 'Bed. Top of the stairs, by the window.'
+  if (has('c5.stew')) return 'Bed. The one in the back corner of the Toll Gate.'
   if (has('c5.ledgers')) return map === 'bramblecross.inn' ? 'Wenna\u2019s behind the counter. Fell\u2019s paying.' : 'The Toll Gate, at the east end of the street. Fell\u2019s paying.'
-  if (has('c5.fell')) return 'The Lowfield page. Search the shelves.'
+  if (has('c5.shelf.n3')) return 'The Lowfield page. One shelf of ledgers left.'
+  if (has('c5.shelf.n2')) return 'The Lowfield page. Two shelves of ledgers left.'
+  if (has('c5.shelf.n1')) return 'The Lowfield page. Three shelves of ledgers left.'
+  if (has('c5.fell')) return 'The Lowfield page. Four shelves of ledgers along the back wall.'
   if (has('gristle')) return map === 'bramblecross.counting' ? 'Tobin Fell, at his desk.' : 'The counting house, on the street above the square. The Family keeps its books there.'
   if (has('c5.unclipped')) return 'Back up the river road to Bramblecross.'
   if (has('c5-brannock.won')) return null
@@ -120,7 +123,7 @@ export const COMPANIONS: readonly Companion[] = [
   { id: 'pip.after', who: 'pip', when: ['c4.dawn', '!c4.road', '!c4.ny.3'], talk: [{ script: 'c4.pip' }] },
   // Act II: Gristle a length behind once he's chosen to come; Pip until then (she rides the bars after that)
   { id: 'gristle.with', who: 'gristle', when: ['gristle'], talk: [{ when: ['c5.ledgers'], script: 'c5.gristle.with.after' }, { script: 'c5.gristle.with' }] },
-  { id: 'pip.act2', who: 'pip', when: ['c5', '!gristle'], talk: [{ script: 'c5.pip' }] },
+  { id: 'pip.act2', who: 'pip', when: ['c5', '!gristle'], talk: [{ when: ['c5-brannock.won'], script: 'c5.pip.after' }, { script: 'c5.pip' }] },
 ]
 
 export function companionNow(flags: Flags): Companion | null {

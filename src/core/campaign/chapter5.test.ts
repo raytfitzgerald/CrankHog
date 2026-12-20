@@ -82,6 +82,11 @@ describe('Chapter 5, the bridge', () => {
     for (const x of [2, 5, 8, 11]) use('bramblecross.counting', x, 1, flags)
     expect(flags.has('c5.ledgers')).toBe(true)
     expect(objective(flags, 'bramblecross.town')).toContain('Toll Gate')
+    // the bed waits for Wenna's stew
+    use('bramblecross.inn', 12, 1, flags)
+    expect(flags.has('c5.done')).toBe(false)
+    talk('bramblecross.inn', 'wenna', flags)
+    expect(flags.has('c5.stew')).toBe(true)
     use('bramblecross.inn', 12, 1, flags)
     expect(flags.has('c5.done')).toBe(true)
     expect(objective(flags)).toContain('Chapter 5')

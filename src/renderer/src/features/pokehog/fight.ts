@@ -5,7 +5,7 @@
 
 import { activePet, canUse, costOf, moveById, swapIn, type BoutEvent, type BoutPet } from '@core/battles'
 import {
-  CLOSE_AT, cleanAt, throughGuard, COUNTDOWN_UNDER, fightById, fightFlags, foeAction, joinsOn, manArt, menuCursor, playStoryRound, setUpFight, type Dir, type LoinMove,
+  CLOSE_AT, cleanAt, timeOfDay, throughGuard, COUNTDOWN_UNDER, fightById, fightFlags, foeAction, joinsOn, manArt, menuCursor, playStoryRound, setUpFight, type Dir, type LoinMove,
   type SetupProblem, type StoryFight,
 } from '@core/campaign'
 import { animalPortrait, ANIMALS, portrait, withGrid } from './art/cast'
@@ -426,7 +426,8 @@ export class FightScreen {
 
   drawWorld(g: CanvasRenderingContext2D): void {
     const t = this.game.clock
-    const night = this.f.fight.chapter >= 4
+    // the light where it's fought: Act I's midsummer night is dark, Chapter 5's market day isn't
+    const night = this.f.fight.chapter === 4 || timeOfDay(this.game.flags) === 'night'
     sky(g, night ? '#0c1428' : '#8ac8e8', night ? '#1e2a48' : '#d8ecf4', 150, W, H)
     for (let layer = 0; layer < 2; layer++) hills(g, layer ? '#5b8a3c' : '#7aa860', W, H, (x) => S * (70 + layer * 16 + Math.sin(x / S / (40 + layer * 20) + layer) * 8))
     // the two patches of ground they stand on
@@ -476,7 +477,8 @@ export class FightScreen {
     g.fillStyle = PAPER
     // under the foe's box and its tell, on the left: the top right corner is where the app's device chip sits over the canvas
     const round = this.lines.length || this.over ? this.telling : this.f.bout.round
-    const head = `${this.f.fight.name.toUpperCase()}  \u00b7  ROUND ${round}`
+    const name = this.f.phase === 1 && this.f.fight.beastsName ? this.f.fight.beastsName : this.f.fight.name
+    const head = `${name.toUpperCase()}  \u00b7  ROUND ${round}`
     const hw = Math.ceil(g.measureText(head).width) + 12
     g.fillStyle = 'rgba(17,29,54,.6)'
     g.fillRect(18, 80, hw, 15)

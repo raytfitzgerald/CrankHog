@@ -20,6 +20,8 @@ export { H, UI, W }
 
 /** A tile, in pixels on the game's grid. */
 const TP = TILE * S
+/** Gristle walking with Loin, on a grid of his own: four fifths of his size on the bridge. */
+const WITH_GRID = 1.2
 /** The closeup's portrait: four and a half grid pixels to a portrait unit, 180 across. */
 const CLOSE_GRID = 2.25
 /** The boxes' words, in grid pixels (drawn at the screen's, twice that), and the gap between lines. */
@@ -108,7 +110,7 @@ const BRIDGE_AT = 144
 /** Low enough that nobody steps aside for them: graves, and anyone lying down. */
 const isLow = (who: string): boolean => who.startsWith('grave') || who.endsWith('.asleep') || who === 'bracken.lying'
 /** Dressing that lies flat on the ground (the chalked start line): drawn under everyone, whatever row it's on. */
-const FLAT = new Set(['startline'])
+const FLAT = new Set(['startline', 'ledgers.floor', 'pears.gutter', 'cloth.trodden'])
 /** How fast someone walks in a scene, in tiles a second. */
 const SCENE_WALK = 3.5
 /**
@@ -1192,9 +1194,9 @@ export class Game {
     const pg = tint ? this.peopleLayer() : g
     // dx and dy in pixels
     // `sit` pixels of legs go into the grass: sitting down, the top of him drawn that much lower
-    const put = (who: string, wk: Walker, seed: number, alpha = 1, shadow = true, dx = 0, dy = 0, sit = 0, order?: number) => {
+    const put = (who: string, wk: Walker, seed: number, alpha = 1, shadow = true, dx = 0, dy = 0, sit = 0, order?: number, u = S) => {
       const pos = position(wk)
-      const s = this.spriteFor(who, wk.dir, this.frameOf(wk, seed))
+      const s = this.spriteFor(who, wk.dir, this.frameOf(wk, seed), u)
       const x = Math.round(offX + sx + pos.x * TP + TP / 2 - s.width / 2) + dx
       const y = Math.round(offY + pos.y * TP + TP - s.height + 1) + dy
       if (wk === this.player) this.meTop = y + sit
@@ -1376,7 +1378,15 @@ export class Game {
     }
     else put(this.lookOf('loin'), this.player, 0, 1, true, lx, ly, 0, ly ? mp.y : undefined)
     const bob = grid(Math.sin(this.time * 5) * 1.5)
-    if (pal && pipTo && !(shoulder && !sat)) {
+    // Gristle in Pip's place: drawn smaller than his bridge self (a grid of his own, so his pixels stay crisp), so a
+    // tile behind Loin his head stays off Loin's legs; he never hops or bobs, and he's never on anyone's shoulder:
+    // with nowhere to stand he stands behind Loin, a little to the side
+    if (pal && pal.c.who === 'gristle' && !sat) {
+      const e = this.nudges.ease('pip', pipTo && !shoulder ? pipTo.dx : 0, 0, dt)
+      const onMe = pal.w.x === me.x && pal.w.y === me.y
+      put(pal.c.who, pal.w, 2.1, 1, true, Math.round(e.x) + (onMe ? grid(7) : 0), onMe ? -grid(3) : 0, 0, onMe ? mp.y - 0.02 : pipTo?.order, WITH_GRID)
+    }
+    else if (pal && pipTo && !(shoulder && !sat)) {
       // on the ground beside him: her hop slides in and out
       const e = this.nudges.ease('pip', pipTo.dx, grid(-3), dt)
       put(pal.c.who, pal.w, 2.1, 1, true, Math.round(e.x), Math.round(e.y + bob), 0, pipTo.order)
@@ -1477,7 +1487,8 @@ export class Game {
         const b = BAYER[(y & 3) * 4 + (x & 3)] ?? 1
         if (night && d < 0.25 && b < (0.25 - d) * 0.4) { img.data[i] = 255; img.data[i + 1] = 190; img.data[i + 2] = 110; img.data[i + 3] = 50 }
         else if (b < dark) { img.data[i] = 17; img.data[i + 1] = 29; img.data[i + 2] = 54; img.data[i + 3] = 150 }
-        else if (indoors && d < 0.35 && b < (0.35 - d) * 0.15) { img.data[i] = 255; img.data[i + 1] = 226; img.data[i + 2] = 170; img.data[i + 3] = 40 }
+        // a lamp's warmth in the middle of a room, faint enough never to read as dirt on the floor
+        else if (indoors && d < 0.35 && b < (0.35 - d) * 0.15) { img.data[i] = 255; img.data[i + 1] = 226; img.data[i + 2] = 170; img.data[i + 3] = 16 }
         // the evenings: low gold light, dithered warm over everything outdoors and darker toward the top and the edges
         else if (dusk && !indoors && b < Math.max(0, d - 0.55) * 0.9) { img.data[i] = 60; img.data[i + 1] = 36; img.data[i + 2] = 64; img.data[i + 3] = 110 }
         else if (dusk && !indoors) { img.data[i] = 255; img.data[i + 1] = 146; img.data[i + 2] = 40; img.data[i + 3] = 78 }
