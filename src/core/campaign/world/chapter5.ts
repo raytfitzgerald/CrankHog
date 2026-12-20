@@ -17,6 +17,9 @@ const SHELVES = [
   { flag: 'c5.shelf.valley', xs: [11, 12, 13], script: 'c5.shelf.valley' },
 ] as const
 
+/** After the stew and before bed: the town shut up for the night. */
+const NIGHT_IN_TOWN = ['c5.stew', '!c5.done']
+
 /* ---------- Bramblecross: the main street, the square, and the road down to the river ---------- */
 const town = new Painter(34, 22, 'g')
   .rect(0, 0, 34, 1, 't').rect(0, 21, 34, 1, 't').rect(0, 0, 1, 22, 't').rect(33, 0, 1, 22, 't')
@@ -73,7 +76,14 @@ export const TOWN: GameMap = {
   // what the chase left on the square, until the morning
   decor: [
     ...[[5, 14], [10, 12], [14, 16]].map(([x, y]) => ({ who: 'pears.gutter', x: x ?? 0, y: y ?? 0, when: ['c5', '!c5.done'] })),
-    ...[[12, 14], [7, 17]].map(([x, y]) => ({ who: 'cloth.trodden', x: x ?? 0, y: y ?? 0, when: ['c5', '!c5.done'] })),
+    // (the bolt by Ama's stall she folds up by nightfall: on the board under her shutters, as her night line says)
+    { who: 'cloth.trodden', x: 12, y: 14, when: ['c5', '!c5.stew'] },
+    { who: 'cloth.trodden', x: 7, y: 17, when: ['c5', '!c5.done'] },
+    // after the stew, the town shut up for the night as everyone's lines say: Ned's cart (the stall west of him) under
+    // its sheet, the other stalls shuttered, the bakery's window dark (never lit with the rest: DARK_WINDOWS)
+    ...[4, 5].map((x) => ({ who: 'stall.sheeted', x, y: 13, when: NIGHT_IN_TOWN })),
+    ...[8, 9, 12, 13].map((x) => ({ who: 'stall.shut', x, y: 13, when: NIGHT_IN_TOWN })),
+    { who: 'window.dark', x: 21, y: 5, when: NIGHT_IN_TOWN },
   ],
   triggers: [
     // the road on east goes up the Sawtooth: Chapter 6
@@ -94,7 +104,7 @@ export const TOWN: GameMap = {
     ...([[3, 'c5.window'], [11, 'c5.window.counting'], [14, 'c5.window.counting'], [16, 'c5.window.counting'], [21, 'c5.window.bakery'], [27, 'c5.window.inn'], [31, 'c5.window.inn']] as const)
       .map(([x, script]) => ({ x, y: 5, talk: [{ when: ['c5.done'], script: 'c5.window.morning' }, ...(script === 'c5.window.counting' ? [{ when: ['c5.ledgers'], script: 'c5.window.counting.dusk' }] : []),
         ...(script === 'c5.window.bakery' ? [{ when: ['c5.stew'], script: 'c5.window.bakery.night' }] : []), { script }] })),
-    ...[[4, 13], [5, 13], [8, 13], [9, 13], [12, 13], [13, 13]].map(([x, y]) => ({ x: x ?? 0, y: y ?? 0, talk: [{ when: ['c5.done'], script: 'c5.stall.morning' }, { script: 'c5.stall' }] })),
+    ...[[4, 13], [5, 13], [8, 13], [9, 13], [12, 13], [13, 13]].map(([x, y]) => ({ x: x ?? 0, y: y ?? 0, talk: [{ when: ['c5.done'], script: 'c5.stall.morning' }, { when: ['c5.stew'], script: 'c5.stall.night' }, { script: 'c5.stall' }] })),
   ],
 }
 
@@ -465,7 +475,10 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
       { warp: { map: 'bramblecross.ditch', x: 12, y: 11, dir: 'down' } },
       { run: 'c5.ditch' },
     ], else: [
-      { narrate: 'He drops Loin on the river road and freewheels back down to the bridge, laughing, and takes a penny off a woman with a goose while Loin’s still getting his breath.' },
+      { narrate: 'He drops Loin in the road at the foot of the bridge and freewheels back up onto the planks, laughing, and takes a penny off a woman with a goose while Loin’s still getting his breath.' },
+      { fade: 'out' },
+      { warp: { map: 'bramblecross.bridge', x: 7, y: 6, dir: 'right' } },
+      { fade: 'in' },
       { say: 'brannock', text: 'Toll’s gone up.', mood: 2 },
       { if: ['c5-brannock.p1.won'], then: [
         { narrate: 'He’s back on the bridge. So is Gristle, up on his feet again. You can go again.' },
@@ -548,10 +561,16 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
   // (talked to, he's let Loin come closer than he likes: he takes a length back as the line ends)
   'c5.gristle.with': [{ say: 'gristle', text: '...', mood: 1 }, { narrate: 'Gristle has let Loin come closer than he likes. He keeps a length back wherever there’s room for one. When Loin stops, he stops. He hasn’t taken his eyes off the brand.' }, { set: 'c5.gristle.with.1' }],
   'c5.gristle.with.again': [{ narrate: 'Gristle looks at the brand. Then at Loin. Then at the brand.' }],
+  'c5.gristle.with.again.twice': [{ narrate: 'Gristle glances back the way they came, the way he used to watch the bridge for Brannock. Nobody back there is Brannock.' }],
   // (he followed Loin in and stood through the search: nothing about being away, nor a door he isn't at)
   'c5.gristle.with.after': [{ say: 'gristle', text: '...', mood: 0 }, { narrate: 'Gristle stood through the whole hour and never once looked at a ledger. He’s looking at the brand again, and keeping his length back where he can.' }],
-  'c5.gristle.with.stew': [{ say: 'gristle', text: '...', mood: 0 }, { narrate: 'Gristle hasn’t touched the turnips. He’s planted himself where he can see Loin and the way out at once, and he keeps a length back where there’s room, to keep it so.' }],
+  'c5.gristle.with.after.twice': [{ narrate: 'Gristle sniffs at the ink on Loin’s hands, and sneezes, and goes back to watching the brand.' }],
+  // (wherever Loin talks to him, the Toll Gate's taproom or the street in the dark: he keeps Loin and whatever's coming
+  // both in sight)
+  'c5.gristle.with.stew': [{ say: 'gristle', text: '...', mood: 0 }, { narrate: 'Gristle hasn’t touched the turnips. Wherever Loin stops, Gristle stops where he can see Loin and whatever might be coming at once, and keeps a length back where there’s room, to keep it so.' }],
+  'c5.gristle.with.stew.twice': [{ narrate: 'Gristle’s eyes go to the nearest shadow, then the brand, then the shadow again.' }],
   'c5.gristle.with.morning': [{ say: 'gristle', text: '...', mood: 0 }, { narrate: 'Gristle was awake before Loin, and if he slept at all he did it on his feet, facing the door. He keeps his length back, where there’s room, and waits to see which way Loin goes.' }],
+  'c5.gristle.with.morning.twice': [{ narrate: 'Gristle yawns, all tusks, and pretends he didn’t.' }],
   'c5.pip.after': [{ say: 'pip', text: '...', mood: 0 }, { narrate: 'Pip won’t look at the ditch. She looks at you instead, the way she looks at a cat.' }],
   'c5.pip': [{ say: 'pip', text: '...', mood: 0 }, { narrate: 'Pip looks at you, then at the bridge, then at you. She’s not going to tell you not to.' }],
 
@@ -578,6 +597,7 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
   'c5.window.inn': [{ narrate: 'The Toll Gate’s taproom. A fire, a few backs, and every one of them was turned to the window a moment ago.' }],
   'c5.window.morning': [{ narrate: 'Morning. People going about their business, and all of them doing it a long way from Loin.' }],
   'c5.stall.morning': [{ narrate: 'Swept, and set out again. Fresh pears, and a new bolt of blue cloth, folded. Nobody says a word about yesterday.' }],
+  'c5.stall.night': [{ narrate: 'Shuttered for the night, and a sheet roped over Ned’s cart. The pears in the gutter are still in the gutter.' }],
   'c5.stall': [{ narrate: 'Pears in the gutter, a bolt of blue cloth trodden flat. The stalls Brannock went through, and then Loin.' }],
   'c5.hollis': [
     // (the morning's news, whether or not Loin asked him the day before)
@@ -661,13 +681,21 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
       { run: 'c5.fell' },
     ], else: [
       { narrate: 'He takes Loin by the back of the neck and the seat of his shorts and throws him into the street.' },
+      // (out on the road below the step, looking back up at the door, Gristle coming after him)
+      { fade: 'out' },
+      { warp: { map: 'bramblecross.town', x: 13, y: 9, dir: 'up' } },
+      { fade: 'in' },
       { say: 'doorguard', text: 'Hop. It.', mood: 0 },
       { narrate: 'You can go again. He isn’t going anywhere.' },
     ] },
   ],
   'c5.bryn': [
     { if: ['c5.done'], then: [
-      { say: 'bryn', text: 'Heard you ate Wenna out of turnips last night. Take this for the road anyway.', mood: 0 },
+      { if: ['c5.bread.night'], then: [
+        { say: 'bryn', text: 'Ate the cold one already, I’ll bet. Here, these are still hot.', mood: 0 },
+      ], else: [
+        { say: 'bryn', text: 'Heard you ate Wenna out of turnips last night. Take this for the road anyway.', mood: 0 },
+      ] },
       { say: 'loin', text: 'The Sawtooth.' },
       { say: 'bryn', text: 'Then you’ll want two. Pay me when you’re... when you’re back.', mood: 0 },
       { narrate: 'Two loaves, still hot. Loin puts them in the crate. The field mouse is into the first one before the lid’s shut.' },
@@ -675,8 +703,10 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
     ], else: [{ if: ['c5.stew'], then: [
       // (first met after the stew, out on her step while the ovens cool)
       { say: 'bryn', text: 'Wenna’s turnips, was it? Here. Something for the morning.', mood: 0 },
+      { say: 'loin', text: 'I’ve eaten.' },
       { say: 'bryn', text: 'No, take it. Pay me when you’re... when you’re better.', mood: 0 },
       { narrate: 'The last loaf of the day, gone cold. Loin puts it in the crate. The field mouse is into it before the lid’s shut.' },
+      { set: 'c5.bread.night' },
     ], else: [
       { say: 'bryn', text: 'You look like you’ve not eaten in a week.', mood: 0 },
       { say: 'loin', text: 'Eight days.' },
@@ -730,7 +760,7 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
   ],
   'c5.ama.morning': [{ narrate: 'Ama is setting out new cloth. She holds a length of it up against nothing, the shape of his shoulders, and puts it down again.' }],
   'c5.ama.morning.twice': [{ narrate: 'Ama measures the cloth again. It hasn’t got any longer.' }],
-  'c5.ama.night': [{ narrate: 'Ama is putting the shutters up on her stall. She leaves the trodden cloth where it lies.' }],
+  'c5.ama.night': [{ narrate: 'Ama is putting the shutters up on her stall. The bolt of trodden cloth she folded is on the board under them; the other still lies where it was trodden.' }],
   'c5.ama.night.twice': [{ narrate: 'Ama drops a shutter, says something short to it, and puts it up again.' }],
   'c5.ama.again': [{ narrate: 'Ama is folding the trodden cloth very carefully, so as not to look at you.' }],
 
