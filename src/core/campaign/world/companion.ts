@@ -8,6 +8,16 @@ type At = { readonly x: number; readonly y: number }
 type Tile = readonly [number, number]
 
 const gapOf = (me: At, x: number, y: number) => Math.abs(x - me.x) + Math.abs(y - me.y)
+
+/**
+ * Whether Gristle stood on x, y would be pressed against someone standing at `who`: beside, straight over or straight
+ * under them, or a corner below them, where his head and mane would be drawn over their boots. A corner above is
+ * clear (they're drawn in front of his legs, his head over theirs is never reached).
+ */
+export function crowds(who: At, x: number, y: number): boolean {
+  const dx = Math.abs(x - who.x), dy = y - who.y
+  return dx + Math.abs(dy) === 1 || (dx === 1 && dy === 1)
+}
 const ROUND: readonly Dir[] = ['up', 'down', 'left', 'right']
 
 /**
@@ -47,18 +57,23 @@ export function settleWay(from: At, me: At, pass: (x: number, y: number) => bool
 
 /**
  * Loin walking back into Gristle (stood on the tile Loin steps to, going `dir`): where Gristle goes so they never pass
- * through each other. A step to one side first, out of Loin's way, onto a tile clear of people where there is one
- * (`clear`), else any free one (`free`); then back off ahead of Loin, the way he's going; nowhere: null (Loin stays).
+ * through each other. Onto a tile clear of people where there is one (`clear`): a step to one side, out of Loin's
+ * way, else backing off ahead of him, the way he's going; then the same onto any free tile (`free`); nowhere: null
+ * (Loin stays).
  */
 export function makeWay(g: At, dir: Dir, free: (x: number, y: number) => boolean, clear: (x: number, y: number) => boolean): { to: Tile; aside: boolean } | null {
-  const sides: Dir[] = dir === 'left' || dir === 'right' ? ['up', 'down'] : ['left', 'right']
+  // (walking along a row, he steps down out of the way first: in front of Loin as he passes, never up behind his head
+  // like a hat)
+  const sides: Dir[] = dir === 'left' || dir === 'right' ? ['down', 'up'] : ['left', 'right']
   const aside = sides.map((d) => ahead(g.x, g.y, d))
   const on = ahead(g.x, g.y, dir)
+  // (a tile clear of people first, aside or ahead, so he never comes to rest pressed against someone while a clear
+  // one was there; then any free tile, aside first)
   for (const ok of [clear, free]) {
     const s = aside.find(([x, y]) => free(x, y) && ok(x, y))
     if (s) return { to: s, aside: true }
+    if (free(on[0], on[1]) && ok(on[0], on[1])) return { to: on, aside: false }
   }
-  for (const ok of [clear, free]) if (free(on[0], on[1]) && ok(on[0], on[1])) return { to: on, aside: false }
   return null
 }
 

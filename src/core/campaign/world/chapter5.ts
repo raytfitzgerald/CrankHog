@@ -17,6 +17,9 @@ const SHELVES = [
   { flag: 'c5.shelf.valley', xs: [11, 12, 13], script: 'c5.shelf.valley' },
 ] as const
 
+/** Where each shelf's ledgers end up on the floor, a row out from it (row 3; the Pan's off Fell's stool). */
+const LEDGER_HEAPS = [3, 7, 9, 11] as const
+
 /** After the stew and before bed: the town shut up for the night. */
 const NIGHT_IN_TOWN = ['c5.stew', '!c5.done']
 
@@ -66,7 +69,7 @@ export const TOWN: GameMap = {
     { id: 'hollis', when: ['c5'], who: 'warden', x: 4, y: 6, dir: 'down', talk: [{ when: ['c5.done', 'c5.hollis.morning.1'], script: 'c5.hollis.again' }, { when: ['c5.done'], script: 'c5.hollis' }, { when: ['c5.stew', 'c5.hollis.1'], script: 'c5.hollis.night' }, { when: ['c5.hollis.1'], script: 'c5.hollis.again' }, { script: 'c5.hollis' }] },
     { id: 'corin.town', when: ['c5'], who: 'corin', x: 7, y: 7, dir: 'left', talk: [{ when: ['c5.done'], script: 'c5.corin.morning' }, { when: ['c5.stew', 'c5.corin.1'], script: 'c5.corin.night' }, { when: ['c5.corin.1'], script: 'c5.corin.again' }, { script: 'c5.corin' }] },
     // in front of the counting house door, until he's moved
-    { id: 'doorguard', who: 'doorguard', x: 13, y: 6, dir: 'down', when: ['!c5-counting-house.won'], talk: [{ script: 'c5.doorguard' }] },
+    { id: 'doorguard', who: 'doorguard', x: 13, y: 6, dir: 'down', when: ['!c5-counting-house.won'], talk: [{ when: ['c5-counting-house.lost'], script: 'c5.doorguard.again' }, { script: 'c5.doorguard' }] },
     { id: 'bryn', when: ['c5'], who: 'bryn', x: 22, y: 6, dir: 'down', talk: [{ when: ['c5.done', 'c5.bread.morning'], script: 'c5.bryn.morning.after' }, { when: ['c5.done'], script: 'c5.bryn' }, { when: ['c5.stew', 'c5.bread'], script: 'c5.bryn.night' }, { when: ['c5.bread'], script: 'c5.bryn.after' }, { script: 'c5.bryn' }] },
     { id: 'pim', when: ['c5'], who: 'pim', x: 18, y: 8, dir: 'left', wander: 2, keepOff: [[13, 6], [20, 11]], talk: [{ when: ['c5.done'], script: 'c5.pim.morning' }, { when: ['c5.stew', 'c5.pim.1'], script: 'c5.pim.night' }, { when: ['c5.pim.1'], script: 'c5.pim.again' }, { script: 'c5.pim' }] },
     // the market, through which Brannock went first and Loin after him
@@ -75,7 +78,9 @@ export const TOWN: GameMap = {
   ],
   // what the chase left on the square, until the morning
   decor: [
-    ...[[5, 14], [10, 12], [14, 16]].map(([x, y]) => ({ who: 'pears.gutter', x: x ?? 0, y: y ?? 0, when: ['c5', '!c5.done'] })),
+    // (the middle one in the gutter over a stall, not over the gap between two, where Gristle waits with it
+    // behind his head)
+    ...[[5, 14], [8, 12], [14, 16]].map(([x, y]) => ({ who: 'pears.gutter', x: x ?? 0, y: y ?? 0, when: ['c5', '!c5.done'] })),
     // (the bolt by Ama's stall she folds up by nightfall: on the board under her shutters, as her night line says)
     { who: 'cloth.trodden', x: 12, y: 14, when: ['c5', '!c5.stew'] },
     { who: 'cloth.trodden', x: 7, y: 17, when: ['c5', '!c5.done'] },
@@ -154,7 +159,9 @@ export const COUNTING: GameMap = {
     // (at the foot of the shelves, up against them, so Loin searching stands in front of the heap, never in it; and
     // gaps in the bay itself where its ledgers came out)
     // (the Pan's off its middle, which is over Fell's head at the desk)
-    ...SHELVES.map((sh, i) => ({ who: ['ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3'][i % 3] ?? 'ledgers.floor', x: sh.flag === 'c5.shelf.pan' ? sh.xs[2] : sh.xs[1], y: 2, dy: -7, when: [sh.flag, '!c5.done'] })),
+    // (a row out from the shelves, never on the tiles in front of them where Loin reads and Gristle stands, and in the
+    // way: nobody stands on a heap of ledgers)
+    ...SHELVES.map((sh, i) => ({ who: ['ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3'][i % 3] ?? 'ledgers.floor', x: LEDGER_HEAPS[i] ?? sh.xs[1], y: 3, block: true, when: [sh.flag, '!c5.done'] })),
     ...SHELVES.flatMap((sh, i) => sh.xs.map((x, k) => ({ who: `shelf.gaps.${((i + k) % 3) + 1}`, x, y: 1, when: [sh.flag, '!c5.done'] }))),
     { who: 'strongbox.open', x: 1, y: 6, when: ['c5.ledgers', '!c5.done'] },
     ...([[3, 5, 'ledgers.floor.3'], [11, 6, 'ledgers.floor'], [12, 3, 'ledgers.floor.2'], [4, 8, 'ledgers.floor.3'], [9, 7, 'ledgers.floor.2']] as const)
@@ -475,10 +482,11 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
       { warp: { map: 'bramblecross.ditch', x: 12, y: 11, dir: 'down' } },
       { run: 'c5.ditch' },
     ], else: [
-      { narrate: 'He drops Loin in the road at the foot of the bridge and freewheels back up onto the planks, laughing, and takes a penny off a woman with a goose while Loin’s still getting his breath.' },
+      // (out of the fight to black, and in on the road where he lands, so the line is said over what it says)
       { fade: 'out' },
       { warp: { map: 'bramblecross.bridge', x: 7, y: 6, dir: 'right' } },
       { fade: 'in' },
+      { narrate: 'He drops Loin in the road at the foot of the bridge and freewheels back up onto the planks, laughing, and takes a penny off a woman with a goose while Loin’s still getting his breath.' },
       { say: 'brannock', text: 'Toll’s gone up.', mood: 2 },
       { if: ['c5-brannock.p1.won'], then: [
         { narrate: 'He’s back on the bridge. So is Gristle, up on his feet again. You can go again.' },
@@ -660,6 +668,19 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
       [{ narrate: 'The door guard folds his arms. He has very large arms.' }],
     ] },
   ],
+  // (after a loss: they've met, so no opener; going again, straight to it)
+  'c5.doorguard.again': [
+    { say: 'doorguard', text: 'Back already? The street not to your liking?', mood: 0 },
+    { choice: ['Move him (the door guard, live on the bike)', 'Not yet'], then: [
+      [{ run: 'c5.doorguard.go.again' }],
+      [{ narrate: 'The door guard folds his arms again. They haven’t got any smaller.' }],
+    ] },
+  ],
+  'c5.doorguard.go.again': [
+    { checkpoint: true },
+    { narrate: 'The door guard rolls his shoulders, one and then the other, and comes down off the step.' },
+    { fight: 'c5-counting-house', phase: 2 },
+  ],
   // a reload mid-fight comes back to the door, not to the last map change
   'c5.doorguard.go': [
     { checkpoint: true },
@@ -680,11 +701,11 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
       { fade: 'in' },
       { run: 'c5.fell' },
     ], else: [
-      { narrate: 'He takes Loin by the back of the neck and the seat of his shorts and throws him into the street.' },
-      // (out on the road below the step, looking back up at the door, Gristle coming after him)
+      // (out on the road below the step, looking back up at the door, Gristle coming after him; the line over it)
       { fade: 'out' },
       { warp: { map: 'bramblecross.town', x: 13, y: 9, dir: 'up' } },
       { fade: 'in' },
+      { narrate: 'He took Loin by the back of the neck and the seat of his shorts and threw him into the street.' },
       { say: 'doorguard', text: 'Hop. It.', mood: 0 },
       { narrate: 'You can go again. He isn’t going anywhere.' },
     ] },
@@ -692,7 +713,7 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
   'c5.bryn': [
     { if: ['c5.done'], then: [
       { if: ['c5.bread.night'], then: [
-        { say: 'bryn', text: 'Ate the cold one already, I’ll bet. Here, these are still hot.', mood: 0 },
+        { say: 'bryn', text: 'Ate the cold one already, I’ll bet. Here, this one’s still hot.', mood: 0 },
       ], else: [
         { say: 'bryn', text: 'Heard you ate Wenna out of turnips last night. Take this for the road anyway.', mood: 0 },
       ] },
@@ -747,10 +768,12 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
   ],
   'c5.ned.morning': [{ narrate: 'Ned has a cart of new pears, and puts the best one on the end, where Loin will pass it. He doesn’t look up.' }],
   'c5.ned.morning.twice': [{ narrate: 'Ned turns the best pear so its good side faces the road.' }],
-  'c5.ned.night': [{ narrate: 'Ned is roping a sheet over his cart for the night. The pears in the gutter are still in the gutter.' }],
-  'c5.ned.night.twice': [{ narrate: 'Ned ties the last knot, and pats the sheet, as if the cart might go somewhere in the night.' }],
+  'c5.ned.night': [{ narrate: 'Ned has roped a sheet over his cart for the night, and hasn’t gone home. The pears in the gutter are still in the gutter.' }],
+  'c5.ned.night.twice': [{ narrate: 'Ned looks over at the knots on the sheet, as if the cart might go somewhere in the night.' }],
   'c5.ned.after': [{ narrate: 'Ned is picking pears out of the gutter, one at a time, and putting them back on the cart as if he could still sell them.' }],
   'c5.ama': [
+    // (first met after the stew: her stall shut, the tape still round her neck)
+    { if: ['c5.stew', '!c5.done'], then: [{ narrate: 'Ama’s stall is shuttered, but the tape is still round her neck. Habit.' }] },
     { say: 'ama', text: 'Arms out. No...', mood: 0 },
     { narrate: 'She stops with the tape in her hands. She’s looking at his shoulder.' },
     { say: 'ama', text: 'Who did that to you, love?', mood: 0 },
@@ -760,8 +783,8 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
   ],
   'c5.ama.morning': [{ narrate: 'Ama is setting out new cloth. She holds a length of it up against nothing, the shape of his shoulders, and puts it down again.' }],
   'c5.ama.morning.twice': [{ narrate: 'Ama measures the cloth again. It hasn’t got any longer.' }],
-  'c5.ama.night': [{ narrate: 'Ama is putting the shutters up on her stall. The bolt of trodden cloth she folded is on the board under them; the other still lies where it was trodden.' }],
-  'c5.ama.night.twice': [{ narrate: 'Ama drops a shutter, says something short to it, and puts it up again.' }],
+  'c5.ama.night': [{ narrate: 'Ama’s shutters are up, and she keeps looking back at them as if they might come down again. One bolt of trodden cloth is folded away behind them; the other still lies where it was trodden.' }],
+  'c5.ama.night.twice': [{ narrate: 'Ama reaches back and tries a shutter. It holds. She looks at the cloth in the road, and leaves it there.' }],
   'c5.ama.again': [{ narrate: 'Ama is folding the trodden cloth very carefully, so as not to look at you.' }],
 
   /* the counting house */
