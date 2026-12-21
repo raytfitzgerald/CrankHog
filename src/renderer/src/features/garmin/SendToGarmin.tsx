@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Loader2, Send } from 'lucide-react'
+import { Info, Loader2, Send } from 'lucide-react'
 import { db } from '../../db/db'
 import { bridge } from '../../platform/bridge'
 import { garminTakesWorkouts } from '../../plan/garmin-push'
@@ -64,6 +64,8 @@ export function SendToGarmin({ target, revision, dirty = false, mustSave = false
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [justSent, setJustSent] = useState(false)
+  // the inline layout's notice folds behind an i by the button (Ray, December 2026)
+  const [showNotice, setShowNotice] = useState(false)
 
   useEffect(() => {
     let live = true
@@ -131,13 +133,28 @@ export function SendToGarmin({ target, revision, dirty = false, mustSave = false
   if (layout === 'inline') {
     return (
       <>
-        <Button size="sm" variant="ghost" disabled={busy || !!blocked} onClick={() => void send()} title={blocked} data-testid="garmin-send">
-          {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} {label}
-        </Button>
-        <div className="order-last basis-full space-y-1 pl-3 pt-1" data-testid="garmin-send-row">
-          {status}
-          {notice}
-        </div>
+        <span className="inline-flex items-center">
+          <Button size="sm" variant="ghost" disabled={busy || !!blocked} onClick={() => void send()} title={blocked} data-testid="garmin-send">
+            {busy ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />} {label}
+          </Button>
+          <Button
+            size="iconSm"
+            variant="ghost"
+            aria-label="What Send to Garmin does"
+            title="What goes to Garmin, and Garmin's privacy policy"
+            aria-expanded={showNotice}
+            onClick={() => setShowNotice((v) => !v)}
+            data-testid="garmin-send-info"
+          >
+            <Info className="size-4" />
+          </Button>
+        </span>
+        {(status || showNotice) && (
+          <div className="order-last basis-full space-y-1 pl-3 pt-1" data-testid="garmin-send-row">
+            {status}
+            {showNotice && notice}
+          </div>
+        )}
       </>
     )
   }
