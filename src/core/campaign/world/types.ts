@@ -147,6 +147,12 @@ export type Step =
   | { readonly back: true }
   /** Holds the camera on someone's face, in a mood, until the next closeup (null lets go). */
   | { readonly closeup: string | null; readonly mood?: number }
+  /**
+   * A picture over the whole screen, by its id in the renderer's stills (the night in the barn, in the story's full
+   * version), held until the next still or closeup (null takes it down). The closeup under it stays as it was, so the
+   * pacing a closeup holds and how Loin looks go on, and the next closeup puts his face back.
+   */
+  | { readonly still: string | null }
   /** The end of an act: its card, which stays up (the act's last scene). */
   | { readonly end: number }
   /** Someone on the map walks off mid-scene (fades out where they stand), by npc id. */

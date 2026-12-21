@@ -1,0 +1,159 @@
+// A story ride's road, drawn as the app's Pixel Road draws a workout: the same pure frame (core/pixel-road renderFrame)
+// with nobody on it, under pokeHog's own riders and set pieces. The valley's farmland (the meadow, never another
+// biome), the road shaped by the ride's grade, the camera rolling at the rider's speed and eased as the Pixel Road's
+// is, distance boards by the road. The frame is drawn at one art pixel to a world unit (three screen pixels), the
+// scale at which pokeHog's riders stand as tall against the road as the app's riders do; pokeHog's own art goes over
+// it on the game's grid.
+
+import {
+  cadenceFor, elevationAt, gradeAt, rideRoad, speedFor, valleyWorld, type LevelSpan, type StoryRide,
+} from '@core/campaign'
+import { CLEAR, PX_PER_M, Raster, renderFrame, ROAD_BASE, SpriteCache, stepCamera, type FrameCaches, type RoadShape, type World } from '@core/pixel-road'
+import { UI } from './art/grid'
+
+/** The frame's width in art pixels: the old 320-unit screen, one art pixel to the unit. */
+export const ART_W = 320
+/** Rows of the frame drawn: down to a little ground under the road, where the foreground grass grows. */
+const ART_ROWS = 194
+/** Sky rows cut off the top, so the road sits above the cockpit as it does in the app's full window. */
+export const ART_CROP = 44
+/** Grid pixels to an art pixel. */
+export const ART_K = 1.5
+/** Where the picture ends and the cockpit begins, on the grid. */
+export const PICTURE_H = (ART_ROWS - ART_CROP) * ART_K
+/** Where the rider rides across the frame, art px: the middle of Loin's bike (the grid's 207). */
+export const RIDER_ART_X = 138
+const TAU = Math.PI * 2
+/** Cadence the others on the road ride at, rpm. */
+const OTHERS_RPM = 86
+
+export interface RideLight {
+  /** 0 by day, 1 by night. */
+  night: number
+  /** The evening's gold (the Pixel Road's golden hour). */
+  golden: boolean
+}
+
+export class RideView {
+  readonly world: World
+  /** Distance ridden, m (ride time times speed: the dev panel's fast clock runs it on faster too). */
+  distM = 0
+  /** Metres climbed (the ride's real grade only; a flat ride's drawn hills never count). */
+  climbedM = 0
+  speedMps = 0
+  cadence = 0
+  share = 0
+  cameraM = 0
+  private cameraV = 0
+  /** Crank angles, rad: the rider's at their cadence, the others' at their own. */
+  crank = 0
+  crankOthers = 0
+  /** Where a bridge lies on the road, m, once it's placed (the road out). */
+  bridgeM: number | null = null
+  private animS = 0
+  private readonly caches: FrameCaches = { sprites: new SpriteCache(), sky: new Map<string, Uint32Array>() }
+  private image: ImageData | null = null
+  private raster: Raster | null = null
+  private canvas: HTMLCanvasElement | null = null
+  private road: RoadShape | null = null
+
+  constructor(readonly ride: StoryRide) {
+    let seed = 0
+    for (const ch of ride.id) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0
+    this.world = valleyWorld(seed % 100000)
+  }
+
+  /** Ride seconds `rideS` ridden at `share` of FTP, and `dt` real seconds gone (the camera and the cranks run on real time). */
+  tick(dt: number, rideS: number, share: number, warp: number, rolling: boolean): void {
+    const g = gradeAt(this.ride.grade, this.distM)
+    this.share = share
+    this.speedMps = rolling ? speedFor(share, g) : 0
+    this.cadence = rolling ? cadenceFor(share) : 0
+    if (rideS > 0) {
+      const before = this.distM
+      this.distM += this.speedMps * rideS
+      const rise = elevationAt(this.ride.grade, this.distM) - elevationAt(this.ride.grade, before)
+      if (rise > 0) this.climbedM += rise
+    }
+    const cam = stepCamera({ m: this.cameraM, v: this.cameraV }, this.distM, this.speedMps * (rolling ? warp : 0), dt)
+    this.cameraM = cam.m
+    this.cameraV = cam.v
+    this.animS += dt
+    this.crank += (this.cadence / 60) * TAU * dt
+    if (rolling) this.crankOthers += (OTHERS_RPM / 60) * TAU * dt
+  }
+
+  /** The grade underfoot now, %. */
+  gradeNow(): number {
+    return gradeAt(this.ride.grade, this.distM)
+  }
+
+  /** The road's shape for this frame (bridges kept level). */
+  private shape(): RoadShape {
+    const level: LevelSpan[] = this.bridgeM === null ? [] : [{ fromM: this.bridgeM - 8, toM: this.bridgeM + 16 }]
+    return rideRoad(this.ride.grade, this.world, this.cameraM, level)
+  }
+
+  /** Metres along the road at a grid x. */
+  mAtGrid(gx: number): number {
+    return this.cameraM + (gx / ART_K - RIDER_ART_X) / PX_PER_M
+  }
+
+  /** The grid x of a place on the road, m. */
+  gridOf(m: number): number {
+    return (RIDER_ART_X + (m - this.cameraM) * PX_PER_M) * ART_K
+  }
+
+  /** The top of the road at a grid x, on the grid. */
+  roadTop(gx: number): number {
+    const road = this.road ?? this.shape()
+    return Math.round((ROAD_BASE - road.height(this.mAtGrid(gx)) - ART_CROP) * ART_K)
+  }
+
+  /** The art camera's left edge in art px along the world (for pokeHog's own layers' parallax). */
+  get camArtPx(): number {
+    return this.cameraM * PX_PER_M - RIDER_ART_X
+  }
+
+  /** The Pixel Road's frame, nobody on it, onto the screen's canvas (screen pixels). */
+  drawBackdrop(g: CanvasRenderingContext2D, light: RideLight, unitsImperial: boolean): void {
+    if (!this.raster || !this.image || !this.canvas) {
+      this.image = new ImageData(ART_W, ART_ROWS)
+      this.raster = new Raster(ART_W, ART_ROWS, new Uint32Array(this.image.data.buffer))
+      this.canvas = document.createElement('canvas')
+      this.canvas.width = ART_W
+      this.canvas.height = ART_ROWS
+    }
+    this.road = this.shape()
+    renderFrame(this.raster, {
+      world: this.world,
+      artW: ART_W,
+      riderX: RIDER_ART_X,
+      cameraM: this.cameraM,
+      animS: this.animS,
+      weather: CLEAR,
+      night: light.night,
+      cast: [],
+      boards: unitsImperial ? { unitM: 1609.344, label: 'mi' } : { unitM: 1000, label: 'km' },
+      road: this.road,
+      packs: light.golden ? { sunset: true } : null,
+    }, this.caches)
+    const c = this.canvas.getContext('2d')
+    if (!c) return
+    c.putImageData(this.image, 0, 0)
+    g.save()
+    g.setTransform(1, 0, 0, 1, 0, 0)
+    g.imageSmoothingEnabled = false
+    const k = ART_K * UI
+    g.drawImage(this.canvas, 0, ART_CROP, ART_W, ART_ROWS - ART_CROP, 0, 0, ART_W * k, (ART_ROWS - ART_CROP) * k)
+    g.restore()
+  }
+
+  /** The road ahead, every `stepM` for `spanM`: distance from here, height above here (m) and grade (%). */
+  ahead(spanM: number, stepM: number): { d: number; ele: number; g: number }[] {
+    const out: { d: number; ele: number; g: number }[] = []
+    const e0 = elevationAt(this.ride.grade, this.distM)
+    for (let d = 0; d <= spanM; d += stepM) out.push({ d, ele: elevationAt(this.ride.grade, this.distM + d) - e0, g: gradeAt(this.ride.grade, this.distM + d + stepM / 2) })
+    return out
+  }
+}

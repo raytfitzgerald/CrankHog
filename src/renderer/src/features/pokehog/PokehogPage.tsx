@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { readSave, type Dir, type SaveGame } from '@core/campaign'
 import { profileKey } from '../../platform/web-profiles'
+import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Card } from '../../ui/Card'
 import { PageHeader } from '../../ui/PageHeader'
@@ -190,6 +191,12 @@ export function PokehogPage() {
       autosaveRef.current = null
     }
   }, [])
+
+  // the ride's numbers in the rider's own units
+  const units = useSettings((s) => s.units)
+  useEffect(() => {
+    if (game.current) game.current.imperial = units === 'imperial'
+  }, [units])
 
   const save = () => {
     const s = game.current?.save()

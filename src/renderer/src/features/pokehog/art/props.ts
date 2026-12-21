@@ -265,13 +265,16 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       r(13, 20, 2, 2, '#5a5a62'); r(13, 19, 1, 1, '#5a5a62'); r(14.5, 19, 0.6, 1, '#5a5a62')
       break
     case 'hat.dropped':
-      // the door guard's hat as he wore it (cast.js 'brim': a wide flat brim, a low crown, the gold band round it),
-      // left on the setts against the wall where he sat, a little worn: the crown pushed in on one side
-      o(12, 25, 8.5, 2.1, '#1a1a20')
-      r(5, 24.4, 14, 0.6, '#262834')
-      o(12, 23, 5, 2.6, '#1a1a20')
-      r(9, 20.8, 4, 1, '#262834'); r(13.5, 21.4, 2, 1, '#121218')
-      r(7, 23.6, 10, 1, '#d8b84a'); r(7, 23.6, 1.4, 1, '#f0d070'); r(14, 23.6, 2, 1, '#a88a3a')
+      // the door guard's hat (cast.js 'brim': a wide flat brim, a low crown, the gold band round it), dropped crown up
+      // on the setts, tucked up against the wall where he sat and a little to one side, a little worn: the crown pushed
+      // in. Seen from above as it lies, never side on as he wore it, and small and high: it all sits above the tile's
+      // top line (rows 14 to 20 of the sprite with its outline, the tile starting at 20), so the head of anyone on the
+      // tile below, even lifted half a nudge, never reaches it
+      o(10.5, 12, 6, 1.3, '#1a1a20')
+      r(6, 11.4, 9, 0.5, '#262834')
+      o(10.5, 11.6, 3.6, 1, '#d8b84a'); r(7, 11.9, 1.2, 0.6, '#f0d070'); r(12.6, 11.9, 1.4, 0.6, '#a88a3a')
+      o(10.5, 11, 3.4, 1, '#1a1a20')
+      o(10.5, 10.7, 2.6, 0.55, '#262834'); r(9, 10.4, 1.6, 0.5, '#121218')
       break
     case 'book':
       // Tusker's book, face down on the arm of his chair, keeping the page

@@ -103,7 +103,9 @@ export const TOWN: GameMap = {
     { who: 'window.dark', x: 21, y: 5, when: NIGHT_IN_TOWN },
     // the door guard's hat, left on the bit of wall where he sat once he's gone (c5.doorguard.left), until the morning:
     // on the seat he took (c5.doorguard.seat.<x>), or by the door on a save from before the seats were kept
-    ...HAT_SPOTS.map(([x, when]) => ({ who: 'hat.dropped', x, y: 6, when })),
+    // (in the way, as the ledger heaps are: tucked up against the wall at the top of its tile, and nobody stands on it,
+    // so nobody is ever seen wearing it; it lies flat, so nobody steps aside for it either: LOW_DECOR)
+    ...HAT_SPOTS.map(([x, when]) => ({ who: 'hat.dropped', x, y: 6, block: true, when })),
   ],
   triggers: [
     // the road on east goes up the Sawtooth: Chapter 6
@@ -126,7 +128,7 @@ export const TOWN: GameMap = {
         ...(script === 'c5.window.bakery' ? [{ when: ['c5.stew'], script: 'c5.window.bakery.night' }] : []), { script }] })),
     ...[[4, 13], [5, 13], [8, 13], [9, 13], [12, 13], [13, 13]].map(([x, y]) => ({ x: x ?? 0, y: y ?? 0, talk: [{ when: ['c5.done'], script: 'c5.stall.morning' }, { when: ['c5.stew'], script: 'c5.stall.night' }, { script: 'c5.stall' }] })),
     // his hat, where it lies (over the window behind it, as the pears are over their stall)
-    // (one thing a tile, so standing on it reads it too)
+    // (one thing a tile: looked at from below or along the wall)
     ...DOORGUARD_SEATS.map((x) => ({ x, y: 6, talk: HAT_SPOTS.filter(([at]) => at === x).map(([, when]) => ({ when, script: 'c5.hat' })) })),
   ],
 }

@@ -38,7 +38,7 @@ describe('the door guard’s hat on the seat he took', () => {
       expect(hats(['c5', 'c5.doorguard.left', `c5.doorguard.seat.${x}`])).toEqual([[x, 6]])
       // (gone in the morning)
       expect(hats(['c5', 'c5.doorguard.left', `c5.doorguard.seat.${x}`, 'c5.done'])).toEqual([])
-      // (a bit of wall, walkable, under the house)
+      // (a bit of wall, ground under the house; the hat itself is in the way, round 18)
       expect(tileAt(town, x, 6)?.walk).toBe(true)
       expect(tileAt(town, x, 5)?.walk).toBe(false)
     }
@@ -47,8 +47,8 @@ describe('the door guard’s hat on the seat he took', () => {
     expect(hats(['c5', 'c5.doorguard.left'])).toEqual([[11, 6]])
     expect(hats(['c5'])).toEqual([])
   })
-  it('never blocks anyone', () => {
-    for (const d of (town.decor ?? []).filter((d) => d.who === 'hat.dropped')) expect(d.block).toBeFalsy()
+  it('lies in the way, as the ledger heaps do (round 18: nobody stands on it)', () => {
+    for (const d of (town.decor ?? []).filter((d) => d.who === 'hat.dropped')) expect(d.block).toBe(true)
   })
 })
 
@@ -72,7 +72,7 @@ describe('looking at the hat', () => {
     expect(lookAt(11, 6, ['c5', 'c5.doorguard.left'])).toBe('c5.hat')
     expect(lookAt(11, 6, ['c5'])).toBeUndefined()
   })
-  it('one thing a tile, so standing on it reads the right rule', () => {
+  it('one thing a tile, so facing it reads the right rule', () => {
     for (const x of DOORGUARD_SEATS) expect((town.things ?? []).filter((t) => t.x === x && t.y === 6)).toHaveLength(1)
   })
 })
