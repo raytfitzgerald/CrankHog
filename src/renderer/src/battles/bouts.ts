@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SideId } from '@core/battles/bout'
 import { boutView, TURN_CLOCKS, type BoutRow, type TeamPick, type Turn, type TurnClock } from '@core/battles/match'
 import { call } from '../hogbucks/client'
+import { tireAfterBouts } from './pen'
 
 export const petBouts = {
   ask: (friend: string, team: readonly TeamPick[], clock: TurnClock, ranked = false) => call<string>({ op: 'petBoutAsk', friend, team: [...team], ranked, clock }),
@@ -47,6 +48,7 @@ export function useBouts(me: string | null): { rows: BoutRow[] | null; error: st
       }
       if (settled) got = await petBouts.mine()
       latest.current = got
+      await tireAfterBouts(got, me)
       setRows(got)
       setError(null)
     } catch (e) {

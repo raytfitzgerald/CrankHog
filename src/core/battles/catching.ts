@@ -81,6 +81,8 @@ export interface Pen {
   readonly rides: readonly string[]
   /** Pets worn out by a lost fight, by uid, with when: they sit out until a ride of TIRED_RIDE_MIN. */
   readonly tired?: Readonly<Record<string, number>>
+  /** Friend bouts already looked at for a loss, newest last (absent until the first look). */
+  readonly bouts?: readonly string[]
 }
 
 export const EMPTY_PEN: Pen = { pets: [], encounters: [], rides: [] }
@@ -197,10 +199,48 @@ export function tireTeam(pen: Pen, uids: readonly string[], now: number): Pen {
 export function restAfterRide(pen: Pen, endedAt: number, movingMin: number): Pen {
   if (!pen.tired || movingMin < TIRED_RIDE_MIN) return pen
   const left = Object.entries(pen.tired).filter(([, at]) => at >= endedAt)
-  return left.length ? { ...pen, tired: Object.fromEntries(left) } : { pets: pen.pets, encounters: pen.encounters, rides: pen.rides }
+  if (left.length) return { ...pen, tired: Object.fromEntries(left) }
+  const { tired: _gone, ...rest } = pen
+  return rest
 }
 
 export const isTired = (pen: Pen, uid: string): boolean => uid in (pen.tired ?? {})
+
+export const KEPT_BOUTS = 200
+
+/**
+ * A bout with a friend lost by being beaten (not on time: those pets never
+ * fought it out) wears out the pets that fought, as any lost fight does: the
+ * rider's pets now of the kinds that bout's team had, the team brought first.
+ * Each bout counts once; the first look only notes the bouts already over, so
+ * an update never tires a team for bouts lost before it.
+ */
+export function tireForLostBouts(
+  pen: Pen,
+  rows: readonly { readonly id: string; readonly a: string; readonly status: string; readonly winner: 'a' | 'b' | null; readonly ended: string | null; readonly aTeam: readonly TeamPick[]; readonly bTeam: readonly TeamPick[] | null }[],
+  me: string,
+  team: readonly { readonly uid: string; readonly id: string }[],
+  now: number,
+): Pen {
+  const over = rows.filter((r) => r.status === 'over')
+  const seen = new Set(pen.bouts ?? [])
+  const fresh = over.filter((r) => !seen.has(r.id))
+  if (!fresh.length) return pen
+  const bouts = [...(pen.bouts ?? []), ...fresh.map((r) => r.id)].slice(-KEPT_BOUTS)
+  if (!pen.bouts) return { ...pen, bouts }
+  const uids = new Set<string>()
+  for (const r of fresh) {
+    const side = r.a === me ? 'a' : 'b'
+    if (r.ended !== 'won' || !r.winner || r.winner === side) continue
+    const kinds = (side === 'a' ? r.aTeam : r.bTeam ?? []).map((p) => p.id)
+    for (const kind of kinds) {
+      const pet = team.find((m) => m.id === kind && !uids.has(m.uid)) ?? pen.pets.find((p) => p.kind === kind && !uids.has(p.uid))
+      const uid = pet && ('uid' in pet ? pet.uid : undefined)
+      if (uid) uids.add(uid)
+    }
+  }
+  return tireTeam({ ...pen, bouts }, [...uids], now)
+}
 
 // --- the fight ---------------------------------------------------------------
 
@@ -412,7 +452,8 @@ export function readPen(value: unknown): Pen {
   const encounters = Array.isArray(v.encounters) ? v.encounters.map(readEncounter).filter((e): e is Encounter => !!e) : []
   const rides = Array.isArray(v.rides) ? v.rides.filter((r): r is string => typeof r === 'string').slice(-PEN_KEPT_RIDES) : []
   const tired = typeof v.tired === 'object' && v.tired !== null ? Object.entries(v.tired).filter(([, at]) => num(at)) : []
-  return tired.length ? { pets, encounters, rides, tired: Object.fromEntries(tired) } : { pets, encounters, rides }
+  const bouts = Array.isArray(v.bouts) ? v.bouts.filter((b): b is string => typeof b === 'string').slice(-KEPT_BOUTS) : null
+  return { pets, encounters, rides, ...(tired.length ? { tired: Object.fromEntries(tired) } : {}), ...(bouts ? { bouts } : {}) }
 }
 
 /**
@@ -437,7 +478,8 @@ export function mergePens(a: Pen, b: Pen): Pen {
   const tired = { ...(a.tired ?? {}) }
   for (const [u, at] of Object.entries(b.tired ?? {})) tired[u] = Math.max(at, tired[u] ?? 0)
   const out = { pets: [...pets.values()], encounters: [...encounters.values()], rides }
-  return Object.keys(tired).length ? { ...out, tired } : out
+  const bouts = a.bouts || b.bouts ? [...new Set([...(a.bouts ?? []), ...(b.bouts ?? [])])].slice(-KEPT_BOUTS) : null
+  return { ...out, ...(Object.keys(tired).length ? { tired } : {}), ...(bouts ? { bouts } : {}) }
 }
 
 /** Charges the rider has for a move in a fight, for the move grid. */

@@ -6,14 +6,14 @@
 // the bike and a Hog ball from the Trough keeps it.
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
-  EMPTY_PEN, keepCaught, tireTeam, letGo, penAfterRide, pickStarter, readPen, renamePet, takeWildTurn, fightWith,
+  EMPTY_PEN, keepCaught, tireForLostBouts, tireTeam, letGo, penAfterRide, pickStarter, readPen, renamePet, takeWildTurn, fightWith,
   type Caught, type Encounter, type Pen,
 } from '@core/battles/catching'
-import type { TeamPick, Turn } from '@core/battles/match'
+import type { BoutRow, TeamPick, Turn } from '@core/battles/match'
 import { hasBlockedWords } from '@core/community/filter'
 import { db } from '../db/db'
 import { readBank, spendCharge } from './bank'
-import { readTeamPicks, readTeamUids } from './team'
+import { readTeamMembers, readTeamPicks, readTeamUids } from './team'
 
 export const PEN_KEY = 'battles.pen'
 export const HOG_BALL = 'hog-ball'
@@ -128,4 +128,17 @@ export const renameInPen = (uid: string, name: string) => changePen((pen) => ({ 
 export async function tireTheTeam(): Promise<void> {
   const uids = await readTeamUids()
   await changePen((pen) => ({ pen: tireTeam(pen, uids, Date.now()), out: null }))
+}
+
+/** After the bouts are read: a bout lost to a friend wears out the pets that lost it (once each). Never throws. */
+export async function tireAfterBouts(rows: readonly BoutRow[], me: string): Promise<void> {
+  try {
+    if (!rows.some((r) => r.status === 'over')) return
+    const team = await readTeamMembers()
+    const pen = await readPenNow()
+    if (tireForLostBouts(pen, rows, me, team, Date.now()) === pen) return
+    await changePen((p) => ({ pen: tireForLostBouts(p, rows, me, team, Date.now()), out: null }))
+  } catch {
+    // a bout that can't be looked at now is looked at on the next read
+  }
 }

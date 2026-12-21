@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { activePet, canUse } from './bout'
 import { BANKABLE } from './bank'
 import {
-  EMPTY_PEN, ENCOUNTER_FROM_KM, MAX_OPEN, TIRED_RIDE_MIN, isTired, restAfterRide, tireTeam, encounterChance, encounterFor, fightWith, isOpen, keepCaught, letGo, mergePens, nextLook,
+  EMPTY_PEN, ENCOUNTER_FROM_KM, MAX_OPEN, TIRED_RIDE_MIN, isTired, restAfterRide, tireForLostBouts, tireTeam, encounterChance, encounterFor, fightWith, isOpen, keepCaught, letGo, mergePens, nextLook,
   penAfterRide, pickStarter, possibleKinds, readPen, replayWild, takeWildTurn, type Encounter, type Pen, type RideForCatching,
 } from './catching'
 import { moveById } from './moves'
@@ -172,5 +172,28 @@ describe('losing', () => {
     expect(readPen(JSON.parse(JSON.stringify(pen)))).toEqual(pen)
     const after = penAfterRide(pen, { ...ride('rest-ride', 5), movingMin: 25, endedAt: 3000 }, ALL, team, 3000).pen
     expect(isTired(after, 'r1')).toBe(false)
+  })
+})
+
+describe('losing a bout to a friend', () => {
+  const row = (id: string, winner: 'a' | 'b', ended: 'won' | 'timeout' = 'won') => ({
+    id, a: 'me', status: 'over', winner, ended, aTeam: [{ id: 'pet.dog', level: 5 }, { id: 'pet.crab', level: 5 }, { id: 'pet.ufo', level: 5 }], bTeam: [{ id: 'pet.goose', level: 5 }, { id: 'pet.goose', level: 5 }, { id: 'pet.goose', level: 5 }],
+  })
+  const pets = { ...pickStarter(EMPTY_PEN, 'pet.dog', 0).pen }
+  const team = [{ uid: 'starter', id: 'pet.dog' }]
+
+  it('notes old bouts on the first look without tiring anyone', () => {
+    const first = tireForLostBouts(pets, [row('old', 'b')], 'me', team, 5)
+    expect(first.bouts).toEqual(['old'])
+    expect(first.tired).toBeUndefined()
+  })
+
+  it('tires the pets that lost a bout fought out, once, and not for a win or a timeout', () => {
+    const pen = { ...pets, bouts: [] as string[] }
+    const lost = tireForLostBouts(pen, [row('b1', 'b'), row('b2', 'a'), row('b3', 'b', 'timeout')], 'me', team, 5)
+    expect(lost.tired).toEqual({ starter: 5 })
+    expect(lost.bouts).toEqual(['b1', 'b2', 'b3'])
+    expect(tireForLostBouts(lost, [row('b1', 'b')], 'me', team, 9)).toBe(lost)
+    expect(readPen(JSON.parse(JSON.stringify(lost)))).toEqual(lost)
   })
 })

@@ -79,3 +79,12 @@ export async function readTeamUids(): Promise<string[]> {
     return []
   }
 }
+
+/** The team now, as members. Never throws. */
+export async function readTeamMembers(): Promise<Member[]> {
+  try {
+    return (await readBoth()).team
+  } catch {
+    return []
+  }
+}
