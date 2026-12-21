@@ -4,7 +4,7 @@
 // this owns everything that happens in the world.
 
 import {
-  actOneSummary, advance, apart, clearOf, crowds, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick,
+  actOneSummary, advance, apart, clearOf, crowds, underHat, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick,
   position, RIDES, riddenSeconds, rideShare, routeTo, sitRoute, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
@@ -485,6 +485,8 @@ export class Game {
     const free = (x: number, y: number) => !!tileAt(this.map, x, y)?.walk && !this.actors.some((a) => a.w.x === x && a.w.y === y) &&
       !this.map.warps.some((w) => w.x === x && w.y === y) && !(this.map.triggers ?? []).some((t) => t.x === x && t.y === y) &&
       !this.decorShown().some((d) => d.block && covers(d, x, y))
+    // (never put down on a dropped hat or just under it, where he'd look to be wearing it: he may only cross them)
+    const rests = (x: number, y: number) => free(x, y) && !this.underHat(x, y)
     if (c.who === 'gristle') {
       // the moment he joins, he's where the scene walked him to: the same Gristle, never a second one
       const there = this.actors.find((a) => a.npc.id === 'gristle.ditch')
@@ -503,26 +505,26 @@ export class Game {
         // straight behind him and clear of the door, until Loin moves off (he never stands in a door in the wall)
         // a corner behind him, inside the door's twin, where there's one: straight behind, his head and mane would be
         // over Loin's legs
-        if (d === behind && this.map.indoors && free(ax, ay) && doorway(bx, by)) {
-          const corner = side[this.player.dir].map((k) => ahead(ax, ay, k)).find(([cx, cy]) => free(cx, cy) && doorway(...ahead(cx, cy, d)))
+        if (d === behind && this.map.indoors && rests(ax, ay) && doorway(bx, by)) {
+          const corner = side[this.player.dir].map((k) => ahead(ax, ay, k)).find(([cx, cy]) => rests(cx, cy) && doorway(...ahead(cx, cy, d)))
           const [hx, hy] = corner ?? [ax, ay]
           this.pal = { c, w: standing(hx, hy, this.player.dir) }; this.palHeld = true; return
         }
         // (the tile between them his trail, as if Loin had just come that way; out of a door in a wall, never on its
         // step, parked in the doorway: a length off to Loin's side instead)
         const onStep = d === behind && !this.map.indoors && this.map.warps.some((w) => !this.onEdge(w.x, w.y) && Math.abs(w.x - bx) + Math.abs(w.y - by) === 1)
-        if (!onStep && free(ax, ay) && (free(bx, by) || (d === behind && doorway(bx, by)))) { this.pal = { c, w: standing(bx, by, this.player.dir) }; this.palTrail = [{ x: ax, y: ay }]; return }
+        if (!onStep && free(ax, ay) && (rests(bx, by) || (d === behind && doorway(bx, by) && !this.underHat(bx, by)))) { this.pal = { c, w: standing(bx, by, this.player.dir) }; this.palTrail = [{ x: ax, y: ay }]; return }
         if (d !== behind) continue
         // the door straight behind him: in its twin, or on the road beside it before the grass, a corner off him
         const art = tileAt(this.map, ax, ay)?.art
         const twin = side[this.player.dir].map((k) => ahead(ax, ay, k)).filter(([dx, dy]) => doorway(dx, dy))
           .sort((p, q) => Number(tileAt(this.map, q[0], q[1])?.art === art) - Number(tileAt(this.map, p[0], p[1])?.art === art))[0]
-        if (doorway(ax, ay) && twin) { this.pal = { c, w: standing(twin[0], twin[1], this.player.dir) }; return }
+        if (doorway(ax, ay) && twin && !this.underHat(twin[0], twin[1])) { this.pal = { c, w: standing(twin[0], twin[1], this.player.dir) }; return }
       }
     }
     for (const d of tries) {
       const [bx, by] = ahead(this.player.x, this.player.y, d)
-      if (free(bx, by)) { this.pal = { c, w: standing(bx, by, this.player.dir) }; return }
+      if (c.who === 'gristle' ? rests(bx, by) : free(bx, by)) { this.pal = { c, w: standing(bx, by, this.player.dir) }; return }
     }
     this.pal = { c, w: standing(this.player.x, this.player.y, this.player.dir) }
   }
@@ -1341,7 +1343,9 @@ export class Game {
     // (a tile off Loin as well: pressed against someone always wins over being faced, so he never stands in Corin's
     // arm for as long as Loin faces him; not in a talk, though, where he keeps his place by Loin until it's over)
     // (with only a long way off them, beyond SETTLE_FAR, he sets off sooner: SETTLE_LONG_WAIT, not WITH_STEP_OFF)
-    if ((off >= 2 || !talking) && (talking || this.stillFor >= SETTLE_LONG_WAIT) && near(p.w.x, p.w.y)) {
+    // (on a dropped hat or just under it, he moves on at once: there's nobody there to be polite about)
+    const hat = this.underHat(p.w.x, p.w.y)
+    if ((off >= 2 || !talking) && (talking || hat || this.stillFor >= SETTLE_LONG_WAIT) && near(p.w.x, p.w.y)) {
       // (two steps where that's enough; hemmed in, as by Corin under the Wardens' wall, a longer way round)
       const pass = (x: number, y: number) => this.passable(x, y)
       // (Loin facing him, about to talk to him, likely: somewhere he still faces him first, so a Z still reaches him)
@@ -1351,7 +1355,7 @@ export class Game {
       const path = { x: ax, y: ay }
       const short = (this.facesGristleAt(p.w.x, p.w.y) ? settleWay(p.w, me, pass, faced, Math.max(3, off), 2, 2, path) : null) ??
         settleWay(p.w, me, pass, okTo, Math.max(3, off), 2, 2, path) ?? settleWay(p.w, me, pass, okTo, Math.max(3, off), SETTLE_FAR, 2, path)
-      const way = short ? (talking || this.stillFor >= WITH_STEP_OFF ? short : null) : this.settleFurther(pass, okTo, Math.max(4, off), path)
+      const way = short ? (talking || hat || this.stillFor >= WITH_STEP_OFF ? short : null) : this.settleFurther(pass, okTo, Math.max(4, off), path)
       if (way) { this.palRouteLong = way.length > SETTLE_BACKS; goTo(way[0]!); this.palRoute = way.slice(1); return }
     }
     if (talking) return
@@ -1482,7 +1486,15 @@ export class Game {
    * them, his head on their boots: world/companion.ts crowds).
    */
   private crowded(x: number, y: number): boolean {
-    return this.actors.some((a) => !isWalking(a.w) && !isLow(a.as ?? a.npc.who) && crowds(a.w, x, y))
+    return this.underHat(x, y) || this.actors.some((a) => !isWalking(a.w) && !isLow(a.as ?? a.npc.who) && crowds(a.w, x, y))
+  }
+
+  /**
+   * A dropped hat's tile, or the one straight under it: stood there, Gristle would look to be wearing it (his head
+   * reaches the tile above), so he never settles, rests or is put down there, as if someone stood on it. He may cross.
+   */
+  private underHat(x: number, y: number): boolean {
+    return underHat(this.decorShown(), x, y)
   }
 
   /** Gristle steps to a tile next to him, facing the way he goes (making way for Loin). */
