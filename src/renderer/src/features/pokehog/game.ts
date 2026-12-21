@@ -206,11 +206,9 @@ const SAT_DY = 14
 const SAT_CROP = 10
 /** Someone sat down where they stood (a look ending `.sat`, the door guard in the gutter): this much of his legs goes into the ground. */
 const GROUND_SIT = 11
-/** The road out's bridge: the deck's length, the bank at its near end, how high the bank stands, and where Coyle is. */
+/** The road out's bridge: the deck's length, and the verge before its near end where Coyle stands. */
 const BRIDGE_LEN = 170
-const BRIDGE_BANK = 64
-/** How far the bank stands above the road: high enough that Loin's head, riding by under him, comes no higher than Coyle's knees. */
-const BRIDGE_BANK_UP = 30
+const BRIDGE_BANK = 40
 /** The road's depth on the grid (the Pixel Road's band of 12 art pixels), and where on it each rider's wheels run. */
 const ROAD_H = 18
 const LANE_NEAR = 15
@@ -224,11 +222,11 @@ const TUSKER_ROWS_M = 500
 const TUSKER_BEND_M = 900
 /** The lane's hedge, as high as Loin's shoulder on his bike, give or take its bumps. */
 const HEDGE_H = 30
-/** Coyle's size on the bank, in grid pixels a unit: smaller than on the road, so he fits between the panels and Loin. */
+/** Coyle's size on the far verge, in grid pixels a unit: smaller than on the road, a step further back than Loin. */
 const COYLE_BANK_U = 1
 const BRIDGE_COYLE_DX = -20
-/** Where Coyle stands on the screen as the line comes (at BRIDGE_AT): above Loin's middle, so he says it as he passes. */
-const BRIDGE_COYLE_X = 207
+/** Where Coyle stands on the screen as the line comes (at BRIDGE_AT): a bike length on from Loin's front wheel, clear of him. */
+const BRIDGE_COYLE_X = 300
 /** The road out's bridge is laid on the road this many ride seconds before Loin reaches Coyle, well out of sight ahead. */
 const BRIDGE_LAY_S = 30
 /** A press of a direction shorter than this turns Loin on the spot, without a step. */
@@ -323,6 +321,8 @@ export class Game {
   speed = 60
   /** The rider's units, for the ride's numbers (the page sets it from Settings). */
   imperial = false
+  /** The rider's heart rate from a strap, bpm, or null with none (the page passes the app's live reading in). */
+  heartRate: number | null = null
   private time = 0
   private lastDt = 0
   private art = new Map<string, HTMLCanvasElement>()
@@ -1688,7 +1688,11 @@ export class Game {
     // the road out's bridge is laid on the road ahead, out of sight, so it reaches Loin as Coyle says goodbye: laid
     // again at the pace of the moment until it comes into view, so a change of pace never makes it early or late
     const unseen = (v: RideView) => v.bridgeM === null || v.gridOf(v.bridgeM) - BRIDGE_BANK > W + 8
-    if (r.ride.open && r.done >= BRIDGE_AT - BRIDGE_LAY_S && r.done < BRIDGE_AT && unseen(r.view)) {
+    if (r.ride.open && r.view.reduced) {
+      // under Reduce Motion nothing scrolls: the bridge, and Coyle on it, simply stand there while he says goodbye
+      const lead = ((BRIDGE_COYLE_X - BRIDGE_COYLE_DX) / ART_K - RIDER_ART_X) / PX_PER_M
+      r.view.bridgeM = Math.abs(r.done - BRIDGE_AT) < 30 ? r.view.cameraM + lead : null
+    } else if (r.ride.open && r.done >= BRIDGE_AT - BRIDGE_LAY_S && r.done < BRIDGE_AT && unseen(r.view)) {
       const v = r.view
       // the deck's near end is this far ahead of the rider when Coyle is over him; laid from where the camera is, which
       // rolls on at the ride's pace a little behind its distance
@@ -2387,12 +2391,14 @@ export class Game {
     g.clearRect(0, 0, W, H)
     const cam = v.camArtPx * ART_K
     this.drawScenery(g, ride.scene, cam)
+    this.drawBoards(g)
     const total = ride.minutes * 60
     // somewhere to arrive: the bridge at Bramblecross comes into view up the valley over the last stretch of the haul,
     // far off across the fields, the road still to go
     if (ride.arrive === 'bridge') {
       const near = Math.max(0, (r.done / total - 0.82) / 0.18)
-      if (near > 0) this.drawFarBridge(g, Math.round(W + 40 - near * 190))
+      // (under Reduce Motion it doesn't slide in: it's simply there, where it ends up)
+      if (near > 0) this.drawFarBridge(g, Math.round(W + 40 - (v.reduced ? 1 : near) * 190))
     }
     // the road out goes over the same bridge two minutes from home: Coyle on the bank at its near end, up above the road,
     // so Loin rides past under him as he says goodbye, and on over the river
@@ -2402,16 +2408,31 @@ export class Game {
         const top = v.roadTop(bx + BRIDGE_LEN / 2)
         this.drawBridge(g, bx, top)
         const passed = r.done > BRIDGE_AT
-        // smaller with the distance, up the bank: his head clear of the panels above, Loin's below his knees
+        // on the far verge at the bridge's near end, his feet on the ground line behind the road: smaller with the
+        // distance, a bike length up the road from Loin as he says goodbye
         const cs = this.spriteFor('coyle', passed ? 'right' : 'left', 0, COYLE_BANK_U)
-        const cx = bx + BRIDGE_COYLE_DX - Math.round(cs.width / 2), cy = top - BRIDGE_BANK_UP + 1 - cs.height
+        const cx = bx + BRIDGE_COYLE_DX - Math.round(cs.width / 2), cy = top + 1 - cs.height
+        oval(g, cx + cs.width / 2, top, 8, 2, 'rgba(10,20,10,.3)')
         g.drawImage(cs, cx, cy)
         // a hand up as Loin comes by, two frames, while he's near
-        if (Math.abs(r.done - BRIDGE_AT) < 24) this.drawWave(g, cx, cy, cs.width, passed, Math.floor(this.time * 3) % 2, COYLE_BANK_U / S)
+        if (Math.abs(r.done - BRIDGE_AT) < 24) this.drawWave(g, cx, cy, cs.width, passed, v.reduced ? 1 : Math.floor(this.time * 3) % 2, COYLE_BANK_U / S)
       }
     }
-    // Loin on his bike, the ghost where the ride puts them, all pedalling at their cadence, wheels on the road
+    // Loin on his bike, the ghost where the ride puts them, all pedalling at their cadence, wheels on the road and
+    // leaning with it, as the app's riders do on a grade
     const onRoad = (who: string, x: number, lane: number) => v.roadTop(x + 27) + lane - 30 - this.bikeFor(who).height
+    const rideOn = (who: string, x: number, y: number, crank: number) => {
+      const b = this.bikeFor(who)
+      const px = x + 27, py = y + 30 + b.height
+      const tilt = v.roadTilt(px)
+      if (Math.abs(tilt) < 0.004) return this.drawRider(g, who, x, y, crank)
+      g.save()
+      g.translate(px, py)
+      g.rotate(-tilt)
+      g.translate(-px, -py)
+      this.drawRider(g, who, x, y, crank)
+      g.restore()
+    }
     const crank = v.crank, others = v.crankOthers
     if (ride.ghost) {
       const at = ride.ghostAt ?? 'behind'
@@ -2432,23 +2453,58 @@ export class Game {
       if (at === 'beside') gx += Math.round(under * 40) - Math.round(back * back * (3 - 2 * back) * clear)
       if (ride.also) {
         g.globalAlpha = 0.9
-        this.drawRider(g, ride.also, 60, onRoad(ride.also, 60, LANE_NEAR + 2), others + 3.1)
+        rideOn(ride.also, 60, onRoad(ride.also, 60, LANE_NEAR + 2), others + 3.1)
       }
       g.globalAlpha = 0.9
-      this.drawRider(g, ride.ghost, gx, onRoad(ride.ghost, gx, lane), others + 1.7)
+      rideOn(ride.ghost, gx, onRoad(ride.ghost, gx, lane), others + 1.7)
       g.globalAlpha = 1
     }
     const loinY = onRoad('loin', LOIN_RIDER_X, LANE_NEAR)
-    this.drawRider(g, 'loin', LOIN_RIDER_X, loinY, crank)
+    rideOn('loin', LOIN_RIDER_X, loinY, crank)
     // Pip flies alongside, a little ahead, as if she knows the way, over the road and clear of the cards in the sky
-    // on the road out she sits on the handlebars as far as the bridge, then flies
-    if (ride.pip && ride.open && r.done < BRIDGE_AT + 8) {
-      const s = this.spriteFor('pip', 'right', 0)
-      g.drawImage(s, 183 + 44 - Math.round(s.width / 2), loinY + 36 - s.height)
-    } else if (ride.pip) {
+    // (on the road out too: she flies the whole way, clear of his head and of Coyle at the bridge)
+    if (ride.pip) {
       // flying: wings out, two frames of a flap
-      const s = this.spriteFor('pip', 'right', Math.floor(this.time * 8) % 2 ? 6 : 7)
-      g.drawImage(s, 252 + Math.round(Math.sin(this.time * 0.7) * 9), loinY - 12 + Math.round(Math.sin(this.time * 3) * 3))
+      // (held still under Reduce Motion, wings out)
+      const t = v.reduced ? 0 : this.time
+      const s = this.spriteFor('pip', 'right', Math.floor(t * 8) % 2 ? 6 : 7)
+      g.drawImage(s, 252 + Math.round(Math.sin(t * 0.7) * 9), loinY - 12 + Math.round(Math.sin(t * 3) * 3))
+    }
+    // the light the ride is ridden in reaches pokeHog's own art too, as the Pixel Road's golden hour warms its ground
+    const light = this.rideLight()
+    const tint = light.night ? 'rgba(18,26,64,.38)' : light.golden ? 'rgba(232,128,48,.17)' : null
+    if (tint) {
+      g.save()
+      g.globalCompositeOperation = 'source-atop'
+      g.fillStyle = tint
+      g.fillRect(0, 0, W, PICTURE_H)
+      g.restore()
+    }
+  }
+
+  /**
+   * A board at every whole kilometre or mile of the ride, low on the far verge (the Pixel Road's stand at a rider's
+   * head height here, where the riders are drawn bigger): drawn before the riders, so a bike may pass in front of one,
+   * but a head never cuts its numbers.
+   */
+  private drawBoards(g: CanvasRenderingContext2D): void {
+    const v = this.ride!.view
+    const unit = this.imperial ? 1609.344 : 1000, label = this.imperial ? 'mi' : 'km'
+    const from = v.mAtGrid(-40), to = v.mAtGrid(W + 40)
+    g.font = font(6.5, 700, true)
+    g.textBaseline = 'top'
+    for (let n = Math.max(1, Math.ceil(from / unit)); n * unit <= to; n++) {
+      const x = Math.round(v.gridOf(n * unit)), y = v.roadTop(x)
+      const words = `${n} ${label}`
+      const w = Math.ceil(g.measureText(words).width) + 6
+      g.fillStyle = '#5a5a62'
+      g.fillRect(x - 1, y - 7, 2, 7)
+      g.fillStyle = '#111d36'
+      g.fillRect(x - Math.round(w / 2) - 1, y - 19, w + 2, 13)
+      g.fillStyle = '#f4efe4'
+      g.fillRect(x - Math.round(w / 2), y - 18, w, 11)
+      g.fillStyle = '#111d36'
+      g.fillText(words, x - Math.round(w / 2) + 3, y - 16)
     }
   }
 
@@ -2550,6 +2606,19 @@ export class Game {
    */
   private drawFarBridge(g: CanvasRenderingContext2D, x: number): void {
     const top = FAR_BRIDGE_Y, L = 110
+    // the lane up to it, leaving the road and narrowing across the fields to the deck's near end, so the bridge is
+    // plainly where the road goes rather than something in the field
+    const v = this.ride!.view
+    const foot = v.roadTop(x - 44)
+    for (let y = top + 5; y <= foot; y++) {
+      const t = (y - top - 5) / Math.max(1, foot - top - 5)
+      const l = Math.round(x - 2 - t * 60), w = Math.round(5 + t * 24)
+      g.fillStyle = '#b89a6a'
+      g.fillRect(l, y, w, 1)
+      g.fillStyle = '#9a7c50'
+      g.fillRect(l, y, 1, 1)
+      g.fillRect(l + w - 1, y, 1, 1)
+    }
     // the river, coming from behind the hills and on under the deck toward the road
     g.fillStyle = '#4a7a9a'
     g.fillRect(x + 10, top + 6, L - 20, 10)
@@ -2581,6 +2650,18 @@ export class Game {
     g.fillRect(x, y, w, h)
     g.fillStyle = '#7aa860'
     g.fillRect(x, y + 27, w, 18)
+    // the road behind him, going back to where the farm was: still there when the farm has gone, so the mirror is
+    // plainly the empty road and never an empty box
+    for (let i = 0; i < 18; i++) {
+      const half = Math.round(2 + i * 1.6)
+      g.fillStyle = '#5a5a62'
+      g.fillRect(Math.round(x + w / 2 - half), y + 27 + i, half * 2, 1)
+      if (i % 5 === 2) { g.fillStyle = '#e8d8a0'; g.fillRect(Math.round(x + w / 2), y + 27 + i, 1, 2) }
+    }
+    // the hedges either side, low and dark
+    g.fillStyle = '#4a7a30'
+    g.fillRect(x, y + 24, Math.round(w / 2) - 6, 3)
+    g.fillRect(Math.round(x + w / 2) + 6, y + 24, Math.round(w / 2) - 6, 3)
     const k = Math.max(0, 1 - minutes / 20)
     if (k > 0) {
       // the farmhouse: its roof and its wall, a door once it's near enough to have one
@@ -2600,7 +2681,7 @@ export class Game {
    * in it, and a grassy bank up at the near end (where Coyle stands on the road out). `x` is the deck's near end.
    */
   private drawBridge(g: CanvasRenderingContext2D, x: number, top: number): void {
-    const L = BRIDGE_LEN, near = top + ROAD_H, low = PICTURE_H, bankTop = top - BRIDGE_BANK_UP
+    const L = BRIDGE_LEN, near = top + ROAD_H, low = PICTURE_H
     // the river behind the road, narrowing as it goes off toward the hills
     for (let y = top - 13; y < top; y++) {
       const inset = Math.round(((top - y) / 13) * 22)
@@ -2618,40 +2699,21 @@ export class Game {
       g.fillStyle = '#a4a4ac'; g.fillRect(px, near, 3, low - near)
       g.fillStyle = '#6a6a72'; g.fillRect(px + pw - 2, near, 2, low - near)
     }
-    // the deck: planks across the road, and the beam along its near edge
+    // the deck: planks across the road, its surface the road's own line, and the beam along its near edge
     g.fillStyle = '#9a7048'
-    g.fillRect(x, top, L, near - top)
+    g.fillRect(x, top, L, ROAD_H)
     g.fillStyle = '#86603c'
-    for (let i = 3; i < L; i += 7) g.fillRect(x + i, top, 1, near - top)
+    for (let i = 3; i < L; i += 7) g.fillRect(x + i, top, 1, ROAD_H)
     g.fillStyle = '#b08458'
     g.fillRect(x, top, L, 1)
     g.fillStyle = '#5a3a20'
-    g.fillRect(x - 2, near, L + 4, 3)
-    // the far rail, behind the road: posts and two rails
+    g.fillRect(x - 2, near, L + 4, 2)
+    // the far rail, behind the road: low posts and two rails, starting at the deck's end, no higher than the rail
     g.fillStyle = '#5a3a20'
-    for (let i = 0; i <= L - 3; i += 14) g.fillRect(x + i, top - 15, 3, 15)
-    g.fillRect(x + L - 3, top - 15, 3, 15)
-    g.fillRect(x, top - 16, L, 3)
-    g.fillRect(x, top - 9, L, 2)
-    // the bank at the near end, up above the road behind the rail's end post
-    // (lighter than the hills behind, edged in the dark green, with tufts, so it reads as ground he stands on)
-    const bank = x - BRIDGE_BANK
-    for (let i = 0; i < BRIDGE_BANK + 4; i++) {
-      const t = i / (BRIDGE_BANK + 4)
-      const h = Math.round(Math.min(1, Math.sin(t * Math.PI) * 1.6) * (top - bankTop))
-      g.fillStyle = '#8cbc64'
-      g.fillRect(bank + i, top - h, 1, h)
-      g.fillStyle = '#a8d07a'
-      g.fillRect(bank + i, top - h + 1, 1, 1)
-      g.fillStyle = '#2e5a24'
-      g.fillRect(bank + i, top - h - 1, 1, 1)
-      if (i % 9 === 4 && h > 4) g.fillRect(bank + i, top - h - 3, 1, 2)
-    }
-    oval(g, bank + BRIDGE_BANK + BRIDGE_COYLE_DX, bankTop, 9, 2.4, 'rgba(10,20,10,.3)')
-    g.fillStyle = '#8a8a92'
-    g.fillRect(x - 5, top - 19, 7, 19)
-    g.fillStyle = '#a4a4ac'
-    g.fillRect(x - 5, top - 19, 2, 19)
+    for (let i = 0; i <= L - 3; i += 14) g.fillRect(x + i, top - 11, 2, 11)
+    g.fillRect(x + L - 2, top - 11, 2, 11)
+    g.fillRect(x, top - 12, L, 2)
+    g.fillRect(x, top - 6, L, 1)
   }
 
   /** An arm in Night outline from a shoulder to a hand laid flat (Tusker's on Loin's head at midsummer). */
@@ -2804,7 +2866,7 @@ export class Game {
     g.setTransform(1, 0, 0, 1, 0, 0)
     g.imageSmoothingEnabled = false
     // a ride: the Pixel Road's frame first, at its own scale, with pokeHog's riders over it
-    if (this.ride) this.ride.view.drawBackdrop(g, this.rideLight(), this.imperial)
+    if (this.ride) this.ride.view.drawBackdrop(g, this.rideLight())
     g.drawImage(worldCanvas, 0, 0, W * UI, H * UI)
     // from here on, everything is placed on the game's grid; words and portraits get the screen's own pixels
     g.setTransform(UI, 0, 0, UI, 0, 0)
@@ -2933,7 +2995,7 @@ export class Game {
     g.setTransform(1, 0, 0, 1, 0, 0)
     g.imageSmoothingEnabled = false
     // a ride: the Pixel Road's frame first, at its own scale, with pokeHog's riders over it
-    if (this.ride) this.ride.view.drawBackdrop(g, this.rideLight(), this.imperial)
+    if (this.ride) this.ride.view.drawBackdrop(g, this.rideLight())
     g.drawImage(worldCanvas, 0, 0, W * UI, H * UI)
     g.setTransform(UI, 0, 0, UI, 0, 0)
     g.textBaseline = 'top'
@@ -3188,13 +3250,16 @@ export class Game {
     chip(g, keys, 7, PICTURE_H - 15, { size: 5.5 })
     chip(g, this.rideWhere(ride), W - 7, PICTURE_H - 15, { right: true, size: 5.5 })
     // the cockpit
-    const now = this.shareNow(r)
+    // once the ride is over the bike stops, and so do the legs: no power to judge on the last frame
+    const ended = r.done >= total && !ride.open
+    const now = ended ? 0 : this.shareNow(r)
     const speedKmh = v.speedMps * 3.6
     const speed: Readout = { label: 'Speed', value: (imperial ? speedKmh / 1.609344 : speedKmh).toFixed(1), unit: imperial ? 'mph' : 'km/h', accent: tok('speed') }
     const dist: Readout = { label: 'Distance', value: (v.distM / (imperial ? 1609.344 : 1000)).toFixed(2), unit: imperial ? 'mi' : 'km', accent: tok('line') }
     const climbed: Readout = { label: 'Climbed', value: String(Math.round(imperial ? v.climbedM * 3.28084 : v.climbedM)), unit: imperial ? 'ft' : 'm', accent: tok('line') }
     const cadence: Readout = { label: 'Cadence', value: v.cadence ? String(v.cadence) : null, unit: 'rpm', accent: tok('cadence') }
-    const hr: Readout = { label: 'Heart rate', value: null, unit: 'bpm', accent: tok('hr') }
+    // the rider's own heart rate, where a strap is on (the app's devices chip shows the same); a dash otherwise
+    const hr: Readout = { label: 'Heart rate', value: this.heartRate !== null && this.heartRate > 0 ? String(Math.round(this.heartRate)) : null, unit: 'bpm', accent: tok('hr') }
     const gNow = v.gradeNow()
     const span = imperial ? 1609.344 : 1000
     const next = (elevationAt(ride.grade, v.distM + span) - elevationAt(ride.grade, v.distM)) / span * 100
@@ -3208,8 +3273,8 @@ export class Game {
       ? { value: String(Math.round(now * 100)), unit: '% FTP', words: 'Your pace', tone: tok('power') }
       : {
           value: String(Math.round(now * 100)), unit: '% FTP',
-          words: inBand ? 'In band' : now < ride.low ? 'Too easy' : 'Too hard',
-          tone: inBand ? tok('good') : tok('warn'),
+          words: ended ? 'Done' : inBand ? 'In band' : now < ride.low ? 'Too easy' : 'Too hard',
+          tone: ended ? tok('ink-faint') : inBand ? tok('good') : tok('warn'),
           band: `${Math.round(ride.low * 100)}\u2013${Math.round(ride.high * 100)} %`,
           meter: (() => {
             // the band's middle is the meter's, ±50 % of it at the ends

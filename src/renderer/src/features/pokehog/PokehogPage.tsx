@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { readSave, type Dir, type SaveGame } from '@core/campaign'
 import { profileKey } from '../../platform/web-profiles'
+import { liveStore } from '../../stores/live'
 import { useSettings } from '../../stores/settings'
 import { Button } from '../../ui/Button'
 import { Card } from '../../ui/Card'
@@ -8,6 +9,8 @@ import { PageHeader } from '../../ui/PageHeader'
 import { Game, H, UI, W, type Input } from './game'
 
 const SAVE_KEY = profileKey('pokehog.save')
+/** The app's top strip, where the piggy bank and the devices chip float over the page (AppShell's h-11), and a little room. */
+const CHIP_STRIP = 48
 
 const KEYS: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right' }
 const ACT = new Set(['KeyZ', 'Space', 'Enter'])
@@ -172,6 +175,7 @@ export function PokehogPage() {
       const input: Input = { dir: held.at(-1) ?? tapped, fresh, act, up, down, cancel }
       fresh = act = up = down = cancel = false
       tapped = null
+      gm.heartRate = liveStore.getState().hr
       gm.update(dt, input)
       if (gm.wantSave || (!gm.busy && (wasBusy || gm.map.id !== lastMap))) autosave()
       wasBusy = gm.busy
@@ -191,6 +195,20 @@ export function PokehogPage() {
       autosaveRef.current = null
     }
   }, [])
+
+  // a ride's cards sit in the picture's top corners, where the app's devices chip floats over the page: as a ride starts,
+  // the picture is brought down below the chip's strip (as the app's own ride screen keeps it clear), never under it
+  useEffect(() => {
+    if (!view.riding) return
+    const keep = () => {
+      const el = room.current
+      const scroller = el?.closest('.overflow-auto')
+      if (!el || !scroller) return
+      const top = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+      if (top < CHIP_STRIP) scroller.scrollBy({ top: top - CHIP_STRIP })
+    }
+    keep()
+  }, [view.riding])
 
   // the ride's numbers in the rider's own units
   const units = useSettings((s) => s.units)
@@ -220,7 +238,7 @@ export function PokehogPage() {
       <div className="flex flex-col gap-4">
         {/* the game's grid at two screen pixels a pixel where there's room, else one and a half or one, so every pixel
             stays the same size; the edge is a ring drawn outside the 960 x 540, so it never squeezes the picture */}
-        <div ref={room} className="w-full max-w-[960px]">
+        <div ref={room} className="w-full max-w-[960px] scroll-mt-12">
           <canvas
             ref={canvas}
             width={W * UI}
