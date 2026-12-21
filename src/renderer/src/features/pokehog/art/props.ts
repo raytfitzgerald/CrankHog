@@ -6,7 +6,7 @@
 import { bike, trike, withGrid, type SpriteDir } from './cast'
 import { S } from './grid'
 
-export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden', 'stall.shut', 'stall.sheeted', 'window.dark'])
+export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden', 'stall.shut', 'stall.sheeted', 'window.dark', 'hat.dropped'])
 
 const NIGHT = '#111d36'
 
@@ -263,6 +263,13 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       r(11, 17, 1, 7, '#6a4a2a')
       // the floury handprint, faint on the dark glass
       r(13, 20, 2, 2, '#5a5a62'); r(13, 19, 1, 1, '#5a5a62'); r(14.5, 19, 0.6, 1, '#5a5a62')
+      break
+    case 'hat.dropped':
+      // the door guard's hat (cast.js: a brim in near-black with a gold band), left tipped on the setts against the
+      // wall where he sat
+      o(12, 25, 6, 1.6, '#1a1a20', -0.12)
+      r(8, 20.5, 8, 4, '#1a1a20'); r(8.5, 20, 7, 1, '#26262e'); r(9, 20.5, 2, 3, '#2a2a34')
+      r(8, 23, 8, 1, '#d8b84a'); r(8, 23, 1.4, 1, '#f0d070')
       break
     case 'book':
       // Tusker's book, face down on the arm of his chair, keeping the page
