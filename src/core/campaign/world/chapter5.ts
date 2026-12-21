@@ -569,8 +569,8 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
     { set: 'gristle' },
     { narrate: 'Gristle walks with you now. Nobody told him to. Pip gets up on Loin’s shoulder, as far from him as she can get, and stays there.' },
   ],
-  // (talked to, he's let Loin come closer than he likes: he takes a length back as the line ends)
-  'c5.gristle.with': [{ say: 'gristle', text: '...', mood: 1 }, { narrate: 'Gristle has let Loin come closer than he likes. He keeps a length back wherever there’s room for one. When Loin stops, he stops. He hasn’t taken his eyes off the brand.' }, { set: 'c5.gristle.with.1' }],
+  // (talked to close, he takes a length back as the line ends; at his length, he stays where he is)
+  'c5.gristle.with': [{ say: 'gristle', text: '...', mood: 1 }, { narrate: 'Gristle keeps a length back from Loin wherever there’s room for one, and takes it back whenever Loin closes it. When Loin stops, he stops. He hasn’t taken his eyes off the brand.' }, { set: 'c5.gristle.with.1' }],
   'c5.gristle.with.again': [{ narrate: 'Gristle looks at the brand. Then at Loin. Then at the brand.' }],
   'c5.gristle.with.again.twice': [{ narrate: 'Gristle glances back the way they came, the way he used to watch the bridge for Brannock. Nobody back there is Brannock.' }],
   // (he followed Loin in and stood through the search: nothing about being away, nor a door he isn't at)
@@ -700,7 +700,7 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
   // the first time Loin comes back out after the hour: the step's empty
   'c5.doorguard.gone': [
     { set: 'c5.doorguard.gone' },
-    { narrate: 'The step is empty. Wherever the door guard went, he went slowly, one hand on the wall.' },
+    { narrate: 'The bit of wall where the door guard sat is empty. Wherever he went, he went slowly, one hand on the wall.' },
   ],
   'c5.doorguard.go.again': [
     { checkpoint: true },

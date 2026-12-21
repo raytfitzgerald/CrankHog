@@ -193,6 +193,8 @@ const WITH_STEP_OFF = 2
 const WITH_LOOK = 0.6
 /** The longest walk Gristle takes to a place clear of people when two steps won't reach one. */
 const SETTLE_FAR = 4
+/** Hemmed in with no clear place within SETTLE_FAR (Loin above Corin, Gristle by Hollis): the longest way round he takes. */
+const SETTLE_FURTHER = 8
 /** Seconds someone takes to come into sight mid-scene (out of a door), as long as leaving takes. */
 const APPEAR = 0.5
 /** Loin sat in the grass at Tusker's chair at midsummer: pixels over and down, and how much of his legs the grass hides. */
@@ -500,8 +502,10 @@ export class Game {
           const [hx, hy] = corner ?? [ax, ay]
           this.pal = { c, w: standing(hx, hy, this.player.dir) }; this.palHeld = true; return
         }
-        // (the tile between them his trail, as if Loin had just come that way)
-        if (free(ax, ay) && (free(bx, by) || (d === behind && doorway(bx, by)))) { this.pal = { c, w: standing(bx, by, this.player.dir) }; this.palTrail = [{ x: ax, y: ay }]; return }
+        // (the tile between them his trail, as if Loin had just come that way; out of a door in a wall, never on its
+        // step, parked in the doorway: a length off to Loin's side instead)
+        const onStep = d === behind && !this.map.indoors && this.map.warps.some((w) => !this.onEdge(w.x, w.y) && Math.abs(w.x - bx) + Math.abs(w.y - by) === 1)
+        if (!onStep && free(ax, ay) && (free(bx, by) || (d === behind && doorway(bx, by)))) { this.pal = { c, w: standing(bx, by, this.player.dir) }; this.palTrail = [{ x: ax, y: ay }]; return }
         if (d !== behind) continue
         // the door straight behind him: in its twin, or on the road beside it before the grass, a corner off him
         const art = tileAt(this.map, ax, ay)?.art
@@ -515,6 +519,11 @@ export class Game {
       if (free(bx, by)) { this.pal = { c, w: standing(bx, by, this.player.dir) }; return }
     }
     this.pal = { c, w: standing(this.player.x, this.player.y, this.player.dir) }
+  }
+
+  /** Whether x, y is on the map's edge (a way off it, not a door in a wall). */
+  private onEdge(x: number, y: number): boolean {
+    return x === 0 || y === 0 || x === this.map.rows[0]!.length - 1 || y === this.map.rows.length - 1
   }
 
   private showHint(): void {
@@ -1321,7 +1330,8 @@ export class Game {
       const [ax, ay] = ahead(me.x, me.y, me.dir)
       const path = { x: ax, y: ay }
       const way = (this.facesGristleAt(p.w.x, p.w.y) ? settleWay(p.w, me, pass, faced, Math.max(3, off), 2, 2, path) : null) ??
-        settleWay(p.w, me, pass, okTo, Math.max(3, off), 2, 2, path) ?? settleWay(p.w, me, pass, okTo, Math.max(3, off), SETTLE_FAR, 2, path)
+        settleWay(p.w, me, pass, okTo, Math.max(3, off), 2, 2, path) ?? settleWay(p.w, me, pass, okTo, Math.max(3, off), SETTLE_FAR, 2, path) ??
+        this.settleFurther(pass, okTo, Math.max(4, off), path)
       if (way) { goTo(way[0]!); this.palRoute = way.slice(1); return }
     }
     if (talking) return
@@ -1361,7 +1371,8 @@ export class Game {
       const to = tries.find(([x, y]) => ok(x, y) && !near(x, y))
       if (!to) {
         const [ax, ay] = ahead(me.x, me.y, me.dir)
-        const way = settleWay(p.w, me, (x, y) => this.passable(x, y), okTo, 3, SETTLE_FAR, 2, { x: ax, y: ay })
+        const pass = (x: number, y: number) => this.passable(x, y)
+        const way = settleWay(p.w, me, pass, okTo, 3, SETTLE_FAR, 2, { x: ax, y: ay }) ?? this.settleFurther(pass, okTo, 4, { x: ax, y: ay })
         if (way) { goTo(way[0]!); this.palRoute = way.slice(1); return }
       }
       if (to) {
@@ -1378,6 +1389,20 @@ export class Game {
     // once, not after the usual moment
     const noRoom = Math.abs(dx) === 1 && dy === -1 && !this.walkable(p.w.x + dx, p.w.y)
     if ((noRoom || this.stillFor >= WITH_LOOK) && p.w.dir !== look) p.w = { ...p.w, dir: look }
+  }
+
+  /**
+   * No clear place within SETTLE_FAR: the shortest way round to one further on, up to SETTLE_FURTHER steps, so he never
+   * stays pressed against someone (a step at a time, so of two ways the shorter wins over the one nearer Loin).
+   */
+  private settleFurther(pass: (x: number, y: number) => boolean, rest: (x: number, y: number) => boolean, maxGap: number, avoid: { x: number; y: number }): (readonly [number, number])[] | null {
+    const p = this.pal
+    if (!p) return null
+    for (let n = SETTLE_FAR + 1; n <= SETTLE_FURTHER; n++) {
+      const way = settleWay(p.w, this.player, pass, rest, maxGap, n, 2, avoid)
+      if (way) return way
+    }
+    return null
   }
 
   /**
@@ -1513,6 +1538,10 @@ export class Game {
       const far = Math.abs(p.w.x - me.x) + Math.abs(p.w.y - me.y) > 2
       const to = onMe ? { x, y } : prev && off(prev) > 1 && off({ x, y }) === 1 ? { x, y } : prev ?? (far ? { x, y } : undefined)
       if (!to || (to.x === p.w.x && to.y === p.w.y) || (to.x === me.x && to.y === me.y)) return
+      // (Loin turned back past him: at his length or closer, a trail tile no nearer Loin is the way Loin came round a
+      // corner, never his way now; he waits where he is and drops in behind on the straight way as Loin goes on)
+      const gapTo = (t: { x: number; y: number }) => Math.abs(t.x - me.x) + Math.abs(t.y - me.y)
+      if (!onMe && to === prev && gapTo(p.w) <= 2 && gapTo(prev) >= gapTo(p.w)) return
       let step = to
       // further off than a step (he stepped off Loin a moment ago): a step toward it, never a jump
       if (Math.abs(p.w.x - to.x) + Math.abs(p.w.y - to.y) > 1) {
