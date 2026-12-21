@@ -20,6 +20,17 @@ export function crowds(who: At, x: number, y: number): boolean {
 }
 const ROUND: readonly Dir[] = ['up', 'down', 'left', 'right']
 
+/** Things left lying that Gristle never stops on or just under (his head reaches the tile above): the door guard's hat. */
+export const NOT_UNDER: ReadonlySet<string> = new Set(['hat.dropped'])
+
+/**
+ * Whether x, y is a tile Gristle never settles, rests or is put down on among the decor shown: on a dropped hat, or
+ * straight under it, where he'd look to be wearing it. He may still walk across.
+ */
+export function underHat(decor: readonly { readonly who: string; readonly x: number; readonly y: number }[], x: number, y: number): boolean {
+  return decor.some((d) => NOT_UNDER.has(d.who) && d.x === x && (d.y === y || d.y + 1 === y))
+}
+
 /**
  * Whether Loin at `me`, facing `dir`, is facing Gristle at `g`, so a Z is for him: straight ahead a tile or two (he
  * walks a length off, so two is "next to" him; the tile between must be clear, which the caller checks), right beside

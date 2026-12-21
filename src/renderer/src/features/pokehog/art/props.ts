@@ -267,8 +267,8 @@ function dressing(id: string, u: number): HTMLCanvasElement {
     case 'hat.dropped':
       // the door guard's hat as he wore it (cast.js 'brim': a wide flat brim, a low crown, the gold band round it),
       // left on the setts against the wall where he sat, a little worn: the crown pushed in on one side
-      o(12, 25, 9.5, 2.1, '#1a1a20')
-      r(4, 24.4, 16, 0.6, '#262834')
+      o(12, 25, 8.5, 2.1, '#1a1a20')
+      r(5, 24.4, 14, 0.6, '#262834')
       o(12, 23, 5, 2.6, '#1a1a20')
       r(9, 20.8, 4, 1, '#262834'); r(13.5, 21.4, 2, 1, '#121218')
       r(7, 23.6, 10, 1, '#d8b84a'); r(7, 23.6, 1.4, 1, '#f0d070'); r(14, 23.6, 2, 1, '#a88a3a')
