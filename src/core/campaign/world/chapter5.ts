@@ -90,6 +90,8 @@ export const TOWN: GameMap = {
     ...[4, 5].map((x) => ({ who: 'stall.sheeted', x, y: 13, when: NIGHT_IN_TOWN })),
     ...[8, 9, 12, 13].map((x) => ({ who: 'stall.shut', x, y: 13, when: NIGHT_IN_TOWN })),
     { who: 'window.dark', x: 21, y: 5, when: NIGHT_IN_TOWN },
+    // the door guard's hat, left on the bit of wall where he sat once he's gone (c5.doorguard.left), until the morning
+    { who: 'hat.dropped', x: 11, y: 6, when: ['c5.doorguard.left', '!c5.done'] },
   ],
   triggers: [
     // the road on east goes up the Sawtooth: Chapter 6
@@ -136,8 +138,9 @@ export const COUNTING: GameMap = {
   },
   warps: [
     // two steps out from the door, so Gristle comes out behind him and stands on the step, a length off, clear of the door
-    // (the first time out after the door guard's beaten, a line closing his thread: he's gone from the step)
-    ...[7, 8].map((x) => ({ x, y: 9, to: { map: 'bramblecross.town', x: 13, y: 8, dir: 'down' as const }, arrive: { script: 'c5.doorguard.gone', when: ['c5-counting-house.won', '!c5.doorguard.gone'] } })),
+    // (the first time out after the door guard's beaten, a line closing his thread: he's gone from the step; never
+    // the morning after, which a save from before the line came in could otherwise reach first)
+    ...[7, 8].map((x) => ({ x, y: 9, to: { map: 'bramblecross.town', x: 13, y: 8, dir: 'down' as const }, arrive: { script: 'c5.doorguard.gone', when: ['c5-counting-house.won', '!c5.doorguard.gone', '!c5.done'] } })),
   ],
   npcs: [
     // sat at his desk on his stool, the pen still in his hand, finishing his line: talked to across the desk
@@ -700,6 +703,8 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
   // the first time Loin comes back out after the hour: the step's empty
   'c5.doorguard.gone': [
     { set: 'c5.doorguard.gone' },
+    // (a save from before the hat was left: it's there by the time the line points at the wall)
+    { set: 'c5.doorguard.left' },
     { narrate: 'The bit of wall where the door guard sat is empty. Wherever he went, he went slowly, one hand on the wall.' },
   ],
   'c5.doorguard.go.again': [
@@ -723,6 +728,7 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
       { narrate: 'The door guard sits down against the wall, holding his ribs, and decides the books can look after themselves.' },
       { fade: 'out' },
       { leave: 'doorguard' },
+      { set: 'c5.doorguard.left' },
       { warp: { map: 'bramblecross.counting', x: 7, y: 6, dir: 'up' } },
       { fade: 'in' },
       { run: 'c5.fell' },

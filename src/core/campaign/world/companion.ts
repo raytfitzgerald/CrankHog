@@ -116,3 +116,30 @@ export function pickSeat(seats: readonly Seat[], hits: (s: Seat) => number): Sea
   }
   return best
 }
+
+/**
+ * A settle of this many steps or fewer backs off with Gristle's eyes on Loin (watching his master); a longer way round
+ * he walks as anyone would, facing the way he goes, and turns to Loin once he's there.
+ */
+export const SETTLE_BACKS = 2
+/** Pressed against someone with only a long way off them (none within the usual reach): he sets off after this long. */
+export const SETTLE_LONG_WAIT = 1
+
+/** The way someone at `from` faces taking a step to the tile next to it, `to`. */
+export function stepDir(from: At, to: At): Dir {
+  return to.x > from.x ? 'right' : to.x < from.x ? 'left' : to.y > from.y ? 'down' : 'up'
+}
+
+/** Gristle at `g` looking at Loin at `me`: along the longer way to him (across, on a tie). */
+export function eyesOn(g: At, me: At): Dir {
+  const ex = me.x - g.x, ey = me.y - g.y
+  return Math.abs(ex) >= Math.abs(ey) ? (ex > 0 ? 'right' : 'left') : ey > 0 ? 'down' : 'up'
+}
+
+/**
+ * Which way Gristle faces on a step of a settle `steps` long, from `from` to `to`, with Loin at `me`: on a short one
+ * (SETTLE_BACKS or fewer) his eyes stay on Loin as he backs off; on a longer one he faces the way he walks.
+ */
+export function settleFacing(steps: number, from: At, to: At, me: At): Dir {
+  return steps > SETTLE_BACKS ? stepDir(from, to) : eyesOn(to, me)
+}

@@ -4,7 +4,7 @@
 // this owns everything that happens in the world.
 
 import {
-  actOneSummary, advance, apart, clearOf, crowds, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick,
+  actOneSummary, advance, apart, clearOf, crowds, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick,
   position, RIDES, riddenSeconds, rideShare, routeTo, sitRoute, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
@@ -120,7 +120,7 @@ const BRIDGE_AT = 144
 /** Low enough that nobody steps aside for them: graves, and anyone lying down. */
 const isLow = (who: string): boolean => who.startsWith('grave') || who.endsWith('.asleep') || who.endsWith('.sat') || who === 'bracken.lying'
 /** Dressing that lies flat on the ground (the chalked start line): drawn under everyone, whatever row it's on. */
-const FLAT = new Set(['startline', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'pears.gutter', 'cloth.trodden'])
+const FLAT = new Set(['startline', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'pears.gutter', 'cloth.trodden', 'hat.dropped'])
 /** How fast someone walks in a scene, in tiles a second. */
 const SCENE_WALK = 3.5
 /**
@@ -468,7 +468,7 @@ export class Game {
   private placePal(): void {
     const c = companionNow(this.flags)
     this.palTrail = []
-    this.palRoute = []
+    this.palRoute = []; this.palRouteLong = false
     this.palHeld = false
     this.palAside = false
     if (!c) { this.pal = null; return }
@@ -730,7 +730,7 @@ export class Game {
         !(pal.w.fromX === p.x && pal.w.fromY === p.y) ? [pal.w.fromX, pal.w.fromY] as const : null
       if (back) {
         pal.w = { x: back[0], y: back[1], fromX: pal.w.x, fromY: pal.w.y, t: 1 - pal.w.t, dir: pal.w.dir, steps: pal.w.steps + 1 }
-        this.palTrail = []; this.palRoute = []
+        this.palTrail = []; this.palRoute = []; this.palRouteLong = false
       } else {
         const way = isWalking(pal.w) ? null : this.gristleWay(dir)
         if (!way) { this.player = { ...standing(p.x, p.y, p.dir), steps: p.steps }; return }
@@ -1302,11 +1302,11 @@ export class Game {
     const okTo = (x: number, y: number) => !!tileAt(this.map, x, y)?.walk && !this.taken(x, y) && !near(x, y) &&
       ![...this.map.warps, ...(this.map.triggers ?? [])].some((t) => t.x === x && t.y === y)
     const gap = (x: number, y: number) => Math.abs(x - me.x) + Math.abs(y - me.y)
-    // (eyes on Loin as he goes, as when he backs off)
+    // (eyes on Loin as he goes, as when he backs off; on a longer way round, the way he walks: settleFacing)
     const goTo = (to: readonly [number, number]) => {
-      const ex = me.x - to[0], ey = me.y - to[1]
-      const eyes: Dir = Math.abs(ex) >= Math.abs(ey) ? (ex > 0 ? 'right' : 'left') : ey > 0 ? 'down' : 'up'
-      p.w = { x: to[0], y: to[1], fromX: p.w.x, fromY: p.w.y, t: 0, dir: eyes, steps: p.w.steps + 1 }
+      const to1 = { x: to[0], y: to[1] }
+      const dir = settleFacing(this.palRouteLong ? SETTLE_BACKS + 1 : 1, p.w, to1, me)
+      p.w = { x: to[0], y: to[1], fromX: p.w.x, fromY: p.w.y, t: 0, dir, steps: p.w.steps + 1 }
       this.palTrail = []
       this.stillFor = 0
     }
@@ -1317,11 +1317,19 @@ export class Game {
       if (okTo(onWay[0], onWay[1]) || (this.palRoute.length && this.passable(onWay[0], onWay[1]))) { goTo(onWay); return }
       this.palRoute = []
     }
+    // (there at the end of a longer way round: he turns to Loin, at once where he's a length off or nearer, as he'd
+    // look at him anyway; further off, straight at him)
+    if (this.palRouteLong) {
+      this.palRouteLong = false
+      if (off > 2) p.w = { ...p.w, dir: eyesOn(p.w, me) }
+      else this.stillFor = Math.max(this.stillFor, WITH_LOOK)
+    }
     // (he goes straight to a place a length off Loin and clear of everyone, two steps in one go where that's what it
     // takes, never out a tile and then back in; in a talk Loin started, at once, so he's never stood in someone through it)
     // (a tile off Loin as well: pressed against someone always wins over being faced, so he never stands in Corin's
     // arm for as long as Loin faces him; not in a talk, though, where he keeps his place by Loin until it's over)
-    if ((off >= 2 || !talking) && (talking || this.stillFor >= WITH_STEP_OFF) && near(p.w.x, p.w.y)) {
+    // (with only a long way off them, beyond SETTLE_FAR, he sets off sooner: SETTLE_LONG_WAIT, not WITH_STEP_OFF)
+    if ((off >= 2 || !talking) && (talking || this.stillFor >= SETTLE_LONG_WAIT) && near(p.w.x, p.w.y)) {
       // (two steps where that's enough; hemmed in, as by Corin under the Wardens' wall, a longer way round)
       const pass = (x: number, y: number) => this.passable(x, y)
       // (Loin facing him, about to talk to him, likely: somewhere he still faces him first, so a Z still reaches him)
@@ -1329,10 +1337,10 @@ export class Game {
       // (never by the tile in front of Loin where a way as short goes round it: that's where Loin walks next)
       const [ax, ay] = ahead(me.x, me.y, me.dir)
       const path = { x: ax, y: ay }
-      const way = (this.facesGristleAt(p.w.x, p.w.y) ? settleWay(p.w, me, pass, faced, Math.max(3, off), 2, 2, path) : null) ??
-        settleWay(p.w, me, pass, okTo, Math.max(3, off), 2, 2, path) ?? settleWay(p.w, me, pass, okTo, Math.max(3, off), SETTLE_FAR, 2, path) ??
-        this.settleFurther(pass, okTo, Math.max(4, off), path)
-      if (way) { goTo(way[0]!); this.palRoute = way.slice(1); return }
+      const short = (this.facesGristleAt(p.w.x, p.w.y) ? settleWay(p.w, me, pass, faced, Math.max(3, off), 2, 2, path) : null) ??
+        settleWay(p.w, me, pass, okTo, Math.max(3, off), 2, 2, path) ?? settleWay(p.w, me, pass, okTo, Math.max(3, off), SETTLE_FAR, 2, path)
+      const way = short ? (talking || this.stillFor >= WITH_STEP_OFF ? short : null) : this.settleFurther(pass, okTo, Math.max(4, off), path)
+      if (way) { this.palRouteLong = way.length > SETTLE_BACKS; goTo(way[0]!); this.palRoute = way.slice(1); return }
     }
     if (talking) return
     // further off than his length (left behind by a step-off, or stopped short of someone): Loin stopped, he closes up a
@@ -1373,7 +1381,7 @@ export class Game {
         const [ax, ay] = ahead(me.x, me.y, me.dir)
         const pass = (x: number, y: number) => this.passable(x, y)
         const way = settleWay(p.w, me, pass, okTo, 3, SETTLE_FAR, 2, { x: ax, y: ay }) ?? this.settleFurther(pass, okTo, 4, { x: ax, y: ay })
-        if (way) { goTo(way[0]!); this.palRoute = way.slice(1); return }
+        if (way) { this.palRouteLong = way.length > SETTLE_BACKS; goTo(way[0]!); this.palRoute = way.slice(1); return }
       }
       if (to) {
         // (backing off, he keeps his eyes on Loin: no turn away and back; backing onto a corner above him, he comes
@@ -1436,7 +1444,7 @@ export class Game {
     const d: Dir = to[0] > p.w.x ? 'right' : to[0] < p.w.x ? 'left' : to[1] > p.w.y ? 'down' : 'up'
     p.w = { x: to[0], y: to[1], fromX: p.w.x, fromY: p.w.y, t: 0, dir: d, steps: p.w.steps + 1 }
     this.palTrail = []
-    this.palRoute = way!.slice(1)
+    this.palRoute = way!.slice(1); this.palRouteLong = false
     this.palAside = false
     this.stillFor = 0
     return true
@@ -1472,7 +1480,7 @@ export class Game {
     const d: Dir = to[0] > p.w.x ? 'right' : to[0] < p.w.x ? 'left' : to[1] > p.w.y ? 'down' : to[1] < p.w.y ? 'up' : dir
     p.w = { x: to[0], y: to[1], fromX: p.w.x, fromY: p.w.y, t: 0, dir: d, steps: p.w.steps + 1 }
     this.palTrail = []
-    this.palRoute = []
+    this.palRoute = []; this.palRouteLong = false
     // (a step aside, across Loin's way: he waits there until Loin is past, see palFollow)
     this.palAside = (d === 'up' || d === 'down') !== (dir === 'up' || dir === 'down')
   }
@@ -1491,6 +1499,8 @@ export class Game {
   private talkRun = false
   /** The rest of Gristle's way to a place clear of people, walked in one go (settleWay). */
   private palRoute: (readonly [number, number])[] = []
+  /** Gristle's way to a clear place is a long one (more than SETTLE_BACKS steps): he faces the way he walks, then turns to Loin. */
+  private palRouteLong = false
   /** How long Loin and Gristle have stood a tile apart (Loin came back up to him): he steps off after a moment. */
   private closeFor = 0
   /** How long Gristle has stood still near Loin: he turns to look at him only after a moment. */
@@ -1511,7 +1521,7 @@ export class Game {
     if (!p) return
     this.palHeld = false
     if (p.c.who === 'gristle') {
-      this.palRoute = []
+      this.palRoute = []; this.palRouteLong = false
       this.palTrail.push({ x, y })
       if (this.palTrail.length > 4) this.palTrail.shift()
       const me = this.player
