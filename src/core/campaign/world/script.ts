@@ -27,6 +27,7 @@ export type Beat =
   | { readonly kind: 'run'; readonly script: string }
   | { readonly kind: 'fight'; readonly fight: string; readonly phase: 1 | 2 }
   | { readonly kind: 'closeup'; readonly who: string | null; readonly mood: number }
+  | { readonly kind: 'still'; readonly id: string | null }
   | { readonly kind: 'end'; readonly act: number }
   | { readonly kind: 'leave'; readonly who: string }
   | { readonly kind: 'camera'; readonly who: string | null }
@@ -60,11 +61,11 @@ export function fadedAfter(beat: Beat, faded: boolean): boolean {
 }
 
 /**
- * Whether a script opens a chapter or holds a closeup (a new chapter's opening, the night): run from a talk, it's a
+ * Whether a script opens a chapter or holds a closeup or a still (a new chapter's opening, the night): run from a talk, it's a
  * scene of its own, saved as it starts, so closing the page brings it back from its first line.
  */
 export function opensScene(script: Script): boolean {
-  return script.some((s) => 'chapter' in s || 'closeup' in s || 'checkpoint' in s || ('if' in s && (opensScene(s.then) || opensScene(s.else ?? []))))
+  return script.some((s) => 'chapter' in s || 'closeup' in s || 'still' in s || 'checkpoint' in s || ('if' in s && (opensScene(s.then) || opensScene(s.else ?? []))))
 }
 
 /**
@@ -148,6 +149,7 @@ function beatOf(step: Step): Beat {
   if ('run' in step) return { kind: 'run', script: step.run }
   if ('fight' in step) return { kind: 'fight', fight: step.fight, phase: step.phase ?? 2 }
   if ('closeup' in step) return { kind: 'closeup', who: step.closeup, mood: step.mood ?? 0 }
+  if ('still' in step) return { kind: 'still', id: step.still }
   if ('end' in step) return { kind: 'end', act: step.end }
   if ('leave' in step) return { kind: 'leave', who: step.leave }
   if ('camera' in step) return { kind: 'camera', who: step.camera }
@@ -173,7 +175,7 @@ export function lineAhead(run: Run, scripts: Readonly<Record<string, Script>>): 
     r = on
     if (beat.kind === 'say' || beat.kind === 'narrate' || beat.kind === 'choice') return true
     if (beat.kind === 'run') { const sc = scripts[beat.script]; if (!sc) return false; r = call(r, sc); continue }
-    if (['fade', 'warp', 'face', 'shake', 'leave', 'camera', 'look', 'come', 'back', 'closeup'].includes(beat.kind)) continue
+    if (['fade', 'warp', 'face', 'shake', 'leave', 'camera', 'look', 'come', 'back', 'closeup', 'still'].includes(beat.kind)) continue
     return false
   }
   return false

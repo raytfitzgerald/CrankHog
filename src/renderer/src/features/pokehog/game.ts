@@ -13,6 +13,7 @@ import { animal, animalPortrait, ANIMALS, bike as drawBike, C, portrait, sprite,
 import { grid, H, S, UI, W } from './art/grid'
 import { hills, oval, sky, tri } from './art/paint'
 import { prop, PROPS } from './art/props'
+import { drawStill } from './art/stills'
 import { drawMap } from './art/tiles'
 import { FightScreen } from './fight'
 
@@ -255,6 +256,9 @@ export class Game {
   private fitMap = ''
   /** The face the camera is held on, through the night in Chapter 4. */
   closeup: { who: string; mood: number } | null = null
+  /** A picture over the whole screen (the night's, in the full version), by its id in art/stills.ts. */
+  still: string | null = null
+  private stillAt = 0
   /** The end of the act: its card stays up until Z goes back to the title. */
   ended: { act: number; minutes: number; lines: string[]; fury: number } | null = null
   /**
@@ -333,6 +337,7 @@ export class Game {
     this.ride = null
     this.fight = null
     this.closeup = null
+    this.still = null
     this.resume = []
     this.card = null
     this.shakeFor = 0
@@ -600,7 +605,9 @@ export class Game {
         if (a) this.leaveNow(a)
         continue
       }
-      if (b.kind === 'closeup') { this.closeup = b.who ? { who: b.who, mood: b.mood } : null; continue }
+      // a closeup puts the face back over any picture; a picture goes over the face, which stays held under it
+      if (b.kind === 'closeup') { this.closeup = b.who ? { who: b.who, mood: b.mood } : null; this.still = null; continue }
+      if (b.kind === 'still') { if (b.id !== this.still) this.stillAt = this.time; this.still = b.id; continue }
       if (b.kind === 'camera') { this.camOn = b.who; continue }
       if (b.kind === 'look') { const a = this.actors.find((x) => x.npc.id === b.who); if (a) a.as = b.as; continue }
       if (b.kind === 'come') {
@@ -1041,7 +1048,7 @@ export class Game {
         this.shown += dt * 45
         if (this.shown >= b.text.length && this.typedAt < 0) this.typedAt = this.time
         // the night is held: every line types out and stays a moment before it can be passed
-        if (this.closeup) { if (input.act && this.typedAt >= 0 && this.time - this.typedAt >= 0.4) this.nextLine(); return }
+        if (this.closeup || this.still) { if (input.act && this.typedAt >= 0 && this.time - this.typedAt >= 0.4) this.nextLine(); return }
         if (input.act) { if (this.shown < b.text.length) this.shown = b.text.length; else this.nextLine() }
         return
       }
@@ -2735,7 +2742,8 @@ export class Game {
     // from here on, everything is placed on the game's grid; words and portraits get the screen's own pixels
     g.setTransform(UI, 0, 0, UI, 0, 0)
     // the closeup goes under the fade, so the night's last face fades out with it
-    if (this.closeup && !this.ride && !this.fight) this.drawCloseup(g)
+    if (this.still && !this.ride && !this.fight) drawStill(g, this.still, this.time - this.stillAt, (who) => this.lookOf(who))
+    else if (this.closeup && !this.ride && !this.fight) this.drawCloseup(g)
     if (this.fade < 1) { g.fillStyle = `rgba(5,7,12,${1 - this.fade})`; g.fillRect(0, 0, W, H) }
     if (this.ride) this.drawRideUi(g)
     else if (this.fight) this.fight.drawUi(g)
@@ -2744,7 +2752,7 @@ export class Game {
     if (this.card) this.drawCard(g)
     if (this.ended) this.drawEnd(g)
     // the Saved chip keeps off the cards, which fill the screen
-    if (this.savedFor > 0 && !this.card && !this.ended && !this.closeup) {
+    if (this.savedFor > 0 && !this.card && !this.ended && !this.closeup && !this.still) {
       g.globalAlpha = Math.min(1, this.savedFor * 2)
       g.font = font(10.5, 600, true)
       g.textBaseline = 'top'

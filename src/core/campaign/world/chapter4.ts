@@ -1,15 +1,24 @@
 // Act I, Chapter 4: Midsummer. The family in the yard on the shortest night, the lights up the lane, the night in the
-// barn, the morning after, and the road out. Ray's story, r02.md. The night is not playable. This is the story's
-// shorter version, which keeps every death and every line and holds the camera on Loin's face throughout; the
-// full version's stills come once Ray has okayed the art. A warning comes first, and there's no skip.
-// Flag names and map ids are save keys: never rename one.
+// barn, the morning after, and the road out. Ray's story, r02.md. The night is not playable. It plays in the story's
+// full version (December 2026, Ray: "why is the family butchering scene only on sir loins face"): pictures of the barn
+// and the night (the renderer's stills, art/stills.ts) between Loin's close-ups, every death and every line as in the
+// shorter version, the worst of it kept to shadow, silhouette, cut-away and aftermath. A game started before keeps the
+// shorter one it was warned of (`c4.short`, no pictures: only `c4.full` shows them), so a save mid-night plays on as
+// it began. A warning comes first, and there's no skip. Flag names and map ids are save keys: never rename one.
 
 import { type MapAdds } from './extend'
-import { type Dir, type Script } from './types'
+import { type Dir, type Script, type Step } from './types'
 
 const ALIVE = ['c4', '!c4.dawn']
 const NIGHT_RIDERS = ['c4.lights', '!c4.dawn']
 const AFTER = ['c4.dawn', '!c4.road']
+
+/**
+ * A picture of the night (the full version's), held for a moment with no box up so it can be seen whole, then under
+ * the lines that follow until the next picture or close-up. Only in the full version: a night begun in the shorter
+ * one (a save from before) stays on Loin's face.
+ */
+const still = (id: string, hold = 1.2): Step => ({ if: ['c4.full'], then: [{ still: id }, ...(hold ? [{ wait: hold }] : [])] })
 
 /**
  * The eleven riders behind their leader, each astride his own bike: either side of the yard level with the leader, and
@@ -23,61 +32,93 @@ const RIDERS: readonly (readonly [number, number, Dir])[] = [
 /** Where the leader comes into the yard, astride his bike, before he gets off it (to the tile on its left). */
 const LEADER_BIKE = [12, 11] as const
 
-/** The whole night, held on Loin's face (the shorter version). */
+/**
+ * The whole night, on Loin's face, with the full version's pictures between: the barn, the leader on his stool,
+ * Tusker at the block, the first hook (against the lantern).
+ */
 const NIGHT: Script = [
     { closeup: 'loin', mood: 2 },
+    still('c4.barn', 1.5),
     { narrate: 'Everyone in Lowfield knows what the tub is for. And the hooks in the barn roof, and the block, and the long knives on the rack by the door that come down once a year in autumn.' },
+    { closeup: 'loin', mood: 2 },
     { narrate: 'He starts screaming before anyone has touched him. A rider hits him in the mouth with a glove full of something hard, and he stops.' },
     { closeup: 'loin.hurt', mood: 2 },
     { narrate: 'They tie him to the post in the middle of the barn, under the hooks, facing the door. They break two of his ribs so he won\u2019t pull at the rope.' },
     { narrate: 'A rider stands behind him with a fist in the bristles at the back of his neck, holding his head up. They tell him he\u2019s going to watch.' },
+    still('c4.stool'),
     { narrate: 'The leader pulls up a stool, sits down in front of him, and asks him where his mother keeps her papers.' },
+    { closeup: 'loin.hurt', mood: 2 },
     { say: 'loin', text: 'I don\u2019t know. I don\u2019t know. I don\u2019t know what you mean.', mood: 2 },
     { say: 'leader', text: 'That\u2019s a shame.', mood: 2 },
     { narrate: 'He nods to someone behind him.' },
+    still('c4.tusker'),
     { narrate: 'Tusker. They take him first because he fights. Four of them drag him in, and he breaks one rider\u2019s arm on the way to the block, and laughs about it, bleeding.' },
     { say: 'tusker', text: 'Look at me, son. Not at them. Look at me.', mood: 2 },
+    { closeup: 'loin.hurt', mood: 2 },
     { narrate: 'Loin does.' },
     { say: 'tusker', text: 'That bend at the bottom of the lane. You\u2019re the best of the three of them down it, did you know that? I never said. You\u2019re the best\u2026', mood: 0 },
     { narrate: 'He means to finish the sentence. He doesn\u2019t.' },
+    still('c4.hook', 1.5),
     { narrate: 'They hang him from the first hook. The sound the knife makes is a sound Loin has heard every autumn of his life, from the other side of the barn wall. He will never stop hearing it.' },
     // the hours after are a scene of their own, and so is Barnaby at the end: a reload late in the night comes back to
     // the nearest, not to the riders' arrival
     { run: 'c4.night.hours' },
   ]
 
-/** The hours after Tusker, held on his hurt face: a checkpoint. */
+/**
+ * The hours after Tusker, on his hurt face, and in the full version the leader's gloves, Marjoram walking in, the
+ * tub (the riders' backs and the steam), Hester at the scullery window and the lamp coming back up the lane: a
+ * checkpoint.
+ */
 const NIGHT_HOURS: Script = [
     { checkpoint: true },
     { closeup: 'loin.hurt', mood: 2 },
+    still('c4.gloves'),
     { narrate: 'Every hour after that the leader comes back to the stool and takes his gloves off, one finger at a time.' },
     { say: 'leader', text: 'Where is the receipt?', mood: 0 },
+    { closeup: 'loin.hurt', mood: 2 },
     { say: 'loin', text: 'I\u2019ll find it. I\u2019ll get it. Please. Fucking please. I don\u2019t know what it is. I swear on my dad. I swear on him.', mood: 2 },
+    still('c4.gloves', 0),
     { narrate: 'His father is hanging behind the leader\u2019s head. The leader listens to all of it, as if it\u2019s interesting, and nods. They bring someone else in.' },
+    still('c4.marjoram'),
     { narrate: 'Marjoram. She walks in. She won\u2019t be dragged. She doesn\u2019t beg and she doesn\u2019t cry and she doesn\u2019t say a word to them.' },
     { narrate: 'She looks at Loin the whole time, steady, the way she looked at him when he was small and had fallen off the bike and was deciding whether to cry.' },
     { narrate: 'She never once looks at the crate on the back of the bike against the barn.' },
     { say: 'leader', text: 'Where is the receipt, Mrs Lowfield?', mood: 0 },
     { narrate: 'She spits in the eye-slit of his mask. They put her in the tub.' },
+    // held a while with no words: the riders' backs and the steam, never her
+    still('c4.tub', 2.5),
+    still('c4.hester'),
     { narrate: 'Hester gets out of the house through the scullery window and runs for the bridge, for Old Coyle, in her nightdress, barefoot, the way she ran in every race she ever lost.' },
+    { closeup: 'loin.hurt', mood: 2 },
     { narrate: 'A rider goes out of the yard after her on his bike. Loin hears it go down the lane, and the bend at the bottom, and a short sound he will spend the rest of his life telling himself was the bike going into the hedge.' },
+    still('c4.lamp', 2),
     { narrate: 'Later he hears it come back up the lane, slowly, alone. The rider hangs something small on the last hook without a word.' },
+    { closeup: 'loin.hurt', mood: 2 },
     { say: 'leader', text: 'That was untidy.', mood: 0 },
     { run: 'c4.night.barnaby' },
   ]
 
-/** Barnaby, near dawn, and the brand: a checkpoint. */
+/**
+ * Barnaby, near dawn, and the brand, with the full version's plough at dawn, the river bend, the iron and the
+ * handkerchief: a checkpoint.
+ */
 const NIGHT_BARNABY: Script = [
     { checkpoint: true },
     { closeup: 'loin.hurt', mood: 2 },
     { narrate: 'Barnaby. They save him for the end because he\u2019s the strongest. They\u2019ve had him tied in the yard all night, listening.' },
+    still('c4.plough'),
     { narrate: 'Near dawn he gets his hands free on the edge of the plough, and kills one of them with it, a rider who never gets up again. Then he fights the rest of them all the way down the yard and across the field to the river, roaring Loin\u2019s name.' },
+    still('c4.river'),
     { narrate: 'Four of them hold him under at the bend. It takes a long time. Loin can see it through the barn door, past his father, and the rider holding his head makes sure he does.' },
+    still('c4.river.after', 0),
     { narrate: 'The current takes Barnaby round the bend.' },
     { say: 'leader', text: 'The river can have what\u2019s left.', mood: 0 },
+    still('c4.iron'),
     { narrate: 'In the grey light the leader comes back into the barn one last time. He takes an iron from the forge, white at the tip, and presses it into Loin\u2019s shoulder, and holds it there while Loin screams himself hoarse.' },
     { closeup: 'loin.branded', mood: 2 },
     { narrate: 'The Hogfather\u2019s mark. So that everyone who ever sees it will know who did this.' },
+    still('c4.handkerchief'),
     { narrate: 'Then he crouches in front of the post, and wipes Loin\u2019s face with his own handkerchief, and tells him he\u2019s going to live, because someone has to tell the valley what the Family does.' },
     { say: 'leader', text: 'Tell them everything. Leave nothing out.', mood: 1 },
     { say: 'leader', text: 'I\u2019ll know if you do.', mood: 1 },
@@ -86,11 +127,16 @@ const NIGHT_BARNABY: Script = [
     { run: 'c4.night.end' },
   ]
 
-/** The riders going, held on his branded face: a checkpoint, so a reload on the night's last line plays only these. */
+/**
+ * The riders going, on his branded face, and in the full version down the lane at sunrise, then the crate in the
+ * morning sun: a checkpoint, so a reload on the night's last line plays only these.
+ */
 const NIGHT_END: Script = [
     { checkpoint: true },
     { closeup: 'loin.branded', mood: 2 },
+    still('c4.sunrise', 1.5),
     { narrate: 'He puts his gloves back on, one finger at a time, and they ride away down the lane in no hurry at all, and the sun comes up on the farm.' },
+    still('c4.crate', 0),
     { narrate: 'They never looked in the crate.' },
     { run: 'c4.dawn' },
   ]
@@ -232,7 +278,7 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
     { narrate: 'Your bed. Fair night, and the house is quiet with everyone down on the green.' },
     { if: ['!c3.supper'], then: [{ narrate: 'The supper\u2019s still going. Marjoram said she\u2019d see you there.' }] },
     { narrate: 'Before Chapter 4. This chapter shows the killing of Loin\u2019s family: torture, and butchery the way a farm would see it. It is the longest scene in the game, and it is not playable.' },
-    { narrate: 'This is the shorter version. It keeps every death and every line, and holds the camera on Loin\u2019s face throughout. There\u2019s no skip.' },
+    { narrate: 'It is shown in pictures between Loin\u2019s face, with the worst of it kept to shadow and silhouette. Every death is in it. There\u2019s no skip.' },
     // the cursor starts on Not yet, so a key held from the line before never walks into the night
     { choice: ['Go on', 'Not yet'], start: 1, cancel: 1, then: [
       [{ run: 'c4.open' }],
@@ -240,7 +286,8 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
     ] },
   ],
   // a scene of its own, so it's saved as it starts (game.ts): closing the page brings it back from its first line
-  'c4.open': [{ set: 'c4.short' }, { fade: 'out' }, { chapter: 4, title: 'Midsummer' }, { set: 'c4' }, { unset: 'dusk' }, { set: 'night' }, { warp: { map: 'lowfield.yard', x: 12, y: 9, dir: 'up' } }, { fade: 'in' },
+  // (`c4.full`: the night with its pictures; a game from before set `c4.short` here, and keeps its night as it began)
+  'c4.open': [{ set: 'c4.full' }, { fade: 'out' }, { chapter: 4, title: 'Midsummer' }, { set: 'c4' }, { unset: 'dusk' }, { set: 'night' }, { warp: { map: 'lowfield.yard', x: 12, y: 9, dir: 'up' } }, { fade: 'in' },
     { narrate: 'Midsummer night, a few weeks after the Fair. The family sits up late in the yard, because it\u2019s the shortest night of the year and Tusker says it\u2019s bad luck to sleep through it.' },
     { narrate: 'Hester has fallen asleep anyway, on Barnaby. Pip is at the bridge loft. Loin is happy.' },
     { narrate: 'Stay out here with them as long as you want. When you\u2019re ready, sit down by Tusker.' }],
