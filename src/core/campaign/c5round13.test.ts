@@ -21,7 +21,7 @@ function lines(id: string): string[] {
 describe('the door guard gone', () => {
   it('says the bit of wall he sat against is empty, not the step', () => {
     const [line] = lines('c5.doorguard.gone')
-    expect(line).toBe('The bit of wall where the door guard sat is empty. Wherever he went, he went slowly, one hand on the wall.')
+    expect(line).toBe('The bit of wall where the door guard sat is empty but for his hat. Wherever he went, he went slowly, one hand on the wall.')
     expect(line).not.toMatch(EM_DASH)
   })
   it('he sat against the wall at 11,6 first, off the step', () => {
