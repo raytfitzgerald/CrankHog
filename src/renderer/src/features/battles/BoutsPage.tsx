@@ -11,6 +11,7 @@ import { useCommunity } from '../../community/runtime'
 import { spendCharge, useCharges } from '../../battles/bank'
 import { petBouts, useBouts } from '../../battles/bouts'
 import { picksOf, setTeam, useTeam, type Member } from '../../battles/team'
+import { BoardCard } from './BoardCard'
 import { GymsCard } from './GymsCard'
 import { PenCard } from './PenCard'
 import { Button } from '../../ui/Button'
@@ -37,6 +38,7 @@ export function BoutsPage() {
   const { rows, error, refresh } = useBouts(signedIn ? me : null)
   const [open, setOpen] = useState<string | null>(null)
   const [clock, setClock] = useState<TurnClock>(DEFAULT_CLOCK)
+  const [ranked, setRanked] = useState(false)
   const [said, setSaid] = useState<string | null>(null)
   const nameOf = (id: string) => friends.find((f) => f.userId === id)?.name ?? 'A friend'
   const banked = Object.values(bank).reduce((a, n) => a + n, 0)
@@ -110,12 +112,16 @@ export function BoutsPage() {
         <CardHeader title="Challenge a friend" subtitle="Whoever asks picks the clock. Miss your turn and whoever went wins." />
         <CardBody className="space-y-3 py-4">
           <Segmented ariaLabel="Clock" size="sm" value={clock} onChange={setClock} options={CLOCK_OPTIONS} />
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={ranked} onChange={(e) => setRanked(e.target.checked)} />
+            Ranked: every pet at level 50, and it moves your rating
+          </label>
           {friends.length === 0 && <p className="text-sm text-ink-dim">Add a friend on Community to fight them.</p>}
           <ul className="divide-y divide-line">
             {friends.map((f) => (
               <li key={f.userId} className="flex items-center justify-between gap-3 py-2">
                 <span>{f.name}</span>
-                <Button size="sm" disabled={!ready} title={ready ? undefined : 'Pick three pets first'} onClick={() => void run(() => petBouts.ask(f.userId, teamPicks(team), clock))}>
+                <Button size="sm" disabled={!ready} title={ready ? undefined : 'Pick three pets first'} onClick={() => void run(() => petBouts.ask(f.userId, teamPicks(team), clock, ranked))}>
                   Challenge
                 </Button>
               </li>
@@ -123,6 +129,8 @@ export function BoutsPage() {
           </ul>
         </CardBody>
       </Card>
+
+      <BoardCard me={me} nameOf={nameOf} />
 
       <Card>
         <CardHeader title="Your bouts" />

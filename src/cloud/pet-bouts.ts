@@ -5,6 +5,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { DEFAULT_CLOCK, readBoutRows, TURN_CLOCKS, type BoutRow, type TeamPick, type Turn, type TurnClock } from '@core/battles/match'
 import type { SideId } from '@core/battles/bout'
+import { readBoardRows, type PetBoardRow } from '@core/battles/board'
 
 export class PetBoutsApi {
   constructor(
@@ -44,5 +45,15 @@ export class PetBoutsApi {
   /** My bouts of the last 30 days, newest first. */
   async mine(): Promise<BoutRow[]> {
     return readBoutRows(await this.rpc<unknown>('my_pet_bouts', {}))
+  }
+
+  /** The rider and their friends: rating, wins, badges, pets caught. */
+  async board(): Promise<PetBoardRow[]> {
+    return readBoardRows(await this.rpc<unknown>('pet_board', {}))
+  }
+
+  /** Put up what this rider's pen holds, for the boards. */
+  async saveCard(badges: number, caught: number, kinds: number): Promise<void> {
+    await this.rpc('pet_card_save', { p_badges: badges, p_caught: caught, p_kinds: kinds })
   }
 }

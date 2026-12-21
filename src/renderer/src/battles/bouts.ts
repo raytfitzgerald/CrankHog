@@ -6,6 +6,7 @@
 // device tells the database, and a turn past its clock is settled.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SideId } from '@core/battles/bout'
+import type { PetBoardRow } from '@core/battles/board'
 import { boutView, TURN_CLOCKS, type BoutRow, type TeamPick, type Turn, type TurnClock } from '@core/battles/match'
 import { call } from '../hogbucks/client'
 import { tireAfterBouts } from './pen'
@@ -17,6 +18,8 @@ export const petBouts = {
   result: (id: string, winner: SideId) => call<string>({ op: 'petBoutResult', id, winner }),
   timeout: (id: string) => call<string>({ op: 'petBoutTimeout', id }),
   mine: () => call<BoutRow[]>({ op: 'petBoutsMine' }),
+  board: () => call<PetBoardRow[]>({ op: 'petBoard' }),
+  saveCard: (c: { badges: number; caught: number; kinds: number }) => call<void>({ op: 'petCardSave', ...c }),
 }
 
 /** How often to read the list again: every 3 s while a Quick bout is on, else every 15 s. */

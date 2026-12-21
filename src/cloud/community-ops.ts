@@ -206,6 +206,10 @@ export async function runCommunityOp(api: CommunityApi, op: CommunityOp): Promis
       return api.petBouts.timeout(op.id)
     case 'petBoutsMine':
       return api.petBouts.mine()
+    case 'petBoard':
+      return api.petBouts.board()
+    case 'petCardSave':
+      return api.petBouts.saveCard(op.badges, op.caught, op.kinds)
     case 'hogbucksBoards':
       return api.hogbucksSocial.boards(op.period)
     case 'hogbucksYear':

@@ -22,6 +22,7 @@ const team = ['pet.dragon', 'pet.ufo', 'pet.dog'].map((id) => ({ uid: id, id, na
 vi.mock('../../battles/team', () => ({ useTeam: () => ({ members: team, team }), setTeam: vi.fn(), picksOf: (t: typeof team) => t.map((m) => ({ id: m.id, level: m.level })) }))
 vi.mock('./PenCard', () => ({ PenCard: () => null }))
 vi.mock('./GymsCard', () => ({ GymsCard: () => null }))
+vi.mock('./BoardCard', () => ({ BoardCard: () => null }))
 vi.mock('../../battles/bank', () => ({ useCharges: () => ({ root: 1 }), spendCharge: (id: string) => spendCharge(id) }))
 vi.mock('../../battles/bouts', () => ({
   useBouts: () => ({ rows, error: null, refresh: async () => undefined }),

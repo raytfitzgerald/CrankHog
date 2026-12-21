@@ -707,6 +707,8 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('petBoutResult'), id: Uuid, winner: z.enum(['a', 'b']) }),
   z.object({ op: z.literal('petBoutTimeout'), id: Uuid }),
   z.object({ op: z.literal('petBoutsMine') }),
+  z.object({ op: z.literal('petBoard') }),
+  z.object({ op: z.literal('petCardSave'), badges: z.number().int().min(0).max(8), caught: z.number().int().min(0).max(10000), kinds: z.number().int().min(0).max(1000) }),
 ])
 export type CommunityOp = z.infer<typeof CommunityOpSchema>
 
