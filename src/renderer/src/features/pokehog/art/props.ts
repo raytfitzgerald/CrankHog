@@ -6,7 +6,7 @@
 import { bike, trike, withGrid, type SpriteDir } from './cast'
 import { S } from './grid'
 
-export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden', 'stall.shut', 'stall.sheeted', 'window.dark'])
+export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden', 'stall.shut', 'stall.sheeted', 'window.dark'])
 
 const NIGHT = '#111d36'
 
@@ -173,6 +173,16 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       r(6, 23, 8, 3, '#3a2a3a'); r(6, 23, 8, 1, '#5a4a5a'); r(7, 24, 1, 1, '#c9a86a')
       r(10, 21, 3, 6, '#6a2a22'); r(10, 21, 1, 6, '#8a4a3a')
       r(14, 25, 5, 2, '#e8e2d2'); r(14.6, 25.6, 3.6, 0.4, '#8a7a5a')
+      break
+    case 'ledgers.floor.pile':
+      // a pile thrown down in the hour: three ledgers stacked crooked, one leaning on them, one splayed open at the
+      // foot, filling the tile it stands in the way on
+      r(5, 24.5, 9, 3, '#2a3e5a'); r(5, 24.5, 9, 1, '#4a5e7a')
+      r(6.5, 21.8, 8, 2.8, '#6a2a22'); r(6.5, 21.8, 8, 1, '#8a4a3a'); r(7.5, 22.6, 1, 1, '#c9a86a')
+      r(5.5, 19.2, 7.5, 2.7, '#4a5a2a'); r(5.5, 19.2, 7.5, 1, '#6a7a4a')
+      r(15, 19, 3, 8.5, '#6a4a22'); r(15, 19, 1, 8.5, '#8a6a42')
+      r(10, 26.2, 4, 2.2, '#e8e2d2'); r(14, 26.2, 4, 2.2, '#d8d0bc'); r(13.8, 26.2, 0.6, 2.2, '#8a7a5a')
+      r(10.6, 27, 2.6, 0.4, '#8a7a5a'); r(14.6, 27, 2.6, 0.4, '#8a7a5a')
       break
     case 'ledgers.floor.3':
       // ledgers fanned out flat where they slid, a long run of spines, and one face down

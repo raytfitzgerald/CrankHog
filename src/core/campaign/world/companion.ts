@@ -37,34 +37,44 @@ export function gristleFaced(me: At, dir: Dir, g: At): boolean {
  * Gristle come to rest next to someone (over, under or beside them): the tiles he walks to a place clear of everyone,
  * in one go, with no pause between the steps. Of the places he can reach in `steps` steps or fewer (`pass` says which
  * tiles he can walk over, `rest` which he can stand on), those `minGap` to `maxGap` off Loin; the nearest to Loin first
- * (his usual length, so the close-up rule never has to bring him back in), then the fewest steps, then a way that keeps
- * further from Loin on the way. None: null.
+ * (his usual length, so the close-up rule never has to bring him back in), then the fewest steps, then a way that never
+ * steps on `avoid` (the tile in front of Loin, where he walks next), then a way that keeps further from Loin on the way.
+ * Every way of the same length to a tile is weighed, not just the first found. None: null.
  */
 export function settleWay(from: At, me: At, pass: (x: number, y: number) => boolean, rest: (x: number, y: number) => boolean,
-  maxGap: number, steps = 2, minGap = 2): Tile[] | null {
+  maxGap: number, steps = 2, minGap = 2, avoid?: At): Tile[] | null {
+  const near = (w: Tile[]) => Math.min(...w.map(([x, y]) => gapOf(me, x, y)))
+  const onPath = (w: Tile[]) => (avoid && w.some(([x, y]) => x === avoid.x && y === avoid.y) ? 1 : 0)
+  // (of two ways of one length to the same tile, the one off Loin's path, then the one keeping further from him)
+  const better = (a: Tile[], b: Tile[]) => onPath(a) - onPath(b) || near(b) - near(a)
   const ways: Tile[][] = []
   let edge: Tile[][] = [[]]
+  // (a tile reached at an earlier step is never walked to again; reached again at the same step, by another way, the
+  // better of the two ways is kept, so a way round that keeps off Loin's path is still there to be picked)
   const seen = new Set<string>([`${from.x},${from.y}`])
   for (let n = 0; n < steps; n++) {
-    const out: Tile[][] = []
+    const out = new Map<string, Tile[]>()
     for (const way of edge) {
       const [x, y] = way[way.length - 1] ?? [from.x, from.y]
       for (const d of ROUND) {
         const [nx, ny] = ahead(x, y, d)
         const k = `${nx},${ny}`
         if (seen.has(k) || (nx === me.x && ny === me.y) || !pass(nx, ny)) continue
-        seen.add(k)
         const next = [...way, [nx, ny] as const]
-        out.push(next)
-        const g = gapOf(me, nx, ny)
-        if (g >= minGap && g <= maxGap && rest(nx, ny)) ways.push(next)
+        const had = out.get(k)
+        if (!had || better(next, had) < 0) out.set(k, next)
       }
     }
-    edge = out
+    for (const [k, way] of out) {
+      seen.add(k)
+      const [nx, ny] = way[way.length - 1]!
+      const g = gapOf(me, nx, ny)
+      if (g >= minGap && g <= maxGap && rest(nx, ny)) ways.push(way)
+    }
+    edge = [...out.values()]
   }
   const end = (w: Tile[]) => w[w.length - 1]!
-  const near = (w: Tile[]) => Math.min(...w.map(([x, y]) => gapOf(me, x, y)))
-  ways.sort((a, b) => gapOf(me, ...end(a)) - gapOf(me, ...end(b)) || a.length - b.length || near(b) - near(a))
+  ways.sort((a, b) => gapOf(me, ...end(a)) - gapOf(me, ...end(b)) || a.length - b.length || better(a, b))
   return ways[0] ?? null
 }
 

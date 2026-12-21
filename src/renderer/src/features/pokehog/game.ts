@@ -120,7 +120,7 @@ const BRIDGE_AT = 144
 /** Low enough that nobody steps aside for them: graves, and anyone lying down. */
 const isLow = (who: string): boolean => who.startsWith('grave') || who.endsWith('.asleep') || who.endsWith('.sat') || who === 'bracken.lying'
 /** Dressing that lies flat on the ground (the chalked start line): drawn under everyone, whatever row it's on. */
-const FLAT = new Set(['startline', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'pears.gutter', 'cloth.trodden'])
+const FLAT = new Set(['startline', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'pears.gutter', 'cloth.trodden'])
 /** How fast someone walks in a scene, in tiles a second. */
 const SCENE_WALK = 3.5
 /**
@@ -858,6 +858,8 @@ export class Game {
     if (wp) {
       this.fade = 0.2
       this.enter(wp.to)
+      const then = wp.arrive
+      if (then && !this.run && holds(this.flags, then.when) && SCRIPTS[then.script]) this.runScript(then.script)
     }
   }
 
@@ -1308,13 +1310,18 @@ export class Game {
     }
     // (he goes straight to a place a length off Loin and clear of everyone, two steps in one go where that's what it
     // takes, never out a tile and then back in; in a talk Loin started, at once, so he's never stood in someone through it)
-    if (off >= 2 && (talking || this.stillFor >= WITH_STEP_OFF) && near(p.w.x, p.w.y)) {
+    // (a tile off Loin as well: pressed against someone always wins over being faced, so he never stands in Corin's
+    // arm for as long as Loin faces him; not in a talk, though, where he keeps his place by Loin until it's over)
+    if ((off >= 2 || !talking) && (talking || this.stillFor >= WITH_STEP_OFF) && near(p.w.x, p.w.y)) {
       // (two steps where that's enough; hemmed in, as by Corin under the Wardens' wall, a longer way round)
       const pass = (x: number, y: number) => this.passable(x, y)
       // (Loin facing him, about to talk to him, likely: somewhere he still faces him first, so a Z still reaches him)
       const faced = (x: number, y: number) => okTo(x, y) && this.facesGristleAt(x, y)
-      const way = (this.facesGristleAt(p.w.x, p.w.y) ? settleWay(p.w, me, pass, faced, Math.max(3, off)) : null) ??
-        settleWay(p.w, me, pass, okTo, Math.max(3, off)) ?? settleWay(p.w, me, pass, okTo, Math.max(3, off), SETTLE_FAR)
+      // (never by the tile in front of Loin where a way as short goes round it: that's where Loin walks next)
+      const [ax, ay] = ahead(me.x, me.y, me.dir)
+      const path = { x: ax, y: ay }
+      const way = (this.facesGristleAt(p.w.x, p.w.y) ? settleWay(p.w, me, pass, faced, Math.max(3, off), 2, 2, path) : null) ??
+        settleWay(p.w, me, pass, okTo, Math.max(3, off), 2, 2, path) ?? settleWay(p.w, me, pass, okTo, Math.max(3, off), SETTLE_FAR, 2, path)
       if (way) { goTo(way[0]!); this.palRoute = way.slice(1); return }
     }
     if (talking) return
@@ -1353,7 +1360,8 @@ export class Game {
       // else he stays where he is, never stepping off into someone, hidden behind them)
       const to = tries.find(([x, y]) => ok(x, y) && !near(x, y))
       if (!to) {
-        const way = settleWay(p.w, me, (x, y) => this.passable(x, y), okTo, 3, SETTLE_FAR)
+        const [ax, ay] = ahead(me.x, me.y, me.dir)
+        const way = settleWay(p.w, me, (x, y) => this.passable(x, y), okTo, 3, SETTLE_FAR, 2, { x: ax, y: ay })
         if (way) { goTo(way[0]!); this.palRoute = way.slice(1); return }
       }
       if (to) {

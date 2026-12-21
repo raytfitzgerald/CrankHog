@@ -136,8 +136,8 @@ export const COUNTING: GameMap = {
   },
   warps: [
     // two steps out from the door, so Gristle comes out behind him and stands on the step, a length off, clear of the door
-    { x: 7, y: 9, to: { map: 'bramblecross.town', x: 13, y: 8, dir: 'down' } },
-    { x: 8, y: 9, to: { map: 'bramblecross.town', x: 13, y: 8, dir: 'down' } },
+    // (the first time out after the door guard's beaten, a line closing his thread: he's gone from the step)
+    ...[7, 8].map((x) => ({ x, y: 9, to: { map: 'bramblecross.town', x: 13, y: 8, dir: 'down' as const }, arrive: { script: 'c5.doorguard.gone', when: ['c5-counting-house.won', '!c5.doorguard.gone'] } })),
   ],
   npcs: [
     // sat at his desk on his stool, the pen still in his hand, finishing his line: talked to across the desk
@@ -165,8 +165,9 @@ export const COUNTING: GameMap = {
     ...SHELVES.map((sh, i) => ({ who: ['ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3'][i % 3] ?? 'ledgers.floor', x: LEDGER_HEAPS[i] ?? sh.xs[1], y: 3, block: true, when: [sh.flag, '!c5.done'] })),
     ...SHELVES.flatMap((sh, i) => sh.xs.map((x, k) => ({ who: `shelf.gaps.${((i + k) % 3) + 1}`, x, y: 1, when: [sh.flag, '!c5.done'] }))),
     { who: 'strongbox.open', x: 1, y: 6, when: ['c5.ledgers', '!c5.done'] },
-    ...([[3, 5, 'ledgers.floor.3'], [11, 6, 'ledgers.floor'], [12, 3, 'ledgers.floor.2'], [4, 8, 'ledgers.floor.3'], [9, 7, 'ledgers.floor.2']] as const)
-      // (in the way, as the shelves' heaps are: nobody stands in the books)
+    ...([[3, 5, 'ledgers.floor.3'], [11, 6, 'ledgers.floor'], [12, 3, 'ledgers.floor.pile'], [4, 8, 'ledgers.floor.3'], [9, 7, 'ledgers.floor.pile']] as const)
+      // (in the way, as the shelves' heaps are: nobody stands in the books; the two that were one small book, a pile
+      // of them, so the tile they block looks taken)
       .map(([x, y, who]) => ({ who, x, y, dir: x % 2 ? 'right' as const : 'down' as const, block: true, when: ['c5.ledgers', '!c5.done'] })),
   ],
 }
@@ -695,6 +696,11 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
       [{ run: 'c5.doorguard.go.again' }],
       [{ narrate: 'The door guard doesn’t bother unfolding his arms this time.' }],
     ] },
+  ],
+  // the first time Loin comes back out after the hour: the step's empty
+  'c5.doorguard.gone': [
+    { set: 'c5.doorguard.gone' },
+    { narrate: 'The step is empty. Wherever the door guard went, he went slowly, one hand on the wall.' },
   ],
   'c5.doorguard.go.again': [
     { checkpoint: true },
