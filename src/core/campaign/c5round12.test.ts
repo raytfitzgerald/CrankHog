@@ -79,7 +79,7 @@ describe('coming back out after the door guard is beaten', () => {
       if (r.beat.kind === 'narrate') lines.push(r.beat.text)
     }
     expect(lines).toHaveLength(1)
-    expect(lines[0]).toMatch(/step is empty/)
+    expect(lines[0]).toMatch(/wall where the door guard sat is empty/)
     expect(lines[0]).not.toMatch(EM_DASH)
     expect(holds(new Set(run.flags), when)).toBe(false)
   })
