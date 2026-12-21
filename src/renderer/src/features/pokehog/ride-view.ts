@@ -8,7 +8,7 @@
 import {
   cadenceFor, elevationAt, gradeAt, rideRoad, speedFor, valleyWorld, type LevelSpan, type StoryRide,
 } from '@core/campaign'
-import { CLEAR, PX_PER_M, Raster, renderFrame, ROAD_BASE, SpriteCache, stepCamera, type FrameCaches, type RoadShape, type World } from '@core/pixel-road'
+import { CLEAR, FLAT_ROAD, PX_PER_M, Raster, renderFrame, ROAD_BASE, shapeSlope, SpriteCache, stepCamera, type FrameCaches, type RoadShape, type World } from '@core/pixel-road'
 import { UI } from './art/grid'
 
 /** The frame's width in art pixels: the old 320-unit screen, one art pixel to the unit. */
@@ -57,7 +57,14 @@ export class RideView {
   private canvas: HTMLCanvasElement | null = null
   private road: RoadShape | null = null
 
-  constructor(readonly ride: StoryRide) {
+  /**
+   * The rider asked for less motion: as on the app's Pixel Road, the camera holds still and nothing scrolls, the cranks
+   * stand still and the road is drawn level (following its grade would mean moving it); the numbers still run.
+   */
+  readonly reduced: boolean
+
+  constructor(readonly ride: StoryRide, reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    this.reduced = reduced
     let seed = 0
     for (const ch of ride.id) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0
     this.world = valleyWorld(seed % 100000)
@@ -75,12 +82,14 @@ export class RideView {
       const rise = elevationAt(this.ride.grade, this.distM) - elevationAt(this.ride.grade, before)
       if (rise > 0) this.climbedM += rise
     }
+    if (this.reduced) return
     const cam = stepCamera({ m: this.cameraM, v: this.cameraV }, this.distM, this.speedMps * (rolling ? warp : 0), dt)
     this.cameraM = cam.m
     this.cameraV = cam.v
     this.animS += dt
+    // the cranks turn with the legs: at the rider's cadence, and not at all once the bike stops
     this.crank += (this.cadence / 60) * TAU * dt
-    if (rolling) this.crankOthers += (OTHERS_RPM / 60) * TAU * dt
+    if (rolling && this.speedMps > 0) this.crankOthers += (OTHERS_RPM / 60) * TAU * dt
   }
 
   /** The grade underfoot now, %. */
@@ -90,6 +99,7 @@ export class RideView {
 
   /** The road's shape for this frame (bridges kept level). */
   private shape(): RoadShape {
+    if (this.reduced) return FLAT_ROAD
     const level: LevelSpan[] = this.bridgeM === null ? [] : [{ fromM: this.bridgeM - 8, toM: this.bridgeM + 16 }]
     return rideRoad(this.ride.grade, this.world, this.cameraM, level)
   }
@@ -110,13 +120,19 @@ export class RideView {
     return Math.round((ROAD_BASE - road.height(this.mAtGrid(gx)) - ART_CROP) * ART_K)
   }
 
+  /** How far the drawn road leans at a grid x, rad (positive uphill): a rider on it leans with it. */
+  roadTilt(gx: number): number {
+    const road = this.road ?? this.shape()
+    return Math.atan(shapeSlope(road, this.mAtGrid(gx)))
+  }
+
   /** The art camera's left edge in art px along the world (for pokeHog's own layers' parallax). */
   get camArtPx(): number {
     return this.cameraM * PX_PER_M - RIDER_ART_X
   }
 
   /** The Pixel Road's frame, nobody on it, onto the screen's canvas (screen pixels). */
-  drawBackdrop(g: CanvasRenderingContext2D, light: RideLight, unitsImperial: boolean): void {
+  drawBackdrop(g: CanvasRenderingContext2D, light: RideLight): void {
     if (!this.raster || !this.image || !this.canvas) {
       this.image = new ImageData(ART_W, ART_ROWS)
       this.raster = new Raster(ART_W, ART_ROWS, new Uint32Array(this.image.data.buffer))
@@ -134,7 +150,8 @@ export class RideView {
       weather: CLEAR,
       night: light.night,
       cast: [],
-      boards: unitsImperial ? { unitM: 1609.344, label: 'mi' } : { unitM: 1000, label: 'km' },
+      // the distance boards are pokeHog's own (game.ts drawBoards), low enough that a rider's head never cuts one
+      boards: null,
       road: this.road,
       packs: light.golden ? { sunset: true } : null,
     }, this.caches)

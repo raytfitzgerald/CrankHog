@@ -59,8 +59,11 @@ export interface StoryRide {
   readonly evening?: boolean
   /** What's at the roadside: the bean rows and Tusker in his chair, the hedge on the lane, the Fair's crowd. */
   readonly scene?: 'beans' | 'lane' | 'fair' | 'loop'
-  /** How the road lies: short descents (the lane), or one long climb (the Fair's hill). Flat when left out. */
-  readonly grade?: 'descents' | 'climb'
+  /**
+   * How the road lies: short descents with level recoveries (the lane), one long climb (the Fair's hill), runs up the
+   * rows and back down (the beans), or gentle hills ridden steady (the haul). Flat when left out.
+   */
+  readonly grade?: 'descents' | 'climb' | 'rows' | 'rolling'
   /** A second rider, further back on your wheel. */
   readonly also?: string
   /** For a ghost ahead: how far up the road it rides while you're in the band, in grid pixels (330 when left out). */
@@ -91,6 +94,7 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     flag: 'c1.haul',
     goodFlag: 'c1.haul.steady',
     arrive: 'bridge',
+    grade: 'rolling',
   },
   'c1.beans': {
     id: 'c1.beans',
@@ -111,6 +115,7 @@ export const RIDES: Readonly<Record<string, StoryRide>> = {
     ],
     evening: true,
     scene: 'beans',
+    grade: 'rows',
     goodShare: 0.75,
     goodLine: { at: 1, who: 'tusker', text: 'Six runs. Not bad.' },
     flag: 'c1.beans',
