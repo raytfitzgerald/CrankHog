@@ -32,6 +32,32 @@ export function underHat(decor: readonly { readonly who: string; readonly x: num
 }
 
 /**
+ * Gristle following, his next step (`step`) on the hat or under it: a step next to him off it instead, where one is
+ * open (`ok`), never Loin's tile and no further from Loin than `step` (a length off him where the step was, never up
+ * against him); else `step` as it was. The hat is only ever a preference: he never falls behind for it.
+ */
+export function roundHat(from: At, me: At, step: Tile, ok: (x: number, y: number) => boolean, hat: (x: number, y: number) => boolean): Tile {
+  if (!hat(step[0], step[1])) return step
+  const g = gapOf(me, step[0], step[1])
+  const least = Math.min(g, 2)
+  const alts = ROUND.map((d) => ahead(from.x, from.y, d)).filter(([x, y]) =>
+    !(x === me.x && y === me.y) && ok(x, y) && !hat(x, y) && gapOf(me, x, y) <= g && gapOf(me, x, y) >= least)
+  alts.sort((a, b) => Math.abs(gapOf(me, a[0], a[1]) - 2) - Math.abs(gapOf(me, b[0], b[1]) - 2))
+  return alts[0] ?? step
+}
+
+/**
+ * Of two ways to a resting place, the one that ends off the hat (`off`) where it ends no further from Loin than the
+ * best way of all (`any`); else `any`. Resting off the hat is only worth it where it costs him nothing.
+ */
+export function offHatFirst(off: readonly Tile[] | null, any: readonly Tile[] | null, me: At): readonly Tile[] | null {
+  if (!off || !off.length) return any
+  if (!any || !any.length) return off
+  const end = (w: readonly Tile[]) => w[w.length - 1]!
+  return gapOf(me, ...end(off)) <= gapOf(me, ...end(any)) ? off : any
+}
+
+/**
  * Whether Loin at `me`, facing `dir`, is facing Gristle at `g`, so a Z is for him: straight ahead a tile or two (he
  * walks a length off, so two is "next to" him; the tile between must be clear, which the caller checks), right beside
  * him, or a corner off on the side Loin faces. Never behind him, a corner behind, or further.
