@@ -47,7 +47,8 @@ export interface SendToGarminProps {
   ftpW?: number
   /**
    * `card`: the builder's side column. `row`: under a dialog's buttons. `inline`: a quiet button among others in a
-   * wrapping flex row, its status and Garmin's notice on a line of their own under them (`basis-full`).
+   * wrapping flex row, its status and Garmin's notice on a line of their own under them (`basis-full`); the notice is
+   * open until the workout has been sent once, then folds behind an i beside the button.
    */
   layout?: 'card' | 'row' | 'inline'
   /** It can be deleted here (not a built-in workout), which takes Garmin's copy too. */
@@ -64,8 +65,10 @@ export function SendToGarmin({ target, revision, dirty = false, mustSave = false
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [justSent, setJustSent] = useState(false)
-  // the inline layout's notice folds behind an i by the button (Ray, December 2026)
-  const [showNotice, setShowNotice] = useState(false)
+  // the inline layout's notice folds behind an i by the button (Ray, December 2026), but stays open until this workout
+  // has gone to Garmin once, so nobody sends without seeing it (agreement §4.5); null: the rider hasn't touched the i
+  const [noticeOpen, setNoticeOpen] = useState<boolean | null>(null)
+  const showNotice = noticeOpen ?? sent === null
 
   useEffect(() => {
     let live = true
@@ -143,7 +146,7 @@ export function SendToGarmin({ target, revision, dirty = false, mustSave = false
             aria-label="What Send to Garmin does"
             title="What goes to Garmin, and Garmin's privacy policy"
             aria-expanded={showNotice}
-            onClick={() => setShowNotice((v) => !v)}
+            onClick={() => setNoticeOpen(!showNotice)}
             data-testid="garmin-send-info"
           >
             <Info className="size-4" />
