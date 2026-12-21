@@ -117,6 +117,8 @@ export const GoogleStatusSchema = z.object({
   builtInApp: z.boolean(),
   connected: z.boolean(),
   email: z.string().optional(),
+  /** The rider let CrankHog see when they're busy (Plan around my calendar). */
+  busy: z.boolean().optional(),
   syncing: z.boolean(),
   lastSyncAt: z.number().optional(),
   lastError: z.string().optional(),
@@ -306,6 +308,9 @@ export const WhoopOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('disconnect') }),
   // asks the server to read WHOOP again (it does so at most every 15 minutes)
   z.object({ op: z.literal('sync') }),
+  // the morning check-in: as it is, and turned on or off (null leaves one as it is)
+  z.object({ op: z.literal('morning') }),
+  z.object({ op: z.literal('setMorning'), notify: z.boolean().nullable(), text: z.boolean().nullable(), zone: z.string().max(64).nullable() }),
   // the rider's days from `from` on (core/health/readiness.ts)
   z.object({ op: z.literal('health'), from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
 ])
@@ -1003,8 +1008,14 @@ export const invoke = {
     req: z.object({ clientId: z.string().regex(/^[0-9]{1,30}-[a-z0-9]{8,64}\.apps\.googleusercontent\.com$/), clientSecret: z.string().regex(/^[A-Za-z0-9_-]{20,80}$/) }),
     res: Ok,
   },
-  'google.connect': { req: Empty, res: z.object({ ok: z.boolean(), email: z.string().optional(), error: z.string().optional() }) },
+  /** `busy`: asks to see when the rider is busy too (Google's sign-in again, with one more box). */
+  'google.connect': { req: z.object({ busy: z.boolean().optional() }), res: z.object({ ok: z.boolean(), email: z.string().optional(), error: z.string().optional() }) },
   'google.disconnect': { req: Empty, res: Ok },
+  /** When the rider's own calendar has them busy between two moments: times only, never what an event is. */
+  'google.busy': {
+    req: z.object({ from: z.number().int().min(0), to: z.number().int().min(0) }).refine((r) => r.to > r.from && r.to - r.from <= 40 * 86_400_000, 'range'),
+    res: z.object({ ok: z.boolean(), busy: z.array(z.object({ start: z.number(), end: z.number() })).optional(), error: z.string().optional() }),
+  },
   /** Every planned entry from `windowStart` on: main makes the CrankHog calendar in Google match. */
   'google.calendar.sync': {
     req: z.object({
