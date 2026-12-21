@@ -19,11 +19,12 @@ export interface WhatsNewEntry {
 export const WHATS_NEW: readonly WhatsNewEntry[] = [
   {
     version: '2.10.0',
-    title: 'WHOOP joins the readiness card, and a fuel log for long sessions.',
+    title: 'WHOOP on the readiness card, warnings about your load, and a fuel log.',
     points: [
-      'Connect WHOOP in Settings → Connections: your recovery, sleep and strain show on Home, and a red morning means an easy day.',
-      'Let your coach see WHOOP data, off until you turn it on, and it plans around your recovery.',
-      'Log what you ate and drank on a ride or activity over 75 minutes, and see how much an hour has sat well.',
+      'Connect WHOOP in Settings → Connections: recovery, sleep and strain on Home, with a morning note once your recovery is in.',
+      'Home warns you when a long run, a week of running or your load jumps well past what you have done lately.',
+      'Plan around my calendar: Google says when you are busy, so the Calendar and your coach know which days have room.',
+      'Log what you ate and drank on a session over 75 minutes, and see how much an hour has sat well.',
     ],
   },
   {
