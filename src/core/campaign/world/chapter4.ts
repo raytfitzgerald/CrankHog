@@ -278,7 +278,7 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
     { narrate: 'Your bed. Fair night, and the house is quiet with everyone down on the green.' },
     { if: ['!c3.supper'], then: [{ narrate: 'The supper\u2019s still going. Marjoram said she\u2019d see you there.' }] },
     { narrate: 'Before Chapter 4. This chapter shows the killing of Loin\u2019s family: torture, and butchery the way a farm would see it. It is the longest scene in the game, and it is not playable.' },
-    { narrate: 'It is shown in pictures between Loin\u2019s face, and the pictures show all of it in full: the blood, the wounds and what is done to the bodies. Every death is in it. There\u2019s no skip.' },
+    { narrate: 'It is shown in pictures between close-ups of Loin\u2019s face, and the pictures show all of it in full: the blood, the wounds and what is done to the bodies. Every death is in it. There\u2019s no skip.' },
     // the cursor starts on Not yet, so a key held from the line before never walks into the night
     { choice: ['Go on', 'Not yet'], start: 1, cancel: 1, then: [
       [{ run: 'c4.open' }],

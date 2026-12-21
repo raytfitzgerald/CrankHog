@@ -103,7 +103,7 @@ export const TOWN: GameMap = {
     { who: 'window.dark', x: 21, y: 5, when: NIGHT_IN_TOWN },
     // the door guard's hat, left on the bit of wall where he sat once he's gone (c5.doorguard.left), until the morning:
     // on the seat he took (c5.doorguard.seat.<x>), or by the door on a save from before the seats were kept
-    // (in the way, as the ledger heaps are: tucked up against the wall at the top of its tile, and nobody stands on it,
+    // (in the way, as the ledger heaps are: lying at the wall's foot on its tile, and nobody stands on it,
     // so nobody is ever seen wearing it; it lies flat, so nobody steps aside for it either: LOW_DECOR)
     ...HAT_SPOTS.map(([x, when]) => ({ who: 'hat.dropped', x, y: 6, block: true, when })),
   ],

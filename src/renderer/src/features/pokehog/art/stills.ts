@@ -4,8 +4,9 @@
 // loins face", and then "this is supposed to be very explicit so make sure it is. thats the point of the 18+
 // warning"): the barn by lantern light, the grey dawn after, and what the story says is done in it, shown in full.
 // Sir Loin's family are pigs, killed the way a farm kills pigs: the throat cut, hung by the feet from the hooks and
-// opened, scalded in the tub. It is a tragedy, played straight and never a joke (BRAND.md). A close panel is a
-// 180 x 180 picture in the close-up's own place and frame, on black.
+// opened, scalded in the tub. Hester is a child, and the pictures never show her body: the last hook is "something
+// small" under sacking, as the story puts it. It is a tragedy, played straight and never a joke (BRAND.md). A close
+// panel is a 180 x 180 picture in the close-up's own place and frame, on black.
 //
 // Each still is drawn once into a picture of its own (kept, by its id and how Loin looks), and only a little moves
 // over it as it's shown: the lantern's flicker, the fire, the steam, the smoke off the brand, the lamp up the lane.
@@ -22,6 +23,13 @@ type Tint = readonly [number, number, number]
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16)
 const bayer = (x: number, y: number): number => BAYER[(y & 3) * 4 + (x & 3)] ?? 0.5
 const RM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+/**
+ * The size of a dither cell, in grid pixels: 1 on the stage stills, bigger on a close panel, whose cast is drawn so big
+ * that a one-pixel dither reads as airbrush beside it (set while a panel is drawn, and for the smoke over one).
+ */
+let CELL = 1
+/** The dither threshold for the cell a pixel is in. */
+const cellBayer = (x: number, y: number): number => bayer(Math.floor(x / CELL), Math.floor(y / CELL))
 
 const VOID = '#05070c'
 const WOOD = { base: '#6a4026', seam: '#4a2c18', light: '#8a5a34', dark: '#3a2214', deep: '#2a180c' }
@@ -48,7 +56,7 @@ function rect(g: G, x: number, y: number, w: number, h: number, col: string): vo
 /** A box of dither: a pixel in when the pattern says so at this level (0 none, 1 all). */
 function dith(g: G, x: number, y: number, w: number, h: number, col: string, lvl: number): void {
   g.fillStyle = col
-  for (let j = Math.round(y); j < Math.round(y + h); j++) for (let i = Math.round(x); i < Math.round(x + w); i++) if (bayer(i, j) < lvl) g.fillRect(i, j, 1, 1)
+  for (let j = Math.round(y); j < Math.round(y + h); j++) for (let i = Math.round(x); i < Math.round(x + w); i++) if (cellBayer(i, j) < lvl) g.fillRect(i, j, 1, 1)
 }
 
 /** An oval of dither that fades to nothing at its edge. */
@@ -56,8 +64,10 @@ function glow(g: G, cx: number, cy: number, rx: number, ry: number, col: string,
   g.fillStyle = col
   for (let j = Math.floor(cy - ry); j <= Math.ceil(cy + ry); j++)
     for (let i = Math.floor(cx - rx); i <= Math.ceil(cx + rx); i++) {
-      const d = Math.hypot((i + 0.5 - cx) / rx, (j + 0.5 - cy) / ry)
-      if (d < 1 && bayer(i, j) < lvl * (1 - d)) g.fillRect(i, j, 1, 1)
+      // measured from the middle of the pixel's cell, so a cell is all in or all out
+      const mx = (Math.floor(i / CELL) + 0.5) * CELL, my = (Math.floor(j / CELL) + 0.5) * CELL
+      const d = Math.hypot((mx - cx) / rx, (my - cy) / ry)
+      if (d < 1 && cellBayer(i, j) < lvl * (1 - d)) g.fillRect(i, j, 1, 1)
     }
 }
 
@@ -85,9 +95,10 @@ function light(g: G, lamps: readonly Lamp[], amb: Tint, keep?: (x: number, y: nu
       if (keep?.(x, y)) continue
       let r = amb[0], gg = amb[1], b = amb[2]
       for (const l of lamps) {
-        const f = Math.max(0, 1 - Math.hypot(x - l.x, y - l.y) / l.r) * (l.power ?? 1)
+        const mx = (Math.floor(x / CELL) + 0.5) * CELL, my = (Math.floor(y / CELL) + 0.5) * CELL
+        const f = Math.max(0, 1 - Math.hypot(mx - l.x, my - l.y) / l.r) * (l.power ?? 1)
         const t = f * 5, k = Math.floor(t)
-        const q = (k + (t - k > bayer(x, y) ? 1 : 0)) / 5
+        const q = (k + (t - k > cellBayer(x, y) ? 1 : 0)) / 5
         r += l.tint[0] * q; gg += l.tint[1] * q; b += l.tint[2] * q
       }
       const i = (y * w + x) * 4
@@ -306,19 +317,48 @@ function hanging(who: CastDef, o: Hang): HTMLCanvasElement {
       rect(g, w * fx, h * 0.7, w * 0.1, h * 0.09, lid)
       rect(g, w * fx, h * 0.745, w * 0.1, ru, '#1a1010')
     }
-    // the rope round the ankles
-    for (let k = 0; k < 2; k++) {
-      rect(g, 0, u * (0.4 + k * 1.1), w, ru + 1, '#c8b07a')
-      rect(g, 0, u * (0.4 + k * 1.1) + ru, w, 1, '#8a7040')
-    }
   })
-  // the canvas, longer than the body by the blood still dripping off the head
-  const [c, g] = canvas(w, h + Math.round(u * 16))
-  g.drawImage(body, 0, 0)
+  // the silhouette has to say "upside down" before any detail does: the hind legs drawn out long and narrow above the
+  // body, the trotters bound together with rope at the top where the hook goes in, and the arms hanging down past the
+  // head, the snout and ears at the very bottom
+  const legs = Math.round(u * 7), wide = Math.round(w * 0.12)
+  const [c, g] = canvas(w + wide * 2, legs + h + Math.round(u * 16))
+  const ox = wide, cx = ox + w / 2
+  const hide = o.scalded ? SCALD.hide : typeof who.hide === 'string' ? who.hide : '#c8a08a'
+  const hideD = o.scalded ? SCALD.sh : typeof who.sh === 'string' ? who.sh : '#8a6a5a'
+  const sleeve = typeof who.shirt === 'string' ? who.shirt : '#5a5a6a'
+  const lw = Math.max(3, Math.round(u * 1.3))
+  // each leg from its hip at the body's top out of the trousers, in to the bound ankles over the middle
+  for (const side of [-1, 1]) {
+    const hx = cx + side * w * 0.2, tx = cx + side * lw * 0.55
+    line(g, hx, legs + u, tx, u * 2.2, '#111d36', lw + 2)
+    line(g, hx, legs + u, tx, u * 2.2, hide, lw)
+    line(g, hx - side, legs + u, tx - side, u * 2.2, hideD, 1)
+    // the trotter: dark and cloven, pointing up
+    rect(g, tx - lw / 2, 0, lw, u * 2.2, '#2a1e1a')
+    rect(g, tx - 0.5, 0, 1, u * 1.4, '#5a4a44')
+  }
+  // the rope wrapped round both ankles, three turns, and up over the hook
+  for (let k = 0; k < 3; k++) {
+    rect(g, cx - lw * 1.3, u * (2.4 + k * 1.1), lw * 2.6, Math.max(2, Math.round(u * 0.7)), '#c8b07a')
+    rect(g, cx - lw * 1.3, u * (2.4 + k * 1.1) + Math.max(2, Math.round(u * 0.7)), lw * 2.6, 1, '#8a7040')
+  }
+  g.drawImage(body, ox, legs)
+  // the arms hanging down off the shoulders, past the head, the hands open at the bottom
+  for (const side of [-1, 1]) {
+    const sx = cx + side * w * 0.43, sy = legs + h * 0.46, ex = cx + side * w * 0.45, ey = legs + h * 0.98
+    line(g, sx, sy, ex, ey, '#111d36', lw + 2)
+    line(g, sx, sy, ex, ey - u * 2, sleeve, lw - 1)
+    line(g, ex, ey - u * 2, ex, ey, hide, lw - 1)
+    rect(g, ex - lw / 2, ey, lw, 1, hideD)
+    // what ran down the arm off the throat
+    rect(g, ex - 0.5, ey - u * 5, 1, u * 5, BLOOD.mid)
+  }
+  // and the blood still dripping off the head
   const R = rnd(seed + 7)
   for (const fx of [0.38, 0.48, 0.56, 0.63]) {
     const len = u * (3 + R() * 6)
-    stream(g, Math.round(w * fx), h - Math.round(u * 1.5), h + len, Math.max(1, Math.round(u * 0.5)), 2)
+    stream(g, Math.round(ox + w * fx), legs + h - Math.round(u * 1.5), legs + h + len, Math.max(1, Math.round(u * 0.5)), 2)
   }
   return c
 }
@@ -365,15 +405,36 @@ function knife(g: G, x0: number, y0: number, x1: number, y1: number, wet = 0.6):
   const wx = x0 + dx * (1 - wet), wy = y0 + dy * (1 - wet)
   line(g, wx, wy, x1, y1, BLOOD.mid, 3)
   line(g, wx, wy, x1, y1, BLOOD.bright, 1)
-  oval(g, x0, y0, 4, 4, GLOVE.black)
-  rect(g, x0 - 2, y0 - 3, 3, 1, GLOVE.blackL)
+  oval(g, x0, y0, 4, 4, MITT.dark)
+  oval(g, x0, y0, 3, 3, MITT.base)
+  rect(g, x0 - 2, y0 - 3, 3, 1, MITT.light)
 }
 
-/** A rider's arm in black, shoulder to hand: a sleeve and a gloved fist. */
+/** A rider's leather mitten: dark brown, never the sleeve's black, so a hand reads apart from the arm it's on. */
+const MITT = { base: '#4a3428', dark: '#2a1c16', light: '#7a5a44' }
+
+/**
+ * A rider's arm, shoulder to hand: the sleeve in black with its lit edge, bent at the elbow (the elbow dropping, as an
+ * arm does), and a mitten at the end, its thumb toward the shoulder side.
+ */
 function arm(g: G, x0: number, y0: number, x1: number, y1: number, w = 6): void {
-  line(g, x0, y0, x1, y1, GLOVE.black, w)
-  line(g, x0, y0 - w / 3, x1, y1 - w / 3, GLOVE.blackL, 1)
-  oval(g, x1, y1, w * 0.7, w * 0.6, GLOVE.black)
+  const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1
+  // the elbow: off the straight line by a sixth of it, on the side toward the floor
+  let px = -dy / len, py = dx / len
+  if (py < 0) { px = -px; py = -py }
+  const ex = x0 + dx * 0.48 + px * len * 0.16, ey = y0 + dy * 0.48 + py * len * 0.16
+  line(g, x0, y0, ex, ey, GLOVE.black, w)
+  line(g, ex, ey, x1, y1, GLOVE.black, Math.max(3, w - 1))
+  line(g, x0, y0 - w / 3, ex, ey - w / 3, GLOVE.blackL, 1)
+  line(g, ex, ey - w / 3, x1, y1 - w / 3, GLOVE.blackL, 1)
+  // the cuff, then the mitten
+  const ux = dx / len, uy = dy / len
+  line(g, x1 - ux * w * 0.9 - px * w * 0.5, y1 - uy * w * 0.9 - py * w * 0.5, x1 - ux * w * 0.9 + px * w * 0.5, y1 - uy * w * 0.9 + py * w * 0.5, MITT.dark, 2)
+  oval(g, x1, y1, w * 0.8, w * 0.7, MITT.dark)
+  oval(g, x1 - 0.5, y1 - 0.5, w * 0.62, w * 0.52, MITT.base)
+  rect(g, x1 - w * 0.4, y1 - w * 0.45, Math.max(1, w * 0.4), 1, MITT.light)
+  // the thumb
+  oval(g, x1 - px * w * 0.6 - ux * w * 0.2, y1 - py * w * 0.6 - uy * w * 0.2, w * 0.3, w * 0.3, MITT.base)
 }
 
 // ---------------- the barn ----------------
@@ -534,12 +595,51 @@ function barn(g: G): void {
 // ---------------- the family ----------------
 
 const TUSKER = { ...C.tusker, cane: false, hat: null } as CastDef
-const NIGHTDRESS = { ...C.hester, dungarees: null, shirt: '#e8e4dc', shirt2: '#c4c0b8', pants: '#e8e4dc' } as CastDef
 
-/** Tusker as they left him on the first hook, Marjoram after the tub on the second, Hester on the last. */
+/** Tusker as they left him on the first hook, Marjoram after the tub on the second. */
 const tuskerHung = (u: number) => hanging(TUSKER, { u, opened: true, seed: 3 })
 const marjoramHung = (u: number) => hanging(C.marjoram as CastDef, { u, opened: true, scalded: true, seed: 5 })
-const hesterHung = (u: number) => hanging(NIGHTDRESS, { u, seed: 9 })
+
+/**
+ * What the story calls "something small" on the last hook (Hester, a child: the pictures never show her body): a small
+ * shape under a sacking cloth tied at the top, its outline giving nothing away, the cloth soaked dark from the bottom
+ * and the blood dripping off its hem. `u` is the scale the other hooks are drawn at.
+ */
+function somethingSmall(u: number): HTMLCanvasElement {
+  const w = Math.round(u * 13), h = Math.round(u * 22)
+  const [c, g] = canvas(w, h + Math.round(u * 12))
+  const cx = w / 2
+  const SACK = { base: '#8a7452', dark: '#5e4c34', light: '#a89068', weave: '#6e5a3e' }
+  // a rounded sack: narrow at the tie, full lower down, its hem uneven
+  for (let y = 0; y < h; y++) {
+    const t = y / h
+    const half = (t < 0.12 ? 0.12 + t * 2.4 : 0.42 + Math.sin(Math.min(1, (t - 0.12) / 0.8) * Math.PI * 0.5) * 0.06) * w
+    const hem = t > 0.9 ? Math.round(Math.sin(y * 1.7) * u * 0.6) : 0
+    const x0 = Math.round(cx - half) + hem, x1 = Math.round(cx + half) - hem
+    rect(g, x0 - 1, y, 1, 1, '#111d36')
+    rect(g, x1, y, 1, 1, '#111d36')
+    rect(g, x0, y, x1 - x0, 1, SACK.base)
+    rect(g, x0, y, Math.max(1, Math.round((x1 - x0) * 0.22)), 1, SACK.light)
+    rect(g, x1 - Math.max(1, Math.round((x1 - x0) * 0.25)), y, Math.max(1, Math.round((x1 - x0) * 0.25)), 1, SACK.dark)
+    for (let x = x0; x < x1; x++) if ((x + y * 2) % 5 === 0 && bayer(x, y) < 0.5) rect(g, x, y, 1, 1, SACK.weave)
+  }
+  rect(g, Math.round(cx - w * 0.44), h - 1, Math.round(w * 0.88), 1, '#111d36')
+  // a fold or two down the cloth
+  for (const fx of [-0.14, 0.16]) line(g, cx + w * fx, h * 0.2, cx + w * fx * 1.4, h * 0.86, SACK.dark)
+  // the tie at the top, round the neck of the sack, up to the hook
+  rect(g, cx - u * 2, Math.round(h * 0.06), u * 4, Math.max(2, Math.round(u * 0.8)), '#c8b07a')
+  rect(g, cx - u * 2, Math.round(h * 0.06) + Math.max(2, Math.round(u * 0.8)), u * 4, 1, '#8a7040')
+  // soaked dark from the bottom up through the weave, and running off the hem
+  const soak = stained(c, (q) => {
+    dith(q, 0, h * 0.56, w, h * 0.2, BLOOD.dark, 0.45)
+    rect(q, 0, h * 0.72, w, h * 0.28, BLOOD.dark)
+    dith(q, 0, h * 0.74, w, h * 0.22, BLOOD.mid, 0.5)
+  })
+  const [o, og] = canvas(c.width, c.height)
+  og.drawImage(soak, 0, 0)
+  for (const fx of [0.34, 0.5, 0.63]) stream(og, Math.round(w * fx), h - 2, h + u * (3 + fx * 6), Math.max(1, Math.round(u * 0.5)), 2)
+  return o
+}
 
 /** The leader on his stool in front of the post, his back to us, Loin tied there bleeding from the mouth, a rider behind him holding his head up, riders by the walls. */
 function stool(g: G, look: (who: string) => string): void {
@@ -583,10 +683,15 @@ function tusker(g: G): void {
   // the one on the right, holding him by the arm and the back of his neck
   stand(g, figure('rider', 'left', u), 330, 186)
   const him = stained(figure(TUSKER, 'down', u), (p, w, h) => {
-    // his brow split, the blood down over his eye and snout; his nose and mouth bleeding; his shirt spattered
-    rect(p, w * 0.58, h * 0.16, w * 0.12, 3, BLOOD.deep)
-    dith(p, w * 0.55, h * 0.16, w * 0.18, h * 0.3, BLOOD.mid, 0.7)
-    for (const fx of [0.58, 0.64]) rect(p, w * fx, h * 0.16, 2, h * 0.34, BLOOD.mid)
+    // his brow split on a slant, and the blood out of it following his face round the outside of the eye and down
+    // the side of the snout; his nose and mouth bleeding; his shirt spattered
+    gash(p, w * 0.5, h * 0.13, w * 0.74, h * 0.2, 2)
+    const run: readonly (readonly [number, number])[] = [[0.7, 0.2], [0.75, 0.25], [0.76, 0.3], [0.72, 0.35], [0.64, 0.39], [0.58, 0.44], [0.55, 0.52], [0.54, 0.6]]
+    for (let k = 1; k < run.length; k++) {
+      const [ax = 0, ay = 0] = run[k - 1] ?? [], [bx = 0, by = 0] = run[k] ?? []
+      line(p, w * ax, h * ay, w * bx, h * by, BLOOD.mid, 3)
+      line(p, w * ax - 1, h * ay, w * bx - 1, h * by, BLOOD.bright, 1)
+    }
     for (const fx of [0.45, 0.52]) rect(p, w * fx, h * 0.38, 3, h * 0.24, BLOOD.mid)
     dith(p, w * 0.3, h * 0.56, w * 0.4, h * 0.25, BLOOD.mid, 0.4)
     dith(p, w * 0.38, h * 0.6, w * 0.24, h * 0.12, BLOOD.dark, 0.5)
@@ -596,15 +701,26 @@ function tusker(g: G): void {
   arm(g, 300, 128, 274, 132, 7)
   arm(g, 286, 150, 268, 156, 7)
   arm(g, 178, 140, 208, 152, 7)
-  // the broken arm: the sleeve, then the forearm hanging off at an angle, the bone out white and the blood off it
-  line(g, 178, 156, 186, 172, GLOVE.black, 7)
-  line(g, 186, 172, 172, 192, GLOVE.black, 6)
-  oval(g, 171, 194, 4, 4, GLOVE.black)
-  line(g, 185, 170, 192, 166, '#ece6da', 3)
-  rect(g, 191, 165, 2, 2, '#ffffff')
-  rect(g, 186, 168, 5, 3, BLOOD.bright)
-  stream(g, 186, 174, 186, 2, 3)
+  // the broken arm: the upper arm down to the elbow, the forearm snapped halfway and hanging back the wrong way,
+  // the bone out of the sleeve at the break, white edged in dark, and the blood off it
+  line(g, 176, 150, 186, 168, GLOVE.black, 7)
+  line(g, 186, 168, 194, 180, GLOVE.black, 6)
+  line(g, 194, 180, 178, 196, GLOVE.black, 6)
+  oval(g, 176, 198, 4, 3.5, MITT.dark)
+  oval(g, 176, 197, 3, 2.5, MITT.base)
+  tri(g, [[192, 176], [206, 170], [195, 181]], '#111d36')
+  tri(g, [[193, 177], [204, 171], [195, 180]], '#ece6da')
+  rect(g, 202, 171, 2, 1, '#ffffff')
+  rect(g, 191, 177, 5, 4, BLOOD.bright)
+  stream(g, 194, 181, 190, 2, 3)
   block(g, 240, 214, 34, 50)
+  // his hand over the block's edge, gripping it: he's fighting them
+  const th = '#a88a76', thD = '#7f6656'
+  rect(g, 255, 159, 16, 8, '#111d36')
+  rect(g, 256, 160, 14, 6, th)
+  for (let k = 0; k < 4; k++) { rect(g, 256 + k * 4, 165, 3, 5, '#111d36'); rect(g, 256 + k * 4, 165, 2, 4, th) }
+  rect(g, 256, 160, 14, 1, '#c8aa96')
+  rect(g, 269, 160, 1, 6, thD)
   // the block's top, where his hands will be put: spattered already from him
   splat(g, 240, 166, 26, 30, 11)
   light(g, [{ x: 240, y: 58, r: 280, tint: LANTERN }], [0.1, 0.12, 0.2])
@@ -615,33 +731,37 @@ function hook(g: G): void {
   barnWall(g)
   hooks(g, [60, 110, 380, 430], 30)
   lantern(g, 170, 54)
-  const hx = 240, top = 52
+  const hx = 240, top = 40
   const body = tuskerHung(3.8)
   // the wall behind him, sprayed when they cut his throat
   splat(g, hx + 30, 120, 60, 90, 21)
   splat(g, hx - 40, 140, 40, 40, 22)
   onHook(g, hx, top, body)
-  basin(g, hx, 174, 64, 30)
+  basin(g, hx, 184, 64, 26)
   // the floor round the barrel, and what's run off to the gutter
   pool(g, hx - 6, 196, 70, 9)
   pool(g, hx + 64, 186, 30, 5)
   splat(g, hx, 186, 70, 60, 23)
   // the one holding him steady by his leg
   stand(g, stained(figure('rider', 'right', 3.8), (p, w, h) => splat(p, w * 0.7, h * 0.6, w * 0.3, 40, 25)), 128, 190)
-  arm(g, 150, 114, 214, 66, 6)
+  arm(g, 150, 114, 222, 62, 6)
   // the one with the knife, its point in at the breastbone, drawing it down: blood to his elbow
   stand(g, stained(figure('rider', 'left', 3.8), (p, w, h) => { splat(p, w * 0.3, h * 0.55, w * 0.35, 70, 27); dith(p, 0, h * 0.5, w * 0.4, h * 0.3, BLOOD.mid, 0.35) }), 356, 192)
-  arm(g, 334, 124, 272, 104, 6)
-  line(g, 326, 121, 276, 105, BLOOD.mid, 2)
-  knife(g, 270, 103, 244, 80, 0.7)
+  arm(g, 334, 136, 274, 118, 6)
+  line(g, 326, 133, 278, 119, BLOOD.mid, 2)
+  knife(g, 272, 117, 246, 94, 0.7)
   light(g, [{ x: 170, y: 64, r: 280, tint: LANTERN, power: 1.1 }, { x: 240, y: 120, r: 120, tint: [0.3, 0.2, 0.1] }], [0.08, 0.08, 0.14])
 }
 
-/** A close panel, in the close-up's place and frame, on black: drawn by `art` at 180 x 180. */
+/** A close panel's dither cell: about the size of an art pixel of the cast drawn there. */
+const PANEL_CELL = 3
+
+/** A close panel, in the close-up's place and frame, on black: drawn by `art` at 180 x 180 (its dither in cells). */
 function panel(g: G, art: (p: G) => void): void {
   rect(g, 0, 0, W, H, VOID)
   const [c, p] = canvas(180, 180)
-  art(p)
+  CELL = PANEL_CELL
+  try { art(p) } finally { CELL = 1 }
   const x = W / 2 - 90, y = 6
   g.drawImage(c, x, y)
   rect(g, x - 3, y - 3, 186, 3, '#111d36')
@@ -715,59 +835,71 @@ function gloves(g: G): void {
   panel(g, (p) => {
     rect(p, 0, 0, 180, 180, '#120c14')
     glow(p, 110, 50, 110, 80, '#2a1a24', 0.9)
-    // what hangs behind him, at his shoulder: his father, opened, the barrel under him
-    const t = tuskerHung(1.7)
+    // what hangs behind him, at his shoulder: his father, opened, the barrel under him (a step back in the dark, so
+    // it's there without pulling the eye from the hands)
+    const t = tinted(tuskerHung(1.7), [0.62, 0.58, 0.64])
     rect(p, 150, 0, 2, 12, IRON.dark)
-    p.drawImage(t, Math.round(151 - t.width / 2), 12)
-    basin(p, 151, 84, 28, 14)
+    p.drawImage(t, Math.round(151 - t.width / 2), 8)
+    basin(p, 151, 92, 28, 14)
     coat(p, 108, 108, 4)
     mask(p, 108, 22, 2.8, true)
-    // the gloved hand, up in front of him, palm to us: soaked red from the fingertips down, the cuff wet through
-    const gx = 18, gy = 98, s = 3.4
-    rect(p, gx - 6, gy + 13 * s, 15 * s, 40, LS.coatD)
-    rect(p, gx - 6, gy + 13 * s, 15 * s, 3, LS.red)
+    // the gloved hand, up in front of him, palm to us, the size of his face: soaked red from the fingertips down,
+    // the cuff wet through
+    const gx = 26, gy = 130, s = 2.6
+    rect(p, gx - 4, gy + 13 * s, 13 * s, 40, LS.coatD)
+    rect(p, gx - 4, gy + 13 * s, 13 * s, 3, LS.red)
     const [hc, hg] = canvas(60, 60)
     hand(hg, 12, 2, s, LS.glove, '#a8a090', '#f4efe4')
     const glove = stained(hc, (q) => {
       for (let i = 0; i < 4; i++) {
         const fx = 12 + i * 2.5 * s
-        rect(q, fx, 0, 2 * s, 9 + i * 2, BLOOD.mid)
-        rect(q, fx, 0, 2 * s, 3, BLOOD.dark)
-        rect(q, fx + 2, 9 + i * 2, 2, 6 + ((i * 5) % 7), BLOOD.mid)
+        rect(q, fx, 0, 2 * s, 8 + i * 2, BLOOD.mid)
+        rect(q, fx + 2 * s - 2, 0, 2, 8 + i * 2, BLOOD.dark)
       }
-      dith(q, 0, 14, 60, 12, BLOOD.mid, 0.45)
-      rect(q, 18, 24, 2, 18, BLOOD.mid)
-      rect(q, 30, 22, 2, 14, BLOOD.mid)
+      rect(q, 12, 13, 26, 4, BLOOD.mid)
+      rect(q, 12, 17, 26, 1, BLOOD.dark)
     })
     p.drawImage(glove, gx - 12, gy)
-    // the glove's longest finger drawn out of it, long and empty, by the other hand
-    const fx = gx + 2.5 * s
-    rect(p, fx, gy - 24, 2 * s - 1, 28, '#d0c8b8')
-    rect(p, fx + 2 * s - 2, gy - 24, 1, 28, '#a8a090')
-    for (const y of [gy - 18, gy - 10, gy - 3]) rect(p, fx, y, 2 * s - 1, 1, '#a8a090')
-    rect(p, fx, gy - 24, 2 * s - 1, 12, BLOOD.mid)
-    // the bare hand, over it from above, fingers down, pinching the end of it: red to the wrist where it soaked through
-    const bare = '#c8a8a0', bareD = '#9a7a74', bareL = '#e0c4bc'
-    const [bc, bg] = canvas(60, 60)
-    hand(bg, 12, 2, 3.2, bare, bareD, bareL)
-    const red = stained(bc, (q) => {
-      dith(q, 0, 0, 60, 60, BLOOD.mid, 0.5)
-      for (let i = 0; i < 4; i++) rect(q, 12 + i * 8 + 1, 0, 3, 14 + ((i * 7) % 9), BLOOD.mid)
-      rect(q, 14, 30, 22, 3, BLOOD.dark)
-      rect(q, 14, 36, 18, 2, BLOOD.dark)
-    })
-    p.save()
-    p.translate(fx - 18, gy - 22)
-    p.scale(1, -1)
-    p.drawImage(red, 0, 0)
-    p.restore()
-    // its wrist and sleeve, up out of the top of the picture
-    rect(p, fx - 6, gy - 100, 24, 36, '#b8988e')
-    dith(p, fx - 6, gy - 100, 24, 36, BLOOD.mid, 0.5)
-    rect(p, fx - 12, gy - 100, 34, 12, LS.coatD)
-    rect(p, fx - 12, gy - 89, 34, 2, LS.red)
-    // and the drip off the fingertip onto the glove
-    stream(p, fx + 2, gy - 22, gy - 2, 2, 0)
+    // the glove's longest finger drawn out of it by the other hand: a stretched, empty finger of glove leather, its
+    // seam down it, pinched thin where it's held
+    const fx = gx + 2.5 * s, tipY = gy - 20
+    for (let y = tipY; y < gy + 4; y++) {
+      const t2 = (y - tipY) / (gy + 4 - tipY), wd = t2 < 0.15 ? 2 : t2 < 0.3 ? 3 : 4
+      const x0 = Math.round(fx + 2 - wd / 2)
+      rect(p, x0 - 1, y, wd + 2, 1, '#111d36')
+      rect(p, x0, y, wd, 1, LS.glove)
+      rect(p, x0 + wd - 1, y, 1, 1, '#a8a090')
+    }
+    for (let y = tipY + 3; y < gy + 4; y += 3) rect(p, Math.round(fx + 2), y, 1, 1, '#a8a090')
+    rect(p, fx, gy - 2, 5, 6, BLOOD.mid)
+    // the bare hand, in from his coat sleeve on the right: the back of it lit from the lantern side, thumb and finger
+    // pinching the glove's tip; red to the wrist where it soaked through, in two tones
+    const sk = { l: '#e0c4bc', m: '#c8a8a0', d: '#9a7a74' }
+    const hy = tipY - 6
+    // the sleeve, out of the right of the picture, its lining at the cuff
+    rect(p, fx + 30, hy - 7, 180 - fx - 30, 22, '#111d36')
+    rect(p, fx + 31, hy - 6, 180 - fx - 31, 20, LS.coatD)
+    rect(p, fx + 31, hy - 6, 180 - fx - 31, 2, LS.coatL)
+    rect(p, fx + 31, hy - 6, 3, 20, LS.red)
+    // the back of the hand
+    rect(p, fx + 12, hy - 3, 20, 15, '#111d36')
+    rect(p, fx + 13, hy - 2, 18, 13, sk.m)
+    rect(p, fx + 13, hy - 2, 18, 4, sk.l)
+    rect(p, fx + 13, hy + 8, 18, 3, sk.d)
+    // the finger and the thumb, out to the left to the tip of the glove
+    rect(p, fx + 1, hy + 1, 13, 5, '#111d36')
+    rect(p, fx + 2, hy + 2, 12, 3, sk.m)
+    rect(p, fx + 2, hy + 2, 12, 1, sk.l)
+    rect(p, fx + 3, hy + 7, 11, 5, '#111d36')
+    rect(p, fx + 4, hy + 8, 10, 3, sk.m)
+    rect(p, fx + 4, hy + 10, 10, 1, sk.d)
+    // the red on it, solid: over the finger, the thumb and the knuckles, up to where the cuff was
+    rect(p, fx + 2, hy + 3, 12, 2, BLOOD.mid)
+    rect(p, fx + 4, hy + 8, 10, 2, BLOOD.mid)
+    rect(p, fx + 4, hy + 10, 10, 1, BLOOD.dark)
+    rect(p, fx + 13, hy + 4, 14, 4, BLOOD.mid)
+    rect(p, fx + 13, hy + 8, 14, 3, BLOOD.dark)
+    rect(p, fx + 20, hy - 2, 3, 6, BLOOD.mid)
     light(p, [{ x: 10, y: 60, r: 200, tint: LANTERN }, { x: 150, y: 40, r: 70, tint: [0.4, 0.28, 0.18] }], [0.2, 0.17, 0.22])
   })
 }
@@ -914,7 +1046,8 @@ const inLampDoor = (x: number, y: number): boolean => x >= LAMP_DOOR.x && x < LA
 
 /**
  * Later in the night, from the post: the barn door open on the lane, Tusker and Marjoram on the first hooks, the
- * last hook empty. With `her`, the rider back from the lane has hung Hester on it and stands back from her.
+ * last hook empty. With `her`, the rider back from the lane has hung something small on it, under sacking, and stands
+ * back from it, his gloves wet.
  */
 function lampBarn(g: G, her: boolean): void {
   barnWall(g)
@@ -930,12 +1063,13 @@ function lampBarn(g: G, her: boolean): void {
   pool(g, 92, 182, 96, 8)
   splat(g, 92, 176, 90, 60, 51)
   if (her) {
-    // something small on the last hook: her, in her nightdress, her throat cut, the blood off her pigtails into the straw
-    onHook(g, 210, 48, hesterHung(2.6))
-    pool(g, 210, 164, 22, 5)
-    splat(g, 210, 160, 26, 26, 53)
-    // and him, standing back from her, his gloves wet to the cuff
+    // something small on the last hook, as the story says it: a shape under sacking, the blood under it in the straw
+    onHook(g, 210, 52, somethingSmall(2.6))
+    pool(g, 210, 166, 22, 5)
+    splat(g, 210, 162, 24, 24, 53)
+    // and him, standing back from it, his gloves wet to the cuff and dripping
     stand(g, stained(figure('rider', 'left', 3.2), (p, w, h) => { dith(p, 0, h * 0.5, w * 0.35, h * 0.3, BLOOD.mid, 0.5); splat(p, w * 0.3, h * 0.65, w * 0.3, 30, 55) }), 270, FLOOR + 8)
+    for (const [x, y] of [[249, 128], [255, 131]] as const) { rect(g, x, y, 5, 6, BLOOD.mid); rect(g, x, y, 5, 1, BLOOD.wet); stream(g, x + 2, y + 6, y + 14, 1, 2) }
   } else chainHook(g, 210, 52)
   light(g, [{ x: 92, y: 60, r: 280, tint: LANTERN, power: 1.05 }], [0.1, 0.1, 0.16], inLampDoor)
 }
@@ -986,6 +1120,10 @@ function plough(g: G): void {
     rect(p, w * 0.66, h * 0.18, 3, h * 0.22, BLOOD.mid)
     rect(p, w * 0.64, h * 0.16, w * 0.12, 2, BLOOD.deep)
   })
+  // his neck, behind him, so his head sits on his shoulders at this size (the sprite leaves a gap there drawn big)
+  rect(g, 331, 105, 18, 12, '#111d36')
+  rect(g, 333, 105, 14, 12, '#8f6a4c')
+  rect(g, 333, 105, 3, 12, '#b98f6c')
   stand(g, b, 340, 182)
   line(g, 374, 138, 384, 156, '#c8b07a', 2)
   line(g, 312, 140, 306, 160, '#c8b07a', 2)
@@ -1013,11 +1151,15 @@ function river(g: G, after: boolean): void {
   }
   const bx = 300, wy = Math.round(top(bx)) + 20
   if (!after) {
-    // the four of them in to the waist, bent over him, pressing him down
-    for (const [x, dir, f] of [[232, 'right', 0], [268, 'right', 1], [334, 'left', 2], [370, 'left', 0]] as const) stand(g, figure('rider', dir, 3.4, f), x, wy + 36, wy - 2)
-    // the water churned white where he is, and red in it; his face under it, his mouth open
-    glow(g, bx, wy + 2, 60, 12, '#f0f4f8', 0.95)
-    dith(g, bx - 50, wy - 4, 100, 16, '#b05a60', 0.35)
+    // the four of them in to the waist, bent over him, pressing him down: staggered in depth, not a row. One on the far
+    // side, smaller and higher, half behind the splash; one leaning in over his face; one turned side on; and one near
+    // us, bigger and lower, only his back and shoulders out of the water
+    for (const [x, dir, f, u, dy] of [[318, 'left', 2, 2.8, -8], [268, 'right', 1, 3.4, -2], [352, 'left', 0, 3.2, 3]] as const) {
+      stand(g, figure('rider', dir, u, f), x, wy + 36 + dy, wy - 2 + dy)
+    }
+    // the water churned white where he is
+    glow(g, bx, wy + 2, 64, 13, '#f0f4f8', 0.95)
+    // his face under it, his mouth open
     oval(g, bx - 4, wy + 6, 15, 8, '#b98f6c')
     oval(g, bx - 4, wy + 3, 11, 4, '#c8a080')
     rect(g, bx - 9, wy + 4, 3, 2, '#1a1010')
@@ -1025,20 +1167,39 @@ function river(g: G, after: boolean): void {
     oval(g, bx - 4, wy + 10, 3, 2, '#2a0a0a')
     rect(g, bx - 12, wy + 7, 3, 1, BLOOD.bright)
     glow(g, bx - 4, wy + 6, 18, 6, '#d8e4ec', 0.45)
+    // the red in the water: streaks pulled off downstream by the current, thinning as they go
+    for (const [y0, len, seed] of [[wy + 2, 120, 1], [wy + 9, 90, 2], [wy - 3, 70, 3]] as const) {
+      const R = rnd(seed + 80)
+      for (let k = 0; k < len; k++) {
+        const x = bx + 6 + k, y = Math.round(y0 + Math.sin(k / 13 + seed) * 2.5 + k * 0.06)
+        const keep = 1 - k / len
+        if (R() > keep + 0.15) continue
+        rect(g, x, y, 1, k < len * 0.4 ? 2 : 1, k < len * 0.25 ? BLOOD.bright : R() < 0.5 ? BLOOD.mid : '#8a4a50')
+      }
+    }
     // their hands on his head and his chest, holding him under
-    arm(g, 250, wy - 22, bx - 14, wy + 4, 6)
-    arm(g, 286, wy - 16, bx - 4, wy + 2, 6)
-    arm(g, 318, wy - 18, bx + 8, wy + 10, 6)
-    arm(g, 352, wy - 22, bx + 16, wy + 8, 6)
-    // his arm up out of it, clawing at nothing, the rope still on the wrist
+    arm(g, 282, wy - 20, bx - 4, wy + 2, 6)
+    arm(g, 312, wy - 22, bx + 8, wy + 8, 5)
+    arm(g, 346, wy - 18, bx + 16, wy + 8, 6)
+    // his arm up out of it, clawing at nothing, the rope still on the wrist: the one thing in the picture that's his
     const hx = bx + 34
+    rect(g, hx - 1, wy - 35, 10, 40, '#111d36')
     rect(g, hx, wy - 34, 8, 38, '#b98f6c')
     rect(g, hx, wy - 34, 2, 38, '#c8a080')
     rect(g, hx + 6, wy - 34, 2, 38, '#8f6a4c')
-    for (let k = 0; k < 4; k++) rect(g, hx - 3 + k * 4, wy - 44 + (k % 2) * 3, 3, 11, '#b98f6c')
+    for (let k = 0; k < 4; k++) { rect(g, hx - 4 + k * 4, wy - 45 + (k % 2) * 3, 4, 12, '#111d36'); rect(g, hx - 3 + k * 4, wy - 44 + (k % 2) * 3, 3, 11, '#b98f6c') }
     rect(g, hx, wy - 20, 8, 3, '#c8b07a')
     rect(g, hx + 2, wy - 30, 2, 8, BLOOD.mid)
+    // a ring of white water thrown up round it
+    for (let a2 = 0; a2 < 26; a2++) {
+      const t = (a2 / 26) * Math.PI * 2, r = 9 + (a2 % 3) * 2
+      rect(g, Math.round(hx + 4 + Math.cos(t) * r), Math.round(wy + 2 + Math.sin(t) * r * 0.35 - Math.abs(Math.sin(t * 2)) * 3), 2, 2, a2 % 2 ? '#f4f8ff' : '#d8e4ec')
+    }
     for (const [dx, dy] of [[-40, -10], [50, -16], [-16, -20], [20, -26], [62, -4], [-56, -2]] as const) rect(g, bx + dx, wy + dy, 2, 2, '#f4f8ff')
+    // the near one last, over the splash: bigger and lower, his back to us, the water to his chest, his arm down on
+    // Barnaby's chest
+    stand(g, figure('rider', 'up', 4.2, 0), 226, wy + 52, wy + 12)
+    arm(g, 240, wy - 4, bx - 14, wy + 6, 8)
   } else {
     // the water going still, ripples, a red drift going down it, and him face down, going round the bend
     for (const r of [12, 22, 32]) for (let a = 0; a < 70; a++) { const t = (a / 70) * Math.PI * 2; if (a % 3) rect(g, Math.round(bx + Math.cos(t) * r), Math.round(wy + Math.sin(t) * r * 0.25), 1, 1, '#a8b8c8') }
@@ -1178,7 +1339,8 @@ const inSunDoor = (x: number, y: number): boolean => x >= SUN_DOOR.x && x < SUN_
 
 /**
  * Sunrise, from the post: the barn door open on the lane and the riders going down it into the sun; in here, in the
- * first light across the floor, the three on the hooks as they're left for the morning, and the blood under them.
+ * first light across the floor, the three hooks as they're left for the morning (the last one's under sacking), and
+ * the blood under them.
  */
 function sunrise(g: G): void {
   barnWall(g)
@@ -1195,7 +1357,7 @@ function sunrise(g: G): void {
   basin(g, 64, 166, 50, 22)
   onHook(g, 160, 46, marjoramHung(3))
   basin(g, 160, 166, 50, 22)
-  onHook(g, 248, 46, hesterHung(2.6))
+  onHook(g, 248, 50, somethingSmall(2.6))
   pool(g, 150, 192, 150, 9)
   pool(g, 248, 172, 26, 5)
   splat(g, 150, 186, 150, 120, 71)
@@ -1260,16 +1422,29 @@ function steam(x: number, y: number, w: number, high: number, n = 22) {
 /** Smoke off the brand, grey, curling up out of the panel's top. */
 function smoke(x: number, y: number) {
   return (g: G, t: number): void => {
+    CELL = PANEL_CELL
     for (let k = 0; k < 12; k++) {
       const p = ((t * 0.3 + k / 12) % 1)
       glow(g, x + Math.sin(t * 1.3 + k * 2.1) * (2 + p * 14), y - p * 100, 3 + p * 10, 3 + p * 7, '#8a8480', 0.7 * (1 - p))
     }
+    CELL = 1
   }
 }
 
 const drawn = new Map<string, HTMLCanvasElement>()
 
-/** The bike's lamp, back up the lane through the door, slowly, alone; then (`HUNG_AT`) Hester on the last hook. */
+/** The river churning round the struggle: white flecks in two frames, turning over (still under Reduce Motion). */
+function churn(g: G, t: number): void {
+  const bx = 300, wy = Math.round(118 + Math.sin(bx / 90) * 6 - (bx - 100) * 0.05) + 20
+  const f = Math.floor(t * 3) % 2
+  const R = rnd(f ? 91 : 92)
+  for (let k = 0; k < 34; k++) {
+    const a = R() * Math.PI * 2, d = 20 + R() * 46
+    rect(g, Math.round(bx + Math.cos(a) * d), Math.round(wy + 4 + Math.sin(a) * d * 0.2), R() < 0.3 ? 3 : 2, 1, R() < 0.5 ? '#f4f8ff' : '#c0d0dc')
+  }
+}
+
+/** The bike's lamp, back up the lane through the door, slowly, alone; then (`HUNG_AT`) something small on the last hook. */
 const LAMP_UP = 2.6
 const HUNG_AT = 3
 function lampUp(g: G, t: number): void {
@@ -1298,7 +1473,7 @@ const STILLS: Readonly<Record<string, Still>> = {
   'c4.hester': { draw: hester },
   'c4.lamp': { draw: (g) => lampBarn(g, false), over: lampUp },
   'c4.plough': { draw: plough },
-  'c4.river': { draw: (g) => river(g, false) },
+  'c4.river': { draw: (g) => river(g, false), over: churn },
   'c4.river.after': { draw: (g) => river(g, true) },
   'c4.iron': { draw: iron, loin: true, over: smoke(150 + 142, 6 + 140) },
   'c4.handkerchief': { draw: handkerchief },
@@ -1324,7 +1499,7 @@ export function drawStill(g: G, id: string, t: number, look: (who: string) => st
     drawn.set(key, c)
   }
   g.drawImage(c, 0, 0, W, H)
-  // under Reduce Motion only the lamp's picture is drawn on, at its end: the lamp at the door and her on the hook
+  // under Reduce Motion only the lamp's picture is drawn on, at its end: the lamp at the door and the last hook taken
   if (s.over && !RM) s.over(g, t)
   else if (s.over && id === 'c4.lamp') s.over(g, 14)
 }
