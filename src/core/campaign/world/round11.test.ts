@@ -9,7 +9,8 @@ describe('flat things in the grass', () => {
     const blocking = Object.values(MAPS).flatMap((m) => (m.decor ?? []).filter((d) => d.block).map((d) => d.who))
     expect(blocking).toContain('bike.rider.down')
     expect(blocking).toContain('trike.bits')
-    for (const who of new Set(blocking)) expect(LOW_DECOR.has(who), who).toBe(['bike.rider.down', 'trike.bits'].includes(who))
+    // (and, from Chapter 5's round 18, the door guard's hat dropped against the wall)
+    for (const who of new Set(blocking)) expect(LOW_DECOR.has(who), who).toBe(['bike.rider.down', 'trike.bits', 'hat.dropped'].includes(who))
   })
 
   it('Loin doesn\u2019t step aside for something low beside or below him', () => {

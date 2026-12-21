@@ -90,14 +90,17 @@ export function apart(me: { x: number; y: number }, spots: readonly Spot[], pip?
   })
   // straight above or below him: the two stand a little further apart up and down, the more when neither stepped aside
   const dys = spots.map(() => 0)
+  const lyingAt = (x: number, y: number) => spots.some((t) => t.low && t.x === x && t.y === y)
   let meDy = 0
   spots.forEach((s, i) => {
     if (s.low || s.x !== me.x || Math.abs(s.y - me.y) !== 1) return
     // stood still for Pip (Loin stepped, they couldn't): the whole lift, as in a crowd
     const nudge = (mine || theirs[i]) && !forPip.has(i) ? NUDGE_UP_DOWN / 2 : NUDGE_UP_DOWN
     const up = s.y < me.y
-    // someone fixed (a prop, a walker) stays where they are, and Loin takes all of it
-    if (!s.fixed) dys[i] = up ? -nudge : nudge
+    // someone fixed (a prop, a walker) stays where they are, and Loin takes all of it; someone lifted up toward
+    // something lying flat straight above them takes only half a nudge, as Loin does (`most`), so the dropped hat
+    // against the wall never sits on their head
+    if (!s.fixed) dys[i] = up ? -(lyingAt(s.x, s.y - 1) ? Math.min(nudge, NUDGE_UP_DOWN / 2) : nudge) : nudge
     meDy += (up ? 1 : -1) * (s.fixed ? nudge * 2 : nudge)
   })
   // never lifted onto someone lying down: toward a lying neighbour he takes only half a nudge
@@ -110,10 +113,11 @@ export function apart(me: { x: number; y: number }, spots: readonly Spot[], pip?
 export const WIDE_DECOR: ReadonlySet<string> = new Set(['trike', 'trike.bits', 'bike.rider', 'bike.rider.down'])
 
 /**
- * Blocking things that lie flat in the grass (the riders' bike where it went down, the tricycle in bits on its sack):
- * nothing stands up off them, so nobody steps aside for them and Pip stays in sight on the tile above them.
+ * Blocking things that lie flat in the grass (the riders' bike where it went down, the tricycle in bits on its sack,
+ * the door guard's dropped hat against the wall): nothing stands up off them, so nobody steps aside for them and Pip
+ * stays in sight on the tile above them.
  */
-export const LOW_DECOR: ReadonlySet<string> = new Set(['bike.rider.down', 'trike.bits'])
+export const LOW_DECOR: ReadonlySet<string> = new Set(['bike.rider.down', 'trike.bits', 'hat.dropped'])
 
 /** Whether a piece of dressing covers a tile: its own, and for a wide one the tiles either side of it. */
 export function covers(d: { readonly who: string; readonly x: number; readonly y: number }, x: number, y: number): boolean {

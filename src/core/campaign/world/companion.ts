@@ -20,41 +20,14 @@ export function crowds(who: At, x: number, y: number): boolean {
 }
 const ROUND: readonly Dir[] = ['up', 'down', 'left', 'right']
 
-/** Things left lying that Gristle never stops on or just under (his head reaches the tile above): the door guard's hat. */
-export const NOT_UNDER: ReadonlySet<string> = new Set(['hat.dropped'])
-
 /**
- * Whether x, y is a tile Gristle never settles, rests or is put down on among the decor shown: on a dropped hat, or
- * straight under it, where he'd look to be wearing it. He may still walk across.
+ * Whether Gristle stood on x, y would be anywhere against someone at `who`: crowds, or a corner above them as well,
+ * where his snout and tusks, side on, go behind their head. Making way for Loin he picks a tile clear even of that
+ * first (makeWay's `clear`), before one only clear of crowds.
  */
-export function underHat(decor: readonly { readonly who: string; readonly x: number; readonly y: number }[], x: number, y: number): boolean {
-  return decor.some((d) => NOT_UNDER.has(d.who) && d.x === x && (d.y === y || d.y + 1 === y))
-}
-
-/**
- * Gristle following, his next step (`step`) on the hat or under it: a step next to him off it instead, where one is
- * open (`ok`), never Loin's tile and no further from Loin than `step` (a length off him where the step was, never up
- * against him); else `step` as it was. The hat is only ever a preference: he never falls behind for it.
- */
-export function roundHat(from: At, me: At, step: Tile, ok: (x: number, y: number) => boolean, hat: (x: number, y: number) => boolean): Tile {
-  if (!hat(step[0], step[1])) return step
-  const g = gapOf(me, step[0], step[1])
-  const least = Math.min(g, 2)
-  const alts = ROUND.map((d) => ahead(from.x, from.y, d)).filter(([x, y]) =>
-    !(x === me.x && y === me.y) && ok(x, y) && !hat(x, y) && gapOf(me, x, y) <= g && gapOf(me, x, y) >= least)
-  alts.sort((a, b) => Math.abs(gapOf(me, a[0], a[1]) - 2) - Math.abs(gapOf(me, b[0], b[1]) - 2))
-  return alts[0] ?? step
-}
-
-/**
- * Of two ways to a resting place, the one that ends off the hat (`off`) where it ends no further from Loin than the
- * best way of all (`any`); else `any`. Resting off the hat is only worth it where it costs him nothing.
- */
-export function offHatFirst(off: readonly Tile[] | null, any: readonly Tile[] | null, me: At): readonly Tile[] | null {
-  if (!off || !off.length) return any
-  if (!any || !any.length) return off
-  const end = (w: readonly Tile[]) => w[w.length - 1]!
-  return gapOf(me, ...end(off)) <= gapOf(me, ...end(any)) ? off : any
+export function touches(who: At, x: number, y: number): boolean {
+  const dx = Math.abs(x - who.x), dy = Math.abs(y - who.y)
+  return dx <= 1 && dy <= 1 && dx + dy > 0
 }
 
 /**

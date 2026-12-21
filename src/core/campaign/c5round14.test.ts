@@ -62,10 +62,11 @@ describe('the door guard’s hat', () => {
   const town = MAPS['bramblecross.town']!
   // (round 15: one a seat; this is the one for a save from before the seats were kept)
   const hat = (town.decor ?? []).find((d) => d.who === 'hat.dropped' && d.x === 11 && !d.when?.includes('c5.doorguard.seat.11'))!
-  it('lies on the bit of wall where he sat, flat, not in anyone’s way', () => {
+  it('lies on the bit of wall where he sat, flat against it', () => {
     expect(hat).toBeDefined()
     expect([hat.x, hat.y]).toEqual([11, 6])
-    expect(hat.block).toBeFalsy()
+    // (in the way since round 18, tucked against the wall: c5round18)
+    expect(hat.block).toBe(true)
     expect(tileAt(town, 11, 6)?.walk).toBe(true)
     expect(tileAt(town, 11, 5)?.walk).toBe(false)
     // (where the fight's after-scene sits him first)
