@@ -6,7 +6,7 @@
 // it on the game's grid.
 
 import {
-  cadenceFor, elevationAt, gradeAt, rideRoad, speedFor, valleyWorld, type LevelSpan, type StoryRide,
+  cadenceFor, elevationAt, gradeAt, rideRoad, roadAheadOf, speedFor, valleyWorld, type AheadPoint, type LevelSpan, type StoryRide,
 } from '@core/campaign'
 import { CLEAR, FLAT_ROAD, PX_PER_M, Raster, renderFrame, ROAD_BASE, shapeSlope, SpriteCache, stepCamera, type FrameCaches, type RoadShape, type World } from '@core/pixel-road'
 import { UI } from './art/grid'
@@ -92,9 +92,18 @@ export class RideView {
     if (rolling && this.speedMps > 0) this.crankOthers += (OTHERS_RPM / 60) * TAU * dt
   }
 
-  /** The grade underfoot now, %. */
+  /**
+   * Where the riders are drawn on the road, m: the camera's place (it rolls a little behind the distance, eased), or the
+   * distance under Reduce Motion, where the camera holds still. The grade box and the road ahead read the road here, so
+   * they turn at a crest as the drawn road does, never a second before it.
+   */
+  get shownM(): number {
+    return this.reduced ? this.distM : this.cameraM
+  }
+
+  /** The grade underfoot now, where the riders are drawn, %. */
   gradeNow(): number {
-    return gradeAt(this.ride.grade, this.distM)
+    return gradeAt(this.ride.grade, this.shownM)
   }
 
   /** The road's shape for this frame (bridges kept level). */
@@ -166,11 +175,8 @@ export class RideView {
     g.restore()
   }
 
-  /** The road ahead, every `stepM` for `spanM`: distance from here, height above here (m) and grade (%). */
-  ahead(spanM: number, stepM: number): { d: number; ele: number; g: number }[] {
-    const out: { d: number; ele: number; g: number }[] = []
-    const e0 = elevationAt(this.ride.grade, this.distM)
-    for (let d = 0; d <= spanM; d += stepM) out.push({ d, ele: elevationAt(this.ride.grade, this.distM + d) - e0, g: gradeAt(this.ride.grade, this.distM + d + stepM / 2) })
-    return out
+  /** The road ahead, every `stepM` for `spanM`, level past `leftM` metres from here (where the ride ends). */
+  ahead(spanM: number, stepM: number, leftM = Infinity): AheadPoint[] {
+    return roadAheadOf(this.ride.grade, this.shownM, spanM, stepM, this.shownM + leftM)
   }
 }

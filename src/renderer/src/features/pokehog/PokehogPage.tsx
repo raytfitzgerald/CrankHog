@@ -38,7 +38,7 @@ const JUMPS: { label: string; save: SaveGame }[] = [
   { label: 'Brannock (a boss fight)', save: { v: 1, chapter: 5, map: 'bramblecross.bridge', x: 8, y: 5, dir: 'right', flags: [...A1_DONE, 'c5', 'c5-toll-dogs.won', 'c5-toll-dogs.done'], at: 0 } },
   { label: 'The ditch, the choice', save: { v: 1, chapter: 5, map: 'bramblecross.ditch', x: 12, y: 11, dir: 'down', flags: [...A1_DONE, 'c5', 'c5-toll-dogs.won', 'c5-toll-riders.won', 'c5-brannock.won'], at: 0, resume: 'c5.ditch' } },
   { label: 'Bramblecross, the counting house', save: { v: 1, chapter: 5, map: 'bramblecross.town', x: 13, y: 8, dir: 'up', flags: [...A1_DONE, ...C5_DITCH], at: 0 } },
-  { label: 'The Toll Gate, after the ledgers', save: { v: 1, chapter: 5, map: 'bramblecross.inn', x: 6, y: 6, dir: 'up', flags: [...A1_DONE, ...C5_DITCH, 'c5-counting-house.won', 'c5.fell', 'c5.shelf.halden', 'c5.shelf.pan', 'c5.shelf.sawtooth', 'c5.shelf.valley', 'c5.ledgers', 'dusk'], at: 0 } },
+  { label: 'The Toll Gate inn, after the ledgers', save: { v: 1, chapter: 5, map: 'bramblecross.inn', x: 6, y: 6, dir: 'up', flags: [...A1_DONE, ...C5_DITCH, 'c5-counting-house.won', 'c5.fell', 'c5.shelf.halden', 'c5.shelf.pan', 'c5.shelf.sawtooth', 'c5.shelf.valley', 'c5.ledgers', 'dusk'], at: 0 } },
 ]
 
 /** What the dev panel shows, copied out of the game whenever it changes. */
@@ -98,10 +98,18 @@ export function PokehogPage() {
   useEffect(() => {
     const el = room.current
     if (!el) return
-    const fit = () => { const next = shownWidth(el.clientWidth); setShown((was) => (was.w === next.w && was.smooth === next.smooth ? was : next)) }
+    // as wide as the room, and no taller than the window under the chip strip, so a ride's cockpit fits on a short
+    // window (a laptop browser) with the picture's top clear of the chip
+    const scroller = el.closest('.overflow-auto')
+    const fit = () => {
+      const tall = scroller ? scroller.clientHeight - CHIP_STRIP - 8 : Infinity
+      const next = shownWidth(Math.min(el.clientWidth, Math.max(W, (tall * W) / H)))
+      setShown((was) => (was.w === next.w && was.smooth === next.smooth ? was : next))
+    }
     fit()
     const watch = new ResizeObserver(fit)
     watch.observe(el)
+    if (scroller) watch.observe(scroller)
     return () => watch.disconnect()
   }, [])
 
@@ -204,8 +212,11 @@ export function PokehogPage() {
       const el = room.current
       const scroller = el?.closest('.overflow-auto')
       if (!el || !scroller) return
-      const top = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top
+      const box = el.getBoundingClientRect(), view = scroller.getBoundingClientRect()
+      const top = box.top - view.top, bottom = box.bottom - view.top
+      // below the chip's strip, and the cockpit along its foot in view too where the window lets it be
       if (top < CHIP_STRIP) scroller.scrollBy({ top: top - CHIP_STRIP })
+      else if (bottom > scroller.clientHeight) scroller.scrollBy({ top: Math.min(bottom - scroller.clientHeight + 8, top - CHIP_STRIP) })
     }
     keep()
   }, [view.riding])
@@ -234,7 +245,7 @@ export function PokehogPage() {
 
   return (
     <div className="mx-auto max-w-[1008px] px-6 pb-16">
-      <PageHeader title="pokeHog" subtitle="Hogfather's Debt. Act I and Chapter 5 of Act II. Work in progress: arrows or WASD to walk, Z, Space or Enter to talk, X or Esc to say no." />
+      <PageHeader title="pokeHog" subtitle="Hogfather's Debt. Act I and Chapter 5 of Act II. Work in progress." />
       <div className="flex flex-col gap-4">
         {/* the game's grid at two screen pixels a pixel where there's room, else one and a half or one, so every pixel
             stays the same size; the edge is a ring drawn outside the 960 x 540, so it never squeezes the picture */}
@@ -304,7 +315,7 @@ export function PokehogPage() {
           </div>
         </Card>
       </div>
-      <p className="mt-4 text-xs text-ink-dim">18+. Story rides run as stand-ins here, with auto-ride and the power slider (or ↑ and ↓ while riding); they become real rides later. Loin's fights ride each ask the same way; pet fights play on banked charges.</p>
+      <p className="mt-4 text-xs text-ink-dim">Arrows or WASD to walk, Z, Space or Enter to talk, X or Esc to say no. 18+. Story rides run as stand-ins here, with auto-ride and the power slider (or ↑ and ↓ while riding); they become real rides later. Loin's fights ride each ask the same way; pet fights play on banked charges.</p>
     </div>
   )
 }
