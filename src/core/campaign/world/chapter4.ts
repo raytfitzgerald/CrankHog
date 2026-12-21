@@ -2,7 +2,7 @@
 // barn, the morning after, and the road out. Ray's story, r02.md. The night is not playable. It plays in the story's
 // full version (December 2026, Ray: "why is the family butchering scene only on sir loins face"): pictures of the barn
 // and the night (the renderer's stills, art/stills.ts) between Loin's close-ups, every death and every line as in the
-// shorter version, the worst of it kept to shadow, silhouette, cut-away and aftermath. A game started before keeps the
+// shorter version, shown in full (Ray: "this is supposed to be very explicit"). A game started before keeps the
 // shorter one it was warned of (`c4.short`, no pictures: only `c4.full` shows them), so a save mid-night plays on as
 // it began. A warning comes first, and there's no skip. Flag names and map ids are save keys: never rename one.
 
@@ -34,7 +34,7 @@ const LEADER_BIKE = [12, 11] as const
 
 /**
  * The whole night, on Loin's face, with the full version's pictures between: the barn, the leader on his stool,
- * Tusker at the block, the first hook (against the lantern).
+ * Tusker at the block, the first hook.
  */
 const NIGHT: Script = [
     { closeup: 'loin', mood: 2 },
@@ -66,8 +66,8 @@ const NIGHT: Script = [
   ]
 
 /**
- * The hours after Tusker, on his hurt face, and in the full version the leader's gloves, Marjoram walking in, the
- * tub (the riders' backs and the steam), Hester at the scullery window and the lamp coming back up the lane: a
+ * The hours after Tusker, on his hurt face, and in the full version the leader's bloody gloves, Marjoram walking in,
+ * her held under in the tub, Hester at the scullery window and the lamp coming back up the lane to the last hook: a
  * checkpoint.
  */
 const NIGHT_HOURS: Script = [
@@ -86,7 +86,7 @@ const NIGHT_HOURS: Script = [
     { narrate: 'She never once looks at the crate on the back of the bike against the barn.' },
     { say: 'leader', text: 'Where is the receipt, Mrs Lowfield?', mood: 0 },
     { narrate: 'She spits in the eye-slit of his mask. They put her in the tub.' },
-    // held a while with no words: the riders' backs and the steam, never her
+    // held a while with no words: her held under in the tub, the steam off it
     still('c4.tub', 2.5),
     still('c4.hester'),
     { narrate: 'Hester gets out of the house through the scullery window and runs for the bridge, for Old Coyle, in her nightdress, barefoot, the way she ran in every race she ever lost.' },
@@ -278,7 +278,7 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
     { narrate: 'Your bed. Fair night, and the house is quiet with everyone down on the green.' },
     { if: ['!c3.supper'], then: [{ narrate: 'The supper\u2019s still going. Marjoram said she\u2019d see you there.' }] },
     { narrate: 'Before Chapter 4. This chapter shows the killing of Loin\u2019s family: torture, and butchery the way a farm would see it. It is the longest scene in the game, and it is not playable.' },
-    { narrate: 'It is shown in pictures between Loin\u2019s face, with the worst of it kept to shadow and silhouette. Every death is in it. There\u2019s no skip.' },
+    { narrate: 'It is shown in pictures between Loin\u2019s face, and the pictures show all of it in full: the blood, the wounds and what is done to the bodies. Every death is in it. There\u2019s no skip.' },
     // the cursor starts on Not yet, so a key held from the line before never walks into the night
     { choice: ['Go on', 'Not yet'], start: 1, cancel: 1, then: [
       [{ run: 'c4.open' }],

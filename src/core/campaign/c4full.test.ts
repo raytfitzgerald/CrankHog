@@ -137,5 +137,7 @@ describe('the warning', () => {
     expect(warn).toContain('in pictures')
     expect(warn).toContain('There\u2019s no skip')
     expect(warn).not.toContain('shorter version')
+    expect(warn).toContain('in full')
+    expect(warn).not.toContain('shadow')
   })
 })
