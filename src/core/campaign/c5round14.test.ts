@@ -60,7 +60,8 @@ describe('Gristle on a long way round (Hollis, Loin at 7,6)', () => {
 
 describe('the door guard’s hat', () => {
   const town = MAPS['bramblecross.town']!
-  const hat = (town.decor ?? []).find((d) => d.who === 'hat.dropped')!
+  // (round 15: one a seat; this is the one for a save from before the seats were kept)
+  const hat = (town.decor ?? []).find((d) => d.who === 'hat.dropped' && d.x === 11 && !d.when?.includes('c5.doorguard.seat.11'))!
   it('lies on the bit of wall where he sat, flat, not in anyone’s way', () => {
     expect(hat).toBeDefined()
     expect([hat.x, hat.y]).toEqual([11, 6])
@@ -71,7 +72,8 @@ describe('the door guard’s hat', () => {
     expect(JSON.stringify(SCRIPTS['c5-counting-house.after'])).toContain('"walk":"doorguard","to":[[11,6],')
   })
   it('appears once he has gone, and is cleared by the morning', () => {
-    expect(hat.when).toEqual(['c5.doorguard.left', '!c5.done'])
+    expect(hat.when).toContain('c5.doorguard.left')
+    expect(hat.when).toContain('!c5.done')
     const won = new Set(['c5', 'c5-counting-house.won'])
     expect(flagsAfter('c5-counting-house.after', won).has('c5.doorguard.left')).toBe(true)
     // (a save from after the fight but before the flag existed gets it with the closing line)

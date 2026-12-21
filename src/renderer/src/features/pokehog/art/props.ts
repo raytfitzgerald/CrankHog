@@ -265,11 +265,13 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       r(13, 20, 2, 2, '#5a5a62'); r(13, 19, 1, 1, '#5a5a62'); r(14.5, 19, 0.6, 1, '#5a5a62')
       break
     case 'hat.dropped':
-      // the door guard's hat (cast.js: a brim in near-black with a gold band), left tipped on the setts against the
-      // wall where he sat
-      o(12, 25, 6, 1.6, '#1a1a20', -0.12)
-      r(8, 20.5, 8, 4, '#1a1a20'); r(8.5, 20, 7, 1, '#26262e'); r(9, 20.5, 2, 3, '#2a2a34')
-      r(8, 23, 8, 1, '#d8b84a'); r(8, 23, 1.4, 1, '#f0d070')
+      // the door guard's hat as he wore it (cast.js 'brim': a wide flat brim, a low crown, the gold band round it),
+      // left on the setts against the wall where he sat, a little worn: the crown pushed in on one side
+      o(12, 25, 9.5, 2.1, '#1a1a20')
+      r(4, 24.4, 16, 0.6, '#262834')
+      o(12, 23, 5, 2.6, '#1a1a20')
+      r(9, 20.8, 4, 1, '#262834'); r(13.5, 21.4, 2, 1, '#121218')
+      r(7, 23.6, 10, 1, '#d8b84a'); r(7, 23.6, 1.4, 1, '#f0d070'); r(14, 23.6, 2, 1, '#a88a3a')
       break
     case 'book':
       // Tusker's book, face down on the arm of his chair, keeping the page

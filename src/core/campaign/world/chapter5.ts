@@ -23,6 +23,17 @@ const LEDGER_HEAPS = [3, 7, 9, 11] as const
 /** After the stew and before bed: the town shut up for the night. */
 const NIGHT_IN_TOWN = ['c5.stew', '!c5.done']
 
+/** The bits of wall the door guard sits down on after the fight, the first clear one: two along to the left of the door, else along the wall. */
+export const DOORGUARD_SEATS = [11, 14, 16, 10, 17, 12] as const
+/**
+ * Where his hat lies until the morning, and when: on the seat the after-scene marked (c5.doorguard.seat.<x>), or two
+ * along to the left of the door for a save from before seats were marked (left, with no seat).
+ */
+export const HAT_SPOTS: readonly (readonly [number, readonly string[]])[] = [
+  ...DOORGUARD_SEATS.map((x) => [x, ['c5.doorguard.left', `c5.doorguard.seat.${x}`, '!c5.done']] as const),
+  [11, ['c5.doorguard.left', ...DOORGUARD_SEATS.map((x) => `!c5.doorguard.seat.${x}`), '!c5.done']],
+]
+
 /* ---------- Bramblecross: the main street, the square, and the road down to the river ---------- */
 const town = new Painter(34, 22, 'g')
   .rect(0, 0, 34, 1, 't').rect(0, 21, 34, 1, 't').rect(0, 0, 1, 22, 't').rect(33, 0, 1, 22, 't')
@@ -90,8 +101,9 @@ export const TOWN: GameMap = {
     ...[4, 5].map((x) => ({ who: 'stall.sheeted', x, y: 13, when: NIGHT_IN_TOWN })),
     ...[8, 9, 12, 13].map((x) => ({ who: 'stall.shut', x, y: 13, when: NIGHT_IN_TOWN })),
     { who: 'window.dark', x: 21, y: 5, when: NIGHT_IN_TOWN },
-    // the door guard's hat, left on the bit of wall where he sat once he's gone (c5.doorguard.left), until the morning
-    { who: 'hat.dropped', x: 11, y: 6, when: ['c5.doorguard.left', '!c5.done'] },
+    // the door guard's hat, left on the bit of wall where he sat once he's gone (c5.doorguard.left), until the morning:
+    // on the seat he took (c5.doorguard.seat.<x>), or by the door on a save from before the seats were kept
+    ...HAT_SPOTS.map(([x, when]) => ({ who: 'hat.dropped', x, y: 6, when })),
   ],
   triggers: [
     // the road on east goes up the Sawtooth: Chapter 6
@@ -113,6 +125,9 @@ export const TOWN: GameMap = {
       .map(([x, script]) => ({ x, y: 5, talk: [{ when: ['c5.done'], script: 'c5.window.morning' }, ...(script === 'c5.window.counting' ? [{ when: ['c5.ledgers'], script: 'c5.window.counting.dusk' }] : []),
         ...(script === 'c5.window.bakery' ? [{ when: ['c5.stew'], script: 'c5.window.bakery.night' }] : []), { script }] })),
     ...[[4, 13], [5, 13], [8, 13], [9, 13], [12, 13], [13, 13]].map(([x, y]) => ({ x: x ?? 0, y: y ?? 0, talk: [{ when: ['c5.done'], script: 'c5.stall.morning' }, { when: ['c5.stew'], script: 'c5.stall.night' }, { script: 'c5.stall' }] })),
+    // his hat, where it lies (over the window behind it, as the pears are over their stall)
+    // (one thing a tile, so standing on it reads it too)
+    ...DOORGUARD_SEATS.map((x) => ({ x, y: 6, talk: HAT_SPOTS.filter(([at]) => at === x).map(([, when]) => ({ when, script: 'c5.hat' })) })),
   ],
 }
 
@@ -700,12 +715,13 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
       [{ narrate: 'The door guard doesn’t bother unfolding his arms this time.' }],
     ] },
   ],
+  'c5.hat': [{ narrate: 'His hat. He didn’t come back for it.' }],
   // the first time Loin comes back out after the hour: the step's empty
   'c5.doorguard.gone': [
     { set: 'c5.doorguard.gone' },
     // (a save from before the hat was left: it's there by the time the line points at the wall)
     { set: 'c5.doorguard.left' },
-    { narrate: 'The bit of wall where the door guard sat is empty. Wherever he went, he went slowly, one hand on the wall.' },
+    { narrate: 'The bit of wall where the door guard sat is empty but for his hat. Wherever he went, he went slowly, one hand on the wall.' },
   ],
   'c5.doorguard.go.again': [
     { checkpoint: true },
@@ -722,7 +738,7 @@ export const CHAPTER5_SCRIPTS: Readonly<Record<string, Script>> = {
     { if: ['c5-counting-house.won'], then: [
       // (off the step to a bit of wall with nobody a tile off it, sat, before the line says so: two along to the left
       // when that's clear, else along the wall the other way; round Loin and Gristle, never through them)
-      { walk: 'doorguard', to: [[11, 6], [14, 6], [16, 6], [10, 6], [17, 6], [12, 6]], apart: true },
+      { walk: 'doorguard', to: DOORGUARD_SEATS.map((x) => [x, 6] as const), apart: true, marks: 'c5.doorguard.seat' },
       { face: 'doorguard', dir: 'down' },
       { look: 'doorguard', as: 'doorguard.sat' },
       { narrate: 'The door guard sits down against the wall, holding his ribs, and decides the books can look after themselves.' },

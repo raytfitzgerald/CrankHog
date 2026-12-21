@@ -175,7 +175,8 @@ export type Step =
    * `together`: the scene goes on while they walk (the family out of the door at once); `off`: they leave as they get
    * there; `toward`: they turn to face someone there; `facing`: they end facing that way; `apart`: only to a place
    * with nobody a tile off it, corners too (the door guard sitting down clear of Loin and Gristle), else the first
-   * free. `loin` walks Loin himself (up to Fell's desk), with whoever walks with him following.
+   * free. `loin` walks Loin himself (up to Fell's desk), with whoever walks with him following. `marks`: on getting to
+   * one of `to`, the flag `<marks>.<x>` is set for where they got to (the door guard's seat, so his hat lies there).
    */
   | {
     readonly walk: string
@@ -186,6 +187,7 @@ export type Step =
     readonly toward?: string
     readonly facing?: Dir
     readonly apart?: boolean
+    readonly marks?: string
   }
   /** Someone on the map looks different from here to the scene's end, by npc id and cast id (the collector's hat off). */
   | { readonly look: string; readonly as: string }

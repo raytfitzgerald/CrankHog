@@ -120,6 +120,12 @@ const BRIDGE_AT = 144
 /** Low enough that nobody steps aside for them: graves, and anyone lying down. */
 const isLow = (who: string): boolean => who.startsWith('grave') || who.endsWith('.asleep') || who.endsWith('.sat') || who === 'bracken.lying'
 /** Dressing that lies flat on the ground (the chalked start line): drawn under everyone, whatever row it's on. */
+/**
+ * Things on the ground that keep their own dark at dusk (the door guard's near-black hat would take the evening's gold
+ * as a brown): drawn after the light, under a faint cool light of their own; at night, the people's blue as anyone.
+ */
+const OWN_LIGHT = new Set(['hat.dropped'])
+const OWN_LIGHT_TINT = (night: boolean, people: string) => (night ? people : 'rgba(40,30,48,.2)')
 const FLAT = new Set(['startline', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'pears.gutter', 'cloth.trodden', 'hat.dropped'])
 /** How fast someone walks in a scene, in tiles a second. */
 const SCENE_WALK = 3.5
@@ -1169,6 +1175,12 @@ export class Game {
     const d = this.walkLeft.shift()
     if (!d) {
       this.walkLeft = null
+      // (where they got to, when it's one of the places and the scene keeps it: the door guard's seat, for his hat)
+      if (b.marks && b.to?.some(([x, y]) => x === a.w.x && y === a.w.y)) {
+        const mark = `${b.marks}.${a.w.x}`
+        this.flags = new Set([...this.flags, mark])
+        if (this.run) this.run = { ...this.run, flags: new Set([...this.run.flags, mark]) }
+      }
       a.off = b.off
       a.toward = b.toward
       this.arrive(a)
@@ -1794,6 +1806,9 @@ export class Game {
     // at dusk and at night the people take the light as one flat tint, so faces never get the ground's dither
     const tint = this.flatTint()
     const pg = tint ? this.peopleLayer() : g
+    // (what keeps its own dark at dusk, the door guard's hat: on the ground after the evening's light, under everyone,
+    // with a light of its own, so it stays near-black rather than taking the gold)
+    const ownLight: (() => void)[] = []
     // dx and dy in pixels
     // `sit` pixels of legs go into the grass: sitting down, the top of him drawn that much lower
     const put = (who: string, wk: Walker, seed: number, alpha = 1, shadow = true, dx = 0, dy = 0, sit = 0, order?: number, u = S) => {
@@ -1802,6 +1817,11 @@ export class Game {
       const x = Math.round(offX + sx + pos.x * TP + TP / 2 - s.width / 2) + dx
       const y = Math.round(offY + pos.y * TP + TP - s.height + 1) + dy
       if (wk === this.player) this.meTop = y + sit
+      if (tint && OWN_LIGHT.has(who)) {
+        const lit = this.ownLit(s, OWN_LIGHT_TINT(this.flags.has('night'), tint))
+        ownLight.push(() => { g.globalAlpha = alpha; g.drawImage(lit, x, y); g.globalAlpha = 1 })
+        return
+      }
       people.push({ y: order ?? pos.y + dy / TP, draw: () => {
         pg.globalAlpha = alpha
         if (shadow) oval(pg, x + s.width / 2, y + s.height - 2, 9, 2.7, 'rgba(10,20,10,.3)')
@@ -2142,6 +2162,7 @@ export class Game {
     people.sort((a, b) => a.y - b.y).forEach((p2) => p2.draw())
     this.drawLight(g)
     if (!this.map.indoors && timeOfDay(this.flags) === 'dusk') this.drawLitWindows(g, offX + sx, offY)
+    ownLight.forEach((d) => d())
     pg.globalCompositeOperation = 'source-atop'
     pg.fillStyle = tint
     pg.fillRect(0, 0, W, H)
@@ -2213,6 +2234,23 @@ export class Game {
       this.peopleCtx.imageSmoothingEnabled = false
     }
     return this.peopleCtx
+  }
+
+  private ownLitCache = new Map<HTMLCanvasElement, { tint: string; c: HTMLCanvasElement }>()
+  /** A sprite under a light of its own (OWN_LIGHT), kept while the light holds. */
+  private ownLit(s: HTMLCanvasElement, tint: string): HTMLCanvasElement {
+    const had = this.ownLitCache.get(s)
+    if (had && had.tint === tint) return had.c
+    const c = document.createElement('canvas')
+    c.width = s.width
+    c.height = s.height
+    const lg = c.getContext('2d')!
+    lg.drawImage(s, 0, 0)
+    lg.globalCompositeOperation = 'source-atop'
+    lg.fillStyle = tint
+    lg.fillRect(0, 0, c.width, c.height)
+    this.ownLitCache.set(s, { tint, c })
+    return c
   }
 
   /** The light on the people, flat: night's blue, the evening's gold, or none by day. */
