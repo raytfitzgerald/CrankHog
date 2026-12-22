@@ -139,7 +139,7 @@ export function BoutsPage() {
 
 const nextOf = (r: BoutRow, me: string) => boutView(r, me)?.next ?? 'done'
 
-function rowWords(r: BoutRow, me: string): string {
+export function rowWords(r: BoutRow, me: string): string {
   const mine: SideId = r.a === me ? 'a' : 'b'
   switch (r.status) {
     case 'asked':
@@ -162,7 +162,7 @@ function timeLeft(ms: number): string {
   return s >= 3600 ? `${Math.round(s / 3600)} h` : s >= 60 ? `${Math.round(s / 60)} min` : `${s} s`
 }
 
-function BoutCard({ row, me, them, bank, team, onClose, run }: {
+export function BoutCard({ row, me, them, bank, team, onClose, run }: {
   row: BoutRow
   me: string
   them: string

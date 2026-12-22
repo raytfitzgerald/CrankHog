@@ -3,9 +3,12 @@ import type { Dir } from '@core/campaign/world/types'
 import { gymById, gymOpen } from '@core/battles/gyms'
 import { replayPractice, takePracticeTurn, trainerById, type Practice } from '@core/battles/trainers'
 import type { HubAction } from '@core/battles/hub/town'
+import { hallGuests, liveRow } from '@core/battles/hub/hall'
+import { boutView } from '@core/battles/match'
 import { useCloud } from '../../../cloud/runtime'
 import { useCommunity } from '../../../community/runtime'
 import { useCharges } from '../../../battles/bank'
+import { petBouts, useBouts, useHall } from '../../../battles/bouts'
 import { useGyms, walkIn } from '../../../battles/gyms'
 import { picksOf, useTeam } from '../../../battles/team'
 import { Button } from '../../../ui/Button'
@@ -15,8 +18,9 @@ import { BoardCard } from '../BoardCard'
 import { GymsCard } from '../GymsCard'
 import { PenCard } from '../PenCard'
 import { HubGame, type HubTalk } from './hub-game'
+import { LiveDesk } from './LiveDesk'
 
-type Open = { k: 'talk'; t: HubTalk } | { k: 'gym' } | { k: 'pen' } | { k: 'board' } | { k: 'practice'; p: Practice }
+type Open = { k: 'talk'; t: HubTalk } | { k: 'gym' } | { k: 'pen' } | { k: 'board' } | { k: 'practice'; p: Practice } | { k: 'desk'; id: string | null }
 
 /** The town: walk up to trainers, the gyms, the Pen and the live hall. Every fight opens in the arena over it. */
 export function TownPage() {
@@ -24,14 +28,35 @@ export function TownPage() {
   const game = useRef<HubGame | null>(null)
   const [open, setOpen] = useState<Open | null>(null)
   const [place, setPlace] = useState('')
+  const [where, setWhere] = useState('')
+  const signedIn = useCloud((s) => s.status.signedIn)
+  const me = useCommunity((s) => s.profile?.userId ?? null)
+  const friends = useCommunity((s) => s.friends)
+  const nameOf = (id: string) => friends.find((f) => f.userId === id)?.name ?? 'A friend'
+  const here = useHall(where === 'hub.hall', signedIn && !!me)
+  const bouts = useBouts(signedIn ? me : null)
+  const asked = me ? (bouts.rows ?? []).filter((r) => liveRow(r) && boutView(r, me)?.next === 'answer') : []
 
   useEffect(() => {
     const cv = canvas.current
     if (!cv || !cv.getContext('2d')) return
-    const g = new HubGame(cv, (t) => setOpen({ k: 'talk', t }), setPlace)
+    const g = new HubGame(
+      cv,
+      (t) => setOpen({ k: 'talk', t }),
+      (id, name) => {
+        setWhere(id)
+        setPlace(name)
+      },
+    )
     game.current = g
     return () => g.destroy()
   }, [])
+  // friends in the hall stand on its floor
+  const guests = here.map((f) => `${f.userId}:${nameOf(f.userId)}`).join('|')
+  useEffect(() => {
+    game.current?.setGuests('hub.hall', hallGuests(here, nameOf))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guests])
   useEffect(() => {
     game.current?.pause(open !== null)
     if (open && open.k !== 'talk') window.scrollTo?.({ top: 0 })
@@ -49,9 +74,19 @@ export function TownPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-3 px-4 pb-16 md:px-8" data-testid="pet-town">
       <PageHeader title="The town" subtitle="Walk with the arrow keys, talk with Space. Trainers to practise on, eight gyms, the Pen and the live hall." />
+      {asked.length > 0 && me && open?.k !== 'desk' && (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-accent bg-accent/10 px-4 py-2">
+          <span className="font-semibold">
+            {asked.length === 1 ? `${nameOf(asked[0]!.a === me ? asked[0]!.b : asked[0]!.a)} challenged you to a bout, a minute a turn.` : `${asked.length} challenges are waiting at the desk.`}
+          </span>
+          <Button size="sm" onClick={() => setOpen({ k: 'desk', id: asked.length === 1 ? asked[0]!.id : null })}>
+            Answer
+          </Button>
+        </div>
+      )}
       <div className={`relative overflow-hidden rounded-xl border border-line bg-panel-2 ${open && open.k !== 'talk' ? 'hidden' : ''}`}>
         <canvas ref={canvas} className="block aspect-[16/9] w-full" style={{ imageRendering: 'pixelated' }} aria-label={`The town: ${place}`} />
-        {open?.k === 'talk' && <TalkBox t={open.t} onClose={() => setOpen(null)} onGo={(o) => setOpen(o)} />}
+        {open?.k === 'talk' && <TalkBox t={open.t} me={signedIn ? me : null} nameOf={nameOf} onClose={() => setOpen(null)} onGo={(o) => setOpen(o)} />}
       </div>
       {(!open || open.k === 'talk') && <Pad game={game} />}
       {open && open.k !== 'talk' && (
@@ -64,6 +99,12 @@ export function TownPage() {
           {open.k === 'gym' && <GymPanel />}
           {open.k === 'pen' && <PenPanel />}
           {open.k === 'board' && <BoardPanel />}
+          {open.k === 'desk' &&
+            (me && signedIn ? (
+              <LiveDesk me={me} rows={bouts.rows} here={here} nameOf={nameOf} refresh={bouts.refresh} openId={open.id} onOpen={(id) => setOpen({ k: 'desk', id })} />
+            ) : (
+              <p className="text-sm text-ink-dim">Sign in to CrankHog in Settings → Account to fight your friends in the hall.</p>
+            ))}
           {open.k === 'practice' && <PracticePanel start={open.p} onDone={() => setOpen(null)} />}
         </div>
       )}
@@ -71,7 +112,7 @@ export function TownPage() {
   )
 }
 
-function TalkBox({ t, onClose, onGo }: { t: HubTalk; onClose: () => void; onGo: (o: Open) => void }) {
+function TalkBox({ t, me, nameOf, onClose, onGo }: { t: HubTalk; me: string | null; nameOf: (id: string) => string; onClose: () => void; onGo: (o: Open) => void }) {
   const { team } = useTeam()
   const gyms = useGyms()
   const [said, setSaid] = useState<string | null>(null)
@@ -93,7 +134,13 @@ function TalkBox({ t, onClose, onGo }: { t: HubTalk; onClose: () => void; onGo: 
         onGo({ k: 'gym' })
       } else if (a.k === 'pen') onGo({ k: 'pen' })
       else if (a.k === 'board') onGo({ k: 'board' })
-      else setSaid('The hall opens with live bouts soon: who’s on, and challenges at this desk.')
+      else if (a.k === 'desk') onGo({ k: 'desk', id: null })
+      else if (a.k === 'friend') {
+        if (!me) throw new Error('Sign in to challenge a friend.')
+        if (!ready) throw new Error('Pick your three at the Pen first.')
+        await petBouts.ask(a.userId, picksOf(team), 'quick')
+        onGo({ k: 'desk', id: null })
+      }
     } catch (e) {
       setSaid(e instanceof Error ? e.message : String(e))
     }
@@ -116,7 +163,9 @@ function TalkBox({ t, onClose, onGo }: { t: HubTalk; onClose: () => void; onGo: 
           ? 'Your pets'
           : a.k === 'board'
             ? 'Leaderboard'
-            : 'Ask about live bouts'
+            : a.k === 'desk'
+              ? 'The desk'
+              : `Challenge ${nameOf(a.userId)}`
   // Space or Enter takes the offer, Esc walks away (on keyup, so the key that opened it doesn't take it at once)
   const take = useRef(() => {})
   useEffect(() => {

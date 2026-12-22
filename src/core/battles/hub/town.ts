@@ -17,6 +17,8 @@ export type HubAction =
   | { readonly k: 'pen' }
   | { readonly k: 'board' }
   | { readonly k: 'desk' }
+  /** A friend standing in the live hall (hall.ts): challenge them there and then. */
+  | { readonly k: 'friend'; readonly userId: string }
 
 export interface HubPerson {
   readonly id: string

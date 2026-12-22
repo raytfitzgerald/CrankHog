@@ -17,7 +17,20 @@ const pig = (name: string, look: Record<string, unknown>): CastDef => ({
   ...look,
 })
 
+// friends in the live hall: eight looks, picked by their id (core/battles/hub/hall.ts guestLook)
+const GUESTS: readonly Record<string, unknown>[] = [
+  { shirt: '#e0383b', shirt2: '#a82a2c', hair: 'short', hairC: '#2a2236' },
+  { shirt: '#37b858', shirt2: '#26863e', hat: 'cap', hatC: '#e8c95a', hide: '#d8a890', sh: '#b4846c', dk: '#8c624e', snout: '#e4b8a0' },
+  { shirt: '#e88826', shirt2: '#b0661a', hair: 'tails', hairC: '#8a4a2a', tusk: 0 },
+  { shirt: '#2997fe', shirt2: '#1e6ec0', hair: 'flop', hairC: '#e8d8a8', hide: '#f0d0c0', sh: '#ccac9c', dk: '#a4847c', snout: '#f8dccc' },
+  { shirt: '#a26ad5', shirt2: '#7a4aa8', hat: 'flat', hatC: '#3a3a44', tusk: 2, whisk: true },
+  { shirt: '#eff4fa', shirt2: '#c8d0dc', hair: 'bun', hairC: '#3a2a22', glasses: true, tusk: 0, hide: '#c89a86', sh: '#a47866', dk: '#7c5648', snout: '#d8ac98' },
+  { shirt: '#24486a', shirt2: '#18324a', hair: 'shag', hairC: '#7a4a2a', heavy: true, size: 1.08 },
+  { shirt: '#e8c95a', shirt2: '#b89a3a', hair: 'tuft', hairC: '#2a2236', freckles: true, size: 0.95 },
+]
+
 export const LOOKS: Readonly<Record<string, CastDef>> = {
+  ...Object.fromEntries(GUESTS.map((g, i) => [`guest.${i}`, pig('Friend', g)])),
   // the rider: CrankHog blue
   you: pig('You', {
     shirt: '#1e59cd',
@@ -225,9 +238,9 @@ export const LOOKS: Readonly<Record<string, CastDef>> = {
     sh: '#c8908a',
     dk: '#a06c68',
     snout: '#f2c6bc',
-    shirt: '#1e59cd',
-    shirt2: '#163f94',
-    pants: '#1a2236',
+    shirt: '#e0383b',
+    shirt2: '#a82a2c',
+    pants: '#2a2236',
     tusk: 0,
     hair: 'bun',
     hairC: '#5a3e2a',

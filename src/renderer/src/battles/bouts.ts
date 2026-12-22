@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SideId } from '@core/battles/bout'
 import type { PetBoardRow } from '@core/battles/board'
+import { HALL_BEAT_MS, HALL_READ_MS, type HallFriend } from '@core/battles/hub/hall'
 import { boutView, TURN_CLOCKS, type BoutRow, type TeamPick, type Turn, type TurnClock } from '@core/battles/match'
 import { call } from '../hogbucks/client'
 import { tireAfterBouts } from './pen'
@@ -19,6 +20,8 @@ export const petBouts = {
   timeout: (id: string) => call<string>({ op: 'petBoutTimeout', id }),
   mine: () => call<BoutRow[]>({ op: 'petBoutsMine' }),
   board: () => call<PetBoardRow[]>({ op: 'petBoard' }),
+  hallHere: (on: boolean) => call<void>({ op: 'petHallHere', on }),
+  hallNow: () => call<HallFriend[]>({ op: 'petHallNow' }),
   saveCard: (c: { badges: number; caught: number; kinds: number }) => call<void>({ op: 'petCardSave', ...c }),
 }
 
@@ -73,4 +76,35 @@ export function useBouts(me: string | null): { rows: BoutRow[] | null; error: st
     }
   }, [me, refresh])
   return { rows, error, refresh }
+}
+
+/**
+ * Being in the live hall: says so every HALL_BEAT_MS while `inHall` (and that you've gone as you leave), and reads
+ * which friends are here every HALL_READ_MS. Nothing while signed out.
+ */
+export function useHall(inHall: boolean, signedIn: boolean): HallFriend[] {
+  const [here, setHere] = useState<HallFriend[]>([])
+  useEffect(() => {
+    if (!inHall || !signedIn) return
+    let stop = false
+    let lastBeat = 0
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const tick = async () => {
+      if (Date.now() - lastBeat >= HALL_BEAT_MS) {
+        lastBeat = Date.now()
+        await petBouts.hallHere(true).catch(() => undefined)
+      }
+      const now = await petBouts.hallNow().catch(() => null)
+      if (stop) return
+      if (now) setHere(now)
+      timer = setTimeout(() => void tick(), HALL_READ_MS)
+    }
+    void tick()
+    return () => {
+      stop = true
+      clearTimeout(timer)
+      void petBouts.hallHere(false).catch(() => undefined)
+    }
+  }, [inHall, signedIn])
+  return inHall && signedIn ? here : []
 }

@@ -49,6 +49,8 @@ export class HubGame {
   private place: HubPlace
   private me: Walker
   private actors: Actor[] = []
+  /** People who come and go, by map: friends in the live hall. */
+  private guests = new Map<string, readonly HubPerson[]>()
   private readonly held = new Set<Dir>()
   private order: Dir[] = []
   private readonly maps = new Map<string, HTMLCanvasElement>()
@@ -63,7 +65,7 @@ export class HubGame {
   constructor(
     private readonly canvas: HTMLCanvasElement,
     private readonly onTalk: (t: HubTalk) => void,
-    private readonly onPlace?: (name: string) => void,
+    private readonly onPlace?: (mapId: string, name: string) => void,
   ) {
     canvas.width = W
     canvas.height = H
@@ -82,6 +84,23 @@ export class HubGame {
     cancelAnimationFrame(this.raf)
     window.removeEventListener('keydown', this.down)
     window.removeEventListener('keyup', this.up)
+  }
+
+  /**
+   * Sets who else is standing on a map (friends in the live hall). Those already there stay where they are; anyone
+   * new appears on their spot, unless the rider is standing on it, when they come at the next change.
+   */
+  setGuests(mapId: string, people: readonly HubPerson[]): void {
+    this.guests.set(mapId, people)
+    if (this.place.map.id !== mapId) return
+    const fixed = this.actors.filter((a) => !a.p.id.startsWith('friend:'))
+    const kept = people.flatMap((p) => {
+      const had = this.actors.find((a) => a.p.id === p.id)
+      if (had) return [{ ...had, p }]
+      const mine = (this.me.x === p.x && this.me.y === p.y) || (isWalking(this.me) && this.me.fromX === p.x && this.me.fromY === p.y)
+      return mine ? [] : [{ p, w: standing(p.x, p.y, p.dir), next: 3 }]
+    })
+    this.actors = [...fixed, ...kept]
   }
 
   /** Holds the town still (a bout or a panel up), or lets it go. */
@@ -132,7 +151,7 @@ export class HubGame {
       next: 2 + i * 0.7,
     }))
     this.fade = 1
-    this.onPlace?.(place.map.name)
+    this.onPlace?.(place.map.id, place.map.name)
   }
 
   private taken = (x: number, y: number): boolean =>
@@ -140,8 +159,9 @@ export class HubGame {
 
   private act(): void {
     if (isWalking(this.me)) return
+    // guests aren't in the place's own list: talk to whoever is standing there
     const got = facing(
-      this.place,
+      { ...this.place, people: this.actors.map((q) => q.p) },
       this.me.x,
       this.me.y,
       this.me.dir,
@@ -267,7 +287,9 @@ export class HubGame {
   }
 }
 
-function label(g: CanvasRenderingContext2D, text: string, cx: number, y: number): void {
+function label(g: CanvasRenderingContext2D, text: string, cx: number, top: number): void {
+  // never off the top of the picture
+  const y = Math.max(12, top)
   g.font = '700 9px Saira, sans-serif'
   g.textAlign = 'center'
   g.textBaseline = 'bottom'

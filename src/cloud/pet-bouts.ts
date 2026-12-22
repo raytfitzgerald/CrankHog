@@ -6,6 +6,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { DEFAULT_CLOCK, readBoutRows, TURN_CLOCKS, type BoutRow, type TeamPick, type Turn, type TurnClock } from '@core/battles/match'
 import type { SideId } from '@core/battles/bout'
 import { readBoardRows, type PetBoardRow } from '@core/battles/board'
+import { readHallRows, type HallFriend } from '@core/battles/hub/hall'
 
 export class PetBoutsApi {
   constructor(
@@ -50,6 +51,16 @@ export class PetBoutsApi {
   /** The rider and their friends: rating, wins, badges, pets caught. */
   async board(): Promise<PetBoardRow[]> {
     return readBoardRows(await this.rpc<unknown>('pet_board', {}))
+  }
+
+  /** In the live hall, or gone from it (*_pet_hall.sql). */
+  async hallHere(on: boolean): Promise<void> {
+    await this.rpc('pet_hall_here', { p_on: on })
+  }
+
+  /** Friends standing in the live hall now. */
+  async hallNow(): Promise<HallFriend[]> {
+    return readHallRows(await this.rpc<unknown>('pet_hall_now', {}))
   }
 
   /** Put up what this rider's pen holds, for the boards. */
