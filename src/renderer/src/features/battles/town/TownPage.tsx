@@ -77,7 +77,9 @@ export function TownPage() {
       {asked.length > 0 && me && open?.k !== 'desk' && (
         <div className="flex items-center justify-between gap-3 rounded-xl border border-accent bg-accent/10 px-4 py-2">
           <span className="font-semibold">
-            {asked.length === 1 ? `${nameOf(asked[0]!.a === me ? asked[0]!.b : asked[0]!.a)} challenged you to a bout, a minute a turn.` : `${asked.length} challenges are waiting at the desk.`}
+            {asked.length === 1
+              ? `${nameOf(asked[0]!.a === me ? asked[0]!.b : asked[0]!.a)} challenged you to a bout, a minute a turn.`
+              : `${asked.length} challenges are waiting at the desk.`}
           </span>
           <Button size="sm" onClick={() => setOpen({ k: 'desk', id: asked.length === 1 ? asked[0]!.id : null })}>
             Answer
@@ -101,7 +103,15 @@ export function TownPage() {
           {open.k === 'board' && <BoardPanel />}
           {open.k === 'desk' &&
             (me && signedIn ? (
-              <LiveDesk me={me} rows={bouts.rows} here={here} nameOf={nameOf} refresh={bouts.refresh} openId={open.id} onOpen={(id) => setOpen({ k: 'desk', id })} />
+              <LiveDesk
+                me={me}
+                rows={bouts.rows}
+                here={here}
+                nameOf={nameOf}
+                refresh={bouts.refresh}
+                openId={open.id}
+                onOpen={(id) => setOpen({ k: 'desk', id })}
+              />
             ) : (
               <p className="text-sm text-ink-dim">Sign in to CrankHog in Settings → Account to fight your friends in the hall.</p>
             ))}
@@ -112,12 +122,24 @@ export function TownPage() {
   )
 }
 
-function TalkBox({ t, me, nameOf, onClose, onGo }: { t: HubTalk; me: string | null; nameOf: (id: string) => string; onClose: () => void; onGo: (o: Open) => void }) {
+function TalkBox({
+  t,
+  me,
+  nameOf,
+  onClose,
+  onGo,
+}: {
+  t: HubTalk
+  me: string | null
+  nameOf: (id: string) => string
+  onClose: () => void
+  onGo: (o: Open) => void
+}) {
   const { team } = useTeam()
   const gyms = useGyms()
   const [said, setSaid] = useState<string | null>(null)
   const ready = team.length === 3
-  const go = async (a: HubAction) => {
+  const go = async (a: HubAction, onBike = false) => {
     setSaid(null)
     try {
       if (a.k === 'trainer') {
@@ -138,7 +160,7 @@ function TalkBox({ t, me, nameOf, onClose, onGo }: { t: HubTalk; me: string | nu
       else if (a.k === 'friend') {
         if (!me) throw new Error('Sign in to challenge a friend.')
         if (!ready) throw new Error('Pick your three at the Pen first.')
-        await petBouts.ask(a.userId, picksOf(team), 'quick')
+        await petBouts.ask(a.userId, picksOf(team), onBike ? 'live' : 'quick')
         onGo({ k: 'desk', id: null })
       }
     } catch (e) {
@@ -206,6 +228,11 @@ function TalkBox({ t, me, nameOf, onClose, onGo }: { t: HubTalk; me: string | nu
         {a && label && (
           <Button size="sm" disabled={gymShut} onClick={() => void go(a)}>
             {label}
+          </Button>
+        )}
+        {a?.k === 'friend' && (
+          <Button size="sm" variant="secondary" onClick={() => void go(a, true)}>
+            On the bike
           </Button>
         )}
         <Button size="sm" variant="ghost" onClick={onClose}>

@@ -179,7 +179,7 @@ export function BoutCard({ row, me, them, bank, team, onClose, run }: {
       if (turn.kind === 'move' && !(await spendCharge(turn.moveId))) throw new Error('No charge banked. Ride it to bank one.')
       await petBouts.turn(row.id, row.round, turn)
     })
-  const clockWords = row.turnS <= TURN_CLOCKS.quick ? '1 min a turn' : row.turnS <= TURN_CLOCKS.sameDay ? '1 hour a turn' : '24 hours a turn'
+  const clockWords = row.turnS === TURN_CLOCKS.live ? 'on the bike' : row.turnS <= TURN_CLOCKS.quick ? '1 min a turn' : row.turnS <= TURN_CLOCKS.sameDay ? '1 hour a turn' : '24 hours a turn'
   return (
     <Card data-testid="pet-bout">
       <CardHeader title={`You vs ${them}`} subtitle={`${clockWords}${row.ranked ? ' · ranked' : ''}`} actions={<Button size="sm" variant="ghost" onClick={onClose}>Close</Button>} />

@@ -70,4 +70,4 @@ export const hallSpotsOpen = (): boolean => {
 }
 
 /** Whether a bout is one for the hall: on the quick clock, and waiting on an answer or still being fought. */
-export const liveRow = (r: BoutRow): boolean => r.turnS <= TURN_CLOCKS.quick && (r.status === 'asked' || r.status === 'on')
+export const liveRow = (r: BoutRow): boolean => r.turnS <= TURN_CLOCKS.live && (r.status === 'asked' || r.status === 'on')

@@ -378,7 +378,14 @@ const CrewRacePatchSchema = z.object({
 const PetTeamSchema = z.array(z.object({ id: z.string().regex(/^pet\.[a-z-]{1,30}$/), level: z.number().int().min(1).max(100) })).length(3)
 /** A turn in a bout (core/battles/match.ts Turn). */
 const PetTurnSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('move'), moveId: z.string().regex(/^[a-z][a-z-]{1,40}$/) }),
+  z.object({
+    kind: z.literal('move'),
+    moveId: z.string().regex(/^[a-z][a-z-]{1,40}$/),
+    // ridden live in the hall (core/battles/live.ts)
+    clean: z.number().min(0.5).max(1.15).optional(),
+    overcooked: z.boolean().optional(),
+    under: z.number().int().min(0).max(120).optional(),
+  }),
   z.object({ kind: z.literal('rest') }),
   z.object({ kind: z.literal('swap'), to: z.number().int().min(0).max(2) }),
 ])
@@ -731,7 +738,7 @@ export const CommunityOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('hogbucksBoarCounts'), userId: Uuid }),
   z.object({ op: z.literal('hogbucksBoarsMine'), since: z.number().finite() }),
   // pet bouts with friends, turn by turn (src/cloud/pet-bouts.ts, *_pet_bouts.sql; pet-battles branch)
-  z.object({ op: z.literal('petBoutAsk'), friend: Uuid, team: PetTeamSchema, ranked: z.boolean(), clock: z.enum(['quick', 'sameDay', 'relaxed']) }),
+  z.object({ op: z.literal('petBoutAsk'), friend: Uuid, team: PetTeamSchema, ranked: z.boolean(), clock: z.enum(['quick', 'sameDay', 'relaxed', 'live']) }),
   z.object({ op: z.literal('petBoutAnswer'), id: Uuid, team: PetTeamSchema.nullable() }),
   z.object({ op: z.literal('petBoutTurn'), id: Uuid, round: z.number().int().min(1).max(1000), turn: PetTurnSchema }),
   z.object({ op: z.literal('petBoutResult'), id: Uuid, winner: z.enum(['a', 'b']) }),
