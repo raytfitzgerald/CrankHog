@@ -77,6 +77,8 @@ const OUT: P = { x: 288, y: 302 }
 const BIKE: P = { x: 372, y: 306 }
 /** The plough in the yard, where Barnaby's tied. */
 const PLOUGH: P = { x: 168, y: 392 }
+/** The plough's own box (its share to its handles' tops), for the tests: nobody stands on it. */
+export const PLOUGH_BOX = { l: PLOUGH.x - 24, r: PLOUGH.x + 31, t: PLOUGH.y - 17, b: PLOUGH.y + 3 } as const
 /** The lane away from the yard, off to the left and out of sight: ridden side on, so a bike always reads as a bike. */
 const LANE: readonly P[] = [{ x: 210, y: 330 }, { x: 72, y: 336 }, { x: -70, y: 340 }]
 /** The gate in the hedge, and the bend in the river where they hold Barnaby under. */
@@ -508,7 +510,7 @@ const RIVER_BACK: readonly (readonly [string, P, P])[] = [
   ['r9', { x: 352, y: 470 }, { x: 352, y: 374 }],
   ['r5', { x: 316, y: 472 }, { x: 264, y: 378 }],
   ['r3', { x: 384, y: 474 }, { x: 322, y: 380 }],
-  ['r8', { x: 282, y: 476 }, { x: 226, y: 380 }],
+  ['r8', { x: 282, y: 476 }, { x: 214, y: 374 }],
 ]
 /** The order they go up through the gap (round 26). */
 export const GAP_ORDER: string[] = ['r8', 'r5', 'r9', 'r3']
@@ -517,9 +519,10 @@ export const GAP_ORDER: string[] = ['r8', 'r5', 'r9', 'r3']
  * Round 26: the one who stands over the dead rider by the gap in the hedge (one coming back went right behind him and
  * their heads made one two-headed shape) steps out of the gap round the top of the body and stands over it on the far
  * side, by the plough; they come up through the gap and go to the left of the yard along the front, a good body's
- * width above him: nobody passes within GUARD_CLEAR of him.
+ * width above him: nobody passes within GUARD_CLEAR of him. Round 27: at the body's feet, right of the plough (he
+ * stood on it, its beam into his waist), where he takes the feet in the morning.
  */
-export const RIVER_GUARD: P = { x: 196, y: 402 }
+export const RIVER_GUARD: P = { x: 232, y: 408 }
 const GAP_IN: readonly P[] = [{ x: GATE.x, y: GATE.y + 16 }, { x: GATE.x, y: GATE.y - 14 }]
 const BACK_LANE_Y = 352
 /** How close anyone coming back from the river comes to the guard (px), and how far apart in time they go through the gap. */
@@ -583,10 +586,11 @@ const endOf = (tr: Track): number => tr.ts.at(-1)!
  */
 const GOING: readonly (readonly [string, number, number, boolean])[] = [
   ['r2', 2, 0.45, false], ['r11', 0, 0.6, false],
-  // (round 26: r3 and r5 swapped bikes, as they swapped places coming back from the river; and the one by the plough
-  // takes the bike by the hedge on the left, nearest him, and r1 his on the right)
-  ['r9', 10, 0.3, false], ['r3', 6, 0.5, false], ['r7', 3, 1.1, false], ['r5', 5, 0.9, false], ['r8', 8, 1.1, false],
-  ['r4', 4, 0.6, true], ['r6', 7, 0.7, true], ['r1', 9, 1.2, true], ['leader', 1, 1.75, true],
+  // (round 26: r3 and r5 swapped bikes, as they swapped places coming back from the river. Round 27: the two who
+  // carry the dead rider out set off once he's across the saddle, so their start is CARRY's; the one at his head takes
+  // the hedge bike they lay him on, the other the next one along, and the bike on the left goes to one from the barn)
+  ['r9', 10, 0.3, false], ['r3', 6, 0.5, false], ['r7', 8, 0, false], ['r5', 5, 0.9, false], ['r8', 7, 0, false],
+  ['r4', 4, 0.6, true], ['r6', 3, 0.7, true], ['r1', 9, 1.2, true], ['leader', 1, 1.75, true],
 ]
 /** How close (px) anyone comes to anyone else in the yard as they go, and how far apart in time they reach the lane's end. */
 const GO_CLEAR = 34
@@ -600,10 +604,11 @@ const GO_WALK = 170
  * rides off along it, setting off only once nobody's left on the road who he'd come up on, and a good gap behind the
  * one before him; planned by trying each set-off time in turn.
  */
-function goPlan(p: Plan): void {
+function goPlan(p: Plan, starts: Readonly<Record<string, number>> = {}): Map<string, Track> {
   const walks = new Map<string, Track>()
   const bikes = new Map<string, number>()
-  for (const [id, k, start, inside] of GOING) {
+  for (const [id, k, start0, inside] of GOING) {
+    const start = starts[id] ?? start0
     const from = p.where(id)
     const [bx, by] = PARKED[k]!
     const stand = { x: bx, y: by + 2 }
@@ -668,6 +673,92 @@ function goPlan(p: Plan): void {
     p.set(on, id, { pose: 'ride', dir: 'left' })
     const end = p.walk(ride.t0, id, ride.pts.slice(1), RIDE_OFF, 'left')
     p.set(end, id, { pose: 'gone' })
+  }
+  return done
+}
+
+/**
+ * The dead rider taken with them (round 27: he lay by the hedge through the riders going and the crate, and the morning
+ * said they took him): the one stood over him takes his feet and the one coming back from the river his shoulders,
+ * from behind him, so he's in front of them both; they lift him to their waists and carry him along the hedge to the
+ * bike nearest the gap, and lay him across it, over the top tube; its rider gets on behind him and rides him off down
+ * the lane with the file. A good body's length between the two of them all the way.
+ */
+const CARRY = {
+  /** When they go to him, and how fast they walk to him and carry him. */
+  start: 0.9, walk: 52, speed: 50,
+  /** Where his feet are once he's across the bike, and how high he's lifted, carried and on it. */
+  bike: 7, lift: 12, on: 16,
+  /** Who takes which end: the feet stood off his feet, the shoulders stood off his head (their hands at `frac`). */
+  feet: { id: 'r7', dx: -20, frac: 0.02 }, head: { id: 'r8', dx: 46, frac: 0.85 },
+  /** How far behind him they stand (he lies a little in front of them). */
+  back: 10,
+} as const
+/** His feet across the bike: the bike's middle less half of him. */
+const ACROSS_DX = -22
+/** Who rides the dead rider away (for the tests), and where he lies before they take him. */
+export const CARRIER_IDS: readonly string[] = [CARRY.feet.id, CARRY.head.id]
+export const DEAD_RIDER = 'r10'
+
+function carryOff(p: Plan): { start: number; starts: Record<string, number>; after: (rides: Map<string, Track>) => void } {
+  const body = p.where(DEAD_RIDER)
+  const [bx, by] = PARKED[CARRY.bike]!
+  const y0 = body.y - CARRY.back
+  const at0 = { feet: { x: body.x + CARRY.feet.dx, y: y0 }, head: { x: body.x + CARRY.head.dx, y: y0 } }
+  // to him: the feet's man up from where he stood over him, the shoulders' round the top of him
+  // (the shoulders' man goes round the top of the feet's first, so the two never meet on the way)
+  const hw = p.where(CARRY.head.id)
+  const b = p.walk(CARRY.start, CARRY.head.id, [{ x: (hw.x + at0.head.x) / 2 + 6, y: Math.min(hw.y, y0) - 4 }, at0.head], CARRY.walk)
+  const a = p.walk(b - 0.45, CARRY.feet.id, [at0.feet], CARRY.walk)
+  const grab = Math.max(a, b) + 0.15
+  p.set(grab - 0.05, CARRY.feet.id, { dir: 'right' })
+  p.set(grab - 0.05, CARRY.head.id, { dir: 'left' })
+  // up off the grass
+  p.tween(grab + 0.1, 0.35, DEAD_RIDER, 'z', CARRY.lift)
+  p.tween(grab + 0.1, 0.35, CARRY.feet.id, 'bob', 1)
+  p.tween(grab + 0.1, 0.35, CARRY.head.id, 'bob', 1)
+  // along the hedge to the bike, the three together
+  const go = grab + 0.5
+  const to = { x: bx + ACROSS_DX, y: by + 2 }
+  const dur = Math.hypot(to.x - body.x, to.y - body.y) / CARRY.speed
+  p.add(go, dur, (s, k) => {
+    const f = s.fig(DEAD_RIDER)
+    f.x = lerp(body.x, to.x, k)
+    f.y = lerp(body.y, to.y, k)
+    f.z = lerp(CARRY.lift, CARRY.on, k)
+    for (const end of [CARRY.feet, CARRY.head]) {
+      const r = s.fig(end.id)
+      r.x = f.x + end.dx
+      r.y = y0
+    }
+  })
+  p.set(go + dur, DEAD_RIDER, { x: to.x, y: to.y, z: CARRY.on })
+  p.set(go + dur, CARRY.feet.id, { x: to.x + CARRY.feet.dx, y: y0, bob: 0 })
+  p.set(go + dur, CARRY.head.id, { x: to.x + CARRY.head.dx, y: y0, bob: 0 })
+  const laid = go + dur + 0.15
+  for (const end of [CARRY.feet, CARRY.head]) p.hold(grab, laid - grab, end.id, DEAD_RIDER, end.frac)
+  p.shake(laid - 0.1, 1, 0.12)
+  // the one he's laid on steps round the back of the bike to get on behind him; the other goes for his own
+  p.walk(laid + 0.05, CARRY.head.id, [{ x: bx + 25, y: by + 1 }], 60)
+  const starts = { [CARRY.head.id]: laid + 0.5, [CARRY.feet.id]: laid + 0.2 }
+  return {
+    start: CARRY.start,
+    starts,
+    // across the bike as it's ridden off, in front of its rider: wherever the ride has him
+    after: (rides) => {
+      const ride = rides.get(CARRY.head.id)
+      if (!ride) return
+      const from = ride.ts[0]!, end = endOf(ride)
+      p.add(from, end - from, (s, k) => {
+        const q = at(ride, from + k * (end - from))
+        const f = s.fig(DEAD_RIDER)
+        f.x = q.x + ACROSS_DX
+        f.y = q.y + 0.3
+        f.z = CARRY.on
+        if (k >= 1) f.pose = 'gone'
+      })
+      p.set(end, DEAD_RIDER, { pose: 'gone' })
+    },
   }
 }
 
@@ -1316,7 +1407,7 @@ const ACTS: Readonly<Record<string, ActFn>> = {
       p.add(out + 0.1, 0, (s) => s.splash(bank.x, bank.y - 18, 8, 150 + i))
     })
     // the one stood by the gap steps out of it, round the top of the body, and stands over it on the far side
-    p.set(p.walk(0.4, 'r7', [{ x: 250, y: 376 }, RIVER_GUARD], 40), 'r7', { dir: 'right' })
+    p.set(p.walk(0.4, 'r7', [{ x: 250, y: 376 }, { x: RIVER_GUARD.x, y: 384 }, RIVER_GUARD], 40), 'r7', { dir: 'right' })
     // up through the gap one at a time, the nearest it first: the first two go left along the front of the yard, the
     // furthest first, the other two right (above the bikes by the hedge), the furthest first, so nobody walks past one
     // already stood where he stopped; everyone ends a body's width off the road the bikes go out along at sunrise
@@ -1360,8 +1451,13 @@ const ACTS: Readonly<Record<string, ActFn>> = {
     p.set(0, 'leader', { pose: 'stand', hold: 'iron.hot' })
     p.add(0, 0, (s) => { s.ironInFire = false; if (s.ironHeat < 1) s.ironHeat = 1 })
     const there = p.walk(0.1, 'leader', [{ x: 392, y: IRON_TURN.y }, IRON_AT], 105)
+    // (round 27) the one stood by the hooks steps back a pace as he comes, so the leader passes behind him clear
+    const r11 = p.where('r11')
+    p.walk(0, 'r11', [{ x: r11.x + 4, y: r11.y + 12 }], 40)
     // the one stood by the post steps back out of his way, up beside the post on the far side
-    p.walk(0.2, 'r2', [{ x: 370, y: 124 }], 46)
+    // (round 27: he stepped aside as the leader came, and the two of them made one shape): at once, and clear of the
+    // leader's way to the post before the leader turns up it
+    p.walk(0, 'r2', [{ x: 384, y: 112 }], 64)
     p.cam(0, POST.x + 40, POST.y - 6, 2.4)
     p.set(there, 'leader', { dir: 'left', swing: 0.6 })
     p.tween(there + 0.2, 0.2, 'leader', 'swing', IRON_PRESS)
@@ -1451,7 +1547,8 @@ const ACTS: Readonly<Record<string, ActFn>> = {
     p.add(1, 0, (s) => s.grips.delete('loin'))
     p.tween(1.1, 0.6, 'loin', 'bob', 4)
     p.stage(0.5, 7, 'sun', 1)
-    goPlan(p)
+    const carry = carryOff(p)
+    carry.after(goPlan(p, carry.starts))
     p.cam(1.0, 300, 330, 2)
     p.cam(3.6, 290, 340, 1.4)
     p.cam(6.2, 200, 340, 1.4)
@@ -2040,7 +2137,8 @@ export class NightStage {
     if (f.pose === 'hang') { this.drawHung(g, f, x); g.globalAlpha = 1; return }
     if (f.pose === 'body') { this.drawBody(g, f, x, y); g.globalAlpha = 1; return }
     if (f.pose === 'tipped') { drawTipped(g, x, y - Math.round(f.z)); g.globalAlpha = 1; return }
-    const walking = f.moved && f.pose !== 'ride' && f.pose !== 'kneel' && f.pose !== 'lie' && f.pose !== 'swim'
+    // (a body carried, turned on its side, never walks its legs: round 27)
+    const walking = f.moved && f.pose !== 'ride' && f.pose !== 'kneel' && f.pose !== 'lie' && f.pose !== 'swim' && Math.abs(f.rot) < 0.5
     const struggling = !RM && f.fight > 0.4 && Math.floor(this.time * 8 + f.x) % 2 === 0
     const frame = walking || struggling ? [1, 0, 3, 0][Math.floor(f.walked / 5 + (struggling ? this.time * 8 : 0)) % 4] ?? 0 : Math.floor(this.time * 2 + f.x) % 13 === 0 && f.id !== 'tusker' ? 5 : 0
     const s = this.spriteOf(f, frame)

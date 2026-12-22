@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { call, next, SCRIPTS, start } from '@core/campaign'
 import {
-  ACT_IDS, ACT_ORDER, BRAND, BIKE_OF, CHANNEL_Y, DEAD_BIKE, FORGE, greyGrade, GUARD_CLEAR, lampLevel, LOIN_BIKE, NightStage, PARKED_BIKES, rmCuts, RIVER_GUARD, SHOULDER, TUB_BOX, TUB_LEFT,
+  ACT_IDS, ACT_ORDER, BRAND, BIKE_OF, CARRIER_IDS, CHANNEL_Y, DEAD_RIDER, PLOUGH_BOX, DEAD_BIKE, FORGE, greyGrade, GUARD_CLEAR, lampLevel, LOIN_BIKE, NightStage, PARKED_BIKES, rmCuts, RIVER_GUARD, SHOULDER, TUB_BOX, TUB_LEFT,
   viewAt,
 } from './art/night-stage'
 
@@ -561,5 +561,79 @@ describe('the night, round 26', () => {
     // he's still there, over the body, at the end
     expect(guard).toBeDefined()
     expect(Math.hypot(guard!.x - RIVER_GUARD.x, guard!.y - RIVER_GUARD.y)).toBeLessThan(1)
+  })
+})
+
+describe('the night, round 27', () => {
+  const boxOf = (p: Person): Box => ({ l: p.x - 9, r: p.x + 9, t: p.y - p.z - (p.pose === 'ride' ? 38 : 42), b: p.y - p.z })
+  const overlap = (a: Box, b: Box): boolean => Math.min(a.r, b.r) - Math.max(a.l, b.l) > 0 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 0
+
+  it('takes the dead rider with them in the riders going, across a saddle, and leaves no body for the crate or the morning', () => {
+    let lifted = 0, rode = false, lastX = 0
+    const bad: string[] = []
+    watch('riders.go', (st, t) => {
+      const body = who(st, DEAD_RIDER)
+      if (!body) return
+      lastX = body.x
+      if (body.z > 10) lifted++
+      const ps = st.people().filter((p) => /^r\d+$|^leader$/.test(p.id) && p.id !== DEAD_RIDER)
+      const carriers = ps.filter((p) => CARRIER_IDS.includes(p.id))
+      // carried: between the two of them, in front of both, never on top of either
+      if (body.z > 1 && body.z < 15.9 && carriers.every((c) => c.pose === 'stand')) {
+        const [a, b] = carriers
+        if (a && b) {
+          if (Math.hypot(a.x - b.x, a.y - b.y) < 34) bad.push(`${t.toFixed(2)} carriers ${Math.hypot(a.x - b.x, a.y - b.y).toFixed(0)}`)
+          if (body.x < Math.min(a.x, b.x) || body.x > Math.max(a.x, b.x)) bad.push(`${t.toFixed(2)} body outside its carriers`)
+          for (const c of carriers) if (c.depth >= body.depth) bad.push(`${t.toFixed(2)} ${c.id} in front of the body`)
+        }
+        // nobody else moving comes within 34 px of either carrier
+        for (const c of carriers) for (const o of ps) if (!CARRIER_IDS.includes(o.id) && Math.hypot(o.x - c.x, o.y - c.y) < 34) bad.push(`${t.toFixed(2)} ${o.id}~${c.id}`)
+      }
+      const rider = carriers.find((c) => c.pose === 'ride')
+      if (rider && body.z > 10 && Math.abs(body.y - rider.y) < 1 && Math.abs(body.x - rider.x) < 30) rode = true
+    })
+    expect(bad.slice(0, 20)).toEqual([])
+    expect(lifted).toBeGreaterThan(20)
+    expect(rode).toBe(true)
+    // ridden off the lane's end with the file
+    expect(lastX).toBeLessThan(0)
+    // a reload at the end of it, or at the crate, finds no body
+    for (const at of ['riders.go', 'crate']) {
+      const st = new NightStage('c4.barn', () => '')
+      st.set(at)
+      expect(who(st, DEAD_RIDER), at).toBeUndefined()
+    }
+    // and up to then he lies where he fell
+    const st = new NightStage('c4.barn', () => '')
+    st.set('handkerchief')
+    expect(Math.abs(who(st, DEAD_RIDER)!.rot)).toBeGreaterThan(1)
+  })
+
+  it('stands the guard by the body in river.after clear of the plough', () => {
+    expect(overlap({ l: RIVER_GUARD.x - 9, r: RIVER_GUARD.x + 9, t: RIVER_GUARD.y - 42, b: RIVER_GUARD.y }, PLOUGH_BOX)).toBe(false)
+    let on = 0
+    watch('river.after', (st) => {
+      for (const p of st.people()) if (/^r\d+$/.test(p.id) && p.pose === 'stand' && Math.abs(p.rot) < 0.01 && overlap(boxOf(p), PLOUGH_BOX)) on++
+    })
+    expect(on).toBe(0)
+    // still over the body, at its feet
+    const st = new NightStage('c4.barn', () => '')
+    st.set('river.after')
+    const body = who(st, DEAD_RIDER)!
+    expect(Math.hypot(body.x - RIVER_GUARD.x, body.y - RIVER_GUARD.y)).toBeLessThan(30)
+  })
+
+  it('never walks the leader with the iron into the rider stepping aside', () => {
+    const bad: string[] = []
+    // their silhouettes a few pixels apart at least, never one shape
+    const grow = (b: Box, m: number): Box => ({ l: b.l - m, r: b.r + m, t: b.t - m, b: b.b + m })
+    watch('iron', (st, t) => {
+      const leader = who(st, 'leader')!
+      for (const p of st.people()) {
+        if (!/^r\d+$/.test(p.id) || p.pose !== 'stand') continue
+        if (Math.hypot(p.x - leader.x, p.y - leader.y) < 34 || overlap(grow(boxOf(p), 4), boxOf(leader))) bad.push(`${t.toFixed(2)} ${p.id}`)
+      }
+    })
+    expect(bad.slice(0, 20)).toEqual([])
   })
 })
