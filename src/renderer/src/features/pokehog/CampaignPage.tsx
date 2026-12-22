@@ -97,7 +97,7 @@ function shownWidth(room: number): { w: number; smooth: boolean } {
   return { w: Math.max(1, Math.floor(room)), smooth: false }
 }
 
-export function PokehogPage() {
+export function CampaignPage() {
   const canvas = useRef<HTMLCanvasElement>(null)
   const game = useRef<Game | null>(null)
   const [view, setView] = useState<View>(() => viewOf(null))

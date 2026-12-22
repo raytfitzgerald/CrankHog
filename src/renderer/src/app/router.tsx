@@ -170,14 +170,24 @@ const adminRoute = createRoute({
   component: lazyRouteComponent(() => import('../features/admin/AdminPage'), 'AdminPage'),
 })
 
-// pokeHog, the campaign's 18+ story game: work in progress on the pet-battles branch, never in the iPhone app
+// PokéHog (fetched only when opened; not in the iPhone app): first the choice of campaign or multiplayer (Ray, December
+// 2026), then the Hogfather's Debt campaign's title screen, coming soon
 const pokehogRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/pokehog',
   beforeLoad: () => {
     if (isNative()) throw redirect({ to: '/' })
   },
-  component: lazyRouteComponent(() => import('../features/pokehog/PokehogPage'), 'PokehogPage'),
+  component: lazyRouteComponent(() => import('../features/pokehog/PokeHogHome'), 'PokeHogHome'),
+})
+
+const pokehogCampaignRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/pokehog/campaign',
+  beforeLoad: () => {
+    if (isNative()) throw redirect({ to: '/' })
+  },
+  component: lazyRouteComponent(() => import('../features/pokehog/CampaignPage'), 'CampaignPage'),
 })
 
 // pet bouts with friends, turn by turn (pet-battles branch): PokéHog's Multiplayer, never in the iPhone app for now
@@ -228,6 +238,7 @@ const routeTree = rootRoute.addChildren([
   routesRoute,
   adminRoute,
   pokehogRoute,
+  pokehogCampaignRoute,
   petBoutsRoute,
   petTownRoute,
 ])

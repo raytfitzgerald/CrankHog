@@ -13,6 +13,7 @@ import * as native from './native'
 import { webCloudConfig, webCloudHandlers } from './web-cloud'
 import { ScreenWake, appleMobileBrowser, openExternal, saveBlob } from './web-io'
 import { stashFit, stashedFit } from './fit-stash'
+import { downloadFootage, footageClip, footageStatus } from './web-footage'
 import { profileKey, webProfileHandlers } from './web-profiles'
 import { pushToast } from '../stores/ride'
 
@@ -131,6 +132,9 @@ export function createWebShim(): CrankHogBridge {
     'voices.hush': () => ({ ok: true }),
     'voices.warm': () => ({ ok: false }),
     'voices.check': () => ({ ok: false, runtime: null, error: 'unsupported' }),
+    // Operation Hoarfrost's footage, fetched into the page's own cache
+    'mission.footage': ({ op }) => (op === 'download' ? downloadFootage() : footageStatus()),
+    'mission.clip': async ({ clip }) => ({ bytes: await footageClip(clip) }),
     'update.install': () => ({ ok: false }),
     'settings.get': () => settings,
     'settings.patch': (raw) => {
@@ -291,6 +295,7 @@ export function createWebShim(): CrankHogBridge {
     'google.setApp': () => ({ ok: false }),
     'google.connect': () => ({ ok: false, error: 'Google Calendar needs the Mac app, which keeps your sign-in safe.' }),
     'google.disconnect': () => ({ ok: true }),
+    'google.busy': () => ({ ok: false }),
     'google.calendar.sync': () => ({ ok: false }),
     'minihud.toggle': () => ({ open: false }),
     'minihud.setClickThrough': () => ({ ok: true }),
