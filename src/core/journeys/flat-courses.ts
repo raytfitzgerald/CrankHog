@@ -233,11 +233,27 @@ export const FLAT_COURSES: readonly FlatCourse[] = [
 export const DEFAULT_FLAT_COURSE = 'big-fat-hog'
 /** `journeys.flatCourse` for a Flat ride with no map. */
 export const NO_FLAT_COURSE = 'none'
+/** Left out of the iPhone build. The setting still syncs; the phone rides the default instead. */
+export const FLAT_COURSES_HIDDEN_ON_PHONE: ReadonlySet<string> = new Set(['the-dick'])
 
 /** The course a setting names: none for 'none', the default for an id this build doesn't know (a newer build's). */
 export function flatCourse(id: string): FlatCourse | null {
   if (id === NO_FLAT_COURSE) return null
   return FLAT_COURSES.find((c) => c.id === id) ?? FLAT_COURSES.find((c) => c.id === DEFAULT_FLAT_COURSE)!
+}
+
+/** Courses this build offers in the chooser. The iPhone build leaves the hidden ones out. */
+export function flatCoursesOffered(phone: boolean): readonly FlatCourse[] {
+  return phone ? FLAT_COURSES.filter((c) => !FLAT_COURSES_HIDDEN_ON_PHONE.has(c.id)) : FLAT_COURSES
+}
+
+/**
+ * The course a setting names on this build. On the iPhone a hidden id rides the default, and the
+ * synced setting is left as it is so the Mac still has the rider's choice.
+ */
+export function flatCourseForBuild(id: string, phone: boolean): FlatCourse | null {
+  if (phone && FLAT_COURSES_HIDDEN_ON_PHONE.has(id)) return flatCourse(DEFAULT_FLAT_COURSE)
+  return flatCourse(id)
 }
 
 const STEPS = 8
