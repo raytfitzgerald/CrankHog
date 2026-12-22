@@ -5,8 +5,8 @@
 
 import { B, L } from './film-sets'
 import { BLOOD, burst, FIRE, kf, type Pose, RM, standLimbs, wisps, wobble } from './film-kit'
-import { type Act, type F, LEADER_ASKS, MARJORAM_AT, onHook, placePic, seated, sitting, smallPic } from './film-frame'
-import { blow, bodyPic, byHeels, DEF, loopT, ropeTo, riding, S, smear, struggleArms, walker, win } from './film-moves'
+import { type Act, type F, LEADER_ASKS, MARJORAM_AT, onHook, placePic, seated, sitting, smallPic, tubOnFire } from './film-frame'
+import { blow, bodyPic, byHeels, DEF, haulers, hauled, loopT, riding, S, smear, struggleArms, walker, win } from './film-moves'
 
 const M = DEF.marjoram!
 const WATER = ['#c8d4dc', '#e8eef2', '#9aaab4'] as const
@@ -39,7 +39,7 @@ function guards(f: F, o: { a?: Partial<Pose>; b?: Partial<Pose> } = {}): void {
 
 export const ACTS_2: Record<string, Act> = {
   'hours': {
-    shots: [S('barn', 2.4, 480, 0.85, 500, 0.85, 200), S('barn', 2.2, 480, 0.85, 460, 0.85, 200), S('barn', 1.8, 400, 1.3, 400, 1.3, 210)],
+    shots: [S('barn', 2.4, 450, 1.0, 560, 1.0, 202), S('barn', 2.2, 560, 1.0, 440, 1.0, 202), S('barn', 1.8, 400, 1.2, 400, 1.2, 208)],
     owns: ['leader'],
     world: (f) => {
       const t = f.t
@@ -71,7 +71,7 @@ export const ACTS_2: Record<string, Act> = {
   },
 
   'leader.listens': {
-    shots: [S('barn', 3.4, 470, 0.95, 476, 1.0, 200), S('barn', 1.8, 700, 0.7, 690, 0.7, 200)],
+    shots: [S('barn', 3.4, 470, 0.95, 476, 1.0, 200), S('barn', 1.8, 880, 1.0, 870, 1.0, 202)],
     owns: ['leader', 'extras'],
     world: (f) => {
       const t = f.t
@@ -87,7 +87,7 @@ export const ACTS_2: Record<string, Act> = {
   },
 
   'marjoram.in': {
-    shots: [S('barn', 3.8, 696, 0.66, 690, 0.66, 200), S('barn', 3.2, 770, 1.1, 760, 1.15, 206)],
+    shots: [S('barn', 3.8, 930, 1.0, 840, 1.0, 202), S('barn', 3.2, 770, 1.1, 760, 1.15, 206)],
     owns: ['extras'],
     world: (f) => {
       // she walks in between two of them; nobody has to touch her
@@ -125,7 +125,7 @@ export const ACTS_2: Record<string, Act> = {
   },
 
   'leader.asks': {
-    shots: [S('barn', 2.6, 560, 0.85, 600, 0.85, 200), TWO_M(2.2)],
+    shots: [S('barn', 2.6, 470, 1.0, 640, 1.0, 202), TWO_M(2.2)],
     owns: ['leader'],
     world: (f) => {
       const t = f.t
@@ -167,7 +167,7 @@ export const ACTS_2: Record<string, Act> = {
 
   'marjoram.tub': {
     shots: [S('barn', 3.4, 790, 1.05, 812, 1.05, 206), LOIN_MED(1.6, 1.2), S('barn', 4.4, 834, 1.15, 834, 1.15, 214)],
-    owns: ['leader'],
+    owns: ['leader', 'tub'],
     world: (f) => {
       const t = f.t, lw = loopT(f)
       leaderStands(f, { x: LEADER_ASKS - 14 * win(t, 0.3, 1.0) })
@@ -176,10 +176,11 @@ export const ACTS_2: Record<string, Act> = {
       const lift = win(t, 0.6, 1.4), carry = win(t, 1.2, 2.6), tip = win(t, 1.4, 2.8)
       const inTub = t > 2.8
       const sink = win(t, 2.8, 3.1)
+      const kick = inTub ? 1 - win(t, 6.5, 13.5) : 0.6
       const x = MARJORAM_AT + (TUB_X - MARJORAM_AT) * carry
       const hipsStand = -15.6
-      const hips = inTub ? -66 + sink * 4 : hipsStand - lift * 34 - tip * 16
-      const kick = inTub ? 1 - win(t, 6.5, 13.5) : 0.6
+      // in the tub head first to the waist, her hips and legs up out of it over the rim, kicking, sinking as she stops
+      const hips = inTub ? -86 + sink * 4 + (1 - kick) * 6 : hipsStand - lift * 34 - tip * 22
       const rot = Math.PI * tip
       const scald = t > 3.0
       f.fig('marjoram', M, {
@@ -187,19 +188,24 @@ export const ACTS_2: Record<string, Act> = {
         legs: inTub ? [{ a: 0.6 + wobble(lw, 2, 3.6) * 0.9 * kick, b: 0.3 + Math.abs(wobble(lw, 3, 3)) * 1.1 * kick }, { a: -0.4 + wobble(lw, 4, 3.3) * 0.9 * kick, b: 0.3 + Math.abs(wobble(lw, 5, 2.8)) * 1.1 * kick }]
           : [{ a: 0.4 + wobble(lw, 2, 3) * 0.4 * lift, b: 0.5 * lift }, { a: -0.2 + wobble(lw, 3, 3) * 0.4 * lift, b: 0.4 * lift }],
         arms: inTub ? struggleArms(lw, 6, kick) : struggleArms(lw, 6, lift * 0.8), marks: scald ? ['scald', 'wet'] : [], cut: inTub ? RIM + 1 : undefined,
-        head: inTub ? 0 : -0.1, eyes: inTub ? null : 'wide', mouth: inTub ? null : lift > 0.3 ? 'open' : null,
+        head: inTub ? 0 : -0.1, eyes: inTub ? null : 'wide', mouth: inTub ? null : lift > 0.3 ? 'open' : null, scale: 1 + 0.25 * sink,
       }, 9)
-      // the two of them: her arms, then her legs, holding her down
+      // the tub: its back and its fire behind her; once she's over it, its front and rim in front of her, so she goes in
+      tubOnFire(f, inTub ? 1 : 0.6, t > 2.2)
+      // the two of them, carrying her the whole way over and in, then holding her legs down: the same two throughout,
+      // moving from where they carried her to either side of the tub
       const hx = inTub ? TUB_X : x
-      const hy = inTub ? RIM - 8 - Math.abs(wobble(lw, 7, 3.6)) * 6 * kick : hips - 4
+      const hy = inTub ? RIM - 22 - Math.abs(wobble(lw, 7, 3.6)) * 6 * kick : hips - 4
+      const set = win(t, 2.6, 3.4)
+      const r11x = x + 34 + (TUB_X + 56 - (x + 34)) * set, r12x = x - 30 + (TUB_X - 56 - (x - 30)) * set
       f.fig('r11', 'rider', {
-        x: inTub ? TUB_X + 58 : x + 34, y: inTub ? -2 : 14, view: 'side', face: -1, lean: inTub ? 0.35 : 0.2, legs: [{ a: 0.3, b: 0.1 }, { a: -0.25, b: 0 }],
+        x: r11x, y: 14 - set * 16, view: 'side', face: -1, lean: 0.2 + set * 0.15, legs: [{ a: 0.3, b: 0.1 }, { a: -0.25, b: 0 }],
         reach: [{ x: hx + 6, y: hy }, { x: hx + 10, y: hy + 2 }],
-      }, inTub ? -2 : 14)
+      }, 14 - set * 16 + (t > 2.2 ? 40 : 0))
       f.fig('r12', 'rider', {
-        x: inTub ? TUB_X - 58 : x - 30, y: inTub ? -2 : -12, view: 'side', face: 1, lean: inTub ? 0.35 : 0.2, legs: [{ a: 0.3, b: 0.1 }, { a: -0.25, b: 0 }],
+        x: r12x, y: -12 + set * 10, view: 'side', face: 1, lean: 0.2 + set * 0.15, legs: [{ a: 0.3, b: 0.1 }, { a: -0.25, b: 0 }],
         reach: [{ x: hx - 6, y: hy + 1 }, { x: hx - 10, y: hy + 3 }],
-      }, inTub ? -2 : -12)
+      }, -12 + set * 10)
       // the water thrown up as she goes in and as she kicks, the steam off her
       f.draw(70, () => {
         const v = f.v
@@ -223,27 +229,20 @@ export const ACTS_2: Record<string, Act> = {
       // out of the tub by the legs, scalded, dragged dripping to the next hook, hauled up and opened like him
       const fx = kf(t, [[0, TUB_X], [0.9, TUB_X - 4], [3.0, hx + 4]], (k) => k)
       const out = win(t, 0, 0.9)
-      const fy = t < 3.0 ? -64 - out * 44 : kf(t, [[3.0, -108], [6.2, B.hookY + 8]], (k) => k)
+      const fy = -64 - out * 44
       const open = win(t, 6.8, 8.2)
-      if (t >= 6.6) f.draw(-6, () => {
-        onHook(f.v, hx, bodyPic(f, 'marjoram', { scalded: true }))
-        if (open > 0) placePic(f.v, bodyPic(f, 'marjoram', { scalded: true, opened: true }), hx + 1, B.hookY, 0, 0.5, 0, 0, 0.1 + open * 0.33)
-      })
-      else {
-        if (t > 3.0) f.draw(1.5, () => ropeTo(f.v, hx, 0, fx, fy))
-        byHeels(f, 'marjoram', M, fx, fy, 1, { marks: ['scald', 'wet'], cut: t < 0.9 ? RIM + 1 : undefined, z: 1 })
-      }
+      const up = RM ? 1 : win(t, 3.2, 6.2)
+      const end = { x: hx + 80, y: -40 }
+      if (t >= 3.0) {
+        hauled(f, () => bodyPic(f, 'marjoram', { scalded: true }), hx, up, end, t >= 6.4)
+        if (open > 0) f.draw(-5.9, () => placePic(f.v, bodyPic(f, 'marjoram', { scalded: true, opened: true }), hx + 1, B.hookY, 0, 0.5, 0, 0, 0.1 + open * 0.33))
+      } else byHeels(f, 'marjoram', M, fx, fy, 1, { marks: ['scald', 'wet'], cut: t < 0.9 ? RIM + 1 : undefined, z: 1 })
       const st = standLimbs(f.T, RM)
       if (t < 3.0) {
         walker(f, 'r11', 'rider', [[0, TUB_X + 40, -2], [0.9, TUB_X + 26, 4], [3.0, hx + 30, 8]], { reach: [{ x: fx + 3, y: fy + 2 }, { x: fx + 1, y: fy }], lean: -0.1 }, -1)
         walker(f, 'r12', 'rider', [[0, TUB_X - 58, -2], [0.9, TUB_X - 22, -8], [3.0, hx - 18, -8]], { reach: [{ x: fx - 3, y: fy + 1 }, null], lean: -0.1 }, -1)
-      } else if (t < 6.6) {
-        for (const [i, id] of ['r11', 'r12'].entries()) {
-          const ph = (loopT(f) * 1.6 + i * 0.5) % 1
-          const up = t < 6.2 ? Math.sin(ph * Math.PI) : 0
-          f.fig(id, 'rider', { x: hx + 40 + i * 22, y: -4 + i * 12, view: 'side', face: -1, lean: -0.2, legs: [{ a: -0.2, b: 0 }, { a: 0.3, b: 0.1 }], reach: [{ x: hx + 28 + i * 18, y: -56 - up * 18 }, { x: hx + 30 + i * 18, y: -40 - up * 10 }] }, -4 + i * 12)
-          f.draw(-4 + i * 12 + 0.1, () => f.v.line(hx + 1, B.hookY + 2, hx + 30 + i * 18, -42, '#c8b07a', 1.2))
-        }
+      } else if (t < 6.4) {
+        haulers(f, ['r11', 'r12'], hx, end, up < 1)
       } else {
         f.fig('r11', 'rider', { x: hx + 44, y: -4, view: 'side', face: -1, ...st }, -4)
         const cut = open > 0 && open < 1

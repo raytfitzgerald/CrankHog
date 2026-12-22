@@ -197,6 +197,17 @@ const FULL_HOURS: Script = [
   { say: 'loin', text: 'I\u2019ll find it. I\u2019ll get it. Please. Fucking please. I don\u2019t know what it is. I swear on my dad. I swear on him.', mood: 2 },
   { act: 'leader.listens' },
   { narrate: 'His father is hanging behind the leader\u2019s head. The leader listens to all of it, as if it\u2019s interesting, and nods. They bring someone else in.' },
+  { run: 'c4.night.marjoram' },
+]
+
+/**
+ * Marjoram on the stage, from the door to the second hook: a checkpoint of its own (film round 1), so a reload in the
+ * tub comes back to her walking in rather than to the stool an hour before.
+ */
+const FULL_MARJORAM: Script = [
+  { checkpoint: true },
+  { warp: AT_POST },
+  { stage: 'c4.barn', at: 'leader.listens' },
   { act: 'marjoram.in' },
   { narrate: 'Marjoram. She walks in. She won\u2019t be dragged. She doesn\u2019t beg and she doesn\u2019t cry and she doesn\u2019t say a word to them.' },
   { act: 'marjoram.looks' },
@@ -365,6 +376,15 @@ const DAWN: Script = [
     { narrate: 'Loin\u2019s got himself off the post somehow, ribs and all, and he\u2019s taken them down off the hooks, one at a time, all of them, which takes him most of the morning. He\u2019s sitting in the yard with them under a sheet from the line.' },
     { narrate: 'Coyle is sick in the hedge. Then he goes and gets a cart.' },
     { warp: { map: 'lowfield.yard', x: 12, y: 9, dir: 'right' } },
+    { run: 'c4.dawn.yard' },
+  ]
+
+/**
+ * The morning after in the yard: a checkpoint of its own (film round 1), so a reload on a line in the yard comes back
+ * to the yard, not to Coyle finding him over the dark again.
+ */
+const DAWN_YARD: Script = [
+    { checkpoint: true },
     { fade: 'in' },
     // (round 24) the yard comes up on Loin and the sheet, framed clear of the box, before the camera goes to Bracken
     { narrate: 'He sits beside them in the grass with one hand on the sheet, and doesn\u2019t move.' },
@@ -531,11 +551,13 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
   'c4.night.tusker': FULL_TUSKER,
   'c4.night.hester': NIGHT_HESTER,
   'c4.night.hours': NIGHT_HOURS,
+  'c4.night.marjoram': FULL_MARJORAM,
   'c4.night.barnaby': NIGHT_BARNABY,
   // round 23: one more, at the iron (add only: save keys)
   'c4.night.iron': NIGHT_IRON,
   // the morning after the night: a checkpoint of its own
   'c4.dawn': DAWN,
+  'c4.dawn.yard': DAWN_YARD,
   'c4.night.end': NIGHT_END,
   'c4.stove.night': [{ narrate: 'Supper\u2019s pot, scraped clean. Hester scraped it, and then fell asleep.' }],
   'c4.boots.night': [{ narrate: 'Nobody\u2019s boots. Everyone\u2019s out in the yard in theirs.' }],

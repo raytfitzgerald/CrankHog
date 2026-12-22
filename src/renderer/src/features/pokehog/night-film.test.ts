@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { call, next, SCRIPTS, start } from '@core/campaign'
+import { breakAhead, call, isCheckpoint, next, SCRIPTS, start } from '@core/campaign'
 import { BAR } from './art/film-kit'
 import { cam } from './art/film-frame'
-import { ACT_ORDER, ACTS, actSeconds, NightFilm, REST, shotAt } from './art/night-film'
+import { ACT_ORDER, ACTS, actSeconds, cueOf, NightFilm, readSeconds, REST, shotAt } from './art/night-film'
 
 /** Every act and stage the story names, in the order the scripts hold them. */
 function named(): { acts: string[]; ats: string[]; stages: (string | null)[] } {
@@ -47,6 +47,50 @@ function moments(id: string, under = 4): number[] {
 
 /** The sets' widths, as the camera may show them (world x). */
 const SPAN: Record<string, [number, number]> = { barn: [0, 1060], post: [-300, 300], yard: [0, 1500], river: [0, 760], lane: [0, 1100], pov: [-300, 300] }
+
+describe('the night\u2019s lines, as subtitles over the film', () => {
+  /** Every line of the full night, with whether it waits for Z (a section break ahead) and what comes next. */
+  function lines(): { text: string; brk: boolean; then: string }[] {
+    const out: { text: string; brk: boolean; then: string }[] = []
+    let run = start(SCRIPTS['c4.night'] ?? [], new Set(['c4', 'night', 'c4.lights', 'c4.hester.in', 'c4.full']))
+    let last: { text: string; brk: boolean; then: string } | null = null
+    for (let guard = 0; guard < 3000; guard++) {
+      const brk = breakAhead(run, SCRIPTS)
+      const { run: on, beat } = next(run)
+      run = on
+      if (beat.kind === 'done') break
+      if (last && !last.then) last.then = beat.kind === 'run' && isCheckpoint(SCRIPTS[beat.script] ?? []) ? `checkpoint ${beat.script}` : beat.kind
+      if (beat.kind === 'run') { run = call(run, SCRIPTS[beat.script] ?? []); continue }
+      if (beat.kind === 'say' || beat.kind === 'narrate') { last = { text: beat.text, brk: breakAhead(run, SCRIPTS), then: '' }; out.push(last) }
+      void brk
+    }
+    return out
+  }
+
+  it('runs on by itself over the moving film, and waits for Z only at a section break', () => {
+    const all = lines()
+    expect(all.length).toBeGreaterThan(40)
+    const breaks = all.filter((l) => l.brk)
+    // a handful of breaks, one at each new section, never most of the lines
+    expect(breaks.length).toBeGreaterThan(3)
+    expect(breaks.length).toBeLessThan(all.length / 3)
+    // every line before a checkpoint is a break, and a line followed by an act or another line never is
+    for (const l of all) {
+      if (l.then.startsWith('checkpoint')) expect(l.brk, l.text).toBe(true)
+      if (l.then === 'act' || l.then === 'say' || l.then === 'narrate') expect(l.brk, l.text).toBe(false)
+    }
+  })
+
+  it('gives each line its reading time, longer for a longer line, and lets it in over its act', () => {
+    expect(readSeconds('No.')).toBeGreaterThanOrEqual(2.4)
+    expect(readSeconds('Everyone in Lowfield knows what the tub is for, and the hooks, and the block.')).toBeGreaterThan(readSeconds('No.'))
+    for (const id of ACT_ORDER) {
+      // the line comes in while its act is still going (over what it describes), never before the act has begun
+      expect(cueOf(id), id).toBeGreaterThan(0)
+      expect(cueOf(id), id).toBeLessThanOrEqual(actSeconds(id))
+    }
+  })
+})
 
 describe('the night as a film', () => {
   it('has every act the story plays, in the story\u2019s order, and no other', () => {
@@ -117,8 +161,8 @@ describe('the night as a film', () => {
         for (let k = 0; k <= 1; k += 0.1) {
           const c = s.cam(k, k * s.dur)
           // the leader, the tallest of them, fits standing between the bars; nobody is drawn bigger than the stills'
-          // closer view
-          expect(c.z, `${id} zoom`).toBeLessThanOrEqual(1.35)
+          // closer view (film round 1: medium-full at the stills' scale, never nearer)
+          expect(c.z, `${id} zoom`).toBeLessThanOrEqual(1.7)
           expect(c.gy - 108 * c.z, `${id} head room`).toBeGreaterThanOrEqual(BAR)
           expect(c.gy, `${id} feet`).toBeLessThanOrEqual(270 - BAR - 4)
           const [a, b] = SPAN[s.set]!

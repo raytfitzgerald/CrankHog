@@ -281,6 +281,70 @@ export function scald(c: HTMLCanvasElement, who: CastDef, seed: number): HTMLCan
   return s
 }
 
+/**
+ * A body opened, drawn by hand rather than ruled: the slit's lips ragged and uneven, the fat at them in lumps. Each of
+ * the family is opened differently (`seed`): Tusker (3) from the crotch to the breastbone, the breastbone split, a few
+ * ribs curving out of the dark at the top and what was left in him hanging out of the bottom of the cut; Marjoram (5)
+ * across the belly and down, the flaps peeled back over the scalded hide and the inside scraped empty to the spine.
+ */
+function opening(g: G, w: number, h: number, u: number, seed: number): void {
+  const R = rnd(seed * 13 + 1), cx = w / 2
+  const tusk = seed % 2 === 1 && seed !== 5
+  const top = h * (tusk ? 0.1 : 0.15), bot = h * (tusk ? 0.42 : 0.36)
+  const wide = tusk ? 1.8 : 2.4
+  // each lip its own ragged edge, so the two sides never mirror
+  const jag = [0, 1].map(() => Array.from({ length: 64 }, () => (R() - 0.5) * u * 0.9))
+  const half = (y: number, side: 0 | 1): number => {
+    const t = (y - top) / (bot - top)
+    const shape = tusk ? Math.sin(Math.min(1, t * 1.15) * Math.PI) : Math.sin(Math.min(1, 0.25 + t * 0.9) * Math.PI)
+    return u * (0.4 + shape * wide) + (jag[side]![Math.floor(t * 63)] ?? 0)
+  }
+  for (let y = Math.round(top); y < bot; y++) {
+    const l = half(y, 0), r = half(y, 1)
+    if (!tusk) {
+      // the peeled flaps: hide turned out, its underside fat showing past the lip
+      rect(g, cx - l - u * 1.1, y, u * 0.8, 1, SCALD.dk)
+      rect(g, cx + r + u * 0.3, y, u * 0.8, 1, SCALD.dk)
+    }
+    rect(g, cx - l - 1, y, 2 + (R() < 0.3 ? 1 : 0), 1, FLESH.fat)
+    rect(g, cx + r - 1, y, 2 + (R() < 0.3 ? 1 : 0), 1, FLESH.fat)
+    rect(g, cx - l - 2, y, 1, 1, BLOOD.bright)
+    rect(g, cx + r + 1, y, 1, 1, BLOOD.bright)
+    rect(g, cx - l + 1, y, l + r - 2, 1, FLESH.cavity)
+  }
+  if (tusk) {
+    // the breastbone sawn through at the cut's foot (his chest, upside down), the ribs curving away from it into the
+    // dark, three or four on a side and not alike
+    const sy = bot - u * 3.5
+    rect(g, cx - u * 0.3, sy, Math.max(1, u * 0.6), bot - sy, FLESH.ribD)
+    for (const side of [-1, 1]) {
+      let y = sy + u * 0.2
+      for (let k = 0; k < 4; k++) {
+        const len = half(y, side < 0 ? 0 : 1) * (0.6 + R() * 0.3)
+        const bow = u * (0.6 + R() * 0.8)
+        for (let i = 0; i <= len; i++) {
+          const yy = y - Math.sin((i / len) * Math.PI) * bow * 0.4 + (i / len) * u * 0.6
+          rect(g, cx + side * (u * 0.4 + i), yy, 1, Math.max(1, Math.round(u * 0.45)), FLESH.rib)
+          rect(g, cx + side * (u * 0.4 + i), yy + Math.max(1, Math.round(u * 0.45)), 1, 1, FLESH.ribD)
+        }
+        y -= u * (0.8 + R() * 0.5)
+      }
+    }
+    // what's left in him slumped over the cut's top lip (toward his legs) and in loops down its middle
+    for (let k = 0; k < 5; k++) {
+      const gy = top + (bot - top) * (0.12 + k * 0.1 + R() * 0.04), gx = cx + (R() - 0.5) * u * 1.6
+      oval(g, gx, gy, u * (0.9 + R() * 0.5), u * (0.6 + R() * 0.3), k % 2 ? '#8a4a4a' : '#a86058')
+      oval(g, gx - u * 0.25, gy - u * 0.2, u * 0.35, u * 0.2, '#c88a7c')
+    }
+  } else {
+    // scraped out: only the spine's ridge down the dark, and a membrane catching the light at one side
+    for (let y = top + u; y < bot - u; y += Math.max(2, u * 0.9)) rect(g, cx - u * 0.35 + (R() - 0.5), y, Math.max(1, u * 0.7), Math.max(1, u * 0.5), FLESH.ribD)
+    for (let y = top + u * 2; y < bot - u * 2; y++) rect(g, cx - half(y, 0) * 0.55, y, 1, 1, '#5a1a1e')
+  }
+  // what ran out of it, down the front: a different run for each
+  for (let k = 0; k < (tusk ? 3 : 2); k++) rect(g, cx + (R() - 0.5) * w * 0.4, bot - u, Math.max(1, u * 0.5), h * (0.06 + R() * 0.08), BLOOD.mid)
+}
+
 interface Hang { u: number; opened?: boolean; scalded?: boolean; seed?: number }
 
 /**
@@ -301,37 +365,22 @@ export function hanging(who: CastDef, o: Hang): HTMLCanvasElement {
   // upside down now: the feet at the top, the body from about 0.13 to 0.42 of the way down, the throat at 0.44,
   // the snout at 0.58, the eyes at 0.72, the ears at the bottom
   const body = stained(c0, (g) => {
-    const cx = w / 2, ru = Math.max(1, Math.round(u * 0.5))
+    const ru = Math.max(1, Math.round(u * 0.5))
     // the clothes dark with it from the cut down to the throat
     dith(g, w * 0.22, h * 0.14, w * 0.56, h * 0.3, BLOOD.dark, o.opened ? 0.3 : 0.15)
-    if (o.opened) {
-      // the body slit from between the legs to the breastbone and pulled open: the fat at its lips, the ribs, the dark
-      const top = h * 0.11, bot = h * 0.41
-      const half = (y: number) => { const t = (y - top) / (bot - top); return u * (0.5 + Math.sin(Math.min(1, t * 1.1) * Math.PI) * 1.9) }
-      for (let y = Math.round(top); y < bot; y++) {
-        const r = half(y)
-        rect(g, cx - r - 1, y, 1, 1, FLESH.fat)
-        rect(g, cx + r, y, 1, 1, FLESH.fat)
-        rect(g, cx - r - 2, y, 1, 1, BLOOD.bright)
-        rect(g, cx + r + 1, y, 1, 1, BLOOD.bright)
-        rect(g, cx - r, y, r * 2, 1, FLESH.cavity)
-      }
-      for (let y = top + (bot - top) * 0.5; y < bot - u * 0.6; y += Math.max(3, u * 1.2)) {
-        const r = half(y)
-        rect(g, cx - r, y, r - 1, ru, FLESH.rib)
-        rect(g, cx + 1, y, r - 1, ru, FLESH.rib)
-      }
-      // and what ran out of it down the front
-      for (const fx of [-0.16, 0.14]) rect(g, cx + w * fx, h * 0.3, ru, h * 0.12, BLOOD.mid)
-    }
+    if (o.opened) opening(g, w, h, u, seed)
     // the throat, cut from side to side, and the blood out of it down the face in runs, round the snout and the eyes,
     // off the ears
     gash(g, w * 0.3, h * 0.445, w * 0.7, h * 0.44, Math.max(2, u * 0.8))
-    for (const [fx, len] of [[0.33, 0.5], [0.4, 0.26], [0.47, 0.54], [0.55, 0.3], [0.62, 0.48], [0.68, 0.2]] as const) {
-      rect(g, w * fx, h * 0.45, ru + 1, h * len, BLOOD.mid)
-      rect(g, w * fx, h * 0.45, 1, h * len, BLOOD.bright)
+    // a few runs, uneven, round the snout and off the ears: not a row of bars
+    const Rr = rnd(seed * 31 + 2)
+    for (const fx of seed === 5 ? [0.36, 0.52, 0.64] : [0.34, 0.47, 0.6, 0.66]) {
+      const x = w * (fx + (Rr() - 0.5) * 0.04), len = h * (0.12 + Rr() * 0.3), wd = Rr() < 0.5 ? ru : ru + 1
+      rect(g, x, h * 0.45, wd, len, BLOOD.mid)
+      rect(g, x, h * 0.45, 1, len * 0.7, BLOOD.bright)
+      rect(g, x - 1, h * 0.45 + len - 2, wd + 2, 2, BLOOD.mid)
     }
-    dith(g, w * 0.3, h * 0.45, w * 0.4, h * 0.1, BLOOD.mid, 0.55)
+    dith(g, w * 0.3, h * 0.45, w * 0.4, h * 0.06, BLOOD.mid, 0.5)
     // the eyes, gone still: shut
     const lid = o.scalded ? SCALD.sh : typeof who.sh === 'string' ? who.sh : '#7f6656'
     for (const fx of [0.385, 0.6]) {
@@ -369,8 +418,9 @@ export function hanging(who: CastDef, o: Hang): HTMLCanvasElement {
   // body, angled out a little and bent a little at the elbow, the hands open beside the head; one piece with the body,
   // the sleeve out of the shoulder, so the shape says "hung"
   for (const side of [-1, 1]) {
-    const sx = cx + side * w * 0.36, sy = legs + h * 0.4, ex = cx + side * w * 0.5, ey = legs + h * 0.68
-    const mx = (sx + ex) / 2 + side * u * 0.9, my = (sy + ey) / 2
+    // the weight takes them straight down past the head, a little out, the elbow soft
+    const sx = cx + side * w * 0.36, sy = legs + h * 0.4, ex = cx + side * w * (0.4 + (seed % 2) * 0.03), ey = legs + h * 0.93
+    const mx = (sx + ex) / 2 + side * u * 0.5, my = (sy + ey) / 2
     for (const [x0, y0, x1, y1] of [[sx, sy, mx, my], [mx, my, ex, ey]] as const) {
       line(g, x0, y0, x1, y1, '#111d36', lw + 2)
     }

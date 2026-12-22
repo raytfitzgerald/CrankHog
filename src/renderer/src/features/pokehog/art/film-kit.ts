@@ -14,7 +14,7 @@ export const NIGHT = '#111d36'
 /** A figure's pixels to the unit with the camera at 1: a rider about 78 pixels tall, the stills' closer scale. */
 export const U0 = 2.6
 /** The thin black bars of the film's frame, top and bottom. */
-export const BAR = 14
+export const BAR = 30
 
 export const RM = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -187,18 +187,24 @@ export interface Lamp { x: number; y: number; r: number; tint: Tint; power?: num
  * (`smooth` 0), smoothly in the grey (1). The lamps are in world pixels; the dither keeps to the world as the camera
  * moves, so the bands never crawl over the faces. `keep` leaves a screen pixel as drawn (the night through a door).
  */
-export function lightPass(v: View, lamps: readonly Lamp[], amb: Tint, smooth = 0, keep?: (x: number, y: number) => boolean): void {
+export function lightPass(v: View, lamps: readonly Lamp[], amb: Tint, smooth = 0, keep?: (x: number, y: number) => boolean, rim?: HTMLCanvasElement | null): void {
   const g = v.g
   const w = g.canvas.width, h = g.canvas.height
   const img = g.getImageData(0, 0, w, h)
   const a = img.data
+  // the people as drawn (their own copy): where one is still in sight, its edge toward the light is lit, as in the stills
+  const m = rim && rim.width === w && rim.height === h ? rim.getContext('2d')!.getImageData(0, 0, w, h).data : null
+  const isFig = (i: number): boolean => !!m && (m[i + 3] ?? 0) > 128 && m[i] === a[i] && m[i + 1] === a[i + 1] && m[i + 2] === a[i + 2]
   const ls = lamps.map((l) => ({ x: v.X(l.x), y: v.Y(l.y), r: Math.max(1, l.r * v.cam.z), t: l.tint, p: l.power ?? 1 }))
   const ox = Math.round(v.X(0)), oy = Math.round(v.Y(0))
+  const out = new Uint8ClampedArray(a.length)
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
-      if (keep?.(x, y)) continue
+      const i = (y * w + x) * 4
+      if (keep?.(x, y)) { out[i] = a[i]!; out[i + 1] = a[i + 1]!; out[i + 2] = a[i + 2]!; out[i + 3] = 255; continue }
       let r = amb[0], gg = amb[1], b = amb[2]
       const d = bayer(x - ox, y - oy)
+      let best = 0, bdx = 0, bdy = 0, bt: Tint = [1, 1, 1]
       for (const l of ls) {
         const dx = x - l.x, dy = y - l.y
         if (Math.abs(dx) > l.r || Math.abs(dy) > l.r) continue
@@ -207,13 +213,22 @@ export function lightPass(v: View, lamps: readonly Lamp[], amb: Tint, smooth = 0
         const t5 = f * 5, k = Math.floor(t5)
         const q = lerp((k + (t5 - k > d ? 1 : 0)) / 5, f, smooth)
         r += l.t[0] * q; gg += l.t[1] * q; b += l.t[2] * q
+        if (f > best) { best = f; bdx = dx; bdy = dy; bt = l.t }
       }
-      const i = (y * w + x) * 4
-      a[i] = Math.min(255, (a[i] ?? 0) * r)
-      a[i + 1] = Math.min(255, (a[i + 1] ?? 0) * gg)
-      a[i + 2] = Math.min(255, (a[i + 2] ?? 0) * b)
+      let R = (a[i] ?? 0) * r, Gc = (a[i + 1] ?? 0) * gg, Bc = (a[i + 2] ?? 0) * b
+      if (m && best > 0.06 && isFig(i)) {
+        // one pixel toward the lamp: off the figure there, this is its lit edge
+        const sx = Math.abs(bdx) > Math.abs(bdy) * 0.45 ? -Math.sign(bdx) : 0
+        const sy = Math.abs(bdy) > Math.abs(bdx) * 0.45 ? -Math.sign(bdy) : 0
+        const nx = x + sx, ny = y + sy
+        if (nx >= 0 && ny >= 0 && nx < w && ny < h && (m[(ny * w + nx) * 4 + 3] ?? 0) <= 128) {
+          const k = Math.min(1, best * 2) * 210
+          R += k * bt[0]; Gc += k * bt[1]; Bc += k * bt[2]
+        }
+      }
+      out[i] = R; out[i + 1] = Gc; out[i + 2] = Bc; out[i + 3] = 255
     }
-  g.putImageData(img, 0, 0)
+  g.putImageData(new ImageData(out, w, h), 0, 0)
 }
 
 // ---------------- the cast as puppets ----------------
@@ -247,6 +262,8 @@ export interface Pose {
   hold?: readonly [Item | null, Item | null]
   /** The angle an item is held at, from the forearm, radians. */
   grip?: number
+  /** A world point the near hand's item points at (a brand put to a shoulder), over `grip`. */
+  aim?: { x: number; y: number }
   /** Marks on the body (blood, wounds): see `paintMarks`. */
   marks?: readonly string[]
   /** The mouth: open in a scream, a roar, a laugh; the eyes shut or wide. */
@@ -327,6 +344,8 @@ export function partsOf(who: string | CastDef, view: View3, u: number, marks: re
   if (view === 'side') { bg.translate(base.width, 0); bg.scale(-1, 1) }
   bg.drawImage(base, 0, 0)
   bg.setTransform(1, 0, 0, 1, 0, 0)
+  // the leader's polished mask taken down to dark steel on film, so at this size it never reads as a bare face
+  if (d.lead) recolour(b0, LEAD_MASK)
   const ty = (d.lead ? 0 : 16) + by
   if (d.lead) {
     // his own arm and gloves painted out in the coat's colour (his arms are limbs)
@@ -364,6 +383,23 @@ export function partsOf(who: string | CastDef, view: View3, u: number, marks: re
   const out: Parts = { head: marked.head, body: marked.body, k, rig, by }
   partsCache.set(key, out)
   return out
+}
+
+/** The leader's mask's steels (cast.js `LS`) and the darker ones the film gives them. */
+const LEAD_MASK: Readonly<Record<string, string>> = { '#cdd3dd': '#5c6270', '#9aa2b0': '#3c414c', '#f4f8ff': '#8c94a2', '#ffffff': '#a8b0bc' }
+
+/** Every pixel of one colour in a picture made another (exact matches only). */
+function recolour(c: HTMLCanvasElement, map: Readonly<Record<string, string>>): void {
+  const g = c.getContext('2d')!
+  const img = g.getImageData(0, 0, c.width, c.height)
+  const a = img.data
+  const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
+  const pairs = Object.entries(map).map(([f, t]) => [rgb(f), rgb(t)] as const)
+  for (let i = 0; i < a.length; i += 4) {
+    if ((a[i + 3] ?? 0) < 128) continue
+    for (const [f, t] of pairs) if (a[i] === f[0] && a[i + 1] === f[1] && a[i + 2] === f[2]) { a[i] = t[0]!; a[i + 1] = t[1]!; a[i + 2] = t[2]!; break }
+  }
+  g.putImageData(img, 0, 0)
 }
 
 /**
@@ -415,7 +451,14 @@ function paintMarks(head: HTMLCanvasElement, body: HTMLCanvasElement, d: CastDef
         }
         g.fillStyle = BLOOD.dark
         const spread = m === 'throat' ? 3.6 : 2.2
-        for (let y = 0; y < h * (m === 'throat' ? 0.9 : 0.5); y++) for (let x = Math.round(fx - k * spread); x < fx + k * spread; x++) if (bayer(x, y) < (m === 'throat' ? 0.45 : 0.2) * (1 - y / h)) g.fillRect(x, y, 1, 1)
+        // soaked in a solid tongue down from the cut, narrowing, never a dither (which reads as cloth with a check)
+        const deep = h * (m === 'throat' ? 0.9 : 0.5)
+        for (let y = 0; y < deep; y++) {
+          const half = k * spread * (1 - y / deep) * (0.8 + 0.2 * Math.sin(y * 0.7 + fx))
+          g.globalAlpha = m === 'throat' ? 0.75 : 0.4
+          g.fillRect(Math.round(fx - half), y, Math.max(1, Math.round(half * 2)), 1)
+        }
+        g.globalAlpha = 1
       }
       if (m === 'throat' && view !== 'back') {
         // the cut across, under the chin: dark at its middle, wet at its lips, gaping
@@ -437,8 +480,16 @@ function paintMarks(head: HTMLCanvasElement, body: HTMLCanvasElement, d: CastDef
       if (m === 'gore') {
         const R = rnd(31)
         for (let i = 0; i < 40; i++) { g.fillStyle = R() < 0.5 ? BLOOD.mid : BLOOD.dark; const s = R() < 0.3 ? 2 : 1; g.fillRect(Math.round(R() * w), Math.round(R() * h), s, s) }
-        g.fillStyle = BLOOD.dark
-        for (let y = Math.round(h * 0.4); y < h; y++) for (let x = 0; x < w; x++) if (bayer(x, y) < 0.35) g.fillRect(x, y, 1, 1)
+        // the clothes soaked from the waist down in one dark, its top edge ragged and wet
+        for (let x = 0; x < w; x++) {
+          const top = Math.round(h * (0.42 + 0.08 * Math.sin(x * 0.37 + 1) + 0.05 * Math.sin(x * 1.3)))
+          g.fillStyle = BLOOD.dark
+          g.globalAlpha = 0.7
+          g.fillRect(x, top, 1, h - top)
+          g.globalAlpha = 1
+          g.fillStyle = BLOOD.mid
+          g.fillRect(x, top, 1, 1)
+        }
       }
       if (m === 'arm') {
         g.fillStyle = BLOOD.mid
@@ -611,7 +662,10 @@ export function puppet(v: View, who: string | CastDef, p: Pose, u0: number): Pla
     g.fillRect(Math.round(hd.x - rig.hand * k * 0.6), Math.round(hd.y + rig.hand * k * 0.3), Math.round(rig.hand * k * 1.2), Math.max(1, Math.round(k * 0.5)))
     if (marks.includes('gore') || marks.includes('hands')) { g.fillStyle = BLOOD.mid; g.fillRect(Math.round(hd.x - k), Math.round(hd.y - k * 0.4), Math.round(k * 1.6), Math.round(k * 1.2)) }
     const it = p.hold?.[i]
-    if (it) item(g, it, hd.x, hd.y, a2 + (p.grip ?? 0), k)
+    if (it) {
+      const aimAt = i === 0 && p.aim ? inv.transformPoint(new DOMPoint(v.X(p.aim.x), v.Y(p.aim.y))) : null
+      item(g, it, hd.x, hd.y, aimAt ? Math.atan2(aimAt.x - hd.x, aimAt.y - hd.y) : a2 + (p.grip ?? 0), k)
+    }
   }
   const dimAll = p.dim ?? 0
   if (dimAll > 0) g.globalAlpha = 1
@@ -857,11 +911,16 @@ export function burst(v: View, x: number, y: number, t: number, cols: readonly s
 
 /** Smoke or steam rising from (x, y): soft wisps going up, spreading and fading, `n` of them. */
 export function wisps(v: View, x: number, y: number, w: number, high: number, t: number, col: string, n: number, lvl = 0.7, speed = 0.18): void {
+  const g = v.g
+  const was = g.globalAlpha
   for (let k = 0; k < n; k++) {
     const p = (t * speed + k / n) % 1
     const sx = x + ((k * 37) % Math.max(1, w)) + Math.sin(t * 0.9 + k * 1.7) * (3 + p * 10)
-    v.glow(sx, y - p * high, 4 + p * 9, 3 + p * 5, col, lvl * (1 - p))
+    // (round 1 of the film: soft, see-through puffs, never a dither's dots)
+    g.globalAlpha = was * Math.max(0, lvl * (1 - p) * (p < 0.12 ? p / 0.12 : 1) * 0.32)
+    v.oval(sx, y - p * high, 4 + p * 9, 3 + p * 5, col)
   }
+  g.globalAlpha = was
 }
 
 /** The screen at the dawn's grey: colours drained toward a cold grey by `k`, and lifted. */

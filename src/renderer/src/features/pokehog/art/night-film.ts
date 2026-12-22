@@ -6,6 +6,7 @@
 
 import { H, W } from './grid'
 import { BAR, clamp, RM, wobble } from './film-kit'
+export { BAR }
 import { type Act, ACT_ORDER, drawFrame, type F, type Shot } from './film-frame'
 import { ACTS_1 } from './film-acts-1'
 import { ACTS_2 } from './film-acts-2'
@@ -18,6 +19,27 @@ export { ACT_ORDER }
 export function actSeconds(id: string): number {
   return (ACTS[id]?.shots ?? []).reduce((s, x) => s + x.dur, 0)
 }
+
+/**
+ * Seconds into an act when the line after it comes up as a subtitle over it: the act's own `cue` (the moment the line
+ * names: the blow, the cut, the hook), else a little way in. The line plays over the action, never after it.
+ */
+export function cueOf(id: string): number {
+  const a = ACTS[id]
+  if (!a) return 0
+  return Math.min(actSeconds(id), a.cue ?? Math.min(1.2, actSeconds(id)))
+}
+
+/** How long a subtitle stays up on its own: time to read it, and a moment more. */
+export function readSeconds(text: string): number {
+  return Math.max(2.4, 1.2 + text.length * 0.056)
+}
+
+/** The subtitles' type, in grid pixels, and their lines' step: two lines fit the film's bottom bar. */
+export const SUB_SIZE = 11.25
+export const SUB_STEP = 13
+/** How wide a subtitle runs, in grid pixels. */
+export const SUB_W = 440
 
 /** Where a rebuilt act is put: well past its end, so everything in its held shot has come to rest. */
 export const REST = 60
@@ -110,10 +132,12 @@ export class NightFilm {
     g.save()
     g.imageSmoothingEnabled = false
     const f = drawFrame(g, sa.shot.set, c, idx, t, actSeconds, ACTS, this.look, { x: sx, y: sy })
-    if (!RM) for (const [at, col, dur] of a?.flashes ?? []) {
-      if (t < at || t > at + dur) continue
-      g.globalAlpha = 0.6 * (1 - (t - at) / dur)
-      g.fillStyle = col
+    // a flash is brief and only ever a dim grey over the picture, whatever colour an act asks for: never a white frame
+    if (!RM) for (const [at, , dur] of a?.flashes ?? []) {
+      const d = Math.min(dur, 0.08)
+      if (t < at || t > at + d) continue
+      g.globalAlpha = 0.28 * (1 - (t - at) / d)
+      g.fillStyle = '#8a8a8a'
       g.fillRect(0, BAR, W, H - BAR * 2)
       g.globalAlpha = 1
     }

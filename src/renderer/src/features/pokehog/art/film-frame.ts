@@ -5,11 +5,12 @@
 import { C, type CastDef } from './cast'
 import { H, W } from './grid'
 import { canvas, FIRE, hanging, IRON, somethingSmall, TUSKER, WOOD } from './stills'
+import { prop } from './props'
 import {
   BAR, BLOOD, clamp, drawDrops, floorPool, kf, type Lamp, lerp, lightPass, NIGHT, type Placed, type Pose, puppet, RM, run, type Spray, standLimbs, U0, View,
   wisps, wobble, zStep, type Cam, grade, type G,
 } from './film-kit'
-import { B, bikePic, chain, drawSet, rackAt, type SetId, tubAt, Y } from './film-sets'
+import { B, bikePic, chain, drawSet, R, rackAt, type SetId, tubAt, Y } from './film-sets'
 
 export interface Shot {
   set: SetId
@@ -34,6 +35,8 @@ export interface Act {
   pools?: readonly Pool[]
   shakes?: readonly (readonly [number, number, number])[]
   flashes?: readonly (readonly [number, string, number])[]
+  /** Seconds in when the line that follows the act comes up over it (night-film.ts `cueOf`). */
+  cue?: number
 }
 
 /** A camera that holds, or moves from one framing to another over the shot (cut halfway under Reduce Motion). */
@@ -60,8 +63,9 @@ export function hungPic(who: 'tusker' | 'marjoram', z: number, o: { opened?: boo
   hungCache.set(key, c)
   return c
 }
+/** The small bundle in its sacking: small, a child's size and no more, never anything shown of what's in it. */
 export function smallPic(z: number): HTMLCanvasElement {
-  const u = uAt(z)
+  const u = uAt(z * 0.58)
   const key = `small|${u}`
   const hit = hungCache.get(key)
   if (hit) return hit
@@ -135,6 +139,8 @@ export class F {
   readonly people = new Map<string, { who: string; pose: Pose; z: number }>()
   /** Seconds for what moves on its own (flicker, breath, water): held still under Reduce Motion. */
   readonly T: number
+  /** The people again, on a canvas of their own, for the light's rim on their edges (none for the tests). */
+  rimView: View | null = null
   constructor(
     readonly v: View,
     readonly set: SetId,
@@ -158,7 +164,16 @@ export class F {
   fig(id: string, who: string | CastDef, p: Pose, z = p.y): void {
     const pose = { ...p, scale: (p.scale ?? 1) * (1 + p.y * 0.004) }
     this.people.set(id, { who: typeof who === 'string' ? who : who.name ?? '', pose: p, z })
-    this.q.push({ z, fn: () => { this.placed.set(id, { ...puppet(this.v, who === 'loin' ? this.look('loin') : who, pose, U0), pose }) } })
+    this.q.push({ z, fn: () => {
+      const w = who === 'loin' ? this.look('loin') : who
+      this.placed.set(id, { ...puppet(this.v, w, pose, U0), pose })
+      if (this.rimView) puppet(this.rimView, w, pose, U0)
+    } })
+  }
+  /** Something drawn that the light should rim like a person (a body on a hook): drawn on the rim's canvas too. */
+  lit(v: View, fn: (v: View) => void): void {
+    fn(v)
+    if (this.rimView) fn(this.rimView)
   }
   flush(): void {
     this.q.sort((a, b) => a.z - b.z)
@@ -238,7 +253,8 @@ function tub(f: F): void {
   if (f.owns('tub')) return
   if (f.done('branded')) {
     // over on its side by the bricks, the fire out under the water, the water across the boards
-    f.draw(-2, () => { flood(f.v, 1); tubOver(f.v, B.tub - 20, 0) })
+    // (and once they've gone, dragged out into the yard: only its water left on the boards)
+    f.draw(-2, () => { flood(f.v, 1); if (!f.done('riders.go')) tubOver(f.v, B.tub - 20, 0) })
     return
   }
   tubOnFire(f, 1)
@@ -332,26 +348,28 @@ function leader(f: F): void {
 
 /** Someone sat on the stool at `x`, facing `face`. */
 export function seated(x: number, face: 1 | -1, t: number, o: Partial<Pose> = {}): Pose {
-  // the leader's coat comes down to his knees, so sat on the stool he's up on it, his boots off the floor
+  // sat down on the stool, his knees out in front of him and his boots on the floor, the stool's legs showing under him
   return {
     x, y: 6, view: 'side', face, sink: SAT, lean: -0.04 + Math.sin(t * 1.3) * 0.01, head: 0.04,
-    legs: [{ a: 1.45, b: 1.2 }, { a: 1.35, b: 1.1 }], arms: [{ a: 0.9, b: 0.5 }, { a: 0.8, b: 0.6 }], ...o,
+    legs: [{ a: 1.3, b: 1.3 }, { a: 1.2, b: 1.2 }], arms: [{ a: 0.9, b: 0.5 }, { a: 0.8, b: 0.6 }], ...o,
   }
 }
 /** The leader part way between standing (0) and sat on the stool (1). */
 export function sitting(k: number): Partial<Pose> {
-  return { sink: SAT * k, legs: [{ a: 1.45 * k, b: 1.2 * k }, { a: 1.35 * k, b: 1.1 * k }] }
+  return { sink: SAT * k, legs: [{ a: 1.3 * k, b: 1.3 * k }, { a: 1.2 * k, b: 1.2 * k }] }
 }
-/** How far the leader's hips go down to sit on the stool (up, as it's higher than his coat's hem). */
-export const SAT = -5.5
+/** How far the leader's hips go down to sit on the stool. */
+export const SAT = 4
 
 function stool(f: F): void {
   if (f.owns('stool') || !f.done('stool') || f.since('iron.walk')) return
-  f.draw(5, () => {
+  f.draw(6.5, () => {
     const v = f.v, x = B.stool
-    v.rect(x - 9, -14, 18, 3, WOOD.light)
-    v.rect(x - 9, -11, 18, 1, WOOD.dark)
-    for (const dx of [-8, 6]) v.rect(x + dx, -11, 2, 11, WOOD.dark)
+    // a milking stool wider than his coat, sticking out behind him, splay-legged, so he reads as sat on it
+    v.rect(x - 8, -14, 34, 4, '#120a06')
+    v.rect(x - 7, -13, 32, 3, '#b08454')
+    v.rect(x - 7, -10, 32, 1, '#5a3a22')
+    for (const [dx, sl] of [[-4, -2], [22, 2]] as const) v.line(x + dx, -10, x + dx + sl, 6, '#5a3a22', 2)
   })
 }
 
@@ -392,16 +410,40 @@ function jet(v: View, s: Spray, t: number): void {
   }
 }
 
-/** The barn's light: the lanterns (lower in the hours), the fire under the tub, the forge; the grey coming in. */
+/** How far the barn has gone to the cold grey of the morning: none in the night, all of it once the leader walks in. */
+export function greyAt(dawn: number): number {
+  return clamp((dawn - 0.4) / 0.08)
+}
+/** The light in the barn away from the lanterns: a deep night blue, then the grey. */
+function inside(grey: number): [number, number, number] {
+  return [lerp(0.2, 0.62, grey), lerp(0.2, 0.65, grey), lerp(0.34, 0.74, grey)]
+}
+
+/** The barn's light: a lantern over each place things happen (lower in the hours, guttering in the grey), the fire under
+ * the tub, the forge, the grey coming in at the door. */
 function barnLamps(f: F): Lamp[] {
-  const low = f.since('hours') ? 0.85 : 1
+  const grey = greyAt(f.dawn)
+  const low = (f.since('hours') ? 0.88 : 1) * (1 - 0.6 * grey)
   const fl = RM ? 1 : 0.94 + 0.06 * Math.sin(f.T * 7.3) * Math.sin(f.T * 2.9 + 1)
-  const ls: Lamp[] = B.lamps.map((l) => ({ x: l.x, y: l.y + 9, r: 330, tint: [1.08, 0.86, 0.6] as const, power: low * fl }))
-  if (!f.done('branded')) ls.push({ x: B.tub, y: -6, r: 150, tint: [0.75, 0.34, 0.12], power: RM ? 1 : 0.9 + 0.1 * Math.sin(f.T * 11) })
-  const forge = f.act === 'iron.walk' ? kf(f.t, [[4.2, 0.5], [4.8, 1.6], [6, 1]]) : 0.5
-  ls.push({ x: B.forge, y: -48, r: 120, tint: [0.8, 0.36, 0.12], power: forge })
-  if (f.dawn > 0.3) ls.push({ x: B.door + B.doorW / 2, y: -40, r: 260, tint: [0.5, 0.52, 0.6], power: clamp((f.dawn - 0.3) * 3) })
+  const ls: Lamp[] = B.lamps.map((l, i) => ({ x: l.x, y: l.y + 30, r: 158, tint: [1.0, 0.74, 0.46] as const, power: low * (i % 2 ? fl : 2 - fl) }))
+  if (!f.done('branded')) ls.push({ x: B.tub, y: -10, r: 150, tint: [0.8, 0.36, 0.12], power: RM ? 1 : 0.9 + 0.1 * Math.sin(f.T * 11) })
+  const forge = f.act === 'iron.walk' ? kf(f.t, [[4.2, 0.6], [4.8, 1.7], [6, 1.2]]) : f.act === 'iron' ? 1.1 : 0.55
+  ls.push({ x: B.forge, y: -48, r: 130, tint: [0.8, 0.36, 0.12], power: forge })
+  if (f.dawn > 0.12) ls.push({ x: B.door + B.doorW / 2, y: -40, r: 300, tint: [0.5, 0.54, 0.66], power: clamp((f.dawn - 0.12) * 3) })
   return ls
+}
+
+let rimC: HTMLCanvasElement | null = null
+/** The canvas the people are drawn on a second time for the rim light, cleared (none where there's no DOM). */
+function rimCanvas(w: number, h: number): HTMLCanvasElement | null {
+  if (typeof document === 'undefined') return null
+  if (!rimC || rimC.width !== w || rimC.height !== h) { rimC = document.createElement('canvas'); rimC.width = w; rimC.height = h }
+  const g = rimC.getContext('2d')
+  if (!g) return null
+  g.setTransform(1, 0, 0, 1, 0, 0)
+  g.clearRect(0, 0, w, h)
+  g.imageSmoothingEnabled = false
+  return rimC
 }
 
 /** Everything on a set at this moment. */
@@ -413,7 +455,11 @@ export function drawFrame(g: G, setId: SetId, c: Cam, idx: number, t: number, ac
   const dawn = dawnAt(idx, t, actDur(id))
   const f = new F(v, setId, idx, t, look, dawn, acts)
   // the set (dry: only who is where, for the tests, nothing drawn)
-  if (!dry) drawSet(g, v, setId)
+  if (!dry) {
+    drawSet(g, v, setId)
+    const rc = rimCanvas(g.canvas.width, g.canvas.height)
+    if (rc) { const rv = new View(rc.getContext('2d')!, c); rv.ox = v.ox; rv.oy = v.oy; f.rimView = rv }
+  }
   if (setId === 'barn') {
     // the door out to the yard, grey and then light as the morning comes
     if (dawn > 0.05 && !dry) {
@@ -424,6 +470,7 @@ export function drawFrame(g: G, setId: SetId, c: Cam, idx: number, t: number, ac
     // the rack loses its knives as they're taken
     if (f.done('barn.in') || (f.act === 'barn.in' && t > 1.4)) f.draw(-9, () => { v.rect(B.rack - 2, -100, 46, 70, WOOD.base); for (let x = B.rack; x < B.rack + 44; x += 12) v.rect(x - 2, -100, 1, 70, WOOD.seam); rackAt(v, B.rack, -96, 2) })
     hooks(f)
+    bracken(f, B.door + B.doorW / 2, -2)
     tub(f)
     stool(f)
     loinAtPost(f)
@@ -439,29 +486,47 @@ export function drawFrame(g: G, setId: SetId, c: Cam, idx: number, t: number, ac
     f.draw(-6, () => onHook(v, -120, hungPic('tusker', v.cam.z * 1.25, { opened: true }), -168))
   } else if (setId === 'yard') {
     yardScenery(f)
+  } else if (setId === 'river' && dawn > 0.05) {
+    // the grey over the river as over the yard: the same hour in every shot
+    f.draw(-100, () => {
+      dawnSky(v, dawn, 0, R.w, -260, -40)
+      for (let x = 0; x < R.w; x += 2) v.rect(x, -54 - Math.round(Math.sin(x / 60) * 8 + Math.sin(x / 17) * 3), 2, 44, mix('#0e1810', '#34402e', clamp(dawn * 1.3)))
+      for (const tx of [180, 470, 690]) { v.oval(tx, -96, 40, 30, mix('#0c160e', '#2a3424', clamp(dawn * 1.3))); v.rect(tx - 3, -70, 6, 30, '#1a140c') }
+    })
   }
   stains(f, actDur)
   acts[id]?.world?.(f)
   if (dry) return f
   f.flush()
-  // the light
+  // the light: lanterns in pools with a lit edge on whoever's in them, graded by the hour (night, the grey, the sun)
+  const rim = f.rimView ? (f.rimView.g.canvas as HTMLCanvasElement) : null
+  const grey = greyAt(dawn)
   if (setId === 'barn') {
     const dx = v.X(B.door), dx1 = v.X(B.door + B.doorW), dy = v.Y(-104), dy1 = v.Y(0)
-    lightPass(v, barnLamps(f), [0.1 + dawn * 0.3, 0.12 + dawn * 0.3, 0.2 + dawn * 0.3], clamp(dawn * 3), dawn > 0.05 ? (x, y) => x >= dx && x < dx1 && y >= dy && y < dy1 : undefined)
+    lightPass(v, barnLamps(f), inside(grey), clamp(dawn * 2.5), dawn > 0.05 ? (x, y) => x >= dx && x < dx1 && y >= dy && y < dy1 : undefined, rim)
   } else if (setId === 'post') {
     const fl = RM ? 1 : 0.94 + 0.06 * Math.sin(t * 7.3)
-    lightPass(v, [{ x: 40, y: -130, r: 300, tint: [1.08, 0.86, 0.6], power: (f.since('hours') ? 0.85 : 1) * fl }, { x: 150, y: -48, r: 110, tint: [0.8, 0.36, 0.12], power: 0.5 }, ...(dawn > 0.3 ? [{ x: -200, y: -60, r: 400, tint: [0.4, 0.42, 0.5] as const, power: clamp((dawn - 0.3) * 3) }] : [])], [0.1 + dawn * 0.3, 0.12 + dawn * 0.3, 0.2 + dawn * 0.3], clamp(dawn * 3))
+    const low = (f.since('hours') ? 0.85 : 1) * (1 - 0.55 * grey)
+    lightPass(v, [
+      { x: 30, y: -100, r: 170, tint: [1.0, 0.76, 0.48], power: low * fl },
+      { x: -170, y: -48, r: 130, tint: [0.9, 0.4, 0.14], power: f.act === 'iron.walk' || f.act === 'iron' || f.act === 'iron.hold' ? 1.2 : 0.6 },
+      ...(dawn > 0.3 ? [{ x: 200, y: -60, r: 420, tint: [0.42, 0.45, 0.55] as const, power: clamp((dawn - 0.3) * 3) }] : []),
+    ], inside(grey), clamp(dawn * 2.5), undefined, rim)
   } else if (setId === 'pov') {
     lightPass(v, [{ x: -60, y: -150, r: 200, tint: [1.0, 0.8, 0.56], power: 0.7 }], [0.3 + dawn * 0.5, 0.3 + dawn * 0.5, 0.4 + dawn * 0.5], 1)
   } else {
     const lamps: Lamp[] = []
     if (setId === 'lane' || setId === 'yard') for (const l of f.lamps) lamps.push(l)
-    const night: readonly [number, number, number] = setId === 'lane' ? [0.22, 0.24, 0.4] : [0.3, 0.32, 0.5]
-    const amb: [number, number, number] = [lerp(night[0], 1.05, dawn), lerp(night[1], 1.0, dawn), lerp(night[2], 1.0, dawn)]
-    lightPass(v, lamps, amb, clamp(dawn * 3))
+    // moonlight out of doors: never so dark the riders go, cooling toward the grey, warm at the sun
+    const night: readonly [number, number, number] = setId === 'lane' ? [0.56, 0.6, 0.82] : [0.42, 0.45, 0.66]
+    const cool: readonly [number, number, number] = [0.66, 0.7, 0.84]
+    const sun: readonly [number, number, number] = [1.06, 0.98, 0.88]
+    const k1 = clamp(dawn / 0.45), k2 = clamp((dawn - 0.55) / 0.4)
+    const amb: [number, number, number] = [0, 1, 2].map((i) => lerp(lerp(night[i]!, cool[i]!, k1), sun[i]!, k2)) as [number, number, number]
+    lightPass(v, lamps, amb, clamp(dawn * 3), undefined, rim)
   }
-  if (dawn > 0.08 && setId !== 'barn' && setId !== 'post') grade(g, clamp(1 - Math.abs(dawn - 0.45) * 2.2), dawn > 0.6 ? (dawn - 0.6) * 1.6 : 0)
-  else if (dawn > 0.3) grade(g, clamp((dawn - 0.3) * 2) * 0.6)
+  if (dawn > 0.08 && setId !== 'barn' && setId !== 'post') grade(g, clamp(1 - Math.abs(dawn - 0.4) * 2.4) * 0.8, dawn > 0.6 ? (dawn - 0.6) * 1.4 : 0)
+  else if (grey > 0) grade(g, grey * 0.75)
   // the film's bars
   g.fillStyle = '#000'
   g.fillRect(0, 0, W, BAR)
@@ -469,20 +534,44 @@ export function drawFrame(g: G, setId: SetId, c: Cam, idx: number, t: number, ac
   return f
 }
 
+/** The sky at an hour of the dawn (0 night, 0.5 the grey, 1 the sun up), from x0 to x1, top down to the horizon. */
+export function dawnSky(v: View, dawn: number, x0: number, x1: number, top = -260, low = -20): void {
+  const a = dawn < 0.5 ? mix('#141c34', '#6a7488', dawn / 0.5) : mix('#6a7488', '#8aa0bc', (dawn - 0.5) / 0.5)
+  const b = dawn < 0.5 ? mix('#1c2644', '#b4b2b2', dawn / 0.5) : mix('#b4b2b2', '#f2c48c', clamp((dawn - 0.5) / 0.4))
+  // a row every two world pixels: no bands to be seen
+  for (let y = top; y < low; y += 2) v.rect(x0, y, x1 - x0, 2, mix(a, b, Math.pow((y - top) / (low - top), 1.4)))
+}
+
 function mix(a: string, b: string, k: number): string {
   const A = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16)), Bc = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16))
   return '#' + A.map((x, i) => Math.round(lerp(x, Bc[i] ?? x, k)).toString(16).padStart(2, '0')).join('')
 }
 
+/**
+ * Bracken across the barn door, lying the night through where she stopped, her chin on her paws: in every shot of the
+ * door, inside and out. The riders step over her.
+ */
+function bracken(f: F, x: number, y: number): void {
+  const v = f.v
+  f.draw(y - 3, () => {
+    const c = prop('bracken.lying', 0, 0, Math.max(1, Math.round(v.cam.z * 2.4 * 2) / 2))
+    v.g.drawImage(c, Math.round(v.X(x) - c.width / 2), Math.round(v.Y(y) - c.height + 1))
+  })
+}
+
+/** The tub where they dragged it out at sunrise, on its side against the barn wall. */
+export const TUB_OUT = Y.door + Y.doorW + 8
+
 /** The yard as the night leaves it: Loin's bike against the barn, the riders' bikes, the plough, the dead rider. */
 function yardScenery(f: F): void {
   const v = f.v
-  // the sky by the dawn: drawn over the set's night sky behind the hills
+  bracken(f, Y.door + Y.doorW / 2, -2)
+  if (f.done('riders.go') && !f.owns('tub')) f.draw(-9, () => tubOver(v, TUB_OUT, 0))
+  // the sky by the dawn: drawn over the set's night sky behind the hills, a smooth fall from top to the hills
   if (f.dawn > 0.05) {
     const k = clamp(f.dawn * 1.3)
     f.draw(-100, () => {
-      const top = mix('#141c34', '#6a7488', k), low = mix('#1c2644', f.dawn > 0.7 ? '#e8c090' : '#c8c0b8', k)
-      for (let i = 0; i < 6; i++) v.rect(170, -260 + i * 36, Y.w - 170, 37, mix(top, low, i / 5))
+      dawnSky(v, f.dawn, 170, Y.w)
       for (let x = 170; x < Y.w; x += 2) v.rect(x, -40 - Math.round(Math.sin(x / 140) * 10 + Math.sin(x / 37) * 3), 2, 40, mix('#0e1810', '#3e4a3c', k))
       if (f.dawn > 0.6) v.oval(1250, -46 - (f.dawn - 0.6) * 80, 16, 16, '#ffe0a0')
       // the hedge again over the sky
@@ -513,7 +602,7 @@ function yardScenery(f: F): void {
 }
 
 /** Where the riders' bikes stand in the yard, and the rider Barnaby kills falls. */
-export const PARKED = [260, 322, 384, 446, 508, 570] as const
+export const PARKED = [250, 334, 418, 502, 586] as const
 export const DEAD = { x: 600, y: 12 } as const
 /** Where Barnaby sits tied at the plough all night, and the guard stands over him. */
 export const TIED = { x: Y.plough - 16, y: 6 } as const

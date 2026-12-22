@@ -4,7 +4,7 @@
 // this owns everything that happens in the world.
 
 import {
-  actOneSummary, advance, apart, clearOf, crowds, touches, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick,
+  actOneSummary, advance, apart, breakAhead, clearOf, crowds, touches, gristleFaced, lineAhead, makeWay, pickSeat, settleWay, settleFacing, eyesOn, SETTLE_BACKS, SETTLE_LONG_WAIT, type Seat, Nudges, STEP_SIDE, resumeWith, backTile, covers, LOW_DECOR, fadedAfter, isCheckpoint, opensScene, startsDark, ahead, aheadFlag, answer, call, isTimesFlag, timesFlags, overFlag, rodeOver, rodeUnder, underFlag, wentOver, companionNow, COUNTDOWN_UNDER, free, holds, isWalking, MAPS, next, npcsShown, objective, pick,
   position, riseWords, speedFor, wheelDrift, passTarget, stepPass, passPlace, HILL_TOP_M, RIDE_X, RIDES, riddenSeconds, rideShare, routeTo, sitRoute, SCRIPTS, standing, start, TILE, tileAt, timeOfDay, tryStep, linesBetween, mapSize, withRidden,
   withRoadOut, type Beat, type CastSpot, type Companion, type Decor, type Dir, type GameMap, type Npc, type Place, type RideLine, type Run,
   type SaveGame, type Spot, type StoryRide, type Walker,
@@ -13,7 +13,7 @@ import { animal, animalPortrait, ANIMALS, bike as drawBike, C, portrait, sprite,
 import { grid, H, S, UI, W } from './art/grid'
 import { hills, oval, sky, tri } from './art/paint'
 import { prop, PROPS } from './art/props'
-import { NightFilm } from './art/night-film'
+import { BAR as FILM_BAR, cueOf, NightFilm, readSeconds, SUB_SIZE, SUB_STEP, SUB_W } from './art/night-film'
 import { drawStill } from './art/stills'
 import { drawMap } from './art/tiles'
 import { FightScreen } from './fight'
@@ -278,6 +278,10 @@ export class Game {
   private stillAt = 0
   /** The night in the barn played as a film (Chapter 4's full version), while it's up: art/night-film.ts. */
   stage: NightFilm | null = null
+  /** The act the script is on has started playing (it waits first for the one before to finish). */
+  private actOn = false
+  /** The subtitle up ends a section of the night: it waits for Z rather than going on by itself. */
+  private subBreak = false
   /** The end of the act: its card stays up until Z goes back to the title. */
   ended: { act: number; minutes: number; lines: string[]; fury: number } | null = null
   /**
@@ -708,7 +712,14 @@ export class Game {
       this.snapDark = false
       if (b.kind === 'chapter') { this.chapter = b.chapter; this.card = { chapter: b.chapter, title: b.title, for: 3 }; this.fade = 0; this.fadeTo = 0 }
       if (b.kind === 'ride') this.startRide(b.ride)
-      if (b.kind === 'act') this.stage?.play(b.id)
+      // an act plays once the one before has finished (update), its line coming up over it at its cue
+      if (b.kind === 'act') this.actOn = false
+      // the night's film: a line is a subtitle, all there at once, going on by itself unless it ends a section
+      if (this.stage && (b.kind === 'say' || b.kind === 'narrate')) {
+        this.shown = shown.kind === 'say' || shown.kind === 'narrate' ? shown.text.length : 0
+        this.typedAt = this.time
+        this.subBreak = !!this.run && breakAhead(this.run, SCRIPTS)
+      }
       if (b.kind === 'fight') this.startFight(b.fight, b.phase)
       // the people on the map stay put until the scene is over, so nobody leaves before the scene about them is done
       this.onChange()
@@ -728,9 +739,9 @@ export class Game {
     const part = this.more.shift()
     if (!part) { this.step(); return }
     this.beat = part
-    this.shown = 0
+    this.shown = this.stage && (part.kind === 'say' || part.kind === 'narrate') ? part.text.length : 0
     this.beatAt = this.time
-    this.typedAt = -1
+    this.typedAt = this.stage ? this.time : -1
   }
 
   private measureCtx: CanvasRenderingContext2D | null = null
@@ -745,7 +756,10 @@ export class Game {
     if (!g) return [b]
     const italic = b.kind === 'narrate'
     const width = italic ? W - 36 - 30 : W - 36 - 87
-    const fits = (t: string) => this.fitSize(g, t, width, italic) >= TEXT
+    // the night's film: a subtitle is two lines at most, the speaker's name on the first
+    const fits = this.stage
+      ? (t: string) => this.lines(g, this.subText(b, t), SUB_W, SUB_SIZE, italic).length <= 2
+      : (t: string) => this.fitSize(g, t, width, italic) >= TEXT
     if (fits(b.text)) return [b]
     const sentences = b.text.match(/[^.?!\u2026]+[.?!\u2026]+[\u2019\u201d)]*\s*/g)
     if (!sentences || sentences.join('') !== b.text) return [b]
@@ -1091,7 +1105,22 @@ export class Game {
       // someone walking in a scene, a tile at a time, through whatever's there (nobody else moves meanwhile)
       if (b.kind === 'walk') { this.walkOn(b, dt); return }
       // an act in the barn: the script goes on once it's played out
-      if (b.kind === 'act') { if (!this.stage?.busy) this.step(); return }
+      if (b.kind === 'act') {
+        const st = this.stage
+        if (!st) { this.step(); return }
+        if (!this.actOn) { if (st.busy) return; st.play(b.id); this.actOn = true }
+        // the script goes on to the act's line once the act reaches the moment the line names
+        if (st.busy && st.where.t < cueOf(b.id)) return
+        this.step()
+        return
+      }
+      if ((b.kind === 'say' || b.kind === 'narrate') && this.stage) {
+        // a subtitle over the film: on by itself once it's been read (Z hurries it), but a section's last waits for Z
+        const up = this.time - this.beatAt
+        if (this.subBreak && !this.more.length) { if (input.act && up >= 0.6) this.nextLine(); return }
+        if (up >= readSeconds(b.text) || (input.act && up >= 0.5)) this.nextLine()
+        return
+      }
       if (b.kind === 'say' || b.kind === 'narrate') {
         this.shown += dt * 45
         if (this.shown >= b.text.length && this.typedAt < 0) this.typedAt = this.time
@@ -2973,6 +3002,7 @@ export class Game {
     if (this.fade < 1) { g.fillStyle = `rgba(5,7,12,${1 - this.fade})`; g.fillRect(0, 0, W, H) }
     if (this.ride) this.drawRideUi(g)
     else if (this.fight) this.fight.drawUi(g)
+    else if (this.stage) { this.drawBars(g); if (this.beat) this.drawSubtitle(g) }
     else if (this.beat) this.drawBeat(g)
     else if (this.hint) this.drawHint(g)
     if (this.card) this.drawCard(g)
@@ -3223,6 +3253,62 @@ export class Game {
       if (lines <= 3) return size
     }
     return 10.5
+  }
+
+  /** A line as a subtitle: the speaker's name first, if anyone speaks. */
+  private subText(b: Extract<Beat, { kind: 'say' | 'narrate' }>, text = b.text): string {
+    if (b.kind !== 'say') return text
+    return `${this.subName(b.who)}: ${text}`
+  }
+  private subName(who: string): string {
+    return who === 'leader' ? 'The leader' : (C[who]?.name ?? who)
+  }
+
+  /** The film's black bars over a still shown in the night, so it keeps the film's frame. */
+  private drawBars(g: CanvasRenderingContext2D): void {
+    if (!this.still) return
+    g.fillStyle = '#000'
+    g.fillRect(0, 0, W, FILM_BAR)
+    g.fillRect(0, H - FILM_BAR, W, FILM_BAR)
+  }
+
+  /**
+   * The night's lines as subtitles in the film's bottom bar, over the picture still moving: no box and no faces.
+   * Narration in italic, a spoken line with its speaker's name in gold; a section's last line shows it waits for Z.
+   */
+  private drawSubtitle(g: CanvasRenderingContext2D): void {
+    const b = this.beat!
+    if (b.kind !== 'say' && b.kind !== 'narrate') return
+    const italic = b.kind === 'narrate'
+    const full = this.subText(b)
+    const lines = this.lines(g, full, SUB_W, SUB_SIZE, italic)
+    const up = this.time - this.beatAt
+    g.globalAlpha = Math.min(1, up / 0.15)
+    g.font = font(SUB_SIZE, 400, false, italic)
+    g.textBaseline = 'middle'
+    const mid = H - FILM_BAR / 2
+    const y0 = mid - ((lines.length - 1) * SUB_STEP) / 2
+    const name = b.kind === 'say' ? `${this.subName(b.who)}:` : ''
+    lines.forEach((l, i) => {
+      const lw = g.measureText(l).width
+      const x = Math.round(W / 2 - lw / 2)
+      const y = y0 + i * SUB_STEP
+      if (i === 0 && name && l.startsWith(name)) {
+        g.fillStyle = '#c9a86a'
+        g.fillText(name, x, y)
+        g.fillStyle = '#f4efe4'
+        g.fillText(l.slice(name.length), x + g.measureText(name).width, y)
+      } else {
+        g.fillStyle = italic ? '#e6e0d4' : '#f4efe4'
+        g.fillText(l, x, y)
+      }
+    })
+    if (this.subBreak && !this.more.length && up >= 0.6 && Math.floor(this.time * 3) % 2) {
+      const ax = W - 14, ay = mid
+      tri(g, [[ax - 4, ay - 2.5], [ax + 4, ay - 2.5], [ax, ay + 2.5]], '#c9a86a')
+    }
+    g.textBaseline = 'top'
+    g.globalAlpha = 1
   }
 
   private drawBeat(g: CanvasRenderingContext2D): void {

@@ -84,7 +84,8 @@ describe('round 23: dawn in the yard', () => {
   })
 
   it('sets the sheet as the yard comes up and takes it off over the dark before the funeral', () => {
-    const sc = (SCRIPTS['c4.dawn'] ?? []) as readonly Record<string, unknown>[]
+    // the morning runs on into the yard's own script (its checkpoint, so a reload there starts in the yard)
+    const sc = [...(SCRIPTS['c4.dawn'] ?? []), ...(SCRIPTS['c4.dawn.yard'] ?? [])] as readonly Record<string, unknown>[]
     const set = sc.findIndex((b) => b.set === 'c4.dawn.sheet')
     const warp = sc.findIndex((b) => 'warp' in b)
     const unset = sc.findIndex((b) => b.unset === 'c4.dawn.sheet')

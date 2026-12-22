@@ -13,7 +13,7 @@ export type SetId = 'barn' | 'post' | 'yard' | 'river' | 'lane' | 'pov'
 /** The barn, side on: where everything stands along it (world x; the ground at 0, the tie beam above). */
 export const B = {
   w: 1060, beam: -150, forge: 64, bench: 140, hay: 214, ladder: 268, post: 330, stool: 414, block: 496,
-  hooks: [592, 652, 712] as const, hookY: -118, tub: 834, tubW: 84, rack: 904, door: 948, doorW: 66, lamps: [{ x: 430, y: -116 }, { x: 682, y: -116 }],
+  hooks: [592, 652, 712] as const, hookY: -118, tub: 834, tubW: 84, rack: 904, door: 948, doorW: 66, lamps: [{ x: 196, y: -112 }, { x: 372, y: -116 }, { x: 534, y: -116 }, { x: 690, y: -116 }, { x: 880, y: -112 }],
 } as const
 
 /** The yard and out to the river, side on. */
@@ -53,12 +53,14 @@ function floorOf(v: View, x0: number, x1: number, col = '#4a3a26'): void {
 }
 
 /** A post or an upright, from the beam to the floor. */
-export function upright(v: View, x: number, top: number, w = 16): void {
-  v.rect(x - w / 2 - 1, top, w + 2, -top, WOOD.deep)
-  v.rect(x - w / 2, top, w, -top, '#5a3a20')
-  v.rect(x - w / 2, top, 3, -top, '#7a5030')
-  v.rect(x + w / 2 - 3, top, 3, -top, '#3a2414')
-  v.dith(x - 4, top, 8, -top, '#4a2e18', 0.18)
+export function upright(v: View, x: number, top: number, w = 16, pale = false): void {
+  v.rect(x - w / 2 - 2, top, w + 4, -top, '#120a06')
+  v.rect(x - w / 2, top, w, -top, pale ? '#94683e' : '#5a3a20')
+  v.rect(x - w / 2, top, 3, -top, pale ? '#b88a56' : '#7a5030')
+  v.rect(x + w / 2 - 3, top, 3, -top, pale ? '#5a3a20' : '#3a2414')
+  v.dith(x - 4, top, 8, -top, pale ? '#7a5230' : '#4a2e18', 0.18)
+  // its grain, so it reads as a squared post and not a stripe of wall
+  for (let y = top + 9; y < -6; y += 17) v.rect(x - w / 2 + 4, y, w - 8, 1, pale ? '#7a5230' : '#3a2414')
 }
 
 /** A hook on its chain from the beam down to `y`. */
@@ -195,7 +197,7 @@ function barn(v: View): void {
   benchAt(v, B.bench)
   hayAt(v, B.hay)
   ladderAt(v, B.ladder)
-  upright(v, B.post, B.beam + 12, 18)
+  upright(v, B.post, B.beam + 12, 22, true)
   for (const h of B.hooks) basin(v, h)
   blockAt(v, B.block)
   rackAt(v, B.rack, -96, 0)
@@ -209,12 +211,13 @@ function post(v: View): void {
   for (let x = -330; x < 300; x += 96) v.line(x, B.beam, x + 60, -260, WOOD.dark, 4)
   v.rect(-300, B.beam, 600, 12, WOOD.seam)
   v.rect(-300, B.beam, 600, 2, '#7a4a2c')
-  hayAt(v, -150)
-  ladderAt(v, -96)
-  forgeAt(v, 150)
-  benchAt(v, 230)
+  // the forge on the left, as it is in the barn's own shots, so the reverse never swaps it over
+  forgeAt(v, -170)
+  benchAt(v, -250)
+  hayAt(v, 150)
+  ladderAt(v, 228)
   floorOf(v, -300, 300)
-  upright(v, 0, B.beam + 12, 20)
+  upright(v, 0, B.beam + 12, 26, true)
 }
 
 function yard(v: View): void {
@@ -267,8 +270,8 @@ function river(v: View): void {
 }
 
 function lane(v: View): void {
-  v.rect(0, -260, L.w, 260, '#05070c')
-  v.dith(0, -90, L.w, 40, '#0e1424', 0.6)
+  // a moonlit night, never black: the hedges stand dark against it
+  for (let y = -260; y < 0; y += 2) { const k = (y + 260) / 260; v.rect(0, y, L.w, 2, `rgb(${Math.round(14 + k * 14)},${Math.round(20 + k * 18)},${Math.round(40 + k * 26)})`) }
   for (const [sx, sy] of [[90, -200], [340, -150], [600, -220], [880, -170], [1040, -210]] as const) v.rect(sx, sy, 1, 1, '#5a6a88')
   // the hedges behind the lane, high and black, the gate into the yard at the left
   for (let x = 0; x < L.w; x += 6) {
@@ -279,10 +282,13 @@ function lane(v: View): void {
   v.rect(L.gate - 16, -34, 3, 34, WOOD.dark)
   v.rect(L.gate + 20, -34, 3, 34, WOOD.dark)
   // the lane, pale between the verges, going off round the bend where the hedge closes over it
-  v.rect(0, 0, L.w, 140, '#0a100c')
-  v.rect(0, 2, L.w, 16, '#1a1c20')
-  v.dith(0, 2, L.w, 16, '#22252a', 0.3)
-  v.oval(L.bend + 60, -30, 120, 60, '#060c06')
+  v.rect(0, 0, L.w, 140, '#141c16')
+  v.rect(0, 2, L.w, 18, '#3a3a3e')
+  v.dith(0, 2, L.w, 18, '#4a4a50', 0.3)
+  // the hedge closing over the lane at the bend: a mass of leaves, lit a little at its edges, the lane going into it
+  v.oval(L.bend + 60, -40, 110, 52, '#0c180c')
+  v.dith(L.bend + 10, -88, 120, 40, '#1a2c1a', 0.35)
+  v.oval(L.bend + 70, -4, 40, 16, '#020402')
 }
 
 function pov(v: View): void {

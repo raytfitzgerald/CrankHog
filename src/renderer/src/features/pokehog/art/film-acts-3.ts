@@ -5,8 +5,8 @@
 
 import { B, R, Y } from './film-sets'
 import { BLOOD, burst, FIRE, kf, type Pose, RM, standLimbs, wisps, wobble } from './film-kit'
-import { type Act, DEAD, type F, flood, GUARD, guard, LIE, LOIN, PARKED, plough, tiedBarnaby, TIED, tubOver } from './film-frame'
-import { blow, bikeAt, DEF, loopT, pumps, riding, runner, S, struggleArms, walker, win } from './film-moves'
+import { type Act, DEAD, type F, flood, GUARD, guard, LIE, LOIN, PARKED, plough, tiedBarnaby, TIED, TUB_OUT, tubOver } from './film-frame'
+import { blow, bikeAt, DEF, loopT, pumps, riding, runner, S, struggleArms, swingArm, walker, win } from './film-moves'
 
 const BB = DEF.barnaby!
 const WATER = ['#c8d4dc', '#e8eef2', '#9aaab4'] as const
@@ -18,6 +18,13 @@ const POST_FRONT = (d: number, z0 = 1.0, z1 = z0) => S('post', d, 0, z0, 0, z1, 
 /** Someone in the river at depth row `d` (nearer is lower), `under` how far below the surface their feet are. */
 function wading(f: F, id: string, who: string, x: number, d: number, under: number, o: Partial<Pose>): void {
   f.fig(id, who, { x, y: d + under, view: 'side', face: 1, cut: d + 1, wet: 1, ...o }, d)
+  // the surface over them where they go in: a pale ripple either side and the dark of the water closing behind
+  f.draw(d + 0.5, () => {
+    const v = f.v, w = 16 + (f.T * 7 + x) % 3
+    v.rect(x - w, d, w * 2, 1, '#b8c6d2')
+    v.rect(x - w - 6, d + 1, 6, 1, '#7a8a9c')
+    v.rect(x + w, d + 1, 6, 1, '#7a8a9c')
+  })
 }
 
 /** The guard on his back where he fell, the share's cut across his throat. */
@@ -98,34 +105,49 @@ export const ACTS_3: Record<string, Act> = {
   },
 
   'barnaby.fights': {
-    shots: [S('yard', 4.8, 560, 0.8, 1010, 0.8, 200), LOIN_MED(1.2, 1.2), S('yard', 2.2, 1150, 0.8, 1180, 0.8, 200)],
+    shots: [S('yard', 2.4, 600, 1.0, 680, 1.0, 202), S('yard', 2.4, 760, 1.0, 880, 1.0, 202), LOIN_MED(1.2, 1.2), S('yard', 2.2, 1150, 1.0, 1200, 1.0, 202)],
     owns: [],
     world: (f) => {
       const t = f.t
       if (f.set !== 'yard') return
-      // he runs, roaring, and they come at him and go down; at the bank four of them get him
-      const keys = [[0, 580, 8], [1.0, 680, 10], [1.4, 680, 10], [2.6, 860, 12], [3.0, 860, 12], [7.4, 1240, 14], [8.2, 1270, 18]] as const
-      const bx = runner(f, 'barnaby', BB, keys, {
-        mouth: 'roar', marks: ['brow', 'hands'], hold: [t < 1.4 ? 'share.wet' : null, null],
-        arms: (t > 1.0 && t < 1.4) || (t > 2.6 && t < 3.0) ? [{ a: 1.6 + blow(t, t < 2 ? 1.2 : 2.8, 0.15, 0.2), b: 0.2 }, { a: 0.4, b: 0.8 }] : undefined,
+      // he runs, roaring; the first to reach him he turns on and opens with the share, the next he throws down; at
+      // the bank four of them get him
+      const keys = [[0, 560, 8], [0.9, 690, 10], [2.0, 690, 10], [2.9, 880, 12], [4.4, 880, 12], [7.4, 1240, 14], [8.2, 1270, 18]] as const
+      const sw1 = win(t, 1.05, 1.35), sw2 = win(t, 3.3, 3.6)
+      const turned = (t > 0.9 && t < 2.0) || (t > 2.9 && t < 4.4)
+      const swing = t < 2.4 ? sw1 : sw2
+      runner(f, 'barnaby', BB, keys, {
+        mouth: 'roar', marks: ['brow', 'hands'], hold: [t < 4.4 ? 'share.wet' : null, null], grip: 1.2,
+        face: turned ? -1 : 1, lean: turned ? 0.2 + swing * 0.25 : undefined,
+        arms: turned ? [swingArm(swing), { a: 0.5, b: 0.8 }] : undefined,
       }, 1)
-      // one at the corner of the yard, knocked flat; one at the gate, thrown off
-      const k1 = win(t, 1.2, 1.6)
-      runner(f, 'r1', 'rider', [[0, 470, 4], [1.0, 640, 8]], t > 1.2 ? { rot: -k1 * 1.5, x: 640 - k1 * 16, legs: [{ a: 0.6, b: 0.2 }, { a: 0.3, b: 0.4 }], marks: ['bleed'] } : {}, 1)
-      const k2 = win(t, 2.8, 3.3)
-      runner(f, 'r2', 'rider', [[0, 420, 14], [2.6, 820, 14]], t > 2.8 ? { rot: -k2 * 1.4, x: 820 - k2 * 30, legs: [{ a: 0.8, b: 0.2 }, { a: 0.2, b: 0.6 }] } : {}, 1)
+      // the first: up behind him, a hand out for his collar; the share across his face, and he goes over backwards
+      const k1 = win(t, 1.3, 1.8)
+      if (t < 1.3) runner(f, 'r1', 'rider', [[0, 440, 6], [0.95, 650, 8]], { reach: t > 0.8 ? [{ x: 676, y: -60 }, null] : [null, null] }, 1)
+      else f.fig('r1', 'rider', { x: 650 - k1 * 22, y: 8, view: 'side', face: 1, rot: -k1 * 1.5, legs: [{ a: 0.6 * k1, b: 0.2 }, { a: 0.3, b: 0.4 * k1 }], arms: [{ a: 2.4 * k1, b: 0.4 }, { a: 2.0 * k1, b: 0.6 }], marks: ['bleed', 'throat'] }, 8)
+      // the second: at him with a club, which he takes on the arm, and the share into his side; thrown down
+      const k2 = win(t, 3.55, 4.1)
+      if (t < 3.55) runner(f, 'r2', 'rider', [[0.4, 300, 14], [3.0, 840, 14]], {
+        hold: ['club', null], grip: -0.4, arms: t > 3.0 ? [swingArm(win(t, 3.0, 3.4) * 0.6), { a: 0.2, b: 0.3 }] : undefined,
+      }, 1)
+      else f.fig('r2', 'rider', { x: 840 - k2 * 34, y: 14, view: 'side', face: 1, rot: -k2 * 1.45, legs: [{ a: 0.8 * k2, b: 0.2 }, { a: 0.2, b: 0.6 * k2 }], arms: [{ a: 1.8, b: 1.2 }, { a: 1.6, b: 1.4 }], marks: ['gore'] }, 14)
+      // the rest after him at a run, and down on him at the water
       for (const [i, id] of ['r3', 'r4', 'r5', 'r6'].entries()) {
         const t0 = 0.3 + i * 0.25
         const end = 1180 - i * 20
-        runner(f, id, 'rider', [[t0, 380 - i * 40, 2 + i * 5], [7.6 + i * 0.1, end, 6 + i * 5], [8.4, end + 40, 10 + i * 5]], {}, 1)
+        runner(f, id, 'rider', [[t0, 360 - i * 40, 2 + i * 5], [7.6 + i * 0.1, end, 6 + i * 5], [8.4, end + 40, 10 + i * 5]], {}, 1)
       }
-      void bx
     },
+    sprays: [
+      { set: 'yard', t0: 1.32, x: 664, y: -60, a: Math.PI + 0.6, spread: 0.7, v: 120, n: 22, seed: 91, floor: 8 },
+      { set: 'yard', t0: 3.58, x: 852, y: -40, a: Math.PI + 0.3, spread: 0.8, v: 110, n: 20, seed: 92, floor: 14 },
+    ],
+    shakes: [[1.32, 3, 0.25], [3.58, 3, 0.25]],
     loin: (f) => (f.set === 'barn' ? { head: -0.2, eyes: 'wide', mouth: 'open', lean: 0.1 } : null),
   },
 
   'barnaby.river': {
-    shots: [S('river', 3.2, 420, 1.0, 400, 1.05, 190), LOIN_MED(0.8, 1.2), S('pov', 1.6, 0, 1.0, 0, 1.0, 200), S('river', 4.0, 400, 1.05, 400, 1.05, 190)],
+    shots: [S('river', 3.2, 420, 1.0, 400, 1.05, 128), LOIN_MED(0.8, 1.2), S('pov', 1.6, 0, 1.0, 0, 1.0, 200), S('river', 4.0, 400, 1.05, 400, 1.05, 128)],
     owns: [],
     world: (f) => {
       const t = f.t, lw = loopT(f)
@@ -135,7 +157,7 @@ export const ACTS_3: Record<string, Act> = {
       let up = 0
       for (const a of ups) up = Math.max(up, blow(t, a, 0.35, 0.9))
       const fight = 1 - win(t, 9.5, 16)
-      const BX = 400, BD = 46
+      const BX = 400, BD = 30
       if (f.set === 'pov') {
         // from the post: down the barn, through the door, past his father: small, the four of them in the water
         f.draw(10, () => {
@@ -151,7 +173,8 @@ export const ACTS_3: Record<string, Act> = {
         })
         return
       }
-      const under = 30 - up * 26
+      // under, all of him, but when he comes up
+      const under = 50 - up * 44
       wading(f, 'barnaby', 'barnaby', BX, BD, under + (1 - fight) * 6, {
         face: -1, rot: up > 0.4 ? -0.1 : -0.9 * fight - 0.2, lean: 0.1, head: up > 0.4 ? -0.4 : 0.3,
         arms: struggleArms(lw * 1.3, 2, fight), legs: [{ a: 0.4, b: 0.2 }, { a: -0.3, b: 0.4 }], mouth: up > 0.4 ? 'open' : null, eyes: up > 0.4 ? 'wide' : null, marks: ['brow', 'hands', 'wet'],
@@ -159,7 +182,7 @@ export const ACTS_3: Record<string, Act> = {
       // the four round him: behind him, their hands on his head and his back
       const thrown = win(t, 5.0, 5.5) - win(t, 6.4, 7.2)
       const hold = { x: BX - 4, y: BD - 30 + up * 22 }
-      const spots: [string, number, number, 1 | -1][] = [['r3', BX - 70, 30, 1], ['r4', BX + 66, 28, -1], ['r5', BX - 36, 8, 1], ['r6', BX + 34, 6, -1]]
+      const spots: [string, number, number, 1 | -1][] = [['r3', BX - 96, 22, 1], ['r4', BX + 92, 20, -1], ['r5', BX - 52, 6, 1], ['r6', BX + 50, 4, -1]]
       for (const [i, [id, x, d, face]] of spots.entries()) {
         const off = id === 'r4' ? thrown : 0
         const push = Math.abs(wobble(lw, 5 + i, 2.6)) * fight
@@ -182,13 +205,13 @@ export const ACTS_3: Record<string, Act> = {
   },
 
   'river.after': {
-    shots: [S('river', 6.4, 420, 0.85, 440, 0.85, 190)],
+    shots: [S('river', 6.4, 400, 0.95, 380, 0.95, 132)],
     owns: [],
     world: (f) => {
       const t = f.t
       // face down, carried off round the bend by the current; they wade out
       const x = kf(t, [[0, 400], [20, R.w + 80]], (k) => k)
-      wading(f, 'barnaby', 'barnaby', x, 40, 8, { face: 1, rot: Math.PI / 2 + (RM ? 0 : Math.sin(f.T * 0.8) * 0.04), arms: [{ a: 2.6, b: 0.2 }, { a: 2.4, b: 0.3 }], legs: [{ a: 0.1, b: 0.1 }, { a: -0.1, b: 0.2 }], marks: ['wet', 'brow'], eyes: 'shut' })
+      wading(f, 'barnaby', 'barnaby', x, 28, 8, { face: 1, rot: Math.PI / 2 + (RM ? 0 : Math.sin(f.T * 0.8) * 0.04), arms: [{ a: 2.6, b: 0.2 }, { a: 2.4, b: 0.3 }], legs: [{ a: 0.1, b: 0.1 }, { a: -0.1, b: 0.2 }], marks: ['wet', 'brow'], eyes: 'shut' })
       for (const [i, id] of ['r3', 'r4', 'r5', 'r6'].entries()) {
         const x0 = [354, 440, 378, 422][i]!, d0 = [24, 22, 12, 10][i]!
         const out = win(t, 0.3 + i * 0.3, 4.6 + i * 0.3)
@@ -196,7 +219,7 @@ export const ACTS_3: Record<string, Act> = {
         const under = 30 * Math.max(0, Math.min(1, (xs - R.edge + 20) / 60))
         f.fig(id, 'rider', { x: xs, y: d0 + under, view: 'side', face: -1, cut: d0 + 1, legs: out > 0 && out < 1 ? undefined : standLimbs(f.T + i, RM).legs, wet: 1 }, d0)
       }
-      f.draw(5, () => f.v.dith(x - 30, 38, 60, 4, '#9aaab4', 0.3))
+      f.draw(29, () => f.v.dith(x - 30, 27, 60, 3, '#9aaab4', 0.3))
     },
   },
 
@@ -220,12 +243,14 @@ export const ACTS_3: Record<string, Act> = {
     world: (f) => {
       const t = f.t
       // round behind the post to Loin's side, and the iron into his shoulder, held there
-      const keys = [[0, 116, 8], [1.6, 250, -12], [3.2, 392, -8]] as const
+      const keys = [[0, 116, 8], [1.6, 250, -12], [3.2, SHOULDER.x + 58, -8]] as const
       const press = win(t, 3.5, 3.8)
       const on = t > 3.75
+      // the iron held out at arm's length in both hands, its white end put to the shoulder (never his mask to Loin's face)
       walker(f, 'leader', 'leader', keys, {
-        face: t > 2.9 ? -1 : undefined, lean: on ? 0.22 + (RM ? 0 : wobble(f.t, 3, 2) * 0.03) : 0.1, hold: ['iron.hot', null], grip: 1.5,
-        reach: t > 3.2 ? [{ x: SHOULDER.x + 30 - press * 4, y: SHOULDER.y - 2 }, { x: SHOULDER.x + 34, y: SHOULDER.y + 4 }] : [null, null],
+        face: t > 2.9 ? -1 : undefined, lean: on ? 0.08 + (RM ? 0 : wobble(f.t, 3, 2) * 0.03) : 0.02, hold: ['iron.hot', null], grip: 1.5,
+        aim: t > 2.9 ? { x: SHOULDER.x, y: SHOULDER.y } : undefined,
+        reach: t > 3.2 ? [{ x: SHOULDER.x + 34 - press * 8, y: SHOULDER.y + 2 }, { x: SHOULDER.x + 40 - press * 6, y: SHOULDER.y + 6 }] : [null, null],
       }, 1, 0.45, 34)
       if (on) f.draw(70, () => {
         const v = f.v
@@ -244,11 +269,13 @@ export const ACTS_3: Record<string, Act> = {
 
   'iron.hold': {
     shots: [POST_FRONT(4.0, 1.0, 1.06)],
-    owns: ['leader'],
+    owns: ['leader', 'holder'],
     world: (f) => {
-      // face on: the leader at his side, the iron held on his shoulder, the smoke off it
-      f.fig('leader', 'leader', { x: 40, y: -4, view: 'side', face: -1, lean: 0.22, ...{ legs: standLimbs(f.T, RM).legs }, hold: ['iron.hot', null], grip: 1.5, reach: [{ x: 22, y: -50 }, { x: 26, y: -44 }] }, -4)
-      f.draw(70, () => wisps(f.v, -18, -54, 14, 80, f.T, '#c8c4bc', 10, 0.8))
+      // face on: the holder behind the post with his head in his fist, the leader at his side with the iron's white end
+      // held on his shoulder at arm's length, the smoke off it
+      f.fig('holder', 'rider', { x: -26, y: -8, view: 'front', face: 1, arms: [{ a: 0.2, b: 0.3 }, { a: 0.3, b: 0.4 }], reach: [{ x: -6, y: -70 }, { x: -10, y: -64 }] }, -8)
+      f.fig('leader', 'leader', { x: 66, y: -4, view: 'side', face: -1, lean: 0.06, legs: standLimbs(f.T, RM).legs, hold: ['iron.hot', null], aim: { x: 12, y: -52 }, reach: [{ x: 40, y: -48 }, { x: 46, y: -44 }] }, -4)
+      f.draw(70, () => wisps(f.v, 8, -56, 14, 80, f.T, '#c8c4bc', 10, 0.8))
     },
     loin: (f) => {
       const lw = loopT(f)
@@ -312,8 +339,8 @@ export const ACTS_3: Record<string, Act> = {
   },
 
   'riders.go': {
-    shots: [S('barn', 2.4, 390, 1.15, 390, 1.15, 208), S('yard', 7.0, 420, 0.7, 520, 0.7, 196)],
-    owns: ['leader', 'holder', 'bikes', 'dead'],
+    shots: [S('barn', 2.4, 390, 1.15, 390, 1.15, 208), S('yard', 2.6, 190, 0.95, 230, 0.95, 202), S('yard', 4.4, 420, 0.85, 860, 0.85, 200)],
+    owns: ['leader', 'holder', 'bikes', 'dead', 'tub'],
     world: (f) => {
       const t = f.t
       if (f.set === 'barn') {
@@ -325,21 +352,29 @@ export const ACTS_3: Record<string, Act> = {
           reach: t > 0.7 ? [{ x: 412 + pull * 3, y: -52 - pull * 3 }, { x: 414, y: -48 }] : [null, null],
         }, 8)
         walker(f, 'holder', 'rider', [[0.4, 310, -2], [2.4, 470, -10]], {}, 1)
+        f.draw(-2, () => { flood(f.v, 1); tubOver(f.v, B.tub - 20, 0) })
         return
       }
-      // the yard in the sunrise: out of the door, onto their bikes one by one, and away down the lane in file, no
-      // hurry; two of them put the dead one across a saddle and walk him out after them
+      // the yard in the sunrise: one drags the tub out of the door on its side and leaves it by the wall; out of the
+      // door, onto their bikes one by one, and away down the lane in file, no hurry; one puts the dead one across a
+      // saddle and walks him out after them
+      const drag = win(t, 2.5, 4.6)
+      f.draw(-9, () => tubOver(f.v, Y.door - 60 + (TUB_OUT - Y.door + 60) * drag, 0))
+      if (t < 5.4) walker(f, 'g9', 'rider', [[2.4, Y.door + 10, 4], [4.6, TUB_OUT + 100, 6], [5.4, TUB_OUT + 120, 8]], {
+        face: -1, lean: t < 4.6 ? -0.3 : 0.05, reach: t < 4.6 ? [{ x: Y.door - 60 + (TUB_OUT - Y.door + 60) * drag + B.tubW, y: -30 }, { x: Y.door - 60 + (TUB_OUT - Y.door + 60) * drag + B.tubW + 2, y: -26 }] : [null, null],
+      }, 1)
+      else if (t < 9.4) riding(f, 'g9', 'rider', TUB_OUT + 120 + 90 * (t - 5.4), 10, 1, (t - 5.4) * 1.6)
       const n = PARKED.length
       for (let i = 0; i < n; i++) {
         const bx = PARKED[i]!
         if (i === 4) continue
         const t0 = 2.6 + i * 0.7, ts = t0 + 1.7
         if (t < ts) {
-          if (t > t0) walker(f, `g${i}`, i === 5 ? 'leader' : 'rider', [[t0, Y.door + 29, -2], [t0 + 1.4, bx - 4, 4]], {}, 1)
+          if (t > t0) walker(f, `g${i}`, i === 3 ? 'leader' : 'rider', [[t0, Y.door + 29, -2], [t0 + 1.4, bx - 4, 4]], {}, 1)
           f.draw(-10 + i * 0.01, () => bikeAt(f.v, bx, -6, 1, true))
         } else {
           const x = bx + 80 * (t - ts) + 10 * (t - ts) * (t - ts)
-          if (x < Y.w + 100) riding(f, `g${i}`, i === 5 ? 'leader' : 'rider', x, 6 + (i % 2) * 6, 1, (t - ts) * 1.6)
+          if (x < Y.w + 100) riding(f, `g${i}`, i === 3 ? 'leader' : 'rider', x, 6 + (i % 2) * 6, 1, (t - ts) * 1.6)
         }
       }
       // the body across the saddle of the fifth bike, walked off by its rider

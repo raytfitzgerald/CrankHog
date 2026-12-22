@@ -4,20 +4,29 @@
 
 import { C, type CastDef } from './cast'
 import { B, bikePic, type SetId, spanOf } from './film-sets'
+import { H } from './grid'
 import {
-  clamp, ease, kf, type Limb, path, type Pose, RM, standLimbs, U0, type View, walkLimbs, wobble, zStep,
+  BAR, clamp, ease, kf, type Limb, path, type Pose, RM, standLimbs, U0, type View, walkLimbs, wobble, zStep,
 } from './film-kit'
-import { type Act, cam, type F, HEAD_AT, hungPic, placePic, type Pool, type Shot, type Splash } from './film-frame'
+import { type Act, cam, type F, HEAD_AT, hungPic, onHook, placePic, type Pool, type Shot, type Splash } from './film-frame'
 import { TUSKER } from './stills'
 
 export type K3 = readonly (readonly [number, number, number])[]
 
 /** A shot: a set, its seconds, a camera from one framing to another. */
 export function S(set: SetId, dur: number, x0: number, z0: number, x1 = x0, z1 = z0, gy0 = 196, gy1 = gy0): Shot {
-  const c = cam(x0, z0, x1, z1, gy0, gy1)
+  // (film round 1: framed closer, at the stills' scale, the ground lower in the taller letterbox)
+  const c = cam(x0, z0 * CLOSE, x1, z1 * CLOSE, ground(gy0, z0 * CLOSE), ground(gy1, z1 * CLOSE))
   const [a, b] = spanOf(set)
   // kept on the set: never past its ends
   return { set, dur, cam: (k) => { const q = c(k); return { ...q, x: Math.max(a + 240 / q.z, Math.min(b - 240 / q.z, q.x)) } } }
+}
+
+/** How much closer every shot is framed than the zoom it names: the stills' scale for a medium shot. */
+export const CLOSE = 1.3
+/** The screen row the ground is on, as a shot names it, moved down into the film's taller frame (feet above the bar). */
+function ground(gy: number, z: number): number {
+  return Math.max(Math.ceil(BAR + 110 * z), Math.round(Math.min(H - BAR - 26, gy + 14)))
 }
 
 /** How far through `a` to `b` the seconds `t` are, 0 to 1. */
@@ -130,12 +139,15 @@ export function bikeAt(v: View, x: number, y: number, face: 1 | -1, rider = true
   return { w: pic.width / v.cam.z, h: pic.height / v.cam.z }
 }
 
+/** How far a rider's hips go down to sit on a bike's saddle: up, as the saddle is higher than their legs are long. */
+export const RIDE_SINK = -5
+
 /** Someone on a bike: the bike, then them sat on it, pedalling at `crank` turns. */
 export function riding(f: F, id: string, who: string | CastDef, x: number, y: number, face: 1 | -1, crank: number, o: Partial<Pose> = {}, rider = true): void {
   f.draw(y - 0.1, () => bikeAt(f.v, x, y, face, rider))
   const a = crank * Math.PI * 2
   f.fig(id, who, {
-    x: x - face * 3, y, view: 'side', face, sink: 4.2, lean: 0.42,
+    x: x - face * 3, y, view: 'side', face, sink: RIDE_SINK, lean: 0.42,
     legs: [{ a: 0.9 + Math.sin(a) * 0.35, b: 1.0 + Math.cos(a) * 0.35 }, { a: 0.9 - Math.sin(a) * 0.35, b: 1.0 - Math.cos(a) * 0.35 }],
     arms: [{ a: 1.15, b: 0.2 }, { a: 1.05, b: 0.2 }], ...o,
   }, y)
@@ -144,6 +156,41 @@ export function riding(f: F, id: string, who: string | CastDef, x: number, y: nu
 /** A body hung on a hook, scaled to the camera: Tusker's or Marjoram's picture. */
 export function bodyPic(f: F, who: 'tusker' | 'marjoram', o: { opened?: boolean; scalded?: boolean } = {}): HTMLCanvasElement {
   return hungPic(who, f.v.cam.z, o)
+}
+
+/**
+ * One of the family hauled up onto the hook at `hx` at their full length, `up` of the way (0: their feet a man's height
+ * up and their shoulders still on the floor; 1: their feet at the hook), the rope from their ankles over the beam and
+ * down to the haulers' hands at `end`, or, once `tied`, to the cleat on the wall and nobody's hands.
+ */
+export function hauled(f: F, picOf: () => HTMLCanvasElement, hx: number, up: number, end: { x: number; y: number }, tied: boolean, sway = 0): void {
+  const v = f.v
+  const top = Math.round(-64 + (B.hookY + 64) * up)
+  const cleat = { x: hx + 52, y: -64 }
+  f.draw(-6, () => {
+    const pic = picOf()
+    const ph = pic.height / v.cam.z
+    if (up >= 1) onHook(v, hx, pic, B.hookY, sway)
+    else {
+      placePic(v, pic, hx + 1, top, 0, 0.5, 0, 0, Math.min(1, (4 - top) / ph))
+      v.line(hx + 1, top + 2, hx + 1, B.beam + 2, '#c8b07a', 1.2)
+    }
+    const to = tied ? cleat : end
+    v.line(hx + 1, B.beam + 2, hx + 6, B.beam - 1, '#c8b07a', 1.2)
+    v.line(hx + 6, B.beam - 1, to.x, to.y, '#c8b07a', 1.2)
+    v.rect(cleat.x - 3, cleat.y - 1, 7, 3, '#5a3a22')
+  })
+}
+
+/** Two on a rope's end hauling, arms over arms, leaning back on it, the rope from over the beam at `hx` to `end`. */
+export function haulers(f: F, ids: readonly string[], hx: number, end: { x: number; y: number }, pulling: boolean): void {
+  for (const [i, id] of ids.entries()) {
+    const ph = (loopT(f) * 1.6 + i * 0.5) % 1
+    const pull = pulling ? Math.sin(ph * Math.PI) : 0
+    const along = (k: number) => ({ x: hx + 6 + (end.x - hx - 6) * k, y: B.beam - 1 + (end.y - B.beam + 1) * k })
+    const h1 = along(0.78 + i * 0.12 - pull * 0.08), h2 = along(0.88 + i * 0.12 - pull * 0.04)
+    f.fig(id, 'rider', { x: hx + 50 + i * 20, y: -4 + i * 10, view: 'side', face: -1, lean: -0.28 - pull * 0.1, legs: [{ a: -0.3, b: 0 }, { a: 0.35, b: 0.15 }], reach: [h1, h2] }, -4 + i * 10)
+  }
 }
 
 /** A rope from the beam over the hook at `x` down to a point. */

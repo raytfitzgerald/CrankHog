@@ -74,7 +74,7 @@ describe('the night, the full version', () => {
     const lineAfter = (act: string): string => {
       const flat: unknown[] = []
       const walk = (x: unknown): void => { if (Array.isArray(x)) x.forEach(walk); else if (x && typeof x === 'object') { flat.push(x); Object.values(x).forEach(walk) } }
-      for (const id of ['c4.night.barn', 'c4.night.tusker', 'c4.night.hours', 'c4.night.hester', 'c4.night.barnaby', 'c4.night.iron', 'c4.night.end']) walk(SCRIPTS[id])
+      for (const id of ['c4.night.barn', 'c4.night.tusker', 'c4.night.hours', 'c4.night.marjoram', 'c4.night.hester', 'c4.night.barnaby', 'c4.night.iron', 'c4.night.end']) walk(SCRIPTS[id])
       const i = flat.findIndex((s) => (s as { act?: string }).act === act)
       const after = flat.slice(i).find((s) => 'narrate' in (s as object) || 'say' in (s as object)) as { narrate?: string; text?: string } | undefined
       return after?.narrate ?? after?.text ?? ''
@@ -109,12 +109,13 @@ describe('the night, the full version', () => {
 
 describe('the night\u2019s checkpoints', () => {
   it('are the scenes they were, in the same order, with the barn\u2019s first in front in the full version', () => {
-    expect(full.checkpoints).toEqual(['c4.night.barn', 'c4.night.tusker', 'c4.night.hours', 'c4.night.hester', 'c4.night.barnaby', 'c4.night.iron', 'c4.night.end', 'c4.dawn'])
-    expect(short.checkpoints).toEqual(['c4.night.hours', 'c4.night.barnaby', 'c4.night.end', 'c4.dawn'])
+    // (film round 1: one more as Marjoram is brought in, and one as the morning comes out into the yard)
+    expect(full.checkpoints).toEqual(['c4.night.barn', 'c4.night.tusker', 'c4.night.hours', 'c4.night.marjoram', 'c4.night.hester', 'c4.night.barnaby', 'c4.night.iron', 'c4.night.end', 'c4.dawn', 'c4.dawn.yard'])
+    expect(short.checkpoints).toEqual(['c4.night.hours', 'c4.night.barnaby', 'c4.night.end', 'c4.dawn', 'c4.dawn.yard'])
   })
 
   it('each puts Loin back at the post and the barn back as it stood, in the full version', () => {
-    for (const [id, at] of [['c4.night.tusker', 'nod'], ['c4.night.hours', 'tusker.open'], ['c4.night.hester', 'marjoram.hook'], ['c4.night.barnaby', 'untidy'], ['c4.night.iron', 'river.after'], ['c4.night.end', 'handkerchief']] as const) {
+    for (const [id, at] of [['c4.night.tusker', 'nod'], ['c4.night.hours', 'tusker.open'], ['c4.night.marjoram', 'leader.listens'], ['c4.night.hester', 'marjoram.hook'], ['c4.night.barnaby', 'untidy'], ['c4.night.iron', 'river.after'], ['c4.night.end', 'handkerchief']] as const) {
       const from = play(id, [...NIGHT_FLAGS, 'c4.full'])
       expect(from.warps[0], id).toBe('lowfield.barn.night')
       expect(from.stages[0], id).toEqual({ id: 'c4.barn', at })
@@ -133,7 +134,7 @@ describe('the night\u2019s checkpoints', () => {
     expect(fromEnd.lines[0]).toMatch(/^He puts his gloves back on/)
     expect(fromEnd.acts).toEqual(['riders.go', 'crate'])
     expect(full.lines.slice(-fromEnd.lines.length)).toEqual(fromEnd.lines)
-    for (const id of ['c4.night.barn', 'c4.night.tusker', 'c4.night.hours', 'c4.night.hester', 'c4.night.barnaby', 'c4.night.iron', 'c4.night.end', 'c4.dawn']) {
+    for (const id of ['c4.night.barn', 'c4.night.tusker', 'c4.night.hours', 'c4.night.marjoram', 'c4.night.hester', 'c4.night.barnaby', 'c4.night.iron', 'c4.night.end', 'c4.dawn', 'c4.dawn.yard']) {
       expect(SCRIPTS[id]?.[0], id).toEqual({ checkpoint: true })
       expect(resumeWith(id, SCRIPTS), id).toBe(id)
     }

@@ -185,6 +185,28 @@ export function lineAhead(run: Run, scripts: Readonly<Record<string, Script>>): 
   return false
 }
 
+/**
+ * Whether the line just shown ends a section: past the beats nobody sees (turns, warps, the stage put back, a still
+ * coming or going), the script runs into a checkpoint, fades, ends or asks something. The night's film plays its lines
+ * on by themselves and stops for Z only there, so the player keeps the pace at each break.
+ */
+export function breakAhead(run: Run, scripts: Readonly<Record<string, Script>>): boolean {
+  let r = run
+  for (let guard = 0; guard < 200; guard++) {
+    const { run: on, beat } = next(r)
+    r = on
+    if (beat.kind === 'run') {
+      const sc = scripts[beat.script]
+      if (!sc || isCheckpoint(sc)) return true
+      r = call(r, sc)
+      continue
+    }
+    if (['warp', 'face', 'shake', 'leave', 'camera', 'look', 'come', 'back', 'closeup', 'still', 'stage'].includes(beat.kind)) continue
+    return !['say', 'narrate', 'act', 'wait', 'walk'].includes(beat.kind)
+  }
+  return true
+}
+
 /** Carries on into another script (a `run` beat), then back to the rest of this one. */
 export function call(run: Run, script: Script): Run {
   return { stack: [...run.stack, script], flags: run.flags }

@@ -13,7 +13,7 @@ const lines = (id: string): { i: number; text?: string; camera?: unknown }[] =>
 
 describe('Chapter 4, round 24', () => {
   it('opens the morning on Loin and the sheet, then goes to Bracken', () => {
-    const dawn = lines('c4.dawn')
+    const dawn = [...lines('c4.dawn'), ...lines('c4.dawn.yard')]
     const sheet = dawn.find((b) => b.text?.startsWith('He sits beside them in the grass'))
     const bracken = dawn.find((b) => b.camera === 'bracken.after')
     expect(sheet).toBeDefined()

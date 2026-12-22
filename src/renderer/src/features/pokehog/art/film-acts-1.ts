@@ -7,7 +7,7 @@ import { B } from './film-sets'
 import { BLOOD, FLESH, kf, type Pose, RM, standLimbs, wobble } from './film-kit'
 import { type Act, type F, HOLDER, LOIN, onHook, placePic, seated, sitting } from './film-frame'
 import {
-  blow, bodyPic, byHeels, DEF, loopT, pumps, ropeTo, S, smear, struggleArms, struggleLegs, swingArm, walker, win,
+  blow, bodyPic, byHeels, DEF, haulers, hauled, loopT, pumps, S, smear, struggleArms, struggleLegs, swingArm, walker, win,
 } from './film-moves'
 
 const T = DEF.tusker!
@@ -38,14 +38,14 @@ function blockRiders(f: F, o: { pull?: number; knife?: Partial<Pose>; arms?: Par
 }
 
 /** The camera's framings, named. */
-const WIDE_DOOR = (d: number, x0 = 673, x1 = 560) => S('barn', d, x0, 0.62, x1, 0.62, 200)
+const WIDE_DOOR = (d: number, x0 = 673, x1 = 560) => S('barn', d, x0, 0.8, x1, 0.8, 200)
 const LOIN_MED = (d: number, z = 1.2) => S('barn', d, 356, z, 356, z, 204)
 const TWO = (d: number) => S('barn', d, 440, 0.95, 440, 0.95, 200)
 const POST_FRONT = (d: number, z0 = 1.0, z1 = z0) => S('post', d, 0, z0, 0, z1, 200)
 
 export const ACTS_1: Record<string, Act> = {
   'barn.in': {
-    shots: [WIDE_DOOR(3.4), S('barn', 4.6, 760, 1.0, 400, 1.05, 200)],
+    shots: [WIDE_DOOR(3.4, 900, 860), S('barn', 4.6, 800, 0.95, 400, 1.0, 200)],
     owns: ['r10', 'extras'],
     world: (f) => {
       const t = f.t
@@ -63,16 +63,16 @@ export const ACTS_1: Record<string, Act> = {
       const lw = loopT(f)
       const hands = { x: lx - 14, y: -46 }
       loinFree(f, {
-        x: lx, y: ly, lean: moving ? -0.32 + wobble(lw, 1, 2) * 0.08 : 0.05, head: moving ? -0.15 + wobble(lw, 4, 2.4) * 0.2 : 0.1,
+        x: lx, y: ly, lean: moving ? -0.22 + wobble(lw, 1, 2) * 0.08 : 0.05, head: moving ? -0.15 + wobble(lw, 4, 2.4) * 0.2 : 0.1,
         legs: moving ? [{ a: 0.55 + wobble(lw, 2, 2) * 0.2, b: 0.1 }, { a: 0.25 + wobble(lw, 3, 2.2) * 0.25, b: 0.25 }] : undefined,
         reach: moving ? [hands, { x: hands.x - 4, y: hands.y + 2 }] : [null, null], mouth: moving ? 'open' : null, eyes: 'wide',
       })
       if (t > 1.2) {
         const pull = (dx: number, y: number, id: string, s: number) => walker(f, id, 'rider', [[1.4, 990 + dx, y - 6], [7.6, 372 + dx, y]], {
-          lean: moving ? 0.2 : 0.05, reach: [{ x: hands.x + (y > 0 ? 2 : -2), y: hands.y + 1 }, null],
+          lean: moving ? 0.42 : 0.05, reach: [{ x: hands.x + (y > 0 ? 2 : -2), y: hands.y + 1 }, null],
         }, -1, 0.5 + s * 0.05)
-        pull(-38, 10, 'r1', 1)
-        pull(-30, -6, 'r2', 2)
+        pull(-64, 12, 'r1', 1)
+        pull(-56, -8, 'r2', 2)
       }
     },
   },
@@ -95,10 +95,10 @@ export const ACTS_1: Record<string, Act> = {
       const step = win(t, 0.3, 1.3)
       const wind = win(t, 1.4, 1.9)
       const strike = blow(t, 2.0, 0.12, 0.6)
-      walker(f, 'r2', 'rider', [[0.3, 460, 8], [1.3, 420, 8]], {
-        lean: 0.05 + strike * 0.3 - wind * (1 - strike) * 0.15,
+      walker(f, 'r2', 'rider', [[0.3, 470, 8], [1.3, 428, 8]], {
+        lean: -0.05 + strike * 0.12 - wind * (1 - strike) * 0.2,
         arms: [{ a: 0.2 + wind * 1.4 * (1 - strike), b: 1.6 * wind * (1 - strike) }, { a: -0.2, b: 0.3 }],
-        reach: strike > 0.2 ? [{ x: 382, y: -64 + (1 - strike) * 6 }, null] : [null, null],
+        reach: strike > 0.2 ? [{ x: 386, y: -60 + (1 - strike) * 6 }, null] : [null, null],
         legs: step >= 1 ? [{ a: 0.3 * wind, b: 0 }, { a: -0.3 * wind, b: 0.1 }] : undefined,
       }, -1)
     },
@@ -115,7 +115,7 @@ export const ACTS_1: Record<string, Act> = {
         // shoved back against the post, the rope round him and it, twice
         const back = win(t, 0, 0.8)
         loinFree(f, { x: 372 - (372 - LOIN.x) * back, lean: 0.3 - back * 0.15, head: 0.4, arms: [{ a: -0.5, b: 0.2 }, { a: -0.6, b: 0.2 }], marks: ['mouth'], eyes: 'shut' })
-        f.fig('r1', 'rider', { x: 402 - back * 14, y: 8, view: 'side', face: -1, lean: 0.25 * (1 - back), legs: [{ a: 0.3, b: 0 }, { a: -0.3, b: 0 }], reach: [{ x: LOIN.x + 10, y: -46 }, { x: LOIN.x + 8, y: -40 }] }, 8)
+        f.fig('r1', 'rider', { x: 420 - back * 10, y: 8, view: 'side', face: -1, lean: 0.25 * (1 - back), legs: [{ a: 0.3, b: 0 }, { a: -0.3, b: 0 }], reach: [{ x: LOIN.x + 10, y: -46 }, { x: LOIN.x + 8, y: -40 }] }, 8)
         const turn = win(t, 0.8, 3.0)
         f.fig('r2', 'rider', { x: B.post - 22, y: -8, view: 'side', face: 1, lean: 0.2, legs: standLimbs(f.T, RM).legs, reach: [{ x: LOIN.x + 10 * Math.sin(turn * 12), y: -40 + (turn > 0.5 ? 10 : 0) }, { x: B.post - 6, y: -36 }], hold: [null, 'rope'] }, -8)
         f.draw(LOIN.y + 0.5, () => {
@@ -130,9 +130,9 @@ export const ACTS_1: Record<string, Act> = {
         // then a club, into his side, twice, so he won't pull at it
         f.fig('r2', 'rider', { x: B.post - 22, y: -8, view: 'side', face: 1, legs: standLimbs(f.T, RM).legs, arms: standLimbs(f.T, RM).arms }, -8)
         const sw = Math.max(blow(t, 4.4, 0.4, 0.5), blow(t, 5.2, 0.4, 0.6))
-        walker(f, 'r1', 'rider', [[3.2, 402, 8], [3.8, 384, 8], [6.2, 384, 8], [7, 420, 8]], {
-          lean: 0.1 + sw * 0.25, arms: [swingArm(sw), { a: -0.2, b: 0.4 }], grip: -0.4, hold: ['club', null],
-          reach: sw > 0.85 ? [{ x: LOIN.x + 14, y: -38 }, null] : [null, null],
+        walker(f, 'r1', 'rider', [[3.2, 426, 2], [3.8, 418, 2], [6.2, 418, 2], [7, 440, 2]], {
+          lean: 0.05 + sw * 0.2, arms: [sw > 0.5 ? { a: 0.4 + (1 - sw) * 1.6, b: 0.2 } : { a: 2.2 - sw * 1.2, b: 0.5 }, { a: -0.2, b: 0.4 }], grip: -0.4, hold: ['club', null],
+          reach: sw > 0.85 ? [{ x: LOIN.x + 20, y: -34 }, null] : [null, null],
         }, -1)
       }
     },
@@ -170,7 +170,7 @@ export const ACTS_1: Record<string, Act> = {
   },
 
   'stool': {
-    shots: [S('barn', 3.4, 600, 0.9, 470, 0.9, 200), S('barn', 3.1, 384, 1.25, 384, 1.25, 206)],
+    shots: [S('barn', 3.4, 640, 1.0, 470, 1.0, 202), S('barn', 3.1, 400, 1.15, 400, 1.15, 206)],
     owns: ['leader', 'stool'],
     world: (f) => {
       const t = f.t
@@ -182,17 +182,19 @@ export const ACTS_1: Record<string, Act> = {
           x: B.stool, y: 6, view: 'side', face: -1, ...sitting(sit), lean: 0.3 - sit * 0.34, head: 0.04, arms: [{ a: 0.9, b: 0.5 }, { a: 0.8, b: 0.6 }],
         }, 6)
       }
-      if (t > 4.3) f.draw(5, () => {
+      if (t > 4.3) f.draw(6.5, () => {
         const v = f.v, x = B.stool
-        v.rect(x - 9, -14, 18, 3, '#a07a4c')
-        v.rect(x - 9, -11, 18, 1, '#5a3a22')
-        for (const dx of [-8, 6]) v.rect(x + dx, -11, 2, 11, '#5a3a22')
+        // a milking stool wider than his coat, sticking out behind him, splay-legged, so he reads as sat on it
+        v.rect(x - 8, -14, 34, 4, '#120a06')
+        v.rect(x - 7, -13, 32, 3, '#b08454')
+        v.rect(x - 7, -10, 32, 1, '#5a3a22')
+        for (const [dx, sl] of [[-4, -2], [22, 2]] as const) v.line(x + dx, -10, x + dx + sl, 6, '#5a3a22', 2)
       })
     },
   },
 
   'nod': {
-    shots: [POST_FRONT(1.7, 1.05), S('barn', 1.9, 760, 0.75, 780, 0.75, 200)],
+    shots: [POST_FRONT(1.7, 1.05), S('barn', 1.9, 900, 1.0, 880, 1.0, 202)],
     owns: ['leader', 'extras'],
     world: (f) => {
       const t = f.t
@@ -208,7 +210,7 @@ export const ACTS_1: Record<string, Act> = {
   },
 
   'tusker.in': {
-    shots: [S('barn', 3.4, 696, 0.66, 680, 0.66, 200), S('barn', 3.0, 830, 1.2, 820, 1.2, 204), S('barn', 3.1, 760, 0.8, 640, 0.8, 200)],
+    shots: [S('barn', 3.4, 930, 1.0, 870, 1.0, 202), S('barn', 3.0, 850, 1.1, 840, 1.1, 204), S('barn', 3.1, 800, 1.0, 640, 1.0, 202)],
     owns: ['extras'],
     world: (f) => {
       const t = f.t, lw = loopT(f)
@@ -244,7 +246,6 @@ export const ACTS_1: Record<string, Act> = {
     ],
     pools: [{ set: 'barn', t: 4.8, x: 900, y: 0, r: 14, grow: 2 }],
     shakes: [[3.4, 4, 0.3], [4.6, 5, 0.35], [6.1, 3, 0.25]],
-    flashes: [[4.6, '#ffffff', 0.08]],
   },
 
   'tusker.block': {
@@ -287,7 +288,7 @@ export const ACTS_1: Record<string, Act> = {
   },
 
   'tusker.cut': {
-    shots: [S('barn', 2.4, 520, 1.25, 520, 1.25, 206), LOIN_MED(1.4, 1.2), S('barn', 3.4, 520, 1.15, 516, 1.15, 204)],
+    shots: [S('barn', 2.4, 520, 1.25, 520, 1.25, 206), LOIN_MED(1.4, 1.2), S('barn', 3.4, 500, 1.15, 496, 1.15, 204)],
     owns: [],
     world: (f) => {
       const t = f.t, lw = loopT(f)
@@ -319,32 +320,31 @@ export const ACTS_1: Record<string, Act> = {
     ],
     pools: [{ set: 'barn', t: 1.6, x: B.block - 6, y: 4, r: 40, grow: 4 }, { set: 'barn', t: 5.5, x: TK.x + 10, y: 6, r: 34, grow: 5 }],
     shakes: [[1.15, 4, 0.3], [5.5, 3, 0.25]],
-    flashes: [[1.15, '#ffffff', 0.06]],
   },
 
   'tusker.hook': {
-    shots: [S('barn', 3.4, 540, 0.95, 572, 0.95, 200), S('barn', 4.6, 592, 1.1, 592, 1.1, 212)],
+    shots: [S('barn', 3.4, 548, 1.0, 588, 1.0, 204), S('barn', 4.6, 616, 1.05, 616, 1.05, 214)],
     owns: ['tusker'],
     world: (f) => {
       const t = f.t
-      // dragged by the heels under the first hook, a rope round them over it, and hauled up, hand over hand
+      // dragged by the heels under the first hook, a rope round them thrown over the beam, and hauled up hand over hand
+      // at his full length till his feet are at the hook; then tied off at the wall and left
       const hx = B.hooks[0]
-      const fx = kf(t, [[0, TK.x + 44], [3.0, hx + 4]], (k) => k)
-      const lift = kf(t, [[3.6, -4], [7.4, B.hookY + 8]], (k) => k)
-      const fy = t < 3.3 ? -30 * win(t, 0, 0.4) : lift
-      if (t > 3.3) f.draw(1.5, () => ropeTo(f.v, hx, 0, fx, lift))
-      byHeels(f, 'tusker', T, fx, fy, -1, { marks: DEAD_T, z: 1 })
       const st = standLimbs(f.T, RM)
       if (t < 3.3) {
+        const fx = kf(t, [[0, TK.x + 44], [3.0, hx + 4]], (k) => k)
+        byHeels(f, 'tusker', T, fx, -30 * win(t, 0, 0.4), -1, { marks: DEAD_T, z: 1 })
         walker(f, 'r5', 'rider', [[0, TK.x + 66, 6], [3.0, hx + 26, 6]], { reach: [{ x: fx + 2, y: -36 }, null], lean: -0.15 }, 1)
         walker(f, 'r8', 'rider', [[0, TK.x + 60, -6], [3.0, hx + 20, -6]], { reach: [{ x: fx - 2, y: -38 }, null], lean: -0.15 }, 1)
       } else {
-        // the haul: two on the rope's end, arms over arms
-        for (const [i, id] of ['r5', 'r8'].entries()) {
-          const ph = (loopT(f) * 1.6 + i * 0.5) % 1
-          const up = t < 7.4 ? Math.sin(ph * Math.PI) : 0
-          f.fig(id, 'rider', { x: hx + 40 + i * 22, y: -4 + i * 10, view: 'side', face: -1, lean: -0.2, legs: [{ a: -0.2, b: 0 }, { a: 0.3, b: 0.1 }], reach: [{ x: hx + 28 + i * 18, y: -56 - up * 18 }, { x: hx + 30 + i * 18, y: -40 - up * 10 }], hold: [null, null] }, -4 + i * 10)
-          f.draw(-4 + i * 10 + 0.1, () => f.v.line(hx + 1, B.hookY + 2, hx + 30 + i * 18, -42, '#c8b07a', 1.2))
+        const up = RM ? 1 : win(t, 3.5, 6.6)
+        const tied = t > 7.0
+        const end = { x: hx + 40 + 40, y: -40 }
+        hauled(f, () => bodyPic(f, 'tusker'), hx, up, end, tied, RM ? 0 : Math.sin(t * 2.1) * 0.04 * (1 - win(t, 6.6, 8.0)))
+        if (!tied) haulers(f, ['r5', 'r8'], hx, end, up < 1)
+        else for (const [i, id] of ['r5', 'r8'].entries()) {
+          const off = win(t, 7.0, 7.8)
+          f.fig(id, 'rider', { x: hx + 50 + i * 20 + off * (30 + i * 20), y: -4 + i * 10, view: 'side', face: -1, lean: 0.05, ...st }, -4 + i * 10)
         }
       }
       // the knife man by the block, the others about
