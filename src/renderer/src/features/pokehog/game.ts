@@ -13,7 +13,7 @@ import { animal, animalPortrait, ANIMALS, bike as drawBike, C, portrait, sprite,
 import { grid, H, S, UI, W } from './art/grid'
 import { hills, oval, sky, tri } from './art/paint'
 import { prop, PROPS } from './art/props'
-import { NightStage } from './art/night-stage'
+import { NightFilm } from './art/night-film'
 import { drawStill } from './art/stills'
 import { drawMap } from './art/tiles'
 import { FightScreen } from './fight'
@@ -276,8 +276,8 @@ export class Game {
   /** A picture over the whole screen (the night's, in the full version), by its id in art/stills.ts. */
   still: string | null = null
   private stillAt = 0
-  /** The night in the barn acted out live (Chapter 4's full version), while it's up: art/night-stage.ts. */
-  stage: NightStage | null = null
+  /** The night in the barn played as a film (Chapter 4's full version), while it's up: art/night-film.ts. */
+  stage: NightFilm | null = null
   /** The end of the act: its card stays up until Z goes back to the title. */
   ended: { act: number; minutes: number; lines: string[]; fury: number } | null = null
   /**
@@ -646,7 +646,7 @@ export class Game {
       if (b.kind === 'stage') {
         if (!b.id) this.stage = null
         else {
-          if (!this.stage || this.stage.id !== b.id) this.stage = new NightStage(b.id, (who) => this.lookOf(who))
+          if (!this.stage || this.stage.id !== b.id) this.stage = new NightFilm(b.id, (who) => this.lookOf(who))
           if (b.at) this.stage.set(b.at)
         }
         continue

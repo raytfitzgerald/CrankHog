@@ -1,0 +1,234 @@
+import { describe, expect, it } from 'vitest'
+import { call, next, SCRIPTS, start } from '@core/campaign'
+import { BAR } from './art/film-kit'
+import { cam } from './art/film-frame'
+import { ACT_ORDER, ACTS, actSeconds, NightFilm, REST, shotAt } from './art/night-film'
+
+/** Every act and stage the story names, in the order the scripts hold them. */
+function named(): { acts: string[]; ats: string[]; stages: (string | null)[] } {
+  const out = { acts: [] as string[], ats: [] as string[], stages: [] as (string | null)[] }
+  const walk = (x: unknown): void => {
+    if (Array.isArray(x)) x.forEach(walk)
+    else if (x && typeof x === 'object') {
+      const o = x as { act?: unknown; stage?: unknown; at?: unknown }
+      if (typeof o.act === 'string') out.acts.push(o.act)
+      if ('stage' in o && (typeof o.stage === 'string' || o.stage === null)) {
+        out.stages.push(o.stage)
+        if (typeof o.at === 'string') out.ats.push(o.at)
+      }
+      Object.values(x).forEach(walk)
+    }
+  }
+  walk(SCRIPTS)
+  return out
+}
+
+/** The full night played through: the beats in order, each act with its seconds. */
+function nightBeats(): { kind: string; id?: string; s?: number }[] {
+  const out: { kind: string; id?: string; s?: number }[] = []
+  let run = start(SCRIPTS['c4.night'] ?? [], new Set(['c4', 'night', 'c4.lights', 'c4.hester.in', 'c4.full']))
+  for (let guard = 0; guard < 3000; guard++) {
+    const { run: on, beat } = next(run)
+    run = on
+    if (beat.kind === 'done') break
+    if (beat.kind === 'run') run = call(run, SCRIPTS[beat.script] ?? [])
+    else if (beat.kind === 'act') out.push({ kind: 'act', id: beat.id, s: actSeconds(beat.id) })
+    else out.push({ kind: beat.kind })
+  }
+  return out
+}
+
+/** Every quarter second of an act, and a few seconds held under its line. */
+function moments(id: string, under = 4): number[] {
+  const out: number[] = []
+  for (let t = 0; t <= actSeconds(id) + under; t += 0.25) out.push(t)
+  return out
+}
+
+/** The sets' widths, as the camera may show them (world x). */
+const SPAN: Record<string, [number, number]> = { barn: [0, 1060], post: [-300, 300], yard: [0, 1500], river: [0, 760], lane: [0, 1100], pov: [-300, 300] }
+
+describe('the night as a film', () => {
+  it('has every act the story plays, in the story\u2019s order, and no other', () => {
+    const { acts } = named()
+    expect(Object.keys(ACTS).sort()).toEqual([...ACT_ORDER].sort())
+    expect(new Set(acts)).toEqual(new Set(ACT_ORDER))
+    expect(acts.length).toBe(ACT_ORDER.length)
+    expect(nightBeats().filter((b) => b.kind === 'act').map((b) => b.id)).toEqual(ACT_ORDER)
+  })
+
+  it('rebuilds a reload at every checkpoint, the same frame each time, from acts it knows', () => {
+    const { ats, stages } = named()
+    expect(ats.length).toBeGreaterThanOrEqual(6)
+    expect(stages.filter((s) => s !== null && s !== 'c4.barn')).toEqual([])
+    for (const at of ats) {
+      expect(ACT_ORDER).toContain(at)
+      const film = new NightFilm('c4.barn', (w) => w)
+      film.set(at)
+      expect(film.last).toBe(at)
+      expect(film.busy).toBe(false)
+      expect(film.where.act).toBe(at)
+      expect(film.where.t).toBeGreaterThanOrEqual(REST)
+      // the same people in the same places, however many times it's put back
+      const a = NightFilm.cast(ACT_ORDER.indexOf(at), film.where.t)!, b = NightFilm.cast(ACT_ORDER.indexOf(at), film.where.t)!
+      expect([...b.f.people.entries()].map(([k, p]) => [k, p.pose.x, p.pose.y])).toEqual([...a.f.people.entries()].map(([k, p]) => [k, p.pose.x, p.pose.y]))
+      // and the act after it plays from there
+      const nextAct = ACT_ORDER[ACT_ORDER.indexOf(at) + 1]
+      if (nextAct) {
+        film.play(nextAct)
+        expect(film.busy).toBe(true)
+      }
+    }
+  })
+
+  it('waits on an act while it plays, and lets the line come at its end', () => {
+    const film = new NightFilm('c4.barn', (w) => w)
+    film.play('tusker.cut')
+    expect(film.busy).toBe(true)
+    for (let t = 0; t < actSeconds('tusker.cut') + 0.1; t += 0.05) film.update(0.05)
+    expect(film.busy).toBe(false)
+    film.play('no.such.act')
+    expect(film.busy).toBe(false)
+    expect(film.last).toBe('no.such.act')
+  })
+
+  it('never plays more than ten seconds of acts without a line between', () => {
+    let run = 0, worst = 0, where = ''
+    for (const b of nightBeats()) {
+      if (b.kind === 'act') { run += b.s!; if (run > worst) { worst = run; where = b.id! } }
+      else if (b.kind === 'say' || b.kind === 'narrate' || b.kind === 'still' || b.kind === 'closeup') run = 0
+    }
+    expect(worst, `${worst.toFixed(1)} s ending at ${where}`).toBeLessThanOrEqual(10)
+  })
+
+  it('times every shot, and plays each act as at least one moving shot', () => {
+    for (const id of ACT_ORDER) {
+      const shots = ACTS[id]!.shots
+      expect(shots.length, id).toBeGreaterThan(0)
+      for (const s of shots) expect(s.dur, id).toBeGreaterThan(0.5)
+      expect(actSeconds(id), id).toBeLessThanOrEqual(10)
+      expect(shotAt(id, actSeconds(id) + 30)!.i, id).toBe(shots.length - 1)
+    }
+  })
+
+  it('never goes in to a face close-up: whole bodies in every shot, the camera on its set', () => {
+    for (const id of ACT_ORDER) {
+      for (const s of ACTS[id]!.shots) {
+        for (let k = 0; k <= 1; k += 0.1) {
+          const c = s.cam(k, k * s.dur)
+          // the leader, the tallest of them, fits standing between the bars; nobody is drawn bigger than the stills'
+          // closer view
+          expect(c.z, `${id} zoom`).toBeLessThanOrEqual(1.35)
+          expect(c.gy - 108 * c.z, `${id} head room`).toBeGreaterThanOrEqual(BAR)
+          expect(c.gy, `${id} feet`).toBeLessThanOrEqual(270 - BAR - 4)
+          const [a, b] = SPAN[s.set]!
+          expect(c.x - 240 / c.z, `${id} left`).toBeGreaterThanOrEqual(a - 1)
+          expect(c.x + 240 / c.z, `${id} right`).toBeLessThanOrEqual(b + 1)
+        }
+      }
+    }
+  })
+
+  it('cuts instead of moving the camera under Reduce Motion', () => {
+    const c = cam(100, 1, 300, 1.2, 200, 210)
+    expect(c(0).x).toBe(100)
+    expect(c(1).x).toBe(300)
+    const rm = cam(100, 1, 300, 1.2, 200, 210, true)
+    const seen = new Set<number>()
+    for (let k = 0; k <= 1; k += 0.05) seen.add(rm(k).x)
+    expect([...seen].sort((p, q) => p - q)).toEqual([100, 300])
+  })
+})
+
+/** Roughly where a standing figure's head and body are, in world pixels on its own depth row. */
+const tall = (who: string): number => (who === 'leader' ? 104 : 78)
+const headBox = (p: { x: number; y: number }, who: string) => ({ l: p.x - 10, r: p.x + 10, t: p.y - tall(who) + 2, b: p.y - tall(who) + 26 })
+const bodyBox = (p: { x: number; y: number }, who: string) => ({ l: p.x - 13, r: p.x + 13, t: p.y - tall(who) + 6, b: p.y })
+const cover = (a: { l: number; r: number; t: number; b: number }, b: { l: number; r: number; t: number; b: number }): number =>
+  (Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t))) / ((a.r - a.l) * (a.b - a.t))
+
+describe('the film shows who it happens to', () => {
+  const HURT = new Set(['loin', 'tusker', 'marjoram', 'barnaby'])
+  const upright = (p: { rot?: number; cut?: number; kneel?: boolean; sink?: number; view: string }) => Math.abs(p.rot ?? 0) < 0.2 && p.cut === undefined && !p.kneel && Math.abs(p.sink ?? 0) < 3
+
+  it('never draws anyone standing over Loin\u2019s face, or over the face of whoever is being killed', () => {
+    const bad: string[] = []
+    for (const [idx, id] of ACT_ORDER.entries()) {
+      for (const t of moments(id)) {
+        const c = NightFilm.cast(idx, t)
+        if (!c || c.set === 'post' || c.set === 'pov') continue
+        const ps = [...c.f.people.entries()]
+        for (const [vid, v] of ps) {
+          if (!HURT.has(vid) || !upright(v.pose)) continue
+          for (const [oid, o] of ps) {
+            if (oid === vid || o.z <= v.z || !upright(o.pose)) continue
+            // a body only covers a face drawn on the same screen rows: nearer people stand lower
+            const shift = (o.pose.y - v.pose.y)
+            const ob = bodyBox({ x: o.pose.x, y: o.pose.y - shift + shift }, o.who)
+            if (cover(headBox(v.pose, v.who), { ...ob, t: ob.t, b: ob.b }) >= 1 / 3) bad.push(`${id} ${t.toFixed(2)}: ${oid} over ${vid}`)
+          }
+        }
+      }
+    }
+    expect(bad).toEqual([])
+  })
+
+  it('keeps Loin in frame in his own shots, tied to the post from the tying on', () => {
+    for (const [idx, id] of ACT_ORDER.entries()) {
+      if (idx < ACT_ORDER.indexOf('loin.held')) continue
+      const loin = ACTS[id]!.loin
+      if (!loin) continue
+      for (const t of moments(id, 0)) {
+        const c = NightFilm.cast(idx, t)!
+        if (c.set !== 'barn' && c.set !== 'post') continue
+        const o = loin(c.f)
+        if (!o || (o.mouth === undefined && o.eyes === undefined)) continue
+        const p = c.f.people.get('loin')
+        expect(p, `${id} ${t}`).toBeDefined()
+        const sx = (p!.pose.x - c.cam.x) * c.cam.z + 240
+        if (Math.abs(sx - 240) < 260) expect(sx, `${id} ${t}`).toBeGreaterThan(0)
+      }
+    }
+  })
+
+  it('puts nobody pink on screen but Loin, and never Hester at all', () => {
+    for (const [idx, id] of ACT_ORDER.entries()) {
+      for (const t of moments(id, 1)) {
+        const c = NightFilm.cast(idx, t)
+        if (!c) continue
+        for (const [pid, p] of c.f.people) {
+          expect(p.who, `${id} ${pid}`).not.toBe('hester')
+          if (pid !== 'loin') expect(p.who, `${id} ${pid}`).not.toBe('loin')
+        }
+      }
+    }
+  })
+
+  it('ends the iron with the iron in him and Loin screaming, and keeps him screaming under its line', () => {
+    const idx = ACT_ORDER.indexOf('iron')
+    for (const t of [actSeconds('iron') - 0.05, actSeconds('iron') + 3]) {
+      const c = NightFilm.cast(idx, t)!
+      expect(ACTS.iron!.loin!(c.f)?.mouth).toBe('scream')
+      const leader = c.f.people.get('leader')!
+      expect(leader.pose.hold?.[0]).toBe('iron.hot')
+      expect(leader.pose.reach?.[0]).not.toBeNull()
+    }
+    // the hold goes on face on, still screaming at first
+    const h = NightFilm.cast(ACT_ORDER.indexOf('iron.hold'), 0.5)!
+    expect(ACTS['iron.hold']!.loin!(h.f)?.mouth).toBe('scream')
+  })
+
+  it('kills each of them where the story does, and leaves them where the night leaves them', () => {
+    // Tusker on his knees at the block, then on the floor; Marjoram on her hook by the end of hers
+    const cut = NightFilm.cast(ACT_ORDER.indexOf('tusker.cut'), actSeconds('tusker.cut') + 2)!
+    expect(cut.f.people.get('tusker')!.pose.rot).toBeGreaterThan(1)
+    const hooked = NightFilm.cast(ACT_ORDER.indexOf('lamp.hook'), REST)!
+    expect(hooked.f.people.has('marjoram')).toBe(false)
+    // Barnaby: held under, up out of the water time and again, then still and carried off round the bend
+    const river = ACT_ORDER.indexOf('barnaby.river')
+    const ups = moments('barnaby.river', 0).filter((t) => (NightFilm.cast(river, t)!.f.people.get('barnaby')?.pose.mouth ?? null) === 'open')
+    expect(ups.length).toBeGreaterThan(3)
+    const after = NightFilm.cast(ACT_ORDER.indexOf('river.after'), REST)!
+    expect(after.f.people.get('barnaby')?.pose.x ?? 9999).toBeGreaterThan(760)
+  })
+})

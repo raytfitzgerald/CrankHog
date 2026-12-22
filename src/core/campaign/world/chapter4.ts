@@ -1,11 +1,11 @@
 // Act I, Chapter 4: Midsummer. The family in the yard on the shortest night, the lights up the lane, the night in the
 // barn, the morning after, and the road out. Ray's story, r02.md. The night is not playable. It plays in the story's
-// full version, acted out live on a stage of its own (December 2026, Ray: "get rid of all the face close up shots in
-// the family butcher scenes and make it more action and less still frames"; before that, "this is supposed to be very
-// explicit"): the barn from above with the yard and the river beyond its door (BARN_NIGHT), where the renderer plays
-// each act between the lines (art/night-stage.ts), every death and every line as in the shorter version, shown in
-// full, with the camera always coming back to Loin at the post. Hester is never on the stage: her one picture is the
-// still of her running, and afterwards only something small under sacking. A game started before keeps the shorter
+// full version as a film (December 2026, Ray: "LIke we want this to be a full movie scene basically", "the action
+// without the facial closeups"; before that, "this is supposed to be very explicit"): each act between the lines is
+// played as animated shots, side on at the stills' closer scale, in the barn, the yard, the lane and at the river
+// (art/night-film.ts), every death and every line as in the shorter version, shown in full, the camera cutting back to
+// Loin at the post. Hester is never in the film: her one picture is the still of her running, and afterwards only
+// something small under sacking. A game started before keeps the shorter
 // one it was warned of (`c4.short`, on Loin's face: only `c4.full` gets the stage), so a save mid-night plays on as it
 // began. A warning comes first, and there's no skip. Flag names, map ids, script ids and checkpoints are save keys:
 // never rename one.
@@ -36,8 +36,8 @@ const LEADER_BIKE = [12, 11] as const
  * The barn on the night, in the full version (December 2026, Ray: "get rid of all the face close up shots in the family
  * butcher scenes and make it more action and less still frames", "kind of like how we had it in the mock up but
  * better"): the barn from above as the riders have it, and out of its door the yard, the plough, the field and the
- * river at the bend, all on one stage so the camera can go from the post to the river and back. The renderer acts the
- * night out on it (art/night-stage.ts); nobody walks it. A save made in the night lands here, at the post.
+ * river at the bend. The night itself plays as a film over it (art/night-film.ts); nobody walks it. A save made in the
+ * night lands here, at the post, and the film is put back as it stood at the checkpoint.
  */
 const barnNight = new Painter(24, 23, 'g')
   .rect(0, 0, 24, 12, ':')
@@ -499,7 +499,7 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
     { narrate: 'Your bed. Fair night, and the house is quiet with everyone down on the green.' },
     { if: ['!c3.supper'], then: [{ narrate: 'The supper\u2019s still going. Marjoram said she\u2019d see you there.' }] },
     { narrate: 'Before Chapter 4. This chapter shows the killing of Loin\u2019s family: torture, and butchery the way a farm would see it. It is the longest scene in the game, and it is not playable.' },
-    { narrate: 'It is acted out in the barn as it happens, with Loin tied to the post, and all of it is shown in full: the blood, the wounds and what is done to the bodies. Every death is in it. There\u2019s no skip.' },
+    { narrate: 'It plays as a film of the whole night, shown in full and explicit: Loin tied to the post, every death as it happens, the blood, the wounds and what is done to the bodies. There\u2019s no skip.' },
     // the cursor starts on Not yet, so a key held from the line before never walks into the night
     { choice: ['Go on', 'Not yet'], start: 1, cancel: 1, then: [
       [{ run: 'c4.open' }],

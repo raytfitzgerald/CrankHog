@@ -169,9 +169,9 @@ describe('the warning', () => {
   it('comes first, says what\u2019s shown and how, and still has no skip', () => {
     const warn = JSON.stringify(SCRIPTS['c4.warn'])
     expect(warn).toContain('Before Chapter 4.')
-    expect(warn).toContain('acted out in the barn')
-    expect(warn).toContain('in full')
-    expect(warn).toContain('Every death is in it.')
+    expect(warn).toContain('a film of the whole night')
+    expect(warn).toContain('in full and explicit')
+    expect(warn).toContain('every death as it happens')
     expect(warn).toContain('There\u2019s no skip')
     expect(warn).not.toContain('shorter version')
     expect(warn).not.toContain('shadow')

@@ -1,0 +1,174 @@
+// How the night's people move, for the acts (film-acts.ts): walking along a path, being dragged, struggling, striking,
+// riding a bike, and the dead handled as bodies (dragged by the heels, hoisted, carried, laid down). All of it worked
+// out from the act's seconds, so any moment of an act can be drawn again exactly.
+
+import { C, type CastDef } from './cast'
+import { B, bikePic, type SetId, spanOf } from './film-sets'
+import {
+  clamp, ease, kf, type Limb, path, type Pose, RM, standLimbs, U0, type View, walkLimbs, wobble, zStep,
+} from './film-kit'
+import { type Act, cam, type F, HEAD_AT, hungPic, placePic, type Pool, type Shot, type Splash } from './film-frame'
+import { TUSKER } from './stills'
+
+export type K3 = readonly (readonly [number, number, number])[]
+
+/** A shot: a set, its seconds, a camera from one framing to another. */
+export function S(set: SetId, dur: number, x0: number, z0: number, x1 = x0, z1 = z0, gy0 = 196, gy1 = gy0): Shot {
+  const c = cam(x0, z0, x1, z1, gy0, gy1)
+  const [a, b] = spanOf(set)
+  // kept on the set: never past its ends
+  return { set, dur, cam: (k) => { const q = c(k); return { ...q, x: Math.max(a + 240 / q.z, Math.min(b - 240 / q.z, q.x)) } } }
+}
+
+/** How far through `a` to `b` the seconds `t` are, 0 to 1. */
+export const win = (t: number, a: number, b: number): number => clamp((t - a) / (b - a || 1))
+/** A blow: 0 before `at`, up to 1 at it, back to 0 over `back` seconds. */
+export const blow = (t: number, at: number, wind = 0.25, back = 0.35): number => (t < at - wind ? 0 : t < at ? ease((t - at + wind) / wind) : 1 - ease((t - at) / back))
+
+/** The way someone faces along a path at `t`: the last way they moved, else `rest`. */
+export function faceAlong(t: number, keys: K3, rest: 1 | -1): 1 | -1 {
+  let d = 0
+  for (let i = 1; i < keys.length; i++) {
+    const a = keys[i - 1]!, b = keys[i]!
+    if (t <= a[0]) break
+    const dx = b[1] - a[1]
+    if (Math.abs(dx) > 0.5) d = Math.sign(dx)
+  }
+  return d ? (d as 1 | -1) : rest
+}
+
+/** Someone walking a path (keys [t, x, y]), stood still at its ends; `o` over the walk. */
+export function walker(f: F, id: string, who: string | CastDef, keys: K3, o: Partial<Pose> = {}, rest: 1 | -1 = 1, stride = 0.55, pace = 30): { x: number; y: number; moving: boolean; face: 1 | -1 } {
+  const p = path(f.t, keys, (k) => k)
+  const w = walkLimbs(p.dist / pace, stride)
+  const st = standLimbs(f.T + id.length, RM)
+  const face = o.face ?? faceAlong(f.t, keys, rest)
+  f.fig(id, who, { x: p.x, y: p.y, view: 'side', face, legs: p.moving ? w.legs : st.legs, arms: p.moving ? w.arms : st.arms, ...o }, o.y ?? p.y)
+  return { x: p.x, y: p.y, moving: p.moving, face }
+}
+
+/** Running: a longer stride, leaning in. */
+export function runner(f: F, id: string, who: string | CastDef, keys: K3, o: Partial<Pose> = {}, rest: 1 | -1 = 1): { x: number; y: number; moving: boolean; face: 1 | -1 } {
+  const p = path(f.t, keys, (k) => k)
+  const w = walkLimbs(p.dist / 46, 0.95)
+  const face = o.face ?? faceAlong(f.t, keys, rest)
+  const st = standLimbs(f.T + id.length, RM)
+  f.fig(id, who, {
+    x: p.x, y: p.y, view: 'side', face, lean: p.moving ? 0.22 : 0.05, legs: p.moving ? w.legs : st.legs,
+    arms: p.moving ? [{ a: w.arms[0].a * 1.4, b: 1.3 }, { a: w.arms[1].a * 1.4, b: 1.3 }] : st.arms, ...o,
+  }, o.y ?? p.y)
+  return { x: p.x, y: p.y, moving: p.moving, face }
+}
+
+/** Arms fighting a grip: thrown about, `k` how hard. */
+export function struggleArms(t: number, seed: number, k = 1): [Limb, Limb] {
+  return [
+    { a: 0.6 + wobble(t, seed, 2.6) * 0.9 * k, b: 0.6 + wobble(t, seed + 3, 2.2) * 0.5 * k },
+    { a: 0.3 + wobble(t, seed + 7, 2.4) * 0.9 * k, b: 0.7 + wobble(t, seed + 9, 2) * 0.5 * k },
+  ]
+}
+
+/** Legs digging in, kicking. */
+export function struggleLegs(t: number, seed: number, k = 1): [Limb, Limb] {
+  return [
+    { a: 0.35 + wobble(t, seed, 2.2) * 0.4 * k, b: 0.3 + Math.abs(wobble(t, seed + 2, 1.8)) * 0.6 * k },
+    { a: -0.2 + wobble(t, seed + 5, 2) * 0.4 * k, b: 0.2 + Math.abs(wobble(t, seed + 6, 1.7)) * 0.6 * k },
+  ]
+}
+
+/** A swing of the arm from back over the head and down onto a point, `k` 0 (wound up) to 1 (landed). */
+export function swingArm(k: number): Limb {
+  return { a: k < 0.5 ? 2.9 - k * 0.6 : 2.6 - (k - 0.5) * 2 * 2.0, b: 0.2 + Math.sin(k * Math.PI) * 0.3 }
+}
+
+/** The world size of a picture's pixels at the camera's zoom. */
+const world = (v: View, px: number): number => px / v.cam.z
+
+/**
+ * A body handled by its heels: the feet at (fx, fy) (in a hand, on a rope), the head toward `side` along the floor while
+ * the feet are low, swinging down under them as they rise, hanging free once they're up off the floor by its length.
+ */
+export function heels(v: View, pic: HTMLCanvasElement, fx: number, fy: number, side: 1 | -1, floor = 0, clipTo = 1): { head: { x: number; y: number } } {
+  const len = world(v, pic.height * HEAD_AT)
+  const half = world(v, pic.width) * 0.26
+  const lie = floor - half
+  const c = clamp((lie - fy) / len, -1, 1)
+  const th = fy >= lie ? Math.PI / 2 : Math.acos(c)
+  const rot = side === -1 ? th : -th
+  placePic(v, pic, fx, fy, rot, 0.5, 0, undefined, clipTo)
+  return { head: { x: fx - len * Math.sin(rot), y: fy + len * Math.cos(rot) } }
+}
+
+/**
+ * Someone dead, handled by the heels, as a puppet: the feet at (fx, fy), the head along the floor toward `side` while
+ * the feet are low, swinging under them as they rise, hanging straight down once they're up off the floor by the body's
+ * length. Face down unless `up`.
+ */
+export function byHeels(f: F, id: string, who: string | CastDef, fx: number, fy: number, side: 1 | -1, o: Partial<Pose> & { up?: boolean; z?: number } = {}): void {
+  const H = 15.6, len = 66, lie = -9
+  // a body on the floor lies on it, its feet no lower than its thickness
+  fy = Math.min(fy, lie)
+  const th = fy >= lie ? Math.PI / 2 : Math.acos(clamp((lie - fy) / len, -1, 1))
+  const r = side === -1 ? -Math.PI + th : Math.PI - th
+  const hx = fx + H * Math.sin(r), hy = fy - H * Math.cos(r)
+  const face: 1 | -1 = (side === -1) === !!o.up ? 1 : -1
+  const { up: _u, z, ...rest } = o
+  void _u
+  f.fig(id, who, {
+    x: hx, y: hy + H, view: 'side', face, rot: r * face, legs: [{ a: 0, b: 0 }, { a: 0.08, b: 0.05 }],
+    arms: [{ a: 2.7 - (Math.PI / 2 - th) * 0.4, b: 0.2 }, { a: 2.5 - (Math.PI / 2 - th) * 0.4, b: 0.3 }], eyes: 'shut', ...rest,
+  }, z ?? 2)
+}
+
+/** One of the family dead, by name. */
+export const DEF: Readonly<Record<string, CastDef>> = { tusker: TUSKER, marjoram: C.marjoram as CastDef, barnaby: C.barnaby as CastDef }
+
+/** A bike in the world, its wheels on (x, y), facing `face`, the rider's colours or the family's. */
+export function bikeAt(v: View, x: number, y: number, face: 1 | -1, rider = true): { w: number; h: number } {
+  const pic = bikePic(v.cam.z, rider, face === -1)
+  v.g.drawImage(pic, Math.round(v.X(x) - pic.width / 2), Math.round(v.Y(y) - pic.height + 1))
+  return { w: pic.width / v.cam.z, h: pic.height / v.cam.z }
+}
+
+/** Someone on a bike: the bike, then them sat on it, pedalling at `crank` turns. */
+export function riding(f: F, id: string, who: string | CastDef, x: number, y: number, face: 1 | -1, crank: number, o: Partial<Pose> = {}, rider = true): void {
+  f.draw(y - 0.1, () => bikeAt(f.v, x, y, face, rider))
+  const a = crank * Math.PI * 2
+  f.fig(id, who, {
+    x: x - face * 3, y, view: 'side', face, sink: 4.2, lean: 0.42,
+    legs: [{ a: 0.9 + Math.sin(a) * 0.35, b: 1.0 + Math.cos(a) * 0.35 }, { a: 0.9 - Math.sin(a) * 0.35, b: 1.0 - Math.cos(a) * 0.35 }],
+    arms: [{ a: 1.15, b: 0.2 }, { a: 1.05, b: 0.2 }], ...o,
+  }, y)
+}
+
+/** A body hung on a hook, scaled to the camera: Tusker's or Marjoram's picture. */
+export function bodyPic(f: F, who: 'tusker' | 'marjoram', o: { opened?: boolean; scalded?: boolean } = {}): HTMLCanvasElement {
+  return hungPic(who, f.v.cam.z, o)
+}
+
+/** A rope from the beam over the hook at `x` down to a point. */
+export function ropeTo(v: View, x: number, y: number, tx: number, ty: number): void {
+  v.line(x + 1, B.hookY + 2, tx, ty, '#c8b07a', 1.2)
+}
+
+/** Seconds into a looped struggle, held still under Reduce Motion. */
+export const loopT = (f: F): number => (RM ? 0 : f.t)
+
+/** A trail of blood along the floor where a body was dragged, from x0 to how far it has come. */
+export function smear(set: SetId, t0: number, t1: number, x0: number, x1: number, y: number): Pool[] {
+  const out: Pool[] = []
+  const n = Math.max(2, Math.round(Math.abs(x1 - x0) / 14))
+  for (let i = 0; i <= n; i++) out.push({ set, t: t0 + ((t1 - t0) * i) / n, x: x0 + ((x1 - x0) * i) / n, y: y + ((i * 5) % 3), r: 9 + ((i * 7) % 5), grow: 0.6 })
+  return out
+}
+
+/** Blood thrown from a wound in pumps: a spray each beat, weaker each time. */
+export function pumps(set: SetId, t0: number, n: number, every: number, x: number, y: number, a: number, v: number, floor: number, seed: number): Splash[] {
+  return Array.from({ length: n }, (_, i) => ({ set, t0: t0 + i * every, x, y, a, spread: 0.5, v: v * (1 - i * 0.16), n: 26 - i * 3, seed: seed + i, floor, dur: 0.28 }))
+}
+
+/** A camera zoom step for a sized thing, so pictures cache. */
+export const zs = zStep
+
+export { ease, kf, U0 }
+export type { Act, Pose }
