@@ -59,13 +59,22 @@ describe('zones', () => {
     expect(resolveHrZones({ ...base, garmin: { maxHr: 170, bottoms: RAY } })).toEqual({ maxHr: 170, bottoms: zoneBottoms(170), source: 'garmin' })
     expect(resolveHrZones({ ...base, garmin: { maxHr: null, bottoms: null }, setMax: 190 }).source).toBe('set')
   })
-  it('then a max set in Athlete & FTP, rides, intervals.icu, age and a guess, in that order', () => {
+  it('then a max set in Athlete & FTP, intervals.icu, age and a guess, in that order, or rides where they have seen higher', () => {
     const all = { ...base, setMax: 190, seen: { maxHr: 188, rides: 2 }, intervalsMax: 180, birthYear: 1990 }
     expect(resolveHrZones(all)).toEqual({ maxHr: 190, bottoms: zoneBottoms(190), source: 'set' })
     expect(resolveHrZones({ ...all, setMax: null })).toMatchObject({ source: 'learned', maxHr: 188 })
     expect(resolveHrZones({ ...all, setMax: null, seen: { maxHr: 188, rides: 1 } })).toMatchObject({ source: 'intervals', maxHr: 180 })
     expect(resolveHrZones({ ...base, birthYear: 1990 })).toMatchObject({ source: 'age', maxHr: 183 })
     expect(resolveHrZones(base)).toEqual({ maxHr: 185, bottoms: zoneBottoms(185), source: 'guess' })
+  })
+  it('never take the highest a rider’s rides have seen for their max when that would bring it down', () => {
+    // only steady rides so far, 163 bpm at most: Zone 5 started at 147
+    const seen = { maxHr: 163, rides: 2 }
+    expect(resolveHrZones({ ...base, seen })).toEqual({ maxHr: 185, bottoms: zoneBottoms(185), source: 'guess' })
+    expect(resolveHrZones({ ...base, seen, birthYear: 1990 })).toEqual({ maxHr: 183, bottoms: zoneBottoms(183), source: 'age' })
+    expect(resolveHrZones({ ...base, seen, birthYear: 1990, intervalsMax: 192 })).toEqual({ maxHr: 192, bottoms: zoneBottoms(192), source: 'intervals' })
+    // seen higher than the estimate: the rides know better
+    expect(resolveHrZones({ ...base, seen: { maxHr: 191, rides: 2 }, birthYear: 1990 })).toEqual({ maxHr: 191, bottoms: zoneBottoms(191), source: 'learned' })
   })
   it('estimates max heart rate from age with Tanaka', () => {
     // 36 in 2026: 208 − 25.2

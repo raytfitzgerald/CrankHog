@@ -14,12 +14,14 @@
 //      "garmin first, but you can overrule"): typing a Max HR in Settings over
 //      their Garmin's zones, or choosing it there, puts it first;
 //   2. a max heart rate set in Settings → Athlete & FTP;
-//   3. learned from rides: the highest 10-second heart rate seen on two rides
-//      in six months;
-//   4. intervals.icu's max heart rate, from its activities;
-//   5. estimated from the birth year: max = 208 − 0.7 × age (Tanaka);
-//   6. nothing known: max 185, until a ride or the birthday question teaches
+//   3. intervals.icu's max heart rate, from its activities;
+//   4. estimated from the birth year: max = 208 − 0.7 × age (Tanaka);
+//   5. nothing known: max 185, until a ride or the birthday question teaches
 //      CrankHog more.
+// Learned from rides (the highest 10-second heart rate seen on two rides in six
+// months) comes before 3 to 5 only when it's as high as they are: a ride shows
+// the max is at least that, never that it's no higher. A rider who had only
+// ridden steadily, 163 bpm at most, was in Zone 5 at 147.
 // One max for every sport. LTHR plays no part in the zones (Friel's seven hung
 // on it before); it still scores heart-rate load (hr-load.ts). The max is never
 // below one the rider's own strap has seen on two rides (a Garmin's own edges
@@ -129,11 +131,10 @@ export function resolveHrZones(i: ZoneInputs): HrZones {
     const garmin = garminZonesOf(i.garmin)
     if (garmin) return garmin
     if (isMaxHr(i.setMax)) return fromMax(i.setMax, 'set')
-    if (seen !== null) return fromMax(seen, 'learned')
-    if (isMaxHr(i.intervalsMax)) return fromMax(i.intervalsMax, 'intervals')
     const tanaka = ok(i.birthYear, 1900, 2100) ? tanakaMaxHr(i.birthYear, i.now) : null
-    if (tanaka !== null) return fromMax(tanaka, 'age')
-    return fromMax(GUESS_MAX_HR, 'guess')
+    const other = isMaxHr(i.intervalsMax) ? fromMax(i.intervalsMax, 'intervals') : tanaka !== null ? fromMax(tanaka, 'age') : fromMax(GUESS_MAX_HR, 'guess')
+    // what rides have seen is only the least the max can be, so it never brings a better idea of it down
+    return seen !== null && seen >= other.maxHr ? fromMax(seen, 'learned') : other
   }
   const z = pick()
   // never under a max the strap has seen twice: a low max would put every second in a zone too high. That's the max
