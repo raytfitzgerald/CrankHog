@@ -367,21 +367,37 @@ const NIGHT_END: Script = [
 ]
 
 /** The morning after: Coyle, the yard, the funeral. */
+const DAWN_LINES: Script = [
+    { narrate: 'Old Coyle finds Loin in the morning.' },
+    { narrate: 'Loin\u2019s got himself off the post somehow, ribs and all, and he\u2019s taken them down off the hooks, one at a time, all of them, which takes him most of the morning. He\u2019s sitting in the yard with them under a sheet from the line.' },
+    { narrate: 'Coyle is sick in the hedge. Then he goes and gets a cart.' },
+]
 const DAWN: Script = [
     { checkpoint: true },
-    // his face fades with the night, and the yard never shows in between
-    { fade: 'out' },
-    { closeup: null },
-    { stage: null },
-    { still: null },
     { unset: 'night' },
     { set: 'c4.dawn' },
     // (round 23) them under the sheet from the line, and Loin sat beside them, till Coyle's cart takes them
     { set: 'c4.dawn.sheet' },
-    // told over the dark, before the farm comes back
-    { narrate: 'Old Coyle finds Loin in the morning.' },
-    { narrate: 'Loin\u2019s got himself off the post somehow, ribs and all, and he\u2019s taken them down off the hooks, one at a time, all of them, which takes him most of the morning. He\u2019s sitting in the yard with them under a sheet from the line.' },
-    { narrate: 'Coyle is sick in the hedge. Then he goes and gets a cart.' },
+    { if: ['c4.full'], then: [
+      // (film round 5) the morning in the film's frame, one scene with the night: the yard in the sun, Coyle finding
+      // him, the lines as subtitles over it; the film fades out only as the game takes over in the yard
+      { closeup: null },
+      { still: null },
+      { warp: AT_POST },
+      { stage: 'c4.barn', at: 'crate' },
+      { act: 'dawn' },
+      ...DAWN_LINES,
+      { fade: 'out' },
+      { stage: null },
+    ], else: [
+      // his face fades with the night, and the yard never shows in between
+      { fade: 'out' },
+      { closeup: null },
+      { stage: null },
+      { still: null },
+      // told over the dark, before the farm comes back
+      ...DAWN_LINES,
+    ] },
     { warp: { map: 'lowfield.yard', x: 12, y: 9, dir: 'right' } },
     { run: 'c4.dawn.yard' },
   ]

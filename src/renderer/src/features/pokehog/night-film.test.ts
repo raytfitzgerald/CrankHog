@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { breakAhead, call, FILM_RUNS_ON, isCheckpoint, next, SCRIPTS, start } from '@core/campaign'
 import { BAR } from './art/film-kit'
 import { cam, LOIN } from './art/film-frame'
-import { ACT_ORDER, ACTS, actSeconds, breakGoesOn, cueOf, NightFilm, readSeconds, REST, shotAt } from './art/night-film'
+import { ACT_ORDER, ACTS, actSeconds, breakGoesOn, cueOf, lineGoesOn, NightFilm, readSeconds, REST, shotAt } from './art/night-film'
 
 /** Every act and stage the story names, in the order the scripts hold them. */
 function named(): { acts: string[]; ats: string[]; stages: (string | null)[] } {
@@ -127,6 +127,67 @@ describe('the night\u2019s lines, as subtitles over the film', () => {
   })
 })
 
+describe('hurrying the film\u2019s lines (film round 5)', () => {
+  /**
+   * The night played as the game plays it, a twentieth of a second at a time: each act starts once the one before has
+   * finished and its line comes at its cue; with `hurry`, Z on every frame a line may be passed. Where in the film
+   * (act and second) each line came up.
+   */
+  function played(hurry: boolean): { text: string; act: string; t: number; busy: boolean }[] {
+    const out: { text: string; act: string; t: number; busy: boolean }[] = []
+    const film = new NightFilm('c4.barn', (w) => w)
+    let beat = next(start(SCRIPTS['c4.night'] ?? [], new Set(['c4', 'night', 'c4.lights', 'c4.hester.in', 'c4.full'])))
+    const dt = 0.05
+    let up = 0, on = false, gone = false, shown = false
+    for (let frame = 0; frame < 200000; frame++) {
+      const b = beat.beat
+      if (b.kind === 'done' || (b.kind === 'run' && b.script === 'c4.dawn')) break
+      let go = true
+      if (b.kind === 'run') { beat = next(call(beat.run, SCRIPTS[b.script] ?? [])); continue }
+      if (b.kind === 'act') {
+        if (!on) { if (film.busy) go = false; else { film.play(b.id); on = true } }
+        if (go && film.busy && film.where.t < cueOf(b.id)) go = false
+      } else if (b.kind === 'say' || b.kind === 'narrate') {
+        if (!shown) { out.push({ text: b.text, act: film.where.act ?? '', t: film.where.t, busy: film.busy }); shown = true }
+        // (a section's last line waits for Z either way)
+        const brk = breakAhead(beat.run, SCRIPTS, FILM_RUNS_ON)
+        if ((hurry || brk) && up >= 0.6) gone = true
+        go = brk ? breakGoesOn(film, gone) : lineGoesOn(film, up, readSeconds(b.text), gone)
+      }
+      if (go) { beat = next(beat.run); up = 0; on = false; gone = false; shown = false; continue }
+      film.update(dt)
+      up += dt
+    }
+    return out
+  }
+
+  it('never brings a line up ahead of its moment in the act under it, however fast Z goes', () => {
+    const calm = played(false), fast = played(true)
+    expect(fast.map((l) => l.text)).toEqual(calm.map((l) => l.text))
+    expect(calm.length).toBeGreaterThan(40)
+    const early: string[] = []
+    for (const [i, l] of fast.entries()) {
+      const c = calm[i]!
+      // over the same act, no sooner in it than unhurried (a line whose act is over waits for nothing)
+      if (l.act === c.act && c.busy && l.t < c.t - 0.06) early.push(`${l.text.slice(0, 40)}: ${l.t.toFixed(2)} s into ${l.act}, unhurried ${c.t.toFixed(2)}`)
+      // and never before its own act has reached the moment it's cued at
+      if (l.busy && l.act && l.t < Math.min(cueOf(l.act), c.t) - 0.06) early.push(`${l.text.slice(0, 40)}: before ${l.act}'s cue`)
+    }
+    expect(early).toEqual([])
+  })
+
+  it('goes on at once from a hurried line once the act under it is over', () => {
+    const film = new NightFilm('c4.barn', (w) => w)
+    film.play('crate')
+    expect(lineGoesOn(film, 0.6, 4, true)).toBe(false)
+    expect(lineGoesOn(film, 4, 4, false)).toBe(true)
+    for (let t = 0; t < actSeconds('crate') + 0.2; t += 0.05) film.update(0.05)
+    expect(lineGoesOn(film, 0.6, 4, true)).toBe(true)
+    expect(lineGoesOn(film, 0.6, 4, false)).toBe(false)
+    expect(lineGoesOn(null, 0.6, 4, true)).toBe(true)
+  })
+})
+
 describe('the night as a film', () => {
   it('has every act the story plays, in the story\u2019s order, and no other', () => {
     const { acts } = named()
@@ -215,6 +276,51 @@ describe('the night as a film', () => {
       }
     }
     expect(bad).toEqual([])
+  })
+
+  it('moves everyone from frame to frame within a shot, never popping from one pose to another (film round 5)', () => {
+    // a twentieth of a second: nobody's feet go further than a sprint takes them; a jump is only ever at a cut
+    const pops: string[] = []
+    for (const [idx, id] of ACT_ORDER.entries()) {
+      let prev: Map<string, { x: number; y: number }> | null = null
+      let shot = -1
+      const n = Math.ceil((actSeconds(id) + 1) / 0.05)
+      for (let i = 0; i <= n; i++) {
+        const t = i * 0.05
+        const c = NightFilm.cast(idx, t)!
+        const sh = shotAt(id, t)!.i
+        const now = new Map([...c.f.people.entries()].map(([who, p]) => [who, { x: p.pose.x, y: p.pose.y }]))
+        if (prev && sh === shot) for (const [who, q] of now) {
+          const o = prev.get(who)
+          if (o && Math.hypot(q.x - o.x, q.y - o.y) > 22) pops.push(`${id} ${t.toFixed(2)}: ${who}`)
+        }
+        prev = now
+        shot = sh
+      }
+    }
+    expect(pops).toEqual([])
+  })
+
+  it('lands the punches on Loin with the fists, the masks clear of his face (film round 5)', () => {
+    const idx = ACT_ORDER.indexOf('loin.punched')
+    const close: string[] = []
+    for (let t = 0; t <= actSeconds('loin.punched') + 1; t += 0.05) {
+      if (t >= 4.7 && t <= 5.5) continue
+      const c = NightFilm.cast(idx, t)!
+      const l = c.f.people.get('loin')?.head, r = c.f.people.get('r2')?.head
+      if (!l || !r) continue
+      const gap = Math.max(r.l - l.r, l.l - r.r, r.t - l.b, l.t - r.b)
+      if (gap < 4) close.push(`${t.toFixed(2)}: ${gap.toFixed(1)}`)
+    }
+    expect(close).toEqual([])
+  })
+
+  it('hands out the knives from the rack before anyone holds one up by a face (film round 5)', () => {
+    const idx = ACT_ORDER.indexOf('barn.in')
+    for (let t = 0; t <= 1.3; t += 0.05) {
+      const c = NightFilm.cast(idx, t)!
+      for (const [who, p] of c.f.people) expect((p.pose.hold ?? []).some((h) => typeof h === 'string' && h.startsWith('knife')), `${who} ${t.toFixed(2)}`).toBe(false)
+    }
   })
 
   it('times every shot, and plays each act as at least one moving shot', () => {

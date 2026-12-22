@@ -22,6 +22,17 @@ export function S(set: SetId, dur: number, x0: number, z0: number, x1 = x0, z1 =
   return { set, dur, cam: (k) => { const q = c(k); return { ...q, x: Math.max(a + 240 / q.z, Math.min(b - 240 / q.z, q.x)) } } }
 }
 
+/**
+ * The coverage at the post (film round 5: one front two-shot used eleven times read as the still again). The front shot
+ * itself; the same set wider, the room round them; from the leader's side, his back big in the near corner; from the
+ * holder's side; and Loin's eyeline from the post down the barn (the 'pov' set, film-frame.ts `fromPost`).
+ */
+export const POST_FRONT = (d: number, z0 = 1.0, z1 = z0): Shot => S('post', d, 0, z0, 0, z1, 200)
+export const POST_WIDE = (d: number, x0 = -20, x1 = x0 + 16): Shot => S('post', d, x0, 0.74, x1, 0.76, 206)
+export const POST_LEADER = (d: number, z0 = 0.98, z1 = z0 + 0.04): Shot => S('post', d, 84, z0, 70, z1, 200)
+export const POST_HOLDER = (d: number, z0 = 1.0, z1 = z0 + 0.04): Shot => S('post', d, -86, z0, -70, z1, 202)
+export const EYE = (d: number, z0 = 0.94, z1 = z0 + 0.05): Shot => S('pov', d, -112, z0, -106, z1, 204)
+
 /** How much closer every shot is framed than the zoom it names: the stills' scale for a medium shot. */
 export const CLOSE = 1.3
 /** The screen row the ground is on, as a shot names it, moved down into the film's taller frame (feet above the bar). */

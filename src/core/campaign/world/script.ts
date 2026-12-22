@@ -88,9 +88,11 @@ export function isCheckpoint(script: Script): boolean {
  * Whether a script opens on black (its first beat fades out): a reload into it, or a ride ending into it, goes
  * straight to black rather than showing the map for the moment a fade takes.
  */
-export function startsDark(script: Script): boolean {
+export function startsDark(script: Script, flags?: Flags): boolean {
   for (const s of script) {
     if ('checkpoint' in s || 'set' in s || 'unset' in s) continue
+    // (film round 5: the morning after opens on the film in the full version and on black in the other)
+    if ('if' in s && flags) return startsDark((holds(flags, s.if) ? s.then : s.else) ?? [], flags)
     return 'fade' in s && s.fade === 'out'
   }
   return false

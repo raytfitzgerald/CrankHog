@@ -13,7 +13,7 @@ import { animal, animalPortrait, ANIMALS, bike as drawBike, C, portrait, sprite,
 import { grid, H, S, UI, W } from './art/grid'
 import { hills, oval, sky, tri } from './art/paint'
 import { prop, PROPS } from './art/props'
-import { BAR as FILM_BAR, breakGoesOn, cueOf, NightFilm, readSeconds, SUB_SIZE, SUB_STEP, SUB_W } from './art/night-film'
+import { BAR as FILM_BAR, breakGoesOn, cueOf, lineGoesOn, NightFilm, readSeconds, SUB_SIZE, SUB_STEP, SUB_W } from './art/night-film'
 import { drawStill } from './art/stills'
 import { drawMap } from './art/tiles'
 import { FightScreen } from './fight'
@@ -282,7 +282,7 @@ export class Game {
   private actOn = false
   /** The subtitle up ends a section of the night: it waits for Z rather than going on by itself. */
   private subBreak = false
-  /** A section's last line has been passed (Z or a tap): gone from the screen, the cut waiting for the act under it. */
+  /** The line up has been passed (Z or a tap): gone from the screen, what follows waiting for its moment in the act under it. */
   private breakGone = false
   /** The end of the act: its card stays up until Z goes back to the title. */
   ended: { act: number; minutes: number; lines: string[]; fury: number } | null = null
@@ -446,7 +446,7 @@ export class Game {
       // the tile he stepped onto the scene's tile from, so a scene that sends him back still can (enter cleared it)
       if (s.from) this.cameFrom = { x: s.from.x, y: s.from.y }
       // a scene that opens on black (the race's next stretch, the morning after) comes back on black, never the map first
-      if (startsDark(SCRIPTS[s.resume]!)) { this.fade = 0; this.fadeTo = 0 }
+      if (startsDark(SCRIPTS[s.resume]!, this.flags)) { this.fade = 0; this.fadeTo = 0 }
       this.runScript(resumeWith(s.resume, SCRIPTS))
     }
   }
@@ -1127,7 +1127,9 @@ export class Game {
           if (breakGoesOn(this.stage, this.breakGone)) { this.breakGone = false; this.nextLine() }
           return
         }
-        if (up >= readSeconds(b.text) || (input.act && up >= 0.5)) this.nextLine()
+        // (film round 5: Z takes an ordinary line off, and what follows still waits for its moment in the act)
+        if (input.act && up >= 0.5) this.breakGone = true
+        if (lineGoesOn(this.stage, up, readSeconds(b.text), this.breakGone)) this.nextLine()
         return
       }
       if (b.kind === 'say' || b.kind === 'narrate') {

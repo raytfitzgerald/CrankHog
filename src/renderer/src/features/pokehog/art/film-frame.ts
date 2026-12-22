@@ -130,7 +130,7 @@ export const ACT_ORDER: readonly string[] = [
   'barn.in', 'loin.punched', 'loin.tied', 'loin.held', 'stool', 'nod', 'tusker.in', 'tusker.block', 'loin.looks', 'tusker.cut',
   'tusker.hook', 'tusker.open', 'hours', 'loin.begs', 'leader.listens', 'marjoram.in', 'marjoram.looks', 'crate.door', 'leader.asks',
   'marjoram.spits', 'marjoram.tub', 'marjoram.hook', 'rider.after', 'lamp.back', 'lamp.hook', 'untidy', 'barnaby.yard', 'barnaby.free',
-  'barnaby.fights', 'barnaby.river', 'river.after', 'iron.walk', 'iron', 'iron.hold', 'branded', 'handkerchief', 'riders.go', 'crate',
+  'barnaby.fights', 'barnaby.river', 'river.after', 'iron.walk', 'iron', 'iron.hold', 'branded', 'handkerchief', 'riders.go', 'crate', 'dawn',
 ]
 const at = (id: string): number => ACT_ORDER.indexOf(id)
 
@@ -147,7 +147,7 @@ export const GRIP = { x: LOIN.x - 12, y: -64 } as const
 
 /** How grey the light is, from the night (0) through the grey (about 0.5) to the sun up (1), at an act's start. */
 // (film round 3: the grey all there as the leader walks in, under the line that names it, as in round 2)
-const DAWN: Readonly<Record<string, number>> = { 'barnaby.free': 0.12, 'barnaby.fights': 0.22, 'barnaby.river': 0.3, 'river.after': 0.38, 'iron.walk': 0.49, 'iron': 0.49, 'iron.hold': 0.5, 'branded': 0.52, 'handkerchief': 0.55, 'riders.go': 0.62, 'crate': 0.95 }
+const DAWN: Readonly<Record<string, number>> = { 'barnaby.free': 0.12, 'barnaby.fights': 0.22, 'barnaby.river': 0.3, 'river.after': 0.38, 'iron.walk': 0.49, 'iron': 0.49, 'iron.hold': 0.5, 'branded': 0.52, 'handkerchief': 0.55, 'riders.go': 0.62, 'crate': 0.95, 'dawn': 1 }
 export function dawnAt(idx: number, t: number, dur: number): number {
   const id = ACT_ORDER[idx] ?? ''
   const a = DAWN[id] ?? (idx > at('crate') ? 1 : 0)
@@ -276,6 +276,23 @@ export function holder(f: F, pull = 0, head = 0, far: { x: number; y: number } |
     reach: [{ x: GRIP.x - pull * 3 + sway, y: GRIP.y + pull * 2 + head * 8 }, far], legs: [{ a: 0.22, b: 0 }, { a: -0.22, b: 0 }],
   }, HOLDER.y)
 }
+/** Where the leader sits in Loin's eyeline from the post (the 'pov' set): square in front of his father on the hook. */
+export const EYE_LEADER = { x: -116, y: 22 } as const
+/**
+ * Loin's eyeline from the post, down the barn (the 'pov' set, film round 5): the leader on his stool facing him, face on,
+ * his head square in front of Tusker hanging on his hook behind him, and the edge of Loin's own shoulder and the rope
+ * round it in the near corner. Medium: the leader whole on his stool, never a face filling the frame.
+ */
+export function fromPost(f: F, o: Partial<Pose> = {}): void {
+  const L = EYE_LEADER
+  f.draw(L.y - 0.4, () => stoolAt(f.v, L.x + 7, L.y, 1))
+  f.fig('leader', 'leader', { x: L.x, y: L.y, view: 'front', face: 1, ...sitting(1), lean: 0.02 + Math.sin(f.T * 1.3) * 0.015, head: 0.04, arms: [{ a: 0.5, b: 0.9 }, { a: 0.5, b: 0.9 }], ...o }, L.y)
+  const lw = RM ? 0 : f.T
+  const pull = Math.sin(lw * 2.3) * 0.03
+  f.fig('loin', 'loin', { x: -258, y: 92, view: 'back', face: 1, scale: 1.25, lean: pull, head: -0.05 + pull, marks: [], legs: [{ a: 0.05, b: 0 }, { a: -0.05, b: 0 }], arms: [{ a: -0.3, b: 0.1 }, { a: -0.3, b: 0.1 }] }, 92)
+  f.draw(92.5, () => { for (const ry of [-6, 8]) { f.v.rect(-300, ry, 80, 4, '#c8b07a'); f.v.rect(-300, ry + 3, 80, 1, '#8a7040') } })
+}
+
 /** The holder over Loin's shoulder in the post's front shot: behind him, a glove in the bristles at the back of his head. */
 export function postHolder(f: F, head = 0): void {
   f.fig('holder', 'rider', { x: -52, y: -8, view: 'front', face: 1, arms: [{ a: 0.3, b: 0.4 }, { a: 0.2, b: 0.3 }], reach: [{ x: -12, y: -70 + head * 8 }, null] }, -8)
@@ -535,7 +552,7 @@ export function drawFrame(g: G, setId: SetId, c: Cam, idx: number, t: number, ac
       v.rect(B.door, -34, B.doorW, 34, mix('#18221e', '#4a5444', k))
     }
     // the rack loses its knives as they're taken
-    if (f.done('barn.in') || (f.act === 'barn.in' && t > 1.4)) f.draw(-9, () => { v.rect(B.rack - 2, -100, 46, 70, WOOD.base); for (let x = B.rack; x < B.rack + 44; x += 12) v.rect(x - 2, -100, 1, 70, WOOD.seam); rackAt(v, B.rack, -96, 2) })
+    if (f.done('barn.in') || (f.act === 'barn.in' && t > 0.95)) f.draw(-9, () => { v.rect(B.rack - 2, -100, 46, 70, WOOD.base); for (let x = B.rack; x < B.rack + 44; x += 12) v.rect(x - 2, -100, 1, 70, WOOD.seam); rackAt(v, B.rack, -96, 2) })
     hooks(f)
     bracken(f, B.door + B.doorW / 2, -2)
     tub(f)

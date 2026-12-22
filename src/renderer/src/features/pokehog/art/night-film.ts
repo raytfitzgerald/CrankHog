@@ -46,6 +46,16 @@ export function breakGoesOn(film: Pick<NightFilm, 'busy'> | null, passed: boolea
   return passed && !film?.busy
 }
 
+/**
+ * An ordinary line over the film (not a section's last): whether the film goes on to what follows it. It goes on once
+ * it's been read; Z (or a tap) takes it off at once (`hurried`), but while the act under it is still playing the next
+ * line keeps its own moment in the action, the one it has unhurried, so a subtitle never runs ahead of its picture
+ * (film round 5: "Where is the receipt?" came up at 2.1 s, its picture at 8.2 s). Once the act is over nothing waits.
+ */
+export function lineGoesOn(film: Pick<NightFilm, 'busy'> | null, up: number, read: number, hurried: boolean): boolean {
+  return up >= read || (hurried && !film?.busy)
+}
+
 /** The subtitles' type, in grid pixels, and their lines' step: two lines fit the film's bottom bar. */
 export const SUB_SIZE = 11.25
 export const SUB_STEP = 13

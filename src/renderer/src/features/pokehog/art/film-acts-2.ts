@@ -5,8 +5,8 @@
 
 import { B, L } from './film-sets'
 import { BLOOD, burst, ease, FIRE, kf, type Pose, RM, standLimbs, walkLimbs, wisps, wobble } from './film-kit'
-import { type Act, type F, holder, LEADER_ASKS, MARJORAM_AT, onHook, placePic, postHolder, seated, sitting, smallPic, tubOnFire } from './film-frame'
-import { blow, bodyPic, byHeels, DEF, haulers, hauled, heels, loopT, riding, S, smear, struggleArms, walker, win } from './film-moves'
+import { type Act, type F, fromPost, holder, LEADER_ASKS, MARJORAM_AT, onHook, placePic, postHolder, seated, sitting, smallPic, tubOnFire } from './film-frame'
+import { blow, bodyPic, byHeels, DEF, haulers, hauled, heels, loopT, riding, S, smear, struggleArms, walker, win, EYE, POST_WIDE } from './film-moves'
 
 const M = DEF.marjoram!
 const WATER = ['#c8d4dc', '#e8eef2', '#9aaab4'] as const
@@ -18,7 +18,6 @@ const TUB_X = B.tub
 const OUT_DRAG = 3.6
 
 const LOIN_MED = (d: number, z = 1.2, x0 = 356, x1 = x0) => S('barn', d, x0, z, x1, z, 204)
-const POST_FRONT = (d: number, z0 = 1.0, z1 = z0) => S('post', d, 0, z0, 0, z1, 200)
 const TWO_M = (d: number, z = 1.2, x0 = 743, x1 = x0) => S('barn', d, x0, z, x1, z, 206)
 
 /** The leader sat on his stool, facing the post. */
@@ -71,8 +70,10 @@ export const ACTS_2: Record<string, Act> = {
 
   'loin.begs': {
     // begging, at the post, the rope taking his weight; and the leader listening, his father on the hook behind
-    shots: [POST_FRONT(4.4, 1.0, 1.08), S('barn', 4.2, 480, 1.0, 470, 1.02, 202)],
+    shots: [S('barn', 4.4, 400, 1.15, 392, 1.2, 206), EYE(4.2, 0.96, 1.02)],
     owns: [],
+    // (film round 5: begging, side on; then what he begs at, from where he's tied: the leader, his father behind)
+    world: (f) => { if (f.set === 'pov') fromPost(f, { head: 0.06 + (RM ? 0 : Math.sin(f.T * 0.7) * 0.04) }) },
     cue: 0.6,
     loin: (f) => {
       const lw = loopT(f)
@@ -87,16 +88,17 @@ export const ACTS_2: Record<string, Act> = {
   'leader.listens': {
     // he listens to all of it, as if it's interesting, tapping his gloves on his knee, and nods; a hand over his
     // shoulder, and the two at the door go out, the last looking back in (film round 3: the door never left empty)
-    shots: [S('barn', 4.6, 488, 0.98, 500, 1.02, 200), POST_FRONT(2.8, 1.02, 1.06), S('barn', 4.0, 800, 0.85, 830, 0.85, 200)],
+    // (film round 5: the line on his eyeline, the leader's head with his father hanging behind it, then the side on)
+    shots: [EYE(3.6), S('barn', 3.8, 488, 0.98, 500, 1.02, 200), S('barn', 4.0, 800, 0.85, 830, 0.85, 200)],
     owns: ['leader', 'extras'],
     cue: 1.0,
     world: (f) => {
       const t = f.t
-      const nod = Math.max(blow(t, 2.4, 0.25, 0.4), blow(t, 3.6, 0.25, 0.4))
+      const nod = Math.max(blow(t, 1.8, 0.25, 0.4), blow(t, 3.0, 0.25, 0.4), blow(t, 5.4, 0.25, 0.4))
       const point = win(t, 7.6, 8.0) - win(t, 9.2, 9.6)
       const tap = RM ? 0 : Math.max(0, Math.sin(t * 5)) * (1 - win(t, 7.0, 7.4))
-      if (f.set === 'post') {
-        f.fig('leader', 'leader', { x: 66, y: 60, view: 'back', face: 1, sink: 2, scale: 1.2, head: nod * 0.3, arms: [{ a: 0.6 + tap * 0.3, b: 0.8 }, { a: 0.6, b: 0.8 }] }, 60)
+      if (f.set === 'pov') {
+        fromPost(f, { head: 0.04 + nod * 0.25, arms: [{ a: 0.5 + tap * 0.4, b: 0.9 - tap * 0.3 }, { a: 0.5, b: 0.9 }] })
         return
       }
       leaderSat(f, { head: -0.1 + nod * 0.3 + (RM ? 0 : Math.sin(t * 0.9) * 0.05), arms: [{ a: 0.7 + tap * 0.35, b: 0.6 - tap * 0.2 }, { a: 0.6 - point * 2.2, b: 0.7 - point * 0.6 }], hold: [null, 'gloves'] })
@@ -111,8 +113,8 @@ export const ACTS_2: Record<string, Act> = {
 
   'marjoram.in': {
     // she walks in ahead of the two of them; nobody has to touch her. (Film round 4) she stops by the tub and wipes her
-    // hands down her apron, once, as she would in her kitchen; the one by the tub puts a glove in the water and shakes it
-    // off, the steam coming up; then on Loin, the holder turning his head to her
+    // hands down her apron, once, as she would in her kitchen; the one by the tub kicks a log in under it, the sparks
+    // going up; then on Loin, the holder turning his head to her
     shots: [S('barn', 4.6, 930, 1.05, 860, 1.05, 204), S('barn', 5.4, 820, 1.12, 790, 1.2, 208), LOIN_MED(2.6, 1.2, 352, 358)],
     owns: ['extras', 'holder'],
     cue: 2.0,
@@ -123,17 +125,24 @@ export const ACTS_2: Record<string, Act> = {
       if (t > 0.6) walker(f, 'marjoram', M, [[0.6, 1040, 8], [7.0, MARJORAM_AT, 8]], {
         head: -0.08 + wipe * 0.12, arms: wipe > 0 ? [{ a: 0.25 + rub * 0.25 * wipe, b: 0.5 + wipe * 0.4 }, { a: 0.2 + (1 - rub) * 0.25 * wipe, b: 0.5 + wipe * 0.4 }] : undefined,
       }, -1, 0.42, 26)
-      // r11 to the tub: a glove in the water, out, shaken off (the water flicked off it)
-      const dip = win(t, 8.6, 9.0) * (1 - win(t, 9.4, 9.7))
-      const shake = t > 9.6 && t < 10.4 && !RM ? Math.sin(t * 30) * 0.5 : 0
+      // r11 to the tub: (film round 5) he kicks a log in under it, the sparks going up round the tub, the heat for her
+      // (a glove into the tub put his arm across his own mask: the tub stands as tall as his head)
+      const kick = win(t, 8.7, 8.95) * (1 - win(t, 9.05, 9.5))
       if (t > 2.4) walker(f, 'r11', 'rider', [[2.4, 1060, 14], [7.8, R11, 14]], {
-        lean: dip * 0.4, reach: dip > 0.05 ? [{ x: R11 - 34 + dip * 4, y: RIM - 4 + dip * 10 }, null] : [null, null],
-        arms: shake ? [{ a: 0.9 + shake * 0.4, b: 0.6 - shake * 0.5 }, { a: 0.1, b: 0.3 }] : undefined,
+        lean: -kick * 0.12, legs: t > 8.6 && t < 9.6 ? [{ a: 0.15 + kick * 0.9, b: 0.1 + kick * 0.3 }, { a: -0.12, b: 0.05 }] : undefined,
+        arms: t > 8.6 && t < 9.6 ? [{ a: -0.3 - kick * 0.3, b: 0.4 }, { a: 0.5 + kick * 0.3, b: 0.3 }] : undefined,
       }, -1, 0.5, 30)
       if (t > 4.0) walker(f, 'r12', 'rider', [[4.0, 1060, -10], [8.6, R12, -10]], {}, -1, 0.5, 30)
       // the one at the door back in behind them
       if (t > 8.4) walker(f, 'r9', 'rider', [[8.4, 1080, -4], [9.8, B.door + 50, -4]], {}, -1)
-      if (shake) f.draw(62, () => { for (let k = 0; k < 4; k++) f.v.rect(R11 - 30 + k * 5 + Math.sin(t * 40 + k) * 4, -60 - ((t * 60 + k * 9) % 18), 1, 2, WATER[k % 3]!) })
+      // the sparks off the kicked log, up past the tub's side
+      if (t > 8.95 && t < 10.6 && !RM) f.draw(62, () => {
+        for (let k = 0; k < 9; k++) {
+          const d = t - 8.95 - k * 0.08
+          if (d < 0 || d > 0.9) continue
+          f.v.rect(R11 - 46 + ((k * 13) % 22) + Math.sin(t * 7 + k) * 3, -6 - d * (50 + (k % 3) * 18), 1, 1, k % 3 ? '#ffb040' : '#ffe080')
+        }
+      })
       if (f.set === 'barn' && t > 10.0) holder(f, win(t, 10.4, 10.8), -0.1 * win(t, 10.4, 10.8))
       else if (f.set === 'barn') holder(f)
     },
@@ -143,7 +152,7 @@ export const ACTS_2: Record<string, Act> = {
   'marjoram.looks': {
     // she looks at Loin the whole time; (film round 4) the holder twists his head round to her and holds it there, he
     // pulls against it and gives up; she smooths her apron down and folds her hands, steady
-    shots: [LOIN_MED(3.0, 1.2, 352, 360), TWO_M(5.0, 1.12, 764, 748), POST_FRONT(3.8, 1.0, 1.06)],
+    shots: [LOIN_MED(3.0, 1.2, 352, 360), TWO_M(5.0, 1.12, 764, 748), S('barn', 3.8, 500, 0.75, 540, 0.75, 200)],
     owns: ['holder'],
     cue: 1.0,
     world: (f) => {
@@ -373,7 +382,7 @@ export const ACTS_2: Record<string, Act> = {
         // side (drawn over it) from the moment she's clear of the water
         const drip = RM ? 0 : wobble(t, 3, 2) * 0.04 * win(t, 1.3, 2.3) * (1 - win(t, 2.3, 2.8))
         byHeels(f, 'marjoram', M, fx, lift, 1, {
-          lie: t < 1.3 ? lieAt : Math.max(lift, -9), z: 18, cut: t < 1.2 ? RIM - 3 : undefined, marks: ['scald', 'wet'],
+          lie: t < 1.3 ? lieAt : lift, z: 18, cut: t < 1.2 ? RIM - 3 : undefined, marks: ['scald', 'wet'],
           arms: [{ a: 2.7 + drip * 4, b: 0.25 }, { a: 2.5 - drip * 3, b: 0.3 }],
         })
         // the water streaming off her as she comes up, and off the boards after
@@ -416,12 +425,15 @@ export const ACTS_2: Record<string, Act> = {
       } else if (!tied) {
         haulers(f, ['r11', 'r12'], hx, end, up < 1)
       } else {
-        f.fig('r11', 'rider', { x: hx + 56, y: -4, view: 'side', face: -1, ...st }, -4)
+        // (film round 5: the one off the rope nearest her does the cutting, a step in from where he hauled, rather than
+        // the other appearing on her far side)
         const cut = open > 0 && open < 1
-        f.fig('r12', 'rider', {
-          x: hx - 30, y: 6, view: 'side', face: 1, legs: st.legs, hold: ['knife.wet', null], grip: 2.8, marks: open > 0.3 ? ['gore'] : [],
-          reach: [cut ? { x: hx - 2, y: B.hookY + 28 + open * 44 } : { x: hx - 18, y: -52 }, cut ? { x: hx - 4, y: B.hookY + 20 } : null],
+        const step = win(t, OUT_DRAG + 3.2, OUT_DRAG + 3.6)
+        f.fig('r11', 'rider', {
+          x: hx + 48 - step * 14, y: -4 + step * 10, view: 'side', face: -1, legs: step > 0 && step < 1 ? walkLimbs(step * 1.5, 0.3).legs : st.legs, hold: ['knife.wet', null], grip: 2.8, marks: open > 0.3 ? ['gore'] : [],
+          reach: [cut ? { x: hx + 4, y: B.hookY + 28 + open * 44 } : { x: hx + 20, y: -52 }, cut ? { x: hx + 6, y: B.hookY + 20 } : null],
         }, 6)
+        f.fig('r12', 'rider', { x: hx + 104, y: 6, view: 'side', face: -1, ...st }, 6)
       }
     },
     pools: [...smear('barn', 2.3, OUT_DRAG, TUB_X - 80, B.hooks[1] + 10, 8), { set: 'barn', t: OUT_DRAG + 4.0, x: B.hooks[1] + 4, y: 4, r: 28, grow: 3 }],
@@ -434,7 +446,7 @@ export const ACTS_2: Record<string, Act> = {
     // hooks, looks up at the sound and round at Loin (film round 3: cut between them, nobody still)
     shots: [
       S('barn', 2.6, 930, 1.0, 960, 1.05, 208), S('lane', 6.6, 300, 0.9, 740, 0.9, 200), LOIN_MED(3.0, 1.2, 350, 356),
-      S('barn', 2.4, 498, 1.1, 492, 1.12, 206), POST_FRONT(2.8, 1.0, 1.06),
+      S('barn', 2.4, 498, 1.1, 492, 1.12, 206), POST_WIDE(2.8),
     ],
     owns: ['extras', 'leader', 'holder'],
     cue: 2.4,
