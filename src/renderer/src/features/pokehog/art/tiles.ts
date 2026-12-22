@@ -4,11 +4,13 @@
 // so they come out finer than the shapes. One canvas per map, drawn once.
 
 import { TILE, tileAt, mapSize, type GameMap } from '@core/campaign'
-import { bike } from './cast'
-import { S } from './grid'
+import { bike, withGrid } from './cast'
+import { S as GRID_S } from './grid'
 
 /** A tile, in pixels. */
-const TP = TILE * S
+// art pixels to the unit, and to the tile, while a map is drawn: the game's own, or finer for a closer view (drawMap's `s`)
+let S = GRID_S
+let TP = TILE * S
 /** A place in units, in pixels. */
 const at = (v: number): number => Math.round(v * S)
 
@@ -597,8 +599,20 @@ function paintTile(g: G, art: string, x: number, y: number, tx: number, ty: numb
   }
 }
 
-/** Draws a whole map once onto its own canvas; the bike and other wide things go on top. */
-export function drawMap(map: GameMap): HTMLCanvasElement {
+/** Draws a whole map once onto its own canvas, `s` art pixels to the unit (the game's 1.5 unless asked); the bike and other wide things go on top. */
+export function drawMap(map: GameMap, s = GRID_S): HTMLCanvasElement {
+  const was = S
+  S = s
+  TP = TILE * s
+  try {
+    return withGrid(s, () => paintMap(map))
+  } finally {
+    S = was
+    TP = TILE * was
+  }
+}
+
+function paintMap(map: GameMap): HTMLCanvasElement {
   const { w, h } = mapSize(map)
   const c = document.createElement('canvas')
   c.width = w * TP
