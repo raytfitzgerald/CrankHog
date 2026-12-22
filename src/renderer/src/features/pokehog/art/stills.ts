@@ -201,8 +201,8 @@ function lying(c: HTMLCanvasElement): HTMLCanvasElement {
 export const BLOOD = { deep: '#2a0406', dark: '#520a0e', mid: '#7e1218', bright: '#a81c22', wet: '#d04440' }
 /** Opened flesh: the fat at a cut's lip, the ribs inside, the cavity. */
 export const FLESH = { fat: '#ecc8b8', rib: '#e0b0a4', ribD: '#b07870', cavity: '#3a080c' }
-/** Scalded hide, and where it's come away raw. */
-export const SCALD = { hide: '#f2c4b4', sh: '#d89c8c', dk: '#b07068', raw: '#c8484a', blister: '#fae6dc' }
+/** Scalded hide, and where it's come away raw: reds and browns, never pink (Sir Loin is the only pink). */
+export const SCALD = { hide: '#c8845c', sh: '#a4603e', dk: '#7a3c28', raw: '#b8342c', blister: '#e8c49a' }
 /** Burnt flesh at the brand. */
 export const BURN = { char: '#1a0c08', crust: '#4a1e12', raw: '#a83428', weep: '#e89070' }
 export const GLOVE = { black: '#16181e', blackL: '#2c303a' }

@@ -37,8 +37,8 @@ const JUMPS: { label: string; save: SaveGame }[] = [
   { label: 'The badger (a pet fight)', save: { v: 1, chapter: 2, map: 'lowfield.lane', x: 9, y: 11, dir: 'down', flags: [...C2_DONE.filter((f) => f !== 'mouse' && f !== 'c2-badger.won')], at: 0 } },
   { label: 'Chapter 3, the Fair', save: { v: 1, chapter: 3, map: 'lowfield.green', x: 8, y: 7, dir: 'left', flags: [...C2_DONE, 'c3', 'c3.letter', 'away', 'c3.green'], at: 0 } },
   { label: 'Chapter 4, midsummer (18+)', save: { v: 1, chapter: 3, map: 'lowfield.house', x: 2, y: 2, dir: 'left', flags: [...C2_DONE, 'c3', 'c3.letter', 'c3.green', 'c3-fair.done', 'c3-fair.close', 'c3.packet', 'c1.barn', 'dusk'], at: 0 } },
-  ...(['c4.night.barn', 'c4.night.hours', 'c4.night.barnaby', 'c4.night.end'] as const).map((resume, i) => ({
-    label: `Chapter 4, the night ${['in the barn', 'the hours', 'Barnaby', 'the end'][i]} (18+)`,
+  ...(['c4.night.barn', 'c4.night.tusker', 'c4.night.hours', 'c4.night.hester', 'c4.night.barnaby', 'c4.night.end'] as const).map((resume, i) => ({
+    label: `Chapter 4, the night ${['in the barn', 'Tusker', 'the hours', 'the lamp', 'Barnaby', 'the end'][i]} (18+)`,
     save: { v: 1 as const, chapter: 4, map: 'lowfield.barn.night', x: 12, y: 6, dir: 'down' as const, flags: C4_NIGHT, at: 0, resume },
   })),
   { label: 'Chapter 4, the morning after', save: { v: 1, chapter: 4, map: 'lowfield.yard', x: 12, y: 9, dir: 'up', flags: [...C2_DONE, 'c3', 'c3.letter', 'c3.green', 'c3-fair.done', 'c3-fair.close', 'c3.packet', 'c1.barn', 'c4', 'c4.short', 'c4.lights', 'c4.dawn'], at: 0 } },
@@ -253,9 +253,16 @@ export function PokehogPage() {
     const s = readStored()
     if (s) game.current?.load(s)
   }
+  // a jump is kept as the save, as the checkpoint it starts at would be in play, so leaving and coming back resumes there
   const jump = (s: SaveGame) => {
     game.current?.load(s)
-    if (s.flags.length === 0) game.current?.newGame()
+    if (s.flags.length === 0) {
+      game.current?.newGame()
+      return
+    }
+    localStorage.setItem(SAVE_KEY, JSON.stringify(s))
+    setSaved(s)
+    game.current?.markSaved()
   }
   const controls = (c: Parameters<Game['setRideControls']>[0]) => game.current?.setRideControls(c)
 
@@ -274,9 +281,9 @@ export function PokehogPage() {
             style={{ width: shownW, height: Math.round((shownW * H) / W) }}
             className={`block rounded-lg bg-black outline-none ring-1 ring-line ${shown.smooth ? '' : '[image-rendering:pixelated]'}`}
           />
-          {/* a phone held upright shows the ride too small to read its numbers: sideways, it fits */}
-          {view.riding && shownW < W && (
-            <p className="mt-2 text-sm text-ink-dim">Turn your phone sideways to read the ride.</p>
+          {/* a phone held upright shows the ride, or a scene, too small to read: sideways, it fits */}
+          {(view.riding || view.busy) && shownW < W && (
+            <p className="mt-2 text-sm text-ink-dim">Turn your phone sideways to read {view.riding ? 'the ride' : 'the story'}.</p>
           )}
         </div>
         <Card className="grid w-full max-w-[960px] gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3">

@@ -205,11 +205,17 @@ export function roadAheadOf(grade: StoryRide['grade'], fromM: number, spanM: num
  * The words under the road ahead: what it climbs (or drops) over the span, or to the ride's end when that's nearer.
  * Never a sign on nothing: a rise that rounds to 0 is level.
  */
-export function riseWords(riseM: number, imperial: boolean, toEnd: 'top' | 'finish' | null): string {
-  const n = Math.round(Math.abs(imperial ? riseM * 3.28084 : riseM))
+export function riseWords(riseM: number, imperial: boolean, toEnd: 'top' | 'finish' | null, near: { upM?: number; leftM?: number } = {}): string {
+  const ft = (m: number) => Math.round(Math.abs(imperial ? m * 3.28084 : m))
+  const n = ft(riseM)
   const where = toEnd ? `to the ${toEnd}` : `in 2 ${imperial ? 'mi' : 'km'}`
   // (the top of a hill, a few metres off, is simply the top: never "Level" with the grade box still on the climb)
-  if (n === 0) return toEnd === 'top' ? 'The top' : toEnd ? `Level to the ${toEnd}` : `Level for 2 ${imperial ? 'mi' : 'km'}`
+  if (n === 0 && toEnd === 'top') return 'The top'
+  // the finish a few metres off is the finish, whatever the grade under the wheels
+  if (toEnd === 'finish' && near.leftM !== undefined && near.leftM < 50) return 'The finish'
+  // up and down again is rolling, never level: the climbing is there, it only comes back down
+  if (n === 0 && ft(near.upM ?? 0) > 0) return toEnd ? `Rolling to the ${toEnd}` : `Rolling for 2 ${imperial ? 'mi' : 'km'}`
+  if (n === 0) return toEnd ? `Level to the ${toEnd}` : `Level for 2 ${imperial ? 'mi' : 'km'}`
   return `${riseM > 0 ? '+' : '\u2212'}${n} ${imperial ? 'ft' : 'm'} ${where}`
 }
 

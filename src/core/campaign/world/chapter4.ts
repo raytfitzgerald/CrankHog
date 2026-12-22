@@ -96,7 +96,8 @@ const SHORT_NIGHT: Script = [
   { narrate: 'Loin does.' },
   { say: 'tusker', text: 'That bend at the bottom of the lane. You\u2019re the best of the three of them down it, did you know that? I never said. You\u2019re the best\u2026', mood: 0 },
   { narrate: 'He means to finish the sentence. He doesn\u2019t.' },
-  { narrate: 'They hang him from the first hook. The sound the knife makes is a sound Loin has heard every autumn of his life, from the other side of the barn wall. He will never stop hearing it.' },
+  { narrate: 'They hang him from the first hook.' },
+  { narrate: 'The sound the knife makes is a sound Loin has heard every autumn of his life, from the other side of the barn wall. He will never stop hearing it.' },
   // the hours after are a scene of their own, and so is Barnaby at the end: a reload late in the night comes back to
   // the nearest, not to the riders' arrival
   { run: 'c4.night.hours' },
@@ -128,6 +129,17 @@ const FULL_NIGHT: Script = [
   { say: 'leader', text: 'That\u2019s a shame.', mood: 2 },
   { act: 'nod' },
   { narrate: 'He nods to someone behind him.' },
+  { run: 'c4.night.tusker' },
+]
+
+/**
+ * Tusker on the stage, from the door to the first hook: a checkpoint of its own (round 22), so a reload in it comes back
+ * to the nod rather than to Loin being dragged in. Played through, the warp and the rebuild change nothing.
+ */
+const FULL_TUSKER: Script = [
+  { checkpoint: true },
+  { warp: AT_POST },
+  { stage: 'c4.barn', at: 'nod' },
   { act: 'tusker.in' },
   { narrate: 'Tusker. They take him first because he fights. Four of them drag him in, and he breaks one rider\u2019s arm on the way to the block, and laughs about it, bleeding.' },
   { act: 'tusker.block' },
@@ -138,7 +150,9 @@ const FULL_NIGHT: Script = [
   { act: 'tusker.cut' },
   { narrate: 'He means to finish the sentence. He doesn\u2019t.' },
   { act: 'tusker.hook' },
-  { narrate: 'They hang him from the first hook. The sound the knife makes is a sound Loin has heard every autumn of his life, from the other side of the barn wall. He will never stop hearing it.' },
+  { narrate: 'They hang him from the first hook.' },
+  { act: 'tusker.open' },
+  { narrate: 'The sound the knife makes is a sound Loin has heard every autumn of his life, from the other side of the barn wall. He will never stop hearing it.' },
   { run: 'c4.night.hours' },
 ]
 
@@ -157,11 +171,13 @@ const SHORT_HOURS: Script = [
   { narrate: 'She looks at Loin the whole time, steady, the way she looked at him when he was small and had fallen off the bike and was deciding whether to cry.' },
   { narrate: 'She never once looks at the crate on the back of the bike against the barn.' },
   { say: 'leader', text: 'Where is the receipt, Mrs Lowfield?', mood: 0 },
-  { narrate: 'She spits in the eye-slit of his mask. They put her in the tub.' },
+  { narrate: 'She spits in the eye-slit of his mask.' },
+  { narrate: 'They put her in the tub.' },
   { narrate: 'Hester gets out of the house through the scullery window and runs for the bridge, for Old Coyle, in her nightdress, barefoot, the way she ran in every race she ever lost.' },
   { closeup: 'loin.hurt', mood: 2 },
   { narrate: 'A rider goes out of the yard after her on his bike. Loin hears it go down the lane, and the bend at the bottom, and a short sound he will spend the rest of his life telling himself was the bike going into the hedge.' },
-  { narrate: 'Later he hears it come back up the lane, slowly, alone. The rider hangs something small on the last hook without a word.' },
+  { narrate: 'Later he hears it come back up the lane, slowly, alone.' },
+  { narrate: 'The rider hangs something small on the last hook without a word.' },
   { closeup: 'loin.hurt', mood: 2 },
   { say: 'leader', text: 'That was untidy.', mood: 0 },
 ]
@@ -173,7 +189,7 @@ const SHORT_HOURS: Script = [
  */
 const FULL_HOURS: Script = [
   { warp: AT_POST },
-  { stage: 'c4.barn', at: 'tusker.hook' },
+  { stage: 'c4.barn', at: 'tusker.open' },
   { act: 'hours' },
   { narrate: 'Every hour after that the leader comes back to the stool and takes his gloves off, one finger at a time.' },
   { say: 'leader', text: 'Where is the receipt?', mood: 0 },
@@ -190,11 +206,23 @@ const FULL_HOURS: Script = [
   { act: 'leader.asks' },
   { say: 'leader', text: 'Where is the receipt, Mrs Lowfield?', mood: 0 },
   { act: 'marjoram.spits' },
-  { narrate: 'She spits in the eye-slit of his mask. They put her in the tub.' },
-  // held a while with no words: her held under in the tub, the steam off it, and what's left of her lifted out
+  { narrate: 'She spits in the eye-slit of his mask.' },
+  // her held under in the tub, the steam off it, then what's left of her lifted out and hung
   { act: 'marjoram.tub' },
+  { narrate: 'They put her in the tub.' },
   { act: 'marjoram.hook' },
   { narrate: 'They lift her out of the tub and hang her on the next hook, beside him.' },
+  { run: 'c4.night.hester' },
+]
+
+/**
+ * Hester, the rider after her and back, and the last hook: a checkpoint of its own (round 22), so a reload late in the
+ * hours comes back to her picture rather than to the stool. On the stage it puts the barn back as it stood after
+ * Marjoram's hook.
+ */
+const FULL_HESTER: Script = [
+  { warp: AT_POST },
+  { stage: 'c4.barn', at: 'marjoram.hook' },
   { still: 'c4.hester' },
   { wait: 1.2 },
   { narrate: 'Hester gets out of the house through the scullery window and runs for the bridge, for Old Coyle, in her nightdress, barefoot, the way she ran in every race she ever lost.' },
@@ -202,7 +230,9 @@ const FULL_HOURS: Script = [
   { act: 'rider.after' },
   { narrate: 'A rider goes out of the yard after her on his bike. Loin hears it go down the lane, and the bend at the bottom, and a short sound he will spend the rest of his life telling himself was the bike going into the hedge.' },
   { act: 'lamp.back' },
-  { narrate: 'Later he hears it come back up the lane, slowly, alone. The rider hangs something small on the last hook without a word.' },
+  { narrate: 'Later he hears it come back up the lane, slowly, alone.' },
+  { act: 'lamp.hook' },
+  { narrate: 'The rider hangs something small on the last hook without a word.' },
   { act: 'untidy' },
   { say: 'leader', text: 'That was untidy.', mood: 0 },
 ]
@@ -213,7 +243,14 @@ const FULL_HOURS: Script = [
  */
 const NIGHT_HOURS: Script = [
   { checkpoint: true },
-  { if: ['c4.full'], then: FULL_HOURS, else: SHORT_HOURS },
+  // the full version goes on through Hester's checkpoint, which goes on to Barnaby's; the shorter straight to Barnaby
+  { if: ['c4.full'], then: FULL_HOURS, else: [...SHORT_HOURS, { run: 'c4.night.barnaby' }] },
+]
+
+/** Hester and the last hook, in the full version: a checkpoint, then Barnaby. */
+const NIGHT_HESTER: Script = [
+  { checkpoint: true },
+  { if: ['c4.full'], then: FULL_HESTER },
   { run: 'c4.night.barnaby' },
 ]
 
@@ -456,6 +493,9 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
     // he steps off his bike, to the side of it, as the line comes up, and turns back to the family
     { walk: 'leader', path: ['left'], together: true }, { narrate: 'Their leader gets off his bike in the yard and takes his gloves off one finger at a time.' }, { wait: 0, walks: true }, { face: 'leader', dir: 'up' }, { say: 'leader', text: 'The Family has come to collect.', mood: 0 }, { say: 'tusker', text: 'The fuck you have. That debt\u2019s paid. Get off my yard.', mood: 2 }, { say: 'leader', text: 'It is. Paid in full. I\u2019m not here for the debt.', mood: 0 }, { say: 'leader', text: 'I\u2019m here for the receipt.', mood: 2 }, { narrate: 'Nobody in the family says anything. Marjoram doesn\u2019t look at the bike leaning against the barn.' }, { narrate: 'They put the fire under the scalding tub first.' }, { narrate: 'That\u2019s how Loin knows.' }, { camera: null }, ...NIGHT],
   'c4.night.barn': FULL_NIGHT,
+  // round 22: two more checkpoints in the full version, Tusker from the door and Hester (add only: save keys)
+  'c4.night.tusker': FULL_TUSKER,
+  'c4.night.hester': NIGHT_HESTER,
   'c4.night.hours': NIGHT_HOURS,
   'c4.night.barnaby': NIGHT_BARNABY,
   // the morning after the night: a checkpoint of its own

@@ -115,6 +115,8 @@ export const CHOICE_GUARD = 0.4
 const LOIN_RIDER_X = RIDE_X.loin
 /** The wheel riders: on Loin's wheel, and up the road when he rides too easy (Barnaby; Hester further back). */
 const { wheel: WHEEL_X, up: UP_X, alsoWheel: ALSO_WHEEL_X, alsoUp: ALSO_UP_X } = RIDE_X
+/** How much further up the road than RIDE_X.up Barnaby is at the top of the hill, grid px. */
+const HILL_UP_MORE = 60
 /** On the haul, the share of the ride from which Barnaby waits on Loin's wheel for the bridge (it comes into view at 0.82). */
 const BRIDGE_WAIT = 0.8
 /** The road out reaches the bridge, with Coyle on it, this many seconds from home (its line from Loin is at 0.04 of the hour). */
@@ -2508,6 +2510,9 @@ export class Game {
       if (at === 'behind') {
         const p = passPlace(r.pass, WHEEL_X, UP_X)
         gx = Math.round(p.x - 22 * fall)
+        // near the top of the hill, gone up the road, Barnaby is at the top: well up it, by the edge of the picture,
+        // never a bike ahead as he says he's there (r.pass is how far the pass has gone)
+        if (ride.grade === 'climb') gx += Math.round(HILL_UP_MORE * r.pass * Math.max(0, Math.min(1, (r.done / (ride.minutes * 60) - 0.85) / 0.1)))
         laneG = passLane(LANE_NEAR, LANE_AHEAD, p.lane)
       }
       if (ride.also) {
@@ -3316,7 +3321,9 @@ export class Game {
       const pts = v.ahead(span * 2, span / 20, left)
       const rise = pts[pts.length - 1]!.ele
       const toEnd = climb ? (toTop > 0 && toTop < span * 2 ? 'top' : null) : left < span * 2 ? 'finish' : null
-      roadAhead(g, W - 7, 6, v.gradeNow(), pts, riseWords(rise, imperial, toEnd))
+      let upM = 0
+      for (let i = 1; i < pts.length; i++) upM += Math.max(0, pts[i]!.ele - pts[i - 1]!.ele)
+      roadAhead(g, W - 7, 6, v.gradeNow(), pts, riseWords(rise, imperial, toEnd, { upM, leftM: left }))
     }
     // the mirror has the corner on the road out, on glass like the app's cards
     if (ride.mirror) {
