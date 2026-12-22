@@ -9,6 +9,8 @@ import { doorAt, facing, HUB, HUB_START, type HubAction, type HubPerson, type Hu
 import { drawMap } from '../../pokehog/art/tiles'
 import { S, W, H } from '../../pokehog/art/grid'
 import { sprite, withGrid, type SpriteDir } from '../../pokehog/art/cast'
+import type { Look } from '@core/wardrobe/look'
+import { avatarSprite } from './avatar-sprite'
 import { LOOKS } from './looks'
 
 const TP = TILE * S
@@ -55,6 +57,8 @@ export class HubGame {
   private order: Dir[] = []
   private readonly maps = new Map<string, HTMLCanvasElement>()
   private readonly sprites = new Map<string, HTMLCanvasElement>()
+  /** Riders drawn as their own avatars: 'you', and friends by their person id (friend:<user id>). */
+  private readonly looks = new Map<string, Look>()
   private paused = false
   private stopped = false
   private last = 0
@@ -101,6 +105,13 @@ export class HubGame {
       return mine ? [] : [{ p, w: standing(p.x, p.y, p.dir), next: 3 }]
     })
     this.actors = [...fixed, ...kept]
+  }
+
+  /** Draws `key` ('you', or a friend's person id) as their own avatar in `look`; null goes back to the town's look. */
+  setLook(key: string, look: Look | null): void {
+    if (look) this.looks.set(key, look)
+    else this.looks.delete(key)
+    for (const k of [...this.sprites.keys()]) if (k.startsWith(`${key}|`)) this.sprites.delete(k)
   }
 
   /** Holds the town still (a bout or a panel up), or lets it go. */
@@ -219,9 +230,14 @@ export class HubGame {
     }
   }
 
-  private spriteFor(who: string, dir: Dir, frame: number): HTMLCanvasElement {
-    const key = `${who}.${dir}.${frame}`
+  private spriteFor(who: string, dir: Dir, frame: number, id = who): HTMLCanvasElement {
+    const look = this.looks.get(id)
+    const key = look ? `${id}|${dir}.${frame}` : `${who}.${dir}.${frame}`
     let s = this.sprites.get(key)
+    if (!s && look) {
+      s = avatarSprite(look, dir, frame)
+      this.sprites.set(key, s)
+    }
     if (!s) {
       const base = withGrid(S, () => sprite(LOOKS[who] ?? LOOKS.you!, DIR_INDEX[dir], frame))
       if (dir === 'right') {
@@ -260,9 +276,9 @@ export class HubGame {
     g.fillRect(0, 0, W, H)
     g.drawImage(art, ox, oy)
     const who: { y: number; draw: () => void }[] = []
-    const put = (look: string, wk: Walker, seed: number, name?: string) => {
+    const put = (look: string, wk: Walker, seed: number, name?: string, id = look) => {
       const pos = position(wk)
-      const s = this.spriteFor(look, wk.dir, this.frameOf(wk, seed))
+      const s = this.spriteFor(look, wk.dir, this.frameOf(wk, seed), id)
       const x = Math.round(ox + pos.x * TP + TP / 2 - s.width / 2)
       const y = Math.round(oy + pos.y * TP + TP - s.height + 1)
       who.push({
@@ -277,7 +293,7 @@ export class HubGame {
         },
       })
     }
-    this.actors.forEach((a, i) => put(a.p.who, a.w, i * 3.1, a.p.name))
+    this.actors.forEach((a, i) => put(a.p.who, a.w, i * 3.1, a.p.name, a.p.id))
     put('you', this.me, 0)
     who.sort((a, b) => a.y - b.y).forEach((q) => q.draw())
     if (this.fade > 0) {
