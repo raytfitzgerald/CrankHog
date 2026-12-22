@@ -26,6 +26,15 @@ const row = readBoutRows([
 const turn = vi.fn(async (..._a: unknown[]) => undefined)
 const watts = 400
 vi.mock('../../../db/athlete-repo', () => ({ athleteSnapshot: async () => ({ ftpW: 250, weightKg: 75, maxHr: 190 }) }))
+const targets: unknown[] = []
+vi.mock('../../../battles/live-ride', () => ({
+  holdBoutRide: (_n: string, started: (d: boolean) => void) => {
+    started(true)
+    return () => undefined
+  },
+  setBoutTarget: (t: unknown) => targets.push(t),
+  finishBoutRide: async () => undefined,
+}))
 vi.mock('../../../battles/bouts', () => ({ petBouts: { turn: (...a: unknown[]) => turn(...a) } }))
 vi.mock('../../../stores/live', () => ({
   liveStore: { getState: () => ({ power: watts, cadence: 95, hr: 150, trainer: { mode: 'resistance' } }) },
@@ -61,5 +70,7 @@ describe('a live bout on the bike', () => {
     const sent = turn.mock.calls[0]![2] as { kind: string; moveId: string; clean: number }
     expect(sent).toMatchObject({ kind: 'move', moveId: 'snap' })
     expect(sent.clean).toBeGreaterThan(1)
+    // the trainer was told to hold the move's watts, and easy after
+    expect(targets.some((t) => (t as { mode?: string } | null)?.mode === 'erg')).toBe(true)
   })
 })

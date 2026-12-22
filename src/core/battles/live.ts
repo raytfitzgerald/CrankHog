@@ -94,3 +94,26 @@ export function bandAt(move: Move, t: number, ftp: number): { lo: number; hi: nu
   }
   return null
 }
+
+/** What the trainer is asked for in a live bout: ERG at watts, or a fixed level for a sprint ERG can't hold. */
+export type LiveDesired = { readonly mode: 'erg'; readonly watts: number } | { readonly mode: 'resistance'; readonly pct: number }
+
+/** Easy spells, the pick and a move's breathers ride at this share of battle FTP. */
+export const LIVE_EASY_SHARE = 0.55
+/** A part asking more than this share of FTP is a sprint: ERG would spiral the rider down, so it goes to a level. */
+export const LIVE_SPRINT_SHARE = 1.5
+/** The level a sprint is ridden on, %. */
+export const LIVE_SPRINT_LEVEL = 40
+
+/**
+ * What the trainer holds at a point in a live bout (the rider can turn this off): easy between moves, each part of a
+ * move at the middle of its band (its bottom when it asks for "or more"), a sprint on a fixed level.
+ */
+export function liveDesired(phase: LivePhase, move: Move | null, ftp: number): LiveDesired {
+  const easy: LiveDesired = { mode: 'erg', watts: Math.round(ftp * LIVE_EASY_SHARE) }
+  if (phase.k !== 'ride' || !move) return easy
+  const band = bandAt(move, phase.t, ftp)
+  if (!band || band.rest) return easy
+  if (band.lo > ftp * LIVE_SPRINT_SHARE) return { mode: 'resistance', pct: LIVE_SPRINT_LEVEL }
+  return { mode: 'erg', watts: band.hi === null ? band.lo : Math.round((band.lo + band.hi) / 2) }
+}

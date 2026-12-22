@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { bandAt, livePhase, rideMove, secondsUnder, LIVE_EASY_S, LIVE_PICK_S } from './live'
+import { bandAt, liveDesired, livePhase, rideMove, secondsUnder, LIVE_EASY_S, LIVE_PICK_S, LIVE_SPRINT_LEVEL } from './live'
 import { LIVE_TURN_S, playTurns, readTurn, replay, startMatch, TURN_CLOCKS } from './match'
-import { askSeconds, MOVES, moveById } from './moves'
+import { askSeconds, MOVES, moveById, type Move } from './moves'
 
 const snap = moveById('snap')!
 const ftp = 250
@@ -65,5 +65,27 @@ describe('turns ridden on the bike', () => {
   it('replays an off-bike bout exactly as before', () => {
     const r = replay(setup, [[{ kind: 'rest' }, { kind: 'rest' }]])
     expect(r.bout.round).toBe(2)
+  })
+})
+
+describe('what the trainer holds in a live bout', () => {
+  const ftp = 250
+  it('is easy outside a move and in its breathers', () => {
+    expect(liveDesired({ k: 'pick', left: 5 }, null, ftp)).toEqual({ mode: 'erg', watts: 138 })
+    expect(liveDesired({ k: 'easy', left: 5 }, null, ftp)).toEqual({ mode: 'erg', watts: 138 })
+  })
+  it('holds the middle of each band, and hands a sprint to a level', () => {
+    const steady = {
+      id: 't',
+      name: 't',
+      type: 'diesel',
+      ask: [
+        { s: 10, lo: 90, hi: 110, restS: 5 },
+        { s: 5, lo: 200, hi: null },
+      ],
+    } as unknown as Move
+    expect(liveDesired({ k: 'ride', t: 2, left: 18 }, steady, ftp)).toEqual({ mode: 'erg', watts: 250 })
+    expect(liveDesired({ k: 'ride', t: 12, left: 8 }, steady, ftp)).toEqual({ mode: 'erg', watts: 138 })
+    expect(liveDesired({ k: 'ride', t: 16, left: 4 }, steady, ftp)).toEqual({ mode: 'resistance', pct: LIVE_SPRINT_LEVEL })
   })
 })

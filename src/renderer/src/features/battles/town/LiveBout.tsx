@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { activePet, costOf, type Bout, type SideId } from '@core/battles/bout'
 import { battleFtp } from '@core/battles/clean'
-import { bandAt, livePhase, rideMove, type LiveSample } from '@core/battles/live'
+import { bandAt, liveDesired, livePhase, rideMove, type LiveSample } from '@core/battles/live'
 import { boutView, turnProblem, type BoutRow, type Turn } from '@core/battles/match'
 import { moveById } from '@core/battles/moves'
 import { athleteSnapshot } from '../../../db/athlete-repo'
 import { petBouts } from '../../../battles/bouts'
+import { finishBoutRide, holdBoutRide, setBoutTarget } from '../../../battles/live-ride'
 import { liveStore, useLive } from '../../../stores/live'
 import { Button } from '../../../ui/Button'
 import { Card, CardBody, CardHeader } from '../../../ui/Card'
@@ -35,6 +36,19 @@ export function LiveBout({
   useEffect(() => {
     void athleteSnapshot().then((a) => setFtp({ ftp: battleFtp(a.ftpW), maxHr: a.hrZones?.maxHr ?? a.maxHr ?? null, real: !a.ftpDefault }))
   }, [])
+  // the bout is a ride: it records while this is open, and the trainer follows the bout unless the rider turns that off
+  const [driving, setDriving] = useState<boolean | null>(null)
+  const [rideError, setRideError] = useState<string | null>(null)
+  const [follow, setFollow] = useState(true)
+  const on = row.status === 'on'
+  useEffect(() => {
+    if (!on) return
+    return holdBoutRide(
+      `Live bout with ${them}`,
+      (d) => setDriving(d),
+      (e) => setRideError(e instanceof Error ? e.message : String(e)),
+    )
+  }, [on, them])
   if (!view) return null
   const bout = view.bout
   const side = view.side
@@ -50,6 +64,16 @@ export function LiveBout({
         }
       />
       <CardBody className="space-y-3 py-4">
+        {rideError && <p className="text-sm text-warn">{rideError}</p>}
+        {driving === true && on && (
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} />
+            Your trainer holds each move’s watts (ERG; sprints go to a level). This bout is recording as a ride.
+          </label>
+        )}
+        {driving === false && on && (
+          <p className="text-sm text-ink-dim">You’re already riding, so your trainer stays as that ride has it. The bout judges your power as it comes.</p>
+        )}
         {ftp && !ftp.real && <p className="text-sm text-warn">Set your FTP in Settings → Athlete & FTP first: every ask is a share of it.</p>}
         {bout && (
           <Arena
@@ -60,10 +84,29 @@ export function LiveBout({
             ribbon={`LIVE HALL  ·  ON THE BIKE  ·  YOU VS ${them.toUpperCase()}  ·  ROUND ${row.round}  ·  `}
           />
         )}
-        {bout && view.next === 'go' && !row.mine && <RoundPanel key={row.round} row={row} bout={bout} side={side} rider={ftp} run={run} them={them} />}
+        {bout && view.next === 'go' && !row.mine && (
+          <RoundPanel key={row.round} row={row} bout={bout} side={side} rider={ftp} run={run} them={them} follow={driving === true && follow} />
+        )}
         {bout && view.next === 'go' && row.mine && <p className="text-ink-dim">Sent. Waiting on {them}.</p>}
         {bout && view.next === 'wait' && row.status === 'on' && <p className="text-ink-dim">Waiting on {them}. Keep spinning easy.</p>}
-        {row.status === 'over' && <p className="font-semibold">{row.winner === side ? 'You won the bout.' : `${them} won the bout.`}</p>}
+        {row.status === 'over' && (
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="font-semibold">{row.winner === side ? 'You won the bout.' : `${them} won the bout.`}</p>
+            {driving && (
+              <Button
+                size="sm"
+                onClick={() =>
+                  void finishBoutRide().then(
+                    () => setDriving(false),
+                    (e) => setRideError(String(e)),
+                  )
+                }
+              >
+                Save the ride
+              </Button>
+            )}
+          </div>
+        )}
         {view.logs.length > 0 && <Log logs={view.logs} side={side} them={them} />}
       </CardBody>
     </Card>
@@ -84,6 +127,7 @@ function RoundPanel({
   rider,
   run,
   them,
+  follow,
 }: {
   row: BoutRow
   bout: Bout
@@ -91,6 +135,7 @@ function RoundPanel({
   rider: Rider | null
   run: (f: () => Promise<unknown>) => Promise<void>
   them: string
+  follow: boolean
 }) {
   const [opened] = useState(() => Date.now())
   const [turn, setTurn] = useState<Turn | null>(null)
@@ -105,6 +150,19 @@ function RoundPanel({
   const move = turn?.kind === 'move' ? (moveById(turn.moveId) ?? null) : null
   const s = (now - opened) / 1000
   const phase = livePhase(s, row.round === 1, move, pickedAt)
+
+  // the trainer follows the bout: easy between moves, each part of the move as it comes
+  const ftpW = rider?.ftp ?? null
+  const phaseKey = phase.k === 'ride' ? `ride:${phase.t}` : phase.k
+  useEffect(() => {
+    if (!follow || ftpW === null) {
+      setBoutTarget(null)
+      return
+    }
+    const at = livePhase(s, row.round === 1, move, pickedAt)
+    setBoutTarget(liveDesired(at, move, ftpW), move && at.k === 'ride' ? move.name : 'Easy')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phaseKey, follow, ftpW])
 
   // a sample a second while riding
   const ridingT = !sent && phase.k === 'ride' ? phase.t : -1
