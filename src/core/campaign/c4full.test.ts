@@ -89,7 +89,9 @@ describe('the night, the full version', () => {
     expect(lineAfter('barnaby.free')).toMatch(/^Near dawn he gets his hands free/)
     expect(lineAfter('barnaby.fights')).toMatch(/^Then he fights the rest of them/)
     expect(lineAfter('barnaby.river')).toMatch(/^Four of them hold him under/)
-    expect(lineAfter('iron')).toMatch(/^In the grey light the leader/)
+    // round 25: the walk in and the forge under the line that tells it, the iron into him under the mark's line
+    expect(lineAfter('iron.walk')).toMatch(/^In the grey light the leader/)
+    expect(lineAfter('iron')).toMatch(/^The Hogfather\u2019s mark/)
     expect(lineAfter('handkerchief')).toMatch(/^Then he crouches in front of the post/)
     expect(lineAfter('riders.go')).toMatch(/^He puts his gloves back on/)
     expect(lineAfter('crate')).toBe('They never looked in the crate.')

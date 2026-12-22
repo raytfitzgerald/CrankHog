@@ -301,10 +301,12 @@ const NIGHT_IRON: Script = [
   { checkpoint: true },
   { warp: AT_POST },
   { stage: 'c4.barn', at: 'river.after' },
-  { act: 'iron' },
+  // round 25: the walk in and the forge under the line that tells it, the iron into him after it
+  { act: 'iron.walk' },
   { narrate: 'In the grey light the leader comes back into the barn one last time. He takes an iron from the forge, white at the tip, and presses it into Loin\u2019s shoulder, and holds it there while Loin screams himself hoarse.' },
-  { act: 'branded' },
+  { act: 'iron' },
   { narrate: 'The Hogfather\u2019s mark. So that everyone who ever sees it will know who did this.' },
+  { act: 'branded' },
   { act: 'handkerchief' },
   { narrate: 'Then he crouches in front of the post, and wipes Loin\u2019s face with his own handkerchief, and tells him he\u2019s going to live, because someone has to tell the valley what the Family does.' },
   { say: 'leader', text: 'Tell them everything. Leave nothing out.', mood: 1 },
@@ -430,7 +432,8 @@ export const CHAPTER4_ADDS: Readonly<Record<string, MapAdds>> = {
       { who: 'sheet.over', x: 13, y: 9, when: ['c4.dawn.sheet'], block: true },
       { who: 'sheet.over.end', x: 14, y: 9, when: ['c4.dawn.sheet'], block: true },
       // one of their bikes, left lying in the grass by the fence: its rider never got up again (Barnaby and the plough)
-      { who: 'bike.rider.down', x: 21, y: 13, dir: 'left', when: ['c4.dawn'], block: true, dy: 4 },
+      // (round 25: by the hedge on the left, where it lay all night on the stage, not over by the right-hand fence)
+      { who: 'bike.rider.down', x: 7, y: 13, dir: 'left', when: ['c4.dawn'], block: true, dy: 4 },
       { who: 'tubtipped', x: 3, y: 7, when: ['c4.dawn'] },
       // Pip on the handlebars of the bike against the barn, from the tenth day: she won't get off
       { who: 'pip', x: 10, y: 6, dir: 'right', when: ['c4.ny.3', '!c4.road'], dx: 3, dy: -14 },
@@ -446,7 +449,7 @@ export const CHAPTER4_ADDS: Readonly<Record<string, MapAdds>> = {
       { x: 15, y: 9, talk: [{ when: ['c4.h.1', '!c4.lights'], script: 'c4.hester.2' }, { when: ['c4', '!c4.lights'], script: 'c4.hester' }] },
       { x: 3, y: 7, talk: [{ when: ['c4.dawn'], script: 'c4.tub' }] },
       { x: 18, y: 7, talk: [{ when: ['c4.dawn'], script: 'c4.sheet' }] },
-      { x: 21, y: 13, talk: [{ when: ['c4.dawn'], script: 'c4.riderbike' }] },
+      { x: 7, y: 13, talk: [{ when: ['c4.dawn'], script: 'c4.riderbike' }] },
       // the lantern everyone sits under on the shortest night
       { x: 12, y: 7, talk: [{ when: ['c4.lights', '!c4.dawn'], script: 'c4.lantern.lights' }, { when: ALIVE, script: 'c4.lantern' }] },
     ],
@@ -544,7 +547,7 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
   'c4.table': [{ narrate: 'The table, scrubbed white. The end Tusker sat at.' }],
   'c4.boots': [{ narrate: 'Your boots by the door, and the space beside them where the others stood.' }],
   'c4.window': [{ narrate: 'Out of the window: the yard, and the barn, and the beans going uphill in rows, unpicked.' }],
-  'c4.tub': [{ narrate: 'The tub is on its side where somebody kicked it over. Coyle, probably. Nobody has righted it.' }],
+  'c4.tub': [{ narrate: 'The tub is on its side by the barn wall, where they dragged it out and left it. Nobody has righted it.' }],
   'c4.lantern': [{ narrate: 'Mags lent it for the night. Moths have found it already.' }],
   'c4.lantern.lights': [{ narrate: 'The lantern is still burning. The moths haven\u2019t noticed anything.' }],
   'c4.sheet': [{ narrate: 'The sheet from the line, washed, and hung back on the line. Coyle did that too.' }],

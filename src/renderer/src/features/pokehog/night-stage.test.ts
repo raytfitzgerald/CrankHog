@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { call, next, SCRIPTS, start } from '@core/campaign'
-import { ACT_IDS, ACT_ORDER, BRAND, DEAD_BIKE, FORGE, NightStage, rmCuts, SHOULDER, viewAt } from './art/night-stage'
+import {
+  ACT_IDS, ACT_ORDER, BRAND, BIKE_OF, CHANNEL_Y, DEAD_BIKE, FORGE, greyGrade, lampLevel, LOIN_BIKE, NightStage, PARKED_BIKES, rmCuts, SHOULDER, TUB_BOX, TUB_LEFT,
+  viewAt,
+} from './art/night-stage'
 
 /** Every act and stage the story names, in the order the scripts hold them. */
 function named(): { acts: string[]; ats: string[]; stages: (string | null)[] } {
@@ -349,3 +352,156 @@ describe('the night, round 24', () => {
     expect(DEAD_BIKE.y).toBeGreaterThan(380)
   })
 })
+
+describe('the night, round 25', () => {
+  it('walks the leader in to the forge under the line that tells it, and puts the iron in under the mark\u2019s line', () => {
+    const iron = SCRIPTS['c4.night.iron'] ?? []
+    const i = (pred: (b: Record<string, unknown>) => boolean): number => iron.findIndex((b) => pred(b as Record<string, unknown>))
+    const walkIn = i((b) => b.act === 'iron.walk'), grey = i((b) => String(b.narrate ?? '').startsWith('In the grey light'))
+    const press = i((b) => b.act === 'iron'), mark = i((b) => String(b.narrate ?? '').startsWith('The Hogfather'))
+    expect(walkIn).toBeGreaterThan(0)
+    expect(walkIn).toBeLessThan(grey)
+    expect(grey).toBeLessThan(press)
+    expect(press).toBeLessThan(mark)
+    // the walk in leaves him with the iron, short of the post; nothing's on Loin's shoulder yet
+    const st = new NightStage('c4.barn', () => '')
+    st.set('river.after')
+    st.play('iron.walk')
+    for (let t = 0; st.busy && t < 30; t += 0.05) st.update(0.05)
+    expect(st.fig('leader').hold).toBe('iron.hot')
+    expect(st.fig('loin').marks).not.toContain('brand')
+    expect(Math.abs(st.fig('leader').x - POST_X)).toBeGreaterThan(100)
+    // and a reload at the iron's checkpoint (the river) or after the walk in rebuilds the same stage the acts leave
+    for (const at of ['river.after', 'iron.walk', 'iron']) {
+      const a = new NightStage('c4.barn', () => '')
+      a.set(at)
+      const b = new NightStage('c4.barn', () => '')
+      b.set(ACT_ORDER[ACT_ORDER.indexOf(at) - 1]!)
+      b.play(at)
+      for (let t = 0; b.busy && t < 30; t += 0.05) b.update(0.05)
+      for (const p of a.people()) {
+        const q = b.people().find((o) => o.id === p.id)!
+        expect(Math.hypot(p.x - q.x, p.y - q.y), `${at} ${p.id}`).toBeLessThan(1)
+      }
+    }
+  })
+
+  it('walks the leader round the scalding tub, never through it', () => {
+    for (const id of ['iron.walk', 'iron']) {
+      watch(id, (st, t) => {
+        const l = st.fig('leader')
+        const box = { l: l.x - 12, r: l.x + 12, t: l.y - 60, b: l.y }
+        const over = Math.min(box.r, TUB_BOX.r) - Math.max(box.l, TUB_BOX.l) > 0 && Math.min(box.b, TUB_BOX.b) - Math.max(box.t, TUB_BOX.t) > 0
+        expect(over, `${id} ${t.toFixed(2)} ${Math.round(l.x)},${Math.round(l.y)}`).toBe(false)
+      })
+    }
+  })
+
+  it('grades the grey light smooth, never a checker over the faces', () => {
+    expect(greyGrade(0)).toBe(0)
+    expect(greyGrade(0.25)).toBe(1)
+    for (const f of [0.1, 0.33, 0.5, 0.71]) {
+      expect(lampLevel(f, greyGrade(1), 0)).toBe(lampLevel(f, greyGrade(1), 0.99))
+      expect(lampLevel(f, greyGrade(1), 0.5)).toBeCloseTo(f)
+    }
+    // at night the bands still dither
+    expect(lampLevel(0.33, 0, 0)).not.toBe(lampLevel(0.33, 0, 0.99))
+    const st = new NightStage('c4.barn', () => '')
+    st.set('barnaby.free')
+    expect(greyGrade(st.dawn)).toBe(1)
+  })
+
+  it('lets every rider get on his own bike clear of the rest, and ride off clear of Loin\u2019s bike and the tub', () => {
+    const riders = ['leader', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6', 'r7', 'r8', 'r9', 'r11']
+    const st = new NightStage('c4.barn', () => '')
+    st.set('handkerchief')
+    st.play('riders.go')
+    const bad: string[] = []
+    const box = (p: Person): Box => ({ l: p.x - 9, r: p.x + 9, t: p.y - p.z - (p.pose === 'ride' ? 38 : 42), b: p.y - p.z })
+    const hit = (a: Box, b: Box): boolean => Math.min(a.r, b.r) - Math.max(a.l, b.l) > 0 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 0
+    const bikeBox = (x: number, y: number): Box => ({ l: x - 24, r: x + 24, t: y - 26, b: y })
+    const tub: Box = { l: TUB_LEFT.x - 22, r: TUB_LEFT.x + 22, t: TUB_LEFT.y - 20, b: TUB_LEFT.y }
+    const gone = new Set<string>()
+    for (let t = 0; st.busy && t < 30; t += 0.05) {
+      st.update(0.05)
+      const ps = st.people().filter((p) => riders.includes(p.id))
+      for (const id of riders) if (!ps.some((p) => p.id === id)) gone.add(id)
+      for (const a of ps) {
+        for (const b of ps) if (a.id < b.id && Math.hypot(a.x - b.x, a.y - b.y) < 24) bad.push(`${t.toFixed(2)} ${a.id}~${b.id}`)
+        st.parked.forEach((on, k) => {
+          const bk = PARKED_BIKES[k]!
+          if (on && BIKE_OF[a.id] !== k && hit(box(a), bikeBox(bk.x, bk.y))) bad.push(`${t.toFixed(2)} ${a.id} in bike ${k}`)
+        })
+        if (hit(box(a), bikeBox(LOIN_BIKE.x, LOIN_BIKE.y))) bad.push(`${t.toFixed(2)} ${a.id} over Loin's bike`)
+        if (hit(box(a), tub)) bad.push(`${t.toFixed(2)} ${a.id} in the tub`)
+      }
+    }
+    expect(bad.slice(0, 30)).toEqual([])
+    expect([...gone].sort()).toEqual([...riders].sort())
+    // the bikes stand a good bike's width apart, off the road the riders take
+    for (const a of PARKED_BIKES) {
+      expect(Math.abs(a.y - CHANNEL_Y)).toBeGreaterThanOrEqual(42)
+      for (const b of PARKED_BIKES) if (a !== b) expect(Math.abs(a.x - b.x) >= 56 || Math.abs(a.y - b.y) >= 90).toBe(true)
+    }
+  })
+
+  it('keeps Barnaby in front of the four holding him under, and up out of the water time and again', () => {
+    let behind = 0, frames = 0, surfaced = 0, wasUp = false, deepest = 0
+    watch('barnaby.river', (st, t) => {
+      if (t > 5.4) return
+      const b = st.people().find((p) => p.id === 'barnaby')!
+      frames++
+      for (const id of ['r3', 'r5', 'r8', 'r9']) if (st.people().find((p) => p.id === id)!.depth >= b.depth) behind++
+      const sink = st.fig('barnaby').sink
+      deepest = Math.max(deepest, sink)
+      const up = sink < 8
+      if (up && !wasUp) surfaced++
+      wasUp = up
+    })
+    expect(frames).toBeGreaterThan(50)
+    expect(behind).toBe(0)
+    expect(surfaced).toBeGreaterThanOrEqual(4)
+    // his head above the water the whole fight (34 px of him over the line at no sink)
+    expect(deepest).toBeLessThanOrEqual(22)
+  })
+
+  it('keeps the riders moving after the river, up the bank and through the hedge', () => {
+    let still = 0, worst = 0
+    let prev = new Map<string, { x: number; y: number; bob: number }>()
+    watch('river.after', (st) => {
+      let moved = false
+      for (const id of ['r3', 'r5', 'r8', 'r9', 'barnaby']) {
+        const f = st.fig(id), p = prev.get(id)
+        if (p && (Math.hypot(f.x - p.x, f.y - p.y) > 0.2 || Math.abs(f.bob - p.bob) > 0.1 || f.fight > 0.1)) moved = true
+      }
+      prev = new Map(['r3', 'r5', 'r8', 'r9', 'barnaby'].map((id) => { const f = st.fig(id); return [id, { x: f.x, y: f.y, bob: f.bob }] as const }))
+      still = moved ? 0 : still + 0.05
+      worst = Math.max(worst, still)
+    })
+    expect(worst).toBeLessThanOrEqual(0.5)
+    const st = new NightStage('c4.barn', () => '')
+    st.set('river.after')
+    for (const id of ['r3', 'r5', 'r8', 'r9']) expect(st.fig(id).y, id).toBeLessThan(400)
+  })
+
+  it('drags the tub out to the yard by the wall, where the morning finds it, and leaves the dead rider\u2019s bike on the left', () => {
+    const st = new NightStage('c4.barn', () => '')
+    st.set('river.after')
+    expect(st.tubOff).toBe(false)
+    st.set('handkerchief')
+    expect(st.tubOff).toBe(true)
+    const tub = st.people().find((p) => p.id === 'tub')!
+    expect(tub.pose).toBe('tipped')
+    expect(Math.hypot(tub.x - TUB_LEFT.x, tub.y - TUB_LEFT.y)).toBeLessThan(1)
+    // out of the door and left of it, as the yard's tub stands left of the barn door
+    expect(TUB_LEFT.x).toBeLessThan(POST_X - 40)
+    expect(TUB_LEFT.y).toBeGreaterThan(288)
+    expect(DEAD_BIKE.x).toBeLessThan(POST_X - 100)
+    // played, it goes there too
+    let last = { x: 0, y: 0 }
+    for (const id of ['branded', 'handkerchief']) watch(id, (s) => { const f = s.people().find((p) => p.id === 'tub'); if (f) last = { x: f.x, y: f.y } })
+    expect(Math.hypot(last.x - TUB_LEFT.x, last.y - TUB_LEFT.y)).toBeLessThan(1)
+  })
+})
+
+const POST_X = 288
