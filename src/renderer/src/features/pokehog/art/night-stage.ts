@@ -27,6 +27,9 @@ type G = CanvasRenderingContext2D
 type Face = 'down' | 'left' | 'up' | 'right'
 interface P { readonly x: number; readonly y: number }
 
+/** A body laid on the floor: the hung body's art at this much of its width and its length. */
+const BODY_W = 0.78
+const BODY_L = 0.68
 /** The family, whose sprites get a rim of lamplight; and its colour. */
 const VICTIMS = new Set(['loin', 'tusker', 'marjoram', 'barnaby'])
 const RIM = '#ffdca0'
@@ -44,9 +47,16 @@ const POST: P = { x: 288, y: 140 }
 const HOLDER: P = { x: 258, y: 134 }
 /** The leader's stool, in front of the post. */
 const STOOL: P = { x: 288, y: 200 }
-/** The block, to the left of the post, where Tusker is held down, and where he kneels at it. */
+/**
+ * The block, to the left of the post, where Tusker is held down; and where he kneels at it, behind it, so he's held
+ * over it with his face to us (round 23), the holder on his right and the one with the knife and the cleaver on his left.
+ */
 const BLOCK: P = { x: 204, y: 170 }
-const KNEEL: P = { x: 182, y: 174 }
+const KNEEL: P = { x: BLOCK.x, y: BLOCK.y - 14 }
+const BLOCK_HOLDER: P = { x: BLOCK.x + 30, y: BLOCK.y - 16 }
+const BLOCK_KILLER: P = { x: BLOCK.x - 27, y: BLOCK.y - 10 }
+/** Where he falls, off the front of the block, and lies till they take him by the heels. */
+const FALLEN: P = { x: BLOCK.x - 4, y: BLOCK.y + 20 }
 /** The floor under the hooks, and the hooks, from the roof beam across the barn in front of the post, either side of the door. */
 const HOOK_Y = 232
 const HOOK = { first: 226, next: 350, last: 398, spare: 446 } as const
@@ -79,8 +89,9 @@ const LANTERNS: readonly P[] = [{ x: POST.x + 22, y: POST.y - 52 }, { x: BLOCK.x
 
 // ---------------- the people ----------------
 
-type Pose = 'stand' | 'kneel' | 'sit' | 'crouch' | 'lie' | 'hang' | 'tub' | 'swim' | 'ride' | 'gone'
-type Hold = 'club' | 'knife' | 'knife.wet' | 'iron' | 'iron.hot' | 'stool' | 'bundle' | 'cloth' | 'share' | 'lamp' | 'glove' | null
+/** `body`: a dead weight on the floor, drawn as the hung body laid along it (round 23), turned by `rot` (heels that way). */
+type Pose = 'stand' | 'kneel' | 'sit' | 'crouch' | 'lie' | 'hang' | 'tub' | 'swim' | 'ride' | 'body' | 'gone'
+type Hold = 'club' | 'knife' | 'knife.wet' | 'cleaver' | 'iron' | 'iron.hot' | 'stool' | 'bundle' | 'cloth' | 'share' | 'lamp' | 'glove' | null
 
 interface Fig {
   id: string
@@ -164,7 +175,25 @@ const GUTTER_OUT: readonly P[] = [{ x: 294, y: HOOK_Y + 9 }, { x: 294, y: 300 },
 
 // ---------------- acts: timed changes to the stage ----------------
 
-interface Op { at: number; dur: number; fx?: boolean; run: (s: NightStage, k: number) => void; done?: boolean }
+interface Op { at: number; dur: number; fx?: boolean; run: (s: NightStage, k: number) => void; done?: boolean; cam?: P }
+
+/**
+ * Under Reduce Motion the camera never eases, and it never hops after a walker either (round 23: it cut every time its
+ * target moved, 30 to 60 px at a time): an act's camera targets that sit within a dead zone of the first are one
+ * framing, their middle, cut to once; a target outside it starts the next framing. Returns when to cut, and where.
+ */
+export function rmCuts(cams: readonly { at: number; x: number; y: number }[], w = W * 0.3, h = (H - 86) * 0.3): { at: number; x: number; y: number }[] {
+  const out: { at: number; x: number; y: number; n: number; x0: number; y0: number }[] = []
+  for (const c of [...cams].sort((a, b) => a.at - b.at)) {
+    const cur = out.at(-1)
+    if (cur && Math.abs(c.x - cur.x0) <= w && Math.abs(c.y - cur.y0) <= h) {
+      cur.n++
+      cur.x += (c.x - cur.x) / cur.n
+      cur.y += (c.y - cur.y) / cur.n
+    } else out.push({ at: c.at, x: c.x, y: c.y, n: 1, x0: c.x, y0: c.y })
+  }
+  return out.map(({ at, x, y }) => ({ at, x, y }))
+}
 
 const ease = (k: number): number => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2)
 const lerp = (a: number, b: number, k: number): number => a + (b - a) * k
@@ -224,7 +253,11 @@ class Plan {
   }
   /** The camera goes to frame a point (eased, at `rate`). */
   cam(at: number, x: number, y: number, rate = 2.4): void {
-    this.add(at, 0, (s) => { s.camTo = { x, y }; s.camRate = rate })
+    this.ops.push({ at, dur: 0, run: (s) => { s.camTo = { x, y }; s.camRate = rate }, cam: { x, y } })
+  }
+  /** The camera there at once, as the act starts (a cut on the line between acts). */
+  cut(at: number, x: number, y: number): void {
+    this.ops.push({ at, dur: 0, run: (s) => { s.cam = { x, y }; s.camTo = { x, y } }, cam: { x, y } })
   }
   /** The camera back on Loin at the post. */
   home(at: number, rate = 2.4): void {
@@ -281,9 +314,13 @@ class Plan {
       this.tween(at + 0.35, 0.35, by, 'swing', 0)
     }
     const kx = o.kx ?? 0, ky = o.ky ?? 0
+    const p0 = o.at ?? this.where(on)
+    // the flash on whoever's hit: once, for a moment, and a burst where it lands (drawn over any flash of the screen, so
+    // it's never tinted: round 23's pink pig at the plough was a white flash under a red one)
+    let struck = false
     this.add(at, 0.35, (s, k) => {
       const f = s.fig(on)
-      if (k === 0 || !f.hit) f.hit = 0.18
+      if (!struck) { struck = true; f.hit = 0.09; s.impact(p0.x, p0.y - (o.z ?? 20) + 4) }
       const p = k < 0.3 ? k / 0.3 : 1 - (k - 0.3) / 0.7
       s.knock.set(on, { x: kx * p, y: ky * p })
       if (k >= 1) s.knock.delete(on)
@@ -297,6 +334,38 @@ class Plan {
   grip(at: number, by: string, on: string, dur = Infinity): void {
     this.add(at, 0, (s) => { s.grips.set(on, by) })
     if (Number.isFinite(dur)) this.add(at + dur, 0, (s) => { if (s.grips.get(on) === by) s.grips.delete(on) })
+  }
+  /**
+   * Thrown by a blow (round 23, never a ghost floating off): off his feet back to `to` in an arc, turning over as he
+   * goes (`turn`, a quarter turn lies him down), landing hard with the dust coming up, a bounce, and lying there.
+   */
+  thrown(at: number, id: string, to: P, turn: number, o: { dur?: number; peak?: number } = {}): number {
+    const from = this.where(id)
+    const dur = o.dur ?? 0.5, peak = o.peak ?? 12
+    this.add(at, dur, (s, k) => {
+      const f = s.fig(id)
+      const e = 1 - (1 - k) * (1 - k)
+      f.x = lerp(from.x, to.x, e)
+      f.y = lerp(from.y, to.y, e)
+      f.z = 4 * peak * k * (1 - k)
+      f.rot = turn * Math.min(1, k * 1.25)
+      f.fight = 0
+    })
+    this.pos.set(id, to)
+    const land = at + dur
+    this.add(land, 0, (s) => { s.dust(to.x, to.y, 10); const f = s.fig(id); f.z = 0; f.rot = turn })
+    this.add(land, 0.24, (s, k) => { s.fig(id).z = Math.sin(k * Math.PI) * 3 })
+    this.shake(land, 2, 0.18)
+    return land
+  }
+  /**
+   * Someone's gloved hands on someone else, from `at` for `dur`: on a part of them (`frac` of the way from their feet
+   * to their head), drawn as the arm and the fist, so a lift, a drag or a holding under shows who's holding what.
+   */
+  hold(at: number, dur: number, by: string, on: string, frac: number): void {
+    const key = `${by}>${on}`
+    this.add(at, 0, (s) => { s.holds.set(key, { by, on, frac }) })
+    this.add(at + dur, 0, (s) => { s.holds.delete(key) })
   }
   /** The knife's stroke, drawn bright across from a to b over a moment, then the wound it leaves. */
   slash(at: number, a: P, b: P): void {
@@ -328,11 +397,18 @@ export function ironTip(x: number, y: number, dir: Face, swing: number): P {
   return { x: hx + Math.sin(ang) * 22, y: hy - Math.cos(ang) * 22 }
 }
 
+/**
+ * Loin's left shoulder at the post (his left, our right, the leader's side): the top of his arm, under his jaw and
+ * between the rope's first two turns, where the line and Chapter 5's Fell put the mark (round 23: it was mid chest).
+ */
+export const SHOULDER: P = { x: POST.x + 11, y: POST.y - 21 }
 /** Where the leader stands with the iron, and how he holds it to put its tip on Loin's shoulder. */
-const IRON_AT: P = { x: POST.x + 34, y: POST.y - 4 }
+const IRON_AT: P = { x: POST.x + 42, y: POST.y - 3 }
 const IRON_PRESS = 0.86
-/** Where the brand goes: the iron's tip as he presses it in. */
-const BRAND = ironTip(IRON_AT.x, IRON_AT.y, 'left', IRON_PRESS)
+/** Where he crouches for the handkerchief: in front of the post, a little to the side, so Loin's face is clear over him. */
+const CROUCH: P = { x: POST.x + 20, y: POST.y + 24 }
+/** Where the brand goes: the iron's tip as he presses it in, on the shoulder. */
+export const BRAND = ironTip(IRON_AT.x, IRON_AT.y, 'left', IRON_PRESS)
 
 const ACTS: Readonly<Record<string, ActFn>> = {
   // the fire under the tub, the knives coming down off the rack, along the back wall, to the door: Loin dragged in
@@ -431,8 +507,8 @@ const ACTS: Readonly<Record<string, ActFn>> = {
     // the head into the one in the door, who goes over backwards
     p.tween(door + 0.2, 0.12, 'tusker', 'bob', -3)
     p.blow(door + 0.36, 'tusker', 'r5', { hand: true, reach: 16, ky: -6, blood: 14, at: { x: 296, y: 262 }, z: 34, amp: 4, seed: 8, mark: 'bleed' })
-    p.tween(door + 0.4, 0.45, 'r5', 'rot', -Math.PI / 2)
-    p.walk(door + 0.4, 'r5', [{ x: 322, y: 244 }], 50)
+    // thrown back off his feet, over, and down on the boards
+    p.thrown(door + 0.38, 'r5', { x: 330, y: 240 }, Math.PI / 2, { dur: 0.5, peak: 14 })
     p.tween(door + 0.5, 0.3, 'tusker', 'bob', 0)
     p.mark(door + 0.5, 'tusker', 'bleed')
     // in through the door, still fighting
@@ -469,19 +545,20 @@ const ACTS: Readonly<Record<string, ActFn>> = {
     p.set(2.1, 'tusker', { pose: 'kneel' })
     p.tween(2.1, 0.3, 'tusker', 'fight', 0.4)
     p.shake(2.1, 3)
-    // dragged on his knees to the block, one either side of it and of him
-    const at = p.walk(2.6, 'tusker', [{ x: 230, y: 214 }, KNEEL], 36, 'up')
-    p.walk(2.6, 'r7', [{ x: 262, y: 206 }, { x: BLOCK.x + 32, y: BLOCK.y - 4 }], 36)
-    p.walk(2.6, 'r8', [{ x: 214, y: 226 }, { x: KNEEL.x - 14, y: KNEEL.y + 30 }], 36)
-    p.smear(2.6, at - 2.6, { x: 288, y: 254 }, KNEEL, 3)
+    // dragged on his knees round behind the block, one either side of him, and held there over it, his face to us
+    const at = p.walk(2.6, 'tusker', [{ x: 250, y: 210 }, { x: KNEEL.x + 26, y: KNEEL.y - 2 }, KNEEL], 36, 'up')
+    p.walk(2.6, 'r7', [{ x: 278, y: 204 }, { x: BLOCK_HOLDER.x + 10, y: BLOCK_HOLDER.y - 6 }, BLOCK_HOLDER], 36)
+    p.walk(2.6, 'r8', [{ x: 232, y: 224 }, { x: 150, y: 214 }], 36)
+    p.smear(2.6, at - 2.6, { x: 288, y: 254 }, { x: KNEEL.x + 26, y: KNEEL.y }, 3)
     p.walk(2.7, 'r3', [{ x: 330, y: 210 }, { x: 352, y: 158 }], 50)
-    p.set(at, 'tusker', { dir: 'right' })
+    p.set(at, 'tusker', { dir: 'down' })
     p.set(at, 'r7', { dir: 'left' })
-    p.set(at, 'r8', { dir: 'right' })
-    // the one with the knife, behind him
-    p.walk(1.4, 'r4', [{ x: KNEEL.x - 26, y: KNEEL.y - 4 }], 30)
+    p.set(at + 0.4, 'r8', { dir: 'right' })
+    p.grip(at, 'r7', 'tusker', 1.2)
+    // the one with the knife, at his other side
+    p.walk(1.4, 'r4', [{ x: 150, y: 176 }, BLOCK_KILLER], 30)
     p.set(at, 'r4', { dir: 'right' })
-    p.cam(at - 0.6, KNEEL.x + 30, KNEEL.y - 14, 2)
+    p.cam(at - 0.6, KNEEL.x + 8, KNEEL.y - 8, 2)
     // the one with the arm gets up holding it
     p.tween(2, 0.8, 'r6', 'rot', 0)
     p.walk(2.8, 'r6', [{ x: 120, y: 254 }], 30)
@@ -491,59 +568,91 @@ const ACTS: Readonly<Record<string, ActFn>> = {
     p.cam(0, POST.x, POST.y, 2.8)
     p.tween(0.3, 0.2, 'loin', 'bob', 2)
     p.tween(0.6, 0.4, 'loin', 'bob', 1)
-    p.cam(1, KNEEL.x + 30, KNEEL.y - 14, 2)
+    p.cam(1, KNEEL.x + 8, KNEEL.y - 8, 2)
   },
-  // the knife: his head pulled back by the bristles over the block and his throat opened across, in the lantern's
-  // light, and the blood out of it
+  // the knife and the cleaver: held down over the block by the bristles, his face to us, his throat opened across in
+  // the lantern's light and the blood out of it onto the block; then the cleaver off the block into the back of his
+  // neck, and he goes over off the front of it, a dead weight (round 23)
   'tusker.cut': (p) => {
-    p.cam(0, KNEEL.x + 24, KNEEL.y - 16, 3)
-    p.walk(0.1, 'r4', [{ x: KNEEL.x - 24, y: KNEEL.y - 3 }], 30)
-    p.grip(0.4, 'r4', 'tusker', 2)
-    p.tween(0.45, 0.25, 'tusker', 'bob', -4)
+    p.cam(0, KNEEL.x + 6, KNEEL.y - 6, 3)
+    p.set(0, 'tusker', { dir: 'down', x: KNEEL.x, y: KNEEL.y })
+    p.grip(0.3, 'r7', 'tusker', 3.2)
+    p.tween(0.35, 0.3, 'tusker', 'bob', 6)
+    p.tween(0.35, 0.3, 'tusker', 'fight', 0.6)
     p.tween(0.5, 0.4, 'r4', 'swing', -2.2)
     p.tween(1.15, 0.14, 'r4', 'swing', 1.5, (k) => k)
     const t = 1.3
-    const throat = { x: KNEEL.x + 1, y: KNEEL.y - 22 }
-    p.slash(t - 0.06, { x: throat.x - 7, y: throat.y - 1 }, { x: throat.x + 11, y: throat.y + 1 })
+    // the throat, as his sprite has it held down: half way down him
+    const throat = { x: KNEEL.x, y: KNEEL.y - 9 }
+    p.slash(t - 0.06, { x: throat.x - 10, y: throat.y - 1 }, { x: throat.x + 10, y: throat.y + 1 })
     p.set(t, 'r4', { hold: 'knife.wet' })
     p.mark(t, 'tusker', 'throat')
-    p.spray(t, throat.x + 8, KNEEL.y, 22, 1, -0.15, 70, 90, 21)
-    // and pumping out of him in spurts with his heart, weaker each time, across the block
-    for (let i = 0; i < 14; i++) p.spray(t + 0.12 + i * 0.16, throat.x + 8, KNEEL.y, 22 - i, 1, 0.05 * i, 10, 70 - i * 4, 80 + i)
+    // out of him forward, over the block and the floor in front of it, and pumping with his heart, weaker each time
+    p.spray(t, throat.x, KNEEL.y + 1, 10, 0, 1, 70, 80, 21)
+    for (let i = 0; i < 12; i++) p.spray(t + 0.12 + i * 0.16, throat.x + (i % 3) - 1, KNEEL.y + 1, 10 - i * 0.5, 0.1 * ((i % 3) - 1), 1, 10, 66 - i * 4, 80 + i)
     p.flash(t, BLOOD.bright, 0.5)
     p.shake(t, 6, 0.45)
-    p.spray(t + 0.45, throat.x + 8, KNEEL.y, 20, 1, 0.1, 28, 56, 22)
-    p.spray(t + 0.9, throat.x + 8, KNEEL.y, 16, 1, 0.2, 22, 44, 23)
-    p.spray(t + 1.35, throat.x + 8, KNEEL.y, 12, 1, 0.3, 16, 30, 24)
-    p.pool(t + 0.3, BLOCK.x + 2, BLOCK.y + 6, 26, 9, 5)
-    p.pool(t + 0.6, KNEEL.x + 6, KNEEL.y + 4, 16, 6, 4)
+    p.pool(t + 0.3, BLOCK.x + 2, BLOCK.y + 2, 24, 8, 5)
+    p.pool(t + 0.6, BLOCK.x - 2, BLOCK.y + 14, 18, 6, 4)
     p.mark(t + 0.4, 'r7', 'gore')
-    p.tween(t + 0.2, 1.4, 'tusker', 'fight', 0)
-    // he goes forward over the block
-    p.tween(t + 1.6, 0.7, 'tusker', 'rot', Math.PI / 2)
-    p.tween(t + 1.7, 0.4, 'r4', 'swing', 0)
-    p.mark(t + 2.2, 'r4', 'gore')
+    p.tween(t + 0.2, 1, 'tusker', 'fight', 0.3)
+    // the knife down, the cleaver up out of the block, and into the back of his neck
+    const c = t + 1.2
+    p.set(c - 0.3, 'r4', { swing: 0 })
+    p.add(c - 0.25, 0, (s) => { s.cleaverIn = false })
+    p.set(c - 0.25, 'r4', { hold: 'cleaver' })
+    p.tween(c - 0.1, 0.35, 'r4', 'swing', -2.6)
+    p.tween(c + 0.35, 0.1, 'r4', 'swing', 1.75, (k) => k)
+    p.blow(c + 0.45, 'r4', 'tusker', { blood: 30, z: 14, amp: 7, seed: 25, kx: 0, ky: 2, at: { x: throat.x, y: KNEEL.y }, from: -2.6, to: 1.75 })
+    p.flash(c + 0.45, BLOOD.bright, 0.45)
+    p.tween(c + 0.5, 0.25, 'tusker', 'fight', 0)
+    p.add(c + 0.5, 0, (s) => s.drip('tusker', 3))
+    // over off the front of the block, and down: a body on the floor, never a blot
+    p.tween(c + 0.7, 0.3, 'tusker', 'rot', -0.7)
+    const down = c + 1
+    p.set(down, 'tusker', { pose: 'body', hung: 'tusker', x: FALLEN.x, y: FALLEN.y, rot: Math.PI / 2, bob: 0 })
+    p.add(down, 0, (s) => { s.dust(FALLEN.x, FALLEN.y, 8) })
+    p.shake(down, 3, 0.25)
+    p.pool(down + 0.1, FALLEN.x - 18, FALLEN.y + 2, 16, 6, 4)
+    p.tween(down + 0.2, 0.4, 'r4', 'swing', 0)
+    p.mark(down + 0.4, 'r4', 'gore')
+    p.set(down + 0.6, 'r4', { hold: 'knife.wet' })
+    p.add(down + 0.6, 0, (s) => { s.cleaverIn = true })
   },
-  // dragged by the feet to the first hook and hauled up on it by the heels
+  // dragged by the heels to the first hook, a rider on each leg, and hauled up on it by them: they stand either side
+  // of his heels, never over him, so it's him you see go across the boards (round 23)
   'tusker.hook': (p) => {
-    p.cam(0, 236, 196, 2.2)
-    p.set(0, 'r7', { dir: 'left' })
+    p.cam(0, 214, 206, 2.2)
     const to = { x: HOOK.first, y: HOOK_Y }
-    const at = p.walk(0.2, 'tusker', [to], 34, 'right')
-    p.walk(0.2, 'r7', [{ x: HOOK.first + 30, y: HOOK_Y - 4 }], 34)
-    p.walk(0.2, 'r8', [{ x: HOOK.first - 32, y: HOOK_Y - 6 }], 34)
-    p.smear(0.2, at - 0.2, { x: KNEEL.x + 10, y: KNEEL.y + 2 }, { x: to.x - 10, y: to.y }, 6)
-    p.set(at, 'r7', { dir: 'left' })
-    p.set(at, 'r8', { dir: 'right' })
+    const len = 27
+    // his heels swung round toward the hook, a rider on each side of them
+    const start = { x: FALLEN.x + 4, y: FALLEN.y }
+    const end = { x: to.x, y: to.y - len - 2 }
+    p.walk(0, 'r7', [{ x: start.x + 22, y: start.y + len }], 46)
+    p.walk(0, 'r8', [{ x: 176, y: 222 }, { x: start.x - 22, y: start.y + len }], 46)
+    p.set(0.9, 'r7', { dir: 'left' })
+    p.set(0.9, 'r8', { dir: 'right' })
+    p.hold(0.9, 2.6, 'r7', 'tusker', 0)
+    p.hold(0.9, 2.6, 'r8', 'tusker', 0.02)
+    p.walk(0.9, 'tusker', [start], 20)
+    p.tween(0.9, 0.4, 'tusker', 'rot', Math.PI)
+    const at = p.walk(1.4, 'tusker', [end], 22, 'down')
+    p.walk(1.4, 'r7', [{ x: end.x + 22, y: end.y + len }], 22, 'down')
+    p.walk(1.4, 'r8', [{ x: end.x - 22, y: end.y + len }], 22, 'down')
+    p.smear(1.4, at - 1.4, { x: start.x, y: start.y - 10 }, { x: end.x, y: end.y - 10 }, 6)
     // up by the heels, the chain taking him
-    p.set(at + 0.1, 'tusker', { pose: 'hang', hung: 'tusker', lift: 0, rot: 0 })
+    p.set(at + 0.1, 'tusker', { pose: 'hang', hung: 'tusker', lift: 0, rot: 0, x: to.x, y: to.y })
     p.tween(at + 0.1, 1.3, 'tusker', 'lift', 1)
     p.shake(at + 0.2, 1.2, 1.1)
+    p.walk(at + 0.9, 'r7', [{ x: to.x + 34, y: to.y - 6 }], 30)
+    p.walk(at + 0.9, 'r8', [{ x: to.x - 62, y: to.y - 10 }], 30)
+    p.set(at + 1.8, 'r7', { dir: 'left' })
+    p.set(at + 2.2, 'r8', { dir: 'right' })
     p.add(at + 1.4, 0, (s) => s.drip('tusker', 6))
     p.pool(at + 1.4, to.x, to.y + 4, 18, 6, 8)
     p.stage(at + 1.5, 2.5, 'gutter', 0.3)
-    p.walk(at, 'r4', [{ x: to.x - 26, y: to.y - 3 }], 40)
-    p.set(at + 1.2, 'r4', { dir: 'right' })
+    p.walk(at + 0.6, 'r4', [{ x: 170, y: 200 }, { x: to.x - 28, y: to.y - 3 }], 40)
+    p.set(at + 2.4, 'r4', { dir: 'right' })
   },
   // the knife: he opens him from the legs down; and the leader gets up and goes out to the yard
   'tusker.open': (p) => {
@@ -640,34 +749,49 @@ const ACTS: Readonly<Record<string, ActFn>> = {
     p.walk(0.65, 'leader', [{ x: 328, y: 172 }], 20)
   },
   // they take her by the arms, walk her to the tub, lift her and put her in, and hold her under: by the fire's light,
-  // one either side of her and the tub, clear of her
+  // one either side of her and the tub, clear of her face, their hands on her all the way (round 23: she floated
+  // between them), and the camera on the tub from the start
   'marjoram.tub': (p) => {
-    p.cam(0, 410, 130, 2.4)
+    p.cut(0, 396, 138)
     p.walk(0, 'leader', [{ x: 322, y: 184 }], 40)
-    p.walk(0, 'r11', [{ x: 396, y: 170 }], 50)
-    p.walk(0, 'r9', [{ x: 340, y: 164 }], 50)
-    p.set(0.4, 'r11', { dir: 'left' })
-    p.set(0.4, 'r9', { dir: 'right' })
-    p.tween(0.4, 0.3, 'marjoram', 'fight', 0.5)
-    const by = { x: TUB.x - 4, y: TUB.y + 38 }
-    const at = p.walk(0.6, 'marjoram', [by], 44, 'right')
-    p.walk(0.6, 'r9', [{ x: by.x - 34, y: by.y + 2 }], 52)
-    p.walk(0.6, 'r11', [{ x: by.x + 32, y: by.y + 2 }], 44)
-    p.set(at + 0.1, 'r9', { dir: 'right' })
-    p.set(at + 0.1, 'r11', { dir: 'left' })
-    // lifted between them, held out flat, and in
-    p.tween(at + 0.1, 0.35, 'marjoram', 'z', 26)
-    p.tween(at + 0.1, 0.35, 'marjoram', 'rot', -Math.PI / 2)
-    p.walk(at + 0.2, 'marjoram', [{ x: TUB.x + 10, y: TUB.y + 4 }], 60)
-    p.walk(at + 0.2, 'r9', [{ x: TUB.x - 36, y: TUB.y + 6 }], 60)
-    p.walk(at + 0.2, 'r11', [{ x: TUB.x + 36, y: TUB.y + 6 }], 60)
-    const drop = at + 0.75
+    p.walk(0, 'r9', [{ x: 344, y: 170 }], 50)
+    p.walk(0, 'r11', [{ x: 392, y: 172 }], 50)
+    p.set(0.45, 'r9', { dir: 'right' })
+    p.set(0.45, 'r11', { dir: 'left' })
+    p.hold(0.5, 1.2, 'r9', 'marjoram', 0.62)
+    p.hold(0.5, 1.2, 'r11', 'marjoram', 0.62)
+    p.tween(0.5, 0.3, 'marjoram', 'fight', 0.6)
+    const by = { x: TUB.x - 8, y: TUB.y + 40 }
+    const at = p.walk(0.7, 'marjoram', [by], 40, 'right')
+    p.walk(0.7, 'r9', [{ x: by.x - 24, y: by.y + 2 }], 46)
+    p.walk(0.7, 'r11', [{ x: by.x + 24, y: by.y + 2 }], 40)
+    p.set(at + 0.05, 'r9', { dir: 'right' })
+    p.set(at + 0.05, 'r11', { dir: 'left' })
+    // lifted between them, held out flat by the shoulders and the knees, and in
+    const lift = at + 0.15
+    p.hold(lift, 1, 'r9', 'marjoram', 0.72)
+    p.hold(lift, 1, 'r11', 'marjoram', 0.18)
+    // (turned about her feet as she goes flat: her feet go over as her head comes down, so she stays between them)
+    p.walk(lift, 'marjoram', [{ x: by.x + 20, y: by.y }], 57, 'right')
+    p.walk(lift, 'r9', [{ x: by.x - 14, y: by.y + 2 }], 60)
+    p.walk(lift, 'r11', [{ x: by.x + 36, y: by.y + 2 }], 60)
+    p.tween(lift, 0.35, 'marjoram', 'z', 24)
+    p.tween(lift, 0.35, 'marjoram', 'rot', -Math.PI / 2)
+    p.walk(lift + 0.35, 'marjoram', [{ x: TUB.x + 22, y: TUB.y + 6 }], 60)
+    p.walk(lift + 0.35, 'r9', [{ x: TUB.x - 30, y: TUB.y + 10 }], 60)
+    p.walk(lift + 0.35, 'r11', [{ x: TUB.x + 40, y: TUB.y + 10 }], 60)
+    const drop = lift + 1.05
     p.set(drop, 'marjoram', { pose: 'tub', z: 0, rot: 0, sink: 4, dir: 'down', x: TUB.x, y: TUB.y + 2 })
+    p.walk(drop, 'r11', [{ x: TUB.x + 32, y: TUB.y + 10 }], 40)
+    p.set(drop + 0.2, 'r11', { dir: 'left' })
     p.add(drop, 0, (s) => s.splash(TUB.x, TUB.y, 30, 51))
     p.shake(drop, 3, 0.3)
     p.mark(drop + 0.1, 'marjoram', 'scald')
     p.tween(drop, 0.3, 'marjoram', 'thrash', 1)
-    // held under: up once, under again, the water going over the side, the steam
+    // held under by the head and the shoulders, both of them leaning on her: up once, under again, the water over the
+    // side, the steam
+    p.hold(drop + 0.3, 3.6, 'r9', 'marjoram', 1)
+    p.hold(drop + 0.3, 3.6, 'r11', 'marjoram', 0.9)
     p.tween(drop + 0.5, 0.4, 'marjoram', 'sink', 18)
     p.tween(drop + 1.5, 0.3, 'marjoram', 'sink', 6)
     p.add(drop + 1.6, 0, (s) => s.splash(TUB.x, TUB.y, 18, 52))
@@ -764,51 +888,61 @@ const ACTS: Readonly<Record<string, ActFn>> = {
     p.tween(2.2, 0.3, 'barnaby', 'fight', 0.5)
     p.tween(3.4, 0.6, 'barnaby', 'fight', 0)
   },
-  // near dawn: his hands free on the plough's edge, the share into one of them, then down the yard and the field to
-  // the river, through all of them
+  // near dawn: his hands free on the plough's edge, and the share into the one stood over him, who's thrown back off
+  // his feet and never gets up again (round 23: the kill has its own line, and the fight down to the river its own act)
   'barnaby.free': (p) => {
     p.stage(0, 2.5, 'dawn', 1)
-    p.cam(0, PLOUGH.x + 40, PLOUGH.y - 10, 2.4)
+    p.cam(0, PLOUGH.x + 44, PLOUGH.y - 10, 2.4)
     p.tween(0.1, 0.2, 'barnaby', 'fight', 1)
     p.tween(0.9, 0.2, 'barnaby', 'fight', 0)
     p.add(1, 0, (s) => { s.ropeCut = true })
     p.set(1.1, 'barnaby', { pose: 'stand', dir: 'right', hold: 'share' })
     p.tween(1.1, 0.2, 'barnaby', 'bob', -2)
     p.tween(1.3, 0.2, 'barnaby', 'bob', 0)
-    // the share into the one stood over him, who never gets up again
     p.set(1.1, 'r10', { dir: 'left' })
     p.blow(1.8, 'barnaby', 'r10', { kx: 6, blood: 34, z: 30, amp: 6, seed: 61, mark: 'bleed', from: -2.4, to: 1.6 })
     p.flash(1.8, BLOOD.bright, 0.4)
-    p.tween(1.9, 0.5, 'r10', 'rot', Math.PI / 2)
-    p.walk(1.9, 'r10', [{ x: PLOUGH.x + 58, y: PLOUGH.y + 4 }], 40)
-    p.mark(2, 'r10', 'throat')
-    p.pool(2.1, PLOUGH.x + 70, PLOUGH.y + 2, 22, 8, 5)
-    p.spray(2.4, PLOUGH.x + 66, PLOUGH.y, 8, 1, 0, 18, 26, 62)
-    // the rest come out of the barn for him
+    const down = p.thrown(1.85, 'r10', { x: PLOUGH.x + 82, y: PLOUGH.y + 8 }, Math.PI / 2, { dur: 0.55, peak: 16 })
+    p.mark(1.9, 'r10', 'throat')
+    p.spray(1.95, PLOUGH.x + 60, PLOUGH.y, 24, 1, -0.1, 30, 60, 60)
+    p.pool(down + 0.1, PLOUGH.x + 74, PLOUGH.y + 9, 22, 8, 5)
+    p.spray(down + 0.3, PLOUGH.x + 78, PLOUGH.y + 4, 6, 1, 0, 18, 26, 62)
+    // a twitch, and still
+    p.tween(down + 0.5, 0.1, 'r10', 'rot', Math.PI / 2 + 0.12)
+    p.tween(down + 0.6, 0.2, 'r10', 'rot', Math.PI / 2)
+    p.add(down + 0.4, 0, (s) => s.drip('r10', 4))
+    // he looks up the yard at the barn door, the share red
+    p.set(down + 0.9, 'barnaby', { dir: 'up' })
+    p.tween(down + 0.9, 0.3, 'barnaby', 'fight', 0.5)
+  },
+  // the rest come out of the barn for him, and he goes through them, down the yard, through the gate and across the
+  // field to the river, roaring
+  'barnaby.fights': (p) => {
+    p.cam(0, 250, 380, 2.2)
+    p.set(0, 'barnaby', { dir: 'right' })
     const runners = ['r5', 'r7', 'r8', 'r3'] as const
     runners.forEach((id, i) => {
-      p.set(1.5, id, { x: 288 + (i - 1.5) * 22, y: 262 + (i % 2) * 8, rot: 0 })
-      p.walk(1.6 + i * 0.12, id, [{ x: 288 + (i - 1.5) * 22, y: 300 }, { x: 222 + i * 24, y: 372 + (i % 2) * 14 }], 100)
+      p.set(0, id, { x: 288 + (i - 1.5) * 22, y: 262 + (i % 2) * 8, rot: 0, z: 0 })
+      p.walk(0.1 + i * 0.12, id, [{ x: 288 + (i - 1.5) * 22, y: 300 }, { x: 222 + i * 24, y: 372 + (i % 2) * 14 }], 100)
     })
-    p.cam(2.4, 260, 400, 2)
-    // he goes through them: one, two
-    p.walk(2.5, 'barnaby', [{ x: 236, y: 390 }], 80)
-    p.blow(3.1, 'barnaby', 'r5', { kx: 5, ky: -3, blood: 16, z: 30, amp: 4, seed: 63, from: -2, to: 1.5, mark: 'bleed' })
-    p.tween(3.2, 0.4, 'r5', 'rot', -Math.PI / 2)
-    p.blow(3.6, 'barnaby', 'r7', { kx: 5, blood: 14, z: 26, amp: 4, seed: 64, from: -2, to: 1.5 })
-    p.tween(3.7, 0.4, 'r7', 'rot', Math.PI / 2)
-    p.set(3.9, 'barnaby', { hold: null })
+    // through them: one, two
+    p.walk(1, 'barnaby', [{ x: 236, y: 390 }], 80)
+    p.blow(1.6, 'barnaby', 'r5', { kx: 5, ky: -3, blood: 16, z: 30, amp: 4, seed: 63, from: -2, to: 1.5, mark: 'bleed' })
+    p.thrown(1.65, 'r5', { x: 258, y: 362 }, -Math.PI / 2, { dur: 0.4, peak: 10 })
+    p.blow(2.1, 'barnaby', 'r7', { kx: 5, blood: 14, z: 26, amp: 4, seed: 64, from: -2, to: 1.5 })
+    p.thrown(2.15, 'r7', { x: 290, y: 392 }, Math.PI / 2, { dur: 0.4, peak: 10 })
+    p.set(2.4, 'barnaby', { hold: null })
     // down the yard, through the gate, across the field, roaring
-    const run = p.walk(3.9, 'barnaby', [{ x: 280, y: 400 }, GATE, { x: 320, y: 458 }, { x: BEND.x, y: BEND.y - 6 }], 84)
-    p.add(3.9, run - 3.9, (s, k) => { s.roar = k < 1 ? 1 : 0 })
+    const run = p.walk(2.4, 'barnaby', [{ x: 280, y: 400 }, GATE, { x: 320, y: 458 }, { x: BEND.x, y: BEND.y - 6 }], 84)
+    p.add(2.4, run - 2.4, (s, k) => { s.roar = k < 1 ? 1 : 0 })
     const ring = new Map(RIVER_RING.map(([id, x, y]) => [id, { x, y }]))
-    p.walk(4.1, 'r8', [{ x: 268, y: 408 }, GATE, { x: 300, y: 462 }, ring.get('r8')!], 82)
-    p.walk(4.3, 'r3', [{ x: 300, y: 402 }, { x: GATE.x + 14, y: GATE.y }, { x: 352, y: 470 }, ring.get('r3')!], 82)
-    p.walk(4.6, 'r5', [{ x: 292, y: 400 }, GATE, ring.get('r5')!], 80)
-    p.tween(4.4, 0.4, 'r5', 'rot', 0)
-    p.tween(4.4, 0.4, 'r7', 'rot', 0)
-    p.walk(4.8, 'r9', [{ x: 288, y: 300 }, { x: 300, y: 398 }, GATE, ring.get('r9')!], 96)
-    p.cam(4.2, GATE.x, GATE.y + 20, 2)
+    p.walk(2.6, 'r8', [{ x: 268, y: 408 }, GATE, { x: 300, y: 462 }, ring.get('r8')!], 82)
+    p.walk(2.8, 'r3', [{ x: 300, y: 402 }, { x: GATE.x + 14, y: GATE.y }, { x: 352, y: 470 }, ring.get('r3')!], 82)
+    p.tween(2.9, 0.4, 'r5', 'rot', 0)
+    p.tween(2.9, 0.4, 'r7', 'rot', 0)
+    p.walk(3.3, 'r5', [{ x: 292, y: 400 }, GATE, ring.get('r5')!], 80)
+    p.walk(3.3, 'r9', [{ x: 288, y: 300 }, { x: 300, y: 398 }, GATE, ring.get('r9')!], 96)
+    p.cam(2.7, GATE.x, GATE.y + 20, 2)
     p.cam(run - 0.8, BEND.x, BEND.y - 30, 2)
   },
   // four of them hold him under at the bend; it takes a long time; then back to Loin, made to look
@@ -862,15 +996,18 @@ const ACTS: Readonly<Record<string, ActFn>> = {
     const there = p.walk(at + 0.45, 'leader', [IRON_AT], 70)
     p.cam(at + 0.45, POST.x + 16, POST.y - 10, 2.4)
     p.set(there, 'leader', { dir: 'left', swing: 0.6 })
-    // into his shoulder, and held there while he screams himself hoarse
+    // into his shoulder, and held there while he screams himself hoarse: his eyes screwed shut and his mouth wide, the
+    // smoke coming off the tip at the shoulder
     p.tween(there + 0.2, 0.2, 'leader', 'swing', IRON_PRESS)
     const t = there + 0.4
     p.mark(t, 'loin', 'brand')
-    p.flash(t, FIRE.orange, 0.35)
+    p.flash(t, FIRE.orange, 0.3)
     p.shake(t, 4, 2.2)
     p.tween(t, 0.2, 'loin', 'fight', 1)
-    p.add(t, 2.4, (s, k) => { s.burning = k < 1 ? 1 : 0 })
+    p.tween(t, 0.12, 'loin', 'bob', -2)
+    p.add(t, 3, (s, k) => { s.burning = k < 0.8 ? 1 : 0; s.scream = k < 1 ? 1 : 0 })
     p.tween(t + 2.4, 0.6, 'loin', 'fight', 0.1)
+    p.tween(t + 2.4, 0.6, 'loin', 'bob', 1)
     p.stage(t, 2.8, 'ironHeat', 0.3)
   },
   // the iron off him, the smoke off the mark, and Loin hanging in the rope
@@ -883,17 +1020,19 @@ const ACTS: Readonly<Record<string, ActFn>> = {
     p.tween(0.5, 1, 'loin', 'bob', 3)
     p.cam(0.2, POST.x, POST.y - 8, 2)
   },
-  // he crouches beside the post and wipes Loin's face with his handkerchief
+  // he crouches in front of the post, low and close, and wipes Loin's face with his handkerchief
   'handkerchief': (p) => {
-    p.walk(0, 'leader', [{ x: POST.x + 30, y: POST.y - 2 }], 28)
-    p.set(0.6, 'leader', { dir: 'left', pose: 'crouch', hold: 'cloth' })
+    const at = p.walk(0, 'leader', [{ x: POST.x + 34, y: POST.y + 16 }, CROUCH], 30)
+    p.set(at, 'leader', { dir: 'left', pose: 'crouch', hold: 'cloth' })
+    p.tween(at, 0.2, 'leader', 'bob', 2)
+    p.tween(at + 0.2, 0.2, 'leader', 'bob', 0)
     for (let i = 0; i < 3; i++) {
-      p.tween(0.9 + i * 0.5, 0.25, 'leader', 'swing', -0.5)
-      p.tween(1.15 + i * 0.5, 0.25, 'leader', 'swing', 0.4)
+      p.tween(at + 0.4 + i * 0.5, 0.25, 'leader', 'swing', -0.5)
+      p.tween(at + 0.65 + i * 0.5, 0.25, 'leader', 'swing', 0.4)
     }
     p.tween(0.9, 1.2, 'loin', 'bob', 1)
     p.add(1.2, 0, (s) => { const f = s.fig('loin'); f.marks = f.marks.filter((m) => m !== 'mouth').concat('wiped') })
-    p.cam(0, POST.x + 10, POST.y - 6, 2)
+    p.cam(0, POST.x + 10, POST.y + 2, 2)
   },
   // gloves on, the fist lets go, and out, all of them: each onto his bike and away down the lane in single file, in
   // no hurry, the sun coming up
@@ -943,7 +1082,7 @@ export const ACT_ORDER: readonly string[] = [
   'barn.in', 'loin.punched', 'loin.tied', 'loin.held', 'stool', 'nod', 'tusker.in', 'tusker.block', 'loin.looks', 'tusker.cut',
   'tusker.hook', 'tusker.open', 'hours', 'loin.begs', 'leader.listens', 'marjoram.in', 'marjoram.looks', 'crate.door', 'leader.asks',
   'marjoram.spits', 'marjoram.tub', 'marjoram.hook', 'rider.after', 'lamp.back', 'lamp.hook', 'untidy', 'barnaby.yard', 'barnaby.free',
-  'barnaby.river', 'river.after', 'iron', 'branded', 'handkerchief', 'riders.go', 'crate',
+  'barnaby.fights', 'barnaby.river', 'river.after', 'iron', 'branded', 'handkerchief', 'riders.go', 'crate',
 ]
 
 /** Every act there is, by id (for the tests' sake: every act the story names is here). */
@@ -987,6 +1126,14 @@ export class NightStage {
   laugh = 0
   roar = 0
   burning = 0
+  /** Loin screaming (the iron): his eyes screwed shut and his mouth wide. */
+  scream = 0
+  /** The cleaver in the block (out of it while it's in a hand). */
+  cleaverIn = true
+  /** Hands on someone (a lift, a drag, holding under): by key, who holds whom and where. */
+  holds = new Map<string, { by: string; on: string; frac: number }>()
+  /** Where a blow lands, for a moment: a burst drawn over everything. */
+  private impacts: { x: number; y: number; t: number }[] = []
   smoking = 0
   bubbles = 0
   steamBoost = 0
@@ -1064,7 +1211,13 @@ export class NightStage {
     if (!ACTS[id]) { this.last = id; return }
     const p = new Plan(this)
     ACTS[id]!(p)
-    this.plan = p.ops.sort((a, b) => a.at - b.at)
+    let ops = p.ops
+    if (RM) {
+      // one cut per framing, never a hop after every move
+      const cams = ops.filter((o) => o.cam).map((o) => ({ at: o.at, x: o.cam!.x, y: o.cam!.y }))
+      ops = [...ops.filter((o) => !o.cam), ...rmCuts(cams).map(({ at, x, y }) => ({ at, dur: 0, run: (s: NightStage) => { s.cam = { x, y }; s.camTo = { x, y } } }))]
+    }
+    this.plan = ops.sort((a, b) => a.at - b.at)
     this.t = 0
     this.end = p.end + 0.35
     this.playing = id
@@ -1078,7 +1231,8 @@ export class NightStage {
     for (const op of p.ops.sort((a, b) => a.at - b.at)) if (!op.fx) op.run(this, 1)
     for (const f of this.figs) { f.hit = 0; f.bob = 0; f.fight = 0; f.thrash = f.pose === 'swim' ? f.thrash : 0 }
     this.knock.clear()
-    this.laugh = 0; this.roar = 0; this.burning = 0; this.spit = null; this.steamBoost = 0; this.bubbles = 0; this.slashing = null
+    this.laugh = 0; this.roar = 0; this.burning = 0; this.scream = 0; this.spit = null; this.steamBoost = 0; this.bubbles = 0; this.slashing = null
+    this.impacts = []
     for (const pl of this.pools) pl.k = 1
     this.drips = []
   }
@@ -1112,6 +1266,8 @@ export class NightStage {
     for (const pl of this.pools) pl.k = Math.min(1, pl.k + dt / Math.max(0.1, pl.grow))
     this.stepDrops(dt)
     this.stepPuffs(dt)
+    for (const im of this.impacts) im.t += dt
+    this.impacts = this.impacts.filter((im) => im.t < 0.16)
     // blood still running off the hung and the hurt, a drop at a time
     for (const d of this.drips) {
       if (this.time > d.until) continue
@@ -1127,8 +1283,10 @@ export class NightStage {
     if (!RM) {
       const steam = 0.25 + this.steamBoost * 0.9
       if (Math.random() < steam * dt * 10) this.puffs.push({ x: TUB.x + (Math.random() - 0.5) * 34, y: TUB.y - 4, t: 0, life: 2.4, vx: (Math.random() - 0.5) * 4, vy: -14, r: 3, col: '#c8c4bc' })
-      if (this.smoking && Math.random() < this.smoking * dt * 12) this.puffs.push({ x: BRAND.x, y: BRAND.y, t: 0, life: 1.8, vx: (Math.random() - 0.5) * 3, vy: -16, r: 2, col: '#8a8480' })
-      if (this.burning && Math.random() < dt * 30) this.puffs.push({ x: BRAND.x, y: BRAND.y, t: 0, life: 1.4, vx: (Math.random() - 0.5) * 6, vy: -22, r: 2, col: '#a09890' })
+      // the smoke off the iron's tip at his shoulder, and off the mark after: up and away from his face, out over the
+      // leader's arm
+      if (this.smoking && Math.random() < this.smoking * dt * 12) this.puffs.push({ x: SHOULDER.x + 2, y: SHOULDER.y - 1, t: 0, life: 1.6, vx: 8 + Math.random() * 6, vy: -9, r: 1.5, col: '#8a8480' })
+      if (this.burning && Math.random() < dt * 30) this.puffs.push({ x: BRAND.x, y: BRAND.y - 1, t: 0, life: 1.2, vx: 10 + Math.random() * 8, vy: -12, r: 1.5, col: '#a09890' })
       if (this.bubbles && Math.random() < this.bubbles * dt * 8) this.puffs.push({ x: BEND.x + (Math.random() - 0.5) * 14, y: BEND.y - 2, t: 0, life: 0.6, vx: 0, vy: 0, r: 1.5, col: '#e8f0f8' })
     }
   }
@@ -1157,6 +1315,28 @@ export class NightStage {
   drip(id: string, seconds: number): void {
     if (this.instant || RM) return
     this.drips.push({ id, until: this.time + seconds, next: 0 })
+  }
+
+  /** A blow landing: a burst for a moment, over everything. */
+  impact(x: number, y: number): void {
+    if (this.instant || RM) return
+    this.impacts.push({ x, y, t: 0 })
+  }
+
+  /** Dust up off the floor where someone lands. */
+  dust(x: number, y: number, n: number): void {
+    if (this.instant || RM) return
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2
+      this.puffs.push({ x: x + Math.cos(a) * 6, y: y + Math.sin(a) * 2, t: 0, life: 0.5, vx: Math.cos(a) * 14, vy: Math.sin(a) * 4 - 4, r: 2, col: '#8a7a64' })
+    }
+  }
+
+  /** The colour a hit flashes someone, or none: only the family flash, white, and never under a flash of the screen in red. */
+  hitTint(id: string): string | null {
+    if (!VICTIMS.has(id)) return null
+    if (this.flash && this.flash.col.toLowerCase() !== '#ffffff') return null
+    return '#ffffff'
   }
 
   /** Water thrown up white (the tub, the river). */
@@ -1205,7 +1385,7 @@ export class NightStage {
   draw(g: G, boxUp: boolean): void {
     if (!this.floor || !this.stainCanvas) return
     // the box's top over the floor: the camera frames what's left over it, easing as the box comes and goes
-    this.view += ((boxUp ? H - 86 : H) - this.view) * (this.instant || RM ? 1 : 0.08)
+    this.view += ((boxUp ? H - 86 : H) - this.view) * (this.instant || RM ? 1 : 0.2)
     const view = this.view
     let cx = Math.round(Math.max(0, Math.min(this.mapW - W, this.cam.x - W / 2)))
     let cy = Math.round(Math.max(0, Math.min(this.mapH - view, this.cam.y - view / 2)))
@@ -1218,6 +1398,15 @@ export class NightStage {
     g.fillRect(0, 0, W, H)
     g.translate(-cx, -cy)
     g.drawImage(this.floor, 0, 0)
+    // past the map's foot (the camera low on the river as a line's box goes), the river runs on, mirrored, never black
+    if (cy + H > this.mapH) {
+      const band = Math.min(96, this.mapH)
+      g.save()
+      g.translate(0, this.mapH * 2)
+      g.scale(1, -1)
+      g.drawImage(this.floor, 0, this.mapH - band, this.mapW, band, 0, this.mapH - band, this.mapW, band)
+      g.restore()
+    }
     this.drawGutter(g)
     g.drawImage(this.stainCanvas, 0, 0)
     for (const pl of this.pools) {
@@ -1231,7 +1420,7 @@ export class NightStage {
     // everything that stands, back to front
     const items: { y: number; draw: () => void }[] = []
     items.push({ y: POST.y - 4, draw: () => drawPost(g) })
-    items.push({ y: BLOCK.y + 4, draw: () => drawBlock(g) })
+    items.push({ y: BLOCK.y + 4, draw: () => drawBlock(g, this.cleaverIn) })
     items.push({ y: TUB.y - 12, draw: () => drawTubBack(g) })
     items.push({ y: TUB.y + 16, draw: () => drawTubFront(g, this.ironInFire) })
     items.push({ y: PLOUGH.y + 2, draw: () => drawPlough(g, this.ropeCut) })
@@ -1245,6 +1434,7 @@ export class NightStage {
     // the rope round Loin and the post, the brand, the hands in the bristles, the handkerchief at his face
     this.drawRope(g)
     for (const [on, by] of this.grips) this.drawGrip(g, by, on)
+    for (const h of this.holds.values()) this.drawHands(g, h.by, h.on, h.frac)
     // the knives last of all: a blade at work is never lost behind the one it's at work on
     for (const k of this.knives) k()
     this.knives = []
@@ -1276,10 +1466,35 @@ export class NightStage {
     }
     g.restore()
     if (this.flash && !RM) {
-      g.globalAlpha = Math.max(0, Math.min(1, this.flash.a))
-      g.fillStyle = this.flash.col
-      g.fillRect(0, 0, W, H)
+      const a = Math.max(0, Math.min(1, this.flash.a))
+      if (this.flash.col.toLowerCase() === '#ffffff') {
+        g.globalAlpha = a
+        g.fillStyle = this.flash.col
+        g.fillRect(0, 0, W, H)
+      } else {
+        // a red flash comes in from the edges, the middle (where it happens) left clear: a red wash over the pale masks
+        // and the light floor would make pink of them, and Sir Loin is the only pink (round 23)
+        const v = g.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, W * 0.62)
+        v.addColorStop(0, 'rgba(0,0,0,0)')
+        v.addColorStop(1, this.flash.col)
+        g.globalAlpha = Math.min(1, a * 1.6)
+        g.fillStyle = v
+        g.fillRect(0, 0, W, H)
+      }
       g.globalAlpha = 1
+    }
+    // where a blow lands, a burst for a moment, over the flash so nothing tints it
+    if (this.impacts.length) {
+      g.save()
+      g.translate(-cx, -cy)
+      for (const im of this.impacts) {
+        const r = im.t < 0.06 ? 2 : 4
+        const x = Math.round(im.x), y = Math.round(im.y)
+        rect(g, x - r, y, r * 2 + 1, 1, '#ffffff')
+        rect(g, x, y - r, 1, r * 2 + 1, '#ffffff')
+        if (im.t < 0.1) { rect(g, x - 1, y - 1, 3, 3, FIRE.white); rect(g, x - r + 1, y - r + 1, 1, 1, '#ffffff'); rect(g, x + r - 1, y - r + 1, 1, 1, '#ffffff'); rect(g, x - r + 1, y + r - 1, 1, 1, '#ffffff'); rect(g, x + r - 1, y + r - 1, 1, 1, '#ffffff') }
+      }
+      g.restore()
     }
   }
 
@@ -1386,6 +1601,7 @@ export class NightStage {
     const y = Math.round(f.y + (kn?.y ?? 0) + laugh)
     g.globalAlpha = f.alpha
     if (f.pose === 'hang') { this.drawHung(g, f, x); g.globalAlpha = 1; return }
+    if (f.pose === 'body') { this.drawBody(g, f, x, y); g.globalAlpha = 1; return }
     const walking = f.moved && f.pose !== 'ride' && f.pose !== 'kneel' && f.pose !== 'lie' && f.pose !== 'swim'
     const struggling = !RM && f.fight > 0.4 && Math.floor(this.time * 8 + f.x) % 2 === 0
     const frame = walking || struggling ? [1, 0, 3, 0][Math.floor(f.walked / 5 + (struggling ? this.time * 8 : 0)) % 4] ?? 0 : Math.floor(this.time * 2 + f.x) % 13 === 0 && f.id !== 'tusker' ? 5 : 0
@@ -1401,7 +1617,7 @@ export class NightStage {
       if (rim) g.drawImage(rim, -Math.round(s.width / 2), -s.height + (f.pose === 'lie' ? 6 : 0))
       g.drawImage(s, -Math.round(s.width / 2), -s.height + (f.pose === 'lie' ? 6 : 0))
       g.restore()
-      if (f.hit > 0) this.hitFlash(g, s, x, y - f.z, f.rot)
+      if (f.hit > 0) this.hitFlash(g, f, s, x, y - f.z, f.rot)
       this.drawHold(g, f, x, y)
       g.globalAlpha = 1
       return
@@ -1450,7 +1666,8 @@ export class NightStage {
     if (rim) g.drawImage(rim, 0, 0, s.width, s.height - cut, sx, sy, s.width, s.height - cut)
     if (cut) g.drawImage(s, 0, 0, s.width, s.height - cut, sx, sy, s.width, s.height - cut)
     else g.drawImage(s, sx, sy)
-    if (f.hit > 0) this.hitFlash(g, s, x, sy + s.height - cut, 0, cut)
+    if (f.hit > 0) this.hitFlash(g, f, s, x, sy + s.height - cut, 0, cut)
+    if (f.id === 'loin') this.loinAt = { x: sx, y: sy }
     if (!behind) this.drawHold(g, f, x, y)
     g.globalAlpha = 1
   }
@@ -1470,8 +1687,12 @@ export class NightStage {
   }
   private readonly rims = new Map<HTMLCanvasElement, HTMLCanvasElement>()
 
-  private hitFlash(g: G, s: HTMLCanvasElement, x: number, bottom: number, rot: number, cut = 0): void {
-    if (RM) return
+  /** Where Loin's sprite was last drawn (its top left), for his face over it. */
+  private loinAt: P = { x: 0, y: 0 }
+
+  private hitFlash(g: G, f: Fig, s: HTMLCanvasElement, x: number, bottom: number, rot: number, cut = 0): void {
+    const tint = this.hitTint(f.id)
+    if (RM || !tint) return
     const key = `white|${s.width}x${s.height}`
     let wc = this.sprites.get(key)
     if (!wc) { [wc] = canvas(s.width, s.height); this.sprites.set(key, wc) }
@@ -1480,14 +1701,69 @@ export class NightStage {
     wg.globalCompositeOperation = 'source-over'
     wg.drawImage(s, 0, 0)
     wg.globalCompositeOperation = 'source-in'
-    wg.fillStyle = '#ffffff'
+    wg.fillStyle = tint
     wg.fillRect(0, 0, s.width, s.height)
     g.save()
-    g.globalAlpha = 0.6
+    g.globalAlpha = 0.5
     g.translate(x, bottom)
     g.rotate(rot)
     g.drawImage(wc, 0, 0, s.width, s.height - cut, -Math.round(s.width / 2), -s.height + cut, s.width, s.height - cut)
     g.restore()
+  }
+
+  /**
+   * A body on the floor (round 23: not a sprite turned on its side, which read as two discs): the hung body laid along
+   * the boards, its heels the way `rot` turns them (a quarter turn: heels to the right), a little flattened as anything
+   * lying down is from above, with its shadow and the lamplight's rim.
+   */
+  private drawBody(g: G, f: Fig, x: number, y: number): void {
+    const c = this.hungArt(f.hung || 'tusker')
+    const lift = Math.round(f.z)
+    oval(g, x, y, (c.height * BODY_L) / 2, 6, 'rgba(10,6,4,.4)')
+    g.save()
+    g.translate(x, y - 7 - lift)
+    g.rotate(f.rot)
+    // the hung body is long (its arms hang past its head): laid down, to a body's length on the boards
+    g.scale(BODY_W, BODY_L)
+    const w = c.width, h = c.height
+    g.drawImage(this.rimOf(c), -Math.round(w / 2), -Math.round(h / 2))
+    g.drawImage(c, -Math.round(w / 2), -Math.round(h / 2))
+    g.restore()
+  }
+
+  /** A point on someone, `frac` of the way from their feet (0) to their head (1), where a hand takes hold of them. */
+  private partOf(f: Fig, frac: number): P {
+    if (f.pose === 'body') {
+      const len = (this.hungArt(f.hung || 'tusker').height * BODY_L) / 2 - 6
+      const k = 1 - 2 * frac
+      return { x: f.x + Math.sin(f.rot) * len * k, y: f.y - 7 - f.z - Math.cos(f.rot) * len * k }
+    }
+    if (f.pose === 'tub' || f.pose === 'swim') {
+      // the head and shoulders at the water: pressed down there
+      const water = f.pose === 'tub' ? TUB.y + 2 : f.y - 2
+      const top = f.y - 44 + 8 + Math.round(f.sink)
+      return { x: f.x, y: Math.max(top + 6 + (1 - frac) * 10, water - 6) }
+    }
+    const tall = f.id === 'tusker' ? 48 : 44
+    const along = tall * frac
+    // turned about the feet: up the body the way it points
+    return { x: f.x + Math.sin(f.rot) * along, y: f.y - f.z - Math.cos(f.rot) * along }
+  }
+
+  /** A rider's hands on someone: his arm from the shoulder, the gloved fist closed on them. */
+  private drawHands(g: G, byId: string, onId: string, frac: number): void {
+    const by = this.fig(byId), on = this.fig(onId)
+    if (by.pose === 'gone' || on.pose === 'gone') return
+    const to = this.partOf(on, frac)
+    const side = to.x < by.x ? -1 : 1
+    const from = { x: by.x + side * 6, y: by.y - 20 - by.z }
+    // a little short of the middle of them, on their near side
+    const fx = Math.round(to.x - side * 3), fy = Math.round(to.y)
+    line(g, from.x, from.y, fx, fy, '#111d36', 5)
+    line(g, from.x, from.y, fx, fy, GLOVE.blackL, 3)
+    oval(g, fx, fy, 3, 3, '#111d36')
+    oval(g, fx, fy, 2.2, 2.2, GLOVE.black)
+    rect(g, fx - 1, fy - 2, 2, 1, GLOVE.blackL)
   }
 
   private drawHung(g: G, f: Fig, x: number): void {
@@ -1521,6 +1797,7 @@ export class NightStage {
     switch (f.hold) {
       case 'club': stick(g, hand.x, hand.y, a, 16, '#8a5a30', '#b07a44'); break
       case 'knife': case 'knife.wet': { const wet = f.hold === 'knife.wet'; const hx = hand.x, hy = hand.y; this.knives.push(() => blade(g, hx, hy, a, wet)); break }
+      case 'cleaver': { const hx = hand.x, hy = hand.y; this.knives.push(() => cleaver(g, hx, hy, a)); break }
       case 'share': stick(g, hand.x, hand.y, a, 14, IRON.dark, IRON.mid, 5); if (f.marks.includes('bleed') || f.swing > 1) rect(g, hand.x - 2, hand.y - 12, 3, 4, BLOOD.mid); break
       case 'iron': case 'iron.hot': {
         if (f.dir === 'left' || f.dir === 'right') { const tip = ironTip(x, y, f.dir, f.swing); line(g, hand.x, hand.y, tip.x, tip.y, '#111d36', 4); line(g, hand.x, hand.y, tip.x, tip.y, '#4a4a54', 2); oval(g, hand.x, hand.y, 2.5, 2.5, '#2a1c16') }
@@ -1553,12 +1830,43 @@ export class NightStage {
       for (let k = 0; k < 26; k += 4) rect(g, POST.x - 13 + k, y, 2, 1, '#9a8050')
     }
     if (this.burning || loin.marks.includes('brand')) {
-      // the mark on his shoulder, raw and black, where the iron's tip went in
-      const bx = BRAND.x - 2, by = BRAND.y - 2 + slump
+      // the mark on his shoulder, raw and black, where the iron's tip went in, between the rope's first two turns
+      const bx = SHOULDER.x - 3, by = SHOULDER.y - 2 + slump
       rect(g, bx, by, 5, 4, BURN.char)
       rect(g, bx + 1, by + 1, 3, 2, this.burning ? FIRE.white : BURN.raw)
-      rect(g, bx - 1, by + 4, 7, 1, BURN.weep)
+      rect(g, bx, by + 4, 5, 1, BURN.crust)
     }
+    if (this.scream > 0) this.drawScream(g, loin)
+  }
+
+  /**
+   * Loin screaming himself hoarse (the iron, round 23: his face stayed calm): his eyes screwed shut, his brows down,
+   * his mouth wide open under his snout. Drawn over his sprite where it was last drawn, so it shakes with him.
+   */
+  private drawScream(g: G, loin: Fig): void {
+    if (loin.dir !== 'down' || loin.pose === 'gone') return
+    const { x: sx, y: sy } = this.loinAt
+    const def = defOf(this.look('loin'))
+    const skin = typeof def.hide === 'string' ? def.hide : '#e9a2ab'
+    const shade = typeof def.dk === 'string' ? def.dk : '#a86470'
+    // the eyes screwed shut: the skin over them, and a crease each, down and in
+    rect(g, sx + 12, sy + 8, 5, 5, skin)
+    rect(g, sx + 20, sy + 8, 5, 5, skin)
+    for (const [ex, d] of [[sx + 12, 1], [sx + 24, -1]] as const) {
+      rect(g, ex, sy + 9, 1, 1, '#111d36')
+      rect(g, ex + d, sy + 10, 1, 1, '#111d36')
+      rect(g, ex + d * 2, sy + 10, 1, 1, '#111d36')
+      rect(g, ex + d * 3, sy + 11, 1, 1, '#111d36')
+      // the brow pulled down hard over it
+      rect(g, ex + (d > 0 ? 0 : -3), sy + 7, 4, 1, shade)
+    }
+    // the mouth wide: dark, the teeth along its top, a tongue in it, his jaw dropped onto the rope
+    rect(g, sx + 14, sy + 16, 9, 6, '#111d36')
+    rect(g, sx + 15, sy + 16, 7, 5, '#2a0c10')
+    rect(g, sx + 15, sy + 16, 7, 1, '#ecebe0')
+    rect(g, sx + 16, sy + 19, 5, 2, BLOOD.bright)
+    // and the sweat off him
+    if (!RM && Math.floor(this.time * 6) % 2 === 0) { rect(g, sx + 9, sy + 6, 1, 2, '#e8f0f8'); rect(g, sx + 27, sy + 5, 1, 2, '#e8f0f8') }
   }
 
   /**
@@ -1586,7 +1894,7 @@ export class NightStage {
     const l = this.fig('leader')
     if (l.hold !== 'cloth' || l.pose === 'gone') return
     const loin = this.fig('loin')
-    const near = Math.abs(l.x - loin.x) < 44 && Math.abs(l.y - loin.y) < 24
+    const near = Math.abs(l.x - loin.x) < 44 && Math.abs(l.y - loin.y) < 34
     const x = near ? Math.round(loin.x + (l.x > loin.x ? 6 : -12) + l.swing * 4) : Math.round(l.x - 10)
     const y = near ? Math.round(loin.y - 31 + loin.bob) : Math.round(l.y - 24)
     if (near) line(g, l.x + (l.x > loin.x ? -8 : 8), l.y - 10, x + 3, y + 3, '#111d36', 3)
@@ -1611,14 +1919,17 @@ export class NightStage {
     if (r11.hold === 'lamp' && r11.pose !== 'gone') out.push({ x: r11.x + (r11.dir === 'left' ? -14 : 14), y: r11.y - 8, r: 70, t: [1.1, 1, 0.8], p: 0.9 })
     const iron = this.ironHeat
     if (this.fig('leader').hold === 'iron.hot' && iron > 0.2) { const l = this.fig('leader'); const tip = ironTip(l.x, l.y, l.dir, l.swing); out.push({ x: tip.x, y: tip.y, r: 50, t: [1.2, 0.7, 0.4], p: iron }) }
-    if (this.sun > 0) out.push({ x: 560, y: 560, r: 520, t: [0.5, 0.38, 0.22], p: this.sun })
+    // the lamps go pale against it, and the sun comes in low and gold off the yard
+    if (this.sun > 0) for (const l of out) l.p *= 1 - this.sun * 0.7
+    if (this.sun > 0) out.push({ x: 600, y: 380, r: 560, t: [0.42, 0.3, 0.1], p: this.sun })
     return out
   }
 
   /** The light, in bands as the game lights a map: the dark of the night (or the grey of the dawn) and the lamps in it. */
   private light(g: G, cx: number, cy: number): void {
     const amb: [number, number, number] = [
-      lerp(lerp(0.26, 0.42, this.dawn), 0.62, this.sun), lerp(lerp(0.27, 0.45, this.dawn), 0.56, this.sun), lerp(lerp(0.4, 0.54, this.dawn), 0.5, this.sun),
+      // and the sun up over it all, warm, through riders.go and the crate (round 23: it never warmed)
+      lerp(lerp(0.26, 0.42, this.dawn), 0.98, this.sun), lerp(lerp(0.27, 0.45, this.dawn), 0.84, this.sun), lerp(lerp(0.4, 0.54, this.dawn), 0.6, this.sun),
     ]
     const n = W * H
     if (!this.lightBuf) this.lightBuf = new Float32Array(n * 3)
@@ -1655,16 +1966,40 @@ export class NightStage {
     g.putImageData(img, 0, 0)
   }
 
+  /**
+   * Who stands in front of the lanterns: everyone upright, as the box their sprite fills. The lanterns hang behind
+   * them all (round 23: the one over the post was drawn over the leader's mask, and its wire down the holder's legs).
+   */
+  private standing(): { l: number; t: number; w: number; h: number }[] {
+    const out: { l: number; t: number; w: number; h: number }[] = []
+    for (const f of this.figs) {
+      if (f.pose === 'gone' || f.pose === 'body' || f.pose === 'hang' || Math.abs(f.rot) > 0.3) continue
+      const tall = f.look === 'leader' ? 60 : f.id === 'tusker' ? 50 : 46
+      const cut = f.pose === 'kneel' ? 9 : f.pose === 'sit' ? 8 : f.pose === 'crouch' ? 11 : 0
+      const top = f.y - f.z - tall + cut + Math.round(f.bob)
+      out.push({ l: f.x - 12, t: top, w: 24, h: f.y - top + 1 })
+    }
+    return out
+  }
+
+  private lampCanvas: HTMLCanvasElement | null = null
+
   private drawLit(g: G): void {
     const t = RM ? 0 : this.time
-    // the lanterns on their wires from the roof
+    // the lanterns on their wires from the roof, behind whoever stands in front of them
+    if (!this.lampCanvas) this.lampCanvas = canvas(this.mapW, this.mapH)[0]
+    const lc = this.lampCanvas
+    const lg = lc.getContext('2d')!
+    lg.clearRect(0, 0, lc.width, lc.height)
     for (const [i, { x: lx, y: ly }] of LANTERNS.entries()) {
-      rect(g, lx, ly - 40, 1, 40, IRON.dark)
-      rect(g, lx - 3, ly, 7, 8, '#2a2a30')
+      rect(lg, lx, ly - 40, 1, 40, IRON.dark)
+      rect(lg, lx - 3, ly, 7, 8, '#2a2a30')
       const fl = RM ? 1 : 0.85 + 0.15 * Math.sin(t * 11 + i * 2)
-      rect(g, lx - 2, ly + 1, 5, 6, fl > 0.9 ? FIRE.white : FIRE.yellow)
-      rect(g, lx - 3, ly + 8, 7, 1, '#2a2a30')
+      rect(lg, lx - 2, ly + 1, 5, 6, fl > 0.9 ? FIRE.white : FIRE.yellow)
+      rect(lg, lx - 3, ly + 8, 7, 1, '#2a2a30')
     }
+    for (const b of this.standing()) lg.clearRect(b.l, b.t, b.w, b.h)
+    g.drawImage(lc, 0, 0)
     // the fire under the tub
     for (let k = 0; k < 40; k += 4) {
       const h = 3 + Math.round(3 * (0.5 + 0.5 * Math.sin(t * 9 + k)))
@@ -1726,7 +2061,7 @@ function drawPost(g: G): void {
   oval(g, x, bottom + 1, 10, 3, 'rgba(10,6,4,.4)')
 }
 
-function drawBlock(g: G): void {
+function drawBlock(g: G, withCleaver: boolean): void {
   const { x, y } = BLOCK
   oval(g, x, y + 4, 16, 5, 'rgba(10,6,4,.4)')
   rect(g, x - 14, y - 10, 28, 12, '#5a3a20')
@@ -1734,7 +2069,8 @@ function drawBlock(g: G): void {
   oval(g, x, y - 10, 14, 5, '#a08060')
   oval(g, x, y - 10, 9, 3, '#8a6a48')
   oval(g, x, y - 10, 4, 1.5, '#a08060')
-  // the cleaver in it
+  // the cleaver in it, till it's taken up
+  if (!withCleaver) { rect(g, x + 4, y - 11, 5, 1, '#2a1a10'); return }
   rect(g, x + 2, y - 20, 8, 7, '#aab0ba')
   rect(g, x + 2, y - 20, 8, 1, '#e8ecf2')
   rect(g, x + 10, y - 18, 6, 2, '#3a2a22')
@@ -1814,6 +2150,27 @@ function stick(g: G, x: number, y: number, a: number, len: number, dark: string,
   oval(g, x, y, 2.5, 2.5, '#2a1c16')
 }
 
+/** The block's cleaver in a gloved fist: a short handle and the broad blade, its edge the way it swings. */
+function cleaver(g: G, x: number, y: number, a: number): void {
+  const ux = Math.sin(a), uy = -Math.cos(a)
+  const nx = -uy, ny = ux
+  const hx = x + ux * 7, hy = y + uy * 7
+  line(g, x, y, hx, hy, '#111d36', 4)
+  line(g, x, y, hx, hy, '#3a2a22', 2)
+  // the blade: from the handle's end, out along the swing and broad to its edge
+  for (let i = 0; i < 9; i++) {
+    const bx = hx + ux * i, by = hy + uy * i
+    line(g, bx - nx, by - ny, bx + nx * 6, by + ny * 6, '#111d36', 3)
+  }
+  for (let i = 1; i < 8; i++) {
+    const bx = hx + ux * i, by = hy + uy * i
+    line(g, bx, by, bx + nx * 5, by + ny * 5, '#aab0ba', 1)
+  }
+  line(g, hx + ux * 8, hy + uy * 8, hx + ux * 8 + nx * 5, hy + uy * 8 + ny * 5, '#e8ecf2', 1)
+  line(g, hx + nx * 5, hy + ny * 5, hx + ux * 8 + nx * 5, hy + uy * 8 + ny * 5, BLOOD.mid, 1)
+  oval(g, x, y, 2.5, 2.5, '#2a1c16')
+}
+
 /** A long knife in a gloved fist, its blade red with `wet`. */
 function blade(g: G, x: number, y: number, a: number, wet: boolean): void {
   // a long knife: a dark edge round it so it reads against anything, the steel, and a point of light on it
@@ -1848,13 +2205,17 @@ function paintMark(p: G, m: string, w: number, h: number, dir: Face): void {
     case 'brand':
       return
     case 'bleed':
-      if (dir !== 'up') { rect(p, w * 0.6, h * 0.16, 2, h * 0.14, BLOOD.mid); rect(p, w * 0.44, h * 0.42, w * 0.12, 2, BLOOD.mid) }
+      // from the nose and a cut at the temple, down the front: the eyes left clear, so the face still reads
+      if (dir !== 'up') { rect(p, w * 0.7, h * 0.14, 2, h * 0.14, BLOOD.mid); rect(p, w * 0.46, h * 0.41, w * 0.1, 2, BLOOD.mid) }
       dith(p, w * 0.25, h * 0.55, w * 0.5, h * 0.22, BLOOD.mid, 0.35)
-      splat(p, w * 0.5, h * 0.3, w * 0.35, 14, 7)
+      splat(p, w * 0.52, h * 0.6, w * 0.3, 14, 7)
       return
     case 'beaten':
-      dith(p, w * 0.2, h * 0.1, w * 0.6, h * 0.3, BLOOD.dark, 0.3)
-      rect(p, w * 0.36, h * 0.2, w * 0.3, 2, BLOOD.bright)
+      // a split brow at one side and the bruise round it, running down his cheek (round 23: a bar across his eyes hid
+      // whose face it was)
+      rect(p, w * 0.62, h * 0.13, w * 0.14, 2, BLOOD.bright)
+      rect(p, w * 0.7, h * 0.15, 1, h * 0.14, BLOOD.mid)
+      dith(p, w * 0.6, h * 0.17, w * 0.16, h * 0.09, BLOOD.dark, 0.35)
       return
     case 'arm':
       // the forearm the wrong way, the bone through the sleeve

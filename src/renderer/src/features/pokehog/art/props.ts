@@ -6,7 +6,7 @@
 import { bike, trike, withGrid, type SpriteDir } from './cast'
 import { S } from './grid'
 
-export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden', 'stall.shut', 'stall.sheeted', 'window.dark', 'hat.dropped'])
+export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'sheet.over', 'sheet.over.end', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden', 'stall.shut', 'stall.sheeted', 'window.dark', 'hat.dropped'])
 
 const NIGHT = '#111d36'
 
@@ -138,6 +138,23 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       r(4, 8, 16, 12, '#e8e2d2'); r(4, 8, 16, 2, '#f4efe4'); r(5, 19, 14, 1, '#c8c0b0')
       r(9, 8, 1, 2, '#9a7048'); r(15, 8, 1, 2, '#9a7048')
       break
+    case 'sheet.over':
+    case 'sheet.over.end': {
+      // the morning after: the sheet off the line laid over them in the yard, two tiles long, their shapes under it
+      // (round 23). The head end rounded on the first tile, running on across the second to the small shape at its foot.
+      const first = id === 'sheet.over'
+      const x0 = first ? 3 : 0, x1 = first ? 24 : 21
+      r(x0 + 2, 21, x1 - x0 - 4, 7, '#c8c0b0')
+      r(x0, 23, x1 - x0, 5, '#c8c0b0')
+      // the lumps: shoulders and heads under the cloth, the light along their tops
+      const lumps = first ? [[8, 6], [18, 6]] : [[5, 6], [15, 3.5]]
+      for (const [cx, rx] of lumps) { o(cx!, 23, rx!, 4.5, '#e8e2d2'); o(cx!, 21.5, rx! - 1.5, 2, '#f4efe4') }
+      r(x0 + 1, 26, x1 - x0 - 2, 2, '#e8e2d2')
+      r(x0, 27, x1 - x0, 1, '#a8a090')
+      // where it's soaked through
+      if (first) { r(9, 25, 2, 1, '#7a2a24'); r(17, 26, 3, 1, '#7a2a24') } else r(4, 26, 2, 1, '#7a2a24')
+      break
+    }
     case 'arm.hester':
       // Hester's arm held out from her shoulder for Pip to stand on, on the night she teaches her the note: a short
       // sleeve of her shirt, the forearm level and the hand closed at its end (placed with Hester, 8 units right of her

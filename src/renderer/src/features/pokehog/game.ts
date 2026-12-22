@@ -2110,7 +2110,9 @@ export class Game {
     }
     if (pal && overHop) pipTo = { dx: overHop * 24 }
     // midsummer: sat in the grass with his back against Tusker's chair, in front of it, until the night takes him
-    const sat = this.flags.has('c4.sat') && !this.flags.has('c4.dawn') && this.map.id === 'lowfield.yard' && me.x === 12 && me.y === 8 && still
+    const sat = (this.flags.has('c4.sat') && !this.flags.has('c4.dawn') && this.map.id === 'lowfield.yard' && me.x === 12 && me.y === 8 && still)
+      // the morning after (round 23): sat in the grass beside them under the sheet, till Coyle's cart has been
+      || (this.flags.has('c4.dawn.sheet') && this.map.id === 'lowfield.yard' && me.x === 12 && me.y === 9 && still)
     if (still) {
       // Act II's bridge: asking Brannock for the toll from the planks beside him, Loin stands a little back off him
       const bnk = this.map.id === 'bramblecross.bridge' && this.flags.has('c5') ? this.actors.find((a) => a.npc.id === 'brannock' && !isWalking(a.w)) : undefined

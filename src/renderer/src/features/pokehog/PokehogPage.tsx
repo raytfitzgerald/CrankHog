@@ -13,6 +13,8 @@ const SAVE_KEY = profileKey('pokehog.save')
 const CUT_KEY = profileKey('pokehog.rideCut')
 /** The app's top strip, where the piggy bank and the devices chip float over the page (AppShell's h-11), and a little room. */
 const CHIP_STRIP = 48
+/** A save stamped with the time it's kept, as one the game made itself would be. */
+const stampedNow = (s: SaveGame): SaveGame => ({ ...s, at: Date.now() })
 
 const KEYS: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right' }
 const ACT = new Set(['KeyZ', 'Space', 'Enter'])
@@ -37,8 +39,8 @@ const JUMPS: { label: string; save: SaveGame }[] = [
   { label: 'The badger (a pet fight)', save: { v: 1, chapter: 2, map: 'lowfield.lane', x: 9, y: 11, dir: 'down', flags: [...C2_DONE.filter((f) => f !== 'mouse' && f !== 'c2-badger.won')], at: 0 } },
   { label: 'Chapter 3, the Fair', save: { v: 1, chapter: 3, map: 'lowfield.green', x: 8, y: 7, dir: 'left', flags: [...C2_DONE, 'c3', 'c3.letter', 'away', 'c3.green'], at: 0 } },
   { label: 'Chapter 4, midsummer (18+)', save: { v: 1, chapter: 3, map: 'lowfield.house', x: 2, y: 2, dir: 'left', flags: [...C2_DONE, 'c3', 'c3.letter', 'c3.green', 'c3-fair.done', 'c3-fair.close', 'c3.packet', 'c1.barn', 'dusk'], at: 0 } },
-  ...(['c4.night.barn', 'c4.night.tusker', 'c4.night.hours', 'c4.night.hester', 'c4.night.barnaby', 'c4.night.end'] as const).map((resume, i) => ({
-    label: `Chapter 4, the night ${['in the barn', 'Tusker', 'the hours', 'the lamp', 'Barnaby', 'the end'][i]} (18+)`,
+  ...(['c4.night.barn', 'c4.night.tusker', 'c4.night.hours', 'c4.night.hester', 'c4.night.barnaby', 'c4.night.iron', 'c4.night.end'] as const).map((resume, i) => ({
+    label: `Chapter 4, the night ${['in the barn', 'Tusker', 'the hours', 'the lamp', 'Barnaby', 'the iron', 'the end'][i]} (18+)`,
     save: { v: 1 as const, chapter: 4, map: 'lowfield.barn.night', x: 12, y: 6, dir: 'down' as const, flags: C4_NIGHT, at: 0, resume },
   })),
   { label: 'Chapter 4, the morning after', save: { v: 1, chapter: 4, map: 'lowfield.yard', x: 12, y: 9, dir: 'up', flags: [...C2_DONE, 'c3', 'c3.letter', 'c3.green', 'c3-fair.done', 'c3-fair.close', 'c3.packet', 'c1.barn', 'c4', 'c4.short', 'c4.lights', 'c4.dawn'], at: 0 } },
@@ -220,22 +222,33 @@ export function PokehogPage() {
     }
   }, [])
 
-  // a ride's cards sit in the picture's top corners, where the app's devices chip floats over the page: as a ride starts,
-  // the picture is brought down below the chip's strip (as the app's own ride screen keeps it clear), never under it
+  // the app's devices chip floats over the page's top right corner, where the picture's corner (a ride's cards, a
+  // scene's riders) would go under it: as a ride or a scene starts, and whenever the page comes to rest with the
+  // picture's top tucked up under the chip's strip, it's brought down below the strip (as the app's own ride screen
+  // keeps it clear), and the cockpit along its foot in view too where the window lets it be (round 23)
+  const clearChip = (bring = false) => requestAnimationFrame(() => {
+    const el = room.current
+    const scroller = el?.closest('.overflow-auto')
+    if (!el || !scroller) return
+    const box = el.getBoundingClientRect(), port = scroller.getBoundingClientRect()
+    const top = box.top - port.top, bottom = box.bottom - port.top
+    // (only with most of the picture in view: scrolled on down to the panel under it, it's left where it is)
+    // (a jump from the panel under it brings it all the way back up)
+    if (top < CHIP_STRIP && (bring || top > -box.height / 3)) scroller.scrollBy({ top: top - CHIP_STRIP })
+    else if (top >= CHIP_STRIP && bottom > scroller.clientHeight) scroller.scrollBy({ top: Math.min(bottom - scroller.clientHeight + 8, top - CHIP_STRIP) })
+  })
+  const playing = view.riding || view.busy
   useEffect(() => {
-    if (!view.riding) return
-    const keep = () => {
-      const el = room.current
-      const scroller = el?.closest('.overflow-auto')
-      if (!el || !scroller) return
-      const box = el.getBoundingClientRect(), view = scroller.getBoundingClientRect()
-      const top = box.top - view.top, bottom = box.bottom - view.top
-      // below the chip's strip, and the cockpit along its foot in view too where the window lets it be
-      if (top < CHIP_STRIP) scroller.scrollBy({ top: top - CHIP_STRIP })
-      else if (bottom > scroller.clientHeight) scroller.scrollBy({ top: Math.min(bottom - scroller.clientHeight + 8, top - CHIP_STRIP) })
-    }
-    keep()
-  }, [view.riding])
+    if (!playing) return
+    clearChip()
+    const scroller = room.current?.closest('.overflow-auto')
+    if (!scroller) return
+    // scrolled by hand while it plays: once the page settles, out from under the chip again (never fighting the scroll)
+    let settle = 0
+    const onScroll = () => { clearTimeout(settle); settle = window.setTimeout(clearChip, 220) }
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    return () => { clearTimeout(settle); scroller.removeEventListener('scroll', onScroll) }
+  }, [playing])
 
   // the ride's numbers in the rider's own units
   const units = useSettings((s) => s.units)
@@ -254,7 +267,9 @@ export function PokehogPage() {
     if (s) game.current?.load(s)
   }
   // a jump is kept as the save, as the checkpoint it starts at would be in play, so leaving and coming back resumes there
-  const jump = (s: SaveGame) => {
+  const jump = (jumpTo: SaveGame) => {
+    // stamped now, as a save the game made itself would be (round 23: a jump said it was saved at midnight in 1970)
+    const s = stampedNow(jumpTo)
     game.current?.load(s)
     if (s.flags.length === 0) {
       game.current?.newGame()
@@ -263,6 +278,7 @@ export function PokehogPage() {
     localStorage.setItem(SAVE_KEY, JSON.stringify(s))
     setSaved(s)
     game.current?.markSaved()
+    clearChip(true)
   }
   const controls = (c: Parameters<Game['setRideControls']>[0]) => game.current?.setRideControls(c)
 

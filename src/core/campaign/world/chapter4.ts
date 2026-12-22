@@ -258,7 +258,8 @@ const NIGHT_HESTER: Script = [
 const SHORT_BARNABY: Script = [
   { closeup: 'loin.hurt', mood: 2 },
   { narrate: 'Barnaby. They save him for the end because he\u2019s the strongest. They\u2019ve had him tied in the yard all night, listening.' },
-  { narrate: 'Near dawn he gets his hands free on the edge of the plough, and kills one of them with it, a rider who never gets up again. Then he fights the rest of them all the way down the yard and across the field to the river, roaring Loin\u2019s name.' },
+  { narrate: 'Near dawn he gets his hands free on the edge of the plough, and kills one of them with it, a rider who never gets up again.' },
+  { narrate: 'Then he fights the rest of them all the way down the yard and across the field to the river, roaring Loin\u2019s name.' },
   { narrate: 'Four of them hold him under at the bend. It takes a long time. Loin can see it through the barn door, past his father, and the rider holding his head makes sure he does.' },
   { narrate: 'The current takes Barnaby round the bend.' },
   { say: 'leader', text: 'The river can have what\u2019s left.', mood: 0 },
@@ -272,7 +273,7 @@ const SHORT_BARNABY: Script = [
 
 /**
  * Barnaby on the stage: tied at the plough in the yard all night, free near dawn, the rider he kills, the fight down
- * the yard and across the field, the river at the bend; then the iron, the brand and the handkerchief, at the post.
+ * the yard and across the field, the river at the bend; then on to the iron's checkpoint.
  */
 const FULL_BARNABY: Script = [
   { warp: AT_POST },
@@ -280,12 +281,26 @@ const FULL_BARNABY: Script = [
   { act: 'barnaby.yard' },
   { narrate: 'Barnaby. They save him for the end because he\u2019s the strongest. They\u2019ve had him tied in the yard all night, listening.' },
   { act: 'barnaby.free' },
-  { narrate: 'Near dawn he gets his hands free on the edge of the plough, and kills one of them with it, a rider who never gets up again. Then he fights the rest of them all the way down the yard and across the field to the river, roaring Loin\u2019s name.' },
+  { narrate: 'Near dawn he gets his hands free on the edge of the plough, and kills one of them with it, a rider who never gets up again.' },
+  // round 23: the run to the river is an act of its own, under its own line
+  { act: 'barnaby.fights' },
+  { narrate: 'Then he fights the rest of them all the way down the yard and across the field to the river, roaring Loin\u2019s name.' },
   { act: 'barnaby.river' },
   { narrate: 'Four of them hold him under at the bend. It takes a long time. Loin can see it through the barn door, past his father, and the rider holding his head makes sure he does.' },
   { act: 'river.after' },
   { narrate: 'The current takes Barnaby round the bend.' },
   { say: 'leader', text: 'The river can have what\u2019s left.', mood: 0 },
+  { run: 'c4.night.iron' },
+]
+
+/**
+ * The iron, the brand and the handkerchief, in the full version: a checkpoint of its own (round 23), so a reload at the
+ * post comes back to the leader walking in for the iron rather than to Barnaby at the plough; then the riders going.
+ */
+const NIGHT_IRON: Script = [
+  { checkpoint: true },
+  { warp: AT_POST },
+  { stage: 'c4.barn', at: 'river.after' },
   { act: 'iron' },
   { narrate: 'In the grey light the leader comes back into the barn one last time. He takes an iron from the forge, white at the tip, and presses it into Loin\u2019s shoulder, and holds it there while Loin screams himself hoarse.' },
   { act: 'branded' },
@@ -294,15 +309,15 @@ const FULL_BARNABY: Script = [
   { narrate: 'Then he crouches in front of the post, and wipes Loin\u2019s face with his own handkerchief, and tells him he\u2019s going to live, because someone has to tell the valley what the Family does.' },
   { say: 'leader', text: 'Tell them everything. Leave nothing out.', mood: 1 },
   { say: 'leader', text: 'I\u2019ll know if you do.', mood: 1 },
+  { run: 'c4.night.end' },
 ]
 
 /** Barnaby, near dawn, and the brand: a checkpoint. */
 const NIGHT_BARNABY: Script = [
   { checkpoint: true },
-  { if: ['c4.full'], then: FULL_BARNABY, else: SHORT_BARNABY },
   // the night's last lines and the morning are scenes of their own: a reload late in the night comes back here, not
-  // to the riders' arrival
-  { run: 'c4.night.end' },
+  // to the riders' arrival (the full version through the iron's checkpoint, which goes on to the end)
+  { if: ['c4.full'], then: FULL_BARNABY, else: [...SHORT_BARNABY, { run: 'c4.night.end' }] },
 ]
 
 /**
@@ -336,17 +351,23 @@ const DAWN: Script = [
     { still: null },
     { unset: 'night' },
     { set: 'c4.dawn' },
+    // (round 23) them under the sheet from the line, and Loin sat beside them, till Coyle's cart takes them
+    { set: 'c4.dawn.sheet' },
     // told over the dark, before the farm comes back
     { narrate: 'Old Coyle finds Loin in the morning.' },
     { narrate: 'Loin\u2019s got himself off the post somehow, ribs and all, and he\u2019s taken them down off the hooks, one at a time, all of them, which takes him most of the morning. He\u2019s sitting in the yard with them under a sheet from the line.' },
     { narrate: 'Coyle is sick in the hedge. Then he goes and gets a cart.' },
-    { warp: { map: 'lowfield.yard', x: 12, y: 9, dir: 'down' } },
+    { warp: { map: 'lowfield.yard', x: 12, y: 9, dir: 'right' } },
     { fade: 'in' },
     { camera: 'bracken.after' },
     { narrate: 'Bracken lay across the barn door all night. They stepped over her. She hasn\u2019t let anyone near Barnaby\u2019s bench since.' },
     { camera: null },
     { narrate: 'Pip came back from the loft at first light and sat on the last hook in the barn, where Hester had been, and wouldn\u2019t come down. Then, when Loin went out to the yard, she wouldn\u2019t leave him.' },
+    // the cart's been: the sheet goes back on the line over the dark
+    { fade: 'out' },
+    { unset: 'c4.dawn.sheet' },
     { narrate: 'The village buries them in the top field. Four graves, one with nobody in it. Loin doesn\u2019t speak at the funeral. He doesn\u2019t speak to anyone for a week.' },
+    { fade: 'in' },
   ]
 
 export const CHAPTER4_ADDS: Readonly<Record<string, MapAdds>> = {
@@ -402,7 +423,10 @@ export const CHAPTER4_ADDS: Readonly<Record<string, MapAdds>> = {
       // on its post a row up, clear of whoever stands under it
       { who: 'lantern', x: 12, y: 7, when: ALIVE, block: true },
       // the washing line stands in the way like the bikes do
-      { who: 'sheet', x: 18, y: 7, when: ['c4.dawn'], block: true },
+      { who: 'sheet', x: 18, y: 7, when: ['c4.dawn', '!c4.dawn.sheet'], block: true },
+      // round 23: as the yard comes up in the morning, them under that sheet in the grass, Loin sat beside them
+      { who: 'sheet.over', x: 13, y: 9, when: ['c4.dawn.sheet'], block: true },
+      { who: 'sheet.over.end', x: 14, y: 9, when: ['c4.dawn.sheet'], block: true },
       // one of their bikes, left lying in the grass by the fence: its rider never got up again (Barnaby and the plough)
       { who: 'bike.rider.down', x: 21, y: 13, dir: 'left', when: ['c4.dawn'], block: true, dy: 4 },
       { who: 'tubtipped', x: 3, y: 7, when: ['c4.dawn'] },
@@ -498,6 +522,8 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
   'c4.night.hester': NIGHT_HESTER,
   'c4.night.hours': NIGHT_HOURS,
   'c4.night.barnaby': NIGHT_BARNABY,
+  // round 23: one more, at the iron (add only: save keys)
+  'c4.night.iron': NIGHT_IRON,
   // the morning after the night: a checkpoint of its own
   'c4.dawn': DAWN,
   'c4.night.end': NIGHT_END,

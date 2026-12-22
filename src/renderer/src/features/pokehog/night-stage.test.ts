@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { call, next, SCRIPTS, start } from '@core/campaign'
-import { ACT_IDS, ACT_ORDER, NightStage } from './art/night-stage'
+import { ACT_IDS, ACT_ORDER, BRAND, NightStage, rmCuts, SHOULDER } from './art/night-stage'
 
 /** Every act and stage the story names, in the order the scripts hold them. */
 function named(): { acts: string[]; ats: string[]; stages: (string | null)[] } {
@@ -131,7 +131,7 @@ describe('the night shows who it happens to', () => {
 
   it('shows all four riders holding Barnaby under, each clear of the others', () => {
     const st = new NightStage('c4.barn', () => '')
-    st.set('barnaby.free')
+    st.set('barnaby.fights')
     st.play('barnaby.river')
     for (let t = 0; t < 3; t += 0.05) st.update(0.05)
     const riders = st.people().filter((p) => /^r\d+$/.test(p.id))
@@ -152,5 +152,93 @@ describe('the night shows who it happens to', () => {
       for (const a of on) for (const b of on) if (a !== b) worst = Math.min(worst, Math.hypot(a.x - b.x, a.y - b.y))
     }
     expect(worst).toBeGreaterThanOrEqual(40)
+  })
+})
+
+/** Plays an act from where the one before leaves the stage, calling look at every twentieth of a second. */
+function watch(id: string, look: (st: NightStage, t: number) => void): void {
+  const st = new NightStage('c4.barn', () => '')
+  const i = ACT_ORDER.indexOf(id)
+  if (i > 0) st.set(ACT_ORDER[i - 1]!)
+  st.play(id)
+  for (let t = 0; st.busy && t < 60; t += 0.05) { st.update(0.05); look(st, t) }
+}
+const who = (st: NightStage, id: string): Person | undefined => st.people().find((p) => p.id === id)
+
+describe('the night, round 23', () => {
+  it('splits Barnaby\u2019s kill from his run to the river, each act its own', () => {
+    expect(ACT_ORDER.indexOf('barnaby.fights')).toBe(ACT_ORDER.indexOf('barnaby.free') + 1)
+    expect(ACT_ORDER.indexOf('barnaby.river')).toBe(ACT_ORDER.indexOf('barnaby.fights') + 1)
+    // the kill alone: Barnaby is still by the plough when it ends, nowhere near the river
+    const st = new NightStage('c4.barn', () => '')
+    st.set('barnaby.free')
+    const atFree = who(st, 'barnaby')!
+    st.set('barnaby.fights')
+    const atFights = who(st, 'barnaby')!
+    expect(atFights.y - atFree.y).toBeGreaterThan(40)
+    expect(actSeconds('barnaby.free', 'barnaby.yard')).toBeLessThan(6)
+  })
+
+  it('brands Loin on the shoulder, off to the side and high, never mid chest', () => {
+    expect(Math.abs(BRAND.x - SHOULDER.x)).toBeLessThanOrEqual(4)
+    expect(Math.abs(BRAND.y - SHOULDER.y)).toBeLessThanOrEqual(4)
+    // the post stands at (288, 140): his chest is its middle, his shoulder to one side and up by his neck
+    expect(SHOULDER.x - 288).toBeGreaterThanOrEqual(8)
+    expect(140 - SHOULDER.y).toBeGreaterThanOrEqual(18)
+  })
+
+  it('has Loin scream while the iron is on him', () => {
+    let screamed = false
+    watch('iron', (st) => { if (st.scream > 0) screamed = true })
+    expect(screamed).toBe(true)
+  })
+
+  it('crouches the leader in front of the post for the handkerchief', () => {
+    const st = new NightStage('c4.barn', () => '')
+    st.set('handkerchief')
+    const l = who(st, 'leader')!
+    expect(l.pose).toBe('crouch')
+    expect(l.y).toBeGreaterThan(140)
+  })
+
+  it('brings the sun up through the riders going and the crate', () => {
+    let rose = 0
+    watch('riders.go', (st) => { rose = Math.max(rose, st.sun) })
+    expect(rose).toBeGreaterThan(0.6)
+  })
+
+  it('throws the struck rider as a body, knocked down and turned, never a ghost', () => {
+    let down = false
+    watch('tusker.in', (st) => { const r = who(st, 'r5'); if (r && Math.abs(r.rot) > 1) down = true })
+    expect(down).toBe(true)
+    // the plough's rider goes down too, and stays down
+    const st = new NightStage('c4.barn', () => '')
+    st.set('barnaby.free')
+    expect(Math.abs(who(st, 'r10')?.rot ?? 0)).toBeGreaterThan(1)
+  })
+
+  it('flashes the hurt white only, never under red, and never the riders', () => {
+    const st = new NightStage('c4.barn', () => '')
+    expect(st.hitTint('r5')).toBeNull()
+    expect(st.hitTint('leader')).toBeNull()
+    expect(st.hitTint('tusker')).toBe('#ffffff')
+    st.flash = { col: '#c01010', a: 0.4 }
+    expect(st.hitTint('tusker')).toBeNull()
+    expect(st.hitTint('loin')).toBeNull()
+  })
+
+  it('drags Tusker to the hook as a body, and has the riders hold Marjoram as they lift her', () => {
+    let body = false
+    watch('tusker.hook', (st) => { if (who(st, 'tusker')?.pose === 'body') body = true })
+    expect(body).toBe(true)
+    let held = 0
+    watch('marjoram.tub', (st) => { held = Math.max(held, [...st.holds.values()].filter((h) => h.on === 'marjoram').length) })
+    expect(held).toBeGreaterThanOrEqual(2)
+  })
+
+  it('cuts once per framing under Reduce Motion, never hopping after a walker', () => {
+    const cams = [0, 0.5, 1, 1.5, 2].map((at, i) => ({ at, x: 200 + i * 12, y: 150 + i * 6 }))
+    expect(rmCuts(cams)).toHaveLength(1)
+    expect(rmCuts([...cams, { at: 3, x: 420, y: 300 }])).toHaveLength(2)
   })
 })
