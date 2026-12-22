@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Link } from '@tanstack/react-router'
 import { activePet, costOf, type Bout, type BoutEvent, type SideId } from '@core/battles/bout'
 import { charges, type Bank } from '@core/battles/bank'
 import { boutView, DEFAULT_CLOCK, turnProblem, TURN_CLOCKS, type BoutRow, type TeamPick, type Turn, type TurnClock } from '@core/battles/match'
@@ -69,6 +70,9 @@ export function BoutsPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-4 px-4 pb-16 md:px-8" data-testid="pet-bouts">
       <PageHeader title="Pet bouts" subtitle="Fight your friends’ pets, a turn each, off the bike. Every move spends a charge you banked by riding it." />
+      <Link to="/pokehog/town" className="block rounded-xl border border-accent bg-accent/10 px-4 py-3 font-semibold hover:bg-accent/20">
+        Walk into town: trainers, the eight gyms and the Pen
+      </Link>
       {said && <p className="text-sm text-bad">{said}</p>}
       {error && <p className="text-sm text-bad">{error}</p>}
 
@@ -78,34 +82,7 @@ export function BoutsPage() {
 
       <PenCard team={team} bank={bank} />
 
-      <Card>
-        <CardHeader title="Your three" subtitle={`${banked} charge${banked === 1 ? '' : 's'} banked. Your pets fight at the level riding has taken them to. Lose a fight and your three sit out until a ${TIRED_RIDE_MIN}-minute ride.`} />
-        <CardBody className="grid grid-cols-2 gap-2 py-4 sm:grid-cols-3 lg:grid-cols-5">
-          {members.length === 0 && <p className="col-span-full text-sm text-ink-dim">Pick your starter above, then catch more on your rides.</p>}
-          {members.map((k) => {
-            const on = team.some((t) => t.uid === k.uid)
-            const ids = team.map((t) => t.uid)
-            return (
-              <button
-                key={k.uid}
-                type="button"
-                disabled={k.tired}
-                title={k.tired ? `Worn out from a lost fight. Ride ${TIRED_RIDE_MIN} minutes to rest it.` : undefined}
-                onClick={() => void setTeam(on ? ids.filter((t) => t !== k.uid) : [...ids, k.uid].slice(-3))}
-                className={`rounded-xl border px-3 py-2 text-left text-sm disabled:cursor-not-allowed disabled:opacity-50 ${on ? 'border-accent bg-accent/10' : 'border-line bg-panel-2 hover:bg-panel-3'}`}
-                aria-pressed={on}
-              >
-                <div className="font-semibold">{k.name}</div>
-                <div className="eyebrow text-ink-faint">
-                  {k.name === k.kindName ? '' : `${k.kindName} · `}
-                  {TYPE_NAME[k.type]} · Lv {k.level}
-                </div>
-                {k.tired && <div className="text-xs text-warn">Tired: ride {TIRED_RIDE_MIN} min</div>}
-              </button>
-            )
-          })}
-        </CardBody>
-      </Card>
+      <TeamCard members={members} team={team} banked={banked} />
 
       <GymsCard team={team} bank={bank} />
 
@@ -249,7 +226,8 @@ export function Arena({ bout, logs, side, theirs, theme, ribbon }: { bout: Bout;
   return <BattleArena bout={bout} logs={logs} side={side} theirs={theirs} theme={theme} ribbon={ribbon} />
 }
 
-export function Moves({ bout, side, bank, onTurn }: { bout: Bout; side: SideId; bank: Bank; onTurn: (t: Turn) => void }) {
+/** The move buttons. `practice`: nothing is spent, so no charges are needed or shown. */
+export function Moves({ bout, side, bank, onTurn, practice = false }: { bout: Bout; side: SideId; bank: Bank; onTurn: (t: Turn) => void; practice?: boolean }) {
   const s = bout[side]
   const pet = activePet(s)
   return (
@@ -258,7 +236,7 @@ export function Moves({ bout, side, bank, onTurn }: { bout: Bout; side: SideId; 
         {pet.moves.map((id) => {
           const m = moveById(id)
           if (!m) return null
-          const why = turnProblem(bout, side, { kind: 'move', moveId: id }, bank)
+          const why = turnProblem(bout, side, { kind: 'move', moveId: id }, practice ? undefined : bank)
           return (
             <button key={id} type="button" disabled={!!why} title={why ?? undefined} onClick={() => onTurn({ kind: 'move', moveId: id })} className="rounded-xl border border-line-strong bg-panel px-3 py-2 text-left text-sm hover:bg-panel-2 disabled:cursor-not-allowed disabled:opacity-40">
               <div className="font-semibold">
@@ -266,7 +244,7 @@ export function Moves({ bout, side, bank, onTurn }: { bout: Bout; side: SideId; 
               </div>
               <div className="text-xs text-ink-dim">{m.does}</div>
               <div className="font-display text-xs text-ink-dim">
-                {costOf(s, m)} Grit{m.power ? ` · ${m.power} power` : ''} · {m.free ? 'free' : `${charges(bank, id)} banked`}
+                {costOf(s, m)} Grit{m.power ? ` · ${m.power} power` : ''} · {m.free || practice ? 'free' : `${charges(bank, id)} banked`}
               </div>
             </button>
           )
@@ -312,4 +290,38 @@ function eventWords(e: BoutEvent, side: SideId, them: string): string | null {
     default:
       return null
   }
+}
+
+/** Your three: pick the pets that fight. */
+export function TeamCard({ members, team, banked }: { members: readonly Member[]; team: readonly Member[]; banked: number }) {
+  return (
+    <Card>
+      <CardHeader title="Your three" subtitle={`${banked} charge${banked === 1 ? '' : 's'} banked. Your pets fight at the level riding has taken them to. Lose a fight and your three sit out until a ${TIRED_RIDE_MIN}-minute ride.`} />
+      <CardBody className="grid grid-cols-2 gap-2 py-4 sm:grid-cols-3 lg:grid-cols-5">
+        {members.length === 0 && <p className="col-span-full text-sm text-ink-dim">Pick your starter above, then catch more on your rides.</p>}
+        {members.map((k) => {
+          const on = team.some((t) => t.uid === k.uid)
+          const ids = team.map((t) => t.uid)
+          return (
+            <button
+              key={k.uid}
+              type="button"
+              disabled={k.tired}
+              title={k.tired ? `Worn out from a lost fight. Ride ${TIRED_RIDE_MIN} minutes to rest it.` : undefined}
+              onClick={() => void setTeam(on ? ids.filter((t) => t !== k.uid) : [...ids, k.uid].slice(-3))}
+              className={`rounded-xl border px-3 py-2 text-left text-sm disabled:cursor-not-allowed disabled:opacity-50 ${on ? 'border-accent bg-accent/10' : 'border-line bg-panel-2 hover:bg-panel-3'}`}
+              aria-pressed={on}
+            >
+              <div className="font-semibold">{k.name}</div>
+              <div className="eyebrow text-ink-faint">
+                {k.name === k.kindName ? '' : `${k.kindName} · `}
+                {TYPE_NAME[k.type]} · Lv {k.level}
+              </div>
+              {k.tired && <div className="text-xs text-warn">Tired: ride {TIRED_RIDE_MIN} min</div>}
+            </button>
+          )
+        })}
+      </CardBody>
+    </Card>
+  )
 }

@@ -190,6 +190,16 @@ const petBoutsRoute = createRoute({
   component: lazyRouteComponent(() => import('../features/battles/BoutsPage'), 'BoutsPage'),
 })
 
+// the town you walk round for pet bouts: trainers, the gyms, the Pen and the live hall (pet-battles branch)
+const petTownRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/pokehog/town',
+  beforeLoad: () => {
+    if (isNative()) throw redirect({ to: '/' })
+  },
+  component: lazyRouteComponent(() => import('../features/battles/town/TownPage'), 'TownPage'),
+})
+
 const routeTree = rootRoute.addChildren([
   homeRoute,
   rideRoute,
@@ -219,6 +229,7 @@ const routeTree = rootRoute.addChildren([
   adminRoute,
   pokehogRoute,
   petBoutsRoute,
+  petTownRoute,
 ])
 
 export const router = createRouter({ routeTree, history: createHashHistory(), defaultPreload: false, defaultErrorComponent: RouteError })

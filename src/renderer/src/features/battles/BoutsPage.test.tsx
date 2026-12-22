@@ -23,6 +23,7 @@ vi.mock('../../battles/team', () => ({ useTeam: () => ({ members: team, team }),
 vi.mock('./PenCard', () => ({ PenCard: () => null }))
 vi.mock('./GymsCard', () => ({ GymsCard: () => null }))
 vi.mock('./BoardCard', () => ({ BoardCard: () => null }))
+vi.mock('@tanstack/react-router', () => ({ Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a> }))
 vi.mock('../../battles/bank', () => ({ useCharges: () => ({ root: 1 }), spendCharge: (id: string) => spendCharge(id) }))
 vi.mock('../../battles/bouts', () => ({
   useBouts: () => ({ rows, error: null, refresh: async () => undefined }),
