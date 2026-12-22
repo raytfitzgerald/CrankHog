@@ -442,7 +442,8 @@ export const ACTS_1: Record<string, Act> = {
       const cut = t > 1.15
       const fit = t > 1.2 && t < 4.6 ? 1 - win(t, 3.4, 4.6) : 0
       const fall = win(t, 5.0, 5.5)
-      if (fall < 1) {
+      // (film round 6: down onto the boards from the frame his head reaches them, never a frame through them)
+      if (fall < 0.74) {
         tuskerKneels(f, {
           head: -0.2 - back * 0.45 + fall * 0.9, lean: 0.08 + fit * wobble(lw, 3, 3.2) * 0.15 + fall * 1.2, rot: fall * 1.3,
           arms: fit > 0 ? struggleArms(lw, 4, fit) : [{ a: -0.7, b: -0.4 }, { a: -0.8, b: -0.4 }],
@@ -494,7 +495,6 @@ export const ACTS_1: Record<string, Act> = {
           const v = f.v
           v.line(fx, fy, hx + 1, B.beam + 2, '#c8b07a', 1.2)
           v.line(hx + 1, B.beam + 2, hx + 6, B.beam - 1, '#c8b07a', 1.2)
-          v.line(hx + 6, B.beam - 1, end.x, end.y, '#c8b07a', 1.2)
         })
         haulers(f, ['r5', 'r8'], hx, end, true)
       } else {
@@ -506,7 +506,7 @@ export const ACTS_1: Record<string, Act> = {
         if (!tied) haulers(f, ['r5', 'r8'], hx, end, up < 1)
         else for (const [i, id] of ['r5', 'r8'].entries()) {
           const off = win(t, 6.8, 7.8)
-          f.fig(id, 'rider', { x: hx + 48 + i * 56 + off * (20 + i * 10), y: -4 + i * 10, view: 'side', face: -1, lean: 0.05, ...st }, -4 + i * 10)
+          f.fig(id, 'rider', { x: hx + 54 + i * 62 + off * (20 + i * 10), y: -4 + i * 10, view: 'side', face: -1, lean: 0.05, ...st }, -4 + i * 10)
         }
       }
       // the knife man by the block, wiping it on his sleeve

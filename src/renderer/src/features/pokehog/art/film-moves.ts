@@ -192,23 +192,38 @@ export function hauled(f: F, picOf: () => HTMLCanvasElement, hx: number, up: num
     else placePic(v, pic, hx + 1, top, 0, 0.5, 0, 0, Math.min(1, (4 - top) / ph))
     v.line(hx + 1, Math.min(top, B.hookY) + 2, hx + 1, B.beam + 2, '#c8b07a', 1.2)
     v.line(hx + 1, B.beam + 2, hx + 6, B.beam - 1, '#c8b07a', 1.2)
-    v.line(hx + 6, B.beam - 1, end.x, end.y, '#c8b07a', 1.2)
+    // (from over the beam on into the haulers' hands: `haulers` draws that)
     const c = cleatOf(hx)
     v.rect(c.x - 3, c.y - 1, 7, 2, '#7a5030')
   })
 }
 
-/** Two on a rope's end hauling, a body's width apart, arms over arms, leaning back on it, the rope from over the beam at `hx` to `end`. */
+/**
+ * Two on a rope's end hauling, hand over hand: the rope from over the beam at `hx` down into the front one's hands,
+ * on to the back one's, and its tail on the floor out to `end.x`; both a body's width apart, facing the hook, feet
+ * braced and leaning back on it (film round 6: the hands on the rope at the chest, not reaching up the wall to it).
+ */
 export function haulers(f: F, ids: readonly string[], hx: number, end: { x: number; y: number }, pulling: boolean): void {
+  const hands: { x: number; y: number }[] = []
   for (const [i, id] of ids.entries()) {
     const ph = (loopT(f) * 1.6 + i * 0.5) % 1
     const pull = pulling ? Math.sin(ph * Math.PI) : 0
-    const along = (k: number) => ({ x: hx + 6 + (end.x - hx - 6) * k, y: B.beam - 1 + (end.y - B.beam + 1) * k })
-    const x = hx + 48 + i * 56
-    const k = clamp((x - 10 - hx - 6) / (end.x - hx - 6))
-    const h1 = along(k - 0.06 - pull * 0.05), h2 = along(k + 0.04 - pull * 0.03)
-    f.fig(id, 'rider', { x, y: -4 + i * 10, view: 'side', face: -1, lean: -0.28 - pull * 0.1, legs: [{ a: -0.3, b: 0 }, { a: 0.35, b: 0.15 }], reach: [h1, h2] }, -4 + i * 10)
+    const x = hx + 54 + i * 62, y = -4 + i * 10
+    const h = { x: x - 22 + pull * 7, y: y - 30 - pull * 2 }
+    hands.push(h)
+    f.fig(id, 'rider', {
+      x, y, view: 'side', face: -1, lean: -0.3 - pull * 0.08, sink: 1.5 + pull * 1.2,
+      legs: [{ a: 0.5, b: 0.05 }, { a: -0.3, b: 0.25 }], reach: [{ x: h.x - 3, y: h.y }, { x: h.x + 4, y: h.y + 1 }],
+    }, y)
   }
+  f.draw(-4.5, () => {
+    const v = f.v
+    let p = { x: hx + 6, y: B.beam - 1 }
+    for (const h of hands) { v.line(p.x, p.y, h.x, h.y, '#c8b07a', 1.2); p = h }
+    // the slack behind the last of them, down to the boards and along them
+    v.line(p.x, p.y, p.x + 14, -2, '#c8b07a', 1.2)
+    v.line(p.x + 14, -2, Math.max(p.x + 20, end.x), 2, '#c8b07a', 1.2)
+  })
 }
 
 /** A rope from the beam over the hook at `x` down to a point. */

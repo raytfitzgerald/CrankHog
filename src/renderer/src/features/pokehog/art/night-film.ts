@@ -56,6 +56,18 @@ export function lineGoesOn(film: Pick<NightFilm, 'busy'> | null, up: number, rea
   return up >= read || (hurried && !film?.busy)
 }
 
+/**
+ * How long Z is ignored after the picture changes hands: a fade finished, the film gone, the map given back (film round 6:
+ * Z mashed through the film's last lines carried on through the morning's lines and the burial in a second, then on into
+ * talking to Pip). Every hand-off waits this long before a Z counts.
+ */
+export const HANDOFF_GUARD = 0.6
+
+/** Whether a Z pressed now counts, `handAt` the moment the picture last changed hands. */
+export function pastHandoff(now: number, handAt: number): boolean {
+  return now - handAt >= HANDOFF_GUARD - 1e-9
+}
+
 /** The subtitles' type, in grid pixels, and their lines' step: two lines fit the film's bottom bar. */
 export const SUB_SIZE = 11.25
 export const SUB_STEP = 13

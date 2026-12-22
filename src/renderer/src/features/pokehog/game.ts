@@ -13,7 +13,7 @@ import { animal, animalPortrait, ANIMALS, bike as drawBike, C, portrait, sprite,
 import { grid, H, S, UI, W } from './art/grid'
 import { hills, oval, sky, tri } from './art/paint'
 import { prop, PROPS } from './art/props'
-import { BAR as FILM_BAR, breakGoesOn, cueOf, lineGoesOn, NightFilm, readSeconds, SUB_SIZE, SUB_STEP, SUB_W } from './art/night-film'
+import { BAR as FILM_BAR, breakGoesOn, cueOf, lineGoesOn, NightFilm, pastHandoff, readSeconds, SUB_SIZE, SUB_STEP, SUB_W } from './art/night-film'
 import { drawStill } from './art/stills'
 import { drawMap } from './art/tiles'
 import { FightScreen } from './fight'
@@ -329,6 +329,8 @@ export class Game {
   private leaving: { who: string; w: Walker; for: number }[] = []
   /** When the last scene ended, so the key that closed it doesn't open the next. */
   private sceneEndedAt = -1
+  /** When the picture last changed hands (a fade finished, the film gone): Z waits `HANDOFF_GUARD` after it. */
+  private handAt = -9
   private cam: { x: number; y: number } | null = null
   /** Everyone's standing nudge as drawn, sliding toward where it should be; cleared with a new map. */
   private nudges = new Nudges<string>()
@@ -650,7 +652,7 @@ export class Game {
       if (b.kind === 'closeup') { this.closeup = b.who ? { who: b.who, mood: b.mood } : null; this.still = null; continue }
       if (b.kind === 'still') { if (b.id !== this.still) this.stillAt = this.time; this.still = b.id; continue }
       if (b.kind === 'stage') {
-        if (!b.id) this.stage = null
+        if (!b.id) { if (this.stage) this.handAt = this.time; this.stage = null }
         else {
           if (!this.stage || this.stage.id !== b.id) this.stage = new NightFilm(b.id, (who) => this.lookOf(who))
           if (b.at) this.stage.set(b.at)
@@ -1103,7 +1105,7 @@ export class Game {
         this.pal.w = advance(this.pal.w, dt)
         this.gristleKeepsOff(dt, true)
       }
-      if (b.kind === 'fade') { if (Math.abs(this.fade - this.fadeTo) < 0.01) this.step(); return }
+      if (b.kind === 'fade') { if (Math.abs(this.fade - this.fadeTo) < 0.01) { this.handAt = this.time; this.step() } return }
       // a held moment with no box: Z can't pass it early, so a key mashed through the line before doesn't skip it
       if (b.kind === 'wait') { if (this.time - this.beatAt >= b.seconds && !(b.walks && this.actors.some((a) => a.route))) this.step(); return }
       // someone walking in a scene, a tile at a time, through whatever's there (nobody else moves meanwhile)
@@ -1123,21 +1125,23 @@ export class Game {
         const up = this.time - this.beatAt
         // (film round 4: Z takes the line off, but the cut to the next section waits for the act under it to finish)
         if (this.subBreak && !this.more.length) {
-          if (input.act && up >= 0.6) this.breakGone = true
+          if (input.act && up >= 0.6 && pastHandoff(this.time, this.handAt)) this.breakGone = true
           if (breakGoesOn(this.stage, this.breakGone)) { this.breakGone = false; this.nextLine() }
           return
         }
         // (film round 5: Z takes an ordinary line off, and what follows still waits for its moment in the act)
-        if (input.act && up >= 0.5) this.breakGone = true
+        if (input.act && up >= 0.5 && pastHandoff(this.time, this.handAt)) this.breakGone = true
         if (lineGoesOn(this.stage, up, readSeconds(b.text), this.breakGone)) this.nextLine()
         return
       }
       if (b.kind === 'say' || b.kind === 'narrate') {
+        // (film round 6: a Z mashed through the hand-off, a fade or the film going, never passes the line after it)
+        const z = input.act && pastHandoff(this.time, this.handAt)
         this.shown += dt * 45
         if (this.shown >= b.text.length && this.typedAt < 0) this.typedAt = this.time
         // the night is held: every line types out and stays a moment before it can be passed
-        if (this.closeup || this.still || this.stage) { if (input.act && this.typedAt >= 0 && this.time - this.typedAt >= 0.4) this.nextLine(); return }
-        if (input.act) { if (this.shown < b.text.length) this.shown = b.text.length; else this.nextLine() }
+        if (this.closeup || this.still || this.stage) { if (z && this.typedAt >= 0 && this.time - this.typedAt >= 0.4) this.nextLine(); return }
+        if (z) { if (this.shown < b.text.length) this.shown = b.text.length; else this.nextLine() }
         return
       }
       if (b.kind === 'choice') {
@@ -1166,7 +1170,7 @@ export class Game {
     if (was && !isWalking(this.player)) { this.checkTriggers(); if (this.beat || this.run) return }
     if (!isWalking(this.player)) {
       // a Z mashed through the last line doesn't start the same talk again
-      if (input.act && this.time - this.sceneEndedAt > 0.3) return this.interact()
+      if (input.act && this.time - this.sceneEndedAt > 0.3 && pastHandoff(this.time, this.handAt)) return this.interact()
       // a direction held through a door waits a moment, so holding Left into a map doesn't walk straight back out
       const held = !!input.dir && !input.fresh && this.time - this.warpedAt < 0.22
       // X with nothing to say no to: where to go next, again

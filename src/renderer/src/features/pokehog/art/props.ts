@@ -6,7 +6,7 @@
 import { bike, trike, withGrid, type SpriteDir } from './cast'
 import { S } from './grid'
 
-export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'sheet.over', 'sheet.over.end', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden', 'stall.shut', 'stall.sheeted', 'window.dark', 'hat.dropped'])
+export const PROPS = new Set(['badger', 'grave', 'grave.empty', 'post', 'cheese', 'chair', 'stool', 'lantern', 'bunting', 'startline', 'sheet', 'sheet.over', 'sheet.over.end', 'tubtipped', 'haybike', 'soot.roof', 'book', 'trike', 'trike.bits', 'bike.rider', 'bike.rider.near', 'bike.rider.down', 'bracken.lying', 'pramwheel', 'packet', 'arm.hester', 'ledgers.floor', 'ledgers.floor.2', 'ledgers.floor.3', 'ledgers.floor.pile', 'shelf.gaps.1', 'shelf.gaps.2', 'shelf.gaps.3', 'strongbox.open', 'desk.split', 'pears.gutter', 'cloth.trodden', 'stall.shut', 'stall.sheeted', 'window.dark', 'hat.dropped', 'cart'])
 
 const NIGHT = '#111d36'
 
@@ -298,6 +298,16 @@ function dressing(id: string, u: number): HTMLCanvasElement {
       // Tusker's book, face down on the arm of his chair, keeping the page
       r(6, 22, 12, 3, '#7a2a2a'); r(6, 22, 12, 1, '#9a4a3a'); r(11, 21, 2, 4, '#5a1a1a')
       r(7, 25, 10, 1, '#e8e2d2')
+      break
+    case 'cart':
+      // Coyle's handcart, back from the village for them (film round 6): side on, its two shafts out to the left where
+      // he holds them, the bed of rough boards, one big spoked wheel, a sack folded in it
+      r(0, 17, 9, 1, '#6a4a2a'); r(0, 19, 9, 1, '#5a3a20')
+      r(7, 13, 16, 6, '#7a5434'); r(7, 13, 16, 1, '#9a7450'); r(7, 15.5, 16, 0.5, '#5a3a20'); r(7, 18, 16, 1, '#5a3a20')
+      r(9, 12, 12, 1, '#c8b48a'); r(10, 11.4, 9, 0.8, '#d8c49a')
+      r(21.5, 18, 1.5, 9, '#5a3a20')
+      o(14, 22.5, 6, 6, '#4a3018'); o(14, 22.5, 4.8, 4.8, '#2a3022'); o(14, 22.5, 1.4, 1.4, '#9a7048')
+      r(13.5, 17, 1, 11, '#8a6a42'); r(8.5, 22, 11, 1, '#8a6a42')
       break
     case 'tubtipped':
       // the scalding tub on its side, the board thrown off

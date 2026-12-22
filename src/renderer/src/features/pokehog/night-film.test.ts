@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { breakAhead, call, FILM_RUNS_ON, isCheckpoint, next, SCRIPTS, start } from '@core/campaign'
 import { BAR } from './art/film-kit'
 import { cam, LOIN } from './art/film-frame'
-import { ACT_ORDER, ACTS, actSeconds, breakGoesOn, cueOf, lineGoesOn, NightFilm, readSeconds, REST, shotAt } from './art/night-film'
+import { ACT_ORDER, ACTS, actSeconds, breakGoesOn, cueOf, HANDOFF_GUARD, lineGoesOn, NightFilm, pastHandoff, readSeconds, REST, shotAt } from './art/night-film'
 
 /** Every act and stage the story names, in the order the scripts hold them. */
 function named(): { acts: string[]; ats: string[]; stages: (string | null)[] } {
@@ -328,7 +328,8 @@ describe('the night as a film', () => {
       const shots = ACTS[id]!.shots
       expect(shots.length, id).toBeGreaterThan(0)
       for (const s of shots) expect(s.dur, id).toBeGreaterThan(0.5)
-      expect(actSeconds(id), id).toBeLessThanOrEqual(24)
+      // (film round 6: the morning's two long takes, the cart up the yard and the burial, run to 28)
+      expect(actSeconds(id), id).toBeLessThanOrEqual(28)
       expect(shotAt(id, actSeconds(id) + 30)!.i, id).toBe(shots.length - 1)
     }
   })
@@ -511,5 +512,85 @@ describe('the film shows who it happens to', () => {
     expect(ups.length).toBeGreaterThan(3)
     const after = NightFilm.cast(ACT_ORDER.indexOf('river.after'), REST)!
     expect(after.f.people.get('barnaby')?.pose.x ?? 9999).toBeGreaterThan(760)
+  })
+})
+
+describe('film round 6', () => {
+  // the lines each act plays under, in order, as the full night plays them through to the yard
+  const linesOf = (): Map<string, string[]> => {
+    const out = new Map<string, string[]>()
+    let cur: string | null = null
+    let run = start(SCRIPTS['c4.dawn'] ?? [], new Set(['c4', 'c4.full']))
+    for (let guard = 0; guard < 500; guard++) {
+      const { run: on, beat } = next(run)
+      run = on
+      if (beat.kind === 'done') break
+      if (beat.kind === 'run') { run = call(run, SCRIPTS[beat.script] ?? []); continue }
+      if (beat.kind === 'act') { cur = beat.id; out.set(cur, []) }
+      else if ((beat.kind === 'say' || beat.kind === 'narrate') && cur) out.get(cur)!.push(beat.text)
+      else if (beat.kind !== 'checkpoint') cur = null
+    }
+    return out
+  }
+  // a long line goes up as two subtitles, split at its sentences (game.ts `splitLong`): each read on its own
+  const asShown = (text: string, split: boolean): number => {
+    if (!split || text.length < 150) return readSeconds(text)
+    const parts = text.match(/[^.?!\u2026]+[.?!\u2026]+[\u2019\u201d)]*\s*/g) ?? [text]
+    const subs: string[] = []
+    let cur = ''
+    for (const p of parts) { if (cur && (cur + p).length > 150) { subs.push(cur); cur = '' } cur += p }
+    if (cur) subs.push(cur)
+    return subs.reduce((s, x) => s + readSeconds(x.trim()), 0)
+  }
+
+  it('comes up on each morning line inside the action it names, read as one subtitle or as two', () => {
+    const lines = linesOf()
+    const bad: string[] = []
+    for (const id of ['dawn', 'dawn.yard', 'dawn.graves']) {
+      const under = ACTS[id]!.under ?? []
+      const ls = lines.get(id) ?? []
+      expect(ls.length, id).toBeGreaterThan(0)
+      expect(under.length, id).toBe(ls.length)
+      for (const split of [false, true]) {
+        let at = cueOf(id)
+        for (const [i, text] of ls.entries()) {
+          const [a, b] = under[i]!
+          if (at < a || at > b) bad.push(`${id} line ${i} (${split ? 'split' : 'whole'}) at ${at.toFixed(1)} s, not in ${a}-${b}`)
+          at += asShown(text, split)
+        }
+      }
+    }
+    expect(bad).toEqual([])
+  })
+
+  it('keeps the morning in the film to the burial, and ends each of its acts moving', () => {
+    expect(ACT_ORDER.slice(-3)).toEqual(['dawn', 'dawn.yard', 'dawn.graves'])
+    // no near-still ending: someone is still on the move over the act's last second
+    for (const id of ['dawn', 'dawn.yard', 'dawn.graves']) {
+      const idx = ACT_ORDER.indexOf(id as never)
+      const end = actSeconds(id)
+      const a = NightFilm.cast(idx, end - 1)!, b = NightFilm.cast(idx, end)!
+      const moved = [...b.f.people.entries()].some(([who, p]) => { const q = a.f.people.get(who); return q && Math.hypot(p.pose.x - q.pose.x, p.pose.y - q.pose.y) > 8 })
+      expect(moved, id).toBe(true)
+    }
+  })
+
+  it('keeps the fights\u2019 heads a head apart but for the blows themselves', () => {
+    // the blows are a fraction of a second each; only the two dragging him down at the bank hold on to him
+    for (const id of ['barnaby.yard', 'barnaby.fights']) {
+      for (const [t0, t1, a, b] of ACTS[id]!.contact ?? []) {
+        const bank = id === 'barnaby.fights' && (a === 'r5' || a === 'r6')
+        if (!bank) expect(t1 - t0, `${id} ${a}/${b}`).toBeLessThanOrEqual(1.0)
+      }
+    }
+  })
+
+  it('ignores Z for a moment after the picture changes hands', () => {
+    expect(HANDOFF_GUARD).toBeGreaterThanOrEqual(0.5)
+    expect(pastHandoff(10.0, 10.0)).toBe(false)
+    expect(pastHandoff(10.0 + HANDOFF_GUARD - 0.05, 10.0)).toBe(false)
+    expect(pastHandoff(10.0 + HANDOFF_GUARD, 10.0)).toBe(true)
+    // nothing handed over yet: Z counts
+    expect(pastHandoff(0, -9)).toBe(true)
   })
 })

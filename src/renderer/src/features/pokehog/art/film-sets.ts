@@ -311,12 +311,14 @@ function pov(v: View): void {
   v.dith(-300, -260, 600, 400, '#1a120c', 0.3)
   // the door, and what's out of it
   v.rect(-70, -140, 140, 140, '#2a1a10')
-  v.rect(-62, -132, 124, 132, '#4a5468')
-  v.dith(-62, -132, 124, 50, '#5a6478', 0.4)
-  v.rect(-62, -50, 124, 50, '#3e4a3c')
-  v.rect(-62, -66, 124, 16, '#2a3426')
-  v.rect(-62, -58, 124, 4, '#6e8296')
-  v.dith(-62, -58, 124, 4, '#a8bac8', 0.3)
+  // (film round 6: night out there, as the crate's shot of the door has it, not the grey)
+  v.rect(-62, -132, 124, 132, '#141c34')
+  v.dith(-62, -132, 124, 50, '#1c2644', 0.4)
+  for (const [sx, sy] of [[-40, -118], [-8, -104], [22, -124], [46, -96], [-52, -90]] as const) v.rect(sx, sy, 1, 1, '#8a96b8')
+  v.rect(-62, -50, 124, 50, '#101a16')
+  v.rect(-62, -66, 124, 16, '#0c140e')
+  v.rect(-62, -58, 124, 4, '#243450')
+  v.dith(-62, -58, 124, 4, '#4a5a80', 0.3)
   floorOf(v, -300, 300, '#2a2018')
 }
 

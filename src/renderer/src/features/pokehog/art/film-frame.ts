@@ -38,6 +38,11 @@ export interface Act {
   /** Seconds in when the line that follows the act comes up over it (night-film.ts `cueOf`). */
   cue?: number
   /**
+   * For an act with several lines after it (film round 6): the seconds each line's own business plays, [from, to], in
+   * the lines' order (a line split into two subtitles counts once). Each line comes up inside its own (a test checks).
+   */
+  under?: readonly (readonly [number, number])[]
+  /**
    * When two heads may meet, [from, to, one, other] (`*` anyone): a blow landing, a head butted. Anywhere else no two
    * heads overlap on screen (a test checks every act every tenth of a second).
    */
@@ -130,7 +135,7 @@ export const ACT_ORDER: readonly string[] = [
   'barn.in', 'loin.punched', 'loin.tied', 'loin.held', 'stool', 'nod', 'tusker.in', 'tusker.block', 'loin.looks', 'tusker.cut',
   'tusker.hook', 'tusker.open', 'hours', 'loin.begs', 'leader.listens', 'marjoram.in', 'marjoram.looks', 'crate.door', 'leader.asks',
   'marjoram.spits', 'marjoram.tub', 'marjoram.hook', 'rider.after', 'lamp.back', 'lamp.hook', 'untidy', 'barnaby.yard', 'barnaby.free',
-  'barnaby.fights', 'barnaby.river', 'river.after', 'iron.walk', 'iron', 'iron.hold', 'branded', 'handkerchief', 'riders.go', 'crate', 'dawn',
+  'barnaby.fights', 'barnaby.river', 'river.after', 'iron.walk', 'iron', 'iron.hold', 'branded', 'handkerchief', 'riders.go', 'crate', 'dawn', 'dawn.yard', 'dawn.graves',
 ]
 const at = (id: string): number => ACT_ORDER.indexOf(id)
 
@@ -276,12 +281,15 @@ export function holder(f: F, pull = 0, head = 0, far: { x: number; y: number } |
     reach: [{ x: GRIP.x - pull * 3 + sway, y: GRIP.y + pull * 2 + head * 8 }, far], legs: [{ a: 0.22, b: 0 }, { a: -0.22, b: 0 }],
   }, HOLDER.y)
 }
-/** Where the leader sits in Loin's eyeline from the post (the 'pov' set): square in front of his father on the hook. */
-export const EYE_LEADER = { x: -116, y: 22 } as const
+/**
+ * Where the leader sits in Loin's eyeline from the post (the 'pov' set): against the night in the door, his father on
+ * the hook beside him (film round 6: no longer in front of him, where the leader's mask hid Tusker's head).
+ */
+export const EYE_LEADER = { x: -16, y: 22 } as const
 /**
  * Loin's eyeline from the post, down the barn (the 'pov' set, film round 5): the leader on his stool facing him, face on,
- * his head square in front of Tusker hanging on his hook behind him, and the edge of Loin's own shoulder and the rope
- * round it in the near corner. Medium: the leader whole on his stool, never a face filling the frame.
+ * against the door, Tusker hanging on his hook beside him, and Loin's own back in the near corner, his shoulders and
+ * ears in the lamp, the ropes round him. Medium: the leader whole on his stool, never a face filling the frame.
  */
 export function fromPost(f: F, o: Partial<Pose> = {}): void {
   const L = EYE_LEADER
@@ -289,9 +297,24 @@ export function fromPost(f: F, o: Partial<Pose> = {}): void {
   f.fig('leader', 'leader', { x: L.x, y: L.y, view: 'front', face: 1, ...sitting(1), lean: 0.02 + Math.sin(f.T * 1.3) * 0.015, head: 0.04, arms: [{ a: 0.5, b: 0.9 }, { a: 0.5, b: 0.9 }], ...o }, L.y)
   const lw = RM ? 0 : f.T
   const pull = Math.sin(lw * 2.3) * 0.03
-  f.fig('loin', 'loin', { x: -258, y: 92, view: 'back', face: 1, scale: 1.25, lean: pull, head: -0.05 + pull, marks: [], legs: [{ a: 0.05, b: 0 }, { a: -0.05, b: 0 }], arms: [{ a: -0.3, b: 0.1 }, { a: -0.3, b: 0.1 }] }, 92)
-  f.draw(92.5, () => { for (const ry of [-6, 8]) { f.v.rect(-300, ry, 80, 4, '#c8b07a'); f.v.rect(-300, ry + 3, 80, 1, '#8a7040') } })
+  f.fig('loin', 'loin', { x: -258, y: 52, view: 'back', face: 1, scale: 1.25, lean: pull, head: -0.05 + pull, marks: [], legs: [{ a: 0.05, b: 0 }, { a: -0.05, b: 0 }], arms: [{ a: -0.3, b: 0.1 }, { a: -0.3, b: 0.1 }] }, 92)
+  // the ropes round his back and the post, bowed over his shoulders, a knot at his spine
+  f.draw(92.5, () => {
+    const v = f.v
+    for (const [ry, bow] of [[10, 5], [24, 4]] as const) {
+      for (let x = -306; x < -206; x += 2) {
+        const k = (x + 258) / 52
+        const y = ry - (1 - k * k) * bow
+        v.rect(x, y, 2, 4, NIGHT); v.rect(x, y + 0.5, 2, 2.5, '#c8b07a'); v.rect(x, y + 2.5, 2, 1, '#8a7040')
+        if (((x + 306) / 2) % 4 === 0) v.rect(x, y + 1, 1, 1, '#7a6036')
+      }
+    }
+    v.rect(-262, 13, 8, 8, NIGHT); v.rect(-261, 14, 6, 6, '#b49a64'); v.rect(-260, 15, 2, 2, '#e0cc98')
+  })
 }
+
+/** The lamp over the post on Loin's back in his eyeline shot, so his shoulders and ears read in the dark. */
+export const POST_LAMP = { x: -290, y: -80, r: 150, tint: [1.0, 0.76, 0.52] as const, power: 0.9 }
 
 /** The holder over Loin's shoulder in the post's front shot: behind him, a glove in the bristles at the back of his head. */
 export function postHolder(f: F, head = 0): void {
@@ -597,7 +620,7 @@ export function drawFrame(g: G, setId: SetId, c: Cam, idx: number, t: number, ac
       ...(dawn > 0.3 ? [{ x: 200, y: -60, r: 420, tint: [0.42, 0.45, 0.55] as const, power: clamp((dawn - 0.3) * 3) }] : []),
     ], inside(grey), clamp(dawn * 2.5), undefined, rim)
   } else if (setId === 'pov') {
-    lightPass(v, [{ x: -60, y: -150, r: 200, tint: [1.0, 0.8, 0.56], power: 0.7 }], [0.3 + dawn * 0.5, 0.3 + dawn * 0.5, 0.4 + dawn * 0.5], 1)
+    lightPass(v, [{ x: -60, y: -150, r: 200, tint: [1.0, 0.8, 0.56], power: 0.7 }, POST_LAMP], [0.3 + dawn * 0.5, 0.3 + dawn * 0.5, 0.4 + dawn * 0.5], 1, undefined, rim)
   } else {
     const lamps: Lamp[] = []
     if (setId === 'lane' || setId === 'yard') for (const l of f.lamps) lamps.push(l)
@@ -636,10 +659,23 @@ function mix(a: string, b: string, k: number): string {
  * door, inside and out. The riders step over her.
  */
 function bracken(f: F, x: number, y: number): void {
+  if (f.owns('bracken')) return
+  brackenAt(f, x, y)
+}
+/** Bracken lying across the door, her head lifted `head` (0 down on her paws, 1 up) and her tail going `wag`. */
+export function brackenAt(f: F, x: number, y: number, head = 0, wag = 0): void {
   const v = f.v
   f.draw(y - 3, () => {
-    const c = prop('bracken.lying', 0, 0, Math.max(1, Math.round(v.cam.z * 2.4 * 2) / 2))
-    v.g.drawImage(c, Math.round(v.X(x) - c.width / 2), Math.round(v.Y(y) - c.height + 1))
+    const u = Math.max(1, Math.round(v.cam.z * 2.4 * 2) / 2)
+    const c = prop('bracken.lying', 0, 0, u)
+    const X = Math.round(v.X(x) - c.width / 2), Y = Math.round(v.Y(y) - c.height + 1)
+    // her head (the sprite's left ten units, facing left) drawn apart, up off her paws as far as she lifts it
+    const cut = Math.round(10.2 * u), up = Math.round(head * 2.2 * u), tail = Math.round(19.6 * u)
+    v.g.drawImage(c, cut, 0, tail - cut, c.height, X + cut, Y, tail - cut, c.height)
+    v.g.drawImage(c, tail, 0, c.width - tail, c.height, X + tail, Y - Math.round(Math.max(0, wag) * 1.2 * u), c.width - tail, c.height)
+    v.g.drawImage(c, 0, 0, cut, c.height, X, Y - up, cut, c.height)
+    // her paws stay put on the boards under it
+    if (up > 0) v.g.drawImage(c, 0, Math.round(26.4 * u), cut, Math.round(2 * u), X, Y + Math.round(26.4 * u), cut, Math.round(2 * u))
   })
 }
 
@@ -717,7 +753,8 @@ export function plough(v: View, x: number, red: boolean, swing = 0, noShare = fa
     return [ox + 80 + dx * Math.cos(swing) - dy * Math.sin(swing), dx * Math.sin(swing) + dy * Math.cos(swing)] as const
   }
   const L = (a: readonly [number, number], b: readonly [number, number], w: number) => beam(a[0], a[1], b[0], b[1], w)
-  L(R2(ox, -26), R2(ox + 78, -22), 5)
+  // (film round 6: its front end down toward the ground, so it runs under Barnaby's chin, not into his mouth)
+  L(R2(ox, -12), R2(ox + 78, -22), 5)
   L(R2(ox + 82, -8), R2(ox + 118, -52), 4)
   L(R2(ox + 76, -6), R2(ox + 108, -48), 4)
   L(R2(ox + 76, -22), R2(ox + 72, -4), 4)

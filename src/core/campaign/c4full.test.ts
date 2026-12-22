@@ -55,11 +55,12 @@ describe('the night, the full version', () => {
     expect(full.acts.length).toBeGreaterThan(25)
     expect(full.acts[0]).toBe('barn.in')
     // (film round 5: the morning after in the film's frame, Coyle finding him, before the yard takes over)
-    expect(full.acts.slice(-2)).toEqual(['crate', 'dawn'])
+    // (film round 6: and on in it through the yard, Coyle back with the cart, and the burial)
+    expect(full.acts.slice(-4)).toEqual(['crate', 'dawn', 'dawn.yard', 'dawn.graves'])
     expect(new Set(full.acts).size).toBe(full.acts.length)
     expect(full.stages[0]).toEqual({ id: 'c4.barn' })
-    // the morning takes the stage down
-    expect(JSON.stringify(SCRIPTS['c4.dawn'])).toContain('"stage":null')
+    // the morning takes the stage down, after the burial
+    expect(JSON.stringify(SCRIPTS['c4.dawn.yard'])).toContain('"stage":null')
   })
 
   it('keeps every line of the shorter version, in order, and adds only the one', () => {
@@ -133,7 +134,7 @@ describe('the night\u2019s checkpoints', () => {
     expect(fromBarnaby.lines[0]).toMatch(/^Barnaby\. They save him for the end/)
     const fromEnd = play('c4.night.end', [...NIGHT_FLAGS, 'c4.full'])
     expect(fromEnd.lines[0]).toMatch(/^He puts his gloves back on/)
-    expect(fromEnd.acts).toEqual(['riders.go', 'crate', 'dawn'])
+    expect(fromEnd.acts).toEqual(['riders.go', 'crate', 'dawn', 'dawn.yard', 'dawn.graves'])
     expect(full.lines.slice(-fromEnd.lines.length)).toEqual(fromEnd.lines)
     for (const id of ['c4.night.barn', 'c4.night.tusker', 'c4.night.hours', 'c4.night.marjoram', 'c4.night.hester', 'c4.night.barnaby', 'c4.night.iron', 'c4.night.end', 'c4.dawn', 'c4.dawn.yard']) {
       expect(SCRIPTS[id]?.[0], id).toEqual({ checkpoint: true })

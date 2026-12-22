@@ -84,8 +84,12 @@ describe('round 23: dawn in the yard', () => {
   })
 
   it('sets the sheet as the yard comes up and takes it off over the dark before the funeral', () => {
-    // the morning runs on into the yard's own script (its checkpoint, so a reload there starts in the yard)
-    const sc = [...(SCRIPTS['c4.dawn'] ?? []), ...(SCRIPTS['c4.dawn.yard'] ?? [])] as readonly Record<string, unknown>[]
+    // the morning runs on into the yard's own script (its checkpoint, so a reload there starts in the yard); the box's
+    // version of it (the shorter night's), with each `if` on c4.full taken as it plays without it
+    const pick = (sc: readonly Record<string, unknown>[], full: boolean): Record<string, unknown>[] =>
+      sc.flatMap((b) => ('if' in b ? pick(((full ? b.then : b.else) ?? []) as Record<string, unknown>[], full) : [b]))
+    const both = [...(SCRIPTS['c4.dawn'] ?? []), ...(SCRIPTS['c4.dawn.yard'] ?? [])] as readonly Record<string, unknown>[]
+    const sc = pick(both, false)
     const set = sc.findIndex((b) => b.set === 'c4.dawn.sheet')
     const warp = sc.findIndex((b) => 'warp' in b)
     const unset = sc.findIndex((b) => b.unset === 'c4.dawn.sheet')
@@ -98,6 +102,21 @@ describe('round 23: dawn in the yard', () => {
     expect(sc.slice(warp, unset).some((b) => b.fade === 'out')).toBe(true)
     const w = { to: sc[warp]!.warp }
     expect(w.to).toEqual({ map: 'lowfield.yard', x: 12, y: 9, dir: 'right' })
+    // (film round 6) in the film the sheet is on through the dawn and the yard, off at the burial, and the yard comes
+    // up as the game's own only after it
+    const film = pick(both, true)
+    const at = (pred: (b: Record<string, unknown>) => boolean) => film.findIndex(pred)
+    const fSet = at((b) => b.set === 'c4.dawn.sheet'), fUnset = at((b) => b.unset === 'c4.dawn.sheet')
+    const fYard = at((b) => b.act === 'dawn.yard'), fGraves = at((b) => b.act === 'dawn.graves')
+    const fFuneral = at((b) => typeof b.narrate === 'string' && /buries them/.test(b.narrate))
+    const fWarp = film.findLastIndex((b) => 'warp' in b)
+    expect(fSet).toBeLessThan(at((b) => b.act === 'dawn'))
+    expect(fUnset).toBeGreaterThan(fYard)
+    expect(fUnset).toBeLessThan(fGraves)
+    expect(fGraves).toBeLessThan(fFuneral)
+    expect(fWarp).toBeGreaterThan(fFuneral)
+    expect(film[fWarp]!.warp).toEqual({ map: 'lowfield.yard', x: 12, y: 9, dir: 'right' })
+    expect(film.slice(fFuneral, fWarp).some((b) => b.fade === 'out')).toBe(true)
   })
 })
 

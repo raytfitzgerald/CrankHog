@@ -108,7 +108,7 @@ const SHORT_NIGHT: Script = [
  * sending for Marjoram and "That was untidy" run on, so the film stops only at the end of Tusker's death, of
  * Marjoram's, of Barnaby's and of the brand and the handkerchief, and at the crate. Each is saved as it starts all the same.
  */
-export const FILM_RUNS_ON: ReadonlySet<string> = new Set(['c4.night.tusker', 'c4.night.marjoram', 'c4.night.barnaby'])
+export const FILM_RUNS_ON: ReadonlySet<string> = new Set(['c4.night.tusker', 'c4.night.marjoram', 'c4.night.barnaby', 'c4.dawn.yard'])
 
 /**
  * The night, played out on the stage: the barn, Loin dragged in and tied to the post, the leader on his stool, Tusker
@@ -387,8 +387,9 @@ const DAWN: Script = [
       { stage: 'c4.barn', at: 'crate' },
       { act: 'dawn' },
       ...DAWN_LINES,
-      { fade: 'out' },
-      { stage: null },
+      // (film round 6) and on into the yard's lines in the same frame: Coyle back with the cart, Bracken at the door,
+      // Pip down beside him, the graves; the film hands over to the yard only at the end
+      { run: 'c4.dawn.yard' },
     ], else: [
       // his face fades with the night, and the yard never shows in between
       { fade: 'out' },
@@ -397,9 +398,32 @@ const DAWN: Script = [
       { still: null },
       // told over the dark, before the farm comes back
       ...DAWN_LINES,
+      { warp: { map: 'lowfield.yard', x: 12, y: 9, dir: 'right' } },
+      { run: 'c4.dawn.yard' },
     ] },
-    { warp: { map: 'lowfield.yard', x: 12, y: 9, dir: 'right' } },
-    { run: 'c4.dawn.yard' },
+  ]
+
+/** The yard's lines in the morning, the same in the film and in the box. */
+const YARD_LINES: Script = [
+  { narrate: 'He sits beside them in the grass with one hand on the sheet, and doesn\u2019t move.' },
+  { narrate: 'Bracken lay across the barn door all night. They stepped over her. She hasn\u2019t let anyone near Barnaby\u2019s bench since.' },
+  { narrate: 'Pip came back from the loft at first light and sat on the last hook in the barn, where Hester had been, and wouldn\u2019t come down. Then, when Loin went out to the yard, she wouldn\u2019t leave him.' },
+]
+const BURIAL = 'The village buries them in the top field. Four graves, one with nobody in it. Loin doesn\u2019t speak at the funeral. He doesn\u2019t speak to anyone for a week.'
+
+const YARD_BOX: Script = [
+    { fade: 'in' },
+    // (round 24) the yard comes up on Loin and the sheet, framed clear of the box, before the camera goes to Bracken
+    YARD_LINES[0]!,
+    { camera: 'bracken.after' },
+    YARD_LINES[1]!,
+    { camera: null },
+    YARD_LINES[2]!,
+    // the cart's been: the sheet goes back on the line over the dark
+    { fade: 'out' },
+    { unset: 'c4.dawn.sheet' },
+    { narrate: BURIAL },
+    { fade: 'in' },
   ]
 
 /**
@@ -408,18 +432,20 @@ const DAWN: Script = [
  */
 const DAWN_YARD: Script = [
     { checkpoint: true },
-    { fade: 'in' },
-    // (round 24) the yard comes up on Loin and the sheet, framed clear of the box, before the camera goes to Bracken
-    { narrate: 'He sits beside them in the grass with one hand on the sheet, and doesn\u2019t move.' },
-    { camera: 'bracken.after' },
-    { narrate: 'Bracken lay across the barn door all night. They stepped over her. She hasn\u2019t let anyone near Barnaby\u2019s bench since.' },
-    { camera: null },
-    { narrate: 'Pip came back from the loft at first light and sat on the last hook in the barn, where Hester had been, and wouldn\u2019t come down. Then, when Loin went out to the yard, she wouldn\u2019t leave him.' },
-    // the cart's been: the sheet goes back on the line over the dark
-    { fade: 'out' },
-    { unset: 'c4.dawn.sheet' },
-    { narrate: 'The village buries them in the top field. Four graves, one with nobody in it. Loin doesn\u2019t speak at the funeral. He doesn\u2019t speak to anyone for a week.' },
-    { fade: 'in' },
+    { if: ['c4.full'], then: [
+      // (film round 6: the morning's lines kept in the film's frame, one scene with the dawn, rather than five lines and
+      // the burial in the box over the yard with no control) the film as the dawn left it (a reload rebuilds it there)
+      { stage: 'c4.barn', at: 'dawn' },
+      { act: 'dawn.yard' },
+      ...YARD_LINES,
+      { unset: 'c4.dawn.sheet' },
+      { act: 'dawn.graves' },
+      { narrate: BURIAL },
+      { fade: 'out' },
+      { stage: null },
+      { warp: { map: 'lowfield.yard', x: 12, y: 9, dir: 'right' } },
+      { fade: 'in' },
+    ], else: YARD_BOX },
   ]
 
 export const CHAPTER4_ADDS: Readonly<Record<string, MapAdds>> = {
@@ -479,6 +505,8 @@ export const CHAPTER4_ADDS: Readonly<Record<string, MapAdds>> = {
       // round 23: as the yard comes up in the morning, them under that sheet in the grass, Loin sat beside them
       { who: 'sheet.over', x: 13, y: 9, when: ['c4.dawn.sheet'], block: true },
       { who: 'sheet.over.end', x: 14, y: 9, when: ['c4.dawn.sheet'], block: true },
+      // (film round 6) Coyle's back with the cart while they're still under the sheet, its shafts in his hands
+      { who: 'cart', x: 18, y: 11, dir: 'left', when: ['c4.dawn.sheet'], block: true },
       // one of their bikes, left lying in the grass by the fence: its rider never got up again (Barnaby and the plough)
       // (round 25: by the hedge on the left, where it lay all night on the stage, not over by the right-hand fence)
       { who: 'bike.rider.down', x: 7, y: 13, dir: 'left', when: ['c4.dawn'], block: true, dy: 4 },
