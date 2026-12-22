@@ -30,8 +30,8 @@ export const petBouts = {
   saveCard: (c: { badges: number; caught: number; kinds: number }) => call<void>({ op: 'petCardSave', ...c }),
 }
 
-/** How often to read the list again while a page shows it: every 3 s while a Quick or live bout is on, else every 15 s. */
-export const pollMs = (rows: readonly BoutRow[]): number => (rows.some((r) => r.status === 'on' && r.turnS <= TURN_CLOCKS.live) ? 3_000 : 15_000)
+/** How often to read the list again while a page shows it: every 3 s while a Quick or live bout is on or asked, else every 15 s. */
+export const pollMs = (rows: readonly BoutRow[]): number => (rows.some((r) => (r.status === 'on' || r.status === 'asked') && r.turnS <= TURN_CLOCKS.live) ? 3_000 : 15_000)
 
 /** What to tell the database about a bout now: a winner this device's replay found, a clock that ran out, or nothing. */
 export function settleDue(row: BoutRow, me: string, now: number): { k: 'result'; winner: SideId } | { k: 'timeout' } | null {

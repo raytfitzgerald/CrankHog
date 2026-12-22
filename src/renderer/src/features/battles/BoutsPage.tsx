@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearch } from '@tanstack/react-router'
 import { activePet, costOf, type Bout, type BoutEvent, type SideId } from '@core/battles/bout'
 import { charges, type Bank } from '@core/battles/bank'
@@ -36,12 +36,19 @@ const teamPicks = (team: readonly Member[]): TeamPick[] => picksOf(team)
 export function BoutsPage() {
   const signedIn = useCloud((s) => s.status.signedIn)
   const me = useCommunity((s) => s.profile?.userId ?? null)
-  const friends = useCommunity((s) => s.friends.filter((f) => f.direction === 'friend'))
+  const everyone = useCommunity((s) => s.friends)
+  const friends = useMemo(() => everyone.filter((f) => f.direction === 'friend'), [everyone])
   const { members, team } = useTeam()
   const bank = useCharges()
   const { rows, error, refresh } = useBouts(signedIn ? me : null)
   const linked = useSearch({ strict: false }).bout ?? null
   const [open, setOpen] = useState<string | null>(linked)
+  const top = useRef<HTMLDivElement>(null)
+  const shown = open !== null && !!rows?.some((r) => r.id === open)
+  // the bout opens over the lists, which may be scrolled well past it
+  useEffect(() => {
+    if (shown) top.current?.scrollIntoView?.({ block: 'start' })
+  }, [open, shown])
   const [clock, setClock] = useState<TurnClock>(DEFAULT_CLOCK)
   const [ranked, setRanked] = useState(false)
   const [said, setSaid] = useState<string | null>(null)
@@ -79,11 +86,13 @@ export function BoutsPage() {
       {said && <p className="text-sm text-bad">{said}</p>}
       {error && <p className="text-sm text-bad">{error}</p>}
 
+      <div ref={top} className="scroll-mt-16 empty:hidden">
       {openRow && isLiveBout(openRow) && openRow.status !== 'asked' ? (
         <LiveBout row={openRow} me={me} them={nameOf(openRow.a === me ? openRow.b : openRow.a)} onClose={() => setOpen(null)} run={run} />
       ) : openRow ? (
         <BoutCard row={openRow} me={me} them={nameOf(openRow.a === me ? openRow.b : openRow.a)} bank={bank} team={team} onClose={() => setOpen(null)} run={run} />
       ) : null}
+      </div>
 
       <PenCard team={team} bank={bank} />
 
@@ -99,6 +108,7 @@ export function BoutsPage() {
             <input type="checkbox" checked={ranked} onChange={(e) => setRanked(e.target.checked)} />
             Ranked: every pet at level 50, and it moves your rating
           </label>
+          {!ready && <p className="text-sm text-ink-dim">Pick your three pets above first.</p>}
           {friends.length === 0 && <p className="text-sm text-ink-dim">Add a friend on Community to fight them.</p>}
           <ul className="divide-y divide-line">
             {friends.map((f) => (

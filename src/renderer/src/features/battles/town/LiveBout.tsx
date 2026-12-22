@@ -138,6 +138,9 @@ function Round({ row, bout, side, them }: { row: BoutRow; bout: Bout; side: Side
   }
   const band = move && ftp && (phase.k === 'ride' || phase.k === 'ready') ? bandAt(move, phase.k === 'ride' ? phase.t : 0, ftp) : null
   const inBand = band && !band.rest && watts !== null ? watts >= band.lo && (band.hi === null || watts <= band.hi) : false
+  // watts in the band score nothing with the cadence outside what the move asks
+  const spin = rpm === null || !band ? null : band.rpmMin && rpm < band.rpmMin ? 'spin faster' : band.rpmMax && rpm > band.rpmMax ? 'slow your legs' : null
+  const scoring = inBand && !spin
   const left = (row.dueAt - s.now) / 1000
   return (
     <Panel>
@@ -194,9 +197,9 @@ function Round({ row, bout, side, them }: { row: BoutRow; bout: Bout; side: Side
         <div className="space-y-1">
           <p className="eyebrow text-ink-faint">{phase.k === 'ready' ? `${move.name} in ${phase.left}` : move.name}</p>
           <p className="font-display text-5xl">{band?.rest ? 'Ease off' : band ? `${band.lo}${band.hi === null ? '+' : `–${band.hi}`} W` : '…'}</p>
-          <p className={`font-display text-3xl ${phase.k === 'ready' || band?.rest ? 'text-ink-dim' : inBand ? 'text-good' : 'text-warn'}`}>
+          <p className={`font-display text-3xl ${phase.k === 'ready' || band?.rest ? 'text-ink-dim' : scoring ? 'text-good' : 'text-warn'}`}>
             {watts === null ? 'No power' : `${Math.round(watts)} W`}
-            {phase.k === 'ride' && !band?.rest && watts !== null && <span className="ml-3 text-base">{inBand ? 'in the band' : band && watts < band.lo ? 'more' : 'less'}</span>}
+            {phase.k === 'ride' && !band?.rest && watts !== null && <span className="ml-3 text-base">{inBand ? (spin ?? 'in the band') : band && watts < band.lo ? 'more' : 'less'}</span>}
           </p>
           {(band?.rpmMin || band?.rpmMax) && (
             <p className="text-ink-dim">
