@@ -59,8 +59,8 @@ export function BattleArena({ bout, logs, side, theirs, theme = 'pen', ribbon }:
   return (
     <div className="space-y-1">
       <div className="relative overflow-hidden rounded-xl bg-[#05070f]">
-        <canvas ref={canvas} className="block aspect-video w-full [image-rendering:pixelated]" aria-hidden="true" />
-        <button type="button" onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]!)} className="absolute right-2 bottom-2 rounded-md bg-black/50 px-2 py-0.5 font-display text-xs text-white/80 hover:bg-black/70" title="Play faster">
+        <canvas ref={canvas} className="block aspect-video w-full" aria-hidden="true" />
+        <button type="button" onClick={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]!)} className="absolute top-2 right-2 rounded-md bg-black/50 px-2 py-0.5 font-display text-xs text-white/80 hover:bg-black/70" title="Play faster">
           {speed}x
         </button>
       </div>
