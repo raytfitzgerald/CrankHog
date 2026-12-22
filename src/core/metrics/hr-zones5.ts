@@ -25,7 +25,7 @@
 // One max for every sport. LTHR plays no part in the zones (Friel's seven hung
 // on it before); it still scores heart-rate load (hr-load.ts). Only a max the
 // rider typed is held to what their own strap has seen on two rides: never
-// below it, so nobody types their way to better pay (Hogbucks).
+// below it. Hogbucks holds every source to it, for pay alone (flooredForPay).
 
 /** `learned` is only read back, from zones pinned and rides saved before December 2026: nothing gives it now. */
 export type ZoneSource = 'garmin' | 'set' | 'learned' | 'intervals' | 'age' | 'guess'
