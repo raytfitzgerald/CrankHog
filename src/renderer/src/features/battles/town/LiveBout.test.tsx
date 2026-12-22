@@ -24,7 +24,7 @@ const row = readBoutRows([
   },
 ])[0]!
 const turn = vi.fn(async (..._a: unknown[]) => undefined)
-let watts = 400
+const watts = 400
 vi.mock('../../../db/athlete-repo', () => ({ athleteSnapshot: async () => ({ ftpW: 250, weightKg: 75, maxHr: 190 }) }))
 vi.mock('../../../battles/bouts', () => ({ petBouts: { turn: (...a: unknown[]) => turn(...a) } }))
 vi.mock('../../../stores/live', () => ({
