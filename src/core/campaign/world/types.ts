@@ -153,6 +153,17 @@ export type Step =
    * pacing a closeup holds and how Loin looks go on, and the next closeup puts his face back.
    */
   | { readonly still: string | null }
+  /**
+   * A live stage over the whole screen, by its id in the renderer (the night in the barn, in the story's full version):
+   * a place drawn from above in the game's style, with the people in it acted out by the `act` steps. `at`: it's set as
+   * it stood when that act ended (a reload into the night mid-way), every act before it done at once; null takes it down.
+   */
+  | { readonly stage: string | null; readonly at?: string }
+  /**
+   * An action played out on the stage, by its id in the renderer (people dragged in, struck, cut, hung): the script waits
+   * for it to finish, with no box up, then goes on. What it leaves (the blood, who's on which hook) stays on the stage.
+   */
+  | { readonly act: string }
   /** The end of an act: its card, which stays up (the act's last scene). */
   | { readonly end: number }
   /** Someone on the map walks off mid-scene (fades out where they stand), by npc id. */

@@ -20,7 +20,9 @@ describe('the night, on Loin\u2019s face', () => {
     // (the night's last lines are a checkpoint of their own, which puts the branded face back up as it starts)
     const all = Object.values(SCRIPTS).flatMap((s) => closeups(s))
     expect([...new Set(all)]).toEqual(['loin', 'loin.hurt', 'loin.branded', null])
-    expect(SCRIPTS['c4.night.end']?.[1]).toEqual({ closeup: 'loin.branded', mood: 2 })
+    // (in the shorter version: the full version's night is on the stage, with no face at all)
+    const end = SCRIPTS['c4.night.end']?.[1]
+    expect(end && 'if' in end ? end.else?.[0] : null).toEqual({ closeup: 'loin.branded', mood: 2 })
   })
 })
 

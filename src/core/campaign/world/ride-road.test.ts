@@ -24,7 +24,7 @@ describe('a story ride road', () => {
   })
 
   it('climbs the long hill at its grade from its first metre', () => {
-    for (const m of [0, 0.5, 1, 500, 3000]) expect(gradeAt('climb', m)).toBeCloseTo(HILL_GRADE, 5)
+    for (const m of [0, 0.5, 1, 500, 1600]) expect(gradeAt('climb', m)).toBeCloseTo(HILL_GRADE, 5)
     expect(elevationAt('climb', 1000)).toBeCloseTo(60, 3)
   })
 

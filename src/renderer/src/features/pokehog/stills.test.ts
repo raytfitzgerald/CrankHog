@@ -24,7 +24,9 @@ describe('the stills', () => {
       }
     }
     walk(SCRIPTS)
-    expect(used.size).toBeGreaterThan(10)
+    // the night is acted out on the stage now (art/night-stage.ts): Hester's picture is the one still left, since
+    // she's a child and never on the stage
+    expect([...used]).toEqual(['c4.hester'])
     for (const id of used) expect(STILL_IDS).toContain(id)
   })
 })
