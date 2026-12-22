@@ -1,11 +1,13 @@
 // The avatar side on, walking: the Locker's rider seen from the side at the face-on figure's size and proportions
 // (figure.ts), facing right (mirror it for left). Off the bike it's the walk the pet battles' town needs; the kit,
-// shorts, socks, shoes, helmet, shades, hair and skin are the same look the figure and the Pixel Road wear. The shop's
-// riders (a skeleton, a hog, the secret rider) and its costumes aren't drawn side on: `drawsSideOn` says so, and the
-// caller turns the face-on figure instead.
+// shorts, socks, shoes, helmet, shades, hair and skin are the same look the figure and the Pixel Road wear, and the
+// shop's skeleton, hog and costumes come side on too (side-costumes.ts). Only the secret rider, whose head is a photo,
+// isn't drawn side on: `drawsSideOn` says so, and the caller turns the face-on figure instead.
 //
 // Coordinates: art px, y down, feet on row `g`; heights up the body counted from there (`o`, up), as in figure.ts.
-import { riderOf, shopCostume, type HelmetLook, type Look } from '../wardrobe'
+import { costumeCoversHelmet } from './costumes'
+import { costumeBehindSide, costumeDetailsSide, costumeFrontSide, costumeHatSide, hogEarSide, hogFaceSide, hogSnoutSide, skullSide } from './side-costumes'
+import { HIDE_DARK, HOOF, LONG_SLEEVES, riderOf, shopCostume, type HelmetLook, type Look } from '../wardrobe'
 import { hex, mix, type Pixel } from '../pixel-road/color'
 import { BRAND } from '../pixel-road/palettes'
 import { Art } from './art'
@@ -29,9 +31,9 @@ export interface SideStep {
   readonly blink?: boolean
 }
 
-/** Whether the look can be drawn side on (the shop's riders and costumes are face on only). */
+/** Whether the look can be drawn side on (the secret rider's photo head is face on only). */
 export function drawsSideOn(look: Look): boolean {
-  return riderOf(look.jersey) === null && shopCostume(look.jersey) === null
+  return riderOf(look.jersey) !== 'clav'
 }
 
 /** The rider side on, facing right, feet on `g`, mid-walk as `step` says. */
@@ -50,6 +52,11 @@ export function drawSideFigure(look: Look, step: SideStep, g: number): Art {
   const U = (o: number) => g - o - bob
   const hx = cx + 1
   const hy = U(60)
+  const rider = riderOf(j)
+  const hog = rider === 'hog-rider'
+  const costume = shopCostume(j)
+  // a skull or a hog's head has no hair under the helmet
+  const hairy = rider === null
 
   // ---- behind: a cape, the far arm, the far leg, a ponytail
   if (j.cape) {
@@ -64,9 +71,10 @@ export function drawSideFigure(look: Look, step: SideStep, g: number): Art {
       c,
     )
   }
+  if (costume) costumeBehindSide(body, costume, cx, U, g, s)
   arm(body, look, cx, U, -s, true)
   leg(body, look, cx, g, U, -s, true)
-  if (female) {
+  if (female && hairy) {
     const sw = s
     body.line(hx - 9, hy - 5, hx - 14 - sw, hy + 1, hair, 4)
     body.line(hx - 14 - sw, hy + 1, hx - 13 - sw * 2, hy + 9, hair, 3)
@@ -83,27 +91,62 @@ export function drawSideFigure(look: Look, step: SideStep, g: number): Art {
     for (let x = backX; x <= front; x++) body.dot(cx + x, U(o), jerseyAt(j, x, o, false, look.body.skin))
     body.dot(cx + backX, U(o), shade(body.get(cx + backX, U(o)), 0.22))
   }
-  // pockets on the back
-  for (let o = 26; o <= 30; o++) body.dot(cx - 5, U(o), shade(body.get(cx - 5, U(o)), 0.3))
-  body.rect(cx - 6, U(30), 4, 1, shade(body.get(cx - 6, U(30)), 0.3))
+  if (costume) costumeFrontSide(body, costume, cx, U)
+  else if (hog) {
+    // the darker stripe down its back, and the curly tail
+    for (let o = 27; o <= 46; o++) body.dot(cx - 5, U(o), hex(HIDE_DARK))
+    body.ring(cx - 8, U(24), 2, skin)
+    body.dot(cx - 10, U(27), skin)
+  } else {
+    // pockets on the back
+    for (let o = 26; o <= 30; o++) body.dot(cx - 5, U(o), shade(body.get(cx - 5, U(o)), 0.3))
+    body.rect(cx - 6, U(30), 4, 1, shade(body.get(cx - 6, U(30)), 0.3))
+  }
 
   // ---- neck and head
   body.rect(hx - 2, U(50), 5, 4, shade(skin, 0.22))
   body.ellipse(hx, hy, 10, 11, skin)
-  // the nose, a little forward of the face
-  body.rect(hx + 10, hy + 1, 2, 3, skin)
+  // the nose, a little forward of the face, or the hog's snout
+  if (hog) hogSnoutSide(body, hx, hy)
+  else body.rect(hx + 10, hy + 1, 2, 3, skin)
+  if (hog) hogEarSide(body, hx, hy, skin)
   // the hair under the helmet, round the back of the head
-  if (female) body.ellipse(hx - 3, hy, 8, 10, hair, (x, y) => x <= hx - 2 && y <= hy + 9)
+  if (!hairy) {
+    // a skull or a hog: no hair
+  } else if (female) body.ellipse(hx - 3, hy, 8, 10, hair, (x, y) => x <= hx - 2 && y <= hy + 9)
   else body.ellipse(hx - 3, hy - 2, 8, 8, hair, (x, y) => x <= hx - 3 && y <= hy + 4)
   helmetSide(body, look.helmet, hx, hy, hair)
   drawHatExtra(body, look, hx, hy)
+  if (costume) costumeHatSide(body, look, costume, hx, hy)
   body.outline(NIGHT)
 
   // ---- the face, inside the outline
+  if (rider) {
+    if (hog) hogFaceSide(body, hx, hy, !!step.blink)
+    else skullSide(body, hx, hy)
+    body.rect(hx - 3, hy - 1, 3, 4, shade(skin, 0.18))
+  } else humanFace(body, look, hx, hy, !!step.blink)
+  if (costume) costumeDetailsSide(body, look, costume, cx, U, hx, hy)
+  if (!costume || !costumeCoversHelmet(look)) helmetDetailsSide(body, look.helmet, hx, hy, hair)
+  // the collar and the zip down the front
+  if (!costume && !hog) body.rect(cx + 2, U(46), 5, 1, shade(body.get(cx + 3, U(46)), 0.3))
+
+  // ---- the near arm, on its own layer so its outline shows over the body
+  arm(near, look, cx, U, s, false)
+  near.outline(NIGHT)
+  body.paste(near)
+  return body
+}
+
+/** A rider's own face, side on: brow, eye, ear, nose, smile, shades. */
+function humanFace(body: Art, look: Look, hx: number, hy: number, blink: boolean): void {
+  const female = look.body.sex === 'female'
+  const skin = hex(look.body.skin)
+  const hair = hex(look.body.hair)
   const ex = hx + 5
   const ey = hy - 1
   body.rect(ex - 1, ey - 3, 3, 1, hair)
-  if (step.blink) body.rect(ex - 1, ey + 2, 3, 1, EYE)
+  if (blink) body.rect(ex - 1, ey + 2, 3, 1, EYE)
   else {
     body.rect(ex, ey, 2, 3, EYE)
     body.dot(ex + 1, ey, WHITE)
@@ -116,15 +159,6 @@ export function drawSideFigure(look: Look, step: SideStep, g: number): Art {
   body.rect(hx + 6, hy + 7, 3, 1, MOUTH)
   body.dot(hx + 5, hy + 6, MOUTH)
   eyewearSide(body, look, hx, hy)
-  helmetDetailsSide(body, look.helmet, hx, hy, hair)
-  // the collar and the zip down the front
-  body.rect(cx + 2, U(46), 5, 1, shade(body.get(cx + 3, U(46)), 0.3))
-
-  // ---- the near arm, on its own layer so its outline shows over the body
-  arm(near, look, cx, U, s, false)
-  near.outline(NIGHT)
-  body.paste(near)
-  return body
 }
 
 /** An arm swinging from the shoulder: `swing` 1 forward, -1 back; `far` the one behind the body, in shadow. */
@@ -139,8 +173,11 @@ function arm(a: Art, look: Look, cx: number, U: (o: number) => number, swing: nu
   // the short sleeve, in the jersey
   const mx = sh[0] + (el[0] - sh[0]) * 0.55
   const my = sh[1] + (el[1] - sh[1]) * 0.55
-  a.line(sh[0], sh[1] - 1, mx, my, dim(hex(look.jersey.base)), 4)
-  a.rect(Math.round(hand[0]) - 1, Math.round(hand[1]) - 1, 3, 3, dim(GLOVE))
+  const costume = shopCostume(look.jersey)
+  const sleeve = costume ? jerseyAt(look.jersey, 0, 40, true, look.body.skin) : hex(look.jersey.base)
+  if (costume && LONG_SLEEVES.has(costume)) a.line(el[0], el[1], hand[0], hand[1], dim(sleeve), 3)
+  a.line(sh[0], sh[1] - 1, mx, my, dim(sleeve), 4)
+  a.rect(Math.round(hand[0]) - 1, Math.round(hand[1]) - 1, 3, 3, dim(riderOf(look.jersey) === 'hog-rider' ? hex(HOOF) : GLOVE))
 }
 
 /** A leg from the hip to the shoe: `swing` 1 the foot out in front, -1 behind (its heel up), 0 under the hip. */
@@ -159,10 +196,11 @@ function leg(a: Art, look: Look, cx: number, g: number, U: (o: number) => number
     const c = dim(legAt(p, o, skin))
     if (o <= 3) continue
     a.rect(x - Math.floor(w / 2), g - o - heel * (1 - t), w, 1, c)
-    a.dot(x - Math.floor(w / 2), g - o - heel * (1 - t), shade(c, 0.15))
+    a.dot(x - Math.floor(w / 2), g - o - heel * (1 - t), shade(c, 0.15)) // the skeleton's bones printed down the suit: thigh, kneecap, shin
+    if (riderOf(look.jersey) === 'skeleton' && o >= 5 && o !== 12) a.dot(x, g - o - heel * (1 - t), dim(o > 12 ? skin : shade(skin, 0.1)))
   }
   // the shoe, toe forward; a back foot's heel comes up off the ground
-  const shoe = dim(legAt(p, 0, skin))
+  const shoe = dim(riderOf(look.jersey) === 'hog-rider' ? hex(HOOF) : legAt(p, 0, skin))
   const y = g - heel
   a.rect(footX - 3, y - 3, 8, 3, shoe)
   a.rect(footX - 3, y, 8, 1, dim(SOLE))

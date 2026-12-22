@@ -11,11 +11,11 @@ describe('the rider walking the town', () => {
     expect(townPose('down', 5).eyes).toBe('closed')
   })
 
-  it('goes side on walking left and right, mirrored for left; the shop riders turn the face-on figure', () => {
+  it('goes side on walking left and right, mirrored for left; the photo-headed secret rider turns the face-on figure', () => {
     const look = resolveLook(DEFAULT_OUTFIT, '#1e59cd')
     expect(avatarArt(look, 'left', 0).flip).toBe(true)
     expect(avatarArt(look, 'right', 0).flip).toBe(false)
-    const skeleton = resolveLook({ ...DEFAULT_OUTFIT, jersey: 'jersey.skeleton' }, '#1e59cd')
-    expect(avatarArt(skeleton, 'left', 0).flip).toBe(false)
+    const photo = resolveLook({ ...DEFAULT_OUTFIT, jersey: 'jersey.clav' }, '#1e59cd')
+    expect(avatarArt(photo, 'left', 0).flip).toBe(false)
   })
 })

@@ -21,8 +21,9 @@ describe('the avatar side on', () => {
     expect(Math.max(...apart) - Math.min(...apart)).toBeGreaterThan(Math.max(...under) - Math.min(...under))
   })
 
-  it('leaves the shop riders and costumes to the face-on figure', () => {
+  it('draws the shop riders and costumes side on, all but the secret rider', () => {
     expect(drawsSideOn(look)).toBe(true)
-    expect(drawsSideOn(resolveLook({ ...DEFAULT_OUTFIT, jersey: 'jersey.skeleton' }, '#1e59cd'))).toBe(false)
+    expect(drawsSideOn(resolveLook({ ...DEFAULT_OUTFIT, jersey: 'jersey.skeleton' }, '#1e59cd'))).toBe(true)
+    expect(drawsSideOn(resolveLook({ ...DEFAULT_OUTFIT, jersey: 'jersey.clav' }, '#1e59cd'))).toBe(false)
   })
 })

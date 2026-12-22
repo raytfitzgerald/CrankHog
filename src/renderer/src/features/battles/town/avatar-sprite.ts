@@ -1,8 +1,8 @@
 // A rider walking the town as their own avatar, in everything they wear: face on going down, from behind going up
-// (the Locker's figure, core/avatar/figure.ts) and side on going left or right (core/avatar/side.ts), legs and arms
-// swinging. It's drawn at its own pixels, one to one, never scaled: the town is drawn fine enough (hub-game's TOWN_S)
-// that the rider stands about as tall as the town's people. The shop's riders and costumes have no side view, so
-// they face out with their eyes turned the way they walk.
+// (the Locker's figure, core/avatar/figure.ts) and side on going left or right (core/avatar/side.ts, the shop's
+// riders and costumes included), legs and arms swinging. It's drawn at its own pixels, one to one, never scaled: the
+// town is drawn fine enough (hub-game's TOWN_S) that the rider stands about as tall as the town's people. The secret
+// rider's photo head has no side, so that rider faces out with their eyes turned the way they walk.
 import { drawFigure, FIGURE_GROUND } from '@core/avatar/figure'
 import { drawSideFigure, drawsSideOn } from '@core/avatar/side'
 import type { Art } from '@core/avatar/art'
