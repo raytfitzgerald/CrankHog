@@ -123,6 +123,14 @@ export function PokehogPage() {
   const subBox = useRef<HTMLDivElement>(null)
   /** Whether the night's film is up (its subtitles' room is kept under it the whole time, so nothing below moves). */
   const [filmUp, setFilmUp] = useState(false)
+  /**
+   * Whether the subtitles' room under the picture is kept: from the film's first moment on a narrow screen, for the rest
+   * of the visit (film round 7: at the hand-off the box went and the Game panel's New game, Save and Load slid up under
+   * a finger still tapping through the burial). Kept empty once the film has gone, so nothing below ever moves.
+   */
+  const [subRoom, setSubRoom] = useState(false)
+  // (set as the page renders, React's way to follow a value: no effect and no second pass)
+  if (filmUp && shown.w < W && !subRoom) setSubRoom(true)
   /** When a tap last went to the film (performance.now()): New game, Load and the jumps ignore a tap just after one. */
   const filmTapAt = useRef(-1e9)
   useEffect(() => { subOutside.current = shownW < W }, [shownW])
@@ -388,9 +396,10 @@ export function PokehogPage() {
           {/* the night's film on a narrow screen: its subtitles under the picture, in the page's own type, in a box of
               one height the whole time the film is up, a line there or not (film round 5: the page under it jumped as
               lines came and went, and a second tap landed on Load) */}
-          {filmUp && shownW < W && (
+          {(filmUp || subRoom) && shownW < W && (
             <div ref={subBox} className="mt-2 h-[8.5em] cursor-pointer select-none overflow-hidden text-base leading-snug text-ink" aria-live="polite">
-              {sub && (
+              {!filmUp && (view.riding || view.busy) && <p className="text-sm text-ink-dim">Turn your phone sideways to read {view.riding ? 'the ride' : 'the story'}.</p>}
+              {filmUp && sub && (
                 <p className={sub.italic ? 'italic' : ''}>
                   {sub.name && <span className="font-semibold text-accent">{sub.name}: </span>}
                   {sub.text}
@@ -400,7 +409,7 @@ export function PokehogPage() {
             </div>
           )}
           {/* a phone held upright shows the ride, or a scene, too small to read: sideways, it fits */}
-          {(view.riding || view.busy) && shownW < W && !filmUp && (
+          {(view.riding || view.busy) && shownW < W && !filmUp && !subRoom && (
             <p className="mt-2 text-sm text-ink-dim">Turn your phone sideways to read {view.riding ? 'the ride' : 'the story'}.</p>
           )}
         </div>

@@ -171,6 +171,8 @@ export class F {
   readonly placed = new Map<string, Placed & { pose: Pose }>()
   /** Everyone put in the frame, by id, as they were posed (world pixels), who they are, and how near: for the tests. */
   readonly people = new Map<string, { who: string; pose: Pose; z: number; head: ReturnType<typeof headBox> }>()
+  /** Bodies hauled up by the heels this frame, from the feet to the head (world pixels), by id: for the tests. */
+  readonly hoisted = new Map<string, { x0: number; y0: number; x1: number; y1: number }>()
   /** Seconds for what moves on its own (flicker, breath, water): held still under Reduce Motion. */
   readonly T: number
   /** The people again, on a canvas of their own, for the light's rim on their edges (none for the tests). */
@@ -286,6 +288,8 @@ export function holder(f: F, pull = 0, head = 0, far: { x: number; y: number } |
  * the hook beside him (film round 6: no longer in front of him, where the leader's mask hid Tusker's head).
  */
 export const EYE_LEADER = { x: -16, y: 22 } as const
+/** Where Tusker's hook is in that shot, behind the leader: his head just over and to the side of the leader's mask. */
+export const EYE_TUSKER = { x: -46, top: -204 } as const
 /**
  * Loin's eyeline from the post, down the barn (the 'pov' set, film round 5): the leader on his stool facing him, face on,
  * against the door, Tusker hanging on his hook beside him, and Loin's own back in the near corner, his shoulders and
@@ -589,8 +593,11 @@ export function drawFrame(g: G, setId: SetId, c: Cam, idx: number, t: number, ac
     loinAtPost(f)
     leader(f)
   } else if (setId === 'pov') {
-    // his father, on the hook at the edge of the door, close
-    f.draw(-6, () => onHook(v, -120, hungPic('tusker', v.cam.z * 1.25, { opened: true }), -168))
+    // his father, on the hook, close: hanging just behind the leader's head and over it, his own head clear of the
+    // mask (film round 7: "behind the leader's head", from where Loin is tied); off by the door's edge when the leader
+    // isn't there and the door is what Loin is made to look at
+    const behind = f.act !== 'barnaby.river'
+    f.draw(-6, () => onHook(v, behind ? EYE_TUSKER.x : -120, hungPic('tusker', v.cam.z * 1.25, { opened: true }), behind ? EYE_TUSKER.top : -168))
   } else if (setId === 'yard') {
     yardScenery(f)
   } else if (setId === 'river' && dawn > 0.05) {

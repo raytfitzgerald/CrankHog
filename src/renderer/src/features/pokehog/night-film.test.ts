@@ -528,7 +528,7 @@ describe('film round 6', () => {
       if (beat.kind === 'run') { run = call(run, SCRIPTS[beat.script] ?? []); continue }
       if (beat.kind === 'act') { cur = beat.id; out.set(cur, []) }
       else if ((beat.kind === 'say' || beat.kind === 'narrate') && cur) out.get(cur)!.push(beat.text)
-      else if (beat.kind !== 'checkpoint') cur = null
+      else cur = null
     }
     return out
   }
@@ -592,5 +592,91 @@ describe('film round 6', () => {
     expect(pastHandoff(10.0 + HANDOFF_GUARD, 10.0)).toBe(true)
     // nothing handed over yet: Z counts
     expect(pastHandoff(0, -9)).toBe(true)
+  })
+})
+
+describe('film round 7', () => {
+  /** A standing body's column on the screen's world: the middle of its head's width, from the head's top to its feet. */
+  const column = (p: { pose: { x: number; y: number; rot?: number }; head: { l: number; r: number; t: number; x: number } | null }) => {
+    if (!p.head || Math.abs(p.pose.rot ?? 0) > 0.6) return null
+    const w = (p.head.r - p.head.l) * 0.3
+    return { l: p.head.x - w, r: p.head.x + w, t: p.head.t, b: p.pose.y }
+  }
+  const HOISTS_AND_FIGHTS = ['tusker.hook', 'marjoram.hook', 'lamp.hook', 'barnaby.yard', 'barnaby.free', 'barnaby.fights']
+
+  it('never stands one body inside another in the hoists and the fights, but where the act means them to touch', () => {
+    const bad: string[] = []
+    for (const id of HOISTS_AND_FIGHTS) {
+      const idx = ACT_ORDER.indexOf(id)
+      const contact = ACTS[id]!.contact ?? []
+      for (let t = 0; t <= actSeconds(id) + 2; t += 0.05) {
+        const c = NightFilm.cast(idx, t)
+        if (!c || c.set === 'pov') continue
+        const meant = (a: string, b: string) => contact.some(([t0, t1, p, q]) => t >= t0 && t <= t1 && (p === '*' || (p === a && q === b) || (p === b && q === a)))
+        const half = 240 / c.cam.z
+        const cols = [...c.f.people.entries()].map(([k, p]) => [k, column(p)] as const).filter(([, b]) => !!b && b.r > c.cam.x - half && b.l < c.cam.x + half).filter((x): x is [string, NonNullable<ReturnType<typeof column>>] => !!x[1])
+        for (let i = 0; i < cols.length; i++) for (let j = i + 1; j < cols.length; j++) {
+          const [ka, a] = cols[i]!, [kb, b] = cols[j]!
+          const ox = Math.min(a.r, b.r) - Math.max(a.l, b.l), oy = Math.min(a.b, b.b) - Math.max(a.t, b.t)
+          // side by side at the same depth, two bodies want half a body's width between them
+          const near = Math.abs(a.b - b.b) < 16 && Math.abs((a.l + a.r) / 2 - (b.l + b.r) / 2) < (a.r - a.l + b.r - b.l) * 0.5 * (1.2 / 0.6)
+          if (((ox > 0 && oy > 0 && ox * oy > 0.25 * Math.min((a.r - a.l) * (a.b - a.t), (b.r - b.l) * (b.b - b.t))) || near) && !meant(ka, kb)) bad.push(`${id} ${t.toFixed(2)}: ${ka} in ${kb}`)
+        }
+        // a body hauled up by its heels never passes through anyone standing
+        for (const [kh, s] of c.f.hoisted) for (const [k, col] of cols) {
+          if (meant(kh, k)) continue
+          for (let q = 0.15; q <= 1; q += 0.05) {
+            const x = s.x0 + (s.x1 - s.x0) * q, y = s.y0 + (s.y1 - s.y0) * q
+            if (x > col.l - 8 && x < col.r + 8 && y > col.t && y < col.b) { bad.push(`${id} ${t.toFixed(2)}: ${kh} through ${k}`); break }
+          }
+        }
+      }
+    }
+    expect(bad).toEqual([])
+  })
+  it('gives the burial a checkpoint of its own, put back as the yard act left it (film round 7)', () => {
+    const sc = SCRIPTS['c4.dawn.graves'] ?? []
+    expect(sc[0]).toEqual({ checkpoint: true })
+    expect(isCheckpoint(sc)).toBe(true)
+    expect(FILM_RUNS_ON.has('c4.dawn.graves')).toBe(true)
+    expect(sc).toContainEqual({ stage: 'c4.barn', at: 'dawn.yard' })
+    // the yard act's script runs on into it, and doesn't play the burial itself
+    expect(JSON.stringify(SCRIPTS['c4.dawn.yard'])).toContain('"run":"c4.dawn.graves"')
+    expect(JSON.stringify(SCRIPTS['c4.dawn.yard'])).not.toContain('"act":"dawn.graves"')
+    // a reload there: the film set at the yard act's end, and only the graves play
+    let run = start(sc, new Set(['c4', 'c4.full', 'c4.dawn']))
+    const acts: string[] = []
+    for (let guard = 0; guard < 50; guard++) {
+      const { run: on, beat } = next(run)
+      run = on
+      if (beat.kind === 'done') break
+      if (beat.kind === 'act') acts.push(beat.id)
+    }
+    expect(acts).toEqual(['dawn.graves'])
+    const film = new NightFilm('c4.barn', (w) => w)
+    film.set('dawn.yard')
+    expect(film.busy).toBe(false)
+    film.play('dawn.graves')
+    expect(film.busy).toBe(true)
+  })
+
+  it('keeps Coyle’s head clear of Loin’s and his hand off Loin’s face in the morning (film round 7)', () => {
+    const bad: string[] = []
+    for (const id of ['dawn.yard', 'dawn.graves']) {
+      const idx = ACT_ORDER.indexOf(id)
+      for (let t = 0; t <= actSeconds(id); t += 0.05) {
+        const c = NightFilm.cast(idx, t)
+        if (!c || c.set !== 'yard') continue
+        const l = c.f.people.get('loin'), k = c.f.people.get('coyle')
+        if (!l?.head || !k?.head) continue
+        const hand = k.pose.reach?.[0]
+        if (hand && hand.x > l.head.l && hand.x < l.head.r && hand.y > l.head.t && hand.y < l.head.b) bad.push(`${id} ${t.toFixed(2)}: hand on his face`)
+        // stood by him (not going by behind, as far back as the yard goes): the heads apart
+        if (Math.abs(k.pose.y - l.pose.y) > 20) continue
+        const ox = Math.min(l.head.r, k.head.r) - Math.max(l.head.l, k.head.l), oy = Math.min(l.head.b, k.head.b) - Math.max(l.head.t, k.head.t)
+        if (ox > -2 && oy > -2) bad.push(`${id} ${t.toFixed(2)}: heads touch`)
+      }
+    }
+    expect(bad).toEqual([])
   })
 })

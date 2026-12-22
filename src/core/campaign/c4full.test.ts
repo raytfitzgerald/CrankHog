@@ -59,8 +59,8 @@ describe('the night, the full version', () => {
     expect(full.acts.slice(-4)).toEqual(['crate', 'dawn', 'dawn.yard', 'dawn.graves'])
     expect(new Set(full.acts).size).toBe(full.acts.length)
     expect(full.stages[0]).toEqual({ id: 'c4.barn' })
-    // the morning takes the stage down, after the burial
-    expect(JSON.stringify(SCRIPTS['c4.dawn.yard'])).toContain('"stage":null')
+    // the morning takes the stage down, after the burial (film round 7: the burial a checkpoint of its own)
+    expect(JSON.stringify(SCRIPTS['c4.dawn.graves'])).toContain('"stage":null')
   })
 
   it('keeps every line of the shorter version, in order, and adds only the one', () => {
@@ -112,7 +112,7 @@ describe('the night, the full version', () => {
 describe('the night\u2019s checkpoints', () => {
   it('are the scenes they were, in the same order, with the barn\u2019s first in front in the full version', () => {
     // (film round 1: one more as Marjoram is brought in, and one as the morning comes out into the yard)
-    expect(full.checkpoints).toEqual(['c4.night.barn', 'c4.night.tusker', 'c4.night.hours', 'c4.night.marjoram', 'c4.night.hester', 'c4.night.barnaby', 'c4.night.iron', 'c4.night.end', 'c4.dawn', 'c4.dawn.yard'])
+    expect(full.checkpoints).toEqual(['c4.night.barn', 'c4.night.tusker', 'c4.night.hours', 'c4.night.marjoram', 'c4.night.hester', 'c4.night.barnaby', 'c4.night.iron', 'c4.night.end', 'c4.dawn', 'c4.dawn.yard', 'c4.dawn.graves'])
     expect(short.checkpoints).toEqual(['c4.night.hours', 'c4.night.barnaby', 'c4.night.end', 'c4.dawn', 'c4.dawn.yard'])
   })
 
@@ -136,7 +136,7 @@ describe('the night\u2019s checkpoints', () => {
     expect(fromEnd.lines[0]).toMatch(/^He puts his gloves back on/)
     expect(fromEnd.acts).toEqual(['riders.go', 'crate', 'dawn', 'dawn.yard', 'dawn.graves'])
     expect(full.lines.slice(-fromEnd.lines.length)).toEqual(fromEnd.lines)
-    for (const id of ['c4.night.barn', 'c4.night.tusker', 'c4.night.hours', 'c4.night.marjoram', 'c4.night.hester', 'c4.night.barnaby', 'c4.night.iron', 'c4.night.end', 'c4.dawn', 'c4.dawn.yard']) {
+    for (const id of ['c4.night.barn', 'c4.night.tusker', 'c4.night.hours', 'c4.night.marjoram', 'c4.night.hester', 'c4.night.barnaby', 'c4.night.iron', 'c4.night.end', 'c4.dawn', 'c4.dawn.yard', 'c4.dawn.graves']) {
       expect(SCRIPTS[id]?.[0], id).toEqual({ checkpoint: true })
       expect(resumeWith(id, SCRIPTS), id).toBe(id)
     }

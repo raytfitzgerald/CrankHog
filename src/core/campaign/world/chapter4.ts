@@ -108,7 +108,7 @@ const SHORT_NIGHT: Script = [
  * sending for Marjoram and "That was untidy" run on, so the film stops only at the end of Tusker's death, of
  * Marjoram's, of Barnaby's and of the brand and the handkerchief, and at the crate. Each is saved as it starts all the same.
  */
-export const FILM_RUNS_ON: ReadonlySet<string> = new Set(['c4.night.tusker', 'c4.night.marjoram', 'c4.night.barnaby', 'c4.dawn.yard'])
+export const FILM_RUNS_ON: ReadonlySet<string> = new Set(['c4.night.tusker', 'c4.night.marjoram', 'c4.night.barnaby', 'c4.dawn.yard', 'c4.dawn.graves'])
 
 /**
  * The night, played out on the stage: the barn, Loin dragged in and tied to the post, the leader on his stool, Tusker
@@ -407,7 +407,9 @@ const DAWN: Script = [
 const YARD_LINES: Script = [
   { narrate: 'He sits beside them in the grass with one hand on the sheet, and doesn\u2019t move.' },
   { narrate: 'Bracken lay across the barn door all night. They stepped over her. She hasn\u2019t let anyone near Barnaby\u2019s bench since.' },
-  { narrate: 'Pip came back from the loft at first light and sat on the last hook in the barn, where Hester had been, and wouldn\u2019t come down. Then, when Loin went out to the yard, she wouldn\u2019t leave him.' },
+  // (film round 7) two lines, so the film shows each: Pip on the last hook in the barn, then down to him in the yard
+  { narrate: 'Pip came back from the loft at first light and sat on the last hook in the barn, where Hester had been, and wouldn\u2019t come down.' },
+  { narrate: 'Then, when Loin went out to the yard, she wouldn\u2019t leave him.' },
 ]
 const BURIAL = 'The village buries them in the top field. Four graves, one with nobody in it. Loin doesn\u2019t speak at the funeral. He doesn\u2019t speak to anyone for a week.'
 
@@ -419,6 +421,7 @@ const YARD_BOX: Script = [
     YARD_LINES[1]!,
     { camera: null },
     YARD_LINES[2]!,
+    YARD_LINES[3]!,
     // the cart's been: the sheet goes back on the line over the dark
     { fade: 'out' },
     { unset: 'c4.dawn.sheet' },
@@ -439,13 +442,27 @@ const DAWN_YARD: Script = [
       { act: 'dawn.yard' },
       ...YARD_LINES,
       { unset: 'c4.dawn.sheet' },
-      { act: 'dawn.graves' },
-      { narrate: BURIAL },
-      { fade: 'out' },
-      { stage: null },
-      { warp: { map: 'lowfield.yard', x: 12, y: 9, dir: 'right' } },
-      { fade: 'in' },
+      // (film round 7) the burial is a scene of its own, in a new place on a new day: its own checkpoint, so a reload
+      // in it comes back to the top field, not to the whole yard act again
+      { run: 'c4.dawn.graves' },
     ], else: YARD_BOX },
+  ]
+
+/**
+ * The burial in the top field, in the full version's film: a checkpoint of its own (film round 7). The film put back as
+ * the yard act left it, then the graves, the line over them, and the hand-off to the yard.
+ */
+const DAWN_GRAVES: Script = [
+    { checkpoint: true },
+    { stage: 'c4.barn', at: 'dawn.yard' },
+    { unset: 'c4.dawn.sheet' },
+    { act: 'dawn.graves' },
+    { narrate: BURIAL },
+    { fade: 'out' },
+    { stage: null },
+    // (film round 7) facing down the yard, away from Pip, so a Z still pressed from the film opens nothing
+    { warp: { map: 'lowfield.yard', x: 12, y: 9, dir: 'down' } },
+    { fade: 'in' },
   ]
 
 export const CHAPTER4_ADDS: Readonly<Record<string, MapAdds>> = {
@@ -609,6 +626,7 @@ export const CHAPTER4_SCRIPTS: Readonly<Record<string, Script>> = {
   // the morning after the night: a checkpoint of its own
   'c4.dawn': DAWN,
   'c4.dawn.yard': DAWN_YARD,
+  'c4.dawn.graves': DAWN_GRAVES,
   'c4.night.end': NIGHT_END,
   'c4.stove.night': [{ narrate: 'Supper\u2019s pot, scraped clean. Hester scraped it, and then fell asleep.' }],
   'c4.boots.night': [{ narrate: 'Nobody\u2019s boots. Everyone\u2019s out in the yard in theirs.' }],

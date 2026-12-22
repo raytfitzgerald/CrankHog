@@ -108,6 +108,14 @@ const world = (v: View, px: number): number => px / v.cam.z
  * A body handled by its heels: the feet at (fx, fy) (in a hand, on a rope), the head toward `side` along the floor while
  * the feet are low, swinging down under them as they rise, hanging free once they're up off the floor by its length.
  */
+/** Where a body handled by its heels lies, feet to head, as `heels` draws it (len and half its picture's, in world pixels). */
+export function heelsLine(fx: number, fy: number, side: 1 | -1, floor: number, len: number, half: number): { x0: number; y0: number; x1: number; y1: number } {
+  const lie = floor - half
+  const th = fy >= lie ? Math.PI / 2 : Math.acos(clamp((lie - fy) / len, -1, 1))
+  const rot = side === -1 ? th : -th
+  return { x0: fx, y0: fy, x1: fx - len * Math.sin(rot), y1: fy + len * Math.cos(rot) }
+}
+
 export function heels(v: View, pic: HTMLCanvasElement, fx: number, fy: number, side: 1 | -1, floor = 0, clipTo = 1): { head: { x: number; y: number } } {
   const len = world(v, pic.height * HEAD_AT)
   const half = world(v, pic.width) * 0.26
@@ -203,12 +211,14 @@ export function hauled(f: F, picOf: () => HTMLCanvasElement, hx: number, up: num
  * on to the back one's, and its tail on the floor out to `end.x`; both a body's width apart, facing the hook, feet
  * braced and leaning back on it (film round 6: the hands on the rope at the chest, not reaching up the wall to it).
  */
-export function haulers(f: F, ids: readonly string[], hx: number, end: { x: number; y: number }, pulling: boolean): void {
+export function haulers(f: F, ids: readonly string[], hx: number, end: { x: number; y: number }, pulling: boolean, at: readonly (readonly [number, number])[] = [[54, -4], [126, 8]]): void {
   const hands: { x: number; y: number }[] = []
   for (const [i, id] of ids.entries()) {
     const ph = (loopT(f) * 1.6 + i * 0.5) % 1
     const pull = pulling ? Math.sin(ph * Math.PI) : 0
-    const x = hx + 54 + i * 62, y = -4 + i * 10
+    // (`at`: where each stands from the hook, and how near; film round 7: clear of a body swinging up off the boards)
+    const [dx, y] = at[i] ?? [54 + i * 62, -4 + i * 10]
+    const x = hx + dx
     const h = { x: x - 22 + pull * 7, y: y - 30 - pull * 2 }
     hands.push(h)
     f.fig(id, 'rider', {

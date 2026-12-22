@@ -5,8 +5,8 @@
 
 import { B, L } from './film-sets'
 import { BLOOD, burst, ease, FIRE, kf, type Pose, RM, standLimbs, walkLimbs, wisps, wobble } from './film-kit'
-import { type Act, cleatOf, type F, fromPost, holder, LEADER_ASKS, MARJORAM_AT, onHook, placePic, postHolder, seated, sitting, smallPic, tubOnFire } from './film-frame'
-import { blow, bodyPic, byHeels, DEF, haulers, hauled, heels, loopT, riding, S, smear, struggleArms, walker, win, EYE, POST_WIDE } from './film-moves'
+import { type Act, cleatOf, type F, fromPost, HEAD_AT, holder, LEADER_ASKS, MARJORAM_AT, onHook, placePic, postHolder, seated, sitting, smallPic, tubOnFire } from './film-frame'
+import { blow, bodyPic, byHeels, DEF, haulers, hauled, heels, heelsLine, loopT, riding, S, smear, struggleArms, walker, win, EYE, POST_WIDE } from './film-moves'
 
 const M = DEF.marjoram!
 const WATER = ['#c8d4dc', '#e8eef2', '#9aaab4'] as const
@@ -16,6 +16,8 @@ const RIM = -60
 const TUB_X = B.tub
 /** marjoram.hook: when she's been dragged to the hook and the hoist starts (the shot cuts there). */
 const OUT_DRAG = 3.6
+/** marjoram.hook: where the two haul from, off the hook (x, and how near): clear of her as she swings up. */
+const HAUL_AT = [[128, -14], [186, 14]] as const
 
 const LOIN_MED = (d: number, z = 1.2, x0 = 356, x1 = x0) => S('barn', d, x0, z, x1, z, 204)
 const TWO_M = (d: number, z = 1.2, x0 = 743, x1 = x0) => S('barn', d, x0, z, x1, z, 206)
@@ -353,7 +355,7 @@ export const ACTS_2: Record<string, Act> = {
     // up out of the water till her head clears the rim, swing her out over the near rim and down onto the boards in
     // front of it, and drag her by the heels, dripping, to the next hook; a rope round her ankles over the beam, hauled
     // up and opened like him. She is never behind the tub once she's out, and never passes through it.
-    shots: [S('barn', 3.6, 800, 1.2, 742, 1.2, 210), S('barn', 3.4, 652, 1.15, 652, 1.15, 214), S('barn', 3.6, 652, 1.25, 652, 1.25, 218)],
+    shots: [S('barn', 3.6, 800, 1.2, 742, 1.2, 210), S('barn', 3.4, 706, 1.1, 700, 1.1, 202), S('barn', 3.6, 652, 1.25, 652, 1.25, 218)],
     owns: ['leader', 'marjoram', 'tub'],
     cue: 1.0,
     lifts: [[0, OUT_DRAG, 'marjoram']],
@@ -395,7 +397,11 @@ export const ACTS_2: Record<string, Act> = {
           }
         })
       } else if (tied) hauled(f, () => bodyPic(f, 'marjoram', scalded), hx, 1, end, true)
-      else f.draw(-6, () => {
+      else {
+        // (for the tests: her body from the feet to the head as it swings up; her picture is 146 by 68 world pixels)
+        f.hoisted.set('marjoram', heelsLine(hx + 1, RM ? B.hookY : fy, 1, 6, 146 * HEAD_AT, 68 * 0.26))
+      }
+      if (t >= OUT_DRAG && !tied) f.draw(-6, () => {
         const pic = bodyPic(f, 'marjoram', scalded)
         heels(v, pic, hx + 1, RM ? B.hookY : fy, 1, 6)
         // the rope from her ankles over the beam to their hands
@@ -424,28 +430,33 @@ export const ACTS_2: Record<string, Act> = {
         f.fig('r11', 'rider', { x: fx - 40, y: 8, view: 'side', face: 1, ...wl, reach: [{ x: fx + 1, y: lift - 2 }, { x: fx - 1, y: lift }], lean: -0.15 }, 8)
         f.fig('r12', 'rider', { x: fx + 112, y: 4, view: 'side', face: -1, ...walkLimbs(fx / 30 + 0.5, 0.3), hold: [null, 'rope'] }, 4)
       } else if (!tied) {
-        haulers(f, ['r11', 'r12'], hx, end, up < 1)
+        // (film round 7: she comes up off the boards head last, her body swinging up through the stretch to the right of
+        // the hook, so they haul from past her head, the front one behind her and the other out in front of the tub)
+        haulers(f, ['r11', 'r12'], hx, end, up < 1, HAUL_AT)
       } else {
         // (film round 5: the one off the rope nearest her does the cutting, a step in from where he hauled, rather than
         // the other appearing on her far side)
         const cut = open > 0 && open < 1
         const T0 = OUT_DRAG + 3.2
-        const tie = t < T0 + 0.7, knife = t >= T0 + 1.0
-        const draw = win(t, T0 + 0.7, T0 + 1.1)
+        // along the rope to the cleat, hand over hand, and tied off there; the knife out, a step in, and the knife
+        const tie = t >= T0 + 0.4 && t < T0 + 0.85, knife = t >= T0 + 1.0
+        const draw = win(t, T0 + 0.85, T0 + 1.1)
         const step = win(t, T0 + 1.1, T0 + 1.45)
-        const to = win(t, T0, T0 + 0.2)
+        const to = win(t, T0, T0 + 0.5)
         const wrap = RM ? 0 : Math.sin((t - T0) * 14) * 4
-        const x = hx + 54 - to * 8 - step * 12
+        const x = hx + HAUL_AT[0][0] - to * (HAUL_AT[0][0] - 46) - step * 12
+        const y0 = HAUL_AT[0][1] + to * (-4 - HAUL_AT[0][1])
         f.fig('r11', 'rider', {
-          x, y: -4 + step * 10, view: 'side', face: -1, legs: (to > 0 && to < 1) || (step > 0 && step < 1) ? walkLimbs((to + step) * 1.5, 0.3).legs : st.legs,
+          x, y: y0 + step * 10, view: 'side', face: -1, legs: (to > 0 && to < 1) || (step > 0 && step < 1) ? walkLimbs((to + step) * 1.5, 0.3).legs : st.legs,
           hold: [knife ? 'knife.wet' : null, null], grip: 2.8, marks: open > 0.3 ? ['gore'] : [],
-          reach: tie ? [{ x: hx + 33 + wrap * 0.5, y: -86 + wrap }, { x: hx + 36 - wrap * 0.5, y: -80 - wrap }]
+          reach: to < 1 ? [{ x: x - 20, y: -34 }, { x: x - 16, y: -32 }] : tie ? [{ x: hx + 33 + wrap * 0.5, y: -86 + wrap }, { x: hx + 36 - wrap * 0.5, y: -80 - wrap }]
             : draw > 0 && draw < 1 ? [{ x: x + 2 - draw * 18, y: -24 - draw * 26 }, null]
             : [cut ? { x: hx + 4, y: B.hookY + 28 + open * 44 } : { x: hx + 20, y: -52 }, cut ? { x: hx + 6, y: B.hookY + 20 } : null],
-        }, -4 + step * 10)
+        }, y0 + step * 10)
         // the rope's end in his hands up to the cleat while he makes it fast
         if (tie) f.draw(-4.6, () => { const c = cleatOf(hx); v.line(c.x, c.y, hx + 34, -82 + wrap * 0.6, '#c8b07a', 1.2) })
-        f.fig('r12', 'rider', { x: hx + 116, y: 6, view: 'side', face: -1, ...st }, 6)
+        else if (to < 1) f.draw(-4.6, () => { const c = cleatOf(hx); v.line(c.x, c.y, x - 18, -33, '#c8b07a', 1.2) })
+        f.fig('r12', 'rider', { x: hx + HAUL_AT[1][0], y: HAUL_AT[1][1], view: 'side', face: -1, ...st }, HAUL_AT[1][1])
       }
     },
     pools: [...smear('barn', 2.3, OUT_DRAG, TUB_X - 80, B.hooks[1] + 10, 8), { set: 'barn', t: OUT_DRAG + 5.05, x: B.hooks[1] + 4, y: 4, r: 28, grow: 3 }],

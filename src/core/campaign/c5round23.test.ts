@@ -88,7 +88,7 @@ describe('round 23: dawn in the yard', () => {
     // version of it (the shorter night's), with each `if` on c4.full taken as it plays without it
     const pick = (sc: readonly Record<string, unknown>[], full: boolean): Record<string, unknown>[] =>
       sc.flatMap((b) => ('if' in b ? pick(((full ? b.then : b.else) ?? []) as Record<string, unknown>[], full) : [b]))
-    const both = [...(SCRIPTS['c4.dawn'] ?? []), ...(SCRIPTS['c4.dawn.yard'] ?? [])] as readonly Record<string, unknown>[]
+    const both = [...(SCRIPTS['c4.dawn'] ?? []), ...(SCRIPTS['c4.dawn.yard'] ?? []), ...(SCRIPTS['c4.dawn.graves'] ?? [])] as readonly Record<string, unknown>[]
     const sc = pick(both, false)
     const set = sc.findIndex((b) => b.set === 'c4.dawn.sheet')
     const warp = sc.findIndex((b) => 'warp' in b)
@@ -115,7 +115,8 @@ describe('round 23: dawn in the yard', () => {
     expect(fUnset).toBeLessThan(fGraves)
     expect(fGraves).toBeLessThan(fFuneral)
     expect(fWarp).toBeGreaterThan(fFuneral)
-    expect(film[fWarp]!.warp).toEqual({ map: 'lowfield.yard', x: 12, y: 9, dir: 'right' })
+    // (film round 7) facing down the yard, away from Pip, so a Z still coming from the film opens nothing
+    expect(film[fWarp]!.warp).toEqual({ map: 'lowfield.yard', x: 12, y: 9, dir: 'down' })
     expect(film.slice(fFuneral, fWarp).some((b) => b.fade === 'out')).toBe(true)
   })
 })

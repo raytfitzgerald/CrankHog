@@ -486,7 +486,7 @@ export const ACTS_1: Record<string, Act> = {
         byHeels(f, 'tusker', T, fx, -30 * win(t, 0, 0.4), -1, { marks: DEAD_T, z: 1 })
         walker(f, 'r5', 'rider', [[0, TK.x + 74, 6], [3.0, hx + 48, -4]], { reach: [{ x: fx + 2, y: -36 }, { x: fx - 2, y: -34 }], lean: -0.15 }, 1)
         // the other goes ahead to throw the rope over the beam
-        walker(f, 'r8', 'rider', [[0, TK.x + 130, 6], [1.6, hx + 104, 6]], { reach: t > 2.4 ? [{ x: hx + 40, y: -100 - 30 * win(t, 2.6, 3.2) }, null] : [null, null], hold: [null, 'rope'] }, 1)
+        walker(f, 'r8', 'rider', [[0, TK.x + 130, 6], [1.6, hx + 126, 8]], { reach: t > 2.4 ? [{ x: hx + 40, y: -100 - 30 * win(t, 2.6, 3.2) }, null] : [null, null], hold: [null, 'rope'] }, 1)
       } else if (t < LIFT) {
         const fx = hx + 4 - 3 * win(t, 3.0, 3.3)
         const fy = kf(t, [[3.0, -30], [LIFT, -76]])
@@ -506,7 +506,7 @@ export const ACTS_1: Record<string, Act> = {
         if (!tied) haulers(f, ['r5', 'r8'], hx, end, up < 1)
         else for (const [i, id] of ['r5', 'r8'].entries()) {
           const off = win(t, 6.8, 7.8)
-          f.fig(id, 'rider', { x: hx + 54 + i * 62 + off * (20 + i * 10), y: -4 + i * 10, view: 'side', face: -1, lean: 0.05, ...st }, -4 + i * 10)
+          f.fig(id, 'rider', { x: hx + 54 + i * 72 + off * (20 + i * 10), y: -4 + i * 12, view: 'side', face: -1, lean: 0.05, ...st }, -4 + i * 12)
         }
       }
       // the knife man by the block, wiping it on his sleeve
