@@ -156,11 +156,14 @@ export class HubGame {
     if (!place) return
     this.place = place
     this.me = standing(x, y, dir)
-    this.actors = place.people.map((p, i) => ({
-      p,
-      w: standing(p.x, p.y, p.dir),
-      next: 2 + i * 0.7,
-    }))
+    // the map's own people, and whoever is a guest there now (friends in the hall)
+    this.actors = [...place.people, ...(this.guests.get(mapId) ?? [])]
+      .filter((p) => p.x !== x || p.y !== y)
+      .map((p, i) => ({
+        p,
+        w: standing(p.x, p.y, p.dir),
+        next: 2 + i * 0.7,
+      }))
     this.fade = 1
     this.onPlace?.(place.map.id, place.map.name)
   }
