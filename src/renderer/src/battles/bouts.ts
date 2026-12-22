@@ -26,7 +26,7 @@ export const petBouts = {
 }
 
 /** How often to read the list again: every 3 s while a Quick bout is on, else every 15 s. */
-export const pollMs = (rows: readonly BoutRow[]): number => (rows.some((r) => r.status === 'on' && r.turnS <= TURN_CLOCKS.quick) ? 3_000 : 15_000)
+export const pollMs = (rows: readonly BoutRow[]): number => (rows.some((r) => r.status === 'on' && r.turnS <= TURN_CLOCKS.live) ? 3_000 : 15_000)
 
 /** What to tell the database about a bout now: a winner this device's replay found, a clock that ran out, or nothing. */
 export function settleDue(row: BoutRow, me: string, now: number): { k: 'result'; winner: SideId } | { k: 'timeout' } | null {

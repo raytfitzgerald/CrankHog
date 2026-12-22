@@ -5,14 +5,23 @@
 // in (the database's job), and off the bike every move plays at Clean 1.00
 // from a banked charge, so how hard someone presses a button never matters.
 
-import { activePet, canUse, newBout, petForBout, playRound, swapIn, type Bout, type BoutEvent, type SideId } from './bout'
+import { activePet, canUse, drainFloor, newBout, petForBout, playRound, swapIn, type Bout, type BoutEvent, type SideId } from './bout'
+import { MAX_CLEAN, MIN_CLEAN } from './clean'
 import { charges, type Bank } from './bank'
 import { moveById } from './moves'
 import { petDef } from './pets'
 import { clampLevel, RANKED_LEVEL } from './stats'
 
 /** A turn: a move, a rest (Grit back), or a swap (the pet coming in rests that round). */
-export type Turn = { readonly kind: 'move'; readonly moveId: string } | { readonly kind: 'rest' } | { readonly kind: 'swap'; readonly to: number }
+/**
+ * A side's turn. A move ridden on the bike, in the live hall, carries how it was ridden (live.ts): its Clean,
+ * whether it was Overcooked, and the seconds spent under the floor while riding it. Off the bike none of these are
+ * there and a move plays at Clean 1.00.
+ */
+export type Turn =
+  | { readonly kind: 'move'; readonly moveId: string; readonly clean?: number; readonly overcooked?: boolean; readonly under?: number }
+  | { readonly kind: 'rest' }
+  | { readonly kind: 'swap'; readonly to: number }
 
 export interface TeamPick {
   readonly id: string
@@ -28,11 +37,18 @@ export interface MatchSetup {
 
 export const OFF_BIKE_CLEAN = 1
 /**
+ * A turn on the bike, in the live hall: 30 s easy after the round before, 15 s to pick, up to two minutes to ride the
+ * move, and room to spare (live.ts). Every move in a live bout is ridden there and then, so nothing is spent.
+ */
+export const LIVE_TURN_S = 210
+/** Seconds under the floor a turn may claim: no ask is longer. */
+export const MAX_UNDER_S = 120
+/**
  * The clocks a bout can be on, a turn's seconds (Ray, 17 December 2026): the
  * asker picks. Past it, whoever went wins. Relaxed is the default while
  * friends are rarely on at once; Quick is for when both are in the app.
  */
-export const TURN_CLOCKS = { quick: 60, sameDay: 3600, relaxed: 86400 } as const
+export const TURN_CLOCKS = { quick: 60, sameDay: 3600, relaxed: 86400, live: LIVE_TURN_S } as const
 export type TurnClock = keyof typeof TURN_CLOCKS
 export const DEFAULT_CLOCK: TurnClock = 'relaxed'
 const CLOCK_SECONDS: readonly number[] = Object.values(TURN_CLOCKS)
@@ -84,8 +100,14 @@ export function playTurns(bout: Bout, ta: Turn | null, tb: Turn | null): { bout:
       b = swapIn(b, side, t.to)
       return null
     }
-    return t.kind === 'move' ? { moveId: t.moveId, clean: OFF_BIKE_CLEAN } : null
+    return t.kind === 'move' ? { moveId: t.moveId, clean: t.clean === undefined ? OFF_BIKE_CLEAN : clampClean(t.clean), overcooked: t.overcooked === true } : null
   }
+  // on the bike, the seconds each side spent under the floor drain their pet first, as they did while riding
+  for (const [side, t] of [['a', ta], ['b', tb]] as const) {
+    const under = t?.kind === 'move' ? Math.min(MAX_UNDER_S, Math.max(0, Math.floor(t.under ?? 0))) : 0
+    if (under > 0 && !b.winner) b = drainFloor(b, side, under).bout
+  }
+  if (b.winner) return { bout: { ...b, round: b.round + 1 }, log: [{ k: 'win', side: b.winner }] }
   const aAct = act('a', ta)
   const bAct = act('b', tb)
   const played = playRound(b, aAct, bAct)
@@ -120,7 +142,18 @@ export function readTurn(value: unknown): Turn | null {
   if (typeof value !== 'object' || value === null) return null
   const v = value as { kind?: unknown; moveId?: unknown; to?: unknown }
   if (v.kind === 'rest') return { kind: 'rest' }
-  if (v.kind === 'move' && typeof v.moveId === 'string') return { kind: 'move', moveId: v.moveId }
+  if (v.kind === 'move' && typeof v.moveId === 'string') {
+    const r = value as { clean?: unknown; overcooked?: unknown; under?: unknown }
+    const clean = typeof r.clean === 'number' && Number.isFinite(r.clean) ? clampClean(r.clean) : undefined
+    const under = typeof r.under === 'number' && Number.isFinite(r.under) ? Math.min(MAX_UNDER_S, Math.max(0, Math.floor(r.under))) : undefined
+    return {
+      kind: 'move',
+      moveId: v.moveId,
+      ...(clean === undefined ? {} : { clean }),
+      ...(r.overcooked === true ? { overcooked: true } : {}),
+      ...(under ? { under } : {}),
+    }
+  }
   if (v.kind === 'swap' && Number.isInteger(v.to)) return { kind: 'swap', to: v.to as number }
   return null
 }
@@ -204,3 +237,8 @@ export function boutView(row: BoutRow, me: string): BoutView | null {
   if (bout.winner) return { side, bout, logs, next: 'report' }
   return { side, bout, logs, next: row.mine ? 'wait' : 'go' }
 }
+
+const clampClean = (c: number): number => Math.min(MAX_CLEAN, Math.max(MIN_CLEAN, c))
+
+/** Whether a bout is fought on the bike, in the live hall. */
+export const isLiveBout = (row: { readonly turnS: number }): boolean => row.turnS === LIVE_TURN_S
