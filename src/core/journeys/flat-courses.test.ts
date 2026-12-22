@@ -9,8 +9,10 @@ describe('flat courses', () => {
   it('names courses by id, none for none, and the default for one this build does not know', () => {
     expect(flatCourse('none')).toBeNull()
     expect(flatCourse('big-fat-hog')?.name).toBe('Big Fat Hog loop')
+    expect(flatCourse('the-dick')?.name).toBe('The Dick')
     expect(flatCourse('a-newer-builds-course')?.id).toBe(DEFAULT_FLAT_COURSE)
     expect(new Set(FLAT_COURSES.map((c) => c.id)).size).toBe(FLAT_COURSES.length)
+    expect(FLAT_COURSES.map((c) => c.id)).toEqual(['big-fat-hog', 'oval', 'coast-road', 'chainring', 'snout', 'bolt', 'bike', 'the-dick'])
   })
 
   for (const c of FLAT_COURSES) {
