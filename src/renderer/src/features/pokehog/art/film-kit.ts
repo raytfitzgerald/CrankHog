@@ -204,24 +204,33 @@ export function lightPass(v: View, lamps: readonly Lamp[], amb: Tint, smooth = 0
   // (one buffer kept from frame to frame: a fresh 500 KB array every frame made the odd frame slow)
   if (!lightBuf || lightBuf.data.length !== a.length) lightBuf = new ImageData(w, h)
   const out = lightBuf.data
-  for (let y = 0; y < h; y++)
+  // each lamp's reach as a box, and per row only the lamps whose box crosses it (film round 3: the odd slow frame)
+  const box = ls.map((l) => ({ ...l, y0: l.y - (l.dn === 1 ? l.r : l.r / 1.6), y1: l.y + (l.dn === 1 ? l.r : l.r * l.dn), x0: l.x - l.r, x1: l.x + l.r }))
+  const row: typeof box = []
+  for (let y = 0; y < h; y++) {
+    row.length = 0
+    for (const l of box) if (y >= l.y0 && y <= l.y1) row.push(l)
+    const n = row.length
     for (let x = 0; x < w; x++) {
       const i = (y * w + x) * 4
       if (keep?.(x, y)) { out[i] = a[i]!; out[i + 1] = a[i + 1]!; out[i + 2] = a[i + 2]!; out[i + 3] = 255; continue }
       let r = amb[0], gg = amb[1], b = amb[2]
-      const d = bayer(x - ox, y - oy)
-      let best = 0, bdx = 0, bdy = 0, bt: Tint = [1, 1, 1]
-      for (const l of ls) {
-        const dx = x - l.x, dy = y - l.y
-        // a cone: further down than up (`dn`), so a lantern makes a pool on the floor under it
-        const ey = l.dn === 1 ? dy : dy > 0 ? dy / l.dn : dy * 1.6
-        if (Math.abs(dx) > l.r || Math.abs(ey) > l.r) continue
-        const f = Math.max(0, 1 - Math.sqrt(dx * dx + ey * ey) / l.r) * l.p
-        if (f <= 0) continue
-        const t5 = f * 5, k = Math.floor(t5)
-        const q = lerp((k + (t5 - k > d ? 1 : 0)) / 5, f, smooth)
-        r += l.t[0] * q; gg += l.t[1] * q; b += l.t[2] * q
-        if (f > best) { best = f; bdx = dx; bdy = dy; bt = l.t }
+      let best = 0, bdx = 0, bdy = 0, bt: Tint = WHITE
+      if (n > 0) {
+        const d = bayer(x - ox, y - oy)
+        for (let j = 0; j < n; j++) {
+          const l = row[j]!
+          if (x < l.x0 || x > l.x1) continue
+          const dx = x - l.x, dy = y - l.y
+          // a cone: further down than up (`dn`), so a lantern makes a pool on the floor under it
+          const ey = l.dn === 1 ? dy : dy > 0 ? dy / l.dn : dy * 1.6
+          const f = (1 - Math.sqrt(dx * dx + ey * ey) / l.r) * l.p
+          if (f <= 0) continue
+          const t5 = f * 5, k = Math.floor(t5)
+          const q = lerp((k + (t5 - k > d ? 1 : 0)) / 5, f, smooth)
+          r += l.t[0] * q; gg += l.t[1] * q; b += l.t[2] * q
+          if (f > best) { best = f; bdx = dx; bdy = dy; bt = l.t }
+        }
       }
       let R = (a[i] ?? 0) * r, Gc = (a[i + 1] ?? 0) * gg, Bc = (a[i + 2] ?? 0) * b
       if (m && best > 0.06 && isFig(i)) {
@@ -236,9 +245,11 @@ export function lightPass(v: View, lamps: readonly Lamp[], amb: Tint, smooth = 0
       }
       out[i] = R; out[i + 1] = Gc; out[i + 2] = Bc; out[i + 3] = 255
     }
+  }
   g.putImageData(lightBuf, 0, 0)
 }
 let lightBuf: ImageData | null = null
+const WHITE: Tint = [1, 1, 1]
 
 // ---------------- the cast as puppets ----------------
 
@@ -553,7 +564,8 @@ export function sitGeom(rig: { h: number; hip: number; leg: number }, lead: bool
   const k = clamp(p.sit ?? 0)
   const stand = rig.h - rig.hip - (p.sink ?? 0)
   const seat = p.seat ?? 6
-  const waist = lead ? 31 : rig.hip - 2
+  // (film round 3: the leader's coat taken in well above the hips, so sat he's a good head lower than stood)
+  const waist = lead ? 27 : rig.hip - 2
   return { hipU: lerp(stand, seat, k), cutU: lerp(rig.hip, waist, k), thigh: lerp(rig.leg, lead ? 8 : 5, k), shin: lerp(rig.leg, Math.max(seat, 3.4) + (lead ? 0.6 : 0.4), k) }
 }
 

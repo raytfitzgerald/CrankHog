@@ -42,6 +42,8 @@ export interface Act {
    * heads overlap on screen (a test checks every act every tenth of a second).
    */
   contact?: readonly (readonly [number, number, string, string])[]
+  /** Who is off the floor on purpose, [from, to, who]: lifted, carried, hung (a test checks everyone else stands on it). */
+  lifts?: readonly (readonly [number, number, string])[]
 }
 
 /** A camera that holds, or moves from one framing to another over the shot (cut halfway under Reduce Motion). */
@@ -144,7 +146,8 @@ export const HOLDER = { x: LOIN.x - 68, y: -14 } as const
 export const GRIP = { x: LOIN.x - 12, y: -64 } as const
 
 /** How grey the light is, from the night (0) through the grey (about 0.5) to the sun up (1), at an act's start. */
-const DAWN: Readonly<Record<string, number>> = { 'barnaby.free': 0.12, 'barnaby.fights': 0.22, 'barnaby.river': 0.3, 'river.after': 0.38, 'iron.walk': 0.45, 'iron': 0.48, 'iron.hold': 0.5, 'branded': 0.52, 'handkerchief': 0.55, 'riders.go': 0.62, 'crate': 0.95 }
+// (film round 3: the grey all there as the leader walks in, under the line that names it, as in round 2)
+const DAWN: Readonly<Record<string, number>> = { 'barnaby.free': 0.12, 'barnaby.fights': 0.22, 'barnaby.river': 0.3, 'river.after': 0.38, 'iron.walk': 0.49, 'iron': 0.49, 'iron.hold': 0.5, 'branded': 0.52, 'handkerchief': 0.55, 'riders.go': 0.62, 'crate': 0.95 }
 export function dawnAt(idx: number, t: number, dur: number): number {
   const id = ACT_ORDER[idx] ?? ''
   const a = DAWN[id] ?? (idx > at('crate') ? 1 : 0)
@@ -213,14 +216,16 @@ function loinMarks(f: F): string[] {
   const m: string[] = []
   if (f.done('loin.punched') || (f.act === 'loin.punched' && f.t > 1.05)) m.push('mouth')
   if (f.done('loin.tied') || (f.act === 'loin.tied' && f.t > 5.2)) m.push('ribs')
-  if (f.done('iron') || (f.act === 'iron' && f.t > 4.6)) m.push('brand')
+  if (f.done('iron') || (f.act === 'iron' && f.t > 6.6)) m.push('brand')
   return m
 }
 
 /** Loin at the post: tied, held, hurt, as the night has him, moved by the act. */
 function loinAtPost(f: F): void {
   if (!f.done('loin.tied') && f.act !== 'loin.tied') return
-  if (f.act === 'loin.tied' && f.t < 3.2) return
+  // (film round 3: at the post from the moment he's shoved back into it, never an empty post under the line)
+  if (f.act === 'loin.tied' && f.t < 0.9) return
+  const tying = f.act === 'loin.tied' && f.t < 4.6
   const over = f.acts[f.act]?.loin?.(f) ?? {}
   const held = f.done('loin.held') || (f.act === 'loin.held' && f.t > 1.1)
   const grief = f.done('tusker.cut')
@@ -232,8 +237,8 @@ function loinAtPost(f: F): void {
       legs: [{ a: 0.05, b: 0 }, { a: -0.05, b: 0 }], arms: [{ a: -0.5, b: 0.2 }, { a: -0.6, b: 0.2 }], eyes: grief ? 'wide' : null,
     }
     f.fig('loin', 'loin', { ...base, ...over }, LOIN.y)
-    // the rope round him and the post, three turns, his arms behind
-    f.draw(LOIN.y + 0.5, () => {
+    // the rope round him and the post, three turns, his arms behind (while it's going on, the act draws it)
+    if (!tying) f.draw(LOIN.y + 0.5, () => {
       for (const ry of [-30, -40]) {
         f.v.rect(B.post - 10, ry, 34, 3, '#c8b07a')
         f.v.rect(B.post - 10, ry + 2, 34, 1, '#8a7040')
@@ -323,7 +328,7 @@ export function tubOver(v: View, x: number, lift: number): void {
 }
 
 /** Where the rope a body was hauled up on is tied off: a cleat on the wall beside its hook. */
-export const cleatOf = (hx: number): { x: number; y: number } => ({ x: hx + 30, y: -46 })
+export const cleatOf = (hx: number): { x: number; y: number } => ({ x: hx + 32, y: -96 })
 /** The rope from a hung body's ankles up over the beam and down the wall to its cleat, tied off, and the cleat. */
 export function ropeOff(v: View, hx: number, from: number = B.hookY + 2): void {
   const c = cleatOf(hx)
@@ -405,7 +410,8 @@ export const SAT = 4
 
 /** A three-legged milking stool, its seat at `SEAT` units, under someone sat at `x` facing `face` (its back under him). */
 export function stoolAt(v: View, x: number, y: number, face: 1 | -1 = -1): void {
-  const top = y - SEAT * U0 - 1, cx = x - face * 14
+  // (film round 3: the seat under his hips, a little behind them, not off behind his knee)
+  const top = y - SEAT * U0 - 1, cx = x - face * 7
   // the legs splayed out to the floor, the far one darker
   v.line(cx + 2, top + 3, cx + 9, y, '#3a2414', 2)
   v.line(cx - 7, top + 3, cx - 13, y, '#5a3a22', 2)
@@ -465,18 +471,26 @@ export function greyAt(dawn: number): number {
 }
 /** The light in the barn away from the lanterns: a deep night blue, then the grey. */
 function inside(grey: number): [number, number, number] {
-  return [lerp(0.13, 0.62, grey), lerp(0.13, 0.65, grey), lerp(0.25, 0.74, grey)]
+  return [lerp(0.09, 0.62, grey), lerp(0.09, 0.65, grey), lerp(0.19, 0.74, grey)]
 }
 
 /** The barn's light: a lantern over each place things happen (lower in the hours, guttering in the grey), the fire under
  * the tub, the forge, the grey coming in at the door. */
 function barnLamps(f: F): Lamp[] {
   const grey = greyAt(f.dawn)
-  const low = (f.since('hours') ? 0.88 : 1) * (1 - 0.6 * grey)
+  const low = (f.since('hours') ? 0.88 : 1) * (1 - 0.75 * grey)
   const fl = RM ? 1 : 0.94 + 0.06 * Math.sin(f.T * 7.3) * Math.sin(f.T * 2.9 + 1)
-  const ls: Lamp[] = B.lamps.map((l, i) => ({ x: l.x, y: l.y + 14, r: 112, down: 1.55, tint: [1.0, 0.74, 0.46] as const, power: 1.3 * low * (i % 2 ? fl : 2 - fl) }))
+  // (film round 3: harder pools, as in the stills: a bright cone down onto the floor under each lantern and a glow round
+  // the lantern itself, falling off into the dark between them)
+  const ls: Lamp[] = B.lamps.flatMap((l, i) => {
+    const p = low * (i % 2 ? fl : 2 - fl)
+    return [
+      { x: l.x, y: l.y + 14, r: 104, down: 1.8, tint: [1.0, 0.74, 0.46] as const, power: 1.75 * p },
+      { x: l.x, y: l.y + 9, r: 30, tint: [1.0, 0.8, 0.5] as const, power: 0.9 * p },
+    ]
+  })
   if (!f.done('branded')) ls.push({ x: B.tub, y: -10, r: 150, tint: [0.8, 0.36, 0.12], power: RM ? 1 : 0.9 + 0.1 * Math.sin(f.T * 11) })
-  const forge = f.act === 'iron.walk' ? kf(f.t, [[4.2, 0.6], [4.8, 1.7], [6, 1.2]]) : f.act === 'iron' ? 1.1 : 0.55
+  const forge = f.act === 'iron.walk' ? kf(f.t, [[4.2, 0.45], [4.8, 1.2], [6, 0.9]]) : f.act === 'iron' ? 0.9 : 0.55
   ls.push({ x: B.forge, y: -48, r: 130, tint: [0.8, 0.36, 0.12], power: forge })
   if (f.dawn > 0.12) ls.push({ x: B.door + B.doorW / 2, y: -40, r: 300, tint: [0.5, 0.54, 0.66], power: clamp((f.dawn - 0.12) * 3) })
   return ls

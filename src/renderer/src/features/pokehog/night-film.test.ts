@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { breakAhead, call, FILM_RUNS_ON, isCheckpoint, next, SCRIPTS, start } from '@core/campaign'
 import { BAR } from './art/film-kit'
-import { cam } from './art/film-frame'
+import { cam, LOIN } from './art/film-frame'
 import { ACT_ORDER, ACTS, actSeconds, cueOf, NightFilm, readSeconds, REST, shotAt } from './art/night-film'
 
 /** Every act and stage the story names, in the order the scripts hold them. */
@@ -270,6 +270,65 @@ describe('the film shows who it happens to', () => {
         expect(p, `${id} ${t}`).toBeDefined()
         const sx = (p!.pose.x - c.cam.x) * c.cam.z + 240
         if (Math.abs(sx - 240) < 260) expect(sx, `${id} ${t}`).toBeGreaterThan(0)
+      }
+    }
+  })
+
+  it('has Loin at the post under every line from the tying on, the tying itself included', () => {
+    // film round 3: he was missing for two seconds of the tying, under "They tie him to the post"
+    const from = ACT_ORDER.indexOf('loin.tied'), to = ACT_ORDER.indexOf('handkerchief')
+    const gone: string[] = []
+    for (let idx = from; idx <= to; idx++) {
+      const id = ACT_ORDER[idx]!
+      for (const t of moments(id, 1)) {
+        if (id === 'loin.tied' && t < 0.9) continue
+        const c = NightFilm.cast(idx, t)
+        if (!c || c.set !== 'barn') continue
+        // only while the post is on screen
+        if (Math.abs((LOIN.x - c.cam.x) * c.cam.z) > 230) continue
+        if (!c.f.people.has('loin')) gone.push(`${id} ${t}`)
+      }
+    }
+    expect(gone).toEqual([])
+  })
+
+  it('keeps everyone on the floor but whoever the act lifts or hangs', () => {
+    const up: string[] = []
+    for (const [idx, id] of ACT_ORDER.entries()) {
+      const lifts = ACTS[id]!.lifts ?? []
+      for (const t of moments(id, 1)) {
+        const c = NightFilm.cast(idx, t)
+        if (!c || c.set === 'post' || c.set === 'pov') continue
+        for (const [pid, p] of c.f.people) {
+          if (Math.abs(p.pose.rot ?? 0) >= 0.3 || p.pose.cut !== undefined) continue
+          if (p.pose.y >= -16) continue
+          if (lifts.some(([a, b, who]) => who === pid && t >= a && t <= b)) continue
+          up.push(`${id} ${t}: ${pid} at ${p.pose.y.toFixed(0)}`)
+        }
+      }
+    }
+    expect(up).toEqual([])
+  })
+
+  it('has four of them with their hands on Barnaby in the river', () => {
+    const contact = ACTS['barnaby.river']!.contact ?? []
+    for (const id of ['r3', 'r4', 'r5', 'r6']) expect(contact.some(([, , a, b]) => (a === id && b === 'barnaby') || (b === id && a === 'barnaby')), id).toBe(true)
+    const c = NightFilm.cast(ACT_ORDER.indexOf('barnaby.river'), 1.5)!
+    expect(c.set).toBe('river')
+    const bx = c.f.people.get('barnaby')!.pose.x
+    for (const id of ['r3', 'r4', 'r5', 'r6']) {
+      const hands = (c.f.people.get(id)!.pose.reach ?? []).filter((h): h is { x: number; y: number } => !!h)
+      expect(hands.length, id).toBeGreaterThan(0)
+      expect(Math.min(...hands.map((h) => Math.abs(h.x - bx))), id).toBeLessThan(72)
+    }
+  })
+
+  it('draws Marjoram at her own size all through, never shrunk to a bundle or grown', () => {
+    for (const [idx, id] of ACT_ORDER.entries()) {
+      for (const t of moments(id, 1)) {
+        const c = NightFilm.cast(idx, t)
+        const m = c?.f.people.get('marjoram')
+        if (m) expect(m.pose.scale ?? 1, `${id} ${t}`).toBe(1)
       }
     }
   })

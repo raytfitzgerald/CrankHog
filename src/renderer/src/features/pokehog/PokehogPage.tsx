@@ -114,6 +114,7 @@ export function PokehogPage() {
   /** The film's subtitle, shown under the picture on a narrow screen (a phone held upright), where the bar's type is too small. */
   const [sub, setSub] = useState<Game['subtitle']>(null)
   const subOutside = useRef(false)
+  const subBox = useRef<HTMLParagraphElement>(null)
   useEffect(() => { subOutside.current = shownW < W }, [shownW])
 
   useEffect(() => {
@@ -183,6 +184,14 @@ export function PokehogPage() {
     }
     window.addEventListener('keydown', onDown)
     window.addEventListener('keyup', onUp)
+    // the night's film on a touch screen: a tap on the picture, or on its subtitle under it, goes on as Z does (film
+    // round 3: a phone held upright has no Z key), and only while a subtitle is up
+    const onTap = (e: PointerEvent) => {
+      if (!gm.subtitle) return
+      if (!(e.target instanceof Node) || !(view.contains(e.target) || subBox.current?.contains(e.target))) return
+      act = true
+    }
+    window.addEventListener('pointerup', onTap)
 
     // saves by itself whenever a scene ends, Loin walks onto another map, or a ride or fight is over (at once, with the
     // scene after it to play on loading), so closing the page never loses the story or a ride
@@ -238,6 +247,7 @@ export function PokehogPage() {
       cancelAnimationFrame(frame)
       onHide()
       window.removeEventListener('pagehide', onHide)
+      window.removeEventListener('pointerup', onTap)
       window.removeEventListener('keydown', onDown)
       window.removeEventListener('keyup', onUp)
       gm.onChange = () => {}
@@ -333,10 +343,10 @@ export function PokehogPage() {
           />
           {/* the night's film on a narrow screen: its subtitles under the picture, in the page's own type */}
           {sub && (
-            <p className={`mt-2 min-h-[3.5em] text-base leading-snug text-ink ${sub.italic ? 'italic' : ''}`} aria-live="polite">
+            <p ref={subBox} className={`mt-2 min-h-[3.5em] cursor-pointer select-none text-base leading-snug text-ink ${sub.italic ? 'italic' : ''}`} aria-live="polite">
               {sub.name && <span className="font-semibold text-accent">{sub.name}: </span>}
               {sub.text}
-              {sub.waits && <span className="ml-2 text-ink-dim not-italic">(tap Z)</span>}
+              {sub.waits && <span className="ml-2 text-ink-dim not-italic">(tap to go on)</span>}
             </p>
           )}
           {/* a phone held upright shows the ride, or a scene, too small to read: sideways, it fits */}

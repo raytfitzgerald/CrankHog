@@ -80,56 +80,70 @@ export const ACTS_1: Record<string, Act> = {
   },
 
   'loin.punched': {
-    // screaming before anyone's touched him, held from behind; the other steps back, winds up and puts a fist with
-    // something hard in it into his mouth, and he stops
-    shots: [S('barn', 5.2, 380, 1.2, 384, 1.22, 206), S('barn', 5.8, 384, 1.25, 372, 1.2, 206)],
+    // screaming before anyone's touched him, held from behind; the other steps back, winds the fist up behind his ear
+    // and puts it, something hard in the glove, up under his jaw; his head goes back and he stops. Then the one who hit
+    // him takes him by the chin to look at what he's done, lets it drop, wipes the glove on him, and they walk him back
+    // toward the post (film round 3: a fist to the jaw, the heads apart, and the act going on after the blow)
+    shots: [S('barn', 5.2, 380, 1.2, 384, 1.22, 206), S('barn', 3.2, 384, 1.25, 380, 1.25, 206), S('barn', 2.8, 372, 1.15, 364, 1.15, 204)],
     owns: ['r1', 'r2'],
     cue: 0.6,
-    contact: [[4.75, 5.3, 'r2', 'loin'], [4.9, 5.3, 'r1', 'loin']],
+    contact: [[4.7, 5.5, 'r2', 'loin'], [4.9, 5.4, 'loin', 'r1'], [6.0, 9.2, 'r2', 'loin']],
     world: (f) => {
       const t = f.t, lw = loopT(f)
       const HIT = 5.0
       const hit = t > HIT
-      const snap = blow(t, HIT, 0.08, 0.5)
-      const sag = win(t, HIT + 0.3, HIT + 1.6)
-      const after = hit ? 1 - win(t, HIT + 1.6, 9) * 0.5 : 0
+      // the head snapping back off the fist, then sagging forward; lifted by the chin, dropped
+      const snap = blow(t, HIT, 0.06, 0.6)
+      const sag = win(t, HIT + 0.4, HIT + 1.4)
+      const chin = win(t, 6.3, 6.7) - win(t, 7.7, 7.9)
+      const lx = 372 - 8 * win(t, 8.8, 10.8)
+      const walk = t > 8.8 && t < 10.8
       loinFree(f, {
-        lean: hit ? -0.25 * snap + 0.32 * sag + wobble(lw, 7, 1) * 0.04 : -0.08 + wobble(lw, 1, 3) * 0.14, head: hit ? -0.5 * snap + 0.5 * sag + wobble(lw, 8, 0.8) * 0.06 * after : wobble(lw, 4, 3.4) * 0.3,
-        legs: hit ? [{ a: 0.1 + 0.2 * sag, b: 0.3 * sag }, { a: -0.1, b: 0.2 * sag }] : struggleLegs(lw, 1, 0.8),
-        reach: [{ x: 350, y: -40 }, { x: 348, y: -42 }], mouth: hit ? (t < HIT + 0.3 ? 'open' : null) : 'scream', eyes: hit ? 'shut' : 'wide', marks: hit ? ['mouth'] : [],
+        x: lx,
+        lean: hit ? -0.3 * snap + 0.3 * sag * (1 - chin) + wobble(lw, 7, 1) * 0.03 : -0.08 + wobble(lw, 1, 3) * 0.14,
+        head: hit ? -0.6 * snap + 0.45 * sag * (1 - chin) - 0.25 * chin + (t > 7.9 ? wobble(lw, 8, 0.8) * 0.05 : 0) : wobble(lw, 4, 3.4) * 0.3,
+        legs: walk ? [{ a: -0.3 + Math.sin(t * 6) * 0.15, b: 0.3 }, { a: 0.1 - Math.sin(t * 6) * 0.15, b: 0.2 }] : hit ? [{ a: 0.1 + 0.2 * sag, b: 0.3 * sag }, { a: -0.1, b: 0.2 * sag }] : struggleLegs(lw, 1, 0.8),
+        reach: [{ x: lx - 22, y: -40 }, { x: lx - 24, y: -42 }], mouth: hit ? (t < HIT + 0.4 || (t > 8.0 && t < 8.5) ? 'open' : null) : 'scream', eyes: hit ? (chin > 0.5 ? null : 'shut') : 'wide', marks: hit ? ['mouth'] : [],
       })
-      // the one behind, his arms pinned back
-      f.fig('r1', 'rider', { x: 300, y: 8, view: 'side', face: 1, lean: 0.1 + (hit ? 0 : wobble(lw, 2, 3) * 0.04), legs: [{ a: 0.25, b: 0 }, { a: -0.25, b: 0 }], reach: [{ x: 350, y: -40 }, { x: 348, y: -42 }] }, 8)
-      // the other: a step back, the fist wound up behind him, the step in, the blow; then he shakes his hand out
-      const back = win(t, 1.0, 2.2), wind = win(t, 3.4, 4.6), strike = blow(t, HIT, 0.14, 0.7)
-      const shake = hit ? Math.sin(t * 14) * win(t, HIT + 1.2, HIT + 1.6) * (1 - win(t, HIT + 3, HIT + 3.4)) : 0
-      walker(f, 'r2', 'rider', [[0, 430, -4], [1.0, 430, -4], [2.2, 462, -4], [4.0, 462, -4], [4.8, 432, -4], [HIT + 0.3, 432, -4], [HIT + 0.9, 442, -4], [HIT + 2.4, 442, -4], [HIT + 3.4, 456, -4]], {
-        face: -1, lean: -0.05 + strike * 0.18 - wind * (1 - strike) * 0.2,
-        arms: [{ a: 0.2 + wind * 1.4 * (1 - strike) + shake * 0.3, b: 1.6 * wind * (1 - strike) + Math.abs(shake) * 0.4 }, { a: -0.2 + back * 0.4 * (1 - wind), b: 0.3 + back * 0.6 * (1 - wind) }],
-        reach: strike > 0.2 ? [{ x: 398 + (1 - strike) * 8, y: -58 + (1 - strike) * 4 }, null] : [null, null],
+      // the one behind, his arms pinned back, walking him back at the end
+      f.fig('r1', 'rider', { x: lx - 72, y: 8, view: 'side', face: 1, lean: 0.1 + (hit ? 0 : wobble(lw, 2, 3) * 0.04), legs: walk ? walkLimbs(t * 1.3, 0.35).legs : [{ a: 0.25, b: 0 }, { a: -0.25, b: 0 }], reach: [{ x: lx - 22, y: -40 }, { x: lx - 24, y: -42 }] }, 8)
+      // the other: a step back, the fist wound up behind his ear, the step in, the fist up under the jaw; he shakes the
+      // hand out, takes him by the chin, lets go, wipes the glove down his shirt
+      const back = win(t, 1.0, 2.2), wind = win(t, 3.4, 4.6) * (1 - win(t, 4.7, 4.85))
+      const strike = win(t, 4.72, 4.98) * (1 - win(t, HIT + 0.25, HIT + 0.6))
+      const shake = hit ? Math.sin(t * 14) * win(t, HIT + 0.6, HIT + 0.9) * (1 - win(t, 5.9, 6.1)) : 0
+      const wipe = win(t, 8.0, 8.2) * (1 - win(t, 8.7, 8.9))
+      const r2 = walker(f, 'r2', 'rider', [[0, 430], [1.0, 430], [2.2, 462], [3.6, 462], [4.6, 440], [HIT + 0.6, 440], [5.9, 452], [6.2, 438], [8.9, 438], [9.6, 470]].map(([a, x]) => [a!, x!, -4] as const), {
+        face: -1, lean: 0.04 + strike * 0.1 - wind * 0.16,
+        arms: [{ a: -1.2 * wind + 0.3 * (1 - wind) + shake * 0.3, b: 2.0 * wind + 0.3 + Math.abs(shake) * 0.4 }, { a: -0.2 + back * 0.4 * (1 - wind), b: 0.3 + back * 0.6 * (1 - wind) }],
+        reach: strike > 0.05 ? [{ x: lx + 30 - strike * 14, y: -30 - strike * 8 }, null] : chin > 0.05 ? [{ x: lx + 24, y: -44 }, null] : wipe > 0.05 ? [{ x: lx + 8, y: -26 + wipe * 8 }, null] : [null, null],
       }, -1)
+      void r2
     },
-    sprays: [{ set: 'barn', t0: 5.02, x: 396, y: -58, a: Math.PI + 0.5, spread: 0.7, v: 130, n: 22, seed: 11, floor: 4 }],
+    sprays: [
+      { set: 'barn', t0: 5.02, x: 390, y: -44, a: -Math.PI / 2 - 0.4, spread: 0.7, v: 130, n: 22, seed: 11, floor: 4 },
+      { set: 'barn', t0: 8.05, x: 396, y: -42, a: 0.1, spread: 0.5, v: 70, n: 10, seed: 12, floor: 4 },
+    ],
     shakes: [[5.0, 3, 0.3]],
   },
 
   'loin.tied': {
     // shoved back against the post; the rope round him and it, twice, his arms behind; then a club into his side, twice
     shots: [S('barn', 5.4, 352, 1.15, 344, 1.15, 204), S('barn', 3.8, 366, 1.28, 366, 1.28, 208), S('barn', 2.6, 350, 1.15, 350, 1.15, 204)],
-    owns: ['r1', 'r2'],
+    owns: ['r2', 'r1'],
     cue: 1.0,
-    contact: [[6.1, 6.8, 'r1', 'loin'], [7.2, 7.9, 'r1', 'loin']],
+    contact: [[6.1, 6.8, 'r2', 'loin'], [7.2, 7.9, 'r2', 'loin']],
     world: (f) => {
       const t = f.t, lw = loopT(f)
-      // the one behind the post with the rope, passing it round and round him
+      // (film round 3: the same two as in the punch, each on his own side) the one behind the post with the rope, passing it round and round him
       const wrap = win(t, 1.0, 4.6)
       const ph = Math.sin(wrap * Math.PI * 4)
       const off = win(t, 9.0, 11.4)
-      if (t < 9.2) f.fig('r2', 'rider', {
+      if (t < 9.2) f.fig('r1', 'rider', {
         x: B.post - 52 - off * 40, y: -10, view: 'side', face: 1, lean: 0.18 * (1 - win(t, 4.6, 5.2)), legs: standLimbs(f.T, RM).legs,
         reach: wrap > 0 && wrap < 1 ? [{ x: B.post + 4 + ph * 18, y: -40 + (wrap > 0.5 ? 10 : 0) }, { x: B.post - 10, y: -36 }] : [{ x: B.post - 12, y: -34 }, null], hold: [null, 'rope'],
       }, -10)
-      else walker(f, 'r2', 'rider', [[9.2, B.post - 52, -10], [11.6, B.post - 150, -10]], {}, -1)
+      else walker(f, 'r1', 'rider', [[9.2, B.post - 52, -10], [11.6, B.post - 150, -10]], {}, -1)
       f.draw(LOIN.y + 0.5, () => {
         for (const [i, ry] of [-40, -30].entries()) {
           const k = win(t, 1.4 + i * 1.6, 2.8 + i * 1.6)
@@ -140,13 +154,13 @@ export const ACTS_1: Record<string, Act> = {
       })
       // the one in front: holds him to it by the shoulder, then steps off with a club and puts it into his side, twice
       const sw = Math.max(blow(t, 6.5, 0.45, 0.5), blow(t, 7.6, 0.45, 0.6))
-      walker(f, 'r1', 'rider', [[0, 452, 6], [0.8, 424, 6], [4.8, 424, 6], [5.6, 426, 6], [8.6, 426, 6], [10.2, 450, 6]], {
+      walker(f, 'r2', 'rider', [[0, 466, 6], [0.8, 424, 6], [4.8, 424, 6], [5.6, 426, 6], [8.6, 426, 6], [10.2, 450, 6]], {
         face: -1, lean: t < 4.8 ? 0.2 : 0.05 + sw * 0.22,
         arms: t < 4.8 ? [{ a: 0.6, b: 0.3 }, { a: 0.2, b: 0.4 }] : [sw > 0.5 ? { a: 0.4 + (1 - sw) * 1.6, b: 0.2 } : { a: 2.2 - sw * 1.2, b: 0.5 }, { a: -0.2, b: 0.4 }],
         grip: -0.4, hold: [t > 5 ? 'club' : null, null],
         reach: t < 4.8 ? [{ x: LOIN.x + 18, y: -48 }, null] : sw > 0.85 ? [{ x: LOIN.x + 20, y: -34 }, null] : [null, null],
       }, -1)
-      if (t < 0.9) loinFree(f, { x: 372 - (372 - LOIN.x) * win(t, 0, 0.8), lean: 0.1, head: 0.2, arms: [{ a: -0.5, b: 0.2 }, { a: -0.6, b: 0.2 }], marks: ['mouth'], eyes: 'shut' })
+      if (t < 0.9) loinFree(f, { x: 364 - (364 - LOIN.x) * win(t, 0, 0.8), lean: 0.1, head: 0.2, arms: [{ a: -0.5, b: 0.2 }, { a: -0.6, b: 0.2 }], marks: ['mouth'], eyes: 'shut' })
       void lw
     },
     loin: (f) => {
@@ -191,35 +205,47 @@ export const ACTS_1: Record<string, Act> = {
   },
 
   'stool': {
-    // the leader comes down the barn with a stool, puts it down in front of him, sits, leans in and asks; Loin shakes his
-    // head and shakes it; the leader sits back
-    shots: [S('barn', 4.6, 520, 1.0, 450, 1.0, 202), S('barn', 4.0, 392, 1.12, 396, 1.15, 206), POST_FRONT(3.6, 1.0, 1.04), S('barn', 3.6, 386, 1.15, 380, 1.2, 206)],
-    owns: ['leader', 'stool'],
-    cue: 2.0,
+    // the leader comes down the barn with a stool, puts it down in front of him, sits, leans in and asks, his hand
+    // turning over as he does; Loin shakes his head and shakes it, and the holder hauls it up again; the leader sits
+    // back, opens his hands, and looks round over his shoulder for someone (film round 3: the line on him sitting
+    // down, and every line after it over something happening)
+    shots: [
+      S('barn', 3.0, 660, 1.0, 580, 1.0, 202), S('barn', 4.6, 396, 1.12, 400, 1.15, 206), POST_FRONT(3.4, 1.0, 1.05),
+      S('barn', 3.4, 386, 1.15, 380, 1.2, 206), S('barn', 3.4, 420, 1.0, 428, 1.0, 202),
+    ],
+    owns: ['leader', 'stool', 'holder'],
+    cue: 4.6,
     world: (f) => {
       const t = f.t
       const down = win(t, 4.2, 4.8), sit = win(t, 4.8, 5.6)
-      const lean = (win(t, 6.0, 6.8) - win(t, 12.6, 13.4)) * 0.22
-      const hand = RM ? 0 : Math.max(0, Math.sin((t - 6.4) * 2.2)) * win(t, 6.4, 7) * (1 - win(t, 11, 12))
+      const lean = (win(t, 6.0, 6.8) - win(t, 15.4, 16.0)) * 0.1
+      // asking: the hand turned over, palm up, and back; then, after "That's a shame", both opened
+      const hand = RM ? 0.5 : Math.max(0, Math.sin((t - 6.4) * 2.2)) * win(t, 6.4, 7) * (1 - win(t, 10.6, 11.2))
+      const open = win(t, 16.0, 16.4) * (1 - win(t, 17.0, 17.4))
+      const look = win(t, 16.9, 17.4)
+      const yank = blow(t, 12.8, 0.12, 0.8)
       if (f.set === 'post') {
-        f.fig('leader', 'leader', { x: 66, y: 60, view: 'back', face: 1, sink: 2, scale: 1.2, head: lean * 0.6, lean: lean * 0.4, arms: [{ a: 0.6 + hand * 0.5, b: 0.8 }, { a: 0.6, b: 0.8 }] }, 60)
+        postHolder(f, -yank * 0.4)
+        f.fig('leader', 'leader', { x: 66, y: 60, view: 'back', face: 1, sink: 2, scale: 1.2, head: lean * 1.2, lean: lean * 0.8, arms: [{ a: 0.6 + hand * 0.7, b: 0.8 - hand * 0.4 }, { a: 0.6, b: 0.8 }] }, 60)
         return
       }
+      holder(f, yank)
       if (t < 4.8) {
         walker(f, 'leader', 'leader', [[0, 820, 6], [4.2, B.stool + 6, 6]], { hold: [t < 4.5 ? 'stool' : null, null], grip: Math.PI, lean: down * 0.15 }, -1, 0.45, 34)
       } else {
         f.fig('leader', 'leader', {
-          x: B.stool, y: 6, view: 'side', face: -1, ...sitting(sit), lean: 0.02 + lean, head: 0.04 + lean * 0.4,
-          arms: [{ a: 0.9 + hand * 0.7, b: 0.5 - hand * 0.3 }, { a: 0.8, b: 0.6 }],
+          x: B.stool, y: 6, view: 'side', face: -1, ...sitting(sit), lean: 0.02 + lean - open * 0.06, head: 0.04 + lean * 0.4 - look * 0.15,
+          arms: [{ a: 0.9 + hand * 0.8 + open * 0.5, b: 0.5 - hand * 0.4 - open * 0.3 }, { a: 0.8 + open * 0.7, b: 0.6 - open * 0.3 }],
         }, 6)
       }
       if (t > 4.5) f.draw(6.2, () => stoolAt(f.v, B.stool, 6))
     },
     loin: (f) => {
       const t = f.t, lw = loopT(f)
-      // "I don't know" three times: the head going side to side
-      const no = RM ? 0 : Math.sin(t * 8) * win(t, 9.0, 9.4) * (1 - win(t, 12.8, 13.2))
-      return { head: -0.1 + no * 0.08 + wobble(lw, 3, 1) * 0.04, lean: -0.02 + Math.abs(no) * 0.04, mouth: t > 9 && t < 13 && Math.sin(t * 9) > 0 ? 'open' : null, eyes: 'wide' }
+      // "I don't know" three times: the head going side to side, dropping, hauled up again
+      const no = RM ? 0 : Math.sin(t * 8) * win(t, 11.6, 12.0) * (1 - win(t, 15.4, 15.8))
+      const drop = win(t, 12.2, 12.7) * (1 - win(t, 12.8, 13.0))
+      return { head: -0.1 + no * 0.08 + drop * 0.3 + wobble(lw, 3, 1) * 0.04, lean: -0.02 + Math.abs(no) * 0.04, mouth: t > 11.6 && t < 15.8 && Math.sin(t * 9) > 0 ? 'open' : null, eyes: 'wide' }
     },
   },
 
@@ -246,13 +272,13 @@ export const ACTS_1: Record<string, Act> = {
     shots: [S('barn', 3.6, 930, 1.0, 880, 1.0, 202), S('barn', 3.2, 860, 1.1, 850, 1.1, 204), S('barn', 6.2, 830, 1.0, 640, 1.0, 202)],
     owns: ['extras'],
     cue: 1.5,
-    contact: [[3.2, 3.7, 'tusker', 'r5'], [5.9, 6.4, 'tusker', 'r8']],
+    contact: [[3.2, 3.7, 'tusker', 'r5'], [4.3, 4.6, 'tusker', 'r6'], [4.4, 6.0, 'r6', 'r8'], [5.9, 6.4, 'tusker', 'r8']],
     world: (f) => {
       const t = f.t, lw = loopT(f)
       const tx = kf(t, [[0, 1000], [3.0, 850], [6.6, 850], [12.6, 620]], (k) => k)
       const ty = 6
       const butt = blow(t, 3.4, 0.25, 0.4)
-      const snap = win(t, 4.3, 4.7)
+      const snap = win(t, 4.0, 4.42)
       const laugh = t > 5.0 && t < 6.2
       const club = blow(t, 6.1, 0.3, 0.5)
       const dazed = t > 6.1
@@ -274,24 +300,38 @@ export const ACTS_1: Record<string, Act> = {
       }, ty - 6)
       // r7 out in front with the knives, leading them down the barn to the block
       f.fig('r7', 'rider', { x: tx - 150, y: ty - 12, view: 'side', face: -1, ...(t > 6.6 || t < 3 ? walkLimbs(t * 1.5) : st), hold: ['knife', null] }, ty - 12)
-      // r6 behind him, his arm taken and broken: down on the boards on his back, holding it, kicking
-      const fall = win(t, 4.6, 5.2)
-      if (t < 4.6) f.fig('r6', 'rider', { x: tx + 72, y: ty - 4, view: 'side', face: -1, lean: 0.12 + snap * 0.2, ...st, reach: [{ x: tx + 14 - snap * 10, y: -46 + snap * 10 }, null] }, ty - 4)
+      // r6 behind him with his arm: Tusker takes it and breaks it backwards at the elbow (film round 3: a clear bend
+      // the wrong way, the bone out); he reels back off it holding it, goes down on his knees, then over onto his back
+      // where he is, and lies there, kicking, while they take Tusker on down the barn without him
+      const X6 = 850 + 72
+      const reel = win(t, 4.45, 5.2), knees = win(t, 5.2, 5.7), over = win(t, 5.8, 6.4)
+      const broke = t > 4.42
+      const r6x = X6 + reel * 22
+      // the forge's glow on him by the door, so the arm reads where it bends the wrong way
+      if (broke && t < 9) f.lamps.push({ x: r6x - 30, y: -50, r: 90, tint: [1.0, 0.62, 0.32], power: 0.7 * (1 - win(t, 7.5, 9)) })
+      if (t < 4.42) f.fig('r6', 'rider', { x: tx + 72, y: ty - 4, view: 'side', face: -1, lean: 0.12 + snap * 0.25, ...st, reach: [{ x: tx + 14 - snap * 14, y: -46 + snap * 8 }, null] }, ty - 4)
+      else if (over <= 0) f.fig('r6', 'rider', {
+        x: r6x, y: ty - 4, view: 'side', face: -1, lean: -0.35 * (1 - knees) + 0.25 * knees, head: -0.3 + knees * 0.4, kneel: knees > 0.5, sink: knees * 3,
+        legs: knees > 0 ? [{ a: 0, b: 0 }, { a: 0.05, b: 0 }] : [{ a: -0.3 - reel * 0.2, b: 0.2 }, { a: 0.3, b: 0.1 }],
+        // the near arm hanging bent back the wrong way, his other hand on it
+        arms: [{ a: 0.7, b: -1.7 }, { a: 0.5, b: 1.2 }], reach: [null, { x: r6x - 6, y: -34 + knees * 8 }], marks: ['arm', 'bleed'],
+      }, ty - 4)
       else f.fig('r6', 'rider', {
-        x: tx + 72 + fall * 14, y: ty - 4 + fall * 12, view: 'side', face: -1, rot: -fall * Math.PI / 2, legs: struggleLegs(lw, 9, 0.8), arms: [{ a: 0.9, b: 1.4 }, { a: 0.6, b: 1.6 }],
-        marks: ['arm'], head: wobble(lw, 9, 2) * 0.2,
+        x: r6x + over * 6, y: ty - 4 + over * 14, view: 'side', face: -1, rot: -over * Math.PI / 2, legs: struggleLegs(lw, 9, 0.8 * (1 - win(t, 10, 14))), arms: [{ a: 0.7, b: -1.7 }, { a: 0.6, b: 1.6 }],
+        marks: ['arm', 'bleed'], head: wobble(lw, 9, 2) * 0.2, mouth: 'open',
       }, ty + 8)
+      void broke
       // r8 behind with the club, up into r6's place once he's down
-      const r8x = t < 4.3 ? tx + 120 : t < 5.2 ? tx + 120 + win(t, 4.3, 4.8) * 64 : t < 6.0 ? lerp(tx + 184, tx + 72, win(t, 5.2, 6.0)) : tx + 72
-      f.fig('r8', 'rider', { x: r8x, y: ty - 10, view: 'side', face: -1, lean: 0.12 + club * 0.2, legs: (t > 5.2 && t < 6.0) || t > 6.6 ? walkLimbs(t * 1.6).legs : st.legs, arms: [swingArm(club), { a: 0.2, b: 0.3 }], hold: ['club', null], grip: -0.4, reach: t > 6.5 ? [{ x: tx + 14, y: -44 }, null] : [null, null] }, ty - 10)
+      const r8x = t < 5.0 ? tx + 140 + win(t, 4.4, 4.9) * 30 : t < 6.0 ? lerp(tx + 170, tx + 72, win(t, 5.0, 6.0)) : tx + 72
+      f.fig('r8', 'rider', { x: r8x, y: ty - 10, view: 'side', face: -1, lean: 0.12 + club * 0.2, legs: (t > 5.0 && t < 6.0) || t > 6.6 ? walkLimbs(t * 1.6).legs : st.legs, arms: [swingArm(club), { a: 0.2, b: 0.3 }], hold: ['club', null], grip: -0.4, reach: t > 6.5 ? [{ x: tx + 14, y: -44 }, null] : [null, null] }, ty - 10)
     },
     sprays: [
       { set: 'barn', t0: 3.42, x: 806, y: -62, a: Math.PI + 0.4, spread: 0.8, v: 110, n: 18, seed: 21, floor: 16 },
-      { set: 'barn', t0: 4.62, x: 880, y: -40, a: -0.4, spread: 0.9, v: 120, n: 22, seed: 22, floor: 14 },
+      { set: 'barn', t0: 4.44, x: 936, y: -30, a: -0.6, spread: 0.9, v: 120, n: 22, seed: 22, floor: 14 },
       { set: 'barn', t0: 6.12, x: 862, y: -70, a: -0.7, spread: 0.7, v: 80, n: 14, seed: 23, floor: 12 },
     ],
-    pools: [{ set: 'barn', t: 4.8, x: 904, y: 0, r: 14, grow: 2 }],
-    shakes: [[3.4, 4, 0.3], [4.6, 5, 0.35], [6.1, 3, 0.25]],
+    pools: [{ set: 'barn', t: 5.4, x: 954, y: 12, r: 16, grow: 4 }],
+    shakes: [[3.4, 4, 0.3], [4.44, 5, 0.35], [6.1, 3, 0.25]],
   },
 
   'tusker.block': {
@@ -320,20 +360,48 @@ export const ACTS_1: Record<string, Act> = {
   },
 
   'loin.looks': {
-    // his father held at the block looking only at him, talking to him the whole way through the line
-    shots: [POST_FRONT(2.6, 1.0, 1.06), S('barn', 5.2, 470, 1.15, 466, 1.2, 206), TWO(5.8, 470, 440)],
-    owns: [],
+    // his father held at the block looking only at him, talking to him the whole way through the line; hauled back by
+    // the bristles and talking on; his bound hands working at the rope behind him; the knife man trying the edge on his
+    // thumb in front of him; Loin pulling at the post, his head hauled up to watch (film round 3: cut between them, and
+    // something happening in every shot)
+    shots: [
+      POST_FRONT(2.4, 1.0, 1.04), S('barn', 3.6, 520, 1.2, 516, 1.25, 206), LOIN_MED(2.2, 1.2, 352, 356),
+      S('barn', 2.8, 500, 1.15, 494, 1.18, 206), TWO(2.8, 470, 450),
+    ],
+    owns: ['holder'],
     cue: 1.0,
     world: (f) => {
       const t = f.t, lw = loopT(f)
-      const talk = t > 3.4 && !RM ? (Math.sin(t * 9) > 0 ? 'open' : null) : null
-      tuskerKneels(f, { mouth: talk, head: -0.25 + wobble(lw, 3, 0.6) * 0.05, lean: 0.06 + wobble(lw, 1, 0.8) * 0.03 })
-      blockRiders(f, { pull: Math.max(0, wobble(lw, 5, 0.4)) * 0.4 })
+      const talk = t > 2.6 && !RM ? (Math.sin(t * 9) > 0 ? 'open' : null) : null
+      // hauled back by the bristles at 4.6, shaking it off; leaning in to Loin at the end, hauled up again
+      const haul = Math.max(blow(t, 4.6, 0.15, 1.2), blow(t, 12.6, 0.15, 0.9))
+      const toward = win(t, 11.2, 12.0) * (1 - win(t, 12.5, 12.8))
+      const work = t > 8.2 && t < 11 ? 1 : 0.3
+      tuskerKneels(f, {
+        mouth: talk, head: -0.25 - haul * 0.35 + toward * 0.15 + wobble(lw, 3, 0.6) * 0.05, lean: 0.06 - haul * 0.15 + toward * 0.2 + wobble(lw, 1, 0.8) * 0.03,
+        arms: [{ a: -0.7 + wobble(lw, 11, 3.2) * 0.18 * work, b: -0.4 + wobble(lw, 12, 2.8) * 0.3 * work }, { a: -0.8 + wobble(lw, 13, 3) * 0.18 * work, b: -0.4 + wobble(lw, 14, 3.1) * 0.3 * work }],
+      })
+      // the knife man steps in front of him and tries the edge on his thumb, slowly
+      const step = win(t, 8.4, 9.2) * (1 - win(t, 11.6, 12.4))
+      const test = RM ? 0 : Math.sin(t * 3.4) * step
+      blockRiders(f, {
+        pull: Math.max(haul, Math.max(0, wobble(lw, 5, 0.4)) * 0.3),
+        knife: { x: TK.x - 68 + step * 12, face: 1, lean: step * 0.06, arms: [{ a: 0.9 + test * 0.1, b: 1.4 }, { a: 0.7, b: 1.6 }], reach: step > 0.3 ? [null, { x: TK.x - 52 + step * 12 + test * 2, y: -40 }] : [null, null] },
+      })
+      if (f.set === 'barn') holder(f, blow(t, 6.8, 0.12, 0.8))
+      else postHolder(f)
     },
     loin: (f) => {
-      const up = win(f.t, 1.0, 1.8)
+      const t = f.t
+      const up = win(t, 1.0, 1.8)
       const lw = loopT(f)
-      return { head: 0.25 - up * 0.35 + wobble(lw, 8, 0.7) * 0.03, eyes: up < 0.3 ? 'shut' : null, mouth: null, lean: 0.02 + wobble(lw, 2, 1.6) * 0.02 }
+      // pulling at the rope toward him, the post holding him, while his father talks
+      const strain = win(t, 6.0, 6.4) * (1 - win(t, 7.8, 8.2))
+      return {
+        head: 0.25 - up * 0.35 + wobble(lw, 8, 0.7) * 0.03 - blow(t, 6.8, 0.12, 0.8) * 0.1, eyes: up < 0.3 ? 'shut' : 'wide', mouth: strain > 0.3 ? 'open' : null,
+        lean: 0.02 + strain * (0.14 + wobble(lw, 2, 3) * 0.06) + wobble(lw, 2, 1.6) * 0.02,
+        legs: [{ a: 0.05 + strain * (0.3 + wobble(lw, 3, 2.6) * 0.15), b: strain * 0.3 }, { a: -0.05 - strain * 0.2, b: strain * 0.2 }],
+      }
     },
   },
 

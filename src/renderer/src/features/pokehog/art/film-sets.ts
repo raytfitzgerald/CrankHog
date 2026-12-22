@@ -246,6 +246,8 @@ function yard(v: View): void {
   for (let x = Y.water; x < Y.w; x += 9) v.rect(x, 12 + ((x * 3) % 20), 5, 1, '#4a5a6a')
   // the barn's end wall at the left, its door
   planks(v, 0, 170, -170, 0)
+  // its corner at the left, where the yard map has the tub against it in the morning
+  upright(v, 4, -170, 8)
   v.tri([[0, -170], [170, -170], [85, -230]], '#3a2214')
   v.rect(Y.door - 4, -96, Y.doorW + 8, 96, WOOD.deep)
   v.rect(Y.door, -92, Y.doorW, 92, '#1a0e08')
