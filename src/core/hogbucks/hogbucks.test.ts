@@ -4,7 +4,7 @@ import { hogState, hungryBite, hungryPlan } from './hungry'
 import { activityKind, EMPTY_MEMORY, existingRefs, pruneMemory, readMemory, refWorkout, remember, RETRY_MS, STREAMS_WAIT_MS, workoutRef, workoutsToPay } from './plan'
 import { hogbucks, nextRank, rankedUp, rankFor } from './ranks'
 import { payFor, payMilli, readRates, wholeSeconds } from './rates'
-import { hrZoneOf, LOWER_EVERY_MS, lowerWaitsUntil, maxHeld10s, mergeGarminRecords, nextPayZones, payMaxOf, readBottoms, readPayZones, resolveHrZones, tanakaMaxHr, zoneBottoms, type HrZones } from './zones'
+import { ageMaxHr, hrZoneOf, LOWER_EVERY_MS, lowerWaitsUntil, maxHeld10s, mergeGarminRecords, nextPayZones, payMaxOf, readBottoms, readPayZones, resolveHrZones, zoneBottoms, type HrZones } from './zones'
 
 const NOW = Date.UTC(2026, 11, 13)
 const DAY = 86_400_000
@@ -59,46 +59,32 @@ describe('zones', () => {
     expect(resolveHrZones({ ...base, garmin: { maxHr: 170, bottoms: RAY } })).toEqual({ maxHr: 170, bottoms: zoneBottoms(170), source: 'garmin' })
     expect(resolveHrZones({ ...base, garmin: { maxHr: null, bottoms: null }, setMax: 190 }).source).toBe('set')
   })
-  it('then a max set in Athlete & FTP, intervals.icu, age and a guess, in that order, or rides where they have seen higher', () => {
-    const all = { ...base, setMax: 190, seen: { maxHr: 188, rides: 2 }, intervalsMax: 180, birthYear: 1990 }
+  it('then a max set in Athlete & FTP, intervals.icu, age and a guess, in that order', () => {
+    const all = { ...base, setMax: 190, intervalsMax: 180, birthYear: 1990 }
     expect(resolveHrZones(all)).toEqual({ maxHr: 190, bottoms: zoneBottoms(190), source: 'set' })
-    expect(resolveHrZones({ ...all, setMax: null })).toMatchObject({ source: 'learned', maxHr: 188 })
-    expect(resolveHrZones({ ...all, setMax: null, seen: { maxHr: 188, rides: 1 } })).toMatchObject({ source: 'intervals', maxHr: 180 })
-    expect(resolveHrZones({ ...base, birthYear: 1990 })).toMatchObject({ source: 'age', maxHr: 183 })
+    expect(resolveHrZones({ ...all, setMax: null })).toEqual({ maxHr: 180, bottoms: zoneBottoms(180), source: 'intervals' })
+    expect(resolveHrZones({ ...base, birthYear: 1990 })).toEqual({ maxHr: 184, bottoms: zoneBottoms(184), source: 'age' })
     expect(resolveHrZones(base)).toEqual({ maxHr: 185, bottoms: zoneBottoms(185), source: 'guess' })
   })
-  it('never take the highest a rider’s rides have seen for their max when that would bring it down', () => {
+  it('estimates max heart rate from age as 220 − age', () => {
+    // 36 in 2026
+    expect(ageMaxHr(1990, NOW)).toBe(184)
+    expect(ageMaxHr(2024, NOW)).toBeNull()
+  })
+  it('never go by the highest a rider’s rides have seen, lower or higher', () => {
     // only steady rides so far, 163 bpm at most: Zone 5 started at 147
-    const seen = { maxHr: 163, rides: 2 }
-    expect(resolveHrZones({ ...base, seen })).toEqual({ maxHr: 185, bottoms: zoneBottoms(185), source: 'guess' })
-    expect(resolveHrZones({ ...base, seen, birthYear: 1990 })).toEqual({ maxHr: 183, bottoms: zoneBottoms(183), source: 'age' })
-    expect(resolveHrZones({ ...base, seen, birthYear: 1990, intervalsMax: 192 })).toEqual({ maxHr: 192, bottoms: zoneBottoms(192), source: 'intervals' })
-    // seen higher than the estimate: the rides know better
-    expect(resolveHrZones({ ...base, seen: { maxHr: 191, rides: 2 }, birthYear: 1990 })).toEqual({ maxHr: 191, bottoms: zoneBottoms(191), source: 'learned' })
+    for (const maxHr of [163, 198]) {
+      const seen = { maxHr, rides: 2 }
+      expect(resolveHrZones({ ...base, seen })).toMatchObject({ maxHr: 185, source: 'guess' })
+      expect(resolveHrZones({ ...base, seen, birthYear: 1990 })).toEqual({ maxHr: 184, bottoms: zoneBottoms(184), source: 'age' })
+      expect(resolveHrZones({ ...base, seen, birthYear: 1990, intervalsMax: 192 })).toEqual({ maxHr: 192, bottoms: zoneBottoms(192), source: 'intervals' })
+      expect(resolveHrZones({ ...base, seen, garmin: { maxHr: 180, bottoms: [90, 108, 126, 144, 162] } })).toEqual({ maxHr: 180, bottoms: [90, 108, 126, 144, 162], source: 'garmin', own: true })
+    }
   })
-  it('estimates max heart rate from age with Tanaka', () => {
-    // 36 in 2026: 208 − 25.2
-    expect(tanakaMaxHr(1990, NOW)).toBe(183)
-    expect(tanakaMaxHr(2024, NOW)).toBeNull()
-  })
-  it('never use a max under one the strap has seen twice, raising a Garmin’s own edges with it', () => {
+  it('only hold a max the rider typed to what their strap has seen twice', () => {
     expect(resolveHrZones({ ...base, setMax: 170, seen: { maxHr: 190, rides: 2 } })).toEqual({ maxHr: 190, bottoms: zoneBottoms(190), source: 'set', floored: true })
     expect(resolveHrZones({ ...base, setMax: 170, seen: { maxHr: 190, rides: 1 } }).maxHr).toBe(170)
-    expect(resolveHrZones({ ...base, garmin: { maxHr: 180, bottoms: [90, 108, 126, 144, 162] }, seen: { maxHr: 198, rides: 2 } })).toEqual({
-      maxHr: 198,
-      // rounded up, so the max they pay by is the strap's, never a beat under
-      bottoms: [99, 119, 139, 159, 179],
-      source: 'garmin',
-      own: true,
-      floored: true,
-    })
-    // a Garmin's own edges set low under a high max (Zone 5 from 110, so they'd pay by a max of 122) are lifted to the
-    // strap's 185 seen twice, as any source is
-    const low = resolveHrZones({ ...base, garmin: { maxHr: 190, bottoms: [70, 80, 90, 100, 110] }, seen: { maxHr: 185, rides: 2 } })
-    expect(low).toMatchObject({ maxHr: 190, bottoms: [107, 122, 137, 152, 167], source: 'garmin', own: true, floored: true })
-    expect(payMaxOf(low)).toBe(185)
-    // edges above the strap's are left alone
-    expect(resolveHrZones({ ...base, garmin: { maxHr: 199, bottoms: RAY }, seen: { maxHr: 185, rides: 2 } })).toEqual({ maxHr: 199, bottoms: RAY, source: 'garmin', own: true })
+    expect(resolveHrZones({ ...base, setMax: 190, seen: { maxHr: 170, rides: 2 } })).toEqual({ maxHr: 190, bottoms: zoneBottoms(190), source: 'set' })
   })
   it('keep a Garmin’s edges when a 2.3.x device writes a newer file’s numbers over the shared record without them', () => {
     // a newer device's file: both records

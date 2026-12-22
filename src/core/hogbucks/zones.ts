@@ -5,12 +5,12 @@
 //
 // So nobody pays themselves more by lowering their zones: a change that would
 // pay more (a lower max or lower edges) waits until 30 days after the last one
-// did, while one that pays less applies at once; and the max is never below a
-// max heart rate the rider's own strap has seen on two rides (a Garmin's own
-// edges are raised with it), as everywhere else.
+// did, while one that pays less applies at once; and a max the rider typed is
+// never below one their own strap has seen on two rides, as everywhere else.
 import { payMaxOf, readHrZones, type HrZones, type ZoneSource } from '../metrics/hr-zones5'
 
 export {
+  ageMaxHr,
   GUESS_MAX_HR,
   SEEN_RIDES,
   ZONE_SHARES,
@@ -21,7 +21,6 @@ export {
   payMaxOf,
   readBottoms,
   resolveHrZones,
-  tanakaMaxHr,
   zoneBottoms,
   type GarminZones,
   type HrZones,
